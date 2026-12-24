@@ -37,16 +37,20 @@ run() {
   done
 }
 
-ledger() {
+fixture() {
   local path="$WORK/$1"
   shift
-  {
-    printf '# Coverage ledger\n\n'
-    printf '| # | Corpus item | Depth criterion | Done |\n'
-    printf '|---|-------------|-----------------|------|\n'
-    printf '%s\n' "$@"
-  } >"$path"
+  printf '%s\n' "$@" >"$path"
   printf '%s' "$path"
+}
+
+LEDGER_HEAD='| # | Corpus item | Depth criterion | Done |'
+LEDGER_RULE='|---|-------------|-----------------|------|'
+
+ledger() {
+  local name="$1"
+  shift
+  fixture "$name" '# Coverage ledger' '' "$LEDGER_HEAD" "$LEDGER_RULE" "$@"
 }
 
 all_marked="$(ledger all-marked.md \
@@ -75,67 +79,55 @@ no_table="$WORK/no-table.md"
 printf '# Coverage ledger\n\nNothing tabular here.\n' >"$no_table"
 run 2 "no table at all fails closed" "$no_table"
 
-no_rows="$WORK/no-rows.md"
-{
-  printf '| # | Corpus item | Depth criterion | Done |\n'
-  printf '|---|-------------|-----------------|------|\n'
-} >"$no_rows"
+no_rows="$(fixture no-rows.md \
+  "$LEDGER_HEAD" \
+  "$LEDGER_RULE")"
 run 2 "header with zero data rows fails closed" "$no_rows"
 
-foreign_table="$WORK/foreign-table.md"
-{
-  printf '# Notes\n\n'
-  printf '| Done | Note |\n'
-  printf '|------|------|\n'
-  printf '| [x] | status |\n'
-} >"$foreign_table"
+foreign_table="$(fixture foreign-table.md \
+  '# Notes' \
+  '' \
+  '| Done | Note |' \
+  '|------|------|' \
+  '| [x] | status |')"
 run 2 "unrelated table with a Done column is not the ledger" "$foreign_table"
 
-foreign_then_real="$WORK/foreign-then-real.md"
-{
-  printf '| Done | Note |\n'
-  printf '|------|------|\n'
-  printf '| [x] | status |\n\n'
-  printf '| # | Corpus item | Depth criterion | Done |\n'
-  printf '|---|-------------|-----------------|------|\n'
-  printf '| 1 | alpha | criterion | [x] |\n'
-} >"$foreign_then_real"
+foreign_then_real="$(fixture foreign-then-real.md \
+  '| Done | Note |' \
+  '|------|------|' \
+  '| [x] | status |' \
+  '' \
+  "$LEDGER_HEAD" \
+  "$LEDGER_RULE" \
+  '| 1 | alpha | criterion | [x] |')"
 run 0 "a real ledger after an unrelated table is still graded" "$foreign_then_real"
 
 escaped_pipe="$(ledger escaped-pipe.md \
   '| 1 | the read \| grep \| inferred union | every member documented | [x] |')"
 run 0 "escaped pipes inside a cell are content, not delimiters" "$escaped_pipe"
 
-no_hash="$WORK/no-hash-column.md"
-{
-  printf '| Corpus item | Depth criterion | Done |\n'
-  printf '|-------------|-----------------|------|\n'
-  printf '| alpha | criterion | [x] |\n'
-} >"$no_hash"
+no_hash="$(fixture no-hash-column.md \
+  '| Corpus item | Depth criterion | Done |' \
+  '|-------------|-----------------|------|' \
+  '| alpha | criterion | [x] |')"
 run 2 "header missing the # column fails closed" "$no_hash"
 
-dup_header="$WORK/duplicate-header.md"
-{
-  printf '| # | Corpus item | Depth criterion | Done | Done |\n'
-  printf '|---|-------------|-----------------|------|------|\n'
-  printf '| 1 | alpha | criterion | [x] | [x] |\n'
-} >"$dup_header"
+dup_header="$(fixture duplicate-header.md \
+  '| # | Corpus item | Depth criterion | Done | Done |' \
+  '|---|-------------|-----------------|------|------|' \
+  '| 1 | alpha | criterion | [x] | [x] |')"
 run 2 "duplicated required column fails closed" "$dup_header"
 
-partial_header="$WORK/partial-header.md"
-{
-  printf '| # | Corpus item | Done |\n'
-  printf '|---|-------------|------|\n'
-  printf '| 1 | alpha | [x] |\n'
-} >"$partial_header"
+partial_header="$(fixture partial-header.md \
+  '| # | Corpus item | Done |' \
+  '|---|-------------|------|' \
+  '| 1 | alpha | [x] |')"
 run 2 "header missing the depth-criterion column fails closed" "$partial_header"
 
-no_done_col="$WORK/no-done-column.md"
-{
-  printf '| # | Corpus item | Depth criterion |\n'
-  printf '|---|-------------|-----------------|\n'
-  printf '| 1 | alpha | criterion |\n'
-} >"$no_done_col"
+no_done_col="$(fixture no-done-column.md \
+  '| # | Corpus item | Depth criterion |' \
+  '|---|-------------|-----------------|' \
+  '| 1 | alpha | criterion |')"
 run 2 "table without a Done column fails closed" "$no_done_col"
 
 mangled="$(ledger mangled.md \
@@ -165,8 +157,7 @@ run 2 "empty file fails closed" "$empty"
 
 bad_utf8="$WORK/bad-utf8.md"
 {
-  printf '| # | Corpus item | Depth criterion | Done |\n'
-  printf '|---|-------------|-----------------|------|\n'
+  printf '%s\n' "$LEDGER_HEAD" "$LEDGER_RULE"
   printf '| 1 | '
   printf '\xff'
   printf ' alpha | criterion | [x] |\n'

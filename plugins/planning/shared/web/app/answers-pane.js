@@ -1,5 +1,5 @@
 import { icon } from "./icons.js";
-import { AV, resetList, sync } from "./dom-utils.js";
+import { AV, resetFor, sync } from "./dom-utils.js";
 
 export function initAnswersPane(ctx) {
   const {
@@ -80,17 +80,20 @@ export function initAnswersPane(ctx) {
     const bits = [r.closed ? `${r.closed} open suggestion${r.closed > 1 ? "s" : ""} kept as closed` : "", r.flagged?.length ? `${r.flagged.join(", ")} flagged for review` : ""].filter(Boolean);
     flash(`Unlocked.${bits.length ? " " + bits.join("; ") + "." : ""}`);
   }).catch(fail));
-  editBtn.onclick = () => { ui.editFrom = null; editTa.value = Core.lockOf(ui.cur)?.text || ""; editForm.hidden = false; Kit.grow(editTa); editTa.focus(); };
-  editCancel.onclick = () => { editForm.hidden = true; ui.editFrom = null; };
+  const openEdit = (from, text) => { ui.editFrom = from; editTa.value = text; editForm.hidden = false; Kit.grow(editTa); editTa.focus(); };
+  const closeEdit = () => { editForm.hidden = true; ui.editFrom = null; };
+  const closeSug = () => { ui.suggestOpen = false; sugForm.hidden = true; };
+  editBtn.onclick = () => openEdit(null, Core.lockOf(ui.cur)?.text || "");
+  editCancel.onclick = closeEdit;
   editForm.onsubmit = e => {
     e.preventDefault();
     const text = editTa.value.trim(); if (!text) return;
     editSave.disabled = true;
-    Core.lockEdit(ui.cur, text, ui.editFrom || undefined).then(() => { editForm.hidden = true; ui.editFrom = null; }).catch(fail).finally(() => { editSave.disabled = false; });
+    Core.lockEdit(ui.cur, text, ui.editFrom || undefined).then(closeEdit).catch(fail).finally(() => { editSave.disabled = false; });
   };
   on(editTa, "input", () => Core.setTyping());
   sugBtn.onclick = () => { ui.suggestOpen = true; sugForm.hidden = false; sugTa.value ||= Core.lockOf(ui.cur)?.text || ""; Kit.grow(sugTa); sugTa.focus(); };
-  sugCancel.onclick = () => { ui.suggestOpen = false; sugForm.hidden = true; };
+  sugCancel.onclick = closeSug;
   on(sugTa, "input", () => Core.setTyping());
   sugForm.onsubmit = e => {
     e.preventDefault();
@@ -99,7 +102,7 @@ export function initAnswersPane(ctx) {
     sugSend.disabled = true;
     const ex = attExtra(sugSlot);
     Core.suggest(qid, text, sugNote.value.trim(), ex).then(() => {
-      Kit.sent(sugTa, "sug:" + qid); Kit.sent(sugNote, "sugn:" + qid); sugSlot.sent(ex); sugForm.hidden = true; ui.suggestOpen = false; flash("Suggestion sent.");
+      Kit.sent(sugTa, "sug:" + qid); Kit.sent(sugNote, "sugn:" + qid); sugSlot.sent(ex); closeSug(); flash("Suggestion sent.");
     }).catch(fail).finally(() => { sugSend.disabled = false; });
   };
 
@@ -148,9 +151,8 @@ export function initAnswersPane(ctx) {
         use.onclick = () => Core.useSuggestion(ui.cur, x.id).then(() => flash("Locked answer replaced.")).catch(fail);
         dismiss.onclick = () => Core.dismissSuggestion(ui.cur, x.id).catch(fail);
         edit.onclick = () => {
-          const curText = Core.lockOf(ui.cur)?.text || "";
-          ui.editFrom = x.id; editTa.value = `${curText}\n\n${li._text}`; editForm.hidden = false;
-          Kit.grow(editTa); editTa.focus(); editTa.setSelectionRange(editTa.value.length, editTa.value.length);
+          openEdit(x.id, `${Core.lockOf(ui.cur)?.text || ""}\n\n${li._text}`);
+          editTa.setSelectionRange(editTa.value.length, editTa.value.length);
         };
         return li;
       }, (li, x) => {
@@ -191,7 +193,7 @@ export function initAnswersPane(ctx) {
     ansCount.textContent = `${answeredN} of ${joinedN} answered, ${hereTxt}`;
     const closed = lk ? [] : Core.suggestionsFor(q.id).filter(x => x.status === "closed");
     closedBox.hidden = !closed.length;
-    if (closedList._q !== q.id) { resetList(closedList); closedList._q = q.id; }
+    resetFor(closedList, q.id);
     sync(closedList, closed, x => x.id, () => {
       const li = E("li", "vf-sug vf-sug-closed");
       li.append(E("div", "vf-card-head"), E("p", "vf-closed-txt"));
@@ -202,7 +204,7 @@ export function initAnswersPane(ctx) {
       nm.textContent = disp(x.name); tm.textContent = since(x.ts);
       li.lastChild.textContent = x.text;
     });
-    if (aList._q !== q.id) { resetList(aList); aList._q = q.id; }
+    resetFor(aList, q.id);
     sync(aList, ansMore.page(ans, aList, "ans:" + q.id), a => a.ref || a.cid, () => ctx.fn.buildCard(false), (li, a) => ctx.fn.fillCard(li, a, q.id, a.cid === lead, false));
     aList.classList.toggle("vf-alist-locked", !!lk);
     aEmpty.hidden = ans.length > 0 || (waitingC.length > 0 && !claudeBar.hidden);

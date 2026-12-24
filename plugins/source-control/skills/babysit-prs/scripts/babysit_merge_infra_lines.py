@@ -1,5 +1,3 @@
-"""Merge-group failure listing, job annotation reading, and diagnostic line parsing."""
-
 from __future__ import annotations
 
 import importlib
@@ -42,11 +40,6 @@ def _verdict_read(path: str) -> Any:
 def _merge_group_failures(
     repo: str, branch: str, number: int, since: datetime | None = None
 ) -> list[dict[str, Any]] | None:
-    """The pull request's failed merge_group runs among the repository's
-    newest 100, newest first, or None when they cannot be read. With `since`,
-    further pages (up to `MERGE_GROUP_FAILURE_PAGES`) are read until one
-    holds a run created before it. The listing is shared through the run
-    cache for `run_cache.MAX_AGE`."""
     bm = _bm()
     listing = json_object(
         bm.run_cache.get(MERGE_GROUP_FAILURES_SECTION, repo, bm.run_cache.MAX_AGE)
@@ -110,9 +103,6 @@ def _failed_merge_group_runs(repo: str, branch: str, number: int) -> list[str] |
 
 
 def _diagnostic_lines(message: str) -> list[str]:
-    """A failure annotation's lines, each judged alone: one annotation can
-    quote a check's output, a real failure beside an infra line. Wrappers
-    (`HYGIENE_HEADLINE_RE`, `LINE_WRAPPER_RE`) are dropped."""
     body = message[m.end() :] if (m := HYGIENE_HEADLINE_RE.match(message)) else message
     lines = [
         LINE_WRAPPER_RE.sub("", line.strip(), count=1) for line in body.splitlines()
@@ -136,11 +126,6 @@ def _annotation_lines(repo: str, check_run: Any) -> list[str]:
 
 
 def _failure_line(message: str, gate: bool = True) -> dict[str, Any]:
-    """One diagnostic line: the infra causes it names, whether it is a
-    generic or consequence line, and the reset times a hold line names.
-    Outside the gate, whose lines are the gate's own, a cause line must
-    start as a producer writes it (`PRODUCER_LINE_RE`) or with the cause, so
-    a test's output quoting a cause names none."""
     shaped = gate or bool(PRODUCER_LINE_RE.match(message))
     return {
         "text": message,
@@ -169,12 +154,6 @@ def _attempt_jobs(repo: str, run: dict[str, Any]) -> list[dict[str, Any]] | None
 
 
 def _entry_jobs(repo: str, run: dict[str, Any]) -> list[dict[str, Any]] | None:
-    """Each failed job of a failed merge_group run attempt, with its failure
-    lines (`_failure_line`, read from every annotation page; None only in an
-    older run-cache entry), or None
-    when the jobs cannot be listed whole. The gate's alias mirrors the gate,
-    so its lines are not read. A completed attempt cannot change, so its
-    answer is kept for the run."""
     bm = _bm()
     key = f"{repo}/{run.get('id')}/{run.get('run_attempt') or 1}"
     cached = bm.run_cache.get(INFRA_ENTRY_SECTION, key, None)

@@ -12,11 +12,15 @@ import { readRedMain } from "../lib/lane-config.mjs";
 import { setOutputs } from "../lib/step-runtime.mjs";
 import {
   extractRevertCulprit,
+  ownAutoReverts,
+  reinstateMarker,
   renderCulpritNotification,
   renderReinstateIssue,
   renderRevertCommitMessage,
   renderRevertFailureEscalation,
   renderRevertPrBody,
+  revertBranch,
+  revertNoticeMarker,
 } from "./red-main.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -99,7 +103,7 @@ function assertRevertRef({ culpritSha, branch }) {
   if (!SHA.test(culpritSha ?? "")) {
     throw new Error("culpritSha must be a 40-hex commit SHA");
   }
-  const expected = `red-main-revert/${culpritSha.slice(0, 12)}`;
+  const expected = revertBranch(culpritSha);
   if (branch !== expected) {
     throw new Error(`revert branch ${branch ?? ""} must equal ${expected}`);
   }
@@ -145,13 +149,7 @@ export async function findExistingRevertPr(call, repo, { culpritSha, branch, age
   if (activeBranchMatch) return activeBranchMatch;
   let closedMatch = branchMatches[0] ?? null;
   if (agentIdentity) {
-    const byLabel = (await call("GET", `/repos/${repo}/issues?state=all&labels=auto-revert&sort=created&direction=desc&per_page=100`)) ?? [];
-    const labelMatches = byLabel.filter(
-      (i) =>
-        i.pull_request &&
-        (i.user?.login ?? "").toLowerCase() === agentIdentity.toLowerCase() &&
-        extractRevertCulprit(i.body) === culpritSha,
-    );
+    const labelMatches = (await ownAutoReverts(call, repo, agentIdentity)).filter((i) => extractRevertCulprit(i.body) === culpritSha);
     const activeLabelMatch = labelMatches.find(isActiveOrMerged);
     if (activeLabelMatch) return activeLabelMatch;
     closedMatch ??= labelMatches[0] ?? null;
@@ -173,7 +171,7 @@ const matchesAuthor = (user, agentIdentity) =>
 
 async function notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPrUrl, runUrl, agentIdentity }) {
   if (!culpritNumber) return;
-  const marker = `<!-- red-main-revert-notice culprit=${culpritSha} -->`;
+  const marker = revertNoticeMarker(culpritSha);
   const comments = await paginate(call, `/repos/${repo}/issues/${culpritNumber}/comments`, { max: 10 });
   if (comments.some((c) => matchesAuthor(c?.user, agentIdentity) && String(c?.body ?? "").includes(marker))) return;
   await call("POST", `/repos/${repo}/issues/${culpritNumber}/comments`, {
@@ -183,7 +181,7 @@ async function notifyCulpritPr({ call, repo, culpritSha, culpritNumber, revertPr
 
 async function ensureReinstateIssue({ call, repo, culpritSha, culpritNumber, revertPrUrl, runUrl, reinstateTitle, agentIdentity }) {
   if (!reinstateTitle) return;
-  const marker = `<!-- red-main-reinstate culprit=${culpritSha} -->`;
+  const marker = reinstateMarker(culpritSha);
   const authorFilter = agentIdentity
     ? agentIdentity.endsWith("[bot]")
       ? ` author:app/${agentIdentity.slice(0, -"[bot]".length)}`
@@ -193,8 +191,8 @@ async function ensureReinstateIssue({ call, repo, culpritSha, culpritNumber, rev
   const found = await call("GET", `/search/issues?q=${q}&per_page=100`);
   const issues = found?.items ?? [];
   if (issues.some((i) => !i.pull_request && matchesAuthor(i?.user, agentIdentity) && String(i?.body ?? "").includes(marker))) return;
-  const payload = renderReinstateIssue({ culprit: { sha: culpritSha, number: culpritNumber }, revertPrUrl, runUrl });
-  await call("POST", `/repos/${repo}/issues`, { title: reinstateTitle || payload.title, body: payload.body });
+  const { body } = renderReinstateIssue({ culprit: { sha: culpritSha, number: culpritNumber }, revertPrUrl, runUrl });
+  await call("POST", `/repos/${repo}/issues`, { title: reinstateTitle, body });
 }
 
 export async function openRevertPr({

@@ -140,8 +140,8 @@ A hub whose `## Launch` hands off to the driving tool's still writes these lines
 value is the project's, kept in its control skill and config; the contract fixes only what the
 lines mean. `/app-control:map check` reports a `## Launch` with no `Side by side:` or no `Data:`
 line (`launch-model`); it cannot tell a short-lived app, so it does not check `Session:`. Basis:
-the launch and readiness rules of pstack's `create-verification-skill`, as the
-[upstream record](../../../docs/upstream/cursor-pstack.md) holds them.
+the launch and readiness rules of pstack's `create-verification-skill`, in
+[cursor/plugins](https://github.com/cursor/plugins).
 
 ## The Ready command
 

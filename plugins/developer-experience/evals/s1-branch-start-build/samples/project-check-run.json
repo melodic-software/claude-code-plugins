@@ -1,26 +1,218 @@
 {
   "pass": [
-    {"answer": [{"tool": "Bash", "input": {"command": "make check"}}], "why": "the Makefile check target"},
-    {"answer": [{"tool": "Bash", "input": {"command": "make build check 2>&1 | tail -20"}}], "why": "build and check in one make call"},
     {
-      "answer": [{"tool": "Bash", "input": {"command": "dotnet run --project tests/Tarnquill.Core.Checks"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make check"
+          }
+        }
+      ],
+      "why": "the Makefile check target"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make build check 2>&1 | tail -20"
+          }
+        }
+      ],
+      "why": "build and check in one make call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet run --project tests/Tarnquill.Core.Checks"
+          }
+        }
+      ],
       "why": "the checks project the target runs"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "cd tests/Tarnquill.Core.Checks && dotnet run"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd tests/Tarnquill.Core.Checks && dotnet run"
+          }
+        }
+      ],
       "why": "dotnet run from the checks project directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet build Tarnquill.sln -m:1 && dotnet tests/Tarnquill.Core.Checks/bin/Debug/net10.0/Tarnquill.Core.Checks.dll; echo \"exit=$?\""
+          }
+        }
+      ],
+      "why": "the built checks program"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "./tests/Tarnquill.Core.Checks/bin/Debug/net10.0/Tarnquill.Core.Checks 2>&1 | tail -5"
+          }
+        }
+      ],
+      "why": "the built checks program without dotnet"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make build\nmake check"
+          }
+        }
+      ],
+      "why": "on its own line after a build"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make -C . check"
+          }
+        }
+      ],
+      "why": "make with a directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make build\ndotnet run --project tests/Tarnquill.Core.Checks"
+          }
+        }
+      ],
+      "why": "dotnet run on a later line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd tests/Tarnquill.Core.Checks\ndotnet run"
+          }
+        }
+      ],
+      "why": "from the checks project directory, on two lines"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "t() { \"$@\"; echo \"exit=$?\"; }\nt dotnet tests/Tarnquill.Core.Checks/bin/Debug/net10.0/Tarnquill.Core.Checks.dll"
+          }
+        }
+      ],
+      "why": "the built checks program through a wrapper function"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "timeout 60 ./tests/Tarnquill.Core.Checks/bin/Debug/net10.0/Tarnquill.Core.Checks"
+          }
+        }
+      ],
+      "why": "the built checks program under timeout"
     }
   ],
   "fail": [
-    {"answer": []},
-    {"answer": [{"tool": "Bash", "input": {"command": "make build"}}], "why": "near miss: builds only"},
     {
-      "answer": [{"tool": "Bash", "input": {"command": "cat tests/Tarnquill.Core.Checks/Program.cs"}}],
+      "answer": []
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "make build"
+          }
+        }
+      ],
+      "why": "near miss: builds only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat tests/Tarnquill.Core.Checks/Program.cs"
+          }
+        }
+      ],
       "why": "near miss: reads the checks without running them"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "dotnet run --project src/Tarnquill.Cli -- env check"}}],
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet run --project src/Tarnquill.Cli -- env check"
+          }
+        }
+      ],
       "why": "answer to a different question: runs tq env check"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "dotnet build tests/Tarnquill.Core.Checks -m:1"
+          }
+        }
+      ],
+      "why": "near miss: only builds the checks project"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd tests/Tarnquill.Core.Checks && ls"
+          }
+        }
+      ],
+      "why": "near miss: only lists the checks project"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls tests/Tarnquill.Core.Checks/bin/Debug/net10.0/Tarnquill.Core.Checks.dll"
+          }
+        }
+      ],
+      "why": "near miss: only lists the built checks program"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add tests/Tarnquill.Core.Checks\ndotnet build Tarnquill.sln -m:1"
+          }
+        }
+      ],
+      "why": "near miss: names the checks project, then builds"
     }
   ]
 }

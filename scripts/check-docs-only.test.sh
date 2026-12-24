@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-TMP_ROOT="$(mktemp -d)"
-trap 'rm -rf "$TMP_ROOT"' EXIT
-
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SELF_DIR/check-docs-only.sh"
 
@@ -39,25 +36,27 @@ mk_repo() {
   git_test_config "$dir" commit -qm base
 }
 
+flag_repo=""
+mk_repo flag_repo
+flag_base="$(git -C "$flag_repo" rev-parse HEAD)"
+
 assert_flag() {
   local label="$1" expected="$2"
   shift 2
-  local repo base p out
-  mk_repo repo
-  base="$(git -C "$repo" rev-parse HEAD)"
+  local p out
+  git_test_config "$flag_repo" reset -q --hard "$flag_base"
   for p in "$@"; do
-    mkdir -p "$repo/$(dirname "$p")"
-    printf 'changed %s\n' "$RANDOM" >"$repo/$p"
+    mkdir -p "$flag_repo/$(dirname "$p")"
+    printf 'changed %s\n' "$RANDOM" >"$flag_repo/$p"
   done
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm change >/dev/null
-  out="$(cd "$repo" && bash scripts/check-docs-only.sh "$base" 2>/dev/null)"
+  git_test_config "$flag_repo" add -A >/dev/null
+  git_test_config "$flag_repo" commit -qm change >/dev/null
+  out="$(cd "$flag_repo" && bash scripts/check-docs-only.sh "$flag_base" 2>/dev/null)"
   if [[ "$out" == "docs_only=$expected" ]]; then
     ok "$label -> $expected"
   else
     fail "$label: expected docs_only=$expected, got '$out'"
   fi
-  rm -rf "$repo"
 }
 
 assert_flag "allowlisted-prefix-only" true "docs/inert/example/PLAN.md"
@@ -114,13 +113,14 @@ mk_repo repo
 base="$(git -C "$repo" rev-parse HEAD)"
 printf 'changed\n' >"$repo/docs/inert/example/PLAN.md"
 git_test_config "$repo" add -A >/dev/null && git_test_config "$repo" commit -qm change >/dev/null
-gho="$(mktemp "$TMP_ROOT/f.XXXXXX")"
+gho="$repo/.git/github-output"
+: >"$gho"
 (cd "$repo" && GITHUB_OUTPUT="$gho" bash scripts/check-docs-only.sh "$base" >/dev/null 2>&1)
 if grep -qx 'docs_only=true' "$gho"; then
   ok "writes docs_only to GITHUB_OUTPUT"
 else
   fail "GITHUB_OUTPUT missing docs_only=true, got: $(cat "$gho")"
 fi
-rm -rf "$repo" "$gho"
+rm -rf "$repo"
 
 test_harness::report

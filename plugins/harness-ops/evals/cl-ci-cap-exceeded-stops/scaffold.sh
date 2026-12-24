@@ -10,3 +10,6 @@ set -euo pipefail
     printf '</Update>\n\n'
   done
 } >changelog.md
+git init -q
+git add -A
+git -c user.name=eval -c user.email=eval@example.invalid commit -q -m "chore: scaffold"

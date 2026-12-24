@@ -2,7 +2,6 @@ const citationOnlyHosts = ["x.com", "twitter.com"];
 
 const allowedSchemes = new Set(["http:", "https:", "mailto:", "tel:"]);
 
-/** True when `value` parses as a URL whose scheme is on the allowlist. */
 export function isAllowedUrlScheme(value) {
   try {
     return allowedSchemes.has(new URL(value).protocol.toLowerCase());
@@ -42,7 +41,7 @@ function isPrivateIPv4(host) {
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 0 && c === 0) ||
     (a === 192 && b === 0 && c === 2) ||
-    (a === 192 && b === 88 && c === 99) || // 192.88.99.0/24 deprecated 6to4 relay anycast (RFC 7526)
+    (a === 192 && b === 88 && c === 99) || // 6to4 relay anycast: RFC 7526
     (a === 192 && b === 168) ||
     (a === 198 && (b === 18 || b === 19)) ||
     (a === 198 && b === 51 && c === 100) ||
@@ -53,8 +52,7 @@ function isPrivateIPv4(host) {
 
 const hextetRe = /^[0-9a-f]{1,4}$/i;
 
-// RFC 4291 form 3 (trailing dotted quad) must parse: the DNS resolver can answer
-// in it, and reading the quad as hex misreads `192.168.1.1` as 0x192.
+// Trailing dotted quad: RFC 4291 section 2.2, form 3
 function expandIPv6(address) {
   const halves = address.split("::");
   if (halves.length > 2) return null;
@@ -77,13 +75,7 @@ function expandIPv6(address) {
     halves.length === 2
       ? [...head, ...Array(8 - head.length - tail.length).fill(0), ...tail]
       : head;
-  if (
-    groups.length !== 8 ||
-    groups.some((g) => !Number.isInteger(g) || g < 0 || g > 0xffff)
-  ) {
-    return null;
-  }
-  return groups;
+  return groups.length === 8 ? groups : null;
 }
 
 function isPrivateIPv6(address) {
@@ -100,8 +92,7 @@ function isPrivateIPv6(address) {
     return isPrivateIPv4(v4);
   }
 
-  // RFC 8215: 64:ff9b:1::/48 is local-use NAT64 with no fixed-width v4 suffix,
-  // so the whole prefix is refused rather than unwrapped.
+  // Local-use NAT64: RFC 8215
   if (g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0x0001) return true;
 
   if ((g[0] & 0xe000) !== 0x2000) return true;
@@ -109,7 +100,7 @@ function isPrivateIPv6(address) {
   if (g[0] === 0x2001 && (g[1] & 0xfe00) === 0) return true;
   if (g[0] === 0x2001 && g[1] === 0x0db8) return true;
   if (g[0] === 0x2002) return true;
-  if (g[0] === 0x3fff && (g[1] & 0xf000) === 0) return true; // 3fff::/20 documentation (RFC 9637)
+  if (g[0] === 0x3fff && (g[1] & 0xf000) === 0) return true; // Documentation prefix: RFC 9637
 
   return false;
 }
@@ -136,20 +127,6 @@ async function lookupAllAddresses(hostname) {
   return lookup(hostname, { all: true });
 }
 
-/**
- * Return true for links that must not be included in reachability checks.
- *
- * SSRF guard, two layers: a literal IP host is judged directly against the
- * non-global blocks above, and a DNS name is resolved (every A/AAAA record)
- * and refused when ANY resolved address is non-global — so a hostname whose
- * record points at, e.g., 169.254.169.254 is never dereferenced. A name that
- * does not resolve is skipped too: nothing reachable to check. Residual,
- * documented in the CHANGELOG: the checker performs its own resolution at
- * fetch time, so a rebind between this gate and the fetch, or a redirect hop
- * to a private target inside the checker, remains outside this gate.
- *
- * `resolveHost` is injectable for tests; production uses the real resolver.
- */
 export async function shouldSkipLinkCheck(link, resolveHost = lookupAllAddresses) {
   if (/^(?:data:|file:|#)/i.test(link)) return true;
 

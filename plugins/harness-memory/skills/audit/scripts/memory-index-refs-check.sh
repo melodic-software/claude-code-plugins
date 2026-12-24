@@ -40,7 +40,7 @@ fi
 
 declare -A linked=()
 while IFS= read -r target; do
-  [[ -n "$target" ]] && linked["$target"]=1
+  [[ -n "$target" && "$target" != *://* ]] && linked["${target#./}"]=1
 done < <(grep -oE '\]\([^)]+\.md\)' "$index" | sed 's/](//; s/)//' | tr -d '\r')
 
 missing=()
@@ -69,10 +69,10 @@ if [[ "${#missing[@]}" -eq 0 && "${#orphan[@]}" -eq 0 ]]; then
   exit 0
 fi
 
-for target in "${missing[@]}"; do
+for target in ${missing[@]+"${missing[@]}"}; do
   echo "WARN [M2-missing]: MEMORY.md links ${target} but the file does not exist."
 done
-for base in "${orphan[@]}"; do
+for base in ${orphan[@]+"${orphan[@]}"}; do
   echo "WARN [M2-orphan]: ${base} exists in the memory dir but is not indexed in MEMORY.md (add an index line, or mark the file with <!-- memory-index-orphan-ignore -->)."
 done
 exit 0

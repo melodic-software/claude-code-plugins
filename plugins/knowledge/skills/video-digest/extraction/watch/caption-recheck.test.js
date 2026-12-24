@@ -1,3 +1,6 @@
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { recheckCaptions, recheckExitCode } from "./caption-recheck.js";
@@ -5,21 +8,14 @@ import { recheckCaptions, recheckExitCode } from "./caption-recheck.js";
 const URL = "https://www.youtube.com/watch?v=7zZy1QTvokM";
 const DEADLINE = "2026-11-12T00:00:00.000Z";
 
-/**
- * @param {object} outcome
- * @param {object[]} calls
- */
 const fakeAcquire = (outcome, calls = []) =>
-  /** @type {any} */ (
-    async (/** @type {string} */ url, /** @type {object} */ options) => {
-      calls.push({ url, options });
-      return outcome;
-    }
-  );
+  async (url, options) => {
+    calls.push({ url, options });
+    return outcome;
+  };
 
 describe("recheckCaptions", () => {
   it("runs only a caption pass, carrying the row's deadline", async () => {
-    /** @type {any[]} */
     const calls = [];
     await recheckCaptions(URL, { deadline: DEADLINE, acquire: fakeAcquire({ success: true }, calls) });
     expect(calls).toHaveLength(1);
@@ -95,5 +91,20 @@ describe("recheckCaptions", () => {
     expect(outcome).toMatchObject({
       notes: expect.stringContaining(`deadline ${DEADLINE}; last re-check failed (Video unavailable)`),
     });
+  });
+});
+
+describe("caption-recheck CLI", () => {
+  it("prints only the message and exits 1 for an unsupported host", () => {
+    const script = path.join(import.meta.dirname, "caption-recheck.js");
+    const result = spawnSync(
+      process.execPath,
+      [script, "https://unsupported.example/video", "--caption-wait-deadline", DEADLINE],
+      { encoding: "utf8" },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("unsupported.example");
+    expect(result.stderr).not.toContain("    at ");
   });
 });

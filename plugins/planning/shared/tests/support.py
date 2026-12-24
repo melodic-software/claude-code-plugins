@@ -1,6 +1,3 @@
-"""Helpers the shared session's runtime suites share: the fake cloudflared, HTTP calls, a server
-App in this process, and share.py in a child process."""
-
 from __future__ import annotations
 
 import http.client
@@ -8,23 +5,25 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from collections.abc import Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
-SHARED = HERE.parent
-FIXTURES = HERE / "fixtures"
-if str(SHARED) not in sys.path:
+if str(SHARED := Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(SHARED))
 
-import detached  # noqa: E402  (sys.path is set just above)
+import detached
+
+HERE = Path(__file__).resolve().parent
+FIXTURES = HERE / "fixtures"
 
 WINDOWS = os.name == "nt"
 FAKE = str(FIXTURES / ("fake_cloudflared.py" if WINDOWS else "fake-cloudflared.sh"))
@@ -35,9 +34,6 @@ FIXTURE_TOKEN_HASH = "0" * 63 + "1"
 
 
 def write_state_fixture(state, name, folder=FIXTURES):
-    """Save a state a build's session.py wrote (Session.state) as fixtures/<name>, for the forward-compatibility
-    tests that load it unchanged: its owner tokenHash becomes FIXTURE_TOKEN_HASH, as no fixture test opens the owner
-    view with the token that made it."""
     doc = json.loads(json.dumps(state))
     doc["credentials"]["owner"]["tokenHash"] = FIXTURE_TOKEN_HASH
     (Path(folder) / name).write_text(
@@ -54,7 +50,6 @@ def tmpdir(case):
 def call(
     port: int, method: str, path: str, *args: Any, **opts: Any
 ) -> tuple[int, dict[str, str], Any]:
-    """(status, headers, parsed body or raw bytes) for one request to 127.0.0.1:port."""
     if len(args) > 2:
         raise TypeError(
             f"call() takes at most 5 positional arguments ({3 + len(args)} given)"
@@ -89,6 +84,42 @@ def call(
         conn.close()
 
 
+def raw_exchange(port: int, data: bytes, *, wait: float = 5.0) -> tuple[bytes, bool]:
+    with socket.create_connection(("127.0.0.1", port), timeout=wait) as s:
+        s.sendall(data)
+        got, closed = b"", False
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            s.settimeout(max(0.05, deadline - time.monotonic()))
+            try:
+                chunk = s.recv(65536)
+            except TimeoutError:
+                break
+            except ConnectionResetError:
+                closed = True
+                break
+            if not chunk:
+                closed = True
+                break
+            got += chunk
+        return got, closed
+
+
+def raw_head(
+    port: int, line: str, headers: Mapping[str, object] | None = None
+) -> bytes:
+    fields = {"Host": f"127.0.0.1:{port}", **(headers or {})}
+    head = "".join(f"{k}: {v}\r\n" for k, v in fields.items())
+    return f"{line}\r\n{head}\r\n".encode("latin-1")
+
+
+def read_to_close(s: socket.socket) -> bytes:
+    got = b""
+    while chunk := s.recv(4096):
+        got += chunk
+    return got
+
+
 def wait_for(predicate, seconds=10.0, step=0.1):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
@@ -102,12 +133,6 @@ def wait_for(predicate, seconds=10.0, step=0.1):
 def outside_cloudflared(
     case: Any, url_arg: str, log: Any, *extra: str, **opts: Any
 ) -> tuple[Any, str]:
-    """(Popen, its trycloudflare.com address): a fake cloudflared started outside tunnel.py, as the
-    prototype's is, run as `tunnel --no-autoupdate --url <url_arg> <extra...>`. With `named`, the
-    program the OS reports for it is a file named cloudflared (cloudflared.exe on Windows), which
-    adopt requires: on POSIX a copy of bash running fake-cloudflared.sh, on Windows a copy of the
-    base Python, with its DLLs, running fake_cloudflared.py. Without, it runs FAKE as is (bash or
-    python, with "cloudflared" only in its arguments). Skips when the copy cannot run here."""
     named = opts.pop("named", True)
     environ = opts.pop("environ", None)
     if opts:
@@ -161,14 +186,29 @@ NO_CONNECTOR_PAGE = (
 )
 
 
-class FakeCloudflare:
-    """Cloudflare on 127.0.0.1, as share.py meets it: the tunnel's hostname, which answers the lease probe with `edge`
-    (status, body), and the API's tunnel routes under /accounts/: GET connections answers `connections` (a list, or
-    a list of lists taken one per call, the last repeating), GET configurations answers `config`, and a PUT records
-    itself and replaces `config`. The API envelope (`success`, `errors`, `result`) and the item shapes are the
-    references' (connections list and configurations get/update under
-    https://developers.cloudflare.com/api/resources/zero_trust/subresources/tunnels/subresources/cloudflared/)."""
+class QuietHandler(BaseHTTPRequestHandler):
+    def log_message(self, *args: object) -> None:
+        pass
 
+    def answer(self, code: int, body: bytes, kind: str = "application/json") -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def serve_loopback(
+    handler: type[BaseHTTPRequestHandler], case: unittest.TestCase | None = None
+) -> tuple[ThreadingHTTPServer, str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    if case is not None:
+        case.addCleanup(lambda: (server.shutdown(), server.server_close()))
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+class FakeCloudflare:
     def __init__(
         self,
         case=None,
@@ -188,17 +228,7 @@ class FakeCloudflare:
         self.raced = None
         fake = self
 
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
-
-            def answer(self, code, body, kind="application/json"):
-                self.send_response(code)
-                self.send_header("Content-Type", kind)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
+        class Handler(QuietHandler):
             def api(self, result):
                 ok = fake.api_status == 200
                 doc = {
@@ -236,17 +266,10 @@ class FakeCloudflare:
                     fake.config = body["config"]
                 self.api({"config": fake.config})
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        if case is not None:
-            case.addCleanup(
-                lambda: (self.server.shutdown(), self.server.server_close())
-            )
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.server, self.url = serve_loopback(Handler, case)
 
 
 def connector(cid, ip="192.0.2.20"):
-    """One item of the connections list: a cloudflared with one open connection."""
     return {
         "id": cid,
         "conns": [
@@ -265,8 +288,6 @@ _FREE = []
 
 
 def free_edge():
-    """The loopback origin every test's lease probe goes to unless it names its own: no connector, so the link is free,
-    off the network."""
     if not _FREE:
         _FREE.append(FakeCloudflare())
     return _FREE[0].url
@@ -289,14 +310,17 @@ def env(**extra):
     return out
 
 
+def server_log(folder: Path) -> str:
+    return (folder / "server.log").read_text(encoding="utf-8")
+
+
 def share(d, *args, environ=None, timeout=90):
-    """Run share.py; (exit code, the last JSON line on stdout or None, stderr)."""
     cmd = (
         [sys.executable, str(SHARE)]
         + (["--dir", str(d)] if d is not None else [])
         + list(args)
     )
-    p = subprocess.run(  # noqa: S603
+    p = subprocess.run(
         cmd,
         capture_output=True,
         encoding="utf-8",
@@ -308,8 +332,6 @@ def share(d, *args, environ=None, timeout=90):
 
 
 class ShareCase(unittest.TestCase):
-    """A data dir whose server and tunnel are stopped after the test, whatever it did."""
-
     def setUp(self):
         self.root = tmpdir(self)
         self.d = self.root / "topic" / "shared" / "po"

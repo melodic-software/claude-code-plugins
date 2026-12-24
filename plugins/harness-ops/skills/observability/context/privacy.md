@@ -10,7 +10,7 @@ Redaction at output time. The sources are Claude Code's own OTEL export and sess
 | `subject` containing full command (`>50 chars` AND containing `\|`, `&&`, `&`, `>`, `<`) | REPLACE with first token + `[truncated]` | Hook bug, should never have logged full cmd; defensive trim |
 | `cwd` field | KEEP | Already a path |
 | Field values matching env-var deny list (see below) | REPLACE with `[redacted-env]` | Catches accidental env-var-as-subject |
-| Lines containing 32+ char base64-like token (`[A-Za-z0-9+/]{32,}={0,2}`) | REPLACE token with `[redacted-token]` | Catches accidental secret leak |
+| A token-shaped string: 32 or more characters without `/`, at least one a digit; or 32 or more with `/` that mix upper case, lower case and digits | REPLACE token with `[redacted-token]` | Catches accidental secret leak |
 | File contents excerpts | REMOVE | Should not appear in any source; if present, hook bug |
 | Prompt text snippets, assistant messages, tool input and output, and OTEL body or `tool_parameters` content | REMOVE | Transcripts always hold them, and the OTEL store holds them at the content-capture tiers; a report never repeats them |
 
@@ -31,29 +31,19 @@ Case-insensitive substring match on the **field name** if reading structured dat
 
 ## Redaction implementation
 
-```bash
-redact() {
-  # stdin → stdout, applies all rules
-  sed -E '
-    # Token-shaped strings
-    s/[A-Za-z0-9+/_-]{32,}={0,2}/[redacted-token]/g
-    # Env-var assignments in subject fields
-    s/(AWS_[A-Z_]*|GITHUB_[A-Z_]*|.*_TOKEN|.*_KEY|.*_SECRET|.*_PASSWORD)=[^[:space:]"]*/\1=[redacted]/gi
-  '
-}
-```
-
-Apply just before final stdout / file write, never to the raw JSONL input.
-
-`scripts/hook-transcript-timing.sh` applies the same rules in jq, plus every flag ending in a credential word
-(`--key=`, `--auth=`, `--encryption-key=`) except named non-secret ones such as `--sort-key=`, quoted assignment values, URL userinfo and control and bidi characters; its token rule leaves out `/` and needs a digit, so
-paths and hook file names stay readable.
+Pipe the finished text through `scripts/redact.sh` before showing or writing it, never the raw
+JSONL input. The rule is [`scripts/redact.jq`](../scripts/redact.jq), which
+`scripts/hook-transcript-timing.sh` also uses: credential assignments and flags, URL userinfo,
+token-shaped strings, and control and bidi characters. It needs `jq`; without it, do not show the text.
 
 ## What is never redacted
 
-- File paths (the whole point of `subject` is path-anchored signal)
+- File paths (the whole point of `subject` is path-anchored signal), unless the path matches a
+  token rule above
 - Hook names, event names, exit codes, durations
-- Branch names, commit SHAs (these are public via `git log`)
+- Commit SHAs printed short (`git rev-parse --short`), session ids printed as their first 8 characters,
+  and branch names under 32 characters or without a digit. The filter removes the longer forms, because
+  they have the shape of a token
 - Cost/token totals (no PII)
 - Statusline payload: we treat it as carrying no user content; its fields are read live from [statusline: available data](https://code.claude.com/docs/en/statusline#available-data)
 

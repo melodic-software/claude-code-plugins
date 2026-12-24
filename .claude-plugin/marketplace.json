@@ -12,7 +12,27 @@
   "plugins": [
     {
       "name": "markdown-format",
-      "source": "./plugins/markdown-format",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/markdown-format",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Formats Markdown with markdownlint-cli2 after each Write or Edit and at git pre-commit, where the same run also blocks on lint findings in added lines, only where a markdownlint config governs the file; hooks never run an ecosystem record's command.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "markdown",
+        "markdownlint",
+        "formatter",
+        "linter",
+        "hook"
+      ],
+      "version": "4.2.10",
       "category": "development",
       "tags": [
         "markdown",
@@ -23,18 +43,6 @@
       ]
     },
     {
-      "name": "bash-format",
-      "source": "./plugins/bash-format",
-      "category": "development",
-      "tags": [
-        "bash",
-        "shell",
-        "shellcheck",
-        "shfmt",
-        "formatter",
-        "linter",
-        "hook"
-      ],
       "relevance": {
         "topic": "shell scripts",
         "signals": {
@@ -47,22 +55,43 @@
             "shfmt"
           ]
         }
-      }
-    },
-    {
-      "name": "javascript-format",
-      "source": "./plugins/javascript-format",
-      "category": "development",
-      "tags": [
-        "biome",
-        "typescript",
-        "javascript",
-        "json",
-        "jsx",
+      },
+      "name": "bash-format",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/bash-format",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Format shell scripts with shfmt after each Write or Edit and again at git pre-commit where the repo's .editorconfig opts in, and lint them with ShellCheck at commit, as two separate git-hook entries.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "bash",
+        "shell",
+        "shellcheck",
+        "shfmt",
         "formatter",
         "linter",
         "hook"
       ],
+      "version": "5.2.9",
+      "category": "development",
+      "tags": [
+        "bash",
+        "shell",
+        "shellcheck",
+        "shfmt",
+        "formatter",
+        "linter",
+        "hook"
+      ]
+    },
+    {
       "relevance": {
         "topic": "Biome",
         "signals": {
@@ -77,19 +106,45 @@
             }
           ]
         }
-      }
-    },
-    {
-      "name": "python-format",
-      "source": "./plugins/python-format",
-      "category": "development",
-      "tags": [
-        "ruff",
-        "python",
+      },
+      "name": "javascript-format",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/javascript-format",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Formats JavaScript, TypeScript, JSX and JSON with Biome after each Write or Edit and at git pre-commit, and reports Biome lint findings at commit, only where a biome.json governs the file; formatting and linting are separate, no lint fix runs, and hooks never run an ecosystem record's command.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "biome",
+        "typescript",
+        "javascript",
+        "json",
+        "jsx",
         "formatter",
         "linter",
         "hook"
       ],
+      "version": "5.2.11",
+      "category": "development",
+      "tags": [
+        "biome",
+        "typescript",
+        "javascript",
+        "json",
+        "jsx",
+        "formatter",
+        "linter",
+        "hook"
+      ]
+    },
+    {
       "relevance": {
         "topic": "Python",
         "signals": {
@@ -100,19 +155,39 @@
             "ruff"
           ]
         }
-      }
-    },
-    {
-      "name": "spelling",
-      "source": "./plugins/spelling",
-      "category": "development",
-      "tags": [
-        "typos",
-        "spelling",
+      },
+      "name": "python-format",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/python-format",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Formats Python with Ruff after each Write or Edit and at git pre-commit, and reports Ruff lint findings at commit, only where a Ruff config governs the file; formatting and linting are separate, no lint autofix runs, and hooks never run an ecosystem record's command.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "ruff",
+        "python",
         "formatter",
         "linter",
         "hook"
       ],
+      "version": "5.2.11",
+      "category": "development",
+      "tags": [
+        "ruff",
+        "python",
+        "formatter",
+        "linter",
+        "hook"
+      ]
+    },
+    {
       "relevance": {
         "topic": "Spelling / typo fixing",
         "signals": {
@@ -125,19 +200,39 @@
             "typos"
           ]
         }
-      }
-    },
-    {
-      "name": "go-format",
-      "source": "./plugins/go-format",
-      "category": "development",
-      "tags": [
-        "go",
-        "golang",
-        "goimports",
+      },
+      "name": "spelling",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/spelling",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Spell-check at commit time via typos-cli: a git pre-commit lint entry that blocks only on typos in the lines a commit adds, honoring the consuming repo's own typos configuration; hooks never run an ecosystem record's command.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "typos",
+        "spelling",
         "formatter",
+        "linter",
         "hook"
       ],
+      "version": "5.1.9",
+      "category": "development",
+      "tags": [
+        "typos",
+        "spelling",
+        "formatter",
+        "linter",
+        "hook"
+      ]
+    },
+    {
       "relevance": {
         "topic": "Go",
         "signals": {
@@ -148,11 +243,63 @@
             "goimports"
           ]
         }
-      }
+      },
+      "name": "go-format",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/go-format",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Formats Go with goimports after each Write or Edit and at git pre-commit, skipping generated files, with no consumer-config gate; formatting and import ordering only, no import added or removed, and hooks never run an ecosystem record's command.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "go",
+        "golang",
+        "goimports",
+        "formatter",
+        "hook"
+      ],
+      "version": "4.1.9",
+      "category": "development",
+      "tags": [
+        "go",
+        "golang",
+        "goimports",
+        "formatter",
+        "hook"
+      ]
     },
     {
       "name": "eol-normalizer",
-      "source": "./plugins/eol-normalizer",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/eol-normalizer",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Normalize the line endings of each file a Write, Edit or MultiEdit wrote to its .gitattributes eol value in the working tree; silent and never blocking.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "eol",
+        "line-endings",
+        "crlf",
+        "lf",
+        "gitattributes",
+        "normalizer",
+        "hook"
+      ],
+      "version": "2.1.16",
       "category": "development",
       "tags": [
         "eol",
@@ -165,10 +312,31 @@
       ]
     },
     {
-      "name": "desktop-notification",
-      "source": "./plugins/desktop-notification",
-      "category": "claude-code",
       "defaultEnabled": false,
+      "name": "desktop-notification",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/desktop-notification",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Alert you when Claude Code needs input: an audible terminal bell, an OSC 9 terminal notification, and an OS-native toast (macOS/Linux) on permission and idle prompts.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "notification",
+        "desktop",
+        "toast",
+        "bell",
+        "osc9",
+        "hook"
+      ],
+      "version": "2.0.19",
+      "category": "claude-code",
       "tags": [
         "notification",
         "desktop",
@@ -179,17 +347,6 @@
       ]
     },
     {
-      "name": "powershell-format",
-      "source": "./plugins/powershell-format",
-      "category": "development",
-      "tags": [
-        "powershell",
-        "psscriptanalyzer",
-        "pwsh",
-        "formatter",
-        "linter",
-        "hook"
-      ],
       "relevance": {
         "topic": "PowerShell",
         "signals": {
@@ -201,11 +358,72 @@
             "pwsh"
           ]
         }
-      }
+      },
+      "name": "powershell-format",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/powershell-format",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Formats the lines a commit adds to PowerShell files with Invoke-Formatter at git pre-commit, only where a PSScriptAnalyzerSettings.psd1 governs the file; PSScriptAnalyzer linting runs in CI. No lint autofix runs, and hooks never run an ecosystem record's command.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "powershell",
+        "psscriptanalyzer",
+        "pwsh",
+        "formatter",
+        "linter",
+        "hook"
+      ],
+      "version": "4.1.8",
+      "category": "development",
+      "tags": [
+        "powershell",
+        "psscriptanalyzer",
+        "pwsh",
+        "formatter",
+        "linter",
+        "hook"
+      ]
     },
     {
+      "relevance": {
+        "topic": "GitHub Actions workflows",
+        "signals": {
+          "filesRead": [
+            "**/.github/workflows/**"
+          ]
+        }
+      },
       "name": "actionlint",
-      "source": "./plugins/actionlint",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/actionlint",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Lint GitHub Actions workflows with actionlint at git pre-commit, on changed lines, for every author.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "actionlint",
+        "github-actions",
+        "workflow",
+        "yaml",
+        "linter",
+        "hook"
+      ],
+      "version": "4.1.9",
       "category": "development",
       "tags": [
         "actionlint",
@@ -214,19 +432,36 @@
         "yaml",
         "linter",
         "hook"
-      ],
-      "relevance": {
-        "topic": "GitHub Actions workflows",
-        "signals": {
-          "filesRead": [
-            "**/.github/workflows/**"
-          ]
-        }
-      }
+      ]
     },
     {
       "name": "guardrails",
-      "source": "./plugins/guardrails",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/guardrails",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, remote exec, semicolon chains, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "guard",
+        "security",
+        "secrets",
+        "hooks",
+        "pretooluse",
+        "git",
+        "hardcoded-paths",
+        "cli-flags",
+        "pull-request",
+        "hook"
+      ],
+      "version": "10.3.0",
       "category": "security",
       "tags": [
         "guard",
@@ -243,7 +478,32 @@
     },
     {
       "name": "bugs",
-      "source": "./plugins/bugs",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/bugs",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Produces from an informal defect description a structured five-field bug report: title, steps to reproduce, expected vs actual, severity with justification, and suggested fix location. Read-only by default: it emits the report and never edits code, opens a PR, or files an issue on its own.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "bug",
+        "bugs",
+        "defect",
+        "scan",
+        "bug-hunting",
+        "triage",
+        "issue",
+        "workflow",
+        "skill",
+        "bug-report"
+      ],
+      "version": "3.2.2",
       "category": "maintenance",
       "tags": [
         "bug",
@@ -260,7 +520,29 @@
     },
     {
       "name": "debugging",
-      "source": "./plugins/debugging",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/debugging",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Debug observed failures via a disciplined six-phase loop: build a fast deterministic reproduction signal, reproduce, rank falsifiable hypotheses, instrument, fix with a regression test, then clean up and post-mortem.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "debug",
+        "diagnose",
+        "debugging",
+        "troubleshooting",
+        "root-cause",
+        "regression",
+        "skill"
+      ],
+      "version": "3.5.2",
       "category": "maintenance",
       "tags": [
         "debug",
@@ -274,7 +556,41 @@
     },
     {
       "name": "architecture",
-      "source": "./plugins/architecture",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/architecture",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "improve scans for module friction through three lenses: deepening (shallow modules, seam leaks, locality gaps), boundaries (recorded rules against manifest references) and conventions (unwritten conventions proposed as rules). improve-layout checks whether files that change together live together. enforce-boundaries proves a check per recorded boundary rule. The map-* skills draw landscape, dependency, C4, sequence, data and deployment views. adr records, audits and prunes ADRs.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "architecture",
+        "refactoring",
+        "deep-modules",
+        "ousterhout",
+        "module-design",
+        "testability",
+        "c4",
+        "landscape",
+        "portfolio",
+        "adr",
+        "decision-record",
+        "skill",
+        "dependencies",
+        "components",
+        "containers",
+        "context",
+        "flow",
+        "data",
+        "deployment"
+      ],
+      "version": "8.0.5",
       "category": "design",
       "tags": [
         "architecture",
@@ -294,14 +610,42 @@
         "containers",
         "context",
         "flow",
-        "events",
         "data",
         "deployment"
       ]
     },
     {
+      "relevance": {
+        "topic": "MCP servers",
+        "signals": {
+          "filesRead": [
+            "**/.mcp.json"
+          ]
+        }
+      },
       "name": "mcp-tools",
-      "source": "./plugins/mcp-tools",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/mcp-tools",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Two MCP audits. audit scores the tool definitions of a server you build against MCP-specification, Anthropic tool-design, and Claude-Code client criteria in a per-tool PASS/WARN/FAIL scorecard (Python, TypeScript, .NET). audit-posture inventories the MCP servers your Claude Code configuration runs and flags supply-chain risks such as floating package versions, without running any server.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "mcp",
+        "tools",
+        "audit",
+        "quality",
+        "scorecard",
+        "skill"
+      ],
+      "version": "0.9.26",
       "category": "quality",
       "tags": [
         "mcp",
@@ -310,19 +654,33 @@
         "quality",
         "scorecard",
         "skill"
-      ],
-      "relevance": {
-        "topic": "MCP servers",
-        "signals": {
-          "filesRead": [
-            "**/.mcp.json"
-          ]
-        }
-      }
+      ]
     },
     {
       "name": "prototype",
-      "source": "./plugins/prototype",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/prototype",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Builds throwaway code to answer a design question before committing to architecture: a logic facet (an interactive terminal app over a portable state model), a UI facet (radically different visual variants on one route), and a user-invoked generator facet (a throwaway tool the person tunes, whose saved output goes into the project).",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "prototype",
+        "spike",
+        "throwaway",
+        "design",
+        "ui",
+        "state-machine",
+        "skill"
+      ],
+      "version": "1.5.3",
       "category": "design",
       "tags": [
         "prototype",
@@ -335,8 +693,56 @@
       ]
     },
     {
+      "relevance": {
+        "topic": "books and PDFs",
+        "signals": {
+          "filesRead": [
+            "**/*.pdf",
+            "**/*.epub"
+          ]
+        }
+      },
       "name": "knowledge",
-      "source": "./plugins/knowledge",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/knowledge",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Ingests external knowledge into synthesized artifacts: distill (a book or an author's web corpus into attributed reference files), video-digest (one YouTube or X video into repo applicability), course-digest (Dometrain and Teachable courses), docpage-digest (docs pages into verified slices, batches by workflow), and map-corpus (a docs corpus into an approved docpage-digest queue). setup sets where artifacts land.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "knowledge",
+        "distill",
+        "book",
+        "pdf",
+        "epub",
+        "youtube",
+        "x",
+        "twitter",
+        "video",
+        "transcript",
+        "course",
+        "dometrain",
+        "teachable",
+        "docs",
+        "documentation",
+        "docpage",
+        "corpus",
+        "sitemap",
+        "llms.txt",
+        "playwright",
+        "skill",
+        "reference",
+        "synthesis",
+        "ingest"
+      ],
+      "version": "4.0.0",
       "category": "discovery",
       "tags": [
         "knowledge",
@@ -362,23 +768,33 @@
         "skill",
         "reference",
         "synthesis",
-        "ingest",
-        "upstream",
-        "provenance"
-      ],
-      "relevance": {
-        "topic": "books and PDFs",
-        "signals": {
-          "filesRead": [
-            "**/*.pdf",
-            "**/*.epub"
-          ]
-        }
-      }
+        "ingest"
+      ]
     },
     {
       "name": "context7",
-      "source": "./plugins/context7",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/context7",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Looks up current library documentation, API references, and code examples via Context7 (ctx7 CLI or the Context7 MCP server) with a two-step resolve-then-query workflow: a lookup skill (default lookup plus an upstream drift-check action) and a setup skill for CLI install, auth, and MCP configuration.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "context7",
+        "documentation",
+        "library-docs",
+        "api-reference",
+        "tooling",
+        "skill"
+      ],
+      "version": "1.2.7",
       "category": "discovery",
       "tags": [
         "context7",
@@ -390,10 +806,41 @@
       ]
     },
     {
-      "name": "playbooks",
-      "source": "./plugins/playbooks",
-      "category": "claude-code",
       "defaultEnabled": false,
+      "name": "playbooks",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/playbooks",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Doctrine and knowledge playbooks as on-demand skills: boris (Boris Cherny's Claude Code workflow tips, howborisusesclaudecode.com), skill-authoring (Anthropic's internal skill-authoring playbook), the self-authored Claude Fable operating doctrine, and repo-sweep (runs a catalog of hygiene skills through a repository one commit per step). boris and skill-authoring vendor a verbatim upstream baseline; /playbooks:update drift-checks and syncs them (maintainers).",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "repository": "https://github.com/melodic-software/claude-code-plugins",
+      "license": "MIT",
+      "keywords": [
+        "playbooks",
+        "knowledge",
+        "doctrine",
+        "claude-code",
+        "workflow",
+        "skill-authoring",
+        "boris-cherny",
+        "fable",
+        "best-practices",
+        "tips",
+        "playbook",
+        "boris",
+        "repo-sweep",
+        "hygiene",
+        "skill"
+      ],
+      "version": "0.44.0",
+      "category": "claude-code",
       "tags": [
         "playbooks",
         "knowledge",
@@ -402,7 +849,7 @@
         "workflow",
         "skill-authoring",
         "boris-cherny",
-        "fable-5",
+        "fable",
         "best-practices",
         "tips",
         "playbook",
@@ -414,7 +861,34 @@
     },
     {
       "name": "docs-hygiene",
-      "source": "./plugins/docs-hygiene",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/docs-hygiene",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Documentation-hygiene toolkit: compress (check whether a rewritten skill lost meaning), audit-noise (classify markdown noise), extract-ssot (deduplicate into a single source of truth), audit-encapsulation (citations into skill-private files), rename-references (stale references after renames), audit-derivability (does a doc earn its existence), audit-progressive-disclosure (load tiers), write-for-agents and write-for-humans (authoring). Setup validates the repository settings file.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "documentation",
+        "markdown",
+        "maintenance",
+        "hygiene",
+        "deduplication",
+        "derivability",
+        "progressive-disclosure",
+        "context-engineering",
+        "refactoring",
+        "skill",
+        "compress",
+        "audit"
+      ],
+      "version": "6.0.4",
       "category": "maintenance",
       "tags": [
         "documentation",
@@ -432,10 +906,33 @@
       ]
     },
     {
-      "name": "docs-naming",
-      "source": "./plugins/docs-naming",
-      "category": "maintenance",
       "defaultEnabled": false,
+      "name": "docs-naming",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/docs-naming",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "File-name toolkit that plans, applies, and enforces a casing rule across a tracked tree: setup (the one configuration file), audit-file-names (read-only inventory plus the reference sweep, writing the rename plan), realign-file-names (the executor, one human acceptance per file), and generate-file-name-gate (emits the standalone check that keeps the tree from drifting back).",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "documentation",
+        "maintenance",
+        "file-names",
+        "naming",
+        "rename",
+        "audit",
+        "gate",
+        "skill"
+      ],
+      "version": "0.11.10",
+      "category": "maintenance",
       "tags": [
         "documentation",
         "maintenance",
@@ -448,18 +945,6 @@
       ]
     },
     {
-      "name": "firecrawl",
-      "source": "./plugins/firecrawl",
-      "category": "discovery",
-      "tags": [
-        "firecrawl",
-        "scraping",
-        "web-search",
-        "crawling",
-        "parsing",
-        "cli",
-        "skill"
-      ],
       "defaultEnabled": false,
       "relevance": {
         "topic": "Firecrawl",
@@ -471,14 +956,68 @@
             "api.firecrawl.dev"
           ]
         }
-      }
+      },
+      "name": "firecrawl",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/firecrawl",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Web scraping, search, crawling, and file parsing through the firecrawl-cli binary with a write-to-disk-then-Read pattern that keeps large results out of context: a user-facing wrapper skill, a lazy-install setup skill, and a separate gated maintainer update skill tracking the upstream CLI and skill source.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "firecrawl",
+        "scraping",
+        "web-search",
+        "crawling",
+        "parsing",
+        "cli",
+        "skill"
+      ],
+      "version": "0.10.9",
+      "category": "discovery",
+      "tags": [
+        "firecrawl",
+        "scraping",
+        "web-search",
+        "crawling",
+        "parsing",
+        "cli",
+        "skill"
+      ]
     },
     {
-      "name": "harness-config",
-      "source": "./plugins/harness-config",
-      "category": "claude-code",
       "defaultEnabled": false,
-      "tags": [
+      "relevance": {
+        "topic": "Claude Code settings",
+        "signals": {
+          "filesRead": [
+            "**/.claude/settings.json",
+            "**/.claude/settings.local.json"
+          ]
+        }
+      },
+      "name": "harness-config",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/harness-config",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Configuration health for a repo's Claude Code: audit (settings, .mcp.json, hooks, plugins, permission drift), audit-automation-gaps, audit-permission-grants, audit-permission-state (effective rules with provenance), draft-auto-mode-rules (prints an autoMode block), audit-instructions (instructions the model no longer needs, conflicts), audit-prompting-postures, audit-pass (one ordered, resumable pass), unhobble (strip instructions, re-add what evidence earns), and setup.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
         "settings",
         "configuration",
         "hooks",
@@ -492,19 +1031,53 @@
         "mcp",
         "rules"
       ],
-      "relevance": {
-        "topic": "Claude Code settings",
-        "signals": {
-          "filesRead": [
-            "**/.claude/settings.json",
-            "**/.claude/settings.local.json"
-          ]
-        }
-      }
+      "version": "7.14.0",
+      "category": "claude-code",
+      "tags": [
+        "settings",
+        "configuration",
+        "hooks",
+        "plugins",
+        "permissions",
+        "automation",
+        "audit",
+        "maintenance",
+        "skill",
+        "instructions",
+        "mcp",
+        "rules"
+      ]
     },
     {
       "name": "harness-memory",
-      "source": "./plugins/harness-memory",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/harness-memory",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Keeps a repo's Claude Code memory layer healthy, against criteria from official Claude Code docs. audit checks CLAUDE.md, a root AGENTS.md, CLAUDE.local.md, .claude/rules/, and auto-memory for structure, size, placement, and index integrity, with scripted and judgment checks. stateless inspects, disables, and (after confirmation) purges Claude-written auto memory across settings scopes. Whether instruction text fits the current model belongs to harness-config.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "memory",
+        "claude-md",
+        "rules",
+        "auto-memory",
+        "instructions",
+        "audit",
+        "stateless",
+        "disable",
+        "purge",
+        "maintenance",
+        "skill",
+        "health"
+      ],
+      "version": "2.9.3",
       "category": "claude-code",
       "tags": [
         "memory",
@@ -523,7 +1096,31 @@
     },
     {
       "name": "work-items",
-      "source": "./plugins/work-items",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/work-items",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Work items through a provider-neutral tracker seam (github, local-markdown, jira, gitea, linear adapters): track (dashboard, creation, race-safe claims, recurring checks, stale-lease audits), scan-todos, decompose (plans to vertical slices), ship (one spec container), triage (intake, unsolicited PRs), work, work-loop (autonomous drain), attend-queue (escalations), morning-brief (read-only daily view), onboard-adapter (new trackers), measure-delivery (DORA metrics), and setup (binds a provider).",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "work-items",
+        "tracker",
+        "seam",
+        "provider-neutral",
+        "github",
+        "issues",
+        "triage",
+        "orchestration",
+        "skill"
+      ],
+      "version": "22.4.11",
       "category": "project-management",
       "tags": [
         "work-items",
@@ -539,7 +1136,34 @@
     },
     {
       "name": "discovery",
-      "source": "./plugins/discovery",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/discovery",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Discovery before changes: explore the local codebase, run multi-source external research, and reconstruct why a past decision was made from evidence outside the code. Each dispatches a subagent by default so the reading stays out of the main thread, with source tiers, falsification, recency gates and a coverage ledger, and persists EXPLORE.md / RESEARCH.md / INTENT.md handoff artifacts. A research sweep workflow (/discovery:research-sweep) backs deep research with adversarial claim verification.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "discovery",
+        "explore",
+        "research",
+        "intent",
+        "rationale",
+        "archaeology",
+        "codebase",
+        "investigation",
+        "sources",
+        "subagent",
+        "agents",
+        "skill"
+      ],
+      "version": "4.5.8",
       "category": "discovery",
       "tags": [
         "discovery",
@@ -557,10 +1181,31 @@
       ]
     },
     {
-      "name": "playgrounds",
-      "source": "./plugins/playgrounds",
-      "category": "presentation",
       "defaultEnabled": false,
+      "name": "playgrounds",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/playgrounds",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "One-step access to Anthropic's first-party playground plugin: declares the cross-marketplace dependency, routes playground-shaped requests to the upstream skill when it is installed, emits the install commands when it is not, and carries cloud-session delivery guidance and consumer cautions. Generates nothing itself.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "playground",
+        "interactive",
+        "explorer",
+        "html",
+        "prompt-round-trip",
+        "skill"
+      ],
+      "version": "0.4.2",
+      "category": "presentation",
       "tags": [
         "playground",
         "interactive",
@@ -571,17 +1216,6 @@
       ]
     },
     {
-      "name": "playwright",
-      "source": "./plugins/playwright",
-      "category": "testing",
-      "tags": [
-        "playwright",
-        "e2e",
-        "browser-automation",
-        "testing",
-        "tooling",
-        "skill"
-      ],
       "relevance": {
         "topic": "Playwright",
         "signals": {
@@ -595,11 +1229,65 @@
             }
           ]
         }
-      }
+      },
+      "name": "playwright",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/playwright",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Live E2E browser automation via Microsoft's @playwright/cli: named sessions, accessibility-ref snapshots, click/fill by ref, screenshots, console and network capture, mocking, tracing, video, and auth state, with artifacts written to disk so only paths enter context, plus produced pull-request demo videos with frame-measured quality control, a vendored upstream baseline and maintainer drift-check update flow.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT AND Apache-2.0",
+      "keywords": [
+        "playwright",
+        "e2e",
+        "browser-automation",
+        "testing",
+        "tooling",
+        "skill"
+      ],
+      "version": "3.1.15",
+      "category": "testing",
+      "tags": [
+        "playwright",
+        "e2e",
+        "browser-automation",
+        "testing",
+        "tooling",
+        "skill"
+      ]
     },
     {
       "name": "app-control",
-      "source": "./plugins/app-control",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/app-control",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Runs the project's app and records evidence without judging it. /app-control:drive finds the project's control skill (or falls back to the bundled run skill or a project-type recipe), reports what is reachable, captures one artifact, stops only what it started, and writes report.md and report.json. /app-control:map writes and maintains that control skill: discovery first, questions only for what is left, and a driver CLI that enforces the safety floors.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "app-control",
+        "drive",
+        "launch",
+        "evidence",
+        "capture",
+        "e2e",
+        "skill"
+      ],
+      "version": "0.35.2",
       "category": "testing",
       "tags": [
         "app-control",
@@ -612,8 +1300,31 @@
       ]
     },
     {
+      "defaultEnabled": false,
       "name": "formal-verification",
-      "source": "./plugins/formal-verification",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/formal-verification",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Formal verification for the part of a codebase where a bug costs most. /formal-verification:chart model-checks a TLA+ spec with TLC and draws its states as a Mermaid chart, with the shortest path to each broken rule for a person to judge. /formal-verification:setup checks the toolchain and installs the pinned, checksummed model checker only on a typed yes. A consumer's formal-<area> skill follows reference/formal-skill.md; /formal-verification:specify proposes, writes and checks them.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "formal-verification",
+        "tla-plus",
+        "tlc",
+        "model-checking",
+        "statechart",
+        "mermaid",
+        "skill"
+      ],
+      "version": "0.4.23",
       "category": "testing",
       "tags": [
         "formal-verification",
@@ -623,12 +1334,36 @@
         "statechart",
         "mermaid",
         "skill"
-      ],
-      "defaultEnabled": false
+      ]
     },
     {
       "name": "code-tidying",
-      "source": "./plugins/code-tidying",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/code-tidying",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Code tidying and comment hygiene. tidy hunts a rotated focus area for Beck-style tidyings and ships one PR. batch-simplify sweeps a branch, time window, or repo. tidy-diff tidies a change's lines before commit. remove-comments removes comments that do not earn their keep under a posture (none, necessary, explanatory). audit-comment-residue flags comment residue read-only. audit-dead-code finds dead code with knip, vulture, gopls, and grep. setup scaffolds tidy focus areas.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "tidy",
+        "refactoring",
+        "simplify",
+        "boy-scout",
+        "tidy-first",
+        "maintenance",
+        "comments",
+        "self-documenting",
+        "dead-code",
+        "skill"
+      ],
+      "version": "3.0.0",
       "category": "maintenance",
       "tags": [
         "tidy",
@@ -645,7 +1380,29 @@
     },
     {
       "name": "coupling",
-      "source": "./plugins/coupling",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/coupling",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Iteratively reduces coupling in documents, code modules, applications, or repositories: scans for change-transmitting dependencies against a coupling model (strength ladder, connascence, volatility), verifies each finding, applies a budgeted batch of safe behavior-preserving reductions, and keeps a ledger so structural candidates route to design and later runs resume. When a value changes, it finds and classifies every site stating it and converts setup sites to references.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "coupling",
+        "cohesion",
+        "decouple",
+        "connascence",
+        "dependency-injection",
+        "refactoring",
+        "skill"
+      ],
+      "version": "2.0.0",
       "category": "maintenance",
       "tags": [
         "coupling",
@@ -659,7 +1416,46 @@
     },
     {
       "name": "session-flow",
-      "source": "./plugins/session-flow",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/session-flow",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Session lifecycle: workflow (next stage), handoff (save-point, resume prompt), continue-in-background, keep-going (resume after a stall), find-handoff, clean-stop, retro and running-retro, audit-sessions, audit-friction, orient (where the session stands), orchestrate, reanchor (verify assumptions), reconcile (retire finished work), recommend-skills, tidy-work (.work tiers), step-away (run unattended, report on return), go-with-recommendations (accept after an evidence check), check, setup.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "workflow",
+        "handoff",
+        "background",
+        "delegation",
+        "keep-going",
+        "find-handoff",
+        "clean-stop",
+        "resume",
+        "recover",
+        "durable",
+        "retrospective",
+        "session",
+        "checkpoint",
+        "orchestration",
+        "reanchor",
+        "freshness",
+        "orient",
+        "orientation",
+        "reconcile",
+        "retire",
+        "observer",
+        "hook",
+        "skill",
+        "retro"
+      ],
+      "version": "11.16.0",
       "category": "workflow",
       "tags": [
         "workflow",
@@ -690,7 +1486,29 @@
     },
     {
       "name": "multi-agent",
-      "source": "./plugins/multi-agent",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/multi-agent",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Workflow and model-routing guidance for multi-agent work: assess (workflow, subagent or single context), route (the role map a workflow script reads from args, keeping fan-out stages off a frontier model), audit-defaults (rechecks bundled defaults against upstream, or sweeps the repo's model and workflow guidance, via a read-only drift-audit workflow), check (whether node resolves and the fetch gate is registered), and setup (writes a user, team or local layer after a preview and a yes).",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "workflow",
+        "orchestration",
+        "subagents",
+        "model-routing",
+        "effort",
+        "fan-out",
+        "skill"
+      ],
+      "version": "8.0.2",
       "category": "workflow",
       "tags": [
         "workflow",
@@ -704,7 +1522,32 @@
     },
     {
       "name": "visualization",
-      "source": "./plugins/visualization",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/visualization",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Visualization skills. visualize picks the form (mermaid diagram, markdown table, SVG/CSS chart, ASCII/Unicode art, or a rendered page) and the medium (terminal, local HTML file, or published Artifact) for what is in the conversation, asking only when the target is ambiguous. present builds a slide deck from the account's claude.ai Slides Artifact type behind a publish gate, with a markdown outline as the record. Chart craft and artifact design route to those capabilities when installed.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "visualize",
+        "visualization",
+        "diagram",
+        "mermaid",
+        "chart",
+        "artifact",
+        "render",
+        "slides",
+        "deck",
+        "skill"
+      ],
+      "version": "2.9.3",
       "category": "presentation",
       "tags": [
         "visualize",
@@ -721,7 +1564,31 @@
     },
     {
       "name": "tdd",
-      "source": "./plugins/tdd",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/tdd",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "A TDD knowledge base distilled from cover-to-cover readings of Kent Beck's Test-Driven Development: By Example and Vladimir Khorikov's Unit Testing: Principles, Practices, and Patterns. Fourteen author-attributed reference files behind a routing table, plus a no-load quick decision guide, answer the WHY behind test design decisions.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "tdd",
+        "testing",
+        "unit-testing",
+        "test-design",
+        "knowledge",
+        "beck",
+        "khorikov",
+        "best-practices",
+        "skill"
+      ],
+      "version": "0.6.17",
       "category": "testing",
       "tags": [
         "tdd",
@@ -736,10 +1603,34 @@
       ]
     },
     {
-      "name": "evals",
-      "source": "./plugins/evals",
-      "category": "testing",
       "defaultEnabled": false,
+      "name": "evals",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/evals",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "LLM evaluation design, based on Anthropic's evaluation guidance. /evals:methodology answers success-criteria, eval-design and grading questions. /evals:design interviews for measurable success criteria and scaffolds a graded eval suite for an LLM app or Claude Code skill. /evals:plugin-eval preflights the CLI and target, prices a suite before running, and reads the with-versus-without delta. /evals:validate checks case files with no model call. /evals:audit reports suite health, read-only.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "evals",
+        "evaluation",
+        "success-criteria",
+        "llm-judge",
+        "grading",
+        "rubric",
+        "testing",
+        "knowledge",
+        "skill"
+      ],
+      "version": "1.0.0",
+      "category": "testing",
       "tags": [
         "evals",
         "evaluation",
@@ -753,10 +1644,41 @@
       ]
     },
     {
-      "name": "harness-ops",
-      "source": "./plugins/harness-ops",
-      "category": "claude-code",
       "defaultEnabled": false,
+      "name": "harness-ops",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/harness-ops",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Claude Code operations: audit-skill-visibility (skills the listing budget hides), inventory (every invocable surface), audit-install-state, audit-performance (slowness), audit-mod-posture (mods and the guard), observability (OTEL and transcript reports), known-issues, changelog, behavior-probes, prerequisites, check, machine-profile, plugins (update the fleet), lanes (background loop sessions), setup.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "claude-code",
+        "operations",
+        "observability",
+        "otel",
+        "troubleshooting",
+        "changelog",
+        "monitoring",
+        "hooks",
+        "telemetry",
+        "audit",
+        "plugins",
+        "marketplace",
+        "dashboard",
+        "performance",
+        "diagnostics",
+        "skill"
+      ],
+      "version": "15.0.0",
+      "category": "claude-code",
       "tags": [
         "claude-code",
         "operations",
@@ -777,10 +1699,30 @@
       ]
     },
     {
-      "name": "rate-limits",
-      "source": "./plugins/rate-limits",
-      "category": "claude-code",
       "defaultEnabled": false,
+      "name": "rate-limits",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/rate-limits",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Rate-limit windows for loop lanes and Claude: a hooks module writes the subscription rate-limit windows to a fixed machine-scope file and toasts window changes (telling Claude too only with model_notices on, off by default), a StopFailure hook records rate-limit stops reactively, and a reader contract fixes how consuming sessions pause and resume.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "rate-limit",
+        "mod",
+        "loop-lane",
+        "stopfailure",
+        "hook"
+      ],
+      "version": "6.0.6",
+      "category": "claude-code",
       "tags": [
         "rate-limit",
         "mod",
@@ -790,10 +1732,32 @@
       ]
     },
     {
-      "name": "context-usage",
-      "source": "./plugins/context-usage",
-      "category": "claude-code",
       "defaultEnabled": false,
+      "name": "context-usage",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/context-usage",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Per-session context-window observability. A mod writes each session's context-window figures to a snapshot file and shows the person a toast and a transcript line when the context zone (light, moderate or heavy, from bands in zones.json) worsens; with model_notices on (off by default) it also tells Claude the zone at each crossing, approach and compaction. /context-usage prints status and toggles an optional band row. It answers a status tool. A PostCompact hook leaves a marker.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "context-window",
+        "mod",
+        "zones",
+        "context-degradation",
+        "session",
+        "hooks",
+        "skill"
+      ],
+      "version": "9.0.5",
+      "category": "claude-code",
       "tags": [
         "context-window",
         "mod",
@@ -805,10 +1769,33 @@
       ]
     },
     {
-      "name": "context-budget",
-      "source": "./plugins/context-budget",
-      "category": "claude-code",
       "defaultEnabled": false,
+      "name": "context-budget",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/context-budget",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Measures a Claude Code session's fixed startup context payload per item at a pinned binary version, including per-tool attribution of the built-in tool pools that /context reports only as totals, derived by A/B deny differencing. Falls back from an SDK meter to a headless /context parser, then to an error rather than a wrong number. Keeps a before/after ledger per lever. Shows a live context breakdown in a pane or above the prompt. Report-only by default; fix applies one approved project trim.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "context-window",
+        "startup-payload",
+        "token-budget",
+        "tool-schemas",
+        "measurement",
+        "attribution",
+        "ledger",
+        "skill"
+      ],
+      "version": "2.4.5",
+      "category": "claude-code",
       "tags": [
         "context-window",
         "startup-payload",
@@ -821,20 +1808,28 @@
       ]
     },
     {
-      "name": "plugin-profiles",
-      "source": "./plugins/plugin-profiles",
-      "category": "claude-code",
-      "tags": [
-        "plugins",
-        "profiles",
-        "enabled-plugins",
-        "settings",
-        "skills"
-      ]
-    },
-    {
       "name": "plugin-diagnostics",
-      "source": "./plugins/plugin-diagnostics",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/plugin-diagnostics",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Detects and reports why installed plugins cannot run: hooks that fail to launch, and missing runtimes or prerequisite tools.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "claude-code",
+        "hooks",
+        "diagnostics",
+        "prerequisites",
+        "plugins"
+      ],
+      "version": "1.1.8",
       "category": "claude-code",
       "tags": [
         "claude-code",
@@ -845,10 +1840,32 @@
       ]
     },
     {
-      "name": "plugin-quality",
-      "source": "./plugins/plugin-quality",
-      "category": "claude-code",
       "defaultEnabled": false,
+      "name": "plugin-quality",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/plugin-quality",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Post-use behavioral audit (plugin-quality:audit) of any Claude Code plugin skill, agent, hook, command, or config you have used. Six steps: capture evidence; map behavior in a fresh subagent that records errors, improvements, and quality-of-life items against standards; a blindspot pass; an interactive contract lock; review with a research gate on each finding's claims and fixes; and a confirmed work item for the maintainers. Uses context-usage snapshots when present.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "plugin-audit",
+        "audit",
+        "review",
+        "quality",
+        "work-item",
+        "context-usage",
+        "skill"
+      ],
+      "version": "1.1.4",
+      "category": "claude-code",
       "tags": [
         "plugin-audit",
         "audit",
@@ -860,8 +1877,34 @@
       ]
     },
     {
+      "defaultEnabled": false,
       "name": "songwriting",
-      "source": "./plugins/songwriting",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/songwriting",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Songwriting craft companion: nine concern-scoped lyric-craft skills (workflow router, rhyme, object-writing, metaphor, meter-prosody, song-form, co-write, revise, practice) applying Pat Pattison's methods, with an object-writing agent that performs the sensory exercise itself and per-skill emission boundaries that route generation to the skill that owns it, plus Suno prompts (style, tagged lyrics, genre templates, troubleshooting) and making and editing songs in Suno through its MCP server.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "songwriting",
+        "lyrics",
+        "pat-pattison",
+        "suno",
+        "music",
+        "rhyme",
+        "metaphor",
+        "agents",
+        "skill",
+        "domain"
+      ],
+      "version": "3.4.2",
       "category": "audio",
       "tags": [
         "songwriting",
@@ -874,26 +1917,36 @@
         "agents",
         "skill",
         "domain"
-      ],
-      "defaultEnabled": false
+      ]
     },
     {
-      "name": "suno",
-      "source": "./plugins/suno",
-      "category": "audio",
-      "tags": [
-        "suno",
-        "mcp",
-        "music",
-        "music-generation",
-        "songwriting",
-        "audio"
-      ],
-      "defaultEnabled": false
-    },
-    {
+      "defaultEnabled": false,
       "name": "retro-audio",
-      "source": "./plugins/retro-audio",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/retro-audio",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Renders retro sound effects and short chiptune loops to WAV with the Python standard library only: an sfxr-style parameter model and an MML subset with Game Boy and NES pulse duties and channel limits for Game Boy, NES, and PICO-8 (four channels, one noise part). Another plugin can play the WAV; this one does not read that plugin's files.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "audio",
+        "chiptune",
+        "sfx",
+        "wav",
+        "mml",
+        "game-audio",
+        "skill",
+        "gameboy",
+        "nes"
+      ],
+      "version": "0.2.38",
       "category": "audio",
       "tags": [
         "audio",
@@ -905,12 +1958,36 @@
         "skill",
         "gameboy",
         "nes"
-      ],
-      "defaultEnabled": false
+      ]
     },
     {
+      "defaultEnabled": false,
       "name": "speech",
-      "source": "./plugins/speech",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/speech",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Text-to-speech narration. The narrate skill turns a script into narration.wav plus words.json, with start and end times per word. The default backend runs Kokoro-82M locally. The optional elevenlabs backend sends text to the third-party ElevenLabs API (ELEVENLABS_API_KEY or key_wrapper) after showing character count against your quota, caching repeats; an organization can forbid it. You install espeak-ng (GPL-3.0); a hook installs Python packages, setup the models, check.py reports gaps.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "speech",
+        "text-to-speech",
+        "tts",
+        "narration",
+        "kokoro",
+        "elevenlabs",
+        "word-timings",
+        "skill",
+        "audio"
+      ],
+      "version": "2.1.8",
       "category": "audio",
       "tags": [
         "speech",
@@ -922,12 +1999,35 @@
         "word-timings",
         "skill",
         "audio"
-      ],
-      "defaultEnabled": false
+      ]
     },
     {
+      "defaultEnabled": false,
       "name": "pixel-art",
-      "source": "./plugins/pixel-art",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/pixel-art",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Creates pixel art with no external tools: sprites (sprite), animation sprite sheets for RPG Maker MZ, Godot, PICO-8, or plain strips with Aseprite-style frame data and GIF previews (animate), tilesets and parallax (tileset), UI skins and bitmap fonts (ui), effect sheets (vfx), and animated scenes as one HTML file (scene). Specs are palette-locked; a humanoid kit and a Python stdlib renderer write PNG, GIF, and frame data with a render-review loop. Optional Aseprite adapter.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "pixel-art",
+        "sprites",
+        "sprite-sheet",
+        "animation",
+        "rpg-maker",
+        "cutscene",
+        "game-assets",
+        "skill"
+      ],
+      "version": "0.7.56",
       "category": "visual-arts",
       "tags": [
         "pixel-art",
@@ -938,12 +2038,35 @@
         "cutscene",
         "game-assets",
         "skill"
-      ],
-      "defaultEnabled": false
+      ]
     },
     {
+      "defaultEnabled": false,
       "name": "animation",
-      "source": "./plugins/animation",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/animation",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Hand-drawn-style 2D animation as code, rendered in headless Chromium by an ink brush engine. rotoscope copies a reference clip drawing by drawing: trace to vector paths, render, measure against the source (XOR, SSIM), and fit per-shot brush overrides. learn-style measures a clip into a style pack (ships woodcut-ink) and checks films against it. produce turns a brief into approved boards, a shot list, frames, and a delivered file. setup checks ffmpeg, Node, Chromium, and Python.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "animation",
+        "rotoscope",
+        "style-pack",
+        "2d-animation",
+        "ink",
+        "film",
+        "canvas",
+        "skill"
+      ],
+      "version": "3.0.19",
       "category": "visual-arts",
       "tags": [
         "animation",
@@ -954,12 +2077,35 @@
         "film",
         "canvas",
         "skill"
-      ],
-      "defaultEnabled": false
+      ]
     },
     {
+      "defaultEnabled": false,
       "name": "explainer-video",
-      "source": "./plugins/explainer-video",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/explainer-video",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Short explainer videos built from 4K HTML/SVG stills with Playwright and ffmpeg, narrated when the speech plugin is installed and captions-only otherwise. The produce skill builds or reads a data-only storyboard.json, scans it before rendering, captures fit-checked frames, burns and muxes captions and loudness-normalized narration, and verifies streams, luma SSIM, and contact sheets. A SessionStart hook installs the hash-locked Python packages; scripts/pydeps.py check reports readiness.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "explainer",
+        "video",
+        "storyboard",
+        "playwright",
+        "stills",
+        "captions",
+        "ffmpeg",
+        "skill"
+      ],
+      "version": "4.0.11",
       "category": "visual-arts",
       "tags": [
         "explainer",
@@ -970,14 +2116,34 @@
         "captions",
         "ffmpeg",
         "skill"
-      ],
-      "defaultEnabled": false
+      ]
     },
     {
-      "name": "external-agents",
-      "source": "./plugins/external-agents",
-      "category": "workflow",
       "defaultEnabled": false,
+      "name": "external-agents",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/external-agents",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Hands tasks and reviews to other vendors' official coding-agent CLIs (Codex first) through their documented headless surfaces: one skill per CLI, one shared runner with per-use sandbox ceilings, job files and a breaker, and the external-agents command that review:council calls.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "codex",
+        "external-agents",
+        "cross-vendor",
+        "delegation",
+        "review",
+        "cli"
+      ],
+      "version": "0.8.25",
+      "category": "workflow",
       "tags": [
         "codex",
         "external-agents",
@@ -989,7 +2155,34 @@
     },
     {
       "name": "source-control",
-      "source": "./plugins/source-control",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/source-control",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Git and GitHub delivery: /commit (convention-checked subject, Co-authored-by trailer, surgical staging), /pull-request (prep, create, conflict resolution, CI monitoring, review triage, merge, CI logs), /babysit-prs (safe-by-default PR fleet loop, opt-in worker and autopilot tiers), /babysit-loop (merge lane; merge is human until the repo adopts it), /worktree, /check, and /setup (layered source-control convention config; Conventional Commits by default).",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "git",
+        "github",
+        "commit",
+        "pull-request",
+        "babysit",
+        "worktree",
+        "merge-conflict",
+        "rebase",
+        "ci",
+        "code-review",
+        "delivery",
+        "skill"
+      ],
+      "version": "21.7.0",
       "category": "development",
       "tags": [
         "git",
@@ -1008,7 +2201,48 @@
     },
     {
       "name": "planning",
-      "source": "./plugins/planning",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/planning",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "planning",
+        "wayfind",
+        "decision-map",
+        "brainstorm",
+        "prd",
+        "interview",
+        "questionnaire",
+        "design",
+        "design-handoff",
+        "devils-advocate",
+        "audit-answers",
+        "validate",
+        "plan",
+        "stress-test",
+        "incumbent",
+        "alternatives",
+        "status-quo",
+        "implementation-plan",
+        "draft-goal-condition",
+        "goal",
+        "completion-condition",
+        "autonomous-goal",
+        "skill",
+        "domain-modeling",
+        "ubiquitous-language",
+        "glossary"
+      ],
+      "version": "8.11.7",
       "category": "design",
       "tags": [
         "planning",
@@ -1040,10 +2274,33 @@
       ]
     },
     {
-      "name": "domain-driven-design",
-      "source": "./plugins/domain-driven-design",
-      "category": "design",
       "defaultEnabled": false,
+      "name": "domain-driven-design",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/domain-driven-design",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Domain-driven-design practice skills. Today it owns a consuming project's ubiquitous-language glossary: finds and reads it for other skills, seeds a first one from the code with a person accepting each term, resolves ambiguous or overloaded terms, records canonical language and rejected synonyms, and checks code, copy and error messages for rejected words, within already-known bounded contexts.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "ddd",
+        "domain-driven-design",
+        "ubiquitous-language",
+        "glossary",
+        "domain-modeling",
+        "vocabulary",
+        "bounded-contexts",
+        "skill"
+      ],
+      "version": "0.12.2",
+      "category": "design",
       "tags": [
         "ddd",
         "domain-driven-design",
@@ -1056,9 +2313,31 @@
       ]
     },
     {
-      "name": "engineering-guidance",
-      "source": "./plugins/engineering-guidance",
       "defaultEnabled": false,
+      "name": "engineering-guidance",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/engineering-guidance",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Loads, adds and checks advisory engineering guidance (principles, patterns, practices, architectures) that the org standards repository and a person's subscribed repositories publish. Ships no guidance itself: skills route a problem by meaning to the topics that fit, write one position into a named guidance checkout and open a pull request there, and check a guidance dir's index and topic files.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "engineering-guidance",
+        "principles",
+        "patterns",
+        "practices",
+        "architecture",
+        "standards",
+        "skill"
+      ],
+      "version": "1.0.19",
       "category": "design",
       "tags": [
         "engineering-guidance",
@@ -1072,7 +2351,29 @@
     },
     {
       "name": "naming",
-      "source": "./plugins/naming",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/naming",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Generates and evaluates fresh name candidates for an identifier, file, module, skill, repo, or domain term (naming:name-it-better). It distills a context brief, runs blind fresh-context generators from distinct lenses (responsibility-literal, moment-of-use, domain-lore), and scores a shortlist against the org's naming criteria. The human always picks; it never locks a name. An optional tournament mode adds elimination rounds with independent judges for high-stakes names.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "naming",
+        "name",
+        "rename",
+        "identifier",
+        "candidates",
+        "anti-anchoring",
+        "skill"
+      ],
+      "version": "0.7.15",
       "category": "design",
       "tags": [
         "naming",
@@ -1086,7 +2387,33 @@
     },
     {
       "name": "review",
-      "source": "./plugins/review",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/review",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Code-review toolkit: nine agents, read-only over the reviewed code, plus orchestration skills for the quality gate and fan-out, a pull-request change digest with an interactive view (/review:explain-change), a merge-risk rating with a demote-only flag (/review:merge-risk), a fan-out sweep workflow (/review:fanout-sweep), and a CI security lane command (/review:security-review) for org reusable workflows.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "review",
+        "code-review",
+        "security",
+        "architecture",
+        "quality-gate",
+        "ci",
+        "agents",
+        "skill",
+        "doc-drift",
+        "ci-audit",
+        "fanout"
+      ],
+      "version": "14.0.6",
       "category": "quality",
       "tags": [
         "review",
@@ -1104,7 +2431,31 @@
     },
     {
       "name": "implementation",
-      "source": "./plugins/implementation",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/implementation",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Disciplined implementation stage: execute approved plans inline (`/implementation:implement`) or via orchestrated worker subagents (`/implementation:implement-dispatch`) with incremental validation, TDD-by-default cadence, green-checkpoint commits, scope-fence drift detection, and divergence detection that routes back to planning. Build/test/lint, testing, and outcome verification live in the companion `toolchain`, `testing`, and `verification` plugins, invoked when installed.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "implementation",
+        "implement",
+        "orchestration",
+        "execution",
+        "tdd",
+        "skill",
+        "execute",
+        "dispatch",
+        "incremental"
+      ],
+      "version": "1.5.3",
       "category": "development",
       "tags": [
         "implementation",
@@ -1120,7 +2471,33 @@
     },
     {
       "name": "toolchain",
-      "source": "./plugins/toolchain",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/toolchain",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Repo-agnostic polyglot verification toolchain: build + test + lint for changed files across .NET, Python, TypeScript, Bash, PowerShell, Markdown, Go, YAML, and cross-cutting surfaces (`/toolchain:check`, `/toolchain:lint` with format-only `--fix` and gated `--code-fix`), `/toolchain:setup` for the per-ecosystem command config, `/toolchain:ratchet` for a CI ceiling on a count, and a turn-end Stop hook that warns when the recorded check or lint result is not a pass.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "toolchain",
+        "build",
+        "lint",
+        "test",
+        "ecosystem",
+        "polyglot",
+        "verification",
+        "skill",
+        "hook",
+        "format",
+        "setup"
+      ],
+      "version": "4.0.0",
       "category": "development",
       "tags": [
         "toolchain",
@@ -1138,7 +2515,30 @@
     },
     {
       "name": "testing",
-      "source": "./plugins/testing",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/testing",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Test-stage discipline: /testing:plan (coverage gaps, test plans), /testing:write (TDD authoring), /testing:run-e2e (live E2E and smoke checks), /testing:fix-failing (find and fix why tests fail, or stop at the cause with `diagnose`; a fix-until-green workflow spans files), /testing:audit (can't-fail test audit with a fail-closed gate), /testing:cleanup (rewrite, quarantine, or delete low-value tests behind a mutation gate), and /testing:setup. The test edit guard hook is in testing-hooks.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "testing",
+        "tdd",
+        "test-plan",
+        "e2e",
+        "diagnose",
+        "coverage",
+        "skill",
+        "test"
+      ],
+      "version": "10.6.6",
       "category": "testing",
       "tags": [
         "testing",
@@ -1153,7 +2553,28 @@
     },
     {
       "name": "testing-hooks",
-      "source": "./plugins/testing-hooks",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/testing-hooks",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "The testing plugin's edit guard as its own plugin, with no skills: an opt-in PreToolUse hook that names the tests, assertions, skips and expected values a Write or Edit to a test file removes or changes, so it can stay on while the testing skills stay off.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "testing",
+        "hooks",
+        "test-weaken",
+        "assertions",
+        "guard",
+        "test"
+      ],
+      "version": "0.1.13",
       "category": "testing",
       "tags": [
         "testing",
@@ -1166,7 +2587,30 @@
     },
     {
       "name": "verification",
-      "source": "./plugins/verification",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/verification",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Outcome-verification stage: prove a change achieved its intended outcome (`/verification:confirm`: a mechanical build/test/lint prerequisite gate, then intent-match + evidence + verdict with the criterion auto-detected by change type), and verify measurable-improvement claims against a planning-time baseline (`/verification:measure`), never fabricating numbers.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "verification",
+        "outcome",
+        "verify",
+        "baseline",
+        "measurement",
+        "evidence",
+        "skill",
+        "measure"
+      ],
+      "version": "0.34.5",
       "category": "verification",
       "tags": [
         "verification",
@@ -1181,7 +2625,31 @@
     },
     {
       "name": "performance",
-      "source": "./plugins/performance",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/performance",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Measurement-first optimization that refuses to report what the data does not support. go-faster sweeps the whole process for evidenced ways to go faster. target ranks candidates by evidence quality. goal sets realistic and ideal targets and computes the floor first. snapshot captures interleaved baseline and post runs on a qualified host and refuses wall-clock claims from a noisy one. verify re-derives results in a fresh context. protect locks in a counter win with a CI ceiling.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "performance",
+        "benchmarking",
+        "baseline",
+        "measurement",
+        "optimization",
+        "noise-characterization",
+        "drift-immune-counter",
+        "interleaved-ab",
+        "skill"
+      ],
+      "version": "0.19.0",
       "category": "verification",
       "tags": [
         "performance",
@@ -1196,8 +2664,33 @@
       ]
     },
     {
+      "defaultEnabled": false,
       "name": "kindle-dedrm",
-      "source": "./plugins/kindle-dedrm",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/kindle-dedrm",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Manage the Kindle for PC 2.8.0 + Calibre DeDRM workflow for personal-use ebook DRM removal on books the user owns (Windows only). Action router with setup, sync, update, cleanup, and status, each state mutation paired with a documented compensating reversal.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "kindle",
+        "dedrm",
+        "calibre",
+        "ebook",
+        "epub",
+        "drm",
+        "knowledge",
+        "windows",
+        "skill"
+      ],
+      "version": "0.8.54",
       "category": "personal",
       "tags": [
         "kindle",
@@ -1209,12 +2702,36 @@
         "knowledge",
         "windows",
         "skill"
-      ],
-      "defaultEnabled": false
+      ]
     },
     {
+      "defaultEnabled": false,
       "name": "gaming",
-      "source": "./plugins/gaming",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/gaming",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Apply, track, tune, and remove the community DLSS 5 Neural Rendering mod (OptiScaler forks) in Windows PC games from Steam, Epic, EA app, Battle.net, GOG, Ubisoft Connect, and Xbox (gaming:dlss5). Anti-cheat checks refuse unless you type an at-your-own-risk acknowledgement. Snapshots allow byte-exact removal; a ledger and upstream watch track fork and driver releases. Ships no NVIDIA binary: the DLL comes from a path, an installed DLSS 5 title, or a configured source.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "gaming",
+        "dlss",
+        "dlss5",
+        "nvidia",
+        "optiscaler",
+        "mod",
+        "windows",
+        "powershell",
+        "skill"
+      ],
+      "version": "0.10.53",
       "category": "personal",
       "tags": [
         "gaming",
@@ -1226,12 +2743,34 @@
         "windows",
         "powershell",
         "skill"
-      ],
-      "defaultEnabled": false
+      ]
     },
     {
       "name": "codebase-health",
-      "source": "./plugins/codebase-health",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/codebase-health",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Repo-wide drift audit between docs, config, code, and architecture: verifies every factual claim against reality via parallel subagent fan-out, severity-rates findings, and reports read-only, delegating remediation to the implementation/verification skills. Audit dimensions are configurable through a tracked codebase-health.md in the repository's convention home, written by the setup skill.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "audit",
+        "drift",
+        "documentation",
+        "configuration",
+        "architecture",
+        "verification",
+        "claims",
+        "skill"
+      ],
+      "version": "2.0.30",
       "category": "quality",
       "tags": [
         "audit",
@@ -1246,7 +2785,36 @@
     },
     {
       "name": "code-metrics",
-      "source": "./plugins/code-metrics",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/code-metrics",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Read-only code measures for a change, with cited references and no verdict: lines per file (audit size), cyclomatic, cognitive, and Halstead complexity (audit complexity), duplication (audit-duplication), per-function coverage and CRAP from existing lcov, Cobertura, coverage.py, or Go artifacts (audit-coverage), TypeScript and Python type debt (audit type-debt), metric literacy (principles), and setup. Uses only collectors already installed; never installs or runs tests.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "code-metrics",
+        "complexity",
+        "cyclomatic",
+        "cognitive-complexity",
+        "halstead",
+        "lines-of-code",
+        "duplication",
+        "coverage",
+        "crap",
+        "type-coverage",
+        "quality",
+        "measurement",
+        "audit",
+        "skill"
+      ],
+      "version": "4.0.0",
       "category": "quality",
       "tags": [
         "code-metrics",
@@ -1266,10 +2834,48 @@
       ]
     },
     {
-      "name": "discipline",
-      "source": "./plugins/discipline",
-      "category": "quality",
       "defaultEnabled": false,
+      "name": "discipline",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/discipline",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Correctors that re-anchor a rule, audit work in flight and fix drift: do-your-research, follow-our-standards, follow-operating-procedures, point-dont-copy, reason-dont-recite, tighten-your-output, recheck-against-upstream, pick-for-the-problem, mind-your-maxims, script-the-deterministic-work, use-your-skills, reuse-or-replace, scrutinize-dont-coast. wait-what re-pitches a missed message. hold-my-hand shows one phase at a time. be-ambitious raises a request's ambition.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "re-anchor",
+        "discipline",
+        "corrector",
+        "research",
+        "standards",
+        "duplication",
+        "incumbency",
+        "terseness",
+        "upstream",
+        "conformance",
+        "selection",
+        "dependencies",
+        "communication",
+        "determinism",
+        "scripting",
+        "skills",
+        "consistency",
+        "reuse",
+        "skill",
+        "self-scrutiny",
+        "adversarial",
+        "posture",
+        "audit"
+      ],
+      "version": "0.34.6",
+      "category": "quality",
       "tags": [
         "re-anchor",
         "discipline",
@@ -1292,15 +2898,41 @@
         "skill",
         "self-scrutiny",
         "adversarial",
-        "runbook",
         "posture",
-        "batch",
         "audit"
       ]
     },
     {
       "name": "education",
-      "source": "./plugins/education",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/education",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Learning tools. teach is a multi-session coach for a general subject or a repo-grounded concept through the Knowledge-Skills-Wisdom progression, with persistent per-topic state, and also a single-session domain primer. explain is a one-shot plain-language explainer. illustrate explains a concept or codebase topic as diagrams: a markdown record plus an interactive page. quiz-me checks your comprehension of a completed change. setup validates the plugin's configuration.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "teach",
+        "learn",
+        "learning",
+        "coach",
+        "tutor",
+        "pedagogy",
+        "primer",
+        "explain",
+        "illustrate",
+        "onboarding",
+        "quiz",
+        "comprehension",
+        "skill"
+      ],
+      "version": "3.4.10",
       "category": "learning",
       "tags": [
         "teach",
@@ -1320,7 +2952,30 @@
     },
     {
       "name": "repo-hygiene",
-      "source": "./plugins/repo-hygiene",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/repo-hygiene",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Repo hygiene action-router: /repo-hygiene:clean sweeps reclaimable caches, build artifacts, and stale git metadata, and can realign the working tree to a fresh-pull state, dry-run-first, with destructive tiers gated behind explicit confirmation and a session-scoped destructive-command guard. Ecosystem targets are detected at runtime; secrets, runtime dependencies, and skill data are preserved by default.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "maintenance",
+        "clean",
+        "hygiene",
+        "caches",
+        "build-artifacts",
+        "git-prune",
+        "working-tree",
+        "skill"
+      ],
+      "version": "2.0.15",
       "category": "maintenance",
       "tags": [
         "maintenance",
@@ -1334,10 +2989,34 @@
       ]
     },
     {
-      "name": "repo-fleet-hygiene",
-      "source": "./plugins/repo-fleet-hygiene",
-      "category": "maintenance",
       "defaultEnabled": false,
+      "name": "repo-fleet-hygiene",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/repo-fleet-hygiene",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Cross-repository Git/GitHub fleet discovery, evidence rollup, a gated apply verb, and a sync verb that fast-forwards canonical checkouts onto the remote default branch. Audit stays read-only. apply and sync mutate only with --apply plus interactive confirmation or --yes.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "git",
+        "github",
+        "repository",
+        "fleet",
+        "hygiene",
+        "worktree",
+        "audit",
+        "maintenance",
+        "skill"
+      ],
+      "version": "0.28.65",
+      "category": "maintenance",
       "tags": [
         "git",
         "github",
@@ -1351,10 +3030,33 @@
       ]
     },
     {
-      "name": "disk-hygiene",
-      "source": "./plugins/disk-hygiene",
-      "category": "maintenance",
       "defaultEnabled": false,
+      "name": "disk-hygiene",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/disk-hygiene",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Context-aware disk hygiene for arbitrary directory trees: inventories orphaned and temporary artifacts, classifies evidence into review tiers, and offers exact-path cleanup only after a fresh safety preview and explicit per-tier approval. The target is read-only by default; OS-managed paths, links and mount points, VCS-tracked content without the complete checkout evidence bundle, changed entries, and live-handle uncertainty fail closed.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "disk",
+        "hygiene",
+        "cleanup",
+        "artifacts",
+        "temporary-files",
+        "audit",
+        "skill",
+        "maintenance"
+      ],
+      "version": "4.0.10",
+      "category": "maintenance",
       "tags": [
         "disk",
         "hygiene",
@@ -1367,10 +3069,34 @@
       ]
     },
     {
-      "name": "event-storming",
-      "source": "./plugins/event-storming",
-      "category": "design",
       "defaultEnabled": false,
+      "name": "event-storming",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/event-storming",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "EventStorming for domain discovery: a methodology skill (Big Picture / Process Modeling / Design-Level facilitation reference, notation, patterns) and a simulation skill (agentic multi-persona workshops on a markdown board file in the repository by default, or on a live Miro board when chosen and the first-party Miro MCP server is configured).",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "event-storming",
+        "ddd",
+        "domain-modeling",
+        "bounded-contexts",
+        "markdown",
+        "miro",
+        "facilitation",
+        "simulation",
+        "skill"
+      ],
+      "version": "0.11.30",
+      "category": "design",
       "tags": [
         "event-storming",
         "ddd",
@@ -1384,11 +3110,30 @@
       ]
     },
     {
-      "name": "skill-quality",
-      "source": "./plugins/skill-quality",
-      "category": "claude-code",
       "defaultEnabled": false,
-      "tags": [
+      "relevance": {
+        "topic": "skill authoring",
+        "signals": {
+          "filesRead": [
+            "**/SKILL.md"
+          ]
+        }
+      },
+      "name": "skill-quality",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/skill-quality",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Skill-authoring QA tooling (skill-quality:check): a static contract checker running thirty deterministic checks over a Claude Code skill (frontmatter, invocation mode, description, listing cap, trigger keywords, line caps, broken refs, markdownlint, gotchas, evals), a shared skill-listing budget reporter, a schema check with an eval-quality lint for legacy per-skill evals.json files (new cases: /evals:validate), and a measure-invocation harness that scores description auto-invocation probes.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
         "skill",
         "authoring",
         "quality",
@@ -1397,20 +3142,47 @@
         "evals",
         "audit"
       ],
-      "relevance": {
-        "topic": "skill authoring",
-        "signals": {
-          "filesRead": [
-            "**/SKILL.md"
-          ]
-        }
-      }
+      "version": "1.5.14",
+      "category": "claude-code",
+      "tags": [
+        "skill",
+        "authoring",
+        "quality",
+        "contract",
+        "lint",
+        "evals",
+        "audit"
+      ]
     },
     {
-      "name": "machine-health",
-      "source": "./plugins/machine-health",
-      "category": "operations",
       "defaultEnabled": false,
+      "name": "machine-health",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/machine-health",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Workstation health audit: OS-specific checks (disk, OS updates, security posture, CISA KEV correlation) run from a versioned catalog with trend-aware severity, approval-gated remediations, and dated markdown reports. Windows fully implemented; macOS/Linux scaffolded (report UNKNOWN and stop). Machine state persists in the plugin data directory; the report directory and check catalog are configurable.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "machine-health",
+        "workstation",
+        "health",
+        "audit",
+        "monitoring",
+        "windows",
+        "powershell",
+        "cisa-kev",
+        "skill"
+      ],
+      "version": "0.32.9",
+      "category": "operations",
       "tags": [
         "machine-health",
         "workstation",
@@ -1424,8 +3196,32 @@
       ]
     },
     {
+      "defaultEnabled": false,
       "name": "ai-briefing",
-      "source": "./plugins/ai-briefing",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/ai-briefing",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Build source-backed AI-industry briefings from official vendor publications, configured RSS/Atom feeds, GitHub releases, reputable secondary reporting, and user-supplied URLs. Deduplicate, rank, and present results as markdown or optional HTML/PPTX decks, with repository-owned profile, audience, and brand configuration. Automated X/Twitter collection is disabled; Playwright is used only for deterministic local rendering.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "ai-briefing",
+        "ai-news",
+        "aggregation",
+        "briefing",
+        "slides",
+        "presentation",
+        "rss",
+        "skill"
+      ],
+      "version": "2.0.36",
       "category": "personal",
       "tags": [
         "ai-briefing",
@@ -1436,14 +3232,38 @@
         "presentation",
         "rss",
         "skill"
-      ],
-      "defaultEnabled": false
+      ]
     },
     {
-      "name": "ai-slop",
-      "source": "./plugins/ai-slop",
-      "category": "quality",
       "defaultEnabled": false,
+      "name": "ai-slop",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/ai-slop",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Detects and removes AI-writing tells (slop) in tracked markdown, commit messages, PR bodies, interface copy and pasted prose: em dashes, emoji formatting, AI vocabulary, negative parallelisms, chatbot phrases, filler, hedging, citation artifacts and model-era phrases, from a catalog based on Wikipedia's Signs of AI writing plus a graded model-vocabulary inventory. Read-only audit by default (detector plus judgment rubric); an explicit fix action rewrites findings behind a semantic-diff guard.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "ai-slop",
+        "ai-writing",
+        "slop",
+        "unslop",
+        "em-dash",
+        "emoji",
+        "detector",
+        "prose",
+        "audit",
+        "skill"
+      ],
+      "version": "0.25.8",
+      "category": "quality",
       "tags": [
         "ai-slop",
         "ai-writing",
@@ -1458,39 +3278,36 @@
       ]
     },
     {
-      "name": "miro",
-      "source": "./plugins/miro",
-      "category": "design",
-      "tags": [
-        "miro",
-        "mcp",
-        "boards",
-        "sticky-notes",
-        "eventstorming",
-        "diagramming",
-        "visual-collaboration"
-      ],
-      "defaultEnabled": false
-    },
-    {
-      "name": "sql-server",
-      "source": "./plugins/sql-server",
-      "category": "development",
-      "tags": [
-        "sql-server",
-        "azure-sql",
-        "t-sql",
-        "database",
-        "read-only",
-        "mcp"
-      ],
-      "defaultEnabled": false
-    },
-    {
-      "name": "autonomy",
-      "source": "./plugins/autonomy",
-      "category": "autonomy",
       "defaultEnabled": false,
+      "name": "autonomy",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/autonomy",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Contracts for governed autonomous agent operation: role topology, binding seam, telemetry, return accounting, trigger dispatch, a per-work-class guardrail matrix, a standing-routine catalog, and a runner charter. A guided setup skill writes an org's binding and binds the guardrail matrix to isolation substrates after a live probe.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "adoption",
+        "autonomy",
+        "binding",
+        "governance",
+        "guided-setup",
+        "otlp",
+        "return-accounting",
+        "routines",
+        "runner",
+        "telemetry",
+        "topology"
+      ],
+      "version": "7.0.4",
+      "category": "autonomy",
       "tags": [
         "adoption",
         "autonomy",
@@ -1507,7 +3324,35 @@
     },
     {
       "name": "adhd",
-      "source": "./plugins/adhd",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/adhd",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Shapes assistant output for a reader with ADHD: action-first and low-friction. adhd:shape is a standing session posture: lead with the next action, number steps, restate state across turns, cap and rank lists, size work concretely, cut preamble. adhd:clarify reshapes one dense, decision-heavy message: one decision at a time, jargon defined, operative terms quoted verbatim, with an HTML decision table for big content. Reauthored in part from ayghri/i-have-adhd (MIT).",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "adhd",
+        "output",
+        "accessibility",
+        "action-first",
+        "focus",
+        "response-style",
+        "executive-function",
+        "brevity",
+        "clarify",
+        "restructure",
+        "working-memory",
+        "decision-table",
+        "skill"
+      ],
+      "version": "1.5.2",
       "category": "personal",
       "tags": [
         "adhd",
@@ -1527,7 +3372,33 @@
     },
     {
       "name": "github",
-      "source": "./plugins/github",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/github",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "GitHub admin-plane audit, advice, and guided setup over the authenticated user's own gh CLI: billing and cost control, security posture, rulesets and settings drift, Actions policy, and every other org/repo/enterprise settings area. Grounded in live state and current official GitHub docs (zero vendored knowledge); read-only by default, every mutation user-in-loop.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "github",
+        "audit",
+        "governance",
+        "org-admin",
+        "billing",
+        "security-posture",
+        "rulesets",
+        "actions-policy",
+        "drift",
+        "skill",
+        "advise"
+      ],
+      "version": "0.9.0",
       "category": "operations",
       "tags": [
         "github",
@@ -1544,17 +3415,6 @@
       ]
     },
     {
-      "name": "x",
-      "source": "./plugins/x",
-      "category": "discovery",
-      "tags": [
-        "x",
-        "twitter",
-        "markdown",
-        "social",
-        "content-extraction",
-        "skill"
-      ],
       "relevance": {
         "topic": "X (Twitter) content",
         "signals": {
@@ -1568,11 +3428,69 @@
             "threadreaderapp.com"
           ]
         }
-      }
+      },
+      "name": "x",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/x",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Read X (formerly Twitter) posts, note tweets, and X Articles as Markdown without an X API key, via a documented fallback ladder over third-party converters: xtomd.com for single posts and articles, Thread Reader App for unrolled reply chains, plus a dated list of other services for replies and media. A pasted X link becomes readable content instead of a login wall.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "x",
+        "twitter",
+        "markdown",
+        "social",
+        "content-extraction",
+        "skill"
+      ],
+      "version": "0.4.39",
+      "category": "discovery",
+      "tags": [
+        "x",
+        "twitter",
+        "markdown",
+        "social",
+        "content-extraction",
+        "skill"
+      ]
     },
     {
       "name": "wizard",
-      "source": "./plugins/wizard",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/wizard",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Scripts that walk a human through manual steps an agent cannot do: provisioning infrastructure or credentials, CI secrets, third-party dashboards, one-off migrations. /wizard:generate scopes stages from the repo (.env key names only), builds an interactive bash wizard on a hardened library (TTY-only prompts, hidden secret entry, 0600 .env writes), and shows the stages for approval first; the human runs it. /wizard:unattended writes a PowerShell script the human launches once.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "wizard",
+        "setup",
+        "provisioning",
+        "credentials",
+        "ci-secrets",
+        "dashboard",
+        "migration",
+        "cutover",
+        "env",
+        "bash",
+        "skill"
+      ],
+      "version": "0.10.34",
       "category": "development",
       "tags": [
         "wizard",
@@ -1590,7 +3508,30 @@
     },
     {
       "name": "mutation-testing",
-      "source": "./plugins/mutation-testing",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/mutation-testing",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Measures whether a test suite detects faults, not merely runs code. principles answers mutant-state and metric questions from the literature. setup verifies the mutation tool and writes tracked config. audit reports surviving mutants on the diff (or, with --exercised, on code the changed tests call) and why each lived, and verifies source was restored. seed-faults plants hand-written defects in a throwaway worktree and reports seeds caught over planted as an estimate.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "mutation-testing",
+        "test-quality",
+        "mutation-score",
+        "test-strength",
+        "coverage",
+        "stryker",
+        "pitest",
+        "skill"
+      ],
+      "version": "0.26.5",
       "category": "testing",
       "tags": [
         "mutation-testing",
@@ -1604,10 +3545,32 @@
       ]
     },
     {
-      "name": "computer-use",
-      "source": "./plugins/computer-use",
-      "category": "claude-code",
       "defaultEnabled": false,
+      "name": "computer-use",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/computer-use",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Operating knowledge for Claude Code's built-in computer-use MCP server (desktop screen control). /computer-use:diagnose resolves a symptom to a cause instead of retrying: the fixed screenshot pixel budget and why zoom recovers detail, how to read capture and input failures, and per-OS quirks that make synthesized keys or menus behave unlike a human's. /computer-use:setup verifies prerequisites and reports environment settings that end a session mid-run.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "computer-use",
+        "desktop-automation",
+        "screen-control",
+        "gui",
+        "screenshot",
+        "accessibility",
+        "skill"
+      ],
+      "version": "0.1.27",
+      "category": "claude-code",
       "tags": [
         "computer-use",
         "desktop-automation",
@@ -1619,10 +3582,32 @@
       ]
     },
     {
-      "name": "fleet",
-      "source": "./plugins/fleet",
-      "category": "claude-code",
       "defaultEnabled": false,
+      "name": "fleet",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/fleet",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Agent-to-agent reach across a personal fleet (fleet:reach): from Claude Code on any host and platform (WSL or native Windows), run a script, prompt, or query and wait, message a session, or start a named session on another host or platform. Each platform signs into its own Claude account, so built-in peer tools see only their own. Carries the route matrix for headless turns on the target platform, target resolution from the fleet manifest, and a posture that keeps agent launches prompting.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "fleet",
+        "cross-machine",
+        "ssh",
+        "tailnet",
+        "headless",
+        "remote-agent",
+        "skill"
+      ],
+      "version": "0.7.13",
+      "category": "claude-code",
       "tags": [
         "fleet",
         "cross-machine",
@@ -1635,7 +3620,34 @@
     },
     {
       "name": "overengineering",
-      "source": "./plugins/overengineering",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/overengineering",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Evidence-earned-keep audit of agent hooks and instructions, git hooks, CI lanes and gate scripts, branch protections, forge apps, and integrations. audit treats each as a retirement candidate until evidence earns its keep, argues in cost of carry, caps security-class retirements at FLAG-FOR-HUMAN, and writes a diffable findings file. realign simplifies behind a per-item human gate. delta reports changes since the last run. justify asks whether one artifact's reason still holds.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "overengineering",
+        "enforcement-surface",
+        "audit",
+        "realign",
+        "delta",
+        "retirement",
+        "yagni",
+        "carry-cost",
+        "automation-sprawl",
+        "justification",
+        "justify",
+        "skill"
+      ],
+      "version": "2.2.5",
       "category": "quality",
       "tags": [
         "overengineering",
@@ -1654,7 +3666,30 @@
     },
     {
       "name": "improvement",
-      "source": "./plugins/improvement",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/improvement",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Find and make improvements to anything, from one method to a whole feature. find ranks evidence-cited candidates by value-to-effort and hands the pick to planning; improve ships one improvement, measured against the repo's standards and, when the focus asks for it, current upstream guidance, as one small draft PR. Both run unattended on a schedule.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "improvement",
+        "evidence",
+        "tech-debt",
+        "hotspots",
+        "value-to-effort",
+        "ranking",
+        "skill",
+        "audit"
+      ],
+      "version": "1.5.7",
       "category": "quality",
       "tags": [
         "improvement",
@@ -1668,10 +3703,35 @@
       ]
     },
     {
-      "name": "instruction-placement",
-      "source": "./plugins/instruction-placement",
-      "category": "claude-code",
       "defaultEnabled": false,
+      "name": "instruction-placement",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/instruction-placement",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Routes agent instructions to the surface that loads them at the right time. audit finds conventions narrower than the always-loaded CLAUDE.md or AGENTS.md, or stranded in docs Claude never loads, and proposes a destination with a validated paths glob; safety content is never demoted. realign applies each move and regenerates an index. check verifies globs and index. migrate moves content to AGENTS.md with a CLAUDE.md shim. setup registers a git pre-commit entry that fails on a stale rules index.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "instruction-placement",
+        "claude-md",
+        "agents-md",
+        "claude-rules",
+        "path-scoped-rules",
+        "progressive-disclosure",
+        "context-economy",
+        "audit",
+        "realign",
+        "skill"
+      ],
+      "version": "4.0.5",
+      "category": "claude-code",
       "tags": [
         "instruction-placement",
         "claude-md",
@@ -1686,10 +3746,35 @@
       ]
     },
     {
-      "name": "attribution",
-      "source": "./plugins/attribution",
-      "category": "quality",
       "defaultEnabled": false,
+      "name": "attribution",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/attribution",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Finds prose in tracked markdown that restates content an external source owns (vendor docs, blogs, articles) without attribution, confirms the source, and converts the copy into a pointer, a citation, or a dated stamped record. Documentation attribution, not software supply chain. Scripts do only mechanical work; judgment is LLM work. Read-only audit by default; explicit fix and sweep actions apply changes behind a semantic-diff guard and live pointer checks.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "provenance",
+        "citation",
+        "attribution",
+        "copied-content",
+        "upstream-drift",
+        "documentation",
+        "detector",
+        "prose",
+        "audit",
+        "skill"
+      ],
+      "version": "0.25.17",
+      "category": "quality",
       "tags": [
         "provenance",
         "citation",
@@ -1705,7 +3790,29 @@
     },
     {
       "name": "corrections",
-      "source": "./plugins/corrections",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/corrections",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Turns a recurring correction into an enforced check. /corrections:codify counts how often a described mistake recurs, picks the strongest enforcement-ladder rung that can catch it, and proposes a check proven to fail on the old code and pass on the current code, using scripts/prove-check.sh to run it in temporary worktrees at two refs. Also takes a findings file (codify findings), PR review comments (codify reviews), closed bug issues (codify issues) or typed preferences (codify preferences).",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "corrections",
+        "codify",
+        "check",
+        "fail-then-pass",
+        "proof",
+        "worktree",
+        "recurring-findings"
+      ],
+      "version": "1.12.12",
       "category": "quality",
       "tags": [
         "corrections",
@@ -1719,7 +3826,35 @@
     },
     {
       "name": "writing",
-      "source": "./plugins/writing",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/writing",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Prose a scanning reader can use. /writing:be-concise puts the bottom line first, cuts words the meaning does not need, and keeps structure scannable and tone factual. Bare, it sets a standing posture; given a target, it reshapes it and reports word counts. For tickets, PR descriptions, changelogs, READMEs, and status updates. Never drops a decision, number, ask, error, or warning. Paraphrases NN/g, GOV.UK, US plain-language guidelines, Google and Microsoft style guides, and BLUF.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "writing",
+        "concise",
+        "brevity",
+        "scannable",
+        "readability",
+        "plain-language",
+        "bluf",
+        "inverted-pyramid",
+        "prose",
+        "tickets",
+        "pull-request",
+        "documentation",
+        "skill"
+      ],
+      "version": "0.7.1",
       "category": "presentation",
       "tags": [
         "writing",
@@ -1739,7 +3874,31 @@
     },
     {
       "name": "user-interface",
-      "source": "./plugins/user-interface",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/user-interface",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Front door for interface design: terminal and CLI output, TUIs, prompt themes, Claude Code mods, web and app UI. design detects the project's own design system and the design tools installed, routes each concern to the best present source with the project first, and supplies its own guidance where nothing covers the concern. audit reviews interface code read-only by concern; glossary is a reverse term lookup. Terminal guidance is its own contribution.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "user-interface",
+        "ui",
+        "terminal",
+        "cli",
+        "tui",
+        "design-system",
+        "accessibility",
+        "routing",
+        "skill"
+      ],
+      "version": "0.33.5",
       "category": "presentation",
       "tags": [
         "user-interface",
@@ -1755,7 +3914,30 @@
     },
     {
       "name": "user-experience",
-      "source": "./plugins/user-experience",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/user-experience",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Front door for user experience on the app being built, at any stage from idea to legacy: shape detects the app's stage and the project's own research, personas and analytics, then chains user research planning, synthesis, flows and IA, and evaluation, routing to the tools installed, with every deliverable labeled evidence-based, assumption-based or mixed.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "user-experience",
+        "ux",
+        "user-research",
+        "discussion-guide",
+        "personas",
+        "jobs-to-be-done",
+        "routing",
+        "skill"
+      ],
+      "version": "0.5.12",
       "category": "design",
       "tags": [
         "user-experience",
@@ -1769,10 +3951,32 @@
       ]
     },
     {
-      "name": "developer-experience",
-      "source": "./plugins/developer-experience",
-      "category": "development",
       "defaultEnabled": false,
+      "name": "developer-experience",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/developer-experience",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Helps a team build and maintain its own developer tooling: setup records the team's tooling conventions, build-cli builds command-line tools to them, and audit-tools inventories a repository's scripts, CLIs, hooks and skills and reports what to fix.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "developer-experience",
+        "dx",
+        "tooling",
+        "cli",
+        "scripts",
+        "audit",
+        "skill"
+      ],
+      "version": "0.8.0",
+      "category": "development",
       "tags": [
         "developer-experience",
         "dx",
@@ -1784,10 +3988,31 @@
       ]
     },
     {
-      "name": "display-redaction",
-      "source": "./plugins/display-redaction",
-      "category": "claude-code",
       "defaultEnabled": false,
+      "name": "display-redaction",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/display-redaction",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "A mod that masks email addresses and secret-shaped text in what Claude Code draws, for recordings and screen shares. It changes the screen only; the transcript, the model's context and the files on disk are untouched, so it is not a privacy or data control.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "mod",
+        "redaction",
+        "screen-share",
+        "recording",
+        "display",
+        "hooks"
+      ],
+      "version": "0.2.13",
+      "category": "claude-code",
       "tags": [
         "mod",
         "redaction",
@@ -1798,9 +4023,30 @@
       ]
     },
     {
-      "name": "themes",
-      "source": "./plugins/themes",
       "defaultEnabled": false,
+      "name": "themes",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/melodic-software/claude-code-plugins.git",
+        "path": "plugins/themes",
+        "ref": "dist",
+        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
+      },
+      "description": "Backdrop themes for the Claude Code desktop app. The first, bedroom, is a teenager's bedroom in the country, about 2004, drawn as one SVG with a lighting shader that follows the time of day and the weather. It has a hallway, a television that reacts to Claude, sound (off by default), things to click (television, VCR, console, computer, lamps) and a /bedroom command.",
+      "author": {
+        "name": "Melodic Software",
+        "email": "info@melodicsoftware.com"
+      },
+      "license": "MIT",
+      "keywords": [
+        "mod",
+        "theme",
+        "backdrop",
+        "desktop",
+        "shader",
+        "svg"
+      ],
+      "version": "0.8.10",
       "category": "claude-code",
       "tags": [
         "mod",

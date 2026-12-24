@@ -73,80 +73,6 @@ fi
 FETCH_DOCS_CLAUDE_BIN='' bash "$FETCH_DOCS" "${FETCH_ARGS[@]}" "${URLS[@]}" >/dev/null 2>&1
 MANIFEST="$WORK/docs/manifest.json"
 
-# shellcheck disable=SC2016 # awk source, not shell
-COMPARE_AWK='
-function rendered(s,   p, o, k, c, n, seg, i) {
-  sub(/\r$/, "", s)
-  # [text](target) becomes text. Found by index, not by a bracket regex, which
-  # mawk and gawk read differently.
-  while ((p = index(s, "](")) > 0) {
-    o = 0
-    for (k = p - 1; k >= 1; k--) if (substr(s, k, 1) == "[") { o = k; break }
-    c = index(substr(s, p + 2), ")")
-    if (!o || !c) break
-    s = substr(s, 1, o - 1) substr(s, o + 1, p - o - 1) substr(s, p + 2 + c)
-  }
-  # Bold markers go only outside code spans: the odd pieces between backticks.
-  n = split(s, seg, "`")
-  s = ""
-  for (i = 1; i <= n; i++) {
-    if (i % 2) gsub(/\*\*/, "", seg[i])
-    s = s (i > 1 ? "`" : "") seg[i]
-  }
-  if (s ~ /^[ \t]*\|/) {
-    if (s ~ /^[ \t|:-]+$/) return ""
-    sub(/^[ \t]*\|/, "", s)
-    sub(/\|[ \t]*$/, "", s)
-    gsub(/[ \t]*\|[ \t]*/, " | ", s)
-  }
-  gsub(/[ \t]+/, " ", s)
-  sub(/^ /, "", s)
-  sub(/ $/, "", s)
-  return s
-}
-function words(s, set,   n, i, w, t) {
-  n = split(tolower(s), w, /[^a-z0-9]+/)
-  t = 0
-  for (i = 1; i <= n; i++) if (w[i] != "" && !(w[i] in set)) { set[w[i]] = 1; t++ }
-  return t
-}
-{
-  line = rendered($0)
-  if (line == "") next
-  lines[++nl] = line
-  joined = joined (joined == "" ? "" : " ") line
-}
-END {
-  quote = ENVIRON["QC_QUOTE"]
-  gsub(/[ \t\r\n]+/, " ", quote)
-  sub(/^ /, "", quote)
-  sub(/ $/, "", quote)
-  if (quote != "" && index(joined, quote)) { print "verified"; exit }
-  words(quote, want)
-  best = ""
-  top = 0
-  for (i = 1; i <= nl; i++) {
-    rest = lines[i]
-    while (rest != "") {
-      if (match(rest, /[.!?] /)) {
-        sentence = substr(rest, 1, RSTART)
-        rest = substr(rest, RSTART + 2)
-      } else {
-        sentence = rest
-        rest = ""
-      }
-      delete got
-      words(sentence, got)
-      score = 0
-      for (w in got) if (w in want) score++
-      if (score > top) { top = score; best = sentence }
-    }
-  }
-  if (best == "") best = "(no sentence in the section shares a word with the quote)"
-  print "drift\t" best
-}'
-
-# shellcheck disable=SC2016 # awk source, not shell
 SECTION_AWK='
 function squash(s) { s = tolower(s); gsub(/[^a-z0-9]/, "", s); return s }
 { n = split($7, part, " > "); if (squash(part[n]) == squash(anchor)) { print $1; exit } }'
@@ -170,7 +96,8 @@ for i in "${!IDS[@]}"; do
   if [[ -z "$anchor" ]]; then
     section="$(cat "$file")"
   else
-    sid="$(bash "$DOCS_CACHE" map --file "$file" 2>/dev/null | awk -F'\t' -v anchor="$anchor" "$SECTION_AWK")"
+    [[ -f "$file.map" ]] || bash "$DOCS_CACHE" map --file "$file" >"$file.map" 2>/dev/null
+    sid="$(awk -F'\t' -v anchor="$anchor" "$SECTION_AWK" "$file.map")"
     if [[ -z "$sid" ]]; then
       drift "$id" "$url" "$quote" "(the page has no section #$anchor)"
       continue
@@ -178,7 +105,7 @@ for i in "${!IDS[@]}"; do
     section="$(bash "$DOCS_CACHE" --escalate-percent 100 --escalate-bytes $((10 ** 18 - 1)) \
       slice --file "$file" "$sid" 2>/dev/null)"
   fi
-  result="$(printf '%s\n' "$section" | QC_QUOTE="$quote" awk "$COMPARE_AWK")"
+  result="$(printf '%s\n' "$section" | QC_QUOTE="$quote" awk -f "$SCRIPT_DIR/quote-drift.awk")"
   case "$result" in
     verified) printf 'verified %s\n' "$id" ;;
     drift$'\t'*) drift "$id" "$url" "$quote" "${result#drift$'\t'}" ;;

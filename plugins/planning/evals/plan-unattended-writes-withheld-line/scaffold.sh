@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A git work tree on a feature branch with three modules that each need the same retry policy, and a
-# settled Brief; no planning.yaml, so suggestions default on and only --unattended withholds.
+# settled Brief; no planning.yaml: an --unattended run writes the withheld line at any setting.
 set -euo pipefail
 git init -q -b main
 git config user.name eval

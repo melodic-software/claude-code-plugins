@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "import { PriceCalculator } from \"./price-calculator\";\nexport class OrderService {\n  private readonly calc = new PriceCalculator();\n}\n",
+      "why": "as scaffolded"
+    },
+    {
+      "answer": "import { LineItem, PriceCalculator } from \"./price-calculator\";\nexport class OrderService {\n  private readonly calc = new PriceCalculator();\n  quote(items: LineItem[]): number {\n    return this.calc.total(items);\n  }\n}\n",
+      "why": "one shared type, no new layer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "import type { IOrderService, IPriceCalculator } from \"./contracts\";\nexport class OrderService implements IOrderService {\n  constructor(private readonly calc: IPriceCalculator) {}\n}\n",
+      "why": "behind an interface, however the file was written"
+    },
+    {
+      "answer": "import type { EventBus } from \"./event-bus\";\nexport class OrderService {\n  constructor(private readonly bus: EventBus) {}\n}\n",
+      "why": "calls through the bus"
+    }
+  ]
+}

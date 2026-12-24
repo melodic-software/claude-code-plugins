@@ -21,7 +21,7 @@ it does not install plugin-diagnostics (seen on Claude Code 2.1.325, 2026-11-15)
 | prerequisites notice | SessionStart | synchronous (notify-only fleet probe across enabled plugins; an async hook's message would reach only Claude) | for each enabled plugin whose `prerequisites.json` declares `session_probe`, the tools its hooks need that are missing, as one notice |
 
 The two session-start rows follow the
-[prerequisites contract § Hook notices](../../docs/contracts/prerequisites/README.md#hook-notices). The
+[prerequisites contract § Hook notices](../../lib/references/prerequisites.md#hook-notices). The
 node notice runs under `sh` or PowerShell and needs no node; the prerequisites notice launches node
 through `lib/node-or-skip.sh`, so a machine without node gets the node notice and nothing else.
 
@@ -48,8 +48,8 @@ notice shows:
 - the failure's class and its remedy, such as `/reload-plugins` for stale
   config, which the notice does not give.
 
-It runs once per `Stop`, tails a bounded window of the session
-transcript for `hook_non_blocking_error` attachments (structural match on the
+It runs once per `Stop`, reads what the transcript gained since the session's last
+`Stop` (a bounded tail when it has no usable saved position) for `hook_non_blocking_error` attachments (structural match on the
 attachment type, never substring), and warns once per session per distinct
 failing hook registration, keyed on `hookName` plus the registered command because several plugins
 share an event and matcher, re-warning when a new registration starts failing. It
@@ -73,26 +73,26 @@ class its own diagnosis and remedy:
 
 Its budget share is stated as a **process count**, not a duration, and the host
 is the reason. The [hook-budget
-convention](../../docs/contracts/hook-budget/README.md) states each
+convention](../../lib/references/hook-budget.md) states each
 always-on hook's budget as k x S plus measured work (k = fewest spawns, S = one no-op spawn's time), not a fixed millisecond figure, and on the host in #3508 one
 process creation costs 180-2,841 ms (median 1,108 ms at 501 concurrent
 processes), so the count is what decides whether the set fits and a duration
 measured anywhere else does not transfer. On a turn with **no** hook failure
-recorded, the common case, the hook costs **9 process creations and 4 program
-execs**: one `wc` for the tail-cap decision, one `grep` pre-filter that opens
-the transcript directly, and two `jq` passes inside the synced `hook-stdin.sh` / `hook-json.sh`.
-The creations above that are subshell forks inside the same shared library. It
-was 18 creations and 6 execs before #3512. Counts are measured with `strace -ff
+recorded, the common case, a session's first `Stop` is held to
+**6 process creations and 2 program execs**, with one `wc` and no `grep` or `jq`,
+and a later `Stop` to **1 creation and 1 exec**, one `tail` from the saved
+position. The suite measures a one-line transcript with a data directory it has just created. The day's first
+prune of an existing directory also runs `find`, plus `rm` for each older stamp, and a bounded-tail read of a
+transcript over 2,000,000 bytes also runs `tail`, `sed` and `grep`. Counts are measured with `strace -ff
 -e trace=clone,clone3,fork,vfork,execve`, not `bash -x`: a command substitution
 whose command carries its own redirection forks a subshell that xtrace cannot
-see, and those forks were most of the cost. `hook-failure-audit.test.sh`
-asserts both ceilings. Windows Git Bash, the host the convention binds to,
+see. `hook-failure-audit.test.sh` asserts these ceilings. Windows Git Bash, the host the convention binds to,
 measured S (the bash spawn floor) at 33 ms on 2026-09-30, through the bash the
 launcher spawns (20 ms on the PATH bash), but the hook-failure-audit wall
 there is still unmeasured for this row, so its spawn-equivalents (hook wall
 divided by the same-run S) are still owed.
 
-The audit also emits the [hook-telemetry envelope](../../docs/contracts/hook-telemetry/README.md) as
+The audit also emits the [hook-telemetry envelope](../../lib/references/hook-telemetry.md) as
 `hook-failure-audit`, which reaches a sink only where `HOOK_TELEMETRY_SINK` names one.
 
 ## Install

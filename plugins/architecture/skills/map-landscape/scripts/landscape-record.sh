@@ -4,6 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FACTS="$SCRIPT_DIR/portfolio-facts.sh"
 EDGES="$SCRIPT_DIR/reference-edges.sh"
+# shellcheck source=plugins/architecture/lib/json-escape.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/json-escape.sh"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
 
@@ -122,8 +124,6 @@ facts_out="$(bash "$FACTS" "${repos[@]}")" || die "fact collection failed" 1
 edge_args=("$edges_from")
 [[ -n "$owner" ]] && edge_args+=(--owner "$owner")
 edges_out="$(bash "$EDGES" "${edge_args[@]}")" || die "edge extraction failed" 1
-subject_owner="$(bash "$EDGES" "${edge_args[@]}" --print-owner)" || die "owner resolution failed" 1
-[[ -n "$subject_owner" ]] || subject_owner="unknown"
 
 if [[ -n "$remote_facts" ]]; then
   [[ -r "$remote_facts" ]] || die "cannot read remote facts: $remote_facts" 1
@@ -165,33 +165,19 @@ function unquote(v) {
 AWK
 SPLIT_AWK="$(<"${SCRIPT_DIR%/*/*/*}/lib/split-object.awk")"$'\n'"$SPLIT_AWK"
 
-emit_array() {
-  if [[ -z "$2" ]]; then
-    printf '  "%s": []%s\n' "$1" "$3"
-    return
-  fi
-  printf '  "%s": [\n' "$1"
-  printf '%s\n' "$2" | awk '
-    NF { lines[++n] = $0 }
-    END {
-      for (i = 1; i <= n; i++) printf "    %s%s\n", lines[i], (i < n ? "," : "")
-    }
-  '
-  printf '  ]%s\n' "$3"
-}
-
-json_escape() {
-  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
-}
+json_escape "$remote_text"
+remote_json="$JSON_ESC"
 
 if [[ -z "$compare_to" ]]; then
+  subject_owner="$(bash "$EDGES" "${edge_args[@]}" --print-owner)" || die "owner resolution failed" 1
+  [[ -n "$subject_owner" ]] || subject_owner="unknown"
   printf '{\n'
   printf '  "schema_version": 1,\n'
   printf '  "generated_on": "%s",\n' "$(date -u +%Y-%m-%d)"
-  printf '  "discovery_source": "%s",\n' "$(json_escape "$source_text")"
-  printf '  "remote": "%s",\n' "$(json_escape "$remote_text")"
-  printf '  "subject_owner": "%s",\n' "$(json_escape "$subject_owner")"
-  emit_array repositories "$(printf '%s\n' "$facts_out" | awk "$SPLIT_AWK"'
+  printf '  "discovery_source": "%s",\n' "$(json_escaped "$source_text")"
+  printf '  "remote": "%s",\n' "$remote_json"
+  printf '  "subject_owner": "%s",\n' "$(json_escaped "$subject_owner")"
+  printf '%s\n' "$facts_out" | awk "$SPLIT_AWK"'
     NF {
       n = split_object($0, k, v)
       out = "{"
@@ -203,8 +189,8 @@ if [[ -z "$compare_to" ]]; then
       }
       print out "}"
     }
-  ')" ","
-  emit_array edges "$edges_out" ""
+  ' | emit_lines repositories ","
+  printf '%s\n' "$edges_out" | emit_lines edges ""
   printf '}\n'
   exit 0
 fi
@@ -213,7 +199,7 @@ fi
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$compare_to" ||
   die "not a schema_version 1 record: $compare_to" 1
 
-layout_problem="$(record_layout_problem "$compare_to")"
+layout_problem="$(record_layout_problem "$compare_to" repositories:name edges:from)"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout this script writes ($layout_problem); regenerate it: $compare_to" 1
 
@@ -231,10 +217,14 @@ note() {
   notes="$notes$1"$'\n'
 }
 
+lines_only_in_second() {
+  awk 'NR == FNR { have[$0] = 1; next } $0 != "" && !($0 in have)' \
+    <(printf '%s\n' "$1") <(printf '%s\n' "$2")
+}
+
 compare_set() {
   local label="$1" keyexpr="$2"
   local old_keys new_keys
-  # shellcheck disable=SC2016 # an awk program: $0 belongs to awk, not the shell.
   local keyprog='
     NF {
       n = split(e, parts, ",")
@@ -247,15 +237,11 @@ compare_set() {
   new_keys="$(printf '%s\n' "$4" | awk -v e="$keyexpr" "$SPLIT_AWK$keyprog" | sort)"
   local line
   while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    grep -qxF -e "$line" <<<"$new_keys" ||
-      say "  removed $label: ${line//$'\t'/ }"
-  done <<<"$old_keys"
+    say "  removed $label: ${line//$'\t'/ }"
+  done < <(lines_only_in_second "$new_keys" "$old_keys")
   while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    grep -qxF -e "$line" <<<"$old_keys" ||
-      say "  added $label: ${line//$'\t'/ }"
-  done <<<"$new_keys"
+    say "  added $label: ${line//$'\t'/ }"
+  done < <(lines_only_in_second "$old_keys" "$new_keys")
 }
 
 report="$report"'Landscape drift, fresh collection versus '"$compare_to"$'\n'
@@ -274,8 +260,8 @@ done < <(
 )
 
 old_remote="$(sed -n 's/^[[:space:]]*"remote"[[:space:]]*:[[:space:]]*"\(.*\)".*$/\1/p' "$compare_to" | head -1)"
-if [[ "$old_remote" != "$remote_text" ]]; then
-  report="$report"'  NOT COMPARABLE: the committed record was built with remote "'"$old_remote"'" and this run declares "'"$remote_text"'".'$'\n'
+if [[ "$old_remote" != "$remote_json" ]]; then
+  report="$report"'  NOT COMPARABLE: the committed record was built with remote "'"$old_remote"'" and this run declares "'"$remote_json"'".'$'\n'
   report="$report"'  Repositories present only in the record are reported below, but a posture mismatch, not their removal, may explain them.'$'\n'
 fi
 
@@ -283,35 +269,32 @@ compare_set repository "name" "$old_repos" "$facts_out"
 compare_set edge "to,type" "$old_edges" "$edges_out"
 
 compare_fields() {
-  local label="$1" idkey="$2" new_line id old_line changed c
-  while IFS= read -r new_line; do
-    [[ -n "$new_line" ]] || continue
-    id="$(printf '%s' "$new_line" | awk -v k="$idkey" "$SPLIT_AWK"'{ print unquote(field($0, k)) }')"
-    old_line="$(printf '%s\n' "$3" | grep -F "\"$idkey\":\"$id\"" | head -1)"
-    [[ -n "$old_line" ]] || continue
-    changed="$(printf '%s\n%s\n' "$old_line" "$new_line" | awk "$SPLIT_AWK"'
-      NR == 1 { on = split_object($0, ok, ov) }
-      NR == 2 { nn = split_object($0, nk, nv)
-        for (i = 1; i <= nn; i++) {
-          if (nk[i] == "path") continue
-          for (j = 1; j <= on; j++) {
-            if (ok[j] == nk[i]) {
-              if (ov[j] != nv[i]) printf "%s: %s -> %s\n", nk[i], ov[j], nv[i]
-              break
-            }
+  local label="$1" idkey="$2" id c
+  while IFS= read -r id && IFS= read -r c; do
+    case "$c" in
+      last_touched:*) note "  moved on $id: $c" ;;
+      remote:*) note "  remote transport differs on $id: $c" ;;
+      *) say "  changed $label on $id: $c" ;;
+    esac
+  done < <(awk -v idkey="$idkey" "$SPLIT_AWK"'
+    NR == FNR { old[++m] = $0; next }
+    NF {
+      id = unquote(field($0, idkey))
+      for (o = 1; o <= m; o++) if (index(old[o], "\"" idkey "\":\"" id "\"") > 0) break
+      if (o > m) next
+      on = split_object(old[o], ok, ov)
+      nn = split_object($0, nk, nv)
+      for (i = 1; i <= nn; i++) {
+        if (nk[i] == "path") continue
+        for (j = 1; j <= on; j++) {
+          if (ok[j] == nk[i]) {
+            if (ov[j] != nv[i]) printf "%s\n%s: %s -> %s\n", id, nk[i], ov[j], nv[i]
+            break
           }
         }
       }
-    ')"
-    while IFS= read -r c; do
-      [[ -n "$c" ]] || continue
-      case "$c" in
-        last_touched:*) note "  moved on $id: $c" ;;
-        remote:*) note "  remote transport differs on $id: $c" ;;
-        *) say "  changed $label on $id: $c" ;;
-      esac
-    done <<<"$changed"
-  done <<<"$4"
+    }
+  ' <(printf '%s\n' "$3") <(printf '%s\n' "$4"))
 }
 
 compare_fields fact name "$old_repos" "$facts_out"

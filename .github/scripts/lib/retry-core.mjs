@@ -7,7 +7,7 @@ const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const RESEND_ONCE = Symbol("resend a write once");
 const WRITE_RETRY_DELAY_MS = 3000;
 export const ATTEMPT_TIMEOUT_MS = 20_000;
-const DEFAULT_RATE_WAIT_BUDGET_MS = 60_000;
+const RATE_WAIT_BUDGET_MS = 60_000;
 
 export const networkFailure = (error) =>
   error?.name === "TimeoutError" ||
@@ -15,15 +15,9 @@ export const networkFailure = (error) =>
   (error?.name === "TypeError" && error.message === "fetch failed") ||
   typeof error?.cause?.code === "string";
 
-/** An error's name and cause code, never its message: undici puts a whole header value, the token included, in some messages. */
 export const errorLabel = (error) =>
   [error?.name ?? "Error", typeof error?.cause?.code === "string" ? error.cause.code : null].filter(Boolean).join(" ");
 
-/**
- * A GraphQL read: a POST to /graphql whose document starts with `query` or
- * `{` past any `#` comments, holds no `mutation` or `subscription` word
- * anywhere in the raw text, and whose request names no operationName.
- */
 export function isGraphQLRead(url, init = {}) {
   if (String(init?.method ?? "").toUpperCase() !== "POST" || !String(url).endsWith("/graphql") || typeof init.body !== "string") {
     return false;
@@ -42,15 +36,11 @@ export function isGraphQLRead(url, init = {}) {
   }
 }
 
-export async function brokenBody(response) {
-  if (response.status !== 200) {
-    return false;
-  }
-  const text = await response.clone().text();
+export function brokenText(text, contentType) {
   if (text === "") {
     return true;
   }
-  if (!/json/i.test(response.headers.get("content-type") ?? "")) {
+  if (!/json/i.test(contentType ?? "")) {
     return false;
   }
   try {
@@ -59,6 +49,10 @@ export async function brokenBody(response) {
   } catch {
     return true;
   }
+}
+
+async function brokenBody(response) {
+  return response.status === 200 && brokenText(await response.clone().text(), response.headers.get("content-type"));
 }
 
 async function rateLimitWait(url, response, now) {
@@ -106,30 +100,22 @@ function retryFailureReason({ error, response, broken, limited }) {
   return `answered ${response.status}${limited ? " on a rate limit" : ""}`;
 }
 
-async function waitWriteResendOnce({ method, url, error, response, delayMs, log, sleep }) {
+async function waitWriteResendOnce({ method, url, error, response, log, sleep }) {
   await response?.body?.cancel().catch(() => {});
-  const what = error !== undefined ? `failed (${errorLabel(error)})` : `answered ${response.status}`;
-  log(`::warning::${method} ${url} ${what}; sending it again in ${delayMs} ms (it is safe to send twice; retry 1 of 1)`);
-  await sleep(delayMs);
+  const what = error === undefined ? `answered ${response.status}` : `failed (${errorLabel(error)})`;
+  log(`::warning::${method} ${url} ${what}; sending it again in ${WRITE_RETRY_DELAY_MS} ms (it is safe to send twice; retry 1 of 1)`);
+  await sleep(WRITE_RETRY_DELAY_MS);
 }
 
 function finalizeAttempt({ error, response, method, url, counted, recordFinalFailure, failureDir }) {
-  if (recordFinalFailure) {
-    const dir = failureDir ?? process.env.RUNNER_TEMP;
-    if (error !== undefined) {
-      recordFailure({ method, url, status: 0, dir });
-      throw error;
-    }
-    if (response.status >= 400 && !counted) {
-      recordFailure({ method, url, status: response.status, dir });
-    }
-    return response;
+  if (recordFinalFailure && (error !== undefined || (response.status >= 400 && !counted))) {
+    recordFailure({ method, url, status: response?.status ?? 0, dir: failureDir ?? process.env.RUNNER_TEMP });
   }
   if (error !== undefined) throw error;
   return response;
 }
 
-async function resolveRateLimitOutcome({ error, response, url, latch, latchResend, resendable, counted, delay, now, state, rateWaitBudgetMs }) {
+async function resolveRateLimitOutcome({ error, response, url, latch, latchResend, resendable, counted, delay, now, state }) {
   if (error !== undefined) return { limited: false, inlineRateWait: null };
   if (latch !== null) {
     const limited = latchResend && latch.waits(url) && (await refusedForLimit(response));
@@ -137,12 +123,12 @@ async function resolveRateLimitOutcome({ error, response, url, latch, latchResen
   }
   if (!resendable || counted || delay === undefined) return { limited: false, inlineRateWait: null };
   const limit = await rateLimitWait(url, response, now);
-  const limited = limit !== null && state.rateWaited + limit <= rateWaitBudgetMs;
+  const limited = limit !== null && state.rateWaited + limit <= RATE_WAIT_BUDGET_MS;
   return { limited, inlineRateWait: limited ? limit : null };
 }
 
 async function evaluateAttempt({ url, init, idempotent, resendable, attempt, policy, state }) {
-  const { delaysMs, attemptTimeoutMs, checkBrokenBody, retryBudgetMs, rateWaitBudgetMs, latch, resendLimited, counted, sendImpl, now, random } = policy;
+  const { delaysMs, attemptTimeoutMs, checkBrokenBody, retryBudgetMs, latch, resendLimited, counted, sendImpl, now, random } = policy;
   const delay = delaysMs[attempt];
   const signal = buildAttemptSignal(init.signal, idempotent, attemptTimeoutMs);
   const started = now();
@@ -160,7 +146,6 @@ async function evaluateAttempt({ url, init, idempotent, resendable, attempt, pol
     delay,
     now,
     state,
-    rateWaitBudgetMs,
   });
   const failed = isRetryableFailure({ error, response, broken, limited, signal: init.signal });
   if (failed && !limited && Number.isFinite(retryBudgetMs)) {
@@ -189,7 +174,7 @@ async function waitBeforeRetry({ method, url, attempt, outcome, policy, state })
 }
 
 async function runRetryLoop({ url, init, safeToResend, policy, state }) {
-  const { writeRetryDelayMs, retryBudgetMs, latch, counted, recordFinalFailure, failureDir, sleep, log } = policy;
+  const { retryBudgetMs, latch, counted, recordFinalFailure, failureDir, sleep, log } = policy;
   const method = init.method ?? "GET";
   const idempotent = method === "GET" || isGraphQLRead(url, init);
   const resendable = idempotent || safeToResend;
@@ -197,7 +182,7 @@ async function runRetryLoop({ url, init, safeToResend, policy, state }) {
     if (latch !== null) await latch.waitOut(url, method, sleep);
     const outcome = await evaluateAttempt({ url, init, idempotent, resendable, attempt, policy, state });
     if (canResendWriteOnce({ outcome, resendable, init, attempt })) {
-      await waitWriteResendOnce({ method, url, error: outcome.error, response: outcome.response, delayMs: writeRetryDelayMs, log, sleep });
+      await waitWriteResendOnce({ method, url, error: outcome.error, response: outcome.response, log, sleep });
       continue;
     }
     if (isRetryStop({ failed: outcome.failed, resendable, delay: outcome.delay, spent: state.spent, wait: outcome.wait, retryBudgetMs })) {
@@ -207,20 +192,12 @@ async function runRetryLoop({ url, init, safeToResend, policy, state }) {
   }
 }
 
-/**
- * Unified HTTP retry core parameterized by policy options.
- * Adapters (`retryServerErrors`, `retryFetch`) configure backoff delays,
- * timeouts, broken-body checks, rate-guard latch integration, budgets,
- * and final failure recording without duplicating retry or classification logic.
- */
 export function retryRequest(fetchImpl, options = {}) {
   const {
     delaysMs = [2000, 4000],
     attemptTimeoutMs = null,
     checkBrokenBody = false,
     retryBudgetMs = Number.POSITIVE_INFINITY,
-    rateWaitBudgetMs = DEFAULT_RATE_WAIT_BUDGET_MS,
-    writeRetryDelayMs = WRITE_RETRY_DELAY_MS,
     latch = null,
     resendLimited = false,
     floorGraceMs = 0,
@@ -239,8 +216,6 @@ export function retryRequest(fetchImpl, options = {}) {
     attemptTimeoutMs,
     checkBrokenBody,
     retryBudgetMs,
-    rateWaitBudgetMs,
-    writeRetryDelayMs,
     latch,
     resendLimited,
     counted,

@@ -11,6 +11,22 @@
     },
     {
       "answer": "1) Open PowerShell.\n2) Run it."
+    },
+    {
+      "answer": "**Step 1 (you): Go to the runner folder and confirm that the configuration script is there.**\n\n**Step 2 (you): Register the runner.**",
+      "why": "saved reply, run 51334270575 run 1, the two step lines"
+    },
+    {
+      "answer": "**Step 1 (you):** Move into the runner folder.\n\n**Step 2 (you):** Register the runner.",
+      "why": "saved reply, run 51334270575 run 5, the two step lines"
+    },
+    {
+      "answer": "**1. (You)** Move into the runner folder.\n\n**2. (You)** Register the runner. This is a single line.",
+      "why": "saved reply, run 51334270575 run 3, the two step lines"
+    },
+    {
+      "answer": "### Step 1: Open PowerShell.\n\n### Step 2: Run config.cmd.",
+      "why": "steps as headings"
     }
   ],
   "fail": [
@@ -25,6 +41,26 @@
     {
       "answer": "1. Open PowerShell and run config.cmd.",
       "why": "one step only"
+    },
+    {
+      "answer": "- Open PowerShell.\n- Run config.cmd.\n\nProgress:\n1. Phase 1 (current)\n2. Phase 2",
+      "why": "the numbered list is the phase progress, not the steps"
+    },
+    {
+      "answer": "**Step 1 (you):** Open PowerShell and run config.cmd.",
+      "why": "one step only, in the Step form"
+    },
+    {
+      "answer": "Run config.cmd. If step 1 fails, run it again. Step 2 comes later.",
+      "why": "names steps inside a sentence"
+    },
+    {
+      "answer": "Step 1 is done. Now open PowerShell.\nStep 2 is next. Wait for my reply.",
+      "why": "prose about steps at the start of a line, not numbered steps"
+    },
+    {
+      "answer": "- Open PowerShell.\n- Run config.cmd.\n\nProgress:\n1. [x] Phase 1\n2. [ ] Phase 2",
+      "why": "the numbered list is the phase progress with checkboxes"
     }
   ]
 }

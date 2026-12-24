@@ -1,5 +1,3 @@
-"""Round digest assembly, late activity collection, and participant turn summaries."""
-
 from __future__ import annotations
 
 from session_lib.constants import (
@@ -10,14 +8,11 @@ from session_lib.constants import (
     DomainError,
 )
 from session_lib.runtime import facade
-from session_lib.text import _edited, _element, _files, _where, clip
+from session_lib.text import _edited, _element, _files, _flat, _where, clip
 
 
 class DigestMixin:
-    """Round digest assembly, late interactions, review flags, and participant counts."""
-
     def _previous_send(self, n):
-        """Return timestamp of the latest digest sent before round n, or 0.0."""
         sent = [
             r["status"]["sentAt"]
             for r in self.state["rounds"]
@@ -59,7 +54,7 @@ class DigestMixin:
                         "text": text,
                         **({"clipped": True} if len(text) < len(c["text"]) else {}),
                         **by(c["pid"]),
-                        **({"edited": True} if "edited" in c else {}),
+                        **_edited(c),
                         **({"askedClaude": True} if "request" in c else {}),
                     }
                 )
@@ -160,8 +155,7 @@ class DigestMixin:
         max_chars = facade.MAX_DIGEST_CHARS
         shown_results = (
             r
-            for lst in st["results"].values()
-            for r in lst
+            for r in _flat(st["results"])
             if self._result_shown(r) and r.get("publishedAt", r["at"]) > prev
         )
         for r in shown_results:
@@ -244,7 +238,6 @@ class DigestMixin:
         return digest
 
     def _said(self, q, c):
-        """Return one-line summary of a person card's text or structured pick."""
         labels = {**self._options(q), OTHER: OTHER_OPTION["label"]}
         if c["text"]:
             return c["text"]
@@ -257,14 +250,12 @@ class DigestMixin:
         return labels.get(c.get("pick"), "")
 
     def _named(self, q, ref):
-        """Return digest text and files for card ref, or None if missing."""
         try:
             return {"text": self._card_text(q, ref), **_files(self._card(q["id"], ref))}
         except DomainError:
             return None
 
     def _digest_disagreements(self, q, by):
-        """Return active disagreements on q whose target answer still exists."""
         return [
             {**named, "reason": d["reason"], **by(d["pid"])}
             for d in self.state.get("disagreements", {}).get(q["id"], [])
@@ -273,7 +264,6 @@ class DigestMixin:
         ]
 
     def _digest_turns(self, q, by):
-        """Summarize passes, silent guests, and targeted participants for q."""
         st, qid = self.state, q["id"]
         guests = [p for p in st["people"] if p != HOST and self._active(p)]
         targets = [p for p in q.get("for", ()) if self._active(p)]
@@ -298,7 +288,6 @@ class DigestMixin:
         return out
 
     def _late_acts(self, q, pid):
-        """Return non-card acts (vote, back, reaction, disagree, pass) held by pid on q."""
         st, qid, out = self.state, q["id"], []
         ref = st["votes"].get(qid, {}).get(pid)
         if (
@@ -336,11 +325,10 @@ class DigestMixin:
         qs = [q for q in st["questions"] if q["round"] == n]
         answered, devices = set(), {}
         for q in qs:
-            for c in st["cards"].get(q["id"], []):
-                if c["kind"] == "person" and self._shown(c):
-                    kind = c.get("device") or c.get("deviceInfo", {}).get("kind")
-                    if kind:
-                        devices[c["pid"]] = kind
+            for c in self._shown_people_cards(q["id"]):
+                kind = c.get("device") or c.get("deviceInfo", {}).get("kind")
+                if kind:
+                    devices[c["pid"]] = kind
             answered.update(
                 p for p in st["people"] if self._active(p) and self._took_part(q, p)
             )

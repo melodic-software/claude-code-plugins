@@ -1,61 +1,5 @@
 #!/usr/bin/env python3
-"""Fail on a markdown `path:N` or `path:N-M` citation past the end of the cited file.
-
-A citation such as `docs/foo.md:269-271` goes stale when the cited file
-shrinks. Review bots flag the mechanical case, a line number past the end of
-the file, again and again; this gate catches it before review does.
-
-WHAT FIRES. In a tracked markdown file, a token `PATH:SPEC` where SPEC is one or
-more comma-separated `N` or `N-M` line numbers, PATH resolves to a tracked file
-(relative to the repository root or to the citing file's directory), and some
-cited number exceeds that file's line count. When PATH resolves against both
-bases, the citation fires only when it is past the end of every candidate.
-
-WHAT STAYS QUIET, by construction:
-
-  * a PATH that resolves to no tracked file: a missing file is another check's
-    job, and a bare basename (`ci.yml:2639`), a time (`10:30`) or a host and
-    port (`localhost:8080`) resolves to nothing;
-  * a URL (`https://host:8080/x.md:12`) and an external-repository citation
-    (`owner/repo:path.md:12`), because a token preceded by `:` or `/` is part
-    of something larger and is never matched from its middle;
-  * a citation inside a fenced code block: fences hold sample output and
-    illustrative rows (`path/to/file.cs:42`), not claims about this tree;
-  * a point-in-time record (a `docs/upstream/` decision record, a CHANGELOG or
-    a `.changes/` fragment): it cites the tree as it was when written, and
-    rewriting its line numbers later would falsify the record;
-  * an ADR: ADR changes go through `/architecture:adr`;
-  * a recorded eval sample (a `samples/` folder under a plugin's `evals/`):
-    it is a model's answer about a fixture repository, not about this tree;
-  * whether the cited line still says what the citation claims: semantic drift
-    is not mechanical, and is left to review.
-
-The scan covers every tracked markdown file, not only a pull request's changed
-files, because the usual way a citation goes stale is a change to the CITED
-file that never touches the citing one.
-
-THE RATCHET. Docs never cite by bare line number
-(docs/contracts/upstream-drift/README.md). Each tracked `docs/**/*.md` file not
-matched by scripts/line-citation-exempt.txt may hold at most its row's count
-in scripts/line-citation-baseline.txt of lines outside fences carrying a bare
-citation: `path.ext:N` (also `N-M` and `N,M`) or a backticked `:N` hint, URLs
-removed first. It counts only a citation into a tracked file of this
-repository: the path resolves against the root, the doc's directory, the
-directories above a file the doc already cited, or as a unique repository-path
-suffix, so a made-up example path or an upstream file stays quiet. A hint
-continues the last `path.ext:N` or backticked path with a `/` before it and
-counts only when that path resolved. A file over its row, or with none, fails.
-The list only shrinks:
-a row above its file's count, or for a file gone, fails until lowered or
-removed.
-
-Usage:
-
-    scripts/check-line-citations.py
-
-Exit codes: 0 clean, 1 at least one citation past the end or ratchet finding,
-2 could not run.
-"""
+"""Exit codes: 0 clean, 1 at least one finding, 2 could not run."""
 
 from __future__ import annotations
 
@@ -65,12 +9,10 @@ import shutil
 import subprocess
 import sys
 from fnmatch import fnmatchcase
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
-# `from __future__ import annotations` needs Python 3.7:
-# https://docs.python.org/3/library/__future__.html
-MIN_PYTHON = (3, 7)
+MIN_PYTHON = (3, 12)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -80,6 +22,8 @@ CITATION = re.compile(
     r":(?P<spec>\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)"
     r"(?![\w.:/-]*\w)"
 )
+
+CITATION_HINT = re.compile(r":\d")
 
 FENCE = re.compile(r"^(?:\s*>)*\s*(?:(?:[-*+]|\d+[.)])\s+)?(`{3,}|~{3,})")
 
@@ -94,7 +38,7 @@ URL = re.compile(r"https?://[^\s<>()\[\]`]*")
 RATCHET_BASELINE = "scripts/line-citation-baseline.txt"
 RATCHET_EXEMPT = "scripts/line-citation-exempt.txt"
 
-RECORD_PREFIXES = ("docs/adr/", "docs/upstream/", ".changes/")
+RECORD_PREFIXES = ("docs/upstream/", ".changes/")
 RECORD_NAMES = frozenset({"CHANGELOG.md"})
 
 
@@ -104,7 +48,7 @@ def is_record(path: str) -> bool:
     return path.startswith(RECORD_PREFIXES) or Path(path).name in RECORD_NAMES
 
 
-@lru_cache(maxsize=None)  # noqa: UP033  # MIN_PYTHON = (3, 7); functools.cache requires 3.9+
+@cache
 def line_count(path: Path) -> int:
     data = path.read_bytes()
     return data.count(b"\n") + (0 if not data or data.endswith(b"\n") else 1)
@@ -146,6 +90,8 @@ def prose_lines(citing: Path):
 def scan(citing: Path, tracked: set) -> list:
     findings = []
     for lineno, line in prose_lines(citing):
+        if not CITATION_HINT.search(line):
+            continue
         for match in CITATION.finditer(line):
             targets = candidates(match["path"], citing, tracked)
             if not targets:
@@ -173,7 +119,7 @@ def read_rows(rel: str) -> list:
     return rows
 
 
-@lru_cache(maxsize=None)  # noqa: UP033  # MIN_PYTHON = (3, 7); functools.cache requires 3.9+
+@cache
 def suffix_owners(tracked: frozenset) -> dict:
     owners = {}
     for rel in tracked:
@@ -269,9 +215,8 @@ def ratchet(tracked: frozenset) -> list:
             continue
         for lineno, cited in hits:
             findings.append(
-                f"{path}:{lineno}: bare line citation `{cited}`; cite it as "
-                "docs/contracts/upstream-drift/README.md says (a commit-pinned permalink, "
-                "a /plugin:skill invocation or a heading-anchor link)"
+                f"{path}:{lineno}: bare line citation `{cited}`; cite it by "
+                "a commit-pinned permalink, a /plugin:skill invocation or a heading-anchor link"
             )
         findings.append(
             f"{path}: {len(hits)} line(s) carry a bare line citation, over its ceiling "
@@ -295,7 +240,7 @@ def ratchet(tracked: frozenset) -> list:
 def main() -> int:
     git_bin = shutil.which("git") or "git"
     try:
-        listed = subprocess.run(  # noqa: S603  # fixed git ls-files against REPO_ROOT
+        listed = subprocess.run(  # noqa: S603  # false-positive: fixed git ls-files against REPO_ROOT
             [git_bin, "-C", str(REPO_ROOT), "ls-files", "-z"],
             check=True,
             capture_output=True,

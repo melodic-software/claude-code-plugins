@@ -5,12 +5,8 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CMP="$HERE/findings-compare.sh"
 SCHEMA="$HERE/../schemas/findings.schema.json"
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
+# shellcheck source=plugins/testing/lib/test-pass-fail.sh
+source "${HERE%/*/*/*}/lib/test-pass-fail.sh"
 same() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected '$3', got '$2'"; fi; }
 
 command -v jq >/dev/null 2>&1 || {
@@ -18,7 +14,7 @@ command -v jq >/dev/null 2>&1 || {
   exit 1
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf -- "$TMP"' EXIT
 
 entry() {
@@ -123,44 +119,37 @@ pass_file "$TMP/empty.json" build-3 "$TMP/none" "$TMP/none"
 out="$(bash "$CMP" --baseline "$TMP/empty.json" "$TMP/empty.json")"
 same "two passes with no findings: an empty list" "$(jq -c .findings <<<"$out")" '[]'
 
-bash "$CMP" 2>/dev/null
-same "no file is a usage error" "$?" 2
-bash "$CMP" --baseline 2>/dev/null
-same "--baseline with no file is a usage error" "$?" 2
-bash "$CMP" --verbose "$TMP/new.json" 2>/dev/null
-same "an unknown option is a usage error" "$?" 2
-bash "$CMP" "$TMP/new.json" "$TMP/base.json" 2>/dev/null
-same "two positional files is a usage error" "$?" 2
-bash "$CMP" "$TMP/missing.json" 2>/dev/null
-same "a missing file exits 2" "$?" 2
+refused() {
+  local name="$1"
+  shift
+  bash "$CMP" "$@" 2>/dev/null
+  same "$name" "$?" 2
+}
+refused "no file is a usage error"
+refused "--baseline with no file is a usage error" --baseline
+refused "an unknown option is a usage error" --verbose "$TMP/new.json"
+refused "two positional files is a usage error" "$TMP/new.json" "$TMP/base.json"
+refused "a missing file exits 2" "$TMP/missing.json"
 printf '{not json' >"$TMP/bad.json"
-bash "$CMP" --baseline "$TMP/bad.json" "$TMP/new.json" 2>/dev/null
-same "a baseline that is not JSON exits 2" "$?" 2
+refused "a baseline that is not JSON exits 2" --baseline "$TMP/bad.json" "$TMP/new.json"
 jq 'del(.pass.build)' "$TMP/new.json" >"$TMP/nobuild.json"
 err="$(bash "$CMP" "$TMP/nobuild.json" 2>&1 >/dev/null)"
 same "a pass with no build exits 2" "$?" 2
 same "the error names the missing field" "$err" \
   "findings-compare.sh: $TMP/nobuild.json: pass.build is not a non-empty string"
 jq '.findings += [.findings[0]]' "$TMP/new.json" >"$TMP/dup.json"
-bash "$CMP" "$TMP/dup.json" 2>/dev/null
-same "two findings with one id exit 2" "$?" 2
+refused "two findings with one id exit 2" "$TMP/dup.json"
 jq '.pass.entries[0].outcome = "skipped"' "$TMP/new.json" >"$TMP/outcome.json"
-bash "$CMP" "$TMP/outcome.json" 2>/dev/null
-same "an unknown entry outcome exits 2" "$?" 2
+refused "an unknown entry outcome exits 2" "$TMP/outcome.json"
 jq '.findings[0].entry_points = "/cart"' "$TMP/new.json" >"$TMP/eps.json"
-bash "$CMP" "$TMP/eps.json" 2>/dev/null
-same "entry_points that is not a list exits 2" "$?" 2
+refused "entry_points that is not a list exits 2" "$TMP/eps.json"
 jq '.findings[0].entry_points = []' "$TMP/base.json" >"$TMP/noeps.json"
-bash "$CMP" --baseline "$TMP/noeps.json" "$TMP/new.json" 2>/dev/null
-same "a baseline finding with no entry points exits 2, never GONE" "$?" 2
+refused "a baseline finding with no entry points exits 2, never GONE" --baseline "$TMP/noeps.json" "$TMP/new.json"
 : >"$TMP/blank.json"
-bash "$CMP" --baseline "$TMP/blank.json" "$TMP/new.json" 2>/dev/null
-same "an empty baseline file exits 2, not a run with no baseline" "$?" 2
-bash "$CMP" "$TMP/blank.json" 2>/dev/null
-same "an empty newer file exits 2" "$?" 2
+refused "an empty baseline file exits 2, not a run with no baseline" --baseline "$TMP/blank.json" "$TMP/new.json"
+refused "an empty newer file exits 2" "$TMP/blank.json"
 cat "$TMP/new.json" "$TMP/new.json" >"$TMP/twice.json"
-bash "$CMP" "$TMP/twice.json" 2>/dev/null
-same "a file with two JSON values exits 2" "$?" 2
+refused "a file with two JSON values exits 2" "$TMP/twice.json"
 
 req() { jq -r --arg d "$1" '.["$defs"][$d].required | sort | join(" ")' "$SCHEMA"; }
 same "a finding requires its fields" "$(req Finding)" \

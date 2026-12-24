@@ -4,8 +4,7 @@
     "purpose": "The lever catalogue: operator-controllable switches over the fixed startup payload that this plugin has recorded, as data rows. It is not a proof that no other switch exists; verify-catalogue --find-unstored lists env names in the measured binary that no row cites. A new lever is a row, not a rewrite. No row carries a token value — every saving is measured on the consumer's machine by the engine, per row's `measurement`.",
     "honestyRule": "A lever whose category cannot be determined for the consumer's configuration is not offered. Rows whose category is condition-dependent say so in `conditions`; the audit resolves the condition by measurement before presenting the lever.",
     "dualLedger": "Two ledgers, never conflated: the context-window ledger (what occupies reasoning space — the /context headline) and the request ledger (what ships and is billed every turn). Deferral moves weight between them; removal clears both. Each row's category refers to the request ledger unless `conditions` says otherwise.",
-    "staleness": "Every row carries `verified` (the date its claims were checked against the cited sources at the named CLI version) and `recheckTrigger`. A row whose trigger fired is re-derived from a fresh fetch of its citations before being offered — never trusted from this file alone.",
-    "verifiedAgainst": { "cliVersion": "2.1.241", "date": "2026-08-23" },
+    "staleness": "Every row carries `verified` (the date its claims were checked against the cited sources) and `recheckTrigger`. A row whose trigger fired is re-derived from a fresh fetch of its citations before being offered — never trusted from this file alone.",
     "categories": {
       "removes-weight": "Genuinely removes tokens from the request payload (and the context window where applicable).",
       "works-but-saves-nothing-here": "The mechanism functions as documented, but under the consumer's current configuration the measured saving is zero (for example, budget-capped surfaces that redistribute freed space).",
@@ -175,7 +174,7 @@
       "mechanism": "=1 switches to the lean system prompt on models where the full prompt is default; =0 (or false, no, off) does the reverse and gives every model the full prompt.",
       "category": "removes-weight",
       "categoryBasis": "Env row documented; measured large on some models and a measured no-op on models where the lean prompt is already default.",
-      "conditions": "Model-dependent. On a model that already defaults to the lean prompt the env var can only measure zero, and that zero is explained (already-default), not merely reported. Which models already default lean is read from the probe record https://github.com/melodic-software/claude-code-plugins/blob/main/docs/upstream/claude-code-lean-prompt-selector.md, rerun against the installed binary; the env-vars row names the default only by model family, and no docs page lists it per model id as of 2026-11-21. Per operator decision, advice does not branch on model — measure on the consumer's session model and report the measured delta, including an explained zero.",
+      "conditions": "Model-dependent. On a model that already defaults to the lean prompt the env var can only measure zero, and that zero is explained (already-default), not merely reported. Which models already default lean is read by the probe in reference/lean-prompt-selector.md, rerun against the installed binary; the env-vars row names the default only by model family, and no docs page lists it per model id as of 2026-11-21. Per operator decision, advice does not branch on model — measure on the consumer's session model and report the measured delta, including an explained zero.",
       "posture": "recommendable-on-fit",
       "scope": "Environment variable only; no settings key.",
       "detection": "CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT in the environment; the session model from the baseline snapshot.",
@@ -190,7 +189,7 @@
         "https://code.claude.com/docs/en/env-vars"
       ],
       "verified": "2026-11-21",
-      "recheckTrigger": "Either variable's env-vars row changes, the probe record's recheck trigger fires, or the lean prompt becomes default everywhere (the lever then measures zero universally)."
+      "recheckTrigger": "Either variable's env-vars row changes, the first command in reference/lean-prompt-selector.md prints nothing or the selector no longer reads lean_prompt first, or the lean prompt becomes default everywhere (the lever then measures zero universally)."
     },
     {
       "id": "bare-simple-mode",

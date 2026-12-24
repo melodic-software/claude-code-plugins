@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # callers read IN_USE_VERIFY_ERR
 
 IN_USE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -45,13 +44,18 @@ in_use_collect_report() {
     "$claude_dir" "$codex_dir" "$agy_dir" "$caller_agy" "$self_pids" "$on_win"
 }
 
+_in_use_refuse() {
+  IN_USE_VERIFY_ERR="$1"
+  printf 'error: refusing deletion — %s\n' "$IN_USE_VERIFY_ERR" >&2
+  return 3
+}
+
 in_use_verify_report() {
   local report_file="$1"
   IN_USE_VERIFY_ERR=""
   if [[ ! -f "$report_file" || ! -r "$report_file" ]]; then
-    IN_USE_VERIFY_ERR="in-use report missing or unreadable: $report_file"
-    printf 'error: refusing deletion — %s\n' "$IN_USE_VERIFY_ERR" >&2
-    return 3
+    _in_use_refuse "in-use report missing or unreadable: $report_file"
+    return
   fi
   local msg=""
   if command -v jq >/dev/null 2>&1; then
@@ -64,9 +68,8 @@ in_use_verify_report() {
             else empty end ]
       | join(", ")
     ' "$report_file" 2>/dev/null)" || {
-      IN_USE_VERIFY_ERR="in-use report JSON is unreadable: $report_file"
-      printf 'error: refusing deletion — %s\n' "$IN_USE_VERIFY_ERR" >&2
-      return 3
+      _in_use_refuse "in-use report JSON is unreadable: $report_file"
+      return
     }
   elif command -v python3 >/dev/null 2>&1; then
     msg="$(python3 -I -c '
@@ -89,20 +92,17 @@ for s in ("claude_code", "codex", "antigravity", "processes"):
         bad.append(f"{s} ({err_text})")
 print(", ".join(bad))
 ' "$report_file" 2>/dev/null)" || {
-      IN_USE_VERIFY_ERR="in-use report JSON is unreadable: $report_file"
-      printf 'error: refusing deletion — %s\n' "$IN_USE_VERIFY_ERR" >&2
-      return 3
+      _in_use_refuse "in-use report JSON is unreadable: $report_file"
+      return
     }
   else
-    IN_USE_VERIFY_ERR="neither jq nor python3 is available to verify the in-use report"
-    printf 'error: refusing deletion — %s\n' "$IN_USE_VERIFY_ERR" >&2
-    return 3
+    _in_use_refuse "neither jq nor python3 is available to verify the in-use report"
+    return
   fi
   msg="${msg%$'\r'}"
   if [[ -n "$msg" ]]; then
-    IN_USE_VERIFY_ERR="in-use check incomplete; unchecked source(s): $msg"
-    printf 'error: refusing deletion — %s\n' "$IN_USE_VERIFY_ERR" >&2
-    return 3
+    _in_use_refuse "in-use check incomplete; unchecked source(s): $msg"
+    return
   fi
   local note
   while IFS= read -r note; do

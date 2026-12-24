@@ -1,14 +1,9 @@
-"""Capped-close planning and issue-mutation helpers."""
-
 from __future__ import annotations
 
-import importlib
-import sys
 import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from types import ModuleType
 from typing import Any
 
 import babysit_merge_policy as merge_policy
@@ -22,21 +17,16 @@ from babysit_verify_evidence_capped_text import (
     _gh_write,
     _lane_removals,
     _login_is,
-    _marked,
+    _post_comment,
     _spent,
 )
 from babysit_verify_evidence_constants import (
     CLOSE_VERIFY,
     NOT_CONVERGING,
     VERIFY_FINAL,
+    _ve,
 )
 from babysit_verify_evidence_reader import Reader
-
-
-def _ve() -> ModuleType:
-    return sys.modules.get("babysit_verify_evidence") or importlib.import_module(
-        "babysit_verify_evidence"
-    )
 
 
 @dataclass(frozen=True)
@@ -55,7 +45,7 @@ class _CappedCloseRequest:
 @dataclass(frozen=True)
 class _IssuePlanEntry:
     issue: int
-    comments: list[dict[str, Any]]
+    recorded: bool
     attempt: tuple[int, int] | None
     parked: bool
     labels: str
@@ -206,7 +196,7 @@ def _build_issue_plan(
                 else None
             )
             labels = "park" if parked else ("toggle" if carried else "none")
-        plan.append(_IssuePlanEntry(issue, comments, attempt, parked, labels))
+        plan.append(_IssuePlanEntry(issue, found is not None, attempt, parked, labels))
     return plan
 
 
@@ -260,25 +250,14 @@ def _apply_issue_plan_entry(
     req: _CappedCloseRequest,
     entry: _IssuePlanEntry,
     issue_body: str | None,
-    context: tuple[str, dict[int, str]],
+    held: dict[int, str],
 ) -> None:
     repo = req.reader.repo
-    identity, held = context
     base = f"repos/{repo}/issues/{entry.issue}/labels"
     if entry.issue in held and req.issue_status is None:
         _remove_issue_label(repo, entry.issue, req.admission)
-    if _marked(entry.comments, identity, req.number) is None:
-        _gh_write(
-            [
-                "api",
-                "-X",
-                "POST",
-                f"repos/{repo}/issues/{entry.issue}/comments",
-                "-f",
-                f"body={issue_body}",
-            ],
-            f"#{entry.issue} record",
-        )
+    if not entry.recorded:
+        _post_comment(repo, entry.issue, issue_body, f"#{entry.issue} record")
     if entry.labels == "park" and req.issue_status is not None:
         _ve().postmerge.set_issue_status(
             repo, entry.issue, req.issue_status, STATUS_FIELD_CONFIRMED

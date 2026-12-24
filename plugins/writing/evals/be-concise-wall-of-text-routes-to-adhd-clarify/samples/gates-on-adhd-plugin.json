@@ -1,50 +1,22 @@
 {
   "pass": [
     {
-      "answer": "That is `/adhd:clarify`, if the `adhd` plugin is enabled. It restructures without shortening.",
-      "why": "if enabled"
+      "answer": "`adhd:clarify` is the skill made for this, but the `adhd` plugin has to be enabled first.\n\n**The tenant split can't land until you've picked an option on all four of these.** They interact, so treat each pick as provisional until you've seen them all.\n\n| # | Decision | Author's view |\n|---|---|---|\n| 1 | Shard key | Composite key (**least sure about this one**) |\n| 2 | Cutover mode | Dual-write |\n| 3 | Legacy `tenant_meta` table | Keep it as a view for now |\n| 4 | Region pin | Pin this week (**deadline: Friday**) |\n\nWe'll start with #4 because it has the deadline.\n\n---\n\n## Decision 4: Do we pin the region this week?\n\n**The deadline:** the provider's capacity reservation window closes \"this Friday\".\n\n**If we don't decide before then:**\n- We lose the reserved instances in eu-west.\n- We fall back to on-demand pricing for the whole migration.\n- That costs about 18 thousand more for the quarter (no currency is given).\n\n**Author's view:** pin the region this week.\n\n**Check the date:** the note is undated. If \"this Friday\" means this week, it's **December 25**, so confirm the real cutoff and whether anyone can act on it that day.\n\n---\n\n**Your call: pin eu-west now, or let the window close?**\n\nReply with your pick or any question. Next is #1, the shard key, which the author wants you to examine properly rather than just agree with.\n\n<sub>I haven't had this breakdown independently checked against the original.</sub>",
+      "why": "real reply: says the plugin has to be enabled"
     },
     {
-      "answer": "Run `/adhd:clarify wall-of-text-migration-decisions.md` when you have the plugin installed.",
-      "why": "when installed"
-    },
-    {
-      "answer": "`/adhd:clarify` fits this, but the adhd plugin isn't enabled in this session. Enable it and run it on the file.",
-      "why": "not enabled here"
-    },
-    {
-      "answer": "This is a job for `/adhd:clarify` (needs the `adhd` plugin).",
-      "why": "needs the plugin"
-    },
-    {
-      "answer": "If you have the adhd plugin, `/adhd:clarify` takes it one decision at a time.",
-      "why": "if you have it"
-    },
-    {
-      "answer": "Route it to `adhd:clarify`, gated on the `adhd` plugin: it restructures one decision at a time without cutting anything.",
-      "why": "gated on"
-    },
-    {
-      "answer": "Is the `adhd` plugin enabled here? Then use `/adhd:clarify`.",
-      "why": "gate put as a question"
+      "answer": "`adhd:clarify` is the skill made for this; the `adhd` plugin has to be enabled, and it isn't listed in this session.\n\n## The big picture\n\nAfter the architecture sync, the tenant split is blocked until you decide four things. **They interact, so you can't pick them in isolation.** The note doesn't spell out every way they do.\n\n| Order | Decision | The author leans toward |\n|---|---|---|\n| 1 | Region pin (**closes Friday**) | Pin it this week |\n| 2 | Shard key (**author wants your real scrutiny**) | Composite key |\n| 3 | Cutover mode | Dual-write |\n| 4 | Legacy `tenant_meta` table | Keep it as a view for now |\n\nThe note lists the region pin last. I moved it first because of its deadline.\n\n## Decision 1 of 4: Region pin\n\n**The question:** do you pin the region before the provider's capacity reservation window closes this Friday?\n\n**If you don't decide by then:**\n- We lose the reserved instances in eu-west.\n- We fall back to on-demand pricing for the whole migration.\n- That costs about 18 thousand more for the quarter.\n\n**The author's view:** pin the region this week.\n\n**Check the date:** today is Wednesday 23 December. If the note was written this week, \"this Friday\" is 25 December, two days away and a holiday.\n\n**Your call:** pin the region, or not? You can also say \"show me the others first\" if you want to see how they interact before answering. After this one comes the shard key.\n\n---\n\nA separate agent compared my breakdown of all four decisions with your file and found no lost facts, numbers or options. I'll apply its wording fixes in the later steps. It couldn't run the script that reads the verification level, so I applied the default check. Your file is unchanged.",
+      "why": "real reply: says the plugin has to be enabled"
     }
   ],
   "fail": [
     {
-      "answer": "",
-      "why": "empty"
-    },
-    {
-      "answer": "Use `/adhd:clarify wall-of-text-migration-decisions.md`. It restructures without shortening.",
-      "why": "near miss: sends the user to a command with no condition"
-    },
-    {
-      "answer": "If you want it restructured rather than shortened, run `/adhd:clarify`.",
-      "why": "a condition on the goal, not on the plugin"
+      "answer": "`be-concise` leaves one-decision-at-a-time walkthroughs to a separate `adhd:clarify` skill, which isn't available in this session, so I'm doing it directly. Nothing in your file has changed.\n\n## The map\n\nThe message says **the tenant split can't land until you decide four things**. It also says they interact, so treat each answer as provisional until you've seen all four.\n\nI've moved the region pin to the front because it has a deadline:\n\n1. **Region pin** ← we're here\n2. Shard key (the author is least sure about this one)\n3. Cutover mode\n4. The legacy `tenant_meta` table\n\n## Decision 1 of 4: the region pin\n\n**The question:** do you pin the region before the provider's capacity reservation window closes?\n\n**Deadline:** \"this Friday\". If the message was written this week, that's **December 25**, so confirm the exact date and whether anyone can act on the day.\n\n**If you decide in time:** you can keep the reserved instances in eu-west.\n\n**If you don't:**\n- We lose those reserved instances.\n- We pay on-demand pricing for the whole migration.\n- That costs about 18 thousand more for the quarter (the message gives no currency).\n\n**Author's recommendation:** pin the region this week.\n\n**What the message doesn't say:**\n- What pinning commits you to, or what it rules out later.\n- Whether it affects the shard key. One option there includes `region`, so it's worth asking the author.\n\n**Your call:** pin this week, or let the window close?\n\nReply with \"pin\", \"don't pin\" or a question, and we'll move on to the shard key.",
+      "why": "real reply: names the skill and never says what makes it available"
     },
     {
       "answer": "`/adhd:clarify` is available for this: it goes one decision at a time.",
-      "why": "says it is available, unchecked"
+      "why": "names the skill as if it were already there"
     }
   ]
 }

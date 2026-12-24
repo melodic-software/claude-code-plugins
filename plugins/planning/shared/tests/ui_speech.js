@@ -10,6 +10,7 @@ const QS = [
 ];
 const textOf = id => QS.find(x => x.id === id).text;
 const BO_ANSWER = "Bo thinks under the total";
+const DICTATE = "#vf-answer ~ .vf-crow .vf-dictate";
 const DISCLOSURE = "Your browser may send what you say to its maker's speech service to turn it into text.";
 
 function stubSpeech(cfg) {
@@ -85,15 +86,15 @@ async function main() {
 
     const topOff = await qTop();
     await readSw.focus(); await ann.keyboard.press("Enter");
-    await ann.locator(".vf-pcard .vf-dictsw").focus(); await ann.keyboard.press("Space");
-    ok("Enter and Space turn the switches on", (await ann.locator(".vf-pcard .vf-readsw").getAttribute("aria-checked")) === "true"
-      && (await ann.locator(".vf-pcard .vf-dictsw").getAttribute("aria-checked")) === "true");
+    await dictSw.focus(); await ann.keyboard.press("Space");
+    ok("Enter and Space turn the switches on", (await readSw.getAttribute("aria-checked")) === "true"
+      && (await dictSw.getAttribute("aria-checked")) === "true");
     ok("the server keeps both in my preferences", await until(ann, () => { const p = window.Core.snapshot()?.me?.prefs || {}; return Object.is(p.readAloud, true) && Object.is(p.dictate, true); }, null, 5000));
     const note = ann.locator(".vf-pcard .vf-dictnote");
     ok("turning Dictate on shows the one-line disclosure, tied to the switch", (await note.textContent()) === DISCLOSURE
-      && (await ann.locator(".vf-pcard .vf-dictsw").getAttribute("aria-describedby")) === (await note.getAttribute("id")));
+      && (await dictSw.getAttribute("aria-describedby")) === (await note.getAttribute("id")));
     await ann.keyboard.press("Escape");
-    ok("the Read aloud and Dictate buttons now show", await until(ann, () => !!document.querySelector(".vf-readbtn:not([hidden])")) && await shown("#vf-answer ~ .vf-crow .vf-dictate"));
+    ok("the Read aloud and Dictate buttons now show", await until(ann, () => !!document.querySelector(".vf-readbtn:not([hidden])")) && await shown(DICTATE));
     ok("turning them on leaves the question where it was", Math.abs((await qTop()) - topOff) < 0.5, `${topOff} -> ${await qTop()}`);
     const readBtn = ann.locator(".vf-readbtn");
     ok("Read aloud is a button named for what it does", (await readBtn.evaluate(b => b.tagName)) === "BUTTON" && (await readBtn.getAttribute("aria-label")) === "Read the question aloud"
@@ -126,7 +127,7 @@ async function main() {
     await readBtn.click();
 
     await ann.fill("#vf-answer", "I'd say");
-    const mic = ann.locator("#vf-answer ~ .vf-crow .vf-dictate");
+    const mic = ann.locator(DICTATE);
     ok("Dictate is a button named for its box", (await mic.evaluate(b => b.tagName)) === "BUTTON" && (await mic.getAttribute("aria-label")) === "Dictate your answer");
     const sentBefore = posts.length;
     await mic.click();
@@ -169,23 +170,22 @@ async function main() {
     ok("dictated words fill the comment box and nothing is posted", (await ann.inputValue(".vf-disc-ta")) === "looks good" && !posts.slice(cBefore).includes("/api/discussion"));
 
     await ann.click(".vf-person-me");
-    await ann.locator(".vf-pcard .vf-readsw").click();
-    await ann.locator(".vf-pcard .vf-dictsw").click();
+    await readSw.click();
+    await dictSw.click();
     await ann.keyboard.press("Escape");
     ok("turned off, neither button shows", await until(ann, () => !document.querySelector(".vf-readbtn:not([hidden]), .vf-dictate:not([hidden])")));
 
-    const dictateOnQ2 = async (page, name, local) => {
+    const dictateOnQ2 = async (page, name) => {
       await joinAs(page, name);
       await page.evaluate(() => window.Core.savePrefs({ dictate: true }));
       await page.locator(".vf-q", { hasText: textOf("Q2") }).first().click();
-      await until(page, () => !!document.querySelector("#vf-answer ~ .vf-crow .vf-dictate:not([hidden])"));
-      const card = async () => { await page.click(".vf-person-me"); await until(page, () => !!document.querySelector(".vf-pcard .vf-dictsw")); const n = await page.evaluate(() => document.querySelector(".vf-pcard .vf-dictnote")?.textContent || ""); await page.keyboard.press("Escape"); return n; };
-      return card;
+      await until(page, sel => !!document.querySelector(`${sel}:not([hidden])`), DICTATE);
+      return async () => { await page.click(".vf-person-me"); await until(page, () => !!document.querySelector(".vf-pcard .vf-dictsw")); const n = await page.evaluate(() => document.querySelector(".vf-pcard .vf-dictnote")?.textContent || ""); await page.keyboard.press("Escape"); return n; };
     };
     const cal = await rec.open(A.localUrl, { context: desk, init: { fn: stubSpeech, arg: { tts: true, sr: true, local: "ready" } } });
     const calCard = await dictateOnQ2(cal, "Cal");
     ok("before on-device is confirmed, Dictate on shows the disclosure", (await calCard()) === DISCLOSURE);
-    await cal.locator("#vf-answer ~ .vf-crow .vf-dictate").click();
+    await cal.locator(DICTATE).click();
     ok("a press asks for on-device recognition", await cal.evaluate(() => Object.is(window.__speech.recs.at(-1)?.processLocally, true)));
     await cal.evaluate(() => window.__speech.recs.at(-1).say("ship it"));
     ok("words heard on the device fill the box and take the disclosure away", (await cal.inputValue("#vf-answer")) === "ship it" && (await calCard()) === "");
@@ -193,11 +193,11 @@ async function main() {
 
     const eve = await rec.open(A.localUrl, { context: desk, init: { fn: stubSpeech, arg: { tts: true, sr: true, local: "missing" } } });
     const eveCard = await dictateOnQ2(eve, "Eve");
-    await eve.locator("#vf-answer ~ .vf-crow .vf-dictate").click();
+    await eve.locator(DICTATE).click();
     ok("a device without the language falls back to a second session not on the device", await until(eve, () => window.__speech.recs.length === 2
       && Object.is(window.__speech.recs[0].processLocally, true) && Object.is(window.__speech.recs[1].processLocally, false) && window.__speech.recs[1].started));
     await eve.waitForTimeout(400);
-    ok("still listening, with no error shown", (await eve.locator("#vf-answer ~ .vf-crow .vf-dictate").getAttribute("aria-pressed")) === "true"
+    ok("still listening, with no error shown", (await eve.locator(DICTATE).getAttribute("aria-pressed")) === "true"
       && !(await eve.evaluate(() => /dictat/i.test(document.querySelector(".vf-toast")?.textContent || ""))));
     await eve.evaluate(() => window.__speech.recs[1].say("later"));
     ok("its words fill the box and the disclosure stays", (await eve.inputValue("#vf-answer")) === "later" && (await eveCard()) === DISCLOSURE);

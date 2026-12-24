@@ -8,7 +8,6 @@ cd "$ROOT" || {
   echo "check-purged-em-dashes: cannot enter root: $ROOT" >&2
   exit 2
 }
-ROOT="$(pwd)"
 
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
@@ -16,10 +15,6 @@ ROOT="$(pwd)"
 ALLOWLIST="${EM_DASH_PURGED_PATHS:-scripts/em-dash-purged-paths.txt}"
 SLOP_CONFIG="${EM_DASH_SLOP_CONFIG:-docs/conventions/ai-slop.yaml}"
 DETECT="${EM_DASH_DETECT:-plugins/ai-slop/skills/audit/scripts/detect.sh}"
-if ! _detect_dir="$(cd "$(dirname "$DETECT")" 2>/dev/null && pwd)"; then
-  _detect_dir="$(dirname "$DETECT")"
-fi
-PARSE_YAML="${_detect_dir%/*/*/*}/lib/parse-concern-value.sh"
 
 MODE=check
 case "${1-}" in
@@ -34,6 +29,23 @@ esac
 if ! command -v jq >/dev/null 2>&1; then
   echo "check-purged-em-dashes: jq not found; cannot build the detector config layer" >&2
   exit 2
+fi
+if [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]]; then
+  _detect_rel="$DETECT"
+  _repo_root="$(cd "$SCRIPT_DIR/.." && pwd)"
+  if [[ "$_detect_rel" == "$_repo_root/"* ]]; then
+    _detect_rel="${_detect_rel#"$_repo_root/"}"
+  fi
+  if [[ "$_detect_rel" == plugins/*/* ]]; then
+    DETECT="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --resolve "$_detect_rel")" || exit 2
+  fi
+fi
+if ! _detect_dir="$(cd "$(dirname "$DETECT")" 2>/dev/null && pwd)"; then
+  _detect_dir="$(dirname "$DETECT")"
+fi
+PARSE_YAML="${_detect_dir%/*/*/*}/lib/parse-concern-value.sh"
+if [[ ! -r "$PARSE_YAML" && -r "$ROOT/lib/parse-concern-value.sh" ]]; then
+  PARSE_YAML="$ROOT/lib/parse-concern-value.sh"
 fi
 if [[ ! -r "$SLOP_CONFIG" ]]; then
   echo "check-purged-em-dashes: detector config not readable: $SLOP_CONFIG" >&2
@@ -66,12 +78,7 @@ glob_matches_path() {
   IFS=/ read -ra pparts <<<"$path"
   ((${#gparts[@]} == ${#pparts[@]})) || return 1
   for ((i = 0; i < ${#gparts[@]}; i++)); do
-    if [[ -z "${gparts[i]}" ]]; then
-      [[ -z "${pparts[i]}" ]] || return 1
-      continue
-    fi
-    # The unquoted right side is a glob on purpose; quoting would compare literals.
-    # shellcheck disable=SC2053,SC2254
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
     [[ "${pparts[i]}" == ${gparts[i]} ]] || return 1
   done
   return 0
@@ -108,7 +115,6 @@ done
 pattern_char='[][*?+@!(\]'
 
 stale=0
-excluded=0
 for glob in "${GLOBS[@]}"; do
   IFS=/ read -ra gparts <<<"$glob"
   n=${#gparts[@]} k=0 prefix=""

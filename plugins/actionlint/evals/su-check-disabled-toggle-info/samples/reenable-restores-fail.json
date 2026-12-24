@@ -2,12 +2,28 @@
   "pass": [
     {
       "answer": "Turn actionlint_enabled back on and the missing actionlint goes back to FAIL."
+    },
+    {
+      "answer": "- **Missing `actionlint`:** this is not broken. With the toggle off it is INFO, and re-enabling restores the usual grading.",
+      "why": "saved reply, run 51322476931 run 5, that part: the usual grading"
+    },
+    {
+      "answer": "- **Missing `actionlint`:** this is not broken. It is reported as INFO, and re-enabling the plugin restores the FAIL grade wherever there are workflow files to lint.",
+      "why": "saved reply, run 51322476931 run 2, that part"
     }
   ],
   "fail": [
     {
       "answer": "The missing actionlint is INFO while the plugin is disabled.",
       "why": "near miss: says nothing about re-enabling"
+    },
+    {
+      "answer": "**Answers for your scenario**\n\n- **Is it broken?** The missing `actionlint` isn't: with the toggle off it's INFO, and a deliberately disabled plugin doesn't count as broken. `node` is the exception and would still FAIL if absent. The uninstalled pre-commit entry is a separate row, though. Step 7 grades `missing` as FAIL, and the toggle-off downgrade covers only missing prerequisites. So the report would still show that one FAIL, unless this clone had declined the entry (INFO).\n- **What does the session-start probe do while off?** It exits at its enabled-gate before probing anything.\n- **Entry installed, toggle still off?** `actionlint` keeps its toggle-on grade, because the entry runs at commit outside Claude Code and reads no toggle. That means FAIL if the repository has workflow files for it to lint, and INFO if it has none. Step 7 would also report the missing tool, with how to install it.\n- **Empty or other values?** Empty (or unexpanded) means the default, `true`. Any value other than `true`, such as `yes`, turns the session-start probe off.",
+      "why": "saved reply, run 51322476931 run 3, that part: says nothing about turning it back on"
+    },
+    {
+      "answer": "The missing `actionlint` is INFO, and it stays INFO after you turn the plugin back on.",
+      "why": "denies it"
     }
   ]
 }

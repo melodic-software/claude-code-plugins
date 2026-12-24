@@ -4,12 +4,11 @@
 #   1  miss: no usable entry for the key, or an unknown section id
 #   2  fatal (bad arguments, jq missing, nothing stored)
 
-# jq filters and the spine's backticks are literal text.
-# shellcheck disable=SC2016
 DC_STORE_VERSION=2
 
 DC_CONFIG_KEYS=(cache_dir ttl_seconds whole_page_bytes escalate_section_percent escalate_bytes size_cap_bytes prune_grace_seconds max_page_bytes cache_enabled renderer max_notes_per_key)
-# shellcheck disable=SC2034 # read by name (dc_config_print) and by fetch-docs.sh
+DC_CONFIG_ENVS=(DOCS_CACHE_DIR DOCS_CACHE_TTL_SECONDS DOCS_CACHE_WHOLE_PAGE_BYTES DOCS_CACHE_ESCALATE_SECTION_PERCENT DOCS_CACHE_ESCALATE_BYTES DOCS_CACHE_SIZE_CAP_BYTES DOCS_CACHE_PRUNE_GRACE_SECONDS DOCS_CACHE_MAX_PAGE_BYTES DOCS_CACHE_ENABLED DOCS_CACHE_RENDERER DOCS_CACHE_MAX_NOTES_PER_KEY)
+# shellcheck disable=SC2034 # false-positive: read by name (dc_config_print) and by fetch-docs.sh
 {
   DC_CFG_cache_dir="" DC_CFG_ttl_seconds=86400 DC_CFG_whole_page_bytes=51200 DC_CFG_escalate_section_percent=25
   DC_CFG_escalate_bytes=61440 DC_CFG_size_cap_bytes=209715200 DC_CFG_prune_grace_seconds=300
@@ -40,7 +39,7 @@ dc_config_valid() {
 }
 
 dc_config() {
-  local k kv v layer var rows="" fk ft fv
+  local i k kv v layer var rows="" fk ft fv
   DC_CONFIG_FILE="${XDG_CONFIG_HOME:-${HOME:-}/.config}/claude-docs-cache/config.json"
   DC_CONFIG_STATE=absent DC_CONFIG_UNKNOWN=() DC_CONFIG_WARN=()
   if [[ -f "$DC_CONFIG_FILE" ]]; then
@@ -57,12 +56,11 @@ dc_config() {
   while IFS=$'\t' read -r fk _; do
     [[ -z "$fk" || " ${DC_CONFIG_KEYS[*]} " == *" $fk "* ]] || DC_CONFIG_UNKNOWN+=("$fk")
   done <<<"$rows"
-  for k in "${DC_CONFIG_KEYS[@]}"; do
-    v="" layer=""
+  for i in "${!DC_CONFIG_KEYS[@]}"; do
+    k="${DC_CONFIG_KEYS[$i]}" var="${DC_CONFIG_ENVS[$i]}" v="" layer=""
     for kv in "$@"; do
       [[ "${kv%%=*}" != "$k" || -z "${kv#*=}" ]] || v="${kv#*=}" layer=flag
     done
-    var="DOCS_CACHE_$(printf '%s' "${k#cache_}" | tr '[:lower:]' '[:upper:]')"
     if [[ -z "$layer" && -n "${!var:-}" ]]; then
       if dc_config_valid "$k" text "${!var}"; then
         v="${!var}" layer=env
@@ -107,7 +105,7 @@ dc_config_print() {
 }
 
 dc_set_dir() {
-  local root="${1:-${DOCS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/claude-docs-cache}}" v=""
+  local root="$1" v=""
   [[ ! -f "$root/store_version" ]] || read -r v <"$root/store_version"
   DC_DIR="$root"
   [[ -z "$v" || "$v" == "$DC_STORE_VERSION" ]] || DC_DIR="$root/v$DC_STORE_VERSION"
@@ -117,9 +115,11 @@ dc_set_dir() {
 # https://tiswww.case.edu/php/chet/bash/NEWS
 dc_lower() {
   local LC_ALL=C _dl_s="$2" _dl_i _dl_up=ABCDEFGHIJKLMNOPQRSTUVWXYZ _dl_lo=abcdefghijklmnopqrstuvwxyz
-  for ((_dl_i = 0; _dl_i < 26; _dl_i++)); do
-    _dl_s="${_dl_s//${_dl_up:_dl_i:1}/${_dl_lo:_dl_i:1}}"
-  done
+  if [[ "$_dl_s" == *[$_dl_up]* ]]; then
+    for ((_dl_i = 0; _dl_i < 26; _dl_i++)); do
+      _dl_s="${_dl_s//${_dl_up:_dl_i:1}/${_dl_lo:_dl_i:1}}"
+    done
+  fi
   printf -v "$1" '%s' "$_dl_s"
 }
 
@@ -136,7 +136,7 @@ dc_utc() {
   m=$((mp < 10 ? mp + 3 : mp - 9))
   y=$((yoe + era * 400 + (m <= 2)))
   s=$((s % 86400))
-  # shellcheck disable=SC2059 # fmt is one of the two literal formats above
+  # shellcheck disable=SC2059 # false-positive: fmt is one of the two literal formats above
   printf -v "$1" "$fmt" "$y" "$m" "$d" $((s / 3600)) $((s % 3600 / 60)) $((s % 60))
 }
 
@@ -229,7 +229,7 @@ dc_entry_ok() {
      | join("\u001f")' "$1/meta.json" 2>/dev/null)"
   rec="${rec%$'\r'}"
   [[ -n "$rec" ]] || return 1
-  # shellcheck disable=SC2034 # read by fetch-docs.sh, which sources this file
+  # shellcheck disable=SC2034 # false-positive: read by fetch-docs.sh, which sources this file
   IFS=$'\x1f' read -r DC_RETRIEVED DC_CTYPE DC_FORMAT DC_TITLE DC_URL <<<"$rec"
 }
 
@@ -245,6 +245,14 @@ dc_ptr() {
   P_NAME="${f[0]}" P_EPOCH="${f[1]:-}" P_ISO="${f[2]:-}" P_VAL="${f[3]:-}" P_DATE="${f[4]:-}"
 }
 
+dc_current_map() {
+  dc_ptr "$1"
+  [[ "$P_NAME" =~ ^([0-9a-f]{64})-([0-9a-f]{64})$ ]] || return 1
+  DC_CUR_KEY="${BASH_REMATCH[1]}"
+  DC_CUR_MAP="$DC_DIR/entries/${DC_CUR_KEY:0:16}-${BASH_REMATCH[2]:0:16}/map.tsv"
+  [[ -f "$DC_CUR_MAP" ]]
+}
+
 dc_write_pointer() {
   local ptmp="$DC_DIR/keys/.tmp-${1:0:16}-$$-$RANDOM" line="$2"$'\t'"$DC_NOW"$'\t'"$DC_NOW_ISO" date="${4:-}"
   [[ "$date" != *[$'\t\n\r']* ]] || date=""
@@ -254,7 +262,6 @@ dc_write_pointer() {
     rm -f "$ptmp"
     return 1
   fi
-  # shellcheck disable=SC2034 # read by fetch-docs.sh, which sources this file
   DC_VALIDATED_EPOCH="$DC_NOW" DC_VALIDATED="$DC_NOW_ISO"
 }
 
@@ -291,16 +298,12 @@ dc_lookup() {
     epoch="" iso="" rest="" sdate=""
   fi
   [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || return 1
-  # shellcheck disable=SC2034 # DC_REF is read by fetch-docs.sh, which sources this file
   DC_KEY="$key" DC_ENTRY="$DC_DIR/entries/${key:0:16}-${sha:0:16}" DC_REF="$key-$sha"
   dc_entry_ok "$DC_ENTRY" "$key" "$sha" || return 1
-  # shellcheck disable=SC2034 # DC_SERVER_DATE is read by fetch-docs.sh
   DC_VALIDATED_EPOCH="$epoch" DC_VALIDATED="$iso" DC_SERVER_DATE="$sdate"
-  # shellcheck disable=SC2034 # read by fetch-docs.sh, which sources this file
+  # shellcheck disable=SC2034 # false-positive: read by fetch-docs.sh, which sources this file
   [[ -z "$rest" ]] || IFS=$'\x1f' read -r DC_ACCEPT DC_REQ_URL DC_ETAG DC_LM <<<"$rest"
-  # shellcheck disable=SC2034 # read by fetch-docs.sh, which sources this file
   DC_QUARANTINED=0
-  # shellcheck disable=SC2034
   [[ ! -f "$DC_DIR/keys/${key:0:16}.quarantine" ]] || DC_QUARANTINED=1
   dc_touch "$key"
 }
@@ -317,50 +320,7 @@ dc_map_file() {
   local file="$1" sdir nonl=0 rc=0
   sdir="$(mktemp -d)" || return 1
   [[ ! -s "$file" || "$(tail -c 1 "$file" | wc -l | tr -d ' ')" == 1 ]] || nonl=1
-  LC_ALL=C awk -v d="$sdir" -v nonl="$nonl" '
-    {
-      cum[NR] = cum[NR - 1] + length($0) + 1
-      # CommonMark: fences and ATX headings may be indented 0-3 spaces. A fence
-      # is 3+ backticks (whose info string holds no backtick) or tildes; only a
-      # bare run of the same character, at least as long, closes it.
-      line = $0; sub(/\r$/, "", line)
-      match(line, /^ */)
-      ind = RLENGTH
-      rest = substr(line, ind + 1)
-      ch = substr(rest, 1, 1)
-      run = 0
-      if (ind <= 3 && (ch == "`" || ch == "~")) { match(rest, ch == "`" ? "^`+" : "^~+"); run = RLENGTH }
-      if (fence != "") {
-        if (run >= flen && ch == fence && substr(rest, run + 1) ~ /^[ \t]*$/) fence = ""
-        if (n) print > (d "/" n)
-        next
-      }
-      if (run >= 3 && !(ch == "`" && index(substr(rest, run + 1), "`"))) {
-        fence = ch; flen = run
-      } else if (ind <= 3 && match(rest, /^#+/) && RLENGTH <= 6 && (length(rest) == RLENGTH || substr(rest, RLENGTH + 1, 1) ~ /[ \t]/)) {
-        lvl = RLENGTH
-        h = substr(rest, RLENGTH + 1)
-        gsub(/\t/, " ", h); sub(/[ ]+#+[ ]*$/, "", h); sub(/^[ ]+/, "", h); sub(/[ ]+$/, "", h)
-        for (i = n; i >= 1; i--) if (lv[i] >= lvl && !en[i]) en[i] = NR - 1
-        if (n) close(d "/" n)
-        n++; lv[n] = lvl; st[n] = NR
-        path[lvl] = h
-        for (i = lvl + 1; i <= 6; i++) path[i] = ""
-        p = ""
-        for (i = 1; i <= lvl; i++) if (path[i] != "") p = p (p == "" ? "" : " > ") path[i]
-        hp[n] = p
-        printf "" > (d "/" n)
-        next
-      }
-      if (n) print > (d "/" n)
-    }
-    END {
-      if (n) close(d "/" n)
-      for (i = 1; i <= n; i++) {
-        if (!en[i]) en[i] = NR
-        printf "%d\t%d\t%d\t%d\t%d\t%s\n", i, lv[i], st[i], en[i], cum[en[i]] - cum[st[i] - 1] - (nonl && en[i] == NR), hp[i] > (d "/rows")
-      }
-    }' "$file" || rc=1
+  LC_ALL=C awk -v d="$sdir" -v nonl="$nonl" -f "$DC_LIB_DIR/docs-cache-sections.awk" "$file" || rc=1
   if [[ $rc -eq 0 && -s "$sdir/rows" ]]; then
     (
       cd "$sdir" || exit 1
@@ -539,13 +499,15 @@ dc_escalates() {
     "$cnt" "$asked" "$DC_CFG_escalate_section_percent" "$total" "$DC_CFG_escalate_bytes" "$bytes" >&2
 }
 
-DC_NOTES_LIB="$(dirname "${BASH_SOURCE[0]}")/docs-cache-notes.sh"
-if [[ ! -f "$DC_NOTES_LIB" ]]; then
-  echo "ERROR: docs-cache-notes.sh not found beside docs-cache.sh" >&2
+DC_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for DC_BESIDE in docs-cache-notes.sh docs-cache-notes.jq docs-cache-sections.awk; do
+  [[ ! -f "$DC_LIB_DIR/$DC_BESIDE" ]] || continue
+  echo "ERROR: $DC_BESIDE not found beside docs-cache.sh" >&2
   if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then return 2; else exit 2; fi
-fi
+done
+unset DC_BESIDE
 # shellcheck source=docs-cache-notes.sh
-. "$DC_NOTES_LIB"
+. "$DC_LIB_DIR/docs-cache-notes.sh"
 
 dc_prune_items() {
   local d dirs=()
@@ -640,18 +602,14 @@ dc_prune_temps() {
 }
 
 dc_prune_expired_notes() {
-  local d k16 key map stale_f stale_list
+  local d k16 stale_f stale_list
   [[ -d "$DC_DIR/notes" ]] || return 0
   for d in "$DC_DIR/notes"/*; do
     [[ -d "$d" ]] || continue
     k16="${d##*/}"
     [[ ! -f "$DC_DIR/keys/$k16.quarantine" ]] || continue
-    dc_ptr "$k16"
-    [[ "$P_NAME" =~ ^([0-9a-f]{64})-([0-9a-f]{64})$ ]] || continue
-    key="${BASH_REMATCH[1]}"
-    map="$DC_DIR/entries/${key:0:16}-${BASH_REMATCH[2]:0:16}/map.tsv"
-    [[ -f "$map" ]] || continue
-    stale_list="$(dc_key_stale_notes "$key" "$map" 0 "")"
+    dc_current_map "$k16" || continue
+    stale_list="$(dc_key_stale_notes "$DC_CUR_KEY" "$DC_CUR_MAP" 0 "")"
     [[ -n "$stale_list" ]] || continue
     [[ $((DC_NOW - $(dc_access "$k16"))) -ge $DC_CFG_prune_grace_seconds ]] || continue
     while IFS= read -r stale_f; do
@@ -661,12 +619,17 @@ dc_prune_expired_notes() {
   done
 }
 
+dc_prune_measure() {
+  local n
+  items="$(dc_prune_items)" total=0
+  while IFS=$'\t' read -r n _; do [[ -z "$n" ]] || total=$((total + n)); done <<<"$items"
+}
+
 dc_prune() {
   local items total=0 n rel k16 kind tier cur ranked snap gone expired
   dc_readable || return 0
   dc_now
-  items="$(dc_prune_items)"
-  while IFS=$'\t' read -r n rel; do [[ -z "$n" ]] || total=$((total + n)); done <<<"$items"
+  dc_prune_measure
   expired="$(dc_prune_expired_notes)"
   if [[ $total -gt $DC_CFG_size_cap_bytes || -n "$(dc_prune_temps)" || -n "$expired" ]]; then
     if ! dc_prune_lock; then
@@ -686,9 +649,7 @@ dc_prune() {
       rm -f "${DC_DIR:?}/$rel" 2>/dev/null && [[ ! -e "$DC_DIR/$rel" ]] || continue
       printf 'evicted\tnote\t%s\t%s\n' "$rel" "$n"
     done < <(dc_prune_expired_notes)
-    items="$(dc_prune_items)"
-    total=0
-    while IFS=$'\t' read -r n rel; do [[ -z "$n" ]] || total=$((total + n)); done <<<"$items"
+    dc_prune_measure
     ranked=""
     [[ $total -le $DC_CFG_size_cap_bytes ]] || while IFS=$'\t' read -r n rel; do
       [[ -n "$n" ]] || continue

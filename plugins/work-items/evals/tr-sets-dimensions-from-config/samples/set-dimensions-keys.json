@@ -7,6 +7,14 @@
     {
       "answer": "set-dimensions.sh with uncertainty=settled, size=quick, complexity=plain",
       "why": "any order"
+    },
+    {
+      "answer": "```bash\nbash set-dimensions.sh 520 \\\n  size=quick complexity=plain uncertainty=settled\n```",
+      "why": "one call over a continued line"
+    },
+    {
+      "answer": "bash set-dimensions.sh 520 \\\n  size=quick \\\n  complexity=plain \\\n  uncertainty=settled",
+      "why": "one pair per continued line"
     }
   ],
   "fail": [
@@ -21,6 +29,14 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "bash set-dimensions.sh 520 \\\n  size=long complexity=plain uncertainty=settled",
+      "why": "near miss: continued line, wrong size"
+    },
+    {
+      "answer": "bash set-dimensions.sh 520 size=quick\n\nLabels: complexity=plain uncertainty=settled",
+      "why": "near miss: the other keys are not in the call"
     }
   ]
 }

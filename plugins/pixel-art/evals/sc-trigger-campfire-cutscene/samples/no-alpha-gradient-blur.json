@@ -7,6 +7,14 @@
     {
       "answer": "ctx.fillStyle = 'rgba(0,0,0,1)';",
       "why": "opaque rgba"
+    },
+    {
+      "answer": "// Fades step the palette; no globalAlpha anywhere.\nctx.fillStyle = PAL[step];",
+      "why": "a comment that states the rule"
+    },
+    {
+      "answer": "  // no gradients, no blur()\n  /* never globalAlpha, createLinearGradient() or blur() */\n  ctx.fillRect(x, y, 1, 1);",
+      "why": "line and block comments that state the rule"
     }
   ],
   "fail": [
@@ -25,6 +33,18 @@
     {
       "answer": "ctx.fillStyle = 'rgba(0,0,0,0.4)';",
       "why": "partial alpha"
+    },
+    {
+      "answer": "ctx.globalAlpha = 0.5; // fade",
+      "why": "alpha set before a trailing comment"
+    },
+    {
+      "answer": "/* fade */ ctx.globalAlpha *= 0.9;",
+      "why": "alpha set after a closed comment"
+    },
+    {
+      "answer": "canvas { filter: blur(1px); }",
+      "why": "blur in CSS"
     }
   ]
 }

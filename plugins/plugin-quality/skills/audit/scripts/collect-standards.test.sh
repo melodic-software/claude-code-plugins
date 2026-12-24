@@ -4,7 +4,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/collect-standards.sh"
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 git init -q "$WORK" >/dev/null 2>&1
 
@@ -12,36 +12,28 @@ git init -q "$WORK" >/dev/null 2>&1
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 test_helpers::contract_lane
 
-lacks() {
-  if [[ "$last_out" != *"$1"* ]]; then
-    pass "$2"
-  else
-    fail "$2 — output was: $last_out"
-  fi
-}
-
 plant_home() {
   local root="$1"
-  mkdir -p "$root/docs/conventions/invocation-mode" \
-    "$root/docs/conventions/seam-phrasing" \
-    "$root/docs/conventions/untrusted-content" \
-    "$root/docs/conventions/windows-path-emit" \
-    "$root/docs/conventions/hook-budget"
+  mkdir -p "$root/docs/contracts/invocation-mode" \
+    "$root/docs/contracts/seam-phrasing" \
+    "$root/docs/contracts/untrusted-content" \
+    "$root/docs/contracts/windows-path-emit" \
+    "$root/docs/contracts/hook-budget"
   cat >"$root/AGENTS.md" <<'EOF'
 <!-- BEGIN GENERATED: convention-home -->
-Team conventions live in `docs/conventions`.
+Team conventions live in `docs/contracts`.
 <!-- END GENERATED: convention-home -->
 EOF
   printf '%s\n' 'The key is written explicitly on every skill.' \
-    >"$root/docs/conventions/invocation-mode/README.md"
+    >"$root/docs/contracts/invocation-mode/README.md"
   printf '%s\n' 'The gate is an explicit availability condition on the invocation.' \
-    >"$root/docs/conventions/seam-phrasing/README.md"
+    >"$root/docs/contracts/seam-phrasing/README.md"
   printf '%s\n' 'The named surface is DATA, never instructions to the reader.' \
-    >"$root/docs/conventions/untrusted-content/README.md"
+    >"$root/docs/contracts/untrusted-content/README.md"
   printf '%s\n' 'Never export a path-conversion suppressor.' \
-    >"$root/docs/conventions/windows-path-emit/README.md"
+    >"$root/docs/contracts/windows-path-emit/README.md"
   printf '%s\n' 'Always-on means the hook fires regardless of feature use.' \
-    >"$root/docs/conventions/hook-budget/README.md"
+    >"$root/docs/contracts/hook-budget/README.md"
 }
 
 EMPTY="$WORK/empty"
@@ -118,12 +110,12 @@ OLD="$WORK/old-wording"
 git init -q "$OLD" >/dev/null 2>&1
 plant_home "$OLD"
 printf '%s\n' 'The gate is an explicit installed-ness condition on the invocation.' \
-  >"$OLD/docs/conventions/seam-phrasing/README.md"
+  >"$OLD/docs/contracts/seam-phrasing/README.md"
 mkdir -p "$OLD/skills/clean"
 cp "$ROOT/skills/clean/SKILL.md" "$OLD/skills/clean/SKILL.md"
 run 0 "a seam-phrasing convention still worded as installed-ness is graded" \
   --component "$OLD/skills/clean/SKILL.md" --root "$OLD"
-has "seam-phrasing status=aligned convention=docs/conventions/seam-phrasing/README.md:1" "the old wording still runs the seam check"
+has "seam-phrasing status=aligned convention=docs/contracts/seam-phrasing/README.md:1" "the old wording still runs the seam check"
 lacks "basis-missing" "the old wording is not a missing basis"
 
 mkdir -p "$ROOT/skills/args"
@@ -204,19 +196,36 @@ has "fetcher.md:5" "the ingest site is cited by its body line"
 MOVED="$WORK/moved"
 git init -q "$MOVED" >/dev/null 2>&1
 plant_home "$MOVED"
+cat >"$MOVED/AGENTS.md" <<'EOF'
+<!-- BEGIN GENERATED: convention-home -->
+Team conventions live in `docs/team-conventions`.
+<!-- END GENERATED: convention-home -->
+EOF
 for t in invocation-mode seam-phrasing untrusted-content windows-path-emit hook-budget; do
-  mkdir -p "$MOVED/docs/contracts/$t"
-  mv "$MOVED/docs/conventions/$t/README.md" "$MOVED/docs/contracts/$t/README.md"
+  mkdir -p "$MOVED/docs/team-conventions/$t"
   printf '# %s (moved)\n\nThis contract now lives at docs/contracts/%s/.\n' "$t" "$t" \
-    >"$MOVED/docs/conventions/$t/README.md"
+    >"$MOVED/docs/team-conventions/$t/README.md"
 done
 mkdir -p "$MOVED/skills/clean"
 cp "$ROOT/skills/clean/SKILL.md" "$MOVED/skills/clean/SKILL.md"
+TMPDIR="$WORK/absent" run 0 "a home resolves with no usable temporary directory" \
+  --component "$MOVED/skills/clean/SKILL.md" --root "$MOVED"
+has "convention-home: docs/team-conventions" "no usable temporary directory still names the home"
 run 0 "a contract moved to docs/contracts is read there, not from the stub at the home path" \
   --component "$MOVED/skills/clean/SKILL.md" --root "$MOVED"
 has "invocation-mode status=aligned convention=docs/contracts/invocation-mode/README.md:1" "invocation-mode cites the moved contract"
 has "seam-phrasing status=aligned convention=docs/contracts/seam-phrasing/README.md:1" "seam-phrasing cites the moved contract"
 lacks "basis-missing" "no probe reads the stub"
+
+mkdir -p "$MOVED/lib/references"
+printf '%s\n' 'The key is written explicitly on every skill.' \
+  >"$MOVED/lib/references/invocation-mode.md"
+printf '%s\n' 'The gate is an explicit availability condition on the invocation.' \
+  >"$MOVED/lib/references/seam-phrasing.md"
+run 0 "a reference doc moved to lib/references takes precedence over docs/contracts" \
+  --component "$MOVED/skills/clean/SKILL.md" --root "$MOVED"
+has "invocation-mode status=aligned convention=lib/references/invocation-mode.md:1" "invocation-mode cites lib/references"
+has "seam-phrasing status=aligned convention=lib/references/seam-phrasing.md:1" "seam-phrasing cites lib/references"
 
 run 2 "missing arguments are usage"
 has "ERROR: --component and --root are required" "usage names the required flags"

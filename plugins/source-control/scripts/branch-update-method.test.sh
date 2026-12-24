@@ -32,10 +32,11 @@ field() { jq -r "$1" <<<"$DECISION" | tr -d '\r'; }
 
 assert_decision() {
   local label="$1" method="$2" rule="$3"
+  mapfile -t FIELDS < <(field '.method, .rule, (.reason | type == "string" and length > 0), .setting.applied')
   assert_exit "$label: exit" 0 "$RC"
-  assert_eq "$label: method" "$method" "$(field .method)"
-  assert_eq "$label: rule" "$rule" "$(field .rule)"
-  assert_eq "$label: reason present" "true" "$(field '.reason | type == "string" and length > 0')"
+  assert_eq "$label: method" "$method" "${FIELDS[0]-}"
+  assert_eq "$label: rule" "$rule" "${FIELDS[1]-}"
+  assert_eq "$label: reason present" "true" "${FIELDS[2]-}"
   COVERED+="$rule"$'\n'
 }
 
@@ -51,7 +52,7 @@ check_setting() {
   shift 5
   decide "setting=$setting" "$@"
   assert_decision "$label" "$method" "$rule"
-  assert_eq "$label: applied" "$applied" "$(field .setting.applied)"
+  assert_eq "$label: applied" "$applied" "${FIELDS[3]-}"
 }
 
 malformed() {

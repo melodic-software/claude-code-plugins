@@ -116,14 +116,16 @@ FM_END_INDEX=-1
 FILE_LINES=()
 
 parse_frontmatter() {
-  local file="$1" label="$2"
+  local file="$1" label="$2" header_only="${3:-}"
   local line raw content indent base_indent=-1 cur_key="" i=0 total
   FM_ABSTRACT=""
   FM_CHILDREN=()
   FM_END_INDEX=-1
   FILE_LINES=()
   while IFS= read -r line || [[ -n "$line" ]]; do
-    FILE_LINES+=("${line%$'\r'}")
+    line="${line%$'\r'}"
+    FILE_LINES+=("$line")
+    if [[ -n "$header_only" && "$line" == "---" ]] && ((${#FILE_LINES[@]} > 1)); then break; fi
   done <"$file"
   total=${#FILE_LINES[@]}
   if ((total == 0)) || [[ "${FILE_LINES[0]}" != "---" ]]; then
@@ -192,9 +194,7 @@ parse_frontmatter() {
       if [[ "$cur_key" == "abstract" ]]; then
         shape_error "$label: abstract wraps onto a continuation line; abstracts must be ONE unwrapped line"
       fi
-      if ((base_indent >= 0 && indent > base_indent)); then
-        :
-      else
+      if ((base_indent < 0 || indent <= base_indent)); then
         shape_error "$label: unparsable frontmatter line: $content"
       fi
     fi
@@ -202,6 +202,15 @@ parse_frontmatter() {
   if ((FM_END_INDEX < 0)); then
     shape_error "$label: frontmatter block never closes (no terminating ---)"
   fi
+}
+
+contains() {
+  local want="$1" item
+  shift
+  for item in "$@"; do
+    [[ "$item" == "$want" ]] && return 0
+  done
+  return 1
 }
 
 is_child_slice() {
@@ -252,43 +261,29 @@ for d in "$slice_dir"/*/; do
   [[ -d "$d" ]] || continue
   name="${d%/}"
   name="${name##*/}"
-  # shellcheck disable=SC2310  # predicate by design; a non-zero return is the "not a child slice" answer
   if is_child_slice "$d"; then
     disk_children+=("$name")
   fi
 done
 
 parity_errors=0
-di=0
+seen=()
 for name in ${declared_children[@]+"${declared_children[@]}"}; do
-  dj=0
-  for other in ${declared_children[@]+"${declared_children[@]}"}; do
-    if ((dj < di)) && [[ "$other" == "$name" ]]; then
-      echo "PARITY: child '$name' appears more than once in $index_file's children list." >&2
-      parity_errors=$((parity_errors + 1))
-      break
-    fi
-    dj=$((dj + 1))
-  done
-  di=$((di + 1))
+  if contains "$name" ${seen[@]+"${seen[@]}"}; then
+    echo "PARITY: child '$name' appears more than once in $index_file's children list." >&2
+    parity_errors=$((parity_errors + 1))
+  fi
+  seen+=("$name")
 done
 for name in ${declared_children[@]+"${declared_children[@]}"}; do
-  found=0
-  for dname in ${disk_children[@]+"${disk_children[@]}"}; do
-    [[ "$dname" == "$name" ]] && found=1
-  done
-  if ((found == 0)); then
+  if ! contains "$name" ${disk_children[@]+"${disk_children[@]}"}; then
     echo "PARITY: declared child '$name' has no child-slice directory in $slice_dir (missing dir, or its root holds no INDEX.md / reserved index artifact)." >&2
     parity_errors=$((parity_errors + 1))
   fi
 done
-for dname in ${disk_children[@]+"${disk_children[@]}"}; do
-  found=0
-  for name in ${declared_children[@]+"${declared_children[@]}"}; do
-    [[ "$name" == "$dname" ]] && found=1
-  done
-  if ((found == 0)); then
-    echo "PARITY: on-disk child slice '$dname' is not in $index_file's children list." >&2
+for name in ${disk_children[@]+"${disk_children[@]}"}; do
+  if ! contains "$name" ${declared_children[@]+"${declared_children[@]}"}; then
+    echo "PARITY: on-disk child slice '$name' is not in $index_file's children list." >&2
     parity_errors=$((parity_errors + 1))
   fi
 done
@@ -319,7 +314,7 @@ for name in ${declared_children[@]+"${declared_children[@]}"}; do
       exit 1
     fi
   fi
-  parse_frontmatter "$child_dir/$entry" "$child_dir/$entry"
+  parse_frontmatter "$child_dir/$entry" "$child_dir/$entry" header-only
   if [[ -z "$FM_ABSTRACT" ]]; then
     shape_error "$child_dir/$entry: no one-line abstract in its header; every indexable artifact's header carries abstract: (T3)"
   fi
@@ -336,8 +331,7 @@ if ! [[ "$max_bytes" =~ ^[1-9][0-9]*$ ]]; then
   echo "index-regen: INDEX_REGEN_MAX_BYTES='$max_bytes' is not a positive integer; using default $DEFAULT_MAX_BYTES." >&2
   max_bytes=$DEFAULT_MAX_BYTES
 fi
-new_bytes=$(printf '%s' "$new_content" | wc -c)
-new_bytes=$((new_bytes))
+new_bytes=$(($(printf '%s' "$new_content" | wc -c)))
 if ((new_bytes > max_bytes)); then
   echo "SIZE CAP: regenerated $index_file would be $new_bytes bytes, over the ${max_bytes}-byte cap; the pre-existing generated body is preserved untouched." >&2
   echo "  Two levers (the cap is abstract length x child count): decompose this slice into sub-slices, or shorten child abstracts." >&2

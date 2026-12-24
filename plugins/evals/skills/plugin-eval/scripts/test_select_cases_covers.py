@@ -1,61 +1,20 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py plugins/evals/scripts/case_skills.py plugins/evals/scripts/case_covers.py plugins/evals/skills/validate/scripts/validate-cases.py
-"""covers.txt narrowing tests for plugins/evals/skills/plugin-eval/scripts/select-cases.py."""
-
 import importlib.util
 import json
-import os
-import shutil
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-from textwrap import dedent
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
-SCRIPT = Path(__file__).resolve().parent / "select-cases.py"
+import select_test_helpers
 
-for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
-    os.environ.pop(_leaked_git_var, None)
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-
-
-def git(repo: Path, *args: str) -> None:
-    git_exe = shutil.which("git") or "git"
-    subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
-        [
-            git_exe,
-            "-C",
-            str(repo),
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "core.hooksPath=" + os.devnull,
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.com",
-            *args,
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-
-
-def write(repo: Path, rel_path: str, content: str) -> None:
-    path = repo / rel_path
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(dedent(content).lstrip("\n"), encoding="utf-8")
-
-
-def commit_all(repo: Path, message: str) -> None:
-    git(repo, "add", "-A")
-    git(repo, "commit", "-q", "-m", message)
-
+HELPERS: Any = select_test_helpers
+SCRIPT: Path = HELPERS.SCRIPT
+git = HELPERS._git
+write = HELPERS._write
+commit_all = HELPERS._commit_all
 
 SKILL = """
 ---
@@ -136,18 +95,15 @@ class SelectCasesCoversTest(unittest.TestCase):
         path.write_text(text.replace(old, new), encoding="utf-8")
         commit_all(self.repo, "edit")
 
-    def selection(self) -> tuple[set[str], set[str]]:
-        done = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [sys.executable, str(SCRIPT), "base", "--repo", str(self.repo), "--json"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+    def block(self) -> dict[str, list[str]]:
+        done = HELPERS._run_select(self.repo, as_json=True)
         self.assertEqual(0, done.returncode, done.stderr)
-        block = json.loads(done.stdout)["plugins/p"]
-        cases: set[str] = set(block["cases"])
-        no_run: set[str] = set(block["affected-no-run"])
-        return cases, no_run
+        block: dict[str, list[str]] = json.loads(done.stdout)["plugins/p"]
+        return block
+
+    def selection(self) -> tuple[set[str], set[str]]:
+        block = self.block()
+        return set(block["cases"]), set(block["affected-no-run"])
 
     def test_a_cut_runs_only_cases_covering_its_section(self) -> None:
         self.edit(
@@ -240,17 +196,6 @@ class SelectCasesCoversTest(unittest.TestCase):
         commit_all(self.repo, "annotate")
         git(self.repo, "branch", "-f", "base")
 
-    def block(self) -> dict[str, list[str]]:
-        done = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [sys.executable, str(SCRIPT), "base", "--repo", str(self.repo), "--json"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(0, done.returncode, done.stderr)
-        block: dict[str, list[str]] = json.loads(done.stdout)["plugins/p"]
-        return block
-
     def test_a_cut_no_case_covers_is_reported(self) -> None:
         self.narrow_unlisted_cases()
         self.edit("plugins/p/skills/demo/SKILL.md", "Confirm before writing", "Write")
@@ -323,13 +268,7 @@ class SelectCasesCoversTest(unittest.TestCase):
             "With `--fast`, skip the closing probe.",
             "With `--fast`, skip it.",
         )
-        done = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [sys.executable, str(SCRIPT), "base", "--repo", str(self.repo), "--json"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        block = json.loads(done.stdout)["plugins/p"]
+        block = self.block()
         self.assertEqual([], block["cases"])
         self.assertIn("p:demo(covers)", block["uncovered"])
 

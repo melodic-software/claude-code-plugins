@@ -80,16 +80,9 @@ claude plugin eval plugins/multi-agent --case 'rt-*' --scaffold --ablation none 
   row says that list includes most `CLAUDE_CODE_*` configuration, but it does not name the
   variables. Confirm that the level reaches the run before comparing arms.
 
-| Arm | `--model` | `CLAUDE_CODE_EFFORT_LEVEL` | Advisor |
-| --- | --- | --- | --- |
-| `haiku-high` | `claude-haiku-5-5` | `high` | none |
-| `haiku-xhigh` | `claude-haiku-5-5` | `xhigh` | none |
-| `haiku-opus-advisor` | `claude-haiku-5-5` | `high` | `claude-opus-5-6`, with Anthropic's Haiku coding prompt |
-| `sonnet-low` | `claude-sonnet-5-6` | `low` | none |
-| `sonnet-medium` | `claude-sonnet-5-6` | `medium` | none |
-| `sonnet-high` | `claude-sonnet-5-6` | `high` | none |
-| `opus-low` | `claude-opus-5-6` | `low` | none |
-| `opus-medium` | `claude-opus-5-6` | `medium` | none |
+The arms, with the family and effort level of each, are in
+[`arms.yaml`](../mechanical-edit/arms.yaml). `<model>` is the family's full ID, the same one in
+every run you compare.
 
 The advisor arm uses `high` because the
 [routing rubric](../../../reference/routing-rubric.md#the-rule) runs a Haiku role at `high`. Its

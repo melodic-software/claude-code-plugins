@@ -65,13 +65,13 @@ It does **not** carry a four-controller framework, and it never mentions
 line length, so it does not conflict with the books' line-length ranking.
 
 **Still unaudited:** the Berklee Online article, patpattison.com, and OSONG-525,
-distillations nobody has checked against their originals. Two passages rest on
-those sources alone and stay paraphrased: tone of voice as a stability lever,
-and the third phrasing type. (`tone of voice` is also plugin-authored shorthand
-with 0 corpus hits, see
-[book-references](book-references.md) "Vocabulary that is not in the four books".) Where this
-file's wording and the 1991 chapter's wording diverge, the divergence is marked
-in place rather than silently reconciled.
+distillations nobody has checked against their originals. The greedy-spot
+passage on patpattison.com was read 2026-12-23. Two passages rest on those
+sources alone and stay paraphrased: tone of voice as a stability lever, and the
+third phrasing type. (`tone of voice` is also plugin-authored shorthand with 0
+corpus hits, see [book-references](book-references.md) "Vocabulary that is not
+in the four books".) Where this file's wording and the 1991 chapter's wording
+diverge, the divergence is marked in place rather than silently reconciled.
 
 ## Image inventory
 
@@ -1314,30 +1314,27 @@ diagnostic.
 
 ## Greedy spots, the anti-pattern
 
-A greedy spot is a stressed syllable that lands on a weak musical beat, or
-an unstressed syllable forced onto a strong beat. The mismatch steals
+A greedy spot is a stressed syllable that lands on a weak musical beat. An
+unstressed syllable forced onto a strong beat is the reverse fault, which is
+not called greedy: check for both, and name them apart. Either mismatch steals
 emphasis from where the music wants it, distorts the natural shape of the
 words, and breaks the listener's parse of the meaning.
 
-**Scope note: the term covers different ground in two frames.** Keep them
-apart, because the same word means something narrower in one of them.
+**The word means the same in two frames; the other failure to check differs.**
 
-- **Lyric against a melody**: the frame this section is in. A mismatch in
-  *either* direction is a greedy spot, because either one distorts the natural
-  shape of the words against the bar. That two-directional definition comes
-  from the web sources above and has not been checked against them, but it is
-  the definition the rest of this plugin's melody-alignment material uses.
+- **Lyric against a melody**: the frame this section is in. Check for greedy
+  spots and for the reverse fault. Pat's
+  [Language and Songwriting](https://www.patpattison.com/language-and-songwriting)
+  uses "greedy" here for stressed syllables in unstressed positions only.
 - **Lyric against a model lyric**: matching verse two to verse one. Here the
   term originates in *Essential Guide to Lyric Form and Structure* (1991)
-  Chapter 3, and it is **one-directional**: greed is putting stressed syllables
-  into unstressed positions, the "too hot" failure only. Chapter 3's opposite
-  error is not the reverse alignment mismatch and is not a stress problem at
-  all. It is "too cold," a line whose stresses land correctly but whose
-  important positions carry semantically empty words. See [meter](meter.md)
-  "Goldilocks pattern matching."
+  Chapter 3, as the "too hot" failure. Chapter 3's opposite error is not a
+  stress problem at all. It is "too cold," a line whose stresses land correctly
+  but whose important positions carry semantically empty words. See
+  [meter](meter.md) "Goldilocks pattern matching."
 
-The three failures take three different fixes: rescan, re-set against the bar,
-or change which words carry the weight. Name which one you found.
+Name the fault you found. A stress fault is rescanned, or re-set against the
+bar; too cold needs a change in which words carry the weight.
 
 **One case of the melody-side claim is book-sourced**, so it does not rest on
 the web material. *Songwriting Without Boundaries* (2011), Challenge 4, Day 6,
@@ -1432,7 +1429,9 @@ Diagnosis:
 1. Sing the line at performance tempo.
 2. Mark every musical strong beat (downbeats, beat 3 in 4/4).
 3. Mark every word-level stressed syllable.
-4. Where they disagree, you have a greedy spot.
+4. Where they disagree, name the fault: a stressed syllable off the strong
+   beats is a greedy spot, an unstressed one on a strong beat is the reverse
+   fault.
 
 Fixes:
 
@@ -1444,8 +1443,8 @@ Fixes:
   hook, change the melody if possible. See
   [lyric-melodic roadmaps](lyric-melodic-roadmaps.md) "three fixes".
 
-Greedy spots are usually a symptom of a larger roadmap mismatch. Fixing
-one greedy spot often fixes adjacent ones.
+Both faults are usually a symptom of a larger roadmap mismatch. Fixing one
+often fixes adjacent ones.
 
 ## Ordinary-language preservation
 
@@ -1487,8 +1486,8 @@ Two corollaries:
 
 The exception: deliberate distortion is a tool. Forcing a wrong stress
 on the title's final syllable can make the title sound suspended,
-unsettled, or sneering. The choice is conscious. Most greedy spots are
-not.
+unsettled, or sneering. The choice is conscious. Most stress
+mismatches are not.
 
 ## Tone of voice as a stability lever
 

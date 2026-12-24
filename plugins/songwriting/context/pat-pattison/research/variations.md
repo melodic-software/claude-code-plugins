@@ -272,8 +272,8 @@ discipline]. Which matters most for this song?"
 ## Artifact pattern
 
 Variations land in `songwriting/songs/<slug>/variations/<section>-<line>.md`
-per the SKILL.md "Artifact Persistence" layout. Each variations file is a
-labeled menu, not a
+per the [artifact-persistence.md](artifact-persistence.md) "Where generated work persists"
+layout. Each variations file is a labeled menu, not a
 diff, so the writer can choose later.
 
 Example file structure:

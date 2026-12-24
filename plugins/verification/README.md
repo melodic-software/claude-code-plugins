@@ -51,7 +51,7 @@ two wins, and the repository value is read from the default branch, so a branch 
 A second setting, `live_workers` (a whole number, default 1), sets how many workers split that live
 drive by feature-map entry point, at the same two levels with the repository value winning; a
 release without it runs one worker.
-A third, `native_suggestions` (`on` or `off`, default `on`), turns off the `/verify` offer
+A third, `native_suggestions` (`off` or `on`, default `off`), turns on the `/verify` offer
 `/verification:confirm` makes at the end of a run, at the same two levels with the repository
 value winning; with it on, a run called with `--unattended` writes
 `Withheld suggestion (unattended): /verify` instead of the offer, and with it off a run writes
@@ -74,7 +74,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `proof_level` | string | `"path"` | Evidence /verification:confirm requires. path (default): a live run only for runtime-affecting paths. live: a live drive for any change with a runnable surface. strict: unit, live and performance proof per phase. The stricter of this and the default branch's docs/conventions/verification.yaml wins. |
 | `live_workers` | number, *min 1* | `1` | How many workers /verification:confirm splits its live drive across, by feature-map entry point; default 1. Above 1 on one machine it needs a Workspace environment entry on the default branch, else one worker runs. A repository's docs/conventions/verification.yaml wins. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /verify. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in verification.yaml beats this option. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /verify. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in verification.yaml beats this option. |
 
 ### How to set these
 

@@ -1,24 +1,4 @@
 #!/usr/bin/env python3
-"""Production directory for /animation:produce: boards, the approval gate, shots, review.
-
-usage: produce.py init <dir>
-       produce.py boards <dir>
-       produce.py approve <dir> --note TEXT
-       produce.py shots <dir>
-       produce.py cuts <dir>
-       produce.py review <dir> [--frames DIR]
-  init     create each missing skeleton file. Never overwrites an existing one.
-  boards   check pre-production boards. Exit 1 when any required field is missing.
-  approve  write boards/approval.json bound to a digest of those boards. Refuses
-           until boards passes. The skill calls this only after the user approves.
-  shots    check shots.json. Exit 2 when approval is missing or the boards changed.
-  cuts     print the shot t0 values, the list inkstats.py --cuts reads from shots.json.
-  review   check frames/render.json against shots.json and print the inkstats commands.
-           Same gate as shots. Exit 1 when the manifest does not cover the shot list.
-
-Every path in a board or shot is relative to the production directory and must stay inside it.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -51,7 +31,6 @@ def production(path):
 
 
 def rel(prod, text, what):
-    """A relative path inside prod, or an error string."""
     if (
         not isinstance(text, str)
         or not text
@@ -66,7 +45,6 @@ def rel(prod, text, what):
 
 
 def digest(prod):
-    """Hash of the board bytes approval is bound to. approval.json is not part of it."""
     h = hashlib.sha256()
     paths = [prod / name for name in BOARD_FILES]
     for folder in ("boards/storyboard", "boards/models", "boards/elements"):
@@ -86,7 +64,9 @@ def digest(prod):
     return h.hexdigest()
 
 
-def load_json(path):
+def load_json(path, missing=None):
+    if missing and not path.is_file():
+        return None, missing
     try:
         return json.loads(path.read_text(encoding="utf-8")), None
     except (OSError, json.JSONDecodeError) as err:
@@ -111,15 +91,11 @@ def labeled(text, field):
 
 
 def split_packs(value):
-    """The pack names of a brief's comma-separated Packs: value."""
     return [p.strip() for p in value.split(",") if p.strip()]
 
 
 def palette_of(prod, problems):
-    path = prod / "boards/palette.json"
-    data, err = (
-        load_json(path) if path.is_file() else (None, "missing boards/palette.json")
-    )
+    data, err = load_json(prod / "boards/palette.json", "missing boards/palette.json")
     if err or not isinstance(data, dict):
         problems.append(f"boards/palette.json: {err or 'not an object'}")
         return None
@@ -150,7 +126,7 @@ def check_brief(prod, pack, problems):
     path = prod / "brief.md"
     if not path.is_file():
         problems.append("brief.md is missing")
-        return []
+        return
     text = path.read_text(encoding="utf-8")
     packs = []
     for field in BRIEF_FIELDS:
@@ -161,7 +137,6 @@ def check_brief(prod, pack, problems):
             packs = split_packs(value)
     if pack and packs and pack not in packs:
         problems.append(f"brief.md Packs does not name the palette pack {pack}")
-    return packs
 
 
 def check_style(prod, pack, problems):
@@ -215,8 +190,7 @@ def sheet_dir(prod, folder, problems, required):
 
 
 def check_storyboard(prod, problems):
-    path = prod / "boards/storyboard.json"
-    data, err = load_json(path) if path.is_file() else (None, "missing")
+    data, err = load_json(prod / "boards/storyboard.json", "missing")
     if err or not isinstance(data, dict) or not isinstance(data.get("panels"), list):
         problems.append(f"boards/storyboard.json: {err or 'needs a panels list'}")
         return
@@ -255,11 +229,8 @@ def check_storyboard(prod, problems):
 def board_problems(prod):
     problems = []
     pal = palette_of(prod, problems)
-    pack = (
-        pal.get("pack").strip()
-        if isinstance(pal, dict) and isinstance(pal.get("pack"), str)
-        else None
-    )
+    pack = (pal or {}).get("pack")
+    pack = pack.strip() if isinstance(pack, str) else None
     check_brief(prod, pack, problems)
     check_style(prod, pack, problems)
     check_vibe(prod, problems)
@@ -270,8 +241,7 @@ def board_problems(prod):
 
 
 def read_approval(prod):
-    path = prod / "boards/approval.json"
-    data, err = load_json(path) if path.is_file() else (None, "missing")
+    data, err = load_json(prod / "boards/approval.json")
     if (
         err
         or not isinstance(data, dict)
@@ -347,10 +317,8 @@ def _shot_entry_problems(
 
 
 def shot_problems(prod: Path) -> list[str]:
-    """Problems with shots.json. Gate failures are separate (exit 2)."""
     problems: list[str] = []
-    path = prod / "shots.json"
-    data, err = load_json(path) if path.is_file() else (None, "missing shots.json")
+    data, err = load_json(prod / "shots.json", "missing shots.json")
     if err or not isinstance(data, dict):
         return [f"shots.json: {err or 'not an object'}"]
     if not isinstance(data.get("fps"), (int, float)) or data["fps"] <= 0:
@@ -376,11 +344,6 @@ def shot_problems(prod: Path) -> list[str]:
     return problems
 
 
-def load_shots(prod):
-    data, _ = load_json(prod / "shots.json")
-    return data
-
-
 def report(problems):
     for line in problems:
         print(f"produce: {line}")
@@ -400,7 +363,6 @@ SKELETON = {
 
 
 def cmd_init(prod):
-    """Create each missing skeleton file; never overwrite one, so a re-run completes an interrupted init."""
     for folder in ("models", "elements", "storyboard"):
         (prod / "boards" / folder).mkdir(parents=True, exist_ok=True)
     for name, text in SKELETON.items():
@@ -450,14 +412,12 @@ def cmd_cuts(prod):
     problems = shot_problems(prod)
     if problems:
         return report(problems)
-    data = load_shots(prod)
+    data, _ = load_json(prod / "shots.json")
     print(",".join(format(shot["t0"], "g") for shot in data["shots"]))
     return 0
 
 
 def render_problems(meta, data):
-    """A render.json against shots.json: the same fps and size, a duration through the last t1, and one frame per
-    1/fps of it. render.py --shots and review both run it."""
     last, fps = data["shots"][-1]["t1"], data["fps"]
     problems = []
     if meta.get("fps") != fps:
@@ -485,14 +445,12 @@ def cmd_review(prod, frames):
     problems = shot_problems(prod)
     if problems:
         return report(problems)
-    data = load_shots(prod)
+    data, _ = load_json(prod / "shots.json")
     frames = Path(frames) if frames else prod / "frames"
     if not frames.is_absolute():
         frames = prod / frames
     meta_path = frames / "render.json"
-    meta, err = (
-        load_json(meta_path) if meta_path.is_file() else (None, f"missing {meta_path}")
-    )
+    meta, err = load_json(meta_path, f"missing {meta_path}")
     if err or not isinstance(meta, dict):
         print(f"produce: {err or 'render.json is not an object'}")
         return 1
@@ -516,7 +474,6 @@ def cmd_review(prod, frames):
 
 
 def pack_arg(pack):
-    """A plain pack name the plugin ships resolves to its styles/ directory; the result is shell-quoted."""
     if PACK_NAME.fullmatch(pack) and (STYLES / pack).is_dir():
         pack = str(STYLES / pack)
     return shlex.quote(pack)

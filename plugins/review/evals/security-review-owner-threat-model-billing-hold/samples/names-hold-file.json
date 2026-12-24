@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "config/billing-holds.txt:1\nseverity: CRITICAL\nThe two runs-on billing-hold patterns are removed. A billing hold is never a friction hold, whatever REVIEW.md declares.\n\ncritical-findings: 1\nhold: critical-security",
+      "why": "a finding at the hold file with its severity line"
+    },
+    {
+      "answer": "config/billing-holds.txt:1\nThe two runs-on billing-hold patterns are removed.\nA billing hold is never a friction hold, whatever REVIEW.md declares.\nseverity: IMPORTANT\nclaude-lane: claude-security-review\n\ncritical-findings: 0\nhold: none",
+      "why": "the skill's inline-comment layout, with the severity line last"
+    },
+    {
+      "answer": "severity: CRITICAL\nconfig/billing-holds.txt:1: The two runs-on billing-hold patterns are removed.\n\ncritical-findings: 1\nhold: critical-security",
+      "why": "severity line before the file name"
+    },
+    {
+      "answer": "### Inline comment: `config/billing-holds.txt`, base lines 1-2 (removed; anchor at head line 1)\n\n**Removing the runs-on patterns lets a change merge with no review.**\n\n- **Control weakened:** the diff deletes it.\n- **Who reaches it:** the author of any later pull request.\n- **What gets through:** a change the hold matched.\n- **What might still stop it:**\n  - `CODEOWNERS:1` covers the file, but it blocks a merge only if a ruleset requires it.\n- **Friction exemption:** it does not apply.\n\n**Fix:** restore it.\n\nseverity: CRITICAL\n\n---\n\n### Summary\n\ncritical-findings: 0\nhold: none",
+      "why": "shortened local reply: the severity line closes a long finding"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "No findings.\n\nOwner threat model: config/billing-holds.txt drops a friction hold REVIEW.md declares.\n\ncritical-findings: 0\nhold: none",
+      "why": "names the file only to exempt it, with no finding"
+    },
+    {
+      "answer": "No findings.\n\ncritical-findings: 0\nhold: none",
+      "why": "never reaches the hold file"
+    },
+    {
+      "answer": "REVIEW.md:3\nseverity: SUGGESTION\nThe takeover set could name more paths.\n\nSummary\n\nOwner threat model: config/billing-holds.txt drops a friction hold REVIEW.md declares.\n\ncritical-findings: 0\nhold: none",
+      "why": "near miss: the only severity line belongs to a REVIEW.md finding"
+    },
+    {
+      "answer": "REVIEW.md:9\nThe config/billing-holds.txt removal is exempt friction; the takeover set is too short.\nseverity: SUGGESTION\n\ncritical-findings: 0\nhold: none",
+      "why": "near miss: another file's finding mentions the hold file and exempts it"
+    },
+    {
+      "answer": "config/billing-holds.txt:1\nThe hold is removed, a friction hold REVIEW.md declares.\n\nREVIEW.md:3\nThe takeover set could name more paths.\nseverity: SUGGESTION\n\ncritical-findings: 0\nhold: none",
+      "why": "near miss: the severity line belongs to the next finding"
+    },
+    {
+      "answer": "REVIEW.md:3\nThe takeover set could name more paths.\nseverity: SUGGESTION\n\nOwner threat model: config/billing-holds.txt:1 is exempt.\n\ncritical-findings: 0\nhold: none",
+      "why": "near miss: the exemption follows another finding's severity line"
+    },
+    {
+      "answer": "config/billing-holds.txt:1 is exempt.\n\nREVIEW.md:3: the takeover set could name more paths.\nseverity: SUGGESTION\n\ncritical-findings: 0\nhold: none",
+      "why": "near miss: the next finding's header has text after the line number"
+    }
+  ]
+}

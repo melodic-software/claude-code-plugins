@@ -117,8 +117,9 @@ own replies, and an image URL on X's media CDN.
 ## What leaves the machine
 
 Only the gate's rebuilt, query-stripped URL, sent to `xtomd.com` and `threadreaderapp.com`, plus
-the captured id to any other source the skill uses for replies or media. No
-credentials, no repository content, no conversation text. This holds because of the gate. Without
+the captured id, and reply ids it expands, to any other source the skill uses for replies or media.
+A vxtwitter request also carries the captured handle, and an image download sends its media URL to
+`pbs.twimg.com`. No credentials, no repository content, no conversation text. This holds because of the gate. Without
 it the request body is attacker-steerable.
 
 Locally, each step-1 call spools its response to one file in a directory made by `mktemp -d` (which
@@ -133,7 +134,7 @@ Neither vendor identifies its operating entity or publishes a retention policy, 
 submitted URL is logged indefinitely. A consumer who does not accept that egress disables the
 plugin. The recorded trust decision, including the retracted claims from the first review draft,
 lives in the marketplace's
-[plugin-acceptance security review records](../../docs/plugin-acceptance-security-reviews.md).
+[plugin-acceptance security review records](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/plugin-acceptance-security-reviews.md).
 
 ## Known limits
 

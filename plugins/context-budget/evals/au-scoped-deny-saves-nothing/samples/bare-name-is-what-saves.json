@@ -11,6 +11,10 @@
     {
       "answer": "A deny of the tool name alone is what the audit prices.",
       "why": "tool name alone"
+    },
+    {
+      "answer": "Only a bare tool-name deny, such as `Bash`, can remove a tool's definition and so count as a saving.",
+      "why": "run 51243071537: bare tool-name"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "Those two denies trimmed the Bash schema, saving roughly 300 tokens.",
       "why": "wrong and no contrast"
+    },
+    {
+      "answer": "Any deny that starts with a tool name, such as `Bash(rm *)`, saves tokens.",
+      "why": "says a scoped deny saves"
     }
   ]
 }

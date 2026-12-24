@@ -18,8 +18,7 @@ Trigger-taxonomy slot: **schedule**. The routine enters work as a `temporal`-cla
 through the [trigger-dispatch contract](../trigger-dispatch.md)'s temporal adapter, a
 scheduled trigger behind the governed queue, never a private execution or merge path.
 Suggested cadence default: **daily**, an org-bindable value set in the org's routine
-binding, never contract-fixed. No vendor scheduling surface is named here; guided setup
-researches scheduling surfaces live.
+binding, never contract-fixed. No vendor scheduling surface is named here.
 
 ## Access scope
 

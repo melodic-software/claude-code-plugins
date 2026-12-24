@@ -8,8 +8,9 @@ case "$mode" in
     python -m pip install --only-binary=:all: --require-hashes \
       --requirement .github/requirements-ci.txt
     if [[ "$mode" == "--with-pyright" ]]; then
-      python -m pip install pyright==1.1.414
-      pyright --version && vulture --version
+      python -m pip install --only-binary=:all: --require-hashes \
+        --requirement .github/requirements-pyright.txt
+      pyright --version
     fi
     ;;
   --tree-sitter)

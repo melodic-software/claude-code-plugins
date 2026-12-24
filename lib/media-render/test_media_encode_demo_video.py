@@ -1,6 +1,3 @@
-"""Pins for the demo-video profile: the expected argv is what playwright:demo-video's produce.py passed ffmpeg before
-its encode and narration mix moved here (AC11, unchanged output). A pin proves sameness, not correctness."""
-
 import unittest
 from unittest import mock
 

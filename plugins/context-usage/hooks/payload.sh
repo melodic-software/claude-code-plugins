@@ -11,8 +11,7 @@ cg::read_payload_to() {
   esac
   local __cg_input="" __cg_chunk=""
   if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 1))); then
-    # read -N needs bash 4.1.
-    # https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
+    # read -N: https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
     while IFS= read -r -N 1048576 -t 5 __cg_chunk; do
       __cg_input+="$__cg_chunk"
       __cg_chunk=""

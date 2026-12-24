@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# test-scope: plugins/code-metrics/scripts/yaml_subset.py
-# test-scope: docs/conventions/ecosystems/*.yaml # runs from the repo root, so the config resolver reads its languages
-# test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/*
+# test-scope: plugins/code-metrics/scripts/entity_free_xml.py plugins/code-metrics/scripts/yaml_subset.py
+# test-scope: automation.json # runs from the repo root, so the config resolver reads its languages
+# test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/* docs/conventions/code-metrics.yaml
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -10,6 +10,7 @@ SCRIPT="$SCRIPT_DIR/audit-duplication.sh"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 REPO_ROOT="$SCRIPT_DIR"
 while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
+REPO_ROOT="${REPO_ROOT%/.dist/test-root}"
 [[ -n "$REPO_ROOT" ]] || {
   echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
   exit 2
@@ -50,9 +51,6 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 mkdir -p "$out"
-# The captures name files from the repository root. A run from a subdirectory
-# sets CM_TEST_SUBDIR (that directory, root-relative, with a trailing slash),
-# and the report names them from there, as jscpd run in that directory would.
 sed "s#\"name\": \"${CM_TEST_SUBDIR:-}#\"name\": \"#" "$CM_TEST_CAPTURE" >"$out/jscpd-report.json"
 exit 1
 STUB
@@ -62,7 +60,9 @@ export CM_TEST_CAPTURE="$CAPTURE"
 source "$PLUGIN_ROOT/scripts/tool-free-path.sh"
 cm_assert_tool_free_path "$EMPTY_PATH"
 
-out="$(PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all "$CLUSTER" --registry "$CLUSTER_REGISTRY")"
+run_stubbed() { PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" "$@"; }
+
+out="$(run_stubbed --json --all "$CLUSTER" --registry "$CLUSTER_REGISTRY")"
 assert_eq "the registry run exits 0" 0 "$?"
 assert_doc "a registry-sanctioned cluster reports zero duplicated lines" "$out" \
   'd["summary"]["duplicated_lines"] == 0 and len(d["excluded"]) >= 1'
@@ -73,7 +73,7 @@ assert_contains "the excluded entry names the registry file" "$excluded_registry
 assert_doc "a total exclusion counts no file with clones while the scope counts the scanned files" "$out" \
   'd["summary"]["files"] == 0 and d["scope"]["files"] >= 2'
 
-out="$(PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all "$CLUSTER")"
+out="$(run_stubbed --json --all "$CLUSTER")"
 assert_eq "the run without a registry exits 0" 0 "$?"
 assert_doc "without a registry the same cluster reports duplicated lines" "$out" \
   'd["summary"]["duplicated_lines"] > 0 and d["summary"]["clone_groups"] == 1 and d["excluded"] == []'
@@ -81,7 +81,7 @@ assert_doc "a clone group replaces file and function with instances" "$out" \
   'any(r["file"] is None and r["function"] is None and len(r["instances"]) == 2 and r["values"]["tokens"] == 110 for r in d["measures"][:1])'
 
 SUBDIR="$FIXTURES/sources"
-from_sub="$(cd "$REPO_ROOT/$SUBDIR" && CM_TEST_SUBDIR="$SUBDIR/" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all cluster)"
+from_sub="$(cd "$REPO_ROOT/$SUBDIR" && CM_TEST_SUBDIR="$SUBDIR/" run_stubbed --json --all cluster)"
 assert_eq "the run from a subdirectory exits 0" 0 "$?"
 same="$(printf '%s\n\x1e%s' "$out" "$from_sub" | "$PY" -c '
 import json, sys
@@ -95,12 +95,12 @@ raise SystemExit(0 if ok else 1)
 assert_eq "duplication from a subdirectory: same instance files, summary and root as from the root" "same" "$same"
 assert_doc "the instances are named from the repository root" "$from_sub" \
   'all(i["file"].startswith("plugins/") for r in d["measures"] for i in r["instances"]) and d["root"]["kind"] == "repository"'
-from_sub_excl="$(cd "$REPO_ROOT/$SUBDIR" && CM_TEST_SUBDIR="$SUBDIR/" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all cluster --registry "$CLUSTER_REGISTRY")"
+from_sub_excl="$(cd "$REPO_ROOT/$SUBDIR" && CM_TEST_SUBDIR="$SUBDIR/" run_stubbed --json --all cluster --registry "$CLUSTER_REGISTRY")"
 assert_eq "the registry run from a subdirectory exits 0" 0 "$?"
 assert_doc "a sanctioned cluster from a subdirectory is excluded with root-relative instances and a zero floor" "$from_sub_excl" \
   'd["summary"]["duplicated_lines"] == 0 and d["summary"]["clone_groups"] == 0 and len(d["excluded"]) >= 1 and all(i["file"].startswith("plugins/") for g in d["excluded"] for i in g["instances"]) and d["scan_root"] == "'"$SUBDIR"'"'
 
-out="$(PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --all "$CLUSTER" --registry "$CLUSTER_REGISTRY")"
+out="$(run_stubbed --all "$CLUSTER" --registry "$CLUSTER_REGISTRY")"
 assert_eq "the markdown run exits 0" 0 "$?"
 assert_contains "markdown carries the run table" "$out" "## Coverage of this run"
 assert_contains "markdown states the duplicated-line count" "$out" "Duplicated lines"
@@ -115,26 +115,27 @@ assert_doc "an all-collectors-absent run is status empty with the language unava
   'd["status"] == "empty" and d["unavailable"] == ["bash/duplication"]'
 assert_contains "the unavailable row carries the install hint" "$out" "npm install -g jscpd"
 
-PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all "$CLUSTER" --registry /nonexistent-registry.txt >/dev/null 2>&1
+run_stubbed --json --all "$CLUSTER" --registry /nonexistent-registry.txt >/dev/null 2>&1
 assert_eq "a missing --registry exits 2" 2 "$?"
 
-printf '%s\n' '{"duplication":{"rollup_depth":"two"}}' >"$WORK/bad-depth.json"
-err="$(PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --config "$WORK/bad-depth.json" --json --all "$CLUSTER" 2>&1 >/dev/null)"
+depth_refusal() {
+  printf '{"duplication":{"rollup_depth":%s}}\n' "$1" >"$WORK/depth.json"
+  { run_stubbed --config "$WORK/depth.json" --json --all "$CLUSTER" >/dev/null; } 2>&1
+}
+err="$(depth_refusal '"two"')"
 assert_eq "a non-integer rollup_depth exits 2" 2 "$?"
 assert_contains "the refusal names the key" "$err" "duplication.rollup_depth"
 assert_contains "the refusal names the value" "$err" "two"
-printf '%s\n' '{"duplication":{"rollup_depth":2.0}}' >"$WORK/float-depth.json"
-err="$(PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --config "$WORK/float-depth.json" --json --all "$CLUSTER" 2>&1 >/dev/null)"
+err="$(depth_refusal '2.0')"
 assert_eq "a float rollup_depth exits 2" 2 "$?"
 assert_contains "a float is named in the refusal" "$err" "2.0"
-printf '%s\n' '{"duplication":{"rollup_depth":"2"}}' >"$WORK/quoted-depth.json"
-err="$(PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --config "$WORK/quoted-depth.json" --json --all "$CLUSTER" 2>&1 >/dev/null)"
+err="$(depth_refusal '"2"')"
 assert_eq "a quoted rollup_depth exits 2" 2 "$?"
 assert_contains "a quoted integer is named in the refusal" "$err" "'2'"
 
 "$PY" "$PLUGIN_ROOT/scripts/resolve-config.py" --ladder "$PLUGIN_ROOT/scripts/collector-ladder.tsv" --home "$WORK" >"$WORK/base.json" 2>/dev/null
 "$PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); d["duplication"]["min_tokens"] = 77; d["duplication"]["min_lines"] = 9; d["duplication"]["ignore"] = ["**/vendor/**"]; d["duplication"]["max_size"] = "8kb"; d["duplication"]["max_lines"] = 0; print(json.dumps(d))' "$WORK/base.json" >"$WORK/tuned.json"
-CM_TEST_ARGV_LOG="$WORK/argv.log" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all "$CLUSTER" --config "$WORK/tuned.json" >/dev/null 2>&1
+CM_TEST_ARGV_LOG="$WORK/argv.log" run_stubbed --json --all "$CLUSTER" --config "$WORK/tuned.json" >/dev/null 2>&1
 assert_eq "the tuned run exits 0" 0 "$?"
 argv="$(cat "$WORK/argv.log" 2>/dev/null)"
 assert_contains "min_tokens reaches the collector" "$argv" "--min-tokens 77"
@@ -144,13 +145,13 @@ assert_contains "max_size reaches the collector one byte above the bound" "$argv
 assert_contains "a max_lines of 0 means no cap and reaches the collector as the explicit large value" "$argv" "--max-lines 2147483647"
 
 ALIGNED="$FIXTURES/clone-classes/aligned"
-out="$(CM_TEST_CAPTURE="$REPO_ROOT/$FIXTURES/tool-output/jscpd-aligned3.json" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all "$ALIGNED")"
+out="$(CM_TEST_CAPTURE="$REPO_ROOT/$FIXTURES/tool-output/jscpd-aligned3.json" run_stubbed --json --all "$ALIGNED")"
 assert_eq "the aligned three-copy run exits 0" 0 "$?"
 assert_doc "three aligned copies are one clone class with the lines counted once" "$out" \
   'd["summary"]["clone_groups"] == 1 and d["summary"]["duplicated_lines"] == 41 and len(d["measures"][0]["instances"]) == 3 and "clustered" in d["measures"][0]["labels"]'
 
 OFFSET="$FIXTURES/clone-classes/offset"
-out="$(CM_TEST_CAPTURE="$REPO_ROOT/$FIXTURES/tool-output/jscpd-offset3.json" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all "$OFFSET")"
+out="$(CM_TEST_CAPTURE="$REPO_ROOT/$FIXTURES/tool-output/jscpd-offset3.json" run_stubbed --json --all "$OFFSET")"
 assert_eq "the offset three-copy run exits 0" 0 "$?"
 assert_doc "a partial third copy stays a second clone group" "$out" \
   'd["summary"]["clone_groups"] == 2 and d["summary"]["duplicated_lines"] == 58 and all(len(r["instances"]) == 2 and "clustered" not in r["labels"] for r in d["measures"])'
@@ -193,13 +194,13 @@ fi
 
 TREND_DIR="$WORK/trend-reports"
 mkdir -p "$TREND_DIR"
-out="$(CODE_METRICS_REPORT_DIR="$TREND_DIR" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --all "$CLUSTER" --registry "$CLUSTER_REGISTRY")"
+out="$(CODE_METRICS_REPORT_DIR="$TREND_DIR" run_stubbed --all "$CLUSTER" --registry "$CLUSTER_REGISTRY")"
 assert_eq "the first persisted run exits 0" 0 "$?"
 case "$out" in
   *"Clone trend"*) fail "with no earlier document no trend line is printed" "no Clone trend line" "$out" ;;
   *) pass "with no earlier document no trend line is printed" ;;
 esac
-json="$(CODE_METRICS_REPORT_DIR="$TREND_DIR" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all "$CLUSTER")"
+json="$(CODE_METRICS_REPORT_DIR="$TREND_DIR" run_stubbed --json --all "$CLUSTER")"
 assert_eq "the JSON run after one persisted document exits 0" 0 "$?"
 assert_doc "the JSON document carries the trend against the earlier document" "$json" \
   'd["trend"]["clone_groups"] == 1 and d["trend"]["previous_clone_groups"] == 0 and d["trend"]["delta"] == 1 and d["trend"]["previous_document"].endswith(".json")'
@@ -207,12 +208,12 @@ printf '%s\n' '{"schema":"code-metrics/v3","skill":"audit-duplication","status":
   >"$TREND_DIR/audit-duplication-29990101T000000Z.json"
 printf '%s\n' '{"schema":"code-metrics/v3","skill":"audit-duplication","status":"empty","generated_at":"2999-01-01T00:00:01Z","scope":{"mode":"all"},"summary":{"files":0}}' \
   >"$TREND_DIR/audit-duplication-29990101T000001Z.json"
-out="$(CODE_METRICS_REPORT_DIR="$TREND_DIR" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --all "$CLUSTER")"
+out="$(CODE_METRICS_REPORT_DIR="$TREND_DIR" run_stubbed --all "$CLUSTER")"
 assert_eq "the second persisted run exits 0" 0 "$?"
 assert_contains "the trend line prints this run's count, the previous count and the delta" "$out" \
   "Clone trend: 1 clone class(es) now, 0 in the previous run"
 assert_contains "the trend line ends with the signed delta" "$out" "delta +1;"
-out="$(CODE_METRICS_REPORT_DIR="$TREND_DIR" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --all "$CLUSTER" --registry "$CLUSTER_REGISTRY")"
+out="$(CODE_METRICS_REPORT_DIR="$TREND_DIR" run_stubbed --all "$CLUSTER" --registry "$CLUSTER_REGISTRY")"
 assert_contains "a shrinking count prints a negative delta against the newest earlier run" "$out" \
   "Clone trend: 0 clone class(es) now, 1 in the previous run"
 assert_contains "the negative delta is signed" "$out" "delta -1;"

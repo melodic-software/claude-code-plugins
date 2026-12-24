@@ -38,6 +38,7 @@ import {
   parseBashSegments,
   preTaintNonLinearVars,
   resolveGitInvocation,
+  resolveShfmt,
   shellCOperand,
 } from "./shell-parse.mjs";
 
@@ -47,6 +48,7 @@ export {
   isTreeWidePathspec,
   parseTeamYamlDenyOnCrash,
   parseTeamYamlUnpinnedLease,
+  TEAM_CONFIG_CANDIDATES,
   TEAM_CONFIG_REL,
 } from "./git-probes.mjs";
 
@@ -63,6 +65,7 @@ function createEvalContext(input) {
       .map((t) => t.trim())
       .filter(Boolean),
   );
+  let shfmtPath = input.shfmtPath;
   return {
     command: String(input.command ?? ""),
     rawPayload: String(input.rawPayload ?? ""),
@@ -94,13 +97,10 @@ function createEvalContext(input) {
     remoteProbeCap: input.remoteProbeCap ?? REMOTE_PROBE_CAP,
     parseSegments:
       input.parseSegments ??
-      ((cmd) =>
-        parseBashSegments(cmd, {
-          env,
-          platform,
-          shfmtPath: input.shfmtPath,
-          run: input.spawnSync,
-        })),
+      ((cmd) => {
+        shfmtPath ??= resolveShfmt(env, platform) ?? undefined;
+        return parseBashSegments(cmd, { env, platform, shfmtPath, run: input.spawnSync });
+      }),
     oidWidthCache: new Map(),
     tempScratchCache: new Map(),
     unpinnedCache: null,
@@ -117,18 +117,25 @@ function createEvalContext(input) {
   };
 }
 
+function setHardStop(ctx, ruleId, reason, form = ruleId) {
+  ctx.hardStop = { decision: "deny", reason, ruleId, form };
+}
+
+function denyAliasChain(ctx, ruleId, limit) {
+  setHardStop(
+    ctx,
+    ruleId,
+    `BLOCKED: checking this git alias chain needs over ${limit} re-expansions. Run the subcommand directly.`,
+  );
+}
+
 function admitAliasWork(ctx, kind, payloadWords) {
   const key = JSON.stringify([kind, ctx.effectiveBase, ctx.aliasSeen, payloadWords]);
   if (ctx.aliasMemo.has(key)) return "duplicate";
   ctx.aliasMemo.add(key);
   ctx.aliasWork += 1;
   if (ctx.aliasWork > ctx.aliasWorkMax) {
-    ctx.hardStop = {
-      decision: "deny",
-      reason: `BLOCKED: checking this git alias chain needs over ${ctx.aliasWorkMax} re-expansions. Run the subcommand directly.`,
-      ruleId: "alias-traversal-cap",
-      form: "alias-traversal-cap",
-    };
+    denyAliasChain(ctx, "alias-traversal-cap", ctx.aliasWorkMax);
     return "cap";
   }
   return "ok";
@@ -136,22 +143,16 @@ function admitAliasWork(ctx, kind, payloadWords) {
 
 function expandAliases(ctx, inv, locatingOpts) {
   if (inv.aliasTerm === "config-env") {
-    ctx.hardStop = {
-      decision: "deny",
-      reason: `BLOCKED: git alias '${inv.sub}' is defined via --config-env, so its expansion cannot be checked. Define it in git config or run the subcommand directly.`,
-      ruleId: "config-env-alias",
-      form: "config-env-alias",
-    };
+    setHardStop(
+      ctx,
+      "config-env-alias",
+      `BLOCKED: git alias '${inv.sub}' is defined via --config-env, so its expansion cannot be checked. Define it in git config or run the subcommand directly.`,
+    );
     return;
   }
   if (inv.aliasTerm !== "inline" || ctx.aliasSeen.includes(inv.sub)) return;
   if (ctx.aliasDepth >= ctx.aliasDepthMax) {
-    ctx.hardStop = {
-      decision: "deny",
-      reason: `BLOCKED: checking this git alias chain needs over ${ctx.aliasWorkMax} re-expansions. Run the subcommand directly.`,
-      ruleId: "alias-depth-cap",
-      form: "alias-depth-cap",
-    };
+    denyAliasChain(ctx, "alias-depth-cap", ctx.aliasDepthMax);
     return;
   }
   const savedSeen = [...ctx.aliasSeen];
@@ -214,7 +215,6 @@ function checkDynamicGitArgs(ctx, inv) {
         `BLOCKED: git argument '${tok}' contains an unresolved shell expansion that cannot be verified statically.`,
         "Pass literal git subcommands and arguments instead",
       );
-      if (ctx.hardStop) return;
     }
   }
 }
@@ -232,7 +232,6 @@ function evaluateSegment(ctx, words, segMeta = null) {
   const inv = resolveGitInvocation(words, ctx.varState, ctx.platform, segMeta);
   if (!inv) return;
   checkDynamicGitArgs(ctx, inv);
-  if (ctx.hardStop) return;
   const locatingOpts = collectGitLocatingOpts({
     gi: inv.gi,
     subIdx: inv.subIdx,
@@ -279,12 +278,7 @@ function evaluateCommandText(ctx, commandText) {
   if (ctx.hardStop) return;
   const parsed = ctx.parseSegments(commandText);
   if (!parsed.ok) {
-    ctx.hardStop = {
-      decision: "deny",
-      reason: parsed.reason,
-      ruleId: "shfmt-unparsable",
-      form: "",
-    };
+    setHardStop(ctx, "shfmt-unparsable", parsed.reason, "");
     return;
   }
   const meta = parsed.segmentMeta ?? [];
@@ -293,6 +287,18 @@ function evaluateCommandText(ctx, commandText) {
     evaluateSegment(ctx, parsed.segments[i], meta[i] ?? null);
     if (ctx.hardStop) return;
   }
+}
+
+function structuralDeny(form, reason) {
+  return {
+    decision: "deny",
+    reason,
+    ruleId: form,
+    form,
+    findings: [{ form, ruleId: form, reason }],
+    warnings: [],
+    structural: true,
+  };
 }
 
 /**
@@ -305,26 +311,16 @@ export function evaluateDangerousGitCommand(input) {
     return { decision: "allow", reason: "", ruleId: "", form: "", findings: [], warnings: [] };
   }
   if (command.includes("\0")) {
-    const reason = "BLOCKED: the payload carries a NUL byte. Reissue the call without it.";
-    return {
-      decision: "deny",
-      reason,
-      ruleId: "nul-byte",
-      form: "nul-byte",
-      findings: [{ form: "nul-byte", ruleId: "nul-byte", reason }],
-      warnings: [],
-    };
+    return structuralDeny(
+      "nul-byte",
+      "BLOCKED: the payload carries a NUL byte. Reissue the call without it.",
+    );
   }
   if (command.length > MAX_COMMAND_LEN) {
-    const reason = `BLOCKED: command over ${MAX_COMMAND_LEN} chars is too long to check. Split it into shorter commands.`;
-    return {
-      decision: "deny",
-      reason,
-      ruleId: "too-long",
-      form: "too-long",
-      findings: [{ form: "too-long", ruleId: "too-long", reason }],
-      warnings: [],
-    };
+    return structuralDeny(
+      "too-long",
+      `BLOCKED: command over ${MAX_COMMAND_LEN} chars is too long to check. Write file content with the Write tool, or split the command into shorter ones.`,
+    );
   }
   const ctx = createEvalContext(input);
   let textToParse = command;
@@ -350,6 +346,7 @@ export function evaluateDangerousGitCommand(input) {
       form: ctx.hardStop.form,
       findings: ctx.findings.length > 0 ? ctx.findings : [ctx.hardStop],
       warnings: ctx.warnings,
+      structural: true,
     };
   }
   if (ctx.findings.length > 0) {
@@ -450,5 +447,5 @@ function invokedDirectly() {
 }
 
 if (invokedDirectly()) {
-  main();
+  await main();
 }

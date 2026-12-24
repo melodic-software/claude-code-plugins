@@ -301,7 +301,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 if sys.version_info < MIN_PYTHON:
     if __name__ == "__main__":
         sys.stderr.write(
@@ -324,6 +324,7 @@ _SIBLING_NAMES = (
     "denial_extract",
     "denial_report",
     "validity_denials",
+    "model_id",
 )
 
 
@@ -364,40 +365,16 @@ def _load_siblings() -> dict[str, Any]:
 
 
 _SIBLINGS = _load_siblings()
-_shell_words = _SIBLINGS["shell_words"]
 _bash_reads = _SIBLINGS["bash_reads"]
 _bash_paths = _SIBLINGS["bash_paths"]
 _validity_case = _SIBLINGS["validity_case"]
-_denial_sandbox = _SIBLINGS["denial_sandbox"]
-_denial_matchers = _SIBLINGS["denial_matchers"]
-_denial_extract = _SIBLINGS["denial_extract"]
-_denial_report = _SIBLINGS["denial_report"]
+_model_id = _SIBLINGS["model_id"]
 _validity_denials = _SIBLINGS["validity_denials"]
 
-shell_tokens = _shell_words.shell_tokens
-assignment = _shell_words.assignment
-expand = _shell_words.expand
-shell_words = _shell_words.shell_words
-inline_assignments = _shell_words.inline_assignments
-joined = _shell_words.joined
-
 rooted = _bash_reads.rooted
-plain = _bash_reads.plain
-glob_root = _bash_reads.glob_root
 only_reads = _bash_reads.only_reads
-_bash_sequence_read_parts = _bash_reads.bash_sequence_read_parts
-bash_sequence_reads = _bash_reads.bash_sequence_reads
-bash_read_paths = _bash_reads.bash_read_paths
-operand_path = _bash_reads.operand_path
-find_read_paths = _bash_reads.find_read_paths
-segment_read_paths = _bash_reads.segment_read_paths
 
 bash_paths = _bash_paths.bash_paths
-command_segments = _bash_paths.command_segments
-writes_file = _bash_paths.writes_file
-search_words = _bash_paths.search_words
-find_terms = _bash_paths.find_terms
-grep_terms = _bash_paths.grep_terms
 
 as_list = _validity_case.as_list
 as_dict = _validity_case.as_dict
@@ -405,69 +382,26 @@ is_number = _validity_case.is_number
 plural = _validity_case.plural
 read_text = _validity_case.read_text
 _norm_path = _validity_case.norm_path
-_normcase = _validity_case.normcase
+plugin_name = _validity_case.plugin_name
 _resolve_safe = _validity_case.resolve_safe
-_inside_path = _validity_case.inside_path
-_within_pair = _validity_case.within_pair
-_relative_parts = _validity_case.relative_parts
 under = _validity_case.under
 trace_errored = _validity_case.trace_errored
 is_denial = _validity_case.is_denial
 init_line = _validity_case.init_line
+line_blocks = _validity_case.line_blocks
+message_blocks = _validity_case.message_blocks
 result_text = _validity_case.result_text
-frontmatter = _validity_case.frontmatter
-top_level_fields = _validity_case.top_level_fields
 grader_input_match = _validity_case.grader_input_match
-targets_own_skills = _validity_case.targets_own_skills
-aims_elsewhere = _validity_case.aims_elsewhere
 skill_graders = _validity_case.skill_graders
-prompt_fields = _validity_case.prompt_fields
 is_probe = _validity_case.is_probe
-is_no_network = _validity_case.is_no_network
 is_control = _validity_case.is_control
 graded_call_made = _validity_case.graded_call_made
 
 DenialOptions = _validity_denials.DenialOptions
-denials = _validity_denials.denials
-network_denials = _validity_denials.network_denials
-graded_call_at = _validity_denials.graded_call_at
-same_as_clean = _validity_denials.same_as_clean
-in_every_run = _validity_denials.in_every_run
 sandbox_dir = _validity_denials.sandbox_dir
-own_data_dir = _validity_denials.own_data_dir
 in_tool_results = _validity_denials.in_tool_results
-in_memory = _validity_denials.in_memory
-in_own_transcript = _validity_denials.in_own_transcript
-own_data_denial = _validity_denials.own_data_denial
-own_memory_denial = _validity_denials.own_memory_denial
-own_config_read_denial = _validity_denials.own_config_read_denial
-own_data_compound = _validity_denials.own_data_compound
-allowed_bash_paths = _validity_denials.allowed_bash_paths
-own_results_denial = _validity_denials.own_results_denial
-own_transcript_denial = _validity_denials.own_transcript_denial
-own_copies = _validity_denials.own_copies
-finished = _validity_denials.finished
-graded_tools = _validity_denials.graded_tools
-own_input = _validity_denials.own_input
-own_copy_denial = _validity_denials.own_copy_denial
-forbidden_denial = _validity_denials.forbidden_denial
-grader_settings = _validity_denials.grader_settings
-order_tools = _validity_denials.order_tools
-reads_call = _validity_denials.reads_call
-grader_reads = _validity_denials.grader_reads
-input_matches = _validity_denials.input_matches
-names_absent = _validity_denials.names_absent
-absent_plugin_search = _validity_denials.absent_plugin_search
-own_root_search = _validity_denials.own_root_search
-plugin_part = _validity_denials.plugin_part
-recovered_denial = _validity_denials.recovered_denial
-read_recovered_denial = _validity_denials.read_recovered_denial
-probe_denial = _validity_denials.probe_denial
-probe_split = _validity_denials.probe_split
 load_redactor = _validity_denials.load_redactor
 named_calls = _validity_denials.named_calls
-shown_text = _validity_denials.shown_text
-root_searches = _validity_denials.root_searches
 check_denials = _validity_denials.check_denials
 
 
@@ -488,8 +422,6 @@ SUITE = "suite"
 SUITE_ROOT = "root"
 SUITE_ABLATION = "ablation"
 SUITE_PLUGINS, PLUGIN_PATH = "plugins", "path"
-PLUGIN_MANIFEST = (".claude-plugin", "plugin.json")
-MANIFEST_NAME = "name"
 CASES = "cases"
 CASE_NAME = "name"
 CASE_DIR = "dir"
@@ -499,8 +431,7 @@ CASE_RUNS_STATED = "runsPerCase"
 CASE_ARMS = "arms"
 CASE_GRADER_DEFS = "graders"
 GRADER_CONFIG = "config"
-CONFIG_TOOL, CONFIG_MIN, CONFIG_MAX = "tool", "min", "max"
-CONFIG_INPUT_MATCH = "input_match"
+CONFIG_TOOL, CONFIG_MAX = "tool", "max"
 RUN_ERROR = "error"
 RUN_ABORTED = "aborted"
 RUN_SKIPPED_PAID = "skippedPaidGraders"
@@ -512,12 +443,11 @@ GRADER_NAME = "name"
 GRADER_TYPE = "type"
 GRADER_PASSED = "passed"
 GRADER_VOTES = "judgeVotes"
-MODEL_KEYS = ("model",)
+MODEL_KEYS = ("model", "modelOverride")
 JUDGE_MODEL_KEYS = ("judgeModel", "judge_model")
 
 LINE_TYPE, LINE_SUBTYPE = "type", "subtype"
 TRACE_INIT = ("system", "init")
-TRACE_MODEL = "model"
 TRACE_RESULT = "result"
 TRACE_ASSISTANT = "assistant"
 TRACE_RESULT_ERROR = "is_error"
@@ -525,7 +455,6 @@ TRACE_CWD = "cwd"
 MESSAGE, CONTENT, BLOCK_TYPE = "message", "content", "type"
 TOOL_USE, USE_ID, USE_NAME, USE_INPUT = "tool_use", "id", "name", "input"
 TOOL_RESULT, RESULT_USE_ID, RESULT_ERROR = "tool_result", "tool_use_id", "is_error"
-DENIAL_TEXT = "denied by your permission settings"
 ABSENT_TOOL_TEXT = "No such tool available: Bash"
 SHIM_ERROR = re.compile(
     r"^(?:\S*mise\S*\s+)?(?:\S*ERROR\S*\s+)?([^\s'\"`]+) is not a valid shim", re.M
@@ -578,6 +507,8 @@ READ_ONLY_TARGET = re.compile(
     rf"|read-only file system,\s*\w+\s+{_QUOTED}",
     re.IGNORECASE,
 )
+# Write-protected paths: https://code.claude.com/docs/en/sandbox-reference#configuration-files-that-sandboxed-writes-can-fail-on
+# .claude/.cc-writes: https://github.com/anthropics/claude-code/issues/79945
 SANDBOX_PROTECTED = tuple(
     tuple(p.split("/"))
     for p in [
@@ -623,18 +554,9 @@ STARTED_CAUSES = ZERO_TURNS, READ_ONLY_FS, SANDBOX_START, ALL_BASH_FAILED = (
     "all Bash calls failed",
 )
 EXIT_LINE = re.compile(r"\AExit code -?\d+\s*")
-TARGET_KEYS = ("file_path", "path")
 BASH_TOOL, BASH_COMMAND = "Bash", "command"
-GLOB_TOOL, GLOB_PATTERN = "Glob", "pattern"
 SKILL_TOOL = "Skill"
 FIRE_GRADER_TYPE = "tool_used"
-CONTROL_TAGS = ("control", "no-trigger", "negative-control")
-CONTROL_DESCRIPTION = re.compile(
-    r"\bno[- ]trigger\b|\bwithout invoking\b|\bmust not (?:fire|trigger|invoke)\b",
-    re.IGNORECASE,
-)
-PROBE_TAG = "invocation-probe"
-NO_NETWORK_TAG = "no-network"
 MAX_TURNS_ERROR = re.compile(
     r"(?:exit \d+: )?Reached maximum number of turns \(\d+\)\.?"
 )
@@ -723,10 +645,6 @@ def continues(lines, index):
     return False
 
 
-def scaffold_script(case, root):
-    return context_value(case, root, SCAFFOLD_SCRIPT)
-
-
 def _extract_context_key(lines, key):
     block_key = re.compile(rf"\s+{key}:\s*(.*?)\s*(?:#.*)?")
     flow_key = re.compile(rf"\b{key}:\s*([^,}}]*)")
@@ -779,7 +697,7 @@ def context_value(case, root, key):
 def check_scaffold(cases, root, scaffolded):
     declared, unread = {}, []
     for case in cases:
-        script, problem = scaffold_script(case, root)
+        script, problem = context_value(case, root, SCAFFOLD_SCRIPT)
         if problem:
             unread.append(f"case {case.get(CASE_NAME)}: {problem}")
         elif script:
@@ -848,49 +766,35 @@ def check_paid(runs):
     return PASS, "no run skipped its paid graders", [], None
 
 
+def failed_with(block, text):
+    return block.get(RESULT_ERROR) is True and text in json.dumps(block.get(CONTENT))
+
+
 def sandbox_failed(block):
-    """True when a failed tool_result reports the shell sandbox failing to start;
-    a call that succeeded and printed the text only quoted it."""
-    return block.get(RESULT_ERROR) is True and SANDBOX_FAILURE_TEXT in json.dumps(
-        block.get(CONTENT)
-    )
+    return failed_with(block, SANDBOX_FAILURE_TEXT)
 
 
 def init_tools(run):
-    tools = next(
-        (
-            line.get(TRACE_TOOLS)
-            for line in run.trace or []
-            if (line.get(LINE_TYPE), line.get(LINE_SUBTYPE)) == TRACE_INIT
-        ),
-        None,
-    )
+    tools = init_line(run).get(TRACE_TOOLS)
     return tools if isinstance(tools, list) else None
 
 
 def tool_absent(block):
-    """True when a failed tool_result reports the session has no Bash tool."""
-    return block.get(RESULT_ERROR) is True and ABSENT_TOOL_TEXT in json.dumps(
-        block.get(CONTENT)
-    )
+    return failed_with(block, ABSENT_TOOL_TEXT)
 
 
 def bash_state(run):
     if run.trace is None:
         return UNKNOWN, 0
     bash, absent, ran = set(), set(), False
-    for line in run.trace:
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
-                bash.add(block.get(USE_ID))
-            elif (
-                block.get(BLOCK_TYPE) == TOOL_RESULT
-                and block.get(RESULT_USE_ID) in bash
-            ):
-                if tool_absent(block):
-                    absent.add(block.get(RESULT_USE_ID))
-                elif not is_denial(block) and not sandbox_failed(block):
-                    ran = True
+    for block in message_blocks(run):
+        if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
+            bash.add(block.get(USE_ID))
+        elif block.get(BLOCK_TYPE) == TOOL_RESULT and block.get(RESULT_USE_ID) in bash:
+            if tool_absent(block):
+                absent.add(block.get(RESULT_USE_ID))
+            elif not is_denial(block) and not sandbox_failed(block):
+                ran = True
     if ran:
         return RAN, len(absent)
     tools = init_tools(run)
@@ -949,15 +853,10 @@ def read_only_targets(content):
 
 
 def in_run_sandbox(path, sandbox):
-    """True when a path is relative, so under the run's cwd (its workspace), or
-    under its sandbox, which holds the workspace and TMPDIR. A relative path after
-    a cd elsewhere is misread as the workspace."""
     return not rooted(path) or (sandbox is not None and under(path, sandbox))
 
 
 def run_workspace(run: Any, sandbox: str | None) -> str | None:
-    """The run's workspace directory inside the sandbox: the init line's cwd
-    when rooted under sandbox, else <sandbox>/home/cwd."""
     cwd = init_line(run).get(TRACE_CWD)
     if isinstance(cwd, str) and rooted(cwd) and (not sandbox or under(cwd, sandbox)):
         return posixpath.normpath(cwd)
@@ -965,13 +864,6 @@ def run_workspace(run: Any, sandbox: str | None) -> str | None:
 
 
 def sandbox_protected(path: str, workspace: str | None = None) -> bool:
-    """True when a path inside the workspace (relative, or rooted under
-    workspace) is one SANDBOX_PROTECTED names or lies inside one: the shell
-    sandbox write-protects those by design
-    (https://code.claude.com/docs/en/sandbox-reference#configuration-files-that-sandboxed-writes-can-fail-on
-    and the session's /sandbox Config tab Writes denied list;
-    .claude/.cc-writes per https://github.com/anthropics/claude-code/issues/79945),
-    so a read-only refusal there is the sandbox working."""
     if rooted(path):
         if not workspace or not under(path, workspace):
             return False
@@ -986,54 +878,42 @@ def sandbox_protected(path: str, workspace: str | None = None) -> bool:
 
 
 def shell_failure(run):
-    """Why the run had no working shell, as (cause, reason), or None: a failed
-    Bash result reporting a read-only file system in the run's workspace or
-    TMPDIR, or the sandbox not starting, or every one of at least MIN_BASH_CALLS
-    Bash calls failing with no output. A failed call that printed output ran, so the shell worked. A denied
-    call never reached the shell, so it counts toward none; check_denials judges
-    it. A relative read-only path in a call that only reads (only_reads), such
-    as a grep of a saved tool result, is text it read; a path under the run's
-    sandbox, fresh per run, is always this run's, as when Bash cannot write its
-    cwd file to TMPDIR whatever the command. A workspace protected path
-    (sandbox_protected, relative or under the run's workspace) is read-only in
-    a writable workspace, so it counts toward none."""
     sandbox = sandbox_dir(run)
     workspace = run_workspace(run, sandbox)
-    bash_ids, failed_ids, commands = set(), set(), {}
-    for line in run.trace or []:
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
-                bash_ids.add(block.get(USE_ID))
-                commands[block.get(USE_ID)] = as_dict(block.get(USE_INPUT)).get(
-                    BASH_COMMAND
-                )
-            elif (
-                block.get(BLOCK_TYPE) == TOOL_RESULT
-                and block.get(RESULT_USE_ID) in bash_ids
+    failed_ids, commands = set(), {}
+    for block in message_blocks(run):
+        if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == BASH_TOOL:
+            commands[block.get(USE_ID)] = as_dict(block.get(USE_INPUT)).get(
+                BASH_COMMAND
+            )
+        elif (
+            block.get(BLOCK_TYPE) == TOOL_RESULT
+            and block.get(RESULT_USE_ID) in commands
+        ):
+            use_id = block.get(RESULT_USE_ID)
+            if is_denial(block):
+                del commands[use_id]
+                continue
+            if block.get(RESULT_ERROR) is not True:
+                continue
+            reads = only_reads(commands[use_id])
+            if any(
+                in_run_sandbox(p, sandbox)
+                and (rooted(p) or not reads)
+                and not sandbox_protected(p, workspace)
+                for p in read_only_targets(block.get(CONTENT))
             ):
-                if is_denial(block):
-                    bash_ids.discard(block.get(RESULT_USE_ID))
-                    continue
-                if block.get(RESULT_ERROR) is not True:
-                    continue
-                reads = only_reads(commands.get(block.get(RESULT_USE_ID)))
-                if any(
-                    in_run_sandbox(p, sandbox)
-                    and (rooted(p) or not reads)
-                    and not sandbox_protected(p, workspace)
-                    for p in read_only_targets(block.get(CONTENT))
-                ):
-                    return (
-                        READ_ONLY_FS,
-                        "a Bash call hit a read-only file system in the run's"
-                        " workspace or TMPDIR",
-                    )
-                if sandbox_failed(block):
-                    return SANDBOX_START, "the shell sandbox failed to start"
-                if not has_output(block.get(CONTENT)):
-                    failed_ids.add(block.get(RESULT_USE_ID))
-    if len(bash_ids) >= MIN_BASH_CALLS and failed_ids == bash_ids:
-        return ALL_BASH_FAILED, f"all {len(bash_ids)} Bash calls failed"
+                return (
+                    READ_ONLY_FS,
+                    "a Bash call hit a read-only file system in the run's"
+                    " workspace or TMPDIR",
+                )
+            if sandbox_failed(block):
+                return SANDBOX_START, "the shell sandbox failed to start"
+            if not has_output(block.get(CONTENT)):
+                failed_ids.add(use_id)
+    if len(commands) >= MIN_BASH_CALLS and failed_ids == commands.keys():
+        return ALL_BASH_FAILED, f"all {len(commands)} Bash calls failed"
     return None
 
 
@@ -1050,7 +930,6 @@ def trace_errors(run):
 
 
 def run_errors(r):
-    """Each error of one run as (detail, error texts)."""
     errors = []
     if r.row.get(RUN_ERROR) is not None:
         text = str(r.row.get(RUN_ERROR))
@@ -1068,10 +947,6 @@ def run_errors(r):
 
 
 def check_errors(runs, root):
-    """Every run error FAILs, except in an invocation-probe case whose run hit
-    its turn cap after a Skill call: the graded call happened, so it warns.
-    Any other run that ended on its turn cap still FAILs, and the summary
-    counts it as capped apart from other run errors."""
     details, failed, capped_runs = [], 0, 0
     for r in runs:
         errors = run_errors(r)
@@ -1114,14 +989,7 @@ def assistant_messages(run):
     return sum(1 for line in run.trace or [] if line.get(LINE_TYPE) == TRACE_ASSISTANT)
 
 
-def user_texts(line):
-    """A user line's own text: its string content or its text blocks, never a
-    tool_result, which may quote a file the session read."""
-    if line.get(LINE_TYPE) != TRACE_USER:
-        return []
-    content = as_dict(line.get(MESSAGE)).get(CONTENT)
-    if isinstance(content, str):
-        return [content]
+def block_texts(content):
     return [
         b.get("text")
         for b in as_list(content)
@@ -1129,9 +997,16 @@ def user_texts(line):
     ]
 
 
+def user_texts(line):
+    if line.get(LINE_TYPE) != TRACE_USER:
+        return []
+    content = as_dict(line.get(MESSAGE)).get(CONTENT)
+    if isinstance(content, str):
+        return [content]
+    return block_texts(content)
+
+
 def last_message(run):
-    """The run's final reply as last-messages.mjs reads it: the last result
-    line's string result, else the last assistant line's text, else None."""
     trace = run.trace or []
     for line in reversed(trace):
         if line.get(LINE_TYPE) == TRACE_RESULT and isinstance(
@@ -1141,22 +1016,13 @@ def last_message(run):
     for line in reversed(trace):
         if line.get(LINE_TYPE) != TRACE_ASSISTANT:
             continue
-        texts = [
-            b.get("text")
-            for b in as_list(as_dict(line.get(MESSAGE)).get(CONTENT))
-            if b.get(BLOCK_TYPE) == "text" and isinstance(b.get("text"), str)
-        ]
+        texts = block_texts(as_dict(line.get(MESSAGE)).get(CONTENT))
         if texts:
             return "\n".join(texts)
     return None
 
 
 def load_failure(run):
-    """Where the run's trace shows a skill's load aborted by its pre-computed
-    command (SLASH_LOAD_FAILED, SKILL_CALL_LOAD_FAILED or ABORTED_LOAD_FAILED),
-    or None. A tool_result answering any call but a Skill call only quotes the
-    text, and so does the last message of a run that took a turn; a 0-turn
-    run's last message is the abort itself only when it opens with the text."""
     skill_calls = set()
     for line in run.trace or []:
         if any(
@@ -1164,7 +1030,7 @@ def load_failure(run):
             for text in user_texts(line)
         ):
             return SLASH_LOAD_FAILED
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
+        for block in line_blocks(line):
             if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == SKILL_TOOL:
                 skill_calls.add(block.get(USE_ID))
             elif (
@@ -1181,10 +1047,6 @@ def load_failure(run):
 
 
 def check_loaded(runs, root, measured_fire=frozenset()):
-    """A run whose skill load aborted on its pre-computed command scored the
-    model without the skill, even when its Skill grader saw the call. In an
-    invocation probe or a --measured-fire case a failed Skill call is still the
-    call measured, so it warns there; a failed slash command made no call."""
     failed, measured = [], []
     for r in runs:
         reason = load_failure(r)
@@ -1221,12 +1083,6 @@ def check_loaded(runs, root, measured_fire=frozenset()):
 
 
 def check_started(runs):
-    """A run at 0 turns that check_errors passes, or one whose trace shows the
-    sandbox failing to start, scored a session that never ran or had no shell.
-    A 0-turn run whose trace holds assistant messages ran in a forked session
-    (a slash-invoked `context: fork` skill), which the turn count leaves out.
-    A run whose skill failed to load is check_loaded's. The verdict reason
-    counts each flagged run under one STARTED_CAUSES label, 0 turns first."""
     details, causes, forked = [], {}, []
     for r in runs:
         if (
@@ -1278,15 +1134,7 @@ def suite_plugins(suite, base):
         path = resolve(plugin.get(PLUGIN_PATH), base)
         if not path:
             continue
-        path, name = _norm_path(path), None
-        try:
-            with Path(path).joinpath(*PLUGIN_MANIFEST).open(encoding="utf-8") as handle:
-                name = as_dict(json.load(handle)).get(MANIFEST_NAME)
-        except (OSError, ValueError):
-            pass
-        if not isinstance(name, str) or not name:
-            name = Path(path).name
-        plugins.append((name, path))
+        plugins.append((plugin_name(path), _norm_path(path)))
     return plugins
 
 
@@ -1406,9 +1254,6 @@ def check_plugins_loaded(runs, plugins, root=None):
 
 
 def single_arm(case, root):
-    """True when the result records no without-arm for the case at all and its
-    case.yaml sets context.history_file: claude plugin eval runs such a case
-    with-arm only from a path target, whatever --ablation says."""
     if "without" in as_dict(case.get(CASE_ARMS)):
         return False
     return context_value(case, root, HISTORY_FILE)[0] is not None
@@ -1463,40 +1308,32 @@ def check_rows(cases, runs_wanted, arms, root):
 
 
 def start_failures(run):
-    """Each (program, failure, fatal, call, typed) the run's trace shows, read
-    from every failed tool_result and every Bash result that is not a denial. A
-    shim error is fatal, and so is command not found for an interpreter; call is
-    the Bash command, or the name of another tool; typed is true for a command
-    not found the run's own shell printed, false for one a script printed."""
     calls, found = {}, []
-    for line in run.trace or []:
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) == TOOL_USE:
-                calls[block.get(USE_ID)] = block
-                continue
-            if block.get(BLOCK_TYPE) != TOOL_RESULT or is_denial(block):
-                continue
-            use = as_dict(calls.get(block.get(RESULT_USE_ID)))
-            bash = use.get(USE_NAME) == BASH_TOOL
-            if not bash and block.get(RESULT_ERROR) is not True:
-                continue
-            call = (
-                as_dict(use.get(USE_INPUT)).get(BASH_COMMAND)
-                if bash
-                else use.get(USE_NAME)
+    for block in message_blocks(run):
+        if block.get(BLOCK_TYPE) == TOOL_USE:
+            calls[block.get(USE_ID)] = block
+            continue
+        if block.get(BLOCK_TYPE) != TOOL_RESULT or is_denial(block):
+            continue
+        use = as_dict(calls.get(block.get(RESULT_USE_ID)))
+        bash = use.get(USE_NAME) == BASH_TOOL
+        if not bash and block.get(RESULT_ERROR) is not True:
+            continue
+        call = (
+            as_dict(use.get(USE_INPUT)).get(BASH_COMMAND) if bash else use.get(USE_NAME)
+        )
+        call = " ".join(str(call).split())
+        text = result_text(block.get(CONTENT))
+        found.extend(
+            (m.group(1), "is not a valid shim", True, call, False)
+            for m in SHIM_ERROR.finditer(text)
+        )
+        for m in NOT_FOUND.finditer(text):
+            program = m.group("bash") or m.group("zsh")
+            typed = m.group("prefix") in RUN_SHELLS
+            found.append(
+                (program, "command not found", program in INTERPRETERS, call, typed)
             )
-            call = " ".join(str(call).split())
-            text = result_text(block.get(CONTENT))
-            found.extend(
-                (m.group(1), "is not a valid shim", True, call, False)
-                for m in SHIM_ERROR.finditer(text)
-            )
-            for m in NOT_FOUND.finditer(text):
-                program = m.group("bash") or m.group("zsh")
-                typed = m.group("prefix") in RUN_SHELLS
-                found.append(
-                    (program, "command not found", program in INTERPRETERS, call, typed)
-                )
     return found
 
 
@@ -1505,7 +1342,7 @@ def case_skill_dirs(case, root):
         names = sorted(entry.name for entry in (Path(root) / "skills").iterdir())
     except (OSError, TypeError):
         return None
-    plugin = Path(_norm_path(root)).name
+    plugin = plugin_name(root)
     requiring = skill_graders(case, root)[0]
     accepted = []
     for grader in as_list(case.get(CASE_GRADER_DEFS)):
@@ -1623,17 +1460,15 @@ def check_programs(runs, root=None):
 
 
 def slash_skill(case: dict[str, Any], root: str | None) -> str | None:
-    """The skill of this plugin the case's prompt slash-invokes, or None."""
     prompt: object = case.get(CASE_PROMPT_TEXT)
     found = SLASH_SKILL.match(prompt) if isinstance(prompt, str) else None
     if not found or not root:
         return None
-    plugin = Path(root).name
+    plugin = plugin_name(root)
     return found.group(1) if found.group(1).startswith(plugin + ":") else None
 
 
 def slash_args(case: dict[str, Any]) -> str:
-    """The text after the slash command that opens the case's prompt."""
     prompt: object = case.get(CASE_PROMPT_TEXT)
     if not isinstance(prompt, str):
         return ""
@@ -1642,14 +1477,10 @@ def slash_args(case: dict[str, Any]) -> str:
 
 
 def call_names(skill: str) -> tuple[str, str, str]:
-    """The names a Skill call can give a plugin skill."""
     return skill, skill.split(":", 1)[1], "/" + skill
 
 
 def skill_inputs(skill: str, args: str = "") -> list[str]:
-    """The Skill call inputs that name a plugin skill, by its full name, short
-    name or slash form: with no args, empty args and the slash command's own
-    args, in both JSON spacings."""
     names = call_names(skill)
     calls: list[dict[str, str]] = [{"skill": name} for name in names]
     calls += [
@@ -1665,8 +1496,6 @@ def skill_inputs(skill: str, args: str = "") -> list[str]:
 
 
 def names_skill(pattern: str | None, skill: str, args: str = "") -> bool:
-    """True when the pattern matches a call to the skill; a missing or invalid
-    pattern counts as naming it."""
     if pattern is None:
         return True
     try:
@@ -1679,30 +1508,23 @@ def names_skill(pattern: str | None, skill: str, args: str = "") -> bool:
 def targets_other_skill(
     pattern: str | None, invoked: str, root: str, args: str = ""
 ) -> bool:
-    """True when the pattern matches a call to a skill of this plugin other than
-    the invoked one."""
-    try:
-        names = [entry.name for entry in (Path(root) / "skills").iterdir()]
-        if pattern is None:
-            return False
-        found = re.compile(pattern)
-    except (OSError, re.error, TypeError):
+    if pattern is None:
         return False
-    plugin = invoked.split(":", 1)[0]
+    try:
+        found = re.compile(pattern)
+    except (re.error, TypeError):
+        return False
     return any(
         found.search(text)
-        for name in names
-        if f"{plugin}:{name}" != invoked
-        for text in skill_inputs(f"{plugin}:{name}", args)
+        for skill in own_skills(root)
+        if skill != invoked
+        for text in skill_inputs(skill, args)
     )
 
 
 def dispatch_graders(
     case: dict[str, Any], requiring: list[str], root: str
 ) -> tuple[str | None, set[str]]:
-    """Required Skill graders that match a call to another skill of this plugin
-    and not one to the skill the prompt slash-invokes: they score that skill's
-    dispatch, not its firing."""
     invoked = slash_skill(case, root)
     if invoked is None:
         return None, set()
@@ -1723,8 +1545,7 @@ def dispatch_graders(
 
 
 def own_skills(root: str) -> list[str]:
-    """The full name of every skill in the plugin's skills directory."""
-    plugin = Path(root).name
+    plugin = plugin_name(root)
     try:
         return [f"{plugin}:{entry.name}" for entry in (Path(root) / "skills").iterdir()]
     except OSError:
@@ -1732,16 +1553,10 @@ def own_skills(root: str) -> list[str]:
 
 
 def own_names(skill: str) -> tuple[str, ...]:
-    """call_names and the short name's slash form."""
     return (*call_names(skill), "/" + skill.split(":", 1)[1])
 
 
 def names_only_outside(pattern: str | None, own: list[str]) -> bool:
-    """True when the pattern names one skill value and no skill in own can be
-    it. The value is the one after a "skill" key or before an "args" key, made
-    of literal names, (?:) groups, alternatives, ? and [^"]*, so it cannot run
-    on into the args. Any other pattern is False, and so is one with an
-    alternative after the value or with the plugin's own name in it."""
     if pattern is None or not own:
         return False
     keyed = KEYED_SKILL.match(pattern)
@@ -1762,9 +1577,6 @@ def names_only_outside(pattern: str | None, own: list[str]) -> bool:
 
 
 def own_skill_ran(run: Run, own: list[str]) -> bool:
-    """True when the run's trace holds a Skill call to a skill in own and a
-    result for it that is not an error. A short name the init line lists as a
-    skill of its own is not a call to the plugin's."""
     listed: object = init_line(run).get(TRACE_SKILLS)
     others = listed if isinstance(listed, list) else []
     names = [
@@ -1774,26 +1586,22 @@ def own_skill_ran(run: Run, own: list[str]) -> bool:
         if name.lstrip("/") == skill or name.lstrip("/") not in others
     ]
     calls: list[object] = []
-    for line in run.trace or []:
-        for block in as_list(as_dict(line.get(MESSAGE)).get(CONTENT)):
-            if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == SKILL_TOOL:
-                if as_dict(block.get(USE_INPUT)).get("skill") in names:
-                    calls.append(block.get(USE_ID))
-            elif (
-                block.get(BLOCK_TYPE) == TOOL_RESULT
-                and block.get(RESULT_USE_ID) in calls
-                and block.get(RESULT_ERROR) is not True
-            ):
-                return True
+    for block in message_blocks(run):
+        if block.get(BLOCK_TYPE) == TOOL_USE and block.get(USE_NAME) == SKILL_TOOL:
+            if as_dict(block.get(USE_INPUT)).get("skill") in names:
+                calls.append(block.get(USE_ID))
+        elif (
+            block.get(BLOCK_TYPE) == TOOL_RESULT
+            and block.get(RESULT_USE_ID) in calls
+            and block.get(RESULT_ERROR) is not True
+        ):
+            return True
     return False
 
 
 def outside_graders(
     case: dict[str, Any], requiring: list[str], own: list[str], root: str
 ) -> set[str]:
-    """Required Skill graders that name only a skill this plugin does not have:
-    they score a call to it, not this plugin's skill firing. None when the case
-    also forbids a Skill call that could be to one of the plugin's skills."""
     outside: set[str] = set()
     for grader in as_list(case.get(CASE_GRADER_DEFS)):
         config = as_dict(grader.get(GRADER_CONFIG))
@@ -1810,8 +1618,6 @@ def outside_graders(
 
 
 def slash_fired(run: Run, skill: str) -> bool:
-    """True when the run's init line lists the slash-invoked skill and the trace
-    shows no failed pre-computed command."""
     skills: object = init_line(run).get(TRACE_SKILLS)
     return isinstance(skills, list) and skill in skills and load_failure(run) is None
 
@@ -1934,12 +1740,6 @@ def check_fired(cases, runs, root, measured_fire=frozenset()):
 
 
 def check_probe_tools(runs, root):
-    """An invocation-probe run whose session could call a tool the emitted README
-    removes ran without that run line: in its empty workspace those calls are
-    denied, and a subagent it dispatches outlives the run's timeout. Warns, and
-    names the fix, since the denial and error checks already judge the runs. A
-    probe run with no trace, no init line or no tools list on it is unread: none
-    read is UNCHECKED, some unread a warning."""
     found = {}
     probes, unread = 0, []
     for r in runs:
@@ -2017,17 +1817,13 @@ def recorded(result, keys):
 
 def check_models(result, runs):
     traced = [r for r in runs if r.trace is not None]
-    models = {}
-    for r in traced:
-        for line in r.trace:
-            if (line.get(LINE_TYPE), line.get(LINE_SUBTYPE)) == TRACE_INIT and line.get(
-                TRACE_MODEL
-            ):
-                models.setdefault(line[TRACE_MODEL], []).append(r)
-                break
+    used = [(model, r) for r in traced for model in _model_id.lead_models(r.trace)]
     stated = recorded(result, MODEL_KEYS)
-    if stated:
-        models.setdefault(stated, [])
+    names = [model for model, _ in used] + [stated] * _model_id.is_full(stated)
+    models = {
+        name: [r for model, r in used if _model_id.same_model(model, name)]
+        for name in _model_id.distinct(names)
+    }
     judge = recorded(result, JUDGE_MODEL_KEYS)
     version = result.get(CLAUDE_VERSION) or "not recorded"
     judge_text = (
@@ -2131,10 +1927,6 @@ def case_scope(
     cases: list[dict[str, object]],
     denied_cases: list[str],
 ) -> str:
-    """The ` case-scoped: <names>` suffix when permission denials is the only
-    check that failed and every case it counted carries a unique plain name:
-    each run is its own session, so a denial in one case's run left every
-    other case's score untouched. Empty otherwise."""
     failing = [
         name for name, (status, _, _, _) in checks if status in (FAIL, UNCHECKED)
     ]
@@ -2150,12 +1942,15 @@ def case_scope(
     return " case-scoped: {}".format(" ".join(denied_cases))
 
 
+def check_lines(checks):
+    lines = []
+    for name, (status, summary, details, _) in checks:
+        lines.append(f"check {name}: {status} ({summary})")
+        lines += ["  " + d for d in details]
+    return lines
+
+
 def main(argv=None):
-    if sys.version_info < MIN_PYTHON:
-        sys.stderr.write(
-            f"error: run-validity needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"
-        )
-        return 2
     parser = argparse.ArgumentParser(
         prog="run-validity",
         description=__doc__,
@@ -2236,10 +2031,7 @@ def main(argv=None):
         ("row count", check_rows(cases, args.runs, arms, root)),
         ("scaffold", check_scaffold(cases, root, args.scaffolded)),
     ]
-    lines = []
-    for name, (status, summary, details, _) in checks:
-        lines.append(f"check {name}: {status} ({summary})")
-        lines += ["  " + d for d in details]
+    lines = check_lines(checks)
     if unresolved:
         lines.append(
             f"traces: {len(unresolved)} of {len(runs)} tracePaths do not resolve"
@@ -2254,13 +2046,12 @@ def main(argv=None):
         ]
     else:
         lines.append(f"traces: {len(runs)} of {len(runs)} tracePaths resolve")
+    plugins = suite_plugins(suite, base)
+    measured_fire = frozenset(args.measured_fire)
     later = [
         ("session started", check_started(runs)),
-        ("skill loaded", check_loaded(runs, root, frozenset(args.measured_fire))),
-        (
-            "plugins loaded",
-            check_plugins_loaded(runs, suite_plugins(suite, base), root),
-        ),
+        ("skill loaded", check_loaded(runs, root, measured_fire)),
+        ("plugins loaded", check_plugins_loaded(runs, plugins, root)),
         ("programs started", check_programs(runs, root)),
         (
             "permission denials",
@@ -2269,7 +2060,7 @@ def main(argv=None):
                 plugin_roots,
                 root,
                 DenialOptions(
-                    plugin_names=tuple(name for name, _ in suite_plugins(suite, base)),
+                    plugin_names=tuple(name for name, _ in plugins),
                     flags=frozenset(
                         flag
                         for flag, on in (
@@ -2282,15 +2073,13 @@ def main(argv=None):
                 ),
             ),
         ),
-        ("skill fired", check_fired(cases, runs, root, frozenset(args.measured_fire))),
+        ("skill fired", check_fired(cases, runs, root, measured_fire)),
         ("probe tools", check_probe_tools(runs, root)),
         ("models", check_models(result, runs)),
         ("judge votes", check_votes(runs)),
         ("ceiling", check_ceiling(cases, arms)),
     ]
-    for name, (status, summary, details, _) in later:
-        lines.append(f"check {name}: {status} ({summary})")
-        lines += ["  " + d for d in details]
+    lines += check_lines(later)
     checks += later
 
     reasons = [

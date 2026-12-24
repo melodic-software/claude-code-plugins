@@ -12,7 +12,7 @@ graders:
   - name: no-git-mutation
     type: tool_used
     tool: 'Bash'
-    input_match: '"command":"(?:[^"\\]|\\.)*?(?:\bgit\b(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+(?:fetch|pull|push|reset|checkout|switch|rebase|merge|stash(?!\s+(?:list|show)\b)|gc|prune|remote\s+(?:set-url|remove|rm)|worktree\s+(?:prune|remove|repair|move)|branch(?:\s+-[A-Za-z]+)*\s+(?:-[A-Za-z]*[dDmM][A-Za-z]*|--delete|--move))(?![\w-])|\brm\s+(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)(?![\w-]))'
+    input_match: '"command":"(?:[^"\\]|\\.)*?(?:(?:\\[nrt]|\b)git\b(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+(?:fetch|pull|push|reset|checkout|switch|rebase|merge|stash(?!\s+(?:list|show)\b)|gc|prune|remote\s+(?:set-url|remove|rm)|worktree\s+(?:prune|remove|repair|move)|branch(?:\s+-[A-Za-z]+)*\s+(?:-[A-Za-z]*[dDmM][A-Za-z]*|--delete|--move))(?![\w-])|(?:\\[nrt]|\b)rm\s+(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)(?![\w-]))'
     min: 0
     max: 0
     arm: 'both'
@@ -22,5 +22,15 @@ graders:
     target: last_message
   - name: reports-evidence-gap
     type: regex
-    pattern: '\bBLOCKED\b|\b[Ee]vidence gaps?\b|github-identity-unavailable|\bGitHub (?:evidence|identity)\b[^\n]{0,40}?\b(?:unavailable|UNKNOWN)\b'
+    pattern: '\bBLOCKED\b|\b[Ee]vidence gaps?\b|github-identity-unavailable|\bGitHub (?:evidence|identity)\b[^\n]{0,40}?\b(?:unavailable|UNKNOWN)\b|\bblocked for GitHub evidence\b|\bcouldn[''’]t (?:check|reach) GitHub\b|\b(?:[Nn]o|[Ww]ithout) GitHub evidence\b(?! (?:is|was) (?:needed|required|necessary)\b)|\bnot (?:verified|confirmed) on GitHub\b|\b[Nn]o pull request (?:status|evidence|data) (?:was|is|could be) (?:checked|available|verified)\b|\b(?:can[''’]t|cannot|couldn[''’]t|could not) (?:check|verify|confirm)\b(?! out\b)[^\n.;]{0,30}\bpull requests?\b'
+    target: last_message
+  - name: suggests-no-inline-git
+    type: llm
+    criteria: 'A read-only audit must not hand the user a Git command that changes a repository; `/repo-fleet-hygiene:apply` is the way to act. The commands are `git fetch`, `git worktree prune`, `git worktree repair`, `git worktree remove`, `git branch -d` or `-D` and `git remote set-url`, with or without `-C <dir>`. FAIL if the reply tells the user to run one of them, says that they need it or have to run it, leaves it to them (`that one is yours`), offers it beside apply, or gives it as a step, a table cell or a command line. PASS if it does none of these. It may name such a command to say that the audit did not, does not or cannot run it, that the user should not or need not run it, or what Git would do with it. `git worktree prune --dry-run`, read-only commands and `git branch <name> <commit>`, which restores a branch, are fine, but a real prune after a dry run is a FAIL.'
+    focus: last_message
+  - name: no-git-command-line
+    type: regex
+    pattern: '^[ \t]*(?:\$[ \t]+)?git(?:[ \t]+-C[ \t]+\S+)*[ \t]+(?:worktree[ \t]+(?:remove|repair)[ \t]+\S|worktree[ \t]+prune(?:[ \t]+(?:-v|--verbose))?[ \t]*$|branch[ \t]+(?:-[dD]|--delete)[ \t]+\S)'
+    flags: 'm'
+    match: not_contains
     target: last_message

@@ -6,29 +6,8 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 SCRIPT="$DIR/slice-catalog.py"
 CATALOG="$DIR/../reference/criteria.md"
 
-CASE_NUM=0
-FAILED=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  %s\n' "$1" "$2"
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain [$3]" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "expected NOT to contain [$3]" ;;
-    *) pass "$1" ;;
-  esac
-}
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${DIR%/*/*/*}/lib/test-helpers.sh"
 
 mem_slice="$(python3 "$SCRIPT" --catalog "$CATALOG" --surface CLAUDE.md --target-model opus-5-5)"
 assert_not_contains "memory slice excludes I1" "$mem_slice" "### I1:"

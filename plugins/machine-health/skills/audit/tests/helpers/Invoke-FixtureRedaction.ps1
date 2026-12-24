@@ -1,24 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Scrubs machine-specific values from a captured object before it becomes a test fixture.
-
-.DESCRIPTION
-Recursively walks the object graph and replaces values that would vary across
-machines (username, hostname, drive letters, serials, MAC addresses) with stable
-placeholders. Preserves shape and data types.
-
-Intended input is the deserialized output of Export-Clixml (hashtable,
-pscustomobject, array) from Get-* cmdlets.
-
-.PARAMETER InputObject
-Object graph to redact.
-
-.PARAMETER PreserveDriveLetter
-Drive letter that is the intentional subject of the fixture (e.g., 'C' when
-capturing a C:-drive scenario). Kept verbatim; all other drive letters are
-replaced with __DRIVE__.
-#>
 
 function Invoke-FixtureRedaction {
     [CmdletBinding()]

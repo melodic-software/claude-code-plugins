@@ -21,7 +21,7 @@ die() {
   exit 2
 }
 
-# shellcheck disable=SC2329  # invoked by sourced fleet-discovery.sh
+# shellcheck disable=SC2329 # false-positive: the sourced fleet-discovery.sh calls it
 fail() { die "$1"; }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

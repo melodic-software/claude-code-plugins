@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/scripts/tests/fixtures/*
+# test-scope: plugins/session-flow/scripts/*.py plugins/session-flow/scripts/tests/fixtures/*
 
 from __future__ import annotations
 
@@ -109,7 +109,7 @@ def run(
     cwd: Path | None = None,
     script: Path = SCRIPT,
 ) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted save_point script
+    return subprocess.run(
         [sys.executable, str(script), *args],
         capture_output=True,
         env=env if env is not None else _base_env(),
@@ -864,17 +864,17 @@ def make_repo(
     repo.mkdir(parents=True)
     git_bin = shutil.which("git")
     assert git_bin is not None
-    subprocess.run(  # noqa: S603 -- test fixture initializes temp git repo
+    subprocess.run(
         [git_bin, "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
     )
-    subprocess.run(  # noqa: S603 -- test fixture configures temp git repo
+    subprocess.run(
         [git_bin, "-C", str(repo), "config", "commit.gpgsign", "false"], check=True
     )
-    subprocess.run(  # noqa: S603 -- test fixture configures temp git repo
+    subprocess.run(
         [git_bin, "-C", str(repo), "config", "core.autocrlf", "false"], check=True
     )
     if remote:
-        subprocess.run(  # noqa: S603 -- test fixture adds origin remote
+        subprocess.run(
             [git_bin, "-C", str(repo), "remote", "add", "origin", remote], check=True
         )
     (repo / ".work").mkdir()
@@ -909,25 +909,32 @@ def new_args(
     ]
 
 
-def model_fill(text: str) -> str:
-    """Fill every reasoning slot the way a well-behaved model would: optional
-    slots deleted, cumulative slots given one tagged entry, the rest prose."""
+def new_after(
+    repo: Path, tmp_path: Path, previous: Path, **opts: Any
+) -> subprocess.CompletedProcess[bytes]:
+    hop = {"sid": SID_B, "now": "2026-09-02T10:00:00Z", **opts}
+    return run(*new_args(repo, tmp_path, "--previous", str(previous), **hop))
 
+
+FILL_VALUES = {
+    "goal": "> Do the thing.",
+    "amended": "None.",
+    "opening-ask": "Do the thing please.",
+    "next": "Do the next thing",
+    "did": "did the thing",
+    "left": "the rest",
+    "constraints": "- [h1] The thing must stay green.",
+    "side-effects": "- [h1] The thing was applied once.",
+    "decisions": "- [h1] The thing over the other thing.",
+    "abandoned": "- [h1] The other thing, which broke.",
+    "findings": "- [h1] The thing takes a minute.",
+}
+
+
+def model_fill(text: str) -> str:
     def repl(m: re.Match[str]) -> str:
         name = m.group(1)
-        return {
-            "goal": "> Do the thing.",
-            "amended": "None.",
-            "opening-ask": "Do the thing please.",
-            "next": "Do the next thing",
-            "did": "did the thing",
-            "left": "the rest",
-            "constraints": "- [h1] The thing must stay green.",
-            "side-effects": "- [h1] The thing was applied once.",
-            "decisions": "- [h1] The thing over the other thing.",
-            "abandoned": "- [h1] The other thing, which broke.",
-            "findings": "- [h1] The thing takes a minute.",
-        }.get(name, f"Filled {name}.")
+        return FILL_VALUES.get(name, f"Filled {name}.")
 
     filled: list[str] = []
     for line in text.split("\n"):
@@ -939,6 +946,11 @@ def model_fill(text: str) -> str:
             continue
         filled.append(FILL_RE.sub(repl, line))
     return "\n".join(filled)
+
+
+def fill_file(path: Path) -> None:
+    text = model_fill(path.read_text(encoding="utf-8"))
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def test_new_hop1_writes_skeleton_and_prints_path(tmp_path):
@@ -986,9 +998,7 @@ def test_new_hop1_filled_skeleton_validates_clean(tmp_path):
     repo = make_repo(tmp_path)
     run(*new_args(repo, tmp_path, "--no-previous")).check_returncode()
     target = repo / ".work" / "handoffs" / HOP1
-    target.write_text(
-        model_fill(target.read_text(encoding="utf-8")), encoding="utf-8", newline="\n"
-    )
+    fill_file(target)
     result = run("validate", str(target), "--strict-transcript")
     assert result.returncode == 0, out(result) + err(result)
     assert "FAIL" not in out(result) and "WARN" not in out(result)
@@ -1078,9 +1088,9 @@ def test_new_without_settings_file_prints_a_bare_resume_line(tmp_path):
 @pytest.mark.parametrize(
     "bad",
     [
-        '/tmp/a"b.json',  # noqa: S108 -- synthetic invalid path for escaping test
-        "/tmp/a`b.json",  # noqa: S108 -- synthetic invalid path for escaping test
-        "/tmp/a\nb.json",  # noqa: S108 -- synthetic invalid path for escaping test
+        '/tmp/a"b.json',
+        "/tmp/a`b.json",
+        "/tmp/a\nb.json",
     ],
 )
 def test_new_refuses_a_settings_file_that_breaks_the_line(tmp_path, bad):
@@ -1094,9 +1104,7 @@ def test_new_refuses_a_settings_file_that_breaks_the_line(tmp_path, bad):
 @pytest.mark.parametrize("shape", ["2", "3"])
 def test_new_start_command_launches_above_the_unchanged_copy_line(tmp_path, shape):
     repo = make_repo(tmp_path)
-    command = (
-        'env -u PLUGIN_PROFILES_SESSION claude --settings "/h/sessions/abc-review.json"'
-    )
+    command = 'env -u EXAMPLE_SESSION claude --settings "/h/sessions/abc-review.json"'
     result = run(
         *new_args(
             repo, tmp_path, "--no-previous", "--start-command", command, shape=shape
@@ -1125,11 +1133,13 @@ def test_new_start_command_launches_above_the_unchanged_copy_line(tmp_path, shap
     assert launch + "\n" + COPY_LINE in out(emitted)
 
 
-def test_phase_change_reopens_in_own_profile_and_starts_next_in_its_own(tmp_path):
+def test_reopen_line_and_launch_keep_separate_settings_files(tmp_path):
     repo = make_repo(tmp_path)
     own = str(tmp_path / "sessions" / "abc-build.json")
     nxt = str(tmp_path / "sessions" / "abc-review.json")
-    command = f'env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE claude --settings "{nxt}"'
+    command = (
+        f'env -u EXAMPLE_SESSION -u EXAMPLE_SESSION_FILE claude --settings "{nxt}"'
+    )
     result = run(
         *new_args(
             repo,
@@ -1147,7 +1157,7 @@ def test_phase_change_reopens_in_own_profile_and_starts_next_in_its_own(tmp_path
     assert f'`claude --resume {SID_A} --settings "{own}"`.' in text
     assert f"New session command: {command}\n" in text
     reopen = next(line for line in text.splitlines() if "claude --resume" in line)
-    assert nxt not in reopen, "the producing session reopens in its own profile"
+    assert nxt not in reopen, "the producing session reopens with its own settings"
     target.write_text(model_fill(text), encoding="utf-8", newline="\n")
     emitted = run("emit", str(target), "--shell", "posix")
     assert emitted.returncode == 0, err(emitted)
@@ -1170,19 +1180,8 @@ def test_new_hop2_from_shape2_carries_chain_rows_and_tags(tmp_path):
     handoffs = repo / ".work" / "handoffs"
     run(*new_args(repo, tmp_path, "--no-previous")).check_returncode()
     hop1 = handoffs / HOP1
-    hop1.write_text(
-        model_fill(hop1.read_text(encoding="utf-8")), encoding="utf-8", newline="\n"
-    )
-    result = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    )
+    fill_file(hop1)
+    result = new_after(repo, tmp_path, hop1)
     assert result.returncode == 0, err(result)
     hop2 = handoffs / HOP2
     text = hop2.read_text(encoding="utf-8")
@@ -1215,16 +1214,7 @@ def test_new_hop2_carries_amendments_below_the_opening_ask(tmp_path):
     hop1.write_text(
         text.replace(anchor, f"{anchor}\n{amendment}\n"), encoding="utf-8", newline="\n"
     )
-    result = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    )
+    result = new_after(repo, tmp_path, hop1)
     assert result.returncode == 0, err(result)
     hop2 = handoffs / HOP2
     carried = hop2.read_text(encoding="utf-8")
@@ -1243,16 +1233,7 @@ def test_new_hop2_from_shape1_legacy_tags_and_points(tmp_path):
     handoffs.mkdir()
     legacy = handoffs / LEGACY
     shutil.copy(FIXTURES / "legacy-14" / "handoffs" / LEGACY, legacy)
-    result = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(legacy),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    )
+    result = new_after(repo, tmp_path, legacy)
     assert result.returncode == 0, err(result)
     hop2 = handoffs / HOP2
     text = hop2.read_text(encoding="utf-8")
@@ -1309,16 +1290,7 @@ def test_new_after_a_shape1_chain_records_every_hop_its_pointers_reach(tmp_path)
     repo = make_repo(tmp_path)
     handoffs = repo / ".work" / "handoffs"
     legacy = _two_hop_legacy_chain(handoffs)
-    result = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(legacy),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    )
+    result = new_after(repo, tmp_path, legacy)
     assert result.returncode == 0, err(result)
     hop = handoffs / HOP2
     text = hop.read_text(encoding="utf-8")
@@ -1340,16 +1312,7 @@ def test_validate_still_accepts_the_two_entry_chain_after_a_shape1_predecessor(
         encoding="utf-8",
         newline="\n",
     )
-    result = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(legacy),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    )
+    result = new_after(repo, tmp_path, legacy)
     assert result.returncode == 0, err(result)
     legacy.write_text(linked, encoding="utf-8", newline="\n")
     hop = handoffs / HOP2
@@ -1374,16 +1337,7 @@ def test_new_hop2_from_seven_section_legacy_maps_absent_sections(tmp_path):
     handoffs.mkdir()
     legacy = handoffs / LEGACY7
     shutil.copy(FIXTURES / "legacy-7" / "handoffs" / LEGACY7, legacy)
-    result = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(legacy),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    )
+    result = new_after(repo, tmp_path, legacy)
     assert result.returncode == 0, err(result)
     text = (handoffs / HOP2).read_text(encoding="utf-8")
     assert "<!-- FILL: goal — RECONSTRUCTED from the transcript" in text
@@ -1409,16 +1363,7 @@ def test_new_hop2_from_malformed_shape2_marks_carried_rows_unverified(tmp_path):
     handoffs.mkdir()
     bad = handoffs / HOP1
     shutil.copy(FIXTURES / "malformed-predecessor" / "handoffs" / HOP1, bad)
-    result = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(bad),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    )
+    result = new_after(repo, tmp_path, bad)
     assert result.returncode == 0, err(result)
     text = (handoffs / HOP2).read_text(encoding="utf-8")
     assert (
@@ -1446,16 +1391,7 @@ def test_new_hop2_from_relocated_predecessor_carries_rows_verified(tmp_path):
     relocated = run("validate", str(hop1), "--projects-root", projects_root(tmp_path))
     assert relocated.returncode == 0, out(relocated) + err(relocated)
     assert "WARN" in out(relocated)
-    result = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    )
+    result = new_after(repo, tmp_path, hop1)
     assert result.returncode == 0, err(result)
     carried = (handoffs / HOP2).read_text(encoding="utf-8")
     assert "UNVERIFIED" not in carried, carried
@@ -1559,7 +1495,7 @@ def _outside_git(tmp_path: Path) -> Path:
     cwd.mkdir()
     git_bin = shutil.which("git")
     assert git_bin is not None
-    probe = subprocess.run(  # noqa: S603 -- test fixture probes git toplevel
+    probe = subprocess.run(
         [git_bin, "-C", str(cwd), "rev-parse", "--show-toplevel"],
         capture_output=True,
         check=False,
@@ -1590,17 +1526,7 @@ def test_new_without_memory_dir_outside_git_uses_plugin_data_env(tmp_path):
 def _install_in_cache(version_dir):
     scripts = version_dir / "scripts"
     scripts.mkdir(parents=True)
-    for name in (
-        "save_point.py",
-        "claude_cli.py",
-        "dialect.py",
-        "io_streams.py",
-        "handoff_chain.py",
-        "handoff_fit.py",
-        "plugin_paths.py",
-    ):
-        shutil.copy2(SCRIPT.parent / name, scripts / name)
-    for src in SCRIPT.parent.glob("save_point_*.py"):
+    for src in SCRIPT.parent.glob("*.py"):
         shutil.copy2(src, scripts / src.name)
 
 
@@ -1755,16 +1681,7 @@ def test_new_hop2_places_the_new_slot_above_a_carried_superseded_marker(tmp_path
     )
     run("validate", str(hop1), "--strict-transcript").check_returncode()
 
-    run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    ).check_returncode()
+    new_after(repo, tmp_path, hop1).check_returncode()
     hop2 = handoffs / HOP2
     section = _section_body(hop2, "Constraints that must hold").split("\n")
     slot_index = next(
@@ -1814,23 +1731,12 @@ def test_new_hop2_leaves_a_multi_paragraph_opening_ask_behind_the_pointer(tmp_pa
     first = run("validate", str(hop1), "--strict-transcript")
     assert first.returncode == 0, out(first) + err(first)
 
-    run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    ).check_returncode()
+    new_after(repo, tmp_path, hop1).check_returncode()
     hop2 = handoffs / HOP2
     goal = _section_body(hop2, "Original goal")
     assert "Second paragraph of the very same opening ask." not in goal, goal
     assert f"Opening ask: see {HOP1} § Original goal" in goal, goal
-    hop2.write_text(
-        model_fill(hop2.read_text(encoding="utf-8")), encoding="utf-8", newline="\n"
-    )
+    fill_file(hop2)
     validated = run("validate", str(hop2), "--strict-transcript")
     assert validated.returncode == 0, out(validated) + err(validated)
     assert "WARN" not in out(validated)
@@ -1873,21 +1779,6 @@ def test_validate_refuses_a_predecessor_symlinked_out_of_the_handoffs_dir(tmp_pa
     assert "resolves outside this file's directory" in out(result), out(result)
 
 
-FILL_VALUES = {
-    "goal": "> Do the thing.",
-    "amended": "None.",
-    "opening-ask": "Do the thing please.",
-    "next": "Do the next thing",
-    "did": "did the thing",
-    "left": "the rest",
-    "constraints": "- [h1] The thing must stay green.",
-    "side-effects": "- [h1] The thing was applied once.",
-    "decisions": "- [h1] The thing over the other thing.",
-    "abandoned": "- [h1] The other thing, which broke.",
-    "findings": "- [h1] The thing takes a minute.",
-}
-
-
 def slot_instructions(text: str) -> dict[str, str]:
     return {m.group(1): m.group(2) for m in FILL_RE.finditer(text)}
 
@@ -1901,15 +1792,19 @@ def required_slots(text: str) -> dict[str, str]:
 
 
 def slots_file(tmp_path: Path, payload: object, name: str = "slots.json") -> str:
-    path = tmp_path / name
-    path.write_text(json.dumps(payload), encoding="utf-8")
-    return str(path)
+    return raw_slots_file(tmp_path, json.dumps(payload), name)
 
 
 def raw_slots_file(tmp_path: Path, body: str, name: str = "slots.json") -> str:
     path = tmp_path / name
     path.write_text(body, encoding="utf-8")
     return str(path)
+
+
+def fill_ok(target: Path, tmp_path: Path, payload: object) -> None:
+    run(
+        "fill", str(target), "--slots", slots_file(tmp_path, payload)
+    ).check_returncode()
 
 
 def new_skeleton(tmp_path: Path) -> Path:
@@ -1919,24 +1814,10 @@ def new_skeleton(tmp_path: Path) -> Path:
 
 
 def new_hop2_skeleton(tmp_path: Path) -> Path:
-    repo = make_repo(tmp_path)
-    handoffs = repo / ".work" / "handoffs"
-    run(*new_args(repo, tmp_path, "--no-previous")).check_returncode()
-    hop1 = handoffs / HOP1
-    hop1.write_text(
-        model_fill(hop1.read_text(encoding="utf-8")), encoding="utf-8", newline="\n"
-    )
-    run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    ).check_returncode()
-    return handoffs / HOP2
+    hop1 = new_skeleton(tmp_path)
+    fill_file(hop1)
+    new_after(tmp_path / "repo", tmp_path, hop1).check_returncode()
+    return hop1.parent / HOP2
 
 
 def test_fill_then_validate_and_emit_exit_zero(tmp_path):
@@ -1974,9 +1855,7 @@ def test_fill_preserves_every_inline_prefix(tmp_path):
     payload["drift-check"] = "the next action writes the save-point, which is the goal."
     payload["did"] = "did the thing"
     payload["left"] = "the rest"
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     text = target.read_text(encoding="utf-8")
     assert "**Amended:** None." in text
     assert (
@@ -1991,9 +1870,7 @@ def test_fill_handles_two_slots_on_the_this_session_line(tmp_path):
     payload = required_slots(target.read_text(encoding="utf-8"))
     payload["did"] = "landed the fill subcommand"
     payload["left"] = "the docs sweep"
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     line = next(
         ln
         for ln in target.read_text(encoding="utf-8").split("\n")
@@ -2009,9 +1886,7 @@ def test_this_session_carries_one_rescan_line_and_refuses_a_second_or_a_stray(tm
     target = new_skeleton(tmp_path)
     payload = required_slots(target.read_text(encoding="utf-8"))
     payload["rescan"] = "read the lossless on-disk transcript; no compaction occurred"
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     text = target.read_text(encoding="utf-8")
     assert text.count("\nRe-scan: read the lossless on-disk transcript") == 1
     assert run("validate", str(target), "--strict-transcript").returncode == 0
@@ -2044,22 +1919,11 @@ def test_a_predecessor_constraint_attestation_entry_carries_forward(tmp_path):
     assert run("validate", str(hop1), "--strict-transcript").returncode == 0
     repo = target.parent.parent.parent
     target.unlink()
-    run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    ).check_returncode()
+    new_after(repo, tmp_path, hop1).check_returncode()
     carried = target.read_text(encoding="utf-8")
     assert old in carried
     payload = required_slots(carried)
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     assert run("validate", str(target), "--strict-transcript").returncode == 0
 
 
@@ -2079,9 +1943,7 @@ def test_carrying_a_rule_already_in_the_predecessor_adds_no_second_copy(tmp_path
     )
     payload = required_slots(text)
     target.write_text(text.replace(slot, copy), encoding="utf-8", newline="\n")
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     warned = run("validate", str(target), "--strict-transcript")
     assert warned.returncode == 0, out(warned) + err(warned)
     assert "WARN: Constraints that must hold: duplicate" in out(warned)
@@ -2098,9 +1960,7 @@ def test_fill_multi_line_value_lands_as_lines_in_place(tmp_path):
     target = new_skeleton(tmp_path)
     payload = required_slots(target.read_text(encoding="utf-8"))
     payload["next"] = "First headline\nSecond headline\nThird headline"
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     text = target.read_text(encoding="utf-8")
     assert "\nNext:\nFirst headline\nSecond headline\nThird headline\n─" in text
     validated = run("validate", str(target), "--strict-transcript")
@@ -2112,9 +1972,7 @@ def test_fill_multi_line_value_into_crlf_stays_all_crlf(tmp_path):
     target.write_bytes(target.read_bytes().replace(b"\n", b"\r\n"))
     payload = required_slots(target.read_text(encoding="utf-8"))
     payload["next"] = "First headline\nSecond headline"
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     data = target.read_bytes()
     assert "Next:\r\nFirst headline\r\nSecond headline\r\n─".encode() in data
     assert b"\n" not in data.replace(b"\r\n", b"")
@@ -2126,7 +1984,7 @@ def test_fill_normalizes_a_crlf_value_to_one_break_per_line(tmp_path):
     lf = new_skeleton(lf_root)
     payload = required_slots(lf.read_text(encoding="utf-8"))
     payload["next"] = "a\r\nb"
-    run("fill", str(lf), "--slots", slots_file(lf_root, payload)).check_returncode()
+    fill_ok(lf, lf_root, payload)
     lf_data = lf.read_bytes()
     assert "\nNext:\na\nb\n─".encode() in lf_data
     assert b"\r" not in lf_data
@@ -2137,7 +1995,7 @@ def test_fill_normalizes_a_crlf_value_to_one_break_per_line(tmp_path):
     crlf.write_bytes(crlf.read_bytes().replace(b"\n", b"\r\n"))
     payload = required_slots(crlf.read_text(encoding="utf-8"))
     payload["next"] = "a\r\nb"
-    run("fill", str(crlf), "--slots", slots_file(crlf_root, payload)).check_returncode()
+    fill_ok(crlf, crlf_root, payload)
     crlf_data = crlf.read_bytes()
     assert "\r\nNext:\r\na\r\nb\r\n─".encode() in crlf_data
     assert b"\n" not in crlf_data.replace(b"\r\n", b"")
@@ -2152,9 +2010,7 @@ def test_fill_deletes_absent_optional_slot_line(tmp_path, slot):
     assert f"<!-- FILL: {slot} " in text
     payload = required_slots(text)
     assert slot not in payload
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     after = target.read_text(encoding="utf-8")
     assert "<!-- FILL" not in after
     assert slot not in after
@@ -2169,9 +2025,7 @@ def test_fill_substitutes_a_present_optional_slot(tmp_path):
         target.read_text(encoding="utf-8"), "goal-first", "ship the fill subcommand"
     )
     payload["below-rail"] = "Re-arm the sweep loop in its own follow-up message."
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     after = target.read_text(encoding="utf-8")
     assert "\nship the fill subcommand\n" in after
     assert "Re-arm the sweep loop in its own follow-up message." in after
@@ -2208,9 +2062,7 @@ def goal_target(tmp_path: Path, *slots: str, condition: str = CONDITION) -> Path
     payload = required_slots(skeleton)
     for slot in slots:
         payload[slot] = goal_slot_value(skeleton, slot, condition)
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     return target
 
 
@@ -2407,9 +2259,7 @@ def test_fill_refusals_leave_the_target_byte_identical(
 def test_fill_refuses_a_target_with_no_slots(tmp_path):
     target = new_skeleton(tmp_path)
     payload = required_slots(target.read_text(encoding="utf-8"))
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     before = target.read_bytes()
     again = run(
         "fill", str(target), "--slots", slots_file(tmp_path, {}, name="empty.json")
@@ -2509,9 +2359,7 @@ def test_fill_closing_value_rewrites_next_and_deletes_the_slot(tmp_path):
     target = new_skeleton(tmp_path)
     payload = required_slots(target.read_text(encoding="utf-8"))
     payload["next"] = NEXT_CLOSED
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     text = target.read_text(encoding="utf-8")
     assert f"\n{NEXT_CLOSED}\n─" in text
     assert "\nNext:\n" not in text
@@ -2528,9 +2376,7 @@ def test_fill_closing_value_into_crlf_keeps_crlf(tmp_path):
     target.write_bytes(target.read_bytes().replace(b"\n", b"\r\n"))
     payload = required_slots(target.read_text(encoding="utf-8"))
     payload["next"] = NEXT_CLOSED
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     data = target.read_bytes()
     assert f"\r\n{NEXT_CLOSED}\r\n─".encode() in data
     assert b"\r\r" not in data
@@ -2546,9 +2392,7 @@ def test_fill_closing_value_works_with_a_goal_region_present(tmp_path):
     payload["goal-after"] = goal_slot_value(
         target.read_text(encoding="utf-8"), "goal-after", "close the loop"
     )
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     text = target.read_text(encoding="utf-8")
     assert f"\n{NEXT_CLOSED}\n─" in text
     assert "\nclose the loop\n" in text
@@ -2582,9 +2426,7 @@ def test_fill_an_ordinary_next_value_leaves_next_bare(tmp_path):
     target = new_skeleton(tmp_path)
     payload = required_slots(target.read_text(encoding="utf-8"))
     payload["next"] = "Ship the docs sweep"
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     text = target.read_text(encoding="utf-8")
     assert "\nNext:\nShip the docs sweep\n─" in text
     assert NEXT_CLOSED not in text
@@ -2625,9 +2467,7 @@ def test_fill_preserves_a_file_with_no_trailing_newline(tmp_path):
     target.write_bytes(data.rstrip(b"\n"))
     payload = required_slots(target.read_text(encoding="utf-8"))
     payload["below-rail"] = "Re-arm nothing; the loop is retired."
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     after = target.read_bytes()
     assert after.endswith(b"the loop is retired.")
 
@@ -2635,9 +2475,7 @@ def test_fill_preserves_a_file_with_no_trailing_newline(tmp_path):
 def test_fill_leaves_no_other_file_beside_the_target(tmp_path):
     target = new_skeleton(tmp_path)
     payload = required_slots(target.read_text(encoding="utf-8"))
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     assert sorted(p.name for p in target.parent.iterdir()) == [target.name]
 
 
@@ -2645,9 +2483,7 @@ def test_fill_value_with_a_lone_cr_is_not_split(tmp_path):
     target = new_skeleton(tmp_path)
     payload = required_slots(target.read_text(encoding="utf-8"))
     payload["brief"] = "before\rafter"
-    run(
-        "fill", str(target), "--slots", slots_file(tmp_path, payload)
-    ).check_returncode()
+    fill_ok(target, tmp_path, payload)
     data = target.read_bytes()
     assert b"before\rafter\n" in data
     assert data.count(b"\r") == 1
@@ -2714,8 +2550,6 @@ SHAPE3_VALUES = {
 
 
 def shape3_fill(text: str, values: dict[str, str] | None = None) -> str:
-    """Fill a shape-3 skeleton the way a well-behaved model would. Optional slot
-    lines not keyed in `values` are deleted; an unknown required slot raises."""
     merged = {**SHAPE3_VALUES, **(values or {})}
     kept: list[str] = []
     for line in text.split("\n"):
@@ -2728,6 +2562,14 @@ def shape3_fill(text: str, values: dict[str, str] | None = None) -> str:
             continue
         kept.append(FILL_RE.sub(lambda m: merged[m.group(1)], line))
     return "\n".join(kept)
+
+
+def shape3_slots(text: str) -> dict[str, str]:
+    return {
+        name: SHAPE3_VALUES[name]
+        for name, instruction in slot_instructions(text).items()
+        if not instruction.startswith("optional:")
+    }
 
 
 def s3_new(
@@ -3323,12 +3165,7 @@ def test_shape3_skeleton_fills_through_fill_and_validates(tmp_path):
     made = s3_new(repo, tmp_path)
     assert made.returncode == 0, err(made)
     target = Path(out(made).strip())
-    instructions = slot_instructions(target.read_text(encoding="utf-8"))
-    payload = {
-        name: SHAPE3_VALUES[name]
-        for name, instruction in instructions.items()
-        if not instruction.startswith("optional:")
-    }
+    payload = shape3_slots(target.read_text(encoding="utf-8"))
     filled = run("fill", str(target), "--slots", slots_file(tmp_path, payload))
     assert filled.returncode == 0, err(filled)
     result = strict(target)
@@ -3338,16 +3175,7 @@ def test_shape3_skeleton_fills_through_fill_and_validates(tmp_path):
 def test_shape3_predecessor_is_never_continued_as_shape2(tmp_path):
     repo = make_repo(tmp_path)
     hop1 = s3_hop(repo, tmp_path)
-    made = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    )
+    made = new_after(repo, tmp_path, hop1)
     assert made.returncode == 1, err(made)
     assert "shape 3" in err(made), err(made)
     assert not (repo / ".work" / "handoffs" / HOP2).exists()
@@ -4114,13 +3942,7 @@ def fill_chain(
         made = s3_new(repo, tmp_path, previous, sid=sid, now=f"2026-09-0{d}T10:00:00Z")
         assert made.returncode == 0, err(made)
         path = Path(out(made).strip())
-        payload = {
-            name: SHAPE3_VALUES[name]
-            for name, instruction in slot_instructions(
-                path.read_text(encoding="utf-8")
-            ).items()
-            if not instruction.startswith("optional:")
-        }
+        payload = shape3_slots(path.read_text(encoding="utf-8"))
         if observations is not None:
             payload["observations"] = observations
         if hop > 1:
@@ -4628,16 +4450,7 @@ def test_shape2_carry_is_tagged_unverified_yet_a_drop_fails_after_a_non_content_
     gone = run("validate", str(hop1))
     assert gone.returncode == 1, out(gone)
     assert "transcript: stated path does not exist" in out(gone), out(gone)
-    made = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(hop1),
-            sid=SID_B,
-            now="2026-09-02T10:00:00Z",
-        )
-    )
+    made = new_after(repo, tmp_path, hop1)
     assert made.returncode == 0, err(made)
     hop2 = handoffs / HOP2
     carried = hop2.read_text(encoding="utf-8")

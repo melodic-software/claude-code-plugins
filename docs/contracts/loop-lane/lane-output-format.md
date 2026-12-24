@@ -2,7 +2,7 @@
 
 The **lane output format** is the shared shape for what a lane posts: a concise human summary plus a machine-readable `lane-outcome` JSON line where supported ([`.github/scripts/lib/lane-outcome.mjs` L1](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/scripts/lib/lane-outcome.mjs#L1)), defined by [`ci-workflows` `docs/lane-outcome.md`](https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md).
 
-Posting rules and overlap protections live in [`posting-lanes.md`](posting-lanes.md).
+Posting rules and overlap protections live in [`posting-lanes.md`](../../../lib/references/loop-lane/posting-lanes.md).
 
 ## Adoption
 
@@ -26,9 +26,9 @@ Human-text rules across all surfaces:
 
 ## Surface specifications
 
-Per-surface limits and placement live in [`lane-output-surfaces.md`](lane-output-surfaces.md):
+Per-surface limits and placement live in [`lane-output-surfaces.md`](../../../lib/references/loop-lane/lane-output-surfaces.md):
 
-- [PR comment](lane-output-surfaces.md#pr-comment): 15 visible lines, 1,500 chars (`<details>` excluded), writer HTML marker first.
-- [Check run](lane-output-surfaces.md#check-run): `output.title` <= 72 chars, `output.summary` <= 10 lines, `lane-outcome` record first in `output.text`.
-- [Step summary](lane-output-surfaces.md#step-summary): <= 40 lines per job, one `###` heading per job, no `lane-outcome` record.
-- [Live step log](lane-output-surfaces.md#live-step-log): <= 20 ungrouped lines per step; group listings with `::group::`/`::endgroup::` and use one `::error::`/`::warning::` per distinct issue.
+- [PR comment](../../../lib/references/loop-lane/lane-output-surfaces.md#pr-comment)
+- [Check run](../../../lib/references/loop-lane/lane-output-surfaces.md#check-run)
+- [Step summary](../../../lib/references/loop-lane/lane-output-surfaces.md#step-summary)
+- [Live step log](../../../lib/references/loop-lane/lane-output-surfaces.md#live-step-log)

@@ -20,6 +20,12 @@ if [[ "\${FAIL_DIR:-}" != "" && "\$2" == *"\${FAIL_DIR}"* ]]; then
   exit 1
 fi
 EOF
+cat >"$TMP/noisy.sh" <<'EOS'
+#!/usr/bin/env bash
+if [[ "$2" == *alpha* ]]; then sleep 0.3; fi
+echo "checked $2"
+echo "warned $2" >&2
+EOS
 chmod +x "$TMP/repo/plugins/skill-quality/scripts/measure-invocation.sh"
 
 : >"$TMP/calls.log"
@@ -46,6 +52,15 @@ if [[ "$rc" -eq 1 ]] && grep -qxF 'validate plugins/beta/probes' "$TMP/calls.log
   ok "continues across remaining probe directories and exits 1 when one fails"
 else
   bad "continues across remaining probe directories and exits 1 when one fails" "rc=$rc"
+fi
+
+cp "$TMP/noisy.sh" "$TMP/repo/plugins/skill-quality/scripts/measure-invocation.sh"
+out="$(cd "$TMP/repo" && bash "$SCRIPT" 2>&1)"
+want="$(printf '::group::plugins/%s/probes\nchecked plugins/%s/probes\nwarned plugins/%s/probes\n::endgroup::\n' alpha alpha alpha beta beta beta)"
+if [[ "$out" == "$want" ]]; then
+  ok "prints each directory's output inside its own group, in sorted order"
+else
+  bad "prints each directory's output inside its own group, in sorted order" "out=$out"
 fi
 
 test_harness::report

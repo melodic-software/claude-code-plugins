@@ -2,7 +2,7 @@
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT CLAUDE_PLUGIN_ROOT CLAUDE_PLUGIN_DATA LEFTHOOK
 unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT "${!GIT_CONFIG_KEY_@}" "${!GIT_CONFIG_VALUE_@}"
 
-# shellcheck disable=SC2154 # HERE is set by the suite that sources this file
+# shellcheck disable=SC2154 # false-positive: HERE is set by the suite that sources this file
 PLUGIN="$(cd "$HERE/.." && pwd)"
 NAME="${PLUGIN##*/}"
 TOP="$(cd "$PLUGIN/../.." && pwd)"
@@ -98,15 +98,14 @@ lr_static() {
   expect "entries.json's remote names this config and the root aggregate" \
     "plugins/$NAME/git-hooks/lefthook-remote.yml lefthook-remote.yml main" \
     "$(jq -r '.remote | "\(.config) \(.aggregate) \(.ref)"' "$HERE/entries.json")"
-  # shellcheck disable=SC2053 # the aggregate's extends line is a glob, matched as one
+  # shellcheck disable=SC2053 # false-positive: the aggregate's extends line is a glob, matched as one
   expect "the root lefthook-remote.yml extends this config" yes \
     "$(sed -n 's/^  - //p' "$TOP/lefthook-remote.yml" | while read -r glob; do [[ "plugins/$NAME/git-hooks/lefthook-remote.yml" == $glob ]] && echo yes; done | head -n 1)"
-  guard="$(mktemp -d)"
+  guard="$(mktemp -d)" || exit 2
   while read -r event name script; do
     wrapper="$TOP/.lefthook/$event/$script"
     expect "$name: its script is $NAME-<entry>.sh under .lefthook/$event/" yes \
       "$([[ -f "$wrapper" && "$script" == "$NAME-${name#"$NAME"-remote-}.sh" ]] && echo yes)"
-    # shellcheck disable=SC2016 # matches the wrapper's literal text
     line="$(sed -n 's#^exec sh "${src%/\*}/../remote-entry.sh" \([a-z-]*\) \([a-z0-9-]*\) "${src%/\*}/\([^"]*\)"\( "\$@"\)\{0,1\}$#\1 \2 \3#p' "$wrapper" 2>/dev/null)"
     tail='"\$@"'
     [[ "$event" == pre-commit ]] && tail='[^@]"'
@@ -124,7 +123,6 @@ lr_static() {
       mkdir -p "$root/.lefthook/$event" "$(dirname "$root/.lefthook/$event/$target")"
       cp "$wrapper" "$root/.lefthook/$event/$script"
       cp "$TOP/.lefthook/remote-entry.sh" "$root/.lefthook/remote-entry.sh"
-      # shellcheck disable=SC2016 # the stub's own text
       printf '#!/bin/sh\necho "ran $*"\n[ -z "${LR_FAIL:-}" ]\n' >"$root/.lefthook/$event/$target"
     done
     passed=ok
@@ -149,7 +147,6 @@ lr_static() {
     printf '#!/bin/sh\necho tr >>"%s"\nexec "%s" "$@"\n' "$guard/tr.log" "$(command -v tr)" >"$guard/bin/tr" && chmod +x "$guard/bin/tr"
     out="$(PATH="$guard/bin:$PATH" "$SH" "$win" ok </dev/null 2>&1)"
     expect "$name: a run through its script from a backslash path reaches the entry script and calls no tr" "ran $passed|" "$out|$(cat "$guard/tr.log")"
-    # shellcheck disable=SC2016 # matches the shim's literal text
     expect "$name: its script runs no command substitution before exec" "" "$(sed '/^exec /,$d' "$wrapper" | grep -E '\$\(|`')"
     entry="${script#"$NAME"-}"
     expect "$name: not a shared-copy job name" yes "$([[ "$name" != "$NAME-${entry%.sh}" ]] && echo yes)"
@@ -168,7 +165,7 @@ lr_e2e_start() {
     return 1
   fi
   lr_job_indent
-  WORK="$(mktemp -d)"
+  WORK="$(mktemp -d)" || exit 2
   trap 'rm -rf "$WORK"' EXIT
   export GIT_CONFIG_GLOBAL="$WORK/gitconfig" GIT_CONFIG_NOSYSTEM=1
   SRC="$WORK/src"
@@ -179,7 +176,10 @@ lr_e2e_start() {
     prerequisites.json \
     git-hooks/entries.json \
     git-hooks/lefthook-remote.yml \
+    reference/ecosystem-org-record.sh \
     lib/git-hooks/check-lib.sh \
+    lib/git-hooks/standards-check-lib.sh \
+    lib/git-hooks/missing-tool.sh \
     lib/git-hooks/resolve-tool.sh; do
     if [[ -f "$PLUGIN/$rel" ]]; then
       mkdir -p "$SRC/plugins/$NAME/${rel%/*}"
@@ -297,9 +297,13 @@ lr_expect_pass() {
   [[ "$LR_RC" == 0 ]] || printf '%s\n' "$LR_ERR" >&2
 }
 
-lr_skip() {
-  lr_skip_file "$1" "$2" >"$REPO/lefthook-local.yml"
+lr_write_skip() {
+  lr_skip_file "$@" >"$REPO/lefthook-local.yml"
   grep -qx lefthook-local.yml "$REPO/.git/info/exclude" 2>/dev/null || echo lefthook-local.yml >>"$REPO/.git/info/exclude"
+}
+
+lr_skip() {
+  lr_write_skip "$1" "$2"
   if [[ "$3" == push ]]; then lr_push; else lr_commit "${LR_SKIP_MSG:-skipped}"; fi
   expect "$2: a lefthook-local.yml skip of the job lets the same $3 through" 0 "$LR_RC"
   expect "$2: the skip file stays out of git" "" "$(git -C "$REPO" status --porcelain -- lefthook-local.yml)"
@@ -309,8 +313,7 @@ lr_skip() {
 lr_skip_keeps() {
   printf '%s' "$3" >"$REPO/$2"
   git -C "$REPO" add -- "$2"
-  lr_skip_file pre-commit "$1" ${4:+"$4"} >"$REPO/lefthook-local.yml"
-  grep -qx lefthook-local.yml "$REPO/.git/info/exclude" 2>/dev/null || echo lefthook-local.yml >>"$REPO/.git/info/exclude"
+  lr_write_skip pre-commit "$1" ${4:+"$4"}
   lr_commit "${LR_SKIP_MSG:-skipped}"
   expect "$1: with the job skipped in lefthook-local.yml, $2 commits as staged" "0|$3" "$LR_RC|$(git -C "$REPO" show "HEAD:$2")
 "

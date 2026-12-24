@@ -30,6 +30,14 @@ cat >"$TMP" <<'JSON'
     {
       "id": "plain",
       "title": "Plain"
+    },
+    {
+      "id": "twice",
+      "title": "First"
+    },
+    {
+      "id": "twice",
+      "title": "Second"
     }
   ]
 }
@@ -76,6 +84,22 @@ if [[ "$rc" -eq 0 && "$out" == $'read the release notes\nmet' ]]; then
   pass "a precondition with no operator gate prints its prompt, then met"
 else
   fail "agent-checked path exit=$rc stdout: $out"
+fi
+
+out="$(bash "$EVAL" "$TMP" twice 2>&1)"
+rc=$?
+if [[ "$rc" -eq 1 && "$out" == "ERROR: more than one schedule row with id=twice" ]]; then
+  pass "two rows with one id are refused"
+else
+  fail "duplicate id exit=$rc output: $out"
+fi
+
+out="$(bash "$EVAL" "$TMP" 2>&1)"
+rc=$?
+if [[ "$rc" -eq 1 && "$out" == "Usage: "* ]]; then
+  pass "a missing item id prints the usage"
+else
+  fail "missing item id exit=$rc output: $out"
 fi
 
 if [[ "$FAILED" -eq 0 ]]; then

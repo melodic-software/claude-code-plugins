@@ -6,11 +6,13 @@ Launch each lane with an explicit `--model`. It applies to that session
 only, so a global default is left undisturbed. Aliases, never dated model
 IDs. The alias tracks the current recommended model and a pinned ID rots.
 
-Each role below names a capability tier. The alias each tier binds, and the
-reason for each binding, live in the loop-lane convention's
-[tier table](../../docs/contracts/loop-lane/README.md#3-capability-tiers)
-and [Alias binding](../../docs/contracts/loop-lane/README.md#alias-binding);
-read them there rather than from this file.
+Each role below names a capability tier. The alias each tier binds is in
+[`levels.json`](https://github.com/melodic-software/standards/blob/main/components/model-routing/levels.json)
+in `melodic-software/standards`. The loop-lane convention's
+[tier table](../../docs/contracts/loop-lane/README.md#3-capability-tiers) says
+what the lanes use each tier for, and
+[Alias binding](../../docs/contracts/loop-lane/README.md#alias-binding) what
+each binding means for a lane; read them there rather than from this file.
 
 - **Worker lane root: strong tier.** The orchestrator in the convention's
   coordinator shape: it plans and coordinates (snapshot, admission gate,
@@ -34,8 +36,8 @@ frontmatter.** `/implementation:implement-dispatch` dispatches workers and
 phase verifiers as the `implementation` plugin's `implementer` /
 `phase-verifier` agents, whose `model` frontmatter binds the strong tier's
 current alias, so the worker-lane root's model does not decide the
-implementer's, and `/work-items:work`'s branch-owned fix
-re-dispatches ride the same agent surface. How that frontmatter ranks against
+implementer's. `/work-items:work` lets its session fix a PR itself only on
+the strong tier or above; a fix it dispatches rides the same agent surface. How that frontmatter ranks against
 a per-invocation `model` and operator overrides is set by
 [Choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model).
 **As of:** 2026-10-02. **Recheck trigger:** that section changes the order.
@@ -65,14 +67,5 @@ Two consequences of that order:
     `model` values.
 
 Launch effort pins (`--model opus --effort medium` for worker and merge lanes, `high` for attended queue) live in [Launch effort pins](loop-lane-prompts.md#launch-effort-pins).
-
-The frontier tier stays `opus` on every lane root until the owner decides the
-Fable rung; binding it to Fable then means `fable`, since `best` names the same
-model as `opus` from Claude Code v2.1.321
-([model config: version history](https://code.claude.com/docs/en/model-config#version-history),
-as of 2026-11-09; recheck when that table changes what `best` resolves to).
-Do not drive the headless text form
-`/advisor`, `/advisor <model>`, or `/advisor off` from a lane prompt: any
-advisor pairing is a settings value fixed at launch.
 
 Continue: [models-effort.md](models-effort.md).

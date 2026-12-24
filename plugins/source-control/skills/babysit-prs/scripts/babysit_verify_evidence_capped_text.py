@@ -1,13 +1,8 @@
-"""Capped-close comment rendering, marker parsing, and label/event helpers."""
-
 from __future__ import annotations
 
-import importlib
 import re
-import sys
 from dataclasses import dataclass
 from datetime import datetime
-from types import ModuleType
 from typing import Any
 
 from babysit_util import json_object
@@ -15,15 +10,9 @@ from babysit_verify_evidence_constants import (
     CAPPED_CLOSE_RE,
     LANE_STOPPED_FEEDBACK,
     NOT_CONVERGING,
+    _ve,
 )
 from babysit_verify_evidence_models import _first_line, _started_attempt
-
-
-def _ve() -> ModuleType:
-    return sys.modules.get("babysit_verify_evidence") or importlib.import_module(
-        "babysit_verify_evidence"
-    )
-
 
 FINDINGS_MAX = 60000
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
@@ -34,8 +23,6 @@ STATUS_FIELD_CONFIRMED = "confirmed"
 
 
 def _inert(text: str) -> str:
-    """Model text as a fenced block keeps it: no control character and no
-    fence of its own, so nothing in it renders or reads as a command."""
     return _CONTROL.sub("?", text).replace("```", "'''")
 
 
@@ -45,7 +32,6 @@ def capped_close_marker(
     attempt: tuple[int, int] | None = None,
     parked: bool = False,
 ) -> str:
-    """The capped-close record's first line (`CAPPED_CLOSE_RE`)."""
     tail = (
         f" attempt={attempt[0]} of={attempt[1]}{' parked' if parked else ''}"
         if attempt
@@ -55,8 +41,6 @@ def capped_close_marker(
 
 
 def findings_text(findings: list[dict[str, Any]]) -> str:
-    """Each FAILed head's verdict summary and notes as one fenced block,
-    the verifier's words quoted as data."""
     if not findings:
         return "No FAIL findings were counted for this pull request."
     lines: list[str] = []
@@ -88,11 +72,7 @@ class _CappedCloseBodiesRequest:
     admission: str = AGENT_READY
 
 
-def capped_close_bodies(*args: Any, **kwargs: Any) -> tuple[str, str | None]:
-    """The comment on the closed pull request and, with an issue, the one on
-    that issue: the marker first, then what happened and every FAIL's
-    findings."""
-    req = _CappedCloseBodiesRequest(*args, **kwargs)
+def capped_close_bodies(req: _CappedCloseBodiesRequest) -> tuple[str, str | None]:
     heads = sorted({str(e["head"]) for e in req.findings})
     why = f" ({_inert(req.detail)})" if req.detail else ""
     stop = (
@@ -163,22 +143,27 @@ def capped_close_bodies(*args: Any, **kwargs: Any) -> tuple[str, str | None]:
 
 
 def _gh_write(args: list[str], what: str, *, missing_ok: bool = False) -> None:
-    """One write under the job's GH_TOKEN, the lanes App token; a 404 is
-    fine for a label removal (`missing_ok`). Raises `RuntimeError`."""
     proc = _ve().postmerge.gh_capture(args)
     if proc.returncode != 0 and not (missing_ok and "HTTP 404" in proc.stderr):
         raise RuntimeError(f"{what}: {proc.stderr.strip()}")
 
 
+def _post_comment(repo: str, number: int, body: str | None, what: str) -> None:
+    _gh_write(
+        [
+            "api",
+            "-X",
+            "POST",
+            f"repos/{repo}/issues/{number}/comments",
+            "-f",
+            f"body={body}",
+        ],
+        what,
+    )
+
+
 def _login_is(user: Any, identity: str) -> bool:
     return str(json_object(user).get("login") or "").lower() == identity.lower()
-
-
-def _marked(
-    comments: list[dict[str, Any]], identity: str, number: int
-) -> re.Match[str] | None:
-    found = _capped_record(comments, identity, number)
-    return found[0] if found else None
 
 
 def _capped_record(
@@ -201,9 +186,6 @@ def _lane_removals(
     since: datetime,
     admission: str = AGENT_READY,
 ) -> tuple[bool, bool]:
-    """Among the issue's REST `events`, whether the lanes App removed
-    the `admission` label at or after its record (`since`), and whether the
-    newest removal is such a one."""
     pm = _ve().postmerge
     removals = sorted(
         (
@@ -235,8 +217,6 @@ def _spent(comments: list[dict[str, Any]], identity: str, number: int) -> int:
 def not_converging_stop(
     comments: list[dict[str, Any]], identity: str, head: str
 ) -> dict[str, Any] | None:
-    """The lanes App's (`identity`) lane-stopped comment for address-feedback
-    among REST `comments` naming `NOT_CONVERGING` and `head`, or None."""
     for comment in comments:
         if not _login_is(comment.get("user"), identity):
             continue
@@ -264,7 +244,7 @@ __all__ = [
     "_inert",
     "_lane_removals",
     "_login_is",
-    "_marked",
+    "_post_comment",
     "_spent",
     "capped_close_bodies",
     "capped_close_marker",

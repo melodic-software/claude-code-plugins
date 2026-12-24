@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DETECT="$SCRIPT_DIR/detect-ecosystems.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=../lib/test-helpers.sh
@@ -27,7 +27,7 @@ mkfixture() {
 run_in() {
   local root="$1"
   shift
-  (cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$root" bash "$DETECT" "$@" 2>/dev/null)
+  run_from "$TEST_TMPDIR" "$root" bash "$DETECT" "$@"
 }
 
 EMPTY="$(mkfixture empty)"
@@ -100,7 +100,7 @@ assert_not_contains "a BROKEN symlink is not detected" "$sym_out" "go.mod"
 
 WINS="$(mkfixture anchor-wins Cargo.toml)"
 DECOY="$(mkfixture anchor-decoy package.json)"
-anchor_out="$(cd "$DECOY" && CLAUDE_PROJECT_DIR="$WINS" bash "$DETECT" 2>/dev/null)"
+anchor_out="$(run_from "$DECOY" "$WINS" bash "$DETECT")"
 assert_equals "CLAUDE_PROJECT_DIR outranks the cwd" "Cargo.toml" "$anchor_out"
 
 blank_out="$(cd "$DECOY" && env CLAUDE_PROJECT_DIR= GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$DETECT" 2>/dev/null)"
@@ -121,7 +121,7 @@ assert_equals "outside a repo and with no override, the cwd is the root" "pyproj
 
 GHOST="$(mkfixture ghost-cwd go.mod)"
 ghost_exit=0
-ghost_out="$(cd "$GHOST" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/does-not-exist" bash "$DETECT" 2>/dev/null)" || ghost_exit=$?
+ghost_out="$(run_from "$GHOST" "$TEST_TMPDIR/does-not-exist" bash "$DETECT")" || ghost_exit=$?
 assert_equals "a nonexistent CLAUDE_PROJECT_DIR degrades to the cwd" "go.mod" "$ghost_out"
 assert_exit "a nonexistent CLAUDE_PROJECT_DIR does not abort" 0 "$ghost_exit"
 

@@ -1,6 +1,6 @@
 # Deterministic catalog slicing, verify-staleness, and report reconciliation
 
-Use `<skill-dir>` as this skill directory (`plugins/harness-config/skills/audit-instructions`) and `<plugin-root>` as `plugins/harness-config`.
+Use `<skill-dir>` as this skill directory (`plugins/harness-config/skills/audit-instructions`) and `<plugin-root>` as `plugins/harness-config`. Those are the paths in a marketplace checkout; in an installed plugin, take both, and the value of `${CLAUDE_PLUGIN_DATA}`, from the paths `SKILL.md` states.
 
 ## Catalog slicing (Phase B and Phase C)
 

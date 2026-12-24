@@ -26,22 +26,14 @@ END {
 }
 
 
-function find_anchor(   i) {
+function find_anchor() {
+  return anchor_on(DEFINE_ERE, ALT_ERE, "defineConfig") || anchor_on(DEFINE_ERE, "", "defineConfig") || anchor_on(ALT_ERE, "", "other")
+}
+
+function anchor_on(re, also, kind,    i) {
   for (i = 1; i <= nlines; i++) {
-    if (MASKL[i] ~ ALT_ERE && match(MASKL[i], DEFINE_ERE) > 0) {
-      A_line = i; A_col = RSTART + RLENGTH; A_kind = "defineConfig"
-      return 1
-    }
-  }
-  for (i = 1; i <= nlines; i++) {
-    if (match(MASKL[i], DEFINE_ERE) > 0) {
-      A_line = i; A_col = RSTART + RLENGTH; A_kind = "defineConfig"
-      return 1
-    }
-  }
-  for (i = 1; i <= nlines; i++) {
-    if (match(MASKL[i], ALT_ERE) > 0) {
-      A_line = i; A_col = RSTART + RLENGTH; A_kind = "other"
+    if ((also == "" || MASKL[i] ~ also) && match(MASKL[i], re) > 0) {
+      A_line = i; A_col = RSTART + RLENGTH; A_kind = kind
       return 1
     }
   }
@@ -109,36 +101,16 @@ function scan_body(   i, j, s, rawline, c, d, seg_start, seg_colon, key, val, ve
         key = substr(rawline, seg_start, j - seg_start)
         gsub(/[[:space:]]/, "", key)
         gsub(/['"`]/, "", key)
-        ve = value_end(s, j + 1)
+        ve = value_end(s, j + 1, "{[(", "}])")
         val = trim(substr(rawline, j + 1, ve - j))
         if (key ~ /^[A-Za-z_$][A-Za-z0-9_$]*$/) {
-          if (val == "") val = continued_value(i)
+          if (val == "") val = continued_value(i, "{[(", "}])")
           record_key(key, val, d, i)
         }
       }
     }
   }
   if (A_kind == "defineConfig" && C_line > 0) check_variadic()
-}
-
-function continued_value(i,   k, ve) {
-  for (k = i + 1; k <= nlines; k++) {
-    if (MASKL[k] ~ /^[[:space:]]*$/) continue
-    ve = value_end(MASKL[k], 1)
-    return trim(substr(RAWL[k], 1, ve))
-  }
-  return ""
-}
-
-function value_end(s, from,   k, n, c, ld) {
-  ld = 0; n = length(s)
-  for (k = from; k <= n; k++) {
-    c = substr(s, k, 1)
-    if (c == "{" || c == "[") { ld++; continue }
-    if (c == "}" || c == "]") { if (ld == 0) return k - 1; ld--; continue }
-    if (c == "," && ld == 0) return k - 1
-  }
-  return n
 }
 
 function check_variadic(   i, j, s, c, seen_comma) {
@@ -185,14 +157,7 @@ function record_key(key, val, d, line) {
 function count_retries(val, line) {
   ret_n++
   if (ret_line == 0) { ret_line = line; ret_val = val }
-  if (val_class(val) != "int" || val + 0 > 0) ret_fire = 1
-}
-
-function val_class(v) {
-  if (v == "true") return "true"
-  if (v == "false") return "false"
-  if (v ~ /^[0-9]+$/) return "int"
-  return "expr"
+  if (val !~ /^[0-9]+$/ || val + 0 > 0) ret_fire = 1
 }
 
 function emit(kind, slug, line, detail) {
@@ -211,7 +176,7 @@ function decide(   kind, detail) {
   }
   if (!ret_fire) {
     emit("D", "flaky-passes-suite", A_line, "retries-not-configured")
-  } else if (guard_seen && val_class(guard_val) != "false") {
+  } else if (guard_seen && guard_val != "false") {
     emit("D", "flaky-passes-suite", guard_line, "key-set")
   } else if (!guard_seen && below_guard) {
     emit("D", "flaky-passes-suite", below_guard, "key-below-top-level")
@@ -223,7 +188,7 @@ function decide(   kind, detail) {
     emit(kind, "flaky-passes-suite", ret_line, detail)
   }
   if (only_seen) {
-    if (val_class(only_val) == "false") emit(kind, "only-not-forbidden", only_line, "forbidOnly: false at line " only_line)
+    if (only_val == "false") emit(kind, "only-not-forbidden", only_line, "forbidOnly: false at line " only_line)
     else emit("D", "only-not-forbidden", only_line, "key-set")
   } else if (below_only) {
     emit("D", "only-not-forbidden", below_only, "key-below-top-level")

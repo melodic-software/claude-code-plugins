@@ -1,9 +1,7 @@
-"""Shared fixtures, fakes, and mixins for `test_babysit_merge_policy_*` and `test_babysit_issue_status`."""
-
 from __future__ import annotations
 
-import base64
 import contextlib
+import dataclasses
 import io
 import json
 import os
@@ -11,23 +9,28 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-
-
-def ensure_test_paths() -> None:
-    for path in (_SCRIPTS_DIR, _TESTS_DIR):
-        if path not in sys.path:
-            sys.path.insert(0, path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_dependabot as policy_dependabot
+import babysit_merge_policy_eligibility as policy_eligibility
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_history as policy_history
+import babysit_merge_policy_lane as policy_lane
+import babysit_merge_policy_queue as policy_queue
+import babysit_merge_policy_standards as policy_standards
+import babysit_postmerge
+from repo_config_fake import file_payload, http_error
 
 
 def clear_git_env() -> None:
-    """Drop inherited git hook variables before importing `babysit_gh` or `policy`."""
     for leaked in (
         "GIT_DIR",
         "GIT_WORK_TREE",
@@ -42,37 +45,20 @@ def clear_git_env() -> None:
     os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 
-ensure_test_paths()
 clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_dependabot as policy_dependabot  # noqa: E402
-import babysit_merge_policy_eligibility as policy_eligibility  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_lane as policy_lane  # noqa: E402
-import babysit_merge_policy_queue as policy_queue  # noqa: E402
-import babysit_merge_policy_standards as policy_standards  # noqa: E402
-import babysit_postmerge  # noqa: E402
 
 _MODULE_PATCH_STACK: list[contextlib.ExitStack] = []
 
 
 def start_policy_module() -> None:
     patches = contextlib.ExitStack()
-    patches.enter_context(
-        mock.patch.object(babysit_postmerge, "_role_label", return_value="needs-human")
-    )
-    patches.enter_context(
-        mock.patch.object(
-            babysit_postmerge,
-            "_merge_hold_labels",
-            return_value=policy.MERGE_HOLD_LABELS,
-        )
-    )
-    patches.enter_context(
-        mock.patch.object(babysit_postmerge, "_hold_states", return_value=())
-    )
+    for module, name, answer in (
+        (babysit_postmerge, "_role_label", "needs-human"),
+        (babysit_postmerge, "_merge_hold_labels", policy.MERGE_HOLD_LABELS),
+        (babysit_postmerge, "_hold_states", ()),
+        (policy_history, "_history_checkouts", ()),
+    ):
+        patches.enter_context(mock.patch.object(module, name, return_value=answer))
     _MODULE_PATCH_STACK.append(patches)
 
 
@@ -163,12 +149,6 @@ HEAD = "c" * 40
 DEPENDABOT_EMAIL = "49699333+dependabot[bot]@users.noreply.github.com"
 
 
-def _validate_options(options: dict[str, Any], allowed: frozenset[str]) -> None:
-    unknown = set(options) - allowed
-    if unknown:
-        raise TypeError(f"unexpected option(s): {sorted(unknown)}")
-
-
 def standards_cleared(case: unittest.TestCase) -> None:
     for cache in ("_READS_STANDARDS", "_STANDARDS_SHA", "_STANDARDS_TEXT"):
         case.enterContext(
@@ -178,12 +158,15 @@ def standards_cleared(case: unittest.TestCase) -> None:
         )
 
 
+def run_cache_file(case: unittest.TestCase) -> pathlib.Path:
+    path = pathlib.Path(case.enterContext(tempfile.TemporaryDirectory()), "run.json")
+    case.enterContext(mock.patch.dict("os.environ", {"BABYSIT_RUN_CACHE": str(path)}))
+    return path
+
+
 def serve_policy(
     gh: Any, sha: str, answer: Any, standards: str = STANDARDS_REPO
 ) -> None:
-    """Make REPO's team YAML at `sha` name `standards`, whose main is
-    STANDARDS_SHA and whose Dependabot policy answers `answer` (text, a
-    payload or an HTTP status)."""
     gh.rest[f"repos/{REPO}/contents/{TEAM_YAML}?ref={sha}"] = file_payload(
         f"{policy.STANDARDS_REPO_KEY}: {standards}\n"
     )
@@ -198,23 +181,7 @@ def ok(payload: Any) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess([], 0, json.dumps(payload), "")
 
 
-def http_error(status: int) -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess([], 1, "", f"gh: request failed (HTTP {status})")
-
-
-def file_payload(text: str) -> dict[str, Any]:
-    return {
-        "type": "file",
-        "encoding": "base64",
-        "content": base64.encodebytes(text.encode()).decode(),
-    }
-
-
 class RawText(str):
-    """A REST answer that is a file's own text: a raw-media-type read. gh prints
-    it as it is, except that it writes control characters other than tab and the
-    line ends as `^` and a letter when the media type ends in `+json`."""
-
     def printed(self, args: list[str]) -> str:
         if not any(a.startswith("Accept:") and a.endswith("+json") for a in args):
             return str(self)
@@ -226,22 +193,13 @@ class RawText(str):
 
 
 class Answers(list):
-    """REST answers given one per call, in order; the last repeats."""
+    pass
 
 
 TIMEOUT = object()
 
 
 class GhFake:
-    """A gh seam answering REST endpoints and named GraphQL operations.
-
-    `rest` maps an endpoint to a payload, a `RawText` printed as it is, or to
-    an int HTTP status for a failure. `graphql` maps an operation name to a
-    payload or to a callable of the query's string variables, which may return a
-    whole gh result. Any other call fails the test, except a read of a
-    `UNSET_YAML` file no test set: that file is absent from a readable tree.
-    """
-
     def __init__(self) -> None:
         self.rest: dict[str, Any] = {}
         self.graphql: dict[str, Any] = {}
@@ -294,8 +252,6 @@ class GhFake:
     def __call__(
         self, args: list[str], *, binary: bool = False, **_: Any
     ) -> subprocess.CompletedProcess[Any]:
-        """One answer, its output as `run_command` returns it: bytes as they
-        are with `binary`, else text with each line end as a newline."""
         proc = self._answer(args)
         out = (
             proc.stdout.encode("utf-8", "surrogateescape")
@@ -332,21 +288,26 @@ def bot(login: str) -> dict[str, str]:
     return {"__typename": "Bot", "login": login}
 
 
+def serve_config(
+    gh: GhFake,
+    sha: str,
+    pipeline: str | int | None,
+    team: str | int | None = SOURCE_CONTROL,
+) -> None:
+    gh.rest[f"repos/{REPO}/contents?ref={sha}"] = []
+    for path, value in ((policy.CONFIG_PATH, pipeline), (TEAM_YAML, team)):
+        gh.rest[f"repos/{REPO}/contents/{path}?ref={sha}"] = (
+            file_payload(value) if isinstance(value, str) else value or 404
+        )
+
+
 def config_fake(
     case: unittest.TestCase,
     pipeline: str | int | None,
     team: str | int | None = SOURCE_CONTROL,
 ) -> GhFake:
-    """Contents reads at SHA: text, an HTTP status, or None for an absent file."""
     gh = GhFake().install(case)
-    gh.rest[f"repos/{REPO}/contents?ref={SHA}"] = []
-    for path, value in ((policy.CONFIG_PATH, pipeline), (TEAM_YAML, team)):
-        endpoint = f"repos/{REPO}/contents/{path}?ref={SHA}"
-        gh.rest[endpoint] = (
-            404
-            if value is None
-            else (value if isinstance(value, int) else file_payload(value))
-        )
+    serve_config(gh, SHA, pipeline, team)
     return gh
 
 
@@ -383,7 +344,10 @@ DISPATCH_RUNS = green_runs("workflow_dispatch")
 
 def later_spans() -> list[str]:
     start = datetime.fromisoformat("2026-10-12T10:00:00Z")
-    stamp = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+
+    def stamp(t: datetime) -> str:
+        return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+
     out: list[str] = []
     for span in range(1, policy.GREEN_SPANS):
         since = start + span * policy.GREEN_SPAN
@@ -462,6 +426,10 @@ def gate(refusal: str | None = None, verified: Any = None) -> policy.PostMergeGa
     return policy.PostMergeGate(refusal, {"ok": refusal is None}, verified)
 
 
+def passed(_floor: Any, _who: Any) -> policy.PostMergeGate:
+    return gate()
+
+
 def merge_pages(pages: list[list[dict[str, Any]]], *, endless: bool = False) -> Any:
     def answer(variables: dict[str, str]) -> dict[str, Any]:
         index = int(variables["c"][1:]) + 1 if "c" in variables else 0
@@ -489,9 +457,6 @@ def merged(
 
 
 def refs_answer(*issues: dict[str, Any], pulls: tuple[int, ...] = ()) -> Any:
-    """The PolicyRefsIssue answer: each issue node by number, a pull request
-    for each number in `pulls`, and for any other number GitHub's NOT_FOUND
-    answer, as a live read of a missing number returned it: gh exits 1."""
     by_number = {issue["number"]: issue for issue in issues}
 
     def answer(variables: dict[str, str]) -> Any:
@@ -603,8 +568,6 @@ def eligibility_fake(
 def lease_comment(
     holder: str, created_at: str, poster: dict[str, str] | None = None
 ) -> dict[str, Any]:
-    """A REST issue comment carrying a work-item lease; `user` is the REST user
-    object of whoever posted it, the identity's App by default."""
     lease = {"holder": holder, "acquired_at": created_at}
     return {
         "body": f"{policy.LEASE_MARKER}{json.dumps(lease)} -->",
@@ -619,29 +582,23 @@ def eligibility(admission: str = "agent-ready") -> Any:
     )
 
 
-class VouchHoldMixin:
-    """Runs with `merge.vouch-provenance-hold` true; a test sets
-    `self.vouch_holds.return_value = False` for the default."""
-
+class VouchHoldMixin(unittest.TestCase):
     vouch_holds: Any
 
     def setUp(self) -> None:
-        super().setUp()  # type: ignore[misc]
+        super().setUp()
         patcher = mock.patch.object(
             policy_config, "vouch_provenance_holds", return_value=True
         )
         self.vouch_holds = patcher.start()
-        self.addCleanup(patcher.stop)  # type: ignore[attr-defined]
+        self.addCleanup(patcher.stop)
 
     def switched_off(self) -> contextlib.AbstractContextManager[io.StringIO]:
-        """The switch off, with stderr captured for its log line."""
         self.vouch_holds.return_value = False
         return contextlib.redirect_stderr(io.StringIO())
 
 
 class AssessMixin:
-    """Shared local-babysit assess fixtures (non-TestCase mixin)."""
-
     def fake(self, pipeline: str | None = PIPELINE) -> GhFake:
         case: Any = self
         gh = config_fake(case, pipeline)
@@ -696,8 +653,6 @@ class AssessMixin:
 
 
 class LaneAssessMixin(AssessMixin):
-    """Shared pr-merge lane assess fixtures extending `AssessMixin`."""
-
     def readable(self) -> GhFake:
         gh = AssessMixin.readable(self)
         gh.rest[f"repos/{REPO}/contents/{policy.CONFIG_PATH}?ref={SHA}"] = file_payload(
@@ -744,23 +699,19 @@ class LaneAssessMixin(AssessMixin):
         return gh
 
 
-_LANE_FAKE_OPTIONS = frozenset(
-    {
-        "labels",
-        "files",
-        "pr_labels",
-        "closing",
-        "author",
-        "base_ref",
-        "body",
-        "timeline",
-    }
-)
+@dataclasses.dataclass(frozen=True)
+class LaneFakeOptions:
+    labels: list[str] | None = None
+    files: list[str] | None = None
+    pr_labels: list[str] | None = None
+    closing: list[dict[str, Any]] | None = None
+    author: dict[str, str] | None = None
+    base_ref: str = "main"
+    body: str | None = None
+    timeline: Any = ()
 
 
 class LaneEligibilityBaseMixin:
-    """Shared GraphQL/REST fixtures for pr-merge lane eligibility suites."""
-
     ISSUE = 41
     TIMELINE = f"repos/{REPO}/issues/41/timeline?per_page=100"
     FILES = f"repos/{REPO}/pulls/7/files?per_page=100"
@@ -779,30 +730,28 @@ class LaneEligibilityBaseMixin:
         }
 
     def fake(self, **options: Any) -> GhFake:
-        _validate_options(options, _LANE_FAKE_OPTIONS)
-        closing = options.get("closing")
+        given = LaneFakeOptions(**options)
         issues = (
-            [self.issue_node(labels=options.get("labels"))]
-            if closing is None
-            else closing
+            [self.issue_node(labels=given.labels)]
+            if given.closing is None
+            else given.closing
         )
-        names = options.get("pr_labels") or []
-        timeline = options.get("timeline", ())
+        names = given.pr_labels or []
 
         case: Any = self
         gh = GhFake().install(case)
         gh.rest[f"repos/{REPO}"] = {"default_branch": "main"}
-        gh.rest[self.TIMELINE] = list(timeline) if timeline != 502 else 502
+        gh.rest[self.TIMELINE] = list(given.timeline) if given.timeline != 502 else 502
         gh.graphql["PolicyEligibility"] = {
             "repository": {
                 "pullRequest": {
                     "number": 7,
-                    "body": options.get("body"),
-                    "baseRefName": options.get("base_ref", "main"),
+                    "body": given.body,
+                    "baseRefName": given.base_ref,
                     "createdAt": PR_CREATED,
                     "lastEditedAt": "2026-10-12T13:00:00Z",
                     "isCrossRepository": False,
-                    "author": options.get("author") or bot("agent-lanes"),
+                    "author": given.author or bot("agent-lanes"),
                     "headRepositoryOwner": {"login": "owner"},
                     "labels": {
                         "totalCount": len(names),
@@ -815,15 +764,12 @@ class LaneEligibilityBaseMixin:
                 }
             }
         }
-        files = options.get("files")
-        self.paths = ["docs/guide.md"] if files is None else files
+        self.paths = ["docs/guide.md"] if given.files is None else given.files
         gh.rest[self.FILES] = [{"filename": p} for p in self.paths]
         return gh
 
 
 class AdoptOwnerMixin(LaneEligibilityBaseMixin):
-    """Shared helpers for `AdoptIdleOwnerPullRequests` and `AdoptRequeuedOwnerPullRequests`."""
-
     COMMIT = f"repos/{REPO}/commits/{HEAD}"
     SUITES = f"repos/{REPO}/commits/{HEAD}/check-suites?app_id=15368&per_page=100"
     PR_TIMELINE = f"repos/{REPO}/issues/7/timeline?per_page=100"
@@ -856,33 +802,27 @@ class AdoptOwnerMixin(LaneEligibilityBaseMixin):
         self, committed: str = IDLE, timeline: Any = (), pushed: str = IDLE
     ) -> GhFake:
         gh = self.fake_lane(author=user(OWNER_LOGIN))
-        gh.rest[self.COMMIT] = {
-            "sha": HEAD,
-            "commit": {"committer": {"date": committed}},
-        }
+        commit = {"committer": {"date": committed}}
+        gh.rest[self.COMMIT] = {"sha": HEAD, "commit": commit}
         self.idle_activity(gh, timeline, pushed)
         return gh
 
 
-_DEPENDABOT_FAKE_OPTIONS = frozenset(
-    {
-        "commits",
-        "ci",
-        "gate",
-        "comments",
-        "author",
-        "cross",
-        "pushes",
-        "files",
-        "review_only",
-        "registry",
-    }
-)
+@dataclasses.dataclass(frozen=True)
+class DependabotFakeOptions:
+    commits: list[dict[str, Any]] | None = None
+    ci: list[dict[str, Any]] | None = None
+    gate: list[dict[str, Any]] | None = None
+    comments: list[dict[str, Any]] | None = None
+    author: dict[str, str] | None = None
+    cross: bool = False
+    pushes: Any = None
+    files: list[dict[str, Any]] | None = None
+    review_only: Any = None
+    registry: dict[str, Any] | None = None
 
 
 class DependabotFixturesMixin:
-    """Shared constants and builders for Dependabot eligibility suites."""
-
     HEAD = "e" * 40
     COMMITS = f"repos/{REPO}/pulls/7/commits?per_page=100"
     ACTIVITY = f"repos/{REPO}/activity?ref=refs%2Fheads%2Fdependabot%2Fnpm_and_yarn%2Fx-1.3.0&per_page=100"
@@ -905,10 +845,9 @@ class DependabotFixturesMixin:
     files: list[dict[str, Any]]
 
     def build_fake(self, **options: Any) -> GhFake:
-        _validate_options(options, _DEPENDABOT_FAKE_OPTIONS)
+        given = DependabotFakeOptions(**options)
         case: Any = self
         gh = GhFake().install(case)
-        registry = options.get("registry")
         pages = (
             {
                 "https://registry.npmjs.org/x": {
@@ -919,8 +858,8 @@ class DependabotFixturesMixin:
                     },
                 }
             }
-            if registry is None
-            else registry
+            if given.registry is None
+            else given.registry
         )
         self.registry_calls = []
 
@@ -934,7 +873,6 @@ class DependabotFixturesMixin:
         patcher.start()
         case.addCleanup(patcher.stop)
         standards_cleared(case)
-        review_only = options.get("review_only")
         serve_policy(
             gh,
             SHA,
@@ -943,8 +881,8 @@ class DependabotFixturesMixin:
                     "autoMerge": {
                         "reviewOnly": (
                             [self.entry(dependency="y")]
-                            if review_only is None
-                            else review_only
+                            if given.review_only is None
+                            else given.review_only
                         )
                     }
                 }
@@ -954,30 +892,27 @@ class DependabotFixturesMixin:
             "repository": {
                 "pullRequest": {
                     "number": 7,
-                    "isCrossRepository": options.get("cross", False),
-                    "author": options.get("author") or bot("dependabot"),
+                    "isCrossRepository": given.cross,
+                    "author": given.author or bot("dependabot"),
                     "headRepositoryOwner": {"login": "owner"},
                 }
             }
         }
-        commits = options.get("commits")
-        self.commits = [dependabot_commit()] if commits is None else commits
+        self.commits = [dependabot_commit()] if given.commits is None else given.commits
         gh.rest[self.COMMITS] = self.commits
-        ci = options.get("ci")
         gh.rest[self.CI] = {
             "check_runs": (
-                [{"status": "completed", "conclusion": "success"}] if ci is None else ci
+                [{"status": "completed", "conclusion": "success"}]
+                if given.ci is None
+                else given.ci
             )
         }
-        gh.rest[self.GATE] = {"check_runs": options.get("gate") or []}
-        gh.rest[f"repos/{REPO}/issues/7/comments?per_page=100"] = (
-            options.get("comments") or []
-        )
+        gh.rest[self.GATE] = {"check_runs": given.gate or []}
+        gh.rest[f"repos/{REPO}/issues/7/comments?per_page=100"] = given.comments or []
         gh.rest[f"repos/{REPO}/pulls/7/reviews?per_page=100"] = []
         gh.rest[f"repos/{REPO}/pulls/7/comments?per_page=100"] = []
         first = str(self.commits[0].get("sha")) if self.commits else self.HEAD
         dep = {"login": "dependabot[bot]", "type": "Bot"}
-        pushes = options.get("pushes")
         gh.rest[self.ACTIVITY] = (
             [
                 {
@@ -993,8 +928,8 @@ class DependabotFixturesMixin:
                     "actor": dep,
                 },
             ]
-            if pushes is None
-            else pushes
+            if given.pushes is None
+            else given.pushes
         )
         gh.rest[f"repos/{REPO}/contents/.github/dependabot.yml?ref={SHA}"] = (
             file_payload(
@@ -1002,8 +937,9 @@ class DependabotFixturesMixin:
                 "  - package-ecosystem: pip\n    directory: /\n"
             )
         )
-        files = options.get("files")
-        self.files = [{"filename": "package-lock.json"}] if files is None else files
+        self.files = (
+            [{"filename": "package-lock.json"}] if given.files is None else given.files
+        )
         gh.rest[f"repos/{REPO}/pulls/7/files?per_page=100"] = self.files
         return gh
 
@@ -1035,8 +971,6 @@ class DependabotFixturesMixin:
 
 
 class DependabotEligibilityMixin(DependabotFixturesMixin):
-    """Adds `fake` and `eligibility` aliases for Dependabot eligibility tests."""
-
     def fake(self, **options: Any) -> GhFake:
         return self.build_fake(**options)
 

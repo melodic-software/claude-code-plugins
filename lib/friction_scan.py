@@ -1,53 +1,12 @@
-"""Per-event friction records for one session, built while session_record.py scans it.
-
-`FrictionScan` sees every record session_record.py reads, main transcript first, then each subagent,
-then each Workflow agent, and keeps one event per friction moment:
-
-- `denied`: a tool call refused by the classifier, a hook, a permission rule, the session-flow
-  observer, or the person (`cause`); a stream-json `result` record's `permission_denials` count
-  once per tool call.
-  A hook-block denial also carries `next_tool` (the next tool call in the same transcript file, `None`
-  when none follows) and `next_ok` (whether that call succeeded, `None` while unknown).
-- `prompt-approved`: a call the person approved at a permission prompt.
-- `agent-ask`: the agent asked the person something (an `AskUserQuestion` call, or a turn whose last
-  text asks), with the person's `reply` classed `approve`, `correction`, `rejected` or `other`.
-- `handoff`: the agent handed a step to the person (a command to run, text to paste, a `Needs you`
-  or `Decision needed` section, a step to do "yourself") anywhere in its last text, with `reply`;
-  when that text ends in an ask, a generic hand-off phrase outranks it only within the ask's tail.
-  A reply whose first line asks the agent to do the step itself ("do it for me") is `rejected`.
-- `user-command`: the person ran a `!` shell command.
-- `correction` and `approve-reply`: a short typed turn of that class that answered no detected ask.
-- `interrupt`: the person interrupted a main-transcript turn, or a `system` `agents_killed` record
-  stopped running agents.
-- `subagent-stop`: an interrupt marker inside a subagent or Workflow agent transcript.
-
-A Workflow agent's events carry side `sub` and `workflow`, its `wf_*` directory name.
-A `denied` or `prompt-approved` event carries the call's `tool_use_id`, and a session keeps one such
-event per call and kind: a repeated result record is skipped and counted in `duplicates_dropped`.
-
-The ask, hand-off and approve patterns are English heuristics: high precision, low recall. Events
-past `EVENT_CAP` per session are counted in `events_dropped`; `counts` always covers every event.
-Secondary performance signals are counts in `perf`.
-
-`permission_log(scrub, input_chars)` is every `denied` and `prompt-approved` event, uncapped, as
-one condensed row each: `ts`, `side` (`main`, `subagent` or `workflow`), `kind`, `cause`, `tool`,
-`input` (the call's command line or path, redacted and cut to `input_chars`; None at 0), the
-decision's `source`, `reason_type` and `reason_code`, `denial_kind`, and `category` (the
-classifier's bracketed category); a field with no value is left out. It holds no typed text.
-`block` carries it as `permission_log`, each input cut to at most `PERMISSION_INPUT_CHARS`, for a
-collector to store apart from the record under a longer retention. Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import posixpath
 import re
 from collections import Counter
-from datetime import datetime, timezone
 from typing import Any, cast
 
 import transcript_reader
-from transcript_values import AUTOMATED_ENTRYPOINTS, epoch
+from transcript_values import AUTOMATED_ENTRYPOINTS, _iso, epoch
 
 EVENT_CAP = 200
 PERMISSION_INPUT_CHARS = 80
@@ -173,9 +132,6 @@ def _errored(record: dict) -> bool:
 
 
 def command_shape(command: str) -> tuple[str, list[str]]:
-    """`<program>[ <subcommand>[ <subcommand>]]` of a shell command, and the shape flags that take a
-    command off a plain-prefix rule match: cd-prefix, env-prefix, compound, redirect, heredoc,
-    substitution, multiline."""
     text = command.strip()
     flags = []
     if "\n" in text:
@@ -214,7 +170,6 @@ def command_shape(command: str) -> tuple[str, list[str]]:
 def tool_shape(
     name: str, tool_input: dict, cwd: str | None
 ) -> tuple[str | None, list[str], str | None]:
-    """(shape, flags, target text) of one tool call; the target is what an excerpt may show."""
     command = tool_input.get("command")
     if name in SHELL_TOOLS and isinstance(command, str):
         shape, flags = command_shape(command)
@@ -246,7 +201,6 @@ def tool_shape(
 
 
 def event_key(event: dict) -> str:
-    """`kind[/cause][/hook][/reason][/reply]`, the aggregation key of one event; the reason is cut to 100 characters."""
     parts = [
         event.get("kind"),
         event.get("cause"),
@@ -264,10 +218,6 @@ def _matched_line(text: str, match: re.Match) -> str:
 
 
 def handoff_line(text: str, phrases_from: int = 0) -> str | None:
-    """The line that hands the person a step anywhere in `text`, or None: a `Needs you` or
-    `Decision needed` heading outside a code fence whose section is not empty (none, nothing, or
-    the next heading), an unnegated "... yourself" or "you make the edit" phrase outside a code
-    fence, or an unnegated `HANDOFF_RE` phrase outside a code fence at or after `phrases_from`."""
     fences = [m.span() for m in FENCE_RE.finditer(text)]
     for match in HANDOFF_HEADING_RE.finditer(text):
         if any(start <= match.start() < end for start, end in fences):
@@ -295,7 +245,6 @@ def handoff_line(text: str, phrases_from: int = 0) -> str | None:
 
 
 def _negated(text: str, match: re.Match) -> bool:
-    """Whether the words just before `match`, within its clause, negate it."""
     start = max(
         match.start() - NEGATION_WINDOW_CHARS,
         *(
@@ -313,8 +262,7 @@ class FrictionScan:
         self.events: list[dict] = []
         self.counts: Counter[tuple[str, str]] = Counter()
         self.dropped = 0
-        self.calls: dict[str, tuple[str, dict, float | None, str]] = {}
-        self.denied_ids: set[str] = set()
+        self.calls: dict[str, tuple[str, dict, float | None]] = {}
         self.seen: set[tuple[str, str]] = set()
         self.duplicates = 0
         self.awaiting_next: list[dict] = []
@@ -340,11 +288,7 @@ class FrictionScan:
         self, kind: str, ts: float | None, **fields: object
     ) -> dict[str, object]:
         event = {
-            "ts": datetime.fromtimestamp(ts, timezone.utc).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"
-            )
-            if ts
-            else None,
+            "ts": _iso(ts or None),
             "side": self.side,
             "agent": self.agent,
             "kind": kind,
@@ -359,8 +303,29 @@ class FrictionScan:
             self.dropped += 1
         return event
 
+    def _permission_event(
+        self,
+        kind: str,
+        ts: float | None,
+        call: tuple[str | None, str | None, tuple[str | None, list[str], str | None]],
+        extras: dict,
+        **fields: object,
+    ) -> dict[str, object]:
+        use_id, tool, (shape, flags, target) = call
+        event = self._event(
+            kind,
+            ts,
+            tool_use_id=use_id,
+            tool=tool,
+            shape=shape,
+            flags=flags,
+            target=target,
+            **fields,
+        )
+        self.logged.append((event, extras))
+        return event
+
     def _first(self, use_id: str | None, kind: str) -> bool:
-        """Whether this is the session's first `kind` event for the call; a repeat is counted as a duplicate."""
         if use_id is None:
             return True
         if (use_id, kind) in self.seen:
@@ -386,7 +351,7 @@ class FrictionScan:
             self._event("interrupt", ts)
         elif kind == "result":
             for denial in transcript_reader.permission_denials(record):
-                if denial["tool_use_id"] in self.denied_ids:
+                if (denial["tool_use_id"], "denied") in self.seen:
                     self.duplicates += 1
                     continue
                 if not self._first(denial["tool_use_id"], "denied/result"):
@@ -396,31 +361,22 @@ class FrictionScan:
                     if denial["reason_type"] in ("classifier", "hook")
                     else "rule"
                 )
-                shape, flags, target = tool_shape(
+                shaped = tool_shape(
                     denial["tool_name"] or "?", denial["tool_input"], self.cwd
                 )
-                event = self._event(
+                self._permission_event(
                     "denied",
                     ts,
-                    tool_use_id=denial["tool_use_id"],
-                    tool=denial["tool_name"],
-                    shape=shape,
-                    flags=flags,
-                    target=target,
+                    (denial["tool_use_id"], denial["tool_name"], shaped),
+                    {
+                        "reason_type": denial["reason_type"],
+                        "reason_code": None,
+                        "denial_kind": None,
+                    },
                     cause=cause,
                     reason=denial["reason_type"],
                     hook=None,
                     source="result",
-                )
-                self.logged.append(
-                    (
-                        event,
-                        {
-                            "reason_type": denial["reason_type"],
-                            "reason_code": None,
-                            "denial_kind": None,
-                        },
-                    )
                 )
 
     def _attachment(self, record: dict[str, Any]) -> None:
@@ -476,7 +432,7 @@ class FrictionScan:
                 tool_input = block.get("input")
                 if not isinstance(tool_input, dict):
                     tool_input = {}
-                self.calls.setdefault(block["id"], (name, tool_input, ts, self.side))
+                self.calls.setdefault(block["id"], (name, tool_input, ts))
                 if self.awaiting_next:
                     for denial in self.awaiting_next:
                         denial["next_tool"] = name
@@ -488,10 +444,11 @@ class FrictionScan:
                     else None
                 )
                 if isinstance(command, str):
-                    self.perf["ci_wait_calls"] += bool(CI_WAIT_RE.search(command))
-                    self.perf["polling_calls"] += bool(
+                    ci_wait = bool(CI_WAIT_RE.search(command))
+                    self.perf["ci_wait_calls"] += ci_wait
+                    self.perf["polling_calls"] += not ci_wait and bool(
                         POLL_RE.search(command)
-                    ) and not CI_WAIT_RE.search(command)
+                    )
 
     def _user(self, record: dict, ts: float | None) -> None:
         use_id = transcript_reader.tool_result_id(record)
@@ -518,7 +475,6 @@ class FrictionScan:
             )
 
     def typed_turn(self, text: str, ts: float | None, correction: bool) -> None:
-        """Called by session_record.py for each typed turn of the main transcript, with its correction flag."""
         words = text.split()
         approve = (
             len(words) <= 60
@@ -557,9 +513,7 @@ class FrictionScan:
             self._event("approve-reply", ts, target=text)
 
     def _tool_result(self, record: dict, use_id: str, ts: float | None) -> None:
-        name, tool_input, started, _side = self.calls.get(
-            use_id, ("?", {}, None, self.side)
-        )
+        name, tool_input, started = self.calls.get(use_id, ("?", {}, None))
         if started is not None and ts is not None and ts - started > 0:
             wait = ts - started
             self.max_tool_wait_s = max(self.max_tool_wait_s, wait)
@@ -588,35 +542,30 @@ class FrictionScan:
             return
         if permission is None:
             return
-        shape, flags, target = tool_shape(name, tool_input, self.cwd)
         decision = record.get("permissionDecision")
         code = decision.get("reasonCode") if isinstance(decision, dict) else None
+        reason_code = code if isinstance(code, str) else None
         extras = {
             "reason_type": permission["reason_type"],
-            "reason_code": code if isinstance(code, str) else None,
+            "reason_code": reason_code,
             "denial_kind": permission["denial_kind"],
         }
         if denied:
             if not self._first(use_id, "denied"):
                 return
-            self.denied_ids.add(use_id)
             if OBSERVER_FLAG in text[:200]:
                 permission.update(cause="observer", reason=None)
-            event = self._event(
+            event = self._permission_event(
                 "denied",
                 ts,
-                tool_use_id=use_id,
-                tool=name,
-                shape=shape,
-                flags=flags,
-                target=target,
+                (use_id, name, tool_shape(name, tool_input, self.cwd)),
+                extras,
                 cause=permission["cause"],
                 reason=permission["reason"],
                 hook=permission["hook"],
                 source=permission["source"],
                 reason_type=permission["reason_type"],
             )
-            self.logged.append((event, extras))
             if permission["cause"] == "hook":
                 event["next_tool"] = event["next_ok"] = None
                 self.awaiting_next.append(event)
@@ -625,24 +574,18 @@ class FrictionScan:
             and permission["reason_type"] != "rule"
             and self._first(use_id, "prompt-approved")
         ):
-            reason_code = code if isinstance(code, str) else None
             hook = self._asking_hook(use_id, decision, reason_code)
-            event = self._event(
+            self._permission_event(
                 "prompt-approved",
                 ts,
-                tool_use_id=use_id,
-                tool=name,
-                shape=shape,
-                flags=flags,
-                target=target,
+                (use_id, name, tool_shape(name, tool_input, self.cwd)),
+                extras,
                 source=permission["source"],
                 **({"reason_code": reason_code} if reason_code else {}),
                 **({"hook": hook} if hook else {}),
             )
-            self.logged.append((event, extras))
 
     def permission_log(self, scrub, input_chars: int) -> list[dict]:
-        """Every `denied` and `prompt-approved` event as a condensed row, strings through `scrub`."""
         rows = []
         for event, extras in self.logged:
             fields = {
@@ -675,7 +618,6 @@ class FrictionScan:
         return rows
 
     def block(self, scrub, excerpt_chars: int) -> dict:
-        """The record's `friction` block; every transcript string goes through `scrub` (session_record.Scrubber)."""
         events = []
         for event in self.events:
             stored = {k: v for k, v in event.items() if k != "target"}

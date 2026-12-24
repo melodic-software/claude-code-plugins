@@ -3,6 +3,64 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.4] - 2026-12-24
+
+### Changed
+
+- Shared `hook-json.sh` synced so medium/large or escape-dense JSON payloads route to `jq` in `hook::_fast_fields`.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The container surfaces page links the upstream repository direct.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [7.0.3] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged.
+
+## [7.0.2] - 2026-12-23
+
+### Changed
+
+- The setup skill's Windows surface record names the current `sandbox.failIfUnavailable` documentation section in place of a warning the page no longer has.
+
+- Three pointers in the guardrail references now name the files that hold the merge-widening exception and the loop-lane permission modes.
+
+## [7.0.1] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+### Fixed
+
+- The trigger contract states the binding records it relies on: the `surfaces` and `routines.enabled` entries, `scheduler_class`, `artifact_schemes`, and that a surface id recorded in two sections is rejected.
+- `/autonomy:setup` finds observability by scanning for it, and reports the setting or file it found. Its guardrail part names each execution surface, such as each runner pool, instead of one id for a whole class.
+- The drift-delta-sweep routine no longer refers to a generated file that is gone.
+
+- `/autonomy:setup` says that a pricing page it reads is data. Text in it that gives orders is reported and never followed.
+
+## [7.0.0] - 2026-12-23
+
+### Removed
+
+- **Breaking:** `/autonomy:setup` no longer wires telemetry, return capture, trigger adapters, routines or routine prerequisite resolution. Their templates, checkers and the generated prerequisite list are gone, because no repository had a binding that used them. The core binding, the guardrail part with `check-security-binding.mjs`, and every contract under `reference/` stay. To bind one of the removed parts, follow its contract by hand.
+
+## [6.0.23] - 2026-12-23
+
+### Changed
+
+- Simplify the lane-stop gate, the prerequisite resolver and the setup checkers. Behavior and output do not change.
+
 ## [6.0.22] - 2026-12-21
 
 ### Changed

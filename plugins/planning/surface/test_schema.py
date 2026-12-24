@@ -1,7 +1,5 @@
 # test-scope: plugins/planning/surface/tests/fixtures/*.json
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/*.schema.json
-"""Tests for schema.py, the stdlib JSON Schema subset round.py validates with."""
-
 from __future__ import annotations
 
 import json
@@ -9,13 +7,25 @@ import sys
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import schema  # noqa: E402
+import schema
 
 FIXTURES = HERE / "tests" / "fixtures"
+
+
+def fixture(name):
+    return json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def doc_error(doc, name):
+    return schema.first_error(doc, schema.load(name))
+
+
+def op_error(op):
+    ops = schema.load("ops")
+    return schema.first_error(op, ops["$defs"][op["op"]], "$", ops)
 
 
 class TestKeywords(unittest.TestCase):
@@ -93,69 +103,63 @@ class TestKeywords(unittest.TestCase):
             self.assertIn(key, self.err({**base, key: bad}, vis))
 
     def test_visual_ops_need_their_fields(self):
-        ops = schema.load("ops")
         visual = {"id": "v", "format": "svg", "content": "x"}
         ok = [
             {"op": "replace-visual", "visual": visual},
             {"op": "archive-visual", "ids": ["v"], "why": "old"},
         ]
 
-        def check(op):
-            return schema.first_error(op, ops["$defs"][op["op"]], "$", ops)
-
         for op in ok:
-            self.assertIsNone(check(op))
-        self.assertIsNotNone(check({"op": "replace-visual"}))
-        self.assertIsNotNone(check({"op": "archive-visual", "ids": [], "why": "x"}))
-        self.assertIsNotNone(check({"op": "archive-visual", "ids": ["v"]}))
+            self.assertIsNone(op_error(op))
+        self.assertIsNotNone(op_error({"op": "replace-visual"}))
+        self.assertIsNotNone(op_error({"op": "archive-visual", "ids": [], "why": "x"}))
+        self.assertIsNotNone(op_error({"op": "archive-visual", "ids": ["v"]}))
 
 
 class TestShippedSchemas(unittest.TestCase):
     def test_v21_sample_files_without_schema_version_validate(self):
         for name in ("questions", "responses"):
-            doc = json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
+            doc = fixture(name)
             self.assertNotIn("schemaVersion", doc)
-            self.assertIsNone(schema.first_error(doc, schema.load(name)))
+            self.assertIsNone(doc_error(doc, name))
 
     def test_seeded_row_status_accepts_superseded_by_plan(self):
-        doc = json.loads((FIXTURES / "questions.json").read_text(encoding="utf-8"))
+        doc = fixture("questions")
         rows = {"Q1": {"status": "superseded-by-plan", "round": 1, "resolution": "r"}}
         doc["meta"]["seededFrom"] = {"at": "t", "rows": rows}
-        self.assertIsNone(schema.first_error(doc, schema.load("questions")))
+        self.assertIsNone(doc_error(doc, "questions"))
         rows["Q1"]["status"] = "pending"
-        self.assertIsNotNone(schema.first_error(doc, schema.load("questions")))
+        self.assertIsNotNone(doc_error(doc, "questions"))
 
     def test_meta_repo_is_a_string_in_the_file_and_in_the_meta_op(self):
-        doc = json.loads((FIXTURES / "questions.json").read_text(encoding="utf-8"))
+        doc = fixture("questions")
         doc["meta"]["repo"] = "o/r"
-        self.assertIsNone(schema.first_error(doc, schema.load("questions")))
+        self.assertIsNone(doc_error(doc, "questions"))
         doc["meta"]["repo"] = 5
-        self.assertIn("$.meta.repo", schema.first_error(doc, schema.load("questions")))
-        ops = schema.load("ops")
+        self.assertIn("$.meta.repo", doc_error(doc, "questions"))
         op = {"op": "meta", "set": {"repo": "o/r"}}
-        self.assertIsNone(schema.first_error(op, ops["$defs"]["meta"], "$", ops))
+        self.assertIsNone(op_error(op))
         op["set"]["repo"] = 5
-        self.assertIsNotNone(schema.first_error(op, ops["$defs"]["meta"], "$", ops))
+        self.assertIsNotNone(op_error(op))
 
     def test_activity_is_capped_at_200_entries(self):
-        doc = json.loads((FIXTURES / "questions.json").read_text(encoding="utf-8"))
+        doc = fixture("questions")
         doc["status"] = {"text": "Researching", "at": "t"}
         doc["activity"] = [{"at": "t", "text": "Replied on Q1", "ids": ["Q1"]}] * 200
-        self.assertIsNone(schema.first_error(doc, schema.load("questions")))
+        self.assertIsNone(doc_error(doc, "questions"))
         doc["activity"].append({"at": "t", "text": "One more"})
-        self.assertIn("at most 200", schema.first_error(doc, schema.load("questions")))
+        self.assertIn("at most 200", doc_error(doc, "questions"))
 
     def test_event_kinds_include_confirm(self):
         e = {"seq": 1, "id": "Q1", "kind": "confirm", "alt": "0", "at": "t"}
-        self.assertIsNone(schema.first_error(e, schema.load("event")))
+        self.assertIsNone(doc_error(e, "event"))
 
     def test_event_kinds_include_research_and_cancel_research_but_not_others(self):
-        s = schema.load("event")
         for kind in ("research", "cancel-research", "confirm-reading"):
             e = {"seq": 1, "id": "Q1", "kind": kind, "at": "t"}
-            self.assertIsNone(schema.first_error(e, s), kind)
+            self.assertIsNone(doc_error(e, "event"), kind)
         e = {"seq": 1, "id": "Q1", "kind": "research-now", "at": "t"}
-        self.assertIsNotNone(schema.first_error(e, s))
+        self.assertIsNotNone(doc_error(e, "event"))
 
     def test_event_kinds_include_confirm_understanding(self):
         e = {
@@ -167,10 +171,9 @@ class TestShippedSchemas(unittest.TestCase):
             "at": "t",
             "contentRev": 2,
         }
-        self.assertIsNone(schema.first_error(e, schema.load("event")))
+        self.assertIsNone(doc_error(e, "event"))
 
     def test_accept_audit_event_and_the_accept_it_fans_out(self):
-        s = schema.load("event")
         audit = {
             "seq": 1,
             "id": None,
@@ -180,63 +183,50 @@ class TestShippedSchemas(unittest.TestCase):
             "at": "t",
             "items": [{"id": "Q1", "contentRev": 0}],
         }
-        self.assertIsNone(schema.first_error(audit, s))
+        self.assertIsNone(doc_error(audit, "event"))
         accept = {"seq": 2, "id": "Q1", "kind": "accept", "at": "t", "auditSeq": 1}
-        self.assertIsNone(schema.first_error(accept, s))
+        self.assertIsNone(doc_error(accept, "event"))
         extra = {**audit, "items": [{"id": "Q1", "contentRev": 0, "note": "x"}]}
-        self.assertIn("unexpected property 'note'", schema.first_error(extra, s))
+        self.assertIn("unexpected property 'note'", doc_error(extra, "event"))
         missing = {**audit, "items": [{"id": "Q1"}]}
-        self.assertIn("missing required 'contentRev'", schema.first_error(missing, s))
+        self.assertIn("missing required 'contentRev'", doc_error(missing, "event"))
 
     def test_a_hedged_event_and_its_response_validate(self):
         e = {"seq": 1, "id": "Q1", "kind": "hedged", "text": "if cheap", "at": "t"}
-        self.assertIsNone(schema.first_error(e, schema.load("event")))
+        self.assertIsNone(doc_error(e, "event"))
         resp = {"decision": "hedged", "alt": None, "text": "if cheap"}
         doc = {"seq": 1, "responses": {"Q1": resp}, "events": [e]}
-        self.assertIsNone(schema.first_error(doc, schema.load("responses")))
-        ops = schema.load("ops")
+        self.assertIsNone(doc_error(doc, "responses"))
         op = {"op": "record-terminal", "id": "Q1", "decision": "hedged", "text": "x"}
-        self.assertIsNone(
-            schema.first_error(op, ops["$defs"]["record-terminal"], "$", ops)
-        )
+        self.assertIsNone(op_error(op))
 
     def test_revise_dependson_add_repoint_and_the_decision_event_content_rev(self):
-        ops = schema.load("ops")
-
-        def check(op):
-            return schema.first_error(op, ops["$defs"][op["op"]], "$", ops)
-
-        self.assertIsNone(check({"op": "revise", "id": "Q1", "dependsOn": ["Q2"]}))
-        self.assertIsNone(check({"op": "revise", "id": "Q1", "dependsOn": []}))
+        self.assertIsNone(op_error({"op": "revise", "id": "Q1", "dependsOn": ["Q2"]}))
+        self.assertIsNone(op_error({"op": "revise", "id": "Q1", "dependsOn": []}))
         self.assertIn(
-            "dependsOn", check({"op": "revise", "id": "Q1", "dependsOn": "Q2"})
+            "dependsOn", op_error({"op": "revise", "id": "Q1", "dependsOn": "Q2"})
         )
-        self.assertIsNone(check({"op": "add", "question": {}, "repoint": True}))
-        self.assertIsNotNone(check({"op": "add", "question": {}, "repoint": "yes"}))
-        self.assertIsNone(check({"op": "add-round", "repoint": True}))
+        self.assertIsNone(op_error({"op": "add", "question": {}, "repoint": True}))
+        self.assertIsNotNone(op_error({"op": "add", "question": {}, "repoint": "yes"}))
+        self.assertIsNone(op_error({"op": "add-round", "repoint": True}))
         accept = {"seq": 2, "id": "Q1", "kind": "accept", "at": "t", "contentRev": 3}
-        self.assertIsNone(schema.first_error(accept, schema.load("event")))
+        self.assertIsNone(doc_error(accept, "event"))
 
     def test_finish_op_and_finished_document_field(self):
-        ops = schema.load("ops")
-
-        def check(op):
-            return schema.first_error(op, ops["$defs"][op["op"]], "$", ops)
-
-        self.assertIsNone(check({"op": "finish"}))
+        self.assertIsNone(op_error({"op": "finish"}))
         self.assertIsNone(
-            check({"op": "finish", "brief": "PLAN.md", "next": "n", "text": "t"})
+            op_error({"op": "finish", "brief": "PLAN.md", "next": "n", "text": "t"})
         )
-        self.assertIn("text", check({"op": "finish", "text": "x" * 501}))
-        self.assertIn("other", check({"op": "finish", "other": 1}))
-        doc = json.loads((FIXTURES / "questions.json").read_text(encoding="utf-8"))
+        self.assertIn("text", op_error({"op": "finish", "text": "x" * 501}))
+        self.assertIn("other", op_error({"op": "finish", "other": 1}))
+        doc = fixture("questions")
         doc["finished"] = {"at": "t", "by": "stop", "text": "Stopped"}
-        self.assertIsNone(schema.first_error(doc, schema.load("questions")))
+        self.assertIsNone(doc_error(doc, "questions"))
         doc["finished"]["by"] = "nobody"
-        self.assertIn("by", schema.first_error(doc, schema.load("questions")))
+        self.assertIn("by", doc_error(doc, "questions"))
 
     def test_a_recommendation_history_line_carries_page_seq(self):
-        doc = json.loads((FIXTURES / "questions.json").read_text(encoding="utf-8"))
+        doc = fixture("questions")
         line = {
             "at": "t",
             "by": "claude",
@@ -245,12 +235,12 @@ class TestShippedSchemas(unittest.TestCase):
             "pageSeq": 4,
         }
         doc["questions"][0]["history"] = [line]
-        self.assertIsNone(schema.first_error(doc, schema.load("questions")))
+        self.assertIsNone(doc_error(doc, "questions"))
         line["pageSeq"] = "4"
-        self.assertIn("pageSeq", schema.first_error(doc, schema.load("questions")))
+        self.assertIn("pageSeq", doc_error(doc, "questions"))
 
     def test_question_holds_and_restatement_fields(self):
-        doc = json.loads((FIXTURES / "questions.json").read_text(encoding="utf-8"))
+        doc = fixture("questions")
         q = doc["questions"][0]
         q.update(
             waiting=True, waitsOn="x", waitingBy="user", setAsideAt="t", setAsideSeq=4
@@ -261,16 +251,11 @@ class TestShippedSchemas(unittest.TestCase):
         ]
         q["commitsConfirmed"] = [{"index": 0, "reason": "r", "at": "t"}]
         doc["restatement"] = {"rev": 1, "at": "t", "sections": {"goal": "g"}}
-        self.assertIsNone(schema.first_error(doc, schema.load("questions")))
+        self.assertIsNone(doc_error(doc, "questions"))
         doc["restatement"]["sections"]["other"] = "o"
-        self.assertIn("other", schema.first_error(doc, schema.load("questions")))
+        self.assertIn("other", doc_error(doc, "questions"))
 
     def test_context_op_shapes(self):
-        ops = schema.load("ops")
-
-        def err(op):
-            return schema.first_error(op, ops["$defs"]["context"], "$", ops)
-
         for ok in (
             {"op": "context", "percent": 0, "zone": "z"},
             {"op": "context", "percent": 100, "zone": "z" * 40, "handoff": "h"},
@@ -278,7 +263,7 @@ class TestShippedSchemas(unittest.TestCase):
             {"op": "context", "clear": True},
         ):
             with self.subTest(ok=ok):
-                self.assertIsNone(err(ok))
+                self.assertIsNone(op_error(ok))
         for bad in (
             {"op": "context", "percent": 101, "zone": "z"},
             {"op": "context", "percent": -1, "zone": "z"},
@@ -288,21 +273,16 @@ class TestShippedSchemas(unittest.TestCase):
             {"op": "context", "extra": 1},
         ):
             with self.subTest(bad=bad):
-                self.assertIsNotNone(err(bad))
+                self.assertIsNotNone(op_error(bad))
 
     def test_revising_by_claude_op_shape(self):
-        ops = schema.load("ops")
-
-        def err(op):
-            return schema.first_error(op, ops["$defs"]["revising-by-claude"], "$", ops)
-
         for ok in (
             {"op": "revising-by-claude", "ids": ["Q1", "Q2"], "why": "audit"},
             {"op": "revising-by-claude", "clear": True},
             {"op": "revising-by-claude", "ids": ["Q1"], "clear": True},
         ):
             with self.subTest(ok=ok):
-                self.assertIsNone(err(ok))
+                self.assertIsNone(op_error(ok))
         for bad in (
             {"op": "revising-by-claude", "ids": [], "why": "audit"},
             {"op": "revising-by-claude", "ids": "Q1", "why": "audit"},
@@ -310,7 +290,7 @@ class TestShippedSchemas(unittest.TestCase):
             {"op": "revising-by-claude", "extra": 1},
         ):
             with self.subTest(bad=bad):
-                self.assertIsNotNone(err(bad))
+                self.assertIsNotNone(op_error(bad))
 
     def test_a_question_may_carry_a_revising_mark(self):
         doc = {
@@ -323,9 +303,9 @@ class TestShippedSchemas(unittest.TestCase):
                 }
             ]
         }
-        self.assertIsNone(schema.first_error(doc, schema.load("questions")))
+        self.assertIsNone(doc_error(doc, "questions"))
         doc["questions"][0]["claudeRevising"] = {"why": "audit"}
-        self.assertIsNotNone(schema.first_error(doc, schema.load("questions")))
+        self.assertIsNotNone(doc_error(doc, "questions"))
 
     def test_a_page_question_takes_the_shared_question_shape(self):
         def doc(**q):
@@ -339,27 +319,15 @@ class TestShippedSchemas(unittest.TestCase):
                 ]
             }
 
-        questions = schema.load("questions")
-        self.assertIsNone(schema.first_error(doc(short="x" * 500), questions))
-        self.assertIn(
-            "at most 500", schema.first_error(doc(short="x" * 501), questions)
-        )
-        self.assertIn(
-            "at most 2000", schema.first_error(doc(title="x" * 2001), questions)
-        )
-        self.assertIn(
-            "expected array", schema.first_error(doc(dependsOn="Q0"), questions)
-        )
+        self.assertIsNone(doc_error(doc(short="x" * 500), "questions"))
+        self.assertIn("at most 500", doc_error(doc(short="x" * 501), "questions"))
+        self.assertIn("at most 2000", doc_error(doc(title="x" * 2001), "questions"))
+        self.assertIn("expected array", doc_error(doc(dependsOn="Q0"), "questions"))
         bad = doc()
         bad["questions"][0]["alternatives"][0]["why"] = "x"
-        self.assertIn("unexpected property 'why'", schema.first_error(bad, questions))
+        self.assertIn("unexpected property 'why'", doc_error(bad, "questions"))
 
     def test_ops_text_caps_match_round_py(self):
-        ops = schema.load("ops")
-
-        def check(op):
-            return schema.first_error(op, ops["$defs"][op["op"]], "$", ops)
-
         for op, cap in (
             ({"op": "activity", "text": ""}, 500),
             ({"op": "set-status", "text": ""}, 500),
@@ -374,14 +342,16 @@ class TestShippedSchemas(unittest.TestCase):
         ):
             field = next(k for k, v in op.items() if v == "")
             with self.subTest(op=op["op"], field=field):
-                self.assertIsNone(check({**op, field: "x" * cap}))
-                self.assertIn(f"at most {cap}", check({**op, field: "x" * (cap + 1)}))
+                self.assertIsNone(op_error({**op, field: "x" * cap}))
+                self.assertIn(
+                    f"at most {cap}", op_error({**op, field: "x" * (cap + 1)})
+                )
         alt = {
             "op": "revise",
             "id": "Q1",
             "alternatives": [{"key": "a", "text": "x" * 501}],
         }
-        self.assertIn("at most 500", check(alt))
+        self.assertIn("at most 500", op_error(alt))
 
 
 if __name__ == "__main__":

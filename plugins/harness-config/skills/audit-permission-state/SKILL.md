@@ -103,7 +103,7 @@ Parse `$ARGUMENTS`. **Flags narrow; they never widen.**
 - `--repo <dir>`: anchor project and local settings discovery at `<dir>` without writing to it; user
   and managed surfaces remain read-only as today and are still recorded in the output.
 - `--json`: emit a `candidate-handoff/v1` JSON envelope on stdout (validated against
-  `docs/contracts/candidate-handoff/candidate-handoff.schema.json`), mapping lint, managed-conformance,
+  `schemas/candidate-handoff/candidate-handoff.schema.json`), mapping lint, managed-conformance,
   auto-mode entry-drop, and block-lint findings to `candidates[]` (`human_gated: true`) and any
   unreadable, skipped, or unavailable scope/stage to `gaps[]`.
 - `--unattended`, anywhere: the caller declares nobody is present, changing the `/permissions` offer
@@ -291,10 +291,9 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-permission-state/scripts/automode-block
   you to run the critique yourself, never as rules that are clean. The measured runs behind this are
   `reference/criteria.md` §"The measured defensive contract".
 
-**This lane is optional.** It needs `python3`: the `claude auto-mode config` output needs a
-non-strict parser, which neither `jq` nor a line-oriented POSIX filter provides
-(`reference/criteria.md` §"The measured defensive contract" records why). Absent `python3` or
-`claude`, the lane prints a visible skip notice and exits 0; every other stage still runs.
+**This lane is optional.** It needs `python3`, because the lint is written in Python. Absent
+`python3` or `claude`, the lane prints a visible skip notice and exits 0; every other stage still
+runs.
 
 **Exit status is never trusted here.** A run that exits 0 having produced nothing is reported
 `status=unavailable` with an explicit "this is NOT a clean bill". The distinction between "your block

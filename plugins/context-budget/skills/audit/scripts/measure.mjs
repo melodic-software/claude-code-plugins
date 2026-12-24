@@ -23,33 +23,11 @@ const INTERACTIVE_ONLY_SCHEMA = 'context-budget.interactive-only/1';
 const ENV_TOKEN_RE = /\b(?:CLAUDE_CODE|ENABLE|DISABLE)_[A-Z0-9_]+\b/g;
 
 function extractCamelKeys(text) {
-  const out = [];
-  const s = String(text);
-  let i = 0;
-  while (i < s.length) {
-    const c = s.charCodeAt(i);
-    if (c >= 97 && c <= 122) {
-      const start = i;
-      i += 1;
-      let sawUpper = false;
-      while (i < s.length) {
-        const k = s.charCodeAt(i);
-        const isLower = k >= 97 && k <= 122;
-        const isUpper = k >= 65 && k <= 90;
-        const isDigit = k >= 48 && k <= 57;
-        if (!isLower && !isUpper && !isDigit) break;
-        if (isUpper) sawUpper = true;
-        i += 1;
-      }
-      if (sawUpper) out.push(s.slice(start, i));
-      continue;
-    }
-    i += 1;
-  }
-  return out;
+  return (text.match(/[a-z][A-Za-z0-9]*/g) ?? []).filter((key) => /[A-Z]/.test(key));
 }
 
 const SPAWN_TIMEOUT_MS = 180000;
+const SCAN_CHUNK = 1 << 26;
 
 const SYSTEM_TOOL_BUCKETS = ['System tools', 'System tools (deferred)'];
 const [PREFIX_BUCKET, DEFERRED_BUCKET] = SYSTEM_TOOL_BUCKETS;
@@ -60,8 +38,16 @@ function usageError(msg) {
   process.exit(2);
 }
 
+function readJsonOrUsage(file, prefix) {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) ?? usageError(`${prefix}: the document is null`);
+  } catch (e) {
+    return usageError(`${prefix}: ${e.message}`);
+  }
+}
+
 function degrade(error, detail, remediation, code = 3) {
-  process.stdout.write(`${JSON.stringify({ schema: ERROR_SCHEMA, error, detail, remediation }, null, 2)}\n`);
+  emit({ schema: ERROR_SCHEMA, error, detail, remediation });
   process.exit(code);
 }
 
@@ -300,13 +286,12 @@ function splitCsv(value) {
 }
 
 async function sdkSnapshot({ sdk, sdkVersion, sdkEntry, bin, deny, label }) {
-  const { query } = sdk;
   const options = {
     maxTurns: 1,
     pathToClaudeCodeExecutable: bin,
     ...(deny.length ? { disallowedTools: deny } : {}),
   };
-  const q = query({ prompt: '/context', options });
+  const q = sdk.query({ prompt: '/context', options });
 
   const { init, usage } = await new Promise((resolvePromise, rejectPromise) => {
     const timer = setTimeout(() => {
@@ -320,9 +305,10 @@ async function sdkSnapshot({ sdk, sdkVersion, sdkEntry, bin, deny, label }) {
           clearTimeout(timer);
           resolvePromise({ init: msg, usage });
           try { await q.interrupt(); } catch {}
-          break;
+          return;
         }
       }
+      throw new Error('SDK session ended with no init message');
     })().catch((e) => { clearTimeout(timer); rejectPromise(e); });
   });
 
@@ -516,22 +502,29 @@ function summarize(snap) {
   };
 }
 
-function compareSnapshots(before, after, { lever = null, emittedConfig = null } = {}) {
-  const reasons = [];
+function comparabilityReasons(before, after) {
+  const run = [];
+  const listing = [];
   const modeMatch = before.mode === after.mode;
   const versionMatch = before.binary?.version === after.binary?.version;
   const pathMatch = before.binary?.path === after.binary?.path;
-  if (!modeMatch) reasons.push(`mode differs (${before.mode} vs ${after.mode}) — deltas across modes mix precisions`);
-  if (!versionMatch) reasons.push(`binary version differs (${before.binary?.version} vs ${after.binary?.version})`);
-  if (!pathMatch) reasons.push(`binary path differs (${before.binary?.path} vs ${after.binary?.path})`);
+  if (!modeMatch) run.push(`mode differs (${before.mode} vs ${after.mode}) — deltas across modes mix precisions`);
+  if (!versionMatch) run.push(`binary version differs (${before.binary?.version} vs ${after.binary?.version})`);
+  if (!pathMatch) run.push(`binary path differs (${before.binary?.path} vs ${after.binary?.path})`);
   const sigMatch = before.skillListing?.signature === after.skillListing?.signature;
   const skillTokensMatch = before.skillListing?.tokens === after.skillListing?.tokens;
   if (!sigMatch) {
-    reasons.push('skill listing differs between runs — `System tools` has listed skill-frontmatter tokens '
+    listing.push('skill listing differs between runs — `System tools` has listed skill-frontmatter tokens '
       + 'subtracted from it, so its delta is not attributable to tools');
   } else if (!skillTokensMatch) {
-    reasons.push('skill listing matches but the Skills bucket moved — treat the System tools delta with caution');
+    listing.push('skill listing matches but the Skills bucket moved — treat the System tools delta with caution');
   }
+  return { run, listing };
+}
+
+function compareSnapshots(before, after, { lever = null, emittedConfig = null } = {}) {
+  const { run, listing } = comparabilityReasons(before, after);
+  const reasons = [...run, ...listing];
 
   const names = new Set([...Object.keys(before.categories || {}), ...Object.keys(after.categories || {})]);
   const delta = {};
@@ -554,8 +547,6 @@ function compareSnapshots(before, after, { lever = null, emittedConfig = null } 
   const totalDelta = (typeof before.totalTokens === 'number' && typeof after.totalTokens === 'number')
     ? after.totalTokens - before.totalTokens : null;
 
-  const sharedOk = modeMatch && versionMatch && pathMatch;
-  const listingOk = sigMatch && skillTokensMatch;
   return {
     schema: LEDGER_SCHEMA,
     timestampUtc: nowUtc(),
@@ -571,23 +562,19 @@ function compareSnapshots(before, after, { lever = null, emittedConfig = null } 
     totalDelta,
     comparability: {
       ok: reasons.length === 0,
-      systemToolsComparable: listingOk && sharedOk,
-      modeBinaryComparable: sharedOk,
+      systemToolsComparable: reasons.length === 0,
+      modeBinaryComparable: run.length === 0,
       reasons,
     },
   };
 }
 
 function systemBucketSaving(cmp) {
-  const unmeasured = cmp.unmeasured || {};
-  const vanished = SYSTEM_TOOL_BUCKETS.filter((b) => b in unmeasured
-    || (b in cmp.delta && cmp.delta[b] === null));
+  const vanished = SYSTEM_TOOL_BUCKETS.filter((b) => b in cmp.unmeasured);
   return {
     saved: vanished.length ? null : -SYSTEM_TOOL_BUCKETS.reduce((s, b) => s + (cmp.delta[b] ?? 0), 0),
     comparable: cmp.comparability.systemToolsComparable && !vanished.length,
-    reasons: vanished.length
-      ? [...cmp.comparability.reasons, ...vanished.map((b) => unmeasured[b] ?? vanishedReason(b))]
-      : cmp.comparability.reasons,
+    reasons: [...cmp.comparability.reasons, ...vanished.map((b) => cmp.unmeasured[b])],
   };
 }
 
@@ -607,7 +594,7 @@ function withinAdditivityEpsilon(combinedSaved, sumOfParts) {
   return Math.abs(combinedSaved - sumOfParts) <= ADDITIVITY_EPSILON;
 }
 
-function bucketAdditivity(rows, cmp, synthesized) {
+function bucketAdditivity(rows, cmp, synthesized, runReasons) {
   const perBucket = {};
   for (const bucket of SYSTEM_TOOL_BUCKETS) {
     if (!(bucket in cmp.delta)) continue;
@@ -617,22 +604,15 @@ function bucketAdditivity(rows, cmp, synthesized) {
       : -parts.reduce((sum, d) => sum + d, 0);
     const combinedDelta = cmp.delta[bucket];
     const combinedSaved = typeof combinedDelta === 'number' ? -combinedDelta : null;
-    const runComparable = bucket === PREFIX_BUCKET
-      ? cmp.comparability.systemToolsComparable
-      : cmp.comparability.modeBinaryComparable;
+    const gateReasons = bucket === PREFIX_BUCKET ? cmp.comparability.reasons : runReasons;
     const saturated = synthesized.has(bucket);
-    const measured = runComparable && sumOfParts !== null && combinedSaved !== null && !saturated;
+    const measured = gateReasons.length === 0 && sumOfParts !== null && combinedSaved !== null && !saturated;
     const reasons = [];
     if (saturated) {
       reasons.push(`${bucket} is a synthesized zero on the combined run (the SDK omitted the `
         + 'bucket and the engine filled 0), so additivity is not measurable');
     }
-    if (!runComparable) {
-      const gateReasons = bucket === PREFIX_BUCKET
-        ? cmp.comparability.reasons
-        : cmp.comparability.reasons.filter((r) => !r.startsWith('skill listing'));
-      reasons.push(...gateReasons);
-    }
+    reasons.push(...gateReasons);
     if (combinedSaved === null) reasons.push(vanishedReason(bucket));
     if (sumOfParts === null) {
       reasons.push(`${bucket} is unmeasured on at least one per-tool row, so the sum of parts `
@@ -649,12 +629,7 @@ function bucketAdditivity(rows, cmp, synthesized) {
 }
 
 function loadInteractiveOnly() {
-  let data;
-  try {
-    data = JSON.parse(readFileSync(INTERACTIVE_ONLY_LISTING, 'utf8'));
-  } catch (e) {
-    usageError(`interactive-only listing unreadable: ${e.message}`);
-  }
+  const data = readJsonOrUsage(INTERACTIVE_ONLY_LISTING, 'interactive-only listing unreadable');
   if (data.schema !== INTERACTIVE_ONLY_SCHEMA) {
     usageError(`interactive-only listing expects ${INTERACTIVE_ONLY_SCHEMA}; got ${JSON.stringify(data.schema)}`);
   }
@@ -701,7 +676,7 @@ async function runAttribute(args) {
   for (const tool of tools) {
     const run = await takeSnapshot({ ...args, deny: tool, label: `deny:${tool}` });
     measured.push(run);
-    const cmp = compareSnapshots(baseline, run, { lever: `deny:${tool}` });
+    const cmp = compareSnapshots(baseline, run);
     const { saved, comparable, reasons } = systemBucketSaving(cmp);
     perTool.push({
       tool,
@@ -720,7 +695,7 @@ async function runAttribute(args) {
     if (savers.length >= 2) {
       const combined = await takeSnapshot({ ...args, deny: savers.join(','), label: 'deny:combined' });
       measured.push(combined);
-      const cmp = compareSnapshots(baseline, combined, { lever: `deny:${savers.join('+')}` });
+      const cmp = compareSnapshots(baseline, combined);
       const { saved: combinedSaved, comparable, reasons: savingReasons } = systemBucketSaving(cmp);
       const saverRows = perTool.filter((t) => savers.includes(t.tool));
       const sumOfParts = saverRows.reduce((s, t) => s + t.savedTokens, 0);
@@ -738,7 +713,7 @@ async function runAttribute(args) {
         additive: comparable && !saturated && typeof combinedSaved === 'number'
           ? withinAdditivityEpsilon(combinedSaved, sumOfParts) : null,
         comparable: comparable && !saturated,
-        perBucket: bucketAdditivity(saverRows, cmp, synthesized),
+        perBucket: bucketAdditivity(saverRows, cmp, synthesized, comparabilityReasons(baseline, combined).run),
         reasons,
       };
     }
@@ -780,12 +755,7 @@ function mergeCaveats(snapshots) {
 }
 
 function ledgerAppend(dir, rowFile) {
-  let row;
-  try {
-    row = JSON.parse(readFileSync(rowFile, 'utf8'));
-  } catch (e) {
-    usageError(`--append file is not readable JSON: ${e.message}`);
-  }
+  const row = readJsonOrUsage(rowFile, '--append file is not readable JSON');
   if (row.schema !== LEDGER_SCHEMA) {
     usageError(`--append expects a ${LEDGER_SCHEMA} row (from \`compare\`); got schema ${JSON.stringify(row.schema)}`);
   }
@@ -801,19 +771,19 @@ function ledgerAppend(dir, rowFile) {
   }
   writeFileSync(runPath, `${JSON.stringify(row, null, 2)}\n`);
   appendFileSync(join(dir, 'ledger.jsonl'), `${JSON.stringify({ runId, ...row })}\n`);
-  process.stdout.write(`${JSON.stringify({ appended: true, runId, runPath, ledger: join(dir, 'ledger.jsonl') }, null, 2)}\n`);
+  emit({ appended: true, runId, runPath, ledger: join(dir, 'ledger.jsonl') });
 }
 
 function ledgerList(dir) {
   const path = join(dir, 'ledger.jsonl');
   if (!existsSync(path)) {
-    process.stdout.write(`${JSON.stringify({ rows: [], note: `no ledger at ${path} — nothing measured for this project yet` }, null, 2)}\n`);
+    emit({ rows: [], note: `no ledger at ${path} — nothing measured for this project yet` });
     return;
   }
   const rows = readFileSync(path, 'utf8').split('\n').filter(Boolean).map((l) => {
     try { return JSON.parse(l); } catch { return { unparsableLine: l.slice(0, 120) }; }
   });
-  process.stdout.write(`${JSON.stringify({ rows }, null, 2)}\n`);
+  emit({ rows });
 }
 
 
@@ -846,25 +816,31 @@ function binaryScanPath(bin) {
   return { path: existsSync(exe) ? realpathSync(exe) : bin, viaShim: true };
 }
 
-function countTokenHits(buf, token) {
-  const needle = Buffer.from(token, 'utf8');
-  let count = 0;
-  let idx = 0;
-  while ((idx = buf.indexOf(needle, idx)) !== -1) {
-    count += 1;
-    idx += needle.length;
+function countTokenHits(buf, names) {
+  const needles = names.map((name) => ({ name, text: Buffer.from(name, 'utf8').toString('latin1'), hits: 0, end: 0 }));
+  if (!needles.length) return new Map();
+  const anyNeedle = new RegExp(needles.map((n) => n.text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|'), 'g');
+  const overlap = Math.max(...needles.map((n) => n.text.length)) - 1;
+  for (let base = 0; base < buf.length; base += SCAN_CHUNK) {
+    const text = buf.toString('latin1', base, base + SCAN_CHUNK + overlap);
+    anyNeedle.lastIndex = 0;
+    for (let m = anyNeedle.exec(text); m && m.index < SCAN_CHUNK; m = anyNeedle.exec(text)) {
+      const at = base + m.index;
+      for (const n of needles) {
+        if (at >= n.end && text.startsWith(n.text, m.index)) {
+          n.hits += 1;
+          n.end = at + n.text.length;
+        }
+      }
+      anyNeedle.lastIndex = m.index + 1;
+    }
   }
-  return count;
+  return new Map(needles.map((n) => [n.name, n.hits]));
 }
 
 function runVerifyCatalogue(args) {
   const cataloguePath = args.catalogue || DEFAULT_CATALOGUE;
-  let cat;
-  try {
-    cat = JSON.parse(readFileSync(cataloguePath, 'utf8'));
-  } catch (e) {
-    usageError(`--catalogue unreadable JSON: ${e.message}`);
-  }
+  const cat = readJsonOrUsage(cataloguePath, '--catalogue unreadable JSON');
   if (cat.schema !== CATALOGUE_SCHEMA) {
     usageError(`--catalogue expects ${CATALOGUE_SCHEMA}; got ${JSON.stringify(cat.schema)}`);
   }
@@ -885,14 +861,12 @@ function runVerifyCatalogue(args) {
 
   const rows = [];
   const absent = [];
-  const storedEnv = new Set();
-  for (const lever of cat.levers ?? []) {
-    const names = catalogueTokens(lever);
-    for (const name of names) {
-      if (/^(?:CLAUDE_CODE|ENABLE|DISABLE)_[A-Z0-9_]+$/.test(name)) storedEnv.add(name);
-    }
+  const named = [];
+  for (const lever of cat.levers ?? []) named.push({ lever, names: catalogueTokens(lever) });
+  const hitsOf = countTokenHits(buf, [...new Set(named.flatMap(({ names }) => names))]);
+  for (const { lever, names } of named) {
     const tokens = names.map((name) => {
-      const hits = countTokenHits(buf, name);
+      const hits = hitsOf.get(name);
       const present = hits > 0;
       if (!present) absent.push({ id: lever.id, name });
       return { name, present, hits };
@@ -909,7 +883,7 @@ function runVerifyCatalogue(args) {
     const seen = new Set();
     const text = buf.toString('latin1');
     for (const match of text.matchAll(ENV_TOKEN_RE)) {
-      if (!storedEnv.has(match[0])) seen.add(match[0]);
+      if (!hitsOf.has(match[0])) seen.add(match[0]);
     }
     unstored = [...seen].sort();
   }
@@ -932,10 +906,7 @@ function runVerifyCatalogue(args) {
     timestampUtc: nowUtc(),
     method: 'binary-scan',
     binary: { path: scanned.path, version: binaryVersion(bin), resolvedFrom: bin },
-    catalogue: {
-      path: cataloguePath,
-      verifiedAgainst: cat.meta?.verifiedAgainst ?? null,
-    },
+    catalogue: { path: cataloguePath },
     rows,
     checked: rows.reduce((n, r) => n + r.tokens.length, 0),
     missing: absent.length,
@@ -978,13 +949,8 @@ async function main() {
     }
     case 'compare': {
       if (!args.before || !args.after) usageError('compare needs --before <file> and --after <file>');
-      let before; let after;
-      try {
-        before = JSON.parse(readFileSync(args.before, 'utf8'));
-        after = JSON.parse(readFileSync(args.after, 'utf8'));
-      } catch (e) {
-        usageError(`snapshot file unreadable: ${e.message}`);
-      }
+      const before = readJsonOrUsage(args.before, 'snapshot file unreadable');
+      const after = readJsonOrUsage(args.after, 'snapshot file unreadable');
       for (const [name, snap] of [['--before', before], ['--after', after]]) {
         if (snap.schema !== SNAPSHOT_SCHEMA) usageError(`${name} is not a ${SNAPSHOT_SCHEMA} record`);
       }

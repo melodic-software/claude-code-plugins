@@ -10,7 +10,6 @@ const ANSWER = "my private answer words", CHAT = "a private chat line", TEXT = "
 const CTX_KEYS = ["view", "tab", "qid", "round", "device", "browser", "viewport", "visualViewport", "build", "errors"];
 const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } });
 
-/** Before the page's scripts: a visualViewport the test shrinks by a 336 px keyboard, as WebKit does. */
 function fakeViewport() {
   const t = new EventTarget();
   let kb = 0;
@@ -58,11 +57,12 @@ async function main() {
     ok("  it lists the view, question and round, device and browser, screen and visible area, build and recent errors", want.every(re => list.items.some(t => re.test(t))), list.items.join(" | "));
     ok("  and nothing anyone wrote", !list.items.join(" ").includes(ANSWER) && !list.items.join(" ").includes(CHAT));
 
-    await pia.evaluate(async () => {
-      const c = document.createElement("canvas"); c.width = 640; c.height = 400; c.getContext("2d").fillRect(0, 0, 640, 400);
-      const dt = new DataTransfer(); dt.items.add(new File([await new Promise(r => c.toBlob(r, "image/png"))], "clip.png", { type: "image/png" }));
+    const pasteShot = (w, h, name) => pia.evaluate(async ([w, h, name]) => {
+      const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").fillRect(0, 0, w, h);
+      const dt = new DataTransfer(); dt.items.add(new File([await new Promise(r => c.toBlob(r, "image/png"))], name, { type: "image/png" }));
       document.querySelector("#vf-rep-ta").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-    });
+    }, [w, h, name]);
+    await pasteShot(640, 400, "clip.png");
     ok("a screenshot pasted into the report's field shows as an attachment chip", await until(pia, () => [...document.querySelectorAll(".vf-reportpop .vf-attdraft .vf-ref")]
       .some(li => li.textContent.includes("Screenshot, 640 × 400") && li.querySelector(".vf-ref-thumb img")?.getAttribute("src")?.startsWith("data:image/"))));
     ok("  the sent list names it, and the field keeps no text", (await pia.locator(".vf-reportpop .vf-rep-sent li", { hasText: "Your screenshot, 640 × 400" }).count()) === 1 && (await pia.inputValue("#vf-rep-ta")) === "");
@@ -84,11 +84,7 @@ async function main() {
     ok("  the sent list names all four", (await pia.locator(".vf-reportpop .vf-rep-sent li", { hasText: /^Your screenshot \d of 4, / }).count()) === 4);
     ok("  and at four the button goes, focus moving to the last chip", await until(pia, () => document.querySelector(".vf-reportpop .vf-rep-attach").hidden
       && document.activeElement === document.querySelector(".vf-reportpop .vf-attdraft .vf-ref:last-child .vf-ref-img")), await pia.evaluate(() => document.activeElement?.className));
-    await pia.evaluate(async () => {
-      const c = document.createElement("canvas"); c.width = 200; c.height = 100; c.getContext("2d").fillRect(0, 0, 200, 100);
-      const dt = new DataTransfer(); dt.items.add(new File([await new Promise(r => c.toBlob(r, "image/png"))], "fifth.png", { type: "image/png" }));
-      document.querySelector("#vf-rep-ta").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-    });
+    await pasteShot(200, 100, "fifth.png");
     ok("  a fifth pasted one is refused by name of the limit, the four kept", await until(pia, () => /at most 4 screenshots/.test(document.querySelector(".vf-reportpop .vf-rep-err")?.textContent || ""))
       && (await pia.locator(".vf-reportpop .vf-attdraft .vf-ref").count()) === 4);
 

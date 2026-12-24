@@ -1,17 +1,8 @@
-/**
- * Mux video player module.
- *
- * Reads the HLS source URL from a Mux player DOM element.
- * Simple DOM read — no network interception needed.
- */
-
 import { hasPlayerElement } from "../player-presence.js";
 
 /**
- * Get the HLS URL from a Mux player element's src property.
- *
  * @param {import('playwright').Page} page
- * @param {string} selector — CSS selector for the mux-player element
+ * @param {string} selector
  * @returns {Promise<string>}
  */
 export async function getHlsUrl(page, selector) {
@@ -27,10 +18,8 @@ export async function getHlsUrl(page, selector) {
 }
 
 /**
- * Check if a Mux player element exists on the page.
- *
  * @param {import('playwright').Page} page
- * @param {string} selector — CSS selector for the mux-player element
+ * @param {string} selector
  * @returns {Promise<boolean>}
  */
 export async function hasMuxPlayer(page, selector) {

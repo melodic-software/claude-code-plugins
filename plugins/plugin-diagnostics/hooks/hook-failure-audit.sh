@@ -28,7 +28,7 @@ START=${EPOCHREALTIME:-}
 hook::buffer_stdin_to INPUT '.transcript_path' '.session_id' || exit 0
 
 if ! command -v jq >/dev/null 2>&1; then
-  # shellcheck disable=SC2034 # the model text is filled and dropped: user only on Stop
+  # shellcheck disable=SC2034  # false-positive: the model text is filled and dropped: user only on Stop
   JQ_MODEL="" JQ_USER=""
   if hook::prereq_notice_to JQ_MODEL JQ_USER jq "$INPUT" --label plugin-diagnostics --no-path; then
     hook::emit_skip_notice Stop "" "$JQ_USER"
@@ -44,9 +44,6 @@ SESSION="${HOOK_JQ_FIELDS[1]}"
 SESSION_ID=""
 [[ "$SESSION" != "no-session" && "$SESSION" =~ ^[A-Za-z0-9._-]+$ ]] && SESSION_ID="$SESSION"
 SESSION="${SESSION//[^A-Za-z0-9_-]/-}"
-
-HAVE_MAPFILE=0
-((BASH_VERSINFO[0] >= 4)) && HAVE_MAPFILE=1
 
 MARKER_DIR=""
 CURSOR_FILE=""
@@ -102,15 +99,6 @@ TAIL_BYTES="${HOOK_FAILURE_AUDIT_TAIL_BYTES:-2000000}"
 
 NEEDLE='"hook_non_blocking_error"'
 RECORDS=""
-LINES=()
-N=0
-scan_lines() {
-  local i
-  for ((i = $1; i < N; i++)); do
-    [[ "${LINES[i]}" == *"$NEEDLE"* ]] && RECORDS+="${LINES[i]}"
-  done
-  RECORDS="${RECORDS%$'\n'}"
-}
 
 warm_read() {
   local LC_ALL=C window="" body complete line
@@ -152,54 +140,23 @@ if ((CURSOR == 0)); then
   if ((SIZE > TAIL_BYTES)); then
     RECORDS=$(tail -c "$TAIL_BYTES" -- "$TRANSCRIPT" 2>/dev/null | sed '1d' |
       grep -F "$NEEDLE")
-  elif ((HAVE_MAPFILE)); then
+  elif ((BASH_VERSINFO[0] >= 4)); then
+    LINES=()
     # slow-shape-ok: SIZE <= TAIL_BYTES on this branch, so the whole file is at most the cap
     mapfile LINES <"$TRANSCRIPT" 2>/dev/null
-    N=${#LINES[@]}
-    scan_lines 0
+    for ((i = 0; i < ${#LINES[@]}; i++)); do
+      [[ "${LINES[i]}" == *"$NEEDLE"* ]] && RECORDS+="${LINES[i]}"
+    done
+    RECORDS="${RECORDS%$'\n'}"
   else
     # slow-shape-ok: SIZE <= TAIL_BYTES on this branch, so the whole file is at most the cap
     { RECORDS=$(grep -F "$NEEDLE" -- "$TRANSCRIPT"); } 2>/dev/null
   fi
 fi
-LINES=()
 [[ -n "$RECORDS" ]] || dispose_and_exit
+[[ -r "$HOOK_DIR/hook-failure-summary.jq" ]] || exit 1
 SUMMARY=$(printf '%s' "$RECORDS" |
-  jq -cRs '
-    def stale:
-      ((.stderr // "") | sub("[\\r\\n]+$"; "")) as $e
-      | (.command // "") as $c
-      | if .exitCode != 127 or ($e | test(": line [0-9]+: ")) then false
-        else ([$e | capture("^(?:Failed with non-blocking status code: )?(?:bash|sh|/[^:\\n]*/(?:bash|sh)): (?<p>[^\\n]+): No such file or directory$")?
-               | .p | split("/") | last | split("\\") | last] | first) as $b
-          | if $b == null or $b == "" then false
-            elif ($c | test("\\$\\{CLAUDE_PLUGIN_ROOT\\}|\\.(sh|bash|mjs|cjs|js|py|ps1)\\b")) # portability-ok: jq Oniguruma regex, not GNU grep or sed
-            then ($c | [splits("[\\s\"'"'"'/\\\\]+")] | any(. == $b)) # portability-ok: jq Oniguruma regex, not GNU grep or sed
-            else true end
-        end;
-    [
-      split("\n")[] | fromjson?
-      | select(.type? == "attachment") | .attachment
-      | select(.type? == "hook_non_blocking_error")
-      | {hookName: (.hookName // "unknown"),
-         command: ((.command // "") | .[0:120]),
-         exitCode: (.exitCode // null),
-         class: (if ((.stderr // "")
-                     | test("execvpe|execve\\(|exec format error|executing hook command: Executable not found in \\$PATH"; "i"))
-                 then "launch"
-                 elif stale then "stale"
-                 elif (.exitCode == 126 or .exitCode == 127) then "ambiguous"
-                 else "completed" end),
-         stderr: ((.stderr // "") | .[0:160])}
-    ]
-    | group_by(.hookName + "	" + .command)
-    | map({hookName: .[0].hookName, command: .[0].command,
-           count: length,
-           launchCount: (map(select(.class == "launch")) | length),
-           staleCount: (map(select(.class == "stale")) | length),
-           ambiguousCount: (map(select(.class == "ambiguous")) | length),
-           completedCount: (map(select(.class == "completed")) | length),
-           exitCode: last.exitCode, stderr: last.stderr})' 2>/dev/null)
+  jq -cRs -f "$HOOK_DIR/hook-failure-summary.jq" 2>/dev/null)
 [[ -n "$SUMMARY" ]] || exit 0
 [[ "$SUMMARY" != "[]" ]] || dispose_and_exit
 
@@ -215,8 +172,6 @@ NEW=$(jq -cn --argjson summary "$SUMMARY" --arg warned "$WARNED" '
   | [$summary[] | select((.hookName + "	" + .command) as $k | $seen | index($k) | not)]')
 [[ -n "$NEW" ]] || exit 0
 [[ "$NEW" != "[]" ]] || dispose_and_exit
-
-TOTAL=$(jq -rn --argjson new "$NEW" '[$new[].count] | add')
 
 NO_STDERR_PLACEHOLDER='Failed with non-blocking status code: No stderr output'
 
@@ -236,8 +191,9 @@ DETAIL=$(jq -rn --argjson new "$NEW" --arg ph "$NO_STDERR_PLACEHOLDER" '
     "\(.hookName) [\(.command)] (\(.count)x; \($kind); exit \($ec); last stderr: \($err))"
   ] | join("; ")')
 
-read -r HAS_LAUNCH HAS_AMBIGUOUS HAS_COMPLETED HAS_STALE < <(jq -rn --argjson new "$NEW" '
-  [([$new[] | .launchCount > 0]    | any),
+read -r TOTAL HAS_LAUNCH HAS_AMBIGUOUS HAS_COMPLETED HAS_STALE < <(jq -rn --argjson new "$NEW" '
+  [([$new[].count]                 | add),
+   ([$new[] | .launchCount > 0]    | any),
    ([$new[] | .ambiguousCount > 0] | any),
    ([$new[] | .completedCount > 0] | any),
    ([$new[] | .staleCount > 0]     | any)] | @tsv')

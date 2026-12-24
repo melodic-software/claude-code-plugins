@@ -1,9 +1,6 @@
-"""Review-lane evidence binding and main-review collection for unattended merges."""
-
 from __future__ import annotations
 
 import importlib
-import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import KW_ONLY, dataclass
@@ -43,25 +40,10 @@ class _LaneEvidenceRequest:
 def lane_evidence(
     *args: Any, **kwargs: Any
 ) -> tuple[tuple[LaneEvidence, ...], list[dict[str, Any]]]:
-    """Each lane's evidence for the pull request's head, and its comments.
-    `changed_paths` is `bind()`'s: None when the changed files are unproven.
-
-    The human test bound into `bind()` is the merge policy's, and it also
-    returns False for the pull request's author and every head pusher (commit
-    authors and committers, force-push actors): none of them may resolve a
-    finding away. A commit with no linked author or committer, or a head with
-    more commits than the list returns, raises `HeadPusherUnproven`. A retargeted base unbinds every lane.
-
-    The timeline, the comments and the lane runs are read under the verdict
-    reader's token when one is set, keeping them off the lane App's quota;
-    every read here is a GET. A refused read, a rate limit included, raises
-    and is never made again with the lane token: GitHub's Terms of Service
-    bar sharing tokens to exceed its rate limits, so the candidate holds."""
     req = _LaneEvidenceRequest(*args, **kwargs)
     bm = _bm()
     head = json_object(req.pr.get("head"))
-    token = os.environ.get(bm.verify_evidence.TOKEN_ENV)
-    read_env = {"GH_TOKEN": token} if token else None
+    read_env = bm._verdict_read_env()
     timeline = bm.fetch_paginated_api(
         f"repos/{req.repo}/issues/{req.number}/timeline?per_page=100",
         f"#{req.number} timeline",
@@ -182,10 +164,6 @@ _lane_evidence = lane_evidence
 
 
 def _retargeted_at(timeline: Sequence[Mapping[str, Any]]) -> str | None:
-    """The `created_at` of the newest base change, by a person or by GitHub when
-    the base branch was deleted, or None when the pull request was never
-    retargeted. An event without a readable time gives "", which `bind()` reads
-    as unbound evidence."""
     times = [
         e.get("created_at")
         for e in timeline

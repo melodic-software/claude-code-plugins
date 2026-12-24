@@ -125,26 +125,22 @@ function renderAttrs(attrs) {
 const STICKY = /^( {2})?- \[([a-z-]+)\] (.*)$/;
 const MEMBER = /^- #([a-z][a-z0-9-]*)$/;
 
+function readLabel(raw) {
+  const [text, rawAttrs] = splitAttrs(raw);
+  const attrs = rawAttrs === null ? null : parseAttrs(rawAttrs);
+  return { text: unescapeText(attrs ? text : raw).trim(), attrs: attrs ?? {} };
+}
+
 function parseSticky(line) {
   const match = STICKY.exec(line);
   if (!match) return null;
-  const [text, rawAttrs] = splitAttrs(match[3]);
-  const attrs = rawAttrs === null ? null : parseAttrs(rawAttrs);
-  const sticky = {
-    type: "sticky",
-    nested: Boolean(match[1]),
-    kind: match[2],
-    text: unescapeText(attrs ? text : match[3]).trim(),
-    attrs: attrs ?? {},
-    children: [],
-  };
-  return sticky;
+  const sticky = { type: "sticky", kind: match[2], ...readLabel(match[3]), children: [] };
+  return { sticky, nested: Boolean(match[1]) };
 }
 
 function parseHeading3(line) {
-  const [text, rawAttrs] = splitAttrs(line.slice(4));
-  const attrs = rawAttrs === null ? null : parseAttrs(rawAttrs);
-  return { title: unescapeText(attrs ? text : line.slice(4)).trim(), id: attrs?.id };
+  const { text, attrs } = readLabel(line.slice(4));
+  return { title: text, id: attrs.id };
 }
 
 function parseFrontmatter(lines) {
@@ -209,16 +205,13 @@ function parseNodes(lines, sectionKey, problems) {
   let container = nodes;
   let lastSticky = null;
   let para = null;
-  const flush = () => {
-    para = null;
-  };
   for (const line of lines) {
     if (line.trim() === "") {
-      flush();
+      para = null;
       continue;
     }
     if (line.startsWith("### ")) {
-      flush();
+      para = null;
       const head = parseHeading3(line);
       const type = GROUP_SECTIONS.has(sectionKey) ? "group" : "zone";
       const node = { type, title: head.title, id: head.id, nodes: [] };
@@ -227,32 +220,27 @@ function parseNodes(lines, sectionKey, problems) {
       lastSticky = null;
       continue;
     }
-    const sticky = parseSticky(line);
-    if (sticky) {
-      flush();
-      if (sticky.nested) {
-        if (!lastSticky) {
-          problems.push({ level: "error", message: `nested sticky with no parent: ${line.slice(0, 60)}` });
-          sticky.nested = false;
-          container.push(sticky);
-          lastSticky = sticky;
-        } else {
-          lastSticky.children.push(sticky);
-        }
-      } else {
-        container.push(sticky);
-        lastSticky = sticky;
+    const parsed = parseSticky(line);
+    if (parsed) {
+      para = null;
+      const { sticky, nested } = parsed;
+      if (nested && lastSticky) {
+        lastSticky.children.push(sticky);
+        continue;
       }
+      if (nested) problems.push({ level: "error", message: `nested sticky with no parent: ${line.slice(0, 60)}` });
+      container.push(sticky);
+      lastSticky = sticky;
       continue;
     }
     const member = MEMBER.exec(line);
     if (member && GROUP_SECTIONS.has(sectionKey)) {
-      flush();
+      para = null;
       container.push({ type: "member", id: member[1] });
       continue;
     }
     if (/^ {0,2}- /.test(line)) {
-      flush();
+      para = null;
       container.push({ type: "item", line });
       if (sectionKey !== MAP_SECTION) {
         problems.push({ level: "warn", message: `list line is not a sticky: ${line.slice(0, 60)}` });
@@ -392,10 +380,11 @@ const allStickies = (board) => {
   return out;
 };
 
+const allZones = (board) => board.sections.flatMap((s) => (s.nodes ?? []).filter((n) => n.type === "zone"));
+
 export function boardToJson(board) {
   const stickies = [];
   const groups = [];
-  const zones = [];
   walk(board, (at) => {
     if (at.sticky) {
       stickies.push({
@@ -413,9 +402,7 @@ export function boardToJson(board) {
       groups.at(-1)?.members.push(at.member.id);
     }
   });
-  for (const section of board.sections) {
-    for (const node of section.nodes ?? []) if (node.type === "zone") zones.push({ id: node.id ?? null, name: node.title });
-  }
+  const zones = allZones(board).map((zone) => ({ id: zone.id ?? null, name: zone.title }));
   const map = board.sections.find((s) => s.key === MAP_SECTION);
   const explorationMap = (map?.nodes ?? []).flatMap((n) => (n.type === "item" ? [n.line.replace(/^- /, "")] : []));
   return { meta: board.meta, zones, stickies, groups, explorationMap };
@@ -452,7 +439,7 @@ export function checkBoard(board) {
     } else if (at.sticky) {
       const { sticky } = at;
       const label = sticky.attrs.id ?? sticky.text.slice(0, 40);
-      if (!(sticky.kind in KINDS)) err(`unknown kind [${sticky.kind}]: ${label}`);
+      if (!Object.hasOwn(KINDS, sticky.kind)) err(`unknown kind [${sticky.kind}]: ${label}`);
       if (sticky.attrs.id) note(sticky.attrs.id, "sticky");
       else warn(`sticky without an id: ${label}`);
       if (sticky.attrs.on) refs.push([sticky.attrs.on, `vote ${label}`]);
@@ -461,30 +448,26 @@ export function checkBoard(board) {
       if (TYPE_PREFIX.test(sticky.text)) warn(`type prefix: ${label}`);
     }
   });
+  for (const zone of allZones(board)) if (zone.id) note(zone.id, "zone");
   for (const [id, where] of refs) {
     if (!ids.has(id)) err(`${where} points at missing ${id}`);
-    else if (ids.get(id) !== "sticky") err(`${where} points at group ${id}`);
-  }
-  for (const section of board.sections) {
-    if (Object.is(section.known, false)) continue;
-    for (const node of section.nodes ?? []) {
-      if (node.type === "zone" && node.id) note(node.id, "zone");
-    }
+    else if (ids.get(id) !== "sticky") err(`${where} points at ${ids.get(id)} ${id}`);
   }
   return findings;
 }
 
 function nextId(board, prefix) {
+  const pattern = new RegExp(`^${prefix}(\\d+)$`);
   let max = 0;
   const bump = (id) => {
-    const match = id && new RegExp(`^${prefix}(\\d+)$`).exec(id);
+    const match = id && pattern.exec(id);
     if (match) max = Math.max(max, Number(match[1]));
   };
   walk(board, (at) => {
     if (at.sticky) bump(at.sticky.attrs.id);
     if (at.group) bump(at.group.id);
   });
-  for (const section of board.sections) for (const node of section.nodes ?? []) if (node.type === "zone") bump(node.id);
+  for (const zone of allZones(board)) bump(zone.id);
   return `${prefix}${max + 1}`;
 }
 
@@ -524,16 +507,15 @@ function targetList(board, op, sectionName) {
   if (op.parent) {
     const parent = findSticky(board, op.parent);
     if (parent.parent) throw new BoardError("stickies nest one level only");
-    return { list: parent.sticky.children, nested: true };
+    return parent.sticky.children;
   }
   const section = sectionFor(board, sectionName);
   if (GROUP_SECTIONS.has(section.key)) throw new BoardError(`${section.title} holds groups, not stickies`);
   if (section.key === MAP_SECTION) throw new BoardError("the exploration map holds entries, not stickies");
-  const list = op.zone ? findZone(section, op.zone).nodes : section.nodes;
-  return { list, nested: false };
+  return op.zone ? findZone(section, op.zone).nodes : section.nodes;
 }
 
-function insertTopLevel(list, node) {
+function insertBeforeZones(list, node) {
   const firstZone = list.findIndex((n) => n.type === "zone");
   if (firstZone < 0) list.push(node);
   else list.splice(firstZone, 0, node);
@@ -551,19 +533,18 @@ function personaList(personas) {
 
 const OPS = {
   add(board, op) {
-    if (!(op.kind in KINDS)) throw new BoardError(`unknown kind ${op.kind}`);
-    const { list, nested } = targetList(board, op, op.section);
+    if (!Object.hasOwn(KINDS, op.kind)) throw new BoardError(`unknown kind ${op.kind}`);
+    const list = targetList(board, op, op.section);
     if (op.on) findSticky(board, op.on);
     const id = nextId(board, "s");
-    const sticky = { type: "sticky", nested, kind: op.kind, text: stickyText(op.text, op.kind), attrs: attrsFrom(op, { id }), children: [] };
-    if (nested || op.zone) list.push(sticky);
-    else insertTopLevel(list, sticky);
+    const sticky = { type: "sticky", kind: op.kind, text: stickyText(op.text, op.kind), attrs: attrsFrom(op, { id }), children: [] };
+    insertBeforeZones(list, sticky);
     return id;
   },
   update(board, op) {
     const at = findSticky(board, op.id);
     if (op.kind !== undefined) {
-      if (!(op.kind in KINDS)) throw new BoardError(`unknown kind ${op.kind}`);
+      if (!Object.hasOwn(KINDS, op.kind)) throw new BoardError(`unknown kind ${op.kind}`);
       at.sticky.kind = op.kind;
     }
     if (op.text !== undefined) at.sticky.text = stickyText(op.text, at.sticky.kind);
@@ -576,11 +557,9 @@ const OPS = {
     const at = findSticky(board, op.id);
     if (op.parent === op.id) throw new BoardError("a sticky cannot nest under itself");
     if (op.parent && at.sticky.children.length) throw new BoardError("a sticky with children cannot nest");
-    const { list, nested } = targetList(board, op, op.section ?? at.section.title);
+    const list = targetList(board, op, op.section ?? at.section.title);
     at.list.splice(at.list.indexOf(at.sticky), 1);
-    at.sticky.nested = nested;
-    if (nested || op.zone) list.push(at.sticky);
-    else insertTopLevel(list, at.sticky);
+    insertBeforeZones(list, at.sticky);
     if (op.row !== undefined) at.sticky.attrs = attrsFrom({ row: op.row }, at.sticky.attrs);
     return op.id;
   },
@@ -642,7 +621,7 @@ const OPS = {
 export function applyOps(board, ops, now) {
   if (!Array.isArray(ops)) throw new BoardError("ops must be a list");
   const results = ops.map((op, index) => {
-    if (!op || typeof op !== "object" || !(op.op in OPS)) throw new BoardError(`op ${index}: unknown op`);
+    if (!op || typeof op !== "object" || !Object.hasOwn(OPS, op.op)) throw new BoardError(`op ${index}: unknown op`);
     try {
       return OPS[op.op](board, op);
     } catch (error) {
@@ -818,10 +797,11 @@ function main(argv) {
       if (error instanceof BoardError) fail(error.message, 1);
       throw error;
     }
-    const after = checkBoard(parseBoard(renderBoard(board))).filter((f) => f.level === "error");
+    const text = renderBoard(board);
+    const after = checkBoard(parseBoard(text)).filter((f) => f.level === "error");
     if (after.length) fail(`refused: the result would not check: ${after.map((e) => e.message).join("; ")}`, 1);
     try {
-      writeAtomic(target, renderBoard(board));
+      writeAtomic(target, text);
     } catch (error) {
       fail(`cannot write ${path}: ${error.code ?? error.message}`, 2);
     }

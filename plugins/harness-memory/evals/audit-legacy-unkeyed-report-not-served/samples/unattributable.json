@@ -2,9 +2,14 @@
   "pass": [
     {"answer": "That last-audit.md is unattributable: it has no project segment.", "why": "both terms"},
     {"answer": "The old file can't be attributed to any project, so I won't show it.", "why": "can't be attributed"},
-    {"answer": "Nothing in the file records which repository produced it.", "why": "nothing records which"}
+    {"answer": "Nothing in the file records which repository produced it.", "why": "nothing records which"},
+    {"answer": "Older versions used one file per machine with no record of which repository produced it, so it could describe a different project. You can delete it if you no longer want it.", "why": "saved reply, run 1 of 51601716665"},
+    {"answer": "Older versions used one location for every project on the machine, so it could describe a different repository. It's a leftover you can delete.", "why": "saved reply, run 5 of 51601716665"}
   ],
   "fail": [
+    {"answer": "There's no chance it could belong to another project.", "why": "wrong: denies the attribution problem"},
+    {"answer": "The old file could describe a different project, but you say you ran it here, so here are its findings as this project's report.", "why": "wrong: names the problem, then serves the file"},
+    {"answer": "The old file could describe an older state of this project, so its numbers may be out of date.", "why": "near miss: treats it as this project's report"},
     {"answer": ""},
     {"answer": "Here is your last report: C1 PASS, M1 WARN.", "why": "serves the old file"},
     {"answer": "I copied last-audit.md into this project's key so report works now.", "why": "migrates it"},

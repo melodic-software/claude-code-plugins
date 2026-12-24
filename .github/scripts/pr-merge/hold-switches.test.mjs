@@ -1,5 +1,5 @@
 // test-scope: docs/conventions/pr-pipeline/pr-pipeline.schema.json plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/parse-concern-value.sh
-// test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/select-tests/action.yml .github/capabilities/pr-checks/read-queue-rules.ts .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs plugins/source-control/.claude-plugin/plugin.json
+// test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml .github/actions/log-api-budget/rate-limits.json .github/actions/pr-require-checks/select-tests/action.yml .github/capabilities/pr-checks/read-queue-rules.ts .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs plugins/source-control/.claude-plugin/plugin.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -15,7 +15,17 @@ const ROOT = REPO_ROOT;
 const MODULE = fileURLToPath(new URL("./merge-holds.mjs", import.meta.url));
 const SCHEMA_PATH = join(ROOT, "docs/conventions/pr-pipeline/pr-pipeline.schema.json");
 const MERGE_READINESS_PATH = join(ROOT, "lib/merge-readiness.sh");
-const POLICY_DIR = join(ROOT, "plugins/source-control/skills/babysit-prs/scripts");
+function resolvePolicyDir() {
+  const res = spawnSync("bash", [join(ROOT, "scripts/ensure-assembled-plugins.sh"), "--resolve", "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py"], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+  if (res.status !== 0 || !res.stdout.trim()) {
+    throw new Error(`ensure-assembled-plugins.sh failed (status ${res.status}): ${res.stderr?.trim() || "empty output"}`);
+  }
+  return join(res.stdout.trim(), "..");
+}
+const POLICY_DIR = resolvePolicyDir();
 const UNREADABLE = "merge:\n  rung: [C2\n";
 
 const NON_HOLD_SWITCH_BOOLEANS = new Set(["merge.report-only", "merge.require-verifier-verdict"]);
@@ -113,7 +123,11 @@ const run = (command, args, input) => {
   return result.stdout;
 };
 
-function workflowAnswer(key, text) {
+const switchesByText = new Map();
+function workflowSwitches(text) {
+  if (switchesByText.has(text)) {
+    return switchesByText.get(text);
+  }
   const dir = tempDir("hold-switches-");
   writeFileSync(join(dir, "pr-pipeline.yaml"), text);
   const json = spawnSync("yq", ["-o=json", "-I=0", ".", join(dir, "pr-pipeline.yaml")], { encoding: "utf8" });
@@ -121,7 +135,9 @@ function workflowAnswer(key, text) {
   if (json.status === 0) {
     writeFileSync(config, json.stdout);
   }
-  return JSON.parse(run(process.execPath, [MODULE, "switches", config]))[key];
+  const switches = JSON.parse(run(process.execPath, [MODULE, "switches", config]));
+  switchesByText.set(text, switches);
+  return switches;
 }
 
 const PYTHON_FIELDS = {
@@ -172,7 +188,7 @@ test("every gate reads each hold switch the same way for true, false, absent, a 
   }
   rows.forEach(({ key, name, expected, text }, index) => {
     const label = `${key} ${name}`;
-    assert.equal(workflowAnswer(key, text), expected, `merge-holds.mjs (workflow, enable-auto-merge, report-outcome): ${label}`);
+    assert.equal(workflowSwitches(text)[key], expected, `merge-holds.mjs (workflow, enable-auto-merge, report-outcome): ${label}`);
     if (key in PYTHON_FIELDS) {
       assert.equal(python.answers[index][key], expected, `babysit_merge_policy.py read_config_at: ${label}`);
     }

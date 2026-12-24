@@ -91,7 +91,7 @@ The litter is the cheap part. Whatever wrote it wrote to a path it did not
 intend, so any run that produced it may have measured something other than what
 it claims. Re-check the run's results before trusting them, then:
 
-  * fix the emitter - see docs/contracts/windows-path-emit/README.md, and
+  * fix the emitter - see lib/references/windows-path-emit.md, and
     scripts/emit-windows-path.sh for the conversion itself;
   * check for a registered git worktree before removing anything. A phantom
     tree can contain one: a `git worktree add` given an unconverted path

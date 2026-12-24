@@ -1,9 +1,3 @@
-"""Palette presets, project palette files, and nearest-color snapping.
-
-Standard library only. `render.py` resolves a spec's `palette` string through
-`prepare_spec` and exposes snapping as `render.py --snap`.
-"""
-
 from __future__ import annotations
 
 import json
@@ -44,7 +38,6 @@ def list_presets():
 
 
 def load_palette_document(data, source_name):
-    """A preset or project file: {"colors": [{"key": optional, "hex": "#rrggbb"}, ...]}."""
     colors = data.get("colors") if isinstance(data, dict) else None
     if not isinstance(colors, list) or not colors:
         raise ValueError(f"palette {source_name} needs a non-empty 'colors' list")
@@ -83,7 +76,6 @@ def load_palette_document(data, source_name):
 
 
 def resolve_palette(value, base_dir):
-    """Object, preset name, palette-file path, or inline JSON object text."""
     if isinstance(value, dict):
         return value
     if not isinstance(value, str) or not value.strip():
@@ -104,12 +96,12 @@ def resolve_palette(value, base_dir):
     pathish = "/" in text or "\\" in text or text.endswith(".json")
     if not pathish:
         presets = list_presets()
-        path = preset_dir() / f"{text}.json"
-        if text not in presets or not path.is_file():
+        if text not in presets:
             raise ValueError(
                 f"unknown palette preset {text!r}; available: {', '.join(presets)}"
             )
-        return load_palette_document(json.loads(path.read_text()), text)
+        preset = preset_dir() / f"{text}.json"
+        return load_palette_document(json.loads(preset.read_text()), text)
     path = pathlib.Path(text)
     if not path.is_absolute():
         path = pathlib.Path(base_dir) / path
@@ -123,7 +115,6 @@ def resolve_palette(value, base_dir):
 
 
 def prepare_spec(spec, spec_path=None):
-    """Return spec with a string `palette` replaced by its color object."""
     palette = spec.get("palette")
     if isinstance(palette, dict):
         return spec
@@ -203,14 +194,14 @@ def _unfilter_png_row(
 ) -> bytearray:
     if filter_type > 4:
         raise ValueError(f"PNG filter type {filter_type} is not supported")
+    if filter_type == 0:
+        return bytearray(scan)
     recon = bytearray(len(scan))
     for i, sample in enumerate(scan):
         left = recon[i - bpp] if i >= bpp else 0
         up = previous[i]
         up_left = previous[i - bpp] if i >= bpp else 0
-        if filter_type == 0:
-            value = sample
-        elif filter_type == 1:
+        if filter_type == 1:
             value = sample + left
         elif filter_type == 2:
             value = sample + up
@@ -223,7 +214,6 @@ def _unfilter_png_row(
 
 
 def read_png(path: str | pathlib.Path) -> tuple[int, int, list[list[tuple[int, ...]]]]:
-    """8-bit non-interlaced RGB or RGBA PNG. Returns (width, height, rgba rows)."""
     data = pathlib.Path(path).read_bytes()
     if not data.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError(f"{path} is not a PNG")
@@ -262,13 +252,11 @@ def read_png(path: str | pathlib.Path) -> tuple[int, int, list[list[tuple[int, .
 
 
 def palette_colors(palette):
-    """(keys, [(r, g, b), ...]) in palette order."""
     keys = list(palette)
     return keys, [hex_rgb(palette[key]) for key in keys]
 
 
 def nearest_index(red, green, blue, colors):
-    """Squared Euclidean distance in 8-bit sRGB. Ties take the earlier color."""
     best_i = 0
     best_d = None
     for i, (cr, cg, cb) in enumerate(colors):
@@ -285,8 +273,8 @@ def dither_offset(x, y):
 
 
 def snap_rgba(rows, colors, dither=False):
-    """Map RGBA rows onto `colors`. Alpha below 128 becomes (0, 0, 0, 0); the rest are opaque."""
     snapped = []
+    nearest = {}
     for y, row in enumerate(rows):
         out = []
         for x, (red, green, blue, alpha) in enumerate(row):
@@ -298,14 +286,15 @@ def snap_rgba(rows, colors, dither=False):
                 red, green, blue = (
                     min(255, max(0, channel + offset)) for channel in (red, green, blue)
                 )
-            cr, cg, cb = colors[nearest_index(red, green, blue, colors)]
-            out.append((cr, cg, cb, 255))
+            rgb = (red, green, blue)
+            if rgb not in nearest:
+                nearest[rgb] = (*colors[nearest_index(*rgb, colors)], 255)
+            out.append(nearest[rgb])
         snapped.append(out)
     return snapped
 
 
 def snap_frame_rows(rows, palette, dither=False):
-    """One spec frame: strings of palette keys, '.' where the pixel is transparent."""
     keys, colors = palette_colors(palette)
     by_rgb = {}
     for key, rgb in zip(keys, colors, strict=True):

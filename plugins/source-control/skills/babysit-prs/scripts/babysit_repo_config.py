@@ -1,27 +1,8 @@
 #!/usr/bin/env python3
-"""Per-target-repository resolution of the babysit repository-policy keys.
-
-Seven keys (`POLICY_KEYS`) are read from the TARGET repository's tracked
-`docs/conventions/source-control.yaml` on its default branch, through the
-contents API with no `ref`, so neither the launching checkout's working tree nor
-a personal layer (user-global, personal override) can supply a value. A YAML the
-shared reader rejects is an error. The retired `.claude/source-control.md` is
-not read. The operator's `userConfig` value is the deprecated fallback, merged
-per key by the modes `merge_repo_config` documents. The review bot logins,
-settle minutes and trigger phrase stay `userConfig`-only: a repository
-declaration of any of them is ignored. The fetch and the merge are separate so
-the merge is unit-testable without a network seam.
-
-Four babysit-loop keys (`LOOP_KEYS`) resolve here too, from the same file. Any
-`babysit_loop_*` key in it counts as tracked adoption. `loop-keys OWNER/REPO`
-prints the four with the layer that supplied each value.
-"""
-
 from __future__ import annotations
 
 import argparse
 import base64
-import binascii
 import json
 import re
 import subprocess
@@ -59,6 +40,7 @@ KEYS = (
     SKIP_DOWNGRADE,
     *OVERRIDE_KEYS,
 )
+USER_CONFIG_ONLY_KEYS = (REVIEW_BOTS, REVIEW_SETTLE, TRIGGER_PHRASE)
 POLICY_KEYS = (*UNION_KEYS, SKIP_DOWNGRADE, *OVERRIDE_KEYS)
 MERGE_METHODS = ("squash", "merge", "rebase")
 
@@ -98,11 +80,10 @@ DEFAULT_LAYER = "default"
 
 GhRunner = Callable[[list[str]], subprocess.CompletedProcess[str]]
 RepoLayer = dict[str, str | frozenset[str]]
-YamlReader = Callable[[str, list[tuple[str, bool]]], dict[str, list[str]] | None]
 
 
 class RepoConfigError(RuntimeError):
-    """The repository layer could not be read or parsed; callers fail closed."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -129,22 +110,64 @@ def _split_list(lines: list[str]) -> frozenset[str]:
     return frozenset(item for item in items if item)
 
 
-def _yaml_writes(text: str, key: str) -> bool:
+def yaml_writes(text: str, key: str) -> bool:
     return re.search(rf"^{key}[ \t]*:", text, re.M) is not None
 
 
-def parse_yaml_policy(text: str, yaml_values: YamlReader | None = None) -> RepoLayer:
-    """The `POLICY_KEYS` values a team YAML carries; a key it lacks is absent.
+def fix_text(
+    found: str,
+    fix: str,
+    not_a_fix: str = "removing the setting",
+    path: str = YAML_CONFIG_PATH,
+    then: str = "",
+) -> str:
+    return (
+        f"{found}. To fix it, {fix} in {path} on the default branch{then}. "
+        f"Not a fix: {not_a_fix}."
+    )
 
-    The list keys are YAML sequences and the others scalars. A document the
-    shared reader rejects, a list key with no items, a scalar key with no
-    scalar value, or a merge method outside `MERGE_METHODS` raises
-    `RepoConfigError`.
-    """
-    yaml_values = yaml_values or _policy_yaml_values
-    found = yaml_values(text, [(key, key in LIST_KEYS) for key in POLICY_KEYS])
+
+SUBSET_FIX = (
+    "write each key once, in block style, with values on one line and no "
+    "{...}, anchor, tag, tab indentation, control character or `---`,"
+)
+
+
+def subset_text(
+    refused: str,
+    effect: str = "",
+    not_a_fix: str = "removing a setting",
+    then: str = "",
+    path: str = YAML_CONFIG_PATH,
+) -> str:
+    return fix_text(
+        f"{path} is not in the YAML subset that is read here ({refused}){effect}",
+        SUBSET_FIX,
+        not_a_fix,
+        path,
+        then,
+    )
+
+
+def scalar_text(key: str) -> str:
+    return fix_text(
+        f"{key} is not a scalar value", f"write one value on the line of {key}"
+    )
+
+
+def choice_text(key: str, value: str, allowed: tuple[str, ...]) -> str:
+    return fix_text(
+        f"{key} {value!r} is not one of {allowed}",
+        f"write one of those values for {key}",
+        "removing the setting, or a value picked to pass one change",
+    )
+
+
+def parse_yaml_policy(text: str) -> RepoLayer:
+    keys = [(key, key in LIST_KEYS) for key in POLICY_KEYS]
+    found = _policy_yaml_values(text, keys)
     if found is None:
-        raise RepoConfigError("the shared YAML reader rejects it")
+        raise RepoConfigError(subset_text(_shared_yaml_refusal(text, keys)))
     layer: RepoLayer = {}
     for key in POLICY_KEYS:
         items = [item.strip() for item in found.get(key) or [] if item.strip()]
@@ -153,13 +176,19 @@ def parse_yaml_policy(text: str, yaml_values: YamlReader | None = None) -> RepoL
             layer[key] = normalize_login_set(values) if key in LOGIN_KEYS else values
         elif items:
             layer[key] = items[0]
-        if not layer.get(key) and _yaml_writes(text, key):
-            shape = "a list" if key in LIST_KEYS else "a scalar value"
-            raise RepoConfigError(f"{key} is not {shape}")
+        if not layer.get(key) and yaml_writes(text, key):
+            raise RepoConfigError(
+                fix_text(
+                    f"{key} is not a list with an item",
+                    f"write {key} with one `- ` item on each line below it",
+                )
+                if key in LIST_KEYS
+                else scalar_text(key)
+            )
     method = layer.get("babysit_merge_method")
     if method is not None and method not in MERGE_METHODS:
         raise RepoConfigError(
-            f"babysit_merge_method {method!r} is not one of {MERGE_METHODS}"
+            choice_text("babysit_merge_method", str(method), MERGE_METHODS)
         )
     return layer
 
@@ -182,31 +211,6 @@ def _repo_scalar(repo: RepoLayer, key: str) -> str | None:
 def merge_repo_config(
     repo: RepoLayer, raw_fallback: Mapping[str, str | None]
 ) -> EffectiveConfig:
-    """Merge a parsed repository layer with the deprecated `userConfig` values.
-
-    `raw_fallback` maps each key to its raw `userConfig` (CLI flag) string; a
-    missing, None, or blank value is unset. Modes:
-
-    - Hold lists (`UNION_KEYS`): add-only union, so neither side drops an entry.
-    - Review pair (`babysit_review_bot_logins` + `babysit_review_settle_minutes`):
-      `userConfig`-only. The merge gate clears the settle hold when ANY listed
-      reviewer has reviewed the head, so a repository-writable reviewer list
-      could clear the hold before the operator's reviewer ran, and replacing the
-      operator's list could swap that reviewer out. Neither is decided here, so a
-      repository declaration of either key is ignored with a note and the
-      `userConfig` pair passes through unchanged.
-    - `babysit_review_trigger_phrase`: `userConfig`-only. The phrase is the text
-      the operator's account posts, and a repository must not choose it, so a
-      repository declaration is ignored with a note and the `userConfig` value
-      is used.
-    - `babysit_skip_downgrade_logins`: remove-only. When the repository declares
-      the key, the effective set is the `userConfig` set intersected with it; a
-      repository can never add a login. The `userConfig` value stays the key's
-      only additive source, so its use is not deprecated and raises no note.
-    - `OVERRIDE_KEYS` (merge method, review gate and CI gateway contexts): the
-      repository default-branch value wins; `userConfig` applies only when the
-      repository declares none.
-    """
     fallback = {k: v for k, v in raw_fallback.items() if v and v.strip()}
     used: set[str] = set()
     notes: list[str] = []
@@ -262,11 +266,6 @@ def merge_repo_config(
 
 
 def fallback_from_args(args: object) -> dict[str, str | None]:
-    """The `userConfig` fallback mapping from a parsed CLI namespace.
-
-    A flag the calling script does not define reads as unset, and so does a merge
-    method of `auto`, the picker's name for repo convention then squash.
-    """
     fallback = {key: getattr(args, dest, None) for key, dest in FLAG_DESTS.items()}
     if fallback["babysit_merge_method"] == "auto":
         fallback["babysit_merge_method"] = None
@@ -283,14 +282,6 @@ def _contents_readable(gh_runner: GhRunner, owner: str, name: str) -> bool:
 def _fetch_file(
     owner_repo: str, path: str, gh_runner: GhRunner | None = None
 ) -> str | None:
-    """`path`'s text on the default branch, or None when the file is absent.
-
-    A 404 that `gh` itself reported means "no file" only when the repository's
-    root listing is readable: GitHub answers 404 for an existing private
-    resource the token cannot read, so an unreadable root is a hidden file and
-    raises. Every other failure (another status, no status, a timeout, a
-    missing gh, an unexpected payload) raises `RepoConfigError`.
-    """
     gh_runner = gh_runner or gh_capture
     owner, _, name = owner_repo.partition("/")
     if not is_owner_repo_pair(owner, name):
@@ -321,28 +312,23 @@ def _fetch_file(
         ):
             raise ValueError("response is not a base64 file payload")
         return base64.b64decode(str(payload["content"])).decode("utf-8")
-    except (ValueError, binascii.Error) as exc:
+    except ValueError as exc:
         raise RepoConfigError(f"{owner_repo}: {path} unreadable: {exc}") from exc
 
 
 def fetch_repo_config(
     owner_repo: str,
     gh_runner: GhRunner | None = None,
-    yaml_values: YamlReader | None = None,
 ) -> RepoLayer:
-    """The `POLICY_KEYS` values `YAML_CONFIG_PATH` carries on the default
-    branch; empty when the file is absent.
-
-    The fetch contract is `_fetch_file`'s. A YAML `parse_yaml_policy` refuses
-    raises `RepoConfigError`.
-    """
     yaml_text = _fetch_file(owner_repo, YAML_CONFIG_PATH, gh_runner)
     if yaml_text is None:
         return {}
     try:
-        return parse_yaml_policy(yaml_text, yaml_values)
+        layer = parse_yaml_policy(yaml_text)
     except RepoConfigError as exc:
-        raise RepoConfigError(f"{owner_repo}: {YAML_CONFIG_PATH}: {exc}") from exc
+        raise RepoConfigError(f"{owner_repo}: {exc}") from exc
+    ignored = (key for key in USER_CONFIG_ONLY_KEYS if yaml_writes(yaml_text, key))
+    return {**layer, **dict.fromkeys(ignored, "")}
 
 
 _cache: dict[str, RepoLayer | RepoConfigError] = {}
@@ -364,20 +350,11 @@ def resolve(
     owner_repo: str,
     fallback: Mapping[str, str | None],
     gh_runner: GhRunner | None = None,
-    yaml_values: YamlReader | None = None,
 ) -> EffectiveConfig:
-    """Effective policy for one target repository; raises `RepoConfigError`.
-
-    The fetched layer, or its error, is cached per repository for the process,
-    so one run sees one view of each repository. A deprecation note naming the
-    repository key is printed once per key per process whenever a deprecated
-    `userConfig` value takes effect. The review pair, the trigger phrase and
-    `babysit_skip_downgrade_logins` are not deprecated and print none.
-    """
     cache_key = owner_repo.casefold()
     if cache_key not in _cache:
         try:
-            _cache[cache_key] = fetch_repo_config(owner_repo, gh_runner, yaml_values)
+            _cache[cache_key] = fetch_repo_config(owner_repo, gh_runner)
         except RepoConfigError as exc:
             _cache[cache_key] = exc
     layer = _cache[cache_key]
@@ -397,98 +374,72 @@ def resolve(
 
 @dataclass(frozen=True)
 class LoopConfig:
-    """The four loop keys of one target repository: each value, the layer that
-    supplied it, and whether its team layer carries any loop-lane key."""
-
     values: Mapping[str, str]
     sources: Mapping[str, str]
     adopted: bool
 
 
-def _loop_value(key: str, value: str, where: str) -> str:
+def _loop_value(key: str, value: str, owner_repo: str) -> str:
     allowed = LOOP_KEYS[key]
     if allowed is None:
         if not re.fullmatch(r"[1-9][0-9]*", value):
-            raise RepoConfigError(f"{where}: {key} {value!r} is not a positive integer")
+            problem = fix_text(
+                f"{key} {value!r} is not a positive integer",
+                f"write such a number, in digits with no leading zero, for {key}",
+            )
+            raise RepoConfigError(f"{owner_repo}: {problem}")
     elif value not in allowed:
-        raise RepoConfigError(f"{where}: {key} {value!r} is not one of {allowed}")
+        raise RepoConfigError(f"{owner_repo}: {choice_text(key, value, allowed)}")
     return value
 
 
 def _shared_yaml_values(
-    text: str, keys: list[tuple[str, bool]]
+    text: str, keys: list[tuple[str, bool]], *, keep_slash: bool = False
 ) -> dict[str, list[str]] | None:
-    """The keys' values through the shared YAML reader the merge gate runs."""
     import babysit_merge_policy as policy
 
     try:
-        return policy._concern_values(text, keys)
+        return policy._concern_values(text, keys, keep_slash=keep_slash)
     except policy.PolicyReadError as exc:
-        raise RepoConfigError(str(exc)) from exc
+        raise RepoConfigError(f"{YAML_CONFIG_PATH}: {exc}") from exc
+
+
+def _shared_yaml_refusal(text: str, keys: list[tuple[str, bool]]) -> str:
+    import babysit_merge_policy as policy
+
+    try:
+        return policy.yaml_refusal(text, keys)
+    except policy.PolicyReadError as exc:
+        raise RepoConfigError(f"{YAML_CONFIG_PATH}: {exc}") from exc
 
 
 def _policy_yaml_values(
     text: str, keys: list[tuple[str, bool]]
 ) -> dict[str, list[str]] | None:
-    """`_shared_yaml_values`, with each value taken from the parser's raw
-    records: the shared reader drops a trailing slash, which would rename a
-    check context such as `ci/` that the gate compares exactly."""
-    import babysit_merge_policy as policy
-
-    if _shared_yaml_values(text, keys) is None:
-        return None
-    try:
-        records = policy.yaml_records(text)
-    except policy.PolicyReadError as exc:
-        raise RepoConfigError(str(exc)) from exc
-    found: dict[str, list[str]] = {}
-    for key, as_list in keys:
-        if as_list:
-            prefix = f"{key}."
-            indexed = (
-                (k.removeprefix(prefix), v)
-                for k, v in records.items()
-                if k.startswith(prefix)
-            )
-            items = sorted((int(i), v) for i, v in indexed if i.isdigit())
-            found[key] = [v for _, v in items if v]
-        else:
-            found[key] = [records[key]] if records.get(key) else []
-    return found
+    return _shared_yaml_values(text, keys, keep_slash=True)
 
 
 def resolve_loop_keys(
     owner_repo: str,
     gh_runner: GhRunner | None = None,
-    yaml_values: YamlReader | None = None,
 ) -> LoopConfig:
-    """The four loop keys from the target repository's default branch.
-
-    Per key: `docs/conventions/source-control.yaml`, else the default. The
-    merge rung's default is `c2-mechanical` once that file carries any
-    `babysit_loop_*` key, one of these four or not (tracked adoption), and
-    `human-only` before. A YAML the shared reader rejects, an invalid value,
-    and every fetch failure `_fetch_file` names raise `RepoConfigError`: the
-    caller treats the team layer as unreadable and fails closed. The file is
-    never read from any working tree.
-    """
-    yaml_values = yaml_values or _shared_yaml_values
     values: dict[str, str] = {}
     sources: dict[str, str] = {}
     adopted = False
     yaml_text = _fetch_file(owner_repo, YAML_CONFIG_PATH, gh_runner)
     if yaml_text is not None:
-        where = f"{owner_repo}: {YAML_CONFIG_PATH}"
-        found = yaml_values(yaml_text, [(key, False) for key in LOOP_KEYS])
+        keys = [(key, False) for key in LOOP_KEYS]
+        found = _shared_yaml_values(yaml_text, keys)
         if found is None:
-            raise RepoConfigError(f"{where}: the shared YAML reader rejects it")
+            refused = _shared_yaml_refusal(yaml_text, keys)
+            raise RepoConfigError(f"{owner_repo}: {subset_text(refused)}")
         for key in LOOP_KEYS:
             items = found.get(key) or []
             if items:
-                values[key] = _loop_value(key, items[0], where)
+                values[key] = _loop_value(key, items[0], owner_repo)
                 sources[key] = YAML_CONFIG_PATH
-            elif _yaml_writes(yaml_text, key):
-                raise RepoConfigError(f"{where}: {key} is not a scalar value")
+            elif yaml_writes(yaml_text, key):
+                raise RepoConfigError(f"{owner_repo}: {scalar_text(key)}")
         adopted = bool(values or LOOP_YAML_KEY_RE.search(yaml_text))
     defaults = {
         **LOOP_DEFAULTS,
@@ -534,5 +485,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
-yaml_writes = _yaml_writes

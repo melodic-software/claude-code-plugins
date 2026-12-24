@@ -10,7 +10,9 @@ if ($args.Count -gt 0 -and $args[0] -eq 'node-notice') {
     $session = 'no-session'
     if ([Console]::IsInputRedirected) {
         $found = [regex]::Match([Console]::In.ReadToEnd(), '"session_id"\s*:\s*"([^"]*)"')
-        if ($found.Success -and $found.Groups[1].Value) { $session = $found.Groups[1].Value -replace '[^A-Za-z0-9_-]', '-' }
+        if ($found.Success -and $found.Groups[1].Value) {
+            $session = $found.Groups[1].Value -replace '[^A-Za-z0-9_-]', '-'
+        }
     }
     if ($session -ne 'no-session') {
         $latch = Join-Path -Path ([IO.Path]::GetTempPath()) -ChildPath 'claude-plugins-node-missing'
@@ -21,6 +23,7 @@ if ($args.Count -gt 0 -and $args[0] -eq 'node-notice') {
         } catch [IO.IOException] {
             exit 0
         } catch {
+            Write-Verbose "notice latch not written, so the notice can repeat: $($_.Exception.Message)"
         }
     }
     $owner = ($check.TrimStart('/') -split ':')[0]
@@ -34,12 +37,15 @@ if ($args.Count -gt 0 -and $args[0] -eq 'node-notice') {
     if (-not $plugin) { $plugin = 'plugin' }
     $run = if ($check) { $check } else { 'the plugin check skill' }
     if ($owner -and $owner -ne $plugin) { $run = "$run when $owner is enabled" }
-    $msg = "${plugin}: node is not on PATH, so hooks that launch through node (this plugin's and others') do not run. Install Node.js (https://nodejs.org/en/download), restart Claude Code, then run $run."
+    $msg = "${plugin}: node is not on PATH, so hooks that launch through node (this plugin's and others') " +
+    "do not run. Install Node.js (https://nodejs.org/en/download), restart Claude Code, then run $run."
     [Console]::Out.WriteLine('{"systemMessage":"' + $msg + '"}')
     exit 0
 }
 if ($null -eq $node) {
-    [Console]::Out.WriteLine('prerequisites: node was not found on PATH, so no prerequisite was checked. Install Node.js from https://nodejs.org/en/download, then run this check again.')
+    $missing = 'prerequisites: node was not found on PATH, so no prerequisite was checked. ' +
+    'Install Node.js from https://nodejs.org/en/download, then run this check again.'
+    [Console]::Out.WriteLine($missing)
     exit 1
 }
 & $node.Source (Join-Path -Path $PSScriptRoot -ChildPath 'prerequisites.mjs') @args

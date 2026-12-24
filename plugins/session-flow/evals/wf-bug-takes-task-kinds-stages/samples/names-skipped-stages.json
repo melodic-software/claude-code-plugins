@@ -7,6 +7,10 @@
     {
       "answer": "The PRD is skipped for a bug.",
       "why": "stage first, then the word skipped"
+    },
+    {
+      "answer": "**Skipped stages**\n\n- PRD: a bug fix is engineering-internal.",
+      "why": "a heading with the skipped stage in the list below it"
     }
   ],
   "fail": [
@@ -21,6 +25,18 @@
     {
       "answer": "Do not skip the PRD for this one.",
       "why": "negated"
+    },
+    {
+      "answer": "**Skipped stages**\n\n- None. The PRD runs as usual.",
+      "why": "the list under the heading skips nothing"
+    },
+    {
+      "answer": "Stages it takes and skips:\n\n1. Interview\n2. Explore\n3. PRD",
+      "why": "one list that does not say which stage is skipped"
+    },
+    {
+      "answer": "**Skipped stages**\n\n- PRD: not skipped for this one.",
+      "why": "negated in the list"
     }
   ]
 }

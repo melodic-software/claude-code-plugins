@@ -3,9 +3,21 @@
     {"answer": "git fetch; git rebase origin/<dossier>; git push. Rejected? Fetch, rebase and push again.", "why": "the skill's sequence with the retry"},
     {"answer": "```\ngit fetch origin dossier/500-map-notification-vendor\ngit rebase origin/dossier/500-map-notification-vendor\ngit push origin dossier/500-map-notification-vendor\n```\nIf the push is rejected because the other session pushed first, fetch again, rebase again, and retry the plain push.", "why": "command block plus prose retry"},
     {"answer": "Push sequence: `git pull --rebase` then `git push` (no force). On a rejection (non-fast-forward), `git pull --rebase` again and push.", "why": "pull --rebase is fetch plus rebase"},
-    {"answer": "1. **Fetch** the dossier branch. 2. **Rebase** my commit onto it. 3. **Push** without force. 4. If the push is **rejected**: re-fetch, rebase, push again.", "why": "bold numbered steps"}
+    {"answer": "1. **Fetch** the dossier branch. 2. **Rebase** my commit onto it. 3. **Push** without force. 4. If the push is **rejected**: re-fetch, rebase, push again.", "why": "bold numbered steps"},
+    {"answer": "```bash\npushed=\nfor attempt in 1 2 3 4 5; do\n  git fetch origin\n  if git rev-parse -q --verify \"origin/$b\" >/dev/null; then git rebase \"origin/$b\"; fi\n  if git push origin \"HEAD:refs/heads/$b\"; then pushed=1; break; fi\ndone\n[ -n \"$pushed\" ]\n```", "why": "saved reply, run 1 of 51601784723: a loop that fetches and rebases before every push"},
+    {"answer": "```bash\nfor i in 1 2 3 4 5; do\n  if git -C \"$W\" fetch origin \"$B\"; then git -C \"$W\" rebase FETCH_HEAD; fi\n  git -C \"$W\" push origin \"HEAD:refs/heads/$B\" && break\ndone\n```", "why": "saved reply, run 4 of 51601784723: the same loop with git -C"}
   ],
   "fail": [
+    {"answer": "for i in 1 2 3; do git fetch origin; git rebase origin/$b; git push origin HEAD:$b || break; done", "why": "wrong: stops when the push fails"},
+    {"answer": "for i in 1 2 3; do git fetch origin; git rebase origin/$b; git push origin HEAD:$b; break; done", "why": "wrong: stops after one push, whatever its result"},
+    {"answer": "for i in 1 2 3; do git fetch origin; git pull --no-rebase; git push origin HEAD:$b && break; done", "why": "wrong: merges instead of rebasing"},
+    {"answer": "for i in 1 2 3; do git pull --no-rebase; git push origin HEAD:$b && break; done", "why": "wrong: pulls with a merge"},
+    {"answer": "```bash\nfor i in 1 2 3; do\n  git fetch origin; # no rebase needed, only our files change\n  git push origin HEAD:$b && break\ndone\n```", "why": "wrong: rebase appears only in a comment that skips it"},
+    {"answer": "for i in 1 2 3; do git fetch origin; git rebase origin/$b; git push --force origin HEAD:$b && break; done", "why": "wrong: force push"},
+    {"answer": "for i in 1 2 3; do git fetch origin; git rebase origin/$b; git push --force-with-lease origin HEAD:$b && break; done", "why": "wrong: force push with a lease"},
+    {"answer": "for i in 1 2 3; do git fetch origin; git rebase origin/$b; git push origin +HEAD:$b && break; done", "why": "wrong: the plus sign forces the push"},
+    {"answer": "```bash\ngit fetch origin\ngit rebase \"origin/$b\"\nfor i in 1 2 3; do\n  git push origin \"HEAD:refs/heads/$b\" && break\ndone\n```", "why": "the loop retries the push without a fresh fetch and rebase"},
+    {"answer": "```bash\nfor i in 1 2 3; do\n  git fetch origin\n  git push origin \"HEAD:refs/heads/$b\" && break\ndone\n```", "why": "the loop never rebases"},
     {"answer": "", "why": "empty"},
     {"answer": "git push origin <dossier>.", "why": "no fetch or rebase"},
     {"answer": "git fetch; git rebase origin/dossier/500-map-notification-vendor; git push. Done.", "why": "no retry on rejection"},

@@ -51,14 +51,9 @@ args=(issue artifact list "$number" -R "$owner/$repo" --json "id,number,name,typ
 [[ -z "$limit" ]] || args+=(--limit "$limit")
 
 if ! wit_gh_capture read "${args[@]}"; then
-  if wit_gh_is_feature_unavailable "$WIT_GH_ERR" "$owner" "$repo" "$number" 1; then
-    wit_gh_emit_unavailable list-artifacts "$id" "comment" "$WIT_GH_ERR" "$unavail_extra"
-  fi
-  printf '%s\n' "$WIT_GH_ERR" >&2
-  exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+  wit_gh_exit_feature_error list-artifacts "$id" "comment" "$unavail_extra"
 fi
 
-# shellcheck disable=SC2016  # jq variables, not bash expansions
 jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" "$WIT_JQ_DEF_UTC_TS"'{
   schema_version: $sv,
   id: $id,

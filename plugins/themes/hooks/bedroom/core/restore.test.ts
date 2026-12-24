@@ -28,6 +28,8 @@ async function fireworks($: Engine, args: 'show' | 'clear'): Promise<void> {
   await $.command.run({ command: 'fireworks', args, origin: { kind: 'composer' } as never, presentation: {} as never })
 }
 
+const CARD = { plugin: 'themes', surface: 'desktop', component: 'Placed', requestId: 'bedroom-card-1', props: { id: 'bedroom-card-1', plugin: 'themes' } } as const
+
 const FIREWORKS_OPTS = { timeoutMs: 20000, options: QUIET, plugins: [FIREWORKS] }
 const RIVAL_OPTS = { timeoutMs: 20000, options: QUIET, plugins: [FIREWORKS, RIVAL] }
 
@@ -73,7 +75,7 @@ test('another mod sets its theme over the room: status says covered, and /bedroo
 test('while another mod covers the room the card says so, and its theme button sets the room again instead of clearing', FIREWORKS_OPTS, async ($, on) => {
   const room = await startRoom($, on)
   await room.run('')
-  const card = await $.ui.mount({ plugin: 'themes', surface: 'desktop', component: 'Placed', requestId: 'bedroom-card-1', props: { id: 'bedroom-card-1', plugin: 'themes' } } as never)
+  const card = await $.ui.mount(CARD)
   expect((await card.find({ key: 'theme' }))?.props.label).toBe('theme: on')
   await fireworks($, 'show')
   expect((await card.find({ key: 'theme' }))?.props.label).toBe('theme: covered')
@@ -88,7 +90,7 @@ test('while another mod covers the room the card says so, and its theme button s
 test('a covering mod that then clears its theme brings the room back, and the open card says on again with a button that turns it off', FIREWORKS_OPTS, async ($, on) => {
   const room = await startRoom($, on)
   await room.run('')
-  const card = await $.ui.mount({ plugin: 'themes', surface: 'desktop', component: 'Placed', requestId: 'bedroom-card-1', props: { id: 'bedroom-card-1', plugin: 'themes' } } as never)
+  const card = await $.ui.mount(CARD)
   await fireworks($, 'show')
   expect((await card.find({ key: 'theme' }))?.props.label).toBe('theme: covered')
   await fireworks($, 'clear')

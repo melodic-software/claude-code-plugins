@@ -3,7 +3,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$SCRIPT_DIR/dotnet-references.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
@@ -12,9 +12,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 # shellcheck source=dotnet-references.sh
 source "$LIB"
 
-ran="$(bash "$LIB" 2>&1)"
-assert_equals "the shared reader is not a command" "$?" "2"
-assert_contains "the shared reader says it is sourced" "$ran" "sourced"
+assert_sourced_only "$LIB"
 
 reads="$TEST_TMPDIR/reads.csproj"
 cat >"$reads" <<'CSPROJ'
@@ -112,7 +110,6 @@ mk_proj plain '<ItemGroup><PackageReference Include="Newtonsoft.Json" /><Package
 assert_equals "an ordinary package set is not a test project" "$(is_test "$TEST_TMPDIR/plain.csproj")" "no"
 assert_equals "a missing file is not a test project" "$(is_test "$TEST_TMPDIR/absent.csproj")" "no"
 
-# shellcheck disable=SC2016 # $(...) is literal fixture text
 mk_proj props '<PropertyGroup>
   <RootNamespace>
     Billing.Api
@@ -123,5 +120,4 @@ assert_equals "a property reads with whitespace trimmed" "$(dotnet_project_prope
 assert_equals "an MSBuild expression is not a value" "$(dotnet_project_property "$TEST_TMPDIR/props.csproj" AssemblyName)" ""
 assert_equals "an absent property is empty" "$(dotnet_project_property "$TEST_TMPDIR/props.csproj" Nope)" ""
 
-printf '\n%d passed, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish_cases

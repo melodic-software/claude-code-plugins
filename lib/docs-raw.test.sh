@@ -18,6 +18,7 @@ fail() {
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2] got [$3]"; fi
 }
+field() { head -1 <<<"$2" | grep -oE "(^| )$1=[^ ]+" | tr -d ' '; }
 
 mkdir -p "$FETCH_DOCS_FIXTURE_DIR"
 printf '%s\n' '# Docs' \
@@ -40,13 +41,12 @@ assert_eq "case 1: body is the page" $'# Small\n\nBody line.' "$(tail -n +2 <<<"
 if [[ "$head1" =~ sha256=[0-9a-f]{64} ]]; then pass "case 1: header carries the page sha256"; else fail "case 1: sha256" "$head1"; fi
 
 out="$(DOCS_CACHE_WHOLE_PAGE_BYTES=20 bash "$SCRIPT" 'https://code.claude.com/docs/en/big#beta')"
-head1="$(head -1 <<<"$out")"
-assert_eq "case 2: the fragment is dropped from the URL" "url=https://code.claude.com/docs/en/big" "$(grep -oE 'url=[^ ]+' <<<"$head1")"
-assert_eq "case 2: kind is map" "kind=map" "$(grep -oE 'kind=[a-z-]+' <<<"$head1")"
+assert_eq "case 2: the fragment is dropped from the URL" "url=https://code.claude.com/docs/en/big" "$(field url "$out")"
+assert_eq "case 2: kind is map" "kind=map" "$(field kind "$out")"
 assert_eq "case 2: map rows name the sections" "Big|Big > Alpha|Big > Beta" "$(tail -n +2 <<<"$out" | cut -f7 | paste -sd'|' -)"
 
 out="$(DOCS_CACHE_WHOLE_PAGE_BYTES=20 bash "$SCRIPT" https://code.claude.com/docs/en/big 3)"
-assert_eq "case 3: kind is sections" "kind=sections" "$(head -1 <<<"$out" | grep -oE 'kind=[a-z-]+')"
+assert_eq "case 3: kind is sections" "kind=sections" "$(field kind "$out")"
 assert_eq "case 3: body is the Beta section" $'## Beta\n\nbeta text' "$(tail -n +2 <<<"$out")"
 
 rc=0
@@ -55,7 +55,7 @@ assert_eq "case 4: exit 0" "0" "$rc"
 assert_eq "case 4: unread header" "docs-raw: url=https://code.claude.com/docs/en/missing state=unread reason=not-in-index" "$out"
 
 out="$(bash "$SCRIPT" https://code.claude.com/docs/en/huge 2)"
-assert_eq "case 5: kind too-large" "kind=too-large" "$(head -1 <<<"$out" | grep -oE 'kind=[a-z-]+')"
+assert_eq "case 5: kind too-large" "kind=too-large" "$(field kind "$out")"
 assert_eq "case 5: no body" "1" "$(wc -l <<<"$out" | tr -d ' ')"
 out="$(bash "$SCRIPT" https://code.claude.com/docs/en/huge 3)"
 assert_eq "case 5: a small section of the same page still prints" $'## Two\n\ntwo' "$(tail -n +2 <<<"$out")"
@@ -68,8 +68,8 @@ assert_eq "case 6: sections without a cache entry" $'## Alpha\n\nalpha text' "$(
 for args in "http://code.claude.com/docs/en/small" "file:///etc/passwd" "https://code.claude.com/docs/en/small 1;id" \
   "https://code.claude.com/docs/en/small 0" "https://code.claude.com/docs/en/small --file"; do
   rc=0
-  # shellcheck disable=SC2086 # the cases split on purpose
-  bash "$SCRIPT" $args >/dev/null 2>&1 || rc=$?
+  read -ra argv <<<"$args"
+  bash "$SCRIPT" "${argv[@]}" >/dev/null 2>&1 || rc=$?
   assert_eq "case 7: refused: $args" "2" "$rc"
 done
 rc=0
@@ -85,13 +85,13 @@ out="$(bash "$SCRIPT" https://code.claude.com/docs/en/crlf)"
 body="$(tail -n +2 <<<"$out")"
 assert_eq "case 8: CRLF prints as LF" $'# Crlf\n\nNa\xc3\xafve line.' "$body"
 assert_eq "case 8: bytes is the UTF-8 byte count of the printed body" "bytes=$(printf '%s' "$body" | wc -c | tr -d ' ')" \
-  "$(head -1 <<<"$out" | grep -oE 'bytes=[0-9]+')"
+  "$(field bytes "$out")"
 assert_eq "case 8: body_sha256 is the hash of the printed body" "body_sha256=$(printf '%s' "$body" | sha256sum | cut -d' ' -f1)" \
-  "$(head -1 <<<"$out" | grep -oE 'body_sha256=[0-9a-f]+')"
+  "$(field body_sha256 "$out")"
 printf 'Tail.\r\n\r\n\r\n' >"$FETCH_DOCS_FIXTURE_DIR/tail.md"
 printf '%s\n' '- [Tail](https://code.claude.com/docs/en/tail.md): t' >>"$FETCH_DOCS_FIXTURE_DIR/llms.txt"
 assert_eq "case 8: trailing blank CRLF lines are not counted" "bytes=5" \
-  "$(bash "$SCRIPT" https://code.claude.com/docs/en/tail | head -1 | grep -oE 'bytes=[0-9]+')"
+  "$(field bytes "$(bash "$SCRIPT" https://code.claude.com/docs/en/tail)")"
 
 SHIM="$TEST_TMPDIR/shim"
 mkdir -p "$SHIM"
@@ -123,7 +123,11 @@ cat >"$SHIM/sleep" <<'EOF'
 printf '%s\n' "$*" >>"$CURL_SHIM_LOG.sleep"
 EOF
 chmod +x "$SHIM/sleep"
-net() { env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$TEST_TMPDIR/curl.log" FETCH_DOCS_ADDRESSES="$1" bash "$SCRIPT" "$2"; }
+net() {
+  local addresses="$1"
+  shift
+  env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$TEST_TMPDIR/curl.log" FETCH_DOCS_ADDRESSES="$addresses" bash "${NET_SCRIPT:-$SCRIPT}" "$@"
+}
 
 : >"$TEST_TMPDIR/curl.log"
 assert_eq "case 9: a DNS answer of a private address is refused" \
@@ -147,7 +151,7 @@ assert_eq "case 10: the shared docs cache holds nothing" 0 "$(find "$DOCS_CACHE_
 } >"$FETCH_DOCS_FIXTURE_DIR/mid.md"
 printf '%s\n' '- [Mid](https://code.claude.com/docs/en/mid.md): m' >>"$FETCH_DOCS_FIXTURE_DIR/llms.txt"
 out="$(DOCS_CACHE_WHOLE_PAGE_BYTES=100000 bash "$SCRIPT" https://code.claude.com/docs/en/mid)"
-assert_eq "case 11: a page over the cap is a map" "kind=map" "$(head -1 <<<"$out" | grep -oE 'kind=[a-z-]+')"
+assert_eq "case 11: a page over the cap is a map" "kind=map" "$(field kind "$out")"
 if [[ ${#out} -lt 30000 ]]; then pass "case 11: output under 30000 characters"; else fail "case 11: output size" "${#out}"; fi
 
 rc=0
@@ -155,16 +159,18 @@ err="$(bash "$SCRIPT" --render https://docs.example.com/page 2>&1 >/dev/null)" |
 assert_eq "case 12: --render with no registry is refused" "2 docs-raw: --render needs a benchmark registry beside this script" "$rc $err"
 PLUG="$TEST_TMPDIR/plug"
 mkdir -p "$PLUG/scripts" "$PLUG/reference"
-cp "$SCRIPT_DIR"/docs-raw.sh "$SCRIPT_DIR"/fetch-docs.sh "$SCRIPT_DIR"/fetch-docs-generic.sh "$SCRIPT_DIR"/docs-cache.sh "$SCRIPT_DIR"/docs-cache-notes.sh "$PLUG/scripts/"
+cp "$SCRIPT_DIR"/docs-raw.sh "$SCRIPT_DIR"/fetch-docs.sh "$SCRIPT_DIR"/fetch-docs-generic.sh "$SCRIPT_DIR"/docs-cache.sh "$SCRIPT_DIR"/docs-cache-notes.sh "$SCRIPT_DIR"/docs-cache-sections.awk "$SCRIPT_DIR"/docs-cache-notes.jq "$PLUG/scripts/"
 [[ ! -f "$SCRIPT_DIR/html2md.py" ]] || cp "$SCRIPT_DIR/html2md.py" "$PLUG/scripts/"
 printf '{"rows":[{"link":"https://docs.example.com/page","expect":"not in the page"}]}\n' >"$PLUG/reference/benchmarks.json"
 rc=0
 err="$(bash "$PLUG/scripts/docs-raw.sh" --render https://docs.example.com/other 2>&1 >/dev/null)" || rc=$?
 assert_eq "case 12: --render on a URL that is no row link is refused" "2 docs-raw: --render: not a registry row link: https://docs.example.com/other" "$rc $err"
-out="$(env -u FETCH_DOCS_FIXTURE_DIR PATH="$SHIM:$PATH" CURL_SHIM_LOG="$TEST_TMPDIR/curl.log" FETCH_DOCS_ADDRESSES='docs.example.com=93.184.216.34' \
-  bash "$PLUG/scripts/docs-raw.sh" --render https://docs.example.com/page)"
+out="$(NET_SCRIPT="$PLUG/scripts/docs-raw.sh" net 'docs.example.com=93.184.216.34' --render https://docs.example.com/page)"
 assert_eq "case 12: a page without the row's marker is unread" \
   "docs-raw: url=https://docs.example.com/page state=unread reason=no-content" "$out"
+
+assert_eq "case 13: the script uses no case-modifying expansion or mapfile, which bash 3.2 lacks" "" \
+  "$(grep -nE '\$\{[^}]*(\^\^?|,,?)\}|mapfile|readarray' "$SCRIPT")"
 
 if [[ $FAILED -gt 0 ]]; then
   printf '\n%d failure(s)\n' "$FAILED" >&2

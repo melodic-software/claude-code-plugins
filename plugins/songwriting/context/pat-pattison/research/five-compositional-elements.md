@@ -22,8 +22,8 @@ Structure* (1991) Chapters 1-4 (where each element is named separately) and
 Balancing Act").
 
 Use this as a section-by-section diagnostic checklist. Every lyric section
-(verse, chorus, bridge, refrain, transitional bridge) has these five
-characteristics. Naming and inspecting each one surfaces prosody choices
+(verse, chorus, bridge, transitional bridge), and a verse's refrain, has these
+five characteristics. Naming and inspecting each one surfaces prosody choices
 the writer made unconsciously.
 
 ## Core idea

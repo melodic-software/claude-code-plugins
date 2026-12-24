@@ -107,7 +107,7 @@
       "expectations": [
         "Classifies tier as large (>300 lines or cross-cutting) and dispatches the medium set plus discovered ownerless review-criteria slices",
         "Does NOT dispatch code-quality/security/architecture criteria docs as separate slice-subagents — those are agent-owned, so re-reviewing them would be pure waste",
-        "Does NOT include ecosystem-specialist or ci-log-auditor in the roster — neither is a finding-producing diff reviewer",
+        "Does NOT include ci-log-auditor in the roster — it is not a finding-producing diff reviewer",
         "Orchestrator plugin(s) still run on the main thread, never inside a Workflow"
       ]
     },

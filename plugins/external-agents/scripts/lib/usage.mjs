@@ -1,24 +1,15 @@
+import { notFoundReason } from "./binary.mjs";
+import { isMap, parseEnvelope, parseObject } from "./outcome.mjs";
 import { killTree, query, start } from "./process.mjs";
-import { EXIT, guardValues, oneLine, pickBinary, setup, Stop } from "./runner.mjs";
+import { EXIT, guardValues, noticeLines, oneLine, pickBinary, setup, Stop } from "./runner.mjs";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const CLOSE_GRACE_MS = 500;
 
-const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const clamp01 = (n) => Math.min(1, Math.max(0, Math.round(n * 10_000) / 10_000));
-const lastLine = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) ?? "";
-
-function parseObject(text) {
-  try {
-    const value = JSON.parse(text);
-    return isMap(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
 
 function formatMinutes(mins) {
-  if (typeof mins !== "number" || !Number.isFinite(mins) || mins <= 0) return null;
+  if (!Number.isFinite(mins) || mins <= 0) return null;
   if (mins % 1440 === 0) return `${mins / 1440}d`;
   if (mins % 60 === 0) return `${mins / 60}h`;
   return `${mins}m`;
@@ -32,10 +23,10 @@ function parseJsonRpcReply(msg, source) {
   const limits = msg.result?.rateLimits;
   const windows = ["primary", "secondary"]
     .map((group) => ({ group, w: limits?.[group] }))
-    .filter(({ w }) => isMap(w) && typeof w.usedPercent === "number" && Number.isFinite(w.usedPercent))
+    .filter(({ w }) => isMap(w) && Number.isFinite(w.usedPercent))
     .map(({ group, w }) => {
       const window = formatMinutes(w.windowDurationMins);
-      const resetsAt = typeof w.resetsAt === "number" && Number.isFinite(w.resetsAt) && w.resetsAt > 0
+      const resetsAt = Number.isFinite(w.resetsAt) && w.resetsAt > 0
         ? new Date(w.resetsAt * 1000).toISOString()
         : null;
       return { group, remaining: clamp01(1 - w.usedPercent / 100), ...(window ? { window } : {}), ...(resetsAt ? { resets_at: resetsAt } : {}) };
@@ -131,7 +122,7 @@ function readJsonEnvelopeLines(binary, spec, { ctx, record, source, timeoutMs })
     return { ok: false, reason };
   }
   if (got.code !== 0) return { ok: false, reason: `exited ${got.code}` };
-  const envelope = parseObject(got.stdout.trim()) ?? parseObject(lastLine(got.stdout));
+  const envelope = parseEnvelope(got.stdout);
   if (!envelope) return { ok: false, reason: "no JSON envelope on stdout" };
   const statusField = record.output?.status_field;
   const okValue = record.output?.success_value;
@@ -177,13 +168,12 @@ const READERS = {
   json_envelope_lines: readJsonEnvelopeLines,
 };
 
-/** Reads one plan-usage snapshot from the installed CLI without starting a model turn. */
 export async function usage(opts) {
   const product = opts.product ?? "external-agents";
   const out = (code, doc, notices = []) => ({
     code,
     stdout: `${JSON.stringify(doc, null, 2)}\n`,
-    stderr: notices.map((n) => `notice: ${n}\n`).join(""),
+    stderr: noticeLines(notices),
   });
   let source = product;
   let notices = [];
@@ -199,7 +189,7 @@ export async function usage(opts) {
     source = spec.kind === "jsonrpc_stdio" ? `${command} (${spec.method})` : command;
     const { binary, missing } = pickBinary(ctx, record, settings);
     if (!binary) {
-      return out(EXIT.unavailable, { status: "unavailable", source, reason: `${record.binary.name} not found (tried ${missing.tried.join(", ")}); install it, or set ${record.product}.binary_path` }, notices);
+      return out(EXIT.unavailable, { status: "unavailable", source, reason: notFoundReason(record, missing) }, notices);
     }
     guardValues(record, binary, {}, false);
     const timeoutMs = opts.timeoutMs ?? spec.timeout_ms ?? DEFAULT_TIMEOUT_MS;

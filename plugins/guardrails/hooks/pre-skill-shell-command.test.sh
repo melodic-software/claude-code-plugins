@@ -9,7 +9,7 @@ export CLAUDE_CODE_SESSION_ATTENDED=0
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_DIR="$(cd "$HOOK_DIR/.." && pwd)"
 HOOKS_JSON="$HOOK_DIR/hooks.json"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -107,9 +107,7 @@ export CLAUDE_CODE_SESSION_ATTENDED=0
 event_identity_reads() {
   grep -nE 'hook_event_name|command_name|command_source|invoked_by' "$@" || true
 }
-# shellcheck disable=SC2016  # fixture text, not expanded here
 printf 'ev=$(jq -r .hook_event_name)\n' >"$TEST_TMPDIR/reads-event.sh"
-# shellcheck disable=SC2016  # fixture text, not expanded here
 printf 'src=$(jq -r .command_source)\n' >"$TEST_TMPDIR/reads-source.sh"
 assert_contains "a read of .hook_event_name is detected" \
   "$(event_identity_reads "$TEST_TMPDIR/reads-event.sh")" "hook_event_name"

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -11,14 +11,7 @@ function sha256File(filePath: string): string {
 }
 
 export function hashScanOutput(outDir: string): Record<string, string> {
-  const outputs: Record<string, string> = {
-    plan: sha256File(path.join(outDir, "plan.json")),
-  };
-  const bundlePath = path.join(outDir, "branches.bundle");
-  if (existsSync(bundlePath)) {
-    outputs.bundle = sha256File(bundlePath);
-  }
-  return outputs;
+  return { plan: sha256File(path.join(outDir, "plan.json")) };
 }
 
 export function main(

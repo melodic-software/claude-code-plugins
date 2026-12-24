@@ -11,17 +11,23 @@ convention setup. The PR lifecycle also resolves merge conflicts.
   - [`/source-control:commit`](#source-controlcommit)
   - [`/source-control:pull-request`](#source-controlpull-request)
   - [`/source-control:babysit-prs`](#source-controlbabysit-prs)
+  - [`/source-control:babysit-loop`](#source-controlbabysit-loop)
   - [`/source-control:worktree`](#source-controlworktree)
   - [`/source-control:setup`](#source-controlsetup)
+  - [Prerequisite check](#prerequisite-check)
 - [Hooks](#hooks)
   - [`pr-body-linkage-gate`](#pr-body-linkage-gate)
   - [`pr-linkage-mcp-gate`](#pr-linkage-mcp-gate)
   - [`monitor-poll-background-gate`](#monitor-poll-background-gate)
   - [`worktree-add-claim`](#worktree-add-claim)
   - [`session-end-release-claims`](#session-end-release-claims)
+  - [`worktree-remove-gate`](#worktree-remove-gate)
+  - [`worktree-claim-gate`](#worktree-claim-gate)
 - [Works in any repo](#works-in-any-repo)
+- [Requirements](#requirements)
 - [Install](#install)
 - [Configuration](#configuration)
+  - [Option details](#option-details)
   - [Options reference](#options-reference)
   - [How to set these](#how-to-set-these)
   - [Upstream documentation](#upstream-documentation)
@@ -74,7 +80,7 @@ root cause:
   bundled annotation/ZIP fetch scripts (`gh run view --log-failed`
   truncates); every reviewer comment gets explore → research → classify →
   react → reply → fix → verify-on-GitHub treatment.
-- **merge**. 6-Gate readiness re-verification, squash merge, worktree
+- **merge**. Readiness re-verification, squash merge, worktree
   reuse/cleanup, post-merge CI health check. Merges or enqueues without
   asking only once the AI review checks pass on the reviewed head commit;
   otherwise merges on approval. Merges with plain `gh pr merge` and the flags
@@ -126,6 +132,11 @@ only through the plugin's pinned wrappers (`source-control-babysit-merge`,
 `source-control-babysit-resolve-thread`), which fail closed without an
 owner allowlist and reject unattended unpinned merges.
 
+### `/source-control:babysit-loop`
+
+Runs one repository's PR queue (`<owner/repo>`, required) as a standing merge lane, or as a
+drain lane with `--drain`, through `/loop`, invoking `/source-control:babysit-prs` each cycle.
+
 ### `/source-control:worktree`
 
 Git worktree lifecycle for parallel-session isolation: `create` (guided
@@ -134,7 +145,8 @@ batched PR cross-reference, staleness classification, unclaimed-lock
 report), `cleanup`
 (file-lock-aware removal that never counts a Windows husk as deleted, emits
 destructive branch deletion for the user, and reports the disk space freed), `audit` (configuration health,
-including linked worktrees with no lock reason).
+including linked worktrees with no lock reason), `review` (judges the worktrees the reaper
+kept: release, keep or publish; it never deletes).
 
 Supported interface: `scripts/worktree-create.sh --existing-branch <name>` checks out
 an existing local branch into a new worktree instead of creating one, and cannot be
@@ -165,15 +177,14 @@ commit-msg hook, or git log history before asking, and offering Conventional
 Commits (11-type vocabulary) as the recommended default or a custom pattern
 (e.g. a ticket-prefix regex) for orgs that don't use Conventional Commits.
 Supply `subject_pattern=` to write it non-interactively, and
-`layer=user|team|local` to pick which layer receives it (default: the tracked
+`layer=team|local` to pick which layer receives it (default: the tracked
 team file). Re-runnable to reconfigure.
 
 ### Prerequisite check
 
 `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether
-`jq` resolves for the plugin's hooks, and `gh` 2.105.0 or later (for `gh event listen`) and the
-`gh stack` extension for its skills, with the install route from `prerequisites.json` when one
-does not. It never installs.
+each tool in `prerequisites.json` resolves, with the install route when one does not.
+It never installs.
 
 ## Hooks
 
@@ -227,12 +238,11 @@ the gate's tokenizer would accept it. Every other `gh` call
 `git status`. What the filter cannot see is a `pr create`, `pr new` or `pr edit`
 that only appears after a `$()`, a backtick or a `$VAR` expands;
 Claude Code spawns the hook regardless for such a command, so the gate still judges
-it, and the dotfiles fan-out harness reports those spawns as `RAN(best-effort)` on its
-`$()` sample.
+it.
 
 #### Measured cost
 
-Its share of the [hook budget](../../docs/contracts/hook-budget/README.md),
+Its share of the [hook budget](../../lib/references/hook-budget.md),
 counted as kernel process creations rather than wall time: the host that
 reported this hook timing out pays 0.3-0.9 s per spawn, so wall time there says
 more about contention than about the hook. Counted with
@@ -255,7 +265,7 @@ with no headroom, and proves itself non-vacuous against three mutants.
 #### Telemetry (opt-in)
 
 The hook emits one structured
-[hook-telemetry](../../docs/contracts/hook-telemetry/README.md) envelope per
+[hook-telemetry](../../lib/references/hook-telemetry.md) envelope per
 run to whatever `HOOK_TELEMETRY_SINK` names. Carrying `status` (`blocked` on a
 block, `ok` otherwise), `duration_ms`, and a `data` payload of labels only: the
 outcome and which body form was read (`body-literal`, `body-file`,
@@ -340,31 +350,11 @@ what the substitution expands to.
 
 #### Measured cost
 
-The two Bash-matcher worktree hooks and the `WorktreeCreate` gate, counted as kernel
-process creations rather than wall time: the host that reported these hooks timing out
-pays 0.3-0.9 s per spawn, so wall time there describes contention more than it describes
-the hook. Counted with `strace -f -e trace=clone,clone3,fork,vfork,execve`:
-
-| Path | clone-family | `execve` |
-| --- | --- | --- |
-| Either Bash hook, a `worktree` command that is not an `add` | 7 | 2 |
-| `worktree-add-containment-gate`, an `add` it allows | 18 | 5 |
-| `worktree-add-containment-gate`, an `add` it blocks | 18-22 | 5-7 |
-| `worktree-add-claim`, a parsed `add` target | 22 | 6 |
-| `worktree-create-gate`, before it reaches the placement helper | 13 | 4 |
-
-Four of the seven creations on the not-an-`add` path belong to
-[`lib/hook-stdin.sh`](../../lib/hook-stdin.sh) / [`lib/hook-json.sh`](../../lib/hook-json.sh), not to these gates: the
-`hook::buffer_stdin` substitution and `hook::json_complete`'s `printf | jq -e .`. The
-gates' own share of that path is one `printf '%s' "$INPUT" | jq` field read, 3 creations
-and 1 `execve`. That feed is the form the library prescribes and is kept on purpose: a
-here-string would cost 1 creation, but bash fills a here-string's pipe itself and
-deadlocks at the pipe capacity on Git Bash (#1587), which on a hook is the timeout. The
-block-path spread is the ancestor walk: a `.git`-directory target asks `git rev-parse` a
-third time, and a block message that names a configured root reads the
-`worktreeroot.path` key. `hooks/worktree-gates-spawn-budget.test.sh` holds these
-numbers as ceilings, proves itself non-vacuous against seven mutants, one per change, and
-fails when a gate feeds its payload to a reader by here-string.
+`hooks/worktree-gates-spawn-budget.test.sh` holds the process counts of the two Bash-matcher
+worktree hooks and the `WorktreeCreate` gate, and fails when a gate feeds its payload to a
+reader by here-string. The gates' `printf '%s' "$INPUT" | jq` feed is kept on purpose: a
+here-string would start fewer processes, but bash fills a here-string's pipe itself and
+deadlocks at the pipe capacity on Git Bash (#1587), which on a hook is the timeout.
 
 ### `session-end-release-claims`
 
@@ -394,6 +384,12 @@ then handles it. The branch is kept. This hook does not handle subagent or workf
 worktrees; `/source-control:worktree cleanup` removes them. For which removals reach this hook,
 see [hooks: WorktreeRemove](https://code.claude.com/docs/en/hooks#worktreeremove).
 
+This hook stays beside Claude Code's own removal refusals, by an owner security decision
+([#22634](https://github.com/melodic-software/claude-code-plugins/pull/22634)): those refusals do
+not cover a lock held by a session that is not running, and Claude Code asks before it removes
+unsaved work only in Manual mode
+([tools reference: ExitWorktree](https://code.claude.com/docs/en/tools-reference)).
+
 ### `worktree-claim-gate`
 
 A `Stop` hook. When the turn's final reply claims something about a whole set of worktrees
@@ -413,8 +409,8 @@ off.
 
 ## Works in any repo
 
-- **Self-contained.** Everything else runs on `git`, `gh` (authenticated), `jq`,
-  and Bash scripts bundled under `${CLAUDE_PLUGIN_ROOT}` (Git Bash on native
+- **Self-contained.** Runs on `git`, `gh` (authenticated), `jq` and the tools under
+  [Requirements](#requirements), with scripts bundled under `${CLAUDE_PLUGIN_ROOT}` (Git Bash on native
   Windows); `unzip` is additionally required by the CI-log fetch path
   (`fetch-failed-logs`), which exits with a remediation message when it is
   absent. Transient CI-log scratch goes to `${CLAUDE_PLUGIN_DATA}` (or
@@ -440,7 +436,8 @@ off.
 ## Requirements
 
 - **shfmt v3.14.x (v3.14.1 or later, below v3.15.0)**, which the PR-linkage and worktree gates
-  read commands through. Without it the gates deny the commands they read, naming the cause. The
+  read commands through. Without it the gates deny the commands they read, naming the cause. They
+  also read simple zsh words, and refuse other zsh syntax. The
   setup check warns on v3.15.0 and later, which rejects some valid bash
   ([mvdan/sh#1494](https://github.com/mvdan/sh/issues/1494)); use v3.14.x.
 - **Node.js** on `PATH`, installed yourself: every hook row launches through
@@ -461,68 +458,15 @@ off.
 
 ## Configuration
 
-`/source-control:babysit-prs` is configured through the plugin's native
-`userConfig` surface, the `/plugin` dialog, or
-`claude plugin install --config KEY=VALUE` for headless installs; run
-`/source-control:setup` for guided check/apply. Every key is optional:
-zero-config behavior is the safe tier over your own PRs under the current
-repo's owner.
-
-| Key | Type | Default / absent behavior |
-|---|---|---|
-| `lane_instance` | string | a random `lane-<hex>` id made once and kept in the plugin data dir, never the hostname (writer identity suffixing `babysit-loop`'s telemetry marker; must be distinct across concurrent lane instances) |
-| `lane_app_slug` | string | none (the telemetry write identity comes from the token's user; set it under a GitHub App installation token so `babysit-loop` resolves `<slug>[bot]`) |
-| `unattended_merge_owners` | string (multiple) | none: nothing merges after AI review without the user. This and the six keys below are trust and cost settings, read only from user or managed settings (`babysit_merge_settings.py`), never from a repository |
-| `review_lane_workflows` | string (multiple) | none: no CI run counts as a review lane, so `review_venue: auto` reviews locally |
-| `review_lane_checks` | string (multiple) | none: no check counts as AI review, so the merge gate holds |
-| `owner_decisions_record` | string | none: no row link required (verbatim quote only) |
-| `free_runner_labels` | string (multiple) | GitHub's standard hosted labels only |
-| `model_leg_actions` | string (multiple) | the built-in `run-claude-cli` and `claude-code*` names only |
-| `issue_status_app_login` | string | none: only a person's Work status values count |
-| `pr_body_linkage_gate_enabled` | boolean | `true` (the PR-body hook above; inert in a repo with no workflow matching `linkage_gate_uses_pattern`) |
-| `pr_linkage_mcp_gate_enabled` | boolean | `true` (the MCP-surface sibling; inert in a repo with no workflow matching `linkage_gate_uses_pattern`) |
-| `monitor_poll_background_gate_enabled` | boolean | `true` (the background `monitor-poll.sh` hook above) |
-| `linkage_gate_uses_pattern` | string (ERE) | unset: neither PR-linkage hook gates any repository; a repository's `docs/conventions/source-control.yaml` value wins |
-| `babysit_watched_owners` | string (multiple) | infer the current repo's owner |
-| `babysit_self_logins` | string (multiple) | your `gh api user` login (extras add to it) |
-| `babysit_default_tier` | string | `safe` (explicit invocations only) |
-| `babysit_merge_method` | string (picker) | `auto`: repo convention, then squash |
-| `babysit_stacked_prs` | boolean | `false`: a stacked PR layer is held for a human |
-| `babysit_review_trigger_phrase` | string | review-trigger module dormant |
-| `babysit_review_bot_logins` | string (multiple) | review-trigger module dormant; merge gate's review-settle hold dormant |
-| `babysit_review_gate_context` | string | review gate treated as absent |
-| `babysit_review_settle_minutes` | number | review-settle hold dormant (pair it with `babysit_review_bot_logins`) |
-| `babysit_ci_gateway_context` | string | gateway check unused |
-| `babysit_extra_bot_logins` | string (multiple) | structural bot detection only |
-| `babysit_extra_dependency_manager_logins` | string (multiple) | built-in dependabot/renovate dependency-manager set only |
-| `babysit_approval_downgrade_logins` | string (multiple) | an approval carrying blocking-looking prose is downgraded to ignored structurally (every bot); a named login instead surfaces its own as material. Real APPROVED-state reviews and plain clean approvals are ignored regardless. |
-| `babysit_skip_downgrade_logins` | string (multiple) | downgrade heuristic dormant |
-| `babysit_max_quiet_recheck_seconds` | number | 14400 |
-| `babysit_stuck_check_age_seconds` | number | 1800 (min age before a pending non-required check under UNSTABLE reports stuck) |
-| `babysit_advisory_fix_round_cap` | number | 3 |
-| `babysit_worker_concurrency_cap` | number | 10 |
-| `babysit_worktree_root` | directory | `worktrees/` under the plugin data dir |
-| `promotion_evidence_binding` | file | no promotion-evidence bootstrap; every promotable cell stays effective-unpromoted (absolute path to the security binding document, outside the target repository, read-only to the lane; contract: [promotion-evidence-bootstrap.md](skills/babysit-loop/reference/promotion-evidence-bootstrap.md)) |
-| `promotion_evidence_root` | directory | no probe evidence root; every promotable cell stays effective-unpromoted (absolute path to the protected `--probe-evidence-root` directory, outside the target repository, read-only to the lane) |
-| `promotion_evidence_source` | file | no evidence source; every promotable cell stays effective-unpromoted (absolute path to the operator-published epoch-scoped events file, outside the target repository, read-only to the lane) |
-| `promotion_evidence_checker` | file | no checker; every promotable cell stays effective-unpromoted (absolute path to the autonomy plugin's `check-security-binding.mjs` from an install the operator trusts, outside the target repository, read-only to the lane) |
-| `promotion_evidence_credential_roots` | string | no `--credential-roots`; an isolation proof resting on a filesystem credential probe stays unproven (comma-separated absolute paths on the probe host, each not a filesystem root, with no `..` segment, not under an ephemeral base (`tmp`, `temp`, `shm`), and outside the target repository) |
-| `promotion_evidence_max_age_hours` | string | after a demotion record, no cell re-earns promotion (a positive whole number of hours the events file's `evidence.meta.json` `generated_at` may age before a re-earn read from it fails closed) |
-| `worktree_root` | directory | `worktrees/` under the plugin data dir (external root for `/source-control:worktree create`; never inside a repository or a repository-discovery root) |
-| `worktree_stale_days` | number | 14 (staleness threshold for `/source-control:worktree status`) |
-| `worktree_reap_after_hours` | number | 48 (last-commit age past which `/source-control:worktree cleanup` proposes a safe worktree by default) |
-| `leave_merged_worktree_to_reaper` | boolean | `false`: merge step 4.3 deletes the merged local branch. `true` leaves a merged branch checked out in a linked worktree, worktree and all, for `scripts/worktree-reap.sh`; set it only where that reaper runs on a schedule ([config-resolution.md](reference/config-resolution.md#yaml-keys-docsconventionssource-controlyaml)) |
-| `fetch_logs_max_bytes` | number | 52428800 (CI-log ZIP size cap for `fetch-logs`) |
-| `branch_issue_pattern` | string | deprecated fallback: set the `branch_issue_pattern` key in `docs/conventions/source-control.yaml` or another layer of the source-control config instead, which wins when present. Absent in both: the built-in `<type>/<N>-<slug>` (and `routine-issue-<N>`) branch-to-issue grammar; set an ERE (last capture group = the numeric GitHub issue number) for a scheme that places the number differently, e.g. `^[^/]+/([0-9]+)-` (`alice/1234-slug`) or `-([0-9]+)$` (`feat/add-widget-1234`) |
-| `native_suggestions` | string (`on`, `off`) | `on`: `/source-control:pull-request` and `/source-control:babysit-prs` suggest `/autofix-pr`. A repository's `native_suggestions` in `docs/conventions/source-control.yaml` wins; a personal `docs/conventions/source-control.local.yaml` wins over that |
-| `setup_inference_window` | string | `1 year` (`git log --since` window for `/source-control:setup`'s commit-history convention inference; any git-approxidate) |
-| `setup_inference_recency_days` | number | 90 (recent-vs-older split boundary in the inference report) |
-| `setup_inference_min_commits` | number | 50 (below this many classifiable subjects, inference widens to full history and reports low confidence) |
+Every key is optional: zero-config behavior is the safe tier over your own PRs under the
+current repo's owner. Run `/source-control:setup` for guided check/apply, or see
+[How to set these](#how-to-set-these). The [Options reference](#options-reference) lists every
+key with its default.
 
 The commit-subject / PR-title convention is separate: run
 **`/source-control:setup`** to interview your repo and write the
 source-control config. Idempotent and safe to re-run. `apply layer=team`
-appends the recursive `.claude/**/*.local.*` line to your `.gitignore` when it is missing, so the
+appends the recursive `docs/conventions/**/*.local.*` line to your `.gitignore` when it is missing, so the
 personal override layer stays out of version control; `layer=local` never edits `.gitignore` and
 fails with a recommendation when the personal override is exposed.
 Remaining optional environment variables:
@@ -539,25 +483,12 @@ The plugin-scope finding-classification gate accepts extra posting identities vi
 
 ### Option details
 
-**`pr_body_linkage_gate_enabled`.** Blocks only a negated closing reference. A missing closing
-line or a missing or empty `## Summary`, `## Fix`, `## Verification` or `## Related` section
-passes, since CI reports those as advisory. Enforced only in a repository whose
-`.github/workflows` carry a workflow matching `linkage_gate_uses_pattern`.
+**`linkage_gate_uses_pattern`.** A pattern bash cannot compile, or a team YAML that does not
+parse, turns both PR-linkage hooks off with a note on stderr.
 
-**`pr_linkage_mcp_gate_enabled`.** The MCP-surface sibling of `pr-body-linkage-gate`, covering
-cloud and remote sessions that open PRs through MCP tools rather than `gh` (see
-[docs/cloud-sessions.md](../../docs/cloud-sessions.md#github-mcp-tools-vs-the-gh-cli)). It blocks
-the same negated closing reference, with the same policy scope: enforced only in a repository
-whose `.github/workflows` carry a workflow matching `linkage_gate_uses_pattern`.
-
-**`linkage_gate_uses_pattern`.** The POSIX ERE both PR-linkage hooks match against each
-`.github/workflows/*.yml` and `*.yaml` file, usually the `uses:` line of the step that checks PR
-bodies in CI. A repository's `linkage_gate_uses_pattern` in `docs/conventions/source-control.yaml`
-wins over this value. Unset or empty, neither hook gates any repository; a pattern bash cannot
-compile, or a team YAML that does not parse, turns both off with a note on stderr.
-
-**`branch_issue_pattern`.** The last capture group must resolve to digits (`Closes #N` honors only
-a numeric issue). Set it for a non-default branch scheme that places the number differently, for
+**`branch_issue_pattern`.** Deprecated fallback: set the key in
+`docs/conventions/source-control.yaml` instead. The last capture group must resolve to
+digits (`Closes #N` honors only a numeric issue). Set it for a non-default branch scheme that places the number differently, for
 example `^[^/]+/([0-9]+)-` for `alice/1234-slug` or `-([0-9]+)$` for `feat/add-widget-1234`.
 
 **`worktree_root`.** When absent, the skill supplies the plugin data dir default explicitly rather
@@ -575,11 +506,8 @@ target it cannot resolve statically (dynamic path, prior `cd`, unreadable payloa
 The nesting invariant's measurement, disputed arms and expiry live in `skills/worktree/reference/nesting-invariant.md`
 "The nesting invariant, dated measurement".
 
-**`worktree_add_claim_enabled`.** Only the parsed add target is claimed, not every currently
-unlocked linked worktree. Existing lock reasons, including the `worktree-create.sh` helper string,
-are never rewritten. The lock is a claim other agents can read, not a write mutex. With the hook
-off, `scripts/worktree-claim.sh report` still lists unclaimed plain-add trees and `check-enter`
-still surfaces a foreign live claim. The key is an on/off switch only.
+**`leave_merged_worktree_to_reaper`.** Set it only where `scripts/worktree-reap.sh` runs on a
+schedule ([config-resolution](reference/config-resolution.md#yaml-keys-docsconventionssource-controlyaml)).
 
 **`babysit_self_logins`.** The self set drives self-comment suppression, same-login
 classification, readiness-gate classification rows, the merge-gate self-exemption, and the
@@ -632,10 +560,10 @@ way, bounds the age of the events file a re-earn after a demotion record is read
 reported low-confidence rather than authoritative.
 
 **`native_suggestions`.** Whether skills suggest `/autofix-pr`, a Claude Code command only you can
-run. The layers and the invalid-value rule are in
+run (`off` by default). The layers and the invalid-value rule are in
 [config-resolution](reference/config-resolution.md#yaml-keys-docsconventionssource-controlyaml). A
-run called with `--unattended` never suggests it and writes
-`Withheld suggestion (unattended): /autofix-pr` instead.
+run called with `--unattended` never suggests it and, with the value `on`, writes
+`Withheld suggestion (unattended): /autofix-pr` instead; with `off` it writes neither.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -654,7 +582,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `review_venue` | string | `"auto"` | Who reviews a PR before the ready flip. auto (default) reviews locally only where no healthy CI lane does; local always reviews locally; ci leaves it to the CI lanes; both does both. A repository's review_venue in docs/conventions/source-control.yaml wins over this value. |
 | `pr_body_preview` | string | `"post"` | Whether /source-control:pull-request shows a PR body before posting it. post (default) posts it; preview prints the body and waits for a yes, in attended runs only (unattended runs always post). A repository's pr_body_preview in docs/conventions/source-control.yaml wins over this value. |
 | `pr_body_refresh` | boolean | `true` | After a push that makes an open PR's body stale (what changed, verification, Left out:), /source-control:pull-request rewrites those sections in place so the body describes the current head. On by default. A repository's pr_body_refresh in docs/conventions/source-control.yaml wins over this value. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /autofix-pr. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in docs/conventions/source-control.yaml wins over this value. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /autofix-pr. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in docs/conventions/source-control.yaml wins over this value. |
 | `fetch_logs_max_bytes` | number, *min 1* | `52428800` | Aborts a CI-log ZIP fetch larger than this many bytes. Default 52428800 (50 MiB). |
 | `worktree_root` | directory | *(none)* | External root under which /worktree create places worktrees, as `<root>/<owner>-<repo>-<slug>`, a path outside every repository (on Windows, the same drive as the repo). Absent: the worktrees/ subdirectory of the plugin data dir. Never the in-repo .claude/worktrees/ default. |
 | `worktree_stale_days` | number, *min 1* | `14` | Days untouched before /worktree status marks a worktree stale, and before worktree-reap.sh and worktree-cleanup.sh remove idle detached, dirty, unlanded or held-files worktrees and orphaned local branches. Default 14. |
@@ -679,7 +607,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `babysit_merge_method` | string | `"auto"` | Merge method for gate-proven merges. auto (default) uses the repository's declared method, then squash; squash, merge, or rebase forces that method when the repository declares none. |
 | `babysit_stacked_prs` | boolean | `false` | Lets the merge gate merge a native stacked PR layer, which lands every open layer below it. Each of those layers must pass the same gate. Off by default: a stack layer is held for a human. |
 | `babysit_autopilot_merge_tier` | boolean | `false` | Turns on the autopilot merge tier: a distinct bot account submits an approving review, then the gate merges only when every criterion holds. Off by default; PRs go to the human merge-ready list. Requires babysit_lane_logins, babysit_approver_bot_logins, and babysit_merge_block_labels. |
-| `babysit_lane_logins` | string (multiple) | *(none)* | Logins recognized as pipeline lanes: the autopilot merge tier's lane-authored criterion, and the worker tier's resolve of outdated bot threads a lane already answered on your own PRs. Absent: the tier (when on) refuses fail-closed, and the worker resolves nothing on your own PRs. |
+| `babysit_lane_logins` | string (multiple) | *(none)* | Pipeline-lane logins, for the autopilot merge tier's lane-authored criterion and for resolving outdated bot threads a lane answered on your own PRs. Absent: the merge tier refuses; the thread step uses merge.agent-identity if the PR base commit and default branch agree on it, else resolves nothing. |
 | `babysit_approver_bot_logins` | string (multiple) | *(none)* | Bot logins whose approving review satisfies the autopilot merge tier's author-is-not-approver criterion. Absent: the tier (when on) refuses fail-closed. |
 | `babysit_merge_block_labels` | string (multiple) | *(none)* | Labels that veto an autopilot-merge-tier merge, for example do-not-merge. Absent and undeclared in the target repository: the tier (when on) refuses fail-closed. |
 | `babysit_review_trigger_phrase` | string | *(none)* | Comment phrase that requests an AI re-review (posted and recognized). Read only from this option: a target repository cannot supply it. Absent: the review-trigger module stays dormant. |

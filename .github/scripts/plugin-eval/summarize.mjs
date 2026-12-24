@@ -4,7 +4,8 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { lastMessage } from "./last-messages.mjs";
+import { sanitizeEffort } from "./emit-eval-otel.mjs";
+import { blocks, lastMessage, traceLines } from "./last-messages.mjs";
 
 const PASS = "PASS";
 const FAIL = "FAIL";
@@ -16,34 +17,12 @@ const fixed = (value) => (num(value) === null ? "–" : value.toFixed(2));
 const signed = (value) => (num(value) === null ? "–" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}`);
 const cell = (text) => String(text).replaceAll(/[\r\n]+/g, " ").replaceAll("|", "\\|").replaceAll("@", "@\u200b");
 
-const readTrace = (path) => {
-  try {
-    return readFileSync(path, "utf8")
-      .split("\n")
-      .flatMap((line) => {
-        try {
-          const value = JSON.parse(line);
-          return value && typeof value === "object" ? [value] : [];
-        } catch {
-          return [];
-        }
-      });
-  } catch {
-    return null;
-  }
-};
-
 const ownSkill = (plugin) => (name) => typeof name === "string" && (plugin ? name.startsWith(`${plugin}:`) : true);
 
 export const slashSkill = (prompt) => (typeof prompt === "string" ? (/^\s*\/([A-Za-z0-9][\w.-]*:[A-Za-z0-9][\w.-]*)/.exec(prompt)?.[1] ?? null) : null);
 
 export const LOAD_COMMAND_FAILED = /Shell command (?:permission check )?failed for pattern/;
 
-/**
- * Whether the run's trace shows a skill's load aborted by its pre-computed command, as
- * run-validity.py's load_failure reads it: a tool_result answering any call but a Skill call
- * only quotes the text, and so does the last message of a run that took a turn.
- */
 function hasUserLoadFailure(line, content, blocks) {
   if (line.type !== "user") return false;
   const texts = typeof content === "string" ? [content] : blocks.filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text);
@@ -71,16 +50,8 @@ export function loadFailed(trace, turns) {
 function traceFiredOwnSkill(trace, skills, own, invoked) {
   const slashed = invoked !== null && own(invoked) && Array.isArray(skills) && skills.includes(invoked);
   if (slashed) return true;
-  const calls = trace
-    .filter((line) => line.type === "assistant")
-    .flatMap((line) => list(line.message?.content))
-    .filter((part) => part?.type === "tool_use");
+  const calls = trace.flatMap(blocks).filter((part) => part?.type === "tool_use");
   return calls.some((part) => (part.name === "Skill" ? own(part.input?.skill) : part.name === "Agent" && own(part.input?.subagent_type)));
-}
-
-function resolveRunTrace(run, base) {
-  if (typeof run?.tracePath !== "string" || !run.tracePath) return null;
-  return readTrace(isAbsolute(run.tracePath) ? run.tracePath : resolve(base, run.tracePath));
 }
 
 export function health(runs, { plugin, base, invoked = null }) {
@@ -90,7 +61,7 @@ export function health(runs, { plugin, base, invoked = null }) {
   let failed = 0;
   let loaded = null;
   for (const run of runs) {
-    const trace = resolveRunTrace(run, base);
+    const trace = traceLines(run, base);
     if (!trace) continue;
     kept += 1;
     if (loadFailed(trace, run.turns)) failed += 1;
@@ -161,11 +132,9 @@ const caseFileReader = (file) => (result, base) => (dir) => {
 export const caseYamlReader = caseFileReader("case.yaml");
 const promptReader = caseFileReader("prompt.md");
 
-/** The description line `measure-invocation.sh emit-plugin-eval` writes into each probe case. */
 const PROBE = /^description: invocation probe ([A-Za-z0-9:_-]+) \S+ \((train|validation), expect_trigger=(true|false)\)$/m;
 const RUN_CAP = /^(?:exit \d+: )?(?:Reached maximum number of turns \(\d+\)|timed out after \d+s)\.?$/;
 
-/** Whether the run fired the probed skill, or null when an error other than its turn or time cap, or a missing grader result, leaves that unknown. */
 function probeFired(run, expected) {
   const cut = run?.error !== null && run?.error !== undefined && !RUN_CAP.test(String(run.error).trim());
   const passed = list(run?.graders).find((g) => g?.name === (expected ? "skill-fired" : "skill-quiet"))?.passed;
@@ -177,7 +146,6 @@ const rate = (runs) => {
   return runs.length === 0 ? "–" : `${fired}/${runs.length} (${((100 * fired) / runs.length).toFixed(0)}%)`;
 };
 
-/** Markdown lines with how often each probed skill fired, per split, over the with-arm runs; [] when no case is a probe. */
 function probeRates(result, { base, redact }) {
   const promptOf = promptReader(result, base);
   const rows = new Map();
@@ -248,25 +216,17 @@ function formatHealthBullet({ c, rowName, owner, base, redact }) {
   const runs = list(c?.arms?.with);
   const invoked = slashSkill(c?.promptMarkdown);
   const h = health(runs, { plugin: owner, base, invoked });
-  const loaded = h.loaded === null ? "unknown (no kept trace lists skills)" : !h.loaded ? "no" : h.failed ? "failed" : "yes";
+  const loaded = h.loaded === null ? "unknown (no kept trace lists skills)" : h.loaded ? (h.failed ? "failed" : "yes") : "no";
   const aborted = h.failed ? `; its pre-computed command failed in ${h.failed} of ${h.kept} runs with a kept trace` : "";
   const how = invoked && ownSkill(owner)(invoked) ? `; the prompt slash-invokes ${redact ? "a plugin skill" : cell(invoked)}` : "";
   const fired = h.kept === 0 ? `no kept trace of ${runs.length} runs` : `fired in ${h.fired} of ${h.kept} runs with a kept trace (${runs.length} runs${how})`;
   return `- ${cell(rowName)}: skill loaded: ${loaded}${aborted}; ${fired}`;
 }
 
-const EFFORT_TOKEN = /^(?:low|medium|high|xhigh|max|unset|default)$/;
-
-function validEffort(raw) {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  return EFFORT_TOKEN.test(trimmed) ? trimmed : null;
-}
-
 function readRecordedEffort(base) {
   if (typeof base !== "string" || !base) return null;
   try {
-    return validEffort(readFileSync(join(base, "effort"), "utf8"));
+    return sanitizeEffort(readFileSync(join(base, "effort"), "utf8"));
   } catch {
     return null;
   }
@@ -274,7 +234,7 @@ function readRecordedEffort(base) {
 
 function resolveEffort(result, effort, base) {
   for (const candidate of [effort, readRecordedEffort(base), result.effort, result.suite?.effort]) {
-    const clean = validEffort(candidate);
+    const clean = sanitizeEffort(candidate);
     if (clean) return clean;
   }
   return null;
@@ -284,7 +244,7 @@ function formatSummaryMeta(result, effort, base) {
   const costText = num(result.costUsd) === null ? "unknown" : `${result.costUsd.toFixed(2)} USD (list-price estimate)`;
   const resolvedEffort = resolveEffort(result, effort, base);
   const effortText = resolvedEffort ? `, effort ${cell(resolvedEffort)}` : "";
-  return `Claude Code ${cell(result.claudeVersion ?? "unknown")}, ablation ${cell(result.suite?.ablation ?? "with-without")}, threshold ${fixed(num(result.suite?.threshold) ?? 1)}${effortText}, cost ${costText}.`;
+  return `Claude Code ${cell(result.claudeVersion ?? "unknown")}, model ${cell(result.suite?.modelOverride ?? "unknown")}, judge ${cell(result.suite?.judgeModel ?? "unknown")}, ablation ${cell(result.suite?.ablation ?? "with-without")}, threshold ${fixed(num(result.suite?.threshold) ?? 1)}${effortText}, cost ${costText}.`;
 }
 
 function resolveOverallVerdict(rows) {

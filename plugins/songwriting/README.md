@@ -71,7 +71,7 @@ checked against [`schemas/songwriting.schema.json`](schemas/songwriting.schema.j
 
 | Key | Values | Default | What it controls |
 |---|---|---|---|
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/songwriting:co-write` and `/songwriting:revise` dispatch the skeptic refutation pass. `standard` keeps it a row the writer may skip with a reason; `strict` runs it on every batch; `light` and `off` skip it and name the skip `verification: skipped (<level>)`. The rubric's counted passes run at every level. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/songwriting:co-write` and `/songwriting:revise` dispatch the skeptic refutation pass. `standard` keeps it a row the writer may skip with a reason; `strict` runs it on every batch; `light` and `off` skip it and name the skip `verification: skipped (<level>)`. The rubric's counted passes run at every level. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../lib/references/verification-level.md)). |
 
 - **Datamuse key.** Set `DATAMUSE_API_KEY` in your shell environment. The
   [Datamuse API](https://www.datamuse.com/api/) requires a key in every request from 2027-02-01 and
@@ -85,10 +85,11 @@ checked against [`schemas/songwriting.schema.json`](schemas/songwriting.schema.j
 ## Requirements
 
 None beyond Claude Code for the core skills. The optional Datamuse rhyme/vocabulary helper
-(`context/pat-pattison/scripts/datamuse.sh`, used by `/songwriting:rhyme` as a supplement) needs
+(`context/pat-pattison/scripts/datamuse.sh`, a supplement in `/songwriting:rhyme` and the syllable
+counter in `/songwriting:co-write`, `/songwriting:revise` and `/songwriting:workflow`) needs
 `bash`, `curl`, and `jq`, and calls the [Datamuse API](https://www.datamuse.com/api/), the only
 network egress in the plugin. From 2027-02-01 it also needs `DATAMUSE_API_KEY` (see Configuration).
-Without those tools or the key, the skill falls back to internal rhyme generation and labeled hand
+Without those tools or the key, the skills fall back to internal rhyme generation and labeled hand
 counts.
 
 ## License

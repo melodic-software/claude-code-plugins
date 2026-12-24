@@ -136,8 +136,8 @@ worktree), `cloud-session` (`claude --cloud` with the stage-start probe, only un
 rule; a lane whose stage's "Reads untrusted input" cell in the contract's "Required plugins per
 stage" table is anything but "never", whose stage is outside that table, or that has no `stage`, is skipped with an error naming `/work-items:attend-queue` (if enabled) instead), or `cloud-routine`/`cloud-project` (setup steps printed, nothing launched). A lane's optional
 `stage` (`<plugin>:<skill>`) selects its `skill.<plugin>.<skill>` key. What the launcher does per
-value is in [context/config.md](context/config.md), "Execution target"; the contract is the
-execution-target convention, `docs/contracts/execution-target/` in the marketplace repository.
+value is in [context/config.md](context/config.md), "Execution target"; the contract is
+`lib/references/execution-target.md` in the marketplace repository.
 
 ## Mods state
 
@@ -210,8 +210,7 @@ Lanes are defined in a JSON config, resolved first-hit-wins:
 `--config FILE` → `$HARNESS_OPS_LANES_CONFIG` → `<repo>/.work/lanes/lanes.json`. Each lane
 carries a `name`, a `prompt` file path, a required `effort`, and optional `model`/`settings`
 (a session-only `claude --settings` override, e.g. opting the lane into the
-`autonomy` plugin's lane-stop gate), `profile` (a plugin profile the lane starts in, when
-`plugin-profiles` is enabled), `stage` (the stage skill, for the execution target) and
+`autonomy` plugin's lane-stop gate), `stage` (the stage skill, for the execution target) and
 `telemetry` (the lane's telemetry binding), and `schedule` (`every_minutes`, for
 `print-schedule`; "Scheduled runs" in the config contract covers `run-once` and the entries). The full
 schema, resolution rules, and the prompt-storage seam live in

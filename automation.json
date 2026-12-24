@@ -41,91 +41,34 @@
       "pyright",
       "pytest",
       "biome",
-      "vulture",
       "yamllint"
     ],
     "runChecks": {
-      "policyRatchets": true,
-      "commentLint": true,
-      "maxFileLines": true,
-      "biome": true,
-      "ruff": true,
       "golangci": false,
-      "knip": false,
-      "vulture": true,
-      "astGrep": true,
-      "osvScanner": true,
-      "osvScannerMode": "auto",
-      "markdown": true,
       "markdownExtraGlobs": ".changes/**/*.md",
-      "actionlint": true,
-      "execBit": true,
-      "eolRenormalize": true,
-      "lycheeOffline": false,
+      "lycheeOfflineExclude": "(^|/)plugins/attribution/skills/audit/evals/fixtures/golden/ (^|/)scripts/fixtures/hooks-lifecycle-table\\.md$",
       "checkJsonschema": true,
       "checkJsonschemaFiles": ".github/dependabot.yml",
       "checkJsonschemaBuiltinSchema": "vendor.dependabot",
       "shellcheck": false,
       "pyright": false,
-      "typos": false,
+      "typosPaths": ". .changes",
+      "typosExclude": "plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/**",
       "gitleaks": false,
-      "editorconfig": false,
-      "machineSpecificPaths": false,
-      "commentHygiene": false,
-      "psscriptanalyzer": false
-    },
-    "ratchets": {
-      "mode": "enforcing",
-      "maxInlineRunLines": 3,
-      "maxInlineScriptLines": 3,
-      "maxParams": 5,
-      "bidiUnicode": "error",
-      "noDeepParentTraversal": "error",
-      "cantFailTests": "error",
-      "banEnvScripts": "error",
-      "banIfFormatPacking": "error",
-      "maxIfOperators": 4,
-      "maxWorkflowInputs": 7,
-      "maxActionInputs": 7,
-      "zeroWorkflowComments": "error",
-      "maxWorkflowLines": 500,
-      "requireJobTimeout": "error",
-      "requireShaPins": "error",
-      "contextBudgetsKb": {
-        "prompts": 3,
-        "spokes": 5
-      }
+      "machineSpecificPathsExclude": ":(exclude)plugins/autonomy/skills/setup/evals/fixtures/security-binding/** :(exclude)plugins/autonomy/skills/setup/scripts/check-security-binding.fixtures.test.manifest.json :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.sh :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.test.sh :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/automode-entry-diff.test.sh :(exclude)plugins/source-control/scripts/worktree-create.test.sh",
+      "commentHygieneExclude": ":(exclude)plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh :(exclude)plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py :(exclude)plugins/implementation/evals/completion-open-decisions/scaffold.sh :(exclude)plugins/implementation/evals/id-invalid-attempt-count-takes-default/scaffold.sh :(exclude)plugins/implementation/evals/im-observability-runtime-code/scaffold.sh :(exclude)plugins/implementation/evals/im-repo-dispatch-chains-dispatch/scaffold.sh :(exclude)plugins/implementation/evals/implement-light-skips-verifier/scaffold.sh :(exclude)plugins/implementation/evals/verification-strict-verifies-mechanical/scaffold.sh :(exclude)plugins/implementation/evals/verify-mechanical-phases-on/scaffold.sh"
     },
     "staticAnalysis": {
       "mode": "enforcing",
       "tools": {
-        "ruff": {
-          "enabled": true,
-          "mode": "enforcing"
-        },
         "biome": {
-          "enabled": true,
-          "mode": "enforcing"
-        },
-        "vulture": {
-          "enabled": true,
-          "mode": "enforcing"
-        },
-        "yamllint": {
-          "enabled": true,
-          "mode": "enforcing"
+          "mode": "auto"
         },
         "knip": {
-          "enabled": false,
-          "mode": "auto"
+          "enabled": false
         },
         "osv-scanner": {
-          "enabled": true,
           "mode": "auto"
-        },
-        "ast-grep": {
-          "enabled": true,
-          "mode": "enforcing"
         },
         "ty": {
           "enabled": false
@@ -140,106 +83,56 @@
     ]
   },
   "execution": {
-    "policy": {
-      "blockedCapabilityTiers": [
-        "fast"
-      ]
-    },
-    "defaultHarness": "claude-code",
-    "harnesses": [
-      "claude-code",
-      "codex-cli",
-      "gemini-cli"
-    ],
     "stages": {
       "work-triage": {
-        "enabled": true,
         "profile": {
-          "workType": "triage",
-          "capabilityTier": "balanced"
+          "workType": "triage"
         },
         "effort": "medium"
       },
       "exploration": {
-        "enabled": true,
         "profile": {
-          "workType": "exploration",
-          "capabilityTier": "balanced"
-        },
-        "effort": "medium"
+          "workType": "exploration"
+        }
       },
       "research": {
-        "enabled": true,
         "profile": {
-          "workType": "research",
-          "capabilityTier": "frontier"
-        },
-        "effort": "high"
+          "workType": "research"
+        }
       },
       "work-implementation": {
-        "enabled": true,
         "profile": {
-          "workType": "coding",
-          "capabilityTier": "frontier"
-        },
-        "effort": "medium",
-        "escalateOn": [
-          "deterministic-failure"
-        ]
+          "workType": "coding"
+        }
       },
       "code-review": {
-        "enabled": true,
         "profile": {
-          "workType": "review",
-          "capabilityTier": "frontier"
+          "workType": "review"
         },
-        "effort": "medium",
-        "mode": "enforcing",
-        "escalateOn": [
-          "findings"
-        ],
         "incremental": {
           "allowTestOnlyDelta": true
         }
       },
       "security-review": {
-        "enabled": true,
         "profile": {
-          "workType": "security",
-          "capabilityTier": "frontier"
-        },
-        "effort": "high",
-        "mode": "enforcing",
-        "escalateOn": [
-          "findings"
-        ]
+          "workType": "security"
+        }
       },
       "pull-request-unblocking": {
-        "enabled": true,
         "profile": {
           "workType": "coding",
-          "capabilityTier": "frontier"
-        },
-        "effort": "medium",
-        "escalateOn": [
-          "deterministic-failure"
-        ]
+          "capabilityTier": "strong"
+        }
       },
       "code-simplification": {
-        "enabled": true,
         "profile": {
-          "workType": "simplification",
-          "capabilityTier": "balanced"
-        },
-        "effort": "medium"
+          "workType": "simplification"
+        }
       },
       "code-tidying": {
-        "enabled": true,
         "profile": {
-          "workType": "tidying",
-          "capabilityTier": "balanced"
-        },
-        "effort": "low"
+          "workType": "tidying"
+        }
       }
     }
   },
@@ -247,42 +140,18 @@
     "checks": {
       "enabled": true
     },
-    "work-triage": {
-      "enabled": true
-    },
-    "exploration": {
-      "enabled": true
-    },
-    "research": {
-      "enabled": true
-    },
-    "work-implementation": {
-      "enabled": true,
-      "escalateOn": [
-        "deterministic-failure"
-      ]
-    },
     "code-review": {
-      "enabled": true,
-      "mode": "enforcing",
       "escalateOn": [
         "findings"
       ]
     },
     "security-review": {
-      "enabled": true,
-      "mode": "enforcing",
       "escalateOn": [
         "findings"
       ]
     },
     "spec-verify": {
-      "enabled": true,
-      "mode": "advisory",
-      "skipPaths": [
-        "docs/**",
-        "**/*.md"
-      ]
+      "enabled": true
     },
     "merge-risk": {
       "enabled": true,
@@ -292,15 +161,8 @@
         "billing"
       ],
       "semanticClassifier": {
-        "enabled": true,
-        "mode": "advisory"
+        "enabled": true
       }
-    },
-    "pull-request-unblocking": {
-      "enabled": true,
-      "escalateOn": [
-        "deterministic-failure"
-      ]
     },
     "merge": {
       "enabled": true
@@ -308,20 +170,10 @@
     "work-admission": {
       "enabled": true
     },
-    "code-simplification": {
-      "enabled": true
-    },
-    "code-tidying": {
-      "enabled": true
-    },
     "telemetry-analysis": {
       "enabled": true
     },
-    "architecture-scanning": {
-      "enabled": true
-    },
     "mutation-testing": {
-      "enabled": true,
       "setupCommand": "bash scripts/setup-env.sh",
       "coveringTestCommand": "f=$(git diff --name-only HEAD | head -n 1); test -n \"$f\" || exit 0; bash scripts/run-covering-tests.sh \"$f\"; rc=$?; test \"$rc\" -eq 2 && exit 0; exit \"$rc\"",
       "mutateGlobs": [
@@ -373,424 +225,272 @@
     "sink": "jsonl-artifact"
   },
   "capabilities": {
-    "run-checks": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only"
-      ],
-      "activities": {
-        "run-checks": {
-          "enabled": true,
-          "effect": "read-only"
-        }
-      }
-    },
-    "admit-work-items": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "label",
-        "issue-write"
-      ],
-      "activities": {
-        "admit-work-items": {
-          "enabled": true,
-          "effect": "issue-write"
-        },
-        "admit-conwip": {
-          "enabled": true,
-          "effect": "issue-write"
-        },
-        "triage": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "triage-work-item": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write"
-      ],
-      "activities": {
-        "triage-work-item": {
-          "enabled": true,
-          "effect": "issue-write"
-        },
-        "triage": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "explore": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push"
-      ],
-      "activities": {
-        "explore": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "research": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push"
-      ],
-      "activities": {
-        "research": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "_commit-investigation": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push"
-      ],
-      "activities": {
-        "explore": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "research": {
-          "enabled": true,
-          "effect": "branch-push"
-        }
-      }
-    },
-    "implement-work-item": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "implement-work-item": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "resolve-issue": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "open-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        }
-      }
-    },
-    "review-pull-request": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "pull-request-write"
-      ],
-      "activities": {
-        "review-pull-request": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        },
-        "comment": {
-          "enabled": true,
-          "effect": "comment"
-        },
-        "label": {
-          "enabled": true,
-          "effect": "label"
-        },
-        "code-review": {
-          "enabled": true,
-          "effect": "read-only"
-        },
-        "security-review": {
-          "enabled": true,
-          "effect": "read-only"
-        },
-        "spec-verify": {
-          "enabled": true,
-          "effect": "read-only"
-        },
-        "merge-risk-classifier": {
-          "enabled": true,
-          "effect": "read-only"
-        }
-      }
-    },
-    "unblock-pull-request": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "unblock": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "open-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        },
-        "comment": {
-          "enabled": true,
-          "effect": "comment"
-        }
-      }
-    },
-    "merge-pull-request": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "merge-queue"
-      ],
-      "activities": {
-        "merge": {
-          "enabled": true,
-          "effect": "merge-queue"
-        }
-      }
-    },
-    "simplify-code": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "simplify-code": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "simplify": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "open-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        },
-        "comment": {
-          "enabled": true,
-          "effect": "comment"
-        }
-      }
-    },
-    "tidy-code": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "tidy-code": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "tidy": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "open-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        },
-        "comment": {
-          "enabled": true,
-          "effect": "comment"
-        }
-      }
-    },
-    "scan-architecture": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write"
-      ],
-      "activities": {
-        "scan-architecture": {
-          "enabled": true,
-          "effect": "issue-write"
-        },
-        "file-architecture-findings": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "run-mutation-tests": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write"
-      ],
-      "activities": {
-        "run-mutation-tests": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "analyze-telemetry": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "issue-write"
-      ],
-      "activities": {
-        "analyze-telemetry": {
-          "enabled": true,
-          "effect": "issue-write"
-        }
-      }
-    },
-    "verify-trigger": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only"
-      ],
-      "activities": {
-        "verify-trigger": {
-          "enabled": true,
-          "effect": "read-only"
-        }
-      }
-    },
-    "run-agent-stage": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "comment",
-        "label",
-        "issue-write",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "run-agent-stage": {
-          "enabled": true,
-          "effect": "read-only"
-        }
-      }
-    },
     "upstream-apply-changelog": {
-      "enabled": true,
       "allowedEffects": [
         "read-only",
-        "branch-push",
-        "pull-request-write"
+        "issue-write"
       ],
       "activities": {
         "apply-changelog": {
-          "enabled": true,
           "effect": "read-only"
         },
-        "apply-changelog-branches": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
         "publish-changelog-intake": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        },
-        "push-native-baseline-branch": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "publish-native-baseline-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        }
-      }
-    },
-    "measure-skill-edit": {
-      "enabled": true,
-      "allowedEffects": [
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "apply-skill-edit-branch": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "publish-skill-edit-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
-        }
-      }
-    },
-    "recover-red-main": {
-      "enabled": true,
-      "allowedEffects": [
-        "read-only",
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "push-red-main-revert": {
-          "enabled": true,
-          "effect": "branch-push"
-        },
-        "open-red-main-revert-pr": {
-          "enabled": true,
-          "effect": "pull-request-write"
+          "effect": "issue-write"
         }
       }
     },
     "file-demotion-issues": {
-      "enabled": true,
       "allowedEffects": [
         "branch-push",
         "pull-request-write"
       ],
       "activities": {
         "push-red-main-revert": {
-          "enabled": true,
           "effect": "branch-push"
         },
         "open-red-main-revert-pr": {
-          "enabled": true,
           "effect": "pull-request-write"
         }
+      }
+    }
+  },
+  "conventions": {
+    "standardsRepository": "melodic-software/standards",
+    "sourceControl": {
+      "subjectPattern": "^((build|chore|ci|docs|feat|fix|perf|refactor|revert|security|style|test)(\\(.+\\))?!?: .+|Merge .+|Revert \".+)",
+      "prTitlePattern": "Same as `subject_pattern`.",
+      "contentScanExempt": [
+        "plugins/guardrails/hooks/fixtures/write-row-parity.expected.linux.jsonl",
+        "plugins/guardrails/hooks/fixtures/write-row-parity.expected.win32.jsonl"
+      ]
+    },
+    "commentPolicy": {
+      "allow": [
+        "^(#|//)[[:space:]]*test-scope:",
+        "^(#|//)[[:space:]]*fixture-isolation-scope:[[:space:]]*[^[:space:]]",
+        "^#[[:space:]]*discriminating-skip-required:[[:space:]]*[^[:space:]]",
+        "^#[[:space:]]*discriminating-skip-ok:[[:space:]]*[^[:space:]]",
+        "^#[[:space:]]*slow-shape-ok:[[:space:]]*[^[:space:]]",
+        "^(#|//)[[:space:]]*(BEGIN|END) hold-floor[[:space:]]",
+        "^(#|//)[[:space:]]*prereq-ok:[[:space:]]*[^[:space:]]",
+        "^/\\*[[:space:]]*rv-chrome:(begin|end)[[:space:]]*\\*/$",
+        "^/\\*(EMBED|WAV):[^*]+\\*/$",
+        "^<!-- The (canonical|bundled) [^ ]+ is inlined whole here; elided from this fixture\\. -->$",
+        "^(#|//)[[:space:]]*magic-id:[[:space:]]*allow[[:space:]]+[^[:space:]]",
+        "^(#|//)[[:space:]]*literal-ban:[[:space:]]*allow[[:space:]]+[a-z0-9-]+[[:space:]]+[^[:space:]]"
+      ],
+      "exclude": [
+        "plugins/*/skills/*/vendor/**",
+        "plugins/wizard/skills/generate/template.sh",
+        "plugins/wizard/skills/unattended/template.ps1",
+        "plugins/code-metrics/scripts/fixtures/clone-classes/**",
+        "plugins/code-metrics/scripts/fixtures/sources/cluster/**",
+        "plugins/code-metrics/scripts/fixtures/sources/cm-sample.sh",
+        "plugins/code-metrics/scripts/fixtures/sources/cm-sample.ts",
+        "plugins/code-metrics/scripts/fixtures/sources/cm_sample.py",
+        "plugins/user-interface/tests/fixtures/review/all-rules.css",
+        "plugins/docs-naming/skills/generate-file-name-gate/templates/*.sh.tmpl",
+        "plugins/work-items/skills/onboard-adapter/scripts/templates/*.sh.tmpl",
+        "plugins/bugs/evals/fixtures/member-card.js",
+        "plugins/bugs/evals/fixtures/rate-limiter.js",
+        "plugins/code-tidying/skills/audit-dead-code/evals/fixtures/vulture-parse-error-input.toml",
+        "plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py",
+        "plugins/code-tidying/skills/tidy-diff/evals/fixtures/orders.ts",
+        "plugins/improvement/evals/fixtures/invoice-service/src/late-fee.js",
+        "plugins/mutation-testing/scripts/fixtures/dotnet-test-selection/tests/Shop.Tests/CalculatorTests.cs",
+        "plugins/mutation-testing/skills/audit/evals/fixtures/exercised-scope/scenarios/boundary/test_app.py",
+        "plugins/testing/skills/audit/evals/fixtures/config/scaffold/playwright.config.ts",
+        "plugins/testing/skills/audit/evals/fixtures/exempt/exempted-js.test.js",
+        "plugins/testing/skills/audit/evals/fixtures/mock-only/mock-only-js.test.js",
+        "plugins/testing/skills/audit/evals/fixtures/negative/DiscriminatingTests.cs",
+        "plugins/testing/skills/audit/evals/fixtures/negative/discriminating-js.test.js",
+        "plugins/testing/skills/audit/evals/fixtures/negative/test_discriminating_py.py",
+        "plugins/testing/skills/audit/evals/fixtures/positive/CantFailTests.cs",
+        "plugins/testing/skills/audit/evals/fixtures/positive/cant-fail-js.test.js",
+        "plugins/testing/skills/audit/evals/fixtures/positive/test_cant_fail_py.py",
+        "plugins/testing/skills/audit/evals/fixtures/sanity/one-assertion-free.test.js",
+        "plugins/evals/long-tasks/tasks/ci-fix-three-failures/fixture/tests/stats_test.py",
+        "plugins/evals/long-tasks/tasks/feature-multi-module/fixture/stockroom/cli.py",
+        "plugins/evals/long-tasks/tasks/feature-multi-module/fixture/stockroom/store.py",
+        "plugins/evals/long-tasks/tasks/feature-multi-module/solution/stockroom/cli.py",
+        "plugins/evals/long-tasks/tasks/feature-multi-module/solution/stockroom/store.py",
+        "plugins/wizard/evals/fixtures/retire-distro.ps1"
+      ],
+      "keepOpening": [
+        "plugins/testing/skills/audit/evals/judge-calibration/metrics.sh",
+        "plugins/testing/skills/audit/evals/judge-calibration/raters.sh",
+        "plugins/*/evals/*/scaffold.sh",
+        "plugins/*/evals/routing/*/*/scaffold.sh",
+        "plugins/*/evals/**/fixtures/**/*.sh",
+        "plugins/source-control/evals/fixtures/gh-forge/gh",
+        "plugins/source-control/evals/fixtures/gh-forge/git",
+        "plugins/source-control/evals/fixtures/gh-forge/git-remote-evalforge"
+      ]
+    },
+    "ecosystems": {
+      "bash": {
+        "globs": [
+          "*.sh",
+          "*.bash"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "config=\"$(bash scripts/standards-file.sh .shellcheckrc)\" && shellcheck --rcfile \"$config\" <files>",
+        "fix-cmd": "shfmt -w <files>",
+        "requires": {
+          "check-cmd": [
+            {
+              "name": "shellcheck",
+              "probe": "command -v shellcheck",
+              "hint": "the install-hint of this record"
+            }
+          ]
+        },
+        "opt-in": "shellcheck always applies to shell files",
+        "install-hint": "winget install ShellCheck.ShellCheck mvdan.shfmt | brew install shellcheck shfmt"
+      },
+      "cross-cutting": {
+        "globs": [
+          "**"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "# typos also merges the root _typos.toml\nconfig=\"$(bash scripts/standards-file.sh _typos.toml)\" && typos --config \"$config\"\nconfig=\"$(bash scripts/standards-file.sh .gitleaks.toml)\" && gitleaks detect --source . --redact --no-banner --no-git --config \"$config\"\n# editorconfig-checker: binary name varies by install method (ec / editorconfig-checker / ec-windows-amd64)\nconfig=\"$(bash scripts/standards-file.sh .editorconfig-checker.json)\" && \"$EC_BIN\" -config \"$config\"\n# lychee-offline: on-disk link and anchor integrity, no network\nconfig=\"$(bash scripts/standards-file.sh lychee.toml)\" && lychee --offline --no-progress --config \"$config\" --config lychee.toml './**/*.md'\n",
+        "fix-cmd": null,
+        "requires": {
+          "check-cmd": [
+            {
+              "name": "typos",
+              "probe": "command -v typos",
+              "hint": "the install-hint of this record"
+            }
+          ]
+        },
+        "opt-in": "the standards configs (_typos.toml, .gitleaks.toml, .editorconfig-checker.json, lychee.toml) and the repository's .editorconfig",
+        "install-hint": "typos: winget install Crate-CI.Typos | brew install typos-cli\ngitleaks: winget install Gitleaks.Gitleaks | brew install gitleaks\neditorconfig-checker: winget install EditorConfig-Checker.EditorConfig-Checker | brew install editorconfig-checker\nlychee: winget install lycheeverse.lychee | brew install lychee\n",
+        "notes": "Lint-only: run via local lint commands."
+      },
+      "dotnet": {
+        "globs": [
+          "*.cs"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": null,
+        "fix-cmd": null,
+        "code-fix-cmd": null
+      },
+      "go": {
+        "globs": [
+          "*.go"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": null,
+        "fix-cmd": null,
+        "code-fix-cmd": null
+      },
+      "markdown": {
+        "globs": [
+          "*.md"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "config=\"$(bash scripts/standards-file.sh .markdownlint-cli2.jsonc)\" && markdownlint-cli2 --config \"$config\" <files>",
+        "fix-cmd": "config=\"$(bash scripts/standards-file.sh .markdownlint-cli2.jsonc)\" && markdownlint-cli2 --config \"$config\" --fix <files>",
+        "requires": {
+          "check-cmd": [
+            {
+              "name": "markdownlint-cli2",
+              "probe": "command -v markdownlint-cli2",
+              "hint": "the install-hint of this record"
+            }
+          ],
+          "fix-cmd": [
+            {
+              "name": "markdownlint-cli2",
+              "probe": "command -v markdownlint-cli2",
+              "hint": "the install-hint of this record"
+            }
+          ]
+        },
+        "opt-in": "the standards .markdownlint-cli2.jsonc",
+        "install-hint": "npm i -g markdownlint-cli2 at the version package.json pins, so the binary is on PATH as scripts/check-affected.sh expects"
+      },
+      "powershell": {
+        "globs": [
+          "*.ps1",
+          "*.psm1"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "pwsh -NoProfile -Command 'Invoke-ScriptAnalyzer -Path . -Recurse'",
+        "fix-cmd": null,
+        "opt-in": "PowerShell files present and pwsh available",
+        "install-hint": "Install-Module -Name PSScriptAnalyzer (pwsh)"
+      },
+      "python": {
+        "globs": [
+          "*.py",
+          "*.pyi"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "$REPO_ROOT/scripts/run-ruff.sh check --force-exclude <files>",
+        "fix-cmd": "$REPO_ROOT/scripts/run-ruff.sh format --force-exclude <files>",
+        "code-fix-cmd": "$REPO_ROOT/scripts/run-ruff.sh check --force-exclude <files> --fix --no-unsafe-fixes --unfixable F401",
+        "opt-in": "ruff.toml at the repository root",
+        "install-hint": "uv (https://docs.astral.sh/uv/): scripts/run-ruff.sh runs the CI-pinned ruff through it",
+        "notes": "test-cmd is null: CI runs each selected Python suite module in its own process under the pytest pinned in .github/requirements-ci.txt, because suites in different directories import same-named helpers and a shared process hands each the first one loaded (.github/workflows/pr-require-checks.yml, the Python suites job). No single command reproduces that."
+      },
+      "typescript": {
+        "globs": [
+          "*.ts",
+          "*.tsx",
+          "*.mts",
+          "*.cts",
+          "*.js",
+          "*.jsx",
+          "*.mjs",
+          "*.cjs"
+        ],
+        "project-discovery": [
+          "package.json"
+        ],
+        "build-cmd": "test ! -f tsconfig.json || npx tsc --noEmit",
+        "test-cmd": "npm run test --if-present",
+        "check-cmd": "npx --no @biomejs/biome check .",
+        "fix-cmd": "npx --no @biomejs/biome check --write --linter-enabled=false <files>",
+        "code-fix-cmd": "npx --no @biomejs/biome check --write <files>",
+        "opt-in": "a biome.json in the project directory",
+        "install-hint": "node 24 or later; npm ci --ignore-scripts in a package with a package-lock.json installs its dependencies",
+        "requires": {
+          "check-cmd": [
+            {
+              "name": "the root npm toolchain (package-lock.json)",
+              "probe": "test -d node_modules/@biomejs/biome",
+              "hint": "npm ci --ignore-scripts --no-audit --no-fund at the repository root",
+              "install": {
+                "manager": "npm",
+                "lockfile": "package-lock.json"
+              }
+            }
+          ]
+        },
+        "notes": "build-cmd runs from each package.json directory and type-checks only where that directory has a tsconfig.json: the root, whose tsconfig.json covers the TypeScript that runs CI (.github/, scripts/ and lib/), and three packages (plugins/formal-verification/skills/chart/scripts and the two plugins/knowledge extraction packages). A plugin tsconfig.json that extends ./.claude-plugin/types/tsconfig.json is for editors only: Claude Code generates that folder and it is never committed, so CI does not type-check those files. The root tsconfig.json excludes the two lib/ files that import those generated types for the same reason. test-cmd runs a package's test script when it has one; the root package has none. Root biome.json applies the shared Biome rules to every JavaScript and TypeScript file. check-cmd lists the findings that main already has. CI compares each changed file with its merge base and fails only when a finding is new."
+      },
+      "yaml": {
+        "globs": [
+          ".github/**/*.yml",
+          ".github/**/*.yaml"
+        ],
+        "build-cmd": null,
+        "test-cmd": null,
+        "check-cmd": "actionlint\nzizmor --offline <files>\n",
+        "fix-cmd": null,
+        "opt-in": "GitHub Actions workflows present",
+        "install-hint": "actionlint: the kjanat/actionlint fork from https://github.com/kjanat/actionlint/releases, at the version and linux_amd64 SHA-256 that ci-workflows' actionlint composite sets as its version and sha256 input defaults, at the ref .github/workflows/pr-require-checks.yml pins (the unqualified actionlint package in winget and Homebrew installs upstream, which rejects $/ action references and concurrency.queue)\nzizmor: the release at the version and x86_64-unknown-linux-gnu SHA-256 that ci-workflows' zizmor composite (.github/actions/zizmor/action.yml) sets as its version and sha256 input defaults\n",
+        "notes": "Lint-only: run via local lint commands. actionlint runs from the repository root with no arguments and finds every workflow itself; CI's PR Audit Workflows job fails on any finding."
       }
     }
   }

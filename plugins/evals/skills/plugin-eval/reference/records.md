@@ -222,7 +222,7 @@ pass averages more than 0.2 USD per run. Then re-derive from the last three pass
 ## Timing anchors
 
 Measured single-arm `pe-*` timings, CI run provenance, and `max_turns: 10` turn-cap checks live in
-`docs/conventions/effort-calibration.md` in the marketplace repository. Operational timeout sizing
+`lib/references/effort-calibration.md` in the marketplace repository. Operational timeout sizing
 from those anchors:
 
 - **Per-run duration vs. end-to-end wall time:** individual runs finish in ~8-18s, while
@@ -237,7 +237,7 @@ from those anchors:
   timeouts from the formula
   `fixed overhead + (cases x runs x arms x max per-run duration) / concurrency + judge overhead`.
 - **Turn-cap check (`max_turns: 10`):** verified with zero capped runs across the calibrated suite
-  (exact turn distributions and CI run links in `docs/conventions/effort-calibration.md`).
+  (exact turn distributions and CI run links in `lib/references/effort-calibration.md`).
 
 Recheck: a Claude Code release note touches `plugin eval`, the served model changes, or a
 three-case single-arm pass exceeds 3 minutes eval job wall time.

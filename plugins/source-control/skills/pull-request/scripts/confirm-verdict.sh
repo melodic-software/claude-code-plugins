@@ -62,8 +62,8 @@ while (($# > 0)); do
         --verdict) VERDICT="$2" ;;
         *)
           [[ -n "$2" && "$2" != *[[:cntrl:]]* ]] || die 1 "$1 needs one non-empty line of text"
-          label="${1#--}"
-          items+=("${label^^}: $2")
+          label="$(printf '%s' "${1#--}" | tr '[:lower:]' '[:upper:]')"
+          items+=("$label: $2")
           ;;
       esac
       shift 2
@@ -133,8 +133,8 @@ if [[ ! -f "$file" ]]; then
   exit 0
 fi
 lines=()
-if ! mapfile -t lines <"$file" || [[ "${lines[0]:-}" != 'verdict: '* ]] ||
-  ! valid_verdict "${lines[0]#verdict: }"; then
+while IFS= read -r line || [[ -n "$line" ]]; do lines+=("$line"); done <"$file"
+if [[ "${lines[0]:-}" != 'verdict: '* ]] || ! valid_verdict "${lines[0]#verdict: }"; then
   printf '%s: unreadable verdict record for head %s\n' "$OF" "$HEAD_SHA"
   exit 0
 fi

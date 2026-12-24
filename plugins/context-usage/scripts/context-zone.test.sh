@@ -29,8 +29,6 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-# layout <root> <sid> <zone> <minutes-from-now> [dir]: one snapshot on the real clock.
-# shellcheck disable=SC2016 # the script is node's, not the shell's
 LAYOUT_ONE='
   import { mkdirSync, writeFileSync } from "node:fs";
   const [, root, sid, zone, minutes] = process.argv;
@@ -59,7 +57,7 @@ expect() {
 resolve_pinned() {
   local home="$1" sid="$2" now="$3"
   (
-    # shellcheck disable=SC2329,SC2059,SC2154 # imported by the child bash, not called here; forwards the caller's format verbatim; PINNED_NOW is set on the child's command line
+    # shellcheck disable=SC2329,SC2059,SC2154 # false-positive: the child bash imports and calls it, with the caller's format and PINNED_NOW
     printf() {
       if [[ "${1:-}" == "-v" && "${3:-}" == *'%('*')T'* ]]; then
         builtin printf -v "$2" '%s' "$PINNED_NOW"
@@ -73,7 +71,6 @@ resolve_pinned() {
 }
 
 FX="$WORK/fixture"
-# shellcheck disable=SC2016 # the script is node's, not the shell's
 FX_LAYOUT='
   import { mkdirSync, writeFileSync } from "node:fs";
   import { pathToFileURL } from "node:url";
@@ -122,7 +119,6 @@ done
 
 FAKEBIN="$WORK/fakebin"
 mkdir -p "$FAKEBIN"
-# portability-ok: the word date names a tool to shim, not a date call
 for t in bash sh cat date dirname basename mktemp mkdir rm mv sleep tr grep sed find wc tail printf env; do
   real_t="$(real_tool::path "$t" 2>/dev/null)" || continue
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"
@@ -133,8 +129,6 @@ RC=$?
 if [[ "$GOT" == "unknown" && $RC -eq 0 ]]; then ok "jq absent → unknown (fail-open)"; else fail "jq absent: got '$GOT' rc $RC"; fi
 
 TRACE_PAT='^\++ (jq|git|date|mktemp|sed|grep|awk|cat|mkdir|mv|rm|tr|head|tail|cut|wc|uname|dirname|basename|readlink|sort|find|chmod|touch|sleep|expr|stat|cygpath|bash|node) '
-# trace_count <ERE> <xtrace-log> -> the match count as a bare integer
-# portability-ok: the command words inside the caller's ERE are grep patterns over an xtrace log, not calls; -cd is tr's flag
 trace_count() {
   grep -cE "$1" "$2" 2>/dev/null | tr -cd '0-9'
 }
@@ -152,7 +146,7 @@ fi
 resolve_no_t() {
   local home="$1" sid="$2" log="$3"
   (
-    # shellcheck disable=SC2329,SC2059 # imported by the child bash, not called here; forwards the caller's format verbatim
+    # shellcheck disable=SC2329,SC2059 # false-positive: the child bash imports and calls it, with the caller's format
     printf() {
       if [[ "${1:-}" == "-v" && "${3:-}" == *'%('*')T'* ]]; then return 1; fi
       builtin printf "$@"
@@ -168,7 +162,7 @@ if [[ "$FB_OUT" == "moderate" ]]; then
 else
   fail "fallback: want moderate without %()T, got '$FB_OUT'"
 fi
-FB_DATE=$(trace_count '^\++ date ' "$FB_LOG") # portability-ok: the word date is a grep pattern over an xtrace log, not a date call
+FB_DATE=$(trace_count '^\++ date ' "$FB_LOG")
 if [[ "$FB_DATE" == "1" ]]; then
   ok "fallback: the clock comes from exactly one date process there"
 else

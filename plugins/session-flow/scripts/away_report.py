@@ -1,5 +1,3 @@
-"""Away report rendering, report checks, transcript scan and refresh for session-flow."""
-
 from __future__ import annotations
 
 import contextlib
@@ -7,7 +5,6 @@ import hashlib
 import os
 import re
 import stat
-import sys
 import time
 from collections.abc import Iterator, Mapping
 from datetime import datetime
@@ -102,7 +99,6 @@ def marker(name: str, edge: str) -> str:
 
 
 def render_block(name: str, lines: list[str]) -> str:
-    """The block between its markers; `<!--` in a line is escaped so listed text cannot end it."""
     body = (
         "\n".join(line.replace("<!--", "&lt;!--") for line in lines)
         if lines
@@ -161,9 +157,6 @@ def replace_block(text: str, name: str, rendered: str) -> str:
 
 
 def digest(report: str, task_file: str | None) -> str:
-    """One digest over the report without the parts this script writes, and the task file; a
-    path that is None or unreadable counts as absent. A scan cut short at another point then
-    never reads as the run's own progress."""
     parts: list[str] = []
     for path, owned in ((report, True), (task_file, False)):
         try:
@@ -223,8 +216,7 @@ def _since(
     return [
         entry
         for entry in entries
-        if _instant_or_none(entry.get("ts"))
-        and away.parse_instant(entry["ts"]) >= started
+        if (stamp := _instant_or_none(entry.get("ts"))) is not None and stamp >= started
     ]
 
 
@@ -300,8 +292,6 @@ class Scan(NamedTuple):
 
 
 def _transcripts(transcript: Path, since: datetime) -> Iterator[tuple[str, Path]]:
-    """Each agent's label and transcript. A helper's file last written before `since` holds
-    nothing from the absence, and a session can keep gigabytes of them, so it is left out."""
     import transcript_reader
 
     oldest = since.timestamp() - MTIME_SLACK_SECONDS
@@ -326,8 +316,6 @@ OFFSET_LOOKBACK = 1 << 16
 
 
 def start_offsets(transcript: Path) -> dict[str, int]:
-    """Where each transcript's last whole line ends now, by path: where a scan of the absence about
-    to start begins."""
     offsets: dict[str, int] = {}
     for _, path in _transcripts(transcript, datetime.fromtimestamp(0).astimezone()):
         with contextlib.suppress(OSError), path.open("rb") as handle:
@@ -340,8 +328,6 @@ def start_offsets(transcript: Path) -> dict[str, int]:
 
 
 def _records(path: Path, start: int) -> Iterator[tuple[dict[str, Any], int]]:
-    """Each record from byte `start` on, with the offset just past it. A gzipped or JSON-array
-    transcript is read whole, at offset 0."""
     import transcript_reader
 
     with path.open("rb") as handle:
@@ -365,11 +351,6 @@ def _records(path: Path, start: int) -> Iterator[tuple[dict[str, Any], int]]:
 def scan_transcripts(
     transcript: Path, since: datetime, deadline: float, offsets: Mapping[str, int]
 ) -> Scan:
-    """Tool calls, refusals and working folders since `since`, each transcript read from its offset
-    in `offsets`. `offsets` in the result moves past records from before `since`, so the next scan
-    skips them too. Past the `time.monotonic()` `deadline` the scan stops, and `unread` names each
-    agent whose transcript it did not read to the end."""
-    sys.path.insert(0, str(away.SCRIPT.parent))
     import transcript_reader
 
     uses: list[ToolUse] = []
@@ -392,11 +373,8 @@ def scan_transcripts(
                     moved[str(path)] = end
                 continue
             before = False
-            content = (
-                (record.get("message") or {}).get("content")
-                if isinstance(record.get("message"), dict)
-                else None
-            )
+            message = record.get("message")
+            content = message.get("content") if isinstance(message, dict) else None
             if record.get("type") == "assistant" and isinstance(content, list):
                 for block in content:
                     if (
@@ -436,19 +414,17 @@ def scan_transcripts(
 
 
 def _external_part(use: ToolUse) -> str | None:
-    """Where a call shows an external action: `whole` for an MCP tool, `head` or `tail` for the
-    first or last `COMMAND_READ_LIMIT` characters of a command, `head` too for a command no longer
-    than both that shows one only across them, `long` for a command longer than both whose ends
-    show none, and None otherwise."""
     if use.name.startswith("mcp__"):
         return "whole"
     command = use.input.get("command") if isinstance(use.input, dict) else None
     if not isinstance(command, str):
         return None
     limit = away.COMMAND_READ_LIMIT
-    parts = [("head", command[:limit]), ("tail", command[-limit:])]
-    if len(command) <= 2 * limit:
-        parts.append(("head", command))
+    parts = [("head", command[:limit])]
+    if len(command) > limit:
+        parts.append(("tail", command[-limit:]))
+        if len(command) <= 2 * limit:
+            parts.append(("head", command))
     for part, text in parts:
         forms = {text, away.join_continued(text), text.replace("\\\n", " ")}
         if any(pattern.search(form) for pattern in EXTERNAL_PATTERNS for form in forms):
@@ -475,8 +451,6 @@ def _detail(use: ToolUse, part: str) -> str:
 
 
 def external_lines(uses: list[ToolUse], deadline: float) -> tuple[list[str], list[str]]:
-    """The listed external actions in time order, at most `FILES_LIMIT` of them described, and
-    the agents whose calls were not all checked by the `time.monotonic()` `deadline`."""
     ordered = sorted(uses, key=lambda use: use.ts)
     found = 0
     lines: list[str] = []
@@ -526,9 +500,6 @@ def _limited(lines: list[str], limit: int) -> list[str]:
 
 
 def find_transcript(env: Mapping[str, str], session: str) -> Path | None:
-    """The session's main transcript under the config dir's projects folder. A background session
-    armed from another session gets no prompt after `start`, and its Stop events do not record
-    the path, so the hooks never learn it."""
     found = sorted((away.config_dir(env) / "projects").glob(f"*/{session}.jsonl"))
     return found[0] if found else None
 
@@ -592,20 +563,16 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
             f"- {entry['id']} {label}{reason}{where}, {entry.get('tool_name')}: {entry.get('detail')}"
         )
     refused += stopped
-    write_blocks(state, {"refused": refused, "externals": externals})
-
+    blocks = {"refused": refused, "externals": externals}
     if not files:
+        write_blocks(state, blocks)
         return
     clock = time.monotonic()
     watched = state.get("watched") or [str(Path.home())]
-    write_blocks(
-        state,
-        {
-            "files": [
-                "- Scan in progress; if this line stays, the scan was cut short and the list is incomplete."
-            ]
-        },
-    )
+    blocks["files"] = [
+        "- Scan in progress; if this line stays, the scan was cut short and the list is incomplete."
+    ]
+    write_blocks(state, blocks)
     scan = away.scan_files(
         watched, started.timestamp(), run_roots(state, cwds), away.SCAN_BUDGET_SECONDS
     )
@@ -626,8 +593,6 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
 
 
 def guarded_report(state: Mapping) -> Path:
-    """The report path, refused when its folder resolves elsewhere than at start or it is not a
-    regular file, so a link planted by a sandboxed command is never read or written through."""
     report = Path(state["report_path"])
     expected = state.get("report_dir") or str(report.parent.resolve())
     try:

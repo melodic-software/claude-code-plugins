@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/planning/surface/schema/questions.schema.json plugins/planning/surface/schema.py plugins/planning/surface/question_shape.py
-# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/event.schema.json plugins/planning/surface/schema/ops.schema.json plugins/planning/surface/schema/responses.schema.json plugins/planning/surface/schema/visual.schema.json
+# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/event.schema.json plugins/planning/surface/schema/ops.schema.json plugins/planning/surface/schema/responses.schema.json plugins/planning/surface/schema/visual.schema.json plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 shared=$(cd "$here/.." && pwd)
@@ -53,12 +53,14 @@ guest_url=$(printf '%s' "$out" | jget 'j["guestUrl"]')
 local_url=$(printf '%s' "$out" | jget 'j["localUrl"]')
 if [[ "$guest_url" =~ ^https://[a-z0-9-]+\.trycloudflare\.com/#join=[A-Za-z0-9_-]+$ ]]; then ok "the guest link is a quick-tunnel address"; else bad "guest link: $guest_url"; fi
 
+refused=
 for who in ann bo; do
   j=$(post /api/join "{\"name\": \"$who\", \"device\": \"computer\", \"key\": \"${guest_url#*#join=}\"}" "")
   secret=$(printf '%s' "$j" | jget 'j["secret"]')
+  [[ -n "$secret" ]] || refused+=" $who: $j"
   header "$tmp/$who.h" X-Session-Secret "$secret"
 done
-if [[ -s "$tmp/ann.h" && -s "$tmp/bo.h" ]]; then ok "two guests joined over HTTP"; else bad "join failed: $j"; fi
+if [[ -z "$refused" ]]; then ok "two guests joined over HTTP"; else bad "join failed:$refused"; fi
 token=$(sed -n 's/.*#owner=//p' "$d/.owner-link")
 header "$tmp/owner.h" X-Owner-Token "$token"
 

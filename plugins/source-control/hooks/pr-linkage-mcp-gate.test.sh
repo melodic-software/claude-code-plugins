@@ -3,55 +3,43 @@
 
 set -uo pipefail
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
-
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/pr-linkage-mcp-gate.sh"
 
-PASS=0
-FAIL=0
+# shellcheck source=../scripts/test-helpers.sh
+source "$HOOK_DIR/../scripts/test-helpers.sh"
 
-if ! command -v jq >/dev/null 2>&1; then
-  echo "SKIP: jq not on PATH -- pr-linkage-mcp-gate tests skipped"
-  exit 0
-fi
+command -v jq >/dev/null 2>&1 || skip_suite "jq not available"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
+CHECK_CONTRACT_STEP='check-contract@5e18f3d6cebd6fa5e66b0941ee0f7ed6ba288d6c # v0.58.0'
+new_repo() {
+  local dir="$WORK/$1" step="$2" origin="$3" workflow="${4:-ci.yml}"
+  git init -q "$dir"
+  [[ -z "$origin" ]] || git -C "$dir" remote add origin "$origin"
+  [[ -n "$step" ]] || return 0
+  mkdir -p "$dir/.github/workflows"
+  printf 'jobs:\n  ci-status:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/%s\n' \
+    "$step" >"$dir/.github/workflows/$workflow"
+}
+ORIGIN=https://github.com/acme-corp/widgets.git
 GATED="$WORK/gated"
 NOGATE="$WORK/nogate"
 NOORIGIN="$WORK/noorigin"
-mkdir -p "$GATED/.github/workflows" "$NOGATE" "$NOORIGIN/.github/workflows"
-CHECK_CONTRACT_WF='jobs:
-  ci-status:
-    steps:
-      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-contract@5e18f3d6cebd6fa5e66b0941ee0f7ed6ba288d6c # v0.58.0
-'
-printf '%s' "$CHECK_CONTRACT_WF" >"$GATED/.github/workflows/ci.yml"
-printf '%s' "$CHECK_CONTRACT_WF" >"$NOORIGIN/.github/workflows/ci.yml"
-git -C "$GATED" init -q
-git -C "$GATED" remote add origin https://github.com/acme-corp/widgets.git
-git -C "$NOGATE" init -q
-git -C "$NOORIGIN" init -q
 COMPOSITE="$WORK/composite"
-mkdir -p "$COMPOSITE/.github/workflows"
-printf 'jobs:\n  ci-status:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@9c5bedfbfdbdfe733b9ce4cd7ca80c1574bd4cb8 # v0.76.3\n' >"$COMPOSITE/.github/workflows/pr-require-checks.yml"
-git -C "$COMPOSITE" init -q
-git -C "$COMPOSITE" remote add origin https://github.com/acme-corp/widgets.git
+new_repo gated "$CHECK_CONTRACT_STEP" "$ORIGIN"
+new_repo nogate "" ""
+new_repo noorigin "$CHECK_CONTRACT_STEP" ""
+new_repo composite 'report-ci-status@9c5bedfbfdbdfe733b9ce4cd7ca80c1574bd4cb8 # v0.76.3' "$ORIGIN" pr-require-checks.yml
 FIXTURE_RE='\.github/actions/pr-require-checks/(check-contract|report-ci-status)([@[:space:]]|$)'
 export CLAUDE_PLUGIN_OPTION_LINKAGE_GATE_USES_PATTERN="$FIXTURE_RE"
 
 run() {
   local expected="$1" name="$2" payload="$3" rc=0
   bash "$HOOK" <<<"$payload" >/dev/null 2>&1 || rc=$?
-  if [[ "$rc" == "$expected" ]]; then
-    PASS=$((PASS + 1))
-  else
-    FAIL=$((FAIL + 1))
-    echo "FAIL: $name (expected exit $expected, got $rc)" >&2
-  fi
+  assert_exit "$name" "$expected" "$rc"
 }
 
 payload() {
@@ -114,10 +102,8 @@ run 0 "empty stdin allows" ""
 
 CLAUDE_PLUGIN_OPTION_LINKAGE_GATE_USES_PATTERN="" run 0 "no linkage_gate_uses_pattern: the gate is off" "$(payload "$GATED" $CREATE $OWNER $REPO "$BAD")"
 YAML_REPO="$WORK/yaml-repo"
-mkdir -p "$YAML_REPO/.github/workflows" "$YAML_REPO/docs/conventions"
-printf '%s' "$CHECK_CONTRACT_WF" >"$YAML_REPO/.github/workflows/ci.yml"
-git -C "$YAML_REPO" init -q
-git -C "$YAML_REPO" remote add origin https://github.com/acme-corp/widgets.git
+new_repo yaml-repo "$CHECK_CONTRACT_STEP" "$ORIGIN"
+mkdir -p "$YAML_REPO/docs/conventions"
 printf "linkage_gate_uses_pattern: '%s'\n" "$FIXTURE_RE" >"$YAML_REPO/docs/conventions/source-control.yaml"
 CLAUDE_PLUGIN_OPTION_LINKAGE_GATE_USES_PATTERN="" run 2 "the team YAML alone turns the gate on" "$(payload "$YAML_REPO" $CREATE $OWNER $REPO "$BAD")"
 printf "linkage_gate_uses_pattern: 'no-such-step'\n" >"$YAML_REPO/docs/conventions/source-control.yaml"
@@ -135,26 +121,17 @@ run 0 "scoped different target repo is out of scope" "$(payload "$GATED" $SCOPED
 run 0 "unrelated scoped tool is ignored" "$(payload "$GATED" mcp__plugin_x_github__get_file_contents $OWNER $REPO "$BAD")"
 
 MATCHER=$(jq -r '.hooks.PreToolUse[] | select(.hooks[] | (.command + " " + ((.args // []) | map(tostring) | join(" "))) | contains("pr-linkage-mcp-gate.sh")) | .matcher' "$HOOK_DIR/hooks.json")
-for name in $CREATE $UPDATE $SCOPED_CREATE $SCOPED_UPDATE; do
-  rc=0
+matcher_case() {
+  local expected="$1" verb="$2" name="$3" rc=0
   jq -en --arg m "$MATCHER" --arg n "$name" '$n | test($m)' >/dev/null || rc=$?
-  if [[ "$rc" == "0" ]]; then
-    PASS=$((PASS + 1))
-  else
-    FAIL=$((FAIL + 1))
-    echo "FAIL: hooks.json matcher admits $name (got exit $rc)" >&2
-  fi
+  assert_exit "hooks.json matcher $verb $name" "$expected" "$rc"
+}
+for name in $CREATE $UPDATE $SCOPED_CREATE $SCOPED_UPDATE; do
+  matcher_case 0 admits "$name"
 done
 for name in mcp__github__merge_pull_request mcp__github__create_pull_request_review \
   mcp__plugin_x_github__get_file_contents mcp__plugin_x_gitlab__create_pull_request mcp__gitlab__create_pull_request; do
-  rc=0
-  jq -en --arg m "$MATCHER" --arg n "$name" '$n | test($m)' >/dev/null || rc=$?
-  if [[ "$rc" == "1" ]]; then
-    PASS=$((PASS + 1))
-  else
-    FAIL=$((FAIL + 1))
-    echo "FAIL: hooks.json matcher rejects $name (got exit $rc)" >&2
-  fi
+  matcher_case 1 rejects "$name"
 done
 
 payload_raw_body() {
@@ -201,22 +178,14 @@ for _ in $(seq 1 150); do
 done
 if [[ -s "$CAPTURE" ]] &&
   jq -e '.status == "skipped" and .data.outcome == "deferred"' "$CAPTURE" >/dev/null 2>&1; then
-  PASS=$((PASS + 1))
+  pass "deferral envelope carries status=skipped + data.outcome=deferred"
 else
-  FAIL=$((FAIL + 1))
-  echo "FAIL: deferral envelope carries status=skipped + data.outcome=deferred (got: $(cat "$CAPTURE" 2>/dev/null))" >&2
+  fail "deferral envelope carries status=skipped + data.outcome=deferred" "skipped + deferred" "$(cat "$CAPTURE" 2>/dev/null)"
 fi
 rm -rf "$GATED/.claude"
 
-rc=0
 CLAUDE_PLUGIN_OPTION_PR_LINKAGE_MCP_GATE_ENABLED=false \
-  bash "$HOOK" <<<"$(payload "$GATED" $CREATE $OWNER $REPO "$BAD")" >/dev/null 2>&1 || rc=$?
-if [[ "$rc" == "0" ]]; then
-  PASS=$((PASS + 1))
-else
-  FAIL=$((FAIL + 1))
-  echo "FAIL: kill switch disables the gate (expected exit 0, got $rc)" >&2
-fi
+  run 0 "kill switch disables the gate" "$(payload "$GATED" $CREATE $OWNER $REPO "$BAD")"
 
-echo "pass=$PASS fail=$FAIL"
-((FAIL == 0))
+printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"
+[[ $FAILED -eq 0 ]]

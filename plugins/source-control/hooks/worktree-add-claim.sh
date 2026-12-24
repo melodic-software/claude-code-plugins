@@ -18,8 +18,8 @@ source "$HOOK_DIR/hook-stdin.sh"
 source "$HOOK_DIR/hook-output.sh"
 # shellcheck source=hook-git-parse.sh
 source "$HOOK_DIR/hook-git-parse.sh"
-# shellcheck source=worktree-path-lib.sh
-source "$HOOK_DIR/worktree-path-lib.sh"
+# shellcheck source=../scripts/lib/worktree-path-lib.sh
+source "$HOOK_DIR/../scripts/lib/worktree-path-lib.sh"
 hook::buffer_stdin_to INPUT || exit 0
 
 hook::require jq "PostToolUse" "source-control" "$INPUT"
@@ -41,10 +41,9 @@ CLAIM="$HOOK_DIR/../scripts/worktree-claim.sh"
 
 CLAIM_TARGETS=()
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls this by name
 collect_add() {
   local abs
-  # shellcheck disable=SC2310  # the return status IS the verdict; abs is read only on 0
   if worktree_add_target_to abs collect_add "$HOOK_CWD" "$@"; then
     CLAIM_TARGETS+=("$abs")
   fi
@@ -52,6 +51,7 @@ collect_add() {
 }
 
 HOOK_BPS_FAIL_OPEN=1
+hook::bps_user_shell_runs "$COMMAND"
 hook::bash_parse_segments "$COMMAND" collect_add
 HOOK_BPS_FAIL_OPEN=0
 

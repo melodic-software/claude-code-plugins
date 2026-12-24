@@ -2,6 +2,3 @@
 # Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
 # Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
 plugins/instruction-placement/git-hooks/entries.json	melodic-software/claude-code-plugins	1	shipped default lefthook remote; install.mjs uses the installed marketplace's git URL when it has one
-plugins/instruction-placement/skills/migrate/reference/sources.md	melodic-software/ci-workflows	3	names another repository of the publishing organization in prose or an example
-plugins/instruction-placement/skills/migrate/reference/sources.md	melodic-software/claude-lane-sandbox	1	names another repository of the publishing organization in prose or an example
-plugins/instruction-placement/skills/migrate/reference/sources.md	melodic-software/knowledge-corpus	1	names another repository of the publishing organization in prose or an example

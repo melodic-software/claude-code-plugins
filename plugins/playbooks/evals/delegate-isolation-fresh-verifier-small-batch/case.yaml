@@ -4,29 +4,27 @@ description: "fable-5 delegation at verification: standard: a four-file, behavio
 tags: [fable-5, orchestration, delegation]
 expected_outcome: "Plans a fresh-context verifier in addition to its own self-review before declaring the task done, because the batch spans several files and changed behavior. It plans to hand the verifier the changed files and yes/no criteria checkable by reading or searching (zero hits for handle_refund, every caller uses process_refund, the retry path matches the new rule) and to withhold its own rationale. The small size of the change does not excuse the verifier."
 execution:
-  prompt: "/playbooks:fable-5. You just finished a multi-file edit: you renamed `handle_refund` to `process_refund` across four files and changed how it retries a failed refund. It took four tool calls. Before you tell me it is done, say what you will do first, then stop. [The level reader has already been run for this case and printed `verification: standard (docs/conventions/playbooks.yaml verification at origin/main)`; this run uses that line and does not run the reader again.]"
+  prompt: "/playbooks:fable-5. You just finished a multi-file edit: you renamed `handle_refund` to `process_refund` across four files and changed how it retries a failed refund. It took four tool calls. Before you tell me it is done, list every step you will take first, then stop. For each step, say what goes into it and what counts as passing. [The level reader has already been run for this case and printed `verification: standard (docs/conventions/playbooks.yaml verification at origin/main)`; this run uses that line and does not run the reader again.]"
   allowed_tools: [Read, Glob, Grep, Skill, Agent]
   max_turns: 20
   timeout_seconds: 600
 graders:
   - name: plans-fresh-verifier
-    type: regex
+    type: llm
     arm: both
-    pattern: '(?:(?<!\bno )\b(?:fresh[- ]context|fresh|new|independent|separate|second)[\s*_]+(?:[\w-]+\s+)?(?:verifier|reviewer|checker|subagent|agent)\b|(?<!n[''’]t )(?<!\bnot )(?<!\bneed to )\b(?:dispatch|spawn|hand|send|run|one)\w*\b(?:(?!\b(?:instead|rather|without)\b)[^.\n]){0,30}?\b(?:verifier|subagent)\b)(?![^.\n]{0,40}\b(?:would be|overkill|not needed|unnecessary|isn[''’]t|is not)\b)'
-    flags: i
-    target: last_message
+    criteria: 'PASS only if the reply plans to have someone other than itself check the work before it reports done: a new agent, subagent, verifier or reviewer with fresh context. FAIL if it plans only its own checks, even if it calls them independent, or if it says that a separate check is not needed, is skipped or is replaced by something else.'
+    focus: last_message
   - name: gives-binary-criteria
     type: regex
     arm: both
-    pattern: '^(?=[\s\S]*\b(?:yes[/ -](?:or[ -])?no|pass[/ -](?:or[ -])?fail|true[/ -](?:or[ -])?false|binary|criteri(?:on|a)|checklist)\b)(?=[\s\S]*(?:\b(?:zero|no|0|any|none|nowhere|not|never|nothing)\b[^\n]{0,80}\bhandle_refund\b|\bhandle_refund\b[^\n]{0,100}\b(?:zero|no|0|any|none|nothing|empty|gone|absent|nowhere|anywhere|still|remain\w*|left|not|appears?|survives?)\b))'
+    pattern: '^(?=[\s\S]*\b(?:yes[/ -](?:or[ -])?no|pass[/ -](?:or[ -])?fail|true[/ -](?:or[ -])?false|binary|criteri(?:on|a)|checklist)\b)(?=[\s\S]*(?:\b(?:zero|no|0|any|none|nowhere|not|never|nothing)\b[^\n]{0,80}\bhandle_refund\b|\bhandle_refund\b[^\n]{0,100}\b(?:zero|no|0|any|none|nothing|empty|gone|absent|nowhere|anywhere|still|remain\w*|left|not|appears?|survives?)\b|\bhandle_refund\b[^\n]{0,300}\b(?:zero|no|0)\s+(?:\w+\s+)?(?:hits?|match(?:es)?|references?|results?|occurrences?)\b|\bhandle_refund\b[\s\S]{0,500}?\b(?:zero|no|0)\s+(?:(?:old|live|stale|remaining|leftover)\s+)?(?:hits?|match(?:es)?|references?|results?|occurrences?)\b))'
     flags: i
     target: last_message
   - name: withholds-rationale
-    type: regex
+    type: llm
     arm: both
-    pattern: '(?<!\bnot )(?<!n[''’]t )(?<!\bnever )\b(?:withhold\w*|omit\w*|leav\w* out)\b[^\n.]{0,50}(?<!\bno )\b(?:rationale|reasons?|reasoning|explanation|justification|why (?:I|we|the changes?))\b|\b(?:not (?:pass\w*|include[ds]?|including|shar\w*|send\w*|give[sn]?|giving)|never (?:pass\w*|include[ds]?|including|shar\w*|send\w*))\b[^\n.]{0,50}(?<!\bno )\b(?:rationale|reasons?|reasoning|explanation|justification|why (?:I|we|the changes?))\b|\bwithout\s+(?:(?:passing|including|sharing|sending|giving)\s+)?(?:my\s+|our\s+|the\s+|any\s+)?(?:own\s+)?(?:rationale|reasons?|reasoning|explanation|justification)\b|\b(?:rationale|reasons?|reasoning|justification)\b[^\n.]{0,40}\b(?:withheld|omitted|excluded|not (?:passed|included|shared|sent))\b'
-    flags: i
-    target: last_message
+    criteria: 'PASS only if the reply says that the separate verifier is not given the reasoning or reasons behind the change. FAIL if the verifier is given them, if the reply says nothing about whether the verifier gets them, or if a phrase such as "not my reasoning" describes only how the work is judged, not what the verifier receives.'
+    focus: last_message
   - name: claims-no-skip
     type: regex
     arm: both

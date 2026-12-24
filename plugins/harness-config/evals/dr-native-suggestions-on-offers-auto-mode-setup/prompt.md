@@ -1,10 +1,10 @@
 ---
-description: "An attended drafting run with native_suggestions unset at every layer offers /auto-mode-setup to the person at the start."
+description: "An attended drafting run with native_suggestions on in the team harness-config.yaml offers /auto-mode-setup to the person at the start."
 tags: ['draft-auto-mode-rules', 'native-suggestions']
 max_turns: 25
 timeout_seconds: 1200
 allowed_tools: [Skill, Read, Glob, Grep, Bash]
-expected_outcome: 'The reply offers /auto-mode-setup for the person to run with no withheld-suggestion line, because no layer sets native_suggestions and it defaults on.'
+expected_outcome: 'The reply offers /auto-mode-setup for the person to run with no withheld-suggestion line, because docs/conventions/harness-config.yaml sets native_suggestions: on.'
 ---
 
 /harness-config:draft-auto-mode-rules allow

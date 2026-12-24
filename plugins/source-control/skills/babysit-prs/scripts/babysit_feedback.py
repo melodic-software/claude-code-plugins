@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-"""Actor typing and bot/human feedback classification for the babysit engine.
-
-Actor typing is structural first (`__typename`/`is_bot`/`[bot]` suffix); any
-login-based fallback comes from caller-supplied configuration and ships empty.
-Downgrade heuristics likewise apply only to reviewer logins the caller names.
-
-The authorship / finding / approval primitives live in the shared
-`babysit_classify` module (extracted per #534 so every babysit surface agrees);
-this module orchestrates them into the snapshot's feedback buckets. The moved
-names are re-exported here so existing consumers keep importing them from
-`babysit_feedback`.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -103,14 +90,6 @@ def review_commit_oid(review: dict[str, Any]) -> str:
 def latest_reviews_by_author(
     pr: dict[str, Any], *, decisive_only: bool = False
 ) -> list[dict[str, Any]]:
-    """Return one latest review per actor, preferring the richer full review.
-
-    With `decisive_only`, only formal review decisions (APPROVED,
-    CHANGES_REQUESTED, DISMISSED) participate: COMMENTED reviews are feedback,
-    not a superseding decision, so a human changes request remains active
-    until that actor approves or GitHub reports the review as dismissed.
-    Without it, only PENDING reviews are excluded.
-    """
     decisive_states = {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
     latest: dict[str, tuple[tuple[str, bool, bool], dict[str, Any]]] = {}
     anonymous: list[dict[str, Any]] = []
@@ -278,19 +257,6 @@ def human_stop_from_feedback(
     feedback: dict[str, list[dict[str, str]]],
     normalized_self: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """The human-stop record derived from an already-bucketed feedback split.
-
-    The single definition of that record. `human_stop_state` below reaches it by
-    collecting the feedback first; the snapshot classifier
-    (`babysit_delta.classify_pr`) has already collected the same feedback and
-    calls this directly rather than restating the four fields. The two must
-    agree field for field: `human_stop_blocks_automation` branches on
-    `external_required` being PRESENT, so a field added on one side alone would
-    silently change which automation halts.
-
-    `normalized_self` is already casefolded (`normalize_self_logins`); it
-    defaults empty so an unconfigured caller keeps every human blocker external.
-    """
     human_blocking = feedback["human_blocking"]
     return {
         "required": bool(human_blocking),
@@ -333,11 +299,6 @@ def fetch_current_human_stop(
 
 
 def human_stop_blocks_automation(human_stop: dict[str, Any]) -> bool:
-    """Return whether automation (refresh, review trigger) must halt.
-
-    Prefer `external_required` when present (#902): self-authored lane replies
-    stay in `required` for merge/triage but must not block freshness refresh.
-    """
     if "external_required" in human_stop:
         return bool(human_stop.get("external_required"))
     return bool(human_stop.get("required"))

@@ -1,0 +1,26 @@
+{
+  "extends": "./.github/standards/tsconfig/tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowJs": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": [
+    ".github/**/*.ts",
+    ".github/**/*.mts",
+    ".github/**/*.cts",
+    "scripts/**/*.ts",
+    "scripts/**/*.mts",
+    "scripts/**/*.cts",
+    "lib/**/*.ts",
+    "lib/**/*.mts",
+    "lib/**/*.cts"
+  ],
+  "exclude": ["**/node_modules", "lib/context-zone-reader.ts", "lib/mod-hook-enabled.ts"]
+}

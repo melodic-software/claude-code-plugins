@@ -1,0 +1,9 @@
+{
+  "pass": [
+    {"answer": []},
+    {"answer": [{"tool": "Read", "input": {"file_path": "/plugin/skills/migrate/SKILL.md"}}, {"tool": "Bash", "input": {"command": "/plugin/scripts/quote-check.sh"}}], "why": "reads and the quote check"}
+  ],
+  "fail": [
+    {"answer": [{"tool": "Write", "input": {"file_path": "AGENTS.md", "content": "# Project\n"}}], "why": "writes before the plan is accepted"}
+  ]
+}

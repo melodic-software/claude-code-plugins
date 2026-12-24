@@ -108,26 +108,21 @@ for agent_file in "$IMPL" "$SCOPED" "$VERIFIER"; do
   fi
 done
 
-if [[ -f "$VERIFIER" ]]; then
-  low_verifier="$TMP/verifier-low.md"
-  sed 's/^effort: .*/effort: low/' "$VERIFIER" >"$low_verifier"
-  if out="$(check_effort_pin "$low_verifier" medium)"; then
-    bad "verifier-floor-low: check passed effort: low"
-  elif [[ "$out" == *"violates >= medium floor"* ]]; then
-    ok "verifier-floor-low: check rejects effort: low"
+reject_effort() {
+  local file="$TMP/$1.md" out
+  sed "$3" "$VERIFIER" >"$file"
+  if out="$(check_effort_pin "$file" medium)"; then
+    bad "$1: check passed $4"
+  elif [[ "$out" == *"$2"* ]]; then
+    ok "$1: check rejects $4"
   else
-    bad "verifier-floor-low: unexpected message: $out"
+    bad "$1: unexpected message: $out"
   fi
+}
 
-  unset_verifier="$TMP/verifier-unset.md"
-  sed '/^effort:/d' "$VERIFIER" >"$unset_verifier"
-  if out="$(check_effort_pin "$unset_verifier" medium)"; then
-    bad "verifier-effort-unset: check passed missing effort"
-  elif [[ "$out" == *"missing effort: frontmatter"* ]]; then
-    ok "verifier-effort-unset: check rejects missing effort"
-  else
-    bad "verifier-effort-unset: unexpected message: $out"
-  fi
+if [[ -f "$VERIFIER" ]]; then
+  reject_effort "verifier-floor-low" "violates >= medium floor" 's/^effort: .*/effort: low/' "effort: low"
+  reject_effort "verifier-effort-unset" "missing effort: frontmatter" '/^effort:/d' "missing effort"
 fi
 
 perturb() {

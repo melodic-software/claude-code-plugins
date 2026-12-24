@@ -5,6 +5,32 @@ All notable changes to the `display-redaction` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.13] - 2026-12-24
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+## [0.2.12] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.2.11] - 2026-12-23
+
+### Changed
+
+- Masking skips the color-code pass for text that has no color codes, so long messages draw faster.
+
+## [0.2.10] - 2026-12-23
+
+### Changed
+
+- Simplified how the hook on/off setting is read; behavior is unchanged.
+
 ## [0.2.9] - 2026-12-21
 
 ### Changed

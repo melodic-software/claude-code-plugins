@@ -67,13 +67,8 @@ if [[ ! -f "$RESOLVER" ]]; then
   exit 2
 fi
 
-resolver_err="$(mktemp)"
-home_out="$(bash "$RESOLVER" --root "$ROOT" 2>"$resolver_err")"
+home_out="$(bash "$RESOLVER" --root "$ROOT")"
 home_rc=$?
-if [[ -s "$resolver_err" ]]; then
-  cat "$resolver_err" >&2
-fi
-rm -f "$resolver_err"
 
 if [[ "$home_rc" -eq 1 || "$home_rc" -eq 4 || "$home_rc" -eq 5 ]]; then
   echo "convention-home: unresolved"
@@ -109,7 +104,9 @@ emit_probe() {
 }
 
 topic_rel() {
-  if [[ -f "$ROOT/docs/contracts/$1/README.md" ]]; then
+  if [[ -f "$ROOT/lib/references/$1.md" ]]; then
+    printf 'lib/references/%s.md' "$1"
+  elif [[ -f "$ROOT/docs/contracts/$1/README.md" ]]; then
     printf 'docs/contracts/%s/README.md' "$1"
   else
     printf '%s/%s/README.md' "$home_out" "$1"
@@ -166,7 +163,6 @@ if [[ -z "$(cite "$ROOT/$(topic_rel seam-phrasing)" "$seam_needle")" ]]; then
 fi
 if topic_ready seam-phrasing "$seam_needle"; then
   exempt="|$(exempt_plugins | paste -sd'|' -)|"
-  # shellcheck disable=SC2016 # the backticks are the invocation token, not an expansion
   seam_out="$(
     awk -v comp="$COMPONENT" -v conv="$t_rel:$t_cite" -v exempt="$exempt" '
       { line[NR] = $0 }
@@ -185,13 +181,11 @@ if topic_ready seam-phrasing "$seam_needle"; then
       END {
         seen = 0
         for (i = 1; i <= NR; i++) {
-          if (line[i] ~ /plugin install/ || line[i] ~ /marketplace add/) continue
+          if (line[i] ~ /plugin install|marketplace add/) continue
           if (!cross_plugin(line[i])) continue
           seen++
-          window = line[i]
-          if (i + 1 <= NR) window = window "\n" line[i + 1]
-          if (i + 2 <= NR) window = window "\n" line[i + 2]
-          if (window ~ /installed/ || window ~ /enabled/ || window ~ /Absent:/ || window ~ /fallback/) continue
+          window = line[i] "\n" line[i + 1] "\n" line[i + 2]
+          if (window ~ /installed|enabled|Absent:|fallback/) continue
           printf "probe: seam-phrasing status=candidate convention=%s component=%s:%d note=no gate or fallback within three lines; confirm the line instructs the invocation\n", conv, comp, i
         }
         print "seam-invocations=" seen

@@ -1,10 +1,10 @@
 // test-scope: .github/scripts/post-merge-demotion-alert/demotion-record.vectors.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoUrl } from "#lib/repo-root.mjs";
+import { tempDir } from "#lib/test-tmp.mjs";
 import { test } from "node:test";
 
 import {
@@ -152,21 +152,28 @@ test("the report names no person and renders every group", () => {
   assert.match(renderMarkdown(result), /not enough failures to compare/);
 });
 
-test("searchMergedSlices adaptively splits a 7-day window overflowing the search cap without truncating", () => {
-  const since = Date.parse("2026-01-05T00:00:00Z") / 1000;
-  const until = since + 7 * 86400;
-  const allPrs = Array.from({ length: 1200 }, (_, i) => ({
-    number: i + 1,
-    mergedAt: since + Math.floor((i * (7 * 86400 - 1)) / 1200),
-  }));
-  const queries = [];
+const SINCE = Date.parse("2026-01-05T00:00:00Z") / 1000;
+const searchSlices = (options) => {
   const collected = [];
   const truncated = [];
-
   searchMergedSlices({
-    since,
-    until,
+    since: SINCE,
     buildQuery: (fromIso, toIso) => `merged:${fromIso}..${toIso}`,
+    onNode: (n) => collected.push(n.number),
+    onTruncated: (msg) => truncated.push(msg),
+    ...options,
+  });
+  return { collected, truncated };
+};
+
+test("searchMergedSlices adaptively splits a 7-day window overflowing the search cap without truncating", () => {
+  const allPrs = Array.from({ length: 1200 }, (_, i) => ({
+    number: i + 1,
+    mergedAt: SINCE + Math.floor((i * (7 * 86400 - 1)) / 1200),
+  }));
+  const queries = [];
+  const { collected, truncated } = searchSlices({
+    until: SINCE + 7 * 86400,
     fetchPage: (q, after) => {
       queries.push({ q, after });
       const [, fromIso, toIso] = /^merged:([^.]+)\.\.(.+)$/.exec(q);
@@ -182,8 +189,6 @@ test("searchMergedSlices adaptively splits a 7-day window overflowing the search
         nodes: slice,
       };
     },
-    onNode: (n) => collected.push(n.number),
-    onTruncated: (msg) => truncated.push(msg),
   });
 
   assert.equal(truncated.length, 0);
@@ -195,22 +200,14 @@ test("searchMergedSlices adaptively splits a 7-day window overflowing the search
 });
 
 test("searchMergedSlices records truncation when even the minimum slice overflows the cap", () => {
-  const since = Date.parse("2026-01-05T00:00:00Z") / 1000;
-  const until = since + 60;
-  const truncated = [];
-  const collected = [];
-  searchMergedSlices({
-    since,
-    until,
+  const { collected, truncated } = searchSlices({
+    until: SINCE + 60,
     minSliceSeconds: 60,
-    buildQuery: (fromIso, toIso) => `merged:${fromIso}..${toIso}`,
     fetchPage: () => ({
       issueCount: 1500,
       pageInfo: { hasNextPage: false, endCursor: null },
       nodes: [{ number: 1 }, { number: 1 }, { number: 2 }],
     }),
-    onNode: (n) => collected.push(n.number),
-    onTruncated: (msg) => truncated.push(msg),
   });
   assert.equal(truncated.length, 1);
   assert.match(truncated[0], /1500 pull requests/);
@@ -218,58 +215,52 @@ test("searchMergedSlices records truncation when even the minimum slice overflow
 });
 
 test("pipelineConfigPath resolves a custom convention home from AGENTS.md and defaults when unbound", () => {
-  const root = mkdtempSync(join(tmpdir(), "mrf-home-"));
-  try {
-    const git = (...args) =>
-      execFileSync("git", ["-C", root, "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
-        stdio: "ignore",
-        env: {
-          ...process.env,
-          GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL ?? "/dev/null",
-          GIT_CONFIG_NOSYSTEM: "1",
-          GIT_AUTHOR_NAME: "Test",
-          GIT_AUTHOR_EMAIL: "t@example.com",
-          GIT_COMMITTER_NAME: "Test",
-          GIT_COMMITTER_EMAIL: "t@example.com",
-        },
-      });
-    git("init", "-q", "-b", "main");
-    mkdirSync(join(root, "team/conventions"), { recursive: true });
-    writeFileSync(join(root, "README.md"), "hi\n");
-    git("add", "README.md");
-    git("commit", "-q", "-m", "init");
-
-    assert.equal(pipelineConfigPath(root), "docs/conventions/pr-pipeline.yaml");
-
-    writeFileSync(
-      join(root, "AGENTS.md"),
-      "# Repo\n\n<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `team/conventions`.\n<!-- END GENERATED: convention-home -->\n",
-    );
-    assert.equal(pipelineConfigPath(root), "team/conventions/pr-pipeline.yaml");
-
-    const requestedPaths = [];
-    const snap = fetchSnapshot({
-      dir: root,
-      branch: "main",
-      repo: "example-org/example-repo",
-      since: 1767571200,
-      until: 1767657600,
-      ghCall: (args, opts) => {
-        if (args[0] === "api" && args.at(-1)?.includes("/contents/")) {
-          requestedPaths.push(args.at(-1));
-          return "merge:\n  agent-identity: example-bot[bot]\n";
-        }
-        if (args[0] === "api" && args[1] === "graphql") {
-          return { data: { search: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } };
-        }
-        return opts?.raw ? "" : [];
+  const root = tempDir("mrf-home-");
+  const git = (...args) =>
+    execFileSync("git", ["-C", root, "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
+      stdio: "ignore",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "t@example.com",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "t@example.com",
       },
     });
-    assert.deepEqual(requestedPaths, ["repos/example-org/example-repo/contents/team/conventions/pr-pipeline.yaml"]);
-    assert.equal(snap.truncated.length, 0);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  git("init", "-q", "-b", "main");
+  mkdirSync(join(root, "team/conventions"), { recursive: true });
+  writeFileSync(join(root, "README.md"), "hi\n");
+  git("add", "README.md");
+  git("commit", "-q", "-m", "init");
+
+  assert.equal(pipelineConfigPath(root), "docs/conventions/pr-pipeline.yaml");
+
+  writeFileSync(
+    join(root, "AGENTS.md"),
+    "# Repo\n\n<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `team/conventions`.\n<!-- END GENERATED: convention-home -->\n",
+  );
+  assert.equal(pipelineConfigPath(root), "team/conventions/pr-pipeline.yaml");
+
+  const requestedPaths = [];
+  const snap = fetchSnapshot({
+    dir: root,
+    branch: "main",
+    repo: "example-org/example-repo",
+    since: 1767571200,
+    until: 1767657600,
+    ghCall: (args, opts) => {
+      if (args[0] === "api" && args.at(-1)?.includes("/contents/")) {
+        requestedPaths.push(args.at(-1));
+        return "merge:\n  agent-identity: example-bot[bot]\n";
+      }
+      if (args[0] === "api" && args[1] === "graphql") {
+        return { data: { search: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } };
+      }
+      return opts?.raw ? "" : [];
+    },
+  });
+  assert.deepEqual(requestedPaths, ["repos/example-org/example-repo/contents/team/conventions/pr-pipeline.yaml"]);
+  assert.equal(snap.truncated.length, 0);
 });
 
 test("readMergeAgentIdentity stays linear on repeated whitespace lines without a match", () => {

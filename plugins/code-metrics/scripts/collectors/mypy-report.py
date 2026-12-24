@@ -1,95 +1,7 @@
 #!/usr/bin/env python3
-"""Adapter for `mypy --any-exprs-report`, the Python type-debt collector.
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-mypy writes `any-exprs.txt` into the directory given to `--any-exprs-report`:
-a fixed-width table with the columns Name, Anys, Exprs, Coverage, one row per
-module it was given, and a `Total` row. This adapter prints one row per scope
-file whose module mypy listed (`file` set, `function` null) and one language row
-(`file` null, label `language-total`) whose values are the sum of those file rows,
-so a change-scoped run reports the scope's own coverage. The language row also
-carries `partial` when files were held out (see below), so its labels read
-`language-total, partial` and, when mypy exited non-zero, `language-total, partial,
-mypy-reported-errors`. File rows are unlabeled. The report directory
-is a temporary one, created and removed here, because mypy overwrites the
-whole directory.
-
-Facts probed against mypy 1.19.1 (its documentation and source at that tag,
-unchanged at 2.3.1) and replayed by fixtures/tool-output/mypy-any-exprs.txt,
-mypy-any-exprs-modules.txt and mypy-any-exprs-aborted.txt:
-
-- the table is whitespace-aligned and the Coverage column carries a trailing
-  percent sign; the Name column is the module name, never the path;
-- the module name is what `mypy/find_sources.py` (`SourceFinder.crawl_up`)
-  derives with the working directory as the only explicit base: walking up
-  from the file's directory, a directory holding `__init__.py[i]` is a
-  package and its name joins the module; otherwise the walk continues only
-  while each directory name is a Python identifier and reaches the base, and
-  stops with no prefix at the first directory whose name is not one. So
-  `plugins/perf/lib/x.py` is `plugins.perf.lib.x` and `harness-ops/lib/x.py`
-  is the bare `x`. `module_name` re-derives that rule; checked against a
-  real 186-file run of this repository (182 of 182 listed names matched);
-- mypy exits 1 on any type error and still writes the report (design T1), so
-  exit 1 with a readable report is exit 0 here, with the language row labeled
-  `mypy-reported-errors` and a note on stderr (which the dispatcher relays as
-  the run row's reason) counting the errors and the missing-stub ones, the
-  codes `import-untyped` and `import-not-found`. Error lines go to stdout as
-  `<path>:<line>: error: <text>  [<code>]`; `--show-error-codes` is passed so
-  a consumer config hiding the codes does not hide the count, and
-  `--no-pretty` so a consumer's `pretty = true` does not wrap the code onto a
-  continuation line;
-- mypy lists only the files it was given: a module it follows through an
-  import is type-checked for their sake but has no table row, so every listed
-  module is a scope file under some naming. When the consumer's mypy config
-  adds a base (`mypy_path = src`, the src layout) mypy names `src/pkg/m.py`
-  `pkg.m` while the cwd-based derivation says `src.pkg.m`, so a listed name
-  no derived name equals is matched to the one scope file whose derived name
-  ends in `.` plus that name, and left out when that is ambiguous;
-- mypy exits 2 on a blocking error (a duplicate module name, a usage or config
-  error) before analyzing anything, and still writes a report whose only row
-  is `Total 0 0 100.00%`. Nothing was measured, so exit 2 is the adapter
-  contract's exit 4 (the tool resolved but cannot run on these files) with
-  mypy's stderr relayed, never a 100% row. An unwritten or unreadable report on
-  any other exit is exit 3;
-- a Total row with 0 expressions is `type_coverage_pct: null`, because nothing
-  was counted; mypy's 100.00% for an empty build is not a measurement;
-- `--explicit-package-bases` derives each module name from its path relative
-  to the working directory (or a MYPYPATH entry), so two same-named files under
-  identifier-named directories (`a/foo.py`, `b/foo.py`) no longer collide. The
-  walk stops at a directory whose name is not a Python identifier, so
-  same-named files under two hyphenated directories (`a-dir/mod.py`,
-  `b-dir/mod.py`) both derive the bare `mod`, and mypy exits 2 on the first
-  such pair it meets, printing `<path>: error: Duplicate module named "<name>"
-  (also at "<other>")` to stdout. That is not the consumer's tree failing, so
-  this adapter holds the colliding files out before running mypy: `module_name`
-  groups the scope by derived name, the first file of each group (scope order,
-  the one mypy itself keeps) is measured, and the rest are named in the
-  partial reason, which makes the run row `partial` rather than
-  `unavailable` and adds `partial` to the language row's labels. A duplicate the
-  derivation did not predict (mypy's `__init__.py` naming mode below) is held
-  out from mypy's own message and the run repeats, once per held-out file at
-  most. mypy accepts the flag only while namespace packages are on (its
-  default), so when the consumer's config turns them off
-  mypy refuses the pairing with a usage error (exit 2); the run then repeats
-  without the flag, in mypy's own naming mode (packages from `__init__.py`
-  files), and a stderr note says so. The shorter names that mode gives are
-  matched by the same suffix pass a config base uses; same-named files that
-  collide in it are held out from mypy's message as above;
-- `--cache-dir os.devnull` is mypy's documented "disable caching" value (mypy
-  compares the option to os.devnull by string equality, `/dev/null` on POSIX
-  and `nul` on Windows), so no `.mypy_cache` is written into the consumer's
-  tree; over this repository's 179 files caching saved nothing (6.8s without a
-  cache against 8.2s with a warm one).
-
-The percentage is mypy's own Coverage figure over expressions, which is not the
-`type-coverage` identifier ratio the TypeScript language reports. The two are never
-compared with each other.
-"""
-
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -103,9 +15,10 @@ from typing import TYPE_CHECKING, Any
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
+    path_probe,
+    report_partial,
     require_python,
-    version_or_unknown,
-    version_output,
+    run_captured,
 )
 
 NAME = "mypy-report"
@@ -128,15 +41,7 @@ SOURCE_FOUND_TWICE = re.compile(
 
 
 def probe() -> int:
-    exe = shutil.which(TOOL)
-    if not exe:
-        print(f"{TOOL} not on PATH", file=sys.stderr)
-        return 1
-    output = version_output(exe, TOOL)
-    if output is None:
-        return 1
-    print(version_or_unknown(output))
-    return 0
+    return path_probe(TOOL)
 
 
 if TYPE_CHECKING:
@@ -149,7 +54,6 @@ def _counts(fields: list[str]) -> Counts:
 
 
 def parse_table(table: str) -> tuple[dict[str, Counts], Counts]:
-    """Return ({module: counts}, total counts) from the any-exprs table."""
     modules: dict[str, Counts] = {}
     total: Counts | None = None
     for line in table.splitlines():
@@ -166,7 +70,6 @@ def parse_table(table: str) -> tuple[dict[str, Counts], Counts]:
 
 
 def parse_total(table: str) -> Counts:
-    """The table's `Total` row alone."""
     return parse_table(table)[1]
 
 
@@ -178,13 +81,13 @@ def _join(prefix: str, name: str) -> str:
     return f"{prefix}.{name}" if prefix else name
 
 
-def _crawl_dir(directory: Path, base: Path) -> str | None:
-    """The module prefix a directory contributes, or None when the walk
-    reaches neither the base nor a package (mypy's `_crawl_up_helper`)."""
-    if directory == base:
+@functools.cache
+def _crawl_dir(path: str, base: str) -> str | None:
+    directory = Path(path)
+    if directory == Path(base):
         return ""
-    parent, name = directory.parent, directory.name
-    if not name or parent == directory:
+    parent, name = str(directory.parent), directory.name
+    if not name or parent == path:
         return None
     if name.endswith("-stubs"):
         name = name[:-6]
@@ -201,8 +104,6 @@ def _cwd_base() -> str:
 
 
 def module_name(path: str, base: str) -> str:
-    """The module mypy names `path` under `--explicit-package-bases` with
-    `base` (an absolute directory) as the only base."""
     resolved = Path(path).absolute()
     parent, filename = resolved.parent, resolved.name
     stem = filename
@@ -210,12 +111,11 @@ def module_name(path: str, base: str) -> str:
         if filename.endswith(ext):
             stem = filename[: -len(ext)]
             break
-    prefix = _crawl_dir(parent, Path(base).absolute()) or ""
+    prefix = _crawl_dir(str(parent), str(Path(base).absolute())) or ""
     return prefix if stem == "__init__" else _join(prefix, stem)
 
 
 def error_note(stdout: str) -> str:
-    """`mypy reported N errors (M missing stubs)` from mypy's error lines."""
     lines = [line for line in stdout.splitlines() if ": error:" in line]
     stubs = [line for line in lines if line.rstrip().endswith(MISSING_STUB_CODES)]
     return (
@@ -365,17 +265,15 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     for row in [_row(language, None, language_counts, labels), *file_rows]:
         print(json.dumps(row))
     if held_out:
-        _report_partial("; ".join([collision_reason(held_out, len(files)), *notes]))
+        report_partial(
+            NAME, "; ".join([collision_reason(held_out, len(files)), *notes])
+        )
     if notes:
         print("; ".join(notes), file=sys.stderr)
     return 0
 
 
 def split_collisions(files: list[str]) -> tuple[list[str], list[tuple[str, str]]]:
-    """(the files to measure, [(held-out file, module name)]): the first scope
-    file of each derived module name is kept, as mypy keeps it, and every later
-    one that derives the same name is held out, so mypy never meets the
-    duplicate that would stop it before analysis."""
     base = _cwd_base()
     first: dict[str, str] = {}
     scope: list[str] = []
@@ -401,8 +299,6 @@ def _match_scope_path(reported: str, scope: list[str]) -> str | None:
 
 
 def _refused_duplicate(stdout: str, scope: list[str]) -> tuple[str, str] | None:
-    """The (scope file, module name) mypy refused as a duplicate or dual-named
-    source, or None when its blocking error is anything else or outside scope."""
     for regex in (DUPLICATE_MODULE, SOURCE_FOUND_TWICE):
         match = regex.search(stdout)
         if match is None:
@@ -421,24 +317,10 @@ def collision_reason(held_out: list[tuple[str, str]], total: int) -> str:
     )
 
 
-def _report_partial(reason: str) -> None:
-    """One line to the dispatcher's partial-reason file, which makes the run row
-    `partial`; stderr when the variable is unset (a direct invocation)."""
-    target = os.environ.get("CODE_METRICS_PARTIAL_REASON_FILE")
-    if target:
-        try:
-            with Path(target).open("w", encoding="utf-8") as handle:
-                handle.write(reason + "\n")
-            return
-        except OSError as exc:
-            print(f"{NAME}.py: cannot write {target}: {exc}", file=sys.stderr)
-    print(f"{NAME}.py: {reason}", file=sys.stderr)
-
-
 def _run_mypy(
     exe: str, report_dir: str, files: list[str], explicit_bases: bool
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 - resolved mypy binary argv
+    return run_captured(
         [
             exe,
             "--any-exprs-report",
@@ -449,26 +331,16 @@ def _run_mypy(
             *(["--explicit-package-bases"] if explicit_bases else []),
             "--cache-dir",
             os.devnull,
-            *files,
         ],
-        capture_output=True,
-        text=True,
-        check=False,
+        files,
     )
 
 
 def _rejects_explicit_bases(stderr: str) -> bool:
-    """True when mypy's usage error is the one pairing rule this adapter can
-    trip: `Can only use --explicit-package-bases with --namespace-packages`."""
     return "--explicit-package-bases" in stderr and "--namespace-packages" in stderr
 
 
 def match_modules(modules: dict[str, Counts], files: list[str]) -> dict[str, str]:
-    """Map each listed module to the scope file it names: by the cwd-based
-    derivation first, then, for a listed name no derived name equals, the one
-    scope file whose derived name ends in `.` plus it (a base the consumer's
-    config added, such as `mypy_path = src`); an ambiguous suffix matches
-    nothing."""
     base = _cwd_base()
     derived = [(module_name(path, base), path) for path in files]
     matched: dict[str, str] = {}

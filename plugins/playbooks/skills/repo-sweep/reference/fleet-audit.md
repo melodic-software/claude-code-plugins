@@ -55,8 +55,8 @@ under `<run-dir>`:
    call). Audit each repository at `origin/HEAD` (never another session's dirty main checkout).
    Report any missing clone as `not cloned` and leave it out; never clone during an audit.
 3. **Select read-only audit steps**: run `S/catalog.sh --fleet-audit C` for the default read-only
-   audit set (the six docs-hygiene audit steps: `derivability`, `audit-noise`, `extract-ssot`,
-   `progressive-disclosure`, `encapsulation`, `compress`). Optional `--steps <id>,<id>,...` narrows
+   audit set (the five docs-hygiene audit steps: `derivability`, `audit-noise`, `extract-ssot`,
+   `progressive-disclosure`, `encapsulation`). Optional `--steps <id>,<id>,...` narrows
    or widens the set to any read-only catalog steps; refuse write-only or mutating steps in `audit`
    mode and keep them for per-repo `next`.
 4. **Evaluate applicability and state counts**: check each entry's `applies-when` against each
@@ -113,8 +113,8 @@ duplicates agent. A repository split over its `S` applicable steps takes `S + 1`
 agent included, in place of one.
 
 - **Measured reference run (2026-12-01), one agent per repository and step:** local dynamic workflow over **16 repositories** and the
-  **6 docs-hygiene audit steps** (`derivability`, `audit-noise`, `extract-ssot`,
-  `progressive-disclosure`, `encapsulation`, `compress`) completed in **31 minutes** using
+  **6 docs-hygiene audit steps** of that day (`derivability`, `audit-noise`, `extract-ssot`,
+  `progressive-disclosure`, `encapsulation`, and `compress`, since retired) completed in **31 minutes** using
   **114 agents** (up to 96 audit + 16 merge + 1 cross-repo duplicates + 1 orchestrator/retry).
 - **Next run:** record agents, tokens, time and confirmed findings here beside that run, whose
   tokens were not captured, so the two shapes can be compared.

@@ -7,7 +7,6 @@
     "review:explain-change",
     "review:fanout",
     "toolchain:ratchet",
-    "review:code-review",
     "review:security-review"
   ],
   "queries": [

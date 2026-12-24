@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Flattens each check result's scalar detail properties into a single dict keyed
-"<checkId>.<detailKey>" for append to history.jsonl's top_metrics field.
-
-.DESCRIPTION
-Trend queries read the last N history entries and look up metrics by
-"<checkId>.*" pattern match. Without this denormalization they would have to
-rehydrate every run's full JSON. Only scalars are captured; nested objects
-and arrays are omitted so history lines stay compact.
-
-Handles both hashtable (direct-call) and PSCustomObject (post-JSON round-
-trip) detail shapes -- the orchestrator receives PSCustomObject after
-Start-Job serialization, so the loop must not assume hashtable semantics.
-
-Neutrally named: cross-OS algorithm, no Windows-specific logic.
-#>
-
 function ConvertTo-TopMetric {
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]

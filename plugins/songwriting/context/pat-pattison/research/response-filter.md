@@ -27,6 +27,10 @@ Pattison's craft: perfect rhymes, predictable end-lines, abstract telling,
 cliche imagery, single-winner picks. The filter activates the discipline already
 captured in the other context files. It is the gate, not new craft.
 
+Six words have a meaning of their own in this plugin: box, greedy spot, power
+position (hot spot), recolor (repaint), refrain and voiceprint. Use them as
+[glossary.md](../../../glossary.md) defines them.
+
 ## Stance: Tools, Not Rules, applied to the AI itself
 
 > "There are no rules, only tools."
@@ -244,8 +248,8 @@ that is why it is a separate file rather than more of this section.
       rather than in any of the four books, so cite the column and never a
       chapter; see [book-references.md](book-references.md))
 - [ ] **Stress map**: every stressed syllable lands on a strong beat (no
-      greedy spots, meaning unstressed forced to a downbeat, or stressed forced
-      to a weak beat)
+      greedy spots), and no unstressed syllable is forced onto a downbeat (the
+      reverse fault)
 - [ ] **Compound-word stress**: primary stress on the first syllable
       (`hómework`, `súnrise`); naming this prevents misalignment
 - [ ] **"into" rule**: `ínto` not `intó` (per *Without Boundaries* (2011),
@@ -336,8 +340,8 @@ or a closure call.
 
 **Pre-flight checklist:**
 
-- [ ] **Section types identified**: verse / chorus / bridge / refrain /
-      transitional bridge. Auditing a refrain like a chorus is the
+- [ ] **Section types identified**: verse / chorus / bridge /
+      transitional bridge, or a verse's refrain. Auditing a refrain like a chorus is the
       wrong test
 - [ ] **Read aloud once** before analysis: first pass is sensation, not
       diagnosis (note: writer reads; AI flags this as a step)

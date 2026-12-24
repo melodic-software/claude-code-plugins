@@ -32,7 +32,7 @@ Fetching is the skill's job (raw bytes, by curl or another byte-exact channel, c
 parsing the snapshots is `parse_discovery.py`'s job and is deterministic: same snapshot bytes,
 same output bytes.
 
-WebFetch only finds which page to read; read the page itself by the [fetch-route rungs](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#the-rungs).
+WebFetch only finds which page to read; read the page itself by the [fetch-route rungs](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/official-docs.md#reading-a-page).
 
 ## `discovery-output/v1` (per snapshot; emitted by `parse_discovery.py`)
 

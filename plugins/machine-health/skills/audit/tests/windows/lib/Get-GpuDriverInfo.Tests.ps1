@@ -2,36 +2,15 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-GpuDriverInfo.ps1'
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-GpuDriverInfo.ps1' -MockHelpers
 
     if (-not (Get-Command Get-CimInstance -ErrorAction SilentlyContinue)) {
         function Get-CimInstance {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
                 'PSAvoidOverwritingBuiltInCmdlets', '',
-                Justification = 'Defined only when the Cim cmdlets are absent so Pester can mock the call.')]
+                Justification = 'false-positive: defined only where the cmdlet is absent, so that Pester can mock it.')]
             param([string] $ClassName)
             throw "Get-CimInstance is not available ($ClassName)"
-        }
-    }
-
-    function New-NativeResult {
-        param(
-            [string] $Status = 'Ok',
-            [string] $Output = ''
-        )
-        $source = if ($Status -eq 'Absent') { 'absent' } else { 'nvidia-smi' }
-        $exitCode = switch ($Status) {
-            'Ok' { 0 }
-            'Absent' { $null }
-            'NonZero' { 2 }
-            default { $null }
-        }
-        [pscustomobject]@{
-            status    = $Status
-            source    = $source
-            exit_code = $exitCode
-            output    = $Output
-            error     = $null
         }
     }
 }
@@ -39,7 +18,7 @@ BeforeAll {
 Describe 'Get-GpuDriverInfo' -Tag 'lib' {
     Context 'Win32_VideoController fallback' {
         BeforeEach {
-            Mock Invoke-NativeCommand { New-NativeResult -Status 'Absent' } -ParameterFilter {
+            Mock Invoke-NativeCommand { Build-MockNativeResult -Name 'nvidia-smi' -Status 'Absent' } -ParameterFilter {
                 $Name -eq 'nvidia-smi'
             }
         }
@@ -94,7 +73,7 @@ Describe 'Get-GpuDriverInfo' -Tag 'lib' {
     Context 'nvidia-smi invocation' {
         BeforeEach {
             Mock Invoke-NativeCommand {
-                New-NativeResult -Output 'NVIDIA GeForce RTX 4090, 551.23'
+                Build-MockNativeResult -Name 'nvidia-smi' -Output 'NVIDIA GeForce RTX 4090, 551.23'
             } -ParameterFilter { $Name -eq 'nvidia-smi' }
             Mock Get-CimInstance { @() } -ParameterFilter {
                 $ClassName -eq 'Win32_VideoController'
@@ -124,9 +103,9 @@ Describe 'Get-GpuDriverInfo' -Tag 'lib' {
         }
 
         It 'takes the WMI fallback when nvidia-smi exits non-zero' {
-            Mock Invoke-NativeCommand { New-NativeResult -Status 'NonZero' -Output 'ignored' } -ParameterFilter {
-                $Name -eq 'nvidia-smi'
-            }
+            Mock Invoke-NativeCommand {
+                Build-MockNativeResult -Name 'nvidia-smi' -Status 'NonZero' -Output 'ignored'
+            } -ParameterFilter { $Name -eq 'nvidia-smi' }
             Mock Get-CimInstance {
                 @([pscustomobject]@{
                         Name          = 'Intel(R) UHD Graphics 630'

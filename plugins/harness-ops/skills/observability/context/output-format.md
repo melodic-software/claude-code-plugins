@@ -84,11 +84,6 @@ time from [monitoring: API refusal event](https://code.claude.com/docs/en/monito
 (otel-queries.md § "Refusals by category"). Severity INFO; `uncategorized` above 0 is a MEDIUM drift candidate (the recheck
 trigger in otel-queries.md).
 
-## Hallucination-guard catches
-
-`not collected: cli-flag-verify runs in guardrails' reference-verify pre-PR check`
-(data-sources.md 4.5).
-
 ## Drift candidates
 
 - `MEDIUM` `<rule.md>` cites `<path>`: not tracked in repo
@@ -109,14 +104,14 @@ hot: <bytes> (cc-logs.json, cc-metrics.json, cc-traces.json) · cold: <bytes> (<
 last-prune: <UTC time> (<age>) · prune-task: <state>
 ```
 
-The last section is the OTEL store lines from the skill body. A `prune-task:` state other than
-`provisioned` or `n/a (not Windows)` is a MEDIUM finding, and so, on Windows only, is
+The last section is the OTEL store lines from the skill body. On Windows, when the store has files,
+a `prune-task:` state other than `provisioned` or `missing` is a MEDIUM finding, and so is
 `last-prune:never` or an age of 2 days or more; elsewhere the age only says when `clean` last ran.
 
 ## Per-session skeleton (`session` and `session:<id>` scopes)
 
 ```markdown
-# Claude observability: session <session_id>
+# Claude observability: session <first 8 characters of session_id>
 
 Generated: <ISO timestamp>
 Repo: <slug> · Branch: <name> · Source: OTEL store (<N> events, <first> → <last>) | transcript only
@@ -181,10 +176,11 @@ lane; transcript only_`, and Hooks carries the transcript table alone.
 - **Empty sections** render with `_no data: <reason>_` not omitted (presence-of-section is itself signal)
 - **Cache health is reported, never graded.** Upstream documents the read-to-creation direction but
   publishes no threshold, so any HIGH/MEDIUM cutoff would be invented here rather than sourced
-- **Token / cost and Cache health split rows by model and effort, sourced from the OTEL store**
-  (`cc_metrics`, the queries in otel-queries.md): ccusage rows carry no effort. A request that
-  sent no effort level renders as `unset`, and its rows are kept. Without an OTEL store, Token /
-  cost falls back to ccusage rows by model with the Effort column left out
+- **Token / cost and Cache health are the two tables `scripts/usage-tables.sh` prints, pasted
+  unchanged, with its `Source:` line under them.** Run it with `--since "$SINCE_ISO"`. The `all`
+  scope covers only what the store still holds, and the `Source:` line gives its first day. When it exits 2 or 3 (no
+  store, metrics that are not delta, or a store that starts after the scope does), take Token / cost from ccusage by model with the
+  Effort column left out, and render Cache health as no data. The 5-hour blocks always come from ccusage
 - **The Token / cost caveat line is fixed copy.** Claude Code documents the same list-rate
   limitation for its own locally computed dollar figures
   (<https://code.claude.com/docs/en/costs.md>)
@@ -211,7 +207,7 @@ bash "<skill-dir>/scripts/report-path.sh" --mkdir
 
 That prints `${CLAUDE_PLUGIN_DATA}/reports/<state-key>/claude-observability-<date>.md` and creates the parent directory. Same content. After write, print that path on stdout (only) for the user to pick up.
 
-`<state-key>` is `<repo-identity>/<worktree-discriminator>` from `lib/state-key.sh`. `${CLAUDE_PLUGIN_DATA}` carries no project segment, so without the key every project sharing a date shares one file. See `SKILL.md` "Reporting scopes" and [`docs/contracts/plugin-data-report-keying/`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-data-report-keying/README.md).
+`<state-key>` is `<repo-identity>/<worktree-discriminator>` from `lib/state-key.sh`. `${CLAUDE_PLUGIN_DATA}` carries no project segment, so without the key every project sharing a date shares one file. See `SKILL.md` "Reporting scopes".
 
 One file per project per date is the deliberate retention shape: a same-day rerun of the same project replaces its own earlier report. Any `claude-observability-<date>.md` sitting directly under `reports/` is an unkeyed leftover from the older layout. The script names it on stderr: offer it to the operator as a file they may delete, and do not read it.
 
@@ -220,5 +216,5 @@ Reports are working artifacts. Copy one into the consumer project only if it is 
 ## What this template intentionally omits
 
 - Recommendations / action items: `/harness-ops:observability` surfaces signals, user decides what to act on
-- Per-session token and cost drill-down: the per-session skeleton covers hooks and events; use the `compare` action or ccusage MCP for a session's tokens
+- Per-session token and cost drill-down: the per-session skeleton covers hooks and events; run `scripts/usage-tables.sh --session <id>` for one session's tokens, or the `compare` action for two
 - Cross-repo data: out of scope; observability is project-local

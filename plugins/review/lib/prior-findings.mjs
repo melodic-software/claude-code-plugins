@@ -4,10 +4,10 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { laneChecker, withoutBinding } from "./lane-binding.mjs";
+import { LANE_WORKFLOWS, laneChecker, laneFooter, withoutBinding } from "./lane-binding.mjs";
 
 const SHA = /^[0-9a-f]{40}$/u;
-const LANES = new Set(["claude-review", "claude-security-review"]);
+const LANES = new Set(Object.keys(LANE_WORKFLOWS));
 export const ACTIONS_BOT_ID = 41898282; // magic-id: allow GitHub platform github-actions[bot] user ID (https://docs.github.com/en/rest/users/users)
 const MAX_BODY = 4000;
 
@@ -39,7 +39,6 @@ const QUERY = `query($owner: String!, $name: String!, $number: Int!) {
 const isBot = (actor) =>
   actor?.__typename === "Bot" && actor.databaseId === ACTIONS_BOT_ID && actor.login === "github-actions";
 
-const footer = (lane) => new RegExp(`^\`?claude-lane: ${lane}\`?$`, "u");
 const marker = (lane) => new RegExp(`^<!-- claude-lane-reviewed-head lane=${lane} sha=([0-9a-f]{40}) -->$`, "u");
 const nonBlank = (body) =>
   body
@@ -47,7 +46,7 @@ const nonBlank = (body) =>
     .map((l) => l.trim())
     .filter(Boolean);
 
-const footed = (post, lane) => footer(lane).test(nonBlank(post.body).at(-1) ?? "");
+const footed = (post, lane) => laneFooter(post.body) === lane;
 
 export function isLanePost(post, lane) {
   if (!LANES.has(lane) || !isBot(post?.author) || typeof post.body !== "string") return false;
@@ -263,6 +262,7 @@ export async function main({ env = process.env, fetchImpl = fetch, git = execFil
       },
     });
   const fetched = new Set();
+  const diffs = new Map();
   const diff = (from, to, path) => {
     if (!fetched.has(from)) {
       try {
@@ -272,7 +272,9 @@ export async function main({ env = process.env, fetchImpl = fetch, git = execFil
       }
       fetched.add(from);
     }
-    return run(["--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", from, to, "--", path]);
+    const key = `${from}\0${path}`;
+    if (!diffs.has(key)) diffs.set(key, run(["--literal-pathspecs", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", from, to, "--", path]));
+    return diffs.get(key);
   };
 
   const { findings, reviewed } = collect({

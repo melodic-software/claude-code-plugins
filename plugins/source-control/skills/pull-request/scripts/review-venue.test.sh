@@ -3,7 +3,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 TREE="$TEST_TMPDIR/tree/skills"
 mkdir -p "$TREE/pull-request/scripts" "$TREE/babysit-prs/scripts" "$TREE/../lib"
@@ -155,9 +155,19 @@ run() {
 }
 
 BOTH_PAGE=("$(other_run)" "$(lane_run 11 .github/workflows/pr-review-hosted.yml "$CODE")" "$(lane_run 22 .github/workflows/pr-review-security-hosted.yml "$SEC")")
+FULL_PAGE=()
+for _ in $(seq 100); do FULL_PAGE+=("${BOTH_PAGE[0]}"); done
+both_lanes() {
+  reset
+  page 1 "${BOTH_PAGE[@]}"
+}
+healthy_lanes() {
+  both_lanes
+  wf 11 completed:success:1
+  wf 22 completed:success:1
+}
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:success:2
 wf 22 completed:success:2
 out=$(run)
@@ -167,15 +177,13 @@ assert_contains "the security lane is covered by CI" "$out" "security-review ci 
 assert_eq "code-review is reported first" "code-review" "$(head -n1 <<<"$out" | cut -d' ' -f1)"
 assert_contains "the line names the caller workflow" "$out" ".github/workflows/pr-review-hosted.yml"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:skipped:1 completed:cancelled:2 in_progress::0 completed:success:3
 wf 22 completed:success:3
 out=$(run)
 assert_contains "skipped, cancelled and running runs carry no verdict" "$out" "code-review ci healthy"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:failure:1 completed:success:5
 wf 22 completed:success:1
 out=$(run)
@@ -184,8 +192,7 @@ assert_contains "a lane whose newest verdict failed runs locally" "$out" "code-r
 assert_contains "the failing line names the conclusion" "$out" "concluded failure"
 assert_contains "the other lane keeps its own verdict" "$out" "security-review ci healthy"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:failure:1::skipped-validation completed:success:3
 wf 22 completed:failure:1::skipped-validation completed:success:3
 out=$(run)
@@ -193,8 +200,7 @@ assert_exit "a skipped-validation red is still a read" 0 "$?"
 assert_contains "a workflow-editing PR's red leaves the code lane healthy" "$out" "code-review ci healthy"
 assert_contains "a workflow-editing PR's red leaves the security lane healthy" "$out" "security-review ci healthy"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:failure:1::skipped-validation completed:success:3
 wf 22 completed:failure:1::skipped-validation completed:success:3
 for f in "$TEST_TMPDIR"/ann-*.json; do
@@ -205,68 +211,57 @@ out=$(run)
 assert_contains "a skipped-validation annotation at 101 of 101 is read (all pages)" "$out" "code-review ci healthy"
 assert_eq "the annotation read asks for every page" 2 "$(grep -c 'api --paginate .*/annotations' "$TEST_TMPDIR/calls")"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:failure:1::skipped-validation completed:failure:2::auth completed:success:3
 wf 22 completed:success:1
 out=$(run)
 assert_contains "a real failure behind a skipped-validation red still fails" "$out" "code-review local failing"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:failure:1 completed:failure:2 completed:timed_out:3 completed:success:4
 wf 22 completed:failure:1::rate-limit completed:success:2
 out=$(run)
 assert_contains "a lane whose recent runs all fail reads failing" "$out" "code-review local failing"
 assert_contains "a usage-limit stop is not a skipped-validation red" "$out" "security-review local failing"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:failure:1::skipped-validation completed:failure:2::skipped-validation
 wf 22 completed:success:1
 out=$(run)
 assert_contains "a lane with only skipped-validation reds is stale" "$out" "code-review local stale"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:failure:1::skipped-validation completed:success:200
 wf 22 completed:success:1
 out=$(run)
 assert_contains "the window applies to the run behind a skipped-validation red" "$out" "code-review local stale"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:failure:1::skipped-validation completed:success:3
 wf 22 completed:success:1
 rm -f "$TEST_TMPDIR"/ann-*.json
 run >/dev/null 2>&1
 assert_exit "unreadable annotations fail closed" 2 "$?"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:failure:1::skipped-validation completed:success:3
 wf 22 completed:success:1
 rm -f "$TEST_TMPDIR"/jobs-*.json
 run >/dev/null 2>&1
 assert_exit "unreadable jobs fail closed" 2 "$?"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 run >/dev/null
 assert_not_contains "a healthy lane reads no jobs" "$(cat "$TEST_TMPDIR/calls")" "/jobs"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:timed_out:1
 wf 22 completed:startup_failure:1
 out=$(run)
 assert_contains "a timed-out lane runs locally" "$out" "code-review local failing"
 assert_contains "a lane that failed to start runs locally" "$out" "security-review local failing"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:success:200
 wf 22 completed:success:2
 out=$(run)
@@ -274,15 +269,13 @@ assert_contains "a success older than seven days is stale" "$out" "code-review l
 out=$(run --max-age-days 30)
 assert_contains "--max-age-days widens the window" "$out" "code-review ci healthy"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:skipped:1 completed:cancelled:1
 wf 22 completed:success:1
 out=$(run)
 assert_contains "a lane with no run carrying a verdict is stale" "$out" "code-review local stale"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:success:1
 wf_state 11 disabled_manually
 wf 22 completed:success:1
@@ -293,17 +286,13 @@ assert_contains "a manually disabled lane runs locally despite a recent success"
 assert_contains "the line names the workflow state" "$out" "disabled_manually"
 assert_contains "a lane disabled for inactivity runs locally" "$out" "security-review local absent"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:success:1:workflow_dispatch completed:failure:2
 wf 22 completed:success:1
 out=$(run)
 assert_contains "a manual run's success does not mask a failing pull request run" "$out" "code-review local failing"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 rm -f "$TEST_TMPDIR/wfmeta-22.json"
 run >/dev/null 2>&1
 assert_exit "an unreadable workflow state fails closed" 2 "$?"
@@ -328,10 +317,7 @@ page 1 "$(other_run)" "$(lane_run 11 .github/workflows/pr-review.yml 'someone-el
 out=$(run)
 assert_contains "a review workflow from another owner is not a lane" "$out" "code-review local absent"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 printf '{"review_lane_workflows": []}\n' >"$TEST_TMPDIR/settings.json"
 out=$(run)
 assert_exit "an unset review_lane_workflows is still a read" 0 "$?"
@@ -362,9 +348,7 @@ assert_exit "an unreadable setting fails closed" 2 "$?"
 settings "${REPO_WORKFLOWS[@]}"
 
 reset
-full=()
-for _ in $(seq 100); do full+=("$(other_run)"); done
-page 1 "${full[@]}"
+page 1 "${FULL_PAGE[@]}"
 page 2 "${BOTH_PAGE[@]}"
 wf 11 completed:success:1
 wf 22 completed:success:1
@@ -372,10 +356,7 @@ out=$(run)
 assert_contains "a lane first seen on page 2 is found" "$out" "code-review ci healthy"
 assert_contains "page 2 is requested after a full page 1" "$(cat "$TEST_TMPDIR/calls")" "page=2"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 run --repo acme/app >/dev/null
 assert_contains "--repo reaches gh" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/actions/runs"
 assert_not_contains "both lanes on page 1 stop the scan" "$(cat "$TEST_TMPDIR/calls")" "page=2"
@@ -384,8 +365,7 @@ reset
 run >/dev/null 2>&1
 assert_exit "an unreadable run listing fails closed" 2 "$?"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:success:1
 run >/dev/null 2>&1
 assert_exit "an unreadable lane workflow fails closed" 2 "$?"
@@ -421,16 +401,13 @@ assert_contains "a lane seen on a page that is not whole is not taken" "$out" "c
 assert_contains "a page holding more runs than total_count is unreadable" "$out" "security-review local unreadable"
 
 reset
-full=()
-for _ in $(seq 100); do full+=("$(other_run)"); done
-page 1 "${full[@]}"
+page 1 "${FULL_PAGE[@]}"
 page 2 "$(other_run)"
 set_total page-2.json 1
 out=$(run)
 assert_contains "a short page 2 is checked against the runs page 1 already read" "$out" "code-review local unreadable: page 2"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:success:1
 wf 22 completed:skipped:1
 set_total wf-22.json 40
@@ -439,8 +416,7 @@ assert_contains "a whole lane listing keeps its verdict" "$out" "code-review ci 
 assert_contains "a short lane listing is unreadable" "$out" "security-review local unreadable"
 assert_not_contains "a short lane listing never reads stale" "$out" "stale"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:failure:1 completed:success:2
 wf 22 completed:success:1
 first=$(run)
@@ -482,8 +458,7 @@ assert_contains "the code line names its own caller" "$out" \
 assert_contains "the security lane keeps its own caller's verdict" "$out" \
   "security-review local failing"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
+both_lanes
 wf 11 completed:success:2
 wf 22 completed:failure:1::skipped-validation completed:success:3
 jq '.[1].message |= "claude-security-review: " + .' "$TEST_TMPDIR/ann-$(((NEXT_RUN - 2) * 10)).json" >"$TEST_TMPDIR/ann.tmp" &&
@@ -493,10 +468,7 @@ assert_contains "a lane-prefixed skipped-validation red reaches no verdict" "$ou
   "security-review ci healthy"
 
 HEAD_SHA=0123456789abcdef0123456789abcdef01234567
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 checks 1 "Lint Repo:completed:success" "Test Bash (0):completed:success" "Test Bash (1):completed:success" \
   "Test Python:completed:skipped" "Test Node:completed:success"
 out=$(run --head "$HEAD_SHA")
@@ -507,77 +479,49 @@ assert_contains "the tests line names each lane once" "$out" "(Test Bash, Test N
 assert_eq "the tests line comes last" "tests" "$(tail -n1 <<<"$out" | cut -d' ' -f1)"
 assert_contains "every check run on the head is read" "$(cat "$TEST_TMPDIR/calls")" "commits/$HEAD_SHA/check-runs?filter=all"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 checks 1 "test-bash:completed:success" "test-node:completed:failure" "test-bash:completed:skipped" "test-node:completed:skipped"
 out=$(run --head "$HEAD_SHA")
 assert_contains "a newer skip does not hide a failed test lane" "$out" "tests local failing: test-node concluded failure"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 checks 1 "test-node:completed:failure" "test-node:completed:success" "test-python:completed:neutral"
 out=$(run --head "$HEAD_SHA")
 assert_contains "a re-run that passed replaces its failed attempt, and neutral passes" "$out" "tests ci healthy: 1 test-lane"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 checks 1 "lint-repo:completed:success" "ci-status:completed:success"
 out=$(run --head "$HEAD_SHA")
 assert_contains "a head with no test-lane run is local" "$out" "tests local absent: no test-lane check run"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 checks 1 "test-bash:completed:skipped" "test-python:completed:skipped" "test-node:completed:skipped"
 out=$(run --head "$HEAD_SHA")
 assert_contains "a draft's skipped test lanes are local" "$out" "tests local absent: every test-lane check run"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 checks 1 "test-bash (0):completed:success" "test-bash (1):in_progress:" "test-node:queued:"
 out=$(run --head "$HEAD_SHA")
 assert_contains "an unfinished test lane is local" "$out" "tests local pending: 2 of 3"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 checks 1 "test-bash (0):completed:success" "test-bash (1):completed:failure" "test-node:completed:cancelled"
 out=$(run --head "$HEAD_SHA")
 assert_contains "a failed test lane is local" "$out" "tests local failing: test-bash, test-node concluded cancelled, failure"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 checks 1 "test-bash:completed:failure:some-other-app" "testing-docs:completed:failure" "test-node:completed:success"
 out=$(run --head "$HEAD_SHA")
 assert_contains "only GitHub Actions check runs named test* count" "$out" "tests ci healthy: 1 test-lane"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
-full=()
-for _ in $(seq 100); do full+=("lint-repo:completed:success"); done
-checks 1 "${full[@]}"
+healthy_lanes
+jq -nc '{check_runs: [range(100) | {id: (1000 + .), name: "lint-repo", status: "completed", conclusion: "success",
+  app: {slug: "github-actions"}}]}' >"$TEST_TMPDIR/checks-1.json"
 checks 2 "test-bash:completed:failure"
 out=$(run --head "$HEAD_SHA")
 assert_contains "a test lane on page 2 of the check runs counts" "$out" "tests local failing: test-bash"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 for n in 1 2 3 4 5; do
   jq -nc --argjson p "$n" '{check_runs: [range(100) | {id: ($p * 100 + .), name: "test-bash",
     status: "completed", conclusion: "success", app: {slug: "github-actions"}}]}' >"$TEST_TMPDIR/checks-$n.json"
@@ -585,10 +529,7 @@ done
 out=$(run --head "$HEAD_SHA")
 assert_contains "a check-run listing that may be cut short is local" "$out" "tests local absent: $HEAD_SHA has more than 500 check runs"
 
-reset
-page 1 "${BOTH_PAGE[@]}"
-wf 11 completed:success:1
-wf 22 completed:success:1
+healthy_lanes
 out=$(run)
 assert_not_contains "no --head prints no tests line" "$out" "tests "
 assert_not_contains "no --head reads no check runs" "$(cat "$TEST_TMPDIR/calls")" "check-runs"

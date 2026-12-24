@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/gh-artifact-list.json plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/gh-artifact-view.json
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG RUNNER_TEMP GITHUB_ACTIONS
 
@@ -10,6 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$SCRIPT_DIR/get-artifact.sh"
 FIX_LIST="$SCRIPT_DIR/fixtures/gh-artifact-list.json"
 FIX_VIEW="$SCRIPT_DIR/fixtures/gh-artifact-view.json"
+# shellcheck source=../../lib/verb-test-helpers.sh
 source "$SCRIPT_DIR/../../lib/verb-test-helpers.sh"
 
 assert_help "$S"

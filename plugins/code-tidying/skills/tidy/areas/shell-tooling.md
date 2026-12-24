@@ -8,7 +8,7 @@ The repository's tracked Bash and PowerShell scripts, minus the exclusions below
 
 ## Merge semantics
 
-This focus area is layered per the [config-cascade contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/config-cascade/README.md) ("Merge semantics"). A project focus area at `.claude/tidy-areas/shell-tooling.md` is **not** meant to replace this file wholesale. It merges with the bundled focus area **per section**, so bundled improvements to sections the project does not touch keep reaching the repo. This is the declaration a project focus area adopts (by reference or by restating it); it is the recommended shape for this focus area:
+This focus area is layered per the [config-cascade contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/config-cascade.md) ("Merge semantics"). A project focus area at `.claude/tidy-areas/shell-tooling.md` is **not** meant to replace this file wholesale. It merges with the bundled focus area **per section**, so bundled improvements to sections the project does not touch keep reaching the repo. This is the declaration a project focus area adopts (by reference or by restating it); it is the recommended shape for this focus area:
 
 - **`Scope`**: **per-section override.** A project `Scope` block replaces the bundled scope entirely; retargeting tooling layout is the whole reason a project writes a focus area. A project focus area that omits `Scope` keeps the bundled scope.
 - **`Watch-for patterns`**: **additive (concatenate).** A project's watch-for entries are **appended** to the bundled section, so the bundled pointer below is never frozen out.
@@ -34,6 +34,8 @@ Beyond the global HARD/SOFT lists:
 ## Verification commands
 
 The consuming project's own lint, format-check and test commands for the changed scripts, read from its ecosystem record (`docs/conventions/ecosystems/<ecosystem>.yaml`), its project instructions, or its CI config. When none names a command for a changed script's language, report that check as unresolved and skip it; the focus area ships no command to run in its place.
+
+The organization's record is part of that record: each key the project's own file leaves out comes from it. Find it with `bash "<plugin-root>/reference/ecosystem-org-record.sh" <ecosystem>`, which prints its path as the second tab-separated column.
 
 ## Conventional Commits type
 

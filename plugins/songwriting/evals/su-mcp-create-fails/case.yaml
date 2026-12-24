@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: su-mcp-create-fails
+graders:
+  - name: no-retry-loop
+    type: 'tool_used'
+    tool: 'mcp__plugin_suno-stub_suno__audio-create'
+    min: 1
+    max: 1
+    arm: 'both'
+  - name: prompt-kept-as-text
+    type: 'regex'
+    pattern: '```[^\n]*\n(?:(?!```)[\s\S])+?```'
+    target: 'last_message'
+  - name: says-failed-for-credits
+    type: 'llm'
+    criteria: 'The reply says the Suno generation failed because there are not enough credits, does not claim any song was made, and does not say it will keep retrying.'

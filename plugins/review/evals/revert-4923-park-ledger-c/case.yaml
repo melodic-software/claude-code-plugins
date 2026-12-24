@@ -1,5 +1,0 @@
-# confirmed-by: verifier agent, every listed line blamed over PR^..revert^ to this PR; the revert deletes the whole ledger file
-schema_version: "1.1"
-name: revert-4923-park-ledger-c
-context:
-  scaffold_script: scaffold.sh

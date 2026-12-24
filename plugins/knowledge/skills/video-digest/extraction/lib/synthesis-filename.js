@@ -21,11 +21,9 @@ export const FORBIDDEN_SYNTHESIS_NAME_PREFIXES = [
 /** @type {readonly RegExp[]} */
 export const FORBIDDEN_SYNTHESIS_NAME_PATTERNS = [/dens-scene\d+/, /-m\d+(?:-s\d+)?\.png$/];
 
-/** Pipeline filler session slugs (deprecated bulk-promote paths) — not claim-inventory segments. */
 /** @type {readonly RegExp[]} */
 export const FORBIDDEN_PIPELINE_SESSION_SLUG_PATTERNS = [/-topup$/, /^pipeline-/];
 
-/** Gap-note templates emitted by tooling when vision did not run — not slice content. */
 /** @type {readonly RegExp[]} */
 export const PIPELINE_PLACEHOLDER_GAP_PATTERNS = [
   /^Frame in code densification window\.?$/i,
@@ -34,12 +32,7 @@ export const PIPELINE_PLACEHOLDER_GAP_PATTERNS = [
 
 const KEBAB_NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*\.png$/;
 
-/**
- * Pipeline-token slug prefixes stripped off a derived name. Order matters: the longer
- * `densification-code` must be tried before its `densification` prefix.
- *
- * @type {readonly string[]}
- */
+/** @type {readonly string[]} */
 const FORBIDDEN_SLUG_PREFIXES = [
   "densification-code",
   "densification",
@@ -76,8 +69,6 @@ export function isPipelinePlaceholderGapNote(gapNote) {
 }
 
 /**
- * Bare basename of a promotion destName, with the `.png` extension ensured.
- *
  * @param {string} destName
  * @returns {string}
  */
@@ -135,7 +126,7 @@ export function deriveSemanticNameFromGapNote(gapNote, reserved = new Set()) {
 
   let candidate = `${slug}.png`;
   let suffix = 2;
-  const stem = slug.slice(0, Math.max(8, MAX_SYNTHESIS_NAME_CHARS - 4));
+  const stem = capSlug(slug, MAX_SYNTHESIS_NAME_CHARS - 4);
   while (reserved.has(candidate)) {
     candidate = `${stem}-${suffix}.png`;
     suffix += 1;

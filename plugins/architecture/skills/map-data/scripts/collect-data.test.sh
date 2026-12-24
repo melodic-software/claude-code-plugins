@@ -2,52 +2,27 @@
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COLLECT="$SCRIPT_DIR/collect-data.sh"
 RENDER="$SCRIPT_DIR/render-data.sh"
 DIALECT="${SCRIPT_DIR%/*/*/*}/lib/resolve-diagram-dialect.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3
-  actual: $2" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "unexpected substring: $3
-  actual: $2" ;;
-    *) pass "$1" ;;
-  esac
-}
-assert_equals() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$3], got [$2]"; fi
+# shellcheck source=plugins/architecture/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
+
+collect() {
+  local repo="$1" out="$2"
+  shift 2
+  bash "$COLLECT" --repo "$repo" --out "$out" --generated-on 2026-09-28 "$@"
 }
 
-init_repo() {
-  local dir="$1"
-  mkdir -p "$dir"
-  git -C "$dir" init --quiet
-  git -C "$dir" config user.email "fixture@example.invalid"
-  git -C "$dir" config user.name "Fixture"
-  git -C "$dir" config commit.gpgsign false
-}
-
-commit_all() {
-  local dir="$1"
-  git -C "$dir" add -A
-  git -C "$dir" commit -q -m "fixture"
+render() {
+  local record="$1" out="$2"
+  shift 2
+  bash "$RENDER" --record "$record" --out "$out" "$@"
 }
 
 help_out="$(bash "$COLLECT" --help)"
@@ -76,7 +51,7 @@ model Post {
 EOF
 commit_all "$repo"
 out="$TEST_TMPDIR/prisma-out"
-bash "$COLLECT" --repo "$repo" --out "$out/data-model.json" --generated-on 2026-09-28
+collect "$repo" "$out/data-model.json"
 assert_equals "prisma collect exits 0" "$?" "0"
 record="$(cat "$out/data-model.json")"
 assert_contains "prisma tier" "$record" '"source_tier": "model"'
@@ -84,7 +59,7 @@ assert_contains "prisma tool" "$record" '"source_tool": "prisma"'
 assert_contains "prisma cardinality" "$record" '"cardinality":"||--o{"'
 assert_contains "prisma columns kept in the record" "$record" '"name":"title"'
 assert_contains "prisma entity is written in the compact form the negative controls search" "$record" '"name":"User"'
-sum="$(bash "$RENDER" --record "$out/data-model.json" --out "$out" --dialect mermaid)"
+sum="$(render "$out/data-model.json" "$out" --dialect mermaid)"
 assert_equals "prisma render exits 0" "$?" "0"
 md="$(cat "$out/data-model.md")"
 assert_contains "prisma diagram cardinality" "$md" 'User ||--o{ Post'
@@ -93,7 +68,7 @@ assert_contains "prisma names the tier" "$md" "Source tier: model (prisma)."
 assert_contains "prisma summary" "$sum" "status=drawn"
 assert_contains "prisma summary columns" "$sum" "columns=no"
 
-sumc="$(bash "$RENDER" --record "$out/data-model.json" --out "$TEST_TMPDIR/prisma-cols" --dialect mermaid --include-columns)"
+sumc="$(render "$out/data-model.json" "$TEST_TMPDIR/prisma-cols" --dialect mermaid --include-columns)"
 mdc="$(cat "$TEST_TMPDIR/prisma-cols/data-model.md")"
 assert_contains "columns flag shows title" "$mdc" "title"
 assert_contains "columns summary" "$sumc" "columns=yes"
@@ -105,18 +80,16 @@ mkdir -p "$repo2/orders" "$repo2/billing"
 printf 'model Order {\n  id Int @id\n}\n' >"$repo2/orders/schema.prisma"
 printf 'model Invoice {\n  id Int @id\n}\n' >"$repo2/billing/schema.prisma"
 commit_all "$repo2"
-bash "$COLLECT" --repo "$repo2" --out "$TEST_TMPDIR/two.json" --generated-on 2026-09-28
-set +e
-sum2="$(bash "$RENDER" --record "$TEST_TMPDIR/two.json" --out "$TEST_TMPDIR/two-out" --dialect mermaid)"
-rc2=$?
-assert_equals "two modules exit 3" "$rc2" "3"
+collect "$repo2" "$TEST_TMPDIR/two.json"
+sum2="$(render "$TEST_TMPDIR/two.json" "$TEST_TMPDIR/two-out" --dialect mermaid)"
+assert_equals "two modules exit 3" "$?" "3"
 assert_contains "two modules summary" "$sum2" "reason=scope-unresolved"
 md2="$(cat "$TEST_TMPDIR/two-out/data-model.md")"
 assert_contains "two modules names orders" "$md2" "orders"
 assert_contains "two modules names billing" "$md2" "billing"
 assert_not_contains "two modules draw no diagram" "$md2" "erDiagram"
 assert_contains "two modules reason" "$md2" "scope-unresolved"
-bash "$RENDER" --record "$TEST_TMPDIR/two.json" --out "$TEST_TMPDIR/two-one" --dialect mermaid --scope orders >/dev/null
+render "$TEST_TMPDIR/two.json" "$TEST_TMPDIR/two-one" --dialect mermaid --scope orders >/dev/null
 mdone="$(cat "$TEST_TMPDIR/two-one/data-model.md")"
 assert_contains "scope orders draws Order" "$mdone" "Order"
 assert_not_contains "scope orders hides Invoice" "$mdone" "Invoice"
@@ -148,12 +121,12 @@ CREATE TABLE "Post" (
 );
 EOF
 commit_all "$repo3"
-bash "$COLLECT" --repo "$repo3" --out "$TEST_TMPDIR/record.json" --generated-on 2026-09-28
+collect "$repo3" "$TEST_TMPDIR/record.json"
 record="$(cat "$TEST_TMPDIR/record.json")"
 assert_contains "mismatch keeps prisma as the winner" "$record" '"source_tool": "prisma"'
 assert_contains "mismatch reports optionality" "$record" '"kind":"optionality"'
 assert_not_contains "mismatch does not flip the diagram token" "$record" '"tool":"sql-migration"'
-bash "$RENDER" --record "$TEST_TMPDIR/record.json" --out "$TEST_TMPDIR/record-out" --dialect mermaid --scope shop >/dev/null
+render "$TEST_TMPDIR/record.json" "$TEST_TMPDIR/record-out" --dialect mermaid --scope shop >/dev/null
 mismd="$(cat "$TEST_TMPDIR/record-out/data-model.md")"
 assert_contains "mismatch is on the artifact" "$mismd" "optionality"
 assert_contains "diagram follows the model" "$mismd" 'User ||--o{ Post'
@@ -173,7 +146,7 @@ cat >"$repo4/db/migrations/002/migration.sql" <<'EOF'
 DROP TABLE "Gone";
 EOF
 commit_all "$repo4"
-bash "$COLLECT" --repo "$repo4" --out "$TEST_TMPDIR/sql.json" --generated-on 2026-09-28
+collect "$repo4" "$TEST_TMPDIR/sql.json"
 sqlrec="$(cat "$TEST_TMPDIR/sql.json")"
 assert_contains "sql tier" "$sqlrec" '"source_tier": "migration"'
 assert_contains "sql keeps Note" "$sqlrec" '"name":"Note"'
@@ -188,11 +161,11 @@ class Order(models.Model):
     name = models.CharField(max_length=20)
 EOF
 commit_all "$repo5"
-bash "$COLLECT" --repo "$repo5" --out "$TEST_TMPDIR/dj.json" --generated-on 2026-09-28
+collect "$repo5" "$TEST_TMPDIR/dj.json"
 dj="$(cat "$TEST_TMPDIR/dj.json")"
 assert_contains "django refused" "$dj" '"status": "refused"'
 assert_contains "django reason" "$dj" '"reason": "partial-read"'
-bash "$RENDER" --record "$TEST_TMPDIR/dj.json" --out "$TEST_TMPDIR/dj-out" --dialect mermaid >/dev/null
+render "$TEST_TMPDIR/dj.json" "$TEST_TMPDIR/dj-out" --dialect mermaid >/dev/null
 djmd="$(cat "$TEST_TMPDIR/dj-out/data-model.md")"
 assert_not_contains "django draws nothing" "$djmd" "erDiagram"
 assert_contains "django names the mechanism" "$djmd" "django"
@@ -203,12 +176,12 @@ mkdir -p "$repo6/app"
 printf 'model User {\n  id Int @id\n}\n' >"$repo6/app/schema.prisma"
 printf 'from django.db import models\nclass T(models.Model):\n    pass\n' >"$repo6/app/models.py"
 commit_all "$repo6"
-bash "$COLLECT" --repo "$repo6" --out "$TEST_TMPDIR/both.json" --generated-on 2026-09-28
+collect "$repo6" "$TEST_TMPDIR/both.json"
 both="$(cat "$TEST_TMPDIR/both.json")"
 assert_contains "partial read refused" "$both" '"reason": "partial-read"'
 assert_not_contains "partial read has no entity" "$both" '"name":"User"'
 
-bash "$COLLECT" --repo "$repo" --out "$TEST_TMPDIR/live.json" --generated-on 2026-09-28 --live
+collect "$repo" "$TEST_TMPDIR/live.json" --live
 live="$(cat "$TEST_TMPDIR/live.json")"
 assert_contains "live refused" "$live" '"reason": "live-connection-requested"'
 assert_not_contains "live did not read prisma" "$live" "Post"
@@ -220,11 +193,11 @@ cat >"$repo7/src/OrderMap.cs" <<'EOF'
 modelBuilder.Entity<Post>().HasOne<User>().WithMany().HasForeignKey("AuthorId").IsRequired();
 EOF
 commit_all "$repo7"
-bash "$COLLECT" --repo "$repo7" --out "$TEST_TMPDIR/ef.json" --generated-on 2026-09-28
+collect "$repo7" "$TEST_TMPDIR/ef.json"
 ef="$(cat "$TEST_TMPDIR/ef.json")"
 assert_contains "ef tier" "$ef" '"source_tier": "orm"'
 assert_contains "ef cardinality" "$ef" '"cardinality":"||--o{"'
-bash "$RENDER" --record "$TEST_TMPDIR/ef.json" --out "$TEST_TMPDIR/ef-out" --dialect mermaid >/dev/null
+render "$TEST_TMPDIR/ef.json" "$TEST_TMPDIR/ef-out" --dialect mermaid >/dev/null
 efmd="$(cat "$TEST_TMPDIR/ef-out/data-model.md")"
 assert_contains "ef diagram" "$efmd" 'User ||--o{ Post'
 
@@ -260,33 +233,33 @@ CS
 }
 
 mk_ef_docs_repo "$TEST_TMPDIR/ef-docs-req" "int" ".IsRequired()"
-bash "$COLLECT" --repo "$TEST_TMPDIR/ef-docs-req" --out "$TEST_TMPDIR/ef-docs-req.json" --generated-on 2026-09-28
+collect "$TEST_TMPDIR/ef-docs-req" "$TEST_TMPDIR/ef-docs-req.json"
 efreq="$(cat "$TEST_TMPDIR/ef-docs-req.json")"
 assert_contains "ef config class tier" "$efreq" '"source_tier": "orm"'
 assert_contains "ef config class cardinality" "$efreq" '"cardinality":"||--o{"'
 assert_contains "ef config class direction" "$efreq" '"from":"src/Post","to":"src/Blog"'
-bash "$RENDER" --record "$TEST_TMPDIR/ef-docs-req.json" --out "$TEST_TMPDIR/ef-docs-req-out" --dialect mermaid >/dev/null
+render "$TEST_TMPDIR/ef-docs-req.json" "$TEST_TMPDIR/ef-docs-req-out" --dialect mermaid >/dev/null
 assert_contains "ef config class diagram" "$(cat "$TEST_TMPDIR/ef-docs-req-out/data-model.md")" 'Blog ||--o{ Post'
 
 mk_ef_docs_repo "$TEST_TMPDIR/ef-docs-nullable" "int?" ""
-bash "$COLLECT" --repo "$TEST_TMPDIR/ef-docs-nullable" --out "$TEST_TMPDIR/ef-docs-nullable.json" --generated-on 2026-09-28
+collect "$TEST_TMPDIR/ef-docs-nullable" "$TEST_TMPDIR/ef-docs-nullable.json"
 efnull="$(cat "$TEST_TMPDIR/ef-docs-nullable.json")"
 assert_contains "ef nullable fk cardinality" "$efnull" '"cardinality":"|o--o{"'
 assert_contains "ef nullable fk optional" "$efnull" '"optional":"yes"'
 
 mk_ef_docs_repo "$TEST_TMPDIR/ef-docs-nonnull" "int" ""
-bash "$COLLECT" --repo "$TEST_TMPDIR/ef-docs-nonnull" --out "$TEST_TMPDIR/ef-docs-nonnull.json" --generated-on 2026-09-28
+collect "$TEST_TMPDIR/ef-docs-nonnull" "$TEST_TMPDIR/ef-docs-nonnull.json"
 efnn="$(cat "$TEST_TMPDIR/ef-docs-nonnull.json")"
 assert_contains "ef non-nullable fk cardinality" "$efnn" '"cardinality":"||--o{"'
 assert_contains "ef non-nullable fk optional" "$efnn" '"optional":"no"'
 
 mk_ef_docs_repo "$TEST_TMPDIR/ef-docs-req-true" "int?" ".IsRequired(true)"
-bash "$COLLECT" --repo "$TEST_TMPDIR/ef-docs-req-true" --out "$TEST_TMPDIR/ef-docs-req-true.json" --generated-on 2026-09-28
+collect "$TEST_TMPDIR/ef-docs-req-true" "$TEST_TMPDIR/ef-docs-req-true.json"
 efrt="$(cat "$TEST_TMPDIR/ef-docs-req-true.json")"
 assert_contains "ef IsRequired(true) beats a nullable fk" "$efrt" '"optional":"no"'
 
 mk_ef_docs_repo "$TEST_TMPDIR/ef-docs-req-flag" "int?" ".IsRequired(flag)"
-bash "$COLLECT" --repo "$TEST_TMPDIR/ef-docs-req-flag" --out "$TEST_TMPDIR/ef-docs-req-flag.json" --generated-on 2026-09-28
+collect "$TEST_TMPDIR/ef-docs-req-flag" "$TEST_TMPDIR/ef-docs-req-flag.json"
 efrf="$(cat "$TEST_TMPDIR/ef-docs-req-flag.json")"
 assert_contains "ef IsRequired with an unsupported argument refused" "$efrf" '"status": "refused"'
 assert_not_contains "ef IsRequired with an unsupported argument emits no relationship" "$efrf" '"tool":"ef-fluent"'
@@ -303,7 +276,7 @@ public class BlogConfiguration : IEntityTypeConfiguration<Blog>
 }
 CS
 commit_all "$repo_efm"
-bash "$COLLECT" --repo "$repo_efm" --out "$TEST_TMPDIR/ef-docs-many.json" --generated-on 2026-09-28
+collect "$repo_efm" "$TEST_TMPDIR/ef-docs-many.json"
 efm="$(cat "$TEST_TMPDIR/ef-docs-many.json")"
 assert_contains "ef HasMany-WithOne direction" "$efm" '"from":"src/Post","to":"src/Blog"'
 assert_contains "ef HasMany-WithOne cardinality" "$efm" '"cardinality":"||--o{"'
@@ -323,20 +296,19 @@ public class PostConfiguration : IEntityTypeConfiguration<Post>
 }
 CS
 commit_all "$repo_efx"
-bash "$COLLECT" --repo "$repo_efx" --out "$TEST_TMPDIR/ef-docs-refused.json" --generated-on 2026-09-28
+collect "$repo_efx" "$TEST_TMPDIR/ef-docs-refused.json"
 efref="$(cat "$TEST_TMPDIR/ef-docs-refused.json")"
 assert_contains "ef unreadable chain refused" "$efref" '"status": "refused"'
 assert_contains "ef unreadable chain reason" "$efref" 'ef-fluent-unreadable'
 assert_not_contains "ef unreadable chain emits no relationship" "$efref" '"tool":"ef-fluent"'
 
-# shellcheck disable=SC2016 # the fence is literal markdown, not a command substitution
 printf '```yaml\ndiagram_dialect:\n  data: dbml\n```\n' >"$TEST_TMPDIR/formats.md"
 got="$(bash "$DIALECT" --kind data --formats "$TEST_TMPDIR/formats.md")"
 assert_equals "dialect dbml" "$got" "dbml"
 missing="$(bash "$DIALECT" --kind data --formats "$TEST_TMPDIR/missing.md" 2>"$TEST_TMPDIR/dialect-err")"
 assert_equals "missing doc defaults" "$missing" "mermaid"
 assert_contains "missing doc explains" "$(cat "$TEST_TMPDIR/dialect-err")" "default mermaid"
-bash "$RENDER" --record "$out/data-model.json" --out "$TEST_TMPDIR/dbml" --dialect dbml --include-columns >/dev/null
+render "$out/data-model.json" "$TEST_TMPDIR/dbml" --dialect dbml --include-columns >/dev/null
 dbml="$(cat "$TEST_TMPDIR/dbml/data-model.dbml")"
 assert_contains "dbml ref" "$dbml" 'Ref: "Post"."authorId" > "User"."id"'
 assert_contains "dbml column" "$dbml" "title"
@@ -398,8 +370,8 @@ model Note {
 }
 EOF
 commit_all "$repo9"
-bash "$COLLECT" --repo "$repo9" --out "$TEST_TMPDIR/p11.json" --generated-on 2026-09-28
-bash "$RENDER" --record "$TEST_TMPDIR/p11.json" --out "$TEST_TMPDIR/p11-out" --dialect mermaid >/dev/null
+collect "$repo9" "$TEST_TMPDIR/p11.json"
+render "$TEST_TMPDIR/p11.json" "$TEST_TMPDIR/p11-out" --dialect mermaid >/dev/null
 p11md="$(cat "$TEST_TMPDIR/p11-out/data-model.md")"
 assert_contains "prisma required @unique fk is one-to-one" "$p11md" 'User ||--o| Profile'
 assert_contains "prisma optional @@unique fk is optional one-to-one" "$p11md" 'User |o--o| Card'
@@ -408,7 +380,7 @@ assert_contains "prisma @@id fk is one-to-one" "$p11md" 'User ||--o| Extra'
 assert_contains "prisma unique over more than the fk stays one-to-many" "$p11md" 'User ||--o{ Note'
 assert_contains "prisma plain fk stays one-to-many" "$p11md" 'User ||--o{ Post'
 assert_not_contains "prisma draws no both-sides-required token" "$p11md" '||--||'
-bash "$RENDER" --record "$TEST_TMPDIR/p11.json" --out "$TEST_TMPDIR/p11-dbml" --dialect dbml >/dev/null
+render "$TEST_TMPDIR/p11.json" "$TEST_TMPDIR/p11-dbml" --dialect dbml >/dev/null
 p11dbml="$(cat "$TEST_TMPDIR/p11-dbml/data-model.dbml")"
 assert_contains "dbml names the referenced column" "$p11dbml" 'Ref: "Post"."authorEmail" > "User"."email"'
 assert_contains "dbml one-to-one uses the one-to-one operator" "$p11dbml" 'Ref: "Profile"."userId" - "User"."id"'
@@ -434,7 +406,7 @@ model Child {
 }
 EOF
 commit_all "$repo10"
-bash "$COLLECT" --repo "$repo10" --out "$TEST_TMPDIR/pc.json" --generated-on 2026-09-28
+collect "$repo10" "$TEST_TMPDIR/pc.json"
 pc="$(cat "$TEST_TMPDIR/pc.json")"
 assert_contains "composite fk with no unique set refuses" "$pc" '"reason": "unknown-cardinality"'
 assert_not_contains "composite fk draws no relationship" "$pc" '"cardinality"'
@@ -457,7 +429,7 @@ model Child {
 }
 EOF
 commit_all "$repo10"
-bash "$COLLECT" --repo "$repo10" --out "$TEST_TMPDIR/pc2.json" --generated-on 2026-09-28
+collect "$repo10" "$TEST_TMPDIR/pc2.json"
 assert_contains "composite fk with a unique set is one-to-one" "$(cat "$TEST_TMPDIR/pc2.json")" '"cardinality":"||--o|"'
 
 repo11="$TEST_TMPDIR/sql-11"
@@ -494,18 +466,18 @@ CREATE TABLE "Tag" (
 CREATE UNIQUE INDEX "Tag_userId_label_key" ON "Tag"("userId", "label");
 EOF
 commit_all "$repo11"
-bash "$COLLECT" --repo "$repo11" --out "$TEST_TMPDIR/s11.json" --generated-on 2026-09-28
+collect "$repo11" "$TEST_TMPDIR/s11.json"
 s11="$(cat "$TEST_TMPDIR/s11.json")"
 assert_contains "sql tier wins when alone" "$s11" '"tool":"sql-migration"'
 assert_contains "sql references column is recorded" "$s11" '"references":"email"'
-bash "$RENDER" --record "$TEST_TMPDIR/s11.json" --out "$TEST_TMPDIR/s11-out" --dialect mermaid >/dev/null
+render "$TEST_TMPDIR/s11.json" "$TEST_TMPDIR/s11-out" --dialect mermaid >/dev/null
 s11md="$(cat "$TEST_TMPDIR/s11-out/data-model.md")"
 assert_contains "sql separate unique index makes one-to-one" "$s11md" 'User ||--o| Profile'
 assert_contains "sql optional unique fk is optional one-to-one" "$s11md" 'User |o--o| Card'
 assert_contains "sql plain fk stays one-to-many" "$s11md" 'User ||--o{ Post'
 assert_contains "sql unique over more than the fk stays one-to-many" "$s11md" 'User ||--o{ Tag'
 assert_not_contains "sql draws no both-sides-required token" "$s11md" '||--||'
-bash "$RENDER" --record "$TEST_TMPDIR/s11.json" --out "$TEST_TMPDIR/s11-dbml" --dialect dbml >/dev/null
+render "$TEST_TMPDIR/s11.json" "$TEST_TMPDIR/s11-dbml" --dialect dbml >/dev/null
 assert_contains "sql dbml names the referenced column" "$(cat "$TEST_TMPDIR/s11-dbml/data-model.dbml")" 'Ref: "Post"."authorEmail" > "User"."email"'
 
 repo12="$TEST_TMPDIR/sql-composite"
@@ -525,7 +497,7 @@ CREATE TABLE "Child" (
 );
 EOF
 commit_all "$repo12"
-bash "$COLLECT" --repo "$repo12" --out "$TEST_TMPDIR/sc.json" --generated-on 2026-09-28
+collect "$repo12" "$TEST_TMPDIR/sc.json"
 sc="$(cat "$TEST_TMPDIR/sc.json")"
 assert_contains "sql composite fk with no unique set refuses" "$sc" '"reason": "unknown-cardinality"'
 assert_not_contains "sql composite fk draws no relationship" "$sc" '"cardinality"'
@@ -540,14 +512,14 @@ modelBuilder.Entity<Post>().HasOne<User>().WithMany().HasForeignKey("AuthorCode"
 modelBuilder.Entity<Note>().HasOne<User>().WithMany().HasForeignKey("UserId").IsRequired();
 EOF
 commit_all "$repo13"
-bash "$COLLECT" --repo "$repo13" --out "$TEST_TMPDIR/ef11.json" --generated-on 2026-09-28
-bash "$RENDER" --record "$TEST_TMPDIR/ef11.json" --out "$TEST_TMPDIR/ef11-out" --dialect mermaid >/dev/null
+collect "$repo13" "$TEST_TMPDIR/ef11.json"
+render "$TEST_TMPDIR/ef11.json" "$TEST_TMPDIR/ef11-out" --dialect mermaid >/dev/null
 ef11md="$(cat "$TEST_TMPDIR/ef11-out/data-model.md")"
 assert_contains "ef required one-to-one" "$ef11md" 'User ||--o| Profile'
 assert_contains "ef optional one-to-one" "$ef11md" 'User |o--o| Card'
 assert_contains "ef one-to-many stays" "$ef11md" 'User ||--o{ Note'
 assert_not_contains "ef draws no both-sides-required token" "$ef11md" '||--||'
-bash "$RENDER" --record "$TEST_TMPDIR/ef11.json" --out "$TEST_TMPDIR/ef11-dbml" --dialect dbml >/dev/null
+render "$TEST_TMPDIR/ef11.json" "$TEST_TMPDIR/ef11-dbml" --dialect dbml >/dev/null
 ef11dbml="$(cat "$TEST_TMPDIR/ef11-dbml/data-model.dbml")"
 assert_contains "ef dbml names a declared principal key" "$ef11dbml" 'Ref: "Post"."AuthorCode" > "User"."Code"'
 assert_contains "ef dbml keeps an unknown referenced column as a comment" "$ef11dbml" '// Ref: "Note"."UserId" > "User" (referenced column not declared)'
@@ -589,7 +561,7 @@ cat >"$repo14/migrations/003/migration.sql" <<'EOF'
 ALTER TABLE "Comment" DROP COLUMN "postId";
 EOF
 commit_all "$repo14"
-bash "$COLLECT" --repo "$repo14" --out "$TEST_TMPDIR/s14.json" --generated-on 2026-09-28
+collect "$repo14" "$TEST_TMPDIR/s14.json"
 s14="$(cat "$TEST_TMPDIR/s14.json")"
 assert_contains "root migrations directory is matched" "$s14" '"source_tool": "sql-migration"'
 assert_contains "sql tier is drawn" "$s14" '"status": "drawn"'
@@ -615,7 +587,7 @@ CREATE TABLE "Profile" (
 );
 EOF
 commit_all "$repo15"
-bash "$COLLECT" --repo "$repo15" --out "$TEST_TMPDIR/s15.json" --generated-on 2026-09-28
+collect "$repo15" "$TEST_TMPDIR/s15.json"
 s15="$(cat "$TEST_TMPDIR/s15.json")"
 assert_contains "column-level unique REFERENCES is an optional one-to-one" "$s15" '"from":"db/Profile","to":"db/User","cardinality":"|o--o|"'
 assert_contains "column-level REFERENCES without a column list leaves references empty" "$s15" '"references":""'
@@ -631,7 +603,7 @@ CREATE TABLE "Late" (
 );
 EOF
 commit_all "$repo15b"
-bash "$COLLECT" --repo "$repo15b" --out "$TEST_TMPDIR/s15b.json" --generated-on 2026-09-28
+collect "$repo15b" "$TEST_TMPDIR/s15b.json"
 s15b="$(cat "$TEST_TMPDIR/s15b.json")"
 assert_contains "single-line CREATE TABLE reads its foreign key" "$s15b" '"from":"db/Post","to":"db/User","cardinality":"||--o{","columns":"authorId"'
 assert_contains "single-line CREATE TABLE reads its columns" "$s15b" '"name":"score"'
@@ -645,7 +617,7 @@ for form in 'ALTER TABLE "User" RENAME TO "Account";' 'ALTER TABLE "User" ALTER 
   printf 'CREATE TABLE "User" (\n    "id" INTEGER NOT NULL PRIMARY KEY,\n    "email" TEXT\n);\n' >"$repo16/db/migrations/001/migration.sql"
   printf '%s\n' "$form" >"$repo16/db/migrations/002/migration.sql"
   commit_all "$repo16"
-  bash "$COLLECT" --repo "$repo16" --out "$TEST_TMPDIR/s16.json" --generated-on 2026-09-28
+  collect "$repo16" "$TEST_TMPDIR/s16.json"
   s16="$(cat "$TEST_TMPDIR/s16.json")"
   assert_contains "unreadable ALTER refuses the sql tier: $form" "$s16" '"reason": "sql-alter-unreadable"'
   assert_not_contains "unreadable ALTER draws no entity: $form" "$s16" '"name":"User"'
@@ -680,7 +652,7 @@ cat >"$repo17/tests/Sample.cs" <<'EOF'
 modelBuilder.Entity<Post>().HasOne(p => p.Author).WithMany().HasForeignKey(p => p.AuthorId);
 EOF
 commit_all "$repo17"
-bash "$COLLECT" --repo "$repo17" --out "$TEST_TMPDIR/s17.json" --generated-on 2026-09-28
+collect "$repo17" "$TEST_TMPDIR/s17.json"
 s17="$(cat "$TEST_TMPDIR/s17.json")"
 assert_contains "prisma wins beside an unreadable EF file" "$s17" '"source_tool": "prisma"'
 assert_contains "unreadable EF file is reported as not compared" "$s17" '"kind":"not-compared"'
@@ -688,16 +660,14 @@ assert_not_contains "a dropped tier makes no missing-in-other claim" "$s17" 'mis
 assert_contains "only the winning tier's module is listed" "$s17" '"modules": [
     {"id":"orders"}
   ]'
-set +e
-sum17="$(bash "$RENDER" --record "$TEST_TMPDIR/s17.json" --out "$TEST_TMPDIR/s17-out" --dialect mermaid)"
-rc17=$?
-assert_equals "default scope draws the only module, exit 0" "$rc17" "0"
+sum17="$(render "$TEST_TMPDIR/s17.json" "$TEST_TMPDIR/s17-out" --dialect mermaid)"
+assert_equals "default scope draws the only module, exit 0" "$?" "0"
 assert_contains "the diagram is drawn" "$sum17" "status=drawn"
 assert_contains "the diagram follows prisma" "$(cat "$TEST_TMPDIR/s17-out/data-model.md")" 'User ||--o{ Post'
 
 printf 'modelBuilder.Entity<Post>().HasOne<User>().WithMany().HasForeignKey("authorId").IsRequired();\n' >"$repo17/tests/Sample.cs"
 commit_all "$repo17"
-bash "$COLLECT" --repo "$repo17" --out "$TEST_TMPDIR/s17b.json" --generated-on 2026-09-28
+collect "$repo17" "$TEST_TMPDIR/s17b.json"
 s17b="$(cat "$TEST_TMPDIR/s17b.json")"
 assert_not_contains "a readable losing tier is compared, not skipped" "$s17b" '"kind":"not-compared"'
 assert_contains "the readable EF tier keeps its mechanism row" "$s17b" '"name":"ef-fluent"'
@@ -705,7 +675,7 @@ assert_contains "the readable EF tier keeps its mechanism row" "$s17b" '"name":"
 printf 'ALTER TABLE "Post" RENAME TO "Article";\n' >"$repo17/orders/migrations/001/migration.sql"
 printf 'model Note {\n  id Int @id\n}\n' >"$repo17/orders/schema.prisma"
 commit_all "$repo17"
-bash "$COLLECT" --repo "$repo17" --out "$TEST_TMPDIR/s17c.json" --generated-on 2026-09-28
+collect "$repo17" "$TEST_TMPDIR/s17c.json"
 s17c="$(cat "$TEST_TMPDIR/s17c.json")"
 assert_contains "prisma still wins beside an unreadable migration" "$s17c" '"source_tool": "prisma"'
 assert_contains "the unreadable migration is reported as not compared" "$s17c" 'sql-migration was not compared with prisma'
@@ -715,7 +685,7 @@ init_repo "$repo18"
 mkdir -p "$repo18/src"
 printf 'modelBuilder.Entity<Post>().HasOne(p => p.Author).WithMany().HasForeignKey(p => p.AuthorId);\n' >"$repo18/src/Map.cs"
 commit_all "$repo18"
-bash "$COLLECT" --repo "$repo18" --out "$TEST_TMPDIR/s18.json" --generated-on 2026-09-28
+collect "$repo18" "$TEST_TMPDIR/s18.json"
 assert_contains "an unreadable EF chain refuses when EF would win" "$(cat "$TEST_TMPDIR/s18.json")" '"reason": "ef-fluent-unreadable"'
 
 repo19="$TEST_TMPDIR/same-name"
@@ -724,30 +694,28 @@ mkdir -p "$repo19/orders" "$repo19/billing"
 printf 'model User {\n  id Int @id\n  notes Note[]\n}\nmodel Note {\n  id Int @id\n  user User @relation(fields: [userId], references: [id])\n  userId Int\n}\n' >"$repo19/orders/schema.prisma"
 printf 'model User {\n  id Int @id\n  invoices Invoice[]\n}\nmodel Invoice {\n  id Int @id\n  user User @relation(fields: [userId], references: [id])\n  userId Int\n}\n' >"$repo19/billing/schema.prisma"
 commit_all "$repo19"
-bash "$COLLECT" --repo "$repo19" --out "$TEST_TMPDIR/s19.json" --generated-on 2026-09-28
-bash "$RENDER" --record "$TEST_TMPDIR/s19.json" --out "$TEST_TMPDIR/s19-all" --dialect mermaid --scope all >/dev/null
+collect "$repo19" "$TEST_TMPDIR/s19.json"
+render "$TEST_TMPDIR/s19.json" "$TEST_TMPDIR/s19-all" --dialect mermaid --scope all >/dev/null
 s19md="$(cat "$TEST_TMPDIR/s19-all/data-model.md")"
 assert_contains "scope all qualifies the orders node" "$s19md" '"orders/User" ||--o{ "orders/Note"'
 assert_contains "scope all qualifies the billing node" "$s19md" '"billing/User" ||--o{ "billing/Invoice"'
-bash "$RENDER" --record "$TEST_TMPDIR/s19.json" --out "$TEST_TMPDIR/s19-dbml" --dialect dbml --scope all >/dev/null
+render "$TEST_TMPDIR/s19.json" "$TEST_TMPDIR/s19-dbml" --dialect dbml --scope all >/dev/null
 s19dbml="$(cat "$TEST_TMPDIR/s19-dbml/data-model.dbml")"
 assert_contains "dbml keeps orders/User as its own table" "$s19dbml" 'Table "orders/User"'
 assert_contains "dbml keeps billing/User as its own table" "$s19dbml" 'Table "billing/User"'
-bash "$RENDER" --record "$TEST_TMPDIR/s19.json" --out "$TEST_TMPDIR/s19-one" --dialect mermaid --scope orders >/dev/null
+render "$TEST_TMPDIR/s19.json" "$TEST_TMPDIR/s19-one" --dialect mermaid --scope orders >/dev/null
 assert_contains "one module in scope keeps the short name" "$(cat "$TEST_TMPDIR/s19-one/data-model.md")" 'User ||--o{ Note'
 
 printf '%s\n' '{"schema_version":1,"entities":[]}' >"$TEST_TMPDIR/flat.json"
-set +e
-bash "$RENDER" --record "$TEST_TMPDIR/flat.json" --out "$TEST_TMPDIR/flat-out" >/dev/null 2>"$TEST_TMPDIR/flat-err"
-frc=$?
-assert_equals "flat record exits 1" "$frc" "1"
+render "$TEST_TMPDIR/flat.json" "$TEST_TMPDIR/flat-out" >/dev/null 2>"$TEST_TMPDIR/flat-err"
+assert_equals "flat record exits 1" "$?" "1"
 assert_not_contains "flat record writes nothing" "$(ls "$TEST_TMPDIR/flat-out" 2>/dev/null || true)" "data-model.md"
 
 repo8="$TEST_TMPDIR/empty"
 init_repo "$repo8"
 printf 'hello\n' >"$repo8/README.md"
 commit_all "$repo8"
-bash "$COLLECT" --repo "$repo8" --out "$TEST_TMPDIR/empty.json" --generated-on 2026-09-28
+collect "$repo8" "$TEST_TMPDIR/empty.json"
 empty="$(cat "$TEST_TMPDIR/empty.json")"
 assert_contains "empty refuses" "$empty" '"reason": "no-declared-schema"'
 

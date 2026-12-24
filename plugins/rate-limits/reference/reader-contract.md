@@ -315,7 +315,7 @@ loop-lane launch-prompt templates under `prompts/loops/` in the marketplace repo
 
 Every copy is drift-checked against the "Operable floor" block above by
 `scripts/check-loop-lane-floor-drift.sh`, which runs in the marketplace repo's
-`loop-lane-floor-drift-gate` CI lane and holds the registry of who inlines the floor; that
+`loop-lane-floor-drift` CI lane and holds the registry of who inlines the floor; that
 registry, not this list, is the authoritative roster. A change to the floor block here fails that
 lane until every copy moves with it. The same check scans every tracked file for the floor's
 opening bullet and fails on a carrier its registry does not name, so a new consumer cannot inline

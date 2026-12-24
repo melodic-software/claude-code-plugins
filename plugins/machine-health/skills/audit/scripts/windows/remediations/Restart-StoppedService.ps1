@@ -1,27 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Remediation: one Start-Service attempt per stopped Automatic service.
-
-.DESCRIPTION
-Accepts either a single service name via -ServiceName or a full services
-CheckResult via -Finding (string or PSCustomObject). Emits a JSON array
-of RemediationAttempt objects on stdout -- one per service targeted.
-
-The orchestrator passes the finding explicitly via -Finding, matching
-the contract used by every other remediation; reading it from
-[Console]::In is unreliable under Start-Job isolation and some
-PowerShell hosts.
-
--ExcludedService names services this remediation never touches: a target
-whose name equals an entry (case-insensitive) is skipped before any
-Get-Service or Start-Service call, gets no attempt record, and is reported
-on the information stream. The orchestrator passes the per-host list from
-approvals.json check_overrides.services.service_exclusions.
-
-Policy: reference/windows/remediation-policy.md#1-restart-stoppedservice
-Philosophy: reference/shared/remediation-philosophy.md
-#>
 [CmdletBinding(DefaultParameterSetName = 'Finding', SupportsShouldProcess = $true, ConfirmImpact = 'Low')]
 param(
     [Parameter(ParameterSetName = 'Service')]
@@ -113,6 +90,7 @@ foreach ($t in $targets) {
 
     $attemptedAt = (Get-Date).ToString('o')
     $err = $null
+    $errCode = $null
 
     if (-not $before.exists) {
         $err = "Service '$name' does not exist."
@@ -123,6 +101,8 @@ foreach ($t in $targets) {
                 Start-Sleep -Milliseconds 500
             } catch {
                 $err = $_.Exception.Message
+                $rootCause = $_.Exception.GetBaseException()
+                if ($rootCause -is [System.ComponentModel.Win32Exception]) { $errCode = $rootCause.NativeErrorCode }
             }
         } else {
             $err = 'skipped by ShouldProcess'
@@ -142,15 +122,16 @@ foreach ($t in $targets) {
             after        = $after
             bytes_freed  = $null
             error        = $err
+            error_code   = $errCode
         })
 }
 
 if ($Human) {
     foreach ($a in $attempts) {
         Write-Output ("[$($a.succeeded ? 'OK' : 'FAIL')] restart-stopped-service $($a.target) -- " +
-            "before=$($a.before.status) after=$($a.after.status)")
+            "before=$(Get-PropertyValue $a.before 'status') after=$(Get-PropertyValue $a.after 'status')")
         if ($a.error) { Write-Output "  error: $($a.error)" }
     }
 } else {
-    $attempts | ConvertTo-Json -Depth 10 -Compress
+    ConvertTo-Json -InputObject $attempts.ToArray() -Depth 10 -Compress
 }

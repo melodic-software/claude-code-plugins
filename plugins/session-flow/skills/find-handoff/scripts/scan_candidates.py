@@ -1,18 +1,6 @@
 #!/usr/bin/env python3
 """List the lost-handoff candidates in recent transcripts, for /session-flow:find-handoff.
 
-    scan_candidates.py --scope worktree|repo|all [--sources-file <file>] [--session <id>]
-                       [--skip-session <id>] [--max-transcripts <n>]
-
-Reads the newest transcripts `scripts/transcript_dirs.sh` lists for the scope, at most
-`--max-transcripts`, or only `<id>.jsonl` with `--session`. A candidate is an assistant text block
-holding a concrete `Read @...handoffs/<TS>-handoff-<topic>.md` directive (file) or a resume region
-under a `/clear` copy line (prompt-only). User messages, tool input, tool results and the unfilled
-template are not candidates. Each candidate prints its path resolution, its background delivery
-and its prompt regions and re-arm entries, decoded and redacted; an unresolved path is printed,
-never dropped. Order: resolved and undelivered first, then newest first.
-
-Writes nothing. Transcript text is data. Background state comes from `claude agents --json --all`.
 Exit: 0 scanned (possibly no candidates); 2 usage, an unreadable listing, or redaction rules that
 do not load.
 """
@@ -85,7 +73,6 @@ class Candidate:
 
     @property
     def file(self) -> str:
-        """The handoff file, without the standing-rules file a role chain's directive reads first."""
         return self.directive.rsplit(STANDING_THEN, 1)[-1]
 
 
@@ -106,7 +93,6 @@ def region_kind(line: str) -> str:
 
 
 def region_end(lines: list[str], start: int) -> int | None:
-    """Index of the line closing the rail or fence opened at `start`."""
     opened = lines[start].strip()
     if RAIL_RE.match(opened):
         closes = RAIL_RE.match
@@ -121,7 +107,6 @@ def region_end(lines: list[str], start: int) -> int | None:
 
 
 def regions_of(lines: list[str]) -> tuple[list[tuple[str, str]], int]:
-    """The prompt regions in emitted order, and the index after the last one."""
     found: list[tuple[str, str]] = []
     kind, at, after = "", 0, 0
     while at < len(lines):
@@ -140,7 +125,6 @@ def regions_of(lines: list[str]) -> tuple[list[tuple[str, str]], int]:
 
 
 def rearms_of(lines: list[str]) -> tuple[list[str], int]:
-    """Re-arm entries read by their line count, so prompt text never ends an entry."""
     entries: list[str] = []
     expected = at = 0
     while at < len(lines):
@@ -211,11 +195,12 @@ def json_entries(text: str) -> Iterator[Record]:
 
 
 def note_launch_id(launches: list[Launch], record: Record) -> None:
-    """Record the short id a launch command printed. A later listing's name proves nothing: names repeat."""
     tool_id = transcript_reader.tool_result_id(record)
     launch = next((x for x in launches if tool_id and x.tool_id == tool_id), None)
+    if launch is None:
+        return
     shown = LAUNCH_ID_RE.search(transcript_reader.tool_result_text(record))
-    if launch and shown:
+    if shown:
         launch.short_id = shown[1]
 
 
@@ -251,12 +236,11 @@ def read_transcript(path: Path) -> tuple[list[Candidate], list[Launch]]:
 
 
 def output_of(program: str, *arguments: str) -> str | None:
-    """A read-only command's stdout; None when it is missing or fails."""
     found = shutil.which(program)
     if found is None:
         return None
     try:
-        run = subprocess.run(  # noqa: S603 -- resolved git, bash or claude with fixed read-only arguments
+        run = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [found, *arguments],
             stdout=subprocess.PIPE,
             text=True,
@@ -283,7 +267,6 @@ def resume_body(candidate: Candidate) -> str:
 def settle_delivery(
     candidate: Candidate, launches: list[Launch], agents: dict[str, Record] | None
 ) -> None:
-    """Match launches by the prompt they carried, never by order or topic slug."""
     key = candidate.directive or resume_body(candidate).strip()
     launch = next((x for x in reversed(launches) if key and key in x.payload), None)
     if launch is None:
@@ -298,7 +281,7 @@ def settle_delivery(
     label += f", id {launch.short_id}"
     if entry is None:
         why = (
-            "`claude agents` could not be read"
+            "unconfirmed because `claude agents` could not be read"
             if agents is None
             else "absent even from --all"
         )
@@ -346,7 +329,6 @@ def named_below(root: Path, name: str) -> Iterator[str]:
 
 
 def resolve_path(candidate: Candidate, roots: list[Path]) -> None:
-    """Try the path as written, the origin's relative path, then the file name under known git roots."""
     given = Path(candidate.file)
     rooted = given.is_absolute() or re.match(r"^[A-Za-z]:/", candidate.file)
     tries = [given if rooted else Path(candidate.cwd or ".") / given]
@@ -451,9 +433,7 @@ def main(argv: list[str]) -> int:
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(
-        prog="scan_candidates.py", description=(__doc__ or "").splitlines()[0]
-    )
+    parser = argparse.ArgumentParser(prog="scan_candidates.py", description=__doc__)
     parser.add_argument(
         "--scope", choices=("worktree", "repo", "all"), default="worktree"
     )
@@ -491,12 +471,6 @@ def main(argv: list[str]) -> int:
 
 
 def redact_keeping_paths(redactor: Any, text: str, c: Candidate) -> str:
-    """Redact text, keeping the home directory only in the candidate's own paths.
-
-    A path is kept when the redactor changes nothing in it but the home directory, so a path that
-    holds a secret is redacted like any other text. URL userinfo goes too: a lone token before the
-    `@` first, so the host stays readable, then the user name beside a redacted password.
-    """
     homes: list[str] = []
     named = c.directive.replace(STANDING_PAGED, "").split(STANDING_THEN)
     for path in {c.path, c.cwd, *named, *c.matches}:

@@ -24,33 +24,39 @@ ok() {
 }
 
 sweep() {
-  local ok_msg="$1" fail_msg="$2" hits
+  local ok_msg="$1" fail_msg="$2" hits rc=0
   shift 2
-  hits=$(grep "$@" || true)
-  if [[ -z "$hits" ]]; then
+  hits=$("$@" 2>&1) || rc=$?
+  if ((rc == 1)); then
     ok "$ok_msg"
   else
     fail "$fail_msg"$'\n'"$hits"
   fi
 }
 
+expect_same_lines() {
+  local ok_msg="$1" fail_msg="$2" diff_out
+  diff_out=$(diff "$3" "$4" || true)
+  if [[ -z "$diff_out" ]]; then
+    ok "$ok_msg"
+  else
+    fail "$fail_msg"$'\n'"$diff_out"
+  fi
+}
+
 SELF_EXCLUDE=(--exclude="$(basename "${BASH_SOURCE[0]}")")
 sweep "D4: no baked API endpoints" "D4 endpoint pattern found:" \
-  -rEn "${SELF_EXCLUDE[@]}" "api\.github\.com|/orgs/\{|/repos/\{|/enterprises/" "$PLUGIN_DIR"
+  grep -rEn "${SELF_EXCLUDE[@]}" "api\.github\.com|/orgs/\{|/repos/\{|/enterprises/" "$PLUGIN_DIR"
 
 sweep "D4: no shipped prices" "D4 price pattern found:" \
-  -rEn "${SELF_EXCLUDE[@]}" '\$[0-9]' "$PLUGIN_DIR"
+  grep -rEn "${SELF_EXCLUDE[@]}" '\$[0-9]' "$PLUGIN_DIR"
 
 sweep "D4: no scope names in shipped prose" "scope token in shipped prose:" \
-  -r -E -i -n "admin:(org|enterprise)|read:(org|user|packages)|write:(org|packages)|manage_billing|repo:status" \
+  grep -r -E -i -n "admin:(org|enterprise)|read:(org|user|packages)|write:(org|packages)|manage_billing|repo:status" \
   "$PLUGIN_DIR" --include='*.md'
 
-hits=$(grep -riEn "melodic|medley|github-iac|pulumi" "$PLUGIN_DIR" --include='*.md' || true)
-if [[ -z "$hits" ]]; then
-  ok "agnosticism: no publisher/org/tool assumptions in prose"
-else
-  fail "agnosticism violation:"$'\n'"$hits"
-fi
+sweep "agnosticism: no publisher/org/tool assumptions in prose" "agnosticism violation:" \
+  grep -riEn "melodic|medley|github-iac|pulumi" "$PLUGIN_DIR" --include='*.md'
 
 canonical_areas=(
   rulesets
@@ -85,14 +91,10 @@ canonical_areas=(
 if [[ ! -f "$AREAS" ]]; then
   fail "missing $AREAS"
 else
-  # shellcheck disable=SC2016  # literal backtick/$ in the patterns, no expansion wanted
   mapfile -t router_areas < <(grep -oE '^\| `[a-z0-9-]+`' "$AREAS" | sed 's/^| `//; s/`$//' | sort)
-  diff_out=$(diff <(printf '%s\n' "${canonical_areas[@]}" | sort) <(printf '%s\n' "${router_areas[@]}") || true)
-  if [[ -z "$diff_out" ]]; then
-    ok "area oracle: areas.md rows match the ${#canonical_areas[@]} canonical keys exactly"
-  else
-    fail "area oracle mismatch (canonical vs areas.md):"$'\n'"$diff_out"
-  fi
+  expect_same_lines "area oracle: areas.md rows match the ${#canonical_areas[@]} canonical keys exactly" \
+    "area oracle mismatch (canonical vs areas.md):" \
+    <(printf '%s\n' "${canonical_areas[@]}" | sort) <(printf '%s\n' "${router_areas[@]}")
 fi
 
 recipes=(billing.md security-posture.md rulesets-repo-drift.md actions-policy.md projects-and-issues.md)
@@ -102,6 +104,7 @@ fixed_headings=(
   "## Drift comparison against declared conventions"
   "## Doc pointers"
 )
+declare -A checklists
 for r in "${recipes[@]}"; do
   f="$RECIPES_DIR/$r"
   if [[ ! -f "$f" ]]; then
@@ -120,7 +123,8 @@ for r in "${recipes[@]}"; do
   else
     fail "$r missing '## Cost-control levers' or '## Posture heuristics'"
   fi
-  qcount=$(awk '/^## Audit-question checklist$/{flag=1; next} /^## /{flag=0} flag && /^[0-9]+\./{n++} END{print n+0}' "$f")
+  checklists[$r]=$(awk '/^## Audit-question checklist$/{flag=1; next} /^## /{flag=0} flag' "$f")
+  qcount=$(grep -cE '^[0-9]+\.' <<<"${checklists[$r]}")
   if [[ "$qcount" -ge 10 ]]; then
     ok "$r checklist has $qcount questions (>=10)"
   else
@@ -129,26 +133,18 @@ for r in "${recipes[@]}"; do
 done
 
 mapfile -t disk_recipes < <(find "$RECIPES_DIR" -maxdepth 1 -type f -name '*.md' -printf '%f\n' | sort)
-recipe_diff=$(diff <(printf '%s\n' "${recipes[@]}" | sort) <(printf '%s\n' "${disk_recipes[@]}") || true)
-if [[ -z "$recipe_diff" ]]; then
-  ok "recipe inventory: every file in reference/recipes/ is covered by github.test.sh"
-else
-  fail "recipe inventory mismatch (test list vs disk):"$'\n'"$recipe_diff"
-fi
+expect_same_lines "recipe inventory: every file in reference/recipes/ is covered by github.test.sh" \
+  "recipe inventory mismatch (test list vs disk):" \
+  <(printf '%s\n' "${recipes[@]}" | sort) <(printf '%s\n' "${disk_recipes[@]}")
 
 mapfile -t linked_recipes < <(grep -oE 'recipes/[a-z0-9-]+\.md' "$AREAS" | sed 's|^recipes/||' | sort -u)
-link_diff=$(diff <(printf '%s\n' "${disk_recipes[@]}") <(printf '%s\n' "${linked_recipes[@]}") || true)
-if [[ -z "$link_diff" ]]; then
-  ok "recipe links: areas.md links every recipe under reference/recipes/"
-else
-  fail "recipe links mismatch (disk vs areas.md):"$'\n'"$link_diff"
-fi
+expect_same_lines "recipe links: areas.md links every recipe under reference/recipes/" \
+  "recipe links mismatch (disk vs areas.md):" \
+  <(printf '%s\n' "${disk_recipes[@]}") <(printf '%s\n' "${linked_recipes[@]}")
 
 require_checklist_token() {
   local recipe="$1" token="$2"
-  local checklist
-  checklist=$(awk '/^## Audit-question checklist$/{flag=1; next} /^## /{flag=0} flag' "$RECIPES_DIR/$recipe")
-  if grep -qF -- "$token" <<<"$checklist"; then
+  if grep -qF -- "$token" <<<"${checklists[$recipe]:-}"; then
     ok "$recipe checklist covers '$token'"
   else
     fail "$recipe checklist missing '$token'"

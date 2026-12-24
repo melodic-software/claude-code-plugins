@@ -43,15 +43,7 @@ export function emitPluginToolOutputs(
   env: PluginToolsEnv = process.env,
 ): RequiredPluginTools {
   const tools = resolveRequiredPluginTools(env.PLUGINS_LIST);
-  writeGithubOutputs(
-    {
-      ffmpeg: tools.ffmpeg ? "true" : "false",
-      shfmt: tools.shfmt ? "true" : "false",
-      goimports: tools.goimports ? "true" : "false",
-      typos: tools.typos ? "true" : "false",
-    },
-    env.GITHUB_OUTPUT,
-  );
+  writeGithubOutputs({ ...tools }, env.GITHUB_OUTPUT);
   return tools;
 }
 

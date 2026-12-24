@@ -16,7 +16,15 @@ import wav
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
+RATE = 22050
+
+
 class AudioTest(unittest.TestCase):
+    def assert_gameboy_duration(self, score, seconds, delta):
+        samples = mml.render_mml(score, "gameboy", rate=RATE)
+        self.assertAlmostEqual(len(samples) / RATE, seconds, delta=delta)
+        return samples
+
     def test_coin_and_explosion_are_audible_wavs(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = pathlib.Path(tmp)
@@ -48,14 +56,12 @@ class AudioTest(unittest.TestCase):
         self.assertAlmostEqual(edges, 44, delta=2)
 
     def test_quarter_notes_last_two_seconds_at_120_bpm(self):
-        samples = mml.render_mml("t120 o4 l4 c d e f", "gameboy", rate=22050)
-        self.assertAlmostEqual(len(samples) / 22050, 2.0, delta=0.02)
+        samples = self.assert_gameboy_duration("t120 o4 l4 c d e f", 2.0, delta=0.02)
         self.assertGreater(max(abs(sample) for sample in samples), 0.05)
 
     def test_dotted_notes_last_one_and_a_half_beats(self):
         for score in ("t120 c4.", "t120 l4 c."):
-            samples = mml.render_mml(score, "gameboy", rate=22050)
-            self.assertAlmostEqual(len(samples) / 22050, 0.75, delta=0.01)
+            self.assert_gameboy_duration(score, 0.75, delta=0.01)
 
     def test_sine_is_not_the_stepped_triangle(self):
         self.assertAlmostEqual(tone.oscillate("sine", 0.25, 0.5), 1.0)
@@ -83,14 +89,18 @@ class AudioTest(unittest.TestCase):
                 self.assertEqual(sfx.main(["--params", str(f), "--out", out]), 1)
             self.assertEqual(sfx.main(["--params", '{"freq": null}', "--out", out]), 1)
 
-    def test_gameboy_rejects_a_fifth_channel(self):
-        score = "c | d | e | f | g"
-        with self.assertRaises(ValueError):
-            mml.render_mml(score, "gameboy")
+    def test_a_rate_below_one_exits_two_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp) / "x.wav"
+            for rate in ("0", "-1"):
+                args = ["--out", str(out), "--rate", rate]
+                self.assertEqual(sfx.main(["--preset", "coin", *args]), 2)
+                self.assertEqual(mml.main([*args, "c"]), 2)
+            self.assertFalse(out.exists())
 
     def test_presets_cap_channels_and_noise_but_not_the_voice_mix(self):
         self.assertTrue(
-            mml.render_mml("@1 c | @1 d | @1 e | @1 f", "gameboy", rate=22050)
+            mml.render_mml("@1 c | @1 d | @1 e | @1 f", "gameboy", rate=RATE)
         )
         for chip in ("gameboy", "nes", "pico-8"):
             with self.assertRaises(ValueError):
@@ -119,15 +129,23 @@ class AudioTest(unittest.TestCase):
 
     def test_repeat_count_defaults_to_two_and_uses_an_explicit_count(self):
         for score in ("[c]", "[c]2"):
-            samples = mml.render_mml(f"t120 l4 {score}", "gameboy", rate=22050)
-            self.assertAlmostEqual(len(samples) / 22050, 1.0, delta=0.01)
-        samples = mml.render_mml("t120 l4 [c]3", "gameboy", rate=22050)
-        self.assertAlmostEqual(len(samples) / 22050, 1.5, delta=0.01)
+            self.assert_gameboy_duration(f"t120 l4 {score}", 1.0, delta=0.01)
+        self.assert_gameboy_duration("t120 l4 [c]3", 1.5, delta=0.01)
+
+    def test_repeated_tones_match_and_repeated_noise_keeps_advancing(self):
+        tones = mml.render_mml("t120 l8 [c r]2 c", "gameboy", rate=RATE)
+        half = 2 * round(0.25 * RATE)
+        self.assertEqual(tones[:half], tones[half : 2 * half])
+        noise = mml.render_mml("t120 l4 [n]2", "gameboy", rate=RATE)
+        half = len(noise) // 2
+        self.assertNotEqual(noise[:half], noise[half:])
+
+    def test_zero_attack_starts_at_full_level(self):
+        self.assertEqual(tone.envelope(0.0, 0.0, 0.1, 0.1), 1.0)
 
     def test_campfire_score_renders(self):
         score = (ROOT / "examples" / "campfire.mml").read_text()
-        samples = mml.render_mml(score, "gameboy", rate=22050)
-        self.assertAlmostEqual(len(samples) / 22050, 3.2, delta=0.02)
+        samples = self.assert_gameboy_duration(score, 3.2, delta=0.02)
         self.assertGreater(max(abs(sample) for sample in samples), 0.05)
         self.assertIn("gameboy", presets.CHIPS)
 

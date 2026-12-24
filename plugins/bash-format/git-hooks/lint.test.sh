@@ -2,7 +2,6 @@
 # test-scope: plugins/bash-format/.claude-plugin/plugin.json
 # test-scope: plugins/bash-format/git-hooks/entries.json plugins/bash-format/git-hooks/adapters.sh
 # test-scope: plugins/bash-format/lib/git-hooks/check-lib.sh plugins/bash-format/lib/git-hooks/resolve-tool.sh
-# shellcheck disable=SC2016 # fixtures hold literal shell text, not expansions
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 
@@ -13,7 +12,7 @@ if ! command -v git >/dev/null 2>&1; then
   exit 0
 fi
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -23,26 +22,19 @@ source "$HERE/bash-format-test-helpers.sh"
 source "$HERE/../lib/real-tool.sh"
 
 EC=$'[*.sh]\nindent_style = space\nindent_size = 2'
-n=0
 new_repo() {
-  n=$((n + 1))
-  REPO="$WORK/r$n"
-  git init -q -b main "$REPO"
-  git -C "$REPO" config user.name t
-  git -C "$REPO" config user.email t@example.invalid
+  init_repo
   printf '%s\n' "$EC" >"$REPO/.editorconfig"
   if [[ "${1:-}" != NONE ]]; then
     printf '%s\n' "${1:-# ShellCheck settings of the repository}" >"$REPO/.shellcheckrc"
   fi
-  printf '#!/usr/bin/env bash\necho seed\n' >"$REPO/seed.sh"
-  git -C "$REPO" add -A
-  git -C "$REPO" commit -q -m seed --no-verify
+  seed_repo
 }
 
 SHEBANG='#!/usr/bin/env bash'
 TABBED="$SHEBANG"$'\nif true; then\n\techo hi\nfi'
 SPACED="$SHEBANG"$'\nif true; then\n  echo hi\nfi'
-HINT='bash-format: fix the findings above, or adjust the repository .shellcheckrc.'
+HINT='bash-format: correct the script at each finding above. Not a fix: a disable comment, or a new or changed .shellcheckrc.'
 
 mkdir -p "$WORK/sc-stub"
 cat >"$WORK/sc-stub/shellcheck" <<'STUB'
@@ -147,10 +139,7 @@ expect "one parallel lane's finding blocks though every other lane passes" "1|z-
 $HINT" "$(sc_stub "$REPO")"
 
 new_repo
-{
-  printf '%s\n' "$SHEBANG"
-  for i in {1..2000}; do printf 'echo %s\n' "$i"; done
-} >"$REPO/big.sh"
+big "$REPO/big.sh" 2000
 head -n 2000 "$REPO/big.sh" >"$REPO/edge.sh"
 printf '%s\necho small\n' "$SHEBANG" >"$REPO/small.sh"
 git -C "$REPO" add big.sh edge.sh small.sh
@@ -172,10 +161,7 @@ expect "partly staged over 2,000 lines: the index call carries the flag" "-x -f 
 
 new_repo
 mkdir -p "$REPO/lib"
-{
-  printf '%s\n' "$SHEBANG"
-  for i in {1..2000}; do printf 'echo %s\n' "$i"; done
-} >"$REPO/lib/big.sh"
+big "$REPO/lib/big.sh" 2000
 printf '%s\necho helper\n' "$SHEBANG" >"$REPO/lib/small.sh"
 git -C "$REPO" add lib
 git -C "$REPO" commit -q -m lib --no-verify
@@ -191,10 +177,7 @@ uses-small.sh" "$(grep -vx -- -- "$WORK/sc.log" | sort)"
 
 new_repo
 mkdir -p "$REPO/x" "$REPO/y"
-{
-  printf '%s\n' "$SHEBANG"
-  for i in {1..2000}; do printf 'echo %s\n' "$i"; done
-} >"$REPO/x/big.sh"
+big "$REPO/x/big.sh" 2000
 cp "$REPO/x/big.sh" "$REPO/y/big.sh"
 git -C "$REPO" add x/big.sh y/big.sh
 expect "copies over 2,000 lines in two directories: the source probe and the lint run without dataflow analysis" "0||-:2001
@@ -214,6 +197,13 @@ printf '%s\necho d\n' "$SHEBANG" >"$REPO/-x-finding.sh"
 git -C "$REPO" add -- -x-finding.sh
 expect "a leading-dash name is passed as a path and its finding names it" "1|-x-finding.sh:2: warning: stub finding [SC2154]
 $HINT" "$(sc_stub "$REPO")"
+
+new_repo
+printf 'BEGIN { system("touch %s") }\n' "$WORK/ran" >"$REPO/x.sh"
+printf '%s\necho d\n' "$SHEBANG" >"$REPO/-fx.sh"
+git -C "$REPO" add -- -fx.sh x.sh
+sc_stub "$REPO" >/dev/null
+expect "a file name that reads as an awk option does not run a file of the repository" no "$([[ -e "$WORK/ran" ]] && echo yes || echo no)"
 
 new_repo
 printf '%s\n: stub: finding\necho before\n' "$SHEBANG" >"$REPO/b-copy.sh"
@@ -449,63 +439,66 @@ expect "merge: a script the resolution edits blocks, nothing listed" "1|" "${out
 expect "merge: the findings include the appended line" yes \
   "$(grep -q '^x\.sh:5: warning: .*\[SC2164\]$' <<<"${rest#*|}" && echo yes)"
 
-mkdir -p "$WORK/no-shellcheck"
-for t in git bash sh sed awk cat mktemp rm dirname grep tr head jq; do
-  ln -s "$(real_tool::path "$t")" "$WORK/no-shellcheck/$t"
-done
+link_tools "$WORK/no-shellcheck" jq
 
 SC_INSTALL='see https://github.com/koalaman/shellcheck#installing'
 new_repo
 printf '%s\n' "$TABBED" >"$REPO/a.sh"
 git -C "$REPO" add a.sh
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$WORK/no-shellcheck" bash "$CHECK" 2>&1)"
-expect "missing shellcheck: an agent fails with the install command" "1" "$?"
+out="$(CLAUDECODE=1 check_on_path "$WORK/no-shellcheck")"
+expect "missing shellcheck: an agent fails with the install command" "1" "${out%%|*}"
 expect "missing shellcheck: the message names the tool and the skip key" \
   "FAIL: shellcheck missing. Install: $SC_INSTALL
-To skip only while shellcheck is missing: git -c checks.skipmissing=shellcheck commit ..." "$out"
-out="$(cd "$REPO" && PATH="$WORK/no-shellcheck" bash "$CHECK" 2>&1)"
-expect "missing shellcheck: a person gets a notice and exit 0" "0|NOTICE: shellcheck missing, so this check did not run. Install: $SC_INSTALL" "$?|$out"
+Not run: this check. Not a fix: bypassing the hook.
+To skip only while shellcheck is missing: git -c checks.skipmissing=shellcheck commit ..." "${out#*|}"
+expect "missing shellcheck: a person gets a notice and exit 0" "0|NOTICE: shellcheck missing, so this check did not run. Install: $SC_INSTALL" "$(check_on_path "$WORK/no-shellcheck")"
 git -C "$REPO" config checks.skipmissing shellcheck
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$WORK/no-shellcheck" bash "$CHECK" 2>&1)"
-expect "missing shellcheck named in checks.skipmissing: skipped with a line, exit 0" "0|SKIPPED: shellcheck (missing)" "$?|$out"
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$WORK/no-shellcheck" bash "$CHECK" --worktree 2>&1)"
-expect "missing shellcheck named in checks.skipmissing, --worktree: skipped with a line" "0|SKIPPED: shellcheck (missing)" "$?|$out"
+expect "missing shellcheck named in checks.skipmissing: skipped with a line, exit 0" "0|SKIPPED: shellcheck (missing)" "$(CLAUDECODE=1 check_on_path "$WORK/no-shellcheck")"
+expect "missing shellcheck named in checks.skipmissing, --worktree: skipped with a line" "0|SKIPPED: shellcheck (missing)" "$(CLAUDECODE=1 check_on_path "$WORK/no-shellcheck" --worktree)"
 git -C "$REPO" config --unset checks.skipmissing
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$WORK/no-shellcheck" bash "$CHECK" --worktree 2>&1)"
+out="$(CLAUDECODE=1 check_on_path "$WORK/no-shellcheck" --worktree)"
 expect "missing shellcheck, --worktree: an agent fails as at commit time" \
-  "1|FAIL: shellcheck missing. Install: $SC_INSTALL" "$?|${out%%$'\n'*}"
+  "1|FAIL: shellcheck missing. Install: $SC_INSTALL" "${out%%$'\n'*}"
 
-if command -v shellcheck >/dev/null 2>&1; then
-  STD="$WORK/standards"
-  mkdir -p "$STD" "$WORK/home"
-  printf 'disable=SC2154\n' >"$STD/.shellcheckrc"
-  UNSET="$SHEBANG"$'\necho "$never_assigned"'
-  opt_in() {
-    mkdir -p "$REPO/docs/conventions"
-    printf 'standards_repository: acme/standards\n' >"$REPO/docs/conventions/source-control.yaml"
-  }
-  std_check() { HOME="$WORK/home" STANDARDS_DIR="$1" check "$REPO"; }
-  new_repo NONE
-  opt_in
-  printf '%s\n' "$UNSET" >"$REPO/u.sh"
-  git -C "$REPO" add -A
-  expect "standards default: the standards .shellcheckrc's disable holds" "0||" "$(std_check "$STD")"
-  expect "standards default, control: with no standards checkout SC2154 blocks" "1||u.sh:2: warning: never_assigned is referenced but not assigned. [SC2154]
+STD="$WORK/standards"
+mkdir -p "$STD" "$WORK/home"
+printf 'disable=SC2154\n' >"$STD/.shellcheckrc"
+UNSET="$SHEBANG"$'\necho "$never_assigned"'
+opt_in() {
+  mkdir -p "$REPO/docs/conventions"
+  printf 'standards_repository: acme/standards\n' >"$REPO/docs/conventions/source-control.yaml"
+}
+std_check() { HOME="$WORK/home" STANDARDS_DIR="$1" check "$REPO"; }
+new_repo NONE
+opt_in
+printf '%s\n' "$UNSET" >"$REPO/u.sh"
+git -C "$REPO" add -A
+expect "standards default: the standards .shellcheckrc's disable holds" "0||" "$(std_check "$STD")"
+expect "standards default, control: with no standards checkout SC2154 blocks" "1||u.sh:2: warning: never_assigned is referenced but not assigned. [SC2154]
 $HINT" "$(std_check "$WORK/nowhere")"
-  expect "standards default: --resolve names the standards rc" \
-    "bash-format	lint	adapter:shellcheck	shellcheck	yes	config the standards .shellcheckrc; binary shellcheck on PATH" \
-    "$(cd "$REPO" && HOME="$WORK/home" STANDARDS_DIR="$STD" bash "$CHECK" --resolve)"
-  printf '%s\necho edited\n' "$UNSET" >"$REPO/u.sh"
-  expect "standards default: a partly staged script is linted from the index with the standards rc" "0||" "$(std_check "$STD")"
-  new_repo '# the repository rc'
-  opt_in
-  printf '%s\n' "$UNSET" >"$REPO/u.sh"
-  git -C "$REPO" add -A
-  expect "standards replace: the repository's .shellcheckrc replaces the standards rc whole" "1||u.sh:2: warning: never_assigned is referenced but not assigned. [SC2154]
+expect "standards default: --resolve names the standards rc" \
+  "bash-format	lint	adapter:shellcheck	shellcheck	yes	config the standards .shellcheckrc; binary shellcheck on PATH" \
+  "$(cd "$REPO" && HOME="$WORK/home" STANDARDS_DIR="$STD" bash "$CHECK" --resolve)"
+printf '%s\necho edited\n' "$UNSET" >"$REPO/u.sh"
+expect "standards default: a partly staged script is linted from the index with the standards rc" "0||" "$(std_check "$STD")"
+new_repo '# the repository rc'
+opt_in
+printf '%s\n' "$UNSET" >"$REPO/u.sh"
+git -C "$REPO" add -A
+expect "standards replace: the repository's .shellcheckrc replaces the standards rc whole" "1||u.sh:2: warning: never_assigned is referenced but not assigned. [SC2154]
 $HINT" "$(std_check "$STD")"
-else
-  echo "SKIP: shellcheck not on PATH -- standards rc cases skipped"
-fi
+new_repo NONE
+opt_in
+mkdir -p "$REPO/sub"
+printf '# a nested rc\n' >"$REPO/sub/.shellcheckrc"
+printf '%s\n' "$SHEBANG" >"$REPO/u.sh"
+git -C "$REPO" add -A
+git init -q "$STD"
+git -C "$STD" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m empty
+git -C "$STD" update-ref refs/remotes/origin/main HEAD
+expect "standards replace: with a nested .shellcheckrc the unmerged standards rc is not mentioned" "0||" "$(std_check "$STD")"
+git -C "$REPO" rm -q --cached sub/.shellcheckrc
+expect "standards default, control: without a tracked one it is" "1" "$(std_check "$STD" | grep -c 'shellcheckrc at origin/main of .* was not read')"
 
 echo "lint: $PASS passed, $FAIL failed"
 ((FAIL == 0))

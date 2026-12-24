@@ -1,12 +1,9 @@
-"""CLI argument parsing and main entrypoint for babysit_postmerge."""
-
 from __future__ import annotations
 
 import argparse
 import importlib
 import sys
 from datetime import UTC, datetime
-from functools import partial
 from types import ModuleType
 from typing import Any
 
@@ -270,23 +267,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.settle_from:
         return pm._settle_from(args)
 
-    is_human = pm._default_is_human(args.repo, args.agent_identity, args.self_login)
     floor_state = _resolve_check_floor(args)
     if isinstance(floor_state, int):
         return floor_state
     since, shared = floor_state
     try:
-        verdict = pm.check(
+        verdict = pm.live_check(
             args.repo,
-            agent_identity=args.agent_identity,
-            is_human=is_human,
+            args.agent_identity,
+            args.self_login,
             merged_since=since,
             branch=args.branch,
-            pinned_sha=(reader := pm.pin_reader(args.repo, args.agent_identity)),
             lane_merges_only=args.lane_merges_only,
-            settled=reader.settled,
             stop_uncovered=args.stop_uncovered,
-            pin_hold=partial(pm.policy.pin_holds, args.repo),
         )
     except UncoveredMergeStopError as stop:
         pm._print_json(

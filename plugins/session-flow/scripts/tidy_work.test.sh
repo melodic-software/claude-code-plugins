@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/session-flow/scripts/tests/test_tidy_work.py plugins/session-flow/scripts/tests/test_tidy_work_concerns.py plugins/session-flow/scripts/tests/test_tidy_work_open_chains.py plugins/session-flow/scripts/tests/test_tidy_work_over_budget.py plugins/session-flow/scripts/tests/test_tidy_work_standing_rules.py
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
@@ -18,4 +19,4 @@ if ! "$PY" -c 'import pytest' 2>/dev/null; then
   exit 0
 fi
 
-exec "$PY" -m pytest tests/test_tidy_work.py tests/test_tidy_work_concerns.py -q -p no:cacheprovider
+exec "$PY" -m pytest tests/test_tidy_work*.py -q -p no:cacheprovider

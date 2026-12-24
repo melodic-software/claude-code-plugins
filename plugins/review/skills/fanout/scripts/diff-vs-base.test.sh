@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/diff-vs-base.sh"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -35,10 +35,7 @@ assert_contains() {
   esac
 }
 
-git_env_reset() { unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG; }
-
 init_work_repo() {
-  git_env_reset
   mkdir -p "$1"
   git -C "$1" init -q
   git -C "$1" config user.email "test@example.com"
@@ -49,7 +46,6 @@ init_work_repo() {
 make_fixture() {
   local name="$1" branch="$2"
   local bare="$TEST_TMPDIR/$name.git" work="$TEST_TMPDIR/$name"
-  git_env_reset
   git init -q --bare "$bare"
   git -C "$bare" symbolic-ref HEAD "refs/heads/$branch"
   init_work_repo "$work"
@@ -70,34 +66,34 @@ add_commit_ahead() {
 
 drop_origin_head() { git -C "$1" symbolic-ref -q -d refs/remotes/origin/HEAD >/dev/null 2>&1 || true; }
 
-run_in() { (cd "$1" && git_env_reset && bash "$SCRIPT"); }
+run_case() {
+  OUT=$(cd "$1" && bash "$SCRIPT")
+  rc=$?
+}
 
-rc=0
-OUT=$(bash "$SCRIPT" --help) || rc=$?
+OUT=$(bash "$SCRIPT" --help)
+rc=$?
 assert_exit "--help exits 0" 0 "$rc"
 assert_contains "--help prints usage" "$OUT" "Usage:"
 
 W2=$(make_fixture case2 trunk)
 git -C "$W2" remote set-head origin -a >/dev/null 2>&1
 add_commit_ahead "$W2"
-rc=0
-OUT=$(run_in "$W2") || rc=$?
+run_case "$W2"
 assert_exit "origin/HEAD path exits 0" 0 "$rc"
 assert_contains "origin/HEAD path reports the changed file" "$OUT" "1 file changed"
 assert_contains "origin/HEAD path reports the insertions" "$OUT" "3 insertions"
 
 W3=$(make_fixture case3 trunk)
 git -C "$W3" remote set-head origin -a >/dev/null 2>&1
-rc=0
-OUT=$(run_in "$W3") || rc=$?
+run_case "$W3"
 assert_exit "empty range exits 0" 0 "$rc"
 assert_eq "empty range prints nothing" "" "$OUT"
 
 W4=$(make_fixture case4 trunk)
 drop_origin_head "$W4"
 add_commit_ahead "$W4"
-rc=0
-OUT=$(run_in "$W4") || rc=$?
+run_case "$W4"
 assert_exit "ls-remote path exits 0" 0 "$rc"
 assert_contains "ls-remote path reports the changed file" "$OUT" "1 file changed"
 
@@ -105,16 +101,14 @@ W5=$(make_fixture case5 main)
 drop_origin_head "$W5"
 add_commit_ahead "$W5"
 git -C "$W5" remote set-url origin "$TEST_TMPDIR/no-such-remote.git"
-rc=0
-OUT=$(run_in "$W5") || rc=$?
+run_case "$W5"
 assert_exit "origin/main path exits 0" 0 "$rc"
 assert_contains "origin/main path reports the changed file" "$OUT" "1 file changed"
 
 W6="$TEST_TMPDIR/case6"
 init_work_repo "$W6"
 git -C "$W6" commit -q --allow-empty -m init
-rc=0
-OUT=$(run_in "$W6") || rc=$?
+run_case "$W6"
 assert_exit "no-base path exits 0" 0 "$rc"
 assert_eq "no-base path prints unavailable" "unavailable" "$OUT"
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2310,SC2311 # gh is the one-command wrapper from lib/gh.sh, and each failed read returns its status
+# shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/legacy-frontier-tier-signal.sh
@@ -19,7 +20,11 @@ ASSUME_YES=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repo)
-      REPO="${2:-}"
+      [[ $# -ge 2 ]] || {
+        echo "ERROR: --repo needs a value" >&2
+        exit 1
+      }
+      REPO="$2"
       shift 2
       ;;
     --dry-run)
@@ -81,7 +86,6 @@ collect_candidates() {
   items="$(list_open_items_without_label_json)" || return
   jq -j '.[] | "\(.number)\u0000\(.body // "" | split("\u0000") | join(""))\u0000"' <<<"$items" |
     while IFS= read -r -d '' number && IFS= read -r -d '' body; do
-      # shellcheck disable=SC2310  # regex probe; false means "no legacy stamp", not a fault
       if wit_body_has_legacy_frontier_tier_signal "$body"; then
         printf '%s\n' "$number"
       fi
@@ -101,7 +105,6 @@ case "$MODE" in
     collect_candidates
     ;;
   apply)
-    # shellcheck disable=SC2310  # gh probe; false means "label missing", handled below
     if ! label_exists_in_repo; then
       echo "ERROR: $CAPABILITY_TIER_LABEL is not provisioned in the repository label set" >&2
       echo "Run /work-items:setup apply to provision the label axis first, or route to the label-as-code owner." >&2

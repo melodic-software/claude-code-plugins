@@ -23,8 +23,8 @@ source "$LANDED_DIR/lib/landed-work-parallel.sh" || {
   echo "error: cannot load lib/landed-work-parallel.sh" >&2
   exit 4
 }
-# shellcheck source=../lib/gh.sh
-source "$LANDED_DIR/../lib/gh.sh" || {
+# shellcheck source=lib/gh.sh
+source "$LANDED_DIR/lib/gh.sh" || {
   echo "error: cannot load lib/gh.sh" >&2
   exit 4
 }
@@ -98,11 +98,9 @@ die() {
   exit "${2:-2}"
 }
 
-CASE_INSENSITIVE_PATHS=false
 WINDOWS_PATHS=false
 case "$(uname -s 2>/dev/null || true)" in
   MINGW* | MSYS* | CYGWIN*)
-    CASE_INSENSITIVE_PATHS=true
     WINDOWS_PATHS=true
     ;;
   *) ;;
@@ -118,7 +116,7 @@ path_key() {
     esac
   fi
   while [[ "$value" == */ ]]; do value="${value%/}"; done
-  if [[ "$CASE_INSENSITIVE_PATHS" == "true" ]]; then
+  if [[ "$WINDOWS_PATHS" == "true" ]]; then
     printf '%s' "$value" | tr '[:upper:]' '[:lower:]'
   else
     printf '%s' "$value"
@@ -132,7 +130,7 @@ DO_PEERS=true
 USE_PR_PROOF=false
 MERGED_PR_LIMIT=1000
 STATS_FILE=""
-JOBS=8
+JOBS=""
 EXPLICIT_TARGETS=()
 
 while [[ $# -gt 0 ]]; do
@@ -198,6 +196,8 @@ done
 
 command -v git >/dev/null 2>&1 || die "git not found on PATH" 4
 
+[[ -n "$JOBS" ]] || JOBS="$(cgroup_default_jobs 2>/dev/null)" || JOBS=8
+
 if [[ -n "$MERGED_REFS_FILE" && ! -f "$MERGED_REFS_FILE" ]]; then
   die "--merged-refs-file not found: $MERGED_REFS_FILE"
 fi
@@ -209,17 +209,20 @@ is_worktree_root() {
 }
 
 inprogress_of() {
-  local p="$1" name resolved pair
+  local p="$1" name prefix pair
+  prefix=$(git -C "$p" rev-parse --path-format=absolute --git-path rebase-merge 2>/dev/null) || {
+    printf 'none'
+    return 0
+  }
+  prefix="${prefix%rebase-merge}"
   for name in rebase-merge rebase-apply; do
-    resolved=$(git -C "$p" rev-parse --git-path "$name" 2>/dev/null) || continue
-    if [[ -d "$resolved" ]]; then
+    if [[ -d "$prefix$name" ]]; then
       printf 'rebase'
       return 0
     fi
   done
   for pair in MERGE_HEAD:merge CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert BISECT_LOG:bisect; do
-    resolved=$(git -C "$p" rev-parse --git-path "${pair%%:*}" 2>/dev/null) || continue
-    if [[ -e "$resolved" ]]; then
+    if [[ -e "$prefix${pair%%:*}" ]]; then
       printf '%s' "${pair#*:}"
       return 0
     fi
@@ -489,7 +492,6 @@ MP_ERRS=()
 MP_FILE=""
 MP_ERR=""
 
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 MERGED_PR_QUERY='query($owner: String!, $name: String!, $base: String!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: MERGED, baseRefName: $base, first: $first, after: $after,
@@ -499,7 +501,6 @@ MERGED_PR_QUERY='query($owner: String!, $name: String!, $base: String!, $first: 
     }
   }
 }'
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 MERGED_PR_BRANCH_QUERY='query($owner: String!, $name: String!, $base: String!, $head: String!) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: MERGED, baseRefName: $base, headRefName: $head, first: 20,
@@ -514,13 +515,27 @@ MERGED_PR_JQ='.data.repository.pullRequests
       (.commits.nodes[] | "commit " + .commit.oid)),
     "page " + (.pageInfo.hasNextPage | tostring) + " " + (.pageInfo.endCursor // "")'
 
+note_gh_failure() {
+  local err
+  err=$(head -n 1 "$2" | tr '\t;' '  ' | cut -c1-120)
+  MP_ERR="$1${err:+ ($err)}"
+  if grep -qi 'rate limit' "$2" 2>/dev/null; then
+    RATE_LIMITED="yes"
+  fi
+}
+
+repo_common_dir() {
+  local common
+  cd "$1" 2>/dev/null && common=$(git rev-parse --git-common-dir 2>/dev/null) &&
+    CDPATH='' cd -- "$common" 2>/dev/null && pwd -P
+}
+
 merged_pr_listing() {
-  local p="$1" base_name="$2" repo key i err page got=0 n first more cursor
+  local p="$1" base_name="$2" repo key i page got=0 n first more cursor
   local -a after=()
   MP_FILE=""
   MP_ERR=""
-  repo=$(cd "$p" 2>/dev/null && common=$(git rev-parse --git-common-dir 2>/dev/null) &&
-    CDPATH='' cd -- "$common" 2>/dev/null && pwd -P) || repo=""
+  repo=$(repo_common_dir "$p") || repo=""
   key="${repo:-$p}|$base_name"
   for ((i = 0; i < ${#MP_KEYS[@]}; i++)); do
     if [[ "${MP_KEYS[$i]}" == "$key" ]]; then
@@ -540,11 +555,7 @@ merged_pr_listing() {
     GH_CALLS=$((GH_CALLS + 1))
     if ! (cd "$p" && gh api graphql -f query="$MERGED_PR_QUERY" -F owner='{owner}' -F name='{repo}' \
       -f base="$base_name" -F first="$first" ${after[@]+"${after[@]}"} --jq "$MERGED_PR_JQ") >"$page" 2>"$MP_FILE.err"; then
-      err=$(head -n 1 "$MP_FILE.err" | tr '\t;' '  ' | cut -c1-120)
-      MP_ERR="gh-pr-list${err:+ ($err)}"
-      if grep -qi 'rate limit' "$MP_FILE.err" 2>/dev/null; then
-        RATE_LIMITED="yes"
-      fi
+      note_gh_failure gh-pr-list "$MP_FILE.err"
       : >"$MP_FILE"
       break
     fi
@@ -562,15 +573,11 @@ merged_pr_listing() {
 }
 
 merged_pr_branch_lookup() {
-  local p="$1" base_name="$2" branch="$3" out="$4" err
+  local p="$1" base_name="$2" branch="$3" out="$4"
   GH_CALLS=$((GH_CALLS + 1))
   if ! (cd "$p" && gh api graphql -f query="$MERGED_PR_BRANCH_QUERY" -F owner='{owner}' -F name='{repo}' \
     -f base="$base_name" -f head="$branch" --jq "$MERGED_PR_JQ") >"$out.page" 2>"$out.err"; then
-    err=$(head -n 1 "$out.err" | tr '\t;' '  ' | cut -c1-120)
-    MP_ERR="gh-pr-branch${err:+ ($err)}"
-    if grep -qi 'rate limit' "$out.err" 2>/dev/null; then
-      RATE_LIMITED="yes"
-    fi
+    note_gh_failure gh-pr-branch "$out.err"
     return 1
   fi
   grep -v '^page ' "$out.page" >"$out"
@@ -737,29 +744,14 @@ merged_ref() {
   grep -Fxq "$name" "$MERGED_REFS_FILE"
 }
 
-push_counts() {
-  R_STAGED+=("$1")
-  R_UNSTAGED+=("$2")
-  R_CONFLICTED+=("$3")
-  R_UNTRACKED+=("$4")
-}
-
-ALL_IDXS=()
-for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
-  ALL_IDXS+=("$idx")
-done
-run_bounded_jobs "$JOBS" phase1_worker "${ALL_IDXS[@]}"
+run_bounded_pool "$JOBS" phase1_worker "${!T_PATH[@]}"
 
 P2_IDXS=()
 declare -A REPO_NEED_FILES=() REPO_SAMPLE_WT=() REPO_PAIRS_FILE=() P2_PAIRS=()
-P1_EXTRA_REASON=()
 for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
   notgit="" bare="" unpushed="" landed="" method="" base="" inprog="" staged="" unstaged="" conflicted="" untracked=""
-  head="" branch="" reason="" need_p2="" base_sha="" mb="" repo_common=""
-  # shellcheck disable=SC1090
-  if [[ -s "$WORKDIR/w.$idx/p1.env" ]] && source "$WORKDIR/w.$idx/p1.env" 2>/dev/null; then
-    :
-  else
+  head="" branch="" reason="" need_p2="" repo_common=""
+  if ! load_kv "$WORKDIR/w.$idx/p1.env"; then
     notgit="no"
     bare="no"
     unpushed="?"
@@ -783,11 +775,13 @@ for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
   R_METHOD+=("$method")
   R_BASE+=("$base")
   R_INPROGRESS+=("$inprog")
-  push_counts "$staged" "$unstaged" "$conflicted" "$untracked"
+  R_STAGED+=("$staged")
+  R_UNSTAGED+=("$unstaged")
+  R_CONFLICTED+=("$conflicted")
+  R_UNTRACKED+=("$untracked")
   T_HEAD[idx]="$head"
   T_BRANCH[idx]="$branch"
   R_REASON+=("$reason")
-  P1_EXTRA_REASON+=("$reason")
   if [[ "$need_p2" == "yes" ]]; then
     P2_IDXS+=("$idx")
     if [[ -n "$repo_common" && -s "$WORKDIR/w.$idx/need-base.commits" ]]; then
@@ -810,19 +804,15 @@ for rkey in "${!REPO_NEED_FILES[@]}"; do
   need_sorted="$need_raw.sorted"
   sort -u "$need_raw" >"$need_sorted"
   win_dir="${REPO_PAIRS_FILE[$rkey]%/*}"
-  if ! (WORKDIR="$win_dir" extend_base_window "${REPO_SAMPLE_WT[$rkey]}" "$need_sorted"); then
-    for idx in "${P2_IDXS[@]}"; do
-      [[ "${P2_PAIRS[$idx]:-}" == "${REPO_PAIRS_FILE[$rkey]}" ]] && P2_PAIRS["$idx"]=""
-    done
-  fi
+  (WORKDIR="$win_dir" BASE_WINDOW_PROBES=0 extend_base_window_partial "${REPO_SAMPLE_WT[$rkey]}" "$need_sorted") || true
+  [[ -f "${REPO_PAIRS_FILE[$rkey]}" ]] || : >"${REPO_PAIRS_FILE[$rkey]}"
 done
 
 if ((${#P2_IDXS[@]} > 0)); then
-  run_bounded_jobs "$JOBS" phase2_worker "${P2_IDXS[@]}"
+  run_bounded_pool "$JOBS" phase2_worker "${P2_IDXS[@]}"
   for idx in "${P2_IDXS[@]}"; do
     landed="" method="" base="" l_reason=""
-    # shellcheck disable=SC1090
-    if [[ -s "$WORKDIR/w.$idx/p2.env" ]] && source "$WORKDIR/w.$idx/p2.env" 2>/dev/null; then
+    if load_kv "$WORKDIR/w.$idx/p2.env"; then
       L_STATE="$landed"
       L_METHOD="$method"
       L_BASE="$base"
@@ -839,14 +829,8 @@ if ((${#P2_IDXS[@]} > 0)); then
     R_LANDED[idx]="$L_STATE"
     R_METHOD[idx]="$L_METHOD"
     R_BASE[idx]="$L_BASE"
-    extra="${P1_EXTRA_REASON[$idx]}"
-    if [[ -n "$L_REASON" && -n "$extra" ]]; then
-      R_REASON[idx]="$L_REASON; $extra"
-    elif [[ -n "$L_REASON" ]]; then
-      R_REASON[idx]="$L_REASON"
-    else
-      R_REASON[idx]="$extra"
-    fi
+    extra="${R_REASON[$idx]}"
+    R_REASON[idx]="$L_REASON${L_REASON:+${extra:+; }}$extra"
   done
 fi
 

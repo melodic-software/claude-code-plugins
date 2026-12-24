@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-fix-request-post.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -214,31 +213,21 @@ quiet "heredoc body with the phrase quoted" "gh pr comment 12 --body-file - <<'E
 > $P
 EOF"
 
-rc=0
-bash "$HOOK" <<<"$(jq -n --arg c "$P" '{tool_name:"Write",tool_input:{file_path:"a.md",content:$c}}')" >/dev/null 2>&1 || rc=$?
-assert_exit "quiet: a Write payload carrying the phrase (Write and Edit are not in scope)" 0 "$rc"
+expect "quiet: a Write payload carrying the phrase (Write and Edit are not in scope)" 0 --hook "$HOOK" --payload "$(jq -n --arg c "$P" '{tool_name:"Write",tool_input:{file_path:"a.md",content:$c}}')"
 N_QUIET=$((N_QUIET + 1))
-rc=0
-CLAUDE_PLUGIN_OPTION_BLOCK_FIX_REQUEST_POST_ENABLED=false bash "$HOOK" <<<"$(payload Bash "gh pr comment 12 --body \"$P\"")" >/dev/null 2>&1 || rc=$?
-assert_exit "kill switch false disables the guard" 0 "$rc"
-rc=0
-CLAUDE_PLUGIN_OPTION_BLOCK_FIX_REQUEST_POST_ENABLED=maybe bash "$HOOK" <<<"$(payload Bash "gh pr comment 12 --body \"$P\"")" >/dev/null 2>&1 || rc=$?
-assert_exit "kill switch typo keeps the guard on" 2 "$rc"
+expect "kill switch false disables the guard" 0 --hook "$HOOK" --payload "$(payload Bash "gh pr comment 12 --body \"$P\"")" \
+  -- CLAUDE_PLUGIN_OPTION_BLOCK_FIX_REQUEST_POST_ENABLED=false
+expect "kill switch typo keeps the guard on" 2 --hook "$HOOK" --payload "$(payload Bash "gh pr comment 12 --body \"$P\"")" \
+  -- CLAUDE_PLUGIN_OPTION_BLOCK_FIX_REQUEST_POST_ENABLED=maybe
 pj_default=$(jq -r '.userConfig.block_fix_request_post_enabled.default' "$HOOK_DIR/../.claude-plugin/plugin.json")
 assert_eq "plugin.json default matches the script fallback" true "$pj_default"
 
 rc=0
 bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?
 assert_exit "empty stdin is a skip" 0 "$rc"
-rc=0
-bash "$HOOK" <<<'not json' >/dev/null 2>&1 || rc=$?
-assert_exit "text that is not JSON fails closed" 2 "$rc"
-rc=0
-bash "$HOOK" <<<"$(payload Bash "gh pr comment 12 --body \"$P\" $(printf 'x%.0s' {1..17000})")" >/dev/null 2>&1 || rc=$?
-assert_exit "an over-length command naming the phrase is refused" 2 "$rc"
-rc=0
-bash "$HOOK" <<<"$(payload Bash "echo $(printf 'x%.0s' {1..17000})")" >/dev/null 2>&1 || rc=$?
-assert_exit "an over-length command without the phrase is left to the row's ceiling" 0 "$rc"
+expect "text that is not JSON fails closed" 2 --hook "$HOOK" --payload 'not json'
+expect "an over-length command naming the phrase is refused" 2 --hook "$HOOK" --payload "$(payload Bash "gh pr comment 12 --body \"$P\" $(printf 'x%.0s' {1..17000})")"
+expect "an over-length command without the phrase is left to the row's ceiling" 0 --hook "$HOOK" --payload "$(payload Bash "echo $(printf 'x%.0s' {1..17000})")"
 
 team_repo() {
   local d="$TEST_TMPDIR/$1" f=docs/conventions/guardrails.yaml

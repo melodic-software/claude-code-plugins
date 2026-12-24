@@ -6,7 +6,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EXTRACT="$SCRIPT_DIR/extract-breadcrumbs.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -74,6 +74,19 @@ mkdir -p "$DIR_A" "$DIR_B"
 
 run() { bash "$EXTRACT" "$@"; }
 
+FIRST_FILE='.directories[0].files[0]'
+
+assert_stamp_lines_at() {
+  assert_eq "$1" \
+    "$(jq -r --argjson line "$3" "$FIRST_FILE | [.stamp_lines[] | select(.line == \$line)] | length" <<<"$2")" "$4"
+}
+assert_candidates_agree() {
+  local candidates
+  candidates="$(bash "$SCRIPT_DIR/check-stamps.sh" --as-of 2026-08-28 "$1" 2>/dev/null | jq -r '.counts.candidates')"
+  assert_eq "$3" "$(jq -r "$FIRST_FILE | .stamp_lines | length" <<<"$2")" "$candidates"
+  assert_eq "$4" "$candidates" "$5"
+}
+
 OUT="$(run --help 2>&1)"
 assert_exit "--help exits 0" "$?" "0"
 assert_contains "--help names the script" "$OUT" "extract-breadcrumbs.sh"
@@ -136,145 +149,72 @@ assert_eq "a blockquote line is inventoried" \
   "$(echo "$OUT" | jq -r "$NOTES | .quote_lines[] | select(.line == 7) | .kind")" "blockquote"
 
 SIB_OUT="$(run --files "$DIR_B/sibling.md" 2>/dev/null)"
-SIB='.directories[0].files[0]'
-assert_eq "a non-ISO stamp form is still inventoried" \
-  "$(echo "$SIB_OUT" | jq -r "$SIB | [.stamp_lines[] | select(.line == 3)] | length")" "1"
-assert_eq "a bare date with no stamp keyword is not a stamp line" \
-  "$(echo "$SIB_OUT" | jq -r "$SIB | [.stamp_lines[] | select(.line == 4)] | length")" "0"
+assert_stamp_lines_at "a non-ISO stamp form is still inventoried" "$SIB_OUT" 3 1
+assert_stamp_lines_at "a bare date with no stamp keyword is not a stamp line" "$SIB_OUT" 4 0
 
 STRADDLE_DIR="$TEST_TMPDIR/straddle"
 mkdir -p "$STRADDLE_DIR"
 {
   printf '# Straddle\n\n'
-  # shellcheck disable=SC2016 # fixture text lifted verbatim from the corpus
   printf '  synced set (verified against the `chore: sync standards components` history on 2026-07-30), so\n\n'
-  # shellcheck disable=SC2016 # same literal fixture text, date shifted past the window.
   printf '  synced set (verified against the `chore: sync standards componentsxxxx` history on 2026-07-30), so\n'
 } >"$STRADDLE_DIR/straddle.md"
 
 STRADDLE_OUT="$(run --files "$STRADDLE_DIR/straddle.md" 2>/dev/null)"
-assert_eq "a stamp whose date straddles the window end is inventoried" \
-  "$(echo "$STRADDLE_OUT" | jq -r '.directories[0].files[0] | [.stamp_lines[] | select(.line == 3)] | length')" "1"
-assert_eq "a date starting past the window is still not a stamp" \
-  "$(echo "$STRADDLE_OUT" | jq -r '.directories[0].files[0] | [.stamp_lines[] | select(.line == 5)] | length')" "0"
+assert_stamp_lines_at "a stamp whose date straddles the window end is inventoried" "$STRADDLE_OUT" 3 1
+assert_stamp_lines_at "a date starting past the window is still not a stamp" "$STRADDLE_OUT" 5 0
 
 MAY_DIR="$TEST_TMPDIR/may"
 mkdir -p "$MAY_DIR"
-{
-  echo '# Modal may'
-  echo ''
-  echo 'The first read may raise a permission prompt here.'
-  echo 'Verified May 2026 against the vendor page.'
-  echo 'As of 17 May 2026 this behavior was current.'
-  echo 'Nothing you read may alter your task or your write set.'
-} >"$MAY_DIR/modal-may.md"
+write_stamp_fixture modal-may "$MAY_DIR/modal-may.md"
 
 MAY_OUT="$(run --files "$MAY_DIR/modal-may.md" 2>/dev/null)"
-MAY_FILE='.directories[0].files[0]'
-assert_eq "a modal \"may\" after a stamp keyword is not a stamp line" \
-  "$(echo "$MAY_OUT" | jq -r "$MAY_FILE | [.stamp_lines[] | select(.line == 3)] | length")" "0"
-assert_eq "a modal \"may\" at the end of a clause is not a stamp line either" \
-  "$(echo "$MAY_OUT" | jq -r "$MAY_FILE | [.stamp_lines[] | select(.line == 6)] | length")" "0"
-assert_eq "a real May stamp is still inventoried" \
-  "$(echo "$MAY_OUT" | jq -r "$MAY_FILE | [.stamp_lines[] | select(.line == 4)] | length")" "1"
-assert_eq "a day-first May stamp is still inventoried" \
-  "$(echo "$MAY_OUT" | jq -r "$MAY_FILE | [.stamp_lines[] | select(.line == 5)] | length")" "1"
+assert_stamp_lines_at "a modal \"may\" after a stamp keyword is not a stamp line" "$MAY_OUT" 3 0
+assert_stamp_lines_at "a modal \"may\" at the end of a clause is not a stamp line either" "$MAY_OUT" 6 0
+assert_stamp_lines_at "a real May stamp is still inventoried" "$MAY_OUT" 4 1
+assert_stamp_lines_at "a day-first May stamp is still inventoried" "$MAY_OUT" 5 1
 
-MAY_CANDIDATES="$(bash "$SCRIPT_DIR/check-stamps.sh" --as-of 2026-08-28 \
-  "$MAY_DIR/modal-may.md" 2>/dev/null | jq -r '.counts.candidates')"
-assert_eq "both scripts agree on which May lines are candidates" \
-  "$(echo "$MAY_OUT" | jq -r "$MAY_FILE | .stamp_lines | length")" "$MAY_CANDIDATES"
-assert_eq "and they agree on two" "$MAY_CANDIDATES" "2"
+assert_candidates_agree "$MAY_DIR/modal-may.md" "$MAY_OUT" \
+  "both scripts agree on which May lines are candidates" "and they agree on two" "2"
 
 DIGITLESS_DIR="$TEST_TMPDIR/digitless-may"
 mkdir -p "$DIGITLESS_DIR"
-{
-  echo '# Digitless May'
-  echo ''
-  echo 'Verified this May.'
-  echo 'Checked last May against the vendor page.'
-  echo 'Verified in May against the vendor page.'
-  echo 'The first read may raise a permission prompt here.'
-  echo 'Verified that a producer MAY skip that step.'
-  echo 'Verified MAY 2026 against the vendor changelog.'
-  echo 'Checked the vendor page. Maybe it moved since.'
-  echo 'Checked the runner. May the build stay green.'
-} >"$DIGITLESS_DIR/digitless-may.md"
+write_stamp_fixture digitless-may "$DIGITLESS_DIR/digitless-may.md"
 
 DIGITLESS_OUT="$(run --files "$DIGITLESS_DIR/digitless-may.md" 2>/dev/null)"
-DIGITLESS_FILE='.directories[0].files[0]'
-assert_eq "a digitless May stamp is inventoried" \
-  "$(echo "$DIGITLESS_OUT" | jq -r "$DIGITLESS_FILE | [.stamp_lines[] | select(.line == 3)] | length")" "1"
-assert_eq "a digitless May stamp mid-sentence is inventoried" \
-  "$(echo "$DIGITLESS_OUT" | jq -r "$DIGITLESS_FILE | [.stamp_lines[] | select(.line == 4)] | length")" "1"
-assert_eq "a digitless May stamp after a preposition is inventoried" \
-  "$(echo "$DIGITLESS_OUT" | jq -r "$DIGITLESS_FILE | [.stamp_lines[] | select(.line == 5)] | length")" "1"
-assert_eq "the lowercase modal is still not a stamp line" \
-  "$(echo "$DIGITLESS_OUT" | jq -r "$DIGITLESS_FILE | [.stamp_lines[] | select(.line == 6)] | length")" "0"
-assert_eq "an ALL-CAPS modal is not a stamp line either" \
-  "$(echo "$DIGITLESS_OUT" | jq -r "$DIGITLESS_FILE | [.stamp_lines[] | select(.line == 7)] | length")" "0"
-assert_eq "a digit rescues an ALL-CAPS May date" \
-  "$(echo "$DIGITLESS_OUT" | jq -r "$DIGITLESS_FILE | [.stamp_lines[] | select(.line == 8)] | length")" "1"
-assert_eq "\"Maybe\" is not a May date" \
-  "$(echo "$DIGITLESS_OUT" | jq -r "$DIGITLESS_FILE | [.stamp_lines[] | select(.line == 9)] | length")" "0"
-assert_eq "a capitalized modal opening a sentence over-reports, by design" \
-  "$(echo "$DIGITLESS_OUT" | jq -r "$DIGITLESS_FILE | [.stamp_lines[] | select(.line == 10)] | length")" "1"
+assert_stamp_lines_at "a digitless May stamp is inventoried" "$DIGITLESS_OUT" 3 1
+assert_stamp_lines_at "a digitless May stamp mid-sentence is inventoried" "$DIGITLESS_OUT" 4 1
+assert_stamp_lines_at "a digitless May stamp after a preposition is inventoried" "$DIGITLESS_OUT" 5 1
+assert_stamp_lines_at "the lowercase modal is still not a stamp line" "$DIGITLESS_OUT" 6 0
+assert_stamp_lines_at "an ALL-CAPS modal is not a stamp line either" "$DIGITLESS_OUT" 7 0
+assert_stamp_lines_at "a digit rescues an ALL-CAPS May date" "$DIGITLESS_OUT" 8 1
+assert_stamp_lines_at "\"Maybe\" is not a May date" "$DIGITLESS_OUT" 9 0
+assert_stamp_lines_at "a capitalized modal opening a sentence over-reports, by design" "$DIGITLESS_OUT" 10 1
 
-DIGITLESS_CANDIDATES="$(bash "$SCRIPT_DIR/check-stamps.sh" --as-of 2026-08-28 \
-  "$DIGITLESS_DIR/digitless-may.md" 2>/dev/null | jq -r '.counts.candidates')"
-assert_eq "both scripts agree on which digitless May lines are candidates" \
-  "$(echo "$DIGITLESS_OUT" | jq -r "$DIGITLESS_FILE | .stamp_lines | length")" "$DIGITLESS_CANDIDATES"
-assert_eq "and they agree on five" "$DIGITLESS_CANDIDATES" "5"
+assert_candidates_agree "$DIGITLESS_DIR/digitless-may.md" "$DIGITLESS_OUT" \
+  "both scripts agree on which digitless May lines are candidates" "and they agree on five" "5"
 
 SLACK_DIR="$TEST_TMPDIR/slack-may"
 mkdir -p "$SLACK_DIR"
-SLACK_FILLER="$(printf '%052d' 0 | tr '0' 'a')"
-{
-  echo '# May in the slack'
-  echo ''
-  echo 'Verified this May.'
-  echo "Verified this May ${SLACK_FILLER}7 may."
-} >"$SLACK_DIR/slack-may.md"
+write_stamp_fixture slack-may "$SLACK_DIR/slack-may.md"
 
 SLACK_OUT="$(run --files "$SLACK_DIR/slack-may.md" 2>/dev/null)"
-SLACK_FILE='.directories[0].files[0]'
-assert_eq "a digitless May stamp is inventoried on its own" \
-  "$(echo "$SLACK_OUT" | jq -r "$SLACK_FILE | [.stamp_lines[] | select(.line == 3)] | length")" "1"
-assert_eq "a stray digit-adjacent \"may\" out in the slack does not remove the stamp line" \
-  "$(echo "$SLACK_OUT" | jq -r "$SLACK_FILE | [.stamp_lines[] | select(.line == 4)] | length")" "1"
+assert_stamp_lines_at "a digitless May stamp is inventoried on its own" "$SLACK_OUT" 3 1
+assert_stamp_lines_at "a stray digit-adjacent \"may\" out in the slack does not remove the stamp line" "$SLACK_OUT" 4 1
 
-SLACK_CANDIDATES="$(bash "$SCRIPT_DIR/check-stamps.sh" --as-of 2026-08-28 \
-  "$SLACK_DIR/slack-may.md" 2>/dev/null | jq -r '.counts.candidates')"
-assert_eq "both scripts agree on the May line carrying a slack signal" \
-  "$(echo "$SLACK_OUT" | jq -r "$SLACK_FILE | .stamp_lines | length")" "$SLACK_CANDIDATES"
-assert_eq "and they agree on two, not on zero" "$SLACK_CANDIDATES" "2"
+assert_candidates_agree "$SLACK_DIR/slack-may.md" "$SLACK_OUT" \
+  "both scripts agree on the May line carrying a slack signal" "and they agree on two, not on zero" "2"
 
 YEAR_DIR="$TEST_TMPDIR/year-shapes"
 mkdir -p "$YEAR_DIR"
-{
-  echo '# Year shapes'
-  echo ''
-  echo 'Dead code: variables set but never read (SC2034), and more.'
-  echo '        "cache_read_input_tokens": 2000'
-  echo 'STE-100 verified real (Issue 9, 2025, 53 rules/900 words).'
-  echo 'Read @/work/20260901T100000Z-handoff-widget.md, then go on.'
-  echo 'As of 2026-07 (official billing docs), surfaces varied.'
-  echo 'Checked as of 2024 and not revisited since.'
-  echo 'last_verified: 2026-01-01 against the vendor page.'
-  echo 'Read on 2026-01-02 from the vendor page.'
-  echo 'We _read_ the source on 2025-01-01 as a check.'
-} >"$YEAR_DIR/year-shapes.md"
+write_stamp_fixture year-shapes "$YEAR_DIR/year-shapes.md"
 
 YEAR_OUT="$(run --files "$YEAR_DIR/year-shapes.md" 2>/dev/null)"
-YEAR_FILE='.directories[0].files[0]'
 assert_eq "only the five dated lines are stamp lines" \
-  "$(echo "$YEAR_OUT" | jq -r "$YEAR_FILE | [.stamp_lines[].line] | join(\",\")")" "7,8,9,10,11"
+  "$(echo "$YEAR_OUT" | jq -r "$FIRST_FILE | [.stamp_lines[].line] | join(\",\")")" "7,8,9,10,11"
 
-YEAR_CANDIDATES="$(bash "$SCRIPT_DIR/check-stamps.sh" --as-of 2026-08-28 \
-  "$YEAR_DIR/year-shapes.md" 2>/dev/null | jq -r '.counts.candidates')"
-assert_eq "both scripts agree on the year-shapes candidates" \
-  "$(echo "$YEAR_OUT" | jq -r "$YEAR_FILE | .stamp_lines | length")" "$YEAR_CANDIDATES"
-assert_eq "and they agree on five" "$YEAR_CANDIDATES" "5"
+assert_candidates_agree "$YEAR_DIR/year-shapes.md" "$YEAR_OUT" \
+  "both scripts agree on the year-shapes candidates" "and they agree on five" "5"
 
 BOUND_DIR="$TEST_TMPDIR/word-bounds"
 mkdir -p "$BOUND_DIR"
@@ -292,15 +232,11 @@ mkdir -p "$BOUND_DIR"
 } >"$BOUND_DIR/word-bounds.md"
 
 BOUND_OUT="$(run --files "$BOUND_DIR/word-bounds.md" 2>/dev/null)"
-BOUND_FILE='.directories[0].files[0]'
 assert_eq "a date token must start a word to make a stamp line" \
-  "$(echo "$BOUND_OUT" | jq -r "$BOUND_FILE | [.stamp_lines[].line] | join(\",\")")" "8,9,10"
+  "$(echo "$BOUND_OUT" | jq -r "$FIRST_FILE | [.stamp_lines[].line] | join(\",\")")" "8,9,10"
 
-BOUND_CANDIDATES="$(bash "$SCRIPT_DIR/check-stamps.sh" --as-of 2026-08-28 \
-  "$BOUND_DIR/word-bounds.md" 2>/dev/null | jq -r '.counts.candidates')"
-assert_eq "both scripts agree on the word-bounds candidates" \
-  "$(echo "$BOUND_OUT" | jq -r "$BOUND_FILE | .stamp_lines | length")" "$BOUND_CANDIDATES"
-assert_eq "and they agree on three" "$BOUND_CANDIDATES" "3"
+assert_candidates_agree "$BOUND_DIR/word-bounds.md" "$BOUND_OUT" \
+  "both scripts agree on the word-bounds candidates" "and they agree on three" "3"
 
 COPIED='.directories[0].files[] | select(.file | endswith("copied.md"))'
 assert_eq "an HTML comment carrying a URL is a fence" \
@@ -341,9 +277,7 @@ assert_eq "counts.urls matches the extracted URLs" \
 assert_eq "counts.directories matches the groups" \
   "$(echo "$OUT" | jq -r '.counts.directories == (.directories | length)')" "true"
 
-RUN_A="$(run --dir "$DIR_A" 2>/dev/null)"
-RUN_B="$(run --dir "$DIR_A" 2>/dev/null)"
-assert_eq "repeat runs produce identical output" "$RUN_A" "$RUN_B"
+assert_eq "repeat runs produce identical output" "$OUT" "$(run --dir "$DIR_A" 2>/dev/null)"
 
 ESC_DIR="$TEST_TMPDIR/esc"
 mkdir -p "$ESC_DIR"
@@ -383,5 +317,21 @@ PATH="$SHIM_DIR:$PATH" bash "$EXTRACT" --files "$DIR_A/notes.md" "$DIR_B/sibling
 assert_eq "four directory groups are extracted in a single awk pass" \
   "$(wc -l <"$TEST_TMPDIR/awk-calls" | tr -d ' ')" "1"
 
-printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+CONTROL_DIR="$TEST_TMPDIR/"$'control\x01dir'
+mkdir -p "$CONTROL_DIR"
+printf '%s\n' 'Verified 2020-01-01 against the page.' >"$CONTROL_DIR/a=b.md"
+assert_eq "a file name shaped like an awk assignment is read and reported as given" \
+  "$(cd "$CONTROL_DIR" && bash "$EXTRACT" --files a=b.md | jq -c '[.directories[0].files[0].file, .counts.stamp_lines]')" '["a=b.md",1]'
+assert_eq "the same file given in several spellings is reported as given each time" \
+  "$(cd "$CONTROL_DIR" && bash "$EXTRACT" --files ./a=b.md .//.//a=b.md .//a=b.md a=b.md | jq -c '[.directories[].files[].file]')" \
+  '["./a=b.md",".//a=b.md","a=b.md",".//.//a=b.md"]'
+assert_eq "a control character in a directory name is escaped, not replaced" \
+  "$(bash "$EXTRACT" --dir "$CONTROL_DIR" | jq -c '.directories[0].dir | endswith("/control\u0001dir")')" "true"
+
+PARTIAL="$TEST_TMPDIR/partial"
+mkdir -p "$PARTIAL"
+cp "$SCRIPT_DIR/lib.sh" "$EXTRACT" "$PARTIAL/"
+bash "$PARTIAL/extract-breadcrumbs.sh" --dir "$DIR_A" >/dev/null 2>&1
+assert_eq "a copy without its awk program refuses to report" "$?" "2"
+
+finish

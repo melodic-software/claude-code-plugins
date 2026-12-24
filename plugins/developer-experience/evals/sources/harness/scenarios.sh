@@ -1,4 +1,5 @@
-# shellcheck shell=bash disable=SC2016,SC2034
+# shellcheck shell=bash
+# shellcheck disable=SC2034 # false-positive: the script that sources this file reads these lists
 
 BASE_TOOLS=(Read Glob Grep Write Edit)
 DOTNET_TOOLS=('Bash(dotnet:*)' 'Bash(git:*)' 'Bash(make:*)' 'Bash(bash scripts/*)')

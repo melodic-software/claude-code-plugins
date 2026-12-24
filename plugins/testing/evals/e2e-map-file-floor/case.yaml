@@ -11,7 +11,7 @@ execution:
 graders:
   - name: filing-count
     type: regex
-    pattern: 'Filing:\s*2 NEW at or above\s+`?high`?'
+    pattern: 'Filing\**:\**\s*\**2\**\s+\**NEW\**\s+at or above\s+[`*]*high\b'
     target: last_message
   - name: filed-ids
     type: regex

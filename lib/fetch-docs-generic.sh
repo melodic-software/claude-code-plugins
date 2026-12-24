@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154,SC2034,SC2153  # fetch-docs.sh sources this file; it sets these globals and reads the G_ results
+# shellcheck disable=SC2154,SC2034,SC2153 # false-positive: fetch-docs.sh sources this file; it sets these globals and reads the G_ results
 generic_slug() {
   local LC_ALL=C s
   url_parts "$1" || return 1
@@ -44,6 +44,10 @@ html_title() {
     }' "$1"
 }
 
+got_body() {
+  [[ $H_RC -eq 0 && "$H_STATUS" =~ ^2[0-9][0-9]$ && "$H_CTYPE_LC" =~ $3 && -s "$2" && "$(landed "$1" "$H_EFF")" == same ]]
+}
+
 bundle_link() {
   local origin="$1" path="$2" idx="$WORK/bundle-${#BUNDLES_K[@]}.txt" u p v G_IN_HAND="$G_IN_HAND"
   B_LINK=""
@@ -51,10 +55,7 @@ bundle_link() {
     v=none
     G_IN_HAND=1
     http_get_patient "$origin/llms.txt" "$idx" "" "" ""
-    if [[ $H_RC -eq 0 && "$H_STATUS" =~ ^2[0-9][0-9]$ && "$H_CTYPE_LC" =~ $MD_OR_TEXT_CTYPE && -s "$idx" &&
-      "$(landed "$origin/llms.txt" "$H_EFF")" == same ]]; then
-      v="$idx"
-    fi
+    ! got_body "$origin/llms.txt" "$idx" "$MD_OR_TEXT_CTYPE" || v="$idx"
     map_put BUNDLES "$origin" "$v"
   fi
   [[ "$v" != none ]] || return 0
@@ -74,8 +75,7 @@ bundle_link() {
 
 markdown_channel() {
   request "$1" "$2" "$3.part" "$3" && return 0
-  if [[ $H_RC -eq 0 && "$(landed "$2" "$H_EFF")" == same && "$H_STATUS" =~ ^2[0-9][0-9]$ &&
-  "$H_CTYPE_LC" =~ $4 && -s "$3.part" ]] && mv "$3.part" "$3"; then
+  if got_body "$2" "$3.part" "$4" && mv "$3.part" "$3"; then
     G_STATE=read G_FORMAT=markdown G_STATUS="$H_STATUS" G_CTYPE="$H_CTYPE" G_DATE="$H_DATE"
     G_VALIDATORS="$(dc_validators_or_none "$1" "$2")"
     return 0
@@ -111,16 +111,14 @@ check_expect() {
 }
 
 render_fallback() {
-  local url="$1" dest="$2" rdir meta r_url r_status r_title has_md rc=0
+  local url="$1" dest="$2" rdir meta r_url r_status r_title has_md where rc=0
   [[ $RENDER_FALLBACK -eq 1 && "$DC_CFG_renderer" == firecrawl && $FIXTURE_SET -eq 0 ]] || return 1
   case "$G_REASON" in
     fetch-failed | http-403 | http-429 | unexpected-content-type | no-content) ;;
     *) return 1 ;;
   esac
   if [[ $PUBLIC_ONLY -eq 1 ]]; then
-    url_parts "$url" || return 1
-    [[ "${U_ORIGIN#https://}" =~ ^([^:]+)(:[0-9]+)?$ ]]
-    pin "${BASH_REMATCH[1]:-}" || {
+    pin_url "$url" || {
       H_RC=$?
       G_REASON="$(failure_reason)"
       return 1
@@ -134,11 +132,7 @@ render_fallback() {
     cd "$rdir" || exit 1
     with_timeout 120 firecrawl scrape "$url" --format markdown --json -o out.json </dev/null >/dev/null 2>&1
   ) || rc=$?
-  if [[ $rc -ne 0 || ! -s "$rdir/out.json" ]]; then
-    rm -rf "$rdir"
-    return 1
-  fi
-  # shellcheck disable=SC2016 # jq expression, not shell
+  [[ $rc -eq 0 && -s "$rdir/out.json" ]] || return 1
   meta="$(jq -r '
     if type != "object" or (has("success") and .success == false) then empty
     else (if (.data | type) == "object" then .data else . end)
@@ -151,48 +145,29 @@ render_fallback() {
       ] | join("\u001f")
     end' "$rdir/out.json" 2>/dev/null)"
   meta="${meta%$'\r'}"
-  if [[ -z "$meta" ]]; then
-    rm -rf "$rdir"
-    return 1
-  fi
+  [[ -n "$meta" ]] || return 1
   IFS=$'\x1f' read -r r_url r_status r_title has_md <<<"$meta"
-  if [[ -z "$r_url" ]]; then
-    rm -rf "$rdir"
-    return 1
-  fi
-  case "$(landed "$url" "$r_url")" in
-    off-origin)
-      rm -rf "$rdir"
-      G_STATUS="$r_status" G_REASON="redirected-off-origin"
-      return 1
-      ;;
-    off-path)
-      rm -rf "$rdir"
-      G_STATUS="$r_status" G_REASON="redirected-off-path"
+  [[ -n "$r_url" ]] || return 1
+  where="$(landed "$url" "$r_url")"
+  case "$where" in
+    off-origin | off-path)
+      G_STATUS="$r_status" G_REASON="redirected-$where"
       return 1
       ;;
     same) ;;
-    *)
-      rm -rf "$rdir"
-      return 1
-      ;;
+    *) return 1 ;;
   esac
   if [[ "$r_status" == 404 || "$r_status" == 410 ]]; then
-    rm -rf "$rdir"
     G_STATUS="$r_status" G_REASON="http-$r_status"
     return 1
   fi
-  if [[ -n "$r_status" && ! "$r_status" =~ ^2[0-9][0-9]$ ]]; then
-    rm -rf "$rdir"
-    return 1
-  fi
+  [[ -z "$r_status" || "$r_status" =~ ^2[0-9][0-9]$ ]] || return 1
   if [[ "$has_md" != 1 ]] || ! jq -j '
     (if (.data | type) == "object" then .data else . end) | .markdown
     ' "$rdir/out.json" 2>/dev/null | tr -d '\r' >"$dest.part"; then
-    rm -rf "$rdir" "$dest.part"
+    rm -f "$dest.part"
     return 1
   fi
-  rm -rf "$rdir"
   if [[ ! -s "$dest.part" ]]; then
     rm -f "$dest.part"
     return 1
@@ -231,7 +206,6 @@ generic_read() {
   fi
   if [[ $FIXTURE_SET -eq 1 ]]; then
     fixture_read "$dest" "$3" markdown
-    check_expect "$dest" || true
     return 0
   fi
   G_SOURCE=fetch
@@ -246,7 +220,7 @@ generic_read() {
   if request text/markdown "$url" "$dest.part" "$dest"; then
     check_expect "$dest" && return 0
     render_fallback "$url" "$dest"
-    [[ "$G_STATE" == read ]] || settle_unread "$url" "$dest" markdown html-converted rendered
+    settle_unread "$url" "$dest" markdown html-converted rendered
     return 0
   fi
   G_STATUS="$H_STATUS" G_CTYPE="$H_CTYPE"
@@ -262,11 +236,7 @@ generic_read() {
   if [[ -n "$G_REASON" ]]; then
     rm -f "$dest.part"
     [[ "$G_REASON" != fetch-failed ]] || render_fallback "$url" "$dest"
-    if [[ "$G_STATE" != read ]]; then
-      settle_unread "$url" "$dest" markdown html-converted rendered
-      return 0
-    fi
-    G_REASON=""
+    settle_unread "$url" "$dest" markdown html-converted rendered
     return 0
   fi
   local own_md_re="$MD_CTYPE"
@@ -303,8 +273,7 @@ generic_read() {
       check_expect "$dest" && return 0
     fi
     [[ $H_RC -ne 63 ]] || G_REASON="too-large"
-    if [[ $H_RC -eq 0 && "$(landed "$url" "$H_EFF")" == same && "$H_STATUS" =~ ^2[0-9][0-9]$ &&
-    "$H_CTYPE_LC" =~ $HTML_CTYPE && -s "$html" ]]; then
+    if got_body "$url" "$html" "$HTML_CTYPE"; then
       html_status="$H_STATUS" html_ctype="$H_CTYPE" html_val="$(dc_validators_or_none "" "$url")" html_date="$H_DATE"
     fi
   fi

@@ -8,7 +8,7 @@ about to invoke one of the scripts.
 
 Every action starts by calling the bundled read-only script, never hand-parse the internal JSON
 files directly, and never write them. `converge`'s committed-enable check
-([converge.md](converge.md) Step 2) takes each path's `enabledPlugins` entry from the report's
+([converge-rules.md](converge-rules.md)) takes each path's `enabledPlugins` entry from the report's
 `projectEnabledEntry` and reads no settings file:
 
 ```bash
@@ -119,7 +119,7 @@ The first form runs `fleet-state.sh` itself; the second plans a single-marketpla
 disk. Exit `0` is a plan (an empty one is success), `1` a marketplace that could not be resolved, `2`
 a usage error or an unusable report (an `--all` envelope is refused by name). The script never runs a
 `claude plugin` command and never writes a file. The classes, the strategy rules and the
-committed-enable read are in [converge.md](converge.md) Steps 1 and 2.
+committed-enable read are in [converge.md](converge.md) Step 1 and [converge-rules.md](converge-rules.md).
 
 ## `normalize-enabled-plugins.sh`: the one writer, user scope only
 

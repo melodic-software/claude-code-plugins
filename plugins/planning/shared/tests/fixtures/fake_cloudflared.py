@@ -1,6 +1,3 @@
-"""fake-cloudflared.sh for hosts without bash on PATH for a spawned script (Windows): same
-arguments (the quick and the named form), same output, same knobs (FAKE_CF_DELAY, FAKE_CF_NOURL, FAKE_CF_ARGS, FAKE_CF_CONNECTOR)."""
-
 import os
 import pathlib
 import secrets

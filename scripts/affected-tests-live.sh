@@ -5,11 +5,13 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SELF_DIR/.." && pwd)"
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SELF_DIR/lib/plugin-bundle-manifests.sh" || exit 2
 cd "$REPO_ROOT" || exit 1
 
 has_line() { [[ $'\n'$1$'\n' == *$'\n'"$2"$'\n'* ]]; }
 
-declare -A PROBE_OUT=() PROBE_RC=()
+declare -A PROBE_OUT=() PROBE_ERR=() PROBE_RC=()
 
 prefetch() {
   local dir list i=0 n p rc
@@ -27,6 +29,7 @@ prefetch() {
       [[ -n "$p" ]] || continue
       if [[ -f "$dir/$n.out" ]]; then
         PROBE_OUT["$p"]="$(cat "$dir/$n.out")"
+        PROBE_ERR["$p"]="$(cat "$dir/$n.err")"
         if grep -q '^UNMAPPED:' "$dir/$n.err" 2>/dev/null; then
           rc=1
         else
@@ -50,21 +53,34 @@ select_for() {
 }
 
 standards_src=docs/contracts/standards/README.md
-[[ -f "$standards_src" ]] || standards_src=docs/conventions/standards/README.md
 manifest=scripts/sync-shared-copies.sh
-manifest_out="$(bash "$manifest" --print-manifest)"
+manifest_rc=0
+manifest_out="$(bash "$manifest" --print-manifest)" || manifest_rc=$?
+bundle_manifest_out=""
+if [[ -f scripts/assemble-plugins.sh ]] && { plugin_bundle_manifests::exists || [[ -f scripts/shared-copies.txt ]]; }; then
+  bundle_manifest_out="$(bash scripts/assemble-plugins.sh --print-manifest)" || manifest_rc=$?
+fi
 for src in lib/hook-git.sh lib/parse-concern-value.sh "$standards_src"; do
   derived="$(bash scripts/affected-tests.sh --print-fanout "$src" 2>/dev/null | sort)"
-  expected="$(printf '%s\n' "$manifest_out" | awk -F '\t' -v s="$src" '$1=="src"{on=($2==s)} on && $1=="copy" && $2!=""{print $2}' | while IFS= read -r pat; do
-    if [[ -e "$pat" ]]; then
-      printf '%s\n' "$pat"
-    else
-      # shellcheck disable=SC2086 # a published entry may still be a glob.
-      for m in $pat; do [[ -e "$m" ]] && printf '%s\n' "$m"; done
-    fi
-  done | sort)"
+  expected="$({
+    printf '%s\n' "$manifest_out" | awk -F '\t' -v s="$src" '$1=="src"{on=($2==s)} on && $1=="copy" && $2!=""{print $2}' | while IFS= read -r pat; do
+      if [[ -e "$pat" ]]; then
+        printf '%s\n' "$pat"
+      else
+        for m in $pat; do [[ -e "$m" ]] && printf '%s\n' "$m"; done
+      fi
+    done
+    printf '%s\n' "$bundle_manifest_out" | awk -F '\t' -v s="$src" '$1=="src"{on=($2==s)} on && $1=="copy" && $2!=""{print $2}' | while IFS= read -r pat; do
+      if [[ -e "$pat" ]]; then
+        printf '%s\n' "$pat"
+      elif [[ "$pat" != *[\*\?\[]* && "$pat" == plugins/*/* ]]; then
+        pdir="${pat#plugins/}"
+        [[ -d "plugins/${pdir%%/*}" ]] && printf '%s\n' "$pat"
+      fi
+    done
+  } | sort -u)"
   if [[ -n "$derived" && "$derived" == "$expected" ]]; then
-    ok "live derivation for $src matches $manifest ($(printf '%s\n' "$derived" | wc -l | tr -d ' ') copies)"
+    ok "live derivation for $src matches manifests ($(printf '%s\n' "$derived" | wc -l | tr -d ' ') copies)"
   else
     fail "live derivation drifted for $src: derived=[$derived] expected=[$expected]"
   fi
@@ -73,11 +89,16 @@ done
 live_missing=0
 for manifest in "$REPO_ROOT"/scripts/sync-*.sh; do
   [[ "$manifest" == *.test.sh ]] && continue
-  live_out="$(bash "$manifest" --print-manifest)" || {
+  live_out="$manifest_out" live_rc=$manifest_rc
+  if [[ "$manifest" != "$REPO_ROOT/scripts/sync-shared-copies.sh" ]]; then
+    live_rc=0
+    live_out="$(bash "$manifest" --print-manifest)" || live_rc=$?
+  fi
+  if ((live_rc != 0)); then
     fail "live $manifest --print-manifest exited non-zero"
     live_missing=1
     continue
-  }
+  fi
   if [[ $'\n'$live_out != *$'\n'src$'\t'* ]]; then
     fail "live $manifest --print-manifest did not emit a src line"
     live_missing=1
@@ -87,20 +108,7 @@ if [[ "$live_missing" -eq 0 ]]; then
   ok "every live scripts/sync-*.sh implements --print-manifest"
 fi
 
-wf_yaml=""
-while IFS= read -r c; do
-  [[ "$c" == .github/workflows/* ]] && continue
-  if ! git grep -q -F -- "${c##*/}" \
-    -- '*.sh' '*.bash' '*.js' '*.mjs' '*.cjs' '*.py' '*.ps1' '*.psm1' 2>/dev/null; then
-    wf_yaml="$c"
-    break
-  fi
-done < <(git ls-files '.github/*.yaml' '.github/*.yml')
-if [[ -z "$wf_yaml" ]]; then
-  wf_yaml=.github/unreferenced-$$-$RANDOM.yaml
-  : >"$wf_yaml"
-  trap 'rm -f -- "$wf_yaml"' EXIT
-fi
+absent_yaml=.github/unreferenced-$$-$RANDOM.yaml
 
 body_probes=('plugins/github/skills/advise/S*.md|plugins/github/github.test.sh'
   'plugins/planning/skills/interview/S*.md|plugins/planning/tests/interview-defenses.test.sh')
@@ -109,6 +117,7 @@ s_dims=plugins/work-items/tests/set-dimensions.test.sh
 gh_adapter=plugins/work-items/tools/work-item-tracker/adapters/github
 tracker_lib=plugins/work-items/tools/work-item-tracker/lib
 pl_fix=plugins/planning/shared/tests/fixtures
+chart=plugins/formal-verification/skills/chart/scripts
 read_pairs=(
   "$s_session|plugins/planning/shared/schema/event.schema.json"
   "$s_session|plugins/planning/shared/schema/question-shape.schema.json"
@@ -121,29 +130,35 @@ read_pairs=(
   "$s_dims|$gh_adapter/set-fields.sh"
   "$s_dims|$tracker_lib/id.sh"
   "$s_dims|$tracker_lib/lease.sh"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/install.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/common.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/manifest.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/retirement.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/detection.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/dispatcher.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/remote.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/machine.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/git-hooks/refresh.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/install.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/common.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/manifest.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/retirement.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/detection.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/dispatcher.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/remote.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/machine.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/refresh.mjs"
   "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/prerequisites.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/prerequisites-manifest.mjs"
   "plugins/code-metrics/skills/audit/scripts/audit-complexity.test.sh|plugins/code-metrics/scripts/yaml_subset.py"
   "plugins/instruction-placement/git-hooks/index-check.test.sh|plugins/instruction-placement/.claude-plugin/plugin.json"
   "lib/view-settings.test.sh|plugins/architecture/.claude-plugin/plugin.json"
   "scripts/check-data-root.test.sh|plugins/architecture/.claude-plugin/plugin.json"
+  "$chart/test/cli.test.ts|$chart/statechart"
+  "$chart/test/cli.test.ts|$chart/statechart.ts"
+  "$chart/test/cli.test.ts|$chart/backends/cfg.ts"
+  ".github/capabilities/upstream-drift/run-drift.test.ts|.github/capabilities/upstream-drift/run-drift-file.ts"
 )
 for fixture in events-v1 invalid-device-scope-on-prototype invalid-reaction-agree \
   invalid-recommendation-on-choice state-full state-v7-live wire-heartbeat wire-presence; do
   read_pairs+=("$s_session|$pl_fix/$fixture.json")
 done
 
-probes=(lib/hook-git.sh "$standards_src" "$wf_yaml"
+co_located_hook="$(git ls-files 'plugins/eol-normalizer/hooks/eol-normalizer.s*')"
+probes=(lib/hook-git.sh "$standards_src" "$absent_yaml"
   plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py
-  plugins/eol-normalizer/hooks/eol-normalizer.sh
+  "$co_located_hook"
   plugins/disk-hygiene/lib/hook_telemetry.py)
 for probe in "${body_probes[@]}"; do probes+=("$(git ls-files "${probe%%|*}")"); done
 for pair in "${read_pairs[@]}"; do probes+=("${pair#*|}"); done
@@ -168,11 +183,12 @@ else
   fail "standards-contract fan-out (rc=$RC): $out"
 fi
 
-select_for "$wf_yaml"
-if [[ "$RC" -eq 0 && -z "$out" ]]; then
-  ok ".github YAML stays a recorded no-suite class via .github/*: $wf_yaml"
+select_for "$absent_yaml"
+reported="${PROBE_ERR[$absent_yaml]-$(bash scripts/affected-tests.sh --explain "$absent_yaml" 2>&1 >/dev/null)}"
+if [[ "$RC" -eq 0 && -z "$out" && "$reported" == "no-suite: $absent_yaml "* ]]; then
+  ok ".github YAML stays a recorded no-suite class via .github/*: $absent_yaml"
 else
-  fail ".github YAML should exit 0 with no suites (rc=$RC): $out"
+  fail ".github YAML should be a recorded no-suite class, and scripts/affected-tests.sh reported '$reported' with suites '$out' (rc=$RC) for the made-up path $absent_yaml. Fix: keep the .github/* line in scripts/affected-tests-no-suite.txt, and select no suite for a .github YAML that no code names. Not a fix: creating or listing that one path."
 fi
 
 select_for plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py
@@ -183,7 +199,7 @@ else
   fail "live tests/ subdirectory suite (rc=$RC): $out"
 fi
 
-select_for plugins/eol-normalizer/hooks/eol-normalizer.sh
+select_for "$co_located_hook"
 count="$(printf '%s\n' "$out" | grep -c '.')"
 if [[ "$RC" -eq 0 ]] && has_line "$out" plugins/eol-normalizer/hooks/eol-normalizer.test.sh && [[ "$count" -lt 10 ]]; then
   ok "live co-located change selects a narrow set ($count suites)"

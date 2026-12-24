@@ -12,46 +12,7 @@ fi
 # https://www.gnu.org/software/bash/manual/html_node/Word-Splitting.html
 HOOK_CONFIGS_SEP=$'\x1f'
 
-# shellcheck disable=SC2016  # jq source, never shell-expanded
-HOOK_CONFIGS_JQ_DEFS='
-  def render: map(if type == "number" then "[" + tostring + "]" else "." + . end) | join("");
-  def flat: gsub("[\r\n\t\u001f]"; " ");
-  def hook_rows($file; $doc; $prefix):
-    ([[]] + [$doc | paths(objects)])[] as $p
-    | ($doc | getpath($p)) as $o
-    | select(($o | type) == "object")
-    | select(($o.command | type) == "string")
-    | ($o | has("args")) as $exec
-    | ($exec and (($o.args | type) == "array")) as $array
-    | ["H", $file, $prefix + ($p | render),
-       (if $exec then "exec" else "shell" end),
-       (if $array then "array" elif $exec then "other" else "none" end),
-       $o.command,
-       ([$o.command] + (if $array then $o.args | map(tostring) else [] end) | join(" "))]
-    | map(flat) | join("\u001f");
-'
-
-# shellcheck disable=SC2016  # jq source, never shell-expanded
-HOOK_CONFIGS_JQ_FILE="${HOOK_CONFIGS_JQ_DEFS}"'input_filename as $file | hook_rows($file; .; "")'
-
-# $mode sources: I rows naming each inline map, P rows for each path.
-# shellcheck disable=SC2016  # jq source, never shell-expanded
-HOOK_CONFIGS_JQ_MANIFEST="${HOOK_CONFIGS_JQ_DEFS}"'
-  input_filename as $file
-  | def inline($doc; $at):
-      if $mode == "rows" then hook_rows($file; $doc; $at | render)
-      else ["I", $file, ($at | tojson)] | join("\u001f") end;
-    def pointed($rel): ["P", $file, ($rel | flat)] | join("\u001f");
-    .hooks as $h
-    | if ($h | type) == "object" then inline($h; ["hooks"])
-      elif ($h | type) == "string" then pointed($h)
-      elif ($h | type) == "array" then
-        $h | to_entries[]
-        | if (.value | type) == "string" then pointed(.value)
-          elif (.value | type) == "object" then inline(.value; ["hooks", .key])
-          else empty end
-      else empty end
-'
+HOOK_CONFIGS_JQ="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hook-config-rows.jq"
 
 EXEC_NAME_ALLOWLIST=(node)
 
@@ -88,13 +49,13 @@ hook_configs::_manifest_out() {
   shift 3
   _hc_mo=""
   (($#)) || return 0
-  if _hc_mo="$(jq -r --arg mode "$_hc_mode" "$HOOK_CONFIGS_JQ_MANIFEST" "$@" 2>/dev/null)"; then
+  if _hc_mo="$(jq -r --arg mode "$_hc_mode" -f "$HOOK_CONFIGS_JQ" "$@" 2>/dev/null)"; then
     _hc_mo="${_hc_mo//$'\r'/}"
     return 0
   fi
   _hc_mo=""
   for _hc_f in "$@"; do
-    if _hc_one="$(jq -r --arg mode "$_hc_mode" "$HOOK_CONFIGS_JQ_MANIFEST" "$_hc_f" 2>/dev/null)"; then
+    if _hc_one="$(jq -r --arg mode "$_hc_mode" -f "$HOOK_CONFIGS_JQ" "$_hc_f" 2>/dev/null)"; then
       _hc_mo+="${_hc_one//$'\r'/}"$'\n'
     elif [[ -n "$_hc_bad" ]]; then
       "$_hc_bad" manifest "$_hc_f" "" "not parseable as JSON"
@@ -116,13 +77,13 @@ hook_configs::_scan_files() {
   local on_hook="$1" on_bad="$2" out f
   shift 2
   (($#)) || return 0
-  if out="$(jq -r "$HOOK_CONFIGS_JQ_FILE" "$@" 2>/dev/null)"; then
+  if out="$(jq -r --arg mode file -f "$HOOK_CONFIGS_JQ" "$@" 2>/dev/null)"; then
     hook_configs::_dispatch "$on_hook" "$out"
     return 0
   fi
   for f in "$@"; do
     [[ -f "$f" ]] || continue
-    if out="$(jq -r "$HOOK_CONFIGS_JQ_FILE" "$f" 2>/dev/null)"; then
+    if out="$(jq -r --arg mode file -f "$HOOK_CONFIGS_JQ" "$f" 2>/dev/null)"; then
       hook_configs::_dispatch "$on_hook" "$out"
     else
       "$on_bad" json "$f" "" "not parseable as JSON"
@@ -208,7 +169,7 @@ hook_configs::sources() {
   hook_configs::_corpus
   HOOK_CONFIG_SOURCES=()
   for file in ${_HC_HOOK_JSONS[@]+"${_HC_HOOK_JSONS[@]}"}; do
-    # shellcheck disable=SC2034  # read by hook_configs::_pointed through a nameref
+    # shellcheck disable=SC2034  # false-positive: read by hook_configs::_pointed through a nameref
     seen["$file"]=1
     HOOK_CONFIG_SOURCES+=("$file"$'\t''["hooks"]')
   done

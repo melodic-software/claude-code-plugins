@@ -6,12 +6,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/noise-shapes.sh"
 # shellcheck source=lib/opt-value.sh
 source "$SCRIPT_DIR/lib/opt-value.sh"
-PLUGIN_ROOT="$SCRIPT_DIR"
-while [[ "$PLUGIN_ROOT" != "/" && ! -f "$PLUGIN_ROOT/.claude-plugin/plugin.json" && ! -f "$PLUGIN_ROOT/lib/exclude-paths.sh" ]]; do
-  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
-done
 # shellcheck source=plugins/docs-hygiene/lib/exclude-paths.sh
-source "$PLUGIN_ROOT/lib/exclude-paths.sh"
+source "${SCRIPT_DIR%/*/*/*}/lib/exclude-paths.sh"
 
 PATHS_FILE=""
 TARGETS=()
@@ -175,22 +171,18 @@ total_t1=0 total_t2=0 total_t3=0 files_audited=0
 
 audit_noise_record_finding() {
   local at_line="$1" shape="$2" excerpt="$3" marker="${4:-}"
-  local -n _rows="$5"
-  local -n _t1="$6" _t2="$7" _t3="$8"
   local tier=""
-  audit_noise_shape_tier_into "$shape" tier
-  _rows+=("${at_line}"$'\x1f'"${tier}"$'\x1f'"${shape}"$'\x1f'"${excerpt}"$'\x1f'"${marker}")
+  audit_noise_shape_tier "$shape" tier
+  finding_rows+=("${at_line}"$'\x1f'"${tier}"$'\x1f'"${shape}"$'\x1f'"${excerpt}"$'\x1f'"${marker}")
   case "$tier" in
-    1) _t1=$((_t1 + 1)) total_t1=$((total_t1 + 1)) ;;
-    2) _t2=$((_t2 + 1)) total_t2=$((total_t2 + 1)) ;;
-    *) _t3=$((_t3 + 1)) total_t3=$((total_t3 + 1)) ;;
+    1) t1=$((t1 + 1)) total_t1=$((total_t1 + 1)) ;;
+    2) t2=$((t2 + 1)) total_t2=$((total_t2 + 1)) ;;
+    *) t3=$((t3 + 1)) total_t3=$((total_t3 + 1)) ;;
   esac
 }
 
 audit_noise_print_findings() {
   local file="$1"
-  # _rows is a nameref to the caller's array; assigning it is not a scalar overwrite.
-  # shellcheck disable=SC2178
   local -n _rows="$2"
   local at_line tier shape excerpt marker
   ((${#_rows[@]})) || return 0
@@ -224,12 +216,11 @@ audit_file() {
   local in_ignored_para=0 skip_next=0
   local in_frontmatter=0 in_fence=0
   local fence_char="" fence_len=0
-  # finding_rows is written via nameref in audit_noise_record_finding.
-  # shellcheck disable=SC2034
   local -a shapes=() finding_rows=()
   local shape excerpt line heading_text trimmed uwrapped
   local fence_delim fence_dchar fence_dlen
   local is_heading=0
+  local frontmatter_fence_re='^---[[:space:]]*$'
   local list_item_re='^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]'
   local neg_unwrapped=""
   local -a neg_line_nums=() neg_line_texts=() neg_offsets=()
@@ -242,7 +233,7 @@ audit_file() {
   }
 
   flush_negation() {
-    local sentences=() s idx offset attr_line attr_excerpt sentence_off
+    local sentences=() s i idx attr_excerpt sentence_off
     local cursor=0 rest prefix_in_rest
     [[ -n "${neg_unwrapped//[[:space:]]/}" ]] || {
       reset_negation
@@ -257,20 +248,13 @@ audit_file() {
         sentence_off=$((cursor + ${#prefix_in_rest}))
         cursor=$((sentence_off + ${#s}))
       fi
-      audit_noise_line_has_negation_without_positive "$s" "paragraph" || continue
-      attr_line="${neg_line_nums[0]}"
-      attr_excerpt=""
+      audit_noise_line_has_negation_without_positive "$s" || continue
       idx=0
-      for offset in "${neg_offsets[@]}"; do
-        if [[ $offset -le $sentence_off ]]; then
-          attr_line="${neg_line_nums[idx]}"
-          audit_noise_trim_excerpt "${neg_line_texts[idx]}" attr_excerpt
-        fi
-        idx=$((idx + 1))
+      for i in "${!neg_offsets[@]}"; do
+        ((neg_offsets[i] <= sentence_off)) && idx=$i
       done
-      [[ -n "$attr_excerpt" ]] || audit_noise_trim_excerpt "${neg_line_texts[0]}" attr_excerpt
-      audit_noise_record_finding "$attr_line" "negation" "$attr_excerpt" \
-        "${AUDIT_NOISE_FIRED_MARKER:-}" finding_rows t1 t2 t3
+      audit_noise_trim_excerpt "${neg_line_texts[idx]}" attr_excerpt
+      audit_noise_record_finding "${neg_line_nums[idx]}" "negation" "$attr_excerpt" "${AUDIT_NOISE_FIRED_MARKER:-}"
     done
     reset_negation
   }
@@ -279,13 +263,13 @@ audit_file() {
     line_num=$((line_num + 1))
     is_heading=0
 
-    if [[ $line_num -eq 1 && "$line" == '---' ]]; then
+    if [[ $line_num -eq 1 && "$line" =~ $frontmatter_fence_re ]]; then
       flush_negation
       in_frontmatter=1
       continue
     fi
     if [[ $in_frontmatter -eq 1 ]]; then
-      if [[ "$line" == '---' ]]; then
+      if [[ "$line" =~ $frontmatter_fence_re ]]; then
         in_frontmatter=0
       fi
       continue
@@ -343,13 +327,12 @@ audit_file() {
       skip_next=0
       continue
     fi
-    if audit_noise_detect_shapes_into shapes "$line" "skip-negation"; then
+    if audit_noise_detect_shapes_into shapes "$line"; then
       audit_noise_trim_excerpt "$line" excerpt
       for shape in "${shapes[@]}"; do
         [[ -z "$shape" ]] && continue
         [[ $owner_routed -eq 1 && "$shape" == 'ticket-pr-residue' ]] && continue
-        audit_noise_record_finding "$line_num" "$shape" "$excerpt" "" \
-          finding_rows t1 t2 t3
+        audit_noise_record_finding "$line_num" "$shape" "$excerpt"
       done
     fi
 

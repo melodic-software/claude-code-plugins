@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
-# Tests for identity-domains.sh: a machine-profile fixture in, block-cross-domain's
-# map out, written only to a temp CLAUDE_PLUGIN_DATA and only with --confirm. The
-# fixture's trees, owners and directories are placeholders under the suite's own
-# temp tree; the written map is then read by the guard itself.
 # test-scope: plugins/guardrails/hooks/block-cross-domain.sh plugins/guardrails/hooks/guardrails-test-helpers.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SELF_DIR/identity-domains.sh"
 PLUGIN_DIR="$(cd "$SELF_DIR/../../.." && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/guardrails/hooks/guardrails-test-helpers.sh
@@ -37,13 +33,11 @@ ALPHA="$TEST_TMPDIR/trees/alpha"
 BETA="$TEST_TMPDIR/trees/beta"
 mkdir -p "$ALPHA/repo" "$BETA/repo" "$TEST_TMPDIR/run"
 
-gh_set() { # <dir>
+gh_set() {
   MSYS_NO_PATHCONV=1 jq -nc --arg v "$1" '{key: "gh_config_dir", value: $v, verdict: "set", observed_by: "grep", mode: "observed", supplied_by: "tree environment (.envrc)"}'
 }
 GH_UNEXAMINED='{"key":"gh_config_dir","verdict":"default-unexamined","skipped_because":"the tree has no .envrc"}'
 
-# profile <tree> <gh record> [<tree> <gh record> ...]: a machine-profile
-# document holding those domains.
 profile() {
   local args=() i=0
   while (($#)); do
@@ -57,8 +51,6 @@ profile() {
        | {key: $t, value: {tree: $t, identity: {gh_config_dir: $ARGS.named["g" + $i]}, facts: [], options: []}}] | from_entries)}'
 }
 
-# run <profile file> [arg ...]: the script from a neutral directory; sets OUT,
-# ERR and RC.
 run() {
   local prof="$1"
   shift
@@ -67,7 +59,6 @@ run() {
   ERR=$(<"$TEST_TMPDIR/err")
 }
 
-# --- Two domains from the profile -------------------------------------------
 TWO="$TEST_TMPDIR/two.json"
 profile "$ALPHA" "$(gh_set /placeholder/gh-alpha)" "$BETA" "$(gh_set /placeholder/gh-beta)" >"$TWO"
 DATA="$TEST_TMPDIR/plugin-data"
@@ -98,7 +89,6 @@ run "$TWO" --data-dir "$DATA" --confirm
 assert_exit "a rerun with the same map" 0 "$RC"
 assert_contains "a rerun reports the map unchanged" "$ERR" "unchanged"
 
-# --- The guard reads the written map ------------------------------------------
 GUARD_UNDER_TEST="$PLUGIN_DIR/hooks/block-cross-domain.sh"
 guard_invoke --cwd "$ALPHA/repo" --command "ls $BETA/repo" -- "CLAUDE_PLUGIN_DATA=$DATA" GUARDRAILS_CROSS_DOMAIN_TRACE=1
 assert_exit "the guard on the written map: exit 0" 0 "$GUARD_RC"
@@ -107,7 +97,6 @@ assert_contains "the guard compiles the map" "$GUARD_ERR" "trace map-compile"
 assert_contains "a command naming beta's tree hits the prefilter" "$GUARD_ERR" "trace prefilter-hit"
 rm -f "$DATA/identity-domains.cache"
 
-# --- A different map there is kept unless --replace --------------------------
 OTHER="$TEST_TMPDIR/other.json"
 profile "$ALPHA" "$GH_UNEXAMINED" >"$OTHER"
 run "$OTHER" --data-dir "$DATA"
@@ -122,7 +111,6 @@ assert_eq "the replaced map holds the new domains" "alpha" "$(jq -r '.domains | 
 assert_eq "an unexamined gh directory is left out" "null" "$(jq -r '.domains.alpha.gh_config_dir' <"$MAP_FILE")"
 assert_contains "the notes say why gh_config_dir is left out" "$ERR" "default-unexamined"
 
-# --- Operator values ------------------------------------------------------------
 run "$TWO" --owner alpha=alpha-org --marker alpha=alpha-org --az-config-dir beta=/placeholder/az-beta \
   --shared-exception "alpha:beta=$BETA/shared"
 assert_exit "operator values: exit 0" 0 "$RC"
@@ -132,7 +120,6 @@ assert_eq "an az directory lands in its domain" "/placeholder/az-beta" "$(jq -r 
 assert_eq "a shared exception is a top-level entry naming its domains" "$BETA/shared|alpha|beta" \
   "$(jq -r '.shared_exceptions[0] | "\(.path)|\(.from | join(","))|\(.to)"' <<<"$OUT")"
 
-# --- Shared exceptions ------------------------------------------------------------
 THREE="$TEST_TMPDIR/three.json"
 GAMMA="$TEST_TMPDIR/trees/gamma"
 profile "$ALPHA" "$GH_UNEXAMINED" "$BETA" "$GH_UNEXAMINED" "$GAMMA" "$GH_UNEXAMINED" >"$THREE"
@@ -148,13 +135,9 @@ assert_silent "the guard allows the written exception from its from domain" "$GU
 guard_invoke --cwd "$GAMMA/repo" --command "ls $BETA/shared/x" -- "CLAUDE_PLUGIN_DATA=$SHARED_DATA"
 assert_contains "the guard denies it from a domain it does not list" "$GUARD_OUT" '"permissionDecision":"deny"'
 OWNER_SHARED="alpha:beta=$TEST_TMPDIR/home/src/github.com/beta-org/shared"
-RC=0
-OUT=$(cd "$TEST_TMPDIR/run" && HOME="$TEST_TMPDIR/home" bash "$SCRIPT" --profile "$TWO" --owner beta=beta-org \
-  --shared-exception "$OWNER_SHARED" 2>"$TEST_TMPDIR/err") || RC=$?
+HOME="$TEST_TMPDIR/home" run "$TWO" --owner beta=beta-org --shared-exception "$OWNER_SHARED"
 assert_exit "an exception below an owner directory of its to domain: exit 0" 0 "$RC"
-RC=0
-OUT=$(cd "$TEST_TMPDIR/run" && HOME="$TEST_TMPDIR/home" bash "$SCRIPT" --profile "$TWO" \
-  --shared-exception "$OWNER_SHARED" 2>"$TEST_TMPDIR/err") || RC=$?
+HOME="$TEST_TMPDIR/home" run "$TWO" --shared-exception "$OWNER_SHARED"
 assert_exit "the same path with no owner for its to domain: refused" 1 "$RC"
 OWNER_ROOT="$TEST_TMPDIR/trees/github.com"
 run "$TWO" --owner beta=beta-org --owner-root "$OWNER_ROOT/" --shared-exception "alpha:beta=$OWNER_ROOT/beta-org/shared"
@@ -164,7 +147,6 @@ run "$TWO" --owner beta=beta-org --owner-root "$OWNER_ROOT" --shared-exception "
 assert_exit "an owner root replaces the default directories for an exception: refused" 1 "$RC"
 run "$TWO" --owner-root relative
 assert_exit "a relative owner root: refused" 1 "$RC"
-# shared_refused <label> <value> <what the refusal says>
 shared_refused() {
   run "$TWO" --shared-exception "$2"
   assert_exit "$1: refused" 1 "$RC"
@@ -196,7 +178,6 @@ assert_contains "the refusal lists the domains" "$ERR" "alpha, beta"
 run "$TWO" --owner alpha
 assert_exit "an owner with no NAME=: usage" 2 "$RC"
 
-# --- Trees the map cannot hold, and name clashes ------------------------------
 CLASH="$TEST_TMPDIR/clash.json"
 profile "$ALPHA" "$GH_UNEXAMINED" "$TEST_TMPDIR/other/alpha" "$GH_UNEXAMINED" \
   "relative/tree" "$GH_UNEXAMINED" "$TEST_TMPDIR/glob/*" "$GH_UNEXAMINED" >"$CLASH"
@@ -226,7 +207,12 @@ jq '.machine.facts = []' "$TWO" >"$TEST_TMPDIR/no-os.json"
 run "$TEST_TMPDIR/no-os.json"
 assert_exit "a profile with no os fact: refused" 1 "$RC"
 
-# --- The checkout is untouched ----------------------------------------------------
+cp "$SCRIPT" "$TEST_TMPDIR/identity-domains.sh"
+RC=0
+ERR=$(bash "$TEST_TMPDIR/identity-domains.sh" --profile "$TWO" 2>&1) || RC=$?
+assert_exit "without its program: refused" 2 "$RC"
+assert_contains "without its program: names the missing file" "$ERR" "cannot read $TEST_TMPDIR/identity-domains.jq"
+
 if [[ -z "$REPO_ROOT" ]]; then
   echo "ok: checkout comparison skipped (not run from a git checkout)"
 else

@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""The Kokoro-82M model, tokenizer and English voices that kokoro-assets.json pins: where they live under the plugin
-data directory, which are missing, and fetching them with every file's sha256 checked. Standard library only.
-
-usage: assets.py status [--data-dir DIR] [--model-dir DIR]   print the asset directory, then one line per missing
-                                                             file; exit 1 if any
-       assets.py fetch [--data-dir DIR] [--model-dir DIR]    download the missing files from the pinned revision
-                                                             (/speech:setup apply)
-
---model-dir is the plugin's model_dir option: the folder that holds the kokoro-<revision> set in place of
-<data>/models. Empty, or a placeholder the skill left unsubstituted, means unset.
-
-A file is written as <name>.partial, hashed while it downloads, and renamed into place only when its sha256 matches,
-so an interrupted or tampered download never looks present.
-"""
+"""List or download the Kokoro model, tokenizer and English voices that kokoro-assets.json pins."""
 
 import argparse
 import contextlib
@@ -41,7 +28,6 @@ def manifest(path=MANIFEST):
 
 
 def models_root(data: str | Path, model_dir: str | None = None) -> tuple[Path, str]:
-    """(folder, source): the model_dir option when set, else <data>/models."""
     if model_dir and model_dir.strip() and not model_dir.startswith("${"):
         return Path(model_dir.strip()).expanduser(), "model_dir option"
     return Path(data) / "models", "plugin data directory"
@@ -50,8 +36,6 @@ def models_root(data: str | Path, model_dir: str | None = None) -> tuple[Path, s
 def assets_dir(
     data: str | Path, m: dict[str, Any] | None = None, model_dir: str | None = None
 ) -> Path:
-    """<models root>/kokoro-<first 12 of the revision>: a new pin downloads beside the old set, and a completed fetch
-    into the plugin data directory removes sets no narration has used for UNUSED_S."""
     m = m or manifest()
     return models_root(data, model_dir)[0] / f"kokoro-{m['revision'][:12]}"
 
@@ -62,8 +46,6 @@ def mark_used(root: Path) -> None:
 
 
 def _last_used(path: Path) -> float:
-    """A pin with no mark came from a version that never writes one and may still be in use: mark it now, so it
-    ages from first sight rather than from its download."""
     mark = path / USED_MARK
     if not mark.exists():
         mark.touch()
@@ -72,8 +54,6 @@ def _last_used(path: Path) -> float:
 
 
 def drop_unused_pins(root: Path) -> None:
-    """Remove the kokoro-<revision> siblings of root unused for UNUSED_S. Each is renamed aside first, so a set another
-    process holds open (a locked file on Windows) stays whole and a later fetch retries it."""
     cutoff = time.time() - UNUSED_S
     try:
         siblings = list(root.parent.iterdir())
@@ -96,7 +76,6 @@ def drop_unused_pins(root: Path) -> None:
 
 
 def missing(data, m=None, model_dir=None):
-    """Pinned files absent from the asset directory or of the wrong size (a full hash runs only on download)."""
     m = m or manifest()
     root = assets_dir(data, m, model_dir)
     return [
@@ -117,7 +96,6 @@ def fetch(
     log: TextIO = sys.stderr,
     model_dir: str | None = None,
 ) -> None:
-    """Download each missing file; raise RuntimeError naming the first file that fails or does not match its hash."""
     m = m or manifest()
     root = assets_dir(data, m, model_dir)
     for rel in missing(data, m, model_dir):
@@ -135,7 +113,7 @@ def fetch(
         digest = hashlib.sha256()
         try:
             with (
-                urllib.request.urlopen(url, timeout=60) as response,  # noqa: S310  # HTTPS manifest URL from pinned assets.json
+                urllib.request.urlopen(url, timeout=60) as response,  # noqa: S310  # false-positive: kokoro-assets.json, shipped with the plugin, sets the source
                 partial.open("wb") as out,
             ):
                 while block := response.read(CHUNK):
@@ -157,7 +135,7 @@ def fetch(
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("action", choices=("status", "fetch"))
     ap.add_argument("--data-dir")
     ap.add_argument("--model-dir")

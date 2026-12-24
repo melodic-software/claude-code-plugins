@@ -83,7 +83,8 @@ ghq list -p | bash ${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/git-branch-audit.s
   mutating tiers and never by `scan` or `scan-batch`, cleared when the run ends,
   with an idle timeout as a fallback), a PreToolUse hook blocks bare `rm -rf`, `git clean -f*`, `git reset --hard`,
   `git checkout --`, recursive `Remove-Item`, bare `git branch -D`/`-d`/`--delete`,
-  `git push --delete` and `git push origin :ref` (also `+:ref`), the clean scripts when the
+  `git push --delete` and `git push origin :ref` (also `+:ref`), `git stash drop` and
+  `git stash clear`, the clean scripts when the
   command contains `--apply`, and `git worktree remove` with a force flag. A
   dry-run (including a dry-run push) is not blocked. Every block is a deny, attended or not.
   On the Bash tool it ends with the `!` command for the user to run once they have
@@ -115,9 +116,13 @@ ghq list -p | bash ${CLAUDE_PLUGIN_ROOT}/skills/clean/scripts/git-branch-audit.s
 ## Requirements
 
 - `shfmt` v3.14.x (v3.14.1 or later, below v3.15.0), which the destructive guard reads commands
-  through. Without it the guard denies the commands it reads, naming the cause. The prerequisites
+  through. Without it the guard denies the commands it reads, naming the cause. It also reads simple
+  zsh words, and refuses other zsh syntax. The prerequisites
   check warns on v3.15.0 and later, which rejects some valid bash
   ([mvdan/sh#1494](https://github.com/mvdan/sh/issues/1494)); use v3.14.x.
+- `jq` 1.6 or later on PATH. Without it the destructive guard blocks every destructive pattern it can
+  see in the hook input, whether or not a clean run is open, and the branch audit skips pull-request
+  evidence.
 - `git` on PATH.
 - Node.js on PATH. Every hook row runs `node hooks/exec-bash.mjs`, and a Claude Code install does
   not guarantee Node, so without it the destructive guard does not launch and is not enforced.

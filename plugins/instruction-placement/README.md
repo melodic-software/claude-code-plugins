@@ -132,9 +132,8 @@ posture is to write the shim while a root `CLAUDE.md` exists in a repository.
 
 The plugin treats an `AGENTS.md`, at the root or in a subdirectory, as shadowed wherever a
 `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` sits in the working directory or above it,
-and treats direct `AGENTS.md` reading as dependent on the CLI floor and session recorded in
-[`skills/migrate/reference/sources.md`](skills/migrate/reference/sources.md), "The minimum CLI
-version". Canary runs on 2.1.278 observed the shadowing.
+and treats direct `AGENTS.md` reading as dependent on the CLI floor and session in records MS-20 and
+MS-21 of [`context/verified-mechanics.md`](context/verified-mechanics.md). Canary runs on 2.1.278 observed the shadowing.
 
 - **Pointer**: for when Claude Code reads `AGENTS.md` and when that support is unavailable, see
   <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md> and
@@ -142,10 +141,8 @@ version". Canary runs on 2.1.278 observed the shadowing.
 
 ## What this plugin does NOT buy you
 
-An earlier version of this README claimed that path-scoping improves *adherence*, that a convention
-arriving when a matching file is read is followed more reliably than the same text buried in a large
-always-loaded file. **That claim was measured and not supported**, so it has been removed rather than
-softened.
+Path-scoping was not found to improve *adherence*: a convention arriving when a matching file is read
+was not followed more reliably than the same text in a large always-loaded file.
 
 Across 32 trials at two bloat levels, using a realistic 251-line always-loaded file and an extreme
 1,927-line one nearly ten times the 200-line size the memory page recommends, a clear convention
@@ -197,7 +194,8 @@ is not installed, keep the observation in the report rather than judging it here
 | Does this whole document earn its existence? | `docs-hygiene`'s derivability audit |
 | Is this file structured well for progressive disclosure generally? | `docs-hygiene`'s progressive-disclosure audit |
 | Is the same content repeated across several files? | `docs-hygiene`'s single-source-of-truth extraction |
-| Is the prose too long or too noisy? | `docs-hygiene`'s compression and noise audits |
+| Is the prose too long? | `docs-hygiene`'s `write-for-agents` skill |
+| Is the prose too noisy? | `docs-hygiene`'s noise audit |
 
 The dividing line: those audits ask whether a piece of content is *good*, *needed*, or *duplicated*.
 This plugin asks only where it should **live**, and owns the one capability none of them has, the
@@ -225,7 +223,6 @@ Conditions that should change this plugin, recorded so they are acted on rather 
 | Trigger | Action |
 |---|---|
 | Claude Code announces deferred surfaces, so an agent learns a rule exists without reading a covered path | Re-run the measurements; the index's justification weakens and the hard-deny classes may narrow |
-| Reading `AGENTS.md` directly stops depending on a remote feature flag, and every pinned `claude-code-action` installs a CLI that reads it | Run `/instruction-placement:migrate cutover-check` once it ships (#4281); when every condition is met, the `CLAUDE.md` shims a repository carries can come out |
 | A measurement shows a `Write`-triggered path-scoped rule arrives before the file is written. Record MS-5 in [`context/mechanics-sources.tsv`](context/mechanics-sources.tsv) documents the trigger, which shipped in Claude Code 2.1.288; MS-2 documents it for a nested `CLAUDE.md`. Whether the rule arrives before the write is unmeasured: see `context/verified-mechanics.md`, "The write-trigger gap" | Drop the structural deny on creation-governing content, and stamp the measurement in that gap |
 | Rules gain an official `description:` frontmatter field | Make the index's description source explicit rather than a preferred-if-present convention |
 | A second consumer needs the findings artifact | Promote its contract to a documented cross-plugin interface **before** that consumer ships, per the convention registry. The contract's stability guarantees and the three promotion prerequisites are already written down in [`context/findings-artifact.md`](context/findings-artifact.md); the owner doc is deliberately not written yet, because an interface with one implementation is a guess |

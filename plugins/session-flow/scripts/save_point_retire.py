@@ -8,7 +8,6 @@ import handoff_fit
 from handoff_chain import (
     RETIRED_PREFIX,
     SHAPES,
-    MovePointer,
     fitted,
     id_of,
     moved_heading,
@@ -18,8 +17,10 @@ from save_point_doc import (
     _content_doc,
     _doc_from_lines,
     _fm_int,
-    _line_parts,
     _section_end,
+    end_last_line,
+    line_term,
+    move_pointer,
     parse_entries,
 )
 from save_point_entries import _amendment_spans, _family
@@ -172,11 +173,7 @@ def _locate_amendment_ref(doc: Doc, ordinal: int) -> tuple[str, int, int] | None
     )
 
 
-def _locate_ref(
-    doc: Doc, m: re.Match[str], moved: dict[str, str] | None = None
-) -> tuple[str, int, int] | str | None:
-    if moved is not None:
-        doc = _aliased(doc, moved)
+def _locate_ref(doc: Doc, m: re.Match[str]) -> tuple[str, int, int] | str | None:
     if m["prefix"]:
         return _locate_id_ref(doc, m["prefix"], int(m["n"]))
     if m["tag"]:
@@ -199,9 +196,8 @@ def _aliased(doc: Doc, moved: dict[str, str]) -> Doc:
 def _moved_here(hot: Doc, rel: str) -> dict[str, str]:
     found: dict[str, str] = {}
     for title, start, end in hot.sections:
-        held = [line for line in hot.lines[start + 1 : end] if line.strip()]
-        pointer = MovePointer.parse(held[0]) if len(held) == 1 else None
-        if pointer is not None and pointer.moves(title) and pointer.file == rel:
+        pointer = move_pointer(hot.lines[start + 1 : end], title)
+        if pointer is not None and pointer.file == rel:
             found[title] = pointer.heading
     return found
 
@@ -228,12 +224,8 @@ def _resolve_retire_target(
     found = _locate_ref(hot_doc, m)
     if found is not None:
         return hot_doc, found, False
-    if moved:
-        moved_hit = _locate_ref(hop_doc, m, moved)
-        if isinstance(moved_hit, tuple):
-            return hop_doc, moved_hit, True
-        if isinstance(moved_hit, str):
-            return hop_doc, moved_hit, False
+    if moved and (hit := _locate_ref(_aliased(hop_doc, moved), m)) is not None:
+        return hop_doc, hit, True
     return hop_doc, _locate_ref(hop_doc, m), False
 
 
@@ -279,7 +271,7 @@ def _apply_hot_retirements(
         del out[a:b]
         if 0 < a < len(out) and not out[a - 1].strip() and not out[a].strip():
             del out[a]
-    term = (_line_parts(out[0])[1] if out else "") or "\n"
+    term = line_term(out)
     review = "Review before you continue"
     name = rel.rsplit("/", 1)[-1]
     for heading in headings:
@@ -301,9 +293,8 @@ def _apply_hop_retirements(
     new_hop = list(hop)
     for a, b in sorted(hop_removals, reverse=True):
         del new_hop[a:b]
-    term = (_line_parts(new_hop[0])[1] if new_hop else "") or "\n"
-    if new_hop and not _line_parts(new_hop[-1])[1]:
-        new_hop[-1] += term
+    term = line_term(new_hop)
+    end_last_line(new_hop, term)
     for heading, entries in listings.items():
         block: list[str] = []
         for entry in entries:

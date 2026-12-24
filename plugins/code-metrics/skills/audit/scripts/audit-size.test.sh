@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/* plugins/code-metrics/skills/audit/SKILL.md plugins/code-metrics/skills/audit/actions/size.md
-# test-scope: plugins/code-metrics/scripts/yaml_subset.py
-# test-scope: docs/conventions/ecosystems/*.yaml # runs from the repo root, so the config resolver reads its languages
+# test-scope: plugins/code-metrics/scripts/yaml_subset.py plugins/code-metrics/scripts/entity_free_xml.py
+# test-scope: automation.json # runs from the repo root, so the config resolver reads its languages
+# test-scope: scripts/cross-plugin-source-registry.txt
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -10,6 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/audit-size.sh"
 REPO_ROOT="$SCRIPT_DIR"
 while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
+REPO_ROOT="${REPO_ROOT%/.dist/test-root}"
 [[ -n "$REPO_ROOT" ]] || {
   echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
   exit 2
@@ -24,18 +26,26 @@ CASE_NUM=0
 source "$PLUGIN_ROOT/scripts/test-helpers.sh"
 
 unset CODE_METRICS_DISABLE_BUNDLED
-REPORTS="$(mktemp -d)"
-EMPTY_PATH="$(mktemp -d)"
-NO_PYTHON="$(mktemp -d)"
-TARGET="$(mktemp -d)"
-ELSEWHERE="$(mktemp -d)"
-trap 'rm -rf "$REPORTS" "$EMPTY_PATH" "$NO_PYTHON" "$TARGET" "$ELSEWHERE"' EXIT
+WORK="$(mktemp -d)" || exit 2
+trap 'rm -rf "$WORK"' EXIT
+REPORTS="$WORK/reports"
+EMPTY_PATH="$WORK/empty"
+NO_PYTHON="$WORK/no-python"
+TARGET="$WORK/target"
+ELSEWHERE="$WORK/elsewhere"
+CHURN="$WORK/churn"
+GATE="$WORK/gate"
+GATE_HOME="$WORK/gate-home"
+BROKEN="$WORK/broken"
+mkdir "$REPORTS" "$EMPTY_PATH" "$NO_PYTHON" "$TARGET" "$ELSEWHERE" "$CHURN" "$GATE" "$GATE_HOME" "$BROKEN"
+init_repo() { git init -q && git symbolic-ref HEAD refs/heads/main; }
+commit() { git -c user.name="$1" -c user.email=t@example.invalid commit -q -m "$2"; }
 export CODE_METRICS_REPORT_DIR="$REPORTS"
 
-out="$(bash "$SCRIPT" --json --all "$SOURCES")"
+plain_doc="$(bash "$SCRIPT" --json --all "$SOURCES")"
 rc=$?
 assert_eq "--json exits 0" 0 "$rc"
-assert_doc "--json prints a code-metrics/v3 document for audit-size" "$out" \
+assert_doc "--json prints a code-metrics/v3 document for audit-size" "$plain_doc" \
   'd["schema"]=="code-metrics/v3" and d["skill"]=="audit-size" and d["run"]'
 
 out="$(bash "$SCRIPT" --all "$SOURCES")"
@@ -60,8 +70,7 @@ assert_doc "--file-lines replaces the reference and names itself as the layer" "
   'next(t for t in d["thresholds"] if t["measure"]=="file_lines")["reference"]==10 and next(t for t in d["thresholds"] if t["measure"]=="file_lines")["layer"]=="this run (--file-lines)"'
 assert_doc "--file-lines counts files against the new reference" "$out" \
   'any("file_lines" in (m.get("over_reference") or []) for m in d["measures"])'
-out="$(bash "$SCRIPT" --json --all "$SOURCES")"
-assert_doc "without --file-lines no fixture is over the reference" "$out" \
+assert_doc "without --file-lines no fixture is over the reference" "$plain_doc" \
   'not any(m.get("over_reference") for m in d["measures"])'
 for bad in 0 -5 12x ""; do
   err="$(bash "$SCRIPT" --all --file-lines "$bad" "$SOURCES" 2>&1 >/dev/null)"
@@ -71,11 +80,9 @@ done
 bash "$SCRIPT" --all "$SOURCES" --file-lines >/dev/null 2>&1
 assert_eq "--file-lines with no value exits 2" 2 "$?"
 
-CHURN="$(mktemp -d)"
 (
   cd "$CHURN" || exit 2
-  git init -q && git symbolic-ref HEAD refs/heads/main
-  commit() { git -c user.name="$1" -c user.email=t@example.invalid commit -q -m "$2"; }
+  init_repo
   seq 1 30 >busy.txt && seq 1 40 >quiet.txt && echo one >short.txt
   git add busy.txt quiet.txt short.txt && commit dev "add"
   echo 31 >>busy.txt && git add busy.txt && commit dev "busy again"
@@ -88,24 +95,21 @@ assert_doc "--commits-since lists only files at or above the reference, most com
   '[(r["file"], r["commits"]) for r in d["file_commits"]["rows"]] == [("moved.txt", 3), ("quiet.txt", 1)]'
 out="$(cd "$CHURN" && bash "$SCRIPT" --all --file-lines 20 --commits-since "10 years ago")"
 assert_contains "--commits-since renders its table in markdown" "$out" "| moved.txt | 32 | 3 |"
-out="$(bash "$SCRIPT" --json --all "$SOURCES")"
-assert_doc "no --commits-since, no file_commits key" "$out" '"file_commits" not in d'
+assert_doc "no --commits-since, no file_commits key" "$plain_doc" '"file_commits" not in d'
 bash "$SCRIPT" --all "$SOURCES" --commits-since >/dev/null 2>&1
 assert_eq "--commits-since with no value exits 2" 2 "$?"
-rm -rf "${CHURN:?}"
 
-GATE="$(mktemp -d)"
-GATE_HOME="$(mktemp -d)"
 (
   cd "$GATE" || exit 2
-  git init -q && git symbolic-ref HEAD refs/heads/main
+  init_repo
   seq 1 3 >small.txt && seq 1 6 >over.txt
   git add small.txt over.txt
-  git -c user.name=dev -c user.email=t@example.invalid commit -q -m base
+  commit dev base
   mkdir -p docs/conventions .claude
 )
-team() { printf 'scope:\n  exclude: ["docs/**", ".claude/**"]\nsize:\n%s' "$1" >"$GATE/docs/conventions/code-metrics.yaml"; }
-gate() { (cd "$GATE" && CODE_METRICS_HOME="$GATE_HOME" bash "$SCRIPT" --base HEAD "$@" 2>&1); }
+team() { printf 'scope:\n  exclude: ["docs/**", ".claude/**"]\n%ssize:\n%s' "${2:-}" "$1" >"$GATE/docs/conventions/code-metrics.yaml"; }
+gate_raw() { (cd "$GATE" && CODE_METRICS_HOME="$GATE_HOME" bash "$SCRIPT" --base HEAD "$@"); }
+gate() { gate_raw "$@" 2>&1; }
 
 team $'  file_lines: 5\n  check: crossing\n'
 seq 1 6 >"$GATE/small.txt"
@@ -113,7 +117,7 @@ out="$(gate --check)"
 assert_eq "--check fails a file that crossed the reference (exit 1)" 1 "$?"
 assert_contains "--check names the crossing with both counts" "$out" "| small.txt | 3 | 6 | fails: crossed the reference |"
 assert_contains "--check says what to do" "$out" "Split each failing file along a real responsibility boundary"
-out="$(cd "$GATE" && CODE_METRICS_HOME="$GATE_HOME" bash "$SCRIPT" --json --base HEAD --check 2>/dev/null)"
+out="$(gate_raw --json --check 2>/dev/null)"
 assert_eq "--json --check keeps the failing exit" 1 "$?"
 assert_doc "--json --check carries the size_check block" "$out" \
   'd["size_check"]["rule"]=="crossing" and d["size_check"]["layer"]=="team" and d["size_check"]["failed"]==1'
@@ -172,7 +176,6 @@ team $'  file_lines: 5\n  check: crossing-or-growth\n'
 gate --check >/dev/null
 assert_eq "an already-over file that grew fails under crossing-or-growth (exit 1)" 1 "$?"
 
-BROKEN="$(mktemp -d)"
 cat >"$BROKEN/scc" <<'EOF'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "--version" ]]; then printf 'scc version 9.9.9\n'; exit 0; fi
@@ -181,26 +184,26 @@ exit 1
 EOF
 chmod +x "$BROKEN/scc"
 team $'  file_lines: 5\n  check: report\n'
-(cd "$GATE" && CODE_METRICS_HOME="$GATE_HOME" PATH="$BROKEN:$PATH" bash "$SCRIPT" --base HEAD --check >/dev/null 2>&1)
+PATH="$BROKEN:$PATH" gate_raw --check >/dev/null 2>&1
 assert_eq "--check under report keeps a failed collector's exit 3" 3 "$?"
 team $'  file_lines: 5\n  check: crossing\n'
-(cd "$GATE" && CODE_METRICS_HOME="$GATE_HOME" PATH="$BROKEN:$PATH" bash "$SCRIPT" --base HEAD --check >/dev/null 2>&1)
+PATH="$BROKEN:$PATH" gate_raw --check >/dev/null 2>&1
 assert_eq "--check under a rule cannot decide past a failed collector (exit 2)" 2 "$?"
-rm -rf "${BROKEN:?}"
 
 mkdir -p "$GATE/lib" "$GATE/plugins/p/scripts"
 printf 'lib/tool.txt -> plugins/*/scripts/tool.txt\n' >"$GATE/docs/registry.txt"
 printf 'lib/tool.txt plugins/p/scripts/tool.txt\n' >"$GATE/docs/copies.txt"
-printf 'scope:\n  exclude: ["docs/**", ".claude/**"]\n  registries: [docs/registry.txt]\nsize:\n  file_lines: 5\n  check: crossing\n' >"$GATE/docs/conventions/code-metrics.yaml"
+registries=$'  registries: [docs/registry.txt]\n'
+team $'  file_lines: 5\n  check: crossing\n' "$registries"
 seq 1 4 >"$GATE/lib/tool.txt"
 seq 1 7 >"$GATE/plugins/p/scripts/tool.txt"
 gate --check >/dev/null
 assert_eq "a registry line without a copies manifest exempts nothing (exit 1)" 1 "$?"
-printf 'scope:\n  exclude: ["docs/**", ".claude/**"]\n  registries: [docs/registry.txt]\nsize:\n  file_lines: 5\n  check: crossing\n  copies_manifest: docs/missing.txt\n' >"$GATE/docs/conventions/code-metrics.yaml"
+team $'  file_lines: 5\n  check: crossing\n  copies_manifest: docs/missing.txt\n' "$registries"
 out="$(gate --check)"
 assert_eq "a copies manifest that does not exist exits 2" 2 "$?"
 assert_contains "the missing manifest is named" "$out" "size.copies_manifest not found: docs/missing.txt"
-printf 'scope:\n  exclude: ["docs/**", ".claude/**"]\n  registries: [docs/registry.txt]\nsize:\n  file_lines: 5\n  check: crossing\n  copies_manifest: docs/copies.txt\n' >"$GATE/docs/conventions/code-metrics.yaml"
+team $'  file_lines: 5\n  check: crossing\n  copies_manifest: docs/copies.txt\n' "$registries"
 out="$(gate --check)"
 assert_eq "a copy in the registry and the manifest that crossed passes (exit 0)" 0 "$?"
 assert_contains "the copy is reported at its canonical" "$out" "| plugins/p/scripts/tool.txt | 0 | 7 | reported: a copy, measured at its canonical lib/tool.txt |"
@@ -220,14 +223,13 @@ team $'  file_lines: 5\n  check: true\n'
 out="$(gate --check)"
 assert_eq "an invalid size.check exits 2" 2 "$?"
 assert_contains "the invalid value is named" "$out" "size.check must be report, crossing or crossing-or-growth"
-rm -rf "${GATE:?}" "${GATE_HOME:?}"
 
 for tree in "$TARGET" "$ELSEWHERE"; do
   (
     cd "$tree" || exit 2
-    git init -q && git symbolic-ref HEAD refs/heads/main
+    init_repo
     seq 1 3 >small.txt && git add small.txt
-    git -c user.name=dev -c user.email=t@example.invalid commit -q -m base
+    commit dev base
   )
 done
 mkdir -p "$TARGET/docs/conventions"
@@ -260,23 +262,23 @@ out="$(outside --json --scope-file target-scope.txt "$TARGET/big.txt" 2>/dev/nul
 assert_doc "scope-file entries and paths all in another repository anchor the report there" "$out" \
   "d['root']['path']=='$target_top' and sorted(m['file'] for m in d['measures'])==['big.txt', 'small.txt']"
 
-grep -q 'audit-size.sh \[--json\]' < <(bash "$SCRIPT" --help 2>&1)
+help="$(bash "$SCRIPT" --help 2>&1)"
+grep -q 'audit-size.sh \[--json\]' <<<"$help"
 assert_eq "--help prints usage" 0 "$?"
-grep -q 'audit-size.sh \[--json\].* \[--check\] ' < <(bash "$SCRIPT" --help 2>&1)
+grep -q 'audit-size.sh \[--json\].* \[--check\] ' <<<"$help"
 assert_eq "--help lists --check on the usage line" 0 "$?"
-assert_contains "--help states the --check exit codes" "$(bash "$SCRIPT" --help 2>&1)" \
+assert_contains "--help states the --check exit codes" "$help" \
   "Under \`--check\`, 1 means a changed file failed the rule, and 2"
 
 for name in python3 python py; do
   printf '#!/usr/bin/env bash\nexit 1\n' >"$NO_PYTHON/$name"
   chmod +x "$NO_PYTHON/$name"
 done
-floor="$(sed -n 's/^MIN_PYTHON = (\([0-9]*\), \([0-9]*\)).*/\1.\2/p' "$PLUGIN_ROOT/scripts/report.py")"
 err="$(PATH="$NO_PYTHON:$PATH" bash "$SCRIPT" --all "$SOURCES" 2>&1 >/dev/null)"
 rc=$?
 assert_eq "no Python exits 2" 2 "$rc"
 assert_eq "no Python prints the prerequisite line" \
-  "audit-size.sh: Python ${floor}+ not found (tried python3, python, py -3); it is a required prerequisite" "$err"
+  "audit-size.sh: Python 3.10+ (3.12+ on Windows) not found (tried python3, python, py -3): install it from https://www.python.org/downloads/ and run again" "$err"
 
 provenance="$("$PY" -c '
 import json, sys

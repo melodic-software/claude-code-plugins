@@ -1,5 +1,4 @@
 #!/bin/sh
-# shellcheck shell=sh
 src=$0
 while :; do
   case "$src" in

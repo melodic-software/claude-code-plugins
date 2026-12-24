@@ -101,7 +101,11 @@ echo "Kindle_Key_Finder zip (pinned direct URL; the article that linked it was r
 KKF_HTTP=$(http_status "${PINNED_KKF_URL}")
 case "${KKF_HTTP}" in
   200) ok "${PINNED_KKF_URL} → HTTP 200 (${PINNED_KKF_FILENAME} still served)" ;;
-  403 | 404)
+  403)
+    unreachable "${PINNED_KKF_URL} → HTTP 403 (request refused; the zip may still be served)"
+    note "Open the URL in a browser to see whether the zip still downloads"
+    ;;
+  404)
     stale "${PINNED_KKF_URL} → HTTP ${KKF_HTTP} (revoked or rolled forward)"
     note "Find the new build's zip URL by hand (look for a replacement article via ${TUTORIAL_SITEMAP_URL}), then re-pin reference/versions.md + recompute SHA256"
     ;;
@@ -115,6 +119,7 @@ ART_HTTP=$(http_status "${PINNED_TUTORIAL_URL}")
 case "${ART_HTTP}" in
   200) note "${PINNED_TUTORIAL_URL} → HTTP 200 (slug resolves again; read it and re-verify the key claims in reference/sources.md)" ;;
   000) unreachable "${PINNED_TUTORIAL_URL} → no response" ;;
+  403) unreachable "${PINNED_TUTORIAL_URL} → HTTP 403 (request refused; open it in a browser)" ;;
   *)
     stale "${PINNED_TUTORIAL_URL} → HTTP ${ART_HTTP} (article removed upstream)"
     note "Look for a replacement article via ${TUTORIAL_SITEMAP_URL}, update reference/sources.md"

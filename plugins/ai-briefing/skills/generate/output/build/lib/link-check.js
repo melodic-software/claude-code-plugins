@@ -20,9 +20,7 @@ function decodeHtmlEntities(value) {
   return value.replace(HTML_ENTITY_RE, (match, named, dec, hex) => {
     if (named) return NAMED_ENTITIES[named.toLowerCase()];
     const codePoint = dec ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16);
-    if (!Number.isInteger(codePoint) || codePoint < 0 || codePoint > 0x10ffff) {
-      return match;
-    }
+    if (codePoint > 0x10ffff) return match;
     return String.fromCodePoint(codePoint);
   });
 }
@@ -105,7 +103,6 @@ export async function checkUrlReachability(urls, options = {}) {
   async function worker() {
     while (cursor < queue.length) {
       const url = queue[cursor++];
-      // biome-ignore lint/performance/noAwaitInLoops: bounded worker pool drains queue sequentially per slot
       results.push(await checkSingleLink(url, opts));
     }
   }

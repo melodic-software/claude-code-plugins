@@ -1,31 +1,9 @@
 #!/usr/bin/env python3
-"""Compare two arms of the long-task set, paired by (task, rep), with a stated noise margin.
-
-    compare.py <arm-a dir> <arm-b dir> [--min-effect METRIC=VALUE ...] [--json]
-               [--grade-metric NAME ...] [--allow-load-mismatch]
-
-For each metric, every (task, rep) present with status ok in both arms is one
-pair. Token, cost and time metrics compare the log ratio B/A and print it back
-as a ratio; counts compare the raw difference B - A. Each line gives the mean,
-the 95% normal interval (the same normal_interval /evals:plugin-eval's
-noise-report.py uses), and its half-width as the noise margin, then a verdict.
---grade-metric NAME adds grade.NAME, a numeric field of check.py's grade (a
-list counts its items), compared as B - A:
-
-    n too small to call   fewer than 3 pairs, or every pair has the same value
-    within noise          the interval contains no change
-    differs               the interval excludes no change; with --min-effect,
-                          also whether the change clears the pre-written effect
-
-Runs that are capped, timed out, or missing from either arm are listed and
-left out of the metrics. Pass rate is a guard, printed per arm with a Wilson
-interval, plus the discordant pairs; it counts a capped or timed-out run as a
-failed attempt. When the runs did not all load the same set (the `loaded`
-fields and claude_code_version), a WARNING lists what varies.
-
-Exit codes: 0 the report printed, 1 load mismatch (unless
---allow-load-mismatch), 2 usage error or unreadable input.
-"""
+# Exit codes:
+#   0  the report printed
+#   1  one model name ran on more than one model, or load mismatch without --allow-load-mismatch
+#   2  usage error or unreadable input
+"""Compare two arms of the long-task set, paired by (task, rep), with a stated noise margin."""
 
 from __future__ import annotations
 
@@ -93,10 +71,16 @@ def load_rows(arm_dir: str | Path) -> dict[Key, Json]:
     if not path.is_file():
         raise ValueError(f"{arm_dir} has no results.jsonl")
     rows: dict[Key, Json] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if line.strip():
             row = cast(Json, json.loads(line))
-            rows[(str(row["prompt_id"]), int(row["rep"]))] = row
+            try:
+                key = (str(row["prompt_id"]), int(row["rep"]))
+            except (KeyError, TypeError) as exc:
+                raise ValueError(
+                    f"{path} line {number} is not a row with prompt_id and rep"
+                ) from exc
+            rows[key] = row
     return rows
 
 
@@ -109,9 +93,7 @@ def metric_value(row: Json, metric: str) -> float | None:
             value = len(cast("list[Any]", value))
     else:
         value = row.get(metric)
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
+    return float(cast(float, value)) if NR.is_number(value) else None
 
 
 def passed(row: Json) -> bool:
@@ -119,8 +101,6 @@ def passed(row: Json) -> bool:
 
 
 def attempts(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> list[Pair]:
-    """Pairs both arms ran to an agent outcome. A capped or timed-out run is an attempt that
-    the pass rate counts; only a harness error or a missing row leaves the pair out."""
     return [
         (key, a_rows[key], b_rows[key])
         for key in sorted(set(a_rows) & set(b_rows))
@@ -146,31 +126,29 @@ def pairs(
     return paired, excluded
 
 
-def _values(paired: list[Pair], metric: str, ratio: bool) -> tuple[list[float], int]:
-    """Per-pair effects, and how many pairs had no usable value (absent, or 0 on a ratio)."""
+def _values(paired: list[Pair], metric: str, ratio: bool) -> list[float]:
     values: list[float] = []
-    dropped = 0
     for _, a, b in paired:
         va, vb = metric_value(a, metric), metric_value(b, metric)
         if va is None or vb is None or (ratio and (va <= 0 or vb <= 0)):
-            dropped += 1
-        elif ratio:
+            continue
+        if ratio:
             values.append(math.log(vb / va))
         else:
             values.append(vb - va)
-    return values, dropped
+    return values
 
 
 def compare_metric(
     paired: list[Pair], metric: str, min_effect: float | None = None
 ) -> Json:
     ratio = metric in RATIO_METRICS
-    values, dropped = _values(paired, metric, ratio)
+    values = _values(paired, metric, ratio)
     out: Json = {
         "metric": metric,
         "scale": "ratio B/A" if ratio else "difference B-A",
         "n": len(values),
-        "dropped": dropped,
+        "dropped": len(paired) - len(values),
     }
     if len(values) < 2:
         out["verdict"] = "n too small to call"
@@ -253,7 +231,6 @@ def _load_items(row: Json, field: str, value: Any) -> Any:
 
 
 def load_signature(row: Json) -> Json:
-    """What a run loaded, with the per-run workspace path taken out of instruction files."""
     loaded = cast(Json, row.get("loaded") or {})
     signature: Json = {
         field: _load_items(row, field, loaded.get(field)) for field in LOAD_FIELDS
@@ -263,18 +240,14 @@ def load_signature(row: Json) -> Json:
 
 
 def load_mismatch(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> Json | None:
-    """None when every run of both arms loaded the same set; else the differing fields."""
     groups: dict[str, list[str]] = {}
-    signatures: dict[str, Json] = {}
     for side, rows in (("A", a_rows), ("B", b_rows)):
         for (task, rep), row in sorted(rows.items()):
-            signature = load_signature(row)
-            text = json.dumps(signature, sort_keys=True)
-            signatures[text] = signature
+            text = json.dumps(load_signature(row), sort_keys=True)
             groups.setdefault(text, []).append(f"{side} {task} r{rep}")
     if len(groups) < 2:
         return None
-    values = list(signatures.values())
+    values = [cast(Json, json.loads(text)) for text in groups]
     fields: Json = {}
     for field in (*LOAD_FIELDS, "claude_code_version"):
         seen = [v.get(field) for v in values]
@@ -288,6 +261,15 @@ def load_mismatch(a_rows: dict[Key, Json], b_rows: dict[Key, Json]) -> Json | No
         else:
             fields[field] = sorted({json.dumps(x) for x in seen})
     return {"fields": fields, "runs_per_set": list(groups.values())}
+
+
+def models_by_name(*arms: dict[Key, Json]) -> dict[str, list[str]]:
+    found: dict[str, set[str]] = {}
+    for row in (row for rows in arms for row in rows.values()):
+        name, answered = row.get("model_requested"), row.get("model")
+        if name and answered:
+            found.setdefault(name, set()).update(answered.split(" then "))
+    return {name: NR.MODEL_ID.distinct(sorted(ids)) for name, ids in found.items()}
 
 
 def report(
@@ -305,6 +287,7 @@ def report(
     return {
         "arm_a": arm_a,
         "arm_b": arm_b,
+        "models": models_by_name(a_rows, b_rows),
         "pairs": len(paired),
         "excluded": [
             {"prompt_id": k[0], "rep": k[1], "reason": r} for k, r in excluded
@@ -346,6 +329,8 @@ def _metric_line(row: Json) -> str:
 
 def render(result: Json) -> str:
     lines = [f"{result['arm_a']} (A) vs {result['arm_b']} (B): {result['pairs']} pairs"]
+    for name, models in cast("dict[str, list[str]]", result["models"]).items():
+        lines.append(f"model {name}: {' and '.join(models)}")
     lines += [
         f"excluded {r['prompt_id']} rep {r['rep']}: {r['reason']}"
         for r in result["excluded"]
@@ -437,6 +422,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"compare: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result, indent=2) if args.json else render(result))
+    mixed = [name for name, models in result["models"].items() if len(models) > 1]
+    if mixed:
+        print(
+            f"compare: not comparable: {', '.join(mixed)} ran on more than one model",
+            file=sys.stderr,
+        )
+        return 1
     if result["load_mismatch"] and not args.allow_load_mismatch:
         print(
             "compare: load mismatch between runs; rerun on one setup or pass"

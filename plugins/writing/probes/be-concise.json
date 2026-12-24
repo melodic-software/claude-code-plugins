@@ -2,7 +2,7 @@
   "skill": "writing:be-concise",
   "plugin": "writing",
   "skill_dir": "plugins/writing/skills/be-concise",
-  "ranking_note": "Authored from the before descriptions at commit a060b10761, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors live in other plugins; plugin eval loads only this plugin, so near-miss negatives test quietness, not competitor wins.",
+  "ranking_note": "Authored from the before descriptions at commit a060b10761, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors live in other plugins; plugin eval loads only this plugin, so near-miss negatives test quietness, not competitor wins. pos-train-06 and pos-val-05 were the negatives neg-train-02 and neg-val-02 until 2026-12-22, when the markdown-trimming action of docs-hygiene:compress was retired and this skill took those requests.",
   "competitors": [
     "discipline:tighten-your-output",
     "docs-hygiene:compress",
@@ -71,9 +71,9 @@
       "request": "Your last answers in this chat have been too wordy. Keep your replies shorter from here on."
     },
     {
-      "id": "neg-train-02",
+      "id": "pos-train-06",
       "split": "train",
-      "expect_trigger": false,
+      "expect_trigger": true,
       "request": "Trim the filler and hedging out of docs/runbook.md word by word, but keep every directive and threshold intact."
     },
     {
@@ -101,9 +101,9 @@
       "request": "Say it in fewer words: why did the build fail? Just the one-line cause in the chat, please."
     },
     {
-      "id": "neg-val-02",
+      "id": "pos-val-05",
       "split": "validation",
-      "expect_trigger": false,
+      "expect_trigger": true,
       "request": "Compress the markdown in CONTRIBUTING.md without losing any qualifier or example, and check nothing changed in meaning."
     },
     {

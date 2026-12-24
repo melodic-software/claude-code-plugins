@@ -3,6 +3,43 @@
 All notable changes to the `external-agents` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.25] - 2026-12-24
+
+### Changed
+
+- An unknown command always prints the usage error, and a diff-file review whose `git diff` fails is reported as failed.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.8.24] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.8.23] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- `external-agents update` now checks the latest release and the docs index at the same time, and the runner shares its JSON, exit-code and state-file helpers; output and exit codes are the same as before.
+
+### Fixed
+
+- The README says which commands `/multi-agent:route` calls: `external-agents models` and, through its `delegate` script, `external-agents run`.
+
+- The routing refresh in `/external-agents:codex` and `/external-agents:antigravity` says that a page it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [0.8.22] - 2026-12-23
 
 ### Fixed

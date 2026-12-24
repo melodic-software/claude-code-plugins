@@ -18,7 +18,7 @@ or lose the work under test.
 | `ratio.py` | Paired ratio, suppressed under concurrency. |
 | `differential.py` | Pre-change versus post-change behavior over an argv matrix: byte-identical stdout and exit code, with any stderr difference disclosed as outside that bar. |
 | `discriminate.py` | Does this check actually fail without the fix. |
-| `ratchet.py` | Checked-in counter ceilings: `check` fails when a counter rises above its ceiling, `propose-tighten` lowers a ceiling only with `--write`, and `add` records a counter only when its runs agree (two by default, set with `--runs N` on `add` and `propose-tighten`). |
+| `ratchet.py` | Checked-in counter ceilings: `check` fails when a counter rises above its ceiling and, with `--base-ref <ref>`, when the file allows more than at the merge base without a new entry in its `reasons`, and when a goal puts a rule at warn with no end date, `propose-tighten` lowers a ceiling only with `--write`, and `add` records a counter only when its runs agree (two by default, set with `--runs N` on `add` and `propose-tighten`). |
 
 Every script carries a co-located `<stem>.test.sh`. Run one with `bash <stem>.test.sh`.
 

@@ -1,38 +1,5 @@
 #!/usr/bin/env python3
-"""Skill-visibility audit: can the model see each skill, and if not, why.
-
-Claude Code budgets the model-visible skill listing at a fraction of the context
-window and, on overflow, drops descriptions starting with the skills you invoke
-least. A skill at zero usage loses its description, loses the keywords a request
-would match against, and stays at zero. This engine separates skills suppressed
-by that loop from skills genuinely not wanted -- and, above all, from skills it
-simply cannot see.
-
-The third category is the point. A usage store that is younger than the window
-being asked about cannot distinguish "never invoked" from "never observed", and
-reporting the second as the first libels most of a fleet on a fresh install.
-Every verdict here is therefore gated by the horizon of the source backing it,
-and a claim the data cannot support is withheld with its reason rather than
-guessed.
-
-`classify` is pure: it takes the fleet, the events, the config, an injected
-clock, and per-source horizons, and returns a model. Nothing inside reads the
-wall clock, the filesystem, or the environment -- which is what makes the
-failure modes above testable at all.
-
-Three independent fields per skill: `reachability` (can the model select it),
-`observation` (what was actually recorded, horizon-qualified), and `starvation`
-(is it losing the description-budget contest). They are kept orthogonal because
-collapsing them produces the libel above -- "cannot be selected" and "has not
-been seen" demand opposite actions.
-
-Run it live (the default) and it collects from the installation: the fleet and
-its frontmatter by walking a plugins root, the native counters from
-`~/.claude.json`, and the skill events `skill-events.sh` printed when supplied. Each
-source is optional -- a missing one narrows the reported tier rather than
-failing the run. `--fixture` replays a prepared bundle instead, for tests and
-reproductions.
-"""
+"""Skill-visibility audit: can the model see each skill, and if not, why."""
 
 from __future__ import annotations
 
@@ -43,18 +10,20 @@ import re
 import shutil
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-_LIB_DIR = Path(__file__).resolve().parents[3] / "lib"
-if str(_LIB_DIR) not in sys.path:
+from claude_state_file import state_file
+from hidden_causes import HIDDEN_INTROS, HIDDEN_REMEDIES
+
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import transcript_sources  # noqa: E402  (path set above; plugin-bundled module)
+import transcript_sources
 
 MIN_PYTHON = (3, 11)
 
@@ -127,19 +96,6 @@ def listing_score(count: int, last_used: datetime | None, clock: datetime) -> fl
 def resolve_event_keys(
     denominator: list[dict], events: list[dict]
 ) -> tuple[dict[str, list[dict]], list[tuple[str, list[str]]]]:
-    """Group events by the qualified skill they belong to.
-
-    The stores record a skill's usage under either its qualified `<plugin>:<leaf>`
-    name or its bare leaf, and the two land as separate rows. This machine holds
-    both `babysit-prs` and `source-control:babysit-prs`. Looking events up by
-    qualified name alone silently discarded every bare-key row, which is a
-    reported count that is simply too low with nothing saying so.
-
-    A bare key is attributed only when exactly one skill in the fleet carries
-    that leaf. Piling an ambiguous leaf onto one plugin would invent usage, the
-    same failure the `custom_skill` redaction guard exists to prevent, so an
-    ambiguous key is returned for the withheld section instead of being spent.
-    """
     qualified = {entry["qualified_name"] for entry in denominator}
     leaf_owners: dict[str, list[str]] = defaultdict(list)
     for entry in denominator:
@@ -268,7 +224,6 @@ DOUBLE_QUOTED_ESCAPES = {'"': '"', "\\": "\\", "n": "\n", "t": "\t", "/": "/"}
 
 
 def _fold_lines(lines: list[str], separator: str) -> str:
-    """Join scalar lines the way YAML does: a blank line is a kept newline."""
     text = ""
     pending = 0
     for line in lines:
@@ -286,13 +241,6 @@ FRONTMATTER_TRUE = frozenset({"true", "yes", "on", "1"})
 
 
 def _yaml_scalar(value: str, continuation: list[str]) -> str:
-    """One scalar value as YAML loads it, for the forms skill files use.
-
-    Block scalars (`>`, `|`, any chomping), quoted scalars with their
-    escapes, and plain scalars continued on indented lines. The listing is
-    charged for the loaded text, so measuring the raw source (`>-`, or each
-    `\\"` as two characters) misstates what a description costs.
-    """
     block = BLOCK_SCALAR.match(value)
     if block:
         indents = [len(ln) - len(ln.lstrip()) for ln in continuation if ln.strip()]
@@ -316,16 +264,6 @@ def _yaml_scalar(value: str, continuation: list[str]) -> str:
 
 
 def parse_frontmatter(text: str) -> dict:
-    """Minimal YAML-frontmatter read for the fields reachability needs.
-
-    Deliberately not a YAML parser: this reads five scalar keys out of a fenced
-    block, and anything it cannot parse is reported as `_malformed` rather than
-    guessed. A real parser would be a third-party dependency the sibling engines
-    do not take, and a wrong-but-confident parse is worse here than an honest
-    "cannot tell" -- `misconfigured` is a fix-me, not a delete-me. Scalar
-    values are read in the forms `_yaml_scalar` names, so a description is
-    measured at the length the listing charges for it.
-    """
     if not text.startswith("---"):
         return {"_malformed": True}
     end = text.find("\n---", 3)
@@ -387,7 +325,6 @@ def parse_command_frontmatter(text: str) -> dict:
 
 
 def _norm_path(path: Path) -> Path:
-    """Lexically normalize `..` and `.` segments without resolving symlinks."""
     parts: list[str] = []
     anchor = path.anchor
     for part in path.parts[1:] if anchor else path.parts:
@@ -427,20 +364,6 @@ def collect_fleet_at(
     plugin_enabled_evidence: str = ENABLEMENT_NOT_ASSESSED,
     plugin_key: str | None = None,
 ) -> list[dict]:
-    """Walk ONE plugin directory into denominator entries.
-
-    Separate from `collect_fleet` because the installed manifest resolves each
-    plugin to its own root: the installs are scattered across versioned cache
-    paths rather than sitting side by side under a single parent, so there is
-    no one directory to walk for a real installation.
-
-    `plugin_enabled` and `plugin_enabled_evidence` are the caller's answer to
-    "does this plugin load", resolved from `enabledPlugins` by
-    `collect_installed`. The defaults are the checkout answer: not assessed,
-    because the filesystem alone cannot say, and guessing would libel a
-    disabled plugin's skills as reachable. `plugin_key` is the
-    `plugin@marketplace` id an install carries, so a remedy can name it.
-    """
     entries: list[dict] = []
     for kind, leaf, path, frontmatter in _plugin_listing_files(plugin_root):
         entries.append(
@@ -460,8 +383,7 @@ def collect_fleet_at(
 
 def _read_text(path: str) -> str | None:
     try:
-        with Path(path).open(encoding="utf-8") as handle:
-            return handle.read()
+        return Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
 
@@ -472,12 +394,6 @@ def _read_frontmatter(path: str, parse=parse_frontmatter) -> dict:
 
 
 def _plugin_listing_files(plugin_root: str) -> list[tuple[str, str, str, dict]]:
-    """Every file a plugin contributes to the skill listing, as (kind, leaf,
-    path, frontmatter).
-
-    The listing names a plugin's `commands/*.md` and its `workflows/*.js`
-    beside its skills, each charged like a skill, so all three are counted.
-    """
     found: list[tuple[str, str, str, dict]] = []
     root = Path(plugin_root)
     skills_dir = root / "skills"
@@ -516,15 +432,6 @@ SKILL_OVERRIDE_VALUES = ("on", "name-only", "user-invocable-only", "off")
 def collect_local_skills(
     skills_dir: str, source: str, overrides: Mapping[str, str]
 ) -> list[dict]:
-    """User (`~/.claude/skills`) or project (`.claude/skills`) skills.
-
-    Listed beside plugin skills and charged the same way, but governed by
-    `skillOverrides` rather than `enabledPlugins`; the entry carries its
-    override so eligibility and reachability can apply it. Subfolders without
-    a `SKILL.md` (such as the claude.ai `synced` tree) are not walked. A user
-    or project skill is listed under its frontmatter `name` when it sets one,
-    else under its folder name.
-    """
     entries: list[dict] = []
     root = Path(skills_dir)
     if not root.is_dir():
@@ -559,13 +466,6 @@ def collect_local_skills(
 
 
 def _project_skill_dirs(project: str) -> list[str]:
-    """Every `.claude/skills` loaded at startup, the repository root's first.
-
-    Claude Code loads project skills from the starting directory and each
-    parent up to the repository root. Skills under directories below the
-    starting one load only once the session works there, so no static walk
-    can count them.
-    """
     chain: list[Path] = []
     current = _abs_path(project)
     while True:
@@ -616,11 +516,18 @@ def collect_user_and_project_skills(
 SYNCED_PREFIX = "anthropic-skills:"
 
 
-def synced_skills_folder(config_root: str, claude_json_path: str) -> str | None:
+def _load_json(path: Path) -> dict[str, object]:
     try:
-        with Path(claude_json_path).open(encoding="utf-8") as handle:
-            account = (json.load(handle) or {}).get("oauthAccount") or {}
-    except (OSError, ValueError, AttributeError):
+        with path.open(encoding="utf-8") as handle:
+            blob = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return blob if isinstance(blob, dict) else {}
+
+
+def synced_skills_folder(config_root: str, claude_json_path: str) -> str | None:
+    account = _load_json(Path(claude_json_path)).get("oauthAccount")
+    if not isinstance(account, dict):
         return None
     org, user = account.get("organizationUuid"), account.get("accountUuid")
     if not (isinstance(org, str) and isinstance(user, str) and org and user):
@@ -631,19 +538,12 @@ def synced_skills_folder(config_root: str, claude_json_path: str) -> str | None:
 def collect_synced_skills(
     config_root: str, claude_json_path: str, overrides: Mapping[str, str]
 ) -> list[dict]:
-    """The signed-in account's claude.ai-synced skills.
+    return _synced_entries(
+        synced_skills_folder(config_root, claude_json_path), overrides
+    )
 
-    They sync under `<config>/skills/synced/<organizationUuid>_<accountUuid>/`,
-    one folder per account that has signed in, and list as
-    `anthropic-skills:<name>`; only the folder of the account in
-    `~/.claude.json` (`oauthAccount`) is the one loaded. Verified against
-    Claude Code 2.1.289 (the `anthropic-skills:` prefix in the shipped binary,
-    the folder of the signed-in account matching the nine synced entries a
-    session listed); recheck when a release note names synced skills. With no
-    signed-in account readable, nothing is enumerated and a capture is the
-    only way to count them.
-    """
-    folder = synced_skills_folder(config_root, claude_json_path)
+
+def _synced_entries(folder: str | None, overrides: Mapping[str, str]) -> list[dict]:
     if folder is None:
         return []
     entries = collect_local_skills(folder, "synced", {})
@@ -731,14 +631,6 @@ def _scope_version(install: dict) -> dict:
 
 
 def _install_applies(entry: dict, current_project: str | None) -> bool:
-    """Can this install record load for the project being audited?
-
-    `user` scope always applies. `project` and `local` records carry the
-    `projectPath` they belong to and load ONLY there -- a project-scope record
-    for a different repository is real state, but it cannot load here, so
-    counting its skills would inflate the denominator with a fleet the model
-    can never see.
-    """
     scope = entry.get("scope", "")
     if scope not in ("project", "local"):
         return True
@@ -750,14 +642,6 @@ def _install_applies(entry: dict, current_project: str | None) -> bool:
 
 
 def _catalog_source(marketplace_entry: dict, plugin: str) -> str:
-    """Where a directory-source marketplace declares this plugin lives.
-
-    The catalog (`.claude-plugin/marketplace.json`) gives each plugin a
-    `source` path relative to the marketplace root. `plugins/<name>` is the
-    common layout but not a rule -- an entry may declare `.` or any other
-    directory -- so the declared value wins and the conventional layout is
-    only the fallback for a catalog that could not be read.
-    """
     for row in marketplace_entry.get("_catalog") or []:
         if isinstance(row, dict) and row.get("name") == plugin:
             source = row.get("source")
@@ -770,41 +654,6 @@ def _catalog_source(marketplace_entry: dict, plugin: str) -> str:
 def resolve_installed(
     manifest: dict, marketplaces: dict, current_project: str | None = None
 ) -> dict:
-    """Resolve an installed-plugin manifest into ONE entry per plugin identity.
-
-    Pure: takes the two parsed JSON blobs, touches no filesystem, so the
-    resolution rules are testable without a populated install.
-
-    The manifest lists one entry per (plugin, scope), NOT one per plugin. On
-    the machine this was written against, 67 plugins carried 134 entries -- a
-    `project` and a `user` install of the same marketplace, bound to the same
-    projectPath. Summing them would double the fleet, and because the fleet is
-    the denominator the listing budget is measured against, a doubled fleet
-    roughly doubles the reported overflow. That is the same class of error the
-    usage sources already guard against by reconciling rather than summing.
-
-    Where the scopes disagree, the winner is the highest-precedence
-    APPLICABLE record per `SCOPE_PRECEDENCE` (`local > project > user`) -- not
-    the newest version, which is the wrong answer `scope-semantics.md` names
-    explicitly. Applicability matters first: `project` and `local` records
-    load only in the `projectPath` they name, so a record owned by another
-    project is dropped into `not_applicable` rather than counted. Getting
-    either wrong moves real numbers -- measured on that same install, 7
-    plugins carried DIFFERENT skill sets between scopes and 19 skills carried
-    different `description` text.
-
-    Returns one row per plugin plus two report lists: `superseded` (the
-    outranked records, so a pin losing to a higher scope stays visible) and
-    `not_applicable` (records belonging to another project). Nothing is
-    withheld or hedged -- the rule decides.
-
-    A marketplace whose source is a local `directory` is the exception to
-    where the code comes from: it loads that CHECKOUT rather than either
-    cached `installPath`, verified by a skill executing out of the marketplace
-    directory. Its root comes from the catalog's declared `source`, its scope
-    reports as `marketplace-directory`, and it emits no `superseded` pair --
-    naming two cached versions when neither is running would mislead.
-    """
     resolved: list[dict] = []
     superseded: list[dict] = []
     not_applicable: list[dict] = []
@@ -880,26 +729,7 @@ def collect_installed(
     current_project: str | None,
     enabled_plugins: dict,
 ) -> tuple[list[dict], dict]:
-    """Read the installed manifest + marketplace registry into a denominator.
-
-    Returns the denominator entries and the resolution report, so the caller
-    can surface superseded and inapplicable records rather than absorbing them.
-
-    `enabled_plugins` is `merge_enabled_plugins` over the settings layers; it
-    decides `plugin_enabled` per `plugin@marketplace` key. It is required:
-    a key no scope names resolves to not enabled, so a caller that skipped
-    the settings read would report every plugin off.
-    """
-
-    def _load_json(path: Path) -> dict:
-        try:
-            with path.open(encoding="utf-8") as handle:
-                blob = json.load(handle)
-        except (OSError, ValueError):
-            return {}
-        return blob if isinstance(blob, dict) else {}
-
-    def _load(name: str) -> dict:
+    def _load(name: str) -> dict[str, object]:
         return _load_json(Path(plugins_dir) / name)
 
     marketplaces = _load("known_marketplaces.json")
@@ -907,7 +737,7 @@ def collect_installed(
         if not isinstance(entry, dict):
             continue
         location = entry.get("installLocation")
-        if location:
+        if isinstance(location, str) and location:
             catalog = _load_json(Path(location) / ".claude-plugin" / "marketplace.json")
             plugins = catalog.get("plugins")
             entry["_catalog"] = plugins if isinstance(plugins, list) else []
@@ -926,15 +756,13 @@ def collect_installed(
 
 
 def collect_native(claude_json_path: str) -> tuple[list[dict], datetime | None]:
-    try:
-        with Path(claude_json_path).open(encoding="utf-8") as handle:
-            blob = json.load(handle)
-    except (OSError, ValueError):
-        return [], None
+    blob = _load_json(Path(claude_json_path))
     first_start = blob.get("firstStartTime")
-    if not first_start:
+    if not isinstance(first_start, str) or not first_start:
         return [], None
-    return parse_native(blob.get("skillUsage") or {}, _parse_ts(first_start))
+    recorded = blob.get("skillUsage")
+    usage: dict[str, object] = recorded if isinstance(recorded, dict) else {}
+    return parse_native(usage, _parse_ts(first_start))
 
 
 _ENTRY_SUFFIX = re.compile(
@@ -1013,8 +841,8 @@ def parse_listing_capture(lines: list[str]) -> dict:
 def read_listing_capture(path: str) -> dict:
     """Read an operator-supplied transcript; never launches Claude Code."""
     try:
-        with Path(path).open(encoding="utf-8") as handle:
-            capture = parse_listing_capture(handle.read().splitlines())
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+        capture = parse_listing_capture(text.split("\n"))
     except OSError as exc:
         capture = {"status": "not-read", "reason": str(exc)}
     capture["path"] = path
@@ -1023,12 +851,8 @@ def read_listing_capture(path: str) -> dict:
 
 def collect_skill_events(path: str) -> dict[str, tuple[list[dict], datetime | None]]:
     if path == "-":
-        return parse_skill_events(sys.stdin.read().splitlines())
-    try:
-        with Path(path).open(encoding="utf-8") as handle:
-            return parse_skill_events(handle.read().splitlines())
-    except OSError:
-        return parse_skill_events([])
+        return parse_skill_events(sys.stdin.read().split("\n"))
+    return parse_skill_events((_read_text(path) or "").split("\n"))
 
 
 COMPONENT = "audit-skill-visibility"
@@ -1037,19 +861,6 @@ SAFE_KEY_SEGMENT = re.compile(r"[a-z0-9][a-z0-9._-]*")
 
 
 def report_path(data_root: str, state_key: str, stamp: str) -> str:
-    """Where one run's JSON lands, per the plugin-data-report-keying convention.
-
-    ``<data_root>/<component>/<state-key>/<stamp>.json`` -- one file per RUN,
-    never a rolling ``latest.json``. ``${CLAUDE_PLUGIN_DATA}`` alone carries no
-    project, worktree, or session segment, so a fixed filename there is one file
-    per MACHINE: every repo overwrites the last, and a read-back can serve one
-    project's findings as another's.
-
-    Both inputs are required rather than defaulted. In a skill-spawned
-    subprocess ``CLAUDE_PLUGIN_DATA`` was observed pointing at an *unrelated*
-    installed plugin's data directory, so an empty value must fail loudly here
-    rather than silently write somewhere surprising.
-    """
     if not data_root:
         raise ValueError(
             "data_root is required: CLAUDE_PLUGIN_DATA is not a dependable "
@@ -1076,73 +887,9 @@ def append_history(path: str, entry: dict) -> None:
         handle.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
-def read_churn(repo_root: str, rel_path: str, follow: bool = True) -> dict | None:
-    """Authoring churn for one file, from git history.
-
-    Two mechanics are deliberate, and both were verified defects during design:
-
-    - **`--follow`**, because a rename severs a path's history and this repo
-      demonstrably ports skills between plugins. Without it a ported skill
-      reports only the commits since its move.
-    - **committer date, never filesystem mtime.** In a fresh clone every file's
-      mtime is the checkout time, which would report the whole fleet as authored
-      today.
-
-    Returns ``None`` -- blank, not zero -- when the path has no history here. A
-    skill authored in another repo has no measurement; it has not been "touched
-    zero times".
-    """
-
-    args = ["git", "-C", repo_root, "log", "--format=%cI"]
-    if follow:
-        args.append("--follow")
-    args += ["--", rel_path]
-    try:
-        result = subprocess.run(  # noqa: S603 - fixed git log argv
-            args, capture_output=True, text=True, check=False, timeout=15
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if result.returncode != 0:
-        return None
-    dates = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    if not dates:
-        return None
-    return {"commits": len(dates), "authored_at": dates[0]}
-
-
 @dataclass(frozen=True)
 class ListingConfig:
-    """Inputs to the skill-listing budget, all documented.
-
-    The budget is computed in CHARACTERS, not tokens:
-    `floor(window * bytes_per_token * fraction)`, minimum 1.
-
-    Four-part record for the documented defaults (0.01 fraction, 1536 per-entry
-    cap, 3-char joiner): basis
-    https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction,
-    https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars
-    and https://code.claude.com/docs/en/skills#frontmatter-reference; verified
-    2026-11-04. Recheck trigger: any of these moving a default re-derives the
-    matching field here; each fleet audit re-runs this record.
-
-    Four-part record for the two per-model inputs: `bytes_per_token` is 4 or 3
-    BY MODEL in the product, and 200k is only the arithmetic's fallback when no
-    window reaches it; the live call passes the active model's window, which
-    is 1M for current models on the Anthropic API. Basis: the budget
-    arithmetic in the shipped binary, verified 2026-09-11 at Claude Code
-    2.1.263 (reference/listing-scorer.md), and
-    https://code.claude.com/docs/en/model-config for the window. Recheck
-    trigger: the settings page documenting either value, or the binary's
-    budget arithmetic changing shape.
-
-    The two per-model fields keep the binary's fallback and the 4-byte estimate
-    as defaults so a pinned single-row computation and a replayed fixture stay
-    expressible. An unpinned live run never reports either default as a
-    session claim: it computes every combination in `ListingAxes` and reports
-    a band.
-    """
-
+    # https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction
     context_window_tokens: int = 200_000
     budget_fraction: float = 0.01
     max_desc_chars: int = 1536
@@ -1153,14 +900,6 @@ class ListingConfig:
 
 
 def listing_budget_chars(cfg: ListingConfig) -> int:
-    """Budget in characters -- DERIVED, never a constant.
-
-    The familiar "8,000" is this formula at a 200k-token window and 4 bytes per
-    token; a 1M-token window gets 40,000 and a 3-byte model a quarter less.
-    Hardcoding 8,000 would be wrong for most current models, and hardcoding it
-    as a floor would be wrong too, because `SLASH_COMMAND_TOOL_CHAR_BUDGET`
-    overrides everything unconditionally.
-    """
     if cfg.env_char_budget is not None:
         return cfg.env_char_budget
     return max(
@@ -1183,13 +922,6 @@ FLAG_SCOPE_NOTE = (
 
 
 def _valid_listing_setting(key: str, value: object) -> bool:
-    """A value the product would actually use; anything else is left alone.
-
-    The product falls back to the default only for a null or missing key, so a
-    wrong-typed value there produces nonsense rather than the default. Treating
-    it as absent here, with a note, is the honest report: the audit cannot
-    reproduce nonsense the product itself would not budget with.
-    """
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False
     if key == "skillListingBudgetFraction":
@@ -1198,15 +930,6 @@ def _valid_listing_setting(key: str, value: object) -> bool:
 
 
 def merge_listing_settings(layers: list[dict]) -> dict:
-    """Per-key merge over settings layers given in ASCENDING precedence.
-
-    Each layer is `{"scope", "path", "status", "settings"}`; only a layer whose
-    `settings` is a dict contributes. Returns, per listing key, the winning
-    value and the provenance that supplied it: `settings:<path>` or `default`.
-    Pure, so the precedence rule is testable without a settings tree. A file
-    Claude Code rejects for a non-Boolean `enabledPlugins` value contributes
-    nothing (record at `merge_enabled_plugins`).
-    """
     merged = {
         key: {"value": None, "provenance": "default"} for key in LISTING_SETTINGS_KEYS
     }
@@ -1262,7 +985,7 @@ def _merge_enabled_layer(
     if status == "unreadable" and path:
         state["unreadable"].append((index, path))
         return
-    if status == "unread" or (status == "unreadable" and not path):
+    if status in ("unread", "unreadable"):
         scope = layer.get("scope")
         if scope and scope not in state["unread"]:
             state["unread"].append(scope)
@@ -1293,50 +1016,7 @@ def _merge_enabled_layer(
 
 
 def merge_enabled_plugins(layers: list[dict]) -> dict:
-    """Per-key merge of `enabledPlugins` over layers given in ASCENDING precedence.
-
-    The same walk as `merge_listing_settings`, over the same layer shape, for
-    one more key: the object mapping `plugin-name@marketplace-name` to a
-    Boolean. The product merges it per key across the sources that section
-    lists, highest precedence wins; this walk reads user < project < local <
-    flag < policy and leaves out the lowest source, a `--add-dir` directory's
-    settings, which only a running session sees and where only `true` acts.
-    Basis:
-    https://code.claude.com/docs/en/plugins/loading#find-where-a-plugin-is-enabled
-    for the merge and its precedence,
-    https://code.claude.com/docs/en/settings-reference#enabledplugins for the
-    shape, verified 2026-11-04; recheck trigger: either section changing the
-    shape or the stated precedence. A key absent from every scope means NOT
-    enabled; `enablement_for` carries that record.
-
-    Returns `plugins` (per key, the winning `value` and the `evidence` path
-    that supplied it), `unreadable` (settings FILES that exist but could not
-    be read or parsed), `unread` (scope names that carry no file to read: the
-    in-session flag scope always, and the managed scope when it could not be
-    enumerated), `ignored` (blocks left out, each naming the offending key)
-    and `rejected` (per key a rejected file named, the evidence for it). An
-    unreadable file could have set any key at its own precedence, so a key
-    whose winning value comes from below one resolves to `None` with the
-    unreadable file as evidence. An unread scope does not poison the merge,
-    as with the listing keys; it is named in the evidence of a key no scope
-    carries.
-
-    One non-Boolean value leaves out the file's whole block, Boolean siblings
-    included, and the other scopes still decide every key it named. Claim:
-    Claude Code rejects a settings file whose `enabledPlugins` holds any
-    non-Boolean value and reads its keys as if that file set none. Basis: a
-    fixture probe on Claude Code 2.1.280 with `CLAUDE_CONFIG_DIR` pointed at
-    a scratch directory: `claude plugin list --json` read `true` disabled
-    beside a `"yes"` (or `1`) in the same user file, a project file holding
-    one lost its `false` to the user file's `true`, and `claude doctor`
-    listed the value under "Invalid settings". The settings reference types
-    the key as an object of Booleans and says a value the schema rejects
-    skips the file (https://code.claude.com/docs/en/settings#fix-a-broken-settings-file),
-    without naming this key. Verified 2026-09-28. Recheck trigger: a release
-    that changes `claude plugin list`'s answer for a `true` beside a
-    non-Boolean value, or that doc section naming per-entry handling for
-    `enabledPlugins`.
-    """
+    # https://code.claude.com/docs/en/plugins/loading#find-where-a-plugin-is-enabled
     state: dict[str, Any] = {
         "plugins": {},
         "unreadable": [],
@@ -1366,7 +1046,7 @@ def merge_enabled_plugins(layers: list[dict]) -> dict:
 NEVER_ENABLED = "no enabledPlugins scope names this plugin"
 NEVER_ENABLED_PROVENANCE = (
     "observed: claude plugin list --json fixture probe, Claude Code 2.1.280; "
-    "the plugins reference's defaultEnabled states otherwise"
+    "documented at settings-reference#enabledplugins"
 )
 UNREAD_MARKER = "; scopes not read: "
 REJECTED_FILE = "named only in a settings file Claude Code rejects: "
@@ -1378,29 +1058,6 @@ SAFE_PLUGIN_KEY = re.compile(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+")
 
 
 def enablement_for(merged: dict, key: str) -> dict:
-    """The enablement answer for one `plugin@marketplace` key.
-
-    `merged` is `merge_enabled_plugins` output. A key it names is answered
-    from the scope that set it, or is `None` naming the unreadable file above
-    that scope. When any settings file was unreadable an absence is not
-    knowable, so the answer is `None` naming the file, never a guess.
-
-    A key absent from every readable scope is NOT enabled, whatever
-    `defaultEnabled` its marketplace entry or manifest carries. Claim: an
-    installed plugin loads only when an `enabledPlugins` scope sets it true.
-    Basis: a fixture probe of `claude plugin list --json` on Claude Code
-    2.1.280 reported disabled every installed plugin no scope named, including
-    one whose marketplace entry and one whose `plugin.json` set
-    `defaultEnabled: true`; the settings reference `#enabledplugins` agrees
-    for marketplace plugins, the plugins reference `#defaultenabled` states
-    the opposite. Verified
-    2026-09-23, re-measured 2026-09-28. Recheck trigger: a release that changes `claude plugin list`'s
-    `enabled` answer for an absent key, or either doc section changing. The
-    evidence names any scope that could not be read at all.
-
-    A key only a rejected file named is not enabled either, and its evidence
-    names that file and the non-Boolean value that got it rejected.
-    """
     row = merged["plugins"].get(key)
     if row is not None:
         return dict(row)
@@ -1473,15 +1130,6 @@ def managed_scope_lib_path() -> str:
 def enumerate_managed_scope(
     lib_path: str, bash: str = "bash", override: str | None = None
 ) -> dict:
-    """Ask the vendored `managed-scope.sh` where managed policy lives.
-
-    Never hand-rolls a managed path: the per-OS locations are the library's
-    to know, and a copy here would drift from it. A missing bash, a failing
-    source, a timeout, or output of the wrong shape all come back as
-    `status: "unreadable"` with the reason, so the settings merge can say the
-    policy scope was NOT read rather than reporting it absent.
-    """
-
     def _unreadable(reason: str) -> dict:
         return {"status": "unreadable", "lib": lib_path, "reason": reason}
 
@@ -1493,7 +1141,7 @@ def enumerate_managed_scope(
             return _unreadable(f"{bash} is not on PATH")
         bash = resolved
     try:
-        result = subprocess.run(  # noqa: S603 - resolved bash argv
+        result = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [bash, "-c", MANAGED_SCOPE_SHIM, "managed-scope", lib_path, override or ""],
             capture_output=True,
             text=True,
@@ -1528,14 +1176,6 @@ def enumerate_managed_scope(
 
 
 def settings_layers(project_root: str, config_root: str, managed: dict) -> list[dict]:
-    """Every settings scope, lowest precedence first, each read or explained.
-
-    `config_root` is the `~/.claude` tree (`CLAUDE_CONFIG_DIR` relocates it),
-    `project_root` the project whose `.claude/` holds the project and local
-    files, and `managed` the result of `enumerate_managed_scope`. The managed
-    drop-in directory is merged base file first and then every non-hidden
-    `*.json` in name order, later files winning, which is the documented order.
-    """
     config_dir = Path(config_root)
     project_dir = Path(project_root)
     layers = [
@@ -1594,14 +1234,6 @@ def _env_truthy(value: str | None) -> bool:
 
 
 def resolve_windows(pin: int | None, env: Mapping[str, str]) -> dict:
-    """Which context windows the budget is computed for, and why.
-
-    Returns `{"windows": (...), "basis": str, "env": [...]}`. `env` records
-    each variable consulted with its effect, so the report can state what was
-    honored, what was ignored, and why. A pin is the operator's own statement
-    about the session and outranks the process environment, which may not be
-    the session's.
-    """
     consulted: list[dict] = []
     max_tokens = env.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS")
     disable_compact = env.get("DISABLE_COMPACT")
@@ -1757,22 +1389,6 @@ def build_listing_inputs(
 
 
 def _eligibility(entry: dict) -> str:
-    """Which skills actually contend for description budget.
-
-    Three exempt classes, and two are easy to miss. A
-    `disable-model-invocation` skill keeps its description out of the model's
-    context entirely, so it spends none of the shared budget. Locally that is 59
-    of 213 skills -- counting them would inflate the overflow figure enough to
-    flip the headline verdict. A skill whose owning plugin resolves to
-    `plugin_enabled: False` is never loaded at all, so its description spends
-    nothing either. `exempt-hidden` covers both not-loading answers, `hidden`
-    and `not-enabled`; only a settled not-loading answer exempts, because
-    `None` (not assessed, or undetermined) keeps competing.
-    `skillOverrides` applies to non-plugin (user and project) skills only:
-    `off` drops the entry, `user-invocable-only` keeps it out of the model's
-    listing, and `name-only` lists the name and never competes for a
-    description (`exempt-name-only`).
-    """
     frontmatter = entry.get("frontmatter") or {}
     override = entry.get("skill_override")
     if entry.get("source") == "bundled":
@@ -1787,14 +1403,6 @@ def _eligibility(entry: dict) -> str:
 
 
 def _demand_chars(entry: dict, cfg: ListingConfig) -> int:
-    """Characters one skill contributes to the listing.
-
-    The harness inserts a literal " - " between `description` and `when_to_use`,
-    so a two-field entry costs three characters more than the concatenation.
-    `skill-quality/scripts/check-listing-budget.sh` models the same joiner as
-    `JOINER_CHARS=3`; the two implementations are deliberate duplicates (the
-    cross-plugin boundary bars importing) and must stay reconciled.
-    """
     return min(_description_chars(entry, cfg), cfg.max_desc_chars)
 
 
@@ -1814,16 +1422,12 @@ class ListingOptions(NamedTuple):
     aliases: dict[str, int] | None = None
 
 
-def _resolve_listing_options(
-    args: tuple[Any, ...], kwargs: dict[str, Any]
-) -> ListingOptions:
-    if args and isinstance(args[0], ListingOptions):
-        if len(args) > 1 or kwargs:
-            raise TypeError(
-                "ListingOptions cannot be combined with extra positional or keyword arguments"
-            )
-        return args[0]
-    return ListingOptions(*args, **kwargs)
+UNLISTED_ELIGIBILITY = ("exempt-user-only", "exempt-hidden")
+
+
+def _entry_chars(name: str, desc_chars: int, alias_chars: int) -> tuple[int, int]:
+    name_only = len(name) + 2 + alias_chars
+    return name_only, name_only + 2 + desc_chars
 
 
 def _tally_listing_denominator(
@@ -1842,11 +1446,10 @@ def _tally_listing_denominator(
         desc_chars = _demand_chars(entry, cfg)
         chars = desc_chars if eligibility == "competing" else 0
         demand += chars
-        if eligibility not in ("exempt-user-only", "exempt-hidden"):
+        if eligibility not in UNLISTED_ELIGIBILITY:
             listed += 1
             name = entry["qualified_name"]
-            name_only = len(name) + 2 + aliases.get(name, 0)
-            rendered = name_only + 2 + desc_chars
+            name_only, rendered = _entry_chars(name, desc_chars, aliases.get(name, 0))
             floor += rendered if eligibility == "exempt-bundled" else name_only
             full += name_only if eligibility == "exempt-name-only" else rendered
         rows.append(
@@ -1909,38 +1512,9 @@ def compute_listing(
     *args: Any,
     **kwargs: Any,
 ) -> dict:
-    """Budget arithmetic, split by confidence.
-
-    CERTAIN: whether the listing overflows and by how much -- the whole
-    rendered listing against the budget, the same comparison the product
-    makes. Every listed entry renders `- <name>: <description>` (name + 4 +
-    capped description) or, name-only, `- <name>` (name + 2), and entries are
-    joined by one newline each. Comparing the descriptions alone against the
-    budget left out every name, every `: ` and every newline, and on a fleet
-    of about 290 skills that hid an over-budget listing behind "fits".
-
-    `unenumerated` carries entries a captured listing showed that no disk walk
-    found (built-in, bundled and claude.ai-synced skills), each at its captured
-    rendered length. They are a fixed cost: the capture shows what they took,
-    and a captured name-only entry's description length is unknown, so the
-    total is a lower bound whenever one is present. `capture_stale` says the
-    capture also named entries this fleet no longer has, so it came from a
-    different fleet: an overflow that only its charges produce is then
-    `overflow-unconfirmed`, never `overflowing`. `aliases` maps a counted
-    skill to the ` (alias)` length its captured entry rendered after the name.
-
-    INFERENTIAL: which particular skills lose their descriptions. That ordering
-    comes from a scorer recovered from one build of the product (see
-    `listing_score`), so it is rendered as a ranked band and labeled, never as
-    an exact cutoff.
-
-    `scores` carries the mirrored scorer's output per qualified name. When it is
-    absent or empty the ordering has no usage signal behind it, and the returned
-    `score_basis` says so rather than letting the catalog-order tiebreaker pass
-    for a usage ranking.
-    """
-    opts = _resolve_listing_options(args, kwargs)
-    scores, unenumerated, capture_covers, capture_stale, aliases = opts
+    scores, unenumerated, capture_covers, capture_stale, aliases = ListingOptions(
+        *args, **kwargs
+    )
     budget = listing_budget_chars(cfg)
     rows, demand, floor, listed, full = _tally_listing_denominator(
         denominator, cfg, scores or {}, aliases or {}
@@ -2029,31 +1603,14 @@ def compute_listing_band(
     *args: Any,
     **kwargs: Any,
 ) -> dict:
-    """The listing budget over every window x bytes-per-token combination.
-
-    One combination (a pin on both axes, or the env override, which makes both
-    axes moot) returns the single-row shape `compute_listing` produces, so
-    consumers of that shape are unaffected. More than one returns the same
-    top-level keys with the per-row numbers nulled, `budget_basis: "band"`,
-    and the rows under `band`, each labeled and carrying its own numbers. No
-    row is named as this session's: that is the claim the band exists to
-    withhold.
-
-    Per skill, the fields that do not depend on the row (eligibility, demand,
-    score) are kept as they are. The verdict is kept when every row agrees and
-    is `band-dependent` otherwise, with the per-row verdicts under `by_band`;
-    the exposure rank and its confidence come from the most exposed row, since
-    a rank exists in any row that overflows and the ordering is the same in
-    all of them.
-    """
-    opts = _resolve_listing_options(args, kwargs)
     if cfg.env_char_budget is not None:
-        return compute_listing(denominator, cfg, opts)
+        return compute_listing(denominator, cfg, *args, **kwargs)
     rows = [
         compute_listing(
             denominator,
             replace(cfg, context_window_tokens=window, bytes_per_token=bpt),
-            opts,
+            *args,
+            **kwargs,
         )
         for window in axes.windows
         for bpt in axes.bytes_per_tokens
@@ -2151,12 +1708,6 @@ MISCONFIGURED_REMEDIES = {
 
 
 def _not_loaded(entry: dict, evidence: str) -> dict:
-    """Reachability of a skill whose owning plugin settles to not loading.
-
-    Three causes with different remedies: an `enabledPlugins` entry set the
-    plugin false (`hidden`), only a settings file Claude Code rejects names
-    it (`hidden`), or no scope names it at all (`not-enabled`).
-    """
     if evidence.startswith(REJECTED_FILE):
         return {
             "value": "hidden",
@@ -2203,6 +1754,7 @@ def reachability(entry: dict) -> dict:
     enabled = entry.get("plugin_enabled")
     enabled_evidence = entry.get("plugin_enabled_evidence")
     override = entry.get("skill_override")
+    assess_enablement = override is None and enabled is None
 
     if enabled is False:
         return _not_loaded(entry, enabled_evidence or "")
@@ -2233,37 +1785,7 @@ def reachability(entry: dict) -> dict:
             "provenance": "assembled-from-docs-and-binary, not an official list",
         }
 
-    if override is not None:
-        if override == "user-invocable-only" or frontmatter.get(
-            "disable_model_invocation"
-        ):
-            return {
-                "value": "user-only",
-                "causes": [
-                    "skill-override-user-invocable-only"
-                    if override == "user-invocable-only"
-                    else "disable-model-invocation"
-                ],
-                "remedy": "By design: the description is kept out of the model's context.",
-                "evidence": "skillOverrides"
-                if override == "user-invocable-only"
-                else "frontmatter",
-                "provenance": "documented",
-            }
-        return {
-            "value": "model-reachable",
-            "causes": ["skill-override-name-only"] if override == "name-only" else [],
-            "remedy": (
-                "`skillOverrides` lists this skill by name only, so its "
-                "description never reaches the model."
-                if override == "name-only"
-                else ""
-            ),
-            "evidence": "skillOverrides" if override == "name-only" else "frontmatter",
-            "provenance": "documented",
-        }
-
-    if enabled is None and enabled_evidence == ENABLEMENT_NOT_ASSESSED:
+    if assess_enablement and enabled_evidence == ENABLEMENT_NOT_ASSESSED:
         return {
             "value": "not-assessed",
             "causes": ["checkout-not-an-install"],
@@ -2275,7 +1797,7 @@ def reachability(entry: dict) -> dict:
             "provenance": "n/a",
         }
 
-    if enabled is None:
+    if assess_enablement:
         named = (
             f"{enabled_evidence} could not be read or parsed, and a setting "
             "there would outrank every readable scope"
@@ -2293,36 +1815,36 @@ def reachability(entry: dict) -> dict:
             "provenance": "n/a",
         }
 
-    if frontmatter.get("disable_model_invocation"):
+    by_override = override == "user-invocable-only"
+    if by_override or frontmatter.get("disable_model_invocation"):
         return {
             "value": "user-only",
-            "causes": ["disable-model-invocation"],
+            "causes": [
+                "skill-override-user-invocable-only"
+                if by_override
+                else "disable-model-invocation"
+            ],
             "remedy": "By design: the description is kept out of the model's context.",
-            "evidence": "frontmatter",
+            "evidence": "skillOverrides" if by_override else "frontmatter",
             "provenance": "documented",
         }
 
+    name_only = override == "name-only"
     return {
         "value": "model-reachable",
-        "causes": [],
-        "remedy": "",
-        "evidence": "frontmatter",
+        "causes": ["skill-override-name-only"] if name_only else [],
+        "remedy": (
+            "`skillOverrides` lists this skill by name only, so its "
+            "description never reaches the model."
+            if name_only
+            else ""
+        ),
+        "evidence": "skillOverrides" if name_only else "frontmatter",
         "provenance": "documented",
     }
 
 
 def _reconcile(events: list[dict]) -> int:
-    """Count invocations without summing sources that recorded the same one.
-
-    Native counters and the skill events both record the same invocation -- this
-    was demonstrated live, with matching sub-second timestamps -- so adding them
-    double-counts. But two genuine invocations inside one second are also
-    indistinguishable by timestamp, and collapsing those would undercount.
-
-    The rule that satisfies both: at a given instant, take the MAX across
-    sources rather than the sum. Two sources reporting one event each yield 1;
-    one source reporting two events yields 2.
-    """
     by_instant: dict[datetime, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for event in events:
         by_instant[event["ts"]][event.get("source", "unknown")] += int(
@@ -2346,14 +1868,6 @@ class Walked:
 
 
 def _walkable_name(name: str, walked: Walked) -> bool:
-    """Whether a disk walk would have found this captured name had it existed.
-
-    A qualified name the walk covers but the fleet lacks belongs to a plugin
-    uninstalled or a skill renamed since the capture. A checkout covers only
-    its own plugins, and a claude.ai-synced name counts only when the synced
-    folder was walked. An unqualified name may be built-in, which no walk
-    sees, so it stays a fixed cost.
-    """
     if ":" not in name:
         return False
     if name.startswith(SYNCED_PREFIX):
@@ -2362,31 +1876,30 @@ def _walkable_name(name: str, walked: Walked) -> bool:
 
 
 def _capture_gap(
-    denominator: list[dict], capture: dict, cfg: ListingConfig, walked: Walked
+    denominator: list[dict], entries: list[dict], cfg: ListingConfig, walked: Walked
 ) -> dict[str, list[str]]:
     known = {entry["qualified_name"] for entry in denominator}
     stale = sorted(
         e["name"]
-        for e in capture["entries"]
+        for e in entries
         if e["name"] not in known and _walkable_name(e["name"], walked)
     )
-    captured = {e["name"]: e for e in capture["entries"]}
+    captured = {e["name"]: e for e in entries}
     missing: list[str] = []
     longer: list[str] = []
     for entry in denominator:
         eligibility = _eligibility(entry)
-        if eligibility in ("exempt-user-only", "exempt-hidden"):
+        if eligibility in UNLISTED_ELIGIBILITY:
             continue
         name = entry["qualified_name"]
         seen = captured.get(name)
         if seen is None:
             missing.append(name)
             continue
-        counted = seen["alias_chars"] + (
-            len(name) + 2
-            if eligibility == "exempt-name-only"
-            else len(name) + 4 + _demand_chars(entry, cfg)
+        name_only, rendered = _entry_chars(
+            name, _demand_chars(entry, cfg), seen["alias_chars"]
         )
+        counted = name_only if eligibility == "exempt-name-only" else rendered
         if not seen["name_only"] and seen["rendered_chars"] > counted:
             longer.append(name)
     return {
@@ -2400,17 +1913,10 @@ def _capture_summary(
     listing: dict,
     capture: dict,
     unenumerated: list[dict] | None,
-    gap: dict[str, list[str]] | None = None,
+    gap: dict[str, list[str]],
 ) -> dict:
-    """What a captured listing adds to the verdict, and where it disagrees.
-
-    A captured name-only entry that no override forces is a description the
-    product shed, which is observed overflow. Any budget row that still says
-    the listing fits disagrees with what the model actually received.
-    """
     if capture.get("status") != "read":
         return {k: capture.get(k) for k in ("status", "reason", "path")}
-    gap = gap or {}
     forced = {
         r["qualified_name"]
         for r in listing["skills"]
@@ -2483,27 +1989,24 @@ def _build_listing_report(
 ) -> dict[str, Any]:
     listing_cfg = ctx.listing_config or ListingConfig()
     listing_capture = ctx.listing_capture
-    captured = (listing_capture or {}).get("status") == "read"
+    capture = listing_capture or {}
+    captured = capture["entries"] if capture.get("status") == "read" else None
     walked = ctx.walked
     if walked is None:
         walked = Walked(synced=any(e.get("source") == "synced" for e in denominator))
     gap = (
-        _capture_gap(denominator, listing_capture, listing_cfg, walked)
-        if captured
+        _capture_gap(denominator, captured, listing_cfg, walked)
+        if captured is not None
         else {}
     )
     known = {entry["qualified_name"] for entry in denominator}
     known.update(gap.get("not_in_fleet", []))
     unenumerated = (
-        [e for e in listing_capture["entries"] if e["name"] not in known]
-        if captured and listing_capture is not None
+        [e for e in captured if e["name"] not in known]
+        if captured is not None
         else None
     )
-    aliases = {
-        e["name"]: e["alias_chars"]
-        for e in (listing_capture["entries"] if captured and listing_capture else [])
-        if e["alias_chars"]
-    }
+    aliases = {e["name"]: e["alias_chars"] for e in captured or [] if e["alias_chars"]}
     listing_opts = ListingOptions(
         scores=native_scores,
         unenumerated=unenumerated,
@@ -2512,10 +2015,10 @@ def _build_listing_report(
         aliases=aliases,
     )
     if ctx.listing_axes is None:
-        listing = compute_listing(denominator, listing_cfg, listing_opts)
+        listing = compute_listing(denominator, listing_cfg, *listing_opts)
     else:
         listing = compute_listing_band(
-            denominator, listing_cfg, ctx.listing_axes, listing_opts
+            denominator, listing_cfg, ctx.listing_axes, *listing_opts
         )
         listing["inputs"] = ctx.listing_axes.inputs
     if listing_capture is not None:
@@ -2531,14 +2034,7 @@ def classify(
     *args: Any,
     **kwargs: Any,
 ) -> dict:
-    if args and isinstance(args[0], ClassifyContext):
-        if len(args) > 1 or kwargs:
-            raise TypeError(
-                "ClassifyContext cannot be combined with extra positional or keyword arguments"
-            )
-        ctx = args[0]
-    else:
-        ctx = ClassifyContext(*args, **kwargs)
+    ctx = ClassifyContext(*args, **kwargs)
     config, clock, horizons = ctx.config, ctx.clock, ctx.horizons
     tier = resolve_tier(set(horizons))
     events_by_skill, ambiguous_keys = resolve_event_keys(denominator, events)
@@ -2549,9 +2045,7 @@ def classify(
     widest_horizon = min(horizons.values()) if horizons else clock
     observable_days = (clock - widest_horizon).days
 
-    seen: dict[str, int] = defaultdict(int)
-    for entry in denominator:
-        seen[entry["qualified_name"]] += 1
+    seen = Counter(entry["qualified_name"] for entry in denominator)
 
     skills: list[dict] = []
     withheld: list[dict] = []
@@ -2876,17 +2370,35 @@ def _hidden_by_override(row: dict) -> bool:
     return "skill-override-off" in row["reachability"]["causes"]
 
 
-def _render_reachability(skills: list[dict]) -> list[str]:
-    counts: dict[str, int] = defaultdict(int)
+def _render_hidden(skills: list[dict], cause: str, intro: str) -> list[str]:
+    hidden: dict[str, dict] = {}
     for row in skills:
-        counts[row["reachability"]["value"]] += 1
+        reach = row["reachability"]
+        if cause not in reach["causes"]:
+            continue
+        plugin = row["qualified_name"].partition(":")[0]
+        bucket = hidden.setdefault(plugin, {"skills": 0, "evidence": reach["evidence"]})
+        bucket["skills"] += 1
+    if not hidden:
+        return []
+    lines = [intro, "", "| Plugin | Skills | Evidence |", "|---|---|---|"]
+    for plugin in sorted(hidden)[:10]:
+        bucket = hidden[plugin]
+        lines.append(f"| `{plugin}` | {bucket['skills']} | `{bucket['evidence']}` |")
+    lines.append("")
+    if len(hidden) > 10:
+        lines += [f"…and {len(hidden) - 10} more", ""]
+    return lines
+
+
+def _render_reachability(skills: list[dict]) -> list[str]:
+    counts = Counter(row["reachability"]["value"] for row in skills)
     lines = ["## Reachability", ""]
     if counts.get("not-assessed"):
         lines += ["Reachability not assessed: a checkout is not an install.", ""]
     shown = [f"{value} {counts[value]}" for value in sorted(counts)]
     lines += ["- " + " · ".join(shown), ""]
 
-    hidden: dict[str, dict] = {}
     overridden = [r for r in skills if _hidden_by_override(r)]
     if overridden:
         lines += [
@@ -2896,29 +2408,8 @@ def _render_reachability(skills: list[dict]) -> list[str]:
             + ".",
             "",
         ]
-    for row in skills:
-        reach = row["reachability"]
-        if reach["value"] != "hidden" or _hidden_by_override(row):
-            continue
-        plugin = row["qualified_name"].partition(":")[0]
-        bucket = hidden.setdefault(plugin, {"skills": 0, "evidence": reach["evidence"]})
-        bucket["skills"] += 1
-    if hidden:
-        lines += [
-            "Hidden: the owning plugin is installed but an `enabledPlugins` "
-            "entry sets it to false, so none of its skills load.",
-            "",
-            "| Plugin | Skills | Evidence |",
-            "|---|---|---|",
-        ]
-        for plugin in sorted(hidden)[:10]:
-            bucket = hidden[plugin]
-            lines.append(
-                f"| `{plugin}` | {bucket['skills']} | `{bucket['evidence']}` |"
-            )
-        lines.append("")
-        if len(hidden) > 10:
-            lines += [f"…and {len(hidden) - 10} more", ""]
+    for cause, intro in HIDDEN_INTROS.items():
+        lines += _render_hidden(skills, cause, intro)
     never = [r for r in skills if r["reachability"]["value"] == "not-enabled"]
     if never:
         plugins = {r["qualified_name"].partition(":")[0] for r in never}
@@ -2977,18 +2468,6 @@ def _render_misconfigured(skills: list[dict]) -> list[str]:
 
 
 def _render_longest(skills: list[dict], cap: int | None) -> list[str]:
-    """The longest competing descriptions by source length, with their charge.
-
-    Rendered only when something overflows, because on a listing that fits
-    there is nothing to trim. Ranked by the uncapped source length rather than
-    the charge, since the charge saturates at `skillListingMaxDescChars` and
-    would order every over-cap description by name; the charge is shown beside
-    it because trimming lowers the overflow only once the source length is
-    under the cap. It is arithmetic over length and is labeled that way:
-    which skills LOSE their descriptions is a separate, usage-ordered claim
-    that an unscored run withholds, and this table must not be read as that
-    ranking.
-    """
     competing = [r for r in skills if r["starvation"].get("eligibility") == "competing"]
     if not competing:
         return []
@@ -3022,15 +2501,6 @@ def _render_longest(skills: list[dict], cap: int | None) -> list[str]:
 
 
 def _budget_control(listing: dict) -> str:
-    """The one budget input a reader can actually move, read from provenance.
-
-    The fraction is the documented control, but it is not always the effective
-    one: `SLASH_COMMAND_TOOL_CHAR_BUDGET` overrides it outright, a
-    `--budget-fraction` pin changes this report and not the session, and a
-    managed-policy value outranks every scope a user edits. Recommending the
-    fraction in those cases would send the reader to a setting that cannot
-    move the overflow they were shown.
-    """
     inputs = listing.get("inputs") or {}
     if (inputs.get("env_char_budget") or {}).get("value") is not None:
         return (
@@ -3067,10 +2537,11 @@ def _budget_control(listing: dict) -> str:
 
 
 def _render_next_actions(model: dict) -> list[str]:
-    counts: dict[str, int] = defaultdict(int)
-    for row in model["skills"]:
-        if not _hidden_by_override(row):
-            counts[row["reachability"]["value"]] += 1
+    counts = Counter(
+        row["reachability"]["value"]
+        for row in model["skills"]
+        if not _hidden_by_override(row)
+    )
     listing = model.get("listing") or {}
     steps: list[str] = []
     if counts.get("misconfigured"):
@@ -3078,11 +2549,9 @@ def _render_next_actions(model: dict) -> list[str]:
             f"fix the frontmatter of the {counts['misconfigured']} misconfigured "
             f"{_plural(counts['misconfigured'], 'skill')} listed under Reachability"
         )
-    if counts.get("hidden"):
-        steps.append(
-            "enable the hidden plugins in the scope that disables them, or "
-            "leave them off on purpose"
-        )
+    for cause, remedy in HIDDEN_REMEDIES.items():
+        if any(cause in row["reachability"]["causes"] for row in model["skills"]):
+            steps.append(remedy)
     if listing and listing_overflows(listing):
         steps.append(
             "trim the longest competing descriptions, or " + _budget_control(listing)
@@ -3359,7 +2828,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         const="",
         metavar="PLUGINS_DIR",
         help="audit the INSTALLED fleet via the plugin manifest rather than a "
-        "plugins directory (default dir: ~/.claude/plugins). Resolves one "
+        "plugins directory (default dir: plugins/ in the config dir). Resolves one "
         "entry per plugin, never one per install scope",
     )
     parser.add_argument(
@@ -3444,7 +2913,7 @@ def _collect_live_denominator(
     layers: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, Walked] | None:
     if args.installed is not None:
-        plugins_dir = args.installed or str(Path("~/.claude/plugins").expanduser())
+        plugins_dir = args.installed or str(Path(config_root) / "plugins")
         denominator, resolution = collect_installed(
             plugins_dir, current_project, merge_enabled_plugins(layers)
         )
@@ -3459,16 +2928,9 @@ def _collect_live_denominator(
         denominator += collect_user_and_project_skills(
             config_root, current_project, overrides
         )
-        account_json = args.claude_json or (
-            str(Path(os.environ["CLAUDE_CONFIG_DIR"]) / ".claude.json")
-            if os.environ.get("CLAUDE_CONFIG_DIR")
-            else str(Path("~/.claude.json").expanduser())
-        )
-        denominator += collect_synced_skills(config_root, account_json, overrides)
-        walked = Walked(
-            synced=synced_skills_folder(config_root, account_json) is not None
-        )
-        return denominator, resolution, walked
+        synced_folder = synced_skills_folder(config_root, args.claude_json)
+        denominator += _synced_entries(synced_folder, overrides)
+        return denominator, resolution, Walked(synced=synced_folder is not None)
     plugins_root = args.plugins_root or str(Path.cwd() / "plugins")
     denominator = collect_fleet(plugins_root)
     if not denominator:
@@ -3508,14 +2970,16 @@ def _collect_live_inputs(
         config_root,
         enumerate_managed_scope(managed_scope_lib_path()),
     )
+    args.claude_json = args.claude_json or state_file(
+        config_root, transcript_sources.local_config_dir
+    )
     collected = _collect_live_denominator(args, config_root, current_project, layers)
     if collected is None:
         return None
     denominator, resolution, walked = collected
     events: list[dict[str, Any]] = []
     horizons: dict[str, datetime] = {}
-    native_path = args.claude_json or str(Path("~/.claude.json").expanduser())
-    native_events, native_horizon = collect_native(native_path)
+    native_events, native_horizon = collect_native(args.claude_json)
     if native_horizon:
         events += native_events
         horizons["native"] = native_horizon

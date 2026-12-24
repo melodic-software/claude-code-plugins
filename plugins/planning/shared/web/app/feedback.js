@@ -183,25 +183,26 @@ export function initFeedback(ctx) {
     });
   }
 
+  const revealSpan = (sc, f, topPos, bottom) => {
+    const band = seenBand(sc, f), fTop = f.getBoundingClientRect().top, room = band.bottom - band.top;
+    if (bottom - topPos <= room) scrollInto(sc, topPos, bottom, band);
+    else scrollInto(sc, fTop, fTop + room, band);
+  };
   const revealAskField = toTop => {
     const { apForm, apScroll, apLabel } = ctx.dom;
     const f = document.activeElement;
     if (!apForm || !f?.matches?.("textarea") || !apForm.contains(f)) return;
     if (toTop) apScroll.scrollTop = 0;
-    const band = seenBand(apScroll, f), cs = getComputedStyle(f), fr = f.getBoundingClientRect(), lr = apLabel.getBoundingClientRect();
+    const cs = getComputedStyle(f), fr = f.getBoundingClientRect(), lr = apLabel.getBoundingClientRect();
     const lines = parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth) + 3 * (parseFloat(cs.lineHeight) || 1.5 * parseFloat(cs.fontSize));
-    const topPos = Math.min(lr.top, fr.top), bottom = Math.min(fr.bottom, fr.top + lines);
-    if (bottom - topPos <= band.bottom - band.top) scrollInto(apScroll, topPos, bottom, band);
-    else scrollInto(apScroll, fr.top, fr.top + band.bottom - band.top, band);
+    revealSpan(apScroll, f, Math.min(lr.top, fr.top), Math.min(fr.bottom, fr.top + lines));
   };
   const revealInboxField = () => {
     const { bellPop, bpScroll } = ctx.dom;
     const f = document.activeElement;
     if (ui.pop !== bellPop || !f?.matches?.("textarea") || !bpScroll.contains(f)) return;
     const li = f.closest("li"), head = li?.querySelector(".vf-rhead2") || f, save = li?.querySelector(".vf-acts button:not([hidden])") || f;
-    const band = seenBand(bpScroll, f), topPos = head.getBoundingClientRect().top, bottom = save.getBoundingClientRect().bottom, fr = f.getBoundingClientRect();
-    if (bottom - topPos <= band.bottom - band.top) scrollInto(bpScroll, topPos, bottom, band);
-    else scrollInto(bpScroll, fr.top, fr.top + band.bottom - band.top, band);
+    revealSpan(bpScroll, f, head.getBoundingClientRect().top, save.getBoundingClientRect().bottom);
   };
 
   const kbSync = () => {
@@ -219,9 +220,9 @@ export function initFeedback(ctx) {
   const toastState = () => ({ showing: !toastPaint && toast._tag === "alert" && toast.classList.contains("vf-on"), queued: toastQ.some(e => e[2] === "alert") });
 
   Object.assign(ctx, {
-    cdlg, confirmAct, guarded, toast, toastTxt, toastAct, toastX, toastState, srLive, flash, flashNow, placeToast, hideToast, announce, fail,
-    reader, openReader, closeReader, panel, swRow, toggledKeys, countChips, selWrap, kbReadout, revealAskField, revealInboxField, kbSync,
+    confirmAct, guarded, toast, toastTxt, toastAct, toastState, srLive, flash, flashNow, placeToast, hideToast, announce, fail,
+    reader, closeReader, panel, swRow, toggledKeys, countChips, selWrap, revealAskField, revealInboxField,
   });
-  Object.assign(ctx.dom, { toast, srLive, reader, cdlg });
-  Object.assign(ctx.fn, { openReader, closeReader, placeToast, hideToast, flash, fail, confirmAct });
+  Object.assign(ctx.dom, { toast });
+  Object.assign(ctx.fn, { openReader });
 }

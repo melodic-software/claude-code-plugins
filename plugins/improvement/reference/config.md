@@ -2,7 +2,7 @@
 
 The single home for the `improvement` plugin's config-key contract. The surface resolves through
 the four layers of the marketplace's
-[config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/config-cascade/README.md#the-layers).
+[config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md#the-layers).
 It is read by `/improvement:find` for Tier 2 evidence-source resolution, the hotspot recipe's
 churn window and exclusion patterns, the Stage 2 skill-dispatch cap, and the unattended run controls, by
 `/improvement:improve` for `publish_posture`, and verified/written by

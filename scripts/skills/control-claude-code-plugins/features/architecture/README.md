@@ -13,7 +13,6 @@ The skills of `plugins/architecture`. Each one is driven with `<plugin-dir>` set
 - `map-data`: Draw an ERD from a committed schema, offline.
 - `map-dependencies`: Cite project and package edges from build manifests.
 - `map-deployment`: Chart IaC deployment topology per environment, with a diff.
-- `map-events`: Chart publishers, consumers, and orphan messages.
 - `map-flow`: Trace one C# entry point into a sequence diagram with a citation on every hop.
 - `map-landscape`: Chart a repository and the systems it references as a C4 system landscape and portfolio table.
 - `principles`: Define the module-design terms architecture findings use.

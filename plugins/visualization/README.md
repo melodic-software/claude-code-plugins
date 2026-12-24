@@ -84,54 +84,41 @@ against the npm tarball the lockfile pins. `mmdc` stays the optional path to sta
 
 - **`medium`** (`userConfig`, string, default `auto`). Preferred delivery medium:
   `auto` (defer to the `rendered-views` cascade, then decide by content and
-  available surfaces), `terminal` (always inline), `file` (rich forms as a local
+  available surfaces; a page it picks is a local HTML file, never published),
+  `terminal` (always inline, with richer forms degraded to their best terminal
+  approximation), `file` (rich forms as a local
   HTML file, never published off the machine), or `artifact` (prefer a published
   Artifact when available, else a local file, else terminal). `hosted` is accepted
   so one personal `rendered-views` value can serve every lane, and is treated as
   `artifact` here: only `/review:explain-change` sends pages to a page host. A
-  `/config` picker offers these five values.
+  `/config` picker offers these five values; any other is reported and treated as `auto`.
 - **`thin_context_prompt`** (`userConfig`, string, default `auto`). What the skill
   does when code is pasted with little conversational context and no form named:
   `auto` (ask one ranked question only when two or more code-shape forms fit about
   equally; render when one form dominates), `always` (offer the ranked menu on any
   bare code paste), or `never` (render the recommended form without asking). A
-  `/config` picker offers these three values.
+  `/config` picker offers these three values; any other is reported and treated as `auto`.
 - **`hosted_canvas`** (`userConfig`, string, default `allow`; also the `hosted_canvas` key of a
-  repository's `docs/conventions/visualization.yaml` and of the gitignored personal override
-  `docs/conventions/visualization.local.yaml`). Whether diagram content may go to a canvas server
+  repository's `config/visualization.yaml` or `docs/conventions/visualization.yaml`, and of the
+  gitignored personal override `config/visualization.local.yaml` or `docs/conventions/visualization.local.yaml`). Whether diagram content may go to a canvas server
   reached over the network: `allow` or `deny`. `deny` from any layer wins.
 - **`diagram_target`** (`userConfig`, string, default `auto`; also the `diagram_target` key of a
   repository's `docs/conventions/visualization.yaml` and of the gitignored personal override
   `docs/conventions/visualization.local.yaml`). Where a diagram is drawn: `auto` (pick by where the session runs),
   `terminal`, `local-page`, `excalidraw`, `tldraw` or `excalidraw-file`. A later layer wins: the
   personal override, then the team file, then `userConfig`.
-- **`native_suggestions`** (`userConfig`, string, default `on`; also the `native_suggestions` key of a
+- **`native_suggestions`** (`userConfig`, string, default `off`, or `on` before Claude Code 2.1.334; also the `native_suggestions` key of a
   repository's `docs/conventions/visualization.yaml` and of the gitignored personal override
   `docs/conventions/visualization.local.yaml`). Whether skills suggest a Claude Code command only
-  you can run, such as `/slides` or `/design`: `on` or `off`. A later layer wins: the personal
+  you can run, such as `/slides` or `/design`: `off` or `on`. A later layer wins: the personal
   override, then the team file, then `userConfig`; an invalid value is named and that layer is
-  dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes
-  `Withheld suggestion (unattended): /<name>` instead. A `/config` picker offers these two values.
+  dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and, with the value `on`, writes
+  `Withheld suggestion (unattended): /<name>` instead; with `off` it writes neither. A `/config` picker offers these two values.
 
-Configure with `/plugin configure visualization@<marketplace>`, or headless with
-`claude plugin install visualization@<marketplace> -s <scope> --config
-medium=<value>`. Against an already-installed plugin that prints `already
-installed` and still writes the value. Never uninstall to reconfigure: that drops
-the whole stored `pluginConfigs` entry and resets every option to its manifest
-default. The verified-version record lives in the
-[plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md). No external prerequisites. Its one persistent state and its one
-network call of its own are the optional Mermaid bundle below, fetched only when you run its
-install.
+No external prerequisites. Its one persistent state and its one network call of its own are the
+optional [Mermaid bundle](#mermaid-on-a-local-page), fetched only when you run its install.
 
 ### Option details
-
-**`medium`.** `auto` picks inline output or a page by content, and a page it picks is a local HTML
-file, never published. `terminal` degrades richer forms to their best terminal approximation; `file`
-writes a self-contained local HTML file; `artifact` applies when that surface is available; `hosted`
-behaves as `artifact`. An unrecognized value is reported and treated as `auto`.
-
-**`thin_context_prompt`.** `auto` renders without asking when one form dominates. A value outside
-the three the picker offers is reported and treated as `auto`.
 
 **`hosted_canvas`.** A canvas server is an MCP server whose tools draw diagrams in an interactive
 view. The skill uses one only on a surface that renders it, never in the Claude Code terminal, and
@@ -190,7 +177,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `thin_context_prompt` | string | `"auto"` | What the skill does when code is pasted with little context and no form named. auto (default) asks one ranked question only when two or more code-shape forms fit about equally; always offers the ranked menu on any bare code paste; never renders the recommended form without asking. |
 | `hosted_canvas` | string | `"allow"` | Whether diagram content may go to a canvas server reached over the network (a remote MCP server). allow (default) permits it where the surface renders a canvas; deny keeps diagrams local or on a local server. deny from any layer wins. |
 | `diagram_target` | string | `"auto"` | Where a diagram is drawn. auto (default) picks by surface; terminal: inline Mermaid or ASCII; local-page: a local HTML file; excalidraw or tldraw: that connected canvas server; excalidraw-file: a docs/diagrams/ file, never committed. An unavailable target, or one hosted_canvas forbids, uses auto. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /slides. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in visualization.yaml beats this option. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /slides. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in visualization.yaml beats this option. |
 
 ### How to set these
 

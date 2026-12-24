@@ -1,5 +1,3 @@
-"""One row per shipped allowlist entry in vocabulary-senses.json, with a line it must keep."""
-
 from __future__ import annotations
 
 GUIDE = "docs/guide.md"
@@ -41,6 +39,27 @@ def eval_rows(sense: str, line: str):
     ]
 
 
+def lane_eval_rows(sense: str, line: str):
+    return [
+        path(
+            sense,
+            "**/evals/**/samples/**",
+            "plugins/alpha/evals/one/samples/answer.json",
+            line,
+        ),
+        path(
+            sense,
+            JUDGE_CALIBRATION,
+            JUDGE_CALIBRATION.replace("**", "cases/copy.py"),
+            line,
+        ),
+    ]
+
+
+def changes_row(sense: str, line: str):
+    return path(sense, ".changes/**", ".changes/code-tidying/rename.md", line)
+
+
 ALLOWLIST = [
     phrase(
         "rung",
@@ -57,12 +76,6 @@ ALLOWLIST = [
         "rung",
         "docs/contracts/enforcement-ladder/**",
         "docs/contracts/enforcement-ladder/v1.md",
-        RUNG_LINE,
-    ),
-    path(
-        "rung",
-        "docs/conventions/enforcement-ladder/**",
-        "docs/conventions/enforcement-ladder/README.md",
         RUNG_LINE,
     ),
     path("rung", "**/enforcement-ladder.md", "docs/enforcement-ladder.md", RUNG_LINE),
@@ -94,14 +107,14 @@ ALLOWLIST = [
     ),
     path(
         "rung",
-        "docs/conventions/loop-lane/**",
-        "docs/conventions/loop-lane/README.md",
+        "lib/references/loop-lane/**",
+        "lib/references/loop-lane/topology.md",
         RUNG_LINE,
     ),
     path(
         "rung",
-        "docs/conventions/pr-pipeline/**",
-        "docs/conventions/pr-pipeline/README.md",
+        "lib/references/pr-pipeline.md",
+        "lib/references/pr-pipeline.md",
         RUNG_LINE,
     ),
     path(
@@ -125,27 +138,15 @@ ALLOWLIST = [
         RUNG_LINE,
     ),
     *eval_rows("rung", RUNG_LINE),
-    path(
-        "rung",
-        "plugins/review/evals/revert-*/fixtures/pr-context.md.txt",
-        "plugins/review/evals/revert-1-x/fixtures/pr-context.md.txt",
-        RUNG_LINE,
-    ),
     phrase(
         "rung", r"\bfetch-route rungs?\b", "Read the page by the fetch-route rungs."
     ),
-    path(
-        "rung",
-        "docs/contracts/upstream-drift/**",
-        "docs/contracts/upstream-drift/README.md",
-        RUNG_LINE,
-    ),
+    path("rung", "docs/official-docs.md", "docs/official-docs.md", RUNG_LINE),
     *(
         path("rung", file, file, RUNG_LINE)
         for file in (
             "plugins/attribution/prerequisites.json",
             "plugins/attribution/skills/audit/reference/source-fetch.md",
-            "plugins/instruction-placement/skills/migrate/reference/sources.md",
             "plugins/plugin-quality/README.md",
             "plugins/plugin-quality/agents/auditor.md",
             "plugins/plugin-quality/prerequisites.json",
@@ -346,11 +347,6 @@ ALLOWLIST = [
         r"\b(css|ui|video|image|visual|modal)[- ]overlays?\b",
         "The modal overlay layers on the page.",
     ),
-    phrase(
-        "overlay",
-        r"\badr/[0-9]{4}-[a-z0-9-]*overlay[a-z0-9-]*\.md\b",
-        "Read [ADR 0015](../../adr/0015-bind-the-tracker-with-a-personal-overlay.md) on the layer.",
-    ),
     *eval_rows("overlay", OVERLAY_LINE),
     path(
         "overlay",
@@ -387,12 +383,6 @@ ALLOWLIST = [
     ),
     path(
         "tier-precedence",
-        "docs/conventions/enforcement-ladder/**",
-        "docs/conventions/enforcement-ladder/README.md",
-        TIER_LINE,
-    ),
-    path(
-        "tier-precedence",
         "**/enforcement-ladder.md",
         "docs/enforcement-ladder.md",
         TIER_LINE,
@@ -404,7 +394,7 @@ ALLOWLIST = [
     ),
     phrase(
         "tier-precedence",
-        r"\b(model|strong|frontier|capability|cheap|fast)(:`)?[- ]tiers?\b|\bmodel:<tier>",
+        r"\b(model|strong|frontier|balanced|capability|cheap|fast)(:`)?[- ]tiers?\b|\bmodel:<tier>",
         "The model tier overrides the default.",
     ),
     *eval_rows("tier-precedence", TIER_LINE),
@@ -681,16 +671,12 @@ ALLOWLIST = [
         r"\bworker specs as contracts\b",
         "The brief writes worker specs as contracts.",
     ),
-    path(
+    changes_row(
         "lane-hunt-scope",
-        ".changes/**",
-        ".changes/code-tidying/rename.md",
         "Move any `.claude/tidy-lanes/` files to `.claude/tidy-areas/`.",
     ),
-    path(
+    *lane_eval_rows(
         "lane-view-producer",
-        "**/evals/**/samples/**",
-        "plugins/alpha/evals/one/samples/answer.json",
         "node lib/view-settings.mjs resolve --lane planning --option auto",
     ),
     path(
@@ -704,100 +690,37 @@ ALLOWLIST = [
         r"""^\s*(?:-\s*)?pattern:\s*['"]""",
         'pattern: "node lib/view-settings.mjs resolve --lane planning --option auto"',
     ),
-    path(
-        "lane-view-producer",
-        "plugins/testing/skills/audit/evals/judge-calibration/**",
-        "plugins/testing/skills/audit/evals/judge-calibration/cases/copy.py",
-        "node lib/view-settings.mjs resolve --lane planning --option auto",
-    ),
-    path(
+    *lane_eval_rows(
         "lane-placement-direction",
-        "**/evals/**/samples/**",
-        "plugins/alpha/evals/one/samples/answer.json",
         "Flag stranded docs conventions on the promote lane.",
     ),
-    path(
-        "lane-placement-direction",
-        "plugins/testing/skills/audit/evals/judge-calibration/**",
-        "plugins/testing/skills/audit/evals/judge-calibration/cases/copy.py",
-        "Flag stranded docs conventions on the promote lane.",
-    ),
-    path(
+    *lane_eval_rows(
         "lane-code-metrics-language",
-        "**/evals/**/samples/**",
-        "plugins/alpha/evals/one/samples/answer.json",
         "Files outside every language lane carry a line count.",
     ),
-    path(
-        "lane-code-metrics-language",
-        "plugins/testing/skills/audit/evals/judge-calibration/**",
-        "plugins/testing/skills/audit/evals/judge-calibration/cases/copy.py",
-        "Files outside every language lane carry a line count.",
+    *lane_eval_rows(
+        "lane-dead-code-analyzer", "Run dead-code-scan.sh --lane grep over src."
     ),
-    path(
-        "lane-dead-code-analyzer",
-        "**/evals/**/samples/**",
-        "plugins/alpha/evals/one/samples/answer.json",
-        "Run dead-code-scan.sh --lane grep over src.",
+    *lane_eval_rows(
+        "lane-coupling-step", "A second list is always a route-lane ledger entry."
     ),
-    path(
-        "lane-dead-code-analyzer",
-        "plugins/testing/skills/audit/evals/judge-calibration/**",
-        "plugins/testing/skills/audit/evals/judge-calibration/cases/copy.py",
-        "Run dead-code-scan.sh --lane grep over src.",
+    *lane_eval_rows(
+        "lane-owning-skill", "Hand the findings off to the remediation lanes."
     ),
-    path(
-        "lane-coupling-step",
-        "**/evals/**/samples/**",
-        "plugins/alpha/evals/one/samples/answer.json",
-        "A second list is always a route-lane ledger entry.",
-    ),
-    path(
-        "lane-coupling-step",
-        "plugins/testing/skills/audit/evals/judge-calibration/**",
-        "plugins/testing/skills/audit/evals/judge-calibration/cases/copy.py",
-        "A second list is always a route-lane ledger entry.",
-    ),
-    path(
-        "lane-owning-skill",
-        "**/evals/**/samples/**",
-        "plugins/alpha/evals/one/samples/answer.json",
-        "Hand the findings off to the remediation lanes.",
-    ),
-    path(
-        "lane-owning-skill",
-        "plugins/testing/skills/audit/evals/judge-calibration/**",
-        "plugins/testing/skills/audit/evals/judge-calibration/cases/copy.py",
-        "Hand the findings off to the remediation lanes.",
-    ),
-    path(
+    changes_row(
         "lane-view-producer",
-        ".changes/**",
-        ".changes/code-tidying/rename.md",
         "Run `view-settings.mjs resolve --producer <id>` (`--lane` is gone).",
     ),
-    path(
+    changes_row(
         "lane-placement-direction",
-        ".changes/**",
-        ".changes/code-tidying/rename.md",
         "It takes `--direction demote|promote` (`--lane` is gone).",
     ),
-    path(
+    changes_row(
         "lane-code-metrics-language",
-        ".changes/**",
-        ".changes/code-tidying/rename.md",
         "`scripts/detect-lanes.sh` is `scripts/detect-languages.sh`.",
     ),
-    path(
+    changes_row(
         "lane-dead-code-analyzer",
-        ".changes/**",
-        ".changes/code-tidying/rename.md",
         "Run `dead-code-scan.sh --analyzer <name>` (`--lane` is gone).",
-    ),
-    path(
-        "lane-hunt-scope",
-        "plugins/evals/skills/plugin-eval/scripts/test_select_cases_no_run.py",
-        "plugins/evals/skills/plugin-eval/scripts/test_select_cases_no_run.py",
-        "Hunt one rotated lane at a time.",
     ),
 ]

@@ -3,6 +3,48 @@
 All notable changes to the `eol-normalizer` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.1.16] - 2026-12-24
+
+### Changed
+
+- Shared `hook-json.sh` synced so medium/large or escape-dense JSON payloads route to `jq` in `hook::_fast_fields`.
+
+- A file that already has CRLF line endings is no longer rewritten under an `eol=crlf` rule, and on machines without Perl a carriage return inside a line is kept when a file is converted to LF.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [2.1.15] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [2.1.14] - 2026-12-23
+
+### Changed
+
+- `/eol-normalizer:setup` cites the hook file that states the Bash 3.2 floor.
+
+## [2.1.13] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+## [2.1.12] - 2026-12-23
+
+### Changed
+
+- `/eol-normalizer:setup check` reports `eol_normalizer_lint_gitignored`.
+
 ## [2.1.11] - 2026-12-21
 
 ### Changed

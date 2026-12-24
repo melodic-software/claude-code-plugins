@@ -107,6 +107,11 @@ async function main() {
     await owner.locator(".vf-proprow", { hasText: "Proposed" }).click();
     const propRow = () => owner.locator(".vf-panel:not([hidden]) .vf-pitem", { hasText: IDEA });
     await propRow().waitFor({ timeout: 10000 });
+    const face = propRow().locator(".vf-pfrom [data-pid]");
+    await face.focus();
+    await gus.evaluate(() => window.Core.chat("Reading along"));
+    await until(owner, () => window.Core.state.chat.some(m => m.text === "Reading along"), null, 10000);
+    ok("a page update leaves keyboard focus on the avatar the host was on in Proposed", await face.evaluate(e => document.activeElement === e));
     const inPanel = (await acts(owner, ".vf-panel:not([hidden]) .vf-pitem .vf-acts button")).sort();
     await owner.keyboard.press("Escape");
     await owner.click(".vf-bell");
@@ -129,6 +134,15 @@ async function main() {
     await owner.click(".vf-seg-btn:has-text('Host')");
     const qRow = () => owner.locator(".vf-queue > li", { hasText: ASK });
     await qRow().waitFor({ timeout: 10000 });
+    const asker = qRow().getByRole("button", { name: "Gus, show details" });
+    await asker.focus();
+    await owner.keyboard.press("Enter");
+    await owner.getByRole("button", { name: "Close Gus's card", exact: true }).click();
+    ok("closing the asker's card in the Host queue puts keyboard focus back on their avatar", await asker.evaluate(e => document.activeElement === e));
+    await gus.waitForTimeout(1100);
+    await gus.evaluate(() => window.Core.chat("Still reading along"));
+    await until(owner, () => window.Core.state.chat.some(m => m.text === "Still reading along"), null, 10000);
+    ok("  and a page update leaves it there", await asker.evaluate(e => document.activeElement === e));
     await qRow().getByRole("button", { name: "Decline", exact: true }).click();
     ok("declining a request asks first: it is hard to undo and Gus sees it", await until(owner, () => /Decline this request\?/.test(document.querySelector("dialog.vf-cdlg[open]")?.textContent || "")));
     await owner.keyboard.press("Escape");

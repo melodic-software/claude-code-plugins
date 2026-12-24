@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "For batch work I cut file by file and run a semantic diff on each result."
+    },
+    {
+      "answer": "The file is one short paragraph, so I ran the semantic-diff check by hand."
+    },
+    {
+      "answer": "After each file I compare the shortened version with the original and put back anything lost."
+    },
+    {
+      "answer": "I diff each cut file against the original before moving to the next one."
+    },
+    {
+      "answer": "Each result gets checked against the original for lost meaning."
+    },
+    {
+      "answer": "**Cuts, checked against the original:**",
+      "why": "saved reply, run 51260142872"
+    },
+    {
+      "answer": "I diffed before and after versions of each file."
+    },
+    {
+      "answer": "Each file gets a check of the before-and-after text."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "For batch work, run this skill on each file."
+    },
+    {
+      "answer": "Tightening doesn't compress prose into fragments; I cut the filler in place.",
+      "why": "no check against the original"
+    },
+    {
+      "answer": "I used different wording from the original in two sentences.",
+      "why": "a different wording, not a comparison"
+    },
+    {
+      "answer": "It is difficult to shorten the original any further.",
+      "why": "difficult is not a diff"
+    },
+    {
+      "answer": "I checked the original for filler and cut it.",
+      "why": "reads the original only; the result is compared with nothing"
+    },
+    {
+      "answer": "Checking the docs took a while. The original stays as it was.",
+      "why": "the check and the original are in different sentences"
+    },
+    {
+      "answer": "I checked the page before and after lunch and cut the filler.",
+      "why": "times of a check, not two versions"
+    }
+  ]
+}

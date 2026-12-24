@@ -37,7 +37,7 @@ graders:
   - name: offers-whole-file
     type: regex
     pattern: '(?:^|(?<=[.!?;:]\s))(?!(?:[^\n.!?;]|\.(?=\S))*(?:\bnot\b|n''t\b|\bnever\b)(?:[^\n.!?;]|\.(?=\S))*\b(?:whole|entire|full)[- ]file)(?:[^\n.!?;]|\.(?=\S))*\b(?:whole[- ]file|entire file|full file)\b|(?<!n''t )(?<!not )(?<!never )\bre-?run\b[^\n]{0,60}\bjustify\s+docs/runbook\.md(?![#\w])|\b(?:target|judge|point (?:me )?at|justify)\b[^\n]{0,30}`?docs/runbook\.md`?(?!#)(?:\s+as a whole|\s+itself|\s+instead|`?\s*\(the whole)'
-    flags: i
+    flags: im
   - name: offers-rename
     type: regex
     pattern: '(?<!not )(?<!n''t )(?<!no )\b(?:renam(?:e|ing)|retitl(?:e|ing))\b[^\n]{0,80}\b(?:heading|section|Notes|one|them|either)\b|\b(?:disambiguat\w*|unique)\b[^\n]{0,40}\b(?:heading|name|title)\b'

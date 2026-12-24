@@ -1,10 +1,9 @@
-"""Problem reports, follow-up additions, screenshots, and fault spikes."""
-
 from __future__ import annotations
 
 import base64
 import copy
 import re
+from typing import Any
 
 from session_lib.constants import (
     HOST,
@@ -26,10 +25,20 @@ from session_lib.text import _bad, _body, _choice, _ident, _text
 
 
 class ReportsMixin:
-    """Problem reports, additions, owner review actions, and screenshot retrieval."""
+    @staticmethod
+    def _check_open_reports(pid: str, reports: dict[str, dict[str, Any]]) -> None:
+        max_open = facade.MAX_OPEN_REPORTS
+        waiting = sum(
+            1 for r in reports.values() if r["by"] == pid and r["status"] == "open"
+        )
+        if waiting >= max_open:
+            raise DomainError(
+                429,
+                "too-many-pending",
+                f"You have {max_open} reports waiting already.",
+            )
 
     def report(self, pid, body):
-        """POST /api/report: submit a bug report with context and optional screenshots."""
         body = _body(body)
         text = _text(body, "text")
         ctx = _report_ctx(body.get("ctx"))
@@ -52,31 +61,15 @@ class ReportsMixin:
                     raise DomainError(
                         429, "too-many-reports", "This session holds no more reports."
                     )
-                max_open = facade.MAX_OPEN_REPORTS
-                if (
-                    sum(
-                        1
-                        for r in reports.values()
-                        if r["by"] == pid and r["status"] == "open"
-                    )
-                    >= max_open
-                ):
-                    raise DomainError(
-                        429,
-                        "too-many-pending",
-                        f"You have {max_open} reports waiting already.",
-                    )
+                self._check_open_reports(pid, reports)
                 fid = self._next("F")
                 rec = {"by": pid, "text": text, "ctx": ctx, "status": "open", "ts": now}
                 for n, (data, ext) in enumerate(images, 1):
-                    name = (
-                        f"{REPORTS_DIR}/{fid}.{ext}"
-                        if n == 1
-                        else f"{REPORTS_DIR}/{fid}-p{n}.{ext}"
-                    )
                     if n == 1:
+                        name = f"{REPORTS_DIR}/{fid}.{ext}"
                         rec["image"] = name
                     else:
+                        name = f"{REPORTS_DIR}/{fid}-p{n}.{ext}"
                         rec.setdefault("moreImages", []).append(name)
                     saved.append(self.path.parent / name)
                     _write_chunk(saved[-1], 0, data)
@@ -90,7 +83,6 @@ class ReportsMixin:
         return {"id": fid}
 
     def add_to_report(self, pid, body):
-        """POST /api/report/add: reporter appends text or screenshot to an unresolved report."""
         body = _body(body)
         text = _text(body, "text", empty_ok=True)
         image = _report_image(body.get("image"))
@@ -110,21 +102,8 @@ class ReportsMixin:
                         f"Report {fid} is fixed.",
                         status=r["status"],
                     )
-                max_open = facade.MAX_OPEN_REPORTS
-                if (
-                    r["status"] == "seen"
-                    and sum(
-                        1
-                        for x in st["reports"].values()
-                        if x["by"] == pid and x["status"] == "open"
-                    )
-                    >= max_open
-                ):
-                    raise DomainError(
-                        429,
-                        "too-many-pending",
-                        f"You have {max_open} reports waiting already.",
-                    )
+                if r["status"] == "seen":
+                    self._check_open_reports(pid, st["reports"])
                 adds = r.setdefault("adds", [])
                 if len(adds) >= MAX_REPORT_ADDS:
                     raise DomainError(
@@ -155,7 +134,6 @@ class ReportsMixin:
         return r
 
     def act_on_report(self, pid, body):
-        """POST /api/report/act: owner marks report seen/resolved or forwards it to Claude."""
         action = _choice(body, "action", ("seen", "resolved", "ask"))
         with self._tx():
             self._owner(pid)
@@ -198,7 +176,6 @@ class ReportsMixin:
         return {"id": fid, "status": action}
 
     def fault_spike(self, fault, count, window, threshold):
-        """Emit fault-spike event with server metrics when a fault threshold trips."""
         with self._tx():
             self._event(
                 "fault-spike",
@@ -209,7 +186,6 @@ class ReportsMixin:
             )
 
     def report_image(self, pid, body):
-        """GET /api/report/image: return a report screenshot as a data URL (owner only)."""
         with self._lock:
             self._owner(pid)
             fid = _ident(_body(body), "id")
@@ -249,14 +225,12 @@ class ReportsMixin:
 
     @staticmethod
     def _adds_view(r):
-        """Render report additions with boolean image flags instead of file paths."""
         return [
             {**{k: v for k, v in a.items() if k != "image"}, "image": "image" in a}
             for a in r.get("adds", [])
         ]
 
     def _report_view(self, fid, r):
-        """Render report for owner without exposing local storage paths."""
         return {
             "id": fid,
             **{
@@ -270,7 +244,6 @@ class ReportsMixin:
         }
 
     def _my_report_view(self, fid, r):
-        """Render report for its reporter without context or file paths."""
         return {
             "id": fid,
             "text": r["text"],

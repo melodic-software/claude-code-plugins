@@ -78,7 +78,6 @@ judge() {
   fi
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
-    # shellcheck disable=SC2053  # CTRL is a bracket expression on purpose
     if [[ "$line" == *$CTRL* ]]; then
       REASON="reply holds a control character"
       return 1
@@ -114,13 +113,11 @@ judge() {
   ev="${ev#"${ev%%[![:space:]]*}"}"
   if [[ "${lines[1]}" != Evidence:* || -z "$ev" ]]; then
     REASON="no evidence"
-    DECISION=""
     return 1
   fi
   case "$(printf '%s' "$ev" | tr '[:upper:]' '[:lower:]')" in
     — | - | none | n/a | tbd)
       REASON="placeholder evidence"
-      DECISION=""
       return 1
       ;;
     *) ;;

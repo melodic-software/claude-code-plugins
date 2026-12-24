@@ -144,26 +144,32 @@ CANDIDATES=()
 DEFAULT_BASE=""
 DEFAULT_OFF=0
 
+declare -A GIT_PLACED=()
+
 rel_to_root() {
-  local p="$1" dir base placed pfx top
+  local p="$1" dir base="" placed
   if [[ -d "$p" ]]; then
     dir="$p"
-    base=""
-  else
+  elif [[ "$p" == *[\\:$'\n']* ]]; then
     dir="$(dirname -- "$p")"
+    dir="${dir:-.}"
     base="$(basename -- "$p")"
+  else
+    dir_of "$p"
+    dir="$REPLY"
+    base="${p%"${p##*[!/]}"}"
+    base="${base##*/}"
   fi
-  if ! placed="$(git -C "$dir" rev-parse --show-prefix --show-toplevel 2>/dev/null)"; then
-    printf '%s' "$p"
-    return 0
+  if [[ -z "${GIT_PLACED[$dir]+x}" ]]; then
+    GIT_PLACED["$dir"]="$(git -C "$dir" rev-parse --show-prefix --show-toplevel 2>/dev/null)" ||
+      GIT_PLACED["$dir"]=""
   fi
-  pfx="${placed%%$'\n'*}"
-  top="${placed#*$'\n'}"
-  if [[ "$top" != "$ROOT" ]]; then
-    printf '%s' "$p"
-    return 0
+  placed="${GIT_PLACED[$dir]}"
+  REPLY="$p"
+  if [[ -n "$placed" && "${placed#*$'\n'}" == "$ROOT" ]]; then
+    REPLY="${placed%%$'\n'*}$base"
   fi
-  printf '%s' "$pfx$base"
+  while [[ "$REPLY" == *$'\n' ]]; do REPLY="${REPLY%$'\n'}"; done
 }
 
 tracked_markdown() {
@@ -178,18 +184,23 @@ if [[ -n "$PATHS_FILE" ]]; then
   DEFAULT_OFF=1
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
-    CANDIDATES+=("$(rel_to_root "$line")")
+    rel_to_root "$line"
+    CANDIDATES+=("$REPLY")
   done <"$PATHS_FILE"
 elif [[ -z "$TARGET" || -d "$TARGET" ]]; then
   prefix=""
-  [[ -z "$TARGET" ]] || prefix="$(rel_to_root "$TARGET")"
+  if [[ -n "$TARGET" ]]; then
+    rel_to_root "$TARGET"
+    prefix="$REPLY"
+  fi
   prefix="${prefix%/}"
   DEFAULT_BASE="$prefix"
   mapfile -t CANDIDATES < <(tracked_markdown | PREFIX="$prefix" LC_ALL=C awk '
     $0 != "" && (ENVIRON["PREFIX"] == "" || index($0, ENVIRON["PREFIX"] "/") == 1)')
 elif [[ -f "$TARGET" ]]; then
   DEFAULT_OFF=1
-  CANDIDATES+=("$(rel_to_root "$TARGET")")
+  rel_to_root "$TARGET"
+  CANDIDATES+=("$REPLY")
 else
   echo "list-corpus.sh: target does not exist: $TARGET" >&2
   exit 2
@@ -234,132 +245,4 @@ LC_TARGET="${TARGET:-${PATHS_FILE:-$ROOT}}" LC_ROOT="$ROOT" \
   LC_REASONS="$(join_lines ${EXCLUDED_REASONS[@]+"${EXCLUDED_REASONS[@]}"})" \
   LC_SCOPED="$([[ -z "$EXCLUDED_FROM" ]] && echo 1)" \
   LC_DEFAULT_OFF="$DEFAULT_OFF" LC_DEFAULT_BASE="$DEFAULT_BASE" \
-  LC_ALL=C awk '
-# Bash case-pattern semantics: * and ? cross "/", [..] is a class, \ escapes.
-function glob_re(g,    out, n, i, j, c) {
-  out = ""
-  n = length(g)
-  for (i = 1; i <= n; i++) {
-    c = substr(g, i, 1)
-    if (c == "*") {
-      out = out ".*"
-    } else if (c == "?") {
-      out = out "."
-    } else if (c == "\\" && i < n) {
-      i++
-      out = out lit(substr(g, i, 1))
-    } else if (c == "[") {
-      j = i + 1
-      if (substr(g, j, 1) == "!" || substr(g, j, 1) == "^") j++
-      if (substr(g, j, 1) == "]") j++
-      while (j <= n && substr(g, j, 1) != "]") {
-        if (substr(g, j, 2) == "[:" && index(substr(g, j + 2), ":]") > 0) {
-          j += index(substr(g, j + 2), ":]") + 2
-        }
-        j++
-      }
-      if (j > n) {
-        out = out lit(c)
-      } else {
-        c = substr(g, i + 1, j - i - 1)
-        if (substr(c, 1, 1) == "!") c = "^" substr(c, 2)
-        out = out "[" c "]"
-        i = j
-      }
-    } else {
-      out = out lit(c)
-    }
-  }
-  return out
-}
-function lit(c) {
-  return index("\\^$.|+(){}[]", c) > 0 ? "\\" c : c
-}
-function glob_match(path, k) {
-  if (path == pat[k] || path ~ re[k]) return 1
-  return (k in bare_re) && path ~ bare_re[k]
-}
-function compile(k, g) {
-  pat[k] = g
-  re[k] = "^" glob_re(g) "$"
-  if (substr(g, 1, 3) == "**/") bare_re[k] = "^" glob_re(substr(g, 4)) "$"
-}
-function decline(p, reason) {
-  if (!(p in decl_count)) {
-    decl_order[++ndecl] = p
-    decl_count[p] = 0
-    decl_reason[p] = reason
-  }
-  decl_count[p]++
-  declined++
-}
-function json_str(s,    out, i, c) {
-  if (s !~ /[\\"\t\r]/) return "\"" s "\""
-  out = ""
-  for (i = 1; i <= length(s); i++) {
-    c = substr(s, i, 1)
-    if (c == "\\") c = "\\\\"
-    else if (c == "\"") c = "\\\""
-    else if (c == "\t") c = "\\t"
-    else if (c == "\r") c = "\\r"
-    out = out c
-  }
-  return "\"" out "\""
-}
-function json_array(items, n,    i, out) {
-  if (n == 0) return "[]"
-  out = "["
-  for (i = 1; i <= n; i++) out = out (i > 1 ? "," : "") "\n    " items[i]
-  return out "\n  ]"
-}
-BEGIN {
-  compile(0, ENVIRON["LC_VENDOR_GLOB"])
-  nglobs = split(ENVIRON["LC_GLOBS"], globs, "\n")
-  split(ENVIRON["LC_REASONS"], reasons, "\n")
-  for (k = 1; k <= nglobs; k++) compile(k, globs[k])
-  scoped = ENVIRON["LC_SCOPED"] == "1"
-  default_off = ENVIRON["LC_DEFAULT_OFF"] == "1"
-  base = ENVIRON["LC_DEFAULT_BASE"]
-}
-FILENAME == ARGV[1] {
-  slot = (FNR - 1) % 3
-  if (slot == 0) attr_path = $0
-  else if (slot == 2 && ($0 == "set" || $0 == "true")) vendored[attr_path] = 1
-  next
-}
-{
-  exists = substr($0, 1, 1) == "1"
-  candidate = substr($0, 3)
-  if (candidate !~ /\.md$/) { decline(candidate, "not markdown"); next }
-  if (!exists) { decline(candidate, "path does not exist"); next }
-  if (glob_match(candidate, 0)) { decline(pat[0], ENVIRON["LC_VENDOR_REASON"]); next }
-  if (candidate in vendored) { decline(ENVIRON["LC_ATTR_PATTERN"], ENVIRON["LC_ATTR_REASON"]); next }
-  subject = candidate
-  if (scoped) {
-    if (default_off) subject = ""
-    else if (base != "" && index(candidate, base "/") == 1) subject = substr(candidate, length(base) + 2)
-  }
-  if (subject != "") {
-    for (k = 1; k <= nglobs; k++) {
-      if (globs[k] != "" && glob_match(subject, k)) {
-        decline(globs[k], reasons[k])
-        next
-      }
-    }
-  }
-  files[++nfiles] = json_str(candidate)
-}
-END {
-  for (i = 1; i <= ndecl; i++) {
-    p = decl_order[i]
-    items[i] = "{\"path_pattern\": " json_str(p) ", \"count\": " decl_count[p] ", \"reason\": " json_str(decl_reason[p]) "}"
-  }
-  printf "{\n"
-  printf "  \"target\": %s,\n", json_str(ENVIRON["LC_TARGET"])
-  printf "  \"root\": %s,\n", json_str(ENVIRON["LC_ROOT"])
-  printf "  \"files\": %s,\n", json_array(files, nfiles)
-  printf "  \"declined\": %s,\n", json_array(items, ndecl)
-  printf "  \"counts\": {\"considered\": %d, \"included\": %d, \"declined\": %d}\n", nfiles + declined, nfiles, declined
-  printf "}\n"
-}
-' <(vendored_attr_lines) <(flagged_candidates)
+  LC_ALL=C awk -f "$SCRIPT_DIR/list-corpus.awk" <(vendored_attr_lines) <(flagged_candidates)

@@ -1,5 +1,3 @@
-"""Core dataclass state and low-level GitHub/GraphQL/file I/O for Reader."""
-
 from __future__ import annotations
 
 import contextlib
@@ -123,21 +121,13 @@ class _ReaderCore:
     _list_standards: str | None = None
     _list_changed_at: str | None = None
     _list_changed_read: bool = False
-    _task_list_value: Any = None
-    _task_list_read: bool = False
-    _task_list_at: datetime | None = None
+    _default_files: dict[str, tuple[Any, datetime]] = field(default_factory=dict)
     _split_children: dict[int, tuple[bool, tuple[datetime, ...]]] = field(
         default_factory=dict
     )
-    _schedule_value: Any = None
-    _schedule_read: bool = False
-    _schedule_at: datetime | None = None
     _actions_issues: dict[int, tuple[Any, tuple[datetime, ...]]] = field(
         default_factory=dict
     )
-    _own_agents: tuple[Any, datetime] | None = None
-    _size_field: tuple[Any, datetime] | None = None
-    _status_field: tuple[Any, datetime] | None = None
     _own_agent_issues: dict[int, tuple[Any, tuple[datetime, ...]]] = field(
         default_factory=dict
     )
@@ -167,7 +157,6 @@ class _ReaderCore:
     index_reads: int = 0
 
     def configure(self, config: merge_policy.PipelineConfig) -> None:
-        """Judge under `config` from here on (`reader_settings`)."""
         for name, value in _ve().reader_settings(config).items():
             setattr(self, name, value)
 
@@ -177,15 +166,12 @@ class _ReaderCore:
     def _actions_once(
         self, args: list[str], label: str, timeout_seconds: float | None = None
     ) -> Any:
-        """`_actions` for a caller that reads again after `LISTING_WAITS`."""
         with _ve().single_attempt():
             return self._actions(args, label, timeout_seconds)
 
     def _actions(
         self, args: list[str], label: str, timeout_seconds: float | None = None
     ) -> Any:
-        """A read the Actions API answers, under the Actions token when set;
-        `None` keeps gh's default timeout."""
         ve = _ve()
         try:
             proc = ve.postmerge.gh_capture(
@@ -208,13 +194,6 @@ class _ReaderCore:
     def _api_object(
         self, path: str, deadline: float, empty_etag: str | None = None
     ) -> tuple[dict[str, Any], dict[str, str]] | int | None:
-        """The JSON object at `path` and its headers, read again after
-        `LISTING_WAITS` while time is left when the read fails transiently
-        (`_transient`) or its body is cut short; the HTTP status of any other
-        failed answer (None without one), or None once the waits or the time
-        run out, with `_page_transient` set when the last read was one of
-        those. With `empty_etag` (`_seed_empty_etag`) the read is conditional
-        and a 304 is `EMPTY_NAMED`."""
         ve = _ve()
         self._page_transient = False
         conditional = ["-H", f"If-None-Match: {empty_etag}"] if empty_etag else []
@@ -250,15 +229,11 @@ class _ReaderCore:
         return None
 
     def _beside(self, suffix: str) -> Path | None:
-        """The job's note file `suffix` names beside `listing_path`, for the
-        job's later Readers; None with no `listing_path`."""
         if not self.listing_path:
             return None
         return Path(f"{self.listing_path}{suffix}")
 
     def _read_beside(self, suffix: str) -> str | None:
-        """The stripped text of the note file `suffix` names (`_beside`), or
-        None when there is none to read."""
         path = self._beside(suffix)
         if path is None:
             return None
@@ -269,20 +244,12 @@ class _ReaderCore:
 
     @staticmethod
     def _replace_text(path: Path, text: str) -> None:
-        """Best effort: `text` written to `path` through a temporary file
-        beside it, so no reader sees it half written."""
         tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
         with contextlib.suppress(OSError):
             tmp.write_text(text, encoding="utf-8")
             tmp.replace(path)
 
     def _graphql(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
-        """The query's `repository`, read under `env`'s token when given,
-        with `after` as the `$after` cursor when given. A
-        NOT_FOUND for `missing` alone (`merge_policy.names_nothing`), which
-        gh exits nonzero on, reads as `missing` an empty object, so a null
-        there without that error stays apart; any other error raises
-        `_Unreadable`."""
         req = _GraphQLRequest(*args, **kwargs)
         ve = _ve()
         owner, _, name = self.repo.partition("/")
@@ -324,12 +291,6 @@ class _ReaderCore:
         subject: str,
         env: dict[str, str] | None = None,
     ) -> Any:
-        """Issue `number`'s comments from `first`, the first page a read
-        returned, with up to COMMENT_PAGES - 1 more pages appended, as
-        resolve-pr.mjs wholeComments reads them. A list that stays short (no
-        next cursor, or a page that adds nothing) comes back short for the
-        caller's own whole-list check; past the cap, or on a failed page
-        read, raises `_Unreadable`."""
         first = json_object(first)
         nodes, total = first.get("nodes"), first.get("totalCount")
         if not is_json_array(nodes) or type(total) is not int:
@@ -360,10 +321,6 @@ class _ReaderCore:
         return first | {"nodes": nodes}
 
     def _closing_issues(self, number: int) -> dict[Any, Any]:
-        """The PR's closing issues in this repository now, each with its
-        body's lastEditedAt, read as the resolver reads them
-        (closingIssuesReferences, first 10), or, when it closes none, the one
-        issue its body's `Refs:` lines name (`merge_policy.refs_issue`)."""
         ve = _ve()
         pull = self._linked.pop(number, None) or json_object(
             self._graphql(CLOSING_QUERY, number, "closing issues").get("pullRequest")
@@ -421,8 +378,6 @@ class _ReaderCore:
         return live
 
     def _pull(self, number: int) -> dict[str, Any]:
-        """Pull request `number`'s REST record, read once per `Reader`; a
-        failed read raises its `PolicyReadError` again on every call."""
         mp = _ve().merge_policy
         if number not in self._pulls:
             try:

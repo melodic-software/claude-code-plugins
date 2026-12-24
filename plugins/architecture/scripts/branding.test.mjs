@@ -56,6 +56,22 @@ function makeBrandedRepo(yamlBody, assets = {}) {
   return dir;
 }
 
+function writeMapRecord(dir) {
+  const path = join(dir, "map.json");
+  writeFileSync(path, JSON.stringify(MAP_RECORD));
+  return path;
+}
+
+function buildPage(kind, record, { work, cwd = work, env = {}, args = [] }) {
+  const built = spawnSync("node", [BUILD_VIEW, kind, "--record", record, ...args], {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, TMPDIR: work, TEMP: work, TMP: work, ...env },
+  });
+  assert.equal(built.status, 0, built.stderr);
+  return { html: readFileSync(built.stdout.trim(), "utf8"), stderr: built.stderr };
+}
+
 describe("architecture token layer compliance", () => {
   test("map-view.html defines no literal hex colors and receives reference/html-tokens.css at build time", () => {
     const style = /<style>([\s\S]*?)<\/style>/i.exec(MAP_TEMPLATE)?.[1] ?? "";
@@ -76,17 +92,8 @@ describe("architecture branded page builds", () => {
   test("with no branding set, map-view and deepening render defaults unchanged with toggle and valid profile", () => {
     const work = mkdtempSync(join(tmpdir(), "arch-default-"));
     try {
-      const mapRecord = join(work, "map.json");
-      writeFileSync(mapRecord, JSON.stringify(MAP_RECORD));
-      const env = { ...process.env, TMPDIR: work, TEMP: work, TMP: work };
-
-      const mapBuilt = spawnSync("node", [BUILD_VIEW, "dependencies", "--record", mapRecord], {
-        cwd: work,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(mapBuilt.status, 0, mapBuilt.stderr);
-      const mapHtml = readFileSync(mapBuilt.stdout.trim(), "utf8");
+      const mapRecord = writeMapRecord(work);
+      const { html: mapHtml } = buildPage("dependencies", mapRecord, { work });
       assert.equal(validateView(mapHtml).ok, true);
       const builtStyle = /<style>([\s\S]*?)<\/style>/i.exec(mapHtml)?.[1] ?? "";
       assert.ok(flat(builtStyle).startsWith(flat(stripTokenComment(TOKENS))), "built map-view must open <style> with html-tokens.css");
@@ -96,13 +103,7 @@ describe("architecture branded page builds", () => {
       assert.match(mapHtml, /data-rv-note="comment"/);
       assert.doesNotMatch(mapHtml, /class="rv-brand"/);
 
-      const deepBuilt = spawnSync("node", [BUILD_VIEW, "deepening", "--record", DEEPENING_FIXTURE], {
-        cwd: work,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(deepBuilt.status, 0, deepBuilt.stderr);
-      const deepHtml = readFileSync(deepBuilt.stdout.trim(), "utf8");
+      const { html: deepHtml } = buildPage("deepening", DEEPENING_FIXTURE, { work });
       assert.equal(validateDeepeningPage(deepHtml).ok, true);
       assert.match(deepHtml, /:root \{ --muted: var\(--gray-700\); \}/);
       assert.match(deepHtml, /data-rv-theme="system"/);
@@ -144,17 +145,8 @@ describe("architecture branded page builds", () => {
     );
     const outTmp = mkdtempSync(join(tmpdir(), "arch-branded-out-"));
     try {
-      const mapRecord = join(outTmp, "map.json");
-      writeFileSync(mapRecord, JSON.stringify(MAP_RECORD));
-      const env = { ...process.env, TMPDIR: outTmp, TEMP: outTmp, TMP: outTmp };
-
-      const mapBuilt = spawnSync("node", [BUILD_VIEW, "dependencies", "--record", mapRecord], {
-        cwd: dir,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(mapBuilt.status, 0, mapBuilt.stderr);
-      const mapHtml = readFileSync(mapBuilt.stdout.trim(), "utf8");
+      const mapRecord = writeMapRecord(outTmp);
+      const { html: mapHtml } = buildPage("dependencies", mapRecord, { cwd: dir, work: outTmp });
       assert.deepEqual(validateView(mapHtml), { ok: true, failures: [] });
       assert.match(mapHtml, /--bg: #F7F8FA;/);
       assert.match(mapHtml, /--serif: 'Brand Serif', Georgia, serif;/);
@@ -169,13 +161,7 @@ describe("architecture branded page builds", () => {
       assert.ok(mapHtml.lastIndexOf("--muted: #475467;") > mapHtml.indexOf("--muted: var(--gray-700);"), "consumer --muted wins over default");
       assert.match(mapHtml, /prefers-reduced-motion: reduce/);
 
-      const deepBuilt = spawnSync("node", [BUILD_VIEW, "deepening", "--record", DEEPENING_FIXTURE], {
-        cwd: dir,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(deepBuilt.status, 0, deepBuilt.stderr);
-      const deepHtml = readFileSync(deepBuilt.stdout.trim(), "utf8");
+      const { html: deepHtml } = buildPage("deepening", DEEPENING_FIXTURE, { cwd: dir, work: outTmp });
       assert.deepEqual(validateDeepeningPage(deepHtml), { ok: true, failures: [] });
       assert.match(deepHtml, /font-src data:/);
       assert.match(deepHtml, /--bg: #F7F8FA;/);
@@ -211,35 +197,20 @@ describe("architecture branded page builds", () => {
           },
         }),
       );
-      const mapRecord = join(work, "map.json");
-      writeFileSync(mapRecord, JSON.stringify(MAP_RECORD));
-      const env = { ...process.env, TMPDIR: work, TEMP: work, TMP: work, CLAUDE_CONFIG_DIR: cfgDir };
-
-      const mapBuilt = spawnSync("node", [BUILD_VIEW, "dependencies", "--record", mapRecord], {
-        cwd: work,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(mapBuilt.status, 0, mapBuilt.stderr);
-      const mapHtml = readFileSync(mapBuilt.stdout.trim(), "utf8");
+      const mapRecord = writeMapRecord(work);
+      const { html: mapHtml, stderr: mapStderr } = buildPage("dependencies", mapRecord, { work, env: { CLAUDE_CONFIG_DIR: cfgDir } });
       assert.deepEqual(validateView(mapHtml), { ok: true, failures: [] });
       assert.match(mapHtml, /ConfigDir Brand/);
       assert.match(mapHtml, /--accent: #1D4ED8;/);
       assert.doesNotMatch(mapHtml, /--fg: #CCCCCC;/);
-      assert.match(mapBuilt.stderr, /notice:.*contrast/i);
+      assert.match(mapStderr, /notice:.*contrast/i);
 
-      const deepBuilt = spawnSync("node", [BUILD_VIEW, "deepening", "--record", DEEPENING_FIXTURE], {
-        cwd: work,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(deepBuilt.status, 0, deepBuilt.stderr);
-      const deepHtml = readFileSync(deepBuilt.stdout.trim(), "utf8");
+      const { html: deepHtml, stderr: deepStderr } = buildPage("deepening", DEEPENING_FIXTURE, { work, env: { CLAUDE_CONFIG_DIR: cfgDir } });
       assert.deepEqual(validateDeepeningPage(deepHtml), { ok: true, failures: [] });
       assert.match(deepHtml, /ConfigDir Brand/);
       assert.match(deepHtml, /--accent: #1D4ED8;/);
       assert.doesNotMatch(deepHtml, /--fg: #CCCCCC;/);
-      assert.match(deepBuilt.stderr, /notice:.*contrast/i);
+      assert.match(deepStderr, /notice:.*contrast/i);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
@@ -254,27 +225,12 @@ describe("architecture branded page builds", () => {
           label: "Acme",
         },
       });
-      const mapRecord = join(work, "map.json");
-      writeFileSync(mapRecord, JSON.stringify(MAP_RECORD));
-      const env = { ...process.env, TMPDIR: work, TEMP: work, TMP: work };
-
-      const mapBuilt = spawnSync("node", [BUILD_VIEW, "landscape", "--record", mapRecord, "--branding-option", brandingOption], {
-        cwd: work,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(mapBuilt.status, 0, mapBuilt.stderr);
-      const mapHtml = readFileSync(mapBuilt.stdout.trim(), "utf8");
+      const mapRecord = writeMapRecord(work);
+      const { html: mapHtml } = buildPage("landscape", mapRecord, { work, args: ["--branding-option", brandingOption] });
       assert.deepEqual(validateView(mapHtml), { ok: true, failures: [] });
       assert.match(mapHtml, /<div class="rv-brand"><svg /);
 
-      const deepBuilt = spawnSync("node", [BUILD_VIEW, "deepening", "--record", DEEPENING_FIXTURE, "--branding-option", brandingOption], {
-        cwd: work,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(deepBuilt.status, 0, deepBuilt.stderr);
-      const deepHtml = readFileSync(deepBuilt.stdout.trim(), "utf8");
+      const { html: deepHtml } = buildPage("deepening", DEEPENING_FIXTURE, { work, args: ["--branding-option", brandingOption] });
       assert.deepEqual(validateDeepeningPage(deepHtml), { ok: true, failures: [] });
       assert.match(deepHtml, /<div class="rv-brand"><svg /);
 
@@ -316,14 +272,7 @@ describe("architecture branded page builds", () => {
           label: "Acme",
         },
       });
-      const env = { ...process.env, TMPDIR: work, TEMP: work, TMP: work };
-      const deepBuilt = spawnSync("node", [BUILD_VIEW, "deepening", "--record", DEEPENING_FIXTURE, "--branding-option", brandingOption], {
-        cwd: work,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(deepBuilt.status, 0, deepBuilt.stderr);
-      const deepHtml = readFileSync(deepBuilt.stdout.trim(), "utf8");
+      const { html: deepHtml } = buildPage("deepening", DEEPENING_FIXTURE, { work, args: ["--branding-option", brandingOption] });
       assert.deepEqual(validateDeepeningPage(deepHtml), { ok: true, failures: [] });
       assert.match(deepHtml, /aria-describedby="logo-desc"/);
 
@@ -344,40 +293,26 @@ describe("architecture branded page builds", () => {
   test("branding labels and SVG logos containing {{ build cleanly in interactive map-view", () => {
     const work = mkdtempSync(join(tmpdir(), "arch-braces-"));
     try {
-      const mapRecord = join(work, "map.json");
-      writeFileSync(mapRecord, JSON.stringify(MAP_RECORD));
+      const mapRecord = writeMapRecord(work);
       const brandingOption = JSON.stringify({
         logo: {
           svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-label="{{ Acme }}"><rect width="16" height="16" fill="currentColor"/></svg>',
           label: "{{ Acme }}",
         },
       });
-      const env = { ...process.env, TMPDIR: work, TEMP: work, TMP: work };
-      const mapBuilt = spawnSync("node", [BUILD_VIEW, "dependencies", "--record", mapRecord, "--branding-option", brandingOption], {
-        cwd: work,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(mapBuilt.status, 0, mapBuilt.stderr);
-      const mapHtml = readFileSync(mapBuilt.stdout.trim(), "utf8");
+      const { html: mapHtml } = buildPage("dependencies", mapRecord, { work, args: ["--branding-option", brandingOption] });
       assert.deepEqual(validateView(mapHtml), { ok: true, failures: [] });
       const labelHtml = /<span class="rv-brand-label">([\s\S]*?)<\/span>(?=<\/div>)/.exec(mapHtml)?.[1] ?? "";
       assert.equal(labelHtml.replace(/<[^>]+>/g, ""), "{{ Acme }}");
 
-      const envBuilt = spawnSync(
-        "node",
-        [BUILD_VIEW, "dependencies", "--record", mapRecord, "--branding-option", "${user_config.branding}"],
-        {
-          cwd: work,
-          encoding: "utf8",
-          env: { ...env, CLAUDE_PLUGIN_OPTION_BRANDING: JSON.stringify({ logo: { label: "Env Brand" } }) },
-        },
-      );
-      assert.equal(envBuilt.status, 0, envBuilt.stderr);
-      const envHtml = readFileSync(envBuilt.stdout.trim(), "utf8");
+      const { html: envHtml, stderr: envStderr } = buildPage("dependencies", mapRecord, {
+        work,
+        env: { CLAUDE_PLUGIN_OPTION_BRANDING: JSON.stringify({ logo: { label: "Env Brand" } }) },
+        args: ["--branding-option", "${user_config.branding}"],
+      });
       assert.deepEqual(validateView(envHtml), { ok: true, failures: [] });
       assert.match(envHtml, /Env Brand/);
-      assert.equal(envBuilt.stderr, "");
+      assert.equal(envStderr, "");
     } finally {
       rmSync(work, { recursive: true, force: true });
     }

@@ -1,5 +1,3 @@
-"""Per-merge judging and workflow run listing helpers."""
-
 from __future__ import annotations
 
 import importlib
@@ -46,10 +44,6 @@ def _pm() -> ModuleType:
 
 
 def _recovered(ctx: _Context, run: Run) -> bool:
-    """Whether a red full run charged to no merge stopped counting: a full run
-    `_Context.superseded` accepts passed after it on a newer commit of the
-    branch. A pass on the same commit, or a spent compare budget, leaves it
-    counting."""
     newer = ctx.superseded(run)
     return newer is not None and newer.head_sha != run.head_sha
 
@@ -222,8 +216,9 @@ def _judge(*args: Any, **kwargs: Any) -> MergeState:
     green_canary = [
         r for r in canaries if ctx.outcome(r, attributable=False)[0] == GREEN
     ]
+    no_canary = req.canary_runs is None or (not canaries and ctx.canary_removed())
     _judge_pin(req, work)
-    if green_dispatch and (green_canary or req.canary_runs is None):
+    if green_dispatch and (green_canary or no_canary):
         work.verified_at = max(
             min(r.created_at for r in runs)
             for runs in (green_dispatch, green_canary)
@@ -231,7 +226,7 @@ def _judge(*args: Any, **kwargs: Any) -> MergeState:
         )
     if not green_dispatch:
         work.pending.append("dispatch-run-pending")
-    if not green_canary and req.canary_runs is not None:
+    if not green_canary and not no_canary:
         work.pending.append("canary-run-pending")
     _judge_full_runs(req, work)
     _judge_canaries(req, work)
@@ -264,7 +259,6 @@ def _listed_runs(
     floor: datetime,
     now: datetime,
     *,
-    record: bool = False,
     dispatched: list[Run] | None = None,
 ) -> tuple[list[tuple[str, Run]], list[Run] | None]:
     pm = _pm()
@@ -272,8 +266,6 @@ def _listed_runs(
     schedule = pm._runs(owner, name, FULL_RUN_WORKFLOW, "schedule", branch, floor, now)
     if dispatched is None:
         dispatched = pm._dispatch_runs(ctx, floor, now)
-    if record:
-        ctx.dispatch_listing = (floor, dispatched)
     listed = [(SIGNAL_SCHEDULE, r) for r in schedule] + [
         (SIGNAL_DISPATCH, r) for r in dispatched
     ]
@@ -293,12 +285,11 @@ def _listed_runs(
         if not pm._canary_absent(owner, name, exc):
             raise
         canaries = None
-    if record:
-        ctx.judged_runs = {
-            r.id: r.updated_at
-            for r in [r for _, r in listed] + (canaries or [])
-            if r.status == "completed" and r.updated_at is not None
-        }
+    ctx.judged_runs = {
+        r.id: r.updated_at
+        for r in [r for _, r in listed] + (canaries or [])
+        if r.status == "completed" and r.updated_at is not None
+    }
     if canaries is None:
         return full_runs, None
     canary_runs = sorted(
@@ -309,10 +300,6 @@ def _listed_runs(
 
 
 def _canary_absent(owner: str, name: str, exc: PostMergeReadError) -> bool:
-    """Whether `exc`, a failed CANARY_WORKFLOW run listing, means the
-    repository has no canary: the listing answered 404 and the workflow file
-    is absent on the default branch. A 404 with the file present is a failed
-    read, and so is a failed file read (it raises `PostMergeReadError`)."""
     pm = _pm()
     return (
         not isinstance(exc, _RunSearchCappedError)

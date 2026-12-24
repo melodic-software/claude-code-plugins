@@ -1,26 +1,8 @@
 #!/usr/bin/env python3
-"""Manage registry.json for the /known-issues skill.
-
-Zero external dependencies — stdlib only.
-
-Usage:
-    python registry_manager.py [--data-dir DIR] [--dry-run] <action> [args] [--flags]
-
-Actions:
-    list      List issues, optionally filtered
-    get       Find issue by number or fuzzy query
-    add       Add new issue to registry
-    update    Update fields on existing issue
-    remove    Remove issue by number
-    validate  Schema validation of registry.json
-    stats     Summary dashboard
-
-Exit codes:
-    0 = success
-    1 = not found
-    2 = validation / input error
-"""
-
+# Exit codes:
+#   0  success
+#   1  not found
+#   2  validation or input error
 from __future__ import annotations
 
 import argparse
@@ -33,7 +15,11 @@ import tempfile
 from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, cast
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
+
+import claude_config_dir
 
 VALID_CATEGORIES: set[str] = {
     "blocking",
@@ -114,11 +100,6 @@ def find_by_key(
     number: int,
     repo: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Match by issue number, narrowed by repo when given.
-
-    GitHub issue numbers are only unique within a repo, so identity is
-    (repo, number); a bare number may legitimately match several entries.
-    """
     matches = [i for i in issues if i.get("number") == number]
     if repo is not None:
         matches = [i for i in matches if i.get("repo") == repo]
@@ -145,16 +126,32 @@ def find_by_query(
     return [i for i in issues if query_lower in _searchable_text(i)]
 
 
+def _sole_match(
+    action: str,
+    issues: list[dict[str, Any]],
+    number: int,
+    repo: str | None,
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    matches = find_by_key(issues, number, repo)
+    if not matches:
+        return None, _not_found(action, f"No issue with number {number}")
+    if len(matches) > 1:
+        return None, _ambiguous(action, number, matches)
+    return matches[0], {}
+
+
+def _today() -> date:
+    return datetime.now().astimezone().date()
+
+
 def _is_stale(
     issue: dict[str, Any],
     today: date,
     days: int,
-    *,
-    missing_is_stale: bool,
 ) -> bool:
     checked = issue.get("last_checked")
     if not checked:
-        return missing_is_stale
+        return True
     try:
         return (today - date.fromisoformat(checked)).days >= days
     except (ValueError, TypeError):
@@ -266,12 +263,8 @@ def action_list(
         feat = feature_filter.lower()
         filtered = [i for i in filtered if feat in (i.get("feature", "")).lower()]
     if stale_days is not None:
-        today = datetime.now().astimezone().date()
-        filtered = [
-            i
-            for i in filtered
-            if _is_stale(i, today, stale_days, missing_is_stale=True)
-        ]
+        today = _today()
+        filtered = [i for i in filtered if _is_stale(i, today, stale_days)]
 
     return _ok(
         "list",
@@ -341,7 +334,7 @@ def action_add(
     if find_by_key(data["issues"], issue.number, issue.repo):
         return _error("add", f"Duplicate: {issue.repo}#{issue.number} already exists")
 
-    today = datetime.now().astimezone().date().isoformat()
+    today = _today().isoformat()
     new_issue: dict[str, Any] = {
         "number": issue.number,
         "repo": issue.repo,
@@ -370,12 +363,9 @@ def action_update(
     repo: str | None = None,
     **updates: Any,
 ) -> dict[str, Any]:
-    matches = find_by_key(data["issues"], number, repo)
-    if not matches:
-        return _not_found("update", f"No issue with number {number}")
-    if len(matches) > 1:
-        return _ambiguous("update", number, matches)
-    issue = matches[0]
+    issue, error = _sole_match("update", data["issues"], number, repo)
+    if issue is None:
+        return error
 
     if "category" in updates and updates["category"] not in VALID_CATEGORIES:
         return _invalid_choice(
@@ -404,12 +394,9 @@ def action_remove(
     number: int,
     repo: str | None = None,
 ) -> dict[str, Any]:
-    matches = find_by_key(data["issues"], number, repo)
-    if not matches:
-        return _not_found("remove", f"No issue with number {number}")
-    if len(matches) > 1:
-        return _ambiguous("remove", number, matches)
-    issue = matches[0]
+    issue, error = _sole_match("remove", data["issues"], number, repo)
+    if issue is None:
+        return error
     data["issues"] = [i for i in data["issues"] if i is not issue]
     return _ok("remove", f"Removed issue #{number}", {"removed": issue})
 
@@ -449,8 +436,8 @@ def action_stats(
 ) -> dict[str, Any]:
     by_category: Counter[str] = Counter(i.get("category", "unknown") for i in issues)
     by_status: Counter[str] = Counter(i.get("status", "unknown") for i in issues)
-    today = datetime.now().astimezone().date()
-    stale_count = sum(_is_stale(i, today, 7, missing_is_stale=False) for i in issues)
+    today = _today()
+    stale_count = sum(_is_stale(i, today, 14) for i in issues)
 
     blocking = [
         {
@@ -462,7 +449,7 @@ def action_stats(
         if i.get("category") == "blocking" and i.get("status") == "open"
     ]
 
-    parts = [f"{len(issues)} issues", f"{stale_count} stale (>7d)"]
+    parts = [f"{len(issues)} issues", f"{stale_count} stale (14d+)"]
     if blocking:
         parts.append(f"{len(blocking)} open blocking")
 
@@ -480,13 +467,6 @@ def action_stats(
 
 
 def _data_dir_option(value: str) -> Path | None:
-    """argparse type for --data-dir.
-
-    pathlib.Path("") normalizes to Path("."), and Path(".").resolve() is the
-    current directory. An empty argument is "not given", matching the shell
-    guards' [[ -n ]] check, so it falls through to the inherited-or-default
-    chain instead of landing on the working directory.
-    """
     if value == "":
         return None
     return Path(value)
@@ -627,11 +607,6 @@ def _parse_csv_ints(raw: str | None) -> list[int] | None:
 
 
 def _results_title(results: Path, number: int, repo: str | None) -> str:
-    """The current_title check-all.sh recorded for repo#number.
-
-    Read from the results file so an issue title, which anyone who can edit
-    the issue controls, never passes through a shell command line.
-    """
     title = ""
     if repo:
         try:
@@ -666,14 +641,6 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
 def plugin_data_id(plugin_root: str | Path) -> str:
-    """This plugin's data directory name, as Claude Code names it.
-
-    The plugin id `<name>@<marketplace>` with every character outside
-    A-Za-z0-9_- replaced by `-`. The marketplace comes from an install at
-    <config>/plugins/cache/<marketplace>/<name>/<version>, the layout
-    lib/plugin-options.mjs resolveInstall reads; anywhere else is a
-    --plugin-dir session, whose plugin id ends in @inline.
-    """
     parts = str(plugin_root).replace("\\", "/").split("/")
     tail = parts[-4:]
     cached = (
@@ -684,16 +651,6 @@ def plugin_data_id(plugin_root: str | Path) -> str:
 
 
 def resolve_data_dir(cli_data_dir: Path | None) -> Path:
-    """Resolve the registry directory.
-
-    Precedence: --data-dir flag, then an inherited CLAUDE_PLUGIN_DATA whose
-    last path segment names this plugin, then its conventional location under
-    ~/.claude/plugins/data/ (plugin_data_id). The Bash tool does not carry this plugin's
-    CLAUDE_PLUGIN_DATA, and another plugin's SessionStart hook can export its
-    own data directory under that name, so any other inherited value is
-    ignored. Never the plugin's own install directory: that is replaced on
-    every update.
-    """
     if cli_data_dir:
         if "${" in str(cli_data_dir) or "<plugin-data>" in str(cli_data_dir):
             sys.exit(f"--data-dir got an unsubstituted placeholder: {cli_data_dir}")
@@ -702,13 +659,13 @@ def resolve_data_dir(cli_data_dir: Path | None) -> Path:
     segment = Path(env_dir.rstrip("/\\")).name if env_dir else ""
     if segment == "harness-ops" or segment.startswith("harness-ops-"):
         return Path(env_dir).resolve()
-    return Path.home() / ".claude" / "plugins" / "data" / plugin_data_id(PLUGIN_ROOT)
+    config_dir: Path = cast(Any, claude_config_dir).resolve_claude_config_dir()
+    return config_dir / "plugins" / "data" / plugin_data_id(PLUGIN_ROOT)
 
 
 def _build_update_kwargs(args: argparse.Namespace) -> dict[str, Any]:
     updates: dict[str, Any] = {
-        "last_checked": args.last_checked
-        or datetime.now().astimezone().date().isoformat(),
+        "last_checked": args.last_checked or _today().isoformat(),
     }
     if args.title_from:
         updates["title"] = _results_title(args.title_from, args.number, args.repo)
@@ -730,9 +687,8 @@ def _build_update_kwargs(args: argparse.Namespace) -> dict[str, Any]:
     return updates
 
 
-def _dispatch_action(
-    args: argparse.Namespace, data: dict[str, Any], issues: list[dict[str, Any]]
-) -> dict[str, Any]:
+def _dispatch_action(args: argparse.Namespace, data: dict[str, Any]) -> dict[str, Any]:
+    issues = data["issues"]
     match args.action:
         case "stats":
             return action_stats(issues)
@@ -783,7 +739,7 @@ def main() -> None:
     data_dir = resolve_data_dir(args.data_dir)
 
     data = load_registry(data_dir)
-    result = _dispatch_action(args, data, data["issues"])
+    result = _dispatch_action(args, data)
 
     if args.action in _MUTATING_ACTIONS and result["status"] == "ok":
         if args.dry_run:

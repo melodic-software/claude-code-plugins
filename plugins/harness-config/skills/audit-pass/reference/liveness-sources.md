@@ -20,8 +20,7 @@ would be single-sourced while the report presented a two-source design.
 We treat those six as sources a model-driven run cannot use.
 
 - **Pointer**: when deciding whether one of them can be a source, fetch
-  [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) live; the
-  installed binary's own command surface, read by `/harness-ops:inventory`, is the probe beside it.
+  [commands: all commands](https://code.claude.com/docs/en/commands#all-commands) live.
 - **Observation** (2026-09-13, Claude Code 2.1.268): model invocation of built-ins has been
   *removed* upstream rather than added to, `/verify` and `/deep-research` being the worked cases.
 - **As of**: 2026-10-11

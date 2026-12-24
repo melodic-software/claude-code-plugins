@@ -1,45 +1,43 @@
-"""Viewer-scoped snapshot overlays, name masking, and owner/guest projections."""
-
 from __future__ import annotations
 
 import copy
+from typing import Any
 
 from session_lib.constants import HOST, NOTIFY_SHOWN
 from session_lib.text import _answers, _flat, card_ref, initials
 from session_lib.validation import _approved, _pics_by_q
 
+ByQuestion = dict[str, list[dict[str, Any]]]
+
 
 class ViewsSnapshotMixin:
-    """Assemble viewer-scoped GET /api/state snapshots over the cached base state."""
-
     def _apply_name_mask(self, snap, base, pid, mode):
+        def hide(name: str) -> str:
+            return initials(name) if mode == "initials" else "Someone"
+
+        def mask_votes(by_q: ByQuestion) -> ByQuestion:
+            return {
+                q: [
+                    {**x, "votes": [v if v == pid else "" for v in x["votes"]]}
+                    for x in lst
+                ]
+                for q, lst in by_q.items()
+            }
+
         snap["people"] = [
             {
                 **{k: v for k, v in p.items() if k != "avatar"},
-                "name": initials(p["name"]) if mode == "initials" else "Someone",
+                "name": hide(p["name"]),
             }
             for p in base["people"]
         ]
-        snap["mentions"] = {
-            p: initials(n) if mode == "initials" else "Someone"
-            for p, n in base["mentions"].items()
-        }
-        snap["cards"] = {
-            q: [
-                {**c, "votes": [v if v == pid else "" for v in c["votes"]]} for c in lst
-            ]
-            for q, lst in snap["cards"].items()
-        }
+        snap["mentions"] = {p: hide(n) for p, n in base["mentions"].items()}
+        snap["cards"] = mask_votes(snap["cards"])
         snap["chat"] = self._masked_chat(base["chat"], pid)
         snap["discussions"] = {
             q: self._masked_chat(lst, pid) for q, lst in snap["discussions"].items()
         }
-        snap["suggestions"] = {
-            q: [
-                {**s, "votes": [v if v == pid else "" for v in s["votes"]]} for s in lst
-            ]
-            for q, lst in base["suggestions"].items()
-        }
+        snap["suggestions"] = mask_votes(base["suggestions"])
         snap["disagreements"] = {
             q: [{**d, "pid": d["pid"] if d["pid"] == pid else ""} for d in lst]
             for q, lst in base["disagreements"].items()
@@ -162,18 +160,9 @@ class ViewsSnapshotMixin:
         st = self.state
         askers = {r["id"]: r["pid"] for r in st["requests"]}
         for qid, lst in st["results"].items():
-            held = {
-                r["id"]
-                for r in lst
-                if not r["published"] and self._result_seen_by(r, pid, askers)
-            }
-            if held:
-                snap["results"] = {
-                    **snap["results"],
-                    qid: copy.deepcopy(
-                        [r for r in lst if self._result_shown(r) or r["id"] in held]
-                    ),
-                }
+            seen = [r for r in lst if self._result_seen_by(r, pid, askers)]
+            if any(not r["published"] for r in seen):
+                snap["results"] = {**snap["results"], qid: copy.deepcopy(seen)}
 
     def _overlay_files_and_pics(self, snap, base, own, visible, viewer):
         pid, owner = viewer
@@ -197,7 +186,11 @@ class ViewsSnapshotMixin:
         ]
         if waiting:
             snap["questionPics"] = _pics_by_q(
-                [u for u in self._loose_pics if _approved(u) or u in waiting]
+                [
+                    u
+                    for u in self._loose_pics
+                    if _approved(u) or owner or u["pid"] == pid
+                ]
             )
             snap["files"] = {
                 **snap["files"],
@@ -205,7 +198,6 @@ class ViewsSnapshotMixin:
             }
 
     def snapshot(self, pid):
-        """GET /api/state with identity: build base state plus viewer-scoped overlays."""
         with self._lock:
             me = self._person(pid)
             st = self.state

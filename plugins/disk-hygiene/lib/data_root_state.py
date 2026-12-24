@@ -1,10 +1,3 @@
-"""Data-root ownership checks, ASCII session-ID sanitization, and clean-run state.
-
-Single owner of the engine-owned directory/file table, strict ASCII session-ID
-sanitization matching ``hooks/run-python-hook.sh`` and ``hooks/resume-notice.mjs``,
-and the ``clean-runs`` marker lock and lifecycle.
-"""
-
 from __future__ import annotations
 
 import json
@@ -35,17 +28,15 @@ _SESSION_ID_DISALLOWED = re.compile(r"[^A-Za-z0-9_-]")
 
 
 class DataRootError(Exception):
-    """Raised when a path escapes the data root or targets engine-owned state."""
+    pass
 
 
 def sanitize_session_id(session_id: str, *, fallback: str = "") -> str:
-    """Sanitize a session ID using strict ASCII ``[^A-Za-z0-9_-]`` -> ``_``."""
     safe = _SESSION_ID_DISALLOWED.sub("_", session_id)
     return safe if safe else fallback
 
 
 def run_marker_filename(session_id: str) -> str:
-    """The run marker's file name under ``RUN_MARKER_DIRNAME`` for one session."""
     return f"{sanitize_session_id(session_id)}.json"
 
 
@@ -63,11 +54,6 @@ def _set_run_marker_lock(fd: int, take: bool) -> None:
 
 @contextmanager
 def run_marker_lock(runs: str | os.PathLike[str]) -> Iterator[None]:
-    """Hold the exclusive run-marker lock in ``runs``, creating both if absent.
-
-    Best effort: when the lock file cannot be opened or locked, the body runs
-    unlocked, so a lock failure never costs the marker write it guards.
-    """
     runs_path = Path(runs)
     runs_path.mkdir(parents=True, exist_ok=True)
     fd: int | None = None
@@ -88,12 +74,6 @@ def run_marker_lock(runs: str | os.PathLike[str]) -> Iterator[None]:
 
 
 def is_engine_owned(relative: str) -> bool:
-    """True when a data-root-relative path is the root or engine-owned state.
-
-    Names compare case-folded, with a trailing dot or space and any NTFS stream
-    suffix dropped, so a spelling a case-insensitive or Windows file system
-    resolves to the same entry is refused too.
-    """
     keys = [
         part.split(":", 1)[0].rstrip(" .").casefold()
         for part in re.split(r"[/\\]", relative)
@@ -111,8 +91,6 @@ def is_within(path: Path, parent: Path) -> bool:
 
 
 class CleanRunStore:
-    """Lock-protected ``clean-runs`` marker store under one data root."""
-
     def __init__(
         self,
         data_root: str | os.PathLike[str],
@@ -186,8 +164,6 @@ class CleanRunStore:
 
 
 class DataRoot:
-    """Explicit data-root boundary enforcing containment and engine-owned exclusion."""
-
     def __init__(
         self,
         root: str | os.PathLike[str],

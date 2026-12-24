@@ -1,35 +1,4 @@
 #!/usr/bin/env python3
-"""Prep's advisory warnings, run through prep-warnings.sh before the first push.
-
-Reads the working tree against the merge base of `--base` and HEAD (committed,
-staged, unstaged and untracked changes alike) and prints one line per finding:
-
-  skill-cut <path>: an existing SKILL.md or agent body loses lines and no file
-    under its eval home is added or changed in the same diff (a deletion is no
-    evidence): the skill's `evals/` for a
-    SKILL.md, the plugin's `evals/` for an agent body. The skill criteria ship
-    a cut only with eval evidence of no loss.
-  protected-path <path>: a changed path on the floor's person-held globs
-    (`diff_risk.Floor.high`, with the `merge.diff-check.floor-paths` rows at
-    `--base`) or the configured `merge.diff-check.denied-paths`
-    (`--denied-path`), or with a
-    segment `diff_risk.normalize_path` calls unsafe, which the guarded
-    merge holds for a person, or a plugin or marketplace manifest
-    (`diff_risk.is_manifest_path`), which it compares base against head.
-    The path rules are imported from diff_risk, never restated.
-  corpus-trigger <path>: a changed path matches a whole-corpus CI trigger
-    (`scripts/plan-test-lanes.sh`'s `whole`, `python_pin`, and `node_pin` case
-    arms: `.github/workflows/pr-require-checks.yml`,
-    `.github/actions/pr-require-checks/*/action.yml`,
-    `.github/capabilities/pr-checks/*`, and Python/Node dependency pins).
-    Keeping whole-corpus triggers in standalone PRs avoids repeating
-    full-corpus CI on every review round of a broader refactor.
-  note: a configured denied-path set the merge cannot read, so it matches only
-    the floor; or `floor-paths` rows the merge refuses, so only the built-in
-    floor matches.
-
-Exit 0 when read, whatever it found; 2 when git cannot read the diff.
-"""
 
 from __future__ import annotations
 
@@ -53,7 +22,7 @@ def git(*args: str) -> str:
     git_bin = shutil.which("git")
     if git_bin is None:
         raise GitError("git executable not found on PATH")
-    proc = subprocess.run(  # noqa: S603 -- runs resolved git executable with trusted subcommands
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [git_bin, *args], capture_output=True, encoding="utf-8", errors="replace"
     )
     if proc.returncode != 0:
@@ -62,7 +31,6 @@ def git(*args: str) -> str:
 
 
 def changes(base: str) -> dict[str, tuple[str, int]]:
-    """Each changed path -> (status letter, removed lines)."""
     merge_base = git("merge-base", base, "HEAD").strip()
     found: dict[str, tuple[str, int]] = {}
     names = git("diff", "-z", "--no-renames", "--name-status", merge_base, "--").split(
@@ -84,8 +52,6 @@ def changes(base: str) -> dict[str, tuple[str, int]]:
 
 
 def eval_home(path: str) -> str | None:
-    """The eval directory a cut to `path` needs evidence in, None when `path`
-    is no SKILL.md or agent body."""
     parts = path.split("/")
     if parts[0] != "plugins":
         return None
@@ -113,8 +79,6 @@ def skill_cuts(found: dict[str, tuple[str, int]]) -> list[str]:
 
 
 def floor_at(base: str) -> tuple[risk.Floor, list[str]]:
-    """The effective floor at `base`, where the guarded merge reads it, and a
-    note when its `floor-paths` rows cannot be used."""
     try:
         text = git("show", f"{base}:{policy.CONFIG_PATH}")
     except GitError:
@@ -151,6 +115,7 @@ def protected_paths(
     return lines
 
 
+LANE_PLANNER = Path("scripts/plan-test-lanes.sh")
 CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
     (
         ".github/workflows/pr-require-checks.yml",
@@ -213,13 +178,10 @@ CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
         "media-render Python requirements pin triggers the full Python corpus",
     ),
     (".node-version", "Node version pin triggers the full Node corpus"),
+    (".npmrc", "root npm settings trigger the full Node corpus"),
     ("package.json", "root Node manifest triggers the full Node corpus"),
     ("package-lock.json", "root Node lockfile triggers the full Node corpus"),
 )
-
-
-def _match_corpus_trigger(path: str, pattern: str) -> bool:
-    return fnmatch.fnmatchcase(path, pattern)
 
 
 def corpus_triggers(paths: list[str]) -> list[str]:
@@ -229,7 +191,7 @@ def corpus_triggers(paths: list[str]) -> list[str]:
         while normalized.startswith("./"):
             normalized = normalized[2:]
         for pattern, reason in CORPUS_TRIGGER_PATTERNS:
-            if _match_corpus_trigger(normalized, pattern):
+            if fnmatch.fnmatchcase(normalized, pattern):
                 lines.append(
                     f"corpus-trigger {path}: {reason}; prefer a minimal standalone PR"
                     " when possible so review rounds do not repeatedly pay full-corpus CI"
@@ -253,7 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         *notes,
         *skill_cuts(found),
         *protected_paths(list(found), args.denied_path, floor),
-        *corpus_triggers(list(found)),
+        *(corpus_triggers(list(found)) if LANE_PLANNER.is_file() else []),
     ]:
         print(line)
     return 0

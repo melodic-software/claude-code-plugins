@@ -15,7 +15,7 @@ Views: G = every person, M = owner and leaders, O = owner only.
 | `title`, `goal`, `serverTime` | `title`, `goal`, `serverTime` | same |
 | `repo`, `commit` | `repo`, `commit` (G, only when set) | same, `""` when absent |
 | `ended` (`{ts}` or null) | `ended` (bool) | same truthiness |
-| `v` (protocol level, 8 or 10) | none | dropped: the page has one server, so `v8()` is always true |
+| `v` (protocol level, 8 or 10) | none | dropped: the page has one server, so no page code checks it |
 | `settings.voting`, `signoff`, `chat`, `follow`, `digestNames`, `uploads` | `settings.*` | same |
 | `settings.showNames` | `settings.names` | `names === "full"`; the server already masks names for guests |
 | `settings.hideClaude` | `settings.claudeTake` | `claudeTake === "answerFirst"` |

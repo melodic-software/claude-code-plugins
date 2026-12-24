@@ -37,166 +37,7 @@ if [[ -n "$PEER_DIR" && ! -d "$PEER_DIR" ]]; then
 fi
 
 parsed="$(
-  awk -v agg="$AGGREGATE" '
-    function reset_ann() { ann = 0; reason = "" }
-    function trim(s) { sub(/^[[:blank:]]+/, "", s); sub(/[[:blank:]]+$/, "", s); return s }
-    function indent_of(s,   t) { t = s; sub(/[^[:blank:]].*$/, "", t); return length(t) }
-    # The column the KEY of a line sits at: past the "- " of a sequence item.
-    function key_indent(s,   i) { i = indent_of(s); if (substr(s, i + 1, 2) == "- ") { return i + 2 } return i }
-    function uncommented(s,   l) {
-      l = trim(s)
-      if (substr(l, 1, 1) == "#") { return "" }
-      sub(/[[:blank:]]+#.*$/, "", l)
-      return l
-    }
-
-    # A block scalar body is data. The only fact read from it is the aggregator
-    # feed: a row `<name>=${{ ... steps.<id>.outcome }}` names exactly one
-    # step. Any other read of a step outcome inside a scalar is a shape this
-    # gate does not model, so it is refused rather than guessed at.
-    function scan_scalar(   l, id, rest) {
-      l = trim($0)
-      if (l !~ /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/) { return }
-      if (l ~ /^[A-Za-z0-9_-]+=[$][{][{] .*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome [}][}]$/) {
-        match(l, /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome [}][}]$/)
-        id = substr(l, RSTART + 6, RLENGTH - 6 - 11)
-        rest = substr(l, 1, RSTART - 1)
-        if (rest ~ /steps\./) {
-          print "ERR feed row in job " job " reads more than one step: " l
-          return
-        }
-        print "FEED " job " " id
-        return
-      }
-      print "ERR step outcome read in job " job " in a shape this gate does not model: " l
-    }
-
-    BEGIN {
-      injobs = 0; seen_jobs = 0; job = ""; needs_state = 0; reset_ann()
-      step = 0; scalar_key = -1; scalar_body = -1
-    }
-
-    # --- block scalars: their content is data, never structure -------------
-    # The body is every following line indented deeper than the key that
-    # opened it, at or beyond the indent its first line established. A line
-    # shallower than that closes it and is real structure again.
-    scalar_key >= 0 {
-      if ($0 ~ /^[[:blank:]]*$/) { next }
-      if (indent_of($0) > scalar_key && (scalar_body < 0 || indent_of($0) >= scalar_body)) {
-        if (scalar_body < 0) { scalar_body = indent_of($0) }
-        scan_scalar()
-        next
-      }
-      scalar_key = -1; scalar_body = -1
-    }
-
-    # The jobs: mapping opens at column 0 and closes at the next column-0 key.
-    !injobs && /^jobs:[[:blank:]]*$/ { injobs = 1; seen_jobs = 1; next }
-    !injobs { next }
-    /^[^[:blank:]#]/ { injobs = 0; needs_state = 0; next }
-
-    # --- inside the aggregate: the needs block sequence ---
-    needs_state == 1 {
-      if ($0 ~ /^[[:blank:]]*$/ || $0 ~ /^      #/) { next }
-      if ($0 ~ /^      - [A-Za-z_][A-Za-z0-9_-]*[[:blank:]]*$/) {
-        item = $0
-        sub(/^      - /, "", item)
-        sub(/[[:blank:]]+$/, "", item)
-        print "NEED " item
-        next
-      }
-      # Indent >= 6 that is not a plain list item is a shape we do not model.
-      if ($0 ~ /^      /) {
-        print "ERR unsupported needs entry under " agg ": " $0
-        next
-      }
-      needs_state = 0
-      # Fall through: this line may itself be a job key or a 4-space key.
-    }
-
-    # --- 2-space keys and comments under jobs: ---
-    /^  [^[:blank:]]/ {
-      if ($0 ~ /^  #/) {
-        line = $0
-        sub(/^  #[[:blank:]]*/, "", line)
-        if (line ~ /^lane-coverage-ok:/) {
-          ann = 1
-          reason = line
-          sub(/^lane-coverage-ok:[[:blank:]]*/, "", reason)
-          sub(/[[:blank:]]+$/, "", reason)
-        }
-        next
-      }
-      if ($0 ~ /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/) {
-        job = $0
-        sub(/:.*$/, "", job)
-        sub(/^  /, "", job)
-        step = 0
-        trail = $0
-        if (trail ~ /#[[:blank:]]*lane-coverage-ok:/) {
-          sub(/^.*#[[:blank:]]*lane-coverage-ok:[[:blank:]]*/, "", trail)
-          sub(/[[:blank:]]+$/, "", trail)
-          ann = 1
-          reason = trail
-        }
-        print "JOB " job " " (ann ? "A" : "N") " " reason
-        reset_ann()
-        next
-      }
-      print "ERR unrecognized key under jobs: " $0
-      reset_ann()
-      next
-    }
-
-    # --- 4-space keys inside a job ---
-    /^    [^[:blank:]]/ {
-      reset_ann()
-      if (job == agg && $0 ~ /^    needs:/) {
-        if ($0 ~ /^    needs:[[:blank:]]*$/) { needs_state = 1; print "NEEDSBLOCK"; next }
-        print "ERR " agg " needs: is not a block sequence: " $0
-        next
-      }
-      if (uncommented($0) ~ /:[[:blank:]]*[|>][-+0-9]*$/) { scalar_key = key_indent($0) }
-      next
-    }
-
-    # --- steps: boundaries, ids, and the absorb flag ---
-    {
-      reset_ann()
-      if ($0 ~ /^      - /) { step = step + 1 }
-      if ($0 ~ /^      - name:/) {
-        nm = $0
-        sub(/^      - name:[[:blank:]]*/, "", nm)
-        print "STEPNAME " job " " step " " uncommented(nm)
-      }
-      if ($0 ~ /^        id:/) {
-        sid = $0
-        sub(/^        id:[[:blank:]]*/, "", sid)
-        print "STEPID " job " " step " " uncommented(sid)
-      }
-      # `continue-on-error` decides whether a failure is absorbed, so an
-      # expression-valued one cannot be judged without evaluating it. Refuse
-      # rather than guess: a wrong guess is a silent gate either way.
-      if ($0 ~ /^        continue-on-error:/) {
-        coe = $0
-        sub(/^        continue-on-error:[[:blank:]]*/, "", coe)
-        coe = uncommented(coe)
-        if (coe == "true") { print "COE " job " " step }
-        else if (coe != "false") {
-          print "ERR continue-on-error in job " job " step " step " is not a literal true/false: " coe
-        }
-      }
-      if (uncommented($0) ~ /:[[:blank:]]*[|>][-+0-9]*$/) { scalar_key = key_indent($0) }
-      if ($0 ~ /^[[:blank:]]+HYGIENE_OUTCOME_[A-Za-z0-9_]+:[[:blank:]]*\$\{\{.*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/) {
-        l = trim($0)
-        match(l, /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/)
-        id = substr(l, RSTART + 6, RLENGTH - 6 - 8)
-        print "FEED " job " " id
-      }
-    }
-
-    END { if (!seen_jobs) print "ERR no jobs: mapping found" }
-  ' "$WORKFLOW"
+  awk -v agg="$AGGREGATE" -f "$SCRIPT_DIR/lib/workflow-steps.awk" -f "$SCRIPT_DIR/lib/lane-coverage-workflow.awk" "$WORKFLOW"
 )" || {
   echo "check-lane-coverage: failed to read $WORKFLOW" >&2
   exit 2
@@ -208,64 +49,7 @@ while IFS= read -r child_rel; do
   child_file="$wf_dir/${child_rel##*/}"
   [[ -f "$child_file" ]] || continue
   child_parsed="$(
-    awk '
-      function trim(s) { sub(/^[[:blank:]]+/, "", s); sub(/[[:blank:]]+$/, "", s); return s }
-      function indent_of(s,   t) { t = s; sub(/[^[:blank:]].*$/, "", t); return length(t) }
-      function key_indent(s,   i) { i = indent_of(s); if (substr(s, i + 1, 2) == "- ") { return i + 2 } return i }
-      function uncommented(s,   l) {
-        l = trim(s)
-        if (substr(l, 1, 1) == "#") { return "" }
-        sub(/[[:blank:]]+#.*$/, "", l)
-        return l
-      }
-      function scan_scalar(   l, id, rest) {
-        l = trim($0)
-        if (l !~ /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/) { return }
-        if (l ~ /^[A-Za-z0-9_-]+=[$][{][{] .*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome [}][}]$/) {
-          match(l, /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome [}][}]$/)
-          id = substr(l, RSTART + 6, RLENGTH - 6 - 11)
-          rest = substr(l, 1, RSTART - 1)
-          if (rest ~ /steps\./) { print "ERR feed row in job " job " reads more than one step: " l; return }
-          print "FEED " job " " id
-          return
-        }
-        print "ERR step outcome read in job " job " in a shape this gate does not model: " l
-      }
-      BEGIN { injobs = 0; job = ""; step = 0; scalar_key = -1; scalar_body = -1 }
-      scalar_key >= 0 {
-        if ($0 ~ /^[[:blank:]]*$/) { next }
-        if (indent_of($0) > scalar_key && (scalar_body < 0 || indent_of($0) >= scalar_body)) {
-          if (scalar_body < 0) { scalar_body = indent_of($0) }
-          scan_scalar(); next
-        }
-        scalar_key = -1; scalar_body = -1
-      }
-      !injobs && /^jobs:[[:blank:]]*$/ { injobs = 1; next }
-      !injobs { next }
-      /^[^[:blank:]#]/ { injobs = 0; next }
-      /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/ {
-        job = $0; sub(/:.*$/, "", job); sub(/^  /, "", job); step = 0; next
-      }
-      /^    [^[:blank:]]/ {
-        if (uncommented($0) ~ /:[[:blank:]]*[|>][-+0-9]*$/) { scalar_key = key_indent($0) }
-        next
-      }
-      {
-        if ($0 ~ /^      - /) { step = step + 1 }
-        if ($0 ~ /^      - name:/) { nm = $0; sub(/^      - name:[[:blank:]]*/, "", nm); print "STEPNAME " job " " step " " uncommented(nm) }
-        if ($0 ~ /^        id:/) { sid = $0; sub(/^        id:[[:blank:]]*/, "", sid); print "STEPID " job " " step " " uncommented(sid) }
-        if ($0 ~ /^        continue-on-error:/) {
-          coe = $0; sub(/^        continue-on-error:[[:blank:]]*/, "", coe); coe = uncommented(coe)
-          if (coe == "true") { print "COE " job " " step }
-          else if (coe != "false") { print "ERR continue-on-error in job " job " step " step " is not a literal true/false: " coe }
-        }
-        if ($0 ~ /^[[:blank:]]+HYGIENE_OUTCOME_[A-Za-z0-9_]+:[[:blank:]]*\$\{\{.*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/) {
-          l = trim($0); match(l, /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/)
-          id = substr(l, RSTART + 6, RLENGTH - 6 - 8); print "FEED " job " " id
-        }
-        if (uncommented($0) ~ /:[[:blank:]]*[|>][-+0-9]*$/) { scalar_key = key_indent($0) }
-      }
-    ' "$child_file"
+    awk -f "$SCRIPT_DIR/lib/workflow-steps.awk" -f "$SCRIPT_DIR/lib/lane-coverage-child.awk" "$child_file"
   )" || {
     echo "check-lane-coverage: failed to read $child_file" >&2
     exit 2
@@ -278,58 +62,7 @@ while IFS=$'\t' read -r parent_job action_rel; do
   action_file="${action_rel}/action.yml"
   [[ -f "$action_file" ]] || continue
   action_parsed="$(
-    awk -v job="$parent_job" '
-      function trim(s) { sub(/^[[:blank:]]+/, "", s); sub(/[[:blank:]]+$/, "", s); return s }
-      function indent_of(s,   t) { t = s; sub(/[^[:blank:]].*$/, "", t); return length(t) }
-      function key_indent(s,   i) { i = indent_of(s); if (substr(s, i + 1, 2) == "- ") { return i + 2 } return i }
-      function uncommented(s,   l) {
-        l = trim(s)
-        if (substr(l, 1, 1) == "#") { return "" }
-        sub(/[[:blank:]]+#.*$/, "", l)
-        return l
-      }
-      function scan_scalar(   l, id, rest) {
-        l = trim($0)
-        if (l !~ /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/) { return }
-        if (l ~ /^[A-Za-z0-9_-]+=[$][{][{] .*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome [}][}]$/) {
-          match(l, /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome [}][}]$/)
-          id = substr(l, RSTART + 6, RLENGTH - 6 - 11)
-          rest = substr(l, 1, RSTART - 1)
-          if (rest ~ /steps\./) { print "ERR feed row in job " job " reads more than one step: " l; return }
-          print "FEED " job " " id
-          return
-        }
-        print "ERR step outcome read in job " job " in a shape this gate does not model: " l
-      }
-      BEGIN { insteps = 0; step = 100; scalar_key = -1; scalar_body = -1 }
-      scalar_key >= 0 {
-        if ($0 ~ /^[[:blank:]]*$/) { next }
-        if (indent_of($0) > scalar_key && (scalar_body < 0 || indent_of($0) >= scalar_body)) {
-          if (scalar_body < 0) { scalar_body = indent_of($0) }
-          scan_scalar()
-          next
-        }
-        scalar_key = -1; scalar_body = -1
-      }
-      !insteps && /^  steps:[[:blank:]]*$/ { insteps = 1; next }
-      !insteps { next }
-      /^[^[:blank:]#]/ { insteps = 0; next }
-      /^  - / { step++ }
-      step > 100 {
-        if ($0 ~ /^  - name:/) { nm = $0; sub(/^  - name:[[:blank:]]*/, "", nm); print "STEPNAME " job " " step " " uncommented(nm) }
-        if ($0 ~ /^    id:/) { sid = $0; sub(/^    id:[[:blank:]]*/, "", sid); print "STEPID " job " " step " " uncommented(sid) }
-        if ($0 ~ /^    continue-on-error:/) {
-          coe = $0; sub(/^    continue-on-error:[[:blank:]]*/, "", coe); coe = uncommented(coe)
-          if (coe == "true") { print "COE " job " " step }
-          else if (coe != "false") { print "ERR continue-on-error in job " job " step " step " is not a literal true/false: " coe }
-        }
-        if ($0 ~ /^[[:blank:]]+HYGIENE_OUTCOME_[A-Za-z0-9_]+:[[:blank:]]*\$\{\{.*steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/) {
-          l = trim($0); match(l, /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outcome/)
-          id = substr(l, RSTART + 6, RLENGTH - 6 - 8); print "FEED " job " " id
-        }
-        if (uncommented($0) ~ /:[[:blank:]]*[|>][-+0-9]*$/) { scalar_key = key_indent($0) }
-      }
-    ' "$action_file"
+    awk -v job="$parent_job" -f "$SCRIPT_DIR/lib/workflow-steps.awk" -f "$SCRIPT_DIR/lib/lane-coverage-action.awk" "$action_file"
   )" || {
     echo "check-lane-coverage: failed to read $action_file" >&2
     exit 2
@@ -415,7 +148,7 @@ while read -r _ job flag reason; do
   [[ "$job" != "$AGGREGATE" ]] || continue
 
   in_needs=1
-  grep -Fxq "$job" <<<"$needs_all" || in_needs=0
+  has_line "$needs_all"$'\n' "$job" || in_needs=0
 
   if [[ "$flag" == "A" ]]; then
     if [[ -z "$reason" ]]; then
@@ -441,16 +174,16 @@ while IFS="$TAB" read -r jentry jreason; do
   if [[ -z "$jreason" ]]; then
     report "BARE JOB OPT-OUT: $STEP_OPT_OUTS lists '$jentry' with nothing after it. Write the reason on the entry line: '$jentry  <reason>'. An opt-out without a written reason is not a documented opt-out."
   fi
-  if ! grep -Fxq "$jentry" <<<"$jobs_all"; then
+  if ! has_line "$jobs_all"$'\n' "$jentry"; then
     report "STALE JOB OPT-OUT: $STEP_OPT_OUTS lists '$jentry', which is not a job defined in $WORKFLOW. Drop the entry."
-  elif grep -Fxq "$jentry" <<<"$needs_all"; then
+  elif has_line "$needs_all"$'\n' "$jentry"; then
     report "STALE JOB OPT-OUT: $STEP_OPT_OUTS lists '$jentry', but it IS in ${AGGREGATE}.needs. Drop the entry."
   fi
 done <<<"$job_optout_reasons"
 
 while IFS= read -r need; do
   [[ -n "$need" ]] || continue
-  grep -Fxq "$need" <<<"$jobs_all" ||
+  has_line "$jobs_all"$'\n' "$need" ||
     report "DANGLING NEED: ${AGGREGATE}.needs names '$need', which is not a job defined in $WORKFLOW."
 done <<<"$needs_all"
 
@@ -530,9 +263,10 @@ done <<<"$step_optout_reasons"
 check_names() {
   awk -v q="'" '
     function flush() {
-      if (job != "" && !uses) { print (name != "" ? name : job) }
+      if (job != "" && !uses) { print file "\t" (name != "" ? name : job) }
       job = ""; name = ""; uses = 0
     }
+    FNR == 1 { flush(); injobs = 0; file = FILENAME }
     /^jobs:[[:blank:]]*$/ { injobs = 1; next }
     !injobs { next }
     /^[^[:blank:]#]/ { flush(); injobs = 0; next }
@@ -547,22 +281,23 @@ check_names() {
       next
     }
     END { flush() }
-  ' "$1"
+  ' "$@"
 }
 
-peer_count=0
+peers=()
 if [[ -n "$PEER_DIR" ]]; then
-  own_names="$(check_names "$WORKFLOW")"$'\n'
+  own_names="$(check_names "$WORKFLOW" | cut -f2-)"$'\n'
   for peer in "$PEER_DIR"/*.yml "$PEER_DIR"/*.yaml; do
     [[ -f "$peer" ]] || continue
-    [[ "$peer" -ef "$WORKFLOW" ]] && continue
-    peer_count=$((peer_count + 1))
-    while IFS= read -r pname; do
-      [[ -n "$pname" ]] || continue
-      has_line "$own_names" "$pname" &&
-        report "SHARED CHECK NAME: job '$pname' in $WORKFLOW has the same check name as a job in $peer. A required check matches by name alone, so the two results are ambiguous; rename one."
-    done <<<"$(check_names "$peer")"
+    [[ "$peer" -ef "$WORKFLOW" ]] || peers+=("$peer")
   done
+fi
+if ((${#peers[@]} > 0)); then
+  while IFS="$TAB" read -r peer pname; do
+    [[ -n "$pname" ]] || continue
+    has_line "$own_names" "$pname" &&
+      report "SHARED CHECK NAME: job '$pname' in $WORKFLOW has the same check name as a job in $peer. A required check matches by name alone, so the two results are ambiguous; rename one."
+  done < <(check_names "${peers[@]}")
 fi
 
 if [[ "$errors" -ne 0 ]]; then
@@ -573,5 +308,5 @@ fi
 covered="$(printf '%s\n' "$needs_all" | grep -c . || true)"
 fed="$(printf '%s' "$feed_reads" | grep -c . || true)"
 opted="$(printf '%s' "$step_optouts" | grep -c . || true)"
-echo "check-lane-coverage: $WORKFLOW — all $covered lane(s) reachable from ${AGGREGATE}.needs; all $fed gate step(s) fed to the aggregator, $opted opted out; no check name shared with $peer_count peer workflow(s)"
+echo "check-lane-coverage: $WORKFLOW — all $covered lane(s) reachable from ${AGGREGATE}.needs; all $fed gate step(s) fed to the aggregator, $opted opted out; no check name shared with ${#peers[@]} peer workflow(s)"
 exit 0

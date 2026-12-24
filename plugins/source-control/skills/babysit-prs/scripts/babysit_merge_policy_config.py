@@ -1,5 +1,3 @@
-"""Pipeline config combining, caching, default-branch checks, and effective rung."""
-
 from __future__ import annotations
 
 import sys
@@ -12,22 +10,17 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
 import babysit_run_cache as run_cache
-from babysit_merge_policy_config_read import CONFIG_FIELDS, identity_keys
+from babysit_merge_policy_config_read import (
+    AUTHORITY_CONFLICT,
+    CONFIG_FIELDS,
+    _cap,
+    _union,
+    identity_keys,
+    rung_code,
+)
 from babysit_merge_policy_models import IssueStatusConfig, PipelineConfig
 
-AUTHORITY_CONFLICT = "base-and-default-branch-differ"
-
-
 AUTHORITY_DIFFERS = "authority-differs"
-
-
-def _cap(a: int | None, b: int | None) -> int | None:
-    """The smaller cap, None being no cap."""
-    return b if a is None else a if b is None else min(a, b)
-
-
-def _union(a: tuple[Any, ...], b: tuple[Any, ...]) -> tuple[Any, ...]:
-    return a + tuple(x for x in b if x not in a)
 
 
 BASE_KEPT_FIELDS: dict[str, str] = {
@@ -36,14 +29,6 @@ BASE_KEPT_FIELDS: dict[str, str] = {
 
 
 def stricter_config(base: PipelineConfig, main: PipelineConfig) -> PipelineConfig:
-    """The stricter of the config at the pull request's base and at the
-    default branch head, per setting. GitHub never moves a base SHA as the
-    default branch advances, so a tightening on main reaches open pull
-    requests here, and a pull request still cannot drop its base's
-    declaration. Each field combines by its `CONFIG_FIELDS` row; a field in
-    `BASE_KEPT_FIELDS` keeps the base's value for the reason listed there.
-    An identity set on one side only switches the lane off, as a different
-    authority does; raises `StopReadError` when both are set and differ."""
     identities = identity_keys(base, main)
     if "" not in identities and len(identities) > 1:
         raise _types.StopReadError(
@@ -69,8 +54,6 @@ SHARED_HEAD_CONFIGS: dict[str, str] = {}
 
 
 def _cached_config(value: Any) -> PipelineConfig | None:
-    """A saved config, or None (a miss, read again) for anything a config
-    read could not have produced: each field's `CONFIG_FIELDS` row checks it."""
     if (
         not isinstance(value, dict)
         or "floor_paths" not in value
@@ -103,9 +86,6 @@ def _cached_config(value: Any) -> PipelineConfig | None:
 
 
 def _cached_issue_status(value: Any) -> IssueStatusConfig | None:
-    """A saved `IssueStatusConfig`, or None for none saved; raises
-    `ValueError` for anything a config read could not have saved, so the
-    whole config is a miss."""
     if value is None:
         return None
     if not isinstance(value, dict):
@@ -156,10 +136,6 @@ CONFIG_AT_SECTION = "config-at"
 
 
 def config_at(repo: str, sha: str) -> PipelineConfig:
-    """`read_config_at`, shared by the run's gate processes by commit: the
-    files at a commit never change, so a saved read of any age serves. Only a
-    read with no error and no note is saved, so a file that did not read is
-    read again."""
     key = f"{repo}@{sha}"
     cached = _cached_config(run_cache.get(CONFIG_AT_SECTION, key, None))
     if cached is not None and cached.base_sha == sha:
@@ -171,11 +147,6 @@ def config_at(repo: str, sha: str) -> PipelineConfig:
 
 
 def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConfig:
-    """The config at the default branch head, saved once per cache window
-    (`run_cache.MAX_AGE`) for the run's gate processes, never saving a failed
-    read; saving it saves its `merge.max-in-flight` for `_run_max_in_flight`
-    too. Raises `PolicyReadError` when the head or its config cannot be read,
-    `StopReadError` when the config cannot be parsed."""
     cached = _cached_config(
         run_cache.get(DEFAULT_BRANCH_CONFIG_SECTION, repo, run_cache.MAX_AGE)
     )
@@ -195,30 +166,20 @@ def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConf
 
 
 def pin_holds(repo: str) -> bool:
-    """`merge.pin-hold` at the default branch head, the one reader every pin
-    read-back follows (`babysit_postmerge.check`, `read_demotion`, the
-    promotion-evidence publisher's `pinHoldOf`): `hold_switch`, so only true
-    holds on a lane pin, and an unreadable config is off."""
     try:
         return _default_branch_config(repo).pin_hold
-    except (_types.PolicyReadError, _types.StopReadError):
+    except _types.PolicyReadError:
         return _types.HOLD_SWITCHES["merge.pin-hold"]
 
 
 def vouch_provenance_holds(repo: str) -> bool:
-    """`merge.vouch-provenance-hold` at the default branch head, read as
-    `pin_holds` reads its key: only true makes a bot's or App's label, retitle
-    or edit undo a person's vouch (`_label_provenance`,
-    `_author_vouch_refusal`), and an unreadable config is off."""
     try:
         return _default_branch_config(repo).vouch_provenance_hold
-    except (_types.PolicyReadError, _types.StopReadError):
+    except _types.PolicyReadError:
         return _types.HOLD_SWITCHES["merge.vouch-provenance-hold"]
 
 
 def _vouch_bot_hold(owner: str, name: str, number: int, reason: str) -> bool:
-    """Whether `reason`, a bot's or App's act on `number`, holds: only with
-    `merge.vouch-provenance-hold` on; off, the skipped hold is logged."""
     if vouch_provenance_holds(f"{owner}/{name}"):
         return True
     print(
@@ -231,21 +192,11 @@ def _vouch_bot_hold(owner: str, name: str, number: int, reason: str) -> bool:
 def with_default_branch(
     repo: str, base: PipelineConfig, branch: str | None = None
 ) -> PipelineConfig:
-    """The config a merge answers to: `stricter_config` of `base` and the
-    config at the head of the default branch (`branch` when already read).
-    Raises `PolicyReadError` when the head's cannot be read, `StopReadError`
-    when it cannot be parsed or the agent identities differ."""
     main = _default_branch_config(repo, branch)
     return base if main.base_sha == base.base_sha else stricter_config(base, main)
 
 
 def lane_identity(repo: str, base_sha: str) -> tuple[str | None, str]:
-    """`merge.agent-identity` when the pull request's base commit and the
-    default branch head both declare the same one, with where it was read.
-    Never the head branch: a person merges `CONFIG_PATH`, so a value that
-    widens what the worker may resolve comes only from reviewed config.
-    None, with the reason, when either side is unset, they differ, or a read
-    fails, so the caller keeps its refusal."""
     try:
         base = config_at(repo, base_sha)
         if base.error:
@@ -265,12 +216,6 @@ def lane_identity(repo: str, base_sha: str) -> tuple[str | None, str]:
     )
 
 
-def rung_code(value: str | None) -> str | None:
-    """`value` with a rung name (`RUNG_NAMES`) read as its code; any other
-    value, a code or an unknown one, unchanged."""
-    return _types.RUNG_NAMES.get(value or "", value)
-
-
 @dataclass(frozen=True)
 class EffectiveRung:
     rung: str
@@ -281,8 +226,6 @@ class EffectiveRung:
 def effective_rung(
     *, config_rung: str | None, loop_merge: str | None, cap: str | None, demoted: bool
 ) -> EffectiveRung:
-    """min(merge.rung, babysit_loop_merge, rung cap, demotion); an unknown input
-    is off. `cap` None means no cap (a proven 404); `demoted` holds it off."""
     config_rung, cap = rung_code(config_rung), rung_code(cap)
     inputs = {
         "merge.rung": config_rung if config_rung in _types.RUNG_RANK else "off",

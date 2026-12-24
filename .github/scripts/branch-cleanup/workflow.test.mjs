@@ -13,7 +13,6 @@ test("maintenance-delete-stale-branches delegates to ci-workflows reusable with 
   assert.match(text, /github\.ref == 'refs\/heads\/main'/);
   assert.match(text, /vars\.AUTOMATION_LANES_ENABLED == 'true'/);
   assert.match(text, /vars\.AUTOMATION_LANES_REPO_ENABLED == 'true'/);
-  assert.match(text, /runner: ubuntu-slim/);
   assert.match(text, /dry-run:\n {8}description: .+\n {8}type: boolean\n {8}default: true\n/);
   assert.match(text, /dry-run: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.dry-run \|\| false \}\}/);
 });

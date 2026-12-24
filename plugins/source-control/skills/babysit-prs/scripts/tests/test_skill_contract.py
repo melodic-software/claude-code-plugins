@@ -1,4 +1,5 @@
 # test-scope: plugins/source-control/skills/babysit-prs/SKILL.md plugins/source-control/skills/babysit-loop/SKILL.md
+# test-scope: plugins/source-control/skills/babysit-prs/reference/loop.md
 
 from __future__ import annotations
 
@@ -54,21 +55,20 @@ class SkillContractTests(unittest.TestCase):
                 row = _table_row(self.skill_text, mode_label)
                 self.assertIn("merge", row.lower())
 
-    def test_zero_blocker_default_path_is_check_only(self) -> None:
-        paragraph = _paragraph_containing(
+    def _zero_blocker_paragraph(self) -> str:
+        return _paragraph_containing(
             self.skill_text, "A non-draft PR with zero blockers"
         )
 
+    def test_zero_blocker_default_path_is_check_only(self) -> None:
+        paragraph = self._zero_blocker_paragraph()
         self.assertIn("default (safe) mode", paragraph)
         self.assertIn("without `--merge`", paragraph)
         self.assertIn("report readiness without merging", paragraph)
         self.assertNotIn("`babysit_merge.py` check/merge", paragraph)
 
     def test_zero_blocker_merge_path_names_every_opt_in(self) -> None:
-        paragraph = _paragraph_containing(
-            self.skill_text, "A non-draft PR with zero blockers"
-        )
-
+        paragraph = self._zero_blocker_paragraph()
         self.assertIn(
             "`--merge --expected-head <snapshotted-head-sha>` only in `worker` or "
             "`autopilot` mode",
@@ -80,18 +80,13 @@ class SkillContractTests(unittest.TestCase):
         self.assertIn("never an unattended unpinned override", paragraph)
 
     def test_unchanged_zero_blocker_gate_uses_the_snapshot_head(self) -> None:
-        paragraph = _paragraph_containing(
-            self.skill_text, "A non-draft PR with zero blockers"
-        )
-
+        paragraph = self._zero_blocker_paragraph()
         self.assertIn("--merge --expected-head <snapshotted-head-sha>", paragraph)
         self.assertIn("exact head SHA from the snapshot", paragraph)
         self.assertNotIn("<post-push-head-sha>", paragraph)
 
     def test_direct_gate_path_wires_the_tier_when_enabled(self) -> None:
-        paragraph = _paragraph_containing(
-            self.skill_text, "A non-draft PR with zero blockers"
-        )
+        paragraph = self._zero_blocker_paragraph()
         self.assertIn("an enabled autopilot merge tier adds the tier flags", paragraph)
         self.assertIn("reference/safety.md", paragraph)
         self.assertIn("never the flagless base command", paragraph)
@@ -274,6 +269,16 @@ class SkillContractTests(unittest.TestCase):
 
         self.assertIn("**A conflict worker is a worker.**", orchestration)
         self.assertIn("and it does not push", orchestration)
+
+    def test_the_worker_prompt_carries_the_draft_refusal(self) -> None:
+        template = _reference("orchestration-workers.md").split("```text\n")[1]
+        engine_fields, _, rest = template.partition("BEGIN QUOTED PR DATA")
+        rules = " ".join(rest.split("```")[0].split())
+
+        self.assertIn("Draft refusal: <checks.draft_refusal>", engine_fields)
+        self.assertIn("If Draft refusal is true, read the CI Status log first", rules)
+        self.assertIn("do not fix or re-run it", rules)
+        self.assertIn("If the log names another cause, fix that cause first", rules)
 
     def test_skill_table_states_the_conflict_push_boundary(self) -> None:
         row = _table_row(self.skill_text, "Dispatch a dedicated conflict worker")

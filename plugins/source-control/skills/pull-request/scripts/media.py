@@ -85,13 +85,6 @@ class RefusalError(Exception):
         self.exit_code, self.code, self.detail = exit_code, code, detail
 
 
-class State(enum.Enum):
-    NONE = "none"
-    CLAIMED = "claimed"
-    POSTED = "posted"
-    STALE = "stale"
-
-
 class Hosting(enum.Enum):
     ATTACH = "attach"
     ARTIFACT = "artifact"
@@ -99,7 +92,7 @@ class Hosting(enum.Enum):
 
 @dataclass(frozen=True)
 class Status:
-    state: State
+    posted: bool
     claim: tuple[str, str] | None = None
     shown: str | None = None
 
@@ -170,16 +163,8 @@ def status_of(block: str | None) -> Status:
             shown = m[1]
         elif m := _STALE.match(line):
             shown, stale = m[1], True
-    state = (
-        State.CLAIMED
-        if claim
-        else State.STALE
-        if stale
-        else State.POSTED
-        if shown
-        else State.NONE
-    )
-    return Status(state, claim, shown)
+    posted = bool(shown) and not stale and claim is None
+    return Status(posted, claim, shown)
 
 
 def claim_line(sha: str, run: str) -> str:
@@ -249,7 +234,6 @@ class Media:
 
 
 def _listed(base: Path, entry: object, kinds: set[str], what: str) -> Path:
-    """A manifest path as a regular file inside the manifest's directory, of an attachable kind."""
     rel = entry.get("path") if isinstance(entry, dict) else entry
     if not isinstance(rel, str) or not rel:
         raise RefusalError(2, "manifest", f"{what} names no path")
@@ -279,7 +263,6 @@ def _bound(base: Path, entry: object, kinds: set[str], what: str) -> tuple[Path,
 
 
 def _frame_text(base: Path, entry: dict, what: str, taken: set[Path]) -> str:
-    """The text of the sidecar the screenshot entry names, checked against its digest."""
     sidecar = (base / entry["sidecar"]).resolve()
     if base not in sidecar.parents or not sidecar.is_file():
         raise RefusalError(
@@ -349,16 +332,14 @@ def load_media(manifest_file: str) -> Media:
         )
         for i, (p, digest) in enumerate(sources, 1)
     ]
-    sheets = [
-        Asset(p, f"sheet-{i}{p.suffix.lower()}", f"Contact sheet {i}", digest)
-        for i, (p, digest) in enumerate(
-            (
-                _bound(base, s, _IMAGE, f"contact sheet {i}")
-                for i, s in enumerate(data.get("contact_sheet") or [], 1)
-            ),
-            1,
+    sheets: list[Asset] = []
+    for i, entry in enumerate(data.get("contact_sheet") or [], 1):
+        sheet, digest = _bound(base, entry, _IMAGE, f"contact sheet {i}")
+        sheets.append(
+            Asset(
+                sheet, f"sheet-{i}{sheet.suffix.lower()}", f"Contact sheet {i}", digest
+            )
         )
-    ]
     screenshots = []
     taken: set[Path] = set()
     for i, entry in enumerate(data.get("screenshots") or [], 1):
@@ -461,7 +442,7 @@ class Forge:
     ) -> subprocess.CompletedProcess[str]:
         gh_bin = shutil.which("gh") or "gh"
         try:
-            proc = subprocess.run(  # noqa: S603 -- invokes resolved gh CLI with explicit argv
+            proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
                 [gh_bin, *args],
                 capture_output=True,
                 encoding="utf-8",
@@ -582,8 +563,7 @@ def _editor(edit: dict) -> str | None:
     return (edit.get("editor") or {}).get("login")
 
 
-def _same(a: str | None, b: str | None) -> bool:
-    """GraphQL `viewer` names an App or Actions token `name[bot]`, but an edit's Bot editor `name`."""
+def _same_account(a: str | None, b: str | None) -> bool:
     return (
         a is not None
         and b is not None
@@ -604,10 +584,10 @@ def keep_their_edit(
     """
     viewer, edits = forge.edits()
     new = [e for e in edits if e["id"] not in seen]
-    theirs = _newest([e for e in new if not _same(_editor(e), viewer)])
+    theirs = _newest([e for e in new if not _same_account(_editor(e), viewer)])
     if theirs is None:
         return after, None
-    ours = _newest([e for e in new if _same(_editor(e), viewer)])
+    ours = _newest([e for e in new if _same_account(_editor(e), viewer)])
     block = split(
         ours["diff"] if ours and isinstance(ours.get("diff"), str) else after["body"]
     ).block
@@ -627,7 +607,9 @@ def keep_their_edit(
         seen = {e["id"] for e in forge.edits()[1]}
         forge.write_body(repaired)
         _, again = forge.edits()
-        if any(e["id"] not in seen and not _same(_editor(e), viewer) for e in again):
+        if any(
+            e["id"] not in seen and not _same_account(_editor(e), viewer) for e in again
+        ):
             raise RefusalError(
                 3,
                 "changed",
@@ -678,7 +660,7 @@ def cmd_claim(a: argparse.Namespace, forge: Forge) -> int:
         raise RefusalError(
             3, "failed", f"commit {head} already failed; no automatic run is made on it"
         )
-    requested = label(a.label_requested)
+    requested = a.label_requested
     drop = (
         ["--remove-label", requested] if requested and requested in pr["labels"] else []
     )
@@ -755,15 +737,7 @@ def _post(
     a: argparse.Namespace, forge: Forge, media: Media, first: dict, staged: Path
 ) -> int:
     mine = (media.head, a.run_id)
-    attachable = (
-        []
-        if a.no_attach or not forge.can_attach()
-        else (
-            media.assets
-            if not media.video_unhosted
-            else [*media.sheets, *media.screenshots]
-        )
-    )
+    attachable = [] if a.no_attach or not forge.can_attach() else media.assets
     if media.video_unhosted and not a.artifact_url:
         raise RefusalError(
             4, "no-host", f"{media.video_unhosted} and no --artifact-url was given"
@@ -817,10 +791,7 @@ def _post(
             after, theirs = keep_their_edit(forge, seen, after, media.head)
             expected = theirs or expected
             moved = split(after["body"])
-            if (
-                after["headRefOid"] != media.head
-                and status_of(moved.block).state is State.POSTED
-            ):
+            if after["headRefOid"] != media.head and status_of(moved.block).posted:
                 forge.write_body(
                     join(
                         moved,
@@ -856,8 +827,8 @@ def _post(
             + swap_labels(
                 forge,
                 after["labels"],
-                label(a.label_posted),
-                [label(a.label_requested), label(a.label_failed)],
+                a.label_posted,
+                [a.label_requested, a.label_failed],
             )
         )
         return 0
@@ -924,9 +895,7 @@ def cmd_fail(a: argparse.Namespace, forge: Forge) -> int:
         print("media: released the claim")
     print(
         "media: "
-        + swap_labels(
-            forge, pr["labels"], label(a.label_failed), [label(a.label_requested)]
-        )
+        + swap_labels(forge, pr["labels"], a.label_failed, [a.label_requested])
     )
     if has_failure_comment(forge, head, login):
         print(f"media: commit {head} already has its failure comment")
@@ -956,7 +925,6 @@ def cmd_fail(a: argparse.Namespace, forge: Forge) -> int:
 
 
 def _broken(refusal: RefusalError | None) -> int:
-    """fail's exit: 0, or the markers refusal after the labels and comment went ahead without a body edit."""
     if refusal is None:
         return 0
     print(
@@ -967,7 +935,6 @@ def _broken(refusal: RefusalError | None) -> int:
 
 
 def _json_values(text: str) -> list[object]:
-    """Every JSON value in gh's --jq output, one per object however it is laid out."""
     decoder, values, at = json.JSONDecoder(), [], 0
     while (at := len(text) - len(text[at:].lstrip())) < len(text):
         try:
@@ -993,9 +960,11 @@ def main(argv: list[str]) -> int:
         p.set_defaults(run=run)
         p.add_argument("pr")
         p.add_argument("--repo")
-        p.add_argument("--label-requested", default="reviewer-media: requested")
-        p.add_argument("--label-posted", default="reviewer-media: posted")
-        p.add_argument("--label-failed", default="reviewer-media: failed")
+        p.add_argument(
+            "--label-requested", type=label, default="reviewer-media: requested"
+        )
+        p.add_argument("--label-posted", type=label, default="reviewer-media: posted")
+        p.add_argument("--label-failed", type=label, default="reviewer-media: failed")
         if name != "stale":
             p.add_argument("--run-id", required=True)
         if name == "post":

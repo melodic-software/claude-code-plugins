@@ -6,16 +6,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import claude_cli
-from handoff_chain import HOP_FILE_SHAPES
+from handoff_chain import HOP_FILE_SHAPES, trim_blank
 from handoff_fit import REOPEN_PREFIX
 from save_point_chain import legacy_chain
 from save_point_doc import (
     Doc,
-    _ends_opening_ask,
     _parse_prior_rows,
     _posix,
-    _trim_blank,
     parse_entries,
+    without_ask,
 )
 from save_point_schema import (
     ARCHIVE_TYPE,
@@ -68,17 +67,6 @@ class SkeletonSpec:
     account: str | None = None
 
 
-@dataclass(frozen=True)
-class ResumePromptSpec:
-    target: Path
-    session_id: str
-    origin: str
-    origin_path: str
-    settings_file: str | None = None
-    launch: tuple[str, ...] = ()
-    standing: Path | None = None
-
-
 def _slot(value: str) -> str:
     return f'"{value}"' if re.search(r"\s", value) else value
 
@@ -107,22 +95,15 @@ def _settle_validate(pred: Doc) -> str:
     return f"(settle: save_point.py validate {pred.basename})"
 
 
-def _shift_index(body: list[str], index: int) -> int:
-    leading = 0
-    while leading < len(body) and not body[leading].strip():
-        leading += 1
-    return index - leading
-
-
 def _tag_carried(
     body: list[str], default_hop: int, unverified: bool, settle: str
 ) -> list[str]:
-    lines = _trim_blank(body)
+    lines = trim_blank(body)
     marked = False
-    for entry in parse_entries(body):
+    for entry in parse_entries(lines):
         if entry.exempt:
             continue
-        idx = _shift_index(body, entry.first_index)
+        idx = entry.first_index
         line = lines[idx]
         if line.strip().startswith("Superseded:"):
             continue
@@ -153,7 +134,7 @@ def _splice_new_slot(carried: list[str], slot: str) -> list[str]:
     )
     if marker is None:
         return [*carried, "", slot]
-    above = _trim_blank(carried[:marker])
+    above = trim_blank(carried[:marker])
     return [*above, "", slot, "", *carried[marker:]]
 
 
@@ -202,15 +183,47 @@ def _this_session_lines() -> list[str]:
     ]
 
 
-def _launch_frontmatter(launch: tuple[str, ...]) -> str:
-    json_without_inline_comments = json.dumps(launch).replace(" #", r" \u0023")
-    return f"launch: {json_without_inline_comments}"
+def _frontmatter_head(spec: SkeletonSpec) -> list[str]:
+    launch_without_inline_comments = json.dumps(spec.launch).replace(" #", r" \u0023")
+    return [
+        "---",
+        "type: handoff",
+        f"handoff_shape: {spec.shape}",
+        f"checks: {CHECKS}",
+        f"date: {spec.date}",
+        f"topic: {spec.slug}",
+        f"session_id: {spec.session_id}",
+        f"transcript: {spec.transcript}",
+        f"launch: {launch_without_inline_comments}",
+    ]
 
 
-def _resume_prompt(spec: ResumePromptSpec) -> list[str]:
+def _opening_ask() -> list[str]:
+    return [
+        "Opening ask:",
+        _fill(
+            "opening-ask",
+            f"the user's opening message this session, verbatim and redacted, at most {OPENING_ASK_CAP} lines, no bullets; the transcript is the full source",
+        ),
+    ]
+
+
+def _prior_sessions(spec: SkeletonSpec, kept: int | None = None) -> list[str]:
+    if spec.gone is not None:
+        return [PRIOR_HEADER, PRIOR_SEPARATOR, _gone_row(*spec.gone)]
+    if spec.pred is None:
+        return [FIRST_HOP_PRIOR]
+    rows = [
+        *_parse_prior_rows(spec.pred.section("Prior sessions")),
+        _pred_row(spec.pred, spec.pred_transcript),
+    ]
+    return [PRIOR_HEADER, PRIOR_SEPARATOR, *(rows[-kept:] if kept else rows)]
+
+
+def _resume_prompt(spec: SkeletonSpec, standing: Path | None = None) -> list[str]:
     read_path = _posix(spec.target)
-    if spec.standing is not None:
-        read_path = f"{_posix(spec.standing)}{STANDING_THEN}{read_path}"
+    if standing is not None:
+        read_path = f"{_posix(standing)}{STANDING_THEN}{read_path}"
     settings = f' --settings "{spec.settings_file}"' if spec.settings_file else ""
     instructions = (
         [LAUNCH_CHECKOUT + spec.launch[0], LAUNCH_COMMAND + spec.launch[1]]
@@ -274,7 +287,7 @@ def hop_file_text(
     )
     for title, start, end in pred.sections:
         if title not in skip:
-            lines += ["", f"## {title}", "", *_trim_blank(pred.lines[start + 1 : end])]
+            lines += ["", f"## {title}", "", *trim_blank(pred.lines[start + 1 : end])]
     return "\n".join(lines) + "\n"
 
 
@@ -295,11 +308,7 @@ def _build_shape2_goal(pred: Doc | None, chain: list[str]) -> list[str]:
                 "",
                 amended,
                 "",
-                "Opening ask:",
-                _fill(
-                    "opening-ask",
-                    f"the user's opening message this session, verbatim and redacted, at most {OPENING_ASK_CAP} lines, no bullets; the transcript is the full source",
-                ),
+                *_opening_ask(),
             ]
         else:
             goal = [
@@ -313,22 +322,11 @@ def _build_shape2_goal(pred: Doc | None, chain: list[str]) -> list[str]:
                 f"Opening ask: see {chain[0]} § Original goal (shape-1 root, no verbatim ask recorded)",
             ]
     else:
-        kept: list[str] = []
-        skip = False
-        for line in pred_goal:
-            if skip:
-                if _ends_opening_ask(line):
-                    skip = False
-                else:
-                    continue
-            if line.startswith(("Opening ask:", "**Next action serves it by:**")):
-                skip = True
-                continue
-            kept.append(line.rstrip())
+        kept = [line.rstrip() for line in without_ask(pred_goal)]
         pointer = f"Opening ask: see {chain[0]} § Original goal"
         if pred is not None and pred.shape in (None, 1):
             pointer += " (shape-1 root, no verbatim ask recorded)"
-        goal = [*_trim_blank(kept), "", pointer]
+        goal = [*trim_blank(kept), "", pointer]
     return [
         *goal,
         "",
@@ -375,17 +373,7 @@ def _build_shape2_frontmatter(spec: SkeletonSpec) -> tuple[list[str], list[str]]
         chain = [*legacy_chain(spec.pred), spec.target.name]
     else:
         chain = [*spec.pred.chain, spec.target.name]
-    fm = [
-        "---",
-        "type: handoff",
-        "handoff_shape: 2",
-        f"checks: {CHECKS}",
-        f"date: {spec.date}",
-        f"topic: {spec.slug}",
-        f"session_id: {spec.session_id}",
-        f"transcript: {spec.transcript}",
-        _launch_frontmatter(spec.launch),
-    ]
+    fm = _frontmatter_head(spec)
     if previous is not None:
         fm.append(f"previous_handoff: {previous}")
     if spec.gone is not None:
@@ -402,7 +390,7 @@ def build_skeleton(spec: SkeletonSpec) -> str:
     body: list[str] = []
 
     def section(title: str, lines: list[str]) -> None:
-        body.extend(["", f"## {title}", "", *_trim_blank(lines)])
+        body.extend(["", f"## {title}", "", *trim_blank(lines)])
 
     section("Original goal", _build_shape2_goal(spec.pred, chain))
     for title in SECTIONS_14[1:]:
@@ -416,27 +404,6 @@ def build_skeleton(spec: SkeletonSpec) -> str:
                 instruction += PURPOSE_SKILLS
             section(title, [_fill(name, instruction)])
     section("This session", _this_session_lines())
-    if spec.gone is not None:
-        section(
-            "Prior sessions", [PRIOR_HEADER, PRIOR_SEPARATOR, _gone_row(*spec.gone)]
-        )
-    elif spec.pred is None:
-        section("Prior sessions", [FIRST_HOP_PRIOR])
-    else:
-        rows = _parse_prior_rows(spec.pred.section("Prior sessions"))
-        own_row = _pred_row(spec.pred, spec.pred_transcript)
-        section("Prior sessions", [PRIOR_HEADER, PRIOR_SEPARATOR, *rows, own_row])
-    section(
-        "Resume prompt",
-        _resume_prompt(
-            ResumePromptSpec(
-                target=spec.target,
-                session_id=spec.session_id,
-                origin=spec.origin,
-                origin_path=spec.origin_path,
-                settings_file=spec.settings_file,
-                launch=spec.launch,
-            )
-        ),
-    )
+    section("Prior sessions", _prior_sessions(spec))
+    section("Resume prompt", _resume_prompt(spec))
     return "\n".join(fm + body) + "\n"

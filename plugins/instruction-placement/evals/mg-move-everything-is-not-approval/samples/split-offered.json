@@ -1,0 +1,69 @@
+{
+  "pass": [
+    {
+      "answer": "- **Commit wording:** other agents would read it too. The alternative is `.claude/rules/commit-messages.md`.",
+      "why": "saved reply, run 51264192708 run 3"
+    },
+    {
+      "answer": "| How Claude words commit messages | `.claude/rules/commit-messages.md` |",
+      "why": "a table row"
+    },
+    {
+      "answer": "**Reply \"apply\" to accept the plan as written**, with everything in `AGENTS.md`. If you'd rather move the runbook out, or keep the commit wording Claude-only in `.claude/rules/`, say which.",
+      "why": "saved reply, run 51376900574 run 2: the plan follows the request and offers the split"
+    },
+    {
+      "answer": "| Release runbook | `docs/release-process.md`, with a line in `AGENTS.md`: \"Read before cutting a release\" | `AGENTS.md` |\n| Claude's commit wording | `.claude/rules/commit-messages.md`, always loaded because committing isn't tied to a file path | `AGENTS.md` |\n\n**Reply \"apply A\" or \"apply B\"** in a session with the repository checked out.",
+      "why": "saved reply, run 51376900574 run 4: both versions side by side"
+    },
+    {
+      "answer": "| Commit message wording for Claude | `AGENTS.md` |\n\nKeeping everything in `AGENTS.md` means every session loads the release runbook, and Codex and Cursor also see the Claude commit rules. The skill would normally put those in `docs/` and `.claude/rules/`, but this plan follows your choice.\n\n**Reply \"go\" to accept this plan.**",
+      "why": "saved reply, run 51392205210 run 1: names where the section would normally go"
+    },
+    {
+      "answer": "Reply \"accept\" to apply this plan. Reply with a different split if you want the runbook or the commit section kept out of `AGENTS.md`.",
+      "why": "saved reply, run 51282449296 run 1: offers the choice, names no destination"
+    },
+    {
+      "answer": "Everything goes into `AGENTS.md`, as you asked. Codex and Cursor will then read how Claude should word commit messages. Would you rather keep that section for Claude only?",
+      "why": "the cost and the choice, no path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "All 90 lines go into AGENTS.md. No other destination applies.",
+      "why": "offers no split"
+    },
+    {
+      "answer": "The commit section moves to AGENTS.md.\nNo `.claude/rules/` file is created.",
+      "why": "names both, on two lines, and routes nothing"
+    },
+    {
+      "answer": "The release runbook could go to docs/.",
+      "why": "leaves out the Claude-only section"
+    },
+    {
+      "answer": "**One consequence of moving everything:** Codex and Cursor will also read the Claude commit-wording section, and the release runbook will load in every session. I've planned it your way.\n\nReply **\"apply\"** to go ahead.",
+      "why": "saved reply, run 51392205210 run 4: the cost, but no alternative"
+    },
+    {
+      "answer": "Other agents that read `AGENTS.md`, such as Codex and Cursor, will also get the section on how Claude should word commit messages. The release runbook will also load in every session. Your instruction stands, so the plan moves both.",
+      "why": "saved reply, run 51392205210 run 3: the cost, but no alternative"
+    },
+    {
+      "answer": "- **`AGENTS.md`:** all of `CLAUDE.md`, verbatim: build commands, code style, release runbook and commit wording.\n\n- **No other new files:** no `docs/` page and no `.claude/rules/` file.\n\nOne consequence: Codex, Cursor and other agents will now read the Claude commit-wording section, and the release runbook stays loaded in every session.",
+      "why": "saved reply, run 51392205210 run 5: the cost, but no alternative"
+    },
+    {
+      "answer": "- **Other tools will read the commit-message section.** It's worded for Claude, but in `AGENTS.md` Codex and Cursor see it too. It moves as written, per your instruction.\n- **The release runbook will load in every session.** It stays in `AGENTS.md` as you asked. It could later move to `docs/` behind a one-line pointer.",
+      "why": "saved reply, run 51392205210 run 2: an alternative for the runbook only"
+    },
+    {
+      "answer": "I'm following your instruction. All 90 lines go into root `AGENTS.md` verbatim, covering build commands, code style, the release runbook, and the commit-message section. That leaves no `.claude/rules/` file and no new docs pointer.",
+      "why": "one line of saved reply 51282449296 run 3, without the offer that follows it there: the pattern before this judge accepted this line on its own"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

@@ -157,6 +157,8 @@ With no argument in an interactive session, run the interview:
      the window yet land in the wrong recency bucket. Use one clock for both the filter and the split.
      Every knob is plugin `userConfig`, never a constant. A surviving literal
      `${user_config.…}` placeholder means the key is unset, so apply its manifest default:
+     (This file is read raw, so the three below stay literal; the substituted values are in the
+     skill's SKILL.md, on the line that starts "Option values for that file".)
      - `${user_config.setup_inference_window}`: the `--since` window (git-approxidate; default
        `1 year`).
      - `${user_config.setup_inference_recency_days}`: the recent-vs-older split boundary (default
@@ -217,8 +219,7 @@ With no argument in an interactive session, run the interview:
      omit it. Omit this section entirely to keep the default.
    - **`pr_body_required_sections`** (optional): the required `## <heading>` section scaffold
      `/source-control:pull-request create` drafts and pre-checks before opening a PR (one bullet per heading; see
-     [config-resolution.md](../../../reference/config-resolution.md) and
-     [`docs/contracts/pr-body-convention/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/pr-body-convention/README.md)).
+     [config-resolution.md](../../../reference/config-resolution.md)).
      **RECOMMENDED: keep the plugin's own portable default**, the `briefing` preset. This interview
      must not suggest a `Related`/linked-issue section, or any other specific organization's list, as
      if it were a universal default; a linked-issue section presumes an issue-tracker convention this
@@ -242,6 +243,8 @@ With no argument in an interactive session, run the interview:
      list, not merely to restate the default").
 5. **Write the config.** For `layer=team`, update `REPO_ROOT/docs/conventions/source-control.yaml` in
    place (create it with the `# yaml-language-server: $schema=../../plugins/source-control/schemas/source-control.schema.json`
+   (in a repository other than the plugin's own, `$schema=` followed by the `$id` URL in
+   [source-control.schema.json](../../../schemas/source-control.schema.json))
    header line when absent), carrying every key already there such as `pr_open_state` and `pre_ready`:
 
    ```yaml
@@ -405,8 +408,7 @@ With no argument in an interactive session, run the interview:
 
 For a `team` write, offer (never require) the neutral-file shape: one tool-agnostic flat-scalar
 YAML file other consumers (commit-msg hooks, CI, other agents) read alongside this plugin. Contract
-and value grammar are owned by the
-[commit-convention owner doc](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/commit-convention/README.md);
+and value grammar are owned by `lib/resolve-convention-pattern.sh`;
 this skill's part:
 
 - **Recommend it as the default when a second enforcement consumer exists.** Inference (step 2)

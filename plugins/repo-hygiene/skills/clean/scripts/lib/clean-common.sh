@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 
-# shellcheck source=cleanup-paths.sh
+# shellcheck source=plugins/repo-hygiene/skills/clean/scripts/lib/cleanup-paths.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/cleanup-paths.sh"
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/repo-hygiene/lib/gh.sh
@@ -24,6 +24,28 @@ clean_git_common_dir() {
     *) dir="$repo_root/$dir" ;;
   esac
   (cd "$dir" 2>/dev/null && pwd -P) || return 1
+}
+
+clean_git_path_abs() {
+  local out
+  out="$(git -C "$1" rev-parse --path-format=absolute "${@:2}" 2>/dev/null | tr -d '\r')"
+  if [[ "$out" == --path-format=* ]]; then
+    out="${out#*$'\n'}"
+    [[ "$out" == /* || "$out" == [A-Za-z]:* ]] || out="$1/$out"
+  fi
+  printf '%s' "$out"
+}
+
+clean_git_common_dir_abs() { clean_git_path_abs "$1" --git-common-dir; }
+
+clean_load_operations() {
+  local -n _paths="$2"
+  local name path
+  for name in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
+    path="$(clean_git_path_abs "$1" --git-path "$name")"
+    [[ -n "$path" && -e "$path" ]] && _paths+=("$path")
+  done
+  return 0
 }
 
 clean_default_branch() {
@@ -165,6 +187,22 @@ clean_pr_map() {
   fi
 }
 
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read PR_REFOID
+clean_load_pr_map() {
+  local head state num refoid known
+  declare -gA PR_STATE=() PR_NUM=() PR_REFOID=()
+  [[ -f "$1" ]] || return 0
+  while IFS=$'\t' read -r head state num refoid; do
+    [[ -n "$head" ]] || continue
+    known="${PR_STATE[$head]:-}"
+    if [[ "$known" == OPEN && "$state" != OPEN ]]; then continue; fi
+    if [[ "$known" == OPEN || "$state" != OPEN ]] && [[ "$num" -lt "${PR_NUM[$head]:-0}" ]]; then continue; fi
+    PR_STATE["$head"]="$state"
+    PR_NUM["$head"]="$num"
+    PR_REFOID["$head"]="$refoid"
+  done <"$1"
+}
+
 clean_path_key() {
   local value="${1//\\//}" windows=0 native
   case "$_CLEAN_OS" in
@@ -190,45 +228,36 @@ clean_skip_matches() {
   [[ "$repo_key" == "$skip_key" || "$repo_key" == *"/$skip_key" ]]
 }
 
-clean_path_is_tracked() {
-  local repo_root="$1" rel="$2"
-  git -C "$repo_root" ls-files --error-unmatch "$rel" >/dev/null 2>&1
-}
+clean_path_is_tracked() (
+  unset GIT_GLOB_PATHSPECS GIT_ICASE_PATHSPECS
+  git -C "$1" --literal-pathspecs ls-files --error-unmatch -- "$2" >/dev/null 2>&1
+)
 
-clean_path_is_protected() {
-  local repo_root="$1" abs="$2"
-  local norm="${abs//\\//}"
-  local sub
-
-  if clean_path_is_tracked "$repo_root" "${norm#"$repo_root"/}"; then
-    return 0
-  fi
-
-  case "$norm" in
-    *"/.claude/skills/"*"/data/"*) return 0 ;;
-    */.env*) return 0 ;;
-    *".local.json" | *".local.jsonc" | *".local.md") return 0 ;;
-    *".csproj.user" | *".sln.docstates.suo" | *".suo") return 0 ;;
-    *) ;;
-  esac
-
-  for sub in "${CLEAN_PROTECTED_SUBSTRINGS[@]}"; do
-    [[ "$norm" == *"$sub"* ]] && return 0
+clean_path_matches_preserved() {
+  local norm="${1//\\//}" pat
+  for pat in "${CLEAN_TREE_PRESERVE_SECRETS[@]}" "${CLEAN_TREE_PRESERVE_SKILLDATA[@]}" "${CLEAN_TREE_PRESERVE_DEPS[@]}"; do
+    [[ "$pat" == */* ]] && pat+='*'
+    [[ "$norm" == */$pat ]] && return 0
   done
-
   return 1
 }
 
-clean_dir_has_protected_descendant() {
-  local repo_root="$1" dir="$2" entry
+clean_path_is_protected() {
+  local repo_root="$1" norm="${2//\\//}"
+  clean_path_is_tracked "$repo_root" "${norm#"$repo_root"/}" || clean_path_matches_preserved "$norm"
+}
+
+clean_dir_has_preserved_descendant() {
+  local dir="$1" entry
   while IFS= read -r entry; do
-    [[ -n "$entry" ]] && clean_path_is_protected "$repo_root" "$entry" && return 0
+    clean_path_matches_preserved "$entry" && return 0
   done < <(find "$dir" -mindepth 1 2>/dev/null)
   return 1
 }
 
 clean_path_in_submodule() {
   local repo_root="$1" abs="$2" rel sm
+  [[ -e "$repo_root/.gitmodules" ]] || return 1
   rel="${abs//\\//}"
   rel="${rel#"$repo_root"/}"
   while IFS= read -r sm; do
@@ -273,7 +302,7 @@ clean_path_matches_secret_class() {
     elif [[ "$pat" == */* ]]; then
       [[ "$rel" == "$pat" || "$rel" == *"/$pat" ]] && return 0
     else
-      # shellcheck disable=SC2254
+      # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
       case "$base" in
         $pat) return 0 ;;
         *) ;;
@@ -289,7 +318,7 @@ clean_path_matches_skilldata() {
   rel="${rel%/}"
   for pat in "${CLEAN_TREE_PRESERVE_SKILLDATA[@]}"; do
     pat="${pat%/}"
-    # shellcheck disable=SC2254
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$rel" in
       $pat | $pat/* | */$pat | */$pat/*) return 0 ;;
       *) ;;
@@ -316,7 +345,7 @@ clean_branch_matches_protected_pattern() {
   done
 
   for pat in "${CLEAN_PROTECTED_BRANCH_GLOBS[@]}"; do
-    # shellcheck disable=SC2254
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$branch" in
       $pat) return 0 ;;
       *) ;;
@@ -324,6 +353,18 @@ clean_branch_matches_protected_pattern() {
   done
 
   return 1
+}
+
+_clean_append_name_group() {
+  local -n _group="$1"
+  local name sep=()
+  shift
+  _group+=('(')
+  for name in "$@"; do
+    _group+=("${sep[@]}" -name "$name")
+    sep=(-o)
+  done
+  _group+=(')')
 }
 
 clean_enumerate() {
@@ -339,34 +380,19 @@ clean_enumerate() {
     if [[ "$bucket" == dirs ]]; then dir_names+=("$tok"); else file_globs+=("$tok"); fi
   done
 
-  local -a prune=('(')
-  local d
-  for d in "${CLEAN_PRUNE_DIRS[@]}"; do
-    ((${#prune[@]} > 1)) && prune+=(-o)
-    prune+=(-name "$d")
-  done
-  prune+=(')')
-  local -a args=("$root" "${prune[@]}" -prune -o '(')
-  local -a match=()
-  local i
+  local -a args=("$root")
+  _clean_append_name_group args "${CLEAN_PRUNE_DIRS[@]}"
+  args+=(-prune -o '(')
   if ((${#dir_names[@]})); then
-    match+=(-type d '(')
-    for i in "${!dir_names[@]}"; do
-      ((i)) && match+=(-o)
-      match+=(-name "${dir_names[$i]}")
-    done
-    match+=(')')
+    args+=(-type d)
+    _clean_append_name_group args "${dir_names[@]}"
   fi
   if ((${#file_globs[@]})); then
-    ((${#dir_names[@]})) && match+=(-o)
-    match+=(-type f '(')
-    for i in "${!file_globs[@]}"; do
-      ((i)) && match+=(-o)
-      match+=(-name "${file_globs[$i]}")
-    done
-    match+=(')')
+    ((${#dir_names[@]})) && args+=(-o)
+    args+=(-type f)
+    _clean_append_name_group args "${file_globs[@]}"
   fi
-  args+=("${match[@]}" ')' -print)
+  args+=(')' -print)
   find "${args[@]}" 2>/dev/null
 }
 
@@ -392,7 +418,7 @@ clean_target_eligible() {
     printf 'Skip (submodule): %s\n' "$rel"
     return 1
   fi
-  if [[ -d "$abs" ]] && clean_dir_has_protected_descendant "$root" "$abs"; then
+  if [[ -d "$abs" ]] && clean_dir_has_preserved_descendant "$abs"; then
     printf 'Skip (protected descendant): %s\n' "$rel"
     return 1
   fi
@@ -525,6 +551,7 @@ clean_is_plain_file() { [[ -f "$1" ]] && ! clean_path_is_reparse_point "$1"; }
 
 clean_manifest_target_valid() {
   local class="$1" rel="${2//\\//}" abs="$3" base="${2##*/}" e pat
+  local -a dirs=() globs=()
   case "$class" in
     caches)
       for e in "${CLEAN_CACHE_EXPLICIT[@]}"; do
@@ -539,37 +566,28 @@ clean_manifest_target_valid() {
           return
         }
       done
-      for e in "${CLEAN_CACHE_FIND_DIR_NAMES[@]}"; do
-        [[ "$base" == "$e" ]] && {
-          clean_is_plain_dir "$abs"
-          return
-        }
-      done
-      for pat in "${CLEAN_CACHE_FIND_FILE_GLOBS[@]}"; do
-        # shellcheck disable=SC2053
-        [[ "$base" == $pat ]] && {
-          clean_is_plain_file "$abs"
-          return
-        }
-      done
+      dirs=("${CLEAN_CACHE_FIND_DIR_NAMES[@]}")
+      globs=("${CLEAN_CACHE_FIND_FILE_GLOBS[@]}")
       ;;
     build)
-      for e in "${CLEAN_BUILD_DIR_NAMES[@]}"; do
-        [[ "$base" == "$e" ]] && {
-          clean_is_plain_dir "$abs"
-          return
-        }
-      done
-      for pat in "${CLEAN_BUILD_FILE_GLOBS[@]}"; do
-        # shellcheck disable=SC2053
-        [[ "$base" == $pat ]] && {
-          clean_is_plain_file "$abs"
-          return
-        }
-      done
+      dirs=("${CLEAN_BUILD_DIR_NAMES[@]}")
+      globs=("${CLEAN_BUILD_FILE_GLOBS[@]}")
       ;;
     *) ;;
   esac
+  for e in "${dirs[@]}"; do
+    [[ "$base" == "$e" ]] && {
+      clean_is_plain_dir "$abs"
+      return
+    }
+  done
+  for pat in "${globs[@]}"; do
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
+    [[ "$base" == $pat ]] && {
+      clean_is_plain_file "$abs"
+      return
+    }
+  done
   return 1
 }
 
@@ -632,6 +650,26 @@ clean_apply_and_report() {
   printf 'Summary: removed=%s failed=%s bytes=%s\n' \
     "$CLEAN_REMOVED_COUNT" "$CLEAN_FAILED_COUNT" "$CLEAN_REMOVED_BYTES"
   [[ "$CLEAN_FAILED_COUNT" -eq 0 ]]
+}
+
+clean_run_manifest_tier() {
+  local root="$1" dry_run="$2" manifest="$3" class
+  local -a cands
+  shift 3
+  if [[ "$dry_run" -eq 1 || -z "$manifest" ]]; then
+    manifest="$(clean_manifest_path "$manifest")" || return 1
+    for class in "$@"; do
+      mapfile -t cands < <("clean_${class}_candidates" "$root")
+      clean_add_candidates "$class" "${cands[@]}"
+    done
+    clean_plan "$root" "$manifest" "$dry_run"
+    if [[ "$dry_run" -eq 1 ]]; then
+      printf 'Manifest: %s\n' "$manifest"
+      printf 'Summary: planned=%s bytes=%s\n' "$CLEAN_PLANNED_COUNT" "$CLEAN_PLANNED_BYTES"
+      return 0
+    fi
+  fi
+  clean_apply_and_report "$root" "$manifest" "$*"
 }
 
 clean_manifest_writable_target() {

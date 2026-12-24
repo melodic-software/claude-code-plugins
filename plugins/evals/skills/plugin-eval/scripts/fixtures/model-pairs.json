@@ -1,0 +1,17 @@
+[
+  ["claude-sonnet-5-6", "claude-sonnet-5-6", true],
+  ["claude-sonnet-5-6", "claude-sonnet-5-6-20261221", true],
+  ["claude-sonnet-5-6[1m]", "claude-sonnet-5-6", true],
+  ["claude-haiku-5-5-20261001", "claude-haiku-5-5-20261001[1m]", true],
+  ["sonnet", "sonnet", true],
+  ["claude-3-5-sonnet-20240620", "claude-3-5-sonnet-20241022", false],
+  ["claude-haiku-5-5-20261001", "claude-haiku-5-5-20261215", false],
+  ["claude-haiku-5-5-20261001[1m]", "claude-haiku-5-5-20261215", false],
+  ["claude-sonnet-5-6", "claude-sonnet-5-5", false],
+  ["claude-sonnet-5-6-20261221", "claude-opus-5-6-20261221", false],
+  ["sonnet", "claude-sonnet-5-6", false],
+  ["claude-opus-5-6 read by gpt-5.5-codex", "claude-opus-5-6 read by gpt-5.6-codex", false],
+  ["claude-sonnet-5-6", null, false],
+  [null, null, false],
+  ["", "", false]
+]

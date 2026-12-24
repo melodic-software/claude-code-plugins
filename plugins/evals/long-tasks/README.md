@@ -30,7 +30,7 @@ scaffold's test files laid back over the agent's, so editing a test never passes
 
 ```bash
 python3 plugins/evals/long-tasks/run_arm.py \
-  --arm plugins/evals/long-tasks/arms/opus-5-6-medium.json \
+  --arm plugins/evals/long-tasks/arms/opus-medium.json \
   --reps 3 --out .work/long-tasks/<stamp>
 ```
 
@@ -43,18 +43,28 @@ tasks, `--concurrency N` runs N at once (above 2, shared rate limits inflate `la
 An arm file:
 
 ```json
-{"name": "opus-5-6-medium", "model": "claude-opus-5-6", "effort": "medium",
+{"name": "opus-medium", "model": "opus", "effort": "medium",
  "setting_sources": "project", "strict_mcp_config": true,
  "settings": {},
  "append_system_prompt_file": null, "agents_md_append": null, "env": {}}
 ```
 
-`arms/fable-5-2-medium.json` and `arms/fable-5-2-medium-ownership.json` are the L-A9 pair: the
+`model` is a family name. The runner looks up its full ID once, when it starts, with `/evals:plugin-eval`'s
+`model_id.py`, and runs on that ID; when the name has moved to a new model, a rerun into the same `--out`
+is refused. To measure an older version, copy an arm outside the repository and write its full ID there:
+`--arm` takes any path.
+
+`arms/fable-medium.json` and `arms/fable-medium-ownership.json` are the L-A9 pair: the
 second appends the Fable 5.2 guide's code-ownership sentence
 ([say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code))
 to the fixture's `AGENTS.md`, and `feature-multi-module`'s `dup_pairs_remaining` measures whether
-the seeded duplicate helper was consolidated. `arms/fable-5-2-medium-ownership-scoped.json` adds the
-line that keeps the grant from lifting stop, ask-first and hold rules, as the repositories carry it.
+the seeded duplicate helper was consolidated. In our runs of December 2026
+([#22324](https://github.com/melodic-software/claude-code-plugins/pull/22324))
+on Fable 5.2 at medium, <!-- literal-ban: allow model-version a dated measurement names its model -->
+the sentence consolidated it in 8 of 10 runs (with the scope line, 7 of 10), against 0 of 10 without
+it, with the pass rate unchanged and about one more unrequested change per run.
+`arms/fable-medium-ownership-scoped.json` adds that scope line, which keeps the grant from lifting
+stop, ask-first and hold rules, as the repositories carry it.
 
 `agents_md_append` adds text to the fixture's `AGENTS.md` before the scaffold commit;
 `append_system_prompt_file` (relative to the arm file) passes `--append-system-prompt-file`.
@@ -113,6 +123,9 @@ which removes symlinks without following them.
    `loaded` field holds what loaded, so a run that picked up anything else is visible. Claude
    Code's own built-in plugins and bundled skills still load, and the set can differ between two
    runs on one machine; `compare.py` checks it across arms.
+   `CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK=1` makes a run fail when the account may not use the
+   model, so an older one never answers in its place
+   ([model config](https://code.claude.com/docs/en/model-config#when-a-model-is-not-available-to-your-account)).
 3. Stamps every stream line with its arrival time, under a hard `timeout_s`, with
    `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` raised to the same ceiling.
 4. Runs `check.py` (a check that exceeds its timeout grades as a fail), captures the `/usage` text
@@ -128,7 +141,8 @@ One `results.jsonl` row per (task, rep), status `ok`, `capped` (the run hit `max
 | --- | --- |
 | `prompt_id`, `rep`, `arm`, `tags`, `status` | harness |
 | `grade` | `check.py`'s JSON line |
-| `model`, `claude_code_version` | the `system/init` message |
+| `model_requested`, `model` | the arm's name for the model; every exact model the lead started on or answered with, joined by `then` |
+| `claude_code_version` | the `system/init` message |
 | `effort_requested`, `effort_applied`, `effort_source` | the arm; the init message omits effort for `-p` readers, so `effort_applied` is null and `effort_source` is `requested` |
 | `usage` (`input_tokens`, `output_tokens`, cache read and creation), `thinking_tokens`, `cost_usd_list`, `usage_by_model` | the last `result`'s `modelUsage`, which covers the main loop, subagents and compaction; thinking tokens are already inside output tokens |
 | `num_turns`, `duration_ms` | summed over every `result`: `-p` sends one per lead turn, and these two are per turn |
@@ -137,6 +151,8 @@ One `results.jsonl` row per (task, rep), status `ok`, `capped` (the run hit `max
 | `tool_calls`, `lead_tool_calls`, `subagents_started`, `subagents`, `subagent_tokens` | `tool_use` blocks; `task_started` with `task_type: local_agent`; `task_notification` usage |
 | `lead_waits_fg`, `lead_waits_bg`, `lead_wait_count`, `lead_wait_ms`, `lead_wait_share`, `lead_turns`, `lead_waits_open` | the wait definition below |
 | `plan_utilization_before`, `plan_utilization_after`, `usage_text` | the first and last `rate_limit_event` per window (`rate_limit_info.unifiedWindows.<window>.utilization` on the CLI) and the `/usage` resume; advisory, since other sessions share the plan |
+| `rate_limit_statuses` | every status a `rate_limit_event` reported |
+| `exit_code` | the `claude` process |
 | `loaded` | the init message's plugins, skills, agents, MCP servers and tools, plus the instruction files the hook recorded |
 | `events_seen` | every stream message kind the run emitted |
 | `meta` | session id, start time, run directory, arm file |
@@ -156,7 +172,7 @@ sum and `lead_wait_share` is `lead_wait_ms` over the run's wall time. Message fi
 
 ```bash
 python3 plugins/evals/long-tasks/compare.py \
-  .work/long-tasks/<stamp>/opus-5-6-medium .work/long-tasks/<stamp>/opus-5-6-high \
+  .work/long-tasks/<stamp>/opus-medium .work/long-tasks/<stamp>/opus-high \
   --min-effect output_tokens=0.15
 ```
 
@@ -176,6 +192,9 @@ its noise is about plus or minus 29 points. `--grade-metric NAME` (repeatable) a
 of `check.py`'s grade, such as `dup_pairs_remaining`, compared as B minus A (a list field counts its
 items); pairs whose difference is the same every time print `n too small to call`, so state the
 per-arm counts beside it. `--json` prints the same as JSON.
+
+`compare.py` prints the exact models behind each name the arms asked for, and exits 1 when one name
+ran on more than one model.
 
 `compare.py` also checks that every run of both arms loaded the same set: the `loaded` fields
 (instruction files with the workspace path taken out, plugins, skills, agents, MCP servers, tools)

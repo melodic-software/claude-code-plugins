@@ -1,4 +1,5 @@
 import atexit
+import functools
 import hashlib
 import io
 import json
@@ -319,14 +320,14 @@ SCRIPT = {
 
 
 def run(*args: object) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603  # test invokes local demo-video script via sys.executable
+    return subprocess.run(
         [sys.executable, *map(str, args)], capture_output=True, text=True, cwd=HERE
     )
 
 
 def rewrite(src: Path, dst: Path, fn: Any) -> None:
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-    dec = subprocess.Popen(  # noqa: S603  # fixed ffmpeg decoder over test video
+    dec = subprocess.Popen(
         [
             ffmpeg,
             "-v",
@@ -341,7 +342,7 @@ def rewrite(src: Path, dst: Path, fn: Any) -> None:
         ],
         stdout=subprocess.PIPE,
     )
-    enc = subprocess.Popen(  # noqa: S603  # fixed ffmpeg encoder for test video
+    enc = subprocess.Popen(
         [
             ffmpeg,
             "-v",
@@ -394,29 +395,20 @@ def rewrite(src: Path, dst: Path, fn: Any) -> None:
     )
 
 
-_BASE: list[Path] = []
-
-
+@functools.cache
 def base_plan() -> Path:
-    """A directory holding the drawn capture, its script and the plan built from them, made once per process."""
-    if not _BASE:
-        base = Path(tempfile.mkdtemp(prefix="demo-video-base-"))
-        if not os.environ.get("DEMO_VIDEO_KEEP"):
-            atexit.register(shutil.rmtree, base, ignore_errors=True)
-        make_capture(base / "capture")
-        (base / "script.json").write_text(json.dumps(SCRIPT))
-        r = run(
-            "build_edl.py", base / "capture", base / "script.json", base / "edl.json"
-        )
-        if r.returncode != 0:
-            raise RuntimeError(r.stdout + r.stderr)
-        _BASE.append(base)
-    return _BASE[0]
+    base = Path(tempfile.mkdtemp(prefix="demo-video-base-"))
+    if not os.environ.get("DEMO_VIDEO_KEEP"):
+        atexit.register(shutil.rmtree, base, ignore_errors=True)
+    make_capture(base / "capture")
+    (base / "script.json").write_text(json.dumps(SCRIPT))
+    r = run("build_edl.py", base / "capture", base / "script.json", base / "edl.json")
+    if r.returncode != 0:
+        raise RuntimeError(r.stdout + r.stderr)
+    return base
 
 
 class PipelineCase(unittest.TestCase):
-    """A drawn capture, its script and the plan built from them, with the pipeline's stages as helpers."""
-
     tmp: Path
     edl: Path
 
@@ -453,7 +445,6 @@ class PipelineCase(unittest.TestCase):
         return {c["check"] for c in report["checks"] if c["status"] == "FAIL"}
 
     def variant_capture(self, name: str, edit: Any, **top: object) -> Path:
-        """A copy of the fixture capture whose events pass through edit(events), with `top` keys set beside them."""
         dst = self.tmp / name
         shutil.copytree(self.tmp / "capture", dst)
         tl = json.loads((dst / "timeline.json").read_text())
@@ -463,15 +454,14 @@ class PipelineCase(unittest.TestCase):
         return dst
 
     def build(
-        self, capture: Path, name: str, *args: object
+        self, capture: Path, name: str, *args: object, script: Path | None = None
     ) -> tuple[subprocess.CompletedProcess[str], Any]:
-        """(result, the written EDL or None) of build_edl.py over `capture`."""
         path = self.tmp / f"edl-{name}.json"
-        r = run("build_edl.py", capture, self.tmp / "script.json", path, *args)
+        script = script or self.tmp / "script.json"
+        r = run("build_edl.py", capture, script, path, *args)
         return r, json.loads(path.read_text()) if path.exists() else None
 
     def render(self, name: str, *args: str) -> tuple[Path, Any]:
-        """(the video, its render log's frames) of produce.py over the EDL build() wrote for `name`."""
         out = self.tmp / f"{name}.mp4"
         r = run(
             "produce.py",
@@ -486,7 +476,7 @@ class PipelineCase(unittest.TestCase):
 
     def frame_size(self, video: Path) -> list[int]:
         ffprobe = shutil.which("ffprobe") or "ffprobe"
-        out = subprocess.run(  # noqa: S603  # fixed ffprobe check on test video
+        out = subprocess.run(
             [
                 ffprobe,
                 "-v",
@@ -693,14 +683,11 @@ class RenderedVideo(PipelineCase):
     def test_modal_opening_after_the_click_passes_quality_control(self):
         capture = self.tmp / "capture-modal"
         make_capture(capture, modal=True)
-        edl_path = self.tmp / "edl-modal.json"
-        r = run("build_edl.py", capture, self.tmp / "script.json", edl_path)
+        r, _ = self.build(capture, "modal")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        out = self.tmp / "modal.mp4"
-        r = run("produce.py", edl_path, out, "--preset", "veryfast")
-        self.assertEqual(r.returncode, 0, r.stderr)
+        video, _ = self.render("modal")
         r, report = self.quality_control(
-            out, edl=edl_path, name="quality-control-modal"
+            video, edl=self.tmp / "edl-modal.json", name="quality-control-modal"
         )
         self.assertEqual(self.failed(report), set(), r.stdout)
 
@@ -719,17 +706,10 @@ class RenderedVideo(PipelineCase):
         )
         path = self.tmp / "script-read.json"
         path.write_text(json.dumps(script))
-        edl_path = self.tmp / "edl-read.json"
-        r = run(
-            "build_edl.py",
-            self.tmp / "capture",
-            path,
-            edl_path,
-            "--layers",
-            "camera=false",
+        r, edl = self.build(
+            self.tmp / "capture", "read", "--layers", "camera=false", script=path
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        edl = json.loads(edl_path.read_text())
         outcomes = {c["step"]: c for c in edl["captions"] if c["kind"] == "outcome"}
         for step in ("search", "open-result"):
             a, b = outcomes[step]["span"]
@@ -738,10 +718,10 @@ class RenderedVideo(PipelineCase):
                 per_word * len(script["steps"][step]["outcome"].split()) - 1e-3,
                 step,
             )
-        out = self.tmp / "read.mp4"
-        r = run("produce.py", edl_path, out, "--preset", "veryfast")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        r, report = self.quality_control(out, edl=edl_path, name="quality-control-read")
+        video, _ = self.render("read")
+        r, report = self.quality_control(
+            video, edl=self.tmp / "edl-read.json", name="quality-control-read"
+        )
         self.assertEqual(self.failed(report), set(), r.stdout)
         details = {c["check"]: c["detail"] for c in report["checks"]}
         self.assertEqual(details["zoom-share"], "camera layer off")
@@ -857,9 +837,6 @@ class RenderedVideo(PipelineCase):
     "needs numpy, Pillow, ffmpeg and ffprobe (set DEMO_VIDEO_REQUIRE_DEPS=1 to fail instead)",
 )
 class FrameSeekVideo(unittest.TestCase):
-    """quality_control.py's frame grab on a real 339-frame, 30 fps H.264 video, whose last frame, 338, is one the
-    old fi / fps seek missed: each grabbed frame is byte-identical to the frame ffmpeg selects by index."""
-
     N, FW, FH = 339, 320, 180
 
     @classmethod
@@ -872,7 +849,7 @@ class FrameSeekVideo(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
         cls.video = cls.tmp / "testsrc.mp4"
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-        subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+        subprocess.run(
             [
                 ffmpeg,
                 "-v",
@@ -895,7 +872,7 @@ class FrameSeekVideo(unittest.TestCase):
 
     def selected(self, fi):
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-        return subprocess.run(  # noqa: S603  # fixed ffmpeg frame-select check
+        return subprocess.run(
             [
                 ffmpeg,
                 "-v",
@@ -918,7 +895,7 @@ class FrameSeekVideo(unittest.TestCase):
 
     def test_the_fixture_has_339_frames(self):
         ffprobe = shutil.which("ffprobe") or "ffprobe"
-        r = subprocess.run(  # noqa: S603  # fixed ffprobe frame-count check
+        r = subprocess.run(
             [
                 ffprobe,
                 "-v",

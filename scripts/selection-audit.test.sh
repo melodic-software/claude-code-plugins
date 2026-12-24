@@ -1,23 +1,41 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-tidying/scripts/change-shape.py plugins/code-tidying/skills/remove-comments/scripts/change-shape.sh
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 unset RUNNER_TEMP
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUDIT="$SELF_DIR/selection-audit.sh"
+# shellcheck source=test-git-helpers.sh
+. "$SELF_DIR/test-git-helpers.sh"
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
-git_repo() {
-  git init -q "$1" &&
-    git -C "$1" config user.email t@example.invalid &&
-    git -C "$1" config user.name t &&
-    git -C "$1" config commit.gpgsign false
+can_trace=0
+strace -qq -o /dev/null -e trace=openat true >/dev/null 2>&1 && can_trace=1
+
+git_repo() { mkdir -p "$1" && git_init_test_repo "$1"; }
+
+run_trace() {
+  local dir=$1 selector=$2 name=$3
+  shift 3
+  rc=0
+  (cd "$dir" && SELECTION_AUDIT_SELECTOR="$selector" bash "$AUDIT" trace --out "$TMP_ROOT/$name" "$@") >"$TMP_ROOT/$name.log" 2>&1 || rc=$?
+}
+
+lpt_shards() {
+  local name=$1 k
+  shift
+  for k in 0 1; do
+    run_trace "$lpt" "" "$name-$k" --budget 1 --shard "$k/2" "$@"
+  done
+}
+
+replay() {
+  rc=0
+  out="$(cd "$r" && bash "$AUDIT" replay --suite "$1" --good "$2" --bad "$3" --out "$TMP_ROOT/$4" 2>&1)" || rc=$?
 }
 
 ci_fallback() {
@@ -28,7 +46,6 @@ ci_fallback() {
     '            scripts/run-plugin-tests.sh --jobs 3' \
     '            scripts/run-outside-node-suites.sh' \
     '          else' '            exit 1' '          fi' >"$repo/.github/workflows/pr-require-checks.yml"
-  # shellcheck disable=SC2016 # the stub's $1 is its own argument, written literally
   printf '%s\n' '#!/usr/bin/env bash' '[[ "$1" == --list ]] || exit 2' "printf '%s\\n' $*" \
     >"$repo/scripts/run-plugin-tests.sh"
 }
@@ -54,7 +71,7 @@ else
   fail "reads: got [$got] want [$want]"
 fi
 
-if ! strace -qq -o /dev/null -e trace=openat true >/dev/null 2>&1; then
+if ((can_trace == 0)); then
   fail "strace is missing or cannot trace here; the trace audit cannot be exercised"
 else
   t="$TMP_ROOT/trace-repo"
@@ -67,6 +84,7 @@ else
   echo broken >"$t/data/broken.txt"
   echo '{}' >"$t/package.json"
   echo 22 >"$t/.node-version"
+  echo '[project]' >"$t/pyproject.toml"
   echo '*.log' >"$t/.gitignore"
   echo '* text=auto' >"$t/.gitattributes"
   echo '*.tmp' >"$t/data/.gitignore"
@@ -74,7 +92,7 @@ else
   mkdir -p "$t/.github"
   echo 'fetch-retries=1' >"$t/.github/npm-fetch.npmrc"
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/hidden.txt data/recorded.txt data/named.txt data/unmapped.txt data/untracked.txt data/broken.txt' \
-    'cat package.json .node-version .gitignore .gitattributes data/.gitignore data/.gitattributes .github/npm-fetch.npmrc' >"$t/suites/reader.test.sh"
+    'cat package.json pyproject.toml .node-version .gitignore .gitattributes data/.gitignore data/.gitattributes .github/npm-fetch.npmrc' >"$t/suites/reader.test.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'true' >"$t/suites/quiet.test.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/unmapped.txt' >"$t/suites/zz-outside.test.sh"
   mkdir -p "$t/plugins/x/evals/fixtures"
@@ -85,9 +103,6 @@ else
   echo untracked >"$t/data/untracked.txt"
   cat >"$TMP_ROOT/stub-selector.sh" <<'EOF'
 #!/usr/bin/env bash
-# Stub of affected-tests.sh: a fixed answer per file, for one file after `--`
-# or each <key>:<file> line of --each-from into --each-out, where it leaves
-# data/broken.txt unanswered, so that one file falls back to its own run.
 answer() {
   case "$1" in
   data/named.txt) echo suites/reader.test.sh ;;
@@ -114,9 +129,8 @@ if [[ -n "$from" ]]; then
 fi
 answer "$f"
 EOF
-  rc=0
-  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" GITHUB_STEP_SUMMARY="$TMP_ROOT/summary.md" \
-    STUB_EACH_LOG="$TMP_ROOT/each.log" bash "$AUDIT" trace --jobs 2 --out "$TMP_ROOT/out") >"$TMP_ROOT/trace.log" 2>&1 || rc=$?
+  GITHUB_STEP_SUMMARY="$TMP_ROOT/summary.md" STUB_EACH_LOG="$TMP_ROOT/each.log" \
+    run_trace "$t" "$TMP_ROOT/stub-selector.sh" out --jobs 2
   if grep -qx data/named.txt "$TMP_ROOT/each.log" 2>/dev/null && ! grep -qx data/broken.txt "$TMP_ROOT/each.log"; then
     ok "trace: files are answered by one --each-from run, and a file it leaves unanswered by its own run"
   else
@@ -127,7 +141,7 @@ EOF
   if [[ "$rc" -eq 2 ]]; then
     ok "trace: exits 2 when a selector error occurs, even alongside gaps"
   else
-    fail "trace: exit $rc, want 2 (selector error on data/broken.txt): $(cat "$TMP_ROOT/trace.log")"
+    fail "trace: exit $rc, want 2 (selector error on data/broken.txt): $(cat "$TMP_ROOT/out.log")"
   fi
   if [[ "$gaps" == "$want" ]]; then
     ok "trace: gaps are the read that selects no suite, the unmapped-to-suite read and the unmapped read of a suite the fallback does not run (mapped, recorded no-suite, fallback-run, unchecked, untracked, self, root toolchain files and nested .gitignore/.gitattributes are not)"
@@ -152,30 +166,25 @@ EOF
     fail "trace: suites.tsv [$(cat "$TMP_ROOT/out/suites.tsv")]"
   fi
 
-  rc=0
-  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" GITHUB_STEP_SUMMARY="$TMP_ROOT/summary-gaps.md" \
-    bash "$AUDIT" trace --out "$TMP_ROOT/out-gaps-only" suites/zz-outside.test.sh) >"$TMP_ROOT/trace-gaps.log" 2>&1 || rc=$?
+  GITHUB_STEP_SUMMARY="$TMP_ROOT/summary-gaps.md" \
+    run_trace "$t" "$TMP_ROOT/stub-selector.sh" out-gaps-only suites/zz-outside.test.sh
   if [[ "$rc" -eq 1 ]] && grep -q '1 gap(s) in 1 suite(s)' "$TMP_ROOT/summary-gaps.md" 2>/dev/null &&
     ! grep -q '\*\*Trace error\*\*' "$TMP_ROOT/summary-gaps.md" 2>/dev/null; then
     ok "trace: gaps only (no selector error) exits 1 and reports gaps without a trace error"
   else
-    fail "trace: gaps only exit $rc, want 1: $(cat "$TMP_ROOT/trace-gaps.log")"
+    fail "trace: gaps only exit $rc, want 1: $(cat "$TMP_ROOT/out-gaps-only.log")"
   fi
 
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/broken.txt' >"$t/suites/broken-only.test.sh"
   git -C "$t" add suites/broken-only.test.sh && git -C "$t" commit -qm "add broken-only suite"
-  rc=0
-  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" \
-    bash "$AUDIT" trace --out "$TMP_ROOT/out-err-only" suites/broken-only.test.sh) >"$TMP_ROOT/trace-err.log" 2>&1 || rc=$?
+  run_trace "$t" "$TMP_ROOT/stub-selector.sh" out-err-only suites/broken-only.test.sh
   if [[ "$rc" -eq 2 && ! -s "$TMP_ROOT/out-err-only/gaps.tsv" ]] &&
     grep -q '\*\*Trace error\*\*: 1 file(s)' "$TMP_ROOT/out-err-only/report.md"; then
     ok "trace: selector error with zero gaps exits 2 as a trace error"
   else
-    fail "trace: selector-error-only exit $rc, want 2: $(cat "$TMP_ROOT/trace-err.log")"
+    fail "trace: selector-error-only exit $rc, want 2: $(cat "$TMP_ROOT/out-err-only.log")"
   fi
-  rc=0
-  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" \
-    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-strict-err" suites/broken-only.test.sh) >/dev/null 2>&1 || rc=$?
+  run_trace "$t" "$TMP_ROOT/stub-selector.sh" out-strict-err --strict suites/broken-only.test.sh
   if [[ "$rc" -eq 1 ]]; then
     ok "trace --strict: selector error preserves exit 1 for the PR scope gate"
   else
@@ -183,9 +192,7 @@ EOF
   fi
   git -C "$t" reset -q --hard HEAD~1
 
-  rc=0
-  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" \
-    bash "$AUDIT" trace --shard 0/3 --out "$TMP_ROOT/out-shard") >/dev/null 2>&1 || rc=$?
+  run_trace "$t" "$TMP_ROOT/stub-selector.sh" out-shard --shard 0/3
   if [[ "$rc" -eq 0 && "$(cut -f1 "$TMP_ROOT/out-shard/suites.tsv")" == suites/quiet.test.sh ]]; then
     ok "trace: --shard 0/3 keeps the first of three suites and finds no gap in it"
   else
@@ -193,9 +200,7 @@ EOF
   fi
 
   rm "$t/.github/workflows/pr-require-checks.yml"
-  rc=0
-  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" \
-    bash "$AUDIT" trace --out "$TMP_ROOT/out-noci") >/dev/null 2>&1 || rc=$?
+  run_trace "$t" "$TMP_ROOT/stub-selector.sh" out-noci
   git -C "$t" checkout -q -- .github/workflows/pr-require-checks.yml
   if [[ "$rc" -eq 2 ]]; then
     ok "trace: exits 2 when pr-require-checks.yml's unmapped fallback cannot be read"
@@ -204,9 +209,7 @@ EOF
   fi
 
   mv "$t/.github/workflows/pr-require-checks.yml" "$t/.github/workflows/ci.yml"
-  rc=0
-  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-selector.sh" \
-    bash "$AUDIT" trace --shard 0/3 --out "$TMP_ROOT/out-oldci") >/dev/null 2>&1 || rc=$?
+  run_trace "$t" "$TMP_ROOT/stub-selector.sh" out-oldci --shard 0/3
   mv "$t/.github/workflows/ci.yml" "$t/.github/workflows/pr-require-checks.yml"
   if [[ "$rc" -eq 0 && "$(cut -f1 "$TMP_ROOT/out-oldci/suites.tsv")" == suites/quiet.test.sh ]]; then
     ok "trace: a tree from before the rename reads the fallback from ci.yml"
@@ -216,7 +219,6 @@ EOF
 
   echo 'def test_v(): pass' >"$t/suites/test_v.py"
   mkdir -p "$t/.work/venv/bin"
-  # shellcheck disable=SC2016 # the stub's $1 is its own argument, written literally
   printf '%s\n' '#!/usr/bin/env bash' '[[ $1 == -I ]] && exit 0' "echo \"\$*\" >>'$TMP_ROOT/venv.log'" \
     >"$t/.work/venv/bin/python"
   chmod +x "$t/.work/venv/bin/python"
@@ -254,22 +256,17 @@ EOF
   fi
   cat >"$TMP_ROOT/stub-changed.sh" <<'EOF'
 #!/usr/bin/env bash
-# data/declared.txt is declared by the suites that read it; anything else selects nothing.
 case "${!#}" in
 data/declared.txt) printf '%s\n' suites/declared.test.sh suites/node.test.mjs suites/typed.test.ts ;;
 esac
 EOF
-  rc=0
-  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
-    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-undeclared" suites/undeclared.test.sh) >/dev/null 2>&1 || rc=$?
+  run_trace "$t" "$TMP_ROOT/stub-changed.sh" out-undeclared --strict suites/undeclared.test.sh
   if [[ "$rc" -eq 1 && "$(cat "$TMP_ROOT/out-undeclared/gaps.tsv")" == $'suites/undeclared.test.sh\tdata/hidden.txt\tselects no suite' ]]; then
     ok "changed suite: an undeclared read fails the trace and names the suite and the file"
   else
     fail "changed suite: undeclared exit $rc, gaps [$(cat "$TMP_ROOT/out-undeclared/gaps.tsv" 2>/dev/null)]"
   fi
-  rc=0
-  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
-    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-declared" suites/declared.test.sh suites/node.test.mjs suites/typed.test.ts) >/dev/null 2>&1 || rc=$?
+  run_trace "$t" "$TMP_ROOT/stub-changed.sh" out-declared --strict suites/declared.test.sh suites/node.test.mjs suites/typed.test.ts
   if [[ "$rc" -eq 0 && "$(cut -f1,2 "$TMP_ROOT/out-declared/suites.tsv")" == $'suites/declared.test.sh\t0\nsuites/node.test.mjs\t0\nsuites/typed.test.ts\t0' ]] &&
     grep -qxF $'suites/node.test.mjs\tdata/declared.txt' "$TMP_ROOT/out-declared/edges.tsv" &&
     grep -qxF $'suites/typed.test.ts\tdata/declared.txt' "$TMP_ROOT/out-declared/edges.tsv"; then
@@ -289,33 +286,25 @@ EOF
     "test('crosspkg', () => { readFileSync('other/outside.txt', 'utf8'); });" >"$pkg_repo/pkgs/demo/crosspkg.test.ts"
   ci_fallback "$pkg_repo"
   git -C "$pkg_repo" add -A && git -C "$pkg_repo" commit -qm base
-  rc=0
-  (cd "$pkg_repo" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
-    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-inpkg" pkgs/demo/inpkg.test.ts) >/dev/null 2>&1 || rc=$?
+  run_trace "$pkg_repo" "$TMP_ROOT/stub-changed.sh" out-inpkg --strict pkgs/demo/inpkg.test.ts
   if [[ "$rc" -eq 0 && ! -s "$TMP_ROOT/out-inpkg/gaps.tsv" ]]; then
     ok "outside-node-packages: .test.ts reads inside its own package pass without affected-tests edges"
   else
     fail "outside-node-packages inpkg: exit $rc, gaps [$(cat "$TMP_ROOT/out-inpkg/gaps.tsv" 2>/dev/null)]"
   fi
-  rc=0
-  (cd "$pkg_repo" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
-    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-crosspkg" pkgs/demo/crosspkg.test.ts) >/dev/null 2>&1 || rc=$?
+  run_trace "$pkg_repo" "$TMP_ROOT/stub-changed.sh" out-crosspkg --strict pkgs/demo/crosspkg.test.ts
   if [[ "$rc" -eq 1 ]] && grep -qxF $'pkgs/demo/crosspkg.test.ts\tother/outside.txt\tselects no suite' "$TMP_ROOT/out-crosspkg/gaps.tsv"; then
     ok "outside-node-packages: .test.ts reads outside its package still fail trace --strict"
   else
     fail "outside-node-packages crosspkg: exit $rc, gaps [$(cat "$TMP_ROOT/out-crosspkg/gaps.tsv" 2>/dev/null)]"
   fi
-  rc=0
-  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
-    bash "$AUDIT" trace --strict --budget 1 --out "$TMP_ROOT/out-budget" suites/declared.test.sh) >/dev/null 2>&1 || rc=$?
+  run_trace "$t" "$TMP_ROOT/stub-changed.sh" out-budget --strict --budget 1 suites/declared.test.sh
   if [[ "$rc" -eq 1 ]] && grep -qxF -- "- \`suites/declared.test.sh\`" "$TMP_ROOT/out-budget/report.md"; then
     ok "trace --strict: a suite the budget left untraced is named in the report and fails the trace"
   else
     fail "trace --strict: budget exit $rc, report [$(cat "$TMP_ROOT/out-budget/report.md" 2>/dev/null)]"
   fi
-  rc=0
-  (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
-    bash "$AUDIT" trace --budget 1 --out "$TMP_ROOT/out-budget-lax" suites/declared.test.sh) >/dev/null 2>&1 || rc=$?
+  run_trace "$t" "$TMP_ROOT/stub-changed.sh" out-budget-lax --budget 1 suites/declared.test.sh
   if [[ "$rc" -eq 0 ]]; then
     ok "trace: without --strict an untraced suite is reported, not failed (the daily audit's contract)"
   else
@@ -323,12 +312,11 @@ EOF
   fi
   shards=""
   for k in 0 1; do
-    (cd "$t" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
-      bash "$AUDIT" trace --strict --shard "$k/2" --out "$TMP_ROOT/out-named-$k" suites/declared.test.sh suites/node.test.mjs) >/dev/null 2>&1 &&
+    run_trace "$t" "$TMP_ROOT/stub-changed.sh" "out-named-$k" --strict --shard "$k/2" suites/declared.test.sh suites/node.test.mjs
+    ((rc == 0)) &&
       shards+="$(cut -f1 "$TMP_ROOT/out-named-$k/suites.tsv")|"
   done
-  rc=0
-  (cd "$t" && bash "$AUDIT" trace --shard 2/3 --out "$TMP_ROOT/out-named-empty" suites/declared.test.sh suites/node.test.mjs) >/dev/null 2>&1 || rc=$?
+  run_trace "$t" "" out-named-empty --shard 2/3 suites/declared.test.sh suites/node.test.mjs
   if [[ "$shards" == "suites/declared.test.sh|suites/node.test.mjs|" && "$rc" -eq 2 ]]; then
     ok "trace --shard: named suites split across shards, one each, and a shard holding none of them exits 2"
   else
@@ -337,7 +325,8 @@ EOF
   mapfile -t many < <(printf 'suites/many-%03d.test.sh\n' $(seq 1 197))
   : >"$TMP_ROOT/many-legs.tsv"
   for k in $(seq 0 11); do
-    (cd "$t" && bash "$AUDIT" trace --budget 1 --shard "$k/12" --out "$TMP_ROOT/out-many-$k" "${many[@]}") >/dev/null 2>&1 &&
+    run_trace "$t" "" "out-many-$k" --budget 1 --shard "$k/12" "${many[@]}"
+    ((rc == 0)) &&
       cut -f1 "$TMP_ROOT/out-many-$k/suites.tsv" >>"$TMP_ROOT/many-legs.tsv"
   done
   legs_total=$(wc -l <"$TMP_ROOT/many-legs.tsv")
@@ -364,10 +353,7 @@ EOF
     'suites/mid.test.sh 40' >"$lpt/scripts/suite-seconds.txt"
   ci_fallback "$lpt" suites/heavy.test.sh
   git -C "$lpt" add -A && git -C "$lpt" commit -qm base
-  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 0/2 --out "$TMP_ROOT/lpt-0" \
-    suites/small.test.sh suites/heavy.test.sh suites/med-a.test.sh suites/med-b.test.sh) >/dev/null 2>&1
-  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 1/2 --out "$TMP_ROOT/lpt-1" \
-    suites/small.test.sh suites/heavy.test.sh suites/med-a.test.sh suites/med-b.test.sh) >/dev/null 2>&1
+  lpt_shards lpt suites/small.test.sh suites/heavy.test.sh suites/med-a.test.sh suites/med-b.test.sh
   lpt0="$(cut -f1 "$TMP_ROOT/lpt-0/suites.tsv")"
   lpt1="$(cut -f1 "$TMP_ROOT/lpt-1/suites.tsv")"
   if [[ "$lpt0" == "suites/heavy.test.sh" && "$lpt1" == $'suites/med-a.test.sh\nsuites/med-b.test.sh\nsuites/small.test.sh' ]]; then
@@ -375,10 +361,7 @@ EOF
   else
     fail "trace --shard LPT balance: shard0=[$lpt0] shard1=[$lpt1]"
   fi
-  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 0/2 --out "$TMP_ROOT/lpt-unlisted-0" \
-    suites/mid.test.sh suites/u1.test.sh suites/u2.test.sh suites/u3.test.sh suites/u4.test.sh) >/dev/null 2>&1
-  (cd "$lpt" && bash "$AUDIT" trace --budget 1 --shard 1/2 --out "$TMP_ROOT/lpt-unlisted-1" \
-    suites/mid.test.sh suites/u1.test.sh suites/u2.test.sh suites/u3.test.sh suites/u4.test.sh) >/dev/null 2>&1
+  lpt_shards lpt-unlisted suites/mid.test.sh suites/u1.test.sh suites/u2.test.sh suites/u3.test.sh suites/u4.test.sh
   ul0="$(cut -f1 "$TMP_ROOT/lpt-unlisted-0/suites.tsv")"
   ul1="$(cut -f1 "$TMP_ROOT/lpt-unlisted-1/suites.tsv")"
   if [[ "$ul0" == $'suites/mid.test.sh\nsuites/u4.test.sh' && "$ul1" == $'suites/u1.test.sh\nsuites/u2.test.sh\nsuites/u3.test.sh' ]]; then
@@ -406,20 +389,17 @@ exec /usr/bin/date "$@"
 EOF
   chmod +x "$TMP_ROOT/cutoff-bin/date"
   rm -f "$TMP_ROOT/cutoff-state"
-  rc=0
-  (cd "$lpt" && PATH="$TMP_ROOT/cutoff-bin:$PATH" STUB_DATE_STATE="$TMP_ROOT/cutoff-state" STUB_DATE_SECOND=1070 \
-    SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
-    bash "$AUDIT" trace --strict --budget 100 --out "$TMP_ROOT/cutoff-in" suites/small.test.sh) >/dev/null 2>&1 || rc=$?
+  PATH="$TMP_ROOT/cutoff-bin:$PATH" STUB_DATE_STATE="$TMP_ROOT/cutoff-state" STUB_DATE_SECOND=1070 \
+    run_trace "$lpt" "$TMP_ROOT/stub-changed.sh" cutoff-in --strict --budget 100 suites/small.test.sh
+  rc_in=$rc
   rm -f "$TMP_ROOT/cutoff-state"
-  rc_past=0
-  (cd "$lpt" && PATH="$TMP_ROOT/cutoff-bin:$PATH" STUB_DATE_STATE="$TMP_ROOT/cutoff-state" STUB_DATE_SECOND=1080 \
-    SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
-    bash "$AUDIT" trace --strict --budget 100 --out "$TMP_ROOT/cutoff-past" suites/small.test.sh) >/dev/null 2>&1 || rc_past=$?
-  if [[ "$rc" -eq 0 ]] && grep -q $'^suites/small\.test\.sh\t0\t' "$TMP_ROOT/cutoff-in/suites.tsv" &&
-    [[ "$rc_past" -eq 1 ]] && grep -q $'^suites/small\.test\.sh\tnot-traced\t' "$TMP_ROOT/cutoff-past/suites.tsv"; then
+  PATH="$TMP_ROOT/cutoff-bin:$PATH" STUB_DATE_STATE="$TMP_ROOT/cutoff-state" STUB_DATE_SECOND=1080 \
+    run_trace "$lpt" "$TMP_ROOT/stub-changed.sh" cutoff-past --strict --budget 100 suites/small.test.sh
+  if [[ "$rc_in" -eq 0 ]] && grep -q $'^suites/small\.test\.sh\t0\t' "$TMP_ROOT/cutoff-in/suites.tsv" &&
+    [[ "$rc" -eq 1 ]] && grep -q $'^suites/small\.test\.sh\tnot-traced\t' "$TMP_ROOT/cutoff-past/suites.tsv"; then
     ok "trace --budget: tracing cutoff is 4/5 of budget (70/100 traces; 80/100 stops before selector grace)"
   else
-    fail "trace --budget 4/5 cutoff: in_rc=$rc in=[$(cat "$TMP_ROOT/cutoff-in/suites.tsv" 2>/dev/null)] past_rc=$rc_past past=[$(cat "$TMP_ROOT/cutoff-past/suites.tsv" 2>/dev/null)]"
+    fail "trace --budget 4/5 cutoff: in_rc=$rc_in in=[$(cat "$TMP_ROOT/cutoff-in/suites.tsv" 2>/dev/null)] past_rc=$rc past=[$(cat "$TMP_ROOT/cutoff-past/suites.tsv" 2>/dev/null)]"
   fi
 
   s="$TMP_ROOT/stale-repo"
@@ -430,9 +410,7 @@ EOF
   ci_fallback "$s" suites/status.test.sh
   git -C "$s" add -A && git -C "$s" commit -qm base
   find "$s" -path "$s/.git" -prune -o -type f -exec touch -d 2000-01-01 {} +
-  rc=0
-  (cd "$s" && SELECTION_AUDIT_SELECTOR="$TMP_ROOT/stub-changed.sh" \
-    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-stale" suites/status.test.sh) >/dev/null 2>&1 || rc=$?
+  run_trace "$s" "$TMP_ROOT/stub-changed.sh" out-stale --strict suites/status.test.sh
   if [[ "$rc" -eq 0 ]] && ! grep -qF data/stale.txt "$TMP_ROOT/out-stale/edges.tsv"; then
     ok "trace: a stale index is refreshed first, so git re-hashing tracked files is not counted as the suite's reads"
   else
@@ -529,11 +507,9 @@ else
   fail "changed --include-selected module: only_changed=[$only_changed] with_selected=[$with_selected] want=[$want_selected]"
 fi
 
-if strace -qq -o /dev/null -e trace=openat true >/dev/null 2>&1; then
+if ((can_trace)); then
   mapfile -t selected_suites <<<"$with_selected"
-  rc=0
-  (cd "$m" && SELECTION_AUDIT_SELECTOR="$m/scripts/stub-selector.sh" \
-    bash "$AUDIT" trace --strict --out "$TMP_ROOT/out-selected" "${selected_suites[@]}") >/dev/null 2>&1 || rc=$?
+  run_trace "$m" "$m/scripts/stub-selector.sh" out-selected --strict "${selected_suites[@]}"
   sel_gaps="$(cat "$TMP_ROOT/out-selected/gaps.tsv" 2>/dev/null)"
   want_gap=$'suites/app.test.sh\tdata/undeclared.txt\tselects no suite'
   if [[ "$rc" -eq 1 && "$sel_gaps" == "$want_gap" ]]; then
@@ -559,7 +535,6 @@ git_repo "$r"
 mkdir -p "$r/scripts" "$r/suites"
 cat >"$r/scripts/affected-tests.sh" <<'EOF'
 #!/usr/bin/env bash
-# Stub selector: `covered` selects the suite, `odd` is unmapped, anything else selects nothing.
 for f in "$@"; do
   case "$f" in
   covered) echo suites/x.test.sh ;;
@@ -580,16 +555,14 @@ for f in other covered odd boom; do
   sha[$f]="$(git -C "$r" rev-parse HEAD)"
 done
 
-rc=0
-out="$(cd "$r" && bash "$AUDIT" replay --suite suites/x.test.sh --good "$good" --bad "${sha[other]}" --out "$TMP_ROOT/rp1" 2>&1)" || rc=$?
+replay suites/x.test.sh "$good" "${sha[other]}" rp1
 if [[ "$rc" -eq 1 && "$out" == *"**Selection miss**"* && "$out" == *"| not selected | change other |"* ]]; then
   ok "replay: no commit selecting the suite is a selection miss, exit 1"
 else
   fail "replay miss: exit $rc: $out"
 fi
 
-rc=0
-out="$(cd "$r" && bash "$AUDIT" replay --suite suites/x.test.sh --good "$good" --bad "${sha[odd]}" --out "$TMP_ROOT/rp2" 2>&1)" || rc=$?
+replay suites/x.test.sh "$good" "${sha[odd]}" rp2
 if [[ "$rc" -eq 0 && "$out" == *"Selected by 2 of 3 commit(s)"* && "$out" == *"| selected | change covered |"* &&
   "$out" == *"| selected (unmapped file: the full-corpus fallback runs it) | change odd |"* ]]; then
   ok "replay: a selecting commit and an unmapped fallback that runs the suite both count as selected, exit 0"
@@ -597,8 +570,7 @@ else
   fail "replay selected: exit $rc: $out"
 fi
 
-rc=0
-out="$(cd "$r" && bash "$AUDIT" replay --suite suites/y.test.sh --good "$good" --bad "${sha[odd]}" --out "$TMP_ROOT/rp3" 2>&1)" || rc=$?
+replay suites/y.test.sh "$good" "${sha[odd]}" rp3
 if [[ "$rc" -eq 1 && "$out" == *"**Selection miss**"* &&
   "$out" == *"| not selected (unmapped file: the full-corpus fallback does not run it) | change odd |"* ]]; then
   ok "replay: an unmapped fallback that does not run the suite is no selection, exit 1"
@@ -606,8 +578,7 @@ else
   fail "replay unmapped outside the fallback: exit $rc: $out"
 fi
 
-rc=0
-out="$(cd "$r" && bash "$AUDIT" replay --suite suites/y.test.sh --good "${sha[odd]}" --bad "${sha[boom]}" --out "$TMP_ROOT/rp4" 2>&1)" || rc=$?
+replay suites/y.test.sh "${sha[odd]}" "${sha[boom]}" rp4
 if [[ "$rc" -eq 0 && "$out" == *"**Inconclusive**: 1 of 1 commit(s)"* && "$out" != *"Selection miss"* &&
   "$out" == *"| error: selector exit 5 | change boom |"* ]]; then
   ok "replay: a selector error is neither a miss nor a selection; the range is inconclusive, exit 0"
@@ -623,7 +594,6 @@ fi
 stall_base="$(git -C "$r" rev-parse HEAD)"
 cat >"$r/scripts/affected-tests.sh" <<'EOF'
 #!/usr/bin/env bash
-# Stub selector: signals that the replay reached it, then stalls until released.
 cd / || exit 1
 : >"${REPLAY_STALLED:?}"
 for _ in $(seq 1 200); do
@@ -654,11 +624,9 @@ else
   fail "replay terminated mid-replay left state: stalled=$stalled dir=${leftover:-<none>} worktrees=$(git -C "$r" worktree list | sed 1d)"
 fi
 
-# shellcheck disable=SC2016 # workflow text, written literally
 printf '%s\n' '          scripts/plan-test-lanes.sh --base "$DIFF_BASE"' >"$r/.github/workflows/pr-require-checks.yml"
 cat >"$r/scripts/affected-tests.sh" <<'EOF'
 #!/usr/bin/env bash
-# Stub selector: `odd2` is unmapped, and --unmapped-corpus adds its corpus, suites/y.test.sh.
 [[ "$1" == --unmapped-corpus ]] || exit 9
 for f in "$@"; do
   case "$f" in
@@ -674,25 +642,56 @@ EOF
 git -C "$r" add -A && git -C "$r" commit -qm "plan the lanes"
 planned_base="$(git -C "$r" rev-parse HEAD)"
 echo odd2 >"$r/odd2" && git -C "$r" add -A && git -C "$r" commit -qm "change odd2"
-rc=0
-out="$(cd "$r" && bash "$AUDIT" replay --suite suites/y.test.sh --good "$planned_base" --bad HEAD --out "$TMP_ROOT/rp5" 2>&1)" || rc=$?
+replay suites/y.test.sh "$planned_base" HEAD rp5
 if [[ "$rc" -eq 0 && "$out" == *"| selected | change odd2 |"* ]]; then
   ok "replay: in a planned tree, the unmapped file's language corpus selects its suites"
 else
   fail "replay planned corpus: exit $rc: $out"
 fi
-rc=0
-out="$(cd "$r" && bash "$AUDIT" replay --suite suites/x.test.sh --good "$planned_base" --bad HEAD --out "$TMP_ROOT/rp6" 2>&1)" || rc=$?
+replay suites/x.test.sh "$planned_base" HEAD rp6
 if [[ "$rc" -eq 1 && "$out" == *"| not selected (unmapped file: its language corpus does not run it) | change odd2 |"* ]]; then
   ok "replay: in a planned tree, a suite outside the unmapped file's corpus is not selected"
 else
   fail "replay planned outside the corpus: exit $rc: $out"
 fi
 
+mkdir -p "$TMP_ROOT/gh-bin"
+cat >"$TMP_ROOT/gh-bin/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"${GH_CALLS:?}"
+case "$*" in
+  *"/runs/9 "*) printf '%s\t7\t2026-01-01T00:00:00Z\n' "${GH_BAD:?}" ;;
+  *"/workflows/7/runs"*) printf '11\t%s\n12\t%s\n' "${GH_GOOD:?}" "$GH_GOOD" ;;
+  *"/runs/9/jobs"*) printf '90\tsuccess\n91\tfailure\n' ;;
+  *"/runs/11/jobs"*) printf '110\tsuccess\n' ;;
+  *"/runs/12/jobs"*) printf '120\tsuccess\n' ;;
+  "run view 9 "*) printf 'FAIL: suites/x.test.sh (exit 1)\nFAIL: suites/y.test.sh (exit 1)\n' ;;
+  "run view 11 "*) echo "names no suite" ;;
+  "run view 12 "*) printf 'PASS suites/x.test.sh\nPASS suites/y.test.sh\n' ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$TMP_ROOT/gh-bin/gh"
+rc=0
+out="$(cd "$r" && env -u RUNNER_TEMP PATH="$TMP_ROOT/gh-bin:$PATH" GH_CALLS="$TMP_ROOT/gh-calls" GH_BAD="${sha[covered]}" GH_GOOD="$good" \
+  bash "$AUDIT" red-replay --run-id 9 --repo o/r --out "$TMP_ROOT/red" 2>&1)" || rc=$?
+if [[ "$rc" -eq 1 && "$out" == *"2 failing suite(s) found"* && "$out" == *'### `suites/x.test.sh`'*"Selected by 1 of 2 commit(s)"* &&
+  "$out" == *'### `suites/y.test.sh`'*"**Selection miss**"* && ! -e "$TMP_ROOT/red/logs/9.90.log" ]]; then
+  ok "red-replay: replays each failing suite since the last green run that names it"
+else
+  fail "red-replay: exit $rc: $out"
+fi
+listed="$(grep -c '/jobs?' "$TMP_ROOT/gh-calls")"
+if [[ "$listed" -eq 3 ]]; then
+  ok "red-replay: lists each run's jobs once, however many suites failed"
+else
+  fail "red-replay: listed jobs $listed time(s), want 3"
+fi
+
 for args in "trace --shard 2/2" "bogus" "replay --suite x"; do
   rc=0
-  # shellcheck disable=SC2086 # each case is a word list on purpose
-  (cd "$r" && bash "$AUDIT" $args) >/dev/null 2>&1 || rc=$?
+  read -ra words <<<"$args"
+  (cd "$r" && bash "$AUDIT" "${words[@]}") >/dev/null 2>&1 || rc=$?
   if [[ "$rc" -eq 2 ]]; then
     ok "usage: '$args' exits 2"
   else

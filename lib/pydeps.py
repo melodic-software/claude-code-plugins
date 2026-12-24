@@ -1,25 +1,5 @@
 #!/usr/bin/env python3
-"""On-demand Python packages for a plugin, per docs/contracts/on-demand-dependencies (Python).
-Standard library only: it installs and launches the packages the plugin's scripts import. The plugin's settings
-(name, supported Pythons, probe modules, source builds, pip timeout, check rows) are in pydeps.json beside this file.
-
-usage: pydeps.py install [--data-dir DIR]             install requirements.txt unless already ready; the
-                                                      SessionStart hook runs this, and so does the repair line
-       pydeps.py run [--data-dir DIR] -- SCRIPT ...   run SCRIPT against the installed packages; never installs
-       pydeps.py check [--data-dir DIR]               PASS/FAIL rows: Python, the packages, any tools; installs nothing
-
-A successful install with an interpreter found on PATH writes <data>/python/.hook-ready, which lets the hook skip
-starting Python while nothing it records has changed; run and check drop it when the set fails them.
-
-exit codes: install 0 ready or installed, 1 broken (reason and repair line on stderr);
-            run 2 packages not installed (repair line on stderr), else the script's own code;
-            check 0 every row passes, 1 a row fails
-
-Both take --requirements FILE and --probe MODULE ... (defaults: ../requirements.txt and pydeps.json's probe), which
-the tests use to aim at a fixture lock. Whatever Python starts this script, it hands over to the first supported
-interpreter on PATH, or on Windows listed by the py launcher, so the hook and every skill run resolve the same
-install directory.
-"""
+"""On-demand Python packages for a plugin, per lib/references/on-demand-dependencies.md (Python)."""
 
 import argparse
 import contextlib
@@ -113,8 +93,6 @@ def wanted():
 
 
 def data_dir(flag=None):
-    """The plugin data directory, in the convention's order: the flag, $CLAUDE_PLUGIN_DATA when its last
-    segment names this plugin, then <config dir>/plugins/data/<plugin>-<marketplace>."""
     if flag and not flag.startswith("${"):
         return Path(flag)
     env = os.environ.get("CLAUDE_PLUGIN_DATA")
@@ -130,9 +108,6 @@ def data_dir(flag=None):
 
 
 def env_dir(data, requirements):
-    """<data>/python/<first 12 hex of the lock's sha256>-<interpreter tag>: a new lock or a different Python
-    installs beside the old set instead of changing a directory a running session may be using. Each install and
-    run marks its set used; an install removes sibling sets no session has used for UNUSED_SET_S."""
     key = hashlib.sha256(Path(requirements).read_bytes()).hexdigest()[:12]
     return Path(data) / "python" / f"{key}-{sys.implementation.cache_tag}"
 
@@ -150,20 +125,14 @@ def pinned_names(requirements):
 
 
 def binary_only(requirements):
-    """Every pinned package except BUILD_FROM_SOURCE, for pip's --only-binary."""
     return [n for n in pinned_names(requirements) if n not in BUILD_FROM_SOURCE]
 
 
 def _env(packages):
-    """The installed set is the only third-party path: with `-S` (no site-packages) and no inherited PYTHONPATH,
-    an ambient copy can neither satisfy the probe nor stand in for the locked set at run time."""
     return {**os.environ, "PYTHONPATH": str(packages)}
 
 
 def _foreign_env(extra=None):
-    """The environment for a different interpreter than this one. PYTHONHOME and PYTHONPATH name this interpreter's
-    stdlib and module path, and a uv-managed Windows trampoline sets PYTHONHOME with a UV_INTERNAL__ marker beside
-    it: passed on, a supported child loads a newer stdlib and dies on its first import."""
     keep = {
         k: v
         for k, v in os.environ.items()
@@ -173,8 +142,7 @@ def _foreign_env(extra=None):
 
 
 def loads(packages, probe):
-    """Readiness is a load probe: the packages must import, not merely be present."""
-    r = subprocess.run(  # noqa: S603  # load probe using sys.executable
+    r = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; load probe using sys.executable
         [sys.executable, "-S", "-P", "-c", "import " + ", ".join(probe)],
         env=_env(packages),
         capture_output=True,
@@ -197,7 +165,6 @@ def repair_line(data):
 
 
 def _drop_stale_partials(target: Path) -> None:
-    """A `.partial-*` sibling untouched for longer than any live install runs was left by a killed one."""
     if not target.parent.is_dir():
         return
     cutoff = time.time() - STALE_PARTIAL_S
@@ -212,14 +179,11 @@ def _drop_stale_partials(target: Path) -> None:
 
 
 def mark_used(target: Path) -> None:
-    """Record that a session is using the set, so a sibling install does not remove it as unused."""
     with contextlib.suppress(OSError):
         (target / USED_MARK).touch()
 
 
 def _last_used(path: Path) -> float:
-    """A set with no mark was installed by a version that never writes one and may still be in use: mark it now,
-    so it ages from first sight rather than from its install."""
     mark = path / USED_MARK
     if not mark.exists():
         mark.touch()
@@ -228,8 +192,6 @@ def _last_used(path: Path) -> float:
 
 
 def _drop_unused_sets(target: Path) -> None:
-    """Remove sibling sets no session has used for UNUSED_SET_S. A set is moved aside before it is deleted, so one
-    another process holds open (a locked file on Windows) stays whole and is tried again on a later install."""
     cutoff = time.time() - UNUSED_SET_S
     for path in target.parent.iterdir():
         if path == target or not SET_NAME.fullmatch(path.name):
@@ -245,8 +207,6 @@ def _drop_unused_sets(target: Path) -> None:
 
 
 def install(data, requirements=REQUIREMENTS, probe=PROBE):
-    """Install the hash-locked packages into env_dir unless it already loads. Returns 'ready' or 'installed';
-    raises Broken with the reason."""
     target = env_dir(data, requirements)
     if target.is_dir() and loads(target, probe):
         mark_used(target)
@@ -260,7 +220,7 @@ def install(data, requirements=REQUIREMENTS, probe=PROBE):
         if target.exists():
             shutil.rmtree(target)
         try:
-            r = subprocess.run(  # noqa: S603  # hash-locked pip install via sys.executable
+            r = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; hash-locked pip install via sys.executable
                 [
                     sys.executable,
                     "-P",
@@ -315,10 +275,10 @@ def install(data, requirements=REQUIREMENTS, probe=PROBE):
 
 
 def _which(name):
-    """shutil.which, which on Windows searches the working directory first unless NoDefaultCurrentDirectoryInExePath
-    is set, so a python3.bat in the project would run as the interpreter."""
+    # The working directory comes first on Windows without this variable:
+    # https://docs.python.org/3/library/shutil.html#shutil.which
     if sys.platform == "win32":
-        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"  # noqa: SIM112  # Windows CreateProcess env var name
+        os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"  # noqa: SIM112  # outside-limit: Windows defines this name
     return shutil.which(name)
 
 
@@ -327,10 +287,6 @@ def ready_stamp(data):
 
 
 def write_ready_stamp(data, target):
-    """Record, one value per line, what the hook checks before it skips starting Python: this plugin root, the
-    installed set, and what each of the hook's candidate names resolves to on PATH. A changed lock shows as a newer
-    requirements.txt or another root; a different interpreter as another resolution or a newer resolved file.
-    Written atomically; a failed write leaves the hook on its full path."""
     stamp = ready_stamp(data)
     names = (*HOOK_CANDIDATES, *(("py",) if sys.platform == "win32" else ()))
     lines = [
@@ -348,13 +304,11 @@ def write_ready_stamp(data, target):
 
 
 def drop_ready_stamp(data):
-    """The set failed a run or check: the next session start probes it again, and rebuilds it if it does not load."""
     with contextlib.suppress(OSError):
         ready_stamp(data).unlink(missing_ok=True)
 
 
 def run(data, script_args, requirements=REQUIREMENTS):
-    """Run a script with the installed packages on PYTHONPATH. Never installs: that is the hook's job."""
     target = env_dir(data, requirements)
     if not target.is_dir():
         drop_ready_stamp(data)
@@ -365,7 +319,7 @@ def run(data, script_args, requirements=REQUIREMENTS):
         )
         return 2
     mark_used(target)
-    code = subprocess.run(  # noqa: S603  # runs plugin script under sys.executable
+    code = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; runs plugin script under sys.executable
         [sys.executable, "-S", *script_args], env=_env(target)
     ).returncode
     if code and ready_stamp(data).exists():
@@ -379,8 +333,6 @@ def run(data, script_args, requirements=REQUIREMENTS):
 
 
 def check(data, requirements=REQUIREMENTS, probe=PROBE):
-    """One PASS/FAIL row per prerequisite; installs nothing, and drops the ready stamp when a row fails. Returns the
-    exit code, 1 when any row fails."""
     target = env_dir(data, requirements)
     rows = [
         ("PASS", f"Python {sys.version_info[0]}.{sys.version_info[1]}", sys.executable)
@@ -426,7 +378,7 @@ def _runs_supported(path):
     probe = f"import sys, sysconfig; raise SystemExit(not ({version_ok} and {gil_ok}))"
     try:
         return (
-            subprocess.run(  # noqa: S603  # probes candidate python interpreter
+            subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; probes candidate python interpreter
                 [path, "-I", "-c", probe], env=_foreign_env(), capture_output=True
             ).returncode
             == 0
@@ -436,14 +388,11 @@ def _runs_supported(path):
 
 
 def _launcher_listed():
-    """On Windows, the python.exe paths the py launcher lists with `py -0p` (--list-paths), in its order. A
-    python.org install registers there and puts no versioned python3.N.exe on PATH. Listing, unlike `py -3.N`,
-    launches nothing: the Python install manager installs a requested version when no runtime is installed yet."""
     launcher = shutil.which("py") if sys.platform == "win32" else None
     if not launcher:
         return []
     try:
-        r = subprocess.run(  # noqa: S603  # invokes resolved Windows py launcher
+        r = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; invokes resolved Windows py launcher
             [launcher, "-0p"],
             env=_foreign_env(),
             capture_output=True,
@@ -460,8 +409,6 @@ def _launcher_listed():
 
 
 def interpreter():
-    """The first supported interpreter: CANDIDATES on PATH in order, then on Windows each one the py launcher lists.
-    The hook and every run hand over to it, so both resolve the same <interpreter tag> directory."""
     for name in CANDIDATES:
         found = _which(name)
         if not found or (
@@ -479,13 +426,17 @@ def main(argv=None):
     if not chosen:
         chosen = interpreter()
         if chosen and Path(chosen).resolve() != Path(sys.executable).resolve():
-            return subprocess.run(  # noqa: S603  # re-execs this script under chosen interpreter
+            return subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; re-execs this script under chosen interpreter
                 [chosen, str(Path(__file__).resolve()), *argv],
                 env=_foreign_env({HANDED_OVER: chosen}),
             ).returncode
     split = argv.index("--") if "--" in argv else len(argv)
     rest = argv[split + 1 :]
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0],
+        epilog="Exit codes: install 0 ready or installed, 1 broken; run 2 packages not installed, "
+        "else the script's own code; check 0 every row passes, 1 a row fails.",
+    )
     ap.add_argument("action", choices=("install", "run", "check"))
     ap.add_argument("--data-dir")
     ap.add_argument("--requirements", type=Path, default=REQUIREMENTS)

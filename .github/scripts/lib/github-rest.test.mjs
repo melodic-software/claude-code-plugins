@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { BudgetSpent, budgetedClient, pages } from "./github-rest.mjs";
+import { droppedSocket } from "./github-test-helpers.mjs";
 
 const ENV = { GITHUB_API_URL: "https://api.test", GITHUB_TOKEN: "t0ken" };
 
@@ -90,8 +91,7 @@ test("a failed call still spends its share of the budget", async (t) => {
 });
 
 test("budgetedClient does not retry 5xx, network failures, or GraphQL reads so each call spends at most one budget unit", async (t) => {
-  const dropped = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
-  const answers = [new Response("", { status: 502 }), dropped(), new Response("", { status: 503 })];
+  const answers = [new Response("", { status: 502 }), droppedSocket(), new Response("", { status: 503 })];
   const requests = stubFetch(t, () => {
     const next = answers.shift();
     if (next instanceof Error) throw next;

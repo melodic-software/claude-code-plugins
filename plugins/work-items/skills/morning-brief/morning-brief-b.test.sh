@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/work-items/skills/morning-brief/scripts/morning-brief.sh plugins/work-items/skills/morning-brief/scripts/lib/* plugins/work-items/skills/morning-brief/morning-brief-test-lib.sh plugins/work-items/skills/morning-brief/fixtures/az-rest-la-usage-query.json plugins/work-items/skills/morning-brief/fixtures/gh-issue-view-comments.json plugins/work-items/skills/morning-brief/fixtures/gql-search-empty.json plugins/work-items/skills/morning-brief/fixtures/rest-issue-comments.json plugins/work-items/skills/morning-brief/fixtures/rest-open-issues.json
-# shellcheck disable=SC2154  # shared fixtures and counters come from morning-brief-test-lib.sh
+# test-scope: plugins/work-items/skills/morning-brief/scripts/morning-brief.sh plugins/work-items/skills/morning-brief/scripts/lib/* plugins/work-items/lib/yaml-subset.awk plugins/work-items/skills/morning-brief/morning-brief-test-lib.sh plugins/work-items/skills/morning-brief/fixtures/az-rest-la-usage-query.json plugins/work-items/skills/morning-brief/fixtures/gh-issue-view-comments.json plugins/work-items/skills/morning-brief/fixtures/gql-search-empty.json plugins/work-items/skills/morning-brief/fixtures/rest-issue-comments.json plugins/work-items/skills/morning-brief/fixtures/rest-open-issues.json
 # shellcheck source=morning-brief-test-lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/morning-brief-test-lib.sh"
 mb_init_stubs
@@ -35,6 +34,12 @@ cat >"$STR/api-graphql-c2.json" <<'EOF'
    "mergedAt": "2026-07-01T10:00:00Z", "updatedAt": "2026-07-01T10:00:00Z", "reviewThreads": {"nodes": []}}
 ]}}}}
 EOF
+seed_mark() {
+  mkdir -p "$1/morning-brief/$FIXTURE_REPO"
+  printf '%s\n' "$3" >"$1/morning-brief/$FIXTURE_REPO/$2"
+}
+gql_clean() { run_stub gql "${FIX_ARGS[@]}" --merged-json "$TMP/merged-clean.json" "$@"; }
+lanes_brief() { cost_brief --lane-runs-json "$1" --lane-annotations-json "$2" "${@:3}"; }
 bookmark_of() { cat "$1/morning-brief/$FIXTURE_REPO/stranded-cutoff" 2>/dev/null; }
 
 OUT_PAGE="$(MB_GH_FIXTURES="$STR" MB_GH_LOG="$TMP/log-page" MB_DATA_DIR="$TMP/data-page" run_stub gql "${FIX_ARGS[@]}")"
@@ -66,8 +71,7 @@ assert_eq "data-dir fallback: a harness-ops CLAUDE_PLUGIN_DATA falls back to the
 assert_eq "data-dir fallback: no harness-ops data dir is written" "absent" \
   "$([[ -e "$TMP/plugdata/harness-ops" || -e "$TMP/home-fb/.claude/plugins/data/harness-ops" ]] && echo present || echo absent)"
 
-mkdir -p "$TMP/data-mark/morning-brief/$FIXTURE_REPO"
-printf '2026-07-10T08:00Z\n' >"$TMP/data-mark/morning-brief/$FIXTURE_REPO/stranded-cutoff"
+seed_mark "$TMP/data-mark" stranded-cutoff "2026-07-10T08:00Z"
 OUT_MARK="$(MB_GH_FIXTURES="$STR" MB_GH_LOG="$TMP/log-mark" MB_DATA_DIR="$TMP/data-mark" run_stub gql "${FIX_ARGS[@]}")"
 STR_MARK="$(section "$OUT_MARK" "== Findings stranded")"
 assert_contains "bookmark: an older bookmark widens the window" "$STR_MARK" "merged since 2026-07-10T08:00Z UTC"
@@ -83,8 +87,7 @@ assert_not_contains "landed live: a merge before the last day is not listed" "$L
 assert_eq "landed live: the stranded pages are reused when they reach back far enough" "1" \
   "$(grep -c 'api-graphql-first' "$TMP/log-page")"
 assert_eq "landed live: a full read saves landed_at as this run's clock" "2026-07-20T08:00Z" "$(landed_of "$TMP/data-page")"
-mkdir -p "$TMP/data-landed/morning-brief/$FIXTURE_REPO"
-printf '2026-07-10T08:00Z\n' >"$TMP/data-landed/morning-brief/$FIXTURE_REPO/landed-at"
+seed_mark "$TMP/data-landed" landed-at "2026-07-10T08:00Z"
 OUT_LANDED="$(MB_GH_FIXTURES="$STR" MB_GH_LOG="$TMP/log-landed" MB_DATA_DIR="$TMP/data-landed" run_stub gql "${FIX_ARGS[@]}")"
 LANDED_MARK="$(section "$OUT_LANDED" "== Landed")"
 assert_contains "landed live: the window starts at landed_at" "$LANDED_MARK" "merged since 2026-07-10T08:00Z UTC: since landed_at"
@@ -93,12 +96,12 @@ assert_not_contains "landed live: a merge before landed_at is not listed" "$LAND
 assert_eq "landed live: an older landed_at reads the pages again" "2" "$(grep -c 'api-graphql-first' "$TMP/log-landed")"
 assert_eq "landed live: a full read advances landed_at" "2026-07-20T08:00Z" "$(landed_of "$TMP/data-landed")"
 
-mkdir -p "$TMP/gql-none" "$TMP/data-fail/morning-brief/$FIXTURE_REPO"
-printf '2026-07-10T08:00Z\n' >"$TMP/data-fail/morning-brief/$FIXTURE_REPO/stranded-cutoff"
+mkdir -p "$TMP/gql-none"
+seed_mark "$TMP/data-fail" stranded-cutoff "2026-07-10T08:00Z"
 OUT_MARK_FAIL="$(MB_GH_FIXTURES="$TMP/gql-none" MB_DATA_DIR="$TMP/data-fail" run_stub gql "${FIX_ARGS[@]}")"
 assert_contains "bookmark: a failed read renders UNREADABLE" "$(section "$OUT_MARK_FAIL" "== Findings stranded")" "UNREADABLE:"
 assert_eq "bookmark: a failed read leaves it where it was" "2026-07-10T08:00Z" "$(bookmark_of "$TMP/data-fail")"
-printf '2026-07-10T08:00Z\n' >"$TMP/data-fail/morning-brief/$FIXTURE_REPO/landed-at"
+seed_mark "$TMP/data-fail" landed-at "2026-07-10T08:00Z"
 OUT_LANDED_FAIL="$(MB_GH_FIXTURES="$TMP/gql-none" MB_DATA_DIR="$TMP/data-fail" run_stub gql "${FIX_ARGS[@]}")"
 assert_contains "landed live: a failed read renders UNREADABLE" "$(section "$OUT_LANDED_FAIL" "== Landed")" "UNREADABLE:"
 assert_eq "landed live: a failed read leaves landed_at where it was" "2026-07-10T08:00Z" "$(landed_of "$TMP/data-fail")"
@@ -169,26 +172,25 @@ assert_contains "agent-decided: no repo and no fixture is an empty state, not UN
   "(no repo resolved — pass --repo or --agent-decided-json)"
 
 AGD_LIVE="$TMP/gql-agent-decided"
-mkdir -p "$AGD_LIVE" "$TMP/data-agd-mark/morning-brief/$FIXTURE_REPO" "$TMP/data-agd-partial/morning-brief/$FIXTURE_REPO" \
-  "$TMP/data-agd-fail/morning-brief/$FIXTURE_REPO"
+mkdir -p "$AGD_LIVE"
 jq '.pages[0] | .data.search.nodes |= map(select(.number != 604)) | .data.search.issueCount = 3' "$TMP/agent-decided.json" \
   >"$AGD_LIVE/api-graphql-stuck-agent-decided-first.json"
 agd_of() { cat "$1/morning-brief/$FIXTURE_REPO/agent-decided-at" 2>/dev/null; }
 run_agd_live() {
-  MB_AGENT_DECIDED_LIVE=1 MB_GH_FIXTURES="${AGD_FIXTURES:-$AGD_LIVE}" MB_GH_LOG="$TMP/log-agd" run_stub gql "${FIX_ARGS[@]}" \
-    --merged-json "$TMP/merged-clean.json" --lane-identity "lanes-app[bot]"
+  MB_AGENT_DECIDED_LIVE=1 MB_GH_FIXTURES="${AGD_FIXTURES:-$AGD_LIVE}" MB_GH_LOG="$TMP/log-agd" gql_clean \
+    --lane-identity "lanes-app[bot]"
 }
 AGD_FIRST="$(section "$(MB_DATA_DIR="$TMP/data-agd" run_agd_live)" "== Agent-decided")"
 assert_eq "agent-decided live: one search for open issues and one for issues closed in the window" "2" \
   "$(grep -c 'api-graphql-stuck-agent-decided-first' "$TMP/log-agd")"
 : >"$TMP/log-agd-base"
-MB_DATA_DIR="$TMP/data-agd-base" MB_GH_FIXTURES="$AGD_LIVE" MB_GH_LOG="$TMP/log-agd-base" run_stub gql "${FIX_ARGS[@]}" \
-  --merged-json "$TMP/merged-clean.json" --lane-identity "lanes-app[bot]" >/dev/null
+MB_DATA_DIR="$TMP/data-agd-base" MB_GH_FIXTURES="$AGD_LIVE" MB_GH_LOG="$TMP/log-agd-base" gql_clean \
+  --lane-identity "lanes-app[bot]" >/dev/null
 assert_eq "agent-decided live: the section makes no call beyond its read searches, so it writes nothing to the tracker" "" \
   "$(grep -vxF -f "$TMP/log-agd-base" "$TMP/log-agd" | grep -vx 'api-graphql-stuck-agent-decided-first')"
 assert_contains "agent-decided live: a first read lists the issues labeled in the last day" "$AGD_FIRST" "#601 picked a store"
 assert_eq "agent-decided live: a full read saves agent_decided_at as this run's clock" "2026-07-20T08:00Z" "$(agd_of "$TMP/data-agd")"
-printf '2026-07-10T08:00Z\n' >"$TMP/data-agd-mark/morning-brief/$FIXTURE_REPO/agent-decided-at"
+seed_mark "$TMP/data-agd-mark" agent-decided-at "2026-07-10T08:00Z"
 AGD_MARK="$(section "$(MB_DATA_DIR="$TMP/data-agd-mark" run_agd_live)" "== Agent-decided")"
 assert_contains "agent-decided live: the window starts at agent_decided_at" "$AGD_MARK" \
   "labeled agent-decided since 2026-07-10T08:00Z UTC: since agent_decided_at"
@@ -196,16 +198,16 @@ assert_contains "agent-decided live: a label applied after agent_decided_at is l
 assert_eq "agent-decided live: a full read advances agent_decided_at" "2026-07-20T08:00Z" "$(agd_of "$TMP/data-agd-mark")"
 mkdir -p "$TMP/gql-agd-partial"
 jq '.pages[0]' "$TMP/agent-decided.json" >"$TMP/gql-agd-partial/api-graphql-stuck-agent-decided-first.json"
-printf '2026-07-10T08:00Z\n' >"$TMP/data-agd-partial/morning-brief/$FIXTURE_REPO/agent-decided-at"
+seed_mark "$TMP/data-agd-partial" agent-decided-at "2026-07-10T08:00Z"
 AGD_PARTIAL="$(section "$(AGD_FIXTURES="$TMP/gql-agd-partial" MB_DATA_DIR="$TMP/data-agd-partial" run_agd_live)" "== Agent-decided")"
 assert_contains "agent-decided live: a partial read says agent_decided_at was not advanced" "$AGD_PARTIAL" \
   "agent_decided_at not advanced: this read is PARTIAL"
 assert_eq "agent-decided live: a partial read leaves agent_decided_at where it was" "2026-07-10T08:00Z" "$(agd_of "$TMP/data-agd-partial")"
-mkdir -p "$TMP/gql-agd-zero" "$TMP/data-agd-zero/morning-brief/$FIXTURE_REPO"
+mkdir -p "$TMP/gql-agd-zero"
 cp "$SCRIPT_DIR/fixtures/gql-search-empty.json" "$TMP/gql-agd-zero/api-graphql-stuck-agent-decided-first.json"
 AGD_LISTING="$TMP/gql-agd-zero/$(rest_key "repos/$FIXTURE_REPO/issues?state=open&per_page=100&labels=agent-decided").json"
 agd_zero() {
-  printf '2026-07-10T08:00Z\n' >"$TMP/data-agd-zero/morning-brief/$FIXTURE_REPO/agent-decided-at"
+  seed_mark "$TMP/data-agd-zero" agent-decided-at "2026-07-10T08:00Z"
   section "$(AGD_FIXTURES="$TMP/gql-agd-zero" MB_DATA_DIR="$TMP/data-agd-zero" run_agd_live)" "== Agent-decided"
 }
 jq 'map(select(has("pull_request") | not))' "$SCRIPT_DIR/fixtures/rest-open-issues.json" >"$AGD_LISTING"
@@ -221,20 +223,19 @@ printf '[]\n' >"$AGD_LISTING"
 assert_contains "agent-decided live: an empty search the issue listing confirms is none" "$(agd_zero)" \
   "(none — no issue was labeled agent-decided in the window)"
 assert_eq "agent-decided live: a confirmed empty search advances agent_decided_at" "2026-07-20T08:00Z" "$(agd_of "$TMP/data-agd-zero")"
-printf '2026-07-10T08:00Z\n' >"$TMP/data-agd-fail/morning-brief/$FIXTURE_REPO/agent-decided-at"
+seed_mark "$TMP/data-agd-fail" agent-decided-at "2026-07-10T08:00Z"
 AGD_FAIL="$(section "$(AGD_FIXTURES="$TMP/gql-none" MB_DATA_DIR="$TMP/data-agd-fail" run_agd_live)" "== Agent-decided")"
 assert_contains "agent-decided live: a failed read renders UNREADABLE" "$AGD_FAIL" "UNREADABLE:"
 assert_eq "agent-decided live: a failed read leaves agent_decided_at where it was" "2026-07-10T08:00Z" "$(agd_of "$TMP/data-agd-fail")"
 
-mkdir -p "$TMP/gql-trunc" "$TMP/data-trunc/morning-brief/$FIXTURE_REPO"
+mkdir -p "$TMP/gql-trunc"
 jq '.[0] | .data.repository.pullRequests.nodes[0].updatedAt = "2026-07-19T17:00:00Z"' "$TMP/merged-truncated.json" >"$TMP/gql-trunc/api-graphql-first.json"
-printf '2026-07-10T08:00Z\n' >"$TMP/data-trunc/morning-brief/$FIXTURE_REPO/stranded-cutoff"
+seed_mark "$TMP/data-trunc" stranded-cutoff "2026-07-10T08:00Z"
 OUT_MARK_TRUNC="$(MB_GH_FIXTURES="$TMP/gql-trunc" MB_DATA_DIR="$TMP/data-trunc" run_stub gql "${FIX_ARGS[@]}")"
 assert_contains "bookmark: a partial thread read says it was not advanced" "$OUT_MARK_TRUNC" "bookmark not advanced: this read is PARTIAL"
 assert_eq "bookmark: a partial thread read leaves it where it was" "2026-07-10T08:00Z" "$(bookmark_of "$TMP/data-trunc")"
 
-mkdir -p "$TMP/data-garbage/morning-brief/$FIXTURE_REPO"
-printf 'not a date\n' >"$TMP/data-garbage/morning-brief/$FIXTURE_REPO/stranded-cutoff"
+seed_mark "$TMP/data-garbage" stranded-cutoff "not a date"
 OUT_GARBAGE="$(MB_GH_FIXTURES="$STR" MB_DATA_DIR="$TMP/data-garbage" run_stub gql "${FIX_ARGS[@]}")"
 assert_contains "bookmark: an unparsable bookmark is named and ignored" "$(section "$OUT_GARBAGE" "== Findings stranded")" "bookmark unparsable, ignored"
 assert_eq "bookmark: a full read replaces an unparsable bookmark" "2026-07-17T08:00Z" "$(bookmark_of "$TMP/data-garbage")"
@@ -265,9 +266,9 @@ OUT_LINK="$(MB_GH_FIXTURES="$STR" MB_DATA_DIR="$TMP/data-link" run_stub gql "${F
 assert_contains "bookmark: a symlinked bookmark is not saved" "$(section "$OUT_LINK" "== Findings stranded")" "bookmark not saved under the data dir"
 assert_eq "bookmark: a symlinked bookmark's target is untouched" "untouched" "$(cat "$TMP/link-target")"
 
-mkdir -p "$TMP/gql-nocursor" "$TMP/data-nocursor/morning-brief/$FIXTURE_REPO"
+mkdir -p "$TMP/gql-nocursor"
 jq '.data.repository.pullRequests.pageInfo.endCursor = null' "$STR/api-graphql-first.json" >"$TMP/gql-nocursor/api-graphql-first.json"
-printf '2026-07-10T08:00Z\n' >"$TMP/data-nocursor/morning-brief/$FIXTURE_REPO/stranded-cutoff"
+seed_mark "$TMP/data-nocursor" stranded-cutoff "2026-07-10T08:00Z"
 OUT_NOCURSOR="$(MB_GH_FIXTURES="$TMP/gql-nocursor" MB_DATA_DIR="$TMP/data-nocursor" run_stub gql "${FIX_ARGS[@]}")"
 STR_NOCURSOR="$(section "$OUT_NOCURSOR" "== Findings stranded")"
 assert_contains "paging: a next page without a cursor is UNREADABLE" "$STR_NOCURSOR" "UNREADABLE: a merged-PR page reported more results but no cursor to them"
@@ -296,7 +297,7 @@ done
 for stk_label in needs-triage needs-owner-decision needs-human; do
   printf '[]\n' >"$STK/$(rest_key "$R/issues?state=open&per_page=100&labels=$stk_label").json"
 done
-OUT_STUCK_LIVE="$(MB_STUCK_LIVE=1 MB_GH_FIXTURES="$STK" MB_GH_LOG="$TMP/log-stuck" run_stub gql "${FIX_ARGS[@]}" --merged-json "$TMP/merged-clean.json")"
+OUT_STUCK_LIVE="$(MB_STUCK_LIVE=1 MB_GH_FIXTURES="$STK" MB_GH_LOG="$TMP/log-stuck" gql_clean)"
 RC_STUCK_LIVE=$?
 STUCK_LIVE_SEC="$(section "$OUT_STUCK_LIVE" "== Stuck")"
 assert_exit "stuck live: a full read exits 0" 0 "$RC_STUCK_LIVE"
@@ -312,13 +313,20 @@ cp -R "$STK" "$STK0"
 cp "$STK0/api-graphql-stuck-needs-human-first.json" "$STK0/api-graphql-stuck-status__ready-first.json"
 printf '[]\n' >"$STK0/$(rest_key "$R/issues?state=open&per_page=100&labels=status%3A%20ready").json"
 printf '[{"number": 9, "pull_request": {"url": "x"}}]\n' >"$STK0/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-human").json"
-STUCK_FALSE0="$(section "$(MB_STUCK_LIVE=1 MB_GH_FIXTURES="$STK0" run_stub gql "${FIX_ARGS[@]}" --merged-json "$TMP/merged-clean.json")" "== Stuck")"
+STUCK_FALSE0="$(section "$(MB_STUCK_LIVE=1 MB_GH_FIXTURES="$STK0" gql_clean)" "== Stuck")"
 assert_contains "stuck live: a search 0 against an open PR in the REST listing is count unavailable" "$STUCK_FALSE0" \
   "PARTIAL: needs-human: count unavailable: the search read 0 and the REST issue listing did not confirm it"
 assert_not_contains "stuck live: a contradicted empty search never renders an all-clear" "$STUCK_FALSE0" "(none"
 
+STKC="$TMP/gql-stuck-nocursor"
+cp -R "$STK" "$STKC"
+jq '.data.search.pageInfo.endCursor = null' "$STK/api-graphql-stuck-status__ready-first.json" >"$STKC/api-graphql-stuck-status__ready-first.json"
+OUT_STUCK_NOCURSOR="$(MB_STUCK_LIVE=1 MB_GH_FIXTURES="$STKC" gql_clean)"
+assert_contains "stuck live: a next page without a cursor is UNREADABLE" "$(section "$OUT_STUCK_NOCURSOR" "== Stuck")" \
+  "UNREADABLE: status: ready: a stuck-item page reported more results but no cursor to them"
+
 mkdir -p "$TMP/gql-stuck-none"
-OUT_STUCK_FAIL="$(MB_STUCK_LIVE=1 MB_GH_FIXTURES="$TMP/gql-stuck-none" run_stub gql "${FIX_ARGS[@]}" --merged-json "$TMP/merged-clean.json")"
+OUT_STUCK_FAIL="$(MB_STUCK_LIVE=1 MB_GH_FIXTURES="$TMP/gql-stuck-none" gql_clean)"
 assert_contains "stuck live: a failed search renders UNREADABLE, never empty" "$(section "$OUT_STUCK_FAIL" "== Stuck")" "UNREADABLE: needs-triage: no fixture"
 
 TCH="$TMP/gql-touch"
@@ -334,7 +342,7 @@ touch_page() {
 touch_page 0 true t2 >"$TCH/api-graphql-touch-2026-07-19-first.json"
 touch_page 1 false "" >"$TCH/api-graphql-touch-2026-07-19-t2.json"
 touch_page 2 false "" >"$TCH/api-graphql-touch-2026-07-20-first.json"
-OUT_TOUCH_LIVE="$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TCH" MB_GH_LOG="$TMP/log-touch" run_stub gql "${FIX_ARGS[@]}" --merged-json "$TMP/merged-clean.json")"
+OUT_TOUCH_LIVE="$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TCH" MB_GH_LOG="$TMP/log-touch" gql_clean)"
 TOUCH_LIVE_SEC="$(section "$OUT_TOUCH_LIVE" "== Owner touches")"
 assert_contains "touches live: the operator and lane identity are read" "$TOUCH_LIVE_SEC" \
   "  operator: op-user; escalations trusted from: lanes-app, op-user"
@@ -343,15 +351,29 @@ assert_contains "touches live: the first day reads both its pages" "$TOUCH_LIVE_
 assert_contains "touches live: the second day is its own search" "$TOUCH_LIVE_SEC" \
   "  2026-07-20          0        1        1        0        1        2                     0"
 assert_contains "touches live: the page past the first is read" "$(cat "$TMP/log-touch")" "api-graphql-touch-2026-07-19-t2"
-OUT_TOUCH_PINNED="$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TCH" MB_GH_LOG="$TMP/log-touch-pinned" run_stub gql "${FIX_ARGS[@]}" \
-  --merged-json "$TMP/merged-clean.json" --owner-login other-person --lane-identity nobody)"
+mkdir "$TMP/gql-touch-nolane"
+cp "$TCH/api_user.json" "$TMP/gql-touch-nolane/"
+printf '{"errors": [{"message": "boom pipeline"}]}\n' >"$TMP/gql-touch-nolane/$(rest_key "$R/contents/docs/conventions/pr-pipeline.yaml").json"
+printf '{"model": null, "pages": []}\n' >"$TMP/touch-status.json"
+OUT_TOUCH_NOLANE="$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TMP/gql-touch-nolane" gql_clean \
+  --status-json "$TMP/touch-status.json")"
+assert_contains "touches live: a failed lane identity read names its reason" "$(section "$OUT_TOUCH_NOLANE" "== Owner touches")" \
+  "UNREADABLE: lane identity (docs/conventions/pr-pipeline.yaml): boom pipeline"
+OUT_TOUCH_PINNED="$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TCH" MB_GH_LOG="$TMP/log-touch-pinned" gql_clean \
+  --owner-login other-person --lane-identity nobody)"
 assert_contains "touches live: --owner-login and --lane-identity pin both logins" "$(section "$OUT_TOUCH_PINNED" "== Owner touches")" \
   "  operator: other-person; escalations trusted from: nobody, other-person"
 assert_not_contains "touches live: pinned logins skip both reads" "$(cat "$TMP/log-touch-pinned")" "api_user"
+TCHC="$TMP/gql-touch-nocursor"
+cp -R "$TCH" "$TCHC"
+touch_page 0 true "" >"$TCHC/api-graphql-touch-2026-07-19-first.json"
+OUT_TOUCH_NOCURSOR="$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TCHC" gql_clean)"
+assert_contains "touches live: a next page without a cursor is UNREADABLE" "$(section "$OUT_TOUCH_NOCURSOR" "== Owner touches")" \
+  "UNREADABLE: an owner-touch page reported more results but no cursor to them"
 mkdir -p "$TMP/gql-touch-none"
 printf '{"login": "op-user"}\n' >"$TMP/gql-touch-none/api_user.json"
 assert_contains "touches live: a failed search renders UNREADABLE, never empty" \
-  "$(section "$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TMP/gql-touch-none" run_stub gql "${FIX_ARGS[@]}" --merged-json "$TMP/merged-clean.json")" "== Owner touches")" \
+  "$(section "$(MB_TOUCH_LIVE=1 MB_GH_FIXTURES="$TMP/gql-touch-none" gql_clean)" "== Owner touches")" \
   "UNREADABLE: no fixture api-graphql-touch-2026-07-19-first"
 
 cat >"$TMP/lane-runs.json" <<'EOF'
@@ -394,9 +416,8 @@ cat >"$TMP/lane-annotations.json" <<'EOF'
   "22": "pr-verify exited with: failure. lane-outcome {\"v\":1,\"lane\":\"pr-verify\",\"outcome\":\"failure\",\"credential\":{\"secret\":\"CLAUDE_CODE_OAUTH_TOKEN\",\"kind\":\"oauth-token\"},\"class\":\"rate-limit\",\"models\":[\"claude-opus-5-5\"]}"
 }
 EOF
-OUT_LANES="$(bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged-clean.json" \
-  --lane-runs-json "$TMP/lane-runs.json" --lane-annotations-json "$TMP/lane-annotations.json" "${CLEAR_COST_ARGS[@]}" 2>&1)"
+OUT_LANES="$(lanes_brief "$TMP/lane-runs.json" "$TMP/lane-annotations.json" "${CLEAR_COST_ARGS[@]}")"
+RC_LANES=$?
 LANES="$(section "$OUT_LANES" "== Lanes")"
 assert_contains "lanes: a turn-cap stop that classify called other counts as max-turns" "$LANES" \
   "intake-triage.yml  runs=3  failed=1 [rate-limit 0, max-turns 1, auth 0, other 0]  limit-stops=0  restarts=0"
@@ -425,9 +446,7 @@ cat >"$TMP/lane-annotations-handoff.json" <<'EOF'
   "90": "pr-review-main concluded: failure class=rate-limit turns=3 credential=REVIEWS_CLAUDE_CODE_OAUTH_TOKEN. lane-outcome {\"v\":1,\"lane\":\"pr-review-main-claude-review\",\"outcome\":\"failure\",\"class\":\"rate-limit\",\"credential\":{\"secret\":\"REVIEWS_CLAUDE_CODE_OAUTH_TOKEN\",\"kind\":\"oauth-token\",\"role\":\"REVIEWS\"},\"handoff\":true,\"turns\":3}\npr-review-main concluded: failure class=other turns=5 credential=FALLBACK_CLAUDE_CODE_OAUTH_TOKEN. lane-outcome {\"v\":1,\"lane\":\"pr-review-main-claude-review\",\"outcome\":\"failure\",\"class\":\"other\",\"credential\":{\"secret\":\"FALLBACK_CLAUDE_CODE_OAUTH_TOKEN\",\"kind\":\"oauth-token\",\"role\":\"FALLBACK\"},\"fallback\":{\"reason\":\"limit-stop\"},\"turns\":5}\npr-review-main concluded: failure class=credit-stop turns=1 credential=REVIEWS_CLAUDE_API_KEY. lane-outcome {\"v\":1,\"lane\":\"pr-review-main-claude-review\",\"outcome\":\"failure\",\"class\":\"credit-stop\",\"credential\":{\"secret\":\"REVIEWS_CLAUDE_API_KEY\",\"kind\":\"api-key\",\"role\":\"REVIEWS\"},\"handoff\":true,\"turns\":1}"
 }
 EOF
-LANES_HANDOFF="$(section "$(bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged-clean.json" \
-  --lane-runs-json "$TMP/lane-runs-handoff.json" --lane-annotations-json "$TMP/lane-annotations-handoff.json" "${CLEAR_COST_ARGS[@]}" 2>&1)" "== Lanes")"
+LANES_HANDOFF="$(section "$(lanes_brief "$TMP/lane-runs-handoff.json" "$TMP/lane-annotations-handoff.json" "${CLEAR_COST_ARGS[@]}")" "== Lanes")"
 assert_contains "lanes: a handoff record neither classes the run nor counts a limit stop" "$LANES_HANDOFF" \
   "pr-review-main.yml  runs=1  failed=1 [rate-limit 0, max-turns 0, auth 0, other 1]  limit-stops=0  restarts=0"
 assert_contains "lanes: turns come from the leg that ended the run" "$LANES_HANDOFF" "turns: max=5"
@@ -445,9 +464,7 @@ cat >"$TMP/lane-annotations-legacy.json" <<'EOF'
   "95": "pr-verify exited with: failure class=rate-limit turns=3 max-turns=30 models=claude-opus-5-5 profile=standard"
 }
 EOF
-LANES_LEGACY="$(section "$(bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged-clean.json" \
-  --lane-runs-json "$TMP/lane-runs-legacy.json" --lane-annotations-json "$TMP/lane-annotations-legacy.json" "${CLEAR_COST_ARGS[@]}" 2>&1)" "== Lanes")"
+LANES_LEGACY="$(section "$(lanes_brief "$TMP/lane-runs-legacy.json" "$TMP/lane-annotations-legacy.json" "${CLEAR_COST_ARGS[@]}")" "== Lanes")"
 assert_contains "lanes: legacy tokens alone class no run" "$LANES_LEGACY" \
   "pr-verify.yml  runs=1  failed=1 [rate-limit 0, max-turns 0, auth 0, other 1]  limit-stops=0  restarts=0"
 assert_not_contains "lanes: legacy tokens alone give no turns" "$LANES_LEGACY" "turns: max="
@@ -468,21 +485,12 @@ cat >"$TMP/lane-annotations-classes.json" <<'EOF'
   "98": "pr-review exited with: failure. lane-outcome {\"v\":1,\"lane\":\"pr-review\",\"outcome\":\"failure\",\"class\":\"shell-failed\",\"credential\":{\"secret\":\"CLAUDE_CODE_OAUTH_TOKEN\",\"kind\":\"oauth-token\"}}"
 }
 EOF
-LANES_CLASSES="$(section "$(bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged-clean.json" \
-  --lane-runs-json "$TMP/lane-runs-classes.json" --lane-annotations-json "$TMP/lane-annotations-classes.json" "${CLEAR_COST_ARGS[@]}" 2>&1)" "== Lanes")"
+LANES_CLASSES="$(section "$(lanes_brief "$TMP/lane-runs-classes.json" "$TMP/lane-annotations-classes.json" "${CLEAR_COST_ARGS[@]}")" "== Lanes")"
 assert_contains "lanes: review-unposted is shown as its own class, and shell-failed runs are counted" "$LANES_CLASSES" \
   "pr-review-main.yml  runs=3  failed=2 [rate-limit 0, max-turns 0, auth 0, other 1, review-unposted 1]  limit-stops=0  restarts=0  shell-failed=2"
-assert_exit "lanes: a fully read brief with lanes exits 0" 0 "$(
-  bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" --decisions-json "$TMP/decisions.json" \
-    --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged-clean.json" \
-    --lane-runs-json "$TMP/lane-runs.json" --lane-annotations-json "$TMP/lane-annotations.json" "${CLEAR_COST_ARGS[@]}" >/dev/null 2>&1
-  echo $?
-)"
+assert_exit "lanes: a fully read brief with lanes exits 0" 0 "$RC_LANES"
 printf '[1,2]\n' >"$TMP/lane-runs-bad.json"
-OUT_LANES_BAD="$(bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged-clean.json" \
-  --lane-runs-json "$TMP/lane-runs-bad.json" 2>&1)"
+OUT_LANES_BAD="$(cost_brief --lane-runs-json "$TMP/lane-runs-bad.json")"
 assert_contains "lanes: a runs file that is not an object is UNREADABLE" "$(section "$OUT_LANES_BAD" "== Lanes")" "UNREADABLE:"
 assert_contains "models: a pr-verify record with models and no profile gets its row" "$LANES" \
   "    pr-verify  profile=unknown  runs=3  pass=0/3  median-turns=-  max-turns-hits=0  models=claude-opus-5-5"
@@ -530,9 +538,7 @@ cat >"$TMP/key-annotations.json" <<'EOF'
   "90": "pr-unblock completed: credential=ZED_CLAUDE_CODE_OAUTH_TOKEN fallback=auth turns=6. lane-outcome {\"v\":2,\"lane\":\"fix-ci\",\"outcome\":\"success\",\"credential\":{\"secret\":\"ZED_CLAUDE_CODE_OAUTH_TOKEN\",\"kind\":\"oauth-token\",\"role\":\"ZED\"},\"fallback\":{\"reason\":\"auth\"}}"
 }
 EOF
-KEYS="$(section "$(bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged-clean.json" \
-  --lane-runs-json "$TMP/key-runs.json" --lane-annotations-json "$TMP/key-annotations.json" "${CLEAR_COST_ARGS[@]}" 2>&1)" "== Lanes")"
+KEYS="$(section "$(lanes_brief "$TMP/key-runs.json" "$TMP/key-annotations.json" "${CLEAR_COST_ARGS[@]}")" "== Lanes")"
 assert_contains "keys: a successful run with fallback=auth flags the role and names its key secret" "$KEYS" \
   "  KEY: REVIEWS auth (fallback on 1 of 2 runs read) — replace REVIEWS_CLAUDE_API_KEY"
 assert_not_contains "keys: the auth line never names the subscription token" "$KEYS" "replace REVIEWS_CLAUDE_CODE_OAUTH_TOKEN"
@@ -620,9 +626,7 @@ cat >"$TMP/spend-annotations.json" <<'EOF'
   "130": "pr-unblock completed: credential=PR_UNBLOCK_CLAUDE_CODE_OAUTH_TOKEN fallback=no-key turns=6. lane-outcome {\"v\":1,\"lane\":\"fix-ci\",\"outcome\":\"success\",\"credential\":{\"secret\":\"PR_UNBLOCK_CLAUDE_CODE_OAUTH_TOKEN\",\"kind\":\"oauth-token\",\"role\":\"PR_UNBLOCK\"},\"fallback\":{\"reason\":\"no-key\"},\"turns\":6,\"costUsd\":5}\nactivity=fix-ci"
 }
 EOF
-SPEND="$(section "$(bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged-clean.json" \
-  --lane-runs-json "$TMP/spend-runs.json" --lane-annotations-json "$TMP/spend-annotations.json" "${CLEAR_COST_ARGS[@]}" 2>&1)" "== Lanes")"
+SPEND="$(section "$(lanes_brief "$TMP/spend-runs.json" "$TMP/spend-annotations.json" "${CLEAR_COST_ARGS[@]}")" "== Lanes")"
 assert_contains "spend: the median successful key leg, scaled by the role's lane runs per day, labeled a list-price estimate" "$SPEND" \
   "  SPEND: AUTOMATIONS ~\$1.71/day (list price, n=4) — estimate: median \$2.00 per successful key leg × 6 runs over 7d; \$10.00 summed over the legs read"
 assert_eq "spend: one line per role prefix, across lanes and secrets" "1" "$(grep -c "^  SPEND: AUTOMATIONS " <<<"$SPEND")"
@@ -665,11 +669,7 @@ cat >"$TMP/model-annotations.json" <<'EOF'
   "40": "Claude intake triage completed. lane-outcome {\"v\":1,\"lane\":\"intake-triage\",\"outcome\":\"success\",\"credential\":{\"secret\":\"CLAUDE_CODE_OAUTH_TOKEN\",\"kind\":\"oauth-token\"},\"turns\":3,\"maxTurns\":10,\"models\":[\"claude-sonnet-5\"]} Findings (if any) are in the PR comments."
 }
 EOF
-models_brief() {
-  bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" \
-    --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged-clean.json" \
-    --lane-runs-json "$TMP/model-runs.json" --lane-annotations-json "$TMP/model-annotations.json" "$@" 2>&1
-}
+models_brief() { lanes_brief "$TMP/model-runs.json" "$TMP/model-annotations.json" "$@"; }
 MODELS="$(section "$(models_brief)" "== Lanes")"
 assert_contains "models: a lane with no activity= is its own activity" "$MODELS" \
   "    intake-triage  profile=unknown  runs=1  pass=1/1  median-turns=3  max-turns-hits=0  models=claude-sonnet-5"

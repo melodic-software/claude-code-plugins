@@ -4,6 +4,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCREEN="$SCRIPT_DIR/lib/rule-frontmatter.awk"
+# shellcheck source=lib/rule-scope.sh
+source "$SCRIPT_DIR/lib/rule-scope.sh"
 
 if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
   cat <<'EOF'
@@ -36,29 +38,21 @@ mode="report"
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
 [[ -n "$repo_root" ]] && { cd "$repo_root" || exit 1; }
 
-route_for() {
-  local owner signal upstream
-  IFS=$'\t' read -r owner signal upstream < <(bash "$SCRIPT_DIR/file-provenance.sh" "$1")
-  if [[ "$owner" == "synced" ]]; then
-    printf "synced (%s, upstream: %s): fix at the sync's source, not here; a downstream edit is overwritten by the next sync" "$signal" "$upstream"
-  else
-    printf 'local: %s' "$2"
-  fi
-}
-
 findings=()
 if [[ -d .claude/rules ]]; then
   while IFS= read -r file; do
     [[ -n "$file" ]] || continue
     while IFS=$'\t' read -r line kind detail; do
       [[ -n "$kind" ]] || continue
-      if [[ "$kind" == "ignored-key" ]]; then
+      if [[ "$mode" == "count" ]]; then
+        findings+=("$file")
+      elif [[ "$kind" == "ignored-key" ]]; then
         findings+=("FAIL [RF1]: ${file}:${line} scopes with ${detail}:, which Claude Code ignores (it reads only paths:), so the rule loads in every session ($(route_for "$file" "scope it with a paths: list, or remove ${detail}: if it should load everywhere")).")
       else
         findings+=("FAIL [RF2]: ${file}:${line} front matter does not parse (${detail}), so Claude Code ignores it and loads the rule in every session ($(route_for "$file" "fix the YAML between the --- markers")).")
       fi
-    done < <(awk -f "$SCREEN" "$file" 2>/dev/null)
-  done < <(find -L .claude/rules -type f -name '*.md' 2>/dev/null | LC_ALL=C sort)
+    done < <(tr -d '\r' 2>/dev/null <"$file" | awk -f "$SCREEN" 2>/dev/null)
+  done < <(rule_files .claude/rules)
 fi
 
 if [[ "$mode" == "count" ]]; then

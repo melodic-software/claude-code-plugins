@@ -119,7 +119,6 @@ for row in "${ROWS[@]}"; do
   report+="page repo=$id pin=unknown head=unknown status=$status path=$path"$'\n'
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
-      # shellcheck disable=SC2016  # the backticks are the literal span delimiters
       printf '### %s\n\nExit code %s. Script: `%s`\n\n~~~~text\n' "$id" "$code" "$path"
       head -c "$CAP" "$capture"
       printf '\n~~~~\n\n'

@@ -1,8 +1,13 @@
 name: On Pull Request Review
+run-name: ${{ github.event_name == 'workflow_run' && format('Dependabot review {0}', github.event.workflow_run.head_sha) || '' }}
 
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
+  workflow_run:
+    workflows: [PR Require Checks]
+    types: [requested]
+    branches: ["dependabot/**"]
   workflow_dispatch:
     inputs:
       pr-number:
@@ -37,37 +42,20 @@ jobs:
       issues: read
     cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
-    with:
-      runner: ubuntu-slim
 
   resolve-review-trigger:
     name: Resolve Review Trigger
     needs: [verify-trigger]
-    if: >-
-      ${{ !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name == 'pull_request'
-        || needs.verify-trigger.outputs.proceed == 'true') }}
-    runs-on: ubuntu-slim
-    timeout-minutes: 5
-    cache-mode: none
+    if: ${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
     permissions:
+      actions: read
       pull-requests: read
-    outputs:
-      proceed: ${{ steps.resolve.outputs.proceed }}
-      pr-number: ${{ steps.resolve.outputs.pr-number }}
-      head-sha: ${{ steps.resolve.outputs.head-sha }}
-    steps:
-      - name: Evaluate review trigger and resolve head SHA
-        id: resolve
-        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@main
-        with:
-          event-name: ${{ github.event_name }}
-          verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
-          pr-number: ${{ inputs['pr-number'] }}
-          head-sha: ${{ inputs['head-sha'] }}
-          token: ${{ github.token }}
+    cache-mode: none
+    uses: melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main
+    with:
+      verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
+      pr-number: ${{ inputs['pr-number'] }}
+      head-sha: ${{ inputs['head-sha'] }}
 
   review-pull-request:
     name: Review Pull Request
@@ -84,14 +72,9 @@ jobs:
       pull-requests: write
     uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
     with:
-      agent-runner: ubuntu-24.04
-      control-runner: ubuntu-slim
       pr-number: ${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}
       options-json: ${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

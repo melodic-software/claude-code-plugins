@@ -1,5 +1,3 @@
-"""Review-lane check notices, decided head tracking, and branch activity."""
-
 from __future__ import annotations
 
 import os
@@ -26,10 +24,6 @@ COMMENT_EDITED = "query PolicyCommentEdited($id:ID!){node(id:$id){... on IssueCo
 
 
 def decision_gaps(body: Any) -> list[str]:
-    """What cost decision comment `body` lacks, outside HTML comments: `row`
-    (when DECISION_ROW is configured) and `quote` (from merge-holds.mjs
-    `decisionGaps`), in that order; empty when every required element is
-    present."""
     gaps: list[str] = []
     if DECISION_ROW is not None:
         text = HTML_COMMENT.sub("", str(body or ""))
@@ -41,8 +35,6 @@ def decision_gaps(body: Any) -> list[str]:
 
 
 def names_pull(text: Any, number: Any) -> bool:
-    """Whether `text` names pull request `number` as `#<number>`
-    (merge-holds.mjs `namesPull`)."""
     return bool(_cli.merge_holds_eval("names-pull", {"text": text, "number": number}))
 
 
@@ -81,20 +73,21 @@ REVIEW_LANES = (
 
 BASE_BRANCH = re.compile(r"(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,255}")
 
-ACTIONS_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105 -- label/env-var name, not a secret
+ACTIONS_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105  # false-positive: the name of a variable
+
+
+def _eval_text(op: str, payload: dict[str, Any]) -> str | None:
+    result = _cli.merge_holds_eval(op, payload)
+    return result if isinstance(result, str) else None
 
 
 def lane_change(compare: Any) -> str | None:
-    """Why a compare answer shows a head whose lane runs cannot be trusted,
-    else None (merge-holds.mjs `laneChange`)."""
-    result = _cli.merge_holds_eval("lane-change", {"compare": compare})
-    return str(result) if isinstance(result, str) else None
+    return _eval_text("lane-change", {"compare": compare})
 
 
 def _lane_change_in(
     owner: str, name: str, compare: Any, head: str, env: Any
 ) -> str | None:
-    """`lane_change` for a compare of any size (merge-holds.mjs `laneChangeIn`)."""
     why = lane_change(compare)
     if why != "too many files":
         return why
@@ -109,7 +102,7 @@ def _lane_change_in(
     to_status, to_entries = _gh._get(
         f"repos/{owner}/{name}/contents/.github/workflows?ref={head}", env
     )
-    result = _cli.merge_holds_eval(
+    return _eval_text(
         "lane-change-listed",
         {
             "compare": compare,
@@ -117,12 +110,9 @@ def _lane_change_in(
             "to": to_entries if to_status == 200 else None,
         },
     )
-    return str(result) if isinstance(result, str) else None
 
 
 def cost_notices(annotations: Any, head: str, at: Any) -> list[tuple[str, Any]]:
-    """The cost hold notices among one status job's `annotations`, as (sha, at)
-    (merge-holds.mjs `costNotices`)."""
     found = _cli.merge_holds_eval(
         "cost-notices", {"annotations": annotations, "head": head, "at": at}
     )
@@ -130,23 +120,17 @@ def cost_notices(annotations: Any, head: str, at: Any) -> list[tuple[str, Any]]:
 
 
 def decided_head(notices: Collection[tuple[str, Any]], at: Any) -> str | None:
-    """The sha of the newest of `notices` before `at`, else None
-    (merge-holds.mjs `decidedHead`)."""
-    result = _cli.merge_holds_eval(
+    return _eval_text(
         "decided-head",
         {"notices": [{"sha": sha, "at": when} for sha, when in notices], "at": at},
     )
-    return str(result) if isinstance(result, str) else None
 
 
 def unran_head(activity: Any, ran: Any, decided: str, at: Any) -> str | None:
-    """Why the head branch's push history shows a lane run missing before a
-    decision made at `at`, else None (merge-holds.mjs `unranHead`)."""
-    result = _cli.merge_holds_eval(
+    return _eval_text(
         "unran-head",
         {"activity": activity, "ran": ran, "decided": decided, "at": at},
     )
-    return str(result) if isinstance(result, str) else None
 
 
 @dataclass(frozen=True)
@@ -237,8 +221,6 @@ def _scan_lane_notices(
 
 
 def _noticed_head(owner: str, name: str, branch: Any, base: str, at: Any) -> str | None:
-    """The head a decision made at `at` decided, from the review lanes'
-    check-run annotations."""
     cutoff = parse_timestamp(at)
     if (
         cutoff is None
@@ -277,8 +259,6 @@ ACTIVITY_PAGES = 20
 
 
 def branch_activity(pages: Any) -> list[Any] | None:
-    """The head branch's activity from `_get_pages`' one entry per page, newest
-    first, read to its end (merge-holds.mjs `branchActivity`)."""
     if (
         not is_json_array(pages)
         or not pages

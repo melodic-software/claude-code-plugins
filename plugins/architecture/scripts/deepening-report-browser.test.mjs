@@ -34,6 +34,7 @@ const built = spawnSync(process.execPath, [join(here, "build-view.mjs"), "deepen
   env: { ...process.env, TMPDIR: work, TEMP: work, TMP: work },
 });
 if (built.status !== 0) {
+  rmSync(work, { recursive: true, force: true });
   console.log(`FAIL: the fixture did not build: ${built.stderr}`);
   process.exit(1);
 }

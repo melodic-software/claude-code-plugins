@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/prototype/notes-bridge/* plugins/prototype/.claude-plugin/plugin.json
 set -euo pipefail
+shopt -s inherit_errexit
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 skill=$(cd "$here/.." && pwd)
@@ -91,8 +92,4 @@ g, e = r["geom"], r["log"]["events"]
 assert e[0]["rect"] == e[2]["rect"], e
 assert abs((e[2]["rect"]["h"] - e[1]["rect"]["h"]) / 100 * g["pageH"] - 20) < 2, e' "$facts"
 
-if ((fails)); then
-  echo "notes-region-browser: $fails failed"
-  exit 1
-fi
-echo "notes-region-browser: all passed"
+browser_report notes-region-browser

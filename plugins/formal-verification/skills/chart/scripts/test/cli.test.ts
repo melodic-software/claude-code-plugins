@@ -1,20 +1,18 @@
+// test-scope: plugins/formal-verification/skills/chart/scripts/statechart plugins/formal-verification/skills/chart/scripts/*.ts
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
-import { copyCase, corpus, here, named, read, run } from "./cli-helpers.ts";
+import { copyCase, corpus, expectedExit, here, named, read, run, tempDir } from "./cli-helpers.ts";
 
 for (const name of fs.readdirSync(corpus)) {
   test(`${name} writes the committed chart and report from TLC's output`, () => {
     const dir = path.join(corpus, name);
     const r = run(dir);
     assert.equal(r.stderr, "");
-    const first = path.join(dir, "verdict-1.exit");
-    const plain = fs.existsSync(first) ? Number(read(first)) : 0;
-    assert.equal(r.status, plain === 0 ? 0 : [11, 12, 13].includes(plain) ? 1 : 2);
+    assert.equal(r.status, expectedExit(dir));
     assert.equal(r.report, read(path.join(dir, "report.md")));
     assert.equal(read(path.join(r.out, "chart.mmd")), read(path.join(dir, "chart.mmd")));
     assert.deepEqual(r.files, ["chart.mmd", "report.md", "tlc.out", ...named(r.report)].sort());
@@ -44,9 +42,7 @@ for (const name of fs.readdirSync(corpus)) {
     });
     const r = run(dir);
     assert.equal(r.stderr, "");
-    const first = path.join(dir, "verdict-1.exit");
-    const plain = fs.existsSync(first) ? Number(read(first)) : 0;
-    assert.equal(r.status, plain === 0 ? 0 : [11, 12, 13].includes(plain) ? 1 : 2);
+    assert.equal(r.status, expectedExit(dir));
     assert.equal(r.report, read(path.join(corpus, name, "report.md")));
     assert.equal(read(path.join(r.out, "chart.mmd")), read(path.join(corpus, name, "chart.mmd")));
     for (const f of r.files) assert.doesNotMatch(read(path.join(r.out, f)), /\r|@!@!@/, f);
@@ -55,8 +51,11 @@ for (const name of fs.readdirSync(corpus)) {
 
 const launcher = path.join(here, "../statechart");
 
+const runtimesLine =
+  "statechart needs Node with TypeScript support (22.18 to 22.x, or 23.6 or later), Bun 1.1.5 or later, or Deno 2.0 or later.";
+
 const launcherTools = () => {
-  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-bin-"));
+  const bin = tempDir("bin");
   for (const tool of ["dirname", "readlink", "sed"]) {
     const found = spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" });
     fs.symlinkSync(found.stdout.trim(), path.join(bin, tool));
@@ -65,7 +64,7 @@ const launcherTools = () => {
 };
 
 const linkedLauncher = () => {
-  const links = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-links-"));
+  const links = tempDir("links");
   const [first, second] = [path.join(links, "a"), path.join(links, "b")];
   fs.mkdirSync(first);
   fs.mkdirSync(second);
@@ -100,6 +99,16 @@ const unsetNode = () => {
   return bin;
 };
 
+const nodeWithoutTypeScript = () => {
+  const bin = launcherTools();
+  fs.writeFileSync(
+    path.join(bin, "node"),
+    `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} --no-experimental-strip-types "$@"\n`,
+    { mode: 0o755 },
+  );
+  return bin;
+};
+
 const fakeBun = (version: string) => () => {
   const bin = launcherTools();
   fs.writeFileSync(
@@ -109,6 +118,14 @@ const fakeBun = (version: string) => () => {
   );
   return bin;
 };
+
+test("the launcher passes over a Node without TypeScript support and runs statechart.ts on Bun", () => {
+  const PATH = [nodeWithoutTypeScript(), fakeBun("1.1.5")()].join(path.delimiter);
+  const r = run(path.join(corpus, "Login"), { command: [launcher], env: { PATH } });
+  assert.equal(r.stderr, "");
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, `${path.join(here, "../statechart.ts")}\n`);
+});
 
 test("the launcher runs statechart.ts on Bun 1.1.5 when PATH has no Node", () => {
   const r = run(path.join(corpus, "Login"), {
@@ -123,6 +140,7 @@ test("the launcher runs statechart.ts on Bun 1.1.5 when PATH has no Node", () =>
 for (const [what, bin] of [
   ["has none", launcherTools],
   ["has only a node that fails --version", unsetNode],
+  ["has only a Node without TypeScript support", nodeWithoutTypeScript],
   ["has only Bun 1.1.4", fakeBun("1.1.4")],
 ] satisfies [string, () => string][]) {
   test(`the launcher stops with exit 127 and names only the runtimes when PATH ${what}`, () => {
@@ -130,14 +148,14 @@ for (const [what, bin] of [
     assert.equal(r.status, 127);
     assert.equal(
       r.stderr,
-      "statechart needs Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later.\n",
+      `${runtimesLine}\n`,
     );
     assert.deepEqual(r.files, []);
   });
 }
 
 const fakeRuntime = (name: string, version: string) => {
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-runtime-")), name);
+  const file = path.join(tempDir("runtime"), name);
   fs.writeFileSync(file, `#!/bin/sh\n[ "$1" = --version ] && echo '${version}' && exit\necho ran\n`, {
     mode: 0o755,
   });
@@ -156,7 +174,7 @@ for (const [name, version] of [
     assert.equal(r.status, 127);
     assert.equal(
       r.stderr,
-      `${runtime} did not run, or its version is not supported.\nstatechart needs Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later.\n`,
+      `${runtime} did not run, its version is not supported, or it is a Node without TypeScript support.\n${runtimesLine}\n`,
     );
     assert.deepEqual(r.files, []);
   });
@@ -171,7 +189,7 @@ test("the launcher runs statechart.ts on the --runtime it names when that runtim
 });
 
 test("a relative --jar and --java resolve against the caller's folder, not TLC's", () => {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-cwd-"));
+  const work = tempDir("cwd");
   fs.writeFileSync(path.join(work, "tla2tools.jar"), "");
   fs.mkdirSync(path.join(work, "bin"));
   fs.writeFileSync(
@@ -180,9 +198,12 @@ test("a relative --jar and --java resolve against the caller's folder, not TLC's
       `exec ${JSON.stringify(path.join(here, "java.ts"))} "$@"\n`,
     { mode: 0o755 },
   );
-  const r = run(path.join(corpus, "Login"), { java: path.join("bin", "java"), cwd: work });
-  assert.equal(r.stderr, "");
-  assert.equal(r.status, 0);
+  fs.copyFileSync(path.join(work, "bin", "java"), path.join(work, "bin\\java"));
+  for (const java of ["bin/java", "bin\\java"]) {
+    const r = run(path.join(corpus, "Login"), { java, cwd: work });
+    assert.equal(r.stderr, "", java);
+    assert.equal(r.status, 0, java);
+  }
 });
 
 const timerMax = Math.floor((2 ** 31 - 1) / 1000);
@@ -298,7 +319,7 @@ test("a drawing run that TLC cannot finish stops the command with exit 2", () =>
 });
 
 test("a java that cannot start stops the command with exit 2 on a runtime that emits no close for it", () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-no-java-"));
+  const tmp = tempDir("no-java");
   const noClose = path.join(tmp, "no-close.mjs");
   fs.writeFileSync(
     noClose,

@@ -23,7 +23,7 @@ TRANSCRIPT="$(input_field transcript_path)"
 SESSION_ID="$(input_field session_id)"
 [[ -n "$TRANSCRIPT" && -n "$SESSION_ID" ]] || exit 0
 
-PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PLUGIN_ROOT="$(cd "${BASH_SOURCE[0]%/*}/.." && pwd)"
 
 PROJECT="${CLAUDE_PROJECT_DIR:-$PWD}"
 COMMON="$(git -C "$PROJECT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"

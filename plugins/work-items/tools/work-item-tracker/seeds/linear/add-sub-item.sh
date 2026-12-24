@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # single-quoted `$name` here is a GraphQL variable, not a shell one
+# shellcheck disable=SC2016  # false-positive: single-quoted `$name` here is a GraphQL variable, not a shell one
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,14 +30,12 @@ wit_require_linear_id "$PARENT" || wit_usage_error "not a linear item id: $PAREN
 
 wit_need_linear_config
 
-wit_linear_require_scoped_id "$ID"
-wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
-CHILD_UUID="$(jq -r '.id' <<<"$WIT_LINEAR_ISSUE")"
+wit_linear_fetch_scoped_issue "$ID"
+CHILD_UUID="$WIT_LINEAR_ISSUE_UUID"
 CHILD_IDENTIFIER="$WIT_LINEAR_TEAM-$WIT_ID_NUMBER"
 
-wit_linear_require_scoped_id "$PARENT"
-wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
-PARENT_UUID="$(jq -r '.id' <<<"$WIT_LINEAR_ISSUE")"
+wit_linear_fetch_scoped_issue "$PARENT"
+PARENT_UUID="$WIT_LINEAR_ISSUE_UUID"
 [[ "$(jq -r '.parent.identifier // ""' <<<"$WIT_LINEAR_ISSUE")" != "$CHILD_IDENTIFIER" ]] ||
   wit_usage_error "linking $ID under $PARENT would create a parent cycle: $PARENT is already a child of $ID"
 

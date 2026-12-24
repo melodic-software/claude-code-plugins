@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs
+// test-scope: .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -442,12 +442,11 @@ test("publishBlocker syncBody updates issue title and body on open fingerprint c
   );
   assert.equal(openRes.action, "existing-open");
   assert.equal(patches.length, 1);
-  assert.equal((patches[0].body as { title: string }).title, "Updated title on base2");
-  assert.ok((patches[0].body as { body: string }).body.includes("New base2 body"));
+  const openPatchBody = patches[0]?.body as { title: string; body: string };
+  assert.equal(openPatchBody.title, "Updated title on base2");
+  assert.ok(openPatchBody.body.includes("New base2 body"));
   assert.ok(
-    (patches[0].body as { body: string }).body.includes(
-      "<!-- merge-queue-blocker-fingerprint base2:head2:ejection -->",
-    ),
+    openPatchBody.body.includes("<!-- merge-queue-blocker-fingerprint base2:head2:ejection -->"),
   );
 
   const reopenPatches: { path: string; body: unknown }[] = [];
@@ -484,9 +483,38 @@ test("publishBlocker syncBody updates issue title and body on open fingerprint c
   );
   assert.equal(reopenRes.action, "reopened");
   assert.equal(reopenPatches.length, 1);
-  const patchBody = reopenPatches[0].body as { state: string; state_reason: string; title: string; body: string };
+  const patchBody = reopenPatches[0]?.body as { state: string; state_reason: string; title: string; body: string };
   assert.equal(patchBody.state, "open");
   assert.equal(patchBody.state_reason, "reopened");
   assert.equal(patchBody.title, "Wednesday release blocked");
   assert.ok(patchBody.body.includes("Fresh Wednesday body"));
+});
+
+test("publishBlocker reads closed issues newest first and files a new blocker when no page holds the marker", async () => {
+  const filler = Array.from({ length: 100 }, () => ({ pull_request: {} }));
+  const publish = async (matchPage: number) => {
+    const pages: string[] = [];
+    const publisher = createBlockerIssuePublisher({
+      repository: "melodic-software/claude-code-plugins",
+      github: async (method, path) => {
+        if (method === "GET" && path.includes("state=closed")) {
+          pages.push(path);
+          if (pages.length !== matchPage) return filler;
+          const user = { login: "github-actions[bot]" };
+          return [{ number: 7, state: "closed", user, body: blockerDedupeMarker("deep") }];
+        }
+        if (method === "GET") return [];
+        return path.endsWith("/issues") ? { number: 8, type: { name: "Bug" } } : null;
+      },
+    });
+    const request = { dedupeKey: "deep", title: "T", body: "B" };
+    const { action } = await publisher.publishBlocker(request, DEFAULT_BLOCKER_POLICY);
+    return { action, reads: pages.length, first: pages[0] };
+  };
+
+  const found = await publish(3);
+  assert.equal(found.action, "reopened");
+  assert.equal(found.reads, 3);
+  assert.match(String(found.first), /&sort=created&direction=desc&/u);
+  assert.equal((await publish(0)).action, "created");
 });

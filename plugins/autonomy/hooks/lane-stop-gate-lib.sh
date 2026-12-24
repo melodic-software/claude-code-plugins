@@ -6,7 +6,7 @@ readonly _LANE_STOP_GATE_LIB_LOADED=1
 readonly GATE_ARM_ID_RE='^[A-Za-z0-9_-]{8,64}$'
 
 # Arm-record lifetime outlasts the 30-day /loop expiry: https://code.claude.com/docs/en/changelog#2-1-330
-# shellcheck disable=SC2034 # read by lane-stop-gate.sh and lane-stop-gate-arm.sh, not here
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read it
 readonly GATE_ARM_TTL_DAYS=31
 
 # Layout and id sanitization follow https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables
@@ -53,11 +53,7 @@ gate_resolve_install() {
 }
 
 gate_data_dir_to() {
-  if [[ -n "$GATE_CONFIG_ROOT" ]]; then
-    printf -v "$1" '%s/plugins/data/%s' "$GATE_CONFIG_ROOT" "$GATE_PLUGIN_ID_SAFE"
-  else
-    printf -v "$1" '%s' "${CLAUDE_PLUGIN_DATA:-}"
-  fi
+  gate_trusted_data_dir_to "$1" || printf -v "$1" '%s' "${CLAUDE_PLUGIN_DATA:-}"
 }
 
 gate_trusted_data_dir_to() {
@@ -131,8 +127,6 @@ gate_managed_settings_files() {
   return 0
 }
 
-# A jq that writes stdout in text mode turns each LF into CRLF, so a trailing CR is removed with the trailing newlines.
-# shellcheck disable=SC2034 # result arrays are consumed by the sourcing hook
 gate_settings_options_to() {
   local file="$1"
   shift
@@ -155,6 +149,7 @@ gate_settings_options_to() {
   local rec
   {
     while IFS= read -r -d '' rec; do
+      # CRLF from jq: https://jqlang.org/manual/#invoking-jq
       while [[ "$rec" == *[$'\r\n'] ]]; do rec="${rec%?}"; done
       recs+=("$rec")
     done < <(jq -j --arg id "$GATE_PLUGIN_ID" --arg n "$GATE_PLUGIN_NAME" --argjson keys "[$keys]" '
@@ -186,7 +181,6 @@ gate_settings_option() {
   printf '%s' "${GATE_FILE_OPT_VALUE[0]}"
 }
 
-# shellcheck disable=SC2034 # result arrays are consumed by the sourcing hook
 gate_managed_options_to() {
   GATE_MANAGED_OPT_HAVE=()
   GATE_MANAGED_OPT_VALUE=()

@@ -1,12 +1,4 @@
 # test-scope: plugins/explainer-video/skills/*/SKILL.md plugins/explainer-video/scripts/* plugins/explainer-video/hooks/*.sh plugins/explainer-video/requirements.txt
-"""pydeps.py: the hash-locked on-demand install (first install, no-op rerun, a failed install), the run launcher, and
-the hand-over to a supported interpreter.
-
-The lock is a local wheel that provides the playwright module, installed with pip's own PIP_NO_INDEX and PIP_FIND_LINKS,
-so no test reaches a package index. Each run pins pydeps.PYTHONS to the Python running the test, so the suite runs
-under any Python with pip.
-"""
-
 import base64
 import builtins
 import contextlib
@@ -42,7 +34,6 @@ AS_SUPPORTED = (
 
 
 def make_wheel(folder):
-    """A pure-python wheel providing the playwright module; returns (wheel path, sha256 hex)."""
     dist = f"{NAME}-{VERSION}.dist-info"
     files = {
         **MODULES,
@@ -76,7 +67,23 @@ def have_pip():
     )
 
 
-@unittest.skipUnless(have_pip(), "needs pip")
+HAVE_PIP = have_pip()
+
+
+def run_snippet(code, **env):
+    return subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=HERE,
+        capture_output=True,
+        text=True,
+        env={
+            **{k: v for k, v in os.environ.items() if k != pydeps.HANDED_OVER},
+            **env,
+        },
+    )
+
+
+@unittest.skipUnless(HAVE_PIP, "needs pip")
 class OnDemandInstall(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -96,7 +103,7 @@ class OnDemandInstall(unittest.TestCase):
         }
 
     def pydeps(self, action, *args, env=None):
-        return subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed harness
+        return subprocess.run(
             [
                 sys.executable,
                 "-c",
@@ -104,6 +111,8 @@ class OnDemandInstall(unittest.TestCase):
                 action,
                 "--requirements",
                 str(self.lock),
+                "--data-dir",
+                str(self.data),
                 *args,
             ],
             capture_output=True,
@@ -113,14 +122,10 @@ class OnDemandInstall(unittest.TestCase):
         )
 
     def installs(self):
-        return (
-            sorted(p.name for p in (self.data / "python").glob("*"))
-            if (self.data / "python").is_dir()
-            else []
-        )
+        return sorted(p.name for p in (self.data / "python").glob("*"))
 
     def test_first_install_then_run_against_it(self):
-        r = self.pydeps("install", "--data-dir", str(self.data))
+        r = self.pydeps("install")
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "installed"), r.stderr)
         self.assertEqual(len(self.installs()), 1)
         script = self.tmp / "use.py"
@@ -129,8 +134,6 @@ class OnDemandInstall(unittest.TestCase):
         )
         r = self.pydeps(
             "run",
-            "--data-dir",
-            str(self.data),
             "--",
             str(script),
             env={**self.env, "PYTHONPATH": ""},
@@ -139,7 +142,7 @@ class OnDemandInstall(unittest.TestCase):
 
     def test_second_session_is_a_no_op(self):
         self.assertEqual(
-            self.pydeps("install", "--data-dir", str(self.data)).stdout.strip(),
+            self.pydeps("install").stdout.strip(),
             "installed",
         )
         before = self.installs()
@@ -147,8 +150,6 @@ class OnDemandInstall(unittest.TestCase):
         empty.mkdir()
         r = self.pydeps(
             "install",
-            "--data-dir",
-            str(self.data),
             env={**self.env, "PIP_FIND_LINKS": str(empty)},
         )
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "ready"), r.stderr)
@@ -158,7 +159,7 @@ class OnDemandInstall(unittest.TestCase):
         self,
     ):
         self.lock.write_text(lock_text("0" * 64), encoding="utf-8")
-        r = self.pydeps("install", "--data-dir", str(self.data))
+        r = self.pydeps("install")
         self.assertEqual(r.returncode, 1)
         self.assertIn("explainer-video: pip install --require-hashes failed", r.stderr)
         self.assertRegex(r.stderr, r"Repair with: .*pydeps\.py.* install --data-dir")
@@ -166,21 +167,21 @@ class OnDemandInstall(unittest.TestCase):
 
     def test_a_lock_without_hashes_is_refused(self):
         self.lock.write_text(f"{NAME}=={VERSION}\n", encoding="utf-8")
-        r = self.pydeps("install", "--data-dir", str(self.data))
+        r = self.pydeps("install")
         self.assertEqual(r.returncode, 1)
         self.assertEqual(self.installs(), [])
 
     def test_a_set_that_stops_loading_is_rebuilt(self):
-        self.pydeps("install", "--data-dir", str(self.data))
+        self.pydeps("install")
         (installed,) = (self.data / "python").glob("*")
         (installed / "playwright" / "__init__.py").write_text(
             'raise ImportError("broken")\n', encoding="utf-8"
         )
-        r = self.pydeps("install", "--data-dir", str(self.data))
+        r = self.pydeps("install")
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "installed"), r.stderr)
 
     def test_ambient_packages_do_not_satisfy_the_probe(self):
-        self.pydeps("install", "--data-dir", str(self.data))
+        self.pydeps("install")
         (installed,) = (self.data / "python").glob("*")
         shutil.rmtree(installed / "playwright")
         ambient = self.tmp / "ambient" / "playwright"
@@ -188,21 +189,19 @@ class OnDemandInstall(unittest.TestCase):
         (ambient / "__init__.py").write_text("", encoding="utf-8")
         r = self.pydeps(
             "install",
-            "--data-dir",
-            str(self.data),
             env={**self.env, "PYTHONPATH": str(ambient.parent)},
         )
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "installed"), r.stderr)
 
     def test_check_reports_the_install_and_never_installs(self):
-        r = self.pydeps("check", "--data-dir", str(self.data))
+        r = self.pydeps("check")
         self.assertEqual(r.returncode, 1)
         self.assertRegex(
             r.stdout, r"(?m)^FAIL  Playwright  not installed .*install --data-dir"
         )
         self.assertEqual(self.installs(), [])
-        self.pydeps("install", "--data-dir", str(self.data))
-        r = self.pydeps("check", "--data-dir", str(self.data))
+        self.pydeps("install")
+        r = self.pydeps("check")
         self.assertRegex(r.stdout, r"(?m)^PASS  Playwright  ")
         tools_ok = all(shutil.which(t) for t in ("ffmpeg", "ffprobe"))
         self.assertEqual(r.returncode, 0 if tools_ok else 1, r.stdout)
@@ -210,7 +209,7 @@ class OnDemandInstall(unittest.TestCase):
     def test_run_never_installs(self):
         script = self.tmp / "use.py"
         script.write_text('print("ran")\n', encoding="utf-8")
-        r = self.pydeps("run", "--data-dir", str(self.data), "--", str(script))
+        r = self.pydeps("run", "--", str(script))
         self.assertEqual(r.returncode, 2)
         self.assertIn("install_python_deps_enabled", r.stderr)
         self.assertIn("install --data-dir", r.stderr)
@@ -224,13 +223,7 @@ class Unsupported(unittest.TestCase):
             "import sys, pydeps; pydeps.PYTHONS = ((2, 0),); pydeps.interpreter = lambda: None; "
             'sys.exit(pydeps.main(["install", "--data-dir", "/nowhere"]))'
         )
-        r = subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed snippet
-            [sys.executable, "-c", code],
-            cwd=HERE,
-            capture_output=True,
-            text=True,
-            env={k: v for k, v in os.environ.items() if k != pydeps.HANDED_OVER},
-        )
+        r = run_snippet(code)
         self.assertEqual(r.returncode, 1)
         self.assertIn(
             "explainer-video: Python 2.0 is required and none is on PATH", r.stderr
@@ -241,13 +234,7 @@ class Unsupported(unittest.TestCase):
             "import sys, pydeps; pydeps.PYTHONS = (tuple(sys.version_info[:2]),); pydeps.interpreter = lambda: None; "
             'pydeps.free_threaded = lambda: True; sys.exit(pydeps.main(["install", "--data-dir", "/nowhere"]))'
         )
-        r = subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed snippet
-            [sys.executable, "-c", code],
-            cwd=HERE,
-            capture_output=True,
-            text=True,
-            env={k: v for k, v in os.environ.items() if k != pydeps.HANDED_OVER},
-        )
+        r = run_snippet(code)
         self.assertEqual(r.returncode, 1)
         self.assertIn(
             f"is required and none is on PATH (this is {sys.version_info[0]}.{sys.version_info[1]}t, ",
@@ -279,9 +266,7 @@ class DataDir(unittest.TestCase):
                 "CLAUDE_CONFIG_DIR": str(config),
                 "CLAUDE_PLUGIN_DATA": str(config / "plugins/data/other-market"),
             }
-            old = {k: os.environ.get(k) for k in env}
-            os.environ.update(env)
-            try:
+            with unittest.mock.patch.dict(os.environ, env):
                 self.assertEqual(pydeps.data_dir("/explicit"), Path("/explicit"))
                 self.assertEqual(
                     pydeps.data_dir("${CLAUDE_PLUGIN_DATA}"),
@@ -294,21 +279,12 @@ class DataDir(unittest.TestCase):
                     pydeps.data_dir(None),
                     config / "plugins/data/explainer-video-elsewhere",
                 )
-            finally:
-                for k, v in old.items():
-                    os.environ.pop(k, None) if v is None else os.environ.__setitem__(
-                        k, v
-                    )
 
 
 class RepairLine(unittest.TestCase):
     def test_on_windows_it_is_a_powershell_5_1_command(self):
-        real = sys.platform
-        sys.platform = "win32"
-        try:
+        with unittest.mock.patch.object(sys, "platform", "win32"):
             line = pydeps.repair_line("D:\\data\\o'brien\\data")
-        finally:
-            sys.platform = real
         self.assertTrue(line.startswith("& '"), line)
         self.assertTrue(line.endswith("'--data-dir' 'D:\\data\\o''brien\\data'"), line)
         self.assertNotIn("&&", line)
@@ -319,24 +295,15 @@ class Launcher(unittest.TestCase):
     def _run_handover(self, fake: Path, code: str) -> subprocess.CompletedProcess[str]:
         for f in fake.iterdir():
             f.chmod(0o755)
-        env = {
-            **{k: v for k, v in os.environ.items() if k != pydeps.HANDED_OVER},
-            "PATH": f"{fake}{os.pathsep}/usr/bin{os.pathsep}/bin",
-        }
-        return subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed snippet
-            [sys.executable, "-c", code],
-            cwd=HERE,
-            env=env,
-            capture_output=True,
-            text=True,
-        )
+        return run_snippet(code, PATH=f"{fake}{os.pathsep}/usr/bin{os.pathsep}/bin")
 
-    def test_any_python_hands_over_to_the_first_supported_one(self):
+    def _assert_hands_over(self, unsupported, chosen):
         with tempfile.TemporaryDirectory() as tmp:
             fake, log = Path(tmp) / "bin", Path(tmp) / "log"
             fake.mkdir()
-            (fake / "python3").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-            (fake / "python").write_text(
+            for name in unsupported:
+                (fake / name).write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            (fake / chosen).write_text(
                 f'#!/bin/sh\n[ "$1" = -I ] && exit 0\necho "$@" > {log}\n',
                 encoding="utf-8",
             )
@@ -348,6 +315,9 @@ class Launcher(unittest.TestCase):
                 log.read_text(encoding="utf-8").split(),
                 [str(SCRIPT), "run", "--", "x.py"],
             )
+
+    def test_any_python_hands_over_to_the_first_supported_one(self):
+        self._assert_hands_over(("python3",), "python")
 
     def test_the_probe_and_the_handed_over_child_get_no_foreign_pythonhome_or_pythonpath(
         self,
@@ -380,29 +350,10 @@ class Launcher(unittest.TestCase):
     def test_versioned_python_is_discovered_when_python3_and_python_are_unsupported(
         self,
     ):
-        with tempfile.TemporaryDirectory() as tmp:
-            fake, log = Path(tmp) / "bin", Path(tmp) / "log"
-            fake.mkdir()
-            for name in ("python3", "python", "python3.14"):
-                (fake / name).write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-            (fake / "python3.13").write_text(
-                f'#!/bin/sh\n[ "$1" = -I ] && exit 0\necho "$@" > {log}\n',
-                encoding="utf-8",
-            )
-            r = self._run_handover(
-                fake, 'import sys, pydeps; sys.exit(pydeps.main(["run", "--", "x.py"]))'
-            )
-            self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(
-                log.read_text(encoding="utf-8").split(),
-                [str(SCRIPT), "run", "--", "x.py"],
-            )
+        self._assert_hands_over(("python3", "python", "python3.14"), "python3.13")
 
 
 class PyLauncher(unittest.TestCase):
-    """Windows cannot run here, so shutil.which, subprocess.run and sys.platform are stubbed: a python.org install
-    registers with the py launcher and puts no python3.13.exe on PATH."""
-
     PY = r"C:\Windows\py.exe"
     PY313 = r"C:\Program Files\Python313\python.exe"
     PY314 = r"C:\Users\<user>\AppData\Roaming\uv\python\cpython-3.14-windows-x86_64-none\python.exe"
@@ -415,8 +366,6 @@ class PyLauncher(unittest.TestCase):
         platform: str = "win32",
         listing_rc: int = 0,
     ) -> tuple[str | None, list[tuple[list[str], dict[str, str] | None]]]:
-        """supported: the paths whose probe passes, or {path: (version_info, Py_GIL_DISABLED)} to run the probe's
-        own code against that interpreter's sys and sysconfig."""
         calls = []
 
         def which(name):
@@ -435,7 +384,7 @@ class PyLauncher(unittest.TestCase):
                 ),
             }
             try:
-                exec(  # noqa: S102  # runs pydeps probe snippet under fake builtins
+                exec(  # noqa: S102  # false-positive: the source is pydeps.py's own probe
                     cmd[-1],
                     {
                         "__builtins__": {
@@ -454,23 +403,17 @@ class PyLauncher(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd, listing_rc, listing, "")
             return subprocess.CompletedProcess(cmd, probe(cmd), b"", b"")
 
-        real = (
-            sys.platform,
-            pydeps.shutil.which,
-            pydeps.subprocess.run,
-            dict(os.environ),
-        )
-        sys.platform, pydeps.shutil.which, pydeps.subprocess.run = platform, which, run
-        os.environ.update(
-            PYTHONHOME=r"C:\uv\python\cpython-3.14",
-            UV_INTERNAL__PYTHONHOME=r"C:\uv\python\cpython-3.14",
-        )
-        try:
+        with (
+            unittest.mock.patch.dict(
+                os.environ,
+                PYTHONHOME=r"C:\uv\python\cpython-3.14",
+                UV_INTERNAL__PYTHONHOME=r"C:\uv\python\cpython-3.14",
+            ),
+            unittest.mock.patch.object(pydeps.shutil, "which", which),
+            unittest.mock.patch.object(pydeps.subprocess, "run", run),
+            unittest.mock.patch.object(sys, "platform", platform),
+        ):
             return pydeps.interpreter(), calls
-        finally:
-            sys.platform, pydeps.shutil.which, pydeps.subprocess.run = real[:3]
-            os.environ.clear()
-            os.environ.update(real[3])
 
     def test_a_python_org_313_behind_a_314_on_path_resolves_through_the_launcher(self):
         listing = f" -V:3.14 *        {self.PY314}\n -V:3.13          {self.PY313}\n"
@@ -574,13 +517,7 @@ class PyLauncher(unittest.TestCase):
             "import sys, pydeps; pydeps.PYTHONS = ((2, 0),); pydeps.interpreter = lambda: None; "
             'sys.platform = "win32"; sys.exit(pydeps.main(["install", "--data-dir", "/nowhere"]))'
         )
-        r = subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed snippet
-            [sys.executable, "-c", code],
-            cwd=HERE,
-            capture_output=True,
-            text=True,
-            env={k: v for k, v in os.environ.items() if k != pydeps.HANDED_OVER},
-        )
+        r = run_snippet(code)
         self.assertEqual(r.returncode, 1)
         self.assertIn(
             "Python 2.0 is required and none is on PATH or listed by the py launcher (py -0p)",
@@ -597,14 +534,8 @@ class ForeignEnv(unittest.TestCase):
             "PATH": "/bin",
             "PYTHONUTF8": "1",
         }
-        old = dict(os.environ)
-        os.environ.clear()
-        os.environ.update(env)
-        try:
+        with unittest.mock.patch.dict(os.environ, env, clear=True):
             got = pydeps._foreign_env({pydeps.HANDED_OVER: "/usr/bin/python3.13"})
-        finally:
-            os.environ.clear()
-            os.environ.update(old)
         self.assertEqual(
             got,
             {
@@ -616,8 +547,6 @@ class ForeignEnv(unittest.TestCase):
 
 
 class NoRuntimeFetch(unittest.TestCase):
-    """Nothing the skills or scripts run fetches a package; the install hook, through pydeps.py, is the only fetch."""
-
     FETCH = re.compile(
         r"\buv\s+(run|pip|tool|sync)\b|\buvx\b|\bpip3?\s+install\b|-m\s+pip\b|--with-requirements"
     )
@@ -644,13 +573,10 @@ class NoRuntimeFetch(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    os.name == "posix" and have_pip(),
+    os.name == "posix" and HAVE_PIP,
     "needs a POSIX Python with pip: the PATH candidate is a symlink",
 )
 class ReadyStamp(unittest.TestCase):
-    """The ready stamp lets the SessionStart hook skip starting Python. Only an install through an interpreter the
-    hook can see on PATH writes it; a run or check that finds the set broken drops it."""
-
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -669,11 +595,9 @@ class ReadyStamp(unittest.TestCase):
         self.bin.mkdir()
         self.data = self.tmp / "data"
         self.stamp = self.data / "python" / ".hook-ready"
-        self.pydeps = pydeps
 
     def install_as(self, chosen):
-        """pydeps.py install in the plugin copy, as the child handed over to `chosen`, with only self.bin on PATH."""
-        r = subprocess.run(  # noqa: S603  # test invokes sys.executable with fixed harness
+        r = subprocess.run(
             [
                 sys.executable,
                 "-c",
@@ -696,7 +620,7 @@ class ReadyStamp(unittest.TestCase):
 
     def install_here(self):
         with unittest.mock.patch.dict(os.environ, self.pip):
-            self.pydeps.install(self.data, self.lock)
+            pydeps.install(self.data, self.lock)
 
     def stamped(self):
         self.stamp.parent.mkdir(parents=True, exist_ok=True)
@@ -750,18 +674,14 @@ class ReadyStamp(unittest.TestCase):
         script.write_text("import sys\nsys.exit(int(sys.argv[1]))\n", encoding="utf-8")
         self.stamped()
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(
-                self.pydeps.run(self.data, [str(script), "0"], self.lock), 2
-            )
+            self.assertEqual(pydeps.run(self.data, [str(script), "0"], self.lock), 2)
             self.assertFalse(self.stamp.exists())
-            self.assertEqual(
-                self.pydeps.run(self.data, [str(script), "0"], self.lock), 2
-            )
+            self.assertEqual(pydeps.run(self.data, [str(script), "0"], self.lock), 2)
         self.install_here()
         self.stamped()
-        self.assertEqual(self.pydeps.run(self.data, [str(script), "0"], self.lock), 0)
+        self.assertEqual(pydeps.run(self.data, [str(script), "0"], self.lock), 0)
         self.assertTrue(self.stamp.exists())
-        self.assertEqual(self.pydeps.run(self.data, [str(script), "3"], self.lock), 3)
+        self.assertEqual(pydeps.run(self.data, [str(script), "3"], self.lock), 3)
         self.assertFalse(self.stamp.exists())
 
     def test_a_failed_run_with_a_stamp_prints_the_repair_line(self):
@@ -770,26 +690,26 @@ class ReadyStamp(unittest.TestCase):
         self.install_here()
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            self.assertEqual(self.pydeps.run(self.data, [str(script)], self.lock), 1)
+            self.assertEqual(pydeps.run(self.data, [str(script)], self.lock), 1)
         self.assertEqual(err.getvalue(), "")
         self.stamped()
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            self.assertEqual(self.pydeps.run(self.data, [str(script)], self.lock), 1)
-        self.assertIn(self.pydeps.repair_line(self.data), err.getvalue())
+            self.assertEqual(pydeps.run(self.data, [str(script)], self.lock), 1)
+        self.assertIn(pydeps.repair_line(self.data), err.getvalue())
         self.assertFalse(self.stamp.exists())
 
     def test_check_drops_the_stamp_when_a_row_fails(self):
         self.stamped()
         with (
             contextlib.redirect_stdout(io.StringIO()),
-            unittest.mock.patch.object(self.pydeps, "CHECK_TOOLS", {}),
+            unittest.mock.patch.object(pydeps, "CHECK_TOOLS", {}),
         ):
-            self.assertEqual(self.pydeps.check(self.data, self.lock), 1)
+            self.assertEqual(pydeps.check(self.data, self.lock), 1)
             self.assertFalse(self.stamp.exists())
             self.install_here()
             self.stamped()
-            self.assertEqual(self.pydeps.check(self.data, self.lock), 0)
+            self.assertEqual(pydeps.check(self.data, self.lock), 0)
             self.assertTrue(self.stamp.exists())
 
 

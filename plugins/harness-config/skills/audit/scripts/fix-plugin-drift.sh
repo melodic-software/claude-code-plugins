@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The jq programs below are single-quoted on purpose: $name is a jq variable.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -59,6 +57,13 @@ if [[ ! -r "$RESOLVE_SCOPES_LIB" ]]; then
 fi
 # shellcheck source=plugins/harness-config/lib/resolve-scopes.sh
 source "$RESOLVE_SCOPES_LIB"
+PLUGIN_DRIFT_LIB="$PLUGIN_ROOT/lib/plugin-drift.sh"
+if [[ ! -r "$PLUGIN_DRIFT_LIB" ]]; then
+  echo "ERROR: cannot read $PLUGIN_DRIFT_LIB; the plugin's shared plugin-drift library is missing" >&2
+  exit 2
+fi
+# shellcheck source=plugins/harness-config/lib/plugin-drift.sh
+source "$PLUGIN_DRIFT_LIB"
 
 if [[ -n "${CLAUDE_SETTINGS_FILE:-}" ]]; then
   SETTINGS="$CLAUDE_SETTINGS_FILE"
@@ -92,16 +97,9 @@ fi
 
 JQ_DEFS='def san: tostring | gsub("[[:cntrl:]]"; "?");'
 
-settings_file_is_managed() {
-  local base parent
-  base=$(basename -- "$SETTINGS")
-  parent=$(basename -- "$(dirname -- "$SETTINGS")")
-  [[ "$base" == "managed-settings.json" || "$base" == "remote-settings.json" || "$parent" == "managed-settings.d" ]]
-}
-
 print_remediation() {
-  if settings_file_is_managed; then
-    printf '  %s\n' "update managed enabledPlugins"
+  if settings_file_is_managed "$SETTINGS"; then
+    printf '  %s\n' "$REMEDIATION_MANAGED"
   else
     printf '  %s\n' "$1"
   fi
@@ -113,7 +111,7 @@ TMP_EOL=""
 SNAPSHOT=""
 LOWER_JSON=""
 
-# shellcheck disable=SC2329  # invoked by the traps installed immediately below
+# shellcheck disable=SC2329 # false-positive: invoked by the traps installed immediately below
 cleanup_temps() {
   rm -f "${TMP_JSON:-}" "${TMP_SETTINGS:-}" "${TMP_EOL:-}" "${SNAPSHOT:-}" "${LOWER_JSON:-}"
 }
@@ -194,14 +192,11 @@ skipped_json=$(jq -c '[.[] | select(.status != "ok")
   | "\(.key // "") (\(.skip_reason // "no reason given"))"]' "$INPUT_JSON") ||
   findings_failed "marketplace status"
 
-remove_count=$(count "$remove_json")
-manual_count=$(count "$manual_json")
-new_count=$(count "$new_json")
-catalog_rename_count=$(count "$catalog_rename_json")
-heuristic_rename_count=$(count "$heuristic_rename_json")
+IFS=$'\t' read -r remove_count manual_count new_count catalog_rename_count heuristic_rename_count removed_count skipped_count < <(
+  printf '%s\n' "$remove_json" "$manual_json" "$new_json" "$catalog_rename_json" "$heuristic_rename_json" "$removed_json" "$skipped_json" |
+    jq -r -s 'map(length) | @tsv' | tr -d '\r'
+)
 rename_count=$((catalog_rename_count + heuristic_rename_count))
-removed_count=$(count "$removed_json")
-skipped_count=$(count "$skipped_json")
 ok_count=$(jq -j '[.[] | select(.status == "ok")] | length' "$INPUT_JSON") ||
   findings_failed "marketplace status"
 
@@ -289,13 +284,7 @@ if [[ "$remove_count" -gt 0 ]]; then
     echo "ERROR: cannot create a working file under ${TMPDIR:-/tmp}, settings unchanged" >&2
     exit 2
   fi
-  lower_ok=1
-  if [[ "${#LOWER_FILES[@]}" -gt 0 ]]; then
-    jq -n '[inputs | .enabledPlugins // {}]' "${LOWER_FILES[@]}" >"$LOWER_JSON" || lower_ok=0
-  else
-    jq -n '[]' >"$LOWER_JSON" || lower_ok=0
-  fi
-  if [[ "$lower_ok" -ne 1 ]]; then
+  if ! jq -n '[inputs | .enabledPlugins // {}]' ${LOWER_FILES[@]+"${LOWER_FILES[@]}"} </dev/null >"$LOWER_JSON"; then
     echo "ERROR: cannot read the lower-precedence scope files, settings unchanged" >&2
     exit 2
   fi
@@ -370,7 +359,7 @@ fi
 if [[ "$catalog_rename_count" -gt 0 ]]; then
   printf '%sRENAME%s %d catalog renames (report only, nothing is written):\n' "$YELLOW" "$RESET" "$catalog_rename_count"
   print_list '  ' "$catalog_rename_json" 'san'
-  print_remediation "replace the key in this file, or open a Claude Code session in this checkout and commit the rewrite it makes"
+  print_remediation "$REMEDIATION_RENAME_FILE"
   echo
 fi
 
@@ -384,7 +373,7 @@ fi
 if [[ "$removed_count" -gt 0 ]]; then
   printf '%sREMOVED (report only)%s %d entries the catalog renames map marks removed:\n' "$YELLOW" "$RESET" "$removed_count"
   print_list '  ' "$removed_json" 'san'
-  print_remediation "remove the key from this file, or open a Claude Code session in this checkout and commit the rewrite it makes"
+  print_remediation "$REMEDIATION_REMOVED_FILE"
   echo
 fi
 

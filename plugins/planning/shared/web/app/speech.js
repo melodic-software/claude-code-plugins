@@ -117,6 +117,6 @@ export function initSpeech(ctx) {
     if (!d || SPEECH.dq !== ui.cur) stopDictation();
   }
 
-  Object.assign(ctx, { TTS, SR, SPEECH, CAN_LOCAL, readOn, dictOn, readBtn, stopReading, readAloud, stopDictation, dictBtn, paintSpeech });
+  Object.assign(ctx, { TTS, SR, SPEECH, readBtn, dictBtn, paintSpeech });
   ctx.dom.readBtn = readBtn;
 }

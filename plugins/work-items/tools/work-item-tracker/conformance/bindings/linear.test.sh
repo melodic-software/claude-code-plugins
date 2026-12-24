@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
-# shellcheck disable=SC2030,SC2031  # each guard case runs in its own ( ) so its env changes stay local — that isolation is the point, not an accident
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)"
@@ -45,11 +43,15 @@ printf '{"data":{"issues":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor
 STUB
 chmod +x "$CB_STUB_DIR/curl"
 
-(
+use_throwaway_linear() {
   export PATH="$CB_STUB_DIR:$PATH"
   export WIT_LINEAR_API_KEY="throwaway-not-a-real-key"
   export WIT_CONFORMANCE_LINEAR_HOST="api.linear.app"
   export WIT_CONFORMANCE_LINEAR_SCOPE="throwaway/SBX"
+}
+
+(
+  use_throwaway_linear
   cb_setup
   jq -e '.provider == "linear"
     and .config.linear.host == "api.linear.app"
@@ -83,10 +85,8 @@ STUB
 chmod +x "$CB_STUB_DIR/curl"
 
 (
-  export PATH="$CB_STUB_DIR:$PATH" CB_LOG
-  export WIT_LINEAR_API_KEY="throwaway-not-a-real-key"
-  export WIT_CONFORMANCE_LINEAR_HOST="api.linear.app"
-  export WIT_CONFORMANCE_LINEAR_SCOPE="throwaway/SBX"
+  use_throwaway_linear
+  export CB_LOG
   cb_setup
   rc=$?
   cb_teardown
@@ -108,14 +108,10 @@ STUB
 chmod +x "$CB_STUB_DIR/curl"
 
 (
-  export PATH="$CB_STUB_DIR:$PATH" TMPDIR="$TMP_ROOT"
-  export WIT_LINEAR_API_KEY="throwaway-not-a-real-key"
-  export WIT_CONFORMANCE_LINEAR_HOST="api.linear.app"
-  export WIT_CONFORMANCE_LINEAR_SCOPE="throwaway/SBX"
+  use_throwaway_linear
+  export TMPDIR="$TMP_ROOT"
   cb_setup
 ) >/dev/null 2>&1
 assert_eq "a provider error during clean-at-start fails loudly" "1" "$?"
-
-rm -rf "$CB_STUB_DIR"
 
 [[ $FAILED -eq 0 ]] || exit 1

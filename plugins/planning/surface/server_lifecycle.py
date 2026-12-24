@@ -1,5 +1,3 @@
-"""Server, lease, and browser lifecycle commands for the planning interview surface."""
-
 from __future__ import annotations
 
 import contextlib
@@ -15,14 +13,9 @@ import webbrowser
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
-import interview_server as _server  # noqa: E402
-import session_bridge as _bridge  # noqa: E402
-from round_store import (  # noqa: E402
+import interview_server as _server
+import session_bridge as _bridge
+from round_store import (
     EXIT_MISSING_PREREQUISITE,
     EXIT_SERVER_DID_NOT_START,
     FINISH_SECONDS,
@@ -33,6 +26,8 @@ from round_store import (  # noqa: E402
     save,
     sidecar_lock,
 )
+
+HERE = Path(__file__).resolve().parent
 
 _server_mod: Any = _server
 bridge: Any = _bridge
@@ -69,7 +64,7 @@ def open_browser(url: str, cmd: str | list[str] | None) -> None:
             sys.exit("browserCommand must be a program or a list of strings")
         args = [str(x) for x in cast(list[str], argv)]
         try:
-            subprocess.Popen(  # noqa: S603
+            subprocess.Popen(  # noqa: S603  # false-positive: no shell, and the user's browserCommand setting names the program
                 [*args, url],
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL,
@@ -113,22 +108,24 @@ def record_question_pacing(d: Path, want: str | None) -> None:
     save(d, doc)
 
 
+def watcher_pid(d: Path) -> int | None:
+    lease: dict[str, Any] = bridge.watcher_lease(d, NAME) or {}
+    return lease.get("pid")
+
+
 def _start_or_reuse_server(
-    d: Path, a: Any, settings: dict[str, Any], s: dict[str, Any] | None, live: bool
+    d: Path, a: Any, settings: dict[str, Any], s: dict[str, Any] | None
 ) -> dict[str, Any]:
-    stale: Any = live and bridge.stale_build(s)
-    if stale and s is not None:
-        lease_info: dict[str, Any] = cast(
-            dict[str, Any], bridge.watcher_lease(d, NAME) or {}
-        )
-        end_server(d, s, cast(int | None, lease_info.get("pid")))
+    stale: Any = None
+    if s is not None:
+        stale = bridge.stale_build(s)
+        if not stale:
+            return s
+        end_server(d, s, watcher_pid(d))
         print(
             f"restarted the page server: {stale}; reload the page and re-arm the watcher",
             file=sys.stderr,
         )
-        live = False
-    if live and s is not None:
-        return s
     ports: list[Any] = [a.port, bridge.kept_port(d, NAME)]
     if a.port is None:
         ports.append(settings["port"]["value"])
@@ -137,9 +134,8 @@ def _start_or_reuse_server(
         clear_finished(d)
     nonce = secrets.token_hex(8)
     proc = start_server(d, port, nonce)
-    started: dict[str, Any] | None = cast(
-        dict[str, Any] | None,
-        bridge.wait_started(d, NAME, nonce, proc, START_SECONDS),
+    started: dict[str, Any] | None = bridge.wait_started(
+        d, NAME, nonce, proc, START_SECONDS
     )
     if started is None:
         if proc.poll() is None:
@@ -163,17 +159,16 @@ def cmd_ensure_running(d: Path, a: Any) -> None:
             d, None if a.emoji_markers is None else emoji_flag(a.emoji_markers)
         )
         record_question_pacing(d, None if a.pacing is None else pacing_value(a.pacing))
-        s: dict[str, Any] | None = cast(
-            dict[str, Any] | None, bridge.read_session(d, NAME)
-        )
-        live = bool(s and bridge.running(d, s))
+        s: dict[str, Any] | None = bridge.read_session(d, NAME)
+        if not (s and bridge.running(d, s)):
+            s = None
         user = str(Path(a.user_settings).resolve()) if a.user_settings else None
-        recorded = s.get("userSettings") if (live and s is not None) else None
+        recorded = s.get("userSettings") if s else None
         layers = user or (recorded if isinstance(recorded, str) else None)
         resolver = Settings(repo_root(d))
-        settings: dict[str, Any] = cast(dict[str, Any], resolver.resolve(d, layers)[0])
+        settings: dict[str, Any] = resolver.resolve(d, layers)[0]
         resolver.retired_notices(d)
-        s = _start_or_reuse_server(d, a, settings, s, live)
+        s = _start_or_reuse_server(d, a, settings, s)
         if layers and s.get("userSettings") != layers:
             s["userSettings"] = layers
             write_private(
@@ -211,22 +206,16 @@ def finish_on_stop(d: Path) -> None:
 
 
 def cmd_stop(d: Path, _a: Any) -> None:
-    """Kill the recorded PID only when its port answers with that PID; otherwise just clear the files."""
     if not d.is_dir():
         print("not running")
         return
     with sidecar_lock(d):
-        s: dict[str, Any] | None = cast(
-            dict[str, Any] | None, bridge.read_session(d, NAME)
-        )
+        s: dict[str, Any] | None = bridge.read_session(d, NAME)
         if not (s and bridge.running(d, s)):
             bridge.clear_session(d, NAME)
             print("not running")
             return
-        lease_info: dict[str, Any] = cast(
-            dict[str, Any], bridge.watcher_lease(d, NAME) or {}
-        )
-        watcher: int | None = cast(int | None, lease_info.get("pid"))
+        watcher = watcher_pid(d)
         finish_on_stop(d)
         end_server(d, s, watcher)
     print(f"stopped {s['pid']}")
@@ -242,11 +231,7 @@ def end_server(d: Path, s: dict[str, Any], watcher: int | None) -> None:
 
 
 def cmd_lease(d: Path, a: Any) -> None:
-    """Print the watcher holding the lease, or `no lease`; --release clears it first.
-
-    --takeover clears it, then runs watch.sh in its place, so the old holder exits as handed over
-    and this session watches."""
-    s: dict[str, Any] | None = cast(dict[str, Any] | None, bridge.read_session(d, NAME))
+    s: dict[str, Any] | None = bridge.read_session(d, NAME)
     if not (s and bridge.running(d, s)):
         sys.exit("not running")
     if a.release or a.takeover:
@@ -257,12 +242,10 @@ def cmd_lease(d: Path, a: Any) -> None:
         bash = shutil.which("bash") or "bash"
         cmd = [bash, str(HERE / "watch.sh"), str(d)]
         if os.name == "posix":
-            os.execvp(cmd[0], cmd)  # noqa: S606
-        rc = subprocess.call(cmd)  # noqa: S603
+            os.execvp(cmd[0], cmd)  # noqa: S606  # false-positive: no shell is the safe form, and cmd is this plugin's own watch.sh
+        rc = subprocess.call(cmd)  # noqa: S603  # false-positive: no shell, and cmd is this plugin's own watch.sh
         sys.exit(128 - rc if rc < 0 else rc)
-    lease: dict[str, Any] | None = cast(
-        dict[str, Any] | None, bridge.watcher_lease(d, NAME)
-    )
+    lease: dict[str, Any] | None = bridge.watcher_lease(d, NAME)
     if a.json:
         print(json.dumps({"lease": lease or None}, indent=2))
         return

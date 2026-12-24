@@ -122,6 +122,9 @@ way too.
    `/toolchain:lint` (if enabled) and `/toolchain:check` (if enabled) can run it on request.
 5. **Options.** Report the effective `spelling_enabled` value
    (`${user_config.spelling_enabled}`; unexpanded or empty means `true`) as INFO.
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`). The session-start probe belongs to the `plugin-diagnostics` plugin: without
+   that plugin enabled there is no session-start notice, for a missing tool or a stale git-hook copy.
 6. **Node.js.** Run `node --version` via Bash. A `command -v node` hit is not enough: a
    version-manager shim or a shell function resolves there yet cannot run a script. FAIL when
    the command is absent or exits non-zero: the session-start probe and the installer are node

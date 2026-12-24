@@ -11,7 +11,7 @@ fail() {
   fails=$((fails + 1))
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
@@ -28,17 +28,23 @@ git -C "$TMP" config user.name test
 
 ROOT_A="$TMP/plugin-a/skills"
 
-make_skill() {
-  local root="$1" name="$2" desc="$3" wtu="${4:-}" dmi="${5:-}"
+write_skill_raw() {
+  local root="$1" name="$2"
+  shift 2
   mkdir -p "$root/$name"
   {
-    printf -- '---\n'
-    printf 'name: %s\n' "$name"
-    printf 'description: "%s"\n' "$desc"
-    [[ -n "$wtu" ]] && printf 'when_to_use: "%s"\n' "$wtu"
-    [[ -n "$dmi" ]] && printf 'disable-model-invocation: %s\n' "$dmi"
+    printf -- '---\nname: %s\n' "$name"
+    printf '%s\n' "$@"
     printf -- '---\n\n## Purpose\n\nFixture.\n'
   } >"$root/$name/SKILL.md"
+}
+
+make_skill() {
+  local root="$1" name="$2" desc="$3" wtu="${4:-}" dmi="${5:-}"
+  local lines=("description: \"$desc\"")
+  [[ -n "$wtu" ]] && lines+=("when_to_use: \"$wtu\"")
+  [[ -n "$dmi" ]] && lines+=("disable-model-invocation: $dmi")
+  write_skill_raw "$root" "$name" "${lines[@]}"
 }
 
 run() { (cd "$TMP" && bash "$SUT" "$@"); }
@@ -70,7 +76,7 @@ else
   fail "a partially-missing explicit root list should exit 2, not silently skip (rc=$rc): $out"
 fi
 
-out="$(cd "$TMP" && CHECK_SKILL_SKILLS_ROOT="$TMP/nope-root" bash "$SUT" 2>&1)"
+out="$(CHECK_SKILL_SKILLS_ROOT="$TMP/nope-root" run 2>&1)"
 rc=$?
 if [[ $rc -eq 2 ]] && grep -q 'no skills root found' <<<"$out"; then
   pass "an unresolvable no-args root exits 2 via the resolution-path message"
@@ -97,7 +103,7 @@ else
   fail "small aggregate should report OK (rc=$rc): $out"
 fi
 
-out="$(cd "$TMP" && CHECK_SKILL_LISTING_BUDGET_CHARS=10 bash "$SUT" "$ROOT_A" 2>&1)"
+out="$(CHECK_SKILL_LISTING_BUDGET_CHARS=10 run "$ROOT_A" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] && grep -q 'WARN: aggregate exceeds the budget' <<<"$out" && grep -q 'CHECK-LISTING-BUDGET: WARN' <<<"$out"; then
   pass "a forced tiny budget trips the WARN path but still exits 0 (advisory only)"
@@ -108,7 +114,7 @@ fi
 desc_40='1234567890123456789012345678901234567890'
 wtu_10='1234567890'
 make_skill "$TMP/joiner-root" joiner-skill "$desc_40" "$wtu_10"
-out="$(cd "$TMP" && CHECK_SKILL_LISTING_BUDGET_CHARS=50 bash "$SUT" "$TMP/joiner-root" 2>&1)"
+out="$(CHECK_SKILL_LISTING_BUDGET_CHARS=50 run "$TMP/joiner-root" 2>&1)"
 if grep -q 'aggregate: 53 chars' <<<"$out" && grep -q 'WARN: aggregate exceeds the budget by 3 chars' <<<"$out"; then
   pass "the 3-char description/when_to_use joiner is counted in the aggregate"
 else
@@ -117,7 +123,7 @@ fi
 
 long_desc="$(printf 'x%.0s' {1..200})"
 make_skill "$TMP/cap-root" cap-skill "$long_desc"
-out="$(cd "$TMP" && CHECK_SKILL_LISTING_MAX_DESC_CHARS=50 CHECK_SKILL_LISTING_BUDGET_CHARS=1000 bash "$SUT" "$TMP/cap-root" 2>&1)"
+out="$(CHECK_SKILL_LISTING_MAX_DESC_CHARS=50 CHECK_SKILL_LISTING_BUDGET_CHARS=1000 run "$TMP/cap-root" 2>&1)"
 if grep -q 'aggregate: 50 chars' <<<"$out"; then
   pass "an oversized entry is capped at CHECK_SKILL_LISTING_MAX_DESC_CHARS before summing"
 else
@@ -202,8 +208,8 @@ assert_env_error CHECK_SKILL_LISTING_BUDGET_CHARS "a nonnumeric fixed budget" \
 assert_env_error CHECK_SKILL_LISTING_BUDGET_CHARS "a zero fixed budget" \
   CHECK_SKILL_LISTING_BUDGET_CHARS=0
 
-out="$(cd "$TMP" && CHECK_SKILL_LISTING_CONTEXT_TOKENS=1000000 CHECK_SKILL_LISTING_BUDGET_FRACTION=0.02 \
-  CHECK_SKILL_LISTING_CHARS_PER_TOKEN=3.5 bash "$SUT" "$ROOT_A" 2>&1)"
+out="$(CHECK_SKILL_LISTING_CONTEXT_TOKENS=1000000 CHECK_SKILL_LISTING_BUDGET_FRACTION=0.02 \
+  CHECK_SKILL_LISTING_CHARS_PER_TOKEN=3.5 run "$ROOT_A" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] && grep -q 'reconstructed: 1000000 tokens x 3.5 chars/token x 0.02' <<<"$out"; then
   pass "decimal ratio and fraction overrides are accepted and reconstructed"
@@ -211,7 +217,7 @@ else
   fail "decimal overrides should reconstruct the budget and exit 0 (rc=$rc): $out"
 fi
 
-out="$(cd "$TMP" && CHECK_SKILL_LISTING_BUDGET_CHARS=4000 bash "$SUT" "$ROOT_A" 2>&1)"
+out="$(CHECK_SKILL_LISTING_BUDGET_CHARS=4000 run "$ROOT_A" 2>&1)"
 if grep -q 'budget:.*4000 chars (override (CHECK_SKILL_LISTING_BUDGET_CHARS))' <<<"$out"; then
   pass "a supplied fixed budget is labeled an override, not the documented default"
 else
@@ -225,8 +231,8 @@ else
   fail "the default budget should carry the documented-default label: $out"
 fi
 
-out="$(cd "$TMP" && CHECK_SKILL_LISTING_BUDGET_CHARS=99999 CHECK_SKILL_LISTING_CONTEXT_TOKENS=200000 \
-  bash "$SUT" "$ROOT_A" 2>&1)"
+out="$(CHECK_SKILL_LISTING_BUDGET_CHARS=99999 CHECK_SKILL_LISTING_CONTEXT_TOKENS=200000 \
+  run "$ROOT_A" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] &&
   grep -q 'budget:.*99999 chars (override (CHECK_SKILL_LISTING_BUDGET_CHARS))' <<<"$out" &&
@@ -236,7 +242,7 @@ else
   fail "the fixed budget should win and announce the ignored reconstruction input (rc=$rc): $out"
 fi
 
-out="$(cd "$TMP" && CHECK_SKILL_LISTING_BUDGET_CHARS=0123 bash "$SUT" "$ROOT_A" 2>&1)"
+out="$(CHECK_SKILL_LISTING_BUDGET_CHARS=0123 run "$ROOT_A" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] && grep -qE 'budget:.*(^|[^0-9])123 chars \(override' <<<"$out" && ! grep -q 'octal' <<<"$out"; then
   pass "a zero-padded fixed budget is read as decimal 123, not octal 83"
@@ -244,7 +250,7 @@ else
   fail "CHECK_SKILL_LISTING_BUDGET_CHARS=0123 should report a 123-char budget (rc=$rc): $out"
 fi
 
-out="$(cd "$TMP" && CHECK_SKILL_LISTING_BUDGET_CHARS=08 bash "$SUT" "$ROOT_A" 2>&1)"
+out="$(CHECK_SKILL_LISTING_BUDGET_CHARS=08 run "$ROOT_A" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] && grep -qE 'budget:.*(^|[^0-9])8 chars \(override' <<<"$out" &&
   ! grep -q 'octal' <<<"$out" && ! grep -qE 'budget:.*(^|[^0-9])0 chars' <<<"$out"; then
@@ -254,7 +260,7 @@ else
 fi
 
 make_skill "$TMP/pad-cap-root" pad-cap-skill "123456789012345"
-out="$(cd "$TMP" && CHECK_SKILL_LISTING_MAX_DESC_CHARS=010 bash "$SUT" "$TMP/pad-cap-root" 2>&1)"
+out="$(CHECK_SKILL_LISTING_MAX_DESC_CHARS=010 run "$TMP/pad-cap-root" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] && grep -q 'aggregate: 10 chars' <<<"$out"; then
   pass "a zero-padded per-entry cap truncates at decimal 10, not octal 8"
@@ -262,8 +268,8 @@ else
   fail "CHECK_SKILL_LISTING_MAX_DESC_CHARS=010 should cap the entry at 10 chars (rc=$rc): $out"
 fi
 
-out="$(cd "$TMP" && CHECK_SKILL_LISTING_CONTEXT_TOKENS=0200000 CHECK_SKILL_LISTING_BUDGET_FRACTION=0.01 \
-  bash "$SUT" "$ROOT_A" 2>&1)"
+out="$(CHECK_SKILL_LISTING_CONTEXT_TOKENS=0200000 CHECK_SKILL_LISTING_BUDGET_FRACTION=0.01 \
+  run "$ROOT_A" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] && grep -q 'reconstructed: 200000 tokens x 4 chars/token x 0.01' <<<"$out"; then
   pass "a zero-padded token count normalizes while the 0.01 fraction is left intact"
@@ -271,14 +277,8 @@ else
   fail "a padded token count should reconstruct from decimal 200000 with fraction 0.01 (rc=$rc): $out"
 fi
 
-mkdir -p "$TMP/yaml-comment-root/commented"
-{
-  printf -- '---\n'
-  printf 'name: commented\n'
-  printf 'description: "12345" # maintainer note\n'
-  printf 'when_to_use: "1234567" # another note\n'
-  printf -- '---\n\n## Purpose\n\nFixture.\n'
-} >"$TMP/yaml-comment-root/commented/SKILL.md"
+write_skill_raw "$TMP/yaml-comment-root" commented \
+  'description: "12345" # maintainer note' 'when_to_use: "1234567" # another note'
 out="$(run "$TMP/yaml-comment-root" 2>&1)"
 if grep -q 'aggregate: 15 chars' <<<"$out"; then
   pass "a trailing YAML comment is excluded from the measured description"
@@ -286,14 +286,8 @@ else
   fail "the commented fixture should measure 15 chars (5 + 3 joiner + 7): $out"
 fi
 
-mkdir -p "$TMP/yaml-plain-root/plain"
-{
-  printf -- '---\n'
-  printf 'name: plain\n'
-  printf 'description: 12345 # trailing note\n'
-  printf 'when_to_use: tag#7 stays\n'
-  printf -- '---\n\n## Purpose\n\nFixture.\n'
-} >"$TMP/yaml-plain-root/plain/SKILL.md"
+write_skill_raw "$TMP/yaml-plain-root" plain \
+  'description: 12345 # trailing note' 'when_to_use: tag#7 stays'
 out="$(run "$TMP/yaml-plain-root" 2>&1)"
 if grep -q 'aggregate: 19 chars' <<<"$out"; then
   pass "a plain scalar drops its trailing comment but keeps a non-comment #"
@@ -301,14 +295,7 @@ else
   fail "the plain fixture should measure 19 chars (5 + 3 joiner + 11): $out"
 fi
 
-mkdir -p "$TMP/yaml-block-root/blocky"
-{
-  printf -- '---\n'
-  printf 'name: blocky\n'
-  printf 'description: >\n'
-  printf '  abc # def\n'
-  printf -- '---\n\n## Purpose\n\nFixture.\n'
-} >"$TMP/yaml-block-root/blocky/SKILL.md"
+write_skill_raw "$TMP/yaml-block-root" blocky 'description: >' '  abc # def'
 out="$(run "$TMP/yaml-block-root" 2>&1)"
 if grep -q 'aggregate: 9 chars' <<<"$out"; then
   pass "a # inside a block scalar is content and is still measured"
@@ -316,16 +303,7 @@ else
   fail "the block fixture should measure all 9 chars of 'abc # def': $out"
 fi
 
-mkdir -p "$TMP/yaml-literal-root/lit"
-{
-  printf -- '---\n'
-  printf 'name: lit\n'
-  printf 'description: |\n'
-  printf '  abc\n'
-  printf '  de\n'
-  printf '\n'
-  printf -- '---\n\n## Purpose\n\nFixture.\n'
-} >"$TMP/yaml-literal-root/lit/SKILL.md"
+write_skill_raw "$TMP/yaml-literal-root" lit 'description: |' '  abc' '  de' ''
 out="$(run "$TMP/yaml-literal-root" 2>&1)"
 if grep -q 'aggregate: 6 chars' <<<"$out"; then
   pass "a literal block scalar joins with newlines and drops the trailing blank"
@@ -333,13 +311,7 @@ else
   fail "the literal fixture should measure 6 chars ('abc' + LF + 'de'): $out"
 fi
 
-mkdir -p "$TMP/yaml-sq-root/sq"
-{
-  printf -- '---\n'
-  printf 'name: sq\n'
-  printf "description: 'it''s ok' # note\n"
-  printf -- '---\n\n## Purpose\n\nFixture.\n'
-} >"$TMP/yaml-sq-root/sq/SKILL.md"
+write_skill_raw "$TMP/yaml-sq-root" sq "description: 'it''s ok' # note"
 out="$(run "$TMP/yaml-sq-root" 2>&1)"
 if grep -q 'aggregate: 8 chars' <<<"$out"; then
   pass "a doubled single quote is content; the trailing comment is still cut"
@@ -347,14 +319,7 @@ else
   fail "the single-quote fixture should measure 8 chars: $out"
 fi
 
-mkdir -p "$TMP/yaml-utf8-root/utf8"
-UTF8_DESC='a—b…c'
-{
-  printf -- '---\n'
-  printf 'name: utf8\n'
-  printf 'description: "%s"\n' "$UTF8_DESC"
-  printf -- '---\n\n## Purpose\n\nFixture.\n'
-} >"$TMP/yaml-utf8-root/utf8/SKILL.md"
+make_skill "$TMP/yaml-utf8-root" utf8 'a—b…c'
 out="$(run "$TMP/yaml-utf8-root" 2>&1)"
 if grep -q "aggregate: 5 chars" <<<"$out"; then
   pass "a multibyte description measures in code points (5), whatever the awk or locale"
@@ -364,14 +329,8 @@ fi
 
 i=0
 while ((i < 200)); do
-  mkdir -p "$TMP/perf-root/skill-$i"
-  {
-    printf -- '---\n'
-    printf 'name: skill-%d\n' "$i"
-    printf 'description: "a description long enough to be representative of a real listing entry"\n'
-    printf 'when_to_use: "when the fixture needs a second measured field"\n'
-    printf -- '---\n\n## Purpose\n\nFixture.\n'
-  } >"$TMP/perf-root/skill-$i/SKILL.md"
+  make_skill "$TMP/perf-root" "skill-$i" "a description long enough to be representative of a real listing entry" \
+    "when the fixture needs a second measured field"
   i=$((i + 1))
 done
 perf_start=$(date +%s)
@@ -383,14 +342,13 @@ else
   fail "200-file corpus took ${perf_elapsed}s or miscounted (bound 30s): $out"
 fi
 
-CACHE_TMP="$(mktemp -d)"
+CACHE_TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP"' EXIT
 CACHE_SKILLS="$CACHE_TMP/marketplace/some-plugin/1.0.0/skills"
 make_skill "$CACHE_SKILLS" cache-skill "A cache-install fixture description."
 out="$(
   cd "$CACHE_TMP" &&
-    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_PREFIX \
-      bash "$SUT" "$CACHE_SKILLS" 2>&1
+    bash "$SUT" "$CACHE_SKILLS" 2>&1
 )"
 rc=$?
 if [[ $rc -eq 0 ]] &&
@@ -403,9 +361,7 @@ fi
 
 out="$(
   cd "$CACHE_TMP" &&
-    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_PREFIX \
-      -u CHECK_SKILL_SKILLS_ROOT -u CLAUDE_PROJECT_DIR \
-      bash "$SUT" 2>&1
+    bash "$SUT" 2>&1
 )"
 rc=$?
 if [[ $rc -eq 2 ]] && grep -q 'no skills root set' <<<"$out"; then
@@ -416,8 +372,7 @@ fi
 
 out="$(
   cd "$CACHE_TMP" &&
-    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_PREFIX \
-      CHECK_SKILL_SKILLS_ROOT="$CACHE_SKILLS" \
+    CHECK_SKILL_SKILLS_ROOT="$CACHE_SKILLS" \
       bash "$SUT" 2>&1
 )"
 rc=$?
@@ -439,7 +394,7 @@ write_fraction() {
 run_cfg() {
   local proj="$1" cfg="$2"
   shift 2
-  (cd "$TMP" && CLAUDE_PROJECT_DIR="$proj" CLAUDE_CONFIG_DIR="$cfg" bash "$SUT" "$@")
+  CLAUDE_PROJECT_DIR="$proj" CLAUDE_CONFIG_DIR="$cfg" run "$@"
 }
 
 CFG21="$TMP/s21/config"
@@ -483,8 +438,7 @@ else
   fail "project settings.json should beat user settings (0.02 -> 16000/80000) (rc=$rc): $out"
 fi
 
-out="$(cd "$TMP" && CLAUDE_PROJECT_DIR="$P22" CLAUDE_CONFIG_DIR="$CFG22" \
-  SLASH_COMMAND_TOOL_CHAR_BUDGET=12345 bash "$SUT" --from-settings "$BIG_ROOT" 2>&1)"
+out="$(SLASH_COMMAND_TOOL_CHAR_BUDGET=12345 run_cfg "$P22" "$CFG22" --from-settings "$BIG_ROOT" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] &&
   grep -qF 'budget:    12345 chars (env:SLASH_COMMAND_TOOL_CHAR_BUDGET)' <<<"$out" &&
@@ -494,8 +448,7 @@ else
   fail "SLASH_COMMAND_TOOL_CHAR_BUDGET=12345 should be the only budget row (rc=$rc): $out"
 fi
 
-out="$(cd "$TMP" && CLAUDE_PROJECT_DIR="$P22" CLAUDE_CONFIG_DIR="$CFG22" \
-  SLASH_COMMAND_TOOL_CHAR_BUDGET=12345 bash "$SUT" "$BIG_ROOT" 2>&1)"
+out="$(SLASH_COMMAND_TOOL_CHAR_BUDGET=12345 run_cfg "$P22" "$CFG22" "$BIG_ROOT" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] &&
   grep -qF 'budget:    8000 chars (documented default (SLASH_COMMAND_TOOL_CHAR_BUDGET fallback))' <<<"$out" &&
@@ -579,7 +532,7 @@ else
   fail "the same root under two spellings should count 1 skill and 1 workflow, 28 chars: $out"
 fi
 
-out="$(cd "$TMP" && CDPATH="$TMP" bash "$SUT" wf-plugin/skills 2>&1)"
+out="$(CDPATH="$TMP" run wf-plugin/skills 2>&1)"
 if grep -q 'workflows: 1, also counted' <<<"$out" && grep -q 'aggregate: 28 chars' <<<"$out"; then
   pass "an exported CDPATH does not hide the workflows beside a relative root"
 else
@@ -630,7 +583,7 @@ mkdir -p "$WF_UTF8/skills" "$WF_UTF8/workflows"
 cat >"$WF_UTF8/workflows/utf8.js" <<'EOF'
 export const meta = {
   name: 'utf8',
-  description: 'a—b—c',
+  description: 'a—b\u2014c',
 }
 EOF
 out="$(run "$WF_UTF8/skills" 2>&1)"
@@ -716,7 +669,7 @@ fi
 
 mkdir -p "$TMP/docs/conventions"
 printf 'description_warn: 20\n' >"$TMP/docs/conventions/skill-quality.yaml"
-out="$(cd "$TMP" && HOME="$TMP/absent-home" bash "$SUT" "$WF_PLUGIN/skills" 2>&1)"
+out="$(HOME="$TMP/absent-home" run "$WF_PLUGIN/skills" 2>&1)"
 rc=$?
 rm -f "$TMP/docs/conventions/skill-quality.yaml"
 if [[ $rc -eq 0 ]] &&
@@ -727,7 +680,7 @@ else
 fi
 
 printf 'description_warn: 20\nother: {a: 1}\n' >"$TMP/docs/conventions/skill-quality.yaml"
-out="$(cd "$TMP" && HOME="$TMP/absent-home" bash "$SUT" "$WF_PLUGIN/skills" 2>&1)"
+out="$(HOME="$TMP/absent-home" run "$WF_PLUGIN/skills" 2>&1)"
 rc=$?
 rm -f "$TMP/docs/conventions/skill-quality.yaml"
 if [[ $rc -eq 0 ]] &&
@@ -744,6 +697,30 @@ if [[ $rc -eq 2 ]] && grep -q 'unknown option: --bogus' <<<"$out"; then
   pass "an unknown option exits 2 naming it"
 else
   fail "an unknown option should exit 2 naming it (rc=$rc): $out"
+fi
+
+mkdir -p "$TMP/no-git"
+run_no_git() { (cd "$TMP/no-git" && GIT_CEILING_DIRECTORIES="$TMP" bash "$SUT" 2>&1); }
+out="$(run_no_git)"
+rc=$?
+rel_out="$(CHECK_SKILL_SKILLS_ROOT=rel run_no_git)"
+rel_rc=$?
+if [[ $rc -eq 2 && $rel_rc -eq 2 ]] && grep -q 'not in a git repo and no skills root set' <<<"$out" &&
+  grep -q 'relative skills root rel needs CLAUDE_PROJECT_DIR' <<<"$rel_out"; then
+  pass "no root, or a relative root with no anchor, exits 2 naming the cause"
+else
+  fail "an unresolvable single root should exit 2 (rc=$rc: $out; rc=$rel_rc: $rel_out)"
+fi
+
+mkdir -p "$TMP/partial/scripts" "$TMP/partial/skills/one"
+cp -R "$SCRIPT_DIR/check-listing-budget.sh" "$SCRIPT_DIR/skill-frontmatter.sh" "$SCRIPT_DIR/awk" "$TMP/partial/scripts/"
+printf -- '---\nname: one\ndescription: d\n---\n' >"$TMP/partial/skills/one/SKILL.md"
+out="$(bash "$TMP/partial/scripts/check-listing-budget.sh" "$TMP/partial/skills" 2>&1)"
+rc=$?
+if [[ $rc -eq 2 && "$out" == *"refusing to report a partial aggregate"* ]]; then
+  pass "a copy without its awk programs reports no aggregate"
+else
+  fail "a copy without its awk programs should exit 2 (rc=$rc): $out"
 fi
 
 if [[ $fails -ne 0 ]]; then

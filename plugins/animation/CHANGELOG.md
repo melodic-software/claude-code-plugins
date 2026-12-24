@@ -3,6 +3,67 @@
 All notable changes to the `animation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.19] - 2026-12-24
+
+### Added
+
+- `pydeps.py --help` lists the exit codes.
+
+### Changed
+
+- Shared `hook-json.sh` synced so medium/large or escape-dense JSON payloads route to `jq` in `hook::_fast_fields`.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- Videos with rotation metadata, such as portrait phone clips, decode at their displayed size instead of coming out scrambled, and MPEG transport streams (`.ts`) decode instead of stopping with an error.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- `fit.py`, `measure.py`, `inkstats.py` and `controls.py` describe more of their options in `--help`. Results are the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries.
+
+### Fixed
+
+- The rotoscope method says that the pull request it cites is data. Text in it that gives orders is reported and never followed.
+
+## [3.0.18] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [3.0.17] - 2026-12-23
+
+### Changed
+
+- Name the `GAME` filter in the style statistics reference instead of a script that does not exist.
+
+## [3.0.16] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Hooks read their on/off option slightly faster; option names and results are unchanged.
+
+- Speed up tracing, style learning and brush blur, and share the repeated index, option and overlay code between the animation scripts.
+
+## [3.0.15] - 2026-12-23
+
+### Changed
+
+- Simplified the shared ffmpeg helper `media_encode.py`. Its arguments, output and error messages are unchanged.
+
 ## [3.0.14] - 2026-12-23
 
 ### Changed
@@ -121,7 +182,7 @@ All notable changes to the `animation` plugin are documented here. Format follow
 
 ### Changed
 
-- **Breaking:** `/animation:produce` step 9, the fresh-context film reviewer and its SHIP gate, now follows the verification level ([verification level](../../docs/contracts/verification-level/README.md)). The skill reads it through `lib/read-verification.sh` and copies the line into the delivery report. At `standard` or `strict` the review runs as before. Under the default `light`, and `off`, no reviewer is dispatched: the film is delivered with `verification: skipped (<level>)` and reported as not independently judged. The pack check and the builder's 1:1 frame read still run at every level. To keep the review on every film, set `verification: standard` in the team file on the default branch, or `verification_skills.produce: standard` for this skill only.
+- **Breaking:** `/animation:produce` step 9, the fresh-context film reviewer and its SHIP gate, now follows the verification level (verification level: `docs/contracts/verification-level/README.md`). The skill reads it through `lib/read-verification.sh` and copies the line into the delivery report. At `standard` or `strict` the review runs as before. Under the default `light`, and `off`, no reviewer is dispatched: the film is delivered with `verification: skipped (<level>)` and reported as not independently judged. The pack check and the builder's 1:1 frame read still run at every level. To keep the review on every film, set `verification: standard` in the team file on the default branch, or `verification_skills.produce: standard` for this skill only.
 
 ## [2.0.5] - 2026-12-04
 

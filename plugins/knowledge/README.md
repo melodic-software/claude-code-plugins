@@ -10,13 +10,12 @@ person's or company's published web corpus into concept-organized, author-attrib
 
 | Skill | Invoke | What it does |
 |---|---|---|
-| `absorb-upstream` | `/knowledge:absorb-upstream` | Absorbs one outside source (a GitHub repository at a pinned commit, read from its local checkout when private, or one web page or post) into a tracked `docs/upstream/` record: per idea, what it does, the upstream's problem in our own words labeled Stated or Inference with a link, our matching problem, and a take, adapt, already-have or reject disposition with the reason, plus a license notice. The directory is configurable ([`reference/config.md`](reference/config.md)); the record of a source not proven public is written only in a private repository, from there or through an absolute `--out` into its checkout. |
 | `distill` | `/knowledge:distill` | Turns a technical book (PDF/EPUB) or an author's published web corpus into concept-organized, author-attributed skill reference files through a structured, multi-session read-write pipeline, updating the target skill's routing table. |
 | `course-digest` | `/knowledge:course-digest` | Extracts and synthesizes an online video course (Dometrain, Teachable), transcripts, frames, resources, companion code, into repo-applicable recommendations. Course material is paid content, so it is written only under a work root in a private repository or one with no remote. Actions: full pipeline (default), `extract`, `analyze`, `status`, `resume`, `continue`. |
 | `docpage-digest` | `/knowledge:docpage-digest` | Ingests a single online documentation page (docs-site URL) into a verified knowledge slice. Unaltered original, SOURCES.md inventory, per-section model-matched digests, dual verification (one cross-vendor verifier), and an interview-ready handoff artifact. Publisher profiles (fetch channel, applicability filter, doc queue) are separable context files; first profile: Anthropic docs. |
 | `map-corpus` | `/knowledge:map-corpus` | Maps a multi-resource documentation corpus into a verified, classified, triaged slice before any digesting: bounded discovery, a user-approved link map classifying every discovered URL, deterministic node manifests over immutable snapshots, and a per-node relevance inventory whose evidence a script gate verifies, handing an approved queue to N runs of `/knowledge:docpage-digest`. |
 | `video-digest` | `/knowledge:video-digest` | Watches a single public video from YouTube or X (Twitter), transcript + visual frames, harvests reference links, drives external research, and synthesizes a prioritized repo-applicability menu. Actions: `watch`, `queue`, `transcript`, `resume`. |
-| `setup` | `/knowledge:setup` | `check` (default) verifies `library_dir` against the repository's artifact convention, reports `absorb-upstream`'s record directory, and probes the extraction prerequisites read-only; `apply` routes personal option changes through Claude Code's plugin configuration prompt; `apply install-deps` provisions the video pipelines' node dependencies and Chromium. |
+| `setup` | `/knowledge:setup` | `check` (default) verifies `library_dir` against the repository's artifact convention and probes the extraction prerequisites read-only; `apply` routes personal option changes through Claude Code's plugin configuration prompt; `apply install-deps` provisions the video pipelines' node dependencies and Chromium. |
 
 | Workflow | Launched by | What it does |
 |---|---|---|
@@ -85,10 +84,9 @@ the rest of the knowledge stack.
   extraction first. For what the Read tool needs to read a PDF, see
   [Tools reference: Read tool behavior](https://code.claude.com/docs/en/tools-reference#read-tool-behavior).
   A web corpus needs public https pages or an export you supply.
-- **`gh` signed in** for `distill`'s visibility check on a GitHub remote, and
-  for `absorb-upstream` to read a repository URL through the GitHub API.
-- **Node.js on `PATH`**: `absorb-upstream`, `course-digest`, `distill`,
-  `docpage-digest`, `map-corpus` and `video-digest` resolve their session root,
+- **`gh` signed in** for `distill`'s visibility check on a GitHub remote.
+- **Node.js on `PATH`**: `course-digest`, `distill`, `docpage-digest`,
+  `map-corpus` and `video-digest` resolve their session root,
   and `distill` its progress key, with `scripts/work-root.mjs`.
 - **Bash** for the skills' inline commands. On native Windows, install
   [Git for Windows](https://code.claude.com/docs/en/setup#set-up-on-windows)
@@ -112,12 +110,14 @@ defaults keep every pipeline working):
 | Option | Type | Default | Purpose |
 |---|---|---|---|
 | `library_dir` | directory | `.` (working-tree root) | Directory where the plugin's ingestion pipelines land synthesized artifacts; a relative value resolves against the root of the working tree the session is in, its worktree when it has entered one. Portable non-project roots: an absolute path, a leading `~` (home-relative), or an env-var reference `${NAME}` / `%NAME%` (e.g. `${KNOWLEDGE_CORPUS_DIR}`) so a machine-varying root never needs a literal machine path in the stored value. Expanded by `scripts/work-root.mjs`, the one rule every knowledge skill resolves its root through ([`reference/work-root.md`](reference/work-root.md)), failing loud on an unset variable. `distill` is unaffected. It writes to the target skill you name at invocation. `video-digest` relocates its work root here and supports one re-layout (`watch/relayout-slice.js`, run before `close` to keep media). Other project artifacts conventions are not applied automatically. |
-| `private_record_root` | directory | (none) | `absorb-upstream`: the private checkout a record goes to when its source is not public and the destination is. Unset, the skill asks for that path. |
 | `yt_dlp_js_runtimes` | string | `node` | `video-digest`: JavaScript runtime yt-dlp uses for YouTube signature deciphering. Set to `off` to omit the flag entirely. |
 | `yt_dlp_cookies_file` | string | (empty) | `video-digest`: path to a Netscape cookies.txt for authenticated acquisition. Never commit cookie files. |
 | `yt_dlp_cookies_from_browser` | string | (empty) | `video-digest`: browser to pull YouTube cookies from (`chrome`, `firefox`, `edge`, …), forcing one instead of the automatic fallback. A cookies file wins over this. |
 | `max_concurrent_acquires` | number | `1` | `video-digest`: cap on concurrent yt-dlp acquisitions during a batch (1–3). Higher increases HTTP 429 risk. |
 | `asr_python` | string | (empty) | `video-digest`: path to the Python interpreter that imports `faster_whisper`, probed before `python`, `python3` and `py` on PATH. Nothing is installed. |
+
+A repository sets its verification level in `docs/conventions/knowledge.yaml`
+([`reference/config.md`](reference/config.md)).
 
 `distill` itself writes to a **target skill** you name at invocation, so it
 needs no configuration to run; `library_dir` is the shared setting the
@@ -126,14 +126,6 @@ options above tune yt-dlp authentication and throttling; **course-platform
 credentials are intentionally not** `userConfig`. They stay in shell env vars.
 For where Claude Code stores a `sensitive` option, see
 [Plugin manifest reference: Where values are stored](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored).
-
-### Option details
-
-**`library_dir`.** A leading `~` is home-relative. An environment-variable reference such as
-`${KNOWLEDGE_CORPUS_DIR}` lets a machine-varying root avoid a literal machine path in the stored
-value. `video-digest` relocates its work root to `library_dir` and supports one re-layout
-(`watch/relayout-slice.js`, run before `close` to keep media). A working-notes or artifacts
-convention declared in your own project's `CLAUDE.md` or rules is not applied automatically.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -145,7 +137,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `library_dir` | directory | `"."` | Where synthesized knowledge artifacts land. The default, ., is the session's working-tree root (its worktree, once entered); relative values resolve there. video-digest moves its work root here, with watch/relayout-slice.js before close; other artifacts conventions are not auto-applied. |
-| `private_record_root` | directory | *(none)* | Checkout of the private repository where absorb-upstream writes a record whose source is not public when the destination is. Unset: absorb-upstream asks for that checkout's path. |
 | `yt_dlp_js_runtimes` | string | `"node"` | JavaScript runtime yt-dlp uses for YouTube signature deciphering in video-digest. Default 'node'; any other value selects that runtime. Set to 'off' to omit the --js-runtimes flag entirely. |
 | `yt_dlp_cookies_file` | string | *(none)* | Path to a Netscape-format cookies.txt for authenticated video acquisition (YouTube bot checks; the three login-required X cases). Empty by default (unauthenticated; YouTube adds an automatic browser-cookie fallback on a bot check, and X never iterates browser profiles). Never commit cookie files. |
 | `yt_dlp_cookies_from_browser` | string | *(none)* | Browser to pull cookies from (e.g. chrome, firefox, edge), forcing one instead of the automatic platform-ordered fallback. YouTube only, since the X adapter is cookies-file-only. Empty by default. A cookies file, when set, wins over this. |

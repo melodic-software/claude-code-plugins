@@ -35,18 +35,20 @@ usage error or a value outside the subset.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import importlib.util
 import json
 import os
 import pathlib
-import shutil
 import stat
 import subprocess
 import sys
 from collections.abc import Callable
 from typing import Any
 
-MIN_PYTHON = (3, 9)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "scripts"))
+python_floor = importlib.import_module("python_floor")
+
 USAGE = "  setup-apply.py [--dir <repo-root> | --file <path>] [<key>=<value>...]"
 HERE = pathlib.Path(__file__).resolve().parent
 PLUGIN_ROOT = HERE.parents[2]
@@ -65,14 +67,22 @@ HEADER = (
     "# schema: the plugin's schemas/code-metrics.schema.json.\n"
     "# Layers: this file, then docs/conventions/code-metrics.local.yaml (per-key override).\n"
 )
+CONFIG_TEAM_PARTS = ["config"]
 TEAM_PARTS = ["docs", "conventions"]
 TEAM_FILE = str(pathlib.Path(*TEAM_PARTS, "code-metrics.yaml"))
 LEGACY_FILE = str(pathlib.Path(".claude", "code-metrics.yaml"))
 NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 
+def _team_parts(root: str) -> list[str]:
+    candidate = pathlib.Path(root, *CONFIG_TEAM_PARTS, "code-metrics.yaml")
+    if candidate.exists() or candidate.is_symlink():
+        return CONFIG_TEAM_PARTS
+    return TEAM_PARTS
+
+
 class UnsafePathError(Exception):
-    """A path shape that could send a read or write outside the repository."""
+    pass
 
 
 def _under(path: str, real_root: str | None, what: str) -> None:
@@ -84,7 +94,6 @@ def _under(path: str, real_root: str | None, what: str) -> None:
 
 
 def check_dir(path: str, what: str, real_root: str | None) -> bool:
-    """True when the directory exists; UnsafePath on any unsafe shape."""
     try:
         st = os.lstat(path)
     except FileNotFoundError:
@@ -98,7 +107,6 @@ def check_dir(path: str, what: str, real_root: str | None) -> bool:
 
 
 def check_file(path: str, what: str, real_root: str | None) -> bool:
-    """True when the file exists; UnsafePath on any unsafe shape."""
     try:
         st = os.lstat(path)
     except FileNotFoundError:
@@ -118,7 +126,6 @@ def check_file(path: str, what: str, real_root: str | None) -> bool:
 
 
 def check_chain(root: str, real_root: str, parts: list[str], name: str) -> bool:
-    """Check each directory of parts under root, then the file parts/name."""
     root_path = pathlib.Path(root)
     for i in range(1, len(parts) + 1):
         rel_path = pathlib.Path(*parts[:i])
@@ -157,41 +164,38 @@ def _scalar(value: Any) -> str:
     return text
 
 
-def dump(node: Any, indent: int = 0) -> list[str]:
+def dump(node: dict[str, Any], indent: int = 0) -> list[str]:
     pad = " " * indent
     lines: list[str] = []
-    if isinstance(node, dict):
-        for key, value in node.items():
-            key_text = _scalar(key) if _needs_quotes(str(key)) else str(key)
-            if isinstance(value, dict):
-                if value:
-                    lines.append(f"{pad}{key_text}:")
-                    lines.extend(dump(value, indent + 2))
-                else:
-                    lines.append(f"{pad}{key_text}: null")
-            elif isinstance(value, list):
-                if all(not isinstance(item, (dict, list)) for item in value):
-                    lines.append(
-                        f"{pad}{key_text}: ["
-                        + ", ".join(_scalar(v) for v in value)
-                        + "]"
-                    )
-                else:
-                    lines.append(f"{pad}{key_text}:")
-                    for item in value:
-                        if isinstance(item, dict):
-                            body = dump(item, indent + 4)
-                            lines.append(f"{pad}  - " + body[0].strip())
-                            lines.extend(body[1:])
-                        else:
-                            lines.append(f"{pad}  - {_scalar(item)}")
+    for key, value in node.items():
+        key_text = _scalar(key) if _needs_quotes(str(key)) else str(key)
+        if isinstance(value, dict):
+            if value:
+                lines.append(f"{pad}{key_text}:")
+                lines.extend(dump(value, indent + 2))
             else:
-                lines.append(f"{pad}{key_text}: {_scalar(value)}")
+                lines.append(f"{pad}{key_text}: null")
+        elif isinstance(value, list):
+            if all(not isinstance(item, (dict, list)) for item in value):
+                lines.append(
+                    f"{pad}{key_text}: [" + ", ".join(_scalar(v) for v in value) + "]"
+                )
+            else:
+                lines.append(f"{pad}{key_text}:")
+                for item in value:
+                    if isinstance(item, dict):
+                        body = dump(item, indent + 4)
+                        lines.append(f"{pad}  - " + body[0].strip())
+                        lines.extend(body[1:])
+                    else:
+                        lines.append(f"{pad}  - {_scalar(item)}")
+        else:
+            lines.append(f"{pad}{key_text}: {_scalar(value)}")
     return lines
 
 
 class SetupValueError(ValueError):
-    """A value outside the YAML subset; main() turns it into exit 2."""
+    pass
 
 
 def parse_value(text: str, key: str) -> Any:
@@ -234,7 +238,6 @@ def known_keys() -> set[str]:
 
 
 def _in_collectors(dotted: str, known: set[str]) -> bool:
-    """True for a per-language `collectors` key or a key under one."""
     return any(
         dotted == k or dotted.startswith(k + ".")
         for k in known
@@ -243,7 +246,6 @@ def _in_collectors(dotted: str, known: set[str]) -> bool:
 
 
 def drop_unknown(doc: dict[str, Any], known: set[str], prefix: str = "") -> list[str]:
-    """Remove every key the contract does not declare; return their dotted names."""
     dropped: list[str] = []
     for key in list(doc):
         dotted = f"{prefix}{key}"
@@ -260,7 +262,6 @@ def drop_unknown(doc: dict[str, Any], known: set[str], prefix: str = "") -> list
 
 
 def read_mapping(path: str) -> tuple[str, dict[str, Any]]:
-    """The file's text and its top-level mapping; ValueError_ when unusable."""
     with os.fdopen(os.open(path, os.O_RDONLY | NOFOLLOW), encoding="utf-8") as handle:
         text = handle.read()
     try:
@@ -277,7 +278,6 @@ def read_mapping(path: str) -> tuple[str, dict[str, Any]]:
 
 
 def write_file(target: str, text: str, recheck: Callable[[], bool]) -> None:
-    """Write text through an O_EXCL|O_NOFOLLOW temp file renamed over target."""
     target_path = pathlib.Path(target)
     tmp_path = target_path.resolve().parent / f".{target_path.name}.{os.getpid()}.tmp"
     fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o644)
@@ -293,11 +293,11 @@ def write_file(target: str, text: str, recheck: Callable[[], bool]) -> None:
 
 
 def _git_root() -> str:
-    git = shutil.which("git")
+    git: str | None = python_floor.find_git()
     if git is None:
         return str(pathlib.Path.cwd())
     try:
-        probe = subprocess.run(  # noqa: S603  # trusted git executable from PATH
+        probe = subprocess.run(  # noqa: S603  # false-positive: no shell, the arguments are fixed and find_git names the program
             [git, "rev-parse", "--show-toplevel"],
             capture_output=True,
             text=True,
@@ -325,7 +325,9 @@ def _parse_argv(
             value = argv[i + 1]
             if arg == "--dir":
                 root = value
-                target = str(pathlib.Path(value) / TEAM_FILE)
+                target = str(
+                    pathlib.Path(value, *_team_parts(value), "code-metrics.yaml")
+                )
             else:
                 target = value
             i += 2
@@ -366,14 +368,19 @@ def _apply_assignments(
 
 
 def _ensure_parent_dirs(
-    team: bool, root: str | None, real_root: str, target: str
+    team: bool,
+    root: str | None,
+    real_root: str,
+    target: str,
+    team_parts: list[str] | None = None,
 ) -> None:
     if team:
         if root is None:
             raise UnsafePathError("missing repository root for team config")
+        parts = team_parts if team_parts is not None else TEAM_PARTS
         root_path = pathlib.Path(root)
-        for depth in range(1, len(TEAM_PARTS) + 1):
-            rel = pathlib.Path(*TEAM_PARTS[:depth])
+        for depth in range(1, len(parts) + 1):
+            rel = pathlib.Path(*parts[:depth])
             if not check_dir(str(root_path / rel), str(rel), real_root):
                 (root_path / rel).mkdir()
     else:
@@ -423,16 +430,19 @@ def main(argv: list[str]) -> int:
         return exit_code
     if target is None:
         root = _git_root()
-        target = str(pathlib.Path(root) / TEAM_FILE)
+        target = str(pathlib.Path(root, *_team_parts(root), "code-metrics.yaml"))
     real_root = str(pathlib.Path(root).resolve()) if root is not None else ""
-    team = (
-        root is not None
-        and pathlib.Path(target).resolve() == (pathlib.Path(root) / TEAM_FILE).resolve()
+    team_parts = _team_parts(root) if root is not None else TEAM_PARTS
+    team_file = (
+        pathlib.Path(root, *team_parts, "code-metrics.yaml").resolve()
+        if root is not None
+        else None
     )
+    team = team_file is not None and pathlib.Path(target).resolve() == team_file
 
     def check_target() -> bool:
         if team and root is not None:
-            return check_chain(root, real_root, TEAM_PARTS, "code-metrics.yaml")
+            return check_chain(root, real_root, team_parts, "code-metrics.yaml")
         return check_file(target, target, None)
 
     try:
@@ -458,7 +468,7 @@ def main(argv: list[str]) -> int:
         print(f"already configured: {target}")
         return 0
     try:
-        _ensure_parent_dirs(team, root, real_root, target)
+        _ensure_parent_dirs(team, root, real_root, target, team_parts)
         check_target()
         write_file(target, HEADER + body, check_target)
     except (UnsafePathError, OSError) as exc:
@@ -469,10 +479,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    if sys.version_info < MIN_PYTHON:
-        print(
-            f"setup-apply.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
-            file=sys.stderr,
-        )
-        sys.exit(2)
+    python_floor.require_python("setup-apply.py")
     sys.exit(main(sys.argv[1:]))

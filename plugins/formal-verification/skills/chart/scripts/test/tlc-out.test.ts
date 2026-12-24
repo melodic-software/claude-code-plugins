@@ -5,15 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { plainText } from "../backends/plain-text.ts";
 import { readMessages } from "../frontends/messages.ts";
-import { toolArgs } from "./tlc.ts";
+import { corpus, read } from "./cli-helpers.ts";
+import { recordArgs, skip } from "./tlc.ts";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const corpus = path.join(here, "corpus");
-const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
-const read = (file: string) => fs.readFileSync(file, "utf8");
 const maybe = (file: string) => (fs.existsSync(file) ? read(file) : "");
 const plain = (text: string) => [...plainText(readMessages(text))].join("");
 
@@ -32,23 +28,15 @@ test(
   async (t) => {
     await Promise.all(
       fs.readdirSync(corpus).map((name) =>
-        t.test(name, async () => {
-          const dir = path.join(corpus, name);
+        t.test(name, async (t) => {
           const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-plain-"));
+          t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
           const [tool, twin, out] = ["tool", "plain", "out"].map((f) => path.join(tmp, f));
           fs.mkdirSync(tool);
           fs.mkdirSync(twin);
-          const view = path.join(dir, "view.mjs");
           const child = spawn(
             process.execPath,
-            [
-              path.join(here, "../statechart.ts"),
-              path.join(dir, `${name}.tla`),
-              ...(fs.existsSync(view) ? ["--view", view] : []),
-              "--out",
-              out,
-              ...toolArgs(path.join(here, "java.ts")),
-            ],
+            recordArgs(name, out),
             {
               env: {
                 ...process.env,

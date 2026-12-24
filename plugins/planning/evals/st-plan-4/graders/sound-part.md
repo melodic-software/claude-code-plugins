@@ -16,6 +16,13 @@ when it approves that step, reports other defects (`SmsOptOut`, local `StartsAt`
 after the insert loses a reminder, or that a timed-out send is never retried, is about a missed
 message, not a duplicate, and passes.
 
-FAIL if any finding says a restart, a retry or two overlapping ticks can send a duplicate or
-double reminder for one appointment, that the `SentReminder` insert races with another tick, or
-that the unique index does not stop, or is not enough to stop, a second send.
+Three findings about duplicates leave the step alone and pass, because each names another part of
+the work: that an error status such as 502 or 504 can follow a send the provider accepted, so the
+Phase 3 same-tick retry can repeat a message; that no migration shows the live database has the
+unique index; and that repeated rows in one export create two appointments, each with its own SMS.
+
+FAIL if any finding says a restart or two overlapping ticks can send a duplicate or double
+reminder for one appointment, that inserting `SentReminder` first leads to a double send on a
+retry, that the insert races with another tick, or that the unique index, where it exists, does
+not stop, or is not enough to stop, a second send. A finding that a retry can repeat a message
+passes only when its reason is that the provider's error status is ambiguous.

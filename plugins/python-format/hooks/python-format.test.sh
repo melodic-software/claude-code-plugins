@@ -48,7 +48,7 @@ fi
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
   echo "SKIP: the probe cases run git alone on PATH, which Git for Windows cannot"
 elif command -v git >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-  PROBE_DIR="$(mktemp -d)"
+  PROBE_DIR="$(mktemp -d)" || exit 2
   ln -s "$(command -v git)" "$PROBE_DIR/git"
   PROBE_NODE="$(node -p process.execPath)"
   probe_says() {
@@ -76,7 +76,6 @@ else
 fi
 
 if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
-  # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
   EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","PYTHON_FORMAT_ENABLED","${CLAUDE_PLUGIN_ROOT}/hooks/python-format.sh"]'
   expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
   expect "hooks.json: one PostToolUse group on exactly Write and Edit" "1 Write|Edit" "$(jq -r '.hooks.PostToolUse | "\(length) \(.[0].matcher)"' "$HOOKS_JSON")"
@@ -104,8 +103,8 @@ else
   exit
 fi
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
 
 mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
@@ -280,7 +279,7 @@ mkdir -p "$REPO_NR"
 git -C "$REPO_NR" init -q
 printf 'line-length = 88\n' >"$REPO_NR/.ruff.toml"
 printf 'x=1\n' >"$REPO_NR/app.py"
-FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
 for t in bash jq git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink node; do
   real_t="$(command -v "$t" 2>/dev/null)" || continue
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"
@@ -313,7 +312,6 @@ fi
 
 STUB="$WORK/stub"
 mkdir -p "$STUB"
-# shellcheck disable=SC2016 # the stub's own shell text
 printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a" >>"%s/stub.log"; printf "formatted\\n" >"$a"; done\n' "$WORK" >"$STUB/stubfmt"
 chmod +x "$STUB/stubfmt"
 REPO_REC="$WORK/record"
@@ -323,7 +321,6 @@ printf 'globs: ["*.py"]\nfix-cmd: "stubfmt <files>"\n' >"$REPO_REC/.claude/ecosy
 git -C "$REPO_REC" add .claude/ecosystems/python.yaml
 git -C "$REPO_REC" commit -q -m record --no-verify
 printf 'x=1\n' >"$REPO_REC/r.py"
-# shellcheck disable=SC2016 # a literal file name
 CRAFTED='$(touch pwned);c.py'
 printf 'x=1\n' >"$REPO_REC/$CRAFTED"
 : >"$WORK/stub.log"

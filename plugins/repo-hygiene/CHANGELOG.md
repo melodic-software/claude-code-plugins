@@ -3,6 +3,52 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.15] - 2026-12-24
+
+### Changed
+
+- Reading the program name from a command that starts with a very long word takes time in proportion to its length.
+
+- The `clean` scripts read the open pull request of a branch, or else its newest one, name a branch correctly when a tag shares its name, take a gone upstream from git instead of the commit subject, count nested folders once in the scan total, count only ignored entries in `IgnoredCount`, match tracked paths literally, and find an operation in progress on git older than 2.31.
+
+- The README lists `jq` as a requirement of the destructive guard and names `git stash drop` and `git stash clear` among the commands it blocks.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [2.0.14] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [2.0.13] - 2026-12-23
+
+### Changed
+
+- The `clean` invocation-forms reference says which folder holds the pairing test; the skill behaves the same.
+
+## [2.0.12] - 2026-12-23
+
+### Changed
+
+- The clean skill's guard reads a command holding a long here-doc much faster; what it blocks is unchanged.
+
+## [2.0.11] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- The `clean` skill's destructive-command guard parses each command once, and its scripts share their manifest, pull-request map and selection-flag code; output and rules are unchanged.
+
 ## [2.0.10] - 2026-12-23
 
 ### Changed

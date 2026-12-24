@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture bodies and hooks.json commands are literal shell text carrying ${CLAUDE_PLUGIN_OPTION_*}/${CLAUDE_PLUGIN_ROOT}; expansion is never wanted
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,10 +12,13 @@ HOOK_OUTPUT="$SELF_DIR/../lib/hook-output.sh"
 
 f=""
 
+fixture_tree::build f --sut "$SCRIPT" --plugins
+mkdir -p "$f/lib"
+
 new_fixture() {
-  fixture_tree::build "$1" --sut "$SCRIPT" --plugins || return 1
-  mkdir -p "${!1}/lib"
-  cp "$HOOK_OUTPUT" "${!1}/lib/hook-output.sh"
+  rm -rf "${f:?}/plugins" "$f/a-root.sh"
+  mkdir -p "$f/plugins"
+  cp "$HOOK_OUTPUT" "$f/lib/hook-output.sh"
 }
 
 guard() {
@@ -36,6 +38,30 @@ hooks_json() {
 run_check() (
   cd "$1" && bash scripts/check-killswitch-hoist.sh 2>&1
 )
+
+expect() {
+  local want="$1" label="$2" got=clean out rc needle
+  shift 2
+  out="$(run_check "$f")"
+  rc=$?
+  ((rc == 0)) || got=violation
+  if [[ "$got" != "$want" ]]; then
+    fail "$label (rc=$rc): $out"
+    return
+  fi
+  for needle in "$@"; do
+    if [[ "$out" != *"$needle"* ]]; then
+      fail "$label: '$needle' not in output (rc=$rc): $out"
+      return
+    fi
+  done
+  ok "$label"
+}
+
+demo_guard() {
+  guard "$f" demo "demo-guard.sh" "$1"
+  hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/demo-guard.sh'
+}
 
 HOISTED='#!/usr/bin/env bash
 set -uo pipefail
@@ -75,60 +101,25 @@ source "$(dirname "${BASH_SOURCE[0]}")/hook-utils.sh"
 
 exit 0'
 
-new_fixture f
-guard "$f" demo "demo-guard.sh" "$HOISTED"
-hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/demo-guard.sh'
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "a hoisted guard passes"
-else
-  fail "a hoisted guard passes (rc=$rc): $out"
-fi
+new_fixture
+demo_guard "$HOISTED"
+expect clean "a hoisted guard passes"
 
-new_fixture f
-guard "$f" demo "demo-guard.sh" "$REVERSED"
-hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/demo-guard.sh'
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"BELOW the source"* ]]; then
-  ok "a guard that reverses the order FAILS"
-else
-  fail "a guard that reverses the order FAILS (rc=$rc): $out"
-fi
+new_fixture
+demo_guard "$REVERSED"
+expect violation "a guard that reverses the order FAILS" "BELOW the source"
 
-new_fixture f
-guard "$f" demo "demo-guard.sh" "$LEGACY_CALL"
-hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/demo-guard.sh'
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"hook::check_enabled"* ]]; then
-  ok "a guard still calling hook::check_enabled FAILS"
-else
-  fail "a guard still calling hook::check_enabled FAILS (rc=$rc): $out"
-fi
+new_fixture
+demo_guard "$LEGACY_CALL"
+expect violation "a guard still calling hook::check_enabled FAILS" "hook::check_enabled"
 
-new_fixture f
-guard "$f" demo "demo-guard.sh" "$NO_SWITCH"
-hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/demo-guard.sh'
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"no inlined kill switch"* ]]; then
-  ok "a guard with no kill switch at all FAILS"
-else
-  fail "a guard with no kill switch at all FAILS (rc=$rc): $out"
-fi
+new_fixture
+demo_guard "$NO_SWITCH"
+expect violation "a guard with no kill switch at all FAILS" "no inlined kill switch"
 
-new_fixture f
-guard "$f" demo "demo-guard.sh" "${HOISTED/:-true\}\" == \"true\"/:-false\}\" == \"true\"}"
-hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/demo-guard.sh'
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "an opt-in guard (unset default false) passes"
-else
-  fail "an opt-in guard (unset default false) passes (rc=$rc): $out"
-fi
+new_fixture
+demo_guard "${HOISTED/:-true\}\" == \"true\"/:-false\}\" == \"true\"}"
+expect clean "an opt-in guard (unset default false) passes"
 
 STRICT_LOUD='#!/usr/bin/env bash
 set -uo pipefail
@@ -139,16 +130,9 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/hook-utils.sh"
 
 exit 0'
-new_fixture f
-guard "$f" demo "demo-guard.sh" "$STRICT_LOUD"
-hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/demo-guard.sh'
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "a strict-and-loud guard hoisting only its disabled arm passes"
-else
-  fail "a strict-and-loud guard hoisting only its disabled arm passes (rc=$rc): $out"
-fi
+new_fixture
+demo_guard "$STRICT_LOUD"
+expect clean "a strict-and-loud guard hoisting only its disabled arm passes"
 
 NO_SOURCE='#!/usr/bin/env bash
 set -uo pipefail
@@ -156,18 +140,11 @@ set -uo pipefail
 [[ "${CLAUDE_PLUGIN_OPTION_DEMO_GUARD_ENABLED:-true}" == "true" ]] || exit 0
 
 exit 0'
-new_fixture f
-guard "$f" demo "demo-guard.sh" "$NO_SOURCE"
-hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/demo-guard.sh'
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "a guard that sources nothing passes on its switch alone"
-else
-  fail "a guard that sources nothing passes on its switch alone (rc=$rc): $out"
-fi
+new_fixture
+demo_guard "$NO_SOURCE"
+expect clean "a guard that sources nothing passes on its switch alone"
 
-new_fixture f
+new_fixture
 guard "$f" demo "run-guards.sh" '#!/usr/bin/env bash
 exit 0'
 guard "$f" demo "alpha.sh" "$HOISTED"
@@ -181,74 +158,43 @@ else
   fail "run-guards.sh arguments are scanned and the launcher itself is not (rc=$rc): $out"
 fi
 
-new_fixture f
+new_fixture
 guard "$f" demo "run-guards.sh" '#!/usr/bin/env bash
 exit 0'
 guard "$f" demo "alpha.sh" "$HOISTED"
 hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/run-guards.sh --lib lib/powershell/ps-command.sh alpha.sh'
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "a --lib value is not treated as a guard"
-else
-  fail "a --lib value is not treated as a guard (rc=$rc): $out"
-fi
+expect clean "a --lib value is not treated as a guard"
 
-new_fixture f
+new_fixture
 guard "$f" demo "run-guards.sh" '#!/usr/bin/env bash
 exit 0'
 guard "$f" demo "alpha.sh" "$HOISTED"
 hooks_json "$f" demo 'node exec-bash.mjs --bps-seed "${CLAUDE_PLUGIN_ROOT}"/hooks/hook-utils.sh "${CLAUDE_PLUGIN_ROOT}"/hooks/run-guards.sh alpha.sh'
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "a --bps-seed value is not treated as a guard"
-else
-  fail "a --bps-seed value is not treated as a guard (rc=$rc): $out"
-fi
+expect clean "a --bps-seed value is not treated as a guard"
 
-new_fixture f
+new_fixture
 guard "$f" demo "alpha.sh" "$HOISTED"
 hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/alpha.sh'
 mkdir -p "$f/plugins/pynode/hooks"
 jq -n '{hooks:{PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:"node"}]}]}}' \
   >"$f/plugins/pynode/hooks/hooks.json"
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)) && [[ "$out" == *"NOT SCANNED"* && "$out" == *"pynode"* ]]; then
-  ok "a non-shell PreToolUse handler is reported as NOT SCANNED"
-else
-  fail "a non-shell PreToolUse handler is reported as NOT SCANNED (rc=$rc): $out"
-fi
+expect clean "a non-shell PreToolUse handler is reported as NOT SCANNED" "NOT SCANNED" "pynode"
 
-new_fixture f
+new_fixture
 guard "$f" demo "alpha.sh" "$HOISTED"
 guard "$f" demo "post.sh" "$REVERSED"
-mkdir -p "$f/plugins/demo/hooks"
 jq -n '{hooks:{
   PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:"\"${CLAUDE_PLUGIN_ROOT}\"/hooks/alpha.sh"}]}],
   PostToolUse:[{matcher:"Write",hooks:[{type:"command",command:"\"${CLAUDE_PLUGIN_ROOT}\"/hooks/post.sh"}]}]
 }}' >"$f/plugins/demo/hooks/hooks.json"
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"post.sh"* && "$out" == *"BELOW the source"* ]]; then
-  ok "a reversed PostToolUse hook FAILS"
-else
-  fail "a reversed PostToolUse hook FAILS (rc=$rc): $out"
-fi
+expect violation "a reversed PostToolUse hook FAILS" "post.sh" "BELOW the source"
 
-new_fixture f
+new_fixture
 guard "$f" demo "post.sh" "$HOISTED"
 hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/post.sh' PostToolUse
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)) && [[ "$out" == *"1 PreToolUse and PostToolUse hook script(s)"* ]]; then
-  ok "a hoisted PostToolUse hook passes and is counted"
-else
-  fail "a hoisted PostToolUse hook passes and is counted (rc=$rc): $out"
-fi
+expect clean "a hoisted PostToolUse hook passes and is counted" "1 PreToolUse and PostToolUse hook script(s)"
 
-new_fixture f
+new_fixture
 guard "$f" demo "run-guards.sh" "$NO_SWITCH"
 guard "$f" demo "verify-a.sh" "$HOISTED"
 guard "$f" demo "verify-b.sh" "$REVERSED"
@@ -261,7 +207,7 @@ else
   fail "a PostToolUse launcher's arguments are scanned, the launcher is not (rc=$rc): $out"
 fi
 
-new_fixture f
+new_fixture
 guard "$f" demo "demo-guard.sh" "$REVERSED"
 mkdir -p "$f/plugins/demo/.claude-plugin" "$f/plugins/demo/config"
 printf '%s\n' '{"name":"demo","hooks":"./config/extra.json"}' >"$f/plugins/demo/.claude-plugin/plugin.json"
@@ -275,19 +221,13 @@ else
   fail "a guard registered in a manifest-pointed config should be checked (rc=$rc): $out"
 fi
 
-new_fixture f
+new_fixture
 guard "$f" demo "demo-guard.sh" "$REVERSED"
 mkdir -p "$f/plugins/demo/.claude-plugin"
 jq -n --arg c '"${CLAUDE_PLUGIN_ROOT}"/hooks/demo-guard.sh' \
   '{name:"demo",hooks:["./config/none.json",{PreToolUse:[{matcher:"Bash",hooks:[{type:"command",command:$c}]}]}]}' \
   >"$f/plugins/demo/.claude-plugin/plugin.json"
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"plugins/demo/hooks/demo-guard.sh — kill switch at line"* ]]; then
-  ok "a guard registered in an inline manifest map is checked"
-else
-  fail "a guard registered in an inline manifest map should be checked (rc=$rc): $out"
-fi
+expect violation "a guard registered in an inline manifest map is checked" "plugins/demo/hooks/demo-guard.sh — kill switch at line"
 
 stop_hook() {
   guard "$1" demo "stop.sh" "$3"
@@ -310,197 +250,99 @@ source "$(dirname "${BASH_SOURCE[0]}")/hook-utils.sh"
 echo work
 exit 0'
 
-new_fixture f
+new_fixture
 stop_hook "$f" Stop "$SOURCE_THEN_EXIT"
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"stop.sh — first early exit at line 4 is BELOW the source at line 3"* ]]; then
-  ok "a Stop hook that sources before its first early exit FAILS"
-else
-  fail "a Stop hook that sources before its first early exit FAILS (rc=$rc): $out"
-fi
+expect violation "a Stop hook that sources before its first early exit FAILS" "stop.sh — first early exit at line 4 is BELOW the source at line 3"
 
-new_fixture f
+new_fixture
 stop_hook "$f" Stop "$EXIT_THEN_SOURCE"
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)) && [[ "$out" == *"1 blocking hook script(s)"* ]]; then
-  ok "a Stop hook that exits before sourcing passes and is counted"
-else
-  fail "a Stop hook that exits before sourcing passes and is counted (rc=$rc): $out"
-fi
+expect clean "a Stop hook that exits before sourcing passes and is counted" "1 blocking hook script(s)"
 
-new_fixture f
+new_fixture
 stop_hook "$f" Stop "$SOURCE_THEN_EXIT" true
 guard "$f" other "alpha.sh" "$HOISTED"
 hooks_json "$f" other '"${CLAUDE_PLUGIN_ROOT}"/hooks/alpha.sh'
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "an async Stop hook is exempt"
-else
-  fail "an async Stop hook is exempt (rc=$rc): $out"
-fi
+expect clean "an async Stop hook is exempt"
 
-new_fixture f
+new_fixture
 stop_hook "$f" UserPromptSubmit "$SOURCE_THEN_EXIT" true
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"BELOW the source"* ]]; then
-  ok "async on a sync-only event (UserPromptSubmit) is not an exemption"
-else
-  fail "async on a sync-only event (UserPromptSubmit) is not an exemption (rc=$rc): $out"
-fi
+expect violation "async on a sync-only event (UserPromptSubmit) is not an exemption" "BELOW the source"
 
-new_fixture f
+new_fixture
 stop_hook "$f" SessionStart "$SOURCE_THEN_EXIT"
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"BELOW the source"* ]]; then
-  ok "a SessionStart hook is in scope"
-else
-  fail "a SessionStart hook is in scope (rc=$rc): $out"
-fi
+expect violation "a SessionStart hook is in scope" "BELOW the source"
 
-new_fixture f
+new_fixture
 stop_hook "$f" Notification '#!/usr/bin/env bash
 # shellcheck source=hook-utils.sh
 source "$(dirname "${BASH_SOURCE[0]}")/hook-utils.sh"
 hook::check_enabled "DEMO"
 exit 0'
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"calls hook::check_enabled below the source"* ]]; then
-  ok "a Notification hook calling hook::check_enabled after its source FAILS"
-else
-  fail "a Notification hook calling hook::check_enabled after its source FAILS (rc=$rc): $out"
-fi
+expect violation "a Notification hook calling hook::check_enabled after its source FAILS" "calls hook::check_enabled below the source"
 
-new_fixture f
+new_fixture
 guard "$f" demo "alpha.sh" "$HOISTED"
 hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/alpha.sh'
 guard "$f" broken "stop.sh" "$SOURCE_THEN_EXIT"
-mkdir -p "$f/plugins/broken/hooks"
 printf '%s\n' '{"hooks":{"Stop":[{"hooks":["bogus",{"type":"command","command":"bash stop.sh"}]}]}}' \
   >"$f/plugins/broken/hooks/hooks.json"
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"broken/hooks/hooks.json — not readable"* ]]; then
-  ok "a hooks.json jq cannot fully read fails closed"
-else
-  fail "a hooks.json jq cannot fully read fails closed (rc=$rc): $out"
-fi
+expect violation "a hooks.json jq cannot fully read fails closed" "broken/hooks/hooks.json — not readable"
 
-new_fixture f
+new_fixture
 guard "$f" demo "alpha.sh" "$HOISTED"
 hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/alpha.sh'
 mkdir -p "$f/plugins/moddy/hooks"
 printf '%s\n' '{"description":"A mod.","modules":["./register.tsx"]}' >"$f/plugins/moddy/hooks/hooks.json"
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "a modules-only hooks.json passes"
-else
-  fail "a modules-only hooks.json passes (rc=$rc): $out"
-fi
+expect clean "a modules-only hooks.json passes"
 
-new_fixture f
+new_fixture
 stop_hook "$f" Stop '#!/usr/bin/env bash
 # shellcheck source=hook-utils.sh
 source "$(dirname "${BASH_SOURCE[0]}")/hook-utils.sh"
 # hoist-ok: the arm test is a library function with no inline form
 hook::demo_armed || exit 0
 exit 0'
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "a hoist-ok marker above the first early exit excuses the order"
-else
-  fail "a hoist-ok marker above the first early exit excuses the order (rc=$rc): $out"
-fi
+expect clean "a hoist-ok marker above the first early exit excuses the order"
 
-new_fixture f
+new_fixture
 stop_hook "$f" Stop '#!/usr/bin/env bash
 # shellcheck source=hook-utils.sh
 source "$(dirname "${BASH_SOURCE[0]}")/hook-utils.sh"
 hook::check_enabled "DEMO" # hoist-ok: not honored here
 exit 0'
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"calls hook::check_enabled below the source"* ]]; then
-  ok "hoist-ok does not excuse a kill switch left below the source"
-else
-  fail "hoist-ok does not excuse a kill switch left below the source (rc=$rc): $out"
-fi
+expect violation "hoist-ok does not excuse a kill switch left below the source" "calls hook::check_enabled below the source"
 
-new_fixture f
-stop_hook "$f" Stop "$EXIT_THEN_SOURCE"
+new_fixture
+guard "$f" demo "stop.sh" "$EXIT_THEN_SOURCE"
 jq -n '{hooks:{Stop:[{hooks:[{type:"command",command:"bash stop.sh a*"}]}]}}' \
   >"$f/plugins/demo/hooks/hooks.json"
 : >"$f/a-root.sh"
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "a glob token in a Stop command is not expanded (rule 2 walk)"
-else
-  fail "a glob token in a Stop command is not expanded (rule 2 walk) (rc=$rc): $out"
-fi
+expect clean "a glob token in a Stop command is not expanded (rule 2 walk)"
 
-new_fixture f
+new_fixture
 guard "$f" demo "alpha.sh" "$HOISTED"
 hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/alpha.sh a*'
 : >"$f/a-root.sh"
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "a glob token in a PreToolUse command is not expanded (rule 1 walk)"
-else
-  fail "a glob token in a PreToolUse command is not expanded (rule 1 walk) (rc=$rc): $out"
-fi
+expect clean "a glob token in a PreToolUse command is not expanded (rule 1 walk)"
 
-new_fixture f
+new_fixture
 stop_hook "$f" Stop "$NO_SWITCH"
-out="$(run_check "$f")"
-rc=$?
-if ((rc == 0)); then
-  ok "a Stop hook whose only exit is its last line passes"
-else
-  fail "a Stop hook whose only exit is its last line passes (rc=$rc): $out"
-fi
+expect clean "a Stop hook whose only exit is its last line passes"
 
-new_fixture f
+new_fixture
 mkdir -p "$f/plugins/empty/hooks"
 jq -n '{hooks:{}}' >"$f/plugins/empty/hooks/hooks.json"
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"refusing to report clean"* ]]; then
-  ok "finding no PreToolUse shell guard fails closed"
-else
-  fail "finding no PreToolUse shell guard fails closed (rc=$rc): $out"
-fi
+expect violation "finding no PreToolUse shell guard fails closed" "refusing to report clean"
 
-new_fixture f
+new_fixture
 guard "$f" demo "alpha.sh" "$HOISTED"
 hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/ghost.sh'
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"missing from the tree"* ]]; then
-  ok "a registered but missing guard is a violation"
-else
-  fail "a registered but missing guard is a violation (rc=$rc): $out"
-fi
+expect violation "a registered but missing guard is a violation" "missing from the tree"
 
-new_fixture f
-guard "$f" demo "demo-guard.sh" "$HOISTED"
-hooks_json "$f" demo '"${CLAUDE_PLUGIN_ROOT}"/hooks/demo-guard.sh'
+new_fixture
+demo_guard "$HOISTED"
 sed 's/CLAUDE_PLUGIN_OPTION_${1}_ENABLED/CLAUDE_PLUGIN_OPTION_${1}_ACTIVE/' "$f/lib/hook-output.sh" >"$f/lib/hook-output.sh.mutated" &&
   mv "$f/lib/hook-output.sh.mutated" "$f/lib/hook-output.sh"
-out="$(run_check "$f")"
-rc=$?
-if ((rc != 0)) && [[ "$out" == *"no longer reads"* ]]; then
-  ok "a changed hook::is_enabled trips the semantic pin"
-else
-  fail "a changed hook::is_enabled trips the semantic pin (rc=$rc): $out"
-fi
+expect violation "a changed hook::is_enabled trips the semantic pin" "no longer reads"
 
 test_harness::report

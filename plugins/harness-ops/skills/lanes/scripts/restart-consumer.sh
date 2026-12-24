@@ -13,6 +13,12 @@ set -uo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/harness-ops/lib/gh.sh
 . "${_sd%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/harness-ops/lib/plugin-data.sh
+. "${_sd%/*/*/*}/lib/plugin-data.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh
+. "$_sd/lib/cli-probe.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh
+. "$_sd/lib/lane-common.sh"
 # shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh
 . "$_sd/lib/restart-consumer-schedule.sh"
 unset _sd
@@ -21,15 +27,12 @@ jq() { command jq "$@" | tr -d '\r'; }
 
 ACTION="check"
 CONFIG=""
-REPO=""
 TARGET_REPO=""
-DATA_DIR_OVERRIDE=""
 LAUNCHER=""
 AGENTS_JSON_FILE=""
 TELEMETRY_JSON_FILE=""
 TELEMETRY_ISSUE=""
 APP_SLUG=""
-# Default effort pinned to low (calibrated in docs/conventions/effort-calibration.md).
 DEFAULT_EFFORT="low"
 EFFORT=""
 MODEL=""
@@ -48,11 +51,9 @@ CONSUMER_MARKER="harness-ops:restart-consumer"
 CONSUMER_LANE="restart-consumer"
 SENTINEL_PREFIX="<!-- harness-ops:lane-telemetry marker="
 TASK_NAME="HarnessOps Lane Restart Consumer"
-PERMISSION_PROMPTS_MIN_VERSION="2.1.259"
 TICK_PROBE_TIMEOUT_S="${LANES_PROBE_TIMEOUT_S:-20}"
 [[ "$TICK_PROBE_TIMEOUT_S" =~ ^[1-9][0-9]*$ ]] || TICK_PROBE_TIMEOUT_S=20
 
-err() { printf 'ERROR: %s\n' "$*" >&2; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
 info() { printf '%s\n' "$*"; }
 
@@ -96,12 +97,6 @@ Exit codes:
      unresolved, or the lock store is unusable
   5  at least one lane could not be evaluated or relaunched
 EOF
-}
-
-check_optarg() {
-  [[ -n "${2:-}" && "$2" != -* ]] && return 0
-  err "option '$1' requires a non-option argument"
-  return 1
 }
 
 check_uint() {
@@ -268,13 +263,6 @@ parse_args() {
   fi
 }
 
-require_jq() {
-  command -v jq >/dev/null 2>&1 || {
-    err "jq not found (required)"
-    exit 4
-  }
-}
-
 telemetry_fully_fixtured() {
   [[ -n "$TELEMETRY_JSON_FILE" ]] || return 1
   [[ "$ACTION" != "run" ]] || ((NO_TELEMETRY)) || ((DRY_RUN))
@@ -379,32 +367,6 @@ resolve_target_repo() {
   }
 }
 
-resolve_data_dir() {
-  local base="$DATA_DIR_OVERRIDE" seg="${CLAUDE_PLUGIN_DATA:-}"
-  if [[ -z "$base" ]]; then
-    seg="${seg%[/\\]}"
-    seg="${seg##*[/\\]}"
-    if [[ "$seg" == harness-ops || "$seg" == harness-ops-* ]]; then
-      base="$CLAUDE_PLUGIN_DATA"
-    else
-      base="$HOME/.claude/plugins/data/harness-ops"
-    fi
-  fi
-  printf '%s/lanes' "${base%/}"
-}
-
-REPO_MARKER_KEY=""
-repo_marker_key() {
-  if [[ -z "$REPO_MARKER_KEY" ]]; then
-    local top
-    top="$(git -C "$REPO" rev-parse --show-toplevel 2>/dev/null)" || top=""
-    [[ -n "$top" ]] || top="$REPO"
-    REPO_MARKER_KEY="$(printf '%s' "$top" | git -C "$REPO" hash-object --stdin 2>/dev/null)"
-    [[ -n "$REPO_MARKER_KEY" ]] || REPO_MARKER_KEY="unkeyed"
-  fi
-  printf '%s' "$REPO_MARKER_KEY"
-}
-
 ledger_relpath() { printf '%s/restart-consumer.jsonl' "$(repo_marker_key)"; }
 
 ledger_path() { printf '%s/%s' "$(resolve_data_dir)" "$(ledger_relpath)"; }
@@ -418,7 +380,6 @@ remove_lock_dir() {
   rmdir "$LOCK_DIR" 2>/dev/null || true
 }
 
-# shellcheck disable=SC2329  # invoked indirectly: acquire_lock installs it as the EXIT trap
 release_lock() {
   ((OWN_LOCK)) || return 0
   OWN_LOCK=0
@@ -476,6 +437,7 @@ take_lock_dir() {
 
 acquire_lock() {
   local now="$1" stamp pid parent boot_now
+  repo_marker_key >/dev/null
   LOCK_DIR="$(dirname "$(ledger_path)")/.restart-consumer-lock"
   parent="$(dirname "$LOCK_DIR")"
   if ! mkdir -p "$parent" 2>/dev/null && [[ ! -d "$parent" ]]; then
@@ -531,27 +493,7 @@ now_epoch() {
   if [[ -n "$NOW_EPOCH" ]]; then printf '%s' "$NOW_EPOCH"; else date -u +%s; fi
 }
 
-# RFC3339 UTC from an epoch without `date -d` / `date -r`, neither of which is
-# portable across GNU and BSD date (the repo's shell-portability lint bans both).
-iso_utc() {
-  awk -v e="$1" 'BEGIN {
-    days = int(e / 86400); rem = e % 86400
-    h = int(rem / 3600); m = int((rem % 3600) / 60); s = rem % 60
-    y = 1970
-    while (1) {
-      leap = ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)
-      yd = leap ? 366 : 365
-      if (days < yd) break
-      days -= yd; y++
-    }
-    leap = ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)
-    split("31 28 31 30 31 30 31 31 30 31 30 31", ml, " ")
-    if (leap) ml[2] = 29
-    mo = 1
-    while (days >= ml[mo]) { days -= ml[mo]; mo++ }
-    printf "%04d-%02d-%02dT%02d:%02d:%02dZ", y, mo, days + 1, h, m, s
-  }'
-}
+iso_utc() { jq -nr --argjson e "$((10#$1))" '$e | todate'; }
 
 sanitize() { printf '%s' "$1" | tr -d '\r\n|`' | cut -c1-200; }
 
@@ -687,8 +629,6 @@ ledger_decision() {
 
 ledger_writable() {
   local ledger dir
-  ((DRY_RUN)) && return 0
-  [[ "$ACTION" == "run" ]] || return 0
   ledger="$(ledger_path)"
   dir="$(dirname "$ledger")"
   mkdir -p "$dir" 2>/dev/null || [[ -d "$dir" ]] || return 1
@@ -728,6 +668,12 @@ fail_lane() {
   EXIT_STATUS="$2"
 }
 
+config_error() {
+  local lane="$1" detail="$2" now="$3"
+  record "$lane" "error" "$detail" null "$now"
+  fail_lane "config-error($lane)" 3
+}
+
 lane_selected() {
   ((${#TARGET_LANES[@]})) || return 0
   local t
@@ -746,22 +692,19 @@ process_lane() {
   repo="$(lane_telemetry_field "$idx" repo)"
   [[ -n "$repo" ]] || repo="$TARGET_REPO"
   if [[ -n "$repo" ]] && ! valid_repo_slug "$repo"; then
-    record "$lane" "error" "invalid telemetry repo in config: $(sanitize "$repo")" null "$now"
-    fail_lane "config-error($lane)" 3
+    config_error "$lane" "invalid telemetry repo in config: $(sanitize "$repo")" "$now"
     return 0
   fi
 
   issue="$(lane_telemetry_field "$idx" issue)"
   if [[ -n "$issue" && ! "$issue" =~ ^[0-9]+$ ]]; then
-    record "$lane" "error" "telemetry.issue is not a number: $(sanitize "$issue")" null "$now"
-    fail_lane "config-error($lane)" 3
+    config_error "$lane" "telemetry.issue is not a number: $(sanitize "$issue")" "$now"
     return 0
   fi
   if [[ -z "$issue" && -z "$TELEMETRY_JSON_FILE" ]]; then
     author="$(lane_telemetry_field "$idx" author)"
     if [[ -n "$author" && ! "$author" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then
-      record "$lane" "error" "telemetry.author is not a GitHub user login: $(sanitize "$author")" null "$now"
-      fail_lane "config-error($lane)" 3
+      config_error "$lane" "telemetry.author is not a GitHub user login: $(sanitize "$author")" "$now"
       return 0
     fi
     if ! issue="$(resolve_issue_by_marker "$repo" "$lane" "$author")"; then

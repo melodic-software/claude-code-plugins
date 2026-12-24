@@ -1,5 +1,3 @@
-"""Entry metadata, size accounting, child rollups, and scan stdout payloads."""
-
 from __future__ import annotations
 
 import os
@@ -77,23 +75,11 @@ def build_scan_complete_payload(inputs: ScanPayloadInputs) -> dict[str, Any]:
     return payload
 
 
-def scan_complete_payload(
-    inputs_or_target: ScanPayloadInputs | Path,
-    *args: Any,
-    **kwargs: Any,
-) -> dict[str, Any]:
-    """The ``scan-complete`` stdout payload both scan lanes emit."""
-    if isinstance(inputs_or_target, ScanPayloadInputs):
-        if args or kwargs:
-            raise TypeError("scan_complete_payload() received unexpected arguments")
-        return build_scan_complete_payload(inputs_or_target)
-    return build_scan_complete_payload(
-        ScanPayloadInputs(inputs_or_target, *args, **kwargs)
-    )
+def scan_complete_payload(*args: Any, **kwargs: Any) -> dict[str, Any]:
+    return build_scan_complete_payload(ScanPayloadInputs(*args, **kwargs))
 
 
 def scan_stdout_payload(payload: dict[str, Any], quiet: bool) -> dict[str, Any]:
-    """Shape a ``scan-complete`` payload for stdout at the requested verbosity."""
     if not quiet:
         return payload
     trimmed = {key: value for key, value in payload.items() if key != "children_rollup"}
@@ -125,7 +111,6 @@ def metadata(
     walked: bool = True,
     info: os.stat_result | None = None,
 ) -> dict[str, Any]:
-    """Per-entry facts for the snapshot, including what qualifies its byte count."""
     if info is None:
         info = path.lstat()
     attributes = int(getattr(info, "st_file_attributes", 0))
@@ -175,7 +160,6 @@ def entry_logical_file_bytes(entry: dict[str, Any]) -> int:
 
 
 def entry_reclaimable_local_bytes(entry: dict[str, Any]) -> int | None:
-    """Bytes deleting this one name is expected to return locally, if known."""
     if entry.get("kind") != "file" or entry.get("size_qualifiers"):
         return None
     size = entry.get("logical_size")
@@ -192,10 +176,7 @@ def reclaimable_local_bytes(entries: list[dict[str, Any]]) -> int:
 
 def entry_is_empty_directory(
     entry: dict[str, Any],
-    inventory: dict[str, dict[str, Any]]
-    | list[dict[str, Any]]
-    | set[str]
-    | None = None,
+    inventory: Iterable[str] = (),
     *,
     parents_with_children: set[str] | None = None,
     unknown_paths: set[str] | None = None,
@@ -214,18 +195,8 @@ def entry_is_empty_directory(
         return False
     if parents_with_children is not None:
         return relative not in parents_with_children
-    if inventory is None:
-        paths: Iterable[str] = ()
-    elif isinstance(inventory, (dict, set)):
-        paths = inventory
-    else:
-        paths = (
-            item["path"]
-            for item in inventory
-            if isinstance(item, dict) and isinstance(item.get("path"), str)
-        )
     prefix = relative + "/"
-    return not any(path.startswith(prefix) for path in paths)
+    return not any(path.startswith(prefix) for path in inventory)
 
 
 def child_rollup_name(relative: str) -> str:
@@ -257,7 +228,6 @@ def children_rollup(
     unknown_paths: Iterable[str] = (),
     unwalked_reasons: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """One row per immediate child of the target: bytes, count, newest mtime, coverage."""
     totals: dict[str, dict[str, Any]] = {}
     for entry in entries:
         accumulate_child_rollup(totals, entry)
@@ -294,7 +264,6 @@ def child_rollup_rows(
     unknown_paths: Iterable[str] = (),
     unwalked_reasons: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """The per-child rows ``children_rollup`` documents, from accumulated totals."""
     reasons = unwalked_reasons or {}
     gaps: dict[str, set[str]] = {}
     for path in unknown_paths:

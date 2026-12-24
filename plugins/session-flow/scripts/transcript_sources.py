@@ -1,67 +1,6 @@
 # GENERATED from lib/transcript_sources.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-"""Transcript sources: one Claude Code configuration directory on one host and platform.
-
-Public interface:
-
-- `SourceEntry(name, host, platform, config_dir, via=None)`: `platform` is one of `PLATFORMS`;
-  `via` is the argv prefix that reaches the host, its last argument taking one shell command
-  string (`("ssh", "host-a")`), or None for this host.
-- `resolve(text, env, *, file="<stdin>", platform=None) -> Sources` is the sources named by the
-  sources file `text`, or with `text` None the one local source `DEFAULT_NAME` at
-  `CLAUDE_CONFIG_DIR`, else `~/.claude`, from `env`; `platform` defaults to `local_platform()`.
-  A local source's `config_dir` starting with `~` is expanded to `env`'s home directory here, so
-  no caller expands it; a remote one is kept as written, for its own host. A file that cannot be
-  used raises `SourcesError`, whose message starts with `file`.
-- `load(path, env=os.environ, *, platform=None) -> Sources` reads the file at `path` (the
-  `transcript_sources_file` option), a leading `~` expanded to the home directory. An unset or
-  empty path is the default with no warning; a missing file is the default with one warning in
-  `Sources.warnings`, which the caller prints to stderr.
-- `load_reported(path, *, stream=sys.stderr) -> Sources | None` is `load` once per run for a
-  reader that goes on without the file: its warnings are printed to `stream`, and a malformed
-  file is None.
-- `first_local_config_dir(sources, env=os.environ) -> Path` is the configuration directory a
-  one-root reader reads: the first local source's, else the local default.
-- `retry_argv(script, argv, *, interpreter="python3") -> list[str]` is the command that runs
-  `script` again with `argv`, verbatim.
-- `Sources`: `all()`, `local()` (the entries with no via), `by_host()`, `limits_for(host)`, and
-  `origin` (`file` or `default`).
-- `HostLimits`: the per-host limits, one field each, whose metadata holds the field's meaning
-  (`doc`) and the range a sources file may set (`rule`, a `LimitRule`); `LIMIT_RULES` is read
-  from those fields. The file's `defaults` overrides the built-in values and `hosts.<host>`
-  overrides those; a layer that sets one memory key clears the other.
-
-Diagnostics and report headers, for every transcript-mining skill:
-
-- `Gap(source, kind, detail, holder_pid=None, retry_argv=())` is one missed collection; a
-  diagnostics record holds each as a dict of these fields.
-- `write_diagnostics(diagnostics_dir, record, started, retention_days, *, now=None) -> Path`
-  writes one `DIAGNOSTICS_SCHEMA` record to `<run-date>-<run-id>.json` in `diagnostics_dir`
-  (`<store>/DIAGNOSTICS_DIR`) and deletes records there older than `retention_days` (0 keeps
-  every one) and staging files a crashed write left; `read_diagnostics(diagnostics_dir)` yields
-  `(path, record)` for each readable record, in name order.
-- `lookup_gaps(sources, retry_argv) -> list[Gap]` is an `unreadable` gap for each local source
-  whose `projects` directory exists but cannot be listed, retried by `retry_argv`, the same
-  invocation verbatim. A source with no `projects` directory has nothing to read and no gap.
-- `write_lookup(diagnostics_dir, gaps, *, retention_days=LOOKUP_RETENTION_DAYS, now=None)` writes
-  those gaps as one `kind: lookup` record through `write_diagnostics`; a clean lookup writes
-  nothing. A caller with no retention of its own keeps `LOOKUP_RETENTION_DAYS`, the session
-  store's default retention.
-- `lookup_report(sources_file, retry_argv, diagnostics_dir=None, *, stream=sys.stderr)
-  -> LookupReport(sources, gaps, header)` is a one-host reader's whole report header: it loads
-  the sources once, prints their warnings to `stream`, takes the lookup gaps, writes them when
-  `diagnostics_dir` is given, and renders them; a malformed file raises `SourcesError`.
-- `run_status(diagnostics_dir, names=None, *, now=None) -> RunStatus(path, gaps, stale)` reads a
-  store's `ingest` diagnostics records: `path` the latest, `gaps` each source's gaps from the
-  latest record that read it, `stale` each source (of `names`, else every one read) with no read
-  free of gaps within half its `cleanupPeriodDays` (`STALE_FRACTION`), or none at all. A
-  timestamp with no zone is UTC.
-- `store_header(store_dir, sources, *, now=None) -> list[str]` is the header of a report read
-  from a store: `run_status` over its diagnostics, judging `sources` (None: every source read).
-- `report_header(diagnostics, gaps, stale) -> list[str]` renders one `Gap:` line per gap (a `Gap`
-  or its dict) with its retry command, one `Stale:` line per stale source, and the diagnostics
-  record's path; no lines when there is neither gap nor stale source. `report_header_md(lines)`
-  is those lines as markdown list items and a blank line, or nothing.
+"""Print or check the transcript sources that a sources file names.
 
 The sources file, schema `transcript-sources/v1`:
 
@@ -74,18 +13,9 @@ The sources file, schema `transcript-sources/v1`:
                  {"name": "host-b-wsl", "host": "host-b", "platform": "wsl", "config_dir": "/srv/b/.claude",
                   "via": ["ssh", "host-b"]}]}
 
-Unknown keys are refused. A source name is a store directory name, so it is letters, digits, `.`,
-`_` and `-`, unique, and not one of `RESERVED_NAMES` (the store's own directories). A `windows`
-source is read from WSL, so it needs a `wsl` source with the same host and via.
-
-CLI, exit 0 or 2 with the reason on stderr:
-
-    transcript_sources.py check FILE|-                   validate a file, or stdin as `<stdin>`
-    transcript_sources.py local-config-dir [--sources-file F]
-                                                         print each local source's configuration
-                                                         directory, one per line, in file order
-
-Callers put this directory on `sys.path` and `import transcript_sources`. Stdlib only; Python 3.10+.
+Unknown keys are refused. A source name is letters, digits, `.`, `_` and `-`, unique, and not
+`diagnostics`. A `windows` source is read from WSL, so it needs a `wsl` source with the same host
+and via. `hosts.<host>` overrides `defaults`, which overrides the built-in limits.
 """
 
 from __future__ import annotations
@@ -148,8 +78,6 @@ MISSING_WARNING = "transcript_sources: sources file {path} not found; reading on
 
 
 class SourcesError(ValueError):
-    """A sources file that cannot be used; the message starts with the file it names."""
-
     def __init__(self, file: str, reason: str) -> None:
         super().__init__(f"{file}: {reason}")
         self.file = file
@@ -275,7 +203,6 @@ def local_platform() -> Platform:
 
 
 def _expanded(path: str, env: Mapping[str, str]) -> str:
-    """`path` with a leading `~` or `~/` replaced by `env`'s home directory."""
     return str(expand_home(path, env=env))
 
 
@@ -283,13 +210,17 @@ def local_config_dir(env: Mapping[str, str]) -> str:
     return str(resolve_claude_config_dir(env=env))
 
 
+def _print_warnings(sources: Sources, stream=None) -> None:
+    for warning in sources.warnings:
+        print(warning, file=sys.stderr if stream is None else stream)
+
+
 def load_reported(path: str | None, *, stream=None) -> Sources | None:
     try:
         sources = load(path)
     except SourcesError:
         return None
-    for warning in sources.warnings:
-        print(warning, file=sys.stderr if stream is None else stream)
+    _print_warnings(sources, stream)
     return sources
 
 
@@ -613,8 +544,7 @@ def lookup_report(
     stream=None,
 ) -> LookupReport:
     sources = load(sources_file)
-    for warning in sources.warnings:
-        print(warning, file=sys.stderr if stream is None else stream)
+    _print_warnings(sources, stream)
     gaps = lookup_gaps(sources, retry_argv)
     path = write_lookup(diagnostics_dir, gaps) if diagnostics_dir else None
     return LookupReport(sources, gaps, report_header(path, gaps, []))
@@ -710,7 +640,11 @@ def report_header_md(lines: Sequence[str]) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="transcript_sources.py")
+    parser = argparse.ArgumentParser(
+        prog="transcript_sources.py",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser(
         "check", help="validate a sources file, or stdin with -; exit 0 valid, 2 not"
@@ -736,8 +670,7 @@ def main(argv: list[str] | None = None) -> int:
     except SourcesError as error:
         print(f"transcript_sources: {error}", file=sys.stderr)
         return 2
-    for warning in sources.warnings:
-        print(warning, file=sys.stderr)
+    _print_warnings(sources)
     for entry in sources.local():
         print(entry.config_dir)
     return 0

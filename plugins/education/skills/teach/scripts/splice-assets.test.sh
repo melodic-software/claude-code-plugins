@@ -16,12 +16,6 @@ ERR=""
 
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3, actual: $2" ;;
-  esac
-}
 assert_same_file() {
   if cmp -s "$2" "$3"; then pass "$1"; else fail "$1" "files differ: $2 vs $3"; fi
 }
@@ -222,9 +216,7 @@ printf '#!/bin/sh\nexit 3\n' >"$STUB_BIN/awk"
 chmod +x "$STUB_BIN/awk"
 
 C4C_LS_BEFORE="$(dir_listing "$C4C/concept")"
-RC=0
-OUT=$(PATH="$STUB_BIN:$PATH" bash "$SCRIPT" "$L4C" "$C4C/assets" 2>"$ERRFILE") || RC=$?
-ERR=$(<"$ERRFILE")
+PATH="$STUB_BIN:$PATH" run_script "$L4C" "$C4C/assets"
 C4C_LS_AFTER="$(dir_listing "$C4C/concept")"
 assert_exit "failed build: exit 1" 1 "$RC"
 assert_contains "failed build: stderr names the build step" "$ERR" "awk"

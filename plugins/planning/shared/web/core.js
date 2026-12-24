@@ -72,8 +72,7 @@
     return opts.includes(target) ? "o:" + optOut(target) : "p:" + target;
   }
   const qOf = (qs, id) => qs.find(q => q.id === id);
-  const contractPick = f => ("option" in f ? { option: f.option ? optOut(f.option) : "" } : "options" in f ? { options: f.options.map(optOut) }
-    : "order" in f ? { order: f.order.map(optOut) } : f);
+  const contractPick = f => ("option" in f ? { option: f.option ? optOut(f.option) : "" } : f);
   const isOther = c => c.pick === OTHER || (c.picks || []).includes(OTHER) || (c.order || []).includes(OTHER);
 
   const TOKEN = /<@([A-Za-z0-9_-]{1,32})>/g;
@@ -96,7 +95,7 @@
       return [...by.values()].sort((a, b) => b[0].length - a[0].length);
     };
     MENTIONS = { live: labels(live.map(p => p.pid)), all: labels([...Object.keys(people), ...Object.keys(s.mentions || {})]), label };
-    const plain = t => (typeof t === "string" && t.includes("<@") ? t.replace(TOKEN, (_, p) => "@" + label(p)) : t);
+    const { plain } = Core;
     const view = {
       ...structuredClone(DEFAULTS),
       rev: s.rev, title: s.title || "", goal: s.goal || "", intro: s.intro || "", repo: s.repo || "", commit: s.commit || "", ended: !!s.ended, serverTime: s.serverTime,
@@ -115,24 +114,23 @@
     const proposals = s.proposals || [];
     const reqText = new Map([...(s.requests || []), ...(s.myRequests || [])].map(r => [r.id, r]));
     view.questions = (s.questions || []).map(q => {
-      const f = q.format || { kind: "text" }, nr = q.needsReview || [], last = nr.at(-1);
+      const { format, needsReview, ...rest } = q;
+      const f = format || { kind: "text" }, nr = needsReview || [], last = nr.at(-1);
       const flag = last?.why?.kind === "possibly-reopened" ? nr.findLast(x => x.because === last.because && x.why?.kind !== "possibly-reopened") || last : last;
-      const { format: _, ...rest } = q, out = { ...rest, text: plain(q.text), purpose: q.purpose || "decide" };
-      if (f.kind === "choice") { out.format = "choice"; out.options = f.options; }
+      const out = { ...rest, text: plain(q.text), purpose: q.purpose || "decide" };
+      if (["choice", "multi", "rank"].includes(f.kind)) { out.format = f.kind; out.options = f.options; }
       else if (f.kind === "prototype") {
         out.format = "choice"; out.options = f.variants.map(v => ({ id: v.id, label: v.label })); out.variants = f.variants;
         if (f.lookAt) out.lookAt = f.lookAt;
       }
       else if (f.kind === "confirm") { out.format = "confirm"; out.image = f.image; out.rect = f.rect; out.options = [{ id: "opt-yes", label: "Yes" }, { id: "opt-no", label: "No" }]; }
-      else if (f.kind === "multi" || f.kind === "rank") { out.format = f.kind; out.options = f.options.map(o => ({ ...o, id: optIn(o.id) })); }
       else if (f.kind === "scale") {
         out.format = "scale"; out.min = f.min; out.max = f.max; out.labels = f.labels || {};
         out.options = Array.from({ length: f.max - f.min + 1 }, (_, i) => ({ id: String(f.min + i), label: String(f.min + i) }));
       }
       if (q.context) out.context = plain(q.context);
       out.formatKind = f.kind;
-      out.needsReview = flag ? { because: flag.because, ts: flag.at, why: flag.why?.kind, ...(flag.why?.suggestion ? { suggestion: flag.why.suggestion } : {}) } : null;
-      if (!flag) delete out.needsReview;
+      if (flag) out.needsReview = { because: flag.because, ts: flag.at, why: flag.why?.kind, ...(flag.why?.suggestion ? { suggestion: flag.why.suggestion } : {}) };
       if (q.origin?.kind === "proposal") { const p = proposals.find(x => x.id === q.origin.proposal); out.proposal = q.origin.proposal; if (p) out.from = nameOf(p.pid); }
       if (q.origin?.kind === "host") { out.proposal = q.origin.proposal; out.addedBy = nameOf(q.origin.by); out.byHost = q.origin.by === "host"; }
       return out;
@@ -169,20 +167,19 @@
         const d = details[qid]?.[c.ref], info = d?.deviceInfo;
         return { ...base, name: nameOf(c.pid), text: plain(c.text || ""), ts: c.at, cites: c.cites || [], device: c.device,
           ...attOf(c),
-          ...(c.pick ? { pick: optIn(c.pick) } : {}), ...(c.picks ? { picks: c.picks.map(optIn) } : {}), ...("value" in c ? { value: c.value } : {}),
-          ...(c.order ? { order: c.order.map(optIn) } : {}), ...(isOther(c) ? { other: true } : {}),
+          ...(c.pick ? { pick: optIn(c.pick) } : {}), ...(c.picks ? { picks: c.picks } : {}), ...("value" in c ? { value: c.value } : {}),
+          ...(c.order ? { order: c.order } : {}), ...(isOther(c) ? { other: true } : {}),
           ...(c.editedAfterVotes ? { editedAfter: c.editedAfterVotes } : {}), ...(c.late ? { late: c.late } : {}),
           ...(c.hidden ? { hidden: { ts: c.hidden.at, reason: c.hidden.reason || "" } } : {}), ...(c.edited ? { hostEdited: { ts: c.edited.at } } : {}),
           ...(c.versions ? { versions: c.versions } : {}),
           ...(d ? { ctx: { view: d.view, ...(info ? { device: info.kind, browser: info.browser, vw: info.screen?.w, vh: info.screen?.h } : {}) } } : {}) };
       });
     }
-    const authorCid = (qid, ref) => (ref ? cidOf(ref) : "");
     for (const [qid, lk] of Object.entries(s.locks || {})) {
       const src = lk.source || {}, sug = src.kind === "suggestion" ? (s.suggestions?.[qid] || []).find(x => x.id === src.suggestion) : null;
       const ref = src.kind === "card" ? src.card : src.kind === "edited" && /^[pco]:/.test(src.from || "") ? src.from : sug ? "p:" + sug.pid : "";
       const kind = ref.split(":")[0];
-      view.locks[qid] = { text: plain(src.text || ""), answerCid: authorCid(qid, ref), by: nameOf(lk.by), ts: lk.at, edited: src.kind === "edited", hostEdited: !!src.editedBy, ...attOf(src),
+      view.locks[qid] = { text: plain(src.text || ""), answerCid: ref ? cidOf(ref) : "", by: nameOf(lk.by), ts: lk.at, edited: src.kind === "edited", hostEdited: !!src.editedBy, ...attOf(src),
         name: kind === "c" ? "Claude" : kind === "o" ? "Option" : kind === "p" ? nameOf(ref.split(":")[1]) : "", poll: src.kind === "poll" };
     }
     for (const [qid, lst] of Object.entries(s.suggestions || {})) {
@@ -332,38 +329,27 @@
   const afterTyping = p => p.then(r => { typingUntil = 0; return r; });
   const shareBase = () => (Core.state.shareUrl || location.origin).replace(/\/$/, "");
   const Core = {
-    /** A request about the whole session has no question: the page files it, and finds its results, under this key. */
     GENERAL: "session",
     me: { cid: secret ? get("pid") || "" : ownerToken ? "host" : "", name: get("name") || "", isOwner: !!ownerToken, isLeader: false, isTrusted: false },
     state: structuredClone(DEFAULTS),
     live: false,
     errorText,
-    /** The time since ts (server seconds): "5 min", "2 h", "3 d", or "" under a minute. */
     span(ts) {
       const s = Math.max(0, Math.round((Core.state.serverTime || Date.now() / 1000) - ts));
       return s < 60 ? "" : s < 3600 ? `${Math.floor(s / 60)} min` : s < 86400 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 86400)} d`;
     },
-    /** When ts was, as the page writes it everywhere: "just now", "5 min ago". */
     since(ts) { const d = Core.span(ts); return d ? `${d} ago` : "just now"; },
 
-    /** fn(state, Core) runs after every poll and every local change. Returns an unsubscribe function. */
     subscribe(fn) { listeners.add(fn); fn(Core.state, Core); return () => listeners.delete(fn); },
-    /** fn() runs just before the page reloads itself for a new version: save unsent text. */
     onReload(fn) { reloadHooks.add(fn); return () => reloadHooks.delete(fn); },
 
     COLORS,
-    /** The color id a person chose or was given, else one picked from their id. */
     colorIdOf: id => (COLORS.includes(Core.state.people?.[id]?.color) ? Core.state.people[id].color : COLORS[hash(id || "") % COLORS.length]),
     colorFor: id => `var(--pc-${Core.colorIdOf(id)})`,
-    /** Up to two initials, letters and digits only: "Kyle (Admin)" is KA. */
     initials: initialsOf,
-    /** Text with each <@pid> as "@Name", the way this page shows that person. */
     plain: t => (typeof t === "string" ? t.replace(TOKEN, (_, p) => "@" + MENTIONS.label(p)) : t),
-    /** How "@Name" reads for this person on this page: what the mention picker inserts and tokenize maps back. */
     mentionLabel: pid => MENTIONS.label(pid),
-    /** [[label, pid]] of everyone a mention can name here, longest first; pid "" where two people read alike. */
     mentionLabels: () => MENTIONS.all,
-    /** Written text with each "@Name" of someone here (one person reads that way) as <@pid>, as the server stores it. */
     tokenize: t => {
       const re = typeof t === "string" && t.includes("@") ? labelRe(MENTIONS.live.filter(([, p]) => p)) : null;
       if (!re) return t;
@@ -372,7 +358,6 @@
     },
     labelRe,
     el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; },
-    /** Round avatar element for a person (cid + name): their profile picture over the initials on their color. */
     avatar(personCid, name, size = 28) {
       const a = Core.el("span", "core-avatar", Core.initials(name));
       a.style.setProperty("--av", Core.colorFor(personCid));
@@ -383,16 +368,12 @@
       Core.paintAvatar(a);
       return a;
     },
-    /** The upload id of the profile picture the page shows for a person, else "" for initials: none while names are
-     *  hidden; my own once it arrived (before the owner approves it); anyone else's once the server lists it. */
     avatarOf(id) {
       const s = Core.state;
       if (!id || !s.settings?.showNames) return "";
       if (id === Core.me?.cid) return (s.myUploads || []).find(u => u.avatar && u.status === "done")?.id || "";
       return s.people?.[id]?.avatar || "";
     },
-    /** Bring one avatar element's picture in line with avatarOf: each picture is read once, and the initials show
-     *  until it arrives or when it cannot be read. */
     paintAvatar(a) {
       const id = Core.avatarOf(a.dataset.who), img = a.querySelector(":scope > img.core-avatar-img");
       if (a.dataset.avatar === id && !!img === !!id) return;
@@ -414,56 +395,36 @@
     },
 
     answersFor: qid => Core.state.answers[qid] || [],
-    /** My own answer record on qid: on a question asked once per device, this device's record only, so every read of
-     *  my pick, text, cites and attachments is about the answer this device sends. */
     myRecord: qid => { const d = scopeOf(qid).device; return Core.answersFor(qid).find(a => ownRecord(a) && (!d || a.device === d)); },
     myAnswer: qid => Core.myRecord(qid)?.text || "",
-    /** Follow-up 47: on a question asked once per device, the device kinds I answered from other than this one. */
     myOtherDevices: qid => { const d = scopeOf(qid).device; return d ? [...new Set(Core.answersFor(qid).filter(a => ownRecord(a) && a.device && a.device !== d).map(a => a.device))] : []; },
     thisDevice: () => deviceKind(),
-    /** People here right now other than me, optionally on one question. */
     others: qid => Core.state.presence.filter(p => p.cid !== Core.me.cid && (qid == null || p.q === qid)),
     owner: () => Core.state.presence.find(p => p.owner),
 
-    /** Tell everyone which question I am on. Call when a question gains focus or is shown. */
     setFocus(qid) { focusQ = qid || ""; beat(); },
-    /** Call on every keystroke in an answer or idea field. */
     setTyping() { const was = Date.now() < typingUntil; typingUntil = Date.now() + 3000; if (!was) beat(); },
     setChatTyping() { const was = Date.now() < chatTypingUntil; chatTypingUntil = Date.now() + 3000; if (!was) beat(); },
 
     canModerate: () => Core.me.isOwner || Core.me.isLeader,
     lockOf: qid => Core.state.locks[qid] || null,
     suggestionsFor: qid => Core.state.suggestions[qid] || [],
-    /** A prototype variant's views as this viewer's state holds them: {shots: [pictures], snapshot: html file or "",
-     *  live: {id, path} or null}. A variant with one picture or html file and nothing else is written as `asset` (the
-     *  shape earlier builds read), taken here by its file's kind. */
     viewsOf: v => (v?.asset ? (/\.html$/.test(v.asset) ? { shots: [], snapshot: v.asset, live: null } : { shots: [v.asset], snapshot: "", live: null })
       : { shots: v?.shots || [], snapshot: v?.snapshot || "", live: v?.live || null }),
-    /** The live entry a variant's live link names, as this viewer's state holds it, or null. */
     liveOf: v => (v?.live ? Core.state.lives.find(e => e.id === v.live.id) || null : null),
-    /** The address a running live entry's link opens: its https origin and the variant's path, or "" for any other
-     *  entry or a path that would leave that origin (the server refuses such paths; this keeps the page from trusting
-     *  that). */
     liveLink(v) {
       const e = Core.liveOf(v);
       if (!e?.url || e.status.kind !== "running" || !/^https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/.test(e.url)) return "";
       try { const u = new URL(v.live.path, e.url); return u.origin === e.url && !u.hash && !u.pathname.startsWith("//") ? u.href : ""; } catch { return ""; }
     },
-    /** Owner: start a pending live prototype (`attest` for a server on a port), or end one. */
     approveLive: (id, attest) => act("/api/live/approve", { id, ...(attest ? { attest: true } : {}) }),
     stopLive: id => act("/api/live/stop", { id }),
-    /** Which of a prototype variant's views the session switched off (prototypeTiers), in order: "screenshot" for its
-     *  pictures, "snapshot" for its html file, "live" for its live link; ["off"] when this viewer's state holds none of
-     *  them (a guest's with them off); [] while every view shows. */
     viewsOff(v) {
       const { shots, snapshot, live } = Core.viewsOf(v), on = Core.state.settings.prototypeTiers;
       if (!shots.length && !snapshot && !live) return ["off"];
       return [...(shots.length && !on.includes("screenshot") ? ["screenshot"] : []), ...(snapshot && !on.includes("snapshot") ? ["snapshot"] : []),
         ...(live && !on.includes("live") ? ["live"] : [])];
     },
-    /** One prototype variant's versions, oldest first, along the `previous` links between prototype questions:
-     *  [{qid, variant, label, views, round, n, current}] (views as viewsOf), `current` on the newest. Empty for a variant
-     *  not in the session. */
     versionsOf(qid, vid) {
       const at = new Map(), next = new Map(), key = (q, v) => `${q}/${v}`;
       for (const q of Core.state.questions) for (const v of q.formatKind === "prototype" ? q.variants || [] : []) {
@@ -479,21 +440,13 @@
       return line.map((k, i) => { const { previous: _, ...x } = at.get(k); return { ...x, n: i + 1, current: i === line.length - 1 }; });
     },
 
-    /** My one answer to a question, citing results; empty text clears it. Carries the view and device it was made on. */
-    /** extra.attachments (C44), when given, replaces the upload ids the answer carries; left out, it keeps them. */
     answerCiting: (qid, text, cites, extra) => afterTyping(act("/api/answer", { qid, text, cites, ...(extra?.attachments ? { attachments: extra.attachments } : {}), ...where(), ...scopeOf(qid) })),
-    /** Choice, confirm, prototype or poll question: pick an option ("" clears it), with an optional comment.
-     *  Picking "other" (Something else…) needs opts.other, the person's own option, which takes the comment's place. */
     pick: (qid, option, comment, opts) => Core.pickWith(qid, { option: option || "" }, { comment, other: opts?.other }),
-    /** Any format's pick: fields is {option}, {options: [...]} (multi), {value} (scale) or {order: [...]} (rank); an
-     *  empty list or a null value clears it. `other` is the person's own option when the pick holds "other".
-     *  `attachments`, when given, replaces the upload ids the pick carries (C44); left out, it keeps them. */
     pickWith: (qid, fields, { comment, other, attachments } = {}) => {
       const body = { qid, ...contractPick(fields), ...(other != null ? { other } : { comment: comment || "" }), ...(attachments ? { attachments } : {}), ...where(), ...scopeOf(qid) };
       return afterTyping(act("/api/pick", body, { key: "pick:" + qid, patch: (s, pid) => patchPick(s, pid, qid, body) }));
     },
     idea: (text, extra) => afterTyping(act("/api/propose", { text, ...withAtt(extra) })),
-    /** A vote on an answer card (its ref, or the page's id) or on a suggestion of that question. */
     vote: (qid, target, on) => {
       if ((Core.state.suggestions[qid] || []).some(s => s.id === target)) {
         return act("/api/vote", { qid, suggestion: target, on }, { key: "svote:" + qid, patch: (s, pid) => {
@@ -506,8 +459,6 @@
       const card = refOf(qid, target), multi = qOf(Core.state.questions, qid)?.format === "multi";
       return act("/api/vote", { qid, card, on }, { key: multi ? `vote:${qid}:${card}` : "vote:" + qid, patch: (s, pid) => patchVote(s, pid, qid, card, on) });
     },
-    /** Gather questions: turn one of thumbs, down, heart or idea on or off on an answer. I may hold several at once,
-     *  but thumbs and down exclude each other: turning one on turns the other off (as the server does). */
     react: (qid, target, reaction, on = true) => {
       const card = refOf(qid, target);
       return act("/api/react", { qid, card, reaction, on }, { key: `react:${qid}:${card}:${reaction}`, patch: s => {
@@ -524,7 +475,6 @@
     },
     REACTIONS: [["thumbs", "👍", "Agree"], ["down", "👎", "Disagree"], ["heart", "❤\ufe0f", "Love it"], ["idea", "💡", "Sparks an idea"]],
     myReactions: (qid, ref) => Core.state.myReactions?.[qid]?.[ref] || [],
-    /** Decide questions: why I disagree with one answer (1..200 characters; a new reason replaces mine); on=false takes it back. */
     disagree: (qid, target, reason, on = true) => {
       const card = refOf(qid, target);
       return act("/api/disagree", { qid, card, on, ...(on ? { reason } : {}) }, { key: `disagree:${qid}:${card}`, patch: (s, pid) => {
@@ -535,17 +485,12 @@
       } });
     },
     disagreementsOn: (qid, ref) => (Core.state.disagreements[qid] || []).filter(d => d.card === ref),
-    /** Pass on a question, any purpose: no view to give. The reason is optional (0..200), required when it is asked of me;
-     *  on=false takes it back. */
     pass: (qid, reason, on = true) => act("/api/pass", { qid, on, ...(on && reason ? { reason } : {}) }, { key: "pass:" + qid, patch: s => {
       s.me.passes ||= {};
       if (on) s.me.passes[qid] = { ...(reason ? { reason } : {}), ts: s.serverTime }; else delete s.me.passes[qid];
     } }),
     myPass: qid => Core.state.me?.passes?.[qid] || null,
-    /** The people a question is asked of (its `for`), as pids; empty asks everyone. */
     askedOf: qid => qOf(Core.state.questions, qid)?.for || [],
-    /** The server's one rule for taking part (session.py _took_part): my own answer, a vote, a back, any reaction, a
-     *  Disagree or a Pass. On a question asked of me only my answer, a vote or a Pass counts. */
     tookPart: qid => {
       const me = Core.state.me, pid = Core.me.cid;
       if (!me || !pid) return false;
@@ -556,7 +501,6 @@
       if (Core.askedOf(qid).includes(pid)) return false;
       return Object.keys(me.reactions?.[qid] || {}).length > 0 || (Core.state.disagreements[qid] || []).some(d => d.cid === pid);
     },
-    /** Who owns the answer: the owner sets the people a question is asked of ([] asks everyone). */
     setFor: (qid, pids) => act("/api/question/for", { qid, for: pids }),
     goWith: (qid, target) => act("/api/go-with", { qid, card: refOf(qid, target) }),
     lock: (qid, target) => act("/api/lock", { qid, ...(target ? { card: refOf(qid, target) } : {}) }).catch(e => {
@@ -567,7 +511,6 @@
     useSuggestion: (qid, id) => act("/api/suggestion/act", { qid, id, action: "use" }),
     dismissSuggestion: (qid, id) => act("/api/suggestion/act", { qid, id, action: "dismiss" }),
     lockEdit: (qid, text, from) => act("/api/lock/edit", { qid, text, ...(from ? { from } : {}) }),
-    /** My message shows at once; the server's copy (a message of mine with this text it did not hold before) replaces it. */
     chat: (text, replyTo, extra) => {
       const before = new Set((withChat(snap)?.chat || []).map(m => m.id)), id = `sending-${++sends}`, body = { text, ...(replyTo ? { replyTo } : {}), ...withAtt(extra) };
       return act("/api/chat", body, { key: "chat:" + id, patch: (s, pid) => {
@@ -578,14 +521,12 @@
         chat.push({ id, pid, text, at: s.serverTime, ...(to ? { replyTo: { id: to.id, pid: to.pid, excerpt: to.text } } : {}), ...withAtt(extra) });
       } }).then(r => { chatTypingUntil = 0; return r; });
     },
-    /** Inbox items I opened, by key: each reads at the status in `saw` (what the page showed), else at its status now. */
     readInbox: (keys, saw) => act("/api/inbox/read", { keys, ...(saw ? { saw } : {}) }, { key: "inbox:" + keys.join(","),
       patch: s => { for (const i of s.inbox || []) if (keys.includes(i.key) && (!saw || saw[i.key] === i.status)) i.unread = false; } }),
     readNotifications: ids => act("/api/notifications/read", ids === "all" ? { all: true } : { ids }),
     addReference: (qid, reference) => act("/api/question/reference", { qid, reference }),
     removeReference: (qid, index) => act("/api/question/reference", { qid, remove: index }),
     forward: id => act("/api/chat/propose", { id }, { ok: j => patchKept(id, m => { m.proposed = j.proposal; }) }),
-    /** The Discussion under a question: add, edit or delete my comment, the owner's Hide, an emoji, and having read it up to `at`. */
     comment: (qid, text, extra) => act("/api/discussion", { qid, text, ...withAtt(extra) }),
     editComment: (qid, id, text) => act("/api/discussion/edit", { qid, id, text }),
     deleteComment: (qid, id) => act("/api/discussion/delete", { qid, id }, { key: "disc-del:" + id, patch: s => {
@@ -594,60 +535,34 @@
     hideComment: (qid, id, on) => act("/api/discussion/hide", { qid, id, on }),
     reactComment: (qid, id, emoji, on) => act("/api/discussion/react", { qid, id, emoji, on }, { key: `discreact:${id}:${emoji}`, patch: (s, pid) => {
       const c = (s.discussions?.[qid] || []).find(x => x.id === id);
-      if (!c) return;
-      c.reactions ||= {};
-      const pids = without(c.reactions[emoji], pid);
-      if (on) pids.push(pid);
-      if (pids.length) c.reactions[emoji] = pids; else delete c.reactions[emoji];
+      if (c) toggleEmoji(c, emoji, pid, on);
     } }),
     readDiscussion: (qid, at) => act("/api/discussion/read", { qid, at }, { key: "discread:" + qid, patch: s => {
       if (s.me) s.me.discussionSeen = { ...s.me.discussionSeen, [qid]: Math.max(at, s.me.discussionSeen?.[qid] || 0) };
     } }),
-    /** One of my emoji on a chat message, on or off (the server takes only its fixed set). */
-    chatReact: (id, emoji, on) => {
-      const react = (m, pid) => {
-        m.reactions ||= {};
-        const r = m.reactions, pids = without(r[emoji], pid);
-        if (on) pids.push(pid);
-        if (pids.length) r[emoji] = pids; else delete r[emoji];
-        if (!Object.keys(r).length) delete m.reactions;
-      };
-      return act("/api/chat/react", { id, emoji, on }, { key: `chatreact:${id}:${emoji}`, patch: (s, pid) => {
-        const m = (s.chat || []).find(x => x.id === id);
-        if (m) react(m, pid);
-      }, ok: () => patchKept(id, m => react(m, Core.me.cid)) });
-    },
-    /** Owner: hide an answer from everyone else and the digest (reversible), or replace its text. */
+    chatReact: (id, emoji, on) => act("/api/chat/react", { id, emoji, on }, { key: `chatreact:${id}:${emoji}`, patch: (s, pid) => {
+      const m = (s.chat || []).find(x => x.id === id);
+      if (m) toggleEmoji(m, emoji, pid, on);
+    }, ok: () => patchKept(id, m => toggleEmoji(m, emoji, Core.me.cid, on)) }),
     hideCard: (qid, target, on, reason) => act("/api/card/hide", { qid, card: refOf(qid, target), on, ...(reason ? { reason } : {}) }),
     editCard: (qid, target, text) => act("/api/card/edit", { qid, card: refOf(qid, target), text }),
-    /** Owner: one answer's earlier versions (oldest first), or a cleared answer's last text and versions. */
     cardHistory: async (qid, target) => {
       const j = await getJson(`/api/card/history?${new URLSearchParams({ qid, card: refOf(qid, target) })}`);
       const nameOf = pid => (pid === "host" ? "Host" : Core.state.people[pid]?.name || "Someone");
       return { ...j, ...(j.text ? { text: Core.plain(j.text) } : {}), history: (j.history || []).map(v => ({ text: Core.plain(v.text), cid: v.by, name: nameOf(v.by), ts: v.at })) };
     },
-    /** Owner: what the server log adds up to, as `share.sh logs --summary` gives it: {summary, sections: [{title, lines}]}. */
     health: () => getJson("/api/owner/health"),
-    /** Report a problem: text, the page context (Core.reportContext) and up to four pictures, each a data: URL. */
     report: (text, ctx, images) => act("/api/report", { text, ctx, ...(images?.length ? { images } : {}) }),
-    /** Owner: seen | resolved tell the reporter; ask hands a report to Claude once (a report alone never reaches it). */
     reportAct: (id, action) => act("/api/report/act", { id, action }),
-    /** The reporter: a line, a screenshot (a data: URL) or both added to their own report while it is not fixed. */
     addToReport: (id, text, image) => act("/api/report/add", { id, ...(text ? { text } : {}), ...(image ? { image } : {}) }),
-    /** A received picture an answer, message, request, suggestion, proposal or comment I can see carries, as a data: URL. */
     uploadImage: async id => (await getJson(`/api/upload/image?${new URLSearchParams({ id })}`)).image,
-    /** Owner: one report's picture (its Nth sent with it, `pic`), or its Nth addition's, as a data: URL. */
     reportImage: async (id, add, pic) => (await getJson(`/api/report/image?${new URLSearchParams({ id, ...(add ? { add } : {}), ...(pic ? { pic } : {}) })}`)).image,
-    /** Owner: admit or decline one person waiting under Approve new joins. */
     joinAct: (pid, action) => act("/api/join/act", { pid, action }),
-    /** Owner: "Why you're here" (empty removes it). */
     setIntro: intro => act("/api/session/intro", { intro }),
     setColor: color => act("/api/color", { color }),
-    /** Follow-up 46: how comfortable I am with tech (low, ok, high) and an optional note; only the owner reads them. */
     setAboutYou: (techComfort, note) => act("/api/about-you", { techComfort, ...(note ? { note } : {}) }),
     setLeader: (pid, on) => act("/api/person/role", { pid, role: on ? "leader" : "guest" }),
     setTrusted: (pid, on) => act("/api/person/trust", { pid, on }),
-    /** Owner: the page's settings names (showNames, hideClaude, lightning) become the contract's. */
     saveSettings: patch => {
       const out = { ...patch };
       if ("showNames" in out) { out.names = out.showNames ? "full" : "initials"; delete out.showNames; }
@@ -657,91 +572,59 @@
     },
     setPurpose: (qid, purpose) => act("/api/question/purpose", { qid, purpose }),
     sendRound: () => act("/api/round/send", {}),
-    /** runner "self": the request runs on my own Claude (Connect your Claude); only I see it. audience "me" (Just me):
-     *  its answer shows to me and the host until one of us shares it. */
     request: (qid, kind, text, extra, runner, audience) => act("/api/request", { ...(qid === Core.GENERAL ? { scope: qid } : { qid }), kind, text,
       ...(runner === "self" ? { runner } : {}), ...(audience === "me" ? { audience } : {}), ...withAtt(extra) }),
-    /** My own Just me answer, shared with everyone (the owner may share any). */
     shareResult: id => act("/api/result/share", { id }),
-    /** My own Claude's side of a self request: claim it, post its answer ({summary, sources, report, used, why}), or give up. */
     myClaim: id => act("/api/mine/requests/claim", { id }),
     myResult: (id, body) => act("/api/mine/requests/result", { id, ...body }),
     myFail: (id, reason) => act("/api/mine/requests/fail", { id, reason }),
-    /** A new watcher key for my own Claude (it replaces any earlier one); it reads and answers my own requests and
-     *  nothing else. My session secret never leaves this page. Resolves to the key. */
     newWatcherKey: () => act("/api/watcher", {}).then(j => j.token),
     revokeWatcher: () => act("/api/watcher/revoke", {}),
     later: (id, reason) => act("/api/proposal/act", { id, action: "later", reason }),
-    /** Owner: edit | decline | fail | rerun one request, publish | discard | takedown a result; runRequests runs the given ids still pending. */
     requestAct: (id, action, text) => (action === "run" ? Core.runRequests([id])
       : act("/api/request/act", { id, action, ...(text != null ? { text } : {}) })),
-    /** My own request, or as the owner any: it and its answer move to question `to`, or Core.GENERAL for the whole session. */
     moveRequest: (id, to) => act("/api/request/act", { id, action: "move", ...(to === Core.GENERAL ? { scope: to } : { qid: to }) }),
-    /** The given ids still waiting show as running at once; a refusal puts them back. */
     runRequests: ids => act("/api/request/act", { action: "run", ids }, { key: "run:" + ids.join(), patch: s => {
       for (const r of [...(s.requests || []), ...(s.myRequests || [])]) {
         if (ids.includes(r.id) && r.status.kind === "pending") r.status = { kind: "running", since: s.serverTime };
       }
     } }),
     proposal: (id, action) => act("/api/proposal/act", { id, action }),
-    /** Owner: Approve all, the new proposals `ids` (the ones the confirm counted) each made a question in the next round. */
     approveProposals: ids => act("/api/proposal/all", { ids }),
     setTitle: title => act("/api/session/title", { title }),
     merge: (from, to) => act("/api/person/merge", { from, to }),
     clearReview: qid => act("/api/review/clear", { qid }),
-    /** Owner: keep a decision a late Disagree may have reopened; the dependents' flags it raised go. */
     keepDecision: qid => act("/api/decision/keep", { qid }),
     markReady: on => act("/api/round/ready", { on }),
     cancelRound: () => act("/api/round/cancel", {}),
-    /** Owner: a round stuck with Claude working goes back to open; Claude's late preparation is refused. */
     resetRound: () => act("/api/round/reset", {}),
     rename: name => act("/api/rename", { name }).then(j => { Core.me.name = j.name; put("name", j.name); emit(); return j; }),
-    /** Owner: give another person a new name; resolves to {pid, name}, the name made unique as a self-rename is. */
     renamePerson: (pid, name) => act("/api/rename", { pid, name }),
     removePerson: (pid, on) => act("/api/person/remove", { pid, on }),
     newGuestLink: () => act("/api/link/guest", {}),
-    /** Owner: a new owner token; this page reloads on the new owner link. */
     newOwnerLink: () => act("/api/link/owner", {}).then(j => { location.hash = "owner=" + j.token; location.reload(); return j; }),
-    /** Owner, on the device that opened the owner link: a one-time code another device signs in with; {code, expiresIn}. */
     pairDevice: () => act("/api/owner/pair", {}),
-    /** Owner: sign one device out; signing out this one makes this page a guest's. */
     revokeDevice: id => act("/api/owner/devices/revoke", { id }).then(j => { if (id === get("ownerDeviceId")) signedOut(); return j; }),
-    /** This device is one the host signed in with a code, and its id. */
     ownerDevice: () => (ownerDevice ? get("ownerDeviceId") || "" : null),
     endSession: on => act("/api/session/end", { on }),
     setGoal: goal => act("/api/session/goal", { goal }),
-    /** My own view settings ({key: value}, null clears one); resolves to {prefs, ts}. */
     savePrefs: set => act("/api/prefs", { set }).then(j => ({ ...j, ts: j.at })),
-    /** "Were you here before as <name>?" Yes asks the host to merge me into that person. */
     mergeRequest: to => act("/api/merge-request", { to }),
     mergeAct: (id, action) => act("/api/merge-request/act", { id, action }),
-    /** Owner: approve or dismiss one of Claude's merge or admit proposals. */
     claudeProposalAct: (id, action) => act("/api/claude-proposal/act", { id, action }),
-    /** Offer a file ({file, size, type, qid?, thumb?}); resolves to {id, status, chunks, chunkSize}. The bytes wait
-     *  in this browser until the owner accepts (the owner's own are accepted at once). */
     uploadOffer: body => act("/api/upload/offer", body),
-    /** Owner: accept or decline; the uploader: withdraw. `draftOnly` (an attachment chip's x): refused once something
-     *  sent carries the file. */
     uploadAct: (id, action, draftOnly) => act("/api/upload/act", { id, action, ...(draftOnly ? { draftOnly: true } : {}) }),
-    /** One piece of an accepted upload, as raw bytes; `whole` is the whole file's sha256, sent with the last piece.
-     *  Resolves to {received}; rejects with {status, error, received?} (409 chunk-gap names the next piece). */
     uploadChunk: (id, index, total, bytes, sha, whole) => spaced("/api/upload/chunk", async () => {
       const headers = { "Content-Type": "application/octet-stream", ...ident(), "X-Upload-Id": id, "X-Chunk-Index": String(index),
         "X-Chunk-Total": String(total), "X-Chunk-Sha256": sha, ...(whole ? { "X-File-Sha256": whole } : {}) };
       return answered(await fetch("/api/upload/chunk", { method: "POST", headers, body: bytes }));
     }).then(async j => { await poll(); return j; }),
-    /** A guest's link that signs them in on another device. It carries their secret: keep it private. The host signs
-     *  in elsewhere with a one-time code instead, so the owner link stays where it was opened. */
     personalLink: () => (secret && !ownerToken ? `${shareBase()}/#me=${secret}` : ""),
-    /** Q98: a note pinned to an element of one prototype variant. anchor is {selector, rect} from the pin helper. */
     annotate: (qid, variant, anchor, text) => act("/api/annotate", { qid, variant, anchor, text }),
-    /** A page of this session, `params` in the fragment. It never holds a credential: a guest's secret stays in this
-     *  browser's storage, and the owner's token joins the address only when the owner follows the link. */
     pageLink: (path, params = {}) => {
       const h = new URLSearchParams(params);
       return path + (h.toString() ? "#" + h : "");
     },
-    /** The guest link to share: the tunnel base, plus the join key once the owner made a new guest link. */
     guestLink: () => `${shareBase()}/${Core.state.guestKey ? "#join=" + Core.state.guestKey : ""}`,
   };
 
@@ -749,8 +632,6 @@
   const deviceKind = () => (matchMedia("(pointer: coarse)").matches ? (Math.min(screen.width, screen.height) < 600 ? "phone" : "tablet") : "computer");
   const browserKind = () => BROWSERS.find(([re]) => re.test(navigator.userAgent))?.[1] || "other";
   const scopeOf = qid => (qOf(Core.state.questions, qid)?.answerScope === "device" ? { device: deviceKind() } : {});
-  /** Follow-up 45: {app, open}, the social app whose built-in browser shows this page and the browser to open it in
-   *  instead; null in any other browser. */
   Core.inApp = () => {
     const ua = navigator.userAgent;
     const app = /Instagram/.test(ua) ? "Instagram" : /Messenger|FB_IAB\/MESSENGER|FB_IAB\/Orca-Android|FBAN\/MessengerForiOS/i.test(ua) ? "Messenger" : /FBAN|FBAV|FB_IAB/.test(ua) ? "Facebook" : "";
@@ -818,14 +699,18 @@
 
   function send(path, body) {
     return spaced(path, async () => {
-      if (!ownerToken && !secret && merged) throw { status: 401, error: "merged-into-owner" };
-      if (!ownerToken && !secret) await join();
+      if (!joined()) {
+        if (merged) throw { status: 401, error: "merged-into-owner" };
+        await join();
+      }
       const go = () => fetch(path, json(body, ident()));
       let r;
       try {
         r = await go();
-        if (r.status === 401 && !ownerToken && await mergedIntoOwner(r)) return r;
-        if (r.status === 401 && !ownerToken) { forget(); await join(); r = await go(); }
+        if (r.status === 401 && !ownerToken) {
+          if (await mergedIntoOwner(r)) return r;
+          forget(); await join(); r = await go();
+        }
         if (r.status === 429 && SPACED.has(path) && (await r.clone().json().catch(() => ({}))).error === "slow-down") { await wait(GAP); r = await go(); }
       } catch (e) {
         if (e instanceof TypeError) fault("api", e.message, { route: path, code: "network" });
@@ -833,7 +718,7 @@
       }
       if (!r.ok) r.clone().json().catch(() => ({})).then(j => {
         noteError("api", String(j.error || r.status), `HTTP ${r.status}: ${j.message || r.statusText}`);
-        if (!r.headers.has("X-Shared-Build")) fault("api", `HTTP ${r.status}`, { route: path, code: "no-answer", noted: true });
+        if (!r.headers.has("X-Shared-Build")) report("api", `HTTP ${r.status}`, { route: path, code: "no-answer" });
       });
       return r;
     });
@@ -871,7 +756,7 @@
   const tel = {
     seen: new Set(), lat: new Map(), rb: new Map(), gaps: [], layout: new Set(), use: new Map(), rage: new Map(), dead: new Map(),
     pv: hex(4),
-    inp: "", lcp: "", sentInp: "", sentLcp: "", missing: "", sentMissing: false, vitals: false,
+    inp: "", lcp: "", sentInp: "", sentLcp: "", missing: "", sentMissing: false,
   };
   const joined = () => !!(ownerToken || secret);
   const ua = () => `${browserKind()} ${deviceKind()}`;
@@ -886,10 +771,12 @@
     recentErrors.push(cut(`${kind}${code ? " " + code : ""}: ${message}`, 300));
     recentErrors.splice(0, recentErrors.length - 5);
   }
-  function fault(kind, message, extra = {}, key = "") {
+  function fault(kind, message, extra = {}) {
+    noteError(kind, extra.code, message || kind);
+    report(kind, message, extra);
+  }
+  function report(kind, message, extra = {}, key = "") {
     const body = { kind, message: cut(message || kind, 500), route: cut(location.pathname, 200), ua: ua(), ...extra };
-    if (kind !== "layout" && !extra.noted) noteError(kind, extra.code, body.message);
-    delete body.noted;
     if (!joined()) return;
     const fp = fnv(key || [kind, body.message, body.source || "", kind === "api" ? body.route : ""].join("|"));
     if (tel.seen.has(fp)) return;
@@ -904,17 +791,16 @@
   function flush() {
     if (!joined()) return;
     const base = `pv=${tel.pv}${ownerToken ? " owner=1" : ""}`, items = [];
-    const missing = tel.missing || (tel.vitals ? [!tel.hasInp && "inp=missing", !tel.hasLcp && "lcp=missing"].filter(Boolean).join(" ") : "");
-    if (missing && !tel.sentMissing) items.push([missing, () => { tel.sentMissing = true; }]);
+    if (tel.missing && !tel.sentMissing) items.push([tel.missing, () => { tel.sentMissing = true; }]);
     if (tel.inp && tel.inp !== tel.sentInp) { const v = tel.inp; items.push([`inp=${v}`, () => { tel.sentInp = v; }]); }
     if (tel.lcp && tel.lcp !== tel.sentLcp) { const v = tel.lcp; items.push([`lcp=${v}`, () => { tel.sentLcp = v; }]); }
-    if (tel.gaps.length) { const g = tel.gaps.splice(0); items.push([`gap=${g.join(",")}`, () => {}, () => tel.gaps.unshift(...g)]); }
+    if (tel.gaps.length) items.push([`gap=${tel.gaps.join(",")}`, () => { tel.gaps = []; }]);
     for (const [route, b] of tel.lat) { const n = b.findLastIndex(x => x > 0); items.push([`lat:${route}=${b.slice(0, n + 1).join(",")}`, () => tel.lat.delete(route)]); }
     for (const [route, n] of tel.rb) items.push([`rb:${route}=${n}`, () => tel.rb.delete(route)]);
     for (const k of ["use", "rage", "dead"]) for (const [c, n] of tel[k]) items.push([`${k}:${c}=${n}`, () => tel[k].delete(c)]);
     let message = base;
-    for (const [t, sent, keep] of items) {
-      if (message.length + 1 + t.length <= SUMMARY_MAX) { message += " " + t; sent(); } else keep?.();
+    for (const [t, sent] of items) {
+      if (message.length + 1 + t.length <= SUMMARY_MAX) { message += " " + t; sent(); }
     }
     if (message !== base) post({ kind: "summary", message, ua: deviceKind() }).catch(() => {});
   }
@@ -943,9 +829,6 @@
   let quiet = false;
   const changed = () => { waiting.clear(); seer.disconnect(); };
   const seer = new MutationObserver(() => quiet || changed());
-  /** Run fn, a change no tap asked for: what it changes, at once or in the animation frame callbacks it schedules (a
-   *  render measures after painting), answers no waiting tap. A frame runs its callbacks in the order they were asked
-   *  for and delivers each one's records before the next, so a pair asked for around fn brackets exactly fn's. */
   function unprompted(fn) {
     if (waiting.size && seer.takeRecords().length) changed();
     requestAnimationFrame(() => { quiet = true; });
@@ -970,16 +853,14 @@
   }, true);
 
   function loadVitals() {
-    if (tel.vitals || tel.loading) return;
-    tel.loading = true;
     const s = document.createElement("script");
     s.src = "/web-vitals.attribution.iife.js";
     s.onload = () => {
       const wv = window.webVitals;
       if (!wv?.onINP) { tel.missing = "vitals=missing"; return; }
-      tel.vitals = true;
-      tel.hasInp = !!(window.PerformanceEventTiming && "interactionId" in PerformanceEventTiming.prototype);
-      tel.hasLcp = !!window.PerformanceObserver?.supportedEntryTypes?.includes("largest-contentful-paint");
+      const inp = window.PerformanceEventTiming && "interactionId" in PerformanceEventTiming.prototype;
+      const lcp = window.PerformanceObserver?.supportedEntryTypes?.includes("largest-contentful-paint");
+      tel.missing = [!inp && "inp=missing", !lcp && "lcp=missing"].filter(Boolean).join(" ");
       const named = new Set(), target = el => { const c = componentOf(el); named.add(c); return c; };
       const only = t => named.has(t) ? t : "-";
       const opts = { generateTarget: target };
@@ -1027,7 +908,7 @@
     layoutAt = performance.now();
     if (!joined()) return;
     const now = layoutNow();
-    for (const [key, message] of now) if (!tel.layout.has(key)) fault("layout", message, {}, key);
+    for (const [key, message] of now) if (!tel.layout.has(key)) report("layout", message, {}, key);
     tel.layout = new Set(now.keys());
   }
   function layoutSoon() {
@@ -1037,15 +918,12 @@
   document.addEventListener("focusin", layoutSoon);
   document.addEventListener("click", layoutSoon, true);
 
-  /** What a problem report says about this page: the view and tab, question, round, device, browser, viewport, build
-   *  and the last five errors this page saw, never an answer, chat, the address or its fragment, or a credential. */
   Core.reportContext = () => {
     const c = Core.context?.() || {}, w = where(), v = window.visualViewport, n = x => Math.round(x * 100) / 100;
     return { view: w.view, ...(c.tab ? { tab: c.tab } : {}), ...(c.qid ? { qid: c.qid } : {}), ...(c.round != null ? { round: c.round } : {}),
       device: w.deviceInfo.kind, browser: w.deviceInfo.browser, viewport: w.deviceInfo.screen,
       ...(v ? { visualViewport: { w: n(v.width), h: n(v.height), scale: n(v.scale) } } : {}), ...(build ? { build } : {}), errors: [...recentErrors] };
   };
-  /** A layout readout (kind layout) as one `name=value` line: numbers and CSS values only, never text anyone wrote. */
   Core.reportLayout = fields => post({ kind: "layout", message: cut(Object.entries(fields).map(([k, v]) => `${k}=${String(v).replace(/\s+/g, "")}`).join(" "), 500),
     route: cut(location.pathname, 200), ua: ua() }).catch(() => {});
   addEventListener("error", e => fault("error", e.message, e.filename ? { source: cut(`${new URL(e.filename, location.href).pathname}:${e.lineno}`, 200) } : {}));
@@ -1059,6 +937,12 @@
     "How often each control is tapped, tapped three times in a second, or tapped with nothing changing, by the control's name only, added up for everyone every 10 minutes, or, when you are the only guest, for your session once it ends, which the host can tell is yours"];
   const NEVER = ["What you type: your answers, chat and requests", "Your name, or this page's address", "Any text shown on the page"];
   const REC_IDS = "Errors are filed under your session id, so the host can match them to what happened; timings and counts carry no id, though when you are the only guest the host can tell your session's counts are yours. It all stays on the host's computer.";
+  function openModal(dlg, focusOn) {
+    dlg.addEventListener("close", () => dlg.remove());
+    document.body.append(dlg);
+    dlg.showModal();
+    focusOn.focus();
+  }
   function openRecords() {
     const dlg = Core.el("dialog", "core-records"), h = Core.el("h2", null, "What this page records");
     h.id = "core-records-h"; dlg.setAttribute("aria-labelledby", h.id);
@@ -1066,10 +950,7 @@
     const close = Core.el("button", null, "Close"); close.type = "button";
     close.onclick = () => dlg.close();
     dlg.append(h, ...list("Recorded", RECORDED), ...list("Never recorded", NEVER), Core.el("p", "core-note", REC_IDS), close);
-    dlg.addEventListener("close", () => dlg.remove());
-    document.body.append(dlg);
-    dlg.showModal();
-    close.focus();
+    openModal(dlg, close);
     return dlg;
   }
   function notice(cls = "core-rec") {
@@ -1103,8 +984,7 @@
     if (entry) { pending.delete(opt.key); pending.set(opt.key, entry); repaint(); }
     return send(path, body).then(async r => {
       if (r.headers.has("X-Shared-Build")) timed(path, performance.now() - t0);
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { drop(); throw { status: r.status, ...j }; }
+      const j = await answered(r).catch(e => { drop(); throw e; });
       if (mine()) entry.after = polls;
       opt?.ok?.(j);
       await poll();
@@ -1117,6 +997,12 @@
     return s.cards[qid];
   }
   const without = (list, x) => (list || []).filter(v => v !== x);
+  function toggleEmoji(m, emoji, pid, on) {
+    const r = m.reactions ||= {}, pids = without(r[emoji], pid);
+    if (on) pids.push(pid);
+    if (pids.length) r[emoji] = pids; else delete r[emoji];
+    if (!Object.keys(r).length) delete m.reactions;
+  }
   const fmtOf = (s, qid) => qOf(s.questions || [], qid)?.format || {};
   function patchVote(s, pid, qid, ref, on) {
     const cards = cardsOf(s, qid), multi = fmtOf(s, qid).kind === "multi";
@@ -1208,14 +1094,12 @@
     all.sort((a, b) => a.at - b.at || seqOf(a.id) - seqOf(b.id));
     return { ...s, chat: all.map(m => (held.chat.has(m.id) && !held.linked.has(m.id) ? { ...m, gapAbove: true } : m)) };
   }
-  /** Read the messages just older than message `id`; resolves how many came. */
   Core.chatEarlier = async id => {
     const j = await chatPage({ before: id });
     keepChat(j.chat, j.before, id);
     repaint();
     return j.chat.length;
   };
-  /** Make sure message `id` is loaded (a notification or a reply can point outside the window); resolves whether it is. */
   Core.chatAround = async id => {
     if (!held.chat.has(id)) {
       const j = await chatPage({ around: id }).catch(e => { if (e?.status === 404) return { chat: [] }; throw e; });
@@ -1250,11 +1134,6 @@
     lastOk = Date.now();
     if (shownAt != null) { tel.gaps.push(Math.round(performance.now() - shownAt)); tel.gaps.splice(0, tel.gaps.length - 20); shownAt = null; }
   }
-  /** The session answers at another address now (the host switched tunnels): go there, taking this browser's identity
-   *  as a personal link, or the invite key of someone who has not joined. The owner's tab stays: its token never
-   *  travels in a link. Only an https address on another origin is followed, once. While the page holds unsent text
-   *  (sessionStorage keeps it per origin) it stays, with Core.movedTo set for its notice, until Core.moveNow() or the
-   *  first poll after that text is sent or cleared. */
   let moving = false, holdsUnsent = () => false;
   Core.movedTo = "";
   Core.keepUnsent = fn => { holdsUnsent = fn; };
@@ -1323,7 +1202,7 @@
   let focusAt = visibleNow() ? Date.now() : null;
   function beat() { HB.wanted = true; pumpBeat(); }
   function pumpBeat() {
-    if (HB.busy || !HB.wanted || (!ownerToken && !secret) || Core.state.youWaiting) return;
+    if (HB.busy || !HB.wanted || !joined() || Core.state.youWaiting) return;
     const visible = visibleNow(), change = HB.visible !== null && (visible !== HB.visible || away !== HB.away);
     if (HB.timer && !change) return;
     clearTimeout(HB.timer); HB.timer = 0;
@@ -1346,7 +1225,6 @@
       pumpBeat();
     });
   }
-  /** Away by hand (the snooze): shown as Away to everyone until my next key, click or touch. */
   Core.setAway = on => { away = !!on; emit(); beat(); };
   Core.isAway = () => away;
   const input = () => {
@@ -1377,10 +1255,7 @@
     change.onclick = () => { put("secret", other); drop("pid"); drop("name"); Core.switching = true; location.reload(); };
     row.append(change, keep);
     dlg.append(h, row);
-    dlg.addEventListener("close", () => dlg.remove());
-    document.body.append(dlg);
-    dlg.showModal();
-    keep.focus();
+    openModal(dlg, keep);
   }
 
   function askName(notice = "", codeErr = null) {
@@ -1497,7 +1372,7 @@
         forget(); drop("name"); Core.me.name = "";
         askName(adopt ? "That personal link no longer works. Join with your name; the host can merge you with your earlier self." : "");
       });
-    } else if (!ownerToken && !secret && !merged) askName(wasSignedOut ? "This device was signed out as the host. Join as a guest, or sign in again with a new code." : "");
+    } else if (!joined() && !merged) askName(wasSignedOut ? "This device was signed out as the host. Join as a guest, or sign in again with a new code." : "");
     else beat();
     if (switchTo) askSwitch(switchTo);
     poll();

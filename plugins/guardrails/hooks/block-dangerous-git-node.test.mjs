@@ -1,9 +1,10 @@
 // test-scope: plugins/guardrails/core/*.mjs
 // test-scope: plugins/guardrails/hooks/block-dangerous-git.mjs
-// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh
+// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh
 // test-scope: plugins/guardrails/lib/powershell/ps-command.sh
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -48,6 +49,14 @@ function runHook(hookKind, payload, cwd, envOverrides = {}) {
     encoding: "utf8",
     env: baseEnv(envOverrides),
   });
+}
+
+function runBoth(tool, command, cwd, envOverrides) {
+  const payload = { tool_name: tool, cwd, tool_input: { command } };
+  return {
+    nodeRes: runHook("node", payload, cwd, envOverrides),
+    bashRes: runHook("bash", payload, cwd, envOverrides),
+  };
 }
 
 describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-git.sh", () => {
@@ -185,7 +194,7 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     assert.equal(empty.status, 0);
   });
 
-  test("emits telemetry matching docs/contracts/hook-telemetry/data/block-dangerous-git.schema.json", async () => {
+  test("emits telemetry matching schemas/hook-telemetry/data/block-dangerous-git.schema.json", async () => {
     const outFile = path.join(workDir, "telemetry.jsonl");
     const sinkPath = path.join(workDir, "sink.sh");
     writeFileSync(sinkPath, `#!/usr/bin/env bash\ncat >> "${outFile}"\n`);
@@ -218,6 +227,21 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     assert.equal(ev.session_id, "sess-1");
     assert.equal(ev.tool_use_id, "toolu_1");
     assert.deepEqual(ev.data, { tool: "Bash", subject: "Bash:git", form: "push-force" });
+  });
+
+  test("reset --soft <remote-ref> matches bash parity", () => {
+    for (const cmd of [
+      "git reset --soft origin/main",
+      "git reset --s origin/main",
+      "git reset --soft refs/remotes/origin/main",
+      "git reset --soft remotes/origin/main",
+      "git reset --soft @{u}",
+      "git reset --soft HEAD~1",
+    ]) {
+      const { nodeRes, bashRes } = runBoth("Bash", cmd, repoSha1);
+      assert.equal(nodeRes.status, bashRes.status, `exit parity for: ${cmd}`);
+      assert.equal(nodeRes.stderr, bashRes.stderr, `stderr parity for: ${cmd}`);
+    }
   });
 
   test("refuses a clone or fetch from a local shallow or partial clone and allows other sources", () => {
@@ -309,6 +333,22 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       0,
       "the local-partial-source allow token lifts the refusal",
     );
+  });
+
+  test("honors a fractional stdin_read_timeout", async () => {
+    const child = spawn(process.execPath, [NODE_HOOK], {
+      cwd: repoSha1,
+      env: baseEnv({ CLAUDE_PLUGIN_OPTION_STDIN_READ_TIMEOUT: "30.5" }),
+      stdio: ["pipe", "ignore", "ignore"],
+    });
+    child.stdin.on("error", () => {});
+    const exited = once(child, "exit");
+    const payload = JSON.stringify({ tool_name: "Bash", cwd: repoSha1, tool_input: { command: "git status" } });
+    await new Promise((resolve) => child.stdin.write(" ".repeat(1 << 20), resolve));
+    const late = setTimeout(() => child.stdin.end(payload), 5000);
+    const [status] = await exited;
+    clearTimeout(late);
+    assert.equal(status, 0);
   });
 
   test("byte-for-byte parity with block-dangerous-git.sh across full command matrix", () => {
@@ -429,6 +469,10 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       { cmd: "git -c alias.fp='push --force' fp origin main" },
       { cmd: "git -c alias.nuke='!git reset --hard' nuke" },
       { cmd: "git --config-env=alias.fp=FP fp" },
+      {
+        cmd: "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3=status a1",
+        env: { GUARDRAILS_ALIAS_DEPTH_MAX: "2" },
+      },
       { cmd: "$'git\\0ignored' push --force origin main" },
       { cmd: "$'git\\x00ignored' push --force origin main" },
       { cmd: "$'git\\u0000ignored' push --force origin main" },
@@ -472,9 +516,7 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     for (const c of cases) {
       const dir = c.cwd ?? repoSha1;
       const tool = c.tool ?? "Bash";
-      const payload = { tool_name: tool, cwd: dir, tool_input: { command: c.cmd } };
-      const nodeRes = runHook("node", payload, dir, c.env);
-      const bashRes = runHook("bash", payload, dir, c.env);
+      const { nodeRes, bashRes } = runBoth(tool, c.cmd, dir, c.env);
       assert.equal(nodeRes.status, bashRes.status, `exit status mismatch for (${tool}): ${c.cmd}`);
       assert.equal(
         nodeRes.stdout.trim(),

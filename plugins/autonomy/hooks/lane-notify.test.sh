@@ -16,18 +16,12 @@ ok() {
   PASS=$((PASS + 1))
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
-wait_for() {
-  local f="$1" tries="${2:-150}"
-  while ((tries-- > 0)); do
-    [[ -s "$f" ]] && return 0
-    sleep 0.02
-  done
-  return 1
-}
+# shellcheck source=hook-test-sink.sh
+source "$LIB_DIR/hook-test-sink.sh"
 
 SHIM="$WORK/shim"
 mkdir -p "$SHIM"
@@ -35,7 +29,6 @@ OSA_LOG="$WORK/osa.log"
 printf '#!/usr/bin/env bash\necho Darwin\n' >"$SHIM/uname"
 {
   printf '#!/usr/bin/env bash\n'
-  # shellcheck disable=SC2016  # $#/$@/$a must stay literal in the emitted stub
   printf '{ printf "ARGC=%%s\\n" "$#"; for a in "$@"; do printf "ARG=[%%s]\\n" "$a"; done; printf "PROG<<\\n"; cat; printf "\\n>>PROG\\n"; } >%q\n' "$OSA_LOG"
 } >"$SHIM/osascript"
 chmod +x "$SHIM/uname" "$SHIM/osascript"
@@ -44,7 +37,6 @@ notify() {
   local title="$1" body="$2"
   shift 2
   : >"$OSA_LOG"
-  # shellcheck disable=SC2016  # $1/$2/$3 below are the inner bash -c positionals; must NOT expand here
   (
     env -u CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED \
       -u CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_OS_TOAST_ENABLED \
@@ -64,7 +56,7 @@ sleep 0.1
 if [[ -s "$OSA_LOG" ]]; then fail "os_toast off → osascript still called"; else ok "os_toast channel off → no toast"; fi
 
 notify "Autonomy lane stopped" "Lane foo (main) stopped" CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=true
-wait_for "$OSA_LOG"
+wait_for_sink "$OSA_LOG"
 if grep -qx 'ARGC=3' "$OSA_LOG" 2>/dev/null; then ok "os_toast → 3 argv items (- + title + body)"; else fail "ARGC wrong: $(cat "$OSA_LOG" 2>/dev/null)"; fi
 if grep -qxF 'ARG=[Autonomy lane stopped]' "$OSA_LOG" 2>/dev/null; then ok "title passed as argv item"; else fail "title not argv: $(cat "$OSA_LOG" 2>/dev/null)"; fi
 if grep -qxF 'ARG=[Lane foo (main) stopped]' "$OSA_LOG" 2>/dev/null; then ok "body passed as argv item"; else fail "body not argv: $(cat "$OSA_LOG" 2>/dev/null)"; fi
@@ -74,7 +66,7 @@ if grep -q 'stopped' <<<"$PROG"; then fail "body text interpolated into program"
 
 EVIL="$(printf 'lane\033]9;INJECT\007mid\nline2')"
 notify "Autonomy lane stopped" "$EVIL" CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=true
-wait_for "$OSA_LOG"
+wait_for_sink "$OSA_LOG"
 BODY_LINE="$(grep -m1 '^ARG=\[lane' "$OSA_LOG" 2>/dev/null)"
 if [[ -n "$BODY_LINE" ]]; then ok "sanitized body delivered as argv item"; else fail "body argv missing: $(cat "$OSA_LOG" 2>/dev/null)"; fi
 CTL="$(printf '%s' "$BODY_LINE" | tr -cd '\000-\037' | wc -c | tr -d ' \r')"
@@ -93,15 +85,8 @@ EOF
 } >"$LINUX_SHIM/notify-send"
 chmod +x "$LINUX_SHIM/uname" "$LINUX_SHIM/notify-send"
 : >"$NS_LOG"
-# shellcheck disable=SC2016  # $1/$2/$3 below are the inner bash -c positionals; must NOT expand here
-(
-  env -u CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_OS_TOAST_ENABLED \
-    PATH="$LINUX_SHIM:$PATH" \
-    CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=true \
-    CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_TERMINAL_ENABLED=false \
-    bash -c 'source "$1"; lane::notify "$2" "$3"' _ "$LIB" "--urgency=critical" "-a evil"
-) >/dev/null 2>&1
-wait_for "$NS_LOG"
+notify "--urgency=critical" "-a evil" PATH="$LINUX_SHIM:$PATH" CLAUDE_PLUGIN_OPTION_LANE_NOTIFY_ENABLED=true
+wait_for_sink "$NS_LOG"
 NS_ARGS="$(tr '\n' ' ' <"$NS_LOG" 2>/dev/null)"
 if [[ "$NS_ARGS" == "ARG=[--] ARG=[--urgency=critical] ARG=[-a evil] " ]]; then
   ok "notify-send ends option parsing before a dash-leading title and body"

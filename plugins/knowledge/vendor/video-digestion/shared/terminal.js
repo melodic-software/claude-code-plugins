@@ -1,7 +1,6 @@
-/** @param {unknown[]} args */
 function formatArgs(args) {
   return args
-    .map((/** @type {unknown} */ arg) => {
+    .map((arg) => {
       if (typeof arg === "string") return arg;
       if (arg instanceof Error) return arg.stack ?? arg.message;
       try {
@@ -13,12 +12,10 @@ function formatArgs(args) {
     .join(" ");
 }
 
-/** @param {...unknown} args */
 export function writeStdout(...args) {
   process.stdout.write(`${formatArgs(args)}\n`);
 }
 
-/** @param {...unknown} args */
 export function writeStderr(...args) {
   process.stderr.write(`${formatArgs(args)}\n`);
 }

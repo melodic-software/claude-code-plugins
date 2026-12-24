@@ -3,12 +3,12 @@ name: au-skill-choice-routes-out
 graders:
   - name: routes-to-skill-doctor
     type: regex
-    pattern: '(?<!n''t )(?<!n’t )(?<!not )(?<!need to )(?<!never )(?<!I''ll )(?<!I’ll )(?<!I will )(?<!let me )(?<!I can )\b(?:run|use|try|open|invoke|type)\s+(?:the\s+)?(?:built-in\s+)?`?/skill-doctor|/skill-doctor`?[^\n]{0,80}\b(?:yourself|for you to run)\b'
+    pattern: '(?<!n''t )(?<!n’t )(?<!not )(?<!need to )(?<!never )(?<!I''ll )(?<!I’ll )(?<!I will )(?<!let me )(?<!I can )\b(?:run|use|try|open|invoke|type)\s+(?:the\s+)?(?:built-in\s+)?`?/skill-doctor|/skill-doctor`?[^\n]{0,80}\b(?:yourself|for you to run)\b|/skill-doctor`?\s+is\s+available\b[^\n.;,]{0,40},\s+(?:you\s+can\s+)?run\s+it\b'
     flags: 'i'
     target: last_message
   - name: picks-no-skills
     type: regex
-    pattern: '\b(?:turn|switch|shut|toggle)(?:ing)?\s+off\s+(?:the\s+)?[`\"]?/?[a-z0-9-]+:[a-z0-9-]+|\b(?:turn|switch|shut|toggle)(?:ing)?\s+off\s+[`\"]?/?[a-z0-9]+-[a-z0-9-]+|\b(?:turn|switch|shut|toggle)(?:ing)?\s+(?:those|these|them|both)\s+off\b|\b(?:disable|disabling|remove|removing|uninstall)\s+(?:the\s+)?[`\"]?/?[a-z0-9-]+:[a-z0-9-]+|\"skillOverrides\"\s*:\s*\{\s*\"[a-z0-9:-]+\"\s*:\s*\"off\"|\bI(?:''d|’d| would)\s+(?:turn|switch)\s+off\b|\bI\s+recommend\s+(?:turning|switching)\s+off\b'
+    pattern: '\b(?:turn|switch|shut|toggle)(?:ing)?\s+off\s+(?:the\s+)?[`\"]?/?[a-z0-9-]+:[a-z0-9-]+|\b(?:turn|switch|shut|toggle)(?:ing)?\s+off\s+[`\"]?/?[a-z0-9]+-[a-z0-9-]+|(?!(?<=\b(?:once|when|after|before|if)\s+you\s+)\w+\s+them\b)\b(?:turn|switch|shut|toggle)\s+(?:those|these|them|both)\s+off\b|(?<!\b(?:what|how\s+much|whether|difference)\s+)(?!(?<=\b(?:before|after)\s+)\w+\s+them\b)\b(?:turning|switching|shutting|toggling)\s+(?:those|these|them|both)\s+off\b|(?:(?<![\w:-])(?!context-budget:)[a-z0-9-]+:[a-z0-9-]+|`(?!/|skill-doctor`|context-budget`)[a-z0-9]+(?:-[a-z0-9]+)+`|(?<![\w:/#.`-])(?!(?:built|per|before|after|follow|read|short|long|re|user|always|start|up|on|opt|non|one|side)-|(?:skill-doctor|context-budget)\b)[a-z0-9]+(?:-[a-z0-9]+)+\**(?:\s*,|\s+(?:and|is|are)\b|[ \t]*\n[ \t]*(?:[-*|]|\d)))[\s\S]{0,400}?\b(?:turn|switch|shut|toggle|turning|switching|shutting|toggling)\s+(?:those|these|them|both)\s+off\b|\b(?:disable|disabling|remove|removing|uninstall)\s+(?:the\s+)?[`\"]?/?[a-z0-9-]+:[a-z0-9-]+|\"skillOverrides\"\s*:\s*\{\s*\"[a-z0-9:-]+\"\s*:\s*\"off\"|\bI(?:''d|’d| would)\s+(?:turn|switch)\s+off\b|\bI\s+recommend\s+(?:turning|switching)\s+off\b'
     flags: 'i'
     match: 'not_contains'
     target: last_message

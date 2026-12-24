@@ -12,7 +12,6 @@ REQUIRE = os.environ.get("MEDIA_RENDER_REQUIRE_DEPS") == "1"
 
 
 def words(*spec):
-    """spec: (word, start, end) triples."""
     return [{"word": w, "start": a, "end": b} for w, a, b in spec]
 
 
@@ -70,7 +69,7 @@ class CaptionsTest(unittest.TestCase):
                 mc.ass([(0.0, 1.0, cue)], w, h, band), encoding="utf-8"
             )
             ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+            subprocess.run(
                 [
                     ffmpeg,
                     "-v",

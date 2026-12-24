@@ -1,13 +1,3 @@
-# verdict.jq: the classify step of the sync and audit report. classify reads a
-# sync-run.sh digest and returns its verdict facts as data, one object per
-# marketplace block and one for the run; render-report.jq formats them, and
-# sync-run.sh writes them into the digest as each block's and the run's
-# `verdict` (keys in digest-contract.json).
-
-# Capture-time classification lives in .reason. This fallback is the same rule
-# as sync-run.sh's cli_outcome_line for a row that has no reason yet: CRs
-# dropped, `$` and empty lines skipped, then the first ✘ / Failed / Error line,
-# else the first line left. Not the last line, which can be a userConfig note.
 def outcome_line:
   (. // "") | gsub("\r"; "") | split("\n")
   | map(select((startswith("$ ") | not) and . != "")) as $lines
@@ -17,15 +7,12 @@ def reported:
   if (.reason | type) == "string" and .reason != "" then .reason
   else (.output | outcome_line) end;
 def scoped: "\(.id) (\(.scope))";
-# A labeled list as lines: inline up to three entries, past that one `- `
-# entry per line under the label. The caller indents the entry lines.
 def listed($head; $items):
   if ($items | length) <= 3 then ["\($head): \($items | join(", "))"]
   else ["\($head):"] + ($items | map("- \(.)")) end;
+def updated_rows: .in_repo.updated + .user_sweep.updated;
+def would_update_rows: .in_repo.would_update + (.user_sweep.would_update | map(. + {scope: "user"}));
 def item($kind): {kind: $kind, lines: .};
-# Catalog plugins not installed: a whole catalog can be thousands of ids, so
-# past three the item is one count line and a pointer to the digest field that
-# holds them ($field, a jq path under the marketplace block).
 def gap_listed($head; $items; $field; $d):
   if ($items | length) <= 3 then listed($head; $items)
   else [$head,
@@ -33,7 +20,6 @@ def gap_listed($head; $items; $field; $d):
         else "ids: jq -r '.marketplaces[] | select(.name == \(.name | @json)) | \($field)[]' \("\($d.run_dir)/digest.json" | @sh)" end]
   end;
 
-# True when a `claude --version` string parses to at least $min ([major, minor, patch]).
 def cli_version_ge($min):
   if type != "string" then false
   else
@@ -41,14 +27,10 @@ def cli_version_ge($min):
     | if ($v | length) == 3 then $v >= $min else false end
   end;
 
-# One marketplace block's facts: its status, the pending actions and their
-# kinds, whether the run changed (in audit, would change) anything, the install
-# and enable outcomes, and every `Action needed` item as {kind, lines}.
 def classify_block($d):
   ($d.mode == "audit") as $audit
-  | (.in_repo.updated + .user_sweep.updated) as $updated
-  | (.in_repo.would_update + (.user_sweep.would_update | map(. + {scope: "user"}))) as $would
-  # A sweep row without a scope is a user-scope call; a rollback row carries its own.
+  | updated_rows as $updated
+  | would_update_rows as $would
   | (.in_repo.failed + (.user_sweep.failed | map({scope: "user"} + .))) as $failed
   | .user_sweep.withheld_downgrades as $withheld
   | .other_paths as $op
@@ -59,8 +41,6 @@ def classify_block($d):
   | ([.enabled[] | select(.predicted == true)]) as $would_enable
   | ([.enabled[] | select(.predicted != true and .rc == 0)]) as $enabled_ok
   | ([.enabled[] | select(.predicted != true and .rc != 0)]) as $enabled_failed
-  # An install the CLI left disabled by default that this run did not then
-  # enable at user scope.
   | ([$enabled_ok[] | select(.scope == "user") | .id]) as $on
   | [$installed_ok[] | select(.disabled_by_default == true) | .id | select(IN($on[]) | not)] as $installed_disabled
   | ([$installed_ok[] | select(.disabled_by_default != true)]) as $installed_active
@@ -72,10 +52,6 @@ def classify_block($d):
   | (.install_enable_deferred == true and (.install_gap | length) > 0
      and .stopped_before_install != true) as $install_deferred
   | (.install_enable_deferred == true and (.enable_gap | length) > 0) as $enable_deferred
-  # The `Action needed` items for pending actions: work this run left to a person
-  # (an install declined, skipped by policy or held for the ask prompt, an unfilled
-  # enable, a withheld downgrade, a delisted plugin). The header counts them; a gap
-  # deferred by a failed refresh is refresh state instead, so it is not among them.
   | (.install_held == "all-target") as $held
   | [if .stopped_before_install == true and $held then
        gap_listed("\(.install_gap | length) catalog plugin(s) not installed at user scope (install held: policy all across every marketplace would install every catalog, so a person picks)"; .install_gap; ".install_gap"; $d)
@@ -132,12 +108,8 @@ def classify_block($d):
        + ["likely cause: marketplace source moved backward (\(.catalog_source // "source unknown"))",
           "remedy: rerun with --allow-downgrade only if the rollback is intended"]
      else empty end | item("withheld")] as $withheld_pending
-  # Audit predicts a withheld downgrade as its `would withhold` row, not a bullet;
-  # it counts as one pending action.
   | ($install_pending + $enable_pending + $disabled_pending + $delisted_pending + $withheld_pending
      + (if $audit and ($withheld | length) > 0 then [[] | item("withheld")] else [] end)) as $pending
-  # `needs update`: refresh, update and failure state only. Audit predicts what sync
-  # would update, install or enable itself.
   | (if $audit then
        (($would | length) > 0 or ($would_enable | length) > 0 or ($op.would_update | length) > 0
         or ($would_install | length) > 0)
@@ -149,18 +121,12 @@ def classify_block($d):
   | .source_checkout as $src
   | .source_pull as $pull
   | (($src.behind // 0) > 0) as $behind
-  # What the verdict calls a change: something this run moved, or in audit
-  # something sync would move or withhold.
   | (if $audit then ($needs or $norm.status == "would-normalize" or ($withheld | length) > 0)
      else
        (($updated | length) > 0 or (.downgraded | length) > 0 or ($installed_ok | length) > 0
         or ($op.updated | length) > 0
         or ($enabled_ok | length) > 0 or $norm.status == "normalized" or $pull.status == "pulled")
      end) as $changed
-  # A change this session only picks up on a reload: a plugin it loads was
-  # updated, downgraded, or enabled (in audit, would be), or an active install
-  # ran (in audit, would run) without a cli_version clearing 2.1.337. A
-  # disabled-by-default install loads nothing on any version until enabled.
   | (if $audit then
        ($would | length) > 0 or ($would_enable | length) > 0
        or (($install_auto_loads | not) and ($would_install | length) > 0)
@@ -176,8 +142,6 @@ def classify_block($d):
          + (if $src.dirty then ["tracked files are modified, and the pull refuses if it would overwrite them"] else [] end)
          | item("source_behind")
        else empty end),
-      # A requested fast-forward that did not happen. HEAD and the work tree are
-      # as they were, so the behind item above, when there is one, still stands.
       (if $pull.status == "refused" then
          ["requested fast-forward of \($src.path // "the source checkout") refused, nothing changed: \($pull.reason)"]
          | item("pull_refused")
@@ -240,8 +204,6 @@ def classify_block($d):
                predicted: [$would_enable[] | {id, scope, label}], unfilled: $enable_unfilled},
      installed_disabled: $installed_disabled};
 
-# The run's facts and each block's: the run's own `Action needed` items, the
-# count of every item, and the result the report opens with.
 def classify:
   . as $d
   | ($d.mode == "audit") as $audit
@@ -255,8 +217,6 @@ def classify:
         | item("source_pull_invalid")
       else empty end),
      ($d.errors[] | ["error: \(.)"] | item("error"))] as $actions
-  # The result counts every `Action needed` item, the blocks' and the run's. A
-  # remedy on a row outside that section (converge, autoUpdate) is not one of them.
   | (([$blocks[].actions | length] | add // 0) + ($actions | length)) as $count
   | {blocks: $blocks,
      run: {result: (if $count > 0 then "action_needed"
@@ -267,7 +227,6 @@ def classify:
            reload: any($blocks[]; .reload),
            actions: $actions}};
 
-# The digest with each block's and the run's `verdict` filled in.
 def with_verdict:
   classify as $v
   | .verdict = $v.run

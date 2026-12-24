@@ -1,11 +1,10 @@
-"""Dependabot registry lookup, CI status, and eligibility evaluation."""
-
 from __future__ import annotations
 
 import json
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from functools import cache
 from typing import Any
 from urllib.parse import quote
 
@@ -22,28 +21,20 @@ from babysit_util import is_json_array, json_array, json_object
 
 
 def _registry_json(url: str, accept: str) -> Any:
-    """A package registry's JSON at `url` for the provenance gate; raises on
-    any HTTP failure, a timeout or a body that is not JSON."""
     if not url.startswith("https://"):
         raise ValueError(f"unsupported registry URL scheme: {url!r}")
-    request = urllib.request.Request(  # noqa: S310 -- scheme validated to https:// above
+    request = urllib.request.Request(  # noqa: S310  # false-positive: the scheme is checked above, https://docs.astral.sh/ruff/rules/suspicious-url-open-usage/
         url, headers={"Accept": accept, "User-Agent": "babysit-prs"}
     )
-    with urllib.request.urlopen(  # noqa: S310 -- scheme validated to https:// above
+    with urllib.request.urlopen(  # noqa: S310  # false-positive: the scheme is checked above, https://docs.astral.sh/ruff/rules/suspicious-url-open-usage/
         request, timeout=dependabot.PROVENANCE_TIMEOUT
     ) as response:
         return json.loads(response.read())
 
 
 def _commit_files(owner: str, name: str) -> Callable[[str], list[str] | None]:
-    cache: dict[str, list[str] | None] = {}
-
+    @cache
     def files(sha: str) -> list[str] | None:
-        if sha not in cache:
-            cache[sha] = read(sha)
-        return cache[sha]
-
-    def read(sha: str) -> list[str] | None:
         if not _types.SHA_RE.fullmatch(sha):
             return None
         status, payload = _gh._get(f"repos/{owner}/{name}/commits/{sha}")
@@ -60,15 +51,6 @@ def _commit_files(owner: str, name: str) -> Callable[[str], list[str] | None]:
 
 
 def _ci_status(owner: str, name: str, head: str) -> str:
-    """`success`, `pending`, or the conclusion of a finished gate run on
-    `head` that did not succeed; `unreadable` when the runs cannot be read.
-    The gate's runs are CI Status's, else `ci-status`'s on a head tested
-    before the rename.
-    `filter=latest` keeps the latest run of each check suite, so a re-triggered
-    workflow leaves an older run beside a newer one: the runs that started last
-    decide, and any failure among them decides, as it does among all runs when
-    one has no readable start time. Only GitHub Actions' runs are read."""
-
     def read(check: str) -> tuple[int | None, list[dict[str, Any]]]:
         status, payload = _gh._get(
             f"repos/{owner}/{name}/commits/{head}/check-runs"
@@ -111,20 +93,17 @@ def _dependabot_precheck(
     name: str,
     number: int,
     pr: Mapping[str, Any],
-) -> tuple[list[dict[str, Any]] | None, str | None, Eligibility | None]:
-    data = _gh._graphql(
-        _eligibility.ELIGIBILITY, f"#{number}", o=owner, r=name, n=number
-    )
-    node = json_object(json_object(data.get("repository")).get("pullRequest"))
+) -> tuple[list[dict[str, Any]], str] | Eligibility:
+    node = _eligibility._pull_request_node(owner, name, number)
     if not node:
-        return None, None, _eligibility.Eligibility(False, "pull-request-unreadable")
+        return Eligibility(False, "pull-request-unreadable")
     if _cost._is_fork(node, owner):
-        return None, None, _eligibility.Eligibility(False, "fork")
+        return Eligibility(False, "fork")
     author = json_object(node.get("author"))
     if author.get("__typename") != "Bot" or not dependabot.is_dependabot(
         author.get("login")
     ):
-        return None, None, _eligibility.Eligibility(False, "not-dependabot-authored")
+        return Eligibility(False, "not-dependabot-authored")
     commits = _gh.pull_request_commits_once(
         f"{owner}/{name}",
         number,
@@ -136,18 +115,12 @@ def _dependabot_precheck(
     )
     total = pr.get("commits")
     if not isinstance(total, int) or isinstance(total, bool) or total != len(commits):
-        return (
-            None,
-            None,
-            _eligibility.Eligibility(
-                False, f"commits-listed:{len(commits)}-of:{total}"
-            ),
-        )
+        return Eligibility(False, f"commits-listed:{len(commits)}-of:{total}")
     head = str(json_object(pr.get("head")).get("sha") or "")
     ci = _ci_status(owner, name, head)
     if ci == "unreadable":
-        return None, None, _eligibility.Eligibility(False, "ci-status:unreadable")
-    return commits, ci, None
+        return Eligibility(False, "ci-status:unreadable")
+    return commits, ci
 
 
 def _dependabot_majors(tier: Any) -> list[str]:
@@ -208,33 +181,16 @@ def _dependabot_review_and_gates(
 
 
 def dependabot_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
-    """Whether the pr-merge lane may merge a Dependabot pull request: not a
-    fork, opened by Dependabot's App; tier `auto` (`babysit_dependabot.classify`),
-    or tier `review` with the lanes App's `verdict=merge` round marker at the
-    current head (`merge_verdict`) and, under `hold_majors`
-    (`merge.dependabot.majors: hold`), no major or unreadable update, where a diff beyond the manifests, lock
-    files and `uses:` repins Dependabot manages, or a lanes App commit, also
-    makes the tier `review`;
-    every commit Dependabot's (plus, after a review, the lanes App's
-    `[dependabot skip]` fixes) and every push Dependabot's (or that commit's
-    pusher's), never demoted, always refused; a green `ci-status` on
-    the head; and no human blocking comment. A running `ci-status` waits. The
-    rung and its cap still bind it. No closing issue and no denied-path rule: `ci-status` is the gate. The
-    hold labels are the gate's, as for every pull
-    request. `.github/dependabot.yml` and the Dependabot policy bind at the
-    base and at the default branch head `main_sha` (`_dependabot_main_sha`
-    of `branch` when None), each by the rule that only tightens."""
     opts = _DependabotOptions(**kwargs)
     owner, name = _gh._split_repo(repo)
     try:
         main_sha = opts.main_sha or _dependabot_files._dependabot_main_sha(
             repo, opts.branch
         )
-        commits, ci, rejected = _dependabot_precheck(owner, name, number, opts.pr)
-        if rejected is not None or commits is None or ci is None:
-            return rejected or _eligibility.Eligibility(
-                False, "pull-request-unreadable"
-            )
+        ready = _dependabot_precheck(owner, name, number, opts.pr)
+        if isinstance(ready, Eligibility):
+            return ready
+        commits, ci = ready
         title = str(opts.pr.get("title") or "")
         body = str(opts.pr.get("body") or "")
         head_ref = str(json_object(opts.pr.get("head")).get("ref") or "")

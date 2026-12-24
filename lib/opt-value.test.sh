@@ -12,7 +12,6 @@ check() {
     shift
   done
   shift
-  # shellcheck disable=SC2016  # the child shell expands its own arguments
   err="$(env ${env[@]+"${env[@]}"} bash -c '. "$1" && shift && require_opt_value "$@" && echo ok' _ "$HERE/opt-value.sh" "$@" 2>&1 >/dev/null)"
   code=$?
   if [[ "$code" == "$want" && "$err" == "$want_err" ]]; then

@@ -4,7 +4,7 @@ The person and the agent draw and revise one live canvas over several turns, the
 the final text diagram. Run it when the person asks for it, directly or by accepting a calling
 skill's offer, and never under `--unattended`: nobody is there to revise with. It draws only where
 the `excalidraw` or `tldraw` target would: such a server connected, a surface that renders it, and
-`hosted_canvas` allowing it, under the canvas rule in `SKILL.md` Step 3. That rule's
+`hosted_canvas` allowing it, under the canvas rule in "Canvas server" below. That rule's
 committed-diagram exception does not stop this mode: the canvas is a working surface, never the
 committed diagram, and the text written at Close is what a document commits. Use the server
 `diagram_target` names when it is one of the two; otherwise the one connected canvas server, asking
@@ -39,8 +39,9 @@ word for word. Where it cannot run, with no shell or no `node`, work through the
 
 Before drawing on a canvas, resolve `hosted_canvas` (`allow` or `deny`) from three layers: the
 option value SKILL.md Step 3 gives for `hosted_canvas` (empty, or still an unsubstituted placeholder, is unset);
-the `hosted_canvas` key of the repository's `docs/conventions/visualization.yaml`; and the same key
-of the personal override `docs/conventions/visualization.local.yaml`. Read the two files only when
+the `hosted_canvas` key of the repository's `config/visualization.yaml` (falling back to
+`docs/conventions/visualization.yaml`); and the same key of the personal override
+`config/visualization.local.yaml` (or `docs/conventions/visualization.local.yaml`). Read the files only when
 the repository root (`CLAUDE_PROJECT_DIR`, else `git rev-parse --show-toplevel`) is inside a git
 working tree and is neither `$HOME` nor an ancestor of it; a missing file or key leaves that layer
 unset. Read the team file twice, from the working tree and from the default branch's committed copy,
@@ -49,7 +50,7 @@ so a branch cannot drop the team's `deny`. For the second read, take the branch 
 `git -C <root> fetch --quiet origin +refs/heads/<branch>:refs/remotes/origin/<branch>` (a failed
 fetch falls back to the last fetched copy), resolve
 `git -C <root> rev-parse --verify --quiet refs/remotes/origin/<branch>^{commit}`, then
-`git -C <root> show <sha>:docs/conventions/visualization.yaml`. A file absent at that commit leaves
+`git -C <root> show <sha>:config/visualization.yaml` (and `<sha>:docs/conventions/visualization.yaml`). A file absent at that commit leaves
 the layer unset. When the read cannot run (no origin answers, it names no default branch, or the
 ref never resolves), say so in one line naming the step that failed and count the team layer as
 `deny` for this run. A value other than `allow` or `deny` is named with its option or file, the key and

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A git work tree with no harness-ops.yaml or harness-ops.local.yaml, so native suggestions resolve on by default.
+# A git work tree whose team harness-ops.yaml sets native_suggestions: on.
 set -euo pipefail
 git init -q
 skill() {
@@ -9,3 +9,5 @@ skill() {
 }
 skill notes capture "Capture meeting notes into a dated markdown file. Use when: 'take notes'."
 skill notes search "Search captured notes by keyword. Use when: 'find my notes about X'."
+mkdir -p docs/conventions
+printf 'native_suggestions: on\n' >docs/conventions/harness-ops.yaml

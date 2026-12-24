@@ -1,5 +1,3 @@
-"""Read-only doctor and schema/rebuild validation commands for the planning surface."""
-
 from __future__ import annotations
 
 import json
@@ -9,23 +7,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
+import schema as _schema
+from interview_responses import proposal_answer, rebuild_responses
+from interview_store import EMPTY_RESPONSES, load_json, load_responses
+from round_inspect import effective
+from round_store import load, plugin_version, read_input
 
-import interview_server as _server  # noqa: E402
-import schema as _schema  # noqa: E402
-from round_inspect import effective  # noqa: E402
-from round_store import load, plugin_version, read_input  # noqa: E402
-
-_server_mod: Any = _server
 _schema_mod: Any = _schema
-
-EMPTY_RESPONSES: dict[str, Any] = cast(dict[str, Any], _server_mod.EMPTY_RESPONSES)
-load_json: Any = _server_mod.load_json
-proposal_answer: Any = _server_mod.proposal_answer
-rebuild_responses: Any = _server_mod.rebuild_responses
 
 LEDGER_VERSION = re.compile(r"^Planning version: *(\d+\.\d+\.\d+\S*)", re.M)
 
@@ -39,7 +27,6 @@ def _missing_checked_against(q: dict[str, Any]) -> bool:
 
 
 def cmd_doctor(d: Path, a: Any) -> None:
-    """Report what the running version needs and the ledger or page lacks; write nothing. Exit 1 on any missing element."""
     running = plugin_version() or "unknown"
     text: str = cast(str, read_input(a.ledger, "ledger"))
     missing = [
@@ -49,9 +36,7 @@ def cmd_doctor(d: Path, a: Any) -> None:
     ]
     has_page = (d / "questions.json").is_file()
     doc: dict[str, Any] = load(d) if has_page else {"questions": [], "meta": {}}
-    r: dict[str, Any] = cast(
-        dict[str, Any], load_json(d / "responses.json", EMPTY_RESPONSES)
-    )
+    r: dict[str, Any] = load_responses(d)
     resp: dict[str, Any] = cast(dict[str, Any], r.get("responses", {}))
     questions: list[dict[str, Any]] = cast(list[dict[str, Any]], doc["questions"])
     live = [
@@ -105,7 +90,6 @@ def cmd_doctor(d: Path, a: Any) -> None:
 
 
 def cmd_validate(d: Path, a: Any) -> None:
-    """Both files against the shipped schemas, then the event-log rebuild check; exit 1 on the first error."""
     checks: tuple[tuple[str, str, dict[str, Any]], ...] = (
         ("questions.json", "questions", {"questions": []}),
         ("responses.json", "responses", EMPTY_RESPONSES),
@@ -124,9 +108,7 @@ def cmd_validate(d: Path, a: Any) -> None:
         )
         if err:
             fail(f"{name}: {err}")
-    r: dict[str, Any] = cast(
-        dict[str, Any], load_json(d / "responses.json", EMPTY_RESPONSES)
-    )
+    r: dict[str, Any] = load_responses(d)
     responses, history = cast(
         tuple[dict[str, Any], dict[str, Any]],
         rebuild_responses(r.get("events", [])),

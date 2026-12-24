@@ -43,33 +43,7 @@ if [[ $mode == --checklist ]]; then
     printf 'render.sh: selection line must start with repo-sweep-selection:\n' >&2
     exit 1
   fi
-  awk -F'\t' -v sel="${BASH_REMATCH[1]}" -v pb="$playbook" -v recsf="${recs:+$tmp/recs}" '
-    function bad(msg) { printf "render.sh: %s\n", msg > "/dev/stderr"; exit 1 }
-    { skills[$1] = $3; order[++n] = $1 }
-    END {
-      m = split(sel, s, ",")
-      for (i = 1; i <= m; i++) {
-        gsub(/^[ \t]+|[ \t]+$/, "", s[i])
-        if (s[i] == "") bad("empty id in selection")
-        if (!(s[i] in skills)) bad("unknown id in selection: " s[i])
-        if (s[i] in chosen) bad("duplicate id in selection: " s[i])
-        chosen[s[i]] = 1
-      }
-      print "<!-- repo-sweep:begin playbook=" pb " -->"
-      for (i = 1; i <= m; i++) print "- [ ] " s[i] ": " skills[s[i]]
-      print "<!-- repo-sweep:end -->"
-      if (recsf == "" || m == n) exit 0
-      while ((getline l < recsf) > 0) { split(l, f, "\t"); rec[f[1]] = f[2]; why[f[1]] = f[3] }
-      print ""
-      print "Not run:"
-      for (i = 1; i <= n; i++) {
-        id = order[i]
-        if (id in chosen) continue
-        if (!(id in rec)) print "- " id ": not selected"
-        else if (rec[id] == "not-applicable") print "- " id ": not applicable, " why[id]
-        else print "- " id ": not selected, recommended " rec[id] ": " why[id]
-      }
-    }' "$tmp/rows"
+  awk -F'\t' -v sel="${BASH_REMATCH[1]}" -v pb="$playbook" -v recsf="${recs:+$tmp/recs}" -f "$dir/render-selection.awk" -- "$tmp/rows"
   exit 0
 fi
 
@@ -97,42 +71,40 @@ awk -v tok="$token" -v jf="$tmp/json" '
   exit 1
 }
 tokens=${dir%/*/*/*}/reference/html-tokens.css
-if grep -q '<style>' "$tmp/page"; then
-  if command -v node >/dev/null 2>&1; then
-    brand_args=()
-    [[ -n ${CLAUDE_PLUGIN_OPTION_BRANDING-} ]] && brand_args=(--branding-option "$CLAUDE_PLUGIN_OPTION_BRANDING")
-    node "$dir/apply-branding.mjs" ${brand_args[@]+"${brand_args[@]}"} <"$tmp/page"
-  elif [[ -f $tokens ]] && ! grep -q -- '--ivory:' "$tmp/page"; then
-    awk -v tf="$tokens" '
-      BEGIN {
-        in_c = 0; started = 0; css = ""
-        while ((getline l < tf) > 0) {
-          sub(/\r$/, "", l)
-          if (!started) {
-            if (in_c) {
-              if (match(l, /\*\//)) { l = substr(l, RSTART + 2); in_c = 0 } else continue
-            }
-            while (!in_c && match(l, /^[[:space:]]*\/\*/)) {
-              l = substr(l, RSTART + RLENGTH)
-              if (match(l, /\*\//)) { l = substr(l, RSTART + 2) } else { in_c = 1; l = "" }
-            }
-            if (in_c || l ~ /^[[:space:]]*$/) continue
-            started = 1
+if ! grep -q '<style>' "$tmp/page"; then
+  cat "$tmp/page"
+elif command -v node >/dev/null 2>&1; then
+  brand_args=()
+  [[ -n ${CLAUDE_PLUGIN_OPTION_BRANDING-} ]] && brand_args=(--branding-option "$CLAUDE_PLUGIN_OPTION_BRANDING")
+  node "$dir/apply-branding.mjs" ${brand_args[@]+"${brand_args[@]}"} <"$tmp/page"
+elif [[ -f $tokens ]] && ! grep -q -- '--ivory:' "$tmp/page"; then
+  awk -v tf="$tokens" '
+    BEGIN {
+      in_c = 0; started = 0; css = ""
+      while ((getline l < tf) > 0) {
+        sub(/\r$/, "", l)
+        if (!started) {
+          if (in_c) {
+            if (match(l, /\*\//)) { l = substr(l, RSTART + 2); in_c = 0 } else continue
           }
-          css = css l "\n"
+          while (!in_c && match(l, /^[[:space:]]*\/\*/)) {
+            l = substr(l, RSTART + RLENGTH)
+            if (match(l, /\*\//)) { l = substr(l, RSTART + 2) } else { in_c = 1; l = "" }
+          }
+          if (in_c || l ~ /^[[:space:]]*$/) continue
+          started = 1
         }
-        close(tf)
+        css = css l "\n"
       }
-      !done && (i = index($0, "<style>")) > 0 {
-        print substr($0, 1, i + 6) "\n" css substr($0, i + 7)
-        done = 1
-        next
-      }
-      { print }
-    ' "$tmp/page"
-  else
-    cat "$tmp/page"
-  fi
+      close(tf)
+    }
+    !done && (i = index($0, "<style>")) > 0 {
+      print substr($0, 1, i + 6) "\n" css substr($0, i + 7)
+      done = 1
+      next
+    }
+    { print }
+  ' "$tmp/page"
 else
   cat "$tmp/page"
 fi

@@ -14,8 +14,11 @@ const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const ix = await (await fetch(`./${DIR}/index.json`)).json();
 const PER = BRUSHES ? await (await fetch(`./${BRUSHES}`)).json() : {};
 cv.width = ix.w; cv.height = ix.h;
-const cache = new Map();
-const load = k => cache.get(k) || cache.set(k, fetch(`./${DIR}/d${String(k).padStart(3, '0')}.json`).then(r => r.json())).get(k);
+let held = {};
+const load = k => {
+  if (held.k !== k) held = { k, trace: fetch(`./${DIR}/d${String(k).padStart(3, '0')}.json`).then(r => r.json()) };
+  return held.trace;
+};
 
 export const BRUSH = { ...await (await fetch('brush.json')).json(), ...JSON.parse(q.get('brush') || '{}') };
 
@@ -63,17 +66,21 @@ function draw(d) {
   if (b.blur) gauss(ctx, b.blur);
 }
 
+function clampedOffsets(n, R, stride) {
+  return Int32Array.from({ length: n + 2 * R }, (_, i) => Math.min(n - 1, Math.max(0, i - R)) * stride);
+}
+
 function gauss(c, sigma) {
   const w = cv.width, h = cv.height, im = c.getImageData(0, 0, w, h), p = im.data, R = Math.ceil(sigma * 3);
   const k = Array.from({ length: 2 * R + 1 }, (_, i) => Math.exp(-((i - R) ** 2) / (2 * sigma * sigma)));
   const sum = k.reduce((a, b) => a + b); for (let i = 0; i < k.length; i++) k[i] /= sum;
-  const tmp = new Float32Array(w * h * 3);
+  const tmp = new Float32Array(w * h * 3), xs = clampedOffsets(w, R, 4), ys = clampedOffsets(h, R, w * 3);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let ch = 0; ch < 3; ch++) {
-    let s = 0; for (let i = -R; i <= R; i++) s += k[i + R] * p[(y * w + Math.min(w - 1, Math.max(0, x + i))) * 4 + ch];
+    let s = 0; for (let i = 0; i < k.length; i++) s += k[i] * p[y * w * 4 + xs[x + i] + ch];
     tmp[(y * w + x) * 3 + ch] = s;
   }
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let ch = 0; ch < 3; ch++) {
-    let s = 0; for (let i = -R; i <= R; i++) s += k[i + R] * tmp[(Math.min(h - 1, Math.max(0, y + i)) * w + x) * 3 + ch];
+    let s = 0; for (let i = 0; i < k.length; i++) s += k[i] * tmp[ys[y + i] + x * 3 + ch];
     p[(y * w + x) * 4 + ch] = s;
   }
   c.putImageData(im, 0, 0);

@@ -11,11 +11,11 @@ usage() {
 pin_rev="$1"
 shift
 
-WORKFLOW=.github/workflows/pr-require-checks.yml
-LINT_WORKFLOW=.github/actions/pr-require-checks/lint-repo/action.yml
+WORKFLOW=.github/workflows/_pr-run-checks.yml
 ACTION_PATH=.github/actions/check-comment-markers
 raw_base="${CHECK_COMMENT_HYGIENE_RAW_BASE:-https://raw.githubusercontent.com/melodic-software/ci-workflows}"
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 top="$(git -C "${CHECK_DATA_ROOT:-.}" rev-parse --show-toplevel 2>/dev/null)" || {
   echo "comment-hygiene: ${CHECK_DATA_ROOT:-.} is not inside a git work tree" >&2
   exit 2
@@ -29,54 +29,28 @@ if [[ -n "${CHECK_COMMENT_HYGIENE_PIN-}" ]]; then
     exit 2
   }
 else
-  pinned="$(git show "$pin_rev:$LINT_WORKFLOW" 2>/dev/null || git show "$pin_rev:$WORKFLOW" 2>/dev/null)" || {
+  pinned="$(git show "$pin_rev:$WORKFLOW" 2>/dev/null)" || {
     echo "comment-hygiene: cannot read $WORKFLOW at $pin_rev" >&2
     exit 2
   }
-  sha="$(sed -nE 's#.*uses:[[:space:]]*melodic-software/ci-workflows/\.github/actions/check-comment-markers@([0-9a-f]{40}|main).*#\1#p' <<<"$pinned")"
+  sha="$(sed -nE 's#.*uses:[[:space:]]*melodic-software/ci-workflows/\.github/workflows/run-checks\.yml@([0-9a-f]{40}|main).*#\1#p' <<<"$pinned")"
   sha="${sha%%$'\n'*}"
   [[ -n "$sha" ]] || {
-    echo "comment-hygiene: no check-comment-markers uses line at main or a SHA in $WORKFLOW at $pin_rev" >&2
+    echo "comment-hygiene: no run-checks.yml uses line at main or a SHA in $WORKFLOW at $pin_rev. Fix: restore that line there. Not a fix: naming a ref in CHECK_COMMENT_HYGIENE_PIN." >&2
     exit 2
   }
 fi
 
-head_workflow="$(git show "HEAD:$LINT_WORKFLOW" 2>/dev/null || git show "HEAD:$WORKFLOW" 2>/dev/null)" || {
-  echo "comment-hygiene: cannot read $WORKFLOW at HEAD" >&2
-  exit 2
-}
-excludes_raw="$(awk '
-  function indent(s) { match(s, /^ */); return RLENGTH }
-  function emit(s,   n, k, a) { n = split(s, a, " "); for (k = 1; k <= n; k++) print a[k] }
-  { line[NR] = $0 }
-  END {
-    for (i = 1; i <= NR; i++)
-      if (line[i] ~ /^[[:space:]]*(- )?uses:[[:space:]]*melodic-software\/ci-workflows\/\.github\/actions\/check-comment-markers@/) { u = i; break }
-    if (!u) exit
-    for (s = u; s >= 1 && line[s] !~ /^[[:space:]]*- /; s--) continue
-    if (s < 1) exit
-    sind = indent(line[s])
-    for (i = s + 1; i <= NR; i++) {
-      if (line[i] ~ /^[[:space:]]*(#|$)/) continue
-      if (indent(line[i]) <= sind) break
-      if (blk && indent(line[i]) > xind) { emit(line[i]); continue }
-      blk = 0
-      if (line[i] ~ /^[[:space:]]*exclude:/) {
-        xind = indent(line[i]); v = line[i]; sub(/^[[:space:]]*exclude:[[:space:]]*/, "", v)
-        if (v == "" || v ~ /^[>|][-+]?[[:space:]]*$/) blk = 1
-        else emit(v)
-      }
-    }
-  }
-' <<<"$head_workflow")"
+# shellcheck source=lib/run-checks-excludes.sh
+. "$SCRIPT_DIR/lib/run-checks-excludes.sh" || exit 2
+excludes_raw="$(run_checks_excludes::list commentHygiene "$pin_rev")" || exit 2
 declare -a excludes=()
 while IFS= read -r tok; do
-  tok="${tok//[\"\']/}"
   [[ -n "$tok" ]] || continue
   case "$tok" in
     ':(exclude)'?*) excludes+=("${tok#':(exclude)'}") ;;
     *)
-      echo "comment-hygiene: unsupported pathspec in the step's exclude input: $tok" >&2
+      echo "comment-hygiene: unsupported pathspec in automation.json checks.runChecks.commentHygieneExclude: $tok. Fix: write it as ':(exclude)<path>'. Not a fix: excluding more paths." >&2
       exit 2
       ;;
   esac
@@ -121,7 +95,7 @@ read -ra extensions <<<"${ext_raw//$'\n'/ }"
 selected() {
   local g hit=1
   for g in "${extensions[@]}"; do
-    # shellcheck disable=SC2053 # $g is a glob on purpose.
+    # shellcheck disable=SC2053 # false-positive: $g is a glob on purpose.
     if [[ "$1" == $g ]]; then
       hit=0
       break
@@ -129,7 +103,7 @@ selected() {
   done
   ((hit == 0)) || return 1
   for g in ${excludes[@]+"${excludes[@]}"}; do
-    # shellcheck disable=SC2053 # $g is a glob on purpose.
+    # shellcheck disable=SC2053 # false-positive: $g is a glob on purpose.
     [[ "$1" == $g || "$1" == $g/* ]] && return 1
   done
   return 0

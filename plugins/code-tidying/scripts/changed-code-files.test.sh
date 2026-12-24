@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/changed-code-files.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -59,12 +59,15 @@ printf 'changed\n' >>"$REPO/committed.ts"
 printf 'new\n' >"$REPO/untracked.py"
 printf 'changed\n' >>"$REPO/notes.txt"
 git -C "$REPO" mv old.go new.go >/dev/null 2>&1
+mkdir "$REPO/newdir"
+printf 'new\n' >"$REPO/newdir/inner.py"
 
 out=$(cd "$REPO" && bash "$SCRIPT" 2>&1)
 rc=$?
 assert_exit "mixed tree exits 0" 0 "$rc"
 assert_contains "modified code file listed" "$out" "committed.ts"
 assert_contains "untracked code file listed" "$out" "untracked.py"
+assert_contains "file in an untracked directory listed" "$out" "newdir/inner.py"
 assert_contains "rename lists destination" "$out" "new.go"
 assert_absent "rename origin excluded" "$out" "old.go"
 assert_absent "non-code file excluded" "$out" "notes.txt"
@@ -74,6 +77,12 @@ rc=$?
 line_count=$(printf '%s\n' "$out" | grep -c .)
 assert_exit "capped run exits 0" 0 "$rc"
 assert_equal "cap of 1 emits 1 line" 1 "$line_count"
+
+mkdir "$TEST_TMPDIR/no-awk"
+printf '#!/usr/bin/env bash\nexit 127\n' >"$TEST_TMPDIR/no-awk/awk"
+chmod +x "$TEST_TMPDIR/no-awk/awk"
+out=$(cd "$REPO" && PATH="$TEST_TMPDIR/no-awk:$PATH" bash "$SCRIPT" 2>&1)
+assert_contains "changed files are listed without a working awk" "$out" "committed.ts"
 
 MANY="$TEST_TMPDIR/many"
 make_repo "$MANY"
@@ -99,9 +108,11 @@ out=$(cd "$NOREPO" && GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" bash "$SCRIPT" 2>&1
 rc=$?
 assert_exit "outside a repo exits 1" 1 "$rc"
 
+original_exts=(cs ts tsx js jsx py sh ps1 go rs java rb lua sql c h cpp hpp yaml yml toml)
+added_exts=(mts cts mjs cjs pyi bash psm1 awk css scss html htm xml jsonc psd1 kt cc csproj props targets tmpl)
 UNION="$TEST_TMPDIR/union"
 make_repo "$UNION"
-for ext in cs ts tsx js jsx py sh ps1 go rs java rb lua sql c h cpp hpp yaml yml toml mts cts mjs cjs pyi bash psm1 awk css scss html htm xml jsonc psd1 kt cc csproj props targets tmpl; do
+for ext in "${original_exts[@]}" "${added_exts[@]}"; do
   printf 'x\n' >"$UNION/f.$ext"
 done
 printf 'x\n' >"$UNION/notes.txt"
@@ -113,10 +124,10 @@ out=$(cd "$UNION" && bash "$SCRIPT" 100 2>&1)
 rc=$?
 assert_exit "one file per extension exits 0" 0 "$rc"
 lines=$'\n'"$out"$'\n'
-for ext in cs ts tsx js jsx py sh ps1 go rs java rb lua sql c h cpp hpp yaml yml toml; do
+for ext in "${original_exts[@]}"; do
   assert_contains "characterization: f.$ext listed" "$lines" $'\n'"f.$ext"$'\n'
 done
-for ext in mts cts mjs cjs pyi bash psm1 awk css scss html htm xml jsonc psd1 kt cc csproj props targets tmpl; do
+for ext in "${added_exts[@]}"; do
   assert_contains "added extension: f.$ext listed" "$lines" $'\n'"f.$ext"$'\n'
 done
 assert_absent "a .txt file is still excluded" "$out" "notes.txt"

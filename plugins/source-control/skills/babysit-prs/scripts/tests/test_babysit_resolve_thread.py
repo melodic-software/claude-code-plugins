@@ -1,43 +1,3 @@
-"""Resolve-thread reporting counters.
-
-Golden regression for #512: `humanThreadsActed` must count only threads whose
-OPENING author is human, gated through the shared `is_bot` authorship
-classifier -- not `botOnly` (every comment is a bot), which mislabels a
-bot-opened thread carrying a later human reply as a human-thread action that
-never happened.
-
-Golden regression for #637: both `is_bot` call sites -- `project_thread`'s
-`botOnly` computation and the `humanThreadsActed` counter -- must thread the
-caller's `extra_bot_logins` through, consistent with every other classifier
-call site (e.g. `actor_kind` in `babysit_classify.py`). Before the fix, an
-operator-registered non-structural bot account (no `[bot]` suffix, API
-`__typename` reports `User`) was miscategorized at both sites.
-
-Golden regression for the self-reply strands-the-thread bug (#1729): replying
-to a bot thread under the caller's own login is the documented, correct
-action (`orchestration.md`'s classification-reply / `Fixed in <sha>` flow) --
-but that reply is a real API comment, so before `--self-logins` existed it
-flipped `project_thread`'s `botOnly` false the moment it posted. `botOnly`
-false locks the thread out of the default bot-only scope, `--include-human`
-stays unset by design in worker/safe modes, and nothing lifted it back in: a
-correctly handled bot thread was permanently unresolvable by the normal flow.
-`--self-logins` neutralizes the caller's own posting identity for the
-`botOnly` test so a self-reply no longer strands it -- and, since the mandated
-classification-reply table restates the source finding's own severity marker,
-the severity scan strips a self-authored comment's classification-table rows
-(not its whole body) before scanning, so fixing `botOnly` does not just move
-the stranding to `skipped-severity-marked` under `--autonomous`.
-
-Golden regression for the converse hole that widening opened: neutralizing
-self authorship must not make a SELF-OPENED thread `botOnly` the moment a bot
-replies to it. `botOnly` therefore requires the thread's OPENING comment to be
-bot-authored -- the canonical rule (`reference/review-discipline.md` D7.5:
-resolve only bot-opened threads, never a human's, never your OWN) -- rather
-than settling for a bot somewhere among participants who are otherwise all
-self. Self authorship is admissible as a REPLY only. See
-`BotOnlyRequiresABotOpener` for the full matrix.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -92,55 +52,64 @@ def _thread(
     }
 
 
-def _run(threads: list[dict[str, object]], argv: list[str]) -> dict[str, object]:
+def _argv(*flags: str) -> list[str]:
+    return ["owner/repo#1", "--allowed-owners", "owner", *flags]
+
+
+def _main(
+    argv: list[str], *patches: contextlib.AbstractContextManager[object]
+) -> tuple[int, dict[str, Any]]:
     buffer = io.StringIO()
     with contextlib.ExitStack() as stack:
-        stack.enter_context(
-            mock.patch.object(rt, "fetch_threads", return_value=threads)
-        )
-        if "--autonomous" in argv or "--independent-resolver" in argv:
-            stack.enter_context(
-                mock.patch.object(
-                    rt, "fetch_pull_request_author", return_value="someone-else"
-                )
-            )
+        for patch in patches:
+            stack.enter_context(patch)
         stack.enter_context(
             mock.patch.object(sys, "argv", ["babysit_resolve_thread.py", *argv])
         )
+        stack.enter_context(mock.patch.object(rt, "append_resolve_thread_audit"))
         stack.enter_context(redirect_stdout(buffer))
-        rt.main()
-    return json.loads(buffer.getvalue())
+        code = rt.main()
+    return code, json.loads(buffer.getvalue())
 
 
-def _raw_run(record: dict[str, object], argv: list[str]) -> dict[str, object]:
-    buffer = io.StringIO()
-    with contextlib.ExitStack() as stack:
-        stack.enter_context(
+def _run_by_another_author(
+    argv: list[str], fetch: contextlib.AbstractContextManager[object]
+) -> dict[str, Any]:
+    patches = [fetch]
+    if "--autonomous" in argv or "--independent-resolver" in argv:
+        patches.append(
             mock.patch.object(
-                rt,
-                "fetch_review_threads",
-                side_effect=lambda _repo, _number, **kw: [kw["projection"](record)],
+                rt, "fetch_pull_request_author", return_value="someone-else"
             )
         )
-        if "--autonomous" in argv or "--independent-resolver" in argv:
-            stack.enter_context(
-                mock.patch.object(
-                    rt, "fetch_pull_request_author", return_value="someone-else"
-                )
-            )
-        stack.enter_context(
-            mock.patch.object(sys, "argv", ["babysit_resolve_thread.py", *argv])
-        )
-        stack.enter_context(redirect_stdout(buffer))
-        rt.main()
-    return json.loads(buffer.getvalue())
+    return _main(argv, *patches)[1]
+
+
+def _projected(
+    record: dict[str, object],
+) -> contextlib.AbstractContextManager[object]:
+    return mock.patch.object(
+        rt,
+        "fetch_review_threads",
+        side_effect=lambda _repo, _number, **kw: [kw["projection"](record)],
+    )
+
+
+def _run(threads: list[dict[str, object]], argv: list[str]) -> dict[str, Any]:
+    return _run_by_another_author(
+        argv, mock.patch.object(rt, "fetch_threads", return_value=threads)
+    )
+
+
+def _raw_run(record: dict[str, object], argv: list[str]) -> dict[str, Any]:
+    return _run_by_another_author(argv, _projected(record))
 
 
 class HumanThreadsActedCounter(unittest.TestCase):
     def test_bot_opened_thread_with_human_reply_is_not_a_human_thread(self) -> None:
         result = _run(
             [_thread("T_bot", "codex[bot]", "Bot", bot_only=False)],
-            ["owner/repo#1", "--allowed-owners", "owner", "--include-human"],
+            _argv("--include-human"),
         )
         self.assertEqual(result["eligibleCount"], 1)
         self.assertEqual(result["humanThreadsActed"], 0)
@@ -148,7 +117,7 @@ class HumanThreadsActedCounter(unittest.TestCase):
     def test_human_opened_thread_counts(self) -> None:
         result = _run(
             [_thread("T_human", "alice", "User", bot_only=False)],
-            ["owner/repo#1", "--allowed-owners", "owner", "--include-human"],
+            _argv("--include-human"),
         )
         self.assertEqual(result["eligibleCount"], 1)
         self.assertEqual(result["humanThreadsActed"], 1)
@@ -159,7 +128,7 @@ class HumanThreadsActedCounter(unittest.TestCase):
                 _thread("T_bot", "codex[bot]", "Bot", bot_only=False),
                 _thread("T_human", "alice", "User", bot_only=False),
             ],
-            ["owner/repo#1", "--allowed-owners", "owner", "--include-human"],
+            _argv("--include-human"),
         )
         self.assertEqual(result["eligibleCount"], 2)
         self.assertEqual(result["humanThreadsActed"], 1)
@@ -170,6 +139,17 @@ def _comment(login: str, typename: str, body: str | None = None) -> dict[str, ob
     if body is not None:
         comment["body"] = body
     return comment
+
+
+def _record(
+    *comments: dict[str, object], truncated: bool = False, **fields: object
+) -> dict[str, object]:
+    return {
+        "id": "T1",
+        "comments": list(comments),
+        "comments_truncated": truncated,
+        **fields,
+    }
 
 
 class HumanDeferralBulkGuard(unittest.TestCase):
@@ -184,7 +164,7 @@ class HumanDeferralBulkGuard(unittest.TestCase):
                     human_deferred=True,
                 )
             ],
-            ["owner/repo#1", "--allowed-owners", "owner", "--include-human"],
+            _argv("--include-human"),
         )
         self.assertEqual(result["threads"][0]["action"], "skipped-human-deferred")
         self.assertEqual(result["eligibleCount"], 0)
@@ -201,10 +181,7 @@ class HumanDeferralBulkGuard(unittest.TestCase):
                     last_updated="2026-07-20T00:00:00Z",
                 )
             ],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--include-human",
                 "--thread-id",
                 "T_deferred",
@@ -212,364 +189,222 @@ class HumanDeferralBulkGuard(unittest.TestCase):
                 "2",
                 "--expected-last-updated",
                 "2026-07-20T00:00:00Z",
-            ],
+            ),
         )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
 
 
 class ProjectThreadHumanDeferral(unittest.TestCase):
     def test_most_recent_human_reply_with_defer_language_flags_thread(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [
-                _comment("codex[bot]", "Bot", "Please fix this."),
-                _comment(
-                    "kyle-sexton",
-                    "User",
-                    "Held pending ruling on #649 — not resolving yet.",
-                ),
-            ],
-            "comments_truncated": False,
-        }
+        record = _record(
+            _comment("codex[bot]", "Bot", "Please fix this."),
+            _comment(
+                "kyle-sexton",
+                "User",
+                "Held pending ruling on #649 — not resolving yet.",
+            ),
+        )
         projected = rt.project_thread(record)
         self.assertTrue(projected["humanDeferred"])
 
     def test_human_reply_without_defer_language_is_not_flagged(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [
-                _comment("codex[bot]", "Bot", "Please fix this."),
-                _comment("kyle-sexton", "User", "VALID — fixing in this PR."),
-            ],
-            "comments_truncated": False,
-        }
+        record = _record(
+            _comment("codex[bot]", "Bot", "Please fix this."),
+            _comment("kyle-sexton", "User", "VALID — fixing in this PR."),
+        )
         projected = rt.project_thread(record)
         self.assertFalse(projected["humanDeferred"])
 
     def test_bare_defer_keyword_flags_thread(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [
-                _comment("codex[bot]", "Bot", "Please fix this."),
-                _comment(
-                    "kyle-sexton",
-                    "User",
-                    "Let's defer this to #123 until the ruling lands.",
-                ),
-            ],
-            "comments_truncated": False,
-        }
+        record = _record(
+            _comment("codex[bot]", "Bot", "Please fix this."),
+            _comment(
+                "kyle-sexton",
+                "User",
+                "Let's defer this to #123 until the ruling lands.",
+            ),
+        )
         projected = rt.project_thread(record)
         self.assertTrue(projected["humanDeferred"])
 
     def test_truncated_comment_page_fails_closed_as_deferred(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("codex[bot]", "Bot", "Please fix this.")],
-            "comments_truncated": True,
-        }
+        record = _record(
+            _comment("codex[bot]", "Bot", "Please fix this."), truncated=True
+        )
         projected = rt.project_thread(record)
         self.assertTrue(projected["humanDeferred"])
 
 
 class ProjectThreadExtraBotLogins(unittest.TestCase):
-    """#637 site 1: `project_thread`'s `botOnly` computation (L117-120)."""
-
     def test_configured_login_is_bot_only(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("svc-account", "User")],
-            "comments_truncated": False,
-        }
+        record = _record(_comment("svc-account", "User"))
         projected = rt.project_thread(
             record, extra_bot_logins=frozenset({"svc-account"})
         )
         self.assertTrue(projected["botOnly"])
 
     def test_unconfigured_login_is_not_bot_only(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("svc-account", "User")],
-            "comments_truncated": False,
-        }
+        record = _record(_comment("svc-account", "User"))
         projected = rt.project_thread(record)
         self.assertFalse(projected["botOnly"])
 
 
 class SelfLoginsNeutralizeOwnReply(unittest.TestCase):
-    """Reproduces the self-reply-strands-the-thread bug and proves the fix.
-
-    The worker's documented reply to a bot thread (a classification reply or a
-    `Fixed in <sha>` follow-up, `orchestration.md`) posts under its own login --
-    a real API comment. Before `--self-logins` existed, `project_thread` could
-    not tell that comment apart from a genuine third-party human joining the
-    thread: `botOnly` went false, which locks the thread out of the default
-    bot-only scope, `--include-human` stays unset by design in worker/safe
-    modes, and nothing lifted it back in -- a bot thread the worker correctly
-    handled was permanently unresolvable by the normal flow.
-    """
-
     def test_self_reply_flips_bot_only_off_without_self_logins(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("codex[bot]", "Bot"), _comment("worker-bot", "User")],
-            "comments_truncated": False,
-        }
+        record = _record(_comment("codex[bot]", "Bot"), _comment("worker-bot", "User"))
         self.assertFalse(rt.project_thread(record)["botOnly"])
 
     def test_self_logins_neutralizes_the_workers_own_reply(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("codex[bot]", "Bot"), _comment("worker-bot", "User")],
-            "comments_truncated": False,
-        }
+        record = _record(_comment("codex[bot]", "Bot"), _comment("worker-bot", "User"))
         projected = rt.project_thread(record, self_logins=frozenset({"worker-bot"}))
         self.assertTrue(projected["botOnly"])
 
     def test_self_only_thread_is_not_bot_only(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("worker-bot", "User")],
-            "comments_truncated": False,
-        }
+        record = _record(_comment("worker-bot", "User"))
         projected = rt.project_thread(record, self_logins=frozenset({"worker-bot"}))
         self.assertFalse(projected["botOnly"])
 
     def test_genuine_third_party_human_still_blocks_bot_only(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [
-                _comment("codex[bot]", "Bot"),
-                _comment("worker-bot", "User"),
-                _comment("alice", "User"),
-            ],
-            "comments_truncated": False,
-        }
+        record = _record(
+            _comment("codex[bot]", "Bot"),
+            _comment("worker-bot", "User"),
+            _comment("alice", "User"),
+        )
         projected = rt.project_thread(record, self_logins=frozenset({"worker-bot"}))
         self.assertFalse(projected["botOnly"])
 
     def test_truncated_page_still_fails_closed_regardless_of_self_logins(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("codex[bot]", "Bot")],
-            "comments_truncated": True,
-        }
+        record = _record(_comment("codex[bot]", "Bot"), truncated=True)
         projected = rt.project_thread(record, self_logins=frozenset({"worker-bot"}))
         self.assertFalse(projected["botOnly"])
 
     def test_self_classification_reply_does_not_re_strand_under_autonomous(
         self,
     ) -> None:
-        record = {
-            "id": "T1",
-            "isResolved": False,
-            "isOutdated": True,
-            "comments": [
-                _comment("codex[bot]", "Bot", "P2: rename this variable for clarity"),
-                _comment(
-                    "worker-bot",
-                    "User",
-                    "| 1 | CRITICAL | path.py:1 | rename | VALID -- fixing | 👍 |",
-                ),
-            ],
-            "comments_truncated": False,
-        }
+        record = _record(
+            _comment("codex[bot]", "Bot", "P2: rename this variable for clarity"),
+            _comment(
+                "worker-bot",
+                "User",
+                "| 1 | CRITICAL | path.py:1 | rename | VALID -- fixing | 👍 |",
+            ),
+            isResolved=False,
+            isOutdated=True,
+        )
         projected = rt.project_thread(record, self_logins=frozenset({"worker-bot"}))
         self.assertTrue(projected["botOnly"])
         self.assertFalse(projected["severityFlagged"])
 
     def test_self_non_table_prose_still_flags_severity(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [
-                _comment("codex[bot]", "Bot", "Rename this variable."),
-                _comment("worker-bot", "User", "CRITICAL: this also needs a fix"),
-            ],
-            "comments_truncated": False,
-        }
+        record = _record(
+            _comment("codex[bot]", "Bot", "Rename this variable."),
+            _comment("worker-bot", "User", "CRITICAL: this also needs a fix"),
+        )
         projected = rt.project_thread(record, self_logins=frozenset({"worker-bot"}))
         self.assertTrue(projected["severityFlagged"])
 
     def test_third_party_severity_still_flags_regardless_of_self_logins(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("codex[bot]", "Bot", "CRITICAL: SQL injection")],
-            "comments_truncated": False,
-        }
+        record = _record(_comment("codex[bot]", "Bot", "CRITICAL: SQL injection"))
         projected = rt.project_thread(record, self_logins=frozenset({"worker-bot"}))
         self.assertTrue(projected["severityFlagged"])
 
     def test_end_to_end_self_reply_strands_the_thread_without_the_flag(self) -> None:
-        record = {
-            "id": "T1",
-            "isResolved": False,
-            "isOutdated": False,
-            "comments": [_comment("codex[bot]", "Bot"), _comment("worker-bot", "User")],
-            "comments_total_count": 2,
-            "comments_truncated": False,
-        }
-        result = _raw_run(record, ["owner/repo#1", "--allowed-owners", "owner"])
+        record = _record(
+            _comment("codex[bot]", "Bot"),
+            _comment("worker-bot", "User"),
+            isResolved=False,
+            isOutdated=False,
+            comments_total_count=2,
+        )
+        result = _raw_run(record, _argv())
         self.assertEqual(result["threads"][0]["action"], "skipped-human-thread")
         self.assertEqual(result["eligibleCount"], 0)
 
     def test_end_to_end_self_logins_recovers_eligibility_without_include_human(
         self,
     ) -> None:
-        record = {
-            "id": "T1",
-            "isResolved": False,
-            "isOutdated": False,
-            "comments": [_comment("codex[bot]", "Bot"), _comment("worker-bot", "User")],
-            "comments_total_count": 2,
-            "comments_truncated": False,
-        }
+        record = _record(
+            _comment("codex[bot]", "Bot"),
+            _comment("worker-bot", "User"),
+            isResolved=False,
+            isOutdated=False,
+            comments_total_count=2,
+        )
         result = _raw_run(
             record,
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--self-logins",
-                "worker-bot",
-            ],
+            _argv("--self-logins", "worker-bot"),
         )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
         self.assertEqual(result["eligibleCount"], 1)
         self.assertFalse(result["includeHuman"])
 
     def test_end_to_end_autonomous_worker_tier_the_bug_actually_occurs_in(self) -> None:
-        record = {
-            "id": "T1",
-            "isResolved": False,
-            "isOutdated": True,
-            "comments": [
-                _comment("codex[bot]", "Bot", "P2: rename this variable for clarity"),
-                _comment(
-                    "worker-bot",
-                    "User",
-                    "| 1 | rename | VALID -- not a security concern, fixed in abc123 | 👍 |",
-                ),
-            ],
-            "comments_total_count": 2,
-            "comments_truncated": False,
-        }
+        record = _record(
+            _comment("codex[bot]", "Bot", "P2: rename this variable for clarity"),
+            _comment(
+                "worker-bot",
+                "User",
+                "| 1 | rename | VALID -- not a security concern, fixed in abc123 | 👍 |",
+            ),
+            isResolved=False,
+            isOutdated=True,
+            comments_total_count=2,
+        )
         result = _raw_run(
             record,
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--self-logins",
-                "worker-bot",
-                "--autonomous",
-                "--only-outdated",
-            ],
+            _argv("--self-logins", "worker-bot", "--autonomous", "--only-outdated"),
         )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
         self.assertEqual(result["eligibleCount"], 1)
 
 
 class BotOnlyRequiresABotOpener(unittest.TestCase):
-    """`botOnly` demands a BOT-authored OPENING comment, not a bot anywhere.
-
-    `review-discipline.md` D7.5 is the canonical policy: resolve ONLY threads
-    whose OPENING comment is authored by a bot reviewer, never a human's
-    thread, and never one of your OWN threads. A "some participant is a bot
-    and none is a third-party human" test satisfies that rule for every
-    bot-opened thread but ALSO admits a self-OPENED thread the moment a bot
-    replies to it -- every comment is then bot or self, so the thread reports
-    `botOnly` and becomes resolvable with no `--include-human`, and under
-    `--autonomous` once outdated. The opening-author test is the same one
-    `humanThreadsActed` has used since #512; both `is_bot` call sites now
-    agree on what makes a thread a bot's.
-    """
-
     def test_bot_opened_with_self_reply_is_bot_only(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("codex[bot]", "Bot"), _comment("worker-bot", "User")],
-            "comments_truncated": False,
-        }
+        record = _record(_comment("codex[bot]", "Bot"), _comment("worker-bot", "User"))
         projected = rt.project_thread(record, self_logins=frozenset({"worker-bot"}))
         self.assertTrue(projected["botOnly"])
 
     def test_self_opened_with_bot_reply_is_not_bot_only(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("worker-bot", "User"), _comment("codex[bot]", "Bot")],
-            "comments_truncated": False,
-        }
+        record = _record(_comment("worker-bot", "User"), _comment("codex[bot]", "Bot"))
         projected = rt.project_thread(record, self_logins=frozenset({"worker-bot"}))
         self.assertFalse(projected["botOnly"])
 
     def test_bot_opened_with_third_party_human_reply_is_not_bot_only(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("codex[bot]", "Bot"), _comment("alice", "User")],
-            "comments_truncated": False,
-        }
+        record = _record(_comment("codex[bot]", "Bot"), _comment("alice", "User"))
         projected = rt.project_thread(record, self_logins=frozenset({"worker-bot"}))
         self.assertFalse(projected["botOnly"])
 
     def test_bot_opened_alone_is_bot_only(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("codex[bot]", "Bot")],
-            "comments_truncated": False,
-        }
+        record = _record(_comment("codex[bot]", "Bot"))
         self.assertTrue(rt.project_thread(record)["botOnly"])
 
     def test_human_opened_with_bot_reply_is_not_bot_only(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("alice", "User"), _comment("codex[bot]", "Bot")],
-            "comments_truncated": False,
-        }
+        record = _record(_comment("alice", "User"), _comment("codex[bot]", "Bot"))
         self.assertFalse(rt.project_thread(record)["botOnly"])
 
     def test_no_comments_is_not_bot_only(self) -> None:
-        record = {"id": "T1", "comments": [], "comments_truncated": False}
+        record = _record()
         self.assertFalse(rt.project_thread(record)["botOnly"])
 
     def test_opener_with_no_author_is_not_bot_only(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [{"author": None}, _comment("codex[bot]", "Bot")],
-            "comments_truncated": False,
-        }
+        record = _record({"author": None}, _comment("codex[bot]", "Bot"))
         self.assertFalse(rt.project_thread(record)["botOnly"])
 
     def test_truncated_page_is_not_bot_only_even_with_a_bot_opener(self) -> None:
-        record = {
-            "id": "T1",
-            "comments": [_comment("codex[bot]", "Bot")],
-            "comments_truncated": True,
-        }
+        record = _record(_comment("codex[bot]", "Bot"), truncated=True)
         self.assertFalse(rt.project_thread(record)["botOnly"])
 
     def test_end_to_end_self_opened_thread_is_skipped_under_autonomous(self) -> None:
-        record = {
-            "id": "T1",
-            "isResolved": False,
-            "isOutdated": True,
-            "comments": [
-                _comment("worker-bot", "User", "Should we rename this?"),
-                _comment("codex[bot]", "Bot", "Agreed, renaming reads better."),
-            ],
-            "comments_total_count": 2,
-            "comments_truncated": False,
-        }
+        record = _record(
+            _comment("worker-bot", "User", "Should we rename this?"),
+            _comment("codex[bot]", "Bot", "Agreed, renaming reads better."),
+            isResolved=False,
+            isOutdated=True,
+            comments_total_count=2,
+        )
         result = _raw_run(
             record,
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--self-logins",
-                "worker-bot",
-                "--autonomous",
-                "--only-outdated",
-            ],
+            _argv("--self-logins", "worker-bot", "--autonomous", "--only-outdated"),
         )
         self.assertFalse(result["threads"][0]["botOnly"])
         self.assertEqual(result["threads"][0]["action"], "skipped-human-thread")
@@ -577,18 +412,10 @@ class BotOnlyRequiresABotOpener(unittest.TestCase):
 
 
 class HumanThreadsActedExtraBotLogins(unittest.TestCase):
-    """#637 site 2: the `humanThreadsActed` counter's `is_bot` call (L477)."""
-
     def test_configured_login_excluded_from_human_count(self) -> None:
         result = _run(
             [_thread("T1", "svc-account", "User", bot_only=True)],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--extra-bot-logins",
-                "svc-account",
-            ],
+            _argv("--extra-bot-logins", "svc-account"),
         )
         self.assertEqual(result["eligibleCount"], 1)
         self.assertEqual(result["humanThreadsActed"], 0)
@@ -596,92 +423,51 @@ class HumanThreadsActedExtraBotLogins(unittest.TestCase):
     def test_unconfigured_login_counts_as_human(self) -> None:
         result = _run(
             [_thread("T1", "svc-account", "User", bot_only=True)],
-            ["owner/repo#1", "--allowed-owners", "owner"],
+            _argv(),
         )
         self.assertEqual(result["eligibleCount"], 1)
         self.assertEqual(result["humanThreadsActed"], 1)
 
 
 class AutonomousSeverityGuard(unittest.TestCase):
-    def test_own_pr_is_refused_in_autonomous_mode(self) -> None:
-        with (
-            mock.patch.object(rt, "fetch_threads") as fetch_threads,
-            mock.patch.object(
-                rt, "fetch_pull_request_author", return_value="worker-bot"
-            ),
-            mock.patch.object(rt, "repo_lane_identity", return_value=(None, "unset")),
-            mock.patch.object(
-                sys,
-                "argv",
-                [
-                    "babysit_resolve_thread.py",
-                    "owner/repo#1",
-                    "--allowed-owners",
-                    "owner",
-                    "--self-logins",
-                    "worker-bot",
-                    "--autonomous",
-                ],
-            ),
-            redirect_stdout(io.StringIO()) as buffer,
-        ):
-            code = rt.main()
+    def _own_pr_refusal(self, *extra: str) -> tuple[int, dict[str, Any]]:
+        with mock.patch.object(rt, "fetch_threads") as fetch_threads:
+            code, result = _main(
+                _argv("--self-logins", "worker-bot", "--autonomous", *extra),
+                mock.patch.object(
+                    rt, "fetch_pull_request_author", return_value="worker-bot"
+                ),
+                mock.patch.object(
+                    rt, "repo_lane_identity", return_value=(None, "unset")
+                ),
+            )
         fetch_threads.assert_not_called()
-        result = json.loads(buffer.getvalue())
+        return code, result
+
+    def test_own_pr_is_refused_in_autonomous_mode(self) -> None:
+        code, result = self._own_pr_refusal()
         self.assertTrue(result["skippedOwnPr"])
         self.assertEqual(result["prAuthor"], "worker-bot")
         self.assertEqual(code, 0)
 
     def test_own_pr_resolve_exits_2(self) -> None:
-        with (
-            mock.patch.object(rt, "fetch_threads") as fetch_threads,
-            mock.patch.object(
-                rt, "fetch_pull_request_author", return_value="worker-bot"
-            ),
-            mock.patch.object(rt, "repo_lane_identity", return_value=(None, "unset")),
-            mock.patch.object(
-                sys,
-                "argv",
-                [
-                    "babysit_resolve_thread.py",
-                    "owner/repo#1",
-                    "--allowed-owners",
-                    "owner",
-                    "--self-logins",
-                    "worker-bot",
-                    "--autonomous",
-                    "--resolve",
-                    "--thread-id",
-                    "T1",
-                    "--expected-comment-count",
-                    "2",
-                    "--expected-last-updated",
-                    "2026-01-01T00:00:00Z",
-                ],
-            ),
-            redirect_stdout(io.StringIO()) as buffer,
-        ):
-            code = rt.main()
-        fetch_threads.assert_not_called()
-        result = json.loads(buffer.getvalue())
+        code, result = self._own_pr_refusal(
+            "--resolve",
+            "--thread-id",
+            "T1",
+            "--expected-comment-count",
+            "2",
+            "--expected-last-updated",
+            "2026-01-01T00:00:00Z",
+        )
         self.assertTrue(result["skippedOwnPr"])
         self.assertEqual(code, 2)
 
     def test_non_self_pr_author_proceeds_in_autonomous_mode(self) -> None:
-        with mock.patch.object(
-            rt, "fetch_pull_request_author", return_value="someone-else"
-        ):
-            result = _run(
-                [_thread("T_ok", "codex[bot]", "Bot", bot_only=True, is_outdated=True)],
-                [
-                    "owner/repo#1",
-                    "--allowed-owners",
-                    "owner",
-                    "--self-logins",
-                    "worker-bot",
-                    "--autonomous",
-                ],
-            )
+        result = _run(
+            [_thread("T_ok", "codex[bot]", "Bot", bot_only=True, is_outdated=True)],
+            _argv("--self-logins", "worker-bot", "--autonomous"),
+        )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
 
     def test_severity_marked_thread_is_skipped_in_autonomous_mode(self) -> None:
@@ -696,7 +482,7 @@ class AutonomousSeverityGuard(unittest.TestCase):
                     severity_flagged=True,
                 )
             ],
-            ["owner/repo#1", "--allowed-owners", "owner", "--autonomous"],
+            _argv("--autonomous"),
         )
         self.assertEqual(result["threads"][0]["action"], "skipped-severity-marked")
         self.assertEqual(result["skippedSeverityMarked"], 1)
@@ -705,7 +491,7 @@ class AutonomousSeverityGuard(unittest.TestCase):
     def test_clean_outdated_bot_thread_stays_eligible_in_autonomous_mode(self) -> None:
         result = _run(
             [_thread("T_ok", "codex[bot]", "Bot", bot_only=True, is_outdated=True)],
-            ["owner/repo#1", "--allowed-owners", "owner", "--autonomous"],
+            _argv("--autonomous"),
         )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
         self.assertEqual(result["eligibleCount"], 1)
@@ -713,9 +499,7 @@ class AutonomousSeverityGuard(unittest.TestCase):
     def test_missing_severity_signal_fails_closed_in_autonomous_mode(self) -> None:
         thread = _thread("T_na", "codex[bot]", "Bot", bot_only=True, is_outdated=True)
         del thread["severityFlagged"]
-        result = _run(
-            [thread], ["owner/repo#1", "--allowed-owners", "owner", "--autonomous"]
-        )
+        result = _run([thread], _argv("--autonomous"))
         self.assertEqual(result["threads"][0]["action"], "skipped-severity-marked")
 
     def test_severity_marked_thread_stays_eligible_interactively(self) -> None:
@@ -725,7 +509,7 @@ class AutonomousSeverityGuard(unittest.TestCase):
                     "T_sev", "codex[bot]", "Bot", bot_only=True, severity_flagged=True
                 )
             ],
-            ["owner/repo#1", "--allowed-owners", "owner"],
+            _argv(),
         )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
 
@@ -809,13 +593,7 @@ class NoAbbreviatedFlags(unittest.TestCase):
             mock.patch.object(
                 sys,
                 "argv",
-                [
-                    "babysit_resolve_thread.py",
-                    "owner/repo#1",
-                    "--allowed-owners",
-                    "owner",
-                    "--i",
-                ],
+                ["babysit_resolve_thread.py", *_argv("--i")],
             ),
             redirect_stdout(io.StringIO()),
             mock.patch("sys.stderr", new=io.StringIO()),
@@ -882,156 +660,101 @@ def _run_independent(
     argv: list[str],
     *,
     gh_results: list[subprocess.CompletedProcess[str]] | None = None,
-    resolve_ok: bool = True,
     pr_author: str = "someone-else",
-) -> tuple[int, dict[str, object]]:
-    buffer = io.StringIO()
-    with (
+) -> tuple[int, dict[str, Any]]:
+    return _main(
+        argv,
         mock.patch.object(rt, "fetch_threads", return_value=threads),
         mock.patch.object(rt, "fetch_pull_request_author", return_value=pr_author),
         mock.patch.object(rt, "gh_capture", side_effect=list(gh_results or [])),
-        mock.patch.object(rt, "resolve_thread", return_value=(resolve_ok, "")),
-        mock.patch.object(sys, "argv", ["babysit_resolve_thread.py", *argv]),
-        redirect_stdout(buffer),
-    ):
-        code = rt.main()
-    return code, json.loads(buffer.getvalue())
+        mock.patch.object(rt, "resolve_thread", return_value=(True, "")),
+    )
 
 
-def _independent_argv(*evidence: str) -> list[str]:
-    return [
-        "owner/repo#1",
-        "--allowed-owners",
-        "owner",
-        "--resolve",
+def _independent_argv(
+    *evidence: str, resolve: bool = True, comment_count: str = "2"
+) -> list[str]:
+    return _argv(
+        *(["--resolve"] if resolve else []),
         "--independent-resolver",
         "--thread-id",
         "T_bot",
         "--expected-comment-count",
-        "2",
+        comment_count,
         "--expected-last-updated",
         PINNED_UPDATED,
         *evidence,
-    ]
+    )
 
 
-def _bot_thread(**kwargs: object) -> dict[str, object]:
-    params: dict[str, object] = {
+def _bot_thread(**kwargs: Any) -> dict[str, object]:
+    params: dict[str, Any] = {
         "bot_only": True,
         "last_updated": PINNED_UPDATED,
     }
     params.update(kwargs)
-    return _thread("T_bot", "codex[bot]", "Bot", **params)  # type: ignore[arg-type]
+    return _thread("T_bot", "codex[bot]", "Bot", **params)
 
 
 class IndependentResolverUsageGates(unittest.TestCase):
-    """#1632: the third mode's argument contract, refused at exit 2.
-
-    Every refusal here is a usage error rather than a silent narrowing: the
-    mode's whole claim is that evidence was validated, so a call that cannot be
-    validated must not be accepted and quietly downgraded.
-    """
-
     def _usage(self, argv: list[str]) -> dict[str, object]:
-        buffer = io.StringIO()
-        with (
-            mock.patch.object(sys, "argv", ["babysit_resolve_thread.py", *argv]),
-            redirect_stdout(buffer),
-        ):
-            code = rt.main()
+        code, payload = _main(argv)
         self.assertEqual(code, 2)
-        return json.loads(buffer.getvalue())
+        return payload
 
     def test_evidence_flag_without_the_mode_is_refused(self) -> None:
-        payload = self._usage(
-            ["owner/repo#1", "--allowed-owners", "owner", "--fix-commit", FIX_SHA]
-        )
+        payload = self._usage(_argv("--fix-commit", FIX_SHA))
         self.assertIn("--independent-resolver", str(payload["error"]))
 
     def test_disposition_without_the_mode_is_refused(self) -> None:
-        payload = self._usage(
-            ["owner/repo#1", "--allowed-owners", "owner", "--disposition", "fixed"]
-        )
+        payload = self._usage(_argv("--disposition", "fixed"))
         self.assertIn("--independent-resolver", str(payload["error"]))
 
     def test_autonomous_combination_is_refused(self) -> None:
-        payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--autonomous",
-            ]
-        )
+        payload = self._usage(_argv("--independent-resolver", "--autonomous"))
         self.assertIn("--autonomous", str(payload["error"]))
 
     def test_include_human_combination_is_refused(self) -> None:
-        payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--include-human",
-            ]
-        )
+        payload = self._usage(_argv("--independent-resolver", "--include-human"))
         self.assertIn("--include-human", str(payload["error"]))
 
     def test_allow_unpinned_thread_combination_is_refused(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--allow-unpinned-thread",
-            ]
+            _argv("--independent-resolver", "--allow-unpinned-thread")
         )
         self.assertIn("--allow-unpinned-thread", str(payload["error"]))
 
     def test_missing_disposition_is_refused(self) -> None:
-        payload = self._usage(
-            ["owner/repo#1", "--allowed-owners", "owner", "--independent-resolver"]
-        )
+        payload = self._usage(_argv("--independent-resolver"))
         self.assertIn("--disposition", str(payload["error"]))
 
     def test_bulk_is_refused_without_a_thread_id(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "incorrect",
                 "--counter-evidence",
                 "the anchor is wrong",
-            ]
+            )
         )
         self.assertIn("--thread-id", str(payload["error"]))
 
     def test_disposition_without_its_evidence_is_refused(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "fixed",
                 "--thread-id",
                 "T_bot",
-            ]
+            )
         )
         self.assertIn("--fix-commit", str(payload["error"]))
 
     def test_mismatched_evidence_flag_is_refused(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "fixed",
@@ -1041,16 +764,13 @@ class IndependentResolverUsageGates(unittest.TestCase):
                 FIX_SHA,
                 "--tracker-item",
                 "#7",
-            ]
+            )
         )
         self.assertIn("--tracker-item", str(payload["error"]))
 
     def test_unparsable_sha_is_refused_before_any_lookup(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "fixed",
@@ -1058,16 +778,13 @@ class IndependentResolverUsageGates(unittest.TestCase):
                 "T_bot",
                 "--fix-commit",
                 "not-a-sha",
-            ]
+            )
         )
         self.assertIn("--fix-commit", str(payload["error"]))
 
     def test_unparsable_tracker_item_is_refused_before_any_lookup(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "deferred",
@@ -1075,23 +792,20 @@ class IndependentResolverUsageGates(unittest.TestCase):
                 "T_bot",
                 "--tracker-item",
                 "not/an/item",
-            ]
+            )
         )
         self.assertIn("--tracker-item", str(payload["error"]))
 
     def _linked_pr_usage(self, *evidence: str) -> dict[str, object]:
         return self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "linked-pr",
                 "--thread-id",
                 "T_bot",
                 *evidence,
-            ]
+            )
         )
 
     def test_linked_pr_without_its_number_is_refused(self) -> None:
@@ -1108,8 +822,6 @@ class IndependentResolverUsageGates(unittest.TestCase):
 
 
 class IndependentResolverBrightLines(unittest.TestCase):
-    """The guards the third mode keeps: human threads and severity."""
-
     def test_human_thread_is_still_refused(self) -> None:
         code, payload = _run_independent(
             [
@@ -1125,8 +837,7 @@ class IndependentResolverBrightLines(unittest.TestCase):
                 "--disposition", "incorrect", "--counter-evidence", "anything"
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-human-thread")
+        self.assertEqual(payload["threads"][0]["action"], "skipped-human-thread")
         self.assertEqual(payload["resolvedCount"], 0)
         self.assertEqual(code, 10)
 
@@ -1137,8 +848,7 @@ class IndependentResolverBrightLines(unittest.TestCase):
                 "--disposition", "incorrect", "--counter-evidence", "anything"
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-severity-marked")
+        self.assertEqual(payload["threads"][0]["action"], "skipped-severity-marked")
         self.assertEqual(code, 10)
 
     def test_stale_pin_still_refuses_before_evidence_is_consulted(self) -> None:
@@ -1146,26 +856,22 @@ class IndependentResolverBrightLines(unittest.TestCase):
             [_bot_thread(last_updated="2026-07-29T00:00:00Z")],
             _independent_argv("--disposition", "fixed", "--fix-commit", FIX_SHA),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-stale-pin")
+        self.assertEqual(payload["threads"][0]["action"], "refused-stale-pin")
         self.assertEqual(code, 10)
 
 
 class IndependentResolverEvidence(unittest.TestCase):
-    """Evidence is validated against the world, never against the assertion."""
-
     def test_fixed_resolves_when_the_sha_is_reachable_from_head(self) -> None:
         code, payload = _run_independent(
             [_bot_thread()],
-            _independent_argv("--disposition", "fixed", "--fix-commit", FIX_SHA),
+            _independent_argv("--disposition", "fixed", "--fix-commit", f" {FIX_SHA} "),
             gh_results=[
                 _pr_view_ok(),
                 _proc(0, json.dumps({"status": "ahead", "behind_by": 0})),
             ],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
-        self.assertEqual(threads[0]["disposition"], "fixed")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["disposition"], "fixed")
         self.assertEqual(payload["mode"], "independent-resolver")
         self.assertEqual(payload["resolvedCount"], 1)
         self.assertEqual(code, 0)
@@ -1179,8 +885,9 @@ class IndependentResolverEvidence(unittest.TestCase):
                 _proc(0, json.dumps({"status": "diverged", "behind_by": 3})),
             ],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-fix-commit-not-on-head")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-fix-commit-not-on-head"
+        )
         self.assertEqual(payload["refusedEvidence"], 1)
         self.assertEqual(payload["resolvedCount"], 0)
         self.assertEqual(code, 10)
@@ -1191,8 +898,9 @@ class IndependentResolverEvidence(unittest.TestCase):
             _independent_argv("--disposition", "fixed", "--fix-commit", FIX_SHA),
             gh_results=[_proc(1)],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-evidence-unverifiable")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-evidence-unverifiable"
+        )
         self.assertEqual(code, 10)
 
     def test_deferred_resolves_for_an_open_tracker_item(self) -> None:
@@ -1201,9 +909,8 @@ class IndependentResolverEvidence(unittest.TestCase):
             _independent_argv("--disposition", "deferred", "--tracker-item", "#42"),
             gh_results=[_proc(0, json.dumps({"state": "open"}))],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
-        self.assertEqual(threads[0]["disposition"], "deferred")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["disposition"], "deferred")
         self.assertEqual(code, 0)
 
     def test_deferred_resolves_on_a_pr_a_self_login_authored(self) -> None:
@@ -1220,8 +927,7 @@ class IndependentResolverEvidence(unittest.TestCase):
             gh_results=[_proc(0, json.dumps({"state": "open"}))],
             pr_author="worker-bot",
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
         self.assertTrue(payload["ownPr"])
         self.assertNotIn("skippedOwnPr", payload)
         self.assertEqual(code, 0)
@@ -1239,8 +945,7 @@ class IndependentResolverEvidence(unittest.TestCase):
             ),
             pr_author="worker-bot",
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-severity-marked")
+        self.assertEqual(payload["threads"][0]["action"], "skipped-severity-marked")
         self.assertEqual(payload["resolvedCount"], 0)
 
     def test_own_pr_still_verifies_the_evidence(self) -> None:
@@ -1257,8 +962,9 @@ class IndependentResolverEvidence(unittest.TestCase):
             gh_results=[_proc(0, json.dumps({"state": "closed"}))],
             pr_author="worker-bot",
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-tracker-item-not-open")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-tracker-item-not-open"
+        )
         self.assertEqual(code, 10)
 
     def test_deferred_refuses_a_closed_tracker_item(self) -> None:
@@ -1267,8 +973,9 @@ class IndependentResolverEvidence(unittest.TestCase):
             _independent_argv("--disposition", "deferred", "--tracker-item", "#42"),
             gh_results=[_proc(0, json.dumps({"state": "closed"}))],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-tracker-item-not-open")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-tracker-item-not-open"
+        )
         self.assertEqual(code, 10)
 
     def test_deferred_refuses_a_tracker_item_that_does_not_exist(self) -> None:
@@ -1277,13 +984,14 @@ class IndependentResolverEvidence(unittest.TestCase):
             _independent_argv("--disposition", "deferred", "--tracker-item", "#42"),
             gh_results=[_proc(1, stderr=GH_404)],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-tracker-item-not-found")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-tracker-item-not-found"
+        )
         self.assertEqual(code, 10)
 
     def _linked_pr(
         self, reply: str, *gh_results: subprocess.CompletedProcess[str]
-    ) -> tuple[int, dict[str, object]]:
+    ) -> tuple[int, dict[str, Any]]:
         return _run_independent(
             [_bot_thread(reply_bodies=[reply])],
             _independent_argv("--disposition", "linked-pr", "--linked-pr", "42"),
@@ -1295,9 +1003,8 @@ class IndependentResolverEvidence(unittest.TestCase):
             "Fixed in #42, outside this PR's files.",
             _linked_pr_payload(state="open", merged=False),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
-        self.assertEqual(threads[0]["disposition"], "linked-pr")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["disposition"], "linked-pr")
         self.assertEqual(payload["resolvedCount"], 1)
         self.assertEqual(code, 0)
 
@@ -1306,8 +1013,7 @@ class IndependentResolverEvidence(unittest.TestCase):
             "Fixed in https://github.com/owner/repo/pull/42",
             _linked_pr_payload(state="closed", merged=True),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
         self.assertEqual(code, 0)
 
     def test_linked_pr_refuses_a_pr_closed_without_merging(self) -> None:
@@ -1315,29 +1021,25 @@ class IndependentResolverEvidence(unittest.TestCase):
             "Fixed in #42.",
             _proc(0, json.dumps({"state": "closed", "merged": False})),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-linked-pr-closed")
+        self.assertEqual(payload["threads"][0]["action"], "refused-linked-pr-closed")
         self.assertEqual(payload["refusedEvidence"], 1)
         self.assertEqual(code, 10)
 
     def test_linked_pr_refuses_when_no_reply_cites_it(self) -> None:
         code, payload = self._linked_pr("Fixed in #420.")
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-linked-pr-not-cited")
+        self.assertEqual(payload["threads"][0]["action"], "refused-linked-pr-not-cited")
         self.assertEqual(code, 10)
 
     def test_linked_pr_refuses_a_pr_from_a_fork(self) -> None:
         code, payload = self._linked_pr(
             "Fixed in #42.", _linked_pr_payload(head_repo="stranger/repo")
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-linked-pr-fork")
+        self.assertEqual(payload["threads"][0]["action"], "refused-linked-pr-fork")
         self.assertEqual(code, 10)
 
     def test_linked_pr_refuses_a_draft_pr(self) -> None:
         code, payload = self._linked_pr("Fixed in #42.", _linked_pr_payload(draft=True))
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-linked-pr-draft")
+        self.assertEqual(payload["threads"][0]["action"], "refused-linked-pr-draft")
         self.assertEqual(code, 10)
 
     def test_linked_pr_citation_needs_its_own_boundaries(self) -> None:
@@ -1350,26 +1052,26 @@ class IndependentResolverEvidence(unittest.TestCase):
         ):
             with self.subTest(reply=reply):
                 code, payload = self._linked_pr(reply)
-                threads = cast(list[dict[str, object]], payload["threads"])
-                self.assertEqual(threads[0]["action"], "refused-linked-pr-not-cited")
+                self.assertEqual(
+                    payload["threads"][0]["action"], "refused-linked-pr-not-cited"
+                )
                 self.assertEqual(code, 10)
 
     def test_linked_pr_resolves_for_a_repo_qualified_citation(self) -> None:
         code, payload = self._linked_pr("Fixed in owner/repo#42.", _linked_pr_payload())
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
         self.assertEqual(code, 0)
 
     def test_linked_pr_refuses_a_pr_that_does_not_exist(self) -> None:
         code, payload = self._linked_pr("Fixed in #42.", _proc(1, stderr=GH_404))
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-linked-pr-not-found")
+        self.assertEqual(payload["threads"][0]["action"], "refused-linked-pr-not-found")
         self.assertEqual(code, 10)
 
     def test_linked_pr_outage_is_unverifiable_not_missing(self) -> None:
         code, payload = self._linked_pr("Fixed in #42.", _proc(1, stderr=GH_500))
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-evidence-unverifiable")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-evidence-unverifiable"
+        )
         self.assertEqual(code, 10)
 
     def test_incorrect_resolves_when_the_rebuttal_is_on_the_thread(self) -> None:
@@ -1382,9 +1084,8 @@ class IndependentResolverEvidence(unittest.TestCase):
                 "anchor points at generated output",
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
-        self.assertEqual(threads[0]["disposition"], "incorrect")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["disposition"], "incorrect")
         self.assertEqual(code, 0)
 
     def test_incorrect_refuses_when_the_rebuttal_is_only_asserted(self) -> None:
@@ -1397,8 +1098,9 @@ class IndependentResolverEvidence(unittest.TestCase):
                 "anchor points at generated output",
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-counter-evidence-not-found")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-counter-evidence-not-found"
+        )
         self.assertEqual(code, 10)
 
     def test_incorrect_ignores_the_opening_comment(self) -> None:
@@ -1411,17 +1113,15 @@ class IndependentResolverEvidence(unittest.TestCase):
                 "a.py",
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-counter-evidence-not-found")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-counter-evidence-not-found"
+        )
         self.assertEqual(code, 10)
 
     def test_list_mode_validates_evidence_too(self) -> None:
         _, payload = _run_independent(
             [_bot_thread(reply_bodies=["Acknowledged."])],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--thread-id",
                 "T_bot",
@@ -1429,21 +1129,14 @@ class IndependentResolverEvidence(unittest.TestCase):
                 "incorrect",
                 "--counter-evidence",
                 "not present",
-            ],
+            ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-counter-evidence-not-found")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-counter-evidence-not-found"
+        )
 
 
 class OutageIsNotARejection(unittest.TestCase):
-    """A failed lookup must name WHICH answer it got.
-
-    Collapsing every nonzero `gh` exit onto the evidence-specific refusal sends a
-    caller to replace evidence that may be perfectly valid, when the actual
-    problem was an outage it should have retried. Only a confirmed HTTP 404 is the
-    world answering "not there".
-    """
-
     def _tracker(self, proc: subprocess.CompletedProcess[str]) -> tuple[bool, str]:
         with mock.patch.object(rt, "gh_capture", return_value=proc):
             return rt.verify_tracker_item("owner/repo", "#42")
@@ -1525,8 +1218,6 @@ class OutageIsNotARejection(unittest.TestCase):
 
 
 class FixCommitReachability(unittest.TestCase):
-    """`fixed` accepts only a SHA in the head branch's actual history."""
-
     def _compare_result(self, payload: object) -> tuple[bool, str]:
         with mock.patch.object(
             rt,
@@ -1554,13 +1245,6 @@ class FixCommitReachability(unittest.TestCase):
 
 
 class CompareUrlFieldsAreValidated(unittest.TestCase):
-    """API-returned path segments are format-checked before interpolation.
-
-    `head_owner` and `head_name` come from a response body, so "the API said so"
-    is their only provenance. A crafted or compromised response carrying path
-    syntax would otherwise redirect the compare request to another endpoint.
-    """
-
     def _with_pr_view(self, payload: dict[str, object]) -> tuple[bool, str]:
         with mock.patch.object(
             rt, "gh_capture", side_effect=[_proc(0, json.dumps(payload))]
@@ -1636,15 +1320,6 @@ class CompareUrlFieldsAreValidated(unittest.TestCase):
 
 
 class CounterEvidenceExcludesTheFindingsAuthor(unittest.TestCase):
-    """`incorrect` needs an INDEPENDENT rebuttal, not the finding restating itself.
-
-    The mandated classification reply restates the finding's own text
-    (`review-discipline.md`), so a finding bot that also replies on its own thread
-    would supply the very words asserted as the rebuttal. Excluding the opener's
-    login — not merely the opening comment — is what makes the disposition mean
-    "someone else said this finding is wrong".
-    """
-
     @staticmethod
     def _record(*comments: dict[str, object]) -> dict[str, object]:
         return {"id": "T", "comments": list(comments)}
@@ -1740,28 +1415,21 @@ class CounterEvidenceExcludesTheFindingsAuthor(unittest.TestCase):
                 "the anchor points at generated output",
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-counter-evidence-not-found")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-counter-evidence-not-found"
+        )
         self.assertEqual(code, 10)
 
 
 class MultiFindingThreadsAreRefused(unittest.TestCase):
-    """One disposition is a claim about ONE finding; resolution clears the thread.
-
-    Resolving a multi-finding thread on a single evidence tuple drops every
-    comment it carries out of the readiness denominator
-    (`babysit_classify.thread_is_open`), so evidence for finding A would suppress
-    an unaddressed finding B and let the merge gate pass over it — the D7.5
-    whole-thread eligibility rule this guard enforces mechanically.
-    """
-
     def test_two_findings_refuse_under_the_independent_mode(self) -> None:
         code, payload = _run_independent(
             [_bot_thread(finding_count=2)],
             _independent_argv("--disposition", "fixed", "--fix-commit", FIX_SHA),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-multi-finding-thread")
+        self.assertEqual(
+            payload["threads"][0]["action"], "skipped-multi-finding-thread"
+        )
         self.assertEqual(payload["skippedMultiFinding"], 1)
         self.assertEqual(payload["resolvedCount"], 0)
         self.assertEqual(code, 10)
@@ -1771,16 +1439,18 @@ class MultiFindingThreadsAreRefused(unittest.TestCase):
             [_bot_thread(finding_count=3)],
             _independent_argv("--disposition", "deferred", "--tracker-item", "#42"),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-multi-finding-thread")
+        self.assertEqual(
+            payload["threads"][0]["action"], "skipped-multi-finding-thread"
+        )
 
     def test_an_unknown_count_fails_closed(self) -> None:
         _, payload = _run_independent(
             [_bot_thread(finding_count=None)],
             _independent_argv("--disposition", "fixed", "--fix-commit", FIX_SHA),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-multi-finding-thread")
+        self.assertEqual(
+            payload["threads"][0]["action"], "skipped-multi-finding-thread"
+        )
 
     def test_a_single_finding_thread_is_still_eligible(self) -> None:
         code, payload = _run_independent(
@@ -1791,8 +1461,7 @@ class MultiFindingThreadsAreRefused(unittest.TestCase):
                 _proc(0, json.dumps({"status": "ahead", "behind_by": 0})),
             ],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
         self.assertEqual(code, 0)
 
     def test_an_unmarked_thread_stays_eligible(self) -> None:
@@ -1883,60 +1552,34 @@ class MultiFindingThreadsAreRefused(unittest.TestCase):
                     finding_count=4,
                 )
             ],
-            ["owner/repo#1", "--allowed-owners", "owner", "--autonomous"],
+            _argv("--autonomous"),
         )
-        threads = cast(list[dict[str, object]], result["threads"])
-        self.assertEqual(threads[0]["action"], "would-resolve")
+        self.assertEqual(result["threads"][0]["action"], "would-resolve")
 
 
 class ListModePredictsTheResolve(unittest.TestCase):
-    """A dry run must predict what --resolve would actually do."""
-
     def test_list_mode_reports_a_stale_pin_instead_of_would_resolve(self) -> None:
         _, payload = _run_independent(
             [_bot_thread(last_updated="2026-07-29T00:00:00Z")],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--thread-id",
-                "T_bot",
-                "--disposition",
-                "fixed",
-                "--fix-commit",
-                FIX_SHA,
-                "--expected-comment-count",
-                "2",
-                "--expected-last-updated",
-                PINNED_UPDATED,
-            ],
+            _independent_argv(
+                "--disposition", "fixed", "--fix-commit", FIX_SHA, resolve=False
+            ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-stale-pin")
+        self.assertEqual(payload["threads"][0]["action"], "refused-stale-pin")
 
     def test_list_mode_reports_a_stale_comment_count(self) -> None:
         _, payload = _run_independent(
             [_bot_thread()],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--thread-id",
-                "T_bot",
+            _independent_argv(
                 "--disposition",
                 "fixed",
                 "--fix-commit",
                 FIX_SHA,
-                "--expected-comment-count",
-                "9",
-                "--expected-last-updated",
-                PINNED_UPDATED,
-            ],
+                resolve=False,
+                comment_count="9",
+            ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-stale-pin")
+        self.assertEqual(payload["threads"][0]["action"], "refused-stale-pin")
 
     def test_autonomous_list_mode_reports_a_stale_pin_too(self) -> None:
         result = _run(
@@ -1950,10 +1593,7 @@ class ListModePredictsTheResolve(unittest.TestCase):
                     last_updated="2026-07-29T00:00:00Z",
                 )
             ],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--autonomous",
                 "--thread-id",
                 "T_bot",
@@ -1961,42 +1601,25 @@ class ListModePredictsTheResolve(unittest.TestCase):
                 "2",
                 "--expected-last-updated",
                 PINNED_UPDATED,
-            ],
+            ),
         )
-        threads = cast(list[dict[str, object]], result["threads"])
-        self.assertEqual(threads[0]["action"], "refused-stale-pin")
+        self.assertEqual(result["threads"][0]["action"], "refused-stale-pin")
 
     def test_matching_pins_still_predict_the_resolve(self) -> None:
         _, payload = _run_independent(
             [_bot_thread()],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--thread-id",
-                "T_bot",
-                "--disposition",
-                "fixed",
-                "--fix-commit",
-                FIX_SHA,
-                "--expected-comment-count",
-                "2",
-                "--expected-last-updated",
-                PINNED_UPDATED,
-            ],
+            _independent_argv(
+                "--disposition", "fixed", "--fix-commit", FIX_SHA, resolve=False
+            ),
             gh_results=[
                 _pr_view_ok(),
                 _proc(0, json.dumps({"status": "ahead", "behind_by": 0})),
             ],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "would-resolve")
+        self.assertEqual(payload["threads"][0]["action"], "would-resolve")
 
 
 class DispositionDispatchIsExplicit(unittest.TestCase):
-    """An unrecognized disposition refuses rather than falling through."""
-
     def test_an_unknown_disposition_is_refused_not_counter_evidence_checked(
         self,
     ) -> None:
@@ -2017,21 +1640,18 @@ class DispositionDispatchIsExplicit(unittest.TestCase):
 
 
 class ExistingModesUnchanged(unittest.TestCase):
-    """#1632 regression: the new mode is parallel, not a relaxation."""
-
     def test_autonomous_still_refuses_a_current_thread(self) -> None:
         result = _run(
             [_thread("T_bot", "codex[bot]", "Bot", bot_only=True, is_outdated=False)],
-            ["owner/repo#1", "--allowed-owners", "owner", "--autonomous"],
+            _argv("--autonomous"),
         )
-        threads = cast(list[dict[str, object]], result["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-not-outdated")
+        self.assertEqual(result["threads"][0]["action"], "skipped-not-outdated")
         self.assertEqual(result["mode"], "autonomous")
 
     def test_explicit_mode_reports_no_disposition(self) -> None:
         result = _run(
             [_thread("T_bot", "codex[bot]", "Bot", bot_only=True)],
-            ["owner/repo#1", "--allowed-owners", "owner"],
+            _argv(),
         )
         self.assertEqual(result["mode"], "explicit")
         self.assertIsNone(result["disposition"])
@@ -2043,14 +1663,12 @@ OWNER = "owner-person"
 
 
 def _own_pr_record(*comments: dict[str, object], outdated: bool = True) -> dict:
-    return {
-        "id": "T1",
-        "isResolved": False,
-        "isOutdated": outdated,
-        "comments": list(comments),
-        "comments_total_count": len(comments),
-        "comments_truncated": False,
-    }
+    return _record(
+        *comments,
+        isResolved=False,
+        isOutdated=outdated,
+        comments_total_count=len(comments),
+    )
 
 
 def _own_pr_run(
@@ -2058,16 +1676,8 @@ def _own_pr_run(
     *extra: str,
     resolve: bool = False,
     repo_identity: str | None = None,
-) -> tuple[int, dict[str, object], mock.MagicMock]:
-    argv = [
-        "owner/repo#1",
-        "--allowed-owners",
-        "owner",
-        "--self-logins",
-        OWNER,
-        "--autonomous",
-        *extra,
-    ]
+) -> tuple[int, dict[str, Any], mock.MagicMock]:
+    argv = _argv("--self-logins", OWNER, "--autonomous", *extra)
     if resolve:
         argv += [
             "--resolve",
@@ -2080,33 +1690,21 @@ def _own_pr_run(
         ]
         for comment in cast(list[dict[str, object]], record["comments"]):
             comment["updatedAt"] = "2026-10-28T00:00:00Z"
-    buffer = io.StringIO()
-    with (
-        mock.patch.object(
-            rt,
-            "fetch_review_threads",
-            side_effect=lambda _repo, _number, **kw: [kw["projection"](record)],
-        ),
-        mock.patch.object(rt, "fetch_pull_request_author", return_value=OWNER),
-        mock.patch.object(
-            rt,
-            "repo_lane_identity",
-            return_value=(repo_identity, "merge.agent-identity (test)"),
-        ),
-        mock.patch.object(rt, "resolve_thread", return_value=(True, "")) as resolver,
-        mock.patch.object(rt, "append_resolve_thread_audit"),
-        mock.patch.object(sys, "argv", ["babysit_resolve_thread.py", *argv]),
-        redirect_stdout(buffer),
-    ):
-        code = rt.main()
-    return code, json.loads(buffer.getvalue()), resolver
+    with mock.patch.object(rt, "resolve_thread", return_value=(True, "")) as resolver:
+        code, result = _main(
+            argv,
+            _projected(record),
+            mock.patch.object(rt, "fetch_pull_request_author", return_value=OWNER),
+            mock.patch.object(
+                rt,
+                "repo_lane_identity",
+                return_value=(repo_identity, "merge.agent-identity (test)"),
+            ),
+        )
+    return code, result, resolver
 
 
 class OwnPrLaneAnsweredException(unittest.TestCase):
-    """#10763: on an owner-login PR the worker may resolve an outdated thread a
-    lane already answered; never a CRITICAL security-lane thread, never a
-    thread a person started or joined."""
-
     LANES = ("--own-pr-lane-logins", f"{LANE}[bot]")
 
     def test_answered_lane_thread_is_resolved(self) -> None:
@@ -2292,33 +1890,17 @@ class OwnPrLaneAnsweredException(unittest.TestCase):
             _comment(LANE, "Bot", FIXED),
         )
         with mock.patch.object(rt, "repo_lane_identity") as repo_read:
-            buffer = io.StringIO()
-            with (
-                mock.patch.object(
-                    rt,
-                    "fetch_review_threads",
-                    side_effect=lambda _repo, _number, **kw: [kw["projection"](record)],
+            _, result = _main(
+                _argv(
+                    "--self-logins",
+                    OWNER,
+                    "--autonomous",
+                    "--own-pr-lane-logins",
+                    "other-lane[bot]",
                 ),
+                _projected(record),
                 mock.patch.object(rt, "fetch_pull_request_author", return_value=OWNER),
-                mock.patch.object(
-                    sys,
-                    "argv",
-                    [
-                        "babysit_resolve_thread.py",
-                        "owner/repo#1",
-                        "--allowed-owners",
-                        "owner",
-                        "--self-logins",
-                        OWNER,
-                        "--autonomous",
-                        "--own-pr-lane-logins",
-                        "other-lane[bot]",
-                    ],
-                ),
-                redirect_stdout(buffer),
-            ):
-                rt.main()
-        result = json.loads(buffer.getvalue())
+            )
         repo_read.assert_not_called()
         self.assertEqual(result["laneLoginsSource"], "--own-pr-lane-logins")
         self.assertEqual(
@@ -2326,25 +1908,9 @@ class OwnPrLaneAnsweredException(unittest.TestCase):
         )
 
     def test_flag_without_autonomous_is_refused(self) -> None:
-        buffer = io.StringIO()
-        with (
-            mock.patch.object(
-                sys,
-                "argv",
-                [
-                    "babysit_resolve_thread.py",
-                    "owner/repo#1",
-                    "--allowed-owners",
-                    "owner",
-                    "--own-pr-lane-logins",
-                    LANE,
-                ],
-            ),
-            redirect_stdout(buffer),
-        ):
-            code = rt.main()
+        code, result = _main(_argv("--own-pr-lane-logins", LANE))
         self.assertEqual(code, 2)
-        self.assertIn("requires --autonomous", json.loads(buffer.getvalue())["error"])
+        self.assertIn("requires --autonomous", result["error"])
 
 
 if __name__ == "__main__":

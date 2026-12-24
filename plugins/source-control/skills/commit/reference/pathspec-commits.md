@@ -152,6 +152,10 @@ while IFS= read -r -d '' status; do
       IFS= read -r -d '' _new  # new side isn't this loop's concern, just consume it
       hide_candidates+=("$old")
       ;;
+    C*)
+      IFS= read -r -d '' _src
+      IFS= read -r -d '' _dst
+      ;;
     *)
       IFS= read -r -d '' _path  # A/M/etc. — consume and discard
       ;;

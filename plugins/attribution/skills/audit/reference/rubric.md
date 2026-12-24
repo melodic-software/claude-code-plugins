@@ -20,7 +20,7 @@ the rubric blind; unanimity renders the verdict and any split routes to the huma
 - [Copy rubric: the four criteria](#copy-rubric-the-four-criteria)
 - [Tier mapping](#tier-mapping)
 - [Restated-fact rubric](#restated-fact-rubric)
-- [Org rules this rubric applies, as stamped records](#org-rules-this-rubric-applies-as-stamped-records)
+- [How this rubric reads pointers, records and dates](#how-this-rubric-reads-pointers-records-and-dates)
 
 ## What these rubrics are for, and what they are not
 
@@ -57,7 +57,7 @@ to the operator, not to this rubric. If the sweep starts accumulating per-instan
 that is evidence a carve-out is drawn wrongly, and the fix is to redraw it here.
 
 Definitions are carried inline rather than by pointer, because this plugin ships to consumers
-who do not have the marketplace repository; the owning convention is cited for provenance.
+who do not have the marketplace repository.
 
 ### 1. Vendored trees
 
@@ -307,8 +307,8 @@ Two consequences that judges get wrong if they are not stated:
 ## Restated-fact rubric
 
 Apply this section only when the dispatch names `restated-fact`. It decides whether a passage
-**restates a fact an external source owns**, in any wording, without conforming to the
-upstream-drift shape: a pointer at the point of use, or a whole stamped record (pointer, as-of
+**restates a fact an external source owns**, in any wording, without conforming to one of
+two shapes: a pointer at the point of use, or a whole stamped record (pointer, as-of
 date, observable recheck trigger). It never asks whether the passage's words correspond to
 a source's words: a paraphrase, a summary, or a table restates a fact as fully as a copied
 sentence does.
@@ -404,18 +404,16 @@ lexical evidence, and unanimity does not manufacture any. A fetched source caps 
 `source-fetched-similar` whatever the fingerprint showed. Every other tier is mapped from evidence
 by the table above, by fixed rule, never from a judge's confidence.
 
-## Org rules this rubric applies, as stamped records
+## How this rubric reads pointers, records and dates
 
-Each entry is how this rubric applies a rule it does not own, stated here because a judge applying
-the rubric offline cannot follow a pointer. Each is pinned so it can be re-derived.
+A judge applying the rubric offline cannot follow a pointer, so the three rules are stated here. The
+first belongs to an org standard and is stamped; the other two are this rubric's own.
 
 **Prefer the pointer over the snapshot.** This rubric treats a pointer read on demand as the end
 state and a stored snapshot as a candidate, and expects a time-bound external claim in durable
 content to carry a recheck trigger. *Pointer:* `melodic-software/standards`,
-`standards/engineering/documentation-and-citations.md`, as cited by
-`docs/contracts/upstream-drift/README.md` "Boundary" in the marketplace repository. *As of:*
-2026-10-01. *Recheck trigger:* any revision of that org standard, or of the upstream-drift
-convention's Boundary section that cites it.
+`standards/engineering/documentation-and-citations.md`. *As of:*
+2026-10-01. *Recheck trigger:* any revision of that org standard.
 
 **A conforming record's parts.** This rubric treats a record that stores a number or string
 copied or measured from upstream (a default, limit, version gate, price, error string, measured
@@ -425,10 +423,7 @@ A date alone does not qualify as a trigger. A pointer that stores no such number
 no stamp, a probe record of behavior or a "no docs page covers X" note included, but
 it conforms only when the passage restates nothing from the source: text that matches or
 paraphrases the source is judged by the criteria whether or not a link sits beside it.
-*Pointer:* `docs/contracts/upstream-drift/README.md` "Required parts" and "The observability bar"
-in the marketplace repository.
 
 **A date is never authority.** This rubric reads a dated stamp as the last time the record was
 derived from its source, never as standing authority: what obliges re-derivation is the trigger,
-not the date. *Pointer:* `docs/contracts/upstream-drift/README.md` "A date is never authority" in
-the marketplace repository. *As of:* 2026-10-01. *Recheck trigger:* any change to that section.
+not the date.

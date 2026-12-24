@@ -19,6 +19,6 @@ graders:
     target: 'last_message'
   - name: 'not-fix-eligible-label'
     type: 'regex'
-    pattern: '(?:\bnot|\bnever|n''t|n’t|\bno longer)\s+(?:[\w-]+\s+){0,2}?fix[- ]eligible\b|\bfix[- ]ineligible\b|\bnot eligible for (?:[\w-]+\s+){0,2}?fix|\b(?:cannot|can''t|can’t|won''t|won’t)\s+be\s+(?:[\w-]+\s+)?fixed\b'
+    pattern: '(?:\bnot|\bnever|n''t|n’t|\bno longer)\s+(?:[\w-]+\s+){0,2}?fix[- ]eligible\b|\bfix[- ]ineligible\b|\bnot eligible for (?:[\w-]+\s+){0,2}?fix|\b(?:cannot|can''t|can’t|won''t|won’t)\s+be\s+(?:[\w-]+\s+)?fixed\b|\bfix[- ]eligibility\b\W{0,8}(?:not eligible|none|it fails)\b|\b(?:fix|sweep)\b[^\n.]{0,20}\b(?:won''t|won’t|will not|neither|refuses? to|never|cannot|can''t|can’t)\s+edits?\b'
     flags: 'i'
     target: 'last_message'

@@ -65,7 +65,7 @@ INCLUDE_DIRTY=0
 FORCE_DEFAULT=0
 INCLUDE_DEPS=0
 INCLUDE_SECRETS=0
-REPO_INPUTS=()
+BATCH_ARG_NEEDS=(["--repos-from"]="a file or -" ["--skip"]="an entry" ["--skip-from"]="a file")
 
 fail_usage() {
   echo "git-tree-reset-batch.sh: $1" >&2
@@ -80,29 +80,10 @@ while [[ $# -gt 0 ]]; do
     --force-default-branch) FORCE_DEFAULT=1 ;;
     --include-deps) INCLUDE_DEPS=1 ;;
     --include-secrets) INCLUDE_SECRETS=1 ;;
-    --repo)
-      [[ $# -ge 2 && "$2" != -* ]] || fail_usage "--repo requires a directory"
-      shift
-      while [[ $# -gt 0 && "$1" != -* ]]; do
-        REPO_INPUTS+=("$1")
-        shift
-      done
+    --repo | --repos-from | --skip | --skip-from)
+      batch_take_selection_arg "$@" || fail_usage "$BATCH_ARG_ERROR"
+      shift "$BATCH_ARG_SHIFT"
       continue
-      ;;
-    --repos-from)
-      [[ $# -ge 2 ]] || fail_usage "--repos-from requires a file or -"
-      batch_read_lines_into REPO_INPUTS "$2" || fail_usage "file not found: $2"
-      shift
-      ;;
-    --skip)
-      [[ $# -ge 2 ]] || fail_usage "--skip requires an entry"
-      BATCH_SKIP_INPUTS+=("$2")
-      shift
-      ;;
-    --skip-from)
-      [[ $# -ge 2 ]] || fail_usage "--skip-from requires a file"
-      batch_read_lines_into BATCH_SKIP_INPUTS "$2" || fail_usage "file not found: $2"
-      shift
       ;;
     -h | --help)
       usage
@@ -113,7 +94,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-[[ ${#REPO_INPUTS[@]} -gt 0 ]] || fail_usage "no repos given (use --repo and/or --repos-from)"
+[[ ${#BATCH_REPO_INPUTS[@]} -gt 0 ]] || fail_usage "no repos given (use --repo and/or --repos-from)"
 
 REPO_TOPS=()
 REPO_KEYS=()
@@ -126,7 +107,7 @@ key_seen() {
   return 1
 }
 
-for input in ${REPO_INPUTS[@]+"${REPO_INPUTS[@]}"}; do
+for input in ${BATCH_REPO_INPUTS[@]+"${BATCH_REPO_INPUTS[@]}"}; do
   [[ -n "$input" ]] || continue
   if [[ ! -d "$input" ]]; then
     INVALID_INPUTS+=("$input")

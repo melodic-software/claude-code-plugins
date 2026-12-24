@@ -7,14 +7,10 @@ import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall
 
 export const pluginRoot = join(dirname(realpathSync.native(fileURLToPath(import.meta.url))), "..", "..");
 
-/** The userConfig options plugin.json declares, each named after its schema leaf. */
-export const USER_OPTIONS = ["antigravity_uses_task_mode", "antigravity_uses_investigate_mode", "codex_uses_task_mode", "codex_uses_investigate_mode"];
+const readJson = (file) => JSON.parse(readFileSync(join(pluginRoot, file), "utf8"));
 
-/**
- * The plugin's userConfig options from the operator's own user and managed settings (pluginConfigs),
- * the cascade's userConfig layer. A Bash-run command gets no CLAUDE_PLUGIN_OPTION_* variables, so the
- * settings are read directly; an unreadable source leaves the layer empty and names the problem.
- */
+export const USER_OPTIONS = Object.keys(readJson(".claude-plugin/plugin.json").userConfig);
+
 export function operatorUserConfig({ install = resolveInstall(pluginRoot), managed = managedSettingsFiles } = {}) {
   try {
     const found = readOperatorOptions(install, managed(), USER_OPTIONS);
@@ -24,12 +20,10 @@ export function operatorUserConfig({ install = resolveInstall(pluginRoot), manag
     return { userConfig: {}, problem: `${error.message}; the userConfig layer is not read` };
   }
 }
-const readJson = (file) => JSON.parse(readFileSync(join(pluginRoot, file), "utf8"));
 
 const HELPER_FAIL = 3;
 const HELPER_NO_HOME = [1, 4, 5];
 
-/** The convention home the repository's pointer region binds; an unbound repository gets the default. */
 export function conventionHome(projectRoot, helper = join(pluginRoot, "lib", "resolve-convention-home.sh")) {
   const done = spawnSync("bash", [helper, "--root", projectRoot], { cwd: pluginRoot, encoding: "utf8", timeout: 15_000, windowsHide: true });
   if (done.status === 0 && done.stdout.trim()) return { home: done.stdout.trim(), problem: null };
@@ -43,7 +37,6 @@ export function conventionHome(projectRoot, helper = join(pluginRoot, "lib", "re
 const isTracked = (root, file) =>
   spawnSync("git", ["-C", root, "ls-files", "--error-unmatch", "--", file], { stdio: "ignore", windowsHide: true, cwd: pluginRoot }).status === 0;
 
-/** The file names a binary_path may end in: the CLI's own name, with an executable extension on Windows. */
 export const binaryNames = (name, platform = process.platform) =>
   platform === "win32" ? [".exe", ".cmd", ".bat"].map((ext) => `${name}${ext}`) : [name];
 

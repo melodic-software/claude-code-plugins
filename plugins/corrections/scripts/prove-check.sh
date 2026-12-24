@@ -122,7 +122,7 @@ if ((have_old == 1)); then
 fi
 
 work="$(mktemp -d)" || exit 2
-# shellcheck disable=SC2329  # invoked through the EXIT trap below
+# shellcheck disable=SC2329 # false-positive: the EXIT trap calls it
 cleanup() {
   local d
   for d in "$work/old" "$work/new"; do
@@ -133,9 +133,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
+add_worktree() {
+  git -C "$repo" worktree add --detach "$1" "$2" >/dev/null 2>&1 ||
+    die "could not create a worktree at $2"
+}
+
 if ((have_plant == 1)); then
-  git -C "$repo" worktree add --detach "$work/old" "$new_sha" >/dev/null 2>&1 ||
-    die "could not create a worktree at $new_sha"
+  add_worktree "$work/old" "$new_sha"
   git -C "$work/old" apply --index --recount "$plant" >&2 ||
     die "the plant does not apply to $new: $plant"
   git -C "$work/old" -c core.hooksPath=/dev/null -c commit.gpgsign=false \
@@ -145,11 +149,9 @@ if ((have_plant == 1)); then
   old_sha="$(git -C "$work/old" rev-parse HEAD)" || die "could not read the plant commit"
   old="planted $old_sha"
 else
-  git -C "$repo" worktree add --detach "$work/old" "$old_sha" >/dev/null 2>&1 ||
-    die "could not create a worktree at $old_sha"
+  add_worktree "$work/old" "$old_sha"
 fi
-git -C "$repo" worktree add --detach "$work/new" "$new_sha" >/dev/null 2>&1 ||
-  die "could not create a worktree at $new_sha"
+add_worktree "$work/new" "$new_sha"
 
 run_check() {
   (

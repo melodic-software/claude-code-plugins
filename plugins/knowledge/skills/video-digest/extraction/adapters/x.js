@@ -1,21 +1,3 @@
-/**
- * X (Twitter) source adapter: status-URL grammar with adapter-level
- * canonicalization, snowflake slice identity, provenance-guarded yt-dlp
- * acquisition (0..N media per post), silent 429-degradation detection, and
- * post-text link harvest, composed from the shared machinery in `acquisition/`.
- *
- * Acquisition is two-phase by design: a metadata/captions probe (never media)
- * runs first, and every yt-dlp invocation carries the adapter's extractor
- * allow-list (`--use-extractors`), so a delegated foreign URL from a link post
- * is refused by yt-dlp itself WITHOUT any fetch — the
- * refusal is parsed from stderr and the post resolves as a well-formed 0-media
- * result with the blocked link recorded. The info-JSON extractor check remains
- * as defense-in-depth: a foreign info JSON on disk means the allow-list failed
- * and the acquisition fails rather than digesting foreign media. Media
- * downloads only after the probe proves the post itself carries
- * twitter-extracted video.
- */
-
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -26,53 +8,37 @@ import {
   adapterSourceDeclarations,
   listWorkDirFiles,
   resolveAcquirePhaseGapMs,
+  resolveMediaArtifacts,
+  spawnAcquirePass,
 } from "../acquisition/acquire.js";
 import { sleepMs } from "../acquisition/acquire-retry-policy.js";
 import { withAcquireThrottle } from "../acquisition/acquire-throttle.js";
 import { spawnFailureDetail } from "../acquisition/acquire-with-retry.js";
-import { buildYtDlpArgs } from "../acquisition/build-yt-dlp-args.js";
 import { selectCaptionFile } from "../acquisition/select-caption.js";
-import { spawnYtDlpWithAuthFallback } from "../acquisition/spawn-yt-dlp-with-auth-fallback.js";
 import { deduplicateHarvestedLinks, linksFromText } from "../harvesting/harvest-links.js";
-import { createAcquisitionEnvelope, createSourceAdapter } from "./adapter-contract.js";
+import { createAcquisitionEnvelope, createSourceAdapter, hostnameMatches } from "./adapter-contract.js";
 
 /**
  * @import { AcquireContext, AcquireOutcome, EnqueueDecision, SourceAdapterSpec,
  *   SourceMetadata, UrlClaim } from './adapter-contract.js'
  */
 /**
- * @import { AcquisitionMode, YtDlpAuthOverride, YtDlpSourceOptions }
+ * @import { AcquisitionMode, YtDlpSourceOptions }
  *   from '../acquisition/build-yt-dlp-args.js'
  */
-/** @import { SpawnResult } from '@melodic/video-digestion/shared/process' */
+/** @import { SpawnResult } from '../acquisition/acquire-with-retry.js' */
 /** @import { HarvestedLink } from '../harvesting/models.js' */
 
-/** The `extractor` value yt-dlp stamps into info JSON for TwitterIE results. */
 export const X_EXTRACTOR_NAME = "twitter";
 
-/**
- * yt-dlp extractor allow-list for X URLs: the twitter IE family only
- * (twitter, twitter:amplify, twitter:broadcast, twitter:card,
- * twitter:shortener, twitter:spaces — verified against `--list-extractors`).
- * Any delegated foreign URL is refused without a fetch.
- */
 export const X_ALLOWED_EXTRACTORS = "twitter.*";
 
-/**
- * Exact refusal yt-dlp emits when the allow-list rejects a URL (verified
- * empirically against yt-dlp 2026.07.04; note there is no colon before the
- * URL). For a link post, the refused URL is the post's outbound link.
- */
+// yt-dlp's refusal: https://github.com/yt-dlp/yt-dlp/blob/2026.07.04/yt_dlp/YoutubeDL.py#L1724
 const DELEGATION_REFUSAL_PATTERN = /^ERROR: No suitable extractor found for URL (?<url>\S+)$/m;
 
 /**
- * Parse a blocked-delegation refusal out of acquisition stderr: present only
- * when yt-dlp refused a DELEGATED (non-X) URL — a refusal of an X URL itself
- * would mean the allow-list is misconfigured and is never treated as a
- * link-post result.
- *
  * @param {string} stderr
- * @returns {string|null} the refused outbound URL
+ * @returns {string|null}
  */
 export function parseDelegationRefusal(stderr) {
   const match = DELEGATION_REFUSAL_PATTERN.exec(stderr);
@@ -81,28 +47,15 @@ export function parseDelegationRefusal(stderr) {
   return parseXStatusUrl(refusedUrl) ? null : refusedUrl;
 }
 
-/**
- * Exact warning yt-dlp's twitter extractor emits when a 429 silently degrades
- * to the syndication endpoint (losing `*_count` metadata and collapsing
- * multi-media posts to one entry).
- */
+// yt-dlp's warning: https://github.com/yt-dlp/yt-dlp/blob/2026.07.04/yt_dlp/extractor/twitter.py#L1200
 export const X_SYNDICATION_DEGRADATION_WARNING =
   "Rate-limit exceeded; falling back to syndication endpoint";
 
-/** Prefix of the failure detail this adapter emits for degraded acquisitions. */
 export const X_DEGRADED_ACQUISITION_PREFIX = "X acquisition degraded";
 
-/** Failure prefix for a removed or nonexistent post: permanent, never retried. */
 export const X_UNAVAILABLE_ACQUISITION_PREFIX = "X post unavailable";
 
-/**
- * The three observed X failure signatures that are post-content facts —
- * reject, do not retry. (With `--ignore-no-formats-error` on the acquisition
- * passes, the first two typically resolve as a well-formed 0-media result
- * before spawn-level classification ever sees them.)
- *
- * @type {readonly RegExp[]}
- */
+/** @type {readonly RegExp[]} */
 export const X_FATAL_PATTERNS = Object.freeze([
   /No video could be found in this tweet/,
   /No video formats found/,
@@ -111,64 +64,31 @@ export const X_FATAL_PATTERNS = Object.freeze([
   /Video #\d+ is unavailable/,
 ]);
 
-/**
- * Login-required = EXACTLY the three documented `raise_login_required` cases
- * in yt-dlp's twitter extractor; only these gate cookie fallback:
- * NSFW/age-restricted; protected account (the cookie account must follow the
- * author); any `not authorized` API error message. Each pattern is anchored to
- * a `[twitter]`-tagged ERROR line so attacker-influenced text elsewhere on
- * stderr (e.g. a hostile URL echoed in a refusal line) can never classify as
- * login-required and trigger cookie-bearing retries.
- *
- * @type {readonly RegExp[]}
- */
+// yt-dlp's login errors: https://github.com/yt-dlp/yt-dlp/blob/2026.07.04/yt_dlp/extractor/twitter.py#L1090-L1092
+/** @type {readonly RegExp[]} */
 export const X_LOGIN_REQUIRED_PATTERNS = Object.freeze([
   /^ERROR:\s*\[twitter\][^\n]*NSFW tweet requires authentication/im,
   /^ERROR:\s*\[twitter\][^\n]*You are not authorized to view this protected tweet/im,
   /^ERROR:\s*\[twitter\][^\n]*\bnot authorized\b/im,
 ]);
 
-/**
- * The pattern table describes the SOURCE's stderr signatures only — never this
- * adapter's own emitted failure messages (those are consumed by humans and
- * run-state, not by spawn-level classification).
- *
- * @type {readonly RegExp[]}
- */
+/** @type {readonly RegExp[]} */
 export const X_RETRYABLE_PATTERNS = Object.freeze([
   /Rate-limit exceeded; falling back to syndication endpoint/,
 ]);
 
-/**
- * X subtitle keys are the raw, unnormalized track `LANGUAGE` attribute with
- * `und` as yt-dlp's fallback — observed `en`, `en-US`, `en-GB`, `und`. The
- * selector must therefore include `und`; never a hardcoded `en` lookup.
- */
 const X_SUB_LANGS = "en.*,und,-live_chat";
 
-/**
- * Every X caption track is platform-generated ASR — declared once, consumed by
- * both the spec and this adapter's own caption selection so the shared ladder
- * never classifies an X `.en.vtt` as `manual-en`.
- *
- * @type {import('../acquisition/select-caption.js').CaptionClass}
- */
+/** @type {import('../acquisition/select-caption.js').CaptionClass} */
 const X_CAPTION_CLASS = "platform-asr";
 
-/** Literal marker of X's word-timing caption tags (kept verbatim on disk). */
 const X_WORD_TIMING_TAG_MARKER = "<X-word-ms";
 
 const TAGGED_CAPTION_BACKUP_SUFFIX = ".tagged-original";
 
 const X_OWNED_HOSTS = Object.freeze(["x.com", "twitter.com"]);
 
-/**
- * Mirror of yt-dlp TwitterIE `_VALID_URL` path grammar:
- * `(?:(?:i/web|[^/]+)/status|statuses)/(?P<id>\d+)(?:/(?:video|photo)/(?P<index>\d+))?`
- * — bounded beyond it: snowflakes are <= 19 digits (25 allowed for slack), the
- * media index <= 3 digits, so unbounded digit strings never reach BigInt
- * decoding, slice-key paths, or parseInt round-trips.
- */
+// yt-dlp's status path: https://github.com/yt-dlp/yt-dlp/blob/2026.07.04/yt_dlp/extractor/twitter.py#L271
 const X_STATUS_PATH_PATTERN =
   /^\/(?:(?<handle>i\/web|[^/]+)\/status|statuses)\/(?<statusId>\d{1,25})(?:\/(?:video|photo)\/(?<mediaIndex>\d{1,3}))?\/?$/;
 
@@ -177,26 +97,16 @@ const X_HANDLE_PATTERN = /^[A-Za-z0-9_]{1,20}$/;
 const TWITTER_SNOWFLAKE_EPOCH_MS = 1288834974657n;
 const SNOWFLAKE_TIMESTAMP_SHIFT = 22n;
 
-/**
- * Media ids for an original post are minted moments before the post's own
- * status id, so a small positive delta is normal composition lag. A result id
- * minted long before the URL's status id means the URL aliases media owned by
- * an older post (quote/retweet). Heuristic threshold; the raw delta is always
- * recorded alongside so downstream consumers can re-judge.
- */
 const SNOWFLAKE_ALIAS_THRESHOLD_MS = 60 * 60 * 1000;
 
 /**
  * @typedef {Object} XStatusUrlParts
- * @property {string} statusId - the status id captured from the URL (canonical slice identity)
- * @property {string|null} handle - lowercased author handle when the URL carries a plausible one
- * @property {number|null} mediaIndex - `/video/<n>` (or `/photo/<n>`) pinned 1-based media index
+ * @property {string} statusId
+ * @property {string|null} handle
+ * @property {number|null} mediaIndex
  */
 
 /**
- * Parse a value as an http(s) URL: null for unparsable input and for every
- * other scheme (never `javascript:`, `file:`, or a malformed string).
- *
  * @param {string} value
  * @returns {URL|null}
  */
@@ -212,10 +122,6 @@ function parseHttpUrl(value) {
 }
 
 /**
- * Parse an x.com / twitter.com status URL. Pure; returns null for anything
- * that is not a status URL on an owned host (profiles, spaces, foreign hosts,
- * unparsable input).
- *
  * @param {string} url
  * @returns {XStatusUrlParts|null}
  */
@@ -224,8 +130,7 @@ export function parseXStatusUrl(url) {
   if (!parsed) {
     return null;
   }
-  const hostname = parsed.hostname.toLowerCase().replace(/\.$/, "");
-  if (!X_OWNED_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`))) {
+  if (!X_OWNED_HOSTS.some((host) => hostnameMatches(parsed.hostname, host))) {
     return null;
   }
   const match = X_STATUS_PATH_PATTERN.exec(parsed.pathname);
@@ -246,10 +151,6 @@ export function parseXStatusUrl(url) {
 }
 
 /**
- * Re-derive the canonical status URL from parsed parts: scheme and
- * host pinned, tracking query/fragment dropped, handle lowercased (or `i/web`
- * when the URL carries none), pinned media index preserved as `/video/<n>`.
- *
  * @param {XStatusUrlParts} parts
  * @returns {string}
  */
@@ -260,9 +161,6 @@ export function canonicalXStatusUrl(parts) {
 }
 
 /**
- * Millisecond epoch timestamp encoded in a Twitter snowflake id, or null when
- * the id is not snowflake-shaped (including pre-2010 sequential ids).
- *
  * @param {string} id
  * @returns {number|null}
  */
@@ -284,15 +182,11 @@ export function snowflakeTimestampMs(id) {
  * @property {string} resultId
  * @property {number} urlTimestampMs
  * @property {number} resultTimestampMs
- * @property {number} deltaMs - urlTimestampMs - resultTimestampMs
+ * @property {number} deltaMs
  * @property {boolean} aliasSuspected
  */
 
 /**
- * Flag quote/retweet aliasing: the URL's status id resolving media whose id
- * was minted far earlier. Identical ids (including the link-post branch where
- * the result id IS the twid) never alias.
- *
  * @param {string} urlStatusId
  * @param {string|null} resultId
  * @returns {SnowflakeAliasing|null}
@@ -319,34 +213,19 @@ export function detectSnowflakeAliasing(urlStatusId, resultId) {
 
 /**
  * @typedef {Object} SyndicationDegradation
- * @property {boolean} warningSeen - the exact rate-limit fallback warning appeared on stderr
- * @property {boolean} countsMissing - repost AND comment counts absent from a present post payload
+ * @property {boolean} warningSeen
+ * @property {boolean} countsMissing
  * @property {number} entryCount
- * @property {boolean} possibleMultiMediaCollapse - degraded AND exactly one entry (the
- *   syndication endpoint keeps only one video of a multi-media post)
+ * @property {boolean} possibleMultiMediaCollapse
  */
 
 /**
- * Compound silent-429 detector. Either signal alone marks the acquisition
- * degraded (never success): the literal fallback warning, or a post-level
- * payload missing both repost and comment counts. `countsMissing` is only
- * evaluated when a twitter post payload exists (`postInfo` non-null) AND it is
- * a post-level payload (`countsAuthoritative`) — a media-entry dict standing
- * in for the post is not judged on counts, and a blocked delegation has no
- * payload at all.
- *
- * NOTE: a post that is PERMANENTLY missing counts would classify retryable on
- * every attempt; if queue-level retry ever consumes adapter patterns, it needs
- * an attempt cap so such posts cannot loop forever.
- *
  * @param {Object} params
- * @param {string} params.stderr - accumulated stderr across acquisition passes
- * @param {Record<string, unknown>|null} params.postInfo - the twitter post-level info JSON
+ * @param {string} params.stderr
+ * @param {Record<string, unknown>|null} params.postInfo
  * @param {number} params.entryCount
- * @param {boolean} [params.countsAuthoritative] - whether `postInfo` is a true
- *   post-level payload (playlist or metadata-only info) rather than a
- *   media-entry fallback (default true)
- * @returns {SyndicationDegradation|null} null when the response shows no degradation signal
+ * @param {boolean} [params.countsAuthoritative]
+ * @returns {SyndicationDegradation|null}
  */
 export function detectSyndicationDegradation({
   stderr,
@@ -372,12 +251,6 @@ export function detectSyndicationDegradation({
 }
 
 /**
- * Whether a post-level payload is the empty shell yt-dlp returns for a removed
- * or nonexistent status: no uploader, no description and no counts together.
- * A real post (with or without video) always carries an uploader, so a rate-limit
- * fallback that merely drops counts does not match. Deleted (as opposed to
- * never-existing) posts were not probed; callers bound retries per id.
- *
  * @param {Record<string, unknown>} postInfo
  * @returns {boolean}
  */
@@ -393,11 +266,6 @@ export function isRemovedPostPayload(postInfo) {
 }
 
 /**
- * Convert yt-dlp's `--convert-subs srt` output back into the WebVTT container
- * the shared transcript pipeline consumes: comma decimals become dots, cue
- * counter lines drop, payload text (already tag-cleaned by the conversion)
- * passes through.
- *
  * @param {string} srtText
  * @returns {string}
  */
@@ -425,18 +293,14 @@ export function convertSrtToVtt(srtText) {
 
 /**
  * @typedef {Object} InspectedInfoFiles
- * @property {ParsedInfoFile|null} twitterPlaylist - twitter playlist-level info (N-media posts)
- * @property {ParsedInfoFile[]} twitterVideos - twitter media entries (non-empty formats)
- * @property {ParsedInfoFile[]} twitterMetadataOnly - twitter post info without formats
- *   (0-media posts; an array because nothing structurally caps it at one, though a
- *   single-post acquisition normally yields at most one)
- * @property {ParsedInfoFile[]} foreign - non-twitter results = blocked delegations
+ * @property {ParsedInfoFile|null} twitterPlaylist
+ * @property {ParsedInfoFile[]} twitterVideos
+ * @property {ParsedInfoFile[]} twitterMetadataOnly
+ * @property {ParsedInfoFile[]} foreign
  * @property {string[]} parseErrors
  */
 
 /**
- * Parse and partition every `*.info.json` under the working directory.
- *
  * @param {string[]} files
  * @param {(filePath: string) => Promise<string>} readFile
  * @returns {Promise<InspectedInfoFiles>}
@@ -483,9 +347,6 @@ async function inspectInfoFiles(files, readFile) {
 }
 
 /**
- * Order media entries: playlist declaration order when the playlist info is
- * present, else ascending snowflake id (upload order).
- *
  * @param {ParsedInfoFile[]} twitterVideos
  * @param {ParsedInfoFile|null} twitterPlaylist
  * @returns {ParsedInfoFile[]}
@@ -529,14 +390,11 @@ function countOrNull(value) {
 
 /**
  * @typedef {Object} BlockedDelegation
- * @property {string} url - the outbound link the delegation resolved to
- * @property {string} extractor - the foreign extractor that claimed it
+ * @property {string} url
+ * @property {string} extractor
  */
 
 /**
- * Build the shared post metadata object. Source-specific fields ride under the
- * reserved `source:` key prefix (open metadata namespace).
- *
  * @param {Object} params
  * @param {string} params.statusId
  * @param {Record<string, unknown>|null} params.postInfo
@@ -570,31 +428,17 @@ function buildXPostMetadata({ statusId, postInfo, aliasing, blockedDelegations }
 }
 
 /**
- * Match downloaded artifacts to one media entry by yt-dlp's `%(id)s.%(ext)s`
- * output template.
- *
  * @param {string[]} files
  * @param {string} mediaId
  * @returns {{ mediaPath: string, captionPaths: string[] }}
  */
 function matchEntryArtifacts(files, mediaId) {
-  const belongsToEntry = (/** @type {string} */ filePath) =>
-    path.basename(filePath).startsWith(`${mediaId}.`);
-  const mediaPath =
-    files.find(
-      (filePath) =>
-        belongsToEntry(filePath) &&
-        (filePath.endsWith(".mp4") || filePath.endsWith(".mkv") || filePath.endsWith(".webm")),
-    ) ?? "";
-  const captionPaths = files.filter(
-    (filePath) => belongsToEntry(filePath) && filePath.endsWith(".vtt"),
-  );
-  return { mediaPath, captionPaths };
+  const entryFiles = files.filter((filePath) => path.basename(filePath).startsWith(`${mediaId}.`));
+  const { videoPath, captionPaths } = resolveMediaArtifacts(entryFiles, mediaId);
+  return { mediaPath: videoPath, captionPaths };
 }
 
 /**
- * Injectable I/O for {@link acquireXMedia} (tests only).
- *
  * @typedef {Object} XAcquireDeps
  * @property {(command: string, args: string[], options?: object) => Promise<SpawnResult>} [spawn]
  * @property {(dir: string) => Promise<string[]>} [listFiles]
@@ -606,9 +450,7 @@ function matchEntryArtifacts(files, mediaId) {
  */
 
 /**
- * Acquire an X post's media, captions, and metadata as a 0..N envelope.
- *
- * @param {string} url - canonical status URL (from `matchUrl`)
+ * @param {string} url
  * @param {AcquireContext} context
  * @returns {Promise<AcquireOutcome>}
  */
@@ -642,35 +484,31 @@ export async function acquireXMedia(url, context) {
       fail(message, "acquire-x-media", { label: statusId }, Date.now() - started)
     );
 
+  /** @param {ReturnType<typeof createAcquisitionEnvelope>} envelope @returns {AcquireOutcome} */
+  const okX = (envelope) =>
+    /** @type {AcquireOutcome} */ (
+      ok(envelope, "acquire-x-media", { label: statusId }, Date.now() - started)
+    );
+
   /** @param {SyndicationDegradation} degradation @returns {AcquireOutcome} */
   const failDegraded = (degradation) =>
     failX(
       `${X_DEGRADED_ACQUISITION_PREFIX} (rate-limited syndication fallback is a partial response, retry later): ${JSON.stringify(degradation)}`,
     );
 
-  const source = {
-    ...adapterSourceDeclarations(adapter),
-    subLangs: X_SUB_LANGS,
-    omitAutoSubs: true,
-  };
-  const outputTemplate = path.join(workDir, "%(id)s.%(ext)s");
+  const source = adapterSourceDeclarations(adapter);
 
   /**
    * @param {AcquisitionMode} passMode
    * @param {Partial<YtDlpSourceOptions>} [extraSource]
    */
   const runPass = (passMode, extraSource = {}) =>
-    throttle(() => {
-      const buildArgs = (/** @type {YtDlpAuthOverride} */ authOverride = {}) =>
-        buildYtDlpArgs(url, {
-          mode: passMode,
-          outputTemplate,
-          workDir,
-          authOverride,
-          source: { ...source, ...extraSource },
-        });
-      return spawnYtDlpWithAuthFallback(spawn, buildArgs, { cwd: workDir, source });
-    });
+    throttle(() =>
+      spawnAcquirePass(spawn, url, workDir, {
+        mode: passMode,
+        source: { ...source, ...extraSource },
+      }),
+    );
 
   const probe = await runPass("transcript");
   const probeStderr = probe.stderr ?? "";
@@ -696,9 +534,7 @@ export async function acquireXMedia(url, context) {
         workDir,
         acquireMetrics: { stagedAcquire: true, probeFirst: true, blockedDelegationCount: 1 },
       });
-      return /** @type {AcquireOutcome} */ (
-        ok(envelope, "acquire-x-media", { label: statusId }, Date.now() - started)
-      );
+      return okX(envelope);
     }
     return failX(spawnFailureDetail(probe) || "yt-dlp metadata/captions probe failed");
   }
@@ -707,10 +543,6 @@ export async function acquireXMedia(url, context) {
   let files = [];
 
   /**
-   * Re-list the working directory, then apply the two structural gates: info
-   * JSON must parse, and a foreign info JSON (allow-list failure) is a hard
-   * provenance violation, never digestible.
-   *
    * @returns {Promise<{inspected: InspectedInfoFiles, failure: AcquireOutcome|null}>}
    */
   const inspectAndGate = async () => {
@@ -737,10 +569,6 @@ export async function acquireXMedia(url, context) {
   };
 
   /**
-   * Post-level payload: the playlist info or a metadata-only info are true
-   * post payloads; a media-entry dict is a stand-in whose counts are not
-   * judged by the degradation detector.
-   *
    * @param {InspectedInfoFiles} inspected
    * @returns {{ info: Record<string, unknown>, countsAuthoritative: boolean }|null}
    */
@@ -803,7 +631,7 @@ export async function acquireXMedia(url, context) {
   }
 
   let captionCleanup = "none";
-  /** @type {Map<string, string>} tagged VTT path -> original content */
+  /** @type {Map<string, string>} */
   const taggedContents = new Map();
   for (const filePath of files.filter((entry) => entry.endsWith(".vtt"))) {
     const content = String(await readFile(filePath));
@@ -811,8 +639,7 @@ export async function acquireXMedia(url, context) {
       taggedContents.set(filePath, content);
     }
   }
-  const taggedVtts = [...taggedContents.keys()];
-  if (taggedVtts.length > 0) {
+  if (taggedContents.size > 0) {
     for (const [filePath, content] of taggedContents) {
       await writeFile(`${filePath}${TAGGED_CAPTION_BACKUP_SUFFIX}`, content, "utf8");
       await removeFile(filePath);
@@ -826,7 +653,7 @@ export async function acquireXMedia(url, context) {
       (entry) =>
         entry.endsWith(".srt") && mediaIds.some((id) => path.basename(entry).startsWith(`${id}.`)),
     );
-    const unconverted = taggedVtts.filter(
+    const unconverted = [...taggedContents.keys()].filter(
       (filePath) => !srtPaths.includes(filePath.replace(/\.vtt$/, ".srt")),
     );
     if (!cleanupPass.success || unconverted.length > 0) {
@@ -844,7 +671,7 @@ export async function acquireXMedia(url, context) {
         "utf8",
       );
     }
-    for (const filePath of taggedVtts) {
+    for (const filePath of taggedContents.keys()) {
       await removeFile(`${filePath}${TAGGED_CAPTION_BACKUP_SUFFIX}`);
     }
     captionCleanup = "converted";
@@ -857,7 +684,7 @@ export async function acquireXMedia(url, context) {
 
   /** @type {number | null} */
   let mediaPassMs = null;
-  if (mode === "full" && inspected.twitterVideos.length > 0 && inspected.foreign.length === 0) {
+  if (mode === "full" && inspected.twitterVideos.length > 0) {
     await sleep(resolveAcquirePhaseGapMs());
     const mediaStarted = Date.now();
     const mediaPass = await runPass("video-only");
@@ -911,21 +738,22 @@ export async function acquireXMedia(url, context) {
       captionCleanup,
     },
   });
-  return /** @type {AcquireOutcome} */ (
-    ok(envelope, "acquire-x-media", { label: statusId }, Date.now() - started)
-  );
+  return okX(envelope);
 }
 
 const spec = /** @satisfies {SourceAdapterSpec} */ ({
   id: "x",
-  hosts: [...X_OWNED_HOSTS],
+  hosts: X_OWNED_HOSTS,
   extractorArgs: null,
   allowedExtractors: X_ALLOWED_EXTRACTORS,
   captionClass: X_CAPTION_CLASS,
+  subLangs: X_SUB_LANGS,
+  omitAutoSubs: true,
+  isMedialessRefusal: (detail) => parseDelegationRefusal(detail) !== null,
   errorPatterns: {
-    retryable: [...X_RETRYABLE_PATTERNS],
-    fatal: [...X_FATAL_PATTERNS],
-    loginRequired: [...X_LOGIN_REQUIRED_PATTERNS],
+    retryable: X_RETRYABLE_PATTERNS,
+    fatal: X_FATAL_PATTERNS,
+    loginRequired: X_LOGIN_REQUIRED_PATTERNS,
   },
   transcriptStrategy: /** @type {'captions+repair'} */ ("captions+repair"),
   capabilities: {
@@ -935,10 +763,6 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
   },
 
   /**
-   * Claim + canonicalization: the canonical status URL is re-derived here so
-   * every entry path (watch, queue, transcript, resume, recovery) gets it by
-   * construction.
-   *
    * @param {string} url
    * @returns {UrlClaim|null}
    */
@@ -949,10 +773,6 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
   },
 
   /**
-   * Canonical slice identity is the status id captured from the URL
-   * (`display_id`); the media id rides in metadata as the media discriminator,
-   * never in the slice key — so the same post always resolves the same slice.
-   *
    * @param {string} url
    * @param {SourceMetadata|null} metadata
    * @returns {string|null}
@@ -972,10 +792,6 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
   acquire: acquireXMedia,
 
   /**
-   * Post-text links only (reply-chain harvest is the optional agent-lane
-   * `/x:read` route). Blocked-delegation outbound links are appended so a
-   * 0-media link post still records its link in provenance.
-   *
    * @param {SourceMetadata} metadata
    * @returns {HarvestedLink[]}
    */

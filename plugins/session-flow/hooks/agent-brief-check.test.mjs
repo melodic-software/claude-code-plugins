@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { asTool, capturedEvent, withPrompt } from './fixtures/derive.mjs'
+import { asTool, capturedEvent, withPrompt as agentCall } from './fixtures/derive.mjs'
 
 const CAPTURED = capturedEvent()
 const here = dirname(fileURLToPath(import.meta.url))
 const hook = join(here, 'agent-brief-check.mjs')
-const envelopeSchema = join(here, '..', '..', '..', 'docs', 'contracts', 'hook-telemetry', 'envelope.schema.json')
+const envelopeSchema = join(here, '..', '..', '..', 'schemas', 'hook-telemetry', 'envelope.schema.json')
 
 const PART_NAMES = {
   why: /goal and why/,
@@ -32,8 +32,6 @@ const COMPLETE = Object.values(PIECES).join(' ')
 const briefWithout = id => Object.entries(PIECES).filter(([key]) => key !== id).map(([, text]) => text).join(' ')
 
 const ONE_LINE = CAPTURED.tool_input.prompt
-
-const agentCall = withPrompt
 
 function cleanEnv(extra = {}) {
   const env = {}
@@ -67,7 +65,7 @@ function withSink(fn) {
   writeFileSync(sink, `#!/bin/sh\ncat >> '${out}'\n`)
   chmodSync(sink, 0o755)
   try {
-    return fn({ dir, sink, out })
+    return fn({ dir, out, env: { HOOK_TELEMETRY_SINK: sink, CLAUDE_PROJECT_DIR: dir } })
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -79,7 +77,7 @@ function readEvents(file, count) {
   while (Date.now() < deadline) {
     lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : []
     if (lines.length >= count) break
-    spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 50)'])
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
   }
   return lines.map(line => JSON.parse(line))
 }
@@ -114,8 +112,7 @@ for (const id of Object.keys(PART_NAMES)) {
 }
 
 test('a non-Agent tool call emits nothing, on stdout or to the telemetry sink', () => {
-  withSink(({ dir, sink, out }) => {
-    const env = { HOOK_TELEMETRY_SINK: sink, CLAUDE_PROJECT_DIR: dir }
+  withSink(({ env, out }) => {
     for (const tool of ['Bash', 'Workflow']) {
       const res = run(asTool(tool), env)
       assert.equal(res.status, 0)
@@ -150,8 +147,7 @@ test('the hook never returns a deny decision and never exits 2', () => {
 })
 
 test('the hook is off by default and emits nothing', () => {
-  withSink(({ dir, sink, out }) => {
-    const env = { HOOK_TELEMETRY_SINK: sink, CLAUDE_PROJECT_DIR: dir }
+  withSink(({ env, out }) => {
     const off = run(agentCall(ONE_LINE), { ...env, CLAUDE_PLUGIN_OPTION_AGENT_BRIEF_CHECK_ENABLED: undefined })
     assert.equal(off.status, 0)
     assert.equal(off.stdout, '')
@@ -172,8 +168,7 @@ test('a repository file set to true turns the hook on unless the user set false'
 })
 
 test('each verdict sends one telemetry envelope naming the missing parts', () => {
-  withSink(({ dir, sink, out }) => {
-    const env = { HOOK_TELEMETRY_SINK: sink, CLAUDE_PROJECT_DIR: dir }
+  withSink(({ env, out }) => {
     run(agentCall(ONE_LINE), env)
     run(agentCall(briefWithout('return')), env)
     const events = readEvents(out, 2)
@@ -211,7 +206,7 @@ const ISSUE_ENVELOPE = [
 ].join('\n')
 
 function spawnAs(subagentType, prompt) {
-  const event = withPrompt(prompt)
+  const event = agentCall(prompt)
   event.tool_input.subagent_type = subagentType
   return event
 }
@@ -280,8 +275,7 @@ test('fewer than three labeled lines sent to a plugin agent still names its gaps
 })
 
 test('a skipped envelope keeps its cue verdict in telemetry and records the skip', () => {
-  withSink(({ dir, sink, out }) => {
-    const env = { HOOK_TELEMETRY_SINK: sink, CLAUDE_PROJECT_DIR: dir }
+  withSink(({ env, out }) => {
     run(spawnAs('discovery:researcher', ISSUE_ENVELOPE), env)
     run(spawnAs('general-purpose', ISSUE_ENVELOPE), env)
     const events = readEvents(out, 2)

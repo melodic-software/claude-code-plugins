@@ -25,7 +25,6 @@ import {
   writeWatchState,
 } from "./watch-state.js";
 
-/** @param {Partial<Parameters<typeof createWatchState>[0]>} [overrides] */
 const sampleTalk = (overrides = {}) =>
   createWatchState({
     videoId: "abc",
@@ -35,7 +34,6 @@ const sampleTalk = (overrides = {}) =>
     ...overrides,
   });
 
-/** @param {Iterable<[string, string]>} [seed] */
 function memoryStore(seed = []) {
   const store = new Map(seed);
   const readFile = vi.fn(async (p) => {
@@ -135,7 +133,7 @@ describe("watch state phase map", () => {
     const framing = prompt.slice(prompt.indexOf("## Video metadata"), prompt.indexOf("```text"));
     expect(framing).toContain("`source/transcript.txt`");
     expect(framing).toContain("`run-state/watch.json`");
-    expect(prompt).toContain('`docs/contracts/untrusted-content/README.md` "The framing contract"');
+    expect(prompt).toContain('`lib/references/untrusted-content.md` "The framing contract"');
     expect(prompt).toContain("source-quality red flag in `recommendations/questions.md`");
     expect(prompt).toContain(
       "```text\ntitle: Talk\nsource: https://youtube.com/watch?v=abc\n```\n",
@@ -467,7 +465,6 @@ describe("companion phase (optional side-marker)", () => {
 describe("closing the slice (close, and mark-phase synthesis)", () => {
   const sliceDir = "/virtual/slice";
 
-  /** @param {{ synthesisMarked?: boolean }} [options] */
   function closingStore({ synthesisMarked = false } = {}) {
     let state = { ...sampleTalk(), status: "synthesizing" };
     for (const phase of ["acquire", "transcript", "watching", "vision", "harvest", "research"]) {
@@ -477,14 +474,7 @@ describe("closing the slice (close, and mark-phase synthesis)", () => {
     return memoryStore([[watchStatePath(sliceDir), `${JSON.stringify(state, null, 2)}\n`]]);
   }
 
-  /**
-   * Outcome-check double that records the watch.json it saw on disk when it ran.
-   *
-   * @param {Map<string, string>} store
-   * @param {number} exitCode
-   */
   function outcomeCheck(store, exitCode) {
-    /** @type {{ status: string, synthesisMarked: boolean }[]} */
     const seen = [];
     const verifyOutcomes = vi.fn(async () => {
       const onDisk = JSON.parse(store.get(watchStatePath(sliceDir)));
@@ -494,7 +484,6 @@ describe("closing the slice (close, and mark-phase synthesis)", () => {
     return { verifyOutcomes, seen };
   }
 
-  /** @param {Map<string, string>} store */
   const persisted = (store) => JSON.parse(store.get(watchStatePath(sliceDir)));
 
   it("marking synthesis runs the close checks: complete on a pass", async () => {
@@ -579,7 +568,7 @@ describe("closing the slice (close, and mark-phase synthesis)", () => {
   });
 
   const readmePath = path.join(sliceDir, "README.md");
-  const readmeAt = (/** @type {string} */ status) =>
+  const readmeAt = (status) =>
     `---\r\nstatus: ${status}\r\ncreated: 2026-10-01T00:00:00Z\r\nupdated: 2026-10-02T00:00:00Z\r\n---\r\n\r\n# Talk\r\n\r\nstatus: in-progress\r\n`;
 
   it("close sets the README frontmatter status to complete and changes nothing else", async () => {
@@ -613,7 +602,7 @@ describe("closing the slice (close, and mark-phase synthesis)", () => {
     const { store, readFile, writeFile, mkdir } = closingStore();
     const { verifyOutcomes } = outcomeCheck(store, 0);
     const denied = Object.assign(new Error("EACCES"), { code: "EACCES" });
-    const failingRead = vi.fn(async (/** @type {string} */ p, /** @type {any} */ enc) => {
+    const failingRead = vi.fn(async (p, enc) => {
       if (p === readmePath) throw denied;
       return readFile(p, enc);
     });
@@ -726,11 +715,9 @@ describe("mark-phase vision metrics", () => {
   });
 });
 
-/** A junction needs no Developer Mode or admin rights on Windows; a "dir" symlink does. */
 const DIR_LINK_TYPE = process.platform === "win32" ? "junction" : "dir";
 
 describe("close removes recorded tempSession directories", () => {
-  /** @param {number} outcomeCode */
   async function closeWithTemps(outcomeCode) {
     const sliceDir = await mkdtemp(path.join(os.tmpdir(), "watch-close-slice-"));
     const workDir = await mkdtemp(path.join(os.tmpdir(), "video-extraction-"));

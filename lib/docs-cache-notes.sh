@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2016,SC2154,SC2034,SC2153 # docs-cache.sh sources this file; jq filters and backticks are literal, and docs-cache.sh sets and reads these globals
+# shellcheck disable=SC2154,SC2034 # false-positive: docs-cache.sh sources this file, and sets and reads these globals
 
 dc_block_open() {
   DC_NONCE="$(head -c 32 /dev/urandom 2>/dev/null | dc_sha256 | cut -c1-16)"
@@ -35,10 +35,9 @@ dc_sha_count() {
 }
 
 dc_section_checkable() {
-  local b
   dc_section "$1" || return 1
-  b="$(dc_own_body "$1")"
-  if [[ -z "${b//[[:space:]]/}" ]]; then
+  SEC_BODY="$(dc_own_body "$1")"
+  if [[ -z "${SEC_BODY//[[:space:]]/}" ]]; then
     DC_ERR="section $1 has no own body (only its heading), so nothing can check a summary or note on it"
     return 2
   fi
@@ -81,51 +80,13 @@ dc_notes() {
   local files=("$DC_DIR/notes/${DC_KEY:0:16}"/*) out
   [[ -f "${files[0]}" ]] || return 0
   out="$(jq -nrR --argjson v "$DC_STORE_VERSION" --arg k "$DC_KEY" --rawfile map "$DC_ENTRY/map.tsv" \
-    --arg mode "$1" --arg q "$DC_QUARANTINED" --arg cur_sha "${DC_REF#*-}" '
-    ($map | split("\n") | map(select(length > 0) | split("\t"))) as $rows
-    | (reduce $rows[] as $r ({}; .[$r[5]] += 1)) as $cnt
-    | (reduce $rows[] as $r ({}; if $cnt[$r[5]] == 1 then .[$r[5]] = $r[0] else . end)) as $ids
-    | (reduce $rows[] as $r ({}; .[$r[0]] = $r[6])) as $paths
-    | [inputs | (try fromjson catch null) as $j
-       | if ($j | type) == "object" then $j else {bad: input_filename} end] as $all
-    | ($all[] | select(has("bad")) | "\u0001bad\t\(.bad)"),
-      ($all | map(select((has("bad") | not) and .store_version == $v and .key == $k and (.sections | type) == "array"))
-    | sort_by(.date, .id) | .[]
-    | ([.sections[] | $ids[.sha256]]) as $cur
-    | (if $q == "1" then "quarantined" elif all($cur[]; . != null) then "valid" else "expired" end) as $state
-    | if $mode == "list" then [.id[0:16], $state, .date, (.sections | map(.id) | join(","))] | join("\t")
-      elif $state == "valid" then
-        ((.page_sha256 // "") != "" and .page_sha256 != $cur_sha) as $pdrift
-        | ([.sections[] | select((.heading_path // "") != "" and .heading_path != $paths[$ids[.sha256]])
-            | "warning: cited heading changed (\(.heading_path) -> \($paths[$ids[.sha256]])); verify against slice"]) as $hwarns
-        | (has("quoted_spans_count") and .quoted_spans_count == 0) as $unq
-        | ([$cur[] | "\(.) (\($paths[.]))"] | join("; ")) as $cites
-        | if $mode == "index" then
-            ([(if $pdrift then "page-drifted" else empty end),
-              (if ($hwarns | length) > 0 then "heading-changed" else empty end),
-              (if $unq then "unquoted" else empty end)]) as $flags
-            | "note \(.id[0:16]) | \(.date) | cites: \($cites)"
-              + (if ($flags | length) > 0 then " | flags: \($flags | join(","))" else "" end)
-              + " | question: \(.question)"
-          else
-            "=== note \(.id[0:16]) ===",
-            "written: \(.date) by \(.writer_model), session \(.session_id) (self-reported)",
-            "page sha256: \(.page_sha256)",
-            "cites: \($cites)",
-            "question: \(.question)",
-            (if $unq then "quotes: unquoted (0 quoted spans)" else empty end),
-            (if $pdrift then "warning: page changed outside cited sections since note was written; verify against slice" else empty end),
-            $hwarns[],
-            "",
-            .text
-          end
-      else empty end)' "${files[@]}" 2>/dev/null | tr -d '\r')"
+    --arg mode "$1" --arg q "$DC_QUARANTINED" --arg cur_sha "${DC_REF#*-}" --argjson cap 0 --arg keep "" -f "$DC_LIB_DIR/docs-cache-notes.jq" "${files[@]}" 2>/dev/null | tr -d '\r')"
   [[ -n "$out" ]] || return 0
   dc_skip_bad note <<<"$out"
 }
 
 dc_read() {
-  local mode="${1:-0}" bytes n sums notes sum_count sum_ids
+  local mode="${1:-0}" bytes n sums notes
   bytes="$(wc -c <"$DC_ENTRY/body" | tr -d ' ')"
   if [[ $bytes -le $DC_CFG_whole_page_bytes ]]; then
     cat "$DC_ENTRY/body"
@@ -135,7 +96,7 @@ dc_read() {
   printf 'docs-cache read: %s is %s bytes in %s sections, over the whole-page threshold of %s bytes, so this is its section map (id level start end bytes sha256 heading_path). Read sections with: docs-cache.sh slice %s <id>...\n' \
     "$DC_URL" "$bytes" "$n" "$DC_CFG_whole_page_bytes" "$DC_REF"
   cat "$DC_ENTRY/map.tsv"
-  [[ "$mode" != 1 && "$mode" != raw ]] || return 0
+  [[ "$mode" != raw ]] || return 0
   if [[ "$DC_QUARANTINED" == 1 ]]; then
     dc_quarantine_note
     return 0
@@ -152,14 +113,8 @@ dc_read() {
   fi
   dc_block_open
   if [[ "$mode" == index ]]; then
-    sum_count=0
-    sum_ids=""
     if [[ -n "$sums" ]]; then
-      sum_count="$(awk 'END { print NR }' <<<"$sums")"
-      sum_ids="$(awk '{ sub(/:$/, "", $2); ids = ids (ids == "" ? "" : ",") $2 } END { print ids }' <<<"$sums")"
-    fi
-    if [[ $sum_count -gt 0 ]]; then
-      printf 'summaries: %s (sections: %s)\n' "$sum_count" "$sum_ids"
+      awk '{ sub(/:$/, "", $2); ids = ids (ids == "" ? "" : ",") $2 } END { printf "summaries: %s (sections: %s)\n", NR, ids }' <<<"$sums"
     else
       printf 'summaries: 0\n'
     fi
@@ -271,23 +226,11 @@ dc_key_stale_notes() {
   done
   [[ ${#files[@]} -gt 0 ]] || return 0
   jq -nrR --argjson v "$DC_STORE_VERSION" --arg k "$key" --rawfile map "$map" \
-    --argjson cap "$cap" --arg keep "$keep" '
-    ($map | split("\n") | map(select(length > 0) | split("\t"))) as $rows
-    | (reduce $rows[] as $r ({}; .[$r[5]] += 1)) as $cnt
-    | (reduce $rows[] as $r ({}; if $cnt[$r[5]] == 1 then .[$r[5]] = $r[0] else . end)) as $ids
-    | [inputs | (try fromjson catch null) as $j
-       | select(($j | type) == "object" and $j.store_version == $v and $j.key == $k and ($j.sections | type) == "array")
-       | {file: input_filename, note: $j, valid: all($j.sections[]; $ids[.sha256] != null)}] as $notes
-    | ($notes[] | select((.valid | not) and .note.id != $keep) | .file),
-      (if $cap > 0 then
-        ($notes | map(select(.valid))
-         | sort_by(.note.date, (.note.id == $keep), .note.id)
-         | if length > $cap then .[0:(length - $cap)][] | .file else empty end)
-       else empty end)' "${files[@]}" 2>/dev/null | tr -d '\r'
+    --arg mode stale --arg q "" --arg cur_sha "" --argjson cap "$cap" --arg keep "$keep" -f "$DC_LIB_DIR/docs-cache-notes.jq" "${files[@]}" 2>/dev/null | tr -d '\r'
 }
 
 dc_note_put() {
-  local model="" session="" question="" sections="" file="" text id ids=() bodies=() span found b secs="" json tf rc quoted_spans_count=0 stale_f cur_map=""
+  local model="" session="" question="" sections="" file="" text id ids=() bodies=() span found b secs="" json tf rc quoted_spans_count=0 stale_f
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --model | --session | --question | --sections | --file)
@@ -341,7 +284,7 @@ dc_note_put() {
       return "$rc"
     fi
     secs+="$id"$'\t'"$SEC_SHA"$'\t'"$SEC_PATH"$'\n'
-    bodies+=("$(dc_own_body "$id")")
+    bodies+=("$SEC_BODY")
   done
   while IFS= read -r span; do
     [[ -n "${span// /}" ]] || continue
@@ -370,15 +313,11 @@ dc_note_put() {
     return 2
   fi
   DC_NOTE_ID="${id:0:16}"
-  dc_ptr "${DC_KEY:0:16}"
-  if [[ "$P_NAME" =~ ^([0-9a-f]{64})-([0-9a-f]{64})$ ]]; then
-    cur_map="$DC_DIR/entries/${BASH_REMATCH[1]:0:16}-${BASH_REMATCH[2]:0:16}/map.tsv"
-  fi
-  if [[ -n "$cur_map" && -f "$cur_map" ]]; then
+  if dc_current_map "$DC_KEY"; then
     while IFS= read -r stale_f; do
       [[ -n "$stale_f" && -f "$stale_f" ]] || continue
       rm -f "$stale_f"
-    done < <(dc_key_stale_notes "$DC_KEY" "$cur_map" "$DC_CFG_max_notes_per_key" "$id")
+    done < <(dc_key_stale_notes "$DC_KEY" "$DC_CUR_MAP" "$DC_CFG_max_notes_per_key" "$id")
   fi
   dc_prune >/dev/null 2>&1 || true
 }

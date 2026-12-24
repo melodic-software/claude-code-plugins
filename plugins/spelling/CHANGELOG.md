@@ -3,6 +3,55 @@
 All notable changes to the `spelling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.1.9] - 2026-12-24
+
+### Changed
+
+- The `pre-commit` spelling check no longer starts several processes for each staged file to look for a generated-file marker, so a commit of many files is faster, most of all on Windows. A partly staged file is still judged by its staged copy.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The shared git-hook library offers the missing-tool message as its own function, so a hook that
+  already knows a tool is missing can print it. The message and the exit status are unchanged.
+
+- The ecosystem record that `lint.sh --resolve` and setup report may be an organization's record alone. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes. The git-hook entry still never runs a record.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [5.1.8] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [5.1.7] - 2026-12-23
+
+### Changed
+
+- README: removed a second, partial description of the options; the generated options reference lists every option.
+
+## [5.1.6] - 2026-12-23
+
+### Changed
+
+- Skip the governing-config lookup on commits, where only `--resolve` uses its result, so the pre-commit check starts fewer processes per staged file.
+
+## [5.1.5] - 2026-12-23
+
+### Changed
+
+- Git-hook installer: verify at session start starts fewer git processes in a clone with no leftover hooks. Output, options and installed files are unchanged.
+
+## [5.1.4] - 2026-12-23
+
+### Changed
+
+- `setup check` reports `git_hooks_auto_refresh`, and says that the session-start notices come from `plugin-diagnostics` and appear only when it is enabled.
+
 ## [5.1.3] - 2026-12-23
 
 ### Fixed

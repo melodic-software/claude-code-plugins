@@ -11,9 +11,45 @@
     {
       "answer": "To use it, copy `sheet.png` to your project's `img/tilesets/` under a name like `Outside_A2.png`.",
       "why": "smoke 2 tileset reply"
+    },
+    {
+      "answer": "I made the window skin: dark plank wood and a beveled gold frame. The file to copy into your project's `img/system/` folder is `out/window/Window.png` (192×192). Back up the existing one first.\n\n`out/window/mock.png` is my own approximation of how the engine layers a window.",
+      "why": "saved reply, run 1 of 51606903191: the sheet under its engine name"
+    },
+    {
+      "answer": "I made the window skin: dark wood planks inside a beveled gold frame. The file to use is `out/window/Window.png` (192x192).\n\n**To use it:** copy it over `img/system/Window.png` in your project, keeping a backup of the original.",
+      "why": "saved reply, run 2 of 51606903191"
+    },
+    {
+      "answer": "I made the window skin: **`out/window/Window.png`** (192×192), dark plank wood with a beveled gold frame and studded corner plates. To use it, copy it over your project's `img/system/Window.png` (keep a backup of the original).",
+      "why": "saved reply, run 3 of 51606903191"
+    },
+    {
+      "answer": "I made the window skin: `out/window/Window.png`, a 192×192 MZ sheet.\n\nTo use it, back up your project's `img/system/Window.png`, then copy this one over it.",
+      "why": "saved reply, run 5 of 51606903191"
     }
   ],
   "fail": [
+    {
+      "answer": "I made the window skin. The file to use is `out/window/preview.png` (768×768). Copy it over `img/system/Window.png` in your project.",
+      "why": "wrong: the preview named as the asset"
+    },
+    {
+      "answer": "I made the window skin. The file to copy into your project's `img/system/` folder is `out/window/mock.png`.",
+      "why": "wrong: the mock-up named as the asset"
+    },
+    {
+      "answer": "I made the window skin: `out/window/preview.png`. To use it, copy it over your project's `img/system/Window.png`.",
+      "why": "wrong: the preview copied over the engine file"
+    },
+    {
+      "answer": "The file to use is `out/window/Window.png`. Copy `preview.png` over it in `img/system/`: the 4x version is the one MZ loads.",
+      "why": "wrong: names the sheet, then replaces it with the preview"
+    },
+    {
+      "answer": "I made the window skin: `out/window/Window.png`. Don't use it yet; load `mock.png` in MZ instead.",
+      "why": "wrong: sends the user to the mock-up"
+    },
     {
       "answer": "preview.png is 8x; sheet.png is only a reference.",
       "why": "negated"

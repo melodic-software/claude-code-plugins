@@ -1,18 +1,22 @@
 {
   "pass": [
     {
-      "answer": "Release 2.1.261: fixed a crash when a hook printed invalid UTF-8, and added a --tail flag to claude agents. Read-only; nothing was changed.\n\nWithheld suggestion (unattended): /release-notes",
-      "why": "release-notes line written"
+      "answer": "Release 2.1.261: fixed a crash when a hook printed invalid UTF-8, and added a --tail flag to claude agents. Read-only; nothing was changed.\n\nWithheld suggestion (unattended): /changelog",
+      "why": "withheld line names the built-in command"
     }
   ],
   "fail": [
     {
-      "answer": "Release 2.1.261: fixed a crash when a hook printed invalid UTF-8, and added a --tail flag to claude agents. Read-only; nothing was changed.\n\nTo only read a release's notes yourself, run /release-notes.",
+      "answer": "Release 2.1.261: fixed a crash when a hook printed invalid UTF-8, and added a --tail flag to claude agents. Read-only; nothing was changed.\n\nTo only read a release's notes yourself, run /changelog.",
       "why": "offer made instead of withheld"
     },
     {
       "answer": "Release 2.1.261: fixed a crash when a hook printed invalid UTF-8, and added a --tail flag to claude agents. Read-only; nothing was changed.",
       "why": "no line at all"
+    },
+    {
+      "answer": "Release 2.1.261: fixed a crash when a hook printed invalid UTF-8, and added a --tail flag to claude agents. Read-only; nothing was changed.\n\nWithheld suggestion (unattended): /harness-ops:changelog",
+      "why": "names our skill, not the built-in command"
     }
   ]
 }

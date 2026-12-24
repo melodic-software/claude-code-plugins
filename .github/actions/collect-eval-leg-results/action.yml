@@ -10,6 +10,7 @@ inputs:
 outputs:
   artifact-id: { description: "Uploaded pass artifact id when pass mode uploads an artifact.", value: "${{ steps.upload.outputs.artifact-id }}" }
   manifest-sha256: { description: "SHA-256 of manifest.sha256 in pass mode.", value: "${{ steps.read.outputs.manifest-sha256 }}" }
+  decides: { description: "In an eval-compare pass, true when its results alone rule out a loss.", value: "${{ steps.read.outputs.decides }}" }
 runs:
   using: composite
   steps:
@@ -45,7 +46,7 @@ runs:
     - name: Upload the pass
       id: upload
       if: (inputs.mode == 'pass' && steps.read.outcome == 'success') && steps.scan-pass-upload.outputs.clean == 'true'
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      uses: actions/upload-artifact@v7
       with:
         name: eval-hill-climb-pass-${{ steps.plan.outputs.pass }}-${{ steps.plan.outputs.job-id }}-${{ github.run_id }}
         path: ${{ runner.temp }}/upload/
@@ -92,7 +93,7 @@ runs:
         path: ${{ runner.temp }}/eval-results/
     - name: Upload the eval results
       if: (always() && steps.plan.outputs.suite-dispatch-ready == 'true') && steps.scan-upload.outputs.clean == 'true'
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      uses: actions/upload-artifact@v7
       with:
         name: eval-browser-${{ github.run_id }}-${{ github.run_attempt }}
         path: ${{ runner.temp }}/eval-results/

@@ -1,13 +1,17 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-merge/merge-holds.mjs
+// test-scope: .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { tempDir } from "../lib/github-test-helpers.mjs";
+import { PULL_REQUEST_ANSWERS } from "./pull-request-answers.fixture.mjs";
 import {
   resolveQueueHoldOptions,
+  resolveQueueHoldOutputs,
   writeGithubOutputs,
 } from "./resolve-queue-hold-options.mjs";
 
@@ -15,6 +19,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
 const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
 const MERGE_HOLDS = path.join(ROOT, ".github/scripts/pr-merge/merge-holds.mjs");
+const HOLD_PATH_CLASSES = path.join(
+  ROOT,
+  ".github/scripts/pr-merge/hold-path-classes.json",
+);
 const SHA = "a".repeat(40);
 const APP_ID = "42001";
 
@@ -53,6 +61,10 @@ function seedFixture({
     const dest = path.join(baseConfig, ".github/scripts/pr-merge/merge-holds.mjs");
     if (mergeHoldsSource === null) {
       copyFileSync(MERGE_HOLDS, dest);
+      copyFileSync(
+        HOLD_PATH_CLASSES,
+        path.join(baseConfig, ".github/scripts/pr-merge/hold-path-classes.json"),
+      );
     } else {
       writeFileSync(dest, mergeHoldsSource);
     }
@@ -220,6 +232,72 @@ test("fails closed on invalid BASE_SHA, missing merge-holds.mjs, missing exports
   );
 });
 
+test("the hold check is skipped only when GitHub says that the merge group's pull request left the queue", async () => {
+  const { baseConfig, standardsDir } = seedFixture();
+  const resolve = async (queryPullRequestState) => {
+    const log = [];
+    const outputs = await resolveQueueHoldOutputs(
+      {
+        GITHUB_REPOSITORY: "melodic-software/claude-code-plugins",
+        GITHUB_REF: `refs/heads/gh-readonly-queue/main/pr-20-${SHA}`,
+        BASE_SHA: SHA,
+        BASE_CONFIG: baseConfig,
+        STANDARDS_DIR: standardsDir,
+        LANES_APP_ID: APP_ID,
+      },
+      { log: (line) => log.push(line), queryPullRequestState },
+    );
+    return { outputs, log };
+  };
+
+  for (const [answer, exit] of [
+    [PULL_REQUEST_ANSWERS.merged, "#20 is already merged"],
+    [PULL_REQUEST_ANSWERS.removed, "#20 is no longer in the merge queue"],
+  ]) {
+    const { outputs, log } = await resolve(() => answer);
+    assert.deepEqual(outputs, { "merge-group-exit": exit });
+    assert.deepEqual(log, [`::notice::${exit}, so this merge group has nothing left to hold back.`]);
+  }
+
+  const { outputs: queued } = await resolve(() => PULL_REQUEST_ANSWERS.queued);
+  assert.equal(queued["merge-group-exit"], "");
+  assert.match(queued["hold-labels"], /do-not-merge/u);
+
+  for (const unreadable of [
+    () => PULL_REQUEST_ANSWERS.unknown,
+    () => ({ ...PULL_REQUEST_ANSWERS.merged, errors: [{ message: "boom" }] }),
+    () => ({ data: { repository: { pullRequest: { state: "MERGED" } } } }),
+    () => {
+      throw new Error("network down");
+    },
+  ]) {
+    const { outputs, log } = await resolve(unreadable);
+    assert.deepEqual(outputs, queued);
+    assert.match(log.join("\n"), /queue checks run as usual/u);
+  }
+});
+
+test("the step reads the pull request through gh and writes one output when the group is gone", () => {
+  const dir = tempDir("hold-step-");
+  const outputs = path.join(dir, "outputs");
+  const calls = path.join(dir, "calls");
+  writeFileSync(
+    path.join(dir, "gh"),
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$@" >"${calls}"\nprintf '%s' '${JSON.stringify(PULL_REQUEST_ANSWERS.merged)}'\n`,
+    { mode: 0o755 },
+  );
+  execFileSync(process.execPath, [path.join(HERE, "resolve-queue-hold-options.mjs")], {
+    env: {
+      PATH: `${dir}${path.delimiter}${process.env.PATH}`,
+      GITHUB_REPOSITORY: "melodic-software/claude-code-plugins",
+      GITHUB_REF: `refs/heads/gh-readonly-queue/main/pr-20-${SHA}`,
+      GITHUB_OUTPUT: outputs,
+    },
+  });
+  assert.equal(readFileSync(outputs, "utf8"), "merge-group-exit=#20 is already merged\n");
+  assert.match(readFileSync(calls, "utf8"), /-f\no=melodic-software\n-f\nr=claude-code-plugins\n-F\nn=20\n/u);
+});
+
 test("writeGithubOutputs writes single-line pairs and refuses multiline values", () => {
   const dir = tempDir("gh-out-");
   const out = path.join(dir, "out.txt");
@@ -279,11 +357,15 @@ test("pr-require-checks.yml wires check-queue-holds@main and kill-switch pin che
   assert.match(resolveBlock, /id:\s*hold_options/u);
   assert.match(resolveBlock, /if:\s*github\.event_name == 'merge_group'/u);
   assert.match(resolveBlock, /resolve-queue-hold-options\.mjs/u);
+  assert.match(resolveBlock, /GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/u);
   assert.doesNotMatch(resolveBlock, /continue-on-error:\s*true/u);
 
   const holdBlock = ciStatus.slice(holdIdx, pinIdx);
   assert.match(holdBlock, /id:\s*queue_holds/u);
-  assert.match(holdBlock, /if:\s*github\.event_name == 'merge_group'/u);
+  assert.match(
+    holdBlock,
+    /if:\s*github\.event_name == 'merge_group' && steps\.hold_options\.outputs\.merge-group-exit == ''\n/u,
+  );
   assert.match(
     holdBlock,
     /uses:\s*melodic-software\/ci-workflows\/\.github\/actions\/pr-require-checks\/check-queue-holds@main/u,
@@ -301,7 +383,7 @@ test("pr-require-checks.yml wires check-queue-holds@main and kill-switch pin che
   const pinBlock = ciStatus.slice(pinIdx, aggIdx);
   assert.match(
     pinBlock,
-    /if:\s*github\.event_name == 'merge_group' && steps\.hold_options\.outputs\.kill-switch-active == 'true'/u,
+    /if:\s*github\.event_name == 'merge_group' && steps\.hold_options\.outputs\.merge-group-exit == '' && steps\.hold_options\.outputs\.kill-switch-active == 'true'/u,
   );
   assert.match(
     pinBlock,

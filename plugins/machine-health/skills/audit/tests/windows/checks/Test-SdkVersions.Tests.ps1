@@ -2,7 +2,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-SdkVersions' -AsObject 'Invoke-SdkVersionsAsObject'
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-SdkVersions' `
+        -AsObject 'Invoke-SdkVersionsAsObject'
 }
 
 Describe 'Test-SdkVersions -- baseline' -Tag 'check' {

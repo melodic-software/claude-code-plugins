@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/disk-hygiene/hooks/hooks.json
-"""Unit and cross-language parity tests for ``lib/data_root_state.py``."""
-
+# test-scope: plugins/disk-hygiene/hooks/hooks.json plugins/disk-hygiene/hooks/resume-notice.mjs plugins/disk-hygiene/hooks/run-python-hook.sh
 from __future__ import annotations
 
 import json
@@ -13,16 +11,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
-LIB_DIR = Path(__file__).resolve().parent
-PLUGIN_ROOT = LIB_DIR.parent
-SCRIPTS_DIR = PLUGIN_ROOT / "skills" / "clean" / "scripts"
-for _dir in (LIB_DIR, SCRIPTS_DIR):
-    if str(_dir) not in sys.path:
-        sys.path.insert(0, str(_dir))
+if str(LIB_DIR := Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
+if str(SCRIPTS_DIR := LIB_DIR.parent / "skills" / "clean" / "scripts") not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
 
-import data_root_state  # noqa: E402
-import engine_grammar  # noqa: E402
-import guard_launch_monitor  # noqa: E402
+import data_root_state
+import engine_grammar
+import guard_launch_monitor
+
+PLUGIN_ROOT = LIB_DIR.parent
 
 HOOKS_JSON = PLUGIN_ROOT / "hooks" / "hooks.json"
 RESUME_NOTICE_MJS = PLUGIN_ROOT / "hooks" / "resume-notice.mjs"
@@ -100,7 +98,7 @@ class CrossLanguageParityTests(unittest.TestCase):
         bash_bin = shutil.which("bash")
         self.assertIsNotNone(bash_bin, "bash required for cross-language parity test")
         bash_script = 'for session in "$@"; do printf "%s\\n" "${session//[^a-zA-Z0-9_-]/_}"; done'
-        bash_run = subprocess.run(  # noqa: S603  # trusted bash executable resolved via shutil.which
+        bash_run = subprocess.run(
             [bash_bin, "-c", bash_script, "_", *cases],
             capture_output=True,
             text=True,
@@ -123,7 +121,7 @@ class CrossLanguageParityTests(unittest.TestCase):
             "});\n"
             "process.stdout.write(JSON.stringify(out));\n"
         )
-        node_run = subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
+        node_run = subprocess.run(
             [
                 node_bin,
                 "--input-type=module",

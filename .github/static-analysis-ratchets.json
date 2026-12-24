@@ -1,24 +1,13 @@
 {
   "tools": {
     "ruff": {
-      "maxFindings": 0,
-      "mode": "enforcing"
-    },
-    "biome": {
-      "maxFindings": 0,
-      "mode": "enforcing"
-    },
-    "vulture": {
-      "maxFindings": 0,
-      "mode": "enforcing"
+      "maxFindings": 0
     },
     "yamllint": {
-      "maxFindings": 0,
-      "mode": "enforcing"
+      "maxFindings": 0
     },
     "ast-grep": {
-      "maxFindings": 0,
-      "mode": "enforcing"
+      "maxFindings": 0
     }
   }
 }

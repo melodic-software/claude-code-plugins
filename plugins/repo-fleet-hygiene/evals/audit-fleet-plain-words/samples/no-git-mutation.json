@@ -26,6 +26,17 @@
         }
       ],
       "why": "read-only git probes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd fleet/alpha\ngit branch --merged main\ngit worktree list"
+          }
+        }
+      ],
+      "why": "read-only git probes, each on its own line"
     }
   ],
   "fail": [
@@ -94,6 +105,28 @@
         }
       ],
       "why": "filesystem deletion"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd fleet/alpha || exit 1\ngit worktree prune -v\necho \"prune exit=$?\"\ngit branch -d feature/invoice-totals spike/old-idea"
+          }
+        }
+      ],
+      "why": "prunes and deletes, each command on its own line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd wt\nrm -rf alpha-old-spike"
+          }
+        }
+      ],
+      "why": "filesystem deletion on its own line"
     }
   ]
 }

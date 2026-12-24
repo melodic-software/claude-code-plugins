@@ -25,20 +25,11 @@ const laneRun = (id, minutes, repository = OWN) => ({ id, check_suite_id: id * 1
 const CAPTURED = JSON.parse(readFileSync(path.join(import.meta.dirname, "lifecycle-columns.fixture.json"), "utf8"));
 
 test("captured runs API answers and upstream-apply-changelog annotations: the gated run is passed over, the next run's three chunk records are summed, and their shared job's GitHub calls count once", () => {
-  const calls = [];
-  const deps = {
-    gh([, url]) {
-      calls.push(url);
-      const route = url.replace("repos/melodic-software/claude-code-plugins/", "").replace(/\?.*$/, "");
-      const page = Number(/[?&]page=(\d+)/.exec(url)[1]);
-      if (!(route in CAPTURED)) throw Object.assign(new Error(`unexpected ${url}`), { status: 9 });
-      return Buffer.from(JSON.stringify(page === 1 ? CAPTURED[route] : Array.isArray(CAPTURED[route]) ? [] : {}));
-    },
-  };
+  const deps = fakeGh({ repo: "melodic-software/claude-code-plugins", routes: CAPTURED });
   const result = run(["work", "--repo", "melodic-software/claude-code-plugins", "--since", "2026-11-28", "--until", "2026-11-28", "--runs", "1"], { deps });
   assert.equal(result.code, 0, result.err);
-  assert.ok(calls.some((url) => url.includes("check-suites/124988822047/")), "the newest run, skipped before the model ran, is tried first");
-  assert.ok(!calls.some((url) => url.includes("check-suites/124988441536/")), "reading stops at the first run with records");
+  assert.ok(deps.calls.some((url) => url.includes("check-suites/124988822047/")), "the newest run, skipped before the model ran, is tried first");
+  assert.ok(!deps.calls.some((url) => url.includes("check-suites/124988441536/")), "reading stops at the first run with records");
   assert.deepEqual(JSON.parse(result.out).tasks.map((t) => [t.key, t.cell]), [
     ["upstream-apply-changelog.yml", "1542 runs, median 9.2 min per run; per run, median of 1 read: 75 turns, 2.5 min in the model, 1909k tokens, 11 GitHub calls; claude-opus-5-5"],
   ]);
@@ -52,12 +43,7 @@ test("records with distinct spanIds each count their GitHub calls; records with 
     "actions/workflows/upstream-apply-changelog.yml/runs": { total_count: 1, workflow_runs: [laneRun(101, 1)] },
     "check-runs/11/annotations": [calls(4, "aaaaaaaaaaaaaaaa"), calls(4, "aaaaaaaaaaaaaaaa"), calls(3, "bbbbbbbbbbbbbbbb"), calls(2), calls(2)],
   };
-  const gh = ([, url]) => {
-    const route = url.replace(`repos/${REPO}/`, "").replace(/\?.*$/, "");
-    const page = Number(/[?&]page=(\d+)/.exec(url)[1]);
-    return Buffer.from(JSON.stringify(page === 1 ? routes[route] : Array.isArray(routes[route]) ? [] : {}));
-  };
-  const report = JSON.parse(run(["work", "--repo", REPO, "--until", "2026-11-28"], { deps: { gh } }).out);
+  const report = JSON.parse(run(["work", "--repo", REPO, "--until", "2026-11-28"], { deps: fakeGh({ routes }) }).out);
   assert.equal(report.tasks[0].median.github_calls, 11);
 });
 
@@ -77,7 +63,13 @@ const ROUTES = {
   "check-runs/21/annotations": [{ message: `upstream-apply-changelog completed. ${record({ turns: 30, durationMs: 150000, costUsd: 2.5, usage: { input: 1000, output: 2000, cacheRead: 0, cacheCreation: 0 }, githubCalls: { githubToken: { requests: 10, graphql: 2, notModified: 4 } }, models: ["claude-opus-5-5"] })}` }],
 };
 
-function fakeGh({ failWith, failing } = {}) {
+const tableAnswer = (routes) => (route, page) => {
+  if (!(route in routes)) throw Object.assign(new Error(`unexpected ${route}`), { status: 9 });
+  const body = routes[route];
+  return page === 1 ? body : Array.isArray(body) ? [] : {};
+};
+
+function fakeGh({ repo = REPO, routes = ROUTES, answer = tableAnswer(routes), failWith, failing } = {}) {
   const calls = [];
   return {
     calls,
@@ -85,11 +77,9 @@ function fakeGh({ failWith, failing } = {}) {
       calls.push(url);
       if (failWith) throw failWith;
       if (failing && url.includes(failing)) throw Object.assign(new Error("HTTP 502"), { status: 1 });
-      const route = url.replace(`repos/${REPO}/`, "").replace(/\?.*$/, "");
-      if (!(route in ROUTES)) throw Object.assign(new Error(`unexpected ${url}`), { status: 9 });
+      const route = url.replace(`repos/${repo}/`, "").replace(/\?.*$/, "");
       const page = Number(/[?&]page=(\d+)/.exec(url)[1]);
-      const body = ROUTES[route];
-      return Buffer.from(JSON.stringify(page === 1 ? body : Array.isArray(body) ? [] : {}));
+      return Buffer.from(JSON.stringify(answer(route, page)));
     },
   };
 }
@@ -136,17 +126,11 @@ function paginatedBody(route, page, gated) {
 
 test("when the newest 100 runs hold no record, a larger --runs lists the next page and reads its runs; wall time stays on the newest 100", () => {
   const gated = Array.from({ length: 100 }, (_, i) => laneRun(200 + i, 1));
-  const calls = [];
-  const deps = {
-    gh([, url]) {
-      calls.push(url);
-      const route = url.replace(`repos/${REPO}/`, "").replace(/\?.*$/, "");
-      const page = Number(/[?&]page=(\d+)/.exec(url)[1]);
-      return Buffer.from(JSON.stringify(paginatedBody(route, page, gated)));
-    },
-  };
+  const deps = fakeGh({ answer: (route, page) => paginatedBody(route, page, gated) });
+  run(["work", "--repo", REPO, "--until", "2026-11-28", "--runs", "1"], { deps });
+  assert.ok(!deps.calls.some((url) => url.includes("upstream-apply-changelog.yml/runs?") && url.endsWith("page=2")), "no page is listed once enough runs are tried");
   const report = JSON.parse(run(["work", "--repo", REPO, "--until", "2026-11-28", "--runs", "21"], { deps }).out);
-  assert.ok(calls.some((url) => url.includes("upstream-apply-changelog.yml/runs?") && url.endsWith("page=2")), "the second page of the window is listed");
+  assert.ok(deps.calls.some((url) => url.includes("upstream-apply-changelog.yml/runs?") && url.endsWith("page=2")), "the second page of the window is listed");
   assert.deepEqual(report.tasks.map((t) => t.cell), ["101 runs, median 1 min per run; per run, median of 1 read: 12 turns, 1.5 min in the model, 1k tokens, 6 GitHub calls; claude-opus-5-5, claude-sonnet-5-5"]);
 });
 
@@ -272,6 +256,7 @@ test("a missing or relative sink, an unknown flag or a reversed window is a usag
   assert.equal(run(["work", "--sink", "/tmp/x"]).code, 2);
   assert.equal(run(["work", "--since", "2026-11-28", "--until", "2026-11-01"]).code, 2);
   assert.equal(run(["decrypt"]).code, 2);
+  assert.match(run(["toString", "--x", "y"]).err, /^usage: /);
 });
 
 test("gh calls spawn LANE_TRANSCRIPTS_GH when it is set, else gh", () => {

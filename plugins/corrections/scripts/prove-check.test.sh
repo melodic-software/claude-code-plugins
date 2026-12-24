@@ -7,26 +7,15 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="$SCRIPT_DIR/prove-check.sh"
 
-FAILED=0
-CASE_NUM=0
-
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'ok %d - %s\n' "$CASE_NUM" "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'not ok %d - %s\n' "$CASE_NUM" "$1"
-  [[ -n "${2:-}" ]] && printf '  %s\n' "$2"
-}
+# shellcheck source=../lib/test-helpers.sh
+source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 if ! command -v git >/dev/null 2>&1; then
   echo "1..0 # SKIP git not available"
   exit 0
 fi
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 export TMPDIR="$TEST_TMPDIR/tmp"
@@ -51,13 +40,7 @@ mkdir -p "$REPO"
   git -C "$REPO" commit -qam "revert violation"
 } >/dev/null 2>&1
 
-run() {
-  local o="$TEST_TMPDIR/out" e="$TEST_TMPDIR/err"
-  (cd "$REPO" && bash "$ENGINE" "$@") >"$o" 2>"$e"
-  RC=$?
-  OUT="$(<"$o")"
-  ERR="$(<"$e")"
-}
+run() { capture_in "$REPO" bash "$ENGINE" "$@"; }
 
 CHECK_NO_TODO='! grep -q TODO notes.txt'
 
@@ -157,15 +140,8 @@ clean "no worktree left behind after a plant that does not apply"
 
 FIXTURE="$SCRIPT_DIR/fixtures/prove-check-turn-end"
 CHECK_ALL_RAN='grep -qE "([0-9]+) of \1 items ran"'
-run_outside_repo() {
-  local o="$TEST_TMPDIR/out" e="$TEST_TMPDIR/err"
-  (cd "$TMPDIR" && bash "$ENGINE" "$@") >"$o" 2>"$e"
-  RC=$?
-  OUT="$(<"$o")"
-  ERR="$(<"$e")"
-}
 
-run_outside_repo --check "$CHECK_ALL_RAN" --fixture "$FIXTURE"
+capture_in "$TMPDIR" bash "$ENGINE" --check "$CHECK_ALL_RAN" --fixture "$FIXTURE"
 if ((RC == 0)) && [[ "$OUT" == *"with-mistake ($FIXTURE/with-mistake): exit 1 (expected non-zero)"* &&
   "$OUT" == *"without-mistake ($FIXTURE/without-mistake): exit 0 (expected 0)"* ]]; then
   pass "fixture check fails on with-mistake and passes on without-mistake (exit 0), outside a repository"
@@ -210,14 +186,7 @@ else
   fail "fixture usage errors should exit 2" "side=$rc_side dir=$rc_dir old=$rc_old new=$rc_new err=$err_side"
 fi
 clean "no temporary directory left behind after a fixture proof"
-
-worktrees="$(git -C "$REPO" worktree list | wc -l)"
-leftover="$(find "$TMPDIR" -mindepth 1 -maxdepth 1 | wc -l)"
-if ((worktrees == 1 && leftover == 0)); then
-  pass "no worktree left behind"
-else
-  fail "worktrees or temp dirs remain" "worktrees=$worktrees leftover=$leftover"
-fi
+clean "no worktree left behind"
 
 if ((FAILED > 0)); then
   printf '%d of %d failed\n' "$FAILED" "$CASE_NUM"

@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { renderQualityAudit } from "./render-quality-audit.js";
 
-/** @type {string[]} */
 const tempDirs = [];
 
 afterEach(() => {

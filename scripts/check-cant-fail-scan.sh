@@ -3,6 +3,9 @@ set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 SCAN="$SELF_DIR/../plugins/testing/skills/audit/scripts/cant-fail-scan.sh"
+if [[ -f "$SELF_DIR/ensure-assembled-plugins.sh" ]]; then
+  SCAN="$(bash "$SELF_DIR/ensure-assembled-plugins.sh" --resolve "plugins/testing/skills/audit/scripts/cant-fail-scan.sh")" || exit 2
+fi
 PRUNED='(^|/)(\.git|node_modules|vendor|dist|build|out|obj|bin|target|\.work|__pycache__|\.venv|venv)/|(^|/)evals/fixtures/'
 
 [[ -f "$SCAN" ]] || {

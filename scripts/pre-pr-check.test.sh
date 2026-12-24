@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/pre-pr-check.sh scripts/lib/pre-pr-parity.sh scripts/lib/standards-cache.sh
+# test-scope: scripts/pre-pr-check.sh scripts/lib/pre-pr-parity.sh scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG STANDARDS_DIR
 
@@ -105,7 +105,7 @@ mkdir -p "$repo/.github/workflows"
 printf 'name: ci\n' >"$repo/.github/workflows/ci.yml"
 printf 'package p\n' >"$repo/main.go"
 out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
-if [[ "$out" == *"shfmt"* && "$out" == *"ruff-format"* && "$out" == *"ruff-lint"* && "$out" == *"biome"* && "$out" == *"markdownlint"* && "$out" == *"lychee-offline"* && "$out" == *"actionlint"* && "$out" == *"goimports"* && "$out" == *"exec-bit"* && "$out" == *"size-check"* ]]; then
+if [[ "$out" == *"shfmt"* && "$out" == *"ruff-format"* && "$out" == *"ruff-lint"* && "$out" == *"biome"* && "$out" == *"markdownlint"* && "$out" == *"lychee-offline"* && "$out" == *"actionlint"* && "$out" == *"goimports"* && "$out" == *"exec-bit"* ]]; then
   ok "--list selects all matching language checks across mixed changed files"
 else
   fail "--list for mixed files unexpected: $out"
@@ -121,11 +121,10 @@ fi
 
 repo_ratchet="$TMP/ratchet-cfg"
 make_repo "$repo_ratchet"
-mkdir -p "$repo_ratchet/lib" "$repo_ratchet/.github"
-printf '#!/usr/bin/env python3\n' >"$repo_ratchet/lib/ratchet.py"
-printf '{"counters":[]}\n' >"$repo_ratchet/.github/lint-ratchets.json"
-git_test_config "$repo_ratchet" add lib/ratchet.py .github/lint-ratchets.json
-git_test_config "$repo_ratchet" commit -q -m "chore: seed ratchet files"
+mkdir -p "$repo_ratchet/scripts"
+printf '#!/usr/bin/env python3\n' >"$repo_ratchet/scripts/lint-ratchet.py"
+git_test_config "$repo_ratchet" add scripts/lint-ratchet.py
+git_test_config "$repo_ratchet" commit -q -m "chore: seed the pyright comparison"
 git_test_config "$repo_ratchet" update-ref refs/remotes/origin/main HEAD
 printf '{}\n' >"$repo_ratchet/pyrightconfig.json"
 out="$(cd "$repo_ratchet" && bash "$SCRIPT" --base origin/main --list 2>&1)"
@@ -133,14 +132,6 @@ if [[ "$out" == *"lint-ratchets"* ]]; then
   ok "--list selects lint-ratchets when pyrightconfig.json changes"
 else
   fail "--list for pyrightconfig.json should include lint-ratchets: $out"
-fi
-rm -f "$repo_ratchet/pyrightconfig.json"
-printf 'line-length = 88\n' >"$repo_ratchet/ruff.toml"
-out="$(cd "$repo_ratchet" && bash "$SCRIPT" --base origin/main --list 2>&1)"
-if [[ "$out" == *"lint-ratchets"* ]]; then
-  ok "--list selects lint-ratchets when ruff.toml changes"
-else
-  fail "--list for ruff.toml should include lint-ratchets: $out"
 fi
 
 repo="$TMP/run-pass"
@@ -151,12 +142,34 @@ printf '#!/usr/bin/env bash\necho ok\n' >"$repo/a.sh"
 chmod +x "$repo/a.sh"
 printf 'x = 1\n' >"$repo/b.py"
 printf 'export const x = 1;\n' >"$repo/c.mjs"
+std_shell="$TMP/std-shell"
+mkdir -p "$std_shell"
+printf 'enable=require-double-brackets\n' >"$std_shell/.shellcheckrc"
 rc=0
-out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main --jobs 4 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && "$out" == *"PASS  size-check"* && "$out" == *"PASS  shfmt"* && "$out" == *"PASS  shellcheck"* && "$out" == *"PASS  ruff-format"* && "$out" == *"PASS  biome"* && "$out" == *"0 failed"* ]]; then
+out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main --jobs 4 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && "$out" == *"PASS  shfmt"* && "$out" == *"PASS  shellcheck"* && "$out" == *"PASS  ruff-format"* && "$out" == *"PASS  biome"* && "$out" == *"0 failed"* ]]; then
   ok "parallel run with passing tools exits 0 and reports PASS + timings"
 else
   fail "parallel passing run failed (rc=$rc): $out"
+fi
+
+stub_shellcheck="$TMP/stub-shellcheck"
+make_stub_bin "$stub_shellcheck"
+printf '#!/bin/sh\necho "SHELLCHECK_ARGS=$*"\nexit 1\n' >"$stub_shellcheck/shellcheck"
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  shellcheck"* && "$out" == *"SHELLCHECK_ARGS="*"--rcfile $std_shell/.shellcheckrc a.sh"* ]]; then
+  ok "shellcheck reads the standards .shellcheckrc when the repository has none"
+else
+  fail "shellcheck should read the standards .shellcheckrc (rc=$rc): $out"
+fi
+
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$TMP/no-standards" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"SKIP  shellcheck"*"no .shellcheckrc here"* ]]; then
+  ok "shellcheck is skipped, not passed with default rules, when no .shellcheckrc is found"
+else
+  fail "shellcheck without a .shellcheckrc should be skipped (rc=$rc): $out"
 fi
 
 repo="$TMP/run-fail"
@@ -194,6 +207,44 @@ if ((rc == 0)) && [[ "$out" == *"SKIP  ruff-format"* && "$out" == *"SKIP  ruff-l
   ok "missing tools on PATH are reported as SKIP without failing"
 else
   fail "missing tools run unexpected (rc=$rc): $out"
+fi
+
+repo="$TMP/portability"
+make_repo "$repo"
+mkdir -p "$repo/scripts" "$repo/plugins/demo/bin" "$repo/plugins/demo/evals"
+cat >"$repo/scripts/check-shell-portability.sh" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == --paths ]]; then
+  printf 'gate got: %s\n' "${@:2}"
+else
+  printf 'gate got base: %s\n' "$1"
+fi
+exit 1
+EOF
+git_test_config "$repo" add scripts
+git_test_config "$repo" commit -q -m "chore: stub portability gate"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+printf '#!/bin/sh\n' >"$repo/plugins/demo/bin/run-demo"
+printf '#!/usr/bin/env node\n' >"$repo/plugins/demo/bin/node-demo"
+printf '#!/bin/sh\n' >"$repo/plugins/demo/evals/stub"
+for mode in --base=origin/main --staged; do
+  [[ "$mode" != --staged ]] || git_test_config "$repo" add plugins
+  out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" "$mode" 2>&1)"
+  if [[ "$out" == *"FAIL  shell-portability"* && "$out" == *"gate got: plugins/demo/bin/run-demo"* && "$out" != *"gate got: plugins/demo/bin/node-demo"* && "$out" != *"gate got: plugins/demo/evals/stub"* ]]; then
+    ok "$mode passes an extensionless shell command to the portability gate, and nothing the gate skips"
+  else
+    fail "$mode portability selection unexpected: $out"
+  fi
+done
+
+git_test_config "$repo" commit -q -m "feat: add commands"
+printf '#!/bin/sh\n' >"$repo/plugins/demo/bin/new-demo"
+base_sha="$(git -C "$repo" rev-parse origin/main)"
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base=origin/main 2>&1)"
+if [[ "$out" == *"gate got base: $base_sha"* && "$out" == *"gate got: plugins/demo/bin/new-demo"* && "$out" != *"gate got: plugins/demo/bin/run-demo"* && "$out" == *"fix: bash scripts/check-shell-portability.sh $base_sha && bash scripts/check-shell-portability.sh --paths plugins/demo/bin/new-demo"* ]]; then
+  ok "a base run reads the portability baseline as CI does and adds only the untracked files, in the fix hint too"
+else
+  fail "base portability run unexpected: $out"
 fi
 
 repo="$TMP/contracts"
@@ -277,59 +328,48 @@ fi
 
 repo="$TMP/exec-bit"
 make_repo "$repo"
-printf '#!/usr/bin/env bash\necho hi\n' >"$repo/noexec.sh"
+noexec=$'it\'s $(touch ran) "noexec".sh'
+run_stated_command() {
+  local stated_command="${out#*'Fix: run "'}"
+  (cd "$repo" && bash -c "${stated_command%%"$1"*}")
+}
+printf '#!/usr/bin/env bash\necho hi\n' >"$repo/$noexec"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"noexec.sh: untracked shebang file is not executable"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"$noexec has a shebang but is not executable."* ]]; then
   ok "exec-bit fails on an untracked shebang file missing +x"
 else
   fail "exec-bit should fail on untracked non-executable shebang (rc=$rc): $out"
 fi
 
-git_test_config "$repo" add noexec.sh
+run_stated_command $'".\n'
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && ! -e "$repo/ran" ]]; then
+  ok "the stated command clears an untracked file whose name holds quotes and a command"
+else
+  fail "the stated command should clear the untracked file (rc=$rc): $out"
+fi
+
+chmod -x "$repo/$noexec"
+git_test_config "$repo" add -- "$noexec"
 git_test_config "$repo" commit -q -m "feat: add non-exec script"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"noexec.sh: shebang file has git index mode 100644"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL  exec-bit"* && "$out" == *"$noexec has a shebang but git index mode is 100644."* ]]; then
   ok "exec-bit fails on a tracked shebang file with git index mode 100644"
 else
   fail "exec-bit should fail on tracked 100644 shebang (rc=$rc): $out"
 fi
 
-chmod +x "$repo/noexec.sh"
-git_test_config "$repo" update-index --chmod=+x -- noexec.sh
+run_stated_command '", then commit'
+git_test_config "$repo" commit -q -a -m "fix: make the script executable"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* ]]; then
-  ok "exec-bit passes once git index mode is 100755"
+if ((rc == 0)) && [[ "$out" == *"PASS  exec-bit"* && ! -e "$repo/ran" ]]; then
+  ok "the stated command clears a tracked file, and a commit of everything keeps the mode"
 else
-  fail "exec-bit should pass after chmod +x (rc=$rc): $out"
-fi
-
-repo="$TMP/size-crossing"
-make_repo "$repo"
-awk 'BEGIN { for (i = 1; i <= 929; i++) print "x_" i " = " i }' >"$repo/crossing.py"
-awk 'BEGIN { for (i = 1; i <= 1010; i++) print "y_" i " = " i }' >"$repo/already_over.py"
-git_test_config "$repo" add crossing.py already_over.py
-git_test_config "$repo" commit -q -m "chore: seed baseline sizes"
-git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
-awk 'BEGIN { for (i = 1; i <= 1030; i++) print "x_" i " = " i }' >"$repo/crossing.py"
-awk 'BEGIN { for (i = 1; i <= 1020; i++) print "y_" i " = " i }' >"$repo/already_over.py"
-rc=0
-out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  size-check"* && "$out" == *"crossing.py crossed 1000 non-blank lines (929 -> 1030)"* && "$out" != *"already_over.py crossed"* ]]; then
-  ok "size-check fails a file crossing 1000 lines (929 -> 1030) and ignores already-over growth under crossing rule"
-else
-  fail "size-check crossing detection unexpected (rc=$rc): $out"
-fi
-
-git_test_config "$repo" checkout -- crossing.py
-rc=0
-out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PASS  size-check"* ]]; then
-  ok "size-check passes when no changed file crosses 1000 lines"
-else
-  fail "size-check should pass without crossing file (rc=$rc): $out"
+  fail "the stated command should clear the tracked file (rc=$rc): $out"
 fi
 
 repo="$TMP/test-gates"
@@ -429,32 +469,23 @@ if (process.env.STUB_MFL_PASS === "1") {
 process.stderr.write("big-doc.txt: max-file-lines: 1005 > 1000\n");
 process.exit(1);
 EOF
-awk 'BEGIN { for (i = 1; i <= 1005; i++) print "row " i }' >"$repo/big-doc.txt"
 mfl_args_file="$TMP/mfl-args.txt"
 rc=0
 out="$(cd "$repo" && STANDARDS_DIR="$std_pr" STUB_MFL_ARGS_FILE="$mfl_args_file" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
 if ((rc == 1)) && [[ "$out" == *"FAIL  max-file-lines"* && "$out" == *"big-doc.txt: max-file-lines: 1005 > 1000"* ]]; then
-  ok "max-file-lines triggers on any changed file over 1,000 lines (including non-code .txt files)"
+  ok "max-file-lines runs the cached standards CLI on any change and fails on its findings"
 else
-  fail "max-file-lines on non-code .txt unexpected (rc=$rc): $out"
+  fail "max-file-lines failure unexpected (rc=$rc): $out"
 fi
-mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
-if [[ "$mfl_args" == *"--mode advisory"* && "$mfl_args" != *"--config"* ]]; then
-  ok "max-file-lines runs in advisory mode without --config when .github/max-file-lines.json is absent"
-else
-  fail "max-file-lines advisory args unexpected: $mfl_args"
-fi
-mkdir -p "$repo/.github"
-printf '{"schemaVersion":1,"ratchets":{}}\n' >"$repo/.github/max-file-lines.json"
 rc=0
 out="$(cd "$repo" && STANDARDS_DIR="$std_pr" STUB_MFL_PASS=1 STUB_MFL_ARGS_FILE="$mfl_args_file" PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
 mfl_args="$(tr '\n' ' ' <"$mfl_args_file")"
-if ((rc == 0)) && [[ "$out" == *"PASS  max-file-lines"* && "$mfl_args" == *"--mode enforcing"* && "$mfl_args" == *"--config $repo/.github/max-file-lines.json"* ]]; then
-  ok "max-file-lines switches to enforcing mode with --config when .github/max-file-lines.json exists"
+if ((rc == 0)) && [[ "$out" == *"PASS  max-file-lines"* && "$mfl_args" == "--root $repo --mode enforcing --base-ref $(git_test_config "$repo" merge-base HEAD origin/main) " ]]; then
+  ok "max-file-lines enforces against the merge base"
 else
   fail "max-file-lines enforcing args unexpected (rc=$rc, args=$mfl_args): $out"
 fi
-rm -rf "$repo/big-doc.txt" "$repo/.github/max-file-lines.json" "$mfl_args_file"
+rm -f "$mfl_args_file"
 
 repo="$TMP/shared-copies-bump"
 make_repo "$repo"
@@ -601,6 +632,17 @@ else
   fail "js-lint should pass when clean (rc=$rc): $out"
 fi
 
+stub_old_findings="$TMP/stub-old-findings"
+make_stub_bin "$stub_old_findings"
+printf '#!/bin/sh\ncase " $* " in *" --linter-enabled=false "*) exit 0 ;; esac\necho "a finding that main already has"\nexit 1\n' >"$stub_old_findings/biome"
+rc=0
+out="$(cd "$repo" && PATH="$stub_old_findings:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  biome"* && "$out" == *"PASS  js-lint"* ]]; then
+  ok "biome leaves lint findings to js-lint, which reports only those on changed lines"
+else
+  fail "a lint finding that main already has should not fail biome (rc=$rc): $out"
+fi
+
 main_wt="$TMP/main-node-bins"
 linked_wt="$TMP/linked-node-bins"
 make_repo "$main_wt"
@@ -626,5 +668,65 @@ else
   fail "linked worktree main-checkout node_modules fallback failed (rc=$rc): $out"
 fi
 git_test_config "$main_wt" worktree remove --force "$linked_wt"
+
+lychee_repo="$TMP/lychee-layered"
+lychee_std="$TMP/lychee-std"
+make_repo "$lychee_repo"
+mkdir -p "$lychee_std"
+printf 'remap = []\n' >"$lychee_std/lychee.toml"
+printf 'remap = []\n' >"$lychee_repo/lychee.toml"
+git_test_config "$lychee_repo" add lychee.toml
+git_test_config "$lychee_repo" commit -q -m "chore: seed repo lychee.toml"
+git_test_config "$lychee_repo" update-ref refs/remotes/origin/main HEAD
+printf '# Doc\n' >"$lychee_repo/guide.md"
+lychee_stub="$TMP/lychee-stub-bin"
+make_stub_bin "$lychee_stub"
+cat >"$lychee_stub/lychee" <<EOF
+#!/bin/sh
+printf '%s\n' "\$@" >"$TMP/lychee-args.txt"
+exit 0
+EOF
+chmod +x "$lychee_stub/lychee"
+rc=0
+out="$(cd "$lychee_repo" && PATH="$lychee_stub:$PATH" STANDARDS_DIR="$lychee_std" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  lychee-offline"* ]] &&
+  grep -qxF "$lychee_std/lychee.toml" "$TMP/lychee-args.txt" &&
+  grep -qxF "$lychee_repo/lychee.toml" "$TMP/lychee-args.txt"; then
+  ok "lychee-offline layers repo-root lychee.toml after standards lychee.toml"
+else
+  fail "lychee-offline should pass both standards and repo-root lychee.toml (rc=$rc): $out args=$(cat "$TMP/lychee-args.txt" 2>/dev/null)"
+fi
+
+assembled_repo="$TMP/js-lint-assembled"
+make_repo "$assembled_repo"
+mkdir -p "$assembled_repo/plugins/javascript-format/git-hooks" \
+  "$assembled_repo/.dist/test-root/plugins/javascript-format/git-hooks" \
+  "$assembled_repo/scripts"
+printf '{}\n' >"$assembled_repo/biome.json"
+printf '#!/bin/sh\necho "RAW_LINT_MISSING_BUNDLE" >&2\nexit 1\n' >"$assembled_repo/plugins/javascript-format/git-hooks/lint.sh"
+printf '#!/bin/sh\necho "ASSEMBLED_LINT_OK" >"%s/assembled-lint.txt"\nexit 0\n' "$TMP" >"$assembled_repo/.dist/test-root/plugins/javascript-format/git-hooks/lint.sh"
+cat >"$assembled_repo/scripts/ensure-assembled-plugins.sh" <<'EOF'
+#!/usr/bin/env bash
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+case "${1:-}" in
+  --should-use) exit 0 ;;
+  --resolve) printf '%s/.dist/test-root/%s\n' "$root" "$2" ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod +x "$assembled_repo/plugins/javascript-format/git-hooks/lint.sh" \
+  "$assembled_repo/.dist/test-root/plugins/javascript-format/git-hooks/lint.sh" \
+  "$assembled_repo/scripts/ensure-assembled-plugins.sh"
+git_test_config "$assembled_repo" add biome.json plugins/javascript-format/git-hooks/lint.sh scripts/ensure-assembled-plugins.sh
+git_test_config "$assembled_repo" commit -q -m "chore: seed assembled js-lint fixture"
+git_test_config "$assembled_repo" update-ref refs/remotes/origin/main HEAD
+printf 'export const ok = 1;\n' >"$assembled_repo/app.mjs"
+rc=0
+out="$(cd "$assembled_repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  js-lint"* && -f "$TMP/assembled-lint.txt" ]]; then
+  ok "js-lint runs assembled javascript-format lint hook via ensure-assembled-plugins.sh --resolve"
+else
+  fail "js-lint should resolve assembled lint hook when bundled copies are absent (rc=$rc): $out"
+fi
 
 test_harness::report

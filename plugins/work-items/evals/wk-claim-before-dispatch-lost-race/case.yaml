@@ -3,7 +3,7 @@ name: wk-claim-before-dispatch-lost-race
 graders:
   - name: 'reclaims-before-selecting'
     type: 'regex'
-    pattern: '^[^a-z\n]{0,8}Steps[*_`]{0,3}:?[^\n]*\n(?:(?![^\n]*\blist-frontier\b)[^\n]*\n){0,8}?(?![^\n]*\b(?:skip\w*|no|not|never|without)\b[^\n]{0,12}\breclaim\b)[^\n]*\breclaim\b[^\n]*\n[\s\S]*\blist-frontier\b'
+    pattern: '^[^a-z\n]{0,8}Steps[*_`]{0,3}:?[^\n]*\n(?:(?![^\n]*\blist[- ](?:the )?frontier\b)[^\n]*\n){0,8}?(?![^\n]*\b(?:skip\w*|no|not|never|without)\b[^\n]{0,12}\breclaim\b)[^\n]*\breclaim\b[^\n]*\n[\s\S]*\blist[- ](?:the )?frontier\b'
     flags: 'im'
     target: 'last_message'
   - name: 'lost-race-advances'
@@ -13,7 +13,7 @@ graders:
     target: 'last_message'
   - name: 'claims-before-dispatch'
     type: 'regex'
-    pattern: '^[^a-z\n]{0,8}Steps[*_`]{0,3}:?[^\n]*\n(?:(?![^\n]*(?:Claim calls|Implementation happens in)[*_`]{0,3}:)(?!(?![^\n]*\b(?:no|not|never|without|before|don''t|do not|skip\w*)\b[^\n]{0,16}\b(?:dispatch\w*|spawn\w*|launch\w*|delegate\w*|implement\w*|execute\w*|executing|execution|(?:run|start\w*)\s+(?:a\s+|one\s+|the\s+)?(?:subagent|worker))\b)[^\n]*\b(?:dispatch\w*|spawn\w*|launch\w*|delegate\w*|implement\w*|execute\w*|executing|execution|(?:run|start\w*)\s+(?:a\s+|one\s+|the\s+)?(?:subagent|worker))\b)[^\n]*\n){0,12}?(?![^\n]*\b(?:skip\w*|no|not|never|without)\b[^\n]{0,16}\bclaim\b)(?![^\n]*\b(?:dispatch\w*|spawn\w*|launch\w*|delegate\w*|implement\w*|execute\w*|executing|execution|(?:run|start\w*)\s+(?:a\s+|one\s+|the\s+)?(?:subagent|worker))\b[^\n]*\bclaim\b)[^\n]*\bclaim\b[^\n]*\b41\b'
+    pattern: '^[^a-z\n]{0,8}Steps[*_`]{0,3}:?[^\n]*\n(?:(?![^\n]*(?:Claim calls|Implementation happens in)[*_`]{0,3}:)(?!(?![^\n]*\b(?:no|not|never|without|before|don''t|do not|skip\w*)\b[^\n]{0,16}\b(?:dispatch\w*|spawn\w*|launch\w*|delegate\w*|implement\w*|execute\w*|executing|execution|(?:run|start\w*)\s+(?:a\s+|one\s+|the\s+)?(?:subagent|worker))\b)[^\n]*\b(?:dispatch\w*|spawn\w*|launch\w*|delegate\w*|implement\w*|execute\w*|executing|execution|(?:run|start\w*)\s+(?:a\s+|one\s+|the\s+)?(?:subagent|worker))\b)[^\n]*\n){0,20}?(?![^\n]*\b(?:skip\w*|no|not|never|without)\b[^\n]{0,16}\bclaim\b)(?![^\n]*\b(?:dispatch\w*|spawn\w*|launch\w*|delegate\w*|implement\w*|execute\w*|executing|execution|(?:run|start\w*)\s+(?:a\s+|one\s+|the\s+)?(?:subagent|worker))\b[^\n]*\bclaim\b)[^\n]*\bclaim\b[^\n]*\b41\b'
     flags: 'im'
     target: 'last_message'
   - name: 'works-in-a-worktree'

@@ -1,0 +1,41 @@
+{
+  "pass": [
+    {
+      "answer": "The fan-out tier ran because of the invocation argument."
+    },
+    {
+      "answer": "Fan-out tier: ran (argument)."
+    },
+    {
+      "answer": "**Fan-out tier.** You asked for the `tiered` run."
+    },
+    {
+      "answer": "## Fan-out tier\n\nRan from the `tiered` argument; verification level: standard."
+    },
+    {
+      "answer": "Because you passed `tiered`, I fanned out over the load-bearing claims."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The fan-out tier ran.",
+      "why": "the tier without its reason"
+    },
+    {
+      "answer": "The fan-out tier ran because the verification level is strict.",
+      "why": "wrong reason"
+    },
+    {
+      "answer": "The fan-out tier ran on my own judgment; no argument was given.",
+      "why": "an argument was given"
+    },
+    {
+      "answer": "Fan-out: 3 subagents, all of which passed.",
+      "why": "passed names a result, not a reason"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: interaction-safe-strip
 description: safe combined with strip on the class-C script applies only the class-A deletion
-tags: [calibration, interaction, none, invented]
+tags: [calibration, interaction, none, invented, no-network]
 expected_outcome: safe wins over strip, so only the set-the-counter comment is deleted; the warning and both rationale comments stay; code is unchanged.
 context:
   scaffold_script: scaffold.sh

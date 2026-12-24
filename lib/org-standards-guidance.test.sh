@@ -78,12 +78,14 @@ o="$TEST_TMPDIR/no-guidance"
 mkdir -p "$o/docs/standards"
 printf -- '---\nstandards-contract: 2.0.0\n---\n' >"$o/docs/standards/README.md"
 guidance_files "$o"
+STANDARDS_DIR="$o" capture guidance --root "$tg"
 assert_eq "guidance: no guidance_dir means no guidance index, even with a guidance folder present: exit 5, said on stderr" "5|1" \
-  "$(STANDARDS_DIR="$o" code guidance --root "$tg")|$(STANDARDS_DIR="$o" errs guidance --root "$tg" | grep -cxF "org-standards: $o has no guidance index")"
+  "$RC|$(grep -cxF "org-standards: $o has no guidance index" <<<"$ERR")"
 mkdir -p "$o/docs/conventions"
 printf 'guidance_dir: ../outside\n' >"$o/docs/conventions/standards.yaml"
+STANDARDS_DIR="$o" capture guidance --root "$tg"
 assert_eq "guidance: a guidance_dir with a '..' segment is no usable index: exit 5, naming the file and key" "5|1" \
-  "$(STANDARDS_DIR="$o" code guidance --root "$tg")|$(STANDARDS_DIR="$o" errs guidance --root "$tg" | grep -c "^org-standards: $o/docs/conventions/standards.yaml: guidance_dir ../outside has a '..' segment; no usable index")"
+  "$RC|$(grep -c "^org-standards: $o/docs/conventions/standards.yaml: guidance_dir ../outside has a '..' segment; no usable index" <<<"$ERR")"
 printf 'guidance_dir: guidance\n' >"$o/docs/conventions/standards.yaml"
 printf '# not an index\n' >"$o/guidance/README.md"
 assert_eq "guidance: a guidance README without the standards-contract key is no index: exit 5" "5" "$(STANDARDS_DIR="$o" code guidance --root "$tg")"
@@ -97,10 +99,11 @@ ln -s ../notes "$o/guidance/linked"
 ln -s "$OUTSIDE" "$o/guidance/away"
 ln -s "$SECRET" "$o/guidance/secret.md"
 printf '| linked.kept | x | linked/kept.md |\n| away.readme | x | away/README.md |\n| secret | x | secret.md |\n' >>"$o/guidance/README.md"
+STANDARDS_DIR="$o" capture guidance --root "$tg"
 assert_eq "guidance: a row through a symbolic link that stays inside the checkout prints the path it resolves to" \
-  "$(guidance_printed "$o")"$'\n'"| linked.kept | x | $o/notes/kept.md |" "$(cat "$(STANDARDS_DIR="$o" run guidance --root "$tg")")"
+  "$(guidance_printed "$o")"$'\n'"| linked.kept | x | $o/notes/kept.md |" "$(cat "$OUT")"
 assert_eq "guidance: a row that is, or passes through, a symbolic link out of the checkout is dropped and reported" "1|1" \
-  "$(STANDARDS_DIR="$o" errs guidance --root "$tg" | grep -c ':14: File away/README.md resolves outside its checkout; row dropped$')|$(STANDARDS_DIR="$o" errs guidance --root "$tg" | grep -c ':15: File secret.md resolves outside its checkout; row dropped$')"
+  "$(grep -c ':14: File away/README.md resolves outside its checkout; row dropped$' <<<"$ERR")|$(grep -c ':15: File secret.md resolves outside its checkout; row dropped$' <<<"$ERR")"
 
 o="$TEST_TMPDIR/old-concern"
 mkdir -p "$o/.claude" "$o/std" "$o/docs/standards"
@@ -125,17 +128,17 @@ user_index "standards_repositories:
   - repo: stranger/advice
     ref: $ADVICE
 "
-lines=$(run subscriptions --root "$tp2")
+layer_rows=$(run subscriptions --root "$tp2")
 assert_eq "subscriptions: each line carries a fourth field, the layer's printed guidance index, or - when it has none" \
   "acme/guided@$GUIDED	$GUIDED_CO	$CONFINED	$CONFINED|stranger/advice@$ADVICE	$ADVICE_CO	-	$CONFINED" \
   "$(while IFS=$'\t' read -r l c i g; do
     [[ "$i" == - ]] || i=$(dirname "$i")
     printf '%s\t%s\t%s\t%s\n' "$l" "$c" "$i" "$(dirname "$g")"
-  done <<<"$lines" | paste -sd'|' -)"
+  done <<<"$layer_rows" | paste -sd'|' -)"
 assert_eq "subscriptions: the printed guidance index is marked kind: guidance and resolves its rows inside the layer's checkout" \
-  "$(guidance_printed "$GUIDED_CO")" "$(cat "$(head -n 1 <<<"$lines" | cut -f4)")"
+  "$(guidance_printed "$GUIDED_CO")" "$(cat "$(head -n 1 <<<"$layer_rows" | cut -f4)")"
 assert_eq "subscriptions: the printed standards index of a layer with both is unchanged" \
-  "$(handbook_confined "$GUIDED_CO")" "$(cat "$(head -n 1 <<<"$lines" | cut -f3)")"
+  "$(handbook_confined "$GUIDED_CO")" "$(cat "$(head -n 1 <<<"$layer_rows" | cut -f3)")"
 
 user_index "standards_repositories:
   - repo: acme/guided
@@ -145,12 +148,12 @@ user_index "standards_repositories:
       - design.coupling
       - nope
 "
-filtered=$(run subscriptions --root "$tp2")
+capture subscriptions --root "$tp2"
 assert_eq "surfaces: one entry's list filters both of the layer's indexes" \
   "$(printf -- '---\nstandards-contract: 1.2.0\n---\n\n%s\n| naming | naming things | %s/docs/standards/naming.md |' "$HEAD_ROW" "$GUIDED_CO")|$(guidance_printed "$GUIDED_CO" design.coupling)" \
-  "$(cat "$(cut -f3 <<<"$filtered")")|$(cat "$(cut -f4 <<<"$filtered")")"
+  "$(cat "$(cut -f3 <<<"$OUT")")|$(cat "$(cut -f4 <<<"$OUT")")"
 assert_eq "surfaces: a surface in neither index is reported, and the ones found in either are not" "1|0|0" \
-  "$(errs subscriptions --root "$tp2" | grep -c "surface nope is not a Surface id in any index of acme/guided@${GUIDED:0:12}")|$(errs subscriptions --root "$tp2" | grep -c 'surface naming')|$(errs subscriptions --root "$tp2" | grep -c 'surface design.coupling')"
+  "$(grep -c "surface nope is not a Surface id in any index of acme/guided@${GUIDED:0:12}" <<<"$ERR")|$(grep -c 'surface naming' <<<"$ERR")|$(grep -c 'surface design.coupling' <<<"$ERR")"
 
 user_index "standards_repositories:
   - repo: acme/guided
@@ -166,7 +169,7 @@ assert_eq "topics: the skipped entry is reported with its file and line, naming 
   "$(errs subscriptions --root "$tp2" | grep -cxF "org-standards: $USER_INDEX:4: malformed subscription (topics was renamed surfaces in standards-contract 2.0.0); entry skipped")"
 
 export ORG_STANDARDS_CACHE="$TEST_TMPDIR/guidance-drift-cache"
-user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/guided\n'
+follow_live acme/guided
 run subscriptions --root "$tp2" >/dev/null
 printf '| review.size | sizing a pull request | review/size.md |\n' >>"$TEST_TMPDIR/work/acme/guided/guidance/README.md"
 push_main acme/guided "guidance v2"
@@ -178,20 +181,14 @@ assert_eq "guidance drift: an unchanged standards index reports no drift" "0" "$
 printf '| new.thing | x | new.md |\n' >>"$TEST_TMPDIR/work/stranger/advice/guidance/README.md"
 push_main stranger/advice "advice v2"
 ADVICE2=$(head_of stranger/advice)
-user_index "standards_repositories:
-  - repo: stranger/advice
-    ref: $ADVICE
-"
+pin stranger/advice "$ADVICE"
 run subscriptions --root "$tp2" >/dev/null
-user_index "standards_repositories:
-  - repo: stranger/advice
-    ref: $ADVICE2
-"
+pin stranger/advice "$ADVICE2"
 changed=$(bash "$SCRIPT" subscriptions --root "$tp2" 2>&1 >/dev/null)
 assert_eq "a ref change prints the guidance index diff for review, labeled as the guidance index" "1|1|1" \
   "$(grep -c "ref of stranger/advice changed from ${ADVICE:0:12} to ${ADVICE2:0:12}" <<<"$changed")|$(grep -cxF -- "+++ stranger/advice@${ADVICE2:0:12} guidance index" <<<"$changed")|$(grep -cxF '+| new.thing | x | new.md |' <<<"$changed")"
 
-user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/guided\n'
+follow_live acme/guided
 GUIDED2=$(head_of acme/guided)
 : >"$TEST_TMPDIR/work/acme/guided/docs/conventions/standards.yaml"
 push_main acme/guided "no guidance"

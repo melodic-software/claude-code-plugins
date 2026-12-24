@@ -60,10 +60,22 @@ if [[ "${1:-}" == "--worker" ]]; then
   # Concurrent pwsh starts sharing one MultiCoreJit profile can crash: https://github.com/dotnet/runtime/issues/121977
   export DOTNET_MultiCoreJitMinNumCpus=65535
   start=$SECONDS
-  if [[ -n "${CI_SKIP_PYTHON_UNIT_SUITES:-}" && ":${CI_SKIP_PYTHON_UNIT_SUITES}:" == *":${suite}:"* ]]; then
-    CI_SKIP_PYTHON_UNIT=1 bash "$suite" >"$log.out" 2>&1 || rc=$?
-  else
-    bash "$suite" >"$log.out" 2>&1 || rc=$?
+  run_suite="$suite"
+  if [[ -n "${PLUGIN_TEST_ASSEMBLED_ROOT:-}" && "$suite" == plugins/* ]]; then
+    run_suite="$PLUGIN_TEST_ASSEMBLED_ROOT/$suite"
+    if [[ ! -f "$run_suite" ]]; then
+      echo "error: assembled suite missing: $run_suite" >"$log.out"
+      rc=1
+      run_suite=""
+    fi
+  fi
+  if [[ -n "$run_suite" ]]; then
+    unset USE_ASSEMBLED_PLUGINS
+    if [[ -n "${CI_SKIP_PYTHON_UNIT_SUITES:-}" && ":${CI_SKIP_PYTHON_UNIT_SUITES}:" == *":${suite}:"* ]]; then
+      CI_SKIP_PYTHON_UNIT=1 bash "$run_suite" >"$log.out" 2>&1 || rc=$?
+    else
+      bash "$run_suite" >"$log.out" 2>&1 || rc=$?
+    fi
   fi
   secs=$((SECONDS - start))
   require_log_dir
@@ -156,10 +168,6 @@ while (($# > 0)); do
   esac
   shift
 done
-if [[ ! "$jobs" =~ ^[1-9][0-9]*$ ]]; then
-  echo "error: --jobs must be a positive integer (got '$jobs')" >&2
-  exit 2
-fi
 require_positive_ints() {
   local v
   for v in "$@"; do
@@ -169,7 +177,7 @@ require_positive_ints() {
     fi
   done
 }
-require_positive_ints "PLUGIN_TEST_PRINT_LOCK_WAIT:$PRINT_LOCK_WAIT_SECONDS"
+require_positive_ints "--jobs:$jobs" "PLUGIN_TEST_PRINT_LOCK_WAIT:$PRINT_LOCK_WAIT_SECONDS"
 if [[ -v PLUGIN_TEST_DEADLINE && ! "$PLUGIN_TEST_DEADLINE" =~ ^[0-9]+$ ]]; then
   echo "error: PLUGIN_TEST_DEADLINE must be epoch seconds (got '$PLUGIN_TEST_DEADLINE')" >&2
   exit 2
@@ -250,7 +258,7 @@ read_suite_list() {
       echo "error: $file names '$line', which matches no discovered suite; remove the stale entry" >&2
       exit 2
     fi
-    # shellcheck disable=SC2034 # a nameref; the caller's array is what it writes.
+    # shellcheck disable=SC2034 # false-positive: a nameref; the caller's array is what it writes.
     into["$line"]=1
   done
 }
@@ -310,12 +318,34 @@ if ((shard_total > 1)); then
   fi
   tests=("${leg[@]}")
 fi
+if [[ -z "$root" && -f "$script_dir/ensure-assembled-plugins.sh" ]]; then
+  assembled_rc=0
+  bash "$script_dir/ensure-assembled-plugins.sh" --should-use || assembled_rc=$?
+  case "$assembled_rc" in
+    0)
+      unset PLUGIN_TEST_ASSEMBLED_ROOT
+      bash "$script_dir/ensure-assembled-plugins.sh" --from-args "${tests[@]}" || exit 2
+      PLUGIN_TEST_ASSEMBLED_ROOT="$(bash "$script_dir/ensure-assembled-plugins.sh" --print-root)"
+      export PLUGIN_TEST_ASSEMBLED_ROOT
+      ;;
+    1)
+      unset PLUGIN_TEST_ASSEMBLED_ROOT
+      ;;
+    *)
+      exit 2
+      ;;
+  esac
+else
+  unset PLUGIN_TEST_ASSEMBLED_ROOT
+fi
+
 serial_suites=()
 parallel_suites=()
 suite_keys=()
 for i in "${!tests[@]}"; do
   t="${tests[$i]}"
-  suite_keys[i]="$(printf '%06d' "$i")"
+  printf -v key '%06d' "$i"
+  suite_keys[i]="$key"
   if [[ -n "${is_serial[$t]+x}" ]]; then
     serial_suites+=("${suite_keys[$i]}:$t")
   else

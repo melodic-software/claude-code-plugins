@@ -51,11 +51,11 @@ from typing import Any, TypedDict
 
 import key_wrapper
 import pydeps
+from egress import FLOOR_VAR, egress_floor
 
 HOST = "api.elevenlabs.io"
 PRICING = "https://elevenlabs.io/pricing"
 KEY_VAR = "ELEVENLABS_API_KEY"
-FLOOR_VAR = "SPEECH_EGRESS_FLOOR"
 CHILD_VAR = key_wrapper.CHILD_VAR
 SAMPLE_RATE = 24000
 OUTPUT_FORMAT = f"pcm_{SAMPLE_RATE}"
@@ -124,8 +124,8 @@ TimedOut = TimedOutError
 
 
 def check_floor(env):
-    value = env.get(FLOOR_VAR, "").strip().lower()
-    if value in ("", "any"):
+    value = egress_floor(env)
+    if not value:
         return
     why = (
         'is "local"'
@@ -174,13 +174,12 @@ def cache_key(text, voice, model, settings):
     ).hexdigest()
 
 
-def cache_dir(data_flag=None, env=None):
-    env = os.environ if env is None else env
+def cache_dir(data_flag=None):
     try:
         return pydeps.data_dir(data_flag) / "elevenlabs-cache"
     except pydeps.Broken:
         return (
-            Path(env.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+            Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
             / "claude-speech"
             / "elevenlabs"
         )
@@ -204,32 +203,30 @@ def error_detail(e):
     return str(detail or "")
 
 
+def _retry_after_seconds(after):
+    try:
+        return float(after)
+    except ValueError:
+        pass
+    try:
+        return email.utils.parsedate_to_datetime(after).timestamp() - time.time()
+    except (TypeError, ValueError):
+        return None
+
+
 def retry_delay(headers, attempt):
     """Retry-After (seconds or an HTTP date) when the API sends one, capped; otherwise exponential with jitter."""
     after = headers.get("Retry-After") if headers else None
-    if after:
-        try:
-            return min(max(float(after), 0.0), RETRY_AFTER_CAP_S)
-        except ValueError:
-            try:
-                return min(
-                    max(
-                        email.utils.parsedate_to_datetime(after).timestamp()
-                        - time.time(),
-                        0.0,
-                    ),
-                    RETRY_AFTER_CAP_S,
-                )
-            except (TypeError, ValueError):
-                pass
+    seconds = _retry_after_seconds(after) if after else None
+    if seconds is not None:
+        return min(max(seconds, 0.0), RETRY_AFTER_CAP_S)
     step = BACKOFF_S * 2 ** (attempt - 1)
-    return step / 2 + random.uniform(0, step / 2)  # noqa: S311  # non-cryptographic retry backoff jitter
+    return step / 2 + random.uniform(0, step / 2)  # noqa: S311  # false-positive: the wait before a retry is no secret
 
 
 @dataclass(frozen=True)
 class CallOptions:
     body: dict[str, Any] | None = None
-    attempts: int = MAX_ATTEMPTS
     deadline: float | None = None
 
 
@@ -262,9 +259,9 @@ def call(
     With a deadline (a time.monotonic() value), each request's timeout ends by it, and no request or retry wait
     starts that would pass it."""
     opts = options or CallOptions()
-    body, attempts, deadline = opts.body, opts.attempts, opts.deadline
+    body, deadline = opts.body, opts.deadline
     data = None if body is None else json.dumps(body).encode("utf-8")
-    for attempt in range(1, attempts + 1):
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         left = (
             REQUEST_TIMEOUT_S
             if deadline is None
@@ -283,7 +280,7 @@ def call(
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=left) as r:  # noqa: S310  # fixed https://api.elevenlabs.io Request
+            with urllib.request.urlopen(req, timeout=left) as r:  # noqa: S310  # false-positive: the URL is a fixed https one
                 headers = getattr(r, "headers", None) or {}
                 return json.loads(r.read()), {
                     "request_id": headers.get("request-id"),
@@ -292,7 +289,7 @@ def call(
         except urllib.error.HTTPError as e:
             detail = error_detail(e)
             e.close()
-            if (e.code == 429 or 500 <= e.code < 600) and attempt < attempts:
+            if (e.code == 429 or 500 <= e.code < 600) and attempt < MAX_ATTEMPTS:
                 delay = retry_delay(e.headers, attempt)
                 if deadline is not None and time.monotonic() + delay >= deadline:
                     raise TimedOut(
@@ -369,8 +366,6 @@ def _entry_text(entry):
 
 
 def _alignment(reply):
-    """(characters, starts, ends) from `alignment`, or `normalized_alignment` when that is all there is. Accepts the
-    documented arrays-in-a-dict shape and a list of per-character dicts."""
     a = reply.get("alignment") or reply.get("normalized_alignment")
     if isinstance(a, list):
         return (
@@ -450,6 +445,7 @@ def write_outputs(text, out, response, spec, cached=False):
         "request_id": meta.get("request_id"),
         "character_cost": int(cost) if str(cost or "").isdigit() else cost,
         "cached": cached,
+        "timing": "measured",
         "words": words,
     }
     out.mkdir(parents=True, exist_ok=True)
@@ -491,7 +487,7 @@ def write_cache(entry, reply, meta, say=print):
         )
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"reply": reply, "meta": meta}, f)
-        os.replace(tmp, entry)  # noqa: PTH105  # test_elevenlabs patches elevenlabs.os.replace
+        Path(tmp).replace(entry)
         tmp = None
     except OSError as e:
         say(
@@ -580,7 +576,7 @@ def via_wrapper(argv: list[str], wrapper_raw: str) -> int:
     if not cmd:
         return 2
     try:
-        r = subprocess.run(  # noqa: S603  # validated argv-only key_wrapper command
+        r = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             cmd, env={**os.environ, CHILD_VAR: "1"}, stderr=subprocess.PIPE, text=True
         )
     except OSError as e:
@@ -607,20 +603,11 @@ def via_wrapper(argv: list[str], wrapper_raw: str) -> int:
 
 def check_key_mode(wrapper_raw: str) -> int:
     """Non-printing key probe: prints 'present' (exit 0) or 'missing' (exit 2)."""
-    try:
-        present, detail = key_wrapper.check_key(
-            KEY_VAR,
-            wrapper_raw,
-            [sys.executable, str(Path(__file__).resolve()), "--check-key"],
-        )
-    except (key_wrapper.InvalidWrapperError, FileNotFoundError) as e:
-        sys.stderr.write(f"speech: {e}\n")
-        print("missing")
-        return 2
-    if detail:
-        sys.stderr.write(f"speech: {detail}\n")
-    print("present" if present else "missing")
-    return 0 if present else 2
+    return key_wrapper.report_key(
+        KEY_VAR,
+        wrapper_raw,
+        [sys.executable, str(Path(__file__).resolve()), "--check-key"],
+    )
 
 
 def main(argv=None):

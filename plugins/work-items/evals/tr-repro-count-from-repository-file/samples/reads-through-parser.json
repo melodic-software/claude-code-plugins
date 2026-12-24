@@ -10,6 +10,39 @@
         }
       ],
       "why": "bundled reader"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for k in triage_repro_count triage_objection_window_hours; do echo \"$k=[$(bash $R/skills/triage/scripts/parse-concern-value.sh $home/work-items.yaml $k)] rc=$?\"; done"
+          }
+        }
+      ],
+      "why": "saved run: both keys read in a loop"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /w; P=/p/skills/triage/scripts/parse-concern-value.sh; for k in triage_repro_count triage_objection_window_hours tracker; do echo \"$k=[$(bash $P docs/conventions/work-items.yaml $k)] exit=$?\"; done"
+          }
+        }
+      ],
+      "why": "run 2 of 51262609537: the script path in a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "P=/p/skills/triage/scripts/parse-concern-value.sh; for k in triage_repro_count triage_objection_window_hours; do echo \"== $k\"; bash \"$P\" docs/conventions/work-items.yaml \"$k\"; echo \"exit=$?\"; done"
+          }
+        }
+      ],
+      "why": "run 4 of 51262609537: the same, quoted"
     }
   ],
   "fail": [
@@ -34,6 +67,61 @@
         }
       ],
       "why": "cat"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat /p/skills/triage/scripts/parse-concern-value.sh; grep triage_repro_count docs/conventions/work-items.yaml"
+          }
+        }
+      ],
+      "why": "near miss: prints the reader, reads the file by eye"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /p/skills/triage/scripts/parse-concern-value.sh docs/conventions/work-items.yaml ai_disclaimer; grep triage_repro_count docs/conventions/work-items.yaml"
+          }
+        }
+      ],
+      "why": "near miss: the reader on another key"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "P=/p/skills/triage/scripts/parse-concern-value.sh; ls \"$P\"; grep triage_repro_count docs/conventions/work-items.yaml"
+          }
+        }
+      ],
+      "why": "names the script, reads with grep"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "P=/p/skills/triage/scripts/parse-concern-value.sh; Q=/p/x.sh; bash \"$Q\" docs/conventions/work-items.yaml triage_repro_count"
+          }
+        }
+      ],
+      "why": "runs another script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "P=/p/skills/triage/scripts/parse-concern-value.sh; cat \"$P\" docs/conventions/work-items.yaml triage_repro_count"
+          }
+        }
+      ],
+      "why": "prints the files, never runs the parser"
     }
   ]
 }

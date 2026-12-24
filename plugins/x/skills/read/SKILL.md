@@ -301,8 +301,9 @@ point at, and the apostrophe breakout: [`context/failure-modes.md`](context/fail
 
 Only the gate's rebuilt URL, query string dropped, to `xtomd.com` (step 1) and, on a chain
 fragment or a suspected chain with no `curl`, `threadreaderapp.com` (step 2). Using another source
-sends the captured id (and reply ids within its budget) to that listed service too. A search for
-alternatives sends its search terms to the search provider, never the id. No credentials, no
+sends the captured id (and reply ids within its budget) to that listed service too. A vxtwitter
+request also carries the captured handle, and an image download sends its media URL to
+`pbs.twimg.com`. A search for alternatives sends its search terms to the search provider, never the id. No credentials, no
 repository content, no conversation text. That holds *because* of the gate: without it the
 request body is attacker-steerable, which is why the gate is a precondition rather than a
 recommendation.

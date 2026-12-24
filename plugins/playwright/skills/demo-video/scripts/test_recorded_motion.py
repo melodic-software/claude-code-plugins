@@ -1,11 +1,4 @@
 # test-scope: plugins/playwright/skills/demo-video/scripts/*
-"""Steps the recorder captured in a special way, planned and rendered: a hover, and a motion captured frame by frame.
-
-The frame-by-frame capture is record.mjs's own output, fixture/motion/capture. After a change to what record.mjs writes
-or to the page beside it, record it again (with playwright-core and Chromium available, as for record.mjs):
-node fixture/motion/regenerate.mjs [--playwright-core <dir>]. That script also makes frames with one digest share one
-file and takes the local directory out of the page's URL; the recorded numbers stay as they are."""
-
 import json
 import shutil
 import tempfile
@@ -75,8 +68,6 @@ class HoverStep(pipeline.PipelineCase):
 
 @unittest.skipUnless(pipeline.HAVE_DEPS or pipeline.REQUIRE_DEPS, NEEDS)
 class SteppedStep(pipeline.PipelineCase):
-    """The sample's `slide` step was captured one frame at a time; each test starts from a copy of the sample."""
-
     @classmethod
     def setUpClass(cls) -> None:
         if not pipeline.HAVE_DEPS:
@@ -91,7 +82,6 @@ class SteppedStep(pipeline.PipelineCase):
         (cls.tmp / "script.json").write_text(json.dumps(script))
 
     def sample(self, name: str, drop: int | None = None) -> tuple[Path, list[Any]]:
-        """(a copy of the recorded sample, its stepped frames); `drop` takes that stepped frame off the timeline."""
         dst = self.tmp / name
         shutil.copytree(SAMPLE, dst)
         tl = json.loads((dst / "timeline.json").read_text())
@@ -124,8 +114,6 @@ class SteppedStep(pipeline.PipelineCase):
         self.assertEqual(check["status"], "PASS")
 
     def test_a_dropped_stepped_frame_fails_quality_control(self) -> None:
-        """The frame is on the slow tail of the ease-out: a gap in its fast part is also a visible jump, which moves
-        the camera."""
         capture, _ = self.sample("capture-dropped", drop=8)
         r, _ = self.build(capture, "dropped")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

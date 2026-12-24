@@ -1,5 +1,3 @@
-"""Log parsing, telemetry summarization, and CLI parser construction for share.py."""
-
 from __future__ import annotations
 
 import argparse
@@ -24,12 +22,10 @@ TOP = 10
 
 
 def _digits(value: str) -> bool:
-    """Whether value is ASCII digits only: str.isdigit also takes '²', which int() refuses."""
     return value.isascii() and value.isdigit()
 
 
 def is_error(line: str) -> bool:
-    """A request entry with a 4xx or 5xx status, or a client entry, a fault."""
     parts = line.split(" ", 7)
     if len(parts) > 3 and parts[3] == "client":
         return True
@@ -48,7 +44,6 @@ def logged_at(line: str) -> datetime.datetime | None:
 
 
 def log_lines(directory: Path) -> list[str]:
-    """Every line of server.log and its rotated files, oldest first."""
     rotated = sorted(
         (f for f in directory.glob(LOG + ".*") if _digits(f.suffix[1:])),
         key=lambda f: int(f.suffix[1:]),
@@ -66,8 +61,6 @@ def log_lines(directory: Path) -> list[str]:
 
 
 def cmd_logs(directory: Path, a: Any) -> dict[str, Any] | str:
-    """The newest LOG_TAIL lines of server.log and its rotated files, oldest first, or with --summary what they add up
-    to (summarize); it needs no running server."""
     lines = log_lines(directory)
     if a.since is not None:
         cut = datetime.datetime.now().astimezone() - datetime.timedelta(minutes=a.since)
@@ -118,7 +111,6 @@ def bucket_rank(counts: Sequence[int], q: float) -> int | None:
 
 
 def device(ua: str | None) -> str:
-    """The device class of a page's `ua` ('<browser> <device>', web/core.js ua())."""
     return (ua or "").split(" ")[-1] or "unknown"
 
 
@@ -304,8 +296,6 @@ def _summarize_vital(timed: Sequence[Mapping[str, Any]], name: str) -> dict[str,
 
 
 def summarize(lines: Sequence[str]) -> dict[str, Any]:
-    """Counts from server.log lines: error fingerprints, refusals, network failures, latency,
-    rollbacks, reconnect gaps, layout anomalies, INP/LCP, feature use, and summaries."""
     state = _SummaryState()
     for line in lines:
         _fold_line(state, line)
@@ -418,7 +408,6 @@ def _sec(title: str, lines: list[str]) -> dict[str, Any]:
 
 
 def summary_sections(s: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """summarize's counts as sections for a person to read: [{title, lines}]."""
     sm, rb, rc = s["summaries"], s["rollbacks"], s["reconnect"]
     out = [
         _sec(

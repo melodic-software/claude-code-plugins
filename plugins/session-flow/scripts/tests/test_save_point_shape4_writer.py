@@ -1,14 +1,9 @@
 # test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/tests/shape4_chain.py
-"""Contract tests for the shape-4 writer, shape-4 `amend` and the slot budgets.
-Expected values come from reference/structure.md ("Shape 4"), the 24,600-byte cap, the Read tool's
-58,500-byte page cap, and the slot budgets: the 95th percentile of the Resumption
-brief (979 bytes) and of a non-empty below-the-rails note (281 bytes) over the
-143 shape-3 handoff files dated in the 7-day audit window (2026-11-11T18:46Z to
-2026-11-18T18:46Z)."""
 
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,37 +12,55 @@ import pytest
 from shape4_chain import SHAPE4_SECTIONS, SIDS
 from test_save_point import (
     FILL_RE,
+    NEXT_CLOSED,
+    READ_CAP,
     SHAPE3_VALUES,
+    amend,
     err,
+    headings,
     hop_file,
     make_repo,
     model_fill,
     new_args,
     out,
+    projects_root,
     run,
 )
 
 CAP = 24_600
-READ_CAP = 58_500
 BRIEF_BUDGET = 979
 NOTE_BUDGET = 281
-CLOSED = "Next: none (closed)"
+CLOSED = NEXT_CLOSED
+AMENDED_AT = "2026-09-01T11:00:00Z"
 
 
-def new(
-    repo: Path, tmp_path: Path, previous: Path | None, *, k: int, shape: str | None
-):
+@dataclass(frozen=True)
+class HopOptions:
+    k: int = 1
+    shape: str | None = "4"
+    standing: bool = False
+    values: dict[str, str] | None = None
+
+
+def new_hop(repo: Path, tmp_path: Path, previous: Path | None, opts: HopOptions):
     flag = ["--previous", str(previous)] if previous else ["--no-previous"]
     return run(
         *new_args(
             repo,
             tmp_path,
             *flag,
-            sid=SIDS[k - 1],
-            now=f"2026-09-0{k}T10:00:00Z",
-            shape=shape,
+            *(["--standing-rules"] if opts.standing else []),
+            sid=SIDS[opts.k - 1],
+            now=f"2026-09-0{opts.k}T10:00:00Z",
+            shape=opts.shape,
         )
     )
+
+
+def new(
+    repo: Path, tmp_path: Path, previous: Path | None, *, k: int, shape: str | None
+):
+    return new_hop(repo, tmp_path, previous, HopOptions(k=k, shape=shape))
 
 
 def fill(path: Path, tmp_path: Path, values: dict[str, str] | None = None):
@@ -61,13 +74,6 @@ def fill(path: Path, tmp_path: Path, values: dict[str, str] | None = None):
     return run("fill", str(path), "--slots", str(slots))
 
 
-@dataclass(frozen=True)
-class HopOptions:
-    k: int = 1
-    shape: str | None = "4"
-    values: dict[str, str] | None = None
-
-
 def hop(
     repo: Path,
     tmp_path: Path,
@@ -75,20 +81,12 @@ def hop(
     **options: Any,
 ) -> Path:
     opts = HopOptions(**options)
-    made = new(repo, tmp_path, previous, k=opts.k, shape=opts.shape)
+    made = new_hop(repo, tmp_path, previous, opts)
     assert made.returncode == 0, err(made)
     path = Path(out(made).strip())
     filled = fill(path, tmp_path, opts.values)
     assert filled.returncode == 0, err(filled) + out(filled)
     return path
-
-
-def headings(path: Path) -> list[str]:
-    return [
-        line[3:]
-        for line in path.read_text(encoding="utf-8").split("\n")
-        if line.startswith("## ")
-    ]
 
 
 def body(path: Path, title: str) -> str:
@@ -137,7 +135,7 @@ def test_shape4_fill_writes_validates_and_prints_the_verdict_and_prompt(tmp_path
     filled = fill(path, tmp_path)
     assert filled.returncode == 0, err(filled)
     printed = out(filled)
-    assert f"validate: PASS {path.as_posix()}" in printed or "validate: WARN" in printed
+    assert f"validate: PASS {path.as_posix()} (deliverable)" in printed
     assert f"Read @{path.resolve().as_posix()}" in printed
     assert validate(path).returncode == 0, out(validate(path))
 
@@ -153,6 +151,16 @@ def test_bare_new_previous_continues_a_shape4_chain_as_shape5(tmp_path):
     ]
     result = validate(second)
     assert result.returncode == 0, out(result)
+
+
+def test_new_finds_the_transcript_under_claude_config_dir(tmp_path: Path) -> None:
+    args = new_args(make_repo(tmp_path), tmp_path, "--no-previous")
+    at = args.index("--projects-root")
+    del args[at : at + 2]
+    result = run(*args, env={**os.environ, "CLAUDE_CONFIG_DIR": str(tmp_path)})
+    assert result.returncode == 0, err(result)
+    text = Path(out(result).strip()).read_text(encoding="utf-8")
+    assert f"\ntranscript: {projects_root(tmp_path)}/" in text
 
 
 def test_bare_new_on_a_fresh_chain_writes_shape5(tmp_path):
@@ -337,12 +345,8 @@ def test_shape3_file_stamped_below_3_keeps_its_verdict_on_an_oversized_brief(tmp
 def test_amend_growing_the_brief_past_its_budget_still_writes(tmp_path, shape):
     repo = make_repo(tmp_path)
     path = hop(repo, tmp_path, shape=shape)
-    payload = tmp_path / "amend.json"
-    payload.write_text(
-        json.dumps({"sections": {"Resumption brief": "y" * 2_000}}), encoding="utf-8"
-    )
-    result = run(
-        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
+    result = amend(
+        path, tmp_path, {"sections": {"Resumption brief": "y" * 2_000}}, now=AMENDED_AT
     )
     assert result.returncode == 0, err(result) + out(result)
     assert body(path, "Resumption brief") == "y" * 2_000
@@ -355,12 +359,8 @@ def test_amend_growing_the_brief_past_its_budget_still_writes(tmp_path, shape):
 def test_shape4_amend_folds_a_late_event_and_keeps_the_shape(tmp_path):
     repo = make_repo(tmp_path)
     path = hop(repo, tmp_path)
-    payload = tmp_path / "amend.json"
-    payload.write_text(
-        json.dumps({"next": ["Run the late check first"]}), encoding="utf-8"
-    )
-    result = run(
-        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
+    result = amend(
+        path, tmp_path, {"next": ["Run the late check first"]}, now=AMENDED_AT
     )
     assert result.returncode == 0, err(result)
     assert "Run the late check first" in body(path, "Resume prompt")
@@ -375,13 +375,11 @@ def test_shape4_amend_folds_a_late_event_and_keeps_the_shape(tmp_path):
 def test_shape4_amend_retires_a_rule_into_the_hop_file(tmp_path):
     repo = make_repo(tmp_path)
     path = hop(repo, tmp_path)
-    payload = tmp_path / "amend.json"
-    payload.write_text(
-        json.dumps({"retire": [{"ref": "[R2]", "reason": "moved to AGENTS.md"}]}),
-        encoding="utf-8",
-    )
-    result = run(
-        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
+    result = amend(
+        path,
+        tmp_path,
+        {"retire": [{"ref": "[R2]", "reason": "moved to AGENTS.md"}]},
+        now=AMENDED_AT,
     )
     assert result.returncode == 0, err(result)
     assert "[R2]" not in body(path, "Current rules")
@@ -437,36 +435,15 @@ def test_validate_fails_a_closed_file_whose_hop_file_names_another_predecessor(
     assert "not found beside this file" in out(result)
 
 
-@dataclass(frozen=True)
-class StandingHopOptions:
-    k: int = 1
-    flag: bool = True
-    values: dict[str, str] | None = None
-
-
 def standing_hop(
     repo: Path,
     tmp_path: Path,
     previous: Path | None = None,
+    *,
+    flag: bool = True,
     **options: Any,
 ) -> Path:
-    opts = StandingHopOptions(**options)
-    made = run(
-        *new_args(
-            repo,
-            tmp_path,
-            *(["--previous", str(previous)] if previous else ["--no-previous"]),
-            *(["--standing-rules"] if opts.flag else []),
-            sid=SIDS[opts.k - 1],
-            now=f"2026-09-0{opts.k}T10:00:00Z",
-            shape="4",
-        )
-    )
-    assert made.returncode == 0, err(made)
-    path = Path(out(made).strip())
-    filled = fill(path, tmp_path, opts.values)
-    assert filled.returncode == 0, err(filled) + out(filled)
-    return path
+    return hop(repo, tmp_path, previous, standing=flag, **options)
 
 
 def standing_file(path: Path, root: Path | None = None) -> Path:
@@ -552,13 +529,11 @@ def test_standing_rules_a_missing_file_fails_validation(tmp_path):
 
 def test_standing_rules_amend_retires_a_rule_from_the_standing_file(tmp_path):
     path = standing_hop(make_repo(tmp_path), tmp_path)
-    payload = tmp_path / "amend.json"
-    payload.write_text(
-        json.dumps({"retire": [{"ref": "[R2]", "reason": "moved to AGENTS.md"}]}),
-        encoding="utf-8",
-    )
-    result = run(
-        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
+    result = amend(
+        path,
+        tmp_path,
+        {"retire": [{"ref": "[R2]", "reason": "moved to AGENTS.md"}]},
+        now=AMENDED_AT,
     )
     assert result.returncode == 0, err(result)
     assert "[R2]" not in body(standing_file(path), "Current rules")
@@ -586,17 +561,7 @@ def test_standing_rules_refuse_to_fill_a_fork(tmp_path):
     repo = make_repo(tmp_path)
     first = standing_hop(repo, tmp_path)
     standing_hop(repo, tmp_path, first, k=2, flag=False)
-    made = run(
-        *new_args(
-            repo,
-            tmp_path,
-            "--previous",
-            str(first),
-            sid=SIDS[2],
-            now="2026-09-03T10:00:00Z",
-            shape="4",
-        )
-    )
+    made = new(repo, tmp_path, first, k=3, shape="4")
     assert made.returncode == 0, err(made)
     filled = fill(Path(out(made).strip()), tmp_path)
     assert filled.returncode == 1, err(filled)

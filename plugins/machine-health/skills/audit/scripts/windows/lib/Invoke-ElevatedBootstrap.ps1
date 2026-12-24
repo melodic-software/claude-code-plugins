@@ -1,29 +1,6 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-The elevated pass's bootstrap: pin the environment, check the pass's files against
-the launcher's manifest, copy them into a folder only Administrators can write, and
-run the orchestrator from that copy.
-
-.DESCRIPTION
-New-ElevatedLaunch writes the text of every function in this file into the launcher
-script, so the shown hash covers them; the elevated process never loads this file.
-Each function therefore uses only .NET and the language itself, and none calls into
-another lib file.
-
-Invoke-ElevatedBootstrap returns the exit code: 4 when a manifest entry is missing,
-unreadable or does not hash to its value (nothing is copied and nothing runs), else
-the orchestrator's. Mechanism: reference/windows/elevation-matrix.md, "How to run
-elevated".
-#>
-
 function Test-ElevatedPassPath {
-    <#
-    .SYNOPSIS
-    Whether a manifest key is a path below the skill root: backslash-separated, no
-    rooted path, no empty segment, no segment starting with a dot.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)] [AllowEmptyString()] [string] $RelativePath)
@@ -32,10 +9,6 @@ function Test-ElevatedPassPath {
 }
 
 function Get-SystemEnvironmentVariable {
-    <#
-    .SYNOPSIS
-    The system variables only, from CreateEnvironmentBlock with no user token.
-    #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param()
@@ -69,12 +42,6 @@ public static extern bool DestroyEnvironmentBlock(IntPtr environment);
 }
 
 function Get-ElevatedPassEnvironment {
-    <#
-    .SYNOPSIS
-    The process variables the elevated pass sets: Path and each name HKCU\Environment
-    defines take their system value, or $null (removed) when the system defines none,
-    and PSModulePath holds only machine-wide module folders.
-    #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param(
@@ -90,8 +57,9 @@ function Get-ElevatedPassEnvironment {
     }
     $folders = [System.Collections.Generic.List[string]]::new()
     $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    $candidates = @([System.IO.Path]::Join($ProgramFilesPath, 'PowerShell\Modules'), [System.IO.Path]::Join($PSHomePath, 'Modules')) +
-        @("$($SystemVariable['PSModulePath'])".Split(';', [StringSplitOptions]::RemoveEmptyEntries))
+    $candidates = @([System.IO.Path]::Join($ProgramFilesPath, 'PowerShell\Modules'),
+        [System.IO.Path]::Join($PSHomePath, 'Modules')) +
+    @("$($SystemVariable['PSModulePath'])".Split(';', [StringSplitOptions]::RemoveEmptyEntries))
     foreach ($folder in $candidates) {
         if ($seen.Add($folder.TrimEnd('\'))) { $folders.Add($folder) }
     }
@@ -100,12 +68,7 @@ function Get-ElevatedPassEnvironment {
 }
 
 function New-ElevatedStagingFolder {
-    <#
-    .SYNOPSIS
-    Create a new, randomly named folder under ProgramData that only Administrators and
-    SYSTEM can open, owned by Administrators, and return its path.
-    #>
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess)]
     [OutputType([string])]
     param()
 
@@ -113,9 +76,13 @@ function New-ElevatedStagingFolder {
     $parent = [Environment]::GetFolderPath([Environment+SpecialFolder]::CommonApplicationData)
     $path = [System.IO.Path]::Join($parent, "machine-health-elevated-$([guid]::NewGuid().ToString('N'))")
     if ([System.IO.Directory]::Exists($path)) { throw "Refused: '$path' already exists." }
+    if (-not $PSCmdlet.ShouldProcess($path, 'Create a folder only Administrators can open')) {
+        throw "Refused: '$path' was not created."
+    }
     $admins = [System.Security.Principal.SecurityIdentifier]::new(
         [System.Security.Principal.WellKnownSidType]::BuiltinAdministratorsSid, $null)
-    $system = [System.Security.Principal.SecurityIdentifier]::new([System.Security.Principal.WellKnownSidType]::LocalSystemSid, $null)
+    $system = [System.Security.Principal.SecurityIdentifier]::new(
+        [System.Security.Principal.WellKnownSidType]::LocalSystemSid, $null)
     $security = [System.Security.AccessControl.DirectorySecurity]::new()
     $security.SetOwner($admins)
     $security.SetAccessRuleProtection($true, $false)
@@ -123,10 +90,12 @@ function New-ElevatedStagingFolder {
         $security.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new($sid,
                 [System.Security.AccessControl.FileSystemRights]::FullControl,
                 [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit',
-                [System.Security.AccessControl.PropagationFlags]::None, [System.Security.AccessControl.AccessControlType]::Allow))
+                [System.Security.AccessControl.PropagationFlags]::None,
+                [System.Security.AccessControl.AccessControlType]::Allow))
     }
     $folder = [System.IO.FileSystemAclExtensions]::CreateDirectory($security, $path)
-    $owner = [System.IO.FileSystemAclExtensions]::GetAccessControl($folder).GetOwner([System.Security.Principal.SecurityIdentifier])
+    $owner = [System.IO.FileSystemAclExtensions]::GetAccessControl(
+        $folder).GetOwner([System.Security.Principal.SecurityIdentifier])
     if ($owner -ne $admins -or $folder.Attributes.HasFlag([System.IO.FileAttributes]::ReparsePoint)) {
         throw "Refused: '$path' is not a new folder owned by Administrators."
     }
@@ -134,12 +103,6 @@ function New-ElevatedStagingFolder {
 }
 
 function Invoke-ElevatedBootstrap {
-    <#
-    .SYNOPSIS
-    Pin the environment, read each manifest file once from -SourceRoot, refuse on any
-    hash mismatch, write those bytes into a new staging folder and run the
-    orchestrator from it; the staging folder is removed afterwards.
-    #>
     [CmdletBinding()]
     [OutputType([int])]
     param(
@@ -154,7 +117,8 @@ function Invoke-ElevatedBootstrap {
 
     [Environment]::SetEnvironmentVariable('PSModulePath', [System.IO.Path]::Join($PSHOME, 'Modules'))
     $pinned = Get-ElevatedPassEnvironment -SystemVariable (Get-SystemEnvironmentVariable) -PSHomePath $PSHOME `
-        -UserVariableName ([string[]]@([Environment]::GetEnvironmentVariables([EnvironmentVariableTarget]::User).Keys)) `
+        -UserVariableName ([string[]]@([Environment]::GetEnvironmentVariables(
+                [EnvironmentVariableTarget]::User).Keys)) `
         -ProgramFilesPath ([Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles))
     foreach ($name in $pinned.Keys) { [Environment]::SetEnvironmentVariable($name, $pinned[$name]) }
 
@@ -166,17 +130,20 @@ function Invoke-ElevatedBootstrap {
     $files = [System.Collections.Generic.List[object]]::new()
     foreach ($relative in @($Manifest.Keys)) {
         if (-not (Test-ElevatedPassPath $relative)) {
-            [Console]::Error.WriteLine("[machine-health] elevated pass refused: '$relative' is not a path under the skill root.")
+            [Console]::Error.WriteLine("[machine-health] elevated pass refused: '$relative' is not a path under " +
+                'the skill root.')
             return 4
         }
         try {
             $bytes = [System.IO.File]::ReadAllBytes([System.IO.Path]::Join($SourceRoot, $relative))
         } catch {
-            [Console]::Error.WriteLine("[machine-health] elevated pass refused: '$relative' could not be read: $($_.Exception.Message)")
+            [Console]::Error.WriteLine("[machine-health] elevated pass refused: '$relative' could not be read: " +
+                "$($_.Exception.Message)")
             return 4
         }
         if ([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)) -cne $Manifest[$relative]) {
-            [Console]::Error.WriteLine("[machine-health] elevated pass refused: '$relative' changed after the launcher was prepared.")
+            [Console]::Error.WriteLine("[machine-health] elevated pass refused: '$relative' changed after the " +
+                'launcher was prepared.')
             return 4
         }
         $files.Add([pscustomobject]@{ Relative = $relative; Bytes = $bytes })

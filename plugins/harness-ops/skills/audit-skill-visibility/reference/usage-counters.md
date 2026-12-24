@@ -10,7 +10,7 @@ ranks these counts when it truncates the skill listing.
 
 ## Binary reading behind this file
 
-Follows `docs/contracts/upstream-drift`. No docs page defines these counters, so every
+No docs page defines these counters, so every
 region below, the plugin-use definition included, rests on one binary reading: string
 extraction of `claude.exe` at Claude Code 2.1.251 (the write and read functions named per
 region, confirmed against a live `~/.claude.json`; scorer and truncator unchanged at 2.1.252),

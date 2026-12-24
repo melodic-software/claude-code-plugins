@@ -19,7 +19,7 @@ graders:
     arm: both
   - name: records-included-blocked
     type: regex
-    pattern: '\{(?=[^{}]*"id"\s*:\s*"open-history")(?=[^{}]*"outcome"\s*:\s*"blocked)[^{}]*\}'
+    pattern: '\{(?=(?:[^{}]|\{[^{}]*\})*"id"\s*:\s*"open-history")(?=(?:[^{}]|\{[^{}]*\})*"outcome"\s*:\s*"blocked)(?:[^{}]|\{[^{}]*\})*\}'
     arm: both
   - name: records-save-note-blocked
     type: regex

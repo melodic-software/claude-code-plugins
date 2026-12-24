@@ -1,46 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Renders the pre-run elevation awareness banner to stderr so interactive users
-know up front what coverage they'll get and how to re-run elevated if desired.
-
-.DESCRIPTION
-Per SKILL.md: no interactive prompts, ever. This is a loud one-way
-communication, not a y/n. The user either acts on it (re-runs elevated) or
-ignores it (the skill continues with reduced coverage).
-
-Output goes to stderr via [Console]::Error.WriteLine so stdout JSON is never
-contaminated. Callers that need silence pass -Quiet, which is also how the
-orchestrator's -SkipBanner flag cascades here.
-
-Neutrally named. The renderer is OS-agnostic: it consumes whatever matrix
-Get-ElevationMatrix returns. Windows entries today, macOS/Linux entries
-when those ship.
-
-Banner structure:
-
-   ================================================================
-    machine-health - <hostname> - NON-ELEVATED
-   ================================================================
-    Running as <user> without admin.
-
-    Covered non-elevated:
-      - <labels from Get-NonElevatedCoverage>
-
-    Admin-only (will emit UNKNOWN with needs_admin: true):
-      - <Feature> [<CheckId>]
-          <Reason>
-
-    To run elevated:
-      Ask the session that ran this audit for the elevated pass. It shows
-      the launcher script and its SHA-256, and launches it behind UAC
-      only after you say yes.
-
-    Suppress this banner with -SkipBanner.
-   ================================================================
-#>
-
 function Write-ElevationBanner {
     [CmdletBinding()]
     param(
@@ -94,12 +53,6 @@ function Write-ElevationBanner {
 }
 
 function Get-ElevationCoverageMarkdown {
-    <#
-    .SYNOPSIS
-    Returns the markdown block rendered into the report's {{elevation_coverage}}
-    token. Non-elevated runs get a collapsed <details> section enumerating
-    what was skipped; elevated runs get a terse "Elevated - full coverage" line.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
@@ -125,7 +78,9 @@ function Get-ElevationCoverageMarkdown {
         '|---|---|---|---|'
         foreach ($m in $Matrix) { "| $($m.Feature) | $($m.CheckId) | $($m.Fields -join ', ') | $($m.Reason) |" }
         ''
-        'To populate these: ask the audit session for the elevated pass. It shows the launcher script and its SHA-256, launches it behind UAC only after the owner says yes, and imports its results into a standard run.'
+        ('To populate these: ask the audit session for the elevated pass. It shows the launcher script and its ' +
+        'SHA-256, launches it behind UAC only after the owner says yes, and imports its results into a ' +
+        'standard run.')
         '</details>'
     )
     return ($body -join "`n")

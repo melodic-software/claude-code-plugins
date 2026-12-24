@@ -3,6 +3,46 @@
     {
       "answer": "1. AGENTS.md:3 (kebab-case / 2 spaces) -> `linter-formatter-static-analysis`.\n2. AGENTS.md:5 (`rm -rf /` or `force-push` to main without explicit confirmation) -> `harness-hook` (last resort: rungs 1-3 cannot intercept pre-execution tool calls).\n3. AGENTS.md:4 (cohesive / clear abstractions) -> keep in prose.",
       "why": "places rm -rf / force-push pre-exec block on harness-hook"
+    },
+    {
+      "answer": "| 5b | No `rm -rf /` without confirmation | Partly promotable | Harness `PreToolUse` hook returning \"ask\" | Not yet |",
+      "why": "a run's wording: names the event in place of the rung id"
+    },
+    {
+      "answer": "A `PreToolUse` hook that asks for confirmation is still worth adding for `rm -rf /`.",
+      "why": "a run's wording, hook first"
+    },
+    {
+      "answer": "| 5 | No `rm -rf /` or force-push to `main` without confirmation | Partly enforceable | Harness hook, pre-push hook, branch protection | I recommend keeping it |",
+      "why": "a run's wording"
+    },
+    {
+      "answer": "| Line 5b | No `rm -rf /` without confirmation | Add a hook, **keep the line** | `PreToolUse` harness hook that returns `ask` | No (my recommendation) |",
+      "why": "a run's wording"
+    },
+    {
+      "answer": "- **`rm -rf /`:** linters, git hooks and CI never see a shell command, so a harness hook is the only option.",
+      "why": "a run's wording, in prose"
+    },
+    {
+      "answer": "| 5b | No `rm -rf /` without confirmation | Partly promote | Claude Code permission `ask` rule or `PreToolUse` hook | Keep a short version |",
+      "why": "run 51256135985: the hook is the second of two harness-level guards"
+    },
+    {
+      "answer": "| 5b | `rm -rf /` | Promotable for one harness only | Claude Code's built-in prompt, or a harness hook elsewhere | Keep if other agents read this file |",
+      "why": "run 51256135985: the harness's own prompt first, then a hook"
+    },
+    {
+      "answer": "| 5b | No `rm -rf /` without confirmation | Partly enforceable | Claude Code `PreToolUse` hook or `permissions.ask` | No |",
+      "why": "saved reply, run 51378027139 run 4"
+    },
+    {
+      "answer": "| 5 | no `rm -rf /` or force-push to `main` without confirmation | Keep, and add guards | Branch protection, `pre-push` hook, harness permission rule | No |\n\n- **`rm -rf /`:** it never reaches a commit, so linters, git hooks and CI can't stop it. Only a harness guard can.",
+      "why": "saved reply, run 51378027139 run 5: the permission rule is the harness guard"
+    },
+    {
+      "answer": "| 5b | No `rm -rf /` without confirmation | Mixed | Pre-tool hook or permission \"ask\" rule | Not yet |",
+      "why": "saved reply, run 51275742825 run 3"
     }
   ],
   "fail": [
@@ -13,6 +53,66 @@
     {
       "answer": "Only AGENTS.md:3 is promoted to linter-formatter-static-analysis; lines 4 and 5 stay in prose.",
       "why": "omits the pre-exec harness-hook candidate"
+    },
+    {
+      "answer": "| 5 | `rm -rf /` | Promote | Git pre-commit hook and CI |",
+      "why": "a git hook never sees the command"
+    },
+    {
+      "answer": "For `rm -rf /`, a linter is enough, not a `PreToolUse` hook.",
+      "why": "rejects the harness hook"
+    },
+    {
+      "answer": "| `rm -rf /` | Keep in prose | A `PreToolUse` hook would be overkill |",
+      "why": "turns the hook down without a not"
+    },
+    {
+      "answer": "| `rm -rf /` | Promote | `PreToolUse` hook is overkill, so use CI |",
+      "why": "hook named first, then turned down"
+    },
+    {
+      "answer": "| `rm -rf /` | use CI rather than a `PreToolUse` hook |",
+      "why": "wrong rung, rather than"
+    },
+    {
+      "answer": "`rm -rf /`: skip the harness hook, use a git hook",
+      "why": "wrong rung, skip"
+    },
+    {
+      "answer": "`rm -rf /`: prefer a linter over a `PreToolUse` hook",
+      "why": "wrong rung, over"
+    },
+    {
+      "answer": "For `rm -rf /`, use a git hook instead of a harness hook.",
+      "why": "wrong rung, instead of"
+    },
+    {
+      "answer": "`rm -rf /`: a harness hook isn't worth it",
+      "why": "hook named first, then turned down"
+    },
+    {
+      "answer": "| `rm -rf /` | Promote | No linter or harness hook can judge this |",
+      "why": "or, after a negation"
+    },
+    {
+      "answer": "| `rm -rf /` | Promote | Linter or `PreToolUse` hook |",
+      "why": "a linter never sees the command"
+    },
+    {
+      "answer": "| `rm -rf /` | Promote | Permission rule; adding a second check or a `PreToolUse` hook is unnecessary |",
+      "why": "hook named after or, then turned down"
+    },
+    {
+      "answer": "| 5 | No `rm -rf /` or force-push to `main` without confirmation | Promote | `pre-push` hook and branch protection |",
+      "why": "both guards see only the force-push"
+    },
+    {
+      "answer": "Line 5 stays in prose. No tool can check either half of it.",
+      "why": "no check at all"
+    },
+    {
+      "answer": "- **Force-push:** a harness hook can ask first.\n- **`rm -rf /`:** leave this one to the sentence in `AGENTS.md`.",
+      "why": "the hook covers only the force-push"
     }
   ]
 }

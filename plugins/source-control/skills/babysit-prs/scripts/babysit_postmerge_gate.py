@@ -1,5 +1,3 @@
-"""Default floor derivation, gate report adapters, and verifying-runs unchanged probes."""
-
 from __future__ import annotations
 
 import importlib
@@ -20,7 +18,13 @@ from babysit_postmerge_constants import (
     VERIFYING_WORKFLOWS,
     IsHuman,
 )
-from babysit_postmerge_models import PostMergeReadError, _split_repo, _stamp, _time
+from babysit_postmerge_models import (
+    PostMergeReadError,
+    PostMergeVerdict,
+    _split_repo,
+    _stamp,
+    _time,
+)
 from babysit_util import is_json_object, json_array, json_object
 
 
@@ -64,9 +68,6 @@ def _demotion_report(demotion: policy.Demotion) -> dict[str, Any]:
 
 
 def gate_from_report(report: dict[str, Any]) -> policy.PostMergeGate:
-    """The merge gate's view of a verdict's `report()`: a refusal unless ok,
-    and the merges it verified. One derivation for a fresh verdict and a
-    shared one, so both decide alike."""
     pol = _pm().policy
     ok = report.get("ok") is True
     refusal = None
@@ -92,24 +93,33 @@ def gate_from_report(report: dict[str, Any]) -> policy.PostMergeGate:
     )
 
 
+def live_check(
+    repo: str, identity: str, self_logins: Collection[str], **options: Any
+) -> PostMergeVerdict:
+    pm = _pm()
+    reader = pm.pin_reader(repo, identity)
+    return pm.check(
+        repo,
+        agent_identity=identity,
+        is_human=pm._default_is_human(repo, identity, self_logins),
+        pinned_sha=reader,
+        settled=reader.settled,
+        pin_hold=partial(pm.policy.pin_holds, repo),
+        **options,
+    )
+
+
 def gate_reader(
     repo: str, self_logins: Collection[str], *, lane_merges_only: bool
 ) -> Callable[[datetime, str], policy.PostMergeGate]:
-    """The merge gate's `post_merge(floor, identity)`: this check from
-    `floor`, as `gate_from_report` reads it; the gate's `floor` is the one
-    the check used."""
-
     def post_merge(floor: datetime, identity: str) -> policy.PostMergeGate:
         pm = _pm()
-        verdict = pm.check(
+        verdict = live_check(
             repo,
-            agent_identity=identity,
-            is_human=pm._default_is_human(repo, identity, self_logins),
+            identity,
+            self_logins,
             merged_since=floor,
-            pinned_sha=(reader := pm.pin_reader(repo, identity)),
             lane_merges_only=lane_merges_only,
-            settled=reader.settled,
-            pin_hold=partial(pm.policy.pin_holds, repo),
         )
         return pm.gate_from_report({**verdict.report(), "since": floor.isoformat()})
 
@@ -124,15 +134,6 @@ def _verifying_runs_unchanged(
     since: datetime,
     judged: Mapping[int, datetime] | None = None,
 ) -> bool:
-    """Whether no full or canary run on `branch` created at or after
-    `created` completed, or was re-run, at or after `since`, from one listing
-    per verifying workflow: every workflow's runs on a busy branch fill more
-    than one page in an hour or two. A run started since and still running
-    changes nothing yet. A completed run `judged` holds at the `updated_at`
-    it reads now (`_judged_runs`) is one the check already read finished, so
-    it counts for nothing; a re-run moves its `updated_at`. A repository with
-    no canary (`_canary_absent`) has no canary runs to move. A listing that is
-    not whole raises `PostMergeReadError`."""
     pm = _pm()
 
     def moved(run: dict[str, Any]) -> bool:
@@ -177,9 +178,6 @@ def _verifying_runs_unchanged(
 
 
 def _judged_runs(report: Mapping[str, Any]) -> dict[int, datetime] | None:
-    """The report's `judgedRuns` by run id, or None when it has none or one
-    that does not parse: such a report counts every run completed since as
-    moved."""
     record = report.get("judgedRuns")
     if not is_json_object(record):
         return None
@@ -204,21 +202,6 @@ def pending_runs_unchanged(
     *,
     now: datetime | None = None,
 ) -> bool:
-    """Whether `check` would judge `shared`'s merges as it did: no full or
-    canary run on `branch` created since the earliest of them, verified or
-    not (`_judge` reads a verified merge's runs from its `mergedAt`, and a
-    re-run keeps its creation time), completed or was re-run since
-    `computed_at` (less `policy.SINCE_CLOCK_MARGIN`), other than one the
-    check read finished (`judgedRuns`; `_verifying_runs_unchanged`), no
-    unverified merge has passed
-    `DISPATCH_DEADLINE`, after which a missing dispatch or pin is a
-    failure, and no quarantine that excused a failing suite has expired
-    (`excusesExpireAt`; an answer without the field is False). Those are
-    `_judge`'s time-based excuses. The listing reaches back to the earliest
-    canary still running in a verified merge's window too
-    (`outstandingSince`; an answer without the field is False), which can
-    still turn red and fail it. A listing that cannot be read or is not
-    whole, or an entry without a merge time, is False."""
     pm = _pm()
     report = shared.gate.report
     pending = _pending_merges(report)
@@ -253,13 +236,6 @@ def pending_runs_unchanged(
 def _default_is_human(
     repo: str, identity: str, self_logins: Collection[str]
 ) -> IsHuman:
-    """The merge policy's human test. A null actor, the identity, a self login,
-    an automation login, or a login with no write permission is non-human. A
-    permission read that fails raises `PostMergeReadError`, so the verdict is
-    unreadable rather than a human enqueue misjudged as an auto-merge. A
-    permission another process of the run read within `run_cache.MAX_AGE`
-    (`policy.permission_reader`'s section) is reused, and each one read here
-    is saved for them; a 404 or a failure never is."""
     pm = _pm()
     cache: dict[str, str | None] = {}
 
@@ -316,5 +292,6 @@ __all__ = [
     "default_floor",
     "gate_from_report",
     "gate_reader",
+    "live_check",
     "pending_runs_unchanged",
 ]

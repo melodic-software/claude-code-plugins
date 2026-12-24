@@ -1,31 +1,11 @@
 #!/usr/bin/env python3
-"""Mark I29 restatement candidates in skill-like markdown files.
-
-I29-a — a body H2 section whose content is wholly recoverable from the file's
-        own `description` (always in the model's context).
-I29-b — a body H2 section whose content is wholly recoverable from a sibling
-        H2 section of the same file.
-
-"Wholly recoverable" is the load-bearing predicate. A section that opens with
-an echo of the description and then adds a proper noun, path, threshold,
-version, or any other content token the source does not carry is partial
-overlap, and partial overlap is not a finding. Flagging the echo alone would
-gut load-bearing Purpose sections. The remediation is always "cut the body
-restatement", never "trim the description".
-
-Body-scoped by construction: rows point at the section heading, which sits
-after frontmatter. Frontmatter is never a finding target.
-
-Advisory: prints `file:line:check-id` rows and always exits 0 (exit 2 only
-when the script cannot run). Does not fail a run on candidates.
-"""
-
 from __future__ import annotations
 
 import argparse
+import functools
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 CHECK_DESC = "I29-a"
@@ -138,17 +118,17 @@ STOPWORDS = frozenset(
 
 WORD_RE = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
 HEADING_RE = re.compile(r"^(#{2,6})\s+(.+?)\s*$")
-FENCE_RE = re.compile(r"^(\s*)(```|~~~)")
+FENCE_RE = re.compile(r"^\s*(`{3,}(?!.*`)|~{3,})(.*)$")
 BULLET_RE = re.compile(r"^(\s*)[-*+]\s+")
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z*\"'`])")
 
 
-@dataclass
+@dataclass(frozen=True)
 class Section:
     heading_norm: str
     line: int
     body: str
-    units: list[tuple[int, str]] = field(default_factory=list)
+    units: list[tuple[int, str]]
 
 
 def strip_md(text: str) -> str:
@@ -158,16 +138,14 @@ def strip_md(text: str) -> str:
     return text.replace("\\", " ")
 
 
+@functools.lru_cache(maxsize=4096)
 def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", strip_md(text).lower()).strip()
 
 
-def content_tokens(text: str) -> set[str]:
-    return {
-        m.group(0)
-        for m in WORD_RE.finditer(normalize(text))
-        if m.group(0) not in STOPWORDS
-    }
+@functools.lru_cache(maxsize=4096)
+def content_tokens(text: str) -> frozenset[str]:
+    return frozenset(WORD_RE.findall(normalize(text))) - STOPWORDS
 
 
 def extract_frontmatter(lines: list[str]) -> tuple[int, list[str]]:
@@ -208,16 +186,15 @@ def frontmatter_field(fm: list[str], key: str) -> str:
     return ""
 
 
-def _toggle_fence(fence: str | None, raw: str) -> str | None:
-    marker = "```" if "```" in raw else "~~~"
-    if fence is None:
-        return marker
-    return None if fence == marker else fence
+def _toggle_fence(fence: str, run: str, rest: str) -> str:
+    if not fence:
+        return run
+    return "" if run.startswith(fence) and not rest.strip() else fence
 
 
 def split_units(body_lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
     units: list[tuple[int, str]] = []
-    fence: str | None = None
+    fence = ""
     buf: list[tuple[int, str]] = []
 
     def flush() -> None:
@@ -232,11 +209,12 @@ def split_units(body_lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
                 units.append((start, piece))
 
     for lineno, raw in body_lines:
-        if FENCE_RE.match(raw):
+        marker = FENCE_RE.match(raw)
+        if marker:
             flush()
-            fence = _toggle_fence(fence, raw)
+            fence = _toggle_fence(fence, marker[1], marker[2])
             continue
-        if fence is not None:
+        if fence:
             continue
         if not raw.strip() or HEADING_RE.match(raw):
             flush()
@@ -252,27 +230,24 @@ def split_units(body_lines: list[tuple[int, str]]) -> list[tuple[int, str]]:
 
 def parse_sections(lines: list[str], body_start: int) -> list[Section]:
     sections: list[Section] = []
-    current: Section | None = None
+    heading: tuple[str, int] | None = None
     body_acc: list[tuple[int, str]] = []
 
     def close() -> None:
-        nonlocal current, body_acc
-        if current is None:
+        if heading is None:
             return
-        current.body = "\n".join(t for _, t in body_acc)
-        current.units = split_units(body_acc)
-        sections.append(current)
-        current = None
-        body_acc = []
+        body = "\n".join(t for _, t in body_acc)
+        sections.append(Section(*heading, body, split_units(body_acc)))
+        body_acc.clear()
 
     for idx in range(body_start, len(lines)):
         raw = lines[idx]
         m = HEADING_RE.match(raw)
         if m and len(m.group(1)) == 2:
             close()
-            current = Section(heading_norm=normalize(m.group(2)), line=idx + 1, body="")
+            heading = (normalize(m.group(2)), idx + 1)
             continue
-        if current is not None:
+        if heading is not None:
             body_acc.append((idx + 1, raw))
     close()
     return sections
@@ -292,8 +267,7 @@ def recoverable(unit: str, source: str) -> bool:
     unique = utoks - stoks
     if not unique:
         return True
-    overlap = utoks & stoks
-    return len(utoks) >= 8 and len(unique) == 1 and len(overlap) / len(utoks) >= 0.85
+    return len(utoks) >= 8 and len(unique) == 1
 
 
 def section_wholly_recoverable(section: Section, source: str) -> bool:
@@ -305,7 +279,7 @@ def section_wholly_recoverable(section: Section, source: str) -> bool:
 
 def scan_file(path: Path) -> list[str]:
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return []
     lines = text.splitlines()
@@ -337,7 +311,10 @@ def scan_file(path: Path) -> list[str]:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        description="Mark I29 description-restatement and sibling-section-restatement candidates."
+        description=(
+            "Mark I29 description-restatement and sibling-section-restatement candidates. "
+            "Prints one file:line:check-id row per candidate and exits 0."
+        )
     )
     parser.add_argument("files", nargs="*", help="markdown files to scan")
     parser.add_argument(

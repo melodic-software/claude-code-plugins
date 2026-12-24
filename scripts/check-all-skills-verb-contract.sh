@@ -28,7 +28,6 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
 jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
-# shellcheck disable=SC2016  # the inner script expands its own positionals
 for i in "${!roots[@]}"; do
   printf '%s\t%s\n' "$i" "${roots[$i]}"
 done | xargs -P "$jobs" -L 1 bash -c '

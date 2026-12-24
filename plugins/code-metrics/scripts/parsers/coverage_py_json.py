@@ -1,46 +1,12 @@
 #!/usr/bin/env python3
-"""Parse a coverage.py JSON report into the plugin's parser shape.
-
-    parse(path) -> {file: {"lines": {line: hits}, "functions": [...] | None}}
-
-Command line: `python3 coverage_py_json.py <artifact>` prints that mapping as
-JSON. The module is named for the format rather than the tool, because a file
-called `coverage.py` on `sys.path` would shadow the real package.
-
-The report is what `coverage json` writes (`meta`, `files`, `totals`). Per
-file it carries `executed_lines` and `missing_lines`, and, since coverage.py
-7.6.0 (2024-07-11, "The JSON report now includes per-function and per-class
-coverage information"), a `functions` mapping keyed by qualified name with the
-same executed/missing shape per region. Those regions are exact, so a function
-that has one joins as `artifact-region`; a report from an older coverage.py
-has no `functions` key and the join falls back to the line range its
-complexity collector reported.
-
-Line hits are 1 or 0 here: the JSON report records which lines ran, not how
-often, so a hit count is never invented beyond that.
-
-The SQLite data file coverage.py writes while measuring is never read. Its
-schema is documented by coverage.py itself as internal and free to change
-without a major version bump, so the JSON report (or `coverage lcov`) is the
-only supported route.
-
-JSON carries no comment syntax, so `../fixtures/coverage/coverage-py.json`
-cannot label itself: it is hand-written to this shape and is unverified
-against a live run, a stamp `../../reference/collectors/audit-coverage.md`
-records.
-"""
-
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
+from parser_paths import by_start_line, run_cli
 from parser_paths import norm as _norm
-from parser_paths import require_python
-
-FORMAT = "coverage_py_json"
 
 
 def _lines(region: dict[str, Any]) -> dict[int, int]:
@@ -65,8 +31,7 @@ def _function(name: str, region: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def parse(path: str) -> dict[str, dict]:
-    """Read `path` and return the per-file coverage mapping."""
+def parse(path: str) -> dict[str, dict[str, Any]]:
     with Path(path).open(encoding="utf-8") as handle:
         document = json.load(handle)
     if not isinstance(document, dict) or not isinstance(document.get("files"), dict):
@@ -84,24 +49,11 @@ def parse(path: str) -> dict[str, dict]:
                     for function_name, region in regions.items()
                     if isinstance(region, dict)
                 ),
-                key=lambda f: (f["start_line"] is None, f["start_line"] or 0),
+                key=by_start_line,
             )
         files[_norm(name)] = section
     return files
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 1:
-        print("usage: coverage_py_json.py <artifact>", file=sys.stderr)
-        return 2
-    print(json.dumps(parse(argv[0]), indent=2, sort_keys=True))
-    return 0
-
-
 if __name__ == "__main__":
-    require_python("coverage_py_json.py")
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except (OSError, ValueError) as exc:
-        print(f"coverage_py_json.py: {exc}", file=sys.stderr)
-        sys.exit(2)
+    run_cli("coverage_py_json.py", parse, ValueError)

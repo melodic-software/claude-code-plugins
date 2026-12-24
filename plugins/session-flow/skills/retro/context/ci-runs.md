@@ -83,6 +83,9 @@ lenses" says, against these inputs and with these changes:
 - **2B judges the leg against the lane's contract**, not the staged interview-to-retro workflow: did
   it do what the lane's prompt asked, stay inside the permissions and scope the lane gives it, stop
   where the contract says to stop, and report in the shape the lane reads?
+- **One lens, fresh context.** When session mode dispatches one fresh-context subagent, that subagent
+  also returns a proposed score and note per run and Step 5 dimension, and you write the scores from them.
+  Its brief carries the Step 5 table and anchors.
 - **2C does not run.** A lane leg has no human turns, so there is no feedback a person gave for this
   session to repeat or ignore; the report states "2C skipped: a CI lane leg has no human turns".
 - Across legs of one run, compare a fallback or subscription leg with the leg that handed off to it,
@@ -101,21 +104,34 @@ apply nothing: every finding is unapplied and goes to the findings buffer as Pha
 
 ## Step 5: Summary and scores
 
-Session mode's Phase 5, scored per run, with the dimensions read for a lane leg:
+Session mode's Phase 5, then a score per run, read from the one-lens subagent's proposal, else
+from the merged findings:
 
-| Dimension | For a CI run |
+| Dimension (/10) | For a CI run |
 |---|---|
 | Workflow adherence | How closely its legs followed the lane's contract |
 | Technical quality | The quality of the change, review or verdict the run produced |
 | Alignment | The repository's conventions the run's output met |
 | Efficiency | Turns, tokens, duration and handoffs against what the task needed |
 | Error rate | 10 = no tool rejections, API errors or failed legs |
+| **Overall** | Equally weighted average of the rows above, N/A left out |
+
+**Scoring anchors** (consistency across runs): 9-10 exemplary (the lane's contract followed, no
+errors); 7-8 good (minor gaps); 5-6 mixed (part of the contract skipped, recoverable errors); 3-4
+below standard (multiple skips, avoidable errors); 1-2 poor (fundamental process failures or an
+incorrect result shipped). Every dimension gets a numeric score; use N/A only when truly irrelevant.
 
 Read the lane's score history (SKILL.md "Paths", `scores/lanes/<lane>.md`) with one Read tool call
-of its own before scoring, as session mode reads its history. Append one row per run, creating the
-directory and file with the header row on first use. The Session column is the run's `run_ref` and
-attempt (`<run_ref>-<attempt>`) and the Type column is `ci-run`, so
-`/session-flow:audit-sessions trends` reads the file in the same format as a project's history.
+of its own before scoring: no Bash, no existence check first, and nothing chained with it. A missing
+file or a denied read means no history yet. Append one row per run, creating the directory and file
+with the header row on first use:
+
+```markdown
+| Date | Session | Type | Workflow | Technical | Alignment | Efficiency | Errors | Overall |
+```
+
+The Session column is the run's `run_ref` and attempt (`<run_ref>-<attempt>`) and the Type column
+is `ci-run`, so `/session-flow:audit-sessions trends` can read the file.
 
 ## Quick depth
 

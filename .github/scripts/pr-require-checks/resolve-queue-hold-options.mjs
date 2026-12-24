@@ -1,17 +1,10 @@
 import { execFileSync } from "node:child_process";
-import {
-  appendFileSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import os from "node:os";
+import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { parseMergeGroupRef, provenMergeGroupExit } from "./merge-group-exit.mjs";
 
 const SHA40_RE = /^[0-9a-f]{40}$/u;
 const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
@@ -28,23 +21,9 @@ function defaultReadYamlJson(filePath, expr = ".") {
   return out.trim();
 }
 
-function defaultReadSwitches(mergeHoldsPath, pipelineJsonText) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "queue-hold-switches-"));
-  try {
-    const tmpFile = path.join(dir, "pr-pipeline.json");
-    writeFileSync(tmpFile, pipelineJsonText, "utf8");
-    const out = execFileSync(
-      process.execPath,
-      [mergeHoldsPath, "switches", tmpFile],
-      {
-        encoding: "utf8",
-        maxBuffer: 4 * 1024 * 1024,
-      },
-    );
-    return JSON.parse(out);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+async function defaultReadSwitches(mergeHoldsPath, pipelineJsonText) {
+  const { holdSwitches } = await import(pathToFileURL(mergeHoldsPath).href);
+  return holdSwitches(JSON.parse(pipelineJsonText));
 }
 
 function validateTrustedActorsFile(standardsDir) {
@@ -105,7 +84,7 @@ function readTrackerConfig(baseConfig, baseSha, readYamlJson) {
   }
 }
 
-function readPipelineSettings(baseConfig, mergeHoldsPath, readYamlJson, readSwitches) {
+async function readPipelineSettings(baseConfig, mergeHoldsPath, readYamlJson, readSwitches) {
   const pipelinePath = path.join(
     baseConfig,
     "docs",
@@ -129,7 +108,7 @@ function readPipelineSettings(baseConfig, mergeHoldsPath, readYamlJson, readSwit
     return { baselineFile: "", blockBotUntrustedRemoval: true };
   }
   try {
-    const switches = readSwitches(mergeHoldsPath, pipelineJsonText);
+    const switches = await readSwitches(mergeHoldsPath, pipelineJsonText);
     if (
       isPlainObject(switches) &&
       Object.is(switches["merge.untrusted-removal-bot-hold"], false)
@@ -233,7 +212,7 @@ export async function resolveQueueHoldOptions(env = process.env, deps = {}) {
     baseSha,
     tracker,
   );
-  const { baselineFile, blockBotUntrustedRemoval } = readPipelineSettings(
+  const { baselineFile, blockBotUntrustedRemoval } = await readPipelineSettings(
     baseConfig,
     mergeHoldsPath,
     readYamlJson,
@@ -263,6 +242,26 @@ export async function resolveQueueHoldOptions(env = process.env, deps = {}) {
   };
 }
 
+export async function resolveQueueHoldOutputs(env = process.env, deps = {}) {
+  const mergeGroup = parseMergeGroupRef(env.GITHUB_REF);
+  const exit = mergeGroup
+    ? provenMergeGroupExit({
+        repo: String(env.GITHUB_REPOSITORY ?? ""),
+        prNumber: mergeGroup.prNumber,
+        log: deps.log ?? ((line) => process.stdout.write(`${line}\n`)),
+        queryPullRequestState: deps.queryPullRequestState,
+      })
+    : "";
+  if (exit) return { "merge-group-exit": exit };
+  const resolved = await resolveQueueHoldOptions(env, deps);
+  return {
+    "merge-group-exit": "",
+    "hold-labels": resolved.holdLabels,
+    "options-json": resolved.optionsJson,
+    "kill-switch-active": resolved.killSwitchActive,
+  };
+}
+
 export function writeGithubOutputs(outputFile, values) {
   if (!outputFile) return;
   const lines = Object.entries(values).map(([key, value]) => {
@@ -277,12 +276,7 @@ export function writeGithubOutputs(outputFile, values) {
 
 async function main() {
   try {
-    const resolved = await resolveQueueHoldOptions(process.env);
-    writeGithubOutputs(process.env.GITHUB_OUTPUT, {
-      "hold-labels": resolved.holdLabels,
-      "options-json": resolved.optionsJson,
-      "kill-switch-active": resolved.killSwitchActive,
-    });
+    writeGithubOutputs(process.env.GITHUB_OUTPUT, await resolveQueueHoldOutputs());
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     process.stdout.write(`::error::${msg.replaceAll("%", "%25")}\n`);

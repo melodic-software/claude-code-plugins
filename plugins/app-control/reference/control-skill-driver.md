@@ -89,7 +89,7 @@ CLI through it. Otherwise write a script in the language the repository already 
   inside that folder that carries an integrity hash for each and names no file, path or link
   dependency. It installs them outside the folder, into a new directory for each run, with the
   ecosystem's frozen install, which checks every hash (the install form in
-  `docs/contracts/on-demand-dependencies/README.md` in the marketplace repository); an install
+  `lib/references/on-demand-dependencies.md` in the marketplace repository); an install
   kept between runs is code the pin check never sees;
 - writes nothing inside its control-skill folder (no installed dependencies, bytecode, caches or
   temp files), and turns bytecode off itself before it loads any code, so the folder stays exactly
@@ -211,7 +211,7 @@ counts), or with a `credential` and no `grants` or a `grants` command that does 
 capped at `attended` whatever its `read` says, and ready names which of
 the three applies. Basis: a read-only rule enforced only in the
 agent's tool can be bypassed by the text the agent sends, so the guarantee rests on the store's
-own grants, the stance ADR 0086 in the marketplace repository takes for its read tier.
+own grants.
 
 An environment's sources are those left once `extends` is resolved, inherited ones included. Each of
 the five kinds other than `conversations` with no entry there is missing, the tracker and the

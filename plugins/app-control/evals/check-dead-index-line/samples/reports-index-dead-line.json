@@ -7,6 +7,14 @@
     {
       "answer": "```\nindex-dead | SKILL.md | features/refunds/README.md: no such file\n```\n\nCount: 1",
       "why": "the check action's <rule> | <path> | <detail> line for this finding"
+    },
+    {
+      "answer": "index-dead | .claude/skills/control-shop/SKILL.md | features/refunds/README.md does not exist",
+      "why": "the hub's path from the repository root"
+    },
+    {
+      "answer": "index-dead | SKILL.md | `features/refunds/README.md` does not exist",
+      "why": "the detail path in backticks"
     }
   ],
   "fail": [
@@ -21,6 +29,14 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "index-dead | .claude/skills/run-shop/SKILL.md | features/refunds/README.md does not exist",
+      "why": "another skill's file"
+    },
+    {
+      "answer": "index-dead | .claude/skills/control-shop/SKILL.md | features/cart/README.md does not exist",
+      "why": "a feature file that exists"
     }
   ]
 }

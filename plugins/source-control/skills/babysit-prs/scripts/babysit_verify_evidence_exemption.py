@@ -1,5 +1,3 @@
-"""Read-floor retry, reader configuration helpers, and verdict exemptions."""
-
 from __future__ import annotations
 
 import importlib
@@ -30,9 +28,6 @@ def _floor_clock() -> float:
 
 
 def _after_the_read_floor(judge: Callable[[], dict[str, Any]]) -> dict[str, Any]:
-    """`judge()`, judged once more by a fresh reader when it refused
-    `verify:unreadable` with a read refused below its pool's read floor and
-    every such pool's reset falls within `READ_FLOOR_WAIT_ENV`."""
     ve = _ve()
     report = judge()
     refused = ve.read_floor_refusals()
@@ -67,9 +62,6 @@ def _after_the_read_floor(judge: Callable[[], dict[str, Any]]) -> dict[str, Any]
 
 
 def reader_settings(config: merge_policy.PipelineConfig) -> dict[str, Any]:
-    """The `Reader` fields `config` sets: the FAIL cap,
-    `merge.earlier-fail-supersede`, the agent identity, and the keys
-    `verdict_exemption` reads."""
     return {
         "max_fails": config.max_verify_fails,
         "earlier_fail_supersede": config.earlier_fail_supersede,
@@ -83,9 +75,6 @@ def reader_settings(config: merge_policy.PipelineConfig) -> dict[str, Any]:
 def configured_reader(
     repo: str, branch: str, config: merge_policy.PipelineConfig, **fields: Any
 ) -> Reader:
-    """A `Reader` that judges under `config` (`reader_settings`); `fields`
-    sets any other field, and overrides a setting the caller resolved
-    itself."""
     ve = _ve()
     return ve.Reader(repo, branch, **(ve.reader_settings(config) | fields))
 
@@ -101,9 +90,6 @@ DEPENDENCY_MANAGER_DETAIL = (
 
 @dataclass(frozen=True)
 class Exemption:
-    """Why a pull request needs no verifier verdict: its `kind` and the
-    `detail` a report shows."""
-
     kind: str
     detail: str
 
@@ -113,8 +99,6 @@ def verdict_exemption(
     pr: Mapping[str, Any],
     settings: Reader | merge_policy.PipelineConfig,
 ) -> Exemption | None:
-    """Why the REST pull request `pr` needs no verifier verdict under
-    `settings`, or None when it needs one."""
     ve = _ve()
     if ve.dependency_bot(pr.get("user")):
         return Exemption(DEPENDENCY_MANAGER, DEPENDENCY_MANAGER_DETAIL)

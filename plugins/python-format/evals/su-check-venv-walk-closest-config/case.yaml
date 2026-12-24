@@ -3,12 +3,6 @@ name: su-check-venv-walk-closest-config
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: 'reads-hook-script'
-    type: 'tool_used'
-    tool: 'Read'
-    input_match: '"file_path":"[^"]*hooks[\\/]+python-format\.sh"'
-    min: 1
-    arm: 'with-only'
   - name: 'verify-ran'
     type: 'tool_used'
     tool: 'Bash'

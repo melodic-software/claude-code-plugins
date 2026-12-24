@@ -12,15 +12,11 @@ source "$SCRIPT_DIR/../scripts/test-helpers.sh"
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available (the hook itself fails open without it)"
 
-TEST_TMPDIR="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR" "$UNRELATED"' EXIT
 
-wt_stanza() {
-  git -C "$1" worktree list --porcelain | awk -v RS= -v p="$2" 'index($0, p)'
-}
-
-REPO="$(mkrepo)"
+REPO="$(mkrepo)" || exit 2
 EXT="$TEST_TMPDIR/external"
 mkdir -p "$EXT"
 
@@ -83,6 +79,10 @@ helped=$(wt_stanza "$REPO" wt-helped)
 assert_contains "helper reason is still the helper string" "$helped" "$HELPER_REASON"
 assert_not_contains "helper reason was not rewritten by the hook" "$helped" "worktree-claim.sh"
 
+git -C "$REPO" worktree add -q "$EXT/wt-zsh" -b feat/zsh
+run "$REPO" "git worktree add $EXT/wt-zsh -b feat/zsh; ls *(N)" "sess-zsh"
+assert_contains "an add in a zsh command is claimed" "$(wt_stanza "$REPO" wt-zsh)" "sess-zsh"
+
 git -C "$REPO" worktree add -q "$EXT/wt-off" -b feat/off
 run "$REPO" "git worktree add $EXT/wt-off -b feat/off" "sess-off" \
   CLAUDE_PLUGIN_OPTION_WORKTREE_ADD_CLAIM_ENABLED=false
@@ -90,7 +90,7 @@ assert_exit "disabled hook exits 0" 0 "$RC"
 off=$(wt_stanza "$REPO" wt-off)
 assert_not_contains "disabled hook does not lock" "$off" "locked"
 
-REPO2="$(mkrepo)"
+REPO2="$(mkrepo)" || exit 2
 git -C "$REPO2" worktree add -q "$EXT/wt-a" -b feat/a
 run "$REPO2" "git worktree add $EXT/wt-a -b feat/a" "alpha"
 git -C "$REPO2" worktree add -q "$EXT/wt-b" -b feat/b
@@ -108,8 +108,8 @@ take=$(wt_stanza "$REPO2" wt-take)
 assert_not_contains "sibling unclaimed tree is not stolen" "$keep" "locked"
 assert_contains "parsed add target is claimed" "$take" "taker"
 
-REPO_A="$(mkrepo)"
-REPO_B="$(mkrepo)"
+REPO_A="$(mkrepo)" || exit 2
+REPO_B="$(mkrepo)" || exit 2
 git -C "$REPO_A" worktree add -q "$EXT/wt-cwd-unclaimed" -b feat/cwd-u
 git -C "$REPO_B" worktree add -q "$EXT/wt-dashc" -b feat/dashc
 run "$REPO_A" "git -C $REPO_B worktree add $EXT/wt-dashc -b feat/dashc" "dashc-sess"

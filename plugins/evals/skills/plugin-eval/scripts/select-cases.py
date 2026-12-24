@@ -17,14 +17,13 @@ Exit codes:
     0  success
     2  usage error, uncommitted changes under plugins/, or unreadable git state
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations
 
 import argparse
 import collections
-import importlib.util
 import json
 import re
 import shutil
@@ -33,25 +32,20 @@ import sys
 from pathlib import Path
 from typing import Any, cast
 
-MIN_PYTHON = (3, 8)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import select_classifier
+import select_mapping
+
+MIN_PYTHON = (3, 10)
 DEFAULT_RUNS = 3
-ARMS = 2
 
 EVAL_DIR_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 PAID_RE = re.compile(r"""\btype["']?\s*:\s*["']?(?:llm|baseline)\b""", re.IGNORECASE)
 GRADERS_HEADER_RE = re.compile(r"^graders[ \t]*:[ \t]*(?:#.*)?\r?$")
 
 TRIGGER_TAGS = frozenset(["triggering", "no-trigger", "no-fire"])
-PLUGIN_SCRIPT_DIRS = frozenset(["scripts", "lib", "tests"])
-PLUGIN_DOC_FILES = frozenset(["README.md", "CHANGELOG.md"])
 
-HERE = Path(__file__).resolve().parent
-CASE_SKILLS_PY = str(HERE.parents[2] / "scripts" / "case_skills.py")
-CASE_COVERS_PY = str(Path(CASE_SKILLS_PY).with_name("case_covers.py"))
-VALIDATE_CASES_PY = str(HERE.parents[1] / "validate" / "scripts" / "validate-cases.py")
-SELECT_MAPPING_PY = str(HERE / "select_mapping.py")
-SELECT_CLASSIFIER_PY = str(HERE / "select_classifier.py")
-EVAL_VISIBILITY_PY = str(HERE / "eval_visibility.py")
 SELECT_PLUGINS_MJS = (".github", "scripts", "plugin-eval", "select-plugins.mjs")
 COMPARE_ARMS_SH = (".github", "scripts", "plugin-eval", "compare-arms.sh")
 SELECT_PLUGINS_HEADER = "a selected plugin changes more than"
@@ -66,27 +60,18 @@ COMPARE_REFUSED_ADVICE = (
     " on the default branch after merge"
 )
 NO_RUN_EXEMPT_REASON = (
-    "the description or when_to_use edit changes only routing clauses, skill tokens"
-    " or glossary-decided terms, so it runs no case"
+    "the description or when_to_use edit changes only routing clauses, skill tokens,"
+    " letter case or emphasis, so it runs no case"
+)
+ADDED_TEXT_ADVICE = (
+    "text added here runs no case; link the observed failure behind each new"
+    " instruction rule in the pull request, or add a case that fails without it"
 )
 
 
-def _load_module(name, path):
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-case_skills = _load_module("evals_case_skills", CASE_SKILLS_PY)
-case_covers: Any = _load_module("evals_case_covers", CASE_COVERS_PY)
-validate_cases = _load_module("evals_validate_cases", VALIDATE_CASES_PY)
-select_mapping = _load_module("evals_select_mapping", SELECT_MAPPING_PY)
-select_classifier = _load_module("evals_select_classifier", SELECT_CLASSIFIER_PY)
-eval_visibility = _load_module("evals_eval_visibility", EVAL_VISIBILITY_PY)
+validate_cases = select_mapping.validate_cases
+case_skills = validate_cases.case_skills
+case_covers = select_mapping.case_covers
 
 NO_SIBLINGS: frozenset[str] = frozenset()
 
@@ -114,7 +99,6 @@ CaseInfo = collections.namedtuple(
 
 
 def eval_dir_of(plugin_dir):
-    """Return the eval directory name declared by plugin.json, else `evals`."""
     plugin_root = Path(plugin_dir)
     for parts in ((".claude-plugin", "plugin.json"), ("plugin.json",)):
         manifest_path = plugin_root.joinpath(*parts)
@@ -203,7 +187,7 @@ def _strip_case_yaml(text):
     if all(paid):
         cuts = [(header, items[-1][1])]
     else:
-        cuts = [item for item, is_paid in zip(items, paid) if is_paid]  # noqa: B905  # Python 3.8 minimum
+        cuts = [item for item, is_paid in zip(items, paid, strict=True) if is_paid]
 
     stripped = "\n".join(
         line
@@ -221,9 +205,7 @@ def _strip_case_yaml(text):
 
     expected = dict(before)
     remaining_graders = [
-        g
-        for g, is_paid in zip(graders, paid)  # noqa: B905  # Python 3.8 minimum
-        if not is_paid
+        g for g, is_paid in zip(graders, paid, strict=True) if not is_paid
     ]
     if remaining_graders:
         expected["graders"] = remaining_graders
@@ -232,7 +214,7 @@ def _strip_case_yaml(text):
     if after != expected:
         raise ValueError("the cut changed more than the paid graders")
 
-    for grader, is_paid in zip(graders, paid):  # noqa: B905  # Python 3.8 minimum
+    for grader, is_paid in zip(graders, paid, strict=True):
         if not is_paid:
             continue
         gname = grader.get("name") if isinstance(grader, dict) else None
@@ -241,6 +223,13 @@ def _strip_case_yaml(text):
             raise ValueError("paid grader name is not a plain file name")
 
     return len(remaining_graders)
+
+
+def _read_case_text(path):
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        sys.exit(f"select-cases: {path} is not UTF-8, save it as UTF-8: {error}")
 
 
 def _case_is_judged_only(case_dir):
@@ -254,7 +243,7 @@ def _case_is_judged_only(case_dir):
     paid_files = []
     for filename in md_files:
         try:
-            text = validate_cases.read_text(str(grader_dir / filename))
+            text = _read_case_text(str(grader_dir / filename))
         except OSError:
             continue
         if PAID_RE.search(text):
@@ -264,7 +253,7 @@ def _case_is_judged_only(case_dir):
     original = None
     if yaml_path.is_file():
         try:
-            original = validate_cases.read_text(str(yaml_path))
+            original = _read_case_text(str(yaml_path))
         except OSError:
             original = None
 
@@ -288,17 +277,16 @@ def _case_is_judged_only(case_dir):
 
 def _load_case_sources(
     yaml_path: Path, prompt_path: Path
-) -> tuple[Any, Any, str, list[tuple[list[Any], str]], list[str]]:
+) -> tuple[Any, Any, str, list[tuple[list[Any], str]]]:
     yaml_data = None
     prompt_fm = None
     prompt = ""
     tag_sources: list[tuple[list[Any], str]] = []
-    all_tags: list[str] = []
 
     if yaml_path.is_file():
         try:
-            yaml_data = select_mapping._parse_case_yaml_text(
-                validate_cases.read_text(str(yaml_path))
+            yaml_data = select_mapping.parse_case_yaml_text(
+                _read_case_text(str(yaml_path))
             )
         except (OSError, validate_cases.ParseError):
             yaml_data = None
@@ -306,15 +294,14 @@ def _load_case_sources(
             tags = yaml_data.get("tags")
             if isinstance(tags, list):
                 tag_sources.append((tags, "case.yaml"))
-                all_tags.extend(str(t) for t in tags)
             execution = yaml_data.get("execution")
             if isinstance(execution, dict) and isinstance(execution.get("prompt"), str):
                 prompt = execution["prompt"].strip()
 
     if prompt_path.is_file():
         try:
-            block, body = select_mapping._split_frontmatter_loose(
-                validate_cases.read_text(str(prompt_path))
+            block, body = select_mapping.split_frontmatter_loose(
+                _read_case_text(str(prompt_path))
             )
             prompt = body.strip() or prompt
             if block is not None:
@@ -325,8 +312,7 @@ def _load_case_sources(
             tags = prompt_fm.get("tags")
             if isinstance(tags, list):
                 tag_sources.append((tags, "prompt.md"))
-                all_tags.extend(str(t) for t in tags)
-    return yaml_data, prompt_fm, prompt, tag_sources, all_tags
+    return yaml_data, prompt_fm, prompt, tag_sources
 
 
 def _scan_case_graders(
@@ -354,14 +340,13 @@ def _scan_case_graders(
 
 
 def load_case(repo_root, plugin, eval_dir, case_dir):
-    """Load one eval case into a CaseInfo record."""
     case_path = Path(case_dir)
     rel_from_eval = case_path.relative_to(eval_dir).as_posix()
     rel_dir = case_path.relative_to(repo_root).as_posix()
     yaml_path = case_path / "case.yaml"
     prompt_path = case_path / "prompt.md"
 
-    yaml_data, prompt_fm, prompt, tag_sources, all_tags = _load_case_sources(
+    yaml_data, prompt_fm, prompt, tag_sources = _load_case_sources(
         yaml_path, prompt_path
     )
     name = (
@@ -413,7 +398,7 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
 
     slash_invoked = bool(validate_cases.SLASH_SKILL.match(prompt or ""))
     is_trigger_or_no_fire = (has_skill_grader and not slash_invoked) or any(
-        tag.lower() in TRIGGER_TAGS for tag in all_tags
+        str(tag).lower() in TRIGGER_TAGS for tags, _ in tag_sources for tag in tags
     )
     return CaseInfo(
         plugin=plugin,
@@ -435,7 +420,6 @@ def load_case(repo_root, plugin, eval_dir, case_dir):
 
 
 def load_all_suites(repo_root):
-    """Discover every plugin's eval directory and CaseInfo list."""
     plugins_dir = Path(repo_root) / "plugins"
     eval_dirs = {}
     cases_by_plugin = collections.defaultdict(list)
@@ -459,10 +443,8 @@ def load_all_suites(repo_root):
 
 
 def plugin_diff_paths(repo_root, merge_base):
-    """List the plugin paths changed since merge_base as compare-arms.sh lists
-    them (no renames, git's default path quoting), or None when git fails."""
     git_exe = shutil.which("git") or "git"
-    diff = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+    diff = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [
             git_exe,
             "-C",
@@ -486,9 +468,6 @@ def plugin_diff_paths(repo_root, merge_base):
 
 
 def compare_plugins(repo_root, diff_paths):
-    """Return the plugins a compare run takes: compare-arms.sh refuses a
-    plugin with no changed path under its skills/, agents/, context/ or evals/.
-    Returns None when the repository has no such script or git failed."""
     if diff_paths is None or not Path(repo_root).joinpath(*COMPARE_ARMS_SH).is_file():
         return None
     return {
@@ -499,13 +478,6 @@ def compare_plugins(repo_root, diff_paths):
 
 
 def compare_refusals(repo_root, merge_base, diff_paths):
-    """Map each plugin name to the `<path>: <reason>` lines compare mode refuses.
-
-    Runs the repository's own select-plugins.mjs on diff_paths, the plugin
-    paths changed since merge_base, without each plugin's tests/, which
-    compare-arms.sh leaves out.
-    Returns {} when the repository has no such script, None when it cannot run.
-    """
     script = str(Path(repo_root).joinpath(*SELECT_PLUGINS_MJS))
     if not Path(script).is_file():
         return {}
@@ -517,7 +489,7 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     node = shutil.which("node")
     if node is None:
         return None
-    done = subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
+    done = subprocess.run(  # noqa: S603  # false-positive: no shell; node runs the repository's own select-plugins.mjs
         [node, script, "--repo", repo_root, "--base", merge_base, "--head", "HEAD"],
         input="\n".join(paths) + "\n",
         capture_output=True,
@@ -542,12 +514,18 @@ def compare_refusals(repo_root, merge_base, diff_paths):
     return refused
 
 
-def select_cases(repo_root, diff_base, merge_base, refusals=True):
-    """Compute affected cases per plugin for `diff_base...HEAD`."""
+def select_cases(
+    repo_root: str, diff_base: str, merge_base: str, refusals: bool = True
+) -> dict[str, dict[str, Any]] | None:
     entries = select_mapping.changed_entries(repo_root, diff_base)
     if entries is None:
         return None
-    diff_paths = plugin_diff_paths(repo_root, merge_base)
+    scripts = (COMPARE_ARMS_SH, SELECT_PLUGINS_MJS) if refusals else (COMPARE_ARMS_SH,)
+    diff_paths = (
+        plugin_diff_paths(repo_root, merge_base)
+        if any(Path(repo_root).joinpath(*script).is_file() for script in scripts)
+        else None
+    )
     comparable = compare_plugins(repo_root, diff_paths)
     refused = compare_refusals(repo_root, merge_base, diff_paths) if refusals else {}
     if refused is None:
@@ -555,21 +533,13 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
             "warning: select-plugins.mjs gave no readable result; compare-mode refusals are unchecked\n"
         )
         refused = {}
-    deps = select_classifier.SelectionDeps(
-        load_all_suites=load_all_suites,
-        select_mapping=select_mapping,
-        case_covers=case_covers,
-        eval_visibility=eval_visibility,
-        arms=ARMS,
-        plugin_script_dirs=PLUGIN_SCRIPT_DIRS,
-        plugin_doc_files=PLUGIN_DOC_FILES,
+    ctx = select_classifier.SelectionContext(
+        repo_root, diff_base, merge_base, *load_all_suites(repo_root)
     )
-    ctx = select_classifier.SelectionContext(repo_root, diff_base, merge_base, deps)
-    typed_entries = cast("list[tuple[str, str, str | None]]", entries)
-    state = select_classifier.SelectionState(ctx, typed_entries)
-    for code, rel_path in state.expand_entries(typed_entries):
+    state = select_classifier.SelectionState(ctx, entries)
+    for code, rel_path in state.expand_entries(entries):
         state.classify_entry(code, rel_path)
-    select_mapping._pair_unmatched_agent_renames(
+    select_mapping.pair_unmatched_agent_renames(
         repo_root,
         merge_base,
         select_mapping.AgentRenameCandidates(
@@ -585,52 +555,37 @@ def select_cases(repo_root, diff_base, merge_base, refusals=True):
 
 
 def format_text(result):
-    """Format the per-plugin selection dictionary as Contracts text blocks."""
     if not result:
         return "no affected cases"
     blocks = []
-    list_keys = (
-        "cases",
-        "judged",
-        "affected-no-run",
-        "uncovered",
-        "run-after-merge",
-        "plugin-wide",
-        "unmapped",
-        "unread-graders",
+    rows = (
+        ("cases", " ", ""),
+        ("judged", " ", ""),
+        ("affected-no-run", " ", ""),
+        ("no-run-exempt", " ", NO_RUN_EXEMPT_REASON),
+        ("uncovered", " ", ""),
+        ("run-after-merge", " ", ""),
+        ("plugin-wide", " ", ""),
+        ("unmapped", " ", ""),
+        ("unread-graders", " ", ""),
+        ("suite-only", " ", SUITE_ONLY_REASON),
+        ("compare-refused", "; ", COMPARE_REFUSED_ADVICE),
+        ("added-text", " ", ADDED_TEXT_ADVICE),
     )
     for plugin_key in sorted(result):
         data = result[plugin_key]
         lines = ["plugin: " + plugin_key]
-        for key in list_keys:
-            values = data[key]
+        for key, separator, reason in rows:
+            values = data.get(key)
             if values:
-                lines.append("{}: {}".format(key, " ".join(values)))
-            if key == "affected-no-run" and data["no-run-exempt"]:
-                lines.append(
-                    "no-run-exempt: {}; {}".format(
-                        " ".join(data["no-run-exempt"]), NO_RUN_EXEMPT_REASON
-                    )
-                )
-        if data.get("suite-only"):
-            lines.append(
-                "suite-only: {}; {}".format(
-                    " ".join(data["suite-only"]), SUITE_ONLY_REASON
-                )
-            )
-        if data.get("compare-refused"):
-            lines.append(
-                "compare-refused: {}; {}".format(
-                    "; ".join(data["compare-refused"]), COMPARE_REFUSED_ADVICE
-                )
-            )
+                line = f"{key}: {separator.join(values)}"
+                lines.append(f"{line}; {reason}" if reason else line)
         lines.append(f"agent-runs: {data['agent-runs']}")
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
 
 
 def main(argv=None):
-    """CLI entry point for select-cases."""
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
             f"error: select-cases needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"

@@ -25,7 +25,7 @@ for tool in jq strace git; do
   }
 done
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
@@ -98,12 +98,7 @@ mcp_payload mcp__github__create_pull_request "$BAD_BODY" >"$WORK/p-mcp-block.jso
 export HOOK_TELEMETRY_SINK=""
 export CLAUDE_PROJECT_DIR="$REPO"
 
-run_hook() {
-  local h="$1" p="$2" saved
-  exec {saved}<&0
-  trace_counts bash "$h" <"$p"
-  exec 0<&"$saved" {saved}<&-
-}
+run_hook() { trace_counts bash "$1" <"$2"; }
 
 budget() {
   local label="$1" h="$2" p="$3" cmax="$4" emax="$5"
@@ -130,9 +125,12 @@ exact() {
   fi
 }
 exact "bash gate / compliant body (ALLOW)" "$BASH_GATE" "$WORK/p-allow.json" 10 4
+BASH_CLONES=$CLONES
 exact "bash gate / failing body (BLOCK)" "$BASH_GATE" "$WORK/p-block.json" 10 4
 budget "mcp gate / unrelated tool" "$MCP_GATE" "$WORK/p-mcp-other.json" 7 2
 budget "mcp gate / compliant body (ALLOW)" "$MCP_GATE" "$WORK/p-mcp-allow.json" 11 4
+MCP_CLONES=$CLONES
+MCP_EXECS=$EXECS
 budget "mcp gate / failing body (BLOCK)" "$MCP_GATE" "$WORK/p-mcp-block.json" 11 4
 
 verdict() {
@@ -149,9 +147,19 @@ verdict "bash gate still allows the compliant body" "$BASH_GATE" "$WORK/p-allow.
 verdict "mcp gate still DENIES the failing body" "$MCP_GATE" "$WORK/p-mcp-block.json" 2
 verdict "mcp gate still allows the compliant body" "$MCP_GATE" "$WORK/p-mcp-allow.json" 0
 
+raises_clones() {
+  local name="$1" hook="$2" payload="$3" base="$4" what="$5"
+  run_hook "$hook" "$payload"
+  if ((CLONES > base)); then
+    ok "$name raises clones $base -> $CLONES ($what)"
+  else
+    fail "$name did not raise the clone count ($base -> $CLONES)"
+  fi
+}
+
 MUT="$WORK/mut"
 mkdir -p "$MUT"
-cp "$HOOK_DIR"/hook-*.sh "$HOOK_DIR"/pr-linkage-validator.sh "$HOOK_DIR"/pr-linkage-scope.sh "$MUT/"
+cp "$HOOK_DIR"/hook-*.{sh,jq} "$HOOK_DIR"/pr-linkage-validator.sh "$HOOK_DIR"/pr-linkage-scope.sh "$MUT/"
 mkdir -p "$WORK/lib"
 cp "$HOOK_DIR"/../lib/yaml-subset.awk "$WORK/lib/"
 
@@ -164,15 +172,7 @@ awk '
 ' "$MCP_GATE" >"$MUT/pr-linkage-mcp-gate.sh"
 if grep -q 'remote get-url origin 2>/dev/null' "$MUT/pr-linkage-mcp-gate.sh"; then
   ok "mutant A built (redirect moved inside the substitution)"
-  run_hook "$MUT/pr-linkage-mcp-gate.sh" "$WORK/p-mcp-allow.json"
-  MUT_A=$CLONES
-  run_hook "$MCP_GATE" "$WORK/p-mcp-allow.json"
-  BASE_A=$CLONES
-  if ((MUT_A > BASE_A)); then
-    ok "mutant A raises clones $BASE_A -> $MUT_A (the clone budget is live)"
-  else
-    fail "mutant A did not raise the clone count ($BASE_A -> $MUT_A) -- clone budget is vacuous"
-  fi
+  raises_clones "mutant A" "$MUT/pr-linkage-mcp-gate.sh" "$WORK/p-mcp-allow.json" "$MCP_CLONES" "the clone budget is live"
 else
   fail "could not build mutant A -- the in-substitution redirect check is vacuous"
 fi
@@ -187,13 +187,10 @@ awk '
 if grep -q 'jq -r ".tool_input.owner' "$MUT/mcp-b.sh"; then
   ok "mutant B built (one field split back out of the batch)"
   run_hook "$MUT/mcp-b.sh" "$WORK/p-mcp-allow.json"
-  MUT_B_C=$CLONES
-  MUT_B_E=$EXECS
-  run_hook "$MCP_GATE" "$WORK/p-mcp-allow.json"
-  if ((MUT_B_C > CLONES && MUT_B_E > EXECS)); then
-    ok "mutant B raises clones $CLONES -> $MUT_B_C and execve $EXECS -> $MUT_B_E (both budgets live)"
+  if ((CLONES > MCP_CLONES && EXECS > MCP_EXECS)); then
+    ok "mutant B raises clones $MCP_CLONES -> $CLONES and execve $MCP_EXECS -> $EXECS (both budgets live)"
   else
-    fail "mutant B did not raise both counts (clones $CLONES -> $MUT_B_C, execve $EXECS -> $MUT_B_E)"
+    fail "mutant B did not raise both counts (clones $MCP_CLONES -> $CLONES, execve $MCP_EXECS -> $EXECS)"
   fi
 else
   fail "could not build mutant B -- the batching check is vacuous"
@@ -204,17 +201,9 @@ awk '
   /^  linkage::chomp_to "\$__plv_dest" "\$out"$/ { print "  printf %s \"$out\"; printf -v \"$__plv_dest\" %s \"$(printf %s \"$out\")\""; next }
   { print }
 ' "$HOOK_DIR/pr-linkage-validator.sh" >"$MUT/pr-linkage-validator.sh"
-# shellcheck disable=SC2016  # the literal source text of the mutant, not an expansion
 if grep -q 'printf -v "\$__plv_dest" %s "\$(printf' "$MUT/pr-linkage-validator.sh"; then
   ok "mutant C built (a helper re-forks a command substitution)"
-  run_hook "$MUT/pr-body-linkage-gate.sh" "$WORK/p-allow.json"
-  MUT_C=$CLONES
-  run_hook "$BASH_GATE" "$WORK/p-allow.json"
-  if ((MUT_C > CLONES)); then
-    ok "mutant C raises clones $CLONES -> $MUT_C (the validator's fork budget is live)"
-  else
-    fail "mutant C did not raise the clone count ($CLONES -> $MUT_C)"
-  fi
+  raises_clones "mutant C" "$MUT/pr-body-linkage-gate.sh" "$WORK/p-allow.json" "$BASH_CLONES" "the validator's fork budget is live"
 else
   fail "could not build mutant C -- the validator fork check is vacuous"
 fi

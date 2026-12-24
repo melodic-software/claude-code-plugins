@@ -1,5 +1,3 @@
-"""Read-only Git and GitHub subprocess probes for VCS safety checks."""
-
 from __future__ import annotations
 
 import os
@@ -8,7 +6,6 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from hygiene_lib._runtime import engine
 from hygiene_lib.constants import (
     GIT_METADATA_NAME,
     GIT_SHA_RE,
@@ -19,14 +16,30 @@ from hygiene_lib.constants import (
     HygieneError,
 )
 from hygiene_lib.platform_fs import has_linkish_component, is_within
+from hygiene_lib.platform_probes import SYSTEM_PROBES, PlatformProbes
 
 
-def discover_enclosing_git(target: Path) -> tuple[list[Path], list[str]]:
+def _worktree_toplevel(git: str, directory: Path) -> Path | None:
+    run = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
+        [git, "-C", str(directory), "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        timeout=SUBPROCESS_TIMEOUT_SHORT_SECONDS,
+        check=False,
+    )
+    if run.returncode == 0 and run.stdout.strip():
+        return Path(run.stdout.strip()).resolve()
+    return None
+
+
+def discover_enclosing_git(
+    target: Path, probes: PlatformProbes = SYSTEM_PROBES
+) -> tuple[list[Path], list[str]]:
     marker_root = next(
         (
             ancestor
             for ancestor in (target, *target.parents)
-            if engine.is_linkish(ancestor / GIT_METADATA_NAME)
+            if probes.is_linkish(ancestor / GIT_METADATA_NAME)
             or (ancestor / GIT_METADATA_NAME).exists()
         ),
         None,
@@ -36,15 +49,9 @@ def discover_enclosing_git(target: Path) -> tuple[list[Path], list[str]]:
         if marker_root is not None:
             return [marker_root.resolve()], ["git-not-found"]
         return [], []
-    run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
-        [git, "-C", str(target), "rev-parse", "--show-toplevel"],
-        capture_output=True,
-        text=True,
-        timeout=SUBPROCESS_TIMEOUT_SHORT_SECONDS,
-        check=False,
-    )
-    if run.returncode == 0 and run.stdout.strip():
-        return [Path(run.stdout.strip()).resolve()], []
+    toplevel = _worktree_toplevel(git, target)
+    if toplevel is not None:
+        return [toplevel], []
     if marker_root is not None:
         return [marker_root.resolve()], [f"{marker_root}: git-state-unverified"]
     return [], []
@@ -100,7 +107,7 @@ def annotate_tracked(
     for repo in repositories:
         pathspecs = _repo_pathspecs(repo, target, truncated)
         try:
-            run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+            run = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
                 [
                     git,
                     "-C",
@@ -141,6 +148,7 @@ def _scan_descendant_repositories(
     known_mounts: set[Path],
     marker_roots: set[Path],
     errors: list[str],
+    probes: PlatformProbes,
 ) -> None:
     try:
         with os.scandir(directory) as iterator:
@@ -158,20 +166,22 @@ def _scan_descendant_repositories(
         return
     for entry in children:
         path = Path(entry.path)
-        mounted, current_mount_error = engine.mount_state(path, known_mounts)
+        mounted, current_mount_error = probes.mount_state(path, known_mounts)
         if current_mount_error:
             errors.append(current_mount_error)
             return
         if (
             entry.is_dir(follow_symlinks=False)
-            and not engine.is_linkish(path)
+            and not probes.is_linkish(path)
             and not mounted
         ):
-            _scan_descendant_repositories(path, known_mounts, marker_roots, errors)
+            _scan_descendant_repositories(
+                path, known_mounts, marker_roots, errors, probes
+            )
 
 
 def discover_current_repositories(
-    _target: Path, candidate: Path
+    _target: Path, candidate: Path, probes: PlatformProbes = SYSTEM_PROBES
 ) -> tuple[list[Path], list[str]]:
     marker_roots: set[Path] = set()
     errors: list[str] = []
@@ -185,38 +195,32 @@ def discover_current_repositories(
             break
         current = current.parent
 
-    known_mounts, mount_error = engine.linux_mount_points()
+    known_mounts, mount_error = probes.linux_mount_points()
     if mount_error:
         errors.append(mount_error)
-    if candidate.is_dir() and not engine.is_linkish(candidate):
-        _scan_descendant_repositories(candidate, known_mounts, marker_roots, errors)
+    if candidate.is_dir() and not probes.is_linkish(candidate):
+        _scan_descendant_repositories(
+            candidate, known_mounts, marker_roots, errors, probes
+        )
 
     git = shutil.which("git")
     if not git:
         return sorted(marker_roots), (["git-not-found"] if marker_roots else errors)
 
-    run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
-        [
-            git,
-            "-C",
-            str(candidate.parent if candidate.is_file() else candidate),
-            "rev-parse",
-            "--show-toplevel",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=SUBPROCESS_TIMEOUT_SHORT_SECONDS,
-        check=False,
+    toplevel = _worktree_toplevel(
+        git, candidate.parent if candidate.is_file() else candidate
     )
-    if run.returncode == 0 and run.stdout.strip():
-        marker_roots.add(Path(run.stdout.strip()).resolve())
+    if toplevel is not None:
+        marker_roots.add(toplevel)
     elif marker_roots:
         errors.append("git-worktree-state-unverified")
     return sorted(marker_roots), errors
 
 
-def tracked_blocker(candidate: Path, target: Path) -> str | None:
-    repositories, errors = discover_current_repositories(target, candidate)
+def tracked_blocker(
+    candidate: Path, target: Path, probes: PlatformProbes = SYSTEM_PROBES
+) -> str | None:
+    repositories, errors = discover_current_repositories(target, candidate, probes)
     if errors:
         return "vcs-state-unverified"
     if not repositories:
@@ -232,7 +236,7 @@ def tracked_blocker(candidate: Path, target: Path) -> str | None:
             pathspec = "."
         else:
             continue
-        run = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+        run = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [git, "-C", str(repo), "ls-files", "-z", "--cached", "--", pathspec],
             capture_output=True,
             timeout=SUBPROCESS_TIMEOUT_DEFAULT_SECONDS,
@@ -251,7 +255,7 @@ def run_git(repo: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
         raise HygieneError("git-not-found")
     environment = os.environ.copy()
     environment["GIT_OPTIONAL_LOCKS"] = "0"
-    return subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [git, "-C", str(repo), *arguments],
         capture_output=True,
         text=True,
@@ -276,8 +280,7 @@ def github_remote_repository(url: str) -> tuple[str, str] | None:
 def verify_github_remote_head(
     repo: Path, remote: str, sha: str
 ) -> tuple[bool, dict[str, str]]:
-    """Confirm one local head through the GitHub commits API, never by ref name."""
-    remote_url = engine.run_git(repo, "config", "--get", f"remote.{remote}.url")
+    remote_url = run_git(repo, "config", "--get", f"remote.{remote}.url")
     if remote_url.returncode != 0 or not remote_url.stdout.strip():
         return False, {"sha": sha, "error": "remote-url-unverified"}
     coordinates = github_remote_repository(remote_url.stdout.strip())
@@ -288,7 +291,7 @@ def verify_github_remote_head(
         return False, {"sha": sha, "error": "gh-not-found"}
     owner, repository = coordinates
     try:
-        checked = subprocess.run(  # noqa: S603  # trusted gh executable resolved via shutil.which
+        checked = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [
                 gh,
                 "api",
@@ -319,8 +322,7 @@ def verify_github_remote_head(
 
 
 def local_head_shas(repo: Path) -> tuple[list[dict[str, str]], str | None]:
-    """Return every local branch head, plus a detached HEAD when present."""
-    branches = engine.run_git(
+    branches = run_git(
         repo, "for-each-ref", "--format=%(refname:short)%09%(objectname)", "refs/heads"
     )
     if branches.returncode != 0:
@@ -334,11 +336,11 @@ def local_head_shas(repo: Path) -> tuple[list[dict[str, str]], str | None]:
         if not GIT_SHA_RE.fullmatch(sha):
             return [], "local-heads-unverified"
         heads.append({"name": name, "sha": sha.casefold()})
-    symbolic = engine.run_git(repo, "symbolic-ref", "-q", "HEAD")
+    symbolic = run_git(repo, "symbolic-ref", "-q", "HEAD")
     if symbolic.returncode not in {0, 1}:
         return [], "local-heads-unverified"
     if symbolic.returncode == 1:
-        detached = engine.run_git(repo, "rev-parse", "--verify", "HEAD^{commit}")
+        detached = run_git(repo, "rev-parse", "--verify", "HEAD^{commit}")
         sha = detached.stdout.strip()
         if detached.returncode != 0 or not GIT_SHA_RE.fullmatch(sha):
             return [], "local-heads-unverified"
@@ -348,7 +350,7 @@ def local_head_shas(repo: Path) -> tuple[list[dict[str, str]], str | None]:
 
 
 def stash_shas(repo: Path) -> tuple[list[str], str | None]:
-    stashes = engine.run_git(repo, "stash", "list", "--format=%H")
+    stashes = run_git(repo, "stash", "list", "--format=%H")
     if stashes.returncode != 0:
         return [], "stashes-unverified"
     result = [value.casefold() for value in stashes.stdout.splitlines() if value]
@@ -376,7 +378,7 @@ def verify_stash_copy(
         or any(is_within(copy, approved) for approved in approved_paths)
     ):
         return None, set(), "stash-copy-not-independent"
-    top = engine.run_git(copy, "rev-parse", "--show-toplevel")
+    top = run_git(copy, "rev-parse", "--show-toplevel")
     if top.returncode != 0 or not top.stdout.strip():
         return None, set(), "stash-copy-not-a-worktree"
     try:
@@ -385,9 +387,7 @@ def verify_stash_copy(
         return None, set(), "stash-copy-unreadable"
     if top_path != copy:
         return None, set(), "stash-copy-root-mismatch"
-    common = engine.run_git(
-        copy, "rev-parse", "--path-format=absolute", "--git-common-dir"
-    )
+    common = run_git(copy, "rev-parse", "--path-format=absolute", "--git-common-dir")
     if common.returncode != 0 or not common.stdout.strip():
         return None, set(), "stash-copy-unreadable"
     try:

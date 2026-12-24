@@ -125,8 +125,6 @@ steps_of() {
   done
 }
 
-# The aggregator feed rows for the named ids, in the shape pr-require-checks.yml uses.
-# shellcheck disable=SC2016 # deliberate: ${{ }} is workflow syntax, not a shell expansion
 feed_of() {
   local id
   for id in "$@"; do printf '            %s=${{ steps.%s.outcome }}\n' "$id" "$id"; done
@@ -335,20 +333,18 @@ expect "a comment line above an entry is not its reason" 1 "BARE STEP OPT-OUT" \
   --check "$scratch/steps-optout.yml" ci-status \
   "$(optout_list "$scratch/ol-above.txt" "# resolver's own step, fails open by design" "lint/resolver")"
 
-write_step_workflow "$scratch/steps-paired-again.yml" \
-  "$(steps_of gate:shellcheck gate:typos)" "$(feed_of shellcheck typos)"
 expect "an opt-out for a step the feed reads anyway fails as stale" 1 \
   "STALE STEP OPT-OUT: " \
-  --check "$scratch/steps-paired-again.yml" ci-status \
+  --check "$scratch/steps-paired.yml" ci-status \
   "$(optout_list "$scratch/ol-fed.txt" "lint/typos  no longer true")"
 
 expect "an opt-out for a step that is not a gate fails as stale" 1 \
   "no step with that id in that job carries 'continue-on-error: true'" \
-  --check "$scratch/steps-paired-again.yml" ci-status \
+  --check "$scratch/steps-paired.yml" ci-status \
   "$(optout_list "$scratch/ol-gone.txt" "lint/deleted  the step this excused was deleted")"
 
 expect "a malformed opt-out entry exits 2" 2 "malformed entry in" \
-  --check "$scratch/steps-paired-again.yml" ci-status \
+  --check "$scratch/steps-paired.yml" ci-status \
   "$(optout_list "$scratch/ol-malformed.txt" "lint:typos  the separator is a slash")"
 
 expect "a file-based job opt-out passes without a YAML comment" 0 "all 1 lane(s) reachable" \

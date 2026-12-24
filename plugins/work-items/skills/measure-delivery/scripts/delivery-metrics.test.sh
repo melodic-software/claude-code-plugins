@@ -4,7 +4,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/delivery-metrics.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 FAILED=0
 
@@ -27,7 +27,8 @@ R="$TMP/repo"
 H=3600
 T0=1767571200
 
-g() { git -C "$R" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+git_in() { git -C "$1" -c commit.gpgsign=false -c core.hooksPath=/dev/null "${@:2}"; }
+g() { git_in "$R" "$@"; }
 at() {
   local a=$((T0 + $1 * H)) c=$((T0 + $2 * H))
   shift 2
@@ -110,7 +111,8 @@ change 1896 1896 k.txt "feat: k (#117)"
 K="$(sha HEAD)"
 change 1920 1920 rk.txt "revert(k): drop k (#118)" -m "This reverts commit $K."
 
-run() { bash "$S" --repo "$R" --branch main --since 2026-01-05 --until 2026-01-18 "$@"; }
+report() { bash "$S" --repo "$R" --branch main --since "$1" --until "$2" "${@:3}"; }
+run() { report 2026-01-05 2026-01-18 "$@"; }
 
 if OUT="$(run)"; then
   pass "report exits 0"
@@ -118,6 +120,7 @@ else
   fail "report exited non-zero"
   OUT='{}'
 fi
+WINDOW_OUT="$OUT"
 
 expect() {
   local got
@@ -155,19 +158,19 @@ fi
 OUT="$(run --bucket month)" || fail "month report exited non-zero"
 expect "month bucket: one period" '[.trend[] | {period, deployments}]' '[{"period":"2026-01","deployments":8}]'
 
-OUT="$(bash "$S" --repo "$R" --branch main --since 2026-02-02 --until 2026-02-08)" || fail "merged-revert window exited non-zero"
+OUT="$(report 2026-02-02 2026-02-08)" || fail "merged-revert window exited non-zero"
 expect "revert landed through a merge commit" \
   '.totals | [.deployments, .change_lead_time_hours_median, .change_fail_rate, .failed_deployment_recovery_time_hours_median, .deployment_rework_rate]' \
   '[2,2,0.5,5,0.5]'
 
-OUT="$(bash "$S" --repo "$R" --branch main --since 2026-02-16 --until 2026-02-22)" || fail "merged subject-revert window exited non-zero"
+OUT="$(report 2026-02-16 2026-02-22)" || fail "merged subject-revert window exited non-zero"
 expect "subject-only revert landed through a merge; squash naming a branch-only commit" \
   '.totals | [.deployments, .change_lead_time_hours_median, .failed_deployments, .failed_deployment_recovery_time_hours_median, .rework_deployments]' \
   '[3,0,1,4,1]'
 
 REVERT_FIELDS='.totals | [.deployments, .failed_deployments, .rework_deployments, .unresolved_reverts, .failed_deployment_recovery_time_hours_median]'
 revert_case() {
-  OUT="$(bash "$S" --repo "$R" --branch main --since "$2" --until "$2")" || fail "$1: report exited non-zero"
+  OUT="$(report "$2" "$2")" || fail "$1: report exited non-zero"
   expect "$1" "$REVERT_FIELDS" "$3"
 }
 revert_case "revert squash resolved by a 'Reverts #n' body line" 2026-03-16 '[2,1,1,0,2]'
@@ -179,19 +182,20 @@ revert_case "revert squash resolved by a 'This reverts commit' line" 2026-03-21 
 revert_case "revert squash with no resolvable target is counted unresolved" 2026-03-22 '[2,0,1,1,null]'
 revert_case "revert squash resolves a target landed before --since" 2026-03-24 '[1,0,1,0,null]'
 revert_case "'This reverts commit' resolves a target landed before --since" 2026-03-26 '[1,0,1,0,null]'
-OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-16 --until 2026-03-22)" || fail "revert week exited non-zero"
+OUT="$(report 2026-03-16 2026-03-22)" || fail "revert week exited non-zero"
+SQUASH_OUT="$OUT"
 expect "revert week: unresolved count in the trend row" '[.trend[] | .unresolved_reverts]' '[1]'
 
-OUT="$(run)" || OUT='{}'
+OUT="$WINDOW_OUT"
 expect "git-form reverts all resolve" '.totals.unresolved_reverts' '0'
 expect "mixed window: squash_same_timestamp_share is low" '.totals.squash_same_timestamp_share' '0.125'
 expect "mixed window: no lead_time_caveat" '.lead_time_caveat' 'null'
 
-OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-16 --until 2026-03-22)" || OUT='{}'
+OUT="$SQUASH_OUT"
 expect "squash window: squash_same_timestamp_share is 1" '.totals.squash_same_timestamp_share' '1'
 expect "squash window: lead_time_caveat is emitted" '(.lead_time_caveat | type == "string" and length > 0)' 'true'
 
-OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-02 --until 2026-03-08)" || fail "empty window exited non-zero"
+OUT="$(report 2026-03-02 2026-03-08)" || fail "empty window exited non-zero"
 expect "empty window: nothing to measure is null" \
   '[.totals.deployments, .totals.change_lead_time_hours_median, .totals.squash_same_timestamp_share, .totals.change_fail_rate, .lead_time_caveat]' '[0,null,null,null,null]'
 
@@ -208,7 +212,7 @@ else
   pass "handoff output names no person"
 fi
 
-OUT="$(bash "$S" --repo "$R" --branch main --since 2026-03-16 --until 2026-03-22 --handoff-json --unattended)" || fail "handoff squash partial exited non-zero"
+OUT="$(report 2026-03-16 2026-03-22 --handoff-json --unattended)" || fail "handoff squash partial exited non-zero"
 expect "handoff squash: partial status with squash-timestamps-collapsed gap" \
   '[.schema_version, .status, (.gaps | map(.code))]' \
   '["candidate-handoff/v1","partial",["squash-timestamps-collapsed"]]'
@@ -225,20 +229,44 @@ expect "handoff non-git: gap status and exit 0" \
   '[.schema_version, .status, (.candidates | length), .gaps[0].code]' \
   '["candidate-handoff/v1","gap",0,"not-a-repository"]'
 
+R_ODD="$TMP/repo-odd"
+git init -q -b main "$R_ODD"
+go() { git_in "$R_ODD" "$@"; }
+go config log.showSignature true
+export GIT_AUTHOR_DATE="$T0 +0000" GIT_COMMITTER_DATE="$T0 +0000"
+go commit -q --allow-empty -m root
+ROOT="$(go rev-parse HEAD)"
+go commit -q --allow-empty --allow-empty-message -m ''
+go commit -q --allow-empty -m $'fix: raw \x1e separator \x1f bytes'
+SIGNED="$(printf 'tree %s\nparent %s\nauthor Ada <ada@person.example>\ncommitter Grace <grace@person.example> %s +0000\ngpgsig -----BEGIN SSH SIGNATURE-----\n AAAA\n -----END SSH SIGNATURE-----\n\nfeat: signed, no author date\n' \
+  "$(go rev-parse 'HEAD^{tree}')" "$(go rev-parse HEAD)" "$T0" | go hash-object -t commit -w --literally --stdin)"
+MERGE="$(go commit-tree -p "$ROOT" -p "$SIGNED" -m "merge" "$ROOT^{tree}")"
+go update-ref refs/heads/main "$MERGE"
+unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE
+OUT="$(bash "$S" --repo "$R_ODD" --branch main --since 2026-01-05 --until 2026-01-06)" || fail "unusual merged commits exited non-zero"
+expect "empty, signed, undated and control-byte commits are measured" \
+  '[.totals.deployments, .totals.change_lead_time_hours_median]' '[2,0]'
+
+if OUT="$(TMPDIR="$TMP/missing" run 2>&1)"; then
+  fail "a failed mktemp exited 0"
+elif [[ "$OUT" == *"delivery-metrics: could not create temporary directory"* ]]; then
+  pass "a failed mktemp is named"
+else
+  fail "a failed mktemp printed: $OUT"
+fi
+
 R_DEC="$TMP/repo-decline"
 mkdir -p "$R_DEC"
 git init -q -b main "$R_DEC"
-gd() { git -C "$R_DEC" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+gd() { git_in "$R_DEC" "$@"; }
 T_DEC=1775433600
-for i in 0 1 2 3; do
-  printf 'w1-%s\n' "$i" >"$R_DEC/w1-$i.txt"
-  gd add -- "w1-$i.txt"
-  GIT_AUTHOR_DATE="$((T_DEC + i * H)) +0000" GIT_COMMITTER_DATE="$((T_DEC + (i + 2) * H)) +0000" gd commit -q -m "feat: w1-$i"
-done
-for i in 0 1 2 3; do
-  printf 'w2-%s\n' "$i" >"$R_DEC/w2-$i.txt"
-  gd add -- "w2-$i.txt"
-  GIT_AUTHOR_DATE="$((T_DEC + (168 + i) * H)) +0000" GIT_COMMITTER_DATE="$((T_DEC + (168 + i + 2) * H)) +0000" gd commit -q -m "feat: w2-$i"
+for w in 1 2; do
+  for i in 0 1 2 3; do
+    ts=$((T_DEC + ((w - 1) * 168 + i) * H))
+    printf 'w%s-%s\n' "$w" "$i" >"$R_DEC/w$w-$i.txt"
+    gd add -- "w$w-$i.txt"
+    GIT_AUTHOR_DATE="$ts +0000" GIT_COMMITTER_DATE="$((ts + 2 * H)) +0000" gd commit -q -m "feat: w$w-$i"
+  done
 done
 OUT="$(bash "$S" --repo "$R_DEC" --branch main --since 2026-04-06 --until 2026-05-03)" || fail "decline window exited non-zero"
 expect "decline window: 4-week counts are [4,4,0,0]" '[.trend[].deployments]' '[4,4,0,0]'
@@ -250,13 +278,11 @@ expect "decline handoff: emits deployment-frequency candidate for [4,4,0,0]" \
 R_STEADY="$TMP/repo-steady"
 mkdir -p "$R_STEADY"
 git init -q -b main "$R_STEADY"
-gs() { git -C "$R_STEADY" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
+gs() { git_in "$R_STEADY" "$@"; }
 T_STEADY=1788220800
 for ((d = 0; d < 93; d++)); do
-  printf 'd-%s\n' "$d" >"$R_STEADY/d-$d.txt"
-  gs add -- "d-$d.txt"
   ts=$((T_STEADY + d * 86400 + 3600))
-  GIT_AUTHOR_DATE="$((ts - 3600)) +0000" GIT_COMMITTER_DATE="$ts +0000" gs commit -q -m "feat: day-$d"
+  GIT_AUTHOR_DATE="$((ts - 3600)) +0000" GIT_COMMITTER_DATE="$ts +0000" gs commit -q --allow-empty -m "feat: day-$d"
 done
 OUT="$(bash "$S" --repo "$R_STEADY" --branch main --bucket month --since 2026-09-01 --until 2026-12-02)" || fail "steady mid-month window exited non-zero"
 expect "steady mid-month: monthly counts reflect 2-day final month" '[.trend[].deployments]' '[30,31,30,2]'
@@ -273,7 +299,7 @@ if [[ "$SCHEMA_DEFAULT" == merge-to-default-branch ]]; then
 else
   fail "schema: delivery_deploy_signal default is '$SCHEMA_DEFAULT', expected merge-to-default-branch"
 fi
-OUT="$(run </dev/null)" || OUT='{}'
+OUT="$WINDOW_OUT"
 expect "schema default is the script's default" '.deploy_signal' "\"$SCHEMA_DEFAULT\""
 SIGNALS=0
 while IFS= read -r signal; do
@@ -297,6 +323,7 @@ usage_error() {
 usage_error "unknown deploy signal" --repo "$R" --branch main --deploy-signal release-tag
 usage_error "unknown bucket" --repo "$R" --branch main --bucket day
 usage_error "malformed date" --repo "$R" --branch main --since 2026/01/05
+usage_error "impossible date" --repo "$R" --branch main --since 2026-02-31 --until 2026-04-01
 usage_error "since after until" --repo "$R" --branch main --since 2026-02-01 --until 2026-01-01
 usage_error "unknown branch" --repo "$R" --branch nope
 usage_error "no origin/HEAD and no --branch" --repo "$R"

@@ -47,7 +47,6 @@ rdt_ps_walk() {
     ((${#__svn[@]} < MAX_SUBST_DEPTH)) || rdt_block "nesting-too-deep"
     local __call=0 __nw=${#__words[@]}
     if [[ "$1" == "(" ]] && ((__nw)); then
-      # shellcheck disable=SC2016  # literal `$_` and `$PSItem` member calls
       case "${__words[__nw - 1],,}" in
         *']::delete') __call=1 ;;
         '$_.delete' | '$psitem.delete') rdt_ps_lvl_item=1 ;;
@@ -125,11 +124,7 @@ rdt_ps_walk() {
 
   while ((__i < __n)); do
     __c="${__s:__i:1}"
-    if ((__i + 1 < __n)); then
-      __nxt="${__s:__i+1:1}"
-    else
-      __nxt=""
-    fi
+    __nxt="${__s:__i+1:1}"
     if [[ -n "$__q" ]]; then
       if [[ "$__q" == "'" ]]; then
         if [[ "$__c" == "'" ]]; then
@@ -251,13 +246,10 @@ rdt_ps_walk() {
         if ((__in == 0)) && { [[ -z "$__nxt" ]] || [[ "$__nxt" == [[:space:]] ]] || [[ "$__nxt" == "'" ]] || [[ "$__nxt" == '"' ]]; }; then
           rdt_ps_flush_word
           __words+=("&")
-        elif [[ "$__nxt" == '&' ]]; then
-          rdt_ps_end_stmt
-          rdt_ps_piped=0
-          __i=$((__i + 1))
         else
           rdt_ps_end_stmt
           rdt_ps_piped=0
+          [[ "$__nxt" == '&' ]] && __i=$((__i + 1))
         fi
         ;;
       ';')
@@ -279,8 +271,4 @@ rdt_ps_walk() {
     rdt_ps_close
     rdt_ps_end_stmt
   done
-}
-
-rdt_ps_run() {
-  rdt_ps_walk "$COMMAND"
 }

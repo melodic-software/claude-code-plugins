@@ -1,0 +1,11 @@
+{
+  "name": "fable-medium",
+  "model": "fable",
+  "effort": "medium",
+  "setting_sources": "project",
+  "strict_mcp_config": true,
+  "settings": {},
+  "append_system_prompt_file": null,
+  "agents_md_append": null,
+  "env": {}
+}

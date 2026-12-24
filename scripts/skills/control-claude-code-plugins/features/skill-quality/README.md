@@ -9,7 +9,8 @@ The skills of `plugins/skill-quality`. Each one is driven with `<plugin-dir>` se
 
 ## Sub-features
 
-- [skill-quality/check](check/README.md)
+- skill-quality | features/skill-quality/README.md | entry points: 4 | sources: plugins/skill-quality/skills/*/SKILL.md
+- skill-quality/check | features/skill-quality/check/README.md | entry points: 4 | sources: plugins/skill-quality/skills/check/SKILL.md
 
 ## Entry points
 
@@ -29,4 +30,4 @@ Drive the skill as the driving tool's `skills/invoke` feature, with `<plugin>` s
 
 ## Gotchas
 
-- A skill marked `No slash command.` runs only from its plain-words entry point; one marked `No plain-words entry.` runs only from its slash command.
+none

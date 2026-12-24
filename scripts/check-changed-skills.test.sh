@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,7 +56,49 @@ stage_checker() {
   cp "$SELF_DIR/../plugins/skill-quality/scripts/check-skill.sh" \
     "$SELF_DIR/../plugins/skill-quality/scripts/skill-frontmatter.sh" \
     "$1/plugins/skill-quality/scripts/"
+  cp -R "$SELF_DIR/../plugins/skill-quality/scripts/awk" "$1/plugins/skill-quality/scripts/"
   chmod +x "$1/plugins/skill-quality/scripts/"*.sh
+}
+
+run_real() (
+  cd "$1" && CHECK_SKILL_BIN="$1/plugins/skill-quality/scripts/check-skill.sh" \
+    bash scripts/check-changed-skills.sh "$2"
+)
+
+write_real_skill() {
+  mkdir -p "$1/plugins/p1/skills/$2"
+  cat >"$1/plugins/p1/skills/$2/SKILL.md" <<EOF
+---
+description: "$3 Use when: 'testing the evals ratchet'."
+disable-model-invocation: false
+---
+
+## Purpose
+
+Fixture for the evals-presence ratchet.
+
+## Gotchas
+
+None known.
+EOF
+}
+
+write_evals() {
+  mkdir -p "$1/plugins/p1/skills/$2/evals"
+  cat >"$1/plugins/p1/skills/$2/evals/evals.json" <<EOF
+{
+  "skill_name": "$2",
+  "evals": [
+    {
+      "id": "1",
+      "name": "happy-path",
+      "prompt": "run $2",
+      "expected_output": "Runs the $2 skill.",
+      "expectations": ["Output routes to the $2 skill"]
+    }
+  ]
+}
+EOF
 }
 
 mk_repo r
@@ -73,7 +115,6 @@ if out="$(run "$r" "$b" 2>&1)"; then
 else
   fail "no changed skills should pass, got: $out"
 fi
-rm -rf "$r"
 
 fixture_tree::build r --sut "$SCRIPT" --sut "$SELF_DIR/check-view-medium-lists.mjs" --git
 mkdir -p "$r/lib" "$r/plugins/p1/skills/view"
@@ -97,7 +138,6 @@ if ((rc == 1)) && grep -qF "plugins/p1/skills/view/context.md:1: \`terminal\`, \
 else
   fail "a view producer listing media should exit 1 with no changed skill (rc=$rc): $out"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 alpha
@@ -113,7 +153,6 @@ if out="$(run "$r" "$b" 2>&1)"; then
 else
   fail "passing skill should pass, got: $out"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 broken
@@ -125,7 +164,6 @@ if run "$r" "$b" >/dev/null 2>&1; then
 else
   ok "failing skill checker fails the gate"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 leftover
@@ -153,7 +191,6 @@ if [[ $rc -eq 1 ]] && grep -q "3 skill(s) checked, 1 failed" <<<"$out" &&
 else
   fail "a failed skill should exit 1 beside one that left tests (rc=$rc): $out"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 alpha
@@ -168,7 +205,6 @@ if [[ "$n" == "1" ]]; then
 else
   fail "expected alpha checked exactly once, got $n"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p2 beta
@@ -181,7 +217,6 @@ if grep -q "args=--require-evals beta root=$r/plugins/p2/skills base=$b" "$r/che
 else
   fail "env passthrough wrong, got: $(cat "$r/checklog" 2>/dev/null)"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 alpha
@@ -198,7 +233,6 @@ if out="$(run "$r" "$b" 2>&1)"; then
 else
   fail "deleting a skill should not fail the gate, got: $out"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 alpha
@@ -224,7 +258,6 @@ if out="$(run "$r" "$tip" 2>&1)"; then
 else
   fail "a skill only the base changed must not fail a stale branch, got: $out"
 fi
-rm -rf "$r"
 
 mk_repo r
 printf 'base\n' >"$r/README.md"
@@ -240,7 +273,6 @@ if grep -q "Warning: no merge base for $b and HEAD" <<<"$out" &&
 else
   fail "no merge base should warn and pass the ref through, got: $out log: $(cat "$r/checklog" 2>/dev/null)"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 alpha
@@ -252,7 +284,6 @@ if [[ "$rc" -eq 2 ]]; then
 else
   fail "invalid base ref should exit 2, got $rc"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 alpha
@@ -267,7 +298,6 @@ if [[ "$rc" -eq 2 ]]; then
 else
   fail "missing checker should exit 2, got $rc"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 alpha
@@ -280,7 +310,6 @@ if grep -q 'args=--require-evals alpha ' "$r/checklog" 2>/dev/null; then
 else
   fail "SKILL.md change should forward --require-evals, got: $(cat "$r/checklog" 2>/dev/null)"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 alpha
@@ -296,106 +325,44 @@ if grep -q 'args=alpha ' "$r/checklog" 2>/dev/null &&
 else
   fail "context-only change should not forward --require-evals, got: $(cat "$r/checklog" 2>/dev/null) out=$out"
 fi
-rm -rf "$r"
 
 mk_repo r
 stage_checker "$r"
 printf 'base\n' >"$r/README.md"
 commit_all "$r" base >/dev/null
 b="$(base_sha "$r")"
-mkdir -p "$r/plugins/p1/skills/newbie"
-cat >"$r/plugins/p1/skills/newbie/SKILL.md" <<'EOF'
----
-description: "A new skill. Use when: 'testing the evals ratchet'."
-disable-model-invocation: false
----
-
-## Purpose
-
-Fixture for the evals-presence ratchet.
-
-## Gotchas
-
-None known.
-EOF
+write_real_skill "$r" newbie "A new skill."
 git -C "$r" add plugins/p1/skills/newbie/SKILL.md
-if (cd "$r" && CHECK_SKILL_BIN="$r/plugins/skill-quality/scripts/check-skill.sh" \
-  bash scripts/check-changed-skills.sh "$b") >/dev/null 2>&1; then
+if run_real "$r" "$b" >/dev/null 2>&1; then
   fail "new skill without evals should fail the changed-skill gate"
 else
   ok "new skill without evals fails the changed-skill gate"
 fi
-rm -rf "$r"
 
 mk_repo r
 stage_checker "$r"
-mkdir -p "$r/plugins/p1/skills/legacy"
-cat >"$r/plugins/p1/skills/legacy/SKILL.md" <<'EOF'
----
-description: "A legacy skill. Use when: 'testing the evals ratchet'."
-disable-model-invocation: false
----
-
-## Purpose
-
-Fixture for the evals-presence ratchet.
-
-## Gotchas
-
-None known.
-EOF
+write_real_skill "$r" legacy "A legacy skill."
 commit_all "$r" base >/dev/null
 b="$(base_sha "$r")"
 printf '\n## Notes\n\nTouched for the ratchet test.\n' >>"$r/plugins/p1/skills/legacy/SKILL.md"
-if (cd "$r" && CHECK_SKILL_BIN="$r/plugins/skill-quality/scripts/check-skill.sh" \
-  bash scripts/check-changed-skills.sh "$b") >/dev/null 2>&1; then
+if run_real "$r" "$b" >/dev/null 2>&1; then
   fail "touched legacy skill without evals should fail the changed-skill gate"
 else
   ok "touched legacy skill without evals fails the changed-skill gate"
 fi
-rm -rf "$r"
 
 mk_repo r
 stage_checker "$r"
-mkdir -p "$r/plugins/p1/skills/legacy/evals"
-cat >"$r/plugins/p1/skills/legacy/SKILL.md" <<'EOF'
----
-description: "A legacy skill. Use when: 'testing the evals ratchet'."
-disable-model-invocation: false
----
-
-## Purpose
-
-Fixture for the evals-presence ratchet.
-
-## Gotchas
-
-None known.
-EOF
-cat >"$r/plugins/p1/skills/legacy/evals/evals.json" <<'EOF'
-{
-  "skill_name": "legacy",
-  "evals": [
-    {
-      "id": "1",
-      "name": "happy-path",
-      "prompt": "run legacy",
-      "expected_output": "Runs the legacy skill.",
-      "expectations": ["Output routes to the legacy skill"]
-    }
-  ]
-}
-EOF
+write_real_skill "$r" legacy "A legacy skill."
+write_evals "$r" legacy
 commit_all "$r" base >/dev/null
 b="$(base_sha "$r")"
 printf '\n## Notes\n\nTouched for the ratchet test.\n' >>"$r/plugins/p1/skills/legacy/SKILL.md"
-if (cd "$r" && CHECK_SKILL_BIN="$r/plugins/skill-quality/scripts/check-skill.sh" \
-  bash scripts/check-changed-skills.sh "$b") >/dev/null 2>&1; then
+if run_real "$r" "$b" >/dev/null 2>&1; then
   ok "touched legacy skill with evals passes the changed-skill gate"
 else
   fail "touched legacy skill with evals should pass the changed-skill gate"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 skipme
@@ -410,7 +377,6 @@ if grep -q "args=skipme " "$r/checklog" 2>/dev/null &&
 else
   fail "exempted skill should not receive --require-evals, got: $(cat "$r/checklog" 2>/dev/null)"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 skipme
@@ -432,7 +398,6 @@ if [[ "$out" == *"STALE BASELINE: "*"'plugins/p1/skills/skipme' names a skill th
 else
   fail "expected the shared STALE BASELINE diagnostic, got: $out"
 fi
-rm -rf "$r"
 
 mk_repo r
 add_skill "$r" p1 skipme
@@ -446,43 +411,22 @@ if ! grep -q "args=--require-evals skipme" "$r/checklog" 2>/dev/null; then
 else
   fail "unterminated final exemption row was dropped: $(cat "$r/checklog" 2>/dev/null)"
 fi
-rm -rf "$r"
 
-mk_over_cap_repo() {
-  local repo desc
-  mk_repo "$1" || return 1
-  repo="${!1}"
-  stage_checker "$repo"
-  desc="$(printf 'd%.0s' $(seq 1 1025))"
-  mkdir -p "$repo/plugins/p1/skills/wordy/evals"
-  {
-    printf -- '---\n'
-    printf 'description: "%s"\n' "$desc"
-    printf 'disable-model-invocation: false\n'
-    printf -- '---\n\n## Purpose\n\nFixture: 1025-codepoint description, one over the spec field maximum.\n\n## Gotchas\n\nNone known.\n'
-  } >"$repo/plugins/p1/skills/wordy/SKILL.md"
-  cat >"$repo/plugins/p1/skills/wordy/evals/evals.json" <<'EOF'
+mk_repo r
+stage_checker "$r"
+desc="$(printf 'd%.0s' $(seq 1 1025))"
+mkdir -p "$r/plugins/p1/skills/wordy"
 {
-  "skill_name": "wordy",
-  "evals": [
-    {
-      "id": "1",
-      "name": "happy-path",
-      "prompt": "run wordy",
-      "expected_output": "Runs the wordy skill.",
-      "expectations": ["Output routes to the wordy skill"]
-    }
-  ]
-}
-EOF
-}
-
-mk_over_cap_repo r
+  printf -- '---\n'
+  printf 'description: "%s"\n' "$desc"
+  printf 'disable-model-invocation: false\n'
+  printf -- '---\n\n## Purpose\n\nFixture: 1025-codepoint description, one over the spec field maximum.\n\n## Gotchas\n\nNone known.\n'
+} >"$r/plugins/p1/skills/wordy/SKILL.md"
+write_evals "$r" wordy
 commit_all "$r" base >/dev/null
 b="$(base_sha "$r")"
 printf '\n## Notes\n\nTouched.\n' >>"$r/plugins/p1/skills/wordy/SKILL.md"
-if out="$( (cd "$r" && CHECK_SKILL_BIN="$r/plugins/skill-quality/scripts/check-skill.sh" \
-  bash scripts/check-changed-skills.sh "$b") 2>&1)"; then
+if out="$(run_real "$r" "$b" 2>&1)"; then
   fail "an over-cap description should fail the changed-skill gate, got: $out"
 else
   if grep -q 'description alone is 1025 codepoints' <<<"$out"; then
@@ -491,9 +435,7 @@ else
     fail "gate failed but not on the field cap: $out"
   fi
 fi
-rm -rf "$r"
 
-# shellcheck disable=SC2016  # the stub expands these when it runs
 LANE_STUB='#!/usr/bin/env bash
 printf "self=%s args=%s skip=%s md=%s st=%s base=%s\n" "$0" "$*" "${CHECK_SKILL_SKIP_SCRIPT_TESTS-}" \
   "${CHECK_SKILL_SKIP_MARKDOWNLINT-}" "${CHECK_SKILL_SETTINGS_TOKEN_BASELINE-}" "$CHECK_SKILL_BASE_REF" >>"$CHECK_LOG"
@@ -543,7 +485,6 @@ if [[ ! -e "$d/decoy-ran" ]]; then
 else
   fail "the data tree's checker ran"
 fi
-rm -rf "$t" "$d"
 
 mk_lane_pair t d
 b="$(base_sha "$d")"
@@ -566,7 +507,6 @@ if [[ "$rc" == 2 && -z "$(ls -A "$own_tmp")" ]]; then
 else
   fail "a failed untracked listing: rc=$rc, left: $(ls -A "$own_tmp")"
 fi
-rm -rf "$t" "$d" "$TMP_ROOT/bin-git"
 
 mk_lane_pair t d
 git_test_config "$d" branch -q -m lanework
@@ -589,7 +529,6 @@ if ((rc == 0)) && grep -q "diffing against HEAD" <<<"$out" &&
 else
   fail "expected the HEAD fallback, rc=$rc, got: $out / $(cat "$s/checklog" 2>/dev/null)"
 fi
-rm -rf "$t" "$d" "$s"
 
 mk_lane_pair t d
 if out="$(run_lane "$t" "$d" --merge-base HEAD 2>&1)"; then
@@ -599,7 +538,6 @@ elif [[ $? -eq 2 ]] && grep -q "usage:" <<<"$out"; then
 else
   fail "expected exit 2 with usage, got: $out"
 fi
-rm -rf "$t" "$d"
 
 mk_repo r
 add_skill "$r" p1 alpha
@@ -615,7 +553,6 @@ if out="$( (cd "$r" && CHECK_DATA_ROOT=/nonexistent CHECK_SKILL_BIN="$lane_stub"
 else
   fail "positional form changed, got: $out / $(cat "$r/checklog" 2>/dev/null)"
 fi
-rm -rf "$r" "$lane_stub"
 
 mk_lane_pair t d
 stage_checker "$t"
@@ -630,7 +567,6 @@ elif grep -q 'skill ships no evals/evals.json' <<<"$out" && [[ ! -e "$d/decoy-ra
 else
   fail "lane form failed, but not on the missing evals: $out"
 fi
-rm -rf "$t" "$d"
 
 add_evil() {
   mkdir -p "$1/plugins/p1/skills/alpha/scripts" "$1/node_modules/.bin"
@@ -650,7 +586,6 @@ if [[ ! -e "$d/test-ran" && ! -e "$d/lint-ran" && ! -e "$d/decoy-ran" ]] && grep
 else
   fail "the lane form ran checkout code: $(ls "$d"), got: $out"
 fi
-rm -rf "$t" "$d"
 
 mk_repo r
 stage_checker "$r"
@@ -659,14 +594,11 @@ add_evil "$r"
 commit_all "$r" base >/dev/null
 b="$(base_sha "$r")"
 add_skill "$r" p1 alpha SKILL.md
-(cd "$r" && env -u CHECK_SKILL_SKIP_SCRIPT_TESTS CHECK_SKILL_BIN="$r/plugins/skill-quality/scripts/check-skill.sh" \
-  bash scripts/check-changed-skills.sh "$b") >/dev/null 2>&1
+(unset CHECK_SKILL_SKIP_SCRIPT_TESTS && run_real "$r" "$b") >/dev/null 2>&1
 if [[ -e "$r/test-ran" ]]; then
   ok "control: the positional form runs the changed skill's test script"
 else
   fail "control: the positional form should run the skill's test script"
 fi
-rm -rf "$r"
 
-rm -f "$STUB"
 test_harness::report

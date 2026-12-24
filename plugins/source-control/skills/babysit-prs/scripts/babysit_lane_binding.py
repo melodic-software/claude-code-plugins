@@ -1,31 +1,3 @@
-"""Whether a github-actions[bot] comment footed `claude-lane: <lane>` is that
-review lane's own: the Python side of lib/lane-binding.mjs, whose header is
-the contract.
-
-Any workflow's job token posts as github-actions[bot], so the footer alone
-proves nothing. The lane writes a binding line above the footer,
-`<!-- claude-lane-run id=<run> sha=<head> -->`, and its status job uploads
-an artifact, `claude-lane-comments-<lane>-<attempt>`, whose comments.jsonl
-lists each comment it posted: lane, pull request, head, kind
-(review_comment, issue_comment or review), id and the sha256 of the body as
-GitHub stored it. A comment counts only when the run its binding names is
-the lane's caller workflow, ran on the head the binding names, and one of
-that run's records lists the
-comment's kind, id and body digest for the same lane, pull request and head.
-Every attempt's record counts, so a re-run's comments stay bound. A record
-covers its attempt only when it holds the `{"complete":true}` line the lane
-writes once its publish and hold steps did not fail.
-
-A comment without a binding counts while LEGACY_CUTOFF is None, then only
-when posted at or before it and never edited. A comment no live record
-lists, of a finished run one of whose attempts left no live record of the
-lane (expired, or a job lost before its upload step), is proved by time
-instead: posted between the run's creation and its last update, and never
-edited. A comment no record lists yet, of a run still going, raises, so the
-caller reads again later. Reads that fail raise, so a caller fails closed
-rather than dropping a comment it could not check.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -33,6 +5,7 @@ import io
 import json
 import re
 import zipfile
+import zlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -64,7 +37,6 @@ def _non_blank(lines: list[str]) -> list[int]:
 
 
 def lane_footer(body: Any) -> str | None:
-    """The lane a body's last non-blank line names as its footer, or None."""
     lines = _lines(body)
     at = _non_blank(lines)
     if not at:
@@ -74,8 +46,6 @@ def lane_footer(body: Any) -> str | None:
 
 
 def binding_of(body: Any) -> tuple[str, str] | None:
-    """(run id, head sha) from the binding on the last non-blank line above a
-    footed body's footer, or None."""
     lines = _lines(body)
     at = _non_blank(lines)
     if len(at) < 2 or not FOOTER.fullmatch(lines[at[-1]].strip()):
@@ -85,8 +55,6 @@ def binding_of(body: Any) -> tuple[str, str] | None:
 
 
 def without_binding(body: Any) -> str:
-    """The body without its binding line, the shape every reader parsed
-    before the lanes wrote one."""
     text = _text(body)
     if binding_of(text) is None:
         return text
@@ -111,9 +79,6 @@ def _time(value: Any) -> datetime | None:
 
 
 def was_edited(comment: Mapping[str, Any]) -> bool:
-    """Whether a comment was edited after it was posted: GraphQL's
-    lastEditedAt when the view has the key, else REST updated_at past
-    created_at by more than EDIT_SLACK_SECONDS."""
     if "lastEditedAt" in comment:
         return comment["lastEditedAt"] is not None
     created, updated = _time(comment.get("createdAt")), _time(comment.get("updatedAt"))
@@ -125,7 +90,6 @@ def was_edited(comment: Mapping[str, Any]) -> bool:
 def legacy_counts(
     comment: Mapping[str, Any], cutoff: str | None = LEGACY_CUTOFF
 ) -> bool:
-    """Whether a comment with no binding still counts."""
     if cutoff is None:
         return True
     created, limit = _time(comment.get("createdAt")), _time(cutoff)
@@ -138,8 +102,6 @@ def legacy_counts(
 
 
 def zip_entry(data: bytes, name: str) -> bytes | None:
-    """One file's bytes from a zip archive, or None when the archive does not
-    hold it. A malformed archive raises ValueError."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             try:
@@ -153,13 +115,17 @@ def zip_entry(data: bytes, name: str) -> bytes | None:
             if len(data) > MAX_RECORD_BYTES:
                 raise ValueError(f"{name} is over {MAX_RECORD_BYTES} bytes")
             return data
-    except (zipfile.BadZipFile, NotImplementedError, OSError, EOFError) as exc:
+    except (
+        zipfile.BadZipFile,
+        zlib.error,
+        NotImplementedError,
+        OSError,
+        EOFError,
+    ) as exc:
         raise ValueError(f"zip archive unread: {exc}") from exc
 
 
 def record_entries(text: Any) -> list[dict[str, Any]]:
-    """The entries of one record's comments.jsonl; a line that is not an
-    object is skipped."""
     entries = []
     for line in _text(text).split("\n"):
         try:
@@ -188,8 +154,6 @@ def _int(value: Any) -> int | None:
 
 
 def issue_comment_view(comment: Mapping[str, Any]) -> dict[str, Any]:
-    """A REST issue comment as the checker reads it; lastEditedAt comes from
-    the `edit` record the caller attaches, when it has one."""
     view = {
         "kind": "issue_comment",
         "id": comment.get("id"),
@@ -204,7 +168,6 @@ def issue_comment_view(comment: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def review_comment_view(comment: Mapping[str, Any]) -> dict[str, Any]:
-    """A GraphQL review-thread comment as the checker reads it."""
     view = {
         "kind": "review_comment",
         "id": comment.get("databaseId"),
@@ -325,17 +288,6 @@ def lane_checker(
     workflows: Mapping[str, str],
     cutoff: str | None = LEGACY_CUTOFF,
 ) -> Check:
-    """A checker for one pull request's lane comments. `api.get_pull(pr)` reads
-    /pulls/<pr>, `api.get_run(id)` reads /actions/runs/<id>, `api.list_artifacts(id)` that run's artifacts (every
-    page), `api.download(artifact id)` an artifact's zip bytes; `workflows` maps
-    each lane to its caller workflow path. Each run is read once, a failed
-    read included. `check(view)`, a view from `issue_comment_view` or
-    `review_comment_view`, is True when the comment is its footer lane's
-    own; a comment with no lane footer is not a lane comment. A run counts
-    only when it ran on the pull request's own head branch: a pull_request
-    run takes its workflow from the head, so a run of another branch could
-    have written any record. The pull request is read once, and only for a
-    comment that carries a binding."""
     runs: dict[str, tuple[Any, BaseException | None]] = {}
     pulls: list[Mapping[str, Any]] = []
     number = _int(pr)

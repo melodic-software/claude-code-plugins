@@ -52,7 +52,6 @@ def operands(tokens: list[str], value_flags: tuple[str, ...] = ()) -> list[str]:
 
 
 def bash_effect(command: str) -> tuple[str, str, list[str]] | None:
-    """Classify a simple Bash command as (kind, program, paths), else None."""
     if SHELL_OPERATORS.search(command):
         return None
     try:
@@ -104,7 +103,6 @@ def _tool_use_events(
 
 
 def collect(path: str) -> tuple[list[tuple[int, str, str, str]], dict[int, str], int]:
-    """Return (events, text per turn, turn count); an event is (turn, kind, tool, path)."""
     turn_of: dict[str, int] = {}
     text_of: dict[int, str] = {}
     events: list[tuple[int, str, str, str]] = []

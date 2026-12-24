@@ -1,10 +1,10 @@
 import { shrinkShot } from "./crypto.js";
-import { LATER_ASK, MAX_REPORT_IMAGES, MAX_ROUND, PARK_ASK, REP_WORD, ctxLines, sync } from "./dom-utils.js";
+import { LATER_ASK, MAX_REPORT_IMAGES, MAX_ROUND, PARK_ASK, REP_WORD, ctxLines, plural, setKids, sync } from "./dom-utils.js";
 
 export function initProposalsReports(ctx) {
   const {
-    Core, E, ui, on, btn, ibtn, lbtn, zoomTag, Kit, panel, showMore, guarded, flash, fail,
-    curRound, disp, isMe, whoLine, since, clampBox, fillClamp, attRowEl, fillAtts,
+    Core, E, ui, on, btn, ibtn, lbtn, zoomTag, Kit, dialogEl, panel, showMore, guarded, flash, fail,
+    curRound, closedToMe, disp, isMe, whoLine, since, clampBox, fillClamp, attRowEl, fillAtts,
     paintSlot, attWaits, attExtra, menuShow,
   } = ctx;
 
@@ -24,7 +24,7 @@ export function initProposalsReports(ctx) {
     k.restore.hidden = i.status === "new";
   }
 
-  const proposePop = E("form", "vf-pop vf-proposepop"); proposePop.setAttribute("role", "dialog"); proposePop.setAttribute("aria-label", "Propose a question"); proposePop.hidden = true;
+  const proposePop = dialogEl("vf-pop vf-proposepop", { tag: "form", label: "Propose a question" });
   const propTa = E("textarea", "vf-ta"); propTa.rows = 3; propTa.maxLength = 2000; propTa.id = "vf-prop-ta";
   const propLabel = E("label", "vf-asklabel", "What should the group be asked?"); propLabel.htmlFor = propTa.id;
   const propRowB = E("div", "vf-crow");
@@ -54,17 +54,18 @@ export function initProposalsReports(ctx) {
     const n = propAllIds.length;
     if (n > nextRoom()) { propAllIds = []; ctx.fn.render(); return null; }
     return n && {
-      title: `Approve all ${n} proposal${n === 1 ? "" : "s"}?`, ok: `Approve ${n}`,
+      title: `Approve all ${plural(n, "proposal")}?`, ok: `Approve ${n}`,
       body: "Each becomes a question in the next round, as Make it a question does, and its author hears so. Claude does not place them.", danger: false,
     };
   }, () => {
     if (!propAllIds.length) return;
     propAll.disabled = true;
-    Core.approveProposals(propAllIds).then(r => flash(`Added ${r.questions.length} question${r.questions.length === 1 ? "" : "s"} to round ${r.round}.`)).catch(fail).finally(() => { propAll.disabled = false; });
+    Core.approveProposals(propAllIds).then(r => flash(`Added ${plural(r.questions.length, "question")} to round ${r.round}.`)).catch(fail).finally(() => { propAll.disabled = false; });
   });
-  for (const [b, f] of [[propNewBtn, "new"], [propNotBtn, "notplaced"], [propParkBtn, "parked"]]) b.onclick = () => { ui.propFilter = f; ctx.fn.render(); };
+  const PROP_TABS = [[propNewBtn, "new"], [propNotBtn, "notplaced"], [propParkBtn, "parked"]];
+  for (const [b, f] of PROP_TABS) b.onclick = () => { ui.propFilter = f; ctx.fn.render(); };
 
-  const tiePop = E("div", "vf-pop vf-tiepop"); tiePop.setAttribute("role", "dialog"); tiePop.setAttribute("aria-label", "Pick the answer to lock"); tiePop.hidden = true;
+  const tiePop = dialogEl("vf-pop vf-tiepop", { label: "Pick the answer to lock" });
   const tieList = E("ul", "vf-tielist"); tieList.setAttribute("role", "list");
   tiePop.append(E("h2", "vf-pop-title", "Tied on votes"), E("p", "vf-pop-note", "Pick the one to lock. Claude's recommendation is listed first."), tieList);
 
@@ -92,7 +93,7 @@ export function initProposalsReports(ctx) {
       .catch(fail).finally(() => { propSend.disabled = false; });
   };
 
-  const reportPop = E("form", "vf-pop vf-reportpop"); reportPop.setAttribute("role", "dialog"); reportPop.setAttribute("aria-label", "Report a problem"); reportPop.hidden = true;
+  const reportPop = dialogEl("vf-pop vf-reportpop", { tag: "form", label: "Report a problem" });
   const repTa = E("textarea", "vf-ta"); repTa.rows = 3; repTa.maxLength = 2000; repTa.id = "vf-rep-ta"; repTa.required = true;
   const repLabel = E("label", "vf-asklabel", "What went wrong?"); repLabel.htmlFor = repTa.id;
   const repK = Kit.composer(repTa, { send: () => reportPop.requestSubmit() }), repCount = repK.count;
@@ -105,7 +106,7 @@ export function initProposalsReports(ctx) {
     E("p", "vf-pop-note", "Take a screenshot first, then add or paste it here. Only the host and Claude see your report."),
     E("h3", "vf-pop-sub", "Sent with this report"), repSent, repErr, repRow);
 
-  const myRepPop = E("div", "vf-pop vf-reportpop vf-myreps"); myRepPop.setAttribute("role", "dialog"); myRepPop.setAttribute("aria-label", "Your reports"); myRepPop.hidden = true;
+  const myRepPop = dialogEl("vf-pop vf-reportpop vf-myreps", { label: "Your reports" });
   const myRepList = E("ul", "vf-plist vf-myrep-list"); myRepList.setAttribute("role", "list");
   myRepPop.append(E("h2", "vf-pop-title", "Your reports"), E("p", "vf-pop-note", "Only you and the host see these."), myRepList);
 
@@ -242,18 +243,15 @@ export function initProposalsReports(ctx) {
 
   function renderProposals(S, { me, mod, owner, cur, preparing, nextN }) {
     const { propRow, myProp, proposeBtn, railFoot } = ctx.dom;
-    const props = S.ideas.filter(i => i.status === "new").sort((a, b) => b.ts - a.ts);
-    const notPlaced = S.ideas.filter(i => i.status === "notplaced").sort((a, b) => b.ts - a.ts);
-    const parked = S.ideas.filter(i => i.status === "parked").sort((a, b) => b.ts - a.ts);
+    const withStatus = s => S.ideas.filter(i => i.status === s).sort((a, b) => b.ts - a.ts);
+    const props = withStatus("new"), notPlaced = withStatus("notplaced"), parked = withStatus("parked");
     propRow.hidden = !mod;
     propRow._count.textContent = String(props.length);
     propRow.classList.toggle("vf-has", props.length > 0);
     propRow.setAttribute("aria-label", `Proposed questions, ${props.length} waiting`);
     if (!mod && ui.pop === PP.pop) ctx.fn.closePop();
     propNewBtn.textContent = `New ${props.length}`; propNotBtn.textContent = `Not placed ${notPlaced.length}`; propParkBtn.textContent = `Parked ${parked.length}`;
-    propNewBtn.setAttribute("aria-pressed", String(ui.propFilter === "new"));
-    propNotBtn.setAttribute("aria-pressed", String(ui.propFilter === "notplaced"));
-    propParkBtn.setAttribute("aria-pressed", String(ui.propFilter === "parked"));
+    for (const [b, f] of PROP_TABS) b.setAttribute("aria-pressed", String(ui.propFilter === f));
     propAllRow.hidden = !me.isOwner || ui.propFilter !== "new" || !props.length;
     propAll.textContent = `Approve all ${props.length}`;
     const room = nextRoom();
@@ -281,7 +279,7 @@ export function initProposalsReports(ctx) {
       fillClamp(k.t, "p:" + i.id, i.text, `Proposal from ${disp(i.name)}`, "");
       fillAtts(k.att, i.att, `Proposal from ${disp(i.name)}`);
       k.why.textContent = i.reason ? `Claude: ${i.reason}` : ""; k.why.hidden = !i.reason;
-      const w = whoLine(i.cid, i.name, i.ts); if (i.via) w[1].textContent += ", from chat"; k.from.replaceChildren(...w);
+      const w = whoLine(i.cid, i.name, i.ts); if (i.via) w[1].textContent += ", from chat"; setKids(k.from, w);
       paintPropActs(k, i);
       li.classList.toggle("vf-pitem-parked", i.status === "parked");
     });
@@ -302,12 +300,12 @@ export function initProposalsReports(ctx) {
       li.lastChild.textContent = PSTAT[i.status] ? `${PSTAT[i.status]}${asQ}${i.reason ? `: ${i.reason}` : ""}` : i.status;
       li.dataset.stat = i.status;
     });
-    proposeBtn.hidden = (!!S.ended && !me.isOwner) || !!S.youRemoved;
+    proposeBtn.hidden = closedToMe();
     if (proposeBtn.hidden && ui.pop === proposePop) ctx.fn.closePop();
     railFoot.hidden = propRow.hidden && myProp.hidden && proposeBtn.hidden;
   }
 
-  Object.assign(ctx, { PP, proposalActs, paintPropActs, openPropose, openReport, renderMyReps, renderProposals });
+  ctx.PP = PP;
   Object.assign(ctx.dom, { proposePop, propTa, propRowB, tiePop, tieList, reportPop, myRepPop });
   Object.assign(ctx.fn, { openPropose, openReport, proposalActs, paintPropActs, renderMyReps, renderProposals });
 }

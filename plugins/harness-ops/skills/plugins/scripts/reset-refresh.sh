@@ -184,7 +184,6 @@ cd "$RUN_DIR" || exit 2
 PARTS="marketplaces installs enabled"
 [[ "$MODE" == "clean" ]] && PARTS="$PARTS projects"
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 snapshot() {
   local tag="$1"
   jqr -S '[to_entries[] | {name: .key, source: .value.source, autoUpdate: .value.autoUpdate}]
@@ -344,7 +343,6 @@ for id in ${IDS[@]+"${IDS[@]}"}; do
   install_user "$id"
 done
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 for id in ${IDS[@]+"${IDS[@]}"}; do
   was=$(jqr -r --arg id "$id" 'if has($id) then .[$id] | tostring else "" end' "$RUN_DIR/before.enabled.json")
   now=""

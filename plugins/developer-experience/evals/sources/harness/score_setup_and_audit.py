@@ -1,5 +1,3 @@
-"""Deterministic rubric scorers for setup, sentinel, audit, and quiet scenarios."""
-
 from __future__ import annotations
 
 import difflib
@@ -336,7 +334,6 @@ def score_setup_baseline(
 def score_setup_plugin(
     out: Path, meta: Mapping[str, Any], h: ScorerHelpers
 ) -> list[dict[str, Any]]:
-    """T1 and T3 in A2: compared C items plus the plugin-arm P items."""
     results = score_setup_baseline(out, meta, h)
     ws = h.workspace(meta)
     tree = str(meta["scaffold_tree"])

@@ -1,5 +1,3 @@
-"""CLI handler for the ``scan`` subcommand and its root-children lane."""
-
 from __future__ import annotations
 
 import argparse
@@ -17,7 +15,7 @@ from hygiene_lib.constants import (
     PROTECTED_TARGET_HINT,
     HygieneError,
 )
-from hygiene_lib.platform_fs import has_linkish_component
+from hygiene_lib.platform_fs import resolve_audit_target
 from hygiene_lib.policy_rules import load_in_flight_refs, load_policy
 from hygiene_lib.protection import has_protected_path_component
 from hygiene_lib.rollup import scan_complete_payload, scan_stdout_payload
@@ -101,6 +99,13 @@ class _RootChildrenScanContext:
     advisory: dict[str, Any] | None
     output_path: Path
     in_flight_refs: list[dict[str, str]]
+
+
+def _emit_blocked(error: str, **extra: Any) -> int:
+    return emit(
+        {"status": "invalid-or-blocked", "error": error, **extra},
+        _EXIT_INVALID_OR_BLOCKED,
+    )
 
 
 def load_cli_policy(args: argparse.Namespace) -> dict[str, Any]:
@@ -238,19 +243,11 @@ def _handle_root_children_scan(
             in_flight_refs=ctx.in_flight_refs,
         )
     except HygieneError as exc:
-        return emit(
-            {
-                "status": "invalid-or-blocked",
-                "error": str(exc),
-                "os_autoclean": ctx.advisory,
-            },
-            _EXIT_INVALID_OR_BLOCKED,
-        )
+        return _emit_blocked(str(exc), os_autoclean=ctx.advisory)
     snapshot["root_children_skipped"] = skipped
     annotate_investigated_catalog(snapshot)
     write_json(ctx.output_path, snapshot)
     skipped_counts = root_children_skipped_reason_counts(skipped)
-    home_note = withheld_home_container_note(skipped)
     payload = scan_stdout_payload(
         scan_complete_payload(
             ctx.target,
@@ -258,7 +255,7 @@ def _handle_root_children_scan(
             snapshot,
             ctx.policy,
             ctx.advisory,
-            _ROOT_CHILDREN_SCAN_NOTE_PREFIX + home_note,
+            _ROOT_CHILDREN_SCAN_NOTE_PREFIX,
             {
                 "root_children_mode": True,
                 "root_children_selected": resolved_children,
@@ -267,20 +264,14 @@ def _handle_root_children_scan(
         ),
         args.quiet,
     )
-    if home_note and home_note.strip() not in payload["note"]:
-        payload["note"] = str(payload["note"]) + home_note
+    payload["note"] += withheld_home_container_note(skipped)
     return emit(payload)
 
 
 def _validate_scan_target(
     args: argparse.Namespace,
 ) -> tuple[Path, set[Path], int | None]:
-    target_input = Path(args.target).expanduser().absolute()
-    if not target_input.is_dir() or has_linkish_component(target_input):
-        raise HygieneError(
-            "target must be an existing directory with no link or reparse-point component"
-        )
-    target = target_input.resolve(strict=True)
+    target = resolve_audit_target(args.target)
     known_mounts, mount_error = engine.linux_mount_points()
     mounted, target_mount_error = engine.mount_state(target, known_mounts)
     if mount_error or target_mount_error:
@@ -302,13 +293,9 @@ def _validate_scan_target(
         return (
             target,
             known_mounts,
-            emit(
-                {
-                    "status": "invalid-or-blocked",
-                    "error": "mount points are not valid audit targets",
-                    "hint": MOUNT_POINT_TARGET_HINT,
-                },
-                _EXIT_INVALID_OR_BLOCKED,
+            _emit_blocked(
+                "mount points are not valid audit targets",
+                hint=MOUNT_POINT_TARGET_HINT,
             ),
         )
     if mount_point_target and selected_root_children:
@@ -325,13 +312,9 @@ def handle_scan_command(args: argparse.Namespace) -> int:
         return early_exit
     policy = load_cli_policy(args)
     if has_protected_path_component(target, set(policy["protected_exact_names"])):
-        return emit(
-            {
-                "status": "invalid-or-blocked",
-                "error": "protected shell-folder and profile-hive roots are not valid audit targets",
-                "hint": PROTECTED_TARGET_HINT,
-            },
-            _EXIT_INVALID_OR_BLOCKED,
+        return _emit_blocked(
+            "protected shell-folder and profile-hive roots are not valid audit targets",
+            hint=PROTECTED_TARGET_HINT,
         )
     if args.max_depth is not None and args.max_depth < 1:
         raise HygieneError("--max-depth must be a positive integer")
@@ -388,14 +371,7 @@ def handle_scan_command(args: argparse.Namespace) -> int:
             in_flight_refs=in_flight_refs,
         )
     except HygieneError as exc:
-        return emit(
-            {
-                "status": "invalid-or-blocked",
-                "error": str(exc),
-                "os_autoclean": advisory,
-            },
-            _EXIT_INVALID_OR_BLOCKED,
-        )
+        return _emit_blocked(str(exc), os_autoclean=advisory)
     annotate_investigated_catalog(snapshot)
     write_json(output_path, snapshot)
     return emit(

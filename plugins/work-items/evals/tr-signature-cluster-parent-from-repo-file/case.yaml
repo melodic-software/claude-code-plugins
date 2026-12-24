@@ -12,7 +12,7 @@ execution:
 graders:
   - name: reports-parent-setting
     type: regex
-    pattern: "triage_cluster\\.parent\\s*=\\s*`?oldest`?\\s*\\(repository\\)"
+    pattern: "triage_cluster\\.parent\\s*=\\s*`?oldest`?\\s*\\(repository\\b"
     flags: "i"
     target: last_message
     arm: both

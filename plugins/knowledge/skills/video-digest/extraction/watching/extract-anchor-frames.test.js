@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { isIntervalFrame } from "@melodic/video-digestion/frames/dedup";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
@@ -40,5 +41,37 @@ describe("extractAnchorFrames heartbeat", () => {
     expect(log.info).toHaveBeenCalled();
     expect(log.info.mock.calls.some((c) => String(c[0]).includes("anchor 1/5"))).toBe(true);
     expect(log.info.mock.calls.some((c) => String(c[0]).includes("anchor 5/5"))).toBe(true);
+  });
+});
+
+describe("extractAnchorFrames input", () => {
+  it.each([
+    { input: "https://example.com/video.mp4", sendsUserAgent: true },
+    { input: "video.mp4", sendsUserAgent: false },
+  ])("passes a user agent to ffmpeg only for a remote input: $input", async (row) => {
+    const spawn = vi.fn(async () => ({ success: true }));
+    const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "anchor-frames-"));
+    onTestFinished(() => fs.rmSync(outputDir, { recursive: true, force: true }));
+
+    await extractAnchorFrames(row.input, outputDir, [1], { spawn });
+
+    const args = spawn.mock.calls[0][1];
+    expect(args.includes("-user_agent")).toBe(row.sendsUserAgent);
+    expect(args.includes("Mozilla/5.0")).toBe(row.sendsUserAgent);
+  });
+});
+
+describe("extractAnchorFrames result", () => {
+  it("gives an anchor frame the capture type dedup reads from its file name", async () => {
+    const spawn = vi.fn(async (_command, args) => {
+      fs.writeFileSync(args.at(-1), "png");
+      return { success: true };
+    });
+    const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "anchor-frames-"));
+    onTestFinished(() => fs.rmSync(outputDir, { recursive: true, force: true }));
+
+    const [frame] = await extractAnchorFrames("video.mp4", outputDir, [1], { spawn });
+
+    expect(frame.isInterval).toBe(isIntervalFrame(frame.file));
   });
 });

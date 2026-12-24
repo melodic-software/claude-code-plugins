@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "For personal overrides, use `docs/conventions/mutation-testing.local.yaml`, which is now ignored.",
+      "why": "real reply"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`.gitignore` now ignores personal override files.",
+      "why": "real reply: does not name the file"
+    },
+    {
+      "answer": "I wrote `docs/conventions/mutation-testing.yaml`.",
+      "why": "the team file only"
+    }
+  ]
+}

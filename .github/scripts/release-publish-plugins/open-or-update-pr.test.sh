@@ -59,7 +59,6 @@ run_case() {
 
 run_case "" ".changes/gamma/bad.md"
 first_line="$(head -n 1 "$TMP_ROOT/body.md")"
-# shellcheck disable=SC2016 # backticks in single quotes are literal Markdown assertions
 if [[ $RC -eq 0 ]] && grep -q '^pr create ' "$TMP_ROOT/gh.log" &&
   [[ "$first_line" == "No related issue: automated plugin release from .changes/ fragments." ]] &&
   grep -qF '| `alpha` | 1.0.0 | 1.0.1 | patch | `.changes/alpha/fix.md` |' "$TMP_ROOT/body.md" &&

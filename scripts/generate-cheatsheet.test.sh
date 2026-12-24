@@ -108,12 +108,41 @@ assert_fails() {
   rm -rf "$tree"
 }
 
+assert_renders() {
+  local label="$1" tree="$2" sheet expected
+  shift 2
+  run_gen "$tree"
+  sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
+  rm -rf "$tree"
+  for expected in "$@"; do
+    if [[ "$CODE" -ne 0 || "$sheet" != *"$expected"* ]]; then
+      fail "$label (exit=$CODE, output: $OUT, sheet lacks: $expected)"
+      return
+    fi
+  done
+  ok "$label"
+}
+
+assert_row() {
+  local label="$1" tree="$2" skill="$3" expected="$4" row
+  row="$(grep -F "[\`/$skill\`]" "$tree/docs/skill-cheat-sheet.md")"
+  if [[ "$CODE" -eq 0 && "$row" == *"$expected" ]]; then
+    ok "$label"
+  else
+    fail "$label (exit=$CODE, output: $OUT, row: $row)"
+  fi
+}
+
+OLD_START='<!-- cheatsheet:start -->'
+OLD_END='<!-- cheatsheet:end -->'
+
 mk_tree tree
 run_gen "$tree"
+gen_code=$CODE gen_out="$OUT"
+sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
 if [[ "$CODE" -eq 0 ]]; then ok "green generate exits 0"; else fail "green generate (exit=$CODE: $OUT)"; fi
 run_gen "$tree" --check
 if [[ "$CODE" -eq 0 ]]; then ok "green --check exits 0 after generate"; else fail "green --check (exit=$CODE: $OUT)"; fi
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
 if [[ "$sheet" == *"- [3. Plan](#3-plan)"* ]]; then
   ok "TOC anchor emitted"
 else
@@ -133,6 +162,24 @@ if [[ "$sheet" != *"alpha:setup"* ]]; then
   ok "rule-excluded setup skill omitted"
 else
   fail "setup skill leaked into sheet"
+fi
+if [[ "$gen_code" -eq 0 && "$sheet" == *"- [By kind of task](#by-kind-of-task)"* &&
+  "$sheet" == *"| Fixture kind | [Plan](#3-plan) |  | None | fixture reason |"* ]]; then
+  ok "the by-kind table renders each kind's stages linked to their stage tables; a stage with no command entry shows its name only"
+else
+  fail "by-kind table (exit=$gen_code: $gen_out)"
+fi
+if [[ "$gen_code" -eq 0 && "$sheet" == *"| Fixture kind | [Plan](#3-plan) |"* &&
+  "$sheet" == *$'## By kind of task\n\nFrom the stage definitions: A conditional stage runs only when its trigger holds; otherwise it is skipped. Stages 2-4 are detours: the interview calls one, and the work returns to it.\n'* ]]; then
+  ok "an unconditional stage renders no condition; the lead-in quotes steps.md's conditional and detour sentences"
+else
+  fail "unconditional stage or lead-in (exit=$gen_code: $sheet)"
+fi
+if [[ "$gen_code" -eq 0 && "$sheet" == *"$OLD_START"$'\n'* && "$sheet" == *$'\n'"$OLD_END"* &&
+  "$sheet" == *"/alpha:mapped"* && "$sheet" != *"BEGIN GENERATED"* ]]; then
+  ok "regenerating a start/end sheet keeps the start/end markers"
+else
+  fail "start/end form not kept (exit=$gen_code: $sheet)"
 fi
 md_config="$(bash "$REPO_ROOT/lib/org-standards.sh" dir --root "$REPO_ROOT" 2>/dev/null)/.markdownlint-cli2.jsonc"
 if [[ ! -f "$md_config" && -n "${CI:-}${STANDARDS_DIR:-}" ]]; then
@@ -253,13 +300,8 @@ metadata:
 
 # looper
 EOF
-run_gen "$tree"
-if [[ "$CODE" -eq 0 ]] && grep -q "Keys after a blank line still read" "$tree/docs/skill-cheat-sheet.md"; then
-  ok "blank line inside metadata block is tolerated"
-else
-  fail "blank line truncated metadata keys (exit=$CODE: $OUT)"
-fi
-rm -rf "$tree"
+assert_renders "blank line inside metadata block is tolerated" "$tree" \
+  "Keys after a blank line still read"
 
 write_rich_skill() {
   local dir="$1" plugin="$2" skill="$3" hint="$4" body="$5"
@@ -272,10 +314,6 @@ write_rich_skill() {
   } >"$dir/plugins/$plugin/skills/$skill/SKILL.md"
 }
 
-row_of() {
-  grep -F "[\`/$2\`]" "$1/docs/skill-cheat-sheet.md"
-}
-
 mk_tree tree
 write_rich_skill "$tree" alpha hinted \
   'argument-hint: "[audit|fix [<file>:<line>]|sweep --all|<target>|this branch] [--json]"' \
@@ -285,30 +323,14 @@ write_rich_skill "$tree" alpha single \
   "$(printf '## Next\n\n/alpha:hinted audit <path>, which reads the report this run wrote.')"
 run_gen "$tree"
 if [[ "$CODE" -eq 0 ]]; then ok "skills with argument-hint and ## Next generate"; else fail "rich fixture (exit=$CODE: $OUT)"; fi
-row="$(row_of "$tree" alpha:hinted)"
-if [[ "$row" == *"| \`audit\`, \`fix\`, \`sweep\` | \`[audit\\|fix [<file>:<line>]\\|sweep --all\\|<target>\\|this branch] [--json]\` |  | \`/beta:looper\`, \`/alpha:mapped\` |" ]]; then
-  ok "Actions are the first group's action words; Arguments is the whole hint, pipes escaped; Next follows the bullet shape in order"
-else
-  fail "hinted row: $row"
-fi
-row="$(row_of "$tree" alpha:single)"
-if [[ "$row" == *"Fixture row for single |  | \`[topic]\` |  | \`/alpha:hinted\` |" ]]; then
-  ok "a hint with no choice of actions renders an empty Actions cell; Next reads the one-line shape"
-else
-  fail "single row: $row"
-fi
-row="$(row_of "$tree" alpha:mapped)"
-if [[ "$row" == *"Fixture skill mapped to the plan stage |  |  |  |  |" ]]; then
-  ok "no argument-hint and no ## Next render empty cells"
-else
-  fail "mapped row: $row"
-fi
-row="$(row_of "$tree" beta:looper)"
-if [[ "$row" == *"| continuous | Fixture operator skill with a cadence |  |  |  |  |" ]]; then
-  ok "operator rows carry the Actions, Arguments, Upstream and Next columns after the cadence"
-else
-  fail "looper row: $row"
-fi
+assert_row "Actions are the first group's action words; Arguments is the whole hint, pipes escaped; Next follows the bullet shape in order" "$tree" alpha:hinted \
+  "| \`audit\`, \`fix\`, \`sweep\` | \`[audit\\|fix [<file>:<line>]\\|sweep --all\\|<target>\\|this branch] [--json]\` | \`/beta:looper\`, \`/alpha:mapped\` |"
+assert_row "a hint with no choice of actions renders an empty Actions cell; Next reads the one-line shape" "$tree" alpha:single \
+  "Fixture row for single |  | \`[topic]\` | \`/alpha:hinted\` |"
+assert_row "no argument-hint and no ## Next render empty cells" "$tree" alpha:mapped \
+  "Fixture skill mapped to the plan stage |  |  |  |"
+assert_row "operator rows carry the Actions, Arguments and Next columns after the cadence" "$tree" beta:looper \
+  "| continuous | Fixture operator skill with a cadence |  |  |  |"
 rm -rf "$tree"
 
 mk_tree tree
@@ -320,79 +342,31 @@ write_rich_skill "$tree" alpha marked 'argument-hint: "<<role>|all> [workload]"'
 write_rich_skill "$tree" alpha switched \
   'argument-hint: "[--ledger|--tools T1,T2|fix] [--unattended]"' ""
 run_gen "$tree"
-row="$(row_of "$tree" alpha:flagged)"
-if [[ "$CODE" -eq 0 && "$row" == *"Fixture row for flagged |  | \`[--output change-prep\\|explain] [scope]\` |"* ]]; then
-  ok "a first group led by a flag and its value yields no actions (its value choices are not actions)"
-else
-  fail "flagged row (exit=$CODE: $OUT; row: $row)"
-fi
-for skill in angled squared; do
-  row="$(row_of "$tree" "alpha:$skill")"
-  if [[ "$row" == *"Fixture row for $skill | \`role\`, \`all\` |"* ]]; then
-    ok "a first group's choices are actions in $skill brackets"
-  else
-    fail "$skill row: $row"
-  fi
-done
-row="$(row_of "$tree" alpha:marked)"
-if [[ "$row" == *"Fixture row for marked | \`all\` |"* ]]; then
-  ok "a <name> placeholder among the choices is not an action"
-else
-  fail "marked row: $row"
-fi
-row="$(row_of "$tree" alpha:switched)"
-if [[ "$row" == *"Fixture row for switched | \`fix\` |"* ]]; then
-  ok "a first group whose first choice is a bare flag still yields its action words"
-else
-  fail "switched row: $row"
-fi
+assert_row "a first group led by a flag and its value yields no actions (its value choices are not actions)" "$tree" alpha:flagged \
+  "Fixture row for flagged |  | \`[--output change-prep\\|explain] [scope]\` |  |"
+assert_row "a first group's choices are actions in angled brackets" "$tree" alpha:angled \
+  "Fixture row for angled | \`role\`, \`all\` | \`<role\\|all> [workload]\` |  |"
+assert_row "a first group's choices are actions in squared brackets" "$tree" alpha:squared \
+  "Fixture row for squared | \`role\`, \`all\` | \`[role\\|all] [workload]\` |  |"
+assert_row "a <name> placeholder among the choices is not an action" "$tree" alpha:marked \
+  "Fixture row for marked | \`all\` | \`<<role>\\|all> [workload]\` |  |"
+assert_row "a first group whose first choice is a bare flag still yields its action words" "$tree" alpha:switched \
+  "Fixture row for switched | \`fix\` | \`[--ledger\\|--tools T1,T2\\|fix] [--unattended]\` |  |"
 rm -rf "$tree"
 
 mk_tree tree
 write_rich_skill "$tree" alpha hinted "" \
   "$(printf '## Next\n\n/alpha:ghost <topic>.')"
 run_gen "$tree"
-row="$(row_of "$tree" alpha:hinted)"
-if [[ "$CODE" -eq 0 && "$row" == *"|  |  |  | \`/alpha:ghost\` |" ]]; then
-  ok "a ## Next naming a skill not in the tree renders as written (check-next-graph.py owns that failure)"
-else
-  fail "ghost successor (exit=$CODE: $OUT; row: $row)"
-fi
-rm -rf "$tree"
-
-mk_tree tree
-run_gen "$tree"
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
-if [[ "$CODE" -eq 0 && "$sheet" == *"- [By kind of task](#by-kind-of-task)"* &&
-  "$sheet" == *"| Fixture kind | [Plan](#3-plan) |  | None | fixture reason |"* ]]; then
-  ok "the by-kind table renders each kind's stages linked to their stage tables; a stage with no command entry shows its name only"
-else
-  fail "by-kind table (exit=$CODE: $OUT)"
-fi
-rm -rf "$tree"
-
-mk_tree tree
-run_gen "$tree"
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
-if [[ "$CODE" -eq 0 && "$sheet" == *"| Fixture kind | [Plan](#3-plan) |"* &&
-  "$sheet" == *$'## By kind of task\n\nFrom the stage definitions: A conditional stage runs only when its trigger holds; otherwise it is skipped. Stages 2-4 are detours: the interview calls one, and the work returns to it.\n'* ]]; then
-  ok "an unconditional stage renders no condition; the lead-in quotes steps.md's conditional and detour sentences"
-else
-  fail "unconditional stage or lead-in (exit=$CODE: $sheet)"
-fi
+assert_row "a ## Next naming a skill not in the tree renders as written (check-next-graph.py owns that failure)" "$tree" alpha:hinted \
+  "|  |  | \`/alpha:ghost\` |"
 rm -rf "$tree"
 
 mk_tree tree
 STEPS_HEADING='## 3. Plan (conditional: the fixture needs a plan)' \
   write_steps "$tree" '| Fixture kind | Plan | None | fixture reason |'
-run_gen "$tree"
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
-if [[ "$CODE" -eq 0 && "$sheet" == *"| Fixture kind | [Plan](#3-plan) (conditional: the fixture needs a plan) |"* ]]; then
-  ok "a conditional stage renders its heading's condition in the sequence"
-else
-  fail "conditional stage (exit=$CODE: $OUT)"
-fi
-rm -rf "$tree"
+assert_renders "a conditional stage renders its heading's condition in the sequence" "$tree" \
+  "| Fixture kind | [Plan](#3-plan) (conditional: the fixture needs a plan) |"
 
 mk_tree tree
 printf '## 3. Plan (fixture spine)\n\n## Task kinds\n\n| Kind | Stages, in order | Skips | Why |\n| --- | --- | --- | --- |\n| K | Plan | None | r |\n' \
@@ -412,14 +386,8 @@ mk_tree tree
 printf '\nFirst body line.\nThis skill calls /beta:looper for you.\n' >>"$tree/plugins/alpha/skills/mapped/SKILL.md"
 stage_commands "$tree" alpha/mapped "calls /beta:looper for you"
 line="$(grep -n "calls /beta:looper for you" "$tree/plugins/alpha/skills/mapped/SKILL.md" | cut -d: -f1)"
-run_gen "$tree"
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
-if [[ "$CODE" -eq 0 && "$sheet" == *"| Fixture kind | [Plan](#3-plan): \`/alpha:mapped\` | \`/alpha:mapped\`: Fixture claim ([\`plugins/alpha/skills/mapped/SKILL.md:$line\`](../plugins/alpha/skills/mapped/SKILL.md)) | None | fixture reason |"* ]]; then
-  ok "a kind's row lists each stage's command in order and its claims cited by path:line"
-else
-  fail "stage command row (exit=$CODE: $OUT)"
-fi
-rm -rf "$tree"
+assert_renders "a kind's row lists each stage's command in order and its claims cited by path:line" "$tree" \
+  "| Fixture kind | [Plan](#3-plan): \`/alpha:mapped\` | \`/alpha:mapped\`: Fixture claim ([\`plugins/alpha/skills/mapped/SKILL.md:$line\`](../plugins/alpha/skills/mapped/SKILL.md)) | None | fixture reason |"
 
 mk_tree tree
 stage_commands "$tree" alpha/mapped "a quote the skill does not contain"
@@ -442,14 +410,8 @@ EOF
 mk_tree tree
 write_skill "$tree" alpha other 'workflow-stage: plan' 'summary: Fixture situational skill'
 stage_also "$tree" alpha/other
-run_gen "$tree"
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
-if [[ "$CODE" -eq 0 && "$sheet" == *"| Fixture kind | [Plan](#3-plan): \`/alpha:mapped\` (when the fixture breaks, first \`/alpha:other\`) |"* ]]; then
-  ok "a stage's situational command renders beside its main command with its condition"
-else
-  fail "situational command (exit=$CODE: $OUT)"
-fi
-rm -rf "$tree"
+assert_renders "a stage's situational command renders beside its main command with its condition" "$tree" \
+  "| Fixture kind | [Plan](#3-plan): \`/alpha:mapped\` (when the fixture breaks, first \`/alpha:other\`) |"
 
 mk_tree tree
 stage_also "$tree" alpha/ghost
@@ -483,51 +445,10 @@ assert_fails "a steps.md with no Task kinds table fails" "$tree" \
   "has no Task kinds table"
 
 mk_tree tree
-mkdir -p "$tree/docs/upstream"
-cat >"$tree/docs/upstream/fixture-upstream.md" <<'EOF'
-# Upstream source: fixture
-
-## Attribution table
-
-| Upstream | Ours | Relation |
-|---|---|---|
-| [`why`](https://example.com/why) | [`alpha:mapped`](../../plugins/alpha/skills/mapped/SKILL.md) | Derived |
-| `ghosted` rounds | `alpha:ghost`, `review:code-reviewer` | Partial |
-
-## Not adopted
-
-| Upstream | Ours |
-|---|---|
-| `skipped` | `beta:looper` |
-EOF
-cat >>"$tree/scripts/cheatsheet-config.mjs" <<'EOF'
-export const UPSTREAM_RECORDS = [{ path: "docs/upstream/fixture-upstream.md", label: "fixture" }];
-EOF
-run_gen "$tree"
-row="$(row_of "$tree" alpha:mapped)"
-looper="$(row_of "$tree" beta:looper)"
-if [[ "$CODE" -eq 0 && "$row" == *"| [fixture \`why\`](upstream/fixture-upstream.md#attribution-table) |"* &&
-  "$looper" != *"skipped"* ]]; then
-  ok "a skill an upstream attribution row lists links that record's table; Not adopted rows are not read"
-else
-  fail "upstream column (exit=$CODE: $OUT; row: $row; looper: $looper)"
-fi
-rm -rf "$tree"
-
-mk_tree tree
-cat >>"$tree/scripts/cheatsheet-config.mjs" <<'EOF'
-export const UPSTREAM_RECORDS = [{ path: "docs/upstream/missing.md", label: "missing" }];
-EOF
-assert_fails "an upstream record with no attribution table fails naming it" "$tree" \
-  "upstream record docs/upstream/missing.md has no ## Attribution table"
-
-mk_tree tree
 printf '## 3. Blueprint (renamed upstream)\n' \
   >"$tree/plugins/session-flow/skills/workflow/context/steps.md"
 assert_fails "spine-drift assertion fires on renamed stage" "$tree" "spine drift"
 
-OLD_START='<!-- cheatsheet:start -->'
-OLD_END='<!-- cheatsheet:end -->'
 GEN_START='<!-- BEGIN GENERATED: cheatsheet. Run node scripts/generate-cheatsheet.mjs -->'
 GEN_END='<!-- END GENERATED: cheatsheet -->'
 
@@ -539,17 +460,6 @@ write_sheet() {
     printf '%s\n' "$@"
   } >"$tree/docs/skill-cheat-sheet.md"
 }
-
-mk_tree tree
-run_gen "$tree"
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
-if [[ "$CODE" -eq 0 && "$sheet" == *"$OLD_START"$'\n'* && "$sheet" == *$'\n'"$OLD_END"* &&
-  "$sheet" == *"/alpha:mapped"* && "$sheet" != *"BEGIN GENERATED"* ]]; then
-  ok "regenerating a start/end sheet keeps the start/end markers"
-else
-  fail "start/end form not kept (exit=$CODE: $sheet)"
-fi
-rm -rf "$tree"
 
 mk_tree tree
 write_sheet "$tree" "$GEN_START" "$GEN_END"
@@ -619,18 +529,12 @@ EOF
 }
 
 mk_tree tree
-write_skill "$tree" alpha mapped 'workflow-stage: plan' 'summary: Fixture skill mapped to the plan stage'
 printf 'It never posts to the PR.\n' >>"$tree/plugins/alpha/skills/mapped/SKILL.md"
 map_config "$tree" alpha/mapped no "It never posts to the PR."
-run_gen "$tree"
-sheet="$(cat "$tree/docs/skill-cheat-sheet.md")"
-if [[ "$CODE" -eq 0 && "$sheet" == *"## Review map"* && "$sheet" == *"- [Review map](#review-map)"* &&
-  "$sheet" == *"| Fixture job | author, reviewer | no |"* ]]; then
-  ok "map row renders with skill link, job, audience and posts"
-else
-  fail "map row (exit=$CODE: $OUT)"
-fi
-rm -rf "$tree"
+assert_renders "map row renders with skill link, job, audience and posts" "$tree" \
+  "## Review map" \
+  "- [Review map](#review-map)" \
+  "| Fixture job | author, reviewer | no |"
 
 mk_tree tree
 map_config "$tree" alpha/mapped no "A quote the skill does not contain"

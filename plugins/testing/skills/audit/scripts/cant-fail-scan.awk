@@ -1,15 +1,6 @@
 BEGIN {
-  blocks = 0
-  in_test = 0
-  pending_skip = 0
-  pending_attr = 0
-  skip_cls = -1
-  file_mock = 0
-  prev_raw = ""
   FATAL = 0
-  sr = 0        # inside a skipped suite (describe.skip / xdescribe) or C# class  # spellchecker:disable-line
-  sr_depth = 0
-  last_sig = ""
+  reset_file_state()
   NS = split(SCOPE, scope_parts, ",")
   for (i = 1; i <= NS; i++) {
     S_LO[i] = S_HI[i] = scope_parts[i] + 0
@@ -64,8 +55,7 @@ function load_adapter(    line, f, key, n, i, w, nw, wi) {
   RULES_OFF = "|" V["rules_off"] "|"
   R_PROP = V["property_markers"]
   R_ANY_BASE = R_ANY
-  CS_VERIFY = 0
-  if (!BATCH && LEXER == "cs" && ARGV[1] != "") init_cs_file(ARGV[1])
+  if (!BATCH) init_cs_file(ARGV[1])
   CUR_FILE = ""
 
   R_CALL2 = V["equality.call2"]
@@ -102,22 +92,18 @@ function init_cs_file(path,    line) {
 }
 
 function reset_file_state() {
+  reset_block()
   blocks = 0; in_test = 0; pending_skip = 0; pending_attr = 0; skip_cls = -1; file_mock = 0
   prev_raw = ""; sr = 0; sr_depth = 0; sr_open = 0; last_sig = ""
   bracket_depth = 0; depth = 0; call_depth = 0; body_open = 0; expr_body = 0
   closing = 0; closed_at = 0; closed_lo = 0; block_hi = 0; block_last = 0; block_line = 0; block_code_last = 0
-  block_name = ""; block_cls = ""; block_masked = ""; block_exempt = 0; block_raw = 0; prev_code = ""; def_indent = 0
+  block_name = ""; block_cls = ""; block_exempt = 0; def_indent = 0
   S_bc = 0; S_hd = 0; S_hd_dash = 0; S_hd_next = ""; S_hd_tag = ""; S_hs = ""; S_nsub = 0
   S_q = ""; S_raw = 0; S_str = 0; S_tpl = 0; S_tq = ""; S_triple = 0; S_verb = 0; SET_E = 0
-  PEND = ""; BID = 0; DEF_N = 0; HK = 0; CLS_K = 0; ZA_N = 0; DP_N = 0; EX_N = 0
-  SH_CD = 0; SH_ACT = 0; SH_FN = 0; SOURCED = 0; PROP_PRE = 0; PROP_TEST = 0
-  BANG_LAST = 0; BANG_PEND = 0; BANG_SOLO = 0; RUN_PEND = 0; PS_PEND = 0; GO_IF = 0
-  BRK_OUT = ""; BRK_PEND = ""; SRC_PEND = ""; SRC_CD = 0; SRC_CL = 0; SRC_CM = 0; SRC_CN = ""; SRC_CR = ""
-  G8_BOUND = ""; G8_CAND = ""; SIG = ""; SIG_OPEN = 0; PM_NAME = ""; CS_SIG = ""
-  CS_HEAD = 0; CS_RET = 0; CS_WRAP = 0; PY_HEAD = 0; PY_D = 0; SP_D = 0; SP_K = 0
-  CD = 0; CR_N = 0; CR_LOOPS = 0; CR_BR = 0; CA_IN = 0; CA_OUT = 0; CA_LINE = 0; COND_NEXT = ""
-  ER_LINE = 0; ER_DONE = 0; ER_D = 0; CW_OPEN = 0; CW_IN = 0; CW_ARM = 0
-  OR_S = 0; OR_S0 = 0; OR_W = 0; OR_WLINE = 0; OR_P = 0; OR_PLINE = 0; OR_T = 0; OR_TLINE = 0
+  PEND = ""; BID = 0; DEF_N = 0; HK = 0; CLS_K = 0; ZA_N = 0
+  SH_CD = 0; SOURCED = 0; PROP_PRE = 0; PROP_TEST = 0
+  BANG_LAST = 0; BANG_SOLO = 0; OR_S0 = 0
+  BRK_OUT = ""; BRK_PEND = ""; SRC_CD = 0; SRC_CL = 0; SRC_CM = 0; SRC_CN = ""; SRC_CR = ""
   delete CLS_I; delete CLS_NAME; delete CR_K; delete CR_L
   delete DEF_ARITY; delete DEF_ASSERTS; delete DEF_CALLS; delete DEF_CLS; delete DEF_NAME; delete DEF_SELF
   delete DP_D; delete DP_K; delete DP_L; delete DV_END; delete DV_N; delete DV_RHS
@@ -504,6 +490,12 @@ function py_code_len(s,    i, n, c, q) {
   return n
 }
 
+function self_equal(a, b) {
+  inv_eq(a, b)
+  SELF = norm(a)
+  return SELF != "" && SELF == norm(b)
+}
+
 function taut_scan(raw_line, masked_line,    tkind, a, b, rest, m, i, p, fn, expr) {
   tkind = line_kind()
   for (i = 1; i <= NRW; i++) {
@@ -517,10 +509,8 @@ function taut_scan(raw_line, masked_line,    tkind, a, b, rest, m, i, p, fn, exp
     p = index(rest, "(")
     if (p > 0 && extract_parens(rest, p)) {
       b = EXTRACT
-      inv_eq(a, b)
-      expr = norm(a)
-      if (expr != "" && expr == norm(b)) {
-        emit(tkind, "recomputed-expectation", FNR, RW_NAME[i] "(" expr ") compared to itself")
+      if (self_equal(a, b)) {
+        emit(tkind, "recomputed-expectation", FNR, RW_NAME[i] "(" SELF ") compared to itself")
         return
       }
       if (const_check(a, b, tkind) || derived_check(a, b, tkind)) return
@@ -534,10 +524,8 @@ function taut_scan(raw_line, masked_line,    tkind, a, b, rest, m, i, p, fn, exp
     m = p + length(fn)
     if (SHELL_LEX && word_start(raw_line, p) && substr(raw_line, m, 1) ~ /[[:space:]]/) {
       if (!shell_words(raw_line, m)) continue
-      inv_eq(SW1, SW2)
-      expr = norm(SW1)
-      if (expr != "" && expr == norm(SW2)) {
-        emit(tkind, "recomputed-expectation", FNR, fn " " expr " " expr)
+      if (self_equal(SW1, SW2)) {
+        emit(tkind, "recomputed-expectation", FNR, fn " " SELF " " SELF)
         return
       }
       if (const_check(SW1, SW2, tkind)) return
@@ -548,10 +536,8 @@ function taut_scan(raw_line, masked_line,    tkind, a, b, rest, m, i, p, fn, exp
     if (!split_top_comma(EXTRACT)) continue
     a = SPLIT1; b = SPLIT2
     if (split_top_comma(b)) b = SPLIT1
-    inv_eq(a, b)
-    expr = norm(a)
-    if (expr != "" && expr == norm(b)) {
-      emit(tkind, "recomputed-expectation", FNR, fn "(" expr ", " expr ")")
+    if (self_equal(a, b)) {
+      emit(tkind, "recomputed-expectation", FNR, fn "(" SELF ", " SELF ")")
       return
     }
     if (const_check(a, b, tkind) || derived_check(a, b, tkind)) return
@@ -577,10 +563,8 @@ function taut_scan(raw_line, masked_line,    tkind, a, b, rest, m, i, p, fn, exp
     sub(/^[[:space:]]*assert[[:space:]]+/, "", rest)
     if (split_top_comma(rest)) rest = SPLIT1
     if (split_top_eq(rest)) {
-      inv_eq(EQL, EQR)
-      expr = norm(EQL)
-      if (expr != "" && expr == norm(EQR)) {
-        emit(tkind, "recomputed-expectation", FNR, "assert " expr " == " expr)
+      if (self_equal(EQL, EQR)) {
+        emit(tkind, "recomputed-expectation", FNR, "assert " SELF " == " SELF)
       } else if (!const_check(EQL, EQR, tkind)) derived_check(EQL, EQR, tkind)
     }
   }
@@ -673,13 +657,13 @@ function g8_eval(    n, recs, i, f, root, root2) {
 
 function sh_assign(m,    s, name) {
   s = m
-  while (match(s, /(^|[[:space:];&|(])(local|export|readonly|declare|typeset)?[[:space:]]*(-[A-Za-z]+[[:space:]]+)*[A-Za-z_][A-Za-z0-9_]*\+?=/)) {
+  while (index(s, "=") && match(s, /(^|[[:space:];&|(])(local|export|readonly|declare|typeset)?[[:space:]]*(-[A-Za-z]+[[:space:]]+)*[A-Za-z_][A-Za-z0-9_]*\+?=/)) {
     name = substr(s, RSTART, RLENGTH)
     s = substr(s, RSTART + RLENGTH)
     sub(/\+?=$/, "", name)
     SH_SET[after_last(name, "[^A-Za-z0-9_]")] = 1
   }
-  if (match(m, /(^|[[:space:];&|])(read|for)[[:space:]]+(-[A-Za-z]+[[:space:]]+)*[A-Za-z_][A-Za-z0-9_[:space:]]*/)) {
+  if ((index(m, "read") || index(m, "for")) && match(m, /(^|[[:space:];&|])(read|for)[[:space:]]+(-[A-Za-z]+[[:space:]]+)*[A-Za-z_][A-Za-z0-9_[:space:]]*/)) {
     s = substr(m, RSTART, RLENGTH)
     sub(/^[^A-Za-z]*(read|for)[[:space:]]+(-[A-Za-z]+[[:space:]]+)*/, "", s)
     while (match(s, /[A-Za-z_][A-Za-z0-9_]*/)) {
@@ -863,7 +847,7 @@ function src_const(m, r,    k, p) {
     SRC_CM = substr(m, RSTART + RLENGTH); SRC_CR = substr(r, RSTART + RLENGTH)
     m = SRC_CM
   } else { SRC_CM = SRC_CM " " m; SRC_CR = SRC_CR " " r }
-  SRC_CD += gsub(/\(/, "(", m) - gsub(/\)/, ")", m)
+  SRC_CD += delta(m, "(", ")")
   if (SRC_CD > 0 && ++SRC_CL < 20) return
   k = SRC_CR
   if ((p = index(SRC_CM, ";"))) k = substr(k, 1, p - 1)
@@ -1016,6 +1000,11 @@ function src_scan_sh(m, r,    s, rest, cmd, i, n, skip_first, only_extract, quie
 }
 
 function src_scan(m, r,    p, args, low, w) {
+  if (LEXER == "bash" ? m !~ /cat|grep|sed|awk|head/ : \
+      LEXER == "js" ? !index(m, "readFile") : \
+      LEXER == "cs" ? !index(m, "ReadAll") : \
+      LEXER == "go" ? !index(m, "ReadFile") : \
+      LEXER == "python" && !index(m, "open") && !index(m, "Path")) return
   if (m ~ /(^|[^A-Za-z0-9_])(find|glob|readdir|readdirSync|walk|Walk|WalkDir|iglob|rglob|GetFiles|EnumerateFiles)[[:space:]]*[( ]/ ||
       tolower(m) ~ /get-childitem|mktemp/) return
   if (LEXER == "bash") { src_scan_sh(m, r); return }
@@ -1185,6 +1174,11 @@ function loop_kind(name) {
   return RES[BID, name] == "r" ? "l" : ""
 }
 
+function loop_subject(e) {
+  sub(/[[:space:]]*[):]$/, "", e); sub(/.*[[:space:]]/, "", e); sub(/\..*/, "", e)
+  return e
+}
+
 function cond_brace(m,    cdb, s, k, low, pos, pre, post, e) {
   cdb = CD
   CD += brace_delta(m)
@@ -1196,33 +1190,30 @@ function cond_brace(m,    cdb, s, k, low, pos, pre, post, e) {
     if (s !~ /^\{/) { ca_class(m, k); return }
     cr_push(k, cdb + 1)
   }
-  k = ""; pos = 0
+  k = ""
   low = LEXER == "pwsh" ? tolower(m) : m
   if (LEXER == "go") {
     if (match(m, /^[[:space:]]*for[[:space:]].*range[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
-      e = substr(m, RSTART, RLENGTH); sub(/.*[[:space:]]/, "", e)
-      if ((k = loop_kind(e)) != "") pos = RSTART
+      pos = RSTART; k = loop_kind(loop_subject(substr(m, RSTART, RLENGTH)))
     }
   } else if (match(low, /^[[:space:]]*(\}[[:space:]]*)?(if|elseif|catch)([[:space:]]*[({]|[[:space:]]|$)/)) {
     k = "b"; pos = RSTART
   } else if (LEXER == "js" && match(m, /\.[[:space:]]*catch[[:space:]]*\(/)) {
     k = "b"; pos = RSTART
   } else if (LEXER == "js" && match(m, /^[[:space:]]*for[[:space:]]*\(.*[[:space:]](of|in)[[:space:]]+[A-Za-z_$][A-Za-z0-9_$.]*[[:space:]]*\)/)) {
-    e = substr(m, RSTART, RLENGTH); sub(/[[:space:]]*\)$/, "", e); sub(/.*[[:space:]]/, "", e); sub(/\..*/, "", e)
-    if ((k = loop_kind(e)) != "") pos = RSTART
+    pos = RSTART; k = loop_kind(loop_subject(substr(m, RSTART, RLENGTH)))
   } else if (LEXER == "js" && match(m, /[A-Za-z_$][A-Za-z0-9_$.]*[[:space:]]*\.[[:space:]]*forEach[[:space:]]*\(/)) {
     pos = RSTART; e = substr(m, RSTART, RLENGTH); sub(/[.[:space:]].*/, "", e)
-    if ((k = loop_kind(e)) == "") pos = 0
+    k = loop_kind(e)
   } else if (LEXER == "cs" && match(m, /^[[:space:]]*foreach[[:space:]]*\(.*[[:space:]]in[[:space:]]+[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*\)/)) {
-    e = substr(m, RSTART, RLENGTH); sub(/[[:space:]]*\)$/, "", e); sub(/.*[[:space:]]/, "", e); sub(/\..*/, "", e)
-    if ((k = loop_kind(e)) != "") pos = RSTART
+    pos = RSTART; k = loop_kind(loop_subject(substr(m, RSTART, RLENGTH)))
   } else if (LEXER == "pwsh" && (match(low, /^[[:space:]]*foreach[[:space:]]*\([[:space:]]*\$[a-z_][a-z0-9_]*[[:space:]]+in[[:space:]]+\$[a-z_][a-z0-9_]*/) ||
              match(low, /\$[a-z_][a-z0-9_]*[[:space:]]*\|[[:space:]]*(foreach-object|%)[[:space:]]*\{/))) {
     pos = RSTART; e = substr(low, RSTART, RLENGTH)
     if (e ~ /^[[:space:]]*foreach/) sub(/.*\$/, "", e); else { sub(/^\$/, "", e); sub(/[^a-z0-9_].*/, "", e) }
-    if ((k = loop_kind(e)) == "") pos = 0
+    k = loop_kind(e)
   }
-  if (k == "" || pos == 0) { ca_class(m, ""); return }
+  if (k == "") { ca_class(m, ""); return }
   pre = substr(m, 1, pos - 1); post = substr(m, pos)
   if (match(post, /^[[:space:]]*\}/)) { pre = pre substr(post, 1, RLENGTH); post = substr(post, RLENGTH + 1) }
   ca_class(pre, "")
@@ -1231,7 +1222,7 @@ function cond_brace(m,    cdb, s, k, low, pos, pre, post, e) {
   else if (post ~ /^[[:space:]]*(if|for|foreach|catch)/ ? post ~ /\)[[:space:]]*$/ && delta(post, "(", ")") == 0 : delta(post, "(", ")") > 0) COND_NEXT = k
 }
 
-function cond_indent(m,    s, ind, k, e) {
+function cond_indent(m,    s, ind, k) {
   s = trim(m)
   if (FNR == block_line || s == "") return
   if (bracket_depth > 0) { ca_class(m, ""); return }
@@ -1239,10 +1230,7 @@ function cond_indent(m,    s, ind, k, e) {
   while (CR_N > 0 && CR_L[CR_N] >= ind) cr_pop()
   k = ""
   if (s ~ /^(if|elif)[[:space:]]/ || s ~ /^except([[:space:]]|:)/) k = "b"
-  else if (match(s, /^(async[[:space:]]+)?for[[:space:]].*[[:space:]]in[[:space:]]+[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*:/)) {
-    e = substr(s, RSTART, RLENGTH); sub(/[[:space:]]*:$/, "", e); sub(/.*[[:space:]]/, "", e); sub(/\..*/, "", e)
-    k = loop_kind(e)
-  }
+  else if (match(s, /^(async[[:space:]]+)?for[[:space:]].*[[:space:]]in[[:space:]]+[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*:/)) k = loop_kind(loop_subject(substr(s, RSTART, RLENGTH)))
   ca_class(m, k)
   if (k != "" && s ~ /:$/) cr_push(k, ind)
 }
@@ -1511,21 +1499,24 @@ function open_block(line, name) {
   block_line = block_last = line
   block_name = name
   block_cls = CLS_K ? CLS_NAME[CLS_K] : ""
-  block_masked = ""
+  reset_block()
   block_exempt = (raw ~ R_EXEMPT || prev_raw ~ R_EXEMPT)
-  block_raw = 0; BW1 = BW2 = ""
+  BID++
+  SIG_OPEN = PY_HEAD = LEXER == "python"
+  PROP_TEST = PROP_PRE; PROP_PRE = 0
+}
+
+function reset_block() {
+  block_masked = ""; block_raw = 0; BW1 = BW2 = ""
   prev_code = G8_CAND = G8_BOUND = ""
   RUN_PEND = BANG_PEND = GO_IF = 0
-  BID++
   OR_S = OR_W = OR_P = OR_WLINE = OR_PLINE = OR_T = OR_TLINE = EX_N = 0
   ER_LINE = ER_DONE = ER_D = CW_OPEN = CW_IN = CW_ARM = 0
   CD = CR_N = CR_LOOPS = CR_BR = CA_IN = CA_OUT = CA_LINE = 0
   COND_NEXT = SRC_PEND = SIG = PM_NAME = CS_SIG = ""
-  CS_RET = CS_WRAP = CS_HEAD = 0
-  SIG_OPEN = PY_HEAD = LEXER == "python"
+  CS_RET = CS_WRAP = CS_HEAD = SIG_OPEN = PY_HEAD = 0
   PY_D = SP_D = SP_K = 0
-  SH_ACT = SH_FN = PS_PEND = 0
-  PROP_TEST = PROP_PRE; PROP_PRE = DP_N = 0
+  SH_ACT = SH_FN = PS_PEND = DP_N = 0
 }
 
 function split_stmts(m, r,    n, i, c, from, k) {

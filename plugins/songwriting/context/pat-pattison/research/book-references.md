@@ -117,7 +117,7 @@ which. Never edit one to agree with the other.
 
 ## File-header attribution template
 
-Every `context/*.md` file must have a header attributing source books:
+Every `context/pat-pattison/research/*.md` file must have a header attributing source books:
 
 ```markdown
 # <Concept name>
@@ -239,7 +239,7 @@ worked example of the correction.
 
 ## Cross-references
 
-- All `context/*.md` files cite books by this convention
+- All `context/pat-pattison/research/*.md` files cite books by this convention
 - `beyond-books.md` cites columns/courses/podcasts by the platform+title
   convention
 - `response-filter.md` references this file when AI is about to cite a

@@ -7,31 +7,13 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/state-digest.sh"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-assert_ne() {
-  if [[ "$2" != "$3" ]]; then pass "$1"; else fail "$1" "expected a difference, both were: $2"; fi
-}
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
-    *) pass "$1" ;;
-  esac
-}
-
 run() { bash "$SCRIPT" "$@"; }
-
-ref_sha() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | cut -d' ' -f1
-  else
-    shasum -a 256 | cut -d' ' -f1
-  fi
-}
 
 FIX="$TEST_TMPDIR/fix"
 mkdir -p "$FIX"
@@ -135,7 +117,6 @@ assert_ne "a directory that is not a work tree does not report a clean dirty set
 assert_eq "and prints nothing there either" "" "$OUT"
 
 COPY_ST="$TEST_TMPDIR/no-status-check.sh"
-# shellcheck disable=SC2016  # the $rc is literal script text being matched, not an expansion
 sed '/if \[\[ "\$rc" -ne 0 \]\]; then/,+5d' "$SCRIPT" >"$COPY_ST"
 rc=0
 MUTATED=$(bash "$COPY_ST" dirty --target "$BARE" 2>/dev/null) || rc=$?

@@ -6,7 +6,7 @@ case "$0" in
 esac
 here="$(cd "$here" && pwd)"
 lib="$here/check-lib.sh"
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
 # shellcheck source=../lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
@@ -188,49 +188,7 @@ first_line() {
 
 report() {
   REPORT_PATH="$1" awk -v whole="$2" -v first="$(first_line "$1")" \
-    -v ranges="$CHECKS_TMP/ranges" -v file="$CHECKS_TMP/file" -v adv="$advisory" '
-    function judged(i, k) {
-      if (whole) return 1
-      for (k = 1; k <= n; k++) if (i >= s[k] && i <= e[k]) return 1
-      return 0
-    }
-    function locate(cmd, needle, i) {
-      if (needle == "") return first
-      for (i = 1; i <= lines; i++)
-        if (index(src[i], needle) && (cmd == "" || index(src[i], cmd)) && judged(i)) return i
-      return first
-    }
-    function row(at, msg, k) {
-      if (k == "advisory") printf "%s:%s: %s\n", want, at, msg >> adv
-      else printf "%s:%s: %s\n", want, at, msg
-    }
-    BEGIN {
-      want = ENVIRON["REPORT_PATH"]
-      kind = "blocking"
-      while ((getline l < ranges) > 0) { split(l, r, "\t"); if (r[1] == want) { n++; s[n] = r[2] + 0; e[n] = r[3] + 0 } }
-      while ((getline l < file) > 0) src[++lines] = l
-    }
-    /^[ \t]*$/ { next }
-    !/^  / {
-      if (head != "") row(first, head, kind)
-      if (/^stale-path-verify: /) kind = "advisory"
-      else if (/^[a-z-]+-verify: /) kind = "blocking"
-      head = $0; at = first; next
-    }
-    {
-      d = substr($0, 3)
-      if (d !~ /^\.\.\. and /) {
-        cmd = ""; needle = d
-        if ((p = index(d, " (not in ")) > 0) {
-          needle = substr(d, 1, p - 1); cmd = needle
-          sub(/ .*/, "", cmd); sub(/.* /, "", needle)
-        } else if ((p = index(d, " (")) > 0) needle = substr(d, 1, p - 1)
-        at = locate(cmd, needle)
-      }
-      if (head != "") { row(at, head, kind); head = "" }
-      row(at, $0, kind)
-    }
-    END { if (head != "") row(first, head, kind) }'
+    -v ranges="$CHECKS_TMP/ranges" -v file="$CHECKS_TMP/file" -v adv="$advisory" -f "$here/reference-verify-report.awk"
 }
 
 finding() {
@@ -333,7 +291,8 @@ check_range() {
       finding "$f" "could not read the file at the pushed tip, so it was not checked; fix that failure, then push again."
       continue
     fi
-    report "$f" "${wholes[i]}" <<<"$ctx" >>"$out"
+    report "$f" "${wholes[i]}" <<<"$ctx" >>"$out" ||
+      finding "$f" "awk exited $? while listing the verifiers' findings, so they are incomplete; fix that failure, then push again."
   done
 }
 
@@ -347,7 +306,7 @@ else
   top="$PWD"
   tip_tree="$CHECKS_TMP/tip"
   mkdir -p "$CHECKS_TMP/no-hooks"
-  # shellcheck disable=SC2064 # expand now: the path is fixed here
+  # shellcheck disable=SC2064 # false-positive: expand $top now: the path is fixed here
   trap "checks_finish \$?; s=\$?; git -C '$top' worktree prune 2>/dev/null; ((s == 0)) || exit 1" EXIT
   mv "$CHECKS_TMP/push-ranges" "$CHECKS_TMP/all-ranges"
   remote="${CHECKS_ARGS%% *}"

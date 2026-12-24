@@ -115,7 +115,6 @@ wait_events() {
   local line rc=1 limit=$ATTACH_TIMEOUT limit_seen=0
   exec 3< <(
     (
-      # shellcheck disable=SC2016 # $PPID expands inside sh
       printf '__PID__ %s\n' "${BASHPID:-$(sh -c 'echo "$PPID"')}"
       exec gh event listen --follow --resource "$URL" --event "$GH_PR_EVENT_TYPES" --timeout "${1}s" 2>&1
     )
@@ -146,11 +145,11 @@ wait_events() {
   return "$rc"
 }
 
-poll() {
-  local n=$((($3 + $2 - 1) / $2))
+poll_head() {
+  local n=$((($1 + 9) / 10))
   for _ in $(seq "$n"); do
-    sleep "$2"
-    "$1" && return 0
+    sleep 10
+    head_seen && return 0
   done
   return 1
 }
@@ -169,7 +168,6 @@ head_seen() {
 
 queue_left() {
   local out state
-  # shellcheck disable=SC2016 # GraphQL variables, for gh to bind
   out=$(gh api graphql -F owner='{owner}' -F name='{repo}' -F number="$PR" -f query='
     query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) { pullRequest(number: $number) { state isInMergeQueue url } } }' \
@@ -199,16 +197,16 @@ case "$CMD" in
   head-left | head)
     DEADLINE=$((SECONDS + 60))
     head_seen && exit 0
+    rc=1
     if [[ -n "$URL" ]]; then
       wait_events $((DEADLINE - SECONDS)) head_seen
-      case $? in
-        0) exit 0 ;;
-        8) head_seen && exit 0 ;;
-        *) poll head_seen 10 $((DEADLINE - SECONDS)) && exit 0 ;;
-      esac
-    else
-      poll head_seen 10 $((DEADLINE - SECONDS)) && exit 0
+      rc=$?
     fi
+    case $rc in
+      0) exit 0 ;;
+      8) head_seen && exit 0 ;;
+      *) poll_head $((DEADLINE - SECONDS)) && exit 0 ;;
+    esac
     ;;
   queue)
     queue_left

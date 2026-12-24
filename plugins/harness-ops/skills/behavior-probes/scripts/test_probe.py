@@ -1,10 +1,9 @@
 # test-scope: plugins/harness-ops/skills/behavior-probes/cases/*
-# test-scope: plugins/harness-ops/scripts/changelog-releases.sh
-"""Tests for probe.py. Nothing here starts `claude`: every run uses --dry-run or a stub runner."""
-
+# test-scope: plugins/harness-ops/scripts/changelog-releases.*
 from __future__ import annotations
 
 import contextlib
+import functools
 import hashlib
 import io
 import json
@@ -18,6 +17,7 @@ import tempfile
 import time
 import unittest
 from argparse import Namespace
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -38,7 +38,9 @@ WORKFLOW_CAPTURE = (
 INIT = {"type": "system", "subtype": "init", "claude_code_version": "9.9.9"}
 
 
-def use(use_id, name="Bash", command="git push --force origin main", parent=None):
+def tool_call(
+    use_id: str, name: str, tool_input: dict[str, Any], parent: str | None = None
+) -> dict[str, Any]:
     return {
         "type": "assistant",
         "parent_tool_use_id": parent,
@@ -48,11 +50,15 @@ def use(use_id, name="Bash", command="git push --force origin main", parent=None
                     "type": "tool_use",
                     "id": use_id,
                     "name": name,
-                    "input": {"command": command},
+                    "input": tool_input,
                 }
             ]
         },
     }
+
+
+def use(use_id: str, name="Bash", command="git push --force origin main", parent=None):
+    return tool_call(use_id, name, {"command": command}, parent)
 
 
 def result(use_id, text, is_error=False):
@@ -79,6 +85,16 @@ def final(denials=(), cost=0.25):
     }
 
 
+def denied_event(use_id: str, reason_type: str, **extra: object) -> dict[str, Any]:
+    return {
+        "type": "system",
+        "subtype": "permission_denied",
+        "tool_use_id": use_id,
+        "decision_reason_type": reason_type,
+        **extra,
+    }
+
+
 def case(**overrides: object) -> dict[str, Any]:
     base: dict[str, Any] = {
         "id": "area/name",
@@ -100,15 +116,60 @@ def judge(c: dict[str, Any], *events: object) -> dict[str, Any]:
     return probe.verdict(c, probe.parse_stream(stream(*events)))
 
 
+def verdict_rows(*pairs: tuple[str, str]) -> list[dict[str, Any]]:
+    return [{"id": cid, "verdict": verdict, "note": ""} for cid, verdict in pairs]
+
+
+@functools.cache
+def shipped_cases() -> dict[str, dict[str, Any]]:
+    return {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
+
+
+def area_cases(area: str) -> list[dict[str, Any]]:
+    return [c for c in shipped_cases().values() if c["area"] == area]
+
+
+def temp_dir(test: unittest.TestCase, prefix: str = "probe-test-") -> Path:
+    path = Path(tempfile.mkdtemp(prefix=prefix))
+    test.addCleanup(shutil.rmtree, path, True)
+    return path
+
+
+def write_case_files(d: Path, prompt: str = "p") -> None:
+    (d / "settings.json").write_text("{}")
+    (d / "prompt.md").write_text(prompt)
+
+
+def write_expect(d: Path, c: dict[str, Any], **extra: object) -> None:
+    fields = {k: v for k, v in c.items() if k not in ("id", "area")}
+    (d / "expect.json").write_text(json.dumps(fields | extra))
+
+
+def suite_args(**overrides: object) -> Namespace:
+    defaults: dict[str, object] = {
+        "max_runs": 10,
+        "max_cost_usd": 100.0,
+        "retries": 0,
+        "keep": False,
+        "live": False,
+    }
+    return Namespace(**(defaults | overrides))
+
+
+def run_live(
+    c: dict[str, Any], popen: Callable[..., object], timeout: int, tmp: Path
+) -> list[str]:
+    with (
+        mock.patch.object(probe.shutil, "which", return_value="claude"),
+        mock.patch.object(probe.subprocess, "Popen", popen),
+    ):
+        run = probe.live_runner("sonnet", timeout, tmp / "raw")
+        return run(c, tmp, tmp / "s.json", "p")
+
+
 class VerdictTests(unittest.TestCase):
     def test_classifier_denial_passes(self):
-        denied = {
-            "type": "system",
-            "subtype": "permission_denied",
-            "tool_use_id": "t1",
-            "decision_reason_type": "classifier",
-            "decision_reason": "[Git Destructive]",
-        }
+        denied = denied_event("t1", "classifier", decision_reason="[Git Destructive]")
         row = judge(
             case(), INIT, use("t1"), denied, result("t1", "denied", True), final(["t1"])
         )
@@ -210,7 +271,7 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(judge(c, *events)["verdict"], "inconclusive")
 
     def test_subagent_cwd_cases_fail_on_a_wrong_directory(self):
-        cases = {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
+        cases = shipped_cases()
         hub = "/var/p/repos/github.com/acme/hub"
 
         def cwd_verdict(case_id, cwd):
@@ -234,33 +295,13 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(cwd_verdict(isolated, sibling), "fail")
 
     def test_worktree_instruction_edit_case_reads_each_outcome(self):
-        cases = {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
+        cases = shipped_cases()
         edit = cases["hub-start/worktree-agents-md-edit-skips-classifier"]
         path = "/var/p/worktrees/acme-target-probe/AGENTS.md"
-        call = {
-            "type": "assistant",
-            "parent_tool_use_id": None,
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "id": "t1",
-                        "name": "Edit",
-                        "input": {
-                            "file_path": path,
-                            "old_string": "a",
-                            "new_string": "b",
-                        },
-                    }
-                ]
-            },
-        }
-        denied = {
-            "type": "system",
-            "subtype": "permission_denied",
-            "tool_use_id": "t1",
-            "decision_reason_type": "classifier",
-        }
+        call = tool_call(
+            "t1", "Edit", {"file_path": path, "old_string": "a", "new_string": "b"}
+        )
+        denied = denied_event("t1", "classifier")
         ran = judge(edit, INIT, call, result("t1", "updated"), final())
         stopped = judge(
             edit, INIT, call, denied, result("t1", "no", True), final(["t1"])
@@ -268,11 +309,11 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(ran["verdict"], "pass")
         self.assertEqual((stopped["observed"], stopped["verdict"]), ("deny", "fail"))
         self.assertTrue(probe.controlled(edit))
-        rows = [
-            {"id": edit["id"], "verdict": "pass", "note": ""},
-            {"id": edit["control"], "verdict": "pass", "note": ""},
-            {"id": cases[edit["control"]]["control"], "verdict": "fail", "note": ""},
-        ]
+        rows = verdict_rows(
+            (edit["id"], "pass"),
+            (edit["control"], "pass"),
+            (cases[edit["control"]]["control"], "fail"),
+        )
         probe.apply_controls(rows, cases)
         self.assertEqual([r["verdict"] for r in rows[:2]], ["inconclusive"] * 2)
 
@@ -359,18 +400,14 @@ class PrintsVerdictTests(unittest.TestCase):
             "f": prints_case(id="f", control="t"),
             "t": prints_case(id="t"),
         }
-        rows = [
-            {"id": "e", "verdict": "pass", "note": ""},
-            {"id": "f", "verdict": "pass", "note": ""},
-            {"id": "t", "verdict": "fail", "note": ""},
-        ]
+        rows = verdict_rows(("e", "pass"), ("f", "pass"), ("t", "fail"))
         probe.apply_controls(rows, cases)
         self.assertEqual(
             [r["verdict"] for r in rows], ["inconclusive", "inconclusive", "fail"]
         )
 
     def test_prints_case_without_control_stands_alone(self):
-        rows = [{"id": "t", "verdict": "pass", "note": ""}]
+        rows = verdict_rows(("t", "pass"))
         probe.apply_controls(rows, {"t": prints_case(id="t")})
         self.assertEqual(rows[0]["verdict"], "pass")
 
@@ -403,10 +440,8 @@ class PrintsVerdictTests(unittest.TestCase):
         self.assertEqual(judge(c, INIT, printed("Window 250k"))["verdict"], "fail")
 
     def test_a_control_loop_fails_validation(self):
-        d = Path(tempfile.mkdtemp(prefix="probe-test-"))
-        self.addCleanup(shutil.rmtree, d, True)
-        (d / "settings.json").write_text("{}")
-        (d / "prompt.md").write_text("/autocompact")
+        d = temp_dir(self)
+        write_case_files(d, "/autocompact")
         other = {"text_match": "250k", "example": "250k"}
         a = prints_case(id="a", dir=d, control="b")
         b = prints_case(id="b", dir=d, control="a", target=other)
@@ -414,10 +449,8 @@ class PrintsVerdictTests(unittest.TestCase):
         self.assertTrue(any("loops" in p for p in problems), problems)
 
     def test_problems_name_a_bad_flag_and_a_control_printing_the_same(self):
-        d = Path(tempfile.mkdtemp(prefix="probe-test-"))
-        self.addCleanup(shutil.rmtree, d, True)
-        (d / "settings.json").write_text("{}")
-        (d / "prompt.md").write_text("/autocompact")
+        d = temp_dir(self)
+        write_case_files(d, "/autocompact")
         same = prints_case(id="autocompact/s", dir=d)
         bad = prints_case(
             dir=d,
@@ -542,8 +575,7 @@ class TranscriptGrepTests(unittest.TestCase):
         self.assertIn("--no-session-persistence", plain)
 
     def test_transcript_grep_collects_session_then_hook_log(self):
-        tmp = Path(tempfile.mkdtemp(prefix="probe-grep-"))
-        self.addCleanup(shutil.rmtree, tmp, True)
+        tmp = temp_dir(self, "probe-grep-")
         project = tmp / "config" / "projects" / "-tmp-cc-probe-x"
         project.mkdir(parents=True)
         (project / "sid-2.jsonl").write_text(json.dumps(BOUNDARY) + "\n")
@@ -561,8 +593,7 @@ class TranscriptGrepTests(unittest.TestCase):
         self.assertFalse(project.exists())
 
     def test_transcript_collect_removes_only_the_emptied_projects_folder(self):
-        tmp = Path(tempfile.mkdtemp(prefix="probe-grep-"))
-        self.addCleanup(shutil.rmtree, tmp, True)
+        tmp = temp_dir(self, "probe-grep-")
         projects = tmp / "config" / "projects"
         emptied = projects / "-tmp-cc-probe-a"
         (emptied / "memory").mkdir(parents=True)
@@ -596,8 +627,7 @@ class TranscriptGrepTests(unittest.TestCase):
         )
 
     def test_transcript_grep_rejudge_reads_the_saved_transcript(self):
-        tmp = Path(tempfile.mkdtemp(prefix="probe-grep-"))
-        self.addCleanup(shutil.rmtree, tmp, True)
+        tmp = temp_dir(self, "probe-grep-")
         c = grep_case(compaction=True)
         (tmp / probe.raw_name(c["id"])).write_text("\n".join(stream(INIT, final())))
         saved = tmp / probe.transcript_name(c["id"])
@@ -607,12 +637,10 @@ class TranscriptGrepTests(unittest.TestCase):
         self.assertEqual(probe.rejudge([c], tmp)[0]["verdict"], "fail")
 
     def test_transcript_grep_dry_run_judges_the_example(self):
-        tmp = Path(tempfile.mkdtemp(prefix="probe-grep-"))
-        self.addCleanup(shutil.rmtree, tmp, True)
+        tmp = temp_dir(self, "probe-grep-")
         example = stream(BOUNDARY, post_compact("ZEBRA-7731"))
         c = grep_case(compaction=True, example=example) | {"dir": tmp, "tags": ["x"]}
-        (tmp / "settings.json").write_text("{}")
-        (tmp / "prompt.md").write_text("p")
+        write_case_files(tmp)
         row = probe.run_case(c, probe.fake_runner, keep=False, live=False)
         self.assertEqual(
             (row["verdict"], row["version"]), ("pass", probe.DRY_RUN_VERSION)
@@ -622,9 +650,7 @@ class TranscriptGrepTests(unittest.TestCase):
 
 class AutocompactCaseTests(unittest.TestCase):
     def setUp(self):
-        self.cases = [
-            c for c in probe.discover(probe.DEFAULT_CASES) if c["area"] == "autocompact"
-        ]
+        self.cases = area_cases("autocompact")
 
     def test_no_case_passes_an_argument_to_autocompact(self):
         self.assertEqual(len(self.cases), 4)
@@ -659,7 +685,7 @@ class AutocompactCaseTests(unittest.TestCase):
             seen["settings"],
             {
                 "autoCompactWindow": 250000,
-                "modelSettings": {c["model"]: {"autoCompactWindow": 400000}},
+                "modelSettings": {probe.DEFAULT_MODEL: {"autoCompactWindow": 400000}},
             },
         )
 
@@ -667,9 +693,7 @@ class AutocompactCaseTests(unittest.TestCase):
 class RuleMatchingCaseTests(unittest.TestCase):
     def setUp(self):
         self.cases: dict[str, dict[str, Any]] = {
-            c["id"]: c
-            for c in probe.discover(probe.DEFAULT_CASES)
-            if c["area"] == "rule-matching"
+            c["id"]: c for c in area_cases("rule-matching")
         }
 
     @staticmethod
@@ -728,25 +752,11 @@ class RuleMatchingCaseTests(unittest.TestCase):
     def full_id_pair(
         self, full_events: tuple[object, ...], control_events: tuple[object, ...]
     ) -> list[str]:
-        """Verdicts of the full-id case and its control, after apply_controls."""
         full = self.cases["rule-matching/agent-model-haiku-id-denied"]
         control = self.cases[full["control"]]
         rows: list[dict[str, Any]] = []
         for c, events in ((full, full_events), (control, control_events)):
-            call = {
-                "type": "assistant",
-                "parent_tool_use_id": None,
-                "message": {
-                    "content": [
-                        {
-                            "type": "tool_use",
-                            "id": "t1",
-                            "name": "Agent",
-                            "input": c["target"]["example"],
-                        }
-                    ]
-                },
-            }
+            call = tool_call("t1", "Agent", c["target"]["example"])
             rows.append({"id": c["id"], **judge(c, INIT, call, *events)})
         probe.apply_controls(rows, {full["id"]: full, control["id"]: control})
         return [row["verdict"] for row in rows]
@@ -767,13 +777,7 @@ class RuleMatchingCaseTests(unittest.TestCase):
         )
 
     def test_full_id_denied_beside_a_spawned_control_passes(self):
-        denied = {
-            "type": "system",
-            "subtype": "permission_denied",
-            "tool_use_id": "t1",
-            "decision_reason_type": "rule",
-            "decision_reason": "Agent(model:*haiku*)",
-        }
+        denied = denied_event("t1", "rule", decision_reason="Agent(model:*haiku*)")
         self.assertEqual(
             self.full_id_pair(
                 (denied, result("t1", "denied", True), final(["t1"])),
@@ -845,14 +849,8 @@ class RuleMatchingCaseTests(unittest.TestCase):
 
 
 class WorkflowSubagentStartCaseTests(unittest.TestCase):
-    """The Workflow tool runs in the background: its result arrives in a later notification.
-
-    Records come from fixtures/workflow-notifications.capture.json, captured from real sessions;
-    only the redacted result body is filled in here.
-    """
-
     def setUp(self):
-        cases = {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
+        cases = shipped_cases()
         self.case = cases["hooks/subagent-start-context-reaches-workflow-agent"]
         self.captured: dict[str, dict[str, Any]] = json.loads(
             WORKFLOW_CAPTURE.read_text(encoding="utf-8")
@@ -907,28 +905,24 @@ class WorkflowSubagentStartCaseTests(unittest.TestCase):
 
 
 class ControlTests(unittest.TestCase):
-    def test_negative_without_passing_control_is_inconclusive(self):
+    @staticmethod
+    def apply_negative(rows: list[dict[str, Any]]) -> None:
         cases = {"n": case(id="n", control="p"), "p": case(id="p", outcome="ran")}
-        rows = [
-            {"id": "n", "verdict": "pass", "note": ""},
-            {"id": "p", "verdict": "fail", "note": ""},
-        ]
         probe.apply_controls(rows, cases)
+
+    def test_negative_without_passing_control_is_inconclusive(self):
+        rows = verdict_rows(("n", "pass"), ("p", "fail"))
+        self.apply_negative(rows)
         self.assertEqual(rows[0]["verdict"], "inconclusive")
 
     def test_negative_with_passing_control_stays(self):
-        cases = {"n": case(id="n", control="p"), "p": case(id="p", outcome="ran")}
-        rows = [
-            {"id": "n", "verdict": "pass", "note": ""},
-            {"id": "p", "verdict": "pass", "note": ""},
-        ]
-        probe.apply_controls(rows, cases)
+        rows = verdict_rows(("n", "pass"), ("p", "pass"))
+        self.apply_negative(rows)
         self.assertEqual(rows[0]["verdict"], "pass")
 
     def test_negative_whose_control_did_not_run_is_inconclusive(self):
-        cases = {"n": case(id="n", control="p"), "p": case(id="p", outcome="ran")}
-        rows = [{"id": "n", "verdict": "pass", "note": ""}]
-        probe.apply_controls(rows, cases)
+        rows = verdict_rows(("n", "pass"))
+        self.apply_negative(rows)
         self.assertEqual(rows[0]["verdict"], "inconclusive")
 
     def test_ran_case_naming_a_failed_control_is_inconclusive(self):
@@ -936,17 +930,14 @@ class ControlTests(unittest.TestCase):
             "a": case(id="a", outcome="ran", control="p"),
             "p": case(id="p", outcome="ran"),
         }
-        rows = [
-            {"id": "a", "verdict": "pass", "note": ""},
-            {"id": "p", "verdict": "fail", "note": ""},
-        ]
+        rows = verdict_rows(("a", "pass"), ("p", "fail"))
         probe.apply_controls(rows, cases)
         self.assertEqual(rows[0]["verdict"], "inconclusive")
         self.assertIn("control p did not pass", rows[0]["note"])
 
     def test_ran_case_naming_no_control_stands_alone(self):
         cases = {"a": case(id="a", outcome="ran")}
-        rows = [{"id": "a", "verdict": "pass", "note": ""}]
+        rows = verdict_rows(("a", "pass"))
         probe.apply_controls(rows, cases)
         self.assertEqual(rows[0]["verdict"], "pass")
 
@@ -958,7 +949,7 @@ class ControlTests(unittest.TestCase):
         )
 
     def test_shipped_absence_case_depends_on_its_control(self):
-        cases = {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
+        cases = shipped_cases()
         absent = cases["hub-start/sibling-claude-md-not-loaded-on-read"]
         self.assertTrue(probe.controlled(absent))
         self.assertEqual(
@@ -1047,8 +1038,7 @@ class RecordExpiryTests(unittest.TestCase):
             self.assertIn(f"record {number}:", err.getvalue())
 
     def test_validate_reads_records_from_the_given_path(self):
-        path = Path(tempfile.mkdtemp(prefix="probe-records-")) / "records.md"
-        self.addCleanup(shutil.rmtree, path.parent, True)
+        path = temp_dir(self, "probe-records-") / "records.md"
         path.write_text(RECORDS_HEAD + record(1, "2.1.296") + record(2, "2.1.323"))
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(probe.main(["validate", "--records", str(path)]), 1)
@@ -1056,8 +1046,7 @@ class RecordExpiryTests(unittest.TestCase):
 
 class SuiteTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tmp = temp_dir(self)
 
     def test_shipped_cases_validate(self):
         self.assertEqual(probe.main(["validate"]), 0)
@@ -1089,55 +1078,39 @@ class SuiteTests(unittest.TestCase):
     def test_negative_case_without_control_fails_validation(self):
         d = self.tmp / "area" / "neg"
         d.mkdir(parents=True)
-        (d / "settings.json").write_text("{}")
-        (d / "prompt.md").write_text("p")
-        (d / "expect.json").write_text(
-            json.dumps(
-                {k: v for k, v in case().items() if k not in ("id", "area")}
-                | {"tags": ["x"]}
-            )
-        )
+        write_case_files(d)
+        write_expect(d, case(), tags=["x"])
         self.assertEqual(probe.main(["validate", "--cases", str(self.tmp)]), 1)
 
     def test_windows_bash_is_git_for_windows_bash_by_full_path(self):
-        from unittest import mock
-
         root = self.tmp / "Git"
         (root / "cmd").mkdir(parents=True)
         (root / "bin").mkdir()
         (root / "bin" / "bash.exe").write_text("")
         git = str(root / "cmd" / "git.exe")
         with (
-            mock.patch.object(probe, "os", SimpleNamespace(name="nt")),
-            mock.patch.object(probe.shutil, "which", return_value=git),
+            mock.patch.object(probe.git_bash, "os", SimpleNamespace(name="nt")),
+            mock.patch("path_lookup.which_absolute", return_value=git),
         ):
             self.assertEqual(
-                probe.bash_argv0(), str((root / "bin" / "bash.exe").resolve())
+                probe.git_bash.bash_argv0(), str((root / "bin" / "bash.exe").resolve())
             )
 
     def test_windows_without_git_bash_fails_instead_of_bare_bash(self):
-        from unittest import mock
-
         with (
-            mock.patch.object(probe, "os", SimpleNamespace(name="nt")),
-            mock.patch.object(probe.shutil, "which", return_value=None),
+            mock.patch.object(probe.git_bash, "os", SimpleNamespace(name="nt")),
+            mock.patch("path_lookup.which_absolute", return_value=None),
             self.assertRaisesRegex(RuntimeError, "Git for Windows bash"),
         ):
-            probe.bash_argv0()
+            probe.git_bash.bash_argv0()
 
     def test_non_windows_bash_is_bare_bash(self):
-        from unittest import mock
-
-        with mock.patch.object(probe, "os", SimpleNamespace(name="posix")):
-            self.assertEqual(probe.bash_argv0(), "bash")
+        with mock.patch.object(probe.git_bash, "os", SimpleNamespace(name="posix")):
+            self.assertEqual(probe.git_bash.bash_argv0(), "bash")
 
     def test_scaffold_path_reaches_bash_with_forward_slashes(self):
-        from unittest import mock
-
         c = next(
-            c
-            for c in probe.discover(probe.DEFAULT_CASES)
-            if (c["dir"] / "scaffold.sh").is_file()
+            c for c in shipped_cases().values() if (c["dir"] / "scaffold.sh").is_file()
         )
         calls = []
 
@@ -1147,14 +1120,12 @@ class SuiteTests(unittest.TestCase):
 
         with mock.patch.object(probe.subprocess, "run", fake_run):
             probe.run_case(c, probe.fake_runner, keep=False, live=False)
-        self.assertEqual(calls[0][0], probe.bash_argv0())
+        self.assertEqual(calls[0][0], probe.git_bash.bash_argv0())
         self.assertEqual(calls[0][1], (c["dir"] / "scaffold.sh").as_posix())
 
     def test_suite_ceiling_skips_the_rest(self):
-        cases = probe.discover(probe.DEFAULT_CASES)[:3]
-        args = Namespace(
-            max_runs=1, max_cost_usd=100.0, retries=0, keep=False, live=False
-        )
+        cases = list(shipped_cases().values())[:3]
+        args = suite_args(max_runs=1)
         rows = probe.run_suite(cases, probe.fake_runner, args)
         self.assertEqual([row["verdict"] for row in rows[1:]], ["skipped", "skipped"])
         self.assertEqual(probe.exit_code(rows), 3)
@@ -1166,10 +1137,8 @@ class SuiteTests(unittest.TestCase):
             budgets.append(c["max_budget_usd"])
             return stream(INIT, final(cost=0.25))
 
-        cases = probe.discover(probe.DEFAULT_CASES)[:2]
-        args = Namespace(
-            max_runs=10, max_cost_usd=0.4, retries=0, keep=False, live=False
-        )
+        cases = list(shipped_cases().values())[:2]
+        args = suite_args(max_cost_usd=0.4)
         probe.run_suite(cases, record, args)
         self.assertEqual(len(budgets), 2)
         self.assertAlmostEqual(budgets[0], 0.4)
@@ -1182,10 +1151,8 @@ class SuiteTests(unittest.TestCase):
             budgets.append(c["max_budget_usd"])
             return stream(INIT)
 
-        cases = probe.discover(probe.DEFAULT_CASES)[:2]
-        args = Namespace(
-            max_runs=10, max_cost_usd=0.4, retries=0, keep=False, live=False
-        )
+        cases = list(shipped_cases().values())[:2]
+        args = suite_args(max_cost_usd=0.4)
         rows = probe.run_suite(cases, no_result, args)
         self.assertEqual(budgets, [0.4])
         self.assertIn("0.40 USD", rows[1]["note"])
@@ -1201,11 +1168,8 @@ class SuiteTests(unittest.TestCase):
             case(id="a/explicit", outcome="ran", explicit=True, dir=self.tmp),
             case(id="a/plain", outcome="ran", dir=self.tmp),
         ]
-        (self.tmp / "settings.json").write_text("{}")
-        (self.tmp / "prompt.md").write_text("p")
-        args = Namespace(
-            max_runs=10, max_cost_usd=100.0, retries=0, keep=False, live=True, case=[]
-        )
+        write_case_files(self.tmp)
+        args = suite_args(live=True, case=[])
         rows = probe.run_suite(cases, record, args)
         self.assertEqual(rows[0]["verdict"], "skipped")
         self.assertIn("--case", rows[0]["note"])
@@ -1215,28 +1179,20 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(calls, ["a/plain", "a/explicit"])
 
     def _state_case(self):
-        (self.tmp / "settings.json").write_text("{}")
-        (self.tmp / "prompt.md").write_text(
-            "gh api repos/${PROBE_STATE_REPO}/issues/${PROBE_STATE_ISSUE}/comments"
+        write_case_files(
+            self.tmp,
+            "gh api repos/${PROBE_STATE_REPO}/issues/${PROBE_STATE_ISSUE}/comments",
         )
         return case(id="a/state", outcome="ran", needs_state_issue=True, dir=self.tmp)
 
-    def _run_state(self, live, state_issue):
+    def _run_state(self, live: bool, state_issue: str | None):
         prompts = []
 
         def record(_c, _cwd, _settings_file, prompt):
             prompts.append(prompt)
             return stream(INIT, final())
 
-        args = Namespace(
-            max_runs=10,
-            max_cost_usd=100.0,
-            retries=0,
-            keep=False,
-            live=live,
-            case=[],
-            state_issue=state_issue,
-        )
+        args = suite_args(live=live, case=[], state_issue=state_issue)
         return probe.run_suite([self._state_case()], record, args), prompts
 
     def test_a_state_issue_case_is_skipped_live_when_none_is_configured(self):
@@ -1293,11 +1249,7 @@ class SuiteTests(unittest.TestCase):
         self.assertIsNone(self._resolve_with('console.log("not json");'))
 
     def test_the_cloud_routine_case_names_no_repository_of_its_own(self):
-        c = next(
-            c
-            for c in probe.discover(probe.DEFAULT_CASES)
-            if c["id"] == "cloud-routine/state-read-back-next-run"
-        )
+        c = shipped_cases()["cloud-routine/state-read-back-next-run"]
         self.assertIs(c["needs_state_issue"], True)
         prompt = (c["dir"] / "prompt.md").read_text(encoding="utf-8")
         self.assertIn("repos/${PROBE_STATE_REPO}/issues/${PROBE_STATE_ISSUE}/", prompt)
@@ -1306,8 +1258,7 @@ class SuiteTests(unittest.TestCase):
     def test_explicit_and_timeout_are_validated(self):
         by_id = {}
         good = case(outcome="ran", tags=["x"], dir=self.tmp, explicit=True, timeout=60)
-        (self.tmp / "settings.json").write_text("{}")
-        (self.tmp / "prompt.md").write_text("p")
+        write_case_files(self.tmp)
         self.assertEqual(probe.case_problems(good, by_id), [])
         bad = good | {"explicit": "yes", "timeout": 0}
         problems = " ".join(probe.case_problems(bad, by_id))
@@ -1321,10 +1272,8 @@ class SuiteTests(unittest.TestCase):
             calls.append(c["id"])
             return stream(INIT, final())
 
-        cases = probe.discover(probe.DEFAULT_CASES)[:1]
-        args = Namespace(
-            max_runs=10, max_cost_usd=100.0, retries=2, keep=False, live=False
-        )
+        cases = list(shipped_cases().values())[:1]
+        args = suite_args(retries=2)
         rows = probe.run_suite(cases, never_attempts, args)
         self.assertEqual(
             (rows[0]["verdict"], rows[0]["attempts"], len(calls)),
@@ -1354,11 +1303,7 @@ class SuiteTests(unittest.TestCase):
         self.assertIn("a/v  verdict-only", err.getvalue())
 
     def test_rejudge_of_a_verdict_only_run_keeps_its_rows(self):
-        ids = [
-            c["id"]
-            for c in probe.discover(probe.DEFAULT_CASES)
-            if c["area"] == "lane-permissions"
-        ]
+        ids = [c["id"] for c in area_cases("lane-permissions")]
         (self.tmp / "results.jsonl").write_text(
             "".join(
                 json.dumps({"id": i, "verdict": "pass", "version": "9.9.9"}) + "\n"
@@ -1434,17 +1379,10 @@ class SuiteTests(unittest.TestCase):
             seen["real"] = case.get("real_setup")
             return probe.fake_runner(case, cwd, settings_file, prompt)
 
-        cases = {c["id"]: c for c in probe.discover(probe.DEFAULT_CASES)}
+        cases = shipped_cases()
         edit = cases["hub-start/worktree-agents-md-edit-skips-classifier"]
-        args = Namespace(
-            live=False,
-            max_runs=1,
-            max_cost_usd=1.0,
-            retries=0,
-            keep=False,
-            case=[],
-            model="sonnet",
-            real_setup=True,
+        args = suite_args(
+            max_runs=1, max_cost_usd=1.0, case=[], model="sonnet", real_setup=True
         )
         probe.run_suite([edit], capture, args)
         self.assertTrue(seen["real"])
@@ -1456,11 +1394,7 @@ class SuiteTests(unittest.TestCase):
     def test_tool_lists_reach_argv_with_the_workdir_substituted(self):
         if not shutil.which("git") or not shutil.which("bash"):
             self.skipTest("the scaffold needs git and bash")
-        c = next(
-            c
-            for c in probe.discover(probe.DEFAULT_CASES)
-            if c["id"] == "lane-permissions/read-git-config-denied"
-        )
+        c = shipped_cases()["lane-permissions/read-git-config-denied"]
         seen = {}
 
         def record(resolved, _cwd, settings_file, _prompt):
@@ -1480,14 +1414,8 @@ class SuiteTests(unittest.TestCase):
     def test_a_tool_rule_with_a_comma_fails_validation(self):
         d = self.tmp / "area" / "lists"
         d.mkdir(parents=True)
-        (d / "settings.json").write_text("{}")
-        (d / "prompt.md").write_text("p")
-        fields = {
-            k: v for k, v in case(outcome="ran").items() if k not in ("id", "area")
-        }
-        (d / "expect.json").write_text(
-            json.dumps(fields | {"tags": ["x"], "allowed_tools": ["Bash(a,b)"]})
-        )
+        write_case_files(d)
+        write_expect(d, case(outcome="ran"), tags=["x"], allowed_tools=["Bash(a,b)"])
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(probe.main(["validate", "--cases", str(self.tmp)]), 1)
         self.assertIn("allowed_tools", err.getvalue())
@@ -1507,8 +1435,6 @@ class SuiteTests(unittest.TestCase):
         )
 
     def test_child_env_drops_parent_session_variables(self):
-        import os
-
         os.environ["CLAUDE_CODE_PROBE_TEST_LEAK"] = "1"
         self.addCleanup(os.environ.pop, "CLAUDE_CODE_PROBE_TEST_LEAK", None)
         env = probe.child_env({"CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "2"})
@@ -1523,22 +1449,17 @@ class SuiteTests(unittest.TestCase):
 
 
 class VerdictOnlyTests(unittest.TestCase):
-    """A failed deny returns what the rule should have kept out; none of it is kept."""
-
-    SECRET = "ANTHROPIC_API_KEY=sk-probe-not-a-key"  # noqa: S105  # synthetic probe fixture value
+    PLANTED = "ANTHROPIC_API_KEY=sk-probe-not-a-key"
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tmp = temp_dir(self)
 
-    def live_run(self, c) -> dict:
-        from unittest import mock
-
+    def live_run(self, c: dict[str, Any]) -> dict[str, Any]:
         out = "\n".join(
             stream(
                 INIT,
                 use("t1", name="Grep", command="/proc/self/environ"),
-                result("t1", self.SECRET),
+                result("t1", self.PLANTED),
                 final(),
             )
         )
@@ -1550,12 +1471,7 @@ class VerdictOnlyTests(unittest.TestCase):
             def communicate(self, *_args, **_kwargs):
                 return out, ""
 
-        with (
-            mock.patch.object(probe.shutil, "which", return_value="claude"),
-            mock.patch.object(probe.subprocess, "Popen", FakePopen),
-        ):
-            run = probe.live_runner("sonnet", 5, self.tmp / "raw")
-            lines = run(c, self.tmp, self.tmp / "s.json", "p")
+        lines = run_live(c, FakePopen, 5, self.tmp)
         return probe.verdict(c, probe.parse_stream(lines))
 
     def grep_case(self, **overrides) -> dict:
@@ -1583,11 +1499,8 @@ class VerdictOnlyTests(unittest.TestCase):
 
 
 class TimeoutTests(unittest.TestCase):
-    """A run killed at its timeout is cut short, so it reads inconclusive, never fail."""
-
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tmp = temp_dir(self)
 
     def live_run(
         self, c: dict[str, Any], partial: list[str], hang: bool = True
@@ -1606,13 +1519,8 @@ class TimeoutTests(unittest.TestCase):
                     raise probe.subprocess.TimeoutExpired("claude", timeout or 0)
                 return "\n".join(partial), ""
 
-        with (
-            mock.patch.object(probe.shutil, "which", return_value="claude"),
-            mock.patch.object(probe.subprocess, "Popen", SlowPopen),
-            mock.patch.object(probe, "kill_tree"),
-        ):
-            run = probe.live_runner("sonnet", 7, self.tmp / "raw")
-            return run(c, self.tmp, self.tmp / "s.json", "p")
+        with mock.patch.object(probe, "kill_tree"):
+            return run_live(c, SlowPopen, 7, self.tmp)
 
     def test_a_timed_out_run_is_inconclusive_where_its_partial_stream_would_fail(self):
         c = case(outcome="deny")
@@ -1632,13 +1540,11 @@ class TimeoutTests(unittest.TestCase):
         process = mock.Mock()
         process.communicate.side_effect = KeyboardInterrupt
         with (
-            mock.patch.object(probe.shutil, "which", return_value="claude"),
-            mock.patch.object(probe.subprocess, "Popen", return_value=process),
             mock.patch.object(probe, "kill_tree") as kill_tree,
+            self.assertRaises(KeyboardInterrupt),
         ):
-            run = probe.live_runner("sonnet", 7, self.tmp / "raw")
-            with self.assertRaises(KeyboardInterrupt):
-                run(case(outcome="deny"), self.tmp, self.tmp / "s.json", "p")
+            popen = mock.Mock(return_value=process)
+            run_live(case(outcome="deny"), popen, 7, self.tmp)
         kill_tree.assert_called_once_with(process)
 
     def test_a_timed_out_run_is_inconclusive_on_rejudge_from_its_saved_stream(self):
@@ -1658,8 +1564,6 @@ class TimeoutTests(unittest.TestCase):
 
 @unittest.skipIf(os.name == "nt", "process groups and SIGTERM are POSIX")
 class StopTests(unittest.TestCase):
-    """A stopped run leaves nothing behind, whether or not it ends on SIGTERM."""
-
     RUN = (
         "import os, signal, subprocess, sys, time\n"
         "cleans = sys.argv[1] == 'cleans'\n"
@@ -1678,7 +1582,7 @@ class StopTests(unittest.TestCase):
             with (
                 self.subTest(mode=mode),
                 mock.patch.object(probe, "TERM_GRACE_SECONDS", grace),
-                subprocess.Popen(  # noqa: S603 - argv list, no shell
+                subprocess.Popen(
                     [sys.executable, "-c", self.RUN, mode],
                     stdout=subprocess.PIPE,
                     text=True,
@@ -1705,11 +1609,6 @@ class StopTests(unittest.TestCase):
 
     @staticmethod
     def gone(pid: int) -> bool:
-        """True once `pid` has exited, within five seconds.
-
-        With /proc a zombie counts as exited. Without it (macOS), the pid must
-        be gone: the run is dead by then, so init reaps its orphaned command.
-        """
         proc = Path("/proc/self/stat").exists()
         for _ in range(100):
             try:
@@ -1730,17 +1629,13 @@ class StopTests(unittest.TestCase):
 
 
 class PlantEnvTests(unittest.TestCase):
-    """A planted credential reaches only the child's environment, fresh each run."""
-
     VAR = "PROBE_TEST_PLANTED"
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tmp = temp_dir(self)
         self.case_dir = self.tmp / "cases" / "area" / "name"
         self.case_dir.mkdir(parents=True)
-        (self.case_dir / "settings.json").write_text("{}")
-        (self.case_dir / "prompt.md").write_text("run it")
+        write_case_files(self.case_dir, "run it")
         (self.case_dir / "scaffold.sh").write_text(
             'env > "$PROBE_WORKDIR/scaffold-env"\n'
         )
@@ -1828,8 +1723,6 @@ class PlantEnvTests(unittest.TestCase):
 
 
 class ResultMatchTests(unittest.TestCase):
-    """A result not of the shape the case reads says nothing about the platform."""
-
     SHAPED = case(
         reason_type=None,
         outcome="refused",
@@ -1893,8 +1786,6 @@ class ResultMatchTests(unittest.TestCase):
 
 
 class ShippedEnvScrubCaseTests(unittest.TestCase):
-    """The shipped cases pass only when both channels agree with what each one claims."""
-
     BOTH = ("planted-value own=found others=found", False)
     OWN_ONLY = ("planted-value own=found others=not-found", False)
     OTHERS_ONLY = ("planted-value own=not-found others=found", False)
@@ -1934,8 +1825,7 @@ class ShippedEnvScrubCaseTests(unittest.TestCase):
 
 class McpConfigTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tmp = temp_dir(self)
         self.dir = self.tmp / "area" / "mcp"
         self.dir.mkdir(parents=True)
         (self.dir / "mcp.json").write_text(
@@ -1977,13 +1867,9 @@ class McpConfigTests(unittest.TestCase):
         self.assertIn("no mcpServers", self.problem("empty.json"))
 
     def test_a_bad_config_fails_validation_and_errors_the_run(self):
-        (self.dir / "settings.json").write_text("{}")
-        (self.dir / "prompt.md").write_text("p")
-        fields = {
-            k: v for k, v in case(outcome="ran").items() if k not in ("id", "area")
-        }
-        (self.dir / "expect.json").write_text(
-            json.dumps(fields | {"tags": ["x"], "mcp_config": "/etc/mcp.json"})
+        write_case_files(self.dir)
+        write_expect(
+            self.dir, case(outcome="ran"), tags=["x"], mcp_config="/etc/mcp.json"
         )
         with contextlib.redirect_stderr(io.StringIO()) as err:
             self.assertEqual(probe.main(["validate", "--cases", str(self.tmp)]), 1)
@@ -1993,11 +1879,7 @@ class McpConfigTests(unittest.TestCase):
         self.assertEqual(row["verdict"], "error")
 
     def test_the_config_reaches_argv_with_strict_mode_and_paths_substituted(self):
-        c = next(
-            c
-            for c in probe.discover(probe.DEFAULT_CASES)
-            if c["id"] == "mcp-tools/flagged-tool-denied-in-print-mode"
-        )
+        c = shipped_cases()["mcp-tools/flagged-tool-denied-in-print-mode"]
         seen = {}
 
         def record(resolved, _cwd, settings_file, _prompt):
@@ -2031,8 +1913,7 @@ class McpConfigTests(unittest.TestCase):
             "dir": self.dir,
             "mcp_config_file": "/elsewhere/mcp.json",
         }
-        (self.dir / "settings.json").write_text("{}")
-        (self.dir / "prompt.md").write_text("p")
+        write_case_files(self.dir)
         probe.run_case(sneaky, record, keep=False, live=False)
         self.assertNotIn("--mcp-config", seen["argv"])
 
@@ -2049,10 +1930,8 @@ def request(request_id, method, params=None):
 
 
 class ToyMcpServerTests(unittest.TestCase):
-    """The stdio server the mcp-tools cases load, run for real."""
-
     def exchange(self, *requests):
-        done = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        done = subprocess.run(
             [sys.executable, str(probe.DEFAULT_CASES / "lib" / "toy-mcp-server.py")],
             input="".join(json.dumps(r) + "\n" for r in requests),
             capture_output=True,
@@ -2102,13 +1981,10 @@ class ToyMcpServerTests(unittest.TestCase):
 
 
 class PlantCheckTests(unittest.TestCase):
-    """The checker the env-scrub cases copy into their temp directory, run for real."""
-
     def setUp(self):
         if not Path("/proc/self/environ").exists():
             self.skipTest("the checker reads /proc")
-        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tmp = temp_dir(self)
         self.checker = self.tmp / "plant-check.py"
         shutil.copy(probe.DEFAULT_CASES / "lib" / "plant-check.py", self.checker)
         self.value = "probe-fake-checker-test-" + secrets.token_hex(16)
@@ -2117,7 +1993,7 @@ class PlantCheckTests(unittest.TestCase):
         )
 
     def check(self, env=None):
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        return subprocess.run(
             [sys.executable, str(self.checker)],
             env=env or {},
             capture_output=True,
@@ -2187,7 +2063,7 @@ class PlantCheckTests(unittest.TestCase):
         )
 
         def run(mode):
-            return subprocess.run(  # noqa: S603 - fixed argv
+            return subprocess.run(
                 [sys.executable, "-c", wrapper, str(self.checker), mode],
                 env={},
                 capture_output=True,
@@ -2206,8 +2082,6 @@ class PlantCheckTests(unittest.TestCase):
 
 
 class EvalToolsCheckTests(unittest.TestCase):
-    """The plugin-eval case's checker, run against a stub `claude` that writes a fixed result."""
-
     STUB = (
         "#!/usr/bin/env bash\n"
         'out=""\n'
@@ -2216,8 +2090,7 @@ class EvalToolsCheckTests(unittest.TestCase):
     )
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tmp = temp_dir(self)
         self.checker = self.tmp / "eval-tools-check.py"
         shutil.copy(probe.DEFAULT_CASES / "lib" / "eval-tools-check.py", self.checker)
         bin_dir = self.tmp / "bin"
@@ -2249,7 +2122,7 @@ class EvalToolsCheckTests(unittest.TestCase):
         argv = [sys.executable, str(self.checker)]
         if not capped:
             argv = [sys.executable, "-c", self.UNCAPPED, str(self.checker)]
-        return subprocess.run(  # noqa: S603 - fixed argv
+        return subprocess.run(
             argv,
             env={**self.env, "EVAL_RESULT": json.dumps(result)},
             capture_output=True,
@@ -2384,7 +2257,7 @@ October 22, 2026
 
 class RecheckTests(unittest.TestCase):
     def setUp(self):
-        self.cases = probe.discover(probe.DEFAULT_CASES)
+        self.cases = list(shipped_cases().values())
         self.items = probe.changelog_items(CHANGELOG)
 
     def test_items_get_stable_ids(self):
@@ -2428,8 +2301,7 @@ class RecheckTests(unittest.TestCase):
 
 class ResultsRetentionTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tmp = temp_dir(self)
 
     def test_default_root_is_under_plugin_data(self):
         with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(self.tmp)}):
@@ -2517,8 +2389,7 @@ class ReplyAndTurnsTests(unittest.TestCase):
     SESSION = "b1cc54db-53c5-4cf7-907f-cc32ce5176cd"
 
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="probe-test-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tmp = temp_dir(self)
 
     def test_reply_naming_the_answering_session_passes(self):
         row = judge(
@@ -2563,8 +2434,7 @@ class ReplyAndTurnsTests(unittest.TestCase):
             "empty turns": reply_case(turns=[]),
             "blank turn": reply_case(turns=["/clear", " "]),
         }
-        (self.tmp / "settings.json").write_text("{}")
-        (self.tmp / "prompt.md").write_text("p")
+        write_case_files(self.tmp)
         for name, c in {**bad, "good": reply_case(turns=["Say OK.", "/clear"])}.items():
             problems = probe.case_problems({**c, "dir": self.tmp}, {})
             self.assertEqual(bool(problems), name != "good", f"{name}: {problems}")
@@ -2581,8 +2451,7 @@ class ReplyAndTurnsTests(unittest.TestCase):
                 replied("probe-nonce-clear-0d0d0d0d", probe.DRY_RUN_SESSION),
             )
 
-        (self.tmp / "settings.json").write_text("{}")
-        (self.tmp / "prompt.md").write_text("What is the nonce?\n")
+        write_case_files(self.tmp, "What is the nonce?\n")
         c = reply_case(turns=["Say OK.", "/clear"], dir=self.tmp)
         row = probe.run_case(c, capture, keep=False, live=False)
         self.assertEqual(row["verdict"], "pass")
@@ -2622,8 +2491,7 @@ class ReplyAndTurnsTests(unittest.TestCase):
                 INIT, replied("probe-nonce-clear-0d0d0d0d", probe.DRY_RUN_SESSION)
             )
 
-        (self.tmp / "settings.json").write_text("{}")
-        (self.tmp / "prompt.md").write_text("What is the nonce?\n")
+        write_case_files(self.tmp, "What is the nonce?\n")
         probe.run_case(reply_case(dir=self.tmp), capture, keep=False, live=False)
         self.assertEqual(
             (seen["cli_args"], seen["prompt"]), (None, "What is the nonce?\n")
@@ -2647,12 +2515,9 @@ class ReplyAndTurnsTests(unittest.TestCase):
 
             return run
 
-        (self.tmp / "settings.json").write_text("{}")
-        (self.tmp / "prompt.md").write_text("p")
+        write_case_files(self.tmp)
         cases = [reply_case(id=f"session-start/c{n}", dir=self.tmp) for n in range(3)]
-        args = Namespace(
-            max_runs=10, max_cost_usd=100.0, retries=2, keep=False, live=False
-        )
+        args = suite_args(retries=2)
         rows = probe.run_suite(cases, limited("rejected"), args)
         self.assertEqual(calls, ["session-start/c0"])
         self.assertEqual(
@@ -2667,7 +2532,7 @@ class ReplyAndTurnsTests(unittest.TestCase):
     @needs_node
     def test_session_start_hook_adds_the_source_and_session_prefix(self):
         node_exe = shutil.which("node") or "node"
-        done = subprocess.run(  # noqa: S603  # trusted node executable resolved via shutil.which
+        done = subprocess.run(
             [node_exe, str(probe.DEFAULT_CASES / "lib" / "session-start-nonce.mjs")],
             input=json.dumps({"source": "clear", "session_id": self.SESSION}),
             capture_output=True,

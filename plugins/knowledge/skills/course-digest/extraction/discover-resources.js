@@ -1,20 +1,3 @@
-/**
- * Resource discovery tool for course-digest.
- *
- * Navigates lesson pages and reports available resource types per lesson.
- * Does NOT extract content — discovery and reporting only.
- * Uses the adapter pattern for platform-specific resource detection.
- *
- * Usage:
- *   node discover-resources.js --course-dir <path> [options]
- *
- * Options:
- *   --course-dir       Path to directory containing course.json (required)
- *   --sample           Check a representative sample per module (default: all lessons)
- *   --no-headless      Show the browser window (default: headless)
- */
-
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createLogger } from "@melodic/video-digestion/shared/logger";
@@ -23,13 +6,15 @@ import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { createAdapter } from "./adapters/adapter-contract.js";
 import { resolveAuthStatePath } from "./lib/auth-store.js";
 import { checkAuthAge, closeBrowser, launchBrowser } from "./lib/browser.js";
-import { hasPlayerElement } from "./lib/player-presence.js";
+import { openAndCheckPlayer } from "./lib/player-presence.js";
 import {
   findFirstVideoLesson,
   formatLessonLabel,
   loadCourseDir,
   parseCliArgs,
   resolveLogLevel,
+  skipLessonTitles,
+  writeJson,
 } from "./utils.js";
 
 let args;
@@ -86,7 +71,7 @@ async function navigateToLesson(page, url) {
 async function inspectLesson({ module: mod, lesson }, ctx) {
   const label = formatLessonLabel(mod, lesson);
 
-  if (!lesson.duration || lesson.title === "Rate this course") {
+  if (!lesson.duration || ctx.skipTitles.has(lesson.title)) {
     recordNonVideoLesson(mod, lesson, ctx.report);
     log.info(`${lessonLogPrefix(label, lesson.title)}(non-video — skipped)`);
     return;
@@ -176,18 +161,15 @@ async function main() {
 
   const videoSelector = platformCfg.videoPlayerSelector ?? "video";
 
-  const firstVideoLesson = findFirstVideoLesson(course.modules);
+  const skipTitles = skipLessonTitles(platformCfg);
+  const firstVideoLesson = findFirstVideoLesson(course.modules, skipTitles);
   if (!firstVideoLesson) {
     log.error("  ✗ No video lessons found in course.json. Cannot verify authentication.");
     await closeBrowser(context, browser);
     process.exit(1);
   }
   const authCheckUrl = adapter.buildLessonUrl(course, firstVideoLesson, platformCfg);
-  await page.goto(authCheckUrl, { waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
-  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(2000);
-
-  if (!(await hasPlayerElement(page, videoSelector))) {
+  if (!(await openAndCheckPlayer(page, authCheckUrl, videoSelector))) {
     log.error(
       "  ✗ Not authenticated. Run extract-course.js first to establish the auth session.",
     );
@@ -209,7 +191,7 @@ async function main() {
   log.info(`  ${"-".repeat(80)}`);
 
   const report = [];
-  const discoveryCtx = { adapter, course, page, platformCfg, report, checked: 0 };
+  const discoveryCtx = { adapter, course, page, platformCfg, skipTitles, report, checked: 0 };
   await inspectAllLessons(lessonList, discoveryCtx);
   const { checked } = discoveryCtx;
 
@@ -227,29 +209,21 @@ async function main() {
   );
 
   const reportPath = join(courseDir, "discovery-report.json");
-  writeFileSync(
-    reportPath,
-    JSON.stringify(
-      {
-        course: course.title,
-        platform: course.platform,
-        discoveredAt: new Date().toISOString(),
-        mode: args.sample ? "sample" : "full",
-        summary: {
-          totalLessons: lessonList.length,
-          checked,
-          withVideo,
-          withDownload,
-          withNotes,
-          withReadThisLesson: withRead,
-        },
-        lessons: report,
-      },
-      null,
-      2,
-    ),
-    "utf-8",
-  );
+  writeJson(reportPath, {
+    course: course.title,
+    platform: course.platform,
+    discoveredAt: new Date().toISOString(),
+    mode: args.sample ? "sample" : "full",
+    summary: {
+      totalLessons: lessonList.length,
+      checked,
+      withVideo,
+      withDownload,
+      withNotes,
+      withReadThisLesson: withRead,
+    },
+    lessons: report,
+  });
   log.info(`  Report: ${reportPath}\n`);
 }
 

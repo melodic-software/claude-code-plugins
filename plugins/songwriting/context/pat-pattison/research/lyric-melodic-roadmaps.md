@@ -188,13 +188,13 @@ like an invented taxonomy rather than his own.
 
 ## Greedy spots and roadmap mismatch
 
-**Frame first: the term covers different ground in two frames**, and this file
-is in the second one. Matching a lyric to a *model lyric* (verse 2 against verse
-1), greed is one-directional: Pat's too-hot failure only. Matching a lyric to a
-*melody*, the frame of this whole file, a mismatch in **either** direction is
-a greedy spot, because either one fights the bar. That two-frame split is the
-plugin's, not Pat's, and it is stated the same way in `prosody.md`, `meter.md`
-and `${CLAUDE_PLUGIN_ROOT}/skills/meter-prosody/SKILL.md`; keep the four consistent.
+**A greedy spot is a stressed syllable in an unstressed position, in both
+frames.** Matching a lyric to a *melody*, the frame of this whole file, check
+also for the reverse fault, an unstressed syllable riding a strong beat: either
+one fights the bar. Matching a lyric to a *model lyric* (verse 2 against verse
+1), the other failure is Pat's too-cold. `prosody.md`, `meter.md` and
+`${CLAUDE_PLUGIN_ROOT}/skills/meter-prosody/SKILL.md` say the same; keep the four
+consistent.
 
 Pat's printed passage, which is the *model-lyric* frame:
 
@@ -212,28 +212,20 @@ a stress error at all. It is weak or unimportant words occupying the important
 positions, which no stress check finds. Do not scan for it; ask what each strong
 position is *carrying*.
 
-**In this file's melody frame**, a greedy spot is a stressed syllable landing on
-a weak musical beat, **or** an unstressed syllable riding a strong one. Either
-direction steals emphasis from where the music wants it. Greedy spots usually
-share a root cause with a roadmap mismatch: the lyric's stresses disagree with
-the melody's.
+**In this file's melody frame**, a greedy spot and the reverse fault both steal
+emphasis from where the music wants it. They usually share a root cause with a
+roadmap mismatch: the lyric's stresses disagree with the melody's.
 
 <!-- Verified against the two 1991 Ch 3 figures behind the dangling colons.
      image_rsrc2ZC ("too hot") puts the strong italicized words deep / hold /
      heart / born / haunts / God into unstressed slots. image_rsrc2ZD ("too
      cold") puts the function words just / now / place / Won't / get / out into
      the important slots. So too-cold really is a word-choice failure, not a
-     stress inversion, and the model-lyric frame above is right.
+     stress inversion, and the model-lyric frame above is right. -->
 
-     The both-directions definition here is not a regrown fabrication. The
-     CHANGELOG records a deliberate five-file adjudication splitting the two
-     frames, and it names this file as belonging to the melody frame, where both
-     directions count. Before changing it, read the CHANGELOG entry beginning
-     "Greedy spot was defined inconsistently across five files". -->
-
-When you find a greedy spot, check whether the surrounding lyric phrase
-has its boundary in the wrong place. Often fixing the roadmap fixes the
-greedy spot as a side effect. See [prosody](prosody.md) "greedy spots".
+When you find a greedy spot or the reverse fault, check whether the surrounding
+lyric phrase has its boundary in the wrong place. Often fixing the roadmap fixes
+the stress as a side effect. See [prosody](prosody.md) "greedy spots".
 
 ## Front-heavy / back-heavy phrases as a roadmap variable
 
@@ -272,8 +264,8 @@ fine but the chorus feels jerky":
 3. Overlay: the natural lyric pause lands on beat 4 (no melodic rest), and
    the melody's beat-2 rest falls inside a noun phrase that does not want
    to break.
-4. Diagnosis: roadmap mismatch at two points. Greedy spot likely at beat 6
-   where an unstressed syllable rides a strong beat.
+4. Diagnosis: roadmap mismatch at two points. Reverse fault likely at beat
+   6, where an unstressed syllable rides a strong beat.
 5. Pick a fix:
    - Fix 1: extend the melody's beat-2 rest to beat 4. Risk: changes the
      chorus's hook shape.
@@ -291,8 +283,8 @@ The writer picks one. The skill does not pick for them.
 - Sing the melody on neutral syllables. Where does the melody rest?
 - Do those marks coincide? If not, is the mismatch doing something useful?
 - Which of the three roadmap fixes costs the song least at this moment?
-- Are any greedy spots near the roadmap mismatch? Fixing one may fix the
-  other.
+- Are any greedy spots or reverse faults near the roadmap mismatch? Fixing one
+  may fix the other.
 
 ## Anti-patterns
 

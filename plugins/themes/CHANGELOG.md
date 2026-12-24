@@ -3,6 +3,36 @@
 All notable changes to the `themes` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.10] - 2026-12-24
+
+### Changed
+
+- The bedroom sound recovers when a window closes while it is starting or a state read fails, a room that failed to start tries again, and a short console title with `&` or `<` is no longer squeezed.
+
+## [0.8.9] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.8.8] - 2026-12-23
+
+### Changed
+
+- The bedroom theme reads the context zone only once its room has started, and its sound stops checking the settings while no desktop window shows the session.
+
+## [0.8.7] - 2026-12-23
+
+### Changed
+
+- The bedroom scene parts share one set of drawing and color helpers; the picture is unchanged.
+
+## [0.8.6] - 2026-12-23
+
+### Changed
+
+- Simplified how the hook on/off setting is read; behavior is unchanged.
+
 ## [0.8.5] - 2026-12-23
 
 ### Removed

@@ -3,33 +3,13 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RESOLVE="$SCRIPT_DIR/resolve-diagram-dialect.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-FAILED=0
-CASE_NUM=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_equals() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$3], got [$2]"; fi
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3
-  actual: $2" ;;
-  esac
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
 doc() {
-  # shellcheck disable=SC2016 # the fence is literal markdown
   printf '```yaml\ndiagram_dialect:\n%s```\n' "$1" >"$TMP/formats.md"
 }
 
@@ -59,5 +39,4 @@ assert_equals "system without --formats emits nothing" "$got" "none"
 bash "$RESOLVE" --kind other >/dev/null 2>&1
 assert_equals "an unknown kind is a usage error" "$?" "2"
 
-printf '\n%d passed, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish_cases

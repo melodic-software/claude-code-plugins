@@ -6,10 +6,9 @@ from handoff_chain import (
     BULLET_RE,
     HANDOFF_NAME_RE,
     HOP_FILE_SHAPES,
-    MovePointer,
     follow,
     hop_file_path,
-    section_spans,
+    section_span,
 )
 from save_point_chain import _next_span, _successor
 from save_point_doc import (
@@ -21,8 +20,11 @@ from save_point_doc import (
     Findings,
     _ends_opening_ask,
     _fm_int,
+    move_pointer,
+    own_hop_path,
     parse_doc,
     parse_entries,
+    without_ask,
 )
 from save_point_schema import (
     ARCHIVE_TYPE,
@@ -50,22 +52,11 @@ class UnverifiedContext:
 
 
 def _extract_goal_lines(body: list[str]) -> list[str]:
-    goal_lines: list[str] = []
-    skip = False
-    for line in body:
-        if skip:
-            if _ends_opening_ask(line):
-                skip = False
-            else:
-                continue
-        if line.startswith(("Opening ask:", "**Next action serves it by:**")):
-            skip = True
-            continue
-        if line.startswith(("**Amended:**", "**Goal")):
-            continue
-        if line.strip():
-            goal_lines.append(line.strip())
-    return goal_lines
+    return [
+        line.strip()
+        for line in without_ask(body)
+        if line.strip() and not line.startswith(("**Amended:**", "**Goal"))
+    ]
 
 
 def _opening_ask_line_count(body: list[str], ask_idx: int) -> int:
@@ -257,19 +248,11 @@ def _check_headings(doc: Doc, f: Findings, expected: tuple[str, ...]) -> None:
 def _moved_lines(
     doc: Doc, title: str, start: int, end: int, hop_text: str | None
 ) -> tuple[list[str], int, int, str] | None:
-    held = [line for line in doc.lines[start + 1 : end] if line.strip()]
-    pointer = MovePointer.parse(held[0]) if len(held) == 1 else None
-    if pointer is None or not pointer.moves(title):
+    pointer = move_pointer(doc.lines[start + 1 : end], title)
+    if pointer is None:
         return None
     base = doc.path.parent
-    fm = doc.frontmatter
-    own = hop_file_path(
-        base,
-        fm.get("chain_root", ""),
-        _fm_int(doc, "hop") or 0,
-        fm.get("session_id", ""),
-    )
-    if hop_text is not None and base / pointer.file == own:
+    if hop_text is not None and base / pointer.file == own_hop_path(doc):
         text = hop_text
     else:
         try:
@@ -277,13 +260,10 @@ def _moved_lines(
         except OSError:
             return None
     lines = text.splitlines()
-    at, stop = next(
-        ((a, e) for name, a, e in section_spans(lines, 0) if name == pointer.heading),
-        (None, None),
-    )
-    if at is None or stop is None:
+    span = section_span(lines, pointer.heading)
+    if span is None:
         return None
-    return lines, at + 1, stop, f" of {pointer.file}"
+    return lines, span[0] + 1, span[1], f" of {pointer.file}"
 
 
 def _unverified_exempt_lines(

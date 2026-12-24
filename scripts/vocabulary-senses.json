@@ -1,11 +1,11 @@
 {
   "senses": [
-    {"id": "lane-view-producer", "retired": "lane for a skill or plugin registered with the shared view resolver (docs/glossary.md, Rejected terms)", "replacement": "producer (view-settings.mjs resolve --producer)", "rules": [{"match": "--lane\\b", "near": "\\bview-settings\\b"}, {"match": "\\bview[- ]lanes?\\b"}, {"match": "\\bResolver lane\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "**/evals/**/graders/**", "reason": "grader patterns matched against recorded samples; an edit changes what the eval measures"}, {"phrase": "^\\s*(?:-\\s*)?pattern:\\s*['\"]", "reason": "a case.yaml grader pattern matched against recorded samples; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}, {"path": ".changes/**", "reason": "a changelog fragment names the retired path it migrates from, like CHANGELOG history"}]},
-    {"id": "lane-placement-direction", "retired": "lane for instruction-placement's promote or demote pass (docs/glossary.md, Rejected terms)", "replacement": "direction (detect.sh identity --direction)", "rules": [{"match": "\\b(?:promote|demote)[- ]lanes?\\b"}, {"match": "--lane\\b", "near": "\\b(?:demote|promote)\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}, {"path": ".changes/**", "reason": "a changelog fragment names the retired path it migrates from, like CHANGELOG history"}]},
-    {"id": "lane-code-metrics-language", "retired": "lane for the files of one language that code-metrics measures (docs/glossary.md, Rejected terms)", "replacement": "language (the code-metrics languages key)", "rules": [{"match": "\\b(?:language|per-language)[- ]lanes?\\b"}, {"match": "\\bdetect-lanes\\b|\\blane-total\\b"}, {"match": "\\blanes\\.<lane>", "near": "\\bcollectors\\b|\\benabled\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}, {"path": ".changes/**", "reason": "a changelog fragment names the retired path it migrates from, like CHANGELOG history"}]},
-    {"id": "lane-dead-code-analyzer", "retired": "lane for one detector /code-tidying:audit-dead-code runs (docs/glossary.md, Rejected terms)", "replacement": "analyzer (dead-code-scan.sh --analyzer)", "rules": [{"match": "\\b(?:knip|vulture|gopls|grep) lanes?\\b"}, {"match": "--lane\\b", "near": "\\bdead-code-scan\\b|\\baudit-dead-code\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}, {"path": ".changes/**", "reason": "a changelog fragment names the retired path it migrates from, like CHANGELOG history"}]},
-    {"id": "lane-coupling-step", "retired": "lane for coupling's apply or route path for a finding (docs/glossary.md, Rejected terms)", "replacement": "step (coupling:reduce)", "rules": [{"match": "\\broute[- ]lanes?\\b"}, {"match": "\\bapply lanes?\\b", "near": "\\broute\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}]},
-    {"id": "lane-owning-skill", "retired": "lane for the skill that owns a job (docs/glossary.md, Rejected terms)", "replacement": "that skill's name, or skill", "rules": [{"match": "\\b(?:remediation|adjacent drift|implementation/verification) lanes?\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}]},
+    {"id": "lane-view-producer", "retired": "lane for a skill or plugin registered with the shared view resolver", "replacement": "producer (view-settings.mjs resolve --producer)", "rules": [{"match": "--lane\\b", "near": "\\bview-settings\\b"}, {"match": "\\bview[- ]lanes?\\b"}, {"match": "\\bResolver lane\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "**/evals/**/graders/**", "reason": "grader patterns matched against recorded samples; an edit changes what the eval measures"}, {"phrase": "^\\s*(?:-\\s*)?pattern:\\s*['\"]", "reason": "a case.yaml grader pattern matched against recorded samples; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}, {"path": ".changes/**", "reason": "a changelog fragment names the retired path it migrates from, like CHANGELOG history"}]},
+    {"id": "lane-placement-direction", "retired": "lane for instruction-placement's promote or demote pass", "replacement": "direction (detect.sh identity --direction)", "rules": [{"match": "\\b(?:promote|demote)[- ]lanes?\\b"}, {"match": "--lane\\b", "near": "\\b(?:demote|promote)\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}, {"path": ".changes/**", "reason": "a changelog fragment names the retired path it migrates from, like CHANGELOG history"}]},
+    {"id": "lane-code-metrics-language", "retired": "lane for the files of one language that code-metrics measures", "replacement": "language (the code-metrics languages key)", "rules": [{"match": "\\b(?:language|per-language)[- ]lanes?\\b"}, {"match": "\\bdetect-lanes\\b|\\blane-total\\b"}, {"match": "\\blanes\\.<lane>", "near": "\\bcollectors\\b|\\benabled\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}, {"path": ".changes/**", "reason": "a changelog fragment names the retired path it migrates from, like CHANGELOG history"}]},
+    {"id": "lane-dead-code-analyzer", "retired": "lane for one detector /code-tidying:audit-dead-code runs", "replacement": "analyzer (dead-code-scan.sh --analyzer)", "rules": [{"match": "\\b(?:knip|vulture|gopls|grep) lanes?\\b"}, {"match": "--lane\\b", "near": "\\bdead-code-scan\\b|\\baudit-dead-code\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}, {"path": ".changes/**", "reason": "a changelog fragment names the retired path it migrates from, like CHANGELOG history"}]},
+    {"id": "lane-coupling-step", "retired": "lane for coupling's apply or route path for a finding", "replacement": "step (coupling:reduce)", "rules": [{"match": "\\broute[- ]lanes?\\b"}, {"match": "\\bapply lanes?\\b", "near": "\\broute\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}]},
+    {"id": "lane-owning-skill", "retired": "lane for the skill that owns a job", "replacement": "that skill's name, or skill", "rules": [{"match": "\\b(?:remediation|adjacent drift|implementation/verification) lanes?\\b"}], "allow": [{"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"}, {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"}]},
     {
       "id": "rung",
       "retired": "rung for the view form or medium choice",
@@ -18,7 +18,6 @@
         {"path": "plugins/autonomy/**", "reason": "the autonomy ladder's rungs stay (D8)"},
         {"phrase": "\\benforcement[- ]ladder\\b", "reason": "enforcement-ladder rungs and their ids are the enforcement ladder's own"},
         {"path": "docs/contracts/enforcement-ladder/**", "reason": "enforcement-ladder rungs and their ids are the enforcement ladder's own"},
-        {"path": "docs/conventions/enforcement-ladder/**", "reason": "enforcement-ladder rungs and their ids are the enforcement ladder's own"},
         {"path": "**/enforcement-ladder.md", "reason": "enforcement-ladder rungs and their ids are the enforcement ladder's own"},
         {"phrase": "\\bresolution ladder\\b", "reason": "the toolchain resolution ladder's rungs are resolution steps, not view forms"},
         {"path": "plugins/toolchain/**", "reason": "the toolchain resolution ladder's rungs are resolution steps, not view forms"},
@@ -26,8 +25,8 @@
         {"path": "plugins/github/reference/method-ladder.md", "reason": "the github method ladder's rungs are access methods, not view forms"},
         {"phrase": "\\b(loop[- ]lane|pr[- ]pipeline)\\b.*\\brungs?\\b", "reason": "loop-lane and pr-pipeline rungs are autonomy steps, not view forms"},
         {"path": "docs/contracts/loop-lane/**", "reason": "loop-lane rungs are autonomy steps, not view forms"},
-        {"path": "docs/conventions/loop-lane/**", "reason": "loop-lane rungs are autonomy steps, not view forms"},
-        {"path": "docs/conventions/pr-pipeline/**", "reason": "pr-pipeline rungs are autonomy steps, not view forms"},
+        {"path": "lib/references/loop-lane/**", "reason": "loop-lane rungs are autonomy steps, not view forms"},
+        {"path": "lib/references/pr-pipeline.md", "reason": "pr-pipeline rungs are autonomy steps, not view forms"},
         {"path": "plugins/session-flow/skills/find-handoff/**", "reason": "find-handoff's rung-N reference files name its recovery ladder's steps"},
         {"phrase": "\\b(explanation rungs?|rungs? of explanation)\\b", "reason": "the education explanation rung is a layer of explanation, not a view form"},
         {"phrase": "\\bcandidate ladder\\b", "reason": "recommend-skills' candidate ladder ranks skill candidates, not view forms"},
@@ -36,15 +35,13 @@
         {"path": "**/evals/**/graders/**", "reason": "grader patterns matched against recorded samples; an edit changes what the eval measures"},
         {"phrase": "^\\s*(?:-\\s*)?pattern:\\s*['\"]", "reason": "a case.yaml grader pattern matched against recorded samples; an edit changes what the eval measures"},
         {"path": "plugins/testing/skills/audit/evals/judge-calibration/**", "reason": "testing's judge-calibration fixtures are verbatim copies of other plugins' code"},
-        {"path": "plugins/review/evals/revert-*/fixtures/pr-context.md.txt", "reason": "a revert case's pull request and closing-issue text, verbatim as it stood at the merge; an edit changes what the eval measures"},
-        {"phrase": "\\bfetch-route rungs?\\b", "reason": "the upstream-drift fetch route's rungs are read methods, not view forms"},
-        {"path": "docs/contracts/upstream-drift/**", "reason": "the upstream-drift fetch route's rungs are read methods, not view forms"},
-        {"path": "plugins/attribution/prerequisites.json", "reason": "the upstream-drift fetch route's numbered rungs are read methods, not view forms"},
-        {"path": "plugins/attribution/skills/audit/reference/source-fetch.md", "reason": "the upstream-drift fetch route's numbered rungs are read methods, not view forms"},
-        {"path": "plugins/instruction-placement/skills/migrate/reference/sources.md", "reason": "the upstream-drift fetch route's numbered rungs are read methods, not view forms"},
-        {"path": "plugins/plugin-quality/README.md", "reason": "the upstream-drift fetch route's numbered rungs are read methods, not view forms"},
-        {"path": "plugins/plugin-quality/agents/auditor.md", "reason": "the upstream-drift fetch route's numbered rungs are read methods, not view forms"},
-        {"path": "plugins/plugin-quality/prerequisites.json", "reason": "the upstream-drift fetch route's numbered rungs are read methods, not view forms"},
+        {"phrase": "\\bfetch-route rungs?\\b", "reason": "the docs fetch route's rungs are read methods, not view forms"},
+        {"path": "docs/official-docs.md", "reason": "the docs fetch route's rungs are read methods, not view forms"},
+        {"path": "plugins/attribution/prerequisites.json", "reason": "the docs fetch route's numbered rungs are read methods, not view forms"},
+        {"path": "plugins/attribution/skills/audit/reference/source-fetch.md", "reason": "the docs fetch route's numbered rungs are read methods, not view forms"},
+        {"path": "plugins/plugin-quality/README.md", "reason": "the docs fetch route's numbered rungs are read methods, not view forms"},
+        {"path": "plugins/plugin-quality/agents/auditor.md", "reason": "the docs fetch route's numbered rungs are read methods, not view forms"},
+        {"path": "plugins/plugin-quality/prerequisites.json", "reason": "the docs fetch route's numbered rungs are read methods, not view forms"},
         {"path": "plugins/knowledge/skills/map-corpus/**", "reason": "map-corpus's discovery rungs (llms.txt, sitemap, in-page links) order discovery sources, not view forms"},
         {"path": "plugins/knowledge/reference/ingest-deferred-decisions.md", "reason": "map-corpus's discovery rungs (llms.txt, sitemap, in-page links) order discovery sources, not view forms"},
         {"phrase": "\\brung [0-9]+ instruction\\b", "reason": "a step of the interview page's status ladder, not a view form"},
@@ -104,7 +101,6 @@
         {"path": "plugins/songwriting/skills/**", "reason": "songwriting's research text uses overlay in its musical sense"},
         {"phrase": "\\bagentic[- ]overlays?\\b", "reason": "developer-experience's agentic overlay harness is not the config cascade's personal layer"},
         {"phrase": "\\b(css|ui|video|image|visual|modal)[- ]overlays?\\b", "reason": "a visual overlay, not the config cascade's personal layer"},
-        {"phrase": "\\badr/[0-9]{4}-[a-z0-9-]*overlay[a-z0-9-]*\\.md\\b", "reason": "a link to an ADR file, whose name is history like the docs/adr/ files this checker excludes"},
         {"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"},
         {"path": "**/evals/**/graders/**", "reason": "grader patterns matched against recorded samples; an edit changes what the eval measures"},
         {"phrase": "^\\s*(?:-\\s*)?pattern:\\s*['\"]", "reason": "a case.yaml grader pattern matched against recorded samples; an edit changes what the eval measures"},
@@ -126,10 +122,9 @@
         {"phrase": "\\b(static|client-interactive|animated|claude-interactive) tiers?\\b", "reason": "the rendered-views View tiers are a page's interactivity level"},
         {"phrase": "\\benforcement[- ]ladder\\b", "reason": "enforcement-ladder tiers are the enforcement ladder's own"},
         {"path": "docs/contracts/enforcement-ladder/**", "reason": "enforcement-ladder tiers are the enforcement ladder's own"},
-        {"path": "docs/conventions/enforcement-ladder/**", "reason": "enforcement-ladder tiers are the enforcement ladder's own"},
         {"path": "**/enforcement-ladder.md", "reason": "enforcement-ladder tiers are the enforcement ladder's own"},
         {"phrase": "\\bmemory[- ]tiers?\\b", "reason": "the memory tier is where a skill writes its working files"},
-        {"phrase": "\\b(model|strong|frontier|capability|cheap|fast)(:`)?[- ]tiers?\\b|\\bmodel:<tier>", "reason": "capability tiers (frontier, strong, fast) rank models by capability"},
+        {"phrase": "\\b(model|strong|frontier|balanced|capability|cheap|fast)(:`)?[- ]tiers?\\b|\\bmodel:<tier>", "reason": "capability tiers (frontier, strong, balanced, fast) rank models by capability"},
         {"path": "**/evals/**/samples/**", "reason": "recorded model output; an edit changes what the eval measures"},
         {"path": "**/evals/**/graders/**", "reason": "grader patterns matched against recorded samples; an edit changes what the eval measures"},
         {"phrase": "^\\s*(?:-\\s*)?pattern:\\s*['\"]", "reason": "a case.yaml grader pattern matched against recorded samples; an edit changes what the eval measures"},
@@ -146,7 +141,7 @@
         {"phrase": "\\bautonomy[- ]tiers?\\b", "reason": "the babysit autonomy tiers (safe, worker, autopilot) are autonomy presets, not config scopes"},
         {"phrase": "\\bbabysit-prs tier\\b", "reason": "the babysit autonomy tiers (safe, worker, autopilot) are autonomy presets, not config scopes"},
         {"path": "plugins/source-control/skills/babysit-*/**", "reason": "the babysit autonomy tiers (safe, worker, autopilot) are autonomy presets, not config scopes"},
-        {"path": "plugins/discipline/**", "reason": "discipline's corrector tiers decide which correctors a posture batch runs, not config scopes"},
+        {"path": "plugins/discipline/**", "reason": "discipline's tiers are the fan-out tier and source tiers, not config scopes"},
         {"phrase": "^\\s*local\\s+(\\w+(=\\S*)?\\s+)*tier\\b", "reason": "a shell local declaration of a variable named tier"},
         {"path": "plugins/docs-naming/**", "reason": "docs-naming's file-name tiers (file_names.tiers) classify files, not config scopes"},
         {"phrase": "`tiers`", "reason": "docs-naming's file_names.tiers key classifies files, not config scopes"},
@@ -218,7 +213,7 @@
     },
     {
       "id": "lane-hunt-scope",
-      "retired": "lane for anything but a worker serving one stage (docs/glossary.md, lane)",
+      "retired": "lane for anything but a worker serving one stage",
       "replacement": "focus area (a rotated hunt scope, bugs:scan --area), concern (user-interface:audit), or check (drift-delta-sweep)",
       "rules": [
         {"match": "\\brotated,?\\s+(?:glob-scoped\\s+)?\\*?lanes?\\b"},
@@ -227,8 +222,7 @@
         {"match": "\\bconcern lanes?\\b", "near": "\\b(?:audit|interface|motion)\\b"}
       ],
       "allow": [
-        {"path": ".changes/**", "reason": "a changelog fragment names the retired path it migrates from, like CHANGELOG history"},
-        {"path": "plugins/evals/skills/plugin-eval/scripts/test_select_cases_no_run.py", "reason": "decided-term swap tests use the retired word on purpose, as the glossary row they swap from"}
+        {"path": ".changes/**", "reason": "a changelog fragment names the retired path it migrates from, like CHANGELOG history"}
       ]
     }
   ]

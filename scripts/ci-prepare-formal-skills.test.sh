@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/ci-prepare-formal-skills.sh .github/workflows/pr-require-checks.yml plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/defaults.json plugins/formal-verification/schemas/formal-verification.schema.json
+# test-scope: scripts/ci-prepare-formal-skills.sh scripts/ci-check-formal-skills.sh .github/workflows/pr-require-checks.yml plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/defaults.json plugins/formal-verification/schemas/formal-verification.schema.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -12,7 +12,7 @@ SUT="$ROOT/scripts/ci-prepare-formal-skills.sh"
 # shellcheck source=test-git-helpers.sh
 . "$ROOT/scripts/test-git-helpers.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SEED="$TMP_ROOT/seed"
@@ -76,12 +76,11 @@ else
   fail "ancestor or origin/main resolution failed under GIT_NO_LAZY_FETCH=1"
 fi
 
-check_out="$(node "$ROOT/plugins/formal-verification/scripts/check.mjs" \
-  --project-dir "$TARGET" --skills-dir scripts/skills --default-ref refs/remotes/origin/main 2>&1 || true)"
-if [[ "$check_out" != *"not a git work tree"* && "$check_out" != *"does not resolve to a commit here"* ]]; then
-  ok "formal-verification/scripts/check.mjs accepts the materialized worktree and default-ref"
+check_out="$(BASE_DIR="$ROOT" TARGET_DIR="$TARGET" DEFAULT_BRANCH=main bash "$ROOT/scripts/ci-check-formal-skills.sh" 2>&1 || true)"
+if [[ "$check_out" != *"not a git work tree"* && "$check_out" != *"does not resolve to a commit here"* && "$check_out" != *"ERR_MODULE_NOT_FOUND"* && "$check_out" != *"Cannot find module"* ]]; then
+  ok "ci-check-formal-skills.sh accepts the materialized worktree and default-ref"
 else
-  fail "check.mjs rejected materialized worktree: $check_out"
+  fail "ci-check-formal-skills.sh rejected materialized worktree: $check_out"
 fi
 
 out="$(BASE_DIR="$BASE" TARGET_DIR="$TARGET" TARGET_SHA="not-a-sha" DEFAULT_BRANCH=main bash "$SUT" 2>&1)" && rc=0 || rc=$?

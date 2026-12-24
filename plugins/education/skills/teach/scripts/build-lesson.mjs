@@ -42,10 +42,6 @@ function teachBlock(chunk) {
   return `<section>\n<h3>${e(chunk.heading)}</h3>\n${paragraphs(chunk.paragraphs)}\n${codeBlocks(chunk.code)}\n${citationList(chunk.citations)}\n${quizBlock(chunk.quiz)}\n</section>`;
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string}
- */
 export function buildLessonPage(model, { brandingOption = null } = {}) {
   const source = model && typeof model === "object" ? model : {};
   const concept = asText(source.concept) || "Lesson";

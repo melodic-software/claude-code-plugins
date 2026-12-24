@@ -11,7 +11,7 @@ SCRIPT="$ROOT/scripts/run-check-plugins-hygiene.sh"
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
@@ -60,9 +60,8 @@ mkdir -p "$mg_repo/scripts/lib" "$mg_repo/docs" "$mg_repo/plugins/alpha/hooks" "
 cp "$ROOT/scripts/run-check-plugins-hygiene.sh" "$mg_repo/scripts/"
 cp "$ROOT/scripts/lib/hygiene-runner.sh" "$mg_repo/scripts/lib/"
 cp "$ROOT/scripts/aggregate-hygiene-results.sh" "$mg_repo/scripts/"
-if [[ -f "$ROOT/scripts/lib/merge-group-diff.sh" ]]; then
-  cp "$ROOT/scripts/lib/merge-group-diff.sh" "$mg_repo/scripts/lib/"
-fi
+cp "$ROOT/scripts/lib/hygiene-output-tail.awk" "$mg_repo/scripts/lib/"
+cp "$ROOT/scripts/lib/merge-group-diff.sh" "$mg_repo/scripts/lib/"
 for stub in check-hook-exec-form.sh check-summary-reader-parity.test.sh check-changelog-parity.sh; do
   cat >"$mg_repo/scripts/$stub" <<EOF
 #!/usr/bin/env bash
@@ -133,5 +132,62 @@ for doc_area in contracts conventions; do
     bad "merge_group runs changelog-parity-order when docs/$doc_area/*/CHANGELOG.md changes" "rc=$rc log=$(cat "$area_log") out=$out"
   fi
 done
+
+skip_out="$(GATE_LOG="$mg_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-plugins-notice" \
+  GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-plugins-notice.md" GITHUB_EVENT_NAME=merge_group DIFF_BASE="$area_base" \
+  CHECK_PLUGINS_HYGIENE_ONLY="hooks-description" \
+  bash "$mg_repo/scripts/run-check-plugins-hygiene.sh" 2>&1)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 ]] &&
+  grep -qxF "::notice::No hooks.json or checker changed since $area_base; skipping hooks-description on merge_group." <<<"$skip_out"; then
+  ok "a skipped merge_group gate names its inputs, base, and gate"
+else
+  bad "a skipped merge_group gate names its inputs, base, and gate" "rc=$rc out=$skip_out"
+fi
+
+for stub in check-changelog-parity.sh check-changelog-fragments.sh check-vendor-version-bump.sh; do
+  cat >"$mg_repo/scripts/$stub" <<EOF
+#!/usr/bin/env bash
+printf '%s %s collisions=%s\n' "$stub" "\$*" "\${CHANGELOG_PARITY_COLLISIONS-unset}" >>"\${GATE_LOG:?}"
+EOF
+  chmod +x "$mg_repo/scripts/$stub"
+done
+base_log="$TMP_ROOT/mg-plugins-base.log"
+per_pr_gates() {
+  : >"$base_log"
+  (
+    unset CHANGELOG_PARITY_COLLISIONS
+    env "$@" GATE_LOG="$base_log" HYGIENE_JOBS=1 HYGIENE_OUTPUT_DIR="$TMP_ROOT/mg-plugins-base" \
+      GITHUB_STEP_SUMMARY="$TMP_ROOT/mg-plugins-base.md" \
+      CHECK_PLUGINS_HYGIENE_ONLY="changelog-parity-bump changelog-fragments-required vendor-version-bump" \
+      bash "$mg_repo/scripts/run-check-plugins-hygiene.sh" 2>&1
+  )
+}
+out="$(per_pr_gates GITHUB_EVENT_NAME=merge_group QUEUED_PR=success DIFF_BASE="$mg_base")" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 && "$(<"$base_log")" == $'check-changelog-parity.sh --check-bump HEAD^1 collisions=unset\ncheck-changelog-fragments.sh --check-required HEAD^1 collisions=unset\ncheck-vendor-version-bump.sh --check-bump HEAD^1 collisions=unset' ]]; then
+  ok "the per-PR gates compare with HEAD^1 on merge_group"
+else
+  bad "the per-PR gates compare with HEAD^1 on merge_group" "rc=$rc log=$(cat "$base_log") out=$out"
+fi
+
+out="$(per_pr_gates GITHUB_EVENT_NAME=pull_request DIFF_BASE=some-base)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 && "$(<"$base_log")" == $'check-changelog-parity.sh --check-bump some-base collisions=advisory\ncheck-changelog-fragments.sh --check-required some-base collisions=unset\ncheck-vendor-version-bump.sh --check-bump some-base collisions=unset' ]]; then
+  ok "the per-PR gates compare with DIFF_BASE on pull_request, with advisory collisions for the bump gate"
+else
+  bad "the per-PR gates compare with DIFF_BASE on pull_request, with advisory collisions for the bump gate" "rc=$rc log=$(cat "$base_log") out=$out"
+fi
+
+out="$(per_pr_gates GITHUB_EVENT_NAME=merge_group QUEUED_PR=failure DIFF_BASE="$mg_base")" && rc=0 || rc=$?
+if [[ "$rc" -ne 0 && ! -s "$base_log" && "$(grep -c '^::error::The queued pull request could not be resolved; refusing to pass the ' <<<"$out")" -eq 3 ]]; then
+  ok "the per-PR gates refuse an unresolved queued pull request"
+else
+  bad "the per-PR gates refuse an unresolved queued pull request" "rc=$rc log=$(cat "$base_log") out=$out"
+fi
+
+out="$(per_pr_gates GITHUB_EVENT_NAME=workflow_dispatch DIFF_BASE=)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 && ! -s "$base_log" && "$(grep -c '^::notice::Declined on a workflow_dispatch event; there is no base ref to diff against\.$' <<<"$out")" -eq 3 ]]; then
+  ok "the per-PR gates decline without a base ref"
+else
+  bad "the per-PR gates decline without a base ref" "rc=$rc log=$(cat "$base_log") out=$out"
+fi
 
 test_harness::report

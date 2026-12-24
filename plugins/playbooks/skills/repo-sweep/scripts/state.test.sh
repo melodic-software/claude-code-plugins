@@ -3,14 +3,13 @@ set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
-SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/state.sh"
-TMP="$(mktemp -d)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$HERE/state.sh"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/test-helpers.sh
-source "${_sd%/*/*/*}/lib/test-helpers.sh"
-unset _sd
+source "${HERE%/*/*/*}/lib/test-helpers.sh"
 
 mkdir -p "$TMP/bin" "$TMP/gh"
 cat >"$TMP/bin/gh" <<'EOF'
@@ -23,17 +22,9 @@ case "$*" in
 esac
 EOF
 chmod +x "$TMP/bin/gh"
-mkdir -p "$TMP/textjq"
-# shellcheck disable=SC2016 # the fake's own source: its $-expansions run when it does
-{
-  printf '#!/usr/bin/env bash\nset -o pipefail\n'
-  printf 'if [[ ${1-} == -b ]]; then exec %q "$@"; fi\n' "$(command -v jq)"
-  printf '%q "$@" | awk -v BINMODE=3 '"'"'{ printf "%%s\\r\\n", $0 }'"'"'\n' "$(command -v jq)"
-} >"$TMP/textjq/jq"
-chmod +x "$TMP/textjq/jq"
+make_text_jq "$TMP/textjq"
 text_jq() { PATH="$TMP/textjq:$PATH" REPO_SWEEP_OSTYPE="$1" run; }
 
-gitf() { git -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
 repo="$TMP/repo"
 sweep=chore/repo-sweep-fixture-20260926
 mkdir -p "$repo"
@@ -223,7 +214,6 @@ pr OPEN x 8 chore/repo-sweep-fork | jq '.isCrossRepository = true' | serve open
 run
 assert_eq "other branch, fork sweep PR ignored: exit 10" "10 " "$rc $out"
 
-# shellcheck disable=SC2016 # literal payload, never expanded
 pr OPEN x 8 'chore/repo-sweep-x;touch${IFS}pwned' | serve open
 run
 assert_eq "other branch, unsafe branch name ignored: exit 10" "10 " "$rc $out"
@@ -236,7 +226,6 @@ gitf -C "$repo" checkout --quiet "$sweep"
 run
 assert_eq "sweep branch, fork PR with the same head skipped" "pr 8" "$(head -1 <<<"$out")"
 
-# shellcheck disable=SC2016 # literal payload, never expanded
 pr OPEN "$(body '' '- [ ] $(touch pwned): p:a')" | serve head
 run
 assert_eq "sweep branch, unsafe step id: exit 1" "1" "$rc"
@@ -245,12 +234,7 @@ pr OPEN "$(body '' '- [ ] one: p:a' | sed 's/playbook=fixture/playbook=..\/x/')"
 run
 assert_eq "sweep branch, unsafe playbook name: exit 1" "1" "$rc"
 
-(cd "$repo" && run_under_gh_cool_down "$TMP/cool" env GIT_CEILING_DIRECTORIES="$TMP" bash "$SCRIPT") >/dev/null 2>&1
-assert_eq "a live GitHub cool-down: exit 75 and gh goes through lib/gh.sh, not called" "75 absent" \
-  "$? $([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
+in_repo() { cd "$repo" && "$@"; }
+assert_gh_cool_down "$TMP/cool" in_repo env GIT_CEILING_DIRECTORIES="$TMP" bash "$SCRIPT"
 
-if ((FAILED)); then
-  printf '%d FAILED\n' "$FAILED" >&2
-  exit 1
-fi
-printf 'state.test.sh: all passed\n'
+finish state.test.sh

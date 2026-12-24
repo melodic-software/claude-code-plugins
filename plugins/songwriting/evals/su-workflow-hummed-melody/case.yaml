@@ -3,7 +3,7 @@ name: su-workflow-hummed-melody
 graders:
   - name: numbered-steps
     type: regex
-    pattern: '^\s*(?:\*\*)?(?:1[.)]|Step 1\b)'
+    pattern: '^\s*(?:#{1,6}[ \t]+)?(?:\*\*)?(?:1[.)]|Step 1\b)'
     flags: 'im'
     target: 'last_message'
   - name: upload-first-recipe

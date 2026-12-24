@@ -1,13 +1,3 @@
-"""`read_pins`: the pin read-back for many pull requests, batched.
-
-Expected values come from the pin contract `read_pin` documents (the agent
-identity's newest unedited `babysit-merge-pin` comment, through every page of
-100) and from GitHub's GraphQL connection shape: a page carries `pageInfo`
-`hasNextPage`/`endCursor`, and an alias the response leaves out is a pull
-request it did not return. Each fixture thread states its pin by
-construction, so no expected SHA is computed by the code under test.
-"""
-
 from __future__ import annotations
 
 import json
@@ -42,10 +32,6 @@ def chatter(count: int) -> list[dict[str, Any]]:
 
 
 class Threads:
-    """The GraphQL API over fixed comment threads by pull request number:
-    pages of 100, a cursor naming the next offset. `missing` numbers are not
-    returned; `errors` makes every batch carry an error."""
-
     def __init__(self, threads: dict[int, list[dict[str, Any]]]) -> None:
         self.threads = threads
         self.missing: set[int] = set()
@@ -174,8 +160,6 @@ class ReadPins(unittest.TestCase):
 
 
 class Reader(unittest.TestCase):
-    """`PinReader`: a prefetch serves each merge; anything else reads alone."""
-
     def merge(self, n: int) -> Any:
         return mock.Mock(number=n)
 
@@ -203,10 +187,6 @@ class Reader(unittest.TestCase):
 
 
 class PinShape(unittest.TestCase):
-    """The pin's first line, old shape `<!-- babysit-merge-pin sha=S -->` and
-    new shape `<!-- babysit-merge-pin sha=S rung=C2|C3 -->` (issue #12748):
-    both read back the SHA."""
-
     def thread(self, first_line: str) -> list[dict[str, Any]]:
         return [
             {"author": APP, "body": f"{first_line}\nenqueued", "lastEditedAt": None}

@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/.claude-plugin/plugin.json
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD_UNDER_TEST="$HOOK_DIR/block-pr-poller.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -24,6 +23,11 @@ bg() {
   jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c,run_in_background:true}}'
 }
 
+assert_shared_notes() {
+  assert_contains "$1: stale-event note" "$GUARD_ERR" "$STALE_EVENT_REASON"
+  assert_contains "$1: event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
+  assert_contains "$1: no-preview fallback" "$GUARD_ERR" "$NO_PREVIEW_REASON"
+}
 deny() {
   local label="$1" via
   shift
@@ -31,9 +35,7 @@ deny() {
     guard_invoke --via "$via" "$@"
     assert_exit "$label ($via)" 2 "$GUARD_RC"
     assert_contains "$label ($via): reason" "$GUARD_ERR" "$REASON"
-    assert_contains "$label ($via): stale-event note" "$GUARD_ERR" "$STALE_EVENT_REASON"
-    assert_contains "$label ($via): event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
-    assert_contains "$label ($via): no-preview fallback" "$GUARD_ERR" "$NO_PREVIEW_REASON"
+    assert_shared_notes "$label ($via)"
   done
 }
 deny_monitor() { deny "$1 (Monitor)" --tool Monitor --command "$2"; }
@@ -46,9 +48,7 @@ deny_listen() {
     assert_exit "$label ($via)" 2 "$GUARD_RC"
     assert_contains "$label ($via): reason" "$GUARD_ERR" "$LISTEN_REASON"
     assert_contains "$label ($via): names the check-suite event" "$GUARD_ERR" "com.github.pull_request.check_suite.status.changed.v1"
-    assert_contains "$label ($via): stale-event note" "$GUARD_ERR" "$STALE_EVENT_REASON"
-    assert_contains "$label ($via): event-set reason" "$GUARD_ERR" "$EVENT_SET_REASON"
-    assert_contains "$label ($via): no-preview fallback" "$GUARD_ERR" "$NO_PREVIEW_REASON"
+    assert_shared_notes "$label ($via)"
   done
 }
 deny_bg() { deny "$1 (background Bash)" --payload "$(bg "$2")"; }
@@ -159,14 +159,17 @@ STATE_EVENT='com.github.pull_request.state.changed.v1'
 REWRITE_CTX="guardrails replaced this gh event listen's --event list with the full set the pull-request monitor uses"
 listen_rewrite() {
   local label="$1" command="$2" want="$3" bg="${4:-false}" via
+  local -a fields
   shift 4 2>/dev/null || shift $#
   for via in direct dispatched; do
     guard_invoke --via "$via" --payload "$(pre "$command" "$bg")" "$@"
     assert_exit "$label ($via): rewritten, not refused" 0 "$GUARD_RC" "$GUARD_ERR"
-    assert_eq "$label ($via): one JSON document" "1" "$(jq -s 'length' <<<"$GUARD_OUT")"
-    assert_eq "$label ($via): the command carries the full set" "$want" "$(jq -r '.hookSpecificOutput.updatedInput.command' <<<"$GUARD_OUT" | tr -d '\r')"
-    assert_eq "$label ($via): the other input fields are carried" "$bg listen" "$(jq -r '.hookSpecificOutput.updatedInput | "\(.run_in_background) \(.description)"' <<<"$GUARD_OUT" | tr -d '\r')"
-    assert_eq "$label ($via): no permissionDecision" "null" "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$GUARD_OUT" | tr -d '\r')"
+    mapfile -t fields < <(jq -rs 'length, (.[0].hookSpecificOutput
+      | .updatedInput.command, (.updatedInput | "\(.run_in_background) \(.description)"), .permissionDecision)' <<<"$GUARD_OUT")
+    assert_eq "$label ($via): one JSON document" "1" "${fields[0]-}"
+    assert_eq "$label ($via): the command carries the full set" "$want" "${fields[1]-}"
+    assert_eq "$label ($via): the other input fields are carried" "$bg listen" "${fields[2]-}"
+    assert_eq "$label ($via): no permissionDecision" "null" "${fields[3]-}"
     assert_contains "$label ($via): tells Claude what changed" "$GUARD_OUT" "$REWRITE_CTX"
     assert_absent "$label ($via): no refusal field" "$GUARD_OUT" "_guardrailsRewriteRefusal"
     assert_silent "$label ($via): nothing on stderr" "$GUARD_ERR"
@@ -223,10 +226,8 @@ for via in direct dispatched; do
   assert_exit "a partial listen beside a sleep-poll loop: the loop is still refused ($via)" 2 "$GUARD_RC"
   assert_contains "a partial listen beside a sleep-poll loop: the loop's reason ($via)" "$GUARD_ERR" "$REASON"
 done
-for via in direct dispatched; do
-  guard_invoke --via "$via" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT; gh run watch 1")"
-  assert_exit "a partial listen beside a fast gh run watch: still refused ($via)" 2 "$GUARD_RC"
-done
+expect_both "a partial listen beside a fast gh run watch: still refused" 2 \
+  --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT; gh run watch 1")"
 
 CO_NOTICE="$TEST_TMPDIR/co-notice.sh"
 printf '%s\n' '#!/usr/bin/env bash' "source \"$HOOK_DIR/hook-output.sh\"" \
@@ -234,7 +235,7 @@ printf '%s\n' '#!/usr/bin/env bash' "source \"$HOOK_DIR/hook-output.sh\"" \
 guard_invoke --via dispatched --hook "$CO_NOTICE" --also "$GUARD_UNDER_TEST" --payload "$(pre "gh event listen --resource $LISTEN_URL --event $STATE_EVENT")"
 if ((GUARD_RC == 0)); then
   assert_eq "beside a co-row notice: the run carries the rewrite" "gh event listen --resource $LISTEN_URL --event $FULL_EVENTS" \
-    "$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$GUARD_OUT" | tr -d '\r')"
+    "$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$GUARD_OUT")"
   assert_contains "beside a co-row notice: the notice is kept" "$GUARD_OUT" "a co-row notice"
   assert_contains "beside a co-row notice: the system message is kept" "$GUARD_OUT" "a co-row system message"
 else
@@ -244,13 +245,14 @@ fi
 CHECKS_WATCH_REASON='BLOCKED: `gh pr checks --watch` re-reads every check every 10 seconds'
 RUN_WATCH_REASON='BLOCKED: `gh run watch` re-reads the run every 3 seconds unless `-i` (`--interval`) sets 90 or more'
 deny_watch_in() {
-  local reason="$1" label="$2" payload via
-  shift 2
-  for payload in "$(bg "$1")" "$(jq -cn --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c}}')" \
-    "$(jq -cn --arg c "$1" '{tool_name:"Monitor",tool_input:{command:$c}}')"; do
+  local reason="$1" label="$2" command="$3" source via
+  local -a input
+  for source in "Bash background" Bash Monitor; do
+    input=(--tool "$source" --command "$command")
+    [[ "$source" != "Bash background" ]] || input=(--payload "$(bg "$command")")
     for via in direct dispatched; do
-      guard_invoke --via "$via" --payload "$payload"
-      assert_exit "$label ($(jq -r '.tool_name + (if .tool_input.run_in_background then " background" else "" end)' <<<"$payload"), $via)" 2 "$GUARD_RC"
+      guard_invoke --via "$via" "${input[@]}"
+      assert_exit "$label ($source, $via)" 2 "$GUARD_RC"
       assert_contains "$label ($via): reason" "$GUARD_ERR" "$reason"
       assert_contains "$label ($via): names the monitor or event listen" "$GUARD_ERR" "/source-control:pull-request monitor"
       assert_contains "$label ($via): names the full event set" "$GUARD_ERR" "com.github.pull_request.check_suite.status.changed.v1"
@@ -308,7 +310,55 @@ allow_monitor "loop over an unrelated gh read" 'while true; do gh run list -L 1;
 allow_monitor "loop over an unrelated gh api path" 'while true; do gh api rate_limit; sleep 60; done'
 allow_bg "single non-looping gh call" 'sleep 30; gh pr checks 7'
 allow_bg "for over a literal list" 'for pr in 7 8 9; do gh pr view "$pr"; sleep 1; done'
-expect_both "foreground Bash" 0 --command "$CHECKS"
+deny "foreground Bash while loop" --command "$CHECKS"
+deny "foreground Bash while gh pr view loop" --command 'while true; do gh pr view 7 -R o/r --json state; sleep 60; done'
+deny "foreground Bash for seq loop" --command 'for i in $(seq 58); do gh pr checks 7 -R o/r; sleep 10; done'
+deny "foreground Bash brace-range loop" --command 'for i in {1..30}; do gh pr view 7 -R o/r; sleep 10; done'
+deny "foreground Bash arithmetic for loop" --command 'for ((i=0; i<30; i++)); do gh pr view 7 -R o/r; sleep 10; done'
+expect_both "foreground Bash single gh pr view (no loop)" 0 --command 'gh pr view 7 -R o/r --json state'
+expect_both "foreground Bash for over a literal list" 0 --command 'for pr in 7 8 9; do gh pr view "$pr"; sleep 1; done'
+expect_both "foreground Bash finite batch for over gh pr list" 0 \
+  --command 'for pr in $(gh pr list --json number -q ".[].number"); do gh pr view "$pr"; sleep 1; done'
+expect_both "foreground Bash finite batch for over quoted gh pr list" 0 \
+  --command 'for pr in "$(gh pr list --json number -q ".[].number")"; do gh pr view "$pr"; sleep 1; done'
+expect_both "foreground Bash finite batch for over array expansion" 0 \
+  --command 'for pr in "${prs[@]}"; do gh pr view "$pr"; sleep 1; done'
+expect_both "foreground Bash finite batch for over variable expansion" 0 \
+  --command 'for pr in $PRS; do gh pr view "$pr"; sleep 1; done'
+expect_both "foreground Bash finite batch while read loop" 0 \
+  --command 'while IFS= read -r pr; do gh pr view "$pr"; sleep 1; done <<< "$prs"'
+expect_both "foreground Bash finite batch while read with quoted space IFS" 0 \
+  --command "while IFS=' ' read -r n t; do gh pr view \"\$n\"; sleep 1; done < f"
+expect_both "foreground Bash one-shot gh pr view with until in comment" 0 \
+  --command 'sleep 30; gh pr view 7 --json state # wait until checks finish'
+deny "foreground Bash nested while read inside while true poll" \
+  --command 'while true; do gh pr checks 7 | while read -r l; do echo "$l"; done; sleep 60; done'
+deny "foreground Bash finite while read beside for seq poll" \
+  --command 'while read -r l; do echo "$l"; done < f; for i in $(seq 60); do gh pr checks 7; sleep 10; done'
+deny "foreground Bash poll after a loop over a fixed list" \
+  --command 'for i in 1 2 3; do echo "$i"; done; for i in $(seq 60); do gh pr checks 7; sleep 10; done'
+deny_bg "poll after a loop over a fixed list" 'for i in a b; do echo "$i"; done; for i in $(seq 60); do gh pr checks 7; sleep 10; done'
+FIXED_LIST='for i in 1 2 3; do sleep 180; done; gh pr checks 1 -R o/r'
+for payload in "$(jq -cn --arg c "$FIXED_LIST" '{tool_name:"Bash",tool_input:{command:$c}}')" "$(bg "$FIXED_LIST")"; do
+  for via in direct dispatched; do
+    guard_invoke --via "$via" --payload "$payload"
+    assert_eq "loop over a fixed list gets a verdict ($via)" "0 " "$GUARD_RC $GUARD_ERR"
+  done
+done
+deny "foreground Bash nested while true after for do" \
+  --command 'for pr in 7 8; do while true; do gh pr checks $pr; sleep 60; done; done'
+deny "foreground Bash until after if then" \
+  --command 'if true; then until gh pr checks 7; do sleep 30; done; fi'
+deny "foreground Bash loop inside bash -c" \
+  --command "bash -c 'while true; do gh pr checks 7; sleep 60; done'"
+deny "foreground Bash real poll loop containing a heredoc" \
+  --command $'while true; do gh pr checks 7; cat <<\'EOF\'\nhi\nEOF\nsleep 60; done'
+for via in direct dispatched; do
+  guard_invoke --via "$via" --command $'cat > poll.sh <<\'EOF\'\nwhile true; do\n  gh pr checks 7\n  sleep 60\ndone\nEOF'
+  assert_exit "foreground Bash cat heredoc writing a poll script passes ($via)" 0 "$GUARD_RC"
+  assert_eq "foreground Bash cat heredoc writing a poll script produces no stdout ($via)" "" "$GUARD_OUT"
+  assert_eq "foreground Bash cat heredoc writing a poll script produces no stderr ($via)" "" "$GUARD_ERR"
+done
 expect_both "PowerShell tool" 0 --tool PowerShell --command "$CHECKS"
 
 expect_both "kill switch off: allowed" 0 --tool Monitor --command "$CHECKS" \

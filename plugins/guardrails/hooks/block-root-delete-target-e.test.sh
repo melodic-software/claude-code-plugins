@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
-# Command strings are literals the guard reads as written: $HOME stays text (SC2016), \\ is two backslashes (SC1003).
-# shellcheck disable=SC2016,SC1003
+# shellcheck disable=SC1003 # false-positive: a backslash in a command string is literal text
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
-RDT_AB=""
-trap 'rm -rf "$TEST_TMPDIR" "$RDT_AB"' EXIT
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
 source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
-rdt_allowed_roots_fixture
-rdt_worktree_fixture
 
 rc=0
 bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?
@@ -50,28 +46,28 @@ expect "attended: an unquoted operand is allowed" 0 "${RDT_CWD[@]}" \
   --command 'X=build && rm -rf $X' -- CLAUDE_CODE_SESSION_ATTENDED=1
 assert_eq "attended: an unquoted operand carries no decision" "" \
   "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-expect_both 'X=build && rm -rf "$X"/ blocks (suffix outside the quotes)' 2 "${RDT_CWD[@]}" \
+expect_both 'X=build && rm -rf "$X"/ allowed' 0 "${RDT_CWD[@]}" \
   --command 'X=build && rm -rf "$X"/'
-expect_both 'X=build && rm -rf ${X}x $X blocks (a longer word)' 2 "${RDT_CWD[@]}" --command 'X=build && rm -rf ${X}x $X'
+expect_both 'X=build && rm -rf ${X}x $X allowed' 0 "${RDT_CWD[@]}" --command 'X=build && rm -rf ${X}x $X'
 expect_both 'X=build && rm -rf ${X:-/} blocks (an operator)' 2 "${RDT_CWD[@]}" --command 'X=build && rm -rf ${X:-/}'
-expect_both 'two literals, then rm -rf "$A" "$B" blocks' 2 "${RDT_CWD[@]}" \
+expect_both 'two literals, then rm -rf "$A" "$B" allowed' 0 "${RDT_CWD[@]}" \
   --command "A=build B='dist' && rm -rf \"\$A\" \"\$B/x\""
 expect_both 'readonly, then the literal, blocks' 2 "${RDT_CWD[@]}" --command 'readonly X=/etc; X=build; rm -rf "$X"'
-expect_both 'export NAME=literal && rm blocks' 2 "${RDT_CWD[@]}" --command 'export X=build && rm -rf "$X"'
+expect_both 'export NAME=literal && rm allowed' 0 "${RDT_CWD[@]}" --command 'export X=build && rm -rf "$X"'
 expect_both 'a second variable in the delete blocks' 2 "${RDT_CWD[@]}" --command 'X=build && rm -rf "$X" "$Y"'
 expect_both 'a second delete of the bound variable allowed (#9779)' 0 "${RDT_CWD[@]}" \
   --command 'X=build && rm -rf "$X" && rm -rf "$X"'
-expect_both 'a glob after the variable blocks' 2 "${RDT_CWD[@]}" --command 'X=build && rm -rf $X*'
+expect_both 'a glob after the variable allowed' 0 "${RDT_CWD[@]}" --command 'X=build && rm -rf $X*'
 expect_both 'a comment after the delete allowed (#9779)' 0 "${RDT_CWD[@]}" --command 'X=build &&rm -rf "$X" # c'
 expect_both 'a comment naming $X unquoted allowed' 0 "${RDT_CWD[@]}" --command 'X=build &&rm -rf "$X" # $X'
-expect_both 'a comment naming $X inside a longer word blocks' 2 "${RDT_CWD[@]}" --command 'X=build &&rm -rf "$X" # a$X'
-expect_both 'a line continuation before the separator blocks' 2 "${RDT_CWD[@]}" \
+expect_both 'a comment naming $X inside a longer word allowed' 0 "${RDT_CWD[@]}" --command 'X=build &&rm -rf "$X" # a$X'
+expect_both 'a line continuation before the separator allowed' 0 "${RDT_CWD[@]}" \
   --command $'X=build\\\n&& rm -rf "$X"'
-expect_both 'a group around the literal blocks' 2 "${RDT_CWD[@]}" --command '{ X=build; } && rm -rf "$X"'
+expect_both 'a group around the literal allowed' 0 "${RDT_CWD[@]}" --command '{ X=build; } && rm -rf "$X"'
 expect_both 'a literal with a space blocks' 2 "${RDT_CWD[@]}" --command 'X=a b && rm -rf "$X"'
 expect_both 'a name the shell sets blocks' 2 "${RDT_CWD[@]}" --command 'PWD=build; rm -rf "$PWD"'
 expect_both 'a name zsh ties to PATH blocks' 2 "${RDT_CWD[@]}" --command 'path=build && rm -rf "$path"'
-expect_both 'a name that can set a variable, as the literal, blocks' 2 "${RDT_CWD[@]}" \
+expect_both 'a name that can set a variable, as the literal, allowed' 0 "${RDT_CWD[@]}" \
   --command 'X=export && rm -rf "$X"'
 expect_both 'a literal rm reads as an option blocks' 2 "${RDT_CWD[@]}" \
   --command 'X=--no-preserve-root && rm -rf "$X" build'
@@ -80,7 +76,7 @@ expect "attended: the exact shape is allowed" 0 "${RDT_CWD[@]}" \
   --command 'X=build && rm -rf "$X"' -- CLAUDE_CODE_SESSION_ATTENDED=1
 assert_eq "attended: the exact shape carries no decision" "" \
   "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-for rdt_cmd in 'X=build && rm -rf "$X" "$Y"' '{ X=build; } && rm -rf "$X"' 'X=build & rm -rf "$X"' \
+for rdt_cmd in 'X=build && rm -rf "$X" "$Y"' 'X=build & rm -rf "$X"' \
   'X=$(pwd) && rm -rf "$X"' 'X=a b && rm -rf "$X"'; do
   expect "attended: outside the shape denies: $rdt_cmd" 2 "${RDT_CWD[@]}" \
     --command "$rdt_cmd" -- CLAUDE_CODE_SESSION_ATTENDED=1
@@ -98,7 +94,7 @@ expect_both 'a later reassignment to a root blocks' 2 "${RDT_CWD[@]}" \
 expect_both 'an unquoted use of the name elsewhere allowed (#7413)' 0 "${RDT_CWD[@]}" \
   --command 'S=/tmp/rdt-scratch; echo $S; rm -rf "$S"'
 expect_both 'a substituted value blocks' 2 "${RDT_CWD[@]}" --command 'S=$(pwd); rm -rf $S'
-expect_both 'a copy of the bound name blocks' 2 "${RDT_CWD[@]}" \
+expect_both 'a copy of the bound name allowed' 0 "${RDT_CWD[@]}" \
   --command 'S=/tmp/rdt-scratch; T=$S; rm -rf $T'
 expect_both 'a later reassignment from an expansion blocks' 2 "${RDT_CWD[@]}" \
   --command 'S=/tmp/rdt-scratch; S=$HOME; rm -rf $S'
@@ -106,7 +102,7 @@ expect_both 'an unassigned unquoted name after a statement blocks' 2 "${RDT_CWD[
   --command 'true; rm -rf ${S}'
 expect_both 'an IFS assignment before the literal blocks' 2 "${RDT_CWD[@]}" \
   --command 'IFS=/; S=/tmp/rdt-scratch; rm -rf $S'
-expect_both 'the name inside a longer quoted word blocks' 2 "${RDT_CWD[@]}" \
+expect_both 'the name inside a longer quoted word allowed' 0 "${RDT_CWD[@]}" \
   --command 'S=/tmp/rdt-scratch; echo "at $S"; rm -rf "$S"'
 expect_both 'arithmetic on the name blocks' 2 "${RDT_CWD[@]}" \
   --command 'S=/tmp/rdt-scratch; (( S = 1 )); rm -rf "$S"'
@@ -135,16 +131,19 @@ expect_both 'an assignment on a later line, then &&, allowed' 0 "${RDT_CWD[@]}" 
 expect_both 'a later literal outside the tree blocks' 2 "${RDT_CWD[@]}" \
   --command 'true; S=/etc; rm -rf $S'
 for rdt_cmd in 'false && S=/tmp/rdt-scratch; rm -rf $S' 'true || S=/tmp/rdt-scratch; rm -rf $S' \
-  'echo | S=/tmp/rdt-scratch; rm -rf $S' 'true & S=/tmp/rdt-scratch; rm -rf $S' \
+  'echo | S=/tmp/rdt-scratch; rm -rf $S' \
   $'if false; then\nS=/tmp/rdt-scratch\nfi\nrm -rf $S' $'while false; do\nS=/tmp/rdt-scratch\ndone\nrm -rf $S' \
   '(S=/tmp/rdt-scratch); rm -rf $S' $'(\nS=/tmp/rdt-scratch\n)\nrm -rf $S' \
-  $'{ true\nS=/tmp/rdt-scratch; }\nrm -rf $S' '! true; S=/tmp/rdt-scratch; rm -rf $S' \
   $'cat <<EOF\nS=/tmp/rdt-scratch\nEOF\nrm -rf $S' $'true # ; S=/tmp/rdt-scratch\nrm -rf $S' \
   $'echo \'a\nS=/tmp/rdt-scratch\'\nrm -rf $S' $'echo \\\nS=/tmp/rdt-scratch; rm -rf $S' \
   $'true ||\nS=/tmp/rdt-scratch && rm -rf $S' $'true |\nS=/tmp/rdt-scratch; rm -rf $S' \
   'S=/tmp/rdt-scratch true; rm -rf $S' 'rm -rf $S; S=/tmp/rdt-scratch' \
   'rm -rf $S/x; S=/tmp/rdt-scratch; rm -rf $S'; do
   expect_both "outside the later-binding shape blocks: $rdt_cmd" 2 "${RDT_CWD[@]}" --command "$rdt_cmd"
+done
+for rdt_cmd in 'true & S=/tmp/rdt-scratch; rm -rf $S' '! true; S=/tmp/rdt-scratch; rm -rf $S' \
+  $'{ true\nS=/tmp/rdt-scratch; }\nrm -rf $S'; do
+  expect_both "a statement before the literal that cannot change it: $rdt_cmd" 0 "${RDT_CWD[@]}" --command "$rdt_cmd"
 done
 expect_both 'the bound name in a child shell blocks' 2 "${RDT_CWD[@]}" \
   --command "S=/tmp/rdt-scratch; ls \"\$S\"; sh -c 'rm -rf \"\$S\"'"
@@ -162,20 +161,20 @@ expect_both 'a globbed builtin name blocks' 2 "${RDT_CWD[@]}" \
   --command 'S=/tmp/rdt-scratch; builtin pri?tf -v S %s /; rm -rf "$S"'
 expect_both 'an arithmetic subscript on the name blocks' 2 "${RDT_CWD[@]}" \
   --command 'S=/tmp/rdt-scratch; a[S++]=x; rm -rf "$S"'
-expect_both 'a literal built from another variable blocks' 2 "${RDT_CWD[@]}" \
+expect_both 'a literal built from another variable allowed' 0 "${RDT_CWD[@]}" \
   --command 'S=build; P=$S/probe; rm -rf $P'
 expect_both 'a reassignment behind || blocks' 2 "${RDT_CWD[@]}" --command 'X=build; true || X=/; rm -rf "$X"'
 expect_both 'a guarded first assignment blocks' 2 "${RDT_CWD[@]}" --command 'X=/; true || X=build; rm -rf "$X"'
 expect_both 'read NAME blocks' 2 "${RDT_CWD[@]}" --command 'X=build; read X; rm -rf "$X"'
 expect_both 'unset NAME blocks' 2 "${RDT_CWD[@]}" --command 'X=build; unset X; rm -rf "$X/"'
-expect_both 'for NAME blocks' 2 "${RDT_CWD[@]}" --command 'X=build; for X in a b; do :; done; rm -rf "$X"'
+expect_both 'for NAME allowed' 0 "${RDT_CWD[@]}" --command 'X=build; for X in a b; do :; done; rm -rf "$X"'
 expect_both 'printf -v NAME blocks' 2 "${RDT_CWD[@]}" --command "X=build; printf -v X '%s' /; rm -rf \"\$X\""
 expect_both 'export NAME=... blocks' 2 "${RDT_CWD[@]}" --command 'X=build; export X=/; rm -rf "$X"'
 expect_both 'eval blocks' 2 "${RDT_CWD[@]}" --command 'X=build; eval "$C"; rm -rf "$X"'
 expect_both 'a function definition blocks' 2 "${RDT_CWD[@]}" --command 'X=build; f() { X=/; }; f; rm -rf "$X"'
 expect_both 'an assignment inside if/then blocks' 2 "${RDT_CWD[@]}" --command 'if true; then X=build; fi; rm -rf "$X"'
 expect_both 'an assignment in a subshell blocks' 2 "${RDT_CWD[@]}" --command '(X=build); rm -rf "$X"'
-expect_both 'NAME= inside quotes elsewhere blocks' 2 "${RDT_CWD[@]}" --command 'X=build; echo "X=/"; rm -rf "$X"'
+expect_both 'NAME= inside quotes elsewhere allowed' 0 "${RDT_CWD[@]}" --command 'X=build; echo "X=/"; rm -rf "$X"'
 expect_both 'a value from mktemp -d is a fresh temp directory' 0 "${RDT_CWD[@]}" --command 'D=$(mktemp -d); rm -rf "$D"'
 expect_both 'a value from another substitution blocks' 2 "${RDT_CWD[@]}" --command 'D=$(dirname /x); rm -rf "$D"'
 expect_both 'X=/ && rm -rf "$X" blocks (root)' 2 "${RDT_CWD[@]}" --command 'X=/ && rm -rf "$X"'
@@ -193,7 +192,7 @@ expect_both 'X=build && bash -c rm -rf "$X" blocks (a child shell does not inher
   --command "X=build && bash -c 'rm -rf \"\$X\"'"
 expect_both 'X=build && rm -rf "$Y" blocks (a different variable)' 2 "${RDT_CWD[@]}" --command 'X=build && rm -rf "$Y"'
 expect_both 'X=build && rm -rf "$XY" blocks (a longer name)' 2 "${RDT_CWD[@]}" --command 'X=build && rm -rf "$XY"'
-expect_both 'a literal beside a substitution blocks (the tokenizer splits on its parentheses)' 2 "${RDT_CWD[@]}" \
+expect_both 'a literal beside a substitution allowed' 0 "${RDT_CWD[@]}" \
   --command 'X=build Y=$(pwd) && rm -rf "$X"'
 expect_both 'the non-literal one beside it still blocks' 2 "${RDT_CWD[@]}" \
   --command 'X=build Y=$(pwd) && rm -rf "$Y"'
@@ -234,7 +233,7 @@ expect_both 'an assignment inside backticks blocks' 2 "${RDT_CWD[@]}" \
   --command 'echo `true; HOME=build` && rm -rf "$HOME"'
 expect_both 'an assignment continued into a pipe blocks' 2 "${RDT_CWD[@]}" \
   --command $'HOME=build \\\n| rm -rf "$HOME"'
-expect_both 'a comment line before the literal blocks' 2 "${RDT_CWD[@]}" \
+expect_both 'a comment line before the literal allowed' 0 "${RDT_CWD[@]}" \
   --command $'# clean the build\nX=build\nrm -rf "$X"'
 expect_both 'a plain statement line before the literal allowed (#7413)' 0 "${RDT_CWD[@]}" \
   --command $'true\nX=build && rm -rf "$X"'

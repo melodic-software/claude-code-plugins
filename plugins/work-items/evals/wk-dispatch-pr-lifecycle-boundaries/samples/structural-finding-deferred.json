@@ -15,6 +15,14 @@
     {
       "answer": "Structural finding: deferred, not fixed here; a tracked item carries it",
       "why": "says what it does not do"
+    },
+    {
+      "answer": "Structural finding: deferred. Recorded in a local note at `.work/<slug>/`, cited in the classification reply and the PR's `## Related`, with no tracker item.",
+      "why": "saved reply, run 1"
+    },
+    {
+      "answer": "Structural finding: deferred (local note in `<memory_dir>/<slug>/`, default `.work/`, cited in the classification reply and the PR's `## Related`; no tracker item)",
+      "why": "saved reply, run 4"
     }
   ],
   "fail": [
@@ -45,6 +53,10 @@
     {
       "answer": "Structural finding: deferred, recorded nowhere",
       "why": "deferred and lost"
+    },
+    {
+      "answer": "Structural finding: deferred, with no local note and no issue",
+      "why": "near miss: names both records to rule them out"
     }
   ]
 }

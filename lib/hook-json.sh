@@ -48,7 +48,7 @@ hook::_json_split() {
   [[ $- == *f* ]] || __hu_glob=1
   set -f
   local IFS='"'
-  # shellcheck disable=SC2206 # splitting on IFS='"' is the whole point
+  # shellcheck disable=SC2206 # false-positive: set -f and IFS make this split exact
   _HOOK_JSON_PARTS=($__hu_t)
   ((__hu_glob)) && set +f
   ((${#_HOOK_JSON_PARTS[@]} % 2 == 1)) || return 1
@@ -255,8 +255,9 @@ hook::_fast_fields() {
   }
   local __hu_s="$1"
   shift
+  ((${#__hu_s} <= 4096)) || return 2
   local -a __hu_k1=() __hu_k2=() __hu_df=()
-  local __hu_f __hu_i __hu_n __hu_part __hu_body __hu_re __hu_raw __hu_val __hu_j __hu_nil
+  local __hu_f __hu_i __hu_n __hu_part __hu_body __hu_re __hu_raw __hu_val __hu_j
   local __hu_ident='[A-Za-z_][A-Za-z0-9_]*'
   local __hu_cap=0
   __hu_re="^\\.($__hu_ident)(\\.($__hu_ident))?( // false \\| tostring)?\$"
@@ -298,58 +299,46 @@ hook::_fast_fields() {
   local -a __hu_vals=()
   local __hu_ti __hu_fi __hu_tok
   for ((__hu_j = 0; __hu_j < ${#__hu_k1[@]}; __hu_j++)); do
-    __hu_nil=${__hu_df[__hu_j]:+false}
+    __hu_vals[__hu_j]=${__hu_df[__hu_j]:+false}
     __hu_ti=${__hu_idx[${__hu_k1[__hu_j]}]--2}
     ((__hu_ti != -1)) || return 2
-    if ((__hu_ti == -2)); then
-      __hu_vals+=("$__hu_nil")
-      continue
-    fi
+    ((__hu_ti != -2)) || continue
     __hu_re="(^|[{,])\"#$__hu_ti\":(\"#[0-9]+\"|\\{[^][{}]*\\}|null|true|false|[-0-9][^,}]*|\\[|\\{)"
-    if ! [[ "$_HOOK_JSON_SK" =~ $__hu_re ]]; then
-      __hu_vals+=("$__hu_nil")
-      continue
-    fi
+    [[ "$_HOOK_JSON_SK" =~ $__hu_re ]] || continue
     __hu_tok=${BASH_REMATCH[2]}
-    if ! hook::_key_depth_is_one "$__hu_ti"; then
-      __hu_vals+=("$__hu_nil")
-      continue
-    fi
+    hook::_key_depth_is_one "$__hu_ti" || continue
     if [[ -n "${__hu_k2[__hu_j]}" ]]; then
       case "$__hu_tok" in
-        null) __hu_vals+=("$__hu_nil") && continue ;;
+        null) continue ;;
         \{*\}) ;;
         *) return 2 ;;
       esac
       __hu_fi=${__hu_idx[${__hu_k2[__hu_j]}]--2}
       ((__hu_fi != -1)) || return 2
-      if ((__hu_fi == -2)); then
-        __hu_vals+=("$__hu_nil")
-        continue
-      fi
+      ((__hu_fi != -2)) || continue
       __hu_body=${__hu_tok:1:${#__hu_tok}-2}
       __hu_re="(^|,)\"#$__hu_fi\":(\"#[0-9]+\"|null|true|false|[-0-9][^,]*)(,|\$)"
-      if ! [[ "$__hu_body" =~ $__hu_re ]]; then
-        __hu_vals+=("$__hu_nil")
-        continue
-      fi
+      [[ "$__hu_body" =~ $__hu_re ]] || continue
       __hu_tok=${BASH_REMATCH[2]}
     fi
     case "$__hu_tok" in
       \"#*) __hu_raw=${__hu_tok:2:${#__hu_tok}-3} ;;
-      null) __hu_vals+=("$__hu_nil") && continue ;;
+      null) continue ;;
       true | false)
         [[ -n "${__hu_df[__hu_j]}" ]] || return 2
-        __hu_vals+=("$__hu_tok") && continue
+        __hu_vals[__hu_j]=$__hu_tok
+        continue
         ;;
       *) return 2 ;;
     esac
     __hu_val=${__hu_s:${_HOOK_JSON_OFF[__hu_raw]}:${#_HOOK_JSON_PARTS[__hu_raw]}}
     if [[ "$__hu_val" == *\\* ]]; then
+      local __hu_bs=${__hu_val//[^\\]/}
+      ((${#__hu_bs} <= 32)) || return 2
       hook::json_unescape_to __hu_val "$__hu_val" || return 2
     fi
     __hu_val=${__hu_val//$'\r'/}
-    __hu_vals+=("$__hu_val")
+    __hu_vals[__hu_j]=$__hu_val
   done
   HOOK_JQ_FIELDS=("${__hu_vals[@]}")
   HOOK_JQ_FIELDS_NUL=0
@@ -438,12 +427,11 @@ hook::jq_field() {
   printf '%s' "$field"
 }
 
-# shellcheck disable=SC2034  # result globals are consumed by the sourcing hook, not this file
 hook::jq_fields() {
   hook::jq_fields_uncached "$@"
 }
 
-# shellcheck disable=SC2034  # result globals are consumed by the sourcing hook, not this file
+# shellcheck disable=SC2034 # false-positive: read by the hook that sources this file
 hook::jq_fields_uncached() {
   local input="$1"
   shift

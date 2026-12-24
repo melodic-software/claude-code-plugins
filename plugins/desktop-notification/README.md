@@ -100,26 +100,15 @@ Then verify prerequisites with `/desktop-notification:setup check`. `node "<plug
 
 ## Configuration
 
-Every channel is toggled by its own `userConfig` boolean (default **on**; set to
-`false` to mute that channel). Mute the OS toast and keep the rest:
-
-| Option | What it controls |
-|---|---|
-| `desktop_notification_enabled` | The whole notification hook. |
-| `desktop_notification_bell_enabled` | The `bell` channel. |
-| `desktop_notification_terminal_notify_enabled` | The `terminal_notify` (OSC 9) channel. |
-| `desktop_notification_os_toast_enabled` | The `os_toast` channel. |
-| `desktop_notification_forward_toasts_enabled` | Forwarding mod toasts as notifications. |
+Every channel is toggled by its own `userConfig` boolean (default **on**; options reference
+below).
 
 Set them interactively with `/plugin configure desktop-notification@<marketplace>`, or headless
-on the install command:
+on the install command. To mute the OS toast and keep the rest:
 
 ```shell
 claude plugin install desktop-notification@<marketplace> --config desktop_notification_os_toast_enabled=false
 ```
-
-Option scoping (user vs project settings, and the per-repository escape hatch)
-per "How to set these" below.
 
 ### Disable without uninstalling
 
@@ -168,7 +157,7 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 ## Telemetry (opt-in)
 
 When the consumer sets `HOOK_TELEMETRY_SINK` to an executable, the hook emits one
-[telemetry envelope](../../docs/contracts/hook-telemetry/README.md) per run.
+[telemetry envelope](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/hook-telemetry.md) per run.
 `hook: "desktop-notification"`, `hook_event: "Notification"`, and a `data` payload
 of `notification_type` plus the `channels` that fired. When it is unset, the hook is an exact no-op.
 

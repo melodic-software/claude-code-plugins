@@ -1,5 +1,4 @@
-# test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""pr-merge lane eligibility, issue hold labels, and Refs issue tests."""
+# test-scope: plugins/source-control/lib/parse-concern-value.sh plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
 
 from __future__ import annotations
 
@@ -11,19 +10,15 @@ import sys
 import unittest
 from typing import Any
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+if str(_SCRIPTS_DIR := pathlib.Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if str(_TESTS_DIR := pathlib.Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(_TESTS_DIR))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-from babysit_merge_policy_config_read import read_config_at  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_fixtures as fixtures
+from babysit_merge_policy_config_read import read_config_at
+from babysit_merge_policy_fixtures import (
     HUMANS,
     IDENTITY,
     ISSUE,
@@ -41,48 +36,45 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     refs_answer,
     user,
 )
-from babysit_merge_policy_issue_status import (  # noqa: E402
-    IssueStatusReader,
+from babysit_merge_policy_issue_status import (
     issue_hold_labels,
     issue_hold_refusal,
     seam_unset_holds,
     with_hold_roles,
 )
-from babysit_merge_policy_models import HOLD_STATES, IssueStatusConfig  # noqa: E402
+from babysit_merge_policy_models import HOLD_STATES, IssueStatusConfig
 
 MECHANICAL = "work-class: mechanical"
 
 
+def field_reads(config: IssueStatusConfig, states: dict[int, Any]) -> Any:
+    class FieldReads(policy.IssueStatusReader):
+        def __call__(self, number: int) -> str | None:
+            return states[number]
+
+    return FieldReads(REPO, config)
+
+
 class _LaneEligibilityMixin(fixtures.LaneEligibilityBaseMixin):
-    def eligibility(
-        self, changed: int | None = None, holds: tuple[str, ...] = ISSUE_HOLDS
-    ) -> Any:
+    def eligibility(self, changed: int | None = None, **overrides: Any) -> Any:
         pr = {
             "number": 7,
             "base": {"sha": SHA},
             "changed_files": len(self.paths) if changed is None else changed,
         }
-        return policy.lane_eligibility(
-            REPO,
-            7,
-            pr=pr,
-            denied_paths=LANE_DENIED,
-            agent_identity=IDENTITY,
-            permission=HUMANS,
-            issue_holds=holds,
-        )
+        arguments = {
+            "denied_paths": LANE_DENIED,
+            "agent_identity": IDENTITY,
+            "permission": HUMANS,
+            "issue_holds": ISSUE_HOLDS,
+        }
+        return policy.lane_eligibility(REPO, 7, pr=pr, **(arguments | overrides))
+
+    def recheck(self, issue: int | None = 41) -> str | None:
+        return policy.recheck_lane_issue(REPO, 7, issue=issue, holds=ISSUE_HOLDS)
 
 
 class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
-    """The pr-merge lane's eligibility (merge-criterion plan, Design 1 and 2):
-    a pull request the lanes App opened, not a fork or a dependency
-    manager's, with exactly one closing issue in this repository and a diff
-    touching no denied path, is fixed class C2. No `work-class:` label is
-    read, on the issue or the pull request, but the trust hold
-    (`trust_refusal`) still refuses an issue carrying a label naming untrusted
-    work, or one a non-human removed; the verifier verdict, bound to that
-    closing issue, is the merge criterion."""
-
     def test_a_lane_pr_whose_issue_has_no_class_label_is_eligible_as_c2(self) -> None:
         gh = self.fake()
         result = self.eligibility()
@@ -212,14 +204,7 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
         ):
             with self.subTest(path):
                 self.fake(files=["docs/guide.md", path])
-                result = policy.lane_eligibility(
-                    REPO,
-                    7,
-                    pr={"number": 7, "base": {"sha": SHA}, "changed_files": 2},
-                    denied_paths=denied,
-                    agent_identity=IDENTITY,
-                    issue_holds=ISSUE_HOLDS,
-                )
+                result = self.eligibility(denied_paths=denied)
                 self.assertTrue(result.eligible, result.reason)
                 self.assertEqual(result.work_class, "C2")
 
@@ -238,32 +223,19 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
 
     def test_no_denied_paths_configured_allows_any_path(self) -> None:
         self.fake(files=["plugins/source-control/skills/babysit-prs/scripts/x.py"])
-        result = policy.lane_eligibility(
-            REPO,
-            7,
-            pr={"number": 7, "base": {"sha": SHA}, "changed_files": 1},
-            denied_paths=(),
-            agent_identity=IDENTITY,
-            issue_holds=ISSUE_HOLDS,
-        )
+        result = self.eligibility(denied_paths=())
         self.assertTrue(result.eligible, result.reason)
 
     def test_no_identity_trusts_no_author(self) -> None:
         self.fake()
-        result = policy.lane_eligibility(
-            REPO,
-            7,
-            pr={"number": 7, "base": {"sha": SHA}, "changed_files": 1},
-            denied_paths=LANE_DENIED,
-            agent_identity=None,
-        )
+        result = self.eligibility(agent_identity=None)
         self.assertEqual(result.reason, "not-lane-authored")
 
     def test_a_pr_into_another_branch_refuses(self) -> None:
         self.fake(base_ref="release")
         self.assertEqual(self.eligibility().reason, "base-not-default:release")
         self.assertEqual(
-            policy.recheck_lane_issue(REPO, 7, issue=41, holds=ISSUE_HOLDS),
+            self.recheck(),
             "base-not-default:release",
         )
 
@@ -271,25 +243,22 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
         gh = self.fake()
         gh.rest[f"repos/{REPO}"] = 502
         self.assertTrue(self.eligibility().reason.startswith("unreadable:"))
-        reason = policy.recheck_lane_issue(REPO, 7, issue=41, holds=ISSUE_HOLDS)
+        reason = self.recheck()
         self.assertTrue(str(reason).startswith("unreadable:"))
 
     def test_the_enqueue_recheck_reads_the_closing_issue_again(self) -> None:
-        def recheck(issue: int | None = 41) -> str | None:
-            return policy.recheck_lane_issue(REPO, 7, issue=issue, holds=ISSUE_HOLDS)
-
         self.fake()
-        self.assertIsNone(recheck())
+        self.assertIsNone(self.recheck())
         self.fake(labels=[])
-        self.assertIsNone(recheck())
+        self.assertIsNone(self.recheck())
         self.fake(closing=[self.issue_node(number=42)])
-        self.assertEqual(recheck(), "closing-issue-changed:41>42")
+        self.assertEqual(self.recheck(), "closing-issue-changed:41>42")
         self.fake(closing=[])
-        self.assertEqual(recheck(), "linked-issues:0")
+        self.assertEqual(self.recheck(), "linked-issues:0")
         self.fake(closing=[self.issue_node(repository="other/repo")])
-        self.assertEqual(recheck(), "linked-issue-other-repository")
+        self.assertEqual(self.recheck(), "linked-issue-other-repository")
         self.fake()
-        self.assertEqual(recheck(None), "closing-issue-changed:None>41")
+        self.assertEqual(self.recheck(None), "closing-issue-changed:None>41")
 
     def test_each_configured_hold_on_the_issue_refuses_at_both_reads(self) -> None:
         for label in ISSUE_HOLDS:
@@ -299,7 +268,7 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
                     self.eligibility().reason, f"closing-issue-held:{label}"
                 )
                 self.assertEqual(
-                    policy.recheck_lane_issue(REPO, 7, issue=41, holds=ISSUE_HOLDS),
+                    self.recheck(),
                     f"closing-issue-held:{label}",
                 )
 
@@ -307,9 +276,7 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
         self.fake(labels=["agent-ready", "priority: low"])
         result = self.eligibility()
         self.assertTrue(result.eligible, result.reason)
-        self.assertIsNone(
-            policy.recheck_lane_issue(REPO, 7, issue=41, holds=ISSUE_HOLDS)
-        )
+        self.assertIsNone(self.recheck())
 
     def test_a_hold_on_a_refs_issue_refuses(self) -> None:
         gh = self.fake(closing=[], body="Refs: #41")
@@ -323,7 +290,7 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
     def test_no_resolved_hold_label_refuses_at_both_reads(self) -> None:
         self.fake()
         self.assertEqual(
-            self.eligibility(holds=()).reason, "closing-issue-holds-unresolved"
+            self.eligibility(issue_holds=()).reason, "closing-issue-holds-unresolved"
         )
         self.assertEqual(
             policy.recheck_lane_issue(REPO, 7, issue=41),
@@ -335,16 +302,12 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
         node["labels"]["totalCount"] = 101
         self.fake(closing=[node])
         self.assertEqual(
-            policy.recheck_lane_issue(REPO, 7, issue=41, holds=ISSUE_HOLDS),
+            self.recheck(),
             "issue-labels-unreadable",
         )
 
 
 class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
-    """#7783: the labels a lane pull request's linked issue holds it on are
-    resolve-issue's `labels-absent`, read through the merge config reader,
-    the hold role names and the tracker seam's hold labels."""
-
     def test_the_configured_list_joins_the_hold_set(self) -> None:
         text = (
             LANE_PIPELINE
@@ -436,11 +399,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
         assert widened is not None
         states = {41: "agent-ready", 42: None}
 
-        class FieldReads(IssueStatusReader):
-            def __call__(self, number: int) -> str | None:
-                return states[number]
-
-        reader = FieldReads(REPO, widened)
+        reader = field_reads(widened, states)
         holds = issue_hold_labels(pipeline, self.ROLES, ())
 
         def refusal(label: str, number: int) -> str | None:
@@ -472,11 +431,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
         self.assertEqual(widened.hold_states, (*HOLD_STATES, "awaiting", "decide"))
         states = {41: "decide", 42: "agent-ready", 43: "needs-spec"}
 
-        class FieldReads(IssueStatusReader):
-            def __call__(self, number: int) -> str | None:
-                return states[number]
-
-        reader = FieldReads(REPO, widened)
+        reader = field_reads(widened, states)
         issue = self.issue_node(labels=[])
         holds = self.ROLES
         self.assertEqual(
@@ -488,7 +443,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
             issue_hold_refusal({**issue, "number": 43}, holds, reader),
             "closing-issue-held:needs-spec",
         )
-        unwidened = FieldReads(REPO, config)
+        unwidened = field_reads(config, states)
         self.assertIsNone(issue_hold_refusal({**issue, "number": 41}, holds, unwidened))
 
     def test_a_role_remapped_only_by_case_holds_its_work_status(self) -> None:
@@ -505,11 +460,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
         self.assertIn("Needs-Owner-Decision", widened.hold_states)
         states = {41: "Needs-Owner-Decision", 42: "agent-ready"}
 
-        class FieldReads(IssueStatusReader):
-            def __call__(self, number: int) -> str | None:
-                return states[number]
-
-        reader = FieldReads(REPO, widened)
+        reader = field_reads(widened, states)
         issue = self.issue_node(labels=[])
         self.assertEqual(
             issue_hold_refusal({**issue, "number": 41}, self.ROLES, reader),
@@ -535,11 +486,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
     def refusals(self, config: IssueStatusConfig) -> dict[str, str | None]:
         states = dict(enumerate(("decide", "parked", "needs-spec", "agent-ready")))
 
-        class FieldReads(IssueStatusReader):
-            def __call__(self, number: int) -> str | None:
-                return states[number]
-
-        reader = FieldReads(REPO, config)
+        reader = field_reads(config, states)
         issue = self.issue_node(labels=[])
         return {
             state: issue_hold_refusal({**issue, "number": n}, self.ROLES, reader)
@@ -595,12 +542,8 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
             order=("needs-human", "agent-ready"),
         )
 
-        class FieldReads(policy.IssueStatusReader):
-            def __call__(self, number: int) -> str | None:
-                return states[number]
-
         states = {41: "agent-ready", 42: "needs-human", 43: None}
-        reader = FieldReads(REPO, config)
+        reader = field_reads(config, states)
         holds = ("needs-human", "attended")
         labeled = self.issue_node(labels=["needs-human"])
         self.assertIsNone(
@@ -635,9 +578,14 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
 
 
 class RefsIssueEligibility(_LaneEligibilityMixin, unittest.TestCase):
-    """Owner decision 2026-10-23: a pull request that closes no issue and
-    names one with a plain `Refs: #<n>` line is read as if that issue closed
-    it. The expected numbers are the ones each body names."""
+    def refs_issue(self, label: str) -> dict[str, Any]:
+        return {
+            "number": ISSUE,
+            "lastEditedAt": None,
+            "author": user(OPERATOR),
+            "repository": {"nameWithOwner": REPO},
+            "labels": {"totalCount": 1, "nodes": [{"name": label}]},
+        }
 
     def refs_calls(self, gh: GhFake) -> int:
         return sum("query PolicyRefsIssue" in " ".join(c) for c in gh.calls)
@@ -648,9 +596,7 @@ class RefsIssueEligibility(_LaneEligibilityMixin, unittest.TestCase):
         result = self.eligibility()
         self.assertTrue(result.eligible, result.reason)
         self.assertEqual((result.work_class, result.issue), ("C2", 41))
-        self.assertIsNone(
-            policy.recheck_lane_issue(REPO, 7, issue=41, holds=ISSUE_HOLDS)
-        )
+        self.assertIsNone(self.recheck())
 
     def test_hidden_refs_lines_name_nothing(self) -> None:
         for body in (
@@ -763,18 +709,9 @@ class RefsIssueEligibility(_LaneEligibilityMixin, unittest.TestCase):
     def test_the_worker_tier_reads_the_trust_hold_and_claim_from_the_refs_issue(
         self,
     ) -> None:
-        def refs_issue(label: str) -> dict[str, Any]:
-            return {
-                "number": ISSUE,
-                "lastEditedAt": None,
-                "author": user(OPERATOR),
-                "repository": {"nameWithOwner": REPO},
-                "labels": {"totalCount": 1, "nodes": [{"name": label}]},
-            }
-
         gh = eligibility_fake(self, issues=[], pr={"body": f"Refs: #{ISSUE}"})
         gh.graphql["PolicyRefsIssue"] = refs_answer(
-            refs_issue("work-class: structural")
+            self.refs_issue("work-class: structural")
         )
         timeline = gh.rest[f"repos/{REPO}/issues/{ISSUE}/timeline?per_page=100"]
         timeline[0]["label"]["name"] = "work-class: structural"
@@ -782,23 +719,14 @@ class RefsIssueEligibility(_LaneEligibilityMixin, unittest.TestCase):
         result = eligibility()
         self.assertTrue(result.eligible, result.reason)
         self.assertEqual(result.issue, ISSUE)
-        gh.graphql["PolicyRefsIssue"] = refs_answer(refs_issue("provenance: untrusted"))
+        gh.graphql["PolicyRefsIssue"] = refs_answer(
+            self.refs_issue("provenance: untrusted")
+        )
         self.assertEqual(eligibility().reason, "untrusted-provenance")
 
     def test_an_unclaimed_refs_issue_is_refused_claim_missing(self) -> None:
         gh = eligibility_fake(self, issues=[], pr={"body": f"Refs: #{ISSUE}"})
-        gh.graphql["PolicyRefsIssue"] = refs_answer(
-            {
-                "number": ISSUE,
-                "lastEditedAt": None,
-                "author": user(OPERATOR),
-                "repository": {"nameWithOwner": REPO},
-                "labels": {
-                    "totalCount": 1,
-                    "nodes": [{"name": "work-class: mechanical"}],
-                },
-            }
-        )
+        gh.graphql["PolicyRefsIssue"] = refs_answer(self.refs_issue(MECHANICAL))
         gh.rest[f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100"] = []
         self.assertEqual(eligibility().reason, "claim-missing")
 

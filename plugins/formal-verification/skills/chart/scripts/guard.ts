@@ -93,8 +93,10 @@ export function referencedModules(tla: string) {
   return [...found];
 }
 
-export const usesGeneratedName = (tla: string) =>
-  GENERATED_NAMES.find((name) => new RegExp(`\\b${name}\\b`).test(stripComments(tla)));
+export const usesGeneratedName = (tla: string) => {
+  const text = stripComments(tla);
+  return GENERATED_NAMES.find((name) => new RegExp(`\\b${name}\\b`).test(text));
+};
 
 export const shadowsStandard = (name: string) =>
   STANDARD_MODULES.includes(name) || GENERATED_MODULES.includes(name) || name.startsWith("_");

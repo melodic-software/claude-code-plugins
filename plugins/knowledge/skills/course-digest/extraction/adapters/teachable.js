@@ -1,28 +1,10 @@
-/**
- * Teachable platform adapter for course-extraction.
- *
- * Teachable uses Hotmart as its video player (cross-origin iframe at
- * player.hotmart.com). Videos stream via HLS with WebVTT subtitle segments.
- *
- * This adapter composes:
- *   - lib/players/hotmart.js — HLS interception, iframe subtitle fetch, canvas frames
- *   - lib/auth/teachable-sso.js — simple form login flow
- *
- * Key technical differences from Dometrain:
- *   - Transcript: HLS subtitle manifest intercept → fetch WebVTT from iframe context
- *   - HLS URL: intercepted via page.on("response"), not read from DOM
- *   - Resources: 6 attachment types via .lecture-attachment-type-* CSS classes
- *   - Auth: cookie-based (Teachable accounts), not Clerk
- *   - URL construction: /courses/{slug}/lectures/{id}, not baseUrl+lessonSlug
- */
-
 import { fail, ok, timed } from "@melodic/video-digestion/shared/result";
 import { writeStdout } from "@melodic/video-digestion/shared/terminal";
 
 import { loginOrPromptManual } from "../lib/auth/manual-login.js";
 import { login as teachableLogin } from "../lib/auth/teachable-sso.js";
 import { fetchMetaTags } from "../lib/meta-tags.js";
-import { hasPlayerElement, resolvePlayerSelector } from "../lib/player-presence.js";
+import { openAndCheckPlayer } from "../lib/player-presence.js";
 import {
   DEFAULT_VIDEO_PLAYER_SELECTOR,
   extractFrames as extractHotmartFrames,
@@ -59,18 +41,10 @@ export const defaults = {
   manifestTimeoutMs: 15000,
 };
 
-/**
- * Extract transcript from Hotmart HLS subtitle stream.
- * Delegates to hotmart.getTranscript().
- */
 export async function extractTranscript(page, _platformCfg) {
   return timed("extract-transcript", null, () => getTranscript(page));
 }
 
-/**
- * Extract HLS master URL from captured network interception data.
- * Delegates to hotmart.getHlsUrl().
- */
 export async function extractHlsUrl(page, _platformCfg) {
   return timed("extract-hls-url", null, () => getHlsUrl(page));
 }
@@ -79,24 +53,14 @@ function resolveResourceSelectors(platformCfg) {
   return { ...defaults.resourceSelectors, ...platformCfg.resourceSelectors };
 }
 
-/**
- * The configured video-player selector, falling back to the adapter default.
- * Reads the config optionally: a nullish `platformCfg` yields the default.
- */
 export function resolveVideoPlayerSelector(platformCfg) {
-  return resolvePlayerSelector(platformCfg, defaults.videoPlayerSelector, {
-    optionalConfig: true,
-  });
+  return platformCfg?.videoPlayerSelector ?? defaults.videoPlayerSelector;
 }
 
 function resolveSubtitleLanguage(platformCfg) {
   return platformCfg.subtitleLanguage ?? defaults.subtitleLanguage;
 }
 
-/**
- * Detect available resources on the current Teachable lesson page.
- * Reads .lecture-attachment-type-* CSS classes from the DOM.
- */
 export async function detectResources(page, platformCfg) {
   return timed("detect-resources", null, () =>
     page.evaluate(
@@ -129,26 +93,15 @@ export async function detectResources(page, platformCfg) {
   );
 }
 
-/**
- * Derive the public landing page URL from the enrolled course URL.
- */
 export function deriveLandingUrl(courseUrl, platformCfg) {
   if (platformCfg.landingUrl) return platformCfg.landingUrl;
   return courseUrl.replace("/enrolled/", "/");
 }
 
-/**
- * Install page.on("response") interceptors for HLS and subtitle data.
- * Delegates to hotmart.installInterceptors().
- */
 export async function setupSession(page, platformCfg) {
   installInterceptors(page, resolveSubtitleLanguage(platformCfg));
 }
 
-/**
- * Prepare a lesson page for extraction.
- * Delegates to hotmart.preparePage().
- */
 export async function prepareLessonPage(page, platformCfg, lesson) {
   return timed("prepare-lesson-page", { lesson: lesson?.title }, () =>
     preparePage(
@@ -211,9 +164,6 @@ async function scrapeTextAttachments(page, textSelector) {
   }, textSelector);
 }
 
-/**
- * Extract per-lesson resources from the Teachable DOM.
- */
 export async function extractResources(page, platformCfg) {
   return timed("extract-resources", null, async () => {
     const selectors = resolveResourceSelectors(platformCfg);
@@ -229,19 +179,12 @@ export async function extractResources(page, platformCfg) {
   });
 }
 
-/**
- * Extract video frames via canvas drawImage within the Hotmart iframe.
- * Delegates to hotmart.extractFrames().
- */
 export async function extractFramesCanvas({ page, duration, outputDir, options = {} }) {
   return timed("extract-frames-canvas", null, () =>
     extractHotmartFrames(page, duration, outputDir, options),
   );
 }
 
-/**
- * Pre-flight check: verify Hotmart iframe loads and Teachable API responds.
- */
 export async function preflight(page, platformCfg) {
   const checks = await page.evaluate(
     (videoSel) => ({
@@ -269,8 +212,6 @@ export async function preflight(page, platformCfg) {
 }
 
 /**
- * Authenticate with Teachable.
- * Navigation and auth detection stay here; login flow delegates to teachableSSO.
  * @param {import('./auth-session.js').AuthSessionInput} input
  */
 export async function authenticate({ context, page, course, storageStatePath, platformCfg }) {
@@ -284,11 +225,7 @@ export async function authenticate({ context, page, course, storageStatePath, pl
   }
 
   const lessonUrl = buildLessonUrl(course, firstVideoLesson, platformCfg);
-  await page.goto(lessonUrl, { waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
-  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(2000);
-
-  if (await hasPlayerElement(page, videoSelector)) {
+  if (await openAndCheckPlayer(page, lessonUrl, videoSelector)) {
     writeStdout("  Already authenticated.\n");
     return;
   }
@@ -303,9 +240,6 @@ export async function authenticate({ context, page, course, storageStatePath, pl
   });
 }
 
-/**
- * Extract course metadata from the landing/enrolled page.
- */
 export async function extractMetadata(page, _courseUrl, _platformCfg) {
   return timed("extract-metadata", null, async () => {
     const metadata = {};

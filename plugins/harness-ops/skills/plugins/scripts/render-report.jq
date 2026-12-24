@@ -1,45 +1,6 @@
-# render-report.jq: the fixed-section sync and audit report, as a pure function
-# of sync-run.sh's digest. fixtures/render/ holds a golden of each shape.
-#
-#   jq -r -f render-report.jq <run_dir>/digest.json
-#
-# sync-run.sh runs this once per invocation, writes the result to
-# <run_dir>/report.txt, and prints it after the digest under `--render`. The
-# same command reproduces the report from a run directory later.
-#
-# Every section, row, annotation and `Action needed` bullet is derived from a
-# digest field; nothing here is judgment, so the report cannot misstate a
-# number, an id, or a scope the digest carries. In audit mode every call sync
-# would make is a predicted row, printed as `would run:` and the row's label,
-# the command as sync-run.sh records it. A remedy sync never runs itself (the
-# `git -C … pull`, a project-scope enable) is the operator's in both modes and
-# carries no prefix, since sync would not run it either; a pull the user agreed
-# to, which the script ran, renders as a `fast-forwarded:` row instead.
-#
-# Layout, for a pasted monospace block with no color: the `Result:` verdict,
-# then `Action needed`, then what the run changed (in audit, would change),
-# then each marketplace's state, then what it leaves as it is, then the `Run`
-# footer, then the reload lines. Sections are separated by one blank line and
-# headed by a line with their item count; a section's `label:` values share
-# one column. Each line carries one fact, and a remedy gets its own `remedy:`
-# line under the fact it fixes. No line is wrapped by hand, and every
-# character is ASCII except text the digest carries. A path under the
-# digest's `home` prints as `~/...`; a command never does, since a quoted `~`
-# does not expand.
-#
-# verdict.jq classifies the digest (status, pending and changed, the install and
-# enable outcomes, every `Action needed` item); this program lays those facts
-# and the digest's rows out as lines.
-#
-# It formats only the digest shape of digest-contract.json's `digest_version`;
-# a digest of any other version gets one line pointing at the report.txt its
-# own run wrote.
-
 include "verdict" {search: "./"};
 import "digest-contract" as $contract {search: "./"};
 
-# Rows past this count print as one `+N more` line naming the file that holds
-# them all.
 def list_cap: 3;
 
 def secs: if . == null then "n/a" else "\(.)s" end;
@@ -55,8 +16,6 @@ def tilde($home):
 def pad($n): . + (" " * ([$n - length, 0] | max));
 def lpad($n): (" " * ([$n - length, 0] | max)) + .;
 
-# A row: `label:` and its value, `cont` lines aligned under the value, then
-# `sub` lines (remedies, member rows) indented under the label.
 def row($label; $value): {label: $label, value: $value, cont: [], sub: []};
 def subs($lines): .sub += $lines;
 def conts($lines): .cont += $lines;
@@ -71,8 +30,6 @@ def section($heading; $rows):
   if ($rows | length) == 0 then empty
   else ["\($heading) (\($rows | length))"] + [$rows | rows_lines] end;
 
-# Columns: every cell but the last is padded to its column's widest; a cell
-# array's `right` positions are right-aligned.
 def columns($right):
   (.[0] | length) as $n
   | [range($n - 1) as $i | [.[][$i] | length] | max] as $w
@@ -85,20 +42,17 @@ def columns($right):
 
 def bullet($prefix): "  - \($prefix)\(.[0])", (.[1:][] | "    \(.)");
 
-# The slowest timed step of a block's timings object, or null.
 def slowest_step:
   [to_entries[]
    | select(.key != "total" and .key != "resolution" and .key != "unattributed" and .value != null)]
   | if length == 0 then null else max_by(.value) end;
 
-# One marketplace block as {changed, state, left} row lists, from the block and
-# its classified facts $v.
 def block_rows($d; $v):
   . as $b
   | ($d.mode == "audit") as $audit
   | ($d.home // "") as $home
-  | (.in_repo.updated + .user_sweep.updated) as $updated
-  | (.in_repo.would_update + (.user_sweep.would_update | map(. + {scope: "user"}))) as $would
+  | updated_rows as $updated
+  | would_update_rows as $would
   | .user_sweep.withheld_downgrades as $withheld
   | .other_paths as $op
   | (.normalize // {}) as $norm
@@ -112,8 +66,6 @@ def block_rows($d; $v):
       + (if $audit and $d.allow_downgrade then " (--allow-downgrade ignored: audit issues no update either way)" else "" end))) as $wh_value
   | (if ($norm.moved) == null then "\($norm.keys // "?") keys" else "\($norm.moved) of \($norm.keys // "?") keys" end) as $norm_count
 
-  # Divergence lines: the split by what can be done, the split by origin, then
-  # one aligned row per project path holding a skewed record.
   | (($div.actionable_here // 0) + ($div.actionable_elsewhere // 0)) as $actionable
   | ((.divergences.by_path // []) as $paths
      | .divergences.blocked_paths as $absent
@@ -219,13 +171,11 @@ def block_rows($d; $v):
 
       state: [
         row("status"; {needs_update: "needs update", source_behind: "source checkout behind \($src.upstream)"}[$v.status] // "current"),
-        # `$quiet`: the user silenced the enable-it suggestion for this marketplace.
         (row("autoUpdate"; .auto_update | auto_update_slot)
          | if .value == "off" and ($quiet | not) then
              subs(["remedy: enable autoUpdate so the catalog refreshes automatically"])
            else . end),
         (if $v.pending > 0 then row("pending"; "\($v.pending) action(s)") else empty end),
-        # A directory source is read as it is on disk; these lines say how fresh that is.
         (if $src == null then empty
          elif $src.state == "not_a_repo" then
            row("source"; "directory \($src.path | tilde($home))") | subs(["not a git work tree, freshness not checked"])
@@ -247,7 +197,6 @@ def block_rows($d; $v):
          elif .refresh.skipped != null then
            row("refresh"; "skipped, the clone is at \(.refresh.skipped.head | short_sha), where origin \(.refresh.skipped.ref) points")
          else empty end),
-        # The in-repo row: four variants, picked by two digest fields and the mode.
         row("in-repo";
           if .project_root == null then "skipped, no project context resolved from \($d.cwd | tilde($home))"
           elif .in_repo_records == null then "unknown, no fleet-state snapshot was read for this marketplace"
@@ -255,11 +204,7 @@ def block_rows($d; $v):
           elif $audit then "\(.in_repo.would_update | length) project/local install(s) would be updated in \(.project_root | tilde($home))"
           else "\(.in_repo.updated | length) project/local install(s) updated in \(.project_root | tilde($home))" end),
         (if $audit and ($would | length) == 0 then row("would update"; "0 plugin(s)") else empty end),
-        # The `would withhold` row prints beside `would update` whether or not a downgrade was found.
         (if $audit and $nw == 0 then row($wh_label; $wh_value) else empty end),
-        # An id whose update call the CLI answered "already at the latest version" while
-        # the run's snapshots show its version differing from the pre-mutation one. Nothing
-        # here says what moved it. A backward one is listed under downgraded too.
         (.moved_during_run as $moved
          | if ($moved | length) > 0 then
              row("moved during this run"; "\($moved | length) plugin(s), by something other than this run's update calls")
@@ -296,7 +241,6 @@ def block_rows($d; $v):
          | $r | row("read live"; "\(.id) (\(.scope)) from \(.path | tilde($home))")
          | subs(["project record pinned at \($r.installed), which the CLI will not update",
                  "remedy: remove and re-add the project record if the pin matters"])),
-        # The records of every other present path, updated from that path.
         (if $op.skipped.records > 0 then
            row("behind in other paths"; "\($op.skipped.records) record(s) in \($op.skipped.paths) path(s), not updated")
            | subs(["remedy: /harness-ops:plugins sync --update-other-paths"])
@@ -308,9 +252,6 @@ def block_rows($d; $v):
            row("not moved in other paths"; "\($op.not_moved | length) record(s)")
            | subs([$op.not_moved[] | "- \(scoped) in \(.path | tilde($home)): did not move from \(.version) (\(.label))"])
          else empty end),
-        # The divergences row counts version-skewed rows only (versionsMatch false). The count is split
-        # by what can be done about each row, so only the actionable part points at
-        # converge, and again by interval, so the run-caused share is visible.
         (if ($div.post // 0) > 0 then
            row("divergences"; "\($div.post) in all")
            | subs((if $actionable > 0 then
@@ -330,8 +271,6 @@ def block_rows($d; $v):
                      else [] end)
                   + $origin + $by_path)
          else empty end),
-        # Why these records are not divergences, and why an absent path is not proof
-        # the directory is gone, is context/stale-records-cache-content.md's, not the render's.
         (if .stale_project_records.total > 0 then
            .stale_project_records as $s
            | (if $audit then "not kept, the audit scratch directory is removed on exit"
@@ -349,7 +288,6 @@ def block_rows($d; $v):
                        ["  remedy: /source-control:worktree audit (if enabled) offers a gated reap for each path whose folder is gone"]
                      else [] end))
          else empty end),
-        # Why converge blocks these rows is context/scope-semantics.md's, not the render's.
         (if .user_home_records.total > 0 then
            row("user-home project records"; "\(.user_home_records.total) record(s) keyed to a user home directory")
            | subs([$b.user_home_records.paths[] | "- \(tilde($home))"])
@@ -376,8 +314,6 @@ def block_rows($d; $v):
       ]
     };
 
-# The footer's timing rows for one block; `$pre` names the marketplace when the
-# run has more than one.
 def block_timing_rows($pre; $resolution):
   .timings as $t
   | (if $pre == "" then "marketplace block" else "\($pre)block" end) as $block
@@ -409,7 +345,6 @@ def format_run:
 
     (if $v.run.action_count == 0 then empty
      else
-       # Catalog plugins not installed come last, so other findings lead.
        ["Action needed (\($v.run.action_count))"]
        + [range($n) as $i | $v.blocks[$i].actions[] | select(.kind != "install") | .lines | bullet($prefix[$i])]
        + [$v.run.actions[].lines | bullet("")]
@@ -423,9 +358,6 @@ def format_run:
 
     (range($n) as $i
      | ["Marketplace: \($d.marketplaces[$i].name)"] + [$parts[$i].state | rows_lines]),
-    # A marketplace whose block could not be assembled did resolve; its error
-    # under Action needed names it. The text matched is the run_error wording in
-    # sync-run.sh's emit_marketplace_block: change both together.
     (if $n == 0 and ([$d.errors[] | select(test("its report block could not be assembled"))] | length) == 0
      then ["Marketplace: none resolved for this run"] else empty end),
 
@@ -433,7 +365,6 @@ def format_run:
      | section("Left as they are" + (if $n > 1 then ": \($d.marketplaces[$i].name)" else "" end);
                $parts[$i].left)),
 
-    # A re-entry digest times both passes; the block rows time the re-entry alone.
     (["Run"]
      + ([row("journal"; if $audit then "audit scratch directory, removed on exit" else $d.run_dir | tilde($home) end),
          row("total"; ($d.timings.total | secs)
@@ -446,9 +377,6 @@ def format_run:
          row("clock resolution"; $d.timings.resolution)]
         | [rows_lines])),
 
-    # A two-step, not a guess at which change makes the bare reload warn.
-    # verdict.jq sets $v.run.reload for updates, downgrades, enables, and
-    # active installs when cli_version is absent or below its auto-load floor.
     (if $v.run.reload | not then empty
      else
        [(if $audit then "Reload: after sync applies these, run /reload-plugins"

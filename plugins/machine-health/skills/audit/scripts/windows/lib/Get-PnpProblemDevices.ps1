@@ -1,22 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Parse pnputil /enum-devices /problem output into structured device records.
-
-.DESCRIPTION
-Returns an array of { instance_id, device_description, class_name,
-manufacturer, problem_code, problem_status }. Output format differs between
-Windows 10 2004 and Windows 11 23H2+; this parser tolerates both.
-
-Admin strongly preferred -- non-elevated runs get incomplete output. The
-caller decides whether to emit UNKNOWN or INFO on empty results.
-
-Windows-specific. Locale-fragile -- parser targets English "Instance ID"
-labels. Unknown layout returns @() with a Write-Verbose note rather than
-throwing. A missing pnputil or a failed start is that same empty result.
-#>
-
 . (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
 
 function Get-PnpProblemDevice {

@@ -51,6 +51,20 @@ run("ui_layout_keyboard", async (s, rec, A) => {
     if (top.scrollWidth > top.clientWidth + tol) out.push(`${sel} content ${top.scrollWidth} in ${top.clientWidth}`);
     return out;
   }, [sel, TOL]);
+  const sweepField = async (page, { steps, field, seenArgs, clip = "" }) => {
+    const bad = [];
+    for (const { kb, stale = false, shotName = "" } of steps) {
+      await page.evaluate(() => document.activeElement?.blur());
+      if (!(await field.tap({ timeout: 5000 }).then(() => true, () => false))) { bad.push(`keyboard ${kb}: the field could not be tapped`); break; }
+      await keyboard(page, true, { kb, stale });
+      const seen = await fieldSeen(page, ...seenArgs);
+      seen.push(...(clip ? await clippedSideways(page, clip) : []), ...(await docScrolls(page)));
+      if (seen.length) bad.push(`keyboard ${kb}${stale ? " (offsetTop read 0)" : ""}: ${[...new Set(seen)].join(", ")}`);
+      if (shotName) await shot(page, shotName);
+      await keyboard(page, false);
+    }
+    return bad;
+  };
   const PSWEEP = [[320, 568, [260, 300, 330]], [375, 667, [260, 310, 360, 410, 430]], [390, 844, [260, 300, 350, 400, 430]], [430, 932, [260, 300, 350, 400, 430]]];
   for (const [w, h, kbs] of PSWEEP) {
     const pp = await rec.open(A.localUrl, { context: { ...PHONE, viewport: { width: w, height: h } } });
@@ -59,33 +73,21 @@ run("ui_layout_keyboard", async (s, rec, A) => {
     await pp.locator(".vf-propose").tap();
     const opened = await until(pp, () => !!document.querySelector(".vf-proposepop:not([hidden])"), null, 3000);
     await settle(pp, `the Propose form at ${w}x${h}`);
-    const bad = opened ? [] : ["the form did not open"];
-    for (const [kb, stale] of opened ? [...kbs.map(k => [k, false]), [kbs[kbs.length - 1], true]] : []) {
-      await pp.evaluate(() => document.activeElement?.blur());
-      if (!(await pp.locator("#vf-prop-ta").tap({ timeout: 5000 }).then(() => true, () => false))) { bad.push(`keyboard ${kb}: the field could not be tapped`); break; }
-      await keyboard(pp, true, { kb, stale, scale: 1 });
-      const seen = await fieldSeen(pp, ".vf-proposepop .vf-asklabel", "#vf-prop-ta", ".vf-proposepop button[type=submit]");
-      seen.push(...(await clippedSideways(pp, ".vf-proposepop")), ...(await docScrolls(pp)));
-      if (seen.length) bad.push(`keyboard ${kb}${stale ? " (offsetTop read 0)" : ""}: ${[...new Set(seen)].join(", ")}`);
-      if (kb === kbs[kbs.length - 1] && !stale) await shot(pp, `propose-${w}x${h}-kb${kb}`);
-      await keyboard(pp, false);
-    }
+    const last = kbs[kbs.length - 1];
+    const bad = opened ? await sweepField(pp, {
+      steps: [...kbs.map(kb => ({ kb, shotName: kb === last ? `propose-${w}x${h}-kb${kb}` : "" })), { kb: last, stale: true }],
+      field: pp.locator("#vf-prop-ta"), seenArgs: [".vf-proposepop .vf-asklabel", "#vf-prop-ta", ".vf-proposepop button[type=submit]"], clip: ".vf-proposepop",
+    }) : ["the form did not open"];
     ok(`${w}x${h}, the Propose form from the question list, keyboard ${kbs[0]} to ${kbs[kbs.length - 1]} px: the label, the field's first 3 lines and Propose are seen above the keyboard, nothing clipped or scrolling sideways, the document never scrolled`, bad.length === 0, bad.join("; "));
     await pp.keyboard.press("Escape");
     await pp.locator(".vf-tab", { hasText: "More" }).tap();
     await pp.locator(".vf-msitem", { hasText: "Report a problem" }).tap();
     const repOpen = await until(pp, () => !!document.querySelector(".vf-reportpop:not([hidden])"), null, 3000);
     await settle(pp, `Report a problem at ${w}x${h}`);
-    const rbad = repOpen ? [] : ["the form did not open"];
-    for (const kb of repOpen ? kbs : []) {
-      await pp.evaluate(() => document.activeElement?.blur());
-      if (!(await pp.locator("#vf-rep-ta").tap({ timeout: 5000 }).then(() => true, () => false))) { rbad.push(`keyboard ${kb}: the field could not be tapped`); break; }
-      await keyboard(pp, true, { kb, scale: 1 });
-      const seen = await fieldSeen(pp, ".vf-reportpop .vf-asklabel", "#vf-rep-ta", ".vf-reportpop button[type=submit]");
-      seen.push(...(await clippedSideways(pp, ".vf-reportpop")), ...(await docScrolls(pp)));
-      if (seen.length) rbad.push(`keyboard ${kb}: ${[...new Set(seen)].join(", ")}`);
-      await keyboard(pp, false);
-    }
+    const rbad = repOpen ? await sweepField(pp, {
+      steps: kbs.map(kb => ({ kb })),
+      field: pp.locator("#vf-rep-ta"), seenArgs: [".vf-reportpop .vf-asklabel", "#vf-rep-ta", ".vf-reportpop button[type=submit]"], clip: ".vf-reportpop",
+    }) : ["the form did not open"];
     ok(`${w}x${h}, Report a problem from More, keyboard ${kbs[0]} to ${kbs[kbs.length - 1]} px: the label, the field's first 3 lines and Send report are seen above the keyboard, nothing clipped or scrolling sideways, the document never scrolled`, rbad.length === 0, rbad.join("; "));
     await pp.context().close();
   }
@@ -115,19 +117,14 @@ run("ui_layout_keyboard", async (s, rec, A) => {
   await io.locator(".vf-msitem", { hasText: "Inbox" }).tap();
   await until(io, () => !document.querySelector(".vf-inboxpage").hidden);
   await io.locator(".vf-ixtabs [data-k=needs]").tap();
-  const IVY = ".vf-ibneeds .vf-revlist > li:has(.vf-qref)", ibad = [];
+  const IVY = ".vf-ibneeds .vf-revlist > li:has(.vf-qref)";
   const ivyRow = io.locator(".vf-ibneeds .vf-revlist > li", { hasText: "Ivy asks" });
   await ivyRow.locator("button", { hasText: /^Edit$/ }).tap();
   await settle(io, "the Inbox request Edit");
-  for (const kb of [260, KB, 430]) {
-    await io.evaluate(() => document.activeElement?.blur());
-    if (!(await ivyRow.locator("textarea").tap({ timeout: 5000 }).then(() => true, () => false))) { ibad.push(`keyboard ${kb}: the field could not be tapped`); break; }
-    await keyboard(io, true, { kb });
-    const seen = await fieldSeen(io, `${IVY} .vf-qref`, `${IVY} textarea`, `${IVY} .vf-acts button:not([hidden])`);
-    seen.push(...(await docScrolls(io)));
-    if (seen.length) ibad.push(`keyboard ${kb}: ${[...new Set(seen)].join(", ")}`);
-    await keyboard(io, false);
-  }
+  const ibad = await sweepField(io, {
+    steps: [260, KB, 430].map(kb => ({ kb })),
+    field: ivyRow.locator("textarea"), seenArgs: [`${IVY} .vf-qref`, `${IVY} textarea`, `${IVY} .vf-acts button:not([hidden])`],
+  });
   ok("390x844, the Inbox page's request Edit, keyboard 260 to 430 px: the row's question, the field's first 3 lines and Save are seen above the keyboard, the document never scrolled", ibad.length === 0, ibad.join("; "));
   await io.context().close(); await ivy.context().close();
 

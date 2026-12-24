@@ -18,15 +18,12 @@
   const hold = h => { if (holding) { held = h; draw(); } };
   const log = [];
 
-  /** The reference box notes are measured in: the whole scrollable page. */
   const box = () => ({ w: Math.max(root.scrollWidth, 1), h: Math.max(root.scrollHeight, 1) });
   function siblingTagIndex(e, tag) {
     let n = 1;
     for (let s = e.previousElementSibling; s; s = s.previousElementSibling) if (s.localName === tag) n++;
     return n;
   }
-  /** The element's path from the root, one step per level with its place among same-tag siblings. A step whose tag
-   *  the server would refuse (an SVG camelCase name, say) ends the path there, so the note pins that ancestor. */
   function pathOf(el, top = null) {
     const chain = [];
     for (let e = el; e && e.nodeType === 1 && e !== top; e = e.parentElement) chain.unshift(e);
@@ -38,29 +35,22 @@
     }
     return { path: steps.join(" > "), el: chain[steps.length - 1] || top || root };
   }
-  /** The variant and screen state around an element, and its scope: the screen state inside the variant, else the
-   *  variant, else the page. */
   function viewOf(el) {
     const variant = el.closest("[data-variant]"), state = el.closest("[data-screen-state]");
     const scope = state && variant && variant.contains(state) ? state : variant || root;
     return { variant, state: scope === state ? state : null, scope };
   }
-  /** The scope two keys name, as viewOf takes it; null when the page has no such variant or state. */
   function scopeOf(variantKey, stateKey) {
     let s = root;
     if (variantKey) s = [...document.querySelectorAll("[data-variant]")].find(e => e.dataset.variant === variantKey) || null;
     if (s && variantKey && stateKey) s = [...s.querySelectorAll("[data-screen-state]")].find(e => e.dataset.screenState === stateKey) || null;
     return s;
   }
-  /** Whether the variant and screen state a note was made on are shown now; a note made outside every variant is. */
   function inView(t) {
     if (typeof t.variant !== "string") return true;
     const s = scopeOf(t.variant, typeof t.state === "string" ? t.state : null);
     return !!s && !s.closest("[hidden]");
   }
-  /** Where an element sits by structure: the variant and screen state around it, the content set shown, the nearest
-   *  element at or above it with a test id (and which match it is inside that scope), its role attribute, its tag, and
-   *  its path from the scope. */
   function anchorOf(el) {
     const { variant, state, scope } = viewOf(el);
     const { path, el: at } = pathOf(el, scope);
@@ -78,8 +68,6 @@
     if (role) a.role = role;
     return a;
   }
-  /** Everything a reload loses, for a note on `el`: its variant and screen state, the content set, the data log, the
-   *  control values and the framed page's viewport. */
   function snapshot(el) {
     const { variant, state } = viewOf(el);
     const s = {
@@ -98,7 +86,6 @@
     if (values && Object.keys(values).length) s.controls = values;
     return s;
   }
-  /** A data control's mark as a data step: {op} or {op, n} or {op, name}; null when it is no mark. */
   function stepOf(c) {
     const m = c && STEP.exec(c.getAttribute("data-data-control"));
     if (!m) return null;
@@ -107,7 +94,6 @@
     return step;
   }
   const r2 = n => Math.round(n * 100) / 100;
-  /** A client box in percent of the reference box, inside 0-100 with w and h above 0. */
   function pct(b) {
     const page = box();
     const x = Math.min(99.5, Math.max(0, r2(((b.left + scrollX) / page.w) * 100)));
@@ -120,7 +106,6 @@
   const label = el => (el.getAttribute("aria-label") || el.getAttribute("alt") || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
   const skip = el => !el || el === layer || layer?.contains(el);
 
-  /** The text nodes of `scope` a person can see, in document order. */
   function visibleText(scope) {
     const out = [], w = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
     for (let t = w.nextNode(); t; t = w.nextNode()) {
@@ -145,8 +130,6 @@
     else if (c > 0) chunks.after += ` ${d}`;
     else chunks.exact += ` ${d}`;
   }
-  /** A selection as a quote: its text with whitespace runs collapsed, cut to `lim.exact` code points, and up to
-   *  `lim.context` code points of the scope's visible text either side. Never offsets: Seed and Clear move text. */
   function quoteOf(range, scope, lim) {
     const chunks = { before: "", exact: "", after: "" };
     for (const t of visibleText(scope)) appendTextNodeToQuote(t, range, chunks);
@@ -159,8 +142,6 @@
       suffix: cp(rest.replace(/\s+/g, " ")).slice(0, lim.context).join(""),
     };
   }
-  /** How many places in the scope's visible text hold the quote, whitespace ignored. The exact text decides; prefix
-   *  and suffix pick among several. The element holding the one match gets data-relocate-quote. */
   function findQuote({ variant, state, quote }) {
     for (const old of document.querySelectorAll("[data-relocate-quote]")) old.removeAttribute("data-relocate-quote");
     const scope = scopeOf(variant, state), bare = s => (typeof s === "string" ? s.replace(/\s+/g, "") : "");
@@ -199,8 +180,6 @@
     hits[0].click();
     return true;
   }
-  /** Press each data control a log names, in order, and show each content set it names; returns how many steps found
-   *  no single control to press, or -1 when one did and the page marks no data control. */
   function replay(steps) {
     const marked = !!document.querySelector("[data-data-control]");
     let missed = 0;
@@ -209,8 +188,6 @@
     }
     return missed && !marked ? -1 : missed;
   }
-  /** Set each control a note carries; returns how many it could not set (no control for the id, or a value its control
-   *  cannot hold), or -1 with no controls runtime. */
   const setControls = v => (window.uiFeedbackControls ? window.uiFeedbackControls.set(v) : -1);
   Object.defineProperty(window, "uiFeedbackRelocate", { value: Object.freeze({ replay, findQuote, setControls }) });
 
@@ -223,7 +200,6 @@
     root.append(layer);
     return layer;
   }
-  /** The host page's accent tokens (host.html --uif-*), for the color scheme the page is shown in now. */
   const ink = () => (matchMedia("(prefers-color-scheme: dark)").matches
     ? { accent: "#a99bff", on: "#15122b", surface: "#1c1d24", wash: "rgb(169 155 255 / 0.14)" }
     : { accent: "#4433cc", on: "#ffffff", surface: "#ffffff", wash: "rgb(68 51 204 / 0.1)" });
@@ -238,8 +214,6 @@
     });
     return b;
   }
-  /** Where a note sits: the top-left of its box now when it carries a contract path (noteBox), else of the element its
-   *  selector finds, else of its stored box. */
   function placeOf(p) {
     const now = typeof p.cssPath === "string" && noteBox(p);
     if (now) return { el: null, x: now.left + scrollX, y: now.top + scrollY };
@@ -255,14 +229,9 @@
     return o;
   }
   function elementNoteBox(t) {
-    if (t.kind !== "element" || typeof t.cssPath !== "string") return null;
-    const scope = scopeOf(t.variant, t.state);
-    let el = null;
-    try { el = scope && (t.cssPath === "" ? scope : scope.querySelector(`:scope > ${t.cssPath}`)); } catch { el = null; }
+    const el = t.kind === "element" ? elementAt(scopeOf(t.variant, t.state), t.cssPath) : null;
     return el?.getClientRects?.().length ? el.getBoundingClientRect() : null;
   }
-  /** A listed note's box now, in client pixels: an element note's element while its path still finds one shown in the
-   *  note's scope, else the stored box; null when it has neither. */
   function noteBox(t) {
     const liveBox = elementNoteBox(t);
     if (liveBox) return liveBox;
@@ -271,15 +240,12 @@
     const page = box();
     return { left: (r.x / 100) * page.w - scrollX, top: (r.y / 100) * page.h - scrollY, width: (r.w / 100) * page.w, height: (r.h / 100) * page.h };
   }
-  /** The marker under a pointer event, outside a pick mode and a held pick; null elsewhere. Only its own box counts. */
   function markerAt(e) {
     if (!markerClicks || mode || held || !markers || typeof e.clientX !== "number") return null;
     if (Object.is(e.isTrusted, false) || (e.detail === 0 && !e.pointerType)) return null;
     const hit = badges.find(({ el }) => { const b = el.getBoundingClientRect(); return e.clientX >= b.left && e.clientX <= b.left + b.width && e.clientY >= b.top && e.clientY <= b.top + b.height; });
     return hit ? hit.n : null;
   }
-  /** The middle of a move arrow's end in page pixels: its element while the page still holds it, else the element its
-   *  path finds, else its stored box or point. */
   function endOf(end) {
     let el = end.el && root.contains(end.el) ? end.el : null;
     if (!el && end.selector) try { el = document.querySelector(end.selector); } catch { el = null; }
@@ -345,8 +311,6 @@
   }
 
   const meets = (a, b) => a.width > 0 && a.height > 0 && a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
-  /** The region as a note: its box, the innermost element holding all of it, and the test-id elements it crosses, or
-   *  the holder's child elements it crosses when it crosses none. */
   function sendRegion() {
     if (!region || region.w < 1 || region.h < 1) return;
     const b = { left: region.x - scrollX, top: region.y - scrollY, width: region.w, height: region.h };
@@ -362,7 +326,6 @@
     post({ type: "region", rect: pct(b), anchor: anchorOf(holder), elements: crossed.slice(0, maxElements).map(anchorOf), snapshot: snapshot(holder) });
     hold({ left: region.x, top: region.y, width: region.w, height: region.h });
   }
-  /** Scroll the page just enough to show page row `y`. */
   function reveal(y) {
     if (y < scrollY) scrollBy(0, y - scrollY);
     else if (y > scrollY + innerHeight) scrollBy(0, y - scrollY - innerHeight);
@@ -380,8 +343,6 @@
     const edges = { l: dl <= k && dl < dr, r: dr <= k && dr <= dl, t: dt <= k && dt < db, b: db <= k && db <= dt };
     return edges.l || edges.r || edges.t || edges.b ? edges : null;
   }
-  /** What a press at page point `p` takes hold of: "move" inside the region, the edges it is within RESIZE_REACH_PX of
-   *  ({l, r, t, b}, two for a corner), or null outside it, where a press draws a new region. */
   function grabAt(p) {
     if (!region?.w || !region?.h) return null;
     const { x, y, w, h } = region, k = RESIZE_REACH_PX;
@@ -405,9 +366,6 @@
     if (grab === "move") return { ...b, x: Math.min(Math.max(0, b.x + p.x - from.x), page.w - b.w), y: Math.min(Math.max(0, b.y + p.y - from.y), page.h - b.h) };
     return rectSpan(grab.l ? p.x : b.x, grab.t ? p.y : b.y, grab.r ? p.x : b.x + b.w, grab.b ? p.y : b.y + b.h);
   }
-  /** The region with the drag's pointer at page point `at`, held inside the page as it was at the press: a new box
-   *  from the press, the grabbed box moved by the pointer's travel, or the grabbed box with its grabbed edges at the
-   *  pointer. */
   function dragTo(at) {
     const { from, grab, box: b, page } = drag;
     const p = { x: Math.min(Math.max(at.x, 0), page.w), y: Math.min(Math.max(at.y, 0), page.h) };
@@ -416,8 +374,6 @@
     draw();
   }
   const nextFrame = window.requestAnimationFrame ? fn => window.requestAnimationFrame(fn) : fn => setTimeout(fn, 16);
-  /** Each frame a drag holds the pointer near the frame's top or bottom, or past it, scroll the page that way and
-   *  keep the region's moving edge under the pointer. */
   function edgeScroll(d) {
     if (drag !== d) return;
     const y = d.cy, over = y < SCROLL_BAND_PX ? y - SCROLL_BAND_PX : y > innerHeight - SCROLL_BAND_PX ? y - innerHeight + SCROLL_BAND_PX : 0;
@@ -463,9 +419,6 @@
     post({ type: "pinned", selector: path, rect: rectOf(el), label: label(el), anchor: anchorOf(el), snapshot: snapshot(el) });
     hold({ el });
   }
-  /** A move arrow's first click picks the element to move; the second picks where it goes: the element clicked, or the
-   *  point alone with Shift, on the page's root or body, on the element being moved, or outside the scope the note's
-   *  anchors are counted in. */
   function pickMove(e, path, el) {
     if (!moving) {
       if (path) { moving = { from: { el, selector: path, rect: rectOf(el) } }; draw(); }
@@ -531,8 +484,6 @@
   }).observe(root, { attributes: true, attributeFilter: ["data-vs-content"] });
   addEventListener("resize", draw);
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener?.("change", draw);
-  /** The variants and the shown variant's screen states, with which are shown, for the host page's view arrows; sent
-   *  when it changes. */
   let viewSent = "";
   function postView() {
     const shown = els => els.find(e => !e.closest("[hidden]"))?.dataset;
@@ -551,13 +502,10 @@
   }
   new MutationObserver(postView).observe(root, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
   const HEADING = "h1, h2, h3, h4, h5, h6, [role='heading']";
-  /** What a reader calls `el`: its accessible label, else the heading it holds, else its text. */
   function ownText(el) {
     const h = el.getAttribute("aria-label") || el.getAttribute("alt") ? null : el.querySelector(HEADING);
     return label(h || el);
   }
-  /** The row's first cell for an element in a later cell, else the heading text of the nearest block around `el`, inside
-   *  its scope, that has a heading `el` is not part of. */
   function cardOf(el, scope) {
     const row = el.closest("tr"), first = row && scope.contains(row) ? row.querySelector("th, td") : null;
     if (first && !first.contains(el) && !el.contains(first)) return label(first);
@@ -567,18 +515,14 @@
     }
     return "";
   }
-  /** A listed note's element, found as noteBox finds an element note's, shown or not; null when its path finds none. */
-  function elementAt(variant, state, cssPath) {
-    const scope = scopeOf(variant, state);
+  function elementAt(scope, cssPath) {
     if (!scope || typeof cssPath !== "string") return null;
     try { return cssPath === "" ? scope : scope.querySelector(`:scope > ${cssPath}`); } catch { return null; }
   }
   function nameForTarget(t) {
-    const el = elementAt(t.variant, t.state, t.cssPath), scope = scopeOf(t.variant, t.state);
-    const to = typeof t.toPath === "string" ? elementAt(t.variant, t.state, t.toPath) : null;
+    const scope = scopeOf(t.variant, t.state), el = elementAt(scope, t.cssPath), to = elementAt(scope, t.toPath);
     return { k: t.k, text: el ? ownText(el) : "", card: el ? cardOf(el, scope) : "", toText: to ? ownText(to) : "", toCard: to ? cardOf(to, scope) : "" };
   }
-  /** Each asked note's own visible text and its card's heading, by the key the host page asked with. */
   function names(targets) {
     const list = Array.isArray(targets) ? targets.slice(0, 500) : [];
     const out = list.filter(t => t && Number.isInteger(t.k)).map(nameForTarget);
@@ -630,22 +574,24 @@
     post({ type: "selected", rect: pct(r), anchor: anchorOf(el), quote, snapshot: snapshot(el) });
     hold({ left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height });
   }
+  const scrollBehavior = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  function showView(from, keys) {
+    const detail = Object.fromEntries(keys.filter(k => typeof from[k] === "string").map(k => [k, from[k]]));
+    document.dispatchEvent(new CustomEvent("vs:show", { detail }));
+  }
   function onSelectMessage(m) {
     selected = m.target && typeof m.target === "object" && !mode ? m.target : null;
     if (!selected) { draw(); return; }
-    const detail = {};
-    for (const k of ["variant", "state", "content"]) if (typeof selected[k] === "string") detail[k] = selected[k];
-    document.dispatchEvent(new CustomEvent("vs:show", { detail }));
+    showView(selected, ["variant", "state", "content"]);
     const b = noteBox(selected);
     post({ type: "shown", n: selected.n, found: !!b });
-    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-    if (b) scrollTo({ top: Math.max(0, b.top + scrollY - innerHeight / 3), behavior });
+    if (b) scrollTo({ top: Math.max(0, b.top + scrollY - innerHeight / 3), behavior: scrollBehavior() });
     draw();
   }
   function onFocusMessage(m) {
     const p = pins.find(x => x.n === m.n);
     if (!p) return;
-    const at = placeOf(p), behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    const at = placeOf(p), behavior = scrollBehavior();
     if (at.el) at.el.scrollIntoView({ block: "center", behavior });
     else scrollTo({ top: Math.max(0, at.y - innerHeight / 3), behavior });
   }
@@ -660,11 +606,7 @@
     markers: m => { markers = !Object.is(m.on, false); markerClicks = Object.is(m.clicks, true); draw(); },
     show: m => { hovered = m.target && typeof m.target === "object" ? m.target : null; draw(); },
     select: onSelectMessage,
-    view: m => {
-      const detail = {};
-      for (const k of ["variant", "state"]) if (typeof m[k] === "string") detail[k] = m[k];
-      document.dispatchEvent(new CustomEvent("vs:show", { detail }));
-    },
+    view: m => showView(m, ["variant", "state"]),
     bar: () => root.setAttribute("data-ui-feedback-bar", ""),
     name: m => names(m.targets),
     set: m => setControls(m.values),
@@ -676,7 +618,6 @@
     if (e.source !== window.parent || !e.data || typeof e.data !== "object") return;
     if (Object.hasOwn(MESSAGE_HANDLERS, e.data.type)) MESSAGE_HANDLERS[e.data.type](e.data);
   });
-  /** The page's copy-out terminator text, from the function its own terminator calls; null when it has none. */
   function copyOut() {
     try {
       const t = typeof window.uiFeedbackCopyOut === "function" ? window.uiFeedbackCopyOut() : null;

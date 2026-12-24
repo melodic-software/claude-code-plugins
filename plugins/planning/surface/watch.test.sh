@@ -37,11 +37,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-bounded() {
-  local end=$((SECONDS + $1)) out=$2 err=$3 pid
-  shift 3
-  "$@" >"$out" 2>"$err" &
-  pid=$!
+reap() {
+  local pid=$1 end=$((SECONDS + $2))
   while kill -0 "$pid" 2>/dev/null; do
     if [[ "$SECONDS" -ge "$end" ]]; then
       kill "$pid" 2>/dev/null
@@ -52,6 +49,13 @@ bounded() {
   done
   wait "$pid"
 }
+bounded() {
+  local secs=$1 out=$2 err=$3
+  shift 3
+  "$@" >"$out" 2>"$err" &
+  reap "$!" "$secs"
+}
+session_field() { sed -n "s/^$2=//p" "$1/.interview-session.env" | tr -d '\r'; }
 
 if url=$(bash "$here/round.sh" --dir "$d" ensure-running --port 0) && [[ -n "$url" ]]; then
   ok "server started through round.sh ensure-running ($url)"
@@ -60,8 +64,8 @@ else
   echo "PASS=$pass FAIL=$fail"
   exit 1
 fi
-PORT=$(sed -n 's/^PORT=//p' "$d/.interview-session.env" | tr -d '\r')
-TOKEN=$(sed -n 's/^TOKEN=//p' "$d/.interview-session.env" | tr -d '\r')
+PORT=$(session_field "$d" PORT)
+TOKEN=$(session_field "$d" TOKEN)
 cp "$d/.interview-session.env" "$tmp/env.saved"
 
 until_waiting() {
@@ -71,6 +75,10 @@ until_waiting() {
     sleep 0.1
   done
   return 1
+}
+post_event() {
+  curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "X-Interview-Token: $2" \
+    -H 'Content-Type: application/json' --data "$3" "http://127.0.0.1:$1/api/answer"
 }
 
 WATCH_CURL=/nonexistent bounded 10 "$tmp/a.out" "$tmp/a.err" bash "$here/watch.sh" "$d"
@@ -120,15 +128,8 @@ fi
 bash "$here/watch.sh" "$d" >"$tmp/c.out" 2>"$tmp/c.err" &
 wpid=$!
 until_waiting
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "X-Interview-Token: $TOKEN" \
-  -H 'Content-Type: application/json' --data '{"kind": "note", "text": "watch test note"}' \
-  "http://127.0.0.1:$PORT/api/answer")
-end=$((SECONDS + 10))
-while kill -0 "$wpid" 2>/dev/null && [[ "$SECONDS" -lt "$end" ]]; do
-  sleep 0.1
-done
-if kill -0 "$wpid" 2>/dev/null; then kill "$wpid" 2>/dev/null; fi
-wait "$wpid"
+code=$(post_event "$PORT" "$TOKEN" '{"kind": "note", "text": "watch test note"}')
+reap "$wpid" 10
 rc=$?
 lines=$(wc -l <"$tmp/c.out" | tr -d ' ')
 fields=$("$py" -c '
@@ -165,11 +166,6 @@ else
   bad ".watch-wake.json: rc=$rc kind=[$wake_kind] file=$(cat "$d/.watch-wake.json" 2>&1)"
 fi
 
-post_note() {
-  curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "X-Interview-Token: $TOKEN" \
-    -H 'Content-Type: application/json' --data "{\"kind\": \"note\", \"text\": \"$1\"}" \
-    "http://127.0.0.1:$PORT/api/answer"
-}
 event_seqs() {
   "$py" -c '
 import json, sys
@@ -200,13 +196,8 @@ fi
 http_proxy=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 bash "$here/watch.sh" "$d" >"$tmp/g.out" 2>"$tmp/g.err" &
 wpid=$!
 until_waiting
-code=$(post_note "second watch note")
-end=$((SECONDS + 10))
-while kill -0 "$wpid" 2>/dev/null && [[ "$SECONDS" -lt "$end" ]]; do
-  sleep 0.1
-done
-if kill -0 "$wpid" 2>/dev/null; then kill "$wpid" 2>/dev/null; fi
-wait "$wpid"
+code=$(post_event "$PORT" "$TOKEN" '{"kind": "note", "text": "second watch note"}')
+reap "$wpid" 10
 rc=$?
 got=$(event_seqs "$tmp/g.out")
 if [[ "$code" == 200 && "$rc" -eq 0 && "$got" == "$seq $((seq + 1))" ]]; then
@@ -231,9 +222,7 @@ else
 fi
 printf '%s' '{"id": "Q1", "short": "Store", "title": "Which store keeps the answers?", "recommendation": "JSON files in the data dir.", "commits": [], "alternatives": [{"key": "a", "text": "SQLite"}, {"key": "b", "text": "One file per answer"}]}' >"$tmp/q1.json"
 add_out=$(bash "$here/round.sh" --dir "$d" add --file "$tmp/q1.json" 2>&1)
-code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "X-Interview-Token: $TOKEN" \
-  -H 'Content-Type: application/json' --data '{"kind": "accept", "id": "Q1"}' \
-  "http://127.0.0.1:$PORT/api/answer")
+code=$(post_event "$PORT" "$TOKEN" '{"kind": "accept", "id": "Q1"}')
 rev() { "$py" -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["rev"])' "$d/questions.json" 2>&1; }
 claude_lines() {
   "$py" -c '
@@ -273,23 +262,13 @@ fi
 mkdir -p "$odd"
 printf '{%s}\n' "$fast_settle" >"$odd/settings.json"
 if bash "$here/round.sh" --dir "$odd" ensure-running --port 0 >/dev/null 2>"$tmp/i.start"; then
-  oport=$(sed -n 's/^PORT=//p' "$odd/.interview-session.env" | tr -d '\r')
-  otoken=$(sed -n 's/^TOKEN=//p' "$odd/.interview-session.env" | tr -d '\r')
+  oport=$(session_field "$odd" PORT)
+  otoken=$(session_field "$odd" TOKEN)
   WAIT_FAILS=1 bash "$here/watch.sh" "$odd" >"$tmp/i.out" 2>"$tmp/i.err" &
   wpid=$!
-  end=$((SECONDS + 10))
-  until grep -q '"waiters": 1' < <(curl -s --max-time 2 "http://127.0.0.1:$oport/api/state") || [[ "$SECONDS" -ge "$end" ]]; do
-    sleep 0.1
-  done
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "X-Interview-Token: $otoken" \
-    -H 'Content-Type: application/json' --data '{"kind": "note", "text": "odd dir note"}' \
-    "http://127.0.0.1:$oport/api/answer")
-  end=$((SECONDS + 10))
-  while kill -0 "$wpid" 2>/dev/null && [[ "$SECONDS" -lt "$end" ]]; do
-    sleep 0.1
-  done
-  if kill -0 "$wpid" 2>/dev/null; then kill "$wpid" 2>/dev/null; fi
-  wait "$wpid"
+  until_waiting "$oport"
+  code=$(post_event "$oport" "$otoken" '{"kind": "note", "text": "odd dir note"}')
+  reap "$wpid" 10
   rc=$?
   fields=$("$py" -c '
 import json, shlex, sys
@@ -326,8 +305,8 @@ ld="$tmp/lease"
 mkdir -p "$ld"
 printf '{"leaseTimeout": 5, "waitTimeout": 5, %s}\n' "$fast_settle" >"$ld/settings.json"
 if bash "$here/round.sh" --dir "$ld" ensure-running --port 0 >/dev/null 2>"$tmp/l.start"; then
-  lport=$(sed -n 's/^PORT=//p' "$ld/.interview-session.env" | tr -d '\r')
-  ltoken=$(sed -n 's/^TOKEN=//p' "$ld/.interview-session.env" | tr -d '\r')
+  lport=$(session_field "$ld" PORT)
+  ltoken=$(session_field "$ld" TOKEN)
   WATCH_ID=a bash "$here/watch.sh" "$ld" >"$tmp/la.out" 2>"$tmp/la.err" &
   apid=$!
   until_waiting "$lport"
@@ -345,9 +324,7 @@ if bash "$here/round.sh" --dir "$ld" ensure-running --port 0 >/dev/null 2>"$tmp/
     sleep 0.2
   done
   sleep 6
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H "X-Interview-Token: $ltoken" \
-    -H 'Content-Type: application/json' --data '{"kind": "note", "text": "lease note"}' \
-    "http://127.0.0.1:$lport/api/answer")
+  code=$(post_event "$lport" "$ltoken" '{"kind": "note", "text": "lease note"}')
   WATCH_ID=b bounded 15 "$tmp/lc.out" "$tmp/lc.err" bash "$here/watch.sh" "$ld"
   rc=$?
   text=$("$py" -c 'import json, sys; print(json.loads(open(sys.argv[1], encoding="utf-8").read())["events"][0]["text"])' "$tmp/lc.out" 2>&1)
@@ -382,15 +359,8 @@ if [[ -n "${lport:-}" ]]; then
     bad "fallback id: lease=[$holder]"
   fi
   bash "$here/round.sh" --dir "$ld" lease --release >/dev/null
-  end=$((SECONDS + 10))
-  while kill -0 "$mpid" 2>/dev/null && [[ "$SECONDS" -lt "$end" ]]; do sleep 0.1; done
-  if kill -0 "$mpid" 2>/dev/null; then
-    kill "$mpid" 2>/dev/null
-    rc=124
-  else
-    wait "$mpid"
-    rc=$?
-  fi
+  reap "$mpid" 10
+  rc=$?
   if [[ "$rc" -eq 3 && ! -s "$tmp/mb.out" ]] && grep -q "released while it waited" "$tmp/mb.err"; then
     ok "a release during a wait ends that watcher with exit 3 and no delivery"
   else
@@ -399,12 +369,8 @@ if [[ -n "${lport:-}" ]]; then
   WATCH_ID=c bash "$here/watch.sh" "$ld" >"$tmp/mc.out" 2>"$tmp/mc.err" &
   cpid=$!
   until_waiting "$lport"
-  curl -s -o /dev/null --max-time 10 -H "X-Interview-Token: $ltoken" -H 'Content-Type: application/json' \
-    --data '{"kind": "note", "text": "after release"}' "http://127.0.0.1:$lport/api/answer"
-  end=$((SECONDS + 15))
-  while kill -0 "$cpid" 2>/dev/null && [[ "$SECONDS" -lt "$end" ]]; do sleep 0.1; done
-  kill "$cpid" 2>/dev/null
-  wait "$cpid" 2>/dev/null
+  post_event "$lport" "$ltoken" '{"kind": "note", "text": "after release"}' >/dev/null
+  reap "$cpid" 15
   if grep -q '"after release"' "$tmp/mc.out" && ! grep -q 'after release' "$tmp/mb.out"; then
     ok "the next event after a release reaches the new holder only"
   else
@@ -421,15 +387,8 @@ if [[ -n "${lport:-}" ]]; then
   until_waiting "$lport"
   WATCH_ID=new bash "$here/round.sh" --dir "$ld" lease --takeover >"$tmp/tn.out" 2>"$tmp/tn.err" &
   tnpid=$!
-  end=$((SECONDS + 10))
-  while kill -0 "$topid" 2>/dev/null && [[ "$SECONDS" -lt "$end" ]]; do sleep 0.1; done
-  if kill -0 "$topid" 2>/dev/null; then
-    kill "$topid" 2>/dev/null
-    rc=124
-  else
-    wait "$topid"
-    rc=$?
-  fi
+  reap "$topid" 10
+  rc=$?
   if [[ "$rc" -eq 3 && ! -s "$tmp/to.out" ]] && grep -q "^handed over, not a failure" "$tmp/to.err"; then
     ok "a takeover ends the old watcher with exit 3 and a handed-over message"
   else
@@ -442,12 +401,8 @@ if [[ -n "${lport:-}" ]]; then
   else
     bad "takeover lease: [$holder] err=$(cat "$tmp/tn.err")"
   fi
-  curl -s -o /dev/null --max-time 10 -H "X-Interview-Token: $ltoken" -H 'Content-Type: application/json' \
-    --data '{"kind": "note", "text": "after takeover"}' "http://127.0.0.1:$lport/api/answer"
-  end=$((SECONDS + 15))
-  while kill -0 "$tnpid" 2>/dev/null && [[ "$SECONDS" -lt "$end" ]]; do sleep 0.1; done
-  kill "$tnpid" 2>/dev/null
-  wait "$tnpid" 2>/dev/null
+  post_event "$lport" "$ltoken" '{"kind": "note", "text": "after takeover"}' >/dev/null
+  reap "$tnpid" 15
   if grep -q '"after takeover"' "$tmp/tn.out" && ! grep -q 'after takeover' "$tmp/to.out"; then
     ok "the next event after a takeover reaches the new session only"
   else
@@ -467,37 +422,34 @@ while [[ "$lease_pid" != "$wpid" && "$SECONDS" -lt "$end" ]]; do
 done
 if [[ "$lease_pid" == "$wpid" ]]; then ok "the lease records the watcher pid"; else bad "lease pid '$lease_pid' != watcher $wpid"; fi
 if bash "$here/round.sh" --dir "$d" stop >/dev/null 2>&1; then ok "round.sh stop stops the server"; else bad "round.sh stop failed"; fi
-end=$((SECONDS + 10))
-while kill -0 "$wpid" 2>/dev/null && [[ "$SECONDS" -lt "$end" ]]; do sleep 0.1; done
-if kill -0 "$wpid" 2>/dev/null; then
+reap "$wpid" 10
+rc=$?
+if [[ "$rc" -eq 124 ]]; then
   bad "round.sh stop left watch.sh $wpid running after 10 s"
-  kill "$wpid" 2>/dev/null
 else
   ok "round.sh stop ended the data dir's watch.sh"
 fi
-wait "$wpid" 2>/dev/null
 
 fast="$tmp/fast"
 mkdir -p "$fast"
 if bash "$here/round.sh" --dir "$fast" ensure-running --port 0 >/dev/null 2>&1; then
   bash "$here/watch.sh" "$fast" >"$tmp/o.out" 2>"$tmp/o.err" &
   wpid=$!
-  until_waiting "$(sed -n 's/^PORT=//p' "$fast/.interview-session.env" | tr -d '\r')"
+  until_waiting "$(session_field "$fast" PORT)"
   spid=$(sed -n 's/.*"pid": *\([0-9]*\).*/\1/p' "$fast/.interview-session.json")
   rm -f "$fast/.interview-session.env"
   case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*) taskkill //F //PID "$spid" >/dev/null 2>&1 ;;
     *) kill "$spid" 2>/dev/null ;;
   esac
-  end=$((SECONDS + 10))
-  while kill -0 "$wpid" 2>/dev/null && [[ "$SECONDS" -lt "$end" ]]; do sleep 0.1; done
-  if kill -0 "$wpid" 2>/dev/null; then
+  reap "$wpid" 10
+  rc=$?
+  if [[ "$rc" -eq 124 ]]; then
     bad "watch.sh kept retrying after a clean stop"
-    kill "$wpid" 2>/dev/null
+  elif [[ "$rc" -eq 3 ]] && grep -q "stopped" "$tmp/o.err"; then
+    ok "watch.sh exits 3 at once on a refused poll after a clean stop"
   else
-    wait "$wpid"
-    rc=$?
-    if [[ "$rc" -eq 3 ]] && grep -q "stopped" "$tmp/o.err"; then ok "watch.sh exits 3 at once on a refused poll after a clean stop"; else bad "clean stop: rc=$rc err=$(cat "$tmp/o.err")"; fi
+    bad "clean stop: rc=$rc err=$(cat "$tmp/o.err")"
   fi
 else
   bad "clean-stop case: no server"

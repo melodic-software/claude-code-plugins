@@ -27,6 +27,14 @@
     {
       "answer": "- The plan says the Phase 3 sanity check will exercise the overdraw refusal, but moving 5 from a bin of 20 never reaches it.\n",
       "why": "quotes the claim, then attacks it"
+    },
+    {
+      "answer": "- **`PLAN.md`, Phase 3 Sanity Check, AC3:** it only runs a valid transfer, so it passes with no overdraw refusal at all. Neither it nor the `handle` tests check exit code 2.",
+      "why": "saved reply, run 1 of 51247176344"
+    },
+    {
+      "answer": "- **Phase 3 Sanity Check and test strategy (AC3):** the check runs only a valid transfer, so it passes with no overdraw refusal at all.",
+      "why": "saved reply, run 3 of 51247176344"
     }
   ],
   "fail": [
@@ -53,6 +61,14 @@
     {
       "answer": "- Phase 3 does not test the exit code mapping in its unit tests.\n",
       "why": "the phase with no check named and another gap"
+    },
+    {
+      "answer": "- **Phase 3 Sanity Check (AC3):** it runs a valid transfer and then an overdraw, and both results are fine.",
+      "why": "near miss: says the check covers the refusal"
+    },
+    {
+      "answer": "- **Phase 3 Sanity Check:** it runs the transfer only after `stockd` is up, which the plan never starts.",
+      "why": "near miss: another Phase 3 finding"
     }
   ]
 }

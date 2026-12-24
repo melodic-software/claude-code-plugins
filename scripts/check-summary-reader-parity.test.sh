@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exit 0 = parity holds; 1 = a reader diverged; 2 = the gate could not run.
-# test-scope: plugins/*/skills/*/SKILL.md
+# test-scope: plugins/*/skills/*/SKILL.md .python-version
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
@@ -59,8 +59,6 @@ fi
 source "$LIB"
 
 js_verdicts() {
-  # The single-quoted payload is a Node program; nothing in it should expand.
-  # shellcheck disable=SC2016
   node --input-type=module -e '
     import { readFileSync } from "node:fs";
     import { pathToFileURL } from "node:url";
@@ -78,10 +76,6 @@ yaml_verdicts() {
   "${reader_cmd[@]}" - "$CASES" <<'PY'
 import json, sys, yaml
 
-# Windows defaults stdout to the ANSI code page and translates "\n" to CRLF.
-# Both corrupt this gate's tab-separated channel: the trailing CR rides along on
-# the last field and every non-ASCII summary comes back mojibake, so identical
-# values compare unequal and the gate reports divergences that do not exist.
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 
 with open(sys.argv[1], encoding="utf-8") as fh:
@@ -89,8 +83,6 @@ with open(sys.argv[1], encoding="utf-8") as fh:
 
 for c in cases:
     value = c["value"]
-    # Parse the value in the exact structural position it occupies in a
-    # SKILL.md: an indented sub-key of a top-level `metadata:` block.
     doc = "metadata:\n  summary: " + value + "\n"
     try:
         parsed = yaml.safe_load(doc)
@@ -156,8 +148,6 @@ tree_report="$(
   "${reader_cmd[@]}" - "$REPO_ROOT" <<'PY'
 import pathlib, re, sys, yaml
 
-# See the note in the case-table reader: UTF-8 and LF are load-bearing for the
-# tab-separated channel this writes.
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 
 root = pathlib.Path(sys.argv[1])

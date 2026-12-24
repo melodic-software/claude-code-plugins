@@ -10,7 +10,7 @@ jobs:
     name: Clean Merge Group Zombies
     if: github.event_name == 'merge_group'
     continue-on-error: true
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 3
     cache-mode: none
     permissions: { actions: write, contents: read }
@@ -30,7 +30,7 @@ jobs:
     permissions: { contents: read, pull-requests: read, statuses: read }
     outputs: { run_full: '${{ steps.run.outputs.run_full }}', run_tests: '${{ steps.run.outputs.run_tests }}', run_bash: '${{ steps.run.outputs.run_bash }}', run_python: '${{ steps.run.outputs.run_python }}', run_node: '${{ steps.run.outputs.run_node }}', run_shell: '${{ steps.run.outputs.run_shell }}', run_check_tests: '${{ steps.run.outputs.run_check_tests }}', run_selection: '${{ steps.run.outputs.run_selection }}', run_workflows: '${{ steps.run.outputs.run_workflows }}', run_skill_checker: '${{ steps.run.outputs.run_skill_checker }}', run_manifests: '${{ steps.run.outputs.run_manifests }}', run_hook_budget_windows: '${{ steps.run.outputs.run_hook_budget_windows }}', lane_base: '${{ steps.run.outputs.lane_base }}', bash_partitions: '${{ steps.run.outputs.bash_partitions }}', bash_plan: '${{ steps.run.outputs.bash_plan }}', bash_needs: '${{ steps.run.outputs.bash_needs }}', bash_hybrid_skip_py: '${{ steps.run.outputs.bash_hybrid_skip_py }}', python_partitions: '${{ steps.run.outputs.python_partitions }}', python_plan: '${{ steps.run.outputs.python_plan }}', python_needs: '${{ steps.run.outputs.python_needs }}', node_partitions: '${{ steps.run.outputs.node_partitions }}', node_plan: '${{ steps.run.outputs.node_plan }}', selection_suites: '${{ steps.run.outputs.selection_suites }}', selection_partitions: '${{ steps.run.outputs.selection_partitions }}', selection_needs: '${{ steps.run.outputs.selection_needs }}', playwright_cache_key: '${{ steps.run.outputs.playwright_cache_key }}', standards_sha: '${{ steps.run.outputs.standards_sha }}' }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - id: run
@@ -50,7 +50,7 @@ jobs:
     permissions: { contents: read, checks: read }
     env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/lint-repo
@@ -69,13 +69,13 @@ jobs:
     name: Lint Shell
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 20
     permissions: { contents: read, checks: read }
     env:
       STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/lint-shell
@@ -100,7 +100,7 @@ jobs:
       queued-pr-waited: ${{ steps.run.outputs.queued-pr-waited }}
     env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Guard managed files
@@ -125,7 +125,7 @@ jobs:
     steps:
       - name: Check out
         if: needs.select-tests.outputs.run_tests == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Check catalog
@@ -134,7 +134,7 @@ jobs:
         with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}', run-tests: '${{ needs.select-tests.outputs.run_tests }}' }
       - name: Report not applicable to a docs-only diff
         if: needs.select-tests.outputs.run_tests == 'false'
-        run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the plugin validation, the rendered-view HTML assets, the shared-library copies, the page token literals, the declared prerequisites and the plugin profiles cannot be affected — reporting success."
+        run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the plugin validation, the rendered-view HTML assets, the shared-library copies, the page token literals and the declared prerequisites cannot be affected — reporting success."
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
@@ -150,7 +150,7 @@ jobs:
     steps:
       - name: Check out
         if: needs.select-tests.outputs.run_tests == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Check skills
@@ -169,7 +169,7 @@ jobs:
     name: Test Bash (${{ matrix.partition }})
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions: { contents: read }
     strategy:
@@ -183,7 +183,7 @@ jobs:
       HYBRID_SKIP_PY: ${{ needs.select-tests.outputs.bash_hybrid_skip_py }}
       BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/test-bash
@@ -211,7 +211,7 @@ jobs:
       PARTITION_NEEDS: ${{ needs.select-tests.outputs.selection_needs }}
       BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/verify-scope
@@ -237,7 +237,7 @@ jobs:
       PARTITION_NEEDS: ${{ needs.select-tests.outputs.python_needs }}
       BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/test-python
@@ -254,7 +254,7 @@ jobs:
         partition: ${{ fromJSON(needs.select-tests.outputs.node_partitions || '["none"]') }}
     env: { PARTITION: '${{ matrix.partition }}', PLAN: '${{ needs.select-tests.outputs.node_plan }}' }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/test-node
@@ -267,7 +267,7 @@ jobs:
     cache-mode: none
     permissions: { contents: read }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Check every test for tests that cannot fail
@@ -286,7 +286,7 @@ jobs:
     permissions: { contents: read }
     defaults: { run: { shell: bash } }
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -314,7 +314,7 @@ jobs:
       - check-tests
       - check-hook-budget-windows
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
     cache-mode: none
     env:
@@ -332,7 +332,7 @@ jobs:
         with: { branch: "${{ github.event.repository.default_branch || 'main' }}" }
       - name: Check out main's Node pin and verdict reader
         if: ${{ !cancelled() && steps.tip.outputs.sha != '' }}
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base
@@ -346,16 +346,23 @@ jobs:
             /.github/actions/log-api-budget/rate-limits.json
             /.github/scripts/pr-require-checks/ci-gh-read.sh
             /scripts
+            /lib
+            /docs/contracts
             /docs/conventions
             /plugins/source-control
             /plugins/formal-verification
           sparse-checkout-cone-mode: false
+      - name: Load the API budget library
+        if: ${{ !cancelled() }}
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Write the rate-limit-aware read helper
         if: ${{ !cancelled() }}
         run: '. "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh" && ci_gh_read_install_runner "$RUNNER_TEMP" "$GH_READ_JOB_SECONDS" "$GH_READ_MARGIN_SECONDS" "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh" "$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash"'
       - name: Note a draft
         if: github.event.pull_request.draft == true
-        run: 'echo "::notice::draft: lanes not run; the ready_for_review run lints and tests this SHA" && echo "draft: lanes not run; the ready_for_review run lints and tests this SHA" >>"$GITHUB_STEP_SUMMARY"'
+        env:
+          REASON: "CI Status: this pull request was a draft when this run started, so lint and tests did not run. Fix: finish the work, then mark the pull request ready for review; that starts a new run with the full checks. If it is already ready and no newer run exists, convert it to a draft and mark it ready again. Not a fix: rerunning this check, because a rerun reuses this run's draft event, or changing the draft policy."
+        run: 'echo "::error::$REASON" && echo "$REASON" >>"$GITHUB_STEP_SUMMARY"'
       - name: Write the source-control trust settings
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.tip.outputs.sha != '' && hashFiles('.base/.github/source-control-settings.json') != '' }}
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
@@ -391,7 +398,12 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}', BASE_DIR: '${{ github.workspace }}/.base', TARGET_DIR: '${{ github.workspace }}/formal-skills', TARGET_SHA: '${{ github.sha }}', DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}' }
         run: bash "$BASE_DIR/scripts/ci-prepare-formal-skills.sh"
       - name: Check the formal-area skills against their contract
-        if: ${{ !cancelled() && steps.formal_skills.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.formal_skills.outcome == 'success' && hashFiles('.base/scripts/ci-check-formal-skills.sh') != '' }}
+        timeout-minutes: 2
+        env: { BASE_DIR: '${{ github.workspace }}/.base', TARGET_DIR: '${{ github.workspace }}/formal-skills', DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}' }
+        run: bash "$BASE_DIR/scripts/ci-check-formal-skills.sh"
+      - name: Check the formal-area skills against their contract (pre-cutover base)
+        if: ${{ !cancelled() && steps.formal_skills.outcome == 'success' && hashFiles('.base/scripts/ci-check-formal-skills.sh') == '' }}
         timeout-minutes: 2
         env: { DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}' }
         run: node .base/plugins/formal-verification/scripts/check.mjs --project-dir "$GITHUB_WORKSPACE/formal-skills" --skills-dir scripts/skills --default-ref "refs/remotes/origin/$DEFAULT_BRANCH"
@@ -409,6 +421,7 @@ jobs:
         id: hold_options
         if: github.event_name == 'merge_group'
         env:
+          GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
           BASE_CONFIG: ${{ steps.base_config.outcome == 'success' && format('{0}/base-config', github.workspace) || '' }}
           BASE_DIR: ${{ github.workspace }}/.base
@@ -418,13 +431,13 @@ jobs:
         run: node "${BASE_DIR:?BASE_DIR is required}/.github/scripts/pr-require-checks/resolve-queue-hold-options.mjs"
       - name: Fail a queued pull request carrying a hold label
         id: queue_holds
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' && steps.hold_options.outputs.merge-group-exit == ''
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-queue-holds@main
         with:
           hold-labels: ${{ steps.hold_options.outputs.hold-labels }}
           options-json: ${{ steps.hold_options.outputs.options-json }}
       - name: Fail a lanes-armed pull request when the kill switch is on
-        if: github.event_name == 'merge_group' && steps.hold_options.outputs.kill-switch-active == 'true'
+        if: github.event_name == 'merge_group' && steps.hold_options.outputs.merge-group-exit == '' && steps.hold_options.outputs.kill-switch-active == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.merge_group.base_sha }}
@@ -439,7 +452,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
-          draft: allow
+          draft: refuse
           options-json: ${{ format('{{"treat-skipped-as":{0},"needs-status":{{"select-tests":{1},"lint-repo":{2},"pr-run-checks":{3},"lint-shell":{4},"check-plugins":{5},"check-catalog":{6},"check-skills":{7},"test-bash":{8},"verify-test-scope":{9},"test-python":{10},"test-node":{11},"check-tests":{12},"check-hook-budget-windows":{13}}},"scope-outputs":{{"run_shell":{14},"run_bash":{15},"run_python":{16},"run_node":{17},"run_check_tests":{18},"run_selection":{19},"run_hook_budget_windows":{20}}},"scope-map":{{"lint-shell":"run_shell","test-bash":"run_bash","test-python":"run_python","test-node":"run_node","check-tests":"run_check_tests","verify-test-scope":"run_selection","check-hook-budget-windows":"run_hook_budget_windows"}}}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail'), toJSON(needs.select-tests.result), toJSON(needs.lint-repo.result), toJSON(needs.pr-run-checks.result), toJSON(needs.lint-shell.result), toJSON(needs.check-plugins.result), toJSON(needs.check-catalog.result), toJSON(needs.check-skills.result), toJSON(needs.test-bash.result), toJSON(needs.verify-test-scope.result), toJSON(needs.test-python.result), toJSON(needs.test-node.result), toJSON(needs.check-tests.result), toJSON(needs.check-hook-budget-windows.result), toJSON(needs.select-tests.outputs.run_shell), toJSON(needs.select-tests.outputs.run_bash), toJSON(needs.select-tests.outputs.run_python), toJSON(needs.select-tests.outputs.run_node), toJSON(needs.select-tests.outputs.run_check_tests), toJSON(needs.select-tests.outputs.run_selection), toJSON(needs.select-tests.outputs.run_hook_budget_windows)) }}
       - name: Resolve review verdict options
         id: verdict_options
@@ -457,7 +470,7 @@ jobs:
           BASE_DIR: ${{ github.workspace }}/.base
         run: node "${BASE_DIR:?BASE_DIR is required}/.github/scripts/pr-require-checks/resolve-review-verdict-options.mjs"
       - name: Require review pull request verdict on this head
-        if: ${{ !cancelled() && steps.verdict_options.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.verdict_options.outcome == 'success' && steps.verdict_options.outputs.merge-group-exit == '' }}
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/require-review-verdict@main
         with:
           options-json: ${{ steps.verdict_options.outputs.options-json }}

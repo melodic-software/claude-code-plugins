@@ -57,7 +57,7 @@ component_layers: host, application, domain  # optional; outside to inside; no d
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `architecture_dir` | repo-relative directory path | **none** | Where every `map-*` skill writes its record and its rendered view. `map-landscape` writes `landscape.json`, `landscape.dsl` / `landscape.md`, and `portfolio.md`, and reads `landscape-notes.md`. The other skills write their own records in this same directory (`dependency-graph.json`, `context.json`, `containers.json`, `flow.json`, `events.json`, `data-model.json`, `deployment.json`) and the matching rendered `.md` files. No default: an undeclared, unconfirmed value stops the skill rather than picking a directory. `--out <dir>` overrides it for one run. |
+| `architecture_dir` | repo-relative directory path | **none** | Where every `map-*` skill writes its record and its rendered view. `map-landscape` writes `landscape.json`, `landscape.dsl` / `landscape.md`, and `portfolio.md`, and reads `landscape-notes.md`. The other skills write their own records in this same directory (`dependency-graph.json`, `context.json`, `containers.json`, `flow.json`, `data-model.json`, `deployment.json`) and the matching rendered `.md` files. No default: an undeclared, unconfirmed value stops the skill rather than picking a directory. `--out <dir>` overrides it for one run. |
 | `landscape_dialect` | `structurizr` \| `mermaid` | `mermaid` | Which landscape artifact `map-landscape` emits. `structurizr` emits `landscape.dsl` with a `systemLandscape` view; `mermaid` emits `landscape.md` with a `C4Context` block. No other `map-*` skill reads it; see the dialect decision below. |
 | `component_layers` | comma-separated layer names | **none** | Optional. Ordered from outside to inside. Three skills read it: `/architecture:map-components --group-by layer`, `/architecture:improve`'s boundaries lens (layering questions and the by-layer edge grouping), and `/architecture:improve-layout`'s co-change lens (as recorded layout style). Absent, the by-layer grouping cannot run and the two improve lenses read no layering. A name is letters, digits, `.`, `_`, or `-`. |
 
@@ -83,7 +83,7 @@ cannot carry, so it skips that layer. Schema:
 | `adr_retirement` | `delete`, `supersede`, `archive` | `delete` | How `/architecture:adr` retires a record its [life cycle](../skills/adr/actions/record.md#life-cycle) says to retire, a partly replaced one included, after the person's yes. `delete` removes the file and never reuses its number; `supersede` sets its status to superseded by the new record in the repository's own status words; `archive` moves it to the ADR folder's archive folder |
 
 ```yaml
-adr_template: docs/adr/template.md
+adr_template: docs/templates/adr.md
 adr_retirement: supersede
 adr_extra_triggers:
   - touches personal data
@@ -154,7 +154,7 @@ improve:
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/architecture:improve`'s deepening lens reproduces scan claims before it presents them (the Phase 1.5 gate). `light` and `off` skip it and present those claims labeled `unverified`. The conventions lens does not read the level: it reproduces every derived item on every run. Read from the team file `<home>/architecture.yaml` at the default branch only, through `lib/read-verification.sh`; the personal file cannot set it, and a skill entry beats the plugin value. Unlike the dropped-layer rule above, an invalid value at either key, a list or map, a key set twice, or a team file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md#resolution)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/architecture:improve`'s deepening lens reproduces scan claims before it presents them (the Phase 1.5 gate). `light` and `off` skip it and present those claims labeled `unverified`. The conventions lens does not read the level: it reproduces every derived item on every run. Read from the team file `<home>/architecture.yaml` at the default branch only, through `lib/read-verification.sh`; the personal file cannot set it, and a skill entry beats the plugin value. Unlike the dropped-layer rule above, an invalid value at either key, a list or map, a key set twice, or a team file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md#resolution)). |
 
 ## C4 dialect surfaces
 
@@ -181,7 +181,6 @@ views refuse it too. No per-skill dialect key is added.
 | map-components, map-context, map-containers, map-deployment | `diagram_dialect.system` (`likec4` or `c4-plantuml`, no default) |
 | map-data | `diagram_dialect.data` (`mermaid` or `dbml`, default `mermaid`) |
 | map-flow | no dialect key; a mermaid `sequenceDiagram` |
-| map-events | no dialect key; a mermaid `flowchart` of publish, send, and consume |
 | map-dependencies | no dialect key; a mermaid `flowchart` of the build graph |
 | map-landscape | `landscape_dialect`, unchanged |
 
@@ -194,9 +193,8 @@ file with the prose and tables, draws no diagram block, and reports `unset (no C
 as `/planning:design` still writes `component-map.md` as prose when the key is unset.
 
 The convention keys two diagram kinds: data diagrams and C4 system views. A traced call sequence
-and a message topology are neither, so `map-flow` and `map-events` follow the repository's
-unkeyed rule for those shapes, the one `/planning:design` applies to its `sequenceDiagram`
-flows. Neither emits mermaid C4.
+is neither, so `map-flow` follows the repository's unkeyed rule for that shape, the one
+`/planning:design` applies to its `sequenceDiagram` flows. It emits no mermaid C4.
 
 The system key stays closed to mermaid: `lib/resolve-diagram-dialect.sh` and the four C4 views'
 render scripts (`render-components.sh`, `render-context.sh`, `render-containers.sh`,
@@ -206,7 +204,7 @@ its maintainers document the C4 syntax as stable.
 `landscape_dialect` keeps its mermaid default: it predates this decision, and the convention gives
 a landscape no key. The record behind both decisions, with its basis and recheck trigger, lives in
 the authoring-formats convention
-([Why mermaid is not offered for the system key](../../../docs/contracts/authoring-formats/README.md#why-mermaid-is-not-offered-for-the-system-key)).
+([Why mermaid is not offered for the system key](../../../lib/references/authoring-formats.md#why-mermaid-is-not-offered-for-the-system-key)).
 This document does not carry a second stamp. When that trigger fires, re-derive whether this
 key's mermaid default should change and whether `/architecture:map-landscape`'s mermaid output
 should use a dedicated landscape type instead of a `C4Context` diagram without a focal system,

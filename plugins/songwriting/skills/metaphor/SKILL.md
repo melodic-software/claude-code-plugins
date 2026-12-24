@@ -48,7 +48,7 @@ No action → route on context (a subject named → `collide`; an existing metap
 | Action | Use when the user asks for | Load |
 | --- | --- | --- |
 | `collide` (default) | metaphor options for a subject, "I need a metaphor for X", collision drills | [metaphor](../../context/pat-pattison/research/metaphor.md) "three types" + "accident exercises", [templates/metaphor-collision-prompt](../../context/pat-pattison/templates/metaphor-collision-prompt.md) |
-| `recipe` | the eight named generation moves run against one subject | [metaphor](../../context/pat-pattison/research/metaphor.md) "Eight named metaphor moves", [templates/metaphor-recipe-prompt](../../context/pat-pattison/templates/metaphor-recipe-prompt.md) |
+| `recipe` | the eight named generation moves run against one subject | [metaphor](../../context/pat-pattison/research/metaphor.md) "Eight metaphor moves", [templates/metaphor-recipe-prompt](../../context/pat-pattison/templates/metaphor-recipe-prompt.md) |
 | `keys` | sustaining an image across a section or song, diatonic vocabulary, "play in the key of X" | [metaphor](../../context/pat-pattison/research/metaphor.md) "Playing in keys" + "Tone center / diatonic vocabulary" |
 | `types` | which type is this, the three expressed-identity forms, participles | [metaphor](../../context/pat-pattison/research/metaphor.md) "three metaphor types" + "Expressed identity forms" + "Participles" |
 | `simile` | metaphor or simile here, is-vs-like, focus transfer | [metaphor](../../context/pat-pattison/research/metaphor.md) "Simile as focus control" + "Simile versus metaphor" + "energy-blocker model" |

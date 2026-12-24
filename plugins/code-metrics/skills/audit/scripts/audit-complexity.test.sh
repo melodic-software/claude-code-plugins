@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/* plugins/code-metrics/scripts/yaml_subset.py
-# test-scope: docs/conventions/ecosystems/*.yaml # runs from the repo root, so the config resolver reads its languages
+# test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/* plugins/code-metrics/scripts/yaml_subset.py plugins/code-metrics/scripts/entity_free_xml.py
+# test-scope: automation.json docs/conventions/code-metrics.yaml scripts/cross-plugin-source-registry.txt # runs from the repo root, so the config resolver reads its languages
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -8,6 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/audit-complexity.sh"
 REPO_ROOT="$SCRIPT_DIR"
 while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
+REPO_ROOT="${REPO_ROOT%/.dist/test-root}"
 [[ -n "$REPO_ROOT" ]] || {
   echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
   exit 2
@@ -22,8 +23,8 @@ CASE_NUM=0
 # shellcheck source=plugins/code-metrics/scripts/test-helpers.sh
 source "$PLUGIN_ROOT/scripts/test-helpers.sh"
 
-STUBS="$(mktemp -d)"
-EMPTY_PATH="$(mktemp -d)"
+STUBS="$(mktemp -d)" || exit 2
+EMPTY_PATH="$(mktemp -d)" || exit 2
 trap 'rm -rf "$STUBS" "$EMPTY_PATH"' EXIT
 export CODE_METRICS_REPORT_DIR="$STUBS/reports"
 
@@ -96,11 +97,11 @@ assert_contains "markdown names the persisted document" "$out" "Full document: $
 doc_path="$(printf '%s\n' "$out" | sed -n 's/^Full document: //p')"
 "$PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); raise SystemExit(0 if d["schema"]=="code-metrics/v3" and d["skill"]=="audit-complexity" else 1)' "$doc_path"
 assert_eq "the persisted document is the code-metrics/v3 JSON the markdown was rendered from" 0 "$?"
-err="$(PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_REPORT_DIR=/proc/code-metrics-cannot-write bash "$SCRIPT" --all "$SOURCES" 2>&1 >/dev/null)"
+out="$(PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_REPORT_DIR=/proc/code-metrics-cannot-write bash "$SCRIPT" --all "$SOURCES" 2>"$STUBS/err.txt")"
 rc=$?
+err="$(cat "$STUBS/err.txt")"
 assert_eq "an unwritable report directory does not fail the run" 0 "$rc"
 assert_contains "an unwritable report directory is named on stderr with the --json remedy" "$err" "not writable"
-out="$(PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_REPORT_DIR=/proc/code-metrics-cannot-write bash "$SCRIPT" --all "$SOURCES" 2>/dev/null)"
 case "$out" in
   *"Full document:"*) fail "no document line when nothing was persisted" "no Full document line" "$(printf '%s' "$out" | tail -3)" ;;
   *) pass "no document line when nothing was persisted" ;;

@@ -234,7 +234,7 @@ For prompt improvements and process gates: run a MINI simulation (single phase, 
 | `simulation-formats-and-modes.md` | Process Modeling, Design-Level, BDUF gate, placement, tips, variation modes |
 | `${CLAUDE_PLUGIN_DATA}/history.jsonl` | Version history, board references, findings (per-plugin run-state store) |
 | `board-orchestration.md` "Session lifecycle" | Process learning: backend preflight. Check the backend before starting |
-| `agentic-simulation.md` (Agent-invocation guidance) | Process learning: real Agent invocations, not scripted |
+| `agentic-simulation.md` "Agent Execution Rule: One Persona Per Agent Invocation" (Agent-invocation guidance) | Process learning: real Agent invocations, not scripted |
 | The plugin's `reference/board-backends/` files | Process learning: a backend's own gotchas (for Miro, frame positioning) |
 
 ---

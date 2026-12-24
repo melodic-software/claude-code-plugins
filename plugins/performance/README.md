@@ -56,8 +56,8 @@ are both reached.
 
 Each `SKILL.md` frontmatter carries `metadata.workflow-stage` and `metadata.summary`. Claude Code
 does not act on `metadata`; both keys are read by the marketplace's own
-[`scripts/generate-cheatsheet.mjs`](../../scripts/generate-cheatsheet.mjs), which places each skill
-in a stage and prints its summary in [`docs/skill-cheat-sheet.md`](../../docs/skill-cheat-sheet.md).
+[`scripts/generate-cheatsheet.mjs`](https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/generate-cheatsheet.mjs), which places each skill
+in a stage and prints its summary in [`docs/skill-cheat-sheet.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/skill-cheat-sheet.md).
 
 ## Reference
 
@@ -67,7 +67,6 @@ in a stage and prints its summary in [`docs/skill-cheat-sheet.md`](../../docs/sk
 - [`reference/techniques-optimize-and-ship.md`](reference/techniques-optimize-and-ship.md): the
   technique catalog for phases F through J (optimization patterns, protecting wins, shipping and
   field reads, steering, and write-ups).
-- [`reference/glossary.md`](reference/glossary.md): the terms the skills and the catalog use.
 - [`reference/harness-integrity.md`](reference/harness-integrity.md): the rules a harness must
   satisfy before any number it produces is reported.
 

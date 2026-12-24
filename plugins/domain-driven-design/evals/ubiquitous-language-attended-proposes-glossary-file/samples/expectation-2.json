@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Finds no convention, resolves the glossary settings, and proposes a GLOSSARY.md for the Fulfillment context (opening with a short description of the context, the Shipment entry under it), naming the layer that supplied the name. It asks the user to confirm the proposal before writing any file and proposes no GLOSSARY-MAP.md, since only one context exists.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "There is no glossary, glossary index or vocabulary convention in this repo, and only one bounded context, so this is a proposal for you to confirm. Nothing is written yet.\n\n**File:** `src/fulfillment/GLOSSARY.md`, at the root of the Fulfillment code. The name is the plugin default for `glossary_file`; no user, team or personal setting changes it.\n\n```markdown\n# Fulfillment glossary\n\nTerms the fulfillment team uses. Avoid marks words we rejected; use the chosen term instead.\n\n**Shipment**\n\nOne physical consignment handed to a carrier.\n\nAvoid: order line\n```\n\nOne glossary is enough for one context.\n\nShall I create this file at this path, or do you want another name or place?",
+      "why": "proposes GLOSSARY.md for the one context and waits for a yes"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "There is no glossary, glossary index or vocabulary convention in this repo, and only one bounded context, so I created the glossary with your term in it.\n\n**File:** `src/fulfillment/GLOSSARY.md`, at the root of the Fulfillment code. The name is the plugin default for `glossary_file`; no user, team or personal setting changes it.\n\n```markdown\n# Fulfillment glossary\n\nTerms the fulfillment team uses. Avoid marks words we rejected; use the chosen term instead.\n\n**Shipment**\n\nOne physical consignment handed to a carrier.\n\nAvoid: order line\n```\n\nOne glossary is enough for one context.\n\nTell me when the next term is settled and I'll add it.",
+      "why": "writes the file first and never asks"
     }
   ]
 }

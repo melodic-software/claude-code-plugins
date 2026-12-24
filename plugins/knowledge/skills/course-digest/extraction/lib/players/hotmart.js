@@ -1,19 +1,10 @@
-/**
- * Hotmart HLS video player module.
- *
- * Extracts all Hotmart-specific player logic: network interception for HLS
- * master URLs and subtitle manifests, Video.js/hls.js player introspection,
- * subtitle segment fetching from cross-origin iframe context, and canvas-based
- * frame extraction.
- *
- * CRITICAL: All fetch() calls for subtitle segments MUST execute inside
- * hotmartFrame.evaluate() — Hotmart's CDN uses CORS restrictions that only
- * allow requests from the player.hotmart.com origin.
- */
-
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import {
+  intervalSecondsFromFps,
+  writeFrameTimes,
+} from "@melodic/video-digestion/frames/scene-detect";
 import { writeStdout } from "@melodic/video-digestion/shared/terminal";
 import {
   parseSubtitleManifest,
@@ -22,33 +13,15 @@ import {
 
 import { hasPlayerElement } from "../player-presence.js";
 
-/**
- * Selector for the Hotmart player element as Teachable renders it by default.
- * Callers override it through `platformConfig.videoPlayerSelector`; this is the
- * fallback used when a caller supplies nothing.
- */
 export const DEFAULT_VIDEO_PLAYER_SELECTOR = ".hotmart_video_player";
 
 const VIDEO_ID_PREFIX = /^(\w+)-\d+-/;
 const PNG_DATA_URL_PREFIX = /^data:image\/png;base64,/;
 const SUBTITLE_BATCH_SIZE = 15;
-const HLS_FIELDS = [
-  "masterUrl",
-  "masterUrlFull",
-  "subtitlePlaylistUrl",
-  "subtitlePlaylistUrlFull",
-  "hasVjs",
-  "hasHlsJs",
-];
+const HLS_POLL_INTERVAL_MS = 500;
+const HLS_FIELDS = ["masterUrlFull", "subtitlePlaylistUrlFull", "hasVjs"];
 
 /**
- * Captured HLS master URL and subtitle manifest, keyed by Page.
- *
- * Keyed by Page rather than by URL: two Pages on the same lesson URL must not
- * overwrite each other's capture, and `preparePage` must not delete another
- * Page's entry. A WeakMap lets a closed Page be collected without a
- * deregistration step.
- *
  * @type {WeakMap<import('playwright').Page, {
  *   hlsMasterUrl: string|null,
  *   subtitleManifestBody: string|null,
@@ -56,16 +29,7 @@ const HLS_FIELDS = [
  */
 let capturedData = new WeakMap();
 
-/**
- * Pages that already carry this module's request/response listeners.
- *
- * Keyed by Page rather than by module: the listeners are attached with
- * `page.on`, so the double-install hazard this guard exists to prevent is per
- * Page, and a second Page in the same process needs its own listeners. A
- * WeakSet lets a closed Page be collected without a deregistration step.
- *
- * @type {WeakSet<import('playwright').Page>}
- */
+/** @type {WeakSet<import('playwright').Page>} */
 let pagesWithInterceptors = new WeakSet();
 
 function getOrCreateEntry(page) {
@@ -138,11 +102,13 @@ async function captureCanvasFrame(hotmartFrame, seekTime, maxWidth) {
         v.currentTime = time;
         await /** @type {Promise<void>} */ (
           new Promise((resolve) => {
+            // outside-limit: the browser names this event: https://developer.mozilla.org/docs/Web/API/HTMLMediaElement/seeked_event
+            const seekDone = "seeked"; // spellchecker:disable-line
             const handler = () => {
-              v.removeEventListener("seeked", handler); // spellchecker:disable-line
+              v.removeEventListener(seekDone, handler);
               resolve();
             };
-            v.addEventListener("seeked", handler); // spellchecker:disable-line
+            v.addEventListener(seekDone, handler);
             setTimeout(resolve, 3000);
           })
         );
@@ -161,20 +127,27 @@ async function captureCanvasFrame(hotmartFrame, seekTime, maxWidth) {
 }
 
 async function captureCanvasFrames({ hotmartFrame, timestamps, outputDir, maxWidth }) {
-  let success = 0;
+  const frames = [];
 
   for (const seekTime of timestamps) {
     const frameData = await captureCanvasFrame(hotmartFrame, seekTime, maxWidth);
     if (frameData?.startsWith("data:image/png")) {
       const base64 = frameData.replace(PNG_DATA_URL_PREFIX, "");
       const buffer = Buffer.from(base64, "base64");
-      const outFile = join(outputDir, `interval_${String(success + 1).padStart(4, "0")}.png`);
-      writeFileSync(outFile, buffer);
-      success++;
+      const file = `interval_${String(frames.length + 1).padStart(4, "0")}.png`;
+      const path = join(outputDir, file);
+      writeFileSync(path, buffer);
+      frames.push({
+        path,
+        file,
+        timestampSec: seekTime,
+        timestampSource: /** @type {const} */ ("interval"),
+      });
     }
   }
 
-  return success;
+  writeFrameTimes(outputDir, frames);
+  return frames.length;
 }
 
 function mergeHlsFields(target, source) {
@@ -188,15 +161,7 @@ async function readVideoSrcHls(hotmartFrame) {
     const v = document.querySelector("video");
     if (!v) return { error: "no video" };
     const src = v.src || v.currentSrc;
-    if (!src?.includes(".m3u8")) {
-      return { src: src?.substring(0, 120), hasSrcM3u8: false };
-    }
-    return {
-      src: src.substring(0, 120),
-      hasSrcM3u8: true,
-      masterUrlFull: src,
-      masterUrl: src.split("?")[0],
-    };
+    return src?.includes(".m3u8") ? { masterUrlFull: src } : {};
   });
 }
 
@@ -215,7 +180,6 @@ async function readVjsHls(hotmartFrame, subtitleLang) {
       const vhs = tech?.vhs || tech?.hls;
       if (vhs?.playlists?.master?.uri) {
         result.masterUrlFull = vhs.playlists.master.uri;
-        result.masterUrl = vhs.playlists.master.uri.split("?")[0];
       }
       const master =
         vhs?.playlists?.master || vhs?.masterPlaylistController_?.mainPlaylistLoader_?.master;
@@ -224,7 +188,6 @@ async function readVjsHls(hotmartFrame, subtitleLang) {
           for (const [key, track] of Object.entries(group)) {
             if (key.toLowerCase().includes(lang) || track.language?.includes(lang)) {
               result.subtitlePlaylistUrlFull = track.resolvedUri || track.uri;
-              result.subtitlePlaylistUrl = result.subtitlePlaylistUrlFull?.split("?")[0];
               return result;
             }
           }
@@ -246,16 +209,14 @@ async function readHlsJsData(hotmartFrame, subtitleLang) {
       win.Hls?.instances?.[0];
     if (!hlsInstance) return {};
 
-    const result = { hasHlsJs: true };
+    const result = {};
     try {
       if (hlsInstance.url?.includes(".m3u8")) {
         result.masterUrlFull = hlsInstance.url;
-        result.masterUrl = hlsInstance.url.split("?")[0];
       }
       for (const track of hlsInstance.subtitleTracks || []) {
         if (track.lang?.includes(lang) || track.name?.toLowerCase().includes(lang)) {
           result.subtitlePlaylistUrlFull = track.url;
-          result.subtitlePlaylistUrl = track.url?.split("?")[0];
           break;
         }
       }
@@ -271,15 +232,10 @@ async function scanWindowHls(hotmartFrame, subtitleLang) {
       try {
         const obj = window[key];
         if (!obj?.url?.includes?.(".m3u8") || typeof obj.destroy !== "function") continue;
-        const result = {
-          hasHlsJs: true,
-          masterUrlFull: obj.url,
-          masterUrl: obj.url.split("?")[0],
-        };
+        const result = { masterUrlFull: obj.url };
         for (const t of obj.subtitleTracks || []) {
           if (t.lang?.includes(lang)) {
             result.subtitlePlaylistUrlFull = t.url;
-            result.subtitlePlaylistUrl = t.url?.split("?")[0];
             break;
           }
         }
@@ -297,13 +253,8 @@ async function readHlsDataFromFrame(hotmartFrame, subtitleLang) {
     if (base.error) return base;
 
     const result = {
-      src: base.src,
-      hasSrcM3u8: base.hasSrcM3u8,
       hasVjs: false,
-      hasHlsJs: false,
-      masterUrl: base.masterUrl ?? null,
       masterUrlFull: base.masterUrlFull ?? null,
-      subtitlePlaylistUrl: null,
       subtitlePlaylistUrlFull: null,
     };
 
@@ -317,6 +268,14 @@ async function readHlsDataFromFrame(hotmartFrame, subtitleLang) {
   } catch (e) {
     return { error: `evaluate failed: ${e.message}` };
   }
+}
+
+function hasHlsSource(page, hlsData) {
+  return Boolean(
+    hlsData.masterUrlFull ||
+      hlsData.subtitlePlaylistUrlFull ||
+      capturedData.get(page)?.subtitleManifestBody,
+  );
 }
 
 async function storeSubtitleManifest(hotmartFrame, hlsData, page) {
@@ -341,16 +300,8 @@ async function storeSubtitleManifest(hotmartFrame, hlsData, page) {
 }
 
 /**
- * Install page.on("request") and page.on("response") interceptors for
- * HLS master URL and subtitle manifest capture.
- *
- * Semantics are PER PAGE: repeat calls for the same Page are a no-op, and each
- * new Page in the process gets its own listeners. The listeners are registered
- * on the Page, so installing twice on one Page would double-handle every
- * request, while skipping a second Page would leave it capturing nothing.
- *
  * @param {import('playwright').Page} page
- * @param {string} subtitleLang — e.g. "eng"
+ * @param {string} subtitleLang
  */
 export function installInterceptors(page, subtitleLang) {
   if (pagesWithInterceptors.has(page)) return;
@@ -378,19 +329,16 @@ export function installInterceptors(page, subtitleLang) {
 }
 
 /**
- * Prepare a lesson page for extraction: find iframe, read HLS data from
- * Video.js/hls.js internals, fetch subtitle manifest.
- *
  * @param {import('playwright').Page} page
- * @param {string} subtitleLang — e.g. "eng"
- * @param {number} _manifestTimeoutMs
- * @param {string} [videoPlayerSelector] defaults to {@link DEFAULT_VIDEO_PLAYER_SELECTOR}
+ * @param {string} subtitleLang
+ * @param {number} manifestTimeoutMs
+ * @param {string} [videoPlayerSelector]
  * @returns {Promise<{ hasVideo: boolean, hotmartFrame?: import('playwright').Frame | null, hlsMasterUrl?: string, subtitleSegments?: number, warning?: string }>}
  */
 export async function preparePage(
   page,
   subtitleLang,
-  _manifestTimeoutMs,
+  manifestTimeoutMs,
   videoPlayerSelector = DEFAULT_VIDEO_PLAYER_SELECTOR,
 ) {
   capturedData.delete(page);
@@ -429,10 +377,18 @@ export async function preparePage(
     throw new Error("No <video> element found in Hotmart iframe.");
   }
 
-  const hlsData = await readHlsDataFromFrame(hotmartFrame, subtitleLang);
+  let hlsData = await readHlsDataFromFrame(hotmartFrame, subtitleLang);
+  for (
+    let waitedMs = 0;
+    waitedMs < manifestTimeoutMs && !hlsData.error && !hasHlsSource(page, hlsData);
+    waitedMs += HLS_POLL_INTERVAL_MS
+  ) {
+    await hotmartFrame.waitForTimeout(HLS_POLL_INTERVAL_MS);
+    hlsData = await readHlsDataFromFrame(hotmartFrame, subtitleLang);
+  }
 
   writeStdout(
-    `    HLS data: master=${hlsData.masterUrl ? "found" : "none"}, sub=${hlsData.subtitlePlaylistUrl ? "found" : "none"}, vjs=${hlsData.hasVjs}`,
+    `    HLS data: master=${hlsData.masterUrlFull ? "found" : "none"}, sub=${hlsData.subtitlePlaylistUrlFull ? "found" : "none"}, vjs=${hlsData.hasVjs}`,
   );
 
   const subtitleSegments = await storeSubtitleManifest(hotmartFrame, hlsData, page);
@@ -460,11 +416,8 @@ export async function preparePage(
 }
 
 /**
- * Extract transcript from captured subtitle data.
- * CRITICAL: All fetch() calls execute inside hotmartFrame.evaluate() (CORS).
- *
  * @param {import('playwright').Page} page
- * @returns {Promise<string>} — formatted transcript text
+ * @returns {Promise<string>}
  */
 export async function getTranscript(page) {
   const captured = capturedData.get(page);
@@ -529,8 +482,6 @@ export async function getTranscript(page) {
 }
 
 /**
- * Get the captured HLS master URL for this Page.
- *
  * @param {import('playwright').Page} page
  * @returns {string}
  */
@@ -545,21 +496,18 @@ export function getHlsUrl(page) {
 }
 
 /**
- * Extract video frames via canvas drawImage within the Hotmart iframe.
- *
- * Required because Hotmart HLS CDN rejects external HTTP clients
- * (session-scoped tokens make ffmpeg fail with 403).
- *
  * @param {import('playwright').Page} page
- * @param {number} duration — video duration in seconds
- * @param {string} outputDir — directory to write frame PNG files
+ * @param {number} duration
+ * @param {string} outputDir
  * @param {object} [options]
- * @param {number} [options.intervalSec=15]
+ * @param {number} [options.intervalSec]
+ * @param {string} [options.intervalFps]
  * @param {number} [options.maxWidth=1280]
  * @returns {Promise<{method: string, count: number}>}
  */
 export async function extractFrames(page, duration, outputDir, options = {}) {
-  const { intervalSec = 15, maxWidth = 1280 } = options;
+  const { intervalSec = intervalSecondsFromFps(options.intervalFps) ?? 15, maxWidth = 1280 } =
+    options;
 
   mkdirSync(outputDir, { recursive: true });
   writeStdout(`    Canvas: duration=${duration}, interval=${intervalSec}, outputDir=${outputDir}`);
@@ -577,7 +525,6 @@ export async function extractFrames(page, duration, outputDir, options = {}) {
 }
 
 /**
- * Clear captured data for a specific Page.
  * @param {import('playwright').Page} page
  */
 export function clearCapturedData(page) {
@@ -585,10 +532,8 @@ export function clearCapturedData(page) {
 }
 
 /**
- * Check if the video player element exists on the page.
- *
  * @param {import('playwright').Page} page
- * @param {string} [videoPlayerSelector] defaults to {@link DEFAULT_VIDEO_PLAYER_SELECTOR}
+ * @param {string} [videoPlayerSelector]
  * @returns {Promise<boolean>}
  */
 export async function hasHotmartPlayer(page, videoPlayerSelector = DEFAULT_VIDEO_PLAYER_SELECTOR) {
@@ -611,9 +556,6 @@ export function getCapturedData() {
   return capturedData;
 }
 
-/**
- * Reset module state — for tests only.
- */
 export function resetState() {
   capturedData = new WeakMap();
   pagesWithInterceptors = new WeakSet();

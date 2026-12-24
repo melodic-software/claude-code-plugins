@@ -1,32 +1,25 @@
 name: Run Upstream Write
-description: Run one upstream-apply-changelog write command with a minted lane token, revoke it, and optionally log the API budget.
+description: File one release's upstream-apply-changelog handoffs with a minted lane token, then revoke it.
 inputs:
-  mode: { description: "Write command mode (native-push, native-publish, push-branches, or publish).", required: true }
   token: { description: "Minted lane token from setup-maintenance-write.", required: true }
   release: { description: "Claude Code release version being processed.", required: true }
-  base-sha: { description: "Default branch commit SHA checked out into .base.", required: false, default: "" }
-  arg: { description: "Mode-specific input (BASELINE_SUMMARY, HEAD_SHA, SYNTHETIC, or HEADS).", required: false, default: "" }
-  report: { description: "Baseline diff report for native-publish mode.", required: false, default: "" }
-  log-budget: { description: "When true, report the API budget for lanes-app and github-token after revoking.", required: false, default: "false" }
+  base-sha: { description: "Default branch commit SHA checked out into .base.", required: true }
 outputs:
-  head: { description: "Pushed baseline head SHA from native-push mode.", value: "${{ steps.write.outputs.head }}" }
-  heads: { description: "Pushed branch heads map from push-branches mode.", value: "${{ steps.write.outputs.heads }}" }
   done: { description: "Whether publish marked the release done.", value: "${{ steps.write.outputs.done }}" }
 runs:
   using: composite
   steps:
-    - name: Execute upstream write command
+    - name: Publish the plan
       id: write
       if: inputs.token != ''
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
-        WRITE_MODE: ${{ inputs.mode }}
+        API_BUDGET_TOKEN: lanes-app
         RELEASE: ${{ inputs.release }}
         BASE_SHA: ${{ inputs.base-sha }}
-        MODE_ARG: ${{ inputs.arg }}
-        REPORT: ${{ inputs.report }}
-      run: node .base/.github/capabilities/upstream-changelog/run-write.ts
+        PLAN_FILE: ${{ runner.temp }}/plan/plan.json
+      run: node .base/.github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs publish
     - name: Revoke the lane token
       if: always() && inputs.token != ''
       continue-on-error: true
@@ -34,10 +27,3 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token }}
       run: bash .base/.github/scripts/lib/revoke-lane-token.sh
-    - name: Log the API budget at the end
-      if: always() && inputs.log-budget == 'true'
-      continue-on-error: true
-      uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-      with:
-        mode: report
-        tokens: lanes-app github-token

@@ -52,11 +52,8 @@ assert_eq() {
 assert_file "check-drift.sh is present" "${SUT}"
 
 src="$(cat "${SUT}")"
-# Needles are literal SUT source. ${SCRIPT_DIR} must not expand here.
-# shellcheck disable=SC2016
 assert_contains "versions pin path is reference/" "${src}" \
   'VERSIONS_MD="${SCRIPT_DIR}/../reference/versions.md"'
-# shellcheck disable=SC2016
 assert_contains "sources pin path is reference/" "${src}" \
   'SOURCES_MD="${SCRIPT_DIR}/../reference/sources.md"'
 assert_lacks "no leftover references/ pin path" "${src}" "../references/"
@@ -69,11 +66,11 @@ assert_file "shipped sources.md sits next to the script" \
 TMP="$(mktemp -d)"
 trap 'rm -rf "${TMP}"' EXIT
 
-awk '
-  /^pin\(\)/ { keep = 1 }
-  keep { print }
-  keep && /^}$/ { exit }
-' "${SUT}" >"${TMP}/pin.sh"
+load_sut_function() {
+  sed -n "/^$1()/,/^}\$/p" "${SUT}" >"${TMP}/$1.sh"
+  # shellcheck source=/dev/null
+  source "${TMP}/$1.sh"
+}
 
 cat >"${TMP}/versions.md" <<'EOF'
 ## Kindle for PC
@@ -90,8 +87,7 @@ cat >"${TMP}/versions.md" <<'EOF'
 | Installer URL | `https://example.test/other.exe` |
 EOF
 
-# shellcheck source=/dev/null
-source "${TMP}/pin.sh"
+load_sut_function pin
 got="$(pin "${TMP}/versions.md" "Kindle for PC" "Installer URL")"
 assert_eq "pin() reads the labeled row in the named section" \
   "https://example.test/kindle.exe" "${got}"
@@ -108,13 +104,7 @@ fi
 assert_contains "missing-pin error names the file" "$(cat "${TMP}/pin.err")" \
   "${TMP}/versions.md"
 
-awk '
-  /^http_status\(\)/ { keep = 1 }
-  keep { print }
-  keep && /^}$/ { exit }
-' "${SUT}" >"${TMP}/http_status.sh"
-# shellcheck source=/dev/null
-source "${TMP}/http_status.sh"
+load_sut_function http_status
 
 mkdir -p "${TMP}/bin-ok" "${TMP}/bin-down"
 printf '#!/usr/bin/env bash\nprintf 200\n' >"${TMP}/bin-ok/curl"
@@ -134,6 +124,12 @@ assert_contains "a live GitHub cool-down reports the release lookup unreachable"
   "[UNREACH] gh api Satsuoni/DeDRM_tools/releases"
 assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent \
   "$([[ -e "${TMP}/cool/gh-called" ]] && echo present || echo absent)"
+
+mkdir -p "${TMP}/refused/bin"
+printf '#!/usr/bin/env bash\nprintf 403\n' >"${TMP}/refused/bin/curl"
+chmod +x "${TMP}/refused/bin/curl"
+refused_out="$(run_under_gh_cool_down "${TMP}/refused" env HOME="${TMP}/home" bash "${SUT}" 2>&1)"
+assert_lacks "a refused request (HTTP 403) is not reported as stale" "${refused_out}" "[STALE]   http"
 
 if ((fails > 0)); then
   printf 'FAIL: %d assertion(s) failed\n' "${fails}" >&2

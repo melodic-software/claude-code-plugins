@@ -137,11 +137,11 @@ if (actionNames.length === 0) {
   errors.push(`no actions found under ${actionsDir}`);
 }
 
-const stepsIn = (text) =>
-  text.split(/\n(?= {2}- (?:name|uses|id|if|run|env|with|shell|continue-on-error|timeout-minutes):)/).slice(1);
+const stepsIn = (text, indent = 2) =>
+  text.split(new RegExp(`\\n(?= {${indent}}- (?:name|uses|id|if|run|env|with|shell|continue-on-error|timeout-minutes):)`)).slice(1);
 
-const extractCacheKey = (text, cachePath) => {
-  for (const step of stepsIn(text)) {
+const extractCacheKey = (text, cachePath, indent) => {
+  for (const step of stepsIn(text, indent)) {
     if (!/uses: *actions\/cache\/restore@/.test(step)) continue;
     if (!new RegExp(`path: *${cachePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[ \n]|$)`).test(step)) continue;
     const keyMatch = /\n +key: *([^\n]+)/.exec(step);
@@ -208,19 +208,8 @@ for (const cachePath of ["~/.npm", "~/.cache/pip"]) {
   }
 }
 
-const ciToolsSteps = ciToolsText.split(/\n(?= {4}- (?:name|uses|id|if|run|env|with|shell):)/).slice(1);
-const extractCiToolsKey = (cachePath) => {
-  for (const step of ciToolsSteps) {
-    if (!/uses: *actions\/cache\/restore@/.test(step)) continue;
-    if (!new RegExp(`path: *${cachePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[ \n]|$)`).test(step)) continue;
-    const keyMatch = /\n +key: *([^\n]+)/.exec(step);
-    if (keyMatch) return keyMatch[1].trim();
-  }
-  return null;
-};
-
-const coreKey = extractCiToolsKey("~/.cache/ci-tools");
-const ffmpegKey = extractCiToolsKey("~/.cache/ci-tools-ffmpeg");
+const coreKey = extractCacheKey(ciToolsText, "~/.cache/ci-tools", 4);
+const ffmpegKey = extractCacheKey(ciToolsText, "~/.cache/ci-tools-ffmpeg", 4);
 if (!coreKey || !/^ci-tools-\$\{\{ *runner\.os *\}\}-\$\{\{ *runner\.arch *\}\}-\$\{\{ *hashFiles\(/.test(coreKey)) {
   errors.push(`setup-ci-tools-cache core key is not canonical OS+arch+hashFiles: ${coreKey}`);
 }

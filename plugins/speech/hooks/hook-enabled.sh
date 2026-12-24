@@ -172,7 +172,7 @@ hook_enabled::_managed_read_to() {
     hook_enabled::_option_to "$1" "$4" "$5" "${6-}" "${7-}" <"$__he_file"
     return
   fi
-  # shellcheck disable=SC2094 # both stats only read: the descriptor's file, then the path's own inode
+  # shellcheck disable=SC2094 # false-positive: both stats only read: the descriptor's file, then the path's own inode
   {
     __he_open="$(stat -L -c '%d:%i %u %a' /dev/fd/9 2>/dev/null)" || __he_open="" # portability-ok: GNU stat, reached only when uname -s is Linux
     __he_path="$(stat -c '%d:%i' -- "$__he_file" 2>/dev/null)" || __he_path=""    # portability-ok: GNU stat, reached only when uname -s is Linux
@@ -297,7 +297,8 @@ hook_enabled::resolve() {
   fi
 
   if ! ((git_hook)); then
-    hook_enabled::_map_to option "CLAUDE_PLUGIN_OPTION_$key" "$_HOOK_ENABLED_LOWER" "$_HOOK_ENABLED_UPPER"
+    hook_enabled::_map_to option "$key" "$_HOOK_ENABLED_LOWER" "$_HOOK_ENABLED_UPPER"
+    option="CLAUDE_PLUGIN_OPTION_$option"
     user="${!option:-}"
     case "$user" in
       "") ;;

@@ -4,10 +4,8 @@ import { TRANSCRIPT_STRATEGIES } from "../adapters/adapter-contract.js";
 
 /**
  * @typedef {Object} TranscriptPlan
- * @property {TranscriptStrategy|null} strategy - what runs; null = no transcript
- * @property {string|null} degradation - non-null whenever the resolved strategy
- *   is not what the request wanted (including strategy null); the value is the
- *   human-readable reason recorded in the `transcriptDegradation` provenance field
+ * @property {TranscriptStrategy|null} strategy
+ * @property {string|null} degradation
  */
 
 /**
@@ -22,9 +20,6 @@ export function isTranscriptStrategy(value) {
 }
 
 /**
- * Parse the explicit `--transcript-strategy` pipeline override out of argv
- * (shared by the watch and transcript CLIs).
- *
  * @param {string[]} argv
  * @returns {{ ok: true, override: TranscriptStrategy|null } | { ok: false, error: string }}
  */
@@ -44,8 +39,6 @@ export function parseTranscriptStrategyOverride(argv) {
 }
 
 /**
- * Why the ASR rung cannot run right now.
- *
  * @param {boolean} mediaAvailable
  * @returns {string}
  */
@@ -57,11 +50,6 @@ function asrBlockedReason(mediaAvailable) {
 }
 
 /**
- * The terminal degradation: no caption to consume and the ASR rung cannot run,
- * so the digest proceeds without a transcript. Reached from both the explicit
- * `asr` request and the caption-absent adapter default, which must report the
- * identical reason.
- *
  * @param {boolean} mediaAvailable
  * @returns {TranscriptPlan}
  */
@@ -73,14 +61,12 @@ function noTranscriptPlan(mediaAvailable) {
 }
 
 /**
- * Resolve the transcript strategy for one media entry.
- *
  * @param {Object} inputs
- * @param {TranscriptStrategy} inputs.adapterDefault - the adapter's declared default
- * @param {TranscriptStrategy|null} [inputs.override] - explicit pipeline override (wins)
- * @param {boolean} inputs.captionPresent - a caption was selected for the entry
- * @param {boolean} inputs.mediaAvailable - the entry's media file exists on disk
- * @param {boolean} inputs.asrAvailable - the local ASR toolchain was detected
+ * @param {TranscriptStrategy} inputs.adapterDefault
+ * @param {TranscriptStrategy|null} [inputs.override]
+ * @param {boolean} inputs.captionPresent
+ * @param {boolean} inputs.mediaAvailable
+ * @param {boolean} inputs.asrAvailable
  * @returns {TranscriptPlan}
  */
 export function resolveTranscriptStrategy({

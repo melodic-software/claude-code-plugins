@@ -1,17 +1,13 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/wsl-profile.sh"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$SCRIPT_DIR/wsl-profile.sh"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: $2, actual: $3"; fi; }
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed" >&2
@@ -36,7 +32,7 @@ assert_eq "a plain Linux host is not WSL" "1" "$rc"
 rc=0
 out="$(run WSL_PROFILE_PROC_VERSION="$T/procv-plain" bash "$SCRIPT" print 2>&1)" || rc=$?
 assert_eq "print on a non-WSL host exits 1" "1" "$rc"
-case "$out" in *"does not apply"*) pass "non-WSL print says the profile does not apply" ;; *) fail "non-WSL message" "$out" ;; esac
+assert_contains "non-WSL print says the profile does not apply" "$out" "does not apply"
 
 run WSL_PROFILE_PROC_VERSION="$T/procv-wsl" bash "$SCRIPT" print >"$T/profile.json" 2>/dev/null
 assert_eq "print emits valid JSON" "0" "$(jq empty "$T/profile.json" >/dev/null 2>&1 && echo 0 || echo 1)"
@@ -56,7 +52,7 @@ run WSL_PROFILE_PROC_VERSION="$T/procv-wsl" bash "$SCRIPT" print >/dev/null 2>&1
 assert_eq "print leaves the filesystem unchanged" "$before" "$(find "$T/home" "$T/mnt" | sort | md5sum)"
 
 out="$(run WSL_PROFILE_MNT_ROOT="$T/empty" WSL_PROFILE_PROC_VERSION="$T/procv-wsl" bash "$SCRIPT" print 2>/dev/null)"
-case "$out" in *"<windows-user>"*) pass "missing Windows home falls back to placeholders" ;; *) fail "placeholder fallback" "$out" ;; esac
+assert_contains "missing Windows home falls back to placeholders" "$out" "<windows-user>"
 
 printf '%s' '{"permissions":{"deny":["Write(//a/b/**)"]}}' >"$T/bad-write.json"
 printf '%s' '{"permissions":{"deny":["Edit(/a/b/**)"]}}' >"$T/bad-slash.json"
@@ -71,8 +67,4 @@ rc=0
 bash "$SCRIPT" lint "$T/good.json" >/dev/null || rc=$?
 assert_eq "lint passes on // Read and Edit rules" "0" "$rc"
 
-if ((FAILED > 0)); then
-  printf '%d failure(s)\n' "$FAILED" >&2
-  exit 1
-fi
-echo "all passed"
+report_and_exit

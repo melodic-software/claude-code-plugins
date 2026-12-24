@@ -10,55 +10,50 @@ trap 'rm -rf "$WORKROOT"' EXIT
 # shellcheck source=../lib/test-helpers.sh
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
+capture() {
+  out="$(bash "$SUT" "$@" 2>"$WORKROOT/stderr")"
+  actual=$?
+  err="$(<"$WORKROOT/stderr")"
+}
+
 run_raw() {
   local expected="$1" label="$2"
   shift 2
-  local out actual
-  out="$(bash "$SUT" "$@" 2>&1)"
-  actual=$?
+  capture "$@"
   if [[ "$actual" -eq "$expected" ]]; then
     pass "$label (exit $actual)"
   else
-    fail "$label — expected exit $expected, got $actual: $out"
+    fail "$label — expected exit $expected, got $actual: $out $err"
+  fi
+}
+
+assert_stream() {
+  local captured="$1" stream="$2" expected="$3" needle="$4" label="$5" ok=1
+  if [[ "$captured" != *"$needle"* ]]; then
+    fail "$label$stream lacked '$needle': $captured"
+    ok=0
+  fi
+  if [[ "$actual" -ne "$expected" ]]; then
+    fail "$label${stream% *} exit was $actual, expected $expected"
+    ok=0
+  fi
+  if [[ "$ok" -eq 1 ]]; then
+    pass "$label"
   fi
 }
 
 stdout_raw() {
-  local expected="$1" needle="$2" label="$3"
+  local want=("${@:1:3}")
   shift 3
-  local out actual ok=1
-  out="$(bash "$SUT" "$@" 2>/dev/null)"
-  actual=$?
-  if [[ "$out" != *"$needle"* ]]; then
-    fail "$label — stdout lacked '$needle': $out"
-    ok=0
-  fi
-  if [[ "$actual" -ne "$expected" ]]; then
-    fail "$label — exit was $actual, expected $expected"
-    ok=0
-  fi
-  if [[ "$ok" -eq 1 ]]; then
-    pass "$label"
-  fi
+  [[ $# -eq 0 ]] || capture "$@"
+  assert_stream "$out" ' — stdout' "${want[@]}"
 }
 
 stderr_raw() {
-  local expected="$1" needle="$2" label="$3"
+  local want=("${@:1:3}")
   shift 3
-  local err actual ok=1
-  err="$(bash "$SUT" "$@" 2>&1 >/dev/null)"
-  actual=$?
-  if [[ "$err" != *"$needle"* ]]; then
-    fail "$label: stderr lacked '$needle': $err"
-    ok=0
-  fi
-  if [[ "$actual" -ne "$expected" ]]; then
-    fail "$label: exit was $actual, expected $expected"
-    ok=0
-  fi
-  if [[ "$ok" -eq 1 ]]; then
-    pass "$label"
-  fi
+  [[ $# -eq 0 ]] || capture "$@"
+  assert_stream "$err" ': stderr' "${want[@]}"
 }
 
 INDEX_NAME=""
@@ -74,13 +69,15 @@ run() {
 stdout_has() {
   local expected="$1" needle="$2" label="$3"
   shift 3
-  stdout_raw "$expected" "$needle" "$label [$INDEX_NAME]" --index-name "$INDEX_NAME" "$@"
+  [[ $# -eq 0 ]] || set -- --index-name "$INDEX_NAME" "$@"
+  stdout_raw "$expected" "$needle" "$label [$INDEX_NAME]" "$@"
 }
 
 stderr_has() {
   local expected="$1" needle="$2" label="$3"
   shift 3
-  stderr_raw "$expected" "$needle" "$label [$INDEX_NAME]" --index-name "$INDEX_NAME" "$@"
+  [[ $# -eq 0 ]] || set -- --index-name "$INDEX_NAME" "$@"
+  stderr_raw "$expected" "$needle" "$label [$INDEX_NAME]" "$@"
 }
 
 slice() {
@@ -117,7 +114,7 @@ suite() {
   sidecar "$good" "$PREFIX-codebase.md" '---' 'section: codebase' '---'
   run 0 "index plus its one named sidecar is usable" "$good"
   stdout_has 0 'sidecars=1 missing=0 freshness=unchecked pointer=unchecked status=usable' \
-    "usable run reports its counts" "$good"
+    "usable run reports its counts"
 
   run 0 "a trailing slash on the slice path is accepted" "$good/"
 
@@ -139,7 +136,7 @@ suite() {
   index "$sub/rounding-scope" "$PREFIX-codebase.md"
   sidecar "$sub/rounding-scope" "$PREFIX-codebase.md" 'a'
   run 0 "a parent-assigned sub-slice path is graded directly" "$sub/rounding-scope"
-  stdout_has 0 "rounding-scope/$INDEX_NAME" "the graded index is the one at the given path" "$sub/rounding-scope"
+  stdout_has 0 "rounding-scope/$INDEX_NAME" "the graded index is the one at the given path"
 
   run 1 "an index one level below the given path is not found" "$sub"
 
@@ -149,9 +146,9 @@ suite() {
   index "$occupied/other-scope" "$PREFIX-codebase.md"
   sidecar "$occupied/other-scope" "$PREFIX-codebase.md" 'b'
   run 0 "the root path is graded even when a sub-slice index coexists" "$occupied"
-  stdout_has 0 "occupied/$INDEX_NAME" "the root invocation reports the root index" "$occupied"
+  stdout_has 0 "occupied/$INDEX_NAME" "the root invocation reports the root index"
   run 0 "a sub-slice path is graded even when the root is occupied" "$occupied/other-scope"
-  stdout_has 0 "other-scope/$INDEX_NAME" "the sub-slice invocation reports the sub-slice index" "$occupied/other-scope"
+  stdout_has 0 "other-scope/$INDEX_NAME" "the sub-slice invocation reports the sub-slice index"
 
   two_sub="$(slice two-sub)"
   index "$two_sub/scope-a" "$PREFIX-codebase.md"
@@ -172,7 +169,7 @@ suite() {
   index "$stub" 'Reading src/payments/rounding.ts ...'
   run 1 "an index naming no sidecar is unusable" "$stub"
   stdout_has 1 'sidecars=0 missing=0 freshness=unchecked pointer=unchecked status=unusable' \
-    "the no-sidecar branch reports the full verdict line" "$stub"
+    "the no-sidecar branch reports the full verdict line"
 
   placeholder="$(slice placeholder)"
   index "$placeholder" "sidecars are named $PREFIX-<section>.md"
@@ -183,7 +180,7 @@ suite() {
   sidecar "$orphan" "$PREFIX-codebase.md" 'a'
   run 1 "an index naming a sidecar that was never written is unusable" "$orphan"
   stdout_has 1 'sidecars=2 missing=1 freshness=unchecked pointer=unchecked status=unusable' \
-    "the missing count is reported" "$orphan"
+    "the missing count is reported"
 
   hollow="$(slice hollow)"
   index "$hollow" "$PREFIX-codebase.md"
@@ -220,10 +217,10 @@ suite() {
   touch -t 203001010000 "$future_baseline"
 
   run 0 "an index newer than the baseline is usable" "$good" --newer-than "$old_baseline"
-  stdout_has 0 'freshness=newer' "a checked-and-fresh index reports freshness=newer" "$good" --newer-than "$old_baseline"
+  stdout_has 0 'freshness=newer' "a checked-and-fresh index reports freshness=newer"
 
   run 1 "an index no newer than the baseline is unusable" "$good" --newer-than "$future_baseline"
-  stdout_has 1 'freshness=stale' "a stale index reports freshness=stale" "$good" --newer-than "$future_baseline"
+  stdout_has 1 'freshness=stale' "a stale index reports freshness=stale"
 
   stdout_has 0 'freshness=unchecked pointer=unchecked' "omitted checks report unchecked" "$good"
 
@@ -231,12 +228,12 @@ suite() {
   run 2 "--newer-than with no value is a usage error" "$good" --newer-than
 
   run 0 "a payload pointer naming the graded index is usable" "$good" --expect-index "$good/$INDEX_NAME"
-  stdout_has 0 'pointer=matches' "an agreeing pointer reports pointer=matches" "$good" --expect-index "$good/$INDEX_NAME"
+  stdout_has 0 'pointer=matches' "an agreeing pointer reports pointer=matches"
 
   run 0 "a differently-spelled path to the same index still matches" "$good" --expect-index "$good/./$INDEX_NAME"
 
   run 1 "a payload pointer naming another file is unusable" "$good" --expect-index "$multi/$INDEX_NAME"
-  stdout_has 1 'pointer=mismatch' "a disagreeing pointer reports pointer=mismatch" "$good" --expect-index "$multi/$INDEX_NAME"
+  stdout_has 1 'pointer=mismatch' "a disagreeing pointer reports pointer=mismatch"
 
   run 1 "a payload pointer into a directory that does not exist is unusable" "$good" --expect-index "$WORKROOT/nowhere/$INDEX_NAME"
   run 2 "--expect-index with no value is a usage error" "$good" --expect-index
@@ -250,7 +247,7 @@ suite() {
   run 1 "a slice holding only the dispatch baseline is unusable" "$byvalue" \
     --newer-than "$byvalue_baseline"
   stdout_has 1 'index=<none> sidecars=0 missing=0' \
-    "the by-value end state reports no index at all" "$byvalue" --newer-than "$byvalue_baseline"
+    "the by-value end state reports no index at all"
 
   index "$byvalue" "# $PREFIX — recovered by value" \
     "| codebase | [$PREFIX-codebase.md]($PREFIX-codebase.md#codebase) |"
@@ -258,16 +255,14 @@ suite() {
   run 0 "the same slice is usable once the parent writes it from the payload" "$byvalue" \
     --newer-than "$byvalue_baseline" --expect-index "$byvalue/$INDEX_NAME" --expect-sidecars 1
   stdout_has 0 'sidecars=1 missing=0 freshness=newer pointer=matches status=usable' \
-    "a parent-written slice passes every check a self-written one does" "$byvalue" \
-    --newer-than "$byvalue_baseline" --expect-index "$byvalue/$INDEX_NAME" --expect-sidecars 1
+    "a parent-written slice passes every check a self-written one does"
 
   run 1 "a recovered slice no newer than the baseline is still stale" "$byvalue" \
     --newer-than "$future_baseline"
 
   run 0 "all three opt-in checks together pass on a good slice" "$good" \
     --newer-than "$old_baseline" --expect-index "$good/$INDEX_NAME" --expect-sidecars 1
-  stdout_has 0 'freshness=newer pointer=matches status=usable' "a fully-checked pass reports every field" "$good" \
-    --newer-than "$old_baseline" --expect-index "$good/$INDEX_NAME" --expect-sidecars 1
+  stdout_has 0 'freshness=newer pointer=matches status=usable' "a fully-checked pass reports every field"
 
   local inprog inprog_crlf complete nostatus lookalike trailing skeleton byvalue_inprog
 
@@ -275,9 +270,9 @@ suite() {
   index "$inprog" "# $PREFIX" 'Run status: in progress' "$PREFIX-codebase.md"
   sidecar "$inprog" "$PREFIX-codebase.md" 'a'
   run 1 "an index still marked Run status: in progress is unusable" "$inprog"
-  stdout_has 1 'status=unusable' "an in-progress index reports status=unusable" "$inprog"
+  stdout_has 1 'status=unusable' "an in-progress index reports status=unusable"
   stderr_has 1 'still marked Run status: in progress' \
-    "an in-progress index names the marker reason on stderr" "$inprog"
+    "an in-progress index names the marker reason on stderr"
 
   inprog_crlf="$(slice in-progress-crlf)"
   printf '# %s\r\nRun status: in progress\r\n%s-codebase.md\r\n' "$PREFIX" "$PREFIX" \
@@ -334,21 +329,19 @@ suite() {
   slotted() {
     local expected="$1" label="$2" dir
     dir="$(slice "$3")"
-    # shellcheck disable=SC2059
+    # shellcheck disable=SC2059  # false-positive: each caller passes the format
     printf -- "$4" "$PREFIX" "$PREFIX" >"$dir/$INDEX_NAME"
     sidecar "$dir" "$PREFIX-codebase.md" 'a'
     run "$expected" "$label" "$dir"
     if [[ "$expected" -eq 1 ]]; then
-      stderr_has 1 'still marked Run status: in progress' "$label, for the marker reason" "$dir"
+      stderr_has 1 'still marked Run status: in progress' "$label, for the marker reason"
     fi
   }
 
   slotted 0 "no marker, the in-progress line quoted in the restated task, is usable" \
     quoted-no-marker '# %s\n\nTask: the agent writes\nRun status: in progress\n%s-codebase.md\n'
-  # shellcheck disable=SC2016
   slotted 0 "no marker, the in-progress line inside a fence, is usable" \
     fenced-no-marker '# %s\n\n```text\nRun status: in progress\n```\n%s-codebase.md\n'
-  # shellcheck disable=SC2016
   slotted 0 "a hash line inside a backtick fence is not the title" \
     fenced-hash-backtick '```sh\n# %s\nRun status: in progress\n```\n%s-codebase.md\n'
   slotted 0 "a hash line inside a tilde fence is not the title" \
@@ -376,10 +369,8 @@ suite() {
   slotted 1 "the marker spelled in_progress is unusable" \
     drift-underscore '# %s\nRun status: in_progress\n%s-codebase.md\n'
 
-  # shellcheck disable=SC2016
   slotted 1 "a tilde line does not close a backtick fence" \
     fence-mixed-close '```\n~~~\n```\n# %s\nRun status: in progress\n%s-codebase.md\n'
-  # shellcheck disable=SC2016
   slotted 1 "a shorter backtick line does not close a longer fence" \
     fence-short-close '````\n```\n# not a title\n````\n# %s\nRun status: in progress\n%s-codebase.md\n'
 
@@ -400,7 +391,7 @@ suite() {
   index "$skeleton" "# $PREFIX" 'Run status: in progress'
   run 1 "a bare in-progress skeleton is unusable" "$skeleton"
   stderr_has 1 'still marked Run status: in progress' \
-    "a bare skeleton reports the in-progress reason" "$skeleton"
+    "a bare skeleton reports the in-progress reason"
 
   byvalue_inprog="$(slice by-value-in-progress)"
   index "$byvalue_inprog" "# $PREFIX: recovered by value" 'Run status: in progress' \
@@ -478,9 +469,20 @@ else
   fail "an unusable verdict prints no verification= line: $out"
 fi
 
+mkdir -p "$WORK/partial/scripts" "$WORK/partial/lib"
+cp "$SUT" "$WORK/partial/scripts/"
+cp "$SCRIPT_DIR/../lib/opt-value.sh" "$WORK/partial/lib/"
+out="$(bash "$WORK/partial/scripts/check-dispatch-artifact.sh" "$ledgered" --index-name RESEARCH.md 2>&1)"
+rc=$?
+if [[ $rc -eq 2 && "$out" == *"cannot read the run status of"* ]]; then
+  pass "a copy without its awk program cannot grade"
+else
+  fail "a copy without its awk program cannot grade: exit $rc, $out"
+fi
+
 run_raw 0 "--help exits 0" --help
-stdout_raw 0 'Deterministic acceptance gate' "--help prints the header" --help
-stdout_raw 0 '--index-name' "--help documents the required index name" --help
+stdout_raw 0 'Deterministic acceptance gate' "--help prints the header"
+stdout_raw 0 '--index-name' "--help documents the required index name"
 
 if [[ "$fails" -gt 0 ]]; then
   printf '\n%d test(s) failed\n' "$fails" >&2

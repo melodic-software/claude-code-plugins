@@ -20,12 +20,14 @@ restatement here.
 ## Works in any repo
 
 Command resolution follows the marketplace-wide ecosystem-commands convention
-(`docs/contracts/ecosystem-commands/README.md`; schema `ecosystem.schema.json`):
-your repo's tracked `docs/conventions/ecosystems/<ecosystem>.yaml` files are authoritative
-when present; otherwise an attended run infers commands from your build files or
-asks. The plugin ships no default command. An unattended run (`--unattended`, a
-headless or lane run, or one that cannot tell whether a person is present) runs
-only a recorded, stated or inferred command. Either kind of run reports a key
+(`lib/references/ecosystem-commands.md`; schema `ecosystem.schema.json`):
+your repo's tracked records (`automation.json#conventions.ecosystems.<ecosystem>`, else
+`docs/conventions/ecosystems/<ecosystem>.yaml`), over your
+organization's records in its standards repository, are authoritative when present;
+otherwise an attended run infers commands from your build files or asks. The
+plugin ships no default command. An unattended run (`--unattended`, a headless or
+lane run, or one that cannot tell whether a person is present) runs only a
+recorded, stated or inferred command. Either kind of run reports a key
 nothing resolves as `skip (unresolved: ...)`. Testing structure and commit
 conventions still come from your own `CLAUDE.md` and rules. State and artifacts
 go to your project's own tree.
@@ -39,7 +41,8 @@ go to your project's own tree.
 
 ## Configuration
 
-Ecosystem command surfaces live in tracked `docs/conventions/ecosystems/*.yaml` files;
+Ecosystem command surfaces live in the root `automation.json` under `conventions.ecosystems`, or in
+tracked `docs/conventions/ecosystems/*.yaml` files for the ecosystems it does not name;
 `/toolchain:setup apply` interviews for and persists them (`/toolchain:setup check`
 reports the effective configuration).
 
@@ -68,8 +71,7 @@ Any edit after a run changes the tree, so the record no longer counts.
 runs only while it is `true` and `turn_end_result_gate` is not `off`; while it runs,
 `turn_end_result_gate` picks `advisory` or `enforce`. The boolean sits beside the
 string rather than replacing its `off`, so no existing setting changes meaning. The
-hook resolves it through the shared helper as a security control
-([hook enablement](../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)),
+hook resolves it through `lib/hook-enabled.mjs` as a security control,
 which keeps the guarantee above: a repository can turn the hook on but never off.
 Only a `false` in your user settings' `pluginConfigs`, or in managed settings, turns
 it off; a `CLAUDE_PLUGIN_OPTION_RESULT_GATE_ENABLED=false` in the environment is
@@ -77,7 +79,7 @@ ignored.
 
 Reading the setting runs in-process inside the hook's Node process through the shared
 helper (`lib/hook-enabled.mjs`) with zero extra subprocesses
-([hook budget](../../docs/contracts/hook-budget/README.md#the-hook-enablement-helper)).
+([hook budget](../../lib/references/hook-budget.md#the-hook-enablement-helper)).
 
 A repository can commit `toolchain.yaml` in its convention home (default
 `docs/conventions`) to set this key, checked against

@@ -1,5 +1,3 @@
-"""Ledger initialization and advisory session ownership for the planning surface."""
-
 from __future__ import annotations
 
 import contextlib
@@ -12,22 +10,16 @@ import time
 from pathlib import Path
 from typing import Any, cast
 
+from round_ledger import edit_ledger
+from round_store import ledger_lock, now, plugin_version, read_input
+
 HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
-from round_ledger import edit_ledger  # noqa: E402
-from round_store import ledger_lock, plugin_version, read_input  # noqa: E402
-
 OWNER_HEADING = "## Owner session"
 OWNER_LINE = re.compile(r"^- ([^\s|=]+) \| ([^\s|=]+) \| (\S+)\s*$")
 TEMPLATE = HERE.parent / "skills" / "interview" / "templates" / "checklist.md"
 
 
 def ledger_skeleton(owner: str) -> str:
-    """The sections every ledger starts with, from the checklist template: its version line,
-    the owner line, the Steps block, and the Constraint ledger and register headings."""
     text: str = cast(str, read_input(TEMPLATE, "checklist template"))
     steps = re.search(r"^## Steps\n.*?(?=^## )", text, re.M | re.S)
     if not steps:
@@ -42,7 +34,6 @@ def ledger_skeleton(owner: str) -> str:
 
 
 def owner_of(text: str) -> re.Match[str] | None:
-    """The ledger's owner line, or None when it has no Owner session section."""
     lines = text.splitlines()
     for i, line in enumerate(lines):
         if line.strip().lower() == OWNER_HEADING.lower():
@@ -56,8 +47,6 @@ def owner_of(text: str) -> re.Match[str] | None:
 
 
 def with_owner(text: str, owner: str) -> str:
-    """`text` with its owner line set to `owner`, adding the section after the version line,
-    else after the `# ` title, else at the top."""
     lines = text.splitlines(keepends=True)
     eol = "\r\n" if "\r\n" in text else "\n"
     for i, line in enumerate(lines):
@@ -81,9 +70,6 @@ def with_owner(text: str, owner: str) -> str:
 
 
 def create_whole(path: Path, text: str) -> bool:
-    """Create `path` holding `text`, or return False when it exists. The text is written to a
-    sibling temp file and hard-linked into place, so no reader ever sees the file partly written;
-    a filesystem without hard links gets an exclusive create instead."""
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -104,8 +90,6 @@ def create_whole(path: Path, text: str) -> bool:
 
 
 def create_exclusive(path: Path, text: str) -> bool:
-    """Create `path` holding `text` under the ledger lock, so a racing claim never reads it half
-    written; a failed write removes the file."""
     with ledger_lock(path):
         try:
             fd = os.open(
@@ -133,8 +117,7 @@ def cmd_init(_d: Path | None, a: Any) -> None:
         sys.exit(2)
     path = Path(a.ledger)
     host = re.sub(r"[^A-Za-z0-9._-]", "-", platform.node()) or "unknown-host"
-    started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    owner = f"- {host} | {a.session} | {started}"
+    owner = f"- {host} | {a.session} | {now()}"
     try:
         skeleton = ledger_skeleton(owner)
         while not create_whole(path, skeleton):
@@ -161,14 +144,6 @@ def claim_existing(path: Path, a: Any, host: str, owner: str) -> None:
     if m and m.group(2) == a.session:
         print(f"owned by this session ({m.group(1)} | {m.group(2)})")
         return
-    if m and not a.takeover:
-        age = int((time.time() - path.stat().st_mtime) // 60)
-        same = "yes" if m.group(1) == host else "no"
-        print(
-            f"owner={m.group(1)}|{m.group(2)}|{m.group(3)} same-host={same} age-min={age}"
-        )
-        sys.exit(1)
-    a.qid = "owner session"
 
     def claim(t: str, _where: str) -> str:
         current = owner_of(t)
@@ -181,6 +156,6 @@ def claim_existing(path: Path, a: Any, host: str, owner: str) -> None:
             sys.exit(1)
         return with_owner(t, owner)
 
-    edit_ledger(a, claim)
+    edit_ledger(path, "owner session", claim)
     if m:
         print(f"previous owner {m.group(1)} | {m.group(2)} | {m.group(3)}")

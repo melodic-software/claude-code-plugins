@@ -14,10 +14,10 @@ metadata:
 
 ## Repository context. Gather first
 
-<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->
 Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
 Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
-Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation)).
 <!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
@@ -36,17 +36,16 @@ the argument names an explicit target**, and the tooling line is re-derived in t
 Arguments: `$ARGUMENTS`
 
 Each key resolves through four layers, lowest first, a later one winning: the default below,
-`userConfig`, the team layer, and the personal override; a policy key also reads the org baseline
-below the team layer. For the comment policy keys
+`userConfig`, the team layer, and the personal override. For the comment policy keys
 (`comment_posture`, `comment_keep_list`, `class_c_max_lines`) the team layer is
-`<home>/comment-policy.yaml` over the org baseline `<home>/comment-policy.org.yaml` (the team file
-may tighten the org posture, never loosen it), and the personal override is
-`<home>/comment-policy.local.yaml`; for the others it is `<home>/code-tidying.yaml` and `<home>/code-tidying.local.yaml`. `<home>` is the
+`conventions.commentPolicy` in the root `automation.json`, else `<home>/comment-policy.yaml`, over the
+org baseline, whose posture it may only tighten, and the personal override is
+`<home>/comment-policy.local.yaml`; the others use `<home>/code-tidying.yaml` and `<home>/code-tidying.local.yaml`. `<home>` is the
 repository's bound convention home, else `docs/conventions` (the settings line above, from
 `${CLAUDE_SKILL_DIR}/scripts/settings.sh`). A policy key a comment-policy file does not set is read
-from the same layer's code-tidying file, and a `comment-settings:` line in the settings output names
-each code-tidying file still holding one: repeat it in the report's first lines, with
-`/code-tidying:setup apply` as the move. A per-run token beats every layer. A layer holding a
+from the same layer's code-tidying file. Repeat each `comment-settings:` line in the report's first
+lines: `/code-tidying:setup apply` clears `move them to` and `delete them`. If no key was read, show
+the line and stop. A per-run token beats every layer. A layer holding a
 value outside a key's set is named (file or `userConfig`, key, value) and dropped; a valid higher
 layer still wins, else the default. Report each key's value and the layer it came from once, in
 the report's first lines.
@@ -75,17 +74,19 @@ settings line checks the file layers; check a `userConfig` path with
 `default`, else the repository root joined with the value. Under `necessary`, read it before
 triage, and when it is not the shipped one, name its path in the report's first lines.
 
+`doc_scope` and `doc_max_lines` [limit doc comments](reference/safety.md#doc-comment-limits).
+
 `--pipeline` marks a run the pull-request pipeline starts. It changes no setting, and
 whether a run may ask is still decided by the `AskUserQuestion` tool, in the workflow's step 1.
 
 ## Purpose
 
 Make the code in scope self-describing and remove every comment that does not earn its keep. The
-floor the canonical sources jointly sign: *implementation code only needs comments when the code is
-nonobvious*. The prime target is agent-written code, which over-narrates by default; this is a
-tidy-after-generation pass, not a generation-time ban. The target is over-narration, not density: a
-hand-written contract-heavy file is legitimately comment-dense, and a full pass over one can end at
-zero edits.
+rule of the default posture is [reference/keep-list.md](reference/keep-list.md): what stays cites
+something outside the repository that the code cannot express. The prime target is agent-written
+code, which over-narrates by default; this is a tidy-after-generation pass, not a generation-time
+ban. Under `explanatory` the target is over-narration, not density: a hand-written contract-heavy
+file is legitimately comment-dense, and a full pass over one can end at zero edits.
 
 ## Action router
 
@@ -188,11 +189,9 @@ the gates in [reference/safety.md](reference/safety.md).
 | A tie (doubt about a class or a keep) | keeps the comment or proposes | deletes, except doubt about the floor, which keeps | deletes, except doubt about the floor |
 
 **The floor, kept in every posture**: machine-read directives (shebangs, lint pragmas, encoding
-cookies, region markers, repo-local markers the workflow discovers, `remove-comments-ignore` and
-`dissolve-comments-ignore` lines, the comment trailing a `uses:` line pinned to a full commit id,
+cookies, paired region markers, repo-local markers the workflow discovers, the comment trailing a `uses:` line pinned to a full commit id,
 whatever its wording), suppression justifications paired with their waiver, legal and
-license headers, `TODO(#issue)` markers, and a comment that is one half of a comment-plus-regression-test
-pair, because deleting half of a paired record is a correctness bug. A pragma that waives a
+license headers, and `TODO(#issue)` markers. A pragma that waives a
 correctness or safety rule stays (deleting it changes lint output, so it is not a comment edit), and
 under `none` and `necessary` its symbol is listed as open root-cause work.
 
@@ -205,8 +204,9 @@ each one a reshape flag naming the symbol and the move that would make the comme
 (rename, extract, a type, an assertion, a redesign). A constraint the code could enforce gets the
 encode step in [actions/remove.md](actions/remove.md#encode-a-constraint).
 
-**What `none` keeps above the floor**: public-API doc comments, except that one which only restates
-the signature is proposed for deletion, never deleted.
+**What `none` keeps above the floor**: public-API doc comments
+([what counts](reference/keep-list.md)), except that one which only restates the signature is
+proposed for deletion, never deleted.
 
 **ADR candidates** (`necessary` and `none`): a deleted comment that records one of this
 repository's own deliberate decisions and names the alternative it was chosen over is an ADR
@@ -222,7 +222,8 @@ glossary-candidate row in the findings file. With no `domain-driven-design` plug
 no row is written.
 
 **What `explanatory` keeps** is the full earn-its-keep contract: the floor, the public-API doc
-comments, unit and sentinel annotations on the adjacent declaration, and every class-C comment that
+comments, unit and sentinel annotations on the adjacent declaration, a comment paired with a
+regression test, and every class-C comment that
 is inexpressible, load-bearing where it is read, and within the line budget.
 
 **No posture loosens a gate.** Every applied deletion carries COMMENT-ONLY (DOCSTRING-ONLY for a

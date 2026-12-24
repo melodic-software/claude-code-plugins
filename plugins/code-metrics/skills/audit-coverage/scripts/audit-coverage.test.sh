@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/parsers/*.py plugins/code-metrics/scripts/fixtures/* plugins/code-metrics/scripts/yaml_subset.py
-# test-scope: docs/conventions/ecosystems/*.yaml # runs from the repo root, so the config resolver reads its languages
+# test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/parsers/*.py plugins/code-metrics/scripts/fixtures/* plugins/code-metrics/scripts/entity_free_xml.py plugins/code-metrics/scripts/yaml_subset.py
+# test-scope: automation.json docs/conventions/code-metrics.yaml scripts/cross-plugin-source-registry.txt # runs from the repo root, so the config resolver reads its languages
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -8,6 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/audit-coverage.sh"
 REPO_ROOT="$SCRIPT_DIR"
 while [[ -n "$REPO_ROOT" && ! -f "$REPO_ROOT/.claude-plugin/marketplace.json" ]]; do REPO_ROOT="${REPO_ROOT%/*}"; done
+REPO_ROOT="${REPO_ROOT%/.dist/test-root}"
 [[ -n "$REPO_ROOT" ]] || {
   echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
   exit 2
@@ -54,14 +55,15 @@ source "$PLUGIN_ROOT/scripts/tool-free-path.sh"
 cm_assert_tool_free_path "$EMPTY_PATH"
 unset CODE_METRICS_DISABLE_BUNDLED
 
+run_stubbed() { PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" "$@"; }
 run_json() {
   local args=()
   local name
   for name in "$@"; do args+=(--artifacts "$COVERAGE/$name"); done
-  PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all "$SOURCES" "${args[@]}" 2>/dev/null
+  run_stubbed --json --all "$SOURCES" "${args[@]}" 2>/dev/null
 }
 
-PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --all "$SOURCES" --artifacts /nonexistent.info >/dev/null 2>&1
+run_stubbed --all "$SOURCES" --artifacts /nonexistent.info >/dev/null 2>&1
 assert_eq "a named artifact that does not exist exits 2" 2 "$?"
 
 out="$(cd "$SCRATCH" && PATH="$STUBS:$EMPTY_PATH" HOME="$SCRATCH" CODE_METRICS_HOME="$SCRATCH" \
@@ -132,7 +134,8 @@ assert_doc "the fully matched language is ok and the half-matched one is partial
 assert_doc "a language measured in part keeps the document off complete" "$out" \
   'd["status"]=="partial"'
 
-out="$(run_json lcov-1x.info lcov-2.2.info cobertura.xml coverage-py.json go-cover.out)"
+every_format=(lcov-1x.info lcov-2.2.info cobertura.xml coverage-py.json go-cover.out)
+out="$(run_json "${every_format[@]}")"
 assert_doc "--json is one code-metrics/v3 document for audit-coverage" "$out" \
   'd["schema"]=="code-metrics/v3" and d["skill"]=="audit-coverage"'
 assert_doc "the four measurable languages are all covered" "$out" \
@@ -145,9 +148,7 @@ assert_doc "a go profile outranks a line artifact for the same file" "$out" \
   'any(r["file"].endswith("cm-sample.go") and r["function"] is None and r["values"]["coverage_pct"]==80.0 and r["cov_source"]=="statement-ratio" and r["values"]["lines_executable"] is None and r["values"]["lines_hit"] is None for r in d["measures"])'
 assert_doc "both formats are still named as read for the go language" "$out" \
   'all(f in next(r["collector"] for r in d["run"] if r["measure"]=="coverage" and r["language"]=="go") for f in ("go_cover","lcov"))'
-sub_out="$(cd "$COVERAGE/.." && CM_TEST_SUBDIR="plugins/code-metrics/scripts/fixtures/" PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --all sources \
-  --artifacts "$COVERAGE/lcov-1x.info" --artifacts "$COVERAGE/lcov-2.2.info" --artifacts "$COVERAGE/cobertura.xml" \
-  --artifacts "$COVERAGE/coverage-py.json" --artifacts "$COVERAGE/go-cover.out" 2>/dev/null)"
+sub_out="$(cd "$REPO_ROOT/plugins/code-metrics/scripts/fixtures" && SOURCES=sources CM_TEST_SUBDIR="plugins/code-metrics/scripts/fixtures/" run_json "${every_format[@]}")"
 assert_eq "the run from a subdirectory exits 0" 0 "$?"
 same="$(printf '%s\n\x1e%s' "$out" "$sub_out" | "$PY" -c '
 import json, sys
@@ -163,23 +164,23 @@ raise SystemExit(0 if ok else 1)
 assert_eq "coverage from a subdirectory: same files, missing lists, reasons and root as from the root" "same" "$same"
 assert_doc "the coverage document's paths and missing lists are repository-root-relative" "$sub_out" \
   'all(r["file"].startswith("plugins/") for r in d["measures"] if r["file"]) and all(p.startswith("plugins/") for r in d["run"] for p in r.get("missing", []))'
-out="$(PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --all "$SOURCES" --artifacts "$COVERAGE/coverage-py.json" 2>/dev/null)"
+out="$(run_stubbed --all "$SOURCES" --artifacts "$COVERAGE/coverage-py.json" 2>/dev/null)"
 rc=$?
 assert_eq "markdown exits 0" 0 "$rc"
 assert_contains "markdown carries the run table" "$out" "Coverage of this run"
 assert_contains "markdown states that a reference is not a bar" "$out" "never a bar"
 
-team="$(mktemp -d)"
+team="$SCRATCH/team"
+mkdir -p "$team"
 printf 'scope:\n  registries: [plugins/code-metrics/scripts/fixtures/registry/cluster.txt]\n' >"$team/team.yaml"
 "$PY" "$PLUGIN_ROOT/scripts/resolve-config.py" "$team/team.yaml" --ladder "$PLUGIN_ROOT/scripts/collector-ladder.tsv" >"$team/resolved.json"
-out="$(PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" --json --config "$team/resolved.json" --all "$SOURCES" --artifacts "$COVERAGE/lcov-cluster.info" 2>/dev/null)"
+out="$(run_stubbed --json --config "$team/resolved.json" --all "$SOURCES" --artifacts "$COVERAGE/lcov-cluster.info" 2>/dev/null)"
 rc=$?
 assert_eq "a registry run exits 0" 0 "$rc"
 assert_doc "the two shared-utils copies collapse to one row standing for both files" "$out" \
   'len([r for r in d["measures"] if r["file"].endswith("shared-utils.sh")])==1 and next(r for r in d["measures"] if r["file"].endswith("shared-utils.sh"))["replicas"]["count"]==2 and "replicated" in next(r for r in d["measures"] if r["file"].endswith("shared-utils.sh"))["labels"]'
 assert_doc "the summary counts the collapsed file once per row it stands for" "$out" \
   'd["summary"]["files"]==len({f for r in d["measures"] for f in [r["file"], *(r.get("replicas") or {}).get("files", [])]})'
-rm -rf "$team"
 
 PATH="$EMPTY_PATH" bash "$SCRIPT" "$SOURCES/does-not-exist.py" >/dev/null 2>&1
 assert_eq "a missing explicit scope path exits 2" 2 "$?"

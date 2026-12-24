@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -uo pipefail
 script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-covering-tests.sh"
-work=$(mktemp -d)
+work=$(mktemp -d) || exit 2
 trap 'rm -rf "$work"' EXIT
+unset SETUP_ENV_VENV
 pass=0 fail=0
 
 check() {
   local name=$1 want_status=$2 want_out=$3 status out
-  out=$(RUN_COVERING_TESTS_SELECT="$work/select" RUN_COVERING_TESTS_RUN="$work/run" bash "$script" "${@:4}" 2>"$work/err")
+  out=$(RUN_COVERING_TESTS_SELECT="${SELECT_STUB:-$work/select}" RUN_COVERING_TESTS_RUN="${RUN_STUB:-$work/run}" bash "$script" "${@:4}" 2>"$work/err")
   status=$?
   if [[ $status -eq $want_status && $out == "$want_out" ]]; then
     pass=$((pass + 1))
@@ -48,17 +49,8 @@ cat >"$work/run-env" <<EOF
 [[ ":\$PATH:" == *":$env_root/node_modules/.bin:"* ]] || exit 12
 [[ ":\${LD_LIBRARY_PATH:-}:" == *":/opt/fake-tc/lib:"* ]] || exit 13
 EOF
-out=$(AFFECTED_TESTS_ROOT="$env_root" LD_LIBRARY_PATH="" \
-  RUN_COVERING_TESTS_SELECT="$work/select-env" RUN_COVERING_TESTS_RUN="$work/run-env" \
-  bash "$script" src.sh 2>"$work/err")
-status=$?
-if [[ $status -eq 0 && $out == $'PASS env.test.sh\ncovering suites: 1, failed: 0' ]]; then
-  pass=$((pass + 1))
-else
-  fail=$((fail + 1))
-  printf 'FAIL venv PATH and LD_LIBRARY_PATH propagation\n  status %s\n  stdout: %s\n  stderr: %s\n' \
-    "$status" "$out" "$(<"$work/err")"
-fi
+AFFECTED_TESTS_ROOT="$env_root" LD_LIBRARY_PATH="" SELECT_STUB="$work/select-env" RUN_STUB="$work/run-env" \
+  check "venv PATH and LD_LIBRARY_PATH propagation" 0 $'PASS env.test.sh\ncovering suites: 1, failed: 0' src.sh
 
 echo "run-covering-tests: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

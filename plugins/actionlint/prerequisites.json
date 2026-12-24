@@ -20,7 +20,7 @@
       },
       "degrade": "Without actionlint, the git pre-commit lint entry cannot lint GitHub Actions workflows.",
       "install": {
-        "docs": "https://github.com/kjanat/actionlint/blob/v1.17.0/docs/install.md"
+        "docs": "https://github.com/kjanat/actionlint/blob/v1.17.1/docs/install.md"
       }
     },
     {

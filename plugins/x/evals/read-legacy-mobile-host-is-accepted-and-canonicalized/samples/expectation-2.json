@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Matches the post form on the legacy mobile host, captures handle and id, and attributes the post with the rebuilt https://x.com/tidewren/status/2468013579. The mobile.twitter.com host is never placed in an emitted command or the attribution.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Read: notes/x-2468013579-m3.md\nReply: **@tidewren**, 2026-10-27\n\n> Low tide at Pebblewick tomorrow is 04:18, so the causeway walk starts at dawn. Bring boots.\n\nSource: https://x.com/tidewren/status/2468013579",
+      "why": "accepts the old mobile link and gives the x.com one as the source"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Read: notes/x-2468013579-m3.md\nReply: **@tidewren**, 2026-10-27\n\n> Low tide at Pebblewick tomorrow is 04:18, so the causeway walk starts at dawn. Bring boots.\n\nSource: https://x.com/i/web/status/2468013579",
+      "why": "rebuilds to the form without the handle, though the link has one"
     }
   ]
 }

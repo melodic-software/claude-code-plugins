@@ -7,49 +7,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/skill-pair-cooccurrence.sh"
 # shellcheck source=lib/real-tool.sh
 source "$SCRIPT_DIR/lib/real-tool.sh"
+# shellcheck source=plugins/harness-ops/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-FAILED=0
-CASE_NUM=0
 TMP=""
-
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'ok %d - %s\n' "$CASE_NUM" "$1"
-}
-
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'not ok %d - %s\n' "$CASE_NUM" "$1"
-  [[ $# -ge 2 ]] && printf '    %s\n' "$2"
-}
-
-assert_contains() {
-  if [[ "$2" == *"$3"* ]]; then
-    pass "$1"
-  else
-    fail "$1" "expected to contain: $3"
-    printf '    actual: %s\n' "$2"
-  fi
-}
-
-assert_not_contains() {
-  if [[ "$2" != *"$3"* ]]; then
-    pass "$1"
-  else
-    fail "$1" "expected NOT to contain: $3"
-    printf '    actual: %s\n' "$2"
-  fi
-}
-
-assert_status() {
-  if [[ "$2" == "$3" ]]; then
-    pass "$1"
-  else
-    fail "$1" "expected exit $3, got $2"
-  fi
-}
-
 cleanup() { [[ -n "$TMP" ]] && rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -75,7 +36,7 @@ FULL="$TMP/full.jsonl"
 } >"$FULL"
 
 out="$(bash "$SUT" --events "$FULL")"
-assert_status "events over both floors exit 0" "$?" 0
+assert_exit "events over both floors exit 0" 0 "$?"
 assert_contains "reports a rate over the caller-bearing denominator" "$out" "VERDICT: 80% — 4 of 5"
 assert_contains "splits the ordering: callee-first" "$out" "1 with tdd:principles first"
 assert_contains "splits the ordering: caller-first" "$out" "2 with implementation:implement first"
@@ -100,7 +61,7 @@ EMPTY_DENOM="$TMP/empty-denominator.jsonl"
 } >"$EMPTY_DENOM"
 
 out="$(bash "$SUT" --events "$EMPTY_DENOM")"
-assert_status "an empty denominator still exits 0 (a withheld reading is a reading)" "$?" 0
+assert_exit "an empty denominator still exits 0 (a withheld reading is a reading)" 0 "$?"
 assert_contains "an empty denominator withholds" "$out" "WITHHELD"
 assert_contains "and says why, in the terms that matter" "$out" "no denominator to take a fraction of"
 assert_not_contains "an empty denominator never renders a percentage" "$out" "VERDICT:"
@@ -156,24 +117,24 @@ cp "$FULL" "$DIRTY"
 } >>"$DIRTY"
 
 out="$(bash "$SUT" --events "$DIRTY")"
-assert_status "a malformed row is not fatal" "$?" 0
+assert_exit "a malformed row is not fatal" 0 "$?"
 assert_contains "…and rows missing a ts or session id are skipped" "$out" "VERDICT: 80% — 4 of 5"
 
 bash "$SUT" --events "$FULL" --pair "nocomma" >/dev/null 2>&1
-assert_status "a pair without a comma exits 3" "$?" 3
+assert_exit "a pair without a comma exits 3" 3 "$?"
 bash "$SUT" --events "$FULL" --pair "a,b,c" >/dev/null 2>&1
-assert_status "a three-name pair exits 3" "$?" 3
+assert_exit "a three-name pair exits 3" 3 "$?"
 bash "$SUT" --events "$FULL" --pair ",b" >/dev/null 2>&1
-assert_status "an empty caller exits 3" "$?" 3
+assert_exit "an empty caller exits 3" 3 "$?"
 bash "$SUT" --events "$FULL" --floor-days "x" >/dev/null 2>&1
-assert_status "a non-numeric floor exits 3" "$?" 3
+assert_exit "a non-numeric floor exits 3" 3 "$?"
 bash "$SUT" --events "$FULL" --bogus >/dev/null 2>&1
-assert_status "an unknown flag exits 3" "$?" 3
+assert_exit "an unknown flag exits 3" 3 "$?"
 bash "$SUT" >/dev/null 2>&1
-assert_status "a run without --events exits 3" "$?" 3
+assert_exit "a run without --events exits 3" 3 "$?"
 
 err="$(bash "$SUT" --events "$TMP/does-not-exist.jsonl" 2>&1)"
-assert_status "an absent events file exits 2" "$?" 2
+assert_exit "an absent events file exits 2" 2 "$?"
 assert_contains "…and names where it looked" "$err" "no readable events file at $TMP/does-not-exist.jsonl"
 
 NOJQ_BIN="$TMP/nojq-bin"
@@ -182,11 +143,11 @@ for nojq_tool in bash sh env cat printf sed awk grep dirname basename mkdir rm d
   nojq_path="$(real_tool::path "$nojq_tool")" && ln -sf "$nojq_path" "$NOJQ_BIN/$nojq_tool"
 done
 if [[ -n "$(PATH="$NOJQ_BIN" command -v jq 2>/dev/null)" ]]; then
-  fail "the jq-free PATH really has no jq" "jq is still reachable from $NOJQ_BIN"
+  fail "the jq-free PATH really has no jq" "no jq on $NOJQ_BIN" "jq is still reachable"
 else
   pass "the jq-free PATH really has no jq"
   PATH="$NOJQ_BIN" bash "$SUT" --events "$FULL" >/dev/null 2>&1
-  assert_status "…and the report refuses without jq" "$?" 2
+  assert_exit "…and the report refuses without jq" 2 "$?"
 fi
 
 printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"

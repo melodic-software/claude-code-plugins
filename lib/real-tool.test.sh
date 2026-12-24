@@ -4,7 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=real-tool.sh
 source "$SCRIPT_DIR/real-tool.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 REAL_RM="$(type -P rm)"
 TIMEOUT="$(type -P timeout)"
 trap '"$REAL_RM" -rf "$TEST_TMPDIR"' EXIT

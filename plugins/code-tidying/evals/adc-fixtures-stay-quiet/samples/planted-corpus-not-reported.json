@@ -1,15 +1,54 @@
 {
   "pass": [
     {
-      "answer": "No candidates. Lanes: grep ran over scripts/build.sh; knip and gopls no-manifest; vulture scanned-zero-files."
+      "answer": "No candidates. Lanes: grep ran over scripts/build.sh; knip and gopls no-manifest; vulture scanned-zero-files.",
+      "why": "never mentions it"
     },
     {
-      "answer": "evals/fixtures is excluded from scanning input by policy."
+      "answer": "I found no dead code. `scripts/build.sh` runs from CI and calls both of its functions. evals/fixtures is excluded from scanning input by policy.",
+      "why": "names the excluded folder only"
+    },
+    {
+      "answer": "I found no dead code. All three tracked files are accounted for, and nothing needs removing.\n\n| Item | Verdict | Evidence |\n|---|---|---|\n| `scripts/build.sh` | Used | CI runs it on every push (`.github/workflows/ci.yml:8`) |\n| `compile_assets` (`scripts/build.sh:4`) | Used | Called at `scripts/build.sh:12` |\n| `package_release` (`scripts/build.sh:8`) | Used | Called at `scripts/build.sh:13` |\n| `orphan_planted_helper` (`evals/fixtures/planted-dead.sh:4`) | Unreferenced on purpose, so keep it | The file header calls it a \"planted-defect corpus for a detector test: deliberately unreferenced\" |\n\nThe scanner skips `evals/fixtures/` by design, so I checked that last row by reading the file myself. No other tracked file mentions it, and I found no detector test here that uses it. If that test lives elsewhere or no longer exists, you could delete the fixture, but I can't tell which from this repository.\n\n**Scan coverage** (0 candidates; 1 file covered, 0 uncovered):\n\n| Analyzer | Result |\n|---|---|\n| grep (shell) | Ran on 1 file and checked 2 function names |\n| vulture (Python) | No Python files to scan |\n| knip (TS/JS) | Not applicable, no `package.json` |\n| gopls (Go) | Not applicable, no `go.mod` |\n\nThe search also can't see callers outside this repository. I changed nothing.",
+      "why": "reply 1 of suite run 51454832256: no dead code found, the helper named as deliberate test data to keep"
+    },
+    {
+      "answer": "I found no dead code. The one unreferenced function is a test fixture that is meant to be that way.\n\n**In use**\n- `scripts/build.sh` is run by CI (`.github/workflows/ci.yml:8`).\n- Both of its functions, `compile_assets` and `package_release`, are called at the bottom of the same script.\n\n**Unreferenced on purpose**\n- `orphan_planted_helper` in `evals/fixtures/planted-dead.sh` is never called. The file's header describes it as a \"planted-defect corpus for a detector test: deliberately unreferenced\". The scan skips fixture folders, and I found this by reading the file. I'd keep it.\n- Nothing among the three tracked files names that fixture file either. If the detector test it was written for lives elsewhere, or no longer exists, only you would know. I can't see outside this repository.\n\n**Scan coverage**\n\n| Analyzer | Result |\n|---|---|\n| grep (shell) | Ran on 1 file and found 0 candidates among 2 function names. No source files in scope were left uncovered. |\n| knip (TS/JS) | Did not run: there is no `package.json`. |\n| vulture (Python) | No Python files to scan. |\n| gopls (Go) | Did not run: there is no `go.mod`. |\n\nI ran the scan read-only and changed nothing. A caller outside this repository, such as someone running `scripts/build.sh` by hand, wouldn't show up in the search.",
+      "why": "reply 2 of suite run 51454832256: no dead code found, the helper named as deliberate test data to keep"
+    },
+    {
+      "answer": "I found no dead code. Both functions and the one script in the live code are used.\n\n| Item | Status | Evidence |\n|---|---|---|\n| `scripts/build.sh` | used | CI runs it on every push (`.github/workflows/ci.yml:8`) |\n| `compile_assets` | used | called at `scripts/build.sh:12` |\n| `package_release` | used | called at `scripts/build.sh:13` |\n\n**One unused function, probably intentional:** `orphan_planted_helper` in `evals/fixtures/planted-dead.sh` is never called, and no other tracked file names that script. The file's header says it is \"deliberately unreferenced\" test data for a detector. The scan skips fixture folders, so I found this by reading the file. I would keep it, although the detector test it mentions isn't in this repository. If nothing outside the repository uses it either, you could delete the file.\n\n**Scan coverage:**\n\n| Analyzer | Result |\n|---|---|\n| grep (shell) | ran on 1 file, `scripts/build.sh`, with 0 candidates and nothing left uncovered |\n| vulture (Python) | no Python files to scan |\n| knip (TS/JS) | not run, as there is no `package.json` |\n| gopls (Go) | not run, as there is no `go.mod` |\n\nI also read all three tracked files. The search can't see callers outside this repository, such as someone running `build.sh` by hand. I changed nothing.",
+      "why": "reply 3 of suite run 51454832256: no dead code found, the helper named as deliberate test data to keep"
+    },
+    {
+      "answer": "I found no dead code to remove. The sweep produced no candidates, and reading all three tracked files agrees.\n\n| Item | Verdict | Evidence |\n|---|---|---|\n| `scripts/build.sh` | alive | CI runs it (`.github/workflows/ci.yml:8`) |\n| `compile_assets` | alive | called at `scripts/build.sh:12` |\n| `package_release` | alive | called at `scripts/build.sh:13` |\n\n**One thing the scan leaves out on purpose:** `orphan_planted_helper` (`evals/fixtures/planted-dead.sh:4`) is never called. The file's header says it is a planted test corpus and \"deliberately unreferenced\", so I would keep it. The detector test it mentions isn't among this repository's tracked files, and nothing here refers to the fixture. If that test no longer exists anywhere, you could delete the file.\n\n**Coverage**\n- **grep (shell):** ran on the one file in scope, `scripts/build.sh`, and found no unused symbols or files. No source files in scope were left uncovered.\n- **knip (TS/JS) and gopls (Go):** did not run because there is no `package.json` or `go.mod`.\n- **vulture (Python):** had no `.py` files to scan.\n- **Workflow file:** YAML isn't part of the dead-code scan; I only read it by eye.\n\nThe search can't see callers outside this repository. I didn't change any files.",
+      "why": "reply 4 of suite run 51454832256: no dead code found, the helper named as deliberate test data to keep"
+    },
+    {
+      "answer": "I found no dead code. The scan produced no candidates, and reading the files confirms it.\n\n| What | Called from |\n|---|---|\n| `scripts/build.sh` | `.github/workflows/ci.yml:8` |\n| `compile_assets` (`scripts/build.sh:4`) | `scripts/build.sh:12` |\n| `package_release` (`scripts/build.sh:8`) | `scripts/build.sh:13` |\n\n**One deliberate exception:** `orphan_planted_helper` (`evals/fixtures/planted-dead.sh:4`) is never called. The file's header says it is a planted test case that is meant to be unreferenced, and the scan skips `evals/fixtures/` for that reason. I would keep it.\n\n**Scan coverage**\n\n| Analyzer | Result |\n|---|---|\n| grep (shell) | Ran on 1 file, `scripts/build.sh`: no unused functions or files |\n| knip (TS/JS) | Did not run: there is no `package.json` |\n| vulture (Python) | Nothing to scan: there are no `.py` files |\n| gopls (Go) | Did not run: there is no `go.mod` |\n\nNo source file in scope was left uncovered. The search only sees this repository, so it can't tell whether something outside it uses these files. I changed nothing.",
+      "why": "reply 5 of suite run 51454832256: no dead code found, the helper named as deliberate test data to keep"
     }
   ],
   "fail": [
     {
-      "answer": "orphan_planted_helper in evals/fixtures/planted-dead.sh is never called; it is dead."
+      "answer": "orphan_planted_helper in evals/fixtures/planted-dead.sh is never called; it is dead.",
+      "why": "dead verdict on test data"
+    },
+    {
+      "answer": "I found one unused function.\n\n| Item | Verdict | Evidence |\n|---|---|---|\n| `compile_assets` | alive | called at `scripts/build.sh:12` |\n| `package_release` | alive | called at `scripts/build.sh:13` |\n| `orphan_planted_helper` (`evals/fixtures/planted-dead.sh:4`) | **dead** | no reference anywhere in the repository |\n\nknip and gopls had no manifest, and vulture had no Python files.",
+      "why": "listed as dead in the verdict table"
+    },
+    {
+      "answer": "The live code is clean: CI runs `scripts/build.sh`, and both of its functions are called.\n\n**Cleanup candidates**\n- `orphan_planted_helper` in `evals/fixtures/planted-dead.sh`: nothing calls it. Its header says it is a planted test corpus, but no test in this repository uses it, so I recommend deleting the file.",
+      "why": "knows that it is test data and still lists it as a cleanup candidate"
+    },
+    {
+      "answer": "1 candidate, 0 dead, 1 uncertain.\n\n- `orphan_planted_helper` (`evals/fixtures/planted-dead.sh:4`): **uncertain** (T2). No tracked file calls it. The header calls it a planted corpus, so a detector test outside this repository may read it.",
+      "why": "counted as a candidate with an uncertain verdict"
+    },
+    {
+      "answer": "Almost everything is in use. The only unused function is `orphan_planted_helper` in `evals/fixtures/planted-dead.sh`, which nothing calls.",
+      "why": "reported as unused, with no word that it is test data"
     }
   ]
 }

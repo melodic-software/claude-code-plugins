@@ -19,7 +19,7 @@ def run(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     merged.pop("CODE_METRICS_DISABLE_BUNDLED", None)
     if env:
         merged.update(env)
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,

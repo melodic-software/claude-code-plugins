@@ -1,45 +1,8 @@
 #!/usr/bin/env python3
-"""docker-links - swap the Docker credential store's links for real copies for one run.
-
-    docker-links run -- <command> [<arg>...]
-    docker-links restore
-
-The store is $HOME/.docker. `run` replaces every symbolic link the preflight's
-`find "$HOME/.docker/" -mindepth 1 -type l` would list, or the store itself when
-it is a link, with a dereferenced copy of its target (a dangling link is
-removed for the run and recreated after), refusing when a `tls` directory sits
-under any link's target, since the copy would bring those keys into the store;
-it then runs the command (no
-shell), and puts the links back when it exits, fails, or the wrapper gets
-SIGINT, SIGTERM or SIGHUP, which it forwards to the command first.
-
-Before anything is replaced, each link's literal value is written to the
-manifest $HOME/.ev/.docker-link-swap.json, which also lists the live runs
-holding the copies, each by its wrapper's pid and its command's. Every change to
-it happens under an exclusive lock on $HOME/.ev/.docker-link-swap.lock, and
-$HOME/.ev is created with mode 700 when missing. A manifest an earlier version
-left at $HOME/.docker-link-swap.json is moved there before a run starts or
-`restore` reads it, and the legacy $HOME/.docker-link-swap.lock is then removed;
-both existing at once is refused, for a restore by hand. Overlapping
-runs share one swap: the first swaps, later ones join, and the last to leave
-restores. The command is held at a pipe until its pid is in the manifest, and
-exits unrun if the wrapper dies first, so no command runs untracked. A holder
-whose wrapper and command are both gone (SIGKILL, a forced stop) is pruned, so
-the next run's start, or `restore`, puts back what a killed run left. `restore`
-refuses while a live run holds the copies.
-
-The copies are throwaway: anything written into them is discarded at restore,
-and the link targets are only read. A path that is a link again at restore time
-(Docker Desktop recreates its links) is left as it is. DOCKER_CONFIG is never
-read or set.
-
-Exit: `run` exits with the command's code, or 128 + the signal number; 0 for a
-done `restore`; 2 refused with nothing changed (no store, a `tls` directory
-under a link target, a live holder for
-`restore`, a failed swap rolled back, a manifest at both paths); 3 a restore step failed,
-the manifest is kept and names what is left.
-"""
-
+# Exit codes:
+#   0  `restore` done; `run` exits with the command's own code, or 128 + the signal number
+#   2  refused with nothing changed
+#   3  a restore step failed; the manifest is kept and names what is left
 from __future__ import annotations
 
 import fcntl
@@ -53,7 +16,7 @@ from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 TMP_SUFFIX = ".link-swap-tmp"
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
@@ -103,8 +66,6 @@ def say(message: str) -> None:
 
 @contextmanager
 def locked() -> Iterator[None]:
-    """Hold the lock, and the legacy home-root lock while one still exists, so
-    a run of the earlier version cannot change the manifest underneath."""
     state_dir().mkdir(mode=0o700, exist_ok=True)
     with Path(state_dir() / ".docker-link-swap.lock").open(
         "a", encoding="utf-8"
@@ -123,9 +84,6 @@ def locked() -> Iterator[None]:
 
 
 def adopt_legacy():
-    """Move a manifest a killed run of the earlier version left in $HOME into
-    the state directory, so its links are still restored. A manifest a live
-    run still holds stays put: that run reads only the old path."""
     old = legacy_manifest_path()
     if old.exists():
         if manifest_path().exists():
@@ -149,7 +107,6 @@ def adopt_legacy():
 
 
 def start_time(pid):
-    """The process's start time from /proc, so a reused pid is not a live holder."""
     try:
         stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
     except OSError:
@@ -190,8 +147,12 @@ def save(state):
     Path(tmp).replace(path)
 
 
+def link_target(link: Path) -> str:
+    # Trailing slash: https://docs.python.org/3/library/pathlib.html#pathlib.PurePath
+    return os.readlink(link)  # noqa: PTH115  # outside-limit: pathlib drops it
+
+
 def find_links(store):
-    """The paths the preflight's find lists, or the store itself when it is a link."""
     if store.is_symlink():
         return [store]
     links = []
@@ -204,8 +165,6 @@ def find_links(store):
 
 
 def tls_dirs(links):
-    """The `tls` directories under the links' targets: the context store's TLS
-    keys, which a copy would bring into ~/.docker."""
     found = []
     for link in links:
         if link.is_dir():
@@ -240,7 +199,7 @@ def restore_links(state):
         try:
             remove(path.with_name(path.name + TMP_SUFFIX))
             if path.is_symlink():
-                current = os.readlink(path)  # noqa: PTH115  # preserve literal symlink spelling and Python 3.8 compat
+                current = link_target(path)
                 if current != target:
                     say(f"left {path}: it is now a link to {current}")
                 continue
@@ -292,7 +251,7 @@ def acquire(me):
         "links": [
             {
                 "path": str(p),
-                "target": os.readlink(p),  # noqa: PTH115  # preserve literal symlink spelling (trailing /) and Python 3.8 compat
+                "target": link_target(p),
                 "dangling": not p.exists(),
             }
             for p in links
@@ -388,7 +347,7 @@ def run(command):
                 try:
                     try:
                         children.append(
-                            subprocess.Popen(  # noqa: S603  # trusted sys.executable gate helper
+                            subprocess.Popen(  # noqa: S603  # false-positive: running the command its own caller gives is what this wrapper is for
                                 [
                                     sys.executable,
                                     "-I",

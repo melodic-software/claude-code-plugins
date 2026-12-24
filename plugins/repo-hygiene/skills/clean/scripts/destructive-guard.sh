@@ -65,6 +65,11 @@ is_destructive() {
   grep -qE "git[[:space:]]+${gopt}reset[[:space:]]+--hard|git[[:space:]]+${gopt}checkout[[:space:]]+--[[:space:]]|git[[:space:]]+${gopt}stash[[:space:]]+(drop|clear)([[:space:]]|$)|Remove-Item[[:space:]].*-Recurse" <<<"$cmd"
 }
 
+base_name_to() {
+  local _bn="${2##*/}"
+  printf -v "$1" '%s' "${_bn##*\\}"
+}
+
 argv_destructive() {
   local -a w=("$@")
   local n=${#w[@]} i j sub word base script=0 apply=0
@@ -72,8 +77,7 @@ argv_destructive() {
   local recursive force dry del
   for ((i = 0; i < n; i++)); do
     word="${w[i]}"
-    base="${word##*/}"
-    base="${base##*\\}"
+    base_name_to base "$word"
     [[ "$word" == "--apply" ]] && apply=1
     [[ "$base" =~ ^(${CLEAN_SCRIPT_NAMES})\.sh$ ]] && script=1
     case "$base" in
@@ -148,23 +152,22 @@ guard_parse() {
     return 0
   fi
   GUARD_DEPTH=$((GUARD_DEPTH + 1))
-  local -a _gp_prev=() _gp_prev_hs=() _gp_prev_hd=() _gp_hd_feed=() _gp_subs=() _gp_bodies=()
-  local _gp_hd_seen=0 _gp_s _gp_e _gp_start _gp_end
+  local -a _gp_prev=() _gp_prev_hs=() _gp_feeds=() _gp_subs=() _gp_bodies=()
+  local _gp_prev_hd=0 _gp_hd_feed=0 _gp_s _gp_e _gp_start _gp_end
   hook::bash_parse_segments "$1" argv_segment
+  local _gp_text=$1
+  [[ -n "$HOOK_BPS_ZSH_AS" && "$1" == "$HOOK_BPS_ZSH_FOR" ]] && _gp_text=$HOOK_BPS_ZSH_AS
   _gp_bodies=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"})
-  if ((${#_gp_hd_feed[@]})); then
-    _gp_hd_feed=("${!_gp_bodies[@]}")
-  fi
-  for _gp_s in ${_gp_hd_feed[@]+"${_gp_hd_feed[@]}"}; do
-    _gp_e="${_gp_bodies[_gp_s]-}"
+  ((_gp_hd_feed)) && _gp_feeds=(${_gp_bodies[@]+"${_gp_bodies[@]}"})
+  for _gp_e in ${_gp_feeds[@]+"${_gp_feeds[@]}"}; do
     [[ -n "$_gp_e" ]] || continue
     _gp_start="${_gp_e%% *}"
     _gp_e="${_gp_e#* }"
     _gp_end="${_gp_e%% *}"
-    hook::_c_locale byte_slice_to _gp_e "$1" "$_gp_start" $((_gp_end - _gp_start))
+    hook::_c_locale byte_slice_to _gp_e "$_gp_text" "$_gp_start" $((_gp_end - _gp_start))
     guard_parse "$_gp_e"
   done
-  substitutions_to _gp_subs "$1" ${_gp_bodies[@]+"${_gp_bodies[@]}"}
+  substitutions_to _gp_subs "$_gp_text" ${_gp_bodies[@]+"${_gp_bodies[@]}"}
   for _gp_s in ${_gp_subs[@]+"${_gp_subs[@]}"}; do
     guard_parse "$_gp_s"
   done
@@ -172,7 +175,6 @@ guard_parse() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached through hook::_c_locale
 byte_slice_to() {
   if (($# > 3)); then
     printf -v "$1" '%s' "${2:$3:$4}"
@@ -181,7 +183,6 @@ byte_slice_to() {
   fi
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
 substitutions_to() {
   local -n _st_out="$1"
   local cmd="$2"
@@ -214,7 +215,7 @@ substitutions_to() {
     fi
     c="${chars[i]}"
     case "$c" in
-      '\')
+      \\)
         i=$((i + 2))
         continue
         ;;
@@ -236,7 +237,7 @@ substitutions_to() {
         elif ((! dq && ! hd)) && [[ "${chars[i + 1]-}" == "'" ]]; then
           i=$((i + 2))
           while ((i < n)) && [[ "${chars[i]}" != "'" ]]; do
-            [[ "${chars[i]}" == '\' ]] && i=$((i + 1))
+            [[ "${chars[i]}" == \\ ]] && i=$((i + 1))
             i=$((i + 1))
           done
         fi
@@ -246,7 +247,7 @@ substitutions_to() {
           s=""
           for ((i++; i < n; i++)); do
             [[ "${chars[i]}" == '`' ]] && break
-            [[ "${chars[i]}" == '\' && "${chars[i + 1]-}" == [\$\`\\\"] ]] && i=$((i + 1))
+            [[ "${chars[i]}" == \\ && "${chars[i + 1]-}" == [\$\`\\\"] ]] && i=$((i + 1))
             s+="${chars[i]}"
           done
           _st_out+=("$s")
@@ -282,7 +283,6 @@ subst_end_to() {
   _se_out=$close
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
 paren_close_to() {
   local -n _pc_out="$1"
   local k="$2" depth=1 hb=0
@@ -298,7 +298,7 @@ paren_close_to() {
           while ((k + 1 < n)) && [[ "${chars[k + 1]}" != $'\n' ]]; do k=$((k + 1)); done
         fi
         ;;
-      '\') k=$((k + 1)) ;;
+      \\) k=$((k + 1)) ;;
       "'")
         k=$((k + 1))
         while ((k < n)) && [[ "${chars[k]}" != "'" ]]; do k=$((k + 1)); done
@@ -306,7 +306,7 @@ paren_close_to() {
       '"')
         k=$((k + 1))
         while ((k < n)) && [[ "${chars[k]}" != '"' ]]; do
-          [[ "${chars[k]}" == '\' ]] && k=$((k + 1))
+          [[ "${chars[k]}" == \\ ]] && k=$((k + 1))
           k=$((k + 1))
         done
         ;;
@@ -368,8 +368,7 @@ ssh_command_to() {
 
 shell_name_to() {
   local -n _sn_out="$1"
-  _sn_out="${2##*/}"
-  _sn_out="${_sn_out##*\\}"
+  base_name_to _sn_out "$2"
   _sn_out="${_sn_out,,}"
   _sn_out="${_sn_out%.exe}"
 }
@@ -399,28 +398,24 @@ stdin_script_reader() {
   esac
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 argv_segment() {
   ((ARGV_HIT)) && return 0
   local -a w=("$@") prev=(${_gp_prev[@]+"${_gp_prev[@]}"})
-  local -a prev_hs=(${_gp_prev_hs[@]+"${_gp_prev_hs[@]}"}) prev_hd=(${_gp_prev_hd[@]+"${_gp_prev_hd[@]}"})
+  local -a prev_hs=(${_gp_prev_hs[@]+"${_gp_prev_hs[@]}"})
   local -a ops=(${HOOK_SEG_REDIR_OP[@]+"${HOOK_SEG_REDIR_OP[@]}"})
   local -a targets=(${HOOK_SEG_REDIR_TARGET[@]+"${HOOK_SEG_REDIR_TARGET[@]}"})
-  local -a hs=() hd=()
-  local n=$# i j name line dec
+  local -a hs=()
+  local n=$# hd=0 prev_hd=$_gp_prev_hd i j name line dec
   for ((j = 0; j < ${#ops[@]}; j++)); do
     case "${ops[j]}" in
-      '<<' | '<<-')
-        hd+=("$_gp_hd_seen")
-        _gp_hd_seen=$((_gp_hd_seen + 1))
-        ;;
+      '<<' | '<<-') hd=1 ;;
       '<<<') hs+=("${targets[j]}") ;;
       *) ;;
     esac
   done
   _gp_prev=("$@")
   _gp_prev_hs=(${hs[@]+"${hs[@]}"})
-  _gp_prev_hd=(${hd[@]+"${hd[@]}"})
+  _gp_prev_hd=$hd
   if argv_destructive "$@"; then
     ARGV_HIT=1
     return 0
@@ -449,7 +444,7 @@ argv_segment() {
   done
   ((ARGV_HIT)) && return 0
   stdin_script_reader "$@" || return 0
-  _gp_hd_feed+=(${hd[@]+"${hd[@]}"} ${prev_hd[@]+"${prev_hd[@]}"})
+  ((hd || prev_hd)) && _gp_hd_feed=1
   for line in ${hs[@]+"${hs[@]}"} ${prev_hs[@]+"${prev_hs[@]}"}; do
     guard_parse "$line"
   done
@@ -463,7 +458,6 @@ argv_segment() {
 }
 
 SCRIPT_HIT=0
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 script_segment() {
   ((SCRIPT_HIT)) && return 0
   if hook::shell_c_operand "$@"; then
@@ -473,15 +467,11 @@ script_segment() {
   local -a w=("$@")
   local n=${#w[@]} i=0 base
   while ((i < n)) && [[ "${w[i]}" == *=* && "${w[i]}" != -* ]]; do ((i++)); done
-  base="${w[i]:-}"
-  base="${base##*/}"
-  base="${base##*\\}"
+  base_name_to base "${w[i]:-}"
   case "$base" in
     bash | sh)
       for ((i++; i < n; i++)); do [[ "${w[i]}" == -* ]] || break; done
-      base="${w[i]:-}"
-      base="${base##*/}"
-      base="${base##*\\}"
+      base_name_to base "${w[i]:-}"
       ;;
     *) ;;
   esac
@@ -516,7 +506,6 @@ fi
 
 CMD="$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)"
 [[ -n "$CMD" ]] || exit 0
-TOOL="$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)"
 SESSION="$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null)"
 
 refresh_marker() {
@@ -530,21 +519,20 @@ if run_marker_data_dir_ours "${CLAUDE_PLUGIN_DATA:-}" &&
   [[ "$MARKER_STATE" != absent ]] || exit 0
 fi
 
+TOOL="$(printf '%s' "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)"
+
+load_failed() {
+  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/$1 did not load, so the guard cannot read the command." >&2
+  exit 2
+}
 # shellcheck source=hook-shell-words.sh
-source "$SCRIPT_DIR/hook-shell-words.sh" || {
-  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/hook-shell-words.sh did not load, so the guard cannot read the command." >&2
-  exit 2
-}
+source "$SCRIPT_DIR/hook-shell-words.sh" || load_failed hook-shell-words.sh
 # shellcheck source=hook-bash-parse.sh
-source "$SCRIPT_DIR/hook-bash-parse.sh" || {
-  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/hook-bash-parse.sh did not load, so the guard cannot read the command." >&2
-  exit 2
-}
+source "$SCRIPT_DIR/hook-bash-parse.sh" || load_failed hook-bash-parse.sh
 # shellcheck source=hook-git-parse.sh
-source "$SCRIPT_DIR/hook-git-parse.sh" || {
-  echo "BLOCKED by the clean skill's destructive guard: $SCRIPT_DIR/hook-git-parse.sh did not load, so the guard cannot read the command." >&2
-  exit 2
-}
+source "$SCRIPT_DIR/hook-git-parse.sh" || load_failed hook-git-parse.sh
+HOOK_BPS_MEMO=1
+[[ "$TOOL" == Bash ]] && hook::bps_user_shell_runs "$CMD"
 
 if [[ -n "$MARKER_STATE" ]]; then
   if invokes_clean_script "$CMD"; then

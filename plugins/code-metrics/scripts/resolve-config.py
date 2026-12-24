@@ -1,74 +1,4 @@
 #!/usr/bin/env python3
-"""Resolve the plugin's configuration through the config cascade (design T4).
-
-Layers, in resolution order, each optional, merged by per-key override (a
-later layer replaces an earlier layer's value key by key; a key absent from a
-later layer keeps the earlier value; a list is a closed value and is replaced
-whole):
-
-  0. bundled defaults           scripts/config-defaults.json
-  1. userConfig                 the file the config_file option names (--user-file)
-  2. team                       <repo>/docs/conventions/code-metrics.yaml
-  3. personal override          <repo>/docs/conventions/code-metrics.local.yaml
-
---user-file takes the config_file option's value. Empty, or an unsubstituted
-${user_config.config_file}, is unset; a leading ~/ expands against --home; a
-value still not absolute is skipped with a warning; a file that does not exist
-supplies no layer.
-
-The team file earlier releases read from the repository's .claude directory
-is not read; /code-metrics:setup check reports it and apply moves its keys.
-Old ~/.claude/code-metrics.yaml and .claude/code-metrics.local.yaml files are
-not read.
-
-An invalid layer never stops the run. A file outside the YAML subset is named
-and read as absent. A value of the wrong shape (a scalar where a list or a
-mapping belongs, a quoted number for a reference, a control character, an
-exclude glob the matcher cannot compile) is named with its file, key and value
-and dropped: the key resolves from a valid higher layer, else the bundled
-default, never from a lower layer.
-
-The consumer's ecosystem files (`docs/conventions/ecosystems/<language>.yaml`, the
-marketplace-wide ecosystem-commands convention) resolve through that
-convention's three layers (`~/.claude/ecosystems/<language>.yaml`, then the
-repository's `<language>.yaml` and `<language>.local.yaml`) for their `globs` and
-`enabled` keys. A repository file absent from `docs/conventions/ecosystems/`
-is read from the legacy `.claude/ecosystems/`; with both present the first
-wins and a warning names both. Only a language in the resolved
-`languages` mapping reads its ecosystem file: the bundled languages, plus any id a
-layer lists under `languages`. A record whose id no layer lists creates no language.
-
-Usage:
-  resolve-config.py [options] [<user.yaml> [<team.yaml> [<local.yaml>]]]
-
-Positional files stand in for the three layers in that order (the suites use
-them); otherwise the layers are discovered from --home (default $HOME) and
---repo-root (default the git top level, else the working directory).
-
-Options:
-  --defaults <file>        bundled defaults (default: config-defaults.json beside this script)
-  --user-file <f>          the config_file option's value: the userConfig layer's file
-  --ladder <file>          validate `languages.<language>.collectors.<measure>` names against the ladder
-  --format json            the resolved document (default): every key, plus `_layers`
-                           (dotted key -> the layer that supplied it), `_provenance`
-                           (dotted key -> {value, layer}), `_files` (the layer files read),
-                           `_ecosystems` (language -> {globs, enabled, layer}), `_warnings`
-  --format dispatch-args   one dispatcher option per line: `--language-globs <language>=<g1,g2>`
-                           for a language whose ecosystem file declares globs, `--disable-language
-                           <language>` for a language resolved to enabled: false
-  --format ladder-overrides
-                           `language<TAB>measure<TAB>tool` rows from `languages.<language>.collectors`
-  --format excludes        one `scope.exclude` glob per line
-  --format registries      one sanctioned-replication registry path per line:
-                           `scope.registries`, or `duplication.registries` when the
-                           scope-level list is empty (the older key is an alias)
-  --from-json <file>       skip resolution and derive the format from a document this
-                           script printed earlier (the dispatcher's `--config` path)
-
-Exit 0 on success, warnings included; 2 for a usage error, or for a
-`--from-json` document whose line-oriented field would break its line.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -77,18 +7,15 @@ import importlib.util
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
-
-MIN_PYTHON = (3, 9)
+from typing import Any, cast
 
 
 class ConfigTypeError(ValueError):
-    """A resolved value has a type the plugin cannot compare (a quoted number)."""
+    pass
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -107,6 +34,7 @@ def _module(name: str) -> Any:
 
 yaml_subset = _module("yaml_subset")
 pathglob = _module("pathglob")
+python_floor = _module("python_floor")
 
 CONTROL = re.compile(r"[\n\r\t]")
 LANGUAGE_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -200,10 +128,11 @@ def _invalid(
     return None
 
 
-def _drop(node: dict[str, Any], parts: list[str]) -> None:
-    for part in parts[:-1]:
-        node = node[part]
-    del node[parts[-1]]
+def _drop(node: dict[str, Any], key: str) -> None:
+    node.pop(key, None)
+    for name, child in node.items():
+        if isinstance(child, dict) and key.startswith(f"{name}."):
+            _drop(child, key[len(name) + 1 :])
 
 
 def _reset(
@@ -253,10 +182,10 @@ def _walk(node: Any, prefix: str, out: dict[str, Any]) -> None:
 
 
 def repo_root() -> str:
-    git_exe = shutil.which("git")
+    git_exe = python_floor.find_git()
     if git_exe:
         try:
-            out = subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+            out = subprocess.run(  # noqa: S603  # false-positive: no shell, the arguments are fixed and find_git names the program
                 [git_exe, "rev-parse", "--show-toplevel"],
                 capture_output=True,
                 text=True,
@@ -269,13 +198,83 @@ def repo_root() -> str:
     return str(Path.cwd()).replace("\\", "/")
 
 
+def org_record_paths(rows: str) -> dict[str, str]:
+    fields = (row.split("\t") for row in rows.splitlines())
+    return {language: path for language, path, _ in fields}
+
+
+AUTOMATION_ECO_MARKER = "/automation.json#conventions.ecosystems."
+
+
+def _as_str_dict(value: object) -> dict[str, Any] | None:
+    if not isinstance(value, dict):
+        return None
+    mapping = cast(dict[object, object], value)
+    return {key: item for key, item in mapping.items() if isinstance(key, str)}
+
+
+def _read_automation_ecosystems(
+    root: str, warnings: list[str] | None = None
+) -> dict[str, Any]:
+    auto_path = Path(root) / "automation.json"
+    if not auto_path.is_file():
+        return {}
+    try:
+        parsed: object = json.loads(auto_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        message = f"{root}/automation.json: not read ({error}); its conventions.ecosystems records are ignored"
+        if warnings is not None and message not in warnings:
+            warnings.append(message)
+        return {}
+    top = _as_str_dict(parsed)
+    if top is None:
+        return {}
+    conventions = _as_str_dict(top.get("conventions"))
+    if conventions is None:
+        return {}
+    ecosystems = _as_str_dict(conventions.get("ecosystems"))
+    return ecosystems if ecosystems is not None else {}
+
+
+def _load_automation_ecosystem(path: str, warnings: list[str]) -> dict[str, Any] | None:
+    root, _, language = path.partition(AUTOMATION_ECO_MARKER)
+    ecosystems = _read_automation_ecosystems(root)
+    record: object = ecosystems.get(language)
+    if record is None:
+        return None
+    parsed = _as_str_dict(record)
+    if parsed is None:
+        warnings.append(f"{path}: expected a mapping; layer ignored")
+        return None
+    return parsed
+
+
 def ecosystem_layer_paths(
-    home: str, root: str, language: str, warnings: list[str]
+    home: str,
+    root: str,
+    language: str,
+    org_records: dict[str, str],
+    warnings: list[str],
 ) -> list[tuple[str, str]]:
-    """A language record's layers: the convention home, else the legacy .claude/ecosystems."""
     paths = [
-        ("user-global", str(Path(home) / ".claude" / "ecosystems" / f"{language}.yaml"))
+        (
+            "user-global",
+            str(Path(home) / ".claude" / "ecosystems" / f"{language}.yaml"),
+        ),
     ]
+    if language in org_records:
+        paths.append(("org", org_records[language]))
+    auto_ecos = _read_automation_ecosystems(root, warnings)
+    if language in auto_ecos:
+        paths.append(("team", f"{root}{AUTOMATION_ECO_MARKER}{language}"))
+        local_new = f"{root}/docs/conventions/ecosystems/{language}.local.yaml"
+        local_old = f"{root}/.claude/ecosystems/{language}.local.yaml"
+        if Path(local_new).is_file() and Path(local_old).is_file():
+            warnings.append(
+                f"{local_new} and {local_old} both exist; using {local_new}"
+            )
+        paths.append(("local", local_new if Path(local_new).is_file() else local_old))
+        return paths
     for layer, name in (
         ("team", f"{language}.yaml"),
         ("local", f"{language}.local.yaml"),
@@ -292,7 +291,6 @@ USER_OPTION = "config_file"
 
 
 def user_file(raw: str | None, home: str, warnings: list[str]) -> str | None:
-    """The userConfig layer's path from the option's value, or None when unset."""
     value = (raw or "").strip()
     if not value or value.startswith("${user_config."):
         return None
@@ -307,21 +305,25 @@ def user_file(raw: str | None, home: str, warnings: list[str]) -> str | None:
     return value
 
 
+def _surface_file(root: str, filename: str) -> str:
+    config_path = Path(root) / "config" / filename
+    if config_path.is_file():
+        return str(config_path)
+    return str(Path(root) / "docs" / "conventions" / filename)
+
+
 def surface_layer_paths(
     home: str,
     root: str,
-    warnings: list[str] | None = None,
-    user_option: str | None = None,
+    warnings: list[str],
+    user_option: str | None,
 ) -> list[tuple[str, str]]:
-    """The plugin's canonical file layers: userConfig option, team YAML, personal override."""
-    warnings = [] if warnings is None else warnings
-    conventions = Path(root) / "docs" / "conventions"
     user = user_file(user_option, home, warnings)
     layers: list[tuple[str, str]] = []
     if user is not None:
         layers.append(("userConfig", user))
-    layers.append(("team", str(conventions / f"{SURFACE}.yaml")))
-    layers.append(("local", str(conventions / f"{SURFACE}.local.yaml")))
+    layers.append(("team", _surface_file(root, f"{SURFACE}.yaml")))
+    layers.append(("local", _surface_file(root, f"{SURFACE}.local.yaml")))
     return layers
 
 
@@ -349,9 +351,8 @@ def _sanitize_override(
             f"{path}: {key} = {value!r}: {reason}; this layer's value is "
             "dropped and the key resolves from a higher layer or the bundled default"
         )
-        parts = key.split(".")
-        _drop(cleaned, parts)
-        dropped.append(parts)
+        _drop(cleaned, key)
+        dropped.append(key.split("."))
     return cleaned, dropped
 
 
@@ -408,9 +409,12 @@ def _resolve_ecosystems(
         eco: dict[str, Any] = {}
         eco_layers: dict[str, str] = {}
         for layer, path in ecosystem_paths(language):
-            if not Path(path).is_file():
-                continue
-            override = _load_layer(path, warnings)
+            if AUTOMATION_ECO_MARKER in path:
+                override = _load_automation_ecosystem(path, warnings)
+            else:
+                if not Path(path).is_file():
+                    continue
+                override = _load_layer(path, warnings)
             if override is None:
                 continue
             eco = merge(eco, override, layer, "", eco_layers)
@@ -476,17 +480,6 @@ def resolve(
 
 
 def _field(config: dict[str, Any], key: str, value: Any, tabs: bool = False) -> str:
-    """One field of a line-oriented output format.
-
-    `dispatch-args`, `ladder-overrides` and `excludes` are read a line at a
-    time (the dispatcher uses `mapfile`, then dispatches on the first word),
-    and the ladder rows are tab separated. The YAML subset's double-quoted
-    scalars support a real `\\n` escape, so without this a layer could write
-    `base: "auto\\n--disable-language python"` and have one scalar key arrive as
-    two directives, the second of them silently narrowing what gets measured.
-    A field that would break out of its line, or out of its column, is refused
-    by key instead of obeyed.
-    """
     text = str(value)
     bad = [
         name
@@ -520,7 +513,7 @@ def dispatch_args(config: dict[str, Any]) -> list[str]:
     for language in sorted(set(languages) | set(ecosystems)):
         eco = ecosystems.get(language) or {}
         plugin_enabled = (languages.get(language) or {}).get("enabled", True)
-        enabled = eco.get("enabled", True) if eco else True
+        enabled = eco.get("enabled", True)
         name = _field(config, "languages.<language>", language)
         if plugin_enabled is False or enabled is False:
             lines.append(f"--disable-language {name}")
@@ -553,39 +546,32 @@ def ladder_overrides(config: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _require_list(config: dict[str, Any], key: str, value: Any, noun: str) -> None:
+    if value is None or isinstance(value, list):
+        return
+    layer = (config.get("_layers") or {}).get(key, "bundled default")
+    raise ConfigTypeError(
+        f"{key} (layer {layer}) must be a list of {noun} or null, "
+        f"got {type(value).__name__} {value!r}"
+    )
+
+
 def excludes(config: dict[str, Any]) -> list[str]:
     patterns = (config.get("scope") or {}).get("exclude")
-    if patterns is None:
-        patterns = []
-    if not isinstance(patterns, list):
-        layer = (config.get("_layers") or {}).get("scope.exclude", "bundled default")
-        raise ConfigTypeError(
-            f"scope.exclude (layer {layer}) must be a list of globs or null, "
-            f"got {type(patterns).__name__} {patterns!r}"
-        )
-    return [_field(config, "scope.exclude", p) for p in patterns if str(p).strip()]
+    _require_list(config, "scope.exclude", patterns, "globs")
+    return [
+        _field(config, "scope.exclude", p) for p in patterns or [] if str(p).strip()
+    ]
 
 
 def registries(config: dict[str, Any]) -> list[str]:
-    """The sanctioned-replication registries every audit applies.
-
-    `scope.registries` is the key; `duplication.registries` is its older name
-    and still resolves when the scope-level list is empty, so a team file
-    written before the key moved keeps working unchanged. Both are closed
-    lists; a scalar is refused for the reason `excludes` refuses one.
-    """
     scope_list = (config.get("scope") or {}).get("registries")
     dup_list = (config.get("duplication") or {}).get("registries")
     for key, value in (
         ("scope.registries", scope_list),
         ("duplication.registries", dup_list),
     ):
-        if value is not None and not isinstance(value, list):
-            layer = (config.get("_layers") or {}).get(key, "bundled default")
-            raise ConfigTypeError(
-                f"{key} (layer {layer}) must be a list of registry paths or null, "
-                f"got {type(value).__name__} {value!r}"
-            )
+        _require_list(config, key, value, "registry paths")
     chosen, key = (scope_list, "scope.registries")
     if not chosen:
         chosen, key = (dup_list or [], "duplication.registries")
@@ -593,12 +579,6 @@ def registries(config: dict[str, Any]) -> list[str]:
 
 
 def emit_or_fail(config: dict[str, Any], fmt: str) -> int:
-    """Write one format, turning a refused field into exit 2 with its message.
-
-    The `--from-json` path never runs `resolve()`, so a field guard that only
-    fired there would be skipped by exactly the caller the dispatcher uses.
-    Both entry points come through here instead.
-    """
     try:
         emit(config, fmt)
     except ConfigTypeError as exc:
@@ -624,15 +604,58 @@ def emit(config: dict[str, Any], fmt: str) -> None:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(prog="resolve-config.py", add_help=True)
-    parser.add_argument("layers", nargs="*")
-    parser.add_argument("--defaults", default=str(SCRIPT_DIR / "config-defaults.json"))
-    parser.add_argument("--ladder")
-    parser.add_argument("--home", default=os.environ.get("HOME") or str(Path.home()))
-    parser.add_argument("--repo-root")
-    parser.add_argument("--user-file")
-    parser.add_argument("--from-json")
-    parser.add_argument("--format", choices=("json", *LINE_FORMATS), default="json")
+    parser = argparse.ArgumentParser(
+        prog="resolve-config.py",
+        description="Resolve the plugin's configuration; reference/config.md describes the layers.",
+        epilog="Exit 0 on success, warnings included; 2 for a usage error, or for a --from-json "
+        "document whose line-oriented field would break its line.",
+    )
+    parser.add_argument(
+        "layers",
+        nargs="*",
+        help="user, team and local YAML files, in that order, in place of the discovered ones",
+    )
+    parser.add_argument(
+        "--defaults",
+        default=str(SCRIPT_DIR / "config-defaults.json"),
+        help="bundled defaults (default: config-defaults.json beside this script)",
+    )
+    parser.add_argument(
+        "--ladder",
+        help="validate languages.<language>.collectors.<measure> names against this ladder",
+    )
+    parser.add_argument(
+        "--home",
+        default=os.environ.get("HOME") or str(Path.home()),
+        help="folder of the user's own files (default: $HOME)",
+    )
+    parser.add_argument(
+        "--repo-root",
+        help="default: the git top level, else the working directory",
+    )
+    parser.add_argument(
+        "--user-file",
+        help="the config_file option's value: the userConfig layer's file; empty is unset",
+    )
+    parser.add_argument(
+        "--org-records",
+        default="",
+        type=org_record_paths,
+        help="rows that reference/ecosystem-org-record.sh prints; empty: no organization layer",
+    )
+    parser.add_argument(
+        "--from-json",
+        help="skip resolution and derive the format from a document this script printed earlier",
+    )
+    parser.add_argument(
+        "--format",
+        choices=("json", *LINE_FORMATS),
+        default="json",
+        help="json (default): every key, plus _layers, _provenance, _files, _ecosystems and "
+        "_warnings; dispatch-args: one dispatcher option per line; ladder-overrides: "
+        "language<TAB>measure<TAB>tool rows; excludes: one scope.exclude glob per line; "
+        "registries: one sanctioned-replication registry path per line",
+    )
     args = parser.parse_args(argv)
     if args.from_json:
         try:
@@ -663,7 +686,9 @@ def main(argv: list[str]) -> int:
         layer_files = surface_layer_paths(args.home, root, warnings, args.user_file)
 
     def discovered(language: str) -> list[tuple[str, str]]:
-        return ecosystem_layer_paths(args.home, root, language, warnings)
+        return ecosystem_layer_paths(
+            args.home, root, language, args.org_records, warnings
+        )
 
     ecosystem_paths = None if args.layers else discovered
     try:
@@ -679,10 +704,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    if sys.version_info < MIN_PYTHON:
-        print(
-            f"resolve-config.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
-            file=sys.stderr,
-        )
-        sys.exit(2)
+    python_floor.require_python("resolve-config.py")
     sys.exit(main(sys.argv[1:]))

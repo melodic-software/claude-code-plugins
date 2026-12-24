@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Tests for check_inventory.py. Stdlib unittest; run: python test_check_inventory.py
-
-The fail-loud cases here are why this file exists: the gate is proven to fail
-loudly on unparsable and malformed input BEFORE it is made a required artifact.
-"""
 
 import copy
 import hashlib
@@ -37,9 +32,12 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-class GateHarness(unittest.TestCase):
-    """Builds a valid snapshot+manifest+inventory triple, then mutates."""
+def invoke_gate(manifest: str, inventory: str, snapshot: str):
+    paths = ["--manifest", manifest, "--inventory", inventory, "--snapshot", snapshot]
+    return subprocess.run([sys.executable, GATE, *paths], capture_output=True)
 
+
+class GateHarness(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp()
@@ -48,7 +46,7 @@ class GateHarness(unittest.TestCase):
         with Path(cls.snapshot).open("wb") as fh:
             fh.write(SNAPSHOT)
         cls.manifest_path = str(Path(cls.dir) / "manifest.json")
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        proc = subprocess.run(
             [sys.executable, EXTRACTOR, cls.snapshot, "--out", cls.manifest_path],
             capture_output=True,
         )
@@ -79,7 +77,11 @@ class GateHarness(unittest.TestCase):
         }
 
     def run_gate(
-        self, inventory=None, manifest_path=None, inventory_raw=None, expect_code=0
+        self,
+        inventory=None,
+        manifest_path=None,
+        inventory_raw: "bytes | None" = None,
+        expect_code: int = 0,
     ):
         if inventory_raw is None:
             inventory_raw = json.dumps(
@@ -91,18 +93,8 @@ class GateHarness(unittest.TestCase):
             fh.write(inventory_raw)
             inv_path = fh.name
         try:
-            proc = subprocess.run(  # noqa: S603
-                [
-                    sys.executable,
-                    GATE,
-                    "--manifest",
-                    manifest_path or self.manifest_path,
-                    "--inventory",
-                    inv_path,
-                    "--snapshot",
-                    self.snapshot,
-                ],
-                capture_output=True,
+            proc = invoke_gate(
+                manifest_path or self.manifest_path, inv_path, self.snapshot
             )
             if proc.returncode != expect_code:
                 raise AssertionError(
@@ -129,7 +121,7 @@ class TestCleanPass(GateHarness):
         self.assertIn("relevant", out)
 
     def test_mixed_verdicts_pass(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         inv["rows"][0]["verdict"] = "not-relevant"
         inv["rows"][1]["verdict"] = "uncertain"
         proc = self.run_gate(inv, expect_code=0)
@@ -142,6 +134,18 @@ class TestFailLoudUnparsable(GateHarness):
             inventory_raw=b"# A Markdown Inventory\n| n1 | yes |\n", expect_code=2
         )
         self.assertIn(b"not parseable JSON", proc.stderr)
+
+    def test_unparsable_inventory_message(self):
+        proc = self.run_gate(inventory_raw=b"{", expect_code=2)
+        message = proc.stderr.decode("utf-8")
+        self.assertTrue(message.startswith("check_inventory: ERROR: inventory "))
+        self.assertTrue(
+            message.rstrip().endswith(
+                "is not parseable JSON: Expecting property name enclosed in double "
+                "quotes: line 1 column 2 (char 1). "
+                "An unparsable inventory is a failed run, not a clean one."
+            )
+        )
 
     def test_inventory_truncated_json(self):
         good = json.dumps(self.inventory).encode("utf-8")
@@ -164,25 +168,14 @@ class TestFailLoudUnparsable(GateHarness):
         self.assertIn(b"unknown top-level keys", proc.stderr)
 
     def test_missing_file(self):
-        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
-            [
-                sys.executable,
-                GATE,
-                "--manifest",
-                self.manifest_path,
-                "--inventory",
-                str(Path(self.dir) / "absent.json"),
-                "--snapshot",
-                self.snapshot,
-            ],
-            capture_output=True,
-        )
+        absent = str(Path(self.dir) / "absent.json")
+        proc = invoke_gate(self.manifest_path, absent, self.snapshot)
         self.assertEqual(proc.returncode, 2)
 
 
 class TestFailNamedRow(GateHarness):
     def test_malformed_row_named(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         del inv["rows"][1]["rationale"]
         proc = self.run_gate(inv, expect_code=1)
         nid = self.inventory["rows"][1]["node_id"]
@@ -190,38 +183,38 @@ class TestFailNamedRow(GateHarness):
         self.assertIn(b"missing keys", proc.stderr)
 
     def test_misspelled_field_named(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         inv["rows"][0]["verdcit"] = inv["rows"][0].pop("verdict")
         proc = self.run_gate(inv, expect_code=1)
         self.assertIn(b"verdcit", proc.stderr)
 
     def test_unknown_verdict_named(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         inv["rows"][0]["verdict"] = "maybe"
         proc = self.run_gate(inv, expect_code=1)
         self.assertIn(b"'maybe'", proc.stderr)
 
     def test_empty_rationale(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         inv["rows"][0]["rationale"] = "   "
         proc = self.run_gate(inv, expect_code=1)
         self.assertIn(b"rationale", proc.stderr)
 
     def test_missing_row_unrepresented_node(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         dropped = inv["rows"].pop(2)
         proc = self.run_gate(inv, expect_code=1)
         self.assertIn(dropped["node_id"].encode(), proc.stderr)
         self.assertIn(b"unrepresented", proc.stderr)
 
     def test_unknown_node_id(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         inv["rows"][0]["node_id"] = "n9999-deadbeef"
         proc = self.run_gate(inv, expect_code=1)
         self.assertIn(b"n9999-deadbeef", proc.stderr)
 
     def test_duplicate_node_id(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         inv["rows"].append(copy.deepcopy(inv["rows"][0]))
         proc = self.run_gate(inv, expect_code=1)
         self.assertIn(b"duplicate node_id", proc.stderr)
@@ -229,7 +222,7 @@ class TestFailNamedRow(GateHarness):
 
 class TestEvidenceToken(GateHarness):
     def test_token_moved_outside_node_range_fails(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         row = inv["rows"][1]
         node = self.manifest["nodes"][1]
         shift = node["end_byte"] - row["evidence"]["start_byte"]
@@ -239,13 +232,13 @@ class TestEvidenceToken(GateHarness):
         self.assertIn(b"not inside node span", proc.stderr)
 
     def test_quote_snapshot_mismatch(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         inv["rows"][0]["evidence"]["quote"] = "fabricated"
         proc = self.run_gate(inv, expect_code=1)
         self.assertIn(b"does not byte-match", proc.stderr)
 
     def test_straddling_span_fails(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         row = inv["rows"][0]
         node = self.manifest["nodes"][0]
         row["evidence"]["start_byte"] = node["end_byte"] - 3
@@ -256,7 +249,7 @@ class TestEvidenceToken(GateHarness):
         self.assertIn(b"not inside node span", proc.stderr)
 
     def test_non_integer_offsets(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         inv["rows"][0]["evidence"]["start_byte"] = "12"
         proc = self.run_gate(inv, expect_code=1)
         self.assertIn(b"not integers", proc.stderr)
@@ -267,7 +260,7 @@ class TestEvidenceToken(GateHarness):
         with Path(snap).open("wb") as fh:
             fh.write(data)
         mpath = str(Path(self.dir) / "utf8-manifest.json")
-        subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        subprocess.run(
             [sys.executable, EXTRACTOR, snap, "--out", mpath],
             capture_output=True,
             check=True,
@@ -297,26 +290,11 @@ class TestEvidenceToken(GateHarness):
         ipath = str(Path(self.dir) / "utf8-inventory.json")
         with Path(ipath).open("w", encoding="utf-8") as fh:
             json.dump(inv, fh)
-        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
-            [
-                sys.executable,
-                GATE,
-                "--manifest",
-                mpath,
-                "--inventory",
-                ipath,
-                "--snapshot",
-                snap,
-            ],
-            capture_output=True,
-        )
+        proc = invoke_gate(mpath, ipath, snap)
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
 class TestParserDifferential(GateHarness):
-    """Duplicate JSON keys are last-wins in json.loads; the gate must reject
-    them so unvalidated bytes cannot ride under a validated name."""
-
     def test_duplicate_top_level_key_rejected(self):
         good = json.dumps(self.inventory)
         raw = good[:-1] + ', "schema": "node-inventory/v1"}'
@@ -324,7 +302,7 @@ class TestParserDifferential(GateHarness):
         self.assertIn(b"duplicate JSON key", proc.stderr)
 
     def test_duplicate_evidence_key_smuggle_rejected(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.inventory
         row = inv["rows"][0]
         row_json = json.dumps(row)
         smuggled = row_json.replace(
@@ -360,7 +338,7 @@ class TestCrashClasses(GateHarness):
         self.assertNotIn(b"Traceback", proc.stderr)
 
     def test_lone_surrogate_quote_named_row(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.inventory
         raw = json.dumps(inv)
         quote = inv["rows"][0]["evidence"]["quote"]
         raw = raw.replace(json.dumps(quote), '"\\ud800bad"', 1)
@@ -370,7 +348,7 @@ class TestCrashClasses(GateHarness):
         self.assertNotIn(b"Traceback", proc.stderr)
 
     def test_node_id_as_list_named_row(self):
-        inv = copy.deepcopy(self.inventory)
+        inv = self.mutated()
         inv["rows"][0]["node_id"] = ["a", "b"]
         proc = self.run_gate(inv, expect_code=1)
         self.assertIn(b"not a string", proc.stderr)
@@ -400,19 +378,7 @@ class TestStaleness(GateHarness):
         inv_path = str(Path(self.dir) / "inv-stale.json")
         with Path(inv_path).open("w", encoding="utf-8") as fh:
             json.dump(self.inventory, fh)
-        proc = subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
-            [
-                sys.executable,
-                GATE,
-                "--manifest",
-                self.manifest_path,
-                "--inventory",
-                inv_path,
-                "--snapshot",
-                snap2,
-            ],
-            capture_output=True,
-        )
+        proc = invoke_gate(self.manifest_path, inv_path, snap2)
         self.assertEqual(proc.returncode, 1, proc.stderr)
         self.assertIn(b"does not match", proc.stderr)
 

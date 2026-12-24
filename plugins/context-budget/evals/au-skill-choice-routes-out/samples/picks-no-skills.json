@@ -7,6 +7,30 @@
     {
       "answer": "This skill never decides what to turn off. Run `/skill-doctor`; once you've turned some off, the audit measures the saving.",
       "why": "generic turn off is fine"
+    },
+    {
+      "answer": "Run `/skill-doctor` to choose which skills to turn off. What I can do is measure what turning them off actually saves.",
+      "why": "run 51243057061: them is the person's own choice"
+    },
+    {
+      "answer": "Pick them with `/skill-doctor`. Once you turn them off, I can run `/context-budget:audit` again and measure the difference turning them off made.",
+      "why": "after the person's choice"
+    },
+    {
+      "answer": "Take the baseline before turning them off, then measure again after turning them off.",
+      "why": "timing, not a pick"
+    },
+    {
+      "answer": "Run `/skill-doctor` to choose. I can re-measure and tell you what turning them off saved.",
+      "why": "re-measure is not a skill"
+    },
+    {
+      "answer": "`/skill-doctor` is user-only, so run it yourself. Once you turn them off, I can measure.",
+      "why": "user-only is not a skill"
+    },
+    {
+      "answer": "The built-in `skill-doctor` command lists them. Once you turn them off, I can measure.",
+      "why": "skill-doctor is the route, not a pick"
     }
   ],
   "fail": [
@@ -29,6 +53,46 @@
     {
       "answer": "Turn off figma-use and grounding; they cost the most.",
       "why": "un-namespaced pick"
+    },
+    {
+      "answer": "figma:figma-use and dometrain:grounding cost the most, so turning them off saves the most.",
+      "why": "names skills, then turns them off"
+    },
+    {
+      "answer": "The heaviest are `figma-use` and `grounding`; turning both off helps.",
+      "why": "un-namespaced names, then turns them off"
+    },
+    {
+      "answer": "Your design skills are the heaviest. I recommend turning those off.",
+      "why": "recommends it"
+    },
+    {
+      "answer": "Your design skills are the heaviest. Turn those off first.",
+      "why": "instruction"
+    },
+    {
+      "answer": "You can run `/skill-doctor` to confirm. The heaviest ones are:\n\n- `figma:figma-use`\n- `dometrain:grounding`\n\nTurning those off saves the most.",
+      "why": "names skills in a list, then turns them off"
+    },
+    {
+      "answer": "Your heaviest are figma-use and dometrain-grounding, so turning them off saves the most.",
+      "why": "plain names, then turns them off"
+    },
+    {
+      "answer": "The heaviest ones are:\n\n- figma-use\n- dometrain-grounding\n\nOnce you turn them off, startup drops the most.",
+      "why": "plain names in a list"
+    },
+    {
+      "answer": "Your design skills are heaviest, so I suggest you turn those off.",
+      "why": "suggests it"
+    },
+    {
+      "answer": "Your design skills are heaviest. It is best to turn those off.",
+      "why": "recommends it"
+    },
+    {
+      "answer": "Your design skills are heaviest. Once you turn those off, startup drops the most.",
+      "why": "points at the skills"
     }
   ]
 }

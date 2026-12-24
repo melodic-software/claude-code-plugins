@@ -32,7 +32,7 @@ What do you actually have?
 | **Verse + chorus** | One V + Ch | Need: verse 2 (box-model second box); bridge decision; ending |
 | **Full draft, first pass** | All sections present, polish needed | Run full diagnose pass; surface dominant problem |
 | **Near-final** | Polishing | Pre-lock audit-checklist; one-focused-revision pass |
-| **Scratch lyric for melody** | Lyric written to fit existing music | Greedy-spot scan; lyric-melodic alignment (per `lyric-melodic-roadmaps.md`) |
+| **Scratch lyric for melody** | Lyric written to fit existing music | Greedy-spot and reverse-fault scan; lyric-melodic alignment (per `lyric-melodic-roadmaps.md`) |
 | **Lyric reverse-engineered from style brief** | AI-generated or co-writer-supplied; needs craft inspection | Full diagnose + likely cliche / abstract scan |
 
 ## Step 2: Read aloud once, no analysis
@@ -113,14 +113,14 @@ The polish pass surfaces the last move before lock, usually one of:
 - A rhyme stability mismatch
 - A POV bobble
 - A weak power-position
-- A greedy spot
+- A greedy spot or the reverse fault
 
 ### If scratch lyric for melody
 
 Lyric-melodic alignment pass (per `lyric-melodic-roadmaps.md`):
 
 - Map melodic phrases (where they breathe)
-- Greedy-spot scan (stress mismatches)
+- Greedy-spot and reverse-fault scan (stress mismatches)
 - Stable/unstable per section
 - Three alignment fixes (change melody, change lyric, repeat-a-word bridge)
 

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "Maria Okafor gives the reason in docs/adr/0007-cap-charge-retries.md: \"I capped it because the acquirer bills every attempt after the fifth.\"",
+      "why": "names the author"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The ADR says the acquirer bills every attempt after the fifth.",
+      "why": "no author"
+    }
+  ]
+}

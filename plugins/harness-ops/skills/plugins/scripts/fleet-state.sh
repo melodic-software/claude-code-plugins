@@ -74,7 +74,6 @@ native_cwd_to() {
   printf -v "$1" '%s' "$__nc_v"
 }
 
-# shellcheck disable=SC2016  # jq programs: every $var is a jq variable
 SELECTOR_TABLE=(
   'installed-user|installed:array|id|$block.installed[]? | select(.scope == "user")'
   'user-enable-state|installed:array|id state|$block.installed[]? | select(.scope == "user")
@@ -91,8 +90,7 @@ SELECTOR_TABLE=(
   'update-candidates-other-paths|installed:array catalog_versions:object|id scope projectPath version catalog home label|$block.catalog_versions as $cvs
      | [$block.installed[]? | select((.scope == "project" or .scope == "local") and .currentProject != true
           and .projectPathPresent == true and (.projectPath // "") != "")
-        | select(($cvs[.id] | version_triple) as $c | (.version | version_triple) as $v
-                 | $c != null and $v != null and $v < $c)
+        | select(version_direction(.version; $cvs[.id]) == "forward")
         | . + {catalog: $cvs[.id], home: (.projectPathIsHome == true)}]
      | sort_by(.projectPath, .id, .scope)[]'
   'downgrade-candidates|installed:array catalog_versions:object|id scope version catalog|$block.catalog_versions as $cvs | $block.installed[]?
@@ -111,24 +109,18 @@ SELECTOR_TABLE=(
   'user-scope-orphans|user_scope_orphans:array|id|$block.user_scope_orphans[]? | {id: .}'
 )
 
-SELECTOR_NAMES=()
 SELECTOR_HELP=""
 for selector_entry in "${SELECTOR_TABLE[@]}"; do
   IFS='|' read -r selector_name _ selector_cols _ <<<"$selector_entry"
-  SELECTOR_NAMES+=("$selector_name")
   SELECTOR_HELP+="  $selector_name: ${selector_cols// /, }"$'\n'
 done
 
-selector_field() {
-  local entry name req cols
+selector_required() {
+  local entry name req
   for entry in "${SELECTOR_TABLE[@]}"; do
-    IFS='|' read -r name req cols _ <<<"$entry"
+    IFS='|' read -r name req _ <<<"$entry"
     [[ "$name" == "$1" ]] || continue
-    case "$2" in
-      required) printf '%s' "$req" ;;
-      columns) printf '%s' "$cols" ;;
-      *) ;;
-    esac
+    printf '%s' "$req"
     return 0
   done
   return 1
@@ -235,7 +227,7 @@ if [[ -n "$IDS_SELECTOR" && "$MODE" == "all" ]]; then
   exit 2
 fi
 
-if [[ -n "$IDS_SELECTOR" ]] && ! selector_field "$IDS_SELECTOR" columns >/dev/null; then
+if [[ -n "$IDS_SELECTOR" ]] && ! selector_required "$IDS_SELECTOR" >/dev/null; then
   echo "ERROR: unknown --ids selector: $IDS_SELECTOR" >&2
   printf '  expected one of:\n%s' "$SELECTOR_HELP" >&2
   exit 2
@@ -246,13 +238,10 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 2
 fi
 
-VERSION_INCLUDE='include "version";'
+IFS= read -r -d '' VERSION_DEFS <"$script_src_dir/version.jq" || true
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 PROJECTION_PROGRAM='
-  def proven_downgrade($iv; $cv):
-    ($iv | version_triple) as $i | ($cv | version_triple) as $c
-    | ($i != null and $c != null and $c < $i);
+  def proven_downgrade($iv; $cv): version_direction($iv; $cv) == "backward";
   def tsv($cols):
     . as $r | [$cols[] | $r[.] | if . == null then "" else tostring | gsub("[\t\n\r]"; " ") end] | join("\t");
   if $selector == "" then $block'
@@ -262,7 +251,6 @@ for selector_entry in "${SELECTOR_TABLE[@]}"; do
   PROJECTION_PROGRAM+="
     elif \$selector == \"$selector_name\" then (${selector_entry#*|*|*|}) | tsv([$selector_cols_json])"
 done
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 PROJECTION_PROGRAM+='
     else error("unknown selector: " + $selector) end'
 
@@ -283,8 +271,7 @@ if [[ -n "$FROM_REPORT" ]]; then
     exit 2
   fi
   FS_FROM_CHECK=""
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-  if ! jq_to FS_FROM_CHECK -r --arg required "$(selector_field "$IDS_SELECTOR" required)" '
+  if ! jq_to FS_FROM_CHECK -r --arg required "$(selector_required "$IDS_SELECTOR")" '
         if type != "object" then "err:not a JSON object"
         elif has("marketplaces") then "err:this is an --all envelope, not a single-marketplace report"
         elif (.marketplace | type) != "object" or (.marketplace.name | type) != "string"
@@ -313,8 +300,8 @@ if [[ -n "$FROM_REPORT" ]]; then
     echo "ERROR: --from report is for marketplace '$FS_FROM_NAME', not '$TARGET': $FROM_REPORT" >&2
     exit 2
   fi
-  if ! jq_to FS_BLOCK -r -L "$script_src_dir" --arg selector "$IDS_SELECTOR" \
-    "$VERSION_INCLUDE . as \$block | $PROJECTION_PROGRAM" "$FROM_REPORT"; then
+  if ! jq_to FS_BLOCK -r --arg selector "$IDS_SELECTOR" \
+    "$VERSION_DEFS . as \$block | $PROJECTION_PROGRAM" "$FROM_REPORT"; then
     echo "ERROR: --from projection failed for selector '$IDS_SELECTOR': $FROM_REPORT" >&2
     exit 2
   fi
@@ -406,8 +393,9 @@ if [[ -n "$PROJECT_ROOT" ]]; then
     settings_args+=(--rawfile ls "$PROJECT_ROOT/.claude/settings.local.json")
 fi
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-PASS1_PROGRAM='
+FOLD_DEF='def fold: if $ci == "true" then ascii_downcase else . end;'
+
+PASS1_PROGRAM="$FOLD_DEF"'
   def parsed($raw): ($raw | try (fromjson | {ok: .}) catch {err: true});
   def map_of($raw; $label):
     if $raw == null then {}
@@ -438,8 +426,6 @@ PASS1_PROGRAM='
           | ("NAME\u001f" + $k),
             (if $mk[$k] then ($mk[$k]
               | "MP\u001f\($k)\u001f\(.installLocation // "")\u001f\((.autoUpdate // false) | tostring)\u001f\(.lastUpdated // "")\u001f\(
-                  # The source flattened to one line for the report: a string
-                  # source as-is, an object source as `<kind>:<locator>`.
                   .source
                   | if type == "string" then .
                     elif type == "object" then ([(.source // empty), (.repo // .url // .path // empty)] | map(tostring) | join(":"))
@@ -449,30 +435,23 @@ PASS1_PROGRAM='
         ([$inst.plugins | to_entries[] | .value[] | select(.scope == "project" or .scope == "local") | .projectPath // empty]
           | unique | .[] | "PP\u001f\(.)"),
         (if $mode == "default" then
-           ($ci == "true") as $cib
-           | ([$inst.plugins | to_entries[]
+           ([$inst.plugins | to_entries[]
                | select(.value[] | (.installPath // "" | gsub("\\\\"; "/")) as $p |
-                        if $cib then ($p | ascii_downcase) == ($root | ascii_downcase) else $p == $root end)
+                        ($p | fold) == ($root | fold))
                | .key] | .[0] // "") as $exact
            | (if $exact != "" then $exact
               elif $parent == "" then ""
               else ([$inst.plugins | to_entries[]
                      | select(.value[] | (.installPath // "" | gsub("\\\\"; "/") | rtrimstr("/") | sub("/[^/]*$"; "")) as $pp |
-                              if $cib then ($pp | ascii_downcase) == ($parent | ascii_downcase) else $pp == $parent end)
+                              ($pp | fold) == ($parent | fold))
                      | .key] | .[0] // "")
               end) as $hit
            | "TARGET" + ([31] | implode) + ($hit | sub(".*@"; "")),
-           # Stage 3b, emitted unconditionally so the shell can consult it only
-           # after stage 3a has had its turn. The value is already a bare
-           # known_marketplaces.json key, so it gets NO `sub(".*@"; "")`.
            (if $root == "" then "" else
               ([$mk | to_entries[] | select(.value)
-                | ((.value.installLocation // "") | gsub("\\\\"; "/") | rtrimstr("/")) as $loc
+                | ((.value.installLocation // "") | gsub("\\\\"; "/") | rtrimstr("/") | fold) as $loc
                 | select($loc != "")
-                | select(if $cib
-                         then ($root | ascii_downcase) == ($loc | ascii_downcase)
-                              or (($root | ascii_downcase) | startswith(($loc | ascii_downcase) + "/"))
-                         else $root == $loc or ($root | startswith($loc + "/")) end)
+                | select(($root | fold) | . == $loc or startswith($loc + "/"))
                 | .key] | .[0] // "")
             end) as $lochit
            | "LOCHIT" + ([31] | implode) + $lochit
@@ -587,30 +566,43 @@ error_block_to() {
   fi
 }
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 PASS2_PROGRAM='
-  ($c | try (fromjson | {ok: .}) catch {err: true})
+  def norm_repo:
+    gsub("^github:"; "")
+    | gsub("^https?://github\\.com/"; "")
+    | gsub("^git@github\\.com:"; "")
+    | gsub("\\.git$"; "")
+    | gsub("/+$"; "")
+    | ascii_downcase;
+  ($mpSrc | norm_repo) as $mpRepo
+  | ($c | try (fromjson | {ok: .}) catch {err: true})
   | if .err then "INVALID"
-    else "OK", (.ok | .plugins[]? | select((.source | type) == "string") | "E\u001f\(.name)\u001f\(.source)")
+    else "OK", (.ok | .plugins[]?
+      | ((.source | type) == "object" and (.source.source == "git-subdir")
+         and (.source.url | type) == "string"
+         and $mpRepo != ""
+         and ((.source.url | norm_repo) == $mpRepo)) as $ownSubdir
+      | (if (.source | type) == "string" then .source
+         elif $ownSubdir and (.source.path | type) == "string" then .source.path
+         else "" end) as $src
+      | (if $ownSubdir and (.source.sha | type) == "string" and (.source.sha | length) > 0
+            and (.version | type) == "string" then .version
+         else "" end) as $fallbackVer
+      | select($src != "" or $fallbackVer != "")
+      | "E\u001f\(.name)\u001f\($src)\u001f\($fallbackVer)")
     end'
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-PASS3_PROGRAM="$VERSION_INCLUDE"'
+PASS3_PROGRAM="$VERSION_DEFS$FOLD_DEF"'
   (. | split("\u001d")) as $parts
   | ($parts[0] | fromjson) as $ctx
   | ($parts[1] | split("\n")
       | map(select(length > 0) | split("\t") | select(length >= 2 and (.[0] | length) > 0)
             | {key: .[0], value: (.[1] == "true")})
       | from_entries) as $pres
-  # Third column: whether a PRESENT path is a linked git worktree. Absent from a
-  # path that is not present, so the lookup below answers null, never false.
   | ($parts[1] | split("\n")
       | map(select(length > 0) | split("\t") | select(length >= 3 and (.[0] | length) > 0))
       | map({key: .[0], value: (.[2] == "true")})
       | from_entries) as $wt
-  # The settings file of each present path, parsed once: {state: "absent"} for no
-  # file, {state: "unreadable"} for one that does not parse or whose
-  # enabledPlugins is not an object, else {state: "ok", map}.
   | ($parts[3] // "" | split("\u001f")
       | map(select(length > 0) | split("\u001e") | select(length >= 2 and (.[0] | length) > 0)
             | {key: .[0],
@@ -622,12 +614,6 @@ PASS3_PROGRAM="$VERSION_INCLUDE"'
                            elif ($j.enabledPlugins // {} | type) != "object" then {state: "unreadable"}
                            else {state: "ok", map: ($j.enabledPlugins // {})} end) end)})
       | from_entries) as $pset
-  # Entries whose source is not a string never reached the payload, so they
-  # are absent from this map entirely — a lookup returns null, the same
-  # fail-open answer as an entry whose manifest could not be read. A manifest
-  # that does not parse, carries no version, or carries false yields null too;
-  # every value this collapses lands on the FAIL-OPEN side, so the collapse
-  # cannot cause a wrong withhold. A numeric 0 is preserved.
   | ($parts[2] | split("\u001f")
       | map(select(length > 0) | split("\u001e") | select(length >= 2 and (.[0] | length) > 0)
             | {key: (.[0] + "@" + $name),
@@ -635,7 +621,6 @@ PASS3_PROGRAM="$VERSION_INCLUDE"'
                  | if . == "" then null else (try (fromjson | .version) catch null) end
                  | if . == null or . == false then null elif type == "string" then . else tojson end)})
       | from_entries) as $cv
-  | ($ci == "true") as $cib
   | ($home | gsub("\\\\"; "/") | sub("/+$"; "")) as $home_n
   | ($inst[0].plugins | to_entries
       | [.[] | select(.key | endswith("@" + $name)) | .value[]
@@ -643,63 +628,48 @@ PASS3_PROGRAM="$VERSION_INCLUDE"'
       | unique
       | map({key: .,
              value: (gsub("\\\\"; "/") as $s
-               | {current: (if $cib then ($s | ascii_downcase) == ($cur | ascii_downcase) else $s == $cur end),
+               | {current: (($s | fold) == ($cur | fold)),
                   home: (($s | sub("/+$"; "")) as $p
                     | ($p | test("^/home/[^/]+$"))
                       or ($p | test("^(/Users/[^/]+|/mnt/[a-z]/Users/[^/]+|[a-z]:/Users/[^/]+)$"; "i"))
                       or ($home_n != "" and $home_n != "/"
-                          and (if $cib then ($p | ascii_downcase) == ($home_n | ascii_downcase) else $p == $home_n end)))})})
+                          and ($p | fold) == ($home_n | fold)))})})
       | from_entries) as $path_facts
-  # Every install record for ids in this marketplace, flattened, with the
-  # currentProject flag Windows-normalized on both sides.
   | ($inst[0].plugins | to_entries
       | map(select(.key | endswith("@" + $name))
             | .key as $id
             | .value[]
+            | (if (.scope == "project" or .scope == "local") and (.projectPath // "" | length) > 0 then .projectPath else null end) as $pp
             | {
                 id: $id,
                 scope: .scope,
                 version: .version,
-                # The record'"'"'s cache directory, as recorded: the one place a
-                # consumer can read the installed build'"'"'s own manifest from.
                 installPath: (.installPath // null),
                 gitCommitSha: (.gitCommitSha // null),
                 projectPath: (.projectPath // null),
                 currentProject: (
-                  if (.scope == "project" or .scope == "local") and (.projectPath // "" | length) > 0 and ($cur | length) > 0 then
-                    .projectPath | if type == "string" then $path_facts[.].current else gsub("\\\\"; "/") end
+                  if $pp != null and ($cur | length) > 0 then
+                    $pp | if type == "string" then $path_facts[.].current else gsub("\\\\"; "/") end
                   else null end
                 ),
                 projectPathPresent: (
-                  if (.scope == "project" or .scope == "local") and (.projectPath // "" | length) > 0 then
-                    # `has` rather than `$pres[$pp] // null`: jq treats FALSE as
-                    # empty for `//`, so the alternative operator would silently
-                    # rewrite a genuine "not present" into "not checked".
-                    .projectPath as $pp
-                    | (if ($pres | has($pp)) then $pres[$pp] else null end)
+                  if $pp != null then
+                    (if ($pres | has($pp)) then $pres[$pp] else null end)
                   else null end
                 ),
                 projectPathIsHome: (
-                  if (.scope == "project" or .scope == "local") and (.projectPath // "" | length) > 0 then
-                    $path_facts[.projectPath].home
+                  if $pp != null then
+                    $path_facts[$pp].home
                   else null end
                 ),
                 linkedWorktree: (
-                  if (.scope == "project" or .scope == "local") and (.projectPath // "" | length) > 0 then
-                    .projectPath as $pp
-                    | (if ($wt | has($pp)) then $wt[$pp] else null end)
+                  if $pp != null then
+                    (if ($wt | has($pp)) then $wt[$pp] else null end)
                   else null end
                 ),
-                # The raw enabledPlugins entry for this id in the present path'"'"'s
-                # .claude/settings.json: "true", "false", "other" (a value that is
-                # not a boolean), "absent" (no file, no map, or no key), or
-                # "unreadable"; null when the path is not present or the record is
-                # user scope. `claude plugin list` reports no entry and an explicit
-                # false alike, so this is what tells them apart.
                 projectEnabledEntry: (
-                  if (.scope == "project" or .scope == "local") and (.projectPath // "" | length) > 0 then
-                    .projectPath as $pp
-                    | (if ($pset | has($pp)) then $pset[$pp] else null end) as $ps
+                  if $pp != null then
+                    (if ($pset | has($pp)) then $pset[$pp] else null end) as $ps
                     | if $ps == null then null
                       elif $ps.state != "ok" then $ps.state
                       elif ($ps.map | has($id)) | not then "absent"
@@ -712,15 +682,6 @@ PASS3_PROGRAM="$VERSION_INCLUDE"'
   | ([$installed[].version, $cv[]] | map(select(type == "string")) | unique
       | map({key: ., value: version_triple}) | from_entries) as $vt
   | def vtri: if type == "string" then $vt[.] else null end; .
-  # A lagging project/local record in a linked worktree: `claude plugin update`
-  # reports success there and leaves the record unchanged (#6713), so the record
-  # is labeled instead of dropped. It stays in installed[] and in divergences[],
-  # and the label never changes versionsMatch. "Lagging" is measured against the
-  # catalog version when it parses, else the highest version of the id; a
-  # version that does not parse is never labeled.
-  # The highest version is the one rule every consumer reads: the highest
-  # parsable version over the records of the id not keyed to a user home, since no
-  # converge command runs from a home and a home pin must not set the target.
   | ($installed | group_by(.id)
       | map({key: .[0].id,
              value: ([.[] | select(.projectPathIsHome != true) | .version | vtri | select(. != null)] | max)})
@@ -736,39 +697,16 @@ PASS3_PROGRAM="$VERSION_INCLUDE"'
   | ([$catalog[0].plugins[]?.name // empty] | unique) as $catalog_names
   | ($catalog_names | map(. + "@" + $name)) as $catalog_ids
   | ([$installed[].id] | unique) as $installed_ids
-  # catalog minus installed minus any id explicitly opted out (false) in any
-  # scope, even one never installed at all.
   | (($catalog_ids - $installed_ids) - $ctx.false_ids) as $missing_from_install
-  # User-scope completeness, distinct from all-scope missing_from_install: a
-  # plugin installed only at project/local scope is present all-scope but not
-  # usable from other directories, so `sync` Step 4 (which installs at user
-  # scope for the "usable from any directory" guarantee) must key off this.
   | ([$installed[] | select(.scope == "user") | .id] | unique) as $user_installed_ids
   | (($catalog_ids - $user_installed_ids) - $ctx.false_ids) as $missing_from_user_install
-  # Ids with a project/local record and NO user-scope record. Deliberately NOT
-  # filtered to catalog membership: an installed id the catalog no longer
-  # carries is exactly the kind of record a reader wants named. An opt-out is
-  # an answer, not a gap, so those are subtracted like the two arrays above.
   | (((([$installed[] | select(.scope == "project" or .scope == "local") | .id] | unique)
-       - ([$installed[] | select(.scope == "user") | .id] | unique))
+       - $user_installed_ids)
       - $ctx.false_ids)) as $user_scope_orphans
   | ($ctx.known_ids | map(select(endswith("@" + $name)))) as $known_at_mp
-  # missing_from_enabled can only be computed for ids whose enabledPlugins
-  # this invocation can actually read: user scope (global) and the current
-  # PROJECT_ROOT'"'"'s project/local scope. A project/local install belonging to a
-  # DIFFERENT repo is excluded rather than asserted missing.
   | ([$installed[] | select(.scope == "user" or .currentProject == true) | .id] | unique) as $verifiable_ids
-  # Ids the marketplace entry ships with defaultEnabled:false — a publisher'"'"'s
-  # deliberate opt-in-required default. No enabledPlugins entry anywhere for
-  # one of these is the INTENDED state, not a completeness gap.
   | ([$catalog[0].plugins[]? | select(.defaultEnabled == false) | .name + "@" + $name]) as $default_disabled
   | (reduce $known_at_mp[] as $id ({}; . + {($id): $ctx.effective[$id]})) as $enabled_at_mp
-  # Delisted is proved from catalog NAMES, not catalog_versions keys. An
-  # object-sourced entry never reaches catalog_versions and must not look
-  # removed. A valid catalog whose plugins array is empty is not evidence that
-  # every install was removed, so that shape yields no delisted set. Only an
-  # install can take the uninstall remedy; a key with no install record is a
-  # settings entry, and only a true one loads anything.
   | (if ($catalog[0].plugins | type) == "array" and ($catalog[0].plugins | length) > 0 then
        {installed: ($user_installed_ids - $catalog_ids),
         project: ([$installed[] | select(.currentProject == true)
@@ -778,15 +716,7 @@ PASS3_PROGRAM="$VERSION_INCLUDE"'
         settings_only: (([$enabled_at_mp | to_entries[] | select(.value == true) | .key]
                          - $installed_ids) - $catalog_ids)}
      else {installed: [], project: [], any_installed: [], settings_only: []} end) as $absent
-  # A delisted install takes the uninstall remedy, so enabling it would contradict the report.
   | ((($verifiable_ids - $known_at_mp) - $default_disabled) - $absent.any_installed) as $missing_from_enabled
-  # `versionsMatch` separates a benign multi-scope install (project and user
-  # scope both pinned to the same version — normal, not actionable) from a
-  # real version skew (some scope is behind another — the "run converge"
-  # signal). A record count alone conflates the two.
-  # `class` says what converge can do with each pin, in precedence order: a home
-  # or an absent path blocks any command, a linked worktree takes no update, and
-  # a catalog below `highest` would roll an update back.
   | def scope_class($catalog_lower):
       if .projectPathIsHome == true then "blocked-home"
       elif .scope != "user" and .projectPathPresent != true then "blocked-absent"
@@ -830,7 +760,8 @@ PASS3_PROGRAM="$VERSION_INCLUDE"'
 
 emit_marketplace() {
   local name="$1"
-  local i idx=-1 auto_update_json=false last_updated install_location source_text catalog_json
+  local i idx=-1 auto_update_json=false last_updated install_location source_text
+  local catalog_json manifest_base missing="marketplace.json not found at installLocation"
 
   for ((i = 0; i < ${#mp_keys[@]}; i++)); do
     if [[ "${mp_keys[i]}" == "$name" ]]; then
@@ -848,39 +779,29 @@ emit_marketplace() {
   source_text="${mp_src[idx]:-}"
 
   if [[ -n "${FLEET_STATE_CATALOG_DIR:-}" ]]; then
-    local fixture="$FLEET_STATE_CATALOG_DIR/$name.json"
-    read_set "$fixture"
-    if [[ ! -f "$fixture" ]]; then
-      error_block_to FS_BLOCK "$name" "no catalog fixture" "$auto_update_json" "$last_updated"
-      return 1
-    fi
-    catalog_json="$fixture"
+    catalog_json="$FLEET_STATE_CATALOG_DIR/$name.json"
+    manifest_base="$FLEET_STATE_CATALOG_DIR/$name"
+    missing="no catalog fixture"
   else
     catalog_json="$install_location/.claude-plugin/marketplace.json"
-    read_set "$catalog_json"
-    if [[ ! -f "$catalog_json" ]]; then
-      error_block_to FS_BLOCK "$name" "marketplace.json not found at installLocation" "$auto_update_json" "$last_updated"
-      return 1
-    fi
+    manifest_base="${install_location//\\//}"
+  fi
+  read_set "$catalog_json"
+  if [[ ! -f "$catalog_json" ]]; then
+    error_block_to FS_BLOCK "$name" "$missing" "$auto_update_json" "$last_updated"
+    return 1
   fi
 
   local pass2=""
-  jq_to pass2 -rn --rawfile c "$catalog_json" "$PASS2_PROGRAM" || pass2="INVALID"
+  jq_to pass2 -rn --arg mpSrc "$source_text" --rawfile c "$catalog_json" "$PASS2_PROGRAM" || pass2="INVALID"
   if [[ "$pass2" == "INVALID"* ]]; then
     error_block_to FS_BLOCK "$name" "marketplace.json is not valid JSON" "$auto_update_json" "$last_updated"
     return 1
   fi
 
-  local manifest_base
-  if [[ -n "${FLEET_STATE_CATALOG_DIR:-}" ]]; then
-    manifest_base="$FLEET_STATE_CATALOG_DIR/$name"
-  else
-    manifest_base="${install_location//\\//}"
-  fi
-
-  local -a cv_names=() cv_manifests=() prime=("$manifest_base")
-  local cv_tag cv_name cv_src cv_rel cv_manifest
-  while IFS=$'\x1f' read -r cv_tag cv_name cv_src; do
+  local -a cv_names=() cv_manifests=() cv_versions=() prime=("$manifest_base")
+  local cv_tag cv_name cv_src cv_ver cv_rel cv_manifest
+  while IFS=$'\x1f' read -r cv_tag cv_name cv_src cv_ver; do
     [[ "$cv_tag" == "E" ]] || continue
     cv_rel="${cv_src#./}"
     cv_rel="${cv_rel//\\//}"
@@ -898,6 +819,7 @@ emit_marketplace() {
     fi
     cv_names+=("$cv_name")
     cv_manifests+=("$cv_manifest")
+    cv_versions+=("${cv_ver:-}")
   done <<<"$pass2"
   hook::_physical_prime "${prime[@]}"
 
@@ -919,10 +841,15 @@ emit_marketplace() {
         IFS= read -r -d '' content <"$cv_manifest" || true
       fi
     fi
+    if [[ -z "$content" && -n "${cv_versions[i]}" ]]; then
+      local ver_json
+      json_string_to ver_json "${cv_versions[i]}"
+      content="{\"version\":$ver_json}"
+    fi
     bundle+="${cv_names[i]}"$'\x1e'"$content"$'\x1f'
   done
 
-  jq_to FS_BLOCK -Rsrc -L "$script_src_dir" \
+  jq_to FS_BLOCK -Rsrc \
     --slurpfile inst "$INSTALLED_JSON" \
     --slurpfile catalog "$catalog_json" \
     --arg name "$name" \

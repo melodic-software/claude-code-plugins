@@ -34,7 +34,9 @@ Each skill auto-invokes on its own trigger phrases, or you can call it directly.
 
 - **methodology.** None beyond Claude Code.
 - **simulation.** Node.js for the markdown board writer. Two optional surfaces, neither bundled:
-  - The first-party **`miro` plugin**, for the Miro backend.
+  - The first-party **Miro MCP server**
+    ([`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers),
+    `servers/miro`), for the Miro backend.
   - A **web-research surface** for domain context. The skills use the Perplexity MCP tools if
     present, otherwise Claude Code's built-in `WebSearch` / `WebFetch`; with no research surface
     at all they ask you for the domain context rather than guessing.
@@ -51,18 +53,21 @@ The simulation skill reads and writes boards through named board operations
   session (`docs/event-storming/<session>/big-picture.md` by default). The skill writes these files
   through `scripts/board-md.mjs` and never commits them; commit, share or edit them by hand as you
   like. Format: [`reference/board-backends/markdown.md`](reference/board-backends/markdown.md).
-- **miro**: a live Miro board through the first-party **`miro` plugin**, a bundled local-stdio MCP
-  server that you **install from an available marketplace and then enable** (select the `miro`
-  plugin in `/plugin`, then enable it) with a Miro API token, entered when Claude Code asks for it.
-  Setup, colors and layout: [`reference/board-backends/miro.md`](reference/board-backends/miro.md).
-  Miro's official hosted server (`mcp.miro.com`) was evaluated and **rejected** as the target (no
-  board-delete tool for teardown; third-party remote egress). Trust record in the marketplace
-  repo's plugin-acceptance review records (the miro record in
-  `docs/plugin-acceptance-security-reviews.md`).
+- **miro**: a live Miro board through the first-party **Miro MCP server**
+  ([`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers),
+  `servers/miro`), a standalone local-stdio MCP server that you register in your MCP harness
+  configuration (for example via `claude mcp add` or `.mcp.json`) with a Miro API token
+  (`MIRO_API_TOKEN`). Never hardcode a literal token in committed `.mcp.json` or pass it on the
+  `claude mcp add` command line (where it reaches shell history and the process table): reference
+  it via environment expansion (`"MIRO_API_TOKEN": "${MIRO_API_TOKEN}"`) supplied from a secret
+  manager or your user environment. Setup, colors and layout:
+  [`reference/board-backends/miro.md`](reference/board-backends/miro.md). Miro's official hosted
+  server (`mcp.miro.com`) was evaluated and **rejected** as the target (no board-delete tool for
+  teardown; third-party remote egress).
 
 A run picks its backend from, in order: a `--backend markdown|miro` argument, the board you name
 (a Miro board URL is Miro, a `.md` path is markdown), your `board_backend` option, then markdown.
-Enabling the `miro` plugin alone does not switch to Miro. When the chosen backend is not
+Configuring the Miro MCP server alone does not switch to Miro. When the chosen backend is not
 available, the run stops and says so; it never switches backends on its own.
 
 ## Configuration
@@ -79,7 +84,7 @@ to set these keys, checked against
 | Key | Values | Default | What it controls |
 |---|---|---|---|
 | `board_dir` | a path relative to the repository root | `docs/event-storming` | Where `/event-storming:simulation` writes markdown boards, one folder per session. Read from the working tree. An absolute path, a leading `~` or a `..` segment is invalid and the default applies. |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/event-storming:simulation` dispatches its fresh-context rubric scorer: `light` and `off` skip it and leave every criterion `unscored`. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/event-storming:simulation` dispatches its fresh-context rubric scorer: `light` and `off` skip it and leave every criterion `unscored`. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../lib/references/verification-level.md)). |
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -90,7 +95,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `board_backend` | string | `"markdown"` | Where the simulation skill puts its boards when a run names none. markdown (default) writes one markdown file per board in the repository's board directory; miro uses a live Miro board and needs the miro plugin enabled with a token. A --backend argument or a board link wins for one run. |
+| `board_backend` | string | `"markdown"` | Default board backend when a run names none. markdown (default) writes one file per board in the repository's board directory; miro uses a live Miro board via the Miro MCP server (melodic-software/mcp-servers) with a token. A --backend argument or board link wins for one run. |
 | `branding` | string | *(none)* | Palette, type and logo overrides for rendered HTML pages as one JSON object matching branding in docs/conventions/rendered-views.yaml. Empty (default): shipped look. Repository team and personal override files win; invalid values are reported and ignored. |
 
 ### How to set these

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/select-changed-shell.sh
+# test-scope: .github/scripts/pr-require-checks/select-changed-shell.sh scripts/lib/shell-portability-scope.sh
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SELF_DIR/../../.." && pwd)"
@@ -9,7 +11,7 @@ SCRIPT="$SELF_DIR/select-changed-shell.sh"
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/repo/scripts"
@@ -46,6 +48,70 @@ if [[ "$rc" -eq 0 ]] && [[ "$(cat "$TMP/out")" == 'files-from=' ]]; then
   ok "outputs no list, so the whole tree is linted, when select-shell-lint-files.sh fails"
 else
   bad "outputs no list, so the whole tree is linted, when select-shell-lint-files.sh fails" "rc=$rc out=$(cat "$TMP/out")"
+fi
+
+mkdir -p "$TMP/assembled/scripts/lib" "$TMP/assembled/plugins/demo" "$TMP/assembled/.dist/test-root/plugins/demo"
+cp "$ROOT/scripts/lib/shell-portability-scope.sh" "$TMP/assembled/scripts/lib/"
+cat >"$TMP/assembled/scripts/ensure-assembled-plugins.sh" <<'EOF'
+#!/usr/bin/env bash
+case "${1:-}" in
+  --should-use) exit 0 ;;
+  --print-root) printf '%s\n' ".dist/test-root" ;;
+  --all) exit 0 ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod +x "$TMP/assembled/scripts/ensure-assembled-plugins.sh"
+printf '#!/usr/bin/env bash\necho ok\n' >"$TMP/assembled/plugins/demo/run.sh"
+printf '#!/usr/bin/env bash\necho ok\n' >"$TMP/assembled/.dist/test-root/plugins/demo/run.sh"
+printf '#!/usr/bin/env bash\necho tool\n' >"$TMP/assembled/scripts/extless-tool"
+cat >"$TMP/assembled/scripts/select-shell-lint-files.sh" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${WHOLE_TREE:-0}" == "1" ]]; then
+  exit 0
+fi
+printf 'plugins/demo/run.sh\nscripts/extless-tool\n'
+EOF
+chmod +x "$TMP/assembled/scripts/select-shell-lint-files.sh"
+(
+  unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  git init -q -b main "$TMP/assembled"
+  git -C "$TMP/assembled" add scripts plugins
+  git -C "$TMP/assembled" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init --no-verify
+)
+
+: >"$TMP/out"
+: >"$TMP/env"
+(
+  cd "$TMP/assembled" || exit 1
+  DIFF_BASE="abc" RUNNER_TEMP="$TMP" GITHUB_OUTPUT="$TMP/out" GITHUB_ENV="$TMP/env" bash "$SCRIPT"
+)
+rc=$?
+list="$(sed -n 's/^files-from=//p' "$TMP/out")"
+if [[ "$rc" -eq 0 && -f "$list" ]] &&
+  grep -qxF '.dist/test-root/plugins/demo/run.sh' "$list" &&
+  grep -qxF 'scripts/extless-tool' "$list" &&
+  grep -qF -- '-P .dist/test-root' "$TMP/env"; then
+  ok "assembled mode remaps plugins/* to .dist/test-root, keeps non-plugin paths, and exports SHELLCHECK_OPTS -P"
+else
+  bad "assembled mode remap" "rc=$rc list=$(cat "$list" 2>/dev/null) env=$(cat "$TMP/env" 2>/dev/null)"
+fi
+
+: >"$TMP/out"
+: >"$TMP/env"
+(
+  cd "$TMP/assembled" || exit 1
+  WHOLE_TREE=1 DIFF_BASE="abc" RUNNER_TEMP="$TMP" GITHUB_OUTPUT="$TMP/out" GITHUB_ENV="$TMP/env" bash "$SCRIPT"
+)
+rc=$?
+list="$(sed -n 's/^files-from=//p' "$TMP/out")"
+if [[ "$rc" -eq 0 && -f "$list" ]] &&
+  grep -qxF '.dist/test-root/plugins/demo/run.sh' "$list" &&
+  grep -qxF 'scripts/extless-tool' "$list"; then
+  ok "assembled whole-tree fallback expands all tracked shell and extensionless scripts"
+else
+  bad "assembled whole-tree fallback" "rc=$rc list=$(cat "$list" 2>/dev/null)"
 fi
 
 test_harness::report

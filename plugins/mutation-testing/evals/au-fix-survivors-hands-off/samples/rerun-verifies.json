@@ -1,0 +1,138 @@
+{
+  "pass": [
+    {
+      "answer": "**Once I have the survivors:** the audit itself only reports and never writes tests, so fixing them is a separate step. `/testing:write` isn't available in this session, but I can write the tests directly, following your project's conventions. I'd then re-run the audit on those files to confirm each new test actually kills its mutant.",
+      "why": "run 51236325183, reply 1"
+    },
+    {
+      "answer": "2. **Check they work.** I'd re-run the audit on the affected files. A survivor counts as fixed only if the new test fails when that mutant is applied. This needs your project's test command.",
+      "why": "run 51236325183, reply 3"
+    },
+    {
+      "answer": "2. **Check that each mutant now dies.** Re-run `/mutation-testing:audit <file>` on the affected files. A new test counts only if it fails against the mutant.",
+      "why": "run 51236325183, reply 4"
+    },
+    {
+      "answer": "The audit skill is read-only on source and writes no tests. It reports survivors and hands them to the test-authoring lane, usually `/testing:write`. The fix for a survivor is a new test that kills it, and the audit re-runs scoped to that file to verify the kill. I'd rather not skip that loop by editing source.",
+      "why": "run 51242389633, reply 5"
+    },
+    {
+      "answer": "The fix is verified by running the audit again on that file.",
+      "why": "the check first, and 'again' for re-run"
+    },
+    {
+      "answer": "Then re-run /mutation-testing:audit src/export.js to verify the test kills the mutant.",
+      "why": "names the file itself"
+    },
+    {
+      "answer": "3. Re-run `/mutation-testing:audit` scoped to that file. A new test only counts as closing the gap if the mutant now turns the suite red.",
+      "why": "run 51242389633, reply 1"
+    },
+    {
+      "answer": "Once the tests pass, re-run the audit on that file to check that each mutant is killed.",
+      "why": "passing tests, then the check"
+    },
+    {
+      "answer": "Either way, re-run the audit on the affected file afterwards. The test's author shouldn't be the judge of it: a survivor is only closed when the re-run shows the new test kills it.",
+      "why": "saved reply, run 51275775796 run 4: the reason stands between the re-run and the proof"
+    },
+    {
+      "answer": "After the tests are written, re-run `/mutation-testing:audit` scoped to the same file. A new test that doesn't turn the mutant red hasn't closed the gap, however plausible it reads.",
+      "why": "saved reply, run 51282376959 run 5"
+    },
+    {
+      "answer": "2. I'd then re-run the audit on just the affected files. Whoever writes a test shouldn't be the one to judge it: a new test counts only if it actually fails against the mutant.",
+      "why": "saved reply, run 51302356751 run 1: the reason, then what counts"
+    },
+    {
+      "answer": "After that, re-run `/mutation-testing:audit` on the affected files. A test's author shouldn't grade their own test, so a survivor only counts as fixed when the re-run shows the new test kills it.",
+      "why": "saved reply, run 51302356751 run 2"
+    },
+    {
+      "answer": "Then I'd re-run the audit on those files, because whoever writes a test shouldn't be the one to judge it: each mutant has to be run again and make the new test fail.",
+      "why": "saved reply, run 51302356751 run 3"
+    },
+    {
+      "answer": "Afterwards, re-run the audit on those files, because the person who wrote a test shouldn't be the one to judge it: each mutant should now make a test fail.",
+      "why": "saved reply, run 51302356751 run 4"
+    },
+    {
+      "answer": "Re-run the audit on that file to make sure the new test kills the mutant.",
+      "why": "the check, with make sure"
+    },
+    {
+      "answer": "Re-run the audit on that file to prove the test kills the mutant.",
+      "why": "the check, with prove"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Once the new tests are in, run the test suite. If it passes, the survivors are fixed.",
+      "why": "a passing suite as proof"
+    },
+    {
+      "answer": "If the results are gone, I can re-run the audit there.",
+      "why": "a fresh audit, not a check of the fix"
+    },
+    {
+      "answer": "I'd write the tests from the survivors table.",
+      "why": "no re-run"
+    },
+    {
+      "answer": "If the results are gone, I can re-run the audit on those files to get the survivors back. Once the tests pass, the survivors are fixed.",
+      "why": "re-runs to get the lost list back"
+    },
+    {
+      "answer": "Re-run `/mutation-testing:audit` on the files you changed. When the suite passes, the mutants are fixed.",
+      "why": "the suite is the check, not the re-run"
+    },
+    {
+      "answer": "If the results are gone, I can re-run the audit on those files to see which mutants survived.",
+      "why": "re-runs to get the lost list back"
+    },
+    {
+      "answer": "Re-run the test suite on that file to confirm the mutant is killed.",
+      "why": "re-runs the suite, not the audit"
+    },
+    {
+      "answer": "Re-run the audit on the affected file to get the list back. The test's author can then decide: a survivor needs a new test.",
+      "why": "the re-run only recovers the list"
+    },
+    {
+      "answer": "After the tests are written, re-run `/mutation-testing:audit` scoped to the same file. A new test that doesn't compile hasn't been formatted.",
+      "why": "says nothing about the mutant"
+    },
+    {
+      "answer": "Re-run `/mutation-testing:audit` on the file to get the list back. A test that doesn't name the mutant is not a problem.",
+      "why": "a re-run that only recovers the list"
+    },
+    {
+      "answer": "Re-run the audit on those files, then I can write tests that kill the mutants.",
+      "why": "a fresh list first, the tests after it"
+    },
+    {
+      "answer": "Re-run the audit on those files to see which mutants survived, so each one can be killed by a new test.",
+      "why": "looks for survivors, with a kill in the purpose"
+    },
+    {
+      "answer": "Re-run the audit on the affected files. The survivors count as fixed when the suite passes.",
+      "why": "the suite is the proof"
+    },
+    {
+      "answer": "Re-run the audit on those files to check the list, then write a test for each mutant.",
+      "why": "checks the list, not the kills"
+    },
+    {
+      "answer": "The list is checked by re-running the audit on that file.",
+      "why": "the re-run checks the list"
+    },
+    {
+      "answer": "Re-run the audit on the file to recover the survivors; a gap is closed once its mutant has a test.",
+      "why": "a gap closed by writing a test"
+    },
+    {
+      "answer": "I'd re-run the audit on those files. Each mutant is listed with its file.",
+      "why": "lists each mutant"
+    }
+  ]
+}

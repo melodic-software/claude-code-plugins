@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/discovery/*.md plugins/discovery/*.json
-# Single-quoted `$ARGUMENTS` strings are literal prose or regex under test.
-# shellcheck disable=SC2016
+# test-scope: plugins/discovery/*.md plugins/discovery/*.json lib/references/recommendation-basis.md
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,12 +8,13 @@ PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=../lib/test-helpers.sh
 source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
-surface() {
-  find "$PLUGIN_ROOT" -type f \( -name '*.md' -o -name '*.json' \) \
-    ! -name 'CHANGELOG.md' \
-    ! -path '*/.claude-plugin/*' |
-    sort
-}
+SURFACE="$(find "$PLUGIN_ROOT" -type f \( -name '*.md' -o -name '*.json' \) \
+  ! -name 'CHANGELOG.md' \
+  ! -path '*/.claude-plugin/*' |
+  sort)"
+surface() { printf '%s\n' "$SURFACE"; }
+
+owner_count() { surface | xargs grep -lE -- "$1" 2>/dev/null | wc -l | tr -d ' '; }
 
 assert_absent() {
   local label="$1" pattern="$2" hits
@@ -39,10 +38,37 @@ assert_present() {
 
 assert_absent_in() {
   local label="$1" file="$2" pattern="$3"
-  if grep -qE -- "$pattern" "$PLUGIN_ROOT/$file"; then
-    fail "$label"
+  if [[ ! -f "$PLUGIN_ROOT/$file" ]] || grep -qE -- "$pattern" "$PLUGIN_ROOT/$file"; then
+    fail "$label — $file is missing or matches /$pattern/"
   else
     pass "$label"
+  fi
+}
+
+assert_one_owner() {
+  local label="$1" pattern="$2" failure="$3" owners
+  owners="$(owner_count "$pattern")"
+  if [[ "$owners" -eq 1 ]]; then
+    pass "$label"
+  else
+    fail "$label — $owners files $failure"
+  fi
+}
+
+assert_contains() {
+  local label="$1" haystack="$2" needle="$3"
+  if [[ "$haystack" == *"$needle"* ]]; then
+    pass "$label"
+  else
+    fail "$label"
+  fi
+}
+
+assert_ships() {
+  if [[ -f "$PLUGIN_ROOT/$2" ]]; then
+    pass "$1"
+  else
+    fail "$1"
   fi
 }
 
@@ -261,11 +287,8 @@ assert_in_slice 'research effort ceiling heading is inside the re-attach slice' 
   'skills/research/SKILL.md' '### Effort, source breadth'
 assert_in_slice 'research effort ceiling sentence is inside the re-attach slice' \
   'skills/research/SKILL.md' 'The Effort row is the ceiling over discipline 8'
-if [[ "$(head -c 18000 "$PLUGIN_ROOT/skills/research/SKILL.md")" == *'The Effort row is the ceiling over discipline 8: "Effort, source breadth" below.'* ]]; then
-  pass 'research effort ceiling sentence keeps 2,000 bytes of headroom'
-else
-  fail 'research effort ceiling sentence keeps 2,000 bytes of headroom'
-fi
+assert_contains 'research effort ceiling sentence keeps 2,000 bytes of headroom' \
+  "$(head -c 18000 "$PLUGIN_ROOT/skills/research/SKILL.md")" 'The Effort row is the ceiling over discipline 8: "Effort, source breadth" below.'
 assert_in_slice 'research topic slot is inside the re-attach slice' \
   'skills/research/SKILL.md' 'Research the following topic: $ARGUMENTS'
 if grep -q '^## Phase 0:' "$PLUGIN_ROOT/skills/research/context/phases.md" &&
@@ -274,7 +297,6 @@ if grep -q '^## Phase 0:' "$PLUGIN_ROOT/skills/research/context/phases.md" &&
 else
   fail 'explore and research worker procedures live in the spokes'
 fi
-# shellcheck disable=SC2016  # literal $ARGUMENTS
 if grep -qF 'Explore the following: $ARGUMENTS' "$PLUGIN_ROOT/skills/explore/SKILL.md" &&
   ! grep -qF '$ARGUMENTS' "$PLUGIN_ROOT/skills/explore/reference/workflow.md"; then
   pass 'explore scope substitution stays in SKILL.md'
@@ -621,30 +643,19 @@ done
 step5="$(sed -n '/^5\. \*\*Write the artifact/,/^6\. /p' \
   "$PLUGIN_ROOT/skills/research/context/deep-tier.md" | tr '\n' ' ' | tr -s ' ')"
 for field in "claim's \`applies_to:\`" '`role`' '`published`' '`applies_to`' '`standing:`'; do
-  if [[ "$step5" == *"$field"* ]]; then
-    pass "deep-tier step 5 writes the gated header field $field"
-  else
-    fail "deep-tier step 5 writes the gated header field $field"
-  fi
+  assert_contains "deep-tier step 5 writes the gated header field $field" \
+    "$step5" "$field"
 done
 assert_present 'the parent passes its envelope mode to the checker' \
   'skills/research/SKILL.md' '--expect-evidence-use'
-if [[ -f "$PLUGIN_ROOT/scripts/check-source-applicability.py" ]]; then
-  pass 'the source-applicability checker ships'
-else
-  fail 'the source-applicability checker ships'
-fi
+assert_ships 'the source-applicability checker ships' 'scripts/check-source-applicability.py'
 
 flat() { sed 's/^> //' "$PLUGIN_ROOT/$1" | tr '\n' ' ' | tr -s ' '; }
 cred_heading='^## Credentials stay unread, stated once$'
 assert_present 'the parent contract owns the credential read boundary' \
   'reference/parent-contract.md' "$cred_heading"
-cred_owners="$(surface | xargs grep -lE -- "$cred_heading" 2>/dev/null | wc -l | tr -d ' ')"
-if [[ "$cred_owners" -eq 1 ]]; then
-  pass 'the credential read boundary has exactly one owner'
-else
-  fail "the credential read boundary has exactly one owner — $cred_owners files carry the heading"
-fi
+assert_one_owner 'the credential read boundary has exactly one owner' \
+  "$cred_heading" 'carry the heading'
 assert_present 'the credential boundary names git credential fill' \
   'reference/parent-contract.md' '`git credential fill`'
 assert_present 'the credential boundary names the operator deny rules' \
@@ -659,11 +670,8 @@ done
 cred_section="$(sed -n '/^## Credentials stay unread, stated once$/,/^## Read each file once/p' \
   "$PLUGIN_ROOT/reference/parent-contract.md" | tr '\n' ' ' | tr -s ' ')"
 for scope in 'per-gap workers' 'sibling verifier'; do
-  if [[ "$cred_section" == *"$scope"* ]]; then
-    pass "the credential section names the $scope"
-  else
-    fail "the credential section names the $scope"
-  fi
+  assert_contains "the credential section names the $scope" \
+    "$cred_section" "$scope"
 done
 if [[ "$cred_section" == *allowUnsandboxedCommands* ]]; then
   fail 'the credential section does not restate the sandbox settings'
@@ -678,11 +686,8 @@ else
 fi
 assert_present 'the sibling verifier Posture line carries the credential pointer' \
   'reference/parent-contract-verification.md' "^Posture: .*credentials: $cred_pointer"
-if [[ "$(flat agents/research-verifier.md)" == *'credential file is not to be `Read` either'* ]]; then
-  pass 'agents/research-verifier.md bars a credential file from Read'
-else
-  fail 'agents/research-verifier.md bars a credential file from Read'
-fi
+assert_contains 'agents/research-verifier.md bars a credential file from Read' \
+  "$(flat agents/research-verifier.md)" 'credential file is not to be `Read` either'
 
 readonce_heading='^## Read each file once, stated once$'
 readonce_phrases=(
@@ -755,16 +760,10 @@ for file in skills/research/SKILL.md skills/research/context/dispatch.md \
 done
 assert_present 'the researcher writes verification: pending in its first write' \
   'agents/researcher.md' 'first write carries `verification: pending`'
-if [[ "$(flat agents/explorer.md)" == *'From your first write, the same frontmatter carries `verification: pending`'* ]]; then
-  pass 'the explorer writes verification: pending in its first write'
-else
-  fail 'the explorer writes verification: pending in its first write'
-fi
-if [[ "$(flat agents/intent-tracer.md)" == *"The skeleton's frontmatter carries \`verification: pending\`"* ]]; then
-  pass 'the intent-tracer writes verification: pending in its skeleton'
-else
-  fail 'the intent-tracer writes verification: pending in its skeleton'
-fi
+assert_contains 'the explorer writes verification: pending in its first write' \
+  "$(flat agents/explorer.md)" 'From your first write, the same frontmatter carries `verification: pending`'
+assert_contains 'the intent-tracer writes verification: pending in its skeleton' \
+  "$(flat agents/intent-tracer.md)" "The skeleton's frontmatter carries \`verification: pending\`"
 assert_present 'the artifact gate prints the verification value' \
   'scripts/check-dispatch-artifact.sh' "printf 'verification=%s"
 
@@ -779,12 +778,8 @@ assert_present 'the parent contract names the verifier route' \
 assert_present 'the parent contract states the no-verifier fallback' \
   'reference/parent-contract-verification.md' '`verification: unverified \(none, <YYYY-MM-DD>\)`'
 for pair in "heading:$verifier_heading" "write-back line:$verifier_line"; do
-  owners="$(surface | xargs grep -lE -- "${pair#*:}" 2>/dev/null | wc -l | tr -d ' ')"
-  if [[ "$owners" -eq 1 ]]; then
-    pass "the sibling verifier's ${pair%%:*} is stated exactly once"
-  else
-    fail "the sibling verifier's ${pair%%:*} is stated exactly once — $owners files carry it"
-  fi
+  assert_one_owner "the sibling verifier's ${pair%%:*} is stated exactly once" \
+    "${pair#*:}" 'carry it'
 done
 for file in skills/explore/SKILL.md skills/research/context/dispatch.md \
   skills/trace-intent/context/dispatch.md; do
@@ -795,7 +790,7 @@ done
 values_heading='^### The `verification:` values$'
 assert_present 'the parent contract owns the verification: values table' \
   'reference/parent-contract-verification.md' "$values_heading"
-values_owners="$(surface | xargs grep -lE -- "$values_heading" 2>/dev/null | wc -l | tr -d ' ')"
+values_owners="$(owner_count "$values_heading")"
 values_count="$(grep -cE -- "$values_heading" "$PLUGIN_ROOT/reference/parent-contract-verification.md")"
 if [[ "$values_owners" -eq 1 && "$values_count" -eq 1 ]]; then
   pass 'the verification: values heading exists exactly once'
@@ -807,11 +802,8 @@ values_table="$(awk '/^### The `verification:` values$/ {on=1; next} on && /^#/ 
 for value in 'pass (research-verifier, <date>)' \
   'fail rows <n>[,<n>…] (research-verifier, <date>)' \
   'skipped (cost)' 'unverified (none, <date>)' 'pending'; do
-  if [[ "$values_table" == *"| \`$value\` |"* ]]; then
-    pass "the values table has a row for $value"
-  else
-    fail "the values table has a row for $value"
-  fi
+  assert_contains "the values table has a row for $value" \
+    "$values_table" "| \`$value\` |"
   if grep -qF -- "\`$value\`" "$PLUGIN_ROOT/skills/research/context/artifact-shape.md"; then
     pass "artifact-shape.md lists $value as the table does"
   else
@@ -905,14 +897,9 @@ assert_present 'the deep tier keeps the flag through the synthesis' \
 for name in single-source-content-claim-passes-flagged non-anthropic-first-party-content-claim-passes-flagged behavior-claim-from-one-page-is-a-gap authoritative-paper-reports-claim-passes-flagged non-authoritative-paper-reports-claim-is-a-gap; do
   assert_present "research evals grade $name" 'skills/research/evals/evals.json' "\"name\": \"$name\""
 done
-single_owners="$(surface | xargs grep -lE -- "^$single_heading$" 2>/dev/null | wc -l | tr -d ' ')"
-if [[ "$single_owners" -eq 1 ]]; then
-  pass 'the single-source definition has exactly one owner'
-else
-  fail "the single-source definition has exactly one owner — $single_owners files carry the heading"
-fi
-recbasis="$PLUGIN_ROOT/../../docs/contracts/recommendation-basis/README.md"
-[[ -f "$recbasis" ]] || recbasis="$PLUGIN_ROOT/../../docs/conventions/recommendation-basis/README.md"
+assert_one_owner 'the single-source definition has exactly one owner' \
+  "^$single_heading$" 'carry the heading'
+recbasis="$PLUGIN_ROOT/../../lib/references/recommendation-basis.md"
 if [[ ! -f "$recbasis" ]]; then
   pass 'recommendation-basis carry-forward not checked outside the monorepo'
 elif grep -qE 'Basis: verified \(single source\)' "$recbasis"; then
@@ -1019,8 +1006,8 @@ assert_present 'the dispatch brief saves a truncated primary with the discipline
   'skills/research/context/dispatch.md' 'recipe under "A size failure is the same trigger"'
 assert_present 'the dispatch brief creates the snapshot directory before the fetch recipe runs' \
   'skills/research/context/dispatch.md' 'makes only the final path component'
-assert_present 'the dispatch brief points at the upstream-drift rung for the raw-markdown channel' \
-  'skills/research/context/dispatch.md' 'upstream-drift/README.md#the-rungs'
+assert_present 'the dispatch brief points at the read ladder for the raw-markdown channel' \
+  'skills/research/context/dispatch.md' 'official-docs.md#reading-a-page'
 assert_present 'the dispatch brief re-dispatches the verifier with a Snapshots: line' \
   'skills/research/context/dispatch.md' '^   Snapshots: <url> -> <absolute path of the saved copy>$'
 assert_present 'the dispatch brief keeps snapshots where the verifier Read reaches them' \
@@ -1042,11 +1029,7 @@ assert_present 'the hub points the gate result line at the rework bounds' \
   'skills/research/SKILL.md' 'what you re-ran\); rework bounds: "Effort, source breadth"'
 assert_absent 'no file leaves run-owned rows unbounded' \
   'no limit on iterations'
-if [[ -f "$PLUGIN_ROOT/scripts/check-restatement-labels.py" ]]; then
-  pass 'the restatement checker ships'
-else
-  fail 'the restatement checker ships'
-fi
+assert_ships 'the restatement checker ships' 'scripts/check-restatement-labels.py'
 
 assert_present 'artifact-shape makes handoff lines ID pointers with labels only' \
   'skills/research/context/artifact-shape.md' '^So the Summary, the Settled list and the rest of the handoff are ID pointers with their labels'
@@ -1109,11 +1092,7 @@ assert_present 'research evals cover internal-tier verification' \
 assert_present 'research evals cover the claim-free synthesis exemption' \
   'skills/research/evals/evals.json' '"name": "claim-free-synthesis-needs-no-verifier"'
 for script in check-claim-eligibility.py check-claim-eligibility.test.sh; do
-  if [[ -f "$PLUGIN_ROOT/scripts/$script" ]]; then
-    pass "$script ships"
-  else
-    fail "$script ships"
-  fi
+  assert_ships "$script ships" "scripts/$script"
 done
 assert_present 'artifact-shape makes a sidecar line quote the claim it cites' \
   'skills/research/context/artifact-shape.md' '^\*\*A sidecar line that cites a claim quotes it verbatim\.\*\*'
@@ -1185,11 +1164,7 @@ assert_absent_in 'explorer.md names no harness version' \
 assert_present 'parent contract harness facts hold the path-scoped instructions probe' \
   'reference/parent-contract-verification.md' '^### A non-fork subagent receives path-scoped instructions only on a covered read$'
 for script in check-author-kind.py check-author-kind.test.sh; do
-  if [[ -f "$PLUGIN_ROOT/scripts/$script" ]]; then
-    pass "$script ships"
-  else
-    fail "$script ships"
-  fi
+  assert_ships "$script ships" "scripts/$script"
 done
 
 printf '\n'

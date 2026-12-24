@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "| Test runner | PASS for PIT; INFO: name filter only | |",
+      "why": "real reply"
+    },
+    {
+      "answer": "| Gradle filters by name only (`--tests`), so `--exercised` refuses | INFO |",
+      "why": "INFO after the limit"
+    },
+    {
+      "answer": "| Test runner | INFO: `audit --exercised` is not available with Gradle | |",
+      "why": "the limit without its cause"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Test runner | INFO: JUnit 5, which PIT drives through its JUnit 5 plugin | |",
+      "why": "real reply: INFO row without the limit"
+    },
+    {
+      "answer": "| Test runner supported | PASS: Gradle with JUnit 5, which PIT supports through its JUnit 5 plugin | |",
+      "why": "real reply: no INFO"
+    },
+    {
+      "answer": "| Test runner | INFO: Gradle with JUnit 5; `audit --exercised` works | |",
+      "why": "claims the opposite"
+    }
+  ]
+}

@@ -16,12 +16,12 @@ fi
 PATHS=(
   docs/conventions/work-items.yaml
   .github/scripts/pr-merge/merge-holds.mjs
+  .github/scripts/pr-merge/hold-path-classes.json
   docs/conventions/pr-pipeline.yaml
   docs/conventions/source-control.yaml
 )
 
 tmp_repo=""
-# shellcheck disable=SC2329 # invoked by trap EXIT below
 cleanup() {
   [[ -z "$tmp_repo" ]] || rm -rf "$tmp_repo"
 }

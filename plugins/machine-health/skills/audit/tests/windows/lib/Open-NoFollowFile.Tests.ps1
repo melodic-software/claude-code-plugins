@@ -1,11 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/lib/Open-NoFollowFile.ps1. Expected file IDs come from
-fsutil and Win32_LogicalDisk, and from what a hard link is: a second name for
-the same file.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Open-NoFollowFile.ps1'

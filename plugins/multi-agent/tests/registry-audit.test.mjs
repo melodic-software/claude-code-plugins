@@ -1,28 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { by, data, docsRawPage, loadWorkflow, plugin, requireBashJq, runDocsRaw } from './workflow-harness.mjs'
 
-const here = dirname(fileURLToPath(import.meta.url))
-const plugin = join(here, '..')
-const source = readFileSync(join(plugin, 'workflows', 'registry-audit.js'), 'utf8')
-const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
-const body = source.replace(/^export const meta\b/m, 'const meta')
+const { source, run } = loadWorkflow('registry-audit.js', defaultReply)
 
 for (const banned of ['Date.now(', 'Math.random(', 'new Date()']) {
   test(`script does not call ${banned}`, () => assert.ok(!source.includes(banned)))
 }
 
-const data = (prompt, name) => JSON.parse(prompt.match(new RegExp('<data name="' + name + '">\\n([\\s\\S]*?)\\n</data>'))[1])
-
-const rawPage = (url, text = 'Terminal-Bench 2026-11-15', kind = 'page') =>
-  'docs-raw: url=' + url + ' state=read format=markdown validated=yes sha256=' + 'a'.repeat(64) +
-  ' kind=' + kind + ' bytes=' + Buffer.byteLength(text) +
-  ' body_sha256=' + createHash('sha256').update(text).digest('hex') + '\n' + text
+const rawPage = (url, text = 'Terminal-Bench 2026-11-15', kind = 'page') => docsRawPage(url, text, kind)
 
 const ROWS = [
   {
@@ -77,22 +66,6 @@ function defaultReply(prompt, o) {
   throw new Error('unexpected label ' + label)
 }
 
-async function run(args, { reply } = {}) {
-  const calls = []
-  const logs = []
-  const agent = async (prompt, opts = {}) => {
-    calls.push({ prompt, opts })
-    return (reply || defaultReply)(prompt, opts, defaultReply)
-  }
-  const parallel = async thunks => Promise.all(thunks.map(t => t().catch(() => null)))
-  const pipeline = async () => { throw new Error('not used') }
-  const fn = new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', 'budget', 'workflow', body)
-  const result = await fn(agent, parallel, pipeline, () => {}, m => logs.push(m), args, { total: null }, null)
-  return { result, calls, logs }
-}
-
-const by = (calls, prefix) => calls.filter(c => (c.opts.label || '').startsWith(prefix))
-
 test('missing or invalid rows return missing-rows and dispatch nothing', async () => {
   for (const args of [undefined, {}, { rows: [] }, { rows: [{ id: 'BAD ID', link: 'http://x.example' }] }]) {
     const { result, calls } = await run(args)
@@ -143,13 +116,19 @@ test('untrusted page text is fenced and escaped before reaching registry-judge',
 })
 
 test('tampered fetcher output (byte count or hash mismatch) leaves row unread and skips judge', async () => {
-  const { result, calls } = await run({ rows: [ROWS[0]], asOf: '2026-11-23' }, {
-    reply: (p, o, d) => (o.label.startsWith('fetch:') ? { output: rawPage(data(p, 'url'), 'abc') + 'extra' } : d(p, o)),
-  })
-  assert.equal(by(calls, 'judge:').length, 0)
-  assert.equal(result.rows[0].reachable, false)
-  assert.equal(result.rows[0].partial, true)
-  assert.deepEqual(result.proposedChanges, [])
+  for (const [tamper, reason] of [
+    [page => page + 'extra', 'the body does not match the header byte count'],
+    [page => page.replace(/abc$/, 'xyz'), 'the body does not match the header body_sha256'],
+  ]) {
+    const { result, calls } = await run({ rows: [ROWS[0]], asOf: '2026-11-23' }, {
+      reply: (p, o, d) => (o.label.startsWith('fetch:') ? { output: tamper(rawPage(data(p, 'url'), 'abc')) } : d(p, o)),
+    })
+    assert.equal(result.fetched[0].reason, reason)
+    assert.equal(by(calls, 'judge:').length, 0)
+    assert.equal(result.rows[0].reachable, false)
+    assert.equal(result.rows[0].partial, true)
+    assert.deepEqual(result.proposedChanges, [])
+  }
 })
 
 test('fetch output with no docs-raw header leaves the row partial and proposes no change', async () => {
@@ -325,30 +304,6 @@ test('team rows on off-allowlist hosts are never dispatched to registry-fetcher 
   assert.deepEqual(result.proposedChanges, [], 'team rows never propose edits to shipped reference/benchmarks.json')
   assert.equal(result.diff, null)
 })
-
-const bashJqProbe = spawnSync('bash', ['-c', 'command -v jq >/dev/null && echo ok'], { encoding: 'utf8' })
-const requireBashJq = {
-  skip: bashJqProbe.status === 0 && bashJqProbe.stdout.trim() === 'ok'
-    ? false
-    : 'bash or jq unavailable on this host',
-}
-
-function runDocsRaw(fixtureDir, cacheDir, homeDir, args) {
-  const env = {}
-  for (const [k, v] of Object.entries(process.env)) {
-    if (!k.startsWith('DOCS_CACHE_')) env[k] = v
-  }
-  Object.assign(env, {
-    HOME: homeDir,
-    XDG_CONFIG_HOME: join(homeDir, 'config'),
-    FETCH_DOCS_FIXTURE_DIR: fixtureDir,
-    DOCS_CACHE_DIR: cacheDir,
-    FETCH_DOCS_CLAUDE_BIN: '',
-  })
-  const res = spawnSync('bash', [join(plugin, 'scripts', 'docs-raw.sh'), ...args], { encoding: 'utf8', env })
-  assert.equal(res.status, 0, res.stderr)
-  return res.stdout
-}
 
 test('SLICE_CAP logs kept and cut chars when a fetched body exceeds the cap and stays quiet at or below it', requireBashJq, async () => {
   const tmp = mkdtempSync(join(tmpdir(), 'registry-audit-slice-cap-'))

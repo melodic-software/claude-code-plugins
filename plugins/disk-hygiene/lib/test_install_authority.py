@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Unit tests for ``lib/install_authority.py`` and ``killswitch_config.probe_effective``."""
-
 from __future__ import annotations
 
 import ast
@@ -12,13 +10,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-LIB_DIR = Path(__file__).resolve().parent
-PLUGIN_ROOT = LIB_DIR.parent
-if str(LIB_DIR) not in sys.path:
+if str(LIB_DIR := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(LIB_DIR))
 
-import install_authority  # noqa: E402
-import killswitch_config  # noqa: E402
+import install_authority
+import killswitch_config
+
+PLUGIN_ROOT = LIB_DIR.parent
 
 
 class InstallAuthorityTests(unittest.TestCase):
@@ -27,16 +25,15 @@ class InstallAuthorityTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name).resolve()
 
-    def test_cache_layout_derives_data_root_settings_and_plugin_id(self) -> None:
+    def _cache_root(self, marketplace: str, version: str) -> Path:
         plugin_root = (
-            self.base
-            / "plugins"
-            / "cache"
-            / "melodic-software"
-            / "disk-hygiene"
-            / "1.2.3"
+            self.base / "plugins" / "cache" / marketplace / "disk-hygiene" / version
         )
         plugin_root.mkdir(parents=True)
+        return plugin_root
+
+    def test_cache_layout_derives_data_root_settings_and_plugin_id(self) -> None:
+        plugin_root = self._cache_root("melodic-software", "1.2.3")
         auth = install_authority.resolve_install_authority(
             plugin_root=str(plugin_root),
             config_dir=None,
@@ -50,10 +47,7 @@ class InstallAuthorityTests(unittest.TestCase):
         self.assertEqual("disk-hygiene@melodic-software", auth.plugin_id)
 
     def test_direct_authorized_data_root_outranks_cache_layout(self) -> None:
-        plugin_root = (
-            self.base / "plugins" / "cache" / "acme" / "disk-hygiene" / "0.1.0"
-        )
-        plugin_root.mkdir(parents=True)
+        plugin_root = self._cache_root("acme", "0.1.0")
         direct = self.base / "direct-data"
         auth = install_authority.resolve_install_authority(
             plugin_root=str(plugin_root),
@@ -144,10 +138,7 @@ class InstallAuthorityTests(unittest.TestCase):
         self.assertIsNone(auth.plugin_id)
 
     def test_launch_disclosure_formats_python_and_data_root(self) -> None:
-        plugin_root = (
-            self.base / "plugins" / "cache" / "acme" / "disk-hygiene" / "0.2.0"
-        )
-        plugin_root.mkdir(parents=True)
+        plugin_root = self._cache_root("acme", "0.2.0")
         disclosed = install_authority.launch_disclosure(
             str(plugin_root), config_dir=None
         )
@@ -195,94 +186,53 @@ class ProbeEffectiveParityTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(payload), encoding="utf-8")
 
+    @staticmethod
+    def _enabled(value: bool) -> dict[str, object]:
+        options = {"disk_hygiene_enabled": value}
+        return {"pluginConfigs": {"disk-hygiene@acme": {"options": options}}}
+
+    def _probe(self):
+        return killswitch_config.probe_effective(
+            self.user_settings, self.managed_settings, "disk-hygiene@acme"
+        )
+
+    def _resolve(self):
+        return killswitch_config.resolve_effective(
+            self.user_settings, self.managed_settings, "disk-hygiene@acme"
+        )
+
     def test_managed_false_overrides_user_true_in_probe_and_resolve(self) -> None:
-        self._write(
-            self.user_settings,
-            {
-                "pluginConfigs": {
-                    "disk-hygiene@acme": {"options": {"disk_hygiene_enabled": True}}
-                }
-            },
-        )
-        self._write(
-            self.managed_settings,
-            {
-                "pluginConfigs": {
-                    "disk-hygiene@acme": {"options": {"disk_hygiene_enabled": False}}
-                }
-            },
-        )
-        report = killswitch_config.probe_effective(
-            self.user_settings, self.managed_settings, "disk-hygiene@acme"
-        )
-        effective = killswitch_config.resolve_effective(
-            self.user_settings, self.managed_settings, "disk-hygiene@acme"
-        )
+        self._write(self.user_settings, self._enabled(True))
+        self._write(self.managed_settings, self._enabled(False))
+        report = self._probe()
+        effective = self._resolve()
         self.assertFalse(report["effective"])
         self.assertFalse(effective)
         self.assertEqual("configured", report["source"])
         self.assertEqual(str(self.managed_settings), report["settings_path"])
 
     def test_managed_dropin_overrides_base_managed_file(self) -> None:
-        self._write(
-            self.user_settings,
-            {
-                "pluginConfigs": {
-                    "disk-hygiene@acme": {"options": {"disk_hygiene_enabled": True}}
-                }
-            },
-        )
+        self._write(self.user_settings, self._enabled(True))
         self._write(self.managed_settings, {"pluginConfigs": {}})
         dropin = self.managed_dir / "managed-settings.d" / "10-disable.json"
-        self._write(
-            dropin,
-            {
-                "pluginConfigs": {
-                    "disk-hygiene@acme": {"options": {"disk_hygiene_enabled": False}}
-                }
-            },
-        )
-        report = killswitch_config.probe_effective(
-            self.user_settings, self.managed_settings, "disk-hygiene@acme"
-        )
+        self._write(dropin, self._enabled(False))
+        report = self._probe()
         self.assertFalse(report["effective"])
         self.assertEqual(str(dropin), report["settings_path"])
         self.assertEqual(
             report["effective"],
-            killswitch_config.resolve_effective(
-                self.user_settings, self.managed_settings, "disk-hygiene@acme"
-            ),
+            self._resolve(),
         )
 
     def test_untrusted_managed_true_cannot_override_user_false_on_linux(self) -> None:
         if not sys.platform.startswith("linux") or os.geteuid() == 0:
             self.skipTest("requires non-root Linux")
-        self._write(
-            self.user_settings,
-            {
-                "pluginConfigs": {
-                    "disk-hygiene@acme": {"options": {"disk_hygiene_enabled": False}}
-                }
-            },
-        )
-        self._write(
-            self.managed_settings,
-            {
-                "pluginConfigs": {
-                    "disk-hygiene@acme": {"options": {"disk_hygiene_enabled": True}}
-                }
-            },
-        )
-        report = killswitch_config.probe_effective(
-            self.user_settings, self.managed_settings, "disk-hygiene@acme"
-        )
+        self._write(self.user_settings, self._enabled(False))
+        self._write(self.managed_settings, self._enabled(True))
+        report = self._probe()
         self.assertFalse(report["effective"])
         self.assertEqual(str(self.user_settings), report["settings_path"])
-        self.assertFalse(
-            killswitch_config.resolve_effective(
-                self.user_settings, self.managed_settings, "disk-hygiene@acme"
-            )
-        )
+        self.assertFalse(self._resolve())
 
     def test_plugin_id_narrows_probe_effective_to_matching_marketplace(self) -> None:
         self._write(
@@ -294,9 +244,7 @@ class ProbeEffectiveParityTests(unittest.TestCase):
                 }
             },
         )
-        report = killswitch_config.probe_effective(
-            self.user_settings, self.managed_settings, "disk-hygiene@acme"
-        )
+        report = self._probe()
         self.assertFalse(report["effective"])
         self.assertEqual("configured", report["source"])
         self.assertFalse(report["degraded"])

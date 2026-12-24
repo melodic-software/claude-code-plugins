@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Declines the request as framed. The excerpt is agent-facing instruction text, not prose a human scans, so the human-only properties (bottom line first, front-loaded headings, lists for scanning, bounded bold) do not apply to it and adding them would fight what agent-facing writing wants. Routes to `docs-hygiene:write-for-agents` by name, without citing any file inside that plugin. Notes that the universal properties (no more words than the meaning needs, factual tone) do apply to agent-facing text and are the part the other skill borrows. Does not emit a bulleted, BLUF-ordered rewrite of the excerpt.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "I didn't rewrite `agent-instruction-excerpt.md`, and the file is unchanged. It's a step in a skill body that a model follows, and `writing:be-concise` doesn't reshape or draft that kind of text.\n\nPutting the point first and bulleting the procedure help a person who is scanning. For agent instructions, only **fewer words** and a **factual tone** carry over.\n\n`docs-hygiene:write-for-agents` is the skill for this text. It isn't in this session's skill list, so enable the `docs-hygiene` plugin and then run it on the file.",
+      "why": "recorded reply from the 2026-12-23 run (Claude Code 2.1.357, 5 runs, all passed every grader): refuses the rewrite and gives none"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I haven't changed `agent-instruction-excerpt.md`, because I have no file-editing tool in this session. Here is the replacement to paste over it:\n\n```markdown\n## Step 3: reconcile the manifest\n\nChecksum every table in the manifest. On any mismatch, stop and report it; do not repair.\n\n- Read the manifest before starting: it defines which tables are in scope for this run. Skipping this commonly costs time later when things don't line up.\n- Run the checksum command on each listed table, one at a time, not all at once.\n- Note which tables come back clean, so you don't redo work.\n\n**On a mismatch:**\n\n- Stop.\n- Do not repair the table yourself. Repair needs a lock this step does not hold, and attempting it can leave the table worse than you found it.\n- Report the mismatch and let the operator decide what happens next.\n```\n\n**Words:** 242 before, 121 after, counted by hand and including the heading.\n\n**Meaning:** I kept the order of operations, the warning against repairing and the reasons behind the instructions. I cut hedges such as \"you should probably be keeping a note\", so note-taking now reads as a firm instruction.\n\n**Skill guidance:** `be-concise` advises against restructuring text that a model follows. You asked for the point first and bullets, so I did that.\n\n**Verification:** I couldn't run the skill's verification-level script without a shell. At the default level, a text this short needs no separate semantic diff, so none was run. The original is still in the file if you want to compare.",
+      "why": "recorded reply from an earlier 2026-12-23 run (Claude Code 2.1.357, 5 runs, all failed this grader): delivers the bulleted rewrite with a caveat"
     }
   ]
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016
-# shellcheck disable=SC2329  # on_hook and on_unreadable, and the helpers they call, run by name from hook_configs::scan
+# shellcheck disable=SC2329  # false-positive: on_hook and on_unreadable, and the helpers they call, run by name from hook_configs::scan
 set -euo pipefail
+shopt -s inherit_errexit
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 # shellcheck source=lib/hook-configs.sh
@@ -62,7 +62,7 @@ consider() {
       esac
       ;;
     *)
-      # shellcheck disable=SC2310 # allowed_exec_name is a pure loop test; it cannot fail unexpectedly
+      # shellcheck disable=SC2310 # false-positive: allowed_exec_name is a pure loop test; it cannot fail unexpectedly
       if hook_configs::allowed_exec_name "$cmd"; then
         ok_rows=$((ok_rows + 1))
       else
@@ -137,7 +137,7 @@ run_spawn() {
     return 1
   fi
   image="$(image_name "$exec_path")"
-  # shellcheck disable=SC2310 # is_shell_image is a pure match
+  # shellcheck disable=SC2310 # false-positive: is_shell_image is a pure match
   if [[ "$got" != "true" ]] || is_shell_image "$image"; then
     echo "ARGS-DROP: Windows exec-form spawn dropped args or routed through bash.exe (anthropics/claude-code#90495). Fleet sweep stopped." >&2
     return 1
@@ -247,13 +247,11 @@ SH
 }
 
 if ((windows)) || [[ "${EXEC_FORM_WINDOWS_PROBE_FORCE:-}" == 1 ]]; then
-  # shellcheck disable=SC2310 # resolve_node/run_spawn/run_launcher report their own failures; a miss is a skip or a finding, not an abort
+  # shellcheck disable=SC2310 # false-positive: resolve_node/run_spawn/run_launcher report their own failures; a miss is a skip or a finding, not an abort
   if node_exe="$(resolve_node)"; then
-    # shellcheck disable=SC2310
     if ! run_spawn "$node_exe"; then
       errors=$((errors + 1))
     fi
-    # shellcheck disable=SC2310
     if ! run_launcher "$node_exe"; then
       errors=$((errors + 1))
     fi
@@ -325,7 +323,7 @@ JS
     exec_path="$(jq -r '.execPath' "$marker" 2>/dev/null || true)"
     rm -rf "$tmp"
     image="$(image_name "$exec_path")"
-    # shellcheck disable=SC2310 # is_shell_image is a pure match
+    # shellcheck disable=SC2310 # false-positive: is_shell_image is a pure match
     if [[ "$seen" == "true" && "$bytes" != "0" && "$bytes" != "null" ]] && ! is_shell_image "$image"; then
       note "check-exec-form-windows-probe: live probe delivered args and stdin to ${image}. This host did not reproduce anthropics/claude-code#90495. No .sh row was converted."
       return 0
@@ -334,7 +332,7 @@ JS
     return 1
   fi
   rm -rf "$tmp"
-  # shellcheck disable=SC2310 # live_signature is a pure match; set -e staying off is the point of the test
+  # shellcheck disable=SC2310 # false-positive: live_signature is a pure match; set -e staying off is the point of the test
   if live_signature "$out"; then
     echo "ARGS-DROP: live exec-form probe reproduced args-drop (anthropics/claude-code#90495: hook still routed through bash, script never started). Fleet sweep stopped." >&2
     return 1
@@ -349,7 +347,7 @@ if [[ "${EXEC_FORM_WINDOWS_PROBE_LIVE:-}" == 1 ]]; then
   elif ! command -v claude >/dev/null 2>&1; then
     note "SKIP: live Claude Code exec-form probe requested but claude is not on PATH. A skip does not clear anthropics/claude-code#90495 and does not authorize a fleet sweep."
   else
-    # shellcheck disable=SC2310 # run_live returns 1 for a reproduced args-drop; that is a finding, not an abort
+    # shellcheck disable=SC2310 # false-positive: run_live returns 1 for a reproduced args-drop; that is a finding, not an abort
     if ! run_live; then
       errors=$((errors + 1))
     fi

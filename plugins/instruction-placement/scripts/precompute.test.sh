@@ -7,7 +7,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/precompute.sh"
-SCRATCH="$(mktemp -d)"
+SCRATCH="$(mktemp -d)" || exit 2
 trap 'rm -rf "$SCRATCH"' EXIT
 
 fake_claude() {
@@ -32,7 +32,7 @@ source "$SCRIPT_DIR/../lib/test-helpers.sh"
 
 build_fixture() {
   local dir
-  dir="$(mktemp -d "$SCRATCH/fx.XXXXXX")"
+  dir="$(mktemp -d "$SCRATCH/fx.XXXXXX")" || exit 2
   mkdir -p "$dir/.claude/rules" "$dir/packages/api/.claude/rules" \
     "$dir/shared-rules" "$dir/libs/.claude"
   : >"$dir/.claude/rules/root.md"
@@ -58,7 +58,7 @@ assert_eq "an unknown mode is a usage error" "2" "$?"
 usage="$(bash "$SCRIPT" nope 2>&1)"
 assert_contains "the usage line names every mode" "$usage" "audit|check|realign"
 
-repo="$(build_fixture)"
+repo="$(build_fixture)" || exit 2
 
 # shellcheck source=lib/discover.sh
 . "$SCRIPT_DIR/lib/discover.sh"
@@ -102,7 +102,7 @@ git -C "$repo" -c user.email=t@t -c user.name=t commit -qm t >/dev/null 2>&1
 assert_contains "an untracked nested file is not counted inside a repository" \
   "$(run_in "$repo" audit)" "- Nested instruction files: 0"
 
-empty="$(mktemp -d "$SCRATCH/fx.XXXXXX")"
+empty="$(mktemp -d "$SCRATCH/fx.XXXXXX")" || exit 2
 for mode in audit check realign; do
   out="$(run_in "$empty" "$mode")"
   rc=$?
@@ -144,11 +144,8 @@ for mode in audit realign; do
     "$out" "- Mechanics record: unchecked (no measured-on stamp"
 done
 
-if [[ "$(IP_CLAUDE_BIN="$(fake_claude 2.1.296)" run_in "$empty" check)" == *"Mechanics record"* ]]; then
-  fail "check carries no mechanics line" "no Mechanics record line" "a Mechanics record line"
-else
-  pass "check carries no mechanics line"
-fi
+assert_not_contains "check carries no mechanics line" \
+  "$(IP_CLAUDE_BIN="$(fake_claude 2.1.296)" run_in "$empty" check)" "Mechanics record"
 
 before="$(git -C "$repo" status --porcelain)"
 run_in "$repo" audit >/dev/null

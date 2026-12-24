@@ -1,37 +1,32 @@
 #!/usr/bin/env node
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
+function findPluginRoot(fromUrl) {
+  let dir = dirname(fileURLToPath(fromUrl));
+  while (!existsSync(join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = dirname(dir);
     if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
     dir = parent;
   }
   return dir;
 }
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-const { readLayers } = await import(_pluginUrl("lib/config-cascade.mjs").href);
-const { LEVELS, addSetting, baseReader, isSha, projectRootOf, resolveDigestConfig, triggers } = await import(_pluginUrl("lib/review-digest.mjs").href);
-const { findRoot, personalOverrideApplies } = await import(_pluginUrl("lib/view-settings.mjs").href);
+const PLUGIN_ROOT = findPluginRoot(import.meta.url);
+const pluginPath = (rel) => join(PLUGIN_ROOT, rel);
+const pluginUrl = (rel) => pathToFileURL(pluginPath(rel));
+
+const { readLayers } = await import(pluginUrl("lib/config-cascade.mjs").href);
+const { LEVELS, addSetting, baseReader, gitOut, isSha, labelNames, projectRootOf, readFacts, resolveDigestConfig, triggers } = await import(pluginUrl("lib/review-digest.mjs").href);
+const { findRoot, personalOverrideApplies } = await import(pluginUrl("lib/view-settings.mjs").href);
 
 const PLUGIN = "reviewer-media";
-const SCHEMA = JSON.parse(readFileSync(fileURLToPath(_pluginUrl("schemas/reviewer-media.schema.json")), "utf8"));
-const TEAM_YAML = `docs/conventions/${PLUGIN}.yaml`;
-const LOCAL_YAML = `docs/conventions/${PLUGIN}.local.yaml`;
+const SCHEMA = JSON.parse(readFileSync(pluginPath("schemas/reviewer-media.schema.json"), "utf8"));
+const HOMES = ["config", "docs/conventions"];
 const POLICIES = SCHEMA.properties.policy.enum;
-/** Keys only the team file sets: one runs a command, the other spends money. */
 const TEAM_ONLY = ["voice_command", "allow_unattended_paid_voice"];
-/** Lists a later layer adds to instead of replacing: a personal override can make the scan stricter, never looser. */
 const ADD_ONLY = ["scan.extra_patterns"];
 
 export const DEFAULTS = Object.freeze({
@@ -52,18 +47,6 @@ const leavesOf = (node, prefix = []) =>
 const LEAVES = leavesOf(SCHEMA);
 const at = (object, parts) => parts.reduce((o, k) => o?.[k], object);
 
-/**
- * @param {{isDraft?: boolean, isCrossRepository?: boolean, headRefOid?: string, labels?: ({name?: string}|string)[], files?: object[]}} facts
- * @param {{requested: boolean, shown: string | null, delta: {files: object[]} | null, producerUnavailable?: boolean}} options
- *   `producerUnavailable`: the session cannot run /explainer-video:produce, so a build skips before claiming the
- *   head, which nothing could then finish; a stale note needs no renderer and is still written
- * @param {typeof DEFAULTS} config resolved values
- * @param {(facts: object, whole: boolean) => string[]} triggersOf the review-digest triggers that fire for a set
- *   of facts; `whole` is false for the delta since posted media, which an assessment of the whole pull request
- *   (its blast radius) does not describe
- * @param {number[]} badPatterns indexes of scan.extra_patterns that do not compile: a build would fail its scan, so
- *   it skips before claiming the head, and fixing the team file lets the next run build
- */
 export function decide(facts, options, config, triggersOf, badPatterns = []) {
   const result = choose(facts, options, config, triggersOf);
   if (result.action !== "build") return result;
@@ -71,11 +54,11 @@ export function decide(facts, options, config, triggersOf, badPatterns = []) {
   return badPatterns.length ? { ...result, action: "skip", reason: "invalid-scan-pattern" } : result;
 }
 
-function choose(facts, { requested, shown, delta }, config, triggersOf) {
+function choose(facts, options, config, triggersOf) {
+  const { requested, shown } = options;
   const out = (action, reason, fired = []) => ({ action, reason, triggers: fired, shown });
-  const labels = (Array.isArray(facts.labels) ? facts.labels : []).map((l) => (typeof l === "string" ? l : l?.name));
   const label = config.labels.requested;
-  const asked = requested || (typeof label === "string" && label !== "" && labels.includes(label));
+  const asked = requested || (typeof label === "string" && label !== "" && labelNames(facts).includes(label));
 
   if (config.policy === "never") return out("skip", "policy-never");
   if (shown && shown === facts.headRefOid) return out("skip", "current");
@@ -84,6 +67,7 @@ function choose(facts, { requested, shown, delta }, config, triggersOf) {
   if (config.policy === "on-request") return out("skip", "not-requested");
   if (facts.isDraft) return out("skip", "draft");
   if (shown) {
+    const { delta } = options;
     if (!delta) return out("stale", "delta-unknown");
     const fired = triggersOf(delta, false);
     return fired.length ? out("build", "rebuild", fired) : out("stale", "small-delta");
@@ -93,27 +77,44 @@ function choose(facts, { requested, shown, delta }, config, triggersOf) {
   return fired.length ? out("build", "selected", fired) : out("skip", "under-thresholds");
 }
 
-function gitOut(root, args) {
-  try {
-    return execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-  } catch {
-    return null;
-  }
-}
-
-/** The convention per dotted key over the defaults: {key: {value, source}} plus warnings. */
 export function resolveConfig(root, baseOid) {
   const warnings = [];
   const config = Object.fromEntries(LEAVES.map((parts) => [parts.join("."), { value: at(DEFAULTS, parts), source: "default" }]));
   if (!projectRootOf(root)) return { config, warnings };
   const base = baseReader(root, baseOid, warnings);
-  const team = { path: `${base.ref}:${TEAM_YAML}`, text: base.read(TEAM_YAML) };
-  const { layers } = readLayers({ plugin: PLUGIN, projectRoot: root, schema: SCHEMA, teamOnly: TEAM_ONLY, team, userHome: homedir() });
+  let chosenHome = "docs/conventions";
+  let teamText = null;
+  for (const h of HOMES) {
+    const t = base.read(`${h}/${PLUGIN}.yaml`);
+    if (t !== null) {
+      chosenHome = h;
+      teamText = t;
+      break;
+    }
+  }
+  const teamRel = `${chosenHome}/${PLUGIN}.yaml`;
+  const team = { path: `${base.ref}:${teamRel}`, text: teamText };
+  const teamRead = readLayers({ plugin: PLUGIN, projectRoot: root, home: chosenHome, schema: SCHEMA, teamOnly: TEAM_ONLY, team, userHome: homedir() });
+  const teamLayer = teamRead.layers.find((l) => l.name === "team");
+  const layers = teamLayer ? [teamLayer] : [];
+  let chosenLocalRel = `${chosenHome}/${PLUGIN}.local.yaml`;
+  for (const h of HOMES) {
+    const localRel = `${h}/${PLUGIN}.local.yaml`;
+    const localRead =
+      h === chosenHome
+        ? teamRead
+        : readLayers({ plugin: PLUGIN, projectRoot: root, home: h, schema: SCHEMA, teamOnly: TEAM_ONLY, team, userHome: homedir() });
+    const localLayer = localRead.layers.find((l) => l.name === "local");
+    if (!localLayer || localLayer.state === "absent" || !existsSync(localLayer.path)) continue;
+    const checkout = resolve(localLayer.path, ...localRel.split("/").map(() => ".."));
+    if (!personalOverrideApplies(checkout, localLayer.path, warnings)) continue;
+    chosenLocalRel = localRel;
+    layers.push(localLayer);
+    break;
+  }
   for (const layer of layers) {
-    const checkout = layer.name === "local" && resolve(layer.path, ...LOCAL_YAML.split("/").map(() => ".."));
-    if (checkout && (!existsSync(layer.path) || !personalOverrideApplies(checkout, layer.path, warnings))) continue;
     warnings.push(...layer.errors);
-    const source = layer.name === "team" ? `team ${team.path}` : `personal-override ${LOCAL_YAML}`;
+    const source = layer.name === "team" ? `team ${team.path}` : `personal-override ${chosenLocalRel}`;
     for (const [key, value] of Object.entries(layer.values)) {
       if (!(key in config)) continue;
       const prior = config[key];
@@ -126,7 +127,6 @@ export function resolveConfig(root, baseOid) {
   return { config, warnings };
 }
 
-/** {dotted key: {value}} back to the nested shape decide() reads. */
 export function valuesOf(config) {
   const values = {};
   for (const [key, { value }] of Object.entries(config)) {
@@ -138,7 +138,6 @@ export function valuesOf(config) {
   return values;
 }
 
-/** Indexes of the patterns Python's re cannot compile (the scans are Python); all of them when python3 cannot run. */
 export function invalidPatterns(patterns) {
   if (!patterns.length) return [];
   const check = "import json, re, sys\nbad = []\nfor i, p in enumerate(json.load(sys.stdin)):\n    try: re.compile(p)\n    except re.error: bad.append(i)\nprint(json.dumps(bad))";
@@ -184,27 +183,25 @@ function main(argv) {
     process.stderr.write(`usage: decide.mjs [--requested] [--producer-unavailable] [--shown <sha>] [--policy ${POLICIES.join("|")}] [--blast-radius ${LEVELS.join("|")}] [--setting <digest option>=<value> ...] < facts.json\n`);
     return 2;
   }
-  let facts;
-  try {
-    facts = JSON.parse(readFileSync(0, "utf8"));
-  } catch (error) {
-    process.stderr.write(`decide: facts are not JSON (${error.message})\n`);
-    return 2;
-  }
-  if (!facts || typeof facts !== "object" || Array.isArray(facts)) {
-    process.stderr.write("decide: facts must be a JSON object\n");
-    return 2;
-  }
+  const facts = readFacts("decide");
+  if (!facts) return 2;
   const root = findRoot();
   const { config, warnings } = resolveConfig(root, facts.baseRefOid);
   if (opts.policy) config.policy = { value: opts.policy, source: "argument" };
   const digest = resolveDigestConfig(facts.baseRefOid, opts.settings);
   warnings.push(...digest.warnings);
   const triggersOf = (f, whole) => triggers(f, whole ? opts.blastRadius : "", digest.config).triggers;
-  const delta = opts.shown && opts.shown !== facts.headRefOid ? deltaOf(root, opts.shown, facts.headRefOid) : null;
   const bad = invalidPatterns(config["scan.extra_patterns"].value);
   for (const i of bad) warnings.push(`reviewer-media: scan.extra_patterns[${i}] is not a valid Python regular expression; nothing is built until it is fixed`);
-  const result = decide(facts, { requested: opts.requested, shown: opts.shown, delta, producerUnavailable: opts.producerUnavailable }, valuesOf(config), triggersOf, bad);
+  const options = {
+    requested: opts.requested,
+    shown: opts.shown,
+    producerUnavailable: opts.producerUnavailable,
+    get delta() {
+      return deltaOf(root, opts.shown, facts.headRefOid);
+    },
+  };
+  const result = decide(facts, options, valuesOf(config), triggersOf, bad);
   process.stdout.write(`${JSON.stringify({ ...result, head: facts.headRefOid ?? null, config, warnings }, null, 2)}\n`);
   return 0;
 }

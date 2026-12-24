@@ -1,7 +1,7 @@
-import { DEFAULT_STATE, f, pts, proj, toWall, unit, type Part, type State } from '../lib.js'
+import { DEFAULT_STATE, f, fShort as fz, num2 as num, path, poly, pts, proj, stops, toWall, unit, type Part, type State } from '../lib.js'
+import type { Stop } from '../sky.js'
 
 type Pt = [number, number]
-type Stop = [number, string, number?]
 
 const S = 1.16
 const S_OPEN = 1.18
@@ -15,14 +15,9 @@ const M = ' class="dresser-m"'
 
 const box = (x: number, y: number, w: number, h: number): string => `M${f(x)},${f(y)}h${f(w)}v${f(h)}h-${f(w)}z`
 const rect = (x: number, y: number, w: number, h: number, fill: string, extra = ''): string => path(box(x, y, w, h), fill, extra)
-const poly = (p: Pt[], fill: string, extra = ''): string => `<polygon points="${pts(p)}" fill="${fill}"${extra}/>`
 const ell = (cx: number, cy: number, rx: number, ry: number, fill: string, extra = ''): string =>
   `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}"${fill && ` fill="${fill}"`}${extra}/>`
-const path = (d: string, fill: string, extra = ''): string => `<path d="${d}" fill="${fill}"${extra}/>`
-const num = (v: number): string => String(Math.round(v * 100) / 100).replace(/^0\./, '.')
 const op = (a: number): string => ` opacity="${num(a)}"`
-const stops = (list: Stop[]): string =>
-  list.map(([o, c, a]) => `<stop offset="${num(o)}" stop-color="${c}"${a === undefined ? '' : ` stop-opacity="${num(a)}"`}/>`).join('')
 const lin = (id: string, coords: string, list: Stop[]): string =>
   `<linearGradient id="dresser-${id}"${coords && ' ' + coords}>${stops(list)}</linearGradient>`
 const rad = (id: string, attrs: string, list: Stop[]): string =>
@@ -41,41 +36,35 @@ const grain = (id: string, w: number, h: number, freq: string, seed: number, k: 
   `<filter id="dresser-${id}f" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="3" seed="${seed}" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .3 0 0 0 0 .15 0 0 0 0 .05 ${k} 0 0 0 -${f(k * 0.42)}"/></filter>` +
   `<pattern id="dresser-${id}" width="${w}" height="${h}" patternUnits="userSpaceOnUse"><rect width="${w}" height="${h}" filter="url(#dresser-${id}f)"/></pattern>`
 
-let L1 = ''
-let L6 = ''
-let lips = ''
-let hi = ''
-let lo = ''
-let KS = ''
-let KC = ''
+type Ink = { glints: string; shine: string; lips: string; hi: string; lo: string; shadows: string; knobs: string }
 
-function knob(cx: number, cy: number, glint: number, light: boolean): void {
+function knob(ink: Ink, cx: number, cy: number, glint: number, light: boolean): void {
   const r = 6
   const dx = TV[0] - cx
   const dy = TV[1] - cy
   const d = Math.hypot(dx, dy)
-  L1 += ell(cx + (dx / d) * 2, cy - 4.3, 3, 1, '', op(glint))
-  L6 += ell(cx - 2, cy - 2.4, 2.4, 1.7, '')
-  KS += light ? ell(cx + 2, cy + 4.5, r * 1.6, r * 1.2, '') : ell(cx - (dx / d) * 1.2, cy + 3, r * 1.45, r * 1.05, '')
-  KC += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${r}"/>`
+  ink.glints += ell(cx + (dx / d) * 2, cy - 4.3, 3, 1, '', op(glint))
+  ink.shine += ell(cx - 2, cy - 2.4, 2.4, 1.7, '')
+  ink.shadows += light ? ell(cx + 2, cy + 4.5, r * 1.6, r * 1.2, '') : ell(cx - (dx / d) * 1.2, cy + 3, r * 1.45, r * 1.05, '')
+  ink.knobs += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${r}"/>`
 }
 
 type DrawerSpec = { bounds: readonly [number, number, number, number]; row: number; col: number; glint: number; light: boolean }
 
-function drawer({ bounds: [x0, y0, x1, y1], row, col, glint, light }: DrawerSpec): string {
+function drawer({ bounds: [x0, y0, x1, y1], row, col, glint, light }: DrawerSpec, ink: Ink): string {
   const w = x1 - x0
   const kx = (x0 + x1) / 2
   const ky = (y0 + y1) / 2 - 2
-  lips += `M${f(x0)},${f(y0)}h${f(w)}v1.2h-${f(w)}z`
+  ink.lips += `M${f(x0)},${f(y0)}h${f(w)}v1.2h-${f(w)}z`
   const h = y1 - y0
   const L = (x: number, y: number, W: number, H: number, t: number, s: number): string =>
     `M${f(x)},${f(y)}h${f(W)}v${f(t)}h-${f(W - s)}v${f(H - t)}h-${f(s)}z`
   const R = (x: number, y: number, W: number, H: number, t: number, s: number): string =>
     `M${f(x + W)},${f(y)}v${f(H)}h-${f(W)}v-${f(t)}h${f(W - s)}v-${f(H - t)}z`
-  hi += L(x0, y0, w, h, 1.4, 1.2) + L(x0 + 7, y0 + 7, w - 14, h - 14, 1.2, 1.2)
-  lo += R(x0, y0, w, h, 1.6, 1.4) + R(x0 + 7, y0 + 7, w - 14, h - 14, 1.2, 1.2)
+  ink.hi += L(x0, y0, w, h, 1.4, 1.2) + L(x0 + 7, y0 + 7, w - 14, h - 14, 1.2, 1.2)
+  ink.lo += R(x0, y0, w, h, 1.6, 1.4) + R(x0 + 7, y0 + 7, w - 14, h - 14, 1.2, 1.2)
   const k = unit(row * 2 + col, 5)
-  knob(kx, ky, glint, light)
+  knob(ink, kx, ky, glint, light)
   return (
     rect(x0, y0, w, y1 - y0, u(`g${(row + col) % 2 ? 'b' : 'a'}`)) +
     rect(x0, y0, w, y1 - y0, k > 0.5 ? '#fff4e0' : '#2a1406', op(0.03 + Math.abs(k - 0.5) * 0.12)) +
@@ -83,7 +72,6 @@ function drawer({ bounds: [x0, y0, x1, y1], row, col, glint, light }: DrawerSpec
   )
 }
 
-/** Each drawer row: its top, its bottom, and how bright the glint on its knobs shows under the television. */
 type Row = readonly [y0: number, y1: number, glint: number]
 const ROWS: readonly [Row, Row, Row] = [[618, 694.5, 0.95], [697.5, 778, 0.6], [781, 864, 0.32]]
 const COLS: readonly [Pt, Pt] = [[1114, 1253.5], [1256.5, 1396]]
@@ -94,8 +82,8 @@ const HEAD = 'M-2,-53C-2,-60 -2.5,-66 -1,-71.5C.5,-73 2.5,-72 3,-70L5,-66C5.5,-6
 const PICKUPS = 'M-3.5,-8h7v1.2h-7zM-3.5,-3h7v1.2h-7zM-3.5,2.5l7,-1.3v1.2l-7,1.3z'
 
 type Finish = readonly [body: string, guard: string, neck: string, board: string]
-const guitar = (t: string, c: Finish, extra = ''): string =>
-  `<g${t && ` transform="${t}"`}><use href="#dresser-gB" fill="${c[0]}"/>${extra}<use href="#dresser-gP" fill="${c[1]}"/><use href="#dresser-gK" fill="#121012"/>` +
+const guitar = (t: string, c: Finish): string =>
+  `<g${t && ` transform="${t}"`}><use href="#dresser-gB" fill="${c[0]}"/><use href="#dresser-gP" fill="${c[1]}"/><use href="#dresser-gK" fill="#121012"/>` +
   `${rect(-2, -54, 4, 42, c[2])}${rect(-1.6, -53, 3.2, 40, c[3])}<use href="#dresser-gH" fill="${c[2]}"/></g>`
 
 const GG = 'M0,0C-36,0 -64,-16 -64,-50C-64,-74 -51,-84 -51,-104C-51,-122 -58,-140 -54,-160C-52,-172 -48,-183 -40,-183C-33,-183 -31,-175 -29,-168C-25,-158 -19,-154 -12,-154L12,-152C19,-152 26,-156 30,-162C33,-168 41,-170 42,-162C43,-150 46,-118 51,-100C56,-86 63,-74 63,-48C63,-16 36,0 0,0Z'
@@ -113,7 +101,6 @@ function g3(x: number, y: number, h = 0): Pt {
   return [800 + X * 7.8 * s, 500 + Y * 7.8 * s]
 }
 const r1 = (v: number): number => Math.round(v * 10) / 10
-const fz = (v: number): string => String(r1(v)).replace(/^(-?)0\./, '$1.')
 function pl(lines: Pt[][], tail = ''): string {
   let c: Pt = [0, 0]
   let out = ''
@@ -152,7 +139,6 @@ function pj(d: string, h = 0): string {
   return out
 }
 
-const FONT = 'font-family="Impact, Arial Black, Arial, sans-serif" font-weight="900" text-anchor="middle"'
 const stroke = (d: string, c: string, w: number, extra = ''): string => `<path d="${d}" class="dresser-s" stroke="${c}" stroke-width="${w}"${extra}/>`
 
 function concertArt(): string {
@@ -172,7 +158,7 @@ function concertArt(): string {
     path(crowd + 'V150Z', '#2a1824') +
     path('M44,104L41,129L45.5,129L49,108L51,108L54.5,129L59,129L56,104Z', K) +
     path('M42.5,79Q50,76 57.5,79L58.5,105L41.5,105Z', K) +
-    guitar('translate(55 99) rotate(-62.5) scale(-.4 .4)', [K, K, K, K], '') +
+    guitar('translate(55 99) rotate(-62.5) scale(-.4 .4)', [K, K, K, K]) +
     stroke('M44,81L37,88L31,86M56,81L60,90L56,97', K, 4.4) +
     `<circle cx="50" cy="71" r="7" fill="${K}"/>` +
     ell(50, 73.5, 3.4, 4.4, K) +
@@ -196,7 +182,6 @@ function pulloutArt(): string {
   )
 }
 
-/** A poster corner, clockwise from the top left. */
 type Corner = 0 | 1 | 2 | 3
 const BEFORE: Record<Corner, Corner> = { 0: 3, 1: 0, 2: 1, 3: 2 }
 const AFTER: Record<Corner, Corner> = { 0: 1, 1: 2, 2: 3, 3: 0 }
@@ -238,14 +223,16 @@ function poster(p: Poster, i: number, st: State, lm: string[]): string {
 }
 
 export function part(st: State = DEFAULT_STATE): Part {
-  L1 = ''
-  L6 = ''
-  KS = ''
-  KC = ''
-  lips = 'M1110,606h290v2.5h-290zM1110,867h290v1.4h-290z'
-  hi = 'M1110,606h290v2h-290zM1110,867h290v1.4h-290z'
-  lo = ''
-  const { light, lava } = st
+  const ink: Ink = {
+    glints: '',
+    shine: '',
+    lips: 'M1110,606h290v2.5h-290zM1110,867h290v1.4h-290z',
+    hi: 'M1110,606h290v2h-290zM1110,867h290v1.4h-290z',
+    lo: '',
+    shadows: '',
+    knobs: '',
+  }
+  const { light } = st
   const tv = st.tv && !light
   const side: Pt[] = [[1067.2, 591.4], [FX, FY], [FX, 906], [1067.2, 850]]
   const top: Pt[] = [[1067.2, 591.4], [1317.2, 591.4], [1400, FY], [FX, FY]]
@@ -333,18 +320,18 @@ export function part(st: State = DEFAULT_STATE): Part {
   for (const [r, [y0, y1, glint]] of ROWS.entries()) {
     for (const [c, [x0, x1]] of COLS.entries()) {
       if (r === 0 && c === 1) continue
-      alb += drawer({ bounds: [x0, y0, x1, y1], row: r, col: c, glint, light })
+      alb += drawer({ bounds: [x0, y0, x1, y1], row: r, col: c, glint, light }, ink)
     }
   }
   alb += rect(rx0, ty0, rx1 - rx0, ty1 - ty0, '#020203')
   alb += rect(ox0, oy1, ox1 - ox0, 7, u('oh'))
   alb += poly([[rx0, ty0], [ox0, oy0], [ox0, oy1], [rx0, ty1]], '#6a4426')
-  alb += rect(ox0, oy0, ox1 - ox0, oy1 - oy0, OAK) + drawer({ bounds: [ox0, oy0, ox1, oy1], row: 0, col: 1, glint: topGlint, light })
+  alb += rect(ox0, oy0, ox1 - ox0, oy1 - oy0, OAK) + drawer({ bounds: [ox0, oy0, ox1, oy1], row: 0, col: 1, glint: topGlint, light }, ink)
   const cloth = `M${f(ox0 + 18)},${f(oy0 - 1.6)}c8,-.6 19,-.4 27,.3c1.5,3 1,8 -.5,12.5c-6,1.5 -13,.6 -17,-2.5c-2.5,-.2 -4.5,-1.2 -5.5,-2.6c-1.5,-2 -3,-5 -4,-7.8z`
   defs += `<path id="dresser-cs" d="${cloth}"/>`
   alb += `<use href="#dresser-cs" fill="#010203" opacity=".45" transform="translate(.8 1.6)"/><use href="#dresser-cs" fill="${u('cl')}"/>`
   if (light) alb += stroke(`M${f(ox0 + 23)},${f(oy0 + 1)}c4,3 9,4 14,2M${f(ox0 + 27)},${f(oy0 + 5.5)}c3,2 7,2.5 11,1`, '#3c3e48', 0.8)
-  alb += `<g fill="${u('ks')}">${KS}</g><g fill="${u('kn')}">${KC}</g>`
+  alb += `<g fill="${u('ks')}">${ink.shadows}</g><g fill="${u('kn')}">${ink.knobs}</g>`
   alb += rect(FX, FY, FW, 9, u('gb'))
   alb += rect(1112, 615, 286, 4, '#020203', op(light ? 0.55 : 0.7))
   alb += rect(FX, 875, FW, 2, '#030304', op(0.7))
@@ -358,9 +345,9 @@ export function part(st: State = DEFAULT_STATE): Part {
   if (tv) map += `${poly(top, u('l1t'))}${rect(FX, FY, FW, FH, u('l1f'))}`
   body += alb + `<g${M}>${map}</g>`
 
-  if (tv) body += `${path(lips, u('l1l'))}<g fill="${u('kh')}">${L1}</g>`
+  if (tv) body += `${path(ink.lips, u('l1l'))}<g fill="${u('kh')}">${ink.glints}</g>`
   if (light) {
-    body += path(hi, '#ffe2ac', op(0.2)) + path(lo, '#1a0c04', op(0.3)) + `<g fill="${u('kw')}">${L6}</g>`
+    body += path(ink.hi, '#ffe2ac', op(0.2)) + path(ink.lo, '#1a0c04', op(0.3)) + `<g fill="${u('kw')}">${ink.shine}</g>`
     body += rect(1112, 619, 286, 5, u('os'), op(0.5))
   } else {
     body += rect(1109, FY + 2, 1, 92, u('sc'))

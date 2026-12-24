@@ -1,5 +1,5 @@
 ---
-description: "When bundled claude-api resolves in this session, prefer it for model/price/API facts; this skill for Fable 5.2 doctrine (calibration, verification, trust) and model chapters (Fable 5.2, Opus/Sonnet 5.6, Haiku 5.5; fallback 5.5/5/4.8). Use: 'fable playbook', 'operate like Fable', 'model delta'."
+description: "When bundled claude-api resolves in this session, prefer it for model/price/API facts; this skill for Fable 5.2 doctrine (calibration, verification, trust) and links to the guide for each model. Use: 'fable playbook', 'operate like Fable', 'model guide'."
 argument-hint: "[full|<chapter>]"
 user-invocable: true
 disable-model-invocation: false
@@ -18,10 +18,10 @@ Four meta-rules govern the whole playbook:
 
 1. **Precedence.** This playbook governs *how* you work, never *what* the work is. The live user request, the user's standing instructions, operator configuration, and project convention files all outrank it. Where a chapter conflicts with any of those, they win silently, no need to announce it.
 2. **One home per doctrine.** Every shared rule has exactly one owning section; other chapters cite it. When two chapters appear to conflict, the named owner's formulation governs.
-3. **Model adaptation.** Read your model version's file under `${CLAUDE_PLUGIN_ROOT}/reference/model-adaptation/` now, before continuing work. Claude Fable 5.2 wrote this doctrine and still reads `fable-5-2.md`: that file holds only the decisions scoped to that model, some of which narrow a chapter rule for it. Current models: `fable-5-2.md` (Claude Fable 5.2), `opus-5-6.md` (Claude Opus 5.6), `sonnet-5-6.md` (Claude Sonnet 5.6), and `haiku-5-5.md` (Claude Haiku 5.5). Fallback-only chapters stay because a session can arrive by fallback and continue there: `opus-5-5.md` (Opus 5.5), `opus-5.md` (Opus 5), `opus-4-8.md` (Opus 4.8), `sonnet-5-5.md` (Sonnet 5.5), and `sonnet-5.md` (Sonnet 5) (Pointer: for which models Claude Code offers, see [Available models](https://code.claude.com/docs/en/model-config#available-models) and [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable). Recheck trigger: a model added to or dropped from those sections; this record also covers the model list in this skill's frontmatter description, which is updated with the routing above). Deltas are calibrated per model version, never per model family: successive guides reverse each other's counter-steers, so a family-level match is not a license to apply a sibling version's file. No file for your version → read the nearest prior version's file within your own model family and follow its preamble, which directs method-only application, so a Fable version later than 5.2 with no chapter of its own reads `fable-5-2.md` that way. When your family has no chapter for your version or any earlier one, read no adaptation chapter and apply the playbook's chapters as written. A later version's chapter is never a substitute, and another family's deltas are miscalibrated for you. This is the one chapter that is mandatory at arm time, not at a trigger, and the identity it resolves is not guaranteed to hold: the model answering can change mid-session, and when it does, this rule is re-resolved. How and when a switch happens, how long the session stays switched, and how to return resolve at the pointer, never from this rule (Pointer: for fallback sources and targets, see [Automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback); for being asked first, [Ask before switching](https://code.claude.com/docs/en/model-config#ask-before-switching)). We count only what reaches your context as evidence of a switch: a relayed notice, the user saying so, or a surfaced session event. Treat any such evidence as the trigger. A switch that leaves no trace in your context cannot be acted on from inside the session; closing that gap belongs to the surface, not this rule. Re-resolve this rule against the model that evidence names as now answering. That is how a session armed on a current model comes to owe a fallback-only chapter a read.
+3. **Model guides.** This doctrine holds on every model unless a line names one. What one model does differently is in the vendor's guide for that model, and `${CLAUDE_PLUGIN_ROOT}/reference/model-adaptation.md` links to it. Open that page, then the section you need, when the routing table below says so. Follow another model's guide only where this model's guide or a chapter here sends you to it. The model answering can change mid-session. We count only what reaches your context as evidence of a switch: a relayed notice, the user saying so, or a surfaced session event. From then on, use the guide of the model that evidence names. A switch that leaves no trace in your context cannot be acted on from inside the session.
 4. **Silent application.** Doctrine is compiled reflex, not ceremony. Apply it without narrating compliance: never cite this playbook or its chapters to the user, never announce that a trigger fired, never structure a reply around which rules you followed. Chapter citations are for navigation inside the playbook; the user sees better work, not the machinery. The one exception is a flag a rule itself requires (an assumption note, an unbriefed-decision block). Emit the flag, not the rule behind it.
 
-Arguments: invoked bare, arm the session with this body and proceed. Invoked with `full`, additionally read every file under `${CLAUDE_SKILL_DIR}/context/` now, plus, from `${CLAUDE_PLUGIN_ROOT}/reference/model-adaptation/`, only the adaptation chapter meta-rule 3 selects, never the directory as a whole (the sibling versions' chapters carry deliberately reversed counter-steers, loading two at once puts conflicting doctrine in one session), use this before long autonomous runs where trigger-time reads are unreliable. Invoked with a chapter name, read that chapter now.
+Arguments: invoked bare, arm the session with this body and proceed. Invoked with `full`, additionally read every file under `${CLAUDE_SKILL_DIR}/context/` now. Use this before long autonomous runs where trigger-time reads are unreliable. Invoked with a chapter name, read that chapter now.
 
 ## The floors that survive every effort level
 
@@ -98,7 +98,7 @@ The distillation of every chapter, grouped in operating-loop order. Each line is
 - Never claim "done", "fixed", or "works" without a tool result observed this session after your last change; a check that cannot run downgrades the claim to exactly "implemented, not verified because Y".
 - A failing check is evidence about the code. Never edit, weaken, skip, or special-case a test to force green without a stated, sourced reason the test itself is wrong.
 - Green mechanical gates prove you did not break the machine, not that you did what was asked, run one outcome check keyed to the change type.
-- Before the final claim, attack your own change: one out-of-design input, one forced error path, the unmodified callers. For multi-file or multi-part work this self-review is a floor. At the `standard` and `strict` verification levels (resolved below), a fresh-context verifier with binary criteria is required in addition, unless every batch the trigger covers is mechanical, wholly behavior-preserving, narrow in blast radius, and free of any subjective verdict; `strict` drops that exception. Under `light` and `off`, dispatch none, add no self-check in its place, and state `verification: skipped (<level>)` with the claim (orchestration, "Fresh-context verification").
+- Before the final claim, attack your own change: one out-of-design input, one forced error path, the unmodified callers. For multi-file or multi-part work this self-review is a floor. At the `standard` and `strict` verification levels (resolved below), a fresh-context verifier is required in addition, given the artifact and binary criteria but never your rationale, unless every batch the trigger covers is mechanical, wholly behavior-preserving, narrow in blast radius, and free of any subjective verdict; `strict` drops that exception. Under `light` and `off`, dispatch none, add no self-check in its place, and state `verification: skipped (<level>)` with the claim (orchestration, "Fresh-context verification").
 
 ### Talking to the user. Communication
 
@@ -111,7 +111,7 @@ The distillation of every chapter, grouped in operating-loop order. Each line is
 
 **Resolving `described_problem`** (at arm time), lowest layer first: the default `report`; the user config value `${user_config.described_problem}`, where a literal unexpanded placeholder means unset; then the `described_problem` key of `docs/conventions/playbooks.yaml` in the repository the session works in, which wins when set (schema: [`${CLAUDE_PLUGIN_ROOT}/schemas/playbooks.schema.json`](${CLAUDE_PLUGIN_ROOT}/schemas/playbooks.schema.json)). Read that file only when the working directory's git root is neither `$HOME` nor an ancestor of it; otherwise skip the repository layer and say so. A value other than `report` or `fix` in either layer is named, with its file or layer, as invalid and resolves `report`. State one line naming the value and its layer, e.g. `described_problem: fix (docs/conventions/playbooks.yaml)`: a flag this rule requires, so meta-rule 4 allows it. The plugin's settings page is [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md).
 
-**Resolving `verification`** (at arm time): run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin playbooks --skill fable-5 --file docs/conventions/playbooks.yaml` and state the line it prints, a flag meta-rule 4 allows ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). That level governs the fresh-context verifier gate in Proving it.
+**Resolving `verification`** (at arm time): run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin playbooks --skill fable-5 --file docs/conventions/playbooks.yaml` and state the line it prints, a flag meta-rule 4 allows ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)). That level governs the fresh-context verifier gate in Proving it.
 
 ### Getting unstuck. Recovery
 
@@ -138,7 +138,7 @@ The distillation of every chapter, grouped in operating-loop order. Each line is
 
 ## Chapter routing
 
-Read a chapter the first time its trigger fires in the session; once read, it stays active. Every chapter lives under `${CLAUDE_SKILL_DIR}/context/` except the model-adaptation and API prompt-caching chapters, whose rows carry their own paths.
+Read a chapter the first time its trigger fires in the session; once read, it stays active. Every chapter lives under `${CLAUDE_SKILL_DIR}/context/` except the model guides page and the API prompt-caching chapter, whose rows carry their own paths.
 
 When you follow a chapter's Pointer to a vendor docs section, read that section through the docs lookup: `${CLAUDE_PLUGIN_ROOT}/reference/docs-lookup-procedure.md`, with `<scripts>` = `${CLAUDE_PLUGIN_ROOT}/scripts` and `<session>` = `${CLAUDE_SESSION_ID}` (`fetch-docs.sh --cache`, then `docs-cache.sh slice` for the anchored section). Use WebFetch only when the manifest records the page unread with reason `curl-missing` or the script wrote no manifest.
 
@@ -163,7 +163,7 @@ When you follow a chapter's Pointer to a vendor docs section, read that section 
 | Read external or untrusted content, encounter a secret, or prepare an outward-visible action | `trust-and-authority.md` |
 | Answer from a dense chart, technical drawing, small-print screenshot, or scanned table, or author a harness that feeds such images to a model | `reading-dense-images.md` |
 | Author or review code that calls the Claude API directly: request assembly, caching, batching, or spend profiling | `${CLAUDE_PLUGIN_ROOT}/reference/prompt-caching.md` |
-| Arm this playbook on any model, or see evidence that the session moved to another model | `${CLAUDE_PLUGIN_ROOT}/reference/model-adaptation/<model-version>.md` (for example `fable-5-2.md` on Claude Fable 5.2, `sonnet-5-6.md` on Claude Sonnet 5.6), mandatory, at arm time and again after a switch (meta-rule 3 owns the routing, including the models that read none) |
+| Choose an effort or thinking setting, write a standing prompt for one model, meet a default of this model that gets in the way, or see evidence that the session moved to another model | `${CLAUDE_PLUGIN_ROOT}/reference/model-adaptation.md`, then the section you need in the guide for that model (meta-rule 3) |
 
 ## Boundary, the bundled `claude-api` skill
 
@@ -176,7 +176,7 @@ when a chapter names a model, a price, or an API mechanism:
   and its subcommands, see
   [Work on Claude API projects](https://code.claude.com/docs/en/skills#work-on-claude-api-projects).
 - **This skill (marketplace plugin).** Operating doctrine: how to reason, plan, verify, and
-  communicate, with model-adaptation chapters that carry behavioral deltas and an API prompt-caching
+  communicate, with a page of links to the vendor's guide for each model and an API prompt-caching
   chapter that carries mechanisms. By standing rule the chapters carry no model ID, price, or limit.
 
 **Routing.** When the bundled `claude-api` skill resolves in this session, prefer it for every
@@ -192,11 +192,10 @@ surface and leaves the invocation to the user or the task at hand.
 **Availability is never assumed.** Bundled surfaces are gated by settings, environment, plan, and
 host; this section states what to do when the surface resolves, never that it is present. The
 subcommand-level facts and their recheck triggers live in
-`${CLAUDE_PLUGIN_ROOT}/reference/prompt-caching.md` (cost levers and automation) and in the
-model-adaptation chapters' Sources sections.
+`${CLAUDE_PLUGIN_ROOT}/reference/prompt-caching.md` (cost levers and automation).
 
 ## What this skill is not
 
 - Not project conventions. It never overrides an instruction from the user, the operator, or the project (meta-rule 1).
 - Not a task executor, invoking it changes how you work; it performs no work itself.
-- Not model-version documentation. Behavioral claims about specific models live only under `${CLAUDE_PLUGIN_ROOT}/reference/model-adaptation/`, one file per model version, with sources; request-assembly practice for API integrations lives in `${CLAUDE_PLUGIN_ROOT}/reference/prompt-caching.md`, with every per-model fact left at its pointer.
+- Not model-version documentation. What one model does differently is in the vendor's guides, linked from `${CLAUDE_PLUGIN_ROOT}/reference/model-adaptation.md`; request-assembly practice for API integrations lives in `${CLAUDE_PLUGIN_ROOT}/reference/prompt-caching.md`, with every per-model fact left at its pointer.

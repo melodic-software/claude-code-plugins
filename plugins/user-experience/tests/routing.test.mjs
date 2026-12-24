@@ -42,7 +42,7 @@ function validate(s, value, at = "$") {
     if (value.length < (s.minLength ?? 0)) fail("too short");
     if (s.pattern && !new RegExp(s.pattern).test(value)) fail(`must match ${s.pattern}`);
   }
-  if (s.type === "integer" && (!Number.isInteger(value) || value < (s.minimum ?? -Infinity))) fail(`must be an integer >= ${s.minimum}`);
+  if (s.type === "integer" && (!Number.isInteger(value) || value < (s.minimum ?? Number.NEGATIVE_INFINITY))) fail(`must be an integer >= ${s.minimum}`);
   for (const sub of s.allOf ?? []) errors.push(...validate(sub, value, at));
   if (s.if) {
     const branch = validate(s.if, value, at).length === 0 ? s.then : s.else;
@@ -165,7 +165,11 @@ test("own rows have a bare detect, no pointer, a repo skill and matching entry a
     assert.ok(repoSkillExists(plugin, skill), `${r.id} not found`);
     const manifest = readRepo(`plugins/${plugin}/.claude-plugin/plugin.json`);
     assert.equal(manifest.name, plugin, `${r.id} manifest name`);
-    assert.equal(entries.find((e) => e.source === `./plugins/${plugin}`)?.name, manifest.name, `${r.id} marketplace entry name`);
+    assert.equal(
+      entries.find((e) => (typeof e.source === "string" ? e.source.replace(/^\.\//, "") : e.source?.path) === `plugins/${plugin}`)?.name,
+      manifest.name,
+      `${r.id} marketplace entry name`,
+    );
   }
 });
 

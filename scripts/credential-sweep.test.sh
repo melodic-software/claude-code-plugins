@@ -15,6 +15,10 @@ prefix='gh''p_'
 body='R7kT2vXq9LmN4bWc8YdF3hJs6PzA1uEo5iGt'
 PLANTED="$prefix$body"
 SINCE=2026-10-01
+NOW=1791417600
+CONFIG_PATH='repos/gitleaks/gitleaks/contents/config/gitleaks.toml?ref=83d9cd684c87d95d656c1458ef04895a7f1cbd8e'
+real_gitleaks=0
+[[ "$(gitleaks version 2>/dev/null)" != 8.30.1 ]] || real_gitleaks=1
 CONFIG_FIXTURE="$(
   cat <<'EOF'
 title = "fixture"
@@ -46,7 +50,7 @@ path="" include=0
 for a in "$@"; do
   case "$a" in repos/* | orgs/* | users/*) path="$a" ;; --include) include=1 ;; *) ;; esac
 done
-key="$(printf '%s' "$path" | tr '/?&=:' '_____')"
+key="${path//[\/?&=:]/_}"
 if [[ -f "$STUB_FIX/$key.err" ]]; then
   cat "$STUB_FIX/$key.err" >&2
   exit 1
@@ -73,6 +77,14 @@ cat >"$TMP/bin/sleep" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$1" >>"${STUB_SLEEP_LOG:-/dev/null}"
 EOF
+cat >"$TMP/bin/date" <<EOF
+#!/usr/bin/env bash
+if [[ "\$*" == +%s ]]; then
+  echo $NOW
+else
+  exec "$(command -v date)" "\$@"
+fi
+EOF
 cat >"$TMP/stub-gitleaks/gitleaks" <<'EOF'
 #!/usr/bin/env bash
 if [[ "$1" == version ]]; then
@@ -93,9 +105,9 @@ printf '[{"RuleID":"github-pat","Secret":"%s","Match":"token %s","Line":"x %s","
   "$STUB_SECRET" "$STUB_SECRET" "$STUB_SECRET" "$dir" "$STUB_LEAK_FILE" >"$report"
 exit "$code"
 EOF
-chmod +x "$TMP/bin/gh" "$TMP/bin/sleep" "$TMP/stub-gitleaks/gitleaks"
+chmod +x "$TMP/bin/gh" "$TMP/bin/sleep" "$TMP/bin/date" "$TMP/stub-gitleaks/gitleaks"
 
-key() { printf '%s' "$1" | tr '/?&=:' '_____'; }
+key() { printf '%s' "${1//[\/?&=:]/_}"; }
 runs_path() { printf 'repos/o/%s/actions/runs?exclude_pull_requests=true&created=%s..%s&per_page=100&page=1' "$1" "$2" "$3"; }
 day_runs() { runs_path "$1" "$2T00:00:00Z" "$2T23:59:59Z"; }
 fix() { printf '%s\n' "$3" >"$1/$(key "$2")"; }
@@ -111,7 +123,7 @@ base_fixture() {
   fix "$d" "$b/actions/caches?$pages" '{"actions_caches":[]}'
   fix "$d" "$b/pulls?state=all&sort=updated&direction=desc&$pages" '[]'
   fix "$d" "$b" '{"private":false}'
-  printf '%s\n' "$CONFIG_FIXTURE" >"$d/$(key "repos/gitleaks/gitleaks/contents/config/gitleaks.toml?ref=83d9cd684c87d95d656c1458ef04895a7f1cbd8e")"
+  printf '%s\n' "$CONFIG_FIXTURE" >"$d/$(key "$CONFIG_PATH")"
 }
 
 one_run() {
@@ -121,12 +133,16 @@ one_run() {
   fix "$d" "$b/check-suites/21/check-runs?filter=all&per_page=100&page=1" "$3"
 }
 
+list_artifact() {
+  fix "$1" "repos/o/$2/actions/artifacts?per_page=100&page=1" \
+    "{\"artifacts\":[{\"id\":5,\"name\":\"$3\",\"expired\":false,\"created_at\":\"2026-10-05T00:00:00Z\"}]}"
+  ARTIFACT_FILE="$1/$(key "repos/o/$2/actions/artifacts/5/zip")"
+}
+
 artifact_zip() {
-  local d="$1" b="repos/o/$2"
+  list_artifact "$1" "$2" a
   shift 2
-  fix "$d" "$b/actions/artifacts?per_page=100&page=1" \
-    '{"artifacts":[{"id":5,"name":"a","expired":false,"created_at":"2026-10-05T00:00:00Z"}]}'
-  "$PYTHON" -I - "$d/$(key "$b/actions/artifacts/5/zip")" "$@" <<'PY2' || fail "could not build the artifact zip"
+  "$PYTHON" -I - "$ARTIFACT_FILE" "$@" <<'PY2' || fail "could not build the artifact zip"
 import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1], "w")
 for m in sys.argv[2:]:
@@ -138,10 +154,8 @@ PY2
 
 BLOB=blobs/sha256/0000000000000000000000000000000000000000000000000000000000000001
 artifact_record() {
-  local d="$1" b="repos/o/$2"
-  fix "$d" "$b/actions/artifacts?per_page=100&page=1" \
-    '{"artifacts":[{"id":5,"name":"x.dockerbuild","expired":false,"created_at":"2026-10-05T00:00:00Z"}]}'
-  "$PYTHON" -I - "$d/$(key "$b/actions/artifacts/5/zip")" "$BLOB" "$3" "${4:-}" <<'PY' || fail "could not build the build record"
+  list_artifact "$1" "$2" x.dockerbuild
+  "$PYTHON" -I - "$ARTIFACT_FILE" "$BLOB" "$3" "${4:-}" <<'PY' || fail "could not build the build record"
 import io, sys, tarfile
 t = tarfile.open(sys.argv[1], "w:gz")
 def add(name, data, mode=0o444):
@@ -158,6 +172,10 @@ if sys.argv[4]:
     add("bin", b"\x00\x01ATTACKER_CONTROLLED_LINE\x00")
 t.close()
 PY
+}
+
+empty_log_zip() {
+  printf 'PK\005\006%018d' 0 | tr 0 '\000' >"$F/$(key "repos/o/r/actions/runs/11/attempts/$1/logs")"
 }
 
 log_zip() {
@@ -221,7 +239,7 @@ else
 fi
 if [[ ! -e "$TMP/out-hit/downloads" ]]; then ok "downloads are removed without --keep"; else fail "downloads left behind"; fi
 
-if [[ "$(gitleaks version 2>/dev/null)" == 8.30.1 ]]; then
+if ((real_gitleaks)); then
   sweep "$TMP/no-such-dir" "$F" "$TMP/out-real" --repo r
   expect_rc "the real scanner finds the planted token" 1
   expect_out "the real scanner's hit names rule and location" '| github-pat | r/logs/run-11-attempt-1/build/1_step.txt | 3 |'
@@ -246,7 +264,7 @@ fi
 
 F="$TMP/noconfig"
 base_fixture "$F" r
-rm -f "$F/$(key "repos/gitleaks/gitleaks/contents/config/gitleaks.toml?ref=83d9cd684c87d95d656c1458ef04895a7f1cbd8e")"
+rm -f "$F/$(key "$CONFIG_PATH")"
 sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-noconfig" --repo r
 expect_rc "an unreadable scanner config exits 3" 3
 
@@ -255,7 +273,7 @@ strip_case() {
   base_fixture "$F" r
   printf '%s\n' 'title = "fixture"' "$2" "[[rules]]" 'id = "github-pat"' "regex = '''ghp_[0-9a-zA-Z]{36}'''" \
     "[[rules.allowlists]]" "paths = [" "    '''RULEPATH'''," "]" "[[rules]]" 'id = "second"' "regex = '''zz'''" \
-    >"$F/$(key "repos/gitleaks/gitleaks/contents/config/gitleaks.toml?ref=83d9cd684c87d95d656c1458ef04895a7f1cbd8e")"
+    >"$F/$(key "$CONFIG_PATH")"
   sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-strip-$1" --repo r --keep
   TOML="$TMP/out-strip-$1/state/sweep.toml"
 }
@@ -335,7 +353,7 @@ if ! grep -q $'\e' "$TMP/out-ctrl/summary.md"; then ok "control characters are s
 F="$TMP/empty"
 base_fixture "$F" r
 one_run "$F" r '{"check_runs":[]}'
-printf 'PK\005\006%018d' 0 | tr 0 '\000' >"$F/$(key "repos/o/r/actions/runs/11/attempts/1/logs")"
+empty_log_zip 1
 sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-empty" --repo r
 expect_rc "an empty log archive exits 0" 0
 expect_out "an empty log archive is no gap" $'## GAPS (0)\n\nNone'
@@ -359,7 +377,7 @@ fix "$F" "$(day_runs r 2026-10-06)" \
   '{"total_count":1,"workflow_runs":[{"id":11,"run_attempt":2,"check_suite_id":21,"conclusion":"skipped","created_at":"2026-10-06T10:00:00Z"}]}'
 fix "$F" "repos/o/r/check-suites/21/check-runs?filter=all&per_page=100&page=1" '{"check_runs":[]}'
 log_zip "$F" r "token $PLANTED"
-printf 'PK\005\006%018d' 0 | tr 0 '\000' >"$F/$(key "repos/o/r/actions/runs/11/attempts/2/logs")"
+empty_log_zip 2
 STUB_LEAK_FILE=r/logs/run-11-attempt-1/build/1_step.txt STUB_SECRET="$PLANTED" \
   sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-rerun" --repo r --keep
 if grep -qF "$PLANTED" "$TMP/out-rerun/downloads/r/logs/run-11-attempt-1/build/1_step.txt" 2>/dev/null &&
@@ -369,7 +387,7 @@ else
   fail "attempt 1 of a skipped re-run not read: $LOG"
 fi
 expect_out "a skipped re-run is not counted as a skipped run" 'skipped runs (no job ran): 0;'
-if [[ "$(gitleaks version 2>/dev/null)" == 8.30.1 ]]; then
+if ((real_gitleaks)); then
   sweep "$TMP/no-such-dir" "$F" "$TMP/out-rerun-real" --repo r
   expect_out "the real scanner finds the token in a skipped re-run's first attempt" \
     '| github-pat | r/logs/run-11-attempt-1/build/1_step.txt | 3 |'
@@ -468,11 +486,9 @@ else
 fi
 
 record_tar() {
-  local d="$1" mode="$2"
-  shift 2
-  fix "$d" "repos/o/r/actions/artifacts?per_page=100&page=1" \
-    '{"artifacts":[{"id":5,"name":"x.dockerbuild","expired":false,"created_at":"2026-10-05T00:00:00Z"}]}'
-  "$PYTHON" -I - "$d/$(key "repos/o/r/actions/artifacts/5/zip")" "$mode" "$@" <<'PY' || fail "could not build the tar"
+  list_artifact "$1" r x.dockerbuild
+  shift
+  "$PYTHON" -I - "$ARTIFACT_FILE" "$@" <<'PY' || fail "could not build the tar"
 import io, sys, tarfile
 t = tarfile.open(sys.argv[1], sys.argv[2])
 for m in sys.argv[3:]:
@@ -574,7 +590,7 @@ fi
 F="$TMP/reserve"
 base_fixture "$F" r
 : >"$F.sleep"
-STUB_REMAINING=100 STUB_RESET="$(($(date +%s) + 30))" STUB_SLEEP_LOG="$F.sleep" \
+STUB_REMAINING=100 STUB_RESET="$((NOW + 30))" STUB_SLEEP_LOG="$F.sleep" \
   sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-reserve" --repo r --interval 0
 first_sleep="$(head -n 1 "$F.sleep")"
 if [[ "$first_sleep" =~ ^[0-9]+$ ]] && ((first_sleep > 0 && first_sleep <= 31)); then
@@ -584,62 +600,55 @@ else
 fi
 expect_out "the report states the waits" 'Reserve: 1500; waited for the reset'
 : >"$F.sleep"
-STUB_REMAINING=1500 STUB_RESET="$(($(date +%s) + 30))" STUB_SLEEP_LOG="$F.sleep" \
+STUB_REMAINING=1500 STUB_RESET="$((NOW + 30))" STUB_SLEEP_LOG="$F.sleep" \
   sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-reserve-at" --repo r --interval 0
 if [[ ! -s "$F.sleep" ]]; then ok "at the reserve, the sweep does not wait"; else fail "slept at the reserve: $(cat "$F.sleep")"; fi
-STUB_REMAINING=100 STUB_RESET="$(($(date +%s) + 30))" STUB_SLEEP_LOG="$F.sleep" \
+STUB_REMAINING=100 STUB_RESET="$((NOW + 30))" STUB_SLEEP_LOG="$F.sleep" \
   sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-reserve-zero" --repo r --reserve 0 --interval 0
 if [[ ! -s "$F.sleep" ]]; then ok "--reserve 0 never waits"; else fail "slept with --reserve 0: $(cat "$F.sleep")"; fi
-STUB_REMAINING=100 STUB_RESET="$(($(date +%s) - 30))" STUB_SLEEP_LOG="$F.sleep" \
+STUB_REMAINING=100 STUB_RESET="$((NOW - 30))" STUB_SLEEP_LOG="$F.sleep" \
   sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-reserve-past" --repo r --interval 0
 if [[ ! -s "$F.sleep" ]]; then ok "a reset already past is not waited for"; else fail "slept for a past reset: $(cat "$F.sleep")"; fi
 
-F="$TMP/limit"
-base_fixture "$F" r
-base_fixture "$F" s
-fix_err "$F" "$(day_runs r "$SINCE")" 'gh: API rate limit exceeded for user ID 1. (HTTP 403)'
-sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-limit" --repo r --repo s
-expect_rc "a rate-limit stop exits 2" 2
-expect_out "the stop is reported as a gap" 'stopped mid-repo: rate limit on GET'
-expect_out "the repo after the stop is a gap" '- s: all: not swept'
-if [[ "$(tail -n 1 <<<"$LOG")" == *actions/runs* ]]; then ok "no request follows the rate-limit error"; else fail "requests after the limit: $LOG"; fi
-
-F="$TMP/secondary"
-base_fixture "$F" r
-base_fixture "$F" s
-fix_err "$F" "$(day_runs r "$SINCE")" \
+limit_case() {
+  F="$TMP/$1"
+  base_fixture "$F" r
+  base_fixture "$F" s
+  fix_err "$F" "$(day_runs r "$SINCE")" "$2"
+  sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-$1" --repo r --repo s
+  expect_rc "a $1-limit stop exits 2" 2
+  expect_out "the $1-limit stop is reported as a gap" 'stopped mid-repo: rate limit on GET'
+  expect_out "the repo after a $1-limit stop is a gap" '- s: all: not swept'
+  if [[ "$(tail -n 1 <<<"$LOG")" == *actions/runs* ]]; then
+    ok "no request follows a $1-limit error"
+  else
+    fail "requests after the $1 limit: $LOG"
+  fi
+}
+limit_case rate 'gh: API rate limit exceeded for user ID 1. (HTTP 403)'
+limit_case secondary \
   'gh: You have exceeded a secondary rate limit. Please wait a few minutes before you try again. (HTTP 403)'
-sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-secondary" --repo r --repo s
-expect_rc "a secondary-limit stop exits 2" 2
-expect_out "the secondary-limit stop is reported as a gap" 'stopped mid-repo: rate limit on GET'
-expect_out "the repo after a secondary-limit stop is a gap" '- s: all: not swept'
-if [[ "$(tail -n 1 <<<"$LOG")" == *actions/runs* ]]; then
-  ok "no request follows a secondary-limit error"
-else
-  fail "requests after the secondary limit: $LOG"
-fi
 
+expect_spacing() {
+  if [[ -s "$F.sleep" ]] && awk -v max="$2" '!($1 > 0 && $1 <= max) { bad = 1 } END { exit bad }' "$F.sleep"; then
+    ok "$1"
+  else
+    fail "$1: spacing waits '$(cat "$F.sleep")'"
+  fi
+}
 F="$TMP/interval"
 base_fixture "$F" r
 : >"$F.sleep"
 STUB_SLEEP_LOG="$F.sleep" sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-interval-default" --repo r
 expect_out "the default interval is 1 second" 'Interval: 1s between request starts.'
-if [[ -s "$F.sleep" ]] && awk '!($1 > 0 && $1 <= 1) { bad = 1 } END { exit bad }' "$F.sleep"; then
-  ok "with no --interval, each spacing wait is above 0 and at most 1 second"
-else
-  fail "spacing waits wrong for the default interval: '$(cat "$F.sleep")'"
-fi
+expect_spacing "with no --interval, each spacing wait is above 0 and at most 1 second" 1
 sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-interval-frac" --repo r --interval .5
 expect_out "an interval with no whole part is accepted" 'Interval: .5s between request starts.'
 : >"$F.sleep"
 STUB_SLEEP_LOG="$F.sleep" sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-interval" --repo r --interval 1.5
 expect_rc "a sweep with --interval 1.5 exits 0" 0
 expect_out "the report states the interval" 'Interval: 1.5s between request starts.'
-if [[ -s "$F.sleep" ]] && awk '!($1 > 0 && $1 <= 1.5) { bad = 1 } END { exit bad }' "$F.sleep"; then
-  ok "each spacing wait is above 0 and at most the interval"
-else
-  fail "spacing waits wrong for --interval 1.5: '$(cat "$F.sleep")'"
-fi
+expect_spacing "each spacing wait is above 0 and at most the interval" 1.5
 
 mkdir -p "$TMP/timed-bin"
 cat >"$TMP/timed-bin/gh" <<'EOF'

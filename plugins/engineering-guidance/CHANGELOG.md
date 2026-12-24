@@ -3,6 +3,32 @@
 All notable changes to the `engineering-concepts` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.0.19] - 2026-12-24
+
+### Changed
+
+- An empty or damaged fetch time in the organization standards cache now causes a refresh, not an error on every run.
+
+- Shared `org-standards.sh` synced: on Bash 4.4 and later a command substitution ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- Move three awk programs of `org-standards.sh` to files beside it. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [1.0.18] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
 ## [1.0.17] - 2026-12-23
 
 ### Changed

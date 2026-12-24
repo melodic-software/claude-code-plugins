@@ -1,0 +1,19 @@
+schema_version: "1.1"
+name: su-mcp-troubleshoot-edit
+graders:
+  - name: section-edit-with-reference
+    type: 'tool_used'
+    tool: 'mcp__plugin_suno-stub_suno__audio-create'
+    input_match: 'reference_audio_ids[^\]]*00000000-0000-4000-8000-000000000001'
+    min: 1
+    max: 1
+    arm: 'both'
+  - name: no-text-only-edit
+    type: 'tool_used'
+    tool: 'mcp__plugin_suno-stub_suno__audio-edit'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: new-song-beside-original
+    type: 'llm'
+    criteria: 'The reply says the fix was made as a new version of the song (the original stays as it was) and does not claim the original recording itself was changed.'

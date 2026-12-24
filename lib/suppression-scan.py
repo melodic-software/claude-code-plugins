@@ -5,10 +5,12 @@ Usage:
 
 With no option the output is a JSON array, one object per suppression, sorted
 by file then line: `file`, `line`, `tool`, `rules` (the rule ids the line
-names), `justified` and `reason` (the reason text, or null).
+names), `wildcards` (the names that stand for a set of rules), `justified` and
+`reason` (the reason text, or null).
 
 A suppression is justified when it carries a reason and, for a tool
-whose syntax can name a rule, at least one rule id. TypeScript's directives
+whose syntax can name a rule, at least one rule id. A wildcard (`all`, a
+ShellCheck code range, a Biome rule group) names no rule id. TypeScript's directives
 cannot name an error, so a reason alone justifies them. Where the tool has no
 reason slot of its own (TypeScript, markdownlint, Java annotations, and most
 comment pragmas), a further comment on the same line is the reason. A
@@ -20,6 +22,10 @@ another tool's instruction comment (`# shellcheck source=...`,
 `# -*- coding: ... -*-`) or, in C# and Java, a documentation comment line
 (`///`, or a `/** ... */` block) ends the run, and a documentation comment is
 never a reason: it documents the member, not the suppression.
+StyLua, typos, yamllint and `# mypy:` read the whole comment as the directive,
+so only the lines above can hold their reason, as for
+`markdownlint-configure-file`. Gitleaks reads its marker anywhere
+on a line, so that marker also counts inside a string.
 
 Options:
   --diff <base>              report only lines that `git diff <base>...HEAD` adds,
@@ -67,6 +73,7 @@ nothing printed on stdout.
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -75,23 +82,29 @@ import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import cast
 
-_HERE = str(Path(__file__).resolve().parent)
-if _HERE not in sys.path:
-    sys.path.insert(0, _HERE)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from suppression_lex import LexState, Line, Segment, lex  # noqa: E402 -- resolve sibling module under importlib loading
+from suppression_lex import (
+    EVERY_RULE,
+    KIND_MARKERS,
+    TOOL_COMMENT,
+    CommentMarker,
+    Line,
+    Segment,
+    lex_lines,
+)
 
-MIN_PYTHON = (3, 11)
+MIN_PYTHON = (3, 12) if sys.platform == "win32" else (3, 11)
 
 
 EXTENSIONS = {
     ext: kind
     for spec in [
-        "clike-js:js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte",
+        "clike-js:js,jsx,mjs,cjs,ts,tsx,mts,cts,vue,svelte,css,scss,json,jsonc",
         "python:py,pyi",
         "shell:sh,bash,ksh,bats",
         "csharp:cs",
@@ -100,6 +113,8 @@ EXTENSIONS = {
         "markdown:md,markdown",
         "ruby:rb,rake,gemspec",
         "java:java",
+        "lua:lua",
+        "toml:toml",
         "yaml:yml,yaml",
         "hcl:tf,tfvars,hcl",
         "dockerfile:dockerfile",
@@ -140,164 +155,6 @@ def kind_of(path: str, first_line: str) -> str | None:
     return None
 
 
-RULE_LIST = r"[^\s,]+(?:\s*,\s*[^\s,]+)*"
-
-
-@dataclass(frozen=True)
-class CommentMarker:
-    tool: str
-    kinds: tuple[str, ...]
-    pattern: re.Pattern[str]
-    names_rules: bool
-    rules: re.Pattern[str] | None
-    token: re.Pattern[str] | None = None
-
-
-def _m(
-    tool: str,
-    kinds: tuple[str, ...],
-    pattern: str,
-    rules: str | None = None,
-    **options: Any,
-) -> CommentMarker:
-    unknown = set(options) - {"names_rules", "lead", "anywhere"}
-    if unknown:
-        raise TypeError(
-            f"_m() got unexpected keyword arguments: {', '.join(sorted(unknown))}"
-        )
-    return CommentMarker(
-        tool,
-        kinds,
-        re.compile(options.get("lead", r"\s*\*?\s*") + pattern),
-        options.get("names_rules", True),
-        re.compile(rules) if rules else None,
-        re.compile(pattern) if options.get("anywhere", False) else None,
-    )
-
-
-SEMGREP_KINDS = (
-    "clike-js",
-    "python",
-    "shell",
-    "csharp",
-    "go",
-    "java",
-    "ruby",
-    "powershell",
-    "yaml",
-    "hcl",
-    "dockerfile",
-)
-ALL_COMMENT_KINDS = (*SEMGREP_KINDS, "markdown")
-IAC_KINDS = ("yaml", "hcl", "dockerfile")
-IAC_RULES = r"[A-Za-z0-9_.\-]+(?:\s*,\s*[A-Za-z0-9_.\-]+)*"
-
-COMMENT_MARKERS = (
-    _m(
-        "eslint",
-        ("clike-js",),
-        r"eslint-disable(?:-next-line|-line)?\b",
-        r"\s+(?P<r>[^\s,]+(?:\s*,\s*[^\s,]+)*?)(?=\s+--|\s*$)",
-    ),
-    _m(
-        "typescript",
-        ("clike-js",),
-        r"@ts-(?:ignore|expect-error|nocheck)\b",
-        names_rules=False,
-    ),
-    _m(
-        "ruff",
-        ("python",),
-        r"ruff\s*:\s*noqa\b",
-        r"\s*:\s*(?P<r>[A-Z]+[0-9]+(?:\s*,\s*[A-Z]+[0-9]+)*)",
-    ),
-    _m(
-        "noqa",
-        ("python",),
-        r"noqa\b",
-        r"\s*:\s*(?P<r>[A-Z]+[0-9]+(?:[\s,]+[A-Z]+[0-9]+)*)",
-    ),
-    _m("mypy", ("python",), r"type\s*:\s*ignore\b", r"\[(?P<r>[^\]]*)\]"),
-    _m("pyright", ("python",), r"pyright\s*:\s*ignore\b", r"\[(?P<r>[^\]]*)\]"),
-    _m(
-        "pylint",
-        ("python",),
-        r"pylint\s*:\s*disable(?:-next|-line)?\b",
-        r"\s*=\s*(?P<r>[\w-]+(?:\s*,\s*[\w-]+)*)",
-    ),
-    _m(
-        "shellcheck",
-        ("shell",),
-        r"shellcheck\s+disable\b",
-        r"\s*=\s*(?P<r>[\w-]+(?:\s*,\s*[\w-]+)*)",
-    ),
-    _m("golangci-lint", ("go",), r"nolint\b", r":(?P<r>[\w-]+(?:,[\w-]+)*)", lead=""),
-    _m(
-        "markdownlint",
-        ("markdown",),
-        r"markdownlint-disable(?:-line|-next-line|-file)?\b",
-        r"\s+(?P<r>[\w-]+(?:\s+(?!--)[\w-]+)*)",
-    ),
-    _m(
-        "rubocop",
-        ("ruby",),
-        r"rubocop\s*:\s*(?:disable|todo)\b",
-        r"\s+(?P<r>[\w/]+(?:\s*,\s*[\w/]+)*)",
-    ),
-    _m(
-        "istanbul",
-        ("clike-js",),
-        r"istanbul\s+ignore\s+(?:if|else|next|file)\b",
-        names_rules=False,
-    ),
-    _m("c8", ("clike-js",), r"c8\s+ignore\s+(?:next|start)\b", names_rules=False),
-    _m(
-        "coverage.py",
-        ("python",),
-        r"(?:pragma|PRAGMA)[:\s]?\s*(?:no|NO)\s*(?:cover|COVER|branch|BRANCH)",
-        names_rules=False,
-    ),
-    _m(
-        "stryker",
-        ("clike-js",),
-        r"Stryker\s+disable(?:\s+next-line)?\b",
-        r"\s+(?P<r>\w+(?:\s*,\s*\w+)*)",
-    ),
-    _m(
-        "bandit",
-        ("python",),
-        r"nosec\b",
-        r":?\s*(?P<r>B[0-9]+(?:\s*,\s*B[0-9]+)*)",
-    ),
-    _m(
-        "semgrep",
-        (*SEMGREP_KINDS,),
-        r"nosemgrep\b",
-        r"\s*:\s*(?P<r>[\w.\-]+(?:\s*,\s*[\w.\-]+)*)",
-    ),
-    _m(
-        "gitleaks",
-        ALL_COMMENT_KINDS,
-        r"gitleaks:allow",
-        names_rules=False,
-        anywhere=True,
-    ),
-    _m("zizmor", ("yaml",), r"zizmor\s*:\s*ignore\b", r"\s*\[(?P<r>[^\]]*)\]"),
-    _m("checkov", IAC_KINDS, r"checkov\s*:\s*skip\b", rf"\s*=\s*(?P<r>{IAC_RULES})"),
-    _m(
-        "trivy",
-        IAC_KINDS,
-        r"trivy\s*:\s*ignore\b",
-        rf"\s*:\s*(?P<r>{IAC_RULES})(?::exp:[0-9-]+)?",
-    ),
-    _m(
-        "tfsec",
-        ("hcl", "yaml"),
-        r"tfsec\s*:\s*ignore\b",
-        rf"\s*:\s*(?P<r>{IAC_RULES})(?::exp:[0-9-]+)?",
-    ),
-)
-
 PRAGMA = re.compile(r"^\s*#\s*pragma\s+warning\s+disable\b")
 CS_ATTRIBUTE = re.compile(r"\b(?:Unconditional)?SuppressMessage(?:Attribute)?\s*\(")
 PS_ATTRIBUTE = re.compile(r"\bSuppressMessage(?:Attribute)?\s*\(", re.IGNORECASE)
@@ -312,91 +169,22 @@ JUSTIFICATION = re.compile(
     r"\bJustification\s*=\s*(?:\"((?:[^\"\\]|\\.)*)\"|'([^']*)')", re.IGNORECASE
 )
 SEPARATORS = " \t:-/#*,;.>" + chr(0x2013) + chr(0x2014)
-ANY_MARKER = re.compile(
-    r"eslint-disable|@ts-|noqa|(?:type|pyright)\s*:\s*ignore|pylint\s*:"
-    r"|shellcheck\s+disable|pragma\s+warning|SuppressMessage|nolint"
-    r"|markdownlint-disable|rubocop\s*:|SuppressWarnings"
-    r"|(?:istanbul|c8)\s+ignore|pragma[:\s]?\s*no\s*(?:cover|branch)|Stryker\s+disable|nosec|nosemgrep"
-    r"|gitleaks:allow|zizmor\s*:\s*ignore|checkov\s*:\s*skip|(?:trivy|tfsec)\s*:\s*ignore",
-    re.IGNORECASE,
-)
-MARKER_LITERALS: dict[str, tuple[str, ...]] = {
-    k: tuple(v.split("|"))
-    for pair in [
-        "eslint=eslint-disable",
-        "typescript=@ts-",
-        "ruff=noqa",
-        "noqa=noqa",
-        "mypy=ignore",
-        "pyright=ignore",
-        "pylint=pylint",
-        "shellcheck=shellcheck",
-        "golangci-lint=nolint",
-        "markdownlint=markdownlint-disable",
-        "rubocop=rubocop",
-        "istanbul=ignore",
-        "c8=ignore",
-        "coverage.py=pragma|PRAGMA",
-        "stryker=Stryker",
-        "bandit=nosec",
-        "semgrep=nosemgrep",
-        "gitleaks=gitleaks:allow",
-        "zizmor=zizmor",
-        "checkov=checkov",
-        "trivy=trivy",
-        "tfsec=tfsec",
-    ]
-    for k, v in (pair.split("="),)
+GITLEAKS_ALLOW = "gitleaks:allow"
+CODE_LITERALS = {
+    "csharp": {"pragma", "suppressmessage"},
+    "powershell": {"suppressmessage"},
+    "java": {"suppresswarnings"},
+    "markdown": {"markdownlint-configure-file"},
 }
-CODE_LITERALS: dict[str, tuple[str, ...]] = {
-    "csharp": ("pragma", "SuppressMessage"),
-    "java": ("SuppressWarnings",),
+KIND_LITERALS = {
+    kind: {GITLEAKS_ALLOW, *(m.literal for m in markers), *CODE_LITERALS.get(kind, ())}
+    for kind, markers in KIND_MARKERS.items()
 }
-
-
-def _kind_literals(kind: str) -> tuple[str, ...] | None:
-    if kind == "powershell":
-        return None
-    found: set[str] = {
-        literal
-        for m in COMMENT_MARKERS
-        if kind in m.kinds
-        for literal in MARKER_LITERALS[m.tool]
-    }
-    found.update(CODE_LITERALS.get(kind, ()))
-    return tuple(sorted(found))
-
-
-KIND_LITERALS: dict[str, tuple[str, ...] | None] = {
-    kind: _kind_literals(kind) for kind in set(EXTENSIONS.values())
-}
-
-
-TOOL_COMMENT = re.compile(
-    r"\s*\*?\s*(?:"
-    r"shellcheck\s+[\w-]+="
-    r"|eslint-(?:enable|env)\b|eslint\s+[\w/@-]+\s*:"
-    r"|@ts-\w"
-    r"|prettier-ignore"
-    r"|(?:pylint|rubocop|isort|cspell|spellchecker|pyright|mypy)\s*:"
-    r"|fmt\s*:\s*(?:off|on|skip)\b"
-    r"|typed?\s*:"
-    r"|go:\w|\+build\b"
-    r"|markdownlint-"
-    r"|Stryker\s+restore\b"
-    r"|(?:istanbul|c8)\s+ignore\b"
-    r"|frozen_string_literal\s*:"
-    r"|-\*-|vim?\s*:"
-    r"|(?:file)?(?:en)?coding\s*[:=]\s*[-\w.]+"
-    r")"
-)
 
 
 def _may_suppress(text: str, kind: str) -> bool:
-    literals = KIND_LITERALS[kind]
-    if literals is not None and not any(literal in text for literal in literals):
-        return False
-    return ANY_MARKER.search(text) is not None
+    lowered = text.lower()
+    return any(literal in lowered for literal in KIND_LITERALS[kind])
 
 
 def _reason(text: str) -> str | None:
@@ -415,60 +203,113 @@ class Record:
     rules: list[str]
     names_rules: bool
     reason: str | None
+    is_reason_above: bool = False
+    wildcards: list[str] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.wildcards = [rule for rule in self.rules if EVERY_RULE.fullmatch(rule)]
+        self.rules = [rule for rule in self.rules if rule not in self.wildcards]
+
+    @property
+    def justified(self) -> bool:
+        if self.reason is None:
+            return False
+        return not self.names_rules or (bool(self.rules) and not self.wildcards)
 
 
 def _headed_record(
-    lineno: int, marker: CommentMarker, matched: re.Match[str], scrubbed: str
+    lineno: int, marker: CommentMarker, matched: re.Match[str]
 ) -> Record:
-    rest = scrubbed[matched.end() :]
-    rules: list[str] = []
-    if marker.rules:
-        found = marker.rules.match(rest)
-        if found:
-            rules = _split_rules(found.group("r"))
-            rest = rest[found.end() :]
-    return Record(lineno, marker.tool, rules, marker.names_rules, _reason(rest))
+    rules, rest = marker.split(matched.string[matched.end() :])
+    is_above = marker.reads_whole_comment
+    reason = None if is_above else _reason(rest)
+    return Record(
+        lineno, marker.tool, rules, marker.rule_list is not None, reason, is_above
+    )
 
 
-def _comment_records(lineno: int, kind: str, segments: list[Segment]) -> list[Record]:
+def _trailing_reason(kind: str, segments: list[Segment]) -> str | None:
+    reasons = [
+        _reason(segment.text)
+        for segment in segments
+        if not _is_doc(kind, segment)
+        and not _is_directive(kind, segment)
+        and not TOOL_COMMENT.match(segment.text)
+    ]
+    return "; ".join(reason for reason in reasons if reason) or None
+
+
+def _is_directive(kind: str, segment: Segment) -> bool:
+    return GITLEAKS_ALLOW in segment.text or any(
+        marker.pattern.match(segment.text) for marker in KIND_MARKERS[kind]
+    )
+
+
+CLOSING_QUOTE = re.compile(r"[\"`]|'(?!\w)")
+
+
+def _reason_after_allow(line: str) -> str | None:
+    after = line.partition(GITLEAKS_ALLOW)[2]
+    return _reason(CLOSING_QUOTE.split(after)[0])
+
+
+def _comment_records(lineno: int, kind: str, line: str, lexed: Line) -> list[Record]:
     records: list[Record] = []
-    trailing: list[str] = []
-    anywhere = [(m, m.token) for m in COMMENT_MARKERS if kind in m.kinds and m.token]
-    headed = [m for m in COMMENT_MARKERS if kind in m.kinds and not m.token]
-    for segment in segments:
-        text = segment.text
-        found_anywhere = [(m, tok) for m, tok in anywhere if tok.search(text)]
-        scrubbed = text
-        for _, tok in found_anywhere:
-            scrubbed = tok.sub(" ", scrubbed)
-        hit_m = next(
-            ((m, mt) for m in headed if (mt := m.pattern.match(scrubbed))), None
+    for segment in lexed.segments:
+        text, allow, after = segment.text.partition(GITLEAKS_ALLOW)
+        headed = next(
+            (
+                _headed_record(lineno, marker, found)
+                for marker in KIND_MARKERS[kind]
+                if (found := marker.pattern.match(f"{text} {after}"))
+            ),
+            None,
         )
-        if hit_m is None and not found_anywhere:
-            reason = None if _is_doc(kind, segment) else _reason(text)
-            if reason:
-                trailing.append(reason)
+        if headed:
+            records.append(headed)
+        if allow:
+            reason = headed.reason if headed else _reason(after) or _reason(text)
+            records.append(Record(lineno, "gitleaks", [], False, reason))
+    if GITLEAKS_ALLOW in line and all(r.tool != "gitleaks" for r in records):
+        reason = _reason_after_allow(line)
+        records.append(Record(lineno, "gitleaks", [], False, reason))
+    trailing = _trailing_reason(kind, lexed.segments) if records else None
+    for record in records:
+        if not record.is_reason_above:
+            record.reason = record.reason or trailing
+    return records
+
+
+CONFIGURE_FILE = re.compile(r"\s*markdownlint-configure-file\b", re.IGNORECASE)
+
+
+def _is_rule_off(value: object) -> bool:
+    if isinstance(value, dict):
+        return cast("dict[str, object]", value).get("enabled") is False
+    return value is False
+
+
+def _markdownlint_config_records(
+    lineno: int, lexed: Line, lines: list[str]
+) -> list[Record]:
+    records: list[Record] = []
+    for segment in lexed.segments:
+        if not CONFIGURE_FILE.match(segment.text):
             continue
-        shared = None
-        if hit_m is not None:
-            record = _headed_record(lineno, hit_m[0], hit_m[1], scrubbed)
-            shared = record.reason
-            records.append(record)
-        for m, tok in found_anywhere:
-            reason = shared
-            if hit_m is None and (hit := tok.search(text)):
-                reason = _reason(text[hit.end() :]) or _reason(text[: hit.start()])
-            records.append(Record(lineno, m.tool, [], m.names_rules, reason))
-    if trailing:
-        joined = "; ".join(trailing)
-        for record in records:
-            if record.reason is None:
-                record.reason = joined
+        text = segment.text
+        if segment.is_open:
+            text = "\n".join([text, *lines[lineno:]]).partition("-->")[0]
+        try:
+            rules = json.loads(text[text.find("{") : text.rfind("}") + 1])
+        except ValueError:
+            continue
+        off = [rule for rule, value in rules.items() if _is_rule_off(value)]
+        if off:
+            records.append(Record(lineno, "markdownlint", off, True, None))
     return records
 
 
 def _call_text(lines: list[str], index: int, start: int) -> str:
-    """The attribute's text from its opening parenthesis to the balancing one."""
     text = lines[index][start:]
     for extra in lines[index + 1 : index + 10]:
         if text.count("(") <= text.count(")"):
@@ -481,21 +322,13 @@ DOC_KINDS = ("csharp", "java")
 
 
 def _is_doc(kind: str, segment: Segment) -> bool:
-    """A C# or Java doc comment: it documents the member, not a suppression."""
     return kind in DOC_KINDS and segment.doc
 
 
 def _code_records(
     lineno: int, kind: str, lexed: Line, lines: list[str]
 ) -> list[Record]:
-    comment_reason = (
-        "; ".join(
-            r
-            for r in (_reason(s.text) for s in lexed.segments if not _is_doc(kind, s))
-            if r
-        )
-        or None
-    )
+    comment_reason = _trailing_reason(kind, lexed.segments)
     if kind == "csharp" and (pragma := PRAGMA.match(lexed.code)):
         rest = lexed.code[pragma.end() :]
         return [Record(lineno, "csharp", _split_rules(rest), True, comment_reason)]
@@ -520,9 +353,7 @@ def _code_records(
     return [Record(lineno, kind, rules, True, reason)]
 
 
-FIRST_LINE = re.compile(
-    "[^\n\r\x0b\x0c\x1c\x1d\x1e\x85" + chr(0x2028) + chr(0x2029) + "]*"
-)
+FIRST_LINE = re.compile(r"[^\r\n]*")
 
 
 def kind_of_text(path: str, text: str) -> str | None:
@@ -530,18 +361,17 @@ def kind_of_text(path: str, text: str) -> str | None:
 
 
 def scan_text(text: str, kind: str | None) -> list[Record]:
-    """The suppressions in `text`, read as `kind` (from kind_of_text)."""
     if kind is None or not _may_suppress(text, kind):
         return []
-    lines = text.splitlines()
-    state = LexState()
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     records: list[Record] = []
     above: list[str] = []
-    for index, line in enumerate(lines):
-        lexed = lex(line, kind, state)
-        found = _comment_records(index + 1, kind, lexed.segments)
+    for index, lexed in enumerate(lex_lines(lines, kind)):
+        found = _comment_records(index + 1, kind, lines[index], lexed)
         if kind in CODE_MARKERS:
             found.extend(_code_records(index + 1, kind, lexed, lines))
+        elif kind == "markdown":
+            found.extend(_markdownlint_config_records(index + 1, lexed, lines))
         if above:
             for record in found:
                 if record.reason is None:
@@ -551,7 +381,7 @@ def scan_text(text: str, kind: str | None) -> list[Record]:
             found
             or not lexed.segments
             or lexed.code.strip()
-            or (index == 0 and line.startswith("#!"))
+            or (index == 0 and lines[0].startswith("#!"))
             or any(
                 TOOL_COMMENT.match(s.text) or _is_doc(kind, s) for s in lexed.segments
             )
@@ -567,12 +397,13 @@ class UsageError(Exception):
 
 
 def git(args: list[str], cwd: str | None = None) -> bytes:
+    os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
     git_bin = shutil.which("git")
     if git_bin is None:
         raise UsageError("cannot run git: git executable not found")
     command = [git_bin, "--literal-pathspecs", "-c", "core.quotePath=false", *args]
     try:
-        done = subprocess.run(  # noqa: S603  # resolved git binary with literal pathspecs
+        done = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; resolved git binary with literal pathspecs
             command, cwd=cwd, capture_output=True, check=False
         )
     except OSError as exc:
@@ -586,23 +417,17 @@ def git(args: list[str], cwd: str | None = None) -> bytes:
 
 
 def repo_top() -> str | None:
-    git_bin = shutil.which("git")
-    if git_bin is None:
-        return None
     try:
-        done = subprocess.run(  # noqa: S603  # resolved git binary with fixed rev-parse argv
-            [git_bin, "rev-parse", "--show-toplevel"], capture_output=True, check=False
-        )
-    except OSError:
+        top = git(["rev-parse", "--show-toplevel"])
+    except UsageError:
         return None
-    top = done.stdout.decode("utf-8", "replace").strip()
-    return top if done.returncode == 0 and top else None
+    return top.decode("utf-8", "replace").strip() or None
 
 
 def decode(data: bytes) -> str | None:
     if b"\0" in data[:8192]:
         return None
-    return data.decode("utf-8", "replace")
+    return data.decode("utf-8-sig", "replace")
 
 
 def _norm_path(raw: str) -> Path:
@@ -624,11 +449,15 @@ def _norm_path(raw: str) -> Path:
     return Path(*parts) if parts else Path()
 
 
+@functools.lru_cache(maxsize=1)
+def _norm_top(top: str) -> Path:
+    return _norm_path(str(Path(top).absolute()))
+
+
 def display(path: str, top: str | None) -> str:
-    """Root-relative inside a repository, else the normalized path as given."""
     if top:
         abs_path = _norm_path(str(Path(path).absolute()))
-        abs_top = _norm_path(str(Path(top).absolute()))
+        abs_top = _norm_top(top)
         if abs_path.anchor == abs_top.anchor:
             common = 0
             for a, b in zip(abs_path.parts, abs_top.parts, strict=False):
@@ -678,7 +507,6 @@ def expand(paths: list[str], top: str | None) -> list[str]:
 
 
 def glob_regex(glob: str) -> re.Pattern[str]:
-    """An anchored regex for a gitignore-style glob."""
     pattern = glob.replace("\\", "/")
     while pattern.startswith("./"):
         pattern = pattern[2:]
@@ -847,7 +675,14 @@ def changed(
         kind = kind_of_text(path, text)
         if unread is not None and kind is None:
             unread.append(path)
-        found.extend((path, r) for r in scan_text(text, kind) if r.line in lines)
+        git_lines = [
+            number
+            for number, chunk in enumerate(text.replace("\r\n", "\n").split("\n"), 1)
+            for _ in chunk.split("\r")
+        ]
+        found.extend(
+            (path, r) for r in scan_text(text, kind) if git_lines[r.line - 1] in lines
+        )
     return found
 
 
@@ -921,7 +756,8 @@ def _emit_output(
             "line": r.line,
             "tool": r.tool,
             "rules": r.rules,
-            "justified": r.reason is not None and (bool(r.rules) or not r.names_rules),
+            "wildcards": r.wildcards,
+            "justified": r.justified,
             "reason": r.reason,
         }
         if listed is not None:
@@ -977,7 +813,9 @@ def main(argv: list[str]) -> int:
 if __name__ == "__main__":
     if sys.version_info < MIN_PYTHON:
         print(
-            f"suppression-scan.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
+            f"suppression-scan.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later, "
+            f"not {sys.version_info[0]}.{sys.version_info[1]}: install it from "
+            "https://www.python.org/downloads/ and run the script with it",
             file=sys.stderr,
         )
         sys.exit(2)

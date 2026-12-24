@@ -78,10 +78,13 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
     },
   } = options;
   const dir = join(runnerTemp, "queue-rules");
-
-  if (!SHA40_RE.test(baseSha)) {
+  const unreadable = (): ReadQueueRulesResult => {
     log(`::warning::the base commit '${baseSha}' could not be read; ci-status judges the holds.`);
     return { ok: false, dir };
+  };
+
+  if (!SHA40_RE.test(baseSha)) {
+    return unreadable();
   }
 
   const fetchRes = spawnSync("git", ["fetch", "--no-tags", "--depth=1", "origin", baseSha], {
@@ -89,19 +92,24 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
     encoding: "utf8",
   });
   if (fetchRes.status !== 0) {
-    log(`::warning::the base commit '${baseSha}' could not be read; ci-status judges the holds.`);
-    return { ok: false, dir };
+    return unreadable();
   }
 
   const mergeHolds = gitShow(cwd, `${baseSha}:.github/scripts/pr-merge/merge-holds.mjs`);
+  const holdPathClasses = gitShow(
+    cwd,
+    `${baseSha}:.github/scripts/pr-merge/hold-path-classes.json`,
+  );
   const apiBudget = gitShow(cwd, `${baseSha}:.github/actions/log-api-budget/api-budget.bash`);
   if (mergeHolds === null || apiBudget === null) {
-    log(`::warning::the base commit '${baseSha}' could not be read; ci-status judges the holds.`);
-    return { ok: false, dir };
+    return unreadable();
   }
 
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "merge-holds.mjs"), mergeHolds);
+  if (holdPathClasses !== null) {
+    writeFileSync(join(dir, "hold-path-classes.json"), holdPathClasses);
+  }
   writeFileSync(join(dir, "api-budget.bash"), apiBudget);
 
   const workItemsYaml = gitShow(cwd, `${baseSha}:docs/conventions/work-items.yaml`);

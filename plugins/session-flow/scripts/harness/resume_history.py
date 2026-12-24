@@ -7,11 +7,9 @@ import re
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from hop_chain import between_rails, frontmatter_value  # noqa: E402
+from hop_chain import between_rails, frontmatter_value
 
 WHOLE_MAX = 60_000
 PAGED_MAX = 100_000
@@ -21,7 +19,6 @@ TAIL_LINES = 80
 
 
 def _numbered(lines: list[str], start: int) -> str:
-    """Lines in the Read tool's `cat -n` form, numbered from `start` (1-based)."""
     return "\n".join(f"{start + i:>6}\t{line}" for i, line in enumerate(lines))
 
 
@@ -47,20 +44,17 @@ def _grep(
     path: Path,
     lines: list[str],
     fixed: list[str] | None,
-    heading: bool,
     description: str,
 ) -> dict:
-    if heading:
+    if fixed is None:
         command = f"grep -n '^## ' {path}"
         hits = [(i, line) for i, line in enumerate(lines, 1) if line.startswith("## ")]
     else:
-        command = (
-            "grep -nF " + " ".join(f"-e '{tag}'" for tag in fixed or []) + f" {path}"
-        )
+        command = "grep -nF " + " ".join(f"-e '{tag}'" for tag in fixed) + f" {path}"
         hits = [
             (i, line)
             for i, line in enumerate(lines, 1)
-            if any(t in line for t in fixed or [])
+            if any(tag in line for tag in fixed)
         ]
     return {
         "role": "tool",
@@ -83,11 +77,6 @@ def _section_span(
 
 
 def read_turns(path: Path, pattern: str | None = None) -> list[dict]:
-    """The reads a real resume makes of one handoff (AUDIT.md Q2): a small file in one
-    Read, a mid-size one in pages, a large one partially (a heading grep, the top 100
-    lines, the hot block from Remaining actions to Prior sessions, the tail, and a
-    grep for the two newest hop tags); `partial+constraints` adds a full read of
-    Constraints, as the audited superseded-rule resume made."""
     text = path.read_text(encoding="utf-8")
     lines = text.split("\n")
     if lines and lines[-1] == "":
@@ -109,7 +98,7 @@ def read_turns(path: Path, pattern: str | None = None) -> list[dict]:
     newest = max(hops) if hops else 1
     tags = [f"[h{newest - 1}]", f"[h{newest}]"] if newest > 1 else [f"[h{newest}]"]
     turns = [
-        _grep(path, lines, None, True, "List the handoff's section headings"),
+        _grep(path, lines, None, "List the handoff's section headings"),
         _read(path, lines, limit=TOP_LINES),
     ]
     if pattern == "partial+constraints":
@@ -120,7 +109,7 @@ def read_turns(path: Path, pattern: str | None = None) -> list[dict]:
     )
     turns.append(_read(path, lines, offset=start, limit=count))
     turns.append(_read(path, lines, offset=max(1, len(lines) - TAIL_LINES + 1)))
-    turns.append(_grep(path, lines, tags, False, "Find the newest hop entries"))
+    turns.append(_grep(path, lines, tags, "Find the newest hop entries"))
     return turns
 
 
@@ -142,15 +131,6 @@ def seed_history(
     repo_root: Path | None = None,
     head: str | None = None,
 ) -> list[dict]:
-    """The session every arm's writer resumes from, as `resume_eval.render_history`
-    turns. It opens with the newest handoff's pasted resume prompt, then the reads,
-    then the case's work turns, and ends on an assistant turn; the harness sends
-    `writer.interrupt` next. `{repo}` and `{handoff}` in work turns expand to the
-    repository and the newest handoff's paths, and `{head}`, when given, to the
-    seeded commit.
-
-    Raises ValueError when an injection's `visible_in_reads` disagrees with the read
-    slices, or when a turn the reads did not produce restates a hidden injection."""
     newest = Path(chain[-1])
     repo = Path(repo_root) if repo_root else newest.parents[2]
     seed = case_spec["seed"]

@@ -14,13 +14,11 @@ import argparse
 import json
 import os
 import pathlib
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
-from typing import Any
 
 import aseprite_backend
 import image_pipeline
@@ -41,9 +39,7 @@ def backend_name(explicit, env):
         .strip()
         .lower()
     )
-    if name in ("", "native"):
-        return "native"
-    return name
+    return name or "native"
 
 
 def find_aseprite(env):
@@ -51,7 +47,7 @@ def find_aseprite(env):
     if not candidate:
         return None
     try:
-        proc = subprocess.run(  # noqa: S603
+        proc = subprocess.run(  # noqa: S603  # false-positive: Aseprite from the user's own ASEPRITE setting or PATH, asked only for its version
             [candidate, "--version"],
             capture_output=True,
             text=True,
@@ -75,32 +71,23 @@ def _native(spec, out_dir, scale, spec_path, notice):
         raise RuntimeError(str(exc)) from exc
 
 
-def _upscale_sheet(sheet_path, preview_path, scale):
-    _width, _height, rows = palette_mod.read_png(sheet_path)
+def _write_preview(sheet_path, rows, preview_path, scale):
     if scale == 1:
         shutil.copyfile(sheet_path, preview_path)
         return
-    big = []
-    for row in rows:
-        expanded = [pixel for pixel in row for _ in range(scale)]
-        big.extend([expanded] * scale)
+    big = render.upscale(rows, scale)
     render.write_png(preview_path, len(big[0]), len(big), big)
 
 
-def _check_sheet(sheet_path, palette):
+def _read_checked_sheet(sheet_path, palette):
     _width, _height, rows = palette_mod.read_png(sheet_path)
     bad = image_pipeline.palette_violations(rows, palette)
     if bad:
         raise RuntimeError(f"sheet.png has {bad} pixels outside the palette")
+    return rows
 
 
 def _normalize_sheet_json(data_path, plan):
-    """Rewrite Aseprite's json-hash into the contract shape; return why it cannot, or None.
-
-    Aseprite emits one frame per sheet slot (null cells are empty frames) in sheet order, keyed by
-    a filename pattern, and records the absolute --sheet path as meta.image. The frames map back to
-    spec names by position, so the result does not depend on the key format.
-    """
     try:
         data = json.loads(data_path.read_text())
     except (ValueError, OSError):
@@ -132,7 +119,7 @@ def _run_aseprite_commands(
 ) -> str | None:
     for argv in commands:
         try:
-            proc = subprocess.run(  # noqa: S603
+            proc = subprocess.run(  # noqa: S603  # false-positive: Aseprite from the user's own ASEPRITE setting or PATH, with arguments built by aseprite_backend
                 argv,
                 capture_output=True,
                 text=True,
@@ -143,27 +130,10 @@ def _run_aseprite_commands(
         except (OSError, subprocess.TimeoutExpired) as exc:
             return f"Aseprite failed ({exc})"
         if proc.returncode != 0:
-            detail = (
-                (proc.stderr or proc.stdout or "export failed").strip().splitlines()
-            )
+            detail = (proc.stderr or proc.stdout).strip().splitlines()
             tail = detail[-1] if detail else "export failed"
             return f"Aseprite failed ({tail})"
     return None
-
-
-def _prune_stale_gifs(out_dir: pathlib.Path, prepared: dict[str, Any]) -> None:
-    previous = out_dir / "sheet.json"
-    if not previous.is_file():
-        return
-    try:
-        old_tags = json.loads(previous.read_text()).get("meta", {}).get("frameTags", [])
-    except (ValueError, OSError):
-        old_tags = []
-    live = set(prepared.get("animations") or {"all": None})
-    for tag in old_tags:
-        name = tag.get("name", "") if isinstance(tag, dict) else ""
-        if name not in live and re.fullmatch(r"[\w-]+", name):
-            (out_dir / f"{name}.gif").unlink(missing_ok=True)
 
 
 def _run_aseprite(spec, out_dir, scale, spec_path, env):
@@ -209,19 +179,19 @@ def _run_aseprite(spec, out_dir, scale, spec_path, env):
         if not sheet_path.is_file() or not data_path.is_file():
             return fallback("Aseprite produced no sheet")
         try:
-            _check_sheet(sheet_path, prepared["palette"])
+            rows = _read_checked_sheet(sheet_path, prepared["palette"])
         except (RuntimeError, ValueError, OSError) as exc:
             return fallback(f"Aseprite sheet rejected ({exc})")
         problem = _normalize_sheet_json(data_path, plan)
         if problem:
             return fallback(f"Aseprite sheet rejected ({problem})")
         gif_dir = work / "gif"
-        _prune_stale_gifs(out_dir, prepared)
+        render.prune_gifs(out_dir, prepared.get("animations") or {"all"})
         render.render(prepared, gif_dir, scale, spec_path)
         for name in ("sheet.png", "sheet.json"):
             shutil.copyfile(work / name, out_dir / name)
         shutil.copyfile(ase_path, out_dir / "source.aseprite")
-        _upscale_sheet(sheet_path, out_dir / "preview.png", scale)
+        _write_preview(sheet_path, rows, out_dir / "preview.png", scale)
         written = ["sheet.png", "sheet.json", "preview.png", "source.aseprite"]
         for gif in sorted(gif_dir.glob("*.gif")):
             shutil.copyfile(gif, out_dir / gif.name)
@@ -250,9 +220,7 @@ class RunOptions:
 def ingest_png(image_path, out_dir, spec):
     palette = palette_mod.resolve_palette(spec.palette, spec.base_dir)
     _w, _h, rows = palette_mod.read_png(image_path)
-    frame = image_pipeline.frame_from_rgba(
-        rows, palette, spec.width, spec.height, dither=False
-    )
+    frame = image_pipeline.frame_from_rgba(rows, palette, spec.width, spec.height)
     rendered_spec = {
         "palette": palette,
         "frames": {"image": frame},
@@ -300,12 +268,10 @@ def main(argv=None):
     parser.add_argument("--width", type=int, default=32)
     parser.add_argument("--height", type=int, default=32)
     args = parser.parse_args(argv)
-    env = os.environ.copy()
     try:
         if args.ingest:
             if not args.palette:
                 raise RuntimeError("--ingest requires --palette")
-            base = pathlib.Path.cwd()
             written = ingest_png(
                 args.ingest,
                 args.out,
@@ -314,7 +280,7 @@ def main(argv=None):
                     width=args.width,
                     height=args.height,
                     scale=args.scale,
-                    base_dir=base,
+                    base_dir=pathlib.Path.cwd(),
                 ),
             )
         else:
@@ -328,10 +294,9 @@ def main(argv=None):
                     backend=args.backend,
                     scale=args.scale,
                     spec_path=args.spec,
-                    env=env,
                 ),
             )
-    except (RuntimeError, ValueError, KeyError, OSError, json.JSONDecodeError) as exc:
+    except (RuntimeError, ValueError, KeyError, OSError) as exc:
         print(f"backends.py: {exc}", file=sys.stderr)
         return 2
     print("\n".join(str(args.out / name) for name in written))

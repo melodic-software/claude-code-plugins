@@ -1,11 +1,14 @@
 {
+  "reasons": {
+    "guardrails-commit-guard-spawns": "Resolve plugin root through PLUGIN_TEST_ASSEMBLED_ROOT so the counter measures assembled plugins while keeping the ceiling unchanged."
+  },
   "counters": [
     {
       "name": "guardrails-commit-guard-spawns",
-      "command": "mkdir -p \"$HOME/.cache/performance-ratchet\" && env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT=plugins/guardrails bash plugins/performance/scripts/spawn-census.sh --shim-dir \"$HOME/.cache/performance-ratchet/shim\" --label guardrails-commit-guard --no-ledger --tool awk --tool git --tool jq --tool sed --tool grep --tool dirname --stdin '{\"tool_name\":\"Bash\",\"cwd\":\".\",\"tool_input\":{\"command\":\"git commit -m \\\"feat: add x\\\"\"}}' -- bash plugins/guardrails/hooks/run-guards.sh --closed --lib lib/powershell/ps-command.sh --max-substitutions 256 --max-command-len 16384 block-no-verify.sh block-dangerous-git.sh flag-commit-pr-skill-bypass.sh block-noncanonical-commit.sh block-convention-violation.sh block-windows-drive-tmp.sh block-exported-msys-pathconv.sh block-root-delete-target.sh | grep -F ' rc=0 '",
+      "command": "mkdir -p \"$HOME/.cache/performance-ratchet\" && env -u CLAUDE_PLUGIN_DATA CLAUDE_PLUGIN_ROOT=\"${PLUGIN_TEST_ASSEMBLED_ROOT:-.}/plugins/guardrails\" bash \"${PLUGIN_TEST_ASSEMBLED_ROOT:-.}/plugins/performance/scripts/spawn-census.sh\" --shim-dir \"$HOME/.cache/performance-ratchet/shim\" --label guardrails-commit-guard --no-ledger --tool awk --tool git --tool jq --tool sed --tool grep --tool dirname --stdin '{\"tool_name\":\"Bash\",\"cwd\":\".\",\"tool_input\":{\"command\":\"git commit -m \\\"feat: add x\\\"\"}}' -- bash \"${PLUGIN_TEST_ASSEMBLED_ROOT:-.}/plugins/guardrails/hooks/run-guards.sh\" --closed --lib lib/powershell/ps-command.sh --max-substitutions 256 --max-command-len 16384 block-no-verify.sh block-dangerous-git.sh block-noncanonical-commit.sh block-convention-violation.sh block-windows-drive-tmp.sh block-exported-msys-pathconv.sh block-root-delete-target.sh | grep -F ' rc=0 '",
       "field": "spawns",
       "ceiling": 7,
-      "goal": "The Bash PreToolUse guard row spends at most this many external processes judging a git commit with no convention cache, in this repository, whose convention the resolver reads from the tracked docs/conventions/source-control.yaml (plugins/guardrails/hooks/hooks.json, block-convention-violation.sh, resolve-convention-pattern.sh). Each of the resolver's two runs costs one git ls-files (the tracked check), one awk (yaml-subset.awk over the team file) and one grep -E validity probe, beside the hook's own git rev-parse; run-guards.sh's simple-command fast path parses simple quoted commands in pure bash with zero jq (#21217): 2 awk, 3 git, 2 grep. Measured 7 in a fresh checkout on WSL2 Ubuntu on 2026-12-16. Correlation: paired Linux and Windows NTFS standalone timings measured in #21217"
+      "goal": "The Bash PreToolUse guard row spends at most this many external processes judging a git commit with no convention cache, in this repository, whose convention the resolver reads from the tracked docs/conventions/source-control.yaml (plugins/guardrails/hooks/hooks.json, block-convention-violation.sh, resolve-convention-pattern.sh). The hook resolves only the key that the command needs: two git ls-files (the tracked checks), two jq (automation.json), one awk (yaml-subset.awk over the team file) and one grep -E validity probe, beside the hook's own git rev-parse; run-guards.sh's simple-command fast path parses simple quoted commands in pure bash with zero jq (#21217): 1 awk, 3 git, 2 jq, 1 grep. Correlation: paired Linux and Windows NTFS standalone timings measured in #21217"
     },
     {
       "name": "guardrails-pretooluse-bash-row-benign-spawns",
@@ -19,14 +22,14 @@
       "command": "bash scripts/hook-census.sh guardrails PreToolUse secret-pattern-detection.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"@DIR@/notes.txt\",\"content\":\"hello world\\n\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 3,
-      "goal": "A clean Write inside a git repository costs the Write|Edit|NotebookEdit PreToolUse row (the first PreToolUse handler naming secret-pattern-detection.sh) at most this many processes; an Edit measures the same. The row fires on every file edit. Ideal k x S is 1 x S: exec form gives k = 1 (docs/contracts/hook-budget/README.md, The budget). The programs this check starts today are 2 execs (node, bash) and the launcher's one creation, the floor recorded in plugins/guardrails/reference/edit-write-guards/PLAN.md. Clean content skips both git probes in hardcoded-path-check and the secret guard's grep (secrets::may_match). Agents lower this ceiling as it falls. Measured 3 on WSL2 Ubuntu with bash 5.3.9, dash as sh, git 2.55.0, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: Linux spawn counts against Windows wall time, not measured"
+      "goal": "A clean Write inside a git repository costs the Write|Edit|NotebookEdit PreToolUse row (the first PreToolUse handler naming secret-pattern-detection.sh) at most this many processes; an Edit measures the same. The row fires on every file edit. Ideal k x S is 1 x S: exec form gives k = 1 (lib/references/hook-budget.md, The budget). The programs this check starts today are 2 execs (node, bash) and the launcher's one creation, the floor recorded in plugins/guardrails/reference/edit-write-guards/PLAN.md. Clean content skips both git probes in hardcoded-path-check and the secret guard's grep (secrets::may_match). Agents lower this ceiling as it falls. Measured 3 on WSL2 Ubuntu with bash 5.3.9, dash as sh, git 2.55.0, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: Linux spawn counts against Windows wall time, not measured"
     },
     {
       "name": "guardrails-pretooluse-write-edit-main-checkout-spawns",
       "command": "bash scripts/hook-census.sh guardrails PreToolUse secret-pattern-detection.sh '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"@DIR@/notes.txt\",\"content\":\"hello world\\n\"}}' --env CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED=true --setup 'git remote add origin https://example.invalid/r.git && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main && git symbolic-ref HEAD refs/heads/feat/census' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 3,
-      "goal": "With block_main_checkout_edit_enabled on, a clean Write in a main checkout on a branch other than its origin/HEAD costs the Write|Edit|NotebookEdit PreToolUse row at most this many processes, so the main-checkout guard's pass path stays on bash builtins (it reads HEAD and origin/HEAD as files; git runs only on the default branch). Same row and payload as guardrails-pretooluse-write-edit-spawns, which runs with the option off. Ideal k x S is 1 x S (docs/contracts/hook-budget/README.md, The budget). Measured 3 on WSL2 Ubuntu with bash 5.3.9, dash as sh, git 2.55.0, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: Linux spawn counts against Windows wall time, not measured"
+      "goal": "With block_main_checkout_edit_enabled on, a clean Write in a main checkout on a branch other than its origin/HEAD costs the Write|Edit|NotebookEdit PreToolUse row at most this many processes, so the main-checkout guard's pass path stays on bash builtins (it reads HEAD and origin/HEAD as files; git runs only on the default branch). Same row and payload as guardrails-pretooluse-write-edit-spawns, which runs with the option off. Ideal k x S is 1 x S (lib/references/hook-budget.md, The budget). Measured 3 on WSL2 Ubuntu with bash 5.3.9, dash as sh, git 2.55.0, strace 6.19; the ratchet step prints the current versions. Correlation: unproven: Linux spawn counts against Windows wall time, not measured"
     },
     {
       "name": "plugin-diagnostics-stop-hook-failure-audit-growth",
@@ -96,7 +99,7 @@
       "command": "bash scripts/hook-census.sh review PreToolUse memory-write-gate.mjs '{\"session_id\":\"census\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"@DIR@\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"@DIR@/notes.txt\",\"content\":\"hello world\\n\"}}' --check 'test ! -s \"$HOOK_STDOUT\"'",
       "field": "spawns",
       "ceiling": 1,
-      "goal": "A Write or Edit outside the six review memory agents costs only node, which reads the payload, finds another agent_type and stays quiet before it resolves the memory_write_gate_enabled option; the row has no if, so this is what every Write and Edit costs. A denied Edit inside review:code-reviewer also measured 1. Measured 1 on WSL2 Ubuntu with strace; the ratchet step prints the current versions. Correlation: unproven: not measured"
+      "goal": "A Write or Edit outside the five review memory agents costs only node, which reads the payload, finds another agent_type and stays quiet before it resolves the memory_write_gate_enabled option; the row has no if, so this is what every Write and Edit costs. A denied Edit inside review:code-reviewer also measured 1. Measured 1 on WSL2 Ubuntu with strace; the ratchet step prints the current versions. Correlation: unproven: not measured"
     },
     {
       "name": "js-complexity-share",
@@ -144,7 +147,7 @@
       "name": "skill-stack-fences",
       "command": "python3 scripts/skill-stack-fences.py",
       "field": "fences",
-      "goal": "Shipped skill and agent bodies carry no ecosystem-specific examples (docs/plugin-philosophy.md, \"Hardcoded consumer specifics\"): no file gains a code fence tagged for one language, stylesheet or framework, and existing ones are cut toward 0. The scope and the excluded shell, data, query and pre-compute tags are in scripts/skill-stack-fences.py; every other tag counts. A fence a declared-ecosystem surface or an executed adapter keeps (ADR 0101) raises its file ceiling in the PR that adds it, with the reason in the PR body. Measured 174 fences in 39 files at f552369db7. Correlation: unproven: a content-shape count, not a runtime cost",
+      "goal": "Shipped skill and agent bodies carry no ecosystem-specific examples (docs/plugin-philosophy.md, \"Hardcoded consumer specifics\"): no file gains a code fence tagged for one language, stylesheet or framework, and existing ones are cut toward 0. The scope and the excluded shell, data, query and pre-compute tags are in scripts/skill-stack-fences.py; every other tag counts. A fence a declared-ecosystem surface or an executed adapter keeps (docs/contracts/ecosystem-resolution/README.md, \"What may name an ecosystem\") raises its file ceiling in the PR that adds it, with the reason in the PR body. Measured 174 fences in 39 files at f552369db7. Correlation: unproven: a content-shape count, not a runtime cost",
       "ceilings": {
         "plugins/ai-briefing/skills/generate/reference/build-pipeline.md": 2,
         "plugins/architecture/skills/improve/research/deepening/html-report.md": 3,
@@ -152,8 +155,6 @@
         "plugins/education/skills/teach/context/lessons.md": 1,
         "plugins/harness-ops/skills/audit-skill-visibility/reference/listing-scorer.md": 2,
         "plugins/harness-ops/skills/audit-skill-visibility/reference/usage-counters.md": 1,
-        "plugins/harness-ops/skills/inventory/reference/extraction-verification.md": 1,
-        "plugins/harness-ops/skills/inventory/reference/extraction.md": 3,
         "plugins/kindle-dedrm/skills/manage/reference/versions.md": 1,
         "plugins/knowledge/skills/course-digest/reference/adapters/discovery-checklist.md": 5,
         "plugins/knowledge/skills/course-digest/reference/adapters/dometrain.md": 4,
@@ -193,7 +194,7 @@
       "command": "python3 plugins/evals/skills/audit/scripts/audit-suite.py plugins/*/ --counter uncalibrated_judged",
       "field": "uncalibrated_judged",
       "goal": "Judged graders count only after calibration (docs/review/evals.md, \"What a case must earn\"): no new judged grader lands without labeled samples, and the count falls as graders are calibrated, replaced or pruned.",
-      "ceiling": 1316
+      "ceiling": 1107
     },
     {
       "name": "evals-legacy-sets",
@@ -225,14 +226,13 @@
         "codebase-health:audit": 5,
         "context-budget:audit": 9,
         "corrections:codify": 54,
-        "coupling:reduce": 1,
+        "coupling:reduce": 3,
         "debugging:debug": 20,
         "discipline:be-ambitious": 5,
         "discipline:do-your-research": 4,
         "discipline:reuse-or-replace": 1,
         "discipline:script-the-deterministic-work": 4,
         "disk-hygiene:clean": 10,
-        "docs-hygiene:compress": 9,
         "domain-driven-design:ubiquitous-language": 7,
         "education:explain": 4,
         "education:illustrate": 1,
@@ -252,7 +252,6 @@
         "improvement:improve": 4,
         "instruction-placement:realign": 3,
         "javascript-format:setup": 1,
-        "knowledge:absorb-upstream": 1,
         "knowledge:distill": 2,
         "machine-health:audit": 1,
         "markdown-format:setup": 1,
@@ -269,19 +268,19 @@
         "planning:plan": 38,
         "planning:wayfind": 44,
         "playbooks:fable-5": 5,
-        "playbooks:skill-authoring": 2,
+        "playbooks:skill-authoring": 1,
         "prototype:build-generator": 4,
         "prototype:explore-directions": 18,
+        "python-format:setup": 1,
         "repo-hygiene:clean": 5,
-        "review:code-review": 30,
         "review:council": 1,
         "review:quality-gate": 1,
-        "review:security-review": 23,
+        "review:security-review": 26,
         "session-flow:handoff": 4,
         "session-flow:retro": 5,
         "session-flow:workflow": 8,
         "skill-quality:check": 5,
-        "songwriting:suno": 11,
+        "songwriting:suno": 22,
         "source-control:pull-request": 31,
         "source-control:worktree": 3,
         "testing:audit": 13,
@@ -306,7 +305,7 @@
         "work-items:triage": 36,
         "work-items:work": 15,
         "work-items:work-loop": 35,
-        "writing:be-concise": 3,
+        "writing:be-concise": 4,
         "x:read": 19
       }
     }

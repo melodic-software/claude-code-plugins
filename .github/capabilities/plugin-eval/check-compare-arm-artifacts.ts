@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 export interface CompareArmArtifactsEnv {
   readonly BEFORE_ID?: string | undefined;
   readonly AFTER_ID?: string | undefined;
+  readonly AFTER_ONLY?: string | undefined;
 }
 
 export interface CompareArmArtifactsResult {
@@ -14,7 +15,7 @@ export interface CompareArmArtifactsResult {
 export function checkCompareArmArtifacts(
   env: CompareArmArtifactsEnv = process.env,
 ): CompareArmArtifactsResult {
-  if (!env.BEFORE_ID || !env.AFTER_ID) {
+  if (!env.AFTER_ID || (!env.BEFORE_ID && env.AFTER_ONLY !== "true")) {
     return {
       ok: false,
       message:

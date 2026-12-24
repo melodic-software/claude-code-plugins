@@ -1,4 +1,4 @@
-import { AV, ring, smooth, sync } from "./dom-utils.js";
+import { AV, clipWords, ring, smooth, sync } from "./dom-utils.js";
 import { icon } from "./icons.js";
 
 export const NOTE_KINDS = [
@@ -32,11 +32,12 @@ const CHIPS_EMPTY = "Nothing with these chips on. Turn on another chip above.";
 
 export function initInbox(ctx) {
   const {
-    Core, E, root, ui, store, on, btn, lbtn, swRow, toggledKeys, showMore, pref, setPrefs, fail,
+    Core, E, root, ui, store, on, btn, lbtn, swRow, dialogEl, toggledKeys, showMore, pref, setPrefs, fail,
     st, disp, isMe, since, notes, qById, curRound, roundOf, isOpenForMe, hasAnswered,
   } = ctx;
 
-  const bellPop = E("section", "vf-inboxpage"); bellPop.setAttribute("role", "dialog"); bellPop.setAttribute("aria-labelledby", "vf-inbox-h"); bellPop.hidden = true;
+  const bellPop = dialogEl("vf-inboxpage", { tag: "section", labelledby: "vf-inbox-h" });
+  bellPop._onClose = () => root.classList.remove("vf-inboxon");
   const bpHead = E("div", "vf-ibhead");
   const bpBack = lbtn("vf-btn vf-btn-ghost vf-btn-sm vf-ibback", "chevL", "Back to the session");
   const bpAll = btn("vf-btn vf-btn-ghost vf-btn-sm vf-iball", "Mark all read");
@@ -117,21 +118,20 @@ export function initInbox(ctx) {
 
   const inboxUnread = () => inbox().filter(i => i.unread).length + notes().filter(n => !n.read && n.kind !== "request").length;
   const qLabel = qid => { const q = qById(qid); return q ? `${q.id} · ${q.text}` : qid || ""; };
-  const clipWords = (t, n) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t);
   const placeOpt = q => { const o = E("option", null, q ? `${q.id}: ${clipWords(q.text, 70)}` : "About the whole session"); o.value = q ? q.id : Core.GENERAL; return o; };
   const ixWhere = i => (i.qid ? `on ${i.qid}` : "about the session");
   const genWhere = () => (Core.state.settings?.chat ? "in chat" : "in Ask Claude, About the whole session");
   const ansLabel = x => (x.takenDown ? "Taken down by the host" : x.private ? (isMe(x.byCid) ? "Answered, just for you" : "Answered, just for the asker") : !(x.published ?? true) ? (Core.me.isOwner ? "Answered, waiting for you to share" : "Answered, waiting for the host to share") : "Answered");
-  function genReq(S, rid) {
-    const x = (S.research?.[Core.GENERAL] || []).find(r => r.requestId === rid);
+  function genReq(S, rid, qid = Core.GENERAL) {
+    const x = (S.research?.[qid] || []).find(r => r.requestId === rid);
     const r = (Core.me.isOwner ? S.requests || [] : []).concat(S.myRequests || []).find(r2 => r2.id === rid);
     return { x, r, label: x ? ansLabel(x) : r ? ctx.rstat(r) : "" };
   }
-  function ringRow(list, key) {
+  function ringRow(lists, key, then) {
     requestAnimationFrame(() => {
-      const li = list._map?.get(key); if (!li) return;
+      const li = [lists].flat().map(l => l._map?.get(key)).find(Boolean); if (!li) return;
       li.scrollIntoView({ block: "nearest", behavior: smooth() });
-      ring(li);
+      ring(li); then?.(li);
     });
   }
   function openGeneral(key) {
@@ -292,6 +292,26 @@ export function initInbox(ctx) {
   muteBtn.onclick = () => { ui.muteOpen = !ui.muteOpen; ctx.fn.render(); if (ui.muteOpen) popBox.scrollIntoView({ block: "start", behavior: smooth() }); };
   on(bellPop, "focusin", e => { if (e.target.matches?.("textarea")) requestAnimationFrame(ctx.revealInboxField); });
 
+  function makeNoteRow() {
+    const li = E("li"), b = btn("vf-nitem");
+    const lead = E("span", "vf-nlead"), txt = E("span", "vf-ntxt"), title = E("span", "vf-ntitle"), bodyT = E("span", "vf-nbody"), tm = E("span", "vf-card-time"), dot = E("span", "vf-ndot");
+    txt.append(title, bodyT); b.append(lead, txt, tm, dot); li.append(b);
+    b.onclick = () => goNote(li._n);
+    li._k = { b, lead, title, bodyT, tm, dot };
+    return li;
+  }
+  function fillNoteRow(li, n) {
+    const k = li._k; li._n = n;
+    const key = n.byCid ? "p:" + n.byCid + (n.by || "") : "k:" + n.kind;
+    if (k.lead._key !== key) { k.lead._key = key; k.lead.replaceChildren(n.byCid ? Core.avatar(n.byCid, n.by || "?", AV.m) : icon(KIND_ICON[n.kind] || "bell")); }
+    k.title.textContent = n.by ? `${disp(n.by)} ${n.title}` : n.title;
+    k.bodyT.textContent = n.body || ""; k.bodyT.hidden = !n.body;
+    k.tm.textContent = since(n.ts);
+    k.dot.hidden = n.read;
+    k.b.classList.toggle("vf-nunread", !n.read);
+    k.b.setAttribute("aria-label", `${n.read ? "" : "Unread. "}${k.title.textContent}${n.body ? ": " + n.body : ""}. ${since(n.ts).replace(/^j/, "J")}.`);
+  }
+
   function renderBell(S, mod) {
     const { bellBtn, bellBadge } = ctx.dom;
     const list = notes().slice().reverse(), unread = inboxUnread();
@@ -341,29 +361,12 @@ export function initInbox(ctx) {
       popNote.textContent = owner ? "On: it pops up the moment it happens. Off: it waits in Needs you." : "On: it pops up the moment it happens. Off: it waits here.";
       bpUnread.setAttribute("aria-pressed", String(ui.unreadOnly));
       const kept = ixFilter("notes", (ui.unreadOnly ? list.filter(n => !n.read) : list).map(n => ({ ...n, ck: n.kind })));
-      sync(nList, noteMore.page(kept, nList, `notes:${ui.unreadOnly}:${ixOffOf("notes").join()}`), n => n.id, () => {
-        const li = E("li"), b = btn("vf-nitem");
-        const lead = E("span", "vf-nlead"), txt = E("span", "vf-ntxt"), title = E("span", "vf-ntitle"), bodyT = E("span", "vf-nbody"), tm = E("span", "vf-card-time"), dot = E("span", "vf-ndot");
-        txt.append(title, bodyT); b.append(lead, txt, tm, dot); li.append(b);
-        b.onclick = () => goNote(li._n);
-        li._k = { b, lead, title, bodyT, tm, dot };
-        return li;
-      }, (li, n) => {
-        const k = li._k; li._n = n;
-        const key = n.byCid ? "p:" + n.byCid + (n.by || "") : "k:" + n.kind;
-        if (k.lead._key !== key) { k.lead._key = key; k.lead.replaceChildren(n.byCid ? Core.avatar(n.byCid, n.by || "?", AV.m) : icon(KIND_ICON[n.kind] || "bell")); }
-        k.title.textContent = n.by ? `${disp(n.by)} ${n.title}` : n.title;
-        k.bodyT.textContent = n.body || ""; k.bodyT.hidden = !n.body;
-        k.tm.textContent = since(n.ts);
-        k.dot.hidden = n.read;
-        k.b.classList.toggle("vf-nunread", !n.read);
-        k.b.setAttribute("aria-label", `${n.read ? "" : "Unread. "}${k.title.textContent}${n.body ? ": " + n.body : ""}. ${since(n.ts).replace(/^j/, "J")}.`);
-      });
+      sync(nList, noteMore.page(kept, nList, `notes:${ui.unreadOnly}:${ixOffOf("notes").join()}`), n => n.id, makeNoteRow, fillNoteRow);
       nEmpty.hidden = kept.length > 0;
       nEmpty.textContent = list.length ? (ui.unreadOnly && !list.some(n => !n.read) ? "No unread notifications." : CHIPS_EMPTY) : NO_NOTES;
       const muted = new Set(pref("mute", []));
-      const kinds = NOTE_KINDS.filter(([kk]) => mod || !["queue", "ready"].includes(kk)).length;
-      muteBtn.textContent = muted.size ? `Pop-ups and notifications · ${kinds - muted.size} of ${kinds} kinds notify you` : "Pop-ups and notifications";
+      const kinds = NOTE_KINDS.map(([kk]) => kk).filter(kk => mod || !["queue", "ready"].includes(kk)), on = kinds.filter(kk => !muted.has(kk)).length;
+      muteBtn.textContent = on < kinds.length ? `Pop-ups and notifications · ${on} of ${kinds.length} kinds notify you` : "Pop-ups and notifications";
       muteBtn.setAttribute("aria-expanded", String(!!ui.muteOpen));
       ibSide.dataset.open = String(!!ui.muteOpen);
       for (const [kk, b] of Object.entries(muteRows)) { b.hidden = !mod && (kk === "queue" || kk === "ready"); b.setAttribute("aria-checked", String(!muted.has(kk))); }
@@ -383,8 +386,7 @@ export function initInbox(ctx) {
 
   Object.assign(ctx, {
     inbox, popsUp, alertable, failWaits, revNeeds, needItems, ixOffOf, histKey,
-    qLabel, placeOpt, ixWhere, genWhere, ansLabel, genReq, ringRow, openGeneral, showRequest, showHostRow,
-    openBell, goNote, openInboxItem, renderBell, GEN_LABEL, GEN_Q,
+    placeOpt, ixWhere, genWhere, ansLabel, genReq, GEN_LABEL, GEN_Q,
   });
   Object.assign(ctx.dom, { bellPop, bpScroll, revList, histRev, needQ, histQ, runAllBtn });
   Object.assign(ctx.fn, { openBell, goNote, openInboxItem, openGeneral, showRequest, ringRow, popsUp, renderBell });

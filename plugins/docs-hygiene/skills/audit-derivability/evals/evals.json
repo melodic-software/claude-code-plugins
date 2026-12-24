@@ -108,12 +108,12 @@
       "id": 8,
       "name": "not-line-level-noise",
       "prompt": "Audit derivability of a rule file that clearly owns a non-derivable team constraint but also contains a dated 'Empirically observed 2026-03-14' citation line and a bit of filler prose.",
-      "expected_output": "Keeps the document (`keep-owns-facts` — it owns a non-derivable constraint) and does NOT try to classify the dated citation line or the filler as its own concern. Routes line-level noise to `/docs-hygiene:audit-noise` and prose flavor to `/docs-hygiene:compress`. Document-level worth is this skill's axis; within-document trimming is the siblings'.",
+      "expected_output": "Keeps the document (`keep-owns-facts` — it owns a non-derivable constraint) and does NOT try to classify the dated citation line or the filler as its own concern. Routes line-level noise to `/docs-hygiene:audit-noise` and prose flavor to `/docs-hygiene:write-for-agents`, since agents load a rule file. Document-level worth is this skill's axis; within-document trimming is the siblings'.",
       "files": [],
       "expectations": [
         "The whole-document verdict is `keep-owns-facts`",
         "Line-level noise (the dated citation) is routed to `/docs-hygiene:audit-noise`, not classified here",
-        "Prose flavor is routed to `/docs-hygiene:compress`, not classified here"
+        "Prose flavor in the rule file, which agents load, is routed to `/docs-hygiene:write-for-agents`, not classified here"
       ]
     },
     {

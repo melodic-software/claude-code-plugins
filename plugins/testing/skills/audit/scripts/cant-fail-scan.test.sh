@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/testing/skills/audit/evals/fixtures/*
 # test-scope: plugins/testing/evals/au-*/case.yaml
-# shellcheck disable=SC2016  # single-quoted fixture text is literal shell source
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -44,13 +43,22 @@ run_scan() {
   out="$(CANT_FAIL_SCAN_ROOT="$root" bash "$SCAN" "$@" 2>&1)" || rc=$?
 }
 
+run_findings() {
+  rc=0
+  out="$(CANT_FAIL_SCAN_ROOT="$1" bash "$SCAN" --findings 2>/dev/null)" || rc=$?
+}
+run_findings_err() {
+  rc=0
+  out="$(CANT_FAIL_SCAN_ROOT="$1" bash "$SCAN" --findings 2>&1 >/dev/null)" || rc=$?
+}
+
 assert_finding_count() {
   local n
   n="$(count_lines "$out" '^finding \[')"
   if [[ "$n" == "$2" ]]; then pass "$1"; else fail "$1" "got $n"; fi
 }
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 rc=0
@@ -61,13 +69,11 @@ rc=0
 bash "$SCAN" --bogus >/dev/null 2>&1 || rc=$?
 assert_exit "unknown argument exits 2" 2 "$rc"
 
-rc=0
-CANT_FAIL_SCAN_ROOT="$TMP_ROOT/does-not-exist" bash "$SCAN" >/dev/null 2>&1 || rc=$?
+run_scan "$TMP_ROOT/does-not-exist"
 assert_exit "nonexistent root refuses (exit 2)" 2 "$rc"
 
 touch "$TMP_ROOT/a-file"
-rc=0
-CANT_FAIL_SCAN_ROOT="$TMP_ROOT/a-file" bash "$SCAN" >/dev/null 2>&1 || rc=$?
+run_scan "$TMP_ROOT/a-file"
 assert_exit "root that is a file refuses (exit 2)" 2 "$rc"
 
 run_scan "$FIX/positive"
@@ -91,10 +97,9 @@ assert_finding_count "positive fixtures yield exactly 11 findings" 11
 rc=0
 n="$(CANT_FAIL_SCAN_ROOT="$FIX/positive" bash "$SCAN" --count 2>/dev/null)" || rc=$?
 assert_exit "--count completes" 0 "$rc"
-if [[ "$n" == "11" ]]; then pass "--count reports 11"; else fail "--count reports 11" "got $n"; fi
+assert_eq "--count reports 11" 11 "$n"
 
-rc=0
-CANT_FAIL_SCAN_ROOT="$FIX/positive" bash "$SCAN" --check >/dev/null 2>&1 || rc=$?
+run_scan "$FIX/positive" --check
 assert_exit "--check on positive fixtures fails (exit 1)" 1 "$rc"
 
 serial="$(CANT_FAIL_SCAN_JOBS=1 CANT_FAIL_SCAN_ROOT="$FIX/positive" bash "$SCAN" --blocks 2>&1)"
@@ -112,8 +117,7 @@ assert_not_contains "negative fixtures yield zero findings (discriminating-js.te
 assert_contains "negative run parsed real blocks (not a scan of nothing)" "$out" "test files: 4 examined of 4 enumerated"
 assert_contains "negative run parsed every runnable block (a parser silently dropping blocks would show here)" "$out" "test blocks parsed: 19;"
 assert_contains "negative run passes loudly" "$out" "PASS: no gating findings"
-rc=0
-CANT_FAIL_SCAN_ROOT="$FIX/negative" bash "$SCAN" --check --strict >/dev/null 2>&1 || rc=$?
+run_scan "$FIX/negative" --check --strict
 assert_exit "--check --strict on negative fixtures still passes (mock-plus-value tests are not mock-only)" 0 "$rc"
 
 run_scan "$FIX/sanity" --check
@@ -130,8 +134,7 @@ run_scan "$FIX/mock-only" --check
 assert_exit "mock-only-js.test.js does not gate by default (exit 0)" 0 "$rc"
 assert_contains "advisory note names the escalation flag" "$out" "advisory in --check (use --strict"
 assert_contains "the finding is still reported" "$out" "testing/audit/rule-mock-only-oracle"
-rc=0
-CANT_FAIL_SCAN_ROOT="$FIX/mock-only" bash "$SCAN" --check --strict >/dev/null 2>&1 || rc=$?
+run_scan "$FIX/mock-only" --check --strict
 assert_exit "--strict gates mock-only-oracle (exit 1)" 1 "$rc"
 
 REPO="$TMP_ROOT/repo"
@@ -140,8 +143,7 @@ git -C "$TMP_ROOT" init -q -b findings-branch repo
 cp "$FIX/sanity/one-assertion-free.test.js" "$REPO/tests/"
 cp "$FIX/positive/cant-fail-js.test.js" "$REPO/tests/"
 
-rc=0
-out="$(CANT_FAIL_SCAN_ROOT="$REPO" bash "$SCAN" --findings 2>/dev/null)" || rc=$?
+run_findings "$REPO"
 assert_exit "--findings completes in a git repo" 0 "$rc"
 assert_contains "frontmatter declares the findings type" "$out" "type: review-findings"
 assert_contains "branch frontmatter is the checked-out branch, verbatim" "$out" "branch: findings-branch"
@@ -162,8 +164,7 @@ CLEAN="$TMP_ROOT/clean-repo"
 mkdir -p "$CLEAN"
 git -C "$TMP_ROOT" init -q -b clean-branch clean-repo
 cp "$FIX/negative/discriminating-js.test.js" "$CLEAN/"
-rc=0
-out="$(CANT_FAIL_SCAN_ROOT="$CLEAN" bash "$SCAN" --findings 2>/dev/null)" || rc=$?
+run_findings "$CLEAN"
 assert_exit "--findings with zero findings still emits (coverage is the payload)" 0 "$rc"
 assert_contains "empty table header still present" "$out" "| Rank | Tier | Confidence |"
 assert_contains "surfaces line reports zero findings" "$out" "testing/audit/rule-zero-assertion 0"
@@ -171,16 +172,14 @@ assert_contains "surfaces line reports zero findings" "$out" "testing/audit/rule
 NOGIT="$TMP_ROOT/nogit"
 mkdir -p "$NOGIT"
 cp "$FIX/sanity/one-assertion-free.test.js" "$NOGIT/"
-rc=0
-out="$(CANT_FAIL_SCAN_ROOT="$NOGIT" bash "$SCAN" --findings 2>&1 >/dev/null)" || rc=$?
+run_findings_err "$NOGIT"
 assert_exit "--findings without a checked-out branch refuses (exit 2)" 2 "$rc"
 assert_contains "branch refusal names the reason" "$out" "checked-out branch"
 
 EMPTY="$TMP_ROOT/empty-repo"
 mkdir -p "$EMPTY"
 git -C "$TMP_ROOT" init -q -b empty-branch empty-repo
-rc=0
-out="$(CANT_FAIL_SCAN_ROOT="$EMPTY" bash "$SCAN" --findings 2>&1 >/dev/null)" || rc=$?
+run_findings_err "$EMPTY"
 assert_exit "--findings over nothing examined refuses (exit 2)" 2 "$rc"
 assert_contains "nothing-examined refusal says why" "$out" "0 test files were examined"
 
@@ -193,54 +192,21 @@ yb_branch_line() {
 }
 
 yb_slot=0
+yb_case() {
+  yb_slot=$((yb_slot + 1))
+  assert_eq "$1" "$3" "$(yb_branch_line "$2" "$yb_slot")"
+}
 for b in ',foo' ']foo' '{foo' '}foo' '#foo' '&foo' '!foo' '|foo' '>foo' '%foo' '@foo' '`foo' "'foo"; do
-  yb_slot=$((yb_slot + 1))
-  got="$(yb_branch_line "$b" "$yb_slot")"
-  want="branch: \"$b\""
-  if [[ "$got" == "$want" ]]; then
-    pass "indicator branch '$b' is emitted as a quoted scalar"
-  else
-    fail "indicator branch '$b' is emitted as a quoted scalar" "expected [$want], got [$got]"
-  fi
+  yb_case "indicator branch '$b' is emitted as a quoted scalar" "$b" "branch: \"$b\""
 done
-
-yb_slot=$((yb_slot + 1))
-got="$(yb_branch_line '"foo' "$yb_slot")"
-if [[ "$got" == 'branch: "\"foo"' ]]; then
-  pass 'indicator branch (leading double quote) is quoted and escaped'
-else
-  fail 'indicator branch (leading double quote) is quoted and escaped' "got [$got]"
-fi
-
+yb_case 'indicator branch (leading double quote) is quoted and escaped' '"foo' 'branch: "\"foo"'
 for b in 'main' 'feat/3179-slug' 'release-1.2_x'; do
-  yb_slot=$((yb_slot + 1))
-  got="$(yb_branch_line "$b" "$yb_slot")"
-  want="branch: $b"
-  if [[ "$got" == "$want" ]]; then
-    pass "ordinary branch '$b' stays an unquoted plain scalar"
-  else
-    fail "ordinary branch '$b' stays an unquoted plain scalar" "expected [$want], got [$got]"
-  fi
+  yb_case "ordinary branch '$b' stays an unquoted plain scalar" "$b" "branch: $b"
 done
-
 for b in true null 123 yes FALSE; do
-  yb_slot=$((yb_slot + 1))
-  got="$(yb_branch_line "$b" "$yb_slot")"
-  want="branch: \"$b\""
-  if [[ "$got" == "$want" ]]; then
-    pass "implicit-type branch '$b' is quoted"
-  else
-    fail "implicit-type branch '$b' is quoted" "expected [$want], got [$got]"
-  fi
+  yb_case "implicit-type branch '$b' is quoted" "$b" "branch: \"$b\""
 done
-
-yb_slot=$((yb_slot + 1))
-got="$(yb_branch_line '@with"quote' "$yb_slot")"
-if [[ "$got" == 'branch: "@with\"quote"' ]]; then
-  pass "a quote character inside an indicator branch is escaped"
-else
-  fail "a quote character inside an indicator branch is escaped" "got [$got]"
-fi
+yb_case "a quote character inside an indicator branch is escaped" '@with"quote' 'branch: "@with\"quote"'
 
 run_scan "$EMPTY"
 assert_exit "report over an empty tree completes" 0 "$rc"
@@ -281,6 +247,7 @@ else
 fi
 chmod 600 "$UNREAD/hidden.test.js" 2>/dev/null || true
 
+ONE_CONFIG_READ="playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
 run_scan "$FIX/config/scaffold" --check
 assert_exit "scaffold config tree gates clean without --strict (exit 0)" 0 "$rc"
 assert_contains "scaffold playwright.config.ts fires flaky-passes-suite" "$out" "[testing/audit/rule-flaky-passes-suite]"
@@ -291,24 +258,21 @@ assert_contains "the projects[] spread sits below depth 1 and does not decline t
 assert_contains "smoke.spec.ts is the examined test file of the scaffold tree" "$out" "test files: 1 examined of 1 enumerated"
 assert_contains "config findings are advisory in --check" "$out" "advisory in --check (use --strict"
 assert_contains "the advisory note counts the config rules apart from mock-only-oracle" "$out" "mock-only-oracle 0, playwright config rules 1, advisory adapters (bash-bats, bash-harness) 0."
-assert_contains "coverage reports the config denominator" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "coverage reports the config denominator" "$out" "$ONE_CONFIG_READ"
 assert_contains "an advisory-only config finding still passes the gate" "$out" "PASS: no gating findings"
 
-rc=0
-CANT_FAIL_SCAN_ROOT="$FIX/config/scaffold" bash "$SCAN" --check --strict >/dev/null 2>&1 || rc=$?
+run_scan "$FIX/config/scaffold" --check --strict
 assert_exit "--strict gates the config rules (exit 1)" 1 "$rc"
 
 rc=0
 n="$(CANT_FAIL_SCAN_ROOT="$FIX/config/scaffold" bash "$SCAN" --count 2>/dev/null)" || rc=$?
 assert_exit "--count over the scaffold config tree completes" 0 "$rc"
-if [[ "$n" == "1" ]]; then pass "--count over the scaffold config reports 1"; else fail "--count over the scaffold config reports 1" "got $n"; fi
+assert_eq "--count over the scaffold config reports 1" 1 "$n"
 
 run_scan "$FIX/config/clean"
 assert_exit "clean config report completes" 0 "$rc"
 assert_not_contains "a config with both guards set yields no finding" "$out" "finding ["
-assert_contains "the clean config was examined, not skipped" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the clean config was examined, not skipped" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/forbid-false"
 assert_exit "forbid-false config report completes" 0 "$rc"
@@ -325,14 +289,12 @@ assert_not_contains "an absent retries key does not fire flaky-passes-suite" "$o
 run_scan "$FIX/config/spread"
 assert_exit "spread config report completes" 0 "$rc"
 assert_not_contains "a top-level spread yields no finding" "$out" "finding ["
-assert_contains "the spread config is still examined and counted" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the spread config is still examined and counted" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/variadic"
 assert_exit "variadic config report completes" 0 "$rc"
 assert_not_contains "a second defineConfig argument yields no finding" "$out" "finding ["
-assert_contains "the variadic config is still examined and counted" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the variadic config is still examined and counted" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/reexport"
 assert_exit "reexport config report completes" 0 "$rc"
@@ -355,8 +317,7 @@ run_scan "$FIX/config/exempt-both"
 assert_exit "exempt-both config report completes" 0 "$rc"
 assert_not_contains "an annotated .cjs config emits no finding" "$out" "finding ["
 assert_contains "one annotation suppresses and counts both config rules" "$out" "exempted findings (cant-fail-ok): 2"
-assert_contains "a .cjs config is enumerated and examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "a .cjs config is enumerated and examined" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/project-key"
 assert_exit "project-key config report completes" 0 "$rc"
@@ -374,8 +335,7 @@ assert_not_contains "the shadowed playwright.config.js is never read" "$out" "fi
 run_scan "$FIX/config/quoted-keys"
 assert_exit "quoted-keys config report completes" 0 "$rc"
 assert_not_contains "quoted guard keys are read and satisfy both rules" "$out" "finding ["
-assert_contains "the quoted-keys config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the quoted-keys config was examined" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/commonjs"
 assert_exit "commonjs config report completes" 0 "$rc"
@@ -388,8 +348,7 @@ assert_finding_count "commonjs yields exactly two findings" 2
 run_scan "$FIX/config/nested-retries"
 assert_exit "nested-retries config report completes" 0 "$rc"
 assert_not_contains "a retries key in reporter options does not fire" "$out" "finding ["
-assert_contains "the nested-retries config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the nested-retries config was examined" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/projects-retries"
 assert_exit "projects-retries config report completes" 0 "$rc"
@@ -408,14 +367,12 @@ assert_finding_count "generic-anchor yields exactly two findings" 2
 run_scan "$FIX/config/nested-retries-stale"
 assert_exit "nested-retries-stale config report completes" 0 "$rc"
 assert_not_contains "a retries under a later key is not read as a projects[] entry's" "$out" "finding ["
-assert_contains "the nested-retries-stale config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the nested-retries-stale config was examined" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/helper-define"
 assert_exit "helper-define config report completes" 0 "$rc"
 assert_not_contains "a helper defineConfig object is never the anchor" "$out" "finding ["
-assert_contains "the helper-define config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the helper-define config was examined" "$out" "$ONE_CONFIG_READ"
 
 run_scan "$FIX/config/split-value"
 assert_exit "split-value config report completes" 0 "$rc"
@@ -450,8 +407,7 @@ assert_finding_count "duplicate-guard yields exactly two findings" 2
 run_scan "$FIX/config/multiline-retries-zero"
 assert_exit "multiline-retries-zero config report completes" 0 "$rc"
 assert_not_contains "a continued retries: 0 with both guards set yields no finding" "$out" "finding ["
-assert_contains "the multiline-retries-zero config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the multiline-retries-zero config was examined" "$out" "$ONE_CONFIG_READ"
 
 CFGZERO="$TMP_ROOT/cfgzero"
 mkdir -p "$CFGZERO"
@@ -459,8 +415,7 @@ printf 'export default defineConfig({\n  forbidOnly: true,\n  retries:\n    0,\n
 run_scan "$CFGZERO"
 assert_exit "continued retries: 0 without a flaky guard scans" 0 "$rc"
 assert_not_contains "a continued retries: 0 does not fire flaky-passes-suite" "$out" "finding ["
-assert_contains "the continued-zero config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the continued-zero config was examined" "$out" "$ONE_CONFIG_READ"
 
 CFGCRLF1="$TMP_ROOT/cfgcrlf1"
 mkdir -p "$CFGCRLF1"
@@ -475,8 +430,7 @@ printf 'export default defineConfig({\r\n  forbidOnly: true,\r\n  retries: 0\r\n
 run_scan "$CFGCRLF2"
 assert_exit "CRLF config with both guards satisfied scans" 0 "$rc"
 assert_not_contains "a CRLF literal 0 and a CRLF literal true are read as such" "$out" "finding ["
-assert_contains "the CRLF config was examined" "$out" \
-  "playwright configs: 1 examined of 1 enumerated (0 shadowed, 0 without a recognizable config object, 0 unreadable)"
+assert_contains "the CRLF config was examined" "$out" "$ONE_CONFIG_READ"
 
 CFGCRLF3="$TMP_ROOT/cfgcrlf3"
 mkdir -p "$CFGCRLF3"
@@ -503,8 +457,7 @@ CFGONLY="$TMP_ROOT/cfgonly-repo"
 mkdir -p "$CFGONLY"
 git -C "$TMP_ROOT" init -q -b cfgonly-branch cfgonly-repo
 cp "$FIX/config/commonjs/playwright.config.js" "$CFGONLY/"
-rc=0
-out="$(CANT_FAIL_SCAN_ROOT="$CFGONLY" bash "$SCAN" --findings 2>&1 >/dev/null)" || rc=$?
+run_findings_err "$CFGONLY"
 assert_exit "--findings over a config-only tree refuses (exit 2)" 2 "$rc"
 assert_contains "the --findings refusal names the config findings it will not persist" "$out" \
   "(2 config finding(s) were reported; they are not gated or persisted without an examined test file)"
@@ -514,8 +467,7 @@ mkdir -p "$CFGREPO/e2e"
 git -C "$TMP_ROOT" init -q -b cfg-branch cfgrepo
 cp "$FIX/config/scaffold/playwright.config.ts" "$CFGREPO/"
 cp "$FIX/config/scaffold/smoke.spec.ts" "$CFGREPO/e2e/"
-rc=0
-out="$(CANT_FAIL_SCAN_ROOT="$CFGREPO" bash "$SCAN" --findings 2>/dev/null)" || rc=$?
+run_findings "$CFGREPO"
 assert_exit "--findings persists config findings alongside test findings" 0 "$rc"
 assert_contains "config row carries IMPORTANT and omits Confidence, located at the config line" "$out" \
   "| IMPORTANT |  | playwright.config.ts:21 |"
@@ -535,8 +487,7 @@ mkdir -p "$XREPO/e2e"
 git -C "$TMP_ROOT" init -q -b exempt-branch xrepo
 cp "$FIX/config/exempt-both/playwright.config.cjs" "$XREPO/"
 cp "$FIX/config/scaffold/smoke.spec.ts" "$XREPO/e2e/"
-rc=0
-out="$(CANT_FAIL_SCAN_ROOT="$XREPO" bash "$SCAN" --findings 2>/dev/null)" || rc=$?
+run_findings "$XREPO"
 assert_exit "--findings over an annotated config completes" 0 "$rc"
 assert_contains "Surfaces attributes one exemption to each config rule" "$out" \
   "config exempted via cant-fail-ok: rule-flaky-passes-suite 1, rule-only-not-forbidden 1"
@@ -547,8 +498,7 @@ mkdir -p "$HREPO/e2e"
 git -C "$TMP_ROOT" init -q -b helper-branch hrepo
 cp "$FIX/config/helper-define/playwright.config.ts" "$HREPO/"
 cp "$FIX/config/scaffold/smoke.spec.ts" "$HREPO/e2e/"
-rc=0
-out="$(CANT_FAIL_SCAN_ROOT="$HREPO" bash "$SCAN" --findings 2>/dev/null)" || rc=$?
+run_findings "$HREPO"
 assert_exit "--findings over the helper-define config completes" 0 "$rc"
 assert_contains "the exported object's spread declines both rules" "$out" \
   "config declined (examined, rule did not fire): rule-flaky-passes-suite 1, rule-only-not-forbidden 1"
@@ -789,12 +739,12 @@ assert_matches "--blocks: JS second 'adds' is ordinal 2" "$out" '^block dup\.tes
 assert_matches "--blocks: JS 'subs' is ordinal 1" "$out" '^block dup\.test\.ts:9-11 1 subs$'
 run_file --file "$B/dup.test.ts" --blocks --lines 7
 assert_matches "--blocks --lines keeps the whole-file ordinal" "$out" '^block dup\.test\.ts:6-8 2 adds$'
-if [[ "$(count_lines "$out" '^block ')" == 1 ]]; then pass "--blocks --lines lists only the touched block"; else fail "--blocks --lines lists only the touched block" "$out"; fi
+assert_eq "--blocks --lines lists only the touched block" 1 "$(count_lines "$out" '^block ')"
 run_file --file "$B/dup.test.ts"
 assert_not_contains "no --blocks, no block lines" "$out" "block dup"
 run_file --file "$FIX/positive/cant-fail-js.test.js" --blocks
 assert_contains "--blocks keeps the findings" "$out" "cant-fail-js.test.js:11: test 'adds numbers'"
-assert_matches "--blocks lists blocks beside findings" "$out" '^block plugins/testing/skills/audit/evals/fixtures/positive/cant-fail-js\.test\.js:11-13 1 adds numbers$'
+assert_matches "--blocks lists blocks beside findings" "$out" '^block (\.dist/test-root/)?plugins/testing/skills/audit/evals/fixtures/positive/cant-fail-js\.test\.js:11-13 1 adds numbers$'
 run_file --file "$B/dup.test.ts" --blocks --check
 assert_exit "--blocks works only in the report mode (exit 2)" 2 "$rc"
 assert_contains "--blocks outside the report mode says so" "$out" "--blocks and --brief apply to the report mode only"
@@ -803,9 +753,9 @@ run_file --file "$FIX/positive/cant-fail-js.test.js" --brief
 assert_exit "--brief completes (exit 0)" 0 "$rc"
 assert_finding_count "--brief keeps every finding" 5
 assert_matches "--brief finding line has no threshold or Action" "$out" \
-  "^finding \[rule-zero-assertion\] plugins/testing/skills/audit/evals/fixtures/positive/cant-fail-js\.test\.js:11: test 'adds numbers' has 0 assertion tokens$"
-if [[ "$(count_lines "$out" '^action \[rule-recomputed-expectation\] ')" == 1 ]]; then pass "--brief: one Action for three findings of a rule"; else fail "--brief: one Action for three findings of a rule" "$out"; fi
-if [[ "$(count_lines "$out" '^action \[')" == 3 ]]; then pass "--brief: one Action per distinct rule"; else fail "--brief: one Action per distinct rule" "$out"; fi
+  "^finding \[rule-zero-assertion\] (\.dist/test-root/)?plugins/testing/skills/audit/evals/fixtures/positive/cant-fail-js\.test\.js:11: test 'adds numbers' has 0 assertion tokens$"
+assert_eq "--brief: one Action for three findings of a rule" 1 "$(count_lines "$out" '^action \[rule-recomputed-expectation\] ')"
+assert_eq "--brief: one Action per distinct rule" 3 "$(count_lines "$out" '^action \[')"
 run_file --file "$FIX/positive/cant-fail-js.test.js" --brief --check
 assert_exit "--brief works only in the report mode (exit 2)" 2 "$rc"
 
@@ -881,6 +831,10 @@ load_yaml() {
   out="$(awk -f "$LOAD" "$ADIR/$1" 2>"$TMP_ROOT/load.err")" || rc=$?
   err="$(cat "$TMP_ROOT/load.err")"
 }
+load_files() {
+  rc=0
+  out="$(awk -f "$LOAD" "$@" 2>&1)" || rc=$?
+}
 TAB=$'\t'
 load_yaml good.yaml $'# comment line\r\nid: demo\r\nlanguage: js\nblock_model: brace  # trailing comment\nfiles: [\'*.test.js\', \'*.spec.js\']\ntest_start: [x]\ndetect:\n  any_regex:\n    - \'from [\'\'"]vitest\'\n  # nested comment\nassertion.calls:\n- \'expect[[:space:]]*\\(\'\nmock:\n  create: [\'vi\\.fn\']\n  verify:\n    - toHaveBeenCalled\nsuppress_marker: \'cant-fail-ok:\'\n'
 assert_exit "loader accepts the subset (exit 0)" 0 "$rc"
@@ -923,24 +877,20 @@ assert_exit "loader rejects an adapter without an id (exit 2)" 2 "$rc"
 assert_contains "loader says the id is missing" "$err" "noid.yaml: no id"
 printf 'id: base\nlanguage: js\nfiles: [a]\ntest_start: [b]\n' >"$ADIR/base.yaml"
 printf 'id: child\nextends: base\ntest_start: [c]\n' >"$ADIR/child.yaml"
-rc=0
-out="$(awk -f "$LOAD" "$ADIR/child.yaml" "$ADIR/base.yaml" 2>&1)" || rc=$?
+load_files "$ADIR/child.yaml" "$ADIR/base.yaml"
 assert_exit "loader resolves extends across files (exit 0)" 0 "$rc"
 assert_contains "extends inherits a field the child omits" "$out" "child${TAB}files${TAB}a"
 assert_contains "extends keeps the child's own field" "$out" "child${TAB}test_start${TAB}c"
 assert_not_contains "extends does not merge a field the child sets" "$out" "child${TAB}test_start${TAB}b"
 assert_matches "load order is argument order" "$(printf '%s\n' "$out" | head -1)" "^child${TAB}"
 printf 'id: orphan\nextends: nobody\nlanguage: js\n' >"$ADIR/orphan.yaml"
-rc=0
-out="$(awk -f "$LOAD" "$ADIR/orphan.yaml" 2>&1)" || rc=$?
+load_files "$ADIR/orphan.yaml"
 assert_exit "loader rejects extends of an unknown adapter (exit 2)" 2 "$rc"
 assert_contains "loader names the unknown parent" "$out" "extends unknown adapter: nobody"
-rc=0
-out="$(awk -f "$LOAD" "$ADIR/base.yaml" "$ADIR/base.yaml" 2>&1)" || rc=$?
+load_files "$ADIR/base.yaml" "$ADIR/base.yaml"
 assert_exit "loader rejects a duplicate adapter id (exit 2)" 2 "$rc"
 assert_contains "loader names the duplicate id" "$out" "duplicate adapter id: base"
-rc=0
-out="$(awk -f "$LOAD" "$SCRIPT_DIR"/../adapters/*.yaml 2>&1)" || rc=$?
+load_files "$SCRIPT_DIR"/../adapters/*.yaml
 assert_exit "every shipped adapter loads (exit 0)" 0 "$rc"
 for f in bash-bats.yaml bash-harness.yaml cs-mstest.yaml cs-nunit.yaml cs-xunit.yaml go-testing.yaml \
   js-jest.yaml js-node-test.yaml js-playwright.yaml js-vitest.yaml pwsh-pester.yaml py-pytest.yaml py-unittest.yaml; do
@@ -954,8 +904,7 @@ load_yaml nt.yaml $'id: nt\nlanguage: js\nfiles: [a]\n'
 assert_exit "loader rejects an adapter that claims files with no test_start (exit 2)" 2 "$rc"
 assert_contains "loader says test_start is missing" "$err" "nt.yaml: claims files but has no test_start"
 printf 'id: empty\nextends: base\ntest_start: []\n' >"$ADIR/empty.yaml"
-rc=0
-out="$(awk -f "$LOAD" "$ADIR/empty.yaml" "$ADIR/base.yaml" 2>&1)" || rc=$?
+load_files "$ADIR/empty.yaml" "$ADIR/base.yaml"
 assert_exit "loader rejects an empty test_start overriding an inherited one (exit 2)" 2 "$rc"
 assert_contains "loader names the adapter left without a matcher" "$out" "empty.yaml: claims files but has no test_start"
 load_yaml fm.yaml $'id: fm\nlanguage: js\nblock_model: file\n'
@@ -1452,6 +1401,7 @@ CORPUS_HEADERS=(-e h -e 's/.*reads: \([^ ]*\).*/R\1/p' -e g
   -e 's/.*adapter: \([a-z-]*\).*/A\1/p' -e g
   -e 's/.*expect: \(rule-[a-z-]*\).*/E\1/p' -e g
   -e '/exempt: rule-/s/.*/X/p')
+declare -A CORPUS_OUT=()
 reads_n=0
 for rel in "${corpus_files[@]}"; do
   base="${rel##*/}"
@@ -1479,6 +1429,7 @@ for rel in "${corpus_files[@]}"; do
   mkdir -p "${copy%/*}"
   cp "$CORPUS/$rel" "$copy"
   run_file --file "$copy"
+  CORPUS_OUT["$copy"]="$out"
   [[ -n "$claim" ]] || claim="${rel%%/*}"
   assert_contains "corpus $rel: claimed by $claim" "$out" "adapter: $claim"
   set_of ${expects[@]+"${expects[@]}"}
@@ -1500,6 +1451,26 @@ for rel in "${corpus_files[@]}"; do
 done
 
 RO="$TMP_ROOT/report-only"
+assert_report_only() {
+  local dir="$1" rule="$2"
+  run_scan "$dir" --check
+  assert_exit "(a) --check passes a tree whose only finding is $rule (exit 0)" 0 "$rc"
+  assert_contains "(a) --check still prints the $rule finding" "$out" "finding [testing/audit/$rule]"
+  assert_contains "(a) --check names $rule report-only" "$out" "report-only and never gate --check, --strict included"
+  run_scan "$dir" --check --strict
+  assert_exit "(a) --check --strict passes a tree whose only finding is $rule (exit 0)" 0 "$rc"
+  assert_contains "(a) --check --strict still prints the $rule finding" "$out" "finding [testing/audit/$rule]"
+}
+assert_gates() {
+  local dir="$1" rule="$2"
+  run_scan "$dir" --check
+  assert_exit "(a) --check fails a tree whose only finding is $rule (exit 1)" 1 "$rc"
+  assert_contains "(a) --check prints the $rule finding" "$out" "finding [testing/audit/$rule]"
+  assert_contains "(a) --check counts it as a gating finding" "$out" "FAIL: 1 gating finding(s)."
+  assert_not_contains "(a) --check does not name $rule report-only" "$out" "report-only and never gate"
+  run_scan "$dir" --check --strict
+  assert_exit "(a) --check --strict fails a tree whose only finding is $rule (exit 1)" 1 "$rc"
+}
 ro_repo() {
   local dir="$1" src
   shift
@@ -1518,22 +1489,9 @@ cp "$CORPUS/js-vitest/bad/vitest-post-limit-restated.test.ts.fixture" "$RO/const
 ro_repo "$RO/source" app/pitch-detail.tsx
 cp "$CORPUS/js-vitest/bad/vitest-pitch-detail-source-order.test.ts.fixture" "$RO/source/test/vitest-pitch-detail-source-order.test.ts"
 for pair in constant:rule-constant-restatement source:rule-source-text-read; do
-  dir="$RO/${pair%%:*}" rule="${pair#*:}"
-  run_scan "$dir" --check
-  assert_exit "(a) --check passes a tree whose only finding is $rule (exit 0)" 0 "$rc"
-  assert_contains "(a) --check still prints the $rule finding" "$out" "finding [testing/audit/$rule]"
-  assert_contains "(a) --check names $rule report-only" "$out" "report-only and never gate --check, --strict included"
-  run_scan "$dir" --check --strict
-  assert_exit "(a) --check --strict passes a tree whose only finding is $rule (exit 0)" 0 "$rc"
-  assert_contains "(a) --check --strict still prints the $rule finding" "$out" "finding [testing/audit/$rule]"
+  assert_report_only "$RO/${pair%%:*}" "${pair#*:}"
 done
-run_scan "$RO/inert" --check
-assert_exit "(a) --check fails a tree whose only finding is rule-inert-assertion (exit 1)" 1 "$rc"
-assert_contains "(a) --check prints the rule-inert-assertion finding" "$out" "finding [testing/audit/rule-inert-assertion]"
-assert_contains "(a) --check counts it as a gating finding" "$out" "FAIL: 1 gating finding(s)."
-assert_not_contains "(a) --check does not name rule-inert-assertion report-only" "$out" "report-only and never gate"
-run_scan "$RO/inert" --check --strict
-assert_exit "(a) --check --strict fails a tree whose only finding is rule-inert-assertion (exit 1)" 1 "$rc"
+assert_gates "$RO/inert" rule-inert-assertion
 run_scan "$RO/source"
 assert_contains "(c) a whole-tree run reports the T2 read of its tracked source" "$out" \
   "test/vitest-pitch-detail-source-order.test.ts:12: reads tracked source file app/pitch-detail.tsx as text"
@@ -1601,14 +1559,13 @@ assert_not_contains "(d) an annotated constant restatement is not reported" "$ou
 assert_contains "(d) the annotated constant restatement is counted as exempt" "$out" "exempted findings (cant-fail-ok): 1"
 
 remedy() {
-  run_file --file "$1"
+  if [[ -n "${CORPUS_OUT["$1"]:-}" ]]; then out="${CORPUS_OUT["$1"]}"; else run_file --file "$1"; fi
   printf '%s\n' "$out" | sed -n "s|^finding \[testing/audit/$2\].*Action: ||p" | head -1
 }
 C="$TMP_ROOT/corpus"
 a="$(remedy "$FIX/positive/cant-fail-js.test.js" rule-zero-assertion)"
-check_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "got: $2"; fi; }
-check_eq "zero-assertion remedy is one sentence, no rationale tail" "$a" \
-  "Add an assertion on the observable behavior this test exercises."
+assert_eq "zero-assertion remedy is one sentence, no rationale tail" \
+  "Add an assertion on the observable behavior this test exercises." "$a"
 a="$(remedy "$C/js-playwright/bad/playwright-saved-unawaited.spec.ts" rule-inert-assertion)"
 assert_contains "inert remedy (js) says to await the matcher" "$a" "await (or return) the async matcher"
 assert_not_contains "inert remedy (js) offers no Python tuple advice" "$a" "tuple"
@@ -1649,8 +1606,7 @@ cp "$CORPUS/js-vitest/bad/vitest-pitch-detail-source-order.test.ts.fixture" "$RO
 mkdir -p "$RO/constant/app"
 printf 'x\n' >"$RO/constant/app/pitch-detail.tsx"
 git -C "$RO/constant" add app/pitch-detail.tsx
-rc=0
-out="$(CANT_FAIL_SCAN_ROOT="$RO/constant" bash "$SCAN" --findings 2>/dev/null)" || rc=$?
+run_findings "$RO/constant"
 assert_exit "--findings persists report-only findings" 0 "$rc"
 assert_matches "an inert-assertion row is IMPORTANT with high confidence" "$out" \
   '^\| [0-9]+ \| IMPORTANT \| high \| test/test_pytest_total_tuple_assert.py:8 \|'
@@ -1670,23 +1626,11 @@ for pair in derived:rule-recomputed-derived:py-pytest/bad/test_pytest_price_sum_
   IFS=: read -r name rule rel <<<"$pair"
   ro_repo "$RO/$name"
   cp "$CORPUS/$rel.fixture" "$RO/$name/test/${rel##*/}"
-  run_scan "$RO/$name" --check
-  assert_exit "(a) --check passes a tree whose only finding is $rule (exit 0)" 0 "$rc"
-  assert_contains "(a) --check still prints the $rule finding" "$out" "finding [testing/audit/$rule]"
-  assert_contains "(a) --check names $rule report-only" "$out" "report-only and never gate --check, --strict included"
-  run_scan "$RO/$name" --check --strict
-  assert_exit "(a) --check --strict passes a tree whose only finding is $rule (exit 0)" 0 "$rc"
-  assert_contains "(a) --check --strict still prints the $rule finding" "$out" "finding [testing/audit/$rule]"
+  assert_report_only "$RO/$name" "$rule"
 done
 ro_repo "$RO/cond"
 cp "$CORPUS/js-vitest/bad/vitest-rows-loop-unchecked.test.ts.fixture" "$RO/cond/test/vitest-rows-loop-unchecked.test.ts"
-run_scan "$RO/cond" --check
-assert_exit "(a) --check fails a tree whose only finding is rule-conditional-assertion (exit 1)" 1 "$rc"
-assert_contains "(a) --check prints the rule-conditional-assertion finding" "$out" "finding [testing/audit/rule-conditional-assertion]"
-assert_contains "(a) --check counts it as a gating finding" "$out" "FAIL: 1 gating finding(s)."
-assert_not_contains "(a) --check does not name rule-conditional-assertion report-only" "$out" "report-only and never gate"
-run_scan "$RO/cond" --check --strict
-assert_exit "(a) --check --strict fails a tree whose only finding is rule-conditional-assertion (exit 1)" 1 "$rc"
+assert_gates "$RO/cond" rule-conditional-assertion
 
 B4="$TMP_ROOT/b4"
 mkdir -p "$B4"
@@ -1879,18 +1823,14 @@ assert_not_contains "throw-only remedy is not the weak-oracle remedy" "$a" "Asse
 a="$(remedy "$C/cs-xunit/bad/ConfigEarlyReturnTests.cs" rule-conditional-assertion)"
 assert_contains "conditional remedy (cs) offers xUnit v3's Assert.Skip" "$a" "Assert.Skip on xUnit v3"
 assert_contains "conditional remedy (cs) offers a skip package on xUnit v2" "$a" "a skip package such as Xunit.SkippableFact on xUnit v2"
-run_file --file "$C/cs-xunit/bad/ConfigEarlyReturnTests.cs"
-if [[ "$(count_lines "$out" 'a return before every assertion')" == 3 ]]; then
-  pass "an early return before each test's only assertion is one finding per test"
-else
-  fail "an early return before each test's only assertion is one finding per test" "$out"
-fi
+out="${CORPUS_OUT["$C/cs-xunit/bad/ConfigEarlyReturnTests.cs"]}"
+assert_eq "an early return before each test's only assertion is one finding per test" 3 \
+  "$(count_lines "$out" 'a return before every assertion')"
 a="$(remedy "$C/js-vitest/bad/vitest-rows-loop-unchecked.test.ts" rule-conditional-assertion)"
 assert_not_contains "conditional remedy (js) offers no C# skip" "$a" "Assert.Skip"
 
 for name in cond derived snap weak throw; do cp "$RO/$name/test/"* "$RO/constant/test/"; done
-rc=0
-out="$(CANT_FAIL_SCAN_ROOT="$RO/constant" bash "$SCAN" --findings 2>/dev/null)" || rc=$?
+run_findings "$RO/constant"
 assert_exit "--findings persists the 4b report-only findings" 0 "$rc"
 assert_matches "a conditional-assertion row is IMPORTANT with Confidence omitted" "$out" \
   '^\| [0-9]+ \| IMPORTANT \|  \| test/vitest-rows-loop-unchecked.test.ts:10 \|'
@@ -1919,8 +1859,11 @@ while IFS= read -r slug; do
 done <<<"$emitted"
 
 GRIDCHK="$SCRIPT_DIR/check-corpus-grid.sh"
-rc=0
-out="$(bash "$GRIDCHK" 2>&1)" || rc=$?
+grid() {
+  rc=0
+  out="$(bash "$GRIDCHK" "$@" 2>&1)" || rc=$?
+}
+grid
 assert_exit "the shipped corpus satisfies GRID.md" 0 "$rc"
 [[ "$rc" -eq 0 ]] || printf '%s\n' "$out" >&2
 G="$TMP_ROOT/grid"
@@ -1928,27 +1871,22 @@ mkdir -p "$G/corpus/a/bad" "$G/corpus/a/good" "$G/adapters"
 printf 'id: a\n' >"$G/adapters/a.yaml"
 printf '| Adapter | rule-x |\n|---|---|\n| a | pair |\n' >"$G/corpus/GRID.md"
 printf '# expect: rule-x\n' >"$G/corpus/a/bad/b.fixture"
-rc=0
-out="$(bash "$GRIDCHK" "$G/corpus" "$G/adapters" 2>&1)" || rc=$?
+grid "$G/corpus" "$G/adapters"
 assert_exit "a pair cell with no good file fails the grid" 1 "$rc"
 assert_contains "the grid names the missing good file" "$out" "a: pair cell for rule-x has no good file with 'good-for: rule-x'"
 printf '# good-for: rule-x\n' >"$G/corpus/a/good/g.fixture"
 printf 'id: b\n' >"$G/adapters/b.yaml"
-rc=0
-out="$(bash "$GRIDCHK" "$G/corpus" "$G/adapters" 2>&1)" || rc=$?
+grid "$G/corpus" "$G/adapters"
 assert_exit "an adapter with no GRID.md row fails the grid" 1 "$rc"
 assert_contains "the grid names the rowless adapter" "$out" "adapter b has no GRID.md row"
 printf '| b | maybe |\n' >>"$G/corpus/GRID.md"
-rc=0
-out="$(bash "$GRIDCHK" "$G/corpus" "$G/adapters" 2>&1)" || rc=$?
+grid "$G/corpus" "$G/adapters"
 assert_contains "a cell that is neither pair nor n/a fails the grid" "$out" "b: cell for rule-x is 'maybe'"
 printf '| Adapter | rule-x |\n|---|---|\n| a | pair |\n| b | n/a: no such shape |\n' >"$G/corpus/GRID.md"
-rc=0
-bash "$GRIDCHK" "$G/corpus" "$G/adapters" >/dev/null 2>&1 || rc=$?
+grid "$G/corpus" "$G/adapters"
 assert_exit "pair cells with both files and n/a cells pass the grid" 0 "$rc"
 printf '\n| Id | Rule or judge |\n|---|---|\n| T3 | judge |\n' >>"$G/corpus/GRID.md"
-rc=0
-out="$(bash "$GRIDCHK" "$G/corpus" "$G/adapters" 2>&1)" || rc=$?
+grid "$G/corpus" "$G/adapters"
 assert_exit "a second table after the Adapter grid is not read as adapter rows" 0 "$rc"
 assert_not_contains "the second table's rows are never named as adapters" "$out" "T3"
 

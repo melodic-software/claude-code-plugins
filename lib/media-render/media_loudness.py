@@ -1,11 +1,3 @@
-"""Two-pass ffmpeg loudnorm against a caller's target. Standard library and media_encode only.
-
-target: {'integrated_lufs', 'limiter_true_peak_dbtp', 'loudness_range_lu', 'tolerance_lu', 'true_peak_max_dbtp'}.
-measure(path, target) -> loudnorm's first-pass JSON (strings) for the first audio stream.
-normalize(wav, out, measured, target) -> normalization_type of the second pass (measure the result again).
-defects(measured, target) -> integrated loudness off target or true peak over the ceiling.
-"""
-
 import json
 
 import media_encode
@@ -26,7 +18,6 @@ def _filter(target, measured=None):
 
 
 def _json(stderr):
-    """The JSON block loudnorm prints last on stderr."""
     return json.loads(stderr[stderr.rindex("{") : stderr.rindex("}") + 1])
 
 
@@ -53,7 +44,8 @@ def levels(measured):
 
 
 def defects(measured, target):
-    integrated, true_peak = float(measured["input_i"]), float(measured["input_tp"])
+    now = levels(measured)
+    integrated, true_peak = now["integrated_lufs"], now["true_peak_dbtp"]
     out = []
     if abs(integrated - target["integrated_lufs"]) > target["tolerance_lu"]:
         out.append(

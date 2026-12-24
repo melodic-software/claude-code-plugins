@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/run-python-partition.sh
+# test-scope: .github/scripts/pr-require-checks/run-python-partition.sh scripts/ensure-assembled-plugins.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -40,7 +40,7 @@ fi
 
 : >"$TMP/calls.log"
 plan='{"planning":["scripts/test_a.py","plugins/planning/surface/test_round.py","plugins/session-flow/scripts/tests/test_save_point.py","plugins/planning/shared/tests/test_server.py","plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_postmerge.py","plugins/evals/skills/plugin-eval/scripts/test_run_validity.py","plugins/planning/shared/tests/test_tunnel.py","plugins/session-flow/scripts/harness/test_resume_cases.py"]}'
-out="$(PATH="$TMP/bin:$PATH" PARTITION=planning PLAN="$plan" RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
+out="$(USE_ASSEMBLED_PLUGINS=0 PATH="$TMP/bin:$PATH" PARTITION=planning PLAN="$plan" RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
 rc=$?
 nonce="$(sed -n 's/^Advisory nonce: \([0-9a-f]\{16\}\)$/\1/p' <<<"$out")"
 if [[ "$rc" -eq 0 && -n "$nonce" ]] &&
@@ -57,6 +57,20 @@ if [[ "$rc" -eq 0 && -n "$nonce" ]] &&
   ok "runs suites with per-suite xdist modes (-n 2 loadscope for verified suites, pool for test_resume_cases.py) and emits nonce markers"
 else
   bad "runs suites with per-suite xdist modes" "rc=$rc nonce=$nonce calls=$(tr '\n' '|' <"$TMP/calls.log")"
+fi
+
+: >"$TMP/calls.log"
+plan='{"evals":["plugins/evals/long-tasks/tests/test_long_tasks.py"]}'
+out="$(USE_ASSEMBLED_PLUGINS=0 PATH="$TMP/bin:$PATH" PARTITION=evals PLAN="$plan" RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
+rc=$?
+nonce="$(sed -n 's/^Advisory nonce: \([0-9a-f]\{16\}\)$/\1/p' <<<"$out")"
+if [[ "$rc" -eq 0 && -n "$nonce" ]] &&
+  grep -qxF -- '-m pytest -q -o tmp_path_retention_policy=none -- plugins/evals/long-tasks/tests/test_long_tasks.py' "$TMP/calls.log" &&
+  grep -qxF -- "python -m pytest -q -o tmp_path_retention_policy=none -- plugins/evals/long-tasks/tests/test_long_tasks.py # nonce $nonce" <<<"$out" &&
+  grep -qxF -- "pytest exit 0 -- plugins/evals/long-tasks/tests/test_long_tasks.py # nonce $nonce" <<<"$out"; then
+  ok "runs the long-tasks suite alone in the foreground with no xdist flags"
+else
+  bad "runs the long-tasks suite alone in the foreground with no xdist flags" "rc=$rc out=$out"
 fi
 
 : >"$TMP/calls.log"

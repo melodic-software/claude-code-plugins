@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/discipline/schemas/discipline.schema.json",
   "title": "Discipline team config",
-  "description": "Schema for discipline.yaml in a repository's convention home (docs/conventions by default): the team layer of the discipline plugin's settings. A value here overrides the same key in the plugin's userConfig. Keys and resolution: plugins/discipline/reference/config.md. Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for discipline.yaml in a repository's convention home (docs/conventions by default): the team layer of the discipline plugin's settings. A value here overrides the same key in the plugin's userConfig. Keys and resolution: plugins/discipline/reference/config.md. Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -24,7 +24,7 @@
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",
-      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: lib/references/verification-level.md."
     },
     "verification_skills": {
       "type": "object",

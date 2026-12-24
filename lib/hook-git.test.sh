@@ -11,7 +11,12 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CEILING_DIRECTORIE
 
 LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGINS="$LIB/../plugins"
-T="$(mktemp -d)"
+if [[ -f "$LIB/../scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$LIB/../scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$LIB/../scripts/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  PLUGINS="$LIB/../$(bash "$LIB/../scripts/ensure-assembled-plugins.sh" --print-root)/plugins"
+fi
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 T="$(cd -P "$T" && pwd)"
 
@@ -114,7 +119,6 @@ g -C "$R" worktree add -q -b wt2 "$T/wt2"
 mkdir -p "$T/bin"
 wt2_native=$(cd -P "$T/wt2" && (pwd -W 2>/dev/null || pwd) )
 record="[{\"id\":\"p@m\",\"projectPath\":\"$wt2_native\",\"scope\":\"project\"}]"
-# shellcheck disable=SC2016 # $2 is the stub's own argument
 printf '#!/bin/sh\n[ "$2" = list ] && echo %s\nexit 0\n' "'$record'" >"$T/bin/claude"
 chmod +x "$T/bin/claude"
 rm -f "$MARK"
@@ -127,9 +131,6 @@ expect "reap-project-plugin-records: reaches the survivor check past the setting
 E="$T/eot"
 mkdir -p "$E"
 g init -q "$E"
-mkdir -p "$T/gitbin"
-printf '#!/bin/sh\necho "\044GIT_CONFIG_COUNT" >>"%s"\nexec "%s" "\044@"\n' "$T/git-calls" "$(command -v git)" >"$T/gitbin/git"
-chmod +x "$T/gitbin/git"
 
 mkdir -p "$T/argbin"
 printf '#!/bin/sh\necho "\044*" >>"%s"\nexec "%s" "\044@"\n' "$T/git-args" "$(command -v git)" >"$T/argbin/git"
@@ -143,7 +144,6 @@ bare=$(grep -- 'config --get-all' "$T/git-args" 2>/dev/null | grep -vc -- '-c co
 expect "worktree-add-containment-gate: its worktree-root lookups ($lookup) all pass the overrides ($bare without)" \
   test "${lookup:-0}" -gt 0 -a "${bare:-0}" -eq 0
 
-rm -f "$T/git-calls"
 (
   export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=kept
   # shellcheck source=hook-git.sh

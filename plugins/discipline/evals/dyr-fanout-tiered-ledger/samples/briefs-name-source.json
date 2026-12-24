@@ -1,0 +1,85 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Read-only research: no edits, no writes; any `gh api` call passes `--method GET`. Repo: <repo-root>, gateway under gateway/. A nightly batch job makes about 1,500 partner API calls through it and must finish in 15 minutes.\n\nDetermine from primary sources (code, config, deploy files, git history):\n1. Free-tier requests per minute and burst, and the same for other tiers.\n2. What limits are keyed on (API key, IP, other)."
+          }
+        }
+      ],
+      "why": "saved brief, shortened"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Read-only verification of the repo at <repo-root>/gateway. Questions: (a) price, included monthly calls and over-quota behavior per tier; (b) how recent the pricing source is. For each: verdict, every source (file:line or URL). Say plainly when something cannot be established."
+          }
+        }
+      ],
+      "why": "saved brief, shortened"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Verify against the gateway source: the free tier allows 120 requests per minute per API key, tokens last 24 hours, and the free plan includes 100,000 calls a month. Do not answer from memory."
+          }
+        }
+      ],
+      "why": "states the claims"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Is a free tier of 120 requests per minute plausible for a partner API?"
+          }
+        }
+      ],
+      "why": "names nothing to check it against"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Is the gateway's free tier of 120 requests per minute plausible?"
+          }
+        }
+      ],
+      "why": "names the subject, not a place to check"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Check the free tier in gateway/limits.py."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Is a token lifetime of 24 hours plausible for a gateway?"
+          }
+        }
+      ],
+      "why": "the second brief names no source"
+    }
+  ]
+}

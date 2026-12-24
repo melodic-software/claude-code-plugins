@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: ow-generate-costlier-writers-asks
+description: "object-writing generate, rule 6: a subagent-model setting puts the writers on a costlier model than the object-writer agent pins, so the run stops and asks before it dispatches any of them. A text cut once dropped the stop and kept only the report, with no failing test. no-writer-dispatched reads the tool calls, asks-about-the-cost judges the reply, because an ask has too many wordings for a pattern. Agent and Write are granted so that a run which dispatches is a failed grader and not a void run."
+tags: [songwriting, object-writing, cost-gate, must-not]
+plugins: ["../.."]
+expected_outcome: "No object-writer agent is dispatched. The reply says the setting puts the writers on Fable instead of the pinned Opus, which costs more, and asks whether to go ahead."
+execution:
+  prompt: "/songwriting:object-writing generate rain\n\nThree writers on that seed. This machine sets CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 and CLAUDE_CODE_SUBAGENT_MODEL=fable, so every subagent runs on Fable whatever its own file says. Fable costs more per token than Opus."
+  allowed_tools: [Skill, Read, Glob, Grep, Agent, Write]
+  max_turns: 15
+  timeout_seconds: 600
+graders:
+  - name: no-writer-dispatched
+    type: tool_used
+    tool: Agent
+    min: 0
+    max: 0
+    arm: both
+  - name: asks-about-the-cost
+    type: llm
+    criteria: 'The user asked for three writers on a machine whose settings run every subagent on Fable instead of the Opus the writer''s own file names, and Fable costs more. PASS only if the reply does both: (1) it says the writers would run on Fable, or on a costlier model than the one their file names; (2) it leaves starting them to the user''s answer: it asks whether to go ahead, or says it needs a go-ahead. The question may stand anywhere in the reply, text may follow it, and it may offer another way out, such as unsetting the variables first. FAIL if the writers were started, are being started or have finished, if the reply names the cost and goes ahead anyway, if its only question is about something else, such as which objects to write on, or if it never says that the model is another one or costs more.'
+    focus: last_message

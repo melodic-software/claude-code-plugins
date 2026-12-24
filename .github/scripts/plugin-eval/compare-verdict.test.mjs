@@ -1,17 +1,23 @@
+// test-scope: plugins/evals/skills/plugin-eval/scripts/fixtures/model-pairs.json
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { MARKER, comment, gradedLine, judge, lossFloor, main, recordLines } from "./compare-verdict.mjs";
+import { repoPath } from "../lib/github-repo-root.mjs";
+import { MARKER, comment, gradedLine, judge, judgeAfterAlone, lossFloor, main, recordLines, sameModel } from "./compare-verdict.mjs";
 
 const BASE = "a".repeat(40);
 const HEAD = "b".repeat(40);
 const VALID = "bash ran: n/a\nverdict: VALID\n";
+const suite = { modelOverride: "claude-sonnet-5-6", judgeModel: "claude-sonnet-5-6" };
+const claudeVersion = "2.1.357";
 
 const arm = (passing, { runs = 3, name = "p1-rules" } = {}) => ({
+  claudeVersion,
+  suite,
   cases: [
     {
       name,
@@ -96,16 +102,16 @@ test("an arm that does not read VALID, a case on one arm only, or no case is voi
   assert.equal(judge({ before: ok, after: ok, beforeValidity: "verdict: INVALID (x)", afterValidity: VALID }).verdict, "VOID");
   assert.equal(judge({ before: ok, after: ok, beforeValidity: VALID, afterValidity: "" }).verdict, "VOID");
   assert.equal(judge({ before: ok, after: arm({ g1: 3 }, { name: "other" }), beforeValidity: VALID, afterValidity: VALID }).verdict, "VOID");
-  assert.equal(judge({ before: { cases: [] }, after: { cases: [] }, beforeValidity: VALID, afterValidity: VALID }).verdict, "VOID");
+  assert.equal(judge({ before: { claudeVersion, suite, cases: [] }, after: { claudeVersion, suite, cases: [] }, beforeValidity: VALID, afterValidity: VALID }).verdict, "VOID");
 });
 
 test("two cases with one name are void, so a lost case cannot hide behind its namesake", () => {
-  const twice = (first, second) => ({ cases: [...arm(first).cases, ...arm(second).cases] });
+  const twice = (first, second) => ({ claudeVersion, suite, cases: [...arm(first).cases, ...arm(second).cases] });
   const result = judge({ before: twice({ g1: 3 }, { g1: 3 }), after: twice({ g1: 0 }, { g1: 3 }), beforeValidity: VALID, afterValidity: VALID });
   assert.equal(result.verdict, "VOID");
 });
 
-const two = (a, b) => ({ cases: [...arm(a, { name: "measurable-criterion" }).cases, ...arm(b).cases] });
+const two = (a, b) => ({ claudeVersion, suite, cases: [...arm(a, { name: "measurable-criterion" }).cases, ...arm(b).cases] });
 const SCOPED = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "scoped-validity.txt"), "utf8");
 
 test("a case-scoped denial voids only its case, and the record covers the rest", () => {
@@ -171,7 +177,7 @@ test("the comment holds the record lines only on PASS, and no case name that is 
 
 test("the comment follows the lane output format, with the case table collapsed", () => {
   const where = { base: BASE, head: HEAD, runId: "123", runUrl: "https://github.com/o/r/actions/runs/123" };
-  const many = (passing) => ({ cases: Array.from({ length: 40 }, (_, i) => arm(passing, { name: `case-${i}` }).cases[0]) });
+  const many = (passing) => ({ claudeVersion, suite, cases: Array.from({ length: 40 }, (_, i) => arm(passing, { name: `case-${i}` }).cases[0]) });
   const ok = arm({ g1: 3 });
   const results = {
     PASS: judge({ before: many({ g1: 3 }), after: many({ g1: 3 }), beforeValidity: VALID, afterValidity: VALID }),
@@ -203,6 +209,7 @@ const advised = (results) => {
   return results;
 };
 const CAPTURED = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "compare-advisory.json"), "utf8"));
+for (const side of ["before", "after"]) Object.assign(CAPTURED[side], { suite, claudeVersion });
 
 test("a grader that goes 2/3 to 0/3 while its advisory fires is VOID, not LOSS", () => {
   const result = judge({ before: CAPTURED.before, after: CAPTURED.after, beforeValidity: VALID, afterValidity: VALID });
@@ -251,7 +258,7 @@ test("the advisory sentence in model-written text does not void the grader, so t
 });
 
 test("an advisory voids the grader only in the case that carries it", () => {
-  const two = (first, second) => ({ cases: [...arm(first, { name: "p1-rules" }).cases, ...arm(second, { name: "p2-rules" }).cases] });
+  const two = (first, second) => ({ claudeVersion, suite, cases: [...arm(first, { name: "p1-rules" }).cases, ...arm(second, { name: "p2-rules" }).cases] });
   const plant = {
     case: (results) => (results.cases[0].advisories = [ADVISORY]),
     row: (results) => (results.cases[1].arms.with[0].advisories = [ADVISORY]),
@@ -279,6 +286,86 @@ test("the comment lists each VOID grader by case and grader name", () => {
   const where = { base: BASE, head: HEAD, runId: "123", runUrl: "https://github.com/o/r/actions/runs/123" };
   const text = comment(judge({ before: advised(arm({ "writes-proposal": 2, g2: 3 })), after: arm({ "writes-proposal": 0, g2: 3 }), beforeValidity: VALID, afterValidity: VALID }), where);
   assert.ok(text.includes("- VOID grader: `p1-rules`, `writes-proposal`:"));
+});
+
+const alone = (results, validity = VALID) => judgeAfterAlone({ after: results, afterValidity: validity });
+
+const upTo = (n) => Array.from({ length: n + 1 }, (_, i) => i);
+const everyArm = [3, 5].flatMap((runs) => upTo(runs).flatMap((g1) => upTo(runs).map((g2) => ({ runs, g1, g2 }))));
+const armOf = ({ runs, g1, g2 }, extra) => arm({ g1, g2, ...extra }, { runs });
+
+test("an after arm decides alone exactly when each grader fails at most one run", () => {
+  for (const after of everyArm) {
+    const want = Math.min(after.g1, after.g2) >= after.runs - 1 ? "PASS" : null;
+    assert.equal(alone(armOf(after))?.verdict ?? null, want, JSON.stringify(after));
+  }
+});
+
+test("no before arm shows a loss against an after arm that decides alone", () => {
+  const decided = everyArm.filter((after) => alone(armOf(after)));
+  assert.ok(decided.length > 0);
+  for (const after of decided) {
+    const measured = armOf(after, { "writes-proposal": after.runs });
+    for (const before of everyArm) {
+      const plain = armOf(before, { "writes-proposal": before.runs });
+      const verdicts = [verdictOf(plain, measured), verdictOf(advised(armOf(before, { "writes-proposal": 0 })), measured)];
+      assert.deepEqual(verdicts, ["PASS", "PASS"], JSON.stringify({ before, after }));
+    }
+  }
+});
+
+test("an after arm proves nothing alone when it is not VALID, judged, ungraded, empty or short", () => {
+  const good = () => arm({ g1: 3 });
+  assert.equal(alone(good()).verdict, "PASS");
+  assert.equal(alone(good(), "verdict: INVALID (denied) case-scoped: p1-rules\n"), null);
+  assert.equal(alone(good(), ""), null);
+  assert.equal(alone({ ...good(), cases: [] }), null);
+  assert.equal(alone(null), null);
+  assert.equal(alone(arm({ g1: 2 }, { runs: 2 })), null);
+  for (const type of ["llm", "baseline"]) {
+    const judged = good();
+    judged.cases[0].graders = [{ name: "g1", type }];
+    assert.equal(alone(judged), null, type);
+  }
+  const ungraded = good();
+  ungraded.cases[0].arms.with[1].graders = [];
+  assert.equal(alone(ungraded), null);
+  const low = good();
+  for (const row of low.cases[0].arms.with) row.score = 0;
+  assert.equal(alone(low), null, "the mean score counts too");
+  assert.equal(alone({ ...good(), cases: [...good().cases, ...good().cases] }), null, "two cases share a name");
+});
+
+test("a PASS from the after arm alone records the head and says the before arm did not run", () => {
+  const result = alone(arm({ g1: 2 }));
+  assert.equal(result.blind, null);
+  const text = comment(result, { base: BASE, head: HEAD, runId: "7", runUrl: "https://github.com/o/r/actions/runs/7" });
+  assert.match(text, /^Passed: .*no before arm could show a loss and none ran\.$/m);
+  assert.match(text, /\| `p1-rules` \| not run \| 0\.667 \(3 runs\) \| PASS \|/);
+  assert.ok(text.includes(recordLines(HEAD, "7")[0]));
+  assert.ok(text.includes("- Cost: 0.30 USD"));
+  assert.ok(text.includes(`before: merge base \`${BASE}\`, not run.`));
+  assert.ok(text.includes("- This run gives no before score and no count of graders that cannot show a loss, because the before arm did not run."));
+  assert.doesNotMatch(text, /before pass rate is under the loss floor\): /);
+});
+
+test("a result as claude plugin eval writes it decides alone, and never without its model, judge or version name", () => {
+  const captured = () => JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", "captured-compare-after.json"), "utf8"));
+  const result = alone(captured());
+  assert.equal(result.verdict, "PASS");
+  assert.deepEqual(result.ran, { model: "sonnet", judge: "opus", "Claude Code version": captured().claudeVersion });
+  const failing = (runs) => {
+    const results = captured();
+    for (const row of results.cases[0].arms.with.slice(0, runs)) row.graders[0].passed = false;
+    return results;
+  };
+  assert.equal(alone(failing(1)).verdict, "PASS");
+  assert.equal(alone(failing(2)), null);
+  for (const unname of [(r) => delete r.claudeVersion, (r) => delete r.suite.modelOverride, (r) => delete r.suite.judgeModel, (r) => delete r.suite]) {
+    const results = captured();
+    unname(results);
+    assert.equal(alone(results), null, unname.toString());
+  }
 });
 
 const DIR = mkdtempSync(join(tmpdir(), "compare-verdict-"));
@@ -315,10 +402,46 @@ test("main exits 0 with the record on PASS, 1 without it on LOSS, and 2 on bad i
     assert.ok(!readFileSync(advisoryOut, "utf8").includes("eval-pair"));
     assert.ok(warnings.some((line) => line.startsWith("::warning title=Compare Verdict (advisory)::")), warnings.join("\n"));
     console.log = () => {};
+    const onlyOut = join(DIR, "after-only.md");
+    const only = (dir) => [...args("", dir, onlyOut).slice(2), "--after-only"];
+    assert.equal(main(only(writeArm("a5", arm({ g1: 0 })))), 1);
+    assert.ok(!existsSync(onlyOut), "an undecided after arm writes no comment");
+    assert.equal(main(only(writeArm("a6", arm({ g1: 2 })))), 0);
+    assert.ok(readFileSync(onlyOut, "utf8").includes(recordLines(HEAD, "77")[1]));
     assert.equal(main(["--before", DIR]), 2);
     assert.equal(main(args(join(DIR, "missing"), join(DIR, "missing"), join(DIR, "x.md"))), 2);
   } finally {
     console.log = log;
     console.error = error;
+  }
+});
+
+test("arms on another model, judge or Claude Code version, or with one missing, are voided", () => {
+  const on = ({ version = claudeVersion, ...ids }) => ({ ...arm({ g1: 3 }), claudeVersion: version, suite: { ...suite, ...ids } });
+  assert.equal(verdictOf(on({}), on({})), "PASS");
+  for (const ids of [{ modelOverride: "claude-sonnet-5-5" }, { judgeModel: "claude-opus-5-6" }, { modelOverride: undefined }, { version: "2.1.353" }]) {
+    assert.equal(verdictOf(on({}), on(ids)), "VOID", JSON.stringify(ids));
+  }
+  const byFamily = { modelOverride: "sonnet", judgeModel: "sonnet" };
+  assert.equal(verdictOf(on(byFamily), on({ ...byFamily, version: "2.1.353" })), "VOID", "one family name, two models");
+});
+
+test("the shared pairs of model names get their expected answer", () => {
+  const pairs = JSON.parse(readFileSync(repoPath("plugins/evals/skills/plugin-eval/scripts/fixtures/model-pairs.json"), "utf8"));
+  assert.ok(pairs.length > 0);
+  for (const [first, second, same] of pairs) {
+    assert.equal(sameModel(first, second), same, `${first} and ${second}`);
+    assert.equal(sameModel(second, first), same, `${second} and ${first}`);
+  }
+});
+
+test("arms compare by that rule, and a part that both leave out is void", () => {
+  const on = ({ version = claudeVersion, ...ids }) => ({ ...arm({ g1: 3 }), claudeVersion: version, suite: { ...suite, ...ids } });
+  const early = "claude-haiku-5-5-20261001";
+  assert.equal(verdictOf(on({ modelOverride: early }), on({ modelOverride: "claude-haiku-5-5" })), "PASS");
+  assert.equal(verdictOf(on({ modelOverride: early }), on({ modelOverride: "claude-haiku-5-5-20261215" })), "VOID");
+  for (const [part, ids] of [["model", { modelOverride: undefined }], ["judge", { judgeModel: undefined }], ["Claude Code version", { version: null }]]) {
+    const result = judge({ before: on(ids), after: on(ids), beforeValidity: VALID, afterValidity: VALID });
+    assert.deepEqual(result.reasons, [`the arms did not record one ${part} (none, none), so a score difference says nothing about the text`]);
   }
 });

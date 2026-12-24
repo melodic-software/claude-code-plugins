@@ -1,5 +1,3 @@
-"""Run-origin, verdict-record, head-ref, and draft-judgment mixin for Reader."""
-
 from __future__ import annotations
 
 import importlib
@@ -54,10 +52,6 @@ class _ReaderRecordsMixin:
         shared: bool = False,
         unread: Mapping[str, _UnreadableError] | None = None,
     ) -> bool:
-        """Whether the branch holds `sha`, read under the Actions token (a
-        contents read). A yes stays true while the branch only moves forward
-        (main's ruleset forbids force pushes), so the run shares it; a no is
-        read again by each gate process."""
         rc = _ve().run_cache
         if sha not in self._on_branch:
             key = f"{self.repo}|{sha}...{self.branch}"
@@ -92,10 +86,14 @@ class _ReaderRecordsMixin:
             unread[str(carried.get("head_sha"))] = exc
         return None
 
+    def _run_json(self, run_id: int) -> dict[str, Any]:
+        return json_object(
+            self._actions(
+                ["api", f"repos/{self.repo}/actions/runs/{run_id}"], f"run {run_id}"
+            )
+        )
+
     def _run_state(self, run_id: int, *, shared: bool = False) -> str:
-        """The run's standing. A FAIL's run (`shared`) may be judged on a
-        record another gate process of the run read, however long ago, or
-        on one an earlier run carried in when it shows origin."""
         rc = _ve().run_cache
         if run_id in self._runs and (shared or run_id not in self._shared_runs):
             return self._runs[run_id]
@@ -110,12 +108,7 @@ class _ReaderRecordsMixin:
                 record, cached, origin = carried, True, True
         try:
             if not cached:
-                record = json_object(
-                    self._actions(
-                        ["api", f"repos/{self.repo}/actions/runs/{run_id}"],
-                        f"run {run_id}",
-                    )
-                )
+                record = self._run_json(run_id)
             if origin is None:
                 origin = self._origin(record, run_id, shared=shared, unread=unread)
         except _UnreadableError:
@@ -147,8 +140,6 @@ class _ReaderRecordsMixin:
         shared: bool,
         unread: Mapping[str, _UnreadableError] | None = None,
     ) -> bool:
-        """Whether `record` names a run of the verifier on the branch of this
-        repository whose head the branch holds (`_contains`, with `unread`)."""
         head = record.get("head_sha")
         return (
             _is_id(record.get("id"), run_id)
@@ -185,8 +176,6 @@ class _ReaderRecordsMixin:
         return False, None
 
     def _head_ref(self, run_id: int, name: str, artifact_id: Any, head_ref: str) -> Any:
-        """The head ref an untied FAIL's verdict.json records, shared by the
-        run's gate processes under the artifact's id."""
         rc = _ve().run_cache
         shared = _is_artifact_id(artifact_id)
         key = f"{self.repo}|{artifact_id}"
@@ -207,8 +196,6 @@ class _ReaderRecordsMixin:
     def _record(
         self, run_id: int, name: str, artifact_id: Any = None
     ) -> dict[str, Any]:
-        """The artifact's verdict.json, downloaded once: by the listed
-        artifact's id when it has one, one request, else by run and name."""
         pm = _ve().postmerge
         key = (run_id, name)
         if key not in self._records:
@@ -262,16 +249,9 @@ class _ReaderRecordsMixin:
         return self._records[key]
 
     def _fresh_created(self, run_id: int) -> datetime | None:
-        """When the run was created, from the record this process reads from
-        GitHub, never from the run cache."""
         pm = _ve().postmerge
         if run_id not in self._created:
-            record = json_object(
-                self._actions(
-                    ["api", f"repos/{self.repo}/actions/runs/{run_id}"],
-                    f"run {run_id}",
-                )
-            )
+            record = self._run_json(run_id)
             if not _is_id(record.get("id"), run_id):
                 return None
             self._created[run_id] = record.get("created_at")
@@ -281,8 +261,6 @@ class _ReaderRecordsMixin:
             return None
 
     def _draft_judged(self, sha: str, run_id: int) -> bool:
-        """Whether the FAIL verifier run `run_id` left at `sha` judged a
-        checks run that started while the pull request was a draft."""
         rc = _ve().run_cache
         key = (sha, run_id)
         if key not in self._draft_judgments:
@@ -332,8 +310,6 @@ class _ReaderRecordsMixin:
         return bool(before) and all(self._draft_run(i) for i in before)
 
     def _draft_run(self, run_id: Any) -> bool:
-        """Whether checks run `run_id`'s latest gate job lists DRAFT_STEP
-        as `success` (a draft's run) or `skipped` (not)."""
         if type(run_id) is not int:
             raise _UnreadableError(f"a checks run lists the id {run_id!r}")
         if run_id not in self._draft_runs:

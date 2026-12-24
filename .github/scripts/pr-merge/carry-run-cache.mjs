@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 import { createGitHub } from "../lib/github-client.mjs";
 import { setOutputs } from "../lib/step-runtime.mjs";
-import { onMain, writeAtomic } from "./head-ref-map.mjs";
+import { isObject, onMain, REPO, writeAtomic } from "./head-ref-map.mjs";
 import { escapeCommand, ghDownload, newestTrustedRun, sharedReads } from "./rotation.mjs";
 
 export const CARRY_ARTIFACT = "pr-merge-run-cache";
@@ -20,12 +20,9 @@ const LANE_RUN_BYTES = 65_536;
 const LANE_RUN_FORMAT = "v2";
 const WORKFLOW_PATH = ".github/workflows/pr-verify.yml";
 const SHA = /^[0-9a-f]{40}$/;
-const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const ZONED = /(Z|[+-]\d\d:\d\d)$/;
 
 const warn = (what, error) => console.log(`::warning::${what}: ${escapeCommand(error?.message ?? error)}`);
-
-const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 function dated(entry, now, days) {
   if (!isObject(entry) || typeof entry.at !== "string" || !ZONED.test(entry.at)) return false;
@@ -156,9 +153,10 @@ export async function read({ env = process.env, actions: client, download } = {}
     const find = (name) => newestTrustedRun({ repo, runId: String(env.GITHUB_RUN_ID), actions, name, accept, workflow });
     const load = (name, id) => {
       const text = download(id, name);
-      if (!isObject(JSON.parse(text))) throw new Error(`the ${name} file of run ${id} is not a JSON object`);
+      const data = JSON.parse(text);
+      if (!isObject(data)) throw new Error(`the ${name} file of run ${id} is not a JSON object`);
       console.log(`${name} of run ${id}`);
-      return text;
+      return { text, data };
     };
     const mergeId = await find(CARRY_ARTIFACT);
     let kept;
@@ -180,7 +178,7 @@ export async function read({ env = process.env, actions: client, download } = {}
       console.log("no earlier run cache to carry");
       return;
     }
-    const text = verify === undefined ? kept : JSON.stringify(withCarried(JSON.parse(kept ?? "{}"), JSON.parse(verify)));
+    const text = verify === undefined ? kept.text : JSON.stringify(withCarried(kept?.data ?? {}, verify.data));
     writeAtomic(to, text);
   } catch (error) {
     warn("the run cache was not carried", error);

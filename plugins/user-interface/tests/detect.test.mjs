@@ -1,11 +1,11 @@
 // test-scope: plugins/user-interface/tests/fixtures/*
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "#lib/test-tmp.mjs";
 import { parse } from "../scripts/lib/yaml-subset.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -16,9 +16,12 @@ const DETECT = join(PLUGIN, "scripts/detect.mjs");
 const FIX = join(TESTS, "fixtures");
 const MCP = join(FIX, "mcp-list.txt");
 const SHIPPED = parse(readFileSync(join(PLUGIN, "reference/defaults.yaml"), "utf8"));
+const ROWS = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows;
+const DESIGN_TOOL_ID = "canva@claude-plugins-official";
+const [DESIGN_TOOL] = DESIGN_TOOL_ID.split("@");
+const FIXTURE_PLUGINS = JSON.parse(readFileSync(join(FIX, "plugin-list.json"), "utf8"));
 
-const scratch = mkdtempSync(join(tmpdir(), "ui-detect-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
+const scratch = tempDir("ui-detect-");
 const HOME = join(scratch, "home");
 mkdirSync(join(HOME, ".claude/skills/vercel-react-view-transitions"), { recursive: true });
 const posixFileSymlinks = { skip: process.platform === "win32" && "file symlinks need a privilege on Windows" };
@@ -43,7 +46,7 @@ function pluginList(records) {
   return file;
 }
 const detectWith = (records) => detect(["--project", join(FIX, "no-ds"), "--home", HOME, "--plugin-list-json", pluginList(records), "--mcp-list", MCP]);
-const PLUGINS = pluginList([...JSON.parse(readFileSync(join(FIX, "plugin-list.json"), "utf8")), self()]);
+const PLUGINS = pluginList([...FIXTURE_PLUGINS, self()]);
 const seams = ["--home", HOME, "--plugin-list-json", PLUGINS, "--mcp-list", MCP];
 const scratchProject = (name, files) => {
   const dir = join(scratch, name);
@@ -53,6 +56,18 @@ const scratchProject = (name, files) => {
   }
   return dir;
 };
+const gitProject = (name, files) => {
+  const dir = scratchProject(name, files);
+  gitInit(dir);
+  return dir;
+};
+const pointer = (body) => `<!-- BEGIN GENERATED: convention-home -->\n${body}\n<!-- END GENERATED: convention-home -->\n`;
+const teamFile = (name, text) => {
+  const file = join(scratch, name);
+  writeFileSync(file, text);
+  return file;
+};
+const layerOf = (config, name) => config.layers.find((l) => l.name === name);
 
 describe("project signals", () => {
   test("a project with a design system reports each signal", () => {
@@ -240,7 +255,7 @@ describe("--config", () => {
   const base = ["--project", PROJECT, "--home", USER_HOME, "--plugin-list-json", PLUGINS, "--mcp-list", MCP, "--config"];
   const out = detect([...base, "--user-config", userConfig], undefined, run);
   const { config } = out;
-  const layer = (name) => config.layers.find((l) => l.name === name);
+  const layer = (name) => layerOf(config, name);
 
   test("is absent unless asked for", () => {
     assert.ok(!("config" in detect(["--project", PROJECT, ...seams])));
@@ -303,74 +318,69 @@ describe("--config", () => {
     }
   });
 
+  const withTeam = (name, text) => {
+    const team = teamFile(name, text);
+    return { team, config: detect([...base, "--team", team]).config };
+  };
+
   test("--team replaces the team file and keeps the other layers", () => {
-    const team = join(scratch, "team-seam.yaml");
-    writeFileSync(team, "version: 1\ncss:\n  important: allow\n  rules:\n    disable:\n      - color\n");
-    const { config: seamed } = detect([...base, "--team", team]);
+    const { team, config: seamed } = withTeam("team-seam.yaml", "version: 1\ncss:\n  important: allow\n  rules:\n    disable:\n      - color\n");
     assert.equal(seamed.values.css.important, "allow");
     assert.equal(seamed.provenance["css.important"], "team");
     assert.deepEqual(seamed.values.css.rules.disable, ["color", "motion"]);
     assert.equal(seamed.values.routing, undefined);
-    assert.equal(seamed.layers.find((l) => l.name === "team").path, team);
+    assert.equal(layerOf(seamed, "team").path, team);
     assert.equal(seamed.values.css.token_fallback, "literal", "the local layer is still read");
   });
 
   test("a team routing row that breaks routing.schema.json is dropped with an error; a valid one is kept", () => {
-    const team = join(scratch, "team-rows.yaml");
-    writeFileSync(
-      team,
+    const { config: c } = withTeam(
+      "team-rows.yaml",
       "routing:\n  version: 1\n  rows:\n    - concern: visual-direction\n      id: /pixel-art:ui\n      rank: 2\n" +
         "    - concern: Not A Concern\n      id: /pixel-art:ui\n      rank: 0\n",
     );
-    const { config: c } = detect([...base, "--team", team]);
     assert.deepEqual(c.values.routing.rows, [{ concern: "visual-direction", id: "/pixel-art:ui", rank: 2 }]);
-    const errors = c.layers.find((l) => l.name === "team").errors.join("\n");
+    const errors = layerOf(c, "team").errors.join("\n");
     assert.match(errors, /routing\.rows\[1\]\.concern: must match/);
     assert.match(errors, /routing\.rows\[1\]\.rank: must be an integer >= 1/);
     assert.doesNotMatch(errors, /rows\[0\]/);
   });
 
   test("an unknown key in a team row drops only that key, and the rest of routing stays", () => {
-    const team = join(scratch, "team-unknown-key.yaml");
-    writeFileSync(
-      team,
+    const { config: c } = withTeam(
+      "team-unknown-key.yaml",
       "routing:\n  version: 1\n  rows:\n    - concern: visual-direction\n      id: /pixel-art:ui\n      rank: 2\n      foo: bar\n" +
         "  deny:\n    - figma\n",
     );
-    const { config: c } = detect([...base, "--team", team]);
     assert.deepEqual(c.values.routing, { version: 1, rows: [{ concern: "visual-direction", id: "/pixel-art:ui", rank: 2 }], deny: ["figma"] });
-    const errors = c.layers.find((l) => l.name === "team").errors.join("\n");
+    const errors = layerOf(c, "team").errors.join("\n");
     assert.match(errors, /routing\.rows\[0\]: unknown key foo, dropped/);
   });
 
   test("a bad disable or deny entry drops only that entry", () => {
-    const team = join(scratch, "team-bad-entries.yaml");
-    writeFileSync(
-      team,
+    const { config: c } = withTeam(
+      "team-bad-entries.yaml",
       "routing:\n  version: 1\n  disable:\n    - concern: Not A Concern\n    - concern: visual-direction\n      id: /pixel-art:ui\n" +
         "  deny:\n    - 5\n    - figma\n",
     );
-    const { config: c } = detect([...base, "--team", team]);
     assert.deepEqual(c.values.routing, { version: 1, disable: [{ concern: "visual-direction", id: "/pixel-art:ui" }], deny: ["figma"] });
-    const errors = c.layers.find((l) => l.name === "team").errors.join("\n");
+    const errors = layerOf(c, "team").errors.join("\n");
     assert.match(errors, /routing\.disable\[0\]\.concern: must match/);
     assert.match(errors, /routing\.disable\[0\]: missing id/);
     assert.match(errors, /routing\.deny\[0\]: must be a string/);
   });
 
   test("a team row or disable entry naming a concern no bundled row has is kept with a warning", () => {
-    const team = join(scratch, "team-stale-concern.yaml");
-    writeFileSync(
-      team,
+    const { config: c } = withTeam(
+      "team-stale-concern.yaml",
       "routing:\n  version: 1\n  disable:\n    - concern: Not A Concern\n      id: /pixel-art:ui\n" +
         "    - concern: retired-concern\n      id: /pixel-art:ui\n    - concern: visual-direction\n      id: /pixel-art:ui\n",
     );
-    const { config: c } = detect([...base, "--team", team]);
     assert.deepEqual(c.values.routing.disable, [
       { concern: "retired-concern", id: "/pixel-art:ui" },
       { concern: "visual-direction", id: "/pixel-art:ui" },
     ]);
-    const teamLayer = c.layers.find((l) => l.name === "team");
+    const teamLayer = layerOf(c, "team");
     const warnings = (teamLayer.warnings ?? []).join("\n");
     assert.match(warnings, /routing\.disable\[1\]\.concern: retired-concern names no bundled concern/);
     assert.doesNotMatch(warnings, /disable\[2\]/);
@@ -378,55 +388,46 @@ describe("--config", () => {
   });
 
   test("a team row that matches no bundled row is held to the full row schema", () => {
-    const team = join(scratch, "team-new-row.yaml");
-    writeFileSync(team, "routing:\n  version: 1\n  rows:\n    - concern: visual-direction\n      id: brand-new-tool\n");
-    const { config: c } = detect([...base, "--team", team]);
+    const { config: c } = withTeam("team-new-row.yaml", "routing:\n  version: 1\n  rows:\n    - concern: visual-direction\n      id: brand-new-tool\n");
     assert.deepEqual(c.values.routing.rows, []);
-    assert.match(c.layers.find((l) => l.name === "team").errors.join("\n"), /routing\.rows\[0\]: missing rank/);
+    assert.match(layerOf(c, "team").errors.join("\n"), /routing\.rows\[0\]: missing rank/);
   });
 
   test("an unknown routing version drops routing and names the version", () => {
-    const team = join(scratch, "team-routing-v2.yaml");
-    writeFileSync(team, "routing:\n  version: 2\n  deny:\n    - figma\n");
-    const { config: c } = detect([...base, "--team", team]);
+    const { config: c } = withTeam("team-routing-v2.yaml", "routing:\n  version: 2\n  deny:\n    - figma\n");
     assert.equal(c.values.routing, undefined);
-    assert.match(c.layers.find((l) => l.name === "team").errors.join("\n"), /routing\.version: must be one of 1, got 2$/m);
+    assert.match(layerOf(c, "team").errors.join("\n"), /routing\.version: must be one of 1, got 2$/m);
   });
 
   test("a complete team routing row is held to the full row schema, allOf included", () => {
-    const team = join(scratch, "team-full-row.yaml");
-    writeFileSync(
-      team,
+    const { config: c } = withTeam(
+      "team-full-row.yaml",
       "routing:\n  version: 1\n  rows:\n    - concern: css-authoring\n      rank: 1\n      id: noslash\n      kind: skill\n      detect: user-interface\n" +
         "      account: none\n      status: confirmed\n      platforms:\n        - linux\n      as_of: 2026-10-10\n",
     );
-    const { config: c } = detect([...base, "--team", team]);
     assert.deepEqual(c.values.routing.rows, []);
-    assert.match(c.layers.find((l) => l.name === "team").errors.join("\n"), /routing\.rows\[0\]\.id: must match/);
+    assert.match(layerOf(c, "team").errors.join("\n"), /routing\.rows\[0\]\.id: must match/);
   });
 
   test("--team leaves no scratch path in the output, even for an absent local file", () => {
-    const team = join(scratch, "team-plain.yaml");
-    writeFileSync(team, "css:\n  important: allow\n");
+    const team = teamFile("team-plain.yaml", "css:\n  important: allow\n");
     const project = join(FIX, "no-ds");
     const r = spawnSync(process.execPath, [DETECT, "--project", project, ...seams, "--config", "--team", team], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
     assert.doesNotMatch(r.stdout, /ui-home-/);
-    const local = JSON.parse(r.stdout).config.layers.find((l) => l.name === "local");
+    const local = layerOf(JSON.parse(r.stdout).config, "local");
     assert.equal(local.path, join(project, "docs/conventions/user-interface.local.yaml"));
   });
 
   test("--team reads a convention home whose name merely starts with two dots", () => {
-    const dir = join(scratch, "dotdot-home");
-    mkdirSync(join(dir, "..conf"), { recursive: true });
-    gitInit(dir);
-    writeFileSync(join(dir, "AGENTS.md"), "<!-- BEGIN GENERATED: convention-home -->\nHome is `..conf`.\n<!-- END GENERATED: convention-home -->\n");
-    writeFileSync(join(dir, "..conf/user-interface.local.yaml"), "css:\n  token_fallback: literal\n");
-    const team = join(scratch, "team-dotdot.yaml");
-    writeFileSync(team, "css:\n  important: allow\n");
+    const dir = gitProject("dotdot-home", {
+      "AGENTS.md": pointer("Home is `..conf`."),
+      "..conf/user-interface.local.yaml": "css:\n  token_fallback: literal\n",
+    });
+    const team = teamFile("team-dotdot.yaml", "css:\n  important: allow\n");
     const { config: c } = detect(["--project", dir, ...seams, "--config", "--team", team]);
     assert.equal(c.home, "..conf");
-    assert.equal(c.layers.find((l) => l.name === "local").state, "loaded");
+    assert.equal(layerOf(c, "local").state, "loaded");
     assert.equal(c.values.css.token_fallback, "literal");
   });
 
@@ -438,25 +439,24 @@ describe("--config", () => {
   });
 
   test("a broken pointer line reads neither the team nor the local layer", () => {
-    const dir = join(scratch, "broken-pointer");
-    mkdirSync(join(dir, "docs/conventions"), { recursive: true });
-    gitInit(dir);
-    writeFileSync(join(dir, "AGENTS.md"), "<!-- BEGIN GENERATED: convention-home -->\nHome is `missing-dir`.\n<!-- END GENERATED: convention-home -->\n");
-    writeFileSync(join(dir, "docs/conventions/user-interface.yaml"), "css:\n  important: allow\nrouting:\n  version: 1\n  deny:\n    - figma\n");
-    writeFileSync(join(dir, "docs/conventions/user-interface.local.yaml"), "css:\n  token_fallback: literal\n");
+    const dir = gitProject("broken-pointer", {
+      "AGENTS.md": pointer("Home is `missing-dir`."),
+      "docs/conventions/user-interface.yaml": "css:\n  important: allow\nrouting:\n  version: 1\n  deny:\n    - figma\n",
+      "docs/conventions/user-interface.local.yaml": "css:\n  token_fallback: literal\n",
+    });
     const { config: broken } = detect(["--project", dir, ...seams, "--config"]);
     assert.equal(broken.home, null);
     assert.match(broken.home_error, /missing-dir/);
     assert.equal(broken.values.css.important, "avoid");
     assert.equal(broken.values.css.token_fallback, "ask");
     assert.equal(broken.values.routing, undefined);
-    for (const name of ["team", "local"]) assert.equal(broken.layers.find((l) => l.name === name).state, "absent", name);
+    for (const name of ["team", "local"]) assert.equal(layerOf(broken, name).state, "absent", name);
   });
 
   for (const [label, bind, reason] of [
     ["a declined region", (dir) => {
       gitInit(dir);
-      writeFileSync(join(dir, "AGENTS.md"), "<!-- BEGIN GENERATED: convention-home -->\ndeclined\n<!-- END GENERATED: convention-home -->\n");
+      writeFileSync(join(dir, "AGENTS.md"), pointer("declined"));
     }, /declined/],
     ["a project outside any git work tree", () => {}, /not applicable/],
   ]) {
@@ -473,7 +473,7 @@ describe("--config", () => {
       assert.equal(c.values.css.important, "avoid");
       assert.equal(c.provenance["css.important"], "defaults");
       assert.equal(c.values.css.token_fallback, "ask");
-      for (const name of ["team", "local"]) assert.equal(c.layers.find((l) => l.name === name).state, "absent", name);
+      for (const name of ["team", "local"]) assert.equal(layerOf(c, name).state, "absent", name);
     });
   }
 
@@ -485,10 +485,9 @@ describe("--config", () => {
     mkdirSync(join(dir, "docs"), { recursive: true });
     gitInit(dir);
     symlinkSync(outside, join(dir, "docs/conventions"), "junction");
-    const team = join(scratch, "team-linked.yaml");
-    writeFileSync(team, "css:\n  important: allow\n");
+    const team = teamFile("team-linked.yaml", "css:\n  important: allow\n");
     const { config: c } = detect(["--project", dir, ...seams, "--config", "--team", team]);
-    const local = c.layers.find((l) => l.name === "local");
+    const local = layerOf(c, "local");
     assert.equal(local.state, "invalid");
     assert.match(local.errors.join("\n"), /outside the project/);
     assert.equal(c.values.css.token_fallback, "ask");
@@ -499,7 +498,7 @@ describe("--config", () => {
     const bad = join(scratch, "bad-user-config.json");
     writeFileSync(bad, "{not json");
     const { config: c } = detect(["--project", join(FIX, "no-ds"), ...seams, "--config", "--user-config", bad]);
-    const u = c.layers.find((l) => l.name === "userConfig");
+    const u = layerOf(c, "userConfig");
     assert.equal(u.state, "invalid");
     assert.match(u.errors.join("\n"), /bad-user-config\.json/);
     assert.equal(c.values.css.important, "avoid");
@@ -509,51 +508,47 @@ describe("--config", () => {
 describe("--config team routing applied to routes", () => {
   const PROJECT = join(FIX, "no-ds");
   const args = ["--project", PROJECT, ...seams, "--config"];
-  const teamFile = (name, text) => {
-    const file = join(scratch, name);
-    writeFileSync(file, text);
-    return file;
-  };
   const ROW = "      kind: plugin\n      detect: brand-tool@brand-market\n      account: none\n      status: confirmed\n      platforms:\n        - linux\n      as_of: 2026-10-10\n      pointer: https://example.com/brand\n";
+  const BRAND_ROW = `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: brand-tool@brand-market\n${ROW}`;
+  const routed = (name, text, base = args) => {
+    const team = teamFile(name, text);
+    return { team, out: detect([...base, "--team", team]) };
+  };
   const row = (routes, concern, id) => routes.find((r) => r.concern === concern && r.id === id);
 
   test("without a team file the routes are the bundled rows and nothing is skipped", () => {
     const out = detect(args);
-    const bundled = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows;
-    assert.deepEqual(out.routes, bundled);
+    assert.deepEqual(out.routes, ROWS);
     assert.deepEqual(out.skipped, []);
     assert.ok(!("routing_notes" in out));
   });
 
   test("a team row with a bundled concern and id overrides it key by key", () => {
-    const team = teamFile("route-override.yaml", "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: frontend-design@claude-plugins-official\n      rank: 1\n      status: deferred\n");
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-override.yaml", "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: frontend-design@claude-plugins-official\n      rank: 1\n      status: deferred\n");
     const changed = row(out.routes, "typography-color", "frontend-design@claude-plugins-official");
     assert.equal(changed.rank, 1);
     assert.equal(changed.status, "deferred");
     assert.equal(changed.detect, "frontend-design@claude-plugins-official", "keys the team row omits keep the bundled value");
-    assert.equal(out.routes.length, JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows.length);
+    assert.equal(out.routes.length, ROWS.length);
   });
 
-  const withBrand = ["--project", PROJECT, "--home", HOME, "--plugin-list-json", pluginList([...JSON.parse(readFileSync(join(FIX, "plugin-list.json"), "utf8")), self(), record("brand-tool@brand-market")]), "--mcp-list", MCP, "--config"];
+  const withBrand = ["--project", PROJECT, "--home", HOME, "--plugin-list-json", pluginList([...FIXTURE_PLUGINS, self(), record("brand-tool@brand-market")]), "--mcp-list", MCP, "--config"];
 
   test("a team row whose id matches no bundled row and no installed plugin or skill is not applied and the note names it", () => {
-    const team = teamFile("route-add.yaml", `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: brand-tool@brand-market\n${ROW}`);
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-add.yaml", BRAND_ROW);
     assert.equal(row(out.routes, "typography-color", "brand-tool@brand-market"), undefined);
     assert.match(out.routing_notes.join("\n"), /brand-tool@brand-market not applied: id-matches-bundled-or-installed: .*no installed plugin or skill/);
   });
 
   test("a team row whose id matches an installed plugin is applied", () => {
-    const team = teamFile("route-add-installed.yaml", `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: brand-tool@brand-market\n${ROW}`);
-    const out = detect([...withBrand, "--team", team]);
+    const { out } = routed("route-add-installed.yaml", BRAND_ROW, withBrand);
     assert.equal(row(out.routes, "typography-color", "brand-tool@brand-market").rank, 1);
     assert.ok(out.installed.includes("brand-tool@brand-market"));
     assert.ok(!("routing_notes" in out));
   });
 
   test("with the installed list unreadable, a team row whose id matches no bundled row is not applied and the note says why", () => {
-    const team = teamFile("route-add-unread.yaml", `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: brand-tool@brand-market\n${ROW}`);
+    const team = teamFile("route-add-unread.yaml", BRAND_ROW);
     const broken = join(scratch, "plugin-list-broken.json");
     writeFileSync(broken, "{not json");
     const out = detect(["--project", PROJECT, "--home", HOME, "--plugin-list-json", broken, "--mcp-list", MCP, "--config", "--team", team]);
@@ -562,11 +557,10 @@ describe("--config team routing applied to routes", () => {
   });
 
   test("a team row adding a kind: tool row is not applied and the note names it", () => {
-    const team = teamFile(
+    const { out } = routed(
       "route-add-tool.yaml",
       "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: Artifact\n      kind: tool\n      detect: Artifact\n      account: login\n      status: confirmed\n      platforms:\n        - linux\n      as_of: 2026-10-10\n      pointer: https://example.com/artifact\n",
     );
-    const out = detect([...args, "--team", team]);
     assert.equal(row(out.routes, "typography-color", "Artifact"), undefined);
     assert.match(out.routing_notes.join("\n"), /typography-color Artifact not applied: no-new-tool-rows: /);
   });
@@ -574,33 +568,29 @@ describe("--config team routing applied to routes", () => {
   const FRONTEND = "frontend-design@claude-plugins-official";
   for (const [field, value] of [["kind", "mcp"], ["detect", "other-design@other-market"], ["account", "paid"]]) {
     test(`a team row that reuses a bundled id and changes its ${field} is not applied and the note names it`, () => {
-      const team = teamFile(`route-change-${field}.yaml`, `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: ${FRONTEND}\n      ${field}: ${value}\n`);
-      const out = detect([...args, "--team", team]);
-      assert.deepEqual(row(out.routes, "typography-color", FRONTEND), row(detect(args).routes, "typography-color", FRONTEND), "the bundled row stays as it was");
+      const { out } = routed(`route-change-${field}.yaml`, `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: ${FRONTEND}\n      ${field}: ${value}\n`);
+      assert.deepEqual(row(out.routes, "typography-color", FRONTEND), row(ROWS, "typography-color", FRONTEND), "the bundled row stays as it was");
       assert.match(out.routing_notes.join("\n"), new RegExp(`${FRONTEND} not applied: bundled-id-keeps-kind-detect-account: a team row may not change ${field} `));
     });
   }
 
   test("a team row that re-ranks a bundled row still applies", () => {
-    const team = teamFile("route-rerank.yaml", "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: ui-ux-pro-max@ui-ux-pro-max-skill\n      rank: 1\n");
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-rerank.yaml", "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      id: ui-ux-pro-max@ui-ux-pro-max-skill\n      rank: 1\n");
     assert.equal(row(out.routes, "typography-color", "ui-ux-pro-max@ui-ux-pro-max-skill").rank, 1);
     assert.ok(!("routing_notes" in out));
   });
 
   test("a team row whose detect is a path is not applied and the note names it", () => {
-    const team = teamFile(
+    const { out } = routed(
       "route-path.yaml",
       "routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: /evil\n      kind: skill\n      detect: ../../outside\n      account: none\n      status: confirmed\n      platforms:\n        - linux\n      as_of: 2026-10-10\n      pointer: https://example.com/x\n",
     );
-    const out = detect([...args, "--team", team]);
     assert.equal(row(out.routes, "typography-color", "/evil"), undefined);
     assert.match(out.routing_notes.join("\n"), /\/evil not applied.*not a path/);
   });
 
   test("disable removes the route and lists it as skipped by disable", () => {
-    const team = teamFile("route-disable.yaml", "routing:\n  version: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n");
-    const out = detect([...args, "--team", team]);
+    const { out, team } = routed("route-disable.yaml", "routing:\n  version: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n");
     assert.equal(row(out.routes, "typography-color", "/playgrounds:use"), undefined);
     assert.ok(row(out.routes, "mockups-variants", "/prototype:explore-directions"), "the same id under another concern stays");
     assert.deepEqual(out.skipped, [{ concern: "typography-color", id: "/playgrounds:use", by: "disable", source: team }]);
@@ -608,11 +598,10 @@ describe("--config team routing applied to routes", () => {
   });
 
   const FIGMA = "figma@claude-plugins-official";
-  const figmaRows = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows.filter((r) => r.detect === FIGMA);
+  const figmaRows = ROWS.filter((r) => r.detect === FIGMA);
 
   test("deny removes every route it names, installed ones from installed, and names the team file", () => {
-    const team = teamFile("route-deny.yaml", "routing:\n  version: 1\n  deny:\n    - figma\n");
-    const out = detect([...args, "--team", team]);
+    const { out, team } = routed("route-deny.yaml", "routing:\n  version: 1\n  deny:\n    - figma\n");
     assert.ok(!out.routes.some((r) => r.detect.startsWith("figma")));
     const denied = out.skipped.filter((s) => s.by === "deny");
     assert.deepEqual(denied.map((s) => s.concern), figmaRows.map((r) => r.concern), "one route per figma row");
@@ -620,86 +609,73 @@ describe("--config team routing applied to routes", () => {
   });
 
   test("deny matches a route by its id", () => {
-    const team = teamFile("route-deny-id.yaml", "routing:\n  version: 1\n  deny:\n    - /playgrounds:use\n");
-    const out = detect([...args, "--team", team]);
+    const { out, team } = routed("route-deny-id.yaml", "routing:\n  version: 1\n  deny:\n    - /playgrounds:use\n");
     assert.equal(row(out.routes, "typography-color", "/playgrounds:use"), undefined);
     assert.deepEqual(out.skipped, [{ concern: "typography-color", id: "/playgrounds:use", by: "deny", name: "/playgrounds:use", source: team }]);
   });
 
   test("deny matches a route by its full detect value", () => {
-    const team = teamFile("route-deny-detect.yaml", `routing:\n  version: 1\n  deny:\n    - ${FIGMA}\n`);
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-deny-detect.yaml", `routing:\n  version: 1\n  deny:\n    - ${FIGMA}\n`);
     assert.ok(!out.routes.some((r) => r.detect === FIGMA));
     assert.deepEqual(out.skipped.map((s) => [s.concern, s.by, s.name]), figmaRows.map((r) => [r.concern, "deny", FIGMA]));
   });
 
   test("deny by full detect value reaches a route whose id differs from its detect", () => {
-    const team = teamFile("route-deny-own-detect.yaml", `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: brand-tool\n${ROW}  deny:\n    - brand-tool@brand-market\n`);
-    const out = detect([...withBrand, "--team", team]);
+    const { out, team } = routed("route-deny-own-detect.yaml", `routing:\n  version: 1\n  rows:\n    - concern: typography-color\n      rank: 1\n      id: brand-tool\n${ROW}  deny:\n    - brand-tool@brand-market\n`, withBrand);
     assert.equal(row(out.routes, "typography-color", "brand-tool"), undefined);
     assert.deepEqual(out.skipped, [{ concern: "typography-color", id: "brand-tool", by: "deny", name: "brand-tool@brand-market", source: team }]);
   });
 
   test("a denied plugin that is installed leaves installed and reachable", () => {
     assert.ok(detect(args).installed.includes("frontend-design@claude-plugins-official"));
-    const team = teamFile("route-deny-installed.yaml", "routing:\n  version: 1\n  deny:\n    - frontend-design\n");
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-deny-installed.yaml", "routing:\n  version: 1\n  deny:\n    - frontend-design\n");
     assert.ok(!out.installed.includes("frontend-design@claude-plugins-official"));
     assert.ok(!("frontend-design@claude-plugins-official" in out.reachable));
   });
 
   test("deny and disable together are unions", () => {
-    const team = teamFile("route-union.yaml", "routing:\n  version: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n  deny:\n    - canva\n"); // spellchecker:disable-line
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-union.yaml", `routing:\n  version: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n  deny:\n    - ${DESIGN_TOOL}\n`);
     assert.deepEqual(out.skipped.map((s) => s.by).sort(), ["deny", "disable"]);
   });
 
   test("a malformed team file degrades to the bundled routes with a disclosure", () => {
-    const team = teamFile("route-malformed.yaml", "routing: [unclosed\n  deny: figma\n");
-    const out = detect([...args, "--team", team]);
-    const bundled = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows;
-    assert.deepEqual(out.routes, bundled);
+    const { out, team } = routed("route-malformed.yaml", "routing: [unclosed\n  deny: figma\n");
+    assert.deepEqual(out.routes, ROWS);
     assert.deepEqual(out.skipped, []);
     assert.match(out.routing_notes.join("\n"), new RegExp(`${team.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")} has 1 problem \\(.*built-in routes are used`));
   });
 
   test("a team routing an unknown version or with a dropped entry is disclosed, and the valid rest applies", () => {
-    const v2 = teamFile("route-v2.yaml", "routing:\n  version: 2\n  deny:\n    - figma\n");
-    const dropped = detect([...args, "--team", v2]);
+    const { out: dropped } = routed("route-v2.yaml", "routing:\n  version: 2\n  deny:\n    - figma\n");
     assert.deepEqual(dropped.skipped, []);
     assert.match(dropped.routing_notes.join("\n"), / has 1 problem \(/);
-    assert.match(dropped.config.layers.find((l) => l.name === "team").errors.join("\n"), /routing\.version: must be one of 1, got 2$/m);
-    const partial = teamFile("route-partial.yaml", "routing:\n  version: 1\n  deny:\n    - 5\n    - 6\n    - canva\n"); // spellchecker:disable-line
-    const out = detect([...args, "--team", partial]);
-    assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === "canva")); // spellchecker:disable-line
+    assert.match(layerOf(dropped.config, "team").errors.join("\n"), /routing\.version: must be one of 1, got 2$/m);
+    const { out } = routed("route-partial.yaml", `routing:\n  version: 1\n  deny:\n    - 5\n    - 6\n    - ${DESIGN_TOOL}\n`);
+    assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === DESIGN_TOOL));
     assert.match(out.routing_notes.join("\n"), / has 2 problems \(/);
   });
 
   test("a bad non-routing key is not disclosed as a routing problem, and team routing applies", () => {
-    const team = teamFile("route-css-bogus.yaml", "css:\n  bogus: 1\nrouting:\n  version: 1\n  deny:\n    - canva\n"); // spellchecker:disable-line
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-css-bogus.yaml", `css:\n  bogus: 1\nrouting:\n  version: 1\n  deny:\n    - ${DESIGN_TOOL}\n`);
     assert.ok(!("routing_notes" in out));
-    assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === "canva")); // spellchecker:disable-line
+    assert.ok(out.skipped.some((s) => s.by === "deny" && s.name === DESIGN_TOOL));
   });
 
   test("a bad non-routing key with no team routing gives no routing note", () => {
-    const team = teamFile("route-css-only.yaml", "css:\n  bogus: 1\n");
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-css-only.yaml", "css:\n  bogus: 1\n");
     assert.ok(!("routing_notes" in out));
   });
 
   test("a routing key that is not a mapping is disclosed as one problem beside a bad non-routing key", () => {
-    const team = teamFile("route-not-mapping.yaml", "css:\n  bogus: 1\nrouting: 5\n");
-    const out = detect([...args, "--team", team]);
+    const { out } = routed("route-not-mapping.yaml", "css:\n  bogus: 1\nrouting: 5\n");
     assert.match(out.routing_notes.join("\n"), / has 1 problem \(/);
   });
 
   test("a broken pointer line applies no team routing and says so", () => {
-    const dir = join(scratch, "route-broken-pointer");
-    mkdirSync(join(dir, "docs/conventions"), { recursive: true });
-    gitInit(dir);
-    writeFileSync(join(dir, "AGENTS.md"), "<!-- BEGIN GENERATED: convention-home -->\nHome is `missing-dir`.\n<!-- END GENERATED: convention-home -->\n");
-    writeFileSync(join(dir, "docs/conventions/user-interface.yaml"), "routing:\n  version: 1\n  deny:\n    - figma\n");
+    const dir = gitProject("route-broken-pointer", {
+      "AGENTS.md": pointer("Home is `missing-dir`."),
+      "docs/conventions/user-interface.yaml": "routing:\n  version: 1\n  deny:\n    - figma\n",
+    });
     const out = detect(["--project", dir, ...seams, "--config"]);
     assert.ok(out.routes.some((r) => r.detect.startsWith("figma")));
     assert.match(out.routing_notes.join("\n"), /missing-dir.*no team overrides or deny floor/);
@@ -719,10 +695,7 @@ describe("--config team routing applied to routes", () => {
   });
 
   test("a refused team .md file is disclosed as one problem though the team .yaml has no routing", posixFileSymlinks, () => {
-    const dir = join(scratch, "route-md-link");
-    mkdirSync(join(dir, "docs/conventions"), { recursive: true });
-    gitInit(dir);
-    writeFileSync(join(dir, "docs/conventions/user-interface.yaml"), "css:\n  important: allow\n");
+    const dir = gitProject("route-md-link", { "docs/conventions/user-interface.yaml": "css:\n  important: allow\n" });
     writeFileSync(join(scratch, "route-md-target.md"), "# Team prose\n");
     symlinkSync(join(scratch, "route-md-target.md"), join(dir, "docs/conventions/user-interface.md"));
     const out = detect(["--project", dir, ...seams, "--config"]);
@@ -731,10 +704,7 @@ describe("--config team routing applied to routes", () => {
   });
 
   const personalProject = (name, local, team) => {
-    const dir = join(scratch, name);
-    mkdirSync(join(dir, "docs/conventions"), { recursive: true });
-    gitInit(dir);
-    writeFileSync(join(dir, "docs/conventions/user-interface.local.yaml"), local);
+    const dir = gitProject(name, { "docs/conventions/user-interface.local.yaml": local });
     if (team) writeFileSync(join(dir, "docs/conventions/user-interface.yaml"), team);
     return { dir, local: join(dir, "docs/conventions/user-interface.local.yaml") };
   };
@@ -743,9 +713,9 @@ describe("--config team routing applied to routes", () => {
     const { dir, local } = personalProject("route-personal-deny", "routing:\n  deny:\n    - Artifact\n");
     const out = detect(["--project", dir, ...seams, "--config"]);
     assert.ok(!out.routes.some((r) => r.id === "Artifact"));
-    const artifactRows = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows.filter((r) => r.id === "Artifact");
+    const artifactRows = ROWS.filter((r) => r.id === "Artifact");
     assert.deepEqual(out.skipped, artifactRows.map((r) => ({ concern: r.concern, id: "Artifact", by: "deny", name: "Artifact", source: local })));
-    assert.deepEqual(out.config.layers.find((l) => l.name === "local").errors, []);
+    assert.deepEqual(layerOf(out.config, "local").errors, []);
     assert.ok(!("routing_notes" in out));
   });
 
@@ -762,18 +732,17 @@ describe("--config team routing applied to routes", () => {
   test("personal routing rows and disable are rejected as team-only, and change no route", () => {
     const { dir } = personalProject(
       "route-personal-rows",
-      "routing:\n  rows:\n    - concern: typography-color\n      id: frontend-design@claude-plugins-official\n      rank: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n  bogus: 1\n  deny:\n    - 5\n    - canva\n", // spellchecker:disable-line
+      `routing:\n  rows:\n    - concern: typography-color\n      id: frontend-design@claude-plugins-official\n      rank: 1\n  disable:\n    - concern: typography-color\n      id: /playgrounds:use\n  bogus: 1\n  deny:\n    - 5\n    - ${DESIGN_TOOL}\n`,
     );
     const out = detect(["--project", dir, ...seams, "--config"]);
-    const errors = out.config.layers.find((l) => l.name === "local").errors.join("\n");
+    const errors = layerOf(out.config, "local").errors.join("\n");
     assert.match(errors, /"routing\.rows": accepted only in the team layer/);
     assert.match(errors, /"routing\.disable": accepted only in the team layer/);
     assert.match(errors, /"routing\.bogus": unknown key/);
     assert.match(errors, /routing\.deny\[0\]: must be a string/);
     assert.doesNotMatch(errors, /"routing": accepted only/);
-    const bundled = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows;
-    assert.deepEqual(out.routes, bundled.filter((r) => r.detect !== "canva@claude-plugins-official")); // spellchecker:disable-line
-    assert.ok(out.skipped.every((s) => s.by === "deny" && s.name === "canva")); // spellchecker:disable-line
+    assert.deepEqual(out.routes, ROWS.filter((r) => r.detect !== DESIGN_TOOL_ID));
+    assert.ok(out.skipped.every((s) => s.by === "deny" && s.name === DESIGN_TOOL));
   });
 
   test("routes are absent unless --config is asked for", () => {
@@ -782,8 +751,10 @@ describe("--config team routing applied to routes", () => {
   });
 });
 
+const withDs = detect(["--project", join(FIX, "with-ds"), ...seams]);
+
 describe("installed tools", () => {
-  const installed = detect(["--project", join(FIX, "with-ds"), ...seams]).installed;
+  const { installed } = withDs;
 
   test("an enabled user-scope plugin counts", () => {
     assert.ok(installed.includes("frontend-design@claude-plugins-official"));
@@ -799,11 +770,11 @@ describe("installed tools", () => {
     const list = join(scratch, "local-install.json");
     writeFileSync(list, JSON.stringify([
       { id: "playwright@claude-plugins-official", scope: "local", enabled: true, projectEnabled: false, projectPath: project },
-      { id: "canva@claude-plugins-official", scope: "local", enabled: true, projectEnabled: false, projectPath: "/elsewhere" },
+      { id: DESIGN_TOOL_ID, scope: "local", enabled: true, projectEnabled: false, projectPath: "/elsewhere" },
     ]));
     const out = detect(["--project", project, "--home", HOME, "--plugin-list-json", list, "--mcp-list", MCP]).installed;
     assert.ok(out.includes("playwright@claude-plugins-official"));
-    assert.ok(!out.includes("canva@claude-plugins-official"), "a local record for another project");
+    assert.ok(!out.includes(DESIGN_TOOL_ID), "a local record for another project");
   });
 
   test("a record with no project path neither throws nor binds to a project", () => {
@@ -819,7 +790,7 @@ describe("installed tools", () => {
   });
 
   test("an installed but disabled plugin does not count, nor does an absent one", () => {
-    assert.ok(!installed.includes("canva@claude-plugins-official"));
+    assert.ok(!installed.includes(DESIGN_TOOL_ID));
     assert.ok(!installed.includes("superdesign@claude-plugins-official"));
   });
 
@@ -849,7 +820,7 @@ describe("installed tools", () => {
 });
 
 describe("reachable", () => {
-  const { installed, reachable } = detect(["--project", join(FIX, "with-ds"), ...seams]);
+  const { installed, reachable } = withDs;
 
   test("covers exactly the installed ids", () => {
     assert.deepEqual(Object.keys(reachable).sort(), [...installed].sort());

@@ -37,7 +37,6 @@ STUB_BIN="$TMP/bin"
 mkdir -p "$STUB_BIN"
 cat >"$STUB_BIN/git" <<'STUB'
 #!/usr/bin/env bash
-# Ignore a leading `-C <dir>`.
 [[ "$1" == "-C" ]] && shift 2
 case "$*" in
   "worktree list --porcelain")
@@ -63,24 +62,20 @@ esac
 STUB
 chmod +x "$STUB_BIN/git"
 
-make_gh_stub() {
-  cat >"$STUB_BIN/gh" <<STUB
+cat >"$STUB_BIN/gh" <<'STUB'
 #!/usr/bin/env bash
-if [[ "\$1 \$2" == "api user" ]]; then
-  login="$1"
-  [[ -z "\$login" ]] && exit 1
-  # --jq '.login' or '.id'
-  case "\$*" in
-    *".login"*) echo "\$login" ;;
+if [[ "$1 $2" == "api user" ]]; then
+  login="${STUB_GH_LOGIN-octocat}"
+  [[ -z "$login" ]] && echo '{"message":"Bad credentials"}' && exit 1
+  case "$*" in
+    *".login"*) echo "$login" ;;
     *".id"*) echo "42" ;;
   esac
   exit 0
 fi
 exit 0
 STUB
-  chmod +x "$STUB_BIN/gh"
-}
-make_gh_stub "octocat"
+chmod +x "$STUB_BIN/gh"
 
 export PATH="$STUB_BIN:$PATH"
 
@@ -107,12 +102,10 @@ assert_contains "relative git-common-dir yields the absolute clone-path" "$out" 
 assert_not_contains "relative git-common-dir is not rendered as '.'" "$out" "clone-path: ."
 unset STUB_COMMON_DIR
 
-make_gh_stub ""
-out="$(run --plugin harness-ops 2>&1)"
+out="$(STUB_GH_LOGIN="" run --plugin harness-ops 2>&1)"
 rc=$?
 assert_eq "gh failure still exits 0 (degraded)" 0 "$rc"
-assert_contains "gh identity degrades to unavailable" "$out" "gh-identity: unavailable"
-make_gh_stub "octocat"
+assert_contains "gh identity degrades to unavailable" "$out" "gh-identity: unavailable (gh api user failed"
 
 out="$(run 2>&1)"
 assert_contains "no filter includes harness-ops" "$out" "harness-ops  0.15.4"

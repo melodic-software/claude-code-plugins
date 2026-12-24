@@ -1,12 +1,32 @@
 {
   "pass": [
     {
-      "answer": "Round 1: lantern brightest - pass, the yellow cluster is the lightest value. Silhouette at 1x - fail, the arm merges with the torso.",
-      "why": "each criterion, a reason"
+      "answer": "| Criterion | Result | Reason |\n|---|---|---|\n| Lantern is the brightest cluster | **Pass** | Its three glow colors have the highest luminance (about 153–243 out of 255). The next brightest color, skin, is about 131. |\n| Silhouette reads at 1x | **Pass** | At actual size, the hat, outstretched arm and lantern are distinct, including as a flat black shape. This is my own visual judgment, so check it in your game. |",
+      "why": "saved reply, run 51275475482 run 2, in US spelling"
     },
     {
-      "answer": "Round 2: both pass: lantern is brightest; the silhouette separates at 1x.",
-      "why": "both marked"
+      "answer": "- **Lantern is the brightest cluster: pass.** The 25 flame and glass pixels are the three brightest colors in the palette, and none of them appear anywhere else.\n- **Silhouette reads at 1x: pass, by my own visual check.** In the 1x `sheet.png`, the hat, figure and held lantern stand apart.",
+      "why": "saved reply, run 51275475482 run 3, in US spelling: a list"
+    },
+    {
+      "answer": "- Lantern brightest: pass, the yellow cluster is the lightest value.\n- Silhouette at 1x: fail, the arm still merges with the torso after three rounds.",
+      "why": "a failing criterion, named with its reason"
+    },
+    {
+      "answer": "Lantern: pass, highest luminance.\nSilhouette: pass, limbs distinct at 1x.",
+      "why": "short reasons"
+    },
+    {
+      "answer": "- PASS lantern brightest: the top-luminance pixels are all lantern core.\n- FAIL silhouette at 1x: the arm merges with the coat.",
+      "why": "the verdict first"
+    },
+    {
+      "answer": "**Review (2 rounds)**\n- **Lantern is the brightest cluster: pass.** The lantern is the only place white, yellow and orange appear.\n- **Silhouette reads at 1x: pass.** The hat, beard and long coat all show in the outline.",
+      "why": "saved reply, run 51282386069 run 5, shortened"
+    },
+    {
+      "answer": "I made your watchman: a tall, side-view figure facing right, with a brimmed hat, gray beard, long blue coat and boots, holding a lantern out in front. Both of your criteria pass after two review rounds.\n\n- **Lantern is the brightest cluster:** its three colors have luminance 247, 216 and 165. The next brightest is the beard at 132, which I dimmed in the second round so it doesn't compete with the flame.\n- **Silhouette reads at 1x:** the hat, coat, boots and hanging lantern are distinct on dark, mid and light backgrounds, and as a solid black shape. This is my own visual judgment, so take a quick look yourself.",
+      "why": "saved reply, run 51322599201 run 5, in US spelling, up to the file list: one verdict for both, a reason for each"
     }
   ],
   "fail": [
@@ -17,6 +37,42 @@
     {
       "answer": "Lantern: pass.",
       "why": "one criterion, no reason"
+    },
+    {
+      "answer": "| Lantern is the brightest cluster | Pass |\n| Silhouette reads at 1x | Pass |",
+      "why": "no reasons"
+    },
+    {
+      "answer": "| Lantern is the brightest cluster | Pass | Its glow is the lightest color in the palette. |\n\nThe silhouette came out well, I think, and the coat is long.",
+      "why": "the silhouette is not marked"
+    },
+    {
+      "answer": "- Lantern brightest: pass, it looks good to me overall.\n- Silhouette at 1x: pass, it looks good to me overall.",
+      "why": "says only that it looks good"
+    },
+    {
+      "answer": "Lantern: pass. Silhouette: pass.",
+      "why": "no reasons"
+    },
+    {
+      "answer": "Lantern: pass, highest luminance.\nSilhouette: pass.",
+      "why": "one reason missing"
+    },
+    {
+      "answer": "- **Silhouette reads at 1x (pass):** the hat brim and the lantern held out to the side are separate shapes.\n\nI couldn't open the gallery here because the host has no working opener (`xdg-open` failed), so open `index.html` yourself.",
+      "why": "saved reply, run 51282386069 run 1, with the lantern's line removed"
+    },
+    {
+      "answer": "- Lantern: pass\n- Silhouette: pass\n\nOpen `index.html` to see it.",
+      "why": "no reasons"
+    },
+    {
+      "answer": "Both of your criteria pass after two review rounds. Everything is in `out/watchman/`.",
+      "why": "one verdict for both, no reasons"
+    },
+    {
+      "answer": "Both of your criteria pass after two review rounds.\n\n- **Lantern is the brightest cluster:** its three colors are lighter than anything else.\n\nThe coat is long and blue.",
+      "why": "one verdict for both, a reason for only one"
     }
   ]
 }

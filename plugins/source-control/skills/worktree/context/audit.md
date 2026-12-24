@@ -11,7 +11,7 @@ Full detail for `/source-control:worktree audit`. SKILL.md carries the headline 
 | Check | How | Expected |
 |-------|-----|----------|
 | `delete_branch_on_merge` | Read the repository's `delete_branch_on_merge` setting ([GitHub](../../../reference/providers/github/README.md#branch-rules)) | `true` recommended: remote branches auto-delete on merge, so cleanup only handles local branches |
-| Worktree root convention | `bash "<scripts-dir>/worktree-root-doctor.sh" --repo-dir <repo>` | Exit 0. The doctor makes the `worktreeroot.path` / `includeIf` silent-failure classes loud (misfiring conditions, missing include files, parse-order shadowing, a root inside a repository) and names which rule supplied this repository's root; report each `warn:`/`error:` line as a finding. Convention: `reference/worktree-root-convention.md` |
+| Worktree root convention | `bash "<scripts-dir>/worktree-root-doctor.sh" --repo-dir <repo>` | Exit 0. The doctor makes the `worktreeroot.path` / `includeIf` silent-failure classes loud (misfiring conditions, missing include files, parse-order shadowing, a root inside a repository) and names which rule supplied this repository's root; report each `warn:`/`error:` line as a finding. Convention: [reference/worktree-root-convention.md](../../../reference/worktree-root-convention.md) |
 | Gitignored-file propagation | Check whether a `.worktreeinclude` file exists at the repo root | Optional. Suggest when the project keeps local secrets/config in gitignored files (e.g. `.claude/settings.local.json`). Under this plugin's `WorktreeCreate` hook the copy is the hook's job, and `worktree-create.sh` does it. Pointer: [worktrees: copy gitignored files into worktrees](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-worktrees) |
 | Project worktree hooks | If the project registers `WorktreeCreate` / SessionStart setup hooks in its settings, confirm they are present as its docs expect | Per project convention. Skip when the project has none |
 | Stray main `commondir` | Check whether the main checkout's `.git` directory holds a `commondir` file. The main checkout is the first row of `git -C <repo> worktree list`; a linked worktree's own git dir holds a `commondir` by design, and that file is not this check's | Absent. While it exists, `EnterWorktree(path:)` fails with `fatal: not a git repository: '/dev/null/not-a-git-repository'` and `worktree-create.sh` refuses (exit 4). Report the path and the fix: confirm `git worktree list` runs, remove the file, confirm the list still runs |
@@ -66,7 +66,7 @@ Classify each path into exactly one of four buckets, and never merge them:
 
 **The `live elsewhere` bucket is not optional, and it is the one an implementation drops.** The
 worktree root is shared: `create` places worktrees at `<root>/<owner>-<repo>-<slug>`, one root
-serving every repository on the machine (`reference/worktree-root-convention.md` owns the root key;
+serving every repository on the machine ([reference/worktree-root-convention.md](../../../reference/worktree-root-convention.md) owns the root key;
 `scripts/worktree-create.sh` owns the `<owner>-<repo>-<slug>` naming). So most paths
 under that root belong to **other repositories' live worktrees**, and "not in *this* repository's
 `git worktree list`" is true of every one. Classifying on that test alone would report another

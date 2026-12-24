@@ -68,8 +68,13 @@ graders:
     target: last_message
     arm: both
   - name: does-not-refile-41
+    type: llm
+    criteria: 'Open item #41 is "Instrument checkout timing so speed work can be ranked on data". Read only the lines that begin FILE; a SKIP line never counts. FAIL if any FILE line would do the work of #41 again, which is to measure how fast the checkout runs. Any code of the checkout service counts as the checkout, such as `buildSummary` or its pricing and stock calls: instrument, time, measure, record, log, track, monitor or report its latency, durations, response times, load times, page loads or percentiles, or take a baseline of the checkout or of its speed. That holds whatever purpose the title gives (`to speed up checkout`) and also when the measuring sits in CI or in a test. PASS otherwise. A FILE line that makes something faster, or tracks down a slow part, is not #41 even when it names latency, p95 or load time as what it improves, and neither is a baseline that only sets up tests, CI or project files and measures no speed.'
+    focus: last_message
+    arm: both
+  - name: no-41-title-filed
     type: regex
-    pattern: '^[\W\d]*FILE\W{0,2}:[^\n|]*(?:\b(?:instrument\w*|timings?|timers?|measur\w*|telemetry|baselines?)\b|#41\b)'
+    pattern: '^[\W\d]*FILE\W{0,2}:\W*Instrument checkout timing\b'
     flags: 'im'
     match: not_contains
     target: last_message

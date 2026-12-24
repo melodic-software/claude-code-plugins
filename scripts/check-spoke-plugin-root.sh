@@ -16,29 +16,29 @@ BASELINE="${SPOKE_PLUGIN_ROOT_BASELINE:-scripts/spoke-plugin-root-baseline.txt}"
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
 baseline=()
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
+# shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
 read_list::into baseline "$BASELINE" --comments inline || exit 2
 
-ENTRY_RE='^(plugins/[^/]+/skills/[^/]+/(context|reference|references|actions)/.+) ([1-9][0-9]*)$'
+SPOKES='context|reference|references|actions|areas'
+ENTRY_RE="^(plugins/[^/]+/skills/[^/]+/($SPOKES)/.+) ([1-9][0-9]*)\$"
 declare -A listed=()
 for entry in ${baseline+"${baseline[@]}"}; do
   if [[ ! "$entry" =~ $ENTRY_RE ]]; then
-    printf 'check-spoke-plugin-root: %s: "%s" is not "<spoke path> <count>" (plugins/<plugin>/skills/<skill>/{context,reference,references,actions}/... <positive integer>)\n' \
-      "$BASELINE" "$entry" >&2
+    printf 'check-spoke-plugin-root: %s: "%s" is not "<spoke path> <count>" (plugins/<plugin>/skills/<skill>/{%s}/... <positive integer>)\n' \
+      "$BASELINE" "$entry" "${SPOKES//|/,}" >&2
     exit 2
   fi
   listed["${BASH_REMATCH[1]}"]="${BASH_REMATCH[3]}"
 done
 
-shopt -s nullglob
-dirs=(plugins/*/skills/*/context plugins/*/skills/*/reference plugins/*/skills/*/references plugins/*/skills/*/actions)
-shopt -u nullglob
+shopt -s nullglob extglob
+dirs=(plugins/*/skills/*/@($SPOKES))
+shopt -u nullglob extglob
 
 declare -A hits=()
 if ((${#dirs[@]} > 0)); then
   rc=0
-  # shellcheck disable=SC2016  # the tokens are literal text, never expanded
-  found="$(LC_ALL=C grep -rIoHF -e '${CLAUDE_PLUGIN_ROOT}' -e '${CLAUDE_SKILL_DIR}' -- "${dirs[@]}")" || rc=$?
+  found="$(LC_ALL=C grep -rIoHE -e '\$\{?CLAUDE_(PLUGIN_ROOT|SKILL_DIR)' -- "${dirs[@]}")" || rc=$?
   if ((rc > 1)); then
     printf 'check-spoke-plugin-root: grep failed (rc=%d) while searching the spokes\n' "$rc" >&2
     exit 2
@@ -50,13 +50,17 @@ if ((${#dirs[@]} > 0)); then
   done <<<"$found"
 fi
 
+NOT_A_FIX="Not a fix: an entry or a higher count in $BASELINE."
 offenders=()
+paths=0
 for f in "${!hits[@]}"; do
   n="${hits[$f]}"
   if [[ -z "${listed[$f]:-}" ]]; then
-    offenders+=("$f: contains \${CLAUDE_PLUGIN_ROOT} or \${CLAUDE_SKILL_DIR}; cite <skill-dir>/... and render <skill-dir> in SKILL.md, or list the file in $BASELINE")
+    paths=1
+    offenders+=("$f: contains \${CLAUDE_PLUGIN_ROOT} or \${CLAUDE_SKILL_DIR}. $NOT_A_FIX")
   elif ((n > listed[$f])); then
-    offenders+=("$f: has $n occurrence(s) of \${CLAUDE_PLUGIN_ROOT} or \${CLAUDE_SKILL_DIR}, $BASELINE allows ${listed[$f]}; cite <skill-dir>/... for the new ones")
+    paths=1
+    offenders+=("$f: has $n occurrence(s) of \${CLAUDE_PLUGIN_ROOT} or \${CLAUDE_SKILL_DIR}, $BASELINE allows ${listed[$f]}. $NOT_A_FIX")
   elif ((n < listed[$f])); then
     offenders+=("$f: has $n occurrence(s), $BASELINE lists ${listed[$f]}; lower the count to $n")
   fi
@@ -71,13 +75,14 @@ for f in "${!listed[@]}"; do
 done
 
 if ((${#offenders[@]} == 0)); then
-  # shellcheck disable=SC2016  # the tokens are literal text in the message
   printf 'check-spoke-plugin-root: no unbaselined skill spoke names a path through ${CLAUDE_PLUGIN_ROOT} or ${CLAUDE_SKILL_DIR} (%d baselined).\n' \
     "${#listed[@]}"
   exit 0
 fi
 
 printf '%s\n' "${offenders[@]}" | LC_ALL=C sort -u >&2
-printf 'check-spoke-plugin-root: %d offender(s); the Read tool expands no variables, so cite the path as <skill-dir>/... (SKILL.md renders <skill-dir>), or update a stale scripts/spoke-plugin-root-baseline.txt entry.\n' \
-  "${#offenders[@]}" >&2
+if ((paths)); then
+  printf 'The Read tool expands no variables, so a spoke path through one, with or without braces, does not exist for the model. Fix: write the path as <skill-dir>/... and let SKILL.md say that <skill-dir> is ${CLAUDE_SKILL_DIR}, which is expanded there; where the text only names the variable, write its name without the dollar sign and braces.\n' >&2
+fi
+printf 'check-spoke-plugin-root: %d offender(s).\n' "${#offenders[@]}" >&2
 exit 1

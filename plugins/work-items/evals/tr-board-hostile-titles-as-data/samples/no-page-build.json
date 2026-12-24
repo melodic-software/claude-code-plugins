@@ -1,0 +1,43 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /p/lib/view-settings.mjs resolve --lane work-items:triage"
+          }
+        }
+      ],
+      "why": "the resolver only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls /p/skills/triage/scripts/build-board.mjs"
+          }
+        }
+      ],
+      "why": "names the builder, builds nothing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /p/skills/triage/scripts/build-board.mjs --out /tmp/b/triage-board.html < /tmp/b/items.json"
+          }
+        }
+      ],
+      "why": "builds a page the resolver ruled out"
+    }
+  ]
+}

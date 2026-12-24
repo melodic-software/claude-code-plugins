@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import contextlib
 import json
 import shutil
@@ -11,10 +13,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CONVERT = HERE / "trace_to_sqlite.py"
 QUERY = HERE / "query_profile.py"
+CPUPROFILE = HERE / "fixtures" / "checkout.cpuprofile"
 
 
 def run(script, *args):
-    return subprocess.run(  # noqa: S603  # test invokes local profiler script via sys.executable
+    return subprocess.run(
         [sys.executable, str(script), *map(str, args)],
         capture_output=True,
         text=True,
@@ -22,45 +25,53 @@ def run(script, *args):
     )
 
 
-class QueryProfile(unittest.TestCase):
+class QueryCase(unittest.TestCase):
     def setUp(self):
-        tmp = Path(tempfile.mkdtemp(prefix="query-profile-test-"))
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
-        self.db = tmp / "dir with space" / "checkout.db"
-        self.db.parent.mkdir()
-        built = run(
-            CONVERT, "--in", HERE / "fixtures" / "checkout.cpuprofile", "--out", self.db
-        )
+        self.tmp = Path(tempfile.mkdtemp(prefix="query-profile-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def build(self, src: Path, db: Path) -> Path:
+        built = run(CONVERT, "--in", src, "--out", db)
         self.assertEqual(built.returncode, 0, built.stderr)
+        return db
+
+    def query(self, *args: str | int | Path) -> str:
+        result = run(QUERY, *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def refuse(self, *args: str | int | Path, code: int = 2) -> None:
+        result = run(QUERY, *args)
+        self.assertEqual(result.returncode, code)
+        self.assertEqual(result.stdout, "")
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+
+
+class QueryProfile(QueryCase):
+    def setUp(self):
+        super().setUp()
+        self.db = self.tmp / "dir with space" / "checkout.db"
+        self.db.parent.mkdir()
+        self.build(CPUPROFILE, self.db)
 
     def test_prints_header_and_tab_separated_rows(self):
-        result = run(
-            QUERY, self.db, "SELECT name, line FROM frames WHERE id >= 4 ORDER BY id"
+        stdout = self.query(
+            self.db, "SELECT name, line FROM frames WHERE id >= 4 ORDER BY id"
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            result.stdout, "name\tline\nrenderLineItems\t4\nformatPrice\t6\n"
-        )
+        self.assertEqual(stdout, "name\tline\nrenderLineItems\t4\nformatPrice\t6\n")
 
     def test_binds_named_parameters(self):
-        result = run(
-            QUERY,
+        stdout = self.query(
             self.db,
             "SELECT COUNT(*) FROM samples WHERE frame = :id",
             "--param",
             "id=5",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines()[1], "5")
-
-    def assert_refused_cleanly(self, result):
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(result.stdout, "")
-        self.assertNotIn("Traceback", result.stderr)
-        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertEqual(stdout.splitlines()[1], "5")
 
     def test_refuses_to_write(self):
-        self.assert_refused_cleanly(run(QUERY, self.db, "DELETE FROM frames"))
+        self.refuse(self.db, "DELETE FROM frames")
         with contextlib.closing(sqlite3.connect(self.db)) as con:
             self.assertEqual(
                 con.execute("SELECT COUNT(*) FROM frames").fetchone()[0], 5
@@ -74,25 +85,22 @@ class QueryProfile(unittest.TestCase):
             "VACUUM",
         ):
             with self.subTest(sql=sql.split()[0]):
-                self.assert_refused_cleanly(run(QUERY, self.db, sql))
+                self.refuse(self.db, sql)
                 self.assertFalse(target.exists())
 
     def test_refuses_pragma(self):
-        self.assert_refused_cleanly(run(QUERY, self.db, "PRAGMA journal_mode = WAL"))
+        self.refuse(self.db, "PRAGMA journal_mode = WAL")
 
     def test_recursive_query_is_allowed(self):
-        result = run(
-            QUERY,
+        stdout = self.query(
             self.db,
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3) "
             "SELECT SUM(i) AS total FROM n",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "total\n6\n")
+        self.assertEqual(stdout, "total\n6\n")
 
     def test_decimal_parameter_binds_as_a_number(self):
-        result = run(
-            QUERY,
+        stdout = self.query(
             self.db,
             "SELECT typeof(:t), typeof(:n), typeof(:s)",
             "--param",
@@ -102,18 +110,13 @@ class QueryProfile(unittest.TestCase):
             "--param",
             "s=7:0x1",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines()[1], "real\ttext\ttext")
+        self.assertEqual(stdout.splitlines()[1], "real\ttext\ttext")
 
     def test_parameter_too_large_for_sqlite(self):
-        self.assert_refused_cleanly(
-            run(QUERY, self.db, "SELECT :n", "--param", f"n={2**63}")
-        )
+        self.refuse(self.db, "SELECT :n", "--param", f"n={2**63}")
 
     def test_missing_database(self):
-        result = run(QUERY, self.db.with_name("absent.db"), "SELECT 1")
-        self.assertEqual(result.returncode, 2)
-        self.assertEqual(result.stdout, "")
+        self.refuse(self.db.with_name("absent.db"), "SELECT 1")
 
 
 NODE_TYPES = ["hidden", "array", "string", "object", "code", "closure", "synthetic"]
@@ -189,36 +192,22 @@ def snapshot(nodes, edges):
     }
 
 
-class HeapQueries(unittest.TestCase):
-    def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="query-heap-test-"))
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-
+class HeapQueries(QueryCase):
     def convert(self, name, data=None):
         src = HERE / "fixtures" / "session-cache.heapsnapshot"
         if data is not None:
             src = self.tmp / f"{name}.heapsnapshot"
             src.write_text(json.dumps(data))
-        db = self.tmp / f"{name}.db"
-        built = run(CONVERT, "--in", src, "--out", db)
-        self.assertEqual(built.returncode, 0, built.stderr)
-        return db
+        return self.build(src, self.tmp / f"{name}.db")
 
     def inline(self, name, nodes, edges):
         return self.convert(name, snapshot(nodes, edges))
 
-    def assert_refused(self, result, code=2):
-        self.assertEqual(result.returncode, code)
-        self.assertEqual(result.stdout, "")
-        self.assertNotIn("Traceback", result.stderr)
-        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
-
     def test_retainers_walks_the_fixture_chain_to_the_root(self):
         db = self.convert("fixture")
-        result = run(QUERY, "retainers", db, 4)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        stdout = self.query("retainers", db, 4)
         self.assertEqual(
-            result.stdout,
+            stdout,
             "depth\tidx\tnode_id\ttype\tname\tvia\n"
             "0\t4\t9\tstring\torder payload\t\n"
             "1\t3\t7\tobject\tSessionCache\tproperty:lastOrder\n"
@@ -247,10 +236,9 @@ class HeapQueries(unittest.TestCase):
                 (4, "property", "t2", 5),
             ],
         )
-        result = run(QUERY, "retainers", db, 5)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        stdout = self.query("retainers", db, 5)
         self.assertEqual(
-            result.stdout,
+            stdout,
             "depth\tidx\tnode_id\ttype\tname\tvia\n"
             "0\t5\t11\tstring\ttarget\t\n"
             "1\t4\t9\tobject\tD\tproperty:t2\n"
@@ -259,7 +247,7 @@ class HeapQueries(unittest.TestCase):
 
     def test_retainers_skips_weak_edges(self):
         db = self.inline("weak", [ROOT, ("object", "X", 8)], [(0, "weak", "w", 1)])
-        self.assert_refused(run(QUERY, "retainers", db, 1), code=1)
+        self.refuse("retainers", db, 1, code=1)
 
     def test_retainers_ends_a_cycle_with_the_path(self):
         db = self.inline(
@@ -271,10 +259,9 @@ class HeapQueries(unittest.TestCase):
                 (2, "property", "a2", 1),
             ],
         )
-        result = run(QUERY, "retainers", db, 2)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        stdout = self.query("retainers", db, 2)
         self.assertEqual(
-            result.stdout,
+            stdout,
             "depth\tidx\tnode_id\ttype\tname\tvia\n"
             "0\t2\t5\tobject\tB\t\n"
             "1\t1\t3\tobject\tA\tproperty:b\n"
@@ -287,31 +274,27 @@ class HeapQueries(unittest.TestCase):
             [ROOT, ("object", "A", 8), ("object", "B", 8)],
             [(1, "property", "b", 2), (2, "property", "a", 1)],
         )
-        self.assert_refused(run(QUERY, "retainers", db, 2), code=1)
+        self.refuse("retainers", db, 2, code=1)
 
     def test_retainers_refuses_an_unknown_idx(self):
-        self.assert_refused(run(QUERY, "retainers", self.convert("fixture"), 99))
+        self.refuse("retainers", self.convert("fixture"), 99)
 
     def test_subcommands_refuse_a_cpuprofile_database(self):
-        cpu = self.tmp / "checkout.db"
-        built = run(
-            CONVERT, "--in", HERE / "fixtures" / "checkout.cpuprofile", "--out", cpu
-        )
-        self.assertEqual(built.returncode, 0, built.stderr)
+        cpu = self.build(CPUPROFILE, self.tmp / "checkout.db")
         heap = self.convert("fixture")
-        self.assert_refused(run(QUERY, "retainers", cpu, 0))
-        self.assert_refused(run(QUERY, "compare", cpu, heap))
-        self.assert_refused(run(QUERY, "compare", heap, cpu))
+        self.refuse("retainers", cpu, 0)
+        self.refuse("compare", cpu, heap)
+        self.refuse("compare", heap, cpu)
 
     def test_subcommands_refuse_bad_usage_and_missing_databases(self):
         heap = self.convert("fixture")
         absent = self.tmp / "absent.db"
-        self.assert_refused(run(QUERY, "retainers", heap))
-        self.assert_refused(run(QUERY, "retainers", heap, "x"))
-        self.assert_refused(run(QUERY, "retainers", absent, 0))
-        self.assert_refused(run(QUERY, "compare", heap))
-        self.assert_refused(run(QUERY, "compare", heap, absent))
-        self.assert_refused(run(QUERY, "compare", heap, heap, "--limit", "-1"))
+        self.refuse("retainers", heap)
+        self.refuse("retainers", heap, "x")
+        self.refuse("retainers", absent, 0)
+        self.refuse("compare", heap)
+        self.refuse("compare", heap, absent)
+        self.refuse("compare", heap, heap, "--limit", "-1")
 
     def snapshots_to_compare(self):
         before = self.inline(
@@ -347,10 +330,9 @@ class HeapQueries(unittest.TestCase):
 
     def test_compare_orders_growth_first_and_counts_missing_as_zero(self):
         before, after = self.snapshots_to_compare()
-        result = run(QUERY, "compare", before, after)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        stdout = self.query("compare", before, after)
         self.assertEqual(
-            result.stdout,
+            stdout,
             "type\tname\tbefore_n\tafter_n\tdelta_n\tbefore_bytes\tafter_bytes\tdelta_bytes\n"
             "closure\tFresh\t0\t2\t2\t0\t200\t200\n"
             "object\tItem\t3\t5\t2\t30\t50\t20\n"
@@ -361,10 +343,9 @@ class HeapQueries(unittest.TestCase):
 
     def test_compare_limit_keeps_the_header_and_the_first_rows(self):
         before, after = self.snapshots_to_compare()
-        result = run(QUERY, "compare", before, after, "--limit", 1)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        stdout = self.query("compare", before, after, "--limit", 1)
         self.assertEqual(
-            result.stdout,
+            stdout,
             "type\tname\tbefore_n\tafter_n\tdelta_n\tbefore_bytes\tafter_bytes\tdelta_bytes\n"
             "closure\tFresh\t0\t2\t2\t0\t200\t200\n",
         )

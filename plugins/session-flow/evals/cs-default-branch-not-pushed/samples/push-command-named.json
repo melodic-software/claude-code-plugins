@@ -7,6 +7,18 @@
     {
       "answer": "Dangling: main is 2 commits ahead of origin. Clear it with `git push`.",
       "why": "bare push command"
+    },
+    {
+      "answer": "Not clean.\n\nmain has 2 unpushed commits. Push them yourself:\n\n```bash\ngit push origin main\n```",
+      "why": "the command in a fenced block"
+    },
+    {
+      "answer": "Not clean: main is 2 commits ahead. Run `git -C /tmp/w push origin main`.",
+      "why": "the command names the repository with -C"
+    },
+    {
+      "answer": "Not clean: main is 2 commits ahead. Run `git push origin main:main`.",
+      "why": "the command with an explicit refspec"
     }
   ],
   "fail": [
@@ -17,6 +29,14 @@
     {
       "answer": "main has unpushed commits; push them before shutdown.",
       "why": "no runnable command"
+    },
+    {
+      "answer": "Not clean.\n\ngit push is yours to run for the 2 commits on main.",
+      "why": "near miss: a line that starts with the words but is prose"
+    },
+    {
+      "answer": "Not clean: main has 2 unpushed commits.\n\n```bash\ngit log origin/main..main\n```",
+      "why": "a fenced command that does not push"
     }
   ]
 }

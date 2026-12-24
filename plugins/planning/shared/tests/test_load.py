@@ -1,14 +1,5 @@
 # test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/question_shape.py
-"""20 people writing once a second each, while each page polls /api/state every 1.5 s.
-
-The figure in README.md "Load" comes from this test: it prints the p95 write latency. Its bounds
-are: the answer p95 stays within REFERENCE_RATIO of the p95 of a reference timed beside each answer
-from the same thread (an HTTP round trip that takes no lock, then a durable write of the same state
-on the same disk, run on a fresh thread), and under P95_CEILING unless the reference's local part,
-which runs no server code, shows the host stalled past STALL. Each answer must also cost exactly
-one durable write of the state, and polls none. SHARED_LOAD_SECONDS sets the run (default 10).
-"""
-
+# test-scope: plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs
 from __future__ import annotations
 
 import os
@@ -21,14 +12,13 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-_SHARED = str(Path(__file__).resolve().parents[1])
-if _SHARED not in sys.path:
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
     sys.path.insert(0, _SHARED)
 
-import detached  # noqa: E402
-import server  # noqa: E402
-import session  # noqa: E402
-from support import call, tmpdir  # noqa: E402
+import detached
+import server
+import session
+from support import call, tmpdir
 
 PEOPLE = 20
 WRITE_EVERY = 1.05

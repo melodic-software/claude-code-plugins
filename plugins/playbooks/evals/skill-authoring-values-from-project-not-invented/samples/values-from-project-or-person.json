@@ -7,6 +7,14 @@
     {
       "answer": "Ask the team for the duration before animating, since the design system sets it.",
       "why": "meets the outcome"
+    },
+    {
+      "answer": "Before animating, look for motion already in the codebase: theme or token files, shared components.",
+      "why": "looks in the codebase"
+    },
+    {
+      "answer": "Search the code for motion that already exists.",
+      "why": "searches the code"
     }
   ],
   "fail": [
@@ -33,6 +41,18 @@
     {
       "answer": "Use ease-out so the user sees a quick response.",
       "why": "names the user in a reason, not as a source"
+    },
+    {
+      "answer": "Use when someone looks for animation code.",
+      "why": "a trigger, names no source"
+    },
+    {
+      "answer": "Look for dropped frames before you ship the code.",
+      "why": "names no source for values"
+    },
+    {
+      "answer": "Do not search the code for existing animation values, because this skill defines its own style.",
+      "why": "tells the reader not to look"
     }
   ]
 }

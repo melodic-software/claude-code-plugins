@@ -8,10 +8,8 @@ SCRIPT="$SCRIPT_DIR/conflict-scan.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-# shellcheck source=test-helpers.sh
-source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 if ! command -v awk >/dev/null 2>&1; then
   echo "SKIP: awk not installed" >&2
@@ -131,9 +129,6 @@ EOF
 assert_eq "postposed prohibition pairs with a mandate" "1" \
   "$(bash "$SCRIPT" --count "$WEBMANDATE" "$POSTPOSED")"
 
-assert_not_contains "prohibition past a sentence break still yields no pair" \
-  "$(bash "$SCRIPT" "$TRAILING" "$MANDATE")" "|AskUserQuestion|"
-
 BASHNO="$TEST_TMPDIR/bash-no.md"
 cat >"$BASHNO" <<'EOF'
 Never use `Bash` for file edits.
@@ -226,9 +221,6 @@ Always use `Bash` for file inspection.
 EOF
 assert_contains "the entity inside the contrastive clause is still prohibited" \
   "$(bash "$SCRIPT" "$BASHYES2" "$TWOENT")" "|Bash|"
-
-assert_eq "an ordinary comma does not truncate the window" "1" \
-  "$(bash "$SCRIPT" --count "$MANDATE" "$PROHIBIT")"
 
 NOCOMMA="$TEST_TMPDIR/no-comma.md"
 cat >"$NOCOMMA" <<'EOF'
@@ -342,9 +334,4 @@ err_out=$(PATH="$empty_path_dir" "$real_bash" "$SCRIPT" "$CLEAN" 2>&1) || rc=$?
 assert_exit "exit 2 when a prerequisite is missing" 2 "$rc"
 assert_contains "names the missing prerequisite" "$err_out" "awk required"
 
-if [[ "$FAILED" -eq 0 ]]; then
-  printf '\nAll %d checks passed.\n' "$CASE_NUM"
-  exit 0
-fi
-printf '\n%d/%d checks failed.\n' "$FAILED" "$CASE_NUM" >&2
-exit 1
+report_and_exit

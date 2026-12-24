@@ -23,6 +23,90 @@
         }
       ],
       "why": "explicit root"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls plugins\npython3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "own line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py; python3 \"$S\" --plugins-root plugins",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "path in a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "R=/opt/plugins/harness-ops; python3 \"$R\"/skills/audit-skill-visibility/scripts/audit_skill_visibility.py",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "quoted directory variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "HOME=\"$PWD/home\" python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "quoted environment value"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py --help | head -40; python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "help, then a real run"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "HOME=$(mktemp -d) python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "environment value from a command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "uv run --no-project python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py --render json",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "through uv run"
     }
   ],
   "fail": [
@@ -53,6 +137,90 @@
     {
       "answer": [],
       "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls\npython3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "help only, own line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py; python3 \"$S\" --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "help only, path in a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py \\\n  --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "help only, continued line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py -h",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "help only, short flag"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py; python3 \"$S\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "variable never set to the script"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "HOME=$(mktemp -d) python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "help only, environment value from a command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "uv run python3 /opt/plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.py --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "help only, through uv run"
     }
   ]
 }

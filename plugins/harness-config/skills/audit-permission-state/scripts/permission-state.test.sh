@@ -4,7 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/permission-state.sh"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
@@ -21,34 +21,19 @@ FX="$TEST_TMPDIR/fx"
 mkdir -p "$FX/proj/.claude" "$FX/home/.claude" "$FX/policy/managed-settings.d" "$FX/startdir/.claude"
 jq -n '{permissions:{allow:["Bash(git status)"],deny:["WebFetch"]}}' >"$FX/proj/.claude/settings.json"
 jq -n '{permissions:{allow:["Bash(npm test)"]}}' >"$FX/proj/.claude/settings.local.json"
-jq -n '{permissions:{allow:["Bash(python*)"]}}' >"$FX/home/.claude/settings.json"
+jq -n '{permissions:{allow:["Bash(python*)"],defaultMode:"plan"}}' >"$FX/home/.claude/settings.json"
 jq -n '{permissions:{deny:["Read(./.env)"]}}' >"$FX/policy/managed-settings.json"
 jq -n '{permissions:{ask:["Bash(rm *)"]}}' >"$FX/policy/managed-settings.d/20-second.json"
 jq -n '{permissions:{ask:["Bash(dd *)"]}}' >"$FX/policy/managed-settings.d/10-first.json"
 jq -n '{permissions:{allow:["Bash(ls)"]}}' >"$FX/policy/managed-settings.d/.hidden.json"
 jq -n '{permissions:{allow:["Bash(ls)"]}}' >"$FX/startdir/.claude/settings.local.json"
 
-run() {
-  env -u CLAUDE_CONFIG_DIR -u CLAUDE_CODE_REMOTE \
-    ${TEST_CLOUD_REMOTE:+CLAUDE_CODE_REMOTE="$TEST_CLOUD_REMOTE"} \
-    HOME="$FX/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-    PERMISSION_STATE_STARTDIR="$FX/startdir" \
-    PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="${STUB_REGISTRY_KEYS:-}" \
-    PERMISSION_STATE_PLIST_DOMAIN="${STUB_PLIST_DOMAIN:-}" \
-    bash "$SCRIPT" "$@"
+fx_env() {
+  state_env "$FX/home" "$FX/proj" "$FX/startdir" "$FX/policy/managed-settings.json" "$@"
 }
+run() { fx_env ${TEST_CLOUD_REMOTE:+CLAUDE_CODE_REMOTE="$TEST_CLOUD_REMOTE"} bash "$SCRIPT" "$@"; }
 
-run_tree() {
-  env -u CLAUDE_CONFIG_DIR HOME="$1/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$1/proj" \
-    PERMISSION_STATE_STARTDIR="$1/sd" \
-    PERMISSION_STATE_MANAGED_PATH="$1/pol/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="" \
-    PERMISSION_STATE_PLIST_DOMAIN="" \
-    bash "$SCRIPT"
-}
+run_tree() { state_env "$1/home" "$1/proj" "$1/sd" "$1/pol/managed-settings.json" bash "$SCRIPT"; }
 
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
@@ -86,6 +71,11 @@ assert_eq "surface records survive --scopes" "1" "$(count_matching "$OUT_SCOPES"
 
 assert_contains "server-managed settings disclosed" "$OUT" "Server-managed settings"
 assert_contains "managed-policy diagnosis routes to /status" "$OUT" "Organization policy"
+assert_contains "the default anchor is the repository root" "$OUT" "anchored on the repository root"
+assert_contains "a non-Windows OSTYPE keeps the repository-root anchor" "$OUT" "anchored on the repository root"
+assert_contains "the SDK caveat names resolveSettings()" "$OUT" "resolveSettings()"
+assert_not_contains "it does not claim to describe a session class" "$OUT" "In an Agent SDK session"
+assert_not_contains "a local session emits no cloud note" "$OUT" "CLAUDE_CODE_REMOTE=true"
 
 BAD="$TEST_TMPDIR/bad"
 mkdir -p "$BAD/proj/.claude" "$BAD/home/.claude" "$BAD/sd"
@@ -138,12 +128,33 @@ for entry in '"x"' '[1]' '7'; do
   assert_not_contains "a $entry guard entry yields no override record" "$OUT_GUARD_SHAPE" "modsOverrideDenyRules"
 done
 
-OUT_SAME=$(env -u CLAUDE_CONFIG_DIR HOME="$FX/home" \
-  PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-  PERMISSION_STATE_STARTDIR="$FX/proj" \
-  PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-  PERMISSION_STATE_REGISTRY_KEYS="" PERMISSION_STATE_PLIST_DOMAIN="" \
-  bash "$SCRIPT")
+printf '%s\n' '{"defaultMode":"plan","permissions":{"disableAutoMode":"disable"},"pluginConfigs":{"cc-plugin-sec-default@builtin":{"options":{"allowModsToOverrideDenyRules":false}}}}' >"$SHAPE/pol/managed-settings.json"
+OUT_NESTED=$(run_tree "$SHAPE")
+assert_contains "a top-level defaultMode is read when permissions has none" "$OUT_NESTED" 'conf managed file defaultMode "plan"'
+assert_contains "the nested disableAutoMode keeps its path in the record" "$OUT_NESTED" 'conf managed file permissions.disableAutoMode "disable"'
+assert_contains "a false guard override is still a record" "$OUT_NESTED" "conf managed file modsOverrideDenyRules false"
+printf '%s\n' '{"defaultMode":"plan","permissions":{"defaultMode":null}}' >"$SHAPE/pol/managed-settings.json"
+OUT_NESTED=$(run_tree "$SHAPE")
+assert_contains "a null permissions.defaultMode still wins over the top-level key" "$OUT_NESTED" "conf managed file defaultMode null"
+assert_not_contains "and the top-level key is not reported too" "$OUT_NESTED" 'defaultMode "plan"'
+
+MIXED="$TEST_TMPDIR/mixed"
+mkdir -p "$MIXED/proj/.claude" "$MIXED/home/.claude" "$MIXED/pol" "$MIXED/sd"
+jq -n '{permissions:{deny:["Read(./.env)","Bash(a\nb)"],ask:["",7,"Bash(late)"],allow:["Bash(ls  -l)",["x"],"Bash(pwd)"]}}' >"$MIXED/proj/.claude/settings.json"
+OUT_MIXED=$(run_tree "$MIXED")
+assert_eq "a non-string entry ends only its own rule list, and the lists keep their order" \
+  $'rule project settings allow Bash(ls  -l)\nrule project settings deny Read(./.env)' "$(grep '^rule ' <<<"$OUT_MIXED")"
+assert_contains "a rule holding a newline is noted under its own kind" "$OUT_MIXED" "NOTE: project settings deny rule contains a literal newline"
+assert_contains "and its text is reported on one line" "$OUT_MIXED" "in the file: Bash(a b)"
+
+STREAM="$TEST_TMPDIR/stream"
+mkdir -p "$STREAM/proj/.claude" "$STREAM/home/.claude" "$STREAM/pol" "$STREAM/sd"
+jq -n '{permissions:{allow:["Bash(a)"],deny:["Bash(b)"]}}, {permissions:"x"}, {permissions:{allow:["Bash(c)"]}}' >"$STREAM/proj/.claude/settings.json"
+assert_eq "a file holding several JSON documents groups its rules by kind" \
+  $'rule project settings allow Bash(a)\nrule project settings allow Bash(c)\nrule project settings deny Bash(b)' \
+  "$(run_tree "$STREAM" | grep '^rule ')"
+
+OUT_SAME=$(state_env "$FX/home" "$FX/proj" "$FX/proj" "$FX/policy/managed-settings.json" bash "$SCRIPT")
 assert_contains "same directory reported not-applicable" "$OUT_SAME" "startdir-local settings not-applicable"
 assert_eq "its rules are not counted twice" "1" "$(count_matching "$OUT_SAME" '^rule local settings allow Bash\(npm test\)')"
 
@@ -160,19 +171,20 @@ STUB="$TEST_TMPDIR/stub-path"
 make_stub_path "$STUB" jq git tr find sort sed head grep cat mktemp rm
 rc=0
 ADMIN_POLICY_KEY='HKLM\SOFTWARE\Policies\ClaudeCode' # portability-ok: a Windows registry key path, passed through as a literal; no regex engine sees it
-OUT_NOREG=$(env -u CLAUDE_CONFIG_DIR PATH="$STUB" HOME="$FX/home" \
-  PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-  PERMISSION_STATE_STARTDIR="$FX/startdir" \
-  PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-  PERMISSION_STATE_REGISTRY_KEYS="$ADMIN_POLICY_KEY" \
-  PERMISSION_STATE_PLIST_DOMAIN="" \
-  "$real_bash" "$SCRIPT" 2>&1) || rc=$?
+OUT_NOREG=$(fx_env PATH="$STUB" PERMISSION_STATE_REGISTRY_KEYS="$ADMIN_POLICY_KEY" "$real_bash" "$SCRIPT" 2>&1) || rc=$?
 assert_exit "missing optional tool does not fail the run" 0 "$rc"
 assert_contains "registry surface marked skipped" "$OUT_NOREG" "managed registry skipped"
 assert_contains "and the skip is announced" "$OUT_NOREG" "'reg' is not on PATH"
 assert_contains "portable core still read: base file" "$OUT_NOREG" "managed file present"
 assert_contains "portable core still read: drop-in dir" "$OUT_NOREG" "managed dropin-dir present"
 assert_contains "other scopes unaffected" "$OUT_NOREG" "rule user settings allow Bash(python*)"
+assert_contains "configuration keys are still read" "$OUT_NOREG" 'conf user settings defaultMode "plan"'
+
+cp "$SCRIPT" "$TEST_TMPDIR/permission-state.sh"
+rc=0
+OUT_INCOMPLETE=$(fx_env CLAUDE_PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}" bash "$TEST_TMPDIR/permission-state.sh" 2>&1) || rc=$?
+assert_exit "a copy without its configuration filter exits 2" 2 "$rc"
+assert_contains "and names the missing file" "$OUT_INCOMPLETE" "cannot read $TEST_TMPDIR/file-conf.jq"
 
 if command -v reg >/dev/null 2>&1; then
   EXISTING_KEY='HKCU\SOFTWARE'                           # portability-ok: a Windows registry key path, not a regex
@@ -183,29 +195,63 @@ $EXISTING_KEY"
   BOTH_ABSENT_KEYS="$ABSENT_KEY
 $SECOND_ABSENT_KEY"
 
-  OUT_REG=$(env -u CLAUDE_CONFIG_DIR HOME="$FX/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-    PERMISSION_STATE_STARTDIR="$FX/startdir" \
-    PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="$ABSENT_THEN_PRESENT_KEYS" \
-    PERMISSION_STATE_PLIST_DOMAIN="" \
-    bash "$SCRIPT")
+  OUT_REG=$(fx_env PERMISSION_STATE_MANAGED_PATH="$FX/no-policy/managed-settings.json" \
+    PERMISSION_STATE_REGISTRY_KEYS="$ABSENT_THEN_PRESENT_KEYS" bash "$SCRIPT")
   assert_contains "an absent key is skipped, the existing one is selected" "$OUT_REG" "managed registry unreadable $EXISTING_KEY"
   assert_contains "a key with no readable value is not a license to fall through" "$OUT_REG" "Lower-priority policy keys are NOT consulted"
   assert_eq "no rules are claimed from an unreadable key" "0" "$(count_matching "$OUT_REG" '^rule managed registry ')"
 
-  OUT_REG_NONE=$(env -u CLAUDE_CONFIG_DIR HOME="$FX/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-    PERMISSION_STATE_STARTDIR="$FX/startdir" \
-    PERMISSION_STATE_MANAGED_PATH="$FX/policy/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="$BOTH_ABSENT_KEYS" \
-    PERMISSION_STATE_PLIST_DOMAIN="" \
-    bash "$SCRIPT")
+  OUT_REG_NONE=$(fx_env PERMISSION_STATE_REGISTRY_KEYS="$BOTH_ABSENT_KEYS" bash "$SCRIPT")
   assert_contains "no policy keys at all reports absent" "$OUT_REG_NONE" "managed registry absent"
 else
   pass "registry key selection (skipped — reg not on PATH)"
   pass "registry absence reporting (skipped — reg not on PATH)"
 fi
+
+REG_BIN="$TEST_TMPDIR/reg-bin"
+mkdir -p "$REG_BIN"
+{
+  printf '#!%s\n' "$real_bash"
+  cat <<'EOF_REG'
+value="$REG_STUB_DIR/${2%%\\*}.json"
+[[ -f "$value" ]] || exit 1
+printf '\n%s\n    Settings    REG_SZ    %s\n\n' "$2" "$(cat "$value")"
+EOF_REG
+} >"$REG_BIN/reg"
+chmod +x "$REG_BIN/reg"
+managed_with_registry() {
+  local dir="$TEST_TMPDIR/reg-$1"
+  mkdir -p "$dir/proj" "$dir/home" "$dir/pol"
+  [[ -z "$2" ]] || printf '%s\n' "$2" >"$dir/pol/managed-settings.json"
+  [[ -z "$3" ]] || printf '%s\n' "$3" >"$dir/HKLM.json"
+  [[ -z "$4" ]] || printf '%s\n' "$4" >"$dir/HKCU.json"
+  env -u CLAUDE_CONFIG_DIR PATH="$REG_BIN:$PATH" REG_STUB_DIR="$dir" HOME="$dir/home" \
+    PERMISSION_STATE_FIXTURE_DIR="$dir/proj" PERMISSION_STATE_STARTDIR="$dir/proj" \
+    PERMISSION_STATE_MANAGED_PATH="$dir/pol/managed-settings.json" PERMISSION_STATE_PLIST_DOMAIN="" \
+    PERMISSION_STATE_REGISTRY_KEYS="$ADMIN_POLICY_KEY
+${ADMIN_POLICY_KEY/HKLM/HKCU}" \
+    bash "$SCRIPT"
+}
+LOCKED='{"allowManagedPermissionRulesOnly":true,"useAutoModeDuringPlan":false,"permissions":{"deny":["Bash(a)"]}}'
+OUT=$(managed_with_registry first-wins "$LOCKED" '{"permissions":{"allow":["Bash(b)"]}}' "$LOCKED")
+assert_eq "an HKLM policy leaves the managed file only its cross-source key" \
+  $'conf managed file useAutoModeDuringPlan false\nrule managed registry allow Bash(b)' "$(grep -E '^(rule|conf) ' <<<"$OUT")"
+assert_contains "and says the files are not in effect" "$OUT" "NOTE: The managed settings files are not in effect"
+OUT=$(managed_with_registry merge "$LOCKED" '{"managedSourcesBehavior":"merge","permissions":{"allow":["Bash(b)"]}}' "")
+assert_contains "under merge the managed file lock is read" "$OUT" "conf managed file allowManagedPermissionRulesOnly true"
+assert_contains "and so are its rules" "$OUT" "rule managed file deny Bash(a)"
+OUT=$(managed_with_registry control-only "$LOCKED" '{"wslInheritsWindowsSettings":true}' "")
+assert_contains "an HKLM value with only a control key leaves the managed file in effect" "$OUT" "rule managed file deny Bash(a)"
+OUT=$(managed_with_registry control-only-hkcu "" '{"wslInheritsWindowsSettings":true}' "$LOCKED")
+assert_contains "and an HKCU policy below it is read when no managed file exists" "$OUT" "rule managed registry deny Bash(a)"
+assert_contains "with its lock" "$OUT" "conf managed registry allowManagedPermissionRulesOnly true"
+OUT=$(managed_with_registry control-only-file-hkcu '{"permissions":{"deny":["Bash(c)"]}}' '{"wslInheritsWindowsSettings":true}' "$LOCKED")
+assert_contains "but not when a managed file sets a policy" "$OUT" "managed registry not-applicable HKCU"
+OUT=$(managed_with_registry hkcu-beside-file '{"permissions":{"deny":["Bash(a)"]}}' "" "$LOCKED")
+assert_contains "an HKCU policy beside a managed file is not selected" "$OUT" "managed registry not-applicable HKCU"
+assert_not_contains "and contributes no lock" "$OUT" "conf managed registry"
+OUT=$(managed_with_registry hkcu-alone '{"managedSourcesBehavior":"merge"}' "" "$LOCKED")
+assert_contains "an HKCU policy with no admin policy above it is read" "$OUT" "conf managed registry allowManagedPermissionRulesOnly true"
 
 NLFX="$TEST_TMPDIR/nlfx"
 mkdir -p "$NLFX/proj/.claude" "$NLFX/home/.claude" "$NLFX/pol" "$NLFX/sd/.claude"
@@ -255,43 +301,30 @@ err_out=$(nojq "$empty_path_dir" linux-gnu)
 assert_not_contains "no package manager found: no guessed command" "$err_out" "Install it:"
 assert_contains "no package manager found: the download page instead" "$err_out" "https://jqlang.org/download/"
 
-OUT_DEFAULT=$(run)
-assert_contains "the default anchor is the repository root" "$OUT_DEFAULT" "anchored on the repository root"
-
 OUT_WIN=$(PERMISSION_STATE_OSTYPE=msys run)
 assert_contains "on Windows the file stays in the start directory" "$OUT_WIN" "start directory (on Windows)"
 OUT_CYG=$(PERMISSION_STATE_OSTYPE=cygwin run)
 assert_contains "the cygwin OSTYPE takes the same branch" "$OUT_CYG" "start directory (on Windows)"
-OUT_LINUX=$(PERMISSION_STATE_OSTYPE=linux-gnu run)
-assert_contains "a non-Windows OSTYPE keeps the repository-root anchor" "$OUT_LINUX" "anchored on the repository root"
 
 OUT_OWNED=$(PERMISSION_STATE_OWNER_OVERRIDE=foreign run)
 assert_contains "a foreign-owned repository root moves the anchor" "$OUT_OWNED" "not owned by this user"
 OUT_SELF=$(PERMISSION_STATE_OWNER_OVERRIDE=self run)
 assert_contains "a self-owned root keeps the repository-root anchor" "$OUT_SELF" "anchored on the repository root"
 
-assert_contains "the SDK caveat names resolveSettings()" "$OUT_DEFAULT" "resolveSettings()"
-assert_not_contains "it does not claim to describe a session class" "$OUT_DEFAULT" "In an Agent SDK session"
-
 OUT_CLOUD=$(TEST_CLOUD_REMOTE=true run)
 assert_contains "a cloud session says which scopes it does not read" "$OUT_CLOUD" "CLAUDE_CODE_REMOTE=true"
 assert_contains "and that the user scope shown is not the operator's" "$OUT_CLOUD" "not yours"
-OUT_LOCAL_SESSION=$(run)
-assert_not_contains "a local session emits no cloud note" "$OUT_LOCAL_SESSION" "CLAUDE_CODE_REMOTE=true"
 
 HOMEFX="$TEST_TMPDIR/homefx"
 mkdir -p "$HOMEFX/home/.claude" "$HOMEFX/pol"
 jq -n '{}' >"$HOMEFX/pol/managed-settings.json"
 jq -n '{autoMode:{classifyAllShell:true},permissions:{defaultMode:"auto",allow:["Bash(ls)"]}}' >"$HOMEFX/home/.claude/settings.json"
 home_root() {
-  env -u CLAUDE_CONFIG_DIR -u CLAUDE_CODE_REMOTE "$@" \
-    PERMISSION_STATE_FIXTURE_DIR="$HOMEFX/home" \
-    PERMISSION_STATE_STARTDIR="$HOMEFX/home" \
-    PERMISSION_STATE_MANAGED_PATH="$HOMEFX/pol/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="" PERMISSION_STATE_PLIST_DOMAIN="" \
-    bash "$SCRIPT"
+  local home="$1"
+  shift
+  state_env "$home" "$HOMEFX/home" "$HOMEFX/home" "$HOMEFX/pol/managed-settings.json" "$@" bash "$SCRIPT"
 }
-OUT_HOME=$(home_root HOME="$HOMEFX/home")
+OUT_HOME=$(home_root "$HOMEFX/home")
 assert_contains "the user file is reported under user" "$OUT_HOME" "user settings present $HOMEFX/home/.claude/settings.json"
 assert_eq "the user file is reported once" 1 "$(count_matching "$OUT_HOME" " present $HOMEFX/home/\.claude/settings\.json$")"
 assert_contains "the project scope is not applicable" "$OUT_HOME" "project settings not-applicable $HOMEFX/home/.claude/settings.json"
@@ -300,7 +333,7 @@ assert_eq "no project rule records" 0 "$(count_matching "$OUT_HOME" '^rule proje
 assert_eq "no project conf records" 0 "$(count_matching "$OUT_HOME" '^conf project ')"
 assert_contains "the user rules are still read" "$OUT_HOME" "rule user settings allow Bash(ls)"
 
-OUT_CFG=$(home_root HOME="$TEST_TMPDIR/nohome" CLAUDE_CONFIG_DIR="$HOMEFX/pol/../home/.claude")
+OUT_CFG=$(home_root "$TEST_TMPDIR/nohome" CLAUDE_CONFIG_DIR="$HOMEFX/pol/../home/.claude")
 assert_contains "a differently spelled CLAUDE_CONFIG_DIR is the same file" "$OUT_CFG" "project settings not-applicable"
 assert_eq "and its file is reported once" 1 "$(count_matching "$OUT_CFG" ' present .*/home/\.claude/settings\.json$')"
 

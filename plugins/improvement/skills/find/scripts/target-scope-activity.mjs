@@ -1,16 +1,9 @@
 #!/usr/bin/env node
-/**
- * Activity-ordered multi-repo targeting helper implementing docs/contracts/target-scope/README.md.
- *
- * Ranks resolved repository roots by 30-day non-merge commit count on origin/HEAD,
- * applies optional --top-active <N> truncation, and falls back cleanly on shallow
- * clones or unreadable origin/HEAD without failing the run.
- */
 
 import { spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { isMainModule } from "./stage1-lib.mjs";
 
 const DEFAULT_SINCE = "30 days ago";
 const DEFAULT_REF = "origin/HEAD";
@@ -85,43 +78,22 @@ export function measureRepoActivity(repoPath, options = {}) {
     throw new UsageError("--ref needs a revision name not starting with '-'");
   }
   const absRoot = resolve(repoPath);
+  const unranked = (code, detail) => ({
+    repo: repoPath,
+    commits_in_window: null,
+    ranked: false,
+    gap: { code, surface: repoPath, detail },
+  });
   if (!existsSync(absRoot) || !statSync(absRoot).isDirectory()) {
-    return {
-      repo: repoPath,
-      commits_in_window: null,
-      ranked: false,
-      gap: {
-        code: "repo-path-missing",
-        surface: repoPath,
-        detail: `directory does not exist: ${repoPath}`,
-      },
-    };
+    return unranked("repo-path-missing", `directory does not exist: ${repoPath}`);
   }
 
   const shallow = runGit(absRoot, ["rev-parse", "--is-shallow-repository"]);
   if (shallow.status !== 0) {
-    return {
-      repo: repoPath,
-      commits_in_window: null,
-      ranked: false,
-      gap: {
-        code: "origin-head-unreadable",
-        surface: repoPath,
-        detail: (shallow.stderr || "not a git repository").trim(),
-      },
-    };
+    return unranked("origin-head-unreadable", (shallow.stderr || "not a git repository").trim());
   }
   if (shallow.stdout.trim() === "true") {
-    return {
-      repo: repoPath,
-      commits_in_window: null,
-      ranked: false,
-      gap: {
-        code: "history-shallow",
-        surface: repoPath,
-        detail: `${repoPath} is a shallow clone; kept in input order after ranked repositories`,
-      },
-    };
+    return unranked("history-shallow", `${repoPath} is a shallow clone; kept in input order after ranked repositories`);
   }
 
   const count = runGit(absRoot, [
@@ -133,16 +105,7 @@ export function measureRepoActivity(repoPath, options = {}) {
     ref,
   ]);
   if (count.status !== 0 || !/^[0-9]+$/.test(count.stdout.trim())) {
-    return {
-      repo: repoPath,
-      commits_in_window: null,
-      ranked: false,
-      gap: {
-        code: "origin-head-unreadable",
-        surface: repoPath,
-        detail: `could not count commits on ${ref}: ${(count.stderr || "unreadable ref").trim()}`,
-      },
-    };
+    return unranked("origin-head-unreadable", `could not count commits on ${ref}: ${(count.stderr || "unreadable ref").trim()}`);
   }
 
   return {
@@ -169,16 +132,11 @@ export function rankRepositories(repos, options = {}) {
     };
   }
 
-  const measured = repos.map((repo, index) => ({
-    index,
-    ...measureRepoActivity(repo, options),
-  }));
+  const measured = repos.map((repo) => measureRepoActivity(repo, options));
   const ranked = measured
     .filter((entry) => entry.ranked)
-    .sort((a, b) => b.commits_in_window - a.commits_in_window || a.index - b.index);
-  const fallback = measured
-    .filter((entry) => !entry.ranked)
-    .sort((a, b) => a.index - b.index);
+    .sort((a, b) => b.commits_in_window - a.commits_in_window);
+  const fallback = measured.filter((entry) => !entry.ranked);
 
   const combined = [...ranked, ...fallback];
   const sliced = topActive !== null ? combined.slice(0, topActive) : combined;
@@ -224,6 +182,6 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule(import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }

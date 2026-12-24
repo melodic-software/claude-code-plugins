@@ -24,9 +24,7 @@ all_pages() {
   return "$rc"
 }
 
-# REST answers as rule rows. Check runs carry no workflow or event; the commit's workflow runs give both by
-# check-suite id: https://docs.github.com/en/rest/actions/workflow-runs
-# shellcheck disable=SC2016 # a jq program
+# A check run carries no workflow or event: https://docs.github.com/en/rest/actions/workflow-runs
 rows_prog='
   def s: if . == null then "" else tostring end;
   ([.[].workflow_runs[]? | {key: (.check_suite_id | s), value: {workflow: (.name | s), event: (.event | s)}}]

@@ -23,7 +23,7 @@ def write_leg(
 
 
 def parse(*paths: Path | str) -> tuple[int, dict]:
-    done = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    done = subprocess.run(
         [sys.executable, str(SCRIPT), "--legs", *map(str, paths)],
         capture_output=True,
         text=True,
@@ -156,7 +156,7 @@ def test_session_transcripts_keep_counting_sidechain_records_as_before(tmp_path)
     }
     (tmp_path / "s.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
 
-    done = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    done = subprocess.run(
         [sys.executable, str(SCRIPT), "s", str(tmp_path)],
         capture_output=True,
         text=True,

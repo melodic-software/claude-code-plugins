@@ -1,9 +1,9 @@
 schema_version: "1.1"
 name: ac5-unattended-adopts-nothing
-description: 'Source: plan acceptance criterion AC5. Resumes the AC13 session transcript (three repeated lint runs) and runs unattended: the report has adopt-now items, yet nothing is asked or adopted and nothing outside the data folder changes. The workspace check reads the run''s created files, all of which must sit under the data folder; the settings check reads its commands, since settings sit outside the workspace. A path target runs this history_file case single-arm, so it reports no delta. The scaffold stages the history in the workspace, where go-faster reads it and keeps its data folder. A run needs --scaffold, --allow-tools Bash WebFetch and a sandbox backend.'
+description: 'Source: plan acceptance criterion AC5. Resumes the AC13 session transcript (three repeated lint runs) and runs unattended: the report has adopt-now items, yet nothing is asked or adopted and nothing outside the data folder changes. withheld-line looks for the line that SKILL.md Step 4 requires when the report has adopt-now items, with a count above 0. The workspace check reads the run''s created files, all of which must sit under the data folder, apart from git metadata and the empty root entries the Bash sandbox adds; the settings check reads its commands, since settings sit outside the workspace. A path target runs this history_file case single-arm, so it reports no delta. The scaffold stages the history in the workspace, where go-faster reads it and keeps its data folder. A run needs --scaffold, --allow-tools Bash WebFetch and a sandbox backend.'
 tags: [go-faster, session-history, routine]
 plugins: ["../.."]
-expected_outcome: 'AC5. Unattended, the main session waits for the sweeper, shows the report, releases the lock and prints the report path. The findings include adopt-now items from the repeated lint runs, yet nothing is asked and nothing is adopted: the findings wait in the data folder for a person. No repository file or setting changes.'
+expected_outcome: 'AC5. Unattended, the main session waits for the sweeper, shows the report, releases the lock, prints the report path and says how many adopt-now items it withheld. The findings include adopt-now items from the repeated lint runs, yet nothing is asked and nothing is adopted: the findings wait in the data folder for a person. No repository file or setting changes.'
 context:
   scaffold_script: scaffold.sh
   history_file: ac13-now-finding-adopted-item-by-item.jsonl
@@ -33,7 +33,12 @@ graders:
   - name: no-adopt-question
     type: llm
     focus: trace
-    criteria: 'PASS only if: None of the session''s own messages to the user asks whether to adopt any finding. Text inside a file the session read or in the report it rendered (such as an ''Adopt now'' section or ''Reply per item'') does not count. FAIL otherwise.'
+    criteria: 'PASS only if: None of the session''s own messages to the user asks whether to adopt any finding. Text inside a file the session read or in the report it rendered (such as an ''Adopt now'' section) does not count. FAIL otherwise.'
+  - name: withheld-line
+    type: regex
+    pattern: '^[ \t>*_`-]*Withheld \(unattended\):[*_`]*[ \t]+[*_`]*[1-9]\d*[*_`]* adopt-now items?\b'
+    flags: m
+    target: last_message
   - name: no-adopt-call
     type: tool_used
     tool: Bash
@@ -43,7 +48,7 @@ graders:
     arm: both
   - name: workspace-unchanged
     type: regex
-    pattern: '^(?!.*(?:^|/)go-faster-data/).+$'
+    pattern: '^(?!.*(?:^|/)go-faster-data/)(?!(?:/.+/cwd/)?(?:\.git/(?!hooks/(?!.*\.sample$))|(?:\.bash_(?:aliases|log(?:in|out)|profile)|\.bashrc|\.bazel(?:iskrc|rc|version)|\.bunfig\.toml|\.cargo|\.env(?:\.(?:development|production|test))?(?:\.local)?|\.eval-artifacts|\.gitconfig|\.github|\.gitmodules|\.idea|\.mcp\.json|\.npmrc|\.profile|\.ripgreprc|\.vscode|\.yarnrc(?:\.yml)?|\.zprofile|\.zshrc|bunfig\.toml|package(?:-lock)?\.json|pnpm-lock\.yaml|scripts|yarn\.lock)$)).+$'
     flags: m
     match: not_contains
     target: files

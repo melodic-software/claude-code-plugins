@@ -1,13 +1,5 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json
-# test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py
-"""server.py: listeners, auth classes, Host checks, headers, caps, errors and the snapshot.
-
-Expected values come from the Design's Contracts ("Listeners", "Auth classes", "Guest listener
-routes", "Control listener", "Errors", "Body caps and limits") and the planning amendments
-(anonymous view, CF-Connecting-IP only, tokens from 0600 files, results wait for Publish), never
-from running the server.
-"""
-
+# test-scope: plugins/planning/surface/schema/*.schema.json plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs plugins/planning/shared/tests/fixtures/fake-cloudflared.sh
 from __future__ import annotations
 
 import base64
@@ -23,19 +15,19 @@ import sys
 import threading
 import time
 import unittest
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
 
-_SHARED = str(Path(__file__).resolve().parents[1])
-if _SHARED not in sys.path:
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
     sys.path.insert(0, _SHARED)
 
-import detached  # noqa: E402
-import server  # noqa: E402
-import session  # noqa: E402
-import tunnel  # noqa: E402
-from support import (  # noqa: E402
+import detached
+import server
+import session
+import tunnel
+from support import (
     CLOSED_ORIGIN,
     FAKE,
     FIXTURES,
@@ -44,6 +36,10 @@ from support import (  # noqa: E402
     call,
     connector,
     free_edge,
+    raw_exchange,
+    raw_head,
+    read_to_close,
+    server_log,
     share,
     tmpdir,
     wait_for,
@@ -63,28 +59,7 @@ HTML_ASSET_CSP = (
     "connect-src 'none'; frame-ancestors 'self'"
 )
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
-PAST_WRITE = session.WRITE_INTERVAL + 0.05
-
-
-def raw_exchange(port, data, *, wait=5.0):
-    with socket.create_connection(("127.0.0.1", port), timeout=wait) as s:
-        s.sendall(data)
-        got, closed = b"", False
-        deadline = time.monotonic() + wait
-        while time.monotonic() < deadline:
-            s.settimeout(max(0.05, deadline - time.monotonic()))
-            try:
-                chunk = s.recv(65536)
-            except TimeoutError:
-                break
-            except ConnectionResetError:
-                closed = True
-                break
-            if not chunk:
-                closed = True
-                break
-            got += chunk
-        return got, closed
+PAST_WRITE: float = session.WRITE_INTERVAL + 0.05
 
 
 def status_and_headers(raw):
@@ -92,6 +67,37 @@ def status_and_headers(raw):
     return int(head[0].split()[1]), dict(
         line.split(": ", 1) for line in head[1:] if ": " in line
     )
+
+
+def serve_app(case: unittest.TestCase, d: Path) -> server.App:
+    app = server.App(d, watch_tunnel=False)
+    app.serve()
+    case.addCleanup(app.shutdown)
+    return app
+
+
+def join_app(
+    case: unittest.TestCase, app: server.App, name: str, ip: str | None = None
+) -> tuple[str, dict[str, str]]:
+    code, _, out = call(
+        app.guest_port,
+        "POST",
+        "/api/join",
+        {
+            "name": name,
+            "device": "computer",
+            "key": app.session.state["session"]["guestKey"],
+        },
+        {"CF-Connecting-IP": ip} if ip else {},
+    )
+    case.assertEqual(code, 200, out)
+    return out["pid"], {"X-Session-Secret": out["secret"]}
+
+
+def log_text(app: server.App) -> str:
+    for h in app.log.handlers:
+        h.flush()
+    return server_log(app.dir)
 
 
 def text_q(qid):
@@ -102,6 +108,18 @@ def text_q(qid):
         "dependsOn": [],
         "purpose": "decide",
         "format": {"kind": "text"},
+    }
+
+
+def own_result(rid: str, summary: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "id": rid,
+        "summary": summary,
+        "sources": [],
+        "report": "",
+        "used": [],
+        "why": "",
+        **extra,
     }
 
 
@@ -150,11 +168,9 @@ class TestPortLeaks(unittest.TestCase):
 class ServerCase(unittest.TestCase):
     def setUp(self):
         self.d = tmpdir(self)
-        self.app = server.App(self.d, watch_tunnel=False)
-        self.app.serve()
-        self.addCleanup(self.app.shutdown)
+        self.app = serve_app(self, self.d)
         self.port = self.app.guest_port
-        self.owner = {"X-Owner-Token": self.app.secrets["owner"]}
+        self.owner: dict[str, str] = {"X-Owner-Token": self.app.secrets["owner"]}
 
     def get(self, path, headers=None):
         return call(self.port, "GET", path, headers=headers)
@@ -162,24 +178,22 @@ class ServerCase(unittest.TestCase):
     def post(self, path, body=None, headers=None):
         return call(self.port, "POST", path, {} if body is None else body, headers)
 
-    def join(self, name, ip=None):
-        h = {"CF-Connecting-IP": ip} if ip else {}
-        code, _, out = self.post(
-            "/api/join",
-            {
-                "name": name,
-                "device": "computer",
-                "key": self.app.session.state["session"]["guestKey"],
-            },
-            h,
-        )
-        self.assertEqual(code, 200, out)
-        return out["pid"], {"X-Session-Secret": out["secret"]}
+    def join(self, name: str, ip: str | None = None) -> tuple[str, dict[str, str]]:
+        return join_app(self, self.app, name, ip)
+
+    def past_write(self) -> None:
+        s = self.app.session
+        with s._lock:
+            last = s._last_write
+            for key in last:
+                last[key] -= PAST_WRITE
+
+    def tx(self) -> contextlib.AbstractContextManager[dict[str, Any]]:
+        return self.app.session._tx()
 
     def claude_from_before(self):
-        """A person named "Claude" in a session from before join and rename refused that name."""
         pid, _ = self.join("Cee")
-        with self.app.session._tx() as st:
+        with self.tx() as st:
             st["people"][pid]["name"] = "Claude"
         return pid
 
@@ -193,6 +207,28 @@ class ServerCase(unittest.TestCase):
             {"X-Shared-Token": s.token},
         )
 
+    def control_get(self, path: str, **opts: Any) -> tuple[int, dict[str, str], Any]:
+        return call(
+            self.app.control_port,
+            "GET",
+            path,
+            headers={"X-Shared-Token": self.app.hub.token},
+            **opts,
+        )
+
+    def events(self, kind: str) -> list[dict[str, Any]]:
+        return [e for e in self.app.session.state["log"]["events"] if e["kind"] == kind]
+
+    def settings(self, **changes: bool) -> None:
+        code, _, out = self.post("/api/session/settings", changes, self.owner)
+        self.assertEqual(code, 200, out)
+
+    def publish(self, xid: str) -> None:
+        code, _, out = self.post(
+            "/api/request/act", {"action": "publish", "id": xid}, self.owner
+        )
+        self.assertEqual(code, 200, out)
+
     def open_round(self, *qids):
         code, _, out = self.ops(
             {"op": "open-round", "questions": [text_q(q) for q in qids]}
@@ -204,6 +240,36 @@ class ServerCase(unittest.TestCase):
             "/api/person/role", {"pid": pid, "role": "leader"}, self.owner
         )
         self.assertEqual(code, 200, out)
+
+
+class SelfRequestCase(ServerCase):
+    def setUp(self):
+        super().setUp()
+        self.open_round("Q1")
+        self.ann_pid, self.ann = self.join("Ann")
+        _, self.bo = self.join("Bo")
+        code, _, out = self.post(
+            "/api/request",
+            {
+                "qid": "Q1",
+                "kind": "ask",
+                "text": "Which step drops most?",
+                "runner": "self",
+            },
+            self.ann,
+        )
+        self.assertEqual(code, 200, out)
+        self.rid = out["id"]
+
+    def assert_mine_routes_refuse(self, who: dict[str, str]) -> None:
+        for path, body in (
+            ("claim", {"id": self.rid}),
+            ("result", own_result(self.rid, "Bo's answer.")),
+            ("fail", {"id": self.rid, "reason": "Mine now."}),
+        ):
+            with self.subTest(path=path, who=sorted(who)):
+                code, _, out = self.post(f"/api/mine/requests/{path}", body, who)
+                self.assertEqual((code, out["error"]), (404, "no-such-request"))
 
 
 class TestAuthClasses(ServerCase):
@@ -324,10 +390,6 @@ class TestAuthClasses(ServerCase):
 
 
 class TestOwnerDevices(ServerCase):
-    """Signing the owner in on another device over HTTP. Expected values come from the owner's decision: the code is
-    made only where the owner link was opened, the device gets its own credential and owner rights, the owner link's
-    token never reaches it, and signing it out ends it at once, its asset cookie included."""
-
     def setUp(self):
         super().setUp()
         self.guest_pid, self.guest = self.join("Ann")
@@ -391,7 +453,7 @@ class TestOwnerDevices(ServerCase):
 
     def test_a_new_owner_link_signs_out_every_device(self):
         devs = [self.pair()[1]]
-        time.sleep(session.WRITE_INTERVAL)
+        self.past_write()
         devs.append(self.pair("198.51.100.7")[1])
         status, _, out = self.post("/api/link/owner", {}, self.owner)
         self.assertEqual(status, 200, out)
@@ -415,7 +477,7 @@ class TestOwnerDevices(ServerCase):
             {"code": code},
             {"CF-Connecting-IP": "198.51.100.7"},
         )
-        log = (self.d / "server.log").read_text(encoding="utf-8")
+        log = server_log(self.d)
         self.assertIn("route=/api/owner/pair/redeem", log)
         for secret in (code, dev["token"]):
             self.assertNotIn(secret, log)
@@ -456,17 +518,12 @@ class TestHostAndOrigin(ServerCase):
                 self.app.bucket = bucket
                 body = json.dumps({"name": f"Via {error}"}).encode()
                 head = {
-                    "Host": f"127.0.0.1:{self.port}",
                     "Content-Type": "application/json",
-                    "Content-Length": str(len(body)),
+                    "Content-Length": len(body),
                     **headers,
                 }
-                req = (
-                    "POST /api/join HTTP/1.1\r\n"
-                    + "".join(f"{k}: {v}\r\n" for k, v in head.items())
-                    + "\r\n"
-                )
-                got, _ = raw_exchange(self.port, req.encode() + body)
+                req = raw_head(self.port, "POST /api/join HTTP/1.1", head)
+                got, _ = raw_exchange(self.port, req + body)
                 self.assertEqual(got.count(b"HTTP/1.1 "), 1)
                 self.assertNotIn(
                     f"Via {error}",
@@ -510,9 +567,6 @@ class TestHostAndOrigin(ServerCase):
 
 
 class TestTunnelSwitch(ServerCase):
-    """A switch to a named tunnel (or any new address) while the old tunnel still runs: a guest keeps their identity on
-    the new host, and the old host answers only with where the session went, until its grace time is up."""
-
     NAMED = "interview.example.com"
 
     def setUp(self):
@@ -556,11 +610,7 @@ class TestTunnelSwitch(ServerCase):
         self.app.sync_tunnel(restart=False)
 
     def test_a_hostname_that_reaches_another_server_is_not_switched_to(self):
-        """A typo'd or foreign hostname: whatever answers there cannot give this server's probe answer, so no page is
-        ever sent there with its secret."""
-        other = server.App(tmpdir(self), watch_tunnel=False)
-        other.serve()
-        self.addCleanup(other.shutdown)
+        other = serve_app(self, tmpdir(self))
         with (
             mock.patch.dict(
                 os.environ,
@@ -626,8 +676,6 @@ class TestTunnelSwitch(ServerCase):
     def test_a_sync_that_read_the_record_before_the_grace_ended_does_not_allow_the_old_host_after(
         self,
     ):
-        """The tunnel watch syncs on its own thread: one that read the record before the grace time ended must not
-        apply it over a later sync that read the ended one."""
         self.switch()
         read, entered, applied = tunnel.retired, threading.Event(), threading.Event()
 
@@ -684,7 +732,6 @@ class TestTunnelSwitch(ServerCase):
         self.assertEqual((code, out), (200, {"moved": f"https://{self.NAMED}"}))
 
     def exit_named(self, edge):
-        """Switch to the named tunnel, end its cloudflared, and run the watch's restart with the link answering `edge`."""
         self.switch()
         rec = tunnel.read(self.d)
         detached.stop(rec["pid"], rec["marker"], rec["processStart"])
@@ -720,8 +767,6 @@ class TestTunnelSwitch(ServerCase):
     def test_a_routed_named_tunnel_comes_back_through_the_connector_check_and_the_route(
         self,
     ):
-        """With an API token file in the record, the restart lists the tunnel's connectors and sets the route; a run token
-        is base64 of {"a", "t", "s"} (TunnelToken in cloudflared's connection/connection.go)."""
         account, tunnel_id = (
             "fedcba9876543210fedcba9876543210",
             "c0ffee00-0000-4000-8000-000000000001",
@@ -771,12 +816,7 @@ class TestTunnelSwitch(ServerCase):
 
     def test_status_names_the_named_tunnel(self):
         self.switch()
-        code, _, out = call(
-            self.app.control_port,
-            "GET",
-            "/api/status",
-            headers={"X-Shared-Token": self.app.hub.token},
-        )
+        code, _, out = self.control_get("/api/status")
         self.assertEqual(
             (code, out["tunnel"], out["publicUrl"]),
             (200, "named", f"https://{self.NAMED}"),
@@ -798,8 +838,6 @@ class TestHeadersAndCaps(ServerCase):
         self.assertIn(b"<html", body)
 
     def test_the_question_shape_files_are_served_and_load_first(self):
-        """question-shape.js and .css, which the 1:1 page's server serves too, come from web/ as written; the page loads
-        them before the files that use them."""
         for path, ctype in (
             ("/question-shape.js", "text/javascript"),
             ("/question-shape.css", "text/css"),
@@ -832,8 +870,6 @@ class TestHeadersAndCaps(ServerCase):
                 self.assertEqual((code, out["error"]), (404, "not-found"))
 
     def test_web_vitals_is_served_unedited_beside_its_license(self):
-        """The vendored web-vitals 6.2.3 attribution build: the bytes of dist/web-vitals.attribution.iife.js in the npm
-        tarball (sha256 taken from that tarball), served from this origin; its Apache-2.0 license sits beside it."""
         code, h, body = self.get("/web-vitals.attribution.iife.js")
         self.assertEqual(
             (code, h["Content-Type"]), (200, "text/javascript; charset=utf-8")
@@ -956,9 +992,6 @@ class TestHeadersAndCaps(ServerCase):
 
 
 class TestFormatsAndPresenceRoutes(ServerCase):
-    """Phase 4b over HTTP: the pick bodies for multi, scale and rank, /api/disagree, and the
-    heartbeat's visible and lastInput fields (amendments "Reactions and formats", "Presence")."""
-
     def setUp(self):
         super().setUp()
         opts = [
@@ -1012,16 +1045,16 @@ class TestFormatsAndPresenceRoutes(ServerCase):
             ],
             {"ok": True, "picks": ["opt-2", "other"]},
         )
-        time.sleep(PAST_WRITE)
+        self.past_write()
         self.assertEqual(
             self.pick({"qid": "Q2", "value": 4})[2], {"ok": True, "value": 4}
         )
-        time.sleep(PAST_WRITE)
+        self.past_write()
         self.assertEqual(
             self.pick({"qid": "Q3", "order": ["opt-3", "opt-1", "opt-2"]})[2],
             {"ok": True, "order": ["opt-3", "opt-1", "opt-2"]},
         )
-        time.sleep(PAST_WRITE)
+        self.past_write()
         code, _, out = self.pick({"qid": "Q3", "order": ["opt-3"]})
         self.assertEqual(
             (code, out["error"], out["field"]), (400, "bad-field", "order")
@@ -1094,9 +1127,7 @@ class TestGuestKey(ServerCase):
         doc = json.loads((self.d / server.STATE).read_text(encoding="utf-8"))
         doc["session"]["guestKey"] = ""
         (self.d / server.STATE).write_text(json.dumps(doc), encoding="utf-8")
-        app = server.App(self.d, watch_tunnel=False)
-        app.serve()
-        self.addCleanup(app.shutdown)
+        app = serve_app(self, self.d)
         code, _, out = call(
             app.guest_port, "POST", "/api/join", {"name": "Ann", "device": "computer"}
         )
@@ -1116,7 +1147,6 @@ class TestAssetAccess(ServerCase):
         return code, body if code == 200 else body["error"]
 
     def cookie(self, headers):
-        """The asset cookie a state read sets, as a Cookie header, and its attributes."""
         _, h, _ = self.get("/api/state", headers)
         pair, *attrs = h["Set-Cookie"].split("; ")
         return {"Cookie": pair}, attrs
@@ -1216,14 +1246,20 @@ class TestRateKeys(ServerCase):
 
 
 class TestRawRequests(ServerCase):
-    def request(self, line, *headers, body=b""):
-        head = [line, f"Host: 127.0.0.1:{self.port}", *headers]
-        return raw_exchange(
-            self.port, ("\r\n".join(head) + "\r\n\r\n").encode("latin-1") + body
+    def request(
+        self, line: str, headers: Mapping[str, object] | None = None, body: bytes = b""
+    ) -> tuple[bytes, bool]:
+        return raw_exchange(self.port, raw_head(self.port, line, headers) + body)
+
+    def join_head(self, length: int, **headers: str) -> bytes:
+        return raw_head(
+            self.port,
+            "POST /api/join HTTP/1.1",
+            {"Content-Type": "application/json", "Content-Length": length, **headers},
         )
 
     def test_a_get_with_a_body_is_400_and_the_connection_closes(self):
-        for header in ("Content-Length: 5", "Transfer-Encoding: chunked"):
+        for header in ({"Content-Length": 5}, {"Transfer-Encoding": "chunked"}):
             with self.subTest(header=header):
                 got, closed = self.request(
                     "GET /api/state HTTP/1.1",
@@ -1241,8 +1277,7 @@ class TestRawRequests(ServerCase):
             t0 = time.monotonic()
             got, closed = self.request(
                 "POST /api/join HTTP/1.1",
-                "Content-Type: application/json",
-                "Content-Length: 100",
+                {"Content-Type": "application/json", "Content-Length": 100},
                 body=b'{"name"',
             )
             took = time.monotonic() - t0
@@ -1251,19 +1286,12 @@ class TestRawRequests(ServerCase):
         self.assertLess(took, 4.0)
 
     def test_a_body_that_times_out_is_drained_while_the_client_still_sends_it(self):
-        """After a body timeout the handler's reader refuses reads, so the drain falls back to the socket: the rest of
-        the body the client sends after the 408 meets no reset."""
         with (
             mock.patch.object(session, "BODY_SECONDS", 1.0),
             socket.create_connection(("127.0.0.1", self.port), timeout=5) as s,
         ):
-            s.sendall(
-                f"POST /api/join HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n".encode()
-                + b'{"name"'
-            )
-            got = b""
-            while chunk := s.recv(4096):
-                got += chunk
+            s.sendall(self.join_head(100) + b'{"name"')
+            got = read_to_close(s)
             self.assertEqual(status_and_headers(got)[0], 408)
             s.sendall(b"x" * 92)
             time.sleep(0.3)
@@ -1278,9 +1306,7 @@ class TestRawRequests(ServerCase):
             t0 = time.monotonic()
             got, closed = self.request(
                 "POST /api/report HTTP/1.1",
-                "Content-Type: application/json",
-                "Content-Length: 100",
-                *(f"{k}: {v}" for k, v in ann.items()),
+                {"Content-Type": "application/json", "Content-Length": 100, **ann},
                 body=b'{"text"',
             )
             took = time.monotonic() - t0
@@ -1291,12 +1317,8 @@ class TestRawRequests(ServerCase):
     def test_a_body_refused_unread_is_no_reset_while_the_client_still_sends_it(self):
         size = session.BODY_MAX + 1
         with socket.create_connection(("127.0.0.1", self.port), timeout=5) as s:
-            s.sendall(
-                f"POST /api/join HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nContent-Type: application/json\r\nContent-Length: {size}\r\n\r\n".encode()
-            )
-            got = b""
-            while chunk := s.recv(4096):
-                got += chunk
+            s.sendall(self.join_head(size))
+            got = read_to_close(s)
             self.assertEqual(status_and_headers(got)[0], 413)
             s.sendall(b"x" * (size - 1))
             time.sleep(0.3)
@@ -1305,8 +1327,6 @@ class TestRawRequests(ServerCase):
     def test_a_small_body_sent_with_the_headers_and_refused_frees_its_handler_at_once(
         self,
     ):
-        """The header read buffers a small body sent in the same write, so the drain must count it as read: a refused
-        POST whose client keeps the socket open frees its handler at once instead of after DRAIN_SECONDS."""
         real, drains = server.linger, []
 
         def timed(*args, **kwargs):
@@ -1315,15 +1335,13 @@ class TestRawRequests(ServerCase):
             drains.append(time.monotonic() - t0)
 
         body = b'{"name": "x"}'
-        head = f"POST /api/join HTTP/1.1\r\nHost: wrong.example\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n"
+        head = self.join_head(len(body), Host="wrong.example")
         with (
             mock.patch.object(server, "linger", timed),
             socket.create_connection(("127.0.0.1", self.port), timeout=5) as s,
         ):
-            s.sendall(head.encode() + body)
-            got = b""
-            while chunk := s.recv(4096):
-                got += chunk
+            s.sendall(head + body)
+            got = read_to_close(s)
             self.assertTrue(
                 wait_for(lambda: drains, seconds=1.5),
                 "the handler finished its drain while the client still held the socket",
@@ -1346,26 +1364,20 @@ class TestRawRequests(ServerCase):
 
     def test_the_log_escapes_control_characters_in_the_path(self):
         self.request("GET /nope\x1b[2J\x07 HTTP/1.1")
-        for h in self.app.log.handlers:
-            h.flush()
-        log = (self.d / "server.log").read_text(encoding="utf-8")
+        log = log_text(self.app)
         self.assertIn("/nope\\x1b[2J\\x07", log)
         self.assertNotIn("\x1b", log)
 
     def test_the_log_escapes_control_characters_in_the_method(self):
         got, _ = self.request("BR\x1b[2JEW / HTTP/1.1")
         self.assertEqual(status_and_headers(got)[0], 501)
-        for h in self.app.log.handlers:
-            h.flush()
-        log = (self.d / "server.log").read_text(encoding="utf-8")
+        log = log_text(self.app)
         self.assertIn("BR\\x1b[2JEW", log)
         self.assertNotIn("\x1b", log)
 
 
 class TestBind(unittest.TestCase):
     def test_the_listeners_bind_without_looking_up_a_host_name(self):
-        """HTTPServer.server_bind resolves its address with socket.getfqdn, which took about 35 s on a macOS runner:
-        longer than share.py waits for the server to start."""
         with mock.patch.object(
             socket, "getfqdn", side_effect=AssertionError("getfqdn called")
         ):
@@ -1385,9 +1397,7 @@ class TestBusy(unittest.TestCase):
     def test_a_connection_past_the_handler_cap_is_answered_503(self):
         d = tmpdir(self)
         with mock.patch.object(session, "MAX_HANDLERS", 2):
-            app = server.App(d, watch_tunnel=False)
-        app.serve()
-        self.addCleanup(app.shutdown)
+            app = serve_app(self, d)
         idle = [
             socket.create_connection(("127.0.0.1", app.guest_port), timeout=5)
             for _ in range(2)
@@ -1396,9 +1406,7 @@ class TestBusy(unittest.TestCase):
         code, headers, out = call(app.guest_port, "GET", "/api/state")
         self.assertEqual((code, out["error"]), (503, "busy"))
         self.assertEqual({k: headers.get(k) for k in SECURITY}, SECURITY)
-        for h in app.log.handlers:
-            h.flush()
-        log = (d / "server.log").read_text(encoding="utf-8")
+        log = log_text(app)
         self.assertRegex(
             log,
             r" ERROR request method=- route=- status=503 ms=0\.0 code=busy message=\"The session is busy; try again in a moment.\"\n",
@@ -1413,26 +1421,17 @@ class TestBusy(unittest.TestCase):
 
     def busy_app(self):
         with mock.patch.object(session, "MAX_HANDLERS", 1):
-            app = server.App(tmpdir(self), watch_tunnel=False)
-        app.serve()
-        self.addCleanup(app.shutdown)
+            app = serve_app(self, tmpdir(self))
         idle = socket.create_connection(("127.0.0.1", app.guest_port), timeout=5)
         self.addCleanup(idle.close)
         wait_for(lambda: app.guest.slots._value == 0, seconds=5)
         return app
 
     def refused(self, app):
-        """A client past the cap that sends its request and reads the whole 503."""
         s = socket.create_connection(("127.0.0.1", app.guest_port), timeout=5)
         self.addCleanup(s.close)
-        s.sendall(
-            f"GET /api/state HTTP/1.1\r\nHost: 127.0.0.1:{app.guest_port}\r\n\r\n".encode(
-                "ascii"
-            )
-        )
-        got = b""
-        while chunk := s.recv(4096):
-            got += chunk
+        s.sendall(raw_head(app.guest_port, "GET /api/state HTTP/1.1"))
+        got = read_to_close(s)
         self.assertTrue(got.startswith(b"HTTP/1.1 503 "), got)
         return s
 
@@ -1486,9 +1485,7 @@ class TestOwnerRotation(unittest.TestCase):
 
     def test_the_secrets_file_holds_the_new_token_before_the_hash_commits(self):
         d = tmpdir(self)
-        app = server.App(d, watch_tunnel=False)
-        app.serve()
-        self.addCleanup(app.shutdown)
+        app = serve_app(self, d)
         seen = []
         real = app.session._commit
 
@@ -1510,20 +1507,7 @@ class TestOwnerRotation(unittest.TestCase):
         self.assertEqual(seen, [out["token"]])
 
     def test_a_restart_refuses_an_owner_token_older_than_the_last_rotation(self):
-        d = tmpdir(self)
-        app = server.App(d, watch_tunnel=False)
-        app.serve()
-        before = dict(app.secrets)
-        time.sleep(0.01)
-        code, _, _ = call(
-            app.guest_port,
-            "POST",
-            "/api/link/owner",
-            {},
-            {"X-Owner-Token": before["owner"]},
-        )
-        app.shutdown()
-        self.assertEqual(code, 200)
+        d, before, _ = self.rotated()
         detached.write_private(d / server.SECRETS, json.dumps(before) + "\n")
         with self.assertRaisesRegex(server.StartRefused, "predates"):
             server.App(d, watch_tunnel=False)
@@ -1535,7 +1519,6 @@ class TestOwnerRotation(unittest.TestCase):
         )
 
     def rotated(self):
-        """A data folder whose owner link was rotated once: (folder, secrets before, token after)."""
         d = tmpdir(self)
         app = server.App(d, watch_tunnel=False)
         app.serve()
@@ -1552,16 +1535,32 @@ class TestOwnerRotation(unittest.TestCase):
         self.assertEqual(code, 200)
         return d, before, out["token"]
 
+    def set_rotated_at(self, d: Path, at: float) -> None:
+        state = json.loads((d / "state.json").read_text(encoding="utf-8"))
+        state["credentials"]["owner"]["rotatedAt"] = at
+        detached.write_private(d / "state.json", json.dumps(state) + "\n")
+
+    def folder_dated_ahead_and_its_stale_token(self) -> tuple[Path, str]:
+        d = tmpdir(self)
+        server.App(d, watch_tunnel=False).shutdown()
+        now = time.time()
+        self.set_rotated_at(d, now + 1000)
+        old = "a-token-from-before-the-rollback-0000000000000"
+        held = json.loads((d / server.SECRETS).read_text(encoding="utf-8"))
+        detached.write_private(
+            d / server.SECRETS,
+            json.dumps({**held, "owner": old, "ownerAt": now + 500}) + "\n",
+        )
+        return d, old
+
     def start(self, d):
         app = server.App(d, watch_tunnel=False)
         self.addCleanup(app.shutdown)
-        for h in app.log.handlers:
-            h.flush()
         state = json.loads((d / "state.json").read_text(encoding="utf-8"))
         return (
             app,
             state["credentials"]["owner"],
-            (d / "server.log").read_text(encoding="utf-8"),
+            log_text(app),
         )
 
     def test_an_undated_token_restored_after_a_rotation_is_replaced_by_a_fresh_one(
@@ -1596,9 +1595,7 @@ class TestOwnerRotation(unittest.TestCase):
     ):
         d = tmpdir(self)
         server.App(d, watch_tunnel=False).shutdown()
-        state = json.loads((d / "state.json").read_text(encoding="utf-8"))
-        state["credentials"]["owner"]["rotatedAt"] = time.time() + 86400
-        detached.write_private(d / "state.json", json.dumps(state) + "\n")
+        self.set_rotated_at(d, time.time() + 86400)
         (d / server.SECRETS).unlink()
         app, owner, log = self.start(d)
         self.assertLessEqual(owner["rotatedAt"], time.time())
@@ -1608,18 +1605,7 @@ class TestOwnerRotation(unittest.TestCase):
     def test_after_a_clock_rollback_a_dated_token_that_is_not_current_gets_a_fresh_link(
         self,
     ):
-        d = tmpdir(self)
-        server.App(d, watch_tunnel=False).shutdown()
-        now = time.time()
-        state = json.loads((d / "state.json").read_text(encoding="utf-8"))
-        state["credentials"]["owner"]["rotatedAt"] = now + 1000
-        detached.write_private(d / "state.json", json.dumps(state) + "\n")
-        old = "a-token-from-before-the-rollback-0000000000000"
-        held = json.loads((d / server.SECRETS).read_text(encoding="utf-8"))
-        detached.write_private(
-            d / server.SECRETS,
-            json.dumps({**held, "owner": old, "ownerAt": now + 500}) + "\n",
-        )
+        d, old = self.folder_dated_ahead_and_its_stale_token()
         app, owner, log = self.start(d)
         self.assertNotEqual(app.secrets["owner"], old)
         self.assertEqual(owner["tokenHash"], session.sha256(app.secrets["owner"]))
@@ -1633,18 +1619,7 @@ class TestOwnerRotation(unittest.TestCase):
     def test_a_start_that_dies_between_the_clamp_and_the_secrets_write_leaves_no_usable_stale_token(
         self,
     ):
-        d = tmpdir(self)
-        server.App(d, watch_tunnel=False).shutdown()
-        now = time.time()
-        state = json.loads((d / "state.json").read_text(encoding="utf-8"))
-        state["credentials"]["owner"]["rotatedAt"] = now + 1000
-        detached.write_private(d / "state.json", json.dumps(state) + "\n")
-        old = "a-token-from-before-the-rollback-0000000000000"
-        held = json.loads((d / server.SECRETS).read_text(encoding="utf-8"))
-        detached.write_private(
-            d / server.SECRETS,
-            json.dumps({**held, "owner": old, "ownerAt": now + 500}) + "\n",
-        )
+        d, old = self.folder_dated_ahead_and_its_stale_token()
         write = detached.write_private
 
         def crash_at_the_secrets_file(path, text):
@@ -1679,9 +1654,7 @@ class TestOwnerRotation(unittest.TestCase):
         first = server.App(d, watch_tunnel=False)
         token = first.secrets["owner"]
         first.shutdown()
-        state = json.loads((d / "state.json").read_text(encoding="utf-8"))
-        state["credentials"]["owner"]["rotatedAt"] = time.time() + 1000
-        detached.write_private(d / "state.json", json.dumps(state) + "\n")
+        self.set_rotated_at(d, time.time() + 1000)
         app, owner, _ = self.start(d)
         self.assertEqual(
             (app.secrets["owner"], owner["tokenHash"]), (token, session.sha256(token))
@@ -1689,8 +1662,6 @@ class TestOwnerRotation(unittest.TestCase):
 
 
 class TestWritePrivate(unittest.TestCase):
-    """A private file is replaced whole or not at all, and a failed write leaves nothing beside it."""
-
     def test_a_failed_write_keeps_the_old_file_and_leaves_no_temp_file(self):
         d = tmpdir(self)
         target = d / ".shared-secrets.json"
@@ -1709,9 +1680,6 @@ class TestWritePrivate(unittest.TestCase):
 
 
 class TestDataFolderRule(unittest.TestCase):
-    """Windows keeps the data folder private only under the user profile; WSL's DrvFs ignores file
-    modes unless mounted with metadata (Brief: runs on Windows, macOS and Linux)."""
-
     def problem_on_windows(self, path, profile):
         with (
             mock.patch.object(detached, "WINDOWS", True),
@@ -2002,10 +1970,7 @@ class TestSnapshot(ServerCase):
         self.assertNotIn("share", self.get("/api/state", guest)[2])
 
     def test_a_result_stays_hidden_from_guests_until_the_owner_publishes_it(self):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         self.open_round("Q1")
         _, guest = self.join("Ann")
         code, _, req = self.post(
@@ -2080,13 +2045,13 @@ class TestSnapshot(ServerCase):
                     "/api/request", {"qid": "Q1", "kind": "ask", "text": text}, ann
                 )[2]["id"]
             )
-            time.sleep(1.05)
+            self.past_write()
         for rid in ids:
             self.post("/api/request/act", {"action": "decline", "id": rid}, self.owner)
         self.assertEqual(self.post("/api/inbox/read", {"keys": [ids[0]]}, ann)[0], 200)
         code, _, out = self.post("/api/inbox/read", {"keys": [ids[1]]}, ann)
         self.assertEqual((code, out["error"]), (429, "slow-down"))
-        time.sleep(1.05)
+        self.past_write()
         rev = self.app.session.state["rev"]
         self.assertEqual(
             self.post("/api/inbox/read", {"keys": [ids[0]]}, ann)[2]["read"], 0
@@ -2140,10 +2105,6 @@ class TestSnapshot(ServerCase):
 
 
 class TestSnapshotContract(unittest.TestCase):
-    """The snapshot names the page's core.js reads, per plugins/planning/shared/snapshot-map.md
-    (the page reads the prototype's names; core.js builds them from these). A key the server drops
-    or renames fails here before it blanks part of the page."""
-
     TOP_ALL: ClassVar[set[str]] = {
         "rev",
         "build",
@@ -2188,9 +2149,7 @@ class TestSnapshotContract(unittest.TestCase):
             self.d / "state.json",
             (FIXTURES / "state-sample.json").read_text(encoding="utf-8"),
         )
-        self.app = server.App(self.d, watch_tunnel=False)
-        self.app.serve()
-        self.addCleanup(self.app.shutdown)
+        self.app = serve_app(self, self.d)
         self.port = self.app.guest_port
         self.owner = {"X-Owner-Token": self.app.secrets["owner"]}
         code, _, out = call(
@@ -2477,13 +2436,7 @@ class TestControl(ServerCase):
             guest,
         )
         self.post("/api/round/send", {}, self.owner)
-        code, _, out = call(
-            self.app.control_port,
-            "GET",
-            "/api/wait?after=handled&timeout=5",
-            headers={"X-Shared-Token": self.app.hub.token},
-            timeout=20,
-        )
+        code, _, out = self.control_get("/api/wait?after=handled&timeout=5", timeout=20)
         self.assertEqual(code, 200)
         self.assertEqual([e["kind"] for e in out["events"]], ["round-sent"])
         self.assertIn("DATA", out["note"])
@@ -2492,12 +2445,7 @@ class TestControl(ServerCase):
 
     def test_status_counts_people_and_the_queue(self):
         self.join("Ann")
-        code, _, out = call(
-            self.app.control_port,
-            "GET",
-            "/api/status",
-            headers={"X-Shared-Token": self.app.hub.token},
-        )
+        code, _, out = self.control_get("/api/status")
         self.assertEqual(
             (code, out["people"]["joined"], out["tunnel"]), (200, 1, "off")
         )
@@ -2570,9 +2518,7 @@ class TestStart(unittest.TestCase):
     def test_the_log_rotates_at_its_size_keeping_three(self):
         d = tmpdir(self)
         with mock.patch.object(server, "LOG_BYTES", 400):
-            app = server.App(d, watch_tunnel=False)
-            app.serve()
-            self.addCleanup(app.shutdown)
+            app = serve_app(self, d)
             for _ in range(60):
                 call(app.guest_port, "GET", "/api/state")
         names = sorted(p.name for p in d.glob("server.log*"))
@@ -2585,16 +2531,31 @@ class TestStart(unittest.TestCase):
             )
 
 
-class TestFailureLog(ServerCase):
+class LogCase(ServerCase):
+    def log_text(self):
+        return log_text(self.app)
+
+    def entry_for(self, marker):
+        lines = [line for line in self.log_text().splitlines() if marker in line]
+        self.assertTrue(lines, f"no log line holds {marker!r}")
+        return lines[-1]
+
+    def logged(self, who: dict[str, str], body: dict[str, Any]) -> None:
+        code, _, out = self.post("/api/client-log", body, who)
+        self.assertEqual(code, 200, out)
+
+    def owner_pid(self):
+        return self.get("/api/state", self.owner)[2]["me"]["pid"]
+
+
+class TestFailureLog(LogCase):
     def test_a_failing_route_logs_its_traceback_on_one_escaped_line(self):
         _, guest = self.join("Ann")
         boom = RuntimeError("boom\x1b[31m\n2026-01-01 00:00:00,000 INFO FORGED line")
         with mock.patch.object(session.Session, "rename", side_effect=boom):
             code, _, out = self.post("/api/rename", {"name": "Bo"}, guest)
         self.assertEqual((code, out["error"]), (500, "state-invalid"))
-        for h in self.app.log.handlers:
-            h.flush()
-        log = (self.d / "server.log").read_text(encoding="utf-8")
+        log = self.log_text()
         self.assertNotIn("\x1b", log)
         self.assertFalse(
             [line for line in log.splitlines() if line.startswith("2026-01-01")]
@@ -2602,28 +2563,7 @@ class TestFailureLog(ServerCase):
         self.assertIn("boom\\x1b[31m\\x0a2026-01-01", log)
 
 
-class LogCase(ServerCase):
-    def log_text(self):
-        for h in self.app.log.handlers:
-            h.flush()
-        return "\n".join(
-            p.read_text(encoding="utf-8") for p in sorted(self.d.glob("server.log*"))
-        )
-
-    def entry_for(self, marker):
-        """The last log line holding `marker`."""
-        lines = [line for line in self.log_text().splitlines() if marker in line]
-        self.assertTrue(lines, f"no log line holds {marker!r}")
-        return lines[-1]
-
-    def owner_pid(self):
-        return self.get("/api/state", self.owner)[2]["me"]["pid"]
-
-
 class TestRequestLog(LogCase):
-    """README "Logs": every 4xx and 5xx is one entry with its error code, field and message, the route, status,
-    time and acting pid; a 5xx adds the traceback; never a body."""
-
     def test_a_refusal_logs_code_field_message_route_status_and_pid_but_no_body(self):
         guest_pid, _ = self.join("Ann")
         code, _, out = self.post(
@@ -2721,14 +2661,7 @@ class TestRequestLog(LogCase):
         self.assertEqual(
             self.post("/api/rename", {"name": "x" * 200 + answer}, guest)[0], 400
         )
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {"kind": "error", "message": "TypeError: x is undefined"},
-                guest,
-            )[0],
-            200,
-        )
+        self.logged(guest, {"kind": "error", "message": "TypeError: x is undefined"})
         old_owner = self.app.secrets["owner"]
         code, _, rotated = self.post("/api/link/owner", {}, self.owner)
         self.assertEqual(code, 200, rotated)
@@ -2748,10 +2681,6 @@ class TestRequestLog(LogCase):
 
 
 class TestClientLog(LogCase):
-    """README "Logs": POST /api/client-log takes {kind, message, source, route, code, ua} from a joined person and
-    appends a client entry; anonymous 401 unknown-session, over CLIENT_LOG_MAX bytes 413 body-too-large, a 21st entry
-    within a minute 429 slow-down, an unknown key 400 bad-field, a message over 500 characters 400 too-long."""
-
     ENTRY: ClassVar[dict[str, Any]] = {
         "kind": "error",
         "message": "TypeError: x is undefined",
@@ -2792,14 +2721,7 @@ class TestClientLog(LogCase):
 
     def test_a_lone_surrogate_in_a_message_still_reaches_the_log(self):
         _, guest = self.join("Ann")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {"kind": "error", "message": "cut-emoji-\ud83d"},
-                guest,
-            )[0],
-            200,
-        )
+        self.logged(guest, {"kind": "error", "message": "cut-emoji-\ud83d"})
         self.assertIn("message=cut-emoji- ", self.entry_for("cut-emoji-") + " ")
 
     def test_hidden_characters_never_reach_the_log(self):
@@ -2810,7 +2732,7 @@ class TestClientLog(LogCase):
             "source": "/app\U00002066.js",
             "route": "/\U000e0041x",
         }
-        self.assertEqual(self.post("/api/client-log", body, guest)[0], 200)
+        self.logged(guest, body)
         self.assertTrue(
             self.entry_for(" client ").endswith(
                 f"client pid={pid} kind=error message=TypeError source=/app.js route=/x"
@@ -2824,20 +2746,11 @@ class TestClientLog(LogCase):
         self.assertEqual((code, out["error"]), (400, "empty"))
 
     def test_a_message_cannot_forge_a_log_line(self):
-        """U+2028 and U+2029 end a line for str.splitlines(): escaped, the forged request entry stays inside the
-        client entry, and `logs --errors` shows one client entry and no request entry."""
         _, guest = self.join("Ann")
         forged = "2026-10-17 12:00:00,000 ERROR request method=POST route=/api/fake status=500 pid=host code=state-invalid"
         for sep in ("\u2028", "\u2029"):
             with self.subTest(sep=repr(sep)):
-                self.assertEqual(
-                    self.post(
-                        "/api/client-log",
-                        {"kind": "error", "message": f"boom{sep}{forged}"},
-                        guest,
-                    )[0],
-                    200,
-                )
+                self.logged(guest, {"kind": "error", "message": f"boom{sep}{forged}"})
         log = self.log_text()
         self.assertEqual(
             len([line for line in log.splitlines() if "/api/fake" in line]), 2
@@ -2889,7 +2802,7 @@ class TestClientLog(LogCase):
         self.assertEqual(codes, [200] * 20)
         code, _, out = self.post("/api/client-log", self.ENTRY, ann)
         self.assertEqual((code, out["error"]), (429, "slow-down"))
-        self.assertEqual(self.post("/api/client-log", self.ENTRY, bo)[0], 200)
+        self.logged(bo, self.ENTRY)
 
     SUMMARY: ClassVar[dict[str, Any]] = {
         "kind": "summary",
@@ -2897,12 +2810,12 @@ class TestClientLog(LogCase):
         "ua": "safari phone",
     }
 
+    def summary(self, who: dict[str, str], message: str, **extra: str) -> None:
+        self.logged(who, {**self.SUMMARY, "message": message, **extra})
+
     def test_a_summary_and_the_heartbeat_sent_with_it_leave_no_lines_joined_by_time(
         self,
     ):
-        """README "Logs": a page sends its summary as it sends a heartbeat, whose request entry names the person. The
-        summary leaves no line of its own, no request entry either, until its batch: one entry with no pid and no time
-        but the batch's own. Fault entries keep the pid."""
         pid, guest = self.join("Ann")
         before = len(self.log_text().splitlines())
         self.assertEqual(self.post("/api/heartbeat", {"visible": False}, guest)[0], 200)
@@ -2929,10 +2842,7 @@ class TestClientLog(LogCase):
             [[self.SUMMARY["message"], "phone"]],
         )
         self.assertNotIn("pid=", new[1])
-        self.assertEqual(
-            self.post("/api/client-log", {**self.ENTRY, "fp": "1a2b3c4d"}, guest)[0],
-            200,
-        )
+        self.logged(guest, {**self.ENTRY, "fp": "1a2b3c4d"})
         self.assertTrue(
             self.entry_for(" kind=error ").endswith(
                 f'client pid={pid} kind=error message="TypeError: x is undefined" source=/app.js:12 route=/ ua="chrome computer" fp=1a2b3c4d'
@@ -2943,7 +2853,6 @@ class TestClientLog(LogCase):
         )
 
     def test_a_refused_summary_logs_no_pid(self):
-        """A summary refused for its fields or its rate keeps its request entry, with no pid on it."""
         pid, guest = self.join("Ann")
         for body, code in (
             ({**self.SUMMARY, "text": "x"}, 400),
@@ -2964,32 +2873,12 @@ class TestClientLog(LogCase):
         self.assertNotIn(f"pid={pid}", line)
 
     def test_a_batch_holds_many_summaries_sorted_and_counts_those_past_its_size(self):
-        """Arrival order is gone: Bo's summary, sent second, sorts first."""
         _, ann = self.join("Ann")
         _, bo = self.join("Bo")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=ffff0000 gap=10"},
-                ann,
-            )[0],
-            200,
-        )
-        self.assertEqual(
-            self.post(
-                "/api/client-log", {**self.SUMMARY, "message": "pv=00000000 gap=20"}, bo
-            )[0],
-            200,
-        )
+        self.summary(ann, "pv=ffff0000 gap=10")
+        self.summary(bo, "pv=00000000 gap=20")
         with mock.patch.object(server, "SUMMARY_BATCH_BYTES", 80):
-            self.assertEqual(
-                self.post(
-                    "/api/client-log",
-                    {**self.SUMMARY, "message": "pv=11111111 gap=30"},
-                    bo,
-                )[0],
-                200,
-            )
+            self.summary(bo, "pv=11111111 gap=30")
         self.app.flush_summaries()
         line = self.entry_for(" summary-batch ")
         self.assertIn(" summary-batch summaries=2 dropped=1 counts={} data=", line)
@@ -3006,32 +2895,13 @@ class TestClientLog(LogCase):
             mock.patch.object(server, "SUMMARY_BATCH_SECONDS", 1.5),
             mock.patch.object(server, "SUMMARY_MIN_SENDERS", 1),
         ):
-            app = server.App(d, watch_tunnel=False)
-            app.serve()
-            self.addCleanup(app.shutdown)
-            _, _, out = call(
-                app.guest_port,
-                "POST",
-                "/api/join",
-                {
-                    "name": "Ann",
-                    "device": "computer",
-                    "key": app.session.state["session"]["guestKey"],
-                },
-            )
-            guest = {"X-Session-Secret": out["secret"]}
-
-            def log():
-                return (d / "server.log").read_text(encoding="utf-8")
-
+            app = serve_app(self, d)
+            _, guest = join_app(self, app, "Ann")
             self.assertEqual(
                 call(app.guest_port, "POST", "/api/client-log", self.SUMMARY, guest)[0],
                 200,
             )
-            self.assertTrue(
-                wait_for(lambda: " summary-batch summaries=1 " in log(), seconds=10),
-                log(),
-            )
+            self.wait_for_first_batch(d)
             for gap in (5, 6):
                 self.assertEqual(
                     call(
@@ -3044,12 +2914,20 @@ class TestClientLog(LogCase):
                     200,
                 )
             app.shutdown()
-        self.assertEqual(log().count(" summary-batch summaries=1 "), 1, log())
-        self.assertIn("gap=5", log().splitlines()[-1].replace("\\u0020", " "))
-        self.assertIn(" summary-batch summaries=2 ", log().splitlines()[-1])
+        log = server_log(d)
+        self.assertEqual(log.count(" summary-batch summaries=1 "), 1, log)
+        self.assertIn("gap=5", log.splitlines()[-1].replace("\\u0020", " "))
+        self.assertIn(" summary-batch summaries=2 ", log.splitlines()[-1])
+
+    def wait_for_first_batch(self, folder: Path) -> None:
+        self.assertTrue(
+            wait_for(
+                lambda: " summary-batch summaries=1 " in server_log(folder), seconds=10
+            ),
+            server_log(folder),
+        )
 
     def batch(self):
-        """The newest summary-batch entry: its counts and its [message, ua] pairs."""
         line = self.entry_for(" summary-batch ")
         return (
             line,
@@ -3058,43 +2936,11 @@ class TestClientLog(LogCase):
         )
 
     def test_a_summary_pair_cannot_be_matched_to_the_pid_on_a_fault_entry(self):
-        """A fault and a later repeat of it share one fingerprint, and the fault entry names the person and their
-        browser. An older page's repeat count is dropped, never counted, and the pair keeps only the device class, so
-        no line holds the fingerprint or the browser that would point to the pid."""
         pid, ann = self.join("Ann")
         _, bo = self.join("Bo")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.ENTRY, "ua": "firefox computer", "fp": "1a2b3c4d"},
-                ann,
-            )[0],
-            200,
-        )
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {
-                    **self.SUMMARY,
-                    "message": "pv=aaaa0000 gap=10 rep:1a2b3c4d=2",
-                    "ua": "firefox computer",
-                },
-                ann,
-            )[0],
-            200,
-        )
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {
-                    **self.SUMMARY,
-                    "message": "pv=bbbb0000 gap=20",
-                    "ua": "chrome computer",
-                },
-                bo,
-            )[0],
-            200,
-        )
+        self.logged(ann, {**self.ENTRY, "ua": "firefox computer", "fp": "1a2b3c4d"})
+        self.summary(ann, "pv=aaaa0000 gap=10 rep:1a2b3c4d=2", ua="firefox computer")
+        self.summary(bo, "pv=bbbb0000 gap=20", ua="chrome computer")
         self.app.flush_summaries()
         line, counts, pairs = self.batch()
         self.assertEqual(
@@ -3110,26 +2956,14 @@ class TestClientLog(LogCase):
         return [x for x in self.log_text().splitlines() if " summary-batch " in x]
 
     def test_a_one_on_one_session_writes_its_counts_once_at_shutdown_and_no_pair(self):
-        """One guest joined: no batch reaches two guests, so the session's counts are written once, at shutdown, with
-        no pair (each one page view's record), no fingerprint and no pid; the owner's counts join them."""
         pid, ann = self.join("Ann")
         for msg in (
             "pv=0a1b2c3d gap=5 use:vf-chat=1 rage:vf-vote=1",
             "pv=0a1b2c3d gap=6 rep:1a2b3c4d=1 use:vf-chat=2 dead:vf-pencil=1",
         ):
-            self.assertEqual(
-                self.post("/api/client-log", {**self.SUMMARY, "message": msg}, ann)[0],
-                200,
-            )
+            self.summary(ann, msg)
             self.app.flush_summaries()
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=cccc0000 owner=1 use:vf-gear=1"},
-                self.owner,
-            )[0],
-            200,
-        )
+        self.summary(self.owner, "pv=cccc0000 owner=1 use:vf-gear=1")
         self.assertEqual(self.summary_batches(), [])
         self.app.flush_summaries(stopping=True)
         lines = self.summary_batches()
@@ -3142,18 +2976,9 @@ class TestClientLog(LogCase):
             self.assertNotIn(leak, lines[0])
 
     def test_two_joined_guests_and_one_sender_write_no_counts_at_shutdown(self):
-        """One on one is who joined, not who sent: a second guest whose page never hid still makes the one sender's
-        counts theirs alone, so at shutdown they are only counted as dropped."""
         _, ann = self.join("Ann")
         self.join("Bo")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=aaaa0000 use:vf-chat=1"},
-                ann,
-            )[0],
-            200,
-        )
+        self.summary(ann, "pv=aaaa0000 use:vf-chat=1")
         self.app.flush_summaries(stopping=True)
         lines = self.summary_batches()
         self.assertEqual(len(lines), 1, lines)
@@ -3162,27 +2987,15 @@ class TestClientLog(LogCase):
         )
 
     def test_one_guests_trailing_batch_is_still_dropped_when_the_session_had_two(self):
-        """Once two guests sent, a last batch holding one guest's summaries is theirs, so at shutdown it is only
-        counted."""
         _, ann = self.join("Ann")
         _, bo = self.join("Bo")
         for msg, who in (
             ("pv=aaaa0000 use:vf-chat=1", ann),
             ("pv=bbbb0000 use:vf-chat=2", bo),
         ):
-            self.assertEqual(
-                self.post("/api/client-log", {**self.SUMMARY, "message": msg}, who)[0],
-                200,
-            )
+            self.summary(who, msg)
         self.app.flush_summaries()
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=aaaa0000 use:vf-vote=4"},
-                ann,
-            )[0],
-            200,
-        )
+        self.summary(ann, "pv=aaaa0000 use:vf-vote=4")
         self.app.flush_summaries(stopping=True)
         lines = self.summary_batches()
         self.assertEqual(len(lines), 2, lines)
@@ -3192,25 +3005,13 @@ class TestClientLog(LogCase):
         )
 
     def test_one_guests_summaries_wait_for_a_second_guest_before_any_batch(self):
-        """Every batch, not only the last: a batch holding one guest's summaries would be theirs, its counts beside a
-        fingerprint their fault entry names. It waits, and is written with the next guest's."""
         _, ann = self.join("Ann")
         _, bo = self.join("Bo")
         for msg in ("pv=aaaa0000 gap=10", "pv=aaaa0000 use:vf-chat=1"):
-            self.assertEqual(
-                self.post("/api/client-log", {**self.SUMMARY, "message": msg}, ann)[0],
-                200,
-            )
+            self.summary(ann, msg)
         self.app.flush_summaries()
         self.assertNotIn(" summary-batch ", self.log_text())
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=bbbb0000 use:vf-chat=2"},
-                bo,
-            )[0],
-            200,
-        )
+        self.summary(bo, "pv=bbbb0000 use:vf-chat=2")
         self.app.flush_summaries()
         line, counts, pairs = self.batch()
         self.assertIn(" summary-batch summaries=3 dropped=0 ", line)
@@ -3225,13 +3026,7 @@ class TestClientLog(LogCase):
         )
 
     def test_the_owners_own_summaries_are_written_alone(self):
-        """The owner's summaries are the reader's own: a batch with no guest's is written."""
-        code, _, _ = self.post(
-            "/api/client-log",
-            {**self.SUMMARY, "message": "pv=cccc0000 owner=1 use:vf-gear=1"},
-            self.owner,
-        )
-        self.assertEqual(code, 200)
+        self.summary(self.owner, "pv=cccc0000 owner=1 use:vf-gear=1")
         self.app.flush_summaries()
         self.assertEqual(
             self.batch()[1:], ({"use:vf-gear": 1}, [["pv=cccc0000 owner=1", "phone"]])
@@ -3247,40 +3042,16 @@ class TestClientLog(LogCase):
             )
             app.hold_summary("pv=0a1b2c3d gap=5", "safari phone")
             app.serve()
-            log = lambda: (d / "server.log").read_text(encoding="utf-8")  # noqa: E731
-            self.assertTrue(
-                wait_for(lambda: " summary-batch summaries=1 " in log(), seconds=10),
-                log(),
-            )
+            self.wait_for_first_batch(d)
         self.assertGreater(app.sync_tunnel.call_count, 0)
 
     def test_feature_counts_add_up_across_people_with_no_pid_and_no_text(self):
-        """use:<component> counts from many pages become one count per component in the batch; a token naming
-        anything but a vf- or core- component (text, a name, digits) is dropped."""
         pid, ann = self.join("Ann")
         _, bo = self.join("Bo")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {
-                    **self.SUMMARY,
-                    "message": "pv=aaaa0000 use:vf-chat=2 use:vf-keysbtn=1 use:Quillon=4 use:vf-x1=1",
-                },
-                ann,
-            )[0],
-            200,
+        self.summary(
+            ann, "pv=aaaa0000 use:vf-chat=2 use:vf-keysbtn=1 use:Quillon=4 use:vf-x1=1"
         )
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {
-                    **self.SUMMARY,
-                    "message": "pv=bbbb0000 use:vf-chat=3 use:core-records=1",
-                },
-                bo,
-            )[0],
-            200,
-        )
+        self.summary(bo, "pv=bbbb0000 use:vf-chat=3 use:core-records=1")
         self.app.flush_summaries()
         line, counts, pairs = self.batch()
         self.assertEqual(
@@ -3295,17 +3066,8 @@ class TestClientLog(LogCase):
         _, ann = self.join("Ann")
         _, bo = self.join("Bo")
         msg = "pv=aaaa0000 rage:vf-vote=1 dead:vf-pencil=2 rage:Send_it=1 dead:vf-Hello=1 rage:vf-vote=x"
-        self.assertEqual(
-            self.post("/api/client-log", {**self.SUMMARY, "message": msg}, ann)[0], 200
-        )
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {**self.SUMMARY, "message": "pv=aaaa0000 rage:vf-vote=2"},
-                bo,
-            )[0],
-            200,
-        )
+        self.summary(ann, msg)
+        self.summary(bo, "pv=aaaa0000 rage:vf-vote=2")
         self.app.flush_summaries()
         line, counts, pairs = self.batch()
         self.assertEqual(counts, {"dead:vf-pencil": 2, "rage:vf-vote": 3})
@@ -3314,7 +3076,6 @@ class TestClientLog(LogCase):
         self.assertNotIn("Hello", line)
 
     def test_summaries_and_faults_have_separate_rate_buckets(self):
-        """At most 6 summaries a minute per person, and a page in an error loop cannot starve them, or the reverse."""
         _, ann = self.join("Ann")
         self.assertEqual(
             [self.post("/api/client-log", self.SUMMARY, ann)[0] for _ in range(6)],
@@ -3335,25 +3096,13 @@ class TestClientLog(LogCase):
             [self.post("/api/client-log", self.ENTRY, bo)[0] for _ in range(20)],
             [200] * 20,
         )
-        self.assertEqual(self.post("/api/client-log", self.SUMMARY, bo)[0], 200)
+        self.logged(bo, self.SUMMARY)
 
     def test_client_entries_rotate_with_the_log_at_its_size(self):
         d = tmpdir(self)
         with mock.patch.object(server, "LOG_BYTES", 400):
-            app = server.App(d, watch_tunnel=False)
-            app.serve()
-            self.addCleanup(app.shutdown)
-            _code, _, out = call(
-                app.guest_port,
-                "POST",
-                "/api/join",
-                {
-                    "name": "Ann",
-                    "device": "computer",
-                    "key": app.session.state["session"]["guestKey"],
-                },
-            )
-            guest = {"X-Session-Secret": out["secret"]}
+            app = serve_app(self, d)
+            _, guest = join_app(self, app, "Ann")
             for i in range(20):
                 call(
                     app.guest_port,
@@ -3362,19 +3111,14 @@ class TestClientLog(LogCase):
                     {"kind": "error", "message": f"entry-{i:02d}"},
                     guest,
                 )
-        for h in app.log.handlers:
-            h.flush()
         self.assertEqual(
             sorted(p.name for p in d.glob("server.log*")),
             ["server.log", "server.log.1", "server.log.2", "server.log.3"],
         )
-        self.assertIn("entry-19", (d / "server.log").read_text(encoding="utf-8"))
+        self.assertIn("entry-19", log_text(app))
 
 
 class TestFaultSpike(LogCase):
-    """README "Logs": SPIKE_THRESHOLD faults of one kind (client error, rejection or api, or a 5xx answer) within
-    SPIKE_WINDOW seconds write one fault-spike event from the server's own counts, then none for SPIKE_COOLDOWN."""
-
     PLANTED: ClassVar[dict[str, Any]] = {
         "kind": "error",
         "message": "planted-message-okapi",
@@ -3386,16 +3130,12 @@ class TestFaultSpike(LogCase):
 
     def spikes(self):
         with self.app.session._lock:
-            return [
-                e
-                for e in self.app.session.state["log"]["events"]
-                if e["kind"] == "fault-spike"
-            ]
+            return self.events("fault-spike")
 
-    def fault(self, headers, body=None):
-        self.assertEqual(
-            self.post("/api/client-log", body or self.PLANTED, headers)[0], 200
-        )
+    def fault(
+        self, headers: dict[str, str], body: dict[str, Any] | None = None
+    ) -> None:
+        self.logged(headers, body or self.PLANTED)
 
     def test_the_constants_are_the_decided_values(self):
         self.assertEqual(
@@ -3492,13 +3232,7 @@ class TestFaultSpike(LogCase):
         _, guest = self.join("Ann")
         for _ in range(server.SPIKE_THRESHOLD):
             self.fault(guest, {**self.PLANTED, "kind": "api", "code": "network"})
-        code, _, out = call(
-            self.app.control_port,
-            "GET",
-            "/api/wait?after=handled&timeout=5",
-            headers={"X-Shared-Token": self.app.hub.token},
-            timeout=20,
-        )
+        code, _, out = self.control_get("/api/wait?after=handled&timeout=5", timeout=20)
         self.assertEqual(code, 200)
         self.assertEqual(
             [(e["kind"], e["fault"]) for e in out["events"]], [("fault-spike", "api")]
@@ -3506,22 +3240,15 @@ class TestFaultSpike(LogCase):
 
 
 class TestHostHealth(LogCase):
-    """README "Logs", "Host Health": GET /api/owner/health answers the owner what `logs --summary --json` prints for the
-    whole kept log, and the sections its plain text prints; anyone else 403 owner-only."""
-
     def test_the_owner_reads_the_summary_and_its_sections(self):
         _, ann = self.join("Ann")
-        self.assertEqual(
-            self.post(
-                "/api/client-log",
-                {
-                    "kind": "error",
-                    "message": "TypeError: x is undefined",
-                    "fp": "1a2b3c4d",
-                },
-                ann,
-            )[0],
-            200,
+        self.logged(
+            ann,
+            {
+                "kind": "error",
+                "message": "TypeError: x is undefined",
+                "fp": "1a2b3c4d",
+            },
         )
         code, _, out = self.get(server.HEALTH, self.owner)
         self.assertEqual(code, 200, out)
@@ -3585,8 +3312,6 @@ class TestTunnelWatch(unittest.TestCase):
 
 
 class TestModerationRoutes(ServerCase):
-    """Phase 4c routes over HTTP: who may call them and what each viewer then reads."""
-
     def setUp(self):
         super().setUp()
         self.open_round("Q1")
@@ -3767,10 +3492,6 @@ class TestModerationRoutes(ServerCase):
 
 
 class TestPrototypePage(ServerCase):
-    """Phase 7 (Q98): GET /proto/<qid> serves the prototype page for a prototype question only; an html variant stays
-    a sandboxed asset (scripts, no same origin) that only the session's own pages may frame; POST /api/annotate is a
-    person route under the JSON, body-cap and write-rate rules."""
-
     VARIANT_HTML = b"<!doctype html><html><body><main><button>Pay now</button></main></body></html>"
 
     def setUp(self):
@@ -3971,8 +3692,6 @@ class TestPrototypePage(ServerCase):
 
 
 class StubLiveStarter:
-    """A live starter tests hand the server: start answers `url` (or raises `fail`) and records each call; stop records."""
-
     def __init__(self, url="https://quiet-fox.trycloudflare.com", fail=None):
         self.url, self.fail, self.started, self.stopped = url, fail, [], []
 
@@ -3987,11 +3706,6 @@ class StubLiveStarter:
 
 
 class TestLiveRoutes(ServerCase):
-    """The live tier's routes: `add-live` (an op on the control listener), and the owner's POST /api/live/approve and
-    /api/live/stop on the guest listener. Approve hands the entry to the server's live starter outside the state lock and
-    sets it running with the origin the starter returns; Stop, turning the live tier off and ending the session end it and
-    stop what the starter began. /api/state carries an entry's url to guests only while it runs."""
-
     def setUp(self):
         super().setUp()
         self.stub = self.app.live_starter = StubLiveStarter()
@@ -4192,53 +3906,21 @@ class TestLiveRoutes(ServerCase):
         self.assertEqual(server.ROUTES["/api/live/stop"], ("owner", "stop_live"))
 
 
-class TestConnectYourClaude(ServerCase):
-    """Phase 8 (R2-12, C18-C20): a guest's `runner: self` request runs on their own Claude through the four
-    /api/mine/requests* routes. It never reaches the owner's queue or the control channel, and only the requester's
-    own secret reads, claims, answers or fails it. Expected values come from the Design's request rules and routes."""
-
-    def setUp(self):
-        super().setUp()
-        self.open_round("Q1")
-        _, self.ann = self.join("Ann")
-        _, self.bo = self.join("Bo")
-        code, _, out = self.post(
-            "/api/request",
-            {
-                "qid": "Q1",
-                "kind": "ask",
-                "text": "Which step drops most?",
-                "runner": "self",
-            },
-            self.ann,
-        )
-        self.assertEqual(code, 200, out)
-        self.rid = out["id"]
-
-    def control(self, path):
-        return call(
-            self.app.control_port,
-            "GET",
-            path,
-            headers={"X-Shared-Token": self.app.hub.token},
-        )
-
+class TestConnectYourClaude(SelfRequestCase):
     def test_a_self_request_answered_through_the_mine_routes_makes_no_control_event(
         self,
     ):
         self.assertEqual(
             self.post("/api/mine/requests/claim", {"id": self.rid}, self.ann)[0], 200
         )
-        body = {
-            "id": self.rid,
-            "summary": "The address step.",
-            "sources": [{"title": "Notes", "url": "https://example.com/n"}],
-            "report": "",
-            "used": [],
-            "why": "Mine.",
-        }
+        body = own_result(
+            self.rid,
+            "The address step.",
+            sources=[{"title": "Notes", "url": "https://example.com/n"}],
+            why="Mine.",
+        )
         self.assertEqual(self.post("/api/mine/requests/result", body, self.ann)[0], 200)
-        code, _, status = self.control("/api/status")
+        code, _, status = self.control_get("/api/status")
         self.assertEqual(
             (code, status["unhandled"], status["queue"]["requests"]), (200, 0, 0)
         )
@@ -4254,36 +3936,16 @@ class TestConnectYourClaude(ServerCase):
         )
         self.assertNotIn("Q1", self.get("/api/state", self.bo)[2]["results"])
         (res,) = self.get("/api/state", self.ann)[2]["results"]["Q1"]
-        self.assertEqual(
-            self.post(
-                "/api/request/act", {"action": "publish", "id": res["id"]}, self.owner
-            )[0],
-            200,
-        )
+        self.publish(res["id"])
         (res,) = self.get("/api/state", self.bo)[2]["results"]["Q1"]
         self.assertEqual(
             (res["summary"], res["by"]["kind"]), ("The address step.", "guest-claude")
         )
 
     def test_another_persons_secret_cannot_read_claim_answer_or_fail_it(self):
-        body = {
-            "id": self.rid,
-            "summary": "Bo's answer.",
-            "sources": [],
-            "report": "",
-            "used": [],
-            "why": "",
-        }
         for who in (self.bo, self.owner):
             self.assertEqual(self.get("/api/mine/requests", who)[2]["requests"], [])
-            for path, b in (
-                ("claim", {"id": self.rid}),
-                ("result", body),
-                ("fail", {"id": self.rid, "reason": "Mine now."}),
-            ):
-                with self.subTest(path=path, who=sorted(who)):
-                    code, _, out = self.post(f"/api/mine/requests/{path}", b, who)
-                    self.assertEqual((code, out["error"]), (404, "no-such-request"))
+            self.assert_mine_routes_refuse(who)
         self.assertNotIn(
             "Which step drops most?", json.dumps(self.get("/api/state", self.bo)[2])
         )
@@ -4316,28 +3978,9 @@ class TestConnectYourClaude(ServerCase):
         self.assertEqual((code, out["error"]), (429, "slow-down"))
 
 
-class TestWatcherKey(ServerCase):
-    """Fix 3 of the Phase 8 security review: what a guest pastes into their own Claude is a watcher key, not their
-    session secret. It works on GET /api/mine/requests and the three POST /api/mine/requests/* routes only, for its own
-    person's requests, until revoked; every other route answers 401 to it. Expected values: the review's requirements."""
-
+class TestWatcherKey(SelfRequestCase):
     def setUp(self):
         super().setUp()
-        self.open_round("Q1")
-        self.ann_pid, self.ann = self.join("Ann")
-        _, self.bo = self.join("Bo")
-        code, _, out = self.post(
-            "/api/request",
-            {
-                "qid": "Q1",
-                "kind": "ask",
-                "text": "Which step drops most?",
-                "runner": "self",
-            },
-            self.ann,
-        )
-        self.assertEqual(code, 200, out)
-        self.rid = out["id"]
         code, _, out = self.post("/api/watcher", {}, self.ann)
         self.assertEqual(code, 200, out)
         self.key = {"X-Watcher-Key": out["token"]}
@@ -4349,14 +3992,7 @@ class TestWatcherKey(ServerCase):
         self.assertEqual(
             self.post("/api/mine/requests/claim", {"id": self.rid}, self.key)[0], 200
         )
-        body = {
-            "id": self.rid,
-            "summary": "The address step.",
-            "sources": [],
-            "report": "",
-            "used": [],
-            "why": "",
-        }
+        body = own_result(self.rid, "The address step.")
         self.assertEqual(self.post("/api/mine/requests/result", body, self.key)[0], 200)
         self.assertNotIn(
             self.token, (self.d / "state.json").read_text(encoding="utf-8")
@@ -4432,32 +4068,13 @@ class TestWatcherKey(ServerCase):
         self.assertEqual((code, out["error"]), (403, "guests-only"))
 
     def test_another_persons_watcher_key_cannot_touch_these_requests(self):
-        code, _, out = self.post("/api/watcher", {}, self.bo)
+        out = self.post("/api/watcher", {}, self.bo)[2]
         bo_key = {"X-Watcher-Key": out["token"]}
         self.assertEqual(self.get("/api/mine/requests", bo_key)[2]["requests"], [])
-        body = {
-            "id": self.rid,
-            "summary": "Bo's answer.",
-            "sources": [],
-            "report": "",
-            "used": [],
-            "why": "",
-        }
-        for path, b in (
-            ("claim", {"id": self.rid}),
-            ("result", body),
-            ("fail", {"id": self.rid, "reason": "Mine now."}),
-        ):
-            with self.subTest(path=path):
-                code, _, out = self.post(f"/api/mine/requests/{path}", b, bo_key)
-                self.assertEqual((code, out["error"]), (404, "no-such-request"))
+        self.assert_mine_routes_refuse(bo_key)
 
 
 class TestReports(ServerCase):
-    """Report a problem over HTTP. Expected values come from the approved V1 (feedback triage row 38): POST /api/report
-    is a person route whose picture is png, jpeg or webp up to 512 KB with its own body cap, allowed while uploads are
-    off; reports, their pictures, Seen, Resolved and Ask are the owner's; only the owner's Ask wakes the watcher."""
-
     CTX: ClassVar[dict[str, Any]] = {
         "view": "focus",
         "device": "phone",
@@ -4503,13 +4120,7 @@ class TestReports(ServerCase):
             "/api/report/act", {"id": "F1", "action": "ask"}, self.owner
         )
         self.assertEqual((code, out["asked"]), (200, True), out)
-        code, _, out = call(
-            self.app.control_port,
-            "GET",
-            "/api/wait?after=handled&timeout=5",
-            headers={"X-Shared-Token": self.app.hub.token},
-            timeout=20,
-        )
+        code, _, out = self.control_get("/api/wait?after=handled&timeout=5", timeout=20)
         self.assertEqual(
             [(e["kind"], e["report"], e["qid"], e["text"]) for e in out["events"]],
             [("report-filed", "F1", "Q1", "Send does nothing")],
@@ -4543,7 +4154,6 @@ class TestReports(ServerCase):
                 )
 
     def test_a_stranger_is_refused_a_report_before_its_body_is_read(self):
-        """No secret, no wait: the 401 comes from the headers, while the claimed 2.8 MB body never arrives."""
         code, _, out = call(
             self.port,
             "POST",
@@ -4559,7 +4169,6 @@ class TestReports(ServerCase):
     def test_four_512_kb_screenshots_go_in_one_report_and_the_owner_reads_each_back(
         self,
     ):
-        """The owner's ask (2026-10-21): up to four pictures in the first send, each within the 512 KB cap."""
         shots = [b"\xff\xd8\xff" + bytes([n]) * (512 * 1024 - 3) for n in range(4)]
         code, _, out = self.post(
             "/api/report",
@@ -4683,13 +4292,6 @@ class TestReports(ServerCase):
 
 
 class TestUploads(ServerCase):
-    """Phase 9 routes: /api/upload/offer, /api/upload/act, /api/upload/chunk. Expected values come from the Design's
-    Guest listener routes (offer cap 96 KB; chunk raw bytes with X-Upload-Id, X-Chunk-Index, X-Chunk-Total,
-    X-Chunk-Sha256 and X-File-Sha256 on the last; a repeat answers {received}; a gap is 409 chunk-gap), the Upload
-    rules (tmp and stored never on the wire), the Brief's upload criteria (AC 21 decline discards, AC 40 chunked with
-    resume and a whole-file hash check) and the Phase 9 security brief (sizes checked before a body is read; files in
-    the private data folder, never under a served path). Chunks are 1024 bytes here; hashes are sha256 of the bytes."""
-
     CHUNK = 1024
     DATA = b"%PDF-1.7\n" + bytes(range(256)) * 9 + b"%%EOF"
 
@@ -4744,6 +4346,13 @@ class TestUploads(ServerCase):
             h["X-File-Sha256"] = whole or hashlib.sha256(data).hexdigest()
         return h
 
+    def chunk_head(self, length: int, headers: Mapping[str, object]) -> bytes:
+        return raw_head(
+            self.port,
+            "POST /api/upload/chunk HTTP/1.1",
+            {**headers, "Content-Length": length},
+        )
+
     def chunk(self, who, uid, index, data=DATA, **kw):
         piece = data[index * self.CHUNK : (index + 1) * self.CHUNK]
         return call(
@@ -4770,19 +4379,8 @@ class TestUploads(ServerCase):
         code, _, out = self.chunk(self.ann, uid, 0)
         self.assertEqual((code, out["received"]), (200, 1), out)
         piece = self.DATA[self.CHUNK : 2 * self.CHUNK]
-        head = "".join(
-            f"{k}: {v}\r\n"
-            for k, v in {
-                "Host": f"127.0.0.1:{self.port}",
-                "Content-Length": str(len(piece)),
-                **self.chunk_headers(self.ann, uid, 1, piece),
-            }.items()
-        )
-        raw_exchange(
-            self.port,
-            f"POST /api/upload/chunk HTTP/1.1\r\n{head}\r\n".encode() + piece[:300],
-            wait=0.5,
-        )
+        head = self.chunk_head(len(piece), self.chunk_headers(self.ann, uid, 1, piece))
+        raw_exchange(self.port, head + piece[:300], wait=0.5)
         self.assertEqual(
             wait_for(lambda: uid not in self.app.session._sending, seconds=5), True
         )
@@ -4806,11 +4404,7 @@ class TestUploads(ServerCase):
         self.assertEqual(
             (self.d / "uploads" / "accepted" / stored).read_bytes(), self.DATA
         )
-        ev = [
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "upload-received"
-        ]
+        ev = self.events("upload-received")
         self.assertEqual(
             [(e["upload"], e["file"], e["stored"], e["qid"]) for e in ev],
             [(uid, "funnel.pdf", f"uploads/accepted/{stored}", "Q1")],
@@ -4835,11 +4429,7 @@ class TestUploads(ServerCase):
         self.assertEqual(self.mine(self.ann, uid)["status"]["kind"], "failed")
         self.assertEqual((self.files("pending"), self.files("accepted")), ([], []))
         self.assertEqual(
-            [
-                e
-                for e in self.app.session.state["log"]["events"]
-                if e["kind"] == "upload-received"
-            ],
+            self.events("upload-received"),
             [],
         )
 
@@ -4884,11 +4474,11 @@ class TestUploads(ServerCase):
             self.ann,
         )
         self.assertEqual(code, 200, out)
-        time.sleep(PAST_WRITE)
+        self.past_write()
         sending = self.accepted(self.ann, name="b.pdf")
         self.assertEqual(self.chunk(self.ann, sending, 0)[0], 200)
         offered = self.offer(self.bo)
-        time.sleep(PAST_WRITE)
+        self.past_write()
         declined = self.accepted(self.bo, name="c.pdf")
         self.assertEqual(self.chunk(self.bo, declined, 0)[0], 200)
         self.post("/api/upload/act", {"id": declined, "action": "decline"}, self.owner)
@@ -4954,12 +4544,12 @@ class TestUploads(ServerCase):
                 )[0],
                 200,
             )
-            time.sleep(PAST_WRITE)
+            self.past_write()
         code, _, out = self.post(
             "/api/chat", {"text": "Look", "attachments": [shown]}, self.ann
         )
         self.assertEqual(code, 200, out)
-        time.sleep(PAST_WRITE)
+        self.past_write()
         code, _, out = self.post(
             "/api/discussion",
             {"qid": "Q1", "text": "Mine", "attachments": [hidden]},
@@ -5029,20 +4619,9 @@ class TestUploads(ServerCase):
         h = self.chunk_headers(self.ann, uid, 0, b"")
         for length, want in ((self.CHUNK + 1, 413), (10, 400)):
             with self.subTest(length=length):
-                head = "".join(
-                    f"{k}: {v}\r\n"
-                    for k, v in {
-                        "Host": f"127.0.0.1:{self.port}",
-                        **h,
-                        "Content-Length": str(length),
-                    }.items()
-                )
+                head = self.chunk_head(length, h)
                 t0 = time.monotonic()
-                got, _ = raw_exchange(
-                    self.port,
-                    f"POST /api/upload/chunk HTTP/1.1\r\n{head}\r\n".encode(),
-                    wait=3.0,
-                )
+                got, _ = raw_exchange(self.port, head, wait=3.0)
                 self.assertEqual(status_and_headers(got)[0], want)
                 self.assertLess(time.monotonic() - t0, 2.5)
         code, _, out = self.post(
@@ -5056,21 +4635,14 @@ class TestUploads(ServerCase):
 
     def test_one_piece_per_person_is_read_at_a_time(self):
         first = self.accepted(self.ann)
-        time.sleep(PAST_WRITE)
+        self.past_write()
         second = self.accepted(self.ann, name="b.pdf")
         piece = self.DATA[: self.CHUNK]
-        head = "".join(
-            f"{k}: {v}\r\n"
-            for k, v in {
-                "Host": f"127.0.0.1:{self.port}",
-                "Content-Length": str(len(piece)),
-                **self.chunk_headers(self.ann, first, 0, piece),
-            }.items()
+        head = self.chunk_head(
+            len(piece), self.chunk_headers(self.ann, first, 0, piece)
         )
         with socket.create_connection(("127.0.0.1", self.port), timeout=5) as slow:
-            slow.sendall(
-                f"POST /api/upload/chunk HTTP/1.1\r\n{head}\r\n".encode() + piece[:10]
-            )
+            slow.sendall(head + piece[:10])
             self.assertTrue(
                 wait_for(lambda: self.ann_pid in self.app._chunk_readers, seconds=5)
             )
@@ -5160,14 +4732,20 @@ class TestUploads(ServerCase):
 
 
 class TestDiscussion(ServerCase):
-    """A Discussion under each question: anyone who may write comments, its author edits or deletes their own, the
-    owner hides any, "@Claude" files an owner-gated ask, unread is per person, and the digest carries it."""
-
     def setUp(self):
         super().setUp()
         self.open_round("Q1", "Q2")
         self.ann_pid, self.ann = self.join("Ann")
         self.bo_pid, self.bo = self.join("Bo")
+
+    def hide(
+        self, cid: str, on: bool = True, who: dict[str, str] | None = None
+    ) -> tuple[int, dict[str, str], Any]:
+        return self.post(
+            "/api/discussion/hide",
+            {"qid": "Q1", "id": cid, "on": on},
+            who or self.owner,
+        )
 
     def say(self, who, text, qid="Q1"):
         code, _, out = self.post("/api/discussion", {"qid": qid, "text": text}, who)
@@ -5193,9 +4771,7 @@ class TestDiscussion(ServerCase):
             code, _, out = self.post(path, {"qid": "Q1", "id": cid, **body}, self.bo)
             self.assertEqual((code, out["error"]), (404, "not-found"), path)
         self.assertEqual(
-            self.post(
-                "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.bo
-            )[2]["error"],
+            self.hide(cid, who=self.bo)[2]["error"],
             "owner-only",
         )
         self.assertEqual(
@@ -5227,7 +4803,7 @@ class TestDiscussion(ServerCase):
         (c,) = self.comments(self.bo)
         self.assertEqual(c["text"], "Second thought")
         self.assertIn("edited", c)
-        time.sleep(1.05)
+        self.past_write()
         rev = self.app.session.state["rev"]
         self.assertEqual(
             self.post(
@@ -5247,7 +4823,7 @@ class TestDiscussion(ServerCase):
             self.post("/api/discussion/delete", {"qid": "Q1", "id": cid}, self.ann)[0],
             429,
         )
-        time.sleep(1.05)
+        self.past_write()
         self.assertEqual(
             self.post("/api/discussion/delete", {"qid": "Q1", "id": cid}, self.ann)[0],
             404,
@@ -5258,9 +4834,7 @@ class TestDiscussion(ServerCase):
     ):
         cid = self.say(self.ann, "Off topic")["id"]
         keep = self.say(self.bo, "On topic")["id"]
-        code, _, out = self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-        )
+        code, _, out = self.hide(cid)
         self.assertEqual((code, out["hidden"]), (200, True))
         self.assertEqual([c["id"] for c in self.comments(self.bo)], [keep])
         self.assertNotIn("Off topic", json.dumps(self.get("/api/state", self.bo)[2]))
@@ -5272,19 +4846,15 @@ class TestDiscussion(ServerCase):
             [(c["id"], "hidden" in c) for c in self.comments(self.ann)],
             [(cid, True), (keep, False)],
         )
-        time.sleep(1.05)
+        self.past_write()
         rev = self.app.session.state["rev"]
         self.assertEqual(
-            self.post(
-                "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-            )[2]["hidden"],
+            self.hide(cid)[2]["hidden"],
             True,
         )
         self.assertEqual(self.app.session.state["rev"], rev)
-        time.sleep(1.05)
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": False}, self.owner
-        )
+        self.past_write()
+        self.hide(cid, on=False)
         self.assertEqual([c["id"] for c in self.comments(self.bo)], [cid, keep])
 
     def test_each_route_takes_one_write_a_second_per_person(self):
@@ -5315,7 +4885,7 @@ class TestDiscussion(ServerCase):
             )[0],
             400,
         )
-        time.sleep(1.05)
+        self.past_write()
         rev = self.app.session.state["rev"]
         self.post(
             "/api/discussion/react",
@@ -5344,7 +4914,7 @@ class TestDiscussion(ServerCase):
             self.get("/api/state", self.bo)[2]["me"]["discussionSeen"],
             {"Q1": at[first]},
         )
-        time.sleep(1.05)
+        self.past_write()
         rev = self.app.session.state["rev"]
         self.assertEqual(
             self.post("/api/discussion/read", {"qid": "Q1", "at": at[first]}, self.bo)[
@@ -5353,7 +4923,7 @@ class TestDiscussion(ServerCase):
             False,
         )
         self.assertEqual(self.app.session.state["rev"], rev)
-        time.sleep(1.05)
+        self.past_write()
         self.post("/api/discussion/read", {"qid": "Q1", "at": 9e12}, self.bo)
         self.assertEqual(
             self.get("/api/state", self.bo)[2]["me"]["discussionSeen"],
@@ -5425,15 +4995,9 @@ class TestDiscussion(ServerCase):
         self.say(self.ann, "Pin it on phones")
         hidden = self.say(self.bo, "Off topic")["id"]
         self.say(self.owner, "@Claude check the big shops")
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": hidden, "on": True}, self.owner
-        )
+        self.hide(hidden)
         self.post("/api/round/send", {}, self.owner)
-        ev = next(
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "round-sent"
-        )
+        ev = self.events("round-sent")[0]
         q1 = next(q for q in ev["digest"]["questions"] if q["id"] == "Q1")
         self.assertEqual(
             q1["discussion"],
@@ -5445,10 +5009,7 @@ class TestDiscussion(ServerCase):
         self.assertNotIn(
             "discussion", next(q for q in ev["digest"]["questions"] if q["id"] == "Q2")
         )
-        self.assertEqual(
-            self.post("/api/session/settings", {"digestNames": True}, self.owner)[0],
-            200,
-        )
+        self.settings(digestNames=True)
         named = next(
             q for q in self.app.session._digest(1)["questions"] if q["id"] == "Q1"
         )["discussion"]
@@ -5461,9 +5022,7 @@ class TestDiscussion(ServerCase):
         self,
     ):
         cid = self.say(self.ann, "Off topic")["id"]
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-        )
+        self.hide(cid)
         self.assertEqual(
             self.post(
                 "/api/discussion/edit",
@@ -5484,13 +5043,11 @@ class TestDiscussion(ServerCase):
             mock.patch.object(session, "MAX_MY_COMMENTS", 2),
         ):
             cid = self.say(self.ann, "One")["id"]
-            self.post(
-                "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-            )
+            self.hide(cid)
             self.say(self.bo, "Bo's")
-            time.sleep(1.05)
+            self.past_write()
             self.say(self.ann, "Two")
-            time.sleep(1.05)
+            self.past_write()
             code, _, out = self.post(
                 "/api/discussion", {"qid": "Q1", "text": "Three"}, self.ann
             )
@@ -5499,7 +5056,7 @@ class TestDiscussion(ServerCase):
                 "/api/discussion", {"qid": "Q1", "text": "Kim's"}, self.owner
             )
             self.assertEqual((code, out["error"]), (409, "discussion-full"))
-            time.sleep(1.05)
+            self.past_write()
             self.say(self.ann, "On Q2", qid="Q2")
 
     def test_at_claude_past_the_pending_cap_posts_the_comment_and_says_no_request_was_filed(
@@ -5514,7 +5071,7 @@ class TestDiscussion(ServerCase):
                 )[0],
                 200,
             )
-            time.sleep(1.05)
+            self.past_write()
             out = self.say(self.ann, "@Claude and this too?")
         self.assertNotIn("request", out)
         self.assertEqual(out["requestRefused"], "too-many-pending")
@@ -5537,7 +5094,7 @@ class TestDiscussion(ServerCase):
         self,
     ):
         t = time.time()
-        with self.app.session._tx() as st:
+        with self.tx() as st:
             st["discussions"]["Q1"] = [
                 {
                     "id": f"D{i}",
@@ -5583,7 +5140,7 @@ class TestDiscussion(ServerCase):
             (out.get("requestRefused"), "request" in out), ("slow-down", False)
         )
         self.assertEqual(len(self.app.session.state["requests"]), 1)
-        time.sleep(1.05)
+        self.past_write()
         self.assertIn("request", self.say(self.bo, "@Claude from Bo"))
         self.assertEqual(
             self.post(
@@ -5599,7 +5156,7 @@ class TestDiscussion(ServerCase):
         self.assertEqual(self.get("/api/state", self.bo)[2]["me"]["discussionSeen"], {})
         at = {c["text"]: c["at"] for c in self.app.session.state["discussions"]["Q1"]}
         self.post("/api/discussion/read", {"qid": "Q1", "at": at["Two"]}, self.bo)
-        time.sleep(1.05)
+        self.past_write()
         self.say(self.bo, "Three")
         three = self.app.session.state["discussions"]["Q1"][-1]["at"]
         self.assertEqual(
@@ -5608,9 +5165,7 @@ class TestDiscussion(ServerCase):
 
     def test_a_hidden_comment_names_no_removed_person_in_the_snapshot(self):
         cid = self.say(self.ann, "Ask @Bo")["id"]
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-        )
+        self.hide(cid)
         self.assertEqual(
             self.post(
                 "/api/person/remove", {"pid": self.bo_pid, "on": True}, self.owner
@@ -5618,19 +5173,15 @@ class TestDiscussion(ServerCase):
             200,
         )
         self.assertNotIn(self.bo_pid, self.get("/api/state", self.owner)[2]["mentions"])
-        time.sleep(1.05)
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": False}, self.owner
-        )
+        self.past_write()
+        self.hide(cid, on=False)
         self.assertIn(self.bo_pid, self.get("/api/state", self.owner)[2]["mentions"])
 
     def test_reading_stops_at_the_newest_comment_this_viewer_sees(self):
         self.say(self.ann, "One")
         time.sleep(0.01)
         cid = self.say(self.bo, "Two")["id"]
-        self.post(
-            "/api/discussion/hide", {"qid": "Q1", "id": cid, "on": True}, self.owner
-        )
+        self.hide(cid)
         self.post("/api/discussion/read", {"qid": "Q1", "at": 9e12}, self.ann)
         one = self.app.session.state["discussions"]["Q1"][0]["at"]
         self.assertEqual(
@@ -5666,11 +5217,7 @@ class TestDiscussion(ServerCase):
 
     def test_hiding_a_comment_declines_its_waiting_request(self):
         out = self.say(self.ann, "@Claude what do shops do?")
-        self.post(
-            "/api/discussion/hide",
-            {"qid": "Q1", "id": out["id"], "on": True},
-            self.owner,
-        )
+        self.hide(out["id"])
         req = next(
             r for r in self.app.session.state["requests"] if r["id"] == out["request"]
         )
@@ -5702,10 +5249,56 @@ class TestDiscussion(ServerCase):
         self.assertIn("Q1", self.get("/api/state", self.ann)[2]["me"]["discussionSeen"])
 
 
-class TestGeneralAsk(ServerCase):
-    """ "@Claude" in chat, and Ask Claude's "About the whole session", file a request with no question: owner-gated as
-    any guest request, answered by the `result` op with no qid, and once shared, Claude's chat message."""
+class RequestCase(ServerCase):
+    def ask(self, who, text="How do others do it?", **extra):
+        code, _, out = self.post(
+            "/api/request", {"qid": "Q1", "kind": "ask", "text": text, **extra}, who
+        )
+        self.assertEqual(code, 200, out)
+        return out["id"]
 
+    def go(self, rid):
+        self.assertEqual(
+            self.post("/api/request/act", {"action": "run", "ids": [rid]}, self.owner)[
+                0
+            ],
+            200,
+        )
+
+    def answer(
+        self,
+        rid: str,
+        summary: str = "Most shops pin it.",
+        qid: str | None = "Q1",
+        kind: str = "ask",
+    ) -> dict[str, Any]:
+        op = {
+            "op": "result",
+            "request": rid,
+            "kind": kind,
+            "used": [],
+            "why": "",
+            "summary": summary,
+            "sources": [],
+            "report": "",
+        }
+        code, _, out = self.ops({**op, "qid": qid} if qid else op)
+        self.assertEqual(code, 200, out)
+        return out["results"][0]
+
+    def state(self, who):
+        return self.get("/api/state", who)[2]
+
+    def sees(self, who, summary, where="Q1"):
+        return summary in [
+            x["summary"] for x in self.state(who)["results"].get(where, [])
+        ]
+
+    def status(self, who, rid):
+        return next(i["status"] for i in self.state(who)["inbox"] if i["key"] == rid)
+
+
+class TestGeneralAsk(RequestCase):
     def setUp(self):
         super().setUp()
         self.open_round("Q1")
@@ -5720,21 +5313,14 @@ class TestGeneralAsk(ServerCase):
     def req(self, rid):
         return next(r for r in self.app.session.state["requests"] if r["id"] == rid)
 
-    def answer(self, rid, summary="Most shops pin it."):
-        code, _, out = self.ops(
-            {
-                "op": "result",
-                "request": rid,
-                "kind": "ask",
-                "used": [],
-                "why": "",
-                "summary": summary,
-                "sources": [],
-                "report": "",
-            }
-        )
-        self.assertEqual(code, 200, out)
-        return out["results"][0]
+    def answer(
+        self,
+        rid: str,
+        summary: str = "Most shops pin it.",
+        qid: str | None = None,
+        kind: str = "ask",
+    ) -> dict[str, Any]:
+        return super().answer(rid, summary, qid, kind)
 
     def test_at_claude_in_chat_files_a_general_ask_that_waits_for_the_owners_run(self):
         out = self.chat(self.ann, "@Claude what have we settled so far?")
@@ -5761,21 +5347,11 @@ class TestGeneralAsk(ServerCase):
         self.assertEqual(
             (run["id"], run.get("qid"), run["scope"]), (out["request"], None, "session")
         )
-        self.assertFalse(
-            [
-                e
-                for e in self.app.session.state["log"]["events"]
-                if e["kind"] == "request-run"
-            ]
-        )
+        self.assertFalse(self.events("request-run"))
         self.post(
             "/api/request/act", {"action": "run", "ids": [out["request"]]}, self.owner
         )
-        (ev,) = [
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "request-run"
-        ]
+        (ev,) = self.events("request-run")
         self.assertEqual(
             ev["requests"],
             [
@@ -5792,11 +5368,7 @@ class TestGeneralAsk(ServerCase):
     def test_the_owners_own_at_claude_in_chat_runs_at_once(self):
         out = self.chat(self.owner, "@claude sum up the session")
         self.assertEqual(self.req(out["request"])["status"]["kind"], "running")
-        (ev,) = [
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "request-run"
-        ]
+        (ev,) = self.events("request-run")
         self.assertEqual(
             ev["requests"],
             [
@@ -5815,7 +5387,7 @@ class TestGeneralAsk(ServerCase):
     ):
         asked = self.chat(self.owner, "@Claude where are we?")
         self.assertEqual(self.req(asked["request"])["msg"], asked["id"])
-        with self.app.session._tx() as st:
+        with self.tx() as st:
             st["chat"][:] = [m for m in st["chat"] if m["id"] == asked["id"]]
             st["chat"][0].pop("request")
         self.answer(asked["request"], "Halfway.")
@@ -5830,7 +5402,7 @@ class TestGeneralAsk(ServerCase):
             (self.bo, "Mail x@claude.ai about it"),
         ):
             self.assertNotIn("request", self.chat(who, text), text)
-        time.sleep(1.05)
+        self.past_write()
         self.assertNotIn(
             "request", self.chat(self.ann, "@Claude can you check the copy?")
         )
@@ -5854,7 +5426,7 @@ class TestGeneralAsk(ServerCase):
             (out.get("requestRefused"), "request" in out), ("slow-down", False)
         )
         with mock.patch.object(session, "MAX_PENDING_REQUESTS", 1):
-            time.sleep(1.05)
+            self.past_write()
             out = self.chat(self.ann, "@Claude and this too?")
         self.assertEqual(
             (out.get("requestRefused"), "request" in out), ("too-many-pending", False)
@@ -5868,10 +5440,7 @@ class TestGeneralAsk(ServerCase):
     def test_shared_answer_replies_in_the_chat_thread_and_guests_see_nothing_before_the_share(
         self,
     ):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         asked = self.chat(self.ann, "@Claude what have we settled?")
         self.post(
             "/api/request/act", {"action": "run", "ids": [asked["request"]]}, self.owner
@@ -5885,12 +5454,7 @@ class TestGeneralAsk(ServerCase):
         self.assertEqual([x["id"] for x in owner["results"]["session"]], [res["id"]])
         share = next(i for i in owner["inbox"] if i["kind"] == "share")
         self.assertEqual((share.get("qid"), share["scope"]), (None, "session"))
-        self.assertEqual(
-            self.post(
-                "/api/request/act", {"action": "publish", "id": res["id"]}, self.owner
-            )[0],
-            200,
-        )
+        self.publish(res["id"])
         chat = self.get("/api/state", self.bo)[2]["chat"]
         reply = chat[-1]
         self.assertEqual(
@@ -5920,11 +5484,7 @@ class TestGeneralAsk(ServerCase):
             "shared",
         )
         self.post("/api/round/send", {}, self.owner)
-        ev = next(
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "round-sent"
-        )
+        ev = self.events("round-sent")[0]
         self.assertEqual(
             ev["digest"]["results"],
             [
@@ -5964,7 +5524,7 @@ class TestGeneralAsk(ServerCase):
             )[2]["field"],
             "qid",
         )
-        time.sleep(1.05)
+        self.past_write()
         self.assertEqual(
             self.post(
                 "/api/request",
@@ -5986,7 +5546,7 @@ class TestGeneralAsk(ServerCase):
 
     def test_the_result_op_keeps_a_general_answer_and_a_question_answer_apart(self):
         general = self.chat(self.ann, "@Claude what now?")["request"]
-        time.sleep(1.05)
+        self.past_write()
         on_q1 = self.post(
             "/api/request", {"qid": "Q1", "kind": "ask", "text": "On Q1"}, self.ann
         )[2]["id"]
@@ -6012,9 +5572,7 @@ class TestGeneralAsk(ServerCase):
         self.assertEqual(self.ops({**base, "request": on_q1, "qid": "Q1"})[0], 200)
 
     def test_with_chat_off_a_shared_general_answer_stays_out_of_chat(self):
-        self.assertEqual(
-            self.post("/api/session/settings", {"chat": False}, self.owner)[0], 200
-        )
+        self.settings(chat=False)
         code, _, out = self.post(
             "/api/request",
             {"scope": "session", "kind": "ask", "text": "Where are we?"},
@@ -6047,7 +5605,7 @@ class TestGeneralAsk(ServerCase):
             )[0],
             200,
         )
-        time.sleep(1.05)
+        self.past_write()
         self.assertEqual(
             self.post("/api/chat", {"text": "Thanks", "replyTo": mid}, self.ann)[0], 200
         )
@@ -6077,7 +5635,7 @@ class TestGeneralAsk(ServerCase):
         self.assertEqual(
             [x["request"] for x in again.state["results"]["session"]], [rid]
         )
-        with self.app.session._tx() as st:
+        with self.tx() as st:
             st["results"]["Q1"] = st["results"].pop("session")
             self.assertIn(
                 "names another place", " ".join(session.cross_field_errors(st))
@@ -6085,57 +5643,12 @@ class TestGeneralAsk(ServerCase):
             st["results"]["session"] = st["results"].pop("Q1")
 
 
-class TestSharingDefault(ServerCase):
-    """Owner decision 2026-10-19: Claude's answer to a request on a question is shared there when it arrives; Ask
-    offers Everyone or Just me; a Just me answer reaches only its asker and the owner until one of them shares it; the
-    owner takes any shared answer down; "Review Claude's answers before they are shared" restores the owner's Share."""
-
+class TestSharingDefault(RequestCase):
     def setUp(self):
         super().setUp()
         self.open_round("Q1")
         self.ann_pid, self.ann = self.join("Ann")
         self.bo_pid, self.bo = self.join("Bo")
-
-    def ask(self, who, text="How do others do it?", **extra):
-        code, _, out = self.post(
-            "/api/request", {"qid": "Q1", "kind": "ask", "text": text, **extra}, who
-        )
-        self.assertEqual(code, 200, out)
-        return out["id"]
-
-    def go(self, rid):
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "run", "ids": [rid]}, self.owner)[
-                0
-            ],
-            200,
-        )
-
-    def answer(self, rid, summary="Most shops pin it.", qid="Q1", kind="ask"):
-        op = {
-            "op": "result",
-            "request": rid,
-            "kind": kind,
-            "used": [],
-            "why": "",
-            "summary": summary,
-            "sources": [],
-            "report": "",
-        }
-        code, _, out = self.ops({**op, "qid": qid} if qid else op)
-        self.assertEqual(code, 200, out)
-        return out["results"][0]
-
-    def state(self, who):
-        return self.get("/api/state", who)[2]
-
-    def sees(self, who, summary, where="Q1"):
-        return summary in [
-            x["summary"] for x in self.state(who)["results"].get(where, [])
-        ]
-
-    def status(self, who, rid):
-        return next(i["status"] for i in self.state(who)["inbox"] if i["key"] == rid)
 
     def titles(self, pid):
         return [
@@ -6151,13 +5664,7 @@ class TestSharingDefault(ServerCase):
         self,
     ):
         rid = self.ask(self.ann)
-        self.assertFalse(
-            [
-                e
-                for e in self.app.session.state["log"]["events"]
-                if e["kind"] == "request-run"
-            ]
-        )
+        self.assertFalse(self.events("request-run"))
         self.go(rid)
         res = self.answer(rid)
         self.assertEqual(res["published"], True)
@@ -6195,11 +5702,7 @@ class TestSharingDefault(ServerCase):
         self.assertNotIn("share", [i["kind"] for i in self.state(self.owner)["inbox"]])
         self.assertEqual(self.app.session.summary()["queue"]["results"], 0)
         self.post("/api/round/send", {}, self.owner)
-        ev = next(
-            e
-            for e in self.app.session.state["log"]["events"]
-            if e["kind"] == "round-sent"
-        )
+        ev = self.events("round-sent")[0]
         self.assertEqual(ev["digest"]["results"], [])
 
     def test_the_asker_shares_their_just_me_answer_later(self):
@@ -6247,12 +5750,7 @@ class TestSharingDefault(ServerCase):
         xid = self.answer(rid, "For the owner.")["id"]
         self.assertTrue(self.sees(self.owner, "For the owner."))
         self.assertFalse(self.sees(self.ann, "For the owner."))
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
+        self.publish(xid)
         self.assertTrue(self.sees(self.ann, "For the owner."))
 
     def test_just_me_with_the_askers_own_claude_is_refused(self):
@@ -6315,12 +5813,7 @@ class TestSharingDefault(ServerCase):
             )[2]["error"],
             "wrong-status",
         )
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
+        self.publish(xid)
         self.assertTrue(self.sees(self.bo, "Taken down soon."))
 
     def test_taking_down_a_general_answer_takes_its_chat_message_and_quotes_of_it_down(
@@ -6330,7 +5823,7 @@ class TestSharingDefault(ServerCase):
         self.go(out["request"])
         xid = self.answer(out["request"], "Secret-ish summary.", qid=None)["id"]
         mid = self.app.session.state["chat"][-1]["id"]
-        time.sleep(1.05)
+        self.past_write()
         self.assertEqual(
             self.post("/api/chat", {"text": "Thanks", "replyTo": mid}, self.bo)[0], 200
         )
@@ -6349,12 +5842,7 @@ class TestSharingDefault(ServerCase):
         self.assertEqual(chat[-1]["replyTo"]["excerpt"], "Taken down by the host.")
         self.assertNotIn("Secret-ish summary.", json.dumps(self.state(self.bo)))
         self.assertIn(mid, self.app.session._chat_touch)
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
+        self.publish(xid)
         chat = self.state(self.bo)["chat"]
         back = next(m for m in chat if m["id"] == mid)
         self.assertEqual(
@@ -6366,7 +5854,7 @@ class TestSharingDefault(ServerCase):
     def test_only_ask_and_research_answers_are_shared_on_arrival(self):
         got = {}
         for kind in ("ask", "research", "explore", "design", "prototype"):
-            time.sleep(1.05)
+            self.past_write()
             rid = self.ask(self.ann, f"A {kind} request", kind=kind)
             self.go(rid)
             got[kind] = self.answer(rid, f"The {kind} answer.", kind=kind)["published"]
@@ -6406,10 +5894,7 @@ class TestSharingDefault(ServerCase):
         self.assertTrue(self.sees(self.ann, "Ann's to keep."))
 
     def test_the_owners_share_route_shares_a_just_me_answer_with_everyone(self):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         rid = self.ask(self.ann, "Just for me", audience="me")
         self.go(rid)
         xid = self.answer(rid, "Held, then for all.")["id"]
@@ -6418,10 +5903,7 @@ class TestSharingDefault(ServerCase):
         self.assertTrue(self.sees(self.bo, "Held, then for all."))
 
     def test_with_review_on_every_answer_waits_for_the_owners_share(self):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         rid = self.ask(self.ann)
         self.go(rid)
         xid = self.answer(rid, "Held for review.")["id"]
@@ -6431,21 +5913,13 @@ class TestSharingDefault(ServerCase):
         self.assertIn(
             "share:" + xid, [i["key"] for i in self.state(self.owner)["inbox"]]
         )
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
+        self.publish(xid)
         self.assertTrue(self.sees(self.bo, "Held for review."))
 
     def test_with_review_on_the_owners_share_sends_a_just_me_answer_to_its_asker_alone(
         self,
     ):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         rid = self.ask(self.ann, "Just for me", audience="me")
         self.go(rid)
         xid = self.answer(rid, "Reviewed, then Ann's.")["id"]
@@ -6461,18 +5935,12 @@ class TestSharingDefault(ServerCase):
         self.assertEqual(self.status(self.ann, rid), "answered")
 
     def test_review_turned_off_shares_answers_that_arrive_from_then_on(self):
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": True}, self.owner)[0],
-            200,
-        )
+        self.settings(reviewAnswers=True)
         held = self.ask(self.ann, "first")
         self.go(held)
         self.answer(held, "Still held.")
-        self.assertEqual(
-            self.post("/api/session/settings", {"reviewAnswers": False}, self.owner)[0],
-            200,
-        )
-        time.sleep(1.05)
+        self.settings(reviewAnswers=False)
+        self.past_write()
         later = self.ask(self.ann, "second")
         self.go(later)
         self.answer(later, "Shared at once.")
@@ -6482,19 +5950,7 @@ class TestSharingDefault(ServerCase):
         )
 
 
-class TestMoveRequest(ServerCase):
-    """Owner decision R27: Move to puts a request and its result on another question or the whole session; only its
-    asker or the owner moves it."""
-
-    ask, go, answer, state, sees, status = (
-        TestSharingDefault.ask,
-        TestSharingDefault.go,
-        TestSharingDefault.answer,
-        TestSharingDefault.state,
-        TestSharingDefault.sees,
-        TestSharingDefault.status,
-    )
-
+class TestMoveRequest(RequestCase):
     def setUp(self):
         super().setUp()
         self.open_round("Q1", "Q2")
@@ -6510,19 +5966,11 @@ class TestMoveRequest(ServerCase):
         )
 
     def own_answer(self, who, summary):
-        """`who` asks their own Claude on Q1 and it answers: the request's id and its result's."""
         rid = self.ask(who, runner="self")
         self.assertEqual(
             self.post("/api/mine/requests/claim", {"id": rid}, who)[0], 200
         )
-        body = {
-            "id": rid,
-            "summary": summary,
-            "sources": [],
-            "report": "",
-            "used": [],
-            "why": "",
-        }
+        body = own_result(rid, summary)
         code, _, out = self.post("/api/mine/requests/result", body, who)
         self.assertEqual(code, 200, out)
         return rid, out["id"]
@@ -6618,12 +6066,7 @@ class TestMoveRequest(ServerCase):
         self,
     ):
         rid, xid = self.own_answer(self.ann, "Approved on Q1.")
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
+        self.publish(xid)
         self.assertTrue(self.sees(self.bo, "Approved on Q1.", "Q1"))
         self.assertEqual(self.move(rid, self.ann, qid="Q2")[0], 200)
         self.assertFalse(self.sees(self.bo, "Approved on Q1.", "Q2"))
@@ -6632,13 +6075,8 @@ class TestMoveRequest(ServerCase):
             "share:" + xid, [i["key"] for i in self.state(self.owner)["inbox"]]
         )
         self.assertEqual(self.app.session.summary()["queue"]["results"], 1)
-        self.assertEqual(
-            self.post("/api/request/act", {"action": "publish", "id": xid}, self.owner)[
-                0
-            ],
-            200,
-        )
-        time.sleep(1.05)
+        self.publish(xid)
+        self.past_write()
         self.assertEqual(self.move(rid, self.owner, qid="Q1")[0], 200)
         self.assertTrue(self.sees(self.bo, "Approved on Q1.", "Q1"))
         self.assertNotIn(

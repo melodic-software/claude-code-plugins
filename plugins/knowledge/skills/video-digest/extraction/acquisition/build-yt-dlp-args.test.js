@@ -14,15 +14,12 @@ const URL = "https://www.youtube.com/watch?v=7zZy1QTvokM";
 const WORK_DIR = "/tmp/youtube-work";
 const OUTPUT = `${WORK_DIR}/%(id)s.%(ext)s`;
 
+const build = (mode, extra = {}, url = URL) =>
+  buildYtDlpArgs(url, { mode, outputTemplate: OUTPUT, workDir: WORK_DIR, env: {}, ...extra });
+
 describe("buildYtDlpArgs", () => {
   it("includes caption and metadata flags for full mode", () => {
-    const args = buildYtDlpArgs(URL, {
-      mode: "full",
-      outputTemplate: OUTPUT,
-      workDir: WORK_DIR,
-      env: {},
-      source: adapterSourceDeclarations(youtubeAdapter),
-    });
+    const args = build("full", { source: adapterSourceDeclarations(youtubeAdapter) });
 
     expect(args).toContain("--write-subs");
     expect(args).toContain("--write-auto-subs");
@@ -47,12 +44,7 @@ describe("buildYtDlpArgs", () => {
   });
 
   it("pushes neither comment flags nor extractor args without source declarations", () => {
-    const args = buildYtDlpArgs(URL, {
-      mode: "full",
-      outputTemplate: OUTPUT,
-      workDir: WORK_DIR,
-      env: {},
-    });
+    const args = build("full");
 
     expect(args).toContain("--write-info-json");
     expect(args).not.toContain("--write-comments");
@@ -60,22 +52,12 @@ describe("buildYtDlpArgs", () => {
   });
 
   it("forces --no-playlist so a playlist watch URL fetches only the one video", () => {
-    const args = buildYtDlpArgs("https://www.youtube.com/watch?v=abc&list=PL123", {
-      mode: "full",
-      outputTemplate: OUTPUT,
-      workDir: WORK_DIR,
-      env: {},
-    });
+    const args = build("full", {}, "https://www.youtube.com/watch?v=abc&list=PL123");
     expect(args).toContain("--no-playlist");
   });
 
   it("omits caption flags in video-only mode", () => {
-    const args = buildYtDlpArgs(URL, {
-      mode: "video-only",
-      outputTemplate: OUTPUT,
-      workDir: WORK_DIR,
-      env: {},
-    });
+    const args = build("video-only");
 
     expect(args).not.toContain("--write-subs");
     expect(args).not.toContain("--write-auto-subs");
@@ -85,41 +67,19 @@ describe("buildYtDlpArgs", () => {
   });
 
   it("bounds the media download to a section only when media is downloaded", () => {
-    const ranged = buildYtDlpArgs(URL, {
-      mode: "video-only",
-      outputTemplate: OUTPUT,
-      workDir: WORK_DIR,
-      env: {},
-      downloadSection: "*1:00:00-1:20:00",
-    });
+    const ranged = build("video-only", { downloadSection: "*1:00:00-1:20:00" });
     expect(ranged[ranged.indexOf("--download-sections") + 1]).toBe("*1:00:00-1:20:00");
     expect(ranged.indexOf("--download-sections")).toBeLessThan(ranged.indexOf("--"));
 
-    const captionsOnly = buildYtDlpArgs(URL, {
-      mode: "captions-only",
-      outputTemplate: OUTPUT,
-      workDir: WORK_DIR,
-      env: {},
-      downloadSection: "*1:00:00-1:20:00",
-    });
+    const captionsOnly = build("captions-only", { downloadSection: "*1:00:00-1:20:00" });
     expect(captionsOnly).not.toContain("--download-sections");
 
-    const unranged = buildYtDlpArgs(URL, {
-      mode: "video-only",
-      outputTemplate: OUTPUT,
-      workDir: WORK_DIR,
-      env: {},
-    });
+    const unranged = build("video-only");
     expect(unranged).not.toContain("--download-sections");
   });
 
   it("skips video download in transcript mode", () => {
-    const args = buildYtDlpArgs(URL, {
-      mode: "transcript",
-      outputTemplate: OUTPUT,
-      workDir: WORK_DIR,
-      env: {},
-    });
+    const args = build("transcript");
 
     expect(args).toContain("--skip-download");
     expect(args).not.toContain("-f");
@@ -127,12 +87,7 @@ describe("buildYtDlpArgs", () => {
   });
 
   it("routes temp files through the working directory", () => {
-    const args = buildYtDlpArgs(URL, {
-      mode: "transcript",
-      outputTemplate: OUTPUT,
-      workDir: WORK_DIR,
-      env: {},
-    });
+    const args = build("transcript");
 
     expect(args).toContain("--paths");
     expect(args[args.indexOf("--paths") + 1]).toBe(`temp:${WORK_DIR}`);
@@ -142,12 +97,7 @@ describe("buildYtDlpArgs", () => {
     const previous = process.env.VIDEO_DIGEST_YT_DLP_COOKIES_FILE;
     process.env.VIDEO_DIGEST_YT_DLP_COOKIES_FILE = "/tmp/should-not-appear.txt";
     try {
-      const args = buildYtDlpArgs(URL, {
-        mode: "full",
-        outputTemplate: OUTPUT,
-        workDir: WORK_DIR,
-        env: {},
-      });
+      const args = build("full");
       expect(args).not.toContain("--cookies");
       expect(args).not.toContain("/tmp/should-not-appear.txt");
     } finally {
@@ -160,12 +110,7 @@ describe("buildYtDlpArgs", () => {
   });
 
   it("appends default js runtime before the URL", () => {
-    const args = buildYtDlpArgs(URL, {
-      mode: "transcript",
-      outputTemplate: OUTPUT,
-      workDir: WORK_DIR,
-      env: {},
-    });
+    const args = build("transcript");
     expect(args).toContain("--js-runtimes");
     expect(args[args.indexOf("--js-runtimes") + 1]).toBe("node");
     expect(args.at(-2)).toBe("--");

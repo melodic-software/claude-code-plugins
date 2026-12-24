@@ -1,10 +1,3 @@
-"""server.py with a stand-in live starter, for the live prototype browser suite (ui_proto_live.js): Approve answers a
-fixed quick-tunnel origin per entry and starts no process; one entry, labeled Broken build, always fails to start. Takes
-server.py's arguments.
-
-    python live_stub_server.py --dir DATA_DIR --guest-port P --control-port 0 --nonce N
-"""
-
 import sys
 from pathlib import Path
 
@@ -14,8 +7,6 @@ import server
 
 
 class StubLiveStarter:
-    """An entry labeled FAILS never starts: its every Approve answers 502, the same error each time."""
-
     FAILS = "Broken build"
 
     def start(self, entry):

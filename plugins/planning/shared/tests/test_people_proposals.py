@@ -1,14 +1,5 @@
 # test-scope: plugins/planning/shared/session.py plugins/planning/shared/session_lib/*.py plugins/planning/shared/schema/ops.schema.json plugins/planning/shared/schema/state.schema.json plugins/planning/shared/schema/event.schema.json plugins/planning/shared/schema/question-shape.schema.json plugins/planning/shared/schema/wire.schema.json plugins/planning/surface/schema/*.schema.json
 # test-scope: plugins/planning/shared/claude_config_dir.py plugins/planning/shared/detached.py plugins/planning/shared/liveserve.py plugins/planning/shared/session_bridge.py plugins/planning/shared/tests/support.py plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py
-"""Claude proposes a duplicate-person merge or a join admit; only the owner's tap carries it out.
-
-Expected values come from issue #8697 and the owner's decision on it (Claude proposes with its
-reasons, the host approves with one tap, nothing merges or admits without that tap, the owner is
-never a merge source and never a proposal's target), from the existing merge's contract in
-test_session.TestMerge (the merged person's secret resolves to the kept one), and from the
-error codes the owner routes already use (owner-only, wrong-status, not-found, bad-field).
-"""
-
 from __future__ import annotations
 
 import json
@@ -61,6 +52,25 @@ class ProposalCase(ts.SessionCase):
 
     def record(self, kid: str) -> dict[str, Any]:
         return next(p for p in self.s.state["claudeProposals"] if p["id"] == kid)
+
+    def statuses(self) -> list[tuple[str, str]]:
+        return [
+            (p["id"], p["status"]["kind"])
+            for p in self.s.state.get("claudeProposals", [])
+        ]
+
+    def decide(self, kid: str, action: str) -> dict[str, Any]:
+        return self.act("act_on_claude_proposal", HOST, {"id": kid, "action": action})
+
+    def refused_approve(self, code: str, kid: str, http: int, pid: str = HOST) -> None:
+        body = {"id": kid, "action": "approve"}
+        self.refused(code, "act_on_claude_proposal", pid, body, http=http)
+
+    def join_twin(self) -> None:
+        self.ann, _ = self.join("Ann")
+        self.bo, _ = self.join("Bo")
+        self.offline()
+        self.twin, self.twin_secret = self.join("Ann")
 
     def owner_items(self) -> list[str]:
         return [p["id"] for p in self.s.snapshot(HOST)["claudeProposals"]]
@@ -137,10 +147,7 @@ class TestTheJoinEvent(ProposalCase):
 class TestProposeOps(ProposalCase):
     def setUp(self):
         super().setUp()
-        self.ann, _ = self.join("Ann")
-        self.bo, _ = self.join("Bo")
-        self.offline()
-        self.twin, self.twin_secret = self.join("Ann")
+        self.join_twin()
 
     def test_a_merge_proposal_waits_for_the_owner_and_merges_nothing(self):
         kid = self.propose(
@@ -168,29 +175,29 @@ class TestProposeOps(ProposalCase):
         self.refused_ops("bad-field", self.merge_op(self.twin, HOST))
         self.refused_ops("bad-field", self.merge_op(self.ann, self.ann))
         self.refused_ops("bad-field", self.admit_op(HOST))
-        self.assertEqual(self.s.state.get("claudeProposals", []), [])
+        self.assertEqual(self.statuses(), [])
 
     def test_unknown_people_and_a_person_not_waiting_are_refused(self):
         self.refused_ops("not-found", self.merge_op("nobody", self.ann))
         self.refused_ops("wrong-status", self.admit_op(self.bo))
-        self.assertEqual(self.s.state.get("claudeProposals", []), [])
+        self.assertEqual(self.statuses(), [])
 
     def test_reasons_come_from_the_fixed_list_and_at_least_one_is_given(self):
         self.refused_ops("bad-field", self.merge_op(self.twin, self.ann, reasons=()))
         self.refused_ops(
             "bad-field", self.merge_op(self.twin, self.ann, reasons=("same-ip",))
         )
-        self.assertEqual(self.s.state.get("claudeProposals", []), [])
+        self.assertEqual(self.statuses(), [])
 
     def test_one_open_proposal_per_pair_and_a_dismissed_pair_is_not_proposed_again(
         self,
     ):
         kid = self.propose(self.merge_op(self.twin, self.ann))
         self.refused_ops("wrong-status", self.merge_op(self.twin, self.ann))
-        self.act("act_on_claude_proposal", HOST, {"id": kid, "action": "dismiss"})
+        self.decide(kid, "dismiss")
         self.refused_ops("dismissed", self.merge_op(self.twin, self.ann))
         self.assertEqual(
-            [(p["id"], p["status"]["kind"]) for p in self.s.state["claudeProposals"]],
+            self.statuses(),
             [(kid, "dismissed")],
         )
 
@@ -198,23 +205,23 @@ class TestProposeOps(ProposalCase):
         self.refused_ops("not-reported", self.merge_op(self.ann, self.twin))
         self.refused_ops("not-reported", self.merge_op(self.bo, self.ann))
         self.refused_ops("not-reported", self.merge_op(self.twin, self.bo))
-        self.assertEqual(self.s.state.get("claudeProposals", []), [])
+        self.assertEqual(self.statuses(), [])
 
     def test_a_guest_claim_is_not_a_reason(self):
         self.refused_ops(
             "bad-field", self.merge_op(self.twin, self.ann, reasons=("said-so",))
         )
-        self.assertEqual(self.s.state.get("claudeProposals", []), [])
+        self.assertEqual(self.statuses(), [])
 
     def test_a_leader_or_trusted_person_is_never_a_merge_target(self):
         self.act("set_trust", HOST, {"pid": self.ann, "on": True})
         self.refused_ops("wrong-status", self.merge_op(self.twin, self.ann))
-        self.assertEqual(self.s.state.get("claudeProposals", []), [])
+        self.assertEqual(self.statuses(), [])
 
     def test_answered_proposals_do_not_use_up_the_cap(self):
         with mock_cap(1):
             kid = self.propose(self.merge_op(self.twin, self.ann))
-            self.act("act_on_claude_proposal", HOST, {"id": kid, "action": "approve"})
+            self.decide(kid, "approve")
             self.s.update_settings(HOST, {"approveJoins": True})
             jib, _ = self.join("Jib")
             self.propose(self.admit_op(jib))
@@ -226,38 +233,28 @@ class TestProposeOps(ProposalCase):
     def test_a_full_list_makes_room_without_forgetting_a_dismissal(self):
         with mock_cap(2):
             kid = self.propose(self.merge_op(self.twin, self.ann))
-            self.act("act_on_claude_proposal", HOST, {"id": kid, "action": "dismiss"})
+            self.decide(kid, "dismiss")
             self.s.update_settings(HOST, {"approveJoins": True})
             jib, _ = self.join("Jib")
-            self.act(
-                "act_on_claude_proposal",
-                HOST,
-                {"id": self.propose(self.admit_op(jib)), "action": "approve"},
-            )
+            self.decide(self.propose(self.admit_op(jib)), "approve")
             kay, _ = self.join("Kay")
             kay_id = self.propose(self.admit_op(kay))
             self.refused_ops("dismissed", self.merge_op(self.twin, self.ann))
             self.assertEqual(
-                [
-                    (p["id"], p["status"]["kind"])
-                    for p in self.s.state["claudeProposals"]
-                ],
+                self.statuses(),
                 [(kid, "dismissed"), (kay_id, "pending")],
             )
 
     def test_when_only_dismissed_ones_are_kept_a_new_proposal_waits_for_room(self):
         with mock_cap(1):
             kid = self.propose(self.merge_op(self.twin, self.ann))
-            self.act("act_on_claude_proposal", HOST, {"id": kid, "action": "dismiss"})
+            self.decide(kid, "dismiss")
             self.s.update_settings(HOST, {"approveJoins": True})
             jib, _ = self.join("Jib")
             self.refused_ops("full", self.admit_op(jib))
             self.refused_ops("dismissed", self.merge_op(self.twin, self.ann))
             self.assertEqual(
-                [
-                    (p["id"], p["status"]["kind"])
-                    for p in self.s.state["claudeProposals"]
-                ],
+                self.statuses(),
                 [(kid, "dismissed")],
             )
 
@@ -266,7 +263,7 @@ class TestProposeOps(ProposalCase):
         self.refused_ops(
             "bad-field", {"op": "merge", "from": self.twin, "to": self.ann}
         )
-        self.assertEqual(self.s.state.get("claudeProposals", []), [])
+        self.assertEqual(self.statuses(), [])
         self.assertIn(self.twin, self.s.state["people"])
 
 
@@ -280,7 +277,7 @@ class TestWaitingDuplicate(ProposalCase):
         twin, _ = self.join("Ann")
         self.refused_ops("wrong-status", self.merge_op(twin, ann))
         kid = self.propose(self.admit_op(twin, reasons=("same-name",)))
-        self.act("act_on_claude_proposal", HOST, {"id": kid, "action": "approve"})
+        self.decide(kid, "approve")
         self.assertEqual(self.propose(self.merge_op(twin, ann)), "K2")
 
 
@@ -301,9 +298,7 @@ class TestApprove(ProposalCase):
         self,
     ):
         self.act("chat", self.twin, {"text": "Hi from my phone"})
-        out = self.act(
-            "act_on_claude_proposal", HOST, {"id": self.kid, "action": "approve"}
-        )
+        out = self.decide(self.kid, "approve")
         self.assertEqual(out["status"], "approved")
         st = self.s.state
         self.assertNotIn(self.twin, st["people"])
@@ -318,38 +313,18 @@ class TestApprove(ProposalCase):
 
     def test_dismiss_keeps_both_people(self):
         self.assertEqual(
-            self.act(
-                "act_on_claude_proposal", HOST, {"id": self.kid, "action": "dismiss"}
-            )["status"],
+            self.decide(self.kid, "dismiss")["status"],
             "dismissed",
         )
         self.assertIn(self.twin, self.s.state["people"])
         self.assertEqual(self.owner_items(), [])
-        self.refused(
-            "wrong-status",
-            "act_on_claude_proposal",
-            HOST,
-            {"id": self.kid, "action": "approve"},
-            http=409,
-        )
+        self.refused_approve("wrong-status", self.kid, 409)
         self.assertIn(self.twin, self.s.state["people"])
 
     def test_only_the_owner_can_approve(self):
-        self.refused(
-            "owner-only",
-            "act_on_claude_proposal",
-            self.twin,
-            {"id": self.kid, "action": "approve"},
-            http=403,
-        )
+        self.refused_approve("owner-only", self.kid, 403, pid=self.twin)
         self.act("set_role", HOST, {"pid": self.ann, "role": "leader"})
-        self.refused(
-            "owner-only",
-            "act_on_claude_proposal",
-            self.ann,
-            {"id": self.kid, "action": "approve"},
-            http=403,
-        )
+        self.refused_approve("owner-only", self.kid, 403, pid=self.ann)
         self.assertIn(self.twin, self.s.state["people"])
 
     def test_a_guest_never_sees_a_proposal(self):
@@ -359,36 +334,19 @@ class TestApprove(ProposalCase):
             self.assertNotIn(self.kid, json.dumps(snap))
 
     def test_an_unknown_proposal_is_not_found(self):
-        self.refused(
-            "not-found",
-            "act_on_claude_proposal",
-            HOST,
-            {"id": "K99", "action": "approve"},
-            http=404,
-        )
+        self.refused_approve("not-found", "K99", 404)
         self.assertEqual(self.owner_items(), [self.kid])
         self.assertIn(self.twin, self.s.state["people"])
 
 
 class TestStale(ProposalCase):
-    """A proposal names the people as Claude saw them; once they change, the tap merges nothing."""
-
     def setUp(self):
         super().setUp()
-        self.ann, _ = self.join("Ann")
-        self.bo, _ = self.join("Bo")
-        self.offline()
-        self.twin, _ = self.join("Ann")
+        self.join_twin()
         self.kid = self.propose(self.merge_op(self.twin, self.ann))
 
     def approve_is_stale(self):
-        self.refused(
-            "stale",
-            "act_on_claude_proposal",
-            HOST,
-            {"id": self.kid, "action": "approve"},
-            http=409,
-        )
+        self.refused_approve("stale", self.kid, 409)
         self.assertEqual(self.record(self.kid)["status"]["kind"], "stale")
         self.assertEqual(self.owner_items(), [])
 
@@ -422,9 +380,7 @@ class TestAdmit(ProposalCase):
 
     def test_approve_lets_the_person_in(self):
         self.assertEqual(
-            self.act(
-                "act_on_claude_proposal", HOST, {"id": self.kid, "action": "approve"}
-            )["status"],
+            self.decide(self.kid, "approve")["status"],
             "approved",
         )
         self.assertEqual(self.s.resolve(secret=self.jib_secret), self.jib)
@@ -437,17 +393,11 @@ class TestAdmit(ProposalCase):
 
     def test_a_join_the_owner_already_answered_is_stale(self):
         self.act("act_on_join", HOST, {"pid": self.jib, "action": "decline"})
-        self.refused(
-            "stale",
-            "act_on_claude_proposal",
-            HOST,
-            {"id": self.kid, "action": "approve"},
-            http=409,
-        )
+        self.refused_approve("stale", self.kid, 409)
         self.assertEqual(self.s.state["people"][self.jib]["status"]["kind"], "removed")
 
 
-class TestOldStates(ts.SessionCase):
+class TestOldStates(ProposalCase):
     def test_a_state_without_claude_proposals_loads_and_takes_one(self):
         st = self.disk()
         self.assertNotIn("claudeProposals", st)
@@ -456,6 +406,10 @@ class TestOldStates(ts.SessionCase):
         )
         self.assertIsNone(session.document_error(loaded.state))
         self.assertEqual(loaded.snapshot(HOST)["claudeProposals"], [])
+        self.s = loaded
+        self.join_twin()
+        kid = self.propose(self.merge_op(self.twin, self.ann))
+        self.assertEqual(self.owner_items(), [kid])
 
     def proposal_state(self, **rec):
         st = self.disk()
@@ -503,3 +457,39 @@ class TestOldStates(ts.SessionCase):
                 self.proposal_state(kind="admit", pid="abc", names={"abc": "Jib"})
             )
         )
+
+
+class TestKeptContentAndText(ts.SessionCase):
+    def test_each_kind_of_content_keeps_an_absent_guest(self) -> None:
+        self.open_round(ts.text_q("Q1"))
+        pid = self.join("Ann")[0]
+        self.s._presence.clear()
+        self.assertFalse(self.s._holds_content(pid))
+        record = {"pid": pid}
+        person_card = {"kind": "person", "pid": pid}
+        cases: list[tuple[str, Any]] = [
+            *((k, [record]) for k in ("proposals", "chat", "requests")),
+            *((k, [record]) for k in ("annotations", "uploads")),
+            *((k, {"Q1": [record]}) for k in ("suggestions", "discussions")),
+            *((k, {"Q1": [record]}) for k in ("disagreements", "cleared")),
+            *((k, {"Q1": {pid: {}}}) for k in ("votes", "backs", "passes")),
+            ("cards", {"Q1": [{"kind": "claude", "key": "a"}, person_card]}),
+            ("questions", [{"for": [pid]}]),
+            ("reports", {"F1": {"by": pid}}),
+        ]
+        for key, value in cases:
+            with (
+                self.subTest(key=key),
+                ts.mock.patch.dict(self.s.state, {key: value}),
+            ):
+                self.assertTrue(self.s._holds_content(pid))
+
+    def test_ascii_text_loses_only_control_characters(self) -> None:
+        for o in range(128):
+            c = chr(o)
+            kept = {"\r": "\n", "\n": "\n", "\t": "\t"}.get(
+                c, c if 32 <= o < 127 else ""
+            )
+            with self.subTest(code=o):
+                self.assertEqual(session._visible(f"a{c}b"), f"a{kept}b")
+        self.assertEqual(session._visible("a\r\nb\r\rc"), "a\nb\n\nc")

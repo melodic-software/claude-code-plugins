@@ -1,25 +1,26 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2319 # check reads the status of the condition on the line above it
-# test-scope: scripts/check-changed-links-online.sh
+# shellcheck disable=SC2319 # false-positive: check reads the status of the condition on the line above it
+# test-scope: scripts/check-changed-links-online.sh lib/automation-conventions.sh lib/automation-conventions-query.*
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG RUNNER_TEMP
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+unset RUNNER_TEMP
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$ROOT/scripts/check-changed-links-online.sh"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=test-git-helpers.sh
+. "$ROOT/scripts/test-git-helpers.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 export TMPDIR="$TMP_ROOT"
 
 repo="$TMP_ROOT/repo"
-git init -q -b main "$repo"
-g() { git -C "$repo" -c user.name=t -c user.email=t@example.invalid "$@"; }
-
 mkdir -p "$repo/docs" "$repo/scripts/fixtures"
+git_init_test_repo "$repo" || exit 2
+g() { git_test_config "$repo" "$@"; }
+
 printf 'Kept: <https://kept.test/a>\nGone: <https://gone.test/b>\n' >"$repo/docs/a.md"
 g add -A
 g commit -q -m base
@@ -104,13 +105,14 @@ check $? "a broken-link run ends with a count the aggregator's last lines show" 
 
 out="$(run STUB_EXIT=2 'STUB_REPORT=[ERROR] https://host.test/ | Network error' -- "$base" 2>"$TMP_ROOT/err")"
 rc=$?
-grep -qx '::error::broken link https://host.test/: Network error' "$TMP_ROOT/err" && grep -q '1 of 3 added or changed external link(s) broken' < <(tail -n 1 "$TMP_ROOT/err")
+[[ $rc -eq 1 ]] && grep -qx '::error::broken link https://host.test/: Network error' "$TMP_ROOT/err" && grep -q '1 of 3 added or changed external link(s) broken' < <(tail -n 1 "$TMP_ROOT/err")
 check $? "a broken URL no changed file holds verbatim gets a file-less annotation and the count" "rc=$rc err=$(cat "$TMP_ROOT/err")"
 lychee_0_24_2_report=$'[/tmp/x.md]:\n[404] https://new.test/page#section (at 2:2) | Rejected status code: 404 Not Found\n[TIMEOUT] https://wiki.test/Rule_(programming) (at 3:2) | Request timed out\n[404] https://new.test/page#section (at 2:2) | Rejected status code: 404 Not Found'
 out="$(run STUB_EXIT=2 "STUB_REPORT=$lychee_0_24_2_report" -- "$base" 2>"$TMP_ROOT/err")"
-grep -qE '^::error file=docs/a\.md,line=[0-9]+::broken link https://new\.test/page#section: Rejected status code: 404 Not Found$' "$TMP_ROOT/err" &&
+rc=$?
+[[ $rc -eq 1 ]] && grep -qE '^::error file=docs/a\.md,line=[0-9]+::broken link https://new\.test/page#section: Rejected status code: 404 Not Found$' "$TMP_ROOT/err" &&
   grep -qE '^::error file=docs/a\.md,line=[0-9]+::broken link https://wiki\.test/Rule_\(programming\): Request timed out$' "$TMP_ROOT/err"
-check $? "a status-code or TIMEOUT failure is annotated at its changed file and line, its location stripped" "$(cat "$TMP_ROOT/err")"
+check $? "a status-code or TIMEOUT failure is annotated at its changed file and line, its location stripped" "rc=$rc err=$(cat "$TMP_ROOT/err")"
 grep -q '2 of 3 added or changed external link(s) broken' < <(tail -n 1 "$TMP_ROOT/err")
 check $? "a URL lychee lists twice counts once" "$(tail -n 2 "$TMP_ROOT/err")"
 
@@ -154,12 +156,12 @@ grep -qx 'docs/guide/a.md' "$TMP_ROOT/dump-args" && [[ $out == 'https://moved.te
 check $? "a moved and edited file's added link is kept" "out=$out args=$(cat "$TMP_ROOT/dump-args")"
 
 g branch -f trunk
-printf 'Own [adr](https://github.com/o/r/blob/trunk/docs/guide/a.md#x), [gone](https://github.com/o/r/blob/trunk/docs/gone.md).\n' >>"$repo/docs/guide/a.md"
+printf 'Own [adr](https://github.com/o/r/blob/trunk/docs/guide/a.md#x), [raw](https://raw.githubusercontent.com/o/r/trunk/docs/guide/a.md#x), [gone](https://github.com/o/r/blob/trunk/docs/gone.md), [raw-gone](https://raw.githubusercontent.com/o/r/trunk/docs/gone.md).\n' >>"$repo/docs/guide/a.md"
 g commit -q -am self
-dump=$'https://github.com/o/r/blob/trunk/docs/guide/a.md#x\nhttps://github.com/o/r/blob/trunk/docs/gone.md'
+dump=$'https://github.com/o/r/blob/trunk/docs/guide/a.md#x\nhttps://raw.githubusercontent.com/o/r/trunk/docs/guide/a.md#x\nhttps://github.com/o/r/blob/trunk/docs/gone.md\nhttps://raw.githubusercontent.com/o/r/trunk/docs/gone.md'
 out="$(run SELF_REPO=o/r STUB_DUMP="$dump" -- --list trunk)"
-[[ $out == 'https://github.com/o/r/blob/trunk/docs/gone.md' ]]
-check $? "a base-branch link to a file present at HEAD is skipped; a missing one is kept" "out=$out"
+[[ $out == $'https://github.com/o/r/blob/trunk/docs/gone.md\nhttps://raw.githubusercontent.com/o/r/trunk/docs/gone.md' ]]
+check $? "a base-branch blob or raw link to a file present at HEAD is skipped; missing ones are kept" "out=$out"
 out="$(run SELF_REPO=other/r STUB_DUMP="$dump" -- --list trunk)"
 [[ $out == "$(LC_ALL=C sort <<<"$dump")" ]]
 check $? "a link to another repository is kept" "out=$out"
@@ -182,6 +184,14 @@ out="$(run STANDARDS_DIR="$TMP_ROOT/no-standards" -- --list "$base" 2>&1)"
 rc=$?
 [[ $rc -eq 2 && $out == *"has no lychee.toml"* ]]
 check $? "a standards checkout without lychee.toml exits 2" "rc=$rc out=$out"
+
+printf '{"conventions":{"standardsRepository":"example-org/auto-standards"}}\n' >"$repo/automation.json"
+rm -f "$TMP_ROOT/gh-calls"
+run STANDARDS_DIR= -- --list "$base" >/dev/null
+first="$(configs | head -n 1)"
+grep -qxE 'api( -i)? -H Accept: application/vnd\.github\.raw repos/example-org/auto-standards/contents/lychee\.toml' "$TMP_ROOT/gh-calls"
+check $? "with no standards checkout, conventions.standardsRepository in automation.json is read before source-control.yaml" "$(cat "$TMP_ROOT/gh-calls" 2>&1)"
+rm "$repo/automation.json"
 
 mkdir -p "$repo/docs/conventions"
 printf 'standards_repository: example-org/standards\n' >"$repo/docs/conventions/source-control.yaml"

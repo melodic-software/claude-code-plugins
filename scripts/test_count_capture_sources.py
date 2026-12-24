@@ -59,33 +59,33 @@ class WidenTest(unittest.TestCase):
 
 
 class CountTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.repo = self.tmp.name
-        self.git("init", "-q", "-b", "main")
-        self.write(HUB, HUB_TEXT)
-        self.commit("init")
-        self.write("plugins/alpha/skills/x/SKILL.md", "x")
-        self.commit("feat(alpha): add x (#1)")
-        self.write("plugins/alpha/skills/x/scripts/run.sh", "echo")
-        self.commit("fix(alpha): x script (#2)")
-        self.write("plugins/beta/agents/a.md", "a")
-        self.commit("chore(beta): agent (#3)")
-        self.write("README.md", "r")
-        self.commit("docs: readme (#4)")
-        self.write("plugins/alpha/skills/x/SKILL.md", "y")
-        self.commit("direct push with no pull request")
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.repo = tmp.name
+        cls.git("init", "-q", "-b", "main")
+        cls.write(HUB, HUB_TEXT)
+        cls.commit("init")
+        cls.write("plugins/alpha/skills/x/SKILL.md", "x")
+        cls.commit("feat(alpha): add x (#1)")
+        cls.write("plugins/alpha/skills/x/scripts/run.sh", "echo")
+        cls.commit("fix(alpha): x script (#2)")
+        cls.write("plugins/beta/agents/a.md", "a")
+        cls.commit("chore(beta): agent (#3)")
+        cls.write("README.md", "r")
+        cls.commit("docs: readme (#4)")
+        cls.write("plugins/alpha/skills/x/SKILL.md", "y")
+        cls.commit("direct push with no pull request")
 
-    def tearDown(self) -> None:
-        self.tmp.cleanup()
-
-    def git(self, *args: str) -> None:
+    @classmethod
+    def git(cls, *args: str) -> None:
         git_bin = shutil.which("git") or "git"
-        subprocess.run(  # noqa: S603  # test invokes git against temp repo
+        subprocess.run(
             [
                 git_bin,
                 "-C",
-                self.repo,
+                cls.repo,
                 "-c",
                 "user.name=t",
                 "-c",
@@ -99,14 +99,16 @@ class CountTest(unittest.TestCase):
             env=ENV,
         )
 
-    def write(self, rel: str, text: str) -> None:
-        path = Path(self.repo, rel)
+    @classmethod
+    def write(cls, rel: str, text: str) -> None:
+        path = Path(cls.repo, rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    def commit(self, subject: str) -> None:
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", subject)
+    @classmethod
+    def commit(cls, subject: str) -> None:
+        cls.git("add", "-A")
+        cls.git("commit", "-q", "-m", subject)
 
     def test_counts_each_merged_pull_request_under_both_patterns(self) -> None:
         result = ccs.count(self.repo, "main", 14, HUB)
@@ -127,6 +129,27 @@ class CountTest(unittest.TestCase):
         self.assertEqual(
             result["totals"]["wider"], {"prs_driven": 3, "features_driven": 3}
         )
+
+    def test_reads_merge_empty_and_parentless_commits(self) -> None:
+        self.git("checkout", "-q", "-b", "topic", "main")
+        self.write("plugins/alpha/skills/x/SKILL.md", "topic")
+        self.commit("topic work")
+        self.git("checkout", "-q", "-b", "merges", "main")
+        self.write("plugins/beta/skills/y/SKILL.md", "y")
+        self.commit("feat(beta): y (#5)")
+        self.git(
+            "merge", "-q", "--no-ff", "topic", "-m", "Merge pull request #6 from t"
+        )
+        self.git("commit", "-q", "--allow-empty", "-m", "chore: empty (#7)")
+        rows = ccs.count(self.repo, "merges", 14, HUB)["rows"]
+        self.assertEqual(
+            [(r["pr"], r["current"]) for r in rows[:3]],
+            [(7, []), (6, ["alpha"]), (5, ["beta"])],
+        )
+        self.git("checkout", "-q", "--orphan", "root")
+        self.commit("feat: first (#8)")
+        with self.assertRaises(ccs.af.RefusedError):
+            ccs.count(self.repo, "root", 14, HUB)
 
     def test_report_names_the_extra_captures(self) -> None:
         out = io.StringIO()

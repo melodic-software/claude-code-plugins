@@ -219,10 +219,6 @@ PAGE_RECS="$WORK/pages.jsonl"
 : >"$PAGE_RECS"
 trap 'rm -rf "$WORK"' EXIT
 
-sha256_of() {
-  if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$1" | cut -d' ' -f1; else shasum -a 256 <"$1" | cut -d' ' -f1; fi
-}
-
 with_timeout() {
   local s="$1"
   shift
@@ -235,7 +231,6 @@ reset_g() {
   G_RETRY_AFTER="" G_RETRY_MS="" G_RETRIES=0 G_HELD="" G_IN_HAND=""
 }
 
-# shellcheck disable=SC2016 # Python source, not shell
 PIN_PY='
 import ipaddress, os, socket, sys
 host = sys.argv[1]
@@ -261,7 +256,7 @@ for ip in ips:
         out.append(a)
 print(",".join(out))
 '
-# shellcheck disable=SC2034 # read and written by name in map_get and map_put
+# shellcheck disable=SC2034 # false-positive: read and written by name in map_get and map_put
 PINS_K=() PINS_V=() SPENT_K=() SPENT_V=() HELD_K=() HELD_V=()
 
 pin() {
@@ -284,20 +279,21 @@ pin() {
   return "$PIN"
 }
 
+pin_url() {
+  url_parts "$1" || return 1
+  [[ "${U_ORIGIN#https://}" =~ ^([^:]+)(:[0-9]+)?$ ]]
+  pin "${BASH_REMATCH[1]:-}"
+}
+
 http_get() {
-  local hdr="$2.hdr" meta args=() line low date="" after=""
+  local hdr="$2.hdr" meta args=() line low
   [[ -z "$3" ]] || args+=(-H "Accept: $3")
   [[ -z "$4" ]] || args+=(-H "If-None-Match: $4")
   [[ -z "$5" ]] || args+=(-H "If-Modified-Since: $5")
   rm -f "$2" "$hdr"
   H_STATUS="" H_EFF="" H_CTYPE="" H_CTYPE_LC="" H_ETAG="" H_LM="" H_DATE="" H_RETRY_AFTER=""
   if [[ $PUBLIC_ONLY -eq 1 ]]; then
-    url_parts "$1" || {
-      H_RC=1
-      return
-    }
-    [[ "${U_ORIGIN#https://}" =~ ^([^:]+)(:[0-9]+)?$ ]]
-    pin "${BASH_REMATCH[1]:-}" || {
+    pin_url "$1" || {
       H_RC=$?
       return
     }
@@ -317,18 +313,17 @@ http_get() {
       line="${line%$'\r'}"
       dc_lower low "$line"
       case "$low" in
-        http/*) H_ETAG="" H_LM="" date="" after="" ;;
+        http/*) H_ETAG="" H_LM="" H_DATE="" H_RETRY_AFTER="" ;;
         etag:*) H_ETAG="$(trim "${line#*:}")" ;;
         last-modified:*) H_LM="$(trim "${line#*:}")" ;;
-        date:*) date="$(trim "${line#*:}")" ;;
-        retry-after:*) after="$(trim "${line#*:}")" ;;
+        date:*) H_DATE="$(trim "${line#*:}")" ;;
+        retry-after:*) H_RETRY_AFTER="$(trim "${line#*:}")" ;;
         *) ;;
       esac
     done <"$hdr"
     rm -f "$hdr"
   fi
-  [[ "$H_LM" != "$date" ]] || H_LM=""
-  H_DATE="$date" H_RETRY_AFTER="$after"
+  [[ "$H_LM" != "$H_DATE" ]] || H_LM=""
 }
 
 retry_after_wait() {
@@ -600,7 +595,7 @@ emit() {
   local sha="" bytes=0 lines=0 file=""
   if [[ "$G_STATE" == read ]]; then
     file="$4"
-    sha="$(sha256_of "$file")"
+    sha="$(dc_sha256 <"$file")"
     bytes="$(wc -c <"$file" | tr -d ' ')"
     lines="$(awk 'END { print NR }' "$file")"
   else
@@ -632,7 +627,7 @@ link_urls() {
 }
 
 index_link() {
-  link_urls "$OUT/llms.txt" | awk -v a="${P_DOCS_PATH}en/$1${P_SUFFIX}" -v b="${P_DOCS_PATH}$1${P_SUFFIX}" '{ p = $0; sub(/^([A-Za-z][A-Za-z0-9+.-]*:)?\/\/[^\/]+/, "", p) } p == a || p == b { print; exit }'
+  awk -v a="${P_DOCS_PATH}en/$1${P_SUFFIX}" -v b="${P_DOCS_PATH}$1${P_SUFFIX}" '{ p = $0; sub(/^([A-Za-z][A-Za-z0-9+.-]*:)?\/\/[^\/]+/, "", p) } p == a || p == b { print; exit }' "$WORK/index.urls"
 }
 
 slug_of() {
@@ -662,7 +657,7 @@ map_get() {
 }
 map_put() { eval "$1_K+=(\"\$2\") $1_V+=(\"\$3\")"; }
 
-# shellcheck disable=SC2034 # read and written by name in map_get and map_put
+# shellcheck disable=SC2034 # false-positive: read and written by name in map_get and map_put
 SEEN_K=() SEEN_V=() BUNDLES_K=() BUNDLES_V=()
 
 if [[ "$P_KIND" == url ]]; then
@@ -695,13 +690,14 @@ else
   get_doc "$INDEX_URL" "$OUT/llms.txt" llms.txt "$P_INDEX_CTYPE"
   INDEX_STATE="$G_STATE"
   emit index "$INDEX_URL" "" "$OUT/llms.txt" >"$INDEX_REC"
+  [[ "$INDEX_STATE" != read ]] || link_urls "$OUT/llms.txt" >"$WORK/index.urls"
 
   if [[ $DISCOVER -eq 1 && "$INDEX_STATE" == read ]]; then
     while IFS= read -r u; do
       [[ "$u" == "$ORIGIN$P_DOCS_PATH"*"$P_SUFFIX" ]] || continue
       TARGETS+=("$u")
       TARGET_MODES+=("$MODE")
-    done < <(link_urls "$OUT/llms.txt")
+    done <"$WORK/index.urls"
   fi
 
   for ((i = 0; i < ${#TARGETS[@]}; i++)); do

@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the scc adapter at its command line.
-
-The tool is an unmanaged out-of-process dependency, so it is stubbed: each
-test generates a fake `scc` in a temporary directory prepended to PATH that
-replays the committed capture fixtures/tool-output/scc.json (design T13; no
-executable is committed).
-"""
-
 from __future__ import annotations
 
 import json
@@ -126,10 +118,7 @@ class SccAdapterTests(unittest.TestCase):
                 path_prefix=Path(tmp),
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = {
-                json.loads(line)["file"]: json.loads(line)
-                for line in result.stdout.splitlines()
-            }
+            rows = {r["file"]: r for r in map(json.loads, result.stdout.splitlines())}
             self.assertEqual(
                 sorted(rows), sorted([str(lockfile), f"{SOURCES}/cm_sample.py"])
             )

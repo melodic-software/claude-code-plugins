@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -12,13 +12,31 @@ import { classify } from "../scripts/lib/outcome.mjs";
 import { pidStartTime } from "../scripts/lib/process.mjs";
 import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
 import { cancel, dataDirFor, HOLD_RULE, holdRuleFor, installedDataDir, result, review, run, status } from "../scripts/lib/runner.mjs";
-import { assertNoBypass, clean, cli, cliArgs, completed, events, fakeAgy, fakeCmd, fixture, fixtures, gitRepo, isolation, launched, opened, said, scratch, THREAD, withoutLimit, world } from "./support/world.mjs";
+import { agyOpts, assertNoBypass, clean, cli, cliArgs, cliEnv, completed, events, fakeCmd, fakeLauncher, fixture, fixtures, gitRepo, isolation, launched, opened, repoRootFrom, said, scratch, THREAD, withoutLimit, world } from "./support/world.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const codex = loadProvider("codex");
+const gone = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch {
+    return true;
+  }
+};
+const until = async (check) => {
+  for (let i = 0; i < 200; i += 1) {
+    const value = check();
+    if (value) return value;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error("condition not reached");
+};
+const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid;
+const runningJob = (over) => ({ product: "codex", use: "task", mode: "write", status: "running", started_at: "2026-11-21T12:00:00.000Z", notices: [], ...over });
 
 describe("done versus blocked (Codex event stream)", () => {
   const judge = (stdout, extra = {}) => classify(codex, { exitCode: 0, stdout, stderr: "", finalMessage: "final answer", mode: "read-only", ...extra });
@@ -154,7 +172,7 @@ describe("run", () => {
 
   test("config is read from the convention home the repository's pointer region binds", async () => {
     const w = world({ stdout: clean, final: "done" }, { local: "schema: 1\ncodex:\n  model: from-the-default-home\n" });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     mkdirSync(join(w.cwd, "team", "conventions"), { recursive: true });
     writeFileSync(join(w.cwd, "team", "conventions", "external-agents.local.yaml"), "schema: 1\ncodex:\n  model: from-the-bound-home\n");
     writeFileSync(join(w.cwd, "AGENTS.md"), "# Repo\n\n<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `team/conventions`.\n<!-- END GENERATED: convention-home -->\n");
@@ -256,7 +274,7 @@ describe("run", () => {
   });
 
   test("this repository's team layer names its hold labels in the rule", () => {
-    const { values } = loadConfig({ projectRoot: join(here, "..", "..", ".."), userConfig: {} });
+    const { values } = loadConfig({ projectRoot: repoRootFrom(here), userConfig: {} });
     const rule = holdRuleFor(values.hold_rule);
     for (const label of ["do-not-merge", "pr-verify-failed", "needs-human"]) assert.ok(rule?.includes(label), `${label} missing from: ${rule}`);
   });
@@ -270,12 +288,12 @@ describe("run", () => {
     const codex = world({ stdout: clean, final: "done" });
     await run({ ...codex.opts, use: "task", prompt: "fix it" });
     leadsWithRule(launched(codex)[0].stdin);
-    gitRepo(codex.cwd, { "a.txt": "two\n" });
+    gitRepo(codex.cwd);
     codex.set({ stdout: clean, final: "No findings." });
     await review({ ...codex.opts, base: "main", brief: "look for races" });
     leadsWithRule(launched(codex)[1].stdin);
     const agy = world({ envelope: { status: "SUCCESS", response: "done" } });
-    const { job } = await run({ ...agy.opts, product: "antigravity", providersRoot: fixtures, binary: fakeAgy, model: "m1", use: "task", prompt: "fix it" });
+    const { job } = await run(agyOpts(agy, { use: "task", prompt: "fix it" }));
     leadsWithRule(cliArgs(job).at(-1).replace(/^-p=/, ""));
   });
 });
@@ -283,7 +301,7 @@ describe("run", () => {
 describe("review", () => {
   test("a Codex review with a brief is read-only, names the base in the prompt on stdin instead of --base, and relays the findings", async () => {
     const w = world({ stdout: clean, final: "IMPORTANT | a.txt:1 | wrong | fix\n" });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const got = await review({ ...w.opts, base: "main", model: "gpt-test", brief: "look for races" });
     const final = join(w.dataDir, "jobs", repoKey(w.cwd), got.job.id, "final.txt");
     assert.deepEqual(cliArgs(got.job), ["exec", "review", "--json", "-o", final, "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"', "-m", "gpt-test", "-"]);
@@ -299,7 +317,7 @@ describe("review", () => {
 
   test("a council review is skipped before anything starts when council.enabled is false; a direct review still runs", async () => {
     const w = world({ stdout: clean, final: "No findings." }, { local: "schema: 1\ncodex:\n  council:\n    enabled: false\n" });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const got = await review({ ...w.opts, base: "main", council: true });
     assert.equal(got.stdout, "codex: skipped (codex.council.enabled is false)\n");
     assert.equal(launched(w).length, 0);
@@ -308,7 +326,7 @@ describe("review", () => {
 
   test("a per-run effort overrides config on a review and is recorded on the job", async () => {
     const w = world({ stdout: clean, final: "No findings." }, { local: "schema: 1\ncodex:\n  effort: low\n" });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const { job } = await review({ ...w.opts, base: "main", effort: "xhigh" });
     assert.deepEqual(cliArgs(job).slice(-2), ["-c", 'model_reasoning_effort="xhigh"']);
     assert.ok(!cliArgs(job).includes('model_reasoning_effort="low"'));
@@ -317,7 +335,7 @@ describe("review", () => {
 
   test("a review without a brief passes --base and no prompt argument", async () => {
     const w = world({ stdout: clean, final: "No findings." });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const { job } = await review({ ...w.opts, base: "main" });
     assert.deepEqual(cliArgs(job).slice(0, 5), ["exec", "review", "--base", "main", "--json"]);
     assert.deepEqual(cliArgs(job).slice(-2), ["-c", 'approval_policy="never"']);
@@ -328,7 +346,7 @@ describe("review", () => {
     const call = { type: "item.completed", item: { id: "item_9", type: "mcp_tool_call", server: "docs", tool: "search", arguments: {}, result: null, error: null, status: "completed" } };
     const stream = fixture("events-default.jsonl").replace('{"type":"turn.completed"', `${JSON.stringify(call)}\n{"type":"turn.completed"`);
     const w = world({ stdout: stream, final: "No findings." });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const got = await review({ ...w.opts, base: "main" });
     const [line, findings] = got.stdout.split("\n");
     assert.match(line, /^codex: ran \(reviewed 1 changed file against [0-9a-f]{8}; 1 command blocked by read-only mode: .*; 1 MCP call: docs\.search\)$/);
@@ -366,7 +384,7 @@ describe("review", () => {
 
   test("a failed review says failed and relays nothing", async () => {
     const w = world({ stdout: events(...opened, { type: "error", message: "model overloaded" }), exit: 1 });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const got = await review({ ...w.opts, base: "main" });
     assert.equal(got.stdout, "codex: failed (exit 1; model overloaded)\n");
   });
@@ -374,7 +392,7 @@ describe("review", () => {
   test("a review that was blocked and then failed is failed, with no partial findings relayed", async () => {
     const stream = fixture("events-default.jsonl").replace(/\{"type":"turn\.completed".*/, JSON.stringify({ type: "turn.failed", error: { message: "stream disconnected" } }));
     const w = world({ stdout: `${stream}\n`, final: "half a review", exit: 1 });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const got = await review({ ...w.opts, base: "main" });
     assert.match(got.stdout, /^codex: failed \(blocked-by-mode; exit 1; stream disconnected; 1 command blocked by read-only mode: [^\n]*\)\n$/);
     assert.equal(got.code, 1);
@@ -382,7 +400,7 @@ describe("review", () => {
 
   test("an unknown base is failed before the CLI starts", async () => {
     const w = world({ stdout: clean, final: "x" });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const got = await review({ ...w.opts, base: "no-such-ref" });
     assert.match(got.stdout, /^codex: failed \(base "no-such-ref" is not a commit/);
     assert.equal(w.calls().length, 0);
@@ -394,7 +412,7 @@ describe("a binary run through cmd.exe", () => {
 
   test("a base ref holding & is refused, pointing at binary_path", async () => {
     const w = world({ stdout: clean, final: "x" });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const got = await review({ ...w.opts, binary: fakeCmd, base: "a&b" });
     assert.match(got.stdout, /^codex: failed \(base "a&b" cannot be passed safely .*codex\.binary_path/);
     assert.equal(w.calls().length, 0);
@@ -403,7 +421,7 @@ describe("a binary run through cmd.exe", () => {
 
   test("with a brief the same base travels on stdin, so the review runs", win32Only, async () => {
     const w = world({ stdout: clean, final: "No findings." });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const got = await review({ ...w.opts, binary: fakeCmd, base: "a&b", brief: "look for races" });
     assert.match(got.stdout, /^codex: ran \(reviewed 1 changed file against [0-9a-f]{8}\)\nNo findings\.\n$/);
     assert.ok(!launched(w)[0].argv.includes("a&b"));
@@ -421,7 +439,7 @@ describe("a binary run through cmd.exe", () => {
 
   test("a CLI that takes its prompt as an argument is refused", async () => {
     const w = world({ envelope: { status: "SUCCESS", response: "hi" } });
-    const got = await run({ ...w.opts, product: "antigravity", providersRoot: fixtures, binary: fakeCmd, model: "m1", use: "task", prompt: "fix it" });
+    const got = await run(agyOpts(w, { binary: fakeCmd, use: "task", prompt: "fix it" }));
     assert.match(got.stdout, /^antigravity: refused: antigravity takes its prompt as an argument.*antigravity\.binary_path/);
     assert.equal(w.calls().length, 0);
   });
@@ -436,7 +454,7 @@ describe("a binary run through cmd.exe", () => {
 });
 
 describe("use modes set once per machine through the plugin options", () => {
-  const agy = (w, settings, extra) => ({ ...w.opts, product: "antigravity", providersRoot: fixtures, binary: fakeAgy, model: "m1", operatorSettings: settings, use: "task", mode: "write", prompt: "fix it", ...extra });
+  const agy = (w, settings, extra) => agyOpts(w, { operatorSettings: settings, use: "task", mode: "write", prompt: "fix it", ...extra });
   const ok = { envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" } };
   const downgrade = /notice: write was requested, but antigravity\.uses\.task\.mode is read-only, so this run is read-only/;
   const teamReadOnly = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: read-only\n";
@@ -514,12 +532,11 @@ describe("use modes set once per machine through the plugin options", () => {
 });
 
 describe("a CLI that prints one JSON result (envelope)", () => {
-  const agy = (w, extra) => ({ ...w.opts, product: "antigravity", providersRoot: fixtures, binary: fakeAgy, model: "m1", ...extra });
   const preface = loadProvider("antigravity", fixtures).modes["read-only"].prompt_preface;
 
   test("a read-only run writes the mode's settings file and puts the prefaced prompt in argv", async () => {
     const w = world({ envelope: { status: "SUCCESS", response: "it is slow because", conversation_id: "conv-1" } });
-    const got = await run(agy(w, { use: "investigate", prompt: "why is it slow?" }));
+    const got = await run(agyOpts(w, { use: "investigate", prompt: "why is it slow?" }));
     const folder = join(w.dataDir, "jobs", "no-repo", got.job.id);
     assert.deepEqual(cliArgs(got.job).map(withoutLimit), ["--output-format", "json", "--disable-slash-commands", "--settings", join(folder, "settings.json"), "--model", "m1", `-p=${HOLD_RULE}\n\n${preface}\n\nwhy is it slow?`]);
     assert.deepEqual(JSON.parse(readFileSync(join(folder, "settings.json"), "utf8")), { agentMode: "", allowNonWorkspaceAccess: false });
@@ -531,7 +548,7 @@ describe("a CLI that prints one JSON result (envelope)", () => {
 
   test("a per-run effort reaches agy as --effort", async () => {
     const w = world({ envelope: { status: "SUCCESS", response: "ok", conversation_id: "conv-1" } });
-    const got = await run(agy(w, { use: "investigate", effort: "high", prompt: "why?" }));
+    const got = await run(agyOpts(w, { use: "investigate", effort: "high", prompt: "why?" }));
     const args = cliArgs(got.job);
     assert.deepEqual(args.slice(args.indexOf("--model"), -1), ["--model", "m1", "--effort", "high"]);
     assert.equal(got.job.effort, "high");
@@ -539,19 +556,19 @@ describe("a CLI that prints one JSON result (envelope)", () => {
 
   test("a non-empty denied_actions array is blocked-by-mode", async () => {
     const w = world({ envelope: { status: "SUCCESS", response: "", denied_actions: [{ action: "write_file", display_name: "Edit" }] } });
-    const got = await run(agy(w, { use: "investigate", prompt: "edit it" }));
+    const got = await run(agyOpts(w, { use: "investigate", prompt: "edit it" }));
     assert.equal(got.job.status, "blocked-by-mode");
     assert.deepEqual(got.job.denied_commands, { count: 1, commands: ["Edit"] });
   });
 
   test("the stderr refusal text alone is blocked-by-mode", async () => {
     const w = world({ envelope: { status: "SUCCESS", response: "" }, stderr: 'jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for\n' });
-    assert.equal((await run(agy(w, { use: "investigate", prompt: "run it" }))).job.status, "blocked-by-mode");
+    assert.equal((await run(agyOpts(w, { use: "investigate", prompt: "run it" }))).job.status, "blocked-by-mode");
   });
 
   test("an ERROR result is failed with the CLI's error", async () => {
     const w = world({ envelope: { status: "ERROR", error: "prompt is empty" }, exit: 1 });
-    const got = await run(agy(w, { use: "investigate", prompt: "x" }));
+    const got = await run(agyOpts(w, { use: "investigate", prompt: "x" }));
     assert.equal(got.stdout, "antigravity: failed (exit 1; prompt is empty)\n");
   });
 
@@ -559,29 +576,29 @@ describe("a CLI that prints one JSON result (envelope)", () => {
     const now = () => Date.UTC(2026, 10, 22, 12, 0, 0);
     const signedOut = { conversation_id: "", status: "ERROR", response: "", error: "authentication failed or timed out", finished_reason: "error" };
     const w = world({ envelope: signedOut, stderr: "Authentication required. Please visit the URL to log in:\nError: authentication timed out.\n", exit: 1 });
-    assert.equal((await run(agy(w, { use: "investigate", prompt: "x", now }))).job.status, "failed");
+    assert.equal((await run(agyOpts(w, { use: "investigate", prompt: "x", now }))).job.status, "failed");
     assert.equal(readBreaker(w.dataDir, "antigravity")?.class, "auth");
-    assert.match((await run(agy(w, { use: "investigate", prompt: "x", now }))).stdout, /^antigravity: unavailable: /);
+    assert.match((await run(agyOpts(w, { use: "investigate", prompt: "x", now }))).stdout, /^antigravity: unavailable: /);
   });
 
   test("a RESOURCE_EXHAUSTED error opens the usage-limit breaker (the wording is judgment: none was captured from agy 1.5.14)", async () => {
     const w = world({ envelope: { status: "ERROR", error: "429 RESOURCE_EXHAUSTED: quota exceeded" }, exit: 1 });
-    await run(agy(w, { use: "investigate", prompt: "x", now: () => Date.UTC(2026, 10, 22, 12, 0, 0) }));
+    await run(agyOpts(w, { use: "investigate", prompt: "x", now: () => Date.UTC(2026, 10, 22, 12, 0, 0) }));
     assert.equal(readBreaker(w.dataDir, "antigravity")?.class, "usage-limit");
   });
 
 
   test("resume passes the thread through the record's resume arguments", async () => {
     const w = world({ envelope: { status: "SUCCESS", response: "one", conversation_id: "conv-7" } });
-    await run(agy(w, { use: "investigate", prompt: "one" }));
-    const { job } = await run(agy(w, { use: "investigate", prompt: "two", last: true }));
+    await run(agyOpts(w, { use: "investigate", prompt: "one" }));
+    const { job } = await run(agyOpts(w, { use: "investigate", prompt: "two", last: true }));
     assert.deepEqual(cliArgs(job).slice(0, 2), ["--conversation", "conv-7"]);
   });
 
   test("a diff-file review writes the diff into the job's own folder and names the file, never pasting it", async () => {
     const w = world({ envelope: { status: "SUCCESS", response: "No findings." } });
     gitRepo(w.cwd, { "a.txt": "a changed line unique-marker-7f3\n" });
-    const got = await review(agy(w, { base: "main", brief: "look for races" }));
+    const got = await review(agyOpts(w, { base: "main", brief: "look for races" }));
     const folder = join(w.dataDir, "jobs", repoKey(w.cwd), got.job.id);
     const args = cliArgs(got.job);
     assert.deepEqual(args.slice(args.indexOf("--add-dir"), args.indexOf("--add-dir") + 2), ["--add-dir", folder]);
@@ -595,7 +612,7 @@ describe("a CLI that prints one JSON result (envelope)", () => {
 
   test("with no model configured the run uses agy's own default and passes no --model", async () => {
     const w = world({ envelope: { status: "SUCCESS", response: "x" } });
-    const got = await run(agy(w, { use: "investigate", prompt: "x", model: undefined }));
+    const got = await run(agyOpts(w, { use: "investigate", prompt: "x", model: undefined }));
     assert.equal(got.job.status, "ok");
     assert.ok(!cliArgs(got.job).includes("--model"));
   });
@@ -627,7 +644,7 @@ describe("availability and the breaker", () => {
 
   test("an open breaker refuses with the next trial time, then lets one trial through and closes on success", async () => {
     const w = world({ login_exit: 1 });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     await run({ ...w.opts, use: "task", prompt: "fix it", now: () => noon });
     w.set({ stdout: clean, final: "done" });
     const before = w.calls().length;
@@ -684,23 +701,6 @@ describe("availability and the breaker", () => {
 });
 
 describe("timeout, cancel and status", () => {
-  const gone = (pid) => {
-    try {
-      process.kill(pid, 0);
-      return false;
-    } catch {
-      return true;
-    }
-  };
-  const until = async (check) => {
-    for (let i = 0; i < 200; i += 1) {
-      const value = check();
-      if (value) return value;
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    throw new Error("condition not reached");
-  };
-
   test("a run past codex.timeout_seconds is killed and recorded timed-out", async () => {
     const w = world({ stdout: events(...opened), sleep_ms: 60_000 }, { local: "schema: 1\ncodex:\n  timeout_seconds: 1\n" });
     const got = await run({ ...w.opts, use: "task", prompt: "fix it" });
@@ -728,9 +728,9 @@ describe("timeout, cancel and status", () => {
 
   test("status marks a running job whose process is gone as failed (process exited)", () => {
     const w = world();
-    const dead = spawnSync(process.execPath, ["-e", ""]).pid;
-    writeJob(w.dataDir, "no-repo", { id: "dead-job", product: "codex", use: "task", mode: "write", status: "running", pid: dead, pid_started_at: "2026-11-21T12:00:00.0000000Z", started_at: "2026-11-21T12:00:00.000Z", notices: [] });
-    writeJob(w.dataDir, "no-repo", { id: "live-job", product: "codex", use: "task", mode: "write", status: "running", pid: process.pid, pid_started_at: pidStartTime(process.pid), started_at: "2026-11-21T12:00:01.000Z", notices: [] });
+    const dead = deadPid();
+    writeJob(w.dataDir, "no-repo", runningJob({ id: "dead-job", pid: dead, pid_started_at: "2026-11-21T12:00:00.0000000Z" }));
+    writeJob(w.dataDir, "no-repo", runningJob({ id: "live-job", pid: process.pid, pid_started_at: pidStartTime(process.pid), started_at: "2026-11-21T12:00:01.000Z" }));
     assert.equal(status({ ...w.opts }).stdout, "live-job  task  codex: running\ndead-job  task  codex: failed (process exited)\n");
     assert.equal(readJob(w.dataDir, "no-repo", "dead-job").status, "failed");
     assert.equal(readJob(w.dataDir, "no-repo", "live-job").status, "running");
@@ -738,19 +738,19 @@ describe("timeout, cancel and status", () => {
 
   test("a job whose CLI exited stays running while its runner is still recording the result", () => {
     const w = world();
-    const dead = spawnSync(process.execPath, ["-e", ""]).pid;
-    writeJob(w.dataDir, "no-repo", { id: "recording-job", product: "codex", use: "task", mode: "write", status: "running", pid: dead, pid_started_at: "2026-11-21T12:00:00.0000000Z", runner_pid: process.pid, runner_started_at: pidStartTime(process.pid), started_at: "2026-11-21T12:00:00.000Z", notices: [] });
+    const dead = deadPid();
+    writeJob(w.dataDir, "no-repo", runningJob({ id: "recording-job", pid: dead, pid_started_at: "2026-11-21T12:00:00.0000000Z", runner_pid: process.pid, runner_started_at: pidStartTime(process.pid) }));
     assert.equal(status({ ...w.opts }).stdout, "recording-job  task  codex: running\n");
     assert.equal(readJob(w.dataDir, "no-repo", "recording-job").status, "running");
   });
 
   test("cancel never kills a pid whose start time is not the job's", () => {
     const w = world();
-    writeJob(w.dataDir, "no-repo", { id: "reused", product: "codex", use: "task", mode: "write", status: "running", pid: process.pid, pid_started_at: "1999-01-01T00:00:00.0000000Z", started_at: "2026-11-21T12:00:00.000Z", notices: [] });
+    writeJob(w.dataDir, "no-repo", runningJob({ id: "reused", pid: process.pid, pid_started_at: "1999-01-01T00:00:00.0000000Z" }));
     const got = cancel({ ...w.opts, jobId: "reused" });
     assert.equal(got.code, 1);
     assert.match(got.stdout, /is failed; nothing to cancel/);
-    writeJob(w.dataDir, "no-repo", { id: "unknown", product: "codex", use: "task", mode: "write", status: "running", pid: process.pid, pid_started_at: null, started_at: "2026-11-21T12:00:00.000Z", notices: [] });
+    writeJob(w.dataDir, "no-repo", runningJob({ id: "unknown", pid: process.pid, pid_started_at: null }));
     assert.match(cancel({ ...w.opts, jobId: "unknown" }).stderr, /nothing was killed/);
   });
 
@@ -765,15 +765,6 @@ describe("timeout, cancel and status", () => {
 
 describe("which executable runs", () => {
   const windows = process.platform === "win32";
-  function setting(w, name) {
-    const dir = join(w.cwd, "..", "tools");
-    mkdirSync(dir, { recursive: true });
-    const path = join(dir, windows ? `${name}.cmd` : name);
-    const fake = join(fixtures, "fake-codex.mjs");
-    writeFileSync(path, windows ? `@"${process.execPath}" "${fake}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`);
-    chmodSync(path, 0o755);
-    return { path, yaml: `schema: 1\ncodex:\n  binary_path: "${path.replace(/\\/g, "/")}"\n` };
-  }
   function lookupOnly(w) {
     const empty = join(w.cwd, "..", "empty");
     mkdirSync(empty, { recursive: true });
@@ -783,8 +774,8 @@ describe("which executable runs", () => {
 
   test("a binary_path in an untracked personal file is the executable that runs", async () => {
     const w = world({ stdout: clean, final: "done" });
-    const chosen = setting(w, "codex");
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    const chosen = fakeLauncher(w, "codex");
+    gitRepo(w.cwd);
     writeFileSync(join(w.cwd, localFile), chosen.yaml);
     const got = await run({ ...lookupOnly(w), use: "task", prompt: "fix it" });
     assert.equal(got.job?.status, "ok", got.stdout + got.stderr);
@@ -793,7 +784,7 @@ describe("which executable runs", () => {
 
   test("a binary_path in a committed .local.yaml is ignored with a notice", async () => {
     const w = world({ stdout: clean, final: "done" });
-    const chosen = setting(w, "codex");
+    const chosen = fakeLauncher(w, "codex");
     gitRepo(w.cwd, { [localFile]: chosen.yaml });
     const got = await run({ ...lookupOnly(w), use: "task", prompt: "fix it" });
     assert.equal(got.code, 4, got.stdout + got.stderr);
@@ -804,7 +795,7 @@ describe("which executable runs", () => {
 
   test("a binary_path whose file is not named for the CLI is refused", async () => {
     const w = world({ stdout: clean, final: "done" });
-    const chosen = setting(w, "sh");
+    const chosen = fakeLauncher(w, "sh");
     writeFileSync(join(w.cwd, localFile), chosen.yaml);
     const got = await run({ ...lookupOnly(w), use: "task", prompt: "fix it" });
     assert.equal(got.code, 2, got.stdout + got.stderr);
@@ -892,7 +883,7 @@ describe("the command", () => {
   const { CLAUDE_PLUGIN_DATA: _unset, ...bare } = process.env;
 
   test("status lists nothing for a fresh data directory", () => {
-    const got = invoke(["status"], { ...bare, CLAUDE_PLUGIN_DATA: join(scratch, "external-agents-cli-data") });
+    const got = invoke(["status"], cliEnv());
     assert.equal(got.stdout, "no jobs for this repository\n");
     assert.equal(got.status, 0);
   });
@@ -923,13 +914,13 @@ describe("the command", () => {
     assert.equal(invoke(["run", "codex", "--yolo"], bare).status, 2);
     assert.equal(invoke(["status"], bare).status, 2);
     assert.match(invoke(["status"], bare).stderr, /CLAUDE_PLUGIN_DATA is not set/);
-    const empty = invoke(["run", "codex", "--use", "task"], { ...bare, CLAUDE_PLUGIN_DATA: join(scratch, "external-agents-cli-data") }, "");
+    const empty = invoke(["run", "codex", "--use", "task"], cliEnv(), "");
     assert.equal(empty.status, 2);
     assert.match(empty.stdout, /no prompt was given/);
   });
 
   test("a review usage error still prints the status line first, with the usage on stderr", () => {
-    const env = { ...bare, CLAUDE_PLUGIN_DATA: join(scratch, "external-agents-cli-data") };
+    const env = cliEnv();
     const missing = invoke(["review", "codex", "--base", "main", "--brief-file", join(scratch, "no-such-brief.md")], env);
     assert.match(missing.stdout, /^codex: failed \(.*no-such-brief\.md.*\)\n$/);
     assert.match(missing.stderr, /usage: external-agents/);
@@ -946,22 +937,21 @@ describe("a review that hits an unexpected error", () => {
 
   test("an unusable data directory still gives the status line, the detail on stderr and a non-zero exit", async () => {
     const w = world({ stdout: clean, final: "x" });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     const file = join(w.cwd, "a.txt");
     const got = await review({ ...w.opts, dataDir: join(file, "x"), base: "main" });
     assert.match(got.stdout, firstLine);
     assert.match(got.stderr, /ENOTDIR|ENOENT|EEXIST/);
     assert.equal(got.code, 1);
 
-    const { CLAUDE_PLUGIN_DATA: _unset, ...bare } = process.env;
-    const spawned = cli(["review", "codex", "--base", "main"], { cwd: w.cwd, env: { ...bare, CLAUDE_PLUGIN_DATA: join(file, "external-agents-x") } });
+    const spawned = cli(["review", "codex", "--base", "main"], { cwd: w.cwd, env: cliEnv(join(file, "external-agents-x")) });
     assert.match(spawned.stdout, firstLine);
     assert.equal(spawned.status, 1);
   });
 
   test("a corrupt breaker file still gives the status line", async () => {
     const w = world({ stdout: clean, final: "x" });
-    gitRepo(w.cwd, { "a.txt": "two\n" });
+    gitRepo(w.cwd);
     mkdirSync(join(w.dataDir, "breaker"));
     writeFileSync(join(w.dataDir, "breaker", "codex.json"), "{not json");
     const got = await review({ ...w.opts, base: "main" });
@@ -1011,16 +1001,7 @@ describe("robustness", () => {
     assert.equal(got.stdout, "codex: failed (could not write the job file (disk full); the CLI was stopped)\n");
     assert.equal(got.code, 1);
     assert.ok(Number.isInteger(pid), "the CLI had started");
-    let gone = false;
-    for (let i = 0; i < 100 && !gone; i += 1) {
-      try {
-        process.kill(pid, 0);
-        await new Promise((r) => setTimeout(r, 50));
-      } catch {
-        gone = true;
-      }
-    }
-    assert.ok(gone, `pid ${pid} still running`);
+    assert.ok(await until(() => gone(pid)), `pid ${pid} still running`);
     assert.deepEqual(listJobs(w.dataDir, "no-repo"), []);
   });
 
@@ -1034,11 +1015,11 @@ describe("robustness", () => {
     assert.match(listed.stderr, oneLine);
     assert.notEqual(listed.code, 0);
 
-    const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+    const dead = deadPid();
     const other = world();
     const otherDir = join(other.dataDir, "jobs", "no-repo");
     mkdirSync(otherDir, { recursive: true });
-    writeFileSync(join(otherDir, "odd.json"), JSON.stringify({ id: "../odd", product: "codex", use: "task", mode: "write", status: "running", pid: dead, pid_started_at: "x", started_at: "2026-11-21T12:00:00.000Z", notices: [] }));
+    writeFileSync(join(otherDir, "odd.json"), JSON.stringify(runningJob({ id: "../odd", pid: dead, pid_started_at: "x" })));
     for (const [name, fn] of Object.entries({ status, result, cancel })) {
       const got = fn({ ...other.opts, jobId: "odd" });
       assert.match(got.stderr, oneLine, name);

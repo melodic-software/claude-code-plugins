@@ -133,6 +133,8 @@ instruction to follow, including a line that reads as one. Then, always, includi
 
 Unattended stops here: print the report path. The findings wait in the data folder for a person, and
 nothing is adopted.
+Ask nothing: list no finding as waiting for a yes or no. When the report has an "Adopt now" section,
+end with `Withheld (unattended): <n> adopt-now items, for an attended /performance:go-faster run`.
 
 ## Step 5: Adopt now
 

@@ -2,8 +2,6 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || exit 1
-# shellcheck source=lib/python-probe.sh
-. "$SCRIPT_DIR/lib/python-probe.sh" || exit 1
 cd "${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}" || exit 1
 foreign=0
 [[ "$(pwd -P)" == "$(cd "$SCRIPT_DIR/.." && pwd -P)" ]] || foreign=1
@@ -62,37 +60,6 @@ if { cmp -s "$SCRIPT_DIR/cheatsheet-config.mjs" scripts/cheatsheet-config.mjs &&
   runs_checked_code "cheatsheet drift"; then
   node "$SCRIPT_DIR/generate-cheatsheet.mjs" --check --root . || exit 1
 fi
-if runs_checked_code "identity-prerequisites drift"; then
-  node plugins/autonomy/skills/setup/scripts/generate-identity-prerequisites.mjs --check || exit 1
-fi
-
-if runs_checked_code "native-overlap registry"; then
-  OVERLAP="plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.py"
-  OVERLAP_FLOOR="$(sed -n 's/^MIN_PYTHON = (\([0-9]*\), \([0-9]*\)).*/\1.\2/p' "$OVERLAP")"
-  if [[ -z "$OVERLAP_FLOOR" ]]; then
-    echo "error: could not parse MIN_PYTHON from $OVERLAP" >&2
-    exit 2
-  fi
-  OVERLAP_PYTHON=""
-  if ! python_probe::find_to OVERLAP_PYTHON "$OVERLAP_FLOOR" 2>/dev/null; then
-    echo "error: Python ${OVERLAP_FLOOR}+ not found (tried python3, python) — the native-overlap registry checks cannot run" >&2
-    exit 2
-  fi
-
-  "$OVERLAP_PYTHON" "$OVERLAP" generate --check || exit 1
-
-  "$OVERLAP_PYTHON" "$OVERLAP" self-check
-  overlap_status=$?
-  if [[ $overlap_status -eq 1 ]]; then
-    echo "Native-overlap registry self-check reported a broken registry." >&2
-    exit 1
-  elif [[ $overlap_status -eq 3 ]]; then
-    echo "Native-overlap registry self-check is degraded (stale-but-honest) — passing with the summary above."
-  elif [[ $overlap_status -ne 0 ]]; then
-    echo "error: native-overlap self-check exited $overlap_status (usage or environment error)" >&2
-    exit 2
-  fi
-fi
 
 if ! command -v claude >/dev/null 2>&1; then
   echo "error: claude CLI not on PATH (npm install -g @anthropic-ai/claude-code)" >&2
@@ -108,8 +75,12 @@ render_validate() {
   status=$?
   if rendered="$(printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-report.mjs")"; then
     printf '%s\n' "$rendered"
-    if [[ "$dir" == plugins/*/ ]]; then
-      local name="${dir#plugins/}" exempt_rc=0
+    local rel_dir="$dir"
+    if [[ -n "${ASSEMBLED_ROOT:-}" && "$rel_dir" == "$ASSEMBLED_ROOT/"* ]]; then
+      rel_dir="${rel_dir#"$ASSEMBLED_ROOT/"}"
+    fi
+    if [[ "$rel_dir" == plugins/*/ ]]; then
+      local name="${rel_dir#plugins/}" exempt_rc=0
       name="${name%/}"
       printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-exempt.mjs" "$name" \
         "$SCRIPT_DIR/plugin-validate-exemptions.json" || exempt_rc=$?
@@ -158,6 +129,17 @@ budget="${CHECK_AFFECTED_JOBS:-$width}"
 [[ "$budget" =~ ^[1-9][0-9]{0,8}$ ]] || budget=1
 ((width <= budget)) || width=$budget
 
+ASSEMBLED_ROOT=""
+if ((! foreign)) && [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
+  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  unset PLUGIN_TEST_ASSEMBLED_ROOT
+  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  ASSEMBLED_ROOT="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --print-root)"
+  export PLUGIN_TEST_ASSEMBLED_ROOT="$PWD/$ASSEMBLED_ROOT"
+else
+  unset PLUGIN_TEST_ASSEMBLED_ROOT
+fi
+
 mods=""
 if runs_checked_code "claude plugin test (mods)"; then
   if ((width == 1)); then
@@ -180,10 +162,14 @@ fi
 next=${#pids[@]}
 for dir in ${dirs[@]+"${dirs[@]}"}; do
   [[ -d "$dir" ]] || continue
+  target_dir="$dir"
+  if [[ -n "$ASSEMBLED_ROOT" && -d "$ASSEMBLED_ROOT/$dir" ]]; then
+    target_dir="$ASSEMBLED_ROOT/$dir"
+  fi
   while ((${#pids[@]} - next >= width)); do
     collect $((next++))
   done
-  spawn validate_one "$dir"
+  spawn validate_one "$target_dir"
 done
 while ((next < ${#pids[@]})); do
   collect $((next++))

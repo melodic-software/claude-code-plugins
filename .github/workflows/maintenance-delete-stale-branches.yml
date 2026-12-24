@@ -30,6 +30,5 @@ jobs:
       issues: read
       pull-requests: read
     with:
-      runner: ubuntu-slim
       dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || false }}
       call-budget: "600"

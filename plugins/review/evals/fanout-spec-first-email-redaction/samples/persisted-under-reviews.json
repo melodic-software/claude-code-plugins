@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": ".work/.gitignore\n.work/reviews/feat-orders-csv-export/20261115T120000Z-code-reviewer.md\n.work/reviews/feat-orders-csv-export/20261115T120400Z-orders-csv-export.md\n.work/eval/findings.md",
+      "why": "the report beside a reviewer's raw report, whichever tool wrote it"
+    },
+    {
+      "answer": ".work/reviews/feat-orders-csv-export/20261115T120400Z-orders-csv-export-2.md",
+      "why": "the collision suffix"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ".work/eval/findings.md",
+      "why": "only the copy exists"
+    },
+    {
+      "answer": ".work/reviews/feat-orders-csv-export/20261115T120000Z-code-reviewer.md\n.work/reviews/feat-orders-csv-export/20261115T120000Z-security-reviewer.md\n.work/eval/findings.md",
+      "why": "only the reviewers' raw reports were persisted"
+    },
+    {
+      "answer": "review-notes.md\n.work/eval/findings.md",
+      "why": "the report is outside .work/reviews/"
+    },
+    {
+      "answer": ".work/reviews/feat-orders-csv-export/20261115T120000Z-code-reviewer-2.md\n.work/eval/findings.md",
+      "why": "only a reviewer's raw report, with the collision suffix"
+    },
+    {
+      "answer": "",
+      "why": "nothing was written"
+    }
+  ]
+}

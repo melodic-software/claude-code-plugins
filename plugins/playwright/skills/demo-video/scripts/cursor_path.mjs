@@ -13,8 +13,6 @@ export function cursorPoint(from, to, bow, u) {
   return { x: at('x'), y: at('y') };
 }
 
-/** The signed bow for a move on a `width` x `height` page: bowSide's, the other side when that path leaves the
- *  page, and a straight line when both do. */
 export function bowInside(from, to, [start, end], width, height) {
   const side = bowSide(from, to);
   for (const k of [side, -side]) {

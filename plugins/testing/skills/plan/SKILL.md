@@ -94,7 +94,7 @@ idiom:
 - [ ] {rule the structure must keep} — {if project structure changed}
 
 ### Property tests (if parsers, serializers, transforms or stateful classes changed)
-- [ ] {Property stated from the spec} — {pattern: model, metamorphic, round trip}
+- [ ] {Function or type}: {Property stated from the spec} — {pattern: model, metamorphic, round trip}
 - [ ] {UI/TUI state-machine or temporal invariant, when interactive UI/TUI state changed} — {layer: deterministic UI/TUI state machine; reserve LLM semantic exploration for release E2E}
 
 ### Pins (if replacing or migrating behavior)

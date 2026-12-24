@@ -8,13 +8,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "replica-collapse.py"
 
 
 def run(*args: str, stdin: str) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -63,9 +64,18 @@ class ReplicaCollapseTests(unittest.TestCase):
         self.registry = Path(self.tmp.name) / "registry.txt"
         self.registry.write_text("# shared\n\nhooks/hook-utils.sh\n", encoding="utf-8")
 
+    def _collapse(
+        self, rows: list[dict[str, Any]], *args: str, registry: Path | None = None
+    ) -> list[dict[str, Any]]:
+        result = run(
+            *args, "--registry", str(registry or self.registry), stdin=document(rows)
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)["measures"]
+
     def test_copies_under_distinct_carriers_collapse_to_one_labeled_row(
         self,
-    ) -> None:  # identifier, not prose # spellchecker:disable-line
+    ) -> None:
         rows = [
             row("plugins/b/hooks/hook-utils.sh"),
             row("plugins/a/hooks/hook-utils.sh"),
@@ -77,9 +87,7 @@ class ReplicaCollapseTests(unittest.TestCase):
                 over_reference=[],
             ),
         ]
-        result = run("--registry", str(self.registry), stdin=document(rows))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        out = json.loads(result.stdout)["measures"]
+        out = self._collapse(rows)
         self.assertEqual(
             [r["file"] for r in out], ["plugins/a/hooks/hook-utils.sh", "lib/other.sh"]
         )
@@ -103,8 +111,7 @@ class ReplicaCollapseTests(unittest.TestCase):
             row("plugins/a/hooks/hook-utils.sh"),
             row("plugins/b/hooks/hook-utils.sh", values={"cyclomatic": 23}),
         ]
-        result = run("--registry", str(self.registry), stdin=document(rows))
-        out = json.loads(result.stdout)["measures"]
+        out = self._collapse(rows)
         self.assertEqual(len(out), 2)
         self.assertTrue(all("replicas" not in r for r in out))
 
@@ -119,9 +126,7 @@ class ReplicaCollapseTests(unittest.TestCase):
             row("plugins/a/hooks/hook-utils.sh"),
             row("plugins/b/hooks/hook-utils.sh"),
         ]
-        result = run("--registry", str(registry), stdin=document(rows))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        out = json.loads(result.stdout)["measures"]
+        out = self._collapse(rows, registry=registry)
         self.assertEqual(
             [r["file"] for r in out],
             ["lib/hook-utils.sh", "plugins/a/hooks/hook-utils.sh"],
@@ -131,21 +136,13 @@ class ReplicaCollapseTests(unittest.TestCase):
 
     def test_a_single_copy_is_not_a_replica(self) -> None:
         rows = [row("plugins/a/hooks/hook-utils.sh")]
-        result = run("--registry", str(self.registry), stdin=document(rows))
-        out = json.loads(result.stdout)["measures"]
+        out = self._collapse(rows)
         self.assertEqual(len(out), 1)
         self.assertNotIn("replicas", out[0])
 
     def test_prefix_makes_a_subdirectory_run_match_root_relative_lines(self) -> None:
         rows = [row("a/hooks/hook-utils.sh"), row("b/hooks/hook-utils.sh")]
-        result = run(
-            "--prefix",
-            "plugins/",
-            "--registry",
-            str(self.registry),
-            stdin=document(rows),
-        )
-        out = json.loads(result.stdout)["measures"]
+        out = self._collapse(rows, "--prefix", "plugins/")
         self.assertEqual(len(out), 1)
         self.assertEqual(out[0]["replicas"]["count"], 2)
 
@@ -168,8 +165,7 @@ class ReplicaCollapseTests(unittest.TestCase):
             ],
             "values": {"lines": 5, "tokens": 20},
         }
-        result = run("--registry", str(self.registry), stdin=document([clone, clone]))
-        out = json.loads(result.stdout)["measures"]
+        out = self._collapse([clone, clone])
         self.assertEqual(out, [clone, clone])
 
     def test_no_registry_changes_nothing(self) -> None:

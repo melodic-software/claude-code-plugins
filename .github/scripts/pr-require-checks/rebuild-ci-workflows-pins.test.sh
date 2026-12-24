@@ -9,7 +9,7 @@ SCRIPT="$SELF_DIR/rebuild-ci-workflows-pins.sh"
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG

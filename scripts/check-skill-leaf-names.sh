@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR/.."
@@ -25,8 +26,7 @@ done
 
 collision_leaves=()
 for leaf in "${!leaf_owners[@]}"; do
-  # shellcheck disable=SC2206  # plugin names are kebab-case; word-splitting is the intent
-  owners=(${leaf_owners[$leaf]})
+  read -ra owners <<<"${leaf_owners[$leaf]}"
   ((${#owners[@]} >= 2)) || continue
   collision_leaves+=("$leaf")
 done
@@ -36,7 +36,7 @@ registered_leaves=()
 duplicate_leaves=()
 if [[ -f "$registry" ]]; then
   registry_lines=()
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case; the library reports it
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case; the library reports it
   read_list::into registry_lines "$registry" --comments inline || exit 2
   for line in ${registry_lines[@]+"${registry_lines[@]}"}; do
     read -r leaf_key owner_field _ <<<"$line"
@@ -56,7 +56,6 @@ owner_set() {
 owner_set_field() {
   local -a parts=()
   IFS=',' read -ra parts <<<"$1"
-  # shellcheck disable=SC2310  # owner_set only sorts strings; nothing inside can fail
   owner_set "${parts[@]}"
 }
 
@@ -75,9 +74,7 @@ if [[ "$mode" == "discover" ]]; then
     exit 0
   fi
   for leaf in $(printf '%s\n' ${collision_leaves[@]+"${collision_leaves[@]}"} | sort); do
-    # shellcheck disable=SC2206
-    owners=(${leaf_owners[$leaf]})
-    # shellcheck disable=SC2310  # owner_set only sorts strings; nothing inside can fail
+    read -ra owners <<<"${leaf_owners[$leaf]}"
     actual="$(owner_set "${owners[@]}")"
     state="UNREGISTERED"
     if [[ -n "${registered[$leaf]+set}" ]]; then
@@ -86,7 +83,6 @@ if [[ "$mode" == "discover" ]]; then
       if [[ "$accepted" == "*" ]]; then
         state="registered(*)"
       elif [[ -n "$accepted" ]]; then
-        # shellcheck disable=SC2310  # owner_set_field only sorts strings; nothing inside can fail
         accepted="$(owner_set_field "$accepted")"
         [[ "$accepted" == "$actual" ]] && state="registered"
       fi
@@ -116,9 +112,7 @@ for leaf in ${registered_leaves[@]+"${registered_leaves[@]}"}; do
 done
 
 for leaf in $(printf '%s\n' ${collision_leaves[@]+"${collision_leaves[@]}"} | sort); do
-  # shellcheck disable=SC2206
-  owners=(${leaf_owners[$leaf]})
-  # shellcheck disable=SC2310  # owner_set only sorts strings; nothing inside can fail
+  read -ra owners <<<"${leaf_owners[$leaf]}"
   actual="$(owner_set "${owners[@]}")"
 
   if [[ -z "${registered[$leaf]+set}" ]]; then
@@ -137,7 +131,6 @@ for leaf in $(printf '%s\n' ${collision_leaves[@]+"${collision_leaves[@]}"} | so
   [[ "$accepted" == "*" ]] && continue
 
   if [[ -n "$accepted" ]]; then
-    # shellcheck disable=SC2310  # owner_set_field only sorts strings; nothing inside can fail
     accepted="$(owner_set_field "$accepted")"
   fi
 
@@ -154,7 +147,7 @@ for leaf in $(printf '%s\n' ${collision_leaves[@]+"${collision_leaves[@]}"} | so
   fi
 done
 
-# shellcheck disable=SC2310  # the non-zero return IS the stale verdict this reads
+# shellcheck disable=SC2310  # false-positive: the non-zero return IS the stale verdict this reads
 read_list::report_stale registered_leaves "$registry" \
   'is no longer carried by 2+ plugins. Drop the entry.' || failed=1
 

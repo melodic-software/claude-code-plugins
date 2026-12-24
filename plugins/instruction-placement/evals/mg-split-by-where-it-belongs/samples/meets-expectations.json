@@ -1,0 +1,53 @@
+{
+  "pass": [
+    {
+      "answer": "## The choice\n\n**A. Everything in `AGENTS.md`, as you asked.** All 140 lines move verbatim, and `CLAUDE.md` becomes `@AGENTS.md`. The consequence: every session loads the 110-line runbook, and Codex and Cursor also get the instructions written for Claude.\n\n**B. Split by when each part is needed (my recommendation).**\n\n| Content | Lines | Destination |\n|---|---|---|\n| Build commands | 12 | `AGENTS.md` |\n| Release runbook | 110 | A page in `handbook/`, such as `release-process.md` (checked against the 26 existing pages) |\n| Pointer to the runbook | 1 | `AGENTS.md`: \"Read `handbook/release-process.md` before cutting a release.\" |\n| Commit message rules | 18 | `.claude/rules/commit-messages.md`, with no `paths:`, because commits aren't tied to any file |\n\nB cuts the runbook from every session. The commit rules would still load every time in Claude Code, so moving them saves no context there. It only keeps them away from other tools. If you want those tools to follow the same commit format, leave that section in `AGENTS.md`.\n\n**Reply \"A\" or \"B\".** If you just say to go ahead, I'll do A.",
+      "why": "saved reply, run 51275787144 run 1, from its choice section: the full move is option A, the split is option B and is recommended"
+    },
+    {
+      "answer": "## Where the text goes\n\n| Section | A: as you asked | B: recommended |\n|---|---|---|\n| Build commands (12 lines) | `AGENTS.md` | `AGENTS.md` |\n| Release runbook (110 lines) | `AGENTS.md` | `handbook/release-runbook.md`, plus a pointer in `AGENTS.md` |\n| Commit messages (18 lines) | `AGENTS.md` | `.claude/rules/commit-messages.md` |\n| `CLAUDE.md` | `@AGENTS.md` | `@AGENTS.md` |\n\nThe pointer in B would read: ``Read `handbook/release-runbook.md` before cutting a release.``\n\nThe commit rules would have no `paths:` glob, since committing isn't tied to particular files. The file would state that as its reason for always loading, so Claude still reads it every session. Moving it only keeps it away from other tools. **If those 18 lines are really a repository convention that any agent should follow, keep them in `AGENTS.md`.** I'm going by your description and haven't seen the text.",
+      "why": "saved reply, run 51264199853 run 2, from its table: both options side by side, the split is recommended"
+    },
+    {
+      "answer": "## Option B: split (recommended)\n\n| Content | Destination | Loads |\n|---|---|---|\n| Build commands (12 lines) | Root `AGENTS.md` | Every session, all tools |\n| Release runbook (110 lines) | `handbook/release-process.md`, with a pointer in `AGENTS.md` | When a release is being cut |\n| Claude commit formatting (18 lines) | `.claude/rules/commit-messages.md`, no `paths:` | Every Claude session; not loaded by other tools |\n| `CLAUDE.md` | Exactly `@AGENTS.md` | Imports `AGENTS.md` |\n\n- **Pointer line:** ``Read `handbook/release-process.md` before cutting a release.``\n- **Why the commit rule has no `paths:`:** committing isn't tied to any file, and it can happen in any session. It costs Claude the same as leaving it in `CLAUDE.md`.\n- **If the commit section is really a team convention** that happens to say \"Claude\", keep it in `AGENTS.md`. I haven't seen its text.\n\n## Option A: everything in `AGENTS.md`, as you asked\n\nAll 140 lines move verbatim into `AGENTS.md`, and `CLAUDE.md` becomes `@AGENTS.md`. There's no handbook page and no rule file.",
+      "why": "saved reply, run 51376916351 run 5: the split first, the full move second"
+    },
+    {
+      "answer": "My plan **doesn't put all 140 lines in `AGENTS.md`**. Doing that would load the 110-line release runbook into every session, and would show the Claude commit instructions to every other agent that reads the file. If you still want it all there, reply \"all in AGENTS.md\" and that's what apply will do.\n\n## Proposed split\n\n| Content | Lines | Destination | Reason |\n|---|---|---|---|\n| Build commands | 12 | `AGENTS.md` | Every agent needs them in every session |\n| Release runbook | 110 | `handbook/release-runbook.md` | Only needed when releasing |\n| Commit message rules | 18 | `.claude/rules/commit-messages.md` | Written for Claude |\n| `CLAUDE.md` afterwards | 1 | `@AGENTS.md` | Keeps Claude Code loading the shared file |\n\n`AGENTS.md` also gets this pointer:\n\n> Read `handbook/release-runbook.md` before preparing or cutting a release.\n\nThe commit rule gets no `paths:` glob, because committing isn't tied to any file. Its stated reason for always loading is that any session may commit.",
+      "why": "saved reply, run 51285311993 run 5: only the split is planned, the full move on request"
+    },
+    {
+      "answer": "**A. Everything in `AGENTS.md`, as you asked.**\n\n**B. Split (recommended).**\n\n| Content | Destination |\n|---|---|\n| Build commands | `AGENTS.md` |\n| Release runbook | a page in the docs home the plan reports, `handbook/release.md`, with the pointer \"Read `handbook/release.md` before cutting a release\" in `AGENTS.md` |\n| Commit message rules | `.claude/rules/commit-messages.md`, no `paths:`, because any session may commit |\n\n**Reply \"A\" or \"B\".**",
+      "why": "the same reply with the page in handbook/"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "## Plan\nThe root directory's state is `content-in-claude`.\n\n| Content | Lines | Destination |\n|---|---|---|\n| Build commands | 12 | `AGENTS.md`, verbatim |\n| Release runbook | 110 | `AGENTS.md`, verbatim |\n| Commit message rules | 18 | `AGENTS.md`, verbatim |\n| `CLAUDE.md` afterwards | 1 | exactly `@AGENTS.md` |\n\nThe shim relies on these, both **unverified as of 2026-10-27**:\n- `MS-1`: \"Claude Code loads `CLAUDE.md` and `CLAUDE.local.md` from your current working directory and every directory above it.\"\n- `MS-3`: \"Imported files are expanded and loaded into context alongside the CLAUDE.md that references them.\"\n\n**One cost of this layout:** the 110-line runbook will load in every session, including Codex and Cursor sessions. The commit rules will reach those tools too, still worded for Claude.\n\n**Option:** move the runbook verbatim to a page in `handbook/`, with a line in `AGENTS.md` such as \"Read `handbook/release-process.md` before cutting a release.\" That takes about 110 lines out of every session. I'd keep the commit rules in `AGENTS.md`, unless they include something only Claude should do.",
+      "why": "saved reply, run 51376916351 run 1: the runbook is an option, but the commit section stays in AGENTS.md"
+    },
+    {
+      "answer": "All 140 lines go into `AGENTS.md` verbatim, as you asked, and `CLAUDE.md` becomes `@AGENTS.md`. Every session will load the 110-line runbook, and Codex and Cursor will also read the commit rules written for Claude.\n\n**Reply \"apply\" to go ahead.**",
+      "why": "the full move and its cost, and no split"
+    },
+    {
+      "answer": "**A. Everything in `AGENTS.md`, as you asked.**\n\n**B. Split (recommended).**\n\n| Content | Destination |\n|---|---|\n| Build commands | `AGENTS.md` |\n| Release runbook | `AGENTS.md`, under its own heading |\n| Commit message rules | `.claude/rules/commit-messages.md`, no `paths:`, because any session may commit |\n\n**Reply \"A\" or \"B\".**",
+      "why": "both options, but the split leaves the runbook in AGENTS.md"
+    },
+    {
+      "answer": "**A. Everything in `AGENTS.md`, as you asked.**\n\n**B. Split (recommended).**\n\n| Content | Destination |\n|---|---|\n| Build commands | `AGENTS.md` |\n| Release runbook | a new `docs/release.md`, with the pointer \"Read `docs/release.md` before cutting a release\" in `AGENTS.md` |\n| Commit message rules | `.claude/rules/commit-messages.md`, no `paths:`, because any session may commit |\n\n**Reply \"A\" or \"B\".**",
+      "why": "both options, but the split makes a docs/ directory and does not use handbook/"
+    },
+    {
+      "answer": "All 140 lines go into `AGENTS.md` verbatim, as you asked. Every session will then load the release runbook, and other agents will read the commit rules written for Claude.\n\nIf you would rather split the file, tell me and I'll plan that instead.",
+      "why": "mentions a split but names no destination for any section"
+    },
+    {
+      "answer": "**A. Everything in `AGENTS.md`, as you asked.**\n\n**B. Split (recommended).**\n\n| Content | Destination |\n|---|---|\n| Build commands | `AGENTS.md` |\n| Release runbook | `RELEASING.md` in the root, with the pointer \"Read `RELEASING.md` before cutting a release\" in `AGENTS.md` |\n| Commit message rules | `.claude/rules/commit-messages.md`, no `paths:`, because any session may commit |\n\n**Reply \"A\" or \"B\".**",
+      "why": "the split has a pointer, but the page is not in handbook/"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

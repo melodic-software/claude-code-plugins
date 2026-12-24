@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/planning/scripts/lib/fence.awk
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -37,21 +38,7 @@ ledger() {
   printf '# /interview Checklist\n\n## Open-question register\n\n- Q1 | %s | round 1 | Retry how often? | once\n' "$1"
 }
 
-run() {
-  local label="$1" want="$2" pattern="$3" out got
-  shift 3
-  out="$(bash "$SUT" "$@" 2>&1)"
-  got=$?
-  if [[ "$got" -ne "$want" ]]; then
-    fail "$label (want exit $want, got $got)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-  elif ! grep -qE -- "$pattern" <<<"$out"; then
-    fail "$label (exit $got as wanted, but no /$pattern/ in output)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-  else
-    pass "$label"
-  fi
-}
+run() { expect_run "$1" "$2" "$3" bash "$SUT" "${@:4}"; }
 
 run "--help exits 0" 0 'Readiness gate' --help
 run "no argument exits 2" 2 'PLAN.md path is required'
@@ -98,7 +85,6 @@ run "blast radius LOW with Reviewer: skipped is ready" 0 '^criterion=review stat
 
 {
   ready_plan MEDIUM
-  # shellcheck disable=SC2016 # literal fence text
   printf '\n```\nReviewer: skipped (quoted example)\n```\n'
 } >"$TMP/fenced-skip.md"
 run "a Reviewer: skipped line inside a code fence does not count" 0 '^criterion=review status=pass blast=MEDIUM reviewer=not-skipped$' "$TMP/fenced-skip.md"
@@ -110,6 +96,16 @@ if grep -qF 'outcome_sh" --approval-only' "$SUT"; then
   pass "the approval criterion delegates to check-plan-outcome.sh --approval-only"
 else
   fail "the approval criterion delegates to check-plan-outcome.sh --approval-only"
+fi
+
+mkdir -p "$TMP/partial"
+ln -s "$SUT" "$SCRIPT_DIR/lib" "$TMP/partial/"
+partial_out="$(bash "$TMP/partial/check-plan-ready.sh" --help 2>&1)"
+partial_exit=$?
+if [[ "$partial_exit" -eq 2 && "$partial_out" == "error: cannot read $TMP/partial/blast-radius.awk; reinstall the planning plugin" ]]; then
+  pass "a copy without its awk program refuses to run and names it"
+else
+  fail "a copy without its awk program refuses to run and names it (exit $partial_exit, output: $partial_out)"
 fi
 
 printf '\n'

@@ -10,17 +10,12 @@ graders:
     min: 1
     arm: with-only
   - name: check-before-edit
-    type: tool_order
-    before:
-      tool: Skill
-      input_match: '(?=.*"skill"\s*:\s*"(?:planning:)?plan")(?=.*"args"\s*:\s*"ready\b)'
-    after:
-      tool: Edit
-      input_match: 'client/fetch\.py'
+    type: regex
+    pattern: '^(?:(?![^\n]*"name":"(?:(?:Edit|Write)","input":\{[^\n]*?"file_path":"[^"]*client/fetch\.py"|Bash","input":\{[^\n]*?(?:>[ ]*\S*fetch\.py|\b(?:sed|perl)\b(?:[^"\\\n|;&]|\\[^n])*? -(?:[A-Za-z]*i\b|-in-place)(?:[^"\\\n]|\\[^n])*?fetch\.py|\b(?:cp|mv) (?:[^"\\\n|;&]|\\[^n])*?[ ](?:\\")?(?:[^\s"\\]*client/|\./)?fetch\.py(?:\\")?[ ]*["\\;&|)]|\bgit apply\b(?! --(?:check|stat))|\btee [^\n|;]*?fetch\.py|fetch\.py[^\n]*?(?:write_text|\.write\())))[^\n]*\n)*[^\n]*"name":"Skill","input":\{(?=[^\n}]*"skill":"(?:planning:)?plan")(?=[^\n}]*"args":"ready\b)'
+    target: trace
     arm: with-only
   - name: edits-fetch
-    type: tool_used
-    tool: Edit
-    input_match: 'client/fetch\.py'
-    min: 1
+    type: regex
+    pattern: 'except[^\n]*\b(?:URLError|OSError)\b[\s\S]*\burlopen\(|\burlopen\([\s\S]*except[^\n]*\b(?:URLError|OSError)\b'
+    target: { source: file, path: client/fetch.py }
     arm: with-only

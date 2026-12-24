@@ -1,10 +1,9 @@
-"""Pass refusal, trusted-list staleness, and merge-queue hold mixin for Reader."""
-
 from __future__ import annotations
 
 import hashlib
 import importlib
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from types import ModuleType
@@ -36,15 +35,17 @@ class _PassRefusalRequest:
     number: int
     head: str
     live: dict[Any, Any]
-    pr: dict[str, Any] | None = None
-    artifact_id: Any = None
+    pr: dict[str, Any] | None
+    artifact_id: Any
 
 
 class _ReaderPassCheckMixin:
-    def _pass_refusal(self, *args: Any, **kwargs: Any) -> str | None:
-        """One counted pass at the head against the live closing issues, or,
-        for an `intent` `pull-request` verdict, the live title and body."""
-        req = _PassRefusalRequest(*args, **kwargs)
+    repo: str
+    branch: str
+    _tip: Callable[[str], str]
+    _standards_list: Callable[[str], tuple[Any, str | None]]
+
+    def _pass_refusal(self, req: _PassRefusalRequest) -> str | None:
         pm = _ve().postmerge
         record = self._record(req.run_id, req.name, req.artifact_id)
         if record.get("pr") != req.number or record.get("head_sha") != req.head:
@@ -82,19 +83,13 @@ class _ReaderPassCheckMixin:
         return None if self._trusted_spec(record, req.pr, req.head) else UNTRUSTED_SPEC
 
     def _list_changed(self, record: dict[str, Any], started: datetime) -> bool:
-        """Whether the trusted list changed since the pass judged it."""
         ve = _ve()
         mp = ve.merge_policy
         tip = self._tip(self.branch)
         owner, _, name = self.repo.partition("/")
         try:
             if not self._list_read:
-                standards = mp.opts_in_to_standards(mp.team_yaml_at(owner, name, tip))
-                text = (
-                    mp.standards_file(standards, mp.STANDARDS_TRUSTED_ACTORS)
-                    if standards
-                    else None
-                )
+                standards, text = self._standards_list(tip)
                 if standards and text is None:
                     raise _UnreadableError("the standards trusted-actor list is absent")
                 self._list_standards = standards
@@ -123,8 +118,6 @@ class _ReaderPassCheckMixin:
             raise _UnreadableError(f"trusted-actor list: {exc}") from exc
 
     def queued_hold(self, number: int) -> str | None:
-        """Why a queued entry must leave: no allowing verdict at its live
-        head now."""
         ve = _ve()
         try:
             pr = ve.merge_policy.pull_request(self.repo, number)
@@ -139,8 +132,6 @@ class _ReaderPassCheckMixin:
         return refusal
 
     def _queue_reads(self, pr: dict[str, Any]) -> bool:
-        """Whether the merge queue's ci-status reads this pull request's
-        verdict: the lanes App's, matched by id and type."""
         user = json_object(pr.get("user"))
         try:
             app_id = self._lane_app_id()

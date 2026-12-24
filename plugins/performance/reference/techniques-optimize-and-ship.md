@@ -4,9 +4,8 @@ Companion to [techniques.md](techniques.md), continuing this plugin's practice f
 proving, shipping, and protecting a performance win in loop-phase order. Each entry states when it
 applies, the counter it yields, how it fails, the skill step that uses it, and one context-glue
 record naming when to read its upstream source live. The rules a harness must meet before any
-number is reported live in [harness-integrity.md](harness-integrity.md); terms are defined in
-[glossary.md](glossary.md). Phases A through E (target selection, goals, lab rigs, proxy proof,
-and diagnosis) live in [techniques.md](techniques.md).
+number is reported live in [harness-integrity.md](harness-integrity.md). Phases A through E
+(target selection, goals, lab rigs, proxy proof, and diagnosis) live in [techniques.md](techniques.md).
 
 ## Contents
 
@@ -286,8 +285,8 @@ Autonomy target: <target>. Allowed today: <current limit>.
 When: starting any multi-session push. Counter: none. Fails when: the autonomy limit is left
 implicit. Used by:
 the merge lane prompt in
-[`prompts/loops/merge-lane.md`](../../../prompts/loops/merge-lane.md), whose limit
-lives in [`plugins/autonomy/reference/guardrails.md`](../../autonomy/reference/guardrails.md).
+[`prompts/loops/merge-lane.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/prompts/loops/merge-lane.md), whose limit
+lives in [`plugins/autonomy/reference/guardrails.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/autonomy/reference/guardrails.md).
 
 - **Pointer**: when writing a standing brief, fetch the post's [The brief section][brief] live; no docs page covers standing performance briefs.
 
@@ -381,10 +380,10 @@ machine's median is reported. Used by: `/performance:verify` `Not covered:`.
 - **Pointer**: when you want slow-hardware and worst-case results reported, fetch the post's [An 8-millisecond budget section][budget] live; no docs page covers this reporting practice.
 
 **Per-row results, not only the aggregate.** Report each platform and product row alongside the
-aggregate, and combine speedup ratios with a **geometric mean**, not an arithmetic mean (see
-[glossary](glossary.md)). When: a report covers several measurements. Counter: none. Fails when:
-one large row dominates an arithmetic mean. Used by: `/performance:verify` §5 (the geometric-mean
-rule).
+aggregate, and combine speedup ratios with a **geometric mean**, not an arithmetic mean. Sources
+disagree: [Eeckhout](https://doi.org/10.1109/LCA.2024.3361925) argues for the harmonic mean, so
+always show the rows. When: a report covers several measurements. Counter: none. Fails when: one
+large row dominates an arithmetic mean. Used by: `/performance:verify` §5 (the geometric-mean rule).
 
 - **Pointer**: when you want a per-row table with a geometric-mean aggregate, fetch the post's [opening section][post] live; no docs page covers this reporting practice.
 

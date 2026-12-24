@@ -5,6 +5,46 @@ All notable changes to the `writing` plugin are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] - 2026-12-24
+
+### Changed
+
+- `/writing:be-concise` now breaks a dense text up without shortening it when you ask it to: it lists every decision, takes them one at a time and drops nothing. It says in one line that `/adhd:clarify` is the skill made for this. Before, its instructions said not to do it.
+
+- The `/writing:be-concise` sources page no longer names a deleted convention.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `/writing:be-concise` now says at the start of its instructions what a reply about a short text holds: the rewrite, the original and both word counts. It leaves the original out when you ask for the rewrite only.
+- It keeps one hedge per claim where the doubt is real, and cuts the rest.
+- Its description now names a rambling draft and a short comment as reasons to load it.
+
+## [0.7.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+### Fixed
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`. They also say that the default is `on` before Claude Code 2.1.334.
+
+- **`be-concise`**: the skill now tells Claude, at the point where it reads the target, not to rewrite text that an agent follows, such as a skill body or a rules file, and to name `/docs-hygiene:write-for-agents` instead. The rule stood only at the end of the skill, and runs noted it and rewrote the text anyway. Documents written for people, such as a README, a runbook or `CONTRIBUTING.md`, are still reshaped, even if agents read them too.
+
+- `be-concise`: the Boundary section says that a document written for people stays in scope even if agents read it too.
+
+## [0.6.1] - 2026-12-23
+
+### Changed
+
+- `/writing:be-concise` no longer sends repository markdown to `/docs-hygiene:compress`, whose shortening action is retired.
+
 ## [0.6.0] - 2026-12-14
 
 ### Changed

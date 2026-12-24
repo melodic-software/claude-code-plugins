@@ -16,7 +16,7 @@ Companion spoke: [windows-token-leak.md](windows-token-leak.md) covers Suspect 5
 
 Distilled evidence base for the four-suspect model this skill's report is read against.
 Compiled 2026-08-12 from the upstream issue tracker, release notes, and a source-level analysis
-of Claude Code v2.1.228. Per the upstream-drift convention: re-verify a row against the linked
+of Claude Code v2.1.228. Re-verify a row against the linked
 source before resting a conclusion on it. The platform moves, and absence from this file is not
 evidence of absence. `/harness-ops:known-issues` is the live-search complement.
 
@@ -290,10 +290,8 @@ conclusion on it. For what each cap accepts, and whether any value disables it, 
 [env vars: variables](https://code.claude.com/docs/en/env-vars#variables).
 
 The engine reports these three against their documented defaults and flags one that is set but
-undocumented upstream. It deliberately does not cross-check env keys against a strings scan of
-the shipped binary: that capability lives in `/harness-ops:inventory`'s extractor, and reaching
-into another skill's private surface to borrow it would breach the encapsulation convention. An
-operator who wants that check runs that skill.
+undocumented upstream. It does not cross-check env keys against the shipped binary: nothing in this
+plugin reads that binary.
 
 ### Orphan attribution needs parent liveness, not age
 

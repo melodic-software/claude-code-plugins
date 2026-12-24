@@ -1,10 +1,3 @@
-"""Investigated-entry catalog for disk-hygiene.
-
-A record remembers what an investigation or an operator concluded about one
-entry. It is a hint for the next report. Preview and apply never read it, so a
-record cannot grant deletion authority or shorten any approval step.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -44,7 +37,6 @@ def _prefix(path: str) -> str:
 def _build_descendant_index(
     entries: list[dict[str, Any]],
 ) -> dict[str, list[str]]:
-    """Map every ancestor path (and ``"."``) to its sorted inventoried descendants."""
     paths = sorted(
         entry["path"] for entry in entries if isinstance(entry.get("path"), str)
     )
@@ -58,7 +50,6 @@ def _build_descendant_index(
 
 
 def descendant_set(path: str, entries: list[dict[str, Any]]) -> list[str]:
-    """Inventoried paths strictly below ``path``, in stable order."""
     prefix = _prefix(path)
     return sorted(
         entry["path"]
@@ -73,7 +64,6 @@ def descendants_of(
     *,
     descendant_index: dict[str, list[str]] | None = None,
 ) -> list[str] | None:
-    """The entry's descendant set, or ``None`` when its subtree was not walked."""
     if "not-walked" in (entry.get("size_qualifiers") or []):
         return None
     if descendant_index is not None:
@@ -96,14 +86,6 @@ def identity_holds(
     *,
     descendant_index: dict[str, list[str]] | None = None,
 ) -> bool:
-    """False when the device, inode, kind, or descendant set changed.
-
-    A moved inode or a changed child set means the thing being described is not
-    the thing that was described, so the record is not evidence for this entry.
-    A set that was never walked, on either side, cannot be compared and is not
-    a change. Sets compare below their own entry, so a record made from one scan
-    target still holds for the same entry reached from another.
-    """
     if record.get("identity") != identity_of(entry):
         return False
     stored = record.get("descendant_set")
@@ -155,7 +137,17 @@ class _TargetIndex:
     answers_elsewhere: dict[tuple[Any, Any, Any], list[dict[str, Any]]]
     target: str
     entries: list[dict[str, Any]]
-    descendant_index: dict[str, list[str]] | None = None
+    descendant_index: dict[str, list[str]]
+
+    def holds(self, record: dict[str, Any], entry: dict[str, Any]) -> bool:
+        return identity_holds(
+            record, entry, self.entries, descendant_index=self.descendant_index
+        )
+
+    def descendants(self, entry: dict[str, Any]) -> list[str] | None:
+        return descendants_of(
+            entry, self.entries, descendant_index=self.descendant_index
+        )
 
 
 @dataclass(frozen=True)
@@ -182,9 +174,7 @@ def _other_target_answer(
     if local is not None and not local["question"]:
         return None
     for record in ctx.answers_elsewhere.get(_identity_key(identity_of(entry)), []):
-        if record["target"] != ctx.target and identity_holds(
-            record, entry, ctx.entries, descendant_index=ctx.descendant_index
-        ):
+        if record["target"] != ctx.target and ctx.holds(record, entry):
             return record
     return None
 
@@ -200,14 +190,6 @@ def _scan_target_answer(
 
 
 def catalog_scope(snapshot: dict[str, Any], positional: bool) -> dict[str, list[str]]:
-    """The entries a catalog must account for, each with why it is in scope.
-
-    Every immediate child; every hinted or genuinely empty entry at any depth;
-    and, at a user-home or root-children target (``positional``), every
-    immediate child with no protection and no hint, the loose entry that
-    belongs to no recognizable convention. Any other deeper entry is ordinary
-    and is covered at owner level instead. Only snapshot fields are read.
-    """
     scope: dict[str, list[str]] = {}
     for entry in snapshot.get("entries") or []:
         path = entry["path"]
@@ -231,10 +213,7 @@ def _uncataloged(
     scope: dict[str, list[str]],
     records: dict[tuple[str, str], dict[str, Any]],
     reused: dict[str, dict[str, Any]],
-    target_owned: bool = False,
 ) -> list[dict[str, Any]]:
-    if target_owned:
-        return []
     owners = {
         path
         for (record_target, path), record in records.items()
@@ -271,9 +250,7 @@ def _unresolved_record(
         "target": ctx.target,
         "path": path,
         "identity": identity_of(entry),
-        "descendant_set": descendants_of(
-            entry, ctx.entries, descendant_index=ctx.descendant_index
-        ),
+        "descendant_set": ctx.descendants(entry),
         "owner": None,
         "provenance": _unresolved_provenance(path),
         "evidence": [],
@@ -392,9 +369,7 @@ def _refresh_catalog_records(
     reused: dict[str, dict[str, Any]] = {}
     for path, entry in by_path.items():
         previous = records.get((ctx.target, path))
-        holds = previous is not None and identity_holds(
-            previous, entry, ctx.entries, descendant_index=ctx.descendant_index
-        )
+        holds = previous is not None and ctx.holds(previous, entry)
         if answer := _other_target_answer(ctx, entry, previous if holds else None):
             records.pop((ctx.target, path), None)
             reused[path] = answer
@@ -403,11 +378,7 @@ def _refresh_catalog_records(
             records[(ctx.target, path)] = {
                 **previous,
                 "descendant_set": (
-                    descendants_of(
-                        entry, ctx.entries, descendant_index=ctx.descendant_index
-                    )
-                    if stored is None
-                    else stored
+                    ctx.descendants(entry) if stored is None else stored
                 ),
                 "size": _size(entry),
                 "last_seen_run": run_id,
@@ -427,14 +398,6 @@ def sync_catalog(
     existing: dict[str, Any] | None,
     inputs: SyncInputs,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Merge findings and operator answers into the catalog. Return it and the report.
-
-    Records for entries this snapshot did not inventory are kept as they are:
-    not seen is not changed. A record for an entry that was inventoried, and
-    whose identity or descendant set changed, is replaced by an unresolved one,
-    so its question returns. The report lists every in-scope entry that has no
-    record, so nothing that looks out of place is skipped without a trace.
-    """
     target = str(snapshot["target"])
     entries = snapshot.get("entries") or []
     descendant_index = _build_descendant_index(entries)
@@ -476,12 +439,12 @@ def sync_catalog(
         "records": [records[key] for key in sorted(records)],
     }
     target_answer = _scan_target_answer(snapshot, ctx)
-    uncataloged = _uncataloged(
-        target,
-        catalog_scope(snapshot, inputs.positional),
-        records,
-        reused,
-        bool(target_answer and target_answer.get(OWNER_LEVEL_KEY)),
+    uncataloged = (
+        []
+        if target_answer and target_answer.get(OWNER_LEVEL_KEY)
+        else _uncataloged(
+            target, catalog_scope(snapshot, inputs.positional), records, reused
+        )
     )
     outcome = _SyncOutcome(state, reused, unmatched, uncataloged)
     return catalog, _report(target, records, outcome)
@@ -530,17 +493,6 @@ def _report(
 
 
 def annotate_entries(snapshot: dict[str, Any], catalog: dict[str, Any]) -> None:
-    """Set ``prior_disposition`` on entries whose record identity still holds.
-
-    The record under this target and path decides first, unless it still has an
-    open question. An operator answer recorded under another scan target
-    matches the same entry by identity and decides in its place, and the scan
-    target itself, which is not an entry, gets ``target_prior_disposition``.
-
-    The field is a report hint. It is not an approval and no plan copies it.
-    ``prior_unresolved`` marks a record that still has an open question, so an
-    unknown owner does not read as a settled keep.
-    """
     target = str(snapshot.get("target"))
     entries = snapshot.get("entries") or []
     descendant_index = _build_descendant_index(entries)
@@ -550,9 +502,7 @@ def annotate_entries(snapshot: dict[str, Any], catalog: dict[str, Any]) -> None:
         entry.pop("prior_disposition", None)
         entry.pop("prior_unresolved", None)
         record = records.get((target, entry["path"]))
-        if record is not None and not identity_holds(
-            record, entry, entries, descendant_index=descendant_index
-        ):
+        if record is not None and not ctx.holds(record, entry):
             record = None
         record = _other_target_answer(ctx, entry, record) or record
         if record is None:
@@ -567,7 +517,6 @@ def annotate_entries(snapshot: dict[str, Any], catalog: dict[str, Any]) -> None:
 
 
 def render_markdown(catalog: dict[str, Any], report: dict[str, Any]) -> str:
-    """Operator-readable catalog. The run section leads with what changed."""
     lines = [
         "# Investigated catalog",
         "",

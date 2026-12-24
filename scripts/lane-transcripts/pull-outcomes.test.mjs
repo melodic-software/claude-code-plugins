@@ -1,34 +1,14 @@
 // test-scope: .github/workflows/*.yml
 // test-scope: scripts/lane-transcripts/*
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
 import { LANE_STEP, LANE_WORKFLOWS } from "./pull.mjs";
-import { fakeDeps, iso, MARKER, NOW, REPO_ID, run, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
-import { paths, query, readOutcomes, readRows, traceIdOf, writeRows } from "./store.mjs";
-process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
-process.env.GIT_CONFIG_NOSYSTEM = "1";
-
-const annotation = (record) => ({ annotation_level: "notice", message: `Lane stopped. lane-outcome ${JSON.stringify(record)} Last SDK result: ${MARKER}` });
-const laneRecord = (fields) => ({ v: 1, lane: "upstream-apply-changelog", outcome: "failure", class: "max-turns", credential: { secret: "CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" }, ...fields });
-const laneRun = (id, { attempt = 1, fork = false, path: workflowPath = ".github/workflows/upstream-apply-changelog.yml", created = NOW - 3600_000, conclusion = "success" } = {}) => ({ id, run_attempt: attempt, name: "upstream-apply-changelog", path: workflowPath, conclusion, repository: { id: REPO_ID }, head_repository: { id: fork ? 1 : REPO_ID }, created_at: iso(created) });
-const laneJob = (id, { attempt = 1, conclusion = "failure", name = "apply-changelog", steps = [{ name: "Record the leg", conclusion: "success" }] } = {}) => ({ id, run_attempt: attempt, name, conclusion, completed_at: iso(NOW - 3600_000), steps });
-
-const stamp = (ms) => new Date(ms).toISOString();
-
-/**
- * GitHub's filtered run listing, as `pull-outcomes-listing.fixture.json`
- * captured it: newest first, `created=FROM..TO` inclusive at both ends, and
- * an empty page with `total_count` 0 past the 1,000th run.
- */
-function listedPage(runs, created, page, perPage = 100) {
-  const [from, to] = decodeURIComponent(created).split("..").map(Date.parse);
-  const matched = runs.filter((r) => Date.parse(r.created_at) >= from && Date.parse(r.created_at) <= to).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  if (page * perPage > 1000) return { total_count: 0, workflow_runs: [] };
-  return { total_count: matched.length, workflow_runs: matched.slice((page - 1) * perPage, page * perPage) };
-}
+import { fakeDeps, iso, MARKER, NOW, run, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
+import { annotation, caughtUp, DAYS, laneJob, laneRecord, laneRun, listedPage, metricsRow, outcomeDeps, sinkWithRows, stamp } from "./pull-outcomes-fixtures.mjs";
+import { paths, query, readOutcomes, readRows, traceIdOf } from "./store.mjs";
 
 test("the run-listing fake answers each captured GitHub filtered listing as GitHub did", () => {
   const captured = JSON.parse(readFileSync(path.join(import.meta.dirname, "pull-outcomes-listing.fixture.json"), "utf8"));
@@ -45,58 +25,8 @@ test("the run-listing fake answers each captured GitHub filtered listing as GitH
   }
 });
 
-function pageOneOnly(map, id, page) {
-  return page === "1" ? (map[id] ?? []) : [];
-}
-
-function outcomeGhResponse(url, { runs, artifacts, artifactBytes, jobs, annotations, failing }) {
-  let m = /actions\/workflows\/([^/]+)\/runs\?created=([^&]+)&status=completed&per_page=100&page=(\d+)$/.exec(url);
-  if (m) return Buffer.from(JSON.stringify(listedPage(runs[m[1]] ?? [], m[2], Number(m[3]))));
-  if (failing.some((id) => url.includes(`runs/${id}/`) || url.includes(`artifacts/${id}/`))) {
-    throw Object.assign(new Error("HTTP 502"), { status: 1 });
-  }
-  m = /actions\/runs\/(\d+)\/artifacts\?per_page=100&page=(\d+)$/.exec(url);
-  if (m) return Buffer.from(JSON.stringify({ artifacts: pageOneOnly(artifacts, m[1], m[2]) }));
-  m = /actions\/artifacts\/(\d+)\/zip$/.exec(url);
-  if (m) {
-    const payload = artifactBytes[m[1]];
-    if (payload === undefined) throw Object.assign(new Error("HTTP 404"), { status: 1 });
-    return Buffer.isBuffer(payload) ? payload : Buffer.from(payload);
-  }
-  m = /actions\/runs\/(\d+)\/jobs\?filter=all&per_page=100&page=(\d+)$/.exec(url);
-  if (m) return Buffer.from(JSON.stringify({ jobs: pageOneOnly(jobs, m[1], m[2]) }));
-  m = /check-runs\/(\d+)\/annotations\?per_page=100&page=(\d+)$/.exec(url);
-  if (m) return Buffer.from(JSON.stringify(pageOneOnly(annotations, m[1], m[2])));
-  throw Object.assign(new Error("unexpected gh call"), { status: 9 });
-}
-
-function fakeZipOf(entries) {
-  return Buffer.from(JSON.stringify(entries));
-}
-
-function outcomeDeps({ runs = {}, artifacts = {}, artifactBytes = {}, jobs = {}, annotations = {}, failing = [] } = {}) {
-  const calls = [];
-  return {
-    calls,
-    now: () => NOW,
-    sleep: () => {},
-    gh(args) {
-      calls.push(args[1]);
-      return outcomeGhResponse(args[1], { runs, artifacts, artifactBytes, jobs, annotations, failing });
-    },
-    unzip(args) {
-      const entries = JSON.parse(readFileSync(args[1], "utf8"));
-      if (args[0] === "-Z1") return Buffer.from(`${Object.keys(entries).join("\n")}\n`);
-      if (args[0] === "-p") return Buffer.from(entries[args[2]]);
-      throw new Error(`unexpected unzip args: ${args.join(" ")}`);
-    },
-  };
-}
-
 test("pull-outcomes copies each validated record from a lane run's job annotations, skipping forks, skipped jobs and records naming another run, and sets the row's failure class", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  writeRows(sink, [{ artifact_id: 1, run_id: 501, run_attempt: 1, job_id: "apply-changelog", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null }]);
+  const sink = sinkWithRows([metricsRow(1, 501, "apply-changelog")]);
   const deps = outcomeDeps({
     runs: { "upstream-apply-changelog.yml": [laneRun(501), laneRun(502, { fork: true })] },
     jobs: { 501: [laneJob(9001), laneJob(9002, { conclusion: "skipped" }), laneJob(9003, { conclusion: "success", name: "report" })] },
@@ -162,9 +92,7 @@ test("a record that names another run or attempt, or names no whole run attempt 
 });
 
 test("a job an interrupted pull left half written is read again whole, so its records can still disagree", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  writeRows(sink, [{ artifact_id: 1, run_id: 501, run_attempt: 1, job_id: "apply-changelog", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null }]);
+  const sink = sinkWithRows([metricsRow(1, 501, "apply-changelog")]);
   const first = laneRecord({ class: "rate-limit" });
   const half = { run_id: 501, run_attempt: 1, trace_id: traceIdOf(501, 1), check_run_id: 9001, job_name: "apply-changelog", lane: "upstream-apply-changelog", workflow: "upstream-apply-changelog", created_at: iso(NOW - 3600_000), date: "2026-11-02", record: first, job_records: 2 };
   writeFileSync(paths(sink).outcomes, `${JSON.stringify(half)}\n`);
@@ -180,9 +108,7 @@ test("a job an interrupted pull left half written is read again whole, so its re
 });
 
 test("a row's failure class stays null when its run attempt's records disagree, and differs per attempt", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  writeRows(sink, [1, 2].map((attempt) => ({ artifact_id: attempt, run_id: 601, run_attempt: attempt, job_id: "review", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null })));
+  const sink = sinkWithRows([1, 2].map((attempt) => metricsRow(attempt, 601, "review", { attempt })));
   const deps = outcomeDeps({
     runs: { "on-issue-triage.yml": [laneRun(601, { attempt: 2 })] },
     jobs: { 601: [laneJob(1, { attempt: 1 }), laneJob(2, { attempt: 1, name: "review-2" }), laneJob(3, { attempt: 2 })] },
@@ -196,8 +122,8 @@ test("a row's failure class stays null when its run attempt's records disagree, 
   assert.deepEqual(readRows(sink).map((r) => [r.failure_class, r.failure_class_source]), [[null, "disagree"], ["overloaded", "lane-outcome"]]);
 });
 
-const twoLegRows = (sink, jobIds) => writeRows(sink, jobIds.map((jobId, i) => ({ artifact_id: i + 1, run_id: 801, run_attempt: 1, job_id: jobId, created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null })));
-const pullTwoLegs = (sink, records) => {
+const pullTwoLegs = (jobIds, records) => {
+  const sink = sinkWithRows(jobIds.map((jobId, i) => metricsRow(i + 1, 801, jobId)));
   const deps = outcomeDeps({
     runs: { "upstream-apply-changelog.yml": [laneRun(801)] },
     jobs: { 801: records.map((_, i) => laneJob(i + 1, { name: `leg-${i + 1}` })) },
@@ -208,10 +134,7 @@ const pullTwoLegs = (sink, records) => {
 };
 
 test("in an attempt with one failed and one successful job, each row takes its own job's record by jobId", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  twoLegRows(sink, ["apply-changelog", "verify-env-scrub"]);
-  const rows = pullTwoLegs(sink, [{ jobId: "apply-changelog", class: "rate-limit" }, { jobId: "verify-env-scrub", outcome: "success", class: undefined }]);
+  const rows = pullTwoLegs(["apply-changelog", "verify-env-scrub"], [{ jobId: "apply-changelog", class: "rate-limit" }, { jobId: "verify-env-scrub", outcome: "success", class: undefined }]);
   assert.deepEqual(rows, [
     ["apply-changelog", "rate-limit", "lane-outcome"],
     ["verify-env-scrub", null, "lane-outcome"],
@@ -219,10 +142,7 @@ test("in an attempt with one failed and one successful job, each row takes its o
 });
 
 test("two jobs failing with different classes each keep their own class by jobId", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  twoLegRows(sink, ["apply-changelog", "verify-env-scrub"]);
-  const rows = pullTwoLegs(sink, [{ jobId: "apply-changelog", class: "rate-limit" }, { jobId: "verify-env-scrub", class: "overloaded" }]);
+  const rows = pullTwoLegs(["apply-changelog", "verify-env-scrub"], [{ jobId: "apply-changelog", class: "rate-limit" }, { jobId: "verify-env-scrub", class: "overloaded" }]);
   assert.deepEqual(rows, [
     ["apply-changelog", "rate-limit", "lane-outcome"],
     ["verify-env-scrub", "overloaded", "lane-outcome"],
@@ -230,10 +150,8 @@ test("two jobs failing with different classes each keep their own class by jobId
 });
 
 test("two ci-workflows agent legs of one review attempt, one failed and one passed, each take their own class by the <stage>-<leg-id> jobId their records carry", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
   const legs = ["code-review-p01-primary", "security-review-p01-primary"];
-  writeRows(sink, legs.map((jobId, i) => ({ artifact_id: i + 1, run_id: 803, run_attempt: 1, job_id: jobId, created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null })));
+  const sink = sinkWithRows(legs.map((jobId, i) => metricsRow(i + 1, 803, jobId)));
   const agentRecord = (jobId, fields) => laneRecord({ lane: jobId.replace(/-p01-primary$/, ""), jobId, runId: 803, runAttempt: 1, traceId: "c".repeat(32), parentSpanId: "d".repeat(16), ...fields });
   const deps = outcomeDeps({
     runs: { "on-pull-request-review.yml": [laneRun(803, { path: ".github/workflows/on-pull-request-review.yml" })] },
@@ -251,32 +169,20 @@ test("two ci-workflows agent legs of one review attempt, one failed and one pass
 });
 
 test("records with no jobId set every row of the attempt as before, and a row no jobId matches falls back to them alone", () => {
-  const old = sinkDir();
-  mkdirSync(old, { recursive: true });
-  twoLegRows(old, ["apply-changelog", "verify-env-scrub"]);
-  assert.deepEqual(pullTwoLegs(old, [{ class: "rate-limit" }, { outcome: "success", class: undefined }]), [
+  assert.deepEqual(pullTwoLegs(["apply-changelog", "verify-env-scrub"], [{ class: "rate-limit" }, { outcome: "success", class: undefined }]), [
     ["apply-changelog", null, "disagree"],
     ["verify-env-scrub", null, "disagree"],
   ]);
-  const agreeing = sinkDir();
-  mkdirSync(agreeing, { recursive: true });
-  twoLegRows(agreeing, ["apply-changelog", "verify-env-scrub"]);
-  assert.deepEqual(pullTwoLegs(agreeing, [{ class: "rate-limit" }, { class: "rate-limit" }]), [
+  assert.deepEqual(pullTwoLegs(["apply-changelog", "verify-env-scrub"], [{ class: "rate-limit" }, { class: "rate-limit" }]), [
     ["apply-changelog", "rate-limit", "lane-outcome"],
     ["verify-env-scrub", "rate-limit", "lane-outcome"],
   ]);
-  const mixed = sinkDir();
-  mkdirSync(mixed, { recursive: true });
-  twoLegRows(mixed, ["apply-changelog", "verify-env-scrub", "report"]);
-  assert.deepEqual(pullTwoLegs(mixed, [{ jobId: "apply-changelog", class: "rate-limit" }, { jobId: "elsewhere", class: "auth" }, { class: "overloaded" }]), [
+  assert.deepEqual(pullTwoLegs(["apply-changelog", "verify-env-scrub", "report"], [{ jobId: "apply-changelog", class: "rate-limit" }, { jobId: "elsewhere", class: "auth" }, { class: "overloaded" }]), [
     ["apply-changelog", "rate-limit", "lane-outcome"],
     ["verify-env-scrub", "overloaded", "lane-outcome"],
     ["report", "overloaded", "lane-outcome"],
   ]);
-  const unmatched = sinkDir();
-  mkdirSync(unmatched, { recursive: true });
-  twoLegRows(unmatched, ["apply-changelog", "report"]);
-  assert.deepEqual(pullTwoLegs(unmatched, [{ jobId: "apply-changelog", class: "rate-limit" }]), [
+  assert.deepEqual(pullTwoLegs(["apply-changelog", "report"], [{ jobId: "apply-changelog", class: "rate-limit" }]), [
     ["apply-changelog", "rate-limit", "lane-outcome"],
     ["report", null, "none"],
   ]);
@@ -304,12 +210,6 @@ test("pull-outcomes lists each lane workflow's recent runs and then its backlog,
 });
 
 
-/**
- * The lane workflows read from the workflow text: a `uses:` line naming
- * publish-stage-telemetry, run-claude-cli, a ci-workflows lane reusable, or a
- * local reusable that is itself a lane workflow; a workflow_call-only file
- * has no runs of its own.
- */
 test("every workflow whose runs write lane-outcome records is in LANE_WORKFLOWS, and nothing else", () => {
   const files = new Map(workflowLines());
   const direct = /^\s+(- )?uses:\s*melodic-software\/ci-workflows\/\.github\/(actions\/(publish-stage-telemetry|run-claude-cli)|workflows\/(explore|implement-work-item|research|review-pull-request|run-agent-stage|run-mutation-tests|scan-architecture|simplify-code|tidy-code|triage-work-item|unblock-pull-request)\.yml)@/;
@@ -344,8 +244,6 @@ test("a pull-outcomes pass after a budget stop skips each run attempt it already
 });
 
 const jobReads = (deps) => deps.calls.map((c) => /actions\/runs\/(\d+)\/jobs/.exec(c)?.[1]).filter(Boolean).map(Number);
-const DAYS = 86400_000;
-const caughtUp = (except) => ({ last_success_at: iso(NOW - 3600_000), resume_cutoff_at: iso(NOW - 30 * DAYS), cursors: Object.fromEntries(LANE_WORKFLOWS.filter((w) => w !== except).map((w) => [w, iso(NOW - 6 * 3600_000)])) });
 
 test("pull-outcomes reads every run of a workflow that ran more than the 1,000 a filtered listing returns, oldest first", () => {
   const sink = sinkDir();
@@ -423,13 +321,6 @@ test("a failed run read followed by more than 1,000 runs holds the cursor while 
 
 const annotationReads = (deps) => deps.calls.map((c) => /check-runs\/(\d+)\/annotations/.exec(c)?.[1]).filter(Boolean).map(Number);
 
-/**
- * Three runs' jobs as the jobs API returned them (`pull-outcomes-jobs.fixture.json`):
- * a PR pipeline run whose two agent legs ran `Report lane outcome` beside
- * setup and verdict jobs, an upstream-apply-changelog run whose gate job
- * skipped `Report the skipped key leg`, and a work-resolve run whose gate job
- * ran `Report API budget`. A skipped job lists no steps.
- */
 const capturedJobs = JSON.parse(readFileSync(path.join(import.meta.dirname, "pull-outcomes-jobs.fixture.json"), "utf8"));
 const jobsOf = (runId) => Object.entries(capturedJobs).find(([query]) => query.startsWith(`actions/runs/${runId}/jobs?`))[1].jobs;
 
@@ -457,10 +348,6 @@ test("pull-outcomes reads the annotations of a captured job that ran a lane step
   assert.deepEqual(readOutcomes(sink).map((o) => o.check_run_id), [151248328729]);
 });
 
-/**
- * The named steps whose `uses:` line runs publish-stage-telemetry or the local
- * report-lane-otel wrapper; ci-workflows' lane reusables add their own.
- */
 test("every workflow step that writes lane-outcome records has a LANE_STEP name", () => {
   const names = new Set(["Report lane outcome", "Report stage outcome"]);
   for (const [file, lines] of workflowLines()) {

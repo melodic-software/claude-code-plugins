@@ -18,12 +18,10 @@ const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const { escapeHtml } = await import(_pluginUrl("lib/html-escape.mjs").href);
-const { asText, readBrandingOption, readTokensCss, rows, textList } = await import(_pluginUrl("lib/page-kit.mjs").href);
+const { asText, invokedDirectly, loadBranding, rows, textList } = await import(_pluginUrl("lib/page-kit.mjs").href);
 const { buildView, pruneViews, validateView, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
-const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
 const TEMPLATE = new URL("../templates/explainer.html", import.meta.url);
 const BRAND_CSS = [
@@ -34,11 +32,7 @@ const BRAND_CSS = [
 ].join("\n");
 
 function applyBranding(template, brandingOption = null) {
-  const tokens = readTokensCss();
-  const branding = resolveBranding({ userConfig: readBrandingOption(brandingOption), projectRoot: findRoot() });
-  for (const notice of branding.notices) {
-    process.stderr.write(`notice: ${notice.text}\n`);
-  }
+  const { tokens, branding } = loadBranding(brandingOption);
   const logo = branding?.logo;
   const parts = [];
   if (logo?.kind === "svg" && logo.svg) {
@@ -150,10 +144,6 @@ function explainerPage(data, { brandingOption = null } = {}) {
   });
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string} the validated interactive page
- */
 export function buildExplainerPage(model, opts = {}) {
   return explainerPage(normalize(model), opts);
 }
@@ -268,20 +258,8 @@ function explainerRecord(view) {
   return `${out.join("\n").trimEnd()}\n`;
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string} the markdown record
- */
 export function buildExplainerRecord(model) {
   return explainerRecord(normalize(model));
-}
-
-function invokedDirectly() {
-  try {
-    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
 }
 
 function realTarget(path) {
@@ -374,7 +352,7 @@ function main(args) {
   }
 }
 
-if (invokedDirectly()) {
+if (invokedDirectly(import.meta.url)) {
   const [code, out, err] = main(process.argv.slice(2));
   if (out) process.stdout.write(out);
   for (const line of err ? err.split("\n") : []) process.stderr.write(`build-explainer: ${line}\n`);

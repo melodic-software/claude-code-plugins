@@ -45,19 +45,30 @@ gate_cant_fail_scan() {
   scripts/check-cant-fail-scan.sh "$DIFF_BASE"
 }
 
-gate_changelog_parity_bump() {
+require_queued_pr() {
+  [[ "${QUEUED_PR:-}" != success ]] || return 0
+  echo "::error::The queued pull request could not be resolved; refusing to pass $1."
+  return 1
+}
+
+run_against_pr_base() {
+  local unresolved="$1"
+  shift
   if [[ "${GITHUB_EVENT_NAME:-}" == merge_group ]]; then
-    if [[ "${QUEUED_PR:-}" != success ]]; then
-      echo "::error::The queued pull request could not be resolved; refusing to pass the bump gate without knowing whether it is the release."
-      return 1
-    fi
-    # HEAD^1 checks only this single queued PR's changes in a multi-PR merge group (https://github.com/melodic-software/claude-code-plugins/issues/20032).
-    scripts/check-changelog-parity.sh --check-bump 'HEAD^1'
+    # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
+    require_queued_pr "$unresolved" || return 1
+    "$@" 'HEAD^1'
   elif [[ -n "${DIFF_BASE:-}" ]]; then
-    CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump "$DIFF_BASE"
+    "$@" "$DIFF_BASE"
   else
     echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to diff against."
   fi
+}
+
+gate_changelog_parity_bump() {
+  local -a check=(scripts/check-changelog-parity.sh --check-bump)
+  [[ "${GITHUB_EVENT_NAME:-}" == merge_group ]] || check=(env CHANGELOG_PARITY_COLLISIONS=advisory "${check[@]}")
+  run_against_pr_base "the bump gate without knowing whether it is the release" "${check[@]}"
 }
 
 gate_changelog_parity_preserved() {
@@ -72,27 +83,10 @@ gate_changelog_parity_preserved() {
   scripts/check-changelog-parity.sh --check-preserved "$DIFF_BASE"
 }
 
-gate_changelog_fragments_required() {
-  if [[ "${GITHUB_EVENT_NAME:-}" == merge_group ]]; then
-    if [[ "${QUEUED_PR:-}" != success ]]; then
-      echo "::error::The queued pull request could not be resolved; refusing to pass the fragment gate without knowing its author and branch."
-      return 1
-    fi
-    # HEAD^1 checks only this single queued PR's changed plugins in a multi-PR merge group (https://github.com/melodic-software/claude-code-plugins/issues/20032).
-    scripts/check-changelog-fragments.sh --check-required 'HEAD^1'
-  elif [[ -n "${DIFF_BASE:-}" ]]; then
-    scripts/check-changelog-fragments.sh --check-required "$DIFF_BASE"
-  else
-    echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to diff against."
-  fi
-}
-
 gate_changelog_fragments_release() {
   if [[ "${GITHUB_EVENT_NAME:-}" == merge_group ]]; then
-    if [[ "${QUEUED_PR:-}" != success ]]; then
-      echo "::error::The queued pull request could not be resolved; refusing to pass the release gate without knowing whether it is the release."
-      return 1
-    fi
+    # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
+    require_queued_pr "the release gate without knowing whether it is the release" || return 1
     if [[ "${CHANGELOG_HEAD_REF:-}" != release/plugins ]]; then
       echo "::notice::Declined: the queued pull request is not the release."
       return 0
@@ -113,111 +107,53 @@ gate_changelog_fragments_release() {
   fi
 }
 
-gate_vendor_version_bump() {
-  if [[ "${GITHUB_EVENT_NAME:-}" == merge_group ]]; then
-    if [[ "${QUEUED_PR:-}" != success ]]; then
-      echo "::error::The queued pull request could not be resolved; refusing to pass the vendor gate without knowing its author."
-      return 1
-    fi
-    # HEAD^1 checks only this single queued PR's vendor edits in a multi-PR merge group (https://github.com/melodic-software/claude-code-plugins/issues/20032).
-    scripts/check-vendor-version-bump.sh --check-bump 'HEAD^1'
-  elif [[ -n "${DIFF_BASE:-}" ]]; then
-    scripts/check-vendor-version-bump.sh --check-bump "$DIFF_BASE"
-  else
-    echo "::notice::Declined on a ${GITHUB_EVENT_NAME:-unknown} event; there is no base ref to diff against."
-  fi
-}
-
-gate_hook_exec_form() {
-  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-hook-exec-form\.sh|lib/hook-configs\.sh)$|^plugins/[^/]+/(hooks/|\.claude-plugin/plugin\.json$|skills/[^/]+/SKILL\.md$|agents/.*\.md$)'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No plugin hook config, frontmatter, or checker changed since $DIFF_BASE; skipping hook-exec-form on merge_group."
-    return 0
-  fi
-  scripts/check-hook-exec-form.sh
-}
-
-gate_exec_form_windows_probe() {
-  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-exec-form-windows-probe\.sh|lib/hook-configs\.sh)$|^plugins/[^/]+/(hooks/|\.claude-plugin/plugin\.json$|skills/[^/]+/SKILL\.md$|agents/.*\.md$)'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No plugin hook config, frontmatter, or checker changed since $DIFF_BASE; skipping exec-form-windows-probe on merge_group."
-    return 0
-  fi
-  scripts/check-exec-form-windows-probe.sh
-}
-
-gate_hooks_description() {
-  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-hooks-description\.sh)$|^plugins/[^/]+/hooks/hooks\.json$'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No hooks.json or checker changed since $DIFF_BASE; skipping hooks-description on merge_group."
-    return 0
-  fi
-  scripts/check-hooks-description.sh
-}
-
-gate_summary_reader_parity() {
-  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-summary-reader-parity\.test\.sh|cheatsheet-config\.mjs)$|^plugins/skill-quality/scripts/(summary-contract-cases\.json|skill-frontmatter\.sh)$|^\.github/requirements-ci\.txt$|^plugins/[^/]+/skills/[^/]+/SKILL\.md$'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No SKILL.md, summary reader, or parity test changed since $DIFF_BASE; skipping summary-reader-parity on merge_group."
-    return 0
-  fi
-  bash scripts/check-summary-reader-parity.test.sh
-}
-
-gate_plugin_options_docs() {
-  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|sync-plugin-options-docs\.py)$|^plugins/[^/]+/(\.claude-plugin/plugin\.json|README\.md)$'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No plugin manifest, README, or options-docs sync script changed since $DIFF_BASE; skipping plugin-options-docs on merge_group."
-    return 0
-  fi
-  python3 scripts/sync-plugin-options-docs.py --check
-}
-
-gate_changelog_parity() {
-  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-changelog-parity\.sh)$|^\.claude-plugin/marketplace\.json$|^plugins/[^/]+/(\.claude-plugin/plugin\.json|CHANGELOG\.md)$'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No plugin manifest, CHANGELOG, or changelog-parity script changed since $DIFF_BASE; skipping changelog-parity on merge_group."
-    return 0
-  fi
-  scripts/check-changelog-parity.sh --check
-}
-
-gate_changelog_parity_order() {
-  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-changelog-parity\.sh)$|^(plugins|docs/conventions|docs/contracts)/[^/]+/CHANGELOG\.md$'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No plugin, convention, or contract CHANGELOG or changelog-parity script changed since $DIFF_BASE; skipping changelog-parity-order on merge_group."
-    return 0
-  fi
-  scripts/check-changelog-parity.sh --check-order
-}
-
-gate_changelog_fragments() {
-  mg_diff::check_gate '^scripts/(run-check-plugins-hygiene\.sh|check-changelog-fragments\.sh)$|^\.changes/|^\.claude-plugin/marketplace\.json$|^plugins/[^/]+/\.claude-plugin/plugin\.json$'
-  if [[ "$MG_DIFF_MATCHED" -eq 0 ]]; then
-    echo "::notice::No changelog fragment, manifest, or validator changed since $DIFF_BASE; skipping changelog-fragments on merge_group."
-    return 0
-  fi
-  scripts/check-changelog-fragments.sh --check
-}
-
-# shellcheck disable=SC2329 # invoked by hygiene_runner::run
 run_one_gate() {
   local gate="$1"
   case "$gate" in
-    hook-exec-form) gate_hook_exec_form ;;
-    exec-form-windows-probe) gate_exec_form_windows_probe ;;
+    hook-exec-form)
+      mg_diff::run_gate "$gate" "plugin hook config, frontmatter, or checker" '^scripts/(run-check-plugins-hygiene\.sh|check-hook-exec-form\.sh|lib/hook-configs\.sh)$|^plugins/[^/]+/(hooks/|\.claude-plugin/plugin\.json$|skills/[^/]+/SKILL\.md$|agents/.*\.md$)' \
+        scripts/check-hook-exec-form.sh
+      ;;
+    exec-form-windows-probe)
+      mg_diff::run_gate "$gate" "plugin hook config, frontmatter, or checker" '^scripts/(run-check-plugins-hygiene\.sh|check-exec-form-windows-probe\.sh|lib/hook-configs\.sh)$|^plugins/[^/]+/(hooks/|\.claude-plugin/plugin\.json$|skills/[^/]+/SKILL\.md$|agents/.*\.md$)' \
+        scripts/check-exec-form-windows-probe.sh
+      ;;
     cant-fail-scan) gate_cant_fail_scan ;;
-    hooks-description) gate_hooks_description ;;
-    summary-reader-parity) gate_summary_reader_parity ;;
-    plugin-options-docs) gate_plugin_options_docs ;;
-    changelog-parity) gate_changelog_parity ;;
+    hooks-description)
+      mg_diff::run_gate "$gate" "hooks.json or checker" '^scripts/(run-check-plugins-hygiene\.sh|check-hooks-description\.sh)$|^plugins/[^/]+/hooks/hooks\.json$' \
+        scripts/check-hooks-description.sh
+      ;;
+    summary-reader-parity)
+      mg_diff::run_gate "$gate" "SKILL.md, summary reader, or parity test" '^scripts/(run-check-plugins-hygiene\.sh|check-summary-reader-parity\.test\.sh|cheatsheet-config\.mjs)$|^plugins/skill-quality/scripts/(summary-contract-cases\.json|skill-frontmatter\.sh)$|^\.github/requirements-ci\.txt$|^plugins/[^/]+/skills/[^/]+/SKILL\.md$' \
+        bash scripts/check-summary-reader-parity.test.sh
+      ;;
+    plugin-options-docs)
+      mg_diff::run_gate "$gate" "plugin manifest, README, or options-docs sync script" '^scripts/(run-check-plugins-hygiene\.sh|sync-plugin-options-docs\.py)$|^plugins/[^/]+/(\.claude-plugin/plugin\.json|README\.md)$' \
+        python3 scripts/sync-plugin-options-docs.py --check
+      ;;
+    changelog-parity)
+      mg_diff::run_gate "$gate" "plugin manifest, CHANGELOG, or changelog-parity script" '^scripts/(run-check-plugins-hygiene\.sh|check-changelog-parity\.sh)$|^\.claude-plugin/marketplace\.json$|^plugins/[^/]+/(\.claude-plugin/plugin\.json|CHANGELOG\.md)$' \
+        scripts/check-changelog-parity.sh --check
+      ;;
     changelog-parity-bump) gate_changelog_parity_bump ;;
     changelog-parity-preserved) gate_changelog_parity_preserved ;;
-    changelog-parity-order) gate_changelog_parity_order ;;
-    changelog-fragments) gate_changelog_fragments ;;
-    changelog-fragments-required) gate_changelog_fragments_required ;;
+    changelog-parity-order)
+      mg_diff::run_gate "$gate" "plugin, convention, or contract CHANGELOG or changelog-parity script" '^scripts/(run-check-plugins-hygiene\.sh|check-changelog-parity\.sh)$|^(plugins|docs/conventions|docs/contracts)/[^/]+/CHANGELOG\.md$' \
+        scripts/check-changelog-parity.sh --check-order
+      ;;
+    changelog-fragments)
+      mg_diff::run_gate "$gate" "changelog fragment, manifest, or validator" '^scripts/(run-check-plugins-hygiene\.sh|check-changelog-fragments\.sh)$|^\.changes/|^\.claude-plugin/marketplace\.json$|^plugins/[^/]+/\.claude-plugin/plugin\.json$' \
+        scripts/check-changelog-fragments.sh --check
+      ;;
+    changelog-fragments-required)
+      run_against_pr_base "the fragment gate without knowing its author and branch" \
+        scripts/check-changelog-fragments.sh --check-required
+      ;;
     changelog-fragments-release) gate_changelog_fragments_release ;;
-    vendor-version-bump) gate_vendor_version_bump ;;
+    vendor-version-bump)
+      run_against_pr_base "the vendor gate without knowing its author" \
+        scripts/check-vendor-version-bump.sh --check-bump
+      ;;
     *)
       echo "error: unknown gate: $gate" >&2
       return 2

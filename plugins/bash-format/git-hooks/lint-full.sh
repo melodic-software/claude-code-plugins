@@ -5,7 +5,7 @@ case "$0" in
   *) here=. ;;
 esac
 lib="$here/check-lib.sh"
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
 # shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
@@ -16,14 +16,14 @@ rt="$here/resolve-tool.sh"
 . "$rt" || exit 1
 # shellcheck source=adapters.sh
 . "$here/adapters.sh" || exit 1
+if [[ ! -r "$BF_UNITS_AWK" ]]; then
+  printf 'bash-format: cannot read %s, so nothing was checked; install the bash-format hooks again, then push again.\n' "$BF_UNITS_AWK" >&2
+  exit 1
+fi
 
 if [[ "${1:-}" == --resolve ]]; then
   shift
-  resolve=()
-  for f in "$@"; do
-    [[ "$f" == /* ]] || f="$PWD/$f"
-    resolve+=("$f")
-  done
+  bf_resolve_paths "$@"
   checks_init pre-commit --resolve || exit 0
   rt_print lint "$PWD" ${resolve[@]+"${resolve[@]}"}
   exit 0
@@ -124,16 +124,5 @@ for root in "${roots[@]}"; do
 done
 RT_DIR="$top"
 checks_changed_lines
-rt_normalize "$out" "$((rc == 1))" >"$CHECKS_TMP/contract" || exit 1
-checks_filter_findings <"$CHECKS_TMP/contract" >"$CHECKS_TMP/blocking"
-if [[ -s "$CHECKS_TMP/blocking" ]]; then
-  cat "$CHECKS_TMP/blocking" >&2
-  printf 'bash-format: fix the findings above, or adjust the repository .shellcheckrc.\n' >&2
-  exit 1
-fi
-if ((rc > 1)); then
-  printf 'bash-format: shellcheck failed:\n' >&2
-  cat "$out" >&2
-  exit 1
-fi
+bf_report "$out" "$rc" || exit 1
 exit 0

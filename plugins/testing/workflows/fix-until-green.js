@@ -198,16 +198,18 @@ const WEAKENING_SCHEMA = {
 const changedList = base =>
   'every path `git diff --name-only ' + base + '` lists plus every path `git ls-files --others --exclude-standard` lists'
 
+const askTracked = requested =>
+  requested && requested.length
+    ? ' For each path in requested-files, report it in tracked only when `git ls-files --error-unmatch -- <path>` succeeds.' +
+      fence('requested-files', requested)
+    : ''
+
 const nulls = []
 
 async function runCommand(label, base, restore, requested) {
   const tree = base
     ? ' Then, in the repository root, report as changedFiles ' + changedList(base) + '.'
     : ' Report changedFiles as an empty list.'
-  const askTracked = requested && requested.length
-    ? ' For each path in requested-files, report it in tracked only when `git ls-files --error-unmatch -- <path>` succeeds.' +
-      fence('requested-files', requested)
-    : ''
   const how = restore
     ? 'Stage: base re-run. Check whether the command below passes with the test edits undone. Create a throwaway ' +
       'worktree outside the repository at the starting commit: `git worktree add --detach "$(mktemp -d)/tree" ' + base + '`. ' +
@@ -234,7 +236,7 @@ async function runCommand(label, base, restore, requested) {
     'repository root, run `git rev-parse HEAD` and `git rev-parse --show-toplevel` and report their output as head and ' +
     'root.' + tree + fence('command', COMMAND) +
     (restore ? fence('test-edits', restore.testEdits) + fence('carry-files', restore.carry) + fence('dependency-dirs', DEP_DIRS) : '') +
-    askTracked,
+    askTracked(requested),
     { label, phase: 'Run', schema: RUN_SCHEMA, ...opts('testing:green-runner', R.retrieval.single) }
   )
   if (got == null) { nulls.push(label); return null }
@@ -245,17 +247,22 @@ async function runCommand(label, base, restore, requested) {
       suspects: paths(f.suspects).filter(isEditable),
     }))
   if (failures.length > FAILURE_CAP) log(label + ': ' + (failures.length - FAILURE_CAP) + ' failures past the cap of ' + FAILURE_CAP + ' wait for a later round')
-  return { passed: Object.is(got.passed, true) && failures.length === 0, exitCode: got.exitCode ?? null, failures, head: shaOf(got.head), root: typeof got.root === 'string' ? norm(got.root) : null, changedFiles: got.changedFiles, tracked: got.tracked, note: got.note || '', environmentFailure: Object.is(got.environmentFailure, true) }
+  return {
+    passed: Object.is(got.passed, true) && failures.length === 0,
+    failures,
+    head: shaOf(got.head),
+    root: typeof got.root === 'string' ? norm(got.root) : null,
+    changedFiles: got.changedFiles,
+    tracked: got.tracked,
+    note: got.note || '',
+    environmentFailure: Object.is(got.environmentFailure, true),
+  }
 }
 
 async function checkTreeOnly(label, base, requested) {
-  const askTracked = requested && requested.length
-    ? ' For each path in requested-files, report it in tracked only when `git ls-files --error-unmatch -- <path>` succeeds.' +
-      fence('requested-files', requested)
-    : ''
   const got = await agentRetry(
     'Stage: git check. Change no file. In the repository root, run `git rev-parse HEAD` and report it as head, ' +
-    'and report as changedFiles ' + changedList(base) + '.' + askTracked,
+    'and report as changedFiles ' + changedList(base) + '.' + askTracked(requested),
     { label, phase: 'Run', schema: TREE_SCHEMA, ...opts('testing:green-runner', R.retrieval.single) }
   )
   if (got == null) { nulls.push(label); return null }
@@ -301,18 +308,34 @@ const CHANGED =
   ' Report as changedFiles ' + changedList(BASE) + ', and as head the output of `git rev-parse HEAD`. ' +
   'Read each untracked file in full and judge it with the diff: a new file that deselects, skips or ' +
   'reconfigures tests is weakening.'
+const WEAKENING_REVIEW =
+  ' the whole ' + DIFF + ' and report every change that weakens a test, judged against the testing:test-value ' +
+  'skill: a deleted, skipped or disabled test, a loosened or removed assertion, an expected value recomputed from ' +
+  'the code under test, or a rewritten snapshot. Quote the diff lines as evidence.'
 const everAllowed = new Set()
 let dispatched = false
 let outsideEdits = []
 let lastChanged = []
 
-function judgeTree(seen, roundStrays) {
+function judgeTree(seen, carried = []) {
   const changed = paths(seen.changedFiles)
   lastChanged = [...new Set(changed)].sort()
-  outsideEdits = [...new Set([...changed.filter(x => !everAllowed.has(x)), ...roundStrays])].sort()
+  outsideEdits = [...new Set([...changed.filter(x => !everAllowed.has(x)), ...carried])].sort()
   if (shaOf(seen.head) !== BASE) return 'head-moved'
   if (outsideEdits.length) return 'outside-edit'
   return null
+}
+
+function widen(round, requests, seen) {
+  const tracked = new Set(paths(seen.tracked))
+  let allTracked = true
+  for (const { f, file } of requests) {
+    if (!tracked.has(file)) { allTracked = false; continue }
+    for (const t of new Set(f.g.failures.map(x => x.file))) extra.set(t, [...new Set([...(extra.get(t) || []), file])])
+    if (!round.widened.includes(file)) round.widened.push(file)
+  }
+  if (allTracked && round.widened.length) log('round ' + round.round + ': next round adds ' + round.widened.join(', ') + ' to the groups that asked')
+  return allTracked
 }
 
 const changes = []
@@ -369,12 +392,12 @@ while (true) {
   })
   for (const r of reports) if (r.strayEdits.length) log(r.label + ': edited files outside its group: ' + r.strayEdits.join(', '))
   const requests = []
-  const scopeStops = []
+  let scopeStop = false
   fixers.forEach((f, i) => {
     const r = results[i]
     if (!r || r.status !== 'out-of-scope') return
-    const file = typeof r.outsideFile === 'string' ? norm(r.outsideFile) : ''
-    if (!isEditable(file) || !inScope(file) || f.allowed.includes(file)) { scopeStops.push(f.label); return }
+    const file = typeof r.outsideFile === 'string' ? rel(norm(r.outsideFile)) : ''
+    if (!isEditable(file) || !inScope(file) || f.allowed.includes(file)) { scopeStop = true; return }
     requests.push({ f, file })
   })
   const round = { round: rounds, failuresBefore: current.failures.length, fixers: reports, widened: [], deferred: outOfScope.flatMap(g => g.failures.map(x => x.id)) }
@@ -387,32 +410,15 @@ while (true) {
     break
   }
   const requested = [...new Set(requests.map(q => q.file))]
-  const widenOnly = requested.length > 0 && reports.every(r => !r.filesChanged.length) && !scopeStops.length
-  if (scopeStops.length) {
+  const widenOnly = requested.length > 0 && reports.every(r => !r.filesChanged.length)
+  if (scopeStop || widenOnly) {
     const gitLabel = 'git:' + rounds
     ran.push(gitLabel)
-    const seen = await checkTreeOnly(gitLabel, BASE, [])
+    const seen = await checkTreeOnly(gitLabel, BASE, scopeStop ? [] : requested)
     if (!seen) { stoppedBecause = 'runner-failed'; break }
-    const tree = judgeTree(seen, roundStrays)
+    const tree = judgeTree(seen)
     if (tree) { round.outsideEdits = outsideEdits; stoppedBecause = tree; break }
-    stoppedBecause = 'out-of-scope'
-    break
-  }
-  if (widenOnly) {
-    const gitLabel = 'git:' + rounds
-    ran.push(gitLabel)
-    const seen = await checkTreeOnly(gitLabel, BASE, requested)
-    if (!seen) { stoppedBecause = 'runner-failed'; break }
-    const tree = judgeTree(seen, roundStrays)
-    if (tree) { round.outsideEdits = outsideEdits; stoppedBecause = tree; break }
-    const tracked = new Set(paths(seen.tracked))
-    for (const { f, file } of requests) {
-      if (!tracked.has(file)) { scopeStops.push(f.label); continue }
-      for (const t of new Set(f.g.failures.map(x => x.file))) extra.set(t, [...new Set([...(extra.get(t) || []), file])])
-      if (!round.widened.includes(file)) round.widened.push(file)
-    }
-    if (scopeStops.length) { stoppedBecause = 'out-of-scope'; break }
-    if (round.widened.length) log('round ' + rounds + ': next round adds ' + round.widened.join(', ') + ' to the groups that asked')
+    if (scopeStop || !widen(round, requests, seen)) { stoppedBecause = 'out-of-scope'; break }
     continue
   }
 
@@ -422,21 +428,11 @@ while (true) {
   const next = await runCommand(label, BASE, null, requested)
   if (!next) { stoppedBecause = 'runner-failed'; break }
   round.failuresAfter = next.failures.length
-  const after = judgeTree(next, roundStrays)
+  const after = judgeTree(next)
   if (after) { round.outsideEdits = outsideEdits; current = next; stoppedBecause = after; break }
-  if (requested.length) {
-    const tracked = new Set(paths(next.tracked))
-    for (const { f, file } of requests) {
-      if (!tracked.has(file)) { scopeStops.push(f.label); continue }
-      for (const t of new Set(f.g.failures.map(x => x.file))) extra.set(t, [...new Set([...(extra.get(t) || []), file])])
-      if (!round.widened.includes(file)) round.widened.push(file)
-    }
-    if (scopeStops.length) { current = next; stoppedBecause = 'out-of-scope'; break }
-    if (round.widened.length) log('round ' + rounds + ': next round adds ' + round.widened.join(', ') + ' to the groups that asked')
-  }
+  if (!widen(round, requests, next)) { current = next; stoppedBecause = 'out-of-scope'; break }
   stall = next.failures.length >= current.failures.length && !next.passed ? stall + 1 : 0
   current = next
-  if (current.passed) { stoppedBecause = 'green'; break }
   if (stall >= 2) {
     stoppedBecause = 'no-progress'
     const stalled = changes.filter(r => r.failuresAfter != null).slice(-2)
@@ -449,44 +445,28 @@ while (true) {
 let green = stoppedBecause === 'green'
 let finalCheck = null
 let weakeningChecked = false
-if (green && FINAL_VERIFY && dispatched) {
+if (dispatched) {
+  const rerun = green && FINAL_VERIFY
+  const label = rerun ? 'verify' : 'verify:weakening'
   phase('Verify')
-  ran.push('verify')
-  const v = await agentRetry(
-    'Stage: final verify. A fix-until-green run reports the command below now passes. Run it once yourself ' +
-    'from the repository root and report whether it passed. Then read the whole ' + DIFF + ' and report every ' +
-    'change that weakens a test, judged against the testing:test-value skill: a deleted, skipped or disabled ' +
-    'test, a loosened or removed assertion, an expected value recomputed from the code under test, or a ' +
-    'rewritten snapshot. Quote the diff lines as evidence.' + CHANGED + ' Change no file.' + fence('command', COMMAND),
-    { label: 'verify', phase: 'Verify', schema: FINAL_SCHEMA, ...opts('testing:green-verifier', R.verifier.single) }
+  ran.push(label)
+  const prompt = rerun
+    ? 'Stage: final verify. A fix-until-green run reports the command below now passes. Run it once yourself ' +
+      'from the repository root and report whether it passed. Then read' + WEAKENING_REVIEW + CHANGED + ' Change no file.' + fence('command', COMMAND)
+    : 'Stage: weakening review. Read' + WEAKENING_REVIEW + ' Do not run the test command.' + CHANGED + ' Change no file.'
+  const review = await agentRetry(
+    prompt,
+    { label, phase: 'Verify', schema: rerun ? FINAL_SCHEMA : WEAKENING_SCHEMA, ...opts('testing:green-verifier', R.verifier.single) }
   )
-  if (v == null) nulls.push('verify')
-  weakeningChecked = v != null
-  finalCheck = v ? { passed: Object.is(v.passed, true), weakened: Array.isArray(v.weakened) ? v.weakened : [], note: v.note || '' } : null
-  const tree = v ? judgeTree(v, outsideEdits) : null
-  green = false
-  if (!finalCheck) stoppedBecause = 'verify-failed'
-  else if (!finalCheck.passed) stoppedBecause = 'verify-not-green'
-  else if (finalCheck.weakened.length) { stoppedBecause = 'test-weakening'; weakening = finalCheck.weakened }
-  else if (tree) stoppedBecause = tree
-  else green = true
-} else if (dispatched) {
-  phase('Verify')
-  ran.push('verify:weakening')
-  const w = await agentRetry(
-    'Stage: weakening review. Read the whole ' + DIFF + ' and report every change that weakens a test, judged ' +
-    'against the testing:test-value skill: a deleted, skipped or disabled test, a loosened or removed assertion, ' +
-    'an expected value recomputed from the code under test, or a rewritten snapshot. Quote the diff lines as ' +
-    'evidence. Do not run the test command.' + CHANGED + ' Change no file.',
-    { label: 'verify:weakening', phase: 'Verify', schema: WEAKENING_SCHEMA, ...opts('testing:green-verifier', R.verifier.single) }
-  )
-  if (w == null) nulls.push('verify:weakening')
-  weakeningChecked = w != null
-  const found = w && Array.isArray(w.weakened) ? w.weakened : []
-  const tree = w ? judgeTree(w, outsideEdits) : null
+  if (review == null) nulls.push(label)
+  weakeningChecked = review != null
+  const found = review && Array.isArray(review.weakened) ? review.weakened : []
+  if (rerun && review) finalCheck = { passed: Object.is(review.passed, true), weakened: found, note: review.note || '' }
+  const tree = review ? judgeTree(review, outsideEdits) : null
   if (green) {
     green = false
-    if (!w) stoppedBecause = 'verify-failed'
+    if (!review) stoppedBecause = 'verify-failed'
+    else if (finalCheck && !finalCheck.passed) stoppedBecause = 'verify-not-green'
     else if (found.length) { stoppedBecause = 'test-weakening'; weakening = found }
     else if (tree) stoppedBecause = tree
     else green = true
@@ -503,7 +483,7 @@ if (green && testEdits.length) {
   ran.push('run:base')
   const b = await runCommand('run:base', BASE, { testEdits, carry: lastChanged.filter(x => !isTestFile(x)) })
   baseRerun = b ? { passed: b.passed, failures: b.failures, note: b.note, environmentFailure: b.environmentFailure } : null
-  const tree = b ? judgeTree(b, []) : null
+  const tree = b ? judgeTree(b) : null
   green = false
   if (!b) stoppedBecause = 'runner-failed'
   else if (tree) stoppedBecause = tree

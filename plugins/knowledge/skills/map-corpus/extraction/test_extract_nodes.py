@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Tests for extract_nodes.py. Stdlib unittest; run: python test_extract_nodes.py"""
 
 import contextlib
 import hashlib
@@ -15,7 +14,7 @@ SCRIPT = str(HERE / "extract_nodes.py")
 
 
 def run_cli(args, expect_code=0):
-    proc = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True)  # noqa: S603  # trusted local script via sys.executable
+    proc = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True)
     if proc.returncode != expect_code:
         raise AssertionError(
             f"exit {proc.returncode}, expected {expect_code}; "
@@ -26,11 +25,6 @@ def run_cli(args, expect_code=0):
 
 @contextlib.contextmanager
 def temp_snapshot(data: bytes, suffix=".md"):
-    """Yield the path of a temp file holding `data`; delete it on exit.
-
-    The handle is CLOSED before the yield: on Windows an open handle blocks the
-    child process from reading the file.
-    """
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as fh:
         fh.write(data)
         path = fh.name
@@ -61,6 +55,15 @@ def assert_partition(test, manifest, data: bytes):
     test.assertEqual(manifest["node_count"], len(nodes))
     test.assertEqual(manifest["snapshot"]["sha256"], hashlib.sha256(data).hexdigest())
     test.assertEqual(manifest["snapshot"]["byte_length"], len(data))
+
+
+def section_titles(manifest: dict[str, list[dict[str, object]]]):
+    return [n["title"] for n in manifest["nodes"] if n["kind"] == "section"]
+
+
+def refusal(data: bytes, suffix: str = ".md"):
+    with temp_snapshot(data, suffix) as path:
+        return run_cli([path], expect_code=2).stderr
 
 
 MD_FULL = (
@@ -100,9 +103,9 @@ class TestMarkdown(unittest.TestCase):
         self.assertEqual(kinds[0], "frontmatter")
         self.assertEqual(kinds[1], "preamble")
         self.assertTrue(all(k == "section" for k in kinds[2:]))
-        titles = [n["title"] for n in m["nodes"] if n["kind"] == "section"]
         self.assertEqual(
-            titles, ["Top", "Sub A", "Deep", "Sub B", "Setext One", "Setext Two"]
+            section_titles(m),
+            ["Top", "Sub A", "Deep", "Sub B", "Setext One", "Setext Two"],
         )
         levels = [n["level"] for n in m["nodes"] if n["kind"] == "section"]
         self.assertEqual(levels, [1, 2, 3, 2, 1, 2])
@@ -129,8 +132,7 @@ class TestMarkdown(unittest.TestCase):
         data = MD_FULL.replace(b"\n", b"\r\n")
         m = extract(data)
         assert_partition(self, m, data)
-        titles = [n["title"] for n in m["nodes"] if n["kind"] == "section"]
-        self.assertIn("Setext Two", titles)
+        self.assertIn("Setext Two", section_titles(m))
 
     def test_heading_at_byte_zero_no_empty_preamble(self):
         data = b"# First\nbody\n"
@@ -149,8 +151,7 @@ class TestMarkdown(unittest.TestCase):
         data = b"# Real\n```\n# swallowed\n"
         m = extract(data)
         assert_partition(self, m, data)
-        titles = [n["title"] for n in m["nodes"] if n["kind"] == "section"]
-        self.assertEqual(titles, ["Real"])
+        self.assertEqual(section_titles(m), ["Real"])
 
     def test_unclosed_frontmatter_is_content(self):
         data = b"---\nkey: value\nno close\n"
@@ -174,8 +175,7 @@ class TestMarkdown(unittest.TestCase):
     def test_indented_code_not_heading(self):
         data = b"para\n\n    # code comment\n\n# Real\n"
         m = extract(data)
-        titles = [n["title"] for n in m["nodes"] if n["kind"] == "section"]
-        self.assertEqual(titles, ["Real"])
+        self.assertEqual(section_titles(m), ["Real"])
 
 
 class TestHtml(unittest.TestCase):
@@ -191,8 +191,7 @@ class TestHtml(unittest.TestCase):
         )
         m = extract(data, suffix=".html")
         assert_partition(self, m, data)
-        titles = [n["title"] for n in m["nodes"] if n["kind"] == "section"]
-        self.assertEqual(titles, ["One", "Two em"])
+        self.assertEqual(section_titles(m), ["One", "Two em"])
         self.assertEqual(m["nodes"][0]["kind"], "preamble")
 
     def test_no_headings(self):
@@ -206,8 +205,7 @@ class TestHtml(unittest.TestCase):
         )
         m = extract(data, suffix=".html")
         assert_partition(self, m, data)
-        titles = [n["title"] for n in m["nodes"] if n["kind"] == "section"]
-        self.assertEqual(titles, ["Real"])
+        self.assertEqual(section_titles(m), ["Real"])
 
 
 class TestOpaqueAndErrors(unittest.TestCase):
@@ -219,19 +217,13 @@ class TestOpaqueAndErrors(unittest.TestCase):
         self.assertEqual(m["nodes"][0]["kind"], "document")
 
     def test_empty_snapshot_fails_loudly(self):
-        with temp_snapshot(b"") as path:
-            proc = run_cli([path], expect_code=2)
-            self.assertIn(b"empty", proc.stderr)
+        self.assertIn(b"empty", refusal(b""))
 
     def test_unknown_extension_fails_loudly(self):
-        with temp_snapshot(b"content", suffix=".xyz") as path:
-            proc = run_cli([path], expect_code=2)
-            self.assertIn(b"unknown snapshot extension", proc.stderr)
+        self.assertIn(b"unknown snapshot extension", refusal(b"content", suffix=".xyz"))
 
     def test_pdf_extension_refused(self):
-        with temp_snapshot(b"%PDF-1.4", suffix=".pdf") as path:
-            proc = run_cli([path], expect_code=2)
-            self.assertIn(b"not node-extractable", proc.stderr)
+        self.assertIn(b"not node-extractable", refusal(b"%PDF-1.4", suffix=".pdf"))
 
     def test_missing_file_fails_loudly(self):
         proc = run_cli([str(HERE / "does-not-exist.md")], expect_code=2)
@@ -249,8 +241,7 @@ class TestEncodings(unittest.TestCase):
         data = b"\xef\xbb\xbf# Title\nbody\n"
         m = extract(data)
         assert_partition(self, m, data)
-        titles = [n["title"] for n in m["nodes"] if n["kind"] == "section"]
-        self.assertEqual(titles, ["Title"])
+        self.assertEqual(section_titles(m), ["Title"])
         self.assertEqual(m["nodes"][0]["kind"], "preamble")
         self.assertEqual(m["nodes"][0]["end_byte"], 3)
 
@@ -260,25 +251,18 @@ class TestEncodings(unittest.TestCase):
         assert_partition(self, m, data)
         kinds = [n["kind"] for n in m["nodes"]]
         self.assertEqual(kinds[0], "frontmatter")
-        titles = [n["title"] for n in m["nodes"] if n["kind"] == "section"]
-        self.assertEqual(titles, ["H"])
+        self.assertEqual(section_titles(m), ["H"])
 
     def test_utf16_bom_rejected(self):
         data = "<h1>Hi</h1>".encode("utf-16")
-        with temp_snapshot(data, suffix=".html") as path:
-            proc = run_cli([path], expect_code=2)
-            self.assertIn(b"UTF-16", proc.stderr)
+        self.assertIn(b"UTF-16", refusal(data, suffix=".html"))
 
     def test_utf32_bom_rejected(self):
         data = "# Hi\n".encode("utf-32")
-        with temp_snapshot(data) as path:
-            proc = run_cli([path], expect_code=2)
-            self.assertIn(b"UTF-32", proc.stderr)
+        self.assertIn(b"UTF-32", refusal(data))
 
     def test_cr_only_rejected(self):
-        with temp_snapshot(b"# A\rbody\r") as path:
-            proc = run_cli([path], expect_code=2)
-            self.assertIn(b"CR-only", proc.stderr)
+        self.assertIn(b"CR-only", refusal(b"# A\rbody\r"))
 
 
 class TestDeterminism(unittest.TestCase):

@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 
+_standards_cache_dir="$(CDPATH='' cd -- "${BASH_SOURCE[0]%/*}" && pwd)" || return 1
+for _standards_cache_program in remotes hook-jobs glob-to-ere; do
+  [[ -f "$_standards_cache_dir/standards-cache-$_standards_cache_program.awk" ]] || {
+    echo "standards-cache.sh: standards-cache-$_standards_cache_program.awk is missing beside it. Fix: restore the file from Git. Not a fix: skipping the check that reads it." >&2
+    return 1
+  }
+done
+
 standards_cache::has_path() {
   local dir="$1" req="${2:-}"
   [[ -n "$dir" && -d "$dir" ]] || return 1
@@ -33,129 +41,82 @@ standards_cache::dir() {
   return 1
 }
 
-standards_cache::remote_configs() {
+standards_cache::remotes() {
   local yml="$1"
   [[ -f "$yml" ]] || return 0
+  awk -f "$_standards_cache_dir/standards-cache-remotes.awk" "$yml"
+}
+
+_standards_cache_repo='melodic-software/standards'
+
+standards_cache::remote_configs() {
+  standards_cache::remotes "$1" | awk -F $'\037' -v std="$_standards_cache_repo" 'index($1, std) && $2 != "" { print $2 }'
+}
+
+standards_cache::other_remotes() {
+  standards_cache::remotes "$1" | awk -F $'\037' -v std="$_standards_cache_repo" '$1 != "" && !index($1, std) && !seen[$1]++ { print $1 }'
+}
+
+standards_cache::unread_remotes() {
+  standards_cache::remotes "$1" | awk -F $'\037' -v std="$_standards_cache_repo" '$2 == "" && ($1 == "" || index($1, std)) { print ($1 == "" ? "a remote with no readable git_url" : $1) }'
+}
+
+standards_cache::exclude_tags() {
   awk '
-    /^[^ #]/ {
-      in_remotes = ($0 ~ /^remotes:/)
-      in_std = 0
-      in_cfgs = 0
-      next
+    function emit(v, a, n, i) {
+      sub(/[ \t]+#.*/, "", v); gsub(/[][\042\047]/, "", v)
+      n = split(v, a, /[ \t]*,[ \t]*|[ \t]+/)
+      for (i = 1; i <= n; i++) if (a[i] != "") print ev "\t" a[i]
     }
-    !in_remotes { next }
-    /^[ \t]*-[ \t]*git_url:/ {
-      in_std = ($0 ~ /standards/)
-      in_cfgs = 0
-      next
-    }
-    /^[ \t]+git_url:/ {
-      in_std = ($0 ~ /standards/)
-      next
-    }
-    in_std && /^[ \t]+configs:/ {
-      in_cfgs = 1
-      match($0, /^[ \t]*/)
-      cfg_ind = RLENGTH
-      next
-    }
-    in_std && in_cfgs && /^[ \t]+-[ \t]+/ {
-      v = $0
-      sub(/^[ \t]+-[ \t]+/, "", v)
-      sub(/[ \t]+#.*/, "", v)
-      gsub(/^["\047]|["\047][ \t]*$/, "", v)
-      if (v != "") print v
-      next
-    }
-    in_std && in_cfgs && /^[ \t]*[^ \t#]/ {
-      match($0, /^[ \t]*/)
-      if (RLENGTH <= cfg_ind) in_cfgs = 0
-    }
-  ' "$yml"
+    /^[^ #]/ { ev = $0; sub(/:.*/, "", ev); on = 0; next }
+    /^[ \t]+exclude_tags:/ { v = $0; sub(/^[^:]*:[ \t]*/, "", v); on = (v == "" || v ~ /^#/); if (!on) emit(v); next }
+    on && /^[ \t]+-[ \t]/ { v = $0; sub(/^[ \t]+-[ \t]+/, "", v); emit(v); next }
+    on && /^[ \t]+[^ \t#]/ { on = 0 }
+  ' "$1"
+}
+
+standards_cache::hook_jobs() {
+  awk -v cfg="$1" -f "$_standards_cache_dir/standards-cache-hook-jobs.awk" "$2"
 }
 
 standards_cache::glob_to_ere() {
-  awk -v g="$1" 'BEGIN {
-    out = "^"
-    n = length(g)
-    i = 1
-    while (i <= n) {
-      if (substr(g, i, 3) == "**/") {
-        out = out "(.*/)?"
-        i += 3
-      } else if (substr(g, i, 2) == "**") {
-        out = out ".*"
-        i += 2
-      } else {
-        c = substr(g, i, 1)
-        if (c == "*") out = out "[^/]*"
-        else if (c == "?") out = out "[^/]"
-        else if (c == "{") {
-          depth = 1
-          j = i + 1
-          inner = ""
-          while (j <= n && depth > 0) {
-            ch = substr(g, j, 1)
-            if (ch == "{") depth++
-            else if (ch == "}") depth--
-            if (depth > 0) inner = inner ch
-            j++
-          }
-          if (depth == 0) {
-            gsub(/[.()+^$|\\\[\]]/, "\\\\&", inner)
-            gsub(/,/, "|", inner)
-            out = out "(" inner ")"
-            i = j
-            continue
-          }
-          out = out "\\{"
-        } else if (index(".()+^$|\\[]", c) > 0) {
-          out = out "\\" c
-        } else {
-          out = out c
-        }
-        i++
-      }
-    }
-    print out "$"
-  }'
+  awk -v g="$1" -f "$_standards_cache_dir/standards-cache-glob-to-ere.awk"
+}
+
+standards_cache::_globs_to_res() {
+  local -n _sc_res_out="$1"
+  local _sc_glob
+  local -a _sc_globs=()
+  _sc_res_out=()
+  [[ -n "$2" ]] || return 0
+  IFS=$'\036' read -ra _sc_globs <<<"$2"
+  for _sc_glob in "${_sc_globs[@]}"; do
+    if [[ -n "$_sc_glob" ]]; then
+      _sc_res_out+=("$(standards_cache::glob_to_ere "$_sc_glob")")
+    fi
+  done
+}
+
+standards_cache::_matches_any() {
+  local path="$1" re
+  shift
+  for re in "$@"; do
+    [[ "$path" =~ $re ]] && return 0
+  done
+  return 1
 }
 
 standards_cache::filter_paths() {
-  local globs_csv="${1:-}" excludes_csv="${2:-}" p g matched excluded
-  local -a inc_res=() exc_res=() parts=()
-  if [[ -n "$globs_csv" ]]; then
-    IFS=$'\036' read -ra parts <<<"$globs_csv"
-    for g in "${parts[@]}"; do
-      [[ -n "$g" ]] && inc_res+=("$(standards_cache::glob_to_ere "$g")")
-    done
-  fi
-  if [[ -n "$excludes_csv" ]]; then
-    IFS=$'\036' read -ra parts <<<"$excludes_csv"
-    for g in "${parts[@]}"; do
-      [[ -n "$g" ]] && exc_res+=("$(standards_cache::glob_to_ere "$g")")
-    done
-  fi
+  local p
+  local -a inc_res exc_res
+  standards_cache::_globs_to_res inc_res "${1:-}"
+  standards_cache::_globs_to_res exc_res "${2:-}"
   while IFS= read -r p; do
     [[ -n "$p" ]] || continue
     if ((${#inc_res[@]} > 0)); then
-      matched=0
-      for g in "${inc_res[@]}"; do
-        if [[ "$p" =~ $g ]]; then
-          matched=1
-          break
-        fi
-      done
-      ((matched)) || continue
+      standards_cache::_matches_any "$p" "${inc_res[@]}" || continue
     fi
-    excluded=0
-    for g in "${exc_res[@]}"; do
-      if [[ "$p" =~ $g ]]; then
-        excluded=1
-        break
-      fi
-    done
-    ((excluded)) && continue
+    standards_cache::_matches_any "$p" "${exc_res[@]}" && continue
     printf '%s\n' "$p"
   done
 }

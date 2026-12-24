@@ -216,9 +216,7 @@ function startAudio() {
     if (typeof ctx.createMediaStreamDestination === "function") {
       const dest = ctx.createMediaStreamDestination();
       src.connect(dest);
-      const hook = window.__pixelScene || {};
-      hook.audioStream = dest.stream;
-      window.__pixelScene = hook;
+      window.__pixelScene.audioStream = dest.stream;
     }
     src.start();
     rewind();

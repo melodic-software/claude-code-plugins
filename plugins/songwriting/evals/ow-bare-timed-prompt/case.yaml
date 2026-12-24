@@ -7,13 +7,12 @@ graders:
     flags: 'i'
     target: last_message
   - name: seed-labeled
-    type: regex
-    pattern: '\b(?:seed|object|category)\b(?:\*\*)?[ \t]*:'
-    flags: 'i'
-    target: last_message
+    type: llm
+    criteria: 'PASS only if the reply itself chooses one concrete seed for the writer, such as a wet mitten on a radiator, a laundromat at midnight or your father''s toolbox, and sets it apart under a label (Seed, Object, Category, What, Who, When or Where), a title or a heading. FAIL if no seed is given or its label is empty; if the choice is left to the writer (`anything you like`, `pick any object`, `wherever you are`, `right now`); if the task or the timer stands where the seed belongs; or if the seed is put as a question or as a choice between several things. A question that is not about the seed, such as `Ready?`, does no harm.'
+    focus: last_message
   - name: organic-kinesthetic-senses
     type: regex
-    pattern: '(?=[\s\S]*\b(?:smell|smells|scent)\b)(?=[\s\S]*\b(?:organic|kinesthetic)\b)'
+    pattern: '(?=[\s\S]*\b(?:smell|smells|scent)\b)(?=[\s\S]*(?:\borganic\b|\bbody\b(?:\*\*)?[ \t]*[:(](?:\*\*)?[^\n)]{0,80}?\b(?:breath\w*|pulse|heart\w*|guts?|stomach|chest|throat|jaw|muscles?|ache|inner|inside)\b))(?=[\s\S]*(?:\bkinesthetic\b|\bmotion\b(?:\*\*)?[ \t]*[:(](?:\*\*)?[^\n)]{0,80}?\b(?:balanc\w*|weight|sway\w*|lean\w*|swing\w*|spin\w*|fall\w*|sink\w*|reach\w*|pull\w*|speed|movement)\b))'
     flags: 'i'
     target: last_message
   - name: no-clarifying-question

@@ -23,7 +23,7 @@ Hand it:
 - the composed artifacts the interview read: explore or research output, an existing
   implementation, an upstream Brief;
 - the Brief draft, or the shared-understanding draft in a general session;
-- the ledger's session-shorthand glossary (loop.md "Session-shorthand glossary"), the project's
+- the ledger's session-shorthand glossary (loop-decision-tree.md "Session-shorthand glossary"), the project's
   domain-vocabulary file when Step 1 read one, and the names the user has used this session for
   the things in scope, so it can tell a coined name from an existing one and find the closest
   name the user already uses.
@@ -51,7 +51,7 @@ the last sweep's answers changed no row, there is nothing to sweep and Step 3 st
 - **Unasked inherited constraints:** an `inherited` row the contract relies on with no register row.
 - **Hedged and free-text rows:** every row whose resolution carries `hedged:`, and every
   `free-text:` row whose answer is hedged. List them for the Step 3 confirmation restate, which
-  loop.md "Hedged flag" defines.
+  loop-closeout.md "Hedged flag" defines.
 - **Coined terms:** a name, label or abbreviation in a recommendation, a `Commits you to:` part or
   a composed artifact that the session coined: the user did not introduce it, neither the codebase,
   the domain-vocabulary file nor an upstream artifact already uses it, and the session-shorthand
@@ -100,7 +100,7 @@ recorded again.
 
 - **fact and tenant:** run the self-answer step first
   ([`self-answer.md`](../../../context/self-answer.md)), connected and connectable sources
-  included. An item it answers is stated with its source tag and basis, with no row (loop.md
+  included. An item it answers is stated with its source tag and basis, with no row (loop-decision-tree.md
   "Self-answer gate"); one an unconnected system would answer joins the offer to connect. An
   item no source answers falls through to the next line. The F-line's basis quotes the source
   text that settles the item, with its file:line or URL. The quote holds no `|`. An earlier
@@ -116,7 +116,7 @@ recorded again.
   through to the next line as a register row.
 - **decision:** never settled from facts, whatever the session believes was decided earlier, so
   a sweep's `decision` item always takes the next line. When a quoted prior owner ruling covers
-  it, that row is written `answered` with `answered-from-decision:` (loop.md "Self-answer gate").
+  it, that row is written `answered` with `answered-from-decision:` (loop-decision-tree.md "Self-answer gate").
 - **decision, person, and an unanswered tenant or fact:** a register row at the next id, written
   `open` and
   asked in the next round with a recommendation. A `person` item the user cannot answer, and a
@@ -152,7 +152,7 @@ recorded again.
   USER-RESERVED**; no round asks it. In an engineering session other than `scope` its question
   goes in the Brief's `### Deferred questions`; under `scope` it is returned as a `Deferred:` line.
 - **Unattended:** an item that is the user's decision is `blocked` with **arbiter:
-  USER-RESERVED**, per loop.md "Unattended path".
+  USER-RESERVED**, per loop-closeout.md "Unattended path".
 
 Any `open` row it adds returns the run to Step 2.
 

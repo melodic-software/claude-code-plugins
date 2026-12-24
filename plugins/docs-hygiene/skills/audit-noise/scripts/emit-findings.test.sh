@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EMIT="$SCRIPT_DIR/emit-findings.sh"
 DETECT="$SCRIPT_DIR/detect.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -199,6 +199,15 @@ OUT5="$TEST_TMPDIR/out/carve.md"
 run_emit --from "$DETOUT" --out "$OUT5" --declined-carveout 3 >/dev/null
 assert_contains "a judgment-lane drop is counted, never silent" "$(cat "$OUT5")" \
   "negation count=3 reason=judgment-lane-dismissal"
+
+FIRED="$TEST_TMPDIR/fired-marker.md"
+printf 'Do not use tables, and never add emoji.\n\nMust  not use tables.\n' >"$FIRED"
+assert_contains "the scanner's marker is the prohibition that opens the sentence" \
+  "$(bash "$DETECT" "$FIRED" | sed -n 's/^Finding marker: //p')" $'do not\nmust not'
+
+FM_CRLF="$TEST_TMPDIR/frontmatter-crlf.md"
+printf -- '---\r\ndescription: Path-scoped to docs.\r\n---\r\n\r\nBody.\r\n' >"$FM_CRLF"
+assert_not_contains "the scanner does not read CRLF frontmatter as body" "$(bash "$DETECT" "$FM_CRLF")" "Finding shape:"
 
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE_NUM"

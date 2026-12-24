@@ -1,11 +1,11 @@
-// test-scope: .github/capabilities/plugin-release/run-release-blocker.ts .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
+// test-scope: .github/capabilities/plugin-release/run-release-blocker.ts .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import { blockerDedupeMarker } from "../merge-queue/blocker-issue-publisher.ts";
 import {
   RELEASE_BLOCKER_DEDUPE_KEY,
@@ -14,26 +14,7 @@ import {
 } from "./run-circuit-breaker.ts";
 import { renderReleaseBlockerBody, runReleaseBlockerCli } from "./run-release-blocker.ts";
 
-function findRepoRoot(startUrl: string): string {
-  let dir = dirname(fileURLToPath(startUrl));
-  while (true) {
-    if (existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
-      return dir;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) {
-      throw new Error(`Could not locate repository root from ${startUrl}`);
-    }
-    dir = parent;
-  }
-}
-
-const PIPELINE_YAML_PATH = join(
-  findRepoRoot(import.meta.url),
-  "docs",
-  "conventions",
-  "pr-pipeline.yaml",
-);
+const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
 
 const BASE_SHA = "1111111111111111111111111111111111111111";
 const HEAD_SHA = "2222222222222222222222222222222222222222";
@@ -86,8 +67,8 @@ test("files locked Bug issue with models.issue-status.field-id from YAML when ci
   assert.ok(fieldCall);
   const fieldValues = (fieldCall.body as { issue_field_values: { field_id: number; value: string }[] })
     .issue_field_values;
-  assert.equal(fieldValues[0].field_id, 48484079);
-  assert.equal(fieldValues[0].value, "needs-triage");
+  assert.equal(fieldValues[0]?.field_id, 48484079);
+  assert.equal(fieldValues[0]?.value, "needs-triage");
   assert.equal(JSON.parse(stdout.join("")).mode, "tripped");
 });
 

@@ -1,17 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: what is using this machine's CPU and memory over a short window. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#26-top-processes for rubric.
-
-.DESCRIPTION
-Samples processes and system counters over -SampleSeconds (Get-ProcessSample)
-and grades the system counters. The bands, their mapping to severity, the
-sustained window and why the listed processes never raise severity are the
-catalog section's decisions (see above). -SampleSeconds keeps a default for
-direct runs; the orchestrator validates and passes the run's window.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -31,13 +18,13 @@ $counter = $ProcessSampleCounter
 $commands = @(
     "Get-Process (two snapshots $SampleSeconds s apart)"
     ("Get-Counter -Counter $(($counter.Paths.Values | ForEach-Object { "'$_'" }) -join ', ') " +
-        "-SampleInterval $($counter.SampleInterval) -MaxSamples $SampleSeconds")
+    "-SampleInterval $($counter.SampleInterval) -MaxSamples $SampleSeconds")
 )
 $SustainedSeconds = 60
 
-$FailureSummary = 'Top-processes sample failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([int]$SampleSeconds, [string[]]$MutedKeys)
+
     $thresholdsLabel = 'Windows Server guidance (Microsoft Learn)'
     $topCount = 10
     $band = @{
@@ -52,13 +39,16 @@ $CheckBody = {
     $sample = Get-ProcessSample -SampleSeconds $SampleSeconds
     $c = $sample.Counters
     $queuePerCpu = ($null -ne $c.ProcessorQueueLength) ?
-        [math]::Round($c.ProcessorQueueLength / $sample.LogicalCpus, 2) : $null
+    [math]::Round($c.ProcessorQueueLength / $sample.LogicalCpus, 2) : $null
     $availablePct = ($null -ne $c.AvailableMb -and $c.TotalPhysicalMb) ?
-        [math]::Round($c.AvailableMb / $c.TotalPhysicalMb * 100, 1) : $null
+    [math]::Round($c.AvailableMb / $c.TotalPhysicalMb * 100, 1) : $null
     $sustained = $SampleSeconds -ge $SustainedSeconds
 
     $signals = [System.Collections.Generic.List[pscustomobject]]::new()
-    $add = { param($metric, $level, $text) $signals.Add([pscustomobject]@{ metric = $metric; severity = $level; text = $text }) }
+    $add = {
+        param($metric, $level, $text)
+        $signals.Add([pscustomobject]@{ metric = $metric; severity = $level; text = $text })
+    }
 
     if ($null -ne $c.CpuTotalPct) {
         if ($c.CpuTotalPct -ge $band.CpuPct.WARN) {
@@ -77,10 +67,12 @@ $CheckBody = {
         }
     }
     if ($null -ne $c.CommittedPct -and $c.CommittedPct -ge $band.CommittedPct.INFO) {
-        & $add 'committed_pct' ($c.CommittedPct -ge $band.CommittedPct.WARN ? 'WARN' : 'INFO') "$($c.CommittedPct)% committed"
+        & $add 'committed_pct' ($c.CommittedPct -ge $band.CommittedPct.WARN ? 'WARN' : 'INFO') `
+            "$($c.CommittedPct)% committed"
     }
     if ($sustained -and $null -ne $c.DiskLatencyMs -and $c.DiskLatencyMs -gt $band.DiskMs.INFO) {
-        & $add 'disk_latency_ms' ($c.DiskLatencyMs -gt $band.DiskMs.WARN ? 'WARN' : 'INFO') "disk latency $($c.DiskLatencyMs) ms"
+        & $add 'disk_latency_ms' ($c.DiskLatencyMs -gt $band.DiskMs.WARN ? 'WARN' : 'INFO') `
+            "disk latency $($c.DiskLatencyMs) ms"
     }
 
     $byCpu = @($sample.Processes | Where-Object { $null -ne $_.CpuPct } |
@@ -93,13 +85,13 @@ $CheckBody = {
             $image = $p.Path ? [System.IO.Path]::GetFileName($p.Path) : "$($p.Name).exe"
             New-FindingItem -Kind 'process' -Identity @($image.ToLowerInvariant()) -Severity 'OK' -Title $p.Name `
                 -MutedKeys $MutedKeys -Fields @{
-                    name           = $p.Name
-                    path           = $p.Path
-                    path_state     = $p.PathState
-                    cpu_pct        = $p.CpuPct
-                    private_mb     = [math]::Round($p.PrivateBytes / 1MB, 1)
-                    working_set_mb = [math]::Round($p.WorkingSetBytes / 1MB, 1)
-                }
+                name           = $p.Name
+                path           = $p.Path
+                path_state     = $p.PathState
+                cpu_pct        = $p.CpuPct
+                private_mb     = [math]::Round($p.PrivateBytes / 1MB, 1)
+                working_set_mb = [math]::Round($p.WorkingSetBytes / 1MB, 1)
+            }
         })
 
     $severity = Get-WorstSeverity -Levels @($signals | ForEach-Object severity)
@@ -114,10 +106,10 @@ $CheckBody = {
     $lead = ($null -ne $c.CpuTotalPct) ? "CPU $($c.CpuTotalPct)% over $window" : "sampled $window"
     $unread = $sample.ReadState -ne 'ok' ? 'system counters unreadable' : $null
     $top = @($byCpu | Select-Object -First 3 | ForEach-Object { "$($_.Name) $($_.CpuPct)%" }) -join ', '
-    $flagged = @($signals | Where-Object severity -NE 'OK' | ForEach-Object text) -join '; '
+    $flagged = @($signals | ForEach-Object text) -join '; '
     $summaryMax = 240
     $label = "bands: $thresholdsLabel."
-    $body = @($lead, $unread, ($top ? "top: $top" : $null), ($flagged ? $flagged : $null), $diskNote) |
+    $body = @($lead, $unread, ($top ? "top: $top" : $null), $flagged, $diskNote) |
         Where-Object { $_ }
     $summary = "$($body -join '. '). $label"
     if ($summary.Length -gt $summaryMax) {
@@ -148,7 +140,9 @@ $CheckBody = {
         muted_count             = @($items | Where-Object muted).Count
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity -Summary $summary `
+    New-HealthResult -Id $id -Category $category -Os 'windows' -Severity $severity -Summary $summary `
         -Commands $commands -Detail $detail -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Top-processes sample failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ SampleSeconds = $SampleSeconds; MutedKeys = $MutedKeys }

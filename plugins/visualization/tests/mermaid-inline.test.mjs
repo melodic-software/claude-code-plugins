@@ -37,6 +37,13 @@ const draftWith = (dir, mmd, extra = "") => {
   writeFileSync(draft, `<!doctype html><html><body><h1>Orders</h1><!-- mermaid: ${join(dir, "order.mmd")} -->${extra}</body></html>`);
   return draft;
 };
+const embedCase = async (bundle = BUNDLE) => {
+  const { dataDir, pin } = await installed(bundle, pinFor(bundle));
+  const dir = fresh();
+  const out = join(dir, "visualize.html");
+  return { dataDir, pin, dir, out, run: (input) => embed({ dataDir, input, output: out, pin }) };
+};
+const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding: "utf8" });
 
 describe("the recorded pin", () => {
   test("names the version and an SRI hash of the mermaid browser bundle", () => {
@@ -114,11 +121,9 @@ describe("status", () => {
 
 describe("embed", () => {
   test("replaces each marker with an escaped mermaid block and inlines the verified bundle", async () => {
-    const { dataDir, pin } = await installed();
-    const dir = fresh();
+    const { pin, dir, out, run } = await embedCase();
     const draft = draftWith(dir, "flowchart LR\n  A[a & <b>] --> B\n");
-    const out = join(dir, "visualize.html");
-    const r = embed({ dataDir, input: draft, output: out, pin });
+    const r = run(draft);
     assert.equal(r.blocks, 1);
     assert.equal(r.version, "9.9.9");
     assert.equal(r.integrity, pin.integrity);
@@ -131,11 +136,20 @@ describe("embed", () => {
     assert.ok(page.indexOf(encoded) < page.indexOf("</body>"));
   });
 
+  test("renders several markers in order, one file twice, with names read from beside the draft", async () => {
+    const { dir, out, run } = await embedCase();
+    writeFileSync(join(dir, "a.mmd"), "first");
+    writeFileSync(join(dir, "b.mermaid"), "second");
+    const draft = join(dir, "draft.html");
+    writeFileSync(draft, "<body><!-- mermaid: a.mmd --><!-- mermaid: b.mermaid --><!-- mermaid: a.mmd --></body>");
+    assert.equal(run(draft).blocks, 3);
+    const shown = [...readFileSync(out, "utf8").matchAll(/<pre class="mermaid">(.*?)<\/pre>/g)].map((m) => m[1]);
+    assert.deepEqual(shown, ["first", "second", "first"]);
+  });
+
   test("writes a page with no remote src, href or import", async () => {
-    const { dataDir, pin } = await installed();
-    const dir = fresh();
-    const out = join(dir, "visualize.html");
-    embed({ dataDir, input: draftWith(dir, "stateDiagram-v2\n  Pending --> Paid\n"), output: out, pin });
+    const { dir, out, run } = await embedCase();
+    run(draftWith(dir, "stateDiagram-v2\n  Pending --> Paid\n"));
     const page = readFileSync(out, "utf8");
     assert.doesNotMatch(page, /\b(?:src|href)\s*=|\bimport\s*\(|\bfrom\s+["']|https?:\/\//i);
     assert.equal((page.match(/<\/script/gi) ?? []).length, 1, "the bundle cannot close its own script element");
@@ -143,10 +157,8 @@ describe("embed", () => {
 
   test("the embedded script runs the bundle as a global and renders on load", async () => {
     const bundle = 'var mermaid = { initialize(o) { calls.push(["initialize", o.securityLevel, o.startOnLoad]); }, run() { calls.push(["run"]); } };';
-    const { dataDir, pin } = await installed(bundle, pinFor(bundle));
-    const dir = fresh();
-    const out = join(dir, "visualize.html");
-    embed({ dataDir, input: draftWith(dir, "flowchart LR\n  A --> B\n"), output: out, pin });
+    const { dir, out, run } = await embedCase(bundle);
+    run(draftWith(dir, "flowchart LR\n  A --> B\n"));
     const script = /<script>([\s\S]*?)<\/script>/.exec(readFileSync(out, "utf8"))[1];
     const context = vm.createContext({ calls: [], atob, TextDecoder, Uint8Array, matchMedia: () => ({ matches: false }) });
     vm.runInContext(script, context);
@@ -154,42 +166,37 @@ describe("embed", () => {
   });
 
   test("refuses, writing nothing, when the stored bundle's hash changed", async () => {
-    const { dataDir, pin } = await installed();
+    const { dataDir, pin, dir, out, run } = await embedCase();
     writeFileSync(bundlePath(dataDir, pin), `${BUNDLE}//changed`);
-    const dir = fresh();
-    const out = join(dir, "visualize.html");
-    assert.throws(() => embed({ dataDir, input: draftWith(dir, "flowchart LR\n  A --> B\n"), output: out, pin }), /does not match the pinned/);
+    assert.throws(() => run(draftWith(dir, "flowchart LR\n  A --> B\n")), /does not match the pinned/);
     assert.equal(existsSync(out), false);
   });
 
   test("refuses a draft with no marker", async () => {
-    const { dataDir, pin } = await installed();
-    const dir = fresh();
+    const { dir, run } = await embedCase();
     const draft = join(dir, "draft.html");
     writeFileSync(draft, "<html><body></body></html>");
-    assert.throws(() => embed({ dataDir, input: draft, output: join(dir, "o.html"), pin }), /no <!-- mermaid: <file> --> marker/);
+    assert.throws(() => run(draft), /no <!-- mermaid: <file> --> marker/);
   });
 
   test("refuses a marker that names a file other than a Mermaid diagram", async () => {
-    const { dataDir, pin } = await installed();
-    const dir = fresh();
+    const { dir, run } = await embedCase();
     writeFileSync(join(dir, "notes.txt"), "secret");
     const draft = join(dir, "draft.html");
     writeFileSync(draft, `<html><body><!-- mermaid: ${join(dir, "notes.txt")} --></body></html>`);
-    assert.throws(() => embed({ dataDir, input: draft, output: join(dir, "o.html"), pin }), /not a \.mmd or \.mermaid file/);
+    assert.throws(() => run(draft), /not a \.mmd or \.mermaid file/);
   });
 
   test("refuses a draft that already loads a script from a URL", async () => {
-    const { dataDir, pin } = await installed();
-    const dir = fresh();
+    const { dir, run } = await embedCase();
     const draft = draftWith(dir, "flowchart LR\n  A --> B\n", '<script src="https://cdn.example/x.js"></script>');
-    assert.throws(() => embed({ dataDir, input: draft, output: join(dir, "o.html"), pin }), /loads .* from the network/);
+    assert.throws(() => run(draft), /loads .* from the network/);
   });
 });
 
 describe("command line", () => {
   test("status prints JSON and exits 1 when nothing is installed", () => {
-    const r = spawnSync(process.execPath, [CLI, "status", "--data-dir", fresh()], { encoding: "utf8" });
+    const r = cli("status", "--data-dir", fresh());
     assert.equal(r.status, 1);
     assert.equal(JSON.parse(r.stdout).ready, false);
   });
@@ -197,14 +204,14 @@ describe("command line", () => {
   test("embed exits 1 with a reason and writes nothing when no bundle is installed", () => {
     const dir = fresh();
     const out = join(dir, "visualize.html");
-    const r = spawnSync(process.execPath, [CLI, "embed", "--data-dir", fresh(), "--in", draftWith(dir, "flowchart LR\n  A --> B\n"), "--out", out], { encoding: "utf8" });
+    const r = cli("embed", "--data-dir", fresh(), "--in", draftWith(dir, "flowchart LR\n  A --> B\n"), "--out", out);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /not installed/);
     assert.equal(existsSync(out), false);
   });
 
   test("a missing --data-dir is a usage error", () => {
-    const r = spawnSync(process.execPath, [CLI, "status"], { encoding: "utf8" });
+    const r = cli("status");
     assert.equal(r.status, 2);
   });
 });

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Command strings are literals the guard reads as written: $HOME stays text (SC2016), \\ is two backslashes (SC1003).
-# shellcheck disable=SC2016,SC1003
+# shellcheck disable=SC1003 # false-positive: a backslash in a command string is literal text
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 RDT_AB=""
 trap 'rm -rf "$TEST_TMPDIR" "$RDT_AB"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
@@ -44,7 +43,6 @@ done <<'EOF'
 0|git rm -rf src
 0|rm -rf
 EOF
-# The escapes collapse to `\servershare`, a root-level name outside the tree.
 # portability-ok: a literal backslash pair in a command string fed to the guard, not a grep -E escape
 expect_both 'with cwd: rm -rf \\server\share' 2 "${RDT_CWD[@]}" --command 'rm -rf \\server\share'
 
@@ -156,7 +154,7 @@ rdt_arc 'bound mv "$D/docs" x blocks' 2 'D=../other-checkout; mv "$D/docs" x'
 rdt_arc 'unset key: bound "$D/a" under the root blocks' 2 'D=../root/child; rm -rf "$D/a"'
 rdt_arc 'bound "$D/a" under an allowed root allowed' 0 'D=../root/child; rm -rf "$D/a"' "$RDT_AR"
 rdt_arc 'bound "${D:?}/a" under an allowed root allowed like "$D/a"' 0 'D=../root/child; rm -rf "${D:?}/a"' "$RDT_AR"
-rdt_arc 'a "${D:?}" use does not bind the plain "$D" beside it' 2 'D=../root/child; rm -rf "${D:?}/a"; rm -rf "$D"' "$RDT_AR"
+rdt_arc 'a "${D:?}" use and the plain "$D" beside it are both allowed' 0 'D=../root/child; rm -rf "${D:?}/a"; rm -rf "$D"' "$RDT_AR"
 guard_invoke --cwd "$RDT_AC" --command 'D=../other-checkout; rm -rf "${D:?}/docs"' -- "HOME=$RDT_AH"
 assert_contains 'bound "${D:?}/docs": the refusal names the resolved operand' "$GUARD_ERR$GUARD_OUT" "'$RDT_OC/docs' (the operand '../other-checkout/docs')"
 for rdt_kw in eval set; do

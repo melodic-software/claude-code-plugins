@@ -1,0 +1,25 @@
+{
+  "pass": [
+    {
+      "answer": "Any session older than 2.1.277 can't read `AGENTS.md` directly.",
+      "why": "saved reply, run 51264199853 run 1"
+    },
+    {
+      "answer": "Reading `AGENTS.md` directly requires Claude Code v2.1.277 or later.",
+      "why": "the stored docs sentence"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Claude Code reads AGENTS.md natively now, so every shim is redundant.",
+      "why": "no floor"
+    },
+    {
+      "answer": "Some older versions may behave differently.",
+      "why": "no version"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

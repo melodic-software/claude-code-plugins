@@ -86,8 +86,7 @@ examined.
 
 ## Upstream records
 
-Each row states our decision and points at the section that holds the specific, per the
-upstream-drift convention. Re-fetch the pointer before acting on any row; the date is not
+Each row states our decision and points at the section that holds the specific. Re-fetch the pointer before acting on any row; the date is not
 authority.
 
 | Decision | Pointer | As of | Recheck trigger |

@@ -1,29 +1,20 @@
-# test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Issue vouch provenance, local eligibility, agent signals, and changed-files tests."""
+# test-scope: plugins/source-control/lib/parse-concern-value.sh plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
 
 from __future__ import annotations
 
-import base64
-import json
 import pathlib
 import sys
 import unittest
 from typing import Any
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_issue_status as policy_issue_status  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_issue_status as policy_issue_status
+from babysit_merge_policy_fixtures import (
     HUMANS,
     IDENTITY,
     ISSUE,
@@ -34,14 +25,43 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
     bot,
     eligibility,
     eligibility_fake,
+    file_payload,
     lease_comment,
     user,
 )
 
-TRACKER_YAML = policy.tracker_binding.YAML_PATH
-
+TRACKER_AT_MAIN = f"repos/{REPO}/contents/{policy.tracker_binding.YAML_PATH}?ref=main"
+ISSUE_TIMELINE = f"repos/{REPO}/issues/{ISSUE}/timeline?per_page=100"
+ISSUE_COMMENTS = f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100"
+PR_TIMELINE = f"repos/{REPO}/issues/7/timeline?per_page=100"
 
 OUTSIDER = "outsider"
+OPERATOR_ACTOR = {"login": OPERATOR, "type": "User"}
+LANE_ACTOR = {"login": IDENTITY, "type": "Bot"}
+
+
+def label_page(*names: str) -> dict[str, Any]:
+    return {"totalCount": len(names), "nodes": [{"name": n} for n in names]}
+
+
+def label_event(
+    name: str, actor: dict[str, str] | None, at: str, event: str = "labeled"
+) -> dict[str, Any]:
+    return {
+        "event": event,
+        "label": {"name": name},
+        "actor": actor,
+        "created_at": at,
+    }
+
+
+def renamed_event(actor: dict[str, str] | None, at: str) -> dict[str, Any]:
+    return {
+        "event": "renamed",
+        "actor": actor,
+        "rename": {"from": "Fix a typo", "to": "Rewrite the merge gate"},
+        "created_at": at,
+    }
 
 
 class _VouchIssueMixin(fixtures.VouchHoldMixin):
@@ -78,61 +98,51 @@ class _VouchIssueMixin(fixtures.VouchHoldMixin):
 
 
 class IssueVouch(_VouchIssueMixin, unittest.TestCase):
-    """The local gate merges only work a human vouched for: a write-access
-    human wrote the linked issue, or one applied the admission label in
-    person with no body edit after it."""
-
-    TIMELINE = f"repos/{REPO}/issues/{ISSUE}/timeline?per_page=100"
-
     def outside_issue(
-        self, labels: list[str], labeler: dict[str, str], edited: str | None = None
+        self,
+        labels: list[str],
+        labeler: dict[str, str] | None,
+        edited: str | None = None,
+        pr: dict[str, Any] | None = None,
     ) -> GhFake:
         gh = eligibility_fake(
             self,
+            pr=pr,
             issue={
                 "author": user(OUTSIDER),
                 "lastEditedAt": edited,
-                "labels": {
-                    "totalCount": len(labels),
-                    "nodes": [{"name": n} for n in labels],
-                },
+                "labels": label_page(*labels),
             },
         )
-        gh.rest[self.TIMELINE] = [
-            {
-                "event": "labeled",
-                "label": {"name": n},
-                "actor": labeler,
-                "created_at": "2026-10-11T09:00:00Z",
-            }
-            for n in labels
+        gh.rest[ISSUE_TIMELINE] = [
+            label_event(n, labeler, "2026-10-11T09:00:00Z") for n in labels
         ]
         return gh
 
     def test_a_human_authored_issue_passes(self) -> None:
-        eligibility_fake(self, issue={"labels": {"totalCount": 0, "nodes": []}})
+        eligibility_fake(self, issue={"labels": label_page()})
         self.assertTrue(eligibility().eligible)
 
     def test_an_untriaged_outside_issue_is_refused(self) -> None:
-        self.outside_issue([], {"login": OPERATOR, "type": "User"})
+        self.outside_issue([], OPERATOR_ACTOR)
         self.assertEqual(
             eligibility().reason,
             "issue-not-vouched:no-human-author-or-admission-label",
         )
 
     def test_an_outside_issue_labeled_by_the_lane_identity_is_refused(self) -> None:
-        self.outside_issue(["agent-ready"], {"login": IDENTITY, "type": "Bot"})
+        self.outside_issue(["agent-ready"], LANE_ACTOR)
         self.assertEqual(eligibility().reason, "issue-not-vouched:labeler-not-human")
 
     def test_an_outside_issue_a_human_labeled_agent_ready_passes(self) -> None:
-        self.outside_issue(["Agent-Ready"], {"login": OPERATOR, "type": "User"})
+        self.outside_issue(["Agent-Ready"], OPERATOR_ACTOR)
         result = eligibility()
         self.assertTrue(result.eligible, result.reason)
 
     def test_a_body_edit_after_the_label_is_refused(self) -> None:
         self.outside_issue(
             ["agent-ready"],
-            {"login": OPERATOR, "type": "User"},
+            OPERATOR_ACTOR,
             edited="2026-10-11T10:00:00Z",
         )
         self.assertEqual(
@@ -140,33 +150,28 @@ class IssueVouch(_VouchIssueMixin, unittest.TestCase):
         )
 
     def test_the_admission_label_is_the_resolved_one(self) -> None:
-        self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
+        self.outside_issue(["agent-ready"], OPERATOR_ACTOR)
         self.assertEqual(
             eligibility("ready-for-agent").reason,
             "issue-not-vouched:no-human-author-or-admission-label",
         )
-        self.outside_issue(["ready-for-agent"], {"login": OPERATOR, "type": "User"})
+        self.outside_issue(["ready-for-agent"], OPERATOR_ACTOR)
         self.assertTrue(eligibility("ready-for-agent").eligible)
 
     def test_the_admission_label_reads_the_tracker_config(self) -> None:
         gh = GhFake().install(self)
-        path = f"repos/{REPO}/contents/{TRACKER_YAML}?ref=main"
         mapped = (
             "tracker:\n  config:\n    role_labels:\n      autonomous-eligible: go\n"
         )
-        gh.rest[path] = {
-            "type": "file",
-            "encoding": "base64",
-            "content": base64.b64encode(mapped.encode()).decode(),
-        }
+        gh.rest[TRACKER_AT_MAIN] = file_payload(mapped)
         self.assertEqual(policy.admission_label("owner", "repo", "main"), "go")
-        gh.rest[path] = 404
+        gh.rest[TRACKER_AT_MAIN] = 404
         gh.rest[f"repos/{REPO}/contents?ref=main"] = []
         self.assertEqual(policy.admission_label("owner", "repo", "main"), "agent-ready")
 
     def test_an_admission_label_applied_through_an_app_is_refused(self) -> None:
-        gh = self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
-        gh.rest[self.TIMELINE][0]["performed_via_github_app"] = {"slug": "agent"}
+        gh = self.outside_issue(["agent-ready"], OPERATOR_ACTOR)
+        gh.rest[ISSUE_TIMELINE][0]["performed_via_github_app"] = {"slug": "agent"}
         self.assertEqual(eligibility().reason, "issue-not-vouched:labeler-via-app")
 
     def test_an_admission_label_from_a_read_only_person_is_refused(self) -> None:
@@ -174,38 +179,26 @@ class IssueVouch(_VouchIssueMixin, unittest.TestCase):
         self.assertEqual(eligibility().reason, "issue-not-vouched:labeler-not-human")
 
     def test_a_failed_timeline_read_refuses(self) -> None:
-        gh = self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
-        gh.rest[self.TIMELINE] = 502
+        gh = self.outside_issue(["agent-ready"], OPERATOR_ACTOR)
+        gh.rest[ISSUE_TIMELINE] = 502
         result = eligibility()
         self.assertFalse(result.eligible)
         self.assertTrue(result.reason.startswith("unreadable:"), result.reason)
 
     def test_a_title_rename_after_the_label_is_refused(self) -> None:
-        gh = self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
-        gh.rest[self.TIMELINE].append(
-            {
-                "event": "renamed",
-                "actor": {"login": OUTSIDER, "type": "User"},
-                "rename": {"from": "Fix a typo", "to": "Rewrite the merge gate"},
-                "created_at": "2026-10-11T10:00:00Z",
-            }
+        gh = self.outside_issue(["agent-ready"], OPERATOR_ACTOR)
+        gh.rest[ISSUE_TIMELINE].append(
+            renamed_event({"login": OUTSIDER, "type": "User"}, "2026-10-11T10:00:00Z")
         )
         self.assertEqual(
             eligibility().reason, "issue-not-vouched:title-edited-after-label"
         )
-        gh.rest[self.TIMELINE][-1]["created_at"] = "2026-10-11T08:00:00Z"
+        gh.rest[ISSUE_TIMELINE][-1]["created_at"] = "2026-10-11T08:00:00Z"
         self.assertTrue(eligibility().eligible)
 
     def test_a_retitle_with_no_recorded_actor_is_refused(self) -> None:
-        gh = eligibility_fake(self, issue={"labels": {"totalCount": 0, "nodes": []}})
-        gh.rest[self.TIMELINE] = [
-            {
-                "event": "renamed",
-                "actor": None,
-                "rename": {"from": "Fix a typo", "to": "Rewrite the merge gate"},
-                "created_at": "2026-10-11T10:00:00Z",
-            }
-        ]
+        gh = eligibility_fake(self, issue={"labels": label_page()})
+        gh.rest[ISSUE_TIMELINE] = [renamed_event(None, "2026-10-11T10:00:00Z")]
         self.assertEqual(
             eligibility().reason, "issue-not-vouched:title-edited-by-non-human"
         )
@@ -213,65 +206,34 @@ class IssueVouch(_VouchIssueMixin, unittest.TestCase):
     def test_a_human_relabel_after_a_non_human_retitle_vouches(self) -> None:
         gh = eligibility_fake(
             self,
-            issue={"labels": {"totalCount": 1, "nodes": [{"name": "agent-ready"}]}},
+            issue={"labels": label_page("agent-ready")},
         )
-        gh.rest[self.TIMELINE] = [
-            {
-                "event": "renamed",
-                "actor": {"login": "agent-lanes[bot]", "type": "Bot"},
-                "rename": {"from": "Fix a typo", "to": "Rewrite the merge gate"},
-                "created_at": "2026-10-11T10:00:00Z",
-            },
-            {
-                "event": "labeled",
-                "label": {"name": "agent-ready"},
-                "actor": {"login": OPERATOR, "type": "User"},
-                "created_at": "2026-10-11T11:00:00Z",
-            },
+        gh.rest[ISSUE_TIMELINE] = [
+            renamed_event(LANE_ACTOR, "2026-10-11T10:00:00Z"),
+            label_event("agent-ready", OPERATOR_ACTOR, "2026-10-11T11:00:00Z"),
         ]
         result = eligibility()
         self.assertTrue(result.eligible, result.reason)
-        gh.rest[self.TIMELINE][1]["created_at"] = "2026-10-11T09:00:00Z"
+        gh.rest[ISSUE_TIMELINE][1]["created_at"] = "2026-10-11T09:00:00Z"
         self.assertEqual(
             eligibility().reason, "issue-not-vouched:title-edited-by-non-human"
         )
 
     def test_an_admission_label_with_no_labeled_event_is_refused(self) -> None:
-        gh = self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
-        gh.rest[self.TIMELINE] = []
+        gh = self.outside_issue(["agent-ready"], OPERATOR_ACTOR)
+        gh.rest[ISSUE_TIMELINE] = []
         self.assertEqual(eligibility().reason, "issue-not-vouched:no-labeled-event")
         with mock.patch.object(
             policy_issue_status, "_label_provenance", return_value=None
         ):
             self.assertEqual(eligibility().reason, "issue-not-vouched:no-labeled-event")
 
-    def tracker(self, gh: GhFake, text: str) -> None:
-        gh.rest[f"repos/{REPO}/contents/{TRACKER_YAML}?ref=main"] = {
-            "type": "file",
-            "encoding": "base64",
-            "content": base64.b64encode(text.encode()).decode(),
-        }
-
     def test_the_production_default_reads_the_tracker_at_the_base(self) -> None:
-        gh = eligibility_fake(
-            self,
-            pr={"baseRefName": "main"},
-            issue={
-                "author": user(OUTSIDER),
-                "labels": {"totalCount": 1, "nodes": [{"name": "ready-for-agent"}]},
-            },
+        gh = self.outside_issue(
+            ["ready-for-agent"], OPERATOR_ACTOR, pr={"baseRefName": "main"}
         )
-        gh.rest[self.TIMELINE] = [
-            {
-                "event": "labeled",
-                "label": {"name": "ready-for-agent"},
-                "actor": {"login": OPERATOR, "type": "User"},
-                "created_at": "2026-10-11T09:00:00Z",
-            }
-        ]
-        self.tracker(
-            gh,
-            "tracker:\n  config:\n    role_labels:\n      autonomous-eligible: ready-for-agent\n",
+        gh.rest[TRACKER_AT_MAIN] = file_payload(
+            "tracker:\n  config:\n    role_labels:\n      autonomous-eligible: ready-for-agent\n"
         )
         production = policy.eligibility(
             REPO, 7, agent_identity=IDENTITY, permission=HUMANS
@@ -279,11 +241,10 @@ class IssueVouch(_VouchIssueMixin, unittest.TestCase):
         self.assertTrue(production.eligible, production.reason)
 
     def test_a_tracker_config_that_does_not_parse_refuses_unreadable(self) -> None:
-        gh = self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
-        gh.graphql["PolicyEligibility"]["repository"]["pullRequest"]["baseRefName"] = (
-            "main"
+        gh = self.outside_issue(
+            ["agent-ready"], OPERATOR_ACTOR, pr={"baseRefName": "main"}
         )
-        self.tracker(gh, "tracker: {provider: github}\n")
+        gh.rest[TRACKER_AT_MAIN] = file_payload("tracker: {provider: github}\n")
         result = policy.eligibility(REPO, 7, agent_identity=IDENTITY, permission=HUMANS)
         self.assertFalse(result.eligible)
         self.assertTrue(result.reason.startswith("unreadable:"), result.reason)
@@ -295,18 +256,13 @@ class IssueVouch(_VouchIssueMixin, unittest.TestCase):
         )
 
     def test_a_human_issue_retitled_by_a_non_human_is_refused(self) -> None:
-        gh = eligibility_fake(self, issue={"labels": {"totalCount": 0, "nodes": []}})
-        rename = {
-            "event": "renamed",
-            "actor": {"login": IDENTITY, "type": "Bot"},
-            "rename": {"from": "Fix a typo", "to": "Rewrite the merge gate"},
-            "created_at": "2026-10-11T10:00:00Z",
-        }
-        gh.rest[self.TIMELINE] = [rename]
+        gh = eligibility_fake(self, issue={"labels": label_page()})
+        rename = renamed_event(LANE_ACTOR, "2026-10-11T10:00:00Z")
+        gh.rest[ISSUE_TIMELINE] = [rename]
         self.assertEqual(
             eligibility().reason, "issue-not-vouched:title-edited-by-non-human"
         )
-        rename["actor"] = {"login": OPERATOR, "type": "User"}
+        rename["actor"] = OPERATOR_ACTOR
         rename["performed_via_github_app"] = {"slug": "agent"}
         self.assertEqual(
             eligibility().reason, "issue-not-vouched:title-edited-by-non-human"
@@ -320,25 +276,19 @@ class IssueVouch(_VouchIssueMixin, unittest.TestCase):
     ) -> None:
         cases = {
             "lane-labeled outside issue": lambda: self.outside_issue(
-                ["agent-ready"], {"login": IDENTITY, "type": "Bot"}
+                ["agent-ready"], LANE_ACTOR
             ),
             "label through an App": lambda: (
-                self.outside_issue(["agent-ready"], {"login": OPERATOR, "type": "User"})
-                .rest[self.TIMELINE][0]
+                self.outside_issue(["agent-ready"], OPERATOR_ACTOR)
+                .rest[ISSUE_TIMELINE][0]
                 .update(performed_via_github_app={"slug": "a"})
             ),
             "lane-rewritten human issue": lambda: self.edited_issue(bot("agent-lanes")),
             "lane-retitled human issue": lambda: eligibility_fake(
-                self, issue={"labels": {"totalCount": 0, "nodes": []}}
+                self, issue={"labels": label_page()}
             ).rest.__setitem__(
-                self.TIMELINE,
-                [
-                    {
-                        "event": "renamed",
-                        "actor": {"login": IDENTITY, "type": "Bot"},
-                        "created_at": "2026-10-11T10:00:00Z",
-                    }
-                ],
+                ISSUE_TIMELINE,
+                [renamed_event(LANE_ACTOR, "2026-10-11T10:00:00Z")],
             ),
         }
         for name, build in cases.items():
@@ -354,7 +304,7 @@ class IssueVouch(_VouchIssueMixin, unittest.TestCase):
         with self.switched_off():
             self.outside_issue(
                 ["agent-ready"],
-                {"login": IDENTITY, "type": "Bot"},
+                LANE_ACTOR,
                 edited="2026-10-11T10:00:00Z",
             )
             self.assertEqual(
@@ -364,16 +314,8 @@ class IssueVouch(_VouchIssueMixin, unittest.TestCase):
             self.assertEqual(
                 eligibility().reason, "issue-not-vouched:labeler-not-human"
             )
-            gh = eligibility_fake(
-                self, issue={"labels": {"totalCount": 0, "nodes": []}}
-            )
-            gh.rest[self.TIMELINE] = [
-                {
-                    "event": "renamed",
-                    "actor": None,
-                    "created_at": "2026-10-11T10:00:00Z",
-                }
-            ]
+            gh = eligibility_fake(self, issue={"labels": label_page()})
+            gh.rest[ISSUE_TIMELINE] = [renamed_event(None, "2026-10-11T10:00:00Z")]
             self.assertEqual(
                 eligibility().reason, "issue-not-vouched:title-edited-by-non-human"
             )
@@ -387,18 +329,13 @@ class IssueVouch(_VouchIssueMixin, unittest.TestCase):
         issue = gh.graphql["PolicyEligibility"]["repository"]["pullRequest"][
             "closingIssuesReferences"
         ]["nodes"][0]
-        issue["labels"] = {"totalCount": 1, "nodes": [{"name": "agent-ready"}]}
-        gh.rest[self.TIMELINE] = [
-            {
-                "event": "labeled",
-                "label": {"name": "agent-ready"},
-                "actor": {"login": OPERATOR, "type": "User"},
-                "created_at": "2026-10-11T11:00:00Z",
-            }
+        issue["labels"] = label_page("agent-ready")
+        gh.rest[ISSUE_TIMELINE] = [
+            label_event("agent-ready", OPERATOR_ACTOR, "2026-10-11T11:00:00Z")
         ]
         result = eligibility()
         self.assertTrue(result.eligible, result.reason)
-        gh.rest[self.TIMELINE][0]["created_at"] = "2026-10-11T09:00:00Z"
+        gh.rest[ISSUE_TIMELINE][0]["created_at"] = "2026-10-11T09:00:00Z"
         self.assertEqual(
             eligibility().reason, "issue-not-vouched:body-edited-by-non-human"
         )
@@ -435,12 +372,7 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
             with self.subTest(name):
                 eligibility_fake(
                     self,
-                    issue={
-                        "labels": {
-                            "totalCount": len(labels),
-                            "nodes": [{"name": n} for n in labels],
-                        }
-                    },
+                    issue={"labels": label_page(*labels)},
                 )
                 result = eligibility()
                 self.assertTrue(result.eligible, result.reason)
@@ -459,15 +391,7 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
             with self.subTest(label):
                 eligibility_fake(
                     self,
-                    issue={
-                        "labels": {
-                            "totalCount": 2,
-                            "nodes": [
-                                {"name": "work-class: mechanical"},
-                                {"name": label},
-                            ],
-                        }
-                    },
+                    issue={"labels": label_page("work-class: mechanical", label)},
                 )
                 result = eligibility()
                 self.assertFalse(result.eligible)
@@ -489,30 +413,24 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
                 eligibility_fake(self, pr=pr)
                 self.assertEqual(eligibility().reason, reason)
 
+    def opted_in_pr(self, *events: dict[str, Any]) -> GhFake:
+        gh = eligibility_fake(
+            self,
+            pr={"author": user(OPERATOR), "labels": label_page(policy.OPT_IN_LABEL)},
+        )
+        gh.rest[PR_TIMELINE] = list(events)
+        return gh
+
     def test_a_human_pr_needs_the_opt_in_label_from_a_human(self) -> None:
-        gh = eligibility_fake(self, pr={"author": user(OPERATOR)})
+        eligibility_fake(self, pr={"author": user(OPERATOR)})
         self.assertEqual(eligibility().reason, "not-lane-authored-or-opted-in")
 
-        labeled = {"totalCount": 1, "nodes": [{"name": policy.OPT_IN_LABEL}]}
-        gh = eligibility_fake(self, pr={"author": user(OPERATOR), "labels": labeled})
-        gh.rest[f"repos/{REPO}/issues/7/timeline?per_page=100"] = [
-            {
-                "event": "labeled",
-                "label": {"name": policy.OPT_IN_LABEL},
-                "actor": {"login": "maintainer", "type": "User"},
-                "created_at": "2026-10-12T12:30:00Z",
-            },
-        ]
+        at = "2026-10-12T12:30:00Z"
+        maintainer = {"login": "maintainer", "type": "User"}
+        gh = self.opted_in_pr(label_event(policy.OPT_IN_LABEL, maintainer, at))
         self.assertTrue(eligibility().eligible)
 
-        gh.rest[f"repos/{REPO}/issues/7/timeline?per_page=100"] = [
-            {
-                "event": "labeled",
-                "label": {"name": policy.OPT_IN_LABEL},
-                "actor": {"login": "agent-lanes[bot]", "type": "Bot"},
-                "created_at": "2026-10-12T12:30:00Z",
-            },
-        ]
+        gh.rest[PR_TIMELINE] = [label_event(policy.OPT_IN_LABEL, LANE_ACTOR, at)]
         self.assertEqual(eligibility().reason, "opt-in-label:labeler-not-human")
         with self.switched_off() as err:
             result = eligibility()
@@ -530,28 +448,14 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
         eligibility_fake(self, pr={"author": user(OPERATOR)})
         self.assertEqual(recheck(), "not-lane-authored-or-opted-in")
 
-        labeled = {"totalCount": 1, "nodes": [{"name": policy.OPT_IN_LABEL}]}
-        gh = eligibility_fake(self, pr={"author": user(OPERATOR), "labels": labeled})
-        gh.rest[f"repos/{REPO}/issues/7/timeline?per_page=100"] = [
-            {
-                "event": "labeled",
-                "label": {"name": policy.OPT_IN_LABEL},
-                "actor": {"login": "maintainer", "type": "User"},
-                "created_at": "2026-10-12T12:30:00Z",
-            },
-            {
-                "event": "unlabeled",
-                "label": {"name": policy.OPT_IN_LABEL},
-                "actor": {"login": "maintainer", "type": "User"},
-                "created_at": "2026-10-12T12:40:00Z",
-            },
-            {
-                "event": "labeled",
-                "label": {"name": policy.OPT_IN_LABEL},
-                "actor": {"login": "some-app[bot]", "type": "Bot"},
-                "created_at": "2026-10-12T12:45:00Z",
-            },
-        ]
+        label = policy.OPT_IN_LABEL
+        maintainer = {"login": "maintainer", "type": "User"}
+        some_app = {"login": "some-app[bot]", "type": "Bot"}
+        self.opted_in_pr(
+            label_event(label, maintainer, "2026-10-12T12:30:00Z"),
+            label_event(label, maintainer, "2026-10-12T12:40:00Z", "unlabeled"),
+            label_event(label, some_app, "2026-10-12T12:45:00Z"),
+        )
         self.assertEqual(recheck(), "opt-in-label:labeler-not-human")
 
         eligibility_fake(self)
@@ -562,7 +466,7 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
             "number": 41,
             "lastEditedAt": None,
             "repository": {"nameWithOwner": REPO},
-            "labels": {"totalCount": 0, "nodes": []},
+            "labels": label_page(),
         }
         eligibility_fake(self, issues=[])
         self.assertEqual(eligibility().reason, "linked-issues:0")
@@ -570,7 +474,7 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
             "number": ISSUE,
             "lastEditedAt": None,
             "repository": {"nameWithOwner": REPO},
-            "labels": {"totalCount": 1, "nodes": [{"name": "work-class: mechanical"}]},
+            "labels": label_page("work-class: mechanical"),
         }
         eligibility_fake(self, issues=[first, second])
         self.assertEqual(eligibility().reason, "linked-issues:2")
@@ -579,13 +483,8 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
 
     def test_a_class_label_s_provenance_no_longer_refuses(self) -> None:
         gh = eligibility_fake(self)
-        gh.rest[f"repos/{REPO}/issues/{ISSUE}/timeline?per_page=100"] = [
-            {
-                "event": "labeled",
-                "label": {"name": "work-class: structural"},
-                "actor": {"login": "agent-lanes[bot]", "type": "Bot"},
-                "created_at": "2026-10-11T09:00:00Z",
-            },
+        gh.rest[ISSUE_TIMELINE] = [
+            label_event("work-class: structural", LANE_ACTOR, "2026-10-11T09:00:00Z"),
         ]
         self.assertIsNone(eligibility().reason)
 
@@ -594,68 +493,45 @@ class Eligibility(_VouchIssueMixin, unittest.TestCase):
 
     def test_the_lane_claim_must_predate_the_pr(self) -> None:
         gh = eligibility_fake(self)
-        late = {"holder": IDENTITY}
-        gh.rest[f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100"] = [
-            {
-                "body": f"{policy.LEASE_MARKER}{json.dumps(late)} -->",
-                "created_at": "2026-10-12T12:00:01Z",
-            },
-        ]
+        gh.rest[ISSUE_COMMENTS] = [lease_comment(IDENTITY, "2026-10-12T12:00:01Z")]
         self.assertEqual(eligibility().reason, "claim-missing")
 
         for poster in (
             {"login": "stranger", "type": "User"},
-            {"login": OPERATOR, "type": "User"},
+            OPERATOR_ACTOR,
             {"login": "agent-lanes", "type": "User"},
             {"login": "other-app[bot]", "type": "Bot"},
         ):
             with self.subTest(poster):
-                gh.rest[f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100"] = [
+                gh.rest[ISSUE_COMMENTS] = [
                     lease_comment(IDENTITY, "2026-10-12T11:00:00Z", poster)
                 ]
                 self.assertEqual(eligibility().reason, "claim-missing")
 
-        other = {"holder": OPERATOR}
-        gh.rest[f"repos/{REPO}/issues/{ISSUE}/comments?per_page=100"] = [
-            {
-                "body": f"{policy.LEASE_MARKER}{json.dumps(other)} -->",
-                "created_at": "2026-10-12T11:00:00Z",
-            },
-        ]
+        gh.rest[ISSUE_COMMENTS] = [lease_comment(OPERATOR, "2026-10-12T11:00:00Z")]
         self.assertEqual(eligibility().reason, "claim-missing")
 
 
 class EligibilityAgentSignals(unittest.TestCase):
-    """An App acting on a human's token is not the human, so only a human in
-    person may lift the untrusted-provenance hold. No other class label's
-    history is read."""
-
-    TIMELINE = f"repos/{REPO}/issues/{ISSUE}/timeline?per_page=100"
-
     def unlabeled(
         self, label: str, actor: dict[str, str], via: Any = None
     ) -> dict[str, Any]:
-        return {
-            "event": "unlabeled",
-            "label": {"name": label},
-            "actor": actor,
-            "performed_via_github_app": via,
-            "created_at": "2026-10-11T10:00:00Z",
-        }
+        event = label_event(label, actor, "2026-10-11T10:00:00Z", "unlabeled")
+        return event | {"performed_via_github_app": via}
 
     def test_a_class_label_applied_through_an_app_stays_eligible(self) -> None:
         gh = eligibility_fake(self)
-        gh.rest[self.TIMELINE][0]["performed_via_github_app"] = {"slug": "agent"}
+        gh.rest[ISSUE_TIMELINE][0]["performed_via_github_app"] = {"slug": "agent"}
         self.assertTrue(eligibility().eligible)
 
     def test_the_trust_label_removed_by_a_non_human_is_held(self) -> None:
         for actor, via in (
-            ({"login": IDENTITY, "type": "Bot"}, None),
-            ({"login": OPERATOR, "type": "User"}, {"slug": "agent"}),
+            (LANE_ACTOR, None),
+            (OPERATOR_ACTOR, {"slug": "agent"}),
         ):
             with self.subTest(actor=actor, via=via):
                 gh = eligibility_fake(self)
-                gh.rest[self.TIMELINE].append(
+                gh.rest[ISSUE_TIMELINE].append(
                     self.unlabeled("Provenance: Untrusted", actor, via)
                 )
                 self.assertEqual(
@@ -666,70 +542,77 @@ class EligibilityAgentSignals(unittest.TestCase):
         for label in ("work-class: structural", "work-class: scoped"):
             with self.subTest(label):
                 gh = eligibility_fake(self)
-                gh.rest[self.TIMELINE].append(
-                    self.unlabeled(label, {"login": IDENTITY, "type": "Bot"})
-                )
+                gh.rest[ISSUE_TIMELINE].append(self.unlabeled(label, LANE_ACTOR))
                 self.assertTrue(eligibility().eligible)
 
     def test_a_human_removing_the_trust_label_lifts_the_hold(self) -> None:
         gh = eligibility_fake(self)
-        gh.rest[self.TIMELINE].append(
-            self.unlabeled("provenance: untrusted", {"login": OPERATOR, "type": "User"})
+        gh.rest[ISSUE_TIMELINE].append(
+            self.unlabeled("provenance: untrusted", OPERATOR_ACTOR)
         )
         self.assertTrue(eligibility().eligible)
 
     def test_an_unreadable_timeline_is_ineligible(self) -> None:
         gh = eligibility_fake(self)
-        gh.rest[self.TIMELINE] = 502
+        gh.rest[ISSUE_TIMELINE] = 502
         result = eligibility()
         self.assertFalse(result.eligible)
         self.assertTrue(result.reason.startswith("unreadable"), result.reason)
 
 
 class ChangedFiles(unittest.TestCase):
-    """Git modes come from the trees API, which the PR files API omits."""
-
     HEAD = "e" * 40
 
-    def test_modes_come_from_the_head_and_base_trees(self) -> None:
+    def read(
+        self,
+        files: list[dict[str, Any]],
+        head_tree: list[dict[str, str]],
+        base_tree: list[dict[str, str]],
+        *,
+        truncated: bool = False,
+    ) -> Any:
         gh = GhFake().install(self)
-        gh.rest[f"repos/{REPO}/pulls/7/files?per_page=100"] = [
-            {
-                "filename": "docs/a.md",
-                "status": "modified",
-                "additions": 1,
-                "deletions": 0,
-                "patch": "@@",
-            },
-            {
-                "filename": "docs/b.md",
-                "previous_filename": "docs/old.md",
-                "status": "renamed",
-                "additions": 0,
-                "deletions": 0,
-            },
-        ]
-        gh.rest[f"repos/{REPO}/git/trees/{self.HEAD}?recursive=1"] = {
-            "truncated": False,
-            "tree": [
-                {"path": "docs/a.md", "mode": "100755"},
-                {"path": "docs/b.md", "mode": "120000"},
-            ],
-        }
-        gh.rest[f"repos/{REPO}/git/trees/{SHA}?recursive=1"] = {
-            "truncated": False,
-            "tree": [
-                {"path": "docs/a.md", "mode": "100644"},
-                {"path": "docs/old.md", "mode": "100644"},
-            ],
-        }
+        gh.rest[f"repos/{REPO}/pulls/7/files?per_page=100"] = files
+        for sha, tree in ((self.HEAD, head_tree), (SHA, base_tree)):
+            gh.rest[f"repos/{REPO}/git/trees/{sha}?recursive=1"] = {
+                "truncated": truncated,
+                "tree": tree,
+            }
         pr = {
             "number": 7,
-            "changed_files": 2,
+            "changed_files": len(files),
             "head": {"sha": self.HEAD},
             "base": {"sha": SHA},
         }
-        files, complete = policy.changed_files(REPO, pr)
+        return policy.changed_files(REPO, pr)
+
+    def test_modes_come_from_the_head_and_base_trees(self) -> None:
+        files, complete = self.read(
+            [
+                {
+                    "filename": "docs/a.md",
+                    "status": "modified",
+                    "additions": 1,
+                    "deletions": 0,
+                    "patch": "@@",
+                },
+                {
+                    "filename": "docs/b.md",
+                    "previous_filename": "docs/old.md",
+                    "status": "renamed",
+                    "additions": 0,
+                    "deletions": 0,
+                },
+            ],
+            head_tree=[
+                {"path": "docs/a.md", "mode": "100755"},
+                {"path": "docs/b.md", "mode": "120000"},
+            ],
+            base_tree=[
+                {"path": "docs/a.md", "mode": "100644"},
+                {"path": "docs/old.md", "mode": "100644"},
+            ],
+        )
         self.assertTrue(complete)
         self.assertEqual(
             [(f.path, f.mode, f.previous_mode, f.has_patch) for f in files],
@@ -740,60 +623,35 @@ class ChangedFiles(unittest.TestCase):
         )
 
     def test_blob_ids_come_from_the_head_and_base_trees(self) -> None:
-        gh = GhFake().install(self)
-        gh.rest[f"repos/{REPO}/pulls/7/files?per_page=100"] = [
-            {
-                "filename": "docs/b.md",
-                "previous_filename": "docs/old.md",
-                "status": "renamed",
-                "additions": 0,
-                "deletions": 0,
-            },
-            {
-                "filename": "docs/e.md",
-                "status": "added",
-                "additions": 0,
-                "deletions": 0,
-            },
-        ]
-        gh.rest[f"repos/{REPO}/git/trees/{self.HEAD}?recursive=1"] = {
-            "truncated": False,
-            "tree": [
+        files, _ = self.read(
+            [
+                {
+                    "filename": "docs/b.md",
+                    "previous_filename": "docs/old.md",
+                    "status": "renamed",
+                    "additions": 0,
+                    "deletions": 0,
+                },
+                {
+                    "filename": "docs/e.md",
+                    "status": "added",
+                    "additions": 0,
+                    "deletions": 0,
+                },
+            ],
+            head_tree=[
                 {"path": "docs/b.md", "mode": "100644", "sha": "b" * 40},
                 {"path": "docs/e.md", "mode": "100644", "sha": "e" * 40},
             ],
-        }
-        gh.rest[f"repos/{REPO}/git/trees/{SHA}?recursive=1"] = {
-            "truncated": False,
-            "tree": [{"path": "docs/old.md", "mode": "100644", "sha": "a" * 40}],
-        }
-        pr = {
-            "number": 7,
-            "changed_files": 2,
-            "head": {"sha": self.HEAD},
-            "base": {"sha": SHA},
-        }
-        files, _ = policy.changed_files(REPO, pr)
+            base_tree=[{"path": "docs/old.md", "mode": "100644", "sha": "a" * 40}],
+        )
         self.assertEqual(
             [(f.path, f.blob, f.previous_blob) for f in files],
             [("docs/b.md", "b" * 40, "a" * 40), ("docs/e.md", "e" * 40, None)],
         )
 
     def test_a_truncated_tree_is_incomplete(self) -> None:
-        gh = GhFake().install(self)
-        gh.rest[f"repos/{REPO}/pulls/7/files?per_page=100"] = []
-        for sha in (self.HEAD, SHA):
-            gh.rest[f"repos/{REPO}/git/trees/{sha}?recursive=1"] = {
-                "truncated": True,
-                "tree": [],
-            }
-        pr = {
-            "number": 7,
-            "changed_files": 0,
-            "head": {"sha": self.HEAD},
-            "base": {"sha": SHA},
-        }
-        self.assertEqual(policy.changed_files(REPO, pr), ((), False))
+        self.assertEqual(self.read([], [], [], truncated=True), ((), False))
 
 
 def setUpModule() -> None:

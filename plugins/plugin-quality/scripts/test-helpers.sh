@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 
-# test_helpers::drift_lane - phrase-drift assertion shape.
-# shellcheck disable=SC2329  # the primitives below are invoked by the suite that sources this file, never here
+# shellcheck disable=SC2329 # outside-limit: only the suite that sources this file calls these functions
 test_helpers::drift_lane() {
   PASS=0
   FAIL=0
@@ -17,7 +16,6 @@ test_helpers::drift_lane() {
   }
 
   norm() {
-    # shellcheck disable=SC2312  # the suites that source this file set pipefail, so no stage's status is masked
     tr -d '`*' <"$1" | tr '\n' ' ' | tr -s ' '
   }
 
@@ -53,7 +51,7 @@ test_helpers::contract_lane() {
     local expected="$1" label="$2"
     shift 2
     local actual
-    # shellcheck disable=SC2154  # SUT is the sourcing suite's, set before the first run
+    # shellcheck disable=SC2154 # outside-limit: the sourcing suite sets SUT
     last_out="$(bash "$SUT" "$@" 2>&1)"
     actual=$?
     if [[ "$actual" -eq "$expected" ]]; then
@@ -65,6 +63,14 @@ test_helpers::contract_lane() {
 
   has() {
     if [[ "$last_out" == *"$1"* ]]; then
+      pass "$2"
+    else
+      fail "$2 — output was: $last_out"
+    fi
+  }
+
+  lacks() {
+    if [[ "$last_out" != *"$1"* ]]; then
       pass "$2"
     else
       fail "$2 — output was: $last_out"

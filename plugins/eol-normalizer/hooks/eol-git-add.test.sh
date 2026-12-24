@@ -10,7 +10,7 @@ command -v git >/dev/null 2>&1 || {
   exit 0
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -36,7 +36,7 @@ stored() {
   rm -rf "$r"
   git init -q "$r"
   printf '%s' "$ATTRS" >"$r/.gitattributes"
-  # shellcheck disable=SC2059  # the caller passes the file's bytes as a printf format
+  # shellcheck disable=SC2059 # false-positive: the caller passes the file's bytes as a printf format
   printf "$3" >"$r/$f"
   ((rewrite)) && normalize_eol_file "$r" "$r/$f" >/dev/null
   git -C "$r" add -- "$f" 2>/dev/null

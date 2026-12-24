@@ -17,6 +17,9 @@ runs:
       if: steps.tools.outputs.ffmpeg == 'true'
       shell: bash
       run: bash .base/.github/scripts/lib/install-pinned-ffmpeg.sh /opt/tools/bin
+    - name: Load the ci-workflows actions that pin shfmt and typos
+      if: steps.tools.outputs.shfmt == 'true' || steps.tools.outputs.typos == 'true'
+      uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
     - name: Install pinned shfmt for shell-reading plugins
       if: steps.tools.outputs.shfmt == 'true'
       shell: bash

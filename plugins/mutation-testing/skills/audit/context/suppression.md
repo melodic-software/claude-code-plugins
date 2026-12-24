@@ -48,12 +48,15 @@ Both derivations are the convention's, unchanged, with `US = "\x1f"`:
 
 ```python
 import hashlib
+
 US = "\x1f"
 
-def discriminator(heading_path):          # ordered enclosing scope path, above
+
+def discriminator(heading_path):  # ordered enclosing scope path, above
     return hashlib.sha256(US.join(heading_path).encode("utf-8")).hexdigest()[:8]
 
-def finding_id(check, claim, sites):      # sites: [(surface, anchor), …]
+
+def finding_id(check, claim, sites):  # sites: [(surface, anchor), …]
     parts = [check, claim]
     for surface, anchor in sorted(sites, key=lambda p: (p[0].encode(), p[1].encode())):
         parts += [surface, anchor]

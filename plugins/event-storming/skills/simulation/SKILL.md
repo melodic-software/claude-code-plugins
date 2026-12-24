@@ -47,8 +47,8 @@ file, before the first board operation:
 
 - **markdown** (the default): [markdown.md](../../reference/board-backends/markdown.md). One file
   per board in the repository's board directory, written only through the checked-in script.
-- **miro**: [miro.md](../../reference/board-backends/miro.md). A live board through the
-  first-party `miro` plugin, which is enabled separately.
+- **miro**: [miro.md](../../reference/board-backends/miro.md). Live board via Miro MCP server
+  (`melodic-software/mcp-servers`), configured separately.
 
 Choose the backend before anything else, by the first rule that answers: a `--backend markdown|miro`
 argument; the board reference's shape (a Miro board URL is `miro`, a `.md` path is `markdown`);
@@ -94,7 +94,7 @@ return their stickies as data; the facilitator scans and writes them in one batc
 Modes that read an *existing* board (`--process-model`, `--design-level`, `--evaluate`, `--value`,
 `--crc`, `--discover-bcs`) read it on the backend its reference names: a `.md` path, or a markdown board in the run-state store, is
 read with the Read tool, and a Miro URL needs the Miro backend. A Miro URL
-with Miro unavailable stops as above; offer installing and enabling the `miro` plugin, or reading
+with Miro unavailable stops as above; offer configuring the Miro MCP server, or reading
 a markdown export of that board the person supplies. Never invent the board's content. One check
 precedes that gate: for a bounded-context name, `--design-level` resolves its prerequisite first
 from the run-state store, which needs no backend, so a missing Process Modeling board is surfaced

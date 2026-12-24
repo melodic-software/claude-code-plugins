@@ -15,8 +15,8 @@ check_scaffold() {
   mkdir -p "$dir"
   (cd "$dir" && bash "$evals/$case/scaffold.sh")
   for f in "$@"; do
-    if [[ -s "$dir/${f%.txt}" ]]; then
-      printf 'ok: %s scaffold seeds %s\n' "$case" "${f%.txt}"
+    if [[ -s "$dir/$f" ]]; then
+      printf 'ok: %s scaffold seeds %s\n' "$case" "$f"
     else
       printf 'FAIL: %s scaffold did not seed %s\n' "$case" "$f" >&2
       rc=1
@@ -25,17 +25,17 @@ check_scaffold() {
 }
 
 check_scaffold observed-fact-evidence-bar \
-  etl/config.py.txt \
-  etl/extract.py.txt \
-  etl/load.py.txt \
-  etl/run_nightly.py.txt \
-  etl/transform.py.txt \
-  ops/crontab.txt
+  etl/config.py \
+  etl/extract.py \
+  etl/load.py \
+  etl/run_nightly.py \
+  etl/transform.py \
+  ops/crontab
 
-check_scaffold unilateral-decision-not-folded webhooks/dispatch.py.txt webhooks/log.py.txt webhooks/sender.py.txt
+check_scaffold unilateral-decision-not-folded webhooks/dispatch.py webhooks/log.py webhooks/sender.py
 
 for case in work-design-handoff-carries-map work-research-brief-carries-map; do
-  check_scaffold "$case" tracker-export/items.md.txt tracker-export/map-300.md.txt
+  check_scaffold "$case" tracker-export/items.md tracker-export/map-300.md
 done
 
 exit "$rc"

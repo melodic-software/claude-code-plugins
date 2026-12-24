@@ -1,38 +1,4 @@
 #!/usr/bin/env python3
-"""Collapse the rows a sanctioned-replication registry accounts for.
-
-    replica-collapse.py [--prefix <git show-prefix>] [--registry <file>]... [< report.json]
-
-Reads a `code-metrics/v3` document on stdin and prints it back with every set
-of per-file or per-function rows that a registry line sanctions collapsed
-into one row. A repository that vendors one file into several plugins
-measures that file's functions once per copy, and every copy over a reference
-is counted again, so the copies bury the rows that are not copies. The
-registry is the repository's own declaration that those copies are deliberate
-(the same file `registry-filter.py` reads for clone groups), so the report
-shows the function once and says how many files the row stands for.
-
-A registry is a text file with one path-within-plugin per line, `#` comments
-and blank lines ignored. A row belongs to a registry line when its `file`,
-made root-relative through `--prefix` (the `git rev-parse --show-prefix` of
-the directory the audit ran from) and written with forward slashes, is that
-line or ends with `/` plus that line. Rows collapse together when they share
-the registry line, the function name, the start and end line, the collector,
-the language, and every measured value, and sit under distinct carrying prefixes;
-two rows whose numbers differ are two different files whatever the registry
-says, and both stay. Clone-group rows (`instances[]`) are never touched; they
-belong to `registry-filter.py`.
-
-The surviving row is the first by path. It gains the label `replicated` and a
-`replicas` object: `count` (files the row stands for, the survivor included),
-`registry`, `line`, `path` (the registry line's text), and `files` (every
-path collapsed into it). `summary` is left alone: the caller recomputes it
-with `report.py resummarize`.
-
-Exit 0 when the document was printed, 2 on a usage error, which includes a
-registry file that does not exist and a stdin document that is not JSON.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -41,32 +7,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-MIN_PYTHON = (3, 9)
+from registry_lines import read_registry
+
+MIN_PYTHON = (3, 10)
 LABEL = "replicated"
 
 
-def read_registry(path: str) -> list[tuple[int, str]]:
-    entries: list[tuple[int, str]] = []
-    with Path(path).open(encoding="utf-8") as handle:
-        for number, raw in enumerate(handle, 1):
-            line = raw.strip()
-            if not line or line.startswith("#"):
-                continue
-            if " -> " in line:
-                continue
-            entries.append((number, line.replace("\\", "/").lstrip("/")))
-    return entries
-
-
 def root_relative(path: str, prefix: str) -> str:
-    """The path as the repository root sees it, collapsed lexically.
-
-    The scope is cwd-relative and a registry line is root-relative, so the
-    directory the audit ran from is put back in front. Segments are collapsed
-    in text rather than through the filesystem, so a scoped path need not
-    exist and a symlink cannot move a file out of the directory a registry
-    line names.
-    """
     text = (prefix or "").replace("\\", "/") + (path or "").replace("\\", "/")
     kept: list[str] = []
     for segment in text.split("/"):
@@ -104,14 +51,16 @@ def collapse(
     prefix: str,
 ) -> dict[str, Any]:
     groups: dict[tuple[Any, ...], list[tuple[str, dict[str, Any]]]] = {}
-    passthrough: list[tuple[int, dict[str, Any]]] = []
-    first_index: dict[tuple[Any, ...], int] = {}
+    matches: dict[str, tuple[str, int, str, str] | None] = {}
     for index, row in enumerate(document.get("measures") or []):
         match = None
         if not row.get("instances") and row.get("file"):
-            match = registry_match(root_relative(str(row["file"]), prefix), registries)
+            path = str(row["file"])
+            if path not in matches:
+                matches[path] = registry_match(root_relative(path, prefix), registries)
+            match = matches[path]
         if not match:
-            passthrough.append((index, row))
+            groups[(index,)] = [("", row)]
             continue
         registry_path, number, entry, where = match
         key = (
@@ -125,14 +74,13 @@ def collapse(
             row.get("language"),
             json.dumps(row.get("values") or {}, sort_keys=True),
         )
-        first_index.setdefault(key, index)
         groups.setdefault(key, []).append((where, row))
 
-    merged: list[tuple[int, dict[str, Any]]] = []
+    rows: list[dict[str, Any]] = []
     for key, members in groups.items():
         prefixes = {where for where, _ in members}
         if len(members) < 2 or len(prefixes) != len(members):
-            merged.extend((first_index[key], row) for _, row in members)
+            rows.extend(row for _, row in members)
             continue
         members.sort(key=lambda item: str(item[1].get("file")))
         survivor = dict(members[0][1])
@@ -147,10 +95,9 @@ def collapse(
             "path": key[2],
             "files": [str(row.get("file")) for _, row in members],
         }
-        merged.append((first_index[key], survivor))
+        rows.append(survivor)
 
-    rows = sorted(passthrough + merged, key=lambda item: item[0])
-    document["measures"] = [row for _, row in rows]
+    document["measures"] = rows
     return document
 
 
@@ -165,7 +112,12 @@ def main(argv: list[str]) -> int:
         if not Path(path).is_file():
             print(f"replica-collapse.py: registry not found: {path}", file=sys.stderr)
             return 2
-        registries.append((path, read_registry(path)))
+        plain = [
+            (number, entry)
+            for number, _, entry, members in read_registry(path)
+            if not members
+        ]
+        registries.append((path, plain))
     try:
         document = json.load(sys.stdin)
     except ValueError as exc:

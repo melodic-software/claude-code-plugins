@@ -36,7 +36,7 @@ class GithubWorkflowLocTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
 
     def git(self, *args: str) -> None:
-        subprocess.run(  # noqa: S603  # test invokes git on temp repo
+        subprocess.run(
             [shutil.which("git") or "git", "-C", str(self.repo), *args], check=True
         )
 
@@ -49,7 +49,7 @@ class GithubWorkflowLocTest(unittest.TestCase):
         self.git(*identity, "commit", "-qm", "c")
 
     def run_counter(self) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603  # test invokes local github-workflow-loc.py
+        return subprocess.run(
             [sys.executable, str(SCRIPT)],
             cwd=self.repo,
             capture_output=True,

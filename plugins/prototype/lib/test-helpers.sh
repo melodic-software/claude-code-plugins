@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2016
 
 FAILED=0
 CASE_NUM=0
@@ -47,7 +46,7 @@ detect_wrapper_contract() {
   CANONICAL="$PLUGIN_ROOT/scripts/detect-ecosystems.sh"
   SIBLING="$PLUGIN_ROOT/skills/$sibling_skill/scripts/detect-ecosystems.sh"
   SKILL_MD="$(cd "$script_dir/.." && pwd)/SKILL.md"
-  TEST_TMPDIR="$(mktemp -d)"
+  TEST_TMPDIR="$(mktemp -d)" || exit 2
   trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
   if [[ -x "$WRAPPER" ]]; then
@@ -112,12 +111,13 @@ detect_wrapper_contract() {
   multi_expected="$(printf '%s\n' App.sln package.json go.mod)"
   mkdir -p "$empty"
 
-  local fixture label wrap_exit wrap_out canon_exit canon_out
+  local fixture label wrap_exit wrap_out canon_exit canon_out multi_out=""
   for fixture in "$multi" "$empty"; do
     label="$(basename "$fixture")"
 
     wrap_exit=0
     wrap_out="$(run_from "$TEST_TMPDIR" "$fixture" bash "$WRAPPER")" || wrap_exit=$?
+    if [[ "$fixture" == "$multi" ]]; then multi_out="$wrap_out"; fi
     canon_exit=0
     canon_out="$(run_from "$TEST_TMPDIR" "$fixture" bash "$CANONICAL")" || canon_exit=$?
 
@@ -126,8 +126,7 @@ detect_wrapper_contract() {
   done
 
   assert_equals "the multi fixture is a non-trivial comparison" \
-    "$multi_expected" \
-    "$(run_from "$TEST_TMPDIR" "$multi" bash "$WRAPPER")"
+    "$multi_expected" "$multi_out"
 
   local root_out direct_out args_exit args_out
   root_out="$(run_from / "$multi" bash "$WRAPPER")"

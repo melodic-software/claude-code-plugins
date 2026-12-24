@@ -46,8 +46,8 @@ your notes and compare by hand.
   language row is mypy's own Total, no file row is emitted, and the run row's reason says so.
 - A value the tool did not produce is `null`, never `0`: `any_count` is `null` when
   `type-coverage` listed no locations, and `type_coverage_pct` is `null` when nothing was counted
-  at all (a TypeScript project with no `tsconfig.json` reaches this). A TypeScript file row
-  carries `any_count` alone, the occurrences `type-coverage --detail` listed for that file,
+  at all (a scope whose files are all outside the `tsconfig.json` program reaches this). A
+  TypeScript file row carries `any_count` alone, the occurrences `type-coverage --detail` listed for that file,
   because the CLI gives no per-file denominator. A scope file in the project's `tsconfig.json`
   program with no listed occurrence reads `0`, a measured zero; a scope file outside that program
   gets no row and is counted in the run row's reason; when the language counted nothing, no file row
@@ -89,9 +89,14 @@ the collectors.
 
 - `type-coverage` needs a resolvable `typescript` in the project it runs against, and crashes
   without one, so the probe requires both and the language reports `unavailable` with that reason when
-  only the binary is present. Install both as project dev dependencies.
-- `type-coverage` reads the project's `tsconfig.json`. Without one it counts nothing and reports
-  `null` rather than a percentage.
+  only the binary is present. Install `typescript` as a project dev dependency, and `type-coverage`
+  on `PATH` beside its own `typescript`: 7.1 or later, or 6 and earlier. TypeScript 7.0 has no API
+  that `type-coverage` can read. A project copy of `type-coverage` runs only when the user allows
+  [the repository's own tools](../../../reference/config.md#the-repositorys-own-tools).
+- `type-coverage` reads `tsconfig.json` in the directory the audit runs from. Without one, TypeScript 6
+  and earlier measure the scope files under default compiler options, and only files with a listed
+  occurrence get a row. TypeScript 7.1 measures nothing: the language reports `unavailable` with the
+  tool's error and the fix.
 - mypy lists only the files it was given, so the file rows and the language row cover the scope files
   alone; it still follows their imports to type them, so a scope file's count can move when a
   module it imports changes with no edit to the file itself. Compare like-scoped runs.
@@ -101,8 +106,8 @@ the collectors.
   derived name ends in that name. A listed name that matches nothing is left out of the language row
   and counted in the run row's reason, as is a scope file mypy listed nothing for.
 - `type-coverage` counts only the files its `tsconfig.json` program holds and does not say which
-  those are, so the collector reads the program through the project's own `typescript` (one
-  `node` call) and gives a row only to scope files in it; a scope file outside the program is
+  those are, so the collector reads the program through the `typescript` that `type-coverage`
+  itself loads (one `node` call) and gives a row only to scope files in it; a scope file outside the program is
   counted in the run row's reason, never reported as 0. When that call fails, only scope files
   with a listed occurrence get a row and the reason says why.
 - The Python percentage moves when a dependency ships or drops type stubs, because an unfollowed

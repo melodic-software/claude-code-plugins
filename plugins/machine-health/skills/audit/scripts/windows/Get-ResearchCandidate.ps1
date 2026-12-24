@@ -41,7 +41,8 @@ $kinds = @('startup', 'task', 'ext', 'listener', 'process', 'detection')
 $rank = @{ CRIT = 0; WARN = 1; INFO = 2 }
 
 $latest = [System.IO.File]::ReadAllText($LatestPath) | ConvertFrom-Json
-$new = [System.Collections.Generic.HashSet[string]]::new([string[]]@(Get-Field $latest 'new_finding_keys' | Where-Object { $_ -is [string] }))
+$new = [System.Collections.Generic.HashSet[string]]::new([string[]]@(Get-Field $latest 'new_finding_keys' |
+            Where-Object { $_ -is [string] }))
 
 $found = [System.Collections.Generic.List[object]]::new()
 foreach ($check in @(Get-Field $latest 'checks')) {
@@ -70,6 +71,7 @@ $candidates = @($found | Sort-Object Rank, Order | Where-Object {
         [void]$picked.Add($_.Key)
         [ordered]@{ key = $_.Key; kind = $_.Kind; check_id = $_.CheckId; title = $_.Title }
     })
-$rest = @($found | Where-Object { -not $picked.Contains($_.Key) } | ForEach-Object { [ordered]@{ key = $_.Key; title = $_.Title } })
+$rest = @($found | Where-Object { -not $picked.Contains($_.Key) } |
+        ForEach-Object { [ordered]@{ key = $_.Key; title = $_.Title } })
 
 [ordered]@{ candidates = $candidates; not_researched = $rest } | ConvertTo-Json -Depth 4 -Compress

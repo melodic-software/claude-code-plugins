@@ -108,7 +108,9 @@ wall clock is the slowest collector's own, which the plugin does not control.
 ## Gotchas
 
 - The two ESLint-based rungs run only where the repository already wires ESLint: `eslint` on
-  `PATH` or in `node_modules/.bin`, a configuration ESLint itself resolves for the files in
+  `PATH` (or in `node_modules/.bin` when the user allows
+  [the repository's own tools](../../../reference/config.md#the-repositorys-own-tools)), a
+  configuration ESLint itself resolves for the files in
   scope, and, for the cognitive rung, `eslint-plugin-sonarjs` in `node_modules`. The adapter
   does not predict which configuration file ESLint will load; ESLint decides, and when it
   reports that it found none the row reads `unavailable` with ESLint's own words and the run

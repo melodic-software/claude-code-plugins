@@ -10,11 +10,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { STAGED_PLUGINS, stagePlugins } from "./stage-plugins.ts";
 
-function seedBase(baseDir: string): void {
+function seedStage(t: TestContext): { baseDir: string; stageDir: string } {
+  const root = mkdtempSync(path.join(tmpdir(), "uac-stage-plugins-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const baseDir = path.join(root, "base");
   for (const plugin of STAGED_PLUGINS) {
     const dir = path.join(baseDir, "plugins", plugin);
     mkdirSync(dir, { recursive: true });
@@ -25,14 +28,11 @@ function seedBase(baseDir: string): void {
       "utf8",
     );
   }
+  return { baseDir, stageDir: path.join(root, "stage") };
 }
 
-test("stagePlugins copies the four plugins and overwrites .mcp.json with empty servers", (t) => {
-  const dir = mkdtempSync(path.join(tmpdir(), "uac-stage-plugins-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const baseDir = path.join(dir, "base");
-  const stageDir = path.join(dir, "stage");
-  seedBase(baseDir);
+test("stagePlugins copies the harness-ops plugin and overwrites .mcp.json with empty servers", (t) => {
+  const { baseDir, stageDir } = seedStage(t);
 
   stagePlugins({ baseDir, stageDir });
 
@@ -47,11 +47,7 @@ test("stagePlugins copies the four plugins and overwrites .mcp.json with empty s
 });
 
 test("stagePlugins fails closed when a staged plugin contains a symbolic link", (t) => {
-  const dir = mkdtempSync(path.join(tmpdir(), "uac-stage-symlink-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const baseDir = path.join(dir, "base");
-  const stageDir = path.join(dir, "stage");
-  seedBase(baseDir);
+  const { baseDir, stageDir } = seedStage(t);
   symlinkSync(
     "/etc/hosts",
     path.join(baseDir, "plugins", "harness-ops", "link.txt"),

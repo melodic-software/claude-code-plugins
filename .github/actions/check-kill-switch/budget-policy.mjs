@@ -7,6 +7,7 @@ const RATE_GUARD = "../log-api-budget/rate-guard.mjs";
 const print = (line) => console.log(line);
 
 export const clean = (text) => String(text).replace(/[\r\n%:]/g, " ");
+export const firstLine = (error) => clean(String(error?.message ?? error).split("\n")[0]);
 export const show = (fields) => Object.entries(fields ?? {}).map(([name, value]) => `${name}=${clean(value ?? "na")}`).join(" ");
 
 export function budgetStops({ limit, remaining, reset } = {}, share, now) {
@@ -58,9 +59,13 @@ export function gateDecision({ share = null, projection = null, title = "start-g
   };
 }
 
+const MINUTES = (value) => Number.isInteger(value) && value >= 1;
+const POSITIVE_SHARE = (value) => typeof value === "number" && value > 0 && value <= 1;
+const githubTokenEntry = (path) => JSON.parse(readFileSync(path, "utf8"))?.["github-token"];
+
 export function startGateShare(path = RATE_LIMITS, log = print) {
   try {
-    const share = JSON.parse(readFileSync(path, "utf8"))?.["github-token"]?.["start-gate"];
+    const share = githubTokenEntry(path)?.["start-gate"];
     if (typeof share !== "number" || share < 0 || share > 1) {
       throw new Error("github-token start-gate is not a share from 0 to 1");
     }
@@ -73,11 +78,11 @@ export function startGateShare(path = RATE_LIMITS, log = print) {
 
 export function projectionGate(path = RATE_LIMITS, log = print) {
   try {
-    const entry = JSON.parse(readFileSync(path, "utf8"))?.["github-token"];
+    const entry = githubTokenEntry(path);
     const share = entry?.["start-project"];
     const minutes = entry?.["start-run-minutes"];
-    if (typeof share !== "number" || !(share > 0 && share <= 1)) throw new Error("github-token start-project is not a share over 0 up to 1");
-    if (!Number.isInteger(minutes) || minutes < 1) throw new Error("github-token start-run-minutes is not a whole number of minutes");
+    if (!POSITIVE_SHARE(share)) throw new Error("github-token start-project is not a share over 0 up to 1");
+    if (!MINUTES(minutes)) throw new Error("github-token start-run-minutes is not a whole number of minutes");
     return { share, minutes };
   } catch (error) {
     log(`::warning title=start-gate::the projection gate could not be set up (${clean(error?.code ?? error?.message)}); the lane proceeds on the start-gate share alone`);
@@ -85,14 +90,12 @@ export function projectionGate(path = RATE_LIMITS, log = print) {
   }
 }
 
-const MINUTES = (value) => Number.isInteger(value) && value >= 1;
-
 function resolveDeferHorizon(entry, minutes, job) {
   if (job !== "" && !/^[a-z0-9][a-z0-9-]*$/.test(job)) {
     throw new Error("defer-job is not a key suffix of lowercase letters, digits and hyphens");
   }
   const jobKey = `defer-run-minutes-${job}`;
-  const key = minutes !== "" ? "defer-minutes" : job !== "" && entry?.[jobKey] !== undefined ? jobKey : "defer-run-minutes";
+  const key = minutes === "" ? (job !== "" && entry?.[jobKey] !== undefined ? jobKey : "defer-run-minutes") : "defer-minutes";
   const horizon = key === "defer-minutes" ? (/^\d+$/.test(minutes) ? Number(minutes) : Number.NaN) : entry?.[key];
   if (!MINUTES(horizon)) throw new Error(`${key} is not a whole number of minutes`);
   return { key, horizon };
@@ -107,7 +110,7 @@ export async function deferGate({ rateLimits = RATE_LIMITS, resolvedPath = "", m
       log("check-kill-switch: github-token defer-project is 0, so deferral is off");
       return null;
     }
-    if (typeof share !== "number" || !(share > 0 && share <= 1)) throw new Error("github-token defer-project is not a share from 0 to 1");
+    if (!POSITIVE_SHARE(share)) throw new Error("github-token defer-project is not a share from 0 to 1");
     const { key, horizon } = resolveDeferHorizon(entry, minutes, job);
     return { share, minutes: horizon, labels: { share: "defer-project", minutes: key } };
   } catch (error) {

@@ -7,6 +7,70 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.4.5] - 2026-12-24
+
+### Changed
+
+- **`audit`**: a report that prints an edit ends with one numbered list: take a baseline, run `/context-budget:audit fix` or paste the edit yourself, then ask for a re-measure. For an edit outside the project's settings files, the middle step is only to paste it.
+
+- `measure.mjs` reports a JSON file holding only `null` as a usage error, and reports an SDK session that ends early at once instead of after the timeout.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The probe behind the `simple-system-prompt` lever ships with the skill, in `reference/lean-prompt-selector.md`, so an install can rerun it.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Fixed
+
+- **`audit`**: the report now always ends with `Next steps`, so it names `/context-budget:audit fix` instead of closing with the edit alone.
+
+- Reference text about built-in Claude Code surfaces states our own observation, instead of pointing to a record file outside the plugin.
+
+- The lean-prompt probe page says again that a model name Claude Code does not recognize gets the shorter prompt.
+
+## [2.4.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [2.4.3] - 2026-12-23
+
+### Fixed
+
+- **`audit`**: a report that prints a project trim names `/context-budget:audit fix` also for `.claude/settings.local.json` and when the session has no editing tool.
+
+## [2.4.2] - 2026-12-23
+
+### Fixed
+
+- **`audit`**: a bare audit reads the report contract before it replies, so its closing lines offer the before-and-after ledger row.
+
+## [2.4.1] - 2026-12-23
+
+### Changed
+
+- Simplified how the hook on/off setting is read; behavior is unchanged.
+
+- `measure.mjs verify-catalogue` reads through the Claude Code binary once instead of once per name, so it finishes sooner with the same result.
+
+### Fixed
+
+- **`audit`**: a report that prints a trim ends with the next steps, also when you asked it to apply the trim. For a project settings file it names `/context-budget:audit fix`, and for every trim it says how to get the before/after row in the ledger, including that a baseline has to be taken before the edit when the report has none.
+
+- **`audit`**: the ledger summary comes just before the next steps, which stay the last lines of the report.
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`.
+
+- A bare `/context-budget:audit` no longer offers to write the edit it prints, even when the request asks for it. It names `/context-budget:audit fix` as the way to have a project edit applied.
+
+## [2.4.0] - 2026-12-23
+
+### Changed
+
+- `/context-budget:audit` re-checks a lever against its docs when that lever's own trigger fires or its name is missing from the binary, not on every newer Claude Code version. `verify-catalogue` no longer prints `catalogue.verifiedAgainst`.
+
 ## [2.3.15] - 2026-12-21
 
 ### Changed

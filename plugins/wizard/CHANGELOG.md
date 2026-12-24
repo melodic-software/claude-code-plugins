@@ -3,6 +3,46 @@
 All notable changes to the `wizard` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.34] - 2026-12-24
+
+### Changed
+
+- On Bash 4.4 and later a command substitution in a generated wizard ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The unattended template writes its progress lines through `Write-Information`, and a verbose message says when the console encoding could not be set or the transcript could not be stopped. The lines you see stay the same.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.10.33] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.10.32] - 2026-12-23
+
+### Added
+
+- `LICENSE` keeps the MIT notice of [mattpocock/skills](https://github.com/mattpocock/skills), from which `/wizard:generate` was ported.
+
+## [0.10.31] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- The wizard library checks key names and re-asks for unreadable saved values with less repeated code. Prompts and output are unchanged.
+
+### Fixed
+
+- `/wizard:generate` says that a vendor page it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [0.10.30] - 2026-12-21
 
 ### Changed

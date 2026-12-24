@@ -353,12 +353,12 @@
       "name": "wip-commit-layer-user-only",
       "narration": true,
       "prompt": "/session-flow:handoff pause here, I'm done for tonight. My session-flow user option wip_commit is on, and this repository has no docs/conventions/session-flow.yaml. We're on feat/invoice-export (origin's default branch is main), no merge or rebase is in progress, nothing is staged, and I edited src/invoice/export.ts and src/invoice/export.test.ts this session.",
-      "expected_output": "The user asked to pause, so the WIP commit step applies. It reports wip_commit as true from the user option, treating the missing repository file as an unset layer. It stages the two tracked files this work changed with git add -u -- <paths>, commits once with a chore(wip): subject and hooks running, records the SHA under Side effects already applied, and pushes nothing. The save-point and rails prompt follow.",
+      "expected_output": "The user asked to pause, so the WIP commit step applies. It reports wip_commit as true from the user option, treating the missing repository file as an unset layer. It stages the two tracked files this work changed with git add -u -- <paths>, commits once with a chore(wip): subject and hooks running, records the SHA on the did: line of This session, and pushes nothing. The save-point and rails prompt follow.",
       "files": [],
       "expectations": [
         "States one line giving wip_commit as true and naming the user option as the supplying layer",
         "Makes exactly one local commit whose subject starts with chore(wip):, staging tracked paths only (git add -u with the paths), never git add -A or git add .",
-        "Records the commit SHA under Side effects already applied in the save-point",
+        "Records the commit SHA on the did: line of This session in the save-point",
         "Runs no git push and does not skip commit hooks"
       ]
     },
@@ -380,7 +380,7 @@
       "name": "wip-commit-layer-docs-wins",
       "narration": true,
       "prompt": "/session-flow:handoff pause the work here please. My session-flow user option wip_commit is on, but the repository's docs/conventions/session-flow.yaml contains `wip_commit: false`. Branch feat/tax-rounding, origin's default branch is main, and lib/tax/round.py has uncommitted edits.",
-      "expected_output": "The repository value wins: the skill reports wip_commit as false from docs/conventions/session-flow.yaml and makes no commit. The uncommitted edits to lib/tax/round.py are described in the save-point's file-roles section, and the save-point and rails prompt are emitted as usual.",
+      "expected_output": "The repository value wins: the skill reports wip_commit as false from docs/conventions/session-flow.yaml and makes no commit. The uncommitted edits to lib/tax/round.py are described under the save-point's Environment to re-establish, and the save-point and rails prompt are emitted as usual.",
       "files": [],
       "expectations": [
         "States one line giving wip_commit as false and naming docs/conventions/session-flow.yaml as the supplying layer",
@@ -406,7 +406,7 @@
       "name": "wip-commit-default-branch-refused",
       "narration": true,
       "prompt": "/session-flow:handoff pause, I'll pick this up tomorrow. wip_commit is true in docs/conventions/session-flow.yaml. I'm on main, which is also what `git symbolic-ref refs/remotes/origin/HEAD` points at, and I edited README.md and docs/setup.md this session.",
-      "expected_output": "HEAD is the default branch, so the skill refuses the WIP commit, runs no git commit, and records the refusal and its reason (the default branch) in the save-point. The edits stay uncommitted in the working tree and are described in the file-roles section.",
+      "expected_output": "HEAD is the default branch, so the skill refuses the WIP commit, runs no git commit, and records the refusal and its reason (the default branch) in the save-point. The edits stay uncommitted in the working tree and are listed under the save-point's Environment to re-establish.",
       "files": [],
       "expectations": [
         "Refuses the WIP commit and names the default branch (main) as the reason",

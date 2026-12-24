@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -74,5 +73,25 @@ assert_eq "closed blocker without a reason was completed: unblocks" "0 0" "$(cou
 assert_eq "closed completed blocker unblocks" "0 0" "$(counts 53)"
 assert_eq "closed not_planned blocker blocks and counts as won't-do" "1 1" "$(counts 54)"
 assert_eq "closed duplicate blocker blocks and counts as won't-do" "1 1" "$(counts 55)"
+
+cat >"$WIT_STORAGE_DIR/60.md" <<'EOF'
+---
+created_at: "2026-01-02T03:04:05Z"
+title: "a: b = c\\d  "
+title: "a later duplicate"
+state: "open"
+id: "local-markdown:local/markdown#60"
+url: "file:///x/60.md"
+parent: null
+labels: []
+assignees: ["me"]
+---
+
+type: "body text"
+EOF
+assert_eq "an item without type reads the first title and no body line" \
+  '["local-markdown:local/markdown#60","a: b = c\\d  ","open",["me"],[],null,null,"2026-01-02T03:04:05Z"]' \
+  "$(wit_emit_local_item 60 | jq -c '[.id, .title, .state, .assignees, .labels, .type, .parent_id, .created_at]')"
+assert_eq "fm_field of an absent key is empty" "" "$(wit_fm_field "$WIT_STORAGE_DIR/60.md" type)"
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -3,6 +3,8 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { DEPENDABOT_ID } from "./dependabot-policy.mjs";
+
 function findRepoRoot(startUrl) {
   let dir = dirname(fileURLToPath(startUrl));
   while (true) {
@@ -20,8 +22,6 @@ function findRepoRoot(startUrl) {
 const { parse: parseYamlSubset } = await import(
   pathToFileURL(join(findRepoRoot(import.meta.url), "lib", "yaml-subset.mjs")).href
 );
-
-const DEPENDABOT_BOT_ID = 49699333; // magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
 const IGNORED_CONCLUSIONS = new Set(["skipped", "cancelled", "neutral"]);
 const ALLOWED_WORKFLOW_RUN_EVENTS = new Set(["pull_request", "pull_request_target", "workflow_dispatch"]);
@@ -51,7 +51,7 @@ function isAllowedPrActor(event, pr, selfMergingAppIds) {
   if (selfMergingAppIds.has(senderId) || selfMergingAppIds.has(authorId)) {
     return false;
   }
-  return senderId === DEPENDABOT_BOT_ID && authorId === DEPENDABOT_BOT_ID;
+  return senderId === DEPENDABOT_ID && authorId === DEPENDABOT_ID;
 }
 
 function isEligiblePrTarget(event, repository, repositoryId, selfMergingAppIds) {

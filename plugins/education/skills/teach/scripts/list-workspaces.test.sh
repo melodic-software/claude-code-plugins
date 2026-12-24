@@ -7,16 +7,15 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/list-workspaces.sh"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3" ;;
-  esac
+
+run_script() {
+  rc=0
+  OUT=$(bash "$SCRIPT" "$@") || rc=$?
 }
 
 expected_slug() {
@@ -32,13 +31,11 @@ expected_slug() {
   printf '%s-%s' "$basename_slug" "$path_hash"
 }
 
-rc=0
-OUT=$(bash "$SCRIPT" --help) || rc=$?
+run_script --help
 assert_exit "--help exits 0" 0 "$rc"
 assert_contains "--help prints usage" "$OUT" "Usage:"
 
-rc=0
-OUT=$(bash "$SCRIPT" only-one 2>/dev/null) || rc=$?
+run_script only-one 2>/dev/null
 assert_exit "one argument exits 2" 2 "$rc"
 
 PROJ="$TEST_TMPDIR/proj/My_Repo"
@@ -46,21 +43,18 @@ DATA="$TEST_TMPDIR/data"
 mkdir -p "$PROJ" "$DATA"
 SLUG="$(expected_slug "$PROJ")"
 
-rc=0
-OUT=$(bash "$SCRIPT" "$PROJ" "$DATA") || rc=$?
+run_script "$PROJ" "$DATA"
 assert_exit "no-match exits 0" 0 "$rc"
 assert_eq "no-match prints none" "none" "$OUT"
 
-rc=0
-OUT=$(bash "$SCRIPT" "$PROJ" "$TEST_TMPDIR/absent") || rc=$?
+run_script "$PROJ" "$TEST_TMPDIR/absent"
 assert_exit "absent data dir exits 0" 0 "$rc"
 assert_eq "absent data dir prints none" "none" "$OUT"
 
 mkdir -p "$DATA/$SLUG/topic/rust-ownership" "$DATA/$SLUG/codebase/auth-flow"
 mkdir -p "$DATA/other-project-deadbeef/topic/unrelated"
 
-rc=0
-OUT=$(bash "$SCRIPT" "$PROJ" "$DATA") || rc=$?
+run_script "$PROJ" "$DATA"
 assert_exit "listing exits 0" 0 "$rc"
 assert_contains "slug is basename-slugified + hash" "$SLUG" "my-repo-"
 assert_contains "lists the topic workspace" "$OUT" "$DATA/$SLUG/topic/rust-ownership/"
@@ -69,8 +63,7 @@ assert_eq "lists exactly the two workspaces" "2" "$(printf '%s\n' "$OUT" | grep 
 
 LINK="$TEST_TMPDIR/proj/aliased-name"
 if ln -s "$PROJ" "$LINK" 2>/dev/null && [[ -L "$LINK" ]]; then
-  rc=0
-  OUT=$(bash "$SCRIPT" "$LINK" "$DATA") || rc=$?
+  run_script "$LINK" "$DATA"
   assert_exit "symlinked project exits 0" 0 "$rc"
   assert_eq "symlinked project resolves to the real path's slug" "$SLUG" "$(expected_slug "$LINK")"
   assert_contains "symlinked project lists the same workspaces" "$OUT" "$DATA/$SLUG/topic/rust-ownership/"
@@ -80,19 +73,16 @@ fi
 
 DOCS_ROOT="$TEST_TMPDIR/Documents dir/Claude Learning"
 mkdir -p "$DOCS_ROOT/$SLUG/topic/music-theory"
-rc=0
-OUT=$(bash "$SCRIPT" "$PROJ" "$DOCS_ROOT" "$DATA") || rc=$?
+run_script "$PROJ" "$DOCS_ROOT" "$DATA"
 assert_exit "multi-root exits 0" 0 "$rc"
 assert_contains "multi-root lists the space-bearing documents root" "$OUT" "$DOCS_ROOT/$SLUG/topic/music-theory/"
 assert_contains "multi-root still lists the plugin-data root" "$OUT" "$DATA/$SLUG/topic/rust-ownership/"
 
-rc=0
-OUT=$(bash "$SCRIPT" "$PROJ" '${user_config.workspace_root}' "$DATA") || rc=$?
+run_script "$PROJ" "\${user_config.workspace_root}" "$DATA"
 assert_exit "placeholder root exits 0" 0 "$rc"
 assert_contains "placeholder root still scans the real roots" "$OUT" "$DATA/$SLUG/topic/rust-ownership/"
 
-rc=0
-OUT=$(bash "$SCRIPT" "$PROJ" '${user_config.workspace_root}' '' 2>/dev/null) || rc=$?
+run_script "$PROJ" "\${user_config.workspace_root}" '' 2>/dev/null
 assert_exit "all-placeholder roots exit 2" 2 "$rc"
 
 CLOSED_ROOT="$TEST_TMPDIR/closed-root"
@@ -104,8 +94,7 @@ printf '# Mission: Sailing\n\n## Result\n\nThe mission is not closed yet.\n' \
   >"$CLOSED_ROOT/$SLUG/topic/sailing/MISSION.md"
 printf '# Mission: CRLF\r\n\r\nStatus: closed\r\n' >"$CLOSED_ROOT/$SLUG/topic/crlf/MISSION.md"
 printf '# Mission: Drafting\n\nStatus: closed later\n' >"$CLOSED_ROOT/$SLUG/topic/drafting/MISSION.md"
-rc=0
-OUT=$(bash "$SCRIPT" "$PROJ" "$CLOSED_ROOT") || rc=$?
+run_script "$PROJ" "$CLOSED_ROOT"
 assert_exit "closed-mission listing exits 0" 0 "$rc"
 assert_contains "closed mission is marked" "$OUT" "$CLOSED_ROOT/$SLUG/topic/sql-joins/ (closed)"
 assert_contains "CRLF closed mission is marked" "$OUT" "$CLOSED_ROOT/$SLUG/topic/crlf/ (closed)"
@@ -125,22 +114,29 @@ printf '%s\n' "$XDG_STUB_ANSWER"
 STUB
   chmod +x "$STUB_BIN/xdg-user-dir"
 
-  rc=0
-  OUT=$(HOME="$FAKE_HOME" XDG_STUB_ANSWER="$FAKE_DOCS" PATH="$STUB_BIN:$PATH" bash "$SCRIPT" --default-root) || rc=$?
+  HOME="$FAKE_HOME" XDG_STUB_ANSWER="$FAKE_DOCS" PATH="$STUB_BIN:$PATH" run_script --default-root
   assert_exit "default-root with configured Documents exits 0" 0 "$rc"
   assert_eq "default-root appends Claude Learning" "$FAKE_DOCS/Claude Learning" "$OUT"
 
-  rc=0
-  OUT=$(HOME="$FAKE_HOME" XDG_STUB_ANSWER="$FAKE_HOME" PATH="$STUB_BIN:$PATH" bash "$SCRIPT" --default-root) || rc=$?
+  HOME="$FAKE_HOME" XDG_STUB_ANSWER="$FAKE_HOME" PATH="$STUB_BIN:$PATH" run_script --default-root
   assert_exit "default-root == HOME is refused (exit 1)" 1 "$rc"
   assert_eq "default-root == HOME prints nothing" "" "$OUT"
 
-  rc=0
-  OUT=$(HOME="$FAKE_HOME" XDG_STUB_ANSWER="$FAKE_HOME/absent-docs" PATH="$STUB_BIN:$PATH" bash "$SCRIPT" --default-root) || rc=$?
+  HOME="$FAKE_HOME" XDG_STUB_ANSWER="$FAKE_HOME/absent-docs" PATH="$STUB_BIN:$PATH" run_script --default-root
   assert_exit "absent Documents dir is refused (exit 1)" 1 "$rc"
 else
   printf 'SKIP: --default-root xdg cases (non-Linux platform)\n'
 fi
+
+CAP_ROOT_A="$TEST_TMPDIR/cap-a"
+CAP_ROOT_B="$TEST_TMPDIR/cap-b"
+CAP_PROJECT="$TEST_TMPDIR/cap-project"
+mkdir -p "$CAP_PROJECT"
+CAP_SLUG="$(expected_slug "$CAP_PROJECT")"
+mkdir -p "$CAP_ROOT_A/$CAP_SLUG/topic"/t{01..15} "$CAP_ROOT_B/$CAP_SLUG/topic"/t{01..15}
+OUT=$(bash "$SCRIPT" "$CAP_PROJECT" "$CAP_ROOT_A" "$CAP_ROOT_B")
+assert_eq "the listing stops at 20 workspaces" 20 "$(grep -c . <<<"$OUT")"
+assert_eq "the cap keeps root order" "$CAP_ROOT_B/$CAP_SLUG/topic/t05/" "$(tail -n 1 <<<"$OUT")"
 
 if command -v git >/dev/null 2>&1; then
   MAIN_REPO="$TEST_TMPDIR/wt/main-repo"
@@ -152,8 +148,7 @@ if command -v git >/dev/null 2>&1; then
     MAIN_SLUG="$(expected_slug "$MAIN_REPO")"
     LEGACY_SLUG="$(expected_slug "$WORKTREE")"
     mkdir -p "$DATA/$MAIN_SLUG/codebase/auth-flow" "$DATA/$LEGACY_SLUG/topic/old-notes"
-    rc=0
-    OUT=$(bash "$SCRIPT" "$WORKTREE" "$DATA") || rc=$?
+    run_script "$WORKTREE" "$DATA"
     assert_exit "worktree invocation exits 0" 0 "$rc"
     assert_contains "worktree lists the MAIN repo's workspace" "$OUT" "$DATA/$MAIN_SLUG/codebase/auth-flow/"
     assert_contains "old per-worktree workspace is labeled legacy" "$OUT" "$DATA/$LEGACY_SLUG/topic/old-notes/ (legacy worktree slug)"

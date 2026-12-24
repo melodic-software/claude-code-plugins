@@ -3,14 +3,13 @@ set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
-SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/guard.sh"
-TMP="$(mktemp -d)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$HERE/guard.sh"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/test-helpers.sh
-source "${_sd%/*/*/*}/lib/test-helpers.sh"
-unset _sd
+source "${HERE%/*/*/*}/lib/test-helpers.sh"
 
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/gh" <<'EOF'
@@ -22,7 +21,6 @@ esac
 EOF
 chmod +x "$TMP/bin/gh"
 
-gitf() { git -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"; }
 repo="$TMP/repo"
 mkdir -p "$repo"
 gitf -C "$repo" init --quiet
@@ -77,12 +75,7 @@ assert_eq "unknown base: exit 1" "1" "$rc"
 run "$base"
 assert_eq "no snapshot argument: exit 2" "2" "$rc"
 
-(cd "$repo" && run_under_gh_cool_down "$TMP/cool" env GIT_CEILING_DIRECTORIES="$TMP" bash "$SCRIPT" "$base" "$TMP/snap.json") >/dev/null 2>&1
-assert_eq "a live GitHub cool-down: exit 75 and gh goes through lib/gh.sh, not called" "75 absent" \
-  "$? $([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
+in_repo() { cd "$repo" && "$@"; }
+assert_gh_cool_down "$TMP/cool" in_repo env GIT_CEILING_DIRECTORIES="$TMP" bash "$SCRIPT" "$base" "$TMP/snap.json"
 
-if ((FAILED)); then
-  printf '%d FAILED\n' "$FAILED" >&2
-  exit 1
-fi
-printf 'guard.test.sh: all passed\n'
+finish guard.test.sh

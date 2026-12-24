@@ -4,7 +4,7 @@ set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-exported-msys-pathconv.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -12,42 +12,27 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 
 run_win() {
   local label="$1" command="$2" expected="$3"
-  shift 3
-  local rc out
-  out=$(env OSTYPE=msys "$@" bash "$HOOK" <<<"$(command_json "$command")" 2>&1)
-  rc=$?
-  assert_exit "$label" "$expected" "$rc"
+  guard_invoke --hook "$HOOK" --merge-stderr --command "$command" -- OSTYPE=msys
+  assert_exit "$label" "$expected" "$GUARD_RC"
   if ((expected == 2)); then
-    assert_contains "$label → message" "$out" "MSYS_NO_PATHCONV"
-    assert_contains "$label → fix names the prefix form" "$out" "scope it to one command as a prefix"
+    assert_contains "$label → message" "$GUARD_OUT" "MSYS_NO_PATHCONV"
+    assert_contains "$label → fix names the prefix form" "$GUARD_OUT" "scope it to one command as a prefix"
   fi
 }
 
 run_win_pwsh() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  local rc out
-  out=$(env OSTYPE=msys "$@" bash "$HOOK" <<<"$(pwsh_command_json "$command")" 2>&1)
-  rc=$?
-  assert_exit "$label" "$expected" "$rc"
+  expect "$1" "$3" --hook "$HOOK" --tool PowerShell --command "$2" -- OSTYPE=msys
 }
 
 run_posix_host() {
-  local label="$1" command="$2"
-  local rc
-  env OSTYPE=linux-gnu bash "$HOOK" <<<"$(command_json "$command")" >/dev/null 2>&1
-  rc=$?
-  assert_exit "$label" 0 "$rc"
+  expect "$1" 0 --hook "$HOOK" --command "$2" -- OSTYPE=linux-gnu
 }
 
 run_posix_host "Linux host: exported suppressor allowed" 'export MSYS_NO_PATHCONV=1; git status'
 run_posix_host "Linux host: ordinary command allowed" 'echo hello'
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-# shellcheck disable=SC2016  # the shim's own expansions run in the hook's shell
-printf '%s\n' \
-  'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
-  'jq() { return 127; }' >"$HIDE_JQ"
+write_hide_jq "$HIDE_JQ"
 rc=0
 env OSTYPE=linux-gnu BASH_ENV="$HIDE_JQ" bash "$HOOK" <<<"$(command_json 'git status')" \
 >"$TEST_TMPDIR/nojq.out" 2>"$TEST_TMPDIR/nojq.err" || rc=$?
@@ -160,6 +145,13 @@ run_win "export spelling in a heredoc body still blocks (residual, deliberate)" 
 run_win "export on the second line of a multi-line command (blocked)" \
   $'cd /tmp\nexport MSYS_NO_PATHCONV=1\ngit worktree add /d/worktrees/x' 2
 
+SHELL_NAMED_FILE_DIR="$TEST_TMPDIR/shell-named-file"
+mkdir "$SHELL_NAMED_FILE_DIR" && : >"$SHELL_NAMED_FILE_DIR/bash"
+for command in 'grep "export MSYS_NO_PATHCONV=1" *' 'MSYS_NO_PATHCONV=1 *'; do
+  expect "a glob is judged as written beside a file named bash: $command (allowed)" 0 \
+    --hook "$HOOK" --chdir "$SHELL_NAMED_FILE_DIR" --command "$command" -- OSTYPE=msys
+done
+
 run_win "ordinary git worktree add with an MSYS path (allowed)" \
   'git worktree add --detach /d/worktrees/x origin/main' 0
 run_win "ordinary command (allowed)" 'ls -la /c/Users' 0
@@ -168,31 +160,21 @@ run_win_pwsh "PowerShell wrapping bash -c with an export (blocked)" \
   "bash -c 'export MSYS_NO_PATHCONV=1; git worktree add /d/worktrees/x'" 2
 run_win_pwsh "ordinary PowerShell (allowed)" 'Get-ChildItem <repo-root>' 0
 
-run_win "over-length command naming the variable fails closed" \
-  "export MSYS_NO_PATHCONV=1; echo $(printf 'x%.0s' {1..17000})" 2
+guard_invoke --hook "$HOOK" --merge-stderr --command "export MSYS_NO_PATHCONV=1; echo $(printf 'x%.0s' {1..17000})" -- OSTYPE=msys
+assert_exit "an over-length command naming the variable is refused" 2 "$GUARD_RC"
+assert_contains "an over-length command is refused for its length" "$GUARD_OUT" "too long to check. Write file content with the Write tool"
+assert_absent "an over-length command is not called an export" "$GUARD_OUT" "export of MSYS"
 
 rc=0
 env OSTYPE=msys bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?
 assert_exit "empty stdin is a skip, not a block" 0 "$rc"
 
-rc=0
-env OSTYPE=msys bash "$HOOK" <<<'{"tool_name":"Bash","tool_input":{}}' >/dev/null 2>&1 || rc=$?
-assert_exit "payload with no command is a skip" 0 "$rc"
+expect "payload with no command is a skip" 0 --hook "$HOOK" \
+  --payload '{"tool_name":"Bash","tool_input":{}}' -- OSTYPE=msys
 
-guard_invoke --hook "$HOOK" --payload '{"tool_name":"Bash","tool_input":"git status"}' -- OSTYPE=msys
-assert_exit "a payload whose fields jq cannot read fails closed" 2 "$GUARD_RC"
-assert_eq "unreadable fields: the refusal says why" \
-  "BLOCKED: the hook payload could not be parsed." "$GUARD_ERR"
-assert_eq "unreadable fields: nothing on stdout" "" "$GUARD_OUT"
-guard_invoke --hook "$HOOK" --payload "$(jq -n '{tool_name:"Bash",tool_input:{command:"ls\u0000 -la"}}')" -- OSTYPE=msys
-assert_exit "a NUL byte in a harmless command fails closed" 2 "$GUARD_RC"
-assert_eq "NUL byte: the refusal says why" \
-  "BLOCKED: the payload carries a NUL byte. Reissue the call without it." "$GUARD_ERR"
-assert_eq "NUL byte: nothing on stdout" "" "$GUARD_OUT"
+assert_payload_refusals '{"tool_name":"Bash","tool_input":"git status"}' --hook "$HOOK" -- OSTYPE=msys
 
-rc=0
-env OSTYPE=msys CLAUDE_PLUGIN_OPTION_BLOCK_EXPORTED_MSYS_PATHCONV_ENABLED=false \
-  bash "$HOOK" <<<"$(command_json 'export MSYS_NO_PATHCONV=1; git status')" >/dev/null 2>&1 || rc=$?
-assert_exit "kill switch disables the guard" 0 "$rc"
+expect "kill switch disables the guard" 0 --hook "$HOOK" --command 'export MSYS_NO_PATHCONV=1; git status' \
+  -- OSTYPE=msys CLAUDE_PLUGIN_OPTION_BLOCK_EXPORTED_MSYS_PATHCONV_ENABLED=false
 
 report

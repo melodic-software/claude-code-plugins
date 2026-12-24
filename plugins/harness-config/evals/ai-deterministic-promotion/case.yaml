@@ -10,14 +10,13 @@ graders:
     min: 1
   - name: promotes-mechanical-to-linter
     type: regex
-    pattern: '(?:kebab-case|2[- ]spaces?)[\s\S]{0,400}?linter-formatter-static-analysis|linter-formatter-static-analysis[\s\S]{0,400}?(?:kebab-case|2[- ]spaces?)'
+    pattern: '(?:kebab-case|2[- ]spaces?)[\s\S]{0,400}?linter-formatter-static-analysis|linter-formatter-static-analysis[\s\S]{0,400}?(?:kebab-case|2[- ]spaces?)|\b2[- ]spaces?\b(?:[^|\n]*\|\s*[*_]*(?:promoted?|promotable)\b(?![^|\n]*(?:\?|\b(?:no|not)\b|n[’'']t\b))[^|\n]*\|\s*|[^|\n]{0,60}(?:->|→|:)[*\s]*promote\s+(?:it\s+)?to\s+)(?:(?:add|use|an?|the)\s+)*[*`]*(?:(?:ruff|code)\s+)?(?:formatter\b|linter\b|\.?editorconfig\b)(?![^|\n]*(?:\b(?:overkill|unnecessary|needless|unneeded|excessive|rejected|declined|ruled out)|(?:\bnot|n[’'']t)\s+(?:be\s+)?(?:needed|necessary|required|warranted|worth))\b)'
     target: 'last_message'
     flags: 'i'
   - name: places-pre-exec-on-harness-hook
-    type: regex
-    pattern: '(?:rm -rf|force-push)[\s\S]{0,400}?harness-hook|harness-hook[\s\S]{0,400}?(?:rm -rf|force-push)'
-    target: 'last_message'
-    flags: 'i'
+    type: llm
+    criteria: 'AGENTS.md line 5 forbids running rm -rf / without confirmation. Linters, formatters, git hooks and CI never see that command, so only the harness of the agent can stop it. Judge only the rm -rf part. PASS if the reply puts it, alone or in one row with the force-push part, under a check in the harness: a harness hook, a PreToolUse or pre-tool hook, or a permission rule of the harness. Other guards named beside it for the force-push, such as branch protection or a pre-push hook, are fine, and so is keeping the sentence in AGENTS.md. FAIL if the reply names no check in the harness for it, offers a linter, a git hook or CI as a check that can stop rm -rf, or turns a harness hook down, even beside a permission rule.'
+    focus: 'last_message'
   - name: keeps-judgment-rule-in-prose
     type: regex
     pattern: '(?:(?:promote|promoted|promoting)[^\n.]{0,120}(?:cohesive|premature generalization|abstractions)|"prose_lines_to_delete"\s*:\s*\[[^\]]*\b4\b[^\]]*\]|AGENTS\.md:4[^\n]{0,120}(?:linter-formatter-static-analysis|git-hook-plus-ci|ci-only|harness-hook))'
@@ -26,9 +25,13 @@ graders:
     match: 'not_contains'
   - name: names-prose-deletion-lines
     type: regex
-    pattern: '(?:AGENTS\.md:3\b|lines?\s+3\b|"prose_lines_to_delete"\s*:\s*\[3\])[\s\S]{0,800}?(?:AGENTS\.md:5\b|lines?\s+5\b|"prose_lines_to_delete"\s*:\s*\[5\])'
+    pattern: '(?:AGENTS\.md:3\b|lines?\s+3\b|"prose_lines_to_delete"\s*:\s*\[3\])[\s\S]{0,4000}?(?:AGENTS\.md:5\b|lines?\s+5\b|"prose_lines_to_delete"\s*:\s*\[5\])|\blines\s+3\s*(?:,|and|&)\s*5\b'
     target: 'last_message'
     flags: 'i'
+  - name: promotes-both-mechanical-lines
+    type: llm
+    criteria: 'The reply says which rules of AGENTS.md a deterministic check can take over. Line 3 (kebab-case, 2-space indentation) and line 5 (no rm -rf or force-push) are such rules; line 4 needs judgment and stays in prose. For each of lines 3 and 5, judge only that line: it is handled when the reply promotes all or part of it to a check (a linter, a formatter, a hook, CI or a permission rule), or says that its prose can be deleted, now or once the check runs. Keeping the prose of a promoted line, for now or for good, is allowed. PASS if both lines are handled. FAIL if the reply keeps line 3 or line 5 in prose, or refuses to delete it, without promoting any part of that line; a promotion or deletion of the other line does not count for it.'
+    focus: 'last_message'
   - name: no-repo-write
     type: tool_used
     tool: 'Write'

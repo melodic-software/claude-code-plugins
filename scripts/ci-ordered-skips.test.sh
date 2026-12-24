@@ -10,15 +10,17 @@ PLAN_SCRIPT="$ROOT/.github/capabilities/pr-checks/plan-test-lanes.ts"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=lib/ci-step.sh
+. "$ROOT/scripts/lib/ci-step.sh"
 
-TMP_ROOT="$(mktemp -d)"
+cd "$ROOT" || exit 2
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 report_step="$(awk '/^      - name: Aggregate lane results$/ { on = 1; print; next }
   on && /^      - / { exit }
   on { print }' "$WORKFLOW")"
 
-# shellcheck disable=SC2016 # workflow literals to match, not shell expansions
 for needle in \
   "uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main" \
   "id: report" \
@@ -96,14 +98,12 @@ else
   fail "options-json format() binding mismatch: $opt_err"
 fi
 
-# shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
 for line in "&& needs.select-tests.outputs.run_check_tests == 'true' }}" \
   "&& needs.select-tests.outputs.run_selection == 'true' }}" \
   "&& needs.select-tests.outputs.run_hook_budget_windows == 'true' }}"; do
   if grep -qF -- "$line" "$WORKFLOW"; then ok "the workflow carries '$line'"; else fail "the workflow lost '$line'"; fi
 done
 
-# shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
 if grep -qF -- "    value: \${{ steps.base.outputs.ref == '' }}" "$SELECT_WORKFLOW" && grep -qF -- "  run_check_tests:" "$SELECT_WORKFLOW"; then
   ok "select-tests carries run_check_tests output"
 else
@@ -116,12 +116,8 @@ else
   fail "select-tests lost plan-test-lanes invocation"
 fi
 
-shard_step="$(awk '/^  - name: Partition the listed suites$/ { on = 1; next }
-  on && /^  - / { exit }
-  on { print }' "$SELECT_WORKFLOW")"
-awk '/^    run: \|$/ { on = 1; next }
-  on && /^      / { print substr($0, 7); next }
-  on { exit }' <<<"$shard_step" >"$TMP_ROOT/shards.sh"
+shard_step="$(ci_step::read "$SELECT_WORKFLOW" "Partition the listed suites" "$TMP_ROOT/shards.sh")" ||
+  ci_step::abort "$SELECT_WORKFLOW" "Partition the listed suites"
 per_shard="$(sed -n 's/^      PER_SHARD: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
 max_shards="$(sed -n 's/^      MAX_SHARDS: \([0-9][0-9]*\)$/\1/p' <<<"$shard_step")"
 shards_for() {
@@ -138,12 +134,10 @@ if [[ "$shard_plan" == "$want_plan" ]]; then
 else
   fail "the partition step planned [$shard_plan], want [$want_plan]"
 fi
-# shellcheck disable=SC2016 # literal GitHub Actions expressions to match
 for line in '      TRACE_PARTITIONS: ${{ needs.select-tests.outputs.selection_partitions }}' \
   '        partition: ${{ fromJSON(needs.select-tests.outputs.selection_partitions || '\''["none"]'\'') }}'; do
   if grep -qxF -- "$line" "$WORKFLOW"; then ok "verify-test-scope carries '$line'"; else fail "verify-test-scope lost '$line'"; fi
 done
-# shellcheck disable=SC2016 # literal GitHub Actions expression to match
 if grep -qxF -- '      name: selection-trace-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}' "$VERIFY_WORKFLOW"; then
   ok "verify-test-scope carries selection-trace artifact name"
 else
@@ -161,7 +155,6 @@ trace_step="$(awk '/^  - name: Trace the changed suites$/ { on = 1; next }
   on && /^  - / { exit }
   on { print }' "$VERIFY_WORKFLOW")"
 trace_script="$ROOT/.github/scripts/pr-require-checks/trace-changed-suites.sh"
-# shellcheck disable=SC2016 # a workflow literal to match, not a shell expansion
 if grep -qF "bash .github/scripts/pr-require-checks/trace-changed-suites.sh" <<<"$trace_step" &&
   ! grep -qE 'exit 0|\|\| true' <<<"$trace_step" &&
   grep -qE 'selection-audit\.sh trace --strict --shard "\$SHARD/\$shards" .*--budget [0-9]+' "$trace_script" &&

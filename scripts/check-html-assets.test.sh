@@ -13,15 +13,10 @@ REAL_HTMLHINT="$REPO_ROOT/node_modules/.bin/htmlhint"
 
 fixture=""
 
-bad() { fail "$@"; }
-
 expect_exit() {
-  local want="$1" label="$2" got
+  local want="$1" label="$2" got=0
   shift 2
-  set +e
-  "$@" >/dev/null 2>&1
-  got=$?
-  set -e
+  "$@" >/dev/null 2>&1 || got=$?
   if [[ "$got" == "$want" ]]; then
     ok "$label"
   else
@@ -29,7 +24,13 @@ expect_exit() {
   fi
 }
 
+check_fixture() {
+  CHECK_HTML_ASSETS_ROOT="$fixture" HTML_ASSETS_MANIFEST="$manifest" \
+    HTMLHINT_BIN="${1:-$REAL_HTMLHINT}" "$CHECK"
+}
+
 set -e
+shopt -s inherit_errexit
 
 fixture_tree::build fixture --git --plugins
 mkdir -p "$fixture/plugins/demo/reference" "$fixture/node_modules/.bin"
@@ -43,19 +44,14 @@ git -C "$fixture" add -A
 manifest="$fixture/manifest.txt"
 printf '%s\n' "plugins/demo/reference/html-chrome.html" >"$manifest"
 
-expect_exit 0 "registered, existing, lint-clean asset passes" \
-  env CHECK_HTML_ASSETS_ROOT="$fixture" HTML_ASSETS_MANIFEST="$manifest" \
-  HTMLHINT_BIN="$REAL_HTMLHINT" "$CHECK"
+expect_exit 0 "registered, existing, lint-clean asset passes" check_fixture
 
 printf '%s\n' "plugins/demo/reference/ghost.html" >"$manifest"
-expect_exit 1 "manifest entry missing from disk fails" \
-  env CHECK_HTML_ASSETS_ROOT="$fixture" HTML_ASSETS_MANIFEST="$manifest" \
-  HTMLHINT_BIN="$REAL_HTMLHINT" "$CHECK"
+expect_exit 1 "manifest entry missing from disk fails" check_fixture
 
 : >"$manifest"
 set +e
-out="$(env CHECK_HTML_ASSETS_ROOT="$fixture" HTML_ASSETS_MANIFEST="$manifest" \
-  HTMLHINT_BIN="$REAL_HTMLHINT" "$CHECK" 2>&1)"
+out="$(check_fixture 2>&1)"
 code=$?
 set -e
 if [[ "$code" == 1 ]] && grep -q "UNREGISTERED" <<<"$out"; then
@@ -66,13 +62,10 @@ fi
 
 printf '%s\n' "plugins/demo/reference/html-chrome.html" >"$manifest"
 printf '%s\n' "<html><p>no doctype, unclosed" >"$fixture/plugins/demo/reference/html-chrome.html"
-expect_exit 1 "registered asset with lint violations fails" \
-  env CHECK_HTML_ASSETS_ROOT="$fixture" HTML_ASSETS_MANIFEST="$manifest" \
-  HTMLHINT_BIN="$REAL_HTMLHINT" "$CHECK"
+expect_exit 1 "registered asset with lint violations fails" check_fixture
 
 expect_exit 2 "missing htmlhint binary exits 2" \
-  env CHECK_HTML_ASSETS_ROOT="$fixture" HTML_ASSETS_MANIFEST="$manifest" \
-  HTMLHINT_BIN="$fixture/node_modules/.bin/absent" "$CHECK"
+  check_fixture "$fixture/node_modules/.bin/absent"
 
 expect_exit 0 "real repository manifest passes" "$CHECK"
 

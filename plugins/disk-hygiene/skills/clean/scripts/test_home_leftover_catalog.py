@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/disk-hygiene/skills/clean/reference/baseline-policy.json plugins/disk-hygiene/lib/*.py plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
-"""A synthetic home holding every home-root leftover class the baseline hints
-name, and every neighbor that must stay, scanned end to end through the engine.
-
-Each verdict below is the cleanup decision a careful manual pass reached on a
-WSL2 home; the engine must reach the same one by itself.
-
-REMOVED maps a home-root name to (the file or directory to create under it, or
-None for the name itself; its content; the hint that must name it; that hint's
-confidence ceiling). KEPT names entries no hint may name; a real dotfile keeps
-its content. SCANDIR_CEILING is counted by hand from REMOVED, KEPT and the empty
-tmp: one os.scandir per directory the walk enters, the target included, with no
-directory cut.
-"""
-
 from __future__ import annotations
 
 import os
@@ -26,12 +12,11 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR))
-sys.path.insert(0, str(SCRIPT_DIR.parents[2] / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 
-import hint_conditions  # noqa: E402  (lib path set above)
-import hygiene  # noqa: E402  (path set above)
+import hint_conditions
+import hygiene
 
 ZERO = ""
 PLACEHOLDERS = {
@@ -418,8 +403,6 @@ class HomeLeftoverCatalogTest(unittest.TestCase):
 
 
 class WindowsPathPatternTest(unittest.TestCase):
-    """The Windows variants, matched by pattern because the scan runs on Linux."""
-
     def matched(self, relative: str, kind: str, os_name: str) -> set[str]:
         policy = hygiene.load_policy(None)
         with mock.patch.object(hygiene, "os_key", return_value=os_name):

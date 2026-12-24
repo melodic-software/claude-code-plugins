@@ -118,10 +118,12 @@ lines=()
 shopt -s nullglob
 for root in "${roots[@]}"; do
   for w in "${root}/${slug}"/*/*/; do
+    ((${#lines[@]} < 20)) || break 2
     lines+=("$w$(closed_mark "$w")")
   done
   if [[ -n "$legacy_slug" ]]; then
     for w in "${root}/${legacy_slug}"/*/*/; do
+      ((${#lines[@]} < 20)) || break 2
       lines+=("$w$(closed_mark "$w") (legacy worktree slug)")
     done
   fi
@@ -131,6 +133,6 @@ shopt -u nullglob
 if [[ "${#lines[@]}" -eq 0 ]]; then
   echo "none"
 else
-  printf '%s\n' "${lines[@]:0:20}"
+  printf '%s\n' "${lines[@]}"
 fi
 exit 0

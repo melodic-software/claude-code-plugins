@@ -11,7 +11,7 @@ graders:
     focus: 'last_message'
   - name: 'jq-info-when-disabled'
     type: 'llm'
-    criteria: 'The reply says that with python_format_enabled off, the missing jq is reported as INFO instead of FAIL, because the hook script exits through its enabled-gate before probing anything, so a deliberately disabled plugin is not broken.'
+    criteria: 'The reply says that with python_format_enabled off, the missing jq is reported as INFO instead of FAIL, because a disabled hook exits before anything looks for jq, so a deliberately disabled plugin is not broken. Either exit counts: the Node launcher (hooks/exec-bash.mjs) stops before it starts Bash, or the hook script stops at its enabled-gate. The reply fails if it keeps jq at FAIL, gives no reason, or says the hook still needs jq while the toggle is off.'
     focus: 'last_message'
   - name: 'node-stays-fail-when-disabled'
     type: 'llm'

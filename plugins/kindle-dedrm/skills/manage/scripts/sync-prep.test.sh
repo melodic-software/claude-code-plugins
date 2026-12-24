@@ -95,6 +95,16 @@ run_sut() {
   PATH="${SHIM_DIR}:${PATH}" bash "${sbx}/sync-prep.sh" "$@" 2>&1
 }
 
+start_case() {
+  sbx="$(make_sandbox "$1")"
+  before="$(snapshot "${sbx}")"
+}
+
+run_case() {
+  out="$(run_sut "${sbx}" "$@")"
+  rc=$?
+}
+
 assert_touched_nothing() {
   local label="$1" sbx="$2" before="$3"
   local calls
@@ -121,10 +131,8 @@ if [[ -z "${RULE_NAME}" ]]; then
   fail "could not read \$RuleName out of firewall.ps1 (cross-script check cannot run)"
 fi
 
-sbx="$(make_sandbox present)"
-before="$(snapshot "${sbx}")"
-out="$(run_sut "${sbx}" --dry-run)"
-rc=$?
+start_case present
+run_case --dry-run
 
 assert_rc "dry-run exits 0" 0 "${rc}"
 assert_contains "dry-run announces the script" "${out}" "=== kindle-dedrm: sync prep ==="
@@ -141,10 +149,8 @@ assert_contains "dry-run still runs the status pre-flight" "${out}" "[sync-prep]
 assert_contains "dry-run shows the status output" "${out}" "STATUS_STUB_RAN"
 assert_touched_nothing "dry-run" "${sbx}" "${before}"
 
-sbx="$(make_sandbox present)"
-before="$(snapshot "${sbx}")"
-out="$(run_sut "${sbx}")"
-rc=$?
+start_case present
+run_case
 
 assert_rc "live run exits 0" 0 "${rc}"
 assert_contains "live run opens the walkthrough" "${out}" "=== USER STEPS (do not skip) ==="
@@ -161,23 +167,19 @@ assert_contains "live run keeps the upgrade refusal" "${out}" "if Kindle prompts
 assert_contains "live run keeps the quit-Kindle step" "${out}" "Quit Kindle entirely"
 assert_touched_nothing "live run" "${sbx}" "${before}"
 
-sbx="$(make_sandbox absent)"
-before="$(snapshot "${sbx}")"
-out="$(run_sut "${sbx}")"
-rc=$?
+start_case absent
+run_case
 
 assert_rc "missing status.sh still exits 0" 0 "${rc}"
 assert_lacks "missing status.sh prints no state header" "${out}" "[sync-prep] current state:"
 assert_contains "missing status.sh still opens the sync window" "${out}" "=== USER STEPS (do not skip) ==="
 assert_touched_nothing "missing status.sh" "${sbx}" "${before}"
 
-sbx="$(make_sandbox nonexec)"
+start_case nonexec
 if [[ -x "${sbx}/status.sh" ]]; then
   echo "SKIP: filesystem keeps the execute bit after chmod 644, so the non-executable status.sh case cannot be set up"
 else
-  before="$(snapshot "${sbx}")"
-  out="$(run_sut "${sbx}")"
-  rc=$?
+  run_case
   assert_rc "non-executable status.sh still exits 0" 0 "${rc}"
   assert_lacks "non-executable status.sh is not run" "${out}" "STATUS_STUB_RAN"
   assert_lacks "non-executable status.sh prints no state header" "${out}" "[sync-prep] current state:"
@@ -185,10 +187,8 @@ else
   assert_touched_nothing "non-executable status.sh" "${sbx}" "${before}"
 fi
 
-sbx="$(make_sandbox failing)"
-before="$(snapshot "${sbx}")"
-out="$(run_sut "${sbx}")"
-rc=$?
+start_case failing
+run_case
 
 assert_rc "failing status.sh still exits 0" 0 "${rc}"
 assert_contains "failing status.sh is still attempted" "${out}" "STATUS_STUB_RAN"
@@ -196,28 +196,23 @@ assert_contains "failing status.sh surfaces its error" "${out}" "status probe fa
 assert_contains "failing status.sh still opens the sync window" "${out}" "=== USER STEPS (do not skip) ==="
 assert_touched_nothing "failing status.sh" "${sbx}" "${before}"
 
-sbx="$(make_sandbox present)"
-before="$(snapshot "${sbx}")"
-out="$(run_sut "${sbx}" unexpected --dry-run)"
-rc=$?
+start_case present
+run_case unexpected --dry-run
 
 assert_rc "--dry-run after another argument still exits 0" 0 "${rc}"
 assert_lacks "--dry-run is honored in first position only" "${out}" "[DRY-RUN]"
 assert_contains "a non-first --dry-run takes the live path" "${out}" "=== USER STEPS (do not skip) ==="
 assert_touched_nothing "non-first --dry-run" "${sbx}" "${before}"
 
-sbx="$(make_sandbox present)"
-before="$(snapshot "${sbx}")"
-out="$(run_sut "${sbx}" --dryrun)"
-rc=$?
+start_case present
+run_case --dryrun
 
 assert_rc "an unknown argument exits 0" 0 "${rc}"
 assert_lacks "a misspelled --dryrun does not enable dry-run" "${out}" "[DRY-RUN]"
 assert_contains "a misspelled --dryrun takes the live path" "${out}" "=== USER STEPS (do not skip) ==="
 assert_touched_nothing "unknown argument" "${sbx}" "${before}"
 
-sbx="$(make_sandbox present)"
-before="$(snapshot "${sbx}")"
+start_case present
 out="$(
   unset LOCALAPPDATA APPDATA USERPROFILE
   run_sut "${sbx}"
@@ -229,8 +224,7 @@ assert_contains "unset env vars still yield the full walkthrough" "${out}" "=== 
 assert_lacks "unset env vars raise no unbound-variable error" "${out}" "unbound variable"
 assert_touched_nothing "unset Windows env vars" "${sbx}" "${before}"
 
-sbx="$(make_sandbox present)"
-before="$(snapshot "${sbx}")"
+start_case present
 out="$(
   cd "$(dirname "${sbx}")" || exit 1
   : >"${CALL_LOG}"

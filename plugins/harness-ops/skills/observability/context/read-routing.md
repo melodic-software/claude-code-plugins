@@ -34,15 +34,16 @@ turned on beforehand.
 
 | Question | Best path | Detail |
 |---|---|---|
-| Token/cost totals, per-model split, billing blocks | ccusage MCP or CLI | [data-sources.md](data-sources.md) §1 |
+| Token and cost totals, by model and effort | `scripts/usage-tables.sh` (OTEL store, both tiers); ccusage when it exits 2 or 3 | [output-format.md](output-format.md) "Rendering rules" |
+| 5-hour billing blocks | ccusage MCP or CLI | [data-sources.md](data-sources.md) §1 |
 | Hook p95 latency per event | DuckDB `hook_execution_complete` (`latency` action) | [data-sources.md](data-sources.md) §2 |
 | Per-hook duration | session transcripts (`hooks` action), complete for Stop, sampled otherwise | [data-sources.md](data-sources.md) §2 |
 | What one session did: hook totals, refusals, failures, skills, API errors | DuckDB `cc_logs` filtered to `session_id` (`session` / `session:<id>` scope); its transcript where no OTEL is exported | [data-sources.md](data-sources.md) §2.5 |
 | Why most installed skills never get used, whether starved by the listing budget, unreachable, or simply unobserved | `/harness-ops:audit-skill-visibility` | That skill owns interpretation of skill usage (OTEL `skill_activated`, else transcripts); this skill owns the OTEL pipeline and retention |
 | Tool latency, API errors (historical) | DuckDB `cc_logs` | [otel-queries.md](otel-queries.md) |
 | Refusals by category (`stop_details.category`) | Session transcripts through DuckDB; OTEL `api_refusal` for fallback hops and lanes without transcripts | [otel-queries.md](otel-queries.md) |
-| Token metrics (historical); token and cost attribution per session (`compare`) and work item (`items`, tokens only); CI lane leg cost is the `lane_runs` row below. Never cost totals: those are ccusage's (row above) | DuckDB `cc_metrics` | [otel-queries.md](otel-queries.md) |
-| Cache health, is prompt caching working | DuckDB `cc_metrics`, `cacheRead` vs `cacheCreation` per model, for history | [otel-queries.md](otel-queries.md) |
+| Token and cost attribution per session (`compare`) and work item (`items`, tokens only); CI lane leg cost is the `lane_runs` row below | DuckDB `cc_metrics` | [otel-queries.md](otel-queries.md) |
+| Cache health, is prompt caching working | `scripts/usage-tables.sh`, second table | [output-format.md](output-format.md) |
 | Likely cause of the latest prompt-cache miss in this Claude Code session | `/usage` (the Prompt cache line names a likely cause) and the status line `prompt_cache.last_miss_cause`. Its version floor, cause names and null cases are read live. **Pointer:** [statusline: last miss cause](https://code.claude.com/docs/en/statusline#last-miss-cause) and [prompt caching](https://code.claude.com/docs/en/prompt-caching). **As of:** 2026-11-10. **Recheck:** either page drops `last_miss_cause` | This row. DuckDB ratios do not name a cause |
 | Cache health for an API application's own traffic (not a Claude Code session) | Out of scope here: the platform's cache diagnostics API (beta) reports per-request miss reasons (`messages_changed`, `system_changed`, `tools_changed`, `model_changed`); resolve it from `platform.claude.com/docs/en/build-with-claude/cache-diagnostics` (verified 2026-09-09; recheck on that page changing) | This skill reads local Claude Code telemetry only |
 | Trace span tree | DuckDB `cc_spans` | [otel-queries.md](otel-queries.md) |
@@ -69,7 +70,7 @@ turned on beforehand.
 3. Cold tier for multi-week trends, since hot NDJSON full scans can take tens of seconds.
 4. Aspire: always `--limit`; avoid `--follow` unless streaming is the goal.
 5. Scope by `session_id`, `trace_id`, or time, since one Collector file serves all worktrees.
-6. ccusage for cost. Do not reconstruct billing from OTEL metrics when ccusage is available.
+6. Every dollar figure, from either source, is a list-price estimate, not a bill.
 
 ## Retention
 

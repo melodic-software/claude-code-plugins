@@ -5,14 +5,17 @@
       "kind": "cli",
       "need": "optional",
       "for": [
-        "skill:rhyme"
+        "skill:co-write",
+        "skill:revise",
+        "skill:rhyme",
+        "skill:workflow"
       ],
       "detect": {
         "any": [
           "curl"
         ]
       },
-      "degrade": "Without curl, the Datamuse supplement is unavailable; the internally generated rhyme candidates still work.",
+      "degrade": "Without curl, Datamuse rhyme lookups and syllable counts are unavailable; internally generated rhyme candidates and labeled hand counts still work.",
       "install": {
         "docs": "https://curl.se/download.html",
         "brew": "curl",
@@ -26,14 +29,17 @@
       "kind": "cli",
       "need": "optional",
       "for": [
-        "skill:rhyme"
+        "skill:co-write",
+        "skill:revise",
+        "skill:rhyme",
+        "skill:workflow"
       ],
       "detect": {
         "any": [
           "jq"
         ]
       },
-      "degrade": "Without jq, the Datamuse supplement cannot format its results and is unavailable; the internally generated rhyme candidates still work.",
+      "degrade": "Without jq, Datamuse results cannot be read, so its rhyme lookups and syllable counts are unavailable; internally generated rhyme candidates and labeled hand counts still work.",
       "install": {
         "docs": "https://jqlang.org/download/",
         "brew": "jq",

@@ -10,12 +10,11 @@ freely; the renderer appends it and never overwrites it.
 | `ci-workflows` | The reusable workflows and composite actions every lane here calls. |
 | `standards` | The engineering conventions this repository restates and defers to. |
 | `github-iac` | GitHub organization and repository configuration as code. |
-| `medley` | An application repository that consumes these plugins. |
 | `provisioning` | Machine provisioning. |
 | `dotfiles` | Developer environment setup. |
 | `knowledge-corpus` | Source material the writing and research skills draw on. |
 | `anthropics/claude-code` | The CLI these plugins target. External, read-only. |
-| `actions/checkout` | The GitHub Action every workflow here starts with. External, read-only. |
+| `actions/checkout` | The GitHub Action that checks a repository out in the jobs that need its files. External, read-only. |
 
 The `cites` counts dwarf every other edge type because this repository is mostly
 prose about tooling. A high `cites` count means the two repositories talk about

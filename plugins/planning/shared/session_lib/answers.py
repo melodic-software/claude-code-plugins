@@ -1,5 +1,3 @@
-"""Answering, picking options, passing, and placing person cards."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -27,8 +25,6 @@ from session_lib.text import (
 
 @dataclass(frozen=True)
 class CardPlacement:
-    """Placement metadata attached when committing an answer or pick card."""
-
     pid: str
     device: str | None
     info: dict | None
@@ -63,10 +59,7 @@ def _normalize_multi_none(fields, mine):
 
 
 class AnswersMixin:
-    """Pass, written answer, structured option pick, and card placement."""
-
     def _unpass(self, qid, pid):
-        """Clear pid's pass record on qid once they answer, pick, or vote."""
         by_q = self.state.get("passes", {})
         if by_q.get(qid, {}).pop(pid, None) is not None and not by_q[qid]:
             by_q.pop(qid)
@@ -74,7 +67,6 @@ class AnswersMixin:
                 self.state.pop("passes")
 
     def pass_(self, pid, body):
-        """POST /api/pass: record or withdraw a participant pass on q."""
         on = _bool(body, "on", default=True)
         reason = (
             _text(body, "reason", limit=MAX_NOTE, optional=True, empty_ok=True)
@@ -143,40 +135,30 @@ class AnswersMixin:
         if q["format"]["kind"] != "text":
             self.state["votes"].get(qid, {}).pop(placement.pid, None)
         self._unpass(qid, placement.pid)
+        self._notify_card_mentions(qid, card, mine)
+        return card_ref(card)
+
+    def _notify_card_mentions(self, qid, card, mine):
         if "hidden" not in card:
             self._notify_mentions(
                 card["text"],
-                placement.pid,
+                card["pid"],
                 _answer_where(qid),
                 before=mine["text"] if mine else "",
                 qid=qid,
             )
-        return card_ref(card)
 
     def answer(self, pid, body):
-        """POST /api/answer: write, edit, or clear one's own answer card."""
         text = _text(body, "text", empty_ok=True)
         view = _choice(body, "view", VIEWS)
         info = _device_info(body.get("deviceInfo"))
         cites = _validate_cites(body.get("cites"))
         now = self.now()
-        with self._tx():
-            self._writer(pid)
-            self._throttle(pid, "answer", now)
+        with self._write_as(pid, "answer"):
             text = self._tokenize(pid, text)
             q, late, device = self._validate_answer_target(body, cites)
             qid = q["id"]
-            cards = self._cards(qid)
-            mine = next(
-                (
-                    c
-                    for c in cards
-                    if c["kind"] == "person"
-                    and c["pid"] == pid
-                    and c.get("device") == device
-                ),
-                None,
-            )
+            mine = self._card_of(qid, pid, device)
             if not text and not _body(body).get("attachments"):
                 if mine:
                     self._clear_card(qid, mine)
@@ -199,8 +181,7 @@ class AnswersMixin:
                     pid=pid, device=device, info=info, view=view, late=late
                 )
                 ref = self._save_answer_card(q, mine, card, placement)
-        self._wrote(pid, "answer", now)
-        return {"card": ref}
+            return {"card": ref}
 
     def _validate_other_fields(self, fields, other, comment):
         chose_other = self._is_other({"kind": "person", **fields})
@@ -220,10 +201,7 @@ class AnswersMixin:
             )
         return chose_other
 
-    def _sync_pick_vote(self, q, pid, key, fields):
-        if key != "pick":
-            return
-        chose_other = self._is_other({"kind": "person", **fields})
+    def _sync_pick_vote(self, q, pid, fields, chose_other):
         votes = self.state["votes"].setdefault(q["id"], {})
         if fields and not chose_other:
             votes[pid] = f"o:{fields['pick']}"
@@ -231,16 +209,13 @@ class AnswersMixin:
             votes.pop(pid, None)
 
     def pick(self, pid, body):
-        """POST /api/pick: record a structured format pick and optional comment/other text."""
         body = _body(body)
         comment = _text(body, "comment", empty_ok=True)
         other = _text(body, "other", optional=True)
         view = _choice(body, "view", VIEWS)
         info = _device_info(body.get("deviceInfo"))
         now = self.now()
-        with self._tx():
-            self._writer(pid)
-            self._throttle(pid, "pick", now)
+        with self._write_as(pid, "pick"):
             comment, other = (
                 self._tokenize(pid, comment, "comment"),
                 self._tokenize(pid, other, "other"),
@@ -250,21 +225,12 @@ class AnswersMixin:
             late = self._answerable(q)
             device = self._device_for(q, body)
             qid = q["id"]
-            cards = self._cards(qid)
-            mine = next(
-                (
-                    c
-                    for c in cards
-                    if c["kind"] == "person"
-                    and c["pid"] == pid
-                    and c.get("device") == device
-                ),
-                None,
-            )
+            mine = self._card_of(qid, pid, device)
             _normalize_multi_none(fields, mine)
             chose_other = self._validate_other_fields(fields, other, comment)
             was_other = mine is not None and self._is_other(mine)
-            self._sync_pick_vote(q, pid, key, fields)
+            if key == "pick":
+                self._sync_pick_vote(q, pid, fields, chose_other)
             text = other or comment
             if not fields and not text:
                 if mine:
@@ -292,16 +258,8 @@ class AnswersMixin:
                 if was_other and not chose_other:
                     self._unback(qid, card_ref(card))
                 self._unpass(qid, pid)
-                if text and "hidden" not in card:
-                    self._notify_mentions(
-                        text,
-                        pid,
-                        _answer_where(qid),
-                        before=mine["text"] if mine else "",
-                        qid=qid,
-                    )
-        self._wrote(pid, "pick", now)
-        return {key: fields.get(key)}
+                self._notify_card_mentions(qid, card, mine)
+            return {key: fields.get(key)}
 
     def _parse_list_pick(self, q, body, kind, known):
         key = "options" if kind == "multi" else "order"
@@ -323,7 +281,6 @@ class AnswersMixin:
         return "order", {"order": list(ids)}
 
     def _parse_pick(self, q, body):
-        """Parse format-specific pick input into (return_key, card_fields)."""
         kind = q["format"]["kind"]
         known = set(self._options(q)) | ({OTHER} if self._has_other(q) else set())
         if kind == "scale":
@@ -345,7 +302,6 @@ class AnswersMixin:
         return "pick", ({"pick": option} if option else {})
 
     def _place_card(self, qid, card, mine, placement: CardPlacement):
-        """Attach device/view/late/moderation metadata and insert or replace card on qid."""
         if placement.info or (mine and mine.get("deviceInfo")):
             card["deviceInfo"] = placement.info or mine["deviceInfo"]
         card["view"] = placement.view

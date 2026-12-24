@@ -1,156 +1,4 @@
 #!/usr/bin/env python3
-"""Diff risk scorer for the unattended merge path.
-
-`score(RiskInput) -> RiskResult` is a pure function: no I/O, no GitHub calls.
-The caller reads the PR, the base-SHA config and the review-lane evidence, and
-hands them in; this module only judges them. No work class is read. A LOW
-score merges unattended, and so does a MED one whose every reason is a size,
-reported review-finding or cost-finding reason (`holds`); every other reason
-holds. So every doubtful input rates a holding reason: missing or
-unrecognized data is a miss, never a pass, and it never raises: input it
-cannot read at all rates HIGH as `high-path:**`. Inputs are plain built-in
-types (str, int, bool, None, list, tuple) built from parsed JSON; subclasses
-that override their own behavior are out of scope. A count outside
-0..10**9 is malformed. Each reason code appears once.
-
-The lane table is fixed here. The HIGH path floor is `FLOOR_CLASSES`, the paths
-every consumer shares, plus the repository's `merge.diff-check.floor-paths`
-rows (`floor_for`, `RiskInput.floor_rows`), which can add to it and never drop
-or loosen a built-in row. The floor is narrow (owner decision Q-FLOOR (B)): the
-code main runs to mint and scope lane tokens and judge triggers, code owners
-and submodules, and it holds whatever the floor switch says. Its
-`enforcement` entries (`Floor.review`) rate HIGH as `review-path:<glob>`
-instead, which a clean security review bound to the head clears
-(`security_review_clean`, owner decision Q26 option B), and so do the
-`gate` entries in `RiskInput.author_reviewed` (owner direction 2026-10-27).
-No other path rates HIGH for being trusted alone, and the two review lanes,
-which are the gate, judge it, except the cost and trusted-actor holds below.
-The configured
-`merge.diff-check.denied-paths` are joined to the floor. Every glob matches
-case-insensitively, because a lane host on a case-insensitive filesystem
-treats `Codeowners` as `CODEOWNERS`.
-With the floor switch on (`high_floor`), a
-plugins/<plugin>/.claude-plugin/plugin.json or the top-level
-.claude-plugin/marketplace.json is compared base against head instead, and a
-change that installs or runs something new rates HIGH as
-`manifest-review-required`: in plugin.json a differing `_EXECUTABLE_KEYS` value
-or `experimental.monitors`, in marketplace.json a plugin entry added, removed
-or renamed, a changed entry `source`, or a changed marketplace `name`. A
-manifest removed, renamed or copied, or whose side cannot be read or parsed,
-or repeats a key, holds; an added plugin.json is compared with `{}`. With
-the switch off, that reason goes to `RiskResult.skipped` instead of holding.
-
-A change that adds or widens an entry in the trusted-actor list
-(`TRUSTED_ACTORS_PATH`) rates HIGH as `trust-gate:trusted-actors` in every
-lane, whatever the floor switch and `floor_exempt` say, and waits for the
-owner. Base and head text are compared: only removing entries passes; an
-added or changed entry, any other key changed, a side that cannot be read or
-parsed or repeats a key, and an added, removed, renamed or copied file hold.
-
-A review finding holds only as a CRITICAL security finding
-(`security-finding`): the security lane's `blocking_findings`. Every other open
-finding, a code-review finding or an IMPORTANT or SUGGESTION security one, is
-reported as a MED `findings:<lane>` reason that does not hold (owner decisions
-Q25, Q33 and Q693). A real new charge holds through `cost-review-required`
-and a trusted-actor widening through `trust-gate:trusted-actors`.
-
-Cost is not a stop; only a real new charge is (docs/contracts/loop-lane/
-README.md, "When work stops for the owner"). A change that could start one
-(billed infrastructure or billed runner minutes) rates HIGH as
-`cost-review-required` in every lane, floor or not and whatever `floor_exempt`
-says: any `COST_PATHS` file (Pulumi, Terraform, Bicep, ARM templates) or file
-under a `RiskInput.pulumi_dirs` directory, and every file when `pulumi_dirs` is
-None (the base tree was not listed); a file renamed or copied into a workflow
-or `pr-pipeline.yaml` path from outside one; a workflow or pipeline file with
-no patch; and a `.github/workflows/` file whose patch, unless
-`RiskInput.public` is True, adds a `runs-on:`, `windows`, `macos` or `cron`
-line (a schedule runs billed minutes), a raised timeout (below) or an artifact
-`retention-days` above every one it removes, or above
-`DEFAULT_ARTIFACT_RETENTION_DAYS` when it removes none (storage past the free
-quota); or that gains a runner value (head text against base text, and added
-inline `runs-on:` lines) that is not `_FREE_RUNNER` on a public repository,
-or any on another, counting the matrix values and input defaults and options
-a `runs-on` expression names, and the `with:` values a call to a reusable
-workflow adds for an input that names a runner or that the called workflow's
-`runs-on` reads, by its head text or, for a local workflow the change leaves,
-its base text (`RiskInput.called_texts`), and every value a call to a local
-workflow with neither passes. Only `RiskInput.cost_decision`, an owner
-decision the caller verified (`babysit_merge_policy.cost_decision`, which
-requires a verbatim owner quote, and an owner-decisions row link when
-`owner_decisions_record` is configured), clears
-it.
-
-Off a public repository, a raised timeout is a `timeout-minutes` or
-`leg-timeout-minutes`: on a workflow whose head text (`contents`) names a model leg or could not be
-read, one the patch adds above every one it removes once equal values cancel
-or an added expression; and on one that names a model leg or a local `uses:
-./` workflow or action, head text against base text at each key path (list
-indices dropped), one raised, set to an expression, added above the highest
-number already at its path (a `timeout-minutes` path with none above
-`DEFAULT_TIMEOUT_MINUTES`; a `leg-timeout-minutes` set where none was is a
-cap, not a raise), or removed from a job or step the head keeps.
-
-A workflow patch that gains a `_SECRET_REF` (or a bare `secrets` inside a
-`${{ }}` expression or an `if:` value, outside a string) rates HIGH as `secret-exposure-review`, and one that
-gains a `_MODEL_ACTIONS` step or a `_MODEL_PACKAGE` run, in a workflow or a
-composite action's `action.yml`, rates HIGH as `agent-surface-review`, each
-counted against the lines it removes, an expression split across lines read
-whole, so a move or repin is not new (a patch's secrets references are read
-hunk by hunk, context lines included, so an expression left open at a hunk's
-end is not read on into a later hunk); so does a composite action file with
-no patch, unless it is deleted, re-moded, or renamed from another composite
-action, with no line added. The secrets
-reference is also read from the head text against the base text, so a
-workflow with no patch is not skipped. A workflow whose token gains a write
-scope rates HIGH as `permission-widening-review`: its base and head text are
-parsed and each job's write scopes compared (a job under a new id pairs with
-one base job gone from the head whose body, its display `name` and
-`permissions` aside, is the same, so a rename gains only a scope the old id
-lacked; a job left with no
-`permissions:` of its own or at the top level runs on the repository default
-and counts as a gain; an added file compares against none; unread text, a
-repeated key or an alias holds), with net-added `write` lines as a raw-text
-backstop. Where PyYAML is not installed the text alone decides: a `write`
-grant the head adds, a `permissions:` key it drops, or an added file with
-jobs and no `permissions:` key. One that gains a `PRIVILEGED_TRIGGERS` trigger (`pull_request_target`, `workflow_run`, or one
-on text an outsider writes: issues, comments, reviews, discussions, `repository_dispatch`)
-rates HIGH as `privileged-trigger-review`, read the same two ways. They widen
-what a credential, an agent or a write token can reach, so all four are a
-person's (`PERSON_CODES`) and no cost decision clears them.
-
-Cost means only what can bill. Model usage under a subscription or prepaid
-credit does not, so a model or turn flag reports nothing; nor do hosted
-minutes or artifact storage on a public repository, so a schedule, a raised
-timeout or a raised `retention-days` there reports nothing. A
-`pr-pipeline.yaml` change with any added or removed line off
-`_SAFE_PIPELINE_LINE`, unless it only edits trailing comments, is the MED
-`cost-finding`, reported and never held.
-
-A file the files API sends no patch for rates MED as `no-patch:<path>`, which
-does not hold, when it is an image, font or PDF (`MEDIA_SUFFIXES`), when its
-blob ids show no unread content, or when `ChangedFile.diff_read` is True: the
-caller counted its changed lines as text in `git diff <base>...<head>`, the
-diff both review lanes read with `--text`, so a review read the change. Any
-other rates HIGH as `unreviewed-patch:<path>`, for a person. A path listed
-twice holds when either entry does.
-
-Paths are normalized before matching (`\\` to `/`, empty and `.` segments
-dropped). A path is safe only when every `/`-separated segment is non-empty,
-uses only `[A-Za-z0-9._-]` and does not end in `.` (Windows strips it); every
-tracked path in this repository passes. Any other path rates HIGH as
-`high-path:**`, because it could alias any path: `..`, `:` (an NTFS stream),
-`~1` (an 8.3 short name), whitespace, control or non-ASCII characters. So does
-a rename or copy with no previous path, a modification, change, rename or copy with no
-previous mode, and a file whose git mode is missing,
-unknown, a symlink or submodule, or changes type. A configured glob outside the
-same set (plus `*` and whole `**` segments), read exactly as written, makes the
-configured HIGH set unreadable, and then only the floor is matched.
-Malformed values have no code of their own in the contract, so each maps to the
-nearest existing code: per-file data and the listing to `files-incomplete`, an
-unreadable line limit to `lines-over`, and an unreadable configured HIGH set or
-file mode to `high-path:**`.
-"""
-
 from __future__ import annotations
 
 import enum
@@ -158,18 +6,18 @@ import json
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from dataclasses import field as _field
 from functools import lru_cache
-from typing import Any
+from typing import Any, TypeGuard
 
 import babysit_merge_settings as merge_settings
+import babysit_workflow_yaml as workflow_yaml
+from babysit_merge_policy_types import CONFIG_PATH
 
 
 class Risk(enum.IntEnum):
-    """Ordered, so the score is the max() of the reasons' severities."""
-
     LOW = 0
     MED = 1
     HIGH = 2
@@ -379,6 +227,8 @@ FLOOR_CLASSES: tuple[tuple[str, str], ...] = (
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_admission.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_whole_review.py", "enforcement"),
+    ("plugins/source-control/skills/babysit-prs/scripts/babysit_workflow_yaml.py", "trust"),
+    ("plugins/source-control/skills/babysit-prs/scripts/babysit_workflow_yaml_flow.py", "trust"),
     ("**/.claude/**", "gate"),
     ("docs/conventions/source-control.yaml", "gate"),
     ("**/.claude-lane/**", "gate"),
@@ -390,8 +240,8 @@ FLOOR_CLASSES: tuple[tuple[str, str], ...] = (
 )  # fmt: skip
 PERSON_CLASSES = frozenset({"trust", "gate"})
 
-_NOT_JOB_TOKEN = r"(?!\s*\.\s*github_token\b)(?!\s*\[\s*['\"]github_token['\"]\s*\])"  # noqa: S105 -- regex pattern, not a secret
-_EXPRESSION_SECRET = r"\$\{\{(?:[^}]|\}(?!\}))*?(?<![\w.'\"-])secrets(?![\w-])"  # noqa: S105 -- regex pattern, not a secret
+_NOT_JOB_TOKEN = r"(?!\s*\.\s*github_token\b)(?!\s*\[\s*['\"]github_token['\"]\s*\])"  # noqa: S105  # false-positive: a regular expression
+_EXPRESSION_SECRET = r"\$\{\{(?:[^}]|\}(?!\}))*?(?<![\w.'\"-])secrets(?![\w-])"  # noqa: S105  # false-positive: a regular expression
 _NON_JOB_SECRET = re.compile(
     r"\bsecrets\s*(?:\.\s*(?!github_token\b)(?:[A-Za-z0-9_]+|\*)"
     r"|\[(?!\s*['\"]github_token['\"]\s*\])[^\]]*\])"
@@ -411,14 +261,9 @@ _NAMED_GATE_WORKFLOW = re.compile(r"pr-review-[a-z0-9-]+|pr-require-checks")
 
 
 def gated_workflow(stem: str, text: str) -> bool:
-    """Whether a top-level workflow is a `gate` floor path (owner decision Q11
-    (A)): a review workflow (`pr-review-*`), ci-status (`pr-require-checks`),
-    or one whose comment-stripped text reaches a credential beyond its job's
-    GITHUB_TOKEN (a secret other than GITHUB_TOKEN, a lane token, an OIDC
-    token) or grants `actions: write`, which dispatches those."""
     if _NAMED_GATE_WORKFLOW.fullmatch(stem):
         return True
-    code = "\n".join(_code_lines(text.split("\n")))
+    code = "\n".join(workflow_yaml.text_code_lines(text))
     return bool(
         _NON_JOB_SECRET.search(code)
         or _MINTED_CREDENTIAL.search(code)
@@ -428,30 +273,14 @@ def gated_workflow(stem: str, text: str) -> bool:
 
 AUTHOR_REVIEW_CLASSES = frozenset({"gate"})
 FLOOR_ROW_CLASSES = frozenset({"trust", "gate", "enforcement"})
-_NO_AUTHOR_LIFT = frozenset(
-    {
-        "**/.claude/**",
-        "**/.claude-lane/**",
-        "docs/conventions/source-control.yaml",
-        "**/.mcp.json",
-        "**/CLAUDE.md",
-        "**/CLAUDE.local.md",
-        "**/AGENTS.md",
-        "REVIEW.md",
-    }
-)
+_NO_AUTHOR_LIFT = frozenset(g for g, c in FLOOR_CLASSES if c in AUTHOR_REVIEW_CLASSES)
 
 
 class FloorRowError(ValueError):
-    """A `merge.diff-check.floor-paths` entry the floor cannot use."""
+    pass
 
 
 def floor_rows(records: Mapping[str, str]) -> FloorRows:
-    """The rows in the flattened `floor-paths` records, keyed `<index>.<field>`.
-    Each row is a mapping of `glob`, `class` and, on a `gate` row, `author-lift`.
-    Raises `FloorRowError` on anything else, the plain-string form the key once
-    took included: `author-lift` defaults to true, so a misspelled field read
-    as absent would grant the lift."""
     rows: dict[int, dict[str, str]] = {}
     for key, value in records.items():
         index, dot, field = key.partition(".")
@@ -482,8 +311,6 @@ def floor_rows(records: Mapping[str, str]) -> FloorRows:
 
 @dataclass(frozen=True)
 class Floor:
-    """The effective floor: each glob with its class, and who clears what."""
-
     classes: tuple[tuple[str, str], ...]
     high: tuple[str, ...]
     review: tuple[str, ...]
@@ -497,9 +324,6 @@ def _unique(items: Iterable[Any]) -> tuple[Any, ...]:
 
 @lru_cache(maxsize=32)
 def floor_for(rows: FloorRows = ()) -> Floor:
-    """`FLOOR_CLASSES` joined to the repository's rows. The strictest row of a
-    glob wins, so a row can add to the floor and never loosen it: a glob any
-    row calls `trust` or refuses the lift never takes it."""
     joined = (*((g, c, True) for g, c in FLOOR_CLASSES), *rows)
     classes = _unique((g, c) for g, c, _ in joined)
     no_lift = {
@@ -565,7 +389,7 @@ _MODE_TYPES = {
 MAX_COUNT = 10**9
 
 
-def _is_count(value: Any) -> bool:
+def _is_count(value: Any) -> TypeGuard[int]:
     return (
         isinstance(value, int)
         and not isinstance(value, bool)
@@ -574,8 +398,6 @@ def _is_count(value: Any) -> bool:
 
 
 def _show(value: Any) -> str:
-    """repr() for a detail string; a value repr() rejects (an int past Python's
-    digit limit, say) is named by type, never formatted."""
     if (
         isinstance(value, int)
         and not isinstance(value, bool)
@@ -593,7 +415,6 @@ def _sequence(value: Any) -> tuple[Any, ...] | None:
 
 
 def normalize_path(path: Any) -> tuple[str, bool]:
-    """Return (normalized path, safe). Unsafe means it could hide a floor path."""
     if not isinstance(path, str):
         return "", False
     safe = all(
@@ -631,12 +452,8 @@ def _segment_match(pattern: str, name: str) -> bool:
     return all(char == "*" for char in pattern[p:])
 
 
-def glob_match(pattern: str, path: str) -> bool:
-    """Match a path glob: `**` spans any number of segments, `*` stays within
-    one. A pattern also covers everything under it, so `plugins/foo` and
-    `plugins/foo/` both match `plugins/foo/x.md`, and `X/**` matches `X` itself.
-    Matching is case-folded, by an iterative table over (glob segment, path
-    segment), so its cost is O(glob segments x path segments) for any glob."""
+@lru_cache(maxsize=1024)
+def _glob_segments(pattern: str) -> tuple[str, ...]:
     folded = pattern.casefold()
     if folded.endswith("/"):
         folded += "**"
@@ -646,9 +463,13 @@ def glob_match(pattern: str, path: str) -> bool:
             segment = re.sub(r"\*+", "*", segment)
         if not (segment == "**" and globs and globs[-1] == "**"):
             globs.append(segment)
+    return tuple(globs)
+
+
+def glob_match(pattern: str, path: str) -> bool:
     names = path.casefold().split("/")
     below = [True] * (len(names) + 1)
-    for glob in reversed(globs):
+    for glob in reversed(_glob_segments(pattern)):
         row = [False] * (len(names) + 1)
         if glob == "**":
             row[len(names)] = below[len(names)]
@@ -663,8 +484,7 @@ def glob_match(pattern: str, path: str) -> bool:
 
 @dataclass(frozen=True)
 class _File:
-    """A changed file after validation: normalized paths plus its problems."""
-
+    raw: Any
     path: str
     paths: tuple[str, ...]
     unsafe: tuple[str, ...]
@@ -706,6 +526,7 @@ def _check_file(changed: Any) -> _File:
     if not isinstance(raw_path, str):
         problems.append(f"path {_show(raw_path)}")
     return _File(
+        raw=changed,
         path=paths[0],
         paths=tuple(paths),
         unsafe=tuple(unsafe),
@@ -753,8 +574,6 @@ _MANIFEST_CODE = "manifest-review-required"
 
 
 def is_manifest_path(path: str) -> bool:
-    """plugins/<plugin>/.claude-plugin/plugin.json or the top-level
-    .claude-plugin/marketplace.json, matched case-sensitively."""
     parts = path.split("/")
     return parts == [".claude-plugin", "marketplace.json"] or (
         len(parts) == 4
@@ -788,6 +607,14 @@ def _read_pair(raw: Any) -> tuple[Any, Any] | None:
     if getattr(raw, "contents_error", None) is not None:
         return None
     return _pair(getattr(raw, "contents", None))
+
+
+def _side_texts(raw: Any) -> tuple[str | None, str | None]:
+    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
+    return (
+        base if isinstance(base, str) else None,
+        head if isinstance(head, str) else None,
+    )
 
 
 def _canonical(data: Any, key: str) -> str | None:
@@ -831,10 +658,10 @@ def _marketplace_changes(base: dict[str, Any], head: dict[str, Any]) -> list[str
     return found
 
 
-def _manifest_changes(f: _File, raw: Any) -> list[str]:
+def _manifest_changes(f: _File) -> list[str]:
     if f.status not in ("modified", "added") or f.paths != (f.path,):
         return [f"{f.status} manifest"]
-    contents = _read_pair(raw)
+    contents = _read_pair(f.raw)
     if contents is None:
         return ["contents unreadable"]
     before = "{}" if f.status == "added" else contents[0]
@@ -846,9 +673,7 @@ def _manifest_changes(f: _File, raw: Any) -> list[str]:
     return _plugin_changes(base, head)
 
 
-def _high_path_reasons(
-    inp: RiskInput, files: list[_File], raw_files: list[Any]
-) -> list[Reason]:
+def _high_path_reasons(inp: RiskInput, files: list[_File]) -> list[Reason]:
     unsafe = [raw for f in files for raw in f.unsafe]
     configured = _readable_globs(inp.high_paths, unsafe)
     reasons = []
@@ -879,10 +704,10 @@ def _high_path_reasons(
                 )
     review = [
         f"{f.path}: {', '.join(changes)}"
-        for f, raw in zip(files, raw_files, strict=False)
+        for f in files
         if is_manifest_path(f.path)
         and f.path not in inp.floor_exempt
-        and (changes := _manifest_changes(f, raw))
+        and (changes := _manifest_changes(f))
     ]
     if review:
         reasons.append(Reason(_MANIFEST_CODE, Risk.HIGH, "; ".join(review)))
@@ -908,10 +733,10 @@ def is_trusted_actors_path(path: str) -> bool:
     return glob_match(TRUSTED_ACTORS_PATH, path)
 
 
-def _actors_widened(f: _File, raw: Any) -> str | None:
+def _actors_widened(f: _File) -> str | None:
     if f.status != "modified" or len(f.paths) != 1:
         return f"{f.status} trusted-actor list"
-    contents = _read_pair(raw)
+    contents = _read_pair(f.raw)
     if contents is None:
         return "contents unreadable"
     base, head = _manifest(contents[0]), _manifest(contents[1])
@@ -924,17 +749,18 @@ def _actors_widened(f: _File, raw: Any) -> str | None:
         k: v for k, v in head.items() if k != "actors"
     }:
         return "a key other than actors changed"
-    gained = Counter(json.dumps(e, sort_keys=True) for e in new)
-    gained.subtract(json.dumps(e, sort_keys=True) for e in old)
-    added = sorted(e for e, n in gained.items() if n > 0)
+    added = sorted(
+        Counter(json.dumps(e, sort_keys=True) for e in new)
+        - Counter(json.dumps(e, sort_keys=True) for e in old)
+    )
     return f"entries added or changed: {', '.join(added)}" if added else None
 
 
-def _trust_gate_reasons(files: list[_File], raw_files: list[Any]) -> list[Reason]:
+def _trust_gate_reasons(files: list[_File]) -> list[Reason]:
     found = []
-    for f, raw in zip(files, raw_files, strict=False):
+    for f in files:
         if any(is_trusted_actors_path(p) for p in f.paths if p):
-            why = _actors_widened(f, raw)
+            why = _actors_widened(f)
             if why:
                 found.append(f"{f.path}: {why}")
     if not found:
@@ -945,7 +771,7 @@ def _trust_gate_reasons(files: list[_File], raw_files: list[Any]) -> list[Reason
 
 COST_CODE = "cost-review-required"
 COST_FINDING_CODE = "cost-finding"
-SECRET_EXPOSURE_CODE = "secret-exposure-review"  # noqa: S105 -- risk code label, not a secret
+SECRET_EXPOSURE_CODE = "secret-exposure-review"  # noqa: S105  # false-positive: a reason code
 AGENT_SURFACE_CODE = "agent-surface-review"
 COST_PATHS: tuple[str, ...] = (
     "**/Pulumi.yaml",
@@ -1006,9 +832,7 @@ def _labels(value: str) -> list[str]:
 
 
 def _flow_runners(text: str) -> list[str]:
-    """Each runs-on value inside a flow mapping whose key does not start its
-    line."""
-    code = "\n".join(_code_lines(text.split("\n")))
+    code = "\n".join(workflow_yaml.text_code_lines(text))
     return [
         _scalar(value) or "runs-on value not read"
         for value in _FLOW_RUNS_ON.findall(code)
@@ -1016,40 +840,36 @@ def _flow_runners(text: str) -> list[str]:
 
 
 def _block_runners(block: list[tuple[str, bool]]) -> list[tuple[bool, str]]:
-    """Each runner value in an indented `runs-on` block. A `group:` or `labels:`
-    value runs on over a wrapped flow list or over the plain lines after its
-    key."""
     values: list[tuple[bool, str]] = []
     items = [item for item, _ in block]
     i = 0
     while i < len(block):
         item, usual = block[i]
         i += 1
-        entry = _ENTRY.match(item)
+        entry = workflow_yaml.ENTRY_RE.match(item)
         if item.startswith("- "):
             values.append((usual, _scalar(item[2:])))
         elif entry and entry[2] in ("group", "labels"):
-            value, i = _join_flow(entry[3] or "", items, i)
+            value, i = workflow_yaml.join_flow(entry[3] or "", items, i)
             while (
                 not value.startswith("[")
                 and i < len(items)
-                and not (items[i].startswith("- ") or _ENTRY.match(items[i]))
+                and not (
+                    items[i].startswith("- ") or workflow_yaml.ENTRY_RE.match(items[i])
+                )
             ):
                 value += " " + items[i]
                 i += 1
             value = ("group:" if entry[2] == "group" else "") + _scalar(value)
             values.append((usual and item.startswith(f"{entry[2]}:"), value))
-    if items and not any(i.startswith("- ") or _ENTRY.match(i) for i in items):
+    if items and not any(
+        i.startswith("- ") or workflow_yaml.ENTRY_RE.match(i) for i in items
+    ):
         values.append((False, _scalar(" ".join(items))))
     return values
 
 
 def _runners(text: str) -> dict[str, list[str]]:
-    """Each runs-on value in workflow text, by how it is written: `plain` for a
-    line-start key with an inline label or list, a folded value, or an indented
-    block of list items or `group:`/`labels:` entries; `layout` for any other
-    block; `quoted` for a quoted line-start key; `flow` for a key inside a flow
-    mapping."""
     found: dict[str, list[str]] = {
         "plain": [],
         "layout": [],
@@ -1065,9 +885,9 @@ def _runners(text: str) -> dict[str, list[str]]:
         plain, layout = ("quoted", "quoted") if quoted else ("plain", "layout")
         usual = not m[2].startswith("#")
         inline = _scalar(m[2]) if usual else ""
-        folded = _BLOCK_SCALAR.fullmatch(inline)
+        folded = workflow_yaml.BLOCK_SCALAR_RE.fullmatch(inline)
         if inline and not folded:
-            value, _ = _join_flow(m[2].split(" #", 1)[0], lines, i + 1)
+            value, _ = workflow_yaml.join_flow(m[2].split(" #", 1)[0], lines, i + 1)
             found[plain].append(_scalar(value))
             continue
         indent = len(m[1])
@@ -1094,222 +914,6 @@ def _runners(text: str) -> dict[str, list[str]]:
     return found
 
 
-_ENTRY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:(?:\s+(.*))?$""")
-_FLOW_KEY = re.compile(r"""(['"]?)([^\s'":#{}\[\],]+)\1\s*:\s*""")
-_BLOCK_SCALAR = re.compile(r"[|>][0-9+-]*")
-_FLOW_START = re.compile(r"""(?:-\s+)*(?:(['"]?)[^\s'":#{}\[\],]+\1\s*:\s+)?[\[{]""")
-
-
-def _join_flow(content: str, lines: list[str], i: int) -> tuple[str, int]:
-    if not _FLOW_START.match(content.lstrip()):
-        return content, i
-    depth = sum(map(content.count, "[{")) - sum(map(content.count, "]}"))
-    while depth > 0 and i < len(lines):
-        more = lines[i].split(" #", 1)[0].strip()
-        depth += sum(map(more.count, "[{")) - sum(map(more.count, "]}"))
-        content += " " + more
-        i += 1
-    return content, i
-
-
-def _yaml_entries(
-    text: str, scalars: bool = False
-) -> list[tuple[tuple[str, ...], str]]:
-    """Each key's path and value. With `scalars`, a block scalar's value is
-    its text, folded to one line, and not its `|` or `>` marker."""
-    entries: list[tuple[tuple[str, ...], str]] = []
-    stack: list[tuple[int, str]] = []
-    items: Counter[tuple[str, ...]] = Counter()
-    scalar_at = -1
-    lines = text.split("\n")
-    i = 0
-    while i < len(lines):
-        content = lines[i].split(" #", 1)[0].rstrip()
-        i += 1
-        stripped = content.lstrip()
-        indent = len(content) - len(stripped)
-        if not stripped or stripped.startswith("#"):
-            continue
-        if scalar_at >= 0 and indent > scalar_at:
-            continue
-        scalar_at = -1
-        content, i = _join_flow(content, lines, i)
-        stripped = content.lstrip()
-        dash = stripped == "-" or stripped.startswith("- ")
-        while stack and (
-            stack[-1][0] > indent
-            or (stack[-1][0] == indent and (not dash or stack[-1][1].startswith("[")))
-        ):
-            stack.pop()
-        while stripped == "-" or stripped.startswith("- "):
-            parent = tuple(s for _, s in stack)
-            stack.append((indent, f"[{items[parent]}]"))
-            items[parent] += 1
-            rest = stripped[1:].lstrip()
-            indent += len(stripped) - len(rest)
-            stripped = rest
-        if not stripped:
-            continue
-        path = tuple(s for _, s in stack)
-        m = _ENTRY.match(stripped)
-        if not m and stripped.startswith("{"):
-            entries += _flow_pairs(path, stripped)
-            continue
-        if not m:
-            entries.append((path, _scalar(stripped)))
-            continue
-        key, value = m[2], _scalar(m[3] or "")
-        entries.append(((*path, key), value))
-        if not value or _BLOCK_SCALAR.fullmatch(value):
-            stack.append((indent, key))
-            if value:
-                scalar_at = indent
-                entries[-1] = (
-                    (*path, key),
-                    _block_text(lines, i, indent) if scalars else value,
-                )
-        elif value.startswith("{"):
-            entries += _flow_pairs((*path, key), value)
-    return entries
-
-
-def _block_text(lines: list[str], start: int, indent: int) -> str:
-    """A block scalar's text from line `start` on, folded to one line: each
-    line indented more than `indent`, up to the first that is not."""
-    text: list[str] = []
-    for line in lines[start:]:
-        stripped = line.strip()
-        if stripped and len(line) - len(line.lstrip()) <= indent:
-            break
-        if stripped:
-            text.append(stripped)
-    return " ".join(text)
-
-
-def _flow_value(value: str) -> str:
-    value = value.strip()
-    if len(value) > 1 and value[0] == value[-1] == '"':
-        try:
-            return str(json.loads(value))
-        except ValueError:
-            return _scalar(value)
-    if len(value) > 1 and value[0] == value[-1] == "'":
-        return value[1:-1].replace("''", "'")
-    return _scalar(value)
-
-
-def _scan_quoted(text: str, i: int) -> int:
-    quote = text[i]
-    n = len(text)
-    i += 1
-    while i < n:
-        if quote == "'" and text[i] == "'":
-            if i + 1 < n and text[i + 1] == "'":
-                i += 2
-                continue
-            return i + 1
-        if quote == '"' and text[i] == "\\":
-            i += 2
-            continue
-        if quote == '"' and text[i] == '"':
-            return i + 1
-        i += 1
-    return n
-
-
-def _scan_expr(text: str, i: int) -> tuple[int, bool]:
-    close = text.find("}}", i + 3)
-    if close == -1:
-        return i + 3, True
-    if "\n" in text[i:close]:
-        return i + 3, False
-    return close + 2, False
-
-
-def _step_bracket(
-    text: str, i: int, brackets: int, braces: int
-) -> tuple[int, int, int] | None:
-    c = text[i]
-    if c in "'\"" and text[i - 1] in "[, \t\r\n":
-        return _scan_quoted(text, i), brackets, braces
-    if c == "[":
-        return i + 1, brackets + 1, braces
-    if c == "]":
-        return i + 1, brackets - 1, braces
-    if c == "{":
-        return i + 1, brackets, braces + 1
-    if c == "}":
-        if braces == 0:
-            return None
-        return i + 1, brackets, braces - 1
-    return i + 1, brackets, braces
-
-
-def _scan_flow_value(text: str, i: int, no_expr_close: bool) -> tuple[int, bool]:
-    n = len(text)
-    if i < n and text[i] in "'\"":
-        return _scan_quoted(text, i), no_expr_close
-    brackets = 0
-    braces = 0
-    while i < n:
-        if not no_expr_close and text.startswith("${{", i):
-            i, no_expr_close = _scan_expr(text, i)
-            continue
-        if brackets > 0:
-            stepped = _step_bracket(text, i, brackets, braces)
-            if stepped is None:
-                break
-            i, brackets, braces = stepped
-            continue
-        c = text[i]
-        if c == "[":
-            brackets = 1
-        elif c in ",{}":
-            break
-        i += 1
-    return i, no_expr_close
-
-
-def _flow_pairs(path: tuple[str, ...], text: str) -> list[tuple[tuple[str, ...], str]]:
-    out: list[tuple[tuple[str, ...], str]] = []
-    stack: list[tuple[str, ...]] = []
-    n = len(text)
-    i = 0
-    no_expr_close = False
-    while i < n:
-        ch = text[i]
-        if ch in " \t\r\n,":
-            i += 1
-            continue
-        if ch == "{":
-            stack.append(stack[-1] if stack else path)
-            i += 1
-            continue
-        if ch == "}":
-            if stack:
-                stack.pop()
-            i += 1
-            continue
-        m = _FLOW_KEY.match(text, i)
-        if not m:
-            while i < n and text[i] not in ",{}":
-                i += 1
-            continue
-        key = m[2]
-        i = m.end()
-        base = stack[-1] if stack else path
-        if i < n and text[i] == "{":
-            child = (*base, key)
-            out.append((child, ""))
-            stack.append(child)
-            i += 1
-            continue
-        start = i
-        i, no_expr_close = _scan_flow_value(text, i, no_expr_close)
-        out.append(((*base, key), _flow_value(text[start:i])))
-    return out
-
-
 _RUNNER_REF = re.compile(
     r"""\$\{\{\s*(?:fromJSON\(\s*)?(matrix|inputs)(?:\.([\w-]+)|\[\s*(''|'|\\"|")([\w-]+)\3\s*\])\s*\)?\s*\}\}""",
     re.IGNORECASE,
@@ -1317,10 +921,6 @@ _RUNNER_REF = re.compile(
 
 
 def _referenced_runners(text: str, runners: list[str]) -> list[str]:
-    """The labels a `runs-on` value of `${{ matrix.<key> }}` or
-    `${{ inputs.<name> }}` in `runners` can take from the text itself: each
-    scalar value of that matrix key (include entries too), and that input's
-    default and options."""
     refs = {
         (m[1].casefold(), (m[2] or m[4]).casefold())
         for value in runners
@@ -1329,7 +929,7 @@ def _referenced_runners(text: str, runners: list[str]) -> list[str]:
     if not refs:
         return []
     values: list[str] = []
-    for path, value in _yaml_entries(text, scalars=True):
+    for path, value in workflow_yaml.yaml_entries(text, scalars=True):
         names = [p.casefold() for p in path]
         if not value or not names or value.startswith("{"):
             continue
@@ -1359,13 +959,10 @@ def _free(value: str) -> bool:
 
 
 def _new_runners(raw: Any, added: list[str], public: bool) -> list[str]:
-    """Runners the head has more of than the base, and those on added lines.
-    Values written in different ways are compared apart, so text in a script
-    never cancels a job's runner that is written another way."""
-    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
+    base, head = _side_texts(raw)
     found: list[str] = []
-    if isinstance(head, str):
-        before = base if isinstance(base, str) else ""
+    if head is not None:
+        before = base or ""
         was = _runners(before)
         for way, now in _runners(head).items():
             found += Counter(now + _referenced_runners(head, now)) - Counter(
@@ -1376,7 +973,7 @@ def _new_runners(raw: Any, added: list[str], public: bool) -> list[str]:
         for value in [_scalar(m[2])] if m else _flow_runners(line):
             if value:
                 found.append(value)
-            elif not isinstance(head, str):
+            elif head is None:
                 found.append("runs-on block in unread text")
     return sorted({v for v in found if not (public and _free(v))})
 
@@ -1389,11 +986,9 @@ _RUNNER_INPUT_LINE = re.compile(r"""\s*['"]?([\w-]+)['"]?\s*:\s*(\S.*)""")
 
 
 def _call_inputs(text: str) -> list[tuple[str, str, str]]:
-    """Each `with:` value of a job that calls a reusable workflow, as its
-    `uses:` target, input name and value."""
     entries = [
         (tuple(p.casefold() for p in path), path, v)
-        for path, v in _yaml_entries(text, scalars=True)
+        for path, v in workflow_yaml.yaml_entries(text, scalars=True)
     ]
     uses = {
         path[1]: value
@@ -1418,8 +1013,6 @@ _INPUT_REF = re.compile(
 
 
 def _runs_on_inputs(text: str) -> set[str]:
-    """The inputs a workflow's `runs-on` values read, in a list or a longer
-    expression too."""
     return {
         (m[1] or m[3]).casefold()
         for values in _runners(text).values()
@@ -1437,9 +1030,6 @@ def _local_workflow(uses: str) -> str | None:
 
 
 def called_workflows(files: Iterable[ChangedFile]) -> tuple[str, ...]:
-    """The local reusable workflows a changed workflow's base or head text
-    calls that the change leaves alone: the paths whose base text
-    `RiskInput.called_texts` carries."""
     files = tuple(files)
     changed = {p for f in files for p in (f.path, f.previous_path) if p}
     called = {
@@ -1457,12 +1047,6 @@ def called_workflows(files: Iterable[ChangedFile]) -> tuple[str, ...]:
 def _runner_input_values(
     text: str, texts: dict[str, str]
 ) -> list[tuple[str, str, str]]:
-    """Each runner a call to a reusable workflow passes in `text`: the value of
-    an input that names a runner, or that the called workflow's `runs-on` reads
-    by its text in `texts`, every input of a local workflow `texts` lacks, and
-    the labels the expression values name, read in one pass of `text` under an
-    empty call and key. A call is named without its ref, so a repin changes
-    nothing."""
     read: dict[str, set[str] | None] = {}
     found: list[tuple[str, str, str]] = []
     for uses, key, value in _call_inputs(text):
@@ -1484,10 +1068,8 @@ def _runner_input_values(
 def _new_runner_inputs(
     raw: Any, added: list[str], texts: dict[str, str], public: bool
 ) -> list[str]:
-    """Runners calls to reusable workflows pass in the head and not the base;
-    in unread text, added lines whose key names a runner."""
-    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
-    if not isinstance(head, str):
+    base, head = _side_texts(raw)
+    if head is None:
         values = [
             _scalar(m[2])
             for line in added
@@ -1498,7 +1080,7 @@ def _new_runner_inputs(
         return [
             v for v in values if not (_NOT_RUNNER.fullmatch(v) or (public and _free(v)))
         ]
-    before = Counter(_runner_input_values(base if isinstance(base, str) else "", texts))
+    before = Counter(_runner_input_values(base or "", texts))
     found: list[str] = []
     for _, key, label in Counter(_runner_input_values(head, texts)) - before:
         if not (public and _free(label)):
@@ -1523,8 +1105,6 @@ _IF_VALUE = re.compile(
 _IF_BLOCK = re.compile(
     r"(\s*(?:-\s+)?['\"]?if['\"]?\s*:)\s*[|>][-+0-9]*\s*(?:#.*)?", re.IGNORECASE
 )
-# A model leg: a run-claude-cli or claude-code-* action or image, a `model_leg_actions` name, or
-# the Claude Code npm package on a run line: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-config-delivery/README.md
 MODEL_NAMES = (
     "".join(f"{re.escape(name)}|" for name in merge_settings.load().model_leg_actions)
     + r"run-claude-cli|claude-code[\w-]*"
@@ -1541,10 +1121,6 @@ _USES_WORD = re.compile(r"\buses\b", re.IGNORECASE)
 
 
 def _model_actions(uses: re.Pattern[str]) -> Callable[[str], list[str]]:
-    """Each `uses` value that names a model. A value without one can still end
-    in a nested `uses` key whose own value runs on past it, so the search goes
-    on from the last such key in the value: `{name: uses:a,uses: <model>}`."""
-
     def find(line: str) -> list[str]:
         found: list[str] = []
         pos = 0
@@ -1591,14 +1167,19 @@ def is_workflow_path(path: str) -> bool:
     return any(glob_match(g, path) for g in _WORKFLOWS)
 
 
-def _patch_lines(patch: Any) -> tuple[list[str], list[str]] | None:
-    if not isinstance(patch, str):
-        return None
+def _patch_side(line: str) -> str:
+    if line.startswith(("+++", "---")) or not line.startswith(("+", "-")):
+        return ""
+    return line[0]
+
+
+def _patch_lines(patch: str) -> tuple[list[str], list[str]]:
     added, removed = [], []
     for line in patch.split("\n"):
-        if line.startswith("+") and not line.startswith("+++"):
+        side = _patch_side(line)
+        if side == "+":
             added.append(line[1:])
-        elif line.startswith("-") and not line.startswith("---"):
+        elif side == "-":
             removed.append(line[1:])
     return added, removed
 
@@ -1607,11 +1188,12 @@ def _patch_hunks(patch: str) -> list[tuple[list[str], list[str]]]:
     hunks: list[tuple[list[str], list[str]]] = [([], [])]
     for line in patch.split("\n"):
         head, base = hunks[-1]
+        side = _patch_side(line)
         if line.startswith("@@"):
             hunks.append(([], []))
-        elif line.startswith("+") and not line.startswith("+++"):
+        elif side == "+":
             head.append(line[1:])
-        elif line.startswith("-") and not line.startswith("---"):
+        elif side == "-":
             base.append(line[1:])
         elif line.startswith(" ") or not line:
             head.append(line[1:])
@@ -1640,11 +1222,12 @@ def _unsafe_pipeline_lines(patch: str) -> list[str]:
         added.clear()
 
     for line in patch.split("\n"):
-        if line.startswith("-") and not line.startswith("---"):
+        side = _patch_side(line)
+        if side == "-":
             if added:
                 close()
             removed.append(line[1:])
-        elif line.startswith("+") and not line.startswith("+++"):
+        elif side == "+":
             added.append(line[1:])
         else:
             close()
@@ -1655,14 +1238,6 @@ def _unsafe_pipeline_lines(patch: str) -> list[str]:
 def _expressions(
     text: str, inside: bool = False, quoted: bool = False
 ) -> tuple[list[str], bool, bool]:
-    """(bodies, inside, quoted): the body of each `${{ }}` expression in
-    `text`, read as GitHub reads one, so a `}}` inside a single-quoted
-    literal does not close it, and whether an expression and a literal in it
-    are still open at the end. An open expression's body runs to the end;
-    `inside` and `quoted` carry that state in from a line before. Every `${{`
-    starts a fresh body with no literal open, even inside another one, so a
-    quote opened in a YAML comment cannot carry over a real expression; the
-    body it cuts short is kept, its literal still open."""
     bodies: list[str] = []
     start = i = 0
     while i < len(text):
@@ -1707,11 +1282,6 @@ def _logical_lines(lines: list[str]) -> list[str]:
 
 
 def _secret_refs(line: str) -> list[str]:
-    """Each `${{` body's bare `secrets`, and a body whose literal is still
-    open where its read ends (the line ends, or a `${{` cuts it short), which
-    this read cannot follow, so it holds under its own text: only the same
-    body removed elsewhere offsets it. An `if:` value with no `${{` is read
-    as one body, its YAML quotes removed and a trailing comment cut."""
     found = _SECRET_REF.findall(line)
     for body in _expressions(line)[0]:
         blanked = _STRING_LITERAL.sub("''", body)
@@ -1731,7 +1301,7 @@ def _secret_refs(line: str) -> list[str]:
     return found
 
 
-def _if_blocks(lines: list[str]) -> list[str]:
+def _if_blocks(lines: Sequence[str]) -> list[str]:
     joined: list[str] = []
     indent: int | None = None
     for line in lines:
@@ -1773,9 +1343,6 @@ def _patch_secret_gains(patch: str) -> list[str]:
 
 
 def _new_model_legs(added: list[str], removed: list[str]) -> list[str]:
-    """Model steps the patch adds, counted over every line and again without
-    comment lines, so a step taken out of a comment counts as added. Plain and
-    quoted keys are counted apart, so JSON text never cancels a step under a plain key."""
     code = [
         [line for line in lines if not line.lstrip().startswith("#")]
         for lines in (added, removed)
@@ -1882,13 +1449,10 @@ def _item_drops(base: list, head: list) -> Counter[tuple[str, ...]]:
 
 
 def _path_timeouts(base: str, head: str) -> list[str]:
-    """Timeouts the head text raises over the base text at the same key path:
-    with none lost there, a number above the highest the base had. Where the
-    base had no `timeout-minutes`, a job ran to GitHub's default; where it had
-    no `leg-timeout-minutes`, a number set is a cap; one removed from
-    a job or step the head still has lets GitHub's default, or the action's
-    own, apply."""
-    base_entries, head_entries = _yaml_entries(base), _yaml_entries(head)
+    base_entries, head_entries = (
+        workflow_yaml.yaml_entries(base),
+        workflow_yaml.yaml_entries(head),
+    )
     old, new = _timeouts(base_entries), _timeouts(head_entries)
     keys = {p for p, _ in head_entries}
     parents = {p[:i] for p in keys for i in range(len(p))}
@@ -1917,28 +1481,28 @@ def _path_timeouts(base: str, head: str) -> list[str]:
 
 
 def _billed_timeouts(raw: Any, added: list[str], removed: list[str]) -> list[str]:
-    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
-    if not isinstance(head, str):
+    base, head = _side_texts(raw)
+    if head is None:
         return _raises(_timeout_values(added), _timeout_values(removed))
     found: list[str] = []
     if _MODEL_ACTION_NAME.search(head):
         values = _timeout_values(added)
-        if isinstance(base, str) and base:
+        if base:
             values = [v for v in values if not _NUMBER.fullmatch(v)]
         found += _raises(values, _timeout_values(removed))
     elif not _LOCAL_USES.search(head):
         return found
-    return found + _path_timeouts(base if isinstance(base, str) else "", head)
+    return found + _path_timeouts(base or "", head)
 
 
-def _composite_model_legs(f: _File, raw: Any) -> list[str]:
+def _composite_model_legs(f: _File) -> list[str]:
     action = [any(glob_match(g, p) for g in _ACTIONS) for p in f.paths]
     if not any(action):
         return []
-    lines = _patch_lines(getattr(raw, "patch", None))
-    if lines is not None:
-        return _new_model_legs(*lines)
-    additions = getattr(raw, "additions", None)
+    patch = getattr(f.raw, "patch", None)
+    if isinstance(patch, str):
+        return _new_model_legs(*_patch_lines(patch))
+    additions = getattr(f.raw, "additions", None)
     unchanged = type(additions) is int and additions == 0
     if f.status == "removed" or (
         f.status in ("renamed", "modified") and unchanged and all(action)
@@ -1948,14 +1512,10 @@ def _composite_model_legs(f: _File, raw: Any) -> list[str]:
 
 
 def _raised_retention(added: list[str], removed: list[str]) -> list[str]:
-    """Artifact `retention-days` values the patch adds above every one it
-    removes, or above GitHub's default when it removes none: more storage
-    held against the free quota. A removed value under a quoted key or in a
-    flow mapping never excuses an added one under a plain key."""
     raised: list[str] = []
     old: list[tuple[int, str]] = []
     sides = [
-        [code for line in lines for code in _code_lines([line])]
+        [code for line in lines for code in workflow_yaml.code_lines([line])]
         for lines in (added, removed)
     ]
     for pattern in _RETENTIONS:
@@ -1976,11 +1536,8 @@ def _raised_retention(added: list[str], removed: list[str]) -> list[str]:
 _DIGITS_SHOWN_IN_A_REASON = 40
 
 
+# Python's digit limit: https://docs.python.org/3/library/stdtypes.html#int-max-str-digits
 def _magnitude(text: str) -> tuple[int, str]:
-    """A whole number's digits, ordered by length and then by digit, so any
-    length compares exactly; Python refuses to read one of more than 4,300
-    digits as an integer:
-    https://docs.python.org/3/library/stdtypes.html#int-max-str-digits"""
     digits = text.lstrip("0") or "0"
     return len(digits), digits
 
@@ -2000,7 +1557,7 @@ PRIVILEGED_TRIGGERS = frozenset(
         "repository_dispatch",
     }
 )
-_DEFAULT_TOKEN = "repository-default"  # noqa: S105 -- permission mode label, not a secret
+_DEFAULT_TOKEN = "repository-default"  # noqa: S105  # false-positive: the name of a mode
 _WRITE_TEXT = re.compile(
     r"\b(?:id-token|[a-z-]+)\s*:\s*['\"]?write\b|\bwrite-all\b", re.IGNORECASE
 )
@@ -2027,9 +1584,7 @@ _ON_BLOCK = re.compile(r"^(\s*)['\"]?on['\"]?\s*:\s*$")
 _BLOCK_KEY = re.compile(r"^(\s*)['\"]?([\w-]+)['\"]?\s*:")
 
 
-def _on_block_keys(lines: list[str]) -> list[str]:
-    """The keys directly under a block `on:`, so a mapping-form trigger is
-    read even when its name (`issues`) is also a permissions scope."""
+def _on_block_keys(lines: Sequence[str]) -> list[str]:
     keys: list[str] = []
     on: int | None = None
     child: int | None = None
@@ -2051,149 +1606,11 @@ def _on_block_keys(lines: list[str]) -> list[str]:
     return keys
 
 
-def _opens_block_scalar(line: str) -> bool:
-    body = line.rstrip()
-    pos = len(body)
-    while pos and ("0" <= body[pos - 1] <= "9" or body[pos - 1] in "+-"):
-        pos -= 1
-    if not pos or body[pos - 1] not in "|>":
-        return False
-    pos -= 1
-    while True:
-        end = pos
-        while pos and body[pos - 1].isspace():
-            pos -= 1
-        if pos == end:
-            return False
-        if not pos or body[pos - 1] in ":-":
-            return True
-        start = pos
-        while start and not body[start - 1].isspace():
-            start -= 1
-        if not start or body[start] not in "&!":
-            return False
-        pos = start
-
-
-def _node_properties_start(text: str, end: int) -> int:
-    """Where the tag and anchor a YAML node may end `text[:end]` with start."""
-    cut = pos = end
-    for _ in range(2):
-        pos = _rstripped_end(text, pos)
-        start = pos
-        while start and not text[start - 1].isspace():
-            start -= 1
-        if not start or text[start] not in "&!":
-            break
-        cut = pos = start
-    return cut
-
-
-def _rstripped_end(text: str, end: int) -> int:
-    """The length of `text[:end].rstrip()`, read without copying the text."""
-    while end and text[end - 1].isspace():
-        end -= 1
-    return end
-
-
-def _uncommented(line: str, quote: str) -> tuple[str, str]:
-    """`line` up to a YAML comment, a `#` after whitespace outside quotes,
-    and the quote of a quoted scalar still open at its end; `quote` carries
-    one in from the line before. A quote opens a scalar only where one can
-    start: the line's start, after `: `, `- ` or `? `, after the `:` of a
-    quoted or bracketed key (a flow mapping's `{"K":"v"}`), or after `[`,
-    `{` or `,`. A quote inside a plain scalar is text to YAML, but the line
-    is read as if it opened one, to the line's end at most, so a ` #` after
-    it never hides the rest."""
-    carry = bool(quote)
-    i = word = 0
-    word_carry = (-1, False)
-    while i < len(line):
-        c = line[i]
-        if quote == '"' and c == "\\":
-            i += 1
-        elif c == quote:
-            if quote == "'" and line.startswith("''", i):
-                i += 1
-            else:
-                quote = ""
-        elif quote:
-            pass
-        elif c == "#" and i and line[i - 1] in " \t":
-            return line[: i - 1], ""
-        elif c in "'\"":
-            if word and (word == i or line[word] in "&!"):
-                if word_carry[0] != word:
-                    start = _node_properties_start(line, word)
-                    word_carry = (word, _quote_can_open(line, start))
-                carry = word_carry[1]
-            else:
-                carry = _quote_can_open(line, i)
-            quote = c
-        if line[i : i + 1].isspace():
-            word = i + 1
-        i += 1
-    return line, quote if carry else ""
-
-
-def _quote_can_open(line: str, head: int) -> bool:
-    """Whether a quote after `line[:head]` opens a quoted scalar."""
-    before = _rstripped_end(line, head)
-    last = line[before - 1] if before else ""
-    key = _rstripped_end(line, before - 1) if last == ":" else 0
-    return (
-        not before
-        or last in "[{,"
-        or (last in ":-?" and before < head)
-        or (key > 0 and line[key - 1] in "'\"]}")
-    )
-
-
-def _scalar_parent(line: str) -> int:
-    end = len(line)
-    pos = dash = end - len(line.lstrip())
-    while line[pos : pos + 1] == "-" and line[pos + 1 : pos + 2] in ("", " "):
-        dash = pos
-        pos += 1
-        while pos < end and line[pos].isspace():
-            pos += 1
-    return dash if line[pos : pos + 1] in ("|", ">", "&", "!") else pos
-
-
-def _code_lines(lines: list[str]) -> list[str]:
-    code: list[str] = []
-    scalar_at: int | None = None
-    quote = ""
-    for line in lines:
-        stripped = line.lstrip()
-        if scalar_at is not None and (
-            not stripped or len(line) - len(stripped) > scalar_at
-        ):
-            code.append(line)
-            continue
-        scalar_at = None
-        if not quote and stripped.startswith("#"):
-            continue
-        cut, quote = _uncommented(line, quote)
-        code.append(cut)
-        if not quote and _opens_block_scalar(cut):
-            scalar_at = _scalar_parent(cut)
-    return code
-
-
-def _yaml() -> Any:
-    try:
-        import yaml
-    except ImportError:
-        return None
-    return yaml
-
-
 _PERMISSIONS_KEY = re.compile(r"^\s*['\"]?permissions['\"]?\s*:")
 
 
 def _text_privileges(text: str | None) -> tuple[Counter[str], int, set[str]]:
-    lines = _code_lines(text.split("\n")) if isinstance(text, str) else []
+    lines = workflow_yaml.text_code_lines(text) if isinstance(text, str) else ()
     grants = Counter(
         re.sub(r"\s+", "", m).casefold()
         for line in lines
@@ -2206,16 +1623,9 @@ def _text_privileges(text: str | None) -> tuple[Counter[str], int, set[str]]:
 
 
 def _text_gains(base: str | None, head: str) -> tuple[list[str], list[str]]:
-    """`_workflow_privilege_gains` without PyYAML: a write grant the head
-    text adds, a `permissions:` key it drops (a job may fall back to the
-    repository default), or a file with jobs and no `permissions:` key at
-    all that the base did not already have; and the privileged triggers it
-    adds."""
     b_grants, b_keys, b_triggers = _text_privileges(base)
     h_grants, h_keys, h_triggers = _text_privileges(head)
-    gained = h_grants.copy()
-    gained.subtract(b_grants)
-    widened = [f"grants {g}" for g, n in sorted(gained.items()) if n > 0]
+    widened = [f"grants {g}" for g in sorted(h_grants - b_grants)]
     if h_keys < b_keys:
         widened.append("a permissions block removed")
     elif (
@@ -2224,43 +1634,10 @@ def _text_gains(base: str | None, head: str) -> tuple[list[str], list[str]]:
         and re.search(r"^jobs\s*:", head, re.MULTILINE)
     ):
         widened.append(f"jobs on the {_DEFAULT_TOKEN} token")
-    return widened, sorted((h_triggers - b_triggers) & PRIVILEGED_TRIGGERS)
+    return widened, sorted(h_triggers - b_triggers)
 
 
 _Jobs = dict[str, tuple[set[str], str | None]]
-
-
-_UNREADABLE_YAML = object()
-
-
-def _strict_mapping(loader: Any, node: Any) -> dict[Any, Any]:
-    seen: dict[Any, Any] = {}
-    for key_node, value_node in node.value:
-        key = loader.construct_object(key_node, deep=True)
-        if str(key).casefold() in (str(k).casefold() for k in seen):
-            raise ValueError("repeated key")
-        seen[key] = loader.construct_object(value_node, deep=True)
-    return seen
-
-
-def _load_strict_workflow(text: str) -> Any:
-    yaml = _yaml()
-    if yaml is None:
-        return _UNREADABLE_YAML
-
-    class _Strict(yaml.SafeLoader):
-        pass
-
-    _Strict.add_constructor(
-        yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _strict_mapping
-    )
-    try:
-        for event in yaml.parse(text, Loader=_Strict):
-            if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
-                return _UNREADABLE_YAML
-        return yaml.load(text, Loader=_Strict)
-    except Exception:
-        return _UNREADABLE_YAML
 
 
 def _workflow_triggers(on: Any) -> set[str] | None:
@@ -2290,17 +1667,10 @@ def _perm_writes(perm: Any) -> set[str] | None:
 
 
 def _workflow_privileges(text: str | None) -> tuple[_Jobs, set[str]] | None:
-    """(each job's write scopes and body, triggers) of workflow text, None
-    when it does not read as one mapping with a `jobs` mapping and a readable
-    `on`. A job's body is its parsed mapping as text, its display `name`
-    and `permissions` left out; None when the job is not a mapping.
-    An absent side (None) and an empty document are the empty workflow. A
-    repeated key, an anchor or an alias is unreadable, since GitHub's parser
-    could read it otherwise."""
     if text is None:
         return {}, set()
-    data = _load_strict_workflow(text)
-    if data is _UNREADABLE_YAML:
+    data = workflow_yaml.load_strict_workflow(text)
+    if data is workflow_yaml.UNREADABLE_YAML:
         return None
     if data is None:
         return {}, set()
@@ -2337,15 +1707,13 @@ def _job_widenings(base: _Jobs, head: _Jobs) -> list[str]:
     return sorted(widened)
 
 
-def _workflow_privilege_gains(
-    _f: _File, raw: Any, patch: Any
-) -> tuple[list[str], list[str]]:
+def _workflow_privilege_gains(raw: Any) -> tuple[list[str], list[str]]:
     base_text, head_text = _read_pair(raw) or (None, None)
     if not isinstance(head_text, str) or not (
         base_text is None or isinstance(base_text, str)
     ):
         return ["contents unreadable"], []
-    if _yaml() is None:
+    if workflow_yaml.yaml_module() is None:
         widened, triggers = _text_gains(base_text, head_text)
     else:
         base = _workflow_privileges(base_text)
@@ -2354,25 +1722,30 @@ def _workflow_privilege_gains(
             return ["unreadable, malformed, a repeated key or an alias"], []
         widened = _job_widenings(base[0], head[0])
         triggers = sorted((head[1] - base[1]) & PRIVILEGED_TRIGGERS)
-    lines = _patch_lines(patch)
-    if lines is not None:
-        added, removed = (_code_lines(side) for side in lines)
+    patch = getattr(raw, "patch", None)
+    if isinstance(patch, str):
+        added, removed = (
+            workflow_yaml.code_lines(side) for side in _patch_lines(patch)
+        )
         widened += [
             f"added line {m}" for m in _net_added(_WRITE_TEXT.findall, added, removed)
         ]
-        gained = Counter(t for line in added for t in _trigger_tokens(line))
-        gained.subtract(t for line in removed for t in _trigger_tokens(line))
-        triggers += sorted(t for t, n in gained.items() if n > 0 and t not in triggers)
+        gained = Counter(t for line in added for t in _trigger_tokens(line)) - Counter(
+            t for line in removed for t in _trigger_tokens(line)
+        )
+        triggers += sorted(t for t in gained if t not in triggers)
     return widened, triggers
 
 
 def _text_secret_gains(raw: Any) -> list[str]:
-    base, head = _pair(getattr(raw, "contents", None)) or (None, None)
-    if not isinstance(head, str):
+    base, head = _side_texts(raw)
+    if head is None:
         return []
-    before = _code_lines(base.split("\n")) if isinstance(base, str) else []
+    before = () if base is None else workflow_yaml.text_code_lines(base)
     return _net_added(
-        _secret_refs, _if_blocks(_code_lines(head.split("\n"))), _if_blocks(before)
+        _secret_refs,
+        _if_blocks(workflow_yaml.text_code_lines(head)),
+        _if_blocks(before),
     )
 
 
@@ -2387,44 +1760,37 @@ class _CostBuckets:
     secret_files: set[str] = _field(default_factory=set)
 
 
-def _record_workflow_text_gains(
-    f: _File, raw: Any, patch: Any, buckets: _CostBuckets
-) -> None:
-    widened, triggers = _workflow_privilege_gains(f, raw, patch)
+def _record_workflow_text_gains(f: _File, buckets: _CostBuckets) -> None:
+    widened, triggers = _workflow_privilege_gains(f.raw)
     if widened:
         buckets.widenings.append(f"{f.path}: {'; '.join(widened)}")
     if triggers:
         buckets.privileged.append(f"{f.path}: adds {', '.join(triggers)}")
-    gained = _text_secret_gains(raw)
+    gained = _text_secret_gains(f.raw)
     if gained:
         buckets.secrets.append(f"{f.path}: new secrets reference {', '.join(gained)}")
         buckets.secret_files.add(f.path)
 
 
 def _inspect_workflow_patch(
-    f: _File, raw: Any, inp: RiskInput, texts: dict[str, str], buckets: _CostBuckets
+    f: _File, patch: str, inp: RiskInput, texts: dict[str, str], buckets: _CostBuckets
 ) -> list[str]:
-    patch = getattr(raw, "patch", None)
-    lines = _patch_lines(patch)
-    if lines is None or not isinstance(patch, str):
-        return []
-    added, removed = lines
+    added, removed = _patch_lines(patch)
     public = inp.public is True
-    charge: list[str] = []
-    if not public:
-        charge += [s.strip() for s in added if _COST_PRIVATE_LINE.search(s)]
     secret = _patch_secret_gains(patch)
     if secret and f.path not in buckets.secret_files:
         buckets.secrets.append(f"{f.path}: new secrets reference {', '.join(secret)}")
     agent = _new_model_legs(added, removed)
     if agent:
         buckets.agents.append(f"{f.path}: {'; '.join(agent)}")
+    charge: list[str] = []
     if not public:
-        charge += _billed_timeouts(raw, added, removed)
+        charge += [s.strip() for s in added if _COST_PRIVATE_LINE.search(s)]
+        charge += _billed_timeouts(f.raw, added, removed)
         charge += _raised_retention(added, removed)
-    charge += [f"runner {v}" for v in _new_runners(raw, added, public)]
+    charge += [f"runner {v}" for v in _new_runners(f.raw, added, public)]
     charge += [
-        f"runner input {v}" for v in _new_runner_inputs(raw, added, texts, public)
+        f"runner input {v}" for v in _new_runner_inputs(f.raw, added, texts, public)
     ]
     return charge
 
@@ -2444,19 +1810,19 @@ def _static_cost_charge(f: _File, inp: RiskInput) -> str | None:
 
 
 def _inspect_cost_file(
-    f: _File, raw: Any, inp: RiskInput, texts: dict[str, str], buckets: _CostBuckets
+    f: _File, inp: RiskInput, texts: dict[str, str], buckets: _CostBuckets
 ) -> None:
-    patch = getattr(raw, "patch", None)
+    patch = getattr(f.raw, "patch", None)
     workflow = any(is_workflow_path(p) for p in f.paths)
     if f.status != "removed" and workflow:
-        _record_workflow_text_gains(f, raw, patch, buckets)
+        _record_workflow_text_gains(f, buckets)
     static_charge = _static_cost_charge(f, inp)
     if static_charge is not None:
         buckets.charges.append(static_charge)
         return
     pipeline = any(glob_match(_PIPELINE_CONFIG, p) for p in f.paths)
     if not (workflow or pipeline):
-        model_legs = _composite_model_legs(f, raw)
+        model_legs = _composite_model_legs(f)
         if model_legs:
             buckets.agents.append(f"{f.path}: {'; '.join(model_legs)}")
         return
@@ -2464,11 +1830,11 @@ def _inspect_cost_file(
     if new != old and not (is_workflow_path(old) or glob_match(_PIPELINE_CONFIG, old)):
         buckets.charges.append(f"{f.path}: renamed or copied from {old}")
         return
-    if not isinstance(patch, str) or _patch_lines(patch) is None:
+    if not isinstance(patch, str):
         buckets.charges.append(f"{f.path}: no patch to read")
         return
     if workflow:
-        charge = _inspect_workflow_patch(f, raw, inp, texts, buckets)
+        charge = _inspect_workflow_patch(f, patch, inp, texts, buckets)
         if charge:
             buckets.charges.append(f"{f.path}: {'; '.join(charge)}")
     else:
@@ -2507,17 +1873,14 @@ def _build_cost_reasons(inp: RiskInput, buckets: _CostBuckets) -> list[Reason]:
     return reasons
 
 
-def _cost_reasons(
-    inp: RiskInput, files: list[_File], raw_files: list[Any]
-) -> list[Reason]:
+def _cost_reasons(inp: RiskInput, files: list[_File]) -> list[Reason]:
     buckets = _CostBuckets()
     texts = {path: text for path, text in inp.called_texts if isinstance(text, str)}
-    for f, raw in zip(files, raw_files, strict=False):
-        pair = _pair(getattr(raw, "contents", None))
-        if pair is not None and isinstance(pair[1], str):
-            texts[f.path] = pair[1]
-    for f, raw in zip(files, raw_files, strict=False):
-        _inspect_cost_file(f, raw, inp, texts, buckets)
+    for f in files:
+        if (head := _side_texts(f.raw)[1]) is not None:
+            texts[f.path] = head
+    for f in files:
+        _inspect_cost_file(f, inp, texts, buckets)
     return _build_cost_reasons(inp, buckets)
 
 
@@ -2533,11 +1896,6 @@ EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
 
 
 def _unread_content(changed: Any) -> str | None:
-    """Why a file the files API sent no patch for holds for a person, or None
-    when its blob ids show it carries no content a review did not read: an
-    empty file added or removed, or a rename or mode change that keeps its
-    blob, unless the mode gains execute. A copy, a missing or malformed blob
-    id and any other change hold."""
     status = getattr(changed, "status", None)
     blob = getattr(changed, "blob", None)
     if not (isinstance(blob, str) and _BLOB_ID.fullmatch(blob)):
@@ -2554,14 +1912,14 @@ def _unread_content(changed: Any) -> str | None:
     return "no patch, and its mode gains execute; a person reads it"
 
 
-def _unread_patch_reasons(files: list[_File], raw_files: list[Any]) -> list[Reason]:
+def _unread_patch_reasons(files: list[_File]) -> list[Reason]:
     unread: dict[str, str | None] = {}
-    for f, raw in zip(files, raw_files, strict=False):
+    for f in files:
         if f.has_patch is False:
             media = f.path.casefold().endswith(MEDIA_SUFFIXES)
-            read = getattr(raw, "diff_read", None) is True
+            read = getattr(f.raw, "diff_read", None) is True
             unread[f.path] = unread.get(f.path) or (
-                None if media or read else _unread_content(raw)
+                None if media or read else _unread_content(f.raw)
             )
     return [
         Reason(f"no-patch:{path}", Risk.MED, "no patch: line counts unknown")
@@ -2571,9 +1929,7 @@ def _unread_patch_reasons(files: list[_File], raw_files: list[Any]) -> list[Reas
     ]
 
 
-def _size_reasons(
-    inp: RiskInput, files: list[_File] | None, raw_files: list[Any]
-) -> list[Reason]:
+def _size_reasons(inp: RiskInput, files: list[_File] | None) -> list[Reason]:
     reasons: list[Reason] = []
     incomplete: list[str] = []
     if files is None:
@@ -2589,40 +1945,32 @@ def _size_reasons(
     if inp.files_capped is True:
         detail = "the listing is past the files API's cap, so it never reads whole"
         reasons.append(Reason(FILES_CAPPED_CODE, Risk.HIGH, detail))
+    unreadable: list[str] = []
     lines = sum(f.lines for f in files)
-    limit = inp.max_changed_lines
-    if limit is None and inp.lines_optional is True:
-        pass
-    elif not _is_count(limit):
-        reasons.append(
-            Reason("lines-over", Risk.MED, f"limit unreadable: {_show(limit)}")
+    for unit, count, limit, optional in (
+        ("lines", lines, inp.max_changed_lines, inp.lines_optional is True),
+        ("files", len(files), inp.max_changed_files, True),
+    ):
+        if _is_count(limit) and count > limit:
+            reasons.append(Reason(f"{unit}-over", Risk.MED, f"{count} > {limit}"))
+        elif not _is_count(limit) and not (limit is None and optional):
+            found = "not set" if limit is None else _show(limit)
+            unreadable.append(f"merge.diff-check.max-changed-{unit} is {found}")
+    if unreadable:
+        detail = (
+            f"{CONFIG_PATH}: {'; '.join(unreadable)}; write a whole number from 1 to"
+            f" {MAX_COUNT} on the default branch, not one raised to pass this change"
         )
-    elif isinstance(limit, int) and lines > limit:
-        reasons.append(Reason("lines-over", Risk.MED, f"{lines} > {limit}"))
-    cap = inp.max_changed_files
-    if cap is not None and not _is_count(cap):
-        reasons.append(
-            Reason("files-over", Risk.MED, f"limit unreadable: {_show(cap)}")
-        )
-    elif cap is not None and len(files) > cap:
-        reasons.append(Reason("files-over", Risk.MED, f"{len(files)} > {cap}"))
-    reasons.extend(_unread_patch_reasons(files, raw_files))
-    return reasons
+        reasons.append(Reason(LIMIT_UNREADABLE_CODE, Risk.MED, detail))
+    return reasons + _unread_patch_reasons(files)
 
 
 def blocking(lane: Any) -> Any:
-    """The lane's open findings that hold the merge: `blocking_findings`, or
-    every open finding when that is None."""
     count = getattr(lane, "blocking_findings", None)
     return getattr(lane, "open_findings", None) if count is None else count
 
 
 def security_review_clean(raw_lanes: Any) -> bool:
-    """Whether the security lane's review clears a `Floor.review` path: its
-    one evidence entry is bound to the head, with no unbound reason, and
-    counts no open finding at all, CRITICAL or below (the evidence does not
-    tell IMPORTANT from SUGGESTION, so any open finding holds). Anything
-    else, a missing or doubled entry included, holds."""
     lanes = _sequence(raw_lanes) or ()
     entries = [lane for lane in lanes if getattr(lane, "lane", None) == _HOLDING_LANE]
     if len(entries) != 1:
@@ -2640,9 +1988,7 @@ def security_review_clean(raw_lanes: Any) -> bool:
     )
 
 
-def _unbound_lane_reasons(
-    name: str, lane: Any, finding_code: str, finding_severity: Risk
-) -> list[Reason]:
+def _unbound_lane_reasons(name: str, lane: Any) -> list[Reason]:
     count = blocking(lane)
     unbound_reason = getattr(lane, "unbound_reason", None)
     bound = getattr(lane, "bound", None) is True
@@ -2657,14 +2003,13 @@ def _unbound_lane_reasons(
         parts.append(f"open_findings {_show(count)}")
     reasons = [Reason(f"evidence-unbound:{name}", Risk.MED, ": ".join(parts))]
     if name == _HOLDING_LANE and _is_count(count) and count > 0:
+        finding_code, finding_severity = LANES[name]
         detail = f"{count} open, evidence unbound"
         reasons.append(Reason(finding_code, finding_severity, detail))
     return reasons
 
 
-def _one_lane_reasons(
-    name: str, finding_code: str, finding_severity: Risk, entries: list[Any]
-) -> list[Reason]:
+def _one_lane_reasons(name: str, entries: list[Any]) -> list[Reason]:
     if len(entries) != 1:
         detail = "missing" if not entries else "more than one evidence entry"
         return [Reason(f"evidence-unbound:{name}", Risk.MED, detail)]
@@ -2673,11 +2018,12 @@ def _one_lane_reasons(
     unbound_reason = getattr(lane, "unbound_reason", None)
     bound = getattr(lane, "bound", None) is True
     if not bound or unbound_reason is not None or not _is_count(count):
-        return _unbound_lane_reasons(name, lane, finding_code, finding_severity)
+        return _unbound_lane_reasons(name, lane)
+    finding_code, finding_severity = LANES[name]
     total = getattr(lane, "open_findings", None)
     if name != _HOLDING_LANE:
         seen = total if _is_count(total) else count
-        if isinstance(seen, int) and seen > 0:
+        if seen > 0:
             return [Reason(finding_code, Risk.MED, f"{seen} open, reported only")]
         return []
     reasons: list[Reason] = []
@@ -2698,17 +2044,17 @@ def _lane_reasons(raw_lanes: Any) -> list[Reason]:
     ]
     if unknown:
         reasons.append(Reason("evidence-unbound:unknown", Risk.MED, ", ".join(unknown)))
-    for name, (finding_code, finding_severity) in LANES.items():
+    for name in LANES:
         entries = [lane for lane in lanes if getattr(lane, "lane", None) == name]
-        reasons.extend(_one_lane_reasons(name, finding_code, finding_severity, entries))
+        reasons.extend(_one_lane_reasons(name, entries))
     return reasons
 
 
 def _score(inp: RiskInput) -> RiskResult:
     raw_files = _sequence(inp.files)
     files = None if raw_files is None else [_check_file(f) for f in raw_files]
-    checked, raws = files or [], list(raw_files or ())
-    paths = _high_path_reasons(inp, checked, raws)
+    checked = files or []
+    paths = _high_path_reasons(inp, checked)
     skipped = [
         r
         for r in paths
@@ -2716,11 +2062,11 @@ def _score(inp: RiskInput) -> RiskResult:
         or (inp.high_floor is False and r.code == _MANIFEST_CODE)
     ]
     reasons = [
-        *_size_reasons(inp, files, raws),
+        *_size_reasons(inp, files),
         *_lane_reasons(inp.lanes),
         *(r for r in paths if r not in skipped),
-        *_cost_reasons(inp, checked, raws),
-        *_trust_gate_reasons(checked, raws),
+        *_cost_reasons(inp, checked),
+        *_trust_gate_reasons(checked),
     ]
     reasons.sort(key=lambda reason: (-reason.severity, reason.code))
     worst = max((reason.severity for reason in reasons), default=Risk.LOW)
@@ -2728,10 +2074,6 @@ def _score(inp: RiskInput) -> RiskResult:
 
 
 def is_path_hold(reason: Reason) -> bool:
-    """Whether `reason` holds for a changed path alone (`high-path:<glob>`,
-    `review-path:<glob>`), which `merge.diff-check.path-holds` turns off. An
-    unsafe or aliasing path (`high-path:**`) and the manifest review read
-    more than the path, and stay."""
     return reason.code != UNSAFE_PATH_CODE and reason.code.startswith(
         ("high-path:", REVIEW_PATH_PREFIX)
     )
@@ -2755,9 +2097,6 @@ UNREVIEWED_PATCH_PREFIX = "unreviewed-patch:"
 
 
 def holding(result: RiskResult) -> list[Reason]:
-    """The reasons that refuse an unattended merge: every HIGH one, and each
-    MED one outside `MERGEABLE_MED`, such as unbound review evidence or an
-    unread file listing."""
     return [
         r
         for r in result.reasons
@@ -2767,6 +2106,7 @@ def holding(result: RiskResult) -> list[Reason]:
 
 
 FILES_CAPPED_CODE = "files-capped"
+LIMIT_UNREADABLE_CODE = "limit-unreadable"
 PERSON_CODES = frozenset(
     {
         LANES[_HOLDING_LANE][0],
@@ -2778,14 +2118,10 @@ PERSON_CODES = frozenset(
         FILES_CAPPED_CODE,
     }
 )
-PERSON_PREFIXES = (
-    TRUST_GATE_PREFIX,
-    UNREVIEWED_PATCH_PREFIX,
-)
+PERSON_PREFIXES = (TRUST_GATE_PREFIX, UNREVIEWED_PATCH_PREFIX)
 
 
 def person_reasons(reasons: Iterable[Reason]) -> list[Reason]:
-    """The reasons in `reasons` only a person clears (`PERSON_CODES`)."""
     return [
         r
         for r in reasons
@@ -2794,12 +2130,10 @@ def person_reasons(reasons: Iterable[Reason]) -> list[Reason]:
 
 
 def holds(result: RiskResult) -> bool:
-    """Whether the score refuses an unattended merge (`holding`)."""
     return bool(holding(result))
 
 
 def score(inp: RiskInput) -> RiskResult:
-    """Never raises: input the scorer cannot read at all is HIGH, any path."""
     try:
         return _score(inp)
     except Exception as exc:

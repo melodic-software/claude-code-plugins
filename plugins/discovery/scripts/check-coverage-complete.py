@@ -65,7 +65,6 @@ def _grade_row(
     row_num: int,
     line: str,
 ) -> int:
-    """Return 0 for marked, 1 for unmarked, or 2 on a malformed row."""
     if len(row_cells) != len(header):
         print(
             f"error: row {row_num} has {len(row_cells)} column(s), "
@@ -73,19 +72,19 @@ def _grade_row(
             file=sys.stderr,
         )
         return 2
-    for i, cell in enumerate(row_cells, start=1):
+    for i, cell in enumerate(row_cells):
         if i != done_col and cell == "":
             print(
-                f"error: row {row_num} has an empty {header[i - 1]} cell — "
+                f"error: row {row_num} has an empty {header[i]} cell — "
                 f"a marked row must say what covering it meant: {line}",
                 file=sys.stderr,
             )
             return 2
-    box = row_cells[done_col - 1]
+    box = row_cells[done_col]
     if MARKED.match(box):
         return 0
     if UNMARKED.match(box):
-        item = row_cells[1] if done_col != 2 else row_cells[0]
+        item = row_cells[1] if done_col != 1 else row_cells[0]
         print(f"unmarked: row {row_num} — {item}", file=sys.stderr)
         return 1
     label = "<empty>" if box == "" else box
@@ -123,7 +122,7 @@ def grade(ledger_path: Path) -> int:
             heads = [cell.lower() for cell in row_cells]
             if all(heads.count(req) == 1 for req in REQUIRED):
                 header = row_cells
-                done_col = heads.index("done") + 1
+                done_col = heads.index("done")
             continue
         rows += 1
         outcome = _grade_row(row_cells, header, done_col, rows, line)

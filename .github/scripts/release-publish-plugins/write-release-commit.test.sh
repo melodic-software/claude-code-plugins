@@ -12,7 +12,7 @@ WORKFLOW="$ROOT/.github/workflows/release-publish-plugins.yml"
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 if grep -qF 'run: bash .github/scripts/release-publish-plugins/write-release-commit.sh' "$WORKFLOW"; then
@@ -24,18 +24,20 @@ fi
 REPO="$TMP_ROOT/repo"
 BIN="$TMP_ROOT/bin"
 RUNNER="$TMP_ROOT/runner"
-mkdir -p "$REPO/plugins/alpha" "$REPO/docs/contracts" "$REPO/docs/conventions" "$REPO/.changes/alpha" "$BIN" "$RUNNER"
+mkdir -p "$REPO/plugins/alpha" "$REPO/.claude-plugin" "$REPO/docs/contracts" "$REPO/docs/conventions" "$REPO/.changes/alpha" "$BIN" "$RUNNER"
 git -C "$REPO" init -q
 git -C "$REPO" config user.name test
 git -C "$REPO" config user.email test@example.com
 printf '1.0.0\n' >"$REPO/plugins/alpha/version.txt"
+printf '{"plugins":[{"name":"alpha","version":"1.0.0"}]}\n' >"$REPO/.claude-plugin/marketplace.json"
 printf 'frag\n' >"$REPO/.changes/alpha/a.md"
 git -C "$REPO" add -A
 git -C "$REPO" commit -qm base
 MAIN_SHA="$(git -C "$REPO" rev-parse HEAD)"
 
 printf '1.0.1\n' >"$REPO/plugins/alpha/version.txt"
-rm "$REPO/.changes/alpha/a.md"
+printf '{"plugins":[{"name":"alpha","version":"1.0.1"}]}\n' >"$REPO/.claude-plugin/marketplace.json"
+mv "$REPO/.changes/alpha/a.md" "$REPO/plugins/alpha/CHANGELOG.md"
 
 cat >"$BIN/gh" <<'SH'
 #!/usr/bin/env bash
@@ -59,9 +61,9 @@ out="$(cd "$REPO" && PATH="$BIN:$PATH" GH_LOG="$log" PAYLOAD_COPY="$payload" GIT
   MAIN_SHA="$MAIN_SHA" RELEASED=1 RUNNER_TEMP="$RUNNER" bash "$SCRIPT" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"Wrote release commit cccccccccccccccccccccccccccccccccccccccc."* ]] &&
-  [[ "$(jq -r '.variables.input.fileChanges.additions[0].path' "$payload")" == "plugins/alpha/version.txt" ]] &&
+  jq -e '.variables.input.fileChanges.additions | map(.path) | index("plugins/alpha/version.txt") != null and index(".claude-plugin/marketplace.json") != null and index("plugins/alpha/CHANGELOG.md") != null' "$payload" >/dev/null &&
   [[ "$(jq -r '.variables.input.fileChanges.deletions[0].path' "$payload")" == ".changes/alpha/a.md" ]]; then
-  ok "stages additions and deletions into GraphQL commit payload and updates release/plugins ref"
+  ok "stages plugin additions, marketplace.json, and deletions into GraphQL commit payload"
 else
   fail "write-release-commit failed: rc=$rc out='$out' payload='$(cat "$payload" 2>/dev/null)'"
 fi

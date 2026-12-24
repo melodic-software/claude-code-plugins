@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IDS="$SCRIPT_DIR/finding-ids.sh"
 FI="$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh"
 SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-# shellcheck source=test-helpers.sh
-source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
   echo "SKIP: sha256sum or shasum required" >&2
@@ -73,16 +72,16 @@ field() { printf '%s\n' "$1" | cut -f"$2"; }
 
 ROWS=$'skills/demo/reference/spoke.md:3:I33\nskills/demo/SKILL.md:10:I6\nskills/demo/SKILL.md:10|skills/demo/SKILL.md:14|I15'
 RUN1="$(printf '%s\n' "$ROWS" | ids)"
+I33_ROW="$(sed -n 1p <<<"$RUN1")"
+I33_BEFORE="$(field "$I33_ROW" 2)"
 RUN2="$(printf '%s\n' "$ROWS" | ids)"
 assert_eq "an unchanged tree yields identical output across two runs" "$RUN1" "$RUN2"
 assert_not_contains "no row is refused" "$RUN1" "#REFUSED"
 RUN3="$(cd "$REPO/skills/demo" && printf '%s\n' 'reference/spoke.md:3:I33' | bash "$IDS")"
 assert_eq "the id does not depend on the working directory" \
-  "$(field "$(printf '%s\n' "$RUN1" | sed -n 1p)" 2)" "$(field "$RUN3" 2)"
+  "$I33_BEFORE" "$(field "$RUN3" 2)"
 assert_contains "the surface is repo-relative" "$RUN3" \
   $'\tskills/demo/reference/spoke.md=e:'
-
-I33_BEFORE="$(field "$(printf '%s\n' "$RUN1" | sed -n 1p)" 2)"
 
 cp "$REPO/skills/demo/reference/spoke.md" "$TEST_TMPDIR/spoke.orig"
 {
@@ -103,7 +102,7 @@ else
   fail "editing the I33 opener changes that finding's id" "id unchanged: $I33_BEFORE"
 fi
 assert_eq "the group survives the edit" \
-  "$(field "$(printf '%s\n' "$RUN1" | sed -n 1p)" 3)" "$(field "$I33_EDITED" 3)"
+  "$(field "$I33_ROW" 3)" "$(field "$I33_EDITED" 3)"
 cp "$TEST_TMPDIR/spoke.orig" "$REPO/skills/demo/reference/spoke.md"
 
 FWD="$(printf '%s\n' 'skills/demo/SKILL.md:10|skills/demo/SKILL.md:14|I15' | ids)"
@@ -144,11 +143,10 @@ assert_eq "a body line after the fence is anchored under # Spoke alone, not the 
 AFTER_COMMENT="$(field "$(printf '%s\n' 'skills/demo/reference/commented.md:7:I6' | ids)" 4)"
 assert_eq "a heading-shaped line inside a block HTML comment is not in the heading path" \
   "${PLAIN#*=}" "${AFTER_COMMENT#*=}"
-FM_A="$(printf '%s\n' 'skills/demo/SKILL.md:10:I6' | ids)"
 sed -i.bak 's/^description: Demo skill\.$/description: Demo skill, reworded./' \
   "$REPO/skills/demo/SKILL.md"
 FM_B="$(printf '%s\n' 'skills/demo/SKILL.md:10:I6' | ids)"
-assert_eq "editing frontmatter keeps a body finding's id" "$(field "$FM_A" 2)" "$(field "$FM_B" 2)"
+assert_eq "editing frontmatter keeps a body finding's id" "$(field "$SAME_TEXT_A" 2)" "$(field "$FM_B" 2)"
 
 REFUSED="$(printf '%s\n' \
   'skills/demo/SKILL.md:999:I6' \
@@ -230,8 +228,37 @@ ln -s "$OUTSIDE" "$H/notes/out.md"
 assert_contains "a symlink from home to a file outside home and the repo is refused" \
   "$(surface_row notes/out.md)" $'\tsurface-outside-repository-and-home'
 
+cat >"$REPO/nested.md" <<'MD'
+# Doc
+
+````md
+```sh
+# not a heading
+```
+````
+
+Never use X.
+MD
+printf '# Doc\n\nNever use X.\n' >"$REPO/flat.md"
+cat >"$REPO/inline.md" <<'MD'
+```code``` in a line
+
+# Doc
+
+Never use X.
+MD
+nested="$(printf 'nested.md:9:I6\n' | home_ids | cut -f4)"
+inline="$(printf 'inline.md:5:I6\n' | home_ids | cut -f4)"
+flat="$(printf 'flat.md:3:I6\n' | home_ids | cut -f4)"
+assert_contains "the fence cases compare real anchors" "$flat" "flat.md=e:"
+assert_eq "only a matching fence line closes a longer fence" "${flat#*=}" "${nested#*=}"
+assert_eq "a line of inline code in triple backticks opens no fence" "${flat#*=}" "${inline#*=}"
+mkdir -p "$REPO/tab"$'\t'"dir"
+printf 'Never use X.\n' >"$REPO/tab"$'\t'"dir/x.md"
+assert_contains "a path holding a control character is refused" \
+  "$(printf 'tab\tdir/x.md:1:I6\n' | home_ids)" $'\tsurface-contains-control-character'
+
 script_table="$(sed -n 's/^    \(I[0-9][0-9]*\(-[a-z]\)\{0,1\}\)) echo "\([^"]*\)" ;;$/\1 \3/p' "$IDS" | LC_ALL=C sort)"
-# shellcheck disable=SC2016 # the backticks are literal markdown code spans
 ref_table="$(sed -n 's/^| \(I[0-9][0-9]*\(-[a-z]\)\{0,1\}\) | `\([^`]*\)` | [12] |$/\1 \3/p' \
   "$SKILL_DIR/reference/finding-identity.md" | LC_ALL=C sort)"
 assert_eq "the script's claim table equals the reference's" "$ref_table" "$script_table"
@@ -243,15 +270,11 @@ while IFS= read -r cid; do
   grep -q "^$cid " <<<"$script_table" || missing="$missing $cid"
 done <<<"$catalog_ids"
 assert_eq "every catalog check from I6 on has a claim template" "" "$missing"
+malformed=""
 while IFS=' ' read -r cid claim; do
-  [[ "$claim" == "$cid."* && "$claim" != *" "* ]] ||
-    fail "claim template for $cid is <id>.<slug> with no spaces" "$claim"
+  [[ -n "$cid" ]] || continue
+  [[ "$claim" == "$cid."* && "$claim" != *" "* ]] || malformed="$malformed $cid"
 done <<<"$script_table"
-pass "every claim template is <id>.<slug> with no spaces"
+assert_eq "every claim template is <id>.<slug> with no spaces" "" "$malformed"
 
-printf '\n'
-if [[ "$FAILED" -gt 0 ]]; then
-  printf '%d of %d checks FAILED.\n' "$FAILED" "$CASE_NUM" >&2
-  exit 1
-fi
-printf 'All %d checks passed.\n' "$CASE_NUM"
+report_and_exit

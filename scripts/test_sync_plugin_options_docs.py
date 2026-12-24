@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Behavioral tests for the table-cell escaping in sync-plugin-options-docs.py."""
-
 from __future__ import annotations
 
 import importlib.util

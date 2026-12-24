@@ -2,7 +2,6 @@
 ai_disclaimer: false
 filing_posture: allowed
 label_as_code_repo: melodic-software/github-iac
-permission_floor_source: https://github.com/melodic-software/standards/tree/main/components/claude-permissions
 morning_brief:
   org: melodic-software
   actions_included_minutes: 50000
@@ -26,8 +25,8 @@ morning_brief:
     - on-scan-architecture.yml
     - on-mutation-tests.yml
     - on-command-label.yml
-    - measure-skill-edit.yml
     - pr-run-plugin-evals.yml
+    - on-claude-code-release.yml
     - upstream-apply-changelog.yml
   lane_outcome_contract_ref:
     - "https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/publish-stage-telemetry/action.yml"

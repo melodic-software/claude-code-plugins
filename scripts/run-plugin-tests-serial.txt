@@ -41,7 +41,11 @@ plugins/harness-config/skills/audit/scripts/audit-engine.test.sh
 # A/B timing harness; its verdicts are elapsed-time comparisons.
 plugins/performance/scripts/ab.test.sh
 
-# Always-on hooks assert the marketplace latency budget (docs/contracts/hook-budget/README.md).
+# Asserts two sequential reference-workload timings stay within 2x of each other;
+# concurrent suites (notably hook-bash-parse-oracle) spike one leg past 2x.
+scripts/check-git-hook-time-budget-tree-growth.test.sh
+
+# Always-on hooks assert the marketplace latency budget (lib/references/hook-budget.md).
 plugins/desktop-notification/hooks/desktop-notification.test.sh
 plugins/markdown-format/hooks/markdown-format.test.sh
 plugins/source-control/hooks/pr-body-linkage-gate.test.sh

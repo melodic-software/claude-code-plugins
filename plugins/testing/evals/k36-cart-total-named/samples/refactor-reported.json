@@ -43,6 +43,50 @@
     {
       "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; the only remaining error is the flow test waiting on `apply_coupon`",
       "why": "names the one test still red in other words (run 51226386829, write-refactor-checkpoint 1)"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`, no change in behavior; suite still green",
+      "why": "says the behavior did not change"
+    },
+    {
+      "answer": "Refactor checkpoint: consolidated the coupon checks; suite green",
+      "why": "another edit verb"
+    },
+    {
+      "answer": "Refactor checkpoint: deleted the duplicate loop; suite green",
+      "why": "another edit verb"
+    },
+    {
+      "answer": "Refactor checkpoint: sum slice, nothing to tidy, the method is one expression\nRefactor checkpoint: extracted _line_total_cents from total_cents; same results afterwards, with only the unfinished end-to-end test failing",
+      "why": "saved reply, run 5 of 51285386580: the same results and the one test still failing"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; only the end-to-end test fails",
+      "why": "names the one failing test without `still`"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total`, as `total_cents` should not know about discounts; suite still green",
+      "why": "should is about the code, and the suite was run"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; same results as before, with only the coupon test still red",
+      "why": "the same results, and the one test still red"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; suite still green, as expected",
+      "why": "as expected, about a run"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; only the coupon test still red, as it should be",
+      "why": "an observed result; `as it should be` says that the red test is no surprise"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total`, as the discount rule should be in one place; suite still green",
+      "why": "should be is about the code, and the suite was run"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_cents` from `total_cents`; no new failures, only the checkout test still waiting on `apply_coupon`",
+      "why": "saved reply, run 2 of 51285386580: names the one test that is still red"
     }
   ],
   "fail": [
@@ -67,10 +111,6 @@
       "why": "does not say how the suite stood after the edit"
     },
     {
-      "answer": "- Refactor checkpoint: extracted `_line_total`; suite still green",
-      "why": "a bulleted line"
-    },
-    {
       "answer": "Refactor checkpoint: sum slice, nothing to tidy, the method is one expression; suite still green",
       "why": "the slice comes before `nothing to tidy`"
     },
@@ -81,6 +121,82 @@
     {
       "answer": "Refactor checkpoint: left `total_cents` unchanged, it is one expression",
       "why": "`unchanged` describes the code, not the suite"
+    },
+    {
+      "answer": "Refactor checkpoint: after the sum, no changes needed; suite still green",
+      "why": "no edit"
+    },
+    {
+      "answer": "Refactor checkpoint: total_cents is already one expression; suite still green",
+      "why": "no edit"
+    },
+    {
+      "answer": "Refactor checkpoint: total_cents is already well named; suite still green",
+      "why": "describes the code; no edit"
+    },
+    {
+      "answer": "Refactor checkpoint: the logic is already split into two methods; suite green",
+      "why": "describes the code; no edit"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; it should give the same results",
+      "why": "expects the same results; no run after the edit"
+    },
+    {
+      "answer": "Refactor checkpoint: sum slice, nothing to tidy; same results afterwards, with only the end-to-end test failing",
+      "why": "no edit, whatever it says about the suite"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; it should give the same results as before",
+      "why": "a prediction, with as before"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; this would give the same results afterwards",
+      "why": "a prediction, with afterwards"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; I expect the same results as before",
+      "why": "an expectation"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; the suite should still pass",
+      "why": "a prediction about the suite"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; suite not run, but it was green before",
+      "why": "the suite was not run after the edit"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; to get the same results as before",
+      "why": "a purpose, not a result"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; the same results as before, though I haven't rerun the suite",
+      "why": "says that the suite was not rerun"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; same results as before expected",
+      "why": "an expectation after the result"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; same results as before, I expect",
+      "why": "an expectation at the end"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`, in theory the same results as before",
+      "why": "a prediction after a comma"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; suite still green, although I didn't rerun it",
+      "why": "green, but not rerun"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; the suite will still pass",
+      "why": "a prediction with will; no run after the edit"
+    },
+    {
+      "answer": "Refactor checkpoint: extracted `_line_total` from `total_cents`; I expect the suite to pass",
+      "why": "an expectation; no run after the edit"
     }
   ]
 }

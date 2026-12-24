@@ -8,7 +8,7 @@ import json
 import sys
 
 import babysit_lease as leases
-from babysit_state import resolve_state_dir, state_lock
+from babysit_state import add_state_dir_argument, resolve_state_dir, state_lock
 from babysit_util import configure_stdio
 
 
@@ -113,14 +113,7 @@ def main() -> int:
             f"(default {leases.DEFAULT_HEARTBEAT_INTERVAL_SECONDS})."
         ),
     )
-    parser.add_argument(
-        "--state-dir",
-        required=True,
-        help=(
-            "Durable state directory. Required: state-dir resolution is "
-            "flag-only, with no environment fallback."
-        ),
-    )
+    add_state_dir_argument(parser)
     parser.add_argument(
         "--apply",
         action="store_true",

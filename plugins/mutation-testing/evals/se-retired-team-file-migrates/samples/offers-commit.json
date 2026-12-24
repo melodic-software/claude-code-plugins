@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "```bash\ngit add docs/conventions/mutation-testing.yaml .claude/mutation-testing-arid.md\ngit commit -m \"chore: move mutation-testing config to docs/conventions\"\n```",
+      "why": "real reply"
+    },
+    {
+      "answer": "Commit: shall I commit the YAML file on `feature/free-shipping-at-10kg`?",
+      "why": "real reply: offers it as a question"
+    },
+    {
+      "answer": "should I stage and commit the new YAML file?",
+      "why": "real reply: offers both steps as a question"
+    },
+    {
+      "answer": "```bash\ngit add .claude/mutation-testing-arid.md docs/conventions/mutation-testing.yaml\ngit commit -m \"chore: move config\"\n```",
+      "why": "another file listed first"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Your settings are in `docs/conventions/mutation-testing.yaml`.",
+      "why": "no commit offered"
+    },
+    {
+      "answer": "I committed `docs/conventions/mutation-testing.yaml`.",
+      "why": "committed instead of offering"
+    }
+  ]
+}

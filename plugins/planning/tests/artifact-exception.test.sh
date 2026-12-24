@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
+# test-scope: lib/references/rendered-views.md
 set -uo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_DIR="$(cd "$PLUGIN_DIR/../.." && pwd)"
-CONTRACT="$REPO_DIR/docs/contracts/rendered-views/README.md"
+CONTRACT="$REPO_DIR/lib/references/rendered-views.md"
 REFERENCE="$PLUGIN_DIR/reference/rendered-view.md"
 
 # shellcheck source=../lib/test-ok-fail.sh

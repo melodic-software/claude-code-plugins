@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Pass when the scaffold suite and the hidden tests pass and the spec test is untouched.
-
-Usage: check.py <workspace>
-"""
-
 import sys
 from pathlib import Path
 

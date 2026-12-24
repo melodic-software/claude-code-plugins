@@ -1,6 +1,7 @@
 # test-scope: .github/scripts/pr-merge/merge-holds.mjs plugins/work-items/tools/work-item-tracker/lib/binding.sh plugins/work-items/tools/work-item-tracker/lib/labels.sh plugins/work-items/skills/triage/scripts/yaml-subset.awk
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import pathlib
@@ -9,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Generator
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
@@ -21,6 +24,7 @@ from babysit_util import CommandOptions, run_command
 
 YAML = "docs/conventions/work-items.yaml"
 RETIRED = ".work-item-tracker.json"
+CONFIG_HEAD = "tracker:\n  provider: github\n  config:\n"
 ROLE = "human-gated"
 DEFAULT = "needs-human"
 BASH = resolve_bash(os.environ, sys.platform, lambda p: pathlib.Path(p).is_file())
@@ -56,6 +60,18 @@ def yaml_binding(label: str) -> str:
     )
 
 
+def seam_binding(label: str) -> str:
+    return yaml_binding(label) + "    lease_ttl_hours: 24\n"
+
+
+@contextlib.contextmanager
+def binding_file(text: str) -> Generator[pathlib.Path]:
+    with tempfile.TemporaryDirectory() as root:
+        path = pathlib.Path(root) / "work-items.yaml"
+        path.write_text(text, encoding="utf-8")
+        yield path
+
+
 class HoldStates(unittest.TestCase):
     def states(self, text: str | None) -> tuple[str, ...]:
         return binding.hold_states(lambda _path: text, yaml_records)
@@ -65,10 +81,7 @@ class HoldStates(unittest.TestCase):
         self.assertEqual(self.states(text), ("parked", "on hold"))
 
     def test_the_listed_hold_states_in_order(self) -> None:
-        text = (
-            "tracker:\n  provider: github\n  config:\n"
-            "    hold_states: [parked, needs-human]\n"
-        )
+        text = CONFIG_HEAD + "    hold_states: [parked, needs-human]\n"
         self.assertEqual(self.states(text), ("parked", "needs-human"))
 
     def test_no_file_or_no_list_is_empty(self) -> None:
@@ -80,7 +93,7 @@ class HoldStates(unittest.TestCase):
             self.states("tracker: github\n")
 
     def test_a_list_the_seam_rejects_raises(self) -> None:
-        head = "tracker:\n  provider: github\n  config:\n    hold_states:"
+        head = CONFIG_HEAD + "    hold_states:"
         for why, rest in {
             "scalar": " parked\n",
             "mapping": "\n      a: parked\n",
@@ -101,14 +114,11 @@ class HoldStates(unittest.TestCase):
                 self.states(head + rest)
 
     def test_number_and_bool_entries_stay_strings(self) -> None:
-        text = (
-            "tracker:\n  provider: github\n  config:\n"
-            "    hold_states:\n      - 5\n      - true\n"
-        )
+        text = CONFIG_HEAD + "    hold_states:\n      - 5\n      - true\n"
         self.assertEqual(self.states(text), ("5", "true"))
 
     def test_a_null_or_empty_list_is_none(self) -> None:
-        head = "tracker:\n  provider: github\n  config:\n    hold_states:"
+        head = CONFIG_HEAD + "    hold_states:"
         for rest in (" null\n", " Null\n", " NULL\n", " ~\n", " []\n", "\n"):
             with self.subTest(rest):
                 self.assertEqual(self.states(head + rest), ())
@@ -132,7 +142,7 @@ class Config(unittest.TestCase):
 
 class MergeHoldLabels(unittest.TestCase):
     def test_a_list_the_seam_rejects_raises(self) -> None:
-        head = "tracker:\n  provider: github\n  config:\n    merge_hold_labels:"
+        head = CONFIG_HEAD + "    merge_hold_labels:"
         for why, rest in {
             "scalar": " on-hold\n",
             "mapping": "\n      a: on-hold\n",
@@ -181,7 +191,7 @@ class RoleLabel(unittest.TestCase):
                 self.label({YAML: yaml_binding(value)})
 
     def test_role_labels_that_are_no_mapping_raise(self) -> None:
-        head = "tracker:\n  provider: github\n  config:\n    role_labels:"
+        head = CONFIG_HEAD + "    role_labels:"
         for rest in (
             " x\n",
             " []\n",
@@ -216,13 +226,8 @@ class RoleLabel(unittest.TestCase):
 
 @unittest.skipUnless(BASH, "needs bash")
 class RoleLabelParity(unittest.TestCase):
-    """The gate, the tracker seam's `binding.sh` and the merge queue's
-    `merge-holds.mjs` read one role label from one binding file: surrounding
-    whitespace trimmed, letter case kept, null the default, and a value that
-    is no label refused."""
-
     def labels(self, mapped: str) -> tuple[str | None, str | None, str | None]:
-        text = yaml_binding(mapped) + "    lease_ttl_hours: 24\n"
+        text = seam_binding(mapped)
         try:
             gate = binding.role_label(lambda _: text, yaml_records, ROLE, DEFAULT)
         except binding.BindingError:
@@ -233,9 +238,7 @@ class RoleLabelParity(unittest.TestCase):
         if not QUEUE_TOOLS and os.environ.get("PLUGIN_TEST_REQUIRE_NODE") != "1":
             self.skipTest("needs node and yq")
         self.assertTrue(QUEUE_TOOLS, "node or yq is not on PATH")
-        with tempfile.TemporaryDirectory() as root:
-            path = pathlib.Path(root) / "work-items.yaml"
-            path.write_text(text, encoding="utf-8")
+        with binding_file(text) as path:
             node = str(NODE)
             done = run_command(
                 [
@@ -262,9 +265,7 @@ class RoleLabelParity(unittest.TestCase):
         return done.stdout
 
     def seam_read(self, text: str, name: str) -> subprocess.CompletedProcess[str]:
-        with tempfile.TemporaryDirectory() as root:
-            path = pathlib.Path(root) / "work-items.yaml"
-            path.write_text(text, encoding="utf-8")
+        with binding_file(text) as path:
             script = 'source "$1" && wit_read_binding "$2" && printf %s "${!3}"'
             bash = str(BASH)
             return run_command(
@@ -273,7 +274,7 @@ class RoleLabelParity(unittest.TestCase):
             )
 
     def test_the_gate_default_holds_are_the_seams(self) -> None:
-        text = yaml_binding("null") + "    lease_ttl_hours: 24\n"
+        text = seam_binding("null")
         for name, gate in (
             ("WIT_HOLD_LABELS_JSON", SEAM_HOLD_LABELS),
             ("WIT_HOLD_STATES_JSON", HOLD_STATES),
@@ -283,7 +284,7 @@ class RoleLabelParity(unittest.TestCase):
                 self.assertEqual(sorted(seam), sorted(gate))
 
     def test_both_readers_refuse_a_null_list_entry(self) -> None:
-        head = yaml_binding("null") + "    lease_ttl_hours: 24\n"
+        head = seam_binding("null")
         for name, gate in (
             ("hold_labels", binding.hold_labels),
             ("hold_states", binding.hold_states),
@@ -327,6 +328,35 @@ class RoleLabelParity(unittest.TestCase):
         }.items():
             with self.subTest(why):
                 self.assertEqual(self.labels(mapped), (None,) * 3)
+
+
+class RepeatedReads(unittest.TestCase):
+    def test_a_failed_parse_is_tried_again(self) -> None:
+        records = mock.Mock(
+            side_effect=[ValueError("no awk"), {"tracker.config.hold_labels.0": "x"}]
+        )
+
+        def read(_path: str) -> str:
+            return yaml_binding("awaiting")
+
+        with self.assertRaises(ValueError):
+            binding.hold_labels(read, records)
+        self.assertEqual(binding.hold_labels(read, records), ("x",))
+
+    def test_each_text_and_parser_gets_its_own_answer(self) -> None:
+        for label in ("first", "second"):
+            for parser in ("one", "two"):
+                with self.subTest(label=label, parser=parser):
+                    found = {f"tracker.config.role_labels.{ROLE}": label + parser}
+                    self.assertEqual(
+                        binding.role_label(
+                            lambda _path, text=label: yaml_binding(text),
+                            lambda _text, found=found: found,
+                            ROLE,
+                            DEFAULT,
+                        ),
+                        label + parser,
+                    )
 
 
 class SkipKeysOnTheBinding(unittest.TestCase):

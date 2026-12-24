@@ -13,13 +13,17 @@ cd "${CHANGELOG_PARITY_ROOT:-${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}}" || exit 2
 # shellcheck source=lib/changelog-fragments.sh
 . "$SCRIPT_DIR/lib/changelog-fragments.sh" || exit 2
 
+if ! awk -f "$SCRIPT_DIR/lib/changelog-rendered-lines.awk" /dev/null; then
+  echo "check-changelog-parity: scripts/lib/changelog-rendered-lines.awk does not run, so no changelog was checked. Fix the error that awk printed above." >&2
+  exit 2
+fi
+
 MIN_REPEATED_BODY=120
 
 NO_OP_BUMPS="${CHANGELOG_NO_OP_BUMPS:-scripts/changelog-no-op-bumps.txt}"
 
 GE_FLAGS=("--check" "--check-bump:ref" "--check-order" "--check-preserved:ref")
 GE_BAD_REF_MSG="check-changelog-parity: base ref '${2-}' is not a resolvable commit."
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! gate_entry::classify "$@"; then
   case "${1:-}" in
     --check-bump | --check-preserved)
@@ -49,8 +53,6 @@ if [[ ! -e "${manifests[0]}" ]]; then
 fi
 
 version_of() { jq -r '.version // empty' "$1" 2>/dev/null; }
-version_at() { git show "$1:$2" 2>/dev/null | jq -r '.version // empty' 2>/dev/null || true; }
-sans_version_at() { git show "$1:$2" 2>/dev/null | jq -cS 'del(.version)' 2>/dev/null; }
 
 require_semver() {
   [[ "$2" =~ ^[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$ ]] && return
@@ -64,57 +66,13 @@ version_sort_key() {
     echo "check-changelog-parity: version '$2' has a field that is not a number; refusing to compare it." >&2
     exit 2
   fi
-  # shellcheck disable=SC2086  # deliberate word-split of the dotted version on IFS
+  # shellcheck disable=SC2086  # false-positive: deliberate word-split of the dotted version on IFS
   set -- ${2%%[+-]*}
   printf -v "$_vsk_out" '%05d.%05d.%05d' "$((10#${1:-0}))" "$((10#${2:-0}))" "$((10#${3:-0}))"
 }
 
 rendered_lines() {
-  awk -v keep="${2:-}" '
-    {
-      if (!infence && inhtml) {
-        p = index($0, "-->")
-        if (p == 0) next
-        inhtml = 0
-        rem = substr($0, p + 3)
-        while ((q = index(rem, "<!--")) > 0) {
-          rem = substr(rem, q + 4)
-          r = index(rem, "-->")
-          if (r == 0) { inhtml = 1; break }
-          rem = substr(rem, r + 3)
-        }
-        next
-      }
-      # Three optional spaces rather than ` {0,3}`: mawk 1.3.3 implements no ERE
-      # intervals and matches the braces literally, so the fence would stop being
-      # recognized and this scanner would segment every changelog it reads
-      # wrongly. Same CommonMark bound (up to three leading spaces), no interval.
-      if (match($0, /^ ? ? ?`+/) || match($0, /^ ? ? ?~+/)) {
-        seg = substr($0, RSTART, RLENGTH)
-        sub(/^ +/, "", seg)
-        mchar = substr(seg, 1, 1)
-        mlen = length(seg)
-        rest = substr($0, RSTART + RLENGTH)
-        if (mlen >= 3) {
-          if (!infence) {
-            # opening fence; a backtick info string must not contain a backtick
-            if (!(mchar == "`" && rest ~ /`/)) { infence = 1; fchar = mchar; flen = mlen; if (keep != "") print "\001" $0; next }
-          } else if (mchar == fchar && mlen >= flen && rest ~ /^[ \t]*$/) {
-            infence = 0; if (keep != "") print "\001" $0; next
-          }
-        }
-      }
-      if (infence) { if (keep != "") print "\001" $0; next }
-      print
-      rem = $0
-      while ((q = index(rem, "<!--")) > 0) {
-        rem = substr(rem, q + 4)
-        r = index(rem, "-->")
-        if (r == 0) { inhtml = 1; break }
-        rem = substr(rem, r + 3)
-      }
-    }
-  ' "$1"
+  awk -v keep="${2:-}" -f "$SCRIPT_DIR/lib/changelog-rendered-lines.awk" "$1"
 }
 
 changelog_versions() {
@@ -126,38 +84,32 @@ changelog_versions() {
 changelog_versions_batch() {
   local batch_mode="$1"
   shift
+  batch_rows=""
   (($# > 0)) || return 0
-  awk -v mode="$batch_mode" -f "$SCRIPT_DIR/lib/changelog-versions-batch.awk" "$@"
+  if ! batch_rows="$(awk -v mode="$batch_mode" -f "$SCRIPT_DIR/lib/changelog-versions-batch.awk" "$@")"; then
+    echo "check-changelog-parity: scripts/lib/changelog-versions-batch.awk failed, so no changelog was checked. Fix the error that awk printed above." >&2
+    exit 2
+  fi
 }
 
-missing_preserved_headings() {
-  local merge_base="$1" changelog="$2" head_body="$3"
-  local base_body missing v
-  declare -A head_seen
-
-  if ! git cat-file -e "$merge_base:$changelog" 2>/dev/null; then
-    return 0
+rev_show() {
+  local -n rev_show_out="$3"
+  # shellcheck disable=SC2034  # false-positive: a nameref: this assignment writes the caller's variable
+  if ! rev_show_out="$(git show "$1:$2")"; then
+    echo "check-changelog-parity: 'git show $1:$2' failed; refusing to pass without checking." >&2
+    exit 2
   fi
-  if ! base_body="$(git show "$merge_base:$changelog")"; then
-    echo "check-changelog-parity: 'git show $merge_base:$changelog' failed; refusing to pass without checking." >&2
-    return 2
-  fi
+}
 
-  mapfile -t base_versions < <(printf '%s\n' "$base_body" | changelog_versions -)
-  ((${#base_versions[@]} > 0)) || return 0
-
-  mapfile -t head_versions < <(printf '%s\n' "$head_body" | changelog_versions -)
-  for v in ${head_versions[@]+"${head_versions[@]}"}; do head_seen["$v"]=1; done
-
-  missing=""
-  for v in ${base_versions[@]+"${base_versions[@]}"}; do
-    [[ -n "${head_seen[$v]:-}" ]] && continue
-    missing+="${missing:+$'\n'}$v"
+versions_absent_from() {
+  local v
+  local -n wanted_versions="$1" present_versions="$2"
+  local -A present=()
+  for v in ${present_versions[@]+"${present_versions[@]}"}; do present["$v"]=1; done
+  absent_versions=()
+  for v in ${wanted_versions[@]+"${wanted_versions[@]}"}; do
+    [[ -n "${present[$v]:-}" ]] || absent_versions+=("$v")
   done
-  if [[ -n "$missing" ]]; then
-    printf '%s\n' "$missing"
-  fi
-  return 0
 }
 
 repeated_added_bodies() {
@@ -198,6 +150,7 @@ if [[ "$mode" == "--check-order" ]]; then
   duplicated=0
   checked=${#existing_changelogs[@]}
   if ((checked > 0)); then
+    changelog_versions_batch order "${existing_changelogs[@]}"
     while IFS=$'\t' read -r kind changelog a b; do
       b="${b%$'\r'}"
       a="${a%$'\r'}"
@@ -213,7 +166,7 @@ if [[ "$mode" == "--check-order" ]]; then
           ;;
         *) ;;
       esac
-    done < <(changelog_versions_batch order "${existing_changelogs[@]}")
+    done <<<"$batch_rows"
   fi
 
   if ((misordered > 0 || duplicated > 0)); then
@@ -245,10 +198,11 @@ if [[ "$mode" == "--check" ]]; then
   done
   declare -A newest_ver=()
   if ((${#check_changelogs[@]} > 0)); then
+    changelog_versions_batch first "${check_changelogs[@]}"
     while IFS=$'\t' read -r _cf _cv; do
       _cv="${_cv%$'\r'}"
       [[ -n "$_cf" && -z "${newest_ver[$_cf]:-}" ]] && newest_ver["$_cf"]="$_cv"
-    done < <(changelog_versions_batch first "${check_changelogs[@]}")
+    done <<<"$batch_rows"
   fi
   for manifest in ${manifests[@]+"${manifests[@]}"}; do
     plugin_dir="${manifest%/.claude-plugin/plugin.json}"
@@ -291,7 +245,6 @@ declare -A manifest_edited
 declare -A consumed_fragment
 declare -A added_headings
 touched_changelogs=()
-declare -A seen_changelog
 head_commit=HEAD
 if git rev-parse -q --verify 'HEAD^2' >/dev/null 2>&1 && git merge-base --is-ancestor 'HEAD^1' "$base" 2>/dev/null; then
   head_commit='HEAD^2'
@@ -314,33 +267,21 @@ head_has() {
   fi
   [[ -n "$listing" ]]
 }
-head_show() {
-  local -n head_show_out="$2"
-  # shellcheck disable=SC2034  # a nameref: this assignment writes the caller's variable
-  if ! head_show_out="$(git show "$head_commit:$1")"; then
-    echo "check-changelog-parity: 'git show $head_commit:$1' failed; refusing to pass without checking." >&2
-    exit 2
-  fi
-}
 for path in ${diff_paths[@]+"${diff_paths[@]}"}; do
   case "$path" in
-    plugins/*/.claude-plugin/plugin.json)
-      rest="${path#plugins/}"
-      bumped_candidate["${rest%%/*}"]=1
-      if [[ "$(sans_version_at "$merge_base" "$path")" != "$(sans_version_at "$head_commit" "$path")" ]]; then
-        manifest_edited["${rest%%/*}"]=1
-      fi
-      ;;
-    plugins/*/CHANGELOG.md)
-      rest="${path#plugins/}"
-      if [[ "$rest" == "${rest%%/*}/CHANGELOG.md" && -z "${seen_changelog[$path]:-}" ]]; then
-        seen_changelog["$path"]=1
-        touched_changelogs+=("$path")
-      fi
-      ;;
     plugins/*/*)
       rest="${path#plugins/}"
-      shipped_changed["${rest%%/*}"]=1
+      name="${rest%%/*}"
+      case "${rest#*/}" in
+        .claude-plugin/plugin.json)
+          bumped_candidate["$name"]=1
+          if [[ "$mode" == --check-bump && "$(_cf_manifest_sans_version "$merge_base" "$path")" != "$(_cf_manifest_sans_version "$head_commit" "$path")" ]]; then
+            manifest_edited["$name"]=1
+          fi
+          ;;
+        CHANGELOG.md) touched_changelogs+=("$path") ;;
+        *) shipped_changed["$name"]=1 ;;
+      esac
       ;;
     .changes/*/*)
       if ! head_has "$path"; then
@@ -350,10 +291,7 @@ for path in ${diff_paths[@]+"${diff_paths[@]}"}; do
       ;;
     docs/conventions/*/CHANGELOG.md | docs/contracts/*/CHANGELOG.md)
       rest="${path#docs/*/}"
-      if [[ "$rest" == "${rest%%/*}/CHANGELOG.md" && -z "${seen_changelog[$path]:-}" ]]; then
-        seen_changelog["$path"]=1
-        touched_changelogs+=("$path")
-      fi
+      [[ "$rest" != "${rest%%/*}/CHANGELOG.md" ]] || touched_changelogs+=("$path")
       ;;
     *) ;;
   esac
@@ -369,10 +307,7 @@ if [[ "$mode" == "--check-preserved" ]]; then
       exit 2
     fi
     [[ -n "$base_listing" ]] || continue
-    if ! base_body="$(git show "$merge_base:$changelog")"; then
-      echo "check-changelog-parity: 'git show $merge_base:$changelog' failed; refusing to pass without checking." >&2
-      exit 2
-    fi
+    rev_show "$merge_base" "$changelog" base_body
     mapfile -t base_versions < <(printf '%s\n' "$base_body" | changelog_versions -)
     ((${#base_versions[@]} > 0)) || continue
 
@@ -380,9 +315,9 @@ if [[ "$mode" == "--check-preserved" ]]; then
     changelog_at_head=""
     if head_has "$changelog"; then
       changelog_at_head=1
-      head_show "$changelog" head_body
+      rev_show "$head_commit" "$changelog" head_body
       mapfile -t head_versions < <(printf '%s\n' "$head_body" | changelog_versions -)
-    elif ! head_has "${changelog%/CHANGELOG.md}"; then
+    elif [[ "$changelog" == docs/contracts/*/CHANGELOG.md || "$changelog" == docs/conventions/*/CHANGELOG.md ]] || ! head_has "${changelog%/CHANGELOG.md}"; then
       continue
     fi
 
@@ -426,7 +361,6 @@ repeated=0
 empty_bump=0
 fragment_release=0
 release_pr=""
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if changelog_fragments::is_release_pr; then
   release_pr=1
 fi
@@ -442,33 +376,26 @@ done <<<"$rename_listing"
 
 for changelog in ${touched_changelogs[@]+"${touched_changelogs[@]}"}; do
   head_has "$changelog" || continue
-  head_show "$changelog" head_body
-  missing_headings="$(missing_preserved_headings "$merge_base" "$changelog" "$head_body")" ||
-    exit 2
-  if [[ -n "$missing_headings" ]]; then
-    echo "ABSORBED CHANGELOG HEADING: $changelog lost release section heading(s) vs the fork point (a merge-forward may have fused two releases into one section):" >&2
-    while IFS= read -r v; do
-      [[ -z "$v" ]] && continue
-      echo "  ## [$v]" >&2
-    done <<<"$missing_headings"
-    absorbed=$((absorbed + 1))
-  fi
-
+  rev_show "$head_commit" "$changelog" head_body
   base_body=""
   base_path="$changelog"
   git cat-file -e "$merge_base:$changelog" 2>/dev/null || base_path="${rename_source[$changelog]:-}"
   if [[ -n "$base_path" ]] && git cat-file -e "$merge_base:$base_path" 2>/dev/null; then
-    if ! base_body="$(git show "$merge_base:$base_path")"; then
-      echo "check-changelog-parity: 'git show $merge_base:$base_path' failed; refusing to pass without checking." >&2
-      exit 2
-    fi
+    rev_show "$merge_base" "$base_path" base_body
   fi
-  declare -A base_has=()
-  for v in $(printf '%s\n' "$base_body" | changelog_versions -); do base_has["$v"]=1; done
+  mapfile -t base_versions < <(printf '%s\n' "$base_body" | changelog_versions -)
+  mapfile -t head_versions < <(printf '%s\n' "$head_body" | changelog_versions -)
+
+  versions_absent_from base_versions head_versions
+  if [[ "$base_path" == "$changelog" ]] && ((${#absent_versions[@]} > 0)); then
+    echo "ABSORBED CHANGELOG HEADING: $changelog lost release section heading(s) vs the fork point (a merge-forward may have fused two releases into one section):" >&2
+    printf '  ## [%s]\n' "${absent_versions[@]}" >&2
+    absorbed=$((absorbed + 1))
+  fi
+
+  versions_absent_from head_versions base_versions
   added_versions=""
-  for v in $(printf '%s\n' "$head_body" | changelog_versions -); do
-    [[ -n "${base_has[$v]:-}" ]] || added_versions+="$v "
-  done
+  for v in ${absent_versions[@]+"${absent_versions[@]}"}; do added_versions+="$v "; done
   if [[ -n "$added_versions" && "$changelog" == plugins/* ]]; then
     rest="${changelog#plugins/}"
     added_headings["${rest%%/*}"]="$added_versions"
@@ -503,8 +430,8 @@ for manifest in ${manifests[@]+"${manifests[@]}"}; do
     case $? in
       0)
         if [[ -n "${bumped_candidate[$name]:-}" ]]; then
-          head_version="$(version_at "$head_commit" "$manifest")"
-          fork_version="$(version_at "$merge_base" "$manifest")"
+          head_version="$(_cf_manifest_version "$head_commit" "$manifest")"
+          fork_version="$(_cf_manifest_version "$merge_base" "$manifest")"
           if [[ -n "$fork_version" && "$head_version" != "$fork_version" ]]; then
             echo "FRAGMENT-MODE RELEASE: $name is in fragment mode ($CF_LIST) but this change set moves its version $fork_version -> $head_version." >&2
             fragment_release=$((fragment_release + 1))
@@ -523,10 +450,10 @@ for manifest in ${manifests[@]+"${manifests[@]}"}; do
 
   [[ -n "${shipped_changed[$name]:-}" || -n "${bumped_candidate[$name]:-}" ]] || continue
 
-  base_version="$(version_at "$base" "$manifest")"
+  base_version="$(_cf_manifest_version "$base" "$manifest")"
   [[ -n "$base_version" ]] || continue
-  head_version="$(version_at "$head_commit" "$manifest")"
-  fork_version="$(version_at "$merge_base" "$manifest")"
+  head_version="$(_cf_manifest_version "$head_commit" "$manifest")"
+  fork_version="$(_cf_manifest_version "$merge_base" "$manifest")"
 
   if [[ -n "${shipped_changed[$name]:-}" && "$head_version" == "$fork_version" ]]; then
     if [[ -n "${bumped_candidate[$name]:-}" || "$head_version" == "$base_version" ]]; then
@@ -570,13 +497,11 @@ for manifest in ${manifests[@]+"${manifests[@]}"}; do
       END { exit !found }
     '
   }
-  changelog_at_head=""
   head_body=""
   if head_has "$changelog"; then
-    changelog_at_head=1
-    head_show "$changelog" head_body
+    rev_show "$head_commit" "$changelog" head_body
   fi
-  if [[ -n "$changelog_at_head" ]] && has_heading <<<"$head_body"; then
+  if has_heading <<<"$head_body"; then
     if git show "$base:$changelog" 2>/dev/null | has_heading; then
       echo "PRE-EXISTING CHANGELOG ENTRY: $name bumped $base_version -> $head_version but '## [$head_version]' already existed in $changelog at $base; add the release entry in this change set." >&2
       preexisting=$((preexisting + 1))
@@ -584,9 +509,8 @@ for manifest in ${manifests[@]+"${manifests[@]}"}; do
     continue
   fi
 
-  # shellcheck disable=SC2016  # single quotes are deliberate: $ is an ERE metachar being escaped, not a shell expansion
   esc="$(printf '%s' "$head_version" | sed -E 's/[][\\.|$(){}?+*^]/\\&/g')"
-  if found="$([[ -n "$changelog_at_head" ]] && grep -m1 -E "^##[[:space:]]+${esc}([[:space:]]|\$)" <<<"$head_body")"; then
+  if found="$(grep -m1 -E "^##[[:space:]]+${esc}([[:space:]]|\$)" <<<"$head_body")"; then
     echo "CHANGELOG FORMAT: $name $head_version is documented as '${found}' but must use the bracketed Keep-a-Changelog heading '## [$head_version]'." >&2
     malformed=$((malformed + 1))
   else

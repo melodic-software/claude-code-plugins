@@ -17,12 +17,7 @@ declare function setTimeout(fn: () => void, ms: number): unknown
 export const wait = (ms: number): Promise<void> => new Promise(resolve => void setTimeout(resolve, ms))
 export const NIGHT = { time: 'night', weather: 'clear', hall: false, signal: false } as const
 
-/** A command the fake mixer ran: its seq, its words, and when it reached it. */
 export type Ran = { seq: number; words: string[]; at: number }
-/**
- * A fake of the Windows mixer behind the engine: it answers each command line sent to its standard input as the script
- * does, `voices` with the words in `voices` (none when unset).
- */
 export type FakeMixer = {
   ran: Ran[]
   outbox: string[]
@@ -37,7 +32,6 @@ export type FakeMixer = {
 }
 export const isMixerTool = (path: string): boolean => ['/win/powershell.exe', '/usr/bin/wslpath'].includes(fixturePath(path))
 
-/** Runs command lines sent to the mixer's standard input, each line above the last run, one-shots first. */
 export function runLines(m: FakeMixer, text: string, at: number): void {
   const todo = text
     .split('\n')
@@ -52,9 +46,9 @@ export function runLines(m: FakeMixer, text: string, at: number): void {
   m.wake?.()
 }
 
-/** Reads the next piece of the fake mixer's output: its ready line, its answers, a beat dot, or its exit. */
 export async function readMixer(m: FakeMixer, now: () => number, beat: (wake: () => void) => void): Promise<ChildPiece> {
-  if (m.ended) return { exit: { code: m.exitCode ?? 0, signal: null } }
+  const ended = (): ChildPiece => ({ exit: { code: m.exitCode ?? 0, signal: null } })
+  if (m.ended) return ended()
   if (!m.readySent) {
     m.readySent = true
     return { stream: 'stdout', text: '..ready\n' }
@@ -64,14 +58,14 @@ export async function readMixer(m: FakeMixer, now: () => number, beat: (wake: ()
       m.wake = resolve
     })
   }
-  if (m.ended) return { exit: { code: m.exitCode ?? 0, signal: null } }
+  if (m.ended) return ended()
   if (m.outbox.length === 0 && m.exitCode === undefined) {
     await new Promise<void>(resolve => {
       m.wake = resolve
       beat(resolve)
     })
   }
-  if (m.ended) return { exit: { code: m.exitCode ?? 0, signal: null } }
+  if (m.ended) return ended()
   if (m.outbox.length > 0) return { stream: 'stdout', text: `.${m.outbox.splice(0).join('')}` }
   if (m.exitCode !== undefined) {
     m.ended = true
@@ -81,7 +75,6 @@ export async function readMixer(m: FakeMixer, now: () => number, beat: (wake: ()
   return { stream: 'stdout', text: '.' }
 }
 
-/** Ends a fake mixer as `$.process.close` does and wakes any pending read. */
 export function closeMixer(m: FakeMixer, at: number): void {
   if (m.ended) return
   m.ended = true
@@ -89,10 +82,12 @@ export function closeMixer(m: FakeMixer, at: number): void {
   m.wake?.()
 }
 
-/** What the weather and time pieces would give: the fields the sound follows. */
 export const sky: Pick<Fields, 'sun' | 'weather'> = { sun: 0, weather: 0 }
 const standIn: Piece = { name: 'stand-in', fields: () => ({ ...sky }) }
 
+type Exit = { code: number | null; signal: string | null }
+type Output = AsyncGenerator<{ stream: 'stdout' | 'stderr'; text: string }, Exit>
+type Timed = { at: number; fn: () => void; isCancelled?: boolean }
 type Play = { argv: readonly string[]; at: number; endedAt?: number }
 export type Stand = {
   $: EngineInterface
@@ -114,17 +109,21 @@ export type Stand = {
 
 export async function stand(start = EVENING): Promise<Stand> {
   let now = start
-  const timers: { at: number; fn: () => void; isCancelled?: boolean }[] = []
+  const timers: Timed[] = []
   const later = (ms: number, fn: () => void): { cancel: () => void } => {
-    const timer: { at: number; fn: () => void; isCancelled?: boolean } = { at: now + Math.max(0, ms), fn }
+    const timer: Timed = { at: now + Math.max(0, ms), fn }
     timers.push(timer)
-    return { cancel: () => void (timer.isCancelled = true) }
+    return {
+      cancel: () => {
+        timer.isCancelled = true
+      },
+    }
   }
   const sleep = (ms: number): Promise<void> => new Promise(resolve => void later(ms, resolve))
   const store = new Map<string, unknown>()
   const log: string[] = []
   const settle = async (): Promise<void> => {
-    for (let i = 0; i < 300; i++) await Promise.resolve()
+    for (let i = 0; i < 100; i++) await Promise.resolve()
   }
   const s: Stand = {
     $: undefined as unknown as EngineInterface,
@@ -161,7 +160,7 @@ export async function stand(start = EVENING): Promise<Stand> {
   }
   const ok = { stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
   const openMixers = new Map<Child, FakeMixer>()
-  async function* child(argv: readonly string[]): AsyncGenerator<{ stream: 'stdout' | 'stderr'; text: string }, { code: number | null; signal: string | null }> {
+  async function* child(argv: readonly string[]): Output {
     const play: Play = { argv, at: now }
     s.plays.push(play)
     const exit = s.exit
@@ -178,10 +177,10 @@ export async function stand(start = EVENING): Promise<Stand> {
       play.endedAt = now
     }
   }
-  const streamOf = (stream: AsyncGenerator<{ stream: 'stdout' | 'stderr'; text: string }, { code: number | null; signal: string | null }>) => {
-    let resolve: (value: { code: number | null; signal: string | null }) => void = () => undefined
+  const streamOf = (stream: Output) => {
+    let resolve: (value: Exit) => void = () => undefined
     let reject: (error: unknown) => void = () => undefined
-    const result = new Promise<{ code: number | null; signal: string | null }>((yes, no) => {
+    const result = new Promise<Exit>((yes, no) => {
       resolve = yes
       reject = no
     })
@@ -287,14 +286,12 @@ export async function stand(start = EVENING): Promise<Stand> {
 
 export const fileIn = (argv: readonly string[]): string => argv.at(-1)?.replace('/room/sounds/bedroom/', '') ?? ''
 
-/** The commands the last mixer ran, as their words. */
 export const ranBy = (s: Stand): string[] => (s.mixers.at(-1)?.ran ?? []).map(r => r.words.join(' '))
 export const onWindows = (s: Stand): void => {
   s.platform = 'wsl'
   s.files = new Set(['/opt/a/powershell.exe', '/usr/bin/wslpath'])
 }
 
-/** Turns sound off and lets every play end, so the next test starts with nothing playing. */
 export async function quiet(s: Stand): Promise<void> {
   await engineCommand(s.$, await s.ctx(), 'sound', ['off'])
   for (const words of [['volume', '70'], ['pick', 'cicadas', 'auto'], ['pick', 'night', 'auto'], ['pick', 'rain', 'roof'], ['pick', 'thunder', 'storm'], ['objects', 'on']]) await engineCommand(s.$, await s.ctx(), 'sound', words)
@@ -304,7 +301,6 @@ export async function quiet(s: Stand): Promise<void> {
 export const KATYDIDS = 'crickets/katydids.wav'
 export const CRICKETS = 'crickets/crickets.wav'
 
-/** A local clock time on 2026-11-19, `minutesIn` after the start of row `row` by the season's sunrise and sunset. */
 export function intoRow(row: number, minutesIn: number): number {
   const noonOfDay = new Date(2026, 10, 19, 12).getTime()
   const { sunrise, sunset } = seasonOf(noonOfDay)
@@ -312,10 +308,6 @@ export function intoRow(row: number, minutesIn: number): number {
   return new Date(2026, 10, 19, 0, start + minutesIn, 0).getTime()
 }
 
-/**
- * Starts the shader's values with this sky, as the room does at load: from then on the bed follows the world code sent.
- * The values module stays started for the rest of the test file, so a file runs the tests that use it last.
- */
 export function shaderAt(s: Stand, fields: Pick<Fields, 'sun' | 'weather'>): void {
   startShader({ ...DEFAULT_STATE }, { ...fields, work: 0, zone: 0, hall: 0 }, 480, s.now())
 }

@@ -217,6 +217,9 @@ describe("render", () => {
 });
 
 describe("deliverView", () => {
+  const deliverPlan = ({ decidedBy = "plugin default", ...rest } = {}) =>
+    deliverView({ kind: "plan", record: PLAN_RECORD, resolution: resolution("artifact", decidedBy), write: memory().write, ...rest });
+
   test("a medium registered only in a fixture registry delivers a plan view", () => {
     const delivered = [];
     const fake = Object.freeze({
@@ -237,15 +240,13 @@ describe("deliverView", () => {
   });
 
   test("the shipped default publishes a public repository's clean record", () => {
-    const { write } = memory();
-    const out = deliverView({ kind: "plan", record: PLAN_RECORD, resolution: resolution("artifact", "plugin default"), visibility: "PUBLIC", write });
+    const out = deliverPlan({ visibility: "PUBLIC" });
     assert.equal(out.delivery.publish, "/views/plan-1.html");
     assert.deepEqual(out.report, ["view: artifact (plugin default)"]);
   });
 
   test("the publish gate keeps the shipped default local for a private repository", () => {
-    const { write } = memory();
-    const out = deliverView({ kind: "plan", record: PLAN_RECORD, resolution: resolution("artifact", "plugin default"), visibility: "PRIVATE", write });
+    const out = deliverPlan({ visibility: "PRIVATE" });
     assert.equal(out.delivery.publish, undefined);
     assert.equal(out.delivery.location, "/views/plan-1.html");
     assert.match(out.report[0], /^view: file \(publish gate: .*PRIVATE/);
@@ -253,19 +254,19 @@ describe("deliverView", () => {
   });
 
   test("the publish gate keeps the shipped default local when the visibility is not given", () => {
-    const out = deliverView({ kind: "plan", record: PLAN_RECORD, resolution: resolution("artifact", "plugin default"), write: memory().write });
+    const out = deliverPlan();
     assert.equal(out.delivery.publish, undefined);
   });
 
   test("the publish gate keeps a credential-shaped record local in a public repository", () => {
     const record = PLAN_RECORD.replace("Cache repeated query results", `token ghp_${"a".repeat(36)}`);
-    const out = deliverView({ kind: "plan", record, resolution: resolution("artifact", "plugin default"), visibility: "PUBLIC", write: memory().write });
+    const out = deliverPlan({ record, visibility: "PUBLIC" });
     assert.equal(out.delivery.publish, undefined);
     assert.match(out.report[0], /^view: file \(publish gate: .*GitHub token/);
   });
 
   test("an artifact the reader chose in userConfig publishes from a private repository", () => {
-    const out = deliverView({ kind: "plan", record: PLAN_RECORD, resolution: resolution("artifact", "userConfig"), visibility: "PRIVATE", write: memory().write });
+    const out = deliverPlan({ decidedBy: "userConfig", visibility: "PRIVATE" });
     assert.equal(out.delivery.publish, "/views/plan-1.html");
   });
 
@@ -287,12 +288,16 @@ describe("the planning producer", () => {
 
 describe("the build-view CLI", () => {
   const env = (dir, extra = {}) => ({ ...process.env, HOME: dir, USERPROFILE: dir, CLAUDE_PROJECT_DIR: dir, TMPDIR: dir, TEMP: dir, TMP: dir, CI: "", ...extra });
+  const runCli = (dir, args, { input, extra } = {}) => spawnSync("node", [CLI, ...args], { input, encoding: "utf8", env: env(dir, extra) });
+  const designRecord = (dir) => {
+    const path = join(dir, "PLAN.md");
+    writeFileSync(path, DESIGN_RECORD);
+    return path;
+  };
 
   test("design --record writes one HTML page", () => {
     const dir = tempDir();
-    const record = join(dir, "PLAN.md");
-    writeFileSync(record, DESIGN_RECORD);
-    const run = spawnSync("node", [CLI, "design", "--record", record], { encoding: "utf8", env: env(dir) });
+    const run = runCli(dir, ["design", "--record", designRecord(dir)]);
     assert.equal(run.status, 0, run.stderr);
     const path = run.stdout.trim();
     assert.equal(path, join(dir, "planning-views", "design.html"));
@@ -302,9 +307,7 @@ describe("the build-view CLI", () => {
 
   test("--option resolves, gates and delivers, then prints the report line", () => {
     const dir = tempDir();
-    const record = join(dir, "PLAN.md");
-    writeFileSync(record, DESIGN_RECORD);
-    const run = spawnSync("node", [CLI, "design", "--record", record, "--option", "auto"], { encoding: "utf8", env: env(dir) });
+    const run = runCli(dir, ["design", "--record", designRecord(dir), "--option", "auto"]);
     assert.equal(run.status, 0, run.stderr);
     const [json, report] = run.stdout.trim().split("\n");
     const delivery = JSON.parse(json);
@@ -315,7 +318,7 @@ describe("the build-view CLI", () => {
 
   test("a non-interactive run builds no page", () => {
     const dir = tempDir();
-    const run = spawnSync("node", [CLI, "plan", "--option", "artifact"], { input: PLAN_RECORD, encoding: "utf8", env: env(dir, { CI: "true" }) });
+    const run = runCli(dir, ["plan", "--option", "artifact"], { input: PLAN_RECORD, extra: { CI: "true" } });
     assert.equal(run.status, 0, run.stderr);
     const [json, report] = run.stdout.trim().split("\n");
     assert.deepEqual(JSON.parse(json), { location: "terminal" });
@@ -323,18 +326,18 @@ describe("the build-view CLI", () => {
   });
 
   test("an empty --option is unset, as the resolver reads it", () => {
-    const run = spawnSync("node", [CLI, "plan", "--option", ""], { input: PLAN_RECORD, encoding: "utf8", env: env(tempDir(), { CI: "true" }) });
+    const run = runCli(tempDir(), ["plan", "--option", ""], { input: PLAN_RECORD, extra: { CI: "true" } });
     assert.equal(run.status, 0, run.stderr);
     assert.match(run.stdout.trim().split("\n")[1], /^view: terminal \(fell back: artifact unreachable/);
   });
 
   test("--argument naming no medium exits 2", () => {
-    const run = spawnSync("node", [CLI, "plan", "--option", "auto", "--argument", "paper"], { input: PLAN_RECORD, encoding: "utf8", env: env(tempDir()) });
+    const run = runCli(tempDir(), ["plan", "--option", "auto", "--argument", "paper"], { input: PLAN_RECORD });
     assert.equal(run.status, 2);
   });
 
   test("--option with --connect exits 2", () => {
-    const run = spawnSync("node", [CLI, "plan", "--option", "auto", "--connect", "http://127.0.0.1:8765", "--out", "/x/page.html"], { input: PLAN_RECORD, encoding: "utf8", env: env(tempDir()) });
+    const run = runCli(tempDir(), ["plan", "--option", "auto", "--connect", "http://127.0.0.1:8765", "--out", "/x/page.html"], { input: PLAN_RECORD });
     assert.equal(run.status, 2);
   });
 });

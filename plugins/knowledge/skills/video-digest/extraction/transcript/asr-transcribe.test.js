@@ -8,9 +8,6 @@ import {
   runAsrTranscription,
 } from "./asr-transcribe.js";
 
-/**
- * @param {Partial<{success: boolean, code: number|null, stdout: string, stderr: string, error: string}>} overrides
- */
 function spawnResult(overrides = {}) {
   return {
     success: false,

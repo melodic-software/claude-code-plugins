@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG SESSION_SETTINGS_FILE
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,7 +38,7 @@ manifest() {
   printf '{"requires":[%s]}\n' "$joined" >"$dir/prerequisites.json"
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/bin" "$WORK/node_modules/.bin"
 manifest "$WORK/plugin-a" plugin-a "$(entry present-tool required)" "$(entry missing-tool required node_modules/.bin/missing-tool)"
@@ -90,8 +90,9 @@ mkdir -p "$WORK/tools" "$WORK/stub"
 ln -s "$(command -v git)" "$WORK/tools/git"
 NOCLAUDE_PATH="$WORK/tools"
 STUB_PATH="$WORK/stub:$WORK/tools"
+run_fleet() { (cd "$1" && PATH="$2" CLAUDE_CONFIG_DIR="$3" CLAUDE_PROJECT_DIR="$4" "$NODE" "$SCRIPT"); }
 
-out="$(cd "$PROJECT" && PATH="$NOCLAUDE_PATH" CLAUDE_CONFIG_DIR="$CONFIG" CLAUDE_PROJECT_DIR="$PROJECT" "$NODE" "$SCRIPT")"
+out="$(run_fleet "$PROJECT" "$NOCLAUDE_PATH" "$CONFIG" "$PROJECT")"
 rc=$?
 expect_eq "project-local enablement is read" 1 "$rc"
 expect_has "project-local plugin row" $'plugin-b\tabsent-b\tcli\trequired\tmissing' "$out"
@@ -99,28 +100,28 @@ expect_has "project-local plugin row" $'plugin-b\tabsent-b\tcli\trequired\tmissi
 rm "$PROJECT/.claude/settings.local.json"
 manifest "$WORK/repo/plugins/plugin-c" plugin-c "$(entry absent-c required)"
 git -C "$WORK/repo" init -q
-out="$(cd "$WORK/repo" && PATH="$NOCLAUDE_PATH" CLAUDE_CONFIG_DIR="$CONFIG" CLAUDE_PROJECT_DIR="$PROJECT" "$NODE" "$SCRIPT")"
+out="$(run_fleet "$WORK/repo" "$NOCLAUDE_PATH" "$CONFIG" "$PROJECT")"
 rc=$?
 expect_eq "empty enabled fleet exits 0" 0 "$rc"
 expect_has "empty enabled fleet prints an empty table" 'missing=0 present=0' "$out"
 
 mkdir -p "$WORK/emptyconfig"
-out="$(cd "$WORK/repo" && PATH="$NOCLAUDE_PATH" CLAUDE_CONFIG_DIR="$WORK/emptyconfig" CLAUDE_PROJECT_DIR="" "$NODE" "$SCRIPT")"
+out="$(run_fleet "$WORK/repo" "$NOCLAUDE_PATH" "$WORK/emptyconfig" "")"
 rc=$?
 expect_eq "no state falls back to the repository scan" 1 "$rc"
 expect_has "repository scan row" $'plugin-c\tabsent-c\tcli\trequired\tmissing' "$out"
 
 mkdir -p "$WORK/notarepo"
-out="$(cd "$WORK/notarepo" && PATH="$NOCLAUDE_PATH" CLAUDE_CONFIG_DIR="$WORK/emptyconfig" CLAUDE_PROJECT_DIR="" "$NODE" "$SCRIPT" 2>&1)"
+out="$(run_fleet "$WORK/notarepo" "$NOCLAUDE_PATH" "$WORK/emptyconfig" "" 2>&1)"
 rc=$?
 expect_eq "no state and no repository exits 2" 2 "$rc"
 expect_has "no state and no repository says so" 'no plugin roots to read' "$out"
 
 printf '%s\n' '{"enabledPlugins":{"plugin-b@m":"false"}}' >"$PROJECT/.claude/settings.local.json"
-out="$(cd "$PROJECT" && PATH="$NOCLAUDE_PATH" CLAUDE_CONFIG_DIR="$CONFIG" CLAUDE_PROJECT_DIR="$PROJECT" "$NODE" "$SCRIPT")"
+out="$(run_fleet "$PROJECT" "$NOCLAUDE_PATH" "$CONFIG" "$PROJECT")"
 expect_has "fallback ignores a non-Boolean value" 'missing=0 present=0' "$out"
 printf '%s\n' '{"enabledPlugins":{"plugin-b@m":true,"other@m":"yes"}}' >"$PROJECT/.claude/settings.local.json"
-out="$(cd "$PROJECT" && PATH="$NOCLAUDE_PATH" CLAUDE_CONFIG_DIR="$CONFIG" CLAUDE_PROJECT_DIR="$PROJECT" "$NODE" "$SCRIPT")"
+out="$(run_fleet "$PROJECT" "$NOCLAUDE_PATH" "$CONFIG" "$PROJECT")"
 expect_has "fallback skips the whole file when any value is non-Boolean" 'missing=0 present=0' "$out"
 rm "$PROJECT/.claude/settings.local.json"
 
@@ -133,7 +134,7 @@ chmod +x "$WORK/stub/claude"
 for n in d e f; do
   manifest "$WORK/plugin-$n" "plugin-$n" "$(entry "absent-$n" required)"
 done
-run_stub() { (cd "$PROJECT" && PATH="$STUB_PATH" STUB_LIST="$1" CLAUDE_CONFIG_DIR="$CONFIG" CLAUDE_PROJECT_DIR="$PROJECT" "$NODE" "$SCRIPT"); }
+run_stub() { STUB_LIST="$1" run_fleet "$PROJECT" "$STUB_PATH" "$CONFIG" "$PROJECT"; }
 
 out="$(run_stub "[{\"id\":\"d@m\",\"scope\":\"user\",\"enabled\":true,\"installPath\":\"$WORK/plugin-d\"},
  {\"id\":\"e@m\",\"scope\":\"user\",\"enabled\":false,\"installPath\":\"$WORK/plugin-e\"}]")"
@@ -164,22 +165,13 @@ rc=$?
 expect_eq "cli: an empty list is an empty fleet, not a repository scan" 0 "$rc"
 
 printf '%s\n' '{"enabledPlugins":{"plugin-b@m":true}}' >"$PROJECT/.claude/settings.local.json"
-printf '%s\n' '{"enabledPlugins":{"plugin-b@m":false}}' >"$WORK/session.json"
-listing="[{\"id\":\"plugin-b@m\",\"scope\":\"local\",\"enabled\":true,\"installPath\":\"$WORK/plugin-b\",\"projectPath\":\"$PROJECT\"}]"
-out="$(cd "$PROJECT" && PATH="$STUB_PATH" STUB_LIST="$listing" SESSION_SETTINGS_FILE="$WORK/session.json" CLAUDE_CONFIG_DIR="$CONFIG" CLAUDE_PROJECT_DIR="$PROJECT" "$NODE" "$SCRIPT")"
-expect_has "session: a plugin the session file turns off is not read" 'missing=0 present=0' "$out"
-out="$(cd "$PROJECT" && PATH="$STUB_PATH" STUB_LIST="$listing" SESSION_SETTINGS_FILE="$WORK/absent.json" CLAUDE_CONFIG_DIR="$CONFIG" CLAUDE_PROJECT_DIR="$PROJECT" "$NODE" "$SCRIPT")"
-expect_has "session: a missing session file adds nothing" $'plugin-b\tabsent-b\tcli\trequired\tmissing' "$out"
-printf '%s\n' '{"enabledPlugins":{"plugin-b@m":true}}' >"$WORK/session.json"
 printf '%s\n' '{"enabledPlugins":{"plugin-b@m":false}}' >"$WORK/managed.json"
-out="$(cd "$PROJECT" && PATH="$NOCLAUDE_PATH" SESSION_SETTINGS_FILE="$WORK/session.json" CLAUDE_CONFIG_DIR="$CONFIG" CLAUDE_PROJECT_DIR="$PROJECT" MANAGED="$WORK/managed.json" CHECKER="$SCRIPT" "$NODE" --input-type=module -e '
+out="$(cd "$PROJECT" && PATH="$NOCLAUDE_PATH" CLAUDE_CONFIG_DIR="$CONFIG" CLAUDE_PROJECT_DIR="$PROJECT" MANAGED="$WORK/managed.json" CHECKER="$SCRIPT" "$NODE" --input-type=module -e '
 const { run } = await import(process.env.CHECKER);
 process.exitCode = run([], { managed: [process.env.MANAGED] });
 ')"
-expect_has "session: a managed file that turns the plugin off wins over the session file" 'missing=0 present=0' "$out"
-rm "$PROJECT/.claude/settings.local.json"
+expect_has "fallback: a managed file that turns the plugin off wins over the project's local file" 'missing=0 present=0' "$out"
 
-printf '%s\n' '{"enabledPlugins":{"plugin-b@m":true}}' >"$PROJECT/.claude/settings.local.json"
 out="$(run_stub "not json" 2>&1)"
 rc=$?
 expect_eq "unparsable claude output exits 2" 2 "$rc"
@@ -194,9 +186,8 @@ cat "$STUB_FILE"
 EOF
 chmod +x "$WORK/stubfile/claude"
 ln -sf "$(command -v cat)" "$WORK/tools/cat"
-run_stub_file() { (cd "$PROJECT" && PATH="$WORK/stubfile:$WORK/tools" STUB_FILE="$1" CLAUDE_CONFIG_DIR="$CONFIG" CLAUDE_PROJECT_DIR="$PROJECT" "$NODE" "$SCRIPT" 2>"$WORK/stderr"); }
+run_stub_file() { STUB_FILE="$1" run_fleet "$PROJECT" "$WORK/stubfile:$WORK/tools" "$CONFIG" "$PROJECT" 2>"$WORK/stderr"; }
 
-# shellcheck disable=SC2016 # the JavaScript is single-quoted on purpose
 "$NODE" -e '
 const rows = Array.from({ length: 2500 }, (_, i) => ({ id: `pad${i}@m`, scope: "user", enabled: false, installPath: `/nonexistent/${i}`, note: "x".repeat(100) }));
 rows.push({ id: "d@m", scope: "user", enabled: true, installPath: process.argv[2] });

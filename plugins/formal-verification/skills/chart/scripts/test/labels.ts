@@ -1,7 +1,7 @@
 import { inspect } from "node:util";
 import { drawnEdges, mermaid as chartText } from "../backends/mermaid.ts";
 import { checkView } from "../frontends/view.ts";
-import type { Chart, ChartState, State, Step, View } from "../ir.ts";
+import { append, type Chart, type ChartState, type State, type Step, type View } from "../ir.ts";
 import { walk } from "../passes/reach.ts";
 import { project } from "../pipeline.ts";
 
@@ -192,7 +192,7 @@ const BAD_COLORS: unknown[] = [
   ["blue"],
 ];
 
-const random = (seed: number) => {
+export const random = (seed: number) => {
   let a = seed >>> 0;
   const next = () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -210,7 +210,7 @@ const random = (seed: number) => {
   };
 };
 
-type Random = ReturnType<typeof random>;
+export type Random = ReturnType<typeof random>;
 
 const label = (r: Random) => {
   let s = "";
@@ -401,10 +401,7 @@ function expected(chart: Chart): Want {
     const drawn = drawnEdges(region);
     const tree = (prefix: string[], parent: string | null, below: ChartState[]) => {
       const heads = new Map<string, ChartState[]>();
-      for (const s of below) {
-        const head = s.path[prefix.length];
-        heads.set(head, [...(heads.get(head) ?? []), s]);
-      }
+      for (const s of below) append(heads, s.path[prefix.length], s);
       for (const [head, under] of heads) {
         const path = [...prefix, head];
         const inner: ChartState[] = [];

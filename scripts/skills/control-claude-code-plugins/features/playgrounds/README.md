@@ -4,7 +4,7 @@ The skills of `plugins/playgrounds`. Each one is driven with `<plugin-dir>` set 
 
 ## Parts
 
-- `use`: Route playground requests to the first-party plugin, or install it, with recipes and guidance.
+- `use`: Route playground requests to the first-party plugin and deliver the page.
 
 ## Sub-features
 
@@ -28,7 +28,6 @@ Drive the skill as the driving tool's `skills/invoke` feature, with `<plugin>` s
 
 ## Gotchas
 
-- A skill marked `No slash command.` runs only from its plain-words entry point; one marked `No plain-words entry.` runs only from its slash command.
 - The plugin declares a dependency on `playground` from `claude-plugins-official`
   (`plugins/playgrounds/.claude-plugin/plugin.json`). A local drive's session loads none of the
   person's installed plugins (its init event lists only the plugin under test and the built-in

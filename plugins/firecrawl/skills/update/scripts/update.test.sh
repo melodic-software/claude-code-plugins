@@ -131,6 +131,15 @@ assert_eq "placeholder sync date reads as empty" "" "$(recorded_sync_date)"
 UPSTREAM_MD="$FIXTURE_UP"
 assert_eq "parses recorded Last sync" "2026-05-22" "$(recorded_sync_date)"
 
+curl() { printf '%s' "$registry_body"; }
+registry_body='{"version":"1.18.0"}'
+assert_eq "registry version is read" "1.18.0" "$(latest_cli_version)"
+registry_body='{"name":"firecrawl-cli"}'
+assert_eq "registry body without a version reads as empty" "" "$(latest_cli_version)"
+out=$(run_check 2>&1)
+assert_contains "registry body without a version: reported as unreachable" "$out" "failed to reach npm registry"
+unset -f curl
+
 stub_current="1.18.0"
 stub_latest="1.18.0"
 stub_sha="abc123def456"
@@ -258,8 +267,9 @@ reset_apply() {
   mkdir -p "$APPLY/prefix/bin" "$APPLY/launcher"
   : >"$APPLY/npm.log"
   : >"$APPLY/firecrawl.log"
-  printf '%s\n' "$APPLY_PRIOR_RECORD" >"$APPLY_RECORD"
+  printf '%s\n' "${3:-$APPLY_PRIOR_RECORD}" >"$APPLY_RECORD"
   printf '%s\n' "$1" >"$APPLY/version"
+  place_firecrawl "$2"
 }
 
 run_stubbed() {
@@ -287,8 +297,7 @@ assert_no_install() {
   assert_eq "$1: npm install never ran" "" "$(cat "$APPLY/npm.log")"
 }
 
-reset_apply "1.0.0"
-place_firecrawl "$APPLY/prefix/bin"
+reset_apply "1.0.0" "$APPLY/prefix/bin"
 run_stubbed_apply "$APPLY/prefix/bin" "2.0.0"
 assert_exit "npm-owned: exit 0" 0 "$apply_exit"
 assert_eq "npm-owned: install ran once" "install -g firecrawl-cli@latest" "$(cat "$APPLY/npm.log")"
@@ -296,54 +305,46 @@ assert_contains "npm-owned: records the new version" "$(cat "$APPLY_RECORD")" "C
 assert_contains "npm-owned: records the rollback target" "$(cat "$APPLY_RECORD")" "rollback target): 1.0.0"
 assert_eq "npm-owned: self-update turned off" "update --disable-auto" "$(cat "$APPLY/firecrawl.log")"
 
-reset_apply "1.0.0"
-place_firecrawl "$APPLY/prefix/bin"
+reset_apply "1.0.0" "$APPLY/prefix/bin"
 STUB_UPDATE_FAIL=1 run_stubbed_apply "$APPLY/prefix/bin" "2.0.0"
 assert_apply_wrote_nothing "disable-auto fails"
 assert_contains "disable-auto fails: says so" "$apply_out" "firecrawl update --disable-auto failed"
 
-reset_apply "1.0.0"
-place_firecrawl "$APPLY/launcher"
+reset_apply "1.0.0" "$APPLY/launcher"
 run_stubbed_apply "$APPLY/prefix/bin" "2.0.0"
 assert_apply_wrote_nothing "launcher behind latest"
 assert_no_install "launcher behind latest"
 assert_contains "launcher behind latest: names the launcher as owner" "$apply_out" "$APPLY/launcher/firecrawl"
 
-reset_apply "2.0.0"
-place_firecrawl "$APPLY/launcher"
+reset_apply "2.0.0" "$APPLY/launcher"
 run_stubbed_apply "$APPLY/prefix/bin" "2.0.0"
 assert_apply_wrote_nothing "launcher at latest"
 assert_no_install "launcher at latest"
 
-reset_apply "1.0.0"
-place_firecrawl "$APPLY/prefix"
+reset_apply "1.0.0" "$APPLY/prefix"
 run_stubbed_apply "$APPLY/prefix" "2.0.0"
 assert_apply_wrote_nothing "Unix, command in the prefix itself"
 assert_no_install "Unix, command in the prefix itself"
 
-reset_apply "1.0.0"
-place_firecrawl "$APPLY/prefix/bin"
+reset_apply "1.0.0" "$APPLY/prefix/bin"
 run_stubbed_apply "$APPLY/prefix/bin" "2.0.0" "Linux" "FAIL"
 assert_apply_wrote_nothing "npm prefix unreadable"
 assert_no_install "npm prefix unreadable"
 assert_contains "npm prefix unreadable: says so" "$apply_out" "npm prefix -g"
 
-reset_apply "1.0.0"
-place_firecrawl "$APPLY/prefix/bin"
+reset_apply "1.0.0" "$APPLY/prefix/bin"
 run_stubbed_apply "$APPLY/prefix/bin" "1.0.0"
 assert_apply_wrote_nothing "version unchanged after install"
 assert_contains "version unchanged after install: names the version it read" "$apply_out" "reports 1.0.0"
 assert_contains "version unchanged after install: names the expected version" "$apply_out" "2.0.0"
 
 WINDOWS_PREFIX=$'C:\\fixture\\npm\r'
-reset_apply "1.0.0"
-place_firecrawl "$APPLY/prefix"
+reset_apply "1.0.0" "$APPLY/prefix"
 run_stubbed_apply "$APPLY/prefix" "2.0.0" "MINGW64_NT-10.0-26100" "$WINDOWS_PREFIX"
 assert_exit "Windows, command in the prefix: exit 0" 0 "$apply_exit"
 assert_contains "Windows, command in the prefix: records the new version" "$(cat "$APPLY_RECORD")" "CLI version at sync: 2.0.0"
 
-reset_apply "1.0.0"
-place_firecrawl "$APPLY/launcher"
+reset_apply "1.0.0" "$APPLY/launcher"
 run_stubbed_apply "$APPLY/prefix" "2.0.0" "MINGW64_NT-10.0-26100" "$WINDOWS_PREFIX"
 assert_apply_wrote_nothing "Windows, launcher elsewhere"
 assert_no_install "Windows, launcher elsewhere"
@@ -355,9 +356,7 @@ SYNCED_RECORD="- Last sync: 2026-05-22
 - Upstream SHA256: oldsha
 - CLI version at sync: 1.0.0
 - Previous CLI version (rollback target): 0.9.0"
-reset_apply "1.0.0"
-printf '%s\n' "$SYNCED_RECORD" >"$APPLY_RECORD"
-place_firecrawl "$APPLY/prefix/bin"
+reset_apply "1.0.0" "$APPLY/prefix/bin" "$SYNCED_RECORD"
 
 run_stubbed_apply "$APPLY/prefix/bin" "2.0.0"
 assert_exit "apply: exit 0" 0 "$apply_exit"
@@ -385,9 +384,7 @@ run_stubbed --check "$APPLY/prefix/bin" "2.0.0"
 assert_exit "check after record-upstream: in sync, exit 0" 0 "$apply_exit"
 assert_contains "check after record-upstream: reports unchanged" "$apply_out" "upstream unchanged"
 
-reset_apply "1.5.0"
-printf '%s\n' "$SYNCED_RECORD" >"$APPLY_RECORD"
-place_firecrawl "$APPLY/launcher"
+reset_apply "1.5.0" "$APPLY/launcher" "$SYNCED_RECORD"
 run_stubbed --record-upstream "$APPLY/prefix/bin" "9.9.9"
 assert_exit "record-upstream behind a launcher: exit 0" 0 "$apply_exit"
 assert_no_install "record-upstream behind a launcher"
@@ -395,16 +392,13 @@ record=$(cat "$APPLY_RECORD")
 assert_contains "record-upstream behind a launcher: CLI line reads the running version" "$record" "CLI version at sync: 1.5.0"
 assert_contains "record-upstream behind a launcher: keeps the rollback target" "$record" "rollback target): 0.9.0"
 
-reset_apply "1.0.0"
-printf '%s\n' "$SYNCED_RECORD" >"$APPLY_RECORD"
-place_firecrawl "$APPLY/prefix/bin"
+reset_apply "1.0.0" "$APPLY/prefix/bin" "$SYNCED_RECORD"
 STUB_UPSTREAM_DOWN=1 run_stubbed --record-upstream "$APPLY/prefix/bin" "9.9.9"
 assert_exit "record-upstream, upstream down: exit 2" 2 "$apply_exit"
 assert_eq "record-upstream, upstream down: record untouched" "$SYNCED_RECORD" "$(cat "$APPLY_RECORD")"
 
-reset_apply "1.0.0"
+reset_apply "1.0.0" "$APPLY/prefix/bin"
 rm -f "$APPLY_RECORD"
-place_firecrawl "$APPLY/prefix/bin"
 run_stubbed_apply "$APPLY/prefix/bin" "2.0.0"
 assert_exit "first apply: exit 0" 0 "$apply_exit"
 run_stubbed --check "$APPLY/prefix/bin" "2.0.0"

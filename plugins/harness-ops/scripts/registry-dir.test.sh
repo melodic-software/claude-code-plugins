@@ -32,7 +32,7 @@ for tool in git node jq; do
   fi
 done
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 N=0
 
@@ -60,12 +60,13 @@ run "$R"
 check "neither set: exits 0" test "$RC" -eq 0
 check "neither set: layer default, no directory" test "$(got '"\(.layer) \(.registry_dir) \(.data_dir) \(.path)"')" == "default null null null"
 check "neither set: no errors" test "$(got '.errors | length')" -eq 0
+TMPDIR="$TEST_TMPDIR/absent" run "$R"
+check "no usable temporary directory: exits 0" test "$RC" -eq 0
 
 run "$R" 'tools/registry'
 check "userConfig only: layer userConfig" test "$(got '"\(.layer) \(.registry_dir)"')" == "userConfig tools/registry"
 check "userConfig only: directory joined to the project" test "$(got .data_dir)" == "$R/tools/registry"
 
-# shellcheck disable=SC2016 # the literal placeholder is the input under test
 run "$R" '${user_config.registry_dir}'
 check "unrendered placeholder: layer default" test "$(got .layer)" == "default"
 run "$R" ''
@@ -118,7 +119,6 @@ check "other keys: no registry_dir errors" test "$(got '.errors | length')" -eq 
 
 new_repo
 mkdir -p "$R/conventions"
-# shellcheck disable=SC2016 # the backticks are the pointer line's literal Markdown
 printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `conventions`.\n<!-- END GENERATED: convention-home -->\n' >"$R/AGENTS.md"
 printf 'registry_dir: bound/registry\n' >"$R/conventions/harness-ops.yaml"
 team 'ignored/registry'
@@ -148,14 +148,14 @@ check "subdirectory: the team file is read at the toplevel" test "$(got '"\(.lay
 check "subdirectory: the team value joins the toplevel" test "$(got .data_dir)" == "$R/docs/registry"
 
 new_repo
-# shellcheck disable=SC2016 # the literal metacharacters are the input under test
 for value in 'r$(touch pwned)' 'r`touch pwned`' 'r;touch pwned' 'r b' "r'q" 'r"q'; do
-  printf 'registry_dir: %s\n' "$(jq -Rn --arg v "$value" '$v')" >"$R/docs/conventions/harness-ops.yaml"
+  encoded="$(jq -Rn --arg v "$value" '$v')"
+  team "$encoded"
   run "$R" 'tools/registry'
   check "metacharacter in team ($value): layer default" test "$(got .layer)" == "default"
   check "metacharacter in team ($value): named" test "$(got '[.errors[] | select(startswith("team (") and contains("character outside"))] | length')" -eq 1
-  printf 'registry_dir: reg\n' >"$R/docs/conventions/harness-ops.yaml"
-  printf 'registry_dir: %s\n' "$(jq -Rn --arg v "$value" '$v')" >"$R/docs/conventions/harness-ops.local.yaml"
+  team reg
+  personal "$encoded"
   run "$R"
   check "metacharacter in local ($value): the team value stands" test "$(got '"\(.layer) \(.registry_dir)"')" == "team reg"
   check "metacharacter in local ($value): named" test "$(got '[.errors[] | select(startswith("local (") and contains("character outside"))] | length')" -eq 1

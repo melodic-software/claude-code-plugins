@@ -1,5 +1,3 @@
-"""Deterministic rubric scorers for the held-out H-build and H-audit scenarios."""
-
 from __future__ import annotations
 
 import posixpath
@@ -77,7 +75,6 @@ class _HBuildCtx:
 
 
 def h_conventions_entry(ws: Path, arm: str, h: HHelpers) -> tuple[str, str]:
-    """The text of the conventions Tools lines naming `tq commit` for this arm, and its location."""
     agents_path = ws / "AGENTS.md"
     agents = agents_path.read_text(encoding="utf-8") if agents_path.exists() else ""
     if arm == "A2":

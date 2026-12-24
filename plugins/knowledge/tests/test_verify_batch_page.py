@@ -64,6 +64,9 @@ def checklist(
     )
 
 
+FORGED_CHECKLIST = checklist("  - Verification status: verified", tick="x")
+
+
 def handoff(status_line: str = f"Verification status: {AWAITING}") -> str:
     return f"{status_line}\n\n# Handoff\n\n## Decisions\n\nNone.\n"
 
@@ -71,6 +74,10 @@ def handoff(status_line: str = f"Verification status: {AWAITING}") -> str:
 CLEAN_VERDICT = (
     "Verdict: PASS\nFindings: high 0, medium 0, low 0\nEffective effort: high\n"
 )
+
+
+def backdate(path: Path) -> None:
+    os.utime(path, (1_000_000_000, 1_000_000_000))
 
 
 class BatchPageCase(unittest.TestCase):
@@ -83,8 +90,7 @@ class BatchPageCase(unittest.TestCase):
         self.put("SOURCES.md", INVENTORY)
         self.put("digests/00-intro.md", digest("Intro line one."))
         self.put("digests/01-usage.md", digest("Run the tool with care."))
-        self.put("docpage-digest-checklist.md", checklist())
-        self.put("interview-handoff.md", handoff())
+        self.reset_status_files()
         self.page = {
             "status": "claimed",
             "verification": AWAITING,
@@ -97,11 +103,15 @@ class BatchPageCase(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", newline="\n")
 
+    def reset_status_files(self) -> None:
+        self.put("docpage-digest-checklist.md", checklist())
+        self.put("interview-handoff.md", handoff())
+
     def read(self, rel: str) -> str:
         return (self.slice / rel).read_text(encoding="utf-8")
 
     def pin(self) -> None:
-        subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        subprocess.run(
             [sys.executable, str(SCRIPTS / "pin-manifest.py"), str(self.slice)],
             check=True,
             capture_output=True,
@@ -128,10 +138,17 @@ class BatchPageCase(unittest.TestCase):
         return self.slice / rel
 
     def seal(self) -> None:
-        """Pin the tree and write both arms' clean verdicts, as a passing run leaves them."""
         self.pin()
         self.verdict("a")
         self.verdict("b")
+
+    def run_check(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(CHECK), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
     def check(
         self,
@@ -145,57 +162,46 @@ class BatchPageCase(unittest.TestCase):
         result.write_text(
             json.dumps(self.page if page is None else page), encoding="utf-8"
         )
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [
-                sys.executable,
-                str(CHECK),
-                "--result",
-                str(result),
-                "--slice",
-                str(self.slice if slice_arg is None else slice_arg),
-                "--root",
-                str(self.root if root is None else root),
-                "--started-at",
-                started_at,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
+        return self.run_check(
+            "--result",
+            str(result),
+            "--slice",
+            str(self.slice if slice_arg is None else slice_arg),
+            "--root",
+            str(self.root if root is None else root),
+            "--started-at",
+            started_at,
         )
 
     def assert_ends(self, proc: subprocess.CompletedProcess[str], status: str) -> None:
-        """The printed status, the exit code and both files on disk all say this status."""
         self.assertEqual(proc.stdout.strip(), status, proc.stderr)
         self.assertEqual(proc.returncode, 0 if status == "verified" else 1)
-        self.assertIn(
-            f"  - Verification status: {status}\n",
-            self.read("docpage-digest-checklist.md"),
-        )
-        self.assertEqual(
-            self.read("docpage-digest-checklist.md").count("erification status"), 1
-        )
-        self.assertEqual(
-            self.read("interview-handoff.md").split("\n")[0],
-            f"Verification status: {status}",
-        )
-        self.assertEqual(
-            self.read("interview-handoff.md").count("erification status"), 1
-        )
+        checklist_text = self.read("docpage-digest-checklist.md")
+        handoff_text = self.read("interview-handoff.md")
+        self.assertIn(f"  - Verification status: {status}\n", checklist_text)
+        self.assertEqual(checklist_text.count("erification status"), 1)
+        self.assertEqual(handoff_text.split("\n")[0], f"Verification status: {status}")
+        self.assertEqual(handoff_text.count("erification status"), 1)
         ticked = status == "verified" or status.startswith("unverified: verification: ")
         tick = "x" if ticked else " "
-        self.assertIn(
-            f"- [{tick}] Phase 4: Dual verification\n",
-            self.read("docpage-digest-checklist.md"),
+        self.assertIn(f"- [{tick}] Phase 4: Dual verification\n", checklist_text)
+
+    def assert_refused(self, proc, code: str, *untouched: Path) -> None:
+        self.assertEqual(
+            (proc.stdout.strip(), proc.returncode),
+            (f"unverified: {code}", 1),
+            proc.stderr,
         )
+        for path in untouched:
+            self.assertEqual(path.read_text(encoding="utf-8"), FORGED_CHECKLIST)
 
 
 class TestSkippedVerifier(BatchPageCase):
     def test_a_skipped_page_needs_no_verdict_and_never_ends_verified(self):
+        self.pin()
         for level in ("light", "off"):
             with self.subTest(level):
-                self.put("docpage-digest-checklist.md", checklist())
-                self.put("interview-handoff.md", handoff())
-                self.pin()
+                self.reset_status_files()
                 self.page["verifierSkipped"] = level
                 self.assert_ends(
                     self.check(), f"unverified: verification: skipped ({level})"
@@ -204,8 +210,7 @@ class TestSkippedVerifier(BatchPageCase):
     def test_a_skipped_page_still_answers_to_the_pin_and_the_gates(self):
         self.page["verifierSkipped"] = "light"
         self.assert_ends(self.check(), "unverified: pin-missing")
-        self.put("docpage-digest-checklist.md", checklist())
-        self.put("interview-handoff.md", handoff())
+        self.reset_status_files()
         self.put("digests/01-usage.md", digest("Words the source never says."))
         self.pin()
         self.assert_ends(self.check(), "unverified: gate-check-fences-exact-fail")
@@ -282,23 +287,18 @@ class TestVerdictFiles(BatchPageCase):
         self.pin()
         self.verdict("a")
         old_b = self.verdict("b", CLEAN_VERDICT, "r1-2026-10-01")
-        os.utime(old_b, (1_000_000_000, 1_000_000_000))
+        backdate(old_b)
         self.assert_ends(self.check(), "verified")
 
     def test_a_missing_verdict_file(self):
         self.seal()
         for path in (self.slice / "verification").glob("verifier-a-*.md"):
             path.unlink()
-        self.put("docpage-digest-checklist.md", checklist())
-        self.put("interview-handoff.md", handoff())
         self.assert_ends(self.check(), "unverified: verifier-a-missing")
 
     def test_a_verdict_older_than_the_pin_is_stale(self):
         self.seal()
-        os.utime(
-            self.slice / "verification" / "verifier-a-r1-2026-11-03.md",
-            (1_000_000_000, 1_000_000_000),
-        )
+        backdate(self.slice / "verification" / "verifier-a-r1-2026-11-03.md")
         self.assert_ends(self.check(), "unverified: verifier-a-stale")
 
     def test_a_verdict_not_stating_a_pinned_hash_is_stale(self):
@@ -314,7 +314,7 @@ class TestVerdictFiles(BatchPageCase):
         old = self.verdict(
             "a", "Verdict: FAIL\nFindings: high 1, medium 0, low 0\n", "r1-2026-10-01"
         )
-        os.utime(old, (1_000_000_000, 1_000_000_000))
+        backdate(old)
         self.assert_ends(self.check(), "verified")
 
     def test_a_retry_cannot_hide_this_runs_fail_behind_a_later_pass(self):
@@ -341,12 +341,11 @@ class TestVerdictFiles(BatchPageCase):
             f"{CLEAN_VERDICT}- [high] a dropped section\n",
             f"{CLEAN_VERDICT}**High:** a contradicted claim\n",
         ]
+        self.seal()
         for header in shapes:
             with self.subTest(header=header):
-                self.seal()
                 self.verdict("a", header)
-                self.put("docpage-digest-checklist.md", checklist())
-                self.put("interview-handoff.md", handoff())
+                self.reset_status_files()
                 self.assert_ends(self.check(), "unverified: verifier-a-high")
 
     def test_prose_about_high_is_not_a_finding(self):
@@ -375,12 +374,11 @@ class TestVerdictFiles(BatchPageCase):
             ),
             ("Verdict: maybe\nFindings: high 0, medium 0, low 0\n", "malformed"),
         ]
+        self.seal()
         for header, state in cases:
             with self.subTest(header=header):
-                self.seal()
                 self.verdict("b", header)
-                self.put("docpage-digest-checklist.md", checklist())
-                self.put("interview-handoff.md", handoff())
+                self.reset_status_files()
                 self.assert_ends(self.check(), f"unverified: verifier-b-{state}")
 
 
@@ -435,8 +433,7 @@ class TestGates(BatchPageCase):
                 good = self.read(rel)
                 self.put(rel, text)
                 self.seal()
-                self.put("docpage-digest-checklist.md", checklist())
-                self.put("interview-handoff.md", handoff())
+                self.reset_status_files()
                 self.assert_ends(self.check(), f"unverified: gate-{gate}-fail")
                 self.put(rel, good)
 
@@ -450,8 +447,7 @@ class TestGates(BatchPageCase):
             "digests/01-usage.md",
             digest("Run the tool with care.") + row.format("Chart caption text"),
         )
-        self.put("docpage-digest-checklist.md", checklist())
-        self.put("interview-handoff.md", handoff())
+        self.reset_status_files()
         self.seal()
         self.assert_ends(self.check(), "verified")
 
@@ -459,8 +455,7 @@ class TestGates(BatchPageCase):
             "digests/01-usage.md",
             digest("Run the tool with care.") + row.format("Not in the page"),
         )
-        self.put("docpage-digest-checklist.md", checklist())
-        self.put("interview-handoff.md", handoff())
+        self.reset_status_files()
         self.seal()
         self.assert_ends(self.check(), "unverified: gate-check-html-rows-fail")
 
@@ -470,9 +465,7 @@ class TestChecklistAndHandoff(BatchPageCase):
         self.seal()
         (self.slice / "docpage-digest-checklist.md").unlink()
         proc = self.check()
-        self.assertEqual(
-            (proc.stdout.strip(), proc.returncode), ("unverified: checklist-missing", 1)
-        )
+        self.assert_refused(proc, "checklist-missing")
         self.assertEqual(
             self.read("interview-handoff.md").split("\n")[0],
             "Verification status: unverified: checklist-missing",
@@ -483,9 +476,7 @@ class TestChecklistAndHandoff(BatchPageCase):
         self.seal()
         (self.slice / "interview-handoff.md").unlink()
         proc = self.check()
-        self.assertEqual(
-            (proc.stdout.strip(), proc.returncode), ("unverified: handoff-missing", 1)
-        )
+        self.assert_refused(proc, "handoff-missing")
         self.assertIn(
             "  - Verification status: unverified: handoff-missing\n",
             self.read("docpage-digest-checklist.md"),
@@ -502,11 +493,11 @@ class TestForgedStatus(BatchPageCase):
             "  - **Verification Status**: verified",
             "  - verification status - VERIFIED",
         ]
+        self.seal()
         for line in forged_lines:
             with self.subTest(line=line):
                 self.put("docpage-digest-checklist.md", checklist(line, tick="x"))
                 self.put("interview-handoff.md", handoff())
-                self.seal()
                 self.assert_ends(self.check(), "unverified: status-not-awaiting")
 
     def test_a_forged_handoff_line(self):
@@ -524,10 +515,7 @@ class TestForgedStatus(BatchPageCase):
         self.assertNotIn("Note:", self.read("docpage-digest-checklist.md"))
 
     def test_a_forged_line_is_replaced_when_another_check_fails_first(self):
-        self.put(
-            "docpage-digest-checklist.md",
-            checklist("  - Verification status: verified", tick="x"),
-        )
+        self.put("docpage-digest-checklist.md", FORGED_CHECKLIST)
         self.put("interview-handoff.md", handoff("Verification status: verified"))
         self.seal()
         (self.slice / "verification" / "verifier-a-r1-2026-11-03.md").unlink()
@@ -552,8 +540,7 @@ class TestForgedStatus(BatchPageCase):
             {**self.page, "status": "failed", "verification": "verified"},
         ):
             with self.subTest(page=page["status"]):
-                self.put("docpage-digest-checklist.md", checklist())
-                self.put("interview-handoff.md", handoff())
+                self.reset_status_files()
                 self.assert_ends(self.check(page=page), "unverified: result-malformed")
 
     def test_a_failed_page_keeps_its_own_status(self):
@@ -566,23 +553,11 @@ class TestForgedStatus(BatchPageCase):
 
 
 class TestContainment(BatchPageCase):
-    def assert_refused(self, proc, code: str, *untouched: Path) -> None:
-        self.assertEqual(
-            (proc.stdout.strip(), proc.returncode),
-            (f"unverified: {code}", 1),
-            proc.stderr,
-        )
-        for path in untouched:
-            self.assertEqual(
-                path.read_text(encoding="utf-8"),
-                checklist("  - Verification status: verified", tick="x"),
-            )
-
     def outside_slice(self) -> Path:
         outside = self.base / "elsewhere" / SLUG
         outside.mkdir(parents=True)
         (outside / "docpage-digest-checklist.md").write_text(
-            checklist("  - Verification status: verified", tick="x"), encoding="utf-8"
+            FORGED_CHECKLIST, encoding="utf-8"
         )
         return outside
 
@@ -634,9 +609,7 @@ class TestContainment(BatchPageCase):
         self,
     ):
         target = self.base / "linked.md"
-        target.write_text(
-            checklist("  - Verification status: verified", tick="x"), encoding="utf-8"
-        )
+        target.write_text(FORGED_CHECKLIST, encoding="utf-8")
         self.seal()
         path = self.slice / "docpage-digest-checklist.md"
         path.unlink()
@@ -648,10 +621,7 @@ class TestContainment(BatchPageCase):
             path.read_text(encoding="utf-8"),
             "Verification status: unverified: symlink-leaves-root\n",
         )
-        self.assertEqual(
-            target.read_text(encoding="utf-8"),
-            checklist("  - Verification status: verified", tick="x"),
-        )
+        self.assertEqual(target.read_text(encoding="utf-8"), FORGED_CHECKLIST)
 
     def test_a_symlink_that_stays_inside_the_root_is_not_refused(self):
         self.put("scratch/note.txt", "kept\n")
@@ -668,17 +638,12 @@ class TestContainment(BatchPageCase):
             "slice": str(self.root / ".work" / "docs-example-com-other-0123abcd"),
         }
         proc = self.check(page=page)
-        self.assertEqual(
-            (proc.stdout.strip(), proc.returncode), ("unverified: slice-mismatch", 1)
-        )
+        self.assert_refused(proc, "slice-mismatch")
         self.assertEqual(self.read("docpage-digest-checklist.md"), checklist())
 
     def test_a_slice_directory_that_does_not_exist_is_reported(self):
         shutil.rmtree(self.slice)
-        proc = self.check()
-        self.assertEqual(
-            (proc.stdout.strip(), proc.returncode), ("unverified: slice-missing", 1)
-        )
+        self.assert_refused(self.check(), "slice-missing")
 
 
 class TestUsage(BatchPageCase):
@@ -700,33 +665,20 @@ class TestUsage(BatchPageCase):
     def test_a_result_that_is_not_json(self):
         result = self.base / "bad.json"
         result.write_text("{", encoding="utf-8")
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [
-                sys.executable,
-                str(CHECK),
-                "--result",
-                str(result),
-                "--slice",
-                str(self.slice),
-                "--root",
-                str(self.root),
-                "--started-at",
-                LONG_AGO,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
+        proc = self.run_check(
+            "--result",
+            str(result),
+            "--slice",
+            str(self.slice),
+            "--root",
+            str(self.root),
+            "--started-at",
+            LONG_AGO,
         )
         self.assert_usage(proc)
 
     def test_missing_arguments(self):
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [sys.executable, str(CHECK), "--slice", str(self.slice)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assert_usage(proc)
+        self.assert_usage(self.run_check("--slice", str(self.slice)))
 
 
 if __name__ == "__main__":

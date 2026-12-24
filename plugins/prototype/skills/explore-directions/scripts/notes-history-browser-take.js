@@ -110,6 +110,13 @@ async page => {
     await until(() => rows.nth(1).getAttribute("aria-current"), (v) => v === "true");
     ok("a click on row 2 selects it and shows its actions when the list re-renders mid-press",
       (await rows.nth(1).getAttribute("aria-current")) === "true" && await rows.nth(1).locator('[data-key^="edit-"]').isVisible());
+
+    await page.route("**/api/notes", (route) => route.abort());
+    await page.reload();
+    await loaded();
+    await page.waitForFunction(() => document.querySelectorAll("#notes li").length === 3, null, { timeout: 5000 }).catch(() => {});
+    const copyable = await page.textContent("#copy-count");
+    ok("Copy all notes does not count sent notes this page could not load", (await rows.count()) === 3 && copyable === "0", copyable);
   } catch (err) {
     R.push("ERROR " + String(err && err.message || err).slice(0, 300));
   }

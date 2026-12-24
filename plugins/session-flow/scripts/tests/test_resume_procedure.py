@@ -1,14 +1,6 @@
+# test-scope: plugins/session-flow/scripts/tests/test_save_point_shape4.py plugins/session-flow/scripts/tests/test_save_point_shape4_moved.py plugins/session-flow/scripts/tests/test_save_point_standing_decisions.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/claude_projects.py
 # test-scope: plugins/session-flow/scripts/tests/fixtures/* plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/save_point_*.py plugins/session-flow/reference/resume.md plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json plugins/session-flow/skills/handoff/reference/settle-in-flight.md
 # test-scope: plugins/session-flow/scripts/save_point_amend.py plugins/session-flow/scripts/save_point_amend_ops.py plugins/session-flow/scripts/save_point_chain.py plugins/session-flow/scripts/save_point_cli.py plugins/session-flow/scripts/save_point_doc.py plugins/session-flow/scripts/save_point_emit.py plugins/session-flow/scripts/save_point_entries.py plugins/session-flow/scripts/save_point_fill.py plugins/session-flow/scripts/save_point_launch.py plugins/session-flow/scripts/save_point_new.py plugins/session-flow/scripts/save_point_rails.py plugins/session-flow/scripts/save_point_retire.py plugins/session-flow/scripts/save_point_schema.py plugins/session-flow/scripts/save_point_skeleton_3.py plugins/session-flow/scripts/save_point_skeleton_common.py plugins/session-flow/scripts/save_point_standing.py plugins/session-flow/scripts/save_point_validate.py plugins/session-flow/scripts/save_point_validate_carry.py plugins/session-flow/scripts/save_point_validate_checks.py plugins/session-flow/scripts/save_point_validate_shape3.py plugins/session-flow/scripts/tests/shape4_chain.py
-"""The resume procedure and the recurring entries a handoff carries for it.
-
-Expected values come from the design's Q47 and Q48 (one `[loop]`, `[cron]`, `[monitor]` or
-`[off-thread]` entry per item under Environment to re-establish; a redacted command or prompt ends
-with `restore: manual`), from the plan's Phase 7 (resume.md under 8,000 characters; the per-kind
-fallback re-lists and prints only what is still missing, decision D6), and from Q47's fallback
-directive clause for a session the prompt hook does not reach.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -34,9 +26,13 @@ def test_resume_md_size():
     )
 
 
+def section(text: str, heading: str) -> str:
+    return text.split(heading, 1)[1].split("\n## ", 1)[0]
+
+
 def test_partial_rearm_relists():
     text = RESUME_MD.read_text(encoding="utf-8")
-    fallback = text.split("## When a re-arm cannot run", 1)[1].split("\n## ", 1)[0]
+    fallback = section(text, "## When a re-arm cannot run")
     assert "list again" in fallback, (
         "after a failed or partial re-arm the kind is listed again"
     )
@@ -144,10 +140,6 @@ DISPATCHED_RUN = (
     "- [off-thread] workflow-run 46959581928 pr-run-plugin-evals.yml: completed success"
     " · kept because it covers PR 20657 (eval-compare pr=20657 head=abc1234)"
 )
-
-
-def section(text: str, heading: str) -> str:
-    return text.split(heading, 1)[1].split("\n## ", 1)[0]
 
 
 def test_handoff_lists_dispatched_runs_read_from_github():

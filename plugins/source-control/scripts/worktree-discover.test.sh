@@ -11,16 +11,16 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
-T="$(native_mktemp_dir)"
-UNRELATED="$(mktemp -d)"
-trap 'rm -rf "$T" "$UNRELATED"' EXIT
+T="$(native_mktemp_dir)" || exit 2
+trap 'rm -rf "$T"' EXIT
+FOUR_LEVELS_THE_FALLBACK_SEARCHES=empty/3/2/1
+UNRELATED="$T/$FOUR_LEVELS_THE_FALLBACK_SEARCHES/cwd"
+mkdir -p "$UNRELATED"
 
 mkrepo() {
   mkdir -p "$1"
   git -C "$1" init -q -b main >/dev/null 2>&1
-  git -C "$1" config user.email t@t.t
-  git -C "$1" config user.name t
-  git -C "$1" config commit.gpgsign false
+  set_fixture_identity "$1"
   printf 'seed\n' >"$1/README"
   git -C "$1" add README
   git -C "$1" commit -q -m seed
@@ -55,7 +55,7 @@ ERR=""
 run_disc() {
   local global="$1" ghq="$2"
   shift 2
-  OUT="$(cd "$UNRELATED" && HOME="$T/home" GIT_CONFIG_GLOBAL="$global" REPO_FLEET_GHQ_BIN="$ghq" \
+  OUT="$(cd "$UNRELATED" && HOME="${DISC_HOME:-$T/home}" GIT_CONFIG_GLOBAL="$global" REPO_FLEET_GHQ_BIN="$ghq" \
     CLAUDE_PROJECT_DIR="${PROJ_ENV:-}" bash "$DISCOVER" "$@" 2>"$T/err")"
   RC=$?
   ERR="$(cat "$T/err")"
@@ -111,7 +111,6 @@ git config --file "$T/proj/.claude/repo-fleet-hygiene.conf" fleet.repo "$E"
 run_disc "$GLOBAL" "$T/bin/no-ghq" --project-dir "$T/proj"
 assert_eq "project fleet config names a repository" $'repo\t'"$E"$'\t0' "$(rows repo "$E")"
 assert_eq "project fleet config shadows the user-global one" "" "$(rows repo "$C")"
-# shellcheck disable=SC2016
 run_disc "$GLOBAL" "$T/bin/no-ghq" --project-dir '${CLAUDE_PROJECT_DIR}'
 assert_eq "an unexpanded project directory falls to the user-global config" \
   $'repo\t'"$C"$'\t0' "$(rows repo "$C")"
@@ -168,7 +167,6 @@ else
 fi
 
 printf '%s' "$T/opt-root" >"$T/fallback"
-# shellcheck disable=SC2016
 printf '%s' '${user_config.worktree_root}' >"$T/fallback-unset"
 printf '%s' "$T/data" >"$T/data-root"
 run_disc /dev/null "$T/bin/no-ghq" --repo-dir "$B" --fallback-root-file "$T/fallback" \
@@ -201,9 +199,7 @@ OLD_GIT_BIN="$T/old-git-bin"
 mkdir -p "$OLD_GIT_BIN"
 {
   printf '#!/usr/bin/env bash\n'
-  # shellcheck disable=SC2016  # the $@ belongs to the generated stub, not here.
   printf 'case " $* " in *" worktree list "*" -z "*) echo "error: unknown switch z" >&2; exit 129 ;; esac\n'
-  # shellcheck disable=SC2016
   printf 'if [[ "${1:-}" == --version ]]; then echo "git version 2.35.0"; exit 0; fi\n'
   printf 'exec %q "$@"\n' "$(command -v git)"
 } >"$OLD_GIT_BIN/git"
@@ -217,14 +213,6 @@ assert_contains "the old-git failure names the floor" "$ERR" "git >= 2.36.0"
 assert_contains "the old-git failure names the installed version" "$ERR" "git version 2.35.0"
 assert_eq "the old-git failure prints no inventory" "" "$OUT"
 
-mkinputs() {
-  mkdir -p "$1"
-  # shellcheck disable=SC2016 # the literal unexpanded token is the point
-  printf '%s' '${user_config.worktree_root}' >"$1/worktree-root"
-  printf '%s' "$2" >"$1/data-root"
-}
-dir_state() { [[ -e "$1" ]] && echo present || echo absent; }
-
 inputs="$T/inputs-ok"
 mkinputs "$inputs" "$T/data"
 run_disc /dev/null "$T/bin/no-ghq" --repo-dir "$B" --fallback-root-file "$inputs/worktree-root" \
@@ -235,7 +223,6 @@ assert_eq "--remove-input-files: the files were read first" \
 assert_eq "--remove-input-files: input dir removed after success" absent "$(dir_state "$inputs")"
 
 inputs="$T/inputs-no-root"
-# shellcheck disable=SC2016 # the literal unexpanded token is the point
 mkinputs "$inputs" '${CLAUDE_PLUGIN_DATA}'
 run_disc /dev/null "$T/bin/no-ghq" --repo-dir "$B" --fallback-root-file "$inputs/worktree-root" \
   --data-root-file "$inputs/data-root" --remove-input-files
@@ -272,7 +259,6 @@ run_disc /dev/null "$T/bin/no-ghq" --repo-dir "$B" --fallback-root-file "$inputs
 assert_file_exists "without --remove-input-files the input files stay" "$inputs/data-root"
 
 run_zsh_block() {
-  # shellcheck disable=SC2016 # zsh expands the positional parameters
   (cd "$UNRELATED" && HOME="$T/home" GIT_CONFIG_GLOBAL=/dev/null REPO_FLEET_GHQ_BIN="$T/bin/no-ghq" \
     zsh -fc 'bash "$1" --repo-dir "$2" --fallback-root-file "$3/worktree-root" \
       --data-root-file "$3/data-root" --project-dir "$4" --remove-input-files' \
@@ -285,7 +271,6 @@ if command -v zsh >/dev/null 2>&1; then
   assert_exit "zsh: the block exits with the helper's code on success" 0 "$?"
   assert_eq "zsh: no temp directory left after success" absent "$(dir_state "$inputs")"
   inputs="$T/inputs-zsh-no-root"
-  # shellcheck disable=SC2016 # the literal unexpanded token is the point
   mkinputs "$inputs" '${CLAUDE_PLUGIN_DATA}'
   run_zsh_block "$inputs"
   assert_exit "zsh: the block exits with the helper's code on a refusal" 3 "$?"
@@ -296,6 +281,11 @@ fi
 
 RESOLVE="$SCRIPT_DIR/worktree-root-resolve.sh"
 OUTSIDE_HOME="$T/inc-home"
+resolve_in() {
+  local cwd="$1" global="$2"
+  shift 2
+  (cd "$cwd" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$global" bash "$RESOLVE" "$@")
+}
 CHEZMOI_REPO="$OUTSIDE_HOME/.local/share/chezmoi"
 CHEZMOI_WT_ROOT="$OUTSIDE_HOME/.local/share/chezmoi-worktrees"
 REL_WT_ROOT="$T/rel-wt-root"
@@ -314,8 +304,7 @@ INC_GLOBAL="$OUTSIDE_HOME/.config/git/config"
   printf '[includeIf "gitdir:/missing-file/"]\n\tpath = does-not-exist.gitconfig\n'
 } >"$INC_GLOBAL"
 
-ALL_ROOTS="$(cd "$UNRELATED" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$INC_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
-  bash "$RESOLVE" --all)"
+ALL_ROOTS="$(resolve_in "$UNRELATED" "$INC_GLOBAL" --all)"
 assert_exit "worktree-root-resolve --all exits 0" 0 "$?"
 assert_contains "--all includes the global root" "$ALL_ROOTS" "$ROOT"
 assert_contains "--all includes the tilde-expanded includeIf root" "$ALL_ROOTS" "$CHEZMOI_WT_ROOT"
@@ -328,8 +317,7 @@ COND_GLOBAL="$OUTSIDE_HOME/.config/git/cond-config"
 } >"$COND_GLOBAL"
 EXPECTED_ROOTS="$ROOT"$'\n'"$CHEZMOI_WT_ROOT"
 for cwd in "$UNRELATED" "$CHEZMOI_TOP" "$CHEZMOI_WT_ROOT/chezmoi-wt1"; do
-  COND_ROOTS="$(cd "$cwd" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$COND_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
-    bash "$RESOLVE" --all)"
+  COND_ROOTS="$(resolve_in "$cwd" "$COND_GLOBAL" --all)"
   assert_eq "--all from $cwd lists the global root and the includeIf root once each" \
     "$EXPECTED_ROOTS" "$COND_ROOTS"
 done
@@ -343,25 +331,20 @@ NESTED_GLOBAL="$OUTSIDE_HOME/.config/git/nested-config"
   printf '[worktreeroot]\n\tpath = %s\n' "$ROOT"
   printf '[includeIf "gitdir/i:~/.local/share/"]\n\tpath = ~/.config/git/share.gitconfig\n'
 } >"$NESTED_GLOBAL"
-NESTED_ROOTS="$(cd "$CHEZMOI_TOP" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$NESTED_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
-  bash "$RESOLVE" --all)"
+NESTED_ROOTS="$(resolve_in "$CHEZMOI_TOP" "$NESTED_GLOBAL" --all)"
 assert_eq "--all inside a repository both nested includeIfs match lists each file's own root" \
   "$ROOT"$'\n'"$SHARE_WT_ROOT"$'\n'"$CHEZMOI_WT_ROOT" "$NESTED_ROOTS"
 
-COND_REPO_ROOT="$(cd "$CHEZMOI_TOP" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$COND_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
-  bash "$RESOLVE")"
+COND_REPO_ROOT="$(resolve_in "$CHEZMOI_TOP" "$COND_GLOBAL")"
 assert_eq "a repository the includeIf matches still resolves to the included root" \
   "$CHEZMOI_WT_ROOT" "$COND_REPO_ROOT"
-COND_OTHER_ROOT="$(cd "$A" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$COND_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
-  bash "$RESOLVE")"
+COND_OTHER_ROOT="$(resolve_in "$A" "$COND_GLOBAL")"
 assert_eq "a repository the includeIf does not match resolves to the global root" "$ROOT" "$COND_OTHER_ROOT"
 
 bash "$RESOLVE" --all --repo-dir "$A" >/dev/null 2>&1
 assert_exit "--all combined with --repo-dir is usage (exit 2)" 2 "$?"
 
-OUT="$(cd "$UNRELATED" && HOME="$OUTSIDE_HOME" GIT_CONFIG_GLOBAL="$INC_GLOBAL" GIT_CONFIG_NOSYSTEM=1 \
-  REPO_FLEET_GHQ_BIN="$T/bin/no-ghq" bash "$DISCOVER" 2>"$T/err")"
-RC=$?
+DISC_HOME="$OUTSIDE_HOME" run_disc "$INC_GLOBAL" "$T/bin/no-ghq"
 assert_exit "discover with includeIf root outside ghq exits 0" 0 "$RC"
 assert_eq "discover emits the conditional includeIf root" \
   $'root\t'"$CHEZMOI_WT_ROOT"$'\tgit-config' "$(rows root "$CHEZMOI_WT_ROOT")"

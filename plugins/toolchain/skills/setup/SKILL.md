@@ -11,8 +11,9 @@ disable-model-invocation: true
 
 Inspect and configure the consuming repo's tracked ecosystem command surface per the uniform setup
 contract (`docs/plugin-philosophy.md` "Setup is explicit and repeatable" in the marketplace
-repository): `check` reports what is configured, `apply` writes it. The tracked files at
-`docs/conventions/ecosystems/<ecosystem>.yaml` let `/toolchain:check` and `/toolchain:lint`
+repository): `check` reports what is configured, `apply` writes it. The tracked records at
+`automation.json#conventions.ecosystems.<ecosystem>`, else
+`docs/conventions/ecosystems/<ecosystem>.yaml`, let `/toolchain:check` and `/toolchain:lint`
 resolve commands deterministically from rung 1 of the ladder
 ([`${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md`](${CLAUDE_PLUGIN_ROOT}/reference/resolution-ladder.md))
 instead of inferring every run or reporting a key unresolved. This skill is the ladder's
@@ -36,24 +37,62 @@ Write only inside `$REPO_ROOT/docs/conventions/ecosystems/`, plus moving legacy
 plugin data directory; configuration lives in the consumer's tracked files. Also read the legacy
 `$REPO_ROOT/.claude/ecosystems/`.
 
+## Records in `automation.json`
+
+`conventions.ecosystems` in `$REPO_ROOT/automation.json` holds the team record of each ecosystem it
+names, and a team YAML file of that name is not read. Read it first in both actions:
+
+- **`check`** reports each entry as configured, by the rules for a team file below: validate it
+  against the same schema, and run the same ignored and untracked probes on `automation.json`.
+  **FAIL** an `automation.json` that does not parse. **WARN** each team YAML file an entry shadows,
+  naming both; the remediation is to delete the file once the entry holds every key it needs.
+- **`apply`** never edits `automation.json`, which holds the repository's other automation settings,
+  and never writes or moves a team YAML file for an ecosystem it names. Show the whole changed entry
+  as JSON, every key the person did not change kept as it is and each explicit `null` included, and
+  say that the person puts it at `conventions.ecosystems.<ecosystem>`.
+
+## Org baseline
+
+`bash "${CLAUDE_PLUGIN_ROOT}/reference/ecosystem-org-record.sh" --root "$REPO_ROOT"` prints one row for each
+record of the organization that applies to this repository (the ladder's "Org layer"). A record it
+prints changes both actions:
+
+- **`check`** reports an ecosystem with only an org record as configured, and names the file each
+  resolved key comes from. The team file over it is validated against the contract's
+  `ecosystem-override.schema.json`, which requires no key. INFO each team key that repeats the org
+  value, with "delete the key, and delete the file when no key is left" as the remediation. WARN with
+  the script's own line when it exits 4.
+- **`apply`** writes to the team record only the keys whose accepted value differs from the org
+  record, `globs` included. When none differs, write no file and say that the org record covers the
+  ecosystem. When a changed command has a `requires` entry in the org record, write that entry too,
+  `null` when the new command needs none. When the script exits 4, print its line and write nothing:
+  a file written without the org record repeats it.
+- **Never write, move or delete the org record.** It is in the organization's standards repository.
+  Say that a wrong value is corrected there.
+
 ## `check` (read-only)
 
 The contract schema (`ecosystem.schema.json`) is the single source of truth for the file shape.
 **Read the ladder first**, then report a PASS/FAIL/INFO table; modify nothing.
 
-1. **Configured ecosystems.** For each `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml`
-   present, report the ecosystem and its resolved command surface
+1. **Configured ecosystems.** For each entry of `automation.json#conventions.ecosystems` and each
+   `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` present, report the ecosystem and its resolved command surface
    (`build-cmd`/`test-cmd`/`test-changed-cmd`/`check-cmd`/`lint-cmd`/`fix-cmd`/`code-fix-cmd`). Validate each against the contract's
    `ecosystem.schema.json`. **FAIL** a schema-invalid file (with the validation error in the
    remediation line), an ecosystem file excluded by `.gitignore` (`git check-ignore -v` matches;
    teammates would never receive it. Report the matching rule), or an un-ignored but untracked file
    (`git ls-files --error-unmatch` exits non-zero; report "commit it to share with the team").
    Otherwise PASS. If `$ARGUMENTS` names one ecosystem, scope
-   the report to just that file.
+   the report to just that ecosystem.
    **WARN** each file still at the legacy `$REPO_ROOT/.claude/ecosystems/`: readers use it only
    while no file of that name is under `docs/conventions/ecosystems/`, and the remediation is
    `apply`, which moves it there. A legacy file shadowed by one of the same name there is not read
    at all; say so and name both paths.
+   Then run
+   `node "${CLAUDE_PLUGIN_ROOT}/scripts/check-record-gates.mjs" "$REPO_ROOT"`, which finds each
+   gate in this repository's records that no skill runs. **FAIL** each line it prints, with the line as
+   the remediation; when `$ARGUMENTS` names one ecosystem, only the lines for that ecosystem's records.
+   When it cannot run or exits 2, WARN that the gates of `yaml` and `cross-cutting` records were not checked.
 2. **Unconfigured ecosystems.** INFO: detect which ecosystems the repo has that are *not* yet
    configured (see the inference signals under `apply`), and note that `/toolchain:check` /
    `/toolchain:lint` resolve those through inference, and report a key nothing resolves as
@@ -69,7 +108,8 @@ success).
 
 ### 1. Read existing config first
 
-For each `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` that already exists, load it
+For each `automation.json#conventions.ecosystems.<ecosystem>` entry, and each
+`$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` that already exists, load it
 and present a short summary. Propose moving each legacy `$REPO_ROOT/.claude/ecosystems/` file
 there, content unchanged, `.local.yaml` files included: a tracked file with `git mv`, an untracked
 one (a personal `.local.yaml` the old `.claude/**/*.local.*` ignore line kept out of git) with a
@@ -119,21 +159,25 @@ rather than per-project (protobuf generation, schema freshness. Checks something
 not once per discovered project root) needs `run-from: repo-root` on the drafted gate; omitting it
 defaults to per-project execution, which redundantly re-runs the check in every root or fails in
 roots lacking its config. Ask which shape applies when the CI check's own scope is ambiguous from its
-command alone.
+command alone. Never draft a gate in a `yaml` or `cross-cutting` record, where no skill runs it: draft
+a record of its own (such as `runner-policy.yaml`) with the command as `check-cmd`.
 
 ### 3. Interview or write non-interactively
 
 When `apply <ecosystem>` names one ecosystem and its inference is unambiguous, write the drafted
-command surface non-interactively. Otherwise interview, one decision at a time: present each inferred
+command surface non-interactively. Otherwise interview, one ecosystem at a time: present each inferred
 ecosystem's drafted command surface with a recommendation; let the user accept, edit, or skip it. When
-inference is ambiguous (multiple test runners, no configured linter), ask for the command rather than
-guessing. Offer any ecosystem the repo has that inference missed.
+inference is ambiguous (multiple test runners, two scripts that both run the tests, no configured
+linter), ask for the command rather than guessing, and put the questions for all of that ecosystem's
+ambiguous keys in one message. Offer any ecosystem the repo has that inference missed.
 
 ### 4. Write the files
 
-Materialize one `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` per accepted ecosystem,
-conforming to the contract's `ecosystem.schema.json`. Each file carries a one-line header comment citing the
-contract, `globs` (required), the four command keys (`null` where a phase does not apply), and the
+Materialize one `$REPO_ROOT/docs/conventions/ecosystems/<ecosystem>.yaml` per accepted ecosystem
+that `automation.json` does not record (for one it does, see "Records in `automation.json`"),
+conforming to the contract's `ecosystem.schema.json`; over an org record, write only what "Org
+baseline" allows, conforming to `ecosystem-override.schema.json`. Each file carries a one-line header
+comment citing the contract. A complete record also carries `globs` (required), the four command keys (`null` where a phase does not apply), and the
 optional keys that apply (`anchor`, `project-discovery`, `opt-in`, `install-hint`, `requires`, `gates`, `notes`,
 `lint-cmd`, `test-changed-cmd`, `code-fix-cmd`).
 Write `requires` for a command that needs more than its tool on `PATH`, such as a runtime package
@@ -146,19 +190,22 @@ values and sends the person here with them. Write `lint-cmd` only as a report-on
 record's command.
 
 Recommend the consumer validate these in their own gate, a `check-jsonschema` hook or CI lane against
-the contract schema catches typos the tolerant reader would otherwise ignore.
+the schema each file must meet (`ecosystem.schema.json` for a complete record,
+`ecosystem-override.schema.json` for a file over an org record and for a `.local.yaml`) catches a
+wrong value before a reader ignores the file.
 
 ### 5. Offer the personal override convention
 
 Personal per-key overrides go in `docs/conventions/ecosystems/<ecosystem>.local.yaml`; a
 user-global base at `~/.claude/ecosystems/<ecosystem>.yaml` is also honored. Layers resolve
-user-global → team → personal override, additively per key. Recommend the consumer add the recursive
+user-global → org → team → personal override, additively per key. Recommend the consumer add the recursive
 `docs/conventions/**/*.local.*` line to `.gitignore` if not already covered.
 
 ## Output
 
 Tracked `docs/conventions/ecosystems/*.yaml` files in the consuming repo, and a one-paragraph
-summary of what was written and how to re-run this setup to reconfigure. `check` alone reports the effective
+summary of what was written, the `<ecosystem>.local.yaml` path for personal overrides (step 5), and how
+to re-run this setup to reconfigure. `check` alone reports the effective
 configuration and changes nothing.
 
 ## Next

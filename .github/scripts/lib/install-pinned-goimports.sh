@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 set -e
 : "${RUNNER_TEMP:=}" "${GITHUB_PATH:=}"
-GO_VERSION=1.27.4
+GO_VERSION=1.27.5
+GO_SHA256_X64=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+GO_SHA256_ARM64=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
 GOIMPORTS_VERSION=v0.52.0
 bin=${1:?usage: install-pinned-goimports.sh <bin-dir> [cache-dir]}
 cache=${2:-$RUNNER_TEMP}
 case "${RUNNER_ARCH:-$(uname -m)}" in
   X64 | x86_64 | amd64)
     asset="go$GO_VERSION.linux-amd64.tar.gz"
-    GO_SHA256=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840
+    GO_SHA256=$GO_SHA256_X64
     ;;
   ARM64 | aarch64 | arm64)
     asset="go$GO_VERSION.linux-arm64.tar.gz"
-    GO_SHA256=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92
+    GO_SHA256=$GO_SHA256_ARM64
     ;;
   *)
     echo "::error::install-pinned-goimports.sh supports Linux X64 and ARM64 runners, not ${RUNNER_ARCH:-$(uname -m)}"

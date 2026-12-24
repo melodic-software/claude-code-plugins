@@ -41,20 +41,22 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[3]
-for _beside in (PLUGIN_ROOT / "scripts", PLUGIN_ROOT / "lib"):
-    if str(_beside) not in sys.path:
-        sys.path.insert(0, str(_beside))
+if str(_SCRIPTS := Path(__file__).resolve().parents[3] / "scripts") not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
+if str(_LIB := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
+    sys.path.insert(0, str(_LIB))
 
-import census  # noqa: E402  (scripts/census.py)
-import claude_projects  # noqa: E402  (lib/claude_projects.py)
-import publish  # noqa: E402  (scripts/publish.py)
-import transcript_reader  # noqa: E402  (scripts/transcript_reader.py)
-import transcript_run  # noqa: E402  (scripts/transcript_run.py)
-import transcript_sources  # noqa: E402  (scripts/transcript_sources.py)
+import census
+import claude_projects
+import publish
+import transcript_reader
+import transcript_run
+import transcript_sources
 
 SNIPPET_CHARS = 240
 LEAD_CHARS = 80
@@ -81,6 +83,12 @@ def record_text(record: dict) -> tuple[str, str] | None:
     if isinstance(content, str) and content.strip():
         return ("assistant", content.strip())
     return None
+
+
+def first_term(text: str, terms: list[str]) -> str | None:
+    """The first of `terms` the text holds, ignoring case."""
+    lowered = text.lower()
+    return next((t for t in terms if t.lower() in lowered), None)
 
 
 def snippet(redacted: str, term: str) -> str:
@@ -196,7 +204,7 @@ def history_matches(
             continue
         if projects is not None and project_slug(prompt) not in projects:
             continue
-        term = next((t for t in terms if t.lower() in text.lower()), None)
+        term = first_term(text, terms)
         if term is not None:
             found.append((prompt, term))
     found.sort(
@@ -242,14 +250,10 @@ def main(argv: list[str]) -> int:
             lock.release()
 
 
-def _scan_transcript_file(
-    path: Path,
-    search: tuple[list[str], list[str], set[str]],
-    publisher: Any,
-    remaining: int,
-) -> tuple[int, bool, bool]:
-    terms, lowered_terms, skip = search
-    per_session = 0
+def _file_matches(
+    path: Path, terms: list[str], skip: set[str], publisher: Any
+) -> Iterator[dict[str, str]]:
+    shown = None
     for record in transcript_reader.iter_records(path):
         session = record.get("sessionId")
         session = session if isinstance(session, str) and session else path.stem
@@ -259,29 +263,35 @@ def _scan_transcript_file(
         if found is None:
             continue
         role, text = found
-        lowered = text.lower()
-        term = next(
-            (t for t, lt in zip(terms, lowered_terms, strict=True) if lt in lowered),
-            None,
-        )
+        term = first_term(text, terms)
         if term is None:
             continue
-        if per_session >= remaining:
-            return per_session, True, False
-        if per_session >= PER_SESSION:
-            return per_session, False, True
+        if shown is None:
+            shown = publisher.redact(str(path))
         stamp = record.get("timestamp")
-        line = {
+        yield {
             "session": session,
-            "file": publisher.redact(str(path)),
+            "file": shown,
             "time": stamp if isinstance(stamp, str) else "",
             "role": role,
             "term": term,
             "snippet": snippet(publisher.redact(text), term),
         }
-        print(json.dumps(line, ensure_ascii=False))
-        per_session += 1
-    return per_session, False, False
+
+
+def _print_matches(matches: Iterator[dict[str, str]], tally: Counter[str]) -> bool:
+    try:
+        for in_file, line in enumerate(matches):
+            if tally["printed"] >= MAX_MATCHES:
+                return False
+            if in_file >= PER_SESSION:
+                tally["capped"] += 1
+                break
+            print(json.dumps(line, ensure_ascii=False))
+            tally["printed"] += 1
+    except OSError:
+        tally["unreadable"] += 1
+    return True
 
 
 def scan(
@@ -291,34 +301,26 @@ def scan(
         print(line, file=sys.stderr)
 
     terms = [t.strip() for t in args.term]
-    lowered_terms = [t.lower() for t in terms]
     skip = set(args.skip_session)
     files = {f for d in args.dir for f in d.glob("*.jsonl") if f.is_file()}
     newest_first = sorted(files, key=lambda f: f.stat().st_mtime, reverse=True)
 
-    printed = read = unreadable = capped_sessions = 0
-    stopped_early = False
-    search = (terms, lowered_terms, skip)
+    tally: Counter[str] = Counter()
+    read = 0
+    unread = ""
     for path in newest_first:
         if path.stem in skip:
             continue
         read += 1
-        try:
-            added, stopped_early, capped = _scan_transcript_file(
-                path, search, publisher, MAX_MATCHES - printed
-            )
-            printed += added
-            capped_sessions += int(capped)
-        except OSError:
-            unreadable += 1
-        if stopped_early:
+        if not _print_matches(_file_matches(path, terms, skip, publisher), tally):
+            unread = "older transcripts were not read"
             break
 
     history = 0
     projects = None if args.scope == "all" else {d.name for d in args.dir}
     for prompt, term in history_matches(args.data_dir, terms, skip, projects):
-        if printed >= MAX_MATCHES:
-            stopped_early = True
+        if tally["printed"] >= MAX_MATCHES:
+            unread = unread or "older history prompts were not listed"
             break
         line = {
             "session": prompt.get("session_id"),
@@ -330,23 +332,21 @@ def scan(
             "history": True,
         }
         print(json.dumps(line, ensure_ascii=False))
-        printed += 1
+        tally["printed"] += 1
         history += 1
 
     print(
         f"scanned: {len(args.dir)} directories, {read} transcripts, {history} history prompts matched,"
-        f" {printed} matches, {unreadable} unreadable",
+        f" {tally['printed']} matches, {tally['unreadable']} unreadable",
         file=sys.stderr,
     )
     notes = []
-    if capped_sessions:
+    if tally["capped"]:
         notes.append(
-            f"{capped_sessions} sessions stopped at {PER_SESSION} matches each"
+            f"{tally['capped']} sessions stopped at {PER_SESSION} matches each"
         )
-    if stopped_early:
-        notes.append(
-            f"stopped at {MAX_MATCHES} matches; older transcripts were not read"
-        )
+    if unread:
+        notes.append(f"stopped at {MAX_MATCHES} matches; {unread}")
     if notes:
         print("capped: " + "; ".join(notes), file=sys.stderr)
     return 0

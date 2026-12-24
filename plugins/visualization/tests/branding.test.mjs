@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
@@ -44,6 +44,18 @@ const basePage = () => [
   COMMENT,
   "</body></html>",
 ].join("\n");
+
+const renderWithCli = (cli, dir, home) => {
+  const pageIn = join(dir, "in.html");
+  const pageOut = join(dir, "out.html");
+  writeFileSync(pageIn, basePage());
+  const run = spawnSync(process.execPath, [cli, "--in", pageIn, "--out", pageOut], {
+    encoding: "utf8",
+    env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PROJECT_DIR: dir },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  return readFileSync(pageOut, "utf8");
+};
 
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]);
 const VALID_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="Acme"><rect width="20" height="20" x="2" y="2" fill="#1D4ED8"/></svg>';
@@ -110,15 +122,7 @@ describe("visualization branded page rendering", () => {
       join(dir, "docs/conventions/rendered-views.yaml"),
       ['branding:', '  palette:', '    light:', '      accent: "#0F766E"', '  logo:', '    file: "docs/brand/logo.png"', '    label: "Acme Viz"', ''].join("\n"),
     );
-    const pageIn = join(dir, "in.html");
-    const pageOut = join(dir, "out.html");
-    writeFileSync(pageIn, basePage());
-    const run = spawnSync(process.execPath, [CLI, "--in", pageIn, "--out", pageOut], {
-      encoding: "utf8",
-      env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PROJECT_DIR: dir },
-    });
-    assert.equal(run.status, 0, run.stderr);
-    const html = readFileSync(pageOut, "utf8");
+    const html = renderWithCli(CLI, dir, home);
     assert.ok(html.includes("--accent: #0F766E;"));
     assert.ok(html.includes(`.rv-logo { background-image: url(data:image/png;base64,${PNG_BYTES.toString("base64")}); }`));
     assert.ok(html.includes('<span class="rv-brand-mark rv-logo" role="img" aria-label="Acme Viz"></span>'));
@@ -129,16 +133,8 @@ describe("visualization branded page rendering", () => {
   test("canonical lib/html-branding.mjs CLI resolves lib/html-tokens.css when --tokens is omitted", () => {
     const dir = makeTemp("viz-canon-");
     const home = makeTemp("viz-canon-home-");
-    const canonicalCli = join(PLUGIN, "..", "..", "lib", "html-branding.mjs");
-    const pageIn = join(dir, "in.html");
-    const pageOut = join(dir, "out.html");
-    writeFileSync(pageIn, basePage());
-    const run = spawnSync(process.execPath, [canonicalCli, "--in", pageIn, "--out", pageOut], {
-      encoding: "utf8",
-      env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PROJECT_DIR: dir },
-    });
-    assert.equal(run.status, 0, run.stderr);
-    const html = readFileSync(pageOut, "utf8");
+    const canonicalCli = realpathSync(join(PLUGIN, "..", "..", "lib", "html-branding.mjs"));
+    const html = renderWithCli(canonicalCli, dir, home);
     assert.ok(html.includes("--bg: var(--ivory);"));
     assert.ok(html.includes(TOGGLE));
   });

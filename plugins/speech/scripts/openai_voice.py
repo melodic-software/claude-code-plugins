@@ -1,7 +1,3 @@
-"""OpenAI transport for narrate.py's openai backend: 24 kHz 16-bit PCM for a script from the Speech API
-(/v1/audio/speech) or a Realtime session (/v1/realtime), the latter checked word for word against the script."""
-
-import asyncio
 import base64
 import difflib
 import json
@@ -33,6 +29,13 @@ class VoiceRequest:
     instructions: str = ""
 
 
+def _status_error(status: int) -> Exception:
+    retryable = status == 429 or status >= 500
+    return (RuntimeError if retryable else Unavailable)(
+        f"{OPENAI_HOST} answered HTTP {status}"
+    )
+
+
 def speech_pcm(key, req_spec, timeout):
     request = {
         "model": req_spec.model,
@@ -52,13 +55,11 @@ def speech_pcm(key, req_spec, timeout):
         },
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310  # fixed https://api.openai.com Request
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310  # false-positive: always the https URL of OPENAI_HOST
             return r.read()
     except urllib.error.HTTPError as e:
         e.close()
-        if e.code == 429 or e.code >= 500:
-            raise RuntimeError(f"{OPENAI_HOST} answered HTTP {e.code}") from None
-        raise Unavailable(f"{OPENAI_HOST} answered HTTP {e.code}") from None
+        raise _status_error(e.code) from None
     except (urllib.error.URLError, OSError) as e:
         reason = getattr(e, "reason", e)
         if isinstance(reason, TimeoutError):
@@ -67,7 +68,6 @@ def speech_pcm(key, req_spec, timeout):
 
 
 def realtime_events(script, name, instructions):
-    """The two client events of one Realtime session: configure audio out, then voice the script out of band."""
     return [
         {
             "type": "session.update",
@@ -103,7 +103,6 @@ def realtime_events(script, name, instructions):
 
 
 def realtime_answer(events):
-    """(pcm, transcript) from the server events of one response; raises on an error event or an unfinished response."""
     audio, said = bytearray(), []
     for event in events:
         kind = event.get("type")
@@ -133,7 +132,6 @@ def spoken_words(text):
 
 
 def check_verbatim(script, said):
-    """Fail unless the transcript of the audio holds the script's words, in order, with none added or dropped."""
     want, got = spoken_words(script), spoken_words(said)
     if want == got:
         return
@@ -148,6 +146,8 @@ def check_verbatim(script, said):
 
 
 def realtime_pcm(key, req_spec, timeout):
+    import asyncio
+
     try:
         import aiohttp
     except ImportError as e:
@@ -183,9 +183,7 @@ def realtime_pcm(key, req_spec, timeout):
     except TimeoutError:
         raise CallTimeout(f"{OPENAI_HOST} passed {timeout:g} s") from None
     except aiohttp.WSServerHandshakeError as e:
-        if e.status == 429 or e.status >= 500:
-            raise RuntimeError(f"{OPENAI_HOST} answered HTTP {e.status}") from None
-        raise Unavailable(f"{OPENAI_HOST} answered HTTP {e.status}") from None
+        raise _status_error(e.status) from None
     except (aiohttp.ClientError, OSError) as e:
         raise RuntimeError(
             f"the Realtime session with {OPENAI_HOST} failed: {type(e).__name__}"

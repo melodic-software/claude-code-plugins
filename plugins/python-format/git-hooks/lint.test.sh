@@ -1,50 +1,19 @@
 #!/usr/bin/env bash
 # test-scope: plugins/python-format/git-hooks/entries.json plugins/python-format/git-hooks/adapters.sh
 # test-scope: plugins/python-format/lib/git-hooks/check-lib.sh plugins/python-format/lib/git-hooks/resolve-tool.sh
-# shellcheck disable=SC2016 # record commands are literal text
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/lint.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1 HOME="$WORK/home"
 mkdir -p "$HOME"
 
-PASS=0
-FAIL=0
-expect() {
-  if [[ "$2" == "$3" ]]; then
-    echo "ok: $1"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $1: want [$2] got [$3]" >&2
-    FAIL=$((FAIL + 1))
-  fi
-}
-
-n=0
-new_repo() {
-  n=$((n + 1))
-  REPO="$WORK/r$n"
-  git init -q -b main "$REPO"
-  git -C "$REPO" config user.name t
-  git -C "$REPO" config user.email t@example.invalid
-  if [[ "${1:-}" != NONE ]]; then
-    printf '%s\n' "${1:-line-length = 88}" >"$REPO/ruff.toml"
-  fi
-  printf 'seed = 1\n' >"$REPO/seed.py"
-  git -C "$REPO" add -A
-  git -C "$REPO" commit -q -m seed --no-verify
-}
-record() {
-  mkdir -p "$REPO/.claude/ecosystems"
-  printf '%s\n' "$1" >"$REPO/.claude/ecosystems/python.yaml"
-  git -C "$REPO" add .claude/ecosystems/python.yaml
-  git -C "$REPO" commit -q -m record --no-verify
-}
+# shellcheck source=python-format-test-helpers.sh
+source "$HERE/python-format-test-helpers.sh"
 
 BIN="$WORK/bin"
 mkdir -p "$BIN"
@@ -58,14 +27,6 @@ for a in "$@"; do printf '%s/%s:2:5: X1 bad thing\n' "$PWD" "$a"; done
 exit 1
 EOF
 chmod +x "$BIN/stublint"
-
-check() {
-  local repo="$1" out rc
-  shift
-  out="$(cd "$repo" && PATH="$BIN:$PATH" bash "$CHECK" "$@" 2>"$WORK/stderr")"
-  rc=$?
-  printf '%s|%s|%s' "$rc" "$out" "$(cat "$WORK/stderr")"
-}
 
 HINT='python-format: fix the findings ruff reported above.'
 

@@ -16,7 +16,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export const SKILLS = ["check", "lint"];
-export const VERDICTS = ["PASS", "FAIL", "INCOMPLETE", "STOPPED"];
 const OVERALL = /^Overall: (PASS|FAIL|INCOMPLETE|STOPPED)(?![A-Za-z])/;
 const MAX_LINE = 2000;
 
@@ -163,7 +162,8 @@ function olderThanRetention(path, now) {
   return now - lstatSync(path).mtimeMs > RETAIN_MS;
 }
 
-function prune(repo, now = Date.now()) {
+function prune(repo) {
+  const now = Date.now();
   let entries;
   try {
     entries = readdirSync(repo.store, { withFileTypes: true });
@@ -187,10 +187,12 @@ function prune(repo, now = Date.now()) {
   }
 }
 
+export class UsageError extends Error {}
+
 export function record(repo, tree, skill, line) {
-  if (!SKILLS.includes(skill)) throw new Error(`skill must be one of ${SKILLS.join(", ")}`);
+  if (!SKILLS.includes(skill)) throw new UsageError(`skill must be one of ${SKILLS.join(", ")}`);
   const clean = sanitize(line);
-  if (verdictOf(clean) === null) throw new Error(`not an Overall line: ${clean}`);
+  if (verdictOf(clean) === null) throw new UsageError(`not an Overall line: ${clean}`);
   writeAtomically(join(repo.store, tree), skill, `${clean}\n`);
   prune(repo);
   return clean;

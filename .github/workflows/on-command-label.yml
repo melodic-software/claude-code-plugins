@@ -32,7 +32,6 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-slim
       options-json: '{"app-label":"needs-exploration,needs-research,needs-simplification"}'
 
   explore:
@@ -52,16 +51,11 @@ jobs:
       issues: write
     uses: melodic-software/ci-workflows/.github/workflows/explore.yml@main
     with:
-      agent-runner: ubuntu-24.04
-      control-runner: ubuntu-slim
       issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
       options-json: ${{ format('{{"command-label":"needs-exploration","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
   research:
     name: Research
@@ -80,16 +74,11 @@ jobs:
       issues: write
     uses: melodic-software/ci-workflows/.github/workflows/research.yml@main
     with:
-      agent-runner: ubuntu-24.04
-      control-runner: ubuntu-slim
       issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
       options-json: ${{ format('{{"command-label":"needs-research","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
   simplify-code:
     name: Simplify Code
@@ -107,12 +96,7 @@ jobs:
       id-token: write
     uses: melodic-software/ci-workflows/.github/workflows/simplify-code.yml@main
     with:
-      agent-runner: ubuntu-24.04
-      control-runner: ubuntu-slim
       options-json: ${{ format('{{"scope":"issue","targets":{0},"role":"automations","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs['issue-number'] || format('{0}', github.event.issue.number)), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

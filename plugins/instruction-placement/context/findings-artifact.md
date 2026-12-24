@@ -380,7 +380,7 @@ surface is the one home in this plugin that is not local to a checkout, and its 
 marketplace's rather than this document's.
 
 It is therefore **not** a cross-plugin convention, and there is no owner doc under
-`docs/conventions/` for it. That is deliberate. The convention registry's rule, that a shared
+`docs/contracts/` for it. That is deliberate. The convention registry's rule, that a shared
 convention lands in an owner doc *before a second plugin adopts it*, is a deadline, not an
 instruction to publish a convention nobody shares yet. Writing one now would fix a shape against a consumer whose
 requirements are unknown, which is the failure mode of designing an interface with one
@@ -406,7 +406,7 @@ implementation.
    `type: review-findings`, because that type is auto-applicable by construction and every proposal
    here is consent-gated per item. Any shared convention has to preserve that or explicitly justify
    dropping it, and dropping it would launder the gate that makes this plugin safe to run.
-3. An owner doc under `docs/conventions/`, registered in the convention registry, carrying the
+3. An owner doc under `docs/contracts/`, registered in the convention registry, carrying the
    rules, versioning, and adoption story, landing *before* the second consumer ships, per the
    registry's own rule.
 

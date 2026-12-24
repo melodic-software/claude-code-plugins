@@ -94,8 +94,8 @@ Exit codes, one per outcome, the same for every command:
   0  done
   1  refused: bad arguments, an input or state file that does not load, a refused write or op,
      or a doctor or validate check that found a defect; stderr names the cause
-  2  a prerequisite is missing: Python 3 (round.sh) or curl (ensure-running), the code watch.sh
-     also exits with when curl is missing
+  2  a prerequisite is missing: Python 3.10 or later (round.sh) or curl (ensure-running), the
+     code watch.sh also exits with when curl is missing
   5  ensure-running started the page server, but it did not answer within 3 s
   6  the page and a ledger disagree: export-ledger --diff finds a change or a conflict,
      ledger-check finds a row out of sync, or export-ledger --ledger, sync-ledger or
@@ -133,75 +133,45 @@ import json
 import re
 import shlex
 import sys
-import webbrowser  # noqa: F401
 from pathlib import Path
+from typing import Any
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-sys.path.insert(0, str(HERE))
-import exporters  # noqa: E402
-import schema  # noqa: E402
-import session_bridge as bridge  # noqa: E402
-from interview_server import (  # noqa: E402
-    EMPTY_RESPONSES,
-    LINE_CAP,
-    NAME,
-    Settings,
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
+import exporters
+import schema
+import session_bridge as bridge
+from interview_responses import (
     chain_end,
     check_alt,
-    derive_states,
+    clear_hold,
     is_handled,
-    load_json,
     open_prereqs,
     proposal_answer,
-    rebuild_responses,
     release_user_holds,
-    repo_root,
-    save_json,  # noqa: F401
-    unchecked_constraints,
-)
-from question_shape import restates  # noqa: E402
-from round_citations import (  # noqa: E402
-    CITATION,
-    LINK_FORMATTERS,
-    LINK_FORMS,
-    LOOKUP,
-    ROUND_FILE,
-    cmd_measures,
-    cmd_show,
-    file_link,
-    link_citations,
-    link_path,
-    plain_link,
-    repo_top,
-    shown_rounds,
-    vscode_link,
-)
-from round_fmt import (  # noqa: E402
-    BOLD,
-    CONNECTIVES,
-    EMPHASIS_SKIP,
-    ITALIC,
-    NAMED_AFTER,
-    ROUND_CHECK,
-    ROUND_FIX,
-    SCOPE_LINE,
-    cmd_fmt,
-    is_named,
-    name_first_bare,
-    plain_emphasis,
-    round_codes,
-)
-from round_inspect import (  # noqa: E402
-    cmd_status,
-    effective,
-    newest_round,
-    percentile,
-    print_latency,
-    seconds,
     unhandled_events,
 )
-from round_ledger import (  # noqa: E402
+from interview_server import NAME, Settings, repo_root
+from interview_state import derive_states, unchecked_constraints
+from interview_store import (
+    LINE_CAP,
+    load_responses,
+)
+from question_shape import restates
+from round_citations import (
+    LINK_FORMS,
+    cmd_measures,
+    cmd_show,
+)
+from round_fmt import (
+    cmd_fmt,
+)
+from round_inspect import (
+    cmd_status,
+    newest_round,
+)
+from round_ledger import (
     cmd_export,
     cmd_export_ledger,
     cmd_import_ledger,
@@ -211,298 +181,61 @@ from round_ledger import (  # noqa: E402
     cmd_resolve,
     cmd_supersede,
     cmd_sync_ledger,
-    edit_ledger,
-    last_recap_path,
-    read_last_recap,
-    record_ledger_sync,
     record_synced_ledger,
     report_notes,
     write_synced_ledger,
 )
-from round_ledger_init import (  # noqa: E402
-    OWNER_HEADING,
-    OWNER_LINE,
-    TEMPLATE,
-    claim_existing,
+from round_ledger_init import (
     cmd_init,
-    create_exclusive,
-    create_whole,
-    ledger_skeleton,
-    owner_of,
-    with_owner,
 )
-from round_lint import (  # noqa: E402
-    ASKS_USER,
+from round_lint import (
     ASKS_USER_LEAD,
-    BARE_ISSUE_REF,
-    BASIS_LABEL,
-    BASIS_SENTENCES,
-    BRANCH_SOURCE_LINK,
-    CHECKED_AGAINST,
-    CODE_SPAN,
-    FACTS_REFERENCE,
-    FACTS_TABLE,
-    FIELD_INLINE_CONTENT,
-    FIELD_LINK,
-    ID_TOKEN,
-    LOCAL_FILE_REF,
-    MASS_SUPERSEDE,
-    REPO_SLUG,
-    SENTENCE_BREAK,
-    VISUAL_REF,
-    basis_label,
     lint_questions,
     rec_asks_user,
     sentence_count,
-    strings,
-    warn_bare_file_ref,
     warn_bare_issue_refs,
     warn_branch_source_links,
-    warn_mass_supersede,
     warn_rec_asks,
     warn_rec_visual,
     warn_unreferenced_facts,
 )
-from round_register import (  # noqa: E402
-    DECIDED_HEAD,
-    DECIDED_LINE,
-    PART_LINE,
-    QUESTION_TOPIC,
-    RETIRED,
+from round_register import (
     ROW_STATUSES,
-    cell_text,
     cmd_answer,
     cmd_next_id,
     cmd_register,
     cmd_scope_check,
-    round_entries,
-    scope_line,
-    scope_lines,
-    topic_text,
 )
-from round_render import (  # noqa: E402
-    ALT_ITEM,
-    BOLD_ANSWER,
-    BULLET_LABEL,
-    BULLET_LABELS,
-    DROPPED,
-    HELD_WAITS,
+from round_render import (
     LEVELS,
-    LIGHTNING_KEEP,
-    LIGHTNING_WARN,
-    LIST_ITEM,
-    MD_LINK,
-    PROTECTED,
-    QUESTION_LINE,
-    ROUND_FENCE,
-    ROUND_LABEL,
-    ROUND_LABELS,
-    alt_labels,
-    eol_of,
-    expand_held_back,
-    fence_step,
-    joined,
-    label_text,
     level_arg,
-    lightning_entry,
-    question_id,
-    read_held_back,
-    read_round,
-    render_lightning,
-    render_round,
-    round_segments,
-    write_raw,
 )
-from round_store import (  # noqa: E402
-    ACTIVITY_CAP,
+from round_store import (
     CONTEXT_CAP,
-    EXIT_LEDGER_DIFFERS,
-    EXIT_MISSING_PREREQUISITE,
     EXIT_REFUSED,
-    EXIT_SERVER_DID_NOT_START,
-    FINISH_SECONDS,
-    LOCK_NAME,
-    LOCK_SECONDS,
-    REC_BUDGET,
-    START_SECONDS,
     TEXT_CAP,
-    _lock,
-    _unlock,
-    capped_text,
-    exit_with,
+    add_history,
     find,
-    ledger_lock,
     load,
-    lock_seconds,
     log_activity,
     now,
-    plugin_version,
     prepare,
     read_input,
-    replace_text,
+    require_positive,
     save,
     sidecar_lock,
     warn,
-    write_text,  # noqa: F401
 )
-from round_validate import (  # noqa: E402
-    LEDGER_VERSION,
+from round_validate import (
     cmd_doctor,
     cmd_validate,
 )
-from server_lifecycle import (  # noqa: E402
-    clear_finished,
+from server_lifecycle import (
     cmd_ensure_running,
     cmd_lease,
     cmd_stop,
-    emoji_flag,
-    end_server,
-    end_watcher,
-    finish_on_stop,
-    open_browser,
-    pacing_value,
-    read_user_settings,
-    record_emoji_markers,
-    record_question_pacing,
-    start_server,
-    write_private,
 )
 
-__all__ = [
-    "ACTIVITY_CAP",
-    "ALT_ITEM",
-    "ASKS_USER",
-    "BARE_ISSUE_REF",
-    "BASIS_LABEL",
-    "BASIS_SENTENCES",
-    "BOLD",
-    "BOLD_ANSWER",
-    "BRANCH_SOURCE_LINK",
-    "BULLET_LABEL",
-    "BULLET_LABELS",
-    "CHECKED_AGAINST",
-    "CITATION",
-    "CODE_SPAN",
-    "CONNECTIVES",
-    "DECIDED_HEAD",
-    "DECIDED_LINE",
-    "DROPPED",
-    "EMPHASIS_SKIP",
-    "EXIT_LEDGER_DIFFERS",
-    "EXIT_MISSING_PREREQUISITE",
-    "EXIT_SERVER_DID_NOT_START",
-    "FACTS_REFERENCE",
-    "FACTS_TABLE",
-    "FIELD_INLINE_CONTENT",
-    "FIELD_LINK",
-    "FINISH_SECONDS",
-    "HELD_WAITS",
-    "ID_TOKEN",
-    "ITALIC",
-    "LEDGER_VERSION",
-    "LIGHTNING_KEEP",
-    "LIGHTNING_WARN",
-    "LINK_FORMATTERS",
-    "LIST_ITEM",
-    "LOCAL_FILE_REF",
-    "LOCK_NAME",
-    "LOCK_SECONDS",
-    "LOOKUP",
-    "MASS_SUPERSEDE",
-    "MD_LINK",
-    "NAMED_AFTER",
-    "OWNER_HEADING",
-    "OWNER_LINE",
-    "PART_LINE",
-    "PROTECTED",
-    "QUESTION_LINE",
-    "QUESTION_TOPIC",
-    "REC_BUDGET",
-    "REPO_SLUG",
-    "RETIRED",
-    "ROUND_CHECK",
-    "ROUND_FENCE",
-    "ROUND_FILE",
-    "ROUND_FIX",
-    "ROUND_LABEL",
-    "ROUND_LABELS",
-    "SCOPE_LINE",
-    "SENTENCE_BREAK",
-    "START_SECONDS",
-    "TEMPLATE",
-    "VISUAL_REF",
-    "_lock",
-    "_unlock",
-    "alt_labels",
-    "basis_label",
-    "capped_text",
-    "cell_text",
-    "claim_existing",
-    "clear_finished",
-    "create_exclusive",
-    "create_whole",
-    "edit_ledger",
-    "effective",
-    "emoji_flag",
-    "end_server",
-    "end_watcher",
-    "eol_of",
-    "exit_with",
-    "expand_held_back",
-    "fence_step",
-    "file_link",
-    "finish_on_stop",
-    "is_named",
-    "joined",
-    "label_text",
-    "last_recap_path",
-    "ledger_lock",
-    "ledger_skeleton",
-    "lightning_entry",
-    "link_citations",
-    "link_path",
-    "lock_seconds",
-    "name_first_bare",
-    "open_browser",
-    "owner_of",
-    "pacing_value",
-    "percentile",
-    "plain_emphasis",
-    "plain_link",
-    "plugin_version",
-    "print_latency",
-    "question_id",
-    "read_held_back",
-    "read_last_recap",
-    "read_round",
-    "read_user_settings",
-    "rebuild_responses",
-    "record_emoji_markers",
-    "record_ledger_sync",
-    "record_question_pacing",
-    "render_lightning",
-    "render_round",
-    "replace_text",
-    "repo_top",
-    "round_codes",
-    "round_entries",
-    "round_segments",
-    "scope_line",
-    "scope_lines",
-    "seconds",
-    "shown_rounds",
-    "start_server",
-    "strings",
-    "topic_text",
-    "vscode_link",
-    "warn_bare_file_ref",
-    "warn_mass_supersede",
-    "with_owner",
-    "write_private",
-    "write_raw",
-]
-
-DECISIONS = ("accept", "alt", "own", "defer", "hedged")
 SHORT_SHAPE = {
     "$ref": "https://melodic-software.github.io/claude-code-plugins/planning/shared/question-shape#/$defs/short"
 }
@@ -598,7 +331,7 @@ def mark_handled(doc, seqs):
 
 
 def guard_revision(d, doc, qid, seq, force):
-    snapshot = load_json(d / "responses.json", EMPTY_RESPONSES)
+    snapshot = load_responses(d)
     if force:
         return snapshot
     events = [e for e in snapshot.get("events", []) if e.get("id") == qid]
@@ -644,18 +377,15 @@ def require_alt_review(qid, alts, keep):
         )
 
 
-def min_alts(q):
-    return 1 if q.get("binary") is True else 2
-
-
 def check_alt_count(qid, n, q):
-    if min_alts(q) == 2 and n < 2:
+    binary = q.get("binary") is True
+    if not binary and n < 2:
         sys.exit(
             f"refused: {qid} has {n} alternatives; every question needs at least 2 genuine "
             "alternatives besides the recommendation, or 1 when it is a yes/no question flagged "
             '"binary": true (R-I)'
         )
-    if min_alts(q) == 1 and n != 1:
+    if binary and n != 1:
         sys.exit(
             f"refused: {qid} has {n} alternatives; a binary question has exactly 1, "
             "the other answer (R-I)"
@@ -741,9 +471,18 @@ def _validate_question_fields(q):
         capped(f"{q['id']} commitment {i}", c, LINE_CAP)
 
 
+def check_new_id(doc, qid):
+    if any(x.get("id") == qid for x in doc["questions"]):
+        sys.exit(f"duplicate id: {qid} (refused; nothing was written)")
+
+
+def check_group(doc, qid, gid):
+    if gid not in {g["id"] for g in doc["groups"]}:
+        sys.exit(f"unknown group in {qid}: {gid} (add it with a group op)")
+
+
 def _validate_question_refs(doc, q, earlier):
-    if any(x.get("id") == q["id"] for x in doc["questions"]):
-        sys.exit(f"duplicate id: {q['id']} (refused; nothing was written)")
+    check_new_id(doc, q["id"])
     known = {x["id"] for x in doc["questions"]}
     for ref in [q.get("followUpOf"), q.get("supersedes"), *q.get("dependsOn", [])]:
         if ref and ref not in known:
@@ -759,8 +498,8 @@ def _validate_question_refs(doc, q, earlier):
                 f"refused: {q['id']} supersedes {q['supersedes']} but reuses its short "
                 f"title {old_short!r}; give the new question its own short title"
             )
-    if q.get("group") and q["group"] not in {g["id"] for g in doc["groups"]}:
-        sys.exit(f"unknown group in {q['id']}: {q['group']} (add it with a group op)")
+    if q.get("group"):
+        check_group(doc, q["id"], q["group"])
 
 
 def add_question(doc, q, repoint=False, latest=None, earlier=None):
@@ -784,14 +523,12 @@ def add_question(doc, q, repoint=False, latest=None, earlier=None):
             f"{q['id']} named no stage; used stage {q['stage']!r}, round {q['round']}, "
             "the newest question's (pass --stage to choose)"
         )
-    q.setdefault("history", []).append({"at": now(), "by": "claude", "text": "Asked."})
+    add_history(q, "Asked.")
     touched, notes = [q], []
     if q.get("supersedes"):
         old = find(doc, q["supersedes"])
         old["supersededBy"] = q["id"]
-        old.setdefault("history", []).append(
-            {"at": now(), "by": "claude", "text": f"Superseded by {q['id']}."}
-        )
+        add_history(old, f"Superseded by {q['id']}.")
         touched.append(old)
         notes, moved = repoint_dependents(doc, q, old, repoint)
         touched += moved
@@ -817,11 +554,8 @@ def check_reconciles(q, known):
 
 
 def require_depends(d):
-    try:
-        s = json.loads((d / bridge.session_files(NAME)[0]).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        s = {}
-    user = s.get("userSettings") if isinstance(s, dict) else None
+    session = bridge.read_json(d / bridge.session_files(NAME)[0]) or {}
+    user = session.get("userSettings")
     settings, _ = Settings(repo_root(d)).resolve(
         d, user if isinstance(user, str) else None
     )
@@ -830,7 +564,7 @@ def require_depends(d):
 
 def check_depends(d, doc, qs):
     strict = require_depends(d)
-    r = load_json(d / "responses.json", EMPTY_RESPONSES)
+    r = load_responses(d)
     view = json.loads(json.dumps(doc))
     release_user_holds(view, r)
     rounds = {x.get("id"): x.get("round") for x in view["questions"]}
@@ -856,7 +590,20 @@ def check_depends(d, doc, qs):
         warn(why)
 
 
-def repoint_dependents(doc, new, old, repoint):
+def upstream_ids(doc, start):
+    by_id = {x["id"]: x for x in doc["questions"]}
+    seen, todo = set(), list(start)
+    while todo:
+        p = todo.pop()
+        if p not in seen:
+            seen.add(p)
+            todo += (by_id.get(p) or {}).get("dependsOn") or []
+    return seen
+
+
+def repoint_dependents(
+    doc: dict[str, Any], new: dict[str, Any], old: dict[str, Any], repoint: bool
+) -> tuple[list[str], list[dict[str, Any]]]:
     users = [
         x
         for x in doc["questions"]
@@ -872,13 +619,7 @@ def repoint_dependents(doc, new, old, repoint):
             f"{names} still depend on {old['id']}, which {new['id']} supersedes; "
             "--repoint moves them"
         ], []
-    by_id = {x["id"]: x for x in doc["questions"]}
-    below, todo = set(), list(new.get("dependsOn") or [])
-    while todo:
-        p = todo.pop()
-        if p not in below:
-            below.add(p)
-            todo += (by_id.get(p) or {}).get("dependsOn") or []
+    below = upstream_ids(doc, new.get("dependsOn") or [])
     moved, dropped = [], []
     for x in users:
         cycle = x["id"] in below
@@ -890,15 +631,12 @@ def repoint_dependents(doc, new, old, repoint):
         if not x["dependsOn"]:
             del x["dependsOn"]
         (dropped if cycle else moved).append(x)
-        x.setdefault("history", []).append(
-            {
-                "at": now(),
-                "by": "claude",
-                "kind": "depends",
-                "text": f"Dependencies: {old['id']} dropped, {new['id']} depends on this question."
-                if cycle
-                else f"Dependencies: {old['id']} -> {new['id']}.",
-            }
+        add_history(
+            x,
+            f"Dependencies: {old['id']} dropped, {new['id']} depends on this question."
+            if cycle
+            else f"Dependencies: {old['id']} -> {new['id']}.",
+            "depends",
         )
     notes = []
     if moved:
@@ -1022,10 +760,6 @@ def op_add(d, doc, a):
 
 
 def op_propose(d, doc, a):
-    """Add a question the user approves before it is asked: `id`, `title`, `short`, optional
-    `group` and `fromSeq` (the Ask it answers). It carries no recommendation, alternatives or
-    commitments, and `proposed` makes the server derive it `proposed`, so the page offers only
-    Accept, Edit and Not this, and the exports leave it out until the user accepts or edits it."""
     q = {
         "id": a.id,
         "short": a.short,
@@ -1037,14 +771,12 @@ def op_propose(d, doc, a):
             sys.exit(f"refused: propose {a.id or 'a question'} missing {req} ({gloss})")
     checked_short(a.id, a.short)
     capped(f"{a.id} title", a.title, LINE_CAP)
-    if any(x.get("id") == a.id for x in doc["questions"]):
-        sys.exit(f"duplicate id: {a.id} (refused; nothing was written)")
+    check_new_id(doc, a.id)
     if a.group is not None:
-        if a.group not in {g["id"] for g in doc["groups"]}:
-            sys.exit(f"unknown group in {a.id}: {a.group} (add it with a group op)")
+        check_group(doc, a.id, a.group)
         q["group"] = a.group
     if a.fromSeq is not None:
-        events = load_json(d / "responses.json", EMPTY_RESPONSES).get("events", [])
+        events = load_responses(d).get("events", [])
         if not any(
             e.get("seq") == a.fromSeq and e.get("kind") == "ask" for e in events
         ):
@@ -1054,18 +786,14 @@ def op_propose(d, doc, a):
     at = now()
     q["proposed"] = {"at": at, **({} if a.fromSeq is None else {"fromSeq": a.fromSeq})}
     asked = "" if a.fromSeq is None else f" from your ask (#{a.fromSeq})"
-    q["history"] = [
-        {"at": at, "by": "claude", "kind": "propose", "text": f"Proposed{asked}."}
-    ]
+    add_history(q, f"Proposed{asked}.", "propose", at)
     doc.pop("finished", None)
     doc["questions"].append(q)
     return [q], f"proposed {a.id}"
 
 
 def require_accepted(d, q, what):
-    answer = proposal_answer(
-        q, load_json(d / "responses.json", EMPTY_RESPONSES).get("events")
-    )
+    answer = proposal_answer(q, load_responses(d).get("events"))
     if answer in ("pending", "decline"):
         sys.exit(
             f"refused: {q['id']} is a proposal the user "
@@ -1075,8 +803,6 @@ def require_accepted(d, q, what):
 
 
 def require_on_path(doc, q):
-    """Refuse an answer on a question off the path, as the server's check_retired answers 409:
-    superseded, naming the end of its supersededBy chain (chain_end), wins over archived."""
     if q.get("supersededBy"):
         qs = {x["id"]: x for x in doc["questions"]}
         sys.exit(f"refused: {q['id']} is superseded; answer {chain_end(qs, q)} instead")
@@ -1177,7 +903,6 @@ def _add_round_visuals(doc, visuals):
 
 
 def op_add_round(d, doc, a):
-    """{"meta": {...}, "groups": [...], "questions": [...], "visuals": [...], "restate": {...}}: meta, groups, then questions in file order; a round with questions needs its restate. `meta.kind` ("sweep") is stored on the round, not merged into meta."""
     restate = checked_round_restate(a.restate) if a.questions else None
     doc.pop("finished", None)
     before = newest_round(doc)
@@ -1260,7 +985,6 @@ def find_visual(doc, vid):
 
 
 def op_replace_visual(_d, doc, a):
-    """Swap in a full visual object for the top-level visual with the same id."""
     v = a.visual
     if not isinstance(v, dict) or not v.get("id"):
         sys.exit("refused: replace-visual needs a visual object with an id")
@@ -1270,7 +994,6 @@ def op_replace_visual(_d, doc, a):
 
 
 def op_archive_visual(_d, doc, a):
-    """Mark visuals archived with a reason; they stay in questions.json and the page hides them."""
     if not (a.why or "").strip():
         sys.exit("archive-visual needs a why")
     capped("archive-visual why", a.why, LINE_CAP)
@@ -1290,7 +1013,6 @@ def op_group(_d, doc, a):
 
 
 def op_group_order(_d, doc, a):
-    """Reorder the groups to the full list of their ids; the rail lists groups in this order."""
     ids, known = list(a.ids or []), [g["id"] for g in doc["groups"]]
     repeated = sorted({i for i in ids if ids.count(i) > 1})
     unknown = [i for i in ids if i not in known]
@@ -1316,7 +1038,7 @@ def set_resolution(d, q, text):
     text = " ".join(text.split())
     if not text:
         sys.exit("refused: a reply `resolution` needs text")
-    snapshot = load_json(d / "responses.json", EMPTY_RESPONSES)
+    snapshot = load_responses(d)
     own = exporters.latest_decision(q, snapshot.get("responses", {}))
     if not own or own.get("decision") != "own":
         sys.exit(f"refused: {q['id']} has no counted own answer to resolve")
@@ -1345,9 +1067,7 @@ def op_reply(d, doc, a):
             )
         set_resolution(d, q, a.resolution)
     if not a.rec and a.resolution is None:
-        latest = exporters.latest_decision(
-            q, load_json(d / "responses.json", EMPTY_RESPONSES).get("responses", {})
-        )
+        latest = exporters.latest_decision(q, load_responses(d).get("responses", {}))
         if latest and latest.get("decision") == "own":
             print(
                 f"hint: {a.id} is answered with the user's own text and this reply sets no "
@@ -1363,7 +1083,7 @@ def op_reply(d, doc, a):
     }
     if a.seq is not None:
         line["replyTo"] = a.seq
-    if (a.alt is not None or a.keepAlternatives) and not a.rec:
+    if (a.alternatives is not None or a.keepAlternatives) and not a.rec:
         sys.exit(
             f"refused: reply on {a.id} takes alternatives or keepAlternatives only with "
             "rec; use a revise op with `alternatives`"
@@ -1372,8 +1092,8 @@ def op_reply(d, doc, a):
         require_accepted(d, q, "a recommendation")
         affects = parse_affects(a.affects)
         require_affects(a.id, affects)
-        require_alt_review(a.id, a.alt, a.keepAlternatives)
-        alts = None if a.alt is None else checked_alts(q, a.alt)
+        require_alt_review(a.id, a.alternatives, a.keepAlternatives)
+        alts = None if a.alternatives is None else checked_alts(q, a.alternatives)
         check_rec_alts(
             a.id,
             a.rec,
@@ -1406,23 +1126,17 @@ def op_reply(d, doc, a):
 
 def checked_depends(doc, qid, deps):
     deps = list(dict.fromkeys([] if deps == ["none"] else deps))
-    by_id = {x["id"]: x for x in doc["questions"]}
-    unknown = [p for p in deps if p not in by_id]
+    known = {x["id"] for x in doc["questions"]}
+    unknown = [p for p in deps if p not in known]
     if unknown:
         sys.exit(f"unknown reference in {qid}: {', '.join(unknown)}")
     if qid in deps:
         sys.exit(f"refused: {qid} cannot depend on itself")
     for p in deps:
-        seen, todo = set(), [p]
-        while todo:
-            x = todo.pop()
-            if x == qid:
-                sys.exit(
-                    f"refused: {p} already depends on {qid}, so {qid} cannot depend on {p}"
-                )
-            if x not in seen:
-                seen.add(x)
-                todo += by_id.get(x, {}).get("dependsOn") or []
+        if qid in upstream_ids(doc, [p]):
+            sys.exit(
+                f"refused: {p} already depends on {qid}, so {qid} cannot depend on {p}"
+            )
     return deps
 
 
@@ -1442,22 +1156,22 @@ def _validate_revise_inputs(d, doc, q, a):
         capped(f"revise {field}", val, cap)
     if a.short is not None and a.short != q.get("short"):
         checked_short(a.id, a.short)
-    commits = a.commit
+    commits = a.commits
     if commits is not None:
         for i, c in enumerate(commits, 1):
             capped(f"revise commitment {i}", c, LINE_CAP)
     affects = parse_affects(a.affects)
-    if a.rec is not None or a.alt is not None or commits is not None:
+    if a.rec is not None or a.alternatives is not None or commits is not None:
         require_accepted(d, q, "a recommendation, alternatives or commitments")
     if a.rec is not None:
         require_affects(a.id, affects)
-        require_alt_review(a.id, a.alt, a.keepAlternatives)
+        require_alt_review(a.id, a.alternatives, a.keepAlternatives)
     elif a.keepAlternatives:
         sys.exit(f"refused: {a.id} keepAlternatives goes with a rec change")
     deps = None if a.dependsOn is None else checked_depends(doc, a.id, a.dependsOn)
     if a.group is not None and a.group not in {g["id"] for g in doc["groups"]}:
         sys.exit(f"refused: unknown group {a.group!r} for {a.id}")
-    alts = None if a.alt is None else checked_alts(q, a.alt)
+    alts = None if a.alternatives is None else checked_alts(q, a.alternatives)
     if a.rec is not None or alts is not None:
         check_rec_alts(
             a.id,
@@ -1496,9 +1210,7 @@ def _apply_revise_content(d, doc, q, a, parsed):
     if commits is not None and commits != (q.get("commits") or []):
         q["commits"] = commits
         q.pop("commitsConfirmed", None)
-        q["commitsSinceSeq"] = load_json(d / "responses.json", EMPTY_RESPONSES).get(
-            "seq", 0
-        )
+        q["commitsSinceSeq"] = load_responses(d).get("seq", 0)
         changed.append("commitments")
     if a.rec is not None or commits is not None:
         warn_rec_visual(doc, q, q.get("recommendation"), q.get("commits"))
@@ -1605,8 +1317,8 @@ def op_revise(d, doc, a):
 
 
 def op_handle(_d, doc, a):
-    mark_handled(doc, a.seq)
-    return [], f"handled {', '.join(map(str, a.seq))}; handledSeq {doc['handledSeq']}"
+    mark_handled(doc, a.seqs)
+    return [], f"handled {', '.join(map(str, a.seqs))}; handledSeq {doc['handledSeq']}"
 
 
 def op_note_reply(_d, doc, a):
@@ -1670,9 +1382,6 @@ def op_record_terminal(d, doc, a):
 
 
 def op_archive(_d, doc, a):
-    """Record why a question left the path; the server derives its archived state. Any hold on it
-    is cleared, as `wait --clear` clears one (the setAside stamps stay), so an archived question
-    carries no `waiting` hold (G6)."""
     if not (a.why or "").strip():
         sys.exit("archive needs `why`")
     capped("archive why", a.why, LINE_CAP)
@@ -1681,30 +1390,21 @@ def op_archive(_d, doc, a):
     for q in qs:
         held = q.get("waiting")
         label = HOLD_LABELS.get(q.get("waitingBy"), HOLD_LABELS["claude"])
-        for key in ("waiting", "waitsOn", "waitingBy", "waitingSince"):
-            q.pop(key, None)
+        clear_hold(q)
         if held:
-            q.setdefault("history", []).append(
-                {"at": at, "by": "claude", "text": f"No longer {label}."}
-            )
+            add_history(q, f"No longer {label}.", at=at)
         q["archived"] = {"why": a.why, "at": at}
-        q.setdefault("history", []).append(
-            {"at": at, "by": "claude", "kind": "archive", "text": f"Archived: {a.why}"}
-        )
+        add_history(q, f"Archived: {a.why}", "archive", at)
     return qs, f"archived {', '.join(a.ids)}"
 
 
 def op_reconfirm(d, doc, a):
-    """Record that upstream-changed questions stand as asked after the answers they depend on
-    changed: a history line with `reviewSeq` (the page's seq now), which the server reads as
-    clearing the mark, and for a constraint the question was not checked against, that constraint
-    on its `checkedAgainst`. Refuses a question that is not upstream-changed."""
     why = capped("reconfirm why", (a.why or "").strip(), LINE_CAP)
     if not why:
         sys.exit("refused: reconfirm needs a why")
     ids = list(dict.fromkeys(a.ids or []))
     qs = [find(doc, qid) for qid in ids]
-    r = load_json(d / "responses.json", EMPTY_RESPONSES)
+    r = load_responses(d)
     by = derive_states(doc, r)[3]
     idle = [qid for qid in ids if qid not in by]
     if idle:
@@ -1716,15 +1416,13 @@ def op_reconfirm(d, doc, a):
     for q in qs:
         if q["id"] in unchecked:
             q["checkedAgainst"] = [*q["checkedAgainst"], *unchecked[q["id"]]]
-        q.setdefault("history", []).append(
-            {
-                "at": at,
-                "by": "claude",
-                "kind": "reconfirm",
-                "text": f"Reconfirmed after {', '.join(by[q['id']])} changed: {why}",
-                "reviewSeq": r.get("seq", 0),
-                "rev": doc["rev"] + 1,
-            }
+        add_history(
+            q,
+            f"Reconfirmed after {', '.join(by[q['id']])} changed: {why}",
+            "reconfirm",
+            at,
+            reviewSeq=r.get("seq", 0),
+            rev=doc["rev"] + 1,
         )
     return qs, f"reconfirmed {', '.join(ids)}"
 
@@ -1749,8 +1447,6 @@ GLOSSARY_MAX = 100
 
 
 def op_glossary(_d, doc, a):
-    """Define a coined session term (or redefine it), or remove one with clear. The page lists the
-    terms in its Terms panel and shows the definition when the term appears in question text."""
     term = capped("glossary term", (a.term or "").strip(), TERM_CAP)
     if not term:
         sys.exit("refused: glossary needs a term")
@@ -1781,9 +1477,6 @@ def op_glossary(_d, doc, a):
 
 
 def op_revising_by_claude(_d, doc, a):
-    """Declare that Claude is revising questions `ids`, with a reason, or clear the mark (on `ids`,
-    else on every question). A `revise` or `reply` of a question clears its own mark. Not the
-    server-derived `revising` flag, which marks the user's unhandled answer."""
     why = capped("revising-by-claude why", (a.why or "").strip(), LINE_CAP)
     if bool(why) == bool(a.clear):
         sys.exit(
@@ -1840,7 +1533,6 @@ def op_context(_d, doc, a):
 
 
 def op_finish(_d, doc, a):
-    """The closing event: the page shows it in a dismissible modal and keeps it once the server is gone."""
     done = {"at": now(), "by": "claude"}
     for key, val, cap in (
         ("brief", a.brief, LINE_CAP),
@@ -1858,9 +1550,6 @@ HOLD_LABELS = {"claude": "pending research", "user": "needs your answer"}
 
 
 def op_wait(d, doc, a):
-    """Hold a question on Claude's research (by claude) or on the user's answer (by user).
-    A user hold stamps setAsideAt, setAsideSeq (the page's seq then) and setAsideRev (the rev this
-    write produces), which outlive the hold: decisions up to them stop counting."""
     q = find(doc, a.id)
     waits = capped("waitsOn", (a.waitsOn or "").strip(), LINE_CAP)
     if bool(waits) == bool(a.clear):
@@ -1871,15 +1560,14 @@ def op_wait(d, doc, a):
         sys.exit(f"refused: wait on {a.id} takes no by with clear")
     if a.clear:
         label = HOLD_LABELS[q.get("waitingBy") or "claude"]
-        for key in ("waiting", "waitsOn", "waitingBy", "waitingSince"):
-            q.pop(key, None)
+        clear_hold(q)
         line, msg = f"No longer {label}.", f"{a.id} no longer {label}"
     else:
         by = a.by or "claude"
         q.update(waiting=True, waitsOn=waits, waitingSince=now())
         q.pop("waitingBy", None)
         if by == "user":
-            seq = load_json(d / "responses.json", EMPTY_RESPONSES).get("seq", 0)
+            seq = load_responses(d).get("seq", 0)
             q.update(
                 waitingBy="user",
                 setAsideAt=now(),
@@ -1891,12 +1579,11 @@ def op_wait(d, doc, a):
             f"{label[0].upper()}{label[1:]}: {waits}",
             f"{a.id} {label}: {waits}",
         )
-    q.setdefault("history", []).append({"at": now(), "by": "claude", "text": line})
+    add_history(q, line)
     return [q], msg
 
 
 def op_confirm_commitments(_d, doc, a):
-    """Record commitments the user confirmed outside the page; an index keeps its first record."""
     q = find(doc, a.id)
     reason = capped("confirm-commitments reason", (a.reason or "").strip(), LINE_CAP)
     if not reason:
@@ -1916,9 +1603,7 @@ def op_confirm_commitments(_d, doc, a):
         kept.setdefault(i, {"index": i, "reason": reason, "at": at})
     q["commitsConfirmed"] = [kept[i] for i in sorted(kept)]
     what = f"{len(wanted)} commitment{'s' if len(wanted) != 1 else ''}"
-    q.setdefault("history", []).append(
-        {"at": at, "by": "claude", "text": f"Confirmed {what}: {reason}"}
-    )
+    add_history(q, f"Confirmed {what}: {reason}", at=at)
     return [q], f"confirmed {what} on {a.id}: {reason}"
 
 
@@ -1970,8 +1655,6 @@ def check_restated_lines(s):
 
 
 def op_restate(_d, doc, a):
-    """Post a new shared-understanding restatement: it joins `restatements` and is mirrored as
-    `restatement`, and its rev increments so an old confirm is stale."""
     s = a.sections
     if not isinstance(s, dict):
         sys.exit("refused: restate needs a sections object")
@@ -1993,7 +1676,6 @@ def op_restate(_d, doc, a):
 
 
 def op_constraint(_d, doc, a):
-    """Record one constraint on the page's ledger: a new `C<N>`, or the text of an existing `id`."""
     text = capped("constraint text", (a.text or "").strip(), LINE_CAP)
     if not text or "\n" in text:
         sys.exit("refused: constraint needs one line of text")
@@ -2096,8 +1778,7 @@ def cmd_add_round(d, a):
         spec.get("restate"),
     )
     if a.cap is not None:
-        if a.cap < 1:
-            sys.exit(f"refused: --cap must be 1 or more, not {a.cap}")
+        require_positive("--cap", a.cap)
         n = len(a.questions) if isinstance(a.questions, list) else 0
         if n > a.cap:
             sys.exit(
@@ -2240,11 +1921,6 @@ OP_ARGS = {
 
 
 def cmd_apply(d, a):
-    """Every op against one loaded document, one validated write; any refusal writes nothing.
-
-    Under the lock the ops file is renamed to a claimed name before it is read, so overlapping wakes
-    apply one batch once and a batch written meanwhile waits for the next run; a refusal restores it.
-    """
     src = Path(a.file)
     claimed = src.with_name(src.name + ".applying")
     with sidecar_lock(d):
@@ -2270,7 +1946,7 @@ def cmd_apply(d, a):
         print(line)
     print(f"applied {len(lines)} ops (rev {doc['rev']})")
     if not bridge.watcher_lease(d, NAME):
-        r = load_json(d / "responses.json", EMPTY_RESPONSES)
+        r = load_responses(d)
         print(
             f"no watcher armed; {len(unhandled_events(doc, r))} unhandled events",
             file=sys.stderr,
@@ -2312,12 +1988,6 @@ def _build_op_args(op):
     args = argparse.Namespace(
         **{**defaults, **{k: v for k, v in op.items() if k != "op"}}
     )
-    if op["op"] in ("reply", "revise"):
-        args.alt = args.alternatives
-    if op["op"] == "revise":
-        args.commit = args.commits
-    if op["op"] == "handle":
-        args.seq = args.seqs
     return fn, args
 
 
@@ -2362,6 +2032,33 @@ def add_json(s):
     )
 
 
+def add_ledger(s: argparse.ArgumentParser) -> None:
+    s.add_argument("--ledger", required=True, help="ledger markdown file")
+
+
+def add_round_file(s: argparse.ArgumentParser) -> None:
+    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
+
+
+def add_level(s: argparse.ArgumentParser) -> None:
+    s.add_argument(
+        "--level",
+        required=True,
+        type=level_arg,
+        choices=LEVELS,
+        help="detail level (minimal reads as lightning)",
+    )
+
+
+def add_qid(s: argparse.ArgumentParser, nargs: str | None = None) -> None:
+    s.add_argument(
+        "qid",
+        metavar="Q",
+        help="the row: Q<N>, or the [<id>] a renumbered row leads with",
+        nargs=nargs,
+    )
+
+
 EXAMPLES = """examples:
   round.sh --dir .planning/interview ensure-running --open
   round.sh --dir .planning/interview status
@@ -2374,9 +2071,6 @@ EXAMPLES = """examples:
 
 
 class Parser(argparse.ArgumentParser):
-    """argparse exits 2 on a usage error, the code a missing prerequisite takes here, so a usage
-    error exits as a refusal instead. Subparsers take this class too."""
-
     def error(self, message):
         self.print_usage(sys.stderr)
         self.exit(EXIT_REFUSED, f"{self.prog}: error: {message}\n")
@@ -2389,6 +2083,7 @@ def main(argv=None):
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--dir", help="data dir holding questions.json (required)")
+    p.set_defaults(needs_dir=True)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("add", help="add a question from a JSON file")
@@ -2461,7 +2156,9 @@ def main(argv=None):
     s.set_defaults(fn=write_op(op_group_order, "group-order"))
 
     s = sub.add_parser("handle", help="mark page events handled with no reply")
-    s.add_argument("--seq", type=int, nargs="+", required=True)
+    s.add_argument(
+        "--seq", dest="seqs", metavar="SEQ", type=int, nargs="+", required=True
+    )
     s.set_defaults(fn=write_op(op_handle, "handle"))
 
     for name in APPLY_ONLY:
@@ -2569,7 +2266,7 @@ def main(argv=None):
         help="print the next question ids, one per line: the highest id the ledger (and the data "
         "dir, when --dir is given) holds plus 1; never a reused or gap-filling id",
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument(
         "--count", type=int, default=1, help="how many ids to print (default 1)"
     )
@@ -2586,13 +2283,7 @@ def main(argv=None):
         help="print a saved round file at a detail level, its held-back block as the Next "
         "round and Later: lines; full keeps every other line (no data dir needed)",
     )
-    s.add_argument(
-        "--level",
-        required=True,
-        type=level_arg,
-        choices=LEVELS,
-        help="detail level (minimal reads as lightning)",
-    )
+    add_level(s)
     s.add_argument(
         "--links",
         choices=LINK_FORMS,
@@ -2600,17 +2291,17 @@ def main(argv=None):
         help="how a (path:line) label that ends a line prints: plain file.md:48 (default), a "
         "vscode:// link, or a file:// link (the resolved citation_links value)",
     )
-    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
-    s.set_defaults(fn=cmd_show)
+    add_round_file(s)
+    s.set_defaults(fn=cmd_show, needs_dir=False)
 
     s = sub.add_parser(
         "scope-check",
         help="print the round header's Scope check: line (every register row, as questions "
         "asked so far; no data dir needed)",
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument("--round", type=int, required=True, help="the round being shown")
-    s.set_defaults(fn=cmd_scope_check)
+    s.set_defaults(fn=cmd_scope_check, needs_dir=False)
 
     s = sub.add_parser(
         "measures",
@@ -2619,24 +2310,18 @@ def main(argv=None):
         "those whose fact names a lookup (a /<plugin>:<skill>, lookup, lookups or looked up); no data dir "
         "needed",
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument(
         "--rounds-dir",
         dest="rounds_dir",
         required=True,
         help="dir holding round-<N>.md",
     )
-    s.add_argument(
-        "--level",
-        required=True,
-        type=level_arg,
-        choices=LEVELS,
-        help="detail level (minimal reads as lightning)",
-    )
-    s.set_defaults(fn=cmd_measures)
+    add_level(s)
+    s.set_defaults(fn=cmd_measures, needs_dir=False)
 
     s = sub.add_parser("import-ledger", help="seed an empty data dir from a ledger")
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.set_defaults(fn=cmd_import_ledger)
 
     s = sub.add_parser(
@@ -2648,7 +2333,7 @@ def main(argv=None):
     s = sub.add_parser(
         "sync-ledger", help="rewrite only a ledger's register rows from page state"
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.set_defaults(fn=cmd_sync_ledger)
 
     s = sub.add_parser(
@@ -2656,19 +2341,15 @@ def main(argv=None):
         help="set an answered register row of a ledger to superseded-by-plan (no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
-    s.add_argument(
-        "qid",
-        metavar="Q",
-        help="the row: Q<N>, or the [<id>] a renumbered row leads with",
-    )
+    add_ledger(s)
+    add_qid(s)
     s.add_argument(
         "--proposes-file",
         dest="proposes_file",
         required=True,
         help="file holding what the plan proposes instead (UTF-8 text; surrounding whitespace dropped)",
     )
-    s.set_defaults(fn=cmd_supersede)
+    s.set_defaults(fn=cmd_supersede, needs_dir=False)
 
     s = sub.add_parser(
         "resolve",
@@ -2676,12 +2357,8 @@ def main(argv=None):
         "answer (no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
-    s.add_argument(
-        "qid",
-        metavar="Q",
-        help="the row: Q<N>, or the [<id>] a renumbered row leads with",
-    )
+    add_ledger(s)
+    add_qid(s)
     s.add_argument("how", choices=("reconfirm", "restore"))
     s.add_argument(
         "--note-file",
@@ -2689,7 +2366,7 @@ def main(argv=None):
         help="reconfirm only: file holding the accept's note (UTF-8 text; surrounding whitespace "
         "dropped)",
     )
-    s.set_defaults(fn=cmd_resolve)
+    s.set_defaults(fn=cmd_resolve, needs_dir=False)
 
     s = sub.add_parser(
         "reopen",
@@ -2698,13 +2375,8 @@ def main(argv=None):
         "(no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
-    s.add_argument(
-        "qid",
-        metavar="Q",
-        nargs="?",
-        help="the row: Q<N>, or the [<id>] a renumbered row leads with",
-    )
+    add_ledger(s)
+    add_qid(s, nargs="?")
     s.add_argument(
         "--round", type=int, help="the round the contradicting fact arrived in"
     )
@@ -2719,7 +2391,7 @@ def main(argv=None):
         metavar="Q",
         help="clear recheck:: from these rows once the user has reconfirmed or changed each",
     )
-    s.set_defaults(fn=cmd_reopen)
+    s.set_defaults(fn=cmd_reopen, needs_dir=False)
 
     s = sub.add_parser(
         "register",
@@ -2728,15 +2400,15 @@ def main(argv=None):
         "(no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument("--round", type=int, required=True, help="the round the file shows")
     s.add_argument(
         "--check",
         action="store_true",
         help="print the rows it would append and write nothing",
     )
-    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
-    s.set_defaults(fn=cmd_register)
+    add_round_file(s)
+    s.set_defaults(fn=cmd_register, needs_dir=False)
 
     s = sub.add_parser(
         "init",
@@ -2745,14 +2417,14 @@ def main(argv=None):
         "--session or a lock or read failure (no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument("--session", required=True, help="this session's id")
     s.add_argument(
         "--takeover",
         action="store_true",
         help="replace another session's claim with this one",
     )
-    s.set_defaults(fn=cmd_init)
+    s.set_defaults(fn=cmd_init, needs_dir=False)
 
     s = sub.add_parser(
         "answer",
@@ -2760,14 +2432,14 @@ def main(argv=None):
         "tag tail (no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument(
         "--file",
         required=True,
         help='{"rows": [{"q": "Q3", "status": "answered", "answer": "<resolution>"}]}; status '
         f"one of {', '.join(ROW_STATUSES)}; answer required for a retired status",
     )
-    s.set_defaults(fn=cmd_answer)
+    s.set_defaults(fn=cmd_answer, needs_dir=False)
 
     s = sub.add_parser(
         "fmt",
@@ -2776,13 +2448,13 @@ def main(argv=None):
         "and fixed=<n> (no data dir needed)",
         allow_abbrev=False,
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     s.add_argument("--round", type=int, required=True, help="the round the file shows")
     s.add_argument(
         "--pacing", choices=("round", "single"), help="as check-round-codes.sh --pacing"
     )
-    s.add_argument("round_file", metavar="ROUND", help="the saved round-<N>.md")
-    s.set_defaults(fn=cmd_fmt)
+    add_round_file(s)
+    s.set_defaults(fn=cmd_fmt, needs_dir=False)
 
     s = sub.add_parser(
         "ensure-running",
@@ -2819,7 +2491,7 @@ def main(argv=None):
         help="report what the running version needs and a ledger or the page lacks; "
         "writes nothing, exits 1 on any missing element",
     )
-    s.add_argument("--ledger", required=True, help="ledger markdown file")
+    add_ledger(s)
     add_json(s)
     s.set_defaults(fn=cmd_doctor)
 
@@ -2848,18 +2520,7 @@ def main(argv=None):
         )
     if extra:
         p.error(f"unrecognized arguments: {' '.join(extra)}")
-    if a.fn in (
-        cmd_supersede,
-        cmd_resolve,
-        cmd_reopen,
-        cmd_register,
-        cmd_answer,
-        cmd_fmt,
-        cmd_init,
-        cmd_show,
-        cmd_scope_check,
-        cmd_measures,
-    ) or (a.fn is cmd_next_id and not a.dir):
+    if not a.needs_dir or (a.fn is cmd_next_id and not a.dir):
         a.fn(None, a)
         return
     if (

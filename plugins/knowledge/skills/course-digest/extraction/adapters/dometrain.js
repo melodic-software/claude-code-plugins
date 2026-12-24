@@ -1,22 +1,10 @@
-/**
- * Dometrain platform adapter for course-extraction.
- *
- * This adapter composes:
- *   - lib/players/mux.js — HLS URL from Mux player DOM element
- *   - lib/auth/clerk.js — two-step Clerk login flow
- *
- * All Dometrain-specific DOM interaction, URL patterns, and orchestration
- * live here. The orchestrator delegates to these methods via the adapter
- * contract — zero platform-specific code in extract-course.js.
- */
-
 import { fail, ok, timed } from "@melodic/video-digestion/shared/result";
 import { writeStdout } from "@melodic/video-digestion/shared/terminal";
 
 import { login as clerkLogin } from "../lib/auth/clerk.js";
 import { loginOrPromptManual } from "../lib/auth/manual-login.js";
 import { fetchMetaTags } from "../lib/meta-tags.js";
-import { hasPlayerElement, resolvePlayerSelector } from "../lib/player-presence.js";
+import { openAndCheckPlayer } from "../lib/player-presence.js";
 import { getHlsUrl } from "../lib/players/mux.js";
 import {
   DESCRIPTION_META_SELECTOR,
@@ -55,15 +43,9 @@ export const defaults = {
 };
 
 function resolveVideoPlayerSelector(platformCfg) {
-  return resolvePlayerSelector(platformCfg, defaults.videoPlayerSelector, {
-    optionalConfig: false,
-  });
+  return platformCfg.videoPlayerSelector ?? defaults.videoPlayerSelector;
 }
 
-/**
- * Extract transcript from the Dometrain transcript panel.
- * Clicks "Transcript" button, reads the panel, formats as [M:SS] segments.
- */
 export async function extractTranscript(page, _platformCfg) {
   return timed("extract-transcript", null, async () => {
     const btn = page.locator("button", { hasText: "Transcript" }).first();
@@ -105,10 +87,6 @@ export async function extractTranscript(page, _platformCfg) {
   });
 }
 
-/**
- * Extract HLS URL from the Mux player element.
- * Delegates to mux.getHlsUrl().
- */
 export async function extractHlsUrl(page, platformCfg) {
   return timed("extract-hls-url", null, async () => {
     await page.waitForTimeout(2000);
@@ -116,9 +94,6 @@ export async function extractHlsUrl(page, platformCfg) {
   });
 }
 
-/**
- * Detect which resource buttons are visible on the current lesson page.
- */
 export async function detectResources(page, platformCfg) {
   return timed("detect-resources", null, async () => {
     const labels = {
@@ -148,11 +123,6 @@ export async function detectResources(page, platformCfg) {
   });
 }
 
-/**
- * Pre-flight check: verify critical DOM selectors exist on the current page.
- * Call on the first lesson page (already loaded during auth) before iterating
- * all lessons. Catches platform UI changes early — saves 45+ wasted navigations.
- */
 export async function preflight(page, platformCfg) {
   const checks = await page.evaluate(
     ({ videoSel, panelSelector }) => ({
@@ -184,10 +154,6 @@ export async function preflight(page, platformCfg) {
   return ok(checks, "preflight", null, 0);
 }
 
-/**
- * Derive the public landing page URL from the lesson player URL.
- * Strips "/take/" prefix, trailing lesson slug, and numeric courseId suffix.
- */
 export function deriveLandingUrl(courseUrl, platformCfg) {
   const landingPattern = platformCfg.landingUrlPattern ?? "";
   if (!landingPattern.includes(" -> ")) return courseUrl;
@@ -199,10 +165,6 @@ export function deriveLandingUrl(courseUrl, platformCfg) {
     .replace(TRAILING_COURSE_ID_SUFFIX, "/");
 }
 
-/**
- * Build a full lesson URL for Dometrain.
- * Pattern: {baseUrl}{lesson.slug}/
- */
 export function buildLessonUrl(course, lesson, _platformCfg) {
   return `${courseBaseUrl(course.url)}${lesson.slug}/`;
 }
@@ -277,9 +239,6 @@ async function fetchDescriptionMeta(page) {
     .catch(() => null);
 }
 
-/**
- * Extract course metadata from the landing page (JSON-LD, OG tags, visible text).
- */
 export async function extractMetadata(page, courseUrl, platformCfg) {
   return timed("extract-metadata", null, async () => {
     const metadata = {};
@@ -309,22 +268,15 @@ export async function extractMetadata(page, courseUrl, platformCfg) {
 }
 
 /**
- * Authenticate with Dometrain via Clerk login flow.
  * @param {import('./auth-session.js').AuthSessionInput} input
  */
 export async function authenticate({ context, page, course, storageStatePath, platformCfg }) {
-  const baseUrl = courseBaseUrl(course.url);
   const firstLesson = course.modules[0].lessons[0];
   const videoSelector = resolveVideoPlayerSelector(platformCfg);
   const envPrefix = platformCfg.authEnvPrefix ?? "COURSE";
 
-  await page
-    .goto(`${baseUrl}${firstLesson.slug}/`, { waitUntil: "domcontentloaded", timeout: 15000 })
-    .catch(() => {});
-  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
-  await page.waitForTimeout(2000);
-
-  if (await hasPlayerElement(page, videoSelector)) {
+  const lessonUrl = buildLessonUrl(course, firstLesson, platformCfg);
+  if (await openAndCheckPlayer(page, lessonUrl, videoSelector)) {
     writeStdout("  Already authenticated.\n");
   } else {
     await loginOrPromptManual({
@@ -336,5 +288,4 @@ export async function authenticate({ context, page, course, storageStatePath, pl
       login: clerkLogin,
     });
   }
-  return { baseUrl };
 }

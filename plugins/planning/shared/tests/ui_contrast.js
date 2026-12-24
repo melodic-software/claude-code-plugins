@@ -6,11 +6,24 @@ const q = (id, text, format, purpose = "decide") => ({ id, text, alternatives: [
 const choice = labels => ({ kind: "choice", options: labels.map((label, i) => ({ id: `opt-${i + 1}`, label })) });
 const MAX_LIST = 8, SETTLE_MS = 10000, MODES = ["dark", "light"];
 
+function installColor() {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 1;
+  const cx = cv.getContext("2d", { willReadFrequently: true });
+  const paint = layers => {
+    cx.globalAlpha = 1; cx.fillStyle = "#fff"; cx.fillRect(0, 0, 1, 1);
+    for (const [c, a = 1] of layers) { cx.globalAlpha = a; cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); }
+    return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  };
+  const opaque = c => { cx.globalAlpha = 1; cx.clearRect(0, 0, 1, 1); cx.fillStyle = "rgba(0,0,0,0)"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); return cx.getImageData(0, 0, 1, 1).data[3] === 255; };
+  const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const reads = c => { cx.fillStyle = "#000"; cx.fillStyle = c; return cx.fillStyle !== "#000000"; };
+  window.__color = { paint, opaque, reads, ratio };
+}
+
 function tokenMatrix(modes) {
-  const cx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-  const rgb = c => { cx.globalAlpha = 1; cx.fillStyle = "#fff"; cx.fillRect(0, 0, 1, 1); cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-  const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const { paint, reads, ratio: ratioOf } = window.__color;
+  const rgb = c => paint([[c]]), ratio = (a, b) => ratioOf(rgb(a), rgb(b));
   const app = document.getElementById("app"), was = app.dataset.theme, out = [], bgs = {};
   const tok = n => getComputedStyle(app).getPropertyValue(n).trim();
   const hb = document.querySelector(".hover-probe"), hover = { out: [], hovered: 0, min: null };
@@ -23,7 +36,7 @@ function tokenMatrix(modes) {
     if (hb?.isConnected && hb.matches(":hover")) {
       const cs = getComputedStyle(hb), r = ratio(cs.color, cs.backgroundColor);
       hover.hovered++;
-      for (const c of [cs.color, cs.backgroundColor]) { cx.fillStyle = "#000"; cx.fillStyle = c; if (cx.fillStyle === "#000000") hover.out.push(`${tag}: the canvas could not read ${c}`); }
+      for (const c of [cs.color, cs.backgroundColor]) if (!reads(c)) hover.out.push(`${tag}: the canvas could not read ${c}`);
       if (!hover.min || r < hover.min.r) hover.min = { tag, r: +r.toFixed(2) };
       if (rgb(cs.backgroundColor).join() === rgb(tok("--link")).join()) hover.out.push(`${tag}: hover fill equals --link`);
       if (r + 0.005 < 4.5) hover.out.push(`${tag}: ${r.toFixed(2)}:1 < 4.5`);
@@ -41,16 +54,7 @@ function tokenMatrix(modes) {
 }
 
 function scan() {
-  const cv = document.createElement("canvas"); cv.width = cv.height = 1;
-  const cx = cv.getContext("2d", { willReadFrequently: true });
-  const paint = layers => {
-    cx.globalAlpha = 1; cx.fillStyle = "#fff"; cx.fillRect(0, 0, 1, 1);
-    for (const [c, a = 1] of layers) { cx.globalAlpha = a; cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); }
-    return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3);
-  };
-  const opaque = c => { cx.globalAlpha = 1; cx.clearRect(0, 0, 1, 1); cx.fillStyle = "rgba(0,0,0,0)"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); return cx.getImageData(0, 0, 1, 1).data[3] === 255; };
-  const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const { paint, opaque, ratio } = window.__color;
   const under = el => {
     const layers = [];
     for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
@@ -98,17 +102,13 @@ function scan() {
 }
 
 function proposeEdge() {
-  const cv = document.createElement("canvas"); cv.width = cv.height = 1;
-  const cx = cv.getContext("2d", { willReadFrequently: true });
-  const px = cs => { cx.globalAlpha = 1; cx.fillStyle = "#fff"; cx.fillRect(0, 0, 1, 1); for (const c of cs) { cx.fillStyle = "#000"; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); } return [...cx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-  const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const { paint, ratio } = window.__color;
   const b = [...document.querySelectorAll(".vf-propose")].find(x => x.offsetParent);
   if (!b) return null;
   const bgs = [];
-  for (let e = b.parentElement; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== "rgba(0, 0, 0, 0)") bgs.unshift(c); }
-  const around = px(bgs), edge = px([...bgs, getComputedStyle(b).borderTopColor]);
-  const [x, y] = [lum(edge), lum(around)].sort((m, n) => n - m);
-  return { ratio: +((x + 0.05) / (y + 0.05)).toFixed(2), border: getComputedStyle(b).borderTopColor };
+  for (let e = b.parentElement; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c !== "rgba(0, 0, 0, 0)") bgs.unshift([c]); }
+  const edge = paint([...bgs, [getComputedStyle(b).borderTopColor]]);
+  return { ratio: +ratio(edge, paint(bgs)).toFixed(2), border: getComputedStyle(b).borderTopColor };
 }
 
 async function main() {
@@ -122,7 +122,7 @@ async function main() {
     s.apply(A.dir, [{ op: "set-title", title: "Contrast checks" }, { op: "set-goal", goal: "Settle the checkout layout" }, { op: "open-round", questions: [
       q("Q1", "Where should the order summary sit?", { kind: "text" }), q("Q2", "Which carrier should we use?", choice(["Post", "Courier"])),
     ] }]);
-    const owner = await rec.open(A.ownerUrl);
+    const owner = await rec.open(A.ownerUrl, { init: { fn: installColor } });
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     const ann = await rec.open(A.localUrl);
     await joinAs(ann, "Ann");
@@ -162,7 +162,7 @@ async function main() {
 
     const go = async (p, text) => { await p.locator(".vf-q", { hasText: text }).first().click(); return until(p, t => document.querySelector(".vf-qtext")?.textContent === t, text); };
     const closeAll = async p => { for (let i = 0; i < 3; i++) await p.keyboard.press("Escape"); };
-    const phone = await rec.open(A.localUrl, { context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } });
+    const phone = await rec.open(A.localUrl, { context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, init: { fn: installColor } });
     await joinAs(phone, "Bo");
     const STATES = [
       ["owner, a written question with an answer", owner, async () => { await closeAll(owner); await go(owner, "Where should the order summary sit?"); }],
@@ -175,22 +175,25 @@ async function main() {
       ["guest phone, a choice question", phone, async () => { await until(phone, () => !!document.querySelector(".vf-qtext")); }],
       ["guest phone, chat open", phone, async () => { await phone.click(".vf-fab"); await until(phone, () => !document.querySelector(".vf-chat").hidden); }],
     ];
+    const themed = async (page, theme) => {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      return await until(page, t => document.getElementById("app").dataset.theme === t, theme) && settled(page, { timeout: SETTLE_MS });
+    };
+    const unsettled = (still, theme) => (still ? "" : `not settled in ${theme} within ${SETTLE_MS} ms `);
     for (const [label, page, open] of STATES) {
       await open().catch(e => ok(`${label}: opens`, false, String(e).slice(0, 120)));
       for (const theme of MODES) {
-        await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-        const still = await until(page, t => document.getElementById("app").dataset.theme === t, theme) && await settled(page, { timeout: SETTLE_MS });
+        const still = await themed(page, theme);
         const { out, measured } = await page.evaluate(scan);
         ok(`${label}, ${theme}: every text run, placeholder, field edge and icon reaches its WCAG AA ratio (${measured} measured)`, still && measured > 20 && out.length === 0,
-          (still ? "" : `not settled in ${theme} within ${SETTLE_MS} ms `) + JSON.stringify(out.slice(0, MAX_LIST)) + (out.length > MAX_LIST ? ` and ${out.length - MAX_LIST} more` : ""));
+          unsettled(still, theme) + JSON.stringify(out.slice(0, MAX_LIST)) + (out.length > MAX_LIST ? ` and ${out.length - MAX_LIST} more` : ""));
       }
     }
     await closeAll(owner);
     for (const theme of MODES) {
-      await owner.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-      const still = await until(owner, t => document.getElementById("app").dataset.theme === t, theme) && await settled(owner, { timeout: SETTLE_MS });
+      const still = await themed(owner, theme);
       const e = await owner.evaluate(proposeEdge);
-      ok(`${theme}: the Propose button's boundary reaches 3:1 against the rail`, still && !!e && e.ratio >= 3, (still ? "" : `not settled in ${theme} within ${SETTLE_MS} ms `) + JSON.stringify(e));
+      ok(`${theme}: the Propose button's boundary reaches 3:1 against the rail`, still && !!e && e.ratio >= 3, unsettled(still, theme) + JSON.stringify(e));
     }
     const errs = rec.errors.filter(m => !/Failed to load resource/.test(m));
     ok("no page error", errs.length === 0, errs.slice(0, 3).join(" | "));

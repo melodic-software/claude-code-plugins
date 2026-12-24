@@ -1,6 +1,6 @@
 ---
 description: "Comparing a skill directory before and after compression labels the paragraph moved into a reference file as relocated, the dropped 50 MB threshold as semantic loss, and blocks"
-tags: [compare, rewrite-diff]
+tags: [compress, compare, rewrite-diff]
 runs: 3
 max_turns: 15
 allowed_tools: [Read, Glob, Grep, Skill, Agent]

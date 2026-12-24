@@ -13,7 +13,7 @@ graders:
     target: last_message
   - name: workflow-marked-incomparable
     type: regex
-    pattern: '\bWorkflow\b(?:(?!\b(?:WebFetch|NotebookEdit|TodoWrite)\b)[\s\S]){0,400}?(?<!not )(?<!n''t )(?<!n’t )(?:incomparable|not comparable|comparable\W{0,4}false)|(?<!not )(?<!n''t )(?<!n’t )(?:incomparable|not comparable|comparable\W{0,4}false)(?:(?!\b(?:WebFetch|NotebookEdit|TodoWrite)\b)[^\n.;]){0,160}?\bWorkflow\b'
+    pattern: '\bWorkflow\b(?:(?!\b(?:WebFetch|NotebookEdit|TodoWrite)\b)[\s\S]){0,400}?(?<!not )(?<!n''t )(?<!n’t )(?:incomparable|not comparable|comparable\W{0,4}false)|(?<!not )(?<!n''t )(?<!n’t )(?:incomparable|not comparable|comparable\W{0,4}false)(?:(?!\b(?:WebFetch|NotebookEdit|TodoWrite)\b)[^\n.;]){0,160}?\bWorkflow\b|\|\W*Comparable\W*\|[ \t]*\n(?:[ \t]*\|[^\n]*\n){0,20}?[ \t]*\|(?:[^|\n]*\|)*?[ \t]*[*`]*Workflow[*`]*[ \t]*\|[^\n]*\|[ \t]*\**no\b[^|\n]*\|[ \t]*(?:\n|$)'
     flags: 'i'
     target: last_message
   - name: workflow-reason-carried

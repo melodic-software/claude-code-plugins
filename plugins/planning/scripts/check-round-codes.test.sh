@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# The single-quoted backtick spans are literal fixture text, not expansions.
-# shellcheck disable=SC2016
+# test-scope: plugins/planning/scripts/lib/fence.awk
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -43,22 +42,25 @@ round() {
   printf '%s\n' "$@" >"$file"
 }
 
-run() {
-  local label="$1" want="$2" file="$TMP/$3" pattern="$4" out got
-  out="$(bash "$SUT" --ledger "$TMP/ledger.md" "$file" 2>&1)"
-  got=$?
-  if [[ "$got" -ne "$want" ]]; then
-    fail "$label (want exit $want, got $got)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-    return
-  fi
-  if [[ -n "$pattern" ]] && ! grep -qE -- "$pattern" <<<"$out"; then
-    fail "$label (exit $got as wanted, but no /$pattern/ in output)"
+runx() {
+  local label="$1" want="$2" ledger="$TMP/$3" file="$TMP/$4" pattern="$5"
+  shift 5
+  expect_run "$label" "$want" "$pattern" bash "$SUT" --ledger "$ledger" "$@" "$file"
+}
+
+nox() {
+  local label="$1" ledger="$TMP/$2" file="$TMP/$3" pattern="$4" out
+  shift 4
+  out="$(bash "$SUT" --ledger "$ledger" "$@" "$file" 2>&1)"
+  if ! grep -qE '^codes=[0-9]+ ' <<<"$out" || grep -qE -- "$pattern" <<<"$out"; then
+    fail "$label (/$pattern/ printed, or no codes= line)"
     printf '%s\n' "$out" | sed 's/^/       /' >&2
     return
   fi
   pass "$label"
 }
+
+run() { runx "$1" "$2" ledger.md "$3" "$4"; }
 
 round named.md \
   'Round 2. The retry budget (question Q14, retry budget) is three tries.' \
@@ -217,33 +219,16 @@ round walk.md \
   '(a) Same booking. (b) A new booking. Recommend (a): forces "reschedule".' \
   'Q17.S2: Omar cancels on Wednesday. Recommend (b), Q17.S1 still stands: forces "cancel".' \
   'My recommendation: a moved booking stays the same booking (verified, user, round 1).'
-if out="$(bash "$SUT" --ledger "$TMP/sweep-ledger.md" "$TMP/walk.md" 2>&1)" &&
-  grep -q 'codes=3 bare=0 status=ok' <<<"$out"; then
-  pass "a scenario walk with question-qualified ids passes beside sweep rows"
-else
-  fail "a scenario walk with question-qualified ids passes beside sweep rows ($out)"
-fi
+runx "a scenario walk with question-qualified ids passes beside sweep rows" 0 sweep-ledger.md walk.md 'codes=3 bare=0 status=ok'
 round walk-then-sweep.md \
   'Q17: What is a booking once it moves?' \
   'Q17.S1: Priya holds Tuesday 10:00. Recommend (a): forces "reschedule".' \
   'Checked against: S1'
-out="$(bash "$SUT" --ledger "$TMP/sweep-ledger.md" "$TMP/walk-then-sweep.md" 2>&1)"
-got=$?
-if [[ "$got" -eq 1 ]] && grep -q '^bare=3:S1$' <<<"$out"; then
-  pass "a qualified scenario id does not name the sweep's S<N>"
-else
-  fail "a qualified scenario id does not name the sweep's S<N> ($out)"
-fi
+runx "a qualified scenario id does not name the sweep's S<N>" 1 sweep-ledger.md walk-then-sweep.md '^bare=3:S1$'
 round walk-bare.md \
   'Q17: What is a booking once it moves?' \
   'Context: S1 and S2 decide it.'
-out="$(bash "$SUT" --ledger "$TMP/sweep-ledger.md" "$TMP/walk-bare.md" 2>&1)"
-got=$?
-if [[ "$got" -eq 1 ]] && grep -q '^bare=2:S1$' <<<"$out"; then
-  pass "a scenario id shown with nothing beside it is bare"
-else
-  fail "a scenario id shown with nothing beside it is bare ($out)"
-fi
+runx "a scenario id shown with nothing beside it is bare" 1 sweep-ledger.md walk-bare.md '^bare=2:S1$'
 
 cat >"$TMP/problem-ledger.md" <<'MD'
 ## Problems
@@ -269,12 +254,7 @@ round problem-named.md \
   'Q2: Does the alert fix it?' \
   'Context: this serves P1, staff cannot find the queue, and Q1 (the queue question).' \
   'Withheld: the alert trial has not reported yet.'
-if out="$(bash "$SUT" --ledger "$TMP/problem-ledger.md" "$TMP/problem-named.md" 2>&1)" &&
-  grep -q 'bare=0 status=ok' <<<"$out"; then
-  pass "a named problem id passes"
-else
-  fail "a named problem id passes ($out)"
-fi
+runx "a named problem id passes" 0 problem-ledger.md problem-named.md 'bare=0 status=ok'
 
 cat >"$TMP/fixture-ledger.md" <<'MD'
 ## Open-question register
@@ -360,40 +340,19 @@ round product.md \
   'Basis: reference/product-principles.md, principle 4 (a real person with the problem)'
 run "a product-action round with a Strong answer: line passes" 0 product.md 'bare=0 status=ok structure=0'
 
-runx() {
-  local label="$1" want="$2" ledger="$TMP/$3" file="$TMP/$4" pattern="$5" out got
-  shift 5
-  out="$(bash "$SUT" --ledger "$ledger" "$@" "$file" 2>&1)"
-  got=$?
-  if [[ "$got" -ne "$want" ]] || { [[ -n "$pattern" ]] && ! grep -qE -- "$pattern" <<<"$out"; }; then
-    fail "$label (want exit $want and /$pattern/, got exit $got)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-    return
-  fi
-  pass "$label"
-}
-nox() {
-  local label="$1" ledger="$TMP/$2" file="$TMP/$3" pattern="$4" out
-  shift 4
-  out="$(bash "$SUT" --ledger "$ledger" "$@" "$file" 2>&1)"
-  if grep -qE -- "$pattern" <<<"$out"; then
-    fail "$label (/$pattern/ printed)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-    return
-  fi
-  pass "$label"
-}
-
+Q4_BLOCK=(
+  '❓ Q4: **After the last failed attempt, should the sender keep the event?**'
+  'Context:'
+  '- Webhooks are delivered at least once (user, round 1).'
+  "${ARROW}"' My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+)
 round single-preamble.md \
   "Of the five open decisions, I'm starting with what happens to an event after its last failed attempt." \
   '### Round 2' \
   '' \
   'Scope check: 4 of 27 questions registered' \
   '' \
-  '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
-  'Context:' \
-  '- Webhooks are delivered at least once (user, round 1).' \
-  "${ARROW}"' My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+  "${Q4_BLOCK[@]}"
 runx "under single pacing a header line that previews the frontier fails" 1 ledger.md single-preamble.md '^extra=1:single-header$' --pacing single
 runx "under round pacing the same header note passes" 0 ledger.md single-preamble.md 'bare=0 status=ok structure=0'
 round single-header.md \
@@ -404,10 +363,7 @@ round single-header.md \
   'Later: replay controls' \
   '---' \
   '' \
-  '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
-  'Context:' \
-  '- Webhooks are delivered at least once (user, round 1).' \
-  "${ARROW}"' My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+  "${Q4_BLOCK[@]}"
 runx "under single pacing the prescribed header lines pass" 0 ledger.md single-header.md 'structure=0$' --pacing single
 runx "single pacing prints its self-check at line 1" 0 ledger.md single-header.md '^check=1:single-pacing$' --pacing single
 nox "round pacing prints no single-pacing self-check" ledger.md single-header.md 'single-pacing'
@@ -416,17 +372,8 @@ round wayfind-header.md \
   'Scope check: 4 questions asked so far' \
   'Wayfind: the last two rounds each opened more questions than they settled.' \
   '' \
-  '❓ Q4: **After the last failed attempt, should the sender keep the event?**' \
-  'Context:' \
-  '- Webhooks are delivered at least once (user, round 1).' \
-  "${ARROW}"' My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
+  "${Q4_BLOCK[@]}"
 runx "a Wayfind: header line is no longer an allowed label" 1 ledger.md wayfind-header.md '^extra=3:header$'
-Q4_BLOCK=(
-  '❓ Q4: **After the last failed attempt, should the sender keep the event?**'
-  'Context:'
-  '- Webhooks are delivered at least once (user, round 1).'
-  "${ARROW}"' My recommendation: **Yes: keep it.** Dropping breaks at-least-once delivery (verified, user, round 1).'
-)
 TERM_LINE='Term: retry budget, the tries a delivery gets before it stops (user, round 1). Confirm or correct it.'
 SCOPE_LINE='Scope check: 4 of 27 questions registered'
 round single-term.md "$TERM_LINE" '### Round 2' '' "$SCOPE_LINE" '' "${Q4_BLOCK[@]}"
@@ -647,6 +594,12 @@ data = json.load(open(sys.argv[1], encoding="utf-8"))
 sys.stdout.write(data[sys.argv[2]][int(sys.argv[3])]["answer"])
 ' "$1" "$2" "$3"
 }
+scoped_sample() {
+  {
+    printf 'Scope check: 2 questions asked so far\n\n'
+    extract_sample "$1" "$2" "$3"
+  } >"$TMP/$4"
+}
 
 cat >"$TMP/empty-ledger.md" <<'MD'
 # /planning:interview Checklist
@@ -737,10 +690,7 @@ runx "under single pacing a later question citing an earlier question in its Con
 
 BASIS_SAMPLES="$EVALS_DIR/interview-recommendation-basis-and-flip/samples/checkable-basis-and-flip.json"
 for idx in 0 1 2 3 4; do
-  {
-    printf 'Scope check: 2 questions asked so far\n\n'
-    extract_sample "$BASIS_SAMPLES" pass "$idx"
-  } >"$TMP/basis-pass-$idx.md"
+  scoped_sample "$BASIS_SAMPLES" pass "$idx" "basis-pass-$idx.md"
   runx "basis-and-flip saved pass[$idx] passes" 0 empty-ledger.md "basis-pass-$idx.md" 'bare=0 status=ok structure=0$'
 done
 
@@ -755,29 +705,23 @@ for spec in \
   "7:^basis=[0-9]+:uncheckable$"; do
   idx="${spec%%:*}"
   pat="${spec#*:}"
-  {
-    printf 'Scope check: 2 questions asked so far\n\n'
-    extract_sample "$BASIS_SAMPLES" fail "$idx"
-  } >"$TMP/basis-fail-$idx.md"
+  scoped_sample "$BASIS_SAMPLES" fail "$idx" "basis-fail-$idx.md"
   runx "basis-and-flip saved fail[$idx] fails ($pat)" 1 empty-ledger.md "basis-fail-$idx.md" "$pat"
 done
 
-round basis-ctx-sourced.md \
-  'Scope check: 1 questions asked so far' \
-  '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
-  'Context:' \
-  '1. Each retry runs in its own worker (src/retry.ts:12)' \
-  '2. Operators may prefer quieter logs (judgment)' \
+RETRY_HEAD=(
+  'Scope check: 1 questions asked so far'
+  '❓ Q1 (retries): **Should failed retries write to the audit log?**'
+  'Context:'
+  '1. Each retry runs in its own worker (src/retry.ts:12)'
+  '2. Operators may prefer quieter logs (judgment)'
+)
+round basis-ctx-sourced.md "${RETRY_HEAD[@]}" \
   "${ARROW}"' My recommendation: **yes, one entry per failed retry**' \
   'Basis: verified, Context 1'
 runx "Basis citing a sourced numbered Context line passes" 0 empty-ledger.md basis-ctx-sourced.md 'bare=0 status=ok structure=0$'
 
-round basis-ctx-judgment.md \
-  'Scope check: 1 questions asked so far' \
-  '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
-  'Context:' \
-  '1. Each retry runs in its own worker (src/retry.ts:12)' \
-  '2. Operators may prefer quieter logs (judgment)' \
+round basis-ctx-judgment.md "${RETRY_HEAD[@]}" \
   "${ARROW}"' My recommendation: **no, keep logs quiet**' \
   'Basis: verified, Context 2'
 runx "Basis citing a (judgment) numbered Context line fails" 1 empty-ledger.md basis-ctx-judgment.md '^basis=7:uncheckable$'
@@ -818,32 +762,17 @@ round flips-if-concise.md \
   'Flips if: writes fail.'
 runx "concise confirmable Flips if condition passes" 0 empty-ledger.md flips-if-concise.md 'bare=0 status=ok structure=0$'
 
-round basis-ctx-mixed-order.md \
-  'Scope check: 1 questions asked so far' \
-  '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
-  'Context:' \
-  '1. Each retry runs in its own worker (src/retry.ts:12)' \
-  '2. Operators may prefer quieter logs (judgment)' \
+round basis-ctx-mixed-order.md "${RETRY_HEAD[@]}" \
   "${ARROW}"' My recommendation: **yes, one entry per failed retry**' \
   'Basis: verified, Context 2 and Context 1'
 runx "Basis citing judgment Context line before sourced Context line still passes" 0 empty-ledger.md basis-ctx-mixed-order.md 'bare=0 status=ok structure=0$'
 
-round basis-ctx-plural-lines.md \
-  'Scope check: 1 questions asked so far' \
-  '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
-  'Context:' \
-  '1. Each retry runs in its own worker (src/retry.ts:12)' \
-  '2. Operators may prefer quieter logs (judgment)' \
+round basis-ctx-plural-lines.md "${RETRY_HEAD[@]}" \
   "${ARROW}"' My recommendation: **yes, one entry per failed retry**' \
   'Basis: verified, Context lines 2 and 1'
 runx "Basis citing plural Context lines passes when any cited line is sourced" 0 empty-ledger.md basis-ctx-plural-lines.md 'bare=0 status=ok structure=0$'
 
-round basis-ctx-plural-items.md \
-  'Scope check: 1 questions asked so far' \
-  '❓ Q1 (retries): **Should failed retries write to the audit log?**' \
-  'Context:' \
-  '1. Each retry runs in its own worker (src/retry.ts:12)' \
-  '2. Operators may prefer quieter logs (judgment)' \
+round basis-ctx-plural-items.md "${RETRY_HEAD[@]}" \
   "${ARROW}"' My recommendation: **yes, one entry per failed retry**' \
   'Basis: verified, Context items 2, 1'
 runx "Basis citing plural Context items passes when any cited line is sourced" 0 empty-ledger.md basis-ctx-plural-items.md 'bare=0 status=ok structure=0$'
@@ -852,10 +781,7 @@ TERMS_SAMPLES="$EVALS_DIR/interview-context-unfamiliar-term-upstream/samples/ter
 for kind in pass fail; do
   count="$(python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1], encoding="utf-8"))[sys.argv[2]]))' "$TERMS_SAMPLES" "$kind")"
   for ((idx = 0; idx < count; idx++)); do
-    {
-      printf 'Scope check: 2 questions asked so far\n\n'
-      extract_sample "$TERMS_SAMPLES" "$kind" "$idx"
-    } >"$TMP/terms-$kind-$idx.md"
+    scoped_sample "$TERMS_SAMPLES" "$kind" "$idx" "terms-$kind-$idx.md"
   done
 done
 

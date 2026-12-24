@@ -1,5 +1,3 @@
-"""Pipeline config and issue-status models and constants for merge policy."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -28,7 +26,7 @@ MAX_VERIFY_FAILS = 3
 VERIFY_CAP_ATTEMPTS = 1
 
 
-LATEST_PASS = "latest-pass"  # noqa: S105 -- label/env-var name, not a secret
+LATEST_PASS = "latest-pass"  # noqa: S105  # false-positive: the name of a mode
 
 
 SAME_CHANGE_CARRIES = "same-change-carries"
@@ -49,11 +47,6 @@ QUEUE_EJECTION_INFRA_CAUSES = (
 
 @dataclass(frozen=True)
 class PipelineConfig:
-    """The merge config at one commit, `base_sha`. `rung` is "off" on any
-    doubt; `error` names a pipeline-file parse error, which leaves every other
-    key unread. The gate combines the base's with the default branch head's
-    (`stricter_config`)."""
-
     @property
     def floor(self) -> Floor:
         return floor_for(self.floor_paths)
@@ -114,15 +107,6 @@ DEFAULT_HUMAN_GATED_LABEL = "needs-human"
 
 @dataclass(frozen=True)
 class IssueStatusConfig:
-    """`models.issue-status` (`ISSUE_STATUS_KEY`): the field id, each option
-    id with its state, each state's labels, and the collapse order. `error` names a malformed block, which
-    `issue_status` refuses to read. `hold_states` and `ready_state` are the
-    block's `hold-states` and `ready-state`, else `HOLD_STATES` and
-    `READY_STATE`. `bot_setters` is the block's `bot-setters` (id, login)
-    pairs, None when it has none. `unset_holds` are the hold labels that
-    hold only while the Work status is unset, as the tracker seam's
-    `hold_labels` do (`with_hold_roles`)."""
-
     field_id: int
     options: tuple[tuple[str, str], ...]
     labels: tuple[tuple[str, tuple[str, ...]], ...]
@@ -134,10 +118,12 @@ class IssueStatusConfig:
     unset_holds: tuple[str, ...] = ()
 
     @property
+    def mapped_labels(self) -> tuple[str, ...]:
+        return tuple(n for _, group in self.labels for n in group)
+
+    @property
     def unset_only_labels(self) -> tuple[str, ...]:
-        """The labels that hold only while the Work status is unset: the
-        mapped ones and `unset_holds`."""
-        return (*(n for _, group in self.labels for n in group), *self.unset_holds)
+        return (*self.mapped_labels, *self.unset_holds)
 
 
 ISSUE_STATUS_KEY = "models.issue-status"
@@ -150,8 +136,6 @@ ACTIONS_BOT = (41898282, "github-actions[bot]")
 STATUS_LANES_APP = "melodic-automation-lanes[bot]"
 
 
-# The one App whose field values count for every state, read only from the
-# operator's settings: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-config-delivery/README.md
 LANES_APP_LOGIN = merge_settings.load().issue_status_app_login
 
 
@@ -180,9 +164,6 @@ MAJOR_HELD = "dependabot-major-held"
 
 
 def enabled_authority(config: PipelineConfig) -> str | None:
-    """The unattended authority the config enables, or None: local-babysit
-    as named, or pr-merge (also the meaning of an absent authority) once an
-    agent identity is set, since an unset identity leaves that path inert."""
     authority = config.authority or PR_MERGE
     if authority == LOCAL_BABYSIT or (authority == PR_MERGE and config.agent_identity):
         return authority

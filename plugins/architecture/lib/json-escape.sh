@@ -13,6 +13,10 @@ json_escape() {
   s="${s//$'\t'/\\t}"
   s="${s//$'\r'/\\r}"
   s="${s//$'\n'/\\n}"
-  # shellcheck disable=SC2034 # read by the scripts that source this file
   JSON_ESC="$s"
+}
+
+json_escaped() {
+  json_escape "$1"
+  printf '%s' "$JSON_ESC"
 }

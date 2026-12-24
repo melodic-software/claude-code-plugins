@@ -1,11 +1,12 @@
 import { gifToggle, sizeTxt } from "./crypto.js";
-import { assetUrl, domainOf, markRect, resetList, sync } from "./dom-utils.js";
+import { assetUrl, domainOf, markRect, newTab, resetFor, sync } from "./dom-utils.js";
 import { icon } from "./icons.js";
 
 const ATT_STAT = {
   offered: "Waiting for the host to accept", accepted: "Accepted, sending", uploading: "Sending", done: "Received by the host",
   declined: "Not accepted", withdrawn: "Withdrawn", failed: "Failed", removed: "Removed",
 };
+const LIVE_UPLOAD = ["offered", "accepted", "uploading", "done"];
 
 export function initAttachments(ctx) {
   const {
@@ -26,7 +27,7 @@ export function initAttachments(ctx) {
   }
   const attRowEl = () => { const ul = E("ul", "vf-reflist vf-attlist"); ul.setAttribute("aria-label", "Attachments"); ul.hidden = true; return ul; };
 
-  function attNode(a, open) {
+  function attNode(a, open, { removable = false, approvable = false } = {}) {
     const li = E("li", "vf-ref"), asset = attAsset(a);
     const diagram = a.kind === "diagram";
     li.dataset.kind = asset ? (diagram ? "diagram" : "image") : a.kind === "image" ? "file" : a.kind;
@@ -49,8 +50,8 @@ export function initAttachments(ctx) {
         }).catch(() => {});
         thumb.append(zoomTag());
         viewBtn("vf-ref-img vf-uppic", thumb, `View larger: ${attTitle(a)}`);
-        if (open.approvable && Core.me.isOwner && !upShown(a)) li.append(approveBtn(a.upload));
-        if (open.removable && (Core.me.isOwner || isMyUpload(a.upload))) li.append(removeBtn(a.upload, f.file));
+        if (approvable && Core.me.isOwner && !upShown(a)) li.append(approveBtn(a.upload));
+        if (removable && (Core.me.isOwner || isMyUpload(a.upload))) li.append(removeBtn(a.upload, f.file));
       } else {
         const box = E("div", "vf-ref-img vf-uppic vf-uppic-wait"), local = localPics.get(a.upload) || "";
         if (local) img.src = local; else img.hidden = true;
@@ -69,7 +70,7 @@ export function initAttachments(ctx) {
       const box = E("div", "vf-ref-quote"), bq = E("blockquote", "vf-ref-qt", a.text), foot = E("div", "vf-ref-foot");
       const url = httpUrl(a.url || "");
       const src = url ? E("a", "vf-ref-src vf-link", a.source) : E("span", "vf-ref-src", a.source);
-      if (url) { src.href = url; src.target = "_blank"; src.rel = "noopener noreferrer"; }
+      if (url) newTab(src, url);
       const read = btn("vf-lbtn", "Read"); read.setAttribute("aria-label", `Read the quote from ${a.source}`);
       read.onclick = () => ctx.fn.openReader("Quote", a.source, a.text, read);
       foot.append(icon("cite"), src, read);
@@ -77,7 +78,7 @@ export function initAttachments(ctx) {
     } else {
       const url = httpUrl(a.url);
       const link = E(url ? "a" : "span", "vf-ref-link");
-      if (url) { link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; }
+      if (url) newTab(link, url);
       const t = E("span", "vf-ref-lt"); t.append(icon("link"), E("span", "vf-ref-title", a.title || domainOf(a.url) || a.url));
       link.append(t, E("span", "vf-ref-dom", domainOf(a.url)));
       li.append(link);
@@ -85,6 +86,7 @@ export function initAttachments(ctx) {
     return li;
   }
 
+  const picOpener = (pics, a, meta) => from => picItems(pics).then(items => ctx.fn.openLb("att", null, pics.indexOf(a), from, { items, meta })).catch(fail);
   function fillAtts(ul, atts, meta, approvable = false) {
     atts = atts || [];
     ul.hidden = !atts.length;
@@ -92,8 +94,7 @@ export function initAttachments(ctx) {
     if (ul._key === key) return;
     ul._key = key;
     const pics = atts.filter(isPic);
-    const open = a => Object.assign(from => picItems(pics).then(items => ctx.fn.openLb("att", null, pics.indexOf(a), from, { items, meta })).catch(fail), { removable: true, approvable });
-    ul.replaceChildren(...atts.map(a => attNode(a, open(a))));
+    ul.replaceChildren(...atts.map(a => attNode(a, picOpener(pics, a, meta), { removable: true, approvable })));
   }
 
   function makeRef(r) {
@@ -113,7 +114,7 @@ export function initAttachments(ctx) {
     refAdd.hidden = !owner || refs.length >= 8;
     refList.hidden = !refs.length;
     refHead.firstChild.hidden = !refs.length;
-    if (refList._q !== q.id) { resetList(refList); refList._q = q.id; }
+    resetFor(refList, q.id);
     sync(refList, refs.map((r, i) => ({ r, i })), x => x.i + ":" + attKey([x.r]), x => makeRef(x.r), (li, x) => { li._i = x.i; });
   }
   function renderQPics(q) {
@@ -128,12 +129,10 @@ export function initAttachments(ctx) {
   const adTitle = E("h2", "vf-dlg-title"); adTitle.id = "vf-att-title"; attDlg.setAttribute("aria-labelledby", adTitle.id);
   const adSeg = E("div", "vf-seg vf-seg-sm vf-attseg"); adSeg.setAttribute("role", "group"); adSeg.setAttribute("aria-label", "What to attach");
   const adKinds = {};
-  for (const [k, l] of [["file", "Upload a file"], ["image", "Image"], ["link", "Link"], ["quote", "Quote"]]) {
+  for (const [k, l] of [["file", "Upload a file"], ["link", "Link"], ["quote", "Quote"]]) {
     const b = btn("vf-seg-btn", l); b.onclick = () => { AD.kind = k; adErr.textContent = ""; paintAttach(); }; adSeg.append(b); adKinds[k] = b;
   }
   const adFile = E("input", "vf-input vf-filein"); adFile.type = "file";
-  const adImg = E("input", "vf-input vf-filein"); adImg.type = "file"; adImg.accept = "image/png,image/jpeg,image/webp";
-  const adCap = E("input", "vf-input"); adCap.maxLength = 200;
   const adUrl = E("input", "vf-input"); adUrl.type = "url"; adUrl.maxLength = 2000; adUrl.placeholder = "https://";
   const adLTitle = E("input", "vf-input"); adLTitle.maxLength = 200;
   const adQText = E("textarea", "vf-ta"); adQText.rows = 3; adQText.maxLength = 1000;
@@ -141,7 +140,7 @@ export function initAttachments(ctx) {
   const adQUrl = E("input", "vf-input"); adQUrl.type = "url"; adQUrl.maxLength = 2000; adQUrl.placeholder = "https://";
   const adField = (label, el) => { const w = E("label", "vf-rpfield"); w.append(E("span", "vf-sel-l", label), el); return w; };
   const adF = {
-    file: adField("File", adFile), image: adField("Image (PNG, JPEG or WebP)", adImg), cap: adField("Caption (optional)", adCap),
+    file: adField("File", adFile),
     url: adField("Link", adUrl), ltitle: adField("Title (optional)", adLTitle), qtext: adField("Quoted text", adQText),
     qsrc: adField("Source", adQSrc), qurl: adField("Link to the source (optional)", adQUrl),
   };
@@ -158,15 +157,15 @@ export function initAttachments(ctx) {
   root.append(attDlg);
 
   const AD = { kind: "link", qid: "", ref: false, taken: [], onAdd: null, from: null, title: "" };
-  const attKinds = ref => (ref ? { file: false, image: false, link: true, quote: true } : { file: !!st().uploads, image: false, link: false, quote: false });
+  const attKinds = ref => (ref ? { file: false, link: true, quote: true } : { file: !!st().uploads, link: false, quote: false });
   const acceptedMine = taken => (Core.state.myUploads || []).filter(u => ["accepted", "uploading", "done"].includes(u.status) && !taken.includes(u.id)).sort((a, b) => b.ts - a.ts);
-  const adFirst = () => ({ file: adFile, image: adImg, link: adUrl, quote: adQText })[AD.kind];
+  const adFirst = () => ({ file: adFile, link: adUrl, quote: adQText })[AD.kind];
 
   function openAttach(o) {
     Object.assign(AD, { qid: "", ref: false, taken: [], onAdd: null, from: null, title: "" }, o);
     const ok = attKinds(AD.ref);
     if (!ok[AD.kind]) AD.kind = Object.keys(ok).find(k => ok[k]) || "link";
-    for (const x of [adFile, adImg, adCap, adUrl, adLTitle, adQText, adQSrc, adQUrl]) x.value = "";
+    for (const x of [adFile, adUrl, adLTitle, adQText, adQSrc, adQUrl]) x.value = "";
     adErr.textContent = "";
     paintAttach();
     attDlg.showModal();
@@ -177,7 +176,7 @@ export function initAttachments(ctx) {
     adTitle.textContent = AD.ref ? "Add a reference" : AD.title || "Attach a file";
     for (const [kk, b] of Object.entries(adKinds)) { b.hidden = !ok[kk]; b.setAttribute("aria-pressed", String(kk === k)); }
     adSeg.hidden = Object.values(ok).filter(Boolean).length < 2;
-    adF.file.hidden = k !== "file"; adF.image.hidden = adF.cap.hidden = k !== "image";
+    adF.file.hidden = k !== "file";
     adF.url.hidden = adF.ltitle.hidden = k !== "link";
     adF.qtext.hidden = adF.qsrc.hidden = adF.qurl.hidden = k !== "quote";
     adFile.accept = trusted ? "" : [...GUEST_EXT].map(x => "." + x).join(",");
@@ -185,7 +184,6 @@ export function initAttachments(ctx) {
       file: owner ? "Any kind of file. It is saved on your computer, for Claude."
         : (trusted ? "Any kind of file, zip included, up to 100 MB in all." : "Pictures, PDF, text, CSV and Office files, up to 100 MB in all.")
           + " The host accepts it first; until then it stays on this device, and Send waits for it.",
-      image: "Shows in place.",
       link: "Shows as a titled link that opens in a new tab.",
       quote: "Shows the quoted words and where they come from.",
     }[k];
@@ -223,7 +221,7 @@ export function initAttachments(ctx) {
         const r = await offerFile(f, AD.qid).catch(x => { throw x?.status ? x : bad(x.error, adFile); });
         att = { kind: "file", upload: r.id, pasted: true };
       }
-      if (att) await AD.onAdd?.(att);
+      await AD.onAdd?.(att);
       attDlg.close();
     } catch (x) {
       adErr.textContent = x?.field ? x.error : `Not added: ${Core.errorText(x)}`;
@@ -233,27 +231,25 @@ export function initAttachments(ctx) {
   adCancel.onclick = () => attDlg.close();
   attDlg.addEventListener("close", () => { if (AD.from?.isConnected) AD.from.focus({ preventScroll: true }); });
 
+  const ownStore = () => { let own = []; return { getFor: () => own, setFor: (_, l) => { own = l; } }; };
   function attSlot(getQid, btnEl, storeObj, field, enabled = () => true) {
-    storeObj ||= null;
+    const store = storeObj || ownStore();
     const b = btnEl || ibtn("vf-btn vf-btn-ghost vf-btn-sm vf-attach", "clip", "Attach");
     b.setAttribute("aria-label", "Attach a file"); b.title = "Attach"; b.setAttribute("aria-haspopup", "dialog");
     const chips = E("ul", "vf-reflist vf-attlist vf-attdraft"); chips.setAttribute("aria-label", "Attached, not sent yet"); chips.hidden = true;
-    let own = [];
-    const slot = { btn: b, chips, qid: getQid, get: storeObj?.get || (() => own), set: storeObj?.set || (l => { own = l; }) };
-    slot.put = l => { slot.set(l); paintSlot(slot); ctx.fn.render(); };
+    const slot = { btn: b, chips, qid: getQid, get: () => store.getFor(ui.cur) };
+    const putFor = (q, l) => { store.setFor(q, l); paintSlot(slot); ctx.fn.render(); };
+    slot.put = l => putFor(ui.cur, l);
     slot.sent = ex => {
-      const ids = ex?.attachments || [], q = ex?.from?.qid, mine = storeObj?.getFor ? storeObj.getFor(q) : slot.get();
-      const rest = mine.filter(a => !ids.includes(a.upload));
-      if (storeObj?.setFor) storeObj.setFor(q, rest); else slot.set(rest);
+      const ids = ex?.attachments || [], q = ex?.from?.qid;
+      store.setFor(q, store.getFor(q).filter(a => !ids.includes(a.upload)));
       paintSlot(slot);
     };
-    slot.here = () => {
-      const q = ui.cur;
-      return storeObj?.getFor ? { get: () => storeObj.getFor(q), put: l => { storeObj.setFor(q, l); paintSlot(slot); ctx.fn.render(); } } : { get: slot.get, put: slot.put };
-    };
+    slot.here = () => { const q = ui.cur; return { get: () => store.getFor(q), put: l => putFor(q, l) }; };
     b.onclick = () => {
       if (slot.get().length >= 4) return flash("Four files at most go with one post.");
-      openAttach({ qid: getQid(), taken: slot.get().map(a => a.upload), from: b, title: slot.title, onAdd: att => slot.put([...slot.get(), att]) });
+      const here = slot.here();
+      openAttach({ qid: getQid(), taken: slot.get().map(a => a.upload), from: b, title: slot.title, onAdd: att => here.put([...here.get(), att]) });
     };
     if (field) on(field, "paste", e => {
       const pics = [...(e.clipboardData?.files || [])].filter(f => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
@@ -274,7 +270,7 @@ export function initAttachments(ctx) {
   }
   function attWaits(slot) {
     const list = slot.get(), stat = a => fileOf(a)?.status, name = a => fileOf(a)?.file || "A file";
-    const gone = list.filter(a => a.upload && !["offered", "accepted", "uploading", "done"].includes(stat(a)));
+    const gone = list.filter(a => a.upload && !LIVE_UPLOAD.includes(stat(a)));
     if (gone.length) {
       slot.put(list.filter(a => !gone.includes(a)));
       flash(`${gone.map(name).join(", ")} ${gone.length === 1 ? "is" : "are"} no longer available, so ${gone.length === 1 ? "it was" : "they were"} taken off. Send again.`);
@@ -295,12 +291,12 @@ export function initAttachments(ctx) {
     slot.chips._key = key;
     const pics = list.filter(isPic);
     slot.chips.replaceChildren(...list.map((a, i) => {
-      const li = attNode(a, from => picItems(pics).then(items => ctx.fn.openLb("att", null, pics.indexOf(a), from, { items, meta: "Not sent yet" })).catch(fail));
+      const li = attNode(a, picOpener(pics, a, "Not sent yet"));
       const x = ibtn("vf-tbtn vf-icon-btn vf-ref-x", "x", "Remove this attachment");
       x.onclick = () => {
         const l = slot.get().slice(); l.splice(i, 1); slot.put(l); (slot.chips.querySelector(".vf-ref-x") || slot.btn).focus();
         const mine = (Core.state.myUploads || []).find(u => u.id === a.upload), st2 = mine?.status;
-        if (a.pasted && mine && !mine.carried && ["offered", "accepted", "uploading", "done"].includes(st2)) {
+        if (a.pasted && mine && !mine.carried && LIVE_UPLOAD.includes(st2)) {
           Core.uploadAct(a.upload, st2 === "done" ? "remove" : "withdraw", true).then(() => forget(a.upload))
             .catch(e => { if (e?.status !== "carried") fail(e); });
         }
@@ -311,15 +307,13 @@ export function initAttachments(ctx) {
   const attExtra = slot => Object.defineProperty({ attachments: slot.get().map(a => a.upload).filter(Boolean) }, "from", { value: { qid: slot.qid() } });
   const perQuestion = () => {
     const by = {};
-    return { get: () => by[ui.cur] || [], set: l => { by[ui.cur] = l; }, getFor: q => by[q] || [], setFor: (q, l) => { by[q] = l; } };
+    return { getFor: q => by[q] || [], setFor: (q, l) => { by[q] = l; } };
   };
   const sameAtt = qid => attKey(ui.attDraft[qid] ?? (myRec(qid)?.att || [])) === attKey(myRec(qid)?.att || []);
 
   function wireSlots() {
-    const { cForm, attachBtn, ta, apForm, apQWrap, apAttach, apNote, apTa, askForm, askRow, askTa, sugForm, sugRow, sugTa, mForm, mInput, chat, discForm, discRow, discTa, propRowB, proposePop, propTa, refAdd } = ctx.dom;
-    refAdd.onclick = () => { const qid = ui.cur; openAttach({ qid, ref: true, from: refAdd, onAdd: att => Core.addReference(qid, att).then(() => flash("Reference added.")) }); };
+    const { cForm, attachBtn, ta, apForm, apQWrap, apAttach, apNote, apTa, askForm, askRow, askTa, sugForm, sugRow, sugTa, mForm, mInput, chat, discForm, discRow, discTa, propRowB, proposePop, propTa } = ctx.dom;
     const cSlot = attSlot(() => ui.cur, attachBtn, {
-      get: () => ui.attDraft[ui.cur] ?? (myRec(ui.cur)?.att || []), set: l => { ui.attDraft[ui.cur] = l; },
       getFor: q => ui.attDraft[q] ?? (myRec(q)?.att || []), setFor: (q, l) => { ui.attDraft[q] = l; },
     }, ta);
     cForm.insertBefore(cSlot.chips, ta);
@@ -342,8 +336,7 @@ export function initAttachments(ctx) {
   }
 
   Object.assign(ctx, {
-    attNode, fillAtts, removeBtn, approveBtn, attRowEl, makeRef, renderRefs, renderQPics,
-    attDlg, openAttach, paintAttach, attSlot, pastePic, attWaits, paintSlot, attExtra, perQuestion, sameAtt, wireSlots,
+    fillAtts, attRowEl, renderRefs, renderQPics, openAttach, attWaits, paintSlot, attExtra, sameAtt, wireSlots,
   });
   ctx.dom.attDlg = attDlg;
 }

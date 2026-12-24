@@ -6,7 +6,6 @@ The skills of `plugins/harness-ops`. Each one is driven with `<plugin-dir>` set 
 
 - `audit-install-state`: Audit a Claude Code install directory. What is there, what the product manages, what is stale.
 - `audit-mod-posture`: Inventory installed and built-in mods with their hooks and calls, and the guard state.
-- `audit-native-overlap`: Map native Claude Code surfaces against this repo's components and record owner-directed verdicts.
 - `audit-performance`: Capture slowness evidence while slow. Version, sweep health, tree walk, sessions, fleet, fan-out.
 - `audit-plugin-landscape`: Report plugin and marketplace staleness, overlaps and alternatives; recommend only. No plain-words entry.
 - `audit-skill-visibility`: Which skills the model can actually see, which are starved, and which are unobservable.

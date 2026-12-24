@@ -170,7 +170,7 @@ load_baseline() {
   fi
 }
 
-PR_VARS="prev_checks baselined pv_seen pv_based last_comment_ts prev_threads prev_mergeable_state state head_sha base_ref default_branch base_repo head_ref pv_base pv_on watch_start cache_dir held head_seen head_since outage_done"
+PR_VARS="prev_checks baselined pv_seen pv_based last_comment_ts prev_threads prev_mergeable_state state head_sha base_ref default_branch base_repo head_ref pv_base pv_on watch_start cache_dir held head_seen head_since outage_done settled_streak settled_pass settled_fail"
 pr_load() {
   local v
   PR_NUMBER=${PRS[$1]}
@@ -314,8 +314,6 @@ cget() {
   [[ "${2:-}" == defer ]] || cache_commit
 }
 
-# Verdict and FAIL-index artifact names (artifactName, failIndexNames):
-# https://github.com/melodic-software/claude-code-plugins/blob/main/.github/scripts/pr-verify/write-verdict.mjs
 pv_base="" pv_on=0
 verdict_read() {
   local v name ref d n before ids_pr
@@ -358,7 +356,6 @@ pv_runs() {
   local id ok ids
   pv_ids=""
   cget "repos/$OWNER/$REPO/actions/artifacts?name=$1&per_page=$per_page" || return 1
-  # shellcheck disable=SC2016 # $n and $d are jq variables
   ids=$(printf '%s' "$out" | jq -s -r --arg n "$1" --arg d "$default_branch" \
     '[.[].artifacts[]? | select(.name == $n and .expired == false and .workflow_run.head_branch == $d) | .workflow_run.id] | unique | .[]') || return 1
   for id in ${ids//$'\r'/}; do
@@ -379,15 +376,6 @@ pv_print() {
     echo "$pfx$1"
   fi
 }
-emit_lines() {
-  local line
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ -n "$line" ]] || continue
-    printf '%s%s\n' "$pfx" "$line"
-    emitted=1
-    urgent=1
-  done
-}
 emit_comment_lines() {
   local flag line
   while IFS=$'\t' read -r flag line || [[ -n "$line" ]]; do
@@ -406,16 +394,18 @@ superseder() {
   [[ -n "$sup_wf" && "$id" =~ ^[0-9]+$ ]] || return 1
   cget "repos/$OWNER/$REPO/check-runs/$id" || return 1
   suite=$(printf '%s' "$out" | jq -r '.check_suite.id // empty') || return 1
-  cget "repos/$OWNER/$REPO/actions/runs?head_sha=$head_sha&per_page=$per_page" || return 1
-  # shellcheck disable=SC2016 # $wf and $s are jq variables
-  sup_run=$(printf '%s' "$out" | jq -s -r --arg wf "$sup_wf" --arg s "${suite//$'\r'/}" "$SHOWN"'
+  if [[ -z "$head_runs" ]]; then
+    cget "repos/$OWNER/$REPO/actions/runs?head_sha=$head_sha&per_page=$per_page" || return 1
+    head_runs=$out
+  fi
+  sup_run=$(printf '%s' "$head_runs" | jq -s -r --arg wf "$sup_wf" --arg s "${suite//$'\r'/}" "$SHOWN"'
     [.[].workflow_runs[]? | select((.name // "" | shown) == $wf and .status != "completed"
       and (.check_suite_id | tostring) != $s) | .id] | first // empty') || return 1
   sup_run=${sup_run//$'\r'/}
   [[ "$sup_run" =~ ^[0-9]+$ ]]
 }
 emit_checks() {
-  local line held_now=""
+  local line held_now="" head_runs=""
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     if [[ "$line" == *": fail" ]] && superseder "$line"; then
@@ -453,8 +443,10 @@ outage_check() {
   emitted=1
   urgent=1
 }
+RATE_LIMIT_RE='rate limit|HTTP 429'
+errs_rate_limited() { grep -qiE "$RATE_LIMIT_RE" <<<"$errs"; }
 rate_limited() {
-  echo "${pfx}RATE-LIMITED — watch stopped: $(grep -iE -m1 'rate limit|HTTP 429' <<<"$errs")"
+  echo "${pfx}RATE-LIMITED — watch stopped: $(grep -iE -m1 "$RATE_LIMIT_RE" <<<"$errs")"
   exit 2
 }
 
@@ -469,34 +461,27 @@ else
 fi
 ev_active=0
 ev_fd_open=0
-ev_pids=""
-ev_npids=0
+ev_pids=()
 ev_wake=""
 ev_review=""
 ev_safety=0
 ev_next_safety=0
 ev_done=" "
 
-ev_note_pid() {
-  ev_pids+=" $1"
-  ev_npids=$((ev_npids + 1))
-}
-
 ev_stop() {
   local p line ev_pr
   if [[ "$ev_fd_open" -eq 1 ]]; then
-    while ((ev_npids < npr)) && IFS= read -r -t "$EV_ATTACH_TIMEOUT" line <&3; do
+    while ((${#ev_pids[@]} < npr)) && IFS= read -r -t "$EV_ATTACH_TIMEOUT" line <&3; do
       ev_split "$line"
-      [[ "$line" == __PID__:* ]] && ev_note_pid "${line#__PID__:}"
+      [[ "$line" == __PID__:* ]] && ev_pids+=("${line#__PID__:}")
     done
     exec 3<&- 2>/dev/null || true
     ev_fd_open=0
   fi
-  for p in $ev_pids; do
+  for p in "${ev_pids[@]}"; do
     kill "$p" 2>/dev/null || true
   done
-  ev_pids=""
-  ev_npids=0
+  ev_pids=()
   ev_active=0
 }
 trap ev_stop EXIT
@@ -505,7 +490,6 @@ trap 'ev_stop; exit 143' TERM
 
 ev_listen() {
   {
-    # shellcheck disable=SC2016 # $PPID expands inside sh
     printf '__PID__:%s\n' "${BASHPID:-$(sh -c 'echo "$PPID"')}"
     exec gh event listen --follow \
       --resource "https://github.com/$OWNER/$REPO/pull/$1" \
@@ -524,13 +508,7 @@ ev_split() {
 
 ev_is_limit_line() {
   case "$1" in
-    *"subscription limit may have been reached"* | *"Subscription limit exceeded"*) return 0 ;;
-    *"HTTP 422"*)
-      case "$1" in
-        *[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn]*) return 0 ;;
-        *) return 1 ;;
-      esac
-      ;;
+    *"subscription limit may have been reached"* | *"Subscription limit exceeded"* | *"HTTP 422"*[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn]* | *[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn]*"HTTP 422"*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -567,7 +545,7 @@ ev_start() {
       IFS= read -r -t "$rem" line <&3 || break
       ev_split "$line"
       if [[ "$line" == __PID__:* ]]; then
-        ev_note_pid "${line#__PID__:}"
+        ev_pids+=("${line#__PID__:}")
       elif [[ "$line" == __END__ ]]; then
         break
       # ErrSubscriptionLimit: https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34
@@ -707,7 +685,7 @@ poll_pr() {
   if cget "repos/$OWNER/$REPO/pulls/$PR_NUMBER" &&
     pr=$(printf '%s' "$out" | jq -r '"\(if .merged then "MERGED" elif .state == "closed" then "CLOSED" else "OPEN" end) \(.head.sha) \(.base.ref) \(.base.repo.default_branch) \(.base.repo.full_name) \(.head.ref) \(.mergeable_state // "")"'); then
     read -r state head_sha base_ref default_branch base_repo head_ref mergeable_state <<<"${pr//$'\r'/}"
-  elif grep -qiE 'rate limit|HTTP 429' <<<"$errs"; then
+  elif errs_rate_limited; then
     rate_limited
   fi
   if [[ "$state" == "MERGED" || "$state" == "CLOSED" ]]; then
@@ -745,14 +723,15 @@ poll_pr() {
     case $? in
       0) checks_ok=1 ;;
       75) [[ -n "$SNAPSHOT_FILE" ]] || rate_limited ;;
-      *) [[ -n "$SNAPSHOT_FILE" ]] || ! grep -qiE 'rate limit|HTTP 429' <<<"$errs" || rate_limited ;;
+      *) [[ -n "$SNAPSHOT_FILE" ]] || ! errs_rate_limited || rate_limited ;;
     esac
   fi
   if [[ "$checks_ok" -eq 1 ]]; then
     if rows=$(printf '%s' "$out" | jq -r "$SHOWN"'"\(.kind)\t\(.name | shown): \(.bucket)\t\(.workflow | shown)\t\(.id)"'); then
       rows=$(tr -d '\r' <<<"$rows")
       run_rows=$(awk -F'\t' '$1 == "run" {print $2}' <<<"$rows")
-      cur_checks=$(cut -f2 <<<"$rows" | grep -v ': pending$' | sort)
+      check_lines=$(cut -f2 <<<"$rows")
+      cur_checks=$(grep -v ': pending$' <<<"$check_lines" | sort)
     else
       checks_ok=0
     fi
@@ -781,10 +760,10 @@ poll_pr() {
     prev_checks=$(grep -vxF -f <(cut -f1 <<<"$held" | grep .) <<<"$cur_checks")
     baselined=1
     outage_check
-    if [[ -n "$rows" && -z "$held" ]] && ! grep -q ': pending$' < <(cut -f2 <<<"$rows"); then
+    if [[ -n "$rows" && -z "$held" ]] && ! grep -q ': pending$' <<<"$check_lines"; then
       settled_streak=$((${settled_streak:-0} + 1))
-      settled_pass=$(grep -c ': pass$' < <(cut -f2 <<<"$rows") || true)
-      settled_fail=$(grep -cE ': (fail|cancel)$' < <(cut -f2 <<<"$rows") || true)
+      settled_pass=$(grep -c ': pass$' <<<"$check_lines" || true)
+      settled_fail=$(grep -cE ': (fail|cancel)$' <<<"$check_lines" || true)
     else
       settled_streak=0
     fi
@@ -808,13 +787,12 @@ poll_pr() {
   fetch_ok=1
   for surface in "issues/$PR_NUMBER/comments?since=$watch_start&" "pulls/$PR_NUMBER/comments?since=$watch_start&" \
     "pulls/$PR_NUMBER/reviews?"; do
-    # shellcheck disable=SC2016 # $ts is a jq variable
     case "$surface" in
       issues/*)
         row='select(.updated_at >= $ts) | (if (.user.login // "") == "chatgpt-codex-connector[bot]" and (.user.type // "Bot") == "Bot" and ((.body // "") | (contains("codex-review-state:v1") and (contains("\"has_any_findings\":false") or (contains("\"status\":\"running\"") and contains("\"has_any_findings\":null"))) and (contains("\"has_any_findings\":true") | not) and (contains("\"has_unresolved_findings\":true") | not))) then "0" else "1" end) + "\tCOMMENT \(.user.login) #\(.id)"'
         ;;
-      */comments*) row='select(.updated_at >= $ts) | "INLINE-COMMENT \(.user.login) #\(.id)"' ;;
-      *) row='select(.submitted_at > $ts) | "REVIEW \(.user.login) [\(.state)] #\(.id)"' ;;
+      */comments*) row='select(.updated_at >= $ts) | "1\tINLINE-COMMENT \(.user.login) #\(.id)"' ;;
+      *) row='select(.submitted_at > $ts) | "1\tREVIEW \(.user.login) [\(.state)] #\(.id)"' ;;
     esac
     if ! cget "repos/$OWNER/$REPO/${surface}per_page=$per_page" defer; then
       fetch_ok=0
@@ -822,11 +800,7 @@ poll_pr() {
       :
     elif new=$(printf '%s' "$out" | jq -r --arg ts "$last_comment_ts" ".[] | $row"); then
       cache_commit
-      if [[ "$surface" == issues/* ]]; then
-        emit_comment_lines <<<"${new//$'\r'/}"
-      else
-        emit_lines <<<"${new//$'\r'/}"
-      fi
+      emit_comment_lines <<<"${new//$'\r'/}"
     else fetch_ok=0; fi
   done
   [[ "$fetch_ok" -eq 1 ]] && last_comment_ts="$now"
@@ -848,7 +822,7 @@ poll_pr() {
     fi
     threads_read=1
   fi
-  if grep -qiE 'rate limit|HTTP 429' <<<"$errs"; then
+  if errs_rate_limited; then
     rate_limited
   fi
   return 0
@@ -865,24 +839,17 @@ fi
 
 open_prs=$npr
 pr_closed=()
-pr_settled_streak=()
-pr_settled_pass=()
-pr_settled_fail=()
 while true; do
   round_full=1
   urgent=0
   for ((i = 0; i < npr; i++)); do
     [[ "${pr_closed[i]:-0}" -eq 1 ]] && continue
     pr_load "$i"
-    settled_streak=${pr_settled_streak[i]:-0}
     if ! ev_due "$PR_NUMBER"; then
       round_full=0
       continue
     fi
     poll_pr
-    pr_settled_streak[i]=$settled_streak
-    pr_settled_pass[i]=$settled_pass
-    pr_settled_fail[i]=$settled_fail
     [[ "$threads_read" -eq 1 || "$closed" -eq 1 ]] || round_full=0
     pr_save "$i"
     if [[ "$closed" -eq 1 ]]; then
@@ -893,36 +860,27 @@ while true; do
   done
   ((round_full == 1)) && ev_next_safety=$((SECONDS + SAFETY_INTERVAL))
   ((open_prs > 0)) || exit 0
+  settle_confirm=0
   if [[ "$UNTIL_SETTLED" -eq 1 ]]; then
     [[ "$urgent" -eq 1 ]] && exit 0
     all_settled=1
     for ((i = 0; i < npr; i++)); do
       [[ "${pr_closed[i]:-0}" -eq 1 ]] && continue
-      ((${pr_settled_streak[i]:-0} >= SETTLE_POLLS)) || {
+      if ((${pr_settled_streak[i]:-0} < SETTLE_POLLS)); then
         all_settled=0
-        break
-      }
+        ((${pr_settled_streak[i]:-0} > 0)) && settle_confirm=1
+      fi
     done
     if [[ "$all_settled" -eq 1 ]]; then
       for ((i = 0; i < npr; i++)); do
         [[ "${pr_closed[i]:-0}" -eq 1 ]] && continue
         pr_load "$i"
-        echo "${pfx}SETTLED $head_sha pass=${pr_settled_pass[i]:-0} fail=${pr_settled_fail[i]:-0}"
+        echo "${pfx}SETTLED $head_sha pass=${settled_pass:-0} fail=${settled_fail:-0}"
       done
       exit 0
     fi
   fi
   [[ "$ONCE" -eq 1 && "$emitted" -eq 1 ]] && exit 0
-  settle_confirm=0
-  if [[ "$UNTIL_SETTLED" -eq 1 ]]; then
-    for ((i = 0; i < npr; i++)); do
-      [[ "${pr_closed[i]:-0}" -eq 1 ]] && continue
-      if ((${pr_settled_streak[i]:-0} > 0 && ${pr_settled_streak[i]:-0} < SETTLE_POLLS)); then
-        settle_confirm=1
-        break
-      fi
-    done
-  fi
   poll=$((poll + 1))
 
   ev_wait

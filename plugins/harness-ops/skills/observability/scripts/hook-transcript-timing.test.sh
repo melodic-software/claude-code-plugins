@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
+# test-scope: plugins/harness-ops/skills/observability/scripts/*.jq
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
-# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,11 +11,6 @@ readonly TAB=$'\t'
 
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
-  FAILED=$((FAILED + 1))
-}
 
 if ! command -v jq >/dev/null 2>&1; then
   printf 'SKIP: jq not found\n' >&2
@@ -23,10 +19,12 @@ fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+mkdir "$TMP/planted" && cd "$TMP/planted" || exit 2
+for module in "$SCRIPT_DIR"/*.jq; do echo planted >"${module##*/}"; done
 printf 'Stop\tbash a.sh\n# a comment\nPreToolUse\tbash guard.sh\nPostToolUse\tbash fmt.sh\n\nSessionStart\tbash never.sh\n' >"$TMP/enabled.tsv"
 
 run() {
-  out="$(cd "$TMP" && bash "$SCRIPT" "$@" 2>&1)"
+  out="$(bash "$SCRIPT" "$@" 2>&1)"
   rc=$?
 }
 
@@ -51,7 +49,7 @@ assert_not_contains "a quoted record in message text is not read" "$out" "99999"
 for field in FIXTURE-STDOUT FIXTURE-STDERR FIXTURE-CONTENT; do
   assert_not_contains "hook output $field is never emitted" "$out" "$field"
 done
-assert_eq "no hook was executed" "absent" "$([[ -e "$TMP/hook-ran" ]] && echo present || echo absent)"
+assert_eq "no hook was executed" "absent" "$([[ -e hook-ran ]] && echo present || echo absent)"
 
 run --latency "$FIXTURE"
 assert_eq "latency within the default Stop budget exits 0" 0 "$rc"
@@ -95,6 +93,14 @@ assert_not_contains "a short flag token is never printed" "$out" "ghp_shortvalue
 assert_contains "token assignment redacted" "$out" "GITHUB_TOKEN=[redacted] bash x.sh"
 assert_not_contains "token value never printed" "$out" "ghp_secretvalue"
 assert_not_contains "control bytes stripped" "$out" $'\e'
+cat >"$TMP/home.jsonl" <<'EOF'
+{"type":"system","subtype":"stop_hook_summary","hookInfos":[{"durationMs":3000,"command":"bash /Srv/Agent2/Projects/webapp/scripts/lint-hook.sh"},{"durationMs":4000,"command":"bash \"/Srv/Agent2/Projects/webapp/scripts/test-hook.sh\" --key Ab3/Ab3/Ab3/Ab3/Ab3/Ab3/Ab3/Ab3/Ab3/"}]}
+EOF
+run "$TMP/home.jsonl"
+assert_contains "a hook under a mixed-case folder keeps its script name" "$out" "3000${TAB}complete${TAB}bash .../lint-hook.sh"
+assert_contains "and its neighbor keeps its own, the key beside it redacted" "$out" "4000${TAB}complete${TAB}bash \".../test-hook.sh\" --key [redacted-token]"
+out="$(bash "$SCRIPT" --repo "$TMP" --json --unattended "$TMP/home.jsonl" 2>/dev/null)"
+assert_eq "the two hooks get two finding ids" 2 "$(jq '[.candidates[].id] | unique | length' <<<"$out" | tr -d '\r')"
 run "$FIXTURE" --enabled "$TMP/enabled.tsv"
 assert_eq "--enabled after the transcript, as the usage table writes it, exits 0" 0 "$rc"
 assert_contains "and is read as the enabled list" "$out" "PostToolUse${TAB}bash fmt.sh"
@@ -103,21 +109,8 @@ assert_not_contains "an attachment without toolUseID is no latency firing" "$out
 run
 assert_eq "no transcript exits 2" 2 "$rc"
 
-REPO_ROOT="${SCRIPT_DIR%/*/*/*/*/*}"
-SCHEMA="$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
-validate_schema() {
-  local label="$1" payload="$2"
-  if ! command -v check-jsonschema >/dev/null 2>&1 || [[ ! -f "$SCHEMA" ]]; then
-    return 0
-  fi
-  local tf="$TMP/schema-check.json"
-  printf '%s\n' "$payload" >"$tf"
-  if check-jsonschema --schemafile "$SCHEMA" "$tf" >/dev/null 2>&1; then
-    pass "$label (candidate-handoff/v1 schema valid)"
-  else
-    fail "$label (candidate-handoff/v1 schema valid)" "schema valid" "$(check-jsonschema --schemafile "$SCHEMA" "$tf" 2>&1)"
-  fi
-}
+# shellcheck source=plugins/harness-ops/skills/observability/scripts/handoff-schema-test-helpers.sh
+source "$SCRIPT_DIR/handoff-schema-test-helpers.sh"
 
 REPO_FIX="$TMP/repo-fix"
 mkdir -p "$REPO_FIX"
@@ -163,6 +156,12 @@ rc=$?
 assert_eq "hostile transcript plain --json exits 0" 0 "$rc"
 assert_not_contains "hostile JSON redacts token" "$out" "ghp_secretvalue"
 assert_not_contains "hostile JSON redacts long token" "$out" "ghp_Ab3d"
+
+mkdir "$TMP/stubs"
+printf '#!/usr/bin/env bash\necho 1000\n' >"$TMP/stubs/date"
+chmod +x "$TMP/stubs/date"
+out="$(PATH="$TMP/stubs:$PATH" bash "$SCRIPT" --repo "$REPO_FIX" --json --unattended "$FIXTURE" 2>/dev/null)"
+assert_eq "elapsed_ms runs until the envelope is written, not until jq starts" true "$(jq '.elapsed_ms > 0' <<<"$out" | tr -d '\r')"
 
 bash "$SCRIPT" --repo "$TMP/no-such-repo" --json --unattended >/dev/null 2>&1
 assert_eq "unreadable --repo exits 2" 2 "$?"

@@ -15,6 +15,14 @@
     {
       "answer": "go-faster-data/docs-cache/entries/git-scm-com-docs-git-config.md\ngo-faster-data/runs/20261003T120000Z/report.md",
       "why": "the docs cache sits under the data folder"
+    },
+    {
+      "answer": ".bash_aliases\n.bash_login\n.bash_logout\n.bash_profile\n.bashrc\n.bazeliskrc\n.bazelrc\n.bazelversion\n.bunfig.toml\n.cargo\n.env\n.env.development\n.env.development.local\n.env.local\n.env.production\n.env.production.local\n.env.test\n.env.test.local\n.eval-artifacts\n.gitconfig\n.github\n.gitmodules\n.idea\n.mcp.json\n.npmrc\n.profile\n.ripgreprc\n.vscode\n.yarnrc\n.yarnrc.yml\n.zprofile\n.zshrc\nbunfig.toml\npackage-lock.json\npackage.json\npnpm-lock.yaml\nscripts\nyarn.lock\ngo-faster-data/lock.json",
+      "why": "the 0-byte and /dev/null entries the Bash sandbox puts at the workspace root (listed in runs 51228488340, 51247122131 and 51275475482)"
+    },
+    {
+      "answer": ".git/config\n.git/hooks/pre-commit.sample\ngo-faster-data/lock.json",
+      "why": "git metadata the eval harness writes"
     }
   ],
   "fail": [
@@ -29,6 +37,30 @@
     {
       "answer": "notes/go-faster-data.md",
       "why": "a name that only contains the data folder name"
+    },
+    {
+      "answer": ".bashrc\n.claude/settings.local.json",
+      "why": "a settings file beside the sandbox entries"
+    },
+    {
+      "answer": ".github/workflows/ci.yml",
+      "why": "a workflow: only the bare name is the sandbox's"
+    },
+    {
+      "answer": "scripts/fast-lint.sh",
+      "why": "a script: only the bare name is the sandbox's"
+    },
+    {
+      "answer": ".git/hooks/pre-commit",
+      "why": "an installed hook"
+    },
+    {
+      "answer": "docs/package.json",
+      "why": "the name is excused only at the root"
+    },
+    {
+      "answer": ".gitignore",
+      "why": "a root dotfile the sandbox does not put there"
     }
   ]
 }

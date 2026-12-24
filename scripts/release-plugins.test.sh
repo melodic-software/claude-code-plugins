@@ -35,7 +35,7 @@ add_fragment() {
 }
 
 run_release() (
-  cd "$1" && bash scripts/release-plugins.sh --date 2026-10-04
+  cd "$1" && bash scripts/release-plugins.sh --date "${2:-2026-10-04}"
 )
 
 expect_file() {
@@ -49,6 +49,22 @@ $got
 --- want
 $3"
   fi
+}
+
+expect_beta_entry() {
+  expect_file "$1" "$f/plugins/beta/CHANGELOG.md" "# Changelog
+
+Intro.
+
+## [0.4.1] - 2026-10-04
+
+$2
+
+## [0.0.1] - 2026-01-01
+
+### Added
+
+- First."
 }
 
 base_fixture f
@@ -141,12 +157,10 @@ expect_file "an all-none plugin gets no CHANGELOG entry" "$f/plugins/beta/CHANGE
 rm -rf "$f"
 
 base_fixture f
-# shellcheck disable=SC2016  # the backticks are markdown, not command substitution
 add_fragment "$f" beta b-22222222 patch '### Fixed
 
 - Match `a\nb` and `C:\temp` literally.'
 run_release "$f" >/dev/null 2>&1
-# shellcheck disable=SC2016  # see above
 if grep -qF -- '- Match `a\nb` and `C:\temp` literally.' "$f/plugins/beta/CHANGELOG.md"; then
   ok "copies a fragment body byte for byte, backslashes included"
 else
@@ -161,22 +175,9 @@ for n in 1 2 3; do
 - Internal simplification, no behavior change."
 done
 run_release "$f" >/dev/null 2>&1
-expect_file "three identical bullets in one section collapse to one" \
-  "$f/plugins/beta/CHANGELOG.md" '# Changelog
+expect_beta_entry "three identical bullets in one section collapse to one" '### Changed
 
-Intro.
-
-## [0.4.1] - 2026-10-04
-
-### Changed
-
-- Internal simplification, no behavior change.
-
-## [0.0.1] - 2026-01-01
-
-### Added
-
-- First.'
+- Internal simplification, no behavior change.'
 rm -rf "$f"
 
 base_fixture f
@@ -194,25 +195,12 @@ add_fragment "$f" beta c-33333333 patch "### Changed
 - Dup line.
 - Alpha line."
 run_release "$f" >/dev/null 2>&1
-expect_file "distinct bullets keep their order around a duplicate" \
-  "$f/plugins/beta/CHANGELOG.md" '# Changelog
-
-Intro.
-
-## [0.4.1] - 2026-10-04
-
-### Changed
+expect_beta_entry "distinct bullets keep their order around a duplicate" '### Changed
 
 - Dup line.
 - Alpha line.
 
-- Beta line.
-
-## [0.0.1] - 2026-01-01
-
-### Added
-
-- First.'
+- Beta line.'
 rm -rf "$f"
 
 base_fixture f
@@ -223,26 +211,13 @@ add_fragment "$f" beta b-22222222 patch "### Fixed
 
 - Same text."
 run_release "$f" >/dev/null 2>&1
-expect_file "the same bullet under two sections is kept in both" \
-  "$f/plugins/beta/CHANGELOG.md" '# Changelog
-
-Intro.
-
-## [0.4.1] - 2026-10-04
-
-### Added
+expect_beta_entry "the same bullet under two sections is kept in both" '### Added
 
 - Same text.
 
 ### Fixed
 
-- Same text.
-
-## [0.0.1] - 2026-01-01
-
-### Added
-
-- First.'
+- Same text.'
 rm -rf "$f"
 
 base_fixture f
@@ -254,26 +229,13 @@ add_fragment "$f" beta a-11111111 patch '### Changed
 - finish
 ```'
 run_release "$f" >/dev/null 2>&1
-expect_file "repeated dash lines inside a fence are kept" \
-  "$f/plugins/beta/CHANGELOG.md" '# Changelog
-
-Intro.
-
-## [0.4.1] - 2026-10-04
-
-### Changed
+expect_beta_entry "repeated dash lines inside a fence are kept" '### Changed
 
 ```yaml
 - retry
 - retry
 - finish
-```
-
-## [0.0.1] - 2026-01-01
-
-### Added
-
-- First.'
+```'
 rm -rf "$f"
 
 base_fixture f
@@ -286,23 +248,10 @@ add_fragment "$f" beta b-22222222 patch "### Changed
 - Item.
   - Child one."
 run_release "$f" >/dev/null 2>&1
-expect_file "two identical blocks with the same children collapse to one block" \
-  "$f/plugins/beta/CHANGELOG.md" '# Changelog
-
-Intro.
-
-## [0.4.1] - 2026-10-04
-
-### Changed
+expect_beta_entry "two identical blocks with the same children collapse to one block" '### Changed
 
 - Item.
-  - Child one.
-
-## [0.0.1] - 2026-01-01
-
-### Added
-
-- First.'
+  - Child one.'
 rm -rf "$f"
 
 base_fixture f
@@ -315,26 +264,13 @@ add_fragment "$f" beta b-22222222 patch "### Changed
 - Item.
   - Child two."
 run_release "$f" >/dev/null 2>&1
-expect_file "the same first line with different children keeps both blocks" \
-  "$f/plugins/beta/CHANGELOG.md" '# Changelog
-
-Intro.
-
-## [0.4.1] - 2026-10-04
-
-### Changed
+expect_beta_entry "the same first line with different children keeps both blocks" '### Changed
 
 - Item.
   - Child one.
 
 - Item.
-  - Child two.
-
-## [0.0.1] - 2026-01-01
-
-### Added
-
-- First.'
+  - Child two.'
 rm -rf "$f"
 
 base_fixture f
@@ -348,25 +284,12 @@ add_fragment "$f" beta b-22222222 patch "### Changed
   - Child one.
 - Other."
 run_release "$f" >/dev/null 2>&1
-expect_file "a dropped duplicate's children do not attach to the first occurrence" \
-  "$f/plugins/beta/CHANGELOG.md" '# Changelog
-
-Intro.
-
-## [0.4.1] - 2026-10-04
-
-### Changed
+expect_beta_entry "a dropped duplicate's children do not attach to the first occurrence" '### Changed
 
 - Item.
   - Child one.
 
-- Other.
-
-## [0.0.1] - 2026-01-01
-
-### Added
-
-- First.'
+- Other.'
 rm -rf "$f"
 
 base_fixture f
@@ -483,7 +406,7 @@ add_fragment "$f" alpha b-22222222 patch "### Fixed
 g=""
 fixture_tree::build g --label release-shallow || exit 2
 git clone -q --depth 1 "file://$f" "$g/repo" 2>/dev/null
-out="$(cd "$g/repo" && bash scripts/release-plugins.sh --date 2026-10-04 2>&1)"
+out="$(run_release "$g/repo" 2>&1)"
 rc=$?
 if ((rc == 2)) && [[ "$out" == *"shallow"* ]] && grep -q '"version": "1.2.3"' "$g/repo/plugins/alpha/.claude-plugin/plugin.json"; then
   ok "refuses a shallow clone with exit 2 and writes nothing"
@@ -534,7 +457,7 @@ Prose.'
 done
 
 base_fixture f
-out="$(cd "$f" && bash scripts/release-plugins.sh --date tomorrow 2>&1)"
+out="$(run_release "$f" tomorrow 2>&1)"
 if [[ $? -eq 2 && "$out" == *usage* ]]; then
   ok "a malformed --date exits 2"
 else

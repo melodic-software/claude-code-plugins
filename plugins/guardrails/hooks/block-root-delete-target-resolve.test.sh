@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016
 
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=block-root-delete-target-resolve.sh
 source "$HOOK_DIR/block-root-delete-target-resolve.sh"
@@ -63,58 +62,51 @@ same_as_subst 'stderr is dropped' 'echo err >&2; echo out'
 same_as_subst 'a NUL is dropped' 'printf "a\0b\n"'
 
 shim crlf 'printf "a\r\nb\r\n"'
+shim lost 'echo x >>"$1"; n=$(wc -l <"$1"); echo "run $((n))"; ((n > $2)) || exit 255'
+got="" rc=0
+rdt_bounded_to got 10 "$SHIMS/lost" "$TEST_TMPDIR/lost-once" 1 || rc=$?
+if [[ "$rc:$got" == "0:run 2" ]]; then ok "a status of 255 is asked again"; else no "a status of 255 is asked again" "rc=$rc got=[$got]"; fi
+got="" rc=0
+rdt_bounded_to got 10 "$SHIMS/lost" "$TEST_TMPDIR/lost-always" 99 || rc=$?
+if [[ "$rc:$got" == "255:run 2" ]]; then ok "a status of 255 is asked again only once"; else no "a status of 255 is asked again only once" "rc=$rc got=[$got]"; fi
+shim lost-late 'echo x >>"$1"; n=$(wc -l <"$1"); ((n > 1)) && exec sleep 30; sleep 2; exit 255'
+rc=0
+SECONDS=0
+rdt_bounded_to got 3 "$SHIMS/lost-late" "$TEST_TMPDIR/lost-late" || rc=$?
+if ((rc == 124 && SECONDS <= 4)); then ok "asking again keeps the time limit"; else no "asking again keeps the time limit" "rc=$rc after $SECONDS s"; fi
 rdt_bounded_to got 10 "$SHIMS/crlf"
 if [[ "$got" == $'a\nb' ]]; then ok 'carriage returns removed'; else no 'carriage returns removed' "[$got]"; fi
 
 got=keep
 rc=0
 rdt_bounded_to got 10 "$SHIMS/no-such-command" || rc=$?
-if ((rc == 127)); then ok 'a missing command answers 127'; else no 'a missing command answers 127' "rc=$rc"; fi
+if [[ "$rc:$got" == "127:keep" ]]; then ok 'a missing command answers 127 and assigns nothing'; else no 'a missing command answers 127 and assigns nothing' "rc=$rc got=[$got]"; fi
 
-shim slow 'echo $$ >"$1"; exec sleep 60'
-rc=0
-start=$SECONDS
-rdt_bounded_to got 1 "$SHIMS/slow" "$TEST_TMPDIR/slow.pid" || rc=$?
-took=$((SECONDS - start))
+bounded_expiry() {
+  shim "$1" "$2"
+  rc=0
+  start=$SECONDS
+  rdt_bounded_to got 1 "$SHIMS/$1" "$TEST_TMPDIR/$1.pid" || rc=$?
+  took=$((SECONDS - start))
+}
+gone() {
+  if alive "$(<"$2")"; then no "$1" "pid $(<"$2") alive"; else ok "$1"; fi
+}
+
+bounded_expiry slow 'echo $$ >"$1"; exec sleep 60'
 if ((rc == 124)); then ok 'expiry answers 124'; else no 'expiry answers 124' "rc=$rc"; fi
 if ((took <= 3)); then ok 'expiry returns on time'; else no 'expiry returns on time' "${took}s"; fi
-if alive "$(<"$TEST_TMPDIR/slow.pid")"; then
-  no 'expiry kills the command' "pid $(<"$TEST_TMPDIR/slow.pid") alive"
-else
-  ok 'expiry kills the command'
-fi
+gone 'expiry kills the command' "$TEST_TMPDIR/slow.pid"
 
-shim closes 'echo hi; exec >&-; echo $$ >"$1"; exec sleep 60'
-rc=0
-start=$SECONDS
-rdt_bounded_to got 1 "$SHIMS/closes" "$TEST_TMPDIR/closes.pid" || rc=$?
-took=$((SECONDS - start))
-if ((rc == 124 && took <= 3)); then
-  ok 'a closed stdout does not end the bound'
-else
-  no 'a closed stdout does not end the bound' "rc=$rc after ${took}s"
-fi
-if alive "$(<"$TEST_TMPDIR/closes.pid")"; then
-  no 'a closed stdout command is killed' "pid alive"
-else
-  ok 'a closed stdout command is killed'
-fi
-
-shim wraps 'sleep 60 & echo $! >"$1"; wait'
-rc=0
-start=$SECONDS
-rdt_bounded_to got 1 "$SHIMS/wraps" "$TEST_TMPDIR/wraps.pid" || rc=$?
-took=$((SECONDS - start))
-if ((rc == 124 && took <= 3)); then
-  ok 'a child started without exec does not outlast the bound'
-else
-  no 'a child started without exec does not outlast the bound' "rc=$rc after ${took}s"
-fi
-if alive "$(<"$TEST_TMPDIR/wraps.pid")"; then
-  no 'a child started without exec is killed' "pid alive"
-else
-  ok 'a child started without exec is killed'
-fi
+held_to_bound() {
+  bounded_expiry "$1" "$2"
+  if ((rc == 124 && took <= 3)); then ok "$3"; else no "$3" "rc=$rc after ${took}s"; fi
+  gone "$4" "$TEST_TMPDIR/$1.pid"
+}
+held_to_bound closes 'echo hi; exec >&-; echo $$ >"$1"; exec sleep 60' \
+  'a closed stdout does not end the bound' 'a closed stdout command is killed'
+held_to_bound wraps 'sleep 60 & echo $! >"$1"; wait' \
+  'a child started without exec does not outlast the bound' 'a child started without exec is killed'
 
 shim showenv 'printf "%s" "${RDT_T_VAR-unset}"'
 export RDT_T_VAR=set
@@ -279,7 +271,6 @@ else
   for p in "${wdeclines[@]}"; do
     if rdt_win_to got "$p"; then no "win declines: $p" "answered [$got]"; else ok "win declines: $p"; fi
   done
-  # The temp roots without their drive spellings resolve to the same set.
   # shellcheck source=hook-path.sh
   source "$HOOK_DIR/hook-path.sh"
   hook::_temp_root_candidates

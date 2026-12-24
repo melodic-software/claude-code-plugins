@@ -1,8 +1,5 @@
-"""Shared diff-risk input assembly, lane evidence collection, and scoring."""
-
 from __future__ import annotations
 
-import json
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
@@ -19,8 +16,6 @@ from diff_risk import ChangedFile, LaneEvidence
 
 @dataclass(frozen=True)
 class RiskGateRequest:
-    """Inputs needed to collect diff-risk evidence and score one pull request."""
-
     repo: str
     number: int
     pr: Mapping[str, Any]
@@ -41,8 +36,6 @@ lane_evidence = merge_evidence.lane_evidence
 
 @dataclass(frozen=True)
 class RiskGateDeps:
-    """Collaborator seams injected by callers or tests."""
-
     policy: Any = merge_policy
     diff_risk_mod: Any = diff_risk
     review_evidence_mod: Any = review_evidence
@@ -53,8 +46,6 @@ class RiskGateDeps:
 
 @dataclass(frozen=True)
 class CollectedRiskEvidence:
-    """Changed files and bound review-lane evidence for one pull request."""
-
     files: tuple[ChangedFile, ...]
     complete: bool
     paths: tuple[str, ...]
@@ -64,8 +55,6 @@ class CollectedRiskEvidence:
 
 @dataclass(frozen=True)
 class RiskGateOutcome:
-    """Combined evidence, scored risk, and optional cost-decision override."""
-
     evidence: CollectedRiskEvidence
     risk: Any
     cost_decision: Any = None
@@ -75,7 +64,6 @@ def collect_files_and_lanes(
     req: RiskGateRequest,
     deps: RiskGateDeps | None = None,
 ) -> CollectedRiskEvidence:
-    """Collect changed files and review-lane evidence with fail-closed fallbacks."""
     d = deps or RiskGateDeps()
     try:
         files, complete = d.policy.changed_files(req.repo, req.pr)
@@ -95,7 +83,7 @@ def collect_files_and_lanes(
             list(paths) if complete else None,
             req.config.floor,
         )
-    except (RuntimeError, ValueError, json.JSONDecodeError):
+    except (RuntimeError, ValueError):
         lanes = tuple(
             LaneEvidence(lane, False, "evidence-missing", None)
             for lane in d.review_evidence_mod.LANES
@@ -125,8 +113,6 @@ def build_and_score_risk(
     collected: CollectedRiskEvidence,
     deps: RiskGateDeps | None = None,
 ) -> RiskGateOutcome:
-    """Apply own-path and author-reviewed exemptions, score risk, and apply
-    any cost-decision rescore."""
     d = deps or RiskGateDeps()
     path_set = frozenset(collected.paths)
     own: frozenset[str] = (
@@ -204,7 +190,6 @@ def evaluate_diff_risk(
     req: RiskGateRequest,
     deps: RiskGateDeps | None = None,
 ) -> RiskGateOutcome:
-    """Collect diff-risk evidence and evaluate the risk score for one pull request."""
     collected = collect_files_and_lanes(req, deps)
     return build_and_score_risk(req, collected, deps)
 

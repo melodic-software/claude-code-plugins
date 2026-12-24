@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exit: 0 recorded, created or matching; 1 mismatch; 2 usage error or refusal.
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 SCRIPT_DIR="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_DIR_LOGICAL="$(cd -L "$(dirname "${BASH_SOURCE[0]}")" && pwd -L)"
@@ -34,7 +35,7 @@ sha256_hex() {
 }
 
 resolve_run() {
-  local run="$1" name parent root
+  local run="$1" name parent root resolved
   name="$(basename -- "$run")"
   [[ "$name" =~ ^ai-slop-fix-[0-9]{8}T[0-9]{6}Z(-[0-9]+)?$ ]] ||
     die "not a run directory name: $name (want ai-slop-fix-<UTC YYYYMMDDTHHMMSSZ>[-<n>])"
@@ -49,7 +50,8 @@ resolve_run() {
   else
     root="$parent"
   fi
-  root="$(cd -P -- "$root" 2>/dev/null && pwd)" || die "the state root does not exist: $root"
+  resolved="$(cd -P -- "$root" 2>/dev/null && pwd)" || die "the state root does not exist: $root"
+  root="$resolved"
   [[ "$parent" == "$root" || "$parent" == "${root%/}/"* ]] ||
     die "the run directory is outside the state root $root: $run"
   [[ ! -L "$parent/$name" ]] || die "the run directory is a symbolic link: $parent/$name"

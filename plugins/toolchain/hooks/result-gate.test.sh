@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # test-scope: plugins/toolchain/hooks/hooks.json plugins/toolchain/lib/hook-enabled.mjs plugins/toolchain/lib/tree-result.mjs plugins/toolchain/scripts/record-result.mjs plugins/toolchain/.claude-plugin/plugin.json
-# test-scope: plugins/toolchain/lib/prerequisites.mjs plugins/toolchain/lib/prerequisites.ps1 plugins/toolchain/lib/prerequisites.sh
+# test-scope: plugins/toolchain/lib/prerequisites*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDE_PLUGIN_OPTION_TURN_END_RESULT_GATE \
   CLAUDE_PLUGIN_OPTION_RESULT_GATE_ENABLED CLAUDE_PROJECT_DIR
@@ -14,7 +14,7 @@ for tool in node jq git; do
   }
 done
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -30,7 +30,6 @@ expect() {
   fi
 }
 
-# shellcheck disable=SC2016 # the want is hooks.json's literal placeholder text
 expect "enforce runs on the turn-end wait and advisory in the background" \
   'node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs enforce async=false|node ${CLAUDE_PLUGIN_ROOT}/hooks/result-gate.mjs advisory async=true' \
   "$(jq -r '[.hooks.Stop[].hooks[] | "\(.command) \(.args | join(" ")) async=\(.async // false)"] | join("|")' "$PLUGIN/hooks/hooks.json")"
@@ -45,11 +44,12 @@ mkdir -p "$INSTALL"
 cp -R "$PLUGIN/.claude-plugin" "$PLUGIN/hooks" "$PLUGIN/lib" "$PLUGIN/scripts" "$INSTALL/"
 HOOK="$INSTALL/hooks/result-gate.mjs"
 RECORD="$INSTALL/scripts/record-result.mjs"
+set_options() { jq -n --argjson o "$1" '{pluginConfigs: {"toolchain@mkt": {options: $o}}}' >"$CONFIG/settings.json"; }
 set_mode() {
   if [[ -z "$1" ]]; then
     rm -f "$CONFIG/settings.json"
   else
-    jq -n --arg m "$1" '{pluginConfigs: {"toolchain@mkt": {options: {turn_end_result_gate: $m}}}}' >"$CONFIG/settings.json"
+    set_options "$(jq -n --arg m "$1" '{turn_end_result_gate: $m}')"
   fi
 }
 
@@ -70,9 +70,19 @@ stop() {
   printf '%s|%s' "$rc" "$out"
 }
 message() { jq -r '.systemMessage // ""' <<<"${1#*|}"; }
+names() { [[ "$(message "$1")" == *"$2"* ]] && echo yes; }
+reports() { [[ -n "$(message "$1")" ]] && echo yes; }
 decision() { jq -r '.decision // "none"' <<<"${1#*|}"; }
 record() { node "$RECORD" --dir "$R" --skill "$1" --overall "$2" >/dev/null; }
+record_rc() {
+  node "$RECORD" --dir "$1" --skill "$2" --overall "$3" >/dev/null 2>&1
+  echo $?
+}
 store() { printf '%s/.git/toolchain-results' "$R"; }
+only_record() {
+  rm -rf "$(store)"
+  record "$@"
+}
 
 set_mode ""
 expect "AC5: a clean tree with no record prints nothing" "0|" "$(stop false)"
@@ -91,38 +101,34 @@ expect "advisory: a changed tree with no record prints nothing and leaves no scr
   "$out|$(ls -A "$SCRATCH")"
 
 for verdict in FAIL INCOMPLETE STOPPED; do
-  rm -rf "$(store)"
-  record check "Overall: $verdict (detail)"
+  only_record check "Overall: $verdict (detail)"
   out="$(stop false)"
   expect "AC1: check $verdict exits 0" "0" "${out%%|*}"
   expect "AC1: check $verdict is named in the systemMessage" "yes" \
-    "$([[ "$(message "$out")" == *"check: Overall: $verdict (detail)"* ]] && echo yes)"
+    "$(names "$out" "check: Overall: $verdict (detail)")"
   expect "AC1: check $verdict sets no block" "none" "$(decision "$out")"
 done
 
-rm -rf "$(store)"
-record lint "Overall: INCOMPLETE (1 of 2 ecosystems passed; markdown: skip (tool missing: markdownlint-cli2))"
+only_record lint "Overall: INCOMPLETE (1 of 2 ecosystems passed; markdown: skip (tool missing: markdownlint-cli2))"
 out="$(stop false)"
 expect "AC2: lint INCOMPLETE is reported like check's" "0|none|yes" \
-  "${out%%|*}|$(decision "$out")|$([[ "$(message "$out")" == *"lint: Overall: INCOMPLETE (1 of 2 ecosystems passed;"* ]] && echo yes)"
+  "${out%%|*}|$(decision "$out")|$(names "$out" "lint: Overall: INCOMPLETE (1 of 2 ecosystems passed;")"
 
-rm -rf "$(store)"
-record check "Overall: PASS (1 of 1 ecosystems passed)"
+only_record check "Overall: PASS (1 of 1 ecosystems passed)"
 expect "AC3: a recorded PASS prints nothing" "0|" "$(stop false)"
 record lint "Overall: PASS (1 of 1 ecosystems passed)"
 expect "AC3: PASS from both skills prints nothing" "0|" "$(stop false)"
 record lint "Overall: FAIL (1 of 1 ecosystems failed)"
 expect "a newer lint FAIL beside a check PASS is named" "yes" \
-  "$([[ "$(message "$(stop false)")" == *"lint: Overall: FAIL"* ]] && echo yes)"
+  "$(names "$(stop false)" "lint: Overall: FAIL")"
 
-rm -rf "$(store)"
-record check "Overall: FAIL (1 of 1 ecosystems failed)"
+only_record check "Overall: FAIL (1 of 1 ecosystems failed)"
 printf 'untracked\n' >"$R/new.txt"
 expect "AC4: a result recorded for another tree does not count" "0|" "$(stop false)"
 expect "hashing leaves the real index untouched" "?? new.txt" "$(git -C "$R" status --porcelain -- new.txt)"
 rm "$R/new.txt"
 expect "the same content hashes to the same tree, so its record counts again" "yes" \
-  "$([[ "$(message "$(stop false)")" == *"check: Overall: FAIL"* ]] && echo yes)"
+  "$(names "$(stop false)" "check: Overall: FAIL")"
 
 rm -rf "$(store)"
 printf 'turn\n' >"$R/turn.txt"
@@ -130,32 +136,33 @@ NO_RECORD="no /toolchain:check or /toolchain:lint result is recorded"
 expect "AC5: the first turn end on a changed tree with no record is quiet" "0|" "$(SESSION=turns stop false)"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
 expect "a turn that records a result reports it" "yes" \
-  "$([[ "$(message "$(SESSION=turns stop false)")" == *"check: Overall: FAIL"* ]] && echo yes)"
+  "$(names "$(SESSION=turns stop false)" "check: Overall: FAIL")"
 expect "AC5: the next turn with no changed file is quiet again" "0|" "$(SESSION=turns stop false)"
 printf 'turn 2\n' >"$R/turn.txt"
 expect "a turn that changes a file drops the old record, so nothing is reported" "0|" "$(SESSION=turns stop false)"
 rm "$R/turn.txt"
-rm -rf "$(store)"
-record check "Overall: FAIL (1 of 1 ecosystems failed)"
+only_record check "Overall: FAIL (1 of 1 ecosystems failed)"
 
 set_mode off
 expect "AC6: off prints nothing" "0|" "$(stop false)"
 expect "off: the turn-end enforce row prints nothing" "0|" "$(ROW=enforce stop false)"
 set_mode bogus
+out="$(stop false)"
 expect "an unknown mode reads as advisory" "none|yes" \
-  "$(decision "$(stop false)")|$([[ -n "$(message "$(stop false)")" ]] && echo yes)"
+  "$(decision "$out")|$(reports "$out")"
 expect "an unknown mode leaves the turn-end enforce row silent" "0|" "$(ROW=enforce stop false)"
 set_mode advisory
 out="$(stop false)"
 expect "AC6: advisory reports a FAIL and never blocks it" "none|yes" \
-  "$(decision "$out")|$([[ "$(message "$out")" == *"check: Overall: FAIL"* ]] && echo yes)"
+  "$(decision "$out")|$(names "$out" "check: Overall: FAIL")"
 expect "advisory: the turn-end enforce row prints nothing" "0|" "$(ROW=enforce stop false)"
 set_mode ""
 expect "the environment mirror cannot turn the gate off" "yes" \
-  "$([[ -n "$(message "$(stop false CLAUDE_PLUGIN_OPTION_TURN_END_RESULT_GATE=off)")" ]] && echo yes)"
+  "$(reports "$(stop false CLAUDE_PLUGIN_OPTION_TURN_END_RESULT_GATE=off)")"
 printf '{not json' >"$CONFIG/settings.json"
+out="$(stop false)"
 expect "an unreadable settings file reads as advisory" "none|yes" \
-  "$(decision "$(stop false)")|$([[ -n "$(message "$(stop false)")" ]] && echo yes)"
+  "$(decision "$out")|$(reports "$out")"
 
 set_mode advisory
 SESSION=switch stop false >/dev/null
@@ -167,30 +174,28 @@ ROW=enforce
 out="$(stop false)"
 expect "AC6: enforce blocks a recorded FAIL" "0|block" "${out%%|*}|$(decision "$out")"
 expect "AC6: enforce does not block twice in one stop" "none" "$(decision "$(stop true)")"
-rm -rf "$(store)"
-record check "Overall: INCOMPLETE (python: skip (tool missing: uv))"
+only_record check "Overall: INCOMPLETE (python: skip (tool missing: uv))"
 out="$(stop false)"
 expect "AC6: enforce reports INCOMPLETE and does not block it" "none|yes" \
-  "$(decision "$out")|$([[ "$(message "$out")" == *"check: Overall: INCOMPLETE"* ]] && echo yes)"
+  "$(decision "$out")|$(names "$out" "check: Overall: INCOMPLETE")"
 rm -rf "$(store)"
 out="$(stop false)"
 expect "AC6: enforce reports a missing record and does not block it" "none|yes" \
-  "$(decision "$out")|$([[ "$(message "$out")" == *"$NO_RECORD"* ]] && echo yes)"
+  "$(decision "$out")|$(names "$out" "$NO_RECORD")"
 expect "enforce, shown to the person, names the next step for a missing record" "yes" \
-  "$([[ "$(message "$out")" == *"Run /toolchain:check"* ]] && echo yes)"
+  "$(names "$out" "Run /toolchain:check")"
 record check "Overall: FAIL (1 of 1 ecosystems failed)"
 for f in "$(store)"/*/check; do printf 'garbage\n' >"$f"; done
 out="$(stop false)"
 expect "AC6: enforce does not block an unreadable record" "none|yes" \
-  "$(decision "$out")|$([[ "$(message "$out")" == *"check: unreadable record"* ]] && echo yes)"
+  "$(decision "$out")|$(names "$out" "check: unreadable record")"
 NOGIT="$WORK/no-git"
 mkdir -p "$NOGIT"
 ln -s "$(command -v node)" "$NOGIT/node"
 expect "AC6: enforce with git missing fails open, silent" "0|" "$(stop false PATH="$NOGIT")"
 ROW=advisory
 
-rm -rf "$(store)"
-record check "Overall: FAIL (1 of 1 ecosystems failed)"
+only_record check "Overall: FAIL (1 of 1 ecosystems failed)"
 STUBS="$WORK/stubs"
 MARK="$WORK/ran"
 mkdir -p "$STUBS"
@@ -203,21 +208,19 @@ done
 set_mode advisory
 out="$(stop false PATH="$STUBS")"
 expect "AC7: the hook still reports with only git and node" "yes" \
-  "$([[ "$(message "$out")" == *"check: Overall: FAIL"* ]] && echo yes)"
+  "$(names "$out" "check: Overall: FAIL")"
 expect "AC7: the hook runs no build, test or lint command" "" "$(cat "$MARK" 2>/dev/null)"
 
-rm -rf "$(store)"
-record check "Overall: FAIL (1 of 1 ecosystems failed)"
-set_options() { jq -n --argjson o "$1" '{pluginConfigs: {"toolchain@mkt": {options: $o}}}' >"$CONFIG/settings.json"; }
+only_record check "Overall: FAIL (1 of 1 ecosystems failed)"
 set_repo() {
   mkdir -p "$R/docs/conventions"
   printf 'result_gate_enabled: %s\n' "$1" >"$R/docs/conventions/toolchain.yaml"
 }
 layered() { stop false CLAUDE_PROJECT_DIR="$R" "$@"; }
-reports() { [[ -n "$(message "$1")" ]] && echo yes; }
 for repo in true false; do
   set_options '{"result_gate_enabled": false}'
   set_repo "$repo"
+  record check "Overall: FAIL (1 of 1 ecosystems failed)"
   expect "user layer false keeps the hook quiet with repository $repo" "0|" "$(layered)"
 done
 rm -f "$CONFIG/settings.json"
@@ -242,20 +245,11 @@ mv "$WORK/hook-enabled.mjs" "$INSTALL/lib/hook-enabled.mjs"
 rm -f "$CONFIG/settings.json"
 
 expect "record refuses a line that is not an Overall line" "1" \
-  "$(
-    node "$RECORD" --dir "$R" --skill check --overall "all good" >/dev/null 2>&1
-    echo $?
-  )"
+  "$(record_rc "$R" check "all good")"
 expect "record refuses an unknown skill" "1" \
-  "$(
-    node "$RECORD" --dir "$R" --skill verify --overall "Overall: PASS" >/dev/null 2>&1
-    echo $?
-  )"
+  "$(record_rc "$R" verify "Overall: PASS")"
 expect "record outside a repository exits 2" "2" \
-  "$(
-    node "$RECORD" --dir "$WORK" --skill check --overall "Overall: PASS" >/dev/null 2>&1
-    echo $?
-  )"
+  "$(record_rc "$WORK" check "Overall: PASS")"
 
 LIB="$INSTALL/lib/tree-result.mjs"
 hash_of() { node --input-type=module -e "import { repository, treeHash } from '$LIB'; console.log(treeHash(repository(process.argv[1])));" "$1" 2>/dev/null; }
@@ -276,20 +270,14 @@ mkdir "$S/f"
 printf 'inner\n' >"$S/f/inner"
 expect "a tracked file replaced by a directory hashes to the staged tree" "$(staged_tree "$S")" "$(hash_of "$S")"
 expect "a file-to-directory swap records a result" "0" \
-  "$(
-    node "$RECORD" --dir "$S" --skill check --overall "Overall: PASS" >/dev/null 2>&1
-    echo $?
-  )"
+  "$(record_rc "$S" check "Overall: PASS")"
 S="$WORK/swap-dir-to-file"
 swap_repo "$S"
 rm -r "$S/d"
 printf 'now a file\n' >"$S/d"
 expect "a tracked directory replaced by a file hashes to the staged tree" "$(staged_tree "$S")" "$(hash_of "$S")"
 expect "a directory-to-file swap records a result" "0" \
-  "$(
-    node "$RECORD" --dir "$S" --skill check --overall "Overall: PASS" >/dev/null 2>&1
-    echo $?
-  )"
+  "$(record_rc "$S" check "Overall: PASS")"
 
 rm -rf "$(store)"
 seed_result() {

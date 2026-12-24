@@ -1,11 +1,3 @@
-"""Shared parsing and CLI scaffolding for the docpage-digest standing gates.
-
-Stdlib only. Python 3.9+. Both gates stay standalone-runnable: they insert
-this directory on sys.path and import from here. Parsing is exact — no
-``.strip()`` on fence payloads — because a per-line strip is how indented-fence
-corruption and a load-bearing trailing space earned a clean quote-gate result.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -16,18 +8,19 @@ import sys
 from collections.abc import Callable, Iterator
 from typing import NamedTuple, NoReturn
 
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3] / "lib"))
 
-from gates import failures, headings  # noqa: E402  (the plugin's shared gate primitives)
+from gates import failures, headings
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 
 CLAIM_LABEL = re.compile(r"^\*\*C(\d+)\.\*\*")
 ATX_H2 = headings.atx_heading(
     level=2, max_indent=0, title_required=True, trail=headings.TRAIL_WHITESPACE
 )
-FENCE = headings.fence(chars="`", indent=headings.INDENT_SPACES_TABS)
+FENCE: re.Pattern[str] = headings.fence(chars="`", indent=headings.INDENT_SPACES_TABS)
 NONE_MARKERS = frozenset(
     {"none", "n/a", "(none)", "no prompt snippets", "no snippets", "none."}
 )
@@ -35,8 +28,6 @@ ECHO_LIMIT = 50
 
 
 class Failures(failures.Failures):
-    """Named check failures; only the first ``ECHO_LIMIT`` are echoed."""
-
     def __init__(self, prog: str):
         super().__init__(prog, echo_limit=ECHO_LIMIT)
 
@@ -56,15 +47,6 @@ class Claim(NamedTuple):
 
 
 def use_utf8_streams() -> None:
-    """Re-encode stdout and stderr as UTF-8 before a gate writes anything.
-
-    Both gates echo source bytes back through ``preview_payload`` and both
-    print a non-ASCII character in their own summary line, so a console whose
-    default encoding is not UTF-8 (cp1252 on a stock Windows terminal) raises
-    ``UnicodeEncodeError`` and the run reports itself as a gate bug even when
-    the digest is clean. ``backslashreplace`` keeps one unrenderable byte from
-    aborting a run. A stream with no ``reconfigure`` is left alone.
-    """
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is None:
@@ -79,9 +61,8 @@ def fail(prog: str, code: int, message: str) -> NoReturn:
 
 
 def parse_gate_args(
-    prog: str, description: str, argv: list[str] | None
+    prog: str, description: str, argv: list[str] | None, *, with_source: bool = True
 ) -> argparse.Namespace:
-    """Both gates take one ``--source`` and repeatable ``--digest`` paths."""
     parser = argparse.ArgumentParser(
         prog=prog,
         description=description,
@@ -90,9 +71,10 @@ def parse_gate_args(
             "failures; 2 unusable input; 3 internal gate bug"
         ),
     )
-    parser.add_argument(
-        "--source", required=True, help="Immutable source.md / source.txt"
-    )
+    if with_source:
+        parser.add_argument(
+            "--source", required=True, help="Immutable source.md / source.txt"
+        )
     parser.add_argument(
         "--digest",
         action="append",
@@ -107,7 +89,6 @@ def parse_gate_args(
 
 
 def run_gate(prog: str, main: Callable[[], int]) -> NoReturn:
-    """Version floor, UTF-8 streams, then ``main`` under the exit-3 bug net."""
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
             f"{prog}: ERROR: Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required.\n"
@@ -142,26 +123,16 @@ def split_lines(text: str) -> list[str]:
     return (text[:-1] if text.endswith("\n") else text).split("\n")
 
 
-def iter_h2_sections(text: str) -> Iterator[tuple[str, str, int]]:
-    """Yield (heading-rest, section-body, heading-line-number) for each ``## ``.
+def outside_fences(
+    lines: list[str], *, unclosed: str | None = None
+) -> Iterator[tuple[int, str]]:
+    return headings.outside_fences(lines, FENCE, blank=" \t", unclosed=unclosed)
 
-    H2-looking lines inside a fence are payload, not section boundaries —
-    a verbatim quote of a docs heading must not truncate Key claims.
-    """
+
+def iter_h2_sections(text: str) -> Iterator[tuple[str, str, int]]:
     lines = split_lines(text)
     starts: list[tuple[int, str]] = []
-    in_fence = False
-    open_ticks = 0
-    for idx, line in enumerate(lines):
-        if in_fence:
-            if _is_fence_closer(line, open_ticks):
-                in_fence = False
-            continue
-        is_open, _indented, ticks = _is_fence_opener(line)
-        if is_open:
-            in_fence = True
-            open_ticks = ticks
-            continue
+    for idx, line in outside_fences(lines):
         match = ATX_H2.match(line)
         if match:
             starts.append((idx, match.group(2)))
@@ -172,7 +143,6 @@ def iter_h2_sections(text: str) -> Iterator[tuple[str, str, int]]:
 
 
 def find_section(text: str, prefix: str) -> tuple[str, str, int] | None:
-    """First H2 whose title starts with ``prefix`` (case-insensitive)."""
     wanted = prefix.lower()
     for title, body, line in iter_h2_sections(text):
         if title.lower().startswith(wanted):
@@ -188,12 +158,10 @@ def _is_fence_opener(line: str) -> tuple[bool, bool, int]:
 
 
 def _is_fence_closer(line: str, min_ticks: int) -> bool:
-    """CommonMark: a closer is backticks-only, length >= the opener."""
     return headings.closes_fence(FENCE.match(line), "`" * min_ticks, blank=" \t")
 
 
 def extract_fences(text: str, *, start_line: int = 1) -> list[Fence]:
-    """Column-aware fence walk. An indented opener is recorded, not repaired."""
     lines = split_lines(text)
     fences: list[Fence] = []
     i = 0
@@ -220,7 +188,6 @@ def extract_fences(text: str, *, start_line: int = 1) -> list[Fence]:
 
 
 def parse_claims(section_body: str, *, start_line: int = 1) -> list[Claim]:
-    """Parse ``**CN.**`` labels and the fence that must follow each one."""
     lines = split_lines(section_body)
     labels: list[tuple[int, re.Match[str]]] = []
     for i, line in enumerate(lines):
@@ -253,7 +220,6 @@ def parse_claims(section_body: str, *, start_line: int = 1) -> list[Claim]:
 
 
 def preview_payload(payload: str) -> str:
-    """First 80 chars of a payload with newlines escaped, for failure text."""
     shown = payload.replace("\n", "\\n")
     if len(shown) > 80:
         shown = shown[:80] + "…"
@@ -261,19 +227,10 @@ def preview_payload(payload: str) -> str:
 
 
 def is_none_section(body: str) -> bool:
-    """True only for an explicit none-marker. Blank is not an assertion."""
     return body.strip().lower() in NONE_MARKERS
 
 
 def payload_in_source(payload: str, source: str) -> bool:
-    """Exact contiguous match. No strip, no whitespace forgiveness.
-
-    A payload that is a prefix of a source line and leaves only trailing
-    spaces/tabs on that line is a *lost trailing space*, not a match —
-    ``"keep me" in "keep me \\n"`` is True, and that is the hook defect.
-    Mid-line substrings whose remainder is real text still match.
-    An empty payload is never a match (``str.find('')`` is always 0).
-    """
     if not payload:
         return False
     start = 0
@@ -281,7 +238,9 @@ def payload_in_source(payload: str, source: str) -> bool:
         idx = source.find(payload, start)
         if idx < 0:
             return False
-        rest_of_line = source[idx + len(payload) :].split("\n", 1)[0]
+        after = idx + len(payload)
+        eol = source.find("\n", after)
+        rest_of_line = source[after:] if eol < 0 else source[after:eol]
         lost_trailing = (
             bool(rest_of_line)
             and rest_of_line.strip(" \t") == ""

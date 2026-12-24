@@ -8,15 +8,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/run-state.sh"
 PLUGIN_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-
-assert_file() {
-  if [[ -f "$2" ]]; then pass "$1"; else fail "$1" "no such file: $2"; fi
-}
 
 run() {
   CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$SCRIPT" "$@"
@@ -25,6 +21,14 @@ run_copy() {
   local copy="$1"
   shift
   CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" bash "$copy" "$@"
+}
+put_lease() {
+  local dir="$1" epoch="$2" heartbeat="$3" stale_after="$4"
+  {
+    printf 'run_id=%s\npid=1\nstate=active\nowner_epoch=%s\n' "${dir##*/}" "$epoch"
+    printf 'started_at=x\nheartbeat_at=%s\nheartbeat_at_iso=x\n' "$heartbeat"
+    printf 'stale_after_s=%s\nskew_grace_s=60\n' "$stale_after"
+  } >"$dir/lease"
 }
 
 DATA="$TEST_TMPDIR/plugin-data"
@@ -81,7 +85,6 @@ else
 fi
 
 BROKEN_SEG="$TEST_TMPDIR/broken-seg.sh"
-# shellcheck disable=SC2016  # literal source text matched by sed, not an expansion
 sed 's|^  if \[\[ ! "\$id" =~ .*$|  if false; then|' "$SCRIPT" >"$BROKEN_SEG"
 if grep -q 'if false; then' "$BROKEN_SEG"; then
   rc=0
@@ -127,51 +130,30 @@ assert_exit "a missing lease is a classification, not a failure" 0 "$rc"
 STALE_DIR="$DATA/runs/demo/run-stale"
 run lease acquire --run-dir "$STALE_DIR" --run-id run-stale --stale-after 30 --plugin-data "$DATA" >/dev/null 2>&1
 NOW=$(date -u +%s)
-{
-  printf 'run_id=run-stale\npid=1\nstate=active\nowner_epoch=1\n'
-  printf 'started_at=x\nheartbeat_at=%s\nheartbeat_at_iso=x\n' "$((NOW - 600))"
-  printf 'stale_after_s=30\nskew_grace_s=60\n'
-} >"$STALE_DIR/lease"
+put_lease "$STALE_DIR" 1 "$((NOW - 600))" 30
 assert_eq "a heartbeat older than the recorded threshold classifies stale" \
   "stale" "$(run lease classify --run-dir "$STALE_DIR")"
 
-{
-  printf 'run_id=run-stale\npid=1\nstate=active\nowner_epoch=1\n'
-  printf 'started_at=x\nheartbeat_at=%s\nheartbeat_at_iso=x\n' "$((NOW - 600))"
-  printf 'stale_after_s=100000\nskew_grace_s=60\n'
-} >"$STALE_DIR/lease"
+put_lease "$STALE_DIR" 1 "$((NOW - 600))" 100000
 assert_eq "the same heartbeat under a longer recorded threshold classifies live" \
   "live" "$(run lease classify --run-dir "$STALE_DIR")"
 
 SKEW_DIR="$DATA/runs/demo/run-skew"
 mkdir -p "$SKEW_DIR"
-{
-  printf 'run_id=run-skew\npid=1\nstate=active\nowner_epoch=1\n'
-  printf 'started_at=x\nheartbeat_at=%s\nheartbeat_at_iso=x\n' "$((NOW + 7200))"
-  printf 'stale_after_s=1800\nskew_grace_s=60\n'
-} >"$SKEW_DIR/lease"
+put_lease "$SKEW_DIR" 1 "$((NOW + 7200))" 1800
 assert_eq "a heartbeat beyond the skew grace classifies stale, not live" \
   "stale" "$(run lease classify --run-dir "$SKEW_DIR" 2>/dev/null)"
 assert_contains "and the skew is reported rather than swallowed" \
   "$(run lease classify --run-dir "$SKEW_DIR" 2>&1 >/dev/null)" "in the future"
 
-{
-  printf 'run_id=run-skew\npid=1\nstate=active\nowner_epoch=1\n'
-  printf 'started_at=x\nheartbeat_at=%s\nheartbeat_at_iso=x\n' "$((NOW + 5))"
-  printf 'stale_after_s=1800\nskew_grace_s=60\n'
-} >"$SKEW_DIR/lease"
+put_lease "$SKEW_DIR" 1 "$((NOW + 5))" 1800
 assert_eq "a heartbeat within the skew grace still classifies live" \
   "live" "$(run lease classify --run-dir "$SKEW_DIR")"
 
 BROKEN_SKEW="$TEST_TMPDIR/broken-skew.sh"
-# shellcheck disable=SC2016  # literal source text matched by sed, not an expansion
 sed '/-lt \$((-skew_grace))/s/.*/  if false; then/' "$SCRIPT" >"$BROKEN_SKEW"
 if grep -q 'if false; then' "$BROKEN_SKEW"; then
-  {
-    printf 'run_id=run-skew\npid=1\nstate=active\nowner_epoch=1\n'
-    printf 'started_at=x\nheartbeat_at=%s\nheartbeat_at_iso=x\n' "$((NOW + 7200))"
-    printf 'stale_after_s=1800\nskew_grace_s=60\n'
-  } >"$SKEW_DIR/lease"
+  put_lease "$SKEW_DIR" 1 "$((NOW + 7200))" 1800
   assert_eq "without the lower bound a dead run pins itself live — the bound discriminates" \
     "live" "$(run_copy "$BROKEN_SKEW" lease classify --run-dir "$SKEW_DIR" 2>/dev/null)"
 else
@@ -181,22 +163,14 @@ fi
 
 HB_DIR="$DATA/runs/demo/run-hb"
 run lease acquire --run-dir "$HB_DIR" --run-id run-hb --plugin-data "$DATA" >/dev/null 2>&1
-{
-  printf 'run_id=run-hb\npid=1\nstate=active\nowner_epoch=2\n'
-  printf 'started_at=x\nheartbeat_at=%s\nheartbeat_at_iso=x\n' "$((NOW - 600))"
-  printf 'stale_after_s=30\nskew_grace_s=60\n'
-} >"$HB_DIR/lease"
+put_lease "$HB_DIR" 2 "$((NOW - 600))" 30
 assert_eq "the stale lease is stale before the refresh" "stale" "$(run lease classify --run-dir "$HB_DIR")"
 run lease heartbeat --run-dir "$HB_DIR" >/dev/null 2>&1
 assert_eq "a heartbeat refresh brings it back live" "live" "$(run lease classify --run-dir "$HB_DIR")"
 assert_contains "the refresh preserves the owner epoch" "$(cat "$HB_DIR/lease")" "owner_epoch=2"
 
 FUTURE=$((NOW + 7200))
-{
-  printf 'run_id=run-hb\npid=1\nstate=active\nowner_epoch=2\n'
-  printf 'started_at=x\nheartbeat_at=%s\nheartbeat_at_iso=x\n' "$FUTURE"
-  printf 'stale_after_s=1800\nskew_grace_s=60\n'
-} >"$HB_DIR/lease"
+put_lease "$HB_DIR" 2 "$FUTURE" 1800
 assert_eq "a refresh does not move heartbeat_at backwards" "$FUTURE" \
   "$(run lease heartbeat --run-dir "$HB_DIR")"
 
@@ -206,6 +180,10 @@ assert_eq "a released lease classifies released, not live" \
   "released" "$(run lease classify --run-dir "$HB_DIR")"
 assert_contains "the tombstone is written into the lease, not by deleting it" \
   "$(cat "$HB_DIR/lease")" "state=released"
+rc=0
+run lease heartbeat --run-dir "$HB_DIR" >/dev/null 2>&1 || rc=$?
+assert_exit "a heartbeat on a released lease exits 2" 2 "$rc"
+assert_eq "and leaves it released" "released" "$(run lease classify --run-dir "$HB_DIR")"
 
 rc=0
 run lease heartbeat --run-dir "$DATA/runs/demo/absent" >/dev/null 2>&1 || rc=$?
@@ -346,11 +324,7 @@ assert_contains "with neither parser the weaker check announces its own limit" \
   "$(nojq partial append --run-dir "$P_DIR" --record '{"a":1}' 2>&1 >/dev/null)" \
   "checked structurally only"
 
-{
-  printf 'run_id=run-partial\npid=1\nstate=active\nowner_epoch=9\n'
-  printf 'started_at=x\nheartbeat_at=%s\nheartbeat_at_iso=x\n' "$(date -u +%s)"
-  printf 'stale_after_s=1800\nskew_grace_s=60\n'
-} >"$P_DIR/lease"
+put_lease "$P_DIR" 9 "$(date -u +%s)" 1800
 rc=0
 OUT=$(run partial append --run-dir "$P_DIR" --record '{"lane":"fenced"}' --epoch 3 2>/dev/null) || rc=$?
 assert_eq "a fenced writer appends to its own epoch file, not the adopter's" \

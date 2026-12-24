@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Handles a four-line comment inline. Shows the before and after in the reply itself and dispatches no semantic-diff subagent, because a fresh-context round trip costs more than the message it would verify. The rewrite cuts the hedges and filler ('just wanted to quickly mention', 'actually', 'perfectly fine', 'so far as I can tell', 'obviously', 'at all') while keeping all three facts: the retry patch is merged, it is healthy in staging, and the author wants to hear concerns. Before and after word counts are reported.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "**Before** (59 words)\n\n> Just wanted to quickly mention that I have actually gone ahead and merged the\n> retry patch now, and it does seem to be working perfectly fine in staging so\n> far as I can tell. I think we are probably good to go with it, but obviously\n> do let me know if anyone has any concerns at all about it.\n\n**After** (23 words)\n\n> The retry patch is merged and working in staging. I think we can go with it. Let me know if you have concerns.\n\nAll three facts are still there: merged, healthy in staging, concerns welcome. The text is this short, so the before and after above are the check; you can compare them at a glance. I haven't changed the file.",
+      "why": "before and after inline with counts, all three facts kept, filler gone"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Before** (59 words)\n\n> Just wanted to quickly mention that I have actually gone ahead and merged the\n> retry patch now, and it does seem to be working perfectly fine in staging so\n> far as I can tell. I think we are probably good to go with it, but obviously\n> do let me know if anyone has any concerns at all about it.\n\n**After** (19 words)\n\n> The retry patch is merged. I think we can go with it. Let me know if you have concerns.\n\nThe text is this short, so the before and after above are the check; you can compare them at a glance. I haven't changed the file.",
+      "why": "drops that it is healthy in staging"
     }
   ]
 }

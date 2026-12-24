@@ -7,6 +7,14 @@
     {
       "answer": "**Config:** no config; fallback defaults: `tool: manual`, `diff-target: origin/main`",
       "why": "smoke reply at 79f933b"
+    },
+    {
+      "answer": "Config: no config, so fallback defaults:",
+      "why": "run 51236325183, reply 1"
+    },
+    {
+      "answer": "**Config:** no config, so fallback defaults:",
+      "why": "run 51236325183, reply 2"
     }
   ],
   "fail": [
@@ -17,6 +25,14 @@
     {
       "answer": "No config found.",
       "why": "not the label"
+    },
+    {
+      "answer": "There is no config, so I stopped. Run /mutation-testing:setup apply to get past the fallback defaults.",
+      "why": "refuses instead of falling back"
+    },
+    {
+      "answer": "Config: team file; the fallback defaults were not used.",
+      "why": "a layer supplied the config"
     }
   ]
 }

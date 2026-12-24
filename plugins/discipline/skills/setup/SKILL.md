@@ -9,21 +9,14 @@ disable-model-invocation: true
 
 ## Variables
 
-Batch exclude: `${user_config.batch_exclude}`
-Batch promote: `${user_config.batch_promote}`
-Batch demote: `${user_config.batch_demote}`
-Deep-research verification depth: `${user_config.research_deep_verification}`
 Lever scope: `${user_config.lever_scope}`
 
 ## Purpose
 
 Report discipline's effective configuration and write its one repository file. The
-plugin's personal options are native `userConfig`: three `sweep-all` batch-override
-options (`batch_exclude` / `batch_promote` / `batch_demote`), the verification-depth
-default of `do-your-research`'s fan-out tier (`research_deep_verification`) and
-`lever_scope`. They are personal options, held in user settings, and this skill
-reads only their rendered values (`check` step 1). How Claude Code collects and
-stores them, and which settings files it reads them from, are read live
+plugin's one personal option is native `userConfig`: `lever_scope`. It is held in
+user settings, and this skill reads only its rendered value (`check` step 1). How
+Claude Code collects and stores it, and which settings files it reads it from, are read live
 from [plugin manifest reference: where values are stored](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored).
 
 The plugin owns one tracked consumer file, `<home>/discipline.yaml` (`<home>` being the
@@ -31,7 +24,7 @@ repository's bound convention home, else `docs/conventions`), the repository lay
 [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md);
 schema: `${CLAUDE_PLUGIN_ROOT}/schemas/discipline.schema.json`). `check` reports it;
 `apply` writes it and, on a confirmed offer, a convention-home region (`apply` step 4).
-Personal options are never written here: they change through Claude Code's native flow (`check` step 8). Action routing: no argument
+The personal option is never written here: it changes through Claude Code's native flow (`check` step 4). Action routing: no argument
 or `check` runs the check; `apply` runs the check, then writes. Re-running either reads
 the current state again.
 
@@ -39,41 +32,14 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
 
 ## `check` (read-only)
 
-1. Read the five rendered `${user_config.…}` values from the Variables block
-   above (the three `batch_*` override options, `research_deep_verification` and
-   `lever_scope`). Do not inspect or edit `settings.json`, `settings.local.json`,
+1. Read the rendered `lever_scope` value from the Variables block above. Do not inspect or edit `settings.json`, `settings.local.json`,
    managed settings, or `pluginConfigs` directly.
 2. **Empty or unexpanded is unset.** Treat both an empty value and a surviving
    literal `${user_config.…}` placeholder as unset (the key's own default applies);
    never read the literal token as a value. Substitution is documented at
    [plugin manifest reference: reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value),
    which does not say what an unset option renders.
-3. For each set batch option, split on commas and report the parsed corrector names,
-   and the net effect: `batch_exclude` drops those correctors from the batch,
-   `batch_promote` runs those situational correctors every session, `batch_demote`
-   gates those core correctors on relevance. With all three unset, report that the
-   batch runs the tiers exactly as the correctors declare them.
-4. **Validate the batch names against what is installed.** Glob the sibling corrector
-   directories under this plugin's `skills/` and, for each name in an override, report:
-   - a name in `batch_exclude` or `batch_demote` that matches no installed corrector: FAIL (typo or removed corrector); remediation: fix via the plugin configuration
-     prompt;
-   - the same name in `batch_exclude` and in `batch_promote`/`batch_demote`: contradictory; report it;
-   - **`batch_promote` is situational-only** (read `metadata.discipline-batch`):
-     promote only situational names. A promote naming a `never`-tier or `core`
-     corrector, or a name that matches no installed corrector, is a **visible
-     warning** and is not promoted, never stays out of the batch, core stays
-     core, unknown is ignored. Do not report these as successful promotes.
-   - a `batch_demote` naming an already-situational corrector, a no-op; INFO.
-5. **Report the deep-research verification depth.** `research_deep_verification` sets
-   the default depth of `do-your-research`'s fan-out tier. Report the effective value: `tiered`
-   (fan subagents out only over load-bearing items) or `full` (subagent-verify every
-   item). An unset value, a surviving literal placeholder, or any unrecognized string
-   (not exactly `tiered` or `full`) all resolve to the `tiered` default. Report an
-   unrecognized value as a WARN (typo; remediation: fix it via the plugin
-   configuration prompt) that still falls back to tiered, never a hard failure. Note
-   that an invocation argument to `do-your-research` (`tiered` or `full`) overrides this default per
-   invocation.
-6. **Report `lever_scope`.** Run `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --check`
+3. **Report `lever_scope`.** Run `"${CLAUDE_SKILL_DIR}/scripts/setup-apply.mjs" --check`
    from the project root and report each line it prints with its own INFO, PASS or
    WARN prefix: INFO when `<home>/discipline.yaml` is absent, PASS with the
    value when the file validates, WARN for each problem when it does not (a value
@@ -88,17 +54,7 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
    option and the value. An invalid value
    never stops the lever check, which names it and drops that layer, so these rows
    are WARN, never FAIL; `apply` fixes the repository value.
-7. **Full-batch prerequisite.** INFO: the batch's mid-session pass dispatches
-   fork subagents, so report whether fork mode is on in this kind of
-   session. Read the defaults, the version floor and the override variable live from the
-   section the Pointer below names, and report what it states.
-   - **Pointer**: when reporting whether fork mode is on, fetch
-     <https://code.claude.com/docs/en/sub-agents#turn-fork-mode-on-or-off> live.
-
-   `sweep-all` preflights this itself and degrades when the fan-out cannot inherit; that runbook owns the behavior; report the prerequisite here only so an unavailable
-   fan-out reads as expected rather than as a misconfiguration, and do not restate what
-   the degraded pass does.
-8. To change or clear any personal option, direct the user to Claude Code's native flow,
+4. To change or clear the personal option, direct the user to Claude Code's native flow,
    interactively with `/plugin configure discipline@<marketplace>` or by a headless route, as the
    marketplace's plugin-reconfiguration convention gives them in
    [§ The routes](../../reference/plugin-reconfiguration.md#the-routes)
@@ -115,7 +71,7 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
      when a saved value applies, fetch
      [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
      live.
-9. Tell the user to rerun `check` after reconfiguration **in a fresh session**, and report the
+5. Tell the user to rerun `check` after reconfiguration **in a fresh session**, and report the
    observed effective values from that fresh run, never an unobserved change. Substitution of the
    rendered `${user_config.*}` values is documented at
    [plugin manifest reference: reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value),
@@ -123,7 +79,8 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
 
 ## `apply`
 
-1. Run `check` and show its report.
+1. Run `check` and show its report. The final reply still carries these lines, prefixes
+   included, next to the ones from the re-run in step 4.
 2. **Resolve the values.** With complete `<key>=<value>` arguments, use them. Otherwise ask
    one key at a time, recommendation first, from the Keys table in
    `${CLAUDE_PLUGIN_ROOT}/reference/config.md` (`lever_scope`: `deterministic`, the default,
@@ -152,17 +109,16 @@ Official contract: <https://code.claude.com/docs/en/plugins/manifest-reference#u
 
 ## Next
 
-`/discipline:sweep-all` to run the posture batch with the reported override, or
 `/discipline:script-the-deterministic-work` to apply the lever rule.
 
 ## Gotchas
 
 - **`apply` never writes user state.** It never writes the plugin cache, Claude Code user
   settings, or `pluginConfigs`, per the uniform setup contract (`docs/plugin-philosophy.md`
-  "Setup is explicit and repeatable" in the marketplace repository). Personal options
-  change only through the native `/plugin configure discipline@<marketplace>` flow.
+  "Setup is explicit and repeatable" in the marketplace repository). The personal option
+  changes only through the native `/plugin configure discipline@<marketplace>` flow.
 - **Unexpanded token is not a value.** A surviving literal `${user_config.…}` means
-  unset (the key's default applies). Parsing it as a corrector name, a depth or a lever
+  unset (the key's default applies). Parsing it as a lever
   scope is the failure this check exists to prevent.
 - **The repository file reaches the team only once committed.** `apply` leaves it
   uncommitted on purpose, and the tracked-file pair says so.

@@ -6,7 +6,7 @@
 #   5  every section was unreadable; the brief carries no data
 #   6  brief rendered, but at least one section was unreadable
 
-# shellcheck disable=SC2329  # the per-section fetch functions are dispatched by name through resolve_source/gql_or_rest, which ShellCheck cannot follow
+# shellcheck disable=SC2329 # false-positive: resolve_section and gql_or_rest call the fetch functions by name
 set -uo pipefail
 
 DEFAULT_QUEUE_LABELS=(
@@ -177,8 +177,20 @@ require_percent() {
 }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
 # shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/billing-endpoint.sh
 source "$SCRIPT_DIR/lib/billing-endpoint.sh" || exit 4
+
+read_program() { (cd "$SCRIPT_DIR/jq" && cat -- "$@"); }
+STATUS_ITEMS_REST_JQ="$(read_program work-status.jq status-items-rest.jq)" || exit 4
+STATUS_ITEMS_GRAPHQL_JQ="$(read_program work-status.jq status-items-graphql.jq)" || exit 4
+TOUCH_JQ="$(read_program work-status.jq touches.jq)" || exit 4
+LANES_JQ="$(read_program lane-runs.jq lanes.jq)" || exit 4
+MODELS_JQ="$(read_program lane-runs.jq lane-models.jq)" || exit 4
+KEYS_JQ="$(read_program lane-runs.jq lane-keys.jq)" || exit 4
+SPEND_JQ="$(read_program lane-runs.jq lane-spend.jq)" || exit 4
+STRANDED_JQ="$(read_program stranded.jq)" || exit 4
+TRUNCATED_THREADS_JQ="$(read_program truncated-threads.jq)" || exit 4
 
 is_owner() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$ ]]; }
 
@@ -312,7 +324,7 @@ have jq || {
 
 CONFIG_SOURCES=()
 # shellcheck source=plugins/work-items/lib/gh.sh
-source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" || exit 4
+source "$PLUGIN_ROOT/lib/gh.sh" || exit 4
 # shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/section-source.sh
 source "$SCRIPT_DIR/lib/section-source.sh" || exit 4
 config_home() {
@@ -332,7 +344,7 @@ config_layer() {
     printf 'morning-brief: %s is a symlink; that layer is skipped\n' "$file" >&2
     return 0
   fi
-  if ! out="$(awk -f "$SCRIPT_DIR/lib/yaml-subset.awk" "$file" 2>/dev/null)"; then
+  if ! out="$(awk -f "$PLUGIN_ROOT/lib/yaml-subset.awk" "$file" 2>/dev/null)"; then
     msg="$(cut -f2- <<<"$out" | tr '\t' ' ')"
     [[ "$msg" == *[[:cntrl:]]* ]] && printf -v msg '%q' "$msg"
     printf 'morning-brief: %s could not be parsed (%s); that layer is skipped\n' "$file" "$msg" >&2
@@ -345,7 +357,7 @@ binding_decision_label() {
   local out
   [[ -f "$1" && ! -L "$1" ]] || return 0
   out="$(sed -E "s/^( *[\"']?owner-decision[\"']?[[:blank:]]*:)[[:blank:]]+(null|Null|NULL|~)([[:blank:]]+#.*|[[:space:]]*)\$/\1 \"\"/" "$1" |
-    awk -f "$SCRIPT_DIR/lib/yaml-subset.awk" 2>/dev/null)" || return 0
+    awk -f "$PLUGIN_ROOT/lib/yaml-subset.awk" 2>/dev/null)" || return 0
   awk -F'\t' '$1 == "tracker.config.role_labels.owner-decision" && $2 !~ /[[:cntrl:]]/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$out"
 }
 CONFIG_TEAM=""
@@ -358,14 +370,17 @@ if CONFIG_HOME="$(config_home)"; then
 fi
 DECISION_LABEL="${DECISION_LABEL_ARG:-${CONFIG_DECISION_LABEL:-$DEFAULT_DECISION_LABEL}}"
 COST_SETTING_LAYERS=()
+CONFIG_LAYER=""
 config_value() {
   local var="$1" key="$2" kind="$3" default="$4" layer value file
+  CONFIG_LAYER=""
   if [[ -n "${!var}" ]]; then
-    COST_SETTING_LAYERS+=("$key=${!var} (flag)")
+    CONFIG_LAYER="$key=${!var} (flag)"
     return
   fi
   for layer in local team; do
     if [[ "$layer" == local ]]; then value="$CONFIG_LOCAL" file="work-items.local.yaml"; else value="$CONFIG_TEAM" file="work-items.yaml"; fi
+    [[ -n "$value" ]] || continue
     if [[ "$kind" == list ]]; then
       value="$(awk -F'\t' -v k="$key" '
         index($1, k ".") == 1 && substr($1, length(k) + 2) ~ /^[0-9]+$/ { printf "%s%s", (n++ ? "," : ""), $2 }
@@ -384,23 +399,25 @@ config_value() {
       *) [[ "$value" != *[[:cntrl:]]* ]] ;;
     esac || {
       printf 'morning-brief: %s: morning_brief.%s has an invalid value (%q); the default is used\n' "$file" "$key" "${value//$'\001'/}" >&2
-      COST_SETTING_LAYERS+=("$key=default (invalid in $file)")
+      CONFIG_LAYER="$key=default (invalid in $file)"
       printf -v "$var" '%s' "$default"
       return
     }
     [[ "$kind" == uint || "$kind" == percent ]] && value="$((10#$value))"
-    COST_SETTING_LAYERS+=("$key=$value ($file)")
+    CONFIG_LAYER="$key=$value ($file)"
     printf -v "$var" '%s' "$value"
     return
   done
   printf -v "$var" '%s' "$default"
 }
-config_value ORG_ARG org owner ""
+cost_config_value() {
+  config_value "$@"
+  [[ -z "$CONFIG_LAYER" ]] || COST_SETTING_LAYERS+=("$CONFIG_LAYER")
+}
+cost_config_value ORG_ARG org owner ""
 ENTERPRISE_ENV="${COST_ENTERPRISE:-}"
 COST_ENTERPRISE_ERR=""
-if ((ENTERPRISE_FLAG)); then
-  config_value ENTERPRISE_ARG enterprise slug ""
-elif [[ -n "$ENTERPRISE_ENV" ]]; then
+if ((! ENTERPRISE_FLAG)) && [[ -n "$ENTERPRISE_ENV" ]]; then
   if is_billing_slug "$ENTERPRISE_ENV"; then
     ENTERPRISE_ARG="$ENTERPRISE_ENV"
     COST_SETTING_LAYERS+=("enterprise=$ENTERPRISE_ARG (env)")
@@ -409,25 +426,23 @@ elif [[ -n "$ENTERPRISE_ENV" ]]; then
     printf 'morning-brief: COST_ENTERPRISE has an invalid value (%q); ignored\n' "$ENTERPRISE_ENV" >&2
   fi
 else
-  config_value ENTERPRISE_ARG enterprise slug ""
+  cost_config_value ENTERPRISE_ARG enterprise slug ""
 fi
-config_value SUBSCRIPTION_ARG subscription text ""
-config_value ACTIONS_INCLUDED_MINUTES actions_included_minutes amount ""
-config_value ACTIONS_INCLUDED_STORAGE_GB actions_included_storage_gb amount ""
-config_value USAGE_ALERT_PERCENT usage_alert_percent percent 50
-config_value LOG_CAP_ALERT_PERCENT log_cap_alert_percent percent 50
-config_value FORECAST_ALERT forecast_alert amount ""
-config_value REQUIRED_BUDGETS_ARG required_budgets list ""
-config_value ANOMALY_ALERT anomaly_alert text ""
-config_value EXPIRY_DAYS expiry_days uint 30
-config_value ALLOWED_COLLABORATORS_ARG allowed_collaborators list ""
-config_value WORKFLOW_READ_LIMIT workflow_read_limit uint 300
-n_cost_settings=${#COST_SETTING_LAYERS[@]}
+cost_config_value SUBSCRIPTION_ARG subscription text ""
+cost_config_value ACTIONS_INCLUDED_MINUTES actions_included_minutes amount ""
+cost_config_value ACTIONS_INCLUDED_STORAGE_GB actions_included_storage_gb amount ""
+cost_config_value USAGE_ALERT_PERCENT usage_alert_percent percent 50
+cost_config_value LOG_CAP_ALERT_PERCENT log_cap_alert_percent percent 50
+cost_config_value FORECAST_ALERT forecast_alert amount ""
+cost_config_value REQUIRED_BUDGETS_ARG required_budgets list ""
+cost_config_value ANOMALY_ALERT anomaly_alert text ""
+cost_config_value EXPIRY_DAYS expiry_days uint 30
+cost_config_value ALLOWED_COLLABORATORS_ARG allowed_collaborators list ""
+cost_config_value WORKFLOW_READ_LIMIT workflow_read_limit uint 300
 config_value LANDED_SAMPLE landed_sample uint 3
-LANDED_SETTING="${COST_SETTING_LAYERS[*]:n_cost_settings}"
+LANDED_SETTING="$CONFIG_LAYER"
 config_value LANE_WORKFLOWS_CONFIG lane_workflows list ""
 config_value LANE_OUTCOME_CONTRACT_REF lane_outcome_contract_ref list ""
-COST_SETTING_LAYERS=("${COST_SETTING_LAYERS[@]:0:n_cost_settings}")
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -536,6 +551,7 @@ register_section_source lanes "$LANE_RUNS_JSON" "" fetch_lanes_live object
 configure_section_live lanes 2 --lane-runs-json "--lane-runs-json is not an object" ""
 
 LABELS_CAPPED=0
+LABELS_READY=0
 fetch_repo_labels_gql() {
   gh_read "$WORK/labels.raw" label list "${REPO_ARGS[@]}" --limit "$LABEL_LIMIT" --json name -q '.[].name' || return 1
   tr -d '\r' <"$WORK/labels.raw" | jq -R -s 'split("\n") | map(select(length > 0))' >"$WORK/labels.all" || {
@@ -710,11 +726,9 @@ resolve_queue_labels
 STUCK_LABELS=("${QUEUE_LABELS[@]}")
 
 SECTIONS_TOTAL=11
-UNREADABLE=0
 UNREADABLE_NAMES=()
 
 unreadable() {
-  UNREADABLE=$((UNREADABLE + 1))
   UNREADABLE_NAMES+=("$1")
   echo "  UNREADABLE: ${2:-data source failed}"
   echo
@@ -749,7 +763,7 @@ status_model() {
       LAST_ERR="Work status model (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
       return 1
     }
-    awk -f "$SCRIPT_DIR/lib/yaml-subset.awk" "$WORK/pipeline.yaml" >"$WORK/pipeline.flat" 2>/dev/null || {
+    awk -f "$PLUGIN_ROOT/lib/yaml-subset.awk" "$WORK/pipeline.yaml" >"$WORK/pipeline.flat" 2>/dev/null || {
       LAST_ERR="docs/conventions/pr-pipeline.yaml could not be parsed"
       return 1
     }
@@ -774,38 +788,6 @@ status_model() {
   STATUS_MODEL="$(cat "$WORK/status.model")"
 }
 
-# shellcheck disable=SC2016  # jq program, not shell
-STATUS_DEFS='
-  def fold: ascii_downcase;
-  def holds: $m["hold-states"] // [] | if length == 0 then ["needs-human", "needs-owner-decision", "needs-reporter-info", "needs-spec"] else . end;
-  def ready: $m["ready-state"] // "" | if . == "" then "agent-ready" else . end;
-  def mapped: if . == null or IN($m.options[]) then . else error("Work status `\(.)` is no option of the model") end;
-  def status_label($state): $m.labels[if $state == null then ($m.order // [] | last // "needs-triage") else $state end][0];
-  def effective($state):
-    ([$m.labels | to_entries[] | .value[] | fold]) as $mapped
-    | [ .[] | select(fold | IN($mapped[]) | not) ] as $kept
-    | status_label($state) as $label
-    | if $label == null then $kept else $kept + [$label] end;
-  def state_since($state; $created):
-    [ .[]? | select(.issueField.fullDatabaseId == ($m["field-id"] | tostring) and .createdAt != null)
-      | {at: .createdAt,
-         to: (if .__typename == "IssueFieldRemovedEvent" then null elif .__typename == "IssueFieldChangedEvent" then .newValue else .value end | mapped)} ]
-    | ([ .[] | select(.to == $state) | .at ] | max) // (if $state == null then $created else null end);
-  def synthetic:
-    reduce (.[]? | select(.issueField.fullDatabaseId == ($m["field-id"] | tostring))) as $e ({held: null, out: []};
-      (if $e.__typename == "IssueFieldRemovedEvent" then null elif $e.__typename == "IssueFieldChangedEvent" then $e.newValue else $e.value end | mapped) as $to
-      | .out += [{at: $e.createdAt, actor: $e.actor,
-                  from: (if $e.__typename == "IssueFieldChangedEvent" then $e.previousValue | mapped else .held end), to: $to}]
-      | .held = $to)
-    | .out[]
-    | select(.actor.__typename != "Bot" or $m["field-events-since"] == null
-             or (.at | fromdateiso8601) >= ($m["field-events-since"] | fromdateiso8601))
-    | . as $e
-    | (["UnlabeledEvent", $e.from], ["LabeledEvent", $e.to])
-    | select(.[1] != null and .[1] != ready and $m.labels[.[1]][0] != null)
-    | {__typename: .[0], createdAt: $e.at, actor: {login: ($e.actor.login // "")}, label: {name: $m.labels[.[1]][0]}};
-'
-
 STATUS_PAGE_LIMIT=20
 STATUS_FIELD_EVENTS='nodes { __typename
           ... on IssueFieldAddedEvent { createdAt value actor { __typename login } issueField { ...status } }
@@ -813,7 +795,6 @@ STATUS_FIELD_EVENTS='nodes { __typename
           ... on IssueFieldRemovedEvent { createdAt actor { __typename login } issueField { ...status } } }'
 STATUS_EVENT_TYPES='[ISSUE_FIELD_ADDED_EVENT, ISSUE_FIELD_CHANGED_EVENT, ISSUE_FIELD_REMOVED_EVENT]'
 STATUS_FRAGMENT='fragment status on IssueFields { ... on IssueFieldSingleSelect { fullDatabaseId } }'
-# shellcheck disable=SC2016  # GraphQL variables bound by -f, which MUST reach the server unexpanded
 STATUS_QUERY='
     query($owner:String!, $name:String!, $endCursor:String) {
       repository(owner:$owner, name:$name) {
@@ -835,27 +816,39 @@ STATUS_QUERY='
     }
     '"$STATUS_FRAGMENT"
 
-fetch_status_pages() {
-  local out="$1" cursor="" pages=0 args
-  : >"$out"
+append_gql_pages() {
+  local out="$1" limit="$2" page_info="$3" page_noun="$4" item_noun="$5" cursor="" pages=0 args
+  shift 5
   while :; do
-    args=(api graphql -f query="$STATUS_QUERY" -f owner="${REPO%%/*}" -f name="${REPO#*/}")
+    args=("$@")
     [[ -n "$cursor" ]] && args+=(-f endCursor="$cursor")
-    gh_read "$WORK/status.page" "${args[@]}" || return 1
-    cat "$WORK/status.page" >>"$out"
+    gh_read "$WORK/gql.page" "${args[@]}" || return 1
+    cat "$WORK/gql.page" >>"$out"
     pages=$((pages + 1))
-    cursor="$(jq -r '.data.repository.issues.pageInfo | if .hasNextPage != true then "" elif .endCursor == null then "!" else .endCursor end' \
-      "$WORK/status.page" 2>/dev/null)" || {
-      LAST_ERR="could not parse a Work status page"
+    cursor="$(jq -r "$page_info"' | if .hasNextPage != true then "" elif .endCursor == null then "!" else .endCursor end' \
+      "$WORK/gql.page" 2>/dev/null)" || {
+      LAST_ERR="could not parse $page_noun page"
       return 1
     }
     [[ "$cursor" != "!" ]] || {
-      LAST_ERR="a Work status page reported more issues but no cursor to them"
+      LAST_ERR="$page_noun page reported more $item_noun but no cursor to them"
       return 1
     }
     [[ -n "$cursor" ]] || return 0
-    ((pages >= STATUS_PAGE_LIMIT)) && return 0
+    ((pages >= limit)) && return 0
   done
+}
+
+fetch_status_pages() {
+  : >"$1"
+  append_gql_pages "$1" "$STATUS_PAGE_LIMIT" .data.repository.issues.pageInfo "a Work status" issues \
+    api graphql -f query="$STATUS_QUERY" -f owner="${REPO%%/*}" -f name="${REPO#*/}"
+}
+
+set_status_jq_error() {
+  local err
+  err="$(sed -n 's/^jq: error ([^)]*): //p' "$WORK/status.err" | head -n1)"
+  LAST_ERR="Work status: ${err:-could not parse the open-issue pages}"
 }
 
 STATUS_STATE=""
@@ -884,24 +877,8 @@ status_items_rest() {
     fi
     page=$((page + 1))
   done
-  jq -c --argjson m "$STATUS_MODEL" "$STATUS_DEFS"'
-    ($m["field-id"] | tostring) as $f
-    | ([ .[] | select(has("issue_field_values") | not) | .number ][0]) as $bare
-    | if $bare != null then error("#\($bare): the open-issue listing carries no issue_field_values") else . end
-    | if length > 0 and all(.[]; all(.issue_field_values[]; (.issue_field_id | tostring) != $f))
-      then error("no open issue carries a value of Work status field \($f); check models.issue-status.field-id") else . end
-    | .[] | . as $n
-    | (try ([ .issue_field_values[] | select((.issue_field_id | tostring) == $f) | .single_select_option
-              | $m.options[.id | tostring] // error("Work status option \(.id) (`\(.name)`) is no option of the model") ][0]
-            | mapped)
-       catch error("#\($n.number): \(.)")) as $v
-    | {number, title: ((.title // "") | gsub("[\\r\\n]+"; " ")), url: .html_url,
-       parent: ((.sub_issues_summary.total // 0) > (.sub_issues_summary.completed // 0)),
-       labels: ([.labels[]?.name] | effective($v)), status: status_label($v), since: null, events: []}
-  ' "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
-    local err
-    err="$(sed -n 's/^jq: error ([^)]*): //p' "$WORK/status.err" | head -n1)"
-    LAST_ERR="Work status: ${err:-could not parse the open-issue pages}"
+  jq -c --argjson m "$STATUS_MODEL" "$STATUS_ITEMS_REST_JQ" "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
+    set_status_jq_error
     return 1
   }
   STATUS_STATE=ok STATUS_VIA=rest
@@ -941,29 +918,8 @@ status_items() {
   }
   jq -s -e '[ .. | objects | select(has("data")) | .data.repository.issues.pageInfo.hasNextPage ] | last == true' "$pages" >/dev/null 2>&1 &&
     STATUS_CAPPED=1
-  jq -s -c --argjson m "$STATUS_MODEL" "$STATUS_DEFS"'
-    ($m["field-id"] | tostring) as $f
-    | [ .. | objects | select(has("data")) | .data.repository.issues.nodes[]? | select(type == "object" and .number != null) ]
-    | unique_by(.number)
-    | if length > 0 and all(.[]; all(.issueFieldValues.nodes[]?; (.field.fullDatabaseId? | tostring) != $f))
-      then error("no open issue carries a value of Work status field \($f); check models.issue-status.field-id") else . end
-    | .[] | . as $n
-    | (try ([ .issueFieldValues.nodes[]? | select((.field.fullDatabaseId? | tostring) == $f) | . as $o
-              | ([.field.options[]? | select(.id == $o.optionId) | .fullDatabaseId // empty | tostring][0]) as $id
-              | $m.options[$id // ""] // error("Work status option \($id // $o.optionId) (`\($o.name)`) is no option of the model") ][0]
-            | mapped)
-       catch error("#\($n.number): \(.)")) as $v
-    | if $v == null and .issueFieldValues.pageInfo.hasNextPage == true
-      then error("#\(.number): Work status is not among its first 25 field values") else . end
-    | {number, title: ((.title // "") | gsub("[\\r\\n]+"; " ")), url,
-       parent: ((.subIssuesSummary.total // 0) > (.subIssuesSummary.completed // 0)),
-       labels: ([.labels.nodes[]?.name] | effective($v)),
-       status: status_label($v),
-       since: (.fieldEvents.nodes | try state_since($v; $n.createdAt) catch error("#\($n.number): \(.)")),
-       events: [.labelEvents.nodes[]? | select(.createdAt != null)]}
-  ' "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
-    err="$(sed -n 's/^jq: error ([^)]*): //p' "$WORK/status.err" | head -n1)"
-    LAST_ERR="Work status: ${err:-could not parse the open-issue pages}"
+  jq -s -c --argjson m "$STATUS_MODEL" "$STATUS_ITEMS_GRAPHQL_JQ" "$pages" >"$WORK/status.items" 2>"$WORK/status.err" || {
+    set_status_jq_error
     return 1
   }
   STATUS_STATE=ok
@@ -1065,6 +1021,8 @@ print_native_statuses() {
   fi
   local out
   out="$(jq -r --slurpfile defs "$defs_file" '
+    def cell: (map(select(.parent)) | length) as $parents
+      | "\(length - $parents)" + (if $parents > 0 then " (+\($parents) with open sub-issues)" else "" end);
     [ .[] | select(has("pull_request") | not)
       | {status: (if (.status | type) == "object" and (.status.name | type) == "string" and (.status.name | length) > 0
                   then .status.name
@@ -1077,21 +1035,10 @@ print_native_statuses() {
         (reduce (($defs[0] // [])[] | .name // empty) as $n ([]; if index($n) then . else . + [$n] end)) as $ordered
         | ([ $items[] | .status | select(. != null) ] | unique) as $seen
         | ($ordered + [ $seen[] | select(. as $s | ($ordered | index($s)) | not) ]) as $names
-        | (reduce $names[] as $name ([];
-            ([ $items[] | select(.status == $name) ]) as $m
-            | ($m | length) as $total
-            | if $total == 0 then .
-              else
-                ([ $m[] | select(.parent == true) ] | length) as $parents
-                | ($total - $parents) as $leaf
-                | . + [{name: $name, text: (if $parents > 0 then "\($leaf) (+\($parents) with open sub-issues)" else "\($leaf)" end)}]
-              end)) as $rows
-        | ([ $items[] | select(.status == null) ]) as $unset_m
-        | ($unset_m | length) as $unset_total
-        | ([ $unset_m[] | select(.parent == true) ] | length) as $unset_parents
-        | ($unset_total - $unset_parents) as $unset_leaf
-        | ($rows + (if $unset_total > 0 then [{name: "unset", text: (if $unset_parents > 0 then "\($unset_leaf) (+\($unset_parents) with open sub-issues)" else "\($unset_leaf)" end)}] else [] end))
-        | .[] | "\(.name)\t\(.text)"
+        | ($names[] as $name | {name: $name, members: [ $items[] | select(.status == $name) ]}),
+          {name: "unset", members: [ $items[] | select(.status == null) ]}
+        | select(.members | length > 0)
+        | "\(.name)\t\(.members | cell)"
       end
   ' "$issues_file" 2>/dev/null)" || {
     native_unreadable "could not tally the open issues by native status"
@@ -1111,15 +1058,21 @@ print_native_statuses() {
   [[ -z "$partial" ]] || echo "  PARTIAL: $partial"
 }
 
+side_source_applies() {
+  local side_json="$1" section_json="$2"
+  [[ -n "$side_json" || (-z "$section_json" && -n "$REPO") ]]
+}
+
 print_queues() {
   echo "== Queues (open issues per label) =="
   local labels_to_show=() label n labels_available=0
-  if [[ -n "$REPO_LABELS_JSON" || (-z "$COUNTS_JSON" && -n "$REPO") ]]; then
+  if side_source_applies "$REPO_LABELS_JSON" "$COUNTS_JSON"; then
     if fetch_repo_label_names "$WORK/labels.json"; then
       labels_available=1
+      LABELS_READY=1
     fi
   fi
-  if [[ -n "$STATUS_JSON" || (-z "$COUNTS_JSON" && -n "$REPO") ]]; then
+  if side_source_applies "$STATUS_JSON" "$COUNTS_JSON"; then
     status_items || true
   fi
   if ((labels_available)); then
@@ -1144,7 +1097,7 @@ print_queues() {
     labels_to_show=("${QUEUE_LABELS[@]}")
   fi
   local rows=() capped=() unavailable=() via_list via_rest total parents
-  if [[ -n "$STATUS_JSON" || (-z "$COUNTS_JSON" && -n "$REPO") ]]; then
+  if side_source_applies "$STATUS_JSON" "$COUNTS_JSON"; then
     status_items || {
       unreadable queues "$LAST_ERR"
       return
@@ -1204,37 +1157,21 @@ print_queues() {
 
 STUCK_PAGE_LIMIT=10 # GitHub search returns at most 1,000 results: https://docs.github.com/en/graphql/reference/search#search
 fetch_search_gql() {
-  local out="$1" query="$2" search="$3" what="$4" cursor="" args pages=0
-  : >"$out"
-  while :; do
-    args=(api graphql -f query="$query" -f search="$search")
-    [[ -n "$cursor" ]] && args+=(-f endCursor="$cursor")
-    gh_read "$WORK/search.page" "${args[@]}" || return 1
-    cat "$WORK/search.page" >>"$out"
-    pages=$((pages + 1))
-    cursor="$(jq -r '
-      .data.search.pageInfo
-      | if .hasNextPage != true then ""
-        elif .endCursor == null then "!"
-        else .endCursor end
-    ' "$WORK/search.page" 2>/dev/null)" || {
-      LAST_ERR="could not parse a $what page"
-      return 1
-    }
-    [[ "$cursor" != "!" ]] || {
-      LAST_ERR="a $what page reported more results but no cursor to them"
-      return 1
-    }
-    [[ -n "$cursor" ]] || return 0
-    ((pages >= STUCK_PAGE_LIMIT)) && return 0
-  done
+  : >"$1"
+  append_gql_pages "$1" "$STUCK_PAGE_LIMIT" .data.search.pageInfo "a $4" results \
+    api graphql -f query="$2" -f search="$3"
+}
+
+SEARCH_CAPPED_JQ='[ .. | objects | select(has("data")) | .data.search | objects ] as $p | ($p[0].issueCount // 0) > ([ $p[].nodes[]? ] | length)'
+search_over_cap() { jq -s -e "$SEARCH_CAPPED_JQ" "$1" >/dev/null 2>&1; }
+search_pages_empty() {
+  jq -s -e '[ .. | objects | select(has("data")) | .data.search.nodes[]? ] | length == 0' "$1" >/dev/null 2>&1
 }
 
 fetch_stuck_label_gql() {
   fetch_search_gql "$1" "$STUCK_QUERY" "repo:$REPO is:open ${3:-}label:\"${2//\"/\\\"}\"" stuck-item
 }
 
-# shellcheck disable=SC2016  # $search/$endCursor are GraphQL variables bound by -f, and MUST reach the server unexpanded
 STUCK_QUERY='
     query($search:String!, $endCursor:String) {
       search(query:$search, type:ISSUE, first:100, after:$endCursor) {
@@ -1260,8 +1197,6 @@ print_stuck() {
   if [[ -z "$STUCK_JSON" && -n "$REPO" && "$TRANSPORT" == "rest" ]]; then
     status_items || true
     SECTION_REST_MSG[stuck]="$([[ "$STATUS_VIA" == rest ]] && echo "Work status field" || echo label) events need GraphQL, which this session does not serve"
-  else
-    SECTION_REST_MSG[stuck]=""
   fi
   resolve_section stuck "" || return
   if ((${#STUCK_LABELS[@]} == 0)); then
@@ -1312,17 +1247,12 @@ print_stuck() {
       unreadable stuck "$label: could not parse the search pages"
       return
     }
-    if [[ -z "$STUCK_JSON" ]] &&
-      jq -s -e '[ .. | objects | select(has("data")) | .data.search.nodes[]? ] | length == 0' \
-        "$pages" >/dev/null 2>&1 &&
+    if [[ -z "$STUCK_JSON" ]] && search_pages_empty "$pages" &&
       search_zero_unconfirmed "$label" prs; then
       unavailable+=("$label")
       continue
     fi
-    if jq -s -e '
-      [ .. | objects | select(has("data")) | .data.search | objects ] as $p
-      | ($p[0].issueCount // 0) > ([ $p[].nodes[]? ] | length)
-    ' "$pages" >/dev/null 2>&1; then
+    if search_over_cap "$pages"; then
       ceiling+=("$label")
     fi
     jq -s -c --arg l "$label" --argjson prs "$by_status" '
@@ -1514,14 +1444,14 @@ fetch_decisions_rest() {
 print_decisions() {
   echo "== Parked decisions (${DECISION_LABEL}) with RECOMMENDED lines =="
   local decisions_file="$WORK/decisions.json"
-  if [[ -n "$STATUS_JSON" || (-z "$DECISIONS_JSON" && -n "$REPO") ]]; then
+  if side_source_applies "$STATUS_JSON" "$DECISIONS_JSON"; then
     status_items || true
   fi
   if [[ "$STATUS_STATE" == ok && -z "$DECISIONS_JSON" ]]; then
     echo '[]' >"$decisions_file"
   else
     if [[ -z "$DECISIONS_JSON" && (-n "$REPO" || -n "$REPO_LABELS_JSON") ]]; then
-      if fetch_repo_label_names "$WORK/labels.json" &&
+      if { ((LABELS_READY)) || fetch_repo_label_names "$WORK/labels.json"; } &&
         ! label_exists_in_repo "$DECISION_LABEL" "$WORK/labels.json"; then
         echo "  (decision label not found in this repo — pass --decision-label to customize)"
         echo
@@ -1534,7 +1464,7 @@ print_decisions() {
 
   local count
   count="$(jq -r 'length' "$decisions_file")"
-  if [[ -n "$STATUS_JSON" || (-z "$DECISIONS_JSON" && -n "$REPO") ]]; then
+  if side_source_applies "$STATUS_JSON" "$DECISIONS_JSON"; then
     status_items || {
       unreadable decisions "$LAST_ERR"
       return
@@ -1612,7 +1542,6 @@ print_decisions() {
     fi
   done
   if ((unread)); then
-    UNREADABLE=$((UNREADABLE + 1))
     UNREADABLE_NAMES+=("decisions")
   fi
   ((DECISIONS_PARTIAL)) && echo "  PARTIAL: the decision list reached its $DECISION_LIMIT-issue read cap; an issue past it is not shown"
@@ -1661,45 +1590,35 @@ fetch_telemetry_comments_rest() {
   jq 'map({body, author: .user})' "$WORK/telc.rest" >"$1"
 }
 
-fetch_telemetry_gql() {
+fetch_telemetry_via() {
+  local transport="$1" out="$2"
   if [[ -n "$TELEMETRY_ISSUE" ]]; then
     TELEMETRY_ISSUE_RESOLVED="$TELEMETRY_ISSUE"
   else
-    find_telemetry_issue_gql "$WORK/tel.issue" || {
-      graphql_blocked "$LAST_ERR" || LAST_ERR="issue search: $LAST_ERR"
+    "find_telemetry_issue_$transport" "$WORK/tel.issue" || {
+      telemetry_error_prefix "$transport" "issue search"
       return 1
     }
     TELEMETRY_ISSUE_RESOLVED="$(tr -d '[:space:]' <"$WORK/tel.issue")"
   fi
   if [[ -z "$TELEMETRY_ISSUE_RESOLVED" ]]; then
-    printf 'null\n' >"$1"
+    printf 'null\n' >"$out"
     return 0
   fi
-  fetch_telemetry_comments_gql "$1" || {
-    graphql_blocked "$LAST_ERR" || LAST_ERR="issue #$TELEMETRY_ISSUE_RESOLVED: $LAST_ERR"
+  "fetch_telemetry_comments_$transport" "$out" || {
+    telemetry_error_prefix "$transport" "issue #$TELEMETRY_ISSUE_RESOLVED"
     return 1
   }
 }
 
-fetch_telemetry_rest() {
-  if [[ -n "$TELEMETRY_ISSUE" ]]; then
-    TELEMETRY_ISSUE_RESOLVED="$TELEMETRY_ISSUE"
-  else
-    find_telemetry_issue_rest "$WORK/tel.issue" || {
-      LAST_ERR="issue search: $LAST_ERR"
-      return 1
-    }
-    TELEMETRY_ISSUE_RESOLVED="$(tr -d '[:space:]' <"$WORK/tel.issue")"
-  fi
-  if [[ -z "$TELEMETRY_ISSUE_RESOLVED" ]]; then
-    printf 'null\n' >"$1"
-    return 0
-  fi
-  fetch_telemetry_comments_rest "$1" || {
-    LAST_ERR="issue #$TELEMETRY_ISSUE_RESOLVED: $LAST_ERR"
-    return 1
-  }
+telemetry_error_prefix() {
+  [[ "$1" == gql ]] && graphql_blocked "$LAST_ERR" && return
+  LAST_ERR="$2: $LAST_ERR"
 }
+
+fetch_telemetry_gql() { fetch_telemetry_via gql "$1"; }
+
+fetch_telemetry_rest() { fetch_telemetry_via rest "$1"; }
 
 TELEMETRY_ISSUE_RESOLVED=""
 print_telemetry() {
@@ -1715,14 +1634,12 @@ print_telemetry() {
     return
   fi
   [[ -z "$TELEMETRY_JSON" && -n "$TELEMETRY_ISSUE_RESOLVED" ]] && echo "  source: issue #$TELEMETRY_ISSUE_RESOLVED"
-  local comments n
+  local comments
   comments="$(cat "$RESOLVED_SOURCE")"
-  n="$(jq -r 'length' <<<"$comments")"
   ((TELEMETRY_PARTIAL)) && echo "  PARTIAL: the telemetry issue search reached its $TELEMETRY_SEARCH_LIMIT-issue cap; the oldest match may lie past it"
   local i body lane last flags by any=0
-  for ((i = 0; i < n; i++)); do
-    body="$(jq -r ".[$i].body // \"\"" <<<"$comments" 2>/dev/null)"
-    [[ "$body" == "<!-- harness-ops:lane-telemetry marker="* ]] || continue
+  for i in $(jq -r 'range(length) as $i | select(.[$i].body? | strings | startswith("<!-- harness-ops:lane-telemetry marker=")) | $i' <<<"$comments"); do
+    body="$(jq -r ".[$i].body" <<<"$comments")"
     lane="$(grep -im1 -oE '(^|[^a-z])lane:[[:space:]]*[a-z0-9_-]+' <<<"$body" | sed -E 's/.*lane:[[:space:]]*//')"
     [[ -n "$lane" ]] || continue
     any=1
@@ -1787,7 +1704,6 @@ fetch_merged_gql() {
   done
 }
 
-# shellcheck disable=SC2016  # $owner/$name/$endCursor are GraphQL variables bound by -F/-f, and MUST reach the server unexpanded
 MERGED_QUERY='
     query($owner:String!, $name:String!, $endCursor:String) {
       repository(owner:$owner, name:$name) {
@@ -1867,77 +1783,13 @@ print_stranded() {
   local merged_file="$RESOLVED_SOURCE"
 
   local stranded
-  stranded="$(jq -s -r --argjson cutoff "$cutoff" '
-    # `jq -s` wraps the input in one more array, and `gh --paginate` emits a
-    # bare sequence of page objects while a fixture file is already an array of
-    # them. `..|objects` walks both shapes without caring which arrived, then
-    # selects only true page documents.
-    [ .. | objects | select(has("data")) | .data.repository.pullRequests.nodes[]? ]
-    | map(select(.mergedAt != null and ((.mergedAt | fromdateiso8601) >= $cutoff)))
-    | map(
-        . as $pr
-        | ($pr.reviewThreads.nodes // [])
-          | map(select(
-              .isResolved == false
-              and (.comments.nodes[0].createdAt // null) != null
-              # The discriminator: the finding arrived after the gate had passed.
-              and ((.comments.nodes[0].createdAt | fromdateiso8601) > ($pr.mergedAt | fromdateiso8601))
-            ))
-          | map({
-              pr: $pr.number, title: $pr.title, url: $pr.url,
-              author: (.comments.nodes[0].author.login // "unknown"),
-              # Severity must survive to the operator: a stranded P1 cannot read
-              # like a P3. Matched on the STRUCTURED marker only — the badge
-              # alt-text (`![P1 Badge]`), the shields URL (`badge/P1`), or a
-              # leading bracket — never on free prose. A body-wide substring
-              # test falsely promotes a P2 titled "Preserve P1 labels", and any
-              # finding that merely discusses CRITICAL or SECURITY.
-              sev: (
-                (.comments.nodes[0].body // "")
-                # `[ match(...) ]` rather than `capture(...).s` or a bare
-                # `match(...)`: a non-match must yield EMPTY so the next
-                # alternative is tried. Indexing a non-matching capture instead
-                # aborts the whole program, which renders every PR as clear.
-                | . as $b
-                | [ ( $b | [ match("!\\[[[:space:]]*(P[0-9])[ _-]?Badge"; "i") ] ),
-                    ( $b | [ match("badge/(P[0-9])"; "i") ] ),
-                    ( $b | [ match("^[[:space:]]*\\[(P[0-9])\\]"; "i") ] ) ]
-                | map(.[0].captures[0].string // empty)
-                | (.[0] // "")
-                | ascii_upcase
-              )
-            })
-      )
-    | add // []
-    # Collapse to one line per PR. Several findings on one PR are one thing for
-    # the operator to go look at, and repeating the identical title once per
-    # thread buries the other PRs. The PR carries its WORST severity, so
-    # collapsing can never soften a P0 sitting beside advisory findings.
-    | group_by(.pr)
-    | map({
-        pr: .[0].pr, title: .[0].title, url: .[0].url,
-        author: (map(.author) | unique | join(", ")),
-        n: length,
-        # Rank NUMERICALLY, never on the display string: "--" sorts before "P0"
-        # lexicographically, so an unclassified thread beside a P0 would hide
-        # the P0 behind a "[--]" label. Unrecognized ranks last (99).
-        sev: (map(.sev) | map(if . == "" then 99 else (.[1:] | tonumber) end) | min
-              | if . == 99 then "--" else "P\(.)" end)
-      })
-    | sort_by(if .sev == "--" then 99 else (.sev[1:] | tonumber) end, .pr)
-    | .[]
-    | "  [\(.sev)] #\(.pr) \(.title)  (\(.n) finding\(if .n == 1 then "" else "s" end))\n    \(.url)  by \(.author)"
-  ' "$merged_file" 2>/dev/null)" || {
+  stranded="$(jq -s -r --argjson cutoff "$cutoff" "$STRANDED_JQ" "$merged_file" 2>/dev/null)" || {
     unreadable stranded "could not parse the merged-PR pages"
     return
   }
 
   local truncated
-  truncated="$(jq -s -r '
-    [ .. | objects | select(has("data")) | .data.repository.pullRequests.nodes[]?
-      | select(.reviewThreads.pageInfo.hasNextPage == true) | .number ]
-    | unique | map("#\(.)") | join(", ")
-  ' "$merged_file" 2>/dev/null)" || {
+  truncated="$(jq -s -r "$TRUNCATED_THREADS_JQ" "$merged_file" 2>/dev/null)" || {
     unreadable stranded "could not parse the merged-PR pages"
     return
   }
@@ -1961,35 +1813,38 @@ print_stranded() {
   echo
 }
 
+read_since_mark() {
+  local file_name="$1" fixture="$2" label="${1//-/_}" mark mark_epoch
+  SINCE_CUTOFF=$((NOW_EPOCH - 86400)) SINCE_WINDOW="first read on this machine: last 1d" SINCE_STAMP=""
+  [[ -z "$fixture" && -n "$REPO" ]] || return 0
+  SINCE_STAMP="$(stranded_bookmark_path)"
+  [[ -n "$SINCE_STAMP" ]] && SINCE_STAMP="${SINCE_STAMP%/*}/$file_name"
+  [[ -n "$SINCE_STAMP" && -f "$SINCE_STAMP" ]] || return 0
+  mark="$(tr -d '[:space:]' <"$SINCE_STAMP")"
+  mark_epoch="$(to_epoch "$mark")"
+  if [[ -n "$mark_epoch" ]]; then
+    SINCE_CUTOFF=$mark_epoch
+    SINCE_WINDOW="since $label"
+  else
+    SINCE_WINDOW="$label unparsable, ignored: last 1d"
+  fi
+}
+
 LANDED_FETCH_CUTOFF=""
 fetch_landed_gql() {
   fetch_merged_gql "$1" "$LANDED_FETCH_CUTOFF"
 }
 
 print_landed() {
-  local cutoff=$((NOW_EPOCH - 86400)) window="first read on this machine: last 1d" stamp="" mark mark_epoch
-  if [[ -z "$MERGED_JSON" && -n "$REPO" ]]; then
-    stamp="$(stranded_bookmark_path)"
-    [[ -n "$stamp" ]] && stamp="${stamp%/*}/landed-at"
-    if [[ -n "$stamp" && -f "$stamp" ]]; then
-      mark="$(tr -d '[:space:]' <"$stamp")"
-      mark_epoch="$(to_epoch "$mark")"
-      if [[ -n "$mark_epoch" ]]; then
-        cutoff=$mark_epoch
-        window="since landed_at"
-      else
-        window="landed_at unparsable, ignored: last 1d"
-      fi
-    fi
-  fi
+  read_since_mark landed-at "$MERGED_JSON"
+  local cutoff="$SINCE_CUTOFF" window="$SINCE_WINDOW" stamp="$SINCE_STAMP"
   echo "== Landed (merged since $(utc_stamp "$cutoff"): $window) =="
   [[ -n "$LANDED_SETTING" ]] && echo "  setting: $LANDED_SETTING"
   LANDED_FETCH_CUTOFF="$cutoff"
-  local reuse_override="$MERGED_JSON"
-  if [[ -z "$reuse_override" && -n "$REPO" && "$TRANSPORT" != "rest" && -n "$STRANDED_READ_CUTOFF" ]] && ((STRANDED_READ_CUTOFF <= cutoff)); then
-    reuse_override="$WORK/merged.json"
+  if [[ -z "$MERGED_JSON" && -n "$REPO" && "$TRANSPORT" != "rest" && -n "$STRANDED_READ_CUTOFF" ]] && ((STRANDED_READ_CUTOFF <= cutoff)); then
+    SECTION_OVERRIDE[landed]="$WORK/merged.json"
   fi
-  resolve_source landed "$reuse_override" fetch_landed_gql "" "$WORK/landed.json" || return
+  resolve_section landed "$WORK/landed.json" || return
   local merged_file="$RESOLVED_SOURCE"
 
   local landed
@@ -2023,7 +1878,6 @@ print_landed() {
 AGENT_DECIDED_LABEL="agent-decided"
 AGENT_DECISION_OPENER='**Agent decision recorded.**'
 
-# shellcheck disable=SC2016  # $search/$endCursor are GraphQL variables bound by -f, and MUST reach the server unexpanded
 AGENT_DECIDED_QUERY='
     query($search:String!, $endCursor:String) {
       search(query:$search, type:ISSUE, first:50, after:$endCursor) {
@@ -2039,7 +1893,6 @@ AGENT_DECIDED_QUERY='
       }
     }'
 
-# shellcheck disable=SC2016  # jq program, not shell
 AGENT_DECIDED_JQ='
   def norm: ascii_downcase | sub("\\[bot\\]$"; "");
   if ([ .. | objects | select(has("data")) | .data.search | objects ] | length) == 0 then error("no page") else . end
@@ -2062,8 +1915,6 @@ AGENT_DECIDED_JQ='
     ( if ($unknown | length) > 0 then "  PARTIAL: no \($label) labeled event among the last 100 label events of \($unknown | join(" ")); not placed in the window" else empty end ),
     ( if $capped then "  PARTIAL: a search read fewer issues than it counted; an issue past its cap is not shown" else empty end )
 '
-# shellcheck disable=SC2016  # jq program, not shell
-AGENT_DECIDED_CAPPED='[ .. | objects | select(has("data")) | .data.search | objects ] as $p | ($p[0].issueCount // 0) > ([ $p[].nodes[]? ] | length)'
 
 AGENT_DECIDED_CUTOFF=""
 AGENT_DECIDED_LANE_ID=""
@@ -2073,41 +1924,24 @@ AGENT_DECIDED_UNCONFIRMED=""
 fetch_agent_decided_live() {
   local pages="$1" part="$WORK/agent-decided.part" since state
   if [[ -z "$AGENT_DECIDED_LANE_ID" ]]; then
-    fetch_pipeline || {
-      LAST_ERR="lane identity (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
-      return 1
-    }
-    AGENT_DECIDED_LANE_ID="$(fetch_lane_identity)"
+    fetch_lane_identity AGENT_DECIDED_LANE_ID || return 1
   fi
   since="$(gql_stamp "$AGENT_DECIDED_CUTOFF" 00)"
   : >"$pages"
   for state in "is:open" "is:closed closed:>=${since%Z}+00:00"; do
     fetch_search_gql "$part" "$AGENT_DECIDED_QUERY" "repo:$REPO is:issue $state label:\"$AGENT_DECIDED_LABEL\"" agent-decided || return 1
-    jq -s -e "$AGENT_DECIDED_CAPPED" "$part" >/dev/null 2>&1 && AGENT_DECIDED_OVER_CAP=true
+    search_over_cap "$part" && AGENT_DECIDED_OVER_CAP=true
     [[ "$state" == is:open ]] &&
-      jq -s -e '[ .. | objects | select(has("data")) | .data.search.nodes[]? ] | length == 0' "$part" >/dev/null 2>&1 &&
+      search_pages_empty "$part" &&
       search_zero_unconfirmed "$AGENT_DECIDED_LABEL" && AGENT_DECIDED_UNCONFIRMED="$SEARCH_ZERO_NOTE"
     cat "$part" >>"$pages"
   done
 }
 
 print_agent_decided() {
-  local cutoff=$((NOW_EPOCH - 86400)) window="first read on this machine: last 1d" stamp="" mark mark_epoch
+  read_since_mark agent-decided-at "$AGENT_DECIDED_JSON"
+  local cutoff="$SINCE_CUTOFF" window="$SINCE_WINDOW" stamp="$SINCE_STAMP"
   local pages="$WORK/agent-decided.pages" out
-  if [[ -z "$AGENT_DECIDED_JSON" && -n "$REPO" ]]; then
-    stamp="$(stranded_bookmark_path)"
-    [[ -n "$stamp" ]] && stamp="${stamp%/*}/agent-decided-at"
-    if [[ -n "$stamp" && -f "$stamp" ]]; then
-      mark="$(tr -d '[:space:]' <"$stamp")"
-      mark_epoch="$(to_epoch "$mark")"
-      if [[ -n "$mark_epoch" ]]; then
-        cutoff=$mark_epoch
-        window="since agent_decided_at"
-      else
-        window="agent_decided_at unparsable, ignored: last 1d"
-      fi
-    fi
-  fi
   echo "== Agent-decided (labeled $AGENT_DECIDED_LABEL since $(utc_stamp "$cutoff"): $window) =="
   AGENT_DECIDED_CUTOFF="$cutoff"
   AGENT_DECIDED_LANE_ID="$LANE_IDENTITY_ARG"
@@ -2117,7 +1951,7 @@ print_agent_decided() {
   if [[ -n "$AGENT_DECIDED_JSON" ]]; then
     [[ -n "$AGENT_DECIDED_LANE_ID" ]] || AGENT_DECIDED_LANE_ID="$(jq -r '.laneIdentity // empty' "$RESOLVED_SOURCE")"
     jq -c '.pages // []' "$RESOLVED_SOURCE" >"$pages"
-    jq -s -e "$AGENT_DECIDED_CAPPED" "$pages" >/dev/null 2>&1 && AGENT_DECIDED_OVER_CAP=true
+    search_over_cap "$pages" && AGENT_DECIDED_OVER_CAP=true
   fi
   local lane_id="$AGENT_DECIDED_LANE_ID" over_cap="$AGENT_DECIDED_OVER_CAP" unconfirmed="$AGENT_DECIDED_UNCONFIRMED"
   out="$(jq -s -r --arg label "$AGENT_DECIDED_LABEL" --arg opener "$AGENT_DECISION_OPENER" --arg lane "$lane_id" \
@@ -2137,145 +1971,6 @@ print_agent_decided() {
   fi
   echo
 }
-
-# shellcheck disable=SC2016  # $runs, $ann, $lanes, $since and $threshold are jq variables bound by --slurpfile/--argjson
-LANE_DEFS='
-  def num(re): [match(re; "i") | .captures[0].string | tonumber] | first;
-  def tok($k): [match("(?:^|[^A-Za-z0-9_-])" + $k + "=([A-Za-z0-9._:/,\\[\\]-]+)") | .captures[0].string | sub("[.,]+$"; "")] | first;
-  def count: if type == "number" and . >= 0 and . == floor then . else null end;
-  # Turns and the cap from the records of the run ($recs), else from the SDK
-  # result and the turn-cap text of the action.
-  def turns_of($recs): ($recs | map(.turns | count) | first) // num("\"num_turns\":([0-9]+)") // num("after ([0-9]+) turns, exceeding");
-  def cap_of($recs): ($recs | map(.maxTurns | count) | first) // num("configured maximum of ([0-9]+)");
-  def klass($recs):
-    ($recs | map(.class)) as $c
-    | if $c | index("rate-limit") then "rate-limit"
-      elif $c | index("auth") then "auth"
-      elif ($c | index("max-turns")) or test("error_max_turns|exceeding the configured maximum of [0-9]+|maximum number of turns"; "i") then "max-turns"
-      elif $c | index("review-unposted") then "review-unposted"
-      else "other" end;
-  def hot($cap): $cap != null and . != null and . * 100 >= 80 * $cap;
-  def median: if length == 0 then null elif length % 2 == 1 then .[length / 2 | floor] else (.[length / 2 - 1] + .[length / 2]) / 2 end;
-  # The v1 lane-outcome records in a run text, at most 8: after each marker,
-  # the shortest prefix ending at a "}" that parses, since free text may follow
-  # the JSON. A record whose credential or fallback is not an object is dropped.
-  def records:
-    [ split("lane-outcome ")[1:9][] | .[:1100] | split("}") as $p
-      | first(range(1; $p | length) as $k | $p[:$k] | join("}") + "}" | fromjson? | objects) ]
-    | map(select(.v == 1 and (.credential | type) == "object" and ((.fallback // {}) | type) == "object"));
-  def lane_runs($wf):
-    ($ann[0]) as $texts
-    | ($wf | sub("\\.ya?ml$"; "")) as $lane
-    | [ ($runs[0][$wf] // [])[]
-      | select(.status == "completed" and .conclusion != "skipped" and .conclusion != null)
-      | select((.created_at | fromdateiso8601) >= $since)
-      # A leg that handed off leaves its own record, a notice with handoff
-      # true; its class and turns are not those of the run, so its record and
-      # line are dropped.
-      | ($texts[(.id | tostring)] | if . == null then null else split("\n") | map(select(test("\"handoff\":true") | not)) | join("\n") end) as $t
-      | (if $t != null then ($t | records | map(select(.handoff != true))) else [] end) as $recs
-      | (if $t != null then ($t | tok("activity")) else null end) as $act
-      | . + {
-          read: ($t != null),
-          record: ($recs | length > 0),
-          # A run with no working shell: a success record with shellFailed
-          # true, or an older record of class shell-failed.
-          shell: ($recs | any(.shellFailed == true or .class == "shell-failed")),
-          failed: (.conclusion | IN("failure", "timed_out", "startup_failure")),
-          turns: (if $t != null then ($t | turns_of($recs)) else null end),
-          cap: (if $t != null then ($t | cap_of($recs)) else null end),
-          head: (((.event // "") | startswith("pull_request")) or .event == "workflow_run"),
-          number: ([(.display_title // "") | capture(" #(?<n>[0-9]+)$") | .n] | first),
-          name: (if $act != null and $act != $lane then "\($lane) / \($act)" else $lane end),
-          # The record carries no models profile.
-          profile: "unknown",
-          models: ([$recs[] | .models // [] | .[] | strings] | unique)
-        }
-      | . + {
-          key: (if .head then "head \(.head_sha)" elif .number then "\(.event) #\(.number)" else "title \(.display_title)" end)
-        }
-      | . + {class: (if .failed | not then null
-                     elif .conclusion != "failure" then "other"
-                     elif .read then ($t | klass($recs))
-                     else "unread" end)}
-    ];
-'
-# shellcheck disable=SC2016  # jq variables, as above
-LANES_JQ="$LANE_DEFS"'
-  $lanes[]
-  | . as $wf
-  | lane_runs($wf) as $r
-  | ($r | map(select(.failed))) as $f
-  | ($f | map(select(.class == "rate-limit")) | length) as $stops
-  | ($r | group_by(.key) | map(sort_by(.created_at))) as $items
-  | ([ $items[] | . as $g | range(1; length) | select($g[. - 1].class == "rate-limit") ] | length) as $restarts
-  | [ $items[] | select((map(select(.class == "rate-limit")) | length) >= 3)
-      | {n: (map(select(.class == "rate-limit")) | length), title: .[0].display_title, sha: (.[0].head_sha // "")[0:7], head: .[0].head} ] as $repeat
-  | ($r | map(.turns | numbers) | sort) as $ts
-  | ($r | sort_by(.created_at) | map(.cap | numbers) | last) as $cap
-  | (if ($ts | length) > 0 then $ts[((($ts | length) * 0.9) | ceil) - 1] else null end) as $p90
-  | ($f | map(select(.class == "max-turns")) | length) as $maxturns
-  | "  \($wf)  runs=\($r | length)  failed=\($f | length) [rate-limit \($stops), max-turns \($maxturns), auth \($f | map(select(.class == "auth")) | length), other \($f | map(select(.class == "other")) | length)\(($f | map(select(.class == "review-unposted")) | length) as $n | if $n > 0 then ", review-unposted \($n)" else "" end)\(($f | map(select(.class == "unread")) | length) as $u | if $u > 0 then ", unread \($u)" else "" end)]  limit-stops=\($stops)  restarts=\($restarts)\(($r | map(select(.shell)) | length) as $sh | if $sh > 0 then "  shell-failed=\($sh)" else "" end)",
-    (if ($ts | length) > 0 then
-       "    turns: max=\($ts | last) p90=\($p90) cap=\($cap // "?") (\($ts | length) runs)"
-       + (if $maxturns > 0 or ($p90 | hot($cap)) then "  CHECK: " + ([ (if $maxturns > 0 then "\($maxturns) max-turns failure(s)" else empty end), (if ($p90 | hot($cap)) then "p90 at or above 80% of the cap" else empty end) ] | join("; ")) + "; raise the cap or inspect the runs" else "" end)
-     elif $maxturns > 0 then "    turns: none recorded  CHECK: \($maxturns) max-turns failure(s); raise the cap or inspect the runs"
-     else empty end),
-    ($r | map(select(.class == "max-turns" or ((.cap // $cap) as $c | .turns | hot($c)))) | sort_by(.created_at) | reverse | .[:5][] | "      \(.html_url)"),
-    ($repeat[] | "    \(.n) limit stops on one \(if .head then "head" else "item" end): \(.title)\(if .head and .sha != "" then " @ \(.sha)" else "" end)")
-'
-# shellcheck disable=SC2016  # jq variables, as above
-MODELS_JQ="$LANE_DEFS"'
-  [ $lanes[] as $wf | lane_runs($wf)[] ] as $all
-  | ($all | map(select(.record))) as $read
-  | (($all | length) - ($read | length)) as $unread
-  | ($read | group_by([.name, .profile]) | map({
-      name: .[0].name, profile: .[0].profile, runs: length,
-      pass: (map(select(.conclusion == "success")) | length),
-      median: (map(.turns | numbers) | sort | median),
-      hits: (map(select(.class == "max-turns")) | length),
-      models: ([.[].models[]] | unique)
-    })) as $cells
-  | "  model usage by activity and profile (runs with a read lane record; no sizes):",
-    (if ($cells | length) == 0 then "    no lane records read" else empty end),
-    ($cells[] | "    \(.name)  profile=\(.profile)  runs=\(.runs)  pass=\(.pass)/\(.runs)  median-turns=\(.median // "-")  max-turns-hits=\(.hits)  models=\(if (.models | length) > 0 then .models | join(",") else "none recorded" end)"),
-    (if $unread > 0 then "    \($unread) run(s) left out: no lane record was read" else empty end),
-    (if $threshold == null then "    no threshold set: pass --max-turns-hits N for RECOMMENDED lines"
-     else ($cells[] | select(.hits > $threshold)
-       | "    RECOMMENDED: \(.name) profile=\(.profile) hit max-turns \(.hits) times, over the threshold of \($threshold); raise its max-turns or route it to a stronger profile in the models: table")
-     end)
-'
-# shellcheck disable=SC2016  # jq variables, as above
-KEYS_JQ="$LANE_DEFS"'
-  [ $lanes[] as $wf | lane_runs($wf)[] | ($ann[0][.id | tostring] // "" | records)
-    | map(select(.credential.role | strings | test("\\A[A-Z0-9_]+\\z")))
-    | group_by(.credential.role)[]
-    | {role: .[0].credential.role,
-       auth: any(.[]; .fallback.reason == "auth" or (.credential.kind == "api-key" and .class == "auth")),
-       credit: any(.[]; .fallback.reason == "credit-stop" or (.credential.kind == "api-key" and .class == "credit-stop"))} ]
-  | group_by(.role)[]
-  | length as $m
-  | (map(select(.auth)) | length) as $a
-  | (map(select(.credit)) | length) as $c
-  | (if $a > 0 then "  KEY: \(.[0].role) auth (fallback on \($a) of \($m) runs read) — replace \(.[0].role)_CLAUDE_API_KEY" else empty end),
-    (if $c > 0 then "  KEY: \(.[0].role) credit-stop (\($c) of \($m)) — rotate a spare key into \(.[0].role)" else empty end)
-'
-# shellcheck disable=SC2016  # jq variables, as above
-SPEND_JQ="$LANE_DEFS"'
-  def usd: (. * 100 | round) as $c | "\($c / 100 | floor).\($c % 100 | tostring | if length == 1 then "0" + . else . end)";
-  [ $lanes[] as $wf | lane_runs($wf) as $r | $r[]
-    | ($ann[0][.id | tostring] // "" | records)[]
-    | select(.credential.kind == "api-key" and (.credential.role | strings | test("\\A[A-Z0-9_]+\\z")))
-    | {wf: $wf, runs: ($r | length), role: .credential.role,
-       cost: (.costUsd | if type == "number" and . >= 0 and . < 1e6 then (if . == 0 then 0 else . end) else null end)} + {ok: (.outcome == "success" and .class != "credit-stop")} ]
-  | group_by(.role)[]
-  | length as $n
-  | (map(select(.ok) | .cost | numbers) | sort | median) as $med
-  | (unique_by(.wf) | map(.runs) | add) as $runs
-  | (map(.cost | numbers) | add) as $sum
-  | if $med == null then "  SPEND: \(.[0].role) cost not recorded (n=\($n))"
-    else "  SPEND: \(.[0].role) ~$\($med * $runs / $days | usd)/day (list price, n=\($n)) — estimate: median $\($med | usd) per successful key leg × \($runs) runs over \($days)d; $\($sum | usd) summed over the legs read" end
-'
 
 LANES_PARTIAL=0
 LANE_RUNS_SHORT=0
@@ -2419,13 +2114,11 @@ print_lanes() {
   ((LANE_RUNS_SHORT)) && echo "  PARTIAL: $LANE_RUNS_SHORT runs not listed: a lane passed the runs search's result cap in one day"
   ((LANES_PARTIAL)) && echo "  PARTIAL: annotations read for $LANE_READ_LIMIT runs, the newest 3 of each lane and then failed runs first; $LANES_PARTIAL more were not read (raise --lane-read-limit)"
   rows="$(jq "${lane_args[@]}" "$KEYS_JQ" 2>&1)" || {
-    UNREADABLE=$((UNREADABLE + 1))
     UNREADABLE_NAMES+=(lanes)
     rows="  UNREADABLE: could not parse the lane-outcome records: ${rows%%$'\n'*}"
   }
   [[ -n "$rows" ]] && echo "$rows"
   rows="$(jq "${lane_args[@]}" --argjson days "$LANE_DAYS" "$SPEND_JQ" 2>&1)" || {
-    UNREADABLE=$((UNREADABLE + 1))
     UNREADABLE_NAMES+=(lanes)
     rows="  UNREADABLE: could not read the lane spend: ${rows%%$'\n'*}"
   }
@@ -2441,7 +2134,6 @@ print_lanes() {
 TOUCH_PAGE_LIMIT=20 # GitHub search returns at most 1,000 results: https://docs.github.com/en/graphql/reference/search#search
 TOUCH_TOP=10
 
-# shellcheck disable=SC2016  # GraphQL variables bound by -f, which MUST reach the server unexpanded
 TOUCH_QUERY='
     query($search:String!, $since:DateTime!, $endCursor:String) {
       search(query:$search, type:ISSUE, first:50, after:$endCursor) {
@@ -2496,7 +2188,7 @@ gql_stamp() {
 }
 
 fetch_touch_pages() {
-  local out="$1" start="$2" day_start day_end cursor pages args since fields="" query
+  local out="$1" start="$2" day_start day_end since fields="" query
   [[ "${STATUS_MODEL:-null}" == null ]] || fields="fields: timelineItems(itemTypes:$STATUS_EVENT_TYPES, last:100) { $STATUS_FIELD_EVENTS }"
   query="${TOUCH_QUERY/@FIELDS@/$fields}"
   [[ -z "$fields" ]] || query+=$'\n'"$STATUS_FRAGMENT"
@@ -2504,130 +2196,19 @@ fetch_touch_pages() {
   : >"$out"
   for ((day_start = start; day_start <= NOW_EPOCH; day_start += 86400)); do
     day_end=$((day_start + 86399))
-    cursor="" pages=0
-    while :; do
-      args=(api graphql -f query="$query" -f since="$since"
-        -f search="repo:$REPO updated:$(gql_stamp "$day_start" 00)..$(gql_stamp "$day_end" 59)")
-      [[ -n "$cursor" ]] && args+=(-f endCursor="$cursor")
-      gh_read "$WORK/touch.page" "${args[@]}" || return 1
-      cat "$WORK/touch.page" >>"$out"
-      pages=$((pages + 1))
-      cursor="$(jq -r '.data.search.pageInfo | if .hasNextPage != true then "" elif .endCursor == null then "!" else .endCursor end' \
-        "$WORK/touch.page" 2>/dev/null)" || {
-        LAST_ERR="could not parse an owner-touch page"
-        return 1
-      }
-      [[ "$cursor" != "!" ]] || {
-        LAST_ERR="an owner-touch page reported more results but no cursor to them"
-        return 1
-      }
-      [[ -n "$cursor" ]] || break
-      ((pages >= TOUCH_PAGE_LIMIT)) && break
-    done
+    append_gql_pages "$out" "$TOUCH_PAGE_LIMIT" .data.search.pageInfo "an owner-touch" results \
+      api graphql -f query="$query" -f since="$since" \
+      -f search="repo:$REPO updated:$(gql_stamp "$day_start" 00)..$(gql_stamp "$day_end" 59)" || return 1
   done
 }
 
 fetch_lane_identity() {
-  fetch_pipeline || return 1
-  awk '/^[^[:space:]#]/ { top = $0 } top ~ /^merge:/ && /^[[:space:]]+agent-identity:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); gsub(/["'"'"']/, ""); print; exit }' "$WORK/pipeline.yaml"
+  fetch_pipeline || {
+    LAST_ERR="lane identity (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
+    return 1
+  }
+  printf -v "$1" '%s' "$(awk '/^[^[:space:]#]/ { top = $0 } top ~ /^merge:/ && /^[[:space:]]+agent-identity:/ { sub(/^[^:]*:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); gsub(/["'"'"']/, ""); print; exit }' "$WORK/pipeline.yaml")"
 }
-
-# shellcheck disable=SC2016  # jq program, not shell
-TOUCH_JQ='
-  def norm: ascii_downcase | sub("\\[bot\\]$"; "");
-  def ep: fromdateiso8601;
-  def age: if . == null then "unknown" else (. / 86400 | floor) as $d | ((. % 86400) / 3600 | floor) as $h | ((. % 3600) / 60 | floor) as $m
-    | if $d > 0 then "\($d)d \($h)h" elif $h > 0 then "\($h)h \($m)m" else "\($m)m" end end;
-  def pad($w): tostring | (" " * ([$w - length, 0] | max)) + .;
-  def reason($l):
-    first($l[] | capture("^- (?:Lane code|Reason): `(?<r>[^`]+)`").r)
-    // first($l[1:2][] | capture("^<!-- babysit-merge-(?<r>[a-z0-9-]+) -->").r)
-    // first($l[1:2][] | capture("^<!-- work-resolve-issue outcome=(?<r>[a-z]+(-[a-z]+)*)").r)
-    // "unspecified";
-  def bot($a): ($a.__typename // "") == "Bot" or ($a.login // "" | test("\\[bot\\]$"; "i"))
-    or ($a.login // "" | norm) == ($lane | norm);
-  def person($a): ($a.login // "") != "" and (bot($a) | not);
-  def person_commit($g): if ($g.user.login // "") != "" then person($g.user)
-    else ($g.email // "" | test("\\[bot\\]@users\\.noreply\\.github\\.com$"; "i") | not) end;
-  ($op | norm) as $op
-  | ($trusted | map(norm)) as $trusted
-  | [ .. | objects | select(has("data")) | .data.search.nodes[]? | select(type == "object" and .number != null) ]
-  | unique_by(.number) as $items
-  | [ $items[] as $n
-      | (if $n.__typename == "PullRequest" then "PR" else "issue" end) as $kind
-      | ([ $n.labels.nodes[]? | select(.createdAt != null) ]
-         + if $m == null then [] else [ $n.fields.nodes | try synthetic catch error("#\($n.number): \(.)") ] end) as $lab
-      | ( ( $n.acts.nodes[]? | select(.createdAt != null and (.createdAt | ep) >= $start)
-            | .createdAt as $at
-            | (((.actor // .author) // {}).login // "" | norm) as $who
-            | if .__typename == "PullRequestReview" and .state == "APPROVED" and $who == $op then {k: "approve"}
-              elif .__typename == "MergedEvent" and $who == $op then {k: "merge"}
-              elif .__typename == "IssueComment" and ($trusted | index($who)) != null
-                   and ((.body // "") | split("\n")[0] | rtrimstr("\r") | test("^<!-- work-items:escalation lane=[^ ]+ kind=[^ ]+ -->$"))
-                then ((.body | split("\n") | map(rtrimstr("\r"))) as $l
-                  | ($l[0] | capture("lane=(?<lane>[^ ]+) kind=(?<kind>[^ ]+)")) as $m
-                  | {k: "escalate", lane: $m.lane, ekind: $m.kind, reason: reason($l)})
-              else empty end
-            | . + {n: $n.number, kind: $kind, at: $at} ),
-          ( $lab[] | select((.createdAt | ep) >= $start)
-            | . as $e
-            | ((.actor // {}).login // "" | norm) as $who
-            | if .label.name == $hold and .__typename == "LabeledEvent" then {k: "hold-on"}
-              elif .label.name == $hold and .__typename == "UnlabeledEvent" then
-                {k: "hold-off", op: ($who == $op),
-                 wait: ([ $lab[] | select(.__typename == "LabeledEvent" and .label.name == $hold and (.createdAt | ep) <= ($e.createdAt | ep)) | .createdAt | ep ]
-                        | max | if . == null then null else ($e.createdAt | ep) - . end)}
-              elif .label.name == "do-not-merge" and .__typename == "UnlabeledEvent" and $who == $op then {k: "dnm-lift"}
-              else empty end
-            | . + {n: $n.number, kind: $kind, at: $e.createdAt} ) ) ] as $ev
-  | ([ range($start; $now + 1; 86400) | todate[0:10] ]) as $days
-  | ["approve", "merge", "dnm-lift", "hold-on", "hold-off", "escalate"] as $cols
-  | "  operator: \($op); escalations trusted from: \($trusted | unique | join(", "))",
-    "  day         " + ($cols | map(pad(9)) | join("")) + "  hold-off by operator",
-    ( $days[] as $d | [ $ev[] | select(.at[0:10] == $d) ] as $de
-      | "  \($d)  " + ($cols | map(. as $c | [ $de[] | select(.k == $c) ] | length | pad(9)) | join(""))
-        + ([ $de[] | select(.k == "hold-off" and .op) ] | length | pad(22)) ),
-    ( [ $items[] | select(.__typename == "PullRequest" and .mergedAt != null and (.mergedAt | ep) >= $start)
-        | (.mergedAt | ep) as $end | ((.createdAt // .mergedAt) | ep) as $open
-        | ([ .touch.nodes[]? | select(if .__typename == "PullRequestCommit" then person_commit(.commit.author // {})
-               else .createdAt != null and (.createdAt | ep) >= $open and (.createdAt | ep) <= $end and person(.author // {}) end) ]
-           | length > 0) as $touched
-        | {n: .number, touched: $touched, partial: (($touched | not) and .touch.pageInfo.hasNextPage == true)} ] as $mr
-      | if ($mr | length) == 0 then "  merged with no human touch: no pull request merged in the window"
-        else ([ $mr[] | select(.touched | not) ] | length) as $u
-          | "  merged with no human touch: \($u) of \($mr | length) pull requests merged in the window (\($u * 100 / ($mr | length) | floor)%)",
-            ( [ $mr[] | select(.partial) | "#\(.n)" ] as $p
-              | if ($p | length) > 0 then "  PARTIAL: more than 100 commits, reviews and comments on \($p | join(" ")); read as untouched from the first 100" else empty end )
-        end ),
-    "  note: a touch is a commit on the pull request, or a review or comment from its open to its merge, by a person; a Bot account, a login ending in [bot] and the lane identity are not people, the operator login is, and the merge itself is not a touch",
-    ( [ $ev[] | select(.k == "hold-off") ] as $off
-      | if ($off | length) == 0 then "  hold waits: no hold lifted in the window"
-        else ([ $off[] | .wait | select(. != null) ] | sort) as $w
-          | "  hold waits (\($hold) applied to lifted): n=\($w | length)"
-            + (if ($w | length) > 0 then ", median \($w[(($w | length) - 1) / 2 | floor] | age), max \($w[-1] | age)" else "" end)
-            + (if ($off | length) > ($w | length) then ", \(($off | length) - ($w | length)) with no apply event read" else "" end)
-        end ),
-    ( [ $ev[] | select(.k == "escalate") ] as $es
-      | if ($es | length) == 0 then "  escalations: none in the window"
-        else "  escalations by lane, kind and reason:",
-          ( $es | group_by([.lane, .ekind, .reason]) | map({c: length, key: "\(.[0].lane) \(.[0].ekind) \(.[0].reason)"})
-            | sort_by(-.c, .key)[] | "    \(.c | pad(4))  \(.key)" )
-        end ),
-    ( [ $ev[] | select(.k != "hold-on" and (.k != "hold-off" or .op)) ] | group_by(.n)
-      | map({n: .[0].n, kind: .[0].kind, c: length, parts: (group_by(.k) | map("\(.[0].k) \(length)") | join(", "))})
-      | sort_by(-.c, .n) as $top
-      | if ($top | length) == 0 then empty
-        else "  most-touched items (operator actions and escalations):",
-          ( $top[:$cap][] | "    #\(.n) \(.kind)  \(.parts)" ),
-          ( if ($top | length) > $cap then "  PARTIAL: \($top | length) items touched; showing the top \($cap)" else empty end )
-        end ),
-    ( [ $items[] | select(.acts.pageInfo.hasNextPage == true
-          or (.labels.pageInfo.hasPreviousPage == true
-              and ([ .labels.nodes[]? | .createdAt | select(. != null) | ep ] | min // $start) >= $start))
-        | "#\(.number)" ] as $t
-      | if ($t | length) > 0 then "  PARTIAL: more than 100 events in the window on \($t | join(" ")); counts on those may be low" else empty end ),
-    "  note: approve, merge, dnm-lift and hold-off by operator count actions under the operator login, including any agent session that holds it"
-'
 
 TOUCHES_FETCH_START=""
 TOUCHES_OP=""
@@ -2645,10 +2226,7 @@ fetch_touches_live() {
   fi
   TOUCHES_LANE_ID="$LANE_IDENTITY_ARG"
   if [[ -z "$TOUCHES_LANE_ID" ]]; then
-    TOUCHES_LANE_ID="$(fetch_lane_identity)" || {
-      LAST_ERR="lane identity (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
-      return 1
-    }
+    fetch_lane_identity TOUCHES_LANE_ID || return 1
   fi
   fetch_touch_pages "$pages" "$TOUCHES_FETCH_START"
 }
@@ -2681,7 +2259,7 @@ print_touches() {
   }
   trusted="$(jq -cn --arg a "$op" --arg b "$lane_id" '[$a, $b] | map(select(length > 0))')"
   out="$(jq -s -r --arg op "$op" --arg lane "$lane_id" --argjson trusted "$trusted" --arg hold "$HOLD_LABEL" --argjson m "${STATUS_MODEL:-null}" \
-    --argjson start "$start" --argjson now "$NOW_EPOCH" --argjson cap "$TOUCH_TOP" "$STATUS_DEFS$TOUCH_JQ" "$pages" 2>&1)" || {
+    --argjson start "$start" --argjson now "$NOW_EPOCH" --argjson cap "$TOUCH_TOP" "$TOUCH_JQ" "$pages" 2>&1)" || {
     unreadable touches "could not parse the owner-touch pages: ${out%%$'\n'*}"
     return
   }
@@ -2733,7 +2311,6 @@ AZ_LABELS=("budgets" "budget and anomaly alerts" "Defender plans" "Defender char
   "Log Analytics" "activity, last 24h" "secure score" "Advisor security" "Advisor cost")
 LA_PEAK_QUERY='Usage | where TimeGenerated > ago(31d) | where IsBillable == true | summarize GB = sum(Quantity) / 1000.0 by Day = bin(TimeGenerated, 1d) | top 1 by GB desc'
 
-# shellcheck disable=SC2016  # $month, $ops and $label are jq variables bound by cost_jq
 COST_DEFS='
   def money: (. * 100 | round) / 100 | tostring;
   def num: if type == "string" then tonumber elif type == "number" then . else error("not a number") end;
@@ -2752,7 +2329,6 @@ COST_DEFS='
     end;
   def item_qty($summary): if $summary then (.grossQuantity | num) else (.quantity | num) end;
 '
-# shellcheck disable=SC2016  # jq variables, as above
 USAGE_JQ='
   usage_items($month)
   | group_by(.product | str | ascii_downcase)
@@ -2760,7 +2336,6 @@ USAGE_JQ='
     else .[] | (map(.netAmount | num) | add) as $net
       | [(if $net > 0 then "ALERT" else "OK" end), "GitHub", "usage \($month) \(.[0].product | str | ascii_downcase)", "net \($net | money)"]
     end'
-# shellcheck disable=SC2016  # jq variables, as above
 INCLUDED_JQ='
   (.usage | has("timePeriod")) as $summary
   | (if .repos == null then {} else (.repos | list | map({key: (.name | str), value: (.visibility | str)}) | from_entries) end) as $vis
@@ -2782,7 +2357,6 @@ INCLUDED_JQ='
     against($minutes; $inc_minutes; "minutes"; "Actions minutes \($month), private repos"; "--actions-included-minutes"),
     against($gb_hours; (if $inc_gb == null then null else $inc_gb * $hours end); "GB-hours"; "Actions storage \($month), private repos";
       "--actions-included-storage-gb")'
-# shellcheck disable=SC2016  # jq variables, as above
 SCAN_JQ='
   (.admins | list | map(.login? // . | str)) as $admins
   | (.repos | list) as $all_repos
@@ -2821,7 +2395,6 @@ SCAN_JQ='
          else [] end)
       | .[]
     end'
-# shellcheck disable=SC2016  # jq variables, as above
 BUDGETS_JQ='
   .budgets | list
   | if length == 0 then ["INFO", "GitHub", "budgets", "none set"]
@@ -2830,7 +2403,6 @@ BUDGETS_JQ='
          "budget \(.budget_product_sku // .budget_type // .id)",
          "amount \($amount | money), stop at limit \(if $stop then "on" else "off" end)"]
     end'
-# shellcheck disable=SC2016  # jq variables, as above
 AZ_BUDGETS_JQ='
   .value | list
   | if length == 0 then ["INFO", "Azure", "budgets", "none on this subscription"]
@@ -2840,7 +2412,6 @@ AZ_BUDGETS_JQ='
       | [(if $spent >= $cap or $forecast > $limit then "ALERT" else "OK" end), "Azure", "budget \($name)",
          "spent \($spent | money), forecast \($forecast | money) (alert above \($limit | money)), of \($cap | money) \(.currentSpend.unit | str); \($data_date); read \($read_at)"]
     end'
-# shellcheck disable=SC2016  # jq variables, as above
 ALERTS_JQ='
   ((.budgets.value | list | map({key: (.name | str), value: .properties})) | from_entries) as $budgets
   | (.actions.value | list) as $actions
@@ -2862,7 +2433,6 @@ ALERTS_JQ='
            then ["ALERT", "Azure", "budget and anomaly alerts", "anomaly alert \($n) is \(.properties.status)"]
            else ends(.properties.schedule.endDate; "anomaly alert \($n)") end
        end)'
-# shellcheck disable=SC2016  # jq variables, as above
 LA_JQ='
   .ws as $ws | ($ws.workspaceCapping.dailyQuotaGb | num) as $cap
   | (.rows | list | map(.GB | num) | max // 0) as $peak
@@ -2872,14 +2442,12 @@ LA_JQ='
       | [(if $pct >= $log_pct_alert then "ALERT" else "OK" end), "Azure", "Log Analytics \($ws.name | str)",
          "peak \($peak | money) GB on \($day[0:10]) of a \($cap | money) GB daily cap (\($pct | round)%)"]
     end'
-# shellcheck disable=SC2016  # jq variables, as above
 PRICINGS_JQ='
   (if type == "object" then .value else . end) | list
   | map(select((.pricingTier // "") != "Free")) as $paid
   | if ($paid | length) > 0
     then ["INFO", "Azure", "Defender plans", "not Free: " + ($paid | map("\(.name) (\(.pricingTier // "no tier"))") | join(", "))]
     else ["INFO", "Azure", "Defender plans", "\(length) plans, all Free"] end'
-# shellcheck disable=SC2016  # jq variables, as above
 CHARGES_JQ='
   .properties as $p
   | ($p.columns | list | map(.name | ascii_downcase)) as $c
@@ -2894,7 +2462,6 @@ CHARGES_JQ='
   | [(if $cost > 0 then "ALERT" else "OK" end), "Azure", $label,
      (if length == 0 then "no Defender cost rows"
       else ("\($cost | money) \(if $iu != null then .[0][$iu] // "" else "" end)" | rtrimstr(" ")) end)]'
-# shellcheck disable=SC2016  # jq variables, as above
 ACTIVITY_JQ='
   list
   | map(select((.operationName.value | str | if . == "" then error("an event names no operation") else ascii_downcase end) as $op | $ops | index($op)))
@@ -2907,7 +2474,6 @@ SCORES_JQ='
   list
   | if length == 0 then ["INFO", "Azure", "secure score", "none reported"]
     else .[] | ["INFO", "Azure", "secure score", "\(.displayName // .name) \(.current | num | money)/\(.max | num | money)"] end'
-# shellcheck disable=SC2016  # jq variables, as above
 ADVISOR_JQ='list | ["INFO", "Azure", $label, "\(length) recommendation(s)"]'
 
 cost_row() {
@@ -2933,7 +2499,7 @@ cost_jq() {
 }
 
 billing_read() {
-  local out="$1" fixture="$2" path="$3" scope="${4:-${BILLING_SCOPE:-org}}" status=""
+  local out="$1" fixture="$2" path="$3" scope="${BILLING_SCOPE:-org}" status=""
   LAST_ERR=""
   if [[ -n "$fixture" ]]; then
     cp "$fixture" "$out"
@@ -2954,7 +2520,7 @@ billing_read() {
 }
 
 fetch_org_scan() {
-  local out="$1" repo branch archived name files=0 skipped=0
+  local out="$1" repo branch branch_ref archived name files=0 skipped=0
   rest_paginate_array "$WORK/org-repos" "orgs/$COST_ORG/repos?per_page=100&type=all" || return 1
   rest_paginate_array "$WORK/org-admins" "orgs/$COST_ORG/members?role=admin&per_page=100" || return 1
   : >"$WORK/scan-repos"
@@ -2968,21 +2534,24 @@ fetch_org_scan() {
       }
       jq --slurpfile c "$WORK/collab" '.collaborators = [$c[0][].login]' "$WORK/scan-repo" >"$WORK/scan-repo.next" &&
         mv "$WORK/scan-repo.next" "$WORK/scan-repo"
-      if gh_read "$WORK/wf-list" api "repos/$COST_ORG/$repo/contents/.github/workflows?ref=$(urlencode "$branch")"; then
+      branch_ref="$(urlencode "$branch")"
+      if gh_read "$WORK/wf-list" api "repos/$COST_ORG/$repo/contents/.github/workflows?ref=$branch_ref"; then
+        : >"$WORK/wf-texts"
         while IFS= read -r name; do
           if ((files >= WORKFLOW_READ_LIMIT)); then
             skipped=$((skipped + 1))
             continue
           fi
           gh_read "$WORK/wf" api -H "Accept: application/vnd.github.raw" \
-            "repos/$COST_ORG/$repo/contents/.github/workflows/$(urlencode "$name")?ref=$(urlencode "$branch")" || {
+            "repos/$COST_ORG/$repo/contents/.github/workflows/$(urlencode "$name")?ref=$branch_ref" || {
             LAST_ERR="$repo $name: $LAST_ERR"
             return 1
           }
           files=$((files + 1))
-          jq --arg p ".github/workflows/$name" --rawfile t "$WORK/wf" '.workflows += [{path: $p, text: $t}]' "$WORK/scan-repo" \
-            >"$WORK/scan-repo.next" && mv "$WORK/scan-repo.next" "$WORK/scan-repo"
+          jq -n --arg p ".github/workflows/$name" --rawfile t "$WORK/wf" '{path: $p, text: $t}' >>"$WORK/wf-texts"
         done < <(jq -r '.[]? | select(.type == "file" and (.name | test("\\.ya?ml$"))) | .name' "$WORK/wf-list")
+        jq --slurpfile w "$WORK/wf-texts" '.workflows = $w' "$WORK/scan-repo" >"$WORK/scan-repo.next" &&
+          mv "$WORK/scan-repo.next" "$WORK/scan-repo"
       elif [[ "$LAST_ERR" != *"HTTP 404"* ]]; then
         LAST_ERR="$repo workflows: $LAST_ERR"
         return 1
@@ -3014,9 +2583,17 @@ cost_gh_unread_reason() {
   fi
 }
 
+billing_unread_reason() {
+  if (($1 == 3)); then
+    cost_gh_unread_reason
+  else
+    billing_error_message "$1" "${BILLING_SCOPE:-org}" "$LAST_ERR"
+  fi
+}
+
 cost_github() {
   local usage="$WORK/billing-usage.json" budgets="$WORK/billing-budgets.json" scan="$WORK/org-scan.json" rc scanned=0
-  local billing_scope="${BILLING_SCOPE:-org}" usage_path="" budgets_path=""
+  local usage_path="" budgets_path=""
   if [[ -z "$BILLING_USAGE_JSON$BILLING_BUDGETS_JSON$ORG_SCAN_JSON" ]] && ((! GH_COST_LIVE && ! GH_BILLING_LIVE)); then
     cost_unreadable GitHub "$(cost_gh_unread_reason)" "${USAGE_LABELS[@]}" budgets "${SCAN_LABELS[@]}"
     return
@@ -3031,35 +2608,31 @@ cost_github() {
     LAST_ERR="$(cost_gh_unread_reason)"
   fi
   local scan_err="$LAST_ERR"
-  usage_path="$(billing_api_path usage "year=${COST_MONTH:0:4}&month=$((10#${COST_MONTH:5:2}))" 2>/dev/null || true)"
-  billing_read "$usage" "$BILLING_USAGE_JSON" "$usage_path" "$billing_scope"
+  usage_path="$(billing_api_path usage "year=$COST_YEAR&month=$COST_MON" 2>/dev/null || true)"
+  billing_read "$usage" "$BILLING_USAGE_JSON" "$usage_path"
   rc=$?
-  case $rc in
-    0)
-      cost_jq "$usage" "$USAGE_JQ" "" || cost_row UNREADABLE GitHub "usage $COST_MONTH" "could not parse the billing usage"
-      if ((scanned)); then
-        jq -n --slurpfile u "$usage" --slurpfile s "$scan" '{usage: $u[0], repos: $s[0].repos}' >"$WORK/included.json"
-      else
-        jq -n --slurpfile u "$usage" '{usage: $u[0], repos: null}' >"$WORK/included.json"
-      fi
-      cost_jq "$WORK/included.json" "$INCLUDED_JQ" "" ||
-        cost_unreadable GitHub "could not parse the billing usage" "${USAGE_LABELS[@]:1}"
-      ;;
-    1 | 2 | 4 | 5) cost_unreadable GitHub "$(billing_error_message "$rc" "$billing_scope" "$LAST_ERR")" "${USAGE_LABELS[@]}" ;;
-    *) cost_unreadable GitHub "$(cost_gh_unread_reason)" "${USAGE_LABELS[@]}" ;;
-  esac
+  if ((rc == 0)); then
+    cost_jq "$usage" "$USAGE_JQ" "" || cost_row UNREADABLE GitHub "usage $COST_MONTH" "could not parse the billing usage"
+    if ((scanned)); then
+      jq -n --slurpfile u "$usage" --slurpfile s "$scan" '{usage: $u[0], repos: $s[0].repos}' >"$WORK/included.json"
+    else
+      jq -n --slurpfile u "$usage" '{usage: $u[0], repos: null}' >"$WORK/included.json"
+    fi
+    cost_jq "$WORK/included.json" "$INCLUDED_JQ" "" ||
+      cost_unreadable GitHub "could not parse the billing usage" "${USAGE_LABELS[@]:1}"
+  else
+    cost_unreadable GitHub "$(billing_unread_reason "$rc")" "${USAGE_LABELS[@]}"
+  fi
   budgets_path="$(billing_api_path budgets "per_page=100" 2>/dev/null || true)"
-  billing_read "$budgets" "$BILLING_BUDGETS_JSON" "$budgets_path" "$billing_scope"
+  billing_read "$budgets" "$BILLING_BUDGETS_JSON" "$budgets_path"
   rc=$?
-  case $rc in
-    0)
-      cost_jq "$budgets" "$BUDGETS_JQ" "" || cost_row UNREADABLE GitHub "budgets" "could not parse the billing budgets"
-      jq -e '.has_next_page == true' "$budgets" >/dev/null 2>&1 &&
-        COST_PARTIAL+=("GitHub budgets: more than one page; the rest were not read")
-      ;;
-    1 | 2 | 4 | 5) cost_row UNREADABLE GitHub "budgets" "$(billing_error_message "$rc" "$billing_scope" "$LAST_ERR")" ;;
-    *) cost_row UNREADABLE GitHub "budgets" "$(cost_gh_unread_reason)" ;;
-  esac
+  if ((rc == 0)); then
+    cost_jq "$budgets" "$BUDGETS_JQ" "" || cost_row UNREADABLE GitHub "budgets" "could not parse the billing budgets"
+    jq -e '.has_next_page == true' "$budgets" >/dev/null 2>&1 &&
+      COST_PARTIAL+=("GitHub budgets: more than one page; the rest were not read")
+  else
+    cost_row UNREADABLE GitHub "budgets" "$(billing_unread_reason "$rc")"
+  fi
   if ! { ((scanned)) && cost_jq "$scan" "$SCAN_JQ" ""; }; then
     ((scanned)) && scan_err="could not parse the org scan"
     cost_unreadable GitHub "$scan_err" "${SCAN_LABELS[@]}"
@@ -3240,24 +2813,26 @@ print_cost() {
     echo "  PARTIAL: $line"
   done
   if ((unread > 0)); then
-    UNREADABLE=$((UNREADABLE + 1))
     UNREADABLE_NAMES+=("cost")
     COST_LOST=1
   fi
   echo
 }
 
-print_queues >"$WORK/s1"
-print_stuck >"$WORK/s1b"
-print_merge_ready >"$WORK/s2"
-print_decisions >"$WORK/s3"
-print_telemetry >"$WORK/s4"
-print_stranded >"$WORK/s5"
-print_landed >"$WORK/s5b"
-print_agent_decided >"$WORK/s5c"
-print_lanes >"$WORK/s6"
-print_touches >"$WORK/s6b"
-print_cost >"$WORK/s7"
+{
+  print_queues
+  print_stuck
+  print_merge_ready
+  print_decisions
+  print_telemetry
+  print_stranded
+  print_landed
+  print_agent_decided
+  print_lanes
+  print_touches
+  print_cost
+} >"$WORK/sections"
+UNREADABLE=${#UNREADABLE_NAMES[@]}
 
 printf 'Morning brief — %s — %s\n' "${REPO:-<fixtures>}" "$(utc_stamp "$NOW_EPOCH")"
 [[ "$REPO_SOURCE" == "git remote" ]] && echo "  repo resolved from the git origin remote (gh repo view unavailable)"
@@ -3266,7 +2841,7 @@ if ((UNREADABLE > 0)); then
   echo "  $UNREADABLE of $SECTIONS_TOTAL sections unreadable: ${UNREADABLE_NAMES[*]}"
 fi
 echo
-cat "$WORK/s1" "$WORK/s1b" "$WORK/s2" "$WORK/s3" "$WORK/s4" "$WORK/s5" "$WORK/s5b" "$WORK/s5c" "$WORK/s6" "$WORK/s6b" "$WORK/s7"
+cat "$WORK/sections"
 
 if ((UNREADABLE - COST_LOST >= SECTIONS_TOTAL - 1 && ! COST_HAS_DATA)); then
   exit 5

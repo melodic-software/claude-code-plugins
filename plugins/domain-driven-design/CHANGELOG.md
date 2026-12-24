@@ -3,6 +3,37 @@
 All notable changes to the `domain-driven-design` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.12.2] - 2026-12-24
+
+### Changed
+
+- The glossary settings script reads the team and personal files once each and writes no temporary files; its output is unchanged.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.12.1] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.12.0] - 2026-12-23
+
+### Added
+
+- The glossary skill proposes a clearer name before it defines a word, keeps no entry for a word that a schema, contract or shipped skill already defines for its users, writes other glossary terms in bold inside a definition, and sends a change to the repository that owns the word.
+- `lookup` follows an entry that links to another repository's glossary and returns the owning definition and rejected words, or reports the owner as unresolved when the link cannot be read.
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
 ## [0.11.21] - 2026-12-21
 
 ### Changed

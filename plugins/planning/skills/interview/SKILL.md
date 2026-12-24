@@ -15,10 +15,10 @@ metadata:
 
 ## Repository context. Gather first
 
-<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->
 Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
 Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
-Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation)).
 <!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
@@ -61,7 +61,7 @@ A non-zero exit: [`context/loop.md`](context/loop.md) "Ledger claim". Ledger sec
 Five gates halt this skill.
 
 - **The user's decisions are never synthesized.** A decision that is genuinely the user's is asked, never folded into the Brief or captured as an assumption. Under `ask_when: stop-list`, read [`context/stop-list.md`](context/stop-list.md) now, before any round or synthesis. Unattended (declared by the caller), record `blocked` with arbiter `USER-RESERVED`.
-- **A gap during `lock` synthesis halts the run.** Stop and surface the gap; never guess. `lock` confirms the problem with one question and takes its invocation as confirmation of the rest; neither exempts it from this halt. Unattended, an Intent or Vision conflict or critical security issue writes this topic's Brief and ends `Stopped: needs a human: <reason>` ([`context/loop.md`](context/loop.md) "Unattended path").
+- **A gap during `lock` synthesis halts the run.** Stop and surface the gap; never guess. `lock` confirms the problem with one question and takes its invocation as confirmation of the rest; neither exempts it from this halt. Unattended, an Intent or Vision conflict or critical security issue writes this topic's Brief and ends `Stopped: needs a human: <reason>` ([`context/loop-closeout.md`](context/loop-closeout.md) "Unattended path").
 - **The register gate runs before the contract locks.** Before persisting or handing off, run `check-open-questions.sh --ledger <ledger>`; exit 1 and exit 2 both halt. Only a run that asked no question skips it ([`context/coverage-prompt.md`](context/coverage-prompt.md)). Full rule: [`context/confirm.md`](context/confirm.md) "Register gate".
 - **The confirmation gate holds the contract until the user confirms.** In `auto`, the interview ends only on the user's explicit confirmation: before persisting the contract or handing off, restate the shared understanding, opening with the one-line problem, and wait for that confirmation. Read [`context/confirm.md`](context/confirm.md) "Confirmation gate" now, before any restatement.
 - **The Brief is cross-checked once it exists.** Immediately after writing the Brief, run `check-open-questions.sh --ledger <ledger> --procedure --brief <PLAN.md>`, plus any flag the resolved lane's spoke adds; a non-zero exit halts. Runs writing no Brief skip it. Full command and rule: [`context/confirm.md`](context/confirm.md) "Cross-check the Brief once it exists".
@@ -120,7 +120,7 @@ Before the first question, resolve the lane ("Question lanes") once, then read i
 
 1. Read [`context/domain.md`](context/domain.md) now, before the first question that relies on a domain term.
 2. Read [`context/lookups.md`](context/lookups.md) now, when the first lookup starts.
-3. Read [`context/replies.md`](context/replies.md) now, before handling the first reply, a correction included, or resuming a ledger. A reply resolving a weighed system decision runs [`context/loop.md`](context/loop.md) "Rounds" item 8 first, even when it asks for the Brief.
+3. Read [`context/replies.md`](context/replies.md) now, before handling the first reply, a correction included, or resuming a ledger. A reply resolving a weighed system decision runs [`context/loop-decision-tree.md`](context/loop-decision-tree.md) "Rounds" item 8 first, even when it asks for the Brief.
 4. **Acceptance-criteria capture.** Read [`context/coverage-prompt.md`](context/coverage-prompt.md) and [`context/ears.md`](context/ears.md) now, once the first acceptance criterion is known; `<project-root>` there is `${CLAUDE_PROJECT_DIR}` (unexpanded or empty: unset).
 5. Read [`context/prototype-questions.md`](context/prototype-questions.md) once the bar is a throwaway prototype or the next step builds one, and [`context/term-clash.md`](context/term-clash.md) when a term clashes with one the code or glossary names.
 

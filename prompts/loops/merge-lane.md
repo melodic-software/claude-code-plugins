@@ -1,7 +1,5 @@
 # 2. Merge lane prompt
 
-## 2. Merge lane
-
 Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-injection.md) before pasting.
 
 `{{STOP}}` matters more than it looks. The drain-terminal state, stopping
@@ -45,10 +43,9 @@ until one of those exits rather than finishing.
 > **Dispatch model overrides.** Your root runs on the strong tier and
 > subagents inherit it by default. Pass an explicit per-invocation `model`
 > where an agent's frontmatter does not already bind the tier: `opus` for
-> conflict resolution and all security-surface work, unconditionally
-> (aligned with `automation.json` `execution.stages` frontier capability-tier routing);
+> conflict resolution and all security-surface work, unconditionally (the frontier tier);
 > the strong tier (`opus`) for CI fixes, review-comment work, and any judgment call; the
-> fast tier (`sonnet`) for mechanical log pulls. Those aliases follow the
+> balanced tier (`sonnet`) for mechanical log pulls. Those aliases follow the
 > loop-lane convention ("Capability tiers" and "Alias binding", whose note on
 > Agent dispatches is why the frontier work above names `opus`), and the
 > `model` values an Agent call takes are listed at

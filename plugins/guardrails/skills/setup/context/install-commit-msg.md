@@ -16,7 +16,7 @@ git release that changes the `hook.<name>.*` keys.
 
 - **Stable copy:** `$XDG_CONFIG_HOME/git/checks/guardrails/`, which is
   `~/.config/git/checks/guardrails/` when `XDG_CONFIG_HOME` is unset. It holds
-  `commit-msg-convention.sh`, `check-lib.sh`, the resolver assets and `hooks.gitconfig`, the
+  `commit-msg-convention.sh`, `check-lib.sh` and its two parts, the resolver assets and `hooks.gitconfig`, the
   include file with the hook block. It sits outside every repository, so removing a clone or a
   worktree leaves it in place. A plugin update reaches it only when the install reruns;
   `verify` reports the entry `stale` until then.

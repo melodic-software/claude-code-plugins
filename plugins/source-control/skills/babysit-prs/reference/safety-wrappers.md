@@ -188,7 +188,7 @@ auto-mode safety classifier and blocks the call before the wrapper runs.
   same command, the required-checks-first form of the
   [merge command](../../../reference/providers/github/pull-request/merge.md#merge-command), which
   also says what to do when that prefix stops the merge. A run that arms (`--auto`) or enqueues
-  (`--unattended`, or any run on a base that requires a merge queue, per **Merge queue** below)
+  (`--unattended`, or any run on a base that requires a merge queue, per **Merge queue** in [Async Merge Path](safety-merge-lanes.md#async-merge-path))
   is not immediate and takes no prefix.
 - The merge wrapper never uses `--admin`, and it cannot resolve threads, post replies, or
   force-push. It merges or it refuses.

@@ -14,7 +14,7 @@ source "$SCRIPT_DIR/lib/test-helpers.sh"
 # shellcheck source=lib/run-marker.sh
 source "$SCRIPT_DIR/lib/run-marker.sh"
 
-TEST_ROOT="$(mktemp -d)"
+TEST_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_ROOT"' EXIT
 export CLAUDE_PLUGIN_DATA="$TEST_ROOT/repo-hygiene"
 SESSION_ID="sess-live"
@@ -22,14 +22,20 @@ LIVE_MARKER=""
 run_marker_path_to LIVE_MARKER "$CLAUDE_PLUGIN_DATA" "$SESSION_ID"
 run_marker_write "$LIVE_MARKER"
 
-guard_exit() {
-  jq -n --arg c "$1" --arg t "${2-Bash}" --arg s "$SESSION_ID" '{tool_name:$t, session_id:$s, tool_input:{command:$c}}' | bash "$SCRIPT" >/dev/null 2>&1
+payload() {
+  jq -n --arg c "$1" --arg t "${2-Bash}" --arg s "${3-$SESSION_ID}" '{tool_name:$t, session_id:$s, tool_input:{command:$c}}'
+}
+
+guard_rc() {
+  bash "${1:-$SCRIPT}" >/dev/null 2>&1
   echo $?
 }
 
+guard_exit() { payload "$@" | guard_rc; }
+
 guard_decision() {
   local out rc
-  out="$(jq -n --arg c "$1" --arg t "${2-Bash}" --arg s "$SESSION_ID" '{tool_name:$t, session_id:$s, tool_input:{command:$c}}' | bash "$SCRIPT" 2>/dev/null)"
+  out="$(payload "$@" | bash "$SCRIPT" 2>/dev/null)"
   rc=$?
   if ((rc == 2)); then
     echo deny
@@ -43,18 +49,27 @@ guard_decision() {
 }
 
 guard_exit_rawtool() {
-  jq -n --argjson t "$1" --arg c "$2" --arg s "$SESSION_ID" '{tool_name:$t, session_id:$s, tool_input:{command:$c}}' | bash "$SCRIPT" >/dev/null 2>&1
-  echo $?
+  jq -n --argjson t "$1" --arg c "$2" --arg s "$SESSION_ID" '{tool_name:$t, session_id:$s, tool_input:{command:$c}}' | guard_rc
 }
 
 guard_exit_notool() {
-  jq -n --arg c "$1" --arg s "$SESSION_ID" '{session_id:$s, tool_input:{command:$c}}' | bash "$SCRIPT" >/dev/null 2>&1
-  echo $?
+  jq -n --arg c "$1" --arg s "$SESSION_ID" '{session_id:$s, tool_input:{command:$c}}' | guard_rc
 }
 
-guard_exit_session() {
-  jq -n --arg c "$2" --arg s "$1" '{tool_name:"Bash", session_id:$s, tool_input:{command:$c}}' | bash "$SCRIPT" >/dev/null 2>&1
-  echo $?
+guard_exit_session() { payload "$2" Bash "$1" | guard_rc; }
+
+arm_nearly_idle() { printf '%s\n' "$nearly_idle" >"$LIVE_MARKER"; }
+
+assert_marker_refreshed() {
+  local refreshed
+  read -r refreshed <"$LIVE_MARKER"
+  if ((refreshed >= $(printf '%(%s)T' -1) - 5)); then pass "$1"; else fail "$1" "within 5s of now" "$refreshed"; fi
+}
+
+assert_marker_untouched() {
+  local refreshed
+  read -r refreshed <"$LIVE_MARKER"
+  if [[ "$refreshed" == "$nearly_idle" ]]; then pass "$1"; else fail "$1" "$nearly_idle" "$refreshed"; fi
 }
 
 SKILL_MD="$(cd "$SCRIPT_DIR/.." && pwd)/SKILL.md"
@@ -63,6 +78,26 @@ MARKER_SCRIPT="$SCRIPT_DIR/clean-run-marker.sh"
 help_out=$(bash "$SCRIPT" --help 2>&1)
 assert_exit "--help exits 0" 0 $?
 assert_not_contains "--help offers no ack prefix" "$help_out" "CLEAN_GUARD_ACK"
+
+for cmd in 'for d in *(/); do git -C $d status; done' 'echo ${(f)"$(git branch)"}' 'x=a; ls ${=x}' \
+  'echo "$(ls *(N))"' 'echo "a $(echo "$(ls *(N))") b"'; do
+  assert_exit "allows a harmless zsh command: $cmd" 0 "$(guard_exit "$cmd")"
+done
+for cmd in \
+  'for d in *(/); do rm -rf build; done' \
+  'echo ${(f)"$(git stash drop)"}' \
+  'ls *(N); git clean -fdx' \
+  "ls *(e:'rm -rf build':)" \
+  'cat =(rm -rf build)' \
+  'echo "$(ls *(N); git clean -fdx)"' \
+  'echo "$(echo "$(ls *(N); git clean -fdx)")"' \
+  'bash -c "ls *(N)"' \
+  'zsh -c "ls *(N)"' \
+  'ls *(N); zsh -c "ls *(N)"' \
+  'rm -rf *(N)' \
+  'print "rm -rf build" | sh; ls *(N)'; do
+  assert_exit "blocks a destructive or unread zsh command: $cmd" 2 "$(guard_exit "$cmd")"
+done
 
 for cmd in \
   "gh issue comment 7333 --body 'cleanup ran git branch -D feature/x'" \
@@ -88,7 +123,6 @@ assert_exit "allows a shell -c operand that is benign" 0 "$(guard_exit "bash -c 
 assert_exit "still blocks a real branch delete after a quiet comment" 2 \
   "$(guard_exit "gh issue comment 1 --body 'x'; git branch -D feature/x")"
 
-# shellcheck disable=SC2016  # the substitutions are guard input, never expanded here
 nested_cmds=(
   'x="$(git stash drop)"'
   '"$(rm -rf x)"'
@@ -128,7 +162,6 @@ for cmd in "${nested_cmds[@]}"; do
   assert_exit "blocks a nested or wrapped command: $cmd" 2 "$(guard_exit "$cmd")"
 done
 
-# shellcheck disable=SC2016  # the substitutions are guard input, never expanded here
 literal_cmds=(
   "echo '\$(git stash drop)'"
   'echo "\$(git stash drop)"'
@@ -158,7 +191,7 @@ assert_exit "PowerShell tool blocks a git global option with a separate value" 2
 parsed_words="$(
   # shellcheck source=hook-bash-parse.sh
   source "$SCRIPT_DIR/hook-bash-parse.sh"
-  # shellcheck disable=SC2329  # invoked indirectly as the parser callback
+  # shellcheck disable=SC2329 # false-positive: the parser calls it back by name
   report() { printf '%s|' "$#" "$5"; }
   hook::bash_parse_segments "gh issue comment --body 'git branch -D x'" report
 )"
@@ -183,33 +216,18 @@ else
 fi
 
 nearly_idle=$(($(printf '%(%s)T' -1) - RUN_MARKER_IDLE_SECONDS + 60))
-printf '%s\n' "$nearly_idle" >"$LIVE_MARKER"
+arm_nearly_idle
 assert_exit "nearly idle marker: still blocks" 2 "$(guard_exit "git branch -D x")"
-read -r refreshed <"$LIVE_MARKER"
-if ((refreshed >= $(printf '%(%s)T' -1) - 5)); then
-  pass "a blocked destructive call refreshes the marker"
-else
-  fail "a blocked destructive call refreshes the marker" "within 5s of now" "$refreshed"
-fi
+assert_marker_refreshed "a blocked destructive call refreshes the marker"
 
-printf '%s\n' "$nearly_idle" >"$LIVE_MARKER"
+arm_nearly_idle
 assert_exit "nearly idle marker: ordinary call is allowed" 0 "$(guard_exit "git status")"
-read -r refreshed <"$LIVE_MARKER"
-if [[ "$refreshed" == "$nearly_idle" ]]; then
-  pass "an ordinary call does not refresh the marker"
-else
-  fail "an ordinary call does not refresh the marker" "$nearly_idle" "$refreshed"
-fi
+assert_marker_untouched "an ordinary call does not refresh the marker"
 
-printf '%s\n' "$nearly_idle" >"$LIVE_MARKER"
+arm_nearly_idle
 assert_exit "nearly idle marker: skill-script dry-run is allowed" 0 \
   "$(guard_exit "bash /p/skills/clean/scripts/clean-caches.sh --dry-run --repo /r")"
-read -r refreshed <"$LIVE_MARKER"
-if ((refreshed >= $(printf '%(%s)T' -1) - 5)); then
-  pass "a skill-script dry-run refreshes the marker"
-else
-  fail "a skill-script dry-run refreshes the marker" "within 5s of now" "$refreshed"
-fi
+assert_marker_refreshed "a skill-script dry-run refreshes the marker"
 
 printf '1\n' >"$LIVE_MARKER"
 assert_exit "stale marker: a skill-script call means the run is still going (an hour-long confirmation gate), so its apply stays blocked" 2 \
@@ -218,28 +236,18 @@ assert_file_exists "stale marker: a skill-script call keeps the marker" "$LIVE_M
 
 mention_cmds=(
   "git add plugins/repo-hygiene/skills/clean/scripts/clean-batch.sh"
-  "grep -n apply clean-batch.sh" # portability-ok: a test command string, never executed
+  "grep -n apply clean-batch.sh"
   "sudo bash scripts/clean-caches.sh --dry-run"
 )
 for cmd in "${mention_cmds[@]}"; do
-  printf '%s\n' "$nearly_idle" >"$LIVE_MARKER"
+  arm_nearly_idle
   guard_exit "$cmd" >/dev/null
-  read -r refreshed <"$LIVE_MARKER"
-  if [[ "$refreshed" == "$nearly_idle" ]]; then
-    pass "a script mention does not refresh the marker: $cmd"
-  else
-    fail "a script mention does not refresh the marker: $cmd" "$nearly_idle" "$refreshed"
-  fi
+  assert_marker_untouched "a script mention does not refresh the marker: $cmd"
 done
 
-printf '%s\n' "$nearly_idle" >"$LIVE_MARKER"
+arm_nearly_idle
 guard_exit "bash -c 'bash scripts/clean-caches.sh --dry-run'" >/dev/null
-read -r refreshed <"$LIVE_MARKER"
-if ((refreshed >= $(printf '%(%s)T' -1) - 5)); then
-  pass "a skill-script dry-run inside bash -c refreshes the marker"
-else
-  fail "a skill-script dry-run inside bash -c refreshes the marker" "within 5s of now" "$refreshed"
-fi
+assert_marker_refreshed "a skill-script dry-run inside bash -c refreshes the marker"
 
 printf '1\n' >"$LIVE_MARKER"
 assert_exit "stale marker: a comment naming a script is allowed" 0 \
@@ -249,18 +257,8 @@ assert_file_absent "stale marker: a comment naming a script removes it" "$LIVE_M
 printf 'garbage\n' >"$LIVE_MARKER"
 assert_exit "unreadable marker: still blocks" 2 "$(guard_exit "git branch -D x")"
 
-unresolved=$(
-  jq -n --arg s "$SESSION_ID" '{tool_name:"Bash", session_id:$s, tool_input:{command:"git branch -D x"}}' |
-    CLAUDE_PLUGIN_DATA="" bash "$SCRIPT" >/dev/null 2>&1
-  echo $?
-)
-assert_exit "unset CLAUDE_PLUGIN_DATA keeps the guard armed" 2 "$unresolved"
-
-data_dir_exit() {
-  jq -n --arg s "$SESSION_ID" '{tool_name:"Bash", session_id:$s, tool_input:{command:"git branch -D x"}}' |
-    CLAUDE_PLUGIN_DATA="$1" bash "$SCRIPT" >/dev/null 2>&1
-  echo $?
-}
+data_dir_exit() { payload "git branch -D x" | CLAUDE_PLUGIN_DATA="$1" guard_rc; }
+assert_exit "unset CLAUDE_PLUGIN_DATA keeps the guard armed" 2 "$(data_dir_exit "")"
 assert_exit "another plugin's CLAUDE_PLUGIN_DATA keeps the guard armed" 2 "$(data_dir_exit "$TEST_ROOT/other-plugin")"
 assert_exit "a CLAUDE_PLUGIN_DATA under a repo-hygiene-x dir keeps the guard armed" 2 \
   "$(data_dir_exit "$TEST_ROOT/repo-hygiene-x/other-plugin")"
@@ -270,36 +268,19 @@ assert_exit "repo-hygiene-<marketplace> data dir with a trailing slash and no ma
   "$(data_dir_exit "$TEST_ROOT/repo-hygiene-market/")"
 
 NO_MODULES_DIR="$TEST_ROOT/no-hook-modules"
+no_modules_exit() { payload "git stash drop" | guard_rc "$NO_MODULES_DIR/destructive-guard.sh"; }
 mkdir -p "$NO_MODULES_DIR/lib"
 cp "$SCRIPT" "$NO_MODULES_DIR/destructive-guard.sh"
 cp "$SCRIPT_DIR/lib/run-marker.sh" "$NO_MODULES_DIR/lib/run-marker.sh"
-no_hook_modules=$(
-  jq -n --arg s "$SESSION_ID" '{tool_name:"Bash", session_id:$s, tool_input:{command:"git stash drop"}}' |
-    bash "$NO_MODULES_DIR/destructive-guard.sh" >/dev/null 2>&1
-  echo $?
-)
-assert_exit "missing hook-shell-words.sh exits 2" 2 "$no_hook_modules"
+assert_exit "missing hook-shell-words.sh exits 2" 2 "$(no_modules_exit)"
 
 cp "$SCRIPT_DIR/hook-shell-words.sh" "$NO_MODULES_DIR/hook-shell-words.sh"
-no_bash_parse=$(
-  jq -n --arg s "$SESSION_ID" '{tool_name:"Bash", session_id:$s, tool_input:{command:"git stash drop"}}' |
-    bash "$NO_MODULES_DIR/destructive-guard.sh" >/dev/null 2>&1
-  echo $?
-)
-assert_exit "missing hook-bash-parse.sh exits 2" 2 "$no_bash_parse"
+assert_exit "missing hook-bash-parse.sh exits 2" 2 "$(no_modules_exit)"
 
 cp "$SCRIPT_DIR/hook-bash-parse.sh" "$NO_MODULES_DIR/hook-bash-parse.sh"
-no_git_parse=$(
-  jq -n --arg s "$SESSION_ID" '{tool_name:"Bash", session_id:$s, tool_input:{command:"git stash drop"}}' |
-    bash "$NO_MODULES_DIR/destructive-guard.sh" >/dev/null 2>&1
-  echo $?
-)
-assert_exit "missing hook-git-parse.sh exits 2" 2 "$no_git_parse"
-no_session=$(
-  jq -n '{tool_name:"Bash", tool_input:{command:"git branch -D x"}}' | bash "$SCRIPT" >/dev/null 2>&1
-  echo $?
-)
-assert_exit "missing session_id keeps the guard armed" 2 "$no_session"
+assert_exit "missing hook-git-parse.sh exits 2" 2 "$(no_modules_exit)"
+assert_exit "missing session_id keeps the guard armed" 2 \
+  "$(jq -n '{tool_name:"Bash", tool_input:{command:"git branch -D x"}}' | guard_rc)"
 run_marker_write "$LIVE_MARKER"
 
 for tier in scan scan-batch; do
@@ -373,7 +354,6 @@ done
 
 assert_exit "allows benign PowerShell tool call" 0 "$(guard_exit "Get-ChildItem -Recurse" PowerShell)"
 
-# shellcheck disable=SC2016  # literal `$env:` is the PowerShell spelling
 ps_ack='$env:CLEAN_GUARD_ACK=1;'
 for cmd in \
   "$ps_ack Remove-Item -Recurse -Force obj" \
@@ -385,7 +365,7 @@ for cmd in \
 done
 
 if command -v pwsh >/dev/null 2>&1; then
-  PS_FIX="$(mktemp -d)"
+  PS_FIX="$(mktemp -d)" || exit 2
   ps_git=(git -C "$PS_FIX" -c user.email=t@example.invalid -c user.name=t)
   if git init -q "$PS_FIX" 2>/dev/null &&
     "${ps_git[@]}" commit -q --allow-empty -m base 2>/dev/null; then
@@ -623,7 +603,7 @@ empty=$(
 )
 assert_exit "empty tool_input exits 0" 0 "$empty"
 
-NOJQ_DIR="$(mktemp -d)"
+NOJQ_DIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_ROOT" "$NOJQ_DIR"' EXIT
 for bin in bash cat grep sed; do
   ln -s "$(command -v "$bin")" "$NOJQ_DIR/$bin" 2>/dev/null || true

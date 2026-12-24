@@ -1,6 +1,6 @@
-"""Locking, unlocking, suggestions, decision log trimming, and review flags."""
-
 from __future__ import annotations
+
+from typing import Any
 
 from session_lib.constants import HOST, MAX_NOTE, DomainError
 from session_lib.runtime import facade
@@ -8,15 +8,11 @@ from session_lib.text import _body, _choice, _files, _ident, _text
 
 
 class DecisionsMixin:
-    """Lock/unlock lifecycle, suggestions, decision log retention, and review flag clearing."""
-
     @staticmethod
     def _next_seq(log):
-        """Return one past the highest decision log seq so far."""
         return 1 + max((e.get("seq", i) for i, e in enumerate(log)), default=-1)
 
     def _undo_take_back(self, qid, pid, reason):
-        """Fold a rapid re-disagree back into the prior late-disagree within churn window."""
         log = self.state.get("decisions", [])
         last = next(
             (i for i in range(len(log) - 1, -1, -1) if log[i]["qid"] == qid), None
@@ -37,33 +33,33 @@ class DecisionsMixin:
         return True
 
     def _trim_decisions(self):
-        """Cap the decision log at MAX_DECISIONS while preserving active lock/reopen records."""
-        log = self.state["decisions"]
+        log: list[dict[str, Any]] = self.state["decisions"]
         over = len(log) - facade.MAX_DECISIONS
         if over <= 0:
             return
+        reopened = self._reopened_by_question()
+        last_change = {
+            e["qid"]: i for i, e in enumerate(log) if e["kind"] == "lock-change"
+        }
         keep = set()
         for qid in self.state["locks"]:
-            keep.update(i for i, _ in self._reopened(qid))
-            last_change = next(
-                (
-                    i
-                    for i in range(len(log) - 1, -1, -1)
-                    if log[i]["qid"] == qid and log[i]["kind"] == "lock-change"
-                ),
-                None,
-            )
-            if last_change is not None:
-                keep.add(last_change)
+            keep.update(i for i, _ in reopened.get(qid, ()))
+            if qid in last_change:
+                keep.add(last_change[qid])
         drop = set(sorted(range(len(log)), key=lambda i: (i in keep, i))[:over])
         log[:] = [e for i, e in enumerate(log) if i not in drop]
 
     def _reopened(self, qid):
-        """Return (log_index, entry) pairs for active late-disagrees since the last lock action."""
-        out = []
-        for i, e in enumerate(self.state.get("decisions", ())):
-            if e["qid"] == qid:
-                out = [*out, (i, e)] if e["kind"] == "late-disagree" else []
+        return self._reopened_by_question().get(qid, [])
+
+    def _reopened_by_question(self) -> dict[str, list[tuple[int, dict[str, Any]]]]:
+        log: list[dict[str, Any]] = self.state.get("decisions", [])
+        out: dict[str, list[tuple[int, dict[str, Any]]]] = {}
+        for i, e in enumerate(log):
+            if e["kind"] == "late-disagree":
+                out.setdefault(e["qid"], []).append((i, e))
+            else:
+                out.pop(e["qid"], None)
         return out
 
     def _lock_changed(self, q, text):
@@ -110,7 +106,6 @@ class DecisionsMixin:
         return target
 
     def lock(self, pid, body):
-        """POST /api/lock: lock top/specified answer on decide, or close a poll."""
         ref = _ident(body, "card", optional=True)
         now = self.now()
         with self._tx() as st:
@@ -157,7 +152,6 @@ class DecisionsMixin:
             return {"text": text, "flagged": flagged}
 
     def unlock(self, pid, body):
-        """POST /api/unlock: remove lock, close open suggestions, and flag dependents."""
         now = self.now()
         with self._tx() as st:
             self._moderator(pid)
@@ -187,28 +181,22 @@ class DecisionsMixin:
         return s
 
     def suggest(self, pid, body):
-        """POST /api/suggest: propose a change on a locked or non-open-round question."""
         text = _text(body, "text")
         note = _text(body, "note", limit=MAX_NOTE, empty_ok=True)
         now = self.now()
-        with self._tx() as st:
-            self._writer(pid)
-            self._throttle(pid, "suggest", now)
+        with self._write_as(pid, "suggest") as st:
             text, note = (
                 self._tokenize(pid, text),
                 self._tokenize(pid, note, "note", MAX_NOTE),
             )
             q = self._question(body.get("qid"))
-            if q["id"] not in st["locks"]:
-                r = self._round(q["round"])
-                if r is None:
-                    raise DomainError(
-                        409, "round-not-open", f"Round {q['round']} has not opened yet."
-                    )
-                if r["status"]["kind"] == "open":
-                    raise DomainError(
-                        409, "not-locked", "This question is open: answer it instead."
-                    )
+            if (
+                q["id"] not in st["locks"]
+                and self._opened_round(q)["status"]["kind"] == "open"
+            ):
+                raise DomainError(
+                    409, "not-locked", "This question is open: answer it instead."
+                )
             att = self._attachments(pid, body)
             sid = self._next("S")
             kept = st["suggestions"].setdefault(q["id"], [])
@@ -237,11 +225,9 @@ class DecisionsMixin:
                 qid=q["id"],
             )
             self._queue_note(self._moderator_pids(), pid)
-        self._wrote(pid, "suggest", now)
-        return {"id": sid}
+            return {"id": sid}
 
     def act_on_suggestion(self, pid, body):
-        """POST /api/suggestion/act: adopt a suggestion into the lock or dismiss it."""
         action = _choice(body, "action", ("use", "dismiss"))
         sid = _ident(body, "id")
         now = self.now()
@@ -287,7 +273,6 @@ class DecisionsMixin:
             return {"status": s["status"]["kind"], "flagged": flagged}
 
     def edit_lock(self, pid, body):
-        """POST /api/lock/edit: replace locked answer text, optionally citing source card/suggestion."""
         text = _text(body, "text")
         source = _ident(body, "from", optional=True)
         now = self.now()
@@ -327,7 +312,6 @@ class DecisionsMixin:
             return {"flagged": self._lock_changed(q, text)}
 
     def keep_decision(self, pid, body):
-        """POST /api/decision/keep: owner reaffirms a decision flagged by late disagreements."""
         with self._tx() as st:
             self._owner(pid)
             q = self._question(_body(body).get("qid"))
@@ -338,7 +322,6 @@ class DecisionsMixin:
             return {"cleared": self._decided(q["id"], "kept", pid)}
 
     def clear_review(self, pid, body):
-        """POST /api/review/clear: drop Needs review flags on a question."""
         because = _ident(body, "because", optional=True)
         with self._tx():
             self._moderator(pid)

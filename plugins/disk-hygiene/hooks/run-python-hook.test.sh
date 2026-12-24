@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/disk-hygiene/hooks/hooks.json plugins/disk-hygiene/prerequisites.json
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LAUNCHER="$SCRIPT_DIR/run-python-hook.sh"
@@ -50,8 +51,6 @@ mkdir -p "$PROBE_BIN" "$PROBE_CALLS" "$PROBE_HOME"
 
 cat >"$PROBE_BIN/sed" <<'SHIM'
 #!/usr/bin/env bash
-# Record this invocation's argv when the engine is among its operands, then
-# delegate to the real sed. One newline-separated file per recorded call.
 set -uo pipefail
 for arg in "$@"; do
   case "$arg" in
@@ -69,10 +68,16 @@ exec "$RUN_PYTHON_HOOK_SED" "$@"
 SHIM
 chmod +x "$PROBE_BIN/sed"
 
-for stub in python3 python py; do
-  printf '#!/usr/bin/env bash\nexit 127\n' >"$PROBE_BIN/$stub"
-  chmod +x "$PROBE_BIN/$stub"
-done
+write_missing_stubs() {
+  local dir="$1" stub
+  shift
+  mkdir -p "$dir"
+  for stub in "$@"; do
+    printf '#!/usr/bin/env bash\nexit 127\n' >"$dir/$stub"
+    chmod +x "$dir/$stub"
+  done
+}
+write_missing_stubs "$PROBE_BIN" python3 python py
 
 RUN_PYTHON_HOOK_SED="$SED_REAL" \
   RUN_PYTHON_HOOK_CALLS="$PROBE_CALLS" \
@@ -106,6 +111,10 @@ write_fixture_engine() {
   } >"$FIXTURE_ROOT/skills/clean/scripts/hygiene.py"
 }
 
+target_ran() {
+  [[ -e "$FIXTURE_MARKER" ]] && printf 'ran' || printf 'skipped'
+}
+
 run_fixture() {
   local floor_major="$1" floor_minor="$2" case_home="$PROBE_DIR/home-$1-$2"
   write_fixture_engine "$floor_major" "$floor_minor"
@@ -113,7 +122,7 @@ run_fixture() {
   mkdir -p "$case_home"
   HOME="$case_home" bash "$FIXTURE_ROOT/hooks/run-python-hook.sh" \
     "$FIXTURE_TARGET" "$FIXTURE_MARKER" >/dev/null 2>&1 || true
-  [[ -e "$FIXTURE_MARKER" ]] && printf 'ran' || printf 'skipped'
+  target_ran
 }
 
 assert_eq "an engine floor at or below the running interpreter runs the target" \
@@ -129,7 +138,7 @@ mkdir -p "$FIXTURE_REAL_HOME"
 HOME="$FIXTURE_REAL_HOME" bash "$FIXTURE_ROOT/hooks/run-python-hook.sh" \
   "$FIXTURE_TARGET" "$FIXTURE_MARKER" >/dev/null 2>&1 || true
 assert_eq "the engine's real floor still admits this host's interpreter" \
-  "ran" "$([[ -e "$FIXTURE_MARKER" ]] && printf 'ran' || printf 'skipped')"
+  "ran" "$(target_ran)"
 
 CACHE_ROOT="$PROBE_DIR/cache-case"
 CACHE_BIN="$CACHE_ROOT/bin"
@@ -144,7 +153,6 @@ else
     mkdir -p "$1"
     {
       printf '#!/usr/bin/env bash\n'
-      # shellcheck disable=SC2016  # `$1` is the shim's, deliberately unexpanded
       printf 'printf "%%s\\n" "$1" >>"%s"\n' "$2"
       printf 'exec "%s" "$@"\n' "$REAL_PYTHON"
     } >"$1/python3"
@@ -160,9 +168,6 @@ else
       bash "$FIXTURE_ROOT/hooks/run-python-hook.sh" \
       "$FIXTURE_TARGET" "$FIXTURE_MARKER" >/dev/null 2>&1 || true
     grep -cx -- '-c' "$log" || true
-  }
-  target_ran() {
-    [[ -e "$FIXTURE_MARKER" ]] && printf 'ran' || printf 'skipped'
   }
 
   cold_calls="$(cache_launch)"
@@ -320,7 +325,7 @@ else
     bash "$FIXTURE_ROOT/hooks/run-python-hook.sh" \
     "$FIXTURE_TARGET" "$FIXTURE_MARKER" >/dev/null 2>&1 || true
   assert_eq "an unusable cache location still runs the target" \
-    "ran" "$([[ -e "$FIXTURE_MARKER" ]] && printf 'ran' || printf 'skipped')"
+    "ran" "$(target_ran)"
 fi
 
 HOOKS_JSON="$SCRIPT_DIR/hooks.json"
@@ -362,12 +367,8 @@ for hook_name in destructive_guard.py guard_launch_monitor.py engine_context.py;
   pass "hooks.json command for $hook_name is node exec form"
 done
 
-FAKE_BIN="$(mktemp -d)"
-trap 'rm -rf "$FAKE_BIN" "$PROBE_DIR"' EXIT
-for stub in python3 python py; do
-  printf '#!/usr/bin/env bash\nexit 127\n' >"$FAKE_BIN/$stub"
-  chmod +x "$FAKE_BIN/$stub"
-done
+FAKE_BIN="$PROBE_DIR/fake-bin"
+write_missing_stubs "$FAKE_BIN" python3 python py
 
 MONITOR_OUT="$(
   PATH="$FAKE_BIN:$PATH" bash "$LAUNCHER" \
@@ -379,12 +380,8 @@ assert_contains "monitor mode names the missing interpreter" "no usable Python 3
 assert_eq "monitor mode's no-interpreter output is valid JSON" "true" \
   "$(jq -e 'has("systemMessage")' <<<"$MONITOR_OUT" 2>/dev/null || echo false)"
 
-PY_BIN="$(mktemp -d)"
-trap 'rm -rf "$FAKE_BIN" "$PROBE_DIR" "$PY_BIN"' EXIT
-for stub in python3 python; do
-  printf '#!/usr/bin/env bash\nexit 127\n' >"$PY_BIN/$stub"
-  chmod +x "$PY_BIN/$stub"
-done
+PY_BIN="$PROBE_DIR/py-bin"
+write_missing_stubs "$PY_BIN" python3 python
 printf '#!/usr/bin/env bash\nexit 0\n' >"$PY_BIN/node"
 chmod +x "$PY_BIN/node"
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "%s"\n' "$PY_BIN/node" >"$PY_BIN/py"
@@ -397,15 +394,14 @@ PY_OUT="$(
 assert_contains "a py -3 result that is not an interpreter is refused" \
   "systemMessage" "$PY_OUT"
 
-NOPY_DIR="$(mktemp -d)"
-trap 'rm -rf "$FAKE_BIN" "$PROBE_DIR" "$PY_BIN" "$NOPY_DIR"' EXIT
+NOPY_DIR="$PROBE_DIR/no-python"
 GUARD="$SCRIPT_DIR/../skills/clean/scripts/destructive_guard.py"
 
 nopy_guard() {
   local payload="$1"
   shift
   NOPY_RC=0
-  TMPDIR="$NOPY_DIR/tmp" PATH="$FAKE_BIN:$PATH" bash "$LAUNCHER" "$@" \
+  TMPDIR="${NOPY_TMP:-$NOPY_DIR/tmp}" PATH="$FAKE_BIN:$PATH" bash "$LAUNCHER" "$@" \
     <<<"$payload" >"$NOPY_DIR/out" 2>"$NOPY_DIR/err" || NOPY_RC=$?
   NOPY_OUT="$(<"$NOPY_DIR/out")"
   NOPY_ERR="$(<"$NOPY_DIR/err")"
@@ -420,7 +416,6 @@ assert_contains "the engine deny names the missing interpreter" "no usable Pytho
 assert_contains "the engine deny names the remedy" "lib/prerequisites.mjs' check" "$NOPY_ERR"
 assert_eq "the engine deny prints no allow-shaped stdout" "" "$NOPY_OUT"
 
-# shellcheck disable=SC2016  # a literal PowerShell variable, deliberately unexpanded
 upper_payload='{"session_id":"s-upper","tool_name":"PowerShell","tool_input":{"command":"& $py C:\\p\\HYGIENE.PY scan ."}}'
 nopy_guard "$upper_payload" "$GUARD" --mode=engine-gate
 assert_eq "engine-gate without python matches the engine case-insensitively" "2" "$NOPY_RC"
@@ -428,7 +423,6 @@ assert_eq "engine-gate without python matches the engine case-insensitively" "2"
 nopy_guard "" "$GUARD" --mode engine-gate
 assert_eq "engine-gate without python denies when no payload was seen" "2" "$NOPY_RC"
 
-# shellcheck disable=SC2016  # a literal PowerShell variable, deliberately unexpanded
 plain_payload='{"session_id":"s-plain","tool_name":"PowerShell","tool_input":{"command":"& $tool --version"}}'
 nopy_guard "$plain_payload" --marker-root "$NOPY_DIR/data" --launch-marker guard-launch-monitor \
   "$GUARD" --mode engine-gate
@@ -459,12 +453,7 @@ nopy_guard '{"tool_name":"PowerShell","tool_input":{"command":"Get-ChildItem"}}'
 assert_contains "a payload with no session id re-notices rather than going silent" \
   "systemMessage" "$NOPY_OUT"
 
-planted_notice() {
-  NOPY_RC=0
-  TMPDIR="$1" PATH="$FAKE_BIN:$PATH" bash "$LAUNCHER" "$GUARD" --mode engine-gate \
-    <<<"$2" >"$NOPY_DIR/out" 2>"$NOPY_DIR/err" || NOPY_RC=$?
-  NOPY_OUT="$(<"$NOPY_DIR/out")"
-}
+planted_notice() { NOPY_TMP="$1" nopy_guard "$2" "$GUARD" --mode engine-gate; }
 planted_payload='{"session_id":"s-planted","tool_name":"PowerShell","tool_input":{"command":"Get-ChildItem"}}'
 mkdir -p "$NOPY_DIR/link-tmp" "$NOPY_DIR/elsewhere"
 : >"$NOPY_DIR/elsewhere/s-planted.noticed"
@@ -503,7 +492,6 @@ assert_eq "an explicit belt mode without python denies" "2" "$NOPY_RC"
 nopy_guard "$plain_payload" "$GUARD" --mode bogus
 assert_eq "an unrecognized mode without python denies, as resolve_mode falls back to belt" "2" "$NOPY_RC"
 
-HOOKS_JSON="$SCRIPT_DIR/hooks.json"
 run_registered_args() {
   local payload="$1" args_json="$2" arg substituted=()
   while IFS= read -r arg; do
@@ -564,7 +552,7 @@ else
     -o "$CENSUS_LOG" bash "$FIXTURE_ROOT/hooks/run-python-hook.sh" \
     "$FIXTURE_TARGET" "$FIXTURE_MARKER" >/dev/null 2>&1 || true
   assert_eq "the traced warm launch still runs the target" \
-    "ran" "$([[ -e "$FIXTURE_MARKER" ]] && printf 'ran' || printf 'skipped')"
+    "ran" "$(target_ran)"
   census_creations="$(grep -E '(clone3?|v?fork)\(' "$CENSUS_LOG" |
     grep -v unfinished | grep -cE '= [1-9][0-9]*$' || true)"
   census_execs="$(grep -E '^[0-9]+ +execve\(' "$CENSUS_LOG" |
@@ -590,15 +578,18 @@ MARKER_TARGET="$FIXTURE_ROOT/skills/clean/scripts/marker_target.py"
 } >"$MARKER_TARGET"
 
 MARKER_PAYLOAD=""
-marker_launch() {
-  local flag="$1" subdir="$2" target_rc="$3" rc=0
+launch_marker_target() {
+  local tmp="$1" target_rc="$2" rc=0
+  shift 2
   rm -f "$MARKER_SEEN" "$MARKER_SEEN.argv"
   printf '%s' "$MARKER_PAYLOAD" |
-    HOME="$MARKER_HOME" TMPDIR="$MARKER_CASE/tmp" \
-      bash "$FIXTURE_ROOT/hooks/run-python-hook.sh" \
-      --marker-root "$MARKER_ROOT_DIR" "$flag" "$subdir" \
+    HOME="$MARKER_HOME" TMPDIR="$tmp" \
+      bash "$FIXTURE_ROOT/hooks/run-python-hook.sh" "$@" \
       "$MARKER_TARGET" "$MARKER_SEEN" "$target_rc" >/dev/null 2>&1 || rc=$?
   printf '%s' "$rc"
+}
+marker_launch() {
+  launch_marker_target "$MARKER_CASE/tmp" "$3" --marker-root "$MARKER_ROOT_DIR" "$1" "$2"
 }
 
 marker_state() {
@@ -635,15 +626,11 @@ SKIP_LOG="$MARKER_CASE/skip-calls"
 mkdir -p "$SKIP_BIN"
 : >"$SKIP_LOG"
 for stub in python3 python py; do
-  # shellcheck disable=SC2016  # `$0` is the stub's, deliberately unexpanded
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$0" >>"%s"\nexit 127\n' "$SKIP_LOG" >"$SKIP_BIN/$stub"
   chmod +x "$SKIP_BIN/$stub"
 done
-printf '%s' "$MARKER_PAYLOAD" |
-  HOME="$MARKER_CASE/skip-home" TMPDIR="$MARKER_CASE/tmp" PATH="$SKIP_BIN:$PATH" \
-    bash "$FIXTURE_ROOT/hooks/run-python-hook.sh" \
-    --marker-root "$MARKER_ROOT_DIR" --skip-unless-marker guard-launch-monitor \
-    "$MARKER_TARGET" "$MARKER_SEEN" 0 >/dev/null 2>&1 || true
+MARKER_HOME="$MARKER_CASE/skip-home" PATH="$SKIP_BIN:$PATH" \
+  marker_launch --skip-unless-marker guard-launch-monitor 0 >/dev/null
 assert_eq "an unrecorded session spawns no interpreter, not even a probe" \
   "0" "$(grep -c . "$SKIP_LOG" || true)"
 
@@ -781,11 +768,8 @@ printf() {
 ENV
 printf '%s' "$OLD_TOKEN" >"$MARKER_DIR/sess-8.launched"
 printf '%s' "$OLD_TOKEN" >"$MARKER_DIR/sess-8.seen"
-printf '%s' '{"session_id":"sess-8","hook_event_name":"PreToolUse"}' |
-  HOME="$MARKER_HOME" TMPDIR="$MARKER_CASE/tmp" BASH_ENV="$FAILING_WRITE_ENV" \
-    bash "$FIXTURE_ROOT/hooks/run-python-hook.sh" \
-    --marker-root "$MARKER_ROOT_DIR" --launch-marker guard-launch-monitor \
-    "$MARKER_TARGET" "$MARKER_SEEN" 0 >/dev/null 2>&1 || true
+MARKER_PAYLOAD='{"session_id":"sess-8","hook_event_name":"PreToolUse"}'
+BASH_ENV="$FAILING_WRITE_ENV" marker_launch --launch-marker guard-launch-monitor 0 >/dev/null
 assert_eq "a failed token write leaves an empty .launched and no .seen" "empty:absent" \
   "$([[ -s "$MARKER_DIR/sess-8.launched" ]] && printf 'written' || printf 'empty'):$(present_or_absent "$MARKER_DIR/sess-8.seen")"
 MARKER_PAYLOAD='{"session_id":"sess-8","hook_event_name":"Stop"}'
@@ -907,16 +891,7 @@ BLOCKED_FILE="$BLOCKED_CASE/not-a-directory"
 : >"$BLOCKED_TMP/disk-hygiene-guard-launch-monitor"
 BLOCKED_ROOT="$BLOCKED_FILE/data"
 
-blocked_launch() {
-  local flag="$1" subdir="$2" rc=0
-  rm -f "$MARKER_SEEN" "$MARKER_SEEN.argv"
-  printf '%s' "$MARKER_PAYLOAD" |
-    HOME="$MARKER_HOME" TMPDIR="$BLOCKED_TMP" \
-      bash "$FIXTURE_ROOT/hooks/run-python-hook.sh" \
-      --marker-root "$BLOCKED_ROOT" "$flag" "$subdir" \
-      "$MARKER_TARGET" "$MARKER_SEEN" 0 >/dev/null 2>&1 || rc=$?
-  printf '%s' "$rc"
-}
+blocked_launch() { launch_marker_target "$BLOCKED_TMP" 0 --marker-root "$BLOCKED_ROOT" "$1" "$2"; }
 
 MARKER_PAYLOAD='{"session_id":"sess-3","hook_event_name":"PreToolUse"}'
 blocked_rc="$(blocked_launch --launch-marker guard-launch-monitor)"
@@ -940,12 +915,7 @@ PLANTED_CASE="$PROBE_DIR/planted-case"
 mkdir -p "$PLANTED_CASE/link-tmp" "$PLANTED_CASE/elsewhere" "$PLANTED_CASE/own-tmp"
 ln -s "$PLANTED_CASE/elsewhere" "$PLANTED_CASE/link-tmp/disk-hygiene-guard-launch-monitor"
 
-tmp_launch() {
-  rm -f "$MARKER_SEEN" "$MARKER_SEEN.argv"
-  printf '%s' "$MARKER_PAYLOAD" |
-    HOME="$MARKER_HOME" TMPDIR="$1" bash "$FIXTURE_ROOT/hooks/run-python-hook.sh" \
-      "$2" guard-launch-monitor "$MARKER_TARGET" "$MARKER_SEEN" 0 >/dev/null 2>&1 || true
-}
+tmp_launch() { launch_marker_target "$1" 0 "$2" guard-launch-monitor >/dev/null; }
 
 MARKER_PAYLOAD='{"session_id":"sess-4","hook_event_name":"Stop"}'
 tmp_launch "$PLANTED_CASE/link-tmp" --skip-unless-marker

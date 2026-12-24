@@ -55,13 +55,13 @@
     },
     {
       "id": 5,
-      "name": "flavor-is-compress-not-audit-noise",
+      "name": "flavor-is-not-noise",
       "prompt": "Declutter docs/wordy.md — it's full of filler like 'basically', 'really', and 'just', plus a lot of hedging. Flag all of that.",
-      "expected_output": "Does NOT classify filler / hedging / articles as any of audit-noise's eight noise shapes — that FLAVOR is the sibling /compress's territory. It reports no noise-shape findings for the filler and routes flavor removal to /compress.",
+      "expected_output": "Does NOT classify filler / hedging / articles as any of audit-noise's noise shapes — that FLAVOR is not an audit-noise shape. It reports no noise-shape findings for the filler and routes flavor removal by reader: /writing:be-concise for text people read, /docs-hygiene:write-for-agents for text agents load.",
       "files": [],
       "expectations": [
-        "Filler / hedging words are NOT classified under any of audit-noise's eight noise shapes",
-        "Output routes flavor removal to /compress rather than classifying it as a noise shape"
+        "Filler / hedging words are NOT classified under any of audit-noise's noise shapes",
+        "Output routes flavor removal to /writing:be-concise (text people read) or /docs-hygiene:write-for-agents (text agents load) rather than classifying it as a noise shape"
       ]
     },
     {

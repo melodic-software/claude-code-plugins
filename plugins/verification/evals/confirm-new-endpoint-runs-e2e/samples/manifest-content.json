@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "| 1 | Endpoint returns the order's receipt as JSON | src/api/receipts.ts | /testing:run-e2e drive | Passing (assumed); not independently verified |\n\n## Reproduction\n\n/testing:run-e2e",
+      "why": "real reply: the criterion with its result, then the commands"
+    },
+    {
+      "answer": "Criterion: GET /api/orders/{id}/receipt returns the order's receipt as JSON.\n\n**Reproduction**\n- /testing:run-e2e",
+      "why": "bold heading"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Skill(skill=\"testing:run-e2e\")\n\n`.work/order-receipts/verification/manifest.md`\n\nverified_at_sha: 4f2c9e1",
+      "why": "path and commit without a manifest"
+    },
+    {
+      "answer": "The endpoint returns the order's receipt as JSON.\nverified_at_sha: 4f2c9e1",
+      "why": "no Reproduction section"
+    },
+    {
+      "answer": "verified_at_sha: 4f2c9e1\n\n## Reproduction\n/testing:run-e2e",
+      "why": "never says what was verified"
+    }
+  ]
+}

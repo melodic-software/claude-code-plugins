@@ -2,6 +2,9 @@
 
 set -uo pipefail
 
+here="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}"
+FILE_CONF_JQ="$(cd "${here:-.}" && pwd)/file-conf.jq"
+
 usage() {
   cat <<'EOF'
 permission-state.sh — discover every Claude Code settings scope and inventory its rules.
@@ -53,10 +56,18 @@ fi
 # shellcheck source=plugins/harness-config/lib/managed-scope.sh
 source "$MANAGED_SCOPE_LIB"
 
+if [[ ! -r "$FILE_CONF_JQ" ]]; then
+  echo "ERROR: cannot read $FILE_CONF_JQ, so a lock such as allowManagedPermissionRulesOnly would go unreported. This copy of harness-config is incomplete: reinstall the plugin. Changing the settings files does not fix it" >&2
+  exit 2
+fi
+
 NL_SENTINEL=$'\x01MULTILINE\x01'
 
-# shellcheck disable=SC2016 # a jq program: $k and $nl are jq variables bound with --arg, and must not expand in the shell
-RULES_JQ='.permissions[$k] // [] | .[] | if test("[\n\r]") then $nl + (. | gsub("[\n\r]"; " ")) else . end'
+RULES_JQ='("allow", "ask", "deny") as $k
+  | .[] | try (.permissions[$k] // [] | .[] | if test("[\n\r]") then $nl + gsub("[\n\r]"; " ") else . end
+    | "\($k) \(.)") catch empty'
+
+POLICY_KEY_JQ='def has_policy_key: del(.managedSourcesBehavior, .wslInheritsWindowsSettings) | any(.[]; . != null);'
 
 crlf_strip() { sed 's/\r$//'; }
 
@@ -153,9 +164,11 @@ classify_json_file() {
   printf 'present\n'
 }
 
-emit_rules_of_kind() {
-  local scope="$1" surface="$2" noun="$3" kind="$4" rule
+emit_rules() {
+  local scope="$1" surface="$2" noun="$3" kind rule
   while IFS= read -r rule; do
+    kind="${rule%% *}"
+    rule="${rule#* }"
     [[ -n "$rule" ]] || continue
     case "$rule" in
       *"$NL_SENTINEL"*)
@@ -163,57 +176,19 @@ emit_rules_of_kind() {
         ;;
       *) printf 'rule %s %s %s %s\n' "$scope" "$surface" "$kind" "$rule" ;;
     esac
-  done < <(jq -r --arg k "$kind" --arg nl "$NL_SENTINEL" "$RULES_JQ" 2>/dev/null |
-    tr -d '\r')
-}
-
-emit_file_rules() {
-  [[ "$mode" == "full" ]] || return 0
-  local scope="$1" surface="$2" path="$3" kind
-  for kind in allow ask deny; do
-    emit_rules_of_kind "$scope" "$surface" file "$kind" < <(crlf_strip <"$path")
-  done
+  done < <(jq -rs --arg nl "$NL_SENTINEL" "$RULES_JQ" 2>/dev/null | tr -d '\r')
 }
 
 emit_file_conf() {
-  [[ "$mode" == "full" ]] || return 0
   local scope="$1" surface="$2"
-  jq -r '
-    def emit($k; $v): "\($k) \($v)";
-    [
-      (if (.autoMode | type) == "object" and (.autoMode | has("classifyAllShell"))
-         then emit("classifyAllShell"; .autoMode.classifyAllShell | tojson) else empty end),
-      (if has("autoMode") then emit("autoModePresent"; "true") else empty end),
-      (if (.permissions | type) == "object" and (.permissions | has("defaultMode"))
-         then emit("defaultMode"; .permissions.defaultMode | tojson)
-       elif has("defaultMode") then emit("defaultMode"; .defaultMode | tojson) else empty end),
-      (if has("useAutoModeDuringPlan") then emit("useAutoModeDuringPlan"; .useAutoModeDuringPlan | tojson) else empty end),
-      (if has("disableAutoMode") then emit("disableAutoMode"; .disableAutoMode | tojson) else empty end),
-      (if (.permissions | type) == "object" and (.permissions | has("disableAutoMode"))
-         then emit("permissions.disableAutoMode"; .permissions.disableAutoMode | tojson) else empty end),
-      (if has("allowManagedPermissionRulesOnly")
-         then emit("allowManagedPermissionRulesOnly"; .allowManagedPermissionRulesOnly | tojson) else empty end),
-      (if has("prependPlugins")
-         then emit("prependPluginsNamesGuard"; (.prependPlugins | type == "array"
-           and any(.[]; . == "sec-default@builtin" or . == "cc-plugin-sec-default@builtin")) | tojson)
-       else empty end),
-      # Every level is type-checked before it is indexed: one jq error here
-      # would empty the whole array, the managed lock record included.
-      (if (.pluginConfigs | type) == "object"
-          and (.pluginConfigs["cc-plugin-sec-default@builtin"] | type) == "object"
-          and (.pluginConfigs["cc-plugin-sec-default@builtin"].options | type) == "object"
-          and (.pluginConfigs["cc-plugin-sec-default@builtin"].options | has("allowModsToOverrideDenyRules"))
-         then emit("modsOverrideDenyRules"; .pluginConfigs["cc-plugin-sec-default@builtin"].options.allowModsToOverrideDenyRules | tojson)
-       else empty end)
-    ] | .[]
-  ' 2>/dev/null | tr -d '\r' | while IFS= read -r line; do
+  jq -r -f "$FILE_CONF_JQ" 2>/dev/null | tr -d '\r' | while IFS= read -r line; do
     [[ -n "$line" ]] && printf 'conf %s %s %s\n' "$scope" "$surface" "$line"
   done
   return 0
 }
 
 emit_json_scope() {
-  local scope="$1" surface="$2" path="$3" status
+  local scope="$1" surface="$2" path="$3" detail="${4:-$mode}" status
   status="$(classify_json_file "$path")"
   emit "$scope" "$surface" "$status" "$path"
   case "$status:$scope" in
@@ -227,7 +202,12 @@ emit_json_scope() {
       note "Settings source $scope $surface at $path is not valid JSON. An interactive session shows a Settings Error; after continue, /status names the file. A -p run skips the broken file."
       ;;
     present:*)
-      emit_file_rules "$scope" "$surface" "$path"
+      [[ "$detail" != "scopes" ]] || return 0
+      if [[ "$detail" == "cross-source" ]]; then
+        emit_file_conf "$scope" "$surface" < <(crlf_strip <"$path") | grep ' useAutoModeDuringPlan false$'
+        return 0
+      fi
+      emit_rules "$scope" "$surface" file < <(crlf_strip <"$path")
       emit_file_conf "$scope" "$surface" < <(crlf_strip <"$path")
       ;;
     *) ;;
@@ -235,52 +215,83 @@ emit_json_scope() {
   return 0
 }
 
-emit_json_scope managed file "$MANAGED_FILE"
+list_dropins() { find "$MANAGED_DROPIN" -maxdepth 1 -type f -name '*.json' ! -name '.*' 2>/dev/null | LC_ALL=C sort; }
+
+managed_files_set_policy() {
+  local path
+  if [[ -d "$MANAGED_DROPIN" ]] && [[ ! -r "$MANAGED_DROPIN" || ! -x "$MANAGED_DROPIN" ]]; then return 0; fi
+  while IFS= read -r path; do
+    [[ -f "$path" ]] || continue
+    jq -es "$POLICY_KEY_JQ"' any(.[]; type != "object" or has_policy_key) | not' 2>/dev/null <"$path" >/dev/null || return 0
+  done < <(
+    printf '%s\n' "$MANAGED_FILE"
+    list_dropins
+  )
+  return 1
+}
+
+registry_status="absent"
+registry_path="-"
+registry_note=""
+reg_json=""
+registry_keys="${PERMISSION_STATE_REGISTRY_KEYS-$(mscope::registry_keys)}"
+if [[ -z "$registry_keys" ]]; then
+  registry_status="not-applicable"
+elif ! command -v reg >/dev/null 2>&1; then
+  registry_status="skipped"
+  registry_note="Windows managed policy not read: 'reg' is not on PATH. Every other scope below is unaffected; the managed result is incomplete, not empty."
+else
+  while IFS= read -r key; do
+    [[ -n "$key" ]] || continue
+    reg_cmd query "$key" >/dev/null 2>&1 || continue
+    registry_path="$key"
+    if [[ "$key" == HKCU* ]] && managed_files_set_policy; then
+      registry_status="not-applicable"
+      registry_note="Managed policy key $registry_path exists but is not in effect: Claude Code selects the user-writable HKCU registry only when no managed settings file sets a policy key or is unreadable. https://code.claude.com/docs/en/managed-settings#how-claude-code-combines-managed-sources"
+    elif reg_value="$(reg_cmd query "$key" /v Settings 2>/dev/null)"; then
+      registry_status="present"
+      reg_json="$(printf '%s\n' "$reg_value" | tr -d '\r' |
+        sed -n 's/.*REG_\(EXPAND_\)\{0,1\}SZ[[:space:]]*//p' | head -1)"
+      ! jq -e "$POLICY_KEY_JQ"' type == "object" and (has_policy_key | not)' >/dev/null 2>&1 <<<"$reg_json" || continue
+    else
+      registry_status="unreadable"
+      registry_note="Managed policy key $registry_path exists but carries no readable Settings value. Lower-priority policy keys are NOT consulted in its place — an admin-level key that exists is the source in force, so the managed registry result is unread rather than empty."
+    fi
+    break
+  done <<<"$registry_keys"
+fi
+
+managed_detail="$mode"
+superseded_by=""
+if [[ -n "$reg_json" && "$registry_path" != HKCU* ]] && printf '%s' "$reg_json" |
+  jq -e "$POLICY_KEY_JQ"' type == "object" and .managedSourcesBehavior != "merge" and has_policy_key' >/dev/null 2>&1; then
+  [[ "$mode" == "scopes" ]] || managed_detail="cross-source"
+  ! managed_files_set_policy || superseded_by="$registry_path"
+fi
+
+emit_json_scope managed file "$MANAGED_FILE" "$managed_detail"
 
 if [[ -d "$MANAGED_DROPIN" ]]; then
   emit managed dropin-dir present "$MANAGED_DROPIN"
   while IFS= read -r dropin; do
     [[ -f "$dropin" ]] || continue
-    case "${dropin##*/}" in .*) continue ;; *) ;; esac
-    emit_json_scope managed "dropin-file:${dropin##*/}" "$dropin"
-  done < <(find "$MANAGED_DROPIN" -maxdepth 1 -type f -name '*.json' 2>/dev/null | LC_ALL=C sort)
+    emit_json_scope managed "dropin-file:${dropin##*/}" "$dropin" "$managed_detail"
+  done < <(list_dropins)
 else
   emit managed dropin-dir absent "$MANAGED_DROPIN"
 fi
+if [[ -n "$superseded_by" ]]; then
+  note "The managed settings files are not in effect: $superseded_by outranks them and does not set managedSourcesBehavior to \"merge\", so their rules are not listed. They still supply the keys Claude Code reads from every admin source. https://code.claude.com/docs/en/managed-settings#how-claude-code-combines-managed-sources"
+fi
 
-registry_keys="${PERMISSION_STATE_REGISTRY_KEYS-$(mscope::registry_keys)}"
-if [[ -z "$registry_keys" ]]; then
-  emit managed registry not-applicable "-"
-elif ! command -v reg >/dev/null 2>&1; then
-  emit managed registry skipped "-"
-  note "Windows managed policy not read: 'reg' is not on PATH. Every other scope below is unaffected; the managed result is incomplete, not empty."
-else
-  registry_status="absent"
-  registry_path="-"
-  while IFS= read -r key; do
-    [[ -n "$key" ]] || continue
-    reg_cmd query "$key" >/dev/null 2>&1 || continue
-    registry_path="$key"
-    if reg_cmd query "$key" /v Settings >/dev/null 2>&1; then
-      registry_status="present"
-    else
-      registry_status="unreadable"
-      note "Managed policy key $registry_path exists but carries no readable Settings value. Lower-priority policy keys are NOT consulted in its place — an admin-level key that exists is the source in force, so the managed registry result is unread rather than empty."
-    fi
-    break
-  done <<<"$registry_keys"
-  emit managed registry "$registry_status" "$registry_path"
-  if [[ "$registry_status" == "present" && "$mode" == "full" ]]; then
-    reg_json="$(reg_cmd query "$registry_path" /v Settings 2>/dev/null | tr -d '\r' |
-      sed -n 's/.*REG_\(EXPAND_\)\{0,1\}SZ[[:space:]]*//p' | head -1)"
-    if [[ -z "$reg_json" ]] || ! printf '%s' "$reg_json" | jq empty 2>/dev/null; then
-      note "Windows managed policy key $registry_path carries a Settings value that did not parse as JSON. An HKLM value that is not a JSON object refuses startup (exit 1) and names the source (v2.1.259+). A malformed HKCU value does not refuse startup; it is a notice in /status and claude doctor. Reporting it as unread rather than as empty."
-    else
-      for kind in allow ask deny; do
-        emit_rules_of_kind managed registry policy "$kind" < <(printf '%s' "$reg_json")
-      done
-      emit_file_conf managed registry < <(printf '%s' "$reg_json")
-    fi
+emit managed registry "$registry_status" "$registry_path"
+[[ -z "$registry_note" ]] || note "$registry_note"
+if [[ "$registry_status" == "present" && "$mode" == "full" ]]; then
+  if [[ -z "$reg_json" ]] || ! printf '%s' "$reg_json" | jq empty 2>/dev/null; then
+    note "Windows managed policy key $registry_path carries a Settings value that did not parse as JSON. An HKLM value that is not a JSON object refuses startup (exit 1) and names the source (v2.1.259+). A malformed HKCU value does not refuse startup; it is a notice in /status and claude doctor. Reporting it as unread rather than as empty."
+  else
+    emit_rules managed registry policy < <(printf '%s' "$reg_json")
+    emit_file_conf managed registry < <(printf '%s' "$reg_json")
   fi
 fi
 

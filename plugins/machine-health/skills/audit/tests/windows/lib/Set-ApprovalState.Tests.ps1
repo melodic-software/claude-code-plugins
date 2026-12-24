@@ -15,9 +15,18 @@ BeforeAll {
         Get-Content -LiteralPath (Join-Path $script:stateDir $Name) -Raw | ConvertFrom-Json
     }
 
+    function Write-StateSeed {
+        param([string] $Name, [string] $Text)
+        New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
+        $path = Join-Path $script:stateDir $Name
+        [System.IO.File]::WriteAllText($path, $Text)
+        return $path
+    }
+
     function Read-StateString {
         param([string] $Name, [string[]] $Pointer)
-        $node = [System.Text.Json.Nodes.JsonNode]::Parse([System.IO.File]::ReadAllText((Join-Path $script:stateDir $Name)))
+        $node = [System.Text.Json.Nodes.JsonNode]::Parse([System.IO.File]::ReadAllText((Join-Path $script:stateDir `
+                        $Name)))
         foreach ($p in $Pointer) {
             if ($p -match '^\d+$') { $node = $node[[int]$p] } else { $node = $node[$p] }
         }
@@ -32,7 +41,7 @@ AfterAll {
 Describe 'Set-ApprovalState' -Tag 'lib' {
     BeforeEach {
         foreach ($v in $script:vars) { [Environment]::SetEnvironmentVariable($v, $null) }
-        $script:base = New-MachineHealthTempDir -Prefix 'machine-health-setstate'
+        $script:base = Initialize-MachineHealthTempDir -Prefix 'machine-health-setstate'
         $script:stateDir = Join-Path $script:base 'state'
     }
 
@@ -68,9 +77,11 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
         }
 
         It 'skips a key already muted under that check' {
-            $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'services' -FindingKey $script:keyA -Label 'first'
+            $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'services' `
+                -FindingKey $script:keyA -Label 'first'
 
-            $out = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'services' -FindingKey $script:keyA -Label 'second'
+            $out = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'services' -FindingKey $script:keyA `
+                -Label 'second'
 
             $out.Changed | Should -BeFalse
             $entries = @((Read-State 'mutes.json').checks.services.muted_findings)
@@ -80,8 +91,10 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
 
         It 'keeps a run id that looks like a date exactly as given' {
             $runId = '2026-10-21T08:00:00.0000000-04:00'
-            $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'services' -FindingKey $script:keyA -RunId $runId
-            $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'disk-space' -FindingKey $script:keyB
+            $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'services' `
+                -FindingKey $script:keyA -RunId $runId
+            $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'disk-space' `
+                -FindingKey $script:keyB
 
             Read-StateString 'mutes.json' @('checks', 'services', 'muted_findings', '0', 'run_id') | Should -Be $runId
         }
@@ -91,15 +104,15 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
             @{ Case = 'a key without 16 hex characters'; CheckId = 'services'; Key = 'ext:3f9a0c1d' }
             @{ Case = 'a key with an uppercase kind'; CheckId = 'services'; Key = 'EXT:3f9a0c1d2e4b5a67' }
         ) {
-            { Set-ApprovalState -StateBase $script:base -Action mute -CheckId $CheckId -FindingKey $Key } | Should -Throw
+            { Set-ApprovalState -StateBase $script:base -Action mute -CheckId $CheckId -FindingKey $Key } |
+                Should -Throw
             Test-Path -LiteralPath (Join-Path $script:stateDir 'mutes.json') | Should -BeFalse
         }
 
         It 'validates the schema before replacing, leaving an invalid file and no temp file' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            $mutesPath = Join-Path $script:stateDir 'mutes.json'
-            $invalid = '{"schema_version":"1.0","checks":{"services":{"muted_findings":[{"key":"ext:dfe36cc7950bcbf3","added_at":"2026-10-21T12:00:00Z","approved":true}]}}}'
-            [System.IO.File]::WriteAllText($mutesPath, $invalid)
+            $invalid = ('{"schema_version":"1.0","checks":{"services":{"muted_findings":[' +
+                '{"key":"ext:dfe36cc7950bcbf3","added_at":"2026-10-21T12:00:00Z","approved":true}]}}}')
+            $mutesPath = Write-StateSeed 'mutes.json' $invalid
 
             { Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'services' -FindingKey $script:keyA } |
                 Should -Throw -ExpectedMessage '*mutes.schema.json*'
@@ -112,8 +125,10 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
     Context 'unmute' {
         It 'removes the key under every check id and keeps other keys' {
             $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'services' -FindingKey $script:keyA
-            $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'disk-space' -FindingKey $script:keyA
-            $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'disk-space' -FindingKey $script:keyB
+            $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'disk-space' `
+                -FindingKey $script:keyA
+            $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'disk-space' `
+                -FindingKey $script:keyB
 
             $out = Set-ApprovalState -StateBase $script:base -Action unmute -FindingKey $script:keyA
 
@@ -127,7 +142,8 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
             $null = Set-ApprovalState -StateBase $script:base -Action mute -CheckId 'services' -FindingKey $script:keyB
             $before = [System.IO.File]::ReadAllText((Join-Path $script:stateDir 'mutes.json'))
 
-            { Set-ApprovalState -StateBase $script:base -Action unmute -FindingKey $script:keyA } | Should -Throw -ExpectedMessage "*$($script:keyA)*"
+            { Set-ApprovalState -StateBase $script:base -Action unmute -FindingKey $script:keyA } |
+                Should -Throw -ExpectedMessage "*$($script:keyA)*"
 
             [System.IO.File]::ReadAllText((Join-Path $script:stateDir 'mutes.json')) | Should -Be $before
         }
@@ -142,13 +158,15 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
             @{ Id = 'restart-stopped-service' }
             @{ Id = 'clear-temp-files' }
         ) {
-            $null = Set-ApprovalState -StateBase $script:base -Action approve -RemediationId $Id -RunId 'run-7' -Notes 'reviewed'
+            $null = Set-ApprovalState -StateBase $script:base -Action approve -RemediationId $Id -RunId 'run-7' `
+                -Notes 'reviewed'
 
             $entry = (Read-State 'approvals.json').remediations.$Id
             $entry.approved | Should -BeTrue
             $entry.approved_by | Should -Be 'setup picks run-7'
             $entry.notes | Should -Be 'reviewed'
-            Read-StateString 'approvals.json' @('remediations', $Id, 'approved_at') | Should -Match '^\d{4}-\d{2}-\d{2}T'
+            Read-StateString 'approvals.json' @('remediations', $Id, 'approved_at') |
+                Should -Match '^\d{4}-\d{2}-\d{2}T'
         }
 
         It 'records approved_by "setup apply" when no run id is given' {
@@ -163,16 +181,19 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
             @{ Id = 'restart-stopped-service'; Other = 'clear-temp-files' }
             @{ Id = 'clear-temp-files'; Other = 'restart-stopped-service' }
         ) {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            $seed = '{"schema_version":"1.0","remediations":{"' + $Id + '":{"approved":true,"approved_at":"2026-01-01T00:00:00Z","approved_by":"me","notes":"n"},"' + $Other + '":{"approved":true}}}'
-            [System.IO.File]::WriteAllText((Join-Path $script:stateDir 'approvals.json'), $seed)
+            $seed = '{"schema_version":"1.0","remediations":{"' + $Id +
+            '":{"approved":true,"approved_at":"2026-01-01T00:00:00Z","approved_by":"me","notes":"n"},"' + $Other +
+            '":{"approved":true}}}'
+            $null = Write-StateSeed 'approvals.json' $seed
 
             $null = Set-ApprovalState -StateBase $script:base -Action revoke -RemediationId $Id
 
             $doc = Read-State 'approvals.json'
             $doc.remediations.$Id.approved | Should -BeFalse
-            Read-StateString 'approvals.json' @('remediations', $Id, 'approved_at') | Should -Match '^\d{4}-\d{2}-\d{2}T'
-            Read-StateString 'approvals.json' @('remediations', $Id, 'approved_at') | Should -Not -Be '2026-01-01T00:00:00Z'
+            Read-StateString 'approvals.json' @('remediations', $Id, 'approved_at') |
+                Should -Match '^\d{4}-\d{2}-\d{2}T'
+            Read-StateString 'approvals.json' @('remediations', $Id, 'approved_at') |
+                Should -Not -Be '2026-01-01T00:00:00Z'
             $doc.remediations.$Id.approved_by | Should -Be 'me'
             $doc.remediations.$Other.approved | Should -BeTrue
         }
@@ -186,9 +207,9 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
         }
 
         It 'keeps check_overrides and migration blocks it does not touch' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            $seed = '{"schema_version":"1.0","remediations":{},"check_overrides":{"services":{"service_exclusions":["Spooler"]}}}'
-            [System.IO.File]::WriteAllText((Join-Path $script:stateDir 'approvals.json'), $seed)
+            $seed = ('{"schema_version":"1.0","remediations":{},' +
+                '"check_overrides":{"services":{"service_exclusions":["Spooler"]}}}')
+            $null = Write-StateSeed 'approvals.json' $seed
 
             $null = Set-ApprovalState -StateBase $script:base -Action approve -RemediationId 'clear-temp-files'
 
@@ -201,15 +222,16 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
             $catalogDir = Join-Path $script:base 'catalog'
             New-Item -ItemType Directory -Path $catalogDir -Force | Out-Null
             [System.IO.File]::WriteAllText((Join-Path $catalogDir 'checks.local.jsonc'),
-                '{ "checks": [ { "id": "my-check" }, { "id": "other-check" }, { "id": "services", "enabled": false } ] }')
+                '{ "checks": [ { "id": "my-check" }, { "id": "other-check" }, { "id": "services", "enabled": ' +
+                'false } ] }')
         }
 
         It 'records the review of a registered custom check and keeps remediations' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            [System.IO.File]::WriteAllText((Join-Path $script:stateDir 'approvals.json'),
-                '{"schema_version":"1.0","remediations":{"clear-temp-files":{"approved":true}}}')
+            $null = Write-StateSeed 'approvals.json' `
+                '{"schema_version":"1.0","remediations":{"clear-temp-files":{"approved":true}}}'
 
-            $out = Set-ApprovalState -StateBase $script:base -Action review-check -CheckId 'my-check' -Notes 'read the script'
+            $out = Set-ApprovalState -StateBase $script:base -Action review-check -CheckId 'my-check' `
+                -Notes 'read the script'
 
             $out.Changed | Should -BeTrue
             $doc = Read-State 'approvals.json'
@@ -217,7 +239,8 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
             $entry.reviewed | Should -BeTrue
             $entry.reviewed_by | Should -Be 'setup apply'
             $entry.notes | Should -Be 'read the script'
-            Read-StateString 'approvals.json' @('reviewed_checks', 'my-check', 'reviewed_at') | Should -Match '^\d{4}-\d{2}-\d{2}T'
+            Read-StateString 'approvals.json' @('reviewed_checks', 'my-check', 'reviewed_at') |
+                Should -Match '^\d{4}-\d{2}-\d{2}T'
             @($doc.reviewed_checks.PSObject.Properties.Name) | Should -Be @('my-check')
             $doc.remediations.'clear-temp-files'.approved | Should -BeTrue
         }
@@ -252,11 +275,9 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
         }
 
         It 'unreview-check sets reviewed false, refreshes reviewed_at and keeps the rest' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            [System.IO.File]::WriteAllText((Join-Path $script:stateDir 'approvals.json'),
-                ('{"schema_version":"1.0","remediations":{},"reviewed_checks":{' +
-                    '"my-check":{"reviewed":true,"reviewed_at":"2026-01-01T00:00:00Z","reviewed_by":"me","notes":"n"},' +
-                    '"other-check":{"reviewed":true}}}'))
+            $null = Write-StateSeed 'approvals.json' ('{"schema_version":"1.0","remediations":{},"reviewed_checks":{' +
+                '"my-check":{"reviewed":true,"reviewed_at":"2026-01-01T00:00:00Z","reviewed_by":"me","notes":"n"},' +
+                '"other-check":{"reviewed":true}}}')
 
             $out = Set-ApprovalState -StateBase $script:base -Action unreview-check -CheckId 'my-check'
 
@@ -264,7 +285,8 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
             $doc = Read-State 'approvals.json'
             $doc.reviewed_checks.'my-check'.reviewed | Should -BeFalse
             $doc.reviewed_checks.'my-check'.reviewed_by | Should -Be 'me'
-            Read-StateString 'approvals.json' @('reviewed_checks', 'my-check', 'reviewed_at') | Should -Not -Be '2026-01-01T00:00:00Z'
+            Read-StateString 'approvals.json' @('reviewed_checks', 'my-check', 'reviewed_at') |
+                Should -Not -Be '2026-01-01T00:00:00Z'
             $doc.reviewed_checks.'other-check'.reviewed | Should -BeTrue
         }
 
@@ -272,10 +294,8 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
             @{ Case = 'a check with no review'; CheckId = 'other-check'; Message = '*no review recorded*' }
             @{ Case = 'a wildcard'; CheckId = '*'; Message = '*not one check id*' }
         ) {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            $path = Join-Path $script:stateDir 'approvals.json'
             $seed = '{"schema_version":"1.0","remediations":{},"reviewed_checks":{"my-check":{"reviewed":true}}}'
-            [System.IO.File]::WriteAllText($path, $seed)
+            $path = Write-StateSeed 'approvals.json' $seed
 
             { Set-ApprovalState -StateBase $script:base -Action unreview-check -CheckId $CheckId } |
                 Should -Throw -ExpectedMessage $Message
@@ -284,10 +304,8 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
         }
 
         It 'validates the reviewed_checks shape before replacing' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            $path = Join-Path $script:stateDir 'approvals.json'
             $invalid = '{"schema_version":"1.0","remediations":{},"reviewed_checks":{"other-check":{"reviewed":"yes"}}}'
-            [System.IO.File]::WriteAllText($path, $invalid)
+            $path = Write-StateSeed 'approvals.json' $invalid
 
             { Set-ApprovalState -StateBase $script:base -Action review-check -CheckId 'my-check' } |
                 Should -Throw -ExpectedMessage '*approvals.schema.json*'
@@ -307,12 +325,11 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
         }
 
         It 'appends to the list and keeps remediations, migration and noise_allowlist' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
             $seed = '{"schema_version":"1.0","remediations":{"clear-temp-files":{"approved":true,"notes":"n"}},' +
             '"check_overrides":{"services":{"service_exclusions":["Spooler"]},' +
             '"event-log-errors":{"noise_allowlist":[{"id":7,"provider_name":"p","reason":"r"}]}},' +
             '"migration":{"migrated_from_todo_md":true}}'
-            [System.IO.File]::WriteAllText((Join-Path $script:stateDir 'approvals.json'), $seed)
+            $null = Write-StateSeed 'approvals.json' $seed
 
             $out = Set-ApprovalState -StateBase $script:base -Action exclude-service -ServiceName 'MSSQL$SQLEXPRESS'
 
@@ -336,10 +353,9 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
         }
 
         It 'removes every entry matching in any case and keeps the others' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
             $seed = '{"schema_version":"1.0","remediations":{"restart-stopped-service":{"approved":true}},' +
             '"check_overrides":{"services":{"service_exclusions":["spooler","WSearch","Spooler"]}}}'
-            [System.IO.File]::WriteAllText((Join-Path $script:stateDir 'approvals.json'), $seed)
+            $null = Write-StateSeed 'approvals.json' $seed
 
             $out = Set-ApprovalState -StateBase $script:base -Action include-service -ServiceName 'SPOOLER'
 
@@ -350,12 +366,14 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
         }
 
         It 'refuses to include a service that is not excluded (<Case>) and writes nothing' -ForEach @(
-            @{ Case = 'not in the list'; Seed = '{"schema_version":"1.0","remediations":{},"check_overrides":{"services":{"service_exclusions":["WSearch"]}}}' }
+            @{
+                Case = 'not in the list'
+                Seed = ('{"schema_version":"1.0","remediations":{},' +
+                    '"check_overrides":{"services":{"service_exclusions":["WSearch"]}}}')
+            }
             @{ Case = 'no check_overrides'; Seed = '{"schema_version":"1.0","remediations":{}}' }
         ) {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            $path = Join-Path $script:stateDir 'approvals.json'
-            [System.IO.File]::WriteAllText($path, $Seed)
+            $path = Write-StateSeed 'approvals.json' $Seed
 
             { Set-ApprovalState -StateBase $script:base -Action include-service -ServiceName 'Spooler' } |
                 Should -Throw -ExpectedMessage '*Spooler*service_exclusions*'
@@ -391,10 +409,8 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
         }
 
         It 'validates the schema before replacing, leaving an invalid file as it is' {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            $path = Join-Path $script:stateDir 'approvals.json'
             $invalid = '{"schema_version":"1.0","remediations":{},"check_overrides":{"services":{"unknown":1}}}'
-            [System.IO.File]::WriteAllText($path, $invalid)
+            $path = Write-StateSeed 'approvals.json' $invalid
 
             { Set-ApprovalState -StateBase $script:base -Action exclude-service -ServiceName 'Spooler' } |
                 Should -Throw -ExpectedMessage '*approvals.schema.json*'
@@ -407,10 +423,9 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
             @{ Action = 'exclude-service' }
             @{ Action = 'include-service' }
         ) {
-            New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
-            $path = Join-Path $script:stateDir 'approvals.json'
-            $invalid = '{"schema_version":"1.0","remediations":{},"check_overrides":{"services":{"service_exclusions":"Spooler"}}}'
-            [System.IO.File]::WriteAllText($path, $invalid)
+            $invalid = ('{"schema_version":"1.0","remediations":{},' +
+                '"check_overrides":{"services":{"service_exclusions":"Spooler"}}}')
+            $path = Write-StateSeed 'approvals.json' $invalid
 
             { Set-ApprovalState -StateBase $script:base -Action $Action -ServiceName 'Spooler' } |
                 Should -Throw -ExpectedMessage '*not an array*'
@@ -422,7 +437,10 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
             New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
             $lock = Enter-RunLock -StateDir $script:stateDir -Name 'approvals'
             try {
-                { Set-ApprovalState -StateBase $script:base -Action exclude-service -ServiceName 'Spooler' -LockTimeoutSeconds 0 } |
+                {
+                    Set-ApprovalState -StateBase $script:base -Action exclude-service -ServiceName 'Spooler' `
+                        -LockTimeoutSeconds 0
+                } |
                     Should -Throw -ExpectedMessage '*approvals.lock*'
             } finally {
                 $lock.Dispose()
@@ -441,14 +459,16 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
                 $key = $script:keyA
                 $job = Start-ThreadJob -ScriptBlock {
                     . $using:libFile
-                    Set-ApprovalState -StateBase $using:base -Action mute -CheckId 'services' -FindingKey $using:key -LockTimeoutSeconds 30
+                    Set-ApprovalState -StateBase $using:base -Action mute -CheckId 'services' -FindingKey $using:key `
+                        -LockTimeoutSeconds 30
                 }
                 Start-Sleep -Milliseconds 700
                 $job.State | Should -Be 'Running'
                 Test-Path -LiteralPath (Join-Path $script:stateDir 'mutes.json') | Should -BeFalse
 
-                $first = '{"schema_version":"1.0","checks":{"disk-space":{"muted_findings":[{"key":"' + $script:keyB + '","added_at":"2026-10-21T12:00:00Z"}]}}}'
-                [System.IO.File]::WriteAllText((Join-Path $script:stateDir 'mutes.json'), $first)
+                $first = '{"schema_version":"1.0","checks":{"disk-space":{"muted_findings":[{"key":"' + $script:keyB +
+                '","added_at":"2026-10-21T12:00:00Z"}]}}}'
+                $null = Write-StateSeed 'mutes.json' $first
             } finally {
                 $lock.Dispose()
             }
@@ -467,7 +487,10 @@ Describe 'Set-ApprovalState' -Tag 'lib' {
             New-Item -ItemType Directory -Path $script:stateDir -Force | Out-Null
             $lock = Enter-RunLock -StateDir $script:stateDir -Name 'approvals'
             try {
-                { Set-ApprovalState -StateBase $script:base -Action approve -RemediationId 'clear-temp-files' -LockTimeoutSeconds 0 } |
+                {
+                    Set-ApprovalState -StateBase $script:base -Action approve -RemediationId 'clear-temp-files' `
+                        -LockTimeoutSeconds 0
+                } |
                     Should -Throw -ExpectedMessage '*approvals.lock*'
             } finally {
                 $lock.Dispose()

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 RESOLVER="${SCRIPT_DIR}/resolve-remote.sh"
+
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 for s in "${SCRIPT_DIR}/push-branch.sh" "$RESOLVER"; do
   if [[ ! -x "$s" ]]; then
@@ -11,13 +13,9 @@ for s in "${SCRIPT_DIR}/push-branch.sh" "$RESOLVER"; do
   fi
 done
 
-PASS=0
-FAIL=0
-WORKDIR="$(mktemp -d)"
+WORKDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORKDIR"' EXIT
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
-unset GHX_BIN
-: >"$WORKDIR/gitconfig-global"
+printf '[user]\n\tname = Test\n\temail = test@example.com\n' >"$WORKDIR/gitconfig-global"
 export GIT_CONFIG_GLOBAL="$WORKDIR/gitconfig-global" GIT_CONFIG_NOSYSTEM=1
 
 BRANCH="feat/x"
@@ -103,8 +101,6 @@ make_clone() {
   mkdir -p "$base"
   git init -q --bare "$base/origin.git"
   git clone -q "$base/origin.git" "$base/wc" 2>/dev/null
-  git -C "$base/wc" config user.email test@example.com
-  git -C "$base/wc" config user.name Test
   git -C "$base/wc" commit -q --allow-empty -m init
   git -C "$base/wc" checkout -q -b "$BRANCH"
   for extra in "$@"; do
@@ -118,25 +114,19 @@ make_clone() {
   echo "$base/wc"
 }
 
-check() {
-  local desc="$1" got="$2" want="$3"
-  if [[ "$got" == "$want" ]]; then
-    echo "PASS: $desc"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $desc"
-    echo "       got    '$got'"
-    echo "       wanted '$want'"
-    FAIL=$((FAIL + 1))
-  fi
-}
+check() { assert_eq "$1" "$3" "$2"; }
 
-has_branch() {
-  if git -C "$1.git" rev-parse --verify --quiet "refs/heads/$BRANCH" >/dev/null 2>&1; then
-    echo yes
-  else
-    echo no
-  fi
+nonzero() { [[ $RC != 0 ]] && echo nonzero || echo zero; }
+
+has_ref() {
+  if git -C "$1" rev-parse --verify --quiet "refs/heads/$2" >/dev/null 2>&1; then echo yes; else echo no; fi
+}
+has_branch() { has_ref "$1.git" "$BRANCH"; }
+
+login_stub() {
+  mkdir -p "$1"
+  printf '#!/usr/bin/env bash\n[[ "$1" == api ]] && echo example-user && exit 0\n%s\n' "$2" >"$1/gh"
+  chmod +x "$1/gh"
 }
 
 branch_config() {
@@ -235,88 +225,85 @@ cat >"$stub/gh" <<'STUB'
 exit 1
 STUB
 chmod +x "$stub/gh"
-(cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" --pr 42) >/dev/null 2>&1
-check "pr-worktree: --pr 42 exits 0" "$?" "0"
+stub_run() {
+  ERR=$(cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" "$@" 2>&1 >/dev/null)
+  RC=$?
+}
+feat_b() { git -C "$1" rev-parse --verify --quiet refs/heads/feat/b; }
+stub_run --pr 42
+check "pr-worktree: --pr 42 exits 0" "$RC" "0"
 check "pr-worktree: origin holds B's head commit" \
-  "$(git -C "$WORKDIR/pr-worktree/origin.git" rev-parse --verify --quiet refs/heads/feat/b)" \
+  "$(feat_b "$WORKDIR/pr-worktree/origin.git")" \
   "$(git -C "$wt_b" rev-parse HEAD)"
-missing_exit=zero
-(cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" --pr 43) >/dev/null 2>&1 || missing_exit=nonzero
-check "pr-worktree: head branch with no local branch exits non-zero" "$missing_exit" "nonzero"
-empty_exit=zero
-(cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" --pr "") >/dev/null 2>&1 || empty_exit=nonzero
-check "pr-worktree: --pr with no number exits non-zero" "$empty_exit" "nonzero"
-fork_exit=zero
-(cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" --pr 44) >/dev/null 2>&1 || fork_exit=nonzero
-check "pr-worktree: head repository other than the push remote exits non-zero" "$fork_exit" "nonzero"
+stub_run --pr 43
+check "pr-worktree: head branch with no local branch exits non-zero" "$(nonzero)" "nonzero"
+stub_run --pr ""
+check "pr-worktree: --pr with no number exits non-zero" "$(nonzero)" "nonzero"
+stub_run --pr 44
+check "pr-worktree: head repository other than the push remote exits non-zero" "$(nonzero)" "nonzero"
 git -C "$wc" update-ref refs/heads/--mirror HEAD
-dash_exit=zero
-(cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" --pr 45) >/dev/null 2>&1 || dash_exit=nonzero
-check "pr-worktree: head branch starting with '-' exits non-zero" "$dash_exit" "nonzero"
+stub_run --pr 45
+check "pr-worktree: head branch starting with '-' exits non-zero" "$(nonzero)" "nonzero"
 wt_d="$WORKDIR/pr-worktree/wt-d"
 git -C "$wc" worktree add -q --detach "$wt_d" feat/b 2>/dev/null
 git -C "$wt_d" commit -q --allow-empty -m "fix on a detached head"
-(cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" --dir "$wt_d" --pr 42) >/dev/null 2>&1
-check "pr-worktree: --dir --pr exits 0" "$?" "0"
+stub_run --dir "$wt_d" --pr 42
+check "pr-worktree: --dir --pr exits 0" "$RC" "0"
 check "pr-worktree: --dir pushed that checkout's detached HEAD to the PR head branch" \
-  "$(git -C "$WORKDIR/pr-worktree/origin.git" rev-parse --verify --quiet refs/heads/feat/b)" \
+  "$(feat_b "$WORKDIR/pr-worktree/origin.git")" \
   "$(git -C "$wt_d" rev-parse HEAD)"
 git -C "$wt_d" commit -q --allow-empty -m "second fix on a detached head"
-(cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" --pr 42 --dir "$wt_d") >/dev/null 2>&1
-check "pr-worktree: --pr --dir exits 0" "$?" "0"
+stub_run --pr 42 --dir "$wt_d"
+check "pr-worktree: --pr --dir exits 0" "$RC" "0"
 check "pr-worktree: --pr --dir pushed that checkout's HEAD to the PR head branch" \
-  "$(git -C "$WORKDIR/pr-worktree/origin.git" rev-parse --verify --quiet refs/heads/feat/b)" \
+  "$(feat_b "$WORKDIR/pr-worktree/origin.git")" \
   "$(git -C "$wt_d" rev-parse HEAD)"
 for args in "--pr 42 extra" "--pr 42 --bogus" "feat/b extra" "--pr 42 feat/b" "--pr 42 --pr 43" "--dir"; do
-  extra_exit=zero
-  # shellcheck disable=SC2086 # word-split on purpose: each entry is an argv.
-  extra_err=$(cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" $args 2>&1 >/dev/null) || extra_exit=nonzero
-  check "pr-worktree: '$args' exits non-zero" "$extra_exit" "nonzero"
+  read -ra argv <<<"$args"
+  stub_run "${argv[@]}"
+  check "pr-worktree: '$args' exits non-zero" "$(nonzero)" "nonzero"
   check "pr-worktree: '$args' is refused before any push" \
-    "$([[ $extra_err == *"push-branch.sh: "*"; not pushing"* ]] && echo refused || echo "$extra_err")" "refused"
+    "$([[ $ERR == *"push-branch.sh: "*"; not pushing"* ]] && echo refused || echo "$ERR")" "refused"
 done
 git init -q --bare "$WORKDIR/pr-worktree/other.git"
 git -C "$wc" remote set-url --push origin https://github.com/pr-worktree/other.git
-pushurl_exit=zero
-(cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" --pr 42) >/dev/null 2>&1 || pushurl_exit=nonzero
-check "pr-worktree: push URL other than the PR head repository exits non-zero" "$pushurl_exit" "nonzero"
+stub_run --pr 42
+check "pr-worktree: push URL other than the PR head repository exits non-zero" "$(nonzero)" "nonzero"
 check "pr-worktree: the other push URL did not receive the branch" \
-  "$(git -C "$WORKDIR/pr-worktree/other.git" rev-parse --verify --quiet refs/heads/feat/b || echo none)" "none"
+  "$(feat_b "$WORKDIR/pr-worktree/other.git" || echo none)" "none"
 git init -q --bare "$WORKDIR/elsewhere/pr-worktree/origin.git"
 for url in "$WORKDIR/elsewhere/pr-worktree/origin.git" \
   https://github.com/elsewhere/pr-worktree/origin.git \
   git@github-work:pr-worktree/origin.git; do
   git -C "$wc" remote set-url --push origin "$url"
-  host_exit=zero
-  host_err=$(cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" --pr 42 2>&1 >/dev/null) || host_exit=nonzero
+  stub_run --pr 42
   check "pr-worktree: push URL $url, not the github.com head repository, exits non-zero" \
-    "$host_exit" "nonzero"
+    "$(nonzero)" "nonzero"
   check "pr-worktree: push URL $url is refused by the head-repository check" \
-    "$([[ $host_err == *"not PR '42' head repository"* ]] && echo refused || echo "$host_err")" "refused"
+    "$([[ $ERR == *"not PR '42' head repository"* ]] && echo refused || echo "$ERR")" "refused"
   check "pr-worktree: push URL $url did not receive the branch" \
-    "$(git -C "$WORKDIR/elsewhere/pr-worktree/origin.git" rev-parse --verify --quiet refs/heads/feat/b || echo none)" "none"
+    "$(feat_b "$WORKDIR/elsewhere/pr-worktree/origin.git" || echo none)" "none"
 done
 for url in ssh://git@github.com/pr-worktree/origin.git git@github.com:pr-worktree/origin.git; do
   git -C "$wt_d" commit -q --allow-empty -m "push over $url"
   git -C "$wc" remote set-url --push origin "$url"
-  (cd "$wc" && PATH="$stub:$PATH" bash "$PUSH_BRANCH" --dir "$wt_d" --pr 42) >/dev/null 2>&1
-  check "pr-worktree: push URL $url exits 0" "$?" "0"
+  stub_run --dir "$wt_d" --pr 42
+  check "pr-worktree: push URL $url exits 0" "$RC" "0"
   check "pr-worktree: push URL $url pushed the PR head branch" \
-    "$(git -C "$WORKDIR/pr-worktree/origin.git" rev-parse --verify --quiet refs/heads/feat/b)" \
+    "$(feat_b "$WORKDIR/pr-worktree/origin.git")" \
     "$(git -C "$wt_d" rev-parse HEAD)"
 done
 unset PB_GITHUB_ROOT
 
 LANE="example-lane[bot]"
 lane_run() {
-  rm -f "$LOG"/*
+  rm -f "${LOG:?}"/*
   (cd "$1" && shift && PB_LOGIN="$LANE" PB_RECORD_PUSH=1 bash "$PUSH_BRANCH" "$@") >/dev/null 2>&1
   RC=$?
 }
 lane_dest() {
   if [[ -f "$LOG/push.argv" ]]; then tail -2 "$LOG/push.argv" | paste -sd' '; else echo NONE; fi
 }
-nonzero() { [[ $RC != 0 ]] && echo nonzero || echo zero; }
 wc=$(make_clone lane)
 git -C "$wc" remote set-url origin git@github.com:example-org/app.git
 PB_IDENTITY="$LANE" lane_run "$wc"
@@ -373,21 +360,18 @@ check "lane, idle branch: exits non-zero" "$(nonzero)" "nonzero"
 check "lane, idle branch: nothing pushed" "$(lane_dest)" "NONE"
 
 wc=$(make_clone operator)
-rm -f "$LOG"/*
+rm -f "${LOG:?}"/*
 (cd "$wc" && PB_LOGIN=operator-example bash "$PUSH_BRANCH") >/dev/null 2>&1
 check "operator: the remote received the branch by plain git" "$(has_branch "$WORKDIR/operator/origin")" "yes"
 check "operator: no identity preflight" "$([[ -f $LOG/preflight.argv ]] && echo ran || echo none)" "none"
 
 wc=$(make_clone login-fail)
-rm -f "$LOG"/*
+rm -f "${LOG:?}"/*
 (cd "$wc" && PB_LOGIN_FAIL=1 bash "$PUSH_BRANCH") >/dev/null 2>&1
 check "login read failed: exit 0 on the operator path" "$?" "0"
 check "login read failed: the remote received the branch by plain git" "$(has_branch "$WORKDIR/login-fail/origin")" "yes"
 check "login read failed: no identity preflight" "$([[ -f $LOG/preflight.argv ]] && echo ran || echo none)" "none"
 
-has_ref() {
-  if git -C "$1" rev-parse --verify --quiet "refs/heads/$2" >/dev/null 2>&1; then echo yes; else echo no; fi
-}
 refuse_case() {
   local desc="$1" bare="$2" ref="$3" want_msg="$4" cwd="$5"
   shift 5
@@ -415,8 +399,6 @@ bare="$WORKDIR/remote-trunk/origin.git"
 git -C "$wc" branch -q trunk
 git -C "$wc" branch -q -f main
 git -C "$wc" branch -q -f master
-git -C "$wc" push -q origin "HEAD:refs/heads/trunk" 2>/dev/null
-git -C "$bare" symbolic-ref HEAD refs/heads/trunk
 remote_trunk=$(git -C "$bare" rev-parse refs/heads/trunk)
 git -C "$wc" commit -q --allow-empty -m "local trunk ahead"
 git -C "$wc" branch -q -f trunk HEAD
@@ -474,14 +456,15 @@ check "--pr fork head main: the fork received main" "$(has_ref "$WORKDIR/default
 STUB=""
 unset PB_GITHUB_ROOT
 
+enable_sync() {
+  mkdir -p "$1/docs/conventions"
+  echo 'sync_stale_base: true' >"$1/docs/conventions/source-control.yaml"
+}
 sync_clone() {
   local wc
   wc=$(make_clone "$1")
   printf '%s\n' 1 2 3 4 5 6 7 8 9 10 >"$wc/c.txt"
-  if [[ $2 == yes ]]; then
-    mkdir -p "$wc/docs/conventions"
-    echo 'sync_stale_base: true' >"$wc/docs/conventions/source-control.yaml"
-  fi
+  [[ $2 != yes ]] || enable_sync "$wc"
   git -C "$wc" add -A
   git -C "$wc" commit -q -m shared
   git -C "$wc" push -q origin HEAD:refs/heads/trunk 2>/dev/null
@@ -494,19 +477,19 @@ set_line() {
 }
 advance_base() {
   local o="$WORKDIR/$1/other"
-  [[ -d $o ]] || {
-    git clone -q -b trunk "$WORKDIR/$1/origin.git" "$o" 2>/dev/null
-    git -C "$o" config user.email other@example.com
-    git -C "$o" config user.name Other
-  }
+  [[ -d $o ]] || git clone -q -b trunk "$WORKDIR/$1/origin.git" "$o" 2>/dev/null
   [[ -f $o/$2 ]] || : >"$o/$2"
   set_line "$o" "$2" "$3" "$4"
   git -C "$o" push -q origin trunk 2>/dev/null
 }
+diverge() {
+  set_line "$1" c.txt 1 branch-one
+  advance_base "$2" c.txt 10 base-ten
+}
 sync_run() {
   local wc="$1"
   shift
-  rm -f "$LOG"/*
+  rm -f "${LOG:?}"/*
   OLD_TIP=$(git -C "$wc" rev-parse HEAD)
   (cd "$wc" && bash "$PUSH_BRANCH" "$@") >/dev/null 2>"$LOG/err"
   RC=$?
@@ -533,8 +516,7 @@ check "sync, stale no overlap: HEAD unchanged" "$(git -C "$wc" rev-parse HEAD)" 
 check "sync, stale no overlap: the remote received HEAD" "$(pushed sync-disjoint)" "$OLD_TIP"
 
 wc=$(sync_clone sync-overlap yes)
-set_line "$wc" c.txt 1 branch-one
-advance_base sync-overlap c.txt 10 base-ten
+diverge "$wc" sync-overlap
 sync_run "$wc"
 check "sync, overlap: exit 0" "$RC" "0"
 check "sync, overlap: HEAD is a merge commit" "$(parents "$wc")" "3"
@@ -553,8 +535,7 @@ sign_cfg() {
 wc=$(sync_clone sync-gpgsign yes)
 sign_cfg "$wc"
 git -C "$wc" config commit.gpgsign true
-set_line "$wc" c.txt 1 branch-one
-advance_base sync-gpgsign c.txt 10 base-ten
+diverge "$wc" sync-gpgsign
 sync_run "$wc"
 check "sync, commit.gpgsign: exit 0" "$RC" "0"
 check "sync, commit.gpgsign: HEAD is a merge commit" "$(parents "$wc")" "3"
@@ -585,15 +566,13 @@ check "sync, conflict: HEAD unchanged" "$(git -C "$wc" rev-parse HEAD)" "$OLD_TI
 check "sync, conflict: the remote did not receive the branch" "$(pushed sync-conflict)" "none"
 
 wc=$(sync_clone sync-off no)
-set_line "$wc" c.txt 1 branch-one
-advance_base sync-off c.txt 10 base-ten
+diverge "$wc" sync-off
 sync_run "$wc"
 check "sync, no config: exit 0" "$RC" "0"
 check "sync, no config: nothing fetched" "$(fetched)" "none"
 check "sync, no config: HEAD unchanged" "$(git -C "$wc" rev-parse HEAD)" "$OLD_TIP"
 wc=$(sync_clone sync-flag-off yes)
-set_line "$wc" c.txt 1 branch-one
-advance_base sync-flag-off c.txt 10 base-ten
+diverge "$wc" sync-flag-off
 sync_run "$wc" --no-sync-stale-base
 check "sync, --no-sync-stale-base: exit 0" "$RC" "0"
 check "sync, --no-sync-stale-base: nothing fetched" "$(fetched)" "none"
@@ -603,22 +582,20 @@ sync_run "$wc" --check
 check "sync, --check: nothing fetched" "$(fetched)" "none"
 
 wc=$(sync_clone sync-flag-on no)
-set_line "$wc" c.txt 1 branch-one
-advance_base sync-flag-on c.txt 10 base-ten
+diverge "$wc" sync-flag-on
 sync_run "$wc" --sync-stale-base
 check "sync, --sync-stale-base: exit 0" "$RC" "0"
 check "sync, --sync-stale-base: HEAD is a merge commit" "$(parents "$wc")" "3"
 for args in "--sync-stale-base --no-sync-stale-base" "--sync-stale-base --sync-stale-base"; do
-  # shellcheck disable=SC2086 # word-split on purpose: each entry is an argv.
-  sync_run "$wc" $args
+  read -ra argv <<<"$args"
+  sync_run "$wc" "${argv[@]}"
   check "sync, '$args': refused" "$RC" "1"
 done
 
 wc=$(sync_clone sync-stacked yes)
 git -C "$wc" push -q origin HEAD:refs/heads/stack 2>/dev/null
 git -C "$wc" remote set-url origin https://github.com/sync-stacked/origin.git
-set_line "$wc" c.txt 1 branch-one
-advance_base sync-stacked c.txt 10 base-ten
+diverge "$wc" sync-stacked
 PB_GITHUB_ROOT="$WORKDIR" PB_PR_BASE=stack PB_PR_BASE_REPO=sync-stacked/origin sync_run "$wc"
 check "sync, stacked PR: exit 0" "$RC" "0"
 check "sync, stacked PR: fetched its base" "$(grep -c 'origin +refs/heads/stack:' "$LOG/fetch.log")" "1"
@@ -642,15 +619,10 @@ PB_GITHUB_ROOT="$WORKDIR" git -C "$wc" fetch -q upstream
 set_line "$wc" c.txt 1 branch-one
 up="$WORKDIR/sync-fork/up"
 git clone -q -b trunk "$WORKDIR/sync-fork/upstream.git" "$up" 2>/dev/null
-git -C "$up" config user.email up@example.com
-git -C "$up" config user.name Up
 set_line "$up" c.txt 10 upstream-ten
 git -C "$up" push -q origin trunk 2>/dev/null
 fork_stub="$WORKDIR/sync-fork/bin"
-mkdir -p "$fork_stub"
-# shellcheck disable=SC2016 # the stub body expands when it runs, not here.
-printf '#!/usr/bin/env bash\n[[ "$1" == api ]] && echo example-user && exit 0\necho "%s sync-fork/origin sync-fork/upstream trunk"\n' "$BRANCH" >"$fork_stub/gh"
-chmod +x "$fork_stub/gh"
+login_stub "$fork_stub" "echo '$BRANCH sync-fork/origin sync-fork/upstream trunk'"
 PATH="$fork_stub:$PATH" PB_GITHUB_ROOT="$WORKDIR" sync_run "$wc" --pr 50
 check "sync, fork head: exit 0" "$RC" "0"
 check "sync, fork head: fetched the base from upstream" "$(grep -c 'upstream +refs/heads/trunk:' "$LOG/fetch.log")" "1"
@@ -661,14 +633,9 @@ fork_base_clone() {
   git init -q --bare "$WORKDIR/$3/upstream.git"
   up="$WORKDIR/$3/upseed"
   git clone -q "$WORKDIR/$3/upstream.git" "$up" 2>/dev/null
-  git -C "$up" config user.email up@example.com
-  git -C "$up" config user.name Up
   git -C "$up" checkout -q -b trunk
   git -C "$wc" show HEAD:c.txt >"$up/c.txt"
-  if [[ $up_on == yes ]]; then
-    mkdir -p "$up/docs/conventions"
-    echo 'sync_stale_base: true' >"$up/docs/conventions/source-control.yaml"
-  fi
+  [[ $up_on != yes ]] || enable_sync "$up"
   git -C "$up" add -A
   git -C "$up" commit -q -m upstream
   git -C "$up" push -q origin trunk 2>/dev/null
@@ -697,8 +664,7 @@ check "sync, base turns it on, fork does not: merged upstream's trunk" "$(git -C
 wc=$(sync_clone sync-quiet no)
 git -C "$wc" remote add upstream "$WORKDIR/sync-quiet/origin.git"
 git -C "$wc" fetch -q upstream
-set_line "$wc" c.txt 1 branch-one
-advance_base sync-quiet c.txt 10 base-ten
+diverge "$wc" sync-quiet
 PB_PR_BASE=trunk sync_run "$wc"
 check "sync, off everywhere: exit 0" "$RC" "0"
 check "sync, off everywhere: no forge read of the base" "$(grep -c . "$LOG/gh.log" 2>/dev/null || echo 0)" "0"
@@ -706,12 +672,10 @@ check "sync, off everywhere: nothing fetched" "$(fetched)" "none"
 check "sync, off everywhere: one ls-remote (the default-branch check)" "$(wc -l <"$LOG/ls-remote.log" | tr -d ' ')" "1"
 
 wc=$(sync_clone sync-head-config no)
-mkdir -p "$wc/docs/conventions"
-echo 'sync_stale_base: true' >"$wc/docs/conventions/source-control.yaml"
+enable_sync "$wc"
 git -C "$wc" add -A
 git -C "$wc" commit -q -m "head turns it on"
-set_line "$wc" c.txt 1 branch-one
-advance_base sync-head-config c.txt 10 base-ten
+diverge "$wc" sync-head-config
 sync_run "$wc"
 check "sync, head-only config: exit 0" "$RC" "0"
 check "sync, head-only config: nothing fetched" "$(fetched)" "none"
@@ -719,16 +683,15 @@ check "sync, head-only config: HEAD unchanged" "$(git -C "$wc" rev-parse HEAD)" 
 
 wc=$(make_clone sync-repo-rule)
 printf '%s\n' 1 2 3 4 5 6 7 8 9 10 >"$wc/c.txt"
-mkdir -p "$wc/docs/conventions" "$wc/scripts"
-echo 'sync_stale_base: true' >"$wc/docs/conventions/source-control.yaml"
+enable_sync "$wc"
+mkdir -p "$wc/scripts"
 printf '#!/usr/bin/env bash\necho "$*" >"%s/rule.argv"\nexit 0\n' "$LOG" >"$wc/scripts/check-stale-base-overlap.sh"
 git -C "$wc" add -A
 git -C "$wc" commit -q -m "shared with the base rule"
 git -C "$wc" push -q origin HEAD:refs/heads/trunk 2>/dev/null
 printf '#!/usr/bin/env bash\ntouch "%s/head-rule-ran"\nexit 1\n' "$LOG" >"$wc/scripts/check-stale-base-overlap.sh"
 git -C "$wc" commit -q -am "head edits the rule"
-set_line "$wc" c.txt 1 branch-one
-advance_base sync-repo-rule c.txt 10 base-ten
+diverge "$wc" sync-repo-rule
 sync_run "$wc"
 check "sync, repo rule: exit 0" "$RC" "0"
 check "sync, repo rule: the base's copy ran with --check and the fetched base" "$(cat "$LOG/rule.argv" 2>/dev/null)" "--check origin/trunk"
@@ -753,8 +716,7 @@ check "sync, stacked base's rule: did not run" "$([[ -e $LOG/stacked-rule-ran ]]
 check "sync, stacked base's rule: the overlapping paths merged the base" "$(git -C "$wc" rev-parse HEAD^2)" "$STACK_TIP"
 
 wc=$(sync_clone sync-dirty yes)
-set_line "$wc" c.txt 1 branch-one
-advance_base sync-dirty c.txt 10 base-ten
+diverge "$wc" sync-dirty
 echo dirty >>"$wc/c.txt"
 sync_run "$wc"
 check "sync, dirty tree: exit 0" "$RC" "0"
@@ -766,6 +728,11 @@ pre_run() {
   shift
   OUT=$(cd "$wc" && bash "$PUSH_BRANCH" "$@" 2>"$LOG/err")
   RC=$?
+}
+pre_refused() {
+  check "$1: refused" "$(nonzero)" "nonzero"
+  check "$1: says why" "$(grep -c "$2" "$LOG/err")" "1"
+  check "$1: prints no target" "$OUT" ""
 }
 TAB=$'\t'
 pre_github_clone() {
@@ -786,9 +753,7 @@ check "--preflight, feature branch: no upstream written" "$(branch_config "$wc" 
 
 git -C "$wc" checkout -q --detach
 pre_run "$wc" --preflight
-check "--preflight, detached HEAD with no branch: refused" "$(nonzero)" "nonzero"
-check "--preflight, detached HEAD with no branch: says why" "$(grep -c 'needs a branch name' "$LOG/err")" "1"
-check "--preflight, detached HEAD with no branch: prints no target" "$OUT" ""
+pre_refused "--preflight, detached HEAD with no branch" 'needs a branch name'
 pre_run "$wc" --preflight "$BRANCH"
 check "--preflight, detached HEAD, branch named: prints the target" "$OUT" "origin${TAB}${BRANCH}"
 pre_run "$wc" --preflight --check "$BRANCH"
@@ -798,36 +763,22 @@ unset PB_GITHUB_ROOT
 wc=$(make_clone pre-default)
 git -C "$wc" branch -q -f main
 pre_run "$wc" --preflight main
-check "--preflight, main: refused" "$(nonzero)" "nonzero"
-check "--preflight, main: says why" "$(grep -c "'main' is refused" "$LOG/err")" "1"
-check "--preflight, main: prints no target" "$OUT" ""
+pre_refused "--preflight, main" "'main' is refused"
 check "--preflight, main: nothing pushed" "$(has_ref "$WORKDIR/pre-default/origin.git" main)" "no"
 
-pr_stub() {
-  mkdir -p "$WORKDIR/pre-stub"
-  # shellcheck disable=SC2016 # False positive: the $1 belongs to the generated stub.
-  printf '#!/usr/bin/env bash\n[[ "$1" == api ]] && echo example-user && exit 0\necho "%s"\n' "$1" >"$WORKDIR/pre-stub/gh"
-  chmod +x "$WORKDIR/pre-stub/gh"
-}
+pr_stub() { login_stub "$WORKDIR/pre-stub" "echo '$1'"; }
 
-wc=$(make_clone pre-fork)
+wc=$(pre_github_clone pre-fork elsewhere)
 git -C "$wc" branch -q feat/b
-git -C "$wc" remote set-url origin https://github.com/elsewhere/app.git
-mkdir -p "$WORKDIR/pre-fork/root/elsewhere"
-mv "$WORKDIR/pre-fork/origin.git" "$WORKDIR/pre-fork/root/elsewhere/app.git"
 pr_stub "feat/b example-org/app example-org/app"
 PATH="$WORKDIR/pre-stub:$PATH" PB_GITHUB_ROOT="$WORKDIR/pre-fork/root" pre_run "$wc" --preflight --pr 42
-check "--preflight, push URL not the PR's head repository: refused" "$(nonzero)" "nonzero"
-check "--preflight, push URL not the PR's head repository: says why" "$(grep -c "not PR '42' head repository" "$LOG/err")" "1"
-check "--preflight, push URL not the PR's head repository: prints no target" "$OUT" ""
+pre_refused "--preflight, push URL not the PR's head repository" "not PR '42' head repository"
 
 wc=$(make_clone pre-forkhead)
 git -C "$wc" branch -q feat/b
 pr_stub "feat/b fork-owner/app example-org/app"
 PATH="$WORKDIR/pre-stub:$PATH" pre_run "$wc" --preflight --pr 42
-check "--preflight, fork head: refused" "$(nonzero)" "nonzero"
-check "--preflight, fork head: says why" "$(grep -c 'head is in a fork' "$LOG/err")" "1"
-check "--preflight, fork head: prints no target" "$OUT" ""
+pre_refused "--preflight, fork head" 'head is in a fork'
 pr_stub "feat/b example-org/app"
 PATH="$WORKDIR/pre-stub:$PATH" pre_run "$wc" --preflight --pr 42
 check "--preflight, base repository unread: refused" "$(nonzero)" "nonzero"
@@ -835,33 +786,22 @@ check "--preflight, base repository unread: prints no target" "$OUT" ""
 
 wc=$(pre_github_clone pre-noprfork fork-owner)
 PB_GITHUB_ROOT="$WORKDIR/pre-noprfork/root" pre_run "$wc" --preflight "$BRANCH"
-check "--preflight, branch on a fork remote: refused" "$(nonzero)" "nonzero"
-check "--preflight, branch on a fork remote: says why" "$(grep -c "not repository 'example-org/app'" "$LOG/err")" "1"
-check "--preflight, branch on a fork remote: prints no target" "$OUT" ""
+pre_refused "--preflight, branch on a fork remote" "not repository 'example-org/app'"
 
 wc=$(pre_github_clone pre-noprread example-org)
-mkdir -p "$WORKDIR/pre-noread"
-# shellcheck disable=SC2016 # False positive: the $1 belongs to the generated stub.
-printf '#!/usr/bin/env bash\n[[ "$1" == api ]] && echo example-user && exit 0\nexit 1\n' >"$WORKDIR/pre-noread/gh"
-chmod +x "$WORKDIR/pre-noread/gh"
+login_stub "$WORKDIR/pre-noread" "exit 1"
 PATH="$WORKDIR/pre-noread:$PATH" PB_GITHUB_ROOT="$WORKDIR/pre-noprread/root" pre_run "$wc" --preflight "$BRANCH"
-check "--preflight, repository unread: refused" "$(nonzero)" "nonzero"
-check "--preflight, repository unread: says why" "$(grep -c 'the repository could not be read' "$LOG/err")" "1"
-check "--preflight, repository unread: prints no target" "$OUT" ""
+pre_refused "--preflight, repository unread" 'the repository could not be read'
 
 wc=$(make_clone pre-login)
 PB_LOGIN_FAIL=1 pre_run "$wc" --preflight "$BRANCH"
-check "--preflight, login read failed: refused" "$(nonzero)" "nonzero"
-check "--preflight, login read failed: says why" "$(grep -c 'acting login could not be read' "$LOG/err")" "1"
-check "--preflight, login read failed: prints no target" "$OUT" ""
+pre_refused "--preflight, login read failed" 'acting login could not be read'
 check "--preflight, login read failed: nothing pushed" "$(has_branch "$WORKDIR/pre-login/origin")" "no"
 
 wc=$(make_clone pre-lane)
 rm -f "$LOG/push.argv"
 PB_LOGIN="$LANE" PB_IDENTITY="$LANE" PB_RECORD_PUSH=1 pre_run "$wc" --preflight "$BRANCH"
-check "--preflight in a lane: refused" "$(nonzero)" "nonzero"
-check "--preflight in a lane: says why" "$(grep -c 'refused in a lane' "$LOG/err")" "1"
-check "--preflight in a lane: prints no target" "$OUT" ""
+pre_refused "--preflight in a lane" 'refused in a lane'
 check "--preflight in a lane: lane-push.sh did not run" "$(lane_dest)" "NONE"
 
 if command -v python3 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
@@ -901,11 +841,19 @@ EOF
       '<!-- reviewer-media:end -->' '' '## Summary' '' 'Text.' >"$MEDIA/body"
     : >"$MEDIA/edits"
   }
+  media_run() {
+    (cd "$1" && shift && PATH="$MEDIA/bin:$PATH" bash "$PUSH_BRANCH" "$@") >/dev/null 2>"$LOG/err"
+    RC=$?
+  }
+  reject_push() {
+    printf '#!/bin/sh\nexit 1\n' >"$1/hooks/pre-receive"
+    chmod +x "$1/hooks/pre-receive"
+  }
 
   wc=$(make_clone media-stale)
   media_body "$OLD_SHA"
-  (cd "$wc" && PATH="$MEDIA/bin:$PATH" bash "$PUSH_BRANCH") >/dev/null 2>"$LOG/err"
-  check "stale media: the push exits 0" "$?" "0"
+  media_run "$wc"
+  check "stale media: the push exits 0" "$RC" "0"
   check "stale media: origin received the branch" "$(has_branch "$WORKDIR/media-stale/origin")" "yes"
   check "stale media: the section says which commit it shows" \
     "$(grep -c "^Out of date: shows commit $OLD_SHA\$" "$MEDIA/body")" "1"
@@ -916,28 +864,28 @@ EOF
 
   wc=$(make_clone media-current)
   media_body "$(git -C "$wc" rev-parse HEAD)"
-  (cd "$wc" && PATH="$MEDIA/bin:$PATH" bash "$PUSH_BRANCH") >/dev/null 2>&1
-  check "current media: the push exits 0" "$?" "0"
+  media_run "$wc"
+  check "current media: the push exits 0" "$RC" "0"
   check "current media: a section for the pushed commit is not edited" "$(grep -c . "$MEDIA/edits")" "0"
 
   wc=$(make_clone media-dir)
   media_body "$OLD_SHA"
-  (cd "$WORKDIR" && PATH="$MEDIA/bin:$PATH" bash "$PUSH_BRANCH" --dir "$wc" "$BRANCH") >/dev/null 2>&1
-  check "stale media, --dir: the push exits 0" "$?" "0"
+  media_run "$WORKDIR" --dir "$wc" "$BRANCH"
+  check "stale media, --dir: the push exits 0" "$RC" "0"
   check "stale media, --dir: origin received the branch" "$(has_branch "$WORKDIR/media-dir/origin")" "yes"
   check "stale media, --dir: the section says which commit it shows" \
     "$(grep -c "^Out of date: shows commit $OLD_SHA\$" "$MEDIA/body")" "1"
 
   wc=$(make_clone media-unread)
   rm -f "$MEDIA/body"
-  (cd "$wc" && PATH="$MEDIA/bin:$PATH" bash "$PUSH_BRANCH") >/dev/null 2>&1
-  check "stale media, PR unread: the push still exits 0" "$?" "0"
+  media_run "$wc"
+  check "stale media, PR unread: the push still exits 0" "$RC" "0"
   check "stale media, PR unread: origin received the branch" "$(has_branch "$WORKDIR/media-unread/origin")" "yes"
 
   wc=$(make_clone media-resolve)
   media_body "$OLD_SHA"
   : >"$MEDIA/calls"
-  (cd "$wc" && PATH="$MEDIA/bin:$PATH" bash "$PUSH_BRANCH") >/dev/null 2>&1
+  media_run "$wc"
   check "stale media, by branch: the PR is looked up by its head branch" \
     "$(grep -c "^pr list --head $BRANCH " "$MEDIA/calls")" "1"
   check "stale media, by branch: media.py reads the PR by number, not the branch name" \
@@ -946,32 +894,26 @@ EOF
   wc=$(make_clone media-no-pr)
   media_body "$OLD_SHA"
   : >"$MEDIA/no-pr"
-  (cd "$wc" && PATH="$MEDIA/bin:$PATH" bash "$PUSH_BRANCH") >/dev/null 2>&1
-  check "stale media, no PR for the branch: the push exits 0" "$?" "0"
+  media_run "$wc"
+  check "stale media, no PR for the branch: the push exits 0" "$RC" "0"
   check "stale media, no PR for the branch: nothing is edited" "$(grep -c . "$MEDIA/edits")" "0"
   rm -f "$MEDIA/no-pr"
 
   wc=$(make_clone media-rejected)
   media_body "$OLD_SHA"
-  printf '#!/bin/sh\nexit 1\n' >"$WORKDIR/media-rejected/origin.git/hooks/pre-receive"
-  chmod +x "$WORKDIR/media-rejected/origin.git/hooks/pre-receive"
-  rc=0
-  (cd "$wc" && PATH="$MEDIA/bin:$PATH" bash "$PUSH_BRANCH") >/dev/null 2>&1 || rc=$?
-  check "stale media, push refused: the push fails" "$((rc != 0))" "1"
+  reject_push "$WORKDIR/media-rejected/origin.git"
+  media_run "$wc"
+  check "stale media, push refused: the push fails" "$((RC != 0))" "1"
   check "stale media, push refused: the section is not marked out of date" "$(grep -c . "$MEDIA/edits")" "0"
 
   wc=$(make_clone media-dir-rejected)
   media_body "$OLD_SHA"
-  printf '#!/bin/sh\nexit 1\n' >"$WORKDIR/media-dir-rejected/origin.git/hooks/pre-receive"
-  chmod +x "$WORKDIR/media-dir-rejected/origin.git/hooks/pre-receive"
-  rc=0
-  (cd "$WORKDIR" && PATH="$MEDIA/bin:$PATH" bash "$PUSH_BRANCH" --dir "$wc" "$BRANCH") >/dev/null 2>&1 || rc=$?
-  check "stale media, --dir push refused: the push fails" "$((rc != 0))" "1"
+  reject_push "$WORKDIR/media-dir-rejected/origin.git"
+  media_run "$WORKDIR" --dir "$wc" "$BRANCH"
+  check "stale media, --dir push refused: the push fails" "$((RC != 0))" "1"
   check "stale media, --dir push refused: the section is not marked out of date" "$(grep -c . "$MEDIA/edits")" "0"
 else
-  echo "SKIP: stale reviewer media cases need python3 and jq"
+  skip_case "stale reviewer media cases need python3 and jq"
 fi
 
-echo
-echo "Results: ${PASS} passed, ${FAIL} failed"
-[[ $FAIL -eq 0 ]]
+[[ $FAILED -eq 0 ]] || exit 1

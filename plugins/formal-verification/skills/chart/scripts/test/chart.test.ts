@@ -17,14 +17,11 @@ import {
   type Graph,
   hasSection,
   key,
-  type Lasso,
   LEVEL,
   type PathStep,
   type Rule,
-  ruleKey,
   show,
   type Spec,
-  type State,
   stateRules,
   type Step,
   type Value,
@@ -71,11 +68,14 @@ const graphOf = (states: StateRow[], steps: StepRow[]) => {
   return graph;
 };
 
-const lookup = <K, V>(map: ReadonlyMap<K, V>, k: K) => {
-  const v = map.get(k);
-  assert.ok(v !== undefined, `${inspect(k)} is missing`);
-  return v;
-};
+const pairGraph = () =>
+  graphOf(
+    [
+      ["s0", { n: 0 }, true],
+      ["s1", { n: 1 }],
+    ],
+    [["s0", "s1", "Go"]],
+  );
 
 const field = (value: Value, name: string) => {
   if (typeof value !== "object" || value.kind !== "function")
@@ -215,6 +215,17 @@ test("equal TLA+ values share one key and unequal ones do not, as TLC compares t
     assert.notEqual(key(parseValue(a)), key(parseValue(b)), `${a} # ${b}`);
 });
 
+function* brokenVerdicts(name: string, rules: Rule[]) {
+  for (const f of fs.readdirSync(path.join(here, "corpus", name)).sort()) {
+    if (!/^verdict-\d+\.out$/.test(f)) continue;
+    const messages = [...readMessages(fileLines(corpus(name, f)))];
+    const { broke } = readVerdict(messages);
+    for (const rule of rules)
+      if (broke?.kind === rule.kind && (broke.kind === "deadlock" || rule.name === broke.name))
+        yield { rule, messages };
+  }
+}
+
 function replay(name: string, graph: Graph) {
   const spec = corpusSpec(name);
   const names = spec.variables;
@@ -223,15 +234,7 @@ function replay(name: string, graph: Graph) {
   const marks = readMarks(readMessages(fileLines(corpus(name, "ChartRun.out"))), "chart");
   const past = mark(graph, marks, names, rules, find);
   const drawn = !fs.existsSync(corpus(name, "ChartRun.exit"));
-  for (const f of fs.readdirSync(path.join(here, "corpus", name)).sort()) {
-    if (!/^verdict-\d+\.out$/.test(f)) continue;
-    const messages = [...readMessages(fileLines(corpus(name, f)))];
-    const { broke } = readVerdict(messages);
-    if (!broke) continue;
-    let rule: Rule | undefined;
-    for (const r of rules)
-      if (r.kind === broke.kind && (broke.kind === "deadlock" || r.name === broke.name)) rule = r;
-    if (!rule) continue;
+  for (const { rule, messages } of brokenVerdicts(name, rules)) {
     if (rule.kind === "deadlock" && drawn && !hasSection(spec, "CONSTRAINT", "ACTION_CONSTRAINT"))
       deadEnds(graph, rule);
     const counterexample = readCounterexample(messages);
@@ -287,14 +290,8 @@ test("a chart of only the bug paths words each one with the view, asked once for
   const rules = stateRules(spec);
   const drawn = pathGraph(spec.variables);
   const paths: Bug[] = [];
-  for (const f of fs.readdirSync(path.join(here, "corpus", "FirstRule")).sort()) {
-    if (!/^verdict-\d+\.out$/.test(f)) continue;
-    const messages = [...readMessages(fileLines(corpus("FirstRule", f)))];
-    const { broke } = readVerdict(messages);
-    for (const rule of rules)
-      if (broke?.kind === rule.kind && (broke.kind === "deadlock" || rule.name === broke.name))
-        paths.push(drawn.bug(rule, readCounterexample(messages)));
-  }
+  for (const { rule, messages } of brokenVerdicts("FirstRule", rules))
+    paths.push(drawn.bug(rule, readCounterexample(messages)));
   const asked: { [question: string]: number } = {};
   const count = (question: string) => (asked[question] = (asked[question] ?? 0) + 1);
   const view: View = {
@@ -743,13 +740,7 @@ test("a parent that two states lead into keeps an arrow from each, since one sta
 });
 
 test("a label codes only the characters that Mermaid reads as syntax, so TLA+ values stay as TLC prints them", () => {
-  const graph = graphOf(
-    [
-      ["s0", { n: 0 }, true],
-      ["s1", { n: 1 }],
-    ],
-    [["s0", "s1", "Go"]],
-  );
+  const graph = pairGraph();
   const { chart } = draw(graph, {
     state: (v) => (v.n ? 'x: "1";\nnext' : "a <b> #2"),
     step: () => 'say: <<1, "a">> :> [k |-> {}] @@ 2..3',
@@ -760,13 +751,7 @@ test("a label codes only the characters that Mermaid reads as syntax, so TLA+ va
 });
 
 test("a label with %% stays text and cannot open a Mermaid directive", () => {
-  const graph = graphOf(
-    [
-      ["s0", { n: 0 }, true],
-      ["s1", { n: 1 }],
-    ],
-    [["s0", "s1", "Go"]],
-  );
+  const graph = pairGraph();
   const { chart } = draw(graph, {
     state: (v) => (v.n ? "%%{init: {}}%%" : "a %%{ b"),
     step: () => "%% go",
@@ -778,13 +763,7 @@ test("a label with %% stays text and cannot open a Mermaid directive", () => {
 });
 
 test("each line break in a label or a colors key is a space, so it cannot start a chart line", () => {
-  const graph = graphOf(
-    [
-      ["s0", { n: 0 }, true],
-      ["s1", { n: 1 }],
-    ],
-    [["s0", "s1", "Go"]],
-  );
+  const graph = pairGraph();
   const { chart } = draw(graph, {
     state: (v) => (v.n ? "b\r\n\r\v\f\u0085\u2028\u2029\tc" : "a"),
     step: () => "go\r  s9: Ghost",
@@ -799,13 +778,7 @@ test("each line break in a label or a colors key is a space, so it cannot start 
 });
 
 test("a label of only white space or with a lone surrogate still has text in the chart", () => {
-  const graph = graphOf(
-    [
-      ["s0", { n: 0 }, true],
-      ["s1", { n: 1 }],
-    ],
-    [["s0", "s1", "Go"]],
-  );
+  const graph = pairGraph();
   const { chart } = draw(graph, {
     state: (v) => (v.n ? "a\ud800b" : "\t"),
     step: () => " ",
@@ -816,13 +789,7 @@ test("a label of only white space or with a lone surrogate still has text in the
 });
 
 test("NUL and C1 controls in a label are left out, since a browser draws their character references as other characters", () => {
-  const graph = graphOf(
-    [
-      ["s0", { n: 0 }, true],
-      ["s1", { n: 1 }],
-    ],
-    [["s0", "s1", "Go"]],
-  );
+  const graph = pairGraph();
   const { chart } = draw(graph, {
     state: (v) => (v.n ? ["P\0\x80", "C\u00004Dynamic"] : "\0\x9f"),
     step: () => "a\0\x80b\x85c\x9fd",
@@ -835,13 +802,7 @@ test("NUL and C1 controls in a label are left out, since a browser draws their c
 });
 
 test("a label puts a word joiner inside ﬂ° and ¶ß, since Mermaid decodes a label's text a second time", () => {
-  const graph = graphOf(
-    [
-      ["s0", { n: 0 }, true],
-      ["s1", { n: 1 }],
-    ],
-    [["s0", "s1", "Go"]],
-  );
+  const graph = pairGraph();
   const { chart } = draw(graph, {
     state: (v) => (v.n ? ["ﬂ\0°lt¶ß", "x"] : "ﬂ°°65¶ßstateß"),
     step: () => "ﬂ ° ¶ ß",
@@ -852,13 +813,7 @@ test("a label puts a word joiner inside ﬂ° and ¶ß, since Mermaid decodes a 
 });
 
 test('a label puts a word joiner inside marker-end=", since Mermaid rewrites marker-end="url(…# in the drawn SVG', () => {
-  const graph = graphOf(
-    [
-      ["s0", { n: 0 }, true],
-      ["s1", { n: 1 }],
-    ],
-    [["s0", "s1", "Go"]],
-  );
+  const graph = pairGraph();
   const { chart } = draw(graph, {
     title: 'marker-end="url(a#b',
     state: (v) => (v.n ? ['marker-end="url(p#q', "x"] : 'marker-end="url(a#b'),
@@ -898,13 +853,7 @@ test("a parent or region name with [[fork]], [[join]], or [[choice]] stays text"
 });
 
 test("a label with C4Container, C4Component, C4Dynamic, or C4Deployment keeps the chart a state diagram", () => {
-  const graph = graphOf(
-    [
-      ["s0", { n: 0 }, true],
-      ["s1", { n: 1 }],
-    ],
-    [["s0", "s1", "Go"]],
-  );
+  const graph = pairGraph();
   const { chart } = draw(graph, {
     state: (v) => (v.n ? ["C4Component", "C4Deployment"] : "aC4Dynamic"),
     step: () => "C4Container C4Context",
@@ -917,13 +866,7 @@ test("a label with C4Container, C4Component, C4Dynamic, or C4Deployment keeps th
 });
 
 test("a title with < cannot open an HTML tag that rewrites the chart's quotes", () => {
-  const graph = graphOf(
-    [
-      ["s0", { n: 0 }, true],
-      ["s1", { n: 1 }],
-    ],
-    [["s0", "s1", "Go"]],
-  );
+  const graph = pairGraph();
   const { chart } = draw(graph, { title: "<a=", state: (v) => ["P", `S${v.n}`] });
   assert.doesNotMatch(chart, /</);
   assert.match(chart, /^title: "ﬂ°°60¶ßa="$/m);
@@ -931,13 +874,7 @@ test("a title with < cannot open an HTML tag that rewrites the chart's quotes", 
 });
 
 test("the title writes each character outside the allow list in the form Mermaid decodes in a title", () => {
-  const graph = graphOf(
-    [
-      ["s0", { n: 0 }, true],
-      ["s1", { n: 1 }],
-    ],
-    [["s0", "s1", "Go"]],
-  );
+  const graph = pairGraph();
   const state = (v: Vars) => `S${v.n}`;
   const title = (t: string) =>
     draw(graph, { title: t, state }).chart.match(/^---\ntitle: (.*)\n---\n/)?.[1];
@@ -1040,16 +977,21 @@ test("a loop's trace finds its states when TLC prints record fields in another o
   assert.equal(bug.stutters, true);
 });
 
-test("a view may hide a step inside a loop, but not a step out of it", () => {
+const opensLoop = () => {
   const graph = keyGraph();
   const found = lasso(graph, keyTrace(), ["pos", "key"]);
   assert.ok(found);
   const loop: Bug = { rule: { kind: "property", name: "Opens" }, ...found };
-  const state = (v: Vars) => `${v.pos}, key ${field(v.key, "on") ? "on" : "off"}`;
-  const { report } = draw(graph, { state, step: (a) => (a === "Tick" ? null : a) }, [loop]);
+  return { graph, loop };
+};
+const posAndKey = (v: Vars) => `${v.pos}, key ${field(v.key, "on") ? "on" : "off"}`;
+
+test("a view may hide a step inside a loop, but not a step out of it", () => {
+  const { graph, loop } = opensLoop();
+  const { report } = draw(graph, { state: posAndKey, step: (a) => (a === "Tick" ? null : a) }, [loop]);
   assert.match(report, /^The run stops in "wait, key off" forever\.$/m);
   assert.throws(
-    () => draw(graph, { state, step: (a) => (a === "Back" ? null : a) }, [loop]),
+    () => draw(graph, { state: posAndKey, step: (a) => (a === "Back" ? null : a) }, [loop]),
     /the step Back that changes pos\. It is on the path to the Opens bug or leaves its loop/,
   );
 });
@@ -1069,7 +1011,7 @@ test("a loop that passes one state twice names it once", () => {
     ],
   );
   const path: PathStep[] = [];
-  for (const [from, to] of ["ab", "ba", "ac", "ca"]) { // spellchecker:disable-line
+  for (const [from, to] of ["a-b", "b-a", "a-c", "c-a"].map((edge) => edge.split("-"))) {
     let step: Step | undefined;
     for (const t of graph.steps)
       if (t.from === from && t.to === to) {
@@ -1091,19 +1033,12 @@ test("a loop that passes one state twice names it once", () => {
 });
 
 test("a chart that draws a way out of a loop that the loop cannot take stops the command", () => {
-  const graph = keyGraph();
-  const found = lasso(graph, keyTrace(), ["pos", "key"]);
-  assert.ok(found);
-  const loop: Bug = { rule: { kind: "property", name: "Opens" }, ...found };
+  const { graph, loop } = opensLoop();
   assert.throws(
     () => draw(graph, { state: (v) => v.pos }, [loop]),
     /draws the step Open out of wait, but the Opens loop cannot take it there/,
   );
-  const { chart } = draw(
-    graph,
-    { state: (v) => `${v.pos}, key ${field(v.key, "on") ? "on" : "off"}` },
-    [loop],
-  );
+  const { chart } = draw(graph, { state: posAndKey }, [loop]);
   const wait = chart.match(/^ {2}(s\d+): wait, key off$/m)?.[1];
   assert.match(chart, new RegExp(`^ {2}class ${wait} repeats$`, "m"));
 });

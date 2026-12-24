@@ -75,6 +75,18 @@ Since skill scripts are dot-sourced, not module-imported, standard `Mock <Cmdlet
 
 Wrapper libs (e.g., `Get-CisaKevCache` imported via module) may need `Mock -ModuleName` scoping. Consult `about_Pester` if standard mocking doesn't intercept.
 
+### Dot-source the helpers
+
+Dot-source the `.ps1` files in `helpers/` from `BeforeAll`. In a module, a helper would run a check script in the module's session state, where the test file's mocks do not apply.
+
+### Wrap a cmdlet that needs CIM input
+
+The storage cmdlets accept only `CimInstance` input, and PowerShell enforces that before a mock runs. Mock a lib wrapper that takes an untyped argument instead, such as `Get-PhysicalDiskReliability`.
+
+### Mock a lib function that a check loads
+
+A mock of a dot-sourced lib function does not reach a check that runs with `& $scriptPath` ([Pester issue 515](https://github.com/pester/Pester/issues/515)). Such a check returns early when `$MyInvocation.InvocationName` is `.`, so that a test can dot-source it and call its function, as `Test-Drivers.Tests.ps1` does.
+
 ### Never mock the system under test
 
 The script being tested (e.g., `Test-DiskHealth.ps1`) is invoked directly. Only its dependencies (Get-Volume, Get-PhysicalDisk, Get-StorageReliabilityCounter) are mocked.
@@ -83,13 +95,13 @@ The script being tested (e.g., `Test-DiskHealth.ps1`) is invoked directly. Only 
 
 `helpers/Mock-Helpers.psm1` provides:
 
-- `New-MockVolume -DriveLetter <char> -FileSystem <str> -SizeGB <num> -FreeGB <num>`
-- `New-MockPartition -Type <str> -DriveLetter <char>`
-- `New-MockPhysicalDisk -HealthStatus <str> -MediaType <str>`
-- `New-MockService -Name <str> -StartType <str> -Status <str>`
-- `New-MockEventLogRecord -Provider <str> -Id <int> -TimeCreated <dt>`
-- `New-MockDefenderComputerStatus`: shapes `Get-MpComputerStatus` output
-- `New-MachineHealthTempDir` / `Remove-MachineHealthTempDir`: per-test scratch dirs
+- `Build-MockVolume -DriveLetter <char> -FileSystem <str> -SizeGB <num> -FreeGB <num>`
+- `Build-MockPartition -Type <str> -DriveLetter <char>`
+- `Build-MockPhysicalDisk -HealthStatus <str> -MediaType <str>`
+- `Build-MockService -Name <str> -StartType <str> -Status <str>`
+- `Build-MockEventLogRecord -Provider <str> -Id <int> -TimeCreated <dt>`
+- `Build-MockDefenderComputerStatus`: shapes `Get-MpComputerStatus` output
+- `Initialize-MachineHealthTempDir` / `Remove-MachineHealthTempDir`: per-test scratch dirs
 
 Use these in preference to inline `[pscustomobject]@{}` for consistency.
 
@@ -108,7 +120,7 @@ Initial goal: **80% line coverage** per check script. Lower bar fine for:
 
 Higher bar required for:
 
-- Severity computation (every threshold branch must have a test)
+- Severity computation (every threshold branch must have a test, except the total-size thresholds of `Test-ClaudeTempRoot`, which need gigabytes of files)
 - Output schema construction (every field must be asserted in at least one test)
 
 ## Running tests

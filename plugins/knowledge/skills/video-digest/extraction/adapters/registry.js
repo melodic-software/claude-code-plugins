@@ -1,33 +1,10 @@
-/**
- * Static host-keyed source-adapter registry.
- *
- * Dispatch is a STATIC map from owned host to a statically-imported adapter
- * module — never a computed dynamic import in any spelling (template, variable,
- * concatenation, helper-mediated). A static map is type-checkable and
- * untraversable, where an interpolated import specifier fed URL-derived input
- * is neither (CWE-829/CWE-22).
- *
- * Host matching rule: a URL's hostname (lowercased, trailing dot stripped)
- * matches a registered host when it equals the host exactly or ends with
- * `.<host>` — so `www.youtube.com`, `m.youtube.com`, and `music.youtube.com`
- * all resolve to the `youtube.com` owner, while `notyoutube.com` and
- * `youtube.com.evil.example` do not. Adapter URL patterns (`matchUrl`) are
- * evaluated only AFTER owned-host selection. An unknown host fails closed with
- * the supported-source list ({@link UnsupportedSourceError}).
- */
-
-import { UnsupportedSourceError } from "./adapter-contract.js";
+import { hostnameMatches, UnsupportedSourceError } from "./adapter-contract.js";
 import * as xModule from "./x.js";
 import * as youtubeModule from "./youtube.js";
 
 /** @import { AcquireOutcome, SourceAdapter } from './adapter-contract.js' */
 
-/**
- * Host → statically-imported adapter module. Keys must mirror each adapter's
- * declared `hosts` (verified below at module init).
- *
- * @type {Readonly<Record<string, typeof youtubeModule | typeof xModule>>}
- */
+/** @type {Readonly<Record<string, typeof youtubeModule | typeof xModule>>} */
 export const SOURCE_MODULES = Object.freeze({
   "youtube.com": youtubeModule,
   "youtu.be": youtubeModule,
@@ -53,32 +30,20 @@ for (const module of new Set(Object.values(SOURCE_MODULES))) {
 }
 
 /**
- * @returns {readonly string[]} registered hosts, registration order
+ * @returns {readonly string[]}
  */
 export function supportedHosts() {
   return Object.keys(SOURCE_MODULES);
 }
 
 /**
- * @returns {readonly SourceAdapter[]} distinct registered adapters
+ * @returns {readonly SourceAdapter[]}
  */
 export function sourceAdapters() {
   return [...new Set(Object.values(SOURCE_MODULES))].map((module) => module.adapter);
 }
 
 /**
- * @param {string} hostname
- * @returns {string}
- */
-function normalizeHostname(hostname) {
-  return hostname.toLowerCase().replace(/\.$/, "");
-}
-
-/**
- * Resolve the adapter owning a URL's host. Fails closed: an unparsable URL or
- * a host no adapter owns throws {@link UnsupportedSourceError} listing the
- * supported sources.
- *
  * @param {string} url
  * @returns {SourceAdapter}
  */
@@ -91,9 +56,8 @@ export function resolveSourceAdapter(url) {
     throw new UnsupportedSourceError(url, supportedHosts());
   }
 
-  const hostname = normalizeHostname(parsed.hostname);
   for (const [host, module] of Object.entries(SOURCE_MODULES)) {
-    if (hostname === host || hostname.endsWith(`.${host}`)) {
+    if (hostnameMatches(parsed.hostname, host)) {
       return module.adapter;
     }
   }
@@ -101,16 +65,9 @@ export function resolveSourceAdapter(url) {
 }
 
 /**
- * Source-agnostic acquisition entry: resolve the owning adapter, require a
- * positive URL claim, and acquire through the adapter with the claim's
- * canonical URL. Fails closed with {@link UnsupportedSourceError} when no
- * adapter owns the host OR the owning adapter declines the URL (null claim) —
- * `acquire` is never called with an unclaimed URL.
- *
  * @param {string} url
- * @param {{workDir: string, mode: 'full'|'transcript', captionWaitDeadline?: string|null, timeRange?: import('../lib/time-range.js').TimeRange|null, skipCaptionWait?: boolean}} options -
- *   a `timeRange` the owning adapter cannot honor (no `timeRange` capability) throws
- * @param {object} [deps] - adapter-specific injectable I/O (tests only)
+ * @param {{workDir: string, mode: 'full'|'transcript', captionWaitDeadline?: string|null, timeRange?: import('../lib/time-range.js').TimeRange|null, skipCaptionWait?: boolean}} options
+ * @param {object} [deps]
  * @returns {Promise<AcquireOutcome>}
  */
 export async function acquireMedia(

@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * CLI: resume interrupted `/video-digest watch` from phase-map state.
- *
- * Usage: node watch/run-resume.js <slice-slug>
- *
- * A video id, or a ranged row's `<id>-r<from>-<to>` key, in place of the slug resumes
- * the one slice that matches; when a bare id matches several slices (one per range),
- * it fails and lists their slugs.
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +9,7 @@ import { runMain } from "../lib/run-main.js";
 import { normalizePortableTempPath, resolveTempSession } from "../lib/temp-session-paths.js";
 import { rangedSliceKey } from "../lib/time-range.js";
 import { resolveWorkRoot } from "../lib/work-root.js";
-import { resolveWorkSliceDir, YOUTUBE_WATCH_EPIC_DIR } from "../transcript/derive-video-slug.js";
+import { resolveWorkSliceDir, watchEpicDir } from "../transcript/derive-video-slug.js";
 import {
   detectRecoverableBootstrap,
   formatRecoverCommand,
@@ -34,8 +25,6 @@ import {
 const VISION_TEMP_KEYS = /** @type {const} */ (["framesDir", "contactSheetsDir"]);
 
 /**
- * Recorded vision temp dirs that no longer exist, in portable `{tmp}` form.
- *
  * @param {{ workDir?: string, framesDir?: string, contactSheetsDir?: string }|undefined} tempSession
  * @returns {string[]}
  */
@@ -49,16 +38,12 @@ function missingTempSessionDirs(tempSession) {
 }
 
 /**
- * Slugs of the slices whose watch.json records `key` as its video id, or as its video id
- * plus range suffix (a ranged `QUEUE.md` row's `video-id` cell), sorted. One video can
- * have several slices, one per range.
- *
  * @param {string} workRoot
  * @param {string} key
  * @returns {Promise<string[]>}
  */
 async function slicesForKey(workRoot, key) {
-  const epicDir = path.join(workRoot, ".work", YOUTUBE_WATCH_EPIC_DIR);
+  const epicDir = watchEpicDir(workRoot);
   const dirs = fs.existsSync(epicDir)
     ? fs.readdirSync(epicDir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
     : [];
@@ -147,7 +132,7 @@ export async function runResumeCli(argv) {
         continuationPromptPath: continuationPromptPath(sliceDir),
         continuationPrompt,
         recoverableBootstrap: recovery.recoverable,
-        recoverCommand: recovery.recoverable ? formatRecoverCommand(sliceDir) : null,
+        recoverCommand: recovery.recoverable ? formatRecoverCommand(sliceDir, recovery) : null,
       },
       null,
       2,

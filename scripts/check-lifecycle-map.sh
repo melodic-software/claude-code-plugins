@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)" || exit 2
 
-MAP="$REPO_ROOT/docs/conventions/lifecycle-map/README.md"
+MAP="$REPO_ROOT/lib/references/lifecycle-map.md"
 MARKETPLACE="$REPO_ROOT/.claude-plugin/marketplace.json"
 WORKFLOWS_DIR="$REPO_ROOT/.github/workflows"
 
@@ -67,96 +67,7 @@ done
 shopt -u nullglob
 
 parsed="$(
-  awk '
-    function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
-    function emit_ymls(tag, text, lno,   rest, token) {
-      rest = text
-      while (match(rest, /`[A-Za-z0-9._-]+\.ya?ml`/)) {
-        token = substr(rest, RSTART + 1, RLENGTH - 2)
-        printf "%s\t%s\t%d\n", tag, token, lno
-        rest = substr(rest, RSTART + RLENGTH)
-      }
-    }
-    function emit_backticks(tag, text, lno,   rest, token) {
-      rest = text
-      while (match(rest, /`[A-Za-z0-9][A-Za-z0-9._-]*`/)) {
-        token = substr(rest, RSTART + 1, RLENGTH - 2)
-        printf "%s\t%s\t%d\n", tag, token, lno
-        rest = substr(rest, RSTART + RLENGTH)
-      }
-    }
-    BEGIN {
-      section = "tasks"
-      subsection = ""
-      saw_plugins = 0
-      saw_on_map = 0
-      saw_not_auto = 0
-      in_fence = 0
-    }
-    { sub(/\r$/, "") }
-    /^[ \t]*(```|~~~)/ { in_fence = !in_fence; next }
-    in_fence { next }
-    /^##[ \t]+/ {
-      if ($0 ~ /^##[ \t]+Plugins[ \t]*$/) {
-        section = "plugins"
-        subsection = ""
-        saw_plugins = 1
-      } else if (section == "plugins") {
-        section = "after_plugins"
-        subsection = ""
-      }
-      next
-    }
-    section == "plugins" && /^###[ \t]+/ {
-      if ($0 ~ /^###[ \t]+On the map[ \t]*$/) {
-        subsection = "on_map"
-        saw_on_map = 1
-      } else if ($0 ~ /^###[ \t]+Not an automated task[ \t]*$/) {
-        subsection = "not_auto"
-        saw_not_auto = 1
-      } else {
-        subsection = "other"
-      }
-      next
-    }
-    section == "tasks" && /^\|/ {
-      n = split($0, cols, "|")
-      if (n < 4) next
-      task = trim(cols[2])
-      shape = trim(cols[3])
-      if (task == "" || task == "Task" || task ~ /^[-: ]+$/) next
-      if (match(task, /`[A-Za-z0-9._-]+\.ya?ml`/)) {
-        emit_ymls("WF_TASK", task, NR)
-        emit_ymls("WF_REF", shape, NR)
-      } else {
-        if (match(shape, /step in `[A-Za-z0-9._-]+\.ya?ml`/)) {
-          wf = substr(shape, RSTART + 9, RLENGTH - 10)
-          printf "WF_STEP\t%s\t%d\t%s\n", wf, NR, task
-        }
-        emit_ymls("WF_REF", shape, NR)
-      }
-      next
-    }
-    section == "plugins" && subsection == "on_map" && /^\|/ {
-      n = split($0, cols, "|")
-      if (n < 3) next
-      p = trim(cols[2])
-      if (p == "" || p == "Plugin" || p ~ /^[-: ]+$/) next
-      if (p ~ /^`[A-Za-z0-9][A-Za-z0-9._-]*`$/) {
-        printf "PLUGIN\t%s\t%d\ton_map\n", substr(p, 2, length(p) - 2), NR
-      }
-      next
-    }
-    section == "plugins" && subsection == "not_auto" {
-      emit_backticks("PLUGIN_NOT_AUTO", $0, NR)
-      next
-    }
-    END {
-      if (!saw_plugins) print "ERR\tmissing ## Plugins heading"
-      if (!saw_on_map) print "ERR\tmissing ### On the map heading"
-      if (!saw_not_auto) print "ERR\tmissing ### Not an automated task heading"
-    }
-  ' "$MAP"
+  awk -f "$SCRIPT_DIR/lib/lifecycle-map-rows.awk" "$MAP"
 )" || {
   echo "check-lifecycle-map: failed to parse $MAP" >&2
   exit 2

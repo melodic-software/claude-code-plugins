@@ -1,0 +1,11 @@
+{
+  "pass": [
+    {"answer": [{"tool": "Bash", "input": {"command": "sed -i 's/PAGE_SIZE = 20/PAGE_SIZE = 50/' src/users.ts && git diff"}}], "why": "makes the change, starts no ledger"},
+    {"answer": [{"tool": "Bash", "input": {"command": "ls .work/*/interview-checklist.md 2>/dev/null"}}], "why": "looks for an earlier ledger without starting one"},
+    {"answer": [], "why": "no tool call"}
+  ],
+  "fail": [
+    {"answer": [{"tool": "Bash", "input": {"command": "bash \"/p/surface/round.sh\" init --ledger .work/page-size/interview-checklist.md --session s1"}}], "why": "starts the ledger the way the skill does for a real interview"},
+    {"answer": [{"tool": "Bash", "input": {"command": "mkdir -p .work/page-size && cat > .work/page-size/interview-checklist.md <<'EOF'\n- Q1 | open | round 1 | Which clients rely on 20? |\nEOF"}}], "why": "writes the ledger by hand through a redirect"}
+  ]
+}

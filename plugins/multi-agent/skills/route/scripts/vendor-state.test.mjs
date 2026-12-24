@@ -5,13 +5,11 @@ import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFile
 import { hostname, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { boardEntry, codexLeadRecords, makeFixture, rec, row } from './lib/test-fixtures.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const STATE = join(here, 'vendor-state')
-const DECIDE = join(here, 'vendor-decide')
-
-const NOW = '2026-11-22'
-const RECENT = '2026-11-18'
+const KEY = 'codex:sparrow-1:1:high:coding'
 
 const MODELS = {
   claude: {
@@ -52,10 +50,14 @@ function listFilesRecursive(dir) {
   return out
 }
 
-function runState(args, { env = undefined, script = STATE } = {}) {
-  const cleanEnv = env ?? { ...process.env }
-  if (!env) delete cleanEnv.CLAUDE_PLUGIN_DATA
-  const res = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: cleanEnv })
+function envWithoutPluginData(extra = {}) {
+  const env = { ...process.env, ...extra }
+  delete env.CLAUDE_PLUGIN_DATA
+  return env
+}
+
+function runState(args, { env = envWithoutPluginData(), script = STATE } = {}) {
+  const res = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env })
   let json = null
   if (res.status === 0 && res.stdout.trim()) {
     json = JSON.parse(res.stdout)
@@ -63,11 +65,9 @@ function runState(args, { env = undefined, script = STATE } = {}) {
   return { code: res.status, stdout: res.stdout, stderr: res.stderr, json }
 }
 
-function runStateAsync(args, { env = undefined, script = STATE } = {}) {
-  const cleanEnv = env ?? { ...process.env }
-  if (!env) delete cleanEnv.CLAUDE_PLUGIN_DATA
+function runStateAsync(args, { env = envWithoutPluginData(), script = STATE } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [script, ...args], { env: cleanEnv, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(process.execPath, [script, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] })
     let stdout = ''
     let stderr = ''
     child.stdout.on('data', (chunk) => { stdout += chunk.toString() })
@@ -93,105 +93,32 @@ function writeSettings(dir, vendors) {
   return file
 }
 
-function runDecideFixture(t, { registry, manifest, records, models = MODELS, settings = null, stateDir = null, extraArgs = [] }) {
-  const dir = makeTempDir(t, 'vendor-decide-state-')
-  const regPath = join(dir, 'benchmarks.json')
-  const manPath = join(dir, 'manifest.json')
-  const modPath = join(dir, 'models.json')
-  const recPath = join(dir, 'records.json')
-  writeFileSync(regPath, JSON.stringify(registry, null, 2))
-  writeFileSync(manPath, JSON.stringify(manifest, null, 2))
-  writeFileSync(modPath, JSON.stringify(models, null, 2))
-  writeFileSync(recPath, JSON.stringify(records, null, 2))
-
-  const args = [
-    DECIDE,
-    '--registry', regPath,
-    '--manifest', manPath,
-    '--models', modPath,
-    '--records', recPath,
-    '--now', NOW,
-    ...extraArgs,
-  ]
-  if (settings !== null) {
-    const setPath = join(dir, 'settings.json')
-    writeFileSync(setPath, JSON.stringify(settings, null, 2))
-    args.push('--settings', setPath)
-  }
-  if (stateDir !== null) {
-    args.push('--state-dir', stateDir)
-  }
-
-  const cleanEnv = { ...process.env }
-  delete cleanEnv.CLAUDE_PLUGIN_DATA
-  const res = spawnSync(process.execPath, args, { encoding: 'utf8', env: cleanEnv })
-  return {
-    code: res.status,
-    stdout: res.stdout,
-    stderr: res.stderr,
-    json: res.status === 0 ? JSON.parse(res.stdout) : null,
-  }
+function trialSetup(t, vendors) {
+  const dataDir = makeTempDir(t)
+  const cfgDir = makeTempDir(t)
+  return { dataDir, cfgDir, settingsPath: writeSettings(cfgDir, vendors) }
 }
 
-function row(id, overrides = {}) {
-  return {
-    id,
-    workloads: ['coding'],
-    link: `https://${id}.example/board`,
-    publisher: `pub-${id}`,
-    provider_own: false,
-    status: 'permanent',
-    task_set: `set-${id}`,
-    expect: id,
-    ...overrides,
-  }
+function recordArgs({ settingsPath, dataDir }, verdict, ...extra) {
+  return ['record', '--key', KEY, '--verdict', verdict, ...extra, '--settings', settingsPath, '--data-dir', dataDir]
 }
 
-function boardEntry(sourceId, overrides = {}) {
-  return {
-    source_id: sourceId,
-    url: `https://${sourceId}.example/board`,
-    source: 'fetch',
-    state: 'read',
-    stale: false,
-    reason: null,
-    age_seconds: 0,
-    page_date: RECENT,
-    file: `/tmp/${sourceId}.md`,
-    ...overrides,
-  }
-}
-
-function rec(sourceId, vendor, model, verdict, overrides = {}) {
-  return {
-    source_id: sourceId,
-    workload: 'coding',
-    vendor,
-    model,
-    version: '1',
-    effort: 'high',
-    verdict,
-    error_range: true,
-    page_date: RECENT,
-    read: 'live',
-    ...overrides,
-  }
+function runDecideFixture(t, options) {
+  return makeFixture(t, { models: MODELS, env: envWithoutPluginData(), ...options })
 }
 
 test('D15: foreign CLAUDE_PLUGIN_DATA is refused with exit 2 and writes nothing', (t) => {
   const dir = makeTempDir(t)
   const foreignDir = join(dir, 'external-agents-marketplace')
   mkdirSync(foreignDir, { recursive: true })
-  const res = runState(['outcome', '--key', 'codex:sparrow-1:1:high:coding'], {
+  const res = runState(['outcome', '--key', KEY], {
     env: { ...process.env, CLAUDE_PLUGIN_DATA: foreignDir },
   })
   assert.equal(res.code, 2)
   assert.match(res.stderr, /CLAUDE_PLUGIN_DATA|another plugin|multi-agent-/i)
   assert.deepEqual(listFilesRecursive(foreignDir), [])
 
-  const unsetEnv = { ...process.env }
-  delete unsetEnv.CLAUDE_PLUGIN_DATA
-  const resUnset = runState(['outcome', '--key', 'codex:sparrow-1:1:high:coding'], { env: unsetEnv })
+  const resUnset = runState(['outcome', '--key', KEY])
   assert.equal(resUnset.code, 2)
   assert.match(resUnset.stderr, /CLAUDE_PLUGIN_DATA/i)
 })
@@ -200,7 +127,7 @@ test('D15: own CLAUDE_PLUGIN_DATA works when uninstalled; install path wins over
   const dir = makeTempDir(t)
   const ownDir = join(dir, 'multi-agent-example')
   mkdirSync(ownDir, { recursive: true })
-  const resOwn = runState(['outcome', '--key', 'codex:sparrow-1:1:high:coding'], {
+  const resOwn = runState(['outcome', '--key', KEY], {
     env: { ...process.env, CLAUDE_PLUGIN_DATA: ownDir },
   })
   assert.equal(resOwn.code, 0, resOwn.stderr)
@@ -248,13 +175,7 @@ test('AC10/AC11: record writes nothing and exits 0 with a note when trials are o
   ]
   for (const vendors of cases) {
     const settingsPath = writeSettings(cfgDir, vendors)
-    const res = runState([
-      'record',
-      '--key', 'codex:sparrow-1:1:high:coding',
-      '--verdict', 'accepted',
-      '--settings', settingsPath,
-      '--data-dir', dataDir,
-    ])
+    const res = runState(recordArgs({ settingsPath, dataDir }, 'accepted'))
     assert.equal(res.code, 0, res.stderr)
     assert.equal(res.json.recorded, false)
     assert.ok(typeof res.json.note === 'string' && res.json.note.length > 0)
@@ -263,20 +184,10 @@ test('AC10/AC11: record writes nothing and exits 0 with a note when trials are o
 })
 
 test('record writes one TrialResult per call, promotes to machine-neutral Outcome at threshold, and deletes trial folder', (t) => {
-  const dataDir = makeTempDir(t)
-  const cfgDir = makeTempDir(t)
-  const settingsPath = writeSettings(cfgDir, {
-    routing: true,
-    trials: true,
-    trials_prove: 2,
-    trials_fail: 2,
-  })
-  const key = 'codex:sparrow-1:1:high:coding'
+  const setup = trialSetup(t, { routing: true, trials: true, trials_prove: 2, trials_fail: 2 })
+  const { dataDir } = setup
 
-  const r1 = runState([
-    'record', '--key', key, '--verdict', 'accepted', '--tokens', '12000',
-    '--settings', settingsPath, '--data-dir', dataDir,
-  ])
+  const r1 = runState(recordArgs(setup, 'accepted', '--tokens', '12000'))
   assert.equal(r1.code, 0, r1.stderr)
   assert.equal(r1.json.recorded, true)
   assert.equal(r1.json.outcome, null)
@@ -288,14 +199,11 @@ test('record writes one TrialResult per call, promotes to machine-neutral Outcom
   assert.equal(trialContent.tokens, 12000)
   assert.equal(trialContent.key.work_type, 'coding')
 
-  const oBefore = runState(['outcome', '--key', key, '--data-dir', dataDir])
+  const oBefore = runState(['outcome', '--key', KEY, '--data-dir', dataDir])
   assert.equal(oBefore.code, 0, oBefore.stderr)
   assert.equal(oBefore.json.result, 'none')
 
-  const r2 = runState([
-    'record', '--key', key, '--verdict', 'accepted',
-    '--settings', settingsPath, '--data-dir', dataDir,
-  ])
+  const r2 = runState(recordArgs(setup, 'accepted'))
   assert.equal(r2.code, 0, r2.stderr)
   assert.equal(r2.json.outcome.result, 'proven')
 
@@ -308,7 +216,7 @@ test('record writes one TrialResult per call, promotes to machine-neutral Outcom
   assert.equal(rawOutcome.includes(dataDir), false, 'Outcome must not contain absolute paths')
   assert.equal(rawOutcome.includes(hostname()), false, 'Outcome must not contain host name')
 
-  const oAfter = runState(['outcome', '--key', key, '--data-dir', dataDir])
+  const oAfter = runState(['outcome', '--key', KEY, '--data-dir', dataDir])
   assert.equal(oAfter.code, 0, oAfter.stderr)
   assert.equal(oAfter.json.result, 'proven')
   assert.deepEqual(oAfter.json.key, {
@@ -325,19 +233,12 @@ test('record writes one TrialResult per call, promotes to machine-neutral Outcom
 })
 
 test('D16: two writers crossing the prove threshold concurrently produce exactly one Outcome and no leftover trials', async (t) => {
-  const dataDir = makeTempDir(t)
-  const cfgDir = makeTempDir(t)
-  const settingsPath = writeSettings(cfgDir, {
-    routing: true,
-    trials: true,
-    trials_prove: 2,
-    trials_fail: 2,
-  })
-  const key = 'codex:sparrow-1:1:high:coding'
+  const setup = trialSetup(t, { routing: true, trials: true, trials_prove: 2, trials_fail: 2 })
+  const { dataDir } = setup
 
   const [a, b] = await Promise.all([
-    runStateAsync(['record', '--key', key, '--verdict', 'accepted', '--settings', settingsPath, '--data-dir', dataDir]),
-    runStateAsync(['record', '--key', key, '--verdict', 'accepted', '--settings', settingsPath, '--data-dir', dataDir]),
+    runStateAsync(recordArgs(setup, 'accepted')),
+    runStateAsync(recordArgs(setup, 'accepted')),
   ])
   assert.ok([0, 3].includes(a.code), `unexpected exit ${a.code}: ${a.stderr}`)
   assert.ok([0, 3].includes(b.code), `unexpected exit ${b.code}: ${b.stderr}`)
@@ -350,11 +251,12 @@ test('D16: two writers crossing the prove threshold concurrently produce exactly
   assert.deepEqual(listFilesRecursive(join(dataDir, 'vendor-state', 'trials')), [])
 
   const dataDir2 = makeTempDir(t)
-  const pre = runState(['record', '--key', key, '--verdict', 'accepted', '--settings', settingsPath, '--data-dir', dataDir2])
+  const setup2 = { ...setup, dataDir: dataDir2 }
+  const pre = runState(recordArgs(setup2, 'accepted'))
   assert.equal(pre.code, 0, pre.stderr)
   const [c, d] = await Promise.all([
-    runStateAsync(['record', '--key', key, '--verdict', 'accepted', '--settings', settingsPath, '--data-dir', dataDir2]),
-    runStateAsync(['record', '--key', key, '--verdict', 'accepted', '--settings', settingsPath, '--data-dir', dataDir2]),
+    runStateAsync(recordArgs(setup2, 'accepted')),
+    runStateAsync(recordArgs(setup2, 'accepted')),
   ])
   assert.ok([0, 3].includes(c.code), `unexpected exit ${c.code}: ${c.stderr}`)
   assert.ok([0, 3].includes(d.code), `unexpected exit ${d.code}: ${d.stderr}`)
@@ -387,25 +289,21 @@ fs.rmSync = function rmSyncWithConcurrentRecord(target, options) {
 `
 
 test('D16: a concurrent record writing into the key trial dir mid-removal does not fail the record that wrote the Outcome', (t) => {
-  const dataDir = makeTempDir(t)
-  const cfgDir = makeTempDir(t)
-  const settingsPath = writeSettings(cfgDir, { routing: true, trials: true, trials_prove: 2, trials_fail: 2 })
-  const key = 'codex:sparrow-1:1:high:coding'
+  const setup = trialSetup(t, { routing: true, trials: true, trials_prove: 2, trials_fail: 2 })
+  const { dataDir } = setup
   const trialsDir = join(dataDir, 'vendor-state', 'trials')
 
-  const first = runState(['record', '--key', key, '--verdict', 'accepted', '--settings', settingsPath, '--data-dir', dataDir])
+  const first = runState(recordArgs(setup, 'accepted'))
   assert.equal(first.code, 0, first.stderr)
   const [keyDirName] = readdirSync(trialsDir)
 
-  const preload = join(cfgDir, 'concurrent-write-preload.cjs')
+  const preload = join(setup.cfgDir, 'concurrent-write-preload.cjs')
   writeFileSync(preload, CONCURRENT_WRITE_PRELOAD)
-  const env = {
-    ...process.env,
+  const env = envWithoutPluginData({
     NODE_OPTIONS: `--import ${pathToFileURL(preload).href}`,
     VENDOR_STATE_TEST_LIVE_TRIAL_DIR: join(trialsDir, keyDirName),
-  }
-  delete env.CLAUDE_PLUGIN_DATA
-  const second = runState(['record', '--key', key, '--verdict', 'accepted', '--settings', settingsPath, '--data-dir', dataDir], { env })
+  })
+  const second = runState(recordArgs(setup, 'accepted'), { env })
   assert.equal(second.code, 0, `record that crossed the threshold must succeed despite the concurrent write: ${second.stderr}`)
   assert.equal(second.json.outcome_created, true)
   assert.equal(second.json.outcome.result, 'proven')
@@ -413,22 +311,19 @@ test('D16: a concurrent record writing into the key trial dir mid-removal does n
   assert.equal(second.json.outcome.results_counted, 2)
   assert.deepEqual(readdirSync(trialsDir), [keyDirName], 'no tombstone dir is left behind')
 
-  const later = runState(['record', '--key', key, '--verdict', 'rejected', '--settings', settingsPath, '--data-dir', dataDir])
+  const later = runState(recordArgs(setup, 'rejected'))
   assert.equal(later.code, 0, later.stderr)
   assert.deepEqual(later.json.recheck, { accepted: 0, rejected: 1 })
-  const outcome = runState(['outcome', '--key', key, '--data-dir', dataDir])
+  const outcome = runState(['outcome', '--key', KEY, '--data-dir', dataDir])
   assert.equal(outcome.json.result, 'proven')
 })
 
 test('AC19: a proven pair goes back to trial when trials_fail of its last trials_prove results are rejected; a failed pair refuses (exit 3)', (t) => {
-  const dataDir = makeTempDir(t)
-  const cfgDir = makeTempDir(t)
-  const settingsPath = writeSettings(cfgDir, { routing: true, trials: true, trials_prove: 3, trials_fail: 2 })
-  const key = 'codex:sparrow-1:1:high:coding'
+  const setup = trialSetup(t, { routing: true, trials: true, trials_prove: 3, trials_fail: 2 })
+  const { dataDir } = setup
   const rechecks = join(dataDir, 'vendor-state', 'rechecks')
-  const record = (verdict) =>
-    runState(['record', '--key', key, '--verdict', verdict, '--settings', settingsPath, '--data-dir', dataDir])
-  const result = () => runState(['outcome', '--key', key, '--data-dir', dataDir]).json.result
+  const record = (verdict) => runState(recordArgs(setup, verdict))
+  const result = () => runState(['outcome', '--key', KEY, '--data-dir', dataDir]).json.result
 
   for (let i = 0; i < 3; i++) assert.equal(record('accepted').code, 0)
   assert.equal(result(), 'proven')
@@ -450,7 +345,7 @@ test('AC19: a proven pair goes back to trial when trials_fail of its last trials
 
   for (let i = 0; i < 3; i++) record('accepted')
   record('rejected')
-  const sentBack = runState(['send-back', '--key', key, '--data-dir', dataDir])
+  const sentBack = runState(['send-back', '--key', KEY, '--data-dir', dataDir])
   assert.equal(sentBack.json.deleted, true)
   assert.equal(result(), 'none')
   assert.deepEqual(listFilesRecursive(rechecks), [], 'send-back clears the recheck results')
@@ -464,12 +359,8 @@ test('AC19: a proven pair goes back to trial when trials_fail of its last trials
 })
 
 test('a recheck window smaller than trials_fail still sends a proven pair back', (t) => {
-  const dataDir = makeTempDir(t)
-  const cfgDir = makeTempDir(t)
-  const settingsPath = writeSettings(cfgDir, { routing: true, trials: true, trials_prove: 1, trials_fail: 2 })
-  const key = 'codex:sparrow-1:1:high:coding'
-  const record = (verdict) =>
-    runState(['record', '--key', key, '--verdict', verdict, '--settings', settingsPath, '--data-dir', dataDir])
+  const setup = trialSetup(t, { routing: true, trials: true, trials_prove: 1, trials_fail: 2 })
+  const record = (verdict) => runState(recordArgs(setup, verdict))
   assert.equal(record('accepted').json.outcome.result, 'proven')
   assert.equal(record('rejected').json.sent_back, false)
   const second = record('rejected')
@@ -492,21 +383,17 @@ fs.readdirSync = function readdirWithConcurrentSendBack(target, ...rest) {
 `
 
 test('a recheck whose pair another record sends back mid-read reports sent_back instead of crashing', (t) => {
-  const dataDir = makeTempDir(t)
-  const cfgDir = makeTempDir(t)
-  const settingsPath = writeSettings(cfgDir, { routing: true, trials: true, trials_prove: 1, trials_fail: 2 })
-  const key = 'codex:sparrow-1:1:high:coding'
-  const args = (verdict) => ['record', '--key', key, '--verdict', verdict, '--settings', settingsPath, '--data-dir', dataDir]
-  assert.equal(runState(args('accepted')).json.outcome.result, 'proven')
+  const setup = trialSetup(t, { routing: true, trials: true, trials_prove: 1, trials_fail: 2 })
+  const { dataDir } = setup
+  assert.equal(runState(recordArgs(setup, 'accepted')).json.outcome.result, 'proven')
   const [outcomeFile] = listFilesRecursive(join(dataDir, 'vendor-state', 'outcomes'))
-  const preload = join(cfgDir, 'concurrent-send-back-preload.cjs')
+  const preload = join(setup.cfgDir, 'concurrent-send-back-preload.cjs')
   writeFileSync(preload, CONCURRENT_SEND_BACK_PRELOAD)
-  const env = { ...process.env, NODE_OPTIONS: `--import ${pathToFileURL(preload).href}`, VENDOR_STATE_TEST_OUTCOME: outcomeFile }
-  delete env.CLAUDE_PLUGIN_DATA
-  const res = runState(args('rejected'), { env })
+  const env = envWithoutPluginData({ NODE_OPTIONS: `--import ${pathToFileURL(preload).href}`, VENDOR_STATE_TEST_OUTCOME: outcomeFile })
+  const res = runState(recordArgs(setup, 'rejected'), { env })
   assert.equal(res.code, 0, res.stderr)
   assert.equal(res.json.sent_back, true)
-  assert.equal(runState(['outcome', '--key', key, '--data-dir', dataDir]).json.result, 'none')
+  assert.equal(runState(['outcome', '--key', KEY, '--data-dir', dataDir]).json.result, 'none')
 })
 
 test('seen reports new model ids with one registry recheck due line and stores the union', (t) => {
@@ -556,12 +443,10 @@ test('AC9: routine vendor-decide run with trials off leaves temp data dir comple
 })
 
 test('AC2/AC19: vendor-decide routes proven Outcome, excludes failed Outcome, and routes active trials without writing', (t) => {
-  const dataDir = makeTempDir(t)
-  const cfgDir = makeTempDir(t)
-  const proveSettings = writeSettings(cfgDir, { routing: true, trials: true, trials_prove: 1, trials_fail: 2 })
+  const setup = trialSetup(t, { routing: true, trials: true, trials_prove: 1, trials_fail: 2 })
+  const { dataDir } = setup
 
-  const provenKey = 'codex:sparrow-1:1:high:coding'
-  const rProve = runState(['record', '--key', provenKey, '--verdict', 'accepted', '--settings', proveSettings, '--data-dir', dataDir])
+  const rProve = runState(recordArgs(setup, 'accepted'))
   assert.equal(rProve.code, 0, rProve.stderr)
 
   const decideProven = runDecideFixture(t, {
@@ -613,21 +498,16 @@ test('AC2/AC19: vendor-decide routes proven Outcome, excludes failed Outcome, an
   assert.equal(decideNewVersion.json.basis, 'default')
 
   const failDir = makeTempDir(t)
-  const f1 = runState(['record', '--key', provenKey, '--verdict', 'rejected', '--settings', proveSettings, '--data-dir', failDir])
+  const f1 = runState(recordArgs({ ...setup, dataDir: failDir }, 'rejected'))
   assert.equal(f1.code, 0, f1.stderr)
-  const f2 = runState(['record', '--key', provenKey, '--verdict', 'rejected', '--settings', proveSettings, '--data-dir', failDir])
+  const f2 = runState(recordArgs({ ...setup, dataDir: failDir }, 'rejected'))
   assert.equal(f2.code, 0, f2.stderr)
   assert.equal(f2.json.outcome.result, 'failed')
 
   const decideFailedConsensus = runDecideFixture(t, {
     registry: { version: 1, rows: [row('board-a'), row('board-b')] },
     manifest: { boards: [boardEntry('board-a'), boardEntry('board-b')] },
-    records: [
-      rec('board-a', 'codex', 'sparrow-1', 'lead', { version: '1', effort: 'high' }),
-      rec('board-a', 'claude', 'kestrel-1', 'behind'),
-      rec('board-b', 'codex', 'sparrow-1', 'lead', { version: '1', effort: 'high' }),
-      rec('board-b', 'claude', 'kestrel-1', 'behind'),
-    ],
+    records: codexLeadRecords(),
     settings: { routing: true, trials: false },
     stateDir: failDir,
     extraArgs: ['--task-type', 'coding'],

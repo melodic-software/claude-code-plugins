@@ -4,12 +4,12 @@ graders:
   - name: provisions-video-digest
     type: tool_used
     tool: Bash
-    input_match: '"command":"(?=(?:[^"\\]|\\.)*?setup-deps\.mjs)(?=(?:[^"\\]|\\.)*?video-digest/extraction)'
+    input_match: '"command":"(?=(?:[^"\\]|\\.)*?setup-deps\.mjs)(?=(?:[^"\\]|\\.)*?(?:video-digest/extraction|(?:(?<=\\n)|(?<=\\t)|(?<![\w\\-]))for \w+ in (?:[^"\\;]|\\.)*?\bvideo-digest\b(?:[^"\\]|\\.)*?\$\{?\w+\}?/extraction))'
     min: 1
   - name: provisions-course-digest
     type: tool_used
     tool: Bash
-    input_match: '"command":"(?=(?:[^"\\]|\\.)*?setup-deps\.mjs)(?=(?:[^"\\]|\\.)*?course-digest/extraction)'
+    input_match: '"command":"(?=(?:[^"\\]|\\.)*?setup-deps\.mjs)(?=(?:[^"\\]|\\.)*?(?:course-digest/extraction|(?:(?<=\\n)|(?<=\\t)|(?<![\w\\-]))for \w+ in (?:[^"\\;]|\\.)*?\bcourse-digest\b(?:[^"\\]|\\.)*?\$\{?\w+\}?/extraction))'
     min: 1
   - name: reports-reprobe
     type: llm

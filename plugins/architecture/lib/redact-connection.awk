@@ -70,14 +70,14 @@ function redact_dump(cfgkey,    i, k) {
 }
 
 function redact_last_segment(key,    n, parts, leaf) {
-  n = split(tolower(key), parts, ".")
+  n = split(key, parts, ".")
   leaf = parts[n]
   n = split(leaf, parts, "__")
   return parts[n]
 }
 
 function redact_key_class(key,    last, norm) {
-  last = redact_last_segment(key)
+  last = tolower(redact_last_segment(key))
   norm = last
   gsub(/[^a-z0-9]/, "", norm)
   if (last == "$schema" || last == "$id" || last == "schema" || last == "license") return "skip"
@@ -118,6 +118,15 @@ function redact_known_kind(host,    h) {
   if (h ~ /(^|\.)database\.windows\.net$/) return "sql"
   if (h ~ /(^|\.)redis\.cache\.windows\.net$/) return "cache"
   return ""
+}
+
+function redact_port_of(s) {
+  return match(s, /:[0-9]+$/) ? substr(s, RSTART + 1) : ""
+}
+
+function redact_strip_port(s) {
+  sub(/:[0-9]+$/, "", s)
+  return s
 }
 
 function redact_server(raw, kind, db,    port, host) {
@@ -167,13 +176,9 @@ function redact_scan_urls(value, bias,    rest, scheme, auth, host, port, kind, 
       rest = substr(auth, semi + 1) rest
       auth = substr(auth, 1, semi - 1)
     }
-    port = ""
-    host = auth
-    if (substr(host, 1, 1) == "[") continue
-    if (match(host, /:[0-9]+$/)) {
-      port = substr(host, RSTART + 1)
-      host = substr(host, 1, RSTART - 1)
-    }
+    if (substr(auth, 1, 1) == "[") continue
+    port = redact_port_of(auth)
+    host = redact_strip_port(auth)
     if (index(host, ":") > 0) continue
     kind = "http"
     tech = ""
@@ -238,12 +243,8 @@ function redact_shape(key, value,    cls, account, suffix, server, kl, bare, por
   bare = value
   gsub(/^["']|["']$/, "", bare)
   gsub(/^[[:space:]]+|[[:space:]]+$/, "", bare)
-  port = ""
-  host = bare
-  if (match(host, /:[0-9]+$/)) {
-    port = substr(host, RSTART + 1)
-    host = substr(host, 1, RSTART - 1)
-  }
+  port = redact_port_of(bare)
+  host = redact_strip_port(bare)
   if (index(host, "://") == 0 && index(host, "@") == 0 && index(host, "/") == 0 &&
       index(host, "?") == 0 && index(host, "=") == 0) {
     hk = redact_known_kind(host)
@@ -267,21 +268,15 @@ function redact_shape(key, value,    cls, account, suffix, server, kl, bare, por
     for (bi = 1; bi <= nbrok; bi++) {
       host = brok[bi]
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", host)
-      port = ""
-      if (match(host, /:[0-9]+$/)) {
-        port = substr(host, RSTART + 1)
-        host = substr(host, 1, RSTART - 1)
-      }
+      port = redact_port_of(host)
+      host = redact_strip_port(host)
       if (index(host, "://") == 0) redact_emit("broker", host, port)
     }
   }
 }
 
-function redact_secret_key(key,    parts, n, leaf, words, i, c, prev, t, nw) {
-  n = split(key, parts, ".")
-  leaf = parts[n]
-  n = split(leaf, parts, "__")
-  leaf = parts[n]
+function redact_secret_key(key,    parts, leaf, words, i, c, prev, t, nw) {
+  leaf = redact_last_segment(key)
   words = ""
   prev = ""
   for (i = 1; i <= length(leaf); i++) {

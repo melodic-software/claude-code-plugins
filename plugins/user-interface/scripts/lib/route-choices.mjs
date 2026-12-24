@@ -1,10 +1,8 @@
-/** Names of the tools `reference/principles.md` "Project first" limits, because each imposes a look. */
 const STYLE_IMPOSING = ["frontend-design", "design-taste-frontend", "ui-ux-pro-max"];
 
 const nameOf = (detect) => (detect.includes("@") ? detect.slice(0, detect.lastIndexOf("@")) : detect);
 const OS = { win32: "windows", darwin: "macos", linux: "linux" };
 
-/** Why no session can use or be offered this row, or null. */
 function excluded(row, { stack, accountTools }) {
   if (row.status === "deferred") return "deferred";
   if (row.stack && !stack.includes(row.stack)) return `project is not on the ${row.stack} stack`;
@@ -12,7 +10,6 @@ function excluded(row, { stack, accountTools }) {
   return null;
 }
 
-/** The tests only the session can settle, as instructions. */
 function checks(row, listing) {
   return [
     listing,
@@ -22,9 +19,6 @@ function checks(row, listing) {
   ].filter(Boolean);
 }
 
-/** Per concern, in rank order: the rows a session may `use`, the rows it may `offer` to install, and
- * the ids `dropped` by reason. `check` lists what is left to confirm; a row without it qualifies.
- * `bundled` marks a row the team file supplied or repointed, so an offer can say who chose it. */
 export function routeChoices(rows, { bundled, installed, off = [], reachable = {}, uncertain = {}, stack, accountTools, platform }) {
   const shipped = new Set(bundled.map((r) => JSON.stringify([r.concern, r.id, r.pointer])));
   const out = {};

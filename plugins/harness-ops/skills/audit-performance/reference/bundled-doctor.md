@@ -30,6 +30,6 @@ depends on it and never chains into a `doctor` fix: the capture is complete on i
 
 ## Extraction record
 
-The registry row's observation is a 2026-08-23 extraction of the 2.1.232 binary, in which `doctor`
+The first observation is a 2026-08-23 extraction of the 2.1.232 binary, in which `doctor`
 appears as a bundled skill marked gated. This record re-verifies the registration on the installed
 2.1.263 binary by string search and reads the two pages named above, all on 2026-09-11.

@@ -1,24 +1,8 @@
 #!/usr/bin/env node
-/**
- * Renders Mermaid in a local page without mmdc: one pinned Mermaid browser bundle, stored in
- * the plugin data directory and checked against its recorded hash every time it is embedded.
- *
- *   mermaid-inline.mjs install --data-dir <dir>   fetch the pinned bundle once; refuse bytes
- *                                                 whose hash is not the pinned one
- *   mermaid-inline.mjs status --data-dir <dir>    JSON: ready, version, integrity; exit 1 if not
- *   mermaid-inline.mjs embed --data-dir <dir> --in <draft> --out <page>
- *                                                 replace each `<!-- mermaid: <file> -->` marker
- *                                                 with that diagram, inline the verified bundle,
- *                                                 write <page>; on any refusal write nothing
- *
- * PIN copies the mermaid entry of the marketplace's lib/cdn-pins/pins.json, whose sync refuses a
- * bump unless the file equals the one in the npm tarball package-lock.json pins; a test fails
- * while the two differ. The bundle is fetched only by `install`; a page loads nothing remote.
- */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 export const PIN = {
   url: "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js",
@@ -29,6 +13,7 @@ const MARKER = /<!--\s*mermaid:\s*(.+?)\s*-->/g;
 const REMOTE = /<script\b[^>]*\bsrc\s*=\s*["']?\s*(?:https?:)?\/\/|\bimport\s*\(\s*["'`]\s*(?:https?:)?\/\/|\bfrom\s+["']\s*(?:https?:)?\/\//i;
 
 export const versionOf = (url) => /\/mermaid@([^/]+)\//.exec(url)?.[1];
+const pinInfo = (pin) => ({ version: versionOf(pin.url), integrity: pin.integrity });
 export const bundlePath = (dataDir, pin = PIN) => join(dataDir, "mermaid", `mermaid-${versionOf(pin.url)}.min.js`);
 
 function hashOf(bytes, like) {
@@ -53,7 +38,7 @@ function verifiedBytes(dataDir, pin) {
 
 export async function install(dataDir, { pin = PIN, fetchImpl = fetch } = {}) {
   const path = bundlePath(dataDir, pin);
-  const done = { version: versionOf(pin.url), integrity: pin.integrity, path };
+  const done = { ...pinInfo(pin), path };
   if (status(dataDir, { pin }).ready) return { status: "present", ...done };
   const response = await fetchImpl(pin.url, { redirect: "error" });
   if (!response.ok) throw new Error(`GET ${pin.url} answered ${response.status}`);
@@ -68,15 +53,15 @@ export async function install(dataDir, { pin = PIN, fetchImpl = fetch } = {}) {
 export function status(dataDir, { pin = PIN } = {}) {
   try {
     const { path } = verifiedBytes(dataDir, pin);
-    return { ready: true, version: versionOf(pin.url), integrity: pin.integrity, path };
+    return { ready: true, ...pinInfo(pin), path };
   } catch (error) {
-    return { ready: false, version: versionOf(pin.url), integrity: pin.integrity, reason: error.message };
+    return { ready: false, ...pinInfo(pin), reason: error.message };
   }
 }
 
 const escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-// Base64, since raw `</script` or `<!--` in the bundle would end or swallow the element:
+// Script element content restrictions:
 // https://html.spec.whatwg.org/multipage/scripting.html#restrictions-for-contents-of-script-elements
 function runtime(bytes, pin) {
   return [
@@ -91,17 +76,17 @@ function runtime(bytes, pin) {
 export function embed({ dataDir, input, output, pin = PIN }) {
   const draft = readFileSync(input, "utf8");
   if (REMOTE.test(draft)) throw new Error(`${input} loads a script or module from the network; a local page must be self-contained`);
-  const files = [...draft.matchAll(MARKER)].map((m) => resolve(dirname(input), m[1]));
+  const fileOf = (name) => resolve(dirname(input), name);
+  const files = [...draft.matchAll(MARKER)].map((m) => fileOf(m[1]));
   if (!files.length) throw new Error(`${input} has no <!-- mermaid: <file> --> marker to render`);
   const other = files.find((file) => !/\.(mmd|mermaid)$/.test(file));
   if (other) throw new Error(`${other} is not a .mmd or .mermaid file`);
   const { bytes } = verifiedBytes(dataDir, pin);
-  let i = 0;
-  const body = draft.replace(MARKER, () => `<pre class="mermaid">${escapeHtml(readFileSync(files[i++], "utf8"))}</pre>`);
+  const body = draft.replace(MARKER, (_, name) => `<pre class="mermaid">${escapeHtml(readFileSync(fileOf(name), "utf8"))}</pre>`);
   const close = body.search(/<\/body>/i);
   const page = close < 0 ? `${body}\n${runtime(bytes, pin)}\n` : `${body.slice(0, close)}${runtime(bytes, pin)}\n${body.slice(close)}`;
   writeFileSync(output, page);
-  return { blocks: files.length, version: versionOf(pin.url), integrity: pin.integrity, output };
+  return { blocks: files.length, ...pinInfo(pin), output };
 }
 
 class UsageError extends Error {}
@@ -120,7 +105,7 @@ function parse(argv) {
   return { mode, ...opts };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   let opts;
   try {
     opts = parse(process.argv.slice(2));

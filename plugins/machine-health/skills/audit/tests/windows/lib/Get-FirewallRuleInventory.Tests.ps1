@@ -1,14 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.DESCRIPTION
-The fixtures are synthetic shapes from a 2026-10-21 unelevated read of a
-Windows 11 host's firewall stores, with every value redacted: SystemDefaults
-names mark built-in rules, Test-Path writes an access-denied record for an
-existing file under an untraversable folder, and the bulk port-filter read
-stops partway with a PermissionDenied error. The rules themselves are in
-check-catalog.md section 25 and Get-FirewallRuleInventory.ps1.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-FirewallRuleInventory.ps1'
@@ -27,8 +18,16 @@ BeforeAll {
             Profile = 'Any'; DisplayGroup = 'Vendor'
         }
         foreach ($k in $props.Keys) { $rule | Add-Member -NotePropertyName $k -NotePropertyValue $props[$k] }
-        $rule.PSObject.TypeNames.Insert(0, 'Microsoft.Management.Infrastructure.CimInstance#root/standardcimv2/MSFT_NetFirewallRule')
+        $rule.PSObject.TypeNames.Insert(0,
+            'Microsoft.Management.Infrastructure.CimInstance#root/standardcimv2/MSFT_NetFirewallRule')
         $rule
+    }
+
+    function Get-RuleByName {
+        param([object[]] $Rules)
+        $byName = @{}
+        foreach ($rule in $Rules) { $byName[$rule.Name] = $rule }
+        $byName
     }
 
     function Get-DeniedRecord {
@@ -47,8 +46,12 @@ BeforeAll {
             [string[]] $Existing = @(), [string[]] $Denied = @())
         $script:Fake['rules'] = $Rules
         $script:Fake['defaults'] = @($Defaults | ForEach-Object { [pscustomobject]@{ Name = $_ } })
-        $script:Fake['apps'] = @($Programs.Keys | ForEach-Object { [pscustomobject]@{ InstanceID = $_; Program = $Programs[$_] } })
-        $script:Fake['ports'] = @($Ports.Keys | ForEach-Object { [pscustomobject]@{ InstanceID = $_; Protocol = $Ports[$_][0]; LocalPort = $Ports[$_][1] } })
+        $script:Fake['apps'] = @($Programs.Keys |
+                ForEach-Object { [pscustomobject]@{ InstanceID = $_; Program = $Programs[$_] } })
+        $script:Fake['ports'] = @($Ports.Keys |
+                ForEach-Object {
+                    [pscustomobject]@{ InstanceID = $_; Protocol = $Ports[$_][0]; LocalPort = $Ports[$_][1] }
+                })
         $script:Fake['perRule'] = $PerRulePorts
         $script:Fake['portDenied'] = [bool]$PortBulkDenied
         $script:Fake['existing'] = $Existing
@@ -58,7 +61,8 @@ BeforeAll {
 
 Describe 'Get-VersionedProgramPattern' -Tag 'lib' {
     It 'replaces each dotted-version folder with *' {
-        Get-VersionedProgramPattern -Path 'X:\Apps\WebView\131.0.2903.70\host.exe' | Should -Be 'X:\Apps\WebView\*\host.exe'
+        $pattern = Get-VersionedProgramPattern -Path 'X:\Apps\WebView\131.0.2903.70\host.exe'
+        $pattern | Should -Be 'X:\Apps\WebView\*\host.exe'
     }
 
     It 'returns nothing for a path with no version folder' {
@@ -130,8 +134,7 @@ Describe 'Get-FirewallRuleInventory' -Tag 'lib' {
         $hidden = Join-Path $script:Root 'locked\hidden.exe'
         Register-Fake -Rules @((Get-TestRule 'gone'), (Get-TestRule 'hidden')) `
             -Programs @{ 'gone' = $gone; 'hidden' = $hidden } -Denied @($hidden)
-        $byName = @{}
-        (Get-FirewallRuleInventory).Rules | ForEach-Object { $byName[$_.Name] = $_ }
+        $byName = Get-RuleByName (Get-FirewallRuleInventory).Rules
         $byName['gone'].ProgramState | Should -Be 'not-found'
         $byName['hidden'].ProgramState | Should -Be 'unknown'
     }
@@ -151,8 +154,7 @@ Describe 'Get-FirewallRuleInventory' -Tag 'lib' {
         $r = Get-FirewallRuleInventory
         $r.PortReadState | Should -Be 'denied'
         $r.PortFallbackReads | Should -Be 1
-        $byName = @{}
-        $r.Rules | ForEach-Object { $byName[$_.Name] = $_ }
+        $byName = Get-RuleByName $r.Rules
         $byName['ver'].ProgramPattern | Should -Be (Join-Path $script:Root '*\host.exe')
         $byName['ver'].Protocol | Should -Be 'UDP'
         $byName['ver'].PortRead | Should -BeTrue
@@ -175,20 +177,6 @@ Describe 'Get-FirewallRuleInventory' -Tag 'lib' {
         @($r.Rules | Where-Object { -not $_.PortRead }).Count | Should -Be 3
     }
 
-    It 'makes no per-rule port read once the time budget is spent' {
-        $saved = $script:PortFallbackBudgetMs
-        try {
-            $script:PortFallbackBudgetMs = 0
-            Register-Fake -Rules @(Get-TestRule 'ver') -Programs @{ 'ver' = (Join-Path $script:Root '1.0\x.exe') } `
-                -PortBulkDenied -PerRulePorts @{ 'ver' = @('TCP', '1') }
-            $r = Get-FirewallRuleInventory
-            $r.PortFallbackReads | Should -Be 0
-            $r.Rules[0].PortRead | Should -BeFalse
-        } finally {
-            $script:PortFallbackBudgetMs = $saved
-        }
-    }
-
     It 'never probes a UNC program path, reporting it unknown' {
         Register-Fake -Rules @(Get-TestRule 'unc') -Programs @{ 'unc' = '\\fileserver\share\agent.exe' }
         $r = Get-FirewallRuleInventory
@@ -196,15 +184,28 @@ Describe 'Get-FirewallRuleInventory' -Tag 'lib' {
         Should -Invoke Test-Path -Times 0
     }
 
-    It 'reports a program unknown without probing it once the time budget is spent' {
-        $saved = $script:PortFallbackBudgetMs
-        try {
+    Context 'with the time budget spent' {
+        BeforeEach {
+            $script:SavedBudgetMs = $script:PortFallbackBudgetMs
             $script:PortFallbackBudgetMs = 0
+        }
+
+        AfterEach {
+            $script:PortFallbackBudgetMs = $script:SavedBudgetMs
+        }
+
+        It 'makes no per-rule port read' {
+            Register-Fake -Rules @(Get-TestRule 'ver') -Programs @{ 'ver' = (Join-Path $script:Root '1.0\x.exe') } `
+                -PortBulkDenied -PerRulePorts @{ 'ver' = @('TCP', '1') }
+            $r = Get-FirewallRuleInventory
+            $r.PortFallbackReads | Should -Be 0
+            $r.Rules[0].PortRead | Should -BeFalse
+        }
+
+        It 'reports a program unknown without probing it' {
             Register-Fake -Rules @(Get-TestRule 'late') -Programs @{ 'late' = (Join-Path $script:Root 'late.exe') }
             (Get-FirewallRuleInventory).Rules[0].ProgramState | Should -Be 'unknown'
             Should -Invoke Test-Path -Times 0
-        } finally {
-            $script:PortFallbackBudgetMs = $saved
         }
     }
 

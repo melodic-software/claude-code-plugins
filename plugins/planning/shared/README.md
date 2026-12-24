@@ -3,25 +3,26 @@
 The runtime behind the interview skill's shared lane (`skills/interview/context/lane-shared.md`):
 one person, the owner, runs a multi-person interview from their own machine. Guests open a
 Cloudflare tunnel link (a quick tunnel, or a [named tunnel](#a-stable-guest-link-the-named-tunnel)); the owner's Claude session drives the session through `share.sh`
-and the session-bridge watcher. Python 3 standard library only.
+and the session-bridge watcher. Python 3.10 or later, standard library only.
 
 ## Files
 
 | File | Job |
 |---|---|
-| `share.sh` | Launcher: runs `share.py` with the first Python 3 that runs. The session-bridge `CONTROL` script and the only file the skill calls |
-| `share.py` | The CLI: `ensure-running`, `stop`, `live-stop`, `restart`, `status`, `url`, `list`, `apply`, `lease`, `logs` |
+| `share.sh` | Launcher: runs `share.py` with the first of `python3` and `python` that is Python 3.10 or later. The session-bridge `CONTROL` script and the only file the skill calls |
+| `share.py` | The CLI: `ensure-running`, `stop`, `live-stop`, `restart`, `status`, `url`, `list`, `apply`, `lease`, `logs`. `share_summary.py` holds its argument parser, log parsing and the `logs --summary` text |
 | `server.py` | One process, two 127.0.0.1 listeners: the guest listener (the page and `/api/*`) and the control listener (session-bridge). Routes, auth, caps, headers and the snapshot; no domain rules |
-| `session.py` | The domain rules over `state.json` (people, rounds, questions, votes, locks, proposals, requests, results, uploads, digest, ops) |
+| `session.py` | Facade composing `session_lib/`, the domain rules over `state.json` (people, rounds, questions, votes, locks, proposals, requests, results, uploads, digest, ops); the limits are in `session_lib/constants.py` |
 | `tunnel.py` | cloudflared: start (quick or named), address parse, reattach, adopt, exit detection, a switch's retired tunnel, stop; a live prototype's own quick tunnel by record path (`.shared-live/<id>.json`), its end and the sweep. The only file that runs cloudflared |
 | `liveserve.py` | A live prototype's static server (127.0.0.1, GET and HEAD only) and the build-folder walk `add-live` and the start run; see [Live transport](#live-transport) |
 | `cfdns.py` | The owner's Cloudflare checks for a named tunnel: the zone listing, the planned DNS record and its confirm-gated write, the machines running the tunnel |
 | `detached.py` | Processes that outlive their starter, and liveness and stop by pid, on Windows, macOS and Linux |
-| `session_bridge.py`, `watch.sh`, `wake.sh` | Generated copies of `lib/session-bridge/` (`scripts/sync-shared-copies.sh`); edit the canonical, never these |
+| `session_bridge.py`, `watch.sh`, `wake.sh`, `claude_config_dir.py` | Generated copies of `lib/session-bridge/` and `lib/claude_config_dir.py` (`scripts/sync-shared-copies.sh`); edit the canonical, never these |
 | `session-bridge.conf` | `NAME=shared`, `CONTROL=share.sh` |
 | `schema/*.schema.json` | The persisted and wire shapes: `state`, `ops`, `event`, `question-shape`, and `wire` (the heartbeat body and a presence entry, kept only in memory) |
-| `web/` | The page, served from a fixed allowlist (`/`, `/core.js`, `/app.js`, `/connect.js`, `/question-shape.js`, `/core.css`, `/app.css`, `/question-shape.css`, `/proto.js`, `/web-vitals.attribution.iife.js`), plus `/proto/<qid>` (`proto.html`) for a prototype question; `proto-pin.js` is served only inside an html variant (see [Prototype page](#prototype-page)). `core.js` is the only code that talks to the server: it polls `/api/state?since=<rev>`, reloads the page when the build changes, builds the state `app.js` reads, and words errors by their code. `question-shape.js` and `question-shape.css` hold what the 1:1 page (`surface/interview_server.py` serves both) shares with this one: the markdown renderer, the composer kit, the visual-viewport fit, and the own-option id. The guest secret stays under the prototype's `localStorage` key, `secret`. `web-vitals.attribution.iife.js` is the web-vitals 6.2.3 attribution build, copied unedited from its npm package, with that package's Apache-2.0 license beside it as `web-vitals.LICENSE` (not served). `web/harness.html` is test-only and off the allowlist: `ui_inputs.js` serves it into the page's origin from the browser |
-| `tests/` | Python suites (`test_*.py`, with `support.py`); browser suites (`ui_*.js`; `ui_inputs.js` with `harness-open.js`), run in parts by `ui-run.sh` through `ui-a.test.sh` to `ui-d.test.sh` as `ui-parts.txt` assigns them; `tracer.test.sh`, `tracer-live.test.sh`; `align-a.test.sh` to `align-d.test.sh` (with `align-run.sh` and `align.js`); `bench_snapshot.py`, `browser_harness.js`, and `fixtures/` (incl. `fake-cloudflared.sh` and `fake_cloudflared.py`) |
+| `snapshot-map.md` | Each state name the page reads and the `/api/state` field it comes from |
+| `web/` | The page, served from a fixed allowlist (`/`, `/core.js`, `/app.js`, the page modules `/app/*.js` that `APP_MODULES` in `server.py` names, `/connect.js`, `/question-shape.js`, `/core.css`, `/app.css`, `/question-shape.css`, `/proto.js`, `/web-vitals.attribution.iife.js`), plus `/proto/<qid>` (`proto.html`) for a prototype question; `proto-pin.js` is served only inside an html variant (see [Prototype page](#prototype-page)). `core.js` is the only code that talks to the server: it polls `/api/state?since=<rev>`, reloads the page when the build changes, builds the state `app.js` reads, and words errors by their code. `question-shape.js` and `question-shape.css` hold what the 1:1 page (`surface/interview_server.py` serves both) shares with this one: the markdown renderer, the composer kit, the visual-viewport fit, and the own-option id. The guest secret stays under the prototype's `localStorage` key, `secret`. `web-vitals.attribution.iife.js` is the web-vitals 6.2.3 attribution build, copied unedited from its npm package, with that package's Apache-2.0 license beside it as `web-vitals.LICENSE` (not served). `web/harness.html` is test-only and off the allowlist: `ui_inputs.js` serves it into the page's origin from the browser |
+| `tests/` | Python suites (`test_*.py`, with `support.py`); browser suites (`ui_*.js`; `ui_inputs.js` with `harness-open.js`), run in parts by `ui-run.sh` through `ui-a.test.sh` to `ui-d.test.sh` as `ui-parts.txt` assigns them; `tracer.test.sh`, `tracer-live.test.sh`; `align-a.test.sh` to `align-e.test.sh` (with `align-run.sh` and `align.js`); `bench_snapshot.py`, `browser_harness.js`, and `fixtures/` (incl. `fake-cloudflared.sh` and `fake_cloudflared.py`) |
 
 ## Run
 
@@ -48,17 +49,14 @@ Every command prints one JSON line on stdout (`logs --summary` prints plain text
 Exit codes: 0 done; 1 refused (bad arguments, a state file that does not load, a `--guest-port`
 or `--adopt-tunnel` on an existing session, an adopted pid
 that is not a running cloudflared to the guest port, a tunnel hostname or token file that cannot
-serve); 2 a prerequisite is missing (Python 3, curl,
+serve); 2 a prerequisite is missing (Python 3.10 or later, curl,
 cloudflared) or the server cannot start or be reached, a busy `--guest-port` or named-tunnel port included; 3 no tunnel
 address in time (the server keeps running on `localUrl`, `tunnel: "down"`).
 
 The tunnel is its own detached process and outlives server restarts. The server checks it every
 second: when cloudflared exits, the server starts a new one (backing off up to a minute while it
 fails), allows the new host, and records the new link in `session.share` with `changedAt`, which
-the owner's view shows as "New guest link, share again"; the next `ensure-running` says
-`shareChanged: true`. `python tunnel.py adopt --dir D --pid N --url U --port P` records a
-cloudflared that is already running, without starting anything; it is then watched and restarted
-like one the server started.
+the owner's view shows as "New guest link, share again"; the next `ensure-running` says `shareChanged: true`.
 
 ## Adopting a running cloudflared
 
@@ -67,7 +65,7 @@ bash '<plugin-root>/shared/share.sh' --dir '<data_dir>' ensure-running --guest-p
 ```
 
 Creates a session on `<port>` and records the running cloudflared as its tunnel, starting nothing, so
-the guest link stays the same; it is then watched like the server's own. The flags may instead be
+the guest link stays the same; it is then watched and restarted like the server's own. `python tunnel.py adopt --dir D --pid N --url U --port P` writes the same record by hand. The flags may instead be
 `defaults.json` keys, `guestPort` and `adoptTunnel: {pid, url}`, which apply only when the session
 is created. `ensure-running` needs cloudflared on PATH even so. `--adopt-tunnel` needs
 `--guest-port`, the port that cloudflared points at, and refuses (exit 1) a pid whose program file
@@ -260,6 +258,8 @@ the refused op's index).
 | `set-purpose` | `qid`, `purpose` | The owner's `/api/question/purpose` rules |
 | `set-for` | `qid`, `for` | Who must answer, by name or pid; `[]` asks everyone. The owner's `/api/question/for` takes the same body. A question in `open-round` takes `for` too |
 | `make-question-from` | `proposal`, `question` | |
+| `resolve-report` | `id`, `action` (`seen`, `resolved`) | Marks a problem report, under the owner's report route's rules; the reporter is told |
+| `share-result`, `take-down-result` | `id` | Shares an unshared result with everyone, or takes a shared one down, under the owner's rules for each |
 | `propose-merge` | `from`, `to`, `reasons` (1..5), `note?` (0..200) | Proposes that `from` (a new browser) is `to`, someone already here, for the owner's Merge; merges nothing. `reasons` from `same-name`, `was-offline`, `same-device`, `expected`. Neither may be the owner (400 `bad-field`); both must be guests who are in, neither a leader nor trusted (409 `wrong-status`); `from` must be a `person-joined` event's `person` and `to` one of its `sameName` (409 `not-reported`); one open proposal per pair (409 `wrong-status`), none again for a pair the owner dismissed (409 `dismissed`), 200 waiting at once (409 `full`; past 200 in all the oldest answered one goes, never a dismissed one, so 409 `full` too when all 200 wait or were dismissed). See [Claude's merge and admit proposals](#claudes-merge-and-admit-proposals) |
 | `propose-admit` | `pid`, `reasons`, `note?` | Proposes letting in one join waiting under Approve new joins, which a `person-joined` event with `waiting` reported, for the owner's Let in; lets no one in. The same refusals |
 | `handle` | `seqs` | Marks events handled |
@@ -300,7 +300,7 @@ How people answer each `format` through `POST /api/pick` (`{qid, view, device?, 
   answer, pick or vote replaces it. The reason is up to 200 characters, required (400 `empty`,
   `field: reason`) of a person the question is `for`. A pass is no pick, so a poll's results still
   wait for one.
-- **Taking part.** One rule, `session._took_part`, mirrored by `Core.tookPart`: an own card, a vote,
+- **Taking part.** One rule, `_took_part` in `session_lib/cards.py`, mirrored by `Core.tookPart`: an own card, a vote,
   a back, any reaction, a Disagree or a Pass. For a person the question is `for`, only an own card,
   a vote or back, or a Pass counts. A question still asks a person (`_owes`) while they have not
   taken part and it is `for` them or no one else has answered it; once one other person has, it is
@@ -374,7 +374,7 @@ Owner-only routes (`X-Owner-Token`); a leader cannot use them.
 | `/api/live/stop` | `{id}` | Ends a live prototype, started or not: `ended`, reason `stopped`, its url gone; the server stops what its starter began. 409 `wrong-status` once ended |
 
 `POST /api/chat/react {id, emoji, on}` (any person) adds or takes back one's own emoji on a chat
-message: only the page's fixed set (`CHAT_EMOJI` in `session.py` and `web/app.js`), at most 20
+message: only the page's fixed set (`CHAT_EMOJI` in `session_lib/constants.py` and `web/app.js`), at most 20
 distinct per message and 6 per person per message, one reaction a second per person per message.
 Chat and its reactions stay out of the digest; a reaction tells the message's author in one
 rolled-up notification.
@@ -565,7 +565,7 @@ The snapshot's `inbox` carries a person's own requests and, for the owner, what 
 `fail:` for a guest's request Claude failed, `report:` for an open report not yet asked about, `merge:`, `join:`, `people:` for a
 proposal of Claude's, and `reopen:<qid>:<n>` for a possibly reopened decision, `n` the newest late Disagree's place in
 the decision log),
-built by `session.py` for the viewer alone (never another person's request or a result its requester cannot see).
+built by the session rules (`session_lib/`) for the viewer alone (never another person's request or a result its requester cannot see).
 `inboxSeen` in `state.json` keeps, per person, the status each item had when they opened it; an item whose status
 moved since is unread, and only `POST /api/inbox/read {keys}` (keys of the caller's own Inbox; others mark nothing)
 marks one read; Mark all read leaves `fail:` items alone, which clear only from their row. The badge leaves out the `request` notification kind, which the items already show. The owner gets
@@ -574,9 +574,9 @@ proposals, suggestions and upload offers still count. The owner's own requests s
 when sent. A guest's request, the owner's guest identity included, still waits for Run.
 
 The owner's pop-ups are for a join, a request waiting for Run and a problem report alone (`HOST_URGENT` in
-`web/app.js`); everything else reaches the owner in the Inbox only. The Pop-ups switches at the top of the owner's
+`web/app/inbox.js`); everything else reaches the owner in the Inbox only. The Pop-ups switches at the top of the owner's
 Notifications tab turn each kind of item waiting on the owner (also answers to share, merge requests and requests
-Claude failed) on or off, kept as the owner's `popups` pref (`session.py` POPUP_KINDS). A guest's switches cover
+Claude failed) on or off, kept as the owner's `popups` pref (`session_lib/constants.py` POPUP_KINDS). A guest's switches cover
 Claude answered my request, named or mentioned, and a new round, kept as their own `popups` pref; until they change
 them, the guest has the ones the owner turns on under Guests start with in the same tab (the `guestPopups` setting,
 all three when unset).
@@ -681,7 +681,7 @@ Ann's own Claude", via "their own Claude" whatever tools it names in `used`, and
 round's digest with `from: "guest-claude"` (and `by` when `digestNames` is on). Nobody else
 ever sees the request text.
 
-Bounds (session.py, judgment): running self requests count toward `MAX_PENDING_REQUESTS`; one
+Bounds (`session_lib/constants.py`, judgment): running self requests count toward `MAX_PENDING_REQUESTS`; one
 person's own Claude posts at most `MAX_MY_RESULTS` results on a question and
 `MAX_MY_ROUND_RESULTS` in a round, and at `MAX_RESULTS` across the session a new one is refused
 (409 `results-full`), never one dropped. A digest lists at most `MAX_DIGEST_RESULTS` results and
@@ -712,7 +712,7 @@ A digest lists each shared result once, in the first round sent after the owner 
   "Open in Claude Desktop"), then "Paste answer"; trailing `Title - https://...` lines become
   sources.
 - Both prompts frame the session's text as data with the untrusted-content spine
-  (`docs/contracts/untrusted-content/README.md` in the marketplace repository). The one-request
+  (`lib/references/untrusted-content.md` in the marketplace repository). The one-request
   prompt quotes it between `--- SESSION DATA <marker> ---` lines whose random marker is new per
   prompt and named in the framing line; the quoted text is NFKC-normalized with format
   characters dropped, and anything shaped like a SESSION DATA marker (dashes, spacing,
@@ -1126,7 +1126,7 @@ page keeps the rest of its last snapshot.
   whole body within 10 s (408; a problem report's, up to four pictures, within 60 s). A request other than a POST that carries a body
   (`Content-Length` above 0 or any `Transfer-Encoding`) gets 400 and its connection closes. A
   refused request (bad host, rate limit, body) answers once and runs nothing.
-- **Limits.** All are constants at the top of `session.py`:
+- **Limits.** All are constants in `session_lib/constants.py`, except the 503 `busy` drain, which `server.py` holds:
 
   | Limit | Value |
   |---|---|
@@ -1376,8 +1376,8 @@ per-person view, and Approve new joins. `ui_acceptance.js` checks the Brief acce
 suite drives in a browser: the join note and a refused join, Claude's take, the round states and toasts, Follow,
 Reconnecting, the new guest link, the ended session, the Host view per role, the phone header and height, and
 the views sharing data.
-`align.js` (about 3 minutes) is the pixel pass over 49 views; `ALIGN_VIEWS` and
-`ALIGN_SIZES` narrow it. CI runs it in four parts by size, `align-a.test.sh` to `align-d.test.sh`, each
+`align.js` (about 3 minutes) is the pixel pass over every view it lists; `ALIGN_VIEWS` and
+`ALIGN_SIZES` narrow it. CI runs it in five parts by size, `align-a.test.sh` to `align-e.test.sh`, each
 the sizes its `PARTS` puts in that part.
 
 `ui_journey.js` drives the page in Chromium against `ensure-running` on spare ports with the fake

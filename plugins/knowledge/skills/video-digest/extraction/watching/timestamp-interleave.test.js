@@ -12,7 +12,7 @@ const FRAMES = [
     timestampSec: 30,
     priorityScore: 1,
     textDense: false,
-    readResolution: /** @type {'1280x720'} */ ("1280x720"),
+    readResolution: "1280x720",
   },
   {
     path: "/f2.png",
@@ -20,7 +20,7 @@ const FRAMES = [
     timestampSec: 10,
     priorityScore: 1,
     textDense: false,
-    readResolution: /** @type {'1280x720'} */ ("1280x720"),
+    readResolution: "1280x720",
   },
 ];
 
@@ -62,7 +62,7 @@ describe("batchFramesForContactSheets", () => {
       timestampSec: i,
       priorityScore: 1,
       textDense: false,
-      readResolution: /** @type {'1280x720'} */ ("1280x720"),
+      readResolution: "1280x720",
     }));
     const batches = batchFramesForContactSheets(frames, 16);
     expect(batches).toHaveLength(2);

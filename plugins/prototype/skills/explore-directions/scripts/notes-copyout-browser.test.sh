@@ -86,8 +86,4 @@ while IFS= read -r line; do
 done < <(code "$tmp/take.js" | result | tr -d '\r' | grep -E '^(PASS|FAIL|ERROR) ')
 ((n > 0)) || bad "take: no results"
 
-if ((fails)); then
-  echo "notes-copyout-browser: $fails failed"
-  exit 1
-fi
-echo "notes-copyout-browser: all passed"
+browser_report notes-copyout-browser

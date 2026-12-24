@@ -11,11 +11,13 @@ import { forgetMainTip, main as headRefs } from "./head-ref-map.mjs";
 import { main as laneRecords } from "./lane-records.mjs";
 import { mainCall } from "./on-main.fixture.mjs";
 import { ghDownload, ghDownloadArtifact, main, newestTrustedArtifact, newestTrustedRun, rotate, sharedReads, trustedRun } from "./rotation.mjs";
+import { apiBudgetEnv } from "../lib/api-budget-library.mjs";
 import { tempDir } from "../lib/github-test-helpers.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const TEST_WORKFLOW = ".github/workflows/example-merge.yml";
 const dir = tempDir("rotation-");
+const API_BUDGET = await apiBudgetEnv();
 after(() => rmSync(dir, { recursive: true, force: true }));
 const prs = (...numbers) => numbers.map((number) => ({ number, head: `h${number}`, updatedAt: "u" }));
 const numbers = (list) => list.map((c) => c.number);
@@ -251,21 +253,25 @@ test("a write through the shared reads is sent every time, never answered from t
   assert.deepEqual(sent, [`POST ${url}`, `POST ${url}`]);
 });
 
+const API_BUDGET_LIB = fileURLToPath(new URL("../../actions/log-api-budget/api-budget.bash", import.meta.url));
+const ghEnv = (root, bin) => ({ PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: root, TMPDIR: root, API_BUDGET_TOKEN: "github-token", ...API_BUDGET });
+const ghCalls = (root) => readFileSync(join(root, "gh-calls"), "utf8").split("\n").filter(Boolean);
+const emittedCalls = (env) => execFileSync("bash", ["-c", '. "$0"; api_budget_emit_calls github-token', API_BUDGET_LIB], { encoding: "utf8", env });
+
 test("ghDownload counts each API request gh run download sends in the job's api-calls notice", () => {
   const run = tempDir("rotation-download-");
   try {
     const bin = fakeGhDownload(run, "cursor.json", '{"last":7}');
-    const env = { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: run, TMPDIR: run, API_BUDGET_TOKEN: "github-token" };
+    const env = ghEnv(run, bin);
     const download = ghDownload({ repo: "o/r", token: "t", dir: run, env });
     assert.equal(download(41), '{"last":7}');
     assert.equal(download(41), '{"last":7}', "a second read of the same run downloads nothing");
-    assert.equal(readFileSync(join(run, "gh-calls"), "utf8").split("\n").filter(Boolean).length, 1);
+    assert.equal(ghCalls(run).length, 1);
     assert.equal(
       readFileSync(join(run, "api-budget", "github-token"), "utf8"),
       "request repos/{repo}/actions/runs/{n}/artifacts\nrequest repos/{repo}/actions/artifacts/{n}/{x}\n",
     );
-    const lib = fileURLToPath(new URL("../../actions/log-api-budget/api-budget.bash", import.meta.url));
-    const calls = execFileSync("bash", ["-c", '. "$0"; api_budget_emit_calls github-token', lib], { encoding: "utf8", env });
+    const calls = emittedCalls(env);
     assert.equal(calls, "::notice title=api-calls::github-token=2 not-modified=0 graphql=0 core-unread=2\n");
   } finally {
     rmSync(run, { recursive: true, force: true });
@@ -276,11 +282,11 @@ test("ghDownload runs gh run download until the rate guard holds a stop, then se
   const run = tempDir("rotation-download-");
   try {
     const bin = fakeGhDownload(run, "cursor.json", "{}");
-    const env = { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: run, TMPDIR: run, API_BUDGET_TOKEN: "github-token" };
+    const env = ghEnv(run, bin);
     assert.equal(ghDownload({ repo: "o/r", token: "t", dir: run, env })(40), "{}");
     writeFileSync(join(run, "api-budget", "stop"), `* ${Math.floor(Date.now() / 1000) + 600}\n`);
     assert.throws(() => ghDownload({ repo: "o/r", token: "t", dir: run, env })(41), /Command failed/);
-    assert.deepEqual(readFileSync(join(run, "gh-calls"), "utf8").split("\n").filter(Boolean).map((args) => args.split(" ")[2]), ["40"], "the refused download never ran gh");
+    assert.deepEqual(ghCalls(run).map((args) => args.split(" ")[2]), ["40"], "the refused download never ran gh");
     assert.equal(readFileSync(join(run, "api-budget", "github-token"), "utf8").split("\n").filter(Boolean).length, 2, "only run 40's requests");
   } finally {
     rmSync(run, { recursive: true, force: true });
@@ -291,7 +297,7 @@ test("a graphql or search stop does not refuse gh run download, which spends cor
   const run = tempDir("rotation-download-");
   try {
     const bin = fakeGhDownload(run, "cursor.json", "{}");
-    const env = { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: run, TMPDIR: run, API_BUDGET_TOKEN: "github-token" };
+    const env = ghEnv(run, bin);
     assert.equal(ghDownload({ repo: "o/r", token: "t", dir: run, env })(40), "{}");
     const until = Math.floor(Date.now() / 1000) + 600;
     writeFileSync(join(run, "api-budget", "stop"), `graphql ${until}\nsearch ${until}\n`);
@@ -338,13 +344,12 @@ test("ghDownloadArtifact fetches an artifact by id with one counted API request 
     const archive = join(run, "fixture.zip");
     writeFileSync(archive, storedZip("settled.json", '{"version":3}'));
     const bin = fakeGhArchive(run, archive);
-    const env = { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: run, TMPDIR: run, API_BUDGET_TOKEN: "github-token" };
+    const env = ghEnv(run, bin);
     const download = ghDownloadArtifact({ repo: "o/r", token: "t", dir: run, name: "reconcile-settled-runs", file: "settled.json", env });
     assert.equal(download(9), '{"version":3}');
     assert.equal(download(9), '{"version":3}', "a second read of the same artifact downloads nothing");
-    assert.deepEqual(readFileSync(join(run, "gh-calls"), "utf8").split("\n").filter(Boolean), ["api -i repos/o/r/actions/artifacts/9/zip"]);
-    const lib = fileURLToPath(new URL("../../actions/log-api-budget/api-budget.bash", import.meta.url));
-    const calls = execFileSync("bash", ["-c", '. "$0"; api_budget_emit_calls github-token', lib], { encoding: "utf8", env });
+    assert.deepEqual(ghCalls(run), ["api -i repos/o/r/actions/artifacts/9/zip"]);
+    const calls = emittedCalls(env);
     assert.match(calls, /github-token=1 /, "the download host is off GitHub's API, so only the archive request counts");
     assert.throws(
       () => ghDownloadArtifact({ repo: "o/r", token: "t", dir: run, name: "x", file: "other.json", env })(10),
@@ -364,7 +369,7 @@ test("ghDownloadArtifact reads an archive member larger than execFileSync's 1 Mi
     const archive = join(run, "fixture.zip");
     writeFileSync(archive, storedZip("cache.json", text));
     const bin = fakeGhArchive(run, archive);
-    const env = { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: run, TMPDIR: run, API_BUDGET_TOKEN: "github-token" };
+    const env = ghEnv(run, bin);
     const download = ghDownloadArtifact({ repo: "o/r", token: "t", dir: run, name: "pr-merge-run-cache", file: "cache.json", env });
     assert.equal(download(11) === text, true, "the large member round-trips byte for byte");
     assert.equal(download(11) === text, true, "a second read of the same artifact extracts again without error");
@@ -379,7 +384,7 @@ test("ghDownload fetches by the id the shared artifact listing names, and lists 
     const archive = join(run, "fixture.zip");
     writeFileSync(archive, storedZip("cursor.json", '{"last":7}'));
     const bin = fakeGhArchive(run, archive);
-    const env = { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: run, TMPDIR: run, API_BUDGET_TOKEN: "github-token" };
+    const env = ghEnv(run, bin);
     const shared = join(run, "reads.json");
     const listing = (artifacts) => ({ total_count: artifacts.length, artifacts });
     writeFileSync(
@@ -395,7 +400,7 @@ test("ghDownload fetches by the id the shared artifact listing names, and lists 
     );
     const download = ghDownload({ repo: "o/r", token: "t", dir: run, env, shared });
     assert.equal(download(41), '{"last":7}');
-    assert.deepEqual(readFileSync(join(run, "gh-calls"), "utf8").split("\n").filter(Boolean), ["api -i repos/o/r/actions/artifacts/9/zip"]);
+    assert.deepEqual(ghCalls(run), ["api -i repos/o/r/actions/artifacts/9/zip"]);
     assert.throws(() => download(41, "eam-skip.json"), (error) => error.code === "ENOENT" && error.syscall === "open");
   } finally {
     rmSync(run, { recursive: true, force: true });
@@ -408,7 +413,7 @@ test("ghDownload fetches by the id the shared artifact listing names, and lists 
     const dir = tempDir("rotation-shared-download-");
     try {
       const bin = fakeGhDownload(dir, "cursor.json", '{"last":7}');
-      const env = { PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, TMPDIR: dir, API_BUDGET_TOKEN: "github-token" };
+      const env = ghEnv(dir, bin);
       const shared = join(dir, "reads.json");
       writeFileSync(shared, JSON.stringify(saved));
       assert.equal(ghDownload({ repo: "o/r", token: "t", dir, env, shared })(41), '{"last":7}', why);

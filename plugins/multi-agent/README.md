@@ -64,9 +64,9 @@ lines, and the hook below confines its fetches. The
 workflow returns findings and, for the defaults, a proposed diff; applying any
 of it is a reviewed edit.
 
-The `docs-fetcher`, `drift-checker`, `registry-fetcher` and `registry-judge` definitions set `omitClaudeMd: true`:
-each reads untrusted pages and follows only the prompt its workflow gives it,
-so all four opt out of the CLAUDE.md instruction hierarchy. The pointer sits
+The `board-reader`, `docs-fetcher`, `drift-checker`, `registry-fetcher` and `registry-judge` definitions set `omitClaudeMd: true`:
+each reads untrusted pages and follows only the prompt its workflow or skill gives it,
+so all five opt out of the CLAUDE.md instruction hierarchy. The pointer sits
 here, not in the agent bodies, so none spends a fetch on it.
 
 - **Pointer**: when you need what the field drops and what still loads, fetch
@@ -153,9 +153,9 @@ frontier fan-outs. The basis for each default is recorded beside it in
 ## Haiku
 
 No role routes to Haiku, by owner decision, and Haiku runs at effort `high`
-wherever it runs. `/multi-agent:route` still resolves a
-role set to `haiku`, or inheriting a Haiku session, and adds a note. The rule
-and its evidence: [`reference/routing-rubric.md`](reference/routing-rubric.md).
+wherever it runs. `/multi-agent:route` fails closed on it: a config layer that
+sets `haiku` is rejected with a note and the layer below supplies the value, and
+a Haiku session model exits 2. The rule and its evidence: [`reference/routing-rubric.md`](reference/routing-rubric.md).
 
 ## Configuration
 
@@ -164,8 +164,10 @@ option (set it in `/config`), then the team file
 (`docs/conventions/multi-agent.yaml`), then a gitignored personal override
 (`docs/conventions/multi-agent.local.yaml`). Each overrides the bundled defaults
 per key, for both role mappings and the `vendors` routing settings (`routing`,
-`trials`, `auto_delegation`, `trials_prove`, `trials_fail`,
+`trials`, `trials_prove`, `trials_fail`,
 per-vendor `in_use`/`rank`, and `sources.<id>.enabled`).
+`vendors.auto_delegation` counts only from your own `role_map_file`; it is
+ignored, with a note, in the team file and the personal override.
 `/multi-agent:setup` writes any of the three. A repository can also append team
 benchmark rows in `docs/conventions/multi-agent/benchmarks.json` (same closed
 schema as `reference/benchmarks.json`; team row ids matching a shipped id are
@@ -226,7 +228,7 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
   `bash "<plugin root>/scripts/check-hook-registration.sh"` then reports whether `hooks/hooks.json`
   registers the fetch gate on `WebFetch` and whether the gate denies a sample off-host
   drift-checker fetch. Both are read-only. Which rows set
-  the key and why: [hook budget](../../docs/contracts/hook-budget/README.md#which-rows-set-onfailure-block).
+  the key and why: [hook budget](../../lib/references/hook-budget.md#which-rows-set-onfailure-block).
 - **curl and jq** for the drift-audit fetch stage (`scripts/docs-raw.sh`). Without them every page
   is recorded unread, and the checkers read their sources with WebFetch alone.
 

@@ -1,38 +1,19 @@
 #!/usr/bin/env python3
-"""Deterministic node extractor: immutable snapshot in, node manifest out.
-
-Decomposes a snapshot file into a NON-OVERLAPPING byte partition of outline
-nodes. Every byte of the snapshot belongs to exactly one node, so a coverage
-claim over the manifest is a coverage claim over the whole snapshot — the
-denominator is this script's output, never an agent's.
-
-Manifest contract: see node-manifest-format.md beside this script.
-
-Determinism contract: running this script twice over one snapshot produces
-byte-identical manifests. Nothing time-, locale-, machine-, or path-dependent
-enters the output (snapshot is recorded by basename only).
-
-Exit codes:
-  0  manifest written
-  2  input error (missing/empty/unreadable snapshot, unknown format)
-  3  internal invariant violation (partition self-check failed)
-
-Stdlib only. Python 3.9+.
-"""
 
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 import re
 import sys
 from pathlib import Path
 from typing import NoReturn
 
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
-from gates import headings  # noqa: E402  (the plugin's shared gate primitives)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from gate_common import sha256_hex, write_json
+from gates import headings
 
 SCHEMA = "node-manifest/v1"
 EXTRACTOR_NAME = "extract_nodes.py"
@@ -50,10 +31,6 @@ NON_UTF8_BOMS = [
 def fail(code: int, message: str) -> NoReturn:
     sys.stderr.write(f"extract_nodes: ERROR: {message}\n")
     sys.exit(code)
-
-
-def sha256_hex(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 class Line:
@@ -90,14 +67,6 @@ def decode_title(raw: bytes) -> str:
 
 
 def markdown_boundaries(data: bytes):
-    """Return (frontmatter_end, [(offset, level, title), ...]) for a markdown snapshot.
-
-    Deterministic simplifications, documented in node-manifest-format.md:
-    - a setext heading claims only its immediately preceding line as heading
-      text (CommonMark would claim the whole paragraph);
-    - setext-vs-thematic-break ambiguity for `---` resolves to setext whenever
-      the previous line is non-blank and not itself a boundary.
-    """
     base = len(UTF8_BOM) if data.startswith(UTF8_BOM) else 0
     if b"\n" not in data[base:] and b"\r" in data[base:]:
         fail(
@@ -117,7 +86,6 @@ def markdown_boundaries(data: bytes):
                 break
 
     boundaries = []
-    in_fence = False
     fence_run = b""
     consumed = set()
 
@@ -126,14 +94,13 @@ def markdown_boundaries(data: bytes):
         text = line.text
 
         m = FENCE_OPEN_RE.match(text)
-        if in_fence:
+        if fence_run:
             if headings.closes_fence(m, fence_run):
-                in_fence = False
+                fence_run = b""
             consumed.add(i)
             continue
 
         if m:
-            in_fence = True
             fence_run = m.group(1)
             consumed.add(i)
             continue
@@ -148,11 +115,7 @@ def markdown_boundaries(data: bytes):
         m = SETEXT_RE.match(text)
         if m and i > idx:
             prev = lines[i - 1]
-            if (
-                prev.text.strip()
-                and (i - 1) not in consumed
-                and prev.start >= frontmatter_end
-            ):
+            if prev.text.strip() and (i - 1) not in consumed:
                 level = 1 if m.group(1)[0:1] == b"=" else 2
                 boundaries.append((prev.start, level, decode_title(prev.text)))
                 consumed.update((i - 1, i))
@@ -173,13 +136,6 @@ WS_RUN_RE = re.compile(r"\s+")
 
 
 def html_boundaries(data: bytes):
-    """Return [(offset, level, title), ...] for an HTML snapshot.
-
-    Byte-regex based, not a DOM parse: heading open tags found after masking
-    comments, script, style, pre, and textarea regions (masking preserves
-    length, so offsets are raw-snapshot offsets). An unclosed masked region
-    masks through EOF. Limitation stated in node-manifest-format.md.
-    """
     masked = data
     for rx in HTML_MASK_RES:
         masked = rx.sub(lambda m: b" " * len(m.group()), masked)
@@ -205,12 +161,12 @@ def html_boundaries(data: bytes):
     return boundaries
 
 
-def build_nodes(data: bytes, frontmatter_end: int, boundaries, whole_kind: str):
+def build_nodes(data: bytes, frontmatter_end: int, boundaries):
     n = len(data)
     spans = []
 
     if not boundaries and frontmatter_end == 0:
-        spans.append((0, n, whole_kind, 0, ""))
+        spans.append((0, n, "document", 0, ""))
     else:
         cursor = 0
         if frontmatter_end > 0:
@@ -277,21 +233,16 @@ def self_check(nodes, data: bytes) -> None:
         fail(3, f"self-check: partition ends at {cursor}, snapshot is {n} bytes")
 
 
-def handle_markdown(data: bytes):
-    fm_end, bounds = markdown_boundaries(data)
-    return fm_end, bounds, "document"
+def handle_html(data: bytes) -> tuple[int, list[tuple[int, int, str]]]:
+    return 0, html_boundaries(data)
 
 
-def handle_html(data: bytes):
-    return 0, html_boundaries(data), "document"
-
-
-def handle_opaque(_data: bytes):
-    return 0, [], "document"
+def handle_opaque(_data: bytes) -> tuple[int, list[tuple[int, int, str]]]:
+    return 0, []
 
 
 FORMAT_HANDLERS = {
-    "markdown": handle_markdown,
+    "markdown": markdown_boundaries,
     "html": handle_html,
     "opaque": handle_opaque,
 }
@@ -369,9 +320,9 @@ def main(argv=None) -> int:
             )
 
     fmt = resolve_format(args.snapshot, args.format)
-    frontmatter_end, boundaries, whole_kind = FORMAT_HANDLERS[fmt](data)
+    frontmatter_end, boundaries = FORMAT_HANDLERS[fmt](data)
     boundaries = sorted(boundaries, key=lambda b: b[0])
-    nodes = build_nodes(data, frontmatter_end, boundaries, whole_kind)
+    nodes = build_nodes(data, frontmatter_end, boundaries)
     self_check(nodes, data)
 
     manifest = {
@@ -386,16 +337,7 @@ def main(argv=None) -> int:
         "node_count": len(nodes),
         "nodes": nodes,
     }
-    payload = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
-
-    if args.out == "-":
-        sys.stdout.buffer.write(payload)
-    else:
-        try:
-            with Path(args.out).open("wb") as fh:
-                fh.write(payload)
-        except OSError as exc:
-            fail(2, f"cannot write manifest {args.out!r}: {exc}")
+    write_json(manifest, args.out, "manifest", fail)
     return 0
 
 

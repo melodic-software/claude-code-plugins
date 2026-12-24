@@ -22,13 +22,9 @@ async page => {
       const meets = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
       return { meets, marker: [a.left, a.top].map(Math.round).join(","), cell: [b.left, b.top, b.right, b.bottom].map(Math.round).join(",") };
     });
-    const meetsSoon = () => frame.waitForFunction(() => {
-      const m = [...document.documentElement.lastElementChild.children].find((e) => !e.style.outline && e.textContent === "1");
-      const c = [...document.querySelectorAll('[data-variant="A"] [data-testid="shipments-parcel-row"]')][2].children[1];
-      if (!m) return false;
-      const a = m.getBoundingClientRect(), b = c.getBoundingClientRect();
-      return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-    }, null, { timeout: 3000 }).catch(() => {});
+    const meetsSoon = async () => {
+      for (let i = 0; i < 30 && !(await overlap()).meets; i++) await page.waitForTimeout(100);
+    };
     await meetsSoon();
     const wide = await overlap();
     ok("at 1440px note 1's marker overlaps the PT-1003 status cell it was made on", wide.meets, JSON.stringify(wide));

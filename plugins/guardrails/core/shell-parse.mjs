@@ -113,10 +113,6 @@ function decodeAnsiEscape(str, code, idx) {
   return { text: `\\${code}`, nextIndex: idx };
 }
 
-/**
- * Decode a Bash ANSI-C `$'...'` body, truncating at any decoded NUL byte (matching Bash's
- * C-string semantics) and never throwing on out-of-range Unicode code points.
- */
 export function decodeAnsiC(str) {
   let out = "";
   for (let i = 0; i < str.length; i++) {
@@ -282,13 +278,17 @@ const COMMAND_LIST_HOLDERS = new Set([
   "CoprocClause",
 ]);
 
+function isStmtNode(o) {
+  return ("Cmd" in o || "Redirs" in o) && !("Type" in o);
+}
+
 function multilineNodesExceptBodyAndListHolders(all) {
   return all.filter(
     (o) =>
       o.Pos?.Line != null &&
       o.End?.Line != null &&
       o.End.Line > o.Pos.Line &&
-      !(("Cmd" in o || "Redirs" in o) && !("Type" in o)) &&
+      !isStmtNode(o) &&
       !("Patterns" in o && !("Type" in o)) &&
       o.Type !== "BinaryCmd" &&
       !COMMAND_LIST_HOLDERS.has(o.Type) &&
@@ -304,7 +304,6 @@ function scanHeredocBodies(all, buf) {
     .filter(isHeredocRedirect)
     .sort((a, b) => (a.OpPos?.Offset ?? 0) - (b.OpPos?.Offset ?? 0));
   const multiline = heredocs.length > 0 ? multilineNodesExceptBodyAndListHolders(all) : [];
-  const starts = [];
   const bodies = [];
   const more = [];
   let prevStart = 0;
@@ -355,8 +354,7 @@ function scanHeredocBodies(all, buf) {
     if (emptyInShfmt && !firstLine) return { error: EMPTY_HEREDOC_CLOSES_LATER };
     prevStart = start;
     prevEnd = end;
-    starts.push(start);
-    bodies.push({ start, end, quoted, closed, delim });
+    bodies.push({ start, end });
     if (!quoted) {
       const rawBody = buf.subarray(start, end).toString("utf8");
       if (rawBody.includes("\\\n")) {
@@ -370,10 +368,10 @@ function scanHeredocBodies(all, buf) {
       }
     }
   }
-  return { starts, bodies, more };
+  return { bodies, more };
 }
 
-function inspectBackticks(all, buf, heredocStarts) {
+function inspectBackticks(all, buf, heredocBodies) {
   const more = [];
   for (const node of all) {
     if (node.Type !== "CmdSubst" || !node.Backquotes) continue;
@@ -382,7 +380,7 @@ function inspectBackticks(all, buf, heredocStarts) {
     }
     const start = node.Pos?.Offset ?? 0;
     const end = node.End?.Offset ?? start;
-    if (heredocStarts.some((hs) => hs > start && hs < end)) {
+    if (heredocBodies.some((body) => body.start > start && body.start < end)) {
       return {
         error: "a here-doc body that starts inside backticks, which bash reads differently",
       };
@@ -499,12 +497,7 @@ function collectNonLinearStmts(all) {
   for (const o of all) {
     if (o.Type !== "FuncDecl" && o.Type !== "ForClause" && o.Type !== "WhileClause") continue;
     for (const child of collectObjects(o)) {
-      if (
-        (Object.hasOwn(child, "Cmd") || Object.hasOwn(child, "Redirs")) &&
-        !Object.hasOwn(child, "Type")
-      ) {
-        nonLinear.add(child);
-      }
+      if (isStmtNode(child)) nonLinear.add(child);
     }
   }
   return nonLinear;
@@ -518,9 +511,7 @@ function buildStatements(ast, all, buf, isPrimary) {
   const nonLinearStmts = collectNonLinearStmts(all);
   const stmts = [];
   for (const o of all) {
-    if ((!Object.hasOwn(o, "Cmd") && !Object.hasOwn(o, "Redirs")) || Object.hasOwn(o, "Type")) {
-      continue;
-    }
+    if (!isStmtNode(o)) continue;
     const argv = extractArgv(o.Cmd, buf);
     const redirs = o.Redirs ?? [];
     const words =
@@ -580,34 +571,32 @@ function formatParseError(detail, spanLabel, cmdText) {
   return `BLOCKED: the guard reads text it lifted from the command through shfmt and got no parse (${detail}), so it cannot check this call. Lifted text: ${spanLabel}. A line:col in that reason counts from the start of that text, not of the command; the text begins: "${sample}". Fix the syntax there, or install shfmt and jq, then reissue the call.`;
 }
 
+function parseFailure(detail, spanLabel, text) {
+  return { ok: false, error: detail, reason: formatParseError(detail, spanLabel, text) };
+}
+
 function parseRecursive(command, state, { spanLabel = "", isPrimary = false } = {}) {
   const { segments, segmentMeta } = state;
   state.parses += 1;
   if (state.parses > MAX_PARSES) {
     const detail = `more than ${MAX_PARSES} parses for one command (nested second readings)`;
-    return { ok: false, error: detail, reason: formatParseError(detail, spanLabel, command) };
+    return parseFailure(detail, spanLabel, command);
   }
   const parsed = runShfmtJson(command, state.shfmtPath, state.run);
-  if (parsed.error) {
-    return {
-      ok: false,
-      error: parsed.error,
-      reason: formatParseError(parsed.error, spanLabel, command),
-    };
-  }
+  if (parsed.error) return parseFailure(parsed.error, spanLabel, command);
   const all = collectObjects(parsed.ast);
   if (all.some((o) => o.Type === "ExtGlob")) {
     const detail = "an extglob pattern, which shfmt and bash do not read the same way";
-    return { ok: false, error: detail, reason: formatParseError(detail, spanLabel, command) };
+    return parseFailure(detail, spanLabel, command);
   }
   const buf = Buffer.from(command, "utf8");
   const hd = scanHeredocBodies(all, buf);
   if (hd.error) {
-    return { ok: false, error: hd.error, reason: formatParseError(hd.error, spanLabel, command) };
+    return parseFailure(hd.error, spanLabel, command);
   }
-  const bt = inspectBackticks(all, buf, hd.starts);
+  const bt = inspectBackticks(all, buf, hd.bodies);
   if (bt.error) {
-    return { ok: false, error: bt.error, reason: formatParseError(bt.error, spanLabel, command) };
+    return parseFailure(bt.error, spanLabel, command);
   }
   for (const stmt of buildStatements(parsed.ast, all, buf, isPrimary)) {
     segments.push(stmt.words);
@@ -619,9 +608,7 @@ function parseRecursive(command, state, { spanLabel = "", isPrimary = false } = 
     const sub = parseRecursive(arr.rewritten, state, { spanLabel, isPrimary: false });
     if (!sub.ok) return sub;
     const err = checkSecondaryHeredocs("map", sub.heredocs, hd.bodies, arr.inserts);
-    if (err) {
-      return { ok: false, error: err, reason: formatParseError(err, spanLabel, arr.rewritten) };
-    }
+    if (err) return parseFailure(err, spanLabel, arr.rewritten);
   }
   for (const extra of [...hd.more, ...bt.more]) {
     const sub = parseRecursive(extra.text, state, {
@@ -630,26 +617,14 @@ function parseRecursive(command, state, { spanLabel = "", isPrimary = false } = 
     });
     if (!sub.ok) return sub;
     const err = checkSecondaryHeredocs(extra.kind, sub.heredocs, hd.bodies, []);
-    if (err) {
-      return { ok: false, error: err, reason: formatParseError(err, extra.spanLabel, extra.text) };
-    }
+    if (err) return parseFailure(err, extra.spanLabel, extra.text);
   }
   return { ok: true, heredocs: hd.bodies };
 }
 
-/**
- * Parse a Bash command into command segments (arrays of decoded words) using `shfmt -ln bash --to-json`.
- */
 export function parseBashSegments(command, options = {}) {
   const shfmtPath = options.shfmtPath ?? resolveShfmt(options.env, options.platform);
-  if (!shfmtPath) {
-    return {
-      ok: false,
-      error: "shfmt is not on PATH",
-      reason:
-        "BLOCKED: the guard reads a command through shfmt and got no parse (shfmt is not on PATH), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call.",
-    };
-  }
+  if (!shfmtPath) return parseFailure("shfmt is not on PATH", "", command);
   const segments = [];
   const segmentMeta = [];
   const state = { parses: 0, shfmtPath, run: options.run ?? spawnSync, segments, segmentMeta };

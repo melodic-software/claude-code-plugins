@@ -71,7 +71,7 @@ The hook itself runs on Bash 3.2+.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the `PostToolUse` row runs on a matcher of exactly `Write|Edit|MultiEdit`, so Claude Code starts
 no process for a `Read`, `Grep`, `Glob`, `Bash`, `NotebookEdit` or any other tool call (k = 0),
 and one `node` launcher per write. The row has no `if`, and that is deliberate (#3411): which files
@@ -84,7 +84,7 @@ that keeps the right endings costs one process; anything it cannot rule out runs
 The row runs synchronously, not `async`, because a later `Edit` of the same file must read the
 rewritten bytes. Parallel writes to one file in a single batch can see a
 rewrite between them; see
-[check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
+[check placement, alternatives rejected](../../lib/references/check-placement.md#alternatives-rejected).
 Measured on WSL2 Ubuntu (bash 5.3.9, node 24, jq 1.8.2) on 2026-10-15, ten fires, repository
 `.gitattributes` saying `eol=lf`, spawns from `scripts/hook-census.sh`:
 
@@ -112,20 +112,8 @@ Then verify prerequisites with `/eol-normalizer:setup check`. `node "<plugin roo
 
 The normalization policy itself is your repository's `.gitattributes`, which the
 hook reads automatically. To change which files normalize to which endings,
-edit your `.gitattributes`. Two `userConfig` options tune the hook's own
-behavior:
-
-| Option | Type | Default | Effect |
-|--------|------|---------|--------|
-| `eol_normalizer_enabled` | boolean | `true` | Toggle the eol-normalizer hook. Set to `false` for a clean no-op. |
-| `eol_normalizer_lint_gitignored` | boolean | `false` | Set to `true` to also normalize files the repository gitignores and does not track. |
-
-Set it interactively with `/plugin configure eol-normalizer@<marketplace>`, or headless on
-the install command:
-
-```shell
-claude plugin install eol-normalizer@<marketplace> --config eol_normalizer_enabled=false
-```
+edit your `.gitattributes`. The options in the Options reference below tune the
+hook's own behavior; set `eol_normalizer_enabled` to `false` for a clean no-op.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

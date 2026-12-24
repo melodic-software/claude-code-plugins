@@ -1,5 +1,3 @@
-"""Read-only deep-inventory streaming runner, partial sweeps, and report pruning."""
-
 from __future__ import annotations
 
 import datetime as dt
@@ -23,9 +21,9 @@ from hygiene_lib.constants import (
     MAX_SUMMARY_BOUNDED_ROWS,
     HygieneError,
 )
-from hygiene_lib.platform_fs import has_linkish_component
+from hygiene_lib.platform_fs import resolve_audit_target
 from hygiene_lib.policy_rules import baseline_policy
-from hygiene_lib.state_io import emit, state_output_path, write_text_atomic
+from hygiene_lib.state_io import emit, state_output_path, write_json
 
 _INVENTORY_NOTE = (
     "Report only: rows are findings, never a deletion plan, and preview "
@@ -70,7 +68,6 @@ def _exit_on_sigterm(signum: int, _frame: object) -> None:
 
 
 def bounded_rows_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Summary fields naming every bounded-store row, largest first, capped."""
     ordered = sorted(rows, key=lambda row: (-int(row.get("size") or 0), row["name"]))
     return {
         "bounded_row_count": len(rows),
@@ -94,15 +91,9 @@ def bounded_rows_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def run_inventory(
     target_arg: str, deep_flag: bool, policy: dict[str, Any] | None = None
 ) -> int:
-    """List a target into a JSONL report under the data root, then validate it."""
     if policy is None:
         policy = baseline_policy()
-    target_input = Path(target_arg).expanduser().absolute()
-    if not target_input.is_dir() or has_linkish_component(target_input):
-        raise HygieneError(
-            "target must be an existing directory with no link or reparse-point component"
-        )
-    target = target_input.resolve(strict=True)
+    target = resolve_audit_target(target_arg)
     if engine.is_os_managed_target(target):
         raise HygieneError("OS-managed roots are not valid inventory targets")
     home = Path.home().resolve()
@@ -172,9 +163,7 @@ def run_inventory(
         "policy_sources": policy["policy_sources"],
         "note": _INVENTORY_NOTE,
     }
-    write_text_atomic(
-        summary_path, json.dumps(summary, indent=2, sort_keys=True) + "\n"
-    )
+    write_json(summary_path, summary)
     if not failures:
         prune_inventory_reports(rows_path.parent)
     return emit(summary, INVENTORY_VALIDATION_FAILED if failures else 0)

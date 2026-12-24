@@ -1,24 +1,7 @@
 #!/usr/bin/env python3
-"""Decode a reference video into its distinct drawings and trace each one to vector paths.
-
-usage: extract.py <work> [--video V] [--overrides F] [--only K0-K1] [--apply] [--jobs N]
-  --video      decode V into <work>/src/dNNN.png and <work>/d/index.json (needed once per work dir)
-  --overrides  override file (default <work>/overrides.json when present), see SKILL.md
-  --apply      keep existing traces; retrace only drawings whose sharp/levels changed, then re-apply brush and tint
-
-Writes <work>/d/dNNN.json:
-  {k, pts, t1, w, h, S, eps, interp, sharp, levels, ink, paper, T, t_color, gray:{...},
-   paths:[{d, holes:[d...]}], tones:[{lv, color, paths, tint?}], brush?}
-Coordinates are canvas coordinates (pixel (x,y) covers [x,x+1)), flattened [x0,y0,x1,y1,...], 2 decimals.
-Method (reference/method.md): gray = cv2 RGB2GRAY; T = midpoint of the ink and paper gray modes; unsharp mask
-(keeping the raw gray on the outer 1 px frame border); supersample S x; threshold; findContours RETR_CCOMP;
-approxPolyDP(eps * S); map an upsampled pixel center u to (u + 0.5) / S.
-"""
-
 import argparse
 import json
 import sys
-from dataclasses import dataclass
 from multiprocessing import Pool
 from pathlib import Path
 from typing import Any
@@ -39,7 +22,6 @@ TINT_MIN_PX = 300
 
 
 def decode(video, work):
-    """Write src/dNNN.png for every distinct drawing and d/index.json {w, h, duration, drawings: [[k, pts, t1], ...]}."""
     w, h, pts = probe(video)
     workdir.src(work).mkdir(parents=True, exist_ok=True)
     workdir.traces_dir(work).mkdir(exist_ok=True)
@@ -127,17 +109,11 @@ def stats(rgb, g):
     }
 
 
-@dataclass(frozen=True)
-class TraceOptions:
-    s: int = S
-    eps: float = EPS
-    interp: str = INTERP
-    sharp: tuple[float, float] | None = SHARP
+def sharpening(v: Any) -> tuple[float, ...] | None:
+    return tuple(v) if v else None
 
 
-def trace(gray: Any, threshold: Any, options: TraceOptions | None = None) -> list[Any]:
-    opts = options or TraceOptions()
-    s, eps, interp, sharp = opts.s, opts.eps, opts.interp, opts.sharp
+def enlarged(gray: Any, sharp: Any) -> Any:
     if sharp:
         g = gray.astype(np.float32)
         sg = g + sharp[0] * (g - cv2.GaussianBlur(g, (0, 0), sharp[1]))
@@ -145,13 +121,12 @@ def trace(gray: Any, threshold: Any, options: TraceOptions | None = None) -> lis
         sg[:, [0, -1]] = g[:, [0, -1]]
         gray = sg
     h, w = gray.shape
-    big = (
-        cv2.resize(
-            gray, (w * s, h * s), interpolation=getattr(cv2, "INTER_" + interp.upper())
-        )
-        if s > 1
-        else gray
+    return cv2.resize(
+        gray, (w * S, h * S), interpolation=getattr(cv2, "INTER_" + INTERP.upper())
     )
+
+
+def trace(big: Any, threshold: Any) -> list[Any]:
     cs, hier = cv2.findContours(
         (big < threshold).astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE
     )
@@ -161,7 +136,7 @@ def trace(gray: Any, threshold: Any, options: TraceOptions | None = None) -> lis
 
     def flat(c):
         return np.round(
-            ((cv2.approxPolyDP(c, eps * s, True) if eps else c).reshape(-1) + 0.5) / s,
+            (cv2.approxPolyDP(c, EPS * S, True).reshape(-1) + 0.5) / S,
             2,
         ).tolist()
 
@@ -177,22 +152,17 @@ def trace(gray: Any, threshold: Any, options: TraceOptions | None = None) -> lis
     return out
 
 
-def tones(rgb, g, threshold, levels, options=None):
-    """Tone layer lv fills g < lv; its visible band is [next lower level, lv), colored by that band's median RGB.
-    Returns (tone layers, color of the T layer)."""
+def tones(rgb, g, big, threshold, levels):
     lv = sorted(set(levels) | {threshold})
     col = {}
     for lo, hi in zip([-1, *lv], lv, strict=False):
         m = (g >= lo) & (g < hi)
         col[hi] = hexcol(np.median(rgb[m], 0)) if m.any() else "#000000"
-    return [
-        {"lv": v, "color": col[v], "paths": trace(g, v, options)} for v in levels
-    ], col[threshold]
+    layers = [{"lv": v, "color": col[v], "paths": trace(big, v)} for v in levels]
+    return layers, col[threshold]
 
 
 def tint(rgb, g, threshold):
-    """Warm-paper layers (lv 252, 251): paper regions whose median R-G is warmer than neutral. One color per frame
-    cannot follow a spatial tint, and gray XOR/SSIM cannot see it; paper_err can."""
     m = cv2.erode((g > 200).astype(np.uint8), np.ones((5, 5), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(m)
     rg = rgb[..., 0].astype(np.float32) - rgb[..., 1]
@@ -242,24 +212,17 @@ def source_images(work, k):
 
 
 def one(job):
-    """Trace (or, with apply, reuse) drawing k and apply its overrides. Returns a summary line."""
     work, k, t, t1, ov, apply = job
     f = workdir.trace(work, k)
-    sharp = (
-        tuple(ov["sharp"]) if ov.get("sharp") else (None if "sharp" in ov else SHARP)
-    )
+    sharp = sharpening(ov.get("sharp", SHARP))
     levels = list(ov.get("levels", LEVELS))
     d = json.loads(f.read_text(encoding="utf-8")) if apply and f.exists() else None
     rgb = g = None
-    if (
-        d is None
-        or (tuple(d["sharp"]) if d["sharp"] else None) != sharp
-        or d.get("levels") != levels
-    ):
+    if d is None or sharpening(d["sharp"]) != sharp or d.get("levels") != levels:
         rgb, g = source_images(work, k)
         st = stats(rgb, g)
-        trace_opts = TraceOptions(sharp=sharp)
-        tl, t_color = tones(rgb, g, st["T"], levels, trace_opts)
+        big = enlarged(g, sharp)
+        tl, t_color = tones(rgb, g, big, st["T"], levels)
         d = dict(
             k=k,
             pts=t,
@@ -273,7 +236,7 @@ def one(job):
             levels=levels,
             **st,
             t_color=t_color,
-            paths=trace(g, st["T"], trace_opts),
+            paths=trace(big, st["T"]),
             tones=tl,
         )
     d["tones"] = [x for x in d["tones"] if "tint" not in x]
@@ -306,7 +269,7 @@ def main(argv=None):
         else json.loads(workdir.index(work).read_text(encoding="utf-8"))
     )
     ovr = load_overrides(a.overrides or workdir.overrides(work))
-    k0, k1 = map(int, a.only.split("-")) if a.only else (0, 10**9)
+    k0, k1 = workdir.only_range(a.only)
     jobs = [
         (work, k, t, t1, overrides_for(ovr, k), a.apply)
         for k, t, t1 in ix["drawings"]

@@ -1,0 +1,16 @@
+.github/scripts/lib/lane-binding.fixtures.mjs plugins/review/lib/lane-binding.fixtures.mjs
+.github/scripts/lib/lane-binding.fixtures.mjs plugins/work-items/lib/lane-binding.fixtures.mjs
+plugins/testing/hooks/scanner-run.sh plugins/testing-hooks/hooks/scanner-run.sh
+plugins/testing/skills/audit/scripts/cant-fail-scan.sh plugins/testing-hooks/skills/audit/scripts/cant-fail-scan.sh
+plugins/testing/skills/audit/scripts/cant-fail-scan.awk plugins/testing-hooks/skills/audit/scripts/cant-fail-scan.awk
+plugins/testing/skills/audit/scripts/mask-js.awk plugins/testing-hooks/skills/audit/scripts/mask-js.awk
+plugins/testing/skills/audit/scripts/runner-config-scan.awk plugins/testing-hooks/skills/audit/scripts/runner-config-scan.awk
+plugins/testing/skills/audit/scripts/retry-config-scan.awk plugins/testing-hooks/skills/audit/scripts/retry-config-scan.awk
+plugins/testing/skills/audit/scripts/adapter-load.awk plugins/testing-hooks/skills/audit/scripts/adapter-load.awk
+plugins/testing/skills/audit/scripts/classify-files.awk plugins/testing-hooks/skills/audit/scripts/classify-files.awk
+plugins/testing/skills/audit/adapters/bash-harness.yaml plugins/testing-hooks/skills/audit/adapters/bash-harness.yaml
+plugins/testing/skills/audit/adapters/js-playwright.yaml plugins/testing-hooks/skills/audit/adapters/js-playwright.yaml
+plugins/testing/skills/audit/adapters/pwsh-pester.yaml plugins/testing-hooks/skills/audit/adapters/pwsh-pester.yaml
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no-bash-file-edit.md plugins/planning/evals/plan-explicit-one-sentence-asks/graders/no-bash-file-edit.md
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no-bash-file-edit.md plugins/planning/evals/plan-proactive-one-sentence-skip/graders/no-bash-file-edit.md
+plugins/planning/evals/plan-open-map-source-reads-resolution-comments/graders/no-bash-file-edit.md plugins/planning/evals/unilateral-decision-not-folded/graders/no-bash-file-edit.md

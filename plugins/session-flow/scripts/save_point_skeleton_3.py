@@ -10,9 +10,10 @@ from handoff_chain import (
     follow,
     hop_file_path,
     standing_rel,
+    trim_blank,
 )
 from save_point_chain import _chain_position
-from save_point_doc import _parse_prior_rows, _section_lines, _stem, _trim_blank
+from save_point_doc import Doc, _section_lines, _stem
 from save_point_entries import (
     _carries,
     _converted_commands,
@@ -22,16 +23,11 @@ from save_point_entries import (
 )
 from save_point_schema import (
     ASK_POINTER,
-    CHECKS,
     DECISION_TAG_SHAPE,
     DIRECTION_HOPS_KEPT,
-    FIRST_HOP_PRIOR,
     FOLD_PREFIX,
     ID_SPECS,
-    OPENING_ASK_CAP,
-    PRIOR_HEADER,
     PRIOR_ROWS_KEPT,
-    PRIOR_SEPARATOR,
     PURPOSE_SKILLS,
     RECURRING_SHAPE,
     REMINDER_SHAPE,
@@ -45,11 +41,10 @@ from save_point_schema import (
     _fill,
 )
 from save_point_skeleton_common import (
-    ResumePromptSpec,
     SkeletonSpec,
-    _gone_row,
-    _launch_frontmatter,
-    _pred_row,
+    _frontmatter_head,
+    _opening_ask,
+    _prior_sessions,
     _resume_prompt,
     _this_session_lines,
 )
@@ -63,23 +58,13 @@ class Shape3BuildState:
     hop: int
     start: int
     hop_rel: str
-    carried: bool
+    carried: Doc | None
     converted: list[str]
     floors: dict[str, int]
 
 
 def _shape3_frontmatter(spec: SkeletonSpec, state: Shape3BuildState) -> list[str]:
-    fm = [
-        "---",
-        "type: handoff",
-        f"handoff_shape: {spec.shape}",
-        f"checks: {CHECKS}",
-        f"date: {spec.date}",
-        f"topic: {spec.slug}",
-        f"session_id: {spec.session_id}",
-        f"transcript: {spec.transcript}",
-        _launch_frontmatter(spec.launch),
-    ]
+    fm = _frontmatter_head(spec)
     if spec.pred is not None:
         fm.append(f"previous_handoff: {spec.pred.basename}")
     elif spec.gone is not None:
@@ -135,20 +120,13 @@ def _shape3_goal(spec: SkeletonSpec, state: Shape3BuildState) -> list[str]:
             "",
         ]
         if spec.pred is None:
-            return [
-                *goal,
-                "Opening ask:",
-                _fill(
-                    "opening-ask",
-                    f"the user's opening message this session, verbatim and redacted, at most {OPENING_ASK_CAP} lines, no bullets; the transcript is the full source",
-                ),
-            ]
+            return [*goal, *_opening_ask()]
         return [
             *goal,
             f"{ASK_POINTER}{state.root} § Original goal (shape-1 root, no verbatim ask recorded)",
         ]
     if state.carried:
-        return [*_section_lines(spec.pred, "Original goal"), "", goal_new]
+        return [*_section_lines(state.carried, "Original goal"), "", goal_new]
     return [*_dereferenced_goal(spec.pred, state.root), "", goal_new]
 
 
@@ -156,15 +134,13 @@ def _shape3_trail(spec: SkeletonSpec, state: Shape3BuildState) -> list[str]:
     trail_line = f"one line per change of direction, '- [h<k>] <change> (<cause>)', the cause owner-directed (quoting the owner) or agent-initiated; flag a remaining action that serves no recorded goal or detour as '- [h{state.hop}] DRIFT: <action>'"
     trail_retire = f"; a carried line that no longer bears on the work leaves only through the slots' 'retire' list as {{'ref': '[h<k>]#<i>', 'reason': ...}} (i counts the lines tagged [h<k>]), which lists it in {state.hop_rel} under '## {S3.retired_entry_sections['Direction changes']}'"
     if state.carried:
-        if spec.pred is None:
-            raise ValueError("carried shape-3 trail requires a predecessor")
         pointer, kept, folded = None, [], False
         held = follow(
-            spec.pred.section("Direction changes") or [],
+            state.carried.section("Direction changes") or [],
             "Direction changes",
-            spec.pred.path.parent,
+            state.carried.path.parent,
         )
-        for line in _trim_blank(held or []):
+        for line in trim_blank(held or []):
             if line.startswith(FOLD_PREFIX):
                 pointer = line
             elif _folds(line, state.hop):
@@ -175,7 +151,7 @@ def _shape3_trail(spec: SkeletonSpec, state: Shape3BuildState) -> list[str]:
             pointer = f"{FOLD_PREFIX}lines {DIRECTION_HOPS_KEPT} or more hops old are verbatim under '## Direction changes' in the archive file of the hop that folded them, the newest {state.hop_rel}"
         return [
             *([pointer] if pointer else []),
-            *_trim_blank(kept),
+            *trim_blank(kept),
             "",
             _fill(
                 "trail-new",
@@ -198,7 +174,6 @@ def _shape3_trail(spec: SkeletonSpec, state: Shape3BuildState) -> list[str]:
 
 
 def _shape3_id_body(
-    spec: SkeletonSpec,
     state: Shape3BuildState,
     title: str,
     name: str,
@@ -207,12 +182,12 @@ def _shape3_id_body(
     id_spec = next((s for s in ID_SPECS if s != RULES and title in s.sections), None)
     if id_spec == REMINDERS and state.converted:
         carried_lines = state.converted
-    elif id_spec is None or not _carries(spec.pred, id_spec):
+    elif (
+        id_spec is None or state.carried is None or not _carries(state.carried, id_spec)
+    ):
         return [_fill(name, instruction)]
     else:
-        if spec.pred is None:
-            raise ValueError("carried shape-3 section requires a predecessor")
-        carried_lines = _section_lines(spec.pred, title)
+        carried_lines = _section_lines(state.carried, title)
     ref = f"[{id_spec.prefix}<n>]"
     entry_shape = {
         "Q": f"'- {ref} <question>' with its options, a recommendation and what it unblocks",
@@ -235,10 +210,8 @@ def _shape3_rules_and_prefs(
     next_id = state.floors[RULES.floor_key]
     rule_line = f"one per line, '- [R<n>] <the rule's current text, verbatim>', new ids from R{next_id}; a rule binding beyond this chain's goal goes under Standing preferences"
     if state.carried:
-        if spec.pred is None:
-            raise ValueError("carried shape-3 rules require a predecessor")
         rules = [
-            *_section_lines(spec.pred, "Current rules"),
+            *_section_lines(state.carried, "Current rules"),
             "",
             _fill(
                 "rules-new",
@@ -259,10 +232,8 @@ def _shape3_rules_and_prefs(
         ]
     pref_line = f"one per line, '- [R<n>] <the preference, verbatim> (pending promotion: <instruction file>)', ids shared with Current rules; a preference its instruction file already holds leaves only through the slots' 'retire' list as {{'ref': '[R<n>]', 'reason': 'promoted to <instruction file>'}}, which lists it in {state.hop_rel} under '## {RETIRED_RULES}'"
     if state.carried:
-        if spec.pred is None:
-            raise ValueError("carried shape-3 preferences require a predecessor")
         prefs = [
-            *_section_lines(spec.pred, "Standing preferences"),
+            *_section_lines(state.carried, "Standing preferences"),
             "",
             _fill(
                 "preferences-new",
@@ -277,18 +248,6 @@ def _shape3_rules_and_prefs(
             )
         ]
     return rules, prefs
-
-
-def _shape3_prior_sessions(spec: SkeletonSpec) -> list[str]:
-    if spec.gone is not None:
-        return [PRIOR_HEADER, PRIOR_SEPARATOR, _gone_row(*spec.gone)]
-    if spec.pred is None:
-        return [FIRST_HOP_PRIOR]
-    rows = [
-        *_parse_prior_rows(spec.pred.section("Prior sessions")),
-        _pred_row(spec.pred, spec.pred_transcript),
-    ]
-    return [PRIOR_HEADER, PRIOR_SEPARATOR, *rows[-PRIOR_ROWS_KEPT:]]
 
 
 def _shape3_written_sections(
@@ -330,7 +289,7 @@ def _shape3_written_sections(
         (
             "Environment to re-establish",
             "environment",
-            f"branch and worktree, services, env vars, background tasks and the live task list with literal recreate calls, or a line that there is nothing to recreate; {RECURRING_SHAPE}",
+            f"branch and worktree, services, env vars, background tasks and the live task list with literal recreate calls, or a line that there is nothing to recreate; in a session with neither TaskList nor TodoWrite, a line that this session has no task tools, pointing at its workflow-checklist.md or plan when there is one; {RECURRING_SHAPE}",
         ),
         (
             "Decisions in force",
@@ -348,7 +307,8 @@ def _shape3_written_sections(
 def build_skeleton_3(spec: SkeletonSpec) -> str:
     root, hop, start = _chain_position(spec.pred, spec.target.name)
     hop_rel = hop_file_path(Path(), root, hop, spec.session_id).as_posix()
-    carried = spec.pred is not None and spec.pred.shape in HOP_FILE_SHAPES
+    pred = spec.pred
+    carried = pred if pred is not None and pred.shape in HOP_FILE_SHAPES else None
     converted = (
         _converted_commands(spec.pred, hop, spec.date)
         if REMINDERS in _id_specs(spec.shape)
@@ -357,9 +317,7 @@ def build_skeleton_3(spec: SkeletonSpec) -> str:
     floors = {
         id_spec.floor_key: (
             len(converted) + 1
-            if spec.pred is not None
-            and spec.pred.shape in HOP_FILE_SHAPES
-            and id_spec not in _id_specs(spec.pred.shape)
+            if carried and id_spec not in _id_specs(carried.shape)
             else _next_id(spec.pred, id_spec)
         )
         for id_spec in _id_specs(spec.shape)
@@ -377,13 +335,13 @@ def build_skeleton_3(spec: SkeletonSpec) -> str:
     bodies: dict[str, list[str]] = {}
 
     def section(title: str, lines: list[str]) -> None:
-        bodies[title] = ["", f"## {title}", "", *_trim_blank(lines)]
+        bodies[title] = ["", f"## {title}", "", *trim_blank(lines)]
 
     section("Original goal", _shape3_goal(spec, state))
     section(
         "Review before you continue",
         [
-            *(_retire_pointers(spec.pred) if carried and spec.pred is not None else []),
+            *(_retire_pointers(carried) if carried else []),
             _fill(
                 "review",
                 f"what to read before the next action, tailored to it: each archive section by file and heading (this hop's moved sections are in {hop_rel}), each instruction file a preference points at, and each command that re-reads live state; 'None.' plus a reason when this file suffices",
@@ -402,24 +360,14 @@ def build_skeleton_3(spec: SkeletonSpec) -> str:
     section("Current rules", rules)
     for title, name, instruction in _shape3_written_sections(spec, state):
         lead = [spec.account] if spec.account and name == "environment" else []
-        section(title, [*lead, *_shape3_id_body(spec, state, title, name, instruction)])
+        section(title, [*lead, *_shape3_id_body(state, title, name, instruction)])
     section("This session", _this_session_lines())
-    section("Prior sessions", _shape3_prior_sessions(spec))
+    section("Prior sessions", _prior_sessions(spec, PRIOR_ROWS_KEPT))
     section("Standing preferences", prefs)
     section(
         "Resume prompt",
         _resume_prompt(
-            ResumePromptSpec(
-                target=spec.target,
-                session_id=spec.session_id,
-                origin=spec.origin,
-                origin_path=spec.origin_path,
-                settings_file=spec.settings_file,
-                launch=spec.launch,
-                standing=(
-                    spec.target.parent / standing_rel(root) if spec.standing else None
-                ),
-            )
+            spec, spec.target.parent / standing_rel(root) if spec.standing else None
         ),
     )
     body = [line for title in SHAPES[spec.shape].names for line in bodies[title]]

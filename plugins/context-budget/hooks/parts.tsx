@@ -2,7 +2,7 @@ import type { Elements, RenderSurface, ThemeKey } from 'claude-code'
 
 import type { LiveCategory, LiveState, LiveView } from '../types'
 
-type Draw = Pick<Elements[RenderSurface], 'Box' | 'Text'>
+export type Draw = Pick<Elements[RenderSurface], 'Box' | 'Text'>
 
 export const tokens = (n: number): string => {
   const r = Math.round(n)
@@ -18,15 +18,15 @@ export const headerText = (v: LiveView): string =>
 const entry = (c: LiveCategory): string =>
   `${c.name} ${tokens(c.tokens)} ${c.deferred ? 'deferred' : `${Math.round(c.percent)}%`}`
 
-const isFree = (c: LiveCategory) => c.kind === 'free'
+export const isFree = (c: LiveCategory) => c.kind === 'free'
 
 const SKILLS_WARN_PERCENT = 1
 export const SKILLS_FIX = 'Skills holds 1% or more of the window: run /skill-doctor, or check skillListingBudgetFraction'
 
 export const warns = (c: LiveCategory) => c.name === 'Skills' && !c.deferred && c.percent >= SKILLS_WARN_PERCENT
 
-const theme = (c: LiveCategory): ThemeKey => c.color as ThemeKey
-const WARNING: ThemeKey = 'warning'
+export const theme = (c: LiveCategory): ThemeKey => c.color as ThemeKey
+export const WARNING: ThemeKey = 'warning'
 
 export const Bar = ({ Box, Text }: Draw, categories: LiveCategory[], width: number) => {
   const rows = categories.filter(c => !c.deferred)

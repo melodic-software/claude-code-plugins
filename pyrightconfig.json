@@ -17,5 +17,17 @@
     "plugins/evals/long-tasks/tasks/*/solution"
   ],
   "typeCheckingMode": "strict",
-  "pythonVersion": "3.12"
+  "pythonVersion": "3.12",
+  "executionEnvironments": [
+    { "root": "plugins/animation" },
+    { "root": "plugins/disk-hygiene/skills", "pythonVersion": "3.11" },
+    { "root": "plugins/evals/long-tasks" },
+    { "root": "plugins/explainer-video" },
+    { "root": "plugins/harness-ops/skills/audit-skill-visibility", "pythonVersion": "3.11" },
+    { "root": "plugins/playwright" },
+    { "root": "plugins/source-control", "pythonVersion": "3.11" },
+    { "root": "plugins/speech" },
+    { "root": "lib", "pythonVersion": "3.10" },
+    { "root": "plugins", "pythonVersion": "3.10" }
+  ]
 }

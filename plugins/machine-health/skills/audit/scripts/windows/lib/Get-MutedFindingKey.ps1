@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Read the owner's finding mutes from <StateBase>/state/mutes.json and return the
-muted FindingKeys for one check.
-
-.DESCRIPTION
-Get-MuteState is read only: it creates no directory or file, migrates nothing
-and writes no log, so a run that must leave the state folder alone can still
-call it. It reads through Read-SharedText, so a writer replacing the file
-never blocks it.
-
-Fail-safe posture: a missing, empty, malformed or schema-invalid file means no
-mutes. A broken file warns and is left as it is; muted items then count toward
-severity again until the file is fixed.
-
-Schema: catalog/schemas/mutes.schema.json.
-#>
-
 . (Join-Path $PSScriptRoot 'Read-SharedText.ps1')
 . (Join-Path $PSScriptRoot 'Resolve-SkillRoot.ps1')
 

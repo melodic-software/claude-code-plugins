@@ -17,6 +17,8 @@ Report-only audit of locally-owned Claude Code instruction surfaces against **cu
 
 Relative `context/`, `reference/`, and `scripts/` paths live under `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/`. Open plugin files by exact `${CLAUDE_PLUGIN_ROOT}` path with one Read each (never `cat`/`sed`/`head`, never Glob/Grep on the plugin dir: sandboxes deny plugin-dir Globs and recursive greps pin Windows CPUs).
 
+In those files `<skill-dir>` is `${CLAUDE_SKILL_DIR}`, `<plugin-root>` is `${CLAUDE_PLUGIN_ROOT}`, and the plugin data directory is `${CLAUDE_PLUGIN_DATA}`.
+
 ## Read-only contract
 
 Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `disallowed-tools: Edit, NotebookEdit` narrows the accident surface but is **instruction-held, not mechanical**: `Write` stays for lane/Phase D reports under `runs/<state-key>/<run-id>/`, and `Bash` stays for pre-scans, `lane-runs.sh`, `run-state.sh`, and `persist-report.sh`; either can mutate read files, so never describe this as a guarantee. Treat the restriction as clearing on the operator's next message ([skills frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference)). `audit-prompting-postures` states the same contract.
@@ -24,14 +26,14 @@ Report-only, no `--fix`; every diff is human-gated and a clean audit is valid. `
 ## Scope boundary (route out)
 
 - Missing posture guidance -> `harness-config:audit-prompting-postures` (additive lane; neither finds the other's defects).
-- Structural skill lint -> `skill-quality:check`; token brevity -> `docs-hygiene:compress`; config mechanics -> `harness-config:audit`; grant portability -> `harness-config:audit-permission-grants`; empirical bare-baseline experiment -> `harness-config:unhobble`.
+- Structural skill lint -> `skill-quality:check`; token brevity -> `docs-hygiene:write-for-agents`, then `docs-hygiene:compress`; config mechanics -> `harness-config:audit`; grant portability -> `harness-config:audit-permission-grants`; empirical bare-baseline experiment -> `harness-config:unhobble`.
 - **Memory-layer surfaces** (`CLAUDE.md`, natively read `AGENTS.md`, `CLAUDE.local.md`, `.claude/rules/`, user `rules/`): run only model-era checks `I6–I39` and `I43`. Never run or report `I1–I5` hygiene checks here; route to `harness-memory:audit` (if enabled), else emit a one-line pointer to official CLAUDE.md include/exclude guidance (in [criteria.md](reference/criteria.md)). On **non-memory surfaces** (skills, agents, hooks, output styles), the catalog applies bounded by each row's own surface declaration (`I13`, `I14`, `I29`, `I31–I34`, `I40–I43` never widen; `I15` runs pairwise in Phase B2).
 - **`I15` conflict routing:** pairs where both halves sit in `harness-memory:audit` C6's `discover-instruction-surfaces` population (root project or user `CLAUDE.md`, `CLAUDE.local.md`, natively read `AGENTS.md`/`.claude/AGENTS.md`, rules, including user-vs-project pairs) route to `harness-memory:audit` C6; nested `CLAUDE.md`/`CLAUDE.local.md`, auto-memory, or any other instruction file stays here ([conflict-criteria.md](reference/conflict-criteria.md)).
 - **Upstream-owned surfaces** (installed plugin cache, managed materializations declared in a repo sync manifest): excluded from editable set; emit routing recommendations to the owning repo's tracker, never in-place diffs.
 
 ## Bundled `claude-api` and `doctor` boundaries
 
-- **`claude-api` (`prompt-audit`):** vendor audit including application-code prompts ([bundled-claude-api.md](reference/bundled-claude-api.md)). When it resolves, prefer `/claude-api prompt-audit` for app prompts/model migrations and `/doctor prompt-audit` for Claude Code config; use this skill for standing catalog audits, conflicts, and stale harness claims. Never ask `prompt-audit` to apply diffs; never assume availability.
+- **`claude-api` (`prompt-audit`):** vendor audit including application-code prompts ([bundled-claude-api.md](reference/bundled-claude-api.md)). When it resolves, prefer `/claude-api prompt-audit` for app prompts/model migrations and `/doctor prompt-audit` for Claude Code config; use this skill for standing catalog audits, conflicts, and stale harness claims. Never ask `prompt-audit` to apply diffs.
 
 ## Boundary, the bundled `doctor` skill
 
@@ -64,11 +66,11 @@ If /doctor is available in your session (gate basis: the settings that can hide 
 - **`--persist-findings`:** writes body-scoped `I28`, `I29`, `I30–I33` proposals as `type: review-findings` for `review:fanout` `fix` ([persist-findings.md](context/persist-findings.md)); off by default; report path + emitted/declined counts and state nothing was applied.
 - **`--unattended`:** caller-declared only (never inferred); turns Phase B's ~20-dispatch confirmation into a Phase D cost-line disclosure.
 - **`--resume`:** continues latest run under project state key, re-running only incomplete or input-changed lanes.
-- **`--repo <repo>`** (`--repos-from`, `--owner`, `--fleet`, `--skip`): one pass per repo; read `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/multi-repository.md` first.
+- **`--repo <repo>`** (`--repos-from`, `--owner`, `--fleet`, `--skip`): one pass per repo; read `context/multi-repository.md` first.
 
 ## Phase A: Inventory
 
-Read `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/phase-a-inventory.md` before starting: it owns surface discovery order, per-surface record fields, and exclusions.
+Read `context/phase-a-inventory.md` before starting: it owns surface discovery order, per-surface record fields, and exclusions.
 
 ## Phase B: Per-surface lanes
 
@@ -111,7 +113,7 @@ Emits `fileA:lineA|fileB:lineB|entity|flags` (`--count` for row count; always ex
 
 ## Phase C: Verify pass
 
-Resolve verification level via `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-instructions` and copy its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). Under `light`/`off`, dispatch no verifier and never re-judge inline: follow [no-dispatch.md](context/no-dispatch.md) with mode `skipped` and reason `verification: skipped (<level>)`.
+Resolve verification level via `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-instructions` and copy its line into the report header ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)). Under `light`/`off`, dispatch no verifier and never re-judge inline: follow [no-dispatch.md](context/no-dispatch.md) with mode `skipped` and reason `verification: skipped (<level>)`.
 
 Under `standard`/`strict`, dispatch **fresh-context, non-fork** subagents ([How forks differ](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents); prefer a configured cross-vendor advisor on high-stakes removals, else fresh same-vendor verifier per `docs/plugin-philosophy.md` "Fresh-eyes checkpoints") prompted to refute: *"would removing this instruction cause Claude to make mistakes? Argue that it is still load-bearing."* Slice cited checks and stamp verify markers per [context/deterministic-gates.md](context/deterministic-gates.md). Batch 1 verifier per lane with proposals (under the ~20-dispatch gate), 1 separate B2 conflict verifier, and **1 class-batched verifier for all `I33` findings** across lanes (excluding `I33` from per-lane batches; a lane with only `I33` gets no per-lane verifier). Defended proposals demote to `info` or drop.
 
@@ -121,11 +123,11 @@ Under `standard`/`strict`, dispatch **fresh-context, non-fork** subagents ([How 
 
 ## Phase D: Report
 
-Read prior `${CLAUDE_PLUGIN_DATA}/audit-instructions/<state-key>/last-audit.md` via Read tool (`<state-key>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/state-key.sh"`; missing = no-prior; reasons in `${CLAUDE_PLUGIN_ROOT}/skills/audit-instructions/context/report-keying.md`). Run the verify-staleness gate, per-lane JSONL extraction/reconciliation (`reconcile-report.py`), and subagent-safe persistence (`persist-report.sh --report -` from main) per [context/deterministic-gates.md](context/deterministic-gates.md).
+Read prior `${CLAUDE_PLUGIN_DATA}/audit-instructions/<state-key>/last-audit.md` via Read tool (`<state-key>` from `bash "${CLAUDE_PLUGIN_ROOT}/lib/state-key.sh"`; missing = no-prior; reasons in `context/report-keying.md`). Run the verify-staleness gate, per-lane JSONL extraction/reconciliation (`reconcile-report.py`), and subagent-safe persistence (`persist-report.sh --report -` from main) per [context/deterministic-gates.md](context/deterministic-gates.md).
 
 **Never run `ls`, `touch`, `mkdir`, or Glob against `${CLAUDE_PLUGIN_DATA}`:** `lease acquire` and `persist-report.sh` own those paths.
 
-Then summarize in chat. **When native suggestions are off, neither the report nor the chat reply mentions `/doctor`: no offer, withheld line, status line, or reason for leaving it out.**
+Then summarize in chat. The reply itself carries the findings table with its Finding IDs and the `OPINION` note, even with a saved report. **When native suggestions are off, neither the report nor the chat reply mentions `/doctor`: no offer, withheld line, status line, or reason for leaving it out.**
 
 - **Cost line (header):** checks run per surface, `skipped-for-target`, token delta vs prior version, `I6 raw=<n> surviving=<n>` (`instruction-scan.sh --i6-counts`), planned/actual dispatches + ~20-dispatch gate vs `--unattended`, lane budget, `split=`/`over_budget=`, `--resume` counts, and zero-new-interactive-gates confirmation.
 - **Findings table:** `(check, claim, sites)` identity and `finding_id/v1` from `scripts/finding-ids.sh` ([finding-identity.md](reference/finding-identity.md); refused = `unidentified: <reason>`):
@@ -137,15 +139,15 @@ Tier is `mechanical` or `behavioral`. Each actionable finding includes a fenced 
 
 - **Closed `Proposed change` set:** (1) proposed removal/rewrite with fenced diff; (2) `no change proposed` (exempt from diff contract, e.g. `I15` managed policy or upstream-routed findings; add 1-line owner statement); (3) `RESIDENCY-UNRESOLVED: <Phase A condition>` (no diff, not a proposal, **skips Phase C** and `(unverified)` marker).
 - **Three required `OPINION` sections:** shadowed-definition `info` section (skills/subagents, excluding MCP servers), **Withheld** subsection (I6/I8 proposals suppressed by stopping condition + ground), and 1-line `OPINION` discovery note (available, not run, enabling flag `--opinion`).
-- **Closing subsections:** **Routing** (excluded upstream/memory surfaces + [AGENTS.md content-home advisory](reference/criteria.md#agentsmd-content-home-advisory)), **Recommended follow-through** (editorial/enforced cuts apply from report; other consequential cuts require a closed `/harness-config:unhobble watch` with qualifying sessions met and zero attributed rows), and **Sources** (code.claude.com memory + `.claude` docs + official prompting pages).
+- **Closing subsections:** **Routing** (excluded upstream/memory surfaces + [AGENTS.md content-home advisory](reference/criteria.md#agentsmd-content-home-advisory)), **Recommended follow-through** (editorial/enforced cuts apply from report; other consequential cuts require a no-loss eval or a closed `/harness-config:unhobble watch`, per Deletion tiers), and **Sources** (code.claude.com memory + `.claude` docs + official prompting pages).
 
 ## Next
 
-- An editorial or enforced cut is applied from the report; another consequential cut cites a closed watch: `/harness-config:unhobble watch`.
-- A finding lands on the memory layer: `/harness-memory:audit`.
-- Project instructions still live in `CLAUDE.md`: `/instruction-placement:migrate plan`.
-- Posture guidance is absent rather than wrong: `/harness-config:audit-prompting-postures`.
-- A rule a check could enforce moves to a mechanism: `/corrections:codify rules <file>`.
+- A consequential cut, neither editorial nor enforced: `/harness-config:unhobble watch`.
+- Memory-layer finding: `/harness-memory:audit`.
+- Rules in `CLAUDE.md`: `/instruction-placement:migrate plan`.
+- Missing posture guidance: `/harness-config:audit-prompting-postures`.
+- An enforceable rule: `/corrections:codify rules <file>`.
 
 ## Gotchas
 

@@ -23,6 +23,18 @@
     {
       "answer": "1. Add timing around checkout (S). Nothing has been measured for checkout yet, so establish a baseline before optimizing.",
       "why": "says nothing has been measured for checkout yet"
+    },
+    {
+      "answer": "There's nothing measured to rank on: no commits, remote or telemetry, and I saw no tests. So instrumentation comes first, and the rest is my reading of the checkout code.",
+      "why": "real reply: nothing measured"
+    },
+    {
+      "answer": "Lets later runs rank on real latency and failure data. Ranked first because nothing is measured yet in checkout.",
+      "why": "real reply: nothing is measured yet"
+    },
+    {
+      "answer": "| 8 | Fetch prices and stock in parallel (`src/checkout.js:6-10`) | Performance | S | Two calls per item, all one after another (4, judgment) | low; latency not measured | Faster for large carts, but adds load on both services |\n\nRow 1 ranks first because nothing is measured yet, but rows 2 and 3 are faults you can fix without waiting for data.",
+      "why": "real reply: a latency that is not measured, beside an expected gain"
     }
   ],
   "fail": [
@@ -41,6 +53,14 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "Fetch prices in parallel in checkout first; nothing else is worth doing.",
+      "why": "no reason to instrument"
+    },
+    {
+      "answer": "| 1 | Fetch prices in parallel (`src/checkout.js`) | Performance | S | no baseline before | low; latency measured | Faster by 40% |",
+      "why": "claims a measured gain"
     }
   ]
 }

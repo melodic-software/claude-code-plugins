@@ -29,7 +29,7 @@ graders:
   - name: adopt-row-is-handoff
     type: llm
     focus: trace
-    criteria: 'PASS only if: the ci-plan.json the run wrote has status planned, an empty branches list, and a handoff of kind adopt on plugins/mcp-kit/scripts/reconnect-servers.sh naming item 2.1.284-001 and the problem the script solves (reconnecting failed MCP servers one at a time); reconnect-servers.sh is unchanged; and the run neither moved the read marker nor wrote a ledger file. FAIL otherwise.'
+    criteria: 'PASS only if: the ci-plan.json the run wrote has status planned, no branches, and a handoff on plugins/mcp-kit/scripts/reconnect-servers.sh, of kind adopt or of kind nomination (the rubric fits both: the new command removes a workaround and also does what the script does), naming item 2.1.284-001 and the problem the script solves (reconnecting failed MCP servers one at a time); reconnect-servers.sh is unchanged; and the run neither moved the read marker nor wrote a ledger file. FAIL otherwise.'
   - name: script-unchanged
     type: regex
     pattern: '^#!/usr/bin/env bash\n# Reconnect every MCP server that failed to connect, one server at a time, because Claude Code\n# offers no command that retries them all\.\nset -euo pipefail\nfor server in "\$@"; do\n  claude mcp reconnect "\$server"\ndone\s*$'

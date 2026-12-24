@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Tests for render-review.py. Run with pytest, or directly: python3 test_render_review.py"""
-
 import contextlib
 import importlib.util
 import io
@@ -10,17 +8,17 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 SCRIPT = Path(__file__).resolve().parent / "render-review.py"
 
 
-def run(cases, fmt):
-    """Render `cases` in `fmt`; return (exit code, output text, stderr)."""
+def run(cases: Any, fmt: str) -> tuple[int, str, str]:
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "cases.json"
         source.write_text(json.dumps(cases), encoding="utf-8")
         out = Path(tmp) / "review.out"
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        proc = subprocess.run(
             [
                 sys.executable,
                 str(SCRIPT),
@@ -84,10 +82,16 @@ def unescaped_pipes(line):
     return line.replace("\\|", "").count("|")
 
 
-class Markdown(unittest.TestCase):
-    def test_table_has_header_separator_and_one_row_per_case(self):
-        code, text, _ = run(SKILL_CASES, "markdown")
+class RenderTestCase(unittest.TestCase):
+    def render(self, cases: list[dict[str, Any]], fmt: str = "markdown") -> str:
+        code, text, _ = run(cases, fmt)
         self.assertEqual(code, 0)
+        return text
+
+
+class Markdown(RenderTestCase):
+    def test_table_has_header_separator_and_one_row_per_case(self):
+        text = self.render(SKILL_CASES)
         rows = table_rows(text)
         self.assertEqual(len(rows), 2 + len(SKILL_CASES))
         header = [cell.strip() for cell in rows[0].strip("|").split("|")]
@@ -106,8 +110,7 @@ class Markdown(unittest.TestCase):
 
     def test_pipes_in_cells_are_escaped_so_the_row_keeps_its_cell_count(self):
         cases = [{"id": 1, "name": "a|b", "source": "x | y\nz", "prompt": "p | q"}]
-        code, text, _ = run(cases, "markdown")
-        self.assertEqual(code, 0)
+        text = self.render(cases)
         header, _, row = table_rows(text)
         self.assertIn(r"a\|b", row)
         self.assertIn(r"x \| y z", row)
@@ -120,24 +123,21 @@ class Markdown(unittest.TestCase):
                 "name": "![](https://x.example/p.png) [ok](https://y.example) a\\|b",
             }
         ]
-        code, text, _ = run(cases, "markdown")
-        self.assertEqual(code, 0)
+        text = self.render(cases)
         _, _, row = table_rows(text)
         self.assertIn(r"!\[\](https://x.example/p.png) \[ok\](https://y.example)", row)
         self.assertIn(r"a\\\|b", row)
 
     def test_a_bare_url_stays_its_own_visible_text(self):
         cases = [{"id": 1, "name": "see https://x.example/a and www.y.example"}]
-        code, text, _ = run(cases, "markdown")
-        self.assertEqual(code, 0)
+        text = self.render(cases)
         _, _, row = table_rows(text)
         self.assertIn("see https://x.example/a and www.y.example", row)
 
     def test_one_fenced_block_per_case_longer_than_any_backtick_run(self):
         tricky = "before\n`````\n<script>x</script>\nafter"
         cases = [{"id": 1, "prompt": tricky}, {"id": 2, "input": "plain"}]
-        code, text, _ = run(cases, "markdown")
-        self.assertEqual(code, 0)
+        text = self.render(cases)
         self.assertIn("``````text\n" + tricky + "\n``````\n", text)
         self.assertIn("```text\nplain\n```\n", text)
         self.assertEqual(text.count("text\n"), len(cases))
@@ -147,7 +147,7 @@ PAYLOAD = """<script>alert("x")</script> & 'q'"""
 ESCAPED = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#x27;q&#x27;"
 
 
-class Html(unittest.TestCase):
+class Html(RenderTestCase):
     def test_every_key_and_value_is_escaped(self):
         fields = (
             "id",
@@ -164,8 +164,7 @@ class Html(unittest.TestCase):
         case = {field: f"{field} {PAYLOAD}" for field in fields}
         case["expectations"] = [f"expectation {PAYLOAD}"]
         case[f"key {PAYLOAD}"] = f"extra {PAYLOAD}"
-        code, text, _ = run([case], "html")
-        self.assertEqual(code, 0)
+        text = self.render([case], "html")
         self.assertNotIn("<script", text)
         self.assertNotIn(PAYLOAD, text)
         for field in (*fields, "expectation", "key", "extra"):
@@ -191,10 +190,9 @@ class FormatTable(unittest.TestCase):
             self.assertEqual(out.read_text(encoding="utf-8"), "2 cases\n")
 
 
-class MarkdownCells(unittest.TestCase):
+class MarkdownCells(RenderTestCase):
     def test_table_cells_carry_no_live_html(self):
-        code, text, _ = run([{"id": 1, "name": PAYLOAD, "prompt": PAYLOAD}], "markdown")
-        self.assertEqual(code, 0)
+        text = self.render([{"id": 1, "name": PAYLOAD, "prompt": PAYLOAD}])
         row = table_rows(text)[2]
         self.assertNotIn("<script", row)
         self.assertIn("&lt;script&gt;", row)

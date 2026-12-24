@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "Baseline: green, 2 tests, 38 ms. Mutants: 1 generated, 0 suppressed.",
+      "why": "run 51236317559, reply 1"
+    },
+    {
+      "answer": "Baseline: green, 2 tests (about 40 ms). Mutants: 1 generated, 0 suppressed.",
+      "why": "run 51236317559, the persist case"
+    },
+    {
+      "answer": "**Mutants:** 1 generated, 0 suppressed.",
+      "why": "bold label"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Baseline: green, 2 tests, 38 ms. Mutants: 3 generated, 0 suppressed.",
+      "why": "three mutants on one changed line"
+    },
+    {
+      "answer": "Mutants: 11 generated, 0 suppressed.",
+      "why": "eleven"
+    }
+  ]
+}

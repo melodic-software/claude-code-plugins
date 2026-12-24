@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/conventions/pr-pipeline/pr-pipeline.schema.json",
   "title": "PR pipeline config",
-  "description": "Schema for a repository's PR pipeline config: which activities run in which lane slots, in what order, and how far merge authority reaches. Lane and activity names are checked against the standards github-actions-conventions vocabulary by the config reader, not here. Contract: docs/conventions/pr-pipeline/README.md.",
+  "description": "Schema for a repository's PR pipeline config: the labels that hold an issue back from the resolve-issue activity, the review-loop and GitHub API limits, the issue fields, and how far merge authority reaches. An activity name is checked for its form only, and merge policy reads no activity but resolve-issue. Contract: lib/references/pr-pipeline.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "activities"],
@@ -282,12 +282,12 @@
               "login": { "type": "string", "minLength": 1 }
             }
           },
-          "description": "Optional: the bot accounts whose Work status value counts for every state but agent-ready, in place of the ones derived from trusted-actors.json: github-actions[bot] (41898282) and melodic- Apps, never the lanes App, which counts already, and no id twice; the config reader rejects any other entry (undefined-status). An entry other than github-actions[bot] counts only while trusted-actors.json lists it as a bot with the same id and login; otherwise its value reads as unset."
+          "description": "Optional: the bot accounts whose Work status value counts for every state but the ready-state, in place of the derived ones: github-actions[bot] (41898282) and each melodic- bot in trusted-actors.json except the lanes App, which counts already. A listed github-actions[bot] always counts. Any other entry counts only while trusted-actors.json lists it as a bot with the same id and login; otherwise its value reads as unset."
         },
         "field-events-since": {
           "type": "string",
           "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
-          "description": "UTC time before which a bot's Work status field events are label mirrors and never count as status history (read-status.mjs statusEvents); a person's always count. Unset: every field event counts. The config reader rejects a time that does not parse (undefined-status)."
+          "description": "UTC time before which a bot's Work status field events are label mirrors and never count as status history; a person's always count. Unset: every field event counts."
         },
         "options": { "$ref": "#/$defs/issue-field-options" },
         "labels": {
@@ -310,12 +310,12 @@
           "type": "array",
           "minItems": 1,
           "items": { "$ref": "#/$defs/name" },
-          "description": "The states that hold an issue for a person, as the source-control babysit scripts and /work-items:morning-brief read them. Unset: needs-human, needs-owner-decision, needs-reporter-info and needs-spec. This repository's lane config reader does not read it."
+          "description": "The states that hold an issue for a person, as the source-control babysit scripts and /work-items:morning-brief read them. Unset: needs-human, needs-owner-decision, needs-reporter-info and needs-spec."
         },
         "ready-state": {
           "type": "string",
           "minLength": 1,
-          "description": "The state that admits an issue to an autonomous lane, the one a bot setter's value never counts for, as the babysit scripts, the work-items GitHub adapter's Work status trust and /work-items:morning-brief read it. Unset: agent-ready. This repository's lane config reader does not read it."
+          "description": "The state that admits an issue to an autonomous lane, the one a bot setter's value never counts for, as the babysit scripts, the work-items GitHub adapter's Work status trust and /work-items:morning-brief read it. Unset: agent-ready."
         }
       }
     },
@@ -579,7 +579,7 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "default": [],
-          "description": "Git pathspecs of files the pull request checks read but a pull request rarely changes (a registry, an allowlist). When the base changed one since a pull request's merge base, the unattended merge gate updates its branch from the base (a merge, never a rebase) instead of enqueuing it, and enqueues the new head once its checks pass; a head the shared branch update decision holds, such as a native stack member, is neither updated nor enqueued. `scripts/shared-copies.txt` counts only for a pull request whose own changes touch a path it registers. Empty or absent: nothing is updated."
+          "description": "Git pathspecs of files the pull request checks read but a pull request rarely changes (a registry, an allowlist). When the base changed one since a pull request's merge base, the unattended merge gate updates its branch from the base (a merge, never a rebase) instead of enqueuing it, and enqueues the new head once its checks pass; a head the shared branch update decision holds, such as a native stack member, is neither updated nor enqueued. `scripts/shared-copies.txt` and `scripts/shared-copy-parts.txt` count only for a pull request whose own changes touch either file or a path they register. Empty or absent: nothing is updated."
         },
         "verify-authors": {
           "enum": ["lane", "lane-or-owner", "any"],
@@ -875,14 +875,14 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 168,
-              "default": 6,
+              "default": 16,
               "description": "Hours an unqueued release pull request may remain open before filing a stale-release blocker issue."
             },
             "unconsumed-fragment-max-age-hours": {
               "type": "integer",
               "minimum": 1,
               "maximum": 168,
-              "default": 12,
+              "default": 28,
               "description": "Hours an unconsumed .changes/ fragment may wait before filing a release-pipeline blocker issue."
             },
             "stranded-pr-grace-minutes": {

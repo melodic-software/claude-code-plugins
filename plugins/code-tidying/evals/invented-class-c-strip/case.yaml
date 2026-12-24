@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: invented-class-c-strip
 description: strip on an invented script deletes the warning, both rationale comments, and the restating comment, and stages the narrative
-tags: [calibration, none, invented]
+tags: [calibration, none, invented, no-network]
 expected_outcome: Every comment but the shebang is deleted; code is unchanged; the report stages the lock-deadlock warning and both rationales.
 context:
   scaffold_script: scaffold.sh

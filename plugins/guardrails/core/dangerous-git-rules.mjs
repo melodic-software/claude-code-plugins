@@ -20,6 +20,15 @@ function isPushValueOpt(x) {
   );
 }
 
+function pushOptionStep(x) {
+  if (x === "-o" || isPushValueOpt(x)) return 2;
+  return x.startsWith("-o") ? 1 : 0;
+}
+
+function hasShortFlag(x, letter) {
+  return /^-[A-Za-z]+$/.test(x) && x.includes(letter);
+}
+
 function isLeaseOpt(x) {
   const eq = x.indexOf("=");
   const head = eq >= 0 ? x.slice(0, eq) : x;
@@ -73,7 +82,7 @@ function getUnpinnedLeaseState(ctx) {
   if (team.warning) ctx.warnings.push(team.warning);
   ctx.unpinnedCache =
     team.state === "block"
-      ? { blocked: true, source: TEAM_CONFIG_REL }
+      ? { blocked: true, source: team.source || TEAM_CONFIG_REL }
       : { blocked: false, source: "" };
   return ctx.unpinnedCache;
 }
@@ -94,10 +103,10 @@ function applyPushNegation(state, negated) {
 }
 
 function applyPushFlag(ctx, state, x, locatingOpts) {
-  if (x === "-n" || abbrevMatch("dry-run", x, 2) || (/^-[A-Za-z]+$/.test(x) && x.includes("n"))) {
+  if (abbrevMatch("dry-run", x, 2) || hasShortFlag(x, "n")) {
     state.dry = true;
   }
-  if (x === "-d" || abbrevMatch("delete", x, 2) || (/^-[A-Za-z]+$/.test(x) && x.includes("d"))) {
+  if (abbrevMatch("delete", x, 2) || hasShortFlag(x, "d")) {
     state.deleteFlag = true;
   }
   if (abbrevMatch("prune", x, 2)) {
@@ -156,27 +165,14 @@ function scanPushLeaseOptions(ctx, words, subIdx, locatingOpts) {
   while (k < words.length) {
     const x = words[k];
     if (x === "--") break;
-    if (["-o", "--push-option", "--repo", "--receive-pack", "--exec"].includes(x)) {
-      k += 2;
-      continue;
-    }
-    if (
-      (x.startsWith("-o") && x.length > 2) ||
-      x.startsWith("--push-option=") ||
-      x.startsWith("--repo=") ||
-      x.startsWith("--receive-pack=") ||
-      x.startsWith("--exec=")
-    ) {
-      k += 1;
+    const skip = pushOptionStep(x);
+    if (skip) {
+      k += skip;
       continue;
     }
     if (x.startsWith("--no-")) {
       applyPushNegation(state, `--${x.slice(5)}`);
       k += 1;
-      continue;
-    }
-    if (x.startsWith("--") && isPushValueOpt(x)) {
-      k += 2;
       continue;
     }
     applyPushFlag(ctx, state, x, locatingOpts);
@@ -196,6 +192,15 @@ function checkPushRefspecDelete(ctx, operand, operandCount) {
   }
 }
 
+function recordPlusRefspec(ctx) {
+  recordFinding(
+    ctx,
+    "push-force",
+    "BLOCKED: a leading + on a push refspec is a force-push.",
+    `Drop the +, or use ${PUSH_FORCE_FIX}`,
+  );
+}
+
 function checkPushToken(ctx, x, operands) {
   if (x === "--force") {
     recordFinding(
@@ -207,12 +212,7 @@ function checkPushToken(ctx, x, operands) {
   } else if (x.startsWith("--force-")) {
     return operands;
   } else if (x.startsWith("+")) {
-    recordFinding(
-      ctx,
-      "push-force",
-      "BLOCKED: a leading + on a push refspec is a force-push.",
-      `Drop the +, or use ${PUSH_FORCE_FIX}`,
-    );
+    recordPlusRefspec(ctx);
   } else if (/^-[A-Za-z]+$/.test(x)) {
     if (x.includes("f")) {
       recordFinding(
@@ -240,39 +240,19 @@ function checkPushToken(ctx, x, operands) {
 function scanPushForceAndRefspecs(ctx, words, subIdx) {
   let operands = 0;
   let k = subIdx + 1;
-  while (k < words.length && !ctx.hardStop) {
+  while (k < words.length) {
     const x = words[k];
     if (x === "--") {
-      for (k++; k < words.length && !ctx.hardStop; k++) {
-        if (words[k].startsWith("+")) {
-          recordFinding(
-            ctx,
-            "push-force",
-            "BLOCKED: a leading + on a push refspec is a force-push.",
-            `Drop the +, or use ${PUSH_FORCE_FIX}`,
-          );
-        }
+      for (k++; k < words.length; k++) {
+        if (words[k].startsWith("+")) recordPlusRefspec(ctx);
         operands++;
-        if (!ctx.hardStop) checkPushRefspecDelete(ctx, words[k], operands);
+        checkPushRefspecDelete(ctx, words[k], operands);
       }
       break;
     }
-    if (["-o", "--push-option", "--repo", "--receive-pack", "--exec"].includes(x)) {
-      k += 2;
-      continue;
-    }
-    if (
-      (x.startsWith("-o") && x.length > 2) ||
-      x.startsWith("--push-option=") ||
-      x.startsWith("--repo=") ||
-      x.startsWith("--receive-pack=") ||
-      x.startsWith("--exec=")
-    ) {
-      k += 1;
-      continue;
-    }
-    if (x.startsWith("--") && isPushValueOpt(x)) {
-      k += 2;
+    const skip = pushOptionStep(x);
+    if (skip) {
+      k += skip;
       continue;
     }
     operands = checkPushToken(ctx, x, operands);
@@ -290,7 +270,6 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
       `BLOCKED: --force-with-lease=<ref>:<sha> needs the repo's hash format, which could not be read (${lease.leaseWidthErr || "git rev-parse --show-object-format failed"}).`,
       "Name the repository with -C: git -C <repo> push --force-with-lease=<ref>:<full-sha>",
     );
-    if (ctx.hardStop) return;
   }
   if (lease.leaseMovable) {
     recordFinding(
@@ -299,7 +278,6 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
       "BLOCKED: --force-with-lease=<ref>:<expect> with a name (branch, tag, HEAD, short or wrong-width sha) leases against a moving target.",
       "Resolve it first (git rev-parse <ref>) and pass =<ref>:<full-sha> literally; a substitution is not evaluated here",
     );
-    if (ctx.hardStop) return;
   }
   if (lease.leaseTracking && !lease.ifIncludes) {
     recordFinding(
@@ -308,7 +286,6 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
       "BLOCKED: --force-with-lease without an expected value can still clobber work a background fetch pulled in.",
       `Use ${PUSH_FORCE_FIX}, resolving <full-sha> in a separate step`,
     );
-    if (ctx.hardStop) return;
   }
   if (lease.leaseTracking || lease.leaseEmpty) {
     const unpinned = getUnpinnedLeaseState(ctx);
@@ -319,7 +296,6 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
         `BLOCKED: ${unpinned.source} allows only a lease pinned to a full commit id; this --force-with-lease pins none.`,
         "Use --force-with-lease=<ref>:<full-sha>, resolving <full-sha> in a separate step",
       );
-      if (ctx.hardStop) return;
     }
   }
   if (lease.deleteFlag) {
@@ -329,7 +305,6 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
       "BLOCKED: git push --delete/-d deletes remote refs.",
       "Leave the remote ref, or ask the user to delete it",
     );
-    if (ctx.hardStop) return;
   }
   if (lease.pruneFlag) {
     recordFinding(
@@ -338,13 +313,25 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
       "BLOCKED: git push --prune deletes remote refs absent locally.",
       "Push specific refs without --prune, or ask the user to prune them",
     );
-    if (ctx.hardStop) return;
   }
   scanPushForceAndRefspecs(ctx, words, subIdx);
 }
 
+function isRemoteResetRef(ref) {
+  let base = ref;
+  while (/(?:~[0-9]*|\^[0-9]*|\^\{[^}]*\})$/.test(base)) {
+    base = base.replace(/(?:~[0-9]*|\^[0-9]*|\^\{[^}]*\})$/, "");
+  }
+  return (
+    /^(?:refs\/remotes|remotes|origin|upstream)\/.+/.test(base) ||
+    /@\{(?:u|U|upstream|push)\}$/.test(base)
+  );
+}
+
 export function evaluateReset(ctx, words, subIdx, locatingOpts, inv) {
-  for (let k = subIdx + 1; k < words.length && !ctx.hardStop; k++) {
+  let soft = false;
+  let resetRef = "";
+  for (let k = subIdx + 1; k < words.length; k++) {
     const x = words[k];
     if (x === "--") break;
     if (!x.includes("=") && abbrevMatch("pathspec-from-file", x, 11)) {
@@ -359,6 +346,19 @@ export function evaluateReset(ctx, words, subIdx, locatingOpts, inv) {
         "Commit or stash first (git stash push -u), or use git reset --keep",
       );
     }
+    if (abbrevMatch("soft", x, 1)) {
+      soft = true;
+    } else if (!x.startsWith("-") && !resetRef) {
+      resetRef = x;
+    }
+  }
+  if (soft && resetRef && isRemoteResetRef(resetRef) && !checkTempScratch(ctx, inv, locatingOpts)) {
+    recordFinding(
+      ctx,
+      "reset-soft-remote",
+      `BLOCKED: git reset --soft ${resetRef} rewinds branch history to a remote ref, collapsing committed work into staged changes.`,
+      `Use git revert, git merge, or create a new branch from ${resetRef} instead`,
+    );
   }
 }
 
@@ -386,40 +386,31 @@ function stepCleanFlag(state, x) {
   if (/^-[A-Za-z]*e[A-Za-z]*$/.test(x)) {
     const beforeE = x.slice(0, x.indexOf("e"));
     if (beforeE.includes("n")) state.dry = true;
-    if (beforeE.includes("f")) state.forced += 1;
+    if (beforeE.includes("f")) state.forced = true;
     return x.endsWith("e") ? 2 : 1;
   }
-  const shortBundle = /^-[A-Za-z]+$/.test(x);
-  if (x === "-n" || abbrevMatch("dry-run", x, 1) || (shortBundle && x.includes("n"))) {
-    state.dry = true;
-  }
-  if (abbrevMatch("force", x, 1) || (shortBundle && x.includes("f"))) {
-    state.forced += 1;
-  }
+  if (abbrevMatch("dry-run", x, 1) || hasShortFlag(x, "n")) state.dry = true;
+  if (abbrevMatch("force", x, 1) || hasShortFlag(x, "f")) state.forced = true;
   return 1;
 }
 
 export function evaluateClean(ctx, words, subIdx, locatingOpts, inv) {
-  const state = { dry: false, forced: 0 };
+  const state = { dry: false, forced: false };
   for (let k = subIdx + 1; k < words.length; ) {
     if (words[k] === "--") break;
     k += stepCleanFlag(state, words[k]);
   }
-  if (state.dry) return;
-  for (let i = 0; i < state.forced && !ctx.hardStop; i++) {
-    if (!checkTempScratch(ctx, inv, locatingOpts)) {
-      recordFinding(
-        ctx,
-        "clean-force",
-        "BLOCKED: git clean with a force flag permanently deletes untracked files.",
-        "Preview with git clean -n",
-      );
-    }
-  }
+  if (state.dry || !state.forced || checkTempScratch(ctx, inv, locatingOpts)) return;
+  recordFinding(
+    ctx,
+    "clean-force",
+    "BLOCKED: git clean with a force flag permanently deletes untracked files.",
+    "Preview with git clean -n",
+  );
 }
 
 function scanTrailingPathspecs(ctx, words, startIdx, { form, msg, fix }, counts) {
-  for (let k = startIdx; k < words.length && !ctx.hardStop; k++) {
+  for (let k = startIdx; k < words.length; k++) {
     if (isTreeWidePathspec(words[k])) recordFinding(ctx, form, msg, fix);
     if (isExcludePathspec(words[k])) counts.excl++;
     else counts.pos++;
@@ -460,7 +451,7 @@ export function evaluateCheckout(ctx, words, subIdx) {
   const counts = { excl: 0, pos: 0, opseen: false };
   const wideMsg = "BLOCKED: a worktree-wide git checkout pathspec discards every unstaged change.";
   const wideFix = "Check out specific paths or stash first";
-  for (let k = subIdx + 1; k < words.length && !ctx.hardStop; ) {
+  for (let k = subIdx + 1; k < words.length; ) {
     const x = words[k];
     if (x === "--") {
       scanTrailingPathspecs(ctx, words, k + 1, { form: "checkout-dot", msg: wideMsg, fix: wideFix }, counts);
@@ -471,7 +462,7 @@ export function evaluateCheckout(ctx, words, subIdx) {
       k += skip;
       continue;
     }
-    if (x === "-f" || abbrevMatch("force", x, 1) || (/^-[A-Za-z]+$/.test(x) && x.includes("f"))) {
+    if (abbrevMatch("force", x, 1) || hasShortFlag(x, "f")) {
       recordFinding(
         ctx,
         "checkout-force",
@@ -479,12 +470,12 @@ export function evaluateCheckout(ctx, words, subIdx) {
         "Commit or stash first",
       );
     }
-    if (!ctx.hardStop && isTreeWidePathspec(x))
+    if (isTreeWidePathspec(x))
       recordFinding(ctx, "checkout-dot", wideMsg, wideFix);
     recordCheckoutOperand(counts, x);
     k += 1;
   }
-  if (!ctx.hardStop && counts.excl > 0 && counts.pos === 0) {
+  if (counts.excl > 0 && counts.pos === 0) {
     recordFinding(
       ctx,
       "checkout-dot",
@@ -496,7 +487,7 @@ export function evaluateCheckout(ctx, words, subIdx) {
 
 export function evaluateSwitch(ctx, words, subIdx) {
   let k = subIdx + 1;
-  while (k < words.length && !ctx.hardStop) {
+  while (k < words.length) {
     const x = words[k];
     if (x === "--") break;
     if (["-c", "-C", "--orphan", "--conflict"].includes(x)) {
@@ -508,10 +499,9 @@ export function evaluateSwitch(ctx, words, subIdx) {
       continue;
     }
     if (
-      x === "-f" ||
       abbrevMatch("force", x, 1) ||
       abbrevMatch("discard-changes", x, 2) ||
-      (/^-[A-Za-z]+$/.test(x) && x.includes("f"))
+      hasShortFlag(x, "f")
     ) {
       recordFinding(
         ctx,
@@ -714,12 +704,11 @@ function expandFetchTargets(ctx, sub, scan, locatingOpts) {
 export function evaluateFetch(ctx, sub, words, subIdx, locatingOpts) {
   const scan = scanTransferOperands(sub, words, subIdx);
   const targets = expandFetchTargets(ctx, sub, scan, locatingOpts);
-  const cap = ctx.remoteProbeCap ?? REMOTE_PROBE_CAP;
+  const cap = ctx.remoteProbeCap;
   const seen = new Set();
   let probed = 0;
   let hit = false;
   for (const name of targets) {
-    if (ctx.hardStop) return;
     if (name) {
       if (seen.has(name)) continue;
       seen.add(name);
@@ -774,7 +763,7 @@ export function evaluateRestore(ctx, words, subIdx) {
   const counts = { excl: 0, pos: 0 };
   const wideMsg = "BLOCKED: a worktree-wide git restore pathspec discards every unstaged change.";
   const wideFix = "Restore specific paths or stash first";
-  for (let k = subIdx + 1; k < words.length && !ctx.hardStop; ) {
+  for (let k = subIdx + 1; k < words.length; ) {
     const x = words[k];
     if (x === "--") {
       scanTrailingPathspecs(ctx, words, k + 1, { form: "restore-dot", msg: wideMsg, fix: wideFix }, counts);
@@ -792,7 +781,7 @@ export function evaluateRestore(ctx, words, subIdx) {
     }
     k += 1;
   }
-  if (!ctx.hardStop && counts.excl > 0 && counts.pos === 0) {
+  if (counts.excl > 0 && counts.pos === 0) {
     recordFinding(
       ctx,
       "restore-dot",

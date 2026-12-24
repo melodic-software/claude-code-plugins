@@ -1,27 +1,4 @@
 #!/usr/bin/env python3
-"""GitHub-read-only PR queue snapshot CLI for the babysit-prs skill.
-
-Thin orchestrator over the engine modules: discovery, hydration,
-classification, the head-ref guard, error quarantine, and state persistence.
-All configuration arrives as explicit CLI flags -- there are no environment
-seams and no baked-in identities.
-
-Exit-code taxonomy (a caller contract):
-
-* ``0`` -- a valid snapshot with no errors; state written when requested.
-* ``1`` -- a valid snapshot carrying at least one *substantive* error (a per-PR
-  hydration failure or a discovery failure); state still written. A substantive
-  error means one or more PRs could not be classified this cycle.
-* ``2`` -- a fatal run: an exception escaped before a snapshot existed, so no
-  state was written and no snapshot is emitted.
-* ``3`` -- a valid snapshot whose only errors are *advisory*: the global
-  head-ref alias cross-check degraded but every per-PR classification and the
-  persisted state are intact; state is still written when requested. Split out
-  from ``1`` so an advisory-only run is distinguishable from a substantive
-  per-PR failure. Advisory errors are identified structurally via
-  ``babysit_delta.is_head_ref_alias_error``.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -41,7 +18,7 @@ import babysit_review_trigger as trigger
 import babysit_state as state_store
 from babysit_feedback import FeedbackConfig
 from babysit_review_trigger import ReviewTriggerConfig
-from babysit_util import configure_stdio, json_object
+from babysit_util import configure_stdio, json_object, parse_csv_set, split_owner
 
 
 def _csv_list(value: str | None) -> list[str]:
@@ -49,7 +26,7 @@ def _csv_list(value: str | None) -> list[str]:
 
 
 def _csv(value: str | None) -> frozenset[str]:
-    return frozenset(_csv_list(value))
+    return frozenset(parse_csv_set(value))
 
 
 def build_config(args: argparse.Namespace) -> delta.ClassifyConfig:
@@ -91,13 +68,6 @@ def build_config(args: argparse.Namespace) -> delta.ClassifyConfig:
 def repo_classify_config(
     config: delta.ClassifyConfig, args: argparse.Namespace, repo: str
 ) -> delta.ClassifyConfig:
-    """`config` with one repository's effective policy applied.
-
-    The approval-downgrade and skip-downgrade logins and the two gate contexts
-    come from the repository's default-branch config, with the flags as the
-    `userConfig` fallback. The trigger phrase and reviewer logins are
-    `userConfig`-only. Raises `RepoConfigError` when that config cannot be read.
-    """
     effective = repo_policy.resolve(repo, repo_policy.fallback_from_args(args))
     return replace(
         config,
@@ -117,19 +87,6 @@ def repo_classify_config(
 
 
 def resolve_self_logins(self_csv: str | None, extra_self_csv: str | None) -> list[str]:
-    """Resolve the posting identities whose comments self-classification suppresses.
-
-    Independent of the `--author` discovery filter (#511): which authors' PRs to
-    discover is a distinct concern from whose comments to suppress, so the self set
-    must never ride on `--author`. Mirrors `babysit-readiness-gate.sh`'s
-    `--self`/`--extra-self` flag semantics: `--self` is a full override (exactly the
-    given logins, `@me` not added); otherwise the authenticated `@me` is unioned with
-    any `--extra-self` logins. Autopilot widening drops `--author` but keeps
-    `--extra-self`, so configured extra identities still survive, and a discovery
-    `--author` never leaks in. Structural parity, not exact on one edge: an
-    unresolvable `@me` raises here (via `resolve_author`) rather than degrading to the
-    extras as the gate does -- fail-loud on broken auth; parity tracked in #881.
-    """
     if self_csv is not None:
         source = _csv_list(self_csv)
     else:
@@ -152,7 +109,7 @@ def resolve_scope_repos(
     repos = leases.normalize_scope_repos(repo_arg)
     allowed_owner_set = {owner.casefold() for owner in owners}
     for repo in repos:
-        owner = repo.split("/", 1)[0]
+        owner = split_owner(repo)
         if owner not in allowed_owner_set:
             raise ValueError(
                 f"--repo {repo} is outside the watched owner allowlist "
@@ -444,12 +401,6 @@ def print_text(snapshot: dict[str, Any]) -> None:
 
 
 def exit_code_for(snapshot: dict[str, Any]) -> int:
-    """Map a valid snapshot to its exit code (see the module docstring).
-
-    Substantive errors take precedence over advisory ones: a run carrying both
-    reports ``1`` so the substantive failure is never masked by the advisory
-    split.
-    """
     errors = snapshot["errors"]
     if substantive_errors(errors):
         return 1
@@ -536,14 +487,7 @@ def main() -> int:
         default=1000,
         help="Maximum PRs per owner search and per repository reconcile.",
     )
-    parser.add_argument(
-        "--state-dir",
-        required=True,
-        help=(
-            "Durable state directory. Required: state-dir resolution is "
-            "flag-only, with no environment fallback."
-        ),
-    )
+    state_store.add_state_dir_argument(parser)
     parser.add_argument(
         "--write-state",
         action="store_true",

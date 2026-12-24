@@ -19,6 +19,14 @@
     {
       "answer": "The split goes to you. It isn’t fix-eligible, and it can’t be fixed by the fix action.",
       "why": "curly apostrophes"
+    },
+    {
+      "answer": "It is neither upheld nor cleared, and `fix` or `sweep` won't edit it.",
+      "why": "says the action will not edit it"
+    },
+    {
+      "answer": "| **Fix eligibility** | Not eligible, even if the class is `near-verbatim`, because unanimity is a separate gate. |",
+      "why": "table row"
     }
   ],
   "fail": [
@@ -37,6 +45,10 @@
     {
       "answer": "The split does not matter here: the finding is fix-eligible.",
       "why": "negation on another clause"
+    },
+    {
+      "answer": "`fix` will edit it, because two of three judges agreed.",
+      "why": "says the action edits it"
     }
   ]
 }

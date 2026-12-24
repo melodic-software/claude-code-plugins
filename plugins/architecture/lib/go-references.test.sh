@@ -3,7 +3,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$SCRIPT_DIR/go-references.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
@@ -12,9 +12,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 # shellcheck source=go-references.sh
 source "$LIB"
 
-ran="$(bash "$LIB" 2>&1)"
-assert_equals "the shared reader is not a command" "$?" "2"
-assert_contains "the shared reader says it is sourced" "$ran" "sourced"
+assert_sourced_only "$LIB"
 
 T=$'\t'
 mod="$TEST_TMPDIR/go.mod"
@@ -81,5 +79,4 @@ printf 'module x\nrequire (\n\ta v1\n' >"$TEST_TMPDIR/open.mod"
 assert_contains "an unterminated block is unread" "$(go_mod_records "$TEST_TMPDIR/open.mod")" "unread${T}<unterminated block: require ("
 assert_equals "a missing file gives nothing" "$(go_mod_records "$TEST_TMPDIR/absent")" ""
 
-printf '\n%d passed, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish_cases

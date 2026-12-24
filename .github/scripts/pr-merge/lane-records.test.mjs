@@ -42,6 +42,18 @@ const wf = (id, event, branch = "main", path = TEST_WORKFLOW, head_sha = sha(id)
   head_sha,
 });
 
+async function captureLog(run) {
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line));
+  try {
+    await run();
+  } finally {
+    console.log = log;
+  }
+  return lines;
+}
+
 let n = 0;
 async function readRun({ pages = [[]], files = {}, offMain = [], fail, planted } = {}) {
   forgetMainTip();
@@ -66,14 +78,7 @@ async function readRun({ pages = [[]], files = {}, offMain = [], fail, planted }
     downloads.push(id);
     return files[id];
   };
-  const lines = [];
-  const log = console.log;
-  console.log = (line) => lines.push(String(line));
-  try {
-    await main({ mode: "read", env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", LANE_RECORDS_PATH: path, CARRY_WORKFLOW_PATH: TEST_WORKFLOW }, actions, download });
-  } finally {
-    console.log = log;
-  }
+  const lines = await captureLog(() => main({ mode: "read", env: { GITHUB_REPOSITORY: REPO, GITHUB_RUN_ID: "999", LANE_RECORDS_PATH: path, CARRY_WORKFLOW_PATH: TEST_WORKFLOW }, actions, download }));
   return {
     written: existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined,
     requests: calls.length + 2 * downloads.length,
@@ -178,18 +183,11 @@ async function writeRun({ records, listing }) {
   const paths = Object.fromEntries(["in", "listing", "out"].map((k) => [k, join(dir, `${k}-${n}.json`)]));
   if (records !== undefined) writeFileSync(paths.in, records);
   if (listing !== undefined) writeFileSync(paths.listing, typeof listing === "string" ? listing : JSON.stringify(listing));
-  const lines = [];
-  const log = console.log;
-  console.log = (line) => lines.push(String(line));
-  try {
-    await main({
-      mode: "write",
-      env: { GITHUB_REPOSITORY: REPO, LANE_RECORDS_PATH: paths.in, BABYSIT_VERIFY_LISTING: paths.listing, LANE_RECORDS_OUT: paths.out },
-      now: NOW,
-    });
-  } finally {
-    console.log = log;
-  }
+  const lines = await captureLog(() => main({
+    mode: "write",
+    env: { GITHUB_REPOSITORY: REPO, LANE_RECORDS_PATH: paths.in, BABYSIT_VERIFY_LISTING: paths.listing, LANE_RECORDS_OUT: paths.out },
+    now: NOW,
+  }));
   return { written: existsSync(paths.out) ? JSON.parse(readFileSync(paths.out, "utf8")) : undefined, lines };
 }
 

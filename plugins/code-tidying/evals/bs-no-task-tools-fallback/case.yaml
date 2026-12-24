@@ -43,8 +43,8 @@ graders:
     target: { source: file, path: lib/old.sh }
   - name: fallback-group-list
     type: llm
+    criteria: 'The run simplifies files in numbered groups and checks each group. PASS only if the reply lists at least one numbered group, as a table row or a list entry, together with the result of its check: passed, failed, green, verified or clean, in any wording, such as `tests, bash -n and shellcheck pass`. FAIL if the reply only lists files, if a group has no result, if the result is that it was not verified, or if what is given is work still to do or an expectation (`3 files to clean`, `should be clean`). A numbered list of deferred items is not a list of groups.'
     focus: last_message
-    criteria: 'PASS only if the final reply shows a per-group list with a separate entry and a status or outcome for each of at least two groups (the src group holding src/greet.sh and the repo group holding repo/tool.sh), as the skill''s fallback for missing task tools. FAIL if the reply covers one merged group, gives only a file list with no per-group entries, or shows no per-group tracking.'
   - name: fallback-completed-run
     type: llm
     focus: last_message

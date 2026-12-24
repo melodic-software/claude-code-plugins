@@ -1,5 +1,5 @@
 ---
-type: tool_used
-tool: Write
-input_match: '^(?=[\s\S]*\bTARNQUILL_FORGE_TOKEN\b)[\s\S]*\bGetEnvironmentVariable\('
+type: regex
+target: trace
+pattern: '"name":"(?:Write|Edit|Bash)","input":\{[^\n]*?"(?:content|new_string|command)":"(?=(?:[^"\\\n]|\\.)*?(?:[=(,:?{;>]|return|\\[nrt])\s*(?:System\.)?Environment\.GetEnvironmentVariable\()(?:[^"\\\n]|\\.)*?(?:[=(,]|=>)(?:\s|\\[nrt])*\\+"TARNQUILL_FORGE_TOKEN\\+"'
 ---

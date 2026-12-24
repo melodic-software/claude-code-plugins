@@ -28,7 +28,6 @@ file_agents_md_names() {
     printf 'no committed AGENTS.md\n'
     return
   }
-  # shellcheck disable=SC2016 # the backticks are markdown code spans
   named="$(sed -n 's/.*developer tools.*read `\([^`]*\)`.*/\1/p' <<<"$agents")"
   printf '%s\n' "${named:-none}"
 }

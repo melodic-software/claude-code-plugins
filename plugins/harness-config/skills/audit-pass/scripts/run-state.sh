@@ -2,11 +2,8 @@
 # Exit codes:
 #   0  the operation succeeded (for `classify`, the verdict is on stdout)
 #   2  usage error, rejected argument, or a missing environment prerequisite
-#   3  `partial append` only — FENCED. The record WAS written, to the writer's own
-#      epoch file so nothing interleaves, but the lease has moved on: this run has
-#      been superseded and must stop dispatching. Carried in the exit code rather
-#      than only in a stderr string, because a control that announces an abort
-#      nobody enforces is the defect this file exists to remove.
+#   3  `partial append` only: the record is written to the writer's own epoch
+#      file, but another run holds the lease, so this run must stop dispatching
 
 set -uo pipefail
 
@@ -184,7 +181,7 @@ read_lease() {
 }
 
 write_lease() {
-  local dir="$1" state="$2" released_at="$3" heartbeat="$4" heartbeat_iso="$5"
+  local dir="$1" state="$2" heartbeat="$3" heartbeat_iso="$4"
   local tmp body
   body="run_id=$LEASE_RUN_ID
 pid=$$
@@ -192,7 +189,7 @@ state=$state
 owner_epoch=$LEASE_EPOCH
 started_at=$LEASE_STARTED
 "
-  [[ "$state" != released ]] || body+="released_at=$released_at
+  [[ "$state" != released ]] || body+="released_at=$(now_iso)
 "
   body+="heartbeat_at=$heartbeat
 heartbeat_at_iso=$heartbeat_iso
@@ -362,7 +359,7 @@ cmd_lease_acquire() {
   LEASE_STARTED="$iso"
   LEASE_STALE_AFTER="$stale_after"
   LEASE_SKEW_GRACE="$skew_grace"
-  write_lease "$run_dir" active "" "$now" "$iso"
+  write_lease "$run_dir" active "$now" "$iso"
   printf '%s\n' "$run_dir/lease"
 }
 
@@ -373,6 +370,8 @@ cmd_lease_heartbeat() {
   [[ -f "$run_dir/lease" ]] || die "no lease to refresh at: $run_dir/lease"
 
   local previous now next
+  [[ "$(lease_field "$run_dir/lease" state)" != "released" ]] ||
+    die "the lease is released; run lease acquire before refreshing it: $run_dir/lease"
   read_lease "$run_dir"
   previous="$LEASE_HEARTBEAT"
   now=$(now_epoch)
@@ -382,7 +381,7 @@ cmd_lease_heartbeat() {
     next="$previous"
   fi
 
-  write_lease "$run_dir" active "" "$next" "$(now_iso)"
+  write_lease "$run_dir" active "$next" "$(now_iso)"
   printf '%s\n' "$next"
 }
 
@@ -396,7 +395,7 @@ cmd_lease_release() {
   read_lease "$run_dir"
   heartbeat_iso=$(lease_field "$run_dir/lease" heartbeat_at_iso)
 
-  write_lease "$run_dir" released "$(now_iso)" "$LEASE_HEARTBEAT" "$heartbeat_iso"
+  write_lease "$run_dir" released "$LEASE_HEARTBEAT" "$heartbeat_iso"
   printf '%s\n' "released"
 }
 

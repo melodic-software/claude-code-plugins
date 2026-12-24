@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# Resolves linkage_gate_uses_pattern: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/reference/config-resolution.md#yaml-keys-docsconventionssource-controlyaml
 
 [[ -n "${_PR_LINKAGE_SCOPE_LOADED:-}" ]] && return 0
 _PR_LINKAGE_SCOPE_LOADED=1

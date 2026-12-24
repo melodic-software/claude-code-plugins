@@ -15,7 +15,7 @@
 - [Sanity checks](#sanity-checks)
 - [Cross-references](#cross-references)
 
-Default mode dispatches a read-only exploration subagent (or, on a small corpus or under `--inline`, surveys in the main session) that runs 30+ duplication heuristics across all markdown surfaces, emits a ranked candidate roster, computes a file-overlap matrix, and returns a batch-sequencing recommendation ready to feed `/docs-hygiene:extract-ssot batch`.
+Default mode dispatches a read-only exploration subagent (or, on a small corpus or under `--inline`, surveys in the main session) that surveys all markdown surfaces for copied and reworded text, emits a ranked candidate roster, computes a file-overlap matrix, and returns a batch-sequencing recommendation ready to feed `/docs-hygiene:extract-ssot batch`.
 
 Private surface. External consumers invoke `/docs-hygiene:extract-ssot identify`, never cite this file directly (contract: `/docs-hygiene:audit-encapsulation`).
 

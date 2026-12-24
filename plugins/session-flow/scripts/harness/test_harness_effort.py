@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/session-flow/scripts/**
-"""TDD tests for session-flow harness effort handling:
-effort passthrough, cli_version, duration_ms, capped classification, and
-resume_eval report effort-mismatch warning.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -21,17 +16,15 @@ from pathlib import Path
 from typing import Any, cast
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-FIXTURES = HERE / "fixtures"
-SCRIPTS = HERE.parent
-for _entry in (HERE, SCRIPTS):
-    if str(_entry) not in sys.path:
-        sys.path.insert(0, str(_entry))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import claude_cli  # noqa: E402
-import harness_telemetry  # noqa: E402
-import hop_chain  # noqa: E402
-import resume_eval  # noqa: E402
+import claude_cli
+import harness_telemetry
+import hop_chain
+import resume_eval
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 def _load_fixture_json(name: str) -> Any:
@@ -44,7 +37,7 @@ def _make_fake_popen(
     captured_envs: list[dict[str, str]] | None = None,
     stdout: str = "",
     stderr: str = "",
-    timeout: bool = False,
+    times_out: bool = False,
 ) -> type[Any]:
     class FakePopen:
         pid = 99999
@@ -59,13 +52,48 @@ def _make_fake_popen(
             self, _prompt: str = "", timeout: float | None = None
         ) -> tuple[str, str]:
             del timeout
-            if timeout_flag:
+            if times_out:
                 raise subprocess.TimeoutExpired(cmd=captured_cmds[-1], timeout=900)
             self.returncode = 0
             return stdout, stderr
 
-    timeout_flag = timeout
     return FakePopen
+
+
+def _run_live_hop(
+    root: Path,
+    popen: type[Any],
+    argv: tuple[str, ...] = (),
+    version: tuple[int, int, int] = (2, 1, 353),
+) -> dict[str, Any]:
+    plugin = root / "plugin"
+    plugin.mkdir()
+    fixture = root / "fixture"
+    (fixture / ".work").mkdir(parents=True)
+    cfg = hop_chain.build_parser().parse_args(
+        ["--model", "claude-opus-5-5", "--plugin-dir", str(plugin), *argv]
+    )
+    with (
+        mock.patch.object(hop_chain.shutil, "which", return_value="/fake/claude"),
+        mock.patch.object(claude_cli, "_CLAUDE_VERSION_CACHE", version),
+        mock.patch.object(hop_chain, "NATIVE_WINDOWS", False),
+        mock.patch.object(hop_chain.subprocess, "Popen", popen),
+    ):
+        runner = cast(Any, hop_chain.live_runner(cfg))
+        return cast(
+            dict[str, Any],
+            runner(
+                hop_chain.HopCall(
+                    run=1,
+                    hop=1,
+                    session_id="sid-1",
+                    prompt="hello",
+                    fixture=fixture,
+                    projects_root=root / "projects",
+                    plugin_dir=plugin,
+                )
+            ),
+        )
 
 
 @dataclass(frozen=True)
@@ -197,11 +225,18 @@ class HopChainEffortTests(unittest.TestCase):
             hop_chain.build_parser().parse_args(["--effort", "turbo"])
         self.assertEqual(ctx.exception.code, 2)
 
+    def test_json_output_that_is_not_an_object_is_an_unparsable_hop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = _run_live_hop(Path(tmp), _make_fake_popen([], stdout="[]"))
+        self.assertEqual(result["subtype"], "error_unparsable_output")
+        self.assertEqual(result["session_id"], "sid-1")
+
     def test_live_runner_effort_default_env_and_flag_overrides(self) -> None:
         cases = (
             ("default_medium", None, None, "medium"),
             ("env_override_high", None, "high", "high"),
             ("flag_low_over_unset_env", "low", None, "low"),
+            ("flag_low_over_env_high", "low", "high", "low"),
             ("flag_xhigh_over_env_high", "xhigh", "high", "xhigh"),
             ("flag_max_over_env_low", "max", "low", "max"),
         )
@@ -210,51 +245,22 @@ class HopChainEffortTests(unittest.TestCase):
                 self.subTest(case=label),
                 tempfile.TemporaryDirectory() as tmp,
             ):
-                root = Path(tmp)
-                plugin = root / "plugin"
-                plugin.mkdir()
-                fixture = root / "fixture"
-                (fixture / ".work").mkdir(parents=True)
-
                 captured: list[list[str]] = []
                 captured_envs: list[dict[str, str]] = []
                 fixture_result = _load_fixture_json("claude-p-result.json")
-                payload = json.dumps(fixture_result)
-                argv = ["--model", "claude-opus-5-5", "--plugin-dir", str(plugin)]
-                if flag_effort is not None:
-                    argv += ["--effort", flag_effort]
-                cfg = hop_chain.build_parser().parse_args(argv)
+                popen = _make_fake_popen(
+                    captured,
+                    captured_envs=captured_envs,
+                    stdout=json.dumps(fixture_result),
+                )
+                argv = () if flag_effort is None else ("--effort", flag_effort)
                 env_patch = dict(os.environ)
                 if env_effort is None:
                     env_patch.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
                 else:
                     env_patch["CLAUDE_CODE_EFFORT_LEVEL"] = env_effort
-                with (
-                    mock.patch.dict(os.environ, env_patch, clear=True),
-                    mock.patch.object(
-                        hop_chain.shutil, "which", return_value="/fake/claude"
-                    ),
-                    mock.patch.object(claude_cli, "_CLAUDE_VERSION_CACHE", (2, 1, 353)),
-                    mock.patch.object(hop_chain, "NATIVE_WINDOWS", False),
-                    mock.patch.object(
-                        hop_chain.subprocess,
-                        "Popen",
-                        _make_fake_popen(
-                            captured, captured_envs=captured_envs, stdout=payload
-                        ),
-                    ),
-                ):
-                    runner = cast(Any, hop_chain.live_runner(cfg))
-                    call = hop_chain.HopCall(
-                        run=1,
-                        hop=1,
-                        session_id="sid-1",
-                        prompt="hello",
-                        fixture=fixture,
-                        projects_root=root / "projects",
-                        plugin_dir=plugin,
-                    )
-                    result = cast(dict[str, Any], runner(call))
+                with mock.patch.dict(os.environ, env_patch, clear=True):
+                    result = _run_live_hop(Path(tmp), popen, argv)
 
                 self.assertEqual(len(captured), 1)
                 cmd = captured[0]
@@ -267,55 +273,17 @@ class HopChainEffortTests(unittest.TestCase):
 
     def test_live_runner_wall_clock_timeout_tags_kill_tree_layer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            plugin = root / "plugin"
-            plugin.mkdir()
-            fixture = root / "fixture"
-            (fixture / ".work").mkdir(parents=True)
-
-            captured: list[list[str]] = []
             killed: list[Any] = []
 
             def fake_kill(*procs: Any) -> None:
                 killed.extend(procs)
 
-            cfg = hop_chain.build_parser().parse_args(
-                [
-                    "--model",
-                    "claude-opus-5-5",
-                    "--plugin-dir",
-                    str(plugin),
-                    "--effort",
-                    "high",
-                ]
-            )
-            with (
-                mock.patch.object(
-                    hop_chain.shutil, "which", return_value="/fake/claude"
-                ),
-                mock.patch.object(claude_cli, "_CLAUDE_VERSION_CACHE", (2, 1, 347)),
-                mock.patch.object(hop_chain, "NATIVE_WINDOWS", False),
-                mock.patch.object(hop_chain, "kill_tree", side_effect=fake_kill),
-                mock.patch.object(
-                    hop_chain.subprocess,
-                    "Popen",
-                    _make_fake_popen(captured, timeout=True),
-                ),
-            ):
-                runner = cast(Any, hop_chain.live_runner(cfg))
-                result = cast(
-                    dict[str, Any],
-                    runner(
-                        hop_chain.HopCall(
-                            run=1,
-                            hop=1,
-                            session_id="sid-t",
-                            prompt="hello",
-                            fixture=fixture,
-                            projects_root=root / "projects",
-                            plugin_dir=plugin,
-                        )
-                    ),
+            with mock.patch.object(hop_chain, "kill_tree", side_effect=fake_kill):
+                result = _run_live_hop(
+                    Path(tmp),
+                    _make_fake_popen([], times_out=True),
+                    ("--effort", "high"),
+                    (2, 1, 347),
                 )
 
             self.assertEqual(len(killed), 1)
@@ -427,9 +395,13 @@ class ResumeEvalEffortTests(unittest.TestCase):
                         str(root / "r"),
                         "--tmpdir",
                         str(root / "t"),
+                        "--judge-model",
+                        "claude-judge-1",
                     ]
                     if subcmd == "run":
                         argv += [
+                            "--model",
+                            "claude-test-1",
                             "--arm",
                             "before",
                             "--reader",
@@ -467,6 +439,8 @@ class ResumeEvalEffortTests(unittest.TestCase):
             tmpdir=str(root / label / "t"),
             copies={"before": str(root / label / "copy")},
             codex_model="",
+            model="m",
+            judge_model="j",
             call=capture_call,
             effort=effort,
         )
@@ -538,6 +512,8 @@ class ResumeEvalEffortTests(unittest.TestCase):
                 tmpdir=str(root / "tu"),
                 copies={},
                 codex_model="",
+                model="m",
+                judge_model="j",
                 call=call,
             )
             self.assertTrue(
@@ -551,6 +527,8 @@ class ResumeEvalEffortTests(unittest.TestCase):
                 tmpdir=str(root / "ts"),
                 copies={},
                 codex_model="",
+                model="m",
+                judge_model="j",
                 call=call,
                 effort="medium",
             )
@@ -614,6 +592,8 @@ class ResumeEvalEffortTests(unittest.TestCase):
                     tmpdir=str(root / "t"),
                     copies={},
                     codex_model="",
+                    model="m",
+                    judge_model="j",
                     effort=spec_case.effort,
                     cli_version=spec_case.cfg_version,
                 )
@@ -655,32 +635,27 @@ class ResumeEvalEffortTests(unittest.TestCase):
                 self.assertEqual(rows[0]["effort"], spec_case.want_effort)
                 self.assertEqual(rows[0]["cli_version"], spec_case.want_version)
 
-    def _run_report(self, argv: list[str]) -> tuple[int, str]:
+    def _run_report(self, graded: list[Path], out: Path, *extra: str) -> str:
+        argv = [arg for path in graded for arg in ("--graded", str(path))]
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            code = resume_eval.main(["report", *argv])
-        return code, buf.getvalue()
+            code = resume_eval.main(["report", *argv, *extra, "--out", str(out)])
+        self.assertEqual(code, 0, buf.getvalue())
+        return buf.getvalue()
 
     def test_report_flags_mismatched_efforts_across_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             f1 = _write_graded(root / "aa1" / "graded.jsonl", _sample_rows("unset"))
             f2 = _write_graded(root / "aa2" / "graded.jsonl", _sample_rows("high"))
-            code, out = self._run_report(
-                [
-                    "--graded",
-                    str(f1),
-                    "--graded",
-                    str(f2),
-                    "--baseline",
-                    "before.claude-code@1",
-                    "--evals-dir",
-                    str(root / "no-evals"),
-                    "--out",
-                    str(root / "rep1"),
-                ]
+            out = self._run_report(
+                [f1, f2],
+                root / "rep1",
+                "--baseline",
+                "before.claude-code@1",
+                "--evals-dir",
+                str(root / "no-evals"),
             )
-            self.assertEqual(code, 0, out)
             self.assertIn("WARNING: effort mismatch", out)
             self.assertIn("unset", out)
             self.assertIn("high", out)
@@ -690,17 +665,7 @@ class ResumeEvalEffortTests(unittest.TestCase):
             root = Path(tmp)
             f1 = _write_graded(root / "a" / "graded.jsonl", _sample_rows("high"))
             f2 = _write_graded(root / "b" / "graded.jsonl", _sample_rows(None))
-            code, out = self._run_report(
-                [
-                    "--graded",
-                    str(f1),
-                    "--graded",
-                    str(f2),
-                    "--out",
-                    str(root / "rep2"),
-                ]
-            )
-            self.assertEqual(code, 0, out)
+            out = self._run_report([f1, f2], root / "rep2")
             self.assertIn("WARNING: effort mismatch", out)
             self.assertIn("high", out)
             self.assertIn("unrecorded", out)
@@ -716,17 +681,7 @@ class ResumeEvalEffortTests(unittest.TestCase):
                     f2 = _write_graded(
                         root / tag / "2" / "graded.jsonl", _sample_rows(eff)
                     )
-                    code, out = self._run_report(
-                        [
-                            "--graded",
-                            str(f1),
-                            "--graded",
-                            str(f2),
-                            "--out",
-                            str(root / tag / "rep"),
-                        ]
-                    )
-                    self.assertEqual(code, 0, out)
+                    out = self._run_report([f1, f2], root / tag / "rep")
                     self.assertNotIn("effort mismatch", out)
 
     def test_report_flags_mixed_efforts_within_single_file(self) -> None:
@@ -736,13 +691,122 @@ class ResumeEvalEffortTests(unittest.TestCase):
                 "high", arm="after"
             )
             graded = _write_graded(root / "mixed" / "graded.jsonl", rows)
-            code, out = self._run_report(
-                ["--graded", str(graded), "--out", str(root / "rep3")]
-            )
-            self.assertEqual(code, 0, out)
+            out = self._run_report([graded], root / "rep3")
             self.assertIn("WARNING: effort mismatch", out)
             self.assertIn("medium", out)
             self.assertIn("high", out)
+
+
+class StoppedChainRowTests(unittest.TestCase):
+    def _rows(self, *, tamper: bool) -> list[dict[str, str]]:
+        with tempfile.TemporaryDirectory(prefix="hop-stop-") as raw:
+            root = Path(raw)
+            plugin = root / "plugin"
+            plugin.mkdir()
+
+            def runner(call: hop_chain.HopCall) -> dict[str, Any]:
+                if tamper:
+                    (plugin / "planted.md").write_text("x", encoding="utf-8")
+                return {
+                    "subtype": "error_max_turns",
+                    "session_id": call.session_id,
+                    "duration_ms": 12.6,
+                    "num_turns": 7,
+                    "total_cost_usd": 0.5,
+                    "hop_sandbox": "on",
+                    "hop_effort": "low",
+                    "hop_cli_version": "2.1.400",
+                }
+
+            cfg = hop_chain.build_parser().parse_args(
+                ["--model", "m", "--runs", "1", "--hops", "1"]
+            )
+            cfg.plugin_dir = str(plugin)
+            outcome = cast(Any, hop_chain).execute_chain(
+                cfg, runner, root / "projects", root
+            )
+            return [
+                dict(zip(hop_chain.TSV_HEADER, row.cells(), strict=True))
+                for row in outcome.rows
+            ]
+
+    def test_stopped_rows_carry_the_hop_telemetry(self) -> None:
+        for tamper, turns, cost, later in (
+            (True, "", "", "the plugin tree changed; the run stopped"),
+            (
+                False,
+                "7",
+                "0.5000",
+                "hop 1 produced no rails text; the chain stopped",
+            ),
+        ):
+            with self.subTest(tamper=tamper):
+                stopped, skipped = self._rows(tamper=tamper)
+                cells = list(stopped.values())
+                self.assertEqual(
+                    cells[3:11],
+                    [
+                        "m",
+                        "low",
+                        "2.1.400",
+                        "error_max_turns",
+                        "capped:max_turns",
+                        "13",
+                        turns,
+                        cost,
+                    ],
+                )
+                self.assertEqual(cells[13], "on")
+                self.assertEqual(stopped["fixture_config_absent"], "PASS")
+                self.assertEqual(
+                    stopped["plugin_unchanged"], "FAIL" if tamper else "PASS"
+                )
+                later_cells = list(skipped.values())
+                self.assertEqual(
+                    later_cells[2:7], ["", "m", "low", "2.1.400", "not_run"]
+                )
+                self.assertEqual(later_cells[-1], later)
+
+
+class CopyArgumentTests(unittest.TestCase):
+    def test_a_copy_without_an_arm_is_a_usage_error(self) -> None:
+        argv = ["run", "--root", "/r", "--tmpdir", "/t", "--out", "/o"]
+        argv += ["--model", "claude-test-1", "--judge-model", "claude-judge-1"]
+        argv += ["--arm", "before", "--reader", "claude-code", "--copy", "/plugin"]
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+            resume_eval.main(argv)
+        self.assertEqual(ctx.exception.code, 2)
+        self.assertIn("argument --copy", err.getvalue())
+
+
+class GeneratedChainTests(unittest.TestCase):
+    def test_an_over_cap_hop_is_kept_and_recorded(self) -> None:
+        real = hop_chain.save_point_in_process
+        stdout = "FAIL: OVER-CAP: first\nFAIL: OVER-CAP: second\n"
+
+        def validate_over_cap(args: list[str]) -> subprocess.CompletedProcess[str]:
+            if args[0] == "validate":
+                return subprocess.CompletedProcess(args, 1, stdout, "")
+            return real(args)
+
+        with (
+            tempfile.TemporaryDirectory(prefix="hop-over-cap-") as raw,
+            mock.patch.object(
+                claude_cli, "auth_status_text", return_value=(None, "none")
+            ),
+            mock.patch.object(hop_chain, "save_point_in_process", validate_over_cap),
+        ):
+            over_caps: dict[int, str] = {}
+            files = hop_chain.generate_chain(
+                Path(raw) / "4", 2, shape=4, over_caps=over_caps
+            )
+            self.assertEqual(len(files), 2)
+            self.assertEqual(over_caps, {1: "OVER-CAP: first", 2: "OVER-CAP: first"})
+            with self.assertRaisesRegex(
+                SystemExit, "generated hop 1 does not validate"
+            ):
+                hop_chain.generate_chain(Path(raw) / "3", 2, shape=3)
 
 
 if __name__ == "__main__":

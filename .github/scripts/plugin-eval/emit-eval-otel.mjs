@@ -5,9 +5,14 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { collectRuns, readJson, USAGE_KEYS } from "./eval-handoff.mjs";
+
 const OUTCOMES = new Set(["success", "failure", "timeout", "skip", "cancellation"]);
 const EFFORT_LEVELS = new Set(["low", "medium", "high", "xhigh", "max", "unset", "default"]);
 const CLOSED_TOKEN_PATTERN = /^[a-z0-9][a-z0-9_:-]{0,63}$/iu;
+const TASK_RESULTS = new Map([["skip", "skipped"], ["cancellation", "cancelled"], ["success", "success"]]);
+
+const emptyUsage = () => ({ input: 0, output: 0, cacheRead: 0, cacheCreation: 0 });
 
 function nonNegNumber(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
@@ -37,7 +42,7 @@ function sanitizeClosedToken(raw) {
   return CLOSED_TOKEN_PATTERN.test(trimmed) ? trimmed : "";
 }
 
-function sanitizeEffort(raw) {
+export function sanitizeEffort(raw) {
   if (typeof raw !== "string") return "";
   const trimmed = raw.trim();
   return EFFORT_LEVELS.has(trimmed) ? trimmed : "";
@@ -64,14 +69,6 @@ function resolveEffort(env, resultPaths) {
 function sha256Hex(input, length) {
   const hex = createHash("sha256").update(input).digest("hex").slice(0, length);
   return /^0+$/.test(hex) ? `${"0".repeat(length - 1)}1` : hex;
-}
-
-function readJson(filePath) {
-  try {
-    return JSON.parse(readFileSync(filePath, "utf8"));
-  } catch {
-    return null;
-  }
 }
 
 function parseJsonLines(text) {
@@ -112,7 +109,7 @@ function scanTraceEntries(entries) {
   const models = [];
   let lastResult = null;
   let lastAssistant = null;
-  const assistantUsage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+  const assistantUsage = emptyUsage();
   let sawAssistantUsage = false;
   for (const entry of entries) {
     if (entry.type === "system" && entry.subtype === "init" && typeof entry.model === "string" && entry.model.trim()) {
@@ -130,7 +127,7 @@ function scanTraceEntries(entries) {
 }
 
 function readTraceStats(tracePath) {
-  const usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+  const usage = emptyUsage();
   let text;
   try {
     text = readFileSync(tracePath, "utf8");
@@ -179,23 +176,14 @@ function normalizeOutcome(raw) {
 
 function addUsageObj(target, source) {
   if (!source || typeof source !== "object") return false;
-  const input = nonNegInt(source.input ?? source.input_tokens ?? source.inputTokens);
-  const output = nonNegInt(source.output ?? source.output_tokens ?? source.outputTokens);
-  const cacheRead = nonNegInt(
-    source.cacheRead ?? source.cache_read_input_tokens ?? source.cacheReadInputTokens ?? source.cacheReadTokens,
-  );
-  const cacheCreation = nonNegInt(
-    source.cacheCreation ??
-      source.cache_creation_input_tokens ??
-      source.cacheCreationInputTokens ??
-      source.cacheCreationTokens,
-  );
-  if (input === null && output === null && cacheRead === null && cacheCreation === null) return false;
-  target.input += input ?? 0;
-  target.output += output ?? 0;
-  target.cacheRead += cacheRead ?? 0;
-  target.cacheCreation += cacheCreation ?? 0;
-  return true;
+  let added = false;
+  for (const [key, aliases] of USAGE_KEYS) {
+    const value = nonNegInt(aliases.map((alias) => source[alias]).find((entry) => entry !== undefined && entry !== null));
+    if (value === null) continue;
+    target[key] += value;
+    added = true;
+  }
+  return added;
 }
 
 function readRunTrace(run, baseDir, needUsage, usage, modelSet) {
@@ -204,31 +192,9 @@ function readRunTrace(run, baseDir, needUsage, usage, modelSet) {
   const tracePath = isAbsolute(rawTrace) ? rawTrace : resolve(baseDir, rawTrace);
   if (!existsSync(tracePath)) return "";
   const stats = readTraceStats(tracePath);
-  if (needUsage && stats.hasUsage) {
-    usage.input += stats.usage.input;
-    usage.output += stats.usage.output;
-    usage.cacheRead += stats.usage.cacheRead;
-    usage.cacheCreation += stats.usage.cacheCreation;
-  }
+  if (needUsage && stats.hasUsage) addUsageObj(usage, stats.usage);
   for (const m of stats.models) modelSet.add(m);
   return stats.stopReason;
-}
-
-function collectRuns(doc) {
-  const allRuns = [];
-  for (const kase of Array.isArray(doc.cases) ? doc.cases : []) {
-    for (const runs of Object.values(kase?.arms ?? {})) {
-      if (Array.isArray(runs)) allRuns.push(...runs);
-    }
-  }
-  return allRuns;
-}
-
-function resolveMaxTurns(caps) {
-  const valid = caps.filter((cap) => typeof cap === "number" && Number.isInteger(cap) && cap > 0);
-  if (valid.length === 0) return null;
-  const unique = [...new Set(valid)];
-  return unique.length === 1 ? unique[0] : Math.max(...unique);
 }
 
 function collectCaseMaxTurns(doc) {
@@ -288,8 +254,8 @@ function summarizeResultFile(filePath, usage, modelSet) {
     modelSet,
   });
   return {
-    costUsd: docCost !== null ? docCost : runCostSum,
-    durationMs: docDuration !== null ? docDuration * 1000 : runDurationMsSum,
+    costUsd: docCost ?? runCostSum,
+    durationMs: docDuration === null ? runDurationMsSum : docDuration * 1000,
     turns: runTurns,
     caseMaxTurns,
     stopReason,
@@ -317,19 +283,11 @@ export function buildEvalSpanRecord(record, now = new Date()) {
   const endMs = now.getTime();
   const durationMs = nonNegNumber(record.durationMs) ?? 0;
   const startMs = Math.max(0, endMs - durationMs);
-  const taskResult =
-    record.outcome === "skip"
-      ? "skipped"
-      : record.outcome === "cancellation"
-        ? "cancelled"
-        : record.outcome === "success"
-          ? "success"
-          : "failure";
   const attrs = [
     ["cicd.pipeline.name", "plugin-eval"],
     ["cicd.pipeline.task.name", record.lane],
     ["cicd.pipeline.run.id", String(record.runId)],
-    ["cicd.pipeline.task.run.result", taskResult],
+    ["cicd.pipeline.task.run.result", TASK_RESULTS.get(record.outcome) ?? "failure"],
     ["cicd.pipeline.stage", record.stage],
     ["gen_ai.system", "anthropic"],
   ];
@@ -396,19 +354,19 @@ function aggregateEvalResultFiles(resultPaths, usage, modelSet) {
 
 function optionalTelemetryFields(env, { totalTurns, collectedMaxTurns, detectedStopReason }) {
   const failureClass = sanitizeClosedToken(env.FAILURE_CLASS);
-  const maxTurns = parseOptionalInt(env.MAX_TURNS) ?? resolveMaxTurns(collectedMaxTurns);
+  const maxTurns = parseOptionalInt(env.MAX_TURNS) ?? (collectedMaxTurns.length > 0 ? Math.max(...collectedMaxTurns) : null);
   const handoff = parseOptionalBool(env.HANDOFF);
   const handoffReason = sanitizeClosedToken(env.HANDOFF_REASON);
   const fallbackReason = sanitizeClosedToken(env.FALLBACK_REASON);
   const stopReason = sanitizeClosedToken(env.STOP_REASON) || detectedStopReason;
   return {
     ...(failureClass ? { failureClass } : {}),
-    ...(handoff !== null ? { handoff } : {}),
+    ...(handoff === null ? {} : { handoff }),
     ...(handoffReason ? { handoffReason } : {}),
     ...(fallbackReason ? { fallbackReason } : {}),
     ...(stopReason ? { stopReason } : {}),
-    ...(totalTurns !== null ? { turns: totalTurns } : {}),
-    ...(maxTurns !== null ? { maxTurns } : {}),
+    ...(totalTurns === null ? {} : { turns: totalTurns }),
+    ...(maxTurns === null ? {} : { maxTurns }),
   };
 }
 
@@ -430,13 +388,14 @@ function parseTelemetryIdentity(env) {
 
 export function buildEvalTelemetryRecord(env, now = new Date()) {
   const { lane, legId, safeRunId, safeRunAttempt, secretName, credentialKind, traceId, spanId } = parseTelemetryIdentity(env);
-  const usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+  const usage = emptyUsage();
   const modelSet = new Set();
-  addTrimmedModel(modelSet, (env.MODEL ?? "").trim() || (env.EVAL_MODEL ?? "").trim());
-  addTrimmedModel(modelSet, env.EVAL_JUDGE_MODEL);
-
   const resultPaths = resolveResultPaths(env);
   const totals = aggregateEvalResultFiles(resultPaths, usage, modelSet);
+  if (modelSet.size === 0) {
+    addTrimmedModel(modelSet, env.EVAL_MODEL);
+    addTrimmedModel(modelSet, env.EVAL_JUDGE_MODEL);
+  }
   const optional = optionalTelemetryFields(env, totals);
   const effort = resolveEffort(env, resultPaths);
   const repository = (env.REPOSITORY ?? "").trim();

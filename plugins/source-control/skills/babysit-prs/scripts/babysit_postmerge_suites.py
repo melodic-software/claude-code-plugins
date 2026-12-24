@@ -1,5 +1,3 @@
-"""Local full-history clone lookup, test-leg suite log parsing, and affected suite planning."""
-
 from __future__ import annotations
 
 import importlib
@@ -94,12 +92,6 @@ def _python_suite_failures(lines: list[str]) -> set[str] | None:
 
 
 def suite_failures(log: str, kind: str) -> frozenset[str] | None:
-    """The suites a test leg's log shows failing, or None when the log cannot
-    name every one: a suite with no result, a discriminating skip (which
-    fails the leg with no suite failed), or no failing suite at all.
-    `kind` is "bash" (scripts/run-plugin-tests.sh) or "python" (the test-python
-    leg's step in pr-require-checks.yml, whose nonce must appear exactly once:
-    a second line means a suite printed one, and a log with none is unframed)."""
     lines = [_LOG_STAMP.sub("", line.rstrip("\r")) for line in log.split("\n")]
     failed = (
         _bash_suite_failures(lines) if kind == "bash" else _python_suite_failures(lines)
@@ -161,15 +153,6 @@ def _run_plan_in_worktree(tree: Path, changed: list[str]) -> frozenset[str] | No
 
 
 def affected_suites(base_sha: str, head_sha: str) -> frozenset[str] | None:
-    """The suites the PR runs' selector picks for the paths `base_sha..
-    head_sha` changed: every suite of `PLAN_SCRIPT`'s bash and Python plans.
-    The plan is the green commit's (`base_sha`) code, run in a temporary
-    worktree of it, so no merge in the window can narrow its own set, and
-    with no token in its environment; each changed path joins too, so a
-    suite the window added counts. None (unknown, so the run demotes)
-    when no local full-history clone holds both commits, the window changes
-    the selector (`SELECTOR_PATHS`) or nothing, the green tree has no plan
-    script, or the plan fails or picks no suite."""
     if not (_FULL_SHA.fullmatch(base_sha) and _FULL_SHA.fullmatch(head_sha)):
         return None
     root = _clone_with_commits(base_sha, head_sha)

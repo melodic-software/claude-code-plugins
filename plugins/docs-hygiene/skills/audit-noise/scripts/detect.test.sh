@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DETECT="$SCRIPT_DIR/detect.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -49,6 +49,15 @@ fail_discriminating_skip() {
 }
 count_negations() {
   printf '%s\n' "$1" | grep -c '^Finding shape: negation'
+}
+SHAPE_NUM=0
+expect_shape() {
+  local polarity="$1" label="$2" shape="$3" file
+  shift 3
+  SHAPE_NUM=$((SHAPE_NUM + 1))
+  file="$TEST_TMPDIR/shape-$SHAPE_NUM.md"
+  printf '%s\n' "$@" >"$file"
+  "assert_$polarity" "$label" "$(bash "$DETECT" "$file")" "Finding shape: $shape"
 }
 init_fixture_repo() {
   mkdir -p "$1"
@@ -170,188 +179,65 @@ printf '%s\n' "$CLEAN" >"$PATHS"
 pf_out="$(bash "$DETECT" --paths-file "$PATHS")"
 assert_contains "paths-file target audited" "$pf_out" "Summary file: $CLEAN"
 
-TAXONOMY="$TEST_TMPDIR/taxonomy.md"
-cat >"$TAXONOMY" <<'EOF'
-# Taxonomy fixture
+expect_shape contains "concrete memory-slice path is a ghost ref" ghost-ref \
+  '# Taxonomy fixture' '' 'The worked example lives at .work/net-hardening/PLAN.md on the branch.'
 
-The worked example lives at .work/net-hardening/PLAN.md on the branch.
-EOF
-tax_out="$(bash "$DETECT" "$TAXONOMY")"
-assert_contains "concrete memory-slice path is a ghost ref" "$tax_out" "Finding shape: ghost-ref"
+expect_shape contains "retired .claude/notes/ citation flags" ghost-ref \
+  '# Notes fixture' '' 'Older drafts sit under .claude/notes/net-hardening/ for this rule.'
 
-NOTES="$TEST_TMPDIR/notes.md"
-cat >"$NOTES" <<'EOF'
-# Notes fixture
+expect_shape contains ".claude/notes/ flags even beside convention placeholders" ghost-ref \
+  '# Migration fixture' '' 'Move .claude/notes/<slug>/ content into .work/<slug>/ before the sunset.'
 
-Older drafts sit under .claude/notes/net-hardening/ for this rule.
-EOF
-notes_out="$(bash "$DETECT" "$NOTES")"
-assert_contains "retired .claude/notes/ citation flags" "$notes_out" "Finding shape: ghost-ref"
+expect_shape contains "retired .claude/handoffs/ citation flags" ghost-ref \
+  '# Retired handoffs fixture' '' 'Prior save-points sit under .claude/handoffs/<timestamp>-handoff-<topic>.md.'
 
-MIGRATE="$TEST_TMPDIR/migrate.md"
-cat >"$MIGRATE" <<'EOF'
-# Migration fixture
+expect_shape contains "retired .claude/review/ citation flags" ghost-ref \
+  '# Retired review fixture' '' 'Prior findings sit under .claude/review/<branch-slug>/self.md.'
 
-Move .claude/notes/<slug>/ content into .work/<slug>/ before the sunset.
-EOF
-mig_out="$(bash "$DETECT" "$MIGRATE")"
-assert_contains ".claude/notes/ flags even beside convention placeholders" "$mig_out" "Finding shape: ghost-ref"
+expect_shape contains "a bare-root token does not exempt a concrete slice on the same line" ghost-ref \
+  '# Mixed-line fixture' '' 'See .work/auth-fix/PLAN.md and the ledgers under .work/running-retros/ for detail.'
 
-HANDOFFS="$TEST_TMPDIR/retired-handoffs.md"
-cat >"$HANDOFFS" <<'EOF'
-# Retired handoffs fixture
+expect_shape contains "concrete child under .work/reviews/ is a ghost ref" ghost-ref \
+  '# Deep-review fixture' '' 'Review report kept at .work/reviews/pr-123-auth/20260101T000000Z-self.md for posterity.'
 
-Prior save-points sit under .claude/handoffs/<timestamp>-handoff-<topic>.md.
-EOF
-handoffs_out="$(bash "$DETECT" "$HANDOFFS")"
-assert_contains "retired .claude/handoffs/ citation flags" "$handoffs_out" "Finding shape: ghost-ref"
+expect_shape contains "digit-leading slug is a ghost ref" ghost-ref \
+  '# Digit-slug fixture' '' 'Plan lives at .work/2026-migration/PLAN.md today.'
 
-REVIEW="$TEST_TMPDIR/retired-review.md"
-cat >"$REVIEW" <<'EOF'
-# Retired review fixture
+expect_shape contains "underscore-leading child under a concern root is a ghost ref" ghost-ref \
+  '# Underscore-child fixture' '' 'Report kept at .work/reviews/_hotfix/20260101T000000Z-self.md for posterity.'
 
-Prior findings sit under .claude/review/<branch-slug>/self.md.
-EOF
-review_out="$(bash "$DETECT" "$REVIEW")"
-assert_contains "retired .claude/review/ citation flags" "$review_out" "Finding shape: ghost-ref"
+expect_shape not_contains "bare concern root is not a ghost ref, terminal period included" ghost-ref \
+  '# Bare-root fixture' '' '.work/reviews/ is self-ignoring' '.work/running-retros/ holds session ledgers' 'The ledgers live in .work/running-retros/.'
 
-MIXED="$TEST_TMPDIR/mixed-line.md"
-cat >"$MIXED" <<'EOF'
-# Mixed-line fixture
+expect_shape contains "concrete child under .work/running-retros/ is a ghost ref" ghost-ref \
+  '# Running-retro child fixture' '' 'Ledger kept at .work/running-retros/20260101T000000Z-running-retro-auth.md for posterity.'
 
-See .work/auth-fix/PLAN.md and the ledgers under .work/running-retros/ for detail.
-EOF
-mixed_out="$(bash "$DETECT" "$MIXED")"
-assert_contains "a bare-root token does not exempt a concrete slice on the same line" "$mixed_out" "Finding shape: ghost-ref"
+expect_shape not_contains "bare .work/lanes/ and .work/exports/ roots stay exempt" ghost-ref \
+  '# Lanes and exports bare-root fixture' '' 'Lane state lives in .work/lanes/ and snapshots in .work/exports/.'
 
-DEEP="$TEST_TMPDIR/deep-review.md"
-cat >"$DEEP" <<'EOF'
-# Deep-review fixture
+expect_shape contains "concrete child under .work/lanes/ is a ghost ref" ghost-ref \
+  '# Lanes child fixture' '' 'Config kept at .work/lanes/lanes.json for the loop.'
 
-Review report kept at .work/reviews/pr-123-auth/20260101T000000Z-self.md for posterity.
-EOF
-deep_out="$(bash "$DETECT" "$DEEP")"
-assert_contains "concrete child under .work/reviews/ is a ghost ref" "$deep_out" "Finding shape: ghost-ref"
+expect_shape not_contains "bare .work/docs-hygiene/ root stays exempt" ghost-ref \
+  '# docs-hygiene bare-root fixture' '' 'The file-name rename plan lives under .work/docs-hygiene/ and is never committed.'
 
-DIGIT="$TEST_TMPDIR/digit-slug.md"
-cat >"$DIGIT" <<'EOF'
-# Digit-slug fixture
+expect_shape contains "concrete child under .work/docs-hygiene/ is a ghost ref" ghost-ref \
+  '# docs-hygiene child fixture' '' 'The plan is at .work/docs-hygiene/some-branch/file-names.md right now.'
 
-Plan lives at .work/2026-migration/PLAN.md today.
-EOF
-digit_out="$(bash "$DETECT" "$DIGIT")"
-assert_contains "digit-leading slug is a ghost ref" "$digit_out" "Finding shape: ghost-ref"
+expect_shape not_contains "bare .work/overengineering/ is not a ghost ref" ghost-ref \
+  '# Overengineering bare-root fixture' '' 'Findings live under .work/overengineering/ on the auditing branch.'
 
-UNDERSCORE="$TEST_TMPDIR/underscore-child.md"
-cat >"$UNDERSCORE" <<'EOF'
-# Underscore-child fixture
+expect_shape contains "concrete child under .work/overengineering/ is a ghost ref" ghost-ref \
+  '# Overengineering child fixture' '' 'See .work/overengineering/feat-x/findings.md for the audit ledger.'
 
-Report kept at .work/reviews/_hotfix/20260101T000000Z-self.md for posterity.
-EOF
-underscore_out="$(bash "$DETECT" "$UNDERSCORE")"
-assert_contains "underscore-leading child under a concern root is a ghost ref" "$underscore_out" "Finding shape: ghost-ref"
+expect_shape not_contains "bare .work/enforceability/ is not a ghost ref" ghost-ref \
+  '# Enforceability bare-root fixture' '' 'Proposal stubs live under .work/enforceability/ on the reviewing branch.'
 
-BARE_ROOT="$TEST_TMPDIR/bare-root.md"
-cat >"$BARE_ROOT" <<'EOF'
-# Bare-root fixture
+expect_shape contains "concrete child under .work/enforceability/ is a ghost ref" ghost-ref \
+  '# Enforceability child fixture' '' 'See .work/enforceability/feat-x/01-syntax-pattern-rule-src.md for the proposed rung.'
 
-.work/reviews/ is self-ignoring
-.work/running-retros/ holds session ledgers
-The ledgers live in .work/running-retros/.
-EOF
-bare_out="$(bash "$DETECT" "$BARE_ROOT")"
-assert_not_contains "bare concern root is not a ghost ref" "$bare_out" "Finding shape: ghost-ref"
-assert_not_contains "bare concern root with terminal period stays exempt" "$bare_out" "Finding shape: ghost-ref"
-
-RUNNING_RETRO_CHILD="$TEST_TMPDIR/running-retro-child.md"
-cat >"$RUNNING_RETRO_CHILD" <<'EOF'
-# Running-retro child fixture
-
-Ledger kept at .work/running-retros/20260101T000000Z-running-retro-auth.md for posterity.
-EOF
-rr_out="$(bash "$DETECT" "$RUNNING_RETRO_CHILD")"
-assert_contains "concrete child under .work/running-retros/ is a ghost ref" "$rr_out" "Finding shape: ghost-ref"
-
-LANES_EXPORTS_BARE="$TEST_TMPDIR/lanes-exports-bare.md"
-cat >"$LANES_EXPORTS_BARE" <<'EOF'
-# Lanes and exports bare-root fixture
-
-Lane state lives in .work/lanes/ and snapshots in .work/exports/.
-EOF
-lanes_out="$(bash "$DETECT" "$LANES_EXPORTS_BARE")"
-assert_not_contains "bare .work/lanes/ and .work/exports/ roots stay exempt" "$lanes_out" "Finding shape: ghost-ref"
-
-LANES_CHILD="$TEST_TMPDIR/lanes-child.md"
-cat >"$LANES_CHILD" <<'EOF'
-# Lanes child fixture
-
-Config kept at .work/lanes/lanes.json for the loop.
-EOF
-lanes_child_out="$(bash "$DETECT" "$LANES_CHILD")"
-assert_contains "concrete child under .work/lanes/ is a ghost ref" "$lanes_child_out" "Finding shape: ghost-ref"
-
-DH_BARE="$TEST_TMPDIR/docs-hygiene-bare.md"
-cat >"$DH_BARE" <<'EOF'
-# docs-hygiene bare-root fixture
-
-The file-name rename plan lives under .work/docs-hygiene/ and is never committed.
-EOF
-dh_out="$(bash "$DETECT" "$DH_BARE")"
-assert_not_contains "bare .work/docs-hygiene/ root stays exempt" "$dh_out" "Finding shape: ghost-ref"
-
-DH_CHILD="$TEST_TMPDIR/docs-hygiene-child.md"
-cat >"$DH_CHILD" <<'EOF'
-# docs-hygiene child fixture
-
-The plan is at .work/docs-hygiene/some-branch/file-names.md right now.
-EOF
-dh_child_out="$(bash "$DETECT" "$DH_CHILD")"
-assert_contains "concrete child under .work/docs-hygiene/ is a ghost ref" "$dh_child_out" "Finding shape: ghost-ref"
-
-OVERENG_BARE="$TEST_TMPDIR/overengineering-bare.md"
-cat >"$OVERENG_BARE" <<'EOF'
-# Overengineering bare-root fixture
-
-Findings live under .work/overengineering/ on the auditing branch.
-EOF
-oe_bare_out="$(bash "$DETECT" "$OVERENG_BARE")"
-assert_not_contains "bare .work/overengineering/ is not a ghost ref" "$oe_bare_out" "Finding shape: ghost-ref"
-
-OVERENG_CHILD="$TEST_TMPDIR/overengineering-child.md"
-cat >"$OVERENG_CHILD" <<'EOF'
-# Overengineering child fixture
-
-See .work/overengineering/feat-x/findings.md for the audit ledger.
-EOF
-oe_child_out="$(bash "$DETECT" "$OVERENG_CHILD")"
-assert_contains "concrete child under .work/overengineering/ is a ghost ref" "$oe_child_out" "Finding shape: ghost-ref"
-
-ENFORCEABILITY_BARE="$TEST_TMPDIR/enforceability-bare.md"
-cat >"$ENFORCEABILITY_BARE" <<'EOF'
-# Enforceability bare-root fixture
-
-Proposal stubs live under .work/enforceability/ on the reviewing branch.
-EOF
-enf_bare_out="$(bash "$DETECT" "$ENFORCEABILITY_BARE")"
-assert_not_contains "bare .work/enforceability/ is not a ghost ref" "$enf_bare_out" "Finding shape: ghost-ref"
-
-ENFORCEABILITY_CHILD="$TEST_TMPDIR/enforceability-child.md"
-cat >"$ENFORCEABILITY_CHILD" <<'EOF'
-# Enforceability child fixture
-
-See .work/enforceability/feat-x/01-syntax-pattern-rule-src.md for the proposed rung.
-EOF
-enf_child_out="$(bash "$DETECT" "$ENFORCEABILITY_CHILD")"
-assert_contains "concrete child under .work/enforceability/ is a ghost ref" "$enf_child_out" "Finding shape: ghost-ref"
-
-PLACEHOLDER="$TEST_TMPDIR/placeholder.md"
-cat >"$PLACEHOLDER" <<'EOF'
-# Placeholder fixture
-
-.work/<slug>/PLAN.md
-EOF
-ph_out="$(bash "$DETECT" "$PLACEHOLDER")"
-assert_not_contains "slot-variable placeholder is not a ghost ref" "$ph_out" "Finding shape: ghost-ref"
+expect_shape not_contains "slot-variable placeholder is not a ghost ref" ghost-ref \
+  '# Placeholder fixture' '' '.work/<slug>/PLAN.md'
 
 FM_FIXTURE="$TEST_TMPDIR/frontmatter.md"
 cat >"$FM_FIXTURE" <<'EOF'
@@ -919,6 +805,7 @@ cat >"$NEG_MARKER" <<'EOF'
 Never commit a secret. Do not use markdown.
 EOF
 marker_out="$(bash "$DETECT" "$NEG_MARKER")"
+assert_contains "an imperative later sentence still selects" "$marker_out" "Finding shape: negation"
 assert_contains "marker comes from the triggering sentence" "$marker_out" "Finding marker: do not"
 assert_not_contains "marker is not the carved-out sentence's" "$marker_out" "Finding marker: never"
 
@@ -1083,7 +970,7 @@ EOF
 dup_out="$(bash "$DETECT" "$NEG_DUP")"
 dup_lines="$(printf '%s\n' "$dup_out" | awk '/^Finding shape: negation$/{getline; if($1=="Finding" && $2=="line:") print $3}')"
 assert_contains "identical later sentence keeps its own line" \
-  "$(printf '%s' "$dup_lines")" $'3\n4'
+  "$dup_lines" $'3\n4'
 
 NEG_LIST_SIBLING="$TEST_TMPDIR/negation-list-siblings.md"
 cat >"$NEG_LIST_SIBLING" <<'EOF'
@@ -1117,7 +1004,7 @@ EOF
 order_out="$(bash "$DETECT" "$NEG_ORDER")"
 order_shapes="$(printf '%s\n' "$order_out" | awk '/^Finding shape:/{print $3}')"
 assert_contains "findings print in line-number order" \
-  "$(printf '%s' "$order_shapes")" $'negation\ncitation'
+  "$order_shapes" $'negation\ncitation'
 
 NEG_SENTGATE="$TEST_TMPDIR/negation-sentence-gate.md"
 cat >"$NEG_SENTGATE" <<'EOF'
@@ -1128,16 +1015,6 @@ EOF
 sentgate_out="$(bash "$DETECT" "$NEG_SENTGATE")"
 assert_not_contains "a descriptive later sentence cannot ride an imperative opener" \
   "$sentgate_out" "Finding shape: negation"
-
-NEG_TWO="$TEST_TMPDIR/negation-two-imperatives.md"
-cat >"$NEG_TWO" <<'EOF'
-# Two-imperative fixture
-
-Never commit a secret. Do not use markdown.
-EOF
-two_out="$(bash "$DETECT" "$NEG_TWO")"
-assert_contains "an imperative later sentence still selects" "$two_out" "Finding shape: negation"
-assert_contains "and reports its own marker" "$two_out" "Finding marker: do not"
 
 NEG_MARKERS="$TEST_TMPDIR/negation-markers.md"
 cat >"$NEG_MARKERS" <<'EOF'
@@ -1257,42 +1134,29 @@ assert_contains "table /net-audit excerpt" "$recall_out" "/net-audit"
 assert_contains "bold roster is enum-list" "$recall_out" "Agent config"
 assert_not_contains "recall fixture is not a no-targets run" "$recall_out" "status: no-targets"
 
-PREAMBLE_H3="$TEST_TMPDIR/preamble-h3.md"
-printf '%s\n' '### Why this file exists' >"$PREAMBLE_H3"
-preamble_h3_out="$(bash "$DETECT" "$PREAMBLE_H3")"
-assert_contains "H3 why-this-file-exists flags" "$preamble_h3_out" "Finding shape: preamble"
+expect_shape contains "H3 why-this-file-exists flags" preamble \
+  '### Why this file exists'
 
-MOTIVATION="$TEST_TMPDIR/motivation.md"
-printf '%s\n' '## Motivation' >"$MOTIVATION"
-motivation_out="$(bash "$DETECT" "$MOTIVATION")"
-assert_contains "Motivation heading flags" "$motivation_out" "Finding shape: preamble"
+expect_shape contains "Motivation heading flags" preamble \
+  '## Motivation'
 
-RENAMED="$TEST_TMPDIR/renamed.md"
-printf '%s\n' 'Renamed from foo to bar.' >"$RENAMED"
-renamed_out="$(bash "$DETECT" "$RENAMED")"
-assert_contains "Renamed from flags as citation" "$renamed_out" "Finding shape: citation"
+expect_shape contains "Renamed from flags as citation" citation \
+  'Renamed from foo to bar.'
 
 TABLE="$TEST_TMPDIR/table.md"
-# shellcheck disable=SC2016  # literal backticks belong in the fixture text
 printf '%s\n' '| Consumer | Role |' '|---|---|' '| `/net-audit` | scans |' >"$TABLE"
 table_out="$(bash "$DETECT" "$TABLE")"
 assert_contains "table consumer row flags as enum-list" "$table_out" "Finding shape: enum-list"
 assert_not_contains "table separator is not a finding excerpt" "$table_out" "Finding excerpt: |---|"
 
-TABLE_PATH="$TEST_TMPDIR/table-path.md"
-printf '%s\n' '| File | Role |' '|---|---|' '| plugins/foo/SKILL.md | reads it |' >"$TABLE_PATH"
-table_path_out="$(bash "$DETECT" "$TABLE_PATH")"
-assert_not_contains "table repository path is not enum-list" "$table_path_out" "Finding shape: enum-list"
+expect_shape not_contains "table repository path is not enum-list" enum-list \
+  '| File | Role |' '|---|---|' '| plugins/foo/SKILL.md | reads it |'
 
-PLUGINS_NOUN="$TEST_TMPDIR/plugins-noun.md"
-printf '%s\n' 'The following three plugins consume this rule.' >"$PLUGINS_NOUN"
-plugins_out="$(bash "$DETECT" "$PLUGINS_NOUN")"
-assert_contains "following N plugins is enum-list" "$plugins_out" "Finding shape: enum-list"
+expect_shape contains "following N plugins is enum-list" enum-list \
+  'The following three plugins consume this rule.'
 
-BOLD_ROSTER="$TEST_TMPDIR/bold-roster.md"
-printf '%s\n' '- **Agent config** — personal override' >"$BOLD_ROSTER"
-bold_out="$(bash "$DETECT" "$BOLD_ROSTER")"
-assert_contains "bold roster flags as enum-list" "$bold_out" "Finding shape: enum-list"
+expect_shape contains "bold roster flags as enum-list" enum-list \
+  '- **Agent config** — personal override'
 
 missing_out="$(bash "$DETECT" "$TEST_TMPDIR/does-not-exist.md" 2>/dev/null)"
 assert_contains "missing file prints status: no-targets on stdout" "$missing_out" "status: no-targets"
@@ -1320,40 +1184,26 @@ assert_not_contains "origin note under ## Sources is exempt" "$origin_out" "Find
 assert_not_contains "origin note under ## History is exempt" "$origin_out" "Finding line: 29"
 assert_not_contains "origin fixture is not a no-targets run" "$origin_out" "status: no-targets"
 
-COPIED_PROSE="$TEST_TMPDIR/copied-prose.md"
-printf '%s\n' 'The data was copied from the upstream table before the join runs.' >"$COPIED_PROSE"
-copied_prose_out="$(bash "$DETECT" "$COPIED_PROSE")"
-assert_not_contains "mid-sentence copied from is not a citation" "$copied_prose_out" "Finding shape: citation"
+expect_shape not_contains "mid-sentence copied from is not a citation" citation \
+  'The data was copied from the upstream table before the join runs.'
 
-BULLET_ORIGIN="$TEST_TMPDIR/bullet-origin.md"
-printf '%s\n' '- Copied from the provisioning repo.' >"$BULLET_ORIGIN"
-bullet_origin_out="$(bash "$DETECT" "$BULLET_ORIGIN")"
-assert_contains "bulleted origin note is a citation" "$bullet_origin_out" "Finding shape: citation"
+expect_shape contains "bulleted origin note is a citation" citation \
+  '- Copied from the provisioning repo.'
 
-LINKED_ORIGIN="$TEST_TMPDIR/linked-origin.md"
-printf '%s\n' '- Adapted from [the upstream guide](https://example.com/guide).' >"$LINKED_ORIGIN"
-linked_origin_out="$(bash "$DETECT" "$LINKED_ORIGIN")"
-assert_not_contains "linked origin pointer is not a citation" "$linked_origin_out" "Finding shape: citation"
+expect_shape not_contains "linked origin pointer is not a citation" citation \
+  '- Adapted from [the upstream guide](https://example.com/guide).'
 
-INDENT_ORIGIN="$TEST_TMPDIR/indent-origin.md"
-printf '%s\n' '   Ported from the upstream repo.' >"$INDENT_ORIGIN"
-indent_origin_out="$(bash "$DETECT" "$INDENT_ORIGIN")"
-assert_not_contains "plain indentation is not a prose clause opener" "$indent_origin_out" "Finding shape: citation"
+expect_shape not_contains "plain indentation is not a prose clause opener" citation \
+  '   Ported from the upstream repo.'
 
-BACKSLASH_ORIGIN="$TEST_TMPDIR/backslash-origin.md"
-printf '%s\n' 'Cache helper\ copied from the dotfiles profile.' >"$BACKSLASH_ORIGIN"
-backslash_origin_out="$(bash "$DETECT" "$BACKSLASH_ORIGIN")"
-assert_not_contains "a backslash is not a prose clause opener" "$backslash_origin_out" "Finding shape: citation"
+expect_shape not_contains "a backslash is not a prose clause opener" citation \
+  'Cache helper\ copied from the dotfiles profile.'
 
-REFLINK_ORIGIN="$TEST_TMPDIR/reflink-origin.md"
-printf '%s\n' 'Adapted from [the upstream guide][1].' >"$REFLINK_ORIGIN"
-reflink_origin_out="$(bash "$DETECT" "$REFLINK_ORIGIN")"
-assert_not_contains "a reference-style link stands the origin cue down" "$reflink_origin_out" "Finding shape: citation"
+expect_shape not_contains "a reference-style link stands the origin cue down" citation \
+  'Adapted from [the upstream guide][1].'
 
-STAMPS="$TEST_TMPDIR/stamps.md"
-printf '%s\n' 'Checked 2026-09-03 against v2.1.259' 'Confirmed 2026-09-03 against v2.1.259' 'As of 2026-09-03 the flag is still required' 'Last updated 2026-09-03' >"$STAMPS"
-stamps_out="$(bash "$DETECT" "$STAMPS")"
-assert_not_contains "no stamp verb reads as a citation" "$stamps_out" "Finding shape: citation"
+expect_shape not_contains "no stamp verb reads as a citation" citation \
+  'Checked 2026-09-03 against v2.1.259' 'Confirmed 2026-09-03 against v2.1.259' 'As of 2026-09-03 the flag is still required' 'Last updated 2026-09-03'
 
 TERM_PROSE="$TEST_TMPDIR/terminator-prose.md"
 printf '%s\n' 'Ported fromage is a cheese.' 'Added 2026-09-011 to the list.' 'Added 2026-09-01x to the list.' >"$TERM_PROSE"
@@ -1365,10 +1215,8 @@ printf '%s\n\n%s\n' 'Added 2026-09-01T12:00 from the vendor feed.' 'Merged 2026-
 dt_prose_out="$(bash "$DETECT" "$DT_PROSE")"
 assert_contains "an ISO-8601 datetime is still a citation" "$dt_prose_out" "T1=2 T2=0 T3=0"
 
-RENAMED_LINKED="$TEST_TMPDIR/renamed-linked.md"
-printf '%s\n' 'Renamed from foo to bar, per [the ADR](https://example.com/adr).' >"$RENAMED_LINKED"
-renamed_linked_out="$(bash "$DETECT" "$RENAMED_LINKED")"
-assert_contains "the link stand-down does not reach the existing cues" "$renamed_linked_out" "Finding shape: citation"
+expect_shape contains "the link stand-down does not reach the existing cues" citation \
+  'Renamed from foo to bar, per [the ADR](https://example.com/adr).'
 
 mkdir -p "$TEST_TMPDIR/owned/skills/demo" "$TEST_TMPDIR/owned/agents" "$TEST_TMPDIR/owned/docs"
 OWNED_LINE='See PR #1234 for why.'

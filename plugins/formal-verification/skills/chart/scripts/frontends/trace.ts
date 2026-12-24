@@ -1,5 +1,5 @@
 import { EC, type Part, type Trace } from "../ir.ts";
-import { actionOf, messageState, textOf } from "./messages.ts";
+import { actionOf, textOf, traceStateOf } from "./messages.ts";
 
 export function readTrace(messages: Iterable<Part>): Trace {
   const seq: Trace["seq"] = [];
@@ -12,13 +12,8 @@ export function readTrace(messages: Iterable<Part>): Trace {
       seq.push({ action: actionOf(m) ?? "", vars: seq[loop]?.vars });
       return { seq, loop };
     }
-    const action = m.code === EC.TLC_STATE_PRINT2 ? actionOf(m) : undefined;
-    if (action !== undefined) seq.push({ action, vars: messageState(m) });
-    else if (
-      m.code === EC.TLC_INVARIANT_VIOLATED_INITIAL ||
-      m.code === EC.TLC_PROPERTY_VIOLATED_INITIAL
-    )
-      seq.push({ action: "", vars: messageState(m) });
+    const state = traceStateOf(m);
+    if (state) seq.push(state);
   }
   return { seq, loop: undefined };
 }

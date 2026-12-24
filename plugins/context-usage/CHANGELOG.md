@@ -5,6 +5,42 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.0.5] - 2026-12-24
+
+### Changed
+
+- Shared `hook-json.sh` synced so medium/large or escape-dense JSON payloads route to `jq` in `hook::_fast_fields`.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [9.0.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [9.0.3] - 2026-12-23
+
+### Changed
+
+- The reader contract no longer quotes outdated upstream text for `DISABLE_COMPACT`; it points to the docs row instead. It also names the current CI job for the zone drift check.
+
+## [9.0.2] - 2026-12-23
+
+### Changed
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- The compaction hook starts one fewer subshell, and duplicate code in the zone and snapshot hooks is removed; behavior is unchanged.
+
 ## [9.0.1] - 2026-12-23
 
 ### Changed

@@ -1,5 +1,3 @@
-"""Pull-request hydration, REST check rollups, and repository archive memoization."""
-
 from __future__ import annotations
 
 import json
@@ -46,20 +44,6 @@ def view_pr_fields(
     *,
     run_json: Callable[[list[str]], Any] | None = None,
 ) -> tuple[dict[str, Any], bool]:
-    """`gh pr view --json <fields>`, re-sourced over REST when GraphQL is refused.
-
-    `gh pr view --json` is implemented entirely over GraphQL, so it is the first
-    read in this engine to fail where the session's GitHub proxy refuses
-    GraphQL. Returns the field bundle plus whether it came from GraphQL; a REST
-    bundle carries only the fields `rest_view_pr` can rebuild, so a caller that
-    asked for a GraphQL-only field (`closingIssuesReferences`) gets it absent
-    rather than fabricated, and must fail closed on the absence.
-
-    `run_json` lets a caller supply its own gh-JSON seam so the snapshot engine
-    and the merge gate share this one implementation while each keeps the
-    single call seam its own module already exposes; it defaults to this
-    module's `gh_json`.
-    """
     runner = _transport.gh_json if run_json is None else run_json
     requested = list(fields)
     try:
@@ -80,14 +64,6 @@ _archived_by_repo: dict[str, bool] = {}
 
 
 def repository_is_archived(repo: str) -> bool:
-    """Whether the repository is archived, over GraphQL or REST.
-
-    `gh repo view --json` is GraphQL-backed and 403s alongside `gh pr view`;
-    `GET /repos/{owner}/{repo}` reports the same fact as `.archived`. The
-    answer is kept per process, keyed by the casefolded repository, so a
-    snapshot of N pull requests in one repository reads it once; a failed
-    read is not kept, and the next lookup reads again.
-    """
     key = repo.casefold()
     if key not in _archived_by_repo:
         _archived_by_repo[key] = _read_repository_archived(repo)
@@ -136,27 +112,7 @@ def view_pr(repo: str, number: int) -> dict[str, Any]:
 
 
 def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
-    """Rebuild GraphQL's `statusCheckRollup` for one commit out of REST.
-
-    Two endpoints, because the rollup is a union of two node types that
-    `babysit_checks.normalize_check` keys apart by `__typename`:
-    `/commits/{sha}/check-runs` supplies the CheckRun half and
-    `/commits/{sha}/status` the StatusContext half. REST spells the enum values
-    in lower case where GraphQL spells them upper; `normalize_check` upper-cases
-    them itself, so the raw strings pass through unchanged.
-
-    REST check-runs carry no workflow name or event, and the check rollup rule
-    (`lib/check-rollup.jq`, run by `babysit_checks.classify_checks`) keys on
-    both, and on the app, so that neither two workflows exposing the same job
-    name, nor a push and a pull_request run of one workflow, nor two apps
-    posting one check name can hide each other's result. Workflow and event
-    are recovered best-effort from every page of the commit's workflow runs,
-    keyed by check-suite id; when that lookup is unavailable (Actions disabled,
-    a permission gap) they are left empty, as for any rollup entry GitHub
-    reports without them.
-    """
-    workflow_names: dict[int, str] = {}
-    workflow_events: dict[int, str] = {}
+    workflows: dict[int, tuple[str, str]] = {}
     try:
         runs = _transport.fetch_paginated_api(
             f"repos/{repo}/actions/runs?head_sha={head_sha}&per_page=100",
@@ -166,12 +122,12 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
     except (RuntimeError, json.JSONDecodeError):
         runs = []
     for run in runs:
-        if not is_json_object(run):
-            continue
         suite_id = run.get("check_suite_id")
         if isinstance(suite_id, int):
-            workflow_names[suite_id] = str(run.get("name") or "")
-            workflow_events[suite_id] = str(run.get("event") or "")
+            workflows[suite_id] = (
+                str(run.get("name") or ""),
+                str(run.get("event") or ""),
+            )
 
     rollup: list[dict[str, Any]] = []
     for run in _transport.fetch_paginated_api(
@@ -181,6 +137,7 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
     ):
         suite_id = dig(run, "check_suite", "id")
         suite_key = suite_id if isinstance(suite_id, int) else -1
+        workflow_name, event = workflows.get(suite_key, ("", ""))
         rollup.append(
             {
                 "__typename": "CheckRun",
@@ -192,45 +149,31 @@ def rest_check_rollup(repo: str, head_sha: str) -> list[dict[str, Any]]:
                 "completedAt": str(run.get("completed_at") or ""),
                 "detailsUrl": str(run.get("details_url") or ""),
                 "app": str(dig(run, "app", "slug") or ""),
-                "workflowName": workflow_names.get(suite_key, ""),
-                "event": workflow_events.get(suite_key, ""),
+                "workflowName": workflow_name,
+                "event": event,
             }
         )
 
     # The combined status returns 30 statuses per page by default:
     # https://docs.github.com/en/rest/commits/statuses
-    for status in _transport.fetch_paginated_api(
-        f"repos/{repo}/commits/{head_sha}/status?per_page=100",
-        f"{repo}@{head_sha} commit statuses",
-        items_key="statuses",
-    ):
-        if not is_json_object(status):
-            continue
-        rollup.append(
-            {
-                "__typename": "StatusContext",
-                "context": str(status.get("context") or ""),
-                "state": str(status.get("state") or ""),
-                "targetUrl": str(status.get("target_url") or ""),
-                "createdAt": str(status.get("created_at") or ""),
-            }
+    rollup.extend(
+        {
+            "__typename": "StatusContext",
+            "context": str(status.get("context") or ""),
+            "state": str(status.get("state") or ""),
+            "targetUrl": str(status.get("target_url") or ""),
+            "createdAt": str(status.get("created_at") or ""),
+        }
+        for status in _transport.fetch_paginated_api(
+            f"repos/{repo}/commits/{head_sha}/status?per_page=100",
+            f"{repo}@{head_sha} commit statuses",
+            items_key="statuses",
         )
+    )
     return rollup
 
 
 def rest_review_decision(reviews: list[dict[str, Any]]) -> str:
-    """The one direction of `reviewDecision` REST can prove: CHANGES_REQUESTED.
-
-    GraphQL's `reviewDecision` folds in CODEOWNERS and the branch's required
-    reviewer count, neither of which the reviews list carries, so a derived
-    `APPROVED` would claim more than the evidence supports and would clear the
-    merge gate's `required_reviews and reviewDecision != "APPROVED"` hold. The
-    blocking direction is safe to derive and dangerous to lose: it is the human
-    stop that both the snapshot and the merge gate key on. So the latest
-    decisive review per author is folded, a single CHANGES_REQUESTED wins, and
-    everything else reports empty -- which the merge gate already treats as
-    "not approved" and holds on any protected base.
-    """
     latest: dict[str, str] = {}
     for review in sorted(reviews, key=lambda item: str(item.get("submittedAt") or "")):
         state = str(review.get("state") or "").upper()
@@ -242,24 +185,6 @@ def rest_review_decision(reviews: list[dict[str, Any]]) -> str:
 
 
 def rest_view_pr(repo: str, number: int) -> dict[str, Any]:
-    """The `gh pr view --json` bundle rebuilt from REST, field for field.
-
-    Every field in `VIEW_FIELD_NAMES` that REST can source is sourced here, so
-    the engine keeps reading the same fact from the same key whichever API
-    answered. Three deliberate gaps:
-
-    * `comments` is left empty. It is the issue-comment list, which the snapshot
-      overwrites with `fetch_issue_comments` (REST already) on the very next
-      line; refetching it here would double the call for no new fact.
-    * `latestReviews` is omitted entirely, exactly as `rest_hydrate_reviews`
-      drops it -- the paginated `reviews` list supersedes it.
-    * `reviewDecision` carries only the blocking direction (see
-      `rest_review_decision`).
-
-    Nothing here reconstructs review-thread RESOLUTION: REST has no equivalent,
-    and inventing one would substitute a lesser signal for a gate verdict
-    (`reference/safety.md`). `fetch_review_threads` fails closed instead.
-    """
     data = _transport.gh_json(["api", f"repos/{repo}/pulls/{number}"])
     if not is_json_object(data):
         raise RuntimeError(f"Unexpected REST pull request response for {repo}#{number}")

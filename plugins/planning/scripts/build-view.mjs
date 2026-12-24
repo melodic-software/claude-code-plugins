@@ -8,7 +8,7 @@ import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall
 import { publishGate } from "../lib/publish-gate.mjs";
 import { buildView, resolveViewDir, VIEW_KINDS, ViewBuildError, writeViewArtifact } from "../lib/view-builder.mjs";
 import { producerOf, MEDIUMS, mediumOf, NO_PAGE, NO_PREFERENCE, reportLines } from "../lib/view-registry.mjs";
-import { brandingReportLines, findRoot, gateExplicit, resolveBranding, resolveMedium } from "../lib/view-settings.mjs";
+import { findRoot, gateExplicit, resolveBranding, resolveMedium } from "../lib/view-settings.mjs";
 
 export const PRODUCER = "planning";
 const PLUGIN_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
@@ -33,6 +33,8 @@ const readBrandingOption = (flagValue, env = process.env) => {
     throw err;
   }
 };
+
+const noticeLines = (branding) => (branding?.notices ?? []).map((n) => `notice: ${n.text}`);
 
 const breakSlots = (text, sep) => {
   let out = text;
@@ -106,7 +108,6 @@ const bridgeOutProblem = (out, origin) => {
   return null;
 };
 
-/** Write the page under ${CLAUDE_PLUGIN_DATA}/views/ (or <tmp>/planning-views/ when unset) and keep newest 10 views. */
 export function writePrivate(page, kind) {
   return writeViewArtifact({
     dir: resolveViewDir("planning-views"),
@@ -115,14 +116,6 @@ export function writePrivate(page, kind) {
   });
 }
 
-/**
- * Deliver the `kind` view of `record` on the resolved medium. A publishing medium first passes the
- * publish gate, which keeps the page on the chain's local step for a non-public repository or a
- * credential-shaped record unless the reader chose to publish; the report then names the gate.
- * @param {{kind: string, record: unknown, resolution: {preferred: string|null, medium: string, decidedBy: string, notices: {text: string}[]}, visibility?: string, mediums?: object, write?: (page: string, kind: string) => string, context?: object}} input
- *   mediums replaces the medium registry; write stores the page and returns its path
- * @returns {{delivery: object, report: string[]}} delivery: the medium entry's deliver result, plus `page` when a page was built
- */
 export function deliverView({ kind, record, resolution, branding = null, visibility = "UNKNOWN", mediums = MEDIUMS, write = writePrivate, context = {} }) {
   const entryOf = (id) => (Object.hasOwn(mediums, id) ? mediums[id] : undefined);
   let entry = entryOf(resolution.medium);
@@ -139,10 +132,7 @@ export function deliverView({ kind, record, resolution, branding = null, visibil
   }
   const path = entry.id === NO_PAGE ? null : write(renderBranded(kind, record, { branding }), kind);
   const delivery = entry.deliver({ kind, path }, context);
-  const brandingNotices = branding?.notices?.length
-    ? brandingReportLines(branding).filter((line) => line.startsWith("notice:"))
-    : [];
-  return { delivery: path ? { ...delivery, page: path } : delivery, report: [...reportLines(shown), ...brandingNotices] };
+  return { delivery: path ? { ...delivery, page: path } : delivery, report: [...reportLines(shown), ...noticeLines(branding)] };
 }
 
 const USAGE =
@@ -195,11 +185,7 @@ function main(argv, env = process.env) {
       return 0;
     }
     const page = renderBranded(kind, record, { connect: flags["--connect"] ?? null, branding });
-    if (branding.notices.length) {
-      for (const line of brandingReportLines(branding)) {
-        if (line.startsWith("notice:")) console.error(line);
-      }
-    }
+    for (const line of noticeLines(branding)) console.error(line);
     const out = flags["--out"];
     if (!out) {
       console.log(writePrivate(page, kind));

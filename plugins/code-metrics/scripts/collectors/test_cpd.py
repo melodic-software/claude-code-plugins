@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for the PMD CPD adapter at its command line.
-
-PMD is an unmanaged out-of-process dependency, so it is stubbed: each test
-generates a fake `pmd` in a temporary directory prepended to PATH that prints
-the committed fixture fixtures/tool-output/cpd.xml (design T13; no executable
-is committed). That fixture follows the documented CPD XML report format and
-is unverified against a live run, which the adapter's docstring records.
-"""
-
 from __future__ import annotations
 
 import json
@@ -32,22 +23,18 @@ BETA = "internal/beta/orchard.go"
 
 
 def make_stub(
-    directory: Path,
-    version_line: str = "PMD 7.27.0",
-    capture: Path = CAPTURE,
-    exit_code: int = 4,
-    argv_log: Path | None = None,
+    directory: Path, capture: Path = CAPTURE, argv_log: Path | None = None
 ) -> None:
     log = f'printf \'%s\\n\' "$*" >>"{argv_log}"\n' if argv_log else ""
     write_stub(
         directory / "pmd",
-        version_gate(version_line) + log + f'cat "{capture}"\nexit {exit_code}\n',
+        version_gate("PMD 7.27.0") + log + f'cat "{capture}"\nexit 4\n',
     )
 
 
 def run(
     *args: str, path_prefix: Path | None = None, env_extra: dict | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     return run_adapter(
         SCRIPT,
         "cpd",
@@ -140,6 +127,23 @@ class CpdAdapterTests(unittest.TestCase):
             result = run("collect", "go", "duplication", ALPHA, path_prefix=Path(tmp))
             self.assertEqual(result.returncode, 3)
             self.assertIn("unparsable CPD XML", result.stderr)
+
+    def test_a_declared_entity_is_exit_3(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            hostile = Path(tmp) / "hostile.xml"
+            hostile.write_text(
+                '<!DOCTYPE pmd-cpd [<!ENTITY a "x">]><pmd-cpd>&a;</pmd-cpd>',
+                encoding="utf-8",
+            )
+            make_stub(Path(tmp), capture=hostile)
+            result = run("collect", "go", "duplication", ALPHA, path_prefix=Path(tmp))
+            self.assertEqual((result.returncode, result.stdout), (3, ""))
+            self.assertIn(
+                f"refused the output of {Path(tmp) / 'pmd'}: "
+                "line 1 declares the XML entity 'a'",
+                result.stderr,
+            )
+            self.assertIn("put the official PMD 7 release on PATH", result.stderr)
 
     def test_other_verbs(self) -> None:
         self.assertIn("go/duplication", run("measures").stdout.splitlines())

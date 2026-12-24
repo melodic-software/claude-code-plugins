@@ -1,5 +1,4 @@
-# test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Idle owner PR adoption eligibility, holds, queue, and activity tests."""
+# test-scope: plugins/source-control/lib/parse-concern-value.sh plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
 
 from __future__ import annotations
 
@@ -10,19 +9,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
-
-fixtures.clear_git_env()
-
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_postmerge  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_fixtures as fixtures
+import babysit_postmerge
+from babysit_merge_policy_fixtures import (
     ADOPT_NOW,
     FRESH,
     HEAD,
@@ -45,10 +38,6 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
 
 
 class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
-    """Owner decision Q22: a ready, unheld pull request the owner account
-    opened, idle `adoption.idle-hours` by its trusted activity and its head
-    commit, is adopted by the pr-merge lane."""
-
     def refusal(self, pr: dict[str, Any] | None = None, **kwargs: Any) -> Any:
         args: dict[str, Any] = {
             "idle_hours": 24,
@@ -61,8 +50,8 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         activity = args.pop("activity", IDLE)
         return policy.adoption_refusal(
             owner_pr() if pr is None else pr,
-            lambda: committed,
-            activity=lambda: activity,
+            committed if callable(committed) else lambda: committed,
+            activity=activity if callable(activity) else lambda: activity,
             **args,
         )
 
@@ -134,21 +123,12 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
             raise policy.PolicyReadError("502")
 
         for committed, activity, refused in (
-            (unreadable, lambda: IDLE, "head-fresh"),
-            (lambda: IDLE, unreadable, "updated-fresh"),
+            (unreadable, IDLE, "head-fresh"),
+            (IDLE, unreadable, "updated-fresh"),
         ):
             with self.subTest(refused=refused):
                 self.assertEqual(
-                    policy.adoption_refusal(
-                        owner_pr(),
-                        committed,
-                        activity=activity,
-                        idle_hours=24,
-                        owner_ids=(OWNER_ID,),
-                        human_gated="needs-human",
-                        now=ADOPT_NOW,
-                    ),
-                    refused,
+                    self.refusal(committed=committed, activity=activity), refused
                 )
 
     def test_the_owner_ids_come_from_the_caller(self) -> None:
@@ -169,15 +149,7 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         ):
             with self.subTest(pr=pr):
                 self.assertIsNotNone(
-                    policy.adoption_refusal(
-                        pr,
-                        unread,
-                        activity=lambda at=activity: at,
-                        idle_hours=24,
-                        owner_ids=(OWNER_ID,),
-                        human_gated="needs-human",
-                        now=ADOPT_NOW,
-                    )
+                    self.refusal(pr, committed=unread, activity=activity)
                 )
 
     def test_the_do_not_merge_label_holds(self) -> None:
@@ -357,7 +329,6 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
     RECORDED = datetime(2026, 10, 11, 13, tzinfo=UTC)
 
     def reasons(self, head: str = HEAD, author: str = IDENTITY) -> dict[str, Any]:
-        """A reasons comment recording a whole-review request at `head`."""
         record = policy.whole_review.record_line(head, self.RECORDED)
         return {
             "user": {"login": author, "type": "Bot" if author == IDENTITY else "User"},
@@ -485,6 +456,16 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         self.assertEqual(self.refusal(idle_hours=26), "updated-fresh")
         self.assertIsNone(self.refusal(activity=FRESH, committed=FRESH, idle_hours=1))
 
+    def idle_lane(self, **options: Any) -> GhFake:
+        gh = self.fake_lane(**options)
+        gh.rest[self.COMMIT] = {"sha": HEAD, "commit": {"committer": {"date": IDLE}}}
+        self.idle_activity(gh)
+        return gh
+
+    def assert_idle_adopted(self, result: Any) -> None:
+        self.assertTrue(result.eligible, result.reason)
+        self.assertEqual(result.adoption, "idle-owner:24h")
+
     def test_an_adopted_owner_pr_is_eligible_and_says_why(self) -> None:
         self.owner_fake()
         result = self.eligibility(owner_pr())
@@ -493,33 +474,27 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         self.assertEqual(result.adoption, "idle-owner:24h")
 
     def test_an_adopted_pr_with_no_issue_here_is_its_own_intent(self) -> None:
-        committed = {"sha": HEAD, "commit": {"committer": {"date": IDLE}}}
         for closing, reason, issue in (
             ([], None, None),
             ([self.issue_node(repository="other/repo")], None, None),
             ([self.issue_node(), self.issue_node(number=42)], "linked-issues:2", None),
         ):
             with self.subTest(closing=closing):
-                gh = self.fake_lane(author=user(OWNER_LOGIN), closing=closing)
-                gh.rest[self.COMMIT] = committed
-                self.idle_activity(gh)
+                self.idle_lane(author=user(OWNER_LOGIN), closing=closing)
                 result = self.eligibility(owner_pr())
                 self.assertEqual((result.reason, result.issue), (reason, issue))
         self.fake_lane(author=user(OWNER_LOGIN), closing=[])
         self.assertIsNone(policy.recheck_lane_issue(REPO, 7, issue=None))
 
     def test_an_adopted_pr_reads_a_refs_issue_as_a_closing_one(self) -> None:
-        committed = {"sha": HEAD, "commit": {"committer": {"date": IDLE}}}
         for body, issue in (
             ("Refs: #41", 41),
             ("Refs: #41\nRefs: #42", None),
             ("Refs: other/repo#41", None),
         ):
             with self.subTest(body=body):
-                gh = self.fake_lane(author=user(OWNER_LOGIN), closing=[], body=body)
+                gh = self.idle_lane(author=user(OWNER_LOGIN), closing=[], body=body)
                 gh.graphql["PolicyRefsIssue"] = refs_answer(self.issue_node())
-                gh.rest[self.COMMIT] = committed
-                self.idle_activity(gh)
                 result = self.eligibility(owner_pr(body=body))
                 self.assertEqual((result.reason, result.issue), (None, issue))
                 self.assertEqual(result.body_is_intent, True)
@@ -542,12 +517,7 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
             (cursoragent, "linked-issues:0"),
         ):
             with self.subTest(author=author["login"]):
-                gh = self.fake_lane(author=user(author["login"]), closing=[])
-                gh.rest[self.COMMIT] = {
-                    "sha": HEAD,
-                    "commit": {"committer": {"date": IDLE}},
-                }
-                self.idle_activity(gh)
+                self.idle_lane(author=user(author["login"]), closing=[])
                 result = self.eligibility(
                     owner_pr(user=author),
                     adoption_owner_ids=ids,
@@ -591,8 +561,7 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         self.owner_fake()
         pr = owner_pr(created_at=FRESH)
         result = self.eligibility(pr, queued_at_head=lambda: True)
-        self.assertTrue(result.eligible, result.reason)
-        self.assertEqual(result.adoption, "idle-owner:24h")
+        self.assert_idle_adopted(result)
         result = self.eligibility(pr, queued_at_head=lambda: False)
         self.assertEqual(result.reason, "not-adopted:updated-fresh")
 
@@ -600,8 +569,7 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         self.owner_fake()
         pr = owner_pr(created_at=FRESH)
         result = self.eligibility(pr, toggled_at_head=lambda: True)
-        self.assertTrue(result.eligible, result.reason)
-        self.assertEqual(result.adoption, "idle-owner:24h")
+        self.assert_idle_adopted(result)
         result = self.eligibility(pr, toggled_at_head=lambda: False)
         self.assertEqual(result.reason, "not-adopted:updated-fresh")
 
@@ -621,7 +589,6 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
 
     @staticmethod
     def commented(who: Any, at: str, edited: str | None = None) -> dict[str, Any]:
-        """A REST timeline `commented` event."""
         return {
             "event": "commented",
             "actor": who,
@@ -644,8 +611,7 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         pin["body"] = babysit_postmerge.pin_comment(HEAD)
         self.owner_fake(timeline=[*hourly, pin])
         result = self.eligibility(owner_pr(updated_at=NOW_ISH))
-        self.assertTrue(result.eligible, result.reason)
-        self.assertEqual(result.adoption, "idle-owner:24h")
+        self.assert_idle_adopted(result)
 
     def test_a_trusted_actors_fresh_activity_is_not_adopted(self) -> None:
         claude = {"login": "claude[bot]", "id": 209825114, "type": "Bot"}
@@ -675,7 +641,6 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         return {} if association is None else {"author_association": association}
 
     def holds(self, association: str | None) -> list[dict[str, Any]]:
-        """A stranger's changes-requested review, written with `association`."""
         return [
             {
                 "event": "reviewed",
@@ -688,8 +653,6 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
         ]
 
     def hold_phrases(self, association: str | None) -> list[dict[str, Any]]:
-        """A stranger's hold-phrase comment, review and inline comment, each
-        written with `association`."""
         tag = self.tag(association)
         events: list[dict[str, Any]] = []
         for body in ("do not merge, this leaks X", "Don't merge yet", "Hold: see #1"):
@@ -717,8 +680,7 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
                 with self.subTest(association=association, event=event):
                     self.owner_fake(timeline=[event])
                     result = self.eligibility(owner_pr())
-                    self.assertTrue(result.eligible, result.reason)
-                    self.assertEqual(result.adoption, "idle-owner:24h")
+                    self.assert_idle_adopted(result)
                     labeled = owner_pr(labels=[{"name": "do-not-merge"}])
                     self.assertEqual(
                         self.eligibility(labeled).reason,
@@ -731,8 +693,7 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
                 with self.subTest(association=association, event=event):
                     self.owner_fake(timeline=[event])
                     result = self.eligibility(owner_pr())
-                    self.assertTrue(result.eligible, result.reason)
-                    self.assertEqual(result.adoption, "idle-owner:24h")
+                    self.assert_idle_adopted(result)
 
     def test_other_untrusted_activity_leaves_an_owner_pr_idle(self) -> None:
         comment = self.commented(self.STRANGER, FRESH)
@@ -766,8 +727,7 @@ class AdoptIdleOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase):
             with self.subTest(event=event["event"], body=event.get("body")):
                 self.owner_fake(timeline=[event])
                 result = self.eligibility(owner_pr())
-                self.assertTrue(result.eligible, result.reason)
-                self.assertEqual(result.adoption, "idle-owner:24h")
+                self.assert_idle_adopted(result)
 
     def test_an_unreadable_timeline_or_actor_is_not_idle(self) -> None:
         for timeline in (

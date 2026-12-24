@@ -298,8 +298,7 @@ as well. Why every link and not a list of names: [records.md](records.md#sandbox
   documents a per-run sandbox directory but not its name or location. The `claude-eval-*` name in
   the temp directory, the read-only `sealed/`, `out/` and `config/` subdirectories, and the
   `sealed/` directories only `sudo` could remove come from an observation on a WSL2 host on
-  2026-10-13 (569 directories after about an hour of runs, issue #7431), and match the sandbox
-  paths in `plugins/testing/evals/sandbox-probe-plain/samples/echo-printed.json`. The mode-000
+  2026-10-13 (569 directories after about an hour of runs, issue #7431). The mode-000
   `sealed/` that refused `chmod -R u+w` and yielded to a per-sandbox `chmod 700` (the loop in
   [Removing a read's sandboxes](#removing-a-reads-sandboxes)) comes from a
   WSL2 host on Claude Code 2.1.309 on 2026-10-23 (issue #9414). A kept run's `tracePath` lies

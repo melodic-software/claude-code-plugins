@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2310
+# shellcheck disable=SC2310 # false-positive: every function here answers through its return code; callers branch on it
 set -euo pipefail
+shopt -s inherit_errexit
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 # shellcheck source=lib/test-git-env.sh
@@ -61,19 +62,26 @@ package_of() {
 }
 
 run_package() {
-  local pkg="$1" test_cmd
-  if [[ ! -f "$pkg/package.json" ]]; then
-    echo "outside-node: $pkg has no package.json" >&2
+  local pkg="$1" test_cmd run_dir="$1"
+  if ((assembled_active)) && [[ "$pkg" == plugins/* ]]; then
+    run_dir="$assembled_root/$pkg"
+    if [[ ! -d "$run_dir" ]]; then
+      echo "outside-node: assembled package missing: $run_dir" >&2
+      return 1
+    fi
+  fi
+  if [[ ! -f "$run_dir/package.json" ]]; then
+    echo "outside-node: $run_dir has no package.json" >&2
     return 1
   fi
-  test_cmd="$(jq -r '.scripts.test // empty' "$pkg/package.json")"
+  test_cmd="$(jq -r '.scripts.test // empty' "$run_dir/package.json")"
   if [[ -z "$test_cmd" ]]; then
-    echo "outside-node: $pkg/package.json has no scripts.test; refusing to guess a runner" >&2
+    echo "outside-node: $run_dir/package.json has no scripts.test; refusing to guess a runner" >&2
     return 1
   fi
-  install_locked_deps "$pkg" || return 1
-  echo "outside-node: npm test in $pkg ($test_cmd)"
-  (test_git_env::isolate "$git_config" && cd "$pkg" && npm test)
+  install_locked_deps "$run_dir" || return 1
+  echo "outside-node: npm test in $run_dir ($test_cmd)"
+  (test_git_env::isolate "$git_config" && cd "$run_dir" && npm test)
 }
 
 install_locked_deps() {
@@ -132,6 +140,28 @@ else
     echo "outside-node: no package test command for $path" >&2
     failed=1
   done <"$paths_file"
+fi
+
+assembled_active=0
+assembled_root=".dist/test-root"
+if [[ -f scripts/ensure-assembled-plugins.sh ]]; then
+  assembled_rc=0
+  bash scripts/ensure-assembled-plugins.sh --should-use || assembled_rc=$?
+  case "$assembled_rc" in
+    0)
+      assembled_active=1
+      assembled_root="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
+      selected_plugin_pkgs=()
+      for pkg in "${packages[@]}"; do
+        [[ -n "${selected[$pkg]:-}" && "$pkg" == plugins/* && ! -d "$assembled_root/$pkg" ]] && selected_plugin_pkgs+=("$pkg")
+      done
+      if ((${#selected_plugin_pkgs[@]} > 0)); then
+        bash scripts/ensure-assembled-plugins.sh --from-args "${selected_plugin_pkgs[@]}" >&2 || exit 2
+      fi
+      ;;
+    1) assembled_active=0 ;;
+    *) exit 2 ;;
+  esac
 fi
 
 for pkg in "${packages[@]}"; do

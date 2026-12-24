@@ -160,12 +160,10 @@ command -v duckdb >/dev/null 2>&1 || cannot_evaluate "duckdb not found" "tool-mi
 
 err="$(mktemp)"
 trap 'rm -f "$err"' EXIT
-if ! rows="$(CC_OTEL_STORE="$SCRIPT_DIR/.no-store" duckdb -list -noheader -separator $'\t' -nullvalue '' \
-  -init "$(sql_path "$OTEL_DIR/cc-otel.sql")" \
-  -c "SET VARIABLE src = '$(sql_path "$store/cc-logs.json")';
+if ! rows="$(otel_query "SET VARIABLE src = '$(sql_path "$store/cc-logs.json")';
 SET VARIABLE since = $since_sql;
 SET VARIABLE min_fires = $min_fires;
-$(cat "$OTEL_DIR/hook-latency.sql")" 2>"$err" | tr -d '\r')"; then
+$(cat "$OTEL_DIR/hook-latency.sql")" 2>"$err")"; then
   tail -n 5 "$err" >&2
   if ((json_mode == 1)); then
     emit_json_gap "telemetry-query-failed" "$store/cc-logs.json" "duckdb query failed on $store/cc-logs.json"
@@ -173,70 +171,24 @@ $(cat "$OTEL_DIR/hook-latency.sql")" 2>"$err" | tr -d '\r')"; then
   die "duckdb query failed"
 fi
 
+report_program=hook-latency-table.awk
+((json_mode == 0)) || report_program=hook-latency-rows.awk
+flags_program=hook-latency-flags.awk
+for program in "$flags_program" "$report_program"; do
+  [[ -r "$SCRIPT_DIR/$program" ]] && continue
+  unreadable="cannot read $SCRIPT_DIR/$program; reinstall the harness-ops plugin"
+  ((json_mode == 0)) || emit_json_gap "tool-missing" "$SCRIPT_DIR/$program" "$unreadable"
+  die "$unreadable"
+done
+
 if ((json_mode == 0)); then
-  printf '%s\n' "$rows" | STORE="$store" awk -F'\t' -v budgets="$budgets" -v min_sessions="$min_sessions" -v min_fires="$min_fires" '
-BEGIN {
-  n = split(budgets, pairs, ",")
-  for (i = 1; i <= n; i++) if (split(pairs[i], kv, "=") == 2) budget[kv[1]] = kv[2]
-  fmt = "%-1s %-8s %-18s %7s %6s %7s %7s %7s %6s %7s %5s  %s\n"
-  flagged = 0
-}
-NR == 1 {
-  if ($3 == "") {
-    printf "hook-latency: no hook_execution_complete rows since %s UTC\n", $1 > "/dev/stderr"
-    empty = 1
-    exit
-  }
-  printf "Hook latency since %s UTC (store %s)\n", $1, ENVIRON["STORE"]
-  if ($2 > $1)
-    printf "warning: the oldest hot fire is %s UTC; older fires sit in the cold tier (clean compacts after --keep-days) and are not included.\n", $2
-  print "p95 budgets: judgment, derived from docs/contracts/hook-budget/README.md '\''after at S=80 ms'\'' table; other events report-only."
-  printf "slope flag (judgment): >= %s sessions with >= %s fires, sign-test z >= 1.645, median slope >= max(100 ms, 0.5 x p50).\n\n", min_sessions, min_fires
-  printf fmt, "", "lane", "hook_event", "fires", "sess", "p50", "p95", "budget", "slope_n", "slope", "pos", "reason"
-}
-{
-  b = ($4 in budget) ? budget[$4] : "n/a"
-  reason = ""
-  if (b != "n/a" && $8 + 0 > b + 0) reason = "p95>budget"
-  sn = $9 + 0; pos = $11 + 0
-  if (sn >= min_sessions && $10 != "") {
-    z = (pos - sn / 2) / sqrt(sn / 4)
-    floor_ms = 0.5 * $7; if (floor_ms < 100) floor_ms = 100
-    if (z >= 1.645 && $10 + 0 >= floor_ms) reason = reason (reason ? "," : "") "slope"
-  }
-  if (reason != "") flagged++
-  printf fmt, (reason ? "!" : ""), $3, $4, $5, $6, $7, $8, b, $9, ($10 == "" ? "-" : $10), $11, reason
-}
-END { exit(empty ? 2 : flagged ? 1 : 0) }'
+  printf '%s\n' "$rows" | STORE="$store" awk -F'\t' -v budgets="$budgets" -v min_sessions="$min_sessions" -v min_fires="$min_fires" -f "$SCRIPT_DIR/$flags_program" -f "$SCRIPT_DIR/$report_program"
   rc=$?
   ((rc == 2)) && routes
   exit "$rc"
 fi
 
-evaluated="$(printf '%s\n' "$rows" | awk -F'\t' -v budgets="$budgets" -v min_sessions="$min_sessions" '
-BEGIN {
-  n = split(budgets, pairs, ",")
-  for (i = 1; i <= n; i++) if (split(pairs[i], kv, "=") == 2) budget[kv[1]] = kv[2]
-}
-NR == 1 {
-  if ($3 == "") {
-    printf "EMPTY\t%s\n", $1
-    exit
-  }
-  printf "META\t%s\t%s\n", $1, $2
-}
-{
-  b = ($4 in budget) ? budget[$4] : ""
-  reason = ""
-  if (b != "" && $8 + 0 > b + 0) reason = "p95>budget"
-  sn = $9 + 0; pos = $11 + 0
-  if (sn >= min_sessions && $10 != "") {
-    z = (pos - sn / 2) / sqrt(sn / 4)
-    floor_ms = 0.5 * $7; if (floor_ms < 100) floor_ms = 100
-    if (z >= 1.645 && $10 + 0 >= floor_ms) reason = reason (reason ? "," : "") "slope"
-  }
-  printf "ROW\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", $3, $4, $5, $6, $7, $8, (b == "" ? "-" : b), $9, ($10 == "" ? "-" : $10), $11, (reason == "" ? "-" : reason)
-}')"
+evaluated="$(printf '%s\n' "$rows" | awk -F'\t' -v budgets="$budgets" -v min_sessions="$min_sessions" -f "$SCRIPT_DIR/$flags_program" -f "$SCRIPT_DIR/$report_program")"
 
 since_utc=""
 oldest_utc=""

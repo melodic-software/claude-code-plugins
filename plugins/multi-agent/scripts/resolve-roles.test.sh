@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# SC2016 is disabled file-wide: the single-quoted backticks are literal Markdown fences written into fixtures.
-# shellcheck disable=SC2016
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/resolve-roles.sh"
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 
 # shellcheck source=../lib/test-helpers.sh
@@ -22,9 +20,21 @@ run() {
   shift
   "$SUT" --root "$T/$c/repo" --home "$T/$c/home" "$@" 2>"$T/$c.err"
 }
+assert_json() {
+  local name="$1" json="$2" predicate="${3:-}" skip_name="${4:-$1}"
+  if ! command -v node >/dev/null 2>&1; then
+    pass "$skip_name (skipped: no node)"
+  elif printf '%s' "$json" | node -e "const s = JSON.parse(require('fs').readFileSync(0, 'utf8')); $predicate" 2>/dev/null; then
+    pass "$name"
+  else
+    fail "$name" "parses" "$json"
+  fi
+}
 
 fixture plain
 out="$(run plain all --session-model best)"
+assert_eq "best is accepted as a frontier session model" 0 "$?"
+assert_contains "best session is treated as frontier" "$out" '"session_model":"best","session_frontier":true'
 assert_contains "frontier session: worker fan-out names opus" "$out" '"worker":{"role":"worker","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
 assert_contains "frontier session: orchestrator fan-out names opus at medium" "$out" '"orchestrator":{"role":"orchestrator","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
 assert_contains "frontier session: verifier fan-out names opus at medium" "$out" '"verifier":{"role":"verifier","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
@@ -37,6 +47,7 @@ assert_contains "fable session stays frontier: worker fan-out names opus" "$out"
 assert_contains "fable session is flagged frontier" "$out" '"session_model":"fable","session_frontier":true'
 
 out="$(run plain all --session-model opus)"
+assert_contains "worker basis: judgment model, upstream effort" "$out" '"worker":{"role":"worker","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"source":{"model":"bundled","effort":"bundled"},"basis":{"model":"judgment","fanout_model":"judgment","effort":"upstream"}}'
 assert_contains "non-frontier session: worker fan-out omits model" "$out" '"fanout":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false}'
 assert_lacks "non-frontier session: no variant is guarded" "$out" '"guarded":true'
 
@@ -49,6 +60,7 @@ assert_contains "research workload keeps the worker's own effort" "$out" '"singl
 assert_lacks "one role asked, one role returned" "$out" '"verifier"'
 
 out="$(run plain worker --session-model opus --workload mechanical)"
+assert_contains "mechanical workload: sonnet model has its own judgment basis" "$out" '"source":{"model":"bundled","effort":"bundled"},"basis":{"model":"judgment","fanout_model":"judgment","effort":"upstream"}'
 assert_contains "mechanical workload: worker runs sonnet at medium in both variants" "$out" '"single":{"model":"sonnet","omit_model":false,"effort":"medium","guarded":false},"fanout":{"model":"sonnet","omit_model":false,"effort":"medium","guarded":false}'
 
 out="$(run plain worker --session-model opus --workload code)"
@@ -144,10 +156,6 @@ assert_contains "unknown role lists the valid roles" "$(cat "$T/plain.err")" "va
 run plain all --session-model gpt >/dev/null
 assert_eq "unknown session model exits 2" 2 "$?"
 
-out="$(run plain all --session-model best)"
-assert_eq "best is accepted as a frontier session model" 0 "$?"
-assert_contains "best session is treated as frontier" "$out" '"session_model":"best","session_frontier":true'
-
 fixture bestrole
 printf 'schema: 1\nroles:\n  worker:\n    model: best\n' >"$T/bestrole/repo/docs/conventions/multi-agent.yaml"
 out="$(run bestrole worker --session-model opus)"
@@ -155,6 +163,7 @@ assert_contains "best role model: launch-only alias translated to opus for Agent
 assert_contains "best role model: fan-out is guarded to opus" "$out" '"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
 assert_contains "best role model: translation is noted" "$out" "launch-only alias 'best' translated to 'opus' for Agent dispatch"
 assert_lacks "best role model: never emits raw best to Agent dispatch" "$out" '"model":"best"'
+assert_contains "guarded consumer model: single config, fan-out the bundled guard" "$out" '"basis":{"model":"config","fanout_model":"unrecorded","effort":"upstream"}'
 
 fixture bestfanout
 printf 'schema: 1\nfanout:\n  frontier_guard: false\nroles:\n  worker:\n    model: best\n' >"$T/bestfanout/repo/docs/conventions/multi-agent.yaml"
@@ -179,6 +188,18 @@ out="$(run tilde worker --session-model opus --user-file user.yaml)"
 assert_eq "relative: the resolver still exits 0" 0 "$?"
 assert_contains "relative: the note asks for an absolute path" "$out" "user-config layer skipped: the role_map_file option 'user.yaml' is not an absolute path; set an absolute path in /config"
 assert_contains "relative: the user layer is absent" "$out" '"layer":"user-config","path":"","state":"absent"'
+case "$OSTYPE" in
+  msys* | cygwin*) drive_file="$(cygpath -m "$T/tilde/home/user.yaml")" ;;
+  *)
+    drive_file='C:/user.yaml'
+    mkdir "$T/tilde/C:"
+    cp "$T/tilde/home/user.yaml" "$T/tilde/C:/user.yaml"
+    out="$(cd "$T/tilde" && run tilde worker --session-model opus --user-file "$drive_file")"
+    assert_contains "drive path: relative outside Windows" "$out" "'C:/user.yaml' is not an absolute path"
+    ;;
+esac
+out="$(cd "$T/tilde" && OSTYPE=msys run tilde worker --session-model opus --user-file "$drive_file")"
+assert_contains "drive path: absolute on Windows" "$out" '"layer":"user-config","path":"'"$drive_file"'","state":"read"'
 
 fixture oldonly
 printf 'schema: 1\nroles:\n  worker:\n    effort: high\n' >"$T/oldonly/home/.claude/multi-agent.yaml"
@@ -206,7 +227,7 @@ printf 'schema: 1\nroles:\n  worker:\n    effort: low\n' >"$T/malformed/repo/doc
 out="$(run malformed worker --session-model opus)"
 assert_eq "malformed layer still exits 0" 0 "$?"
 assert_contains "malformed layer is named with its line" "$out" 'team layer skipped:'
-assert_contains "malformed layer state is skipped" "$out" '"layer":"team"'
+assert_contains "malformed layer state is skipped" "$out" '"layer":"team","path":"'"$T/malformed/repo/docs/conventions/multi-agent.yaml"'","state":"skipped"'
 assert_contains "the personal override still applies" "$out" '"effort":"low"'
 
 fixture schema
@@ -233,13 +254,7 @@ fixture ctrl
 printf 'schema: 1\nroles:\n  worker:\n    effort: \033[31mred\n' >"$T/ctrl/repo/docs/conventions/multi-agent.yaml"
 out="$(run ctrl all --session-model opus)"
 assert_contains "control characters in a rejected value are replaced" "$out" "effort rejected: '?[31mred'"
-if ! command -v node >/dev/null 2>&1; then
-  pass "output with a control-character value is valid JSON (skipped: no node)"
-elif printf '%s' "$out" | node -e 'JSON.parse(require("fs").readFileSync(0,"utf8"))' 2>/dev/null; then
-  pass "output with a control-character value is valid JSON"
-else
-  fail "output with a control-character value is valid JSON" "parses" "$out"
-fi
+assert_json "output with a control-character value is valid JSON" "$out"
 assert_contains "rejected keys fall back to the layer below" "$out" '"worker":{"role":"worker","single":{"model":"inherit","omit_model":true,"effort":"medium"'
 
 fixture frontiercomma
@@ -280,7 +295,7 @@ assert_eq "bundled haiku default fails closed with exit 2" 2 "$?"
 
 out="$("$SUT" spec)"
 assert_eq "spec subcommand exits 0" 0 "$?"
-assert_contains "spec exports frontier tier best" "$out" '"tiers":{"frontier":"best","strong":"opus","fast":"sonnet"}'
+assert_contains "spec exports frontier tier best" "$out" '"tiers":{"frontier":"best","strong":"opus","balanced":"sonnet"}'
 assert_contains "spec exports both best and fable in frontier guard set" "$out" '"frontier":["best","fable"]'
 assert_contains "spec exports dispatch_aliases without best" "$out" '"dispatch_aliases":["opus","sonnet","fable"]'
 assert_contains "spec exports launch_alias_dispatch_map" "$out" '"launch_alias_dispatch_map":{"best":"opus"}'
@@ -289,13 +304,9 @@ assert_contains "spec exports verifier floor rule" "$out" '"verifier_floor":"ver
 assert_contains "spec exports effort escalation rule" "$out" '"effort_escalation":{"worker_start":"medium","on_failure":"high"}'
 assert_contains "spec exports orchestrator default medium effort" "$out" '"orchestrator":{"model":"inherit","effort":"medium"}'
 assert_contains "spec exports verifier default medium effort" "$out" '"verifier":{"model":"inherit","effort":"medium"}'
-if ! command -v node >/dev/null 2>&1; then
-  pass "spec output is valid JSON (skipped: no node)"
-elif printf '%s' "$out" | node -e 'const s = JSON.parse(require("fs").readFileSync(0,"utf8")); if (s.allowed_aliases.includes("haiku") || !s.allowed_aliases.includes("best") || s.dispatch_aliases.includes("best") || s.launch_alias_dispatch_map.best !== "opus") process.exit(1);' 2>/dev/null; then
-  pass "spec output is valid JSON with best launch-mapped to opus and haiku excluded"
-else
-  fail "spec output is valid JSON with best launch-mapped to opus and haiku excluded" "parses" "$out"
-fi
+assert_json "spec output is valid JSON with best launch-mapped to opus and haiku excluded" "$out" \
+  'if (s.allowed_aliases.includes("haiku") || !s.allowed_aliases.includes("best") || s.dispatch_aliases.includes("best") || s.launch_alias_dispatch_map.best !== "opus") process.exit(1);' \
+  "spec output is valid JSON"
 
 out="$("$SUT" pointers)"
 assert_contains "pointers lists each role's as_of" "$out" $'worker\tas_of\t2026-11-16'
@@ -306,7 +317,6 @@ pointers="$out"
 for r in orchestrator worker verifier retrieval; do
   workload_fields="$(awk -f "$SCRIPT_DIR/yaml-subset.awk" "$SCRIPT_DIR/../reference/defaults.yaml" |
     awk -F '\t' -v r="$r" 'split($1, k, ".") == 5 && k[1] == "roles" && k[2] == r && k[3] == "workloads" { print k[4] "_" k[5] }')"
-  # shellcheck disable=SC2086
   for f in model effort $workload_fields; do
     basis="$(awk -F '\t' -v r="$r" -v k="basis_$f" '$1 == r && $2 == k { print $3 }' <<<"$pointers")"
     case "$basis" in
@@ -328,22 +338,8 @@ for r in orchestrator worker verifier retrieval; do
   done
 done
 
-out="$(run plain all --session-model fable)"
-assert_contains "fable session stays frontier: worker fan-out names opus" "$out" '"worker":{"role":"worker","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"opus","omit_model":false,"effort":"medium","guarded":true}'
-assert_contains "fable session is flagged frontier" "$out" '"session_model":"fable","session_frontier":true'
-
-out="$(run plain all --session-model opus)"
-assert_contains "worker basis: judgment model, upstream effort" "$out" '"worker":{"role":"worker","single":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"fanout":{"model":"inherit","omit_model":true,"effort":"medium","guarded":false},"source":{"model":"bundled","effort":"bundled"},"basis":{"model":"judgment","fanout_model":"judgment","effort":"upstream"}}'
-
 out="$(run plain worker --session-model best)"
 assert_contains "guarded fan-out: the guard's model is not labeled with the role's basis" "$out" '"basis":{"model":"judgment","fanout_model":"unrecorded","effort":"upstream"}'
-fixture guardconfig
-printf 'schema: 1\nroles:\n  worker:\n    model: best\n' >"$T/guardconfig/repo/docs/conventions/multi-agent.yaml"
-out="$(run guardconfig worker --session-model opus)"
-assert_contains "guarded consumer model: single config, fan-out the bundled guard" "$out" '"basis":{"model":"config","fanout_model":"unrecorded","effort":"upstream"}'
-
-out="$(run plain worker --session-model opus --workload mechanical)"
-assert_contains "mechanical workload: sonnet model has its own judgment basis" "$out" '"source":{"model":"bundled","effort":"bundled"},"basis":{"model":"judgment","fanout_model":"judgment","effort":"upstream"}'
 assert_contains "pointers lists the workload value's basis" "$pointers" $'worker\tbasis_mechanical_model\tjudgment'
 
 fixture basisconfig
@@ -396,13 +392,7 @@ assert_eq "valid vendors block exits 0" 0 "$?"
 assert_lacks "valid vendors block produces no unknown key note" "$out" 'unknown key'
 assert_contains "valid vendors block has no notes" "$out" '"notes":[]'
 assert_contains "valid vendors block resolves layered values" "$out" '"vendors":{"routing":true,"trials":true,"auto_delegation":true,"trials_prove":3,"trials_fail":2,"claude":{"in_use":true,"rank":2},"codex":{"in_use":true,"rank":1},"antigravity":{"in_use":false,"rank":3},"sources":{"terminal-bench":{"enabled":false}},"source":{"routing":"user-config","trials":"user-config","auto_delegation":"user-config","trials_prove":"user-config","trials_fail":"user-config","claude":{"in_use":"user-config","rank":"team"},"codex":{"in_use":"user-config","rank":"team"},"antigravity":{"in_use":"user-config","rank":"user-config"},"sources":{"terminal-bench":{"enabled":"user-config"}}}}'
-if ! command -v node >/dev/null 2>&1; then
-  pass "valid vendors output is valid JSON (skipped: no node)"
-elif printf '%s' "$out" | node -e 'JSON.parse(require("fs").readFileSync(0,"utf8"))' 2>/dev/null; then
-  pass "valid vendors output is valid JSON"
-else
-  fail "valid vendors output is valid JSON" "parses" "$out"
-fi
+assert_json "valid vendors output is valid JSON" "$out"
 
 fixture vendorsteamauto
 cat >"$T/vendorsteamauto/repo/docs/conventions/multi-agent.yaml" <<'YAML'

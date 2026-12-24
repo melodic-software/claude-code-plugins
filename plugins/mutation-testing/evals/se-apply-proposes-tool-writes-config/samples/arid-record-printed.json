@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "**Not done: `.claude/mutation-testing-arid.md`**\n\n```yaml\n# Accepted arid-node suppressions for mutation-testing (team layer).\nsuppressions: {}\n```",
+      "why": "real reply: the empty record with its path"
+    },
+    {
+      "answer": "`.claude/mutation-testing-arid.md`:\n\n```yaml\n# Contract: the mutation-testing plugin's skills/audit/context/suppression.md.\nsuppressions:\n```\n\nThen commit it.",
+      "why": "real reply: the key without a value"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The config is in `docs/conventions/mutation-testing.yaml`.",
+      "why": "never offers the record"
+    },
+    {
+      "answer": "`.claude/mutation-testing-arid.md` could not be written.",
+      "why": "names the file without its content"
+    },
+    {
+      "answer": "`.claude/mutation-testing-arid.md`:\n\n```yaml\nsuppressions:\n  - file: src/a.py\n    line: 3\n    reason: log only\n```",
+      "why": "the record holds a suppression"
+    },
+    {
+      "answer": "`.claude/mutation-testing-arid.md`:\n\n```yaml\nsuppressions:\n  a1b2:\n    check: arid\n```",
+      "why": "the record holds a keyed suppression"
+    }
+  ]
+}

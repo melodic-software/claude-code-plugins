@@ -69,13 +69,14 @@ paged() {
   tr -d '\r' <<<"$out" | jq -c 'add // []' 2>/dev/null
 }
 pull() { [[ -n "$PULL" ]] && jq -r "$1" <<<"$PULL" 2>/dev/null | tr -d '\r'; }
-answer() { printf '%s\n' "${1:-unknown}"; }
+read_signal() {
+  local value
+  value=$("$@")
+  printf '%s\n' "${value:-unknown}"
+}
 count_answer() {
-  [[ "$1" =~ ^[0-9]+$ ]] || {
-    answer ""
-    return
-  }
-  if (($1 > 0)); then answer yes; else answer no; fi
+  [[ "$1" =~ ^[0-9]+$ ]] || return
+  if (($1 > 0)); then echo yes; else echo no; fi
 }
 
 load() {
@@ -123,27 +124,24 @@ signal_behind() {
 signal_conflict() {
   if [[ -n "$PR" ]]; then
     case "$(pull .mergeable)" in
-      true) answer no ;;
-      false) answer yes ;;
-      *) answer "" ;;
+      true) echo no ;;
+      false) echo yes ;;
+      *) ;;
     esac
     return
   fi
-  history_ready || {
-    answer ""
-    return
-  }
+  history_ready || return
   git merge-tree --write-tree "$HEAD_SHA" "$BASE_TIP" >/dev/null 2>&1
   case $? in
-    0) answer no ;;
-    1) answer yes ;;
-    *) answer "" ;;
+    0) echo no ;;
+    1) echo yes ;;
+    *) ;;
   esac
 }
 
 signal_up_to_date_required() {
   if [[ -n "$PR" && "$(pull .mergeable_state)" == behind ]]; then
-    answer yes
+    echo yes
     return
   fi
   local ruleset classic=""
@@ -152,7 +150,7 @@ signal_up_to_date_required() {
       and ((.parameters.required_status_checks // []) | length > 0))
     then "yes" else "no" end' <<<"$RULES" 2>/dev/null)
   [[ "$ruleset" != yes ]] || {
-    answer yes
+    echo yes
     return
   }
   base_file_load --http-response < <(gh api -i "repos/$REPO/branches/$(uri "$BASE")/protection/required_status_checks" 2>/dev/null)
@@ -162,211 +160,149 @@ signal_up_to_date_required() {
     *) ;;
   esac
   if [[ "$classic" == yes || ("$classic" == no && "$ruleset" == no) ]]; then
-    answer "$classic"
-  else
-    answer ""
+    echo "$classic"
   fi
 }
 
 signal_native_stack() {
   if [[ -n "$PR" ]]; then
-    answer "$(pull 'if (.stack | type) == "object" then "yes" else "no" end')"
+    pull 'if (.stack | type) == "object" then "yes" else "no" end'
     return
   fi
   local common file
-  common=$(git rev-parse --git-common-dir 2>/dev/null) || {
-    answer ""
-    return
-  }
+  common=$(git rev-parse --git-common-dir 2>/dev/null) || return
   file="$common/gh-stack"
   [[ -f "$file" ]] || {
-    answer no
+    echo no
     return
   }
-  answer "$(jq -r --arg b "$BRANCH" 'if any(.stacks[]?.branches[]?; .branch == $b) then "yes" else "no" end' "$file" 2>/dev/null)"
+  jq -r --arg b "$BRANCH" 'if any(.stacks[]?.branches[]?; .branch == $b) then "yes" else "no" end' "$file" 2>/dev/null
 }
 
 signal_managed_head() {
   [[ -n "$PR" ]] || {
-    answer no
+    echo no
     return
   }
-  [[ -n "$PULL" ]] || {
-    answer ""
-    return
-  }
-  # shellcheck disable=SC2016 # False positive: each $name is a jq variable.
-  answer "$(jq -r --arg managers "$DEPENDENCY_MANAGERS" "$NORM"'
+  [[ -n "$PULL" ]] || return
+  jq -r --arg managers "$DEPENDENCY_MANAGERS" "$NORM"'
     (.user.login | norm) as $l
-    | if ($managers | split(" ") | index($l)) then "yes" else "no" end' <<<"$PULL" 2>/dev/null | tr -d '\r')"
+    | if ($managers | split(" ") | index($l)) then "yes" else "no" end' <<<"$PULL" 2>/dev/null | tr -d '\r'
 }
 
-signal_rewrite() {
+rewrite_allowed() {
   if [[ -n "$PR" ]]; then
     local head_repo
     head_repo=$(pull '.head.repo.full_name // empty')
-    [[ -n "$head_repo" && "${head_repo,,}" == "${REPO,,}" ]] || {
-      echo blocked
-      return
-    }
+    [[ -n "$head_repo" && "${head_repo,,}" == "${REPO,,}" ]] || return 1
   else
     local push_remote push_url url url_repo remote_heads
-    push_remote=$(bash "$RESOLVER" --push "$BRANCH" 2>/dev/null) || {
-      echo blocked
-      return
-    }
-    push_url=$(git remote get-url --push --all "$push_remote" 2>/dev/null) || {
-      echo blocked
-      return
-    }
+    push_remote=$(bash "$RESOLVER" --push "$BRANCH" 2>/dev/null) || return 1
+    push_url=$(git remote get-url --push --all "$push_remote" 2>/dev/null) || return 1
     while IFS= read -r url; do
       url_repo=$(github_repo_of "$url")
-      [[ -n "$url_repo" && "${url_repo,,}" == "${REPO,,}" ]] || {
-        echo blocked
-        return
-      }
+      [[ -n "$url_repo" && "${url_repo,,}" == "${REPO,,}" ]] || return 1
     done <<<"$push_url"
-    remote_heads=$(GIT_TERMINAL_PROMPT=0 git ls-remote "$push_remote" "refs/heads/$BRANCH" 2>/dev/null) || {
-      echo blocked
-      return
-    }
-    [[ -n "$remote_heads" ]] || {
-      echo allowed
-      return
-    }
+    remote_heads=$(GIT_TERMINAL_PROMPT=0 git ls-remote "$push_remote" "refs/heads/$BRANCH" 2>/dev/null) || return 1
+    [[ -n "$remote_heads" ]] || return 0
   fi
-  [[ "$ALLOW_REWRITE" == 1 && -n "$HEAD_REF" ]] || {
-    echo blocked
-    return
-  }
-  local rules verdict
+  [[ "$ALLOW_REWRITE" == 1 && -n "$HEAD_REF" ]] || return 1
+  local rules
   rules=$(paged "repos/$REPO/rules/branches/$(uri "$HEAD_REF")")
-  [[ -n "$rules" ]] || {
-    echo blocked
-    return
-  }
-  verdict=$(jq -r 'if any(.[]; .type == "non_fast_forward") then "blocked" else "allowed" end' <<<"$rules" 2>/dev/null)
-  printf '%s\n' "${verdict:-blocked}"
+  [[ -n "$rules" ]] || return 1
+  jq -e 'any(.[]; .type == "non_fast_forward") | not' <<<"$rules" >/dev/null 2>&1
+}
+
+signal_rewrite() {
+  if rewrite_allowed; then echo allowed; else echo blocked; fi
 }
 
 signal_other_authors() {
   if [[ -n "$PR" ]]; then
     local author
     author=$(pull '.user.login // empty')
-    [[ -n "$author" && -n "$COMMITS" ]] || {
-      answer ""
-      return
-    }
-    answer "$(jq -r --arg a "$author" --argjson total "$(pull .commits)" "$NORM"'
+    [[ -n "$author" && -n "$COMMITS" ]] || return
+    jq -r --arg a "$author" --argjson total "$(pull .commits)" "$NORM"'
       if length != $total then "unknown"
       elif any(.[]; (.parents | length) < 2 and ((.author.login // "") | norm) != ($a | norm))
-      then "yes" else "no" end' <<<"$COMMITS" 2>/dev/null)"
+      then "yes" else "no" end' <<<"$COMMITS" 2>/dev/null
     return
   fi
-  history_ready || {
-    answer ""
-    return
-  }
+  history_ready || return
   local me email emails
   me=$(git config user.email 2>/dev/null)
-  [[ -n "$me" ]] || {
-    answer ""
-    return
-  }
-  emails=$(git log --no-merges --format=%ae "$BASE_TIP..$HEAD_SHA" 2>/dev/null) || {
-    answer ""
-    return
-  }
+  [[ -n "$me" ]] || return
+  emails=$(git log --no-merges --format=%ae "$BASE_TIP..$HEAD_SHA" 2>/dev/null) || return
   while IFS= read -r email; do
     if [[ -n "$email" && "${email,,}" != "${me,,}" ]]; then
-      answer yes
+      echo yes
       return
     fi
   done <<<"$emails"
-  answer no
+  echo no
 }
 
 signal_dependents() {
-  [[ -n "$HEAD_REF" ]] || {
-    answer ""
-    return
-  }
+  [[ -n "$HEAD_REF" ]] || return
   count_answer "$(gh pr list -R "$REPO" --base="$HEAD_REF" --state open --limit 1 --json number --jq length 2>/dev/null | tr -d '\r')"
 }
 
 signal_base_merged() {
-  history_ready || {
-    answer ""
-    return
-  }
+  history_ready || return
   local merges m
-  merges=$(git rev-list --merges "$BASE_TIP..$HEAD_SHA" 2>/dev/null) || {
-    answer ""
-    return
-  }
+  merges=$(git rev-list --merges "$BASE_TIP..$HEAD_SHA" 2>/dev/null) || return
   for m in $merges; do
     if git merge-base --is-ancestor "$m^2" "$BASE_TIP" 2>/dev/null; then
-      answer yes
+      echo yes
       return
     fi
   done
-  answer no
+  echo no
 }
 
 signal_human_review() {
   [[ -n "$PR" ]] || {
-    answer no
+    echo no
     return
   }
   local reviews
   reviews=$(paged "repos/$REPO/pulls/$PR/reviews")
-  [[ -n "$reviews" && -n "$COMMITS" ]] || {
-    answer ""
-    return
-  }
-  answer "$(jq -nr --argjson commits "$COMMITS" --argjson reviews "$reviews" '
+  [[ -n "$reviews" && -n "$COMMITS" ]] || return
+  jq -nr --argjson commits "$COMMITS" --argjson reviews "$reviews" '
     ($commits | map(.sha)) as $head
     | if any($reviews[];
         .user.type != "Bot" and ((.user.login // "") | endswith("[bot]") | not)
         and (.state | IN("APPROVED", "CHANGES_REQUESTED", "COMMENTED"))
         and (.commit_id as $id | $head | index($id)))
-      then "yes" else "no" end' 2>/dev/null)"
+      then "yes" else "no" end' 2>/dev/null
 }
 
 signal_landing() {
-  [[ -n "$RULES" && -n "$META" ]] || {
-    answer ""
-    return
-  }
+  [[ -n "$RULES" && -n "$META" ]] || return
   case "$(jq -r 'map(select(.type == "merge_queue").parameters.merge_method) | .[0] // ""' <<<"$RULES")" in
-    SQUASH) answer squash ;;
-    ?*) answer keeps-commits ;;
+    SQUASH) echo squash ;;
+    ?*) echo keeps-commits ;;
     *)
-      answer "$(jq -r 'if .squashMergeAllowed then "squash"
+      jq -r 'if .squashMergeAllowed then "squash"
         elif .mergeCommitAllowed or .rebaseMergeAllowed then "keeps-commits"
-        else empty end' <<<"$META" 2>/dev/null)"
+        else empty end' <<<"$META" 2>/dev/null
       ;;
   esac
 }
 
 signal_overlap() {
-  history_ready && [[ "$CHECKOUT_HEAD" == "$HEAD_SHA" ]] || {
-    answer ""
-    return
-  }
+  history_ready && [[ "$CHECKOUT_HEAD" == "$HEAD_SHA" ]] || return
   local out flags=(--paths-only)
   [[ -z "$DEFAULT_BRANCH" || "$BASE" != "$DEFAULT_BRANCH" ]] || flags=()
   out=$(bash "$OVERLAP" ${flags[@]+"${flags[@]}"} "$PWD" "$BASE_TIP" 2>/dev/null)
-  answer "${out%% *}"
+  echo "${out%% *}"
 }
 
 signal_base_change_needed() {
   if [[ "$BASE_FIXED" == 1 || "$1" == yes || "$4" == yes ]]; then
-    answer yes
+    echo yes
   elif [[ "$4" == no && ! ("$2" == yes && "$3" != no) ]]; then
-    answer no
-  else
-    answer ""
+    echo no
   fi
 }
 
@@ -395,10 +331,10 @@ read_setting() {
 PULL="" COMMITS="" RULES="" META="" HEAD_SHA="" HEAD_REF="" BASE_TIP="" CHECKOUT_HEAD="" DEFAULT_BRANCH=""
 load
 read_setting
-behind=$(signal_behind)
-conflict=$(signal_conflict)
-native_stack=$(signal_native_stack)
-overlap=$(signal_overlap)
+behind=$(read_signal signal_behind)
+conflict=$(read_signal signal_conflict)
+native_stack=$(read_signal signal_native_stack)
+overlap=$(read_signal signal_overlap)
 
 jq -cn \
   --arg head_sha "${HEAD_SHA:-unknown}" \
@@ -406,14 +342,14 @@ jq -cn \
   --arg setting_level "$SETTING_LEVEL" \
   --arg behind "$behind" \
   --arg conflict "$conflict" \
-  --arg up_to_date_required "$(signal_up_to_date_required)" \
-  --arg base_change_needed "$(signal_base_change_needed "$conflict" "$native_stack" "$behind" "$overlap")" \
+  --arg up_to_date_required "$(read_signal signal_up_to_date_required)" \
+  --arg base_change_needed "$(read_signal signal_base_change_needed "$conflict" "$native_stack" "$behind" "$overlap")" \
   --arg native_stack "$native_stack" \
-  --arg managed_head "$(signal_managed_head)" \
-  --arg rewrite "$(signal_rewrite)" \
-  --arg other_authors "$(signal_other_authors)" \
-  --arg dependents "$(signal_dependents)" \
-  --arg base_merged "$(signal_base_merged)" \
-  --arg human_review "$(signal_human_review)" \
-  --arg landing "$(signal_landing)" \
+  --arg managed_head "$(read_signal signal_managed_head)" \
+  --arg rewrite "$(read_signal signal_rewrite)" \
+  --arg other_authors "$(read_signal signal_other_authors)" \
+  --arg dependents "$(read_signal signal_dependents)" \
+  --arg base_merged "$(read_signal signal_base_merged)" \
+  --arg human_review "$(read_signal signal_human_review)" \
+  --arg landing "$(read_signal signal_landing)" \
   '$ARGS.named'

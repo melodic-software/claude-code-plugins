@@ -1,10 +1,11 @@
+from __future__ import annotations
+
 import base64
 import contextlib
 import gzip
 import importlib.util
 import io
 import json
-import os
 import shutil
 import sqlite3
 import subprocess
@@ -33,7 +34,7 @@ _COUNT_SQL = {
 
 
 def run(*args, cwd=None):
-    return subprocess.run(  # noqa: S603  # invokes trace_to_sqlite.py under test with sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
@@ -52,6 +53,17 @@ def query(db, sql, params=()):
         return con.execute(sql, params).fetchall()
 
 
+def heap_data():
+    return json.loads(HEAP.read_text(encoding="utf-8"))
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location("trace_to_sqlite", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class TempDirCase(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="trace-to-sqlite-test-"))
@@ -62,18 +74,34 @@ class TempDirCase(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf-8")
         return path
 
-    def assert_refused(self, result, out):
+    def load(self, src: Path, *options: str, cwd: Path | None = None) -> Path:
+        out = self.tmp / f"{src.name}.db"
+        result = run("--in", src, "--out", out, *options, cwd=cwd)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return out
+
+    def refuse(self, src: Path, *options: str):
+        out = self.tmp / f"{src.name}.db"
+        result = run("--in", src, "--out", out, *options)
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(result.stdout, "")
         self.assertFalse(out.exists())
         self.assertFalse(Path(str(out) + ".partial").exists())
+        return result
 
 
 class LoadsEachFormat(TempDirCase):
+    def test_lookup_indexes_are_in_every_output(self):
+        out = self.load(CPUPROFILE)
+        rows = query(
+            out,
+            "SELECT name, tbl_name FROM sqlite_master "
+            "WHERE type = 'index' AND sql IS NOT NULL ORDER BY name",
+        )
+        self.assertEqual(rows, [("edges_to", "edges"), ("samples_frame", "samples")])
+
     def test_cpuprofile_tables(self):
-        out = self.tmp / "cpu.db"
-        result = run("--in", CPUPROFILE, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(CPUPROFILE)
         self.assertEqual(count(out, "frames"), 5)
         self.assertEqual(count(out, "samples"), 7)
         self.assertEqual(count(out, "nodes"), 0)
@@ -93,9 +121,7 @@ class LoadsEachFormat(TempDirCase):
         )
 
     def test_chrome_trace_tables(self):
-        out = self.tmp / "trace.db"
-        result = run("--in", TRACE, "--out", out, "--format", "chrome-trace")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(TRACE, "--format", "chrome-trace")
         self.assertEqual(count(out, "events"), 5)
         self.assertEqual(count(out, "frames"), 3)
         self.assertEqual(count(out, "samples"), 4)
@@ -109,9 +135,7 @@ class LoadsEachFormat(TempDirCase):
         )
 
     def test_heapsnapshot_tables(self):
-        out = self.tmp / "heap.db"
-        result = run("--in", HEAP, "--out", out, "--format", "heapsnapshot")
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(HEAP, "--format", "heapsnapshot")
         self.assertEqual(count(out, "nodes"), 5)
         self.assertEqual(count(out, "edges"), 4)
         self.assertEqual(
@@ -156,9 +180,7 @@ class DetectsFormat(TempDirCase):
             "events.json",
             [{"name": "RunTask", "ph": "X", "ts": 1, "dur": 2, "pid": 1, "tid": 1}],
         )
-        out = self.tmp / "events.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertEqual(count(out, "events"), 1)
 
 
@@ -166,21 +188,16 @@ class RefusesBadInput(TempDirCase):
     def test_malformed_json(self):
         path = self.tmp / "broken.cpuprofile"
         path.write_text('{"nodes": [', encoding="utf-8")
-        out = self.tmp / "broken.db"
-        self.assert_refused(run("--in", path, "--out", out), out)
+        self.refuse(path)
 
     def test_shape_that_does_not_match_the_named_format(self):
-        out = self.tmp / "wrong.db"
-        self.assert_refused(
-            run("--in", CPUPROFILE, "--out", out, "--format", "heapsnapshot"), out
-        )
+        self.refuse(CPUPROFILE, "--format", "heapsnapshot")
 
     def test_heap_edge_pointing_outside_the_node_array(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["edges"][-1] = 700
         path = self.write_json("bad-edge.heapsnapshot", data)
-        out = self.tmp / "bad-edge.db"
-        self.assert_refused(run("--in", path, "--out", out), out)
+        self.refuse(path)
 
     def test_heap_negative_type_or_name_index(self):
         for label, array, at in (
@@ -190,29 +207,23 @@ class RefusesBadInput(TempDirCase):
             ("edge name", "edges", 7),
         ):
             with self.subTest(label):
-                data = json.loads(HEAP.read_text(encoding="utf-8"))
+                data = heap_data()
                 data[array][at] = -1
                 path = self.write_json(f"neg-{at}-{array}.heapsnapshot", data)
-                out = self.tmp / f"neg-{at}-{array}.db"
-                self.assert_refused(run("--in", path, "--out", out), out)
+                self.refuse(path)
 
     def test_heap_edges_beyond_the_edge_counts(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["edges"] += [2, 5, 7]
         path = self.write_json("extra-edge.heapsnapshot", data)
-        out = self.tmp / "extra-edge.db"
-        self.assert_refused(run("--in", path, "--out", out), out)
+        self.refuse(path)
 
     def test_unknown_format(self):
         path = self.write_json("other.json", {"rows": [1, 2, 3]})
-        out = self.tmp / "other.db"
-        self.assert_refused(run("--in", path, "--out", out), out)
+        self.refuse(path)
 
     def test_unknown_format_name(self):
-        out = self.tmp / "pprof.db"
-        self.assert_refused(
-            run("--in", CPUPROFILE, "--out", out, "--format", "pprof"), out
-        )
+        self.refuse(CPUPROFILE, "--format", "pprof")
 
     def test_existing_out_is_not_overwritten(self):
         out = self.tmp / "keep.db"
@@ -223,10 +234,7 @@ class RefusesBadInput(TempDirCase):
         self.assertEqual(out.read_bytes(), b"earlier result")
 
     def test_missing_input(self):
-        out = self.tmp / "none.db"
-        self.assert_refused(
-            run("--in", self.tmp / "absent.cpuprofile", "--out", out), out
-        )
+        self.refuse(self.tmp / "absent.cpuprofile")
 
     def test_missing_arguments(self):
         result = run("--in", CPUPROFILE)
@@ -250,9 +258,7 @@ class TreatsContentAsData(TempDirCase):
         data = json.loads(CPUPROFILE.read_text(encoding="utf-8"))
         data["nodes"][4]["callFrame"]["functionName"] = hostile
         path = self.write_json("hostile.cpuprofile", data)
-        out = self.tmp / "hostile.db"
-        result = run("--in", path, "--out", out, cwd=self.tmp)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path, cwd=self.tmp)
         self.assertEqual(
             query(out, "SELECT name FROM frames WHERE id = 5"), [(hostile,)]
         )
@@ -263,14 +269,12 @@ class TreatsContentAsData(TempDirCase):
         github_token = "ghp_" + "Q7" * 18
         aws_key = "AKIA" + "QWERTYUIOPASDFGH"
         bearer = "Bearer " + "eyJhbGciOi.payload.sig"
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["strings"][4] = github_token
         data["strings"][5] = aws_key
         data["strings"][6] = bearer
         path = self.write_json("secrets.heapsnapshot", data)
-        out = self.tmp / "secrets.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertEqual(
             query(out, "SELECT name FROM nodes WHERE idx = 4"), [("<REDACTED>",)]
         )
@@ -278,10 +282,9 @@ class TreatsContentAsData(TempDirCase):
             query(out, "SELECT name FROM edges ORDER BY seq")[2:],
             [("<REDACTED>",), ("<REDACTED>",)],
         )
-        with contextlib.closing(sqlite3.connect(out)) as con:
-            dump = "\n".join(con.iterdump())
+        text = dump(out)
         for secret in (github_token, aws_key, "eyJhbGciOi"):
-            self.assertNotIn(secret, dump)
+            self.assertNotIn(secret, text)
 
 
 GITHUB_TOKEN = "ghp_" + "Zx4" * 12
@@ -324,9 +327,7 @@ class RedactsEveryStringField(TempDirCase):
                 ]
             },
         )
-        out = self.tmp / "stateless.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertNotIn("FAKE-not_a_token", dump(out))
         self.assertIn("<REDACTED>", dump(out))
 
@@ -347,9 +348,7 @@ class RedactsEveryStringField(TempDirCase):
                 ]
             },
         )
-        out = self.tmp / "rs256.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         text = dump(out)
         for fragment in (
             FAKE_PAYLOAD,
@@ -365,9 +364,7 @@ class RedactsEveryStringField(TempDirCase):
             "tokens.json",
             {"traceEvents": [{"name": "RunTask", "ph": GITHUB_TOKEN, "pid": AWS_KEY}]},
         )
-        out = self.tmp / "tokens.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertEqual(
             query(out, "SELECT ph, pid FROM events"), [("<REDACTED>", "<REDACTED>")]
         )
@@ -379,19 +376,15 @@ class RedactsEveryStringField(TempDirCase):
         path = self.write_json(
             "bearer.json", {"traceEvents": [{"name": "RunTask", "args": args}]}
         )
-        out = self.tmp / "bearer.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertNotIn("secretpart", dump(out))
 
     def test_heap_node_type_and_element_edge_name(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["snapshot"]["meta"]["node_types"][0][9] = GITHUB_TOKEN
         data["edges"][1] = AWS_KEY
         path = self.write_json("tokens.heapsnapshot", data)
-        out = self.tmp / "tokens-heap.db"
-        result = run("--in", path, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.load(path)
         self.assertEqual(
             query(out, "SELECT type FROM nodes WHERE idx IN (0, 1)"),
             [("<REDACTED>",), ("<REDACTED>",)],
@@ -406,9 +399,7 @@ class RedactsEveryStringField(TempDirCase):
 
 class RefusesCleanly(TempDirCase):
     def assert_one_line_refusal(self, path):
-        out = self.tmp / (path.name + ".db")
-        result = run("--in", path, "--out", out)
-        self.assert_refused(result, out)
+        result = self.refuse(path)
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
 
@@ -424,16 +415,14 @@ class RefusesCleanly(TempDirCase):
         self.assert_one_line_refusal(path)
 
     def test_heap_with_empty_node_fields(self):
-        data = json.loads(HEAP.read_text(encoding="utf-8"))
+        data = heap_data()
         data["snapshot"]["meta"]["node_fields"] = []
         self.assert_one_line_refusal(self.write_json("no-fields.heapsnapshot", data))
 
 
 class CapsInputSize(TempDirCase):
     def run_capped(self, path, out, cap):
-        spec = importlib.util.spec_from_file_location("trace_to_sqlite", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        module = load_module()
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
             mock.patch.object(module, "MAX_INPUT_BYTES", cap),
@@ -466,25 +455,19 @@ class CapsInputSize(TempDirCase):
 
 
 class WritesAtomically(TempDirCase):
-    def load_module(self):
-        spec = importlib.util.spec_from_file_location("trace_to_sqlite", SCRIPT)
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-
     def test_rename_is_the_last_step(self):
-        module = self.load_module()
+        module = load_module()
         out = self.tmp / "renamed.db"
         seen = []
-        real_replace = os.replace
+        real_replace = Path.replace
 
-        def fake_replace(src, dst):
-            seen.append((Path(src), Path(dst), Path(src).exists(), Path(dst).exists()))
-            real_replace(src, dst)
+        def fake_replace(src: Path, dst: Path) -> Path:
+            seen.append((src, dst, src.exists(), dst.exists()))
+            return real_replace(src, dst)
 
         stdout = io.StringIO()
         with (
-            mock.patch.object(module.os, "replace", side_effect=fake_replace),
+            mock.patch.object(Path, "replace", fake_replace),
             contextlib.redirect_stdout(stdout),
         ):
             status = module.main(["--in", str(CPUPROFILE), "--out", str(out)])
@@ -493,10 +476,10 @@ class WritesAtomically(TempDirCase):
         self.assertEqual(seen, [(Path(str(out) + ".partial"), out, True, False)])
 
     def test_run_stopped_before_the_rename_leaves_no_out(self):
-        module = self.load_module()
+        module = load_module()
         out = self.tmp / "stopped.db"
         with (
-            mock.patch.object(module.os, "replace", side_effect=KeyboardInterrupt),
+            mock.patch.object(Path, "replace", side_effect=KeyboardInterrupt),
             self.assertRaises(KeyboardInterrupt),
         ):
             module.main(["--in", str(CPUPROFILE), "--out", str(out)])
@@ -537,8 +520,6 @@ def node(node_id, name, parent=None):
 
 
 class FormatPageQueries(TempDirCase):
-    """The format pages' queries keep two profiles of one trace apart."""
-
     def two_profile_db(self):
         trace = self.write_json(
             "two.trace.json",
@@ -563,10 +544,7 @@ class FormatPageQueries(TempDirCase):
                 ),
             ],
         )
-        out = self.tmp / "two.db"
-        result = run("--in", trace, "--out", out)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return out
+        return self.load(trace)
 
     def test_caller_path_stays_inside_one_profile(self):
         db = self.two_profile_db()
@@ -584,8 +562,6 @@ class FormatPageQueries(TempDirCase):
 
 
 class SamplesOnTheTraceClock(TempDirCase):
-    """samples.ts is the profile's startTime plus the deltas up to that sample."""
-
     def test_trace_samples_carry_trace_clock_ts_and_join_events(self):
         trace = self.write_json(
             "clock.trace.json",
@@ -608,9 +584,7 @@ class SamplesOnTheTraceClock(TempDirCase):
                 ),
             ],
         )
-        db = self.tmp / "clock.db"
-        result = run("--in", trace, "--out", db)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        db = self.load(trace)
         self.assertEqual(
             query(db, "SELECT ts FROM samples ORDER BY seq"),
             [(1100,), (1200,), (1300,), (1400,)],
@@ -628,17 +602,14 @@ class SamplesOnTheTraceClock(TempDirCase):
                 chunk(8, "0x1", [node(1, "(root)")], [1], [100]),
             ],
         )
-        db = self.tmp / "nostart.db"
-        result = run("--in", trace, "--out", db)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        db = self.load(trace)
         self.assertEqual(
             query(db, "SELECT profile, ts FROM samples ORDER BY profile, seq"),
             [("7:0x1", None), ("7:0x1", None), ("8:0x1", None)],
         )
 
     def test_cpuprofile_samples_start_at_its_start_time(self):
-        db = self.tmp / "cpu.db"
-        self.assertEqual(run("--in", CPUPROFILE, "--out", db).returncode, 0)
+        db = self.load(CPUPROFILE)
         self.assertEqual(
             query(db, "SELECT ts FROM samples WHERE seq IN (0, 6) ORDER BY seq"),
             [(1001000,), (1007000,)],

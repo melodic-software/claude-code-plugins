@@ -11,12 +11,8 @@ SHA=0123456789abcdef0123456789abcdef01234567
 OTHER=fedcba9876543210fedcba9876543210fedcba98
 T=$'\t'
 
-fails=0
-pass() { printf 'ok   - %s\n' "$1"; }
-fail() {
-  printf 'FAIL - %s\n' "$1" >&2
-  fails=$((fails + 1))
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
 row() { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$@"; }
 
@@ -49,11 +45,14 @@ expect_absent() {
   if grep -q -- "$2" <<<"$out"; then fail "$1 - unexpected '$2' in: $out"; else pass "$1"; fi
 }
 
-M1="$(row app.py 7 7 comparison-inversion 'if amount > LIMIT:' 'if amount <= LIMIT:' killed)"
-M2="$(row app.py 8 8 statement-removal 'amount = amount * 0.9' pass killed)"
-M2S="$(row app.py 8 8 statement-removal 'amount = amount * 0.9' pass survived)"
-M3="$(row app.py 9 9 statement-removal 'amount = amount * 1.2' pass survived)"
-M3K="$(row app.py 9 9 statement-removal 'amount = amount * 1.2' pass killed)"
+m1() { row app.py 7 7 comparison-inversion 'if amount > LIMIT:' 'if amount <= LIMIT:' "$1"; }
+m2() { row app.py 8 8 statement-removal 'amount = amount * 0.9' pass "$1"; }
+m3() { row app.py 9 9 statement-removal 'amount = amount * 1.2' pass "$1"; }
+M1="$(m1 killed)"
+M2="$(m2 killed)"
+M2S="$(m2 survived)"
+M3="$(m3 survived)"
+M3K="$(m3 killed)"
 
 a="$(rec a1 "$SHA" "$M1" "$M2" "$M3")"
 b="$(rec b1 "$SHA" "$M1" "$M2" "$M3")"
@@ -109,14 +108,14 @@ expect "a missing file refuses" 2
 cmp "$WORK/empty" "$a"
 expect "an empty before file refuses" 2
 
-TO="$(row app.py 7 7 comparison-inversion 'if amount > LIMIT:' 'if amount <= LIMIT:' timeout)"
+TO="$(m1 timeout)"
 cmp "$(rec t1 "$SHA" "$TO")" "$(rec t2 "$SHA" "$M1")"
 expect "timeout then killed is not a loss" 0
 cmp "$(rec t3 "$SHA" "$M1")" "$(rec t4 "$SHA" "$TO")"
 expect "killed then timeout is not a loss" 0
 
-INV="$(row app.py 7 7 comparison-inversion 'if amount > LIMIT:' 'if amount <= LIMIT:' invalid)"
-NOC="$(row app.py 7 7 comparison-inversion 'if amount > LIMIT:' 'if amount <= LIMIT:' no-coverage)"
+INV="$(m1 invalid)"
+NOC="$(m1 no-coverage)"
 cmp "$(rec i1 "$SHA" "$M1")" "$(rec i2 "$SHA" "$INV")"
 expect "killed then invalid is a loss" 1 "newly-surviving app.py:7 comparison-inversion"
 cmp "$(rec n1 "$SHA" "$M1")" "$(rec n2 "$SHA" "$NOC")"

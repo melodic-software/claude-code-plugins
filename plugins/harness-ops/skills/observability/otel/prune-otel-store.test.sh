@@ -9,11 +9,6 @@ readonly LIFECYCLE="$SCRIPT_DIR/prune-collector-lifecycle.sh"
 
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
-  FAILED=$((FAILED + 1))
-}
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -21,18 +16,17 @@ unset CC_OTEL_STORE CLAUDE_PROJECT_DIR
 export CC_OTEL_TEST_ROOT="$TMP"
 
 unset RETENTION_DAYS CC_OTEL_RETENTION_DAYS CC_OTEL_BODY_RETENTION_DAYS CC_OTEL_COLD_KEEP_USER_PROMPTS \
-  CC_OTEL_HOT_MAX_MB CC_OTEL_HOT_TOTAL_MAX_MB
+  CC_OTEL_HOT_MAX_MB CC_OTEL_HOT_TOTAL_MAX_MB \
+  CC_OTEL_STOP_CMD CC_OTEL_RUNNING_CMD CC_OTEL_VERIFY_CMD CC_OTEL_COMPACT_CMD CC_OTEL_START_CMD
 
 STOP_STUB="$TMP/stop-stub.sh"
 START_STUB="$TMP/start-stub.sh"
 QUERY_ERROR_STUB="$TMP/query-error-stub.sh"
 COMPACT_STUB="$TMP/compact-stub.sh"
 printf '#!/usr/bin/env bash\ntouch "%s/stopped.marker"\n' "$TMP" >"$STOP_STUB"
-# shellcheck disable=SC2016  # literal CC_OTEL_STORE expansion must reach the stub script
 printf '#!/usr/bin/env bash\n( if mkdir "${CC_OTEL_STORE:?}/.prune-in-progress" 2>/dev/null; then exit 1; else touch "%s/concurrent-blocked.marker"; fi )\nwait\ntouch "%s/restarted.marker"\n' \
   "$TMP" "$TMP" >"$START_STUB"
 printf '#!/usr/bin/env bash\nexit 2\n' >"$QUERY_ERROR_STUB"
-# shellcheck disable=SC2016  # literal $2 must reach the stub script unexpanded
 printf '#!/usr/bin/env bash\n: >"$2"\n' >"$COMPACT_STUB"
 chmod +x "$STOP_STUB" "$START_STUB" "$QUERY_ERROR_STUB" "$COMPACT_STUB"
 
@@ -85,13 +79,22 @@ new_store() {
   mkdir -p "$d"
   printf '%s' "$d"
 }
+aged_store() {
+  local s
+  s="$(new_store "$1")"
+  {
+    log_line "$RECENT" "$RECENT"
+    log_line "$OLD" "$OLD"
+  } >"$s/cc-logs.json"
+  printf '%s' "$s"
+}
 run_prune() {
   CC_OTEL_STORE="$1" \
-    CC_OTEL_STOP_CMD="$STOP_STUB" \
-    CC_OTEL_RUNNING_CMD=false \
-    CC_OTEL_VERIFY_CMD=true \
-    CC_OTEL_COMPACT_CMD="$COMPACT_STUB" \
-    CC_OTEL_START_CMD="$START_STUB" \
+    CC_OTEL_STOP_CMD="${CC_OTEL_STOP_CMD:-$STOP_STUB}" \
+    CC_OTEL_RUNNING_CMD="${CC_OTEL_RUNNING_CMD:-false}" \
+    CC_OTEL_VERIFY_CMD="${CC_OTEL_VERIFY_CMD:-true}" \
+    CC_OTEL_COMPACT_CMD="${CC_OTEL_COMPACT_CMD:-$COMPACT_STUB}" \
+    CC_OTEL_START_CMD="${CC_OTEL_START_CMD:-$START_STUB}" \
     bash "$SCRIPT" "${@:2}" 2>&1
 }
 run_prune_real() {
@@ -102,6 +105,8 @@ run_prune_real() {
     bash "$SCRIPT" "${@:2}" 2>&1
 }
 
+assert_present() { if [[ -e "$2" ]]; then pass "$1"; else fail "$1" present absent; fi; }
+assert_absent() { if [[ ! -e "$2" ]]; then pass "$1"; else fail "$1" absent present; fi; }
 dq() {
   duckdb -csv -noheader -c "$1" 2>/dev/null | tr -d '\r'
 }
@@ -141,15 +146,11 @@ for store in "$outside" "$TMP/../cc-otel-guard-probe-$$" "$TMP/missing/../../cc-
   assert_eq "guard: $store exits 2" "2" "$rc"
   assert_contains "guard: $store refused" "$out" "outside CC_OTEL_TEST_ROOT"
 done
-assert_eq "guard: outside store never created" "no" "$([[ -e "$outside" ]] && echo yes || echo no)"
+assert_absent "guard: outside store never created" "$outside"
 out="$(CC_OTEL_STORE="$TMP/guard-inside" bash "$SCRIPT" --dry-run 2>&1)"
 assert_contains "guard: a store inside the root runs" "$out" "action=dry-run"
 
-S="$(new_store dry)"
-{
-  log_line "$RECENT" "$RECENT"
-  log_line "$OLD" "$OLD"
-} >"$S/cc-logs.json"
+S="$(aged_store dry)"
 before="$(wc -l <"$S/cc-logs.json" | tr -d ' \r')"
 out="$(run_prune "$S" --dry-run)"
 rc=$?
@@ -159,24 +160,16 @@ assert_contains "--dry-run action" "$out" "action=dry-run"
 after="$(wc -l <"$S/cc-logs.json" | tr -d ' \r')"
 assert_eq "--dry-run leaves file unchanged" "$before" "$after"
 assert_not_contains "--dry-run never stops Collector" "$(ls "$TMP")" "stopped.marker"
-if [[ -d "$S/cold" ]]; then
-  fail "--dry-run creates no cold dir" "absent" "present"
-else
-  pass "--dry-run creates no cold dir"
-fi
-if [[ -e "$S/.last-prune" ]]; then fail "--dry-run writes no last-prune stamp" "absent" "present"; else pass "--dry-run writes no last-prune stamp"; fi
+assert_absent "--dry-run creates no cold dir" "$S/cold"
+assert_absent "--dry-run writes no last-prune stamp" "$S/.last-prune"
 
 S="$(new_store footgun-log)"
 log_line "$OLD" "$RECENT" >"$S/cc-logs.json"
 out="$(run_prune "$S" --dry-run)"
 assert_contains "anchored regex keys on timeUnixNano not observedTimeUnixNano" "$out" "cc-logs.json: kept=0 dropped=1 total=1"
 
-S="$(new_store real)"
+S="$(aged_store real)"
 rm -f "$TMP/stopped.marker" "$TMP/restarted.marker"
-{
-  log_line "$RECENT" "$RECENT"
-  log_line "$OLD" "$OLD"
-} >"$S/cc-logs.json"
 {
   metric_line "$RECENT" "$RECENT"
   metric_line "$OLD" "$OLD"
@@ -189,61 +182,43 @@ assert_eq "cc-logs trimmed to 1 kept line" "1" "$(wc -l <"$S/cc-logs.json" | tr 
 assert_eq "cc-metrics trimmed to 1 kept line" "1" "$(wc -l <"$S/cc-metrics.json" | tr -d ' \r')"
 assert_contains "kept line is the recent one (logs)" "$(cat "$S/cc-logs.json")" "$RECENT"
 assert_not_contains "old line removed (logs)" "$(cat "$S/cc-logs.json")" "$OLD"
-if [[ -f "$TMP/stopped.marker" ]]; then pass "real run stopped the Collector"; else fail "real run stopped the Collector" "stopped.marker" "absent"; fi
-if [[ -f "$TMP/restarted.marker" ]]; then pass "real run restarted the Collector"; else fail "real run restarted the Collector" "restarted.marker" "absent"; fi
-if [[ -f "$TMP/concurrent-blocked.marker" ]]; then pass "restart runs while sentinel still blocks a concurrent prune"; else fail "restart runs while sentinel still blocks a concurrent prune" "concurrent-blocked.marker" "absent"; fi
-if [[ -d "$S/.prune-in-progress" ]]; then fail "sentinel removed after run" "absent" "present"; else pass "sentinel removed after run"; fi
+assert_present "real run stopped the Collector" "$TMP/stopped.marker"
+assert_present "real run restarted the Collector" "$TMP/restarted.marker"
+assert_present "restart runs while sentinel still blocks a concurrent prune" "$TMP/concurrent-blocked.marker"
+assert_absent "sentinel removed after run" "$S/.prune-in-progress"
 stamp="$(cat "$S/.last-prune" 2>/dev/null)"
 if [[ "$stamp" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then pass "real run writes an ISO-8601 UTC last-prune stamp"; else fail "real run writes an ISO-8601 UTC last-prune stamp" "ISO-8601 Z" "$stamp"; fi
 
-S="$(new_store stopfail)"
+S="$(aged_store stopfail)"
 rm -f "$TMP/restarted.marker"
-{
-  log_line "$RECENT" "$RECENT"
-  log_line "$OLD" "$OLD"
-} >"$S/cc-logs.json"
 before="$(cat "$S/cc-logs.json")"
-out="$(CC_OTEL_STORE="$S" CC_OTEL_STOP_CMD=false CC_OTEL_RUNNING_CMD=false \
-  CC_OTEL_VERIFY_CMD=true CC_OTEL_COMPACT_CMD="$COMPACT_STUB" \
-  CC_OTEL_START_CMD="$START_STUB" bash "$SCRIPT" 2>&1)"
+out="$(CC_OTEL_STOP_CMD=false run_prune "$S")"
 rc=$?
 assert_eq "stop failure exits nonzero" "1" "$rc"
 assert_eq "stop failure leaves the store byte-identical" "$before" "$(cat "$S/cc-logs.json")"
-if [[ -d "$S/.prune-in-progress" ]]; then fail "stop failure removes sentinel" "absent" "present"; else pass "stop failure removes sentinel"; fi
+assert_absent "stop failure removes sentinel" "$S/.prune-in-progress"
 assert_not_contains "stop failure does not start a service it never stopped" "$(ls "$TMP")" "restarted.marker"
 
-S="$(new_store startfail)"
-{
-  log_line "$RECENT" "$RECENT"
-  log_line "$OLD" "$OLD"
-} >"$S/cc-logs.json"
-out="$(CC_OTEL_STORE="$S" CC_OTEL_STOP_CMD="$STOP_STUB" CC_OTEL_RUNNING_CMD=false \
-  CC_OTEL_VERIFY_CMD=true CC_OTEL_COMPACT_CMD="$COMPACT_STUB" \
-  CC_OTEL_START_CMD=false bash "$SCRIPT" 2>&1)"
+S="$(aged_store startfail)"
+out="$(CC_OTEL_START_CMD=false run_prune "$S")"
 rc=$?
 assert_eq "start failure exits nonzero" "1" "$rc"
 assert_contains "start failure is visible" "$out" "failed to restart Collector service"
 assert_eq "start failure occurs after the verified trim" "1" "$(wc -l <"$S/cc-logs.json" | tr -d ' \r')"
-if [[ -d "$S/.prune-in-progress" ]]; then fail "start failure removes sentinel" "absent" "present"; else pass "start failure removes sentinel"; fi
-assert_eq "start failure writes no last-prune stamp" "absent" "$([[ -e "$S/.last-prune" ]] && echo present || echo absent)"
+assert_absent "start failure removes sentinel" "$S/.prune-in-progress"
+assert_absent "start failure writes no last-prune stamp" "$S/.last-prune"
 
-S="$(new_store querystatusfail)"
+S="$(aged_store querystatusfail)"
 rm -f "$TMP/restarted.marker" "$TMP/concurrent-blocked.marker"
-{
-  log_line "$RECENT" "$RECENT"
-  log_line "$OLD" "$OLD"
-} >"$S/cc-logs.json"
 before="$(cat "$S/cc-logs.json")"
-out="$(CC_OTEL_STORE="$S" CC_OTEL_STOP_CMD="$STOP_STUB" CC_OTEL_RUNNING_CMD="$QUERY_ERROR_STUB" \
-  CC_OTEL_VERIFY_CMD=true CC_OTEL_COMPACT_CMD="$COMPACT_STUB" \
-  CC_OTEL_START_CMD="$START_STUB" bash "$SCRIPT" 2>&1)"
+out="$(CC_OTEL_RUNNING_CMD="$QUERY_ERROR_STUB" run_prune "$S")"
 rc=$?
 assert_eq "service-query error exits nonzero" "1" "$rc"
 assert_contains "service-query error is distinct from Stopped" "$out" "action=error-collector-status-query"
 assert_eq "service-query error leaves the store byte-identical" "$before" "$(cat "$S/cc-logs.json")"
-if [[ -f "$TMP/restarted.marker" ]]; then pass "service-query error restarts the stopped Collector"; else fail "service-query error restarts the stopped Collector" "restarted.marker" "absent"; fi
-if [[ -f "$TMP/concurrent-blocked.marker" ]]; then pass "service-query recovery restart remains under lock"; else fail "service-query recovery restart remains under lock" "concurrent-blocked.marker" "absent"; fi
-if [[ -d "$S/.prune-in-progress" ]]; then fail "service-query error removes sentinel last" "absent" "present"; else pass "service-query error removes sentinel last"; fi
+assert_present "service-query error restarts the stopped Collector" "$TMP/restarted.marker"
+assert_present "service-query recovery restart remains under lock" "$TMP/concurrent-blocked.marker"
+assert_absent "service-query error removes sentinel last" "$S/.prune-in-progress"
 
 S="$(new_store allstale)"
 rm -f "$TMP/stopped.marker"
@@ -256,8 +231,8 @@ rc=$?
 assert_eq "all-stale real run exits 0" "0" "$rc"
 assert_contains "all-stale => action=pruned" "$out" "action=pruned"
 assert_eq "all-stale file emptied to 0 lines" "0" "$(wc -l <"$S/cc-logs.json" | tr -d ' \r')"
-if [[ -f "$S/cc-logs.json.prune.tmp" ]]; then fail "all-stale cleaned up temp" "absent" "temp left behind"; else pass "all-stale cleaned up temp"; fi
-if [[ -d "$S/.prune-in-progress" ]]; then fail "all-stale sentinel removed" "absent" "present"; else pass "all-stale sentinel removed"; fi
+assert_absent "all-stale cleaned up temp" "$S/cc-logs.json.prune.tmp"
+assert_absent "all-stale sentinel removed" "$S/.prune-in-progress"
 
 S="$(new_store allrecent)"
 rm -f "$TMP/stopped.marker"
@@ -269,11 +244,7 @@ out="$(run_prune "$S")"
 assert_contains "all-recent => nothing-to-prune" "$out" "action=noop-nothing-to-prune"
 assert_eq "all-recent leaves file unchanged" "2" "$(wc -l <"$S/cc-logs.json" | tr -d ' \r')"
 assert_not_contains "all-recent never stops Collector" "$(ls "$TMP")" "stopped.marker"
-if [[ -d "$S/cold" ]]; then
-  fail "all-recent noop creates no cold dir" "absent" "present"
-else
-  pass "all-recent noop creates no cold dir"
-fi
+assert_absent "all-recent noop creates no cold dir" "$S/cold"
 
 S="$(new_store partial)"
 log_line "$RECENT" "$RECENT" >"$S/cc-logs.json"
@@ -283,13 +254,9 @@ assert_contains "partial line dropped" "$out" "action=pruned"
 assert_eq "only the complete recent line survives" "1" "$(wc -l <"$S/cc-logs.json" | tr -d ' \r')"
 assert_not_contains "partial fragment removed" "$(cat "$S/cc-logs.json")" "truncatedBatchNoTimestamp"
 
-S="$(new_store locked)"
+S="$(aged_store locked)"
 mkdir -p "$S/.prune-in-progress"
 rm -f "$TMP/stopped.marker"
-{
-  log_line "$RECENT" "$RECENT"
-  log_line "$OLD" "$OLD"
-} >"$S/cc-logs.json"
 out="$(run_prune "$S")"
 assert_contains "lock held => noop-locked" "$out" "action=noop-locked"
 assert_eq "locked run leaves file unchanged" "2" "$(wc -l <"$S/cc-logs.json" | tr -d ' \r')"
@@ -300,7 +267,6 @@ race_log="$TMP/sentinel-race.log"
 : >"$race_log"
 race_pids=()
 for _ in $(seq 16); do
-  # shellcheck disable=SC2016  # the inner script expands its own variables
   bash -c 'err() { :; }; source "$1"; SENTINEL="$2"
     for _ in $(seq 200); do
       take_sentinel || continue
@@ -319,26 +285,15 @@ SVC="$TMP/svc-state"
 SVC_STOP="$TMP/svc-stop.sh"
 SVC_START="$TMP/svc-start.sh"
 SVC_RUNNING="$TMP/svc-running.sh"
-# shellcheck disable=SC2016  # the stub expands its own $PPID
 printf '#!/usr/bin/env bash\necho stopped >"%s"\nif [[ -e "%s/kill-once" ]]; then rm -f "%s/kill-once"; kill -9 "$PPID"; fi\n' \
   "$SVC" "$TMP" "$TMP" >"$SVC_STOP"
 printf '#!/usr/bin/env bash\necho running >"%s"\n' "$SVC" >"$SVC_START"
-# shellcheck disable=SC2016  # the stub expands its own $(cat)
 printf '#!/usr/bin/env bash\n[[ "$(cat "%s")" == running ]]\n' "$SVC" >"$SVC_RUNNING"
 chmod +x "$SVC_STOP" "$SVC_START" "$SVC_RUNNING"
 run_svc() {
-  CC_OTEL_STORE="$1" CC_OTEL_STOP_CMD="$SVC_STOP" CC_OTEL_START_CMD="$SVC_START" \
+  CC_OTEL_STORE="$1" CC_OTEL_STOP_CMD="$SVC_STOP" CC_OTEL_START_CMD="${CC_OTEL_START_CMD:-$SVC_START}" \
     CC_OTEL_RUNNING_CMD="$SVC_RUNNING" CC_OTEL_VERIFY_CMD=true CC_OTEL_COMPACT_CMD="$COMPACT_STUB" \
     bash "$SCRIPT" "${@:2}" 2>&1
-}
-aged_store() {
-  local s
-  s="$(new_store "$1")"
-  {
-    log_line "$RECENT" "$RECENT"
-    log_line "$OLD" "$OLD"
-  } >"$s/cc-logs.json"
-  printf '%s' "$s"
 }
 
 S="$(aged_store killed)"
@@ -346,20 +301,18 @@ echo running >"$SVC"
 touch "$TMP/kill-once"
 (run_svc "$S" >/dev/null) 2>/dev/null
 assert_eq "killed prune: Collector left stopped" "stopped" "$(cat "$SVC")"
-assert_eq "killed prune: sentinel left behind" "yes" "$([[ -d "$S/.prune-in-progress" ]] && echo yes || echo no)"
+assert_present "killed prune: sentinel left behind" "$S/.prune-in-progress"
 out="$(run_svc "$S")"
 rc=$?
 assert_eq "after a killed prune: next run exits 0" "0" "$rc"
 assert_contains "after a killed prune: stale sentinel taken over" "$out" "took over a stale sentinel"
 assert_contains "after a killed prune: next run prunes" "$out" "action=pruned"
 assert_eq "after a killed prune: Collector running again" "running" "$(cat "$SVC")"
-assert_eq "after a killed prune: sentinel released" "no" "$([[ -e "$S/.prune-in-progress" ]] && echo yes || echo no)"
+assert_absent "after a killed prune: sentinel released" "$S/.prune-in-progress"
 assert_eq "after a killed prune: aged line trimmed" "1" "$(wc -l <"$S/cc-logs.json" | tr -d ' \r')"
 
 S="$(aged_store liveholder)"
 echo stopped >"$SVC"
-# The holder exits on the release file without releasing the sentinel, leaving a dead owner.
-# shellcheck disable=SC2016  # the inner script expands its own variables
 bash -c 'err() { :; }; source "$1"; SENTINEL="$2"; take_sentinel || exit; while [[ ! -e "$3" ]]; do sleep 0.1; done' \
   _ "$LIFECYCLE" "$S/.prune-in-progress" "$TMP/release-holder" >/dev/null 2>&1 </dev/null &
 holder=$!
@@ -387,7 +340,7 @@ out="$(run_svc "$S")"
 rc=$?
 assert_eq "live holder past the bound: run exits 1" "1" "$rc"
 assert_contains "live holder past the bound: reported" "$out" "action=error-lock-held"
-assert_eq "live holder past the bound: lock kept" "yes" "$([[ -d "$S/.prune-in-progress" ]] && echo yes || echo no)"
+assert_present "live holder past the bound: lock kept" "$S/.prune-in-progress"
 assert_eq "live holder past the bound: Collector left to the holder" "stopped" "$(cat "$SVC")"
 touch "$TMP/release-holder"
 wait "$holder"
@@ -403,7 +356,7 @@ rc=$?
 assert_eq "dry-check restore: exits 0" "0" "$rc"
 assert_contains "dry-check restore: still the no-op path" "$out" "action=noop-nothing-to-prune"
 assert_eq "dry-check restore: Collector running" "running" "$(cat "$SVC")"
-assert_eq "dry-check restore: sentinel released" "no" "$([[ -e "$S/.prune-in-progress" ]] && echo yes || echo no)"
+assert_absent "dry-check restore: sentinel released" "$S/.prune-in-progress"
 out="$(run_svc "$S")"
 assert_not_contains "dry-check, Collector running: no start" "$out" "starting it"
 
@@ -415,7 +368,7 @@ touch -t 200001010000 "$S/.prune-in-progress"
 out="$(run_svc "$S")"
 assert_contains "old ownerless sentinel: taken over" "$out" "took over a stale sentinel"
 assert_eq "old ownerless sentinel: Collector running" "running" "$(cat "$SVC")"
-assert_eq "old ownerless sentinel: released" "no" "$([[ -e "$S/.prune-in-progress" ]] && echo yes || echo no)"
+assert_absent "old ownerless sentinel: released" "$S/.prune-in-progress"
 
 mkdir "$S/.prune-in-progress"
 touch -t "$(printf '%(%Y%m%d%H%M.%S)T' $((NOW - 120)))" "$S/.prune-in-progress"
@@ -445,7 +398,7 @@ mkdir -p "$S/.prune-in-progress" "$S/.prune-in-progress.takeover"
 touch -t 200001010000 "$S/.prune-in-progress"
 out="$(run_svc "$S")"
 assert_not_contains "takeover guard held: no takeover" "$out" "took over"
-assert_eq "takeover guard held: stale sentinel left for the guard holder" "yes" "$([[ -d "$S/.prune-in-progress" ]] && echo yes || echo no)"
+assert_present "takeover guard held: stale sentinel left for the guard holder" "$S/.prune-in-progress"
 assert_eq "takeover guard held: Collector untouched" "stopped" "$(cat "$SVC")"
 touch -t 200001010000 "$S/.prune-in-progress.takeover"
 out="$(run_svc "$S")"
@@ -461,7 +414,7 @@ for S in "$TMP/store-absent-missing" "$(new_store absent-empty)"; do
   assert_eq "store absent (${S##*/}): exits 0" "0" "$rc"
   assert_contains "store absent (${S##*/}): reported" "$out" "action=noop-store-absent"
   assert_eq "store absent (${S##*/}): Collector running" "running" "$(cat "$SVC")"
-  assert_eq "store absent (${S##*/}): no sentinel left" "no" "$([[ -e "$S/.prune-in-progress" ]] && echo yes || echo no)"
+  assert_absent "store absent (${S##*/}): no sentinel left" "$S/.prune-in-progress"
 done
 echo stopped >"$SVC"
 out="$(CC_OTEL_COLD_KEEP_USER_PROMPTS=1 run_svc "$TMP/store-absent-missing" --scrub-cold)"
@@ -506,7 +459,7 @@ assert_eq "cold expiry: 10-day file kept despite an old mtime" "yes" "$(cold_pre
 assert_eq "cold expiry: unstamped file with old mtime deleted" "no" "$(cold_present "$S" unstamped-old.parquet)"
 assert_eq "cold expiry: unstamped file with new mtime kept" "yes" "$(cold_present "$S" unstamped-new.parquet)"
 assert_eq "cold expiry: non-parquet file untouched" "yes" "$(cold_present "$S" cc-logs-20000101T000000Z.parquet.tmp)"
-assert_eq "cold expiry: sentinel released" "no" "$([[ -e "$S/.prune-in-progress" ]] && echo yes || echo no)"
+assert_absent "cold expiry: sentinel released" "$S/.prune-in-progress"
 
 S="$(cold_store cold-expiry-window)"
 CC_OTEL_COLD_RETENTION_DAYS=5 run_prune "$S" >/dev/null
@@ -532,28 +485,20 @@ assert_contains "cold expiry: negative window reported" "$out" "CC_OTEL_COLD_RET
 S="$(new_store restore-startfail)"
 log_line "$RECENT" "$RECENT" >"$S/cc-logs.json"
 echo stopped >"$SVC"
-out="$(CC_OTEL_STORE="$S" CC_OTEL_STOP_CMD="$SVC_STOP" CC_OTEL_START_CMD=false \
-  CC_OTEL_RUNNING_CMD="$SVC_RUNNING" CC_OTEL_VERIFY_CMD=true CC_OTEL_COMPACT_CMD="$COMPACT_STUB" \
-  bash "$SCRIPT" 2>&1)"
+out="$(CC_OTEL_START_CMD=false run_svc "$S")"
 rc=$?
 assert_eq "failed recovery start: exits 1" "1" "$rc"
 assert_contains "failed recovery start: reported" "$out" "failed to start Collector service"
-assert_eq "failed recovery start: no sentinel left" "no" "$([[ -e "$S/.prune-in-progress" ]] && echo yes || echo no)"
+assert_absent "failed recovery start: no sentinel left" "$S/.prune-in-progress"
 
-S="$(new_store verifyfail)"
-{
-  log_line "$RECENT" "$RECENT"
-  log_line "$OLD" "$OLD"
-} >"$S/cc-logs.json"
-out="$(CC_OTEL_STORE="$S" CC_OTEL_STOP_CMD="$STOP_STUB" CC_OTEL_RUNNING_CMD=false \
-  CC_OTEL_VERIFY_CMD=false CC_OTEL_COMPACT_CMD="$COMPACT_STUB" \
-  CC_OTEL_START_CMD="$START_STUB" bash "$SCRIPT" 2>&1)"
+S="$(aged_store verifyfail)"
+out="$(CC_OTEL_VERIFY_CMD=false run_prune "$S")"
 rc=$?
 assert_eq "verify-fail exits 1" "1" "$rc"
 assert_contains "verify-fail action" "$out" "action=error-verify-failed"
 assert_eq "verify-fail leaves original untouched" "2" "$(wc -l <"$S/cc-logs.json" | tr -d ' \r')"
-if [[ -f "$S/cc-logs.json.prune.tmp" ]]; then fail "verify-fail cleaned up temp" "absent" "temp left behind"; else pass "verify-fail cleaned up temp"; fi
-if [[ -d "$S/.prune-in-progress" ]]; then fail "verify-fail removed sentinel (trap)" "absent" "present"; else pass "verify-fail removed sentinel (trap)"; fi
+assert_absent "verify-fail cleaned up temp" "$S/cc-logs.json.prune.tmp"
+assert_absent "verify-fail removed sentinel (trap)" "$S/.prune-in-progress"
 
 S="$(new_store footgun-metric)"
 metric_line "$RECENT" "$OLD" >"$S/cc-metrics.json"
@@ -584,21 +529,15 @@ rc=$?
 assert_eq "RETENTION_DAYS ignored when CC_OTEL_RETENTION_DAYS set" "0" "$rc"
 assert_contains "new knob wins (1h-old line below 0d cutoff)" "$out" "cc-logs.json: kept=0 dropped=1 total=1"
 
-S="$(new_store compactfail)"
+S="$(aged_store compactfail)"
 rm -f "$TMP/stopped.marker" "$TMP/restarted.marker"
-{
-  log_line "$RECENT" "$RECENT"
-  log_line "$OLD" "$OLD"
-} >"$S/cc-logs.json"
 {
   metric_line "$RECENT" "$RECENT"
   metric_line "$OLD" "$OLD"
 } >"$S/cc-metrics.json"
 cp "$S/cc-logs.json" "$TMP/compactfail-logs.bak"
 cp "$S/cc-metrics.json" "$TMP/compactfail-metrics.bak"
-out="$(CC_OTEL_STORE="$S" CC_OTEL_STOP_CMD="$STOP_STUB" CC_OTEL_RUNNING_CMD=false \
-  CC_OTEL_VERIFY_CMD=true CC_OTEL_COMPACT_CMD=false \
-  CC_OTEL_START_CMD="$START_STUB" bash "$SCRIPT" 2>&1)"
+out="$(CC_OTEL_COMPACT_CMD=false run_prune "$S")"
 rc=$?
 assert_eq "compact-fail exits 1" "1" "$rc"
 assert_contains "compact-fail action" "$out" "action=error-compact-failed"
@@ -607,8 +546,8 @@ if cmp -s "$S/cc-metrics.json" "$TMP/compactfail-metrics.bak"; then pass "compac
 if compgen -G "$S/cold/*.parquet" >/dev/null 2>&1; then fail "compact-fail writes no cold parquet" "none" "$(find "$S/cold" -mindepth 1 -maxdepth 1 2>/dev/null | tr '\n' ' ')"; else pass "compact-fail writes no cold parquet"; fi
 leaked="$(find "$S" -name '*.tmp' 2>/dev/null)"
 assert_eq "compact-fail leaks no temps" "" "$leaked"
-if [[ -d "$S/.prune-in-progress" ]]; then fail "compact-fail removed sentinel (trap)" "absent" "present"; else pass "compact-fail removed sentinel (trap)"; fi
-if [[ -f "$TMP/restarted.marker" ]]; then pass "compact-fail restarted the Collector (trap)"; else fail "compact-fail restarted the Collector (trap)" "restarted.marker" "absent"; fi
+assert_absent "compact-fail removed sentinel (trap)" "$S/.prune-in-progress"
+assert_present "compact-fail restarted the Collector (trap)" "$TMP/restarted.marker"
 
 if [[ "$HAS_DUCKDB" == true ]]; then
   S="$(new_store coldreal)"
@@ -645,8 +584,7 @@ if [[ "$HAS_DUCKDB" == true ]]; then
     real_log_line "$OLD" user_prompt claude_code.user_prompt "$PROMPT_EXTRA"
     real_log_line "$RECENT" tool_decision claude_code.tool_decision "$TOOL_EXTRA"
   } >"$S/cc-logs.json"
-  out="$(CC_OTEL_STORE="$S" CC_OTEL_STOP_CMD="$STOP_STUB" CC_OTEL_RUNNING_CMD=false \
-    CC_OTEL_START_CMD="$START_STUB" CC_OTEL_COLD_KEEP_USER_PROMPTS=1 bash "$SCRIPT" 2>&1)"
+  out="$(CC_OTEL_COLD_KEEP_USER_PROMPTS=1 run_prune_real "$S")"
   rc=$?
   glob="$(sql_path "$S")/cold/cc-logs-*.parquet"
   assert_eq "toggle run exits 0" "0" "$rc"
@@ -729,11 +667,7 @@ else
 fi
 
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
-  S="$(new_store backslash)"
-  {
-    log_line "$RECENT" "$RECENT"
-    log_line "$OLD" "$OLD"
-  } >"$S/cc-logs.json"
+  S="$(aged_store backslash)"
   out="$(run_prune "$(cygpath -w "$S")")"
   rc=$?
   assert_eq "backslash store path prune exits 0" "0" "$rc"
@@ -834,11 +768,7 @@ assert_eq "per-class dry-run exits 0" "0" "$rc"
 assert_contains "per-class dry-run counts" "$out" "cc-logs.json: kept=1 dropped=2 total=4 surgery=1 body_dropped=1 would_compact=2"
 assert_contains "dry-run totals include surgery" "$out" "action=dry-run total_dropped=2 total_surgery=1"
 assert_eq "per-class dry-run mutates nothing" "$before" "$(cat "$S/cc-logs.json")"
-if [[ -d "$S/cold" ]]; then
-  fail "per-class dry-run creates no cold dir" "absent" "present"
-else
-  pass "per-class dry-run creates no cold dir"
-fi
+assert_absent "per-class dry-run creates no cold dir" "$S/cold"
 leaked="$(find "$S" -name '*.tmp' 2>/dev/null)"
 assert_eq "per-class dry-run writes no temps" "" "$leaked"
 
@@ -895,10 +825,10 @@ fi
 
 BIG_SRC="$TMP/big-cc-logs.json"
 big_pad="$(printf 'p%.0s' $(seq 1 900))"
-: >"$BIG_SRC"
+big_line="$(real_log_line @TS@ tool_decision "$big_pad" "$TOOL_EXTRA")"
 for ((i = 0; i < 1400; i++)); do
-  real_log_line "$(mk_nano "$((NOW - 3 * 86400 + i * 10))")" tool_decision "$big_pad" "$TOOL_EXTRA" >>"$BIG_SRC"
-done
+  printf '%s\n' "${big_line//@TS@/$((NOW - 3 * 86400 + i * 10))000000000}"
+done >"$BIG_SRC"
 BIG_NEWEST="$(mk_nano "$((NOW - 3 * 86400 + 1399 * 10))")"
 BIG_OLDEST="$(mk_nano "$((NOW - 3 * 86400))")"
 readonly CAP_BYTES=1048576
@@ -918,7 +848,7 @@ out="$(CC_OTEL_HOT_MAX_MB=1 run_prune "$S")"
 rc=$?
 assert_eq "size cap run exits 0" "0" "$rc"
 assert_contains "size cap run prunes (no noop short-circuit)" "$out" "action=pruned"
-assert_eq "size cap run stopped the Collector" "yes" "$([[ -e "$TMP/stopped.marker" ]] && echo yes || echo no)"
+assert_present "size cap run stopped the Collector" "$TMP/stopped.marker"
 rm -f "$TMP/stopped.marker"
 hot_bytes="$(wc -c <"$S/cc-logs.json" | tr -d ' \r')"
 if ((hot_bytes <= CAP_BYTES && hot_bytes > 0)); then pass "hot file fits under the cap and is not emptied"; else fail "hot file fits under the cap and is not emptied" "0 < bytes <= $CAP_BYTES" "$hot_bytes"; fi
@@ -934,8 +864,7 @@ tail -n +601 "$BIG_SRC" >"$TMP/late-batches.json"
 LATE_STOP="$TMP/late-stop-stub.sh"
 printf '#!/usr/bin/env bash\ncat "%s" >>"%s/cc-logs.json"\ntouch "%s/stopped.marker"\n' "$TMP/late-batches.json" "$S" "$TMP" >"$LATE_STOP"
 chmod +x "$LATE_STOP"
-CC_OTEL_HOT_MAX_MB=1 CC_OTEL_STORE="$S" CC_OTEL_STOP_CMD="$LATE_STOP" CC_OTEL_RUNNING_CMD=false \
-  CC_OTEL_VERIFY_CMD=true CC_OTEL_COMPACT_CMD="$COMPACT_STUB" CC_OTEL_START_CMD="$START_STUB" bash "$SCRIPT" >/dev/null 2>&1
+CC_OTEL_HOT_MAX_MB=1 CC_OTEL_STOP_CMD="$LATE_STOP" run_prune "$S" >/dev/null
 hot_bytes="$(wc -c <"$S/cc-logs.json" | tr -d ' \r')"
 if ((hot_bytes <= CAP_BYTES && hot_bytes > 0)); then pass "cap holds for lines appended before the Collector stopped"; else fail "cap holds for lines appended before the Collector stopped" "0 < bytes <= $CAP_BYTES" "$hot_bytes"; fi
 rm -f "$TMP/stopped.marker"
@@ -956,7 +885,7 @@ fi
 
 S="$(new_store sizecap-compactfail)"
 cp "$BIG_SRC" "$S/cc-logs.json"
-out="$(CC_OTEL_HOT_MAX_MB=1 CC_OTEL_STORE="$S" CC_OTEL_STOP_CMD="$STOP_STUB" CC_OTEL_RUNNING_CMD=false CC_OTEL_VERIFY_CMD=true CC_OTEL_COMPACT_CMD=false CC_OTEL_START_CMD="$START_STUB" bash "$SCRIPT" 2>&1)"
+out="$(CC_OTEL_HOT_MAX_MB=1 CC_OTEL_COMPACT_CMD=false run_prune "$S")"
 rc=$?
 assert_eq "size-drop compaction failure exits 1" "1" "$rc"
 assert_eq "size-drop compaction failure leaves hot byte-identical" "$(cksum <"$BIG_SRC")" "$(cksum <"$S/cc-logs.json")"
@@ -971,7 +900,7 @@ assert_contains "under-cap run is a no-op" "$out" "action=noop-nothing-to-prune"
 assert_eq "no-op run still writes the last-prune stamp" "yes" "$([[ -s "$S/.last-prune" ]] && echo yes || echo no)"
 assert_not_contains "under-cap file not reported as size-pruned" "$out" "size_prune"
 assert_eq "under-cap file byte-identical" "$(cksum <"$BIG_SRC")" "$(cksum <"$S/cc-logs.json")"
-assert_eq "under-cap run never stopped the Collector" "no" "$([[ -e "$TMP/stopped.marker" ]] && echo yes || echo no)"
+assert_absent "under-cap run never stopped the Collector" "$TMP/stopped.marker"
 out="$(CC_OTEL_HOT_MAX_MB=0 run_prune "$S")"
 assert_contains "cap 0 disables the size prune" "$out" "action=noop-nothing-to-prune"
 
@@ -980,24 +909,20 @@ rc=$?
 assert_eq "non-integer CC_OTEL_HOT_MAX_MB exits 2" "2" "$rc"
 assert_contains "CC_OTEL_HOT_MAX_MB validation message" "$out" "CC_OTEL_HOT_MAX_MB must be"
 
-total_store() {
-  local i t
+TOTAL_SRC="$TMP/total-src"
+mkdir "$TOTAL_SRC"
+repeat_line() {
+  local i
   for ((i = 0; i < 400; i++)); do
-    t=$((NOW - 3 * 86400 + i * 10))
-    real_log_line "${t}000000000" tool_decision "$big_pad" "$TOOL_EXTRA"
-  done >"$1/cc-logs.json"
-  for ((i = 0; i < 400; i++)); do
-    t=$((NOW - 3 * 86400 + i * 10 + 3))
-    real_metric_line "${t}000000000" "$big_pad" '"asInt":"1"'
-  done >"$1/cc-metrics.json"
-  for ((i = 0; i < 400; i++)); do
-    t=$((NOW - 3 * 86400 + i * 10 + 6))
-    real_trace_line "${t}000000000" "$big_pad" ""
-  done >"$1/cc-traces.json"
+    printf '%s\n' "${1//@TS@/$((NOW - 3 * 86400 + i * 10 + $2))000000000}"
+  done
 }
+repeat_line "$big_line" 0 >"$TOTAL_SRC/cc-logs.json"
+repeat_line "$(real_metric_line @TS@ "$big_pad" '"asInt":"1"')" 3 >"$TOTAL_SRC/cc-metrics.json"
+repeat_line "$(real_trace_line @TS@ "$big_pad" "")" 6 >"$TOTAL_SRC/cc-traces.json"
 hot_total() { cat "$1"/cc-*.json | wc -c | tr -d ' \r'; }
 S="$(new_store totalcap)"
-total_store "$S"
+cp "$TOTAL_SRC"/cc-*.json "$S"
 before_total="$(hot_total "$S")"
 size_ok=yes
 for f in cc-logs.json cc-metrics.json cc-traces.json; do
@@ -1017,7 +942,7 @@ out="$(CC_OTEL_HOT_MAX_MB=1 CC_OTEL_HOT_TOTAL_MAX_MB=1 run_prune "$S")"
 rc=$?
 assert_eq "total-cap run exits 0" "0" "$rc"
 assert_contains "total-cap run prunes (no noop short-circuit)" "$out" "action=pruned"
-assert_eq "total-cap run stopped the Collector" "yes" "$([[ -e "$TMP/stopped.marker" ]] && echo yes || echo no)"
+assert_present "total-cap run stopped the Collector" "$TMP/stopped.marker"
 rm -f "$TMP/stopped.marker"
 after_total="$(hot_total "$S")"
 if ((after_total <= CAP_BYTES && after_total > 0)); then pass "hot files together fit under the total cap"; else fail "hot files together fit under the total cap" "0 < bytes <= $CAP_BYTES" "$after_total"; fi
@@ -1031,7 +956,7 @@ assert_not_contains "oldest metric line dropped" "$(cat "$S/cc-metrics.json")" "
 assert_not_contains "oldest trace line dropped" "$(cat "$S/cc-traces.json")" "\"$((oldest + 6))000000000\""
 
 S="$(new_store totalcap-under)"
-total_store "$S"
+cp "$TOTAL_SRC"/cc-*.json "$S"
 cat "$S"/cc-*.json | cksum >"$TMP/totalcap-under.sum"
 out="$(CC_OTEL_HOT_MAX_MB=1 CC_OTEL_HOT_TOTAL_MAX_MB=8 run_prune "$S")"
 rc=$?
@@ -1039,7 +964,7 @@ assert_eq "under-total run exits 0" "0" "$rc"
 assert_contains "under-total run is a no-op" "$out" "action=noop-nothing-to-prune"
 assert_not_contains "under-total run reports no size prune" "$out" "size_prune"
 assert_eq "under-total files byte-identical" "$(cat "$TMP/totalcap-under.sum")" "$(cat "$S"/cc-*.json | cksum)"
-assert_eq "under-total run never stopped the Collector" "no" "$([[ -e "$TMP/stopped.marker" ]] && echo yes || echo no)"
+assert_absent "under-total run never stopped the Collector" "$TMP/stopped.marker"
 out="$(CC_OTEL_HOT_MAX_MB=1 CC_OTEL_HOT_TOTAL_MAX_MB=0 run_prune "$S")"
 assert_contains "total cap 0 disables the total size prune" "$out" "action=noop-nothing-to-prune"
 
@@ -1119,7 +1044,7 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   assert_eq "structure attributes kept" "2" "$(dq "SELECT count(*) FROM read_parquet('$lglob') WHERE CAST(log_attributes_raw AS VARCHAR) LIKE '%\"tool_use_id\"%';")"
   assert_eq "prompt content gone from cold spans" "0" "$(dq "SELECT count(*) FROM read_parquet('$tglob') WHERE CAST(span_attributes_raw AS VARCHAR) LIKE '%SECRET_PROMPT%' OR user_prompt IS NOT NULL;")"
   assert_eq "scrub leaks no temps" "" "$(find "$S/cold" -name '*.tmp')"
-  assert_eq "scrub releases the sentinel" "no" "$([[ -e "$S/.prune-in-progress" ]] && echo yes || echo no)"
+  assert_absent "scrub releases the sentinel" "$S/.prune-in-progress"
   out="$(run_prune_real "$S" --dry-run)"
   assert_not_contains "no notice once cold is clean" "$out" "notice:"
   out="$(run_prune_real "$S" --scrub-cold)"
@@ -1140,19 +1065,19 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   real_log_line "$OLD" tool_decision claude_code.tool_decision "$TOOL_EXTRA" >"$S/cc-logs.json"
   real_trace_line "$OLD" claude_code.tool "" >"$S/cc-traces.json"
   run_prune_real "$S" >/dev/null
-  assert_eq "clean scan under the lock writes the marker" "yes" "$([[ -e "$marker" ]] && echo yes || echo no)"
+  assert_present "clean scan under the lock writes the marker" "$marker"
   real_log_line "$OLD" tool_decision claude_code.tool_decision "$TOOL_EXTRA" >"$S/cc-logs.json"
   run_prune_real "$S" >/dev/null
   real_log_line "$OLD" tool_decision claude_code.tool_decision "$TOOL_EXTRA" >"$S/cc-logs.json"
   run_prune_real "$S" >/dev/null
-  assert_eq "keep-off compaction keeps the marker" "yes" "$([[ -e "$marker" ]] && echo yes || echo no)"
+  assert_present "keep-off compaction keeps the marker" "$marker"
   assert_eq "three cold logs files" "3" "$(find "$S/cold" -name 'cc-logs-*.parquet' | wc -l | tr -d ' ')"
 
   rm -f "$marker" "$TMP/duckdb-calls"
   out="$(PATH="$WRAP:$PATH" run_prune_real "$S" --dry-run)"
   assert_eq "notice scan is one duckdb call per glob" "2" "$(duckdb_calls)"
   assert_not_contains "clean cold prints no notice" "$out" "notice:"
-  assert_eq "dry-run writes no marker" "no" "$([[ -e "$marker" ]] && echo yes || echo no)"
+  assert_absent "dry-run writes no marker" "$marker"
   : >"$marker"
   rm -f "$TMP/duckdb-calls"
   PATH="$WRAP:$PATH" run_prune_real "$S" --dry-run >/dev/null
@@ -1160,7 +1085,7 @@ if [[ "$HAS_DUCKDB" == true ]]; then
 
   real_log_line "$OLD" user_prompt claude_code.user_prompt "$PROMPT_EXTRA" >"$S/cc-logs.json"
   CC_OTEL_COLD_KEEP_USER_PROMPTS=1 run_prune_real "$S" >/dev/null
-  assert_eq "keep-on compaction removes the marker" "no" "$([[ -e "$marker" ]] && echo yes || echo no)"
+  assert_absent "keep-on compaction removes the marker" "$marker"
   out="$(run_prune_real "$S" --dry-run)"
   assert_contains "notice returns once the marker is gone" "$out" "notice: 1 cold file(s)"
 
@@ -1172,7 +1097,7 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   rm -f "$marker"
   out="$(run_prune_real "$S" --scrub-cold)"
   assert_contains "scrub rewrites the dirty file" "$out" "action=scrubbed-cold scrubbed_files=1"
-  assert_eq "completed scrub writes the marker" "yes" "$([[ -e "$marker" ]] && echo yes || echo no)"
+  assert_present "completed scrub writes the marker" "$marker"
 
   rm -f "$marker"
   real_log_line "$RECENT" tool_decision claude_code.tool_decision "$TOOL_EXTRA" >"$S/cc-logs.json"
@@ -1181,8 +1106,8 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   rc=$?
   assert_eq "no-op run exits 0" "0" "$rc"
   assert_contains "no-op run takes the no-op path" "$out" "action=noop-nothing-to-prune"
-  assert_eq "no-op run writes the marker" "yes" "$([[ -e "$marker" ]] && echo yes || echo no)"
-  assert_eq "no-op run releases the sentinel" "no" "$([[ -e "$S/.prune-in-progress" ]] && echo yes || echo no)"
+  assert_present "no-op run writes the marker" "$marker"
+  assert_absent "no-op run releases the sentinel" "$S/.prune-in-progress"
   rm -f "$TMP/duckdb-calls"
   PATH="$WRAP:$PATH" run_prune_real "$S" >/dev/null
   assert_eq "next no-op run makes no duckdb call" "0" "$(duckdb_calls)"
@@ -1193,8 +1118,8 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   assert_eq "held sentinel: no-op run exits 0" "0" "$rc"
   assert_contains "held sentinel: still the no-op path" "$out" "action=noop-nothing-to-prune"
   assert_not_contains "held sentinel: no error" "$out" "prune-otel-store.sh:"
-  assert_eq "held sentinel: no marker" "no" "$([[ -e "$marker" ]] && echo yes || echo no)"
-  assert_eq "held sentinel left in place" "yes" "$([[ -d "$S/.prune-in-progress" ]] && echo yes || echo no)"
+  assert_absent "held sentinel: no marker" "$marker"
+  assert_present "held sentinel left in place" "$S/.prune-in-progress"
   rmdir "$S/.prune-in-progress"
 
   C="$(new_store coldonly)"
@@ -1204,7 +1129,7 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   rc=$?
   assert_eq "cold-only run exits 0" "0" "$rc"
   assert_contains "cold-only run takes the absent-hot path" "$out" "action=noop-store-absent"
-  assert_eq "cold-only run writes the marker" "yes" "$([[ -e "$C/cold/.prompt-scrub-clean" ]] && echo yes || echo no)"
+  assert_present "cold-only run writes the marker" "$C/cold/.prompt-scrub-clean"
   rm -f "$TMP/duckdb-calls"
   PATH="$WRAP:$PATH" run_prune_real "$C" >/dev/null
   assert_eq "next cold-only run makes no duckdb call" "0" "$(duckdb_calls)"
@@ -1344,7 +1269,7 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   assert_contains "prompts kept + content=0: scrub runs" "$out" "action=scrubbed-cold scrubbed_files=3"
   assert_eq "prompts kept + content=0: prompt column kept" "1" "$(cold_q "$P" logs "prompt = 'SECRET_PROMPT_SENTINEL'")"
   assert_eq "prompts kept + content=0: content NULLed" "0" "$(cold_q "$P" logs "response IS NOT NULL")"
-  assert_eq "prompts kept + content=0: no prompt-clean marker" "no" "$([[ -e "$P/cold/.prompt-scrub-clean" ]] && echo yes || echo no)"
+  assert_absent "prompts kept + content=0: no prompt-clean marker" "$P/cold/.prompt-scrub-clean"
 else
   skip_case "duckdb not found — skipping content --scrub-cold case"
 fi

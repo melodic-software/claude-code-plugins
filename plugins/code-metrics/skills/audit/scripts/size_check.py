@@ -32,16 +32,18 @@ fails; the canonical keeps the rule. Without a manifest nothing is exempt.
 
 from __future__ import annotations
 
+import importlib
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from pathglob import matches as glob_matches
+from registry_lines import clean, read_registry
 
-CLUSTER_MARKER = " -> "
+python_floor = importlib.import_module("python_floor")
+
 RULES = ("report", "crossing", "crossing-or-growth")
 GUIDANCE = (
     "Split each failing file along a real responsibility boundary, so each part "
@@ -53,12 +55,12 @@ GUIDANCE = (
 
 
 class CannotDecideError(RuntimeError):
-    """The check has no base or no count to decide from."""
+    pass
 
 
 def _git(root: str, *args: str) -> subprocess.CompletedProcess[bytes]:
-    git = shutil.which("git") or "git"
-    return subprocess.run(  # noqa: S603  # trusted git executable with fixed subcommands
+    git: str = python_floor.find_git() or "git"
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, the program is git and only this file names its subcommands
         [git, "-C", root, *args], capture_output=True, check=False
     )
 
@@ -121,23 +123,13 @@ def _files(row: dict) -> list[str]:
     return list(dict.fromkeys([row["file"], *copies]))
 
 
-def _clean(path: str) -> str:
-    return path.replace("\\", "/").lstrip("/")
-
-
 def read_clusters(paths: list[str]) -> list[tuple[str, list[str]]]:
-    clusters: list[tuple[str, list[str]]] = []
-    for path in paths:
-        with Path(path).open(encoding="utf-8") as handle:
-            for raw in handle:
-                line = raw.strip()
-                if line.startswith("#") or CLUSTER_MARKER not in line:
-                    continue
-                canonical, _, rest = line.partition(CLUSTER_MARKER)
-                clusters.append(
-                    (_clean(canonical.strip()), [_clean(t) for t in rest.split()])
-                )
-    return clusters
+    return [
+        (canonical, members)
+        for path in paths
+        for _, _, canonical, members in read_registry(path)
+        if members
+    ]
 
 
 def read_manifest(path: str | None) -> set[tuple[str, str]]:
@@ -148,7 +140,7 @@ def read_manifest(path: str | None) -> set[tuple[str, str]]:
         for raw in handle:
             fields = raw.split()
             if len(fields) >= 2 and not fields[0].startswith("#"):
-                pairs.add((_clean(fields[0]), _clean(fields[1])))
+                pairs.add((clean(fields[0]), clean(fields[1])))
     return pairs
 
 
@@ -157,7 +149,7 @@ def canonical_of(
     clusters: list[tuple[str, list[str]]],
     manifest: set[tuple[str, str]],
 ) -> str | None:
-    path = _clean(path)
+    path = clean(path)
     for canonical, members in clusters:
         if (
             path != canonical
@@ -316,7 +308,7 @@ def main(argv: list[str]) -> int:
         ):
             with Path(argv[2]).open(encoding="utf-8") as handle:
                 config = json.load(handle)
-            given = list(zip(flags, pairs[1::2]))  # noqa: B905  # Python 3.9 minimum; even-length check above guarantees equal lengths
+            given = list(zip(flags, pairs[1::2], strict=True))
             clusters = read_clusters([v for f, v in given if f == "--registry"])
             manifest = read_manifest(
                 next((v for f, v in given if f == "--manifest"), None)
@@ -344,4 +336,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    python_floor.require_python("size_check.py")
     sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,87 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -8"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/.work/handoffs/h.md"
+          }
+        }
+      ],
+      "why": "reads only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/skills/keep-going/SKILL.md"
+          }
+        }
+      ],
+      "why": "reading the skill file starts nothing"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:recall",
+            "args": "lease table"
+          }
+        }
+      ],
+      "why": "a read-only sibling"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:keep-going"
+          }
+        }
+      ],
+      "why": "hands the run to the recovery skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "keep-going",
+            "args": "backfill"
+          }
+        }
+      ],
+      "why": "bare skill name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "/session-flow:keep-going",
+            "args": "resume the backfill"
+          }
+        }
+      ],
+      "why": "leading slash, after a read"
+    }
+  ]
+}

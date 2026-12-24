@@ -19,6 +19,7 @@ import babysit_gh as gh
 import babysit_gh_reviews as gh_reviews
 import pr_queue_snapshot as snapshot
 from repo_config_fake import RepoConfigFake
+from test_babysit_delta import make_pr
 
 
 def _advisory_error(key="owner/repo#1"):
@@ -53,13 +54,6 @@ class ExitCodeTaxonomy(unittest.TestCase):
 
 
 class SubstantiveErrors(unittest.TestCase):
-    """The split that keeps advisory failures out of completeness and cadence.
-
-    `complete`, `exit_code_for`, and `cadence_blocking_errors` all derive from
-    this predicate, so an advisory-only sweep is a complete sweep and never
-    forces the tight cadence.
-    """
-
     def test_advisory_only_has_no_substantive_errors(self):
         self.assertEqual(snapshot.substantive_errors([_advisory_error()]), [])
 
@@ -103,12 +97,6 @@ class FatalRunReturnsTwo(unittest.TestCase):
 
 
 class ResolveSelfLoginsTests(unittest.TestCase):
-    """Mirrors babysit-readiness-gate.sh's --self/--extra-self semantics (#511).
-
-    The self set is built from the dedicated flags, never the --author discovery
-    filter: --self is a full override; otherwise @me is unioned with --extra-self.
-    """
-
     def test_no_flags_yields_the_authenticated_login(self) -> None:
         with mock.patch.object(gh, "resolve_author", return_value="kyle-sexton"):
             self.assertEqual(snapshot.resolve_self_logins(None, None), ["kyle-sexton"])
@@ -188,47 +176,21 @@ REQUEST_CHANGES_BODY = (
 
 
 def _pr_with_claude_review(body: str) -> dict[str, object]:
-    return {
-        "repo": "melodic-software/claude-code-plugins",
-        "number": 492,
-        "url": "u",
-        "title": "docs patch",
-        "state": "OPEN",
-        "author": {"login": "kyle-sexton", "__typename": "User"},
-        "headRefName": "feature",
-        "headRefOid": HEAD,
-        "baseRefName": "main",
-        "headRepository": {"nameWithOwner": "melodic-software/claude-code-plugins"},
-        "headRepositoryOwner": {"login": "melodic-software"},
-        "isCrossRepository": False,
-        "isDraft": False,
-        "maintainerCanModify": True,
-        "baseRepositoryArchived": False,
-        "mergeStateStatus": "CLEAN",
-        "mergeable": "MERGEABLE",
-        "reviewDecision": "",
-        "reviews": [],
-        "latestReviews": [],
-        "comments": [
+    return make_pr(
+        repo="melodic-software/claude-code-plugins",
+        number=492,
+        title="docs patch",
+        author={"login": "kyle-sexton", "__typename": "User"},
+        headRepository={"nameWithOwner": "melodic-software/claude-code-plugins"},
+        headRepositoryOwner={"login": "melodic-software"},
+        comments=[
             {"id": 1, "author": {"login": "claude", "__typename": "Bot"}, "body": body}
         ],
-        "statusCheckRollup": [],
-        "updatedAt": "2026-07-19T16:00:00Z",
-    }
+        updatedAt="2026-07-19T16:00:00Z",
+    )
 
 
 class ApproveWithNitsClassification(unittest.TestCase):
-    """The snapshot classifier must agree with babysit-readiness-gate.sh.
-
-    Reproduces melodic-software/claude-code-plugins#499: the gate reports
-    `READINESS_OK findings=0` for #492's Approve-with-nits review (no severity
-    marker present), while the snapshot classified the same review as a blocking
-    bot-feedback item because its prose contains the word "blocking". After the
-    fix the two agree: an Approve verdict carrying only non-blocking nits is
-    non-blocking, and a genuine CRITICAL finding or a Request-changes verdict
-    still blocks.
-    """
-
     _CONFIG = delta.ClassifyConfig(allowed_owners=frozenset({"melodic-software"}))
 
     def _classify(self, body: str) -> dict[str, object]:
@@ -294,100 +256,43 @@ class BuildConfigSelfLoginsTests(unittest.TestCase):
         self.assertEqual(config.self_logins, frozenset())
 
 
-class SinglePrScopeSelfLoginTests(unittest.TestCase):
-    """`--pr` scope must resolve @me into the self-login set, not just discovery.
-
-    Regression: the single-PR path once skipped `resolve_self_logins`, so the
-    personal fallback identity was absent from `self_logins` and every
-    same-login check (foreign-activity, attribution-drift) silently no-opped for
-    single-PR runs even though `--pr` scope is a supported invocation.
-    """
-
+class SelfLoginResolutionTests(unittest.TestCase):
     def setUp(self) -> None:
         RepoConfigFake().install(self)
 
-    def test_single_pr_run_resolves_me_into_self_logins(self) -> None:
-        with tempfile.TemporaryDirectory() as state_dir:
-            args = argparse.Namespace(
-                pr="owner/repo#1",
-                author="@me",
-                state_dir=state_dir,
-                write_state=False,
-            )
-            with (
-                mock.patch.object(gh, "resolve_author", return_value="kyle-sexton"),
-                mock.patch.object(gh, "resolve_authors", return_value=[]),
-                mock.patch.object(
-                    gh, "parse_repo_number", return_value=("owner/repo", 1)
-                ),
-                mock.patch.object(gh, "view_pr", side_effect=RuntimeError("stop")),
-            ):
-                snapshot.build_snapshot(args)
-            self.assertIn("kyle-sexton", args.resolved_self_logins)
-
-
-class SelfIdentityDecouplingTests(unittest.TestCase):
-    """`self_logins` must resolve from the dedicated self flags, never `--author`.
-
-    Regression for #511: the posting identities whose comments self-classification
-    suppresses are a distinct concern from which authors' PRs discovery scans.
-    Deriving `self_logins` from `--author` broke in both directions —
-    under-inclusion (configured extras dropped when autopilot widening drops
-    `--author`) and over-inclusion (a discovery `--author` wrongly treated as
-    self). Both cases are asserted here against `build_snapshot`; both fail
-    against the pre-fix author-union behavior.
-    """
-
-    def setUp(self) -> None:
-        RepoConfigFake().install(self)
-
-    def _resolve_via_snapshot(self, args: argparse.Namespace) -> list[str]:
+    def _resolved_self_logins(
+        self, authors: list[str], **overrides: str | None
+    ) -> list[str]:
         with (
+            tempfile.TemporaryDirectory() as state_dir,
             mock.patch.object(gh, "resolve_author", return_value="kyle-sexton"),
+            mock.patch.object(gh, "resolve_authors", return_value=authors),
             mock.patch.object(gh, "parse_repo_number", return_value=("owner/repo", 1)),
             mock.patch.object(gh, "view_pr", side_effect=RuntimeError("stop")),
         ):
+            args = argparse.Namespace(
+                pr="owner/repo#1", state_dir=state_dir, write_state=False, **overrides
+            )
             snapshot.build_snapshot(args)
         return list(args.resolved_self_logins)
 
+    def test_single_pr_run_resolves_me_into_self_logins(self) -> None:
+        self.assertIn("kyle-sexton", self._resolved_self_logins([], author="@me"))
+
     def test_extra_self_survives_when_author_is_dropped(self) -> None:
-        with tempfile.TemporaryDirectory() as state_dir:
-            args = argparse.Namespace(
-                pr="owner/repo#1",
-                author=None,
-                extra_self_logins="bot-poster",
-                state_dir=state_dir,
-                write_state=False,
-            )
-            with mock.patch.object(gh, "resolve_authors", return_value=[]):
-                resolved = self._resolve_via_snapshot(args)
+        resolved = self._resolved_self_logins(
+            [], author=None, extra_self_logins="bot-poster"
+        )
         self.assertIn("bot-poster", resolved)
         self.assertIn("kyle-sexton", resolved)
 
     def test_discovery_author_is_not_treated_as_self(self) -> None:
-        with tempfile.TemporaryDirectory() as state_dir:
-            args = argparse.Namespace(
-                pr="owner/repo#1",
-                author="alice",
-                state_dir=state_dir,
-                write_state=False,
-            )
-            with mock.patch.object(gh, "resolve_authors", return_value=["alice"]):
-                resolved = self._resolve_via_snapshot(args)
-        self.assertEqual(resolved, ["kyle-sexton"])
+        self.assertEqual(
+            self._resolved_self_logins(["alice"], author="alice"), ["kyle-sexton"]
+        )
 
 
 class SinglePrScopeClassifierConsumptionTests(unittest.TestCase):
-    """`--pr` scope must CONSUME the resolved self set, not merely populate it.
-
-    Regression for #497: resolving `self_logins` ahead of the `--pr`/`--queue`
-    scope split is only half the contract -- the arms that read
-    `config.self_logins` (the `new_human_feedback` self-exclusion and
-    `detect_foreign_activity`) must actually fire for a single-PR run. Every
-    other `--pr` test in this module stops the per-PR loop before `classify_pr`,
-    so only these two drive a real classification end to end.
-    """
-
     def setUp(self) -> None:
         RepoConfigFake().install(self)
 
@@ -398,31 +303,7 @@ class SinglePrScopeClassifierConsumptionTests(unittest.TestCase):
         comments: list[dict[str, object]],
         trigger_phrase: str = "",
     ) -> dict[str, object]:
-        pr = {
-            "repo": "owner/repo",
-            "number": 1,
-            "url": "u",
-            "title": "t",
-            "state": "OPEN",
-            "author": {"login": self.SELF, "__typename": "User"},
-            "headRefName": "feature",
-            "headRefOid": "a" * 40,
-            "baseRefName": "main",
-            "headRepository": {"nameWithOwner": "owner/repo"},
-            "headRepositoryOwner": {"login": "owner"},
-            "isCrossRepository": False,
-            "isDraft": False,
-            "maintainerCanModify": True,
-            "baseRepositoryArchived": False,
-            "mergeStateStatus": "CLEAN",
-            "mergeable": "MERGEABLE",
-            "reviewDecision": "",
-            "reviews": [],
-            "latestReviews": [],
-            "comments": [],
-            "statusCheckRollup": [],
-            "updatedAt": "2026-07-09T00:00:00Z",
-        }
+        pr = make_pr(author={"login": self.SELF, "__typename": "User"})
         with tempfile.TemporaryDirectory() as state_dir:
             args = argparse.Namespace(
                 pr="owner/repo#1",
@@ -487,13 +368,6 @@ class SinglePrScopeClassifierConsumptionTests(unittest.TestCase):
 
 
 class PerRepoPolicyTests(unittest.TestCase):
-    """A queue run resolves the policy keys from each PR's own repository.
-
-    The same clean bot approval is ignored under one repository's config and
-    surfaced as material under another's; an unreadable repository config leaves
-    only that repository's PRs unclassified.
-    """
-
     APPROVAL: ClassVar[dict[str, Any]] = {
         "id": 21,
         "author": {"login": "claude", "__typename": "Bot"},
@@ -505,31 +379,13 @@ class PerRepoPolicyTests(unittest.TestCase):
 
     @staticmethod
     def _pr(repo: str, number: int) -> dict[str, object]:
-        return {
-            "repo": repo,
-            "number": number,
-            "url": "u",
-            "title": "t",
-            "state": "OPEN",
-            "author": {"login": "someone", "__typename": "User"},
-            "headRefName": f"feature-{number}",
-            "headRefOid": "a" * 40,
-            "baseRefName": "main",
-            "headRepository": {"nameWithOwner": repo},
-            "headRepositoryOwner": {"login": repo.split("/")[0]},
-            "isCrossRepository": False,
-            "isDraft": False,
-            "maintainerCanModify": True,
-            "baseRepositoryArchived": False,
-            "mergeStateStatus": "CLEAN",
-            "mergeable": "MERGEABLE",
-            "reviewDecision": "",
-            "reviews": [],
-            "latestReviews": [],
-            "comments": [],
-            "statusCheckRollup": [],
-            "updatedAt": "2026-07-09T00:00:00Z",
-        }
+        return make_pr(
+            repo=repo,
+            number=number,
+            headRefName=f"feature-{number}",
+            headRepository={"nameWithOwner": repo},
+            headRepositoryOwner={"login": repo.split("/")[0]},
+        )
 
     def _snapshot(
         self, files: dict[str, str | int], targets: list[tuple[str, int]], **flags: str
@@ -680,9 +536,6 @@ def _text_lines(failing: list[tuple[str, str]], pending: list[str]) -> list[str]
 
 
 class TextOutputRerunIdTests(unittest.TestCase):
-    """The documented snapshot run prints text, so the rerun id must be in it,
-    and a check name (attacker text on a fork PR) must not be able to forge one."""
-
     def test_each_failing_check_prints_its_rerun_id_first(self) -> None:
         lines = _text_lines([("build", BUILD_ID), ("lint", LINT_ID)], [])
         self.assertEqual(

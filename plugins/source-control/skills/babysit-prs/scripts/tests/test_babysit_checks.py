@@ -39,7 +39,6 @@ def _classified(**fields: object) -> dict[str, Any]:
 
 
 def replay_rollup(case: str, edit: str = "") -> list[dict[str, Any]]:
-    """`rest_check_rollup` over one recorded commit, `gh_json` serving its pages."""
     folder = CORPUS / case
 
     def pages(read: str) -> list[Any]:
@@ -80,8 +79,6 @@ def _by_name(classified: dict[str, Any], name: str) -> list[tuple[str, str, str]
 
 
 class RecordedCorpusTests(unittest.TestCase):
-    """Recorded GitHub answers (lib/fixtures/gh-reads-checks) through the REST rollup."""
-
     def test_every_check_gets_the_category_of_gh_pr_checks_bucket(self) -> None:
         for case in ("rerun", "pr-head"):
             with self.subTest(case=case):
@@ -292,8 +289,6 @@ def _use_rule(test: unittest.TestCase, program: str) -> None:
 def _queue_snapshot(
     rollups: dict[int, list[dict[str, object]]], unreadable: int | None = None
 ) -> dict[str, Any]:
-    """A queue `build_snapshot` over one PR per rollup, `unreadable` failing to load."""
-
     def view_pr(repo: str, number: int) -> dict[str, Any]:
         if number == unreadable:
             raise RuntimeError("view failed")
@@ -574,9 +569,6 @@ NOW_TS = "2026-07-10T00:00:00Z"
 THRESHOLD = 1800.0
 
 
-_norm = _classified
-
-
 class NormalizeCreatedAtTests(unittest.TestCase):
     def test_check_run_created_at_from_started_at(self) -> None:
         normalized = checks.normalize_check(
@@ -603,14 +595,14 @@ class ClassifyStuckChecksTests(unittest.TestCase):
         )
 
     def test_only_fires_under_unstable(self) -> None:
-        orphan = _norm(
+        orphan = _classified(
             __typename="StatusContext", context="x", state="PENDING", targetUrl=""
         )
         self.assertEqual(self._stuck([orphan], merge_state="CLEAN"), [])
         self.assertEqual(self._stuck([orphan], merge_state="BLOCKED"), [])
 
     def test_orphaned_status_is_not_age_gated(self) -> None:
-        orphan = _norm(
+        orphan = _classified(
             __typename="StatusContext",
             context="codex-review",
             state="PENDING",
@@ -623,23 +615,19 @@ class ClassifyStuckChecksTests(unittest.TestCase):
         self.assertEqual(stuck[0]["type"], "StatusContext")
 
     def test_stuck_queued_is_age_gated(self) -> None:
-        young = _norm(
-            __typename="CheckRun", name="build", status="QUEUED", startedAt=NOW_TS
-        )
-        old = _norm(
-            __typename="CheckRun", name="build", status="QUEUED", startedAt=OLD_TS
-        )
+        young = _classified(**_run(name="build", status="QUEUED", startedAt=NOW_TS))
+        old = _classified(**_run(name="build", status="QUEUED", startedAt=OLD_TS))
         self.assertEqual(self._stuck([young]), [])
         stuck = self._stuck([old])
         self.assertEqual([s["class"] for s in stuck], [checks.STUCK_QUEUED])
         self.assertGreater(stuck[0]["age_seconds"], THRESHOLD)
 
     def test_queued_without_start_time_is_unflagged(self) -> None:
-        no_ts = _norm(__typename="CheckRun", name="build", status="QUEUED")
+        no_ts = _classified(**_run(name="build", status="QUEUED"))
         self.assertEqual(self._stuck([no_ts]), [])
 
     def test_never_settling_pending_past_threshold(self) -> None:
-        old = _norm(
+        old = _classified(
             __typename="StatusContext",
             context="ext",
             state="PENDING",
@@ -651,18 +639,15 @@ class ClassifyStuckChecksTests(unittest.TestCase):
         self.assertEqual(stuck[0]["target_url"], "https://ci.example/run")
 
     def test_never_settling_in_progress_check_run_past_threshold(self) -> None:
-        old = _norm(
-            __typename="CheckRun",
-            name="integration",
-            status="IN_PROGRESS",
-            startedAt=OLD_TS,
+        old = _classified(
+            **_run(name="integration", status="IN_PROGRESS", startedAt=OLD_TS)
         )
         stuck = self._stuck([old])
         self.assertEqual([s["class"] for s in stuck], [checks.STUCK_NEVER_SETTLING])
         self.assertGreater(stuck[0]["age_seconds"], THRESHOLD)
 
     def test_orphaned_status_without_inception_has_null_age(self) -> None:
-        orphan = _norm(
+        orphan = _classified(
             __typename="StatusContext", context="ext", state="PENDING", targetUrl=""
         )
         stuck = self._stuck([orphan])
@@ -670,19 +655,15 @@ class ClassifyStuckChecksTests(unittest.TestCase):
         self.assertIsNone(stuck[0]["age_seconds"])
 
     def test_settled_and_success_checks_are_never_stuck(self) -> None:
-        failed = _norm(
-            __typename="CheckRun",
-            name="build",
-            status="COMPLETED",
-            conclusion="FAILURE",
-            startedAt=OLD_TS,
+        failed = _classified(
+            **_run(
+                name="build", status="COMPLETED", conclusion="FAILURE", startedAt=OLD_TS
+            )
         )
-        passed = _norm(
-            __typename="CheckRun",
-            name="build",
-            status="COMPLETED",
-            conclusion="SUCCESS",
-            startedAt=OLD_TS,
+        passed = _classified(
+            **_run(
+                name="build", status="COMPLETED", conclusion="SUCCESS", startedAt=OLD_TS
+            )
         )
         self.assertEqual(self._stuck([failed, passed]), [])
 

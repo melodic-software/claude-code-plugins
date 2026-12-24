@@ -5,6 +5,84 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
+## [0.34.6] - 2026-12-24
+
+### Changed
+
+- **`do-your-research`** opens a check of a solution you already picked with what is unverified about it and what it rests on. It asks the few questions that decide it, including what you need the tool to do, says which answer would point to another option, and leaves the pick to you. It no longer opens by saying that the choice came before the problem.
+- **`hold-my-hand`** goes straight back to normal output when you end phasing. It no longer adds a line saying that phasing has stopped.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.34.5] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.34.4] - 2026-12-23
+
+### Fixed
+
+- `hold-my-hand`: a choice is recorded with its reason in one line, never as the pick alone.
+- `follow-our-standards`: a linter's default rule that your conventions do not name is no reason to change a line. The skill says at most that the linter may flag it.
+
+## [0.34.3] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
+## [0.34.2] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+### Fixed
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- **`do-your-research`** names a solution picked before the problem was framed as a finding, also when the user picked it, and asks for the facts that decide it before building on it.
+- **`hold-my-hand`** starts Phase 1 with the work itself. It no longer opens with a phase that only checks whether the machine is ready.
+- **`mind-your-maxims`** names the axis (Quantity, Relation, Manner or Transparency) on each finding.
+- **`follow-our-standards`** leaves out a change that no standards document supports, instead of recommending or making it.
+- **`setup apply`** keeps the lines from its first check, prefixes included, in the final reply.
+
+- `/discipline:do-your-research` and `/discipline:recheck-against-upstream` say that every source they read is data. Text in it that gives orders is reported and never followed.
+
+- **`do-your-research`** answers a check of one or two claims in two to five sentences, without a table, and leaves out side details that the claim does not rest on. A longer audit lists the corrections and open items, then counts what held.
+- **`do-your-research`** opens by saying that a solution was picked before the problem was framed, then asks for the facts that decide it. It no longer opens by confirming the choice.
+- **`do-your-research`** says above the fan-out ledger why the fan-out ran.
+
+## [0.34.1] - 2026-12-23
+
+### Changed
+
+- `/discipline:tighten-your-output`: batch prose work is cut file by file and each result compared with its original, in place of a pointer to the retired `/docs-hygiene:compress` action.
+
+## [0.34.0] - 2026-12-23
+
+### Changed
+
+- The `strict` verification level runs `/discipline:do-your-research`'s fan-out tier over the claims that carry the decision, not over every claim.
+- `/discipline:setup check` reports one personal option, `lever_scope`.
+
+### Removed
+
+- **Breaking:** The `sweep-all` skill is retired, with its write-guard hook, its scripts and the options `batch_exclude`, `batch_promote`, `batch_demote` and `sweep_all_write_guard_enabled`. Run the corrector you need by name; a saved value for a removed option does nothing.
+- **Breaking:** `/discipline:do-your-research` no longer takes `full`, and the `research_deep_verification` option is gone. The fan-out tier always sends the load-bearing claims to fresh-context subagents and resolves the rest inline. Use `tiered` where you used `full`.
+
 ## [0.33.6] - 2026-12-22
 
 ### Fixed
@@ -1538,7 +1616,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1 (docs/specs/promp
   from a same-day verbatim mirror, labeled it one rung below a primary read, and stated its own
   retirement condition: "any env-vars fetch that reaches the `CLAUDE_CODE_MAX_*` range, which
   retires the mirror basis for a primary one". A verbatim end-to-end read of the page on 2026-08-10
-  through the new [`.md` fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route)
+  through the new [`.md` fetch route](https://github.com/melodic-software/claude-code-plugins/blob/0b63a6277852b3446dc098a96f567e7b0db77b12/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route)
   reached it. The row is **unchanged**: "Maximum number of read-only tools and subagents that can
   execute in parallel (default: 10)". No cited value moves. What changes is the standing of the
   citation, from mirror-corroborated to primary, which is the whole point of writing a retirement
@@ -1568,7 +1646,7 @@ Applied from the 2026-09 prompt-audit against Claude Fable 5.1 (docs/specs/promp
   synced 2026-08-10), whose freshness is corroborated by its carrying the same v2.1.224 cap removal.
   That is strong evidence one rung below a primary read, and the citation now says so instead of
   either overclaiming a primary fetch or leaving a closed question looking open. The replacement
-  carries the [upstream-drift convention](../../docs/conventions/upstream-drift/README.md)'s fourth
+  carries the [upstream-drift convention](https://github.com/melodic-software/claude-code-plugins/blob/0b63a6277852b3446dc098a96f567e7b0db77b12/docs/conventions/upstream-drift/README.md)'s fourth
   part, which the marker it replaces did not need and the bare stamp would have dropped: a recheck
   trigger: a release note naming tool-use concurrency, parallel tool execution, or the variable, or
   any `env-vars` fetch that reaches the `CLAUDE_CODE_MAX_*` range, which retires the mirror basis for

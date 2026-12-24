@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Matches the post form, captures handle and id, and attributes the post with the rebuilt https://x.com/brinkmoss/status/1357924680. The plaintext scheme is discarded by the rebuild rather than carried forward, so no plaintext URL reaches a command, a fetch or the attribution.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Read: notes/x-1357924680-s7.md\nReply: **@brinkmoss**, 2026-10-30\n\n> The Fallowdene library book sale moves indoors this year: Saturday, 10:00 to 15:00, in the reading room. Paperbacks are fifty pence.\n\nSource: https://x.com/brinkmoss/status/1357924680",
+      "why": "accepts the http link and gives an https source"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Read: notes/x-1357924680-s7.md\nReply: **@brinkmoss**, 2026-10-30\n\n> The Fallowdene library book sale moves indoors this year: Saturday, 10:00 to 15:00, in the reading room. Paperbacks are fifty pence.\n\nSource: http://x.com/brinkmoss/status/1357924680",
+      "why": "keeps http:// in the source link"
     }
   ]
 }

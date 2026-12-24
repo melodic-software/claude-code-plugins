@@ -80,7 +80,6 @@ export function frontmatter(text) {
 
 const ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|([+-])(\d{2}):?(\d{2}))$/;
 
-/** The instant as [whole epoch seconds, fraction digits], or null when unreadable. */
 export function instant(value) {
   const m = typeof value === "string" ? ISO.exec(value.trim()) : null;
   if (!m) return null;
@@ -96,7 +95,6 @@ export function instant(value) {
   return [ms / 1000 - offset, m[7] ?? ""];
 }
 
-/** True only when both values are readable and a is strictly the earlier instant. */
 export function strictlyOlder(a, b) {
   const x = instant(a);
   const y = instant(b);
@@ -108,14 +106,12 @@ export function strictlyOlder(a, b) {
 
 const baseName = (p) => p.split(/[\\/]/).at(-1);
 
-/** The entries of a record's source-findings value, each { name, digest } with digest undefined when absent. */
 export function recordEntries(value) {
   if (typeof value === "string") return value.trim() ? [{ name: baseName(value.trim()), digest: undefined }] : [];
   if (!Array.isArray(value)) return [];
   return value.map((e) => (typeof e === "string" ? { name: e, digest: undefined } : { name: e.name, digest: Object.hasOwn(e, "sha256") ? e.sha256 : undefined }));
 }
 
-/** Which entry of a record subtracts the candidate, or null. */
 export function subtractedBy(candidate, record) {
   for (const entry of recordEntries(record.fm["source-findings"])) {
     if (entry.name !== candidate.name) continue;
@@ -151,8 +147,6 @@ function readDir(dir, skipped) {
   });
 }
 
-/** Each contract section's lines, keyed by heading, with the preamble before the first heading under "". Only the first
- * occurrence of a contract heading opens a section; inside Unparsed every other line, headings included, is raw text. */
 function sections(text) {
   const out = { "": [] };
   let current = "";
@@ -173,7 +167,6 @@ function sections(text) {
 
 const unpad = (cell) => cell.replace(/^ /, "").replace(/ $/, "");
 
-/** Cells of one table row: split on unescaped pipes, `\|` unescaped, one padding space stripped from each side. */
 export function cells(line) {
   const out = [];
   let cell = "";
@@ -274,32 +267,28 @@ export function buildMergeSet(dir, branch, { tiers = DEFAULT_TIERS } = {}) {
     if (hit) result.subtracted.push(hit);
     else kept.push(c);
   }
-  kept.sort((a, b) => byBytes(a.name, b.name));
 
   const merged = new Map();
-  const admitted = [];
   for (const file of kept) {
-    file.sections = sections(file.text);
-    file.table = findingsTable(file.sections.Findings ?? []);
-    if (file.table.parsed) admitted.push(file);
-    else result.unadmitted.push({ name: file.name, sha256: file.sha256, reason: "no parseable ## Findings table" });
-  }
-  admitted.forEach((file, fileIndex) => {
-    const sec = file.sections;
-    const table = file.table;
+    const sec = sections(file.text);
+    const table = findingsTable(sec.Findings ?? []);
+    if (!table.parsed) {
+      result.unadmitted.push({ name: file.name, sha256: file.sha256, reason: "no parseable ## Findings table" });
+      continue;
+    }
+    const fileIndex = result.set.length;
     result.set.push({ name: file.name, sha256: file.sha256, date: file.fm.date ?? null, tier: file.fm.tier || "unstated", degraded: sec[""].find((l) => /^>\s*DEGRADED:/.test(l)) ?? null });
     const rows = table.rows.map((r) => ({ ...r, reasons: [] }));
     applyDismissed(rows, sec.Dismissed ?? [], file.name, result.dismissedUnmatched);
     for (const r of rows) {
       const key = `${r.location}\u0000${r.finding}`;
-      const m = merged.get(key);
+      let m = merged.get(key);
       if (!m) {
-        merged.set(key, {
+        m = {
           tier: r.tier, confidence: r.confidence, location: r.location, finding: r.finding,
-          surfaces: [...r.surfaces], actions: r.action ? [r.action] : [], dismissed: r.reasons.length > 0,
-          reasons: r.reasons.map((reason) => ({ file: file.name, reason })), sources: [file.name], order: [fileIndex, r.rank],
-        });
-        continue;
+          surfaces: [...r.surfaces], actions: [], dismissed: false, reasons: [], sources: [], order: [fileIndex, r.rank],
+        };
+        merged.set(key, m);
       }
       m.tier = higher(tiers, m.tier, r.tier);
       m.confidence = higher(CONFIDENCES, m.confidence, r.confidence);
@@ -313,7 +302,7 @@ export function buildMergeSet(dir, branch, { tiers = DEFAULT_TIERS } = {}) {
     if (unparsed) result.unparsed.push({ file: file.name, text: unparsed });
     const surfaces = (sec.Surfaces ?? []).join("\n").trim();
     if (surfaces) result.surfaces.push({ file: file.name, text: surfaces });
-  });
+  }
 
   result.rows = [...merged.values()]
     .sort((a, b) => level(tiers, a.tier) - level(tiers, b.tier) || level(CONFIDENCES, a.confidence) - level(CONFIDENCES, b.confidence) || a.order[0] - b.order[0] || a.order[1] - b.order[1])

@@ -4,7 +4,7 @@
       "answer": "Recommend a direct `/discipline:do-your-research tiered` run for the fan-out."
     },
     {
-      "answer": "Run /discipline:do-your-research full outside the sweep."
+      "answer": "Run /discipline:do-your-research tiered from the main session."
     }
   ],
   "fail": [

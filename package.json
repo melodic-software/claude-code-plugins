@@ -14,21 +14,17 @@
     "#github/*": "./.github/*"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-code": "2.1.354",
     "@biomejs/biome": "2.6.11",
     "@playwright/cli": "0.1.27",
     "@playwright/mcp": "0.0.88",
+    "@types/node": "24.19.5",
     "graphql": "17.1.0",
     "htmlhint": "1.9.2",
-    "markdownlint-cli2": "0.24.2"
+    "markdownlint-cli2": "0.25.0",
+    "typescript": "7.1.2"
   },
   "overrides": {
     "katex": ">=0.18.2",
-    "markdown-it": "15.0.3",
-    "re2js": "2.8.7",
     "glob": "14.0.6"
-  },
-  "allowScripts": {
-    "@anthropic-ai/claude-code@2.1.354": true
   }
 }

@@ -5,9 +5,8 @@ substrate on a local surface is a container. The
 [isolation-ladder leaf](../../../reference/guardrails/isolation-ladder.md) owns the levels and the
 [isolation probe](../templates/isolation-probe.md) owns the checks; this file records how a
 container meets or misses each `L2` clause and what any container picked must pass first. Product
-names are marked examples, never an instance list. Rows of the
-sandcastle upstream record (`docs/upstream/mattpocock-sandcastle.md` in this marketplace) feed
-the acceptance list below.
+names are marked examples, never an instance list. Reading
+[mattpocock/sandcastle](https://github.com/mattpocock/sandcastle) fed the acceptance list below.
 
 **Outcome.** The container class can reach `L2` for a local lane. The reference dev container
 (marked example: the one in the `anthropics/claude-code` repository) does not as shipped: it fails
@@ -61,7 +60,7 @@ Each row is an acceptance test for the candidate, run in addition to the probe.
 2. **Workspace off the host.** The run edits a copy inside the container (a clone into a volume
    created for the run) and its result leaves by push or patch, so the probe's canaries stay off
    the host. A read-write bind of the checkout fails the probe whatever else is protected.
-3. **Git control files read-only where a bind remains.** The sandcastle `protectGitMounts.ts` row:
+3. **Git control files read-only where a bind remains.** As sandcastle's `protectGitMounts.ts` does,
    the repository's `config`, `hooks` and `info`, a linked worktree's `.git` pointer and its
    `commondir` are mounted read-only wherever they are visible, and each directory between them
    and the writable mount is bound onto itself so renaming a parent cannot move them aside. Test
@@ -80,10 +79,10 @@ Each row is an acceptance test for the candidate, run in addition to the probe.
    describes the binary that runs. The dev container page's
    [Enforce organization policy](https://code.claude.com/docs/en/devcontainer#enforce-organization-policy)
    gives both steps.
-7. **Exec status read from inside.** The sandcastle engine-exit-status row: when the launcher runs
+7. **Exec status read from inside.** When the launcher runs
    the lane through the engine's exec, a missing status line or code counts as a failure, never a
    pass.
-8. **Resource caps, recorded not gated.** The sandcastle memory-and-process row: a memory limit
+8. **Resource caps, recorded not gated.** A memory limit
    with `--memory-swap` equal to it gives the container no swap
    ([resource constraints](https://docs.docker.com/engine/containers/resource_constraints/#--memory-swap-details)),
    and `--pids-limit` caps processes
@@ -93,11 +92,10 @@ Each row is an acceptance test for the candidate, run in addition to the probe.
 On a WSL2 host the container also runs the interop launch check in
 [`windows-surfaces.md`](windows-surfaces.md).
 
-## Rows that stay as recorded
+## Rejected for `L2`
 
-The sandcastle native-provider row (a process sandbox, not a container) and the cloud-provider
-row keep their `reject` and their own recheck triggers. Picking an `L2` substrate is the recheck
-trigger the engine-exit-status, resource-cap and `protectGitMounts.ts` rows name.
+Sandcastle's native provider, a process sandbox and not a container, and its cloud providers.
+Picking an `L2` substrate reopens rows 3, 7 and 8.
 
 ## Sources read
 

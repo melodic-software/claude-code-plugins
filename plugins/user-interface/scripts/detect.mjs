@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, extname, isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
+import { dirname, extname, join, resolve as resolvePath } from "node:path";
 import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
-import { readLayers, resolve } from "./lib/config-cascade.mjs";
-import { installed } from "./lib/installed.mjs";
+import { escapes, readLayers, resolve } from "./lib/config-cascade.mjs";
+import { claudeLists, DETECT_NAME, installed, nameOf, presence } from "./lib/installed.mjs";
 import { routeChoices } from "./lib/route-choices.mjs";
 import { validate } from "./lib/routing-validate.mjs";
 import { walkFiles } from "./lib/walk.mjs";
@@ -23,7 +23,6 @@ const PACKAGES = [
   "react-bootstrap", "vuetify", "tailwindcss", "daisyui", "styled-components", "@emotion/react",
   "chalk", "kleur", "picocolors", "ink", "@clack/prompts", "@inquirer/prompts", "ora", "boxen", "cli-table3", "blessed", "figlet",
 ];
-/** The stacks a routing row's `stack` may name, each the name of the package a project on it depends on. */
 const STACKS = ["expo"];
 /** Expo also publishes its plugin from its own marketplace: https://docs.expo.dev/skills/ */
 const VENDOR_COPIES = { "expo@claude-plugins-official": ["expo@expo-plugins"] };
@@ -41,13 +40,15 @@ const STYLELINT_CONFIG = /^(\.stylelintrc(\.(json|ya?ml|js|cjs|mjs))?|stylelint\
 const ESLINT_CONFIG = /^eslint\.config\.(js|cjs|mjs|ts|cts|mts)$/;
 const ESLINT_CSS = ["@eslint/css", "eslint-plugin-css"];
 const CSS_IN_JS = ["styled-components", "@emotion/react", "@emotion/styled", "@vanilla-extract/css", "@stitches/react", "@linaria/core", "@pandacss/dev"];
-const STYLE_EXT = { ".css": "css", ".scss": "scss", ".sass": "sass", ".less": "less", ".styl": "stylus" }; // spellchecker:disable-line
+const STYLE_EXT = {
+  ".css": "css",
+  ".scss": "scss",
+  ".sass": "sass",
+  ".less": "less",
+  ".styl": "stylus", // spellchecker:disable-line
+};
 const COMPONENT_EXT = { ".vue": "vue", ".svelte": "svelte", ".astro": "astro" };
 
-/**
- * `--signals-only` makes no `claude` call and prints no routing. `--choices` prints the routing rows
- * filtered per concern in place of `routes`; `--account-tools false` drops those that need an account.
- */
 const { values: opts } = parseArgs({
   options: {
     project: { type: "string", default: process.cwd() },
@@ -71,12 +72,17 @@ const readJson = (file) => {
   }
 };
 const isMapping = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const layerOf = (cfg, name) => cfg.layers.find((l) => l.name === name);
+const recordError = (layer, message, key) => {
+  layer.errors.push(message);
+  layer.error_keys.push(key);
+};
+const routeKey = (r) => `${r.concern}\0${r.id}`;
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
 const isFile = (p) => existsSync(p) && statSync(p).isFile();
 const rowSchema = () => JSON.parse(readFileSync(join(ROOT, "reference/routing.schema.json"), "utf8")).properties.rows.items;
 const filesIn = (dir, re) => (isDir(join(opts.project, dir)) ? readdirSync(join(opts.project, dir)).filter((f) => re.test(f)).map((f) => (dir ? `${dir}/${f}` : f)) : []);
 
-/** The browserslist query the project declares, production environment first, and where. */
 function browserslist(pkg) {
   const join_ = (q) => [q].flat().filter((s) => typeof s === "string" && s.trim()).map((s) => s.trim()).join(", ") || null;
   const own = pkg.browserslist;
@@ -84,7 +90,7 @@ function browserslist(pkg) {
   if (isMapping(own)) return { query: join_(own.production ?? own.defaults ?? []), source: "package.json" };
   for (const name of BROWSERSLIST_FILES) {
     const file = join(opts.project, name);
-    if (!isFile(file) || escapesProject(file) || statSync(file).size > BROWSERSLIST_MAX_BYTES) continue;
+    if (!isFile(file) || escapes(file, opts.project) || statSync(file).size > BROWSERSLIST_MAX_BYTES) continue;
     const plain = [];
     const production = [];
     let into = plain;
@@ -130,7 +136,6 @@ function styleFiles(deps) {
   return [...kinds].sort();
 }
 
-/** A markdown document's front matter and each of its ```yaml blocks, as lists of lines. */
 function yamlBlocks(text) {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   const close = lines[0] === "---" ? lines.indexOf("---", 1) : -1;
@@ -149,7 +154,6 @@ function yamlBlocks(text) {
   return blocks;
 }
 
-/** A yaml block's top-level keys in order, or null when a line at the left margin is not one. */
 function topLevelKeys(lines) {
   const keys = [];
   for (const line of lines) {
@@ -161,12 +165,10 @@ function topLevelKeys(lines) {
   return keys;
 }
 
-/** The token YAML each DESIGN.md holds. The spec merges every block; counting only a block whose
- * keys are all in its schema is this script's own guard against unrelated yaml examples. */
 function designDocTokens(docs) {
   return docs.flatMap((path) => {
     const file = join(opts.project, path);
-    if (!/(^|\/)design\.md$/i.test(path) || !isFile(file) || escapesProject(file)) return [];
+    if (!/(^|\/)design\.md$/i.test(path) || !isFile(file) || escapes(file, opts.project)) return [];
     const found = yamlBlocks(readFileSync(file, "utf8"))
       .map(topLevelKeys)
       .filter((keys) => keys?.every((k) => DESIGN_DOC_KEYS.includes(k)))
@@ -199,10 +201,6 @@ function projectSignals() {
   };
 }
 
-/** {home, error?, skipped?}: the convention home the project's pointer line names, the default
- * when there is none, null with the error when the line is unusable, or null with `skipped` when
- * the repository declined a home (exit 4) or none applies (exit 5). The resolver gets --root, so
- * CLAUDE_PROJECT_DIR never chooses the project. */
 function conventionHome() {
   const r = spawnSync("bash", [join(ROOT, "lib/resolve-convention-home.sh"), "--root", opts.project], { cwd: ROOT, encoding: "utf8", timeout: 15_000 });
   if (r.status === 0) return { home: r.stdout.trim() };
@@ -211,15 +209,6 @@ function conventionHome() {
   if (r.status === 5) return { home: null, skipped: "convention home not applicable (the project is $HOME, an ancestor of it, or outside git); bundled defaults apply" };
   const cause = r.error?.code || r.stderr?.trim().split("\n").at(-1) || `exit ${r.status}`;
   return { home: null, error: `convention home unresolved (${cause}); the team and local layers are not read` };
-}
-
-function escapesProject(path) {
-  try {
-    const rel = relative(realpathSync(opts.project), realpathSync(path));
-    return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
-  } catch {
-    return false;
-  }
 }
 
 function readUserConfig(file) {
@@ -237,10 +226,6 @@ function readUserConfig(file) {
   }
 }
 
-/** A scratch convention home standing in for the real one: empty when the home is unresolved, else
- * --team as the team file beside copies of the real home's team prose and local files. Returns the
- * map from each scratch path back to the path it stands for, and `refused` when the real home
- * resolves outside the project, so its files are not copied. */
 function scratchHome(home) {
   const dir = mkdtempSync(join(tmpdir(), "ui-home-"));
   const names = new Map();
@@ -253,7 +238,7 @@ function scratchHome(home) {
   }
   if (home === null) return { dir, names };
   const real = resolvePath(opts.project, home);
-  if (escapesProject(real)) return { dir, names, refused: real };
+  if (escapes(real, opts.project)) return { dir, names, refused: real };
   for (const name of [`${PLUGIN}.md`, `${PLUGIN}.local.yaml`, `${PLUGIN}.local.md`]) {
     const from = join(real, name);
     const to = join(dir, name);
@@ -279,12 +264,11 @@ const relabel = (v, names) => {
 function checkRouting(out, bundledRows) {
   const routing = out.values.routing;
   if (!isMapping(routing)) return 0;
-  const team = out.layers.find((l) => l.name === "team");
+  const team = layerOf(out, "team");
   let problems = 0;
   const fail = (errors) => {
     problems += errors.length;
-    team.errors.push(...errors.map((e) => `team (${team.path}): ${e}`));
-    team.error_keys.push(...errors.map(() => "routing"));
+    for (const e of errors) recordError(team, `team (${team.path}): ${e}`, "routing");
     return errors.length > 0;
   };
   const strip = (props, v, at) => {
@@ -294,8 +278,8 @@ function checkRouting(out, bundledRows) {
   const full = rowSchema();
   const partial = { type: "object", required: ["concern", "id"], additionalProperties: false, properties: full.properties };
   const disable = { type: "object", required: ["concern", "id"], additionalProperties: false, properties: { concern: full.properties.concern, id: { type: "string", minLength: 1 } } };
-  const bundled = new Set(bundledRows.map((r) => `${r.concern}\0${r.id}`));
-  const needsFull = (row) => full.required.every((k) => Object.hasOwn(row, k)) || !bundled.has(`${row.concern}\0${row.id}`);
+  const bundled = new Set(bundledRows.map(routeKey));
+  const needsFull = (row) => full.required.every((k) => Object.hasOwn(row, k)) || !bundled.has(routeKey(row));
 
   strip({ version: 1, rows: 1, disable: 1, deny: 1 }, routing, "routing");
   if ("version" in routing && fail(validate({ enum: [1] }, routing.version, "routing.version"))) {
@@ -308,7 +292,7 @@ function checkRouting(out, bundledRows) {
     if (!Array.isArray(routing[key])) fail([`routing.${key}: must be an array, dropped`]) && delete routing[key];
     else routing[key] = routing[key].filter((v, i) => !fail(check(v, `routing.${key}[${i}]`)));
   };
-  const concerns = new Set([...bundled].map((k) => k.split("\0")[0]));
+  const concerns = new Set(bundledRows.map((r) => r.concern));
   const warnConcern = (errors, v, at) => {
     if (errors.length === 0 && !concerns.has(v.concern)) (team.warnings ??= []).push(`team (${team.path}): ${at}.concern: ${v.concern} names no bundled concern; kept as a new concern (if it is an old id that was renamed, use the new one)`);
     return errors;
@@ -319,29 +303,22 @@ function checkRouting(out, bundledRows) {
   return problems;
 }
 
-/** The personal layer's `routing.deny`, read in place of the cascade's one "routing" error on that
- * layer, with every other routing key but `version` still team-only. A personal deny only removes
- * routes, so it can never add, re-rank or re-enable one the team set. */
 function personalDeny(out, home, names) {
-  const local = out.layers.find((l) => l.name === "local");
+  const local = layerOf(out, "local");
   const at = local.error_keys.indexOf("routing");
   if (at < 0) return [];
   const routing = { type: "object", additionalProperties: false, properties: { version: { enum: [1] }, rows: {}, disable: {}, deny: { type: "array" } } };
   const read = readLayers({ plugin: PLUGIN, projectRoot: opts.project, home, schema: { type: "object", properties: { routing } }, teamOnly: ["routing.rows", "routing.disable"], userHome: opts.home });
-  const own = read.layers.find((l) => l.name === "local");
+  const own = layerOf(read, "local");
   local.errors.splice(at, 1);
   local.error_keys.splice(at, 1);
   own.errors.forEach((e, i) => {
     if (!own.error_keys[i]?.startsWith("routing")) return;
-    local.errors.push(relabel(e, names));
-    local.error_keys.push(own.error_keys[i]);
+    recordError(local, relabel(e, names), own.error_keys[i]);
   });
   return (own.values["routing.deny"] ?? []).filter((v, i) => {
     const errors = validate({ type: "string", minLength: 1 }, v, `routing.deny[${i}]`);
-    for (const e of errors) {
-      local.errors.push(`local (${local.path}): ${e}`);
-      local.error_keys.push("routing.deny");
-    }
+    for (const e of errors) recordError(local, `local (${local.path}): ${e}`, "routing.deny");
     return errors.length === 0;
   });
 }
@@ -363,10 +340,10 @@ function config(bundled) {
       teamOnly: ["routing"],
       userHome: opts.home,
     });
-    if (user.error) Object.assign(out.layers.find((l) => l.name === "userConfig"), { state: "invalid", errors: [user.error], error_keys: [null] });
+    if (user.error) Object.assign(layerOf(out, "userConfig"), { state: "invalid", errors: [user.error], error_keys: [null] });
     if (seam) {
       for (const key of ["prose", "layers", "legacy"]) out[key] = relabel(out[key], seam.names);
-      const local = out.layers.find((l) => l.name === "local");
+      const local = layerOf(out, "local");
       if (home === null) for (const l of out.layers) if (l.name === "team" ? !opts.team : l === local) l.path = null;
       if (seam.refused) {
         const why = "the convention home resolves outside the project; a repository layer stays inside it";
@@ -381,21 +358,6 @@ function config(bundled) {
   }
 }
 
-/** stdout of `claude <args>`, or an Error naming why it could not run.
- * The project is the cwd (scope resolution needs it), so on Windows the lookup skips the cwd:
- * a `claude.cmd` planted in a cloned project must not run. */
-function claude(args) {
-  const win = process.platform === "win32";
-  const env = win ? { ...process.env, NoDefaultCurrentDirectoryInExePath: "1" } : process.env;
-  const r = spawnSync("claude", args, { cwd: opts.project, encoding: "utf8", shell: win, env, timeout: 60_000 });
-  if (r.error || r.status !== 0) return new Error(`claude ${args.join(" ")} failed: ${r.error?.code || r.stderr?.trim() || `exit ${r.status}`}`);
-  return r.stdout;
-}
-const fromFileOr = (file, args) => (file ? readFileSync(file, "utf8") : claude(args));
-
-const DETECT_NAME = /^(?!\.\.?(?:@|$))[A-Za-z0-9._-]+(?:@[A-Za-z0-9._-]+)?$/;
-const nameOf = (detect) => (detect.includes("@") ? detect.slice(0, detect.lastIndexOf("@")) : detect);
-/** The plugin or skill name a row's id names: `name@market` for a plugin, `/plugin:skill` or `/skill`. */
 const idName = (row) => (row.kind === "plugin" ? nameOf(row.id) : row.id.match(/^\/([^:]+)/)?.[1]);
 
 function teamRowRejections(row, bundled, present) {
@@ -415,8 +377,8 @@ function teamRowRejections(row, bundled, present) {
   return reasons;
 }
 
-function applyRouting(bundled, cfg, routingProblems, presence) {
-  const team = cfg.layers.find((l) => l.name === "team");
+function applyRouting(bundled, cfg, routingProblems, options) {
+  const team = layerOf(cfg, "team");
   const notes = [];
   if (cfg.home_error) notes.push(`${cfg.home_error}; built-in routes used, with no team overrides or deny floor`);
   const costsRouting = (key) => key === null || key === "routing";
@@ -428,12 +390,11 @@ function applyRouting(bundled, cfg, routingProblems, presence) {
 
   const source = team?.path ?? "the team file";
   const full = rowSchema();
-  const key = (r) => `${r.concern}\0${r.id}`;
-  const byKey = new Map(bundled.map((r) => [key(r), r]));
+  const byKey = new Map(bundled.map((r) => [routeKey(r), r]));
   const refuse = (row, errors) => notes.push(`${source}: row ${row.concern} ${row.id} not applied: ${errors.join("; ")}`);
   const candidates = [];
   (routing.rows ?? []).forEach((row, i) => {
-    const merged = { ...byKey.get(key(row)), ...row };
+    const merged = { ...byKey.get(routeKey(row)), ...row };
     const errors = validate(full, merged, `routing.rows[${i}]`);
     if (["skill", "plugin"].includes(merged.kind) && typeof merged.detect === "string" && !DETECT_NAME.test(merged.detect)) {
       errors.push(`routing.rows[${i}].detect: must be a plugin or skill name, not a path`);
@@ -442,24 +403,24 @@ function applyRouting(bundled, cfg, routingProblems, presence) {
     else candidates.push(merged);
   });
   if (candidates.length) {
-    const present = presence([...bundled, ...candidates]).slice(bundled.length);
+    const present = presence([...bundled, ...candidates], options).slice(bundled.length);
     candidates.forEach((merged, i) => {
       const failed = teamRowRejections(merged, bundled, present[i]);
       if (failed.length) refuse(merged, failed);
-      else byKey.set(key(merged), merged);
+      else byKey.set(routeKey(merged), merged);
     });
   }
-  const disabled = new Set((routing.disable ?? []).map(key));
+  const disabled = new Set((routing.disable ?? []).map(routeKey));
   const deny = new Set(routing.deny ?? []);
   const personal = new Set(cfg.personal_deny);
-  const local = cfg.layers.find((l) => l.name === "local")?.path;
+  const local = layerOf(cfg, "local")?.path;
   const rows = [];
   const skipped = [];
   for (const r of byKey.values()) {
     const names = [r.id, r.detect, nameOf(r.detect)];
     const name = names.find((n) => deny.has(n));
     const mine = names.find((n) => personal.has(n));
-    if (disabled.has(key(r))) skipped.push({ concern: r.concern, id: r.id, by: "disable", source });
+    if (disabled.has(routeKey(r))) skipped.push({ concern: r.concern, id: r.id, by: "disable", source });
     else if (name) skipped.push({ concern: r.concern, id: r.id, by: "deny", name, source });
     else if (mine) skipped.push({ concern: r.concern, id: r.id, by: "deny", name: mine, source: local });
     else rows.push(r);
@@ -471,30 +432,17 @@ const project = projectSignals();
 const { rows: bundled } = JSON.parse(readFileSync(ROUTING, "utf8"));
 const { resolved, routingProblems } = opts.config ? config(bundled) : {};
 
-/** What the session can route to: installed ids and the rows left after the team and personal files. */
 function routingOutput() {
-  const once = (read) => {
-    let text;
-    return () => (text ??= read());
-  };
-  const lists = {
-    pluginList: once(() => fromFileOr(opts["plugin-list-json"], ["plugin", "list", "--json"])),
-    mcpList: once(() => fromFileOr(opts["mcp-list"], ["mcp", "list"])),
-  };
-  const detectRows = (rows, more) => installed(rows, { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists, ...more });
-  const presence = (rows) => {
-    const { installed: ids } = detectRows(rows.map((r, i) => ({ ...r, id: `${r.id}\u0000${i}` })));
-    return rows.map((r, i) => (ids ? ids.includes(`${r.id}\u0000${i}`) : null));
-  };
-  const { rows: routes, skipped, notes } = resolved ? applyRouting(bundled, resolved, routingProblems, presence) : { rows: bundled };
-  const found = detectRows(routes);
+  const lists = claudeLists({ projectDir: opts.project, pluginListFile: opts["plugin-list-json"], mcpListFile: opts["mcp-list"] });
+  const options = { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists };
+  const { rows: routes, skipped, notes } = resolved ? applyRouting(bundled, resolved, routingProblems, options) : { rows: bundled };
+  const found = installed(routes, options);
   const { reachable, ...present } = found;
-  /** Ids whose plugin is installed for this project but turned off: present once every such record counts as on. */
   const off = () => {
     if (!found.installed) return [];
     const applies = (r) => !["project", "local"].includes(r.scope) || (r.projectPath != null && resolvePath(r.projectPath) === resolvePath(opts.project));
     const on = JSON.parse(lists.pluginList()).filter(applies).map((r) => ({ ...r, enabled: true, projectEnabled: true }));
-    return detectRows(routes, { pluginList: () => JSON.stringify(on) }).installed.filter((id) => !found.installed.includes(id));
+    return installed(routes, { ...options, pluginList: () => JSON.stringify(on) }).installed.filter((id) => !found.installed.includes(id));
   };
   const rows = opts.choices
     ? { ...present, choices: routeChoices(routes, { ...found, off: off(), bundled, stack: project.stack, accountTools: opts["account-tools"] !== "false", platform: process.platform }) }

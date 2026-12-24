@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2016  # every single-quoted `$name` in this file is a GraphQL or jq variable, never a shell one — that is exactly why the documents are single-quoted, so the shell cannot touch them
+# shellcheck disable=SC2016  # false-positive: every single-quoted `$name` in this file is a GraphQL or jq variable, not a shell one
 
 [[ -n "${_WIT_LINEAR_COMMON_LOADED:-}" ]] && return 0
 readonly _WIT_LINEAR_COMMON_LOADED=1
@@ -18,16 +18,16 @@ wit_linear_require_seam_lib() {
 }
 
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/id.sh"
-# shellcheck source=../../lib/id.sh disable=SC1091
+# shellcheck source=../../lib/id.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/id.sh"
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/json.sh"
-# shellcheck source=../../lib/json.sh disable=SC1091
+# shellcheck source=../../lib/json.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/json.sh"
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/verb-cli.sh"
-# shellcheck source=../../lib/verb-cli.sh disable=SC1091
+# shellcheck source=../../lib/verb-cli.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/verb-cli.sh"
 wit_linear_require_seam_lib "$WIT_LINEAR_SEAM_LIB/binding.sh"
-# shellcheck source=../../lib/binding.sh disable=SC1091
+# shellcheck source=../../lib/binding.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_LINEAR_SEAM_LIB/binding.sh"
 
 readonly EX_INTERNAL=1
@@ -61,7 +61,6 @@ if [[ ! "$WIT_LINEAR_LIST_ITEMS_MAX" =~ ^[1-9][0-9]*$ ]]; then
     "$WIT_LINEAR_ADAPTER_DIR" "${WIT_LINEAR_LIST_ITEMS_MAX:-<unreadable>}" >&2
   exit "$EX_CONFIG"
 fi
-# shellcheck disable=SC2034  # read by list-items.sh, list-sub-items.sh and create-item.sh; this file is sourced-only
 readonly WIT_LINEAR_LIST_ITEMS_MAX
 
 readonly WIT_LINEAR_LEASE_PREFIX='<!-- work-item-lease v1 '
@@ -85,8 +84,7 @@ wit_linear_bad_elements() {
   jq -rc --arg re "$1" '[.[] | select((type != "string") or (test($re) | not))]' <<<"$2"
 }
 
-# Sets the WIT_ID_* globals.
-# shellcheck disable=SC2154  # WIT_ID_PROVIDER is exported by wit_parse_id in the seam's id.sh, sourced above through a runtime-resolved path ShellCheck cannot follow
+# shellcheck disable=SC2154 # outside-limit: the seam's id.sh sets WIT_ID_PROVIDER, and a copied adapter does not have it beside it
 wit_require_linear_id() {
   wit_parse_id "$1" || return 1
   [[ "$WIT_ID_PROVIDER" == "linear" ]] || return 1
@@ -248,7 +246,6 @@ wit_linear_require_ok() {
   esac
 }
 
-# shellcheck disable=SC2034  # consumed by the verb scripts; this file is sourced-only
 readonly WIT_LINEAR_ISSUE_FIELDS='
   id
   identifier
@@ -264,8 +261,6 @@ readonly WIT_LINEAR_ISSUE_FIELDS='
   inverseRelations(first: 100) { nodes { type issue { state { type } } } }
 '
 
-# Read by the verb scripts, which is why ShellCheck cannot see it used from inside this sourced lib.
-# shellcheck disable=SC2034
 WIT_LINEAR_DATA=""
 
 wit_linear_gql() {
@@ -290,41 +285,15 @@ wit_linear_gql() {
     esac
   fi
 
-  # shellcheck disable=SC2034  # read by the verb scripts that call this helper
   WIT_LINEAR_DATA="$(jq -c '.data // {}' <<<"$WIT_LINEAR_BODY" 2>/dev/null)" || {
     printf 'linear: %s — response carried no JSON data object\n' "$ctx" >&2
     exit "$EX_INTERNAL"
   }
 }
 
-# shellcheck disable=SC2016,SC2034  # jq program — $sv/$ws/$dt are jq args, not bash; used by verb scripts
-readonly WIT_LINEAR_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS"'
-  def is_done($t): ($dt | index($t)) != null;
-  def qualify(team; num): "linear:" + $ws + "/" + team + "#" + (num | tostring);
-  {
-    schema_version: $sv,
-    id: qualify(.team.key // ""; .number),
-    title: (.title // ""),
-    state: (if is_done(.state.type // "") then "closed" else "open" end),
-    assignees: [ (.assignee.displayName // .assignee.email // empty) ],
-    labels: [ (.labels.nodes // [])[] | .name // empty ],
-    type: null,
-    blocked_by_count: ([ (.inverseRelations.nodes // [])[]
-      | select(.type == "blocks")
-      | (.issue.state.type // "") as $t
-      | select((is_done($t) and $t == "completed") | not) ] | length),
-    blocked_by_wont_do_count: ([ (.inverseRelations.nodes // [])[]
-      | select(.type == "blocks")
-      | (.issue.state.type // "") as $t
-      | select(is_done($t) and $t != "completed") ] | length),
-    parent_id: (if (.parent // null) == null then null
-                else qualify(.parent.team.key // ""; .parent.number) end),
-    url: (.url // ""),
-    created_at: (.createdAt | wit_utc_ts),
-    milestone: null
-  }'
+WIT_LINEAR_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS$(<"$WIT_LINEAR_ADAPTER_DIR/item.jq")" || exit "$EX_INTERNAL"
+readonly WIT_LINEAR_NORMALIZE_PROGRAM
 
-# shellcheck disable=SC2034  # WIT_LINEAR_TEAM is read by the verb scripts
 wit_linear_scope_parts() {
   WIT_LINEAR_TEAM="${1#*/}"
 }
@@ -337,7 +306,25 @@ wit_linear_normalize() {
     "$WIT_LINEAR_NORMALIZE_PROGRAM" <<<"$1"
 }
 
-# shellcheck disable=SC2034  # WIT_LINEAR_ISSUE is read by the verb scripts
+wit_linear_normalize_page() {
+  local page="$1" state="$2" limit="$3"
+  jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg ws "$(wit_linear_workspace)" \
+    --argjson dt "$WIT_LINEAR_DONE_TYPES" --arg state "$state" --argjson limit "$limit" \
+    '(.nodes // [])[:$limit][] | '"$WIT_LINEAR_NORMALIZE_PROGRAM"'
+    | select($state == "all" or .state == $state)' <<<"$page"
+}
+
+wit_linear_page_vars() {
+  jq -cn --arg k "$1" --arg v "$2" --argjson f "$WIT_LINEAR_PAGE_SIZE" --arg a "$3" \
+    '{($k): $v, first: $f, after: (if ($a | length) > 0 then $a else null end)}'
+}
+
+WIT_LINEAR_CURSOR=""
+wit_linear_next_cursor() {
+  WIT_LINEAR_CURSOR="$(jq -r 'if .pageInfo.hasNextPage == true then .pageInfo.endCursor // "" else "" end' <<<"$1")"
+  [[ -n "$WIT_LINEAR_CURSOR" ]]
+}
+
 wit_linear_fetch_issue() {
   local team="$1" number="$2" q
   q="query(\$team: String!, \$num: Float!) {
@@ -360,6 +347,13 @@ wit_linear_require_scoped_id() {
   wit_linear_scope_in_scope "$WIT_ID_OWNER/$WIT_ID_REPO" ||
     wit_usage_error "$WIT_ID_OWNER/$WIT_ID_REPO is not in config.linear.scopes (the declared scope)"
   wit_linear_scope_parts "$WIT_ID_OWNER/$WIT_ID_REPO"
+}
+
+# shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
+wit_linear_fetch_scoped_issue() {
+  wit_linear_require_scoped_id "$1"
+  wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
+  WIT_LINEAR_ISSUE_UUID="$(jq -r '.id' <<<"$WIT_LINEAR_ISSUE")"
 }
 
 wit_linear_now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -424,7 +418,7 @@ wit_linear_resolve_viewer() {
 }
 
 wit_linear_activity_since() {
-  local issue_id="$1" since="$2" cursor="" has_next="true" q page node body cepoch
+  local issue_id="$1" since="$2" cursor="" q page node cepoch
   q='query($id: String!, $first: Int!, $after: String) {
     issue(id: $id) {
       comments(first: $first, after: $after) {
@@ -433,31 +427,28 @@ wit_linear_activity_since() {
       }
     }
   }'
-  while [[ "$has_next" == "true" ]]; do
+  while :; do
     wit_linear_gql "$q" \
-      "$(jq -cn --arg id "$issue_id" --argjson f "$WIT_LINEAR_PAGE_SIZE" --arg a "$cursor" \
-        '{id: $id, first: $f, after: (if ($a | length) > 0 then $a else null end)}')" \
+      "$(wit_linear_page_vars id "$issue_id" "$cursor")" \
       "checking activity on $issue_id"
     page="$(jq -c '.issue.comments // {nodes: [], pageInfo: {hasNextPage: false}}' <<<"$WIT_LINEAR_DATA")"
     while IFS= read -r node; do
       [[ -n "$node" ]] || continue
-      body="$(jq -r '.body // ""' <<<"$node")"
-      [[ "$body" != *"$WIT_LINEAR_LEASE_PREFIX"* ]] || continue
       cepoch="$(wit_linear_epoch "$(jq -r '.createdAt' <<<"$node")")"
       [[ -n "$cepoch" ]] || continue
       if ((cepoch > since)); then
         return 0
       fi
-    done < <(jq -c '.nodes[]?' <<<"$page")
-    has_next="$(jq -r '.pageInfo.hasNextPage // false' <<<"$page")"
-    cursor="$(jq -r '.pageInfo.endCursor // ""' <<<"$page")"
-    [[ -n "$cursor" ]] || break
+    done < <(jq -c --arg p "$WIT_LINEAR_LEASE_PREFIX" \
+      '.nodes[]? | select((.body // "") | contains($p) | not)' <<<"$page")
+    wit_linear_next_cursor "$page" || break
+    cursor="$WIT_LINEAR_CURSOR"
   done
   return 1
 }
 
 wit_linear_lease_comments() {
-  local issue_id="$1" cursor="" has_next="true" all='[]' q page node body lease handle cid
+  local issue_id="$1" cursor="" all='[]' q page node body lease handle cid
   q='query($id: String!, $first: Int!, $after: String) {
     issue(id: $id) {
       comments(first: $first, after: $after) {
@@ -466,10 +457,9 @@ wit_linear_lease_comments() {
       }
     }
   }'
-  while [[ "$has_next" == "true" ]]; do
+  while :; do
     wit_linear_gql "$q" \
-      "$(jq -cn --arg id "$issue_id" --argjson f "$WIT_LINEAR_PAGE_SIZE" --arg a "$cursor" \
-        '{id: $id, first: $f, after: (if ($a | length) > 0 then $a else null end)}')" \
+      "$(wit_linear_page_vars id "$issue_id" "$cursor")" \
       "listing comments on $issue_id"
     page="$(jq -c '.issue.comments // {nodes: [], pageInfo: {hasNextPage: false}}' <<<"$WIT_LINEAR_DATA")"
     while IFS= read -r node; do
@@ -485,10 +475,10 @@ wit_linear_lease_comments() {
           "$issue_id" >&2
         exit "$EX_INTERNAL"
       }
-    done < <(jq -c '.nodes[]?' <<<"$page")
-    has_next="$(jq -r '.pageInfo.hasNextPage // false' <<<"$page")"
-    cursor="$(jq -r '.pageInfo.endCursor // ""' <<<"$page")"
-    [[ -n "$cursor" ]] || break
+    done < <(jq -c --arg p "$WIT_LINEAR_LEASE_PREFIX" \
+      '.nodes[]? | select((.body // "") | contains($p))' <<<"$page")
+    wit_linear_next_cursor "$page" || break
+    cursor="$WIT_LINEAR_CURSOR"
   done
   jq -c 'sort_by(.handle, .comment_id)' <<<"$all"
 }
@@ -519,4 +509,27 @@ wit_linear_set_assignee() {
     'mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }' \
     "$(jq -cn --arg id "$1" --arg u "$2" '{id: $id, input: {assigneeId: (if ($u | length) > 0 then $u else null end)}}')" \
     "setting the assignee on $1"
+}
+
+wit_linear_unassign_if_held() {
+  local issue_uuid="$1" holder="$2" assignee
+  assignee="$(jq -r '.assignee.displayName // .assignee.email // ""' <<<"$WIT_LINEAR_ISSUE")"
+  if [[ -n "$holder" && "$assignee" == "$holder" ]]; then
+    wit_linear_set_assignee "$issue_uuid" ""
+  fi
+}
+
+wit_linear_stamp_lease() {
+  local comment_id="$1" lease="$2" field="$3"
+  WIT_LINEAR_LEASE="$(jq -c --arg k "$field" --arg t "$(wit_linear_now_iso)" '. + {($k): $t}' <<<"$lease")"
+  wit_linear_update_comment "$comment_id" "$(wit_linear_lease_marker "$WIT_LINEAR_LEASE")"
+}
+
+wit_linear_emit_lease() {
+  jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$1" --argjson lease "$2" \
+    '{schema_version: $sv, id: $id, holder: $lease.holder,
+      acquired_at: $lease.acquired_at, renewed_at: $lease.renewed_at,
+      ttl_hours: $lease.ttl_hours, ttl_minutes: ($lease.ttl_minutes // 0),
+      lease_comment_id: $lease.lease_comment_id,
+      session_id: ($lease.session_id // null)}'
 }

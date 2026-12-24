@@ -99,7 +99,7 @@ def env(tmp_path: Path):
     home.mkdir()
     repo.mkdir()
     git_bin = shutil.which("git") or "git"
-    subprocess.run(  # noqa: S603 -- test initializes temp git repo with resolved git
+    subprocess.run(
         [git_bin, "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
     )
     write(repo / ".work" / ".gitignore", "*\n")
@@ -169,7 +169,7 @@ def run_tidy(
     extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     _, home, repo = env
-    return subprocess.run(  # noqa: S603 -- test invokes local tidy_work.py with sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), command, *args],
         cwd=cwd or repo,
         env={**os.environ, "HOME": str(home), **(extra_env or {})},
@@ -438,6 +438,14 @@ def clean(env, *args: str, **kwargs) -> subprocess.CompletedProcess[str]:
     return run_tidy(env, "clean", *links(env[0], STATE), *args, **kwargs)
 
 
+def would_remove(stdout: str) -> list[Path]:
+    return [
+        Path(line.split(": ", 1)[1].split(" [", 1)[0])
+        for line in stdout.splitlines()
+        if line.startswith("would remove: ")
+    ]
+
+
 def test_clean_dry_run_changes_nothing_and_prints_absolute_paths(env):
     build(env)
     _, home, repo = env
@@ -445,11 +453,7 @@ def test_clean_dry_run_changes_nothing_and_prints_absolute_paths(env):
     result = clean(env)
     assert result.returncode == 0, result.stderr
     assert snapshot(repo, home) == before
-    listed = [
-        Path(line.split(": ", 1)[1].split(" [", 1)[0])
-        for line in result.stdout.splitlines()
-        if line.startswith("would remove: ")
-    ]
+    listed = would_remove(result.stdout)
     assert {p.name for p in listed} == STALE
     assert all(p.is_absolute() for p in listed)
     closed = repo / ".work" / "handoffs" / HANDOFF_CLOSED
@@ -625,9 +629,7 @@ def test_memory_root_without_the_self_ignore_guard_is_never_modified(env):
 
 def git(repo: Path, *args: str) -> None:
     git_bin = shutil.which("git") or "git"
-    subprocess.run(  # noqa: S603 -- test runs resolved git on temp repo
-        [git_bin, "-C", str(repo), *args], check=True, capture_output=True
-    )
+    subprocess.run([git_bin, "-C", str(repo), *args], check=True, capture_output=True)
 
 
 def test_clean_never_removes_content_git_tracks(env):
@@ -1011,11 +1013,7 @@ def test_a_stale_handoff_keeps_neither_the_handoff_nor_the_scratch_it_names(env)
     items = report(env, *state)
     assert not any(items[name]["keep"] for name in (first, second, "measure-4608"))
     dry = run_tidy(env, "clean", *state)
-    listed = {
-        Path(line.split(": ", 1)[1].split(" [", 1)[0]).name
-        for line in dry.stdout.splitlines()
-        if line.startswith("would remove: ")
-    }
+    listed = {p.name for p in would_remove(dry.stdout)}
     assert listed == {first, second, "measure-4608"}
 
     handoff(work / "handoffs" / third, f"Continues {second}.")
@@ -1149,10 +1147,7 @@ def test_a_shape2_hot_file_of_the_chain_counts_by_its_chain_root(env):
 def test_an_archive_stays_when_a_hot_file_of_its_chain_is_refused(env):
     archive = three_chain(env)
     _, _, repo = env
-    git_bin = shutil.which("git") or "git"
-    subprocess.run(  # noqa: S603 -- test stages fixture file in temp repo
-        [git_bin, "-C", str(repo), "add", "-f", f".work/handoffs/{ROOT3}"], check=True
-    )
+    git(repo, "add", "-f", f".work/handoffs/{ROOT3}")
     result = clean(env, "--apply")
     assert result.returncode == 1, result.stdout
     assert (repo / ".work" / "handoffs" / ROOT3).exists()

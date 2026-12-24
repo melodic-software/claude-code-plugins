@@ -18,11 +18,7 @@ if [[ ! -r "$SUT" ]]; then
 fi
 
 TMP=""
-fixture_tree::build TMP --git --label loop-lane-floor-drift || {
-  fail "could not build the fixture repository"
-  test_harness::report
-  exit 1
-}
+fixture_tree::build TMP --git --label loop-lane-floor-drift
 
 SOURCE_REL="plugins/rate-limits/reference/reader-contract.md"
 EXACT_CONSUMERS=(
@@ -119,6 +115,17 @@ mutate() {
   sed "$prog" "$file" >"$file.mutated" && mv "$file.mutated" "$file"
 }
 
+expect() {
+  local want_rc="$1" needle="$2" ok_label="$3" fail_label="$4"
+  out="$(run --check)"
+  rc=$?
+  if ((rc == want_rc)) && grep -q -- "$needle" <<<"$out"; then
+    ok "$ok_label"
+  else
+    fail "$fail_label (rc=$rc): $out"
+  fi
+}
+
 seed_tree
 out="$(run --check)"
 rc=$?
@@ -126,6 +133,24 @@ if ((rc == 0)) && grep -q '6 consumer(s) match' <<<"$out"; then
   ok "a conforming tree passes and names how many consumers it compared"
 else
   fail "conforming tree should pass (rc=$rc): $out"
+fi
+
+if ((rc == 0)); then
+  ok "a blockquoted, re-wrapped copy passes in values mode"
+else
+  fail "re-wrapped values consumer should pass (rc=$rc): $out"
+fi
+
+if ((rc == 0)) && ! grep -q 'UNREGISTERED' <<<"$out"; then
+  ok "the owning contract is not reported as an unregistered copy"
+else
+  fail "clean tree should stay clean (rc=$rc): $out"
+fi
+
+if ((rc == 0)) && grep -q 'NOT COMPARED (data carrier): scripts/check-loop-lane-floor-drift.test.sh' <<<"$out"; then
+  ok "--check names every data carrier it excused on the passing path"
+else
+  fail "--check should report the exception set (rc=$rc): $out"
 fi
 
 out="$(run)"
@@ -145,6 +170,12 @@ else
   fail "--list should enumerate the registry (rc=$rc): $out"
 fi
 
+if ((rc == 0)) && grep -q '^carrier .*plugins/work-items/skills/work-loop/SKILL.md' <<<"$out"; then
+  ok "--list reports what the repo-wide scan found"
+else
+  fail "--list should report discovered carriers (rc=$rc): $out"
+fi
+
 out="$(run --whatever)"
 rc=$?
 if ((rc == 2)) && grep -q 'usage:' <<<"$out"; then
@@ -155,13 +186,9 @@ fi
 
 seed_tree
 mutate "$TMP/plugins/work-items/skills/work-loop/SKILL.md" 's/is stale\. Treat the/is stale, treat the/'
-out="$(run --check)"
-rc=$?
-if ((rc == 1)) && grep -q 'DRIFT (exact): plugins/work-items/skills/work-loop/SKILL.md' <<<"$out"; then
-  ok "a punctuation-only change in one lane body fails as exact drift"
-else
-  fail "exact drift should fail (rc=$rc): $out"
-fi
+expect 1 'DRIFT (exact): plugins/work-items/skills/work-loop/SKILL.md' \
+  "a punctuation-only change in one lane body fails as exact drift" \
+  "exact drift should fail"
 
 if grep -q 'is stale, treat the' <<<"$out"; then
   ok "the exact-drift report shows the drifted line"
@@ -171,104 +198,60 @@ fi
 
 seed_tree
 mutate "$TMP/$SOURCE_REL" 's/\*\*10 minutes\*\*/**15 minutes**/'
-out="$(run --check)"
-rc=$?
-if ((rc == 1)) && grep -q '6 drifted or unresolvable consumer(s)' <<<"$out"; then
-  ok "a value changed only in the source fails all six consumers"
-else
-  fail "source-side change should fail every consumer (rc=$rc): $out"
-fi
+expect 1 '6 drifted or unresolvable consumer(s)' \
+  "a value changed only in the source fails all six consumers" \
+  "source-side change should fail every consumer"
 
 seed_tree
-out="$(run --check)"
-rc=$?
-if ((rc == 0)); then
-  ok "a blockquoted, re-wrapped copy passes in values mode"
-else
-  fail "re-wrapped values consumer should pass (rc=$rc): $out"
-fi
-
 mutate "$TMP/prompts/loops/parked-decisions-prompt.md" 's/>= 90/>= 80/'
-out="$(run --check)"
-rc=$?
-if ((rc == 1)) && grep -q 'DRIFT (values): prompts/loops/parked-decisions-prompt.md' <<<"$out"; then
-  ok "a changed value in a values-mode consumer fails despite free wrapping"
-else
-  fail "values-mode value change should fail (rc=$rc): $out"
-fi
+expect 1 'DRIFT (values): prompts/loops/parked-decisions-prompt.md' \
+  "a changed value in a values-mode consumer fails despite free wrapping" \
+  "values-mode value change should fail"
 
 seed_tree
 write_file "plugins/source-control/skills/babysit-loop/SKILL.md" no_floor
-out="$(run --check)"
-rc=$?
-if ((rc == 1)) && grep -q 'MISSING FLOOR: plugins/source-control/skills/babysit-loop/SKILL.md' <<<"$out"; then
-  ok "a consumer that dropped the inlined floor fails rather than passing vacuously"
-else
-  fail "dropped floor should fail (rc=$rc): $out"
-fi
+expect 1 'MISSING FLOOR: plugins/source-control/skills/babysit-loop/SKILL.md' \
+  "a consumer that dropped the inlined floor fails rather than passing vacuously" \
+  "dropped floor should fail"
 
 seed_tree
 rm "$TMP/prompts/loops/parked-decisions-prompt.md"
-out="$(run --check)"
-rc=$?
-if ((rc == 1)) && grep -q 'STALE REGISTRATION: prompts/loops/parked-decisions-prompt.md' <<<"$out"; then
-  ok "a registration matching no file fails instead of being skipped"
-else
-  fail "stale registration should fail (rc=$rc): $out"
-fi
+expect 1 'STALE REGISTRATION: prompts/loops/parked-decisions-prompt.md' \
+  "a registration matching no file fails instead of being skipped" \
+  "stale registration should fail"
 
 seed_tree
 {
   printf '\n'
   floor_block | sed 's/10 minutes/99 minutes/'
 } >>"$TMP/plugins/work-items/skills/attend-queue/SKILL.md"
-out="$(run --check)"
-rc=$?
-if ((rc == 1)) && grep -q 'AMBIGUOUS FLOOR: plugins/work-items/skills/attend-queue/SKILL.md' <<<"$out"; then
-  ok "a second floor block in one consumer fails as ambiguous"
-else
-  fail "duplicate block should fail as ambiguous (rc=$rc): $out"
-fi
+expect 1 'AMBIGUOUS FLOOR: plugins/work-items/skills/attend-queue/SKILL.md' \
+  "a second floor block in one consumer fails as ambiguous" \
+  "duplicate block should fail as ambiguous"
 
 seed_tree
 mutate "$TMP/$SOURCE_REL" 's/- \*\*Snapshot file (fixed path):\*\*/- **Snapshot file path:**/'
-out="$(run --check)"
-rc=$?
-if ((rc == 2)) && grep -q 'opens the floor block 0 time(s)' <<<"$out"; then
-  ok "a source the marker no longer matches exits 2 rather than passing"
-else
-  fail "unmatched source marker should exit 2 (rc=$rc): $out"
-fi
+expect 2 'opens the floor block 0 time(s)' \
+  "a source the marker no longer matches exits 2 rather than passing" \
+  "unmatched source marker should exit 2"
 
 seed_tree
 mutate "$TMP/$SOURCE_REL" '/\*\*Drain-then-pause:\*\*/d'
-out="$(run --check)"
-rc=$?
-if ((rc == 2)) && grep -q "missing the '\*\*Drain-then-pause:\*\*' bullet" <<<"$out"; then
-  ok "a source block missing a floor bullet exits 2 rather than comparing"
-else
-  fail "incomplete source block should exit 2 (rc=$rc): $out"
-fi
+expect 2 "missing the '\*\*Drain-then-pause:\*\*' bullet" \
+  "a source block missing a floor bullet exits 2 rather than comparing" \
+  "incomplete source block should exit 2"
 
 seed_tree
 rm "$TMP/$SOURCE_REL"
-out="$(run --check)"
-rc=$?
-if ((rc == 2)) && grep -q 'source not readable' <<<"$out"; then
-  ok "an unreadable source exits 2"
-else
-  fail "missing source should exit 2 (rc=$rc): $out"
-fi
+expect 2 'source not readable' \
+  "an unreadable source exits 2" \
+  "missing source should exit 2"
 
 seed_tree
 write_file "plugins/some-new-plugin/skills/new-lane/SKILL.md" floor_block
-out="$(run --check)"
-rc=$?
-if ((rc == 1)) && grep -q 'UNREGISTERED COPY: plugins/some-new-plugin/skills/new-lane/SKILL.md' <<<"$out"; then
-  ok "a new file carrying the floor fails until it is registered"
-else
-  fail "unregistered copy should fail (rc=$rc): $out"
-fi
+expect 1 'UNREGISTERED COPY: plugins/some-new-plugin/skills/new-lane/SKILL.md' \
+  "a new file carrying the floor fails until it is registered" \
+  "unregistered copy should fail"
 
 if grep -q 'DRIFT' <<<"$out"; then
   fail "the unregistered copy matches the source, so no DRIFT should be reported: $out"
@@ -278,22 +261,9 @@ fi
 
 seed_tree
 write_file "prompts/loops/some-new-template.md" floor_block_quoted
-out="$(run --check)"
-rc=$?
-if ((rc == 1)) && grep -q 'UNREGISTERED COPY: prompts/loops/some-new-template.md' <<<"$out"; then
-  ok "a blockquoted unregistered copy is discovered"
-else
-  fail "blockquoted unregistered copy should fail (rc=$rc): $out"
-fi
-
-seed_tree
-out="$(run --check)"
-rc=$?
-if ((rc == 0)) && ! grep -q 'UNREGISTERED' <<<"$out"; then
-  ok "the owning contract is not reported as an unregistered copy"
-else
-  fail "clean tree should stay clean (rc=$rc): $out"
-fi
+expect 1 'UNREGISTERED COPY: prompts/loops/some-new-template.md' \
+  "a blockquoted unregistered copy is discovered" \
+  "blockquoted unregistered copy should fail"
 
 seed_tree
 git_test_config "$TMP" add -A >/dev/null
@@ -307,41 +277,15 @@ else
 fi
 
 seed_tree
-out="$(run --list)"
-rc=$?
-if ((rc == 0)) && grep -q '^carrier .*plugins/work-items/skills/work-loop/SKILL.md' <<<"$out"; then
-  ok "--list reports what the repo-wide scan found"
-else
-  fail "--list should report discovered carriers (rc=$rc): $out"
-fi
-
-seed_tree
-out="$(run --check)"
-rc=$?
-if ((rc == 0)) && grep -q 'NOT COMPARED (data carrier): scripts/check-loop-lane-floor-drift.test.sh' <<<"$out"; then
-  ok "--check names every data carrier it excused on the passing path"
-else
-  fail "--check should report the exception set (rc=$rc): $out"
-fi
-
-seed_tree
 write_file "plugins/some-new-plugin/skills/new-lane/SKILL.md" self_exempting_consumer
-out="$(run --check)"
-rc=$?
-if ((rc == 1)) && grep -q 'UNREGISTERED COPY: plugins/some-new-plugin/skills/new-lane/SKILL.md' <<<"$out"; then
-  ok "a file naming the old exemption token cannot excuse its own floor copy"
-else
-  fail "self-exemption must be impossible (rc=$rc): $out"
-fi
+expect 1 'UNREGISTERED COPY: plugins/some-new-plugin/skills/new-lane/SKILL.md' \
+  "a file naming the old exemption token cannot excuse its own floor copy" \
+  "self-exemption must be impossible"
 
 mutate "$TMP/plugins/some-new-plugin/skills/new-lane/SKILL.md" 's/>= 90/>= 80/'
-out="$(run --check)"
-rc=$?
-if ((rc == 1)) && grep -q 'UNREGISTERED COPY: plugins/some-new-plugin/skills/new-lane/SKILL.md' <<<"$out"; then
-  ok "a self-exempting copy that has drifted still fails"
-else
-  fail "drifted self-exempting copy must fail (rc=$rc): $out"
-fi
+expect 1 'UNREGISTERED COPY: plugins/some-new-plugin/skills/new-lane/SKILL.md' \
+  "a self-exempting copy that has drifted still fails" \
+  "drifted self-exempting copy must fail"
 
 seed_tree
 git_test_config "$TMP" add -A >/dev/null
@@ -367,22 +311,14 @@ fi
 
 seed_tree
 mutate "$TMP/prompts/loops/parked-decisions-prompt.md" 's/below 90 drops/below 80 drops/'
-out="$(run --check)"
-rc=$?
-if ((rc == 1)) && grep -q 'DRIFT (values): prompts/loops/parked-decisions-prompt.md' <<<"$out"; then
-  ok "a changed Account switch value in a values-mode consumer fails"
-else
-  fail "Account switch values drift should fail (rc=$rc): $out"
-fi
+expect 1 'DRIFT (values): prompts/loops/parked-decisions-prompt.md' \
+  "a changed Account switch value in a values-mode consumer fails" \
+  "Account switch values drift should fail"
 
 seed_tree
 mutate "$TMP/$SOURCE_REL" '/\*\*Account switch:\*\*/d'
-out="$(run --check)"
-rc=$?
-if ((rc == 2)) && grep -q "missing the '\*\*Account switch:\*\*' bullet" <<<"$out"; then
-  ok "a source block missing the Account switch bullet exits 2 rather than comparing"
-else
-  fail "source without the Account switch bullet should exit 2 (rc=$rc): $out"
-fi
+expect 2 "missing the '\*\*Account switch:\*\*' bullet" \
+  "a source block missing the Account switch bullet exits 2 rather than comparing" \
+  "source without the Account switch bullet should exit 2"
 
 test_harness::report

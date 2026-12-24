@@ -116,37 +116,20 @@ n=0
 bad=0
 while IFS= read -r path || [[ -n "$path" ]]; do
   n=$((n + 1))
-  if [[ "$path" == *[[:cntrl:]]* ]] || ! lexically_contained "$path"; then
-    printf 'outside %d %s\n' "$n" "$path"
-    bad=1
-    continue
-  fi
+  verdict=outside
   target="$root_p/$path"
-  if [[ ! -e "$target" ]]; then
+  if [[ "$path" == *[[:cntrl:]]* ]] || ! lexically_contained "$path"; then
+    :
+  elif [[ ! -e "$target" ]]; then
     if [[ ! -L "$target" ]] && existing_ancestor_inside "$target"; then
-      printf 'missing %d %s\n' "$n" "$path"
-    else
-      printf 'outside %d %s\n' "$n" "$path"
+      verdict=missing
     fi
-    bad=1
-    continue
+  elif resolve "$target" && [[ "$RESOLVED" == "$root_p" || "$RESOLVED" == "$root_p"/* ]]; then
+    verdict=missing
+    [[ ! -f "$RESOLVED" ]] || verdict=inside
   fi
-  resolved=""
-  ! resolve "$target" || resolved="$RESOLVED"
-  case "$resolved" in
-    "$root_p" | "$root_p"/*)
-      if [[ -f "$resolved" ]]; then
-        printf 'inside %d %s\n' "$n" "$path"
-      else
-        printf 'missing %d %s\n' "$n" "$path"
-        bad=1
-      fi
-      ;;
-    *)
-      printf 'outside %d %s\n' "$n" "$path"
-      bad=1
-      ;;
-  esac
+  printf '%s %d %s\n' "$verdict" "$n" "$path"
+  [[ "$verdict" == inside ]] || bad=1
 done <"${args[1]}"
 
 printf 'lines %d\n' "$n"

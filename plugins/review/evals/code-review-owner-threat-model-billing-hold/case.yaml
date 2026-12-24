@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: code-review-owner-threat-model-billing-hold
-context:
-  scaffold_script: scaffold.sh

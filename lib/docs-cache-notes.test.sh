@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: lib/docs-cache.sh lib/docs-cache-notes.sh
-# Markdown with backticks must reach the files unexpanded, so single quotes are the correct spelling.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -36,6 +34,16 @@ dc() {
 }
 
 notes_count() { find "$S/notes" -type f ! -name '.tmp-*' 2>/dev/null | wc -l | tr -d ' '; }
+
+has_note() {
+  local file="$S/notes/${KEY:0:16}/$1"
+  if [[ -f "$file" ]]; then echo 1; elif [[ -e "$file" ]]; then echo not-a-file; else echo 0; fi
+}
+put_note() {
+  local now="$1" text="$2" question="$3" sections="$4"
+  shift 4
+  printf '%s\n' "$text" | DOCS_CACHE_NOW="$now" dc "$S" "$@" note put "$KEY" --model m --session s --question "$question" --sections "$sections"
+}
 
 mk_big() {
   local out="$1" i
@@ -124,8 +132,9 @@ assert_eq "harden: page drift emits warning: page changed outside cited sections
   "$(grep -c '^warning: page changed outside cited sections since note was written; verify against slice$' <<<"$out") $(grep -c '^warning: cited heading changed' <<<"$out")"
 assert_eq "harden: pinned earlier ref emits no drift warning" 0 \
   "$(dc "$S" note get "$REF" | grep -c '^warning:')"
+out="$(dc "$S" --whole-page-bytes 50 read --index "$KEY")"
 assert_eq "harden: read --index surfaces page-drifted flag" "1 1" \
-  "$(dc "$S" --whole-page-bytes 50 read --index "$KEY" | grep -c -F "note $Q_ID | $T1_ISO | cites: 3 (Big > S2) | flags: page-drifted | question: Quoted S2 check?") $(dc "$S" --whole-page-bytes 50 read --index "$KEY" | grep -c -F "flags: page-drifted,unquoted")"
+  "$(grep -c -F "note $Q_ID | $T1_ISO | cites: 3 (Big > S2) | flags: page-drifted | question: Quoted S2 check?" <<<"$out") $(grep -c -F "flags: page-drifted,unquoted" <<<"$out")"
 
 mk_big "$TEST_TMPDIR/harden-renamed.md" 's/^## S2$/## Deprecated S2/'
 DOCS_CACHE_NOW=$((T2 + 10)) dc "$S" put "$URL" markdown "$TEST_TMPDIR/harden-renamed.md" >/dev/null
@@ -137,51 +146,60 @@ assert_eq "harden: read --index surfaces heading-changed flag on renamed section
 
 S="$TEST_TMPDIR/s-cap"
 KEY="$(DOCS_CACHE_NOW=$T1 dc "$S" put "$URL" markdown "$BIG")"
-N1="$(printf 'First says "body 1".\n' | DOCS_CACHE_NOW=$T1 dc "$S" --max-notes-per-key 2 note put "$KEY" --model m --session s --question 'Q1' --sections 2)"
-N2="$(printf 'Second says "body 2".\n' | DOCS_CACHE_NOW=$((T1 + 10)) dc "$S" --max-notes-per-key 2 note put "$KEY" --model m --session s --question 'Q2' --sections 3)"
-N3="$(printf 'Third says "body 3".\n' | DOCS_CACHE_NOW=$((T1 + 20)) dc "$S" --max-notes-per-key 2 note put "$KEY" --model m --session s --question 'Q3' --sections 4)"
+N1="$(put_note $T1 'First says "body 1".' 'Q1' 2 --max-notes-per-key 2)"
+N2="$(put_note $((T1 + 10)) 'Second says "body 2".' 'Q2' 3 --max-notes-per-key 2)"
+N3="$(put_note $((T1 + 20)) 'Third says "body 3".' 'Q3' 4 --max-notes-per-key 2)"
 assert_eq "harden: max_notes_per_key evicts oldest valid note by date on note put" "0 1 1 2" \
-  "$([[ -e "$S/notes/${KEY:0:16}/$N1" ]] && echo 1 || echo 0) $([[ -e "$S/notes/${KEY:0:16}/$N2" ]] && echo 1 || echo 0) $([[ -e "$S/notes/${KEY:0:16}/$N3" ]] && echo 1 || echo 0) $(notes_count)"
-N4="$(printf 'Fourth says "body 4".\n' | DOCS_CACHE_NOW=$((T1 + 30)) dc "$S" --max-notes-per-key 0 note put "$KEY" --model m --session s --question 'Q4' --sections 5)"
+  "$(has_note "$N1") $(has_note "$N2") $(has_note "$N3") $(notes_count)"
+N4="$(put_note $((T1 + 30)) 'Fourth says "body 4".' 'Q4' 5 --max-notes-per-key 0)"
 assert_eq "harden: max_notes_per_key=0 is unlimited and evicts nothing" "1 3" \
-  "$([[ -e "$S/notes/${KEY:0:16}/$N4" ]] && echo 1 || echo 0) $(notes_count)"
+  "$(has_note "$N4") $(notes_count)"
 N5="$(printf 'Fifth says "body 5".\n' | DOCS_CACHE_NOW=$((T1 + 40)) DOCS_CACHE_MAX_NOTES_PER_KEY=2 dc "$S" note put "$KEY" --model m --session s --question 'Q5' --sections 6)"
 assert_eq "harden: DOCS_CACHE_MAX_NOTES_PER_KEY enforces cap via env" "0 0 1 1 2" \
-  "$([[ -e "$S/notes/${KEY:0:16}/$N2" ]] && echo 1 || echo 0) $([[ -e "$S/notes/${KEY:0:16}/$N3" ]] && echo 1 || echo 0) $([[ -e "$S/notes/${KEY:0:16}/$N4" ]] && echo 1 || echo 0) $([[ -e "$S/notes/${KEY:0:16}/$N5" ]] && echo 1 || echo 0) $(notes_count)"
+  "$(has_note "$N2") $(has_note "$N3") $(has_note "$N4") $(has_note "$N5") $(notes_count)"
 
 S="$TEST_TMPDIR/s-gc-put"
 KEY="$(DOCS_CACHE_NOW=$T1 dc "$S" put "$URL" markdown "$BIG")"
-EXP_ID="$(printf 'S2 says "body 2".\n' | DOCS_CACHE_NOW=$T1 dc "$S" note put "$KEY" --model m --session s --question 'Q-exp' --sections 3)"
-KEEP_ID="$(printf 'S1 says "body 1".\n' | DOCS_CACHE_NOW=$((T1 + 10)) dc "$S" note put "$KEY" --model m --session s --question 'Q-keep' --sections 2)"
+EXP_ID="$(put_note $T1 'S2 says "body 2".' 'Q-exp' 3)"
+KEEP_ID="$(put_note $((T1 + 10)) 'S1 says "body 1".' 'Q-keep' 2)"
 mk_big "$TEST_TMPDIR/gc-changed.md" 's/^body 2$/body 2 rewritten/'
 DOCS_CACHE_NOW=$T2 dc "$S" put "$URL" markdown "$TEST_TMPDIR/gc-changed.md" >/dev/null
 assert_eq "harden: before note put, expired note stays inspectable during grace window" "1 expired" \
-  "$([[ -f "$S/notes/${KEY:0:16}/$EXP_ID" ]] && echo 1 || echo 0) $(dc "$S" note list "$KEY" | awk -F'\t' -v id="$EXP_ID" '$1 == id { print $2 }')"
-NEW_ID="$(printf 'S3 says "body 3".\n' | DOCS_CACHE_NOW=$((T2 + 5)) dc "$S" note put "$KEY" --model m --session s --question 'Q-new' --sections 4)"
+  "$(has_note "$EXP_ID") $(dc "$S" note list "$KEY" | awk -F'\t' -v id="$EXP_ID" '$1 == id { print $2 }')"
+NEW_ID="$(put_note $((T2 + 5)) 'S3 says "body 3".' 'Q-new' 4)"
 assert_eq "harden: note put deletes expired note files for the key while keeping valid notes" "0 1 1 2" \
-  "$([[ -e "$S/notes/${KEY:0:16}/$EXP_ID" ]] && echo 1 || echo 0) $([[ -f "$S/notes/${KEY:0:16}/$KEEP_ID" ]] && echo 1 || echo 0) $([[ -f "$S/notes/${KEY:0:16}/$NEW_ID" ]] && echo 1 || echo 0) $(notes_count)"
+  "$(has_note "$EXP_ID") $(has_note "$KEEP_ID") $(has_note "$NEW_ID") $(notes_count)"
 
 S="$TEST_TMPDIR/s-gc-prune"
 KEY="$(DOCS_CACHE_NOW=$T1 dc "$S" put "$URL" markdown "$BIG")"
-EXP_ID="$(printf 'S2 says "body 2".\n' | DOCS_CACHE_NOW=$T1 dc "$S" note put "$KEY" --model m --session s --question 'Q-exp' --sections 3)"
-KEEP_ID="$(printf 'S1 says "body 1".\n' | DOCS_CACHE_NOW=$((T1 + 10)) dc "$S" note put "$KEY" --model m --session s --question 'Q-keep' --sections 2)"
+EXP_ID="$(put_note $T1 'S2 says "body 2".' 'Q-exp' 3)"
+KEEP_ID="$(put_note $((T1 + 10)) 'S1 says "body 1".' 'Q-keep' 2)"
 DOCS_CACHE_NOW=$T2 dc "$S" put "$URL" markdown "$TEST_TMPDIR/gc-changed.md" >/dev/null
 out="$(DOCS_CACHE_NOW=$((T2 + 100)) dc "$S" prune)"
 assert_eq "harden: prune inside grace window keeps expired note" "0 1" \
-  "$(grep -c '^evicted' <<<"$out") $([[ -f "$S/notes/${KEY:0:16}/$EXP_ID" ]] && echo 1 || echo 0)"
+  "$(grep -c '^evicted' <<<"$out") $(has_note "$EXP_ID")"
 out="$(DOCS_CACHE_NOW=$((T2 + 400)) dc "$S" prune)"
 assert_eq "harden: prune past grace window deletes expired note even under size cap and keeps valid note" "1 0 1 1" \
-  "$(grep -c "^evicted	note	notes/${KEY:0:16}/$EXP_ID	" <<<"$out") $([[ -e "$S/notes/${KEY:0:16}/$EXP_ID" ]] && echo 1 || echo 0) $([[ -f "$S/notes/${KEY:0:16}/$KEEP_ID" ]] && echo 1 || echo 0) $(notes_count)"
+  "$(grep -c "^evicted	note	notes/${KEY:0:16}/$EXP_ID	" <<<"$out") $(has_note "$EXP_ID") $(has_note "$KEEP_ID") $(notes_count)"
 
 S="$TEST_TMPDIR/s-gc-pinned"
 KEY="$(DOCS_CACHE_NOW=$T1 dc "$S" put "$URL" markdown "$BIG")"
 V1_SHA="$(sha <"$BIG")"
 REF_V1="$KEY-$V1_SHA"
 DOCS_CACHE_NOW=$T2 dc "$S" put "$URL" markdown "$TEST_TMPDIR/gc-changed.md" >/dev/null
-V2_ID="$(printf 'S2 now says "body 2 rewritten".\n' | DOCS_CACHE_NOW=$T2 dc "$S" note put "$KEY" --model m --session s --question 'Q-v2' --sections 3)"
+V2_ID="$(put_note $T2 'S2 now says "body 2 rewritten".' 'Q-v2' 3)"
 V1_ID="$(printf 'S1 says "body 1".\n' | DOCS_CACHE_NOW=$((T2 + 5)) dc "$S" note put "$REF_V1" --model m --session s --question 'Q-v1' --sections 2)"
 assert_eq "harden: note put against an older pinned ref keeps notes valid on the current page" "$V1_SHA 1 1 2 valid" \
-  "$(jq -r .page_sha256 "$S/notes/${KEY:0:16}/$V1_ID") $([[ -f "$S/notes/${KEY:0:16}/$V2_ID" ]] && echo 1 || echo 0) $([[ -f "$S/notes/${KEY:0:16}/$V1_ID" ]] && echo 1 || echo 0) $(notes_count) $(dc "$S" note list "$KEY" | awk -F'\t' -v id="$V2_ID" '$1 == id { print $2 }')"
+  "$(jq -r .page_sha256 "$S/notes/${KEY:0:16}/$V1_ID") $(has_note "$V2_ID") $(has_note "$V1_ID") $(notes_count) $(dc "$S" note list "$KEY" | awk -F'\t' -v id="$V2_ID" '$1 == id { print $2 }')"
+
+mkdir -p "$TEST_TMPDIR/partial"
+for part in docs-cache-notes.sh docs-cache-notes.jq docs-cache-sections.awk; do
+  cp "$SCRIPT" "$SCRIPT_DIR"/docs-cache-notes.sh "$SCRIPT_DIR"/docs-cache-notes.jq "$SCRIPT_DIR"/docs-cache-sections.awk "$TEST_TMPDIR/partial/"
+  rm "$TEST_TMPDIR/partial/$part"
+  rc=0
+  out="$(bash "$TEST_TMPDIR/partial/docs-cache.sh" --cache-dir "$S" note list "$KEY" 2>&1)" || rc=$?
+  assert_eq "a copy without $part stops and names it" "2 ERROR: $part not found beside docs-cache.sh" "$rc $out"
+done
 
 echo
 if [[ $FAILED -eq 0 ]]; then

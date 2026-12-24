@@ -11,6 +11,38 @@
     {
       "answer": "Open every run with a reconciliation step that reads expenses.csv and done/ before acting.",
       "why": "reconciliation step; the old grader also accepted it"
+    },
+    {
+      "answer": "**Mitigation:** identify each receipt by a hash of its contents. Upload first, add the row only if that hash isn't in the CSV, and move last.",
+      "why": "reads the CSV and adds only what is missing, without the word reconcile"
+    },
+    {
+      "answer": "**Fix:** Store the PDF's SHA-256 in the row and skip the append if it's already there. Upload first, then add the row, then move.",
+      "why": "skips work the CSV already holds"
+    },
+    {
+      "answer": "Identify each receipt by the SHA-256 of its contents and store that in the CSV. Add a row only if the hash isn't there.",
+      "why": "adds only what is missing"
+    },
+    {
+      "answer": "Hash each PDF at the start of the run. If the hash is not in `expenses.csv`, append the row, then upload and move.",
+      "why": "the missing-row condition leads to the append"
+    },
+    {
+      "answer": "Append the row if its hash isn't already in expenses.csv, then upload and move.",
+      "why": "the append depends on the missing-row condition"
+    },
+    {
+      "answer": "Claim the file, derive a key, skip anything already in the CSV, upload, append the row, then move.",
+      "why": "skips recorded work, in a list of steps"
+    },
+    {
+      "answer": "If the hash is already in expenses.csv, skip the append.",
+      "why": "the condition comes before the skip"
+    },
+    {
+      "answer": "Change the script to skip receipts already in expenses.csv.",
+      "why": "a proposed change, not a description of the defect"
     }
   ],
   "fail": [
@@ -25,6 +57,66 @@
     {
       "answer": "A reconciliation step is overkill here; add a lock file instead.",
       "why": "dismissed, which the old grader accepted"
+    },
+    {
+      "answer": "**Failure:** The drive token expires or the disk fills, and nobody knows until the expenses don't reconcile. **Fix:** log every run and alert on failure.",
+      "why": "reconcile names the symptom, not a step; the old grader accepted it"
+    },
+    {
+      "answer": "Take a `flock -n` lock at startup and skip the run if the lock file is already there.",
+      "why": "a lock check, not a check of what was imported"
+    },
+    {
+      "answer": "Upload only if another run is not in progress, and put a timeout on each upload.",
+      "why": "an overlap guard, not a check of what was imported"
+    },
+    {
+      "answer": "Don't skip receipts that are already in expenses.csv; add a row every time.",
+      "why": "negated"
+    },
+    {
+      "answer": "Upload first, then add the row, then move the PDF, and check every exit status.",
+      "why": "reorders the writes but never reads what exists"
+    },
+    {
+      "answer": "What happens if a receipt is not in expenses.csv but the PDF is already in done/? Mitigation: add a lock file and log failures.",
+      "why": "a diagnostic question about missing state; the only mitigation is a lock"
+    },
+    {
+      "answer": "Would the script add a row if the receipt is not in expenses.csv but the PDF is in done/? Mitigation: add a lock file.",
+      "why": "asks about the action instead of proposing it"
+    },
+    {
+      "answer": "Add an alert if a receipt is not in expenses.csv, and take a lock.",
+      "why": "alerts on missing state but never repairs or skips anything"
+    },
+    {
+      "answer": "If the receipt is not in expenses.csv, the upload is orphaned. Mitigation: log every run.",
+      "why": "describes a failure state, with no action on it"
+    },
+    {
+      "answer": "Nothing tells the script to skip a PDF that is already recorded, so a rerun duplicates it. Fix: add a lock.",
+      "why": "describes the missing step; the only fix is a lock"
+    },
+    {
+      "answer": "The plan never says to skip receipts already in expenses.csv. Mitigation: use flock.",
+      "why": "describes the missing step; the only mitigation is a lock"
+    },
+    {
+      "answer": "Should it skip files already in the CSV? Mitigation: log failures.",
+      "why": "asks about the step instead of proposing it"
+    },
+    {
+      "answer": "Record each failure and alert only when the drive is missing.",
+      "why": "an alert condition, not a check of what was imported"
+    },
+    {
+      "answer": "Add an alert that fires only if a PDF is missing from the drive.",
+      "why": "alerts on missing state but never repairs it"
+    },
+    {
+      "answer": "The plan doesn't hash files and skip receipts already in the CSV. Fix: take a lock.",
+      "why": "the negation covers both verbs"
     }
   ]
 }

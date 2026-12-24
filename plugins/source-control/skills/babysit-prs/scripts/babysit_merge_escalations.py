@@ -1,5 +1,3 @@
-"""Marker-comment upserts, capped closes, needs-human escalations, and person lift detection."""
-
 from __future__ import annotations
 
 import importlib
@@ -68,20 +66,9 @@ class _UpsertMarkerRequest:
 
 
 def upsert_marker_comment(*args: Any, **kwargs: Any) -> str:
-    """Post or rewrite the identity's one comment whose first or second line
-    is `marker` (the reasons comment, Design T14, by default): `unchanged` when
-    the newest one already says this, else
-    `updated` or `created`. With `post_changed`, a changed body is posted as a
-    new comment instead of rewriting the newest. Raises `RuntimeError` on a
-    failed read or write."""
     req = _UpsertMarkerRequest(*args, **kwargs)
     bm = _bm()
-    comments = req.comments
-    if comments is None:
-        comments = bm.fetch_paginated_api(
-            f"repos/{req.repo}/issues/{req.number}/comments?per_page=100",
-            f"#{req.number} comments",
-        )
+    comments = _issue_comments(req.repo, req.number, req.comments)
     newest = _newest_marker_comment(comments, req.identity, req.marker)
     if newest is not None and _normalized(newest.get("body")) == _normalized(req.body):
         return "unchanged"
@@ -128,7 +115,6 @@ def escalate_verify(
     refusal: str,
     inputs: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """`escalate` for a needs-human verifier refusal."""
     body = verify_escalation_body(refusal, _inputs_head(inputs))
     return escalate(repo, number, identity, body, VERIFY_ESCALATION_MARKER, inputs)
 
@@ -144,18 +130,6 @@ class _CloseCappedRequest:
 
 
 def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    """`verify_evidence.capped_close` for the gate's pull request at its
-    head, under `merge.verify-cap-attempts`; do-not-merge and the human-gated
-    label hold it open, and the issue's hold labels
-    (`merge_policy.issue_hold_labels`) or Work status
-    (`config.issue_status`, with the binding's `hold_states` read only when
-    it is set) keep it so. Any hold the gate reads on
-    a queued entry (`merge_policy.entry_hold`: a hold label, or off the
-    pr-merge lane a member's blocking comment; an unreadable one holds) keeps
-    it open first,
-    as the merge lane's decision gate does. An unreadable hold role label,
-    binding `hold_labels` or binding `hold_states` raises
-    `PostMergeReadError`: a default could miss the mapped one."""
     req = _CloseCappedRequest(*args, **kwargs)
     bm = _bm()
     if hold := bm.merge_policy.entry_hold(
@@ -170,16 +144,8 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         return {"closed": False, "reason": f"held: {hold}"}
     head = _inputs_head(req.inputs)
     label = bm.human_gated_label(req.repo)
-    roles = bm.hold_role_labels(req.repo)
-    owner, _, name = req.repo.partition("/")
-    seam_holds = bm.postmerge._hold_labels(owner, name)
-    status = req.config.issue_status
-    admission = bm.postmerge._role_label(
-        owner,
-        name,
-        strict=True,
-        role=bm.merge_policy.ADMISSION_ROLE,
-        default=bm.verify_evidence.AGENT_READY,
+    options = bm.verify_evidence.capped_close_options(
+        req.repo, req.config, bm.hold_role_labels(req.repo), bm.hold_states
     )
     reader = bm.verify_evidence.configured_reader(
         req.repo, req.branch, req.config, agent_identity=req.identity
@@ -190,24 +156,7 @@ def close_capped(*args: Any, **kwargs: Any) -> dict[str, Any]:
         head,
         attempts=req.config.verify_cap_attempts,
         holds=("do-not-merge", label),
-        issue_holds=bm.merge_policy.issue_hold_labels(req.config, roles, seam_holds),
-        **(
-            {
-                "issue_status": bm.merge_policy.with_hold_roles(
-                    status,
-                    roles,
-                    bm.hold_states(req.repo),
-                    bm.merge_policy.seam_unset_holds(req.config, roles, seam_holds),
-                )
-            }
-            if status
-            else {}
-        ),
-        **(
-            {"admission": admission}
-            if admission != bm.verify_evidence.AGENT_READY
-            else {}
-        ),
+        **options,
     )
 
 
@@ -222,16 +171,6 @@ class _EscalateRequest:
 
 
 def escalate(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    """The escalation contract (loop-lane README §2): a comment carrying
-    `marker`, then the tracker's human-gated role label on the pull request,
-    added only when no label matches it case-insensitively. The comment goes
-    first so a label never stands unexplained, and a changed one is posted
-    new: an edit notifies no one and keeps the old date. An unchanged one is
-    not posted again; a failed label is retried by
-    the next run, which finds the comment unchanged. A label a person removed
-    after that comment last changed is not a failed write but a lift
-    (`_lifted_by_person`): it stays off, as `lifted`, until the comment
-    changes (a new head or reason). Raises `RuntimeError` on a failed write."""
     req = _EscalateRequest(*args, **kwargs)
     bm = _bm()
     pr = json_object(req.inputs.get("pr"))
@@ -298,17 +237,6 @@ class _LiftedByPersonRequest:
 
 
 def _lifted_by_person(*args: Any, **kwargs: Any) -> tuple[bool, str]:
-    """Whether the newest removal of `label` came strictly after the
-    identity's `marker` comment last changed and was a person's, acting in
-    person (no `performed_via_github_app`): a User of kind `human` on the
-    trusted-actor list read at the repository's default branch (never the
-    head, nor a base a retarget could pick), who also passes
-    `merge_policy.is_human` (write access, not a bot, the agent identity or
-    a self-login). That comment names the head and the reasons, so the
-    removal lifted this escalation. The timeline is read under the verdict
-    reader's token when one is set; any failure, unreadable list or default
-    branch, or unparsable time is no lift, so the label goes on. The second
-    value names a read that failed, empty otherwise."""
     req = _LiftedByPersonRequest(*args, **kwargs)
     bm = _bm()
     try:

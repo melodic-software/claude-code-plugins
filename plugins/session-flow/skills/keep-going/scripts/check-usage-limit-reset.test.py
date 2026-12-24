@@ -26,18 +26,28 @@ def _load_module():
     return module
 
 
+mod = _load_module()
+
+
 class CheckUsageLimitResetTests(unittest.TestCase):
     def invoke(
         self,
         *extra: str,
         env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603 -- test invokes local script with sys.executable
+        return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [sys.executable, str(SCRIPT), *extra],
             capture_output=True,
             text=True,
             check=False,
             env={**os.environ, **(env or {})},
+        )
+
+    def parse(self, clock: str, *, now: str, received: str) -> datetime:
+        return mod.parse_reset(
+            f"resets {clock} (America/New_York)",
+            now=datetime.fromisoformat(now),
+            received=datetime.fromisoformat(received),
         )
 
     def test_lifted_after_reset_same_day(self) -> None:
@@ -106,55 +116,52 @@ class CheckUsageLimitResetTests(unittest.TestCase):
         result = self.invoke(MSG, "--received", "2026-09-29T14:35:00")
         self.assertEqual(result.returncode, 2, result.stderr)
 
+    def test_offsetless_now_is_unparsed(self) -> None:
+        result = self.invoke(MSG, "--now", "2026-07-25T10:25:00")
+        self.assertEqual(result.returncode, 2, result.stdout)
+
     def test_parse_reset_received_midnight_rolls_forward(self) -> None:
-        mod = _load_module()
-        reset_at = mod.parse_reset(
-            "resets 12am (America/New_York)",
-            now=datetime.fromisoformat("2026-09-29T23:59:30-04:00"),
-            received=datetime.fromisoformat("2026-09-29T23:59:00-04:00"),
+        reset_at = self.parse(
+            "12am",
+            now="2026-09-29T23:59:30-04:00",
+            received="2026-09-29T23:59:00-04:00",
         )
         self.assertEqual(reset_at.isoformat(), "2026-09-30T00:00:00-04:00")
 
     def test_parse_reset_received_across_fall_back(self) -> None:
-        mod = _load_module()
-        reset_at = mod.parse_reset(
-            "resets 1:30am (America/New_York)",
-            now=datetime.fromisoformat("2026-10-31T22:05:00-04:00"),
-            received=datetime.fromisoformat("2026-10-31T22:00:00-04:00"),
+        reset_at = self.parse(
+            "1:30am",
+            now="2026-10-31T22:05:00-04:00",
+            received="2026-10-31T22:00:00-04:00",
         )
         self.assertEqual(reset_at.date().isoformat(), "2026-11-01")
         self.assertEqual((reset_at.hour, reset_at.minute), (1, 30))
 
     def test_parse_reset_received_in_repeated_hour(self) -> None:
-        mod = _load_module()
-        reset_at = mod.parse_reset(
-            "resets 1:30am (America/New_York)",
-            now=datetime.fromisoformat("2026-11-01T01:20:00-05:00"),
-            received=datetime.fromisoformat("2026-11-01T01:15:00-05:00"),
+        reset_at = self.parse(
+            "1:30am",
+            now="2026-11-01T01:20:00-05:00",
+            received="2026-11-01T01:15:00-05:00",
         )
         self.assertEqual(reset_at.isoformat(), "2026-11-01T01:30:00-05:00")
 
     def test_parse_reset_received_before_repeated_hour_takes_first_occurrence(
         self,
     ) -> None:
-        mod = _load_module()
-        reset_at = mod.parse_reset(
-            "resets 1:30am (America/New_York)",
-            now=datetime.fromisoformat("2026-11-01T00:20:00-04:00"),
-            received=datetime.fromisoformat("2026-11-01T00:15:00-04:00"),
+        reset_at = self.parse(
+            "1:30am",
+            now="2026-11-01T00:20:00-04:00",
+            received="2026-11-01T00:15:00-04:00",
         )
         self.assertEqual(reset_at.isoformat(), "2026-11-01T01:30:00-04:00")
 
     def test_parse_reset_received_across_spring_forward(self) -> None:
-        mod = _load_module()
-        received = datetime.fromisoformat("2027-03-13T22:00:00-05:00")
-        reset_at = mod.parse_reset(
-            "resets 2:30am (America/New_York)",
-            now=datetime.fromisoformat("2027-03-13T22:05:00-05:00"),
-            received=received,
+        received = "2027-03-13T22:00:00-05:00"
+        reset_at = self.parse(
+            "2:30am", now="2027-03-13T22:05:00-05:00", received=received
         )
         self.assertEqual(reset_at.date().isoformat(), "2027-03-14")
-        self.assertGreater(reset_at, received)
+        self.assertGreater(reset_at, datetime.fromisoformat(received))
         round_trip = reset_at.astimezone(ZoneInfo("UTC")).astimezone(reset_at.tzinfo)
         self.assertEqual(round_trip, reset_at)
         self.assertEqual(round_trip.utcoffset(), reset_at.utcoffset())
@@ -188,7 +195,6 @@ class CheckUsageLimitResetTests(unittest.TestCase):
         self.assertNotIn("unparsed", result.stderr)
 
     def test_parse_reset_accepts_iana_zone_directly(self) -> None:
-        mod = _load_module()
         now = datetime.fromisoformat("2026-08-14T20:24:00-04:00")
         reset_at = mod.parse_reset(
             "You've hit your session limit - resets 7:10pm (America/New_York)",
@@ -199,7 +205,6 @@ class CheckUsageLimitResetTests(unittest.TestCase):
         self.assertEqual(reset_at.minute, 10)
 
     def test_timezone_unavailable_is_not_unparsed(self) -> None:
-        mod = _load_module()
         with mock.patch.object(
             mod,
             "resolve_zone",
@@ -225,17 +230,12 @@ class BundledTzdataDegradationTests(unittest.TestCase):
     """
 
     def _run_with_bundle(self, write_bundle) -> int:
-        """Run the script against a scratch copy whose bundle is sabotaged.
-
-        Empty ``PYTHONTZPATH`` hides the system zoneinfo tree so a sabotaged
-        bundle cannot silently succeed via ``/usr/share/zoneinfo`` on Linux CI.
-        """
         with tempfile.TemporaryDirectory() as tmp:
             scripts = Path(tmp) / "scripts"
             (scripts / "vendor").mkdir(parents=True)
             shutil.copy2(SCRIPT, scripts / SCRIPT.name)
             write_bundle(scripts / "vendor" / "tzdata-zoneinfo.zip")
-            proc = subprocess.run(  # noqa: S603 -- test invokes scratch copy with sys.executable
+            proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
                 [
                     sys.executable,
                     str(scripts / SCRIPT.name),
@@ -273,7 +273,6 @@ class BundledTzdataDegradationTests(unittest.TestCase):
         self.assertEqual(code, 3, "an unusable bundle must not report 'limit holds'")
 
     def test_symlinked_cache_root_is_not_trusted(self) -> None:
-        mod = _load_module()
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "target"
             target.mkdir()
@@ -285,13 +284,11 @@ class BundledTzdataDegradationTests(unittest.TestCase):
             self.assertFalse(mod._cache_is_trusted(link))
 
     def test_plain_owned_directory_is_trusted(self) -> None:
-        mod = _load_module()
         with tempfile.TemporaryDirectory() as tmp:
             self.assertTrue(mod._cache_is_trusted(Path(tmp)))
 
     @unittest.skipUnless(hasattr(os, "getuid"), "uid ownership is POSIX-only")
     def test_directory_owned_by_another_user_is_not_trusted(self) -> None:
-        mod = _load_module()
         with tempfile.TemporaryDirectory() as tmp:
             owner = Path(tmp).stat().st_uid
             with mock.patch.object(mod.os, "getuid", return_value=owner + 1):

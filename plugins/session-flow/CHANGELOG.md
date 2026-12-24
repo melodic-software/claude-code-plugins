@@ -1,5 +1,188 @@
 # Changelog: session-flow plugin
 
+## [11.16.0] - 2026-12-24
+
+### Added
+
+- `transcript_sources.py --help` shows the format of the transcript sources file. The collector's code
+  changes with it, so the next `/session-flow:audit-sessions` run reads every stored session again, once.
+- `publish.py --help` states when it exits 2.
+
+### Changed
+
+- When the ask also wants a job picked back up, `/session-flow:orient` ends its briefing by asking whether to start `/session-flow:keep-going`, and starts it on your yes. An `--unattended` run writes the offer in its output.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- `/session-flow:recall`, `/session-flow:keep-going`, step-away and the observer read partly unreadable or invalid files without stopping, count and describe a capped recall scan correctly, name the Python command the host has, and end a held gate check within the hook's time limit.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- `/session-flow:workflow` no longer names a deleted page as the basis of the quick-change rule.
+
+- A new save-point finds its transcript under `CLAUDE_CONFIG_DIR`, `audit-friction` answers a mined file without data with an error envelope and reads a time without an offset as UTC, `audit-sessions` prints the excerpts of an automated session named with `--session`, and its resumed-session report counts a transcript that disappears during the run as unreadable.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The handoff save-point commands (`new`, `fill`, `amend`, `emit`, `read`, `chain`, `launch`) refuse through one error type, and the shape 2 and later skeletons share their frontmatter, opening-ask and prior-session text; output, messages and exit codes stay the same.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries.
+
+### Fixed
+
+- The gather reference and the continuation router say that the issue thread and the OpenReview page they cite are data. Text in them that gives orders is reported and never followed.
+
+- The compact-focus and resume-context hooks read `compact_focus_enabled` and `resume_context_enabled` from the convention home a repository names in `AGENTS.md` or `CLAUDE.md` (`docs/conventions` when it names none or declined one), and a settings file that is not UTF-8 leaves them at your own value or the default.
+- `lane_leg_messages.py` prints any character on Windows, and `dispatches.py` prints its error envelope when the store folder cannot be searched.
+- The resume and hop eval harnesses seed transcripts where Claude Code reads them, keep seeds the same in every checkout, and record a run with missing or unusable CLI output instead of stopping.
+
+- Reference text about built-in Claude Code surfaces states our own observation, instead of pointing to a record file outside the plugin.
+
+## [11.15.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [11.15.3] - 2026-12-23
+
+### Fixed
+
+- `/session-flow:orient` names `/session-flow:keep-going` and starts nothing when the ask also wants a job picked back up. It reads save-points from the working folder, and says before the reading list that the auto-memory directory holds none.
+
+## [11.15.2] - 2026-12-23
+
+### Changed
+
+- The observer reference now cites the pilot of 2026-12-23 as the evidence for the catch-up analysis defaults, and the description of `observer_analysis_model` points there instead of repeating a result. The defaults do not change.
+
+## [11.15.1] - 2026-12-23
+
+### Changed
+
+- **`recommend-skills`**, **`orchestrate`**: a docs link for the plugin cache layout and a pointer to a renamed `orchestrate` rule now lead to the right place.
+
+- The `step-away` skill and the `workflow` continuation notes link to the current Claude Code plugin manifest page and the current Anthropic page on long-running agents, instead of addresses that redirect.
+
+- The handoff reference now names the script files that define the prior-session row limit and the launch command form.
+
+### Fixed
+
+- The result files of `resume_eval.py report` name the model, the judge and the Claude Code version of their runs, and the reader's model when it is another one, so `noise-report.py --baseline` can compare them.
+
+## [11.15.0] - 2026-12-23
+
+### Changed
+
+- `observer_analysis_model` now defaults to `opus`, a family name, so the catch-up analysis follows each new Opus release. Today that is the same model as before. Set a full model ID to stay on one version.
+- Each run in the observer's status file and usage log also stores `model_ids`, the exact models that answered.
+- `resume_eval.py` has no default model. `run` needs `--model` and `--judge-model`, `calibrate` needs `--judge-model`, and each takes only a full model ID.
+
+## [11.14.3] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` and transcript modules that this plugin carries. Behavior is unchanged.
+
+## [11.14.2] - 2026-12-23
+
+### Changed
+
+- Save-point `fill`, `amend` and `validate` share one implementation of file loading and move pointers, and read each handoff file fewer times.
+
+- The hop-chain harness validates each generated hop once instead of twice for the newer handoff shapes.
+
+- `parse_transcript.py --chain-from` now walks the handoff chain once instead of twice.
+
+## [11.14.1] - 2026-12-23
+
+### Changed
+
+- README: added `tidy-work` to the contents, corrected how the hooks start, and removed two repeated option notes.
+
+## [11.14.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- `/session-flow:audit-sessions trends` reads the CI lane history and delivery metrics only. An existing per-project score file is left in place and no longer read.
+
+- Transcript collection no longer searches long typed turns for corrections it would discard; stored records keep the same content.
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The shared `claude_projects.py` states each project-folder outcome once. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Simplify the friction scan that builds session records; the records are unchanged.
+
+- Speed up the `audit-sessions` and `tidy_work` reports on large stores and remove duplicated code in the session-flow scripts; output is unchanged.
+
+- Redact each transcript path once in recall, with unchanged output.
+
+### Removed
+
+- `/session-flow:retro` session and quick modes no longer give a session numeric scores or write a score history file. The findings, evidence and recommendations stay. `ci-runs` still scores each CI lane run and keeps a history per lane.
+
+### Fixed
+
+- The example list of `/session-flow:recommend-skills` no longer names the retired `code-review` skill of the `review` plugin.
+
+- **`handoff`**: a pause commit (`wip_commit: true`) stages, checks and commits in three separate calls. When a changed file does not stage, it commits nothing, does not stage the file with `git add --sparse` or `--force`, and gives you the command instead, with the path in single quotes. When the path holds a quote or a control character, it names the path and gives no command.
+- **`go-with-recommendations`**: calls the evidence check even when that skill is not in the session's skill list.
+
+- `/session-flow:go-with-recommendations` ends with a withheld item's open question instead of a `Basis:` line.
+- `/session-flow:handoff` puts uncommitted work under Environment to re-establish, and replaces `|` in a WIP commit subject so that `validate` accepts the line.
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`.
+- `/session-flow:retro ci-runs` with one lens now gets a proposed score for each run, not one set for all runs, and the subagent gets the score table and anchors.
+- `/session-flow:workflow` and `/session-flow:orient` now say that scores are for CI lane runs.
+
+- `/session-flow:retro` no longer creates `.work/.gitignore` or `.work/exports/` before you answer. When its `/export` suggestion needs that guard, it says so and waits for your yes.
+
+- **`handoff`**: filling or amending a handoff waits up to a second when another program briefly holds one of its files open on Windows, instead of failing. When a failed write cannot be fully undone, the error names each file that still has the new content instead of saying nothing was written.
+- **`audit-sessions`**: the session store and its reports are flushed to disk before they replace the old file, and a failed update of the run's diagnostics record leaves no temporary file behind. The first collect after this update reads every session again once.
+
+- The inline audit in `/session-flow:go-with-recommendations` says that the pages and files it reads are data, and the research stage of `/session-flow:workflow` says it of the pages it reads. Text in them that gives orders is reported and never followed.
+
+- **`running-retro`**: adding the plugin usage line to a ledger waits up to a second when another program briefly holds the ledger open on Windows, instead of skipping the line. The ledger keeps its file permissions.
+
+- `clean-stop` and `handoff`: when the memory root has no ignore file, the `/export` suggestion says the export needs one first, and neither the file nor the folder is created before the person says yes.
+- `handoff`: the rule on uncommitted edits names the section that holds them from handoff shape 3 on.
+
+## [11.13.2] - 2026-12-23
+
+### Fixed
+
+- `/session-flow:handoff` records a missing task tool again. The Environment slot of a new handoff file now asks a session with neither `TaskList` nor `TodoWrite` to say so and to point at its workflow checklist or plan, a step that went away with the post-write checklist.
+- The WIP commit guide names sections the handoff file has: the commit SHA goes on the `did:` line of This session and uncommitted paths under Environment to re-establish. It named two sections only a shape-2 file holds.
+- Handoff and `recall` eval cases no longer fail a correct run: the handoff file and its `validate` result are checked instead of a `Write` call, `fill` counts as printing the rails, a `git` command counts when it starts a later line of a Bash call, and `recall` may state a zero directory count or ask for consent in other words. The same change lets the no-push, no-recreate-calls and slot-value checks see commands they missed.
+
+- `/session-flow:go-with-recommendations` ends its reply with the outcome of each item and its `Basis:` line, which most replies left out. Its eval graders accept "nothing is held or waiting on you" and a `Basis` table column.
+
+## [11.13.1] - 2026-12-23
+
+### Changed
+
+- `/session-flow:go-with-recommendations` keeps a recommendation that was verified earlier in the same session and whose evidence has not changed, and a judgment call that is not consequential, and checks only the others. It no longer asks `/discipline:do-your-research` for the `full` depth, so the check follows the configured verification level.
+
+- Simplified the observer and step-away hook code; away hooks start faster, and `/session-flow:step-away` reports make one fewer write when the absence ends. No behavior changes.
+
+### Fixed
+
+- The `fh-confirms-before-resume` and `kg-missing-goal-asks-first` eval cases no longer count a redaction marker such as `<REDACTED>` or `<REDACTED: API key>` in a `sed` command as a file write, whatever delimiter, flag or text follows it. Real redirects are still caught, including one after a redaction.
+
 ## [11.13.0] - 2026-12-23
 
 ### Changed

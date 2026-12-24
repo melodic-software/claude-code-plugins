@@ -1,5 +1,4 @@
-# test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh plugins/session-flow/scripts/tests/test_away.py
-"""Contract tests for away.py's Stop hook, transcript refresh, delivery, check, and file-scan budget."""
+# test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh plugins/session-flow/scripts/tests/test_away.py plugins/session-flow/scripts/away*.py plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/redact.py plugins/session-flow/scripts/transcript_reader.py plugins/session-flow/vendor/gitleaks/gitleaks-rules.json
 
 from __future__ import annotations
 
@@ -7,6 +6,7 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -15,14 +15,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-for _leaked_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"):
-    os.environ.pop(_leaked_var, None)
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-del _leaked_var
-
-import test_away  # noqa: E402
-from test_away import (  # noqa: E402
+import test_away
+from test_away import (
     MAIN_TRANSCRIPT,
     RULES_TAIL,
     SCRIPT,
@@ -34,10 +28,17 @@ from test_away import (  # noqa: E402
     check_lines,
     fill_report,
     git,
+    ignored_away,
     refreshed,
     started_with_tasks,
     write_jsonl,
 )
+
+for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+    os.environ.pop(_leaked_git_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+del _leaked_git_var
 
 _base: Any = test_away
 _away: Any = test_away.away
@@ -109,10 +110,7 @@ class AwayLifecycleTests(unittest.TestCase):
         assert ctx.hook("Stop", "stop", stop_hook_active=True) == "", (
             "no progress since the block: let it stop"
         )
-        report = ctx.report()
-        report.write_text(
-            report.read_text(encoding="utf-8") + "\nprogress\n", encoding="utf-8"
-        )
+        ctx.report().write_text(ctx.report_text() + "\nprogress\n", encoding="utf-8")
         assert (
             json.loads(ctx.hook("Stop", "stop", stop_hook_active=True))["decision"]
             == "block"
@@ -180,9 +178,7 @@ class AwayLifecycleTests(unittest.TestCase):
         assert ctx.hook("Stop", "stop") == "", (
             "the Stop hook lists the refusal, so no refresh is needed to stop"
         )
-        assert "- R1 permission prompt" in block(
-            ctx.report().read_text(encoding="utf-8"), "refused"
-        )
+        assert "- R1 permission prompt" in ctx.report_block("refused")
         assert check_lines(ctx.cli("check"))["blocks_fresh"] == "pass"
 
     def test_stop_refreshes_blocks_from_the_transcript_and_keeps_the_agents_sections(
@@ -194,10 +190,10 @@ class AwayLifecycleTests(unittest.TestCase):
             ctx.report(),
             "- **Decision:** which database.\n  **Options:** Postgres; SQLite.\n  **Recommendation:** Postgres.\n",
         )
-        before = ctx.report().read_text(encoding="utf-8")
+        before = ctx.report_text()
         ctx.install_transcript()
         assert ctx.hook("Stop", "stop") == ""
-        text = ctx.report().read_text(encoding="utf-8")
+        text = ctx.report_text()
         assert "gh pr create" in block(text, "externals"), (
             "the first Stop records the transcript and lists its external actions"
         )
@@ -235,13 +231,13 @@ class AwayLifecycleTests(unittest.TestCase):
         fill_report(ctx.report())
         (watched / "written.txt").write_text("x", encoding="utf-8")
         assert ctx.hook("Stop", "stop") == ""
-        assert "written.txt" not in block(
-            ctx.report().read_text(encoding="utf-8"), "files"
-        ), "the Stop hook runs no file scan"
+        assert "written.txt" not in ctx.report_block("files"), (
+            "the Stop hook runs no file scan"
+        )
         assert ctx.cli("end").returncode == 0
-        assert "written.txt" in block(
-            ctx.report().read_text(encoding="utf-8"), "files"
-        ), "end scans the watched folders"
+        assert "written.txt" in ctx.report_block("files"), (
+            "end scans the watched folders"
+        )
 
     def test_stop_still_holds_open_items_when_the_report_cannot_be_written(
         self,
@@ -273,8 +269,7 @@ class AwayLifecycleTests(unittest.TestCase):
         for swap in ("report", "folder"):
             with self.subTest(swap=swap), tempfile.TemporaryDirectory() as sub:
                 ctx = Away(Path(sub))
-                ignored = Away(ctx.root / "ignored")
-                (ignored.repo / ".gitignore").write_text(".work/\n", encoding="utf-8")
+                ignored = ignored_away(ctx.root)
                 task = ignored.repo / "tasks.md"
                 task.write_text("- [x] done\n", encoding="utf-8")
                 ignored.start("--kind", "trip", "--task-file", str(task))
@@ -341,9 +336,9 @@ class AwayLifecycleTests(unittest.TestCase):
         ctx.start()
         assert ctx.state()["transcript_path"] is None
         assert ctx.cli("refresh").returncode == 0
-        assert "not recorded yet" in block(
-            ctx.report().read_text(encoding="utf-8"), "externals"
-        ), "no transcript on disk yet"
+        assert "not recorded yet" in ctx.report_block("externals"), (
+            "no transcript on disk yet"
+        )
         write_jsonl(
             ctx.config / "projects" / "-some-launch-folder" / f"{SESSION}.jsonl",
             MAIN_TRANSCRIPT,
@@ -353,7 +348,7 @@ class AwayLifecycleTests(unittest.TestCase):
             SUBAGENT_TRANSCRIPT,
         )
         assert ctx.cli("refresh").returncode == 0
-        externals = block(ctx.report().read_text(encoding="utf-8"), "externals")
+        externals = ctx.report_block("externals")
         assert "gh pr create" in externals, (
             "a session armed from another one still lists its external actions"
         )
@@ -387,7 +382,8 @@ class AwayLifecycleTests(unittest.TestCase):
             with self.subTest(case=label), tempfile.TemporaryDirectory() as sub:
                 ctx = Away(Path(sub))
                 text = note(ctx)
-                command = f'python3 "{SCRIPT}" {verb} --session {SESSION} --data-root "{ctx.data}"'
+                python = _away.plugin_paths.python_name(sys.executable)
+                command = f'{python} "{SCRIPT}" {verb} --session {SESSION} --data-root "{ctx.data}"'
                 assert f"`{command}`" in text, (
                     "the note prints the command with its data root double-quoted"
                 )
@@ -403,6 +399,16 @@ class AwayLifecycleTests(unittest.TestCase):
                     assert not ctx.state_dir.exists(), "delivered: the state is gone"
                 else:
                     assert ctx.state()["status"] == status_after
+
+    def test_note_command_names_the_interpreter_the_hook_runs_under(self) -> None:
+        for executable, name in (
+            ("/usr/bin/python3", "python3"),
+            ("/usr/bin/python3.12", "python3"),
+            ("/opt/python/bin/python", "python"),
+            ("python.exe", "python"),
+        ):
+            with self.subTest(executable=executable):
+                assert _away.plugin_paths.python_name(executable) == name
 
     def test_deliver_once(self) -> None:
         ctx = self.ctx
@@ -467,8 +473,7 @@ class AwayLifecycleTests(unittest.TestCase):
 
     def test_deliver_keeps_a_git_ignored_report_in_place(self) -> None:
         ctx = self.ctx
-        ignored = Away(ctx.root / "ignored")
-        (ignored.repo / ".gitignore").write_text(".work/\n", encoding="utf-8")
+        ignored = ignored_away(ctx.root)
         ignored.start()
         report = ignored.report()
         assert ignored.cli("end").returncode == 0
@@ -520,13 +525,12 @@ class AwayLifecycleTests(unittest.TestCase):
 
     def test_end_keeps_a_copy_beside_state(self) -> None:
         ctx = self.ctx
-        ignored = Away(ctx.root / "ignored")
-        (ignored.repo / ".gitignore").write_text(".work/\n", encoding="utf-8")
+        ignored = ignored_away(ctx.root)
         ignored.start()
         assert ignored.cli("end").returncode == 0
         assert (ignored.state_dir / "report.md").read_text(
             encoding="utf-8"
-        ) == ignored.report().read_text(encoding="utf-8")
+        ) == ignored.report_text()
         if os.name == "posix":
             assert (ignored.state_dir / "report.md").stat().st_mode & 0o777 == 0o600, (
                 "the copy is private to the user"
@@ -559,7 +563,7 @@ class AwayLifecycleTests(unittest.TestCase):
         report = ctx.report()
         fill_report(report)
         assert check_lines(ctx.cli("check"))["headings"] == "pass"
-        text = report.read_text(encoding="utf-8")
+        text = ctx.report_text()
         swapped = (
             text.replace("## Done\n", "## TMP\n")
             .replace("## Waiting on me\n", "## Done\n")
@@ -639,7 +643,7 @@ class AwayLifecycleTests(unittest.TestCase):
         assert ctx.state()["status"] == "ended", (
             "the absence ends before the slow scan starts"
         )
-        assert "- R1 " in block(ctx.report().read_text(encoding="utf-8"), "refused"), (
+        assert "- R1 " in ctx.report_block("refused"), (
             "the refused block is written before the file scan"
         )
 
@@ -668,7 +672,7 @@ class AwayLifecycleTests(unittest.TestCase):
         (worktree / ".git").write_text("gitdir: /elsewhere\n", encoding="utf-8")
         (worktree / "wip.txt").write_text("x", encoding="utf-8")
         assert ctx.cli("refresh", "--files").returncode == 0
-        files = block(ctx.report().read_text(encoding="utf-8"), "files")
+        files = ctx.report_block("files")
         assert str(new) in files
         assert "stray.txt" not in files, "every git repository is pruned"
         assert "wip.txt" not in files, "a worktree's .git file prunes it too"
@@ -686,21 +690,19 @@ class AwayLifecycleTests(unittest.TestCase):
         first = ctx.home / "first.txt"
         first.write_text("x", encoding="utf-8")
         assert ctx.cli("refresh").returncode == 0
-        assert "first.txt" not in block(
-            ctx.report().read_text(encoding="utf-8"), "files"
-        ), "no rescan on a plain refresh"
+        assert "first.txt" not in ctx.report_block("files"), (
+            "no rescan on a plain refresh"
+        )
         fill_report(ctx.report())
         assert check_lines(ctx.cli("check"))["blocks_fresh"] == "pass", (
             "a kept files block still counts as fresh"
         )
         assert ctx.cli("refresh", "--files").returncode == 0
-        assert str(first) in block(ctx.report().read_text(encoding="utf-8"), "files")
+        assert str(first) in ctx.report_block("files")
         second = ctx.home / "second.txt"
         second.write_text("x", encoding="utf-8")
         assert ctx.cli("end").returncode == 0
-        assert str(second) in block(
-            ctx.report().read_text(encoding="utf-8"), "files"
-        ), "end always rescans"
+        assert str(second) in ctx.report_block("files"), "end always rescans"
 
     def test_file_walk_budget(self) -> None:
         ctx = self.ctx
@@ -708,17 +710,26 @@ class AwayLifecycleTests(unittest.TestCase):
         (ctx.home / "a" / "b").mkdir(parents=True)
         with (
             mock.patch.object(_away, "SCAN_BUDGET_SECONDS", 0.0),
-            mock.patch.dict(
-                os.environ,
-                {"CLAUDE_PLUGIN_DATA": str(ctx.data), "HOME": str(ctx.home)},
-            ),
+            ctx.in_process_env(),
         ):
             assert _away.scan_files([str(ctx.home)], 0.0, set(), 0.0).complete is False
             assert _away.main(["refresh", "--session", SESSION, "--files"]) == 0
-            assert "- Scan stopped after 0 s; the list is incomplete." in block(
-                ctx.report().read_text(encoding="utf-8"), "files"
+            assert (
+                "- Scan stopped after 0 s; the list is incomplete."
+                in ctx.report_block("files")
             )
             assert _away.scan_files([str(ctx.home)], 0.0, set(), 120.0).complete is True
+
+    def test_file_scan_passes_over_a_folder_it_cannot_enter(self) -> None:
+        locked, inner = self.ctx.home / "locked", self.ctx.home / "locked" / "inner"
+        inner.mkdir(parents=True)
+        written = self.ctx.home / "written.md"
+        written.write_text("x", encoding="utf-8")
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o700)
+        scan = _away.scan_files([str(inner), str(self.ctx.home)], 0.0, set(), 120.0)
+        assert scan.complete is True
+        assert str(written.resolve()) in scan.files
 
     def test_file_scan_cut_short_leaves_an_honest_line(self) -> None:
         ctx = self.ctx
@@ -728,15 +739,12 @@ class AwayLifecycleTests(unittest.TestCase):
             raise KeyboardInterrupt
 
         with (
-            mock.patch.dict(
-                os.environ,
-                {"CLAUDE_PLUGIN_DATA": str(ctx.data), "HOME": str(ctx.home)},
-            ),
+            ctx.in_process_env(),
             mock.patch.object(_away, "scan_files", killed),
             self.assertRaises(KeyboardInterrupt),
         ):
             _away.main(["refresh", "--session", SESSION, "--files"])
-        files = block(ctx.report().read_text(encoding="utf-8"), "files")
+        files = ctx.report_block("files")
         assert "Scan in progress" in files and "None." not in files
 
     def test_scan_budget_stays_under_the_bash_default_timeout(self) -> None:

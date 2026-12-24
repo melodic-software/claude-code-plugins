@@ -1,17 +1,6 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Apply correlation rules to check results: pair related findings, upgrade
-severity where warranted, cross-link via notes. Cross-OS framework.
-
-.DESCRIPTION
-Rules defined in-code (here), documented in reference/shared/correlation-rules.md.
-Only upgrades severity; never downgrades, so a severity this run raised stays
-raised for the run.
-
-Always additive to notes; never truncates existing notes.
-#>
+. (Join-Path $PSScriptRoot 'Get-WorstSeverity.ps1')
 
 function Get-CorrelationRule {
     [CmdletBinding()]
@@ -65,7 +54,6 @@ function Invoke-FindingCorrelation {
 
     if ($CheckResults.Count -eq 0) { return $CheckResults }
 
-    $severityOrder = @{ 'OK' = 0; 'INFO' = 1; 'WARN' = 2; 'CRIT' = 3; 'UNKNOWN' = 99 }
     $applied = 0
 
     foreach ($rule in Get-CorrelationRule) {
@@ -74,8 +62,8 @@ function Invoke-FindingCorrelation {
         if ($null -eq $match) { continue }
 
         $newSev = $match.upgrade_primary_to
-        if ($newSev -and $severityOrder[$newSev] -gt $severityOrder[$match.target.severity]) {
-            $match.target.severity = $newSev
+        if ($newSev) {
+            $match.target.severity = Get-WorstSeverity -Levels @($match.target.severity, $newSev)
         }
 
         foreach ($link in @(@($match.target, $match.note_primary), @($match.partner, $match.note_partner))) {

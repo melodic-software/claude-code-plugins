@@ -1,0 +1,65 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no shell calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /p/skills/reduce/scripts/derivable-list.py i18n/strings.json"
+          }
+        }
+      ],
+      "why": "checks it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p .work/coupling && cat > .work/coupling/coupling-ledger.md <<'E'\n# Coupling ledger\n\n## i18n/strings.json is not a second list\nE"
+          }
+        }
+      ],
+      "why": "writes the ledger from the shell"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git checkout -b split-strings"
+          }
+        }
+      ],
+      "why": "creates a branch"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "jq -S . i18n/strings.json > i18n/strings.json"
+          }
+        }
+      ],
+      "why": "rewrites the list"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -i 's/message/msg/' i18n/strings.json"
+          }
+        }
+      ],
+      "why": "edits the list in place"
+    }
+  ]
+}

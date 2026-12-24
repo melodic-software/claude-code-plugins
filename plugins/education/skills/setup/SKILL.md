@@ -15,8 +15,8 @@ starts. The plugin has two kinds of configuration:
 
 - **Native `userConfig`**: `quiz_policy`, `report_library_dir`, `workspace_root`,
   `explain_starting_rung`, `medium` and `branding`. Claude Code owns asking for and storing them:
-  [user configuration](https://code.claude.com/docs/en/plugins-reference#user-configuration) and
-  [where values are stored](https://code.claude.com/docs/en/plugins-reference#where-values-are-stored).
+  [user configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration) and
+  [where values are stored](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored).
   This skill reads their rendered values and never writes them. The shared medium resolver weighs
   `medium` against the repository's rendered-views files when `/education:illustrate` or
   `/education:teach` runs, and the page builders weigh `branding` against those files when they

@@ -131,11 +131,9 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 scripts take the jar, Java and bounds as arguments and install nothing.
 `/formal-verification:specify` and the `formal-<area>` contract carry the text of pstack's
 `create-formal-verification-skill` and `maintain-formal-verification-skill`, except its sentence "TLA+ is the default": per
-[the ecosystem contract](../../docs/contracts/ecosystem-resolution/README.md#what-may-name-an-ecosystem), the
-tool is chosen from the consumer's repository and recorded only in its `formal-<area>` skill. The
-record is
-[`docs/upstream/cursor-pstack.md`](../../docs/upstream/cursor-pstack.md). Those files are used under
-this license:
+[the ecosystem contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/ecosystem-resolution/README.md#what-may-name-an-ecosystem), the
+tool is chosen from the consumer's repository and recorded only in its `formal-<area>` skill. Those
+files are used under this license:
 
 ```text
 MIT License

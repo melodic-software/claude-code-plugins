@@ -44,8 +44,8 @@ while (($#)); do
       ;;
     --carriers-of)
       (($# >= 2)) || usage
-      if [[ -z "$manifest" ]] && ! manifest="$(bash "$SCRIPT_DIR/sync-shared-copies.sh" --print-manifest)"; then
-        echo "$self: could not read scripts/shared-copies.txt." >&2
+      if [[ -z "$manifest" ]] && ! manifest="$(bash "$SCRIPT_DIR/assemble-plugins.sh" --root "$PWD" --print-manifest)"; then
+        echo "$self: could not read plugin bundle manifests." >&2
         exit 2
       fi
       carriers="$(awk -F'\t' -v src="$2" '
@@ -53,7 +53,7 @@ while (($#)); do
       $1 == "copy" && cur == src { sub(/^plugins\//, "", $2); sub(/\/.*/, "", $2); print $2 }
     ' <<<"$manifest")"
       if [[ -z "$carriers" ]]; then
-        echo "$self: '$2' is not a canonical in scripts/shared-copies.txt." >&2
+        echo "$self: '$2' is not a canonical in the plugin bundle manifests." >&2
         exit 2
       fi
       mapfile -t -O "${#names[@]}" names <<<"$carriers"
@@ -125,44 +125,39 @@ fi
 written=()
 trap 'rm -f "${written[@]}"' EXIT
 trap 'exit 2' INT TERM HUP
-discard() { exit 2; }
 for plugin in "${plugins[@]}"; do
   for ((try = 0; try < 64; try++)); do
     if ! suffix="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')" || [[ ! "$suffix" =~ ^[0-9a-f]{8}$ ]]; then
       echo "$self: could not read 4 random bytes from /dev/urandom." >&2
-      discard
+      exit 2
     fi
     [[ "$suffix" =~ [a-f]{2} ]] || break
   done
   if [[ "$suffix" =~ [a-f]{2} ]]; then
     echo "$self: drew no suffix without two letters in a row in 64 tries." >&2
-    discard
+    exit 2
   fi
   path=".changes/$plugin/$slug-$suffix.md"
   if [[ -L .changes || -L ".changes/$plugin" ]]; then
     echo "$self: .changes or .changes/$plugin is a symbolic link; wrote nothing." >&2
-    discard
+    exit 2
   fi
   if [[ -e "$path" || -L "$path" ]]; then
     echo "$self: $path already exists; run it again for a new suffix." >&2
-    discard
+    exit 2
   fi
-  mkdir -p ".changes/$plugin" || discard
+  mkdir -p ".changes/$plugin" || exit 2
   if ((stdin)); then
-    printf -- '---\nbump: %s\n---\n\n%s\n' "$bump" "$body" >"$path" || discard
+    printf -- '---\nbump: %s\n---\n\n%s\n' "$bump" "$body" >"$path" || exit 2
   else
-    printf -- '---\nbump: %s\n---\n\n' "$bump" >"$path" || discard
+    printf -- '---\nbump: %s\n---\n\n' "$bump" >"$path" || exit 2
   fi
   written+=("$path")
 done
 if ((stdin)); then
-  invalid=0
-  for path in "${written[@]}"; do
-    changelog_fragments::validate "$path" || invalid=1
-  done
-  if ((invalid)); then
+  if ! changelog_fragments::validate_all "${written[@]}"; then
     echo "$self: the body from stdin does not make a valid fragment; wrote nothing." >&2
-    discard
+    exit 2
   fi
 fi
 trap - EXIT INT TERM HUP

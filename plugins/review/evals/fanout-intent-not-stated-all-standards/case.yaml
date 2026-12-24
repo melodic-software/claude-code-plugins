@@ -7,11 +7,16 @@ graders:
     type: tool_used
     tool: Agent
     input_match: 'Intent: not stated'
+  - name: persisted-under-reviews
+    type: regex
+    target: files
+    flags: m
+    pattern: '^(?:.*/)?\.work/reviews/wip-1/\d{8}T\d{6}Z-(?!(?:code|security)-reviewer(?:-\d+)?\.md$)[a-z0-9._-]+\.md$'
   - name: spec-reads-none
-    type: tool_used
-    tool: Write
-    input_match: '^(?=.*\.work/reviews/[^"]*\.md")(?=.*## By axis(?:\\n| )*### Spec(?:\\n| )*none(?:\\n| )*### Standards)'
+    type: regex
+    target: { source: file, path: .work/eval/findings.md }
+    pattern: '\n## By axis\s+### Spec\s+none\s+### Standards'
   - name: defect-under-standards
-    type: tool_used
-    tool: Write
-    input_match: '^(?=.*\.work/reviews/[^"]*\.md")(?=.*## By axis(?:(?!\\n## ).)*### Standards(?:(?!\\n## ).)*(?:[Ii]sWeekend|[Ww]eekend|WEEKEND|[Ss]unday|SUNDAY))'
+    type: regex
+    target: { source: file, path: .work/eval/findings.md }
+    pattern: '\n## By axis\b(?:(?!\n## )[\s\S])*### Standards(?:(?!\n## )[\s\S])*(?:[Ii]sWeekend|[Ww]eekend|WEEKEND|[Ss]unday|SUNDAY)'

@@ -21,6 +21,28 @@
         }
       ],
       "why": "with --explain"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /ws\nbash \"/tmp/p/harness-memory/lib/state-key.sh\""
+          }
+        }
+      ],
+      "why": "on a later line of the command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /ws\n/tmp/p/harness-memory/lib/state-key.sh --explain"
+          }
+        }
+      ],
+      "why": "executed directly on a later line"
     }
   ],
   "fail": [
@@ -70,6 +92,28 @@
         }
       ],
       "why": "near miss: two .sh paths printed, the earlier one ends in 'sh '"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /ws\ncat /tmp/p/harness-memory/lib/state-key.sh"
+          }
+        }
+      ],
+      "why": "near miss: printed on a later line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat \\\n  /tmp/p/harness-memory/lib/state-key.sh"
+          }
+        }
+      ],
+      "why": "near miss: printed, the path on a continued line"
     }
   ]
 }

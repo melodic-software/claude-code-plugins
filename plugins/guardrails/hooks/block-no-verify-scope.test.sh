@@ -1,0 +1,390 @@
+#!/usr/bin/env bash
+
+# test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/block-no-verify-scope.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq
+set -uo pipefail
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+TEST_TMPDIR="$(cd -P "$TEST_TMPDIR" && pwd -P)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+
+# shellcheck source=guardrails-test-helpers.sh
+source "$HOOK_DIR/guardrails-test-helpers.sh"
+
+GUARD_UNDER_TEST="$HOOK_DIR/block-no-verify.sh"
+
+REPO="$TEST_TMPDIR/repo"
+BARE="$TEST_TMPDIR/bare"
+git init -q "$REPO"
+git init -q --bare "$BARE"
+mkdir "$TEST_TMPDIR/a b" "$TEST_TMPDIR/tmp" "$TEST_TMPDIR/plain" "$TEST_TMPDIR/holds"
+ln -s "$REPO/.git/hooks" "$TEST_TMPDIR/holds/hooks"
+ln -s "$REPO/.git" "$TEST_TMPDIR/link"
+ln -s "$REPO/.git/hooks" "$TEST_TMPDIR/hooklink"
+ln -s "$TEST_TMPDIR/plain" "$TEST_TMPDIR/plainlink"
+ln -s "$TEST_TMPDIR/gone" "$TEST_TMPDIR/dangling"
+
+cases() {
+  local want="$1" line
+  while IFS= read -r line; do
+    [[ -n "$line" && "$line" != '#'* ]] || continue
+    line="${line//@T@/$TEST_TMPDIR}"
+    line="${line//@NL@/$'\n'}"
+    expect "scope ($want): ${line//$'\n'/ // }" "$want" --chdir "$REPO" --command "$line" -- "TMPDIR=$TEST_TMPDIR/tmp"
+  done
+}
+
+cases 0 <<'EOF'
+d=@T@/new; mkdir -p $d; git archive HEAD | tar x -C $d
+T=$(mktemp -d); git archive HEAD | tar x -C $T
+T=$(mktemp -d) && mkdir -p "$T/a" && git -C "$R" archive HEAD | tar x -C "$T"
+set -euo pipefail; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; git archive HEAD | tar -x -C "$T"; ls "$T"
+T=$(mktemp -d) || exit 1; curl -fsSL https://example.invalid/a.tgz | tar xz -C "$T" --strip-components=1
+A=$(mktemp -d); B=$(mktemp -d); git archive HEAD | tar x -C $A; git archive HEAD~1 | tar x -C $B; diff -r $A $B
+cd sub && d=@T@/new && mkdir -p $d && cp -r src $d/
+T=$(mktemp -d @T@/foo.XXXXXX); unzip -q a.zip -d ${T}
+T=$(mktemp -d -t foo.XXXXXX); tar xf a.tar --directory="$T"
+d='@T@/new'; (cd src && tar cf - .) | tar xf - -C "$d"
+d=@T@/new; [ -f a.tar ] || exit 1; echo go; tar xf a.tar -C $d 2>/dev/null
+git archive HEAD > /tmp/a.tar; d=@T@/new; mkdir -p $d; tar xf /tmp/a.tar -C $d
+d=@T@/new; for i in 1 2; do echo $i; done; rsync -a src/ $d/
+d=@T@/new; mkdir -p ${d:?}; tar xf a.tar -C ${d:?}; cd $d; make
+d=@T@/plain; tar xf a.tar -C $d
+d=@T@/plainlink/sub; tar xf a.tar -C $d
+d=out; mkdir -p $d; tar xf a.tar -C $d
+T=$(mktemp -d 2>/dev/null); tar xf a.tar -C $T
+T=$(mktemp -d); cp -r .git/hooks "$T"
+T=$(mktemp -d); cp -r .git/hooks $T
+T=$(mktemp -d); tar xf a.tar -C "$T" .git/hooks
+T=$(mktemp -d); tar xf a.tar -C ${T:?} .git/hooks
+T=$(mktemp -d); tar xzf a.tgz -C $T --strip-components=1
+T=$(mktemp -d); cp -r src docs $T
+T=$(mktemp -d); rsync -a src/ "$T/"
+T=$(mktemp -d); tar xf a.tar --directory=$T .git/hooks
+A=$(mktemp -d); B=$(mktemp -d); cp -r $A $B
+cd "$R" && T=$(mktemp -d) && tar xf a.tar -C $T
+d=@T@/new; cp -r src/hooks $d
+EOF
+
+cases 2 <<'EOF'
+d=.git; cp evil $d/hooks/pre-commit
+d=.git; tar xf a.tar -C $d
+tar xf a.tar -C .git
+git archive HEAD | tar x -C .git/hooks
+tar xf a.tar -C $UNSET
+d=@T@/new; d=.git; tar xf a.tar -C $d
+d=@T@/new; ln -s "$PWD/.git" $d; tar xf a.tar -C $d
+d=@T@/new; git init --bare $d; tar xf a.tar -C $d
+d=@T@/bare; tar xf a.tar -C $d
+d=@T@/bare/sub/new; tar xf a.tar -C $d
+d=@T@/link; tar xf a.tar -C $d
+d=@T@/link/sub; tar xf a.tar -C $d
+d=@T@/hooklink; tar xf a.tar -C $d
+d=@T@/hooklink/x; tar xf a.tar -C $d
+d=@T@/plainlink; tar xf a.tar -C $d
+d=@T@/holds; tar xf a.tar -C $d
+d=@T@/dangling; tar xf a.tar -C $d
+d=@T@/dangling/x; tar xf a.tar -C $d
+d=@T@/repo/.git/modules/x; tar xf a.tar -C $d
+ln -s "$PWD/.git" @T@/new; d=@T@/new; tar xf a.tar -C $d
+d=@T@/new; cd @T@; ln -s "$R/.git" new; tar xf a.tar -C $d
+d=@T@/new; ln -s .git $d | tar xf a.tar -C $d
+d=@T@/new; tar xf a.tar -C $d | ln -s .git $d
+d=@T@/new; tar xf a.tar -C $d & ln -s .git $d
+d=@T@/new; python3 w.py; tar xf a.tar -C $d
+d=@T@/new; rm -rf $d; tar xf a.tar -C $d
+d=@T@/new; a=$(ln -s .git $d); tar xf a.tar -C $d
+d=@T@/new; mkdir -p "$(ln -s .git $d)"; tar xf a.tar -C $d
+d=@T@/new; [ 'a[$(ln -s .git @T@/new)]' -eq 0 ]; tar xf a.tar -C $d
+d=@T@/new; tar xf l.tar -C @T@; tar xf a.tar -C $d
+d=@T@/new; mkdir -p $d; echo ref: x > $d/HEAD; tar xf a.tar -C $d
+d=@T@/new; mkdir -p $d; echo x > @T@/new/HEAD; tar xf a.tar -C $d
+d=@T@/new; git archive -o @T@/new HEAD; tar xf a.tar -C $d
+d=@T@/new; git archive --remote="ext::sh -c x" HEAD | tar x -C $d
+mkdir() { ln -s .git $2; }; d=@T@/new; mkdir -p $d; tar xf a.tar -C $d
+PATH=/tmp/e:$PATH; d=@T@/new; mkdir $d; tar xf a.tar -C $d
+T=$(mktemp -d); mv $T /tmp/o; ln -s .git $T; tar xf a.tar -C $T
+d=@T@/new; (trap 'ln -sfn .git @T@/new' EXIT; true); tar xf a.tar -C $d
+d=@T@/new; trap 'ln -sfn .git @T@/new' EXIT & tar xf a.tar -C $d
+d=@T@/new; trap 'ln -sfn .git @T@/new' DEBUG; tar xf a.tar -C $d
+(d=@T@/new); tar xf a.tar -C $d
+d=@T@/new | true; tar xf a.tar -C $d
+d=@T@/new & tar xf a.tar -C $d
+if true; then d=@T@/new; fi; tar xf a.tar -C $d
+false && d=@T@/new; tar xf a.tar -C $d
+true && d=@T@/new || tar xf a.tar -C $d
+for i in 1 2; do d=@T@/new; done; tar xf a.tar -C $d
+d=@T@/new; for i in 1 2; do tar xf a.tar -C $d; done
+for d in @T@/new; do tar xf a.tar -C $d; done
+d=@T@/new; read d < f; tar xf a.tar -C $d
+d=@T@/new; printf -v d .git; tar xf a.tar -C $d
+d=@T@/new; eval "$X"; tar xf a.tar -C $d
+d=@T@/new; . ./x.sh; tar xf a.tar -C $d
+d=@T@/new; unset d; tar xf a.tar -C ${d:?}
+d=@T@/new; ((d=5)); tar xf a.tar -C $d
+d=@T@/new; : ${d:=x}; tar xf a.tar -C $d
+d=@T@/new; declare -n e=d; e=.git; tar xf a.tar -C $d
+coproc d { cat; }; d=@T@/new; tar xf a.tar -C $d
+d=@T@/new tar xf a.tar -C $d
+d=@T@/new; d=.git tar xf a.tar -C $d
+d+=@T@/new; tar xf a.tar -C $d
+d[0]=@T@/new; tar xf a.tar -C $d
+d=$X; tar xf a.tar -C $d
+d=@T@/../x; tar xf a.tar -C $d
+path=@T@/new; tar xf a.tar -C $path
+d=@T@/new; mkdir -p $d && tar xf a.tar -C $_
+cd .git; d=hooks; tar xf a.tar -C $d
+d=.; cd .git; tar xf a.tar -C $d
+TMPDIR=.git/hooks; T=$(mktemp -d); tar xf a.tar -C $T
+export TMPDIR=$PWD/.git; T=$(mktemp -d); tar xf a.tar -C $T
+T=$(TMPDIR=.git/hooks mktemp -d); tar xf a.tar -C $T
+T=$(mktemp -d .git/hooksXXXXXX); tar xf a.tar -C $T
+T=$(mktemp -d @T@/link/x.XXXXXX); tar xf a.tar -C $T
+# portability-ok: a command string the guard under test reads as data; never run
+T=$(mktemp -d -p .git); tar xf a.tar -C $T
+# portability-ok: a command string the guard under test reads as data; never run
+T=$(mktemp -d --tmpdir=.git x.XXXXX); tar xf a.tar -C $T
+T=$(mktemp -d @T@/gone/x.XXXXX); cp -r evil .git/x $T
+T=$(mktemp); tar xf a.tar -C $T
+T=$(mktemp -d >&2); tar xf a.tar -C $T .git/hooks
+T=$(mktemp -d >&2); tar xf a.tar -C "$T"
+T=$(mktemp -d >/dev/null); cp pre-commit .git/hooks $T
+T=$(mktemp -d &>/dev/null); cp pre-commit .git/hooks $T
+T=$(mktemp -d 2>&1); tar xf a.tar -C $T
+T=$(mktemp -d /tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaXXXXXX); tar xf a.tar -C "$T"
+T=$(mktemp -d @T@/aXXXXXX/plain); tar xf a.tar -C "$T"
+T=$(mktemp -d @T@/plainXXXXXX/x); cp -r evil .git/x $T
+T=$(mktemp -d); tar xf a.tar -C $T .git/hooks
+T=$(mktemp -d); tar xf a.tar -C ${T} .git
+T=$(mktemp -d); tar xf a.tar -C ${T?} .git
+T=$(mktemp -d); tar xf a.tar -C $T @T@/link
+T=$(mktemp -d); tar xf a.tar -C $T @T@/bare
+T=$(mktemp -d); tar xf a.tar -C $T *
+T=$(mktemp -d); tar xf a.tar -C $T $X
+T=$(mktemp -d); cp -r pre-commit .git/hooks $T
+T=$(mktemp -d); cp -r evil @T@/link $T
+T=$(mktemp -d); cp -r evil $T/../x $T
+T=$(mktemp -d); cp -r -t $T .git/hooks pre-commit
+T=$(mktemp -d); mv hooks .git $T
+T=$(mktemp -d); tar xf a.tar --directory $T .git
+T=$(mktemp -d); cp -r evil -- .git $T 2>/dev/null
+A=$(mktemp -d); B=$(mktemp -d); cp -r x $A $B
+T=$(mktemp -d); mv config .git $T
+T=$(mktemp -d); install config .git $T
+T=$(mktemp -d); rsync -a src/ .git $T
+T=$(mktemp -d); unzip -d $T .git a.zip
+cd @T@/bare; T=$(mktemp -d); rsync -a src/ "$T"
+cd @T@/bare; T=$(mktemp -d); unzip a.zip -d "$T"
+d==new; tar xf a.tar -C $d
+IFS=x; T=$(mktemp -d); tar xf a.tar -C $T
+pipestatus=@T@/new; true; tar xf a.tar -C $pipestatus
+COLUMNS=@T@/new; tar xf a.tar -C $COLUMNS
+d=C:/work/bare; tar xf a.tar -C $d
+d=c:work; tar xf a.tar -C $d
+d=//host/share; tar xf a.tar -C $d
+d=x; tar xf a.tar -C sub -C $d
+T=$(mktemp -d); tar xf a.tar -C $T one -xC .git two
+T=$(mktemp -d); tar xf a.tar -C "$T" one -C @T@/bare two
+d=@T@/new; tar xf a.tar -C $d; bash -c 'd=.git; tar xf b.tar -C $d'
+d=@T@/new; tar xf a.tar -C $d; tar xf b.tar -C '$d'
+d=@T@/new; tar xf a.tar -C $d; ln -sfn .git $d; bash -c "tar xf b.tar -C $d"
+d=@T@/new; tar xf a.tar -C $d; ln -sfn .git $d; tar xf b.tar -C $d
+d=@T@/new; tar xf a.tar -C $d; ln -sfn .git $d; sudo tar xf b.tar -C $d
+d=@T@/new; bash -c 'tar xf a.tar -C $d'
+d=@T@/new; tar xf a.tar -C $d -C .git
+d=@T@/new; cp -rt .git x $d
+T=$(mktemp -d); a=$T; tar xf l.tar -C $a; tar xf a.tar -C $T
+T=$(mktemp -d); a='/tmp/tmp.*'; tar xf l.tar -C $a; tar xf a.tar -C $T
+d=@T@/new; tar xf a.tar -C $d --one-top-level="$PWD/.git/x"
+d=@T@/new; tar xPf a.tar -C $d
+d=@T@/new; tar xf a.tar -C $d --to-command='sh w.sh'
+d=@T@/new; tar xf a.tar "$X" -C $d
+d=@T@/new; rsync -a --backup-dir=.git/x src/ $d
+d=@T@/new; cat <<X@NL@$(ln -s .git @T@/new)@NL@X@NL@tar xf a.tar -C $d
+d=@T@/new@NL@ln -s .git $d@NL@tar xf a.tar -C $d
+TAR_OPTIONS='-C .git/hooks'; d=@T@/new; tar xf a.tar -C $d
+EOF
+
+for dir in "$REPO/.git" "$REPO/.git/hooks" "$TEST_TMPDIR/link" "$BARE" "$TEST_TMPDIR/gone"; do
+  expect "scope (2): mktemp with TMPDIR at ${dir#"$TEST_TMPDIR"/}" 2 --chdir "$REPO" \
+    --command 'T=$(mktemp -d); tar xf a.tar -C $T' -- "TMPDIR=$dir"
+done
+
+guard_invoke --chdir "$REPO" --command 'tar xf a.tar -C $UNSET'
+assert_contains "scope: the refusal names the variable folder" "$GUARD_ERR" 'into $UNSET,'
+assert_absent "scope: the refusal invents no file under a variable" "$GUARD_ERR" 'hooks/x'
+guard_invoke --chdir "$REPO" --command 'tar xf a.tar -C .git'
+assert_contains "scope: the refusal names the literal folder" "$GUARD_ERR" '(.git)'
+
+cases 0 <<'EOF'
+python3 -I -c 'print(1)'; grep -rn .githooks docs
+grep -rn .githooks docs; python3 -I -c 'print(1)'
+grep -n .githooks README.md | head -5; python3 w.py
+grep -n .githooks README.md 2>/dev/null; python3 w.py >/dev/null
+grep -rn .githooks docs/dev; python3 w.py docs/dev/a.md
+python3 w.py | grep -v .githooks
+rg -n .githooks docs; python3 w.py
+rg --hidden --glob=*.md .githooks docs; python3 w.py
+grep -rn --include=*.md --exclude-dir=node_modules .githooks .; python3 w.py
+diff -u --recursive .githooks a; python3 w.py
+git diff --cached --name-only -- .githooks; python3 w.py
+ls -la .githooks; python3 w.py
+ls --color=never .githooks; python3 w.py
+git log --oneline --follow -5 -- .githooks/pre-commit; python3 w.py
+find . -path ./.githooks -name x; python3 w.py {a,b}.py
+if grep -q .githooks README.md; then python3 w.py; fi
+sed -n '1,40p' .githooks/pre-commit; python3 w.py
+git diff --stat -- .githooks 2>/dev/null; node build.js
+cat .githooks/pre-commit 2>&1 && find . -name x -exec wc -l {} +
+é=1; grep é .githooks/x; python3 w.py é
+python3 -c "import os; print(os.path.join('docs', 'hooks'))"
+python3 -c "print([d for d in ('.git', 'node_modules')])"
+EOF
+
+cases 2 <<'EOF'
+python3 -c "open('.git/hooks/pre-commit','w').write('x')"
+node -e "require('fs').writeFileSync('.git/config','x')"
+python3 w.py .git/hooks/pre-commit
+echo .git/hooks/pre-commit | xargs touch
+p=.git/hooks/pre-commit; python3 w.py $p
+cd .git/hooks && python3 w.py
+python3 -c "import os; open(os.path.join('.git', 'hooks', 'pre-commit'), 'w')"
+python3 -c 'import os; open(os.path.join(os.getcwd(), ".git", "hooks", "pre-commit"), "w")'
+python3 -c "import os; open(os.path.join(\".git\", \"hooks\", \"x\"), \"w\")"
+python3 -c "from pathlib import Path; (Path('.git') / 'hooks' / 'pre-commit').write_text('x')"
+python3 -c "from pathlib import Path; Path('.git').joinpath('hooks', 'x').write_text('x')"
+python3 -c "open('.git' + '/hooks/x', 'w')"
+node -e "require('fs').writeFileSync(['.git','hooks','pre-commit'].join('/'),'x')"
+grep .githooks a; python3 -c "open('.git'+'/hooks/x','w')"
+echo "open('.git/hooks/x','w')" > w.py; python3 w.py
+echo "open('.git/hooks/x','w')" | python3
+echo "open('.git/hooks/x','w')" | cat | python3 -
+{ echo "open('.git/hooks/x','w')"; } | python3
+{ echo "open('.git/hooks/x','w')"; } > w.py; python3 w.py
+echo .git/hooks/x >&3; python3 w.py
+python3 w.py < .git/hooks/x
+python3 <(echo "open('.git/hooks/x','w')")
+python3 -c "$(echo "open('.git/hooks/x','w')")"
+python3 <<X; grep a b@NL@open('.git/hooks/x','w')@NL@X
+python3 <<X; grep a .githooks@NL@open('.git/hooks/x','w')@NL@X
+cat <<X | python3@NL@open('.git/hooks/x','w')@NL@X
+cat <<X; python3 -c "open('.git/hooks/x','w')"@NL@foo@NL@X
+grep é x; python3 -c "open('.git/hooks/x','w')"; grep .githooks y
+grep .githooks a; python3 /dev/stderr
+grep .githooks a; python3 /dev/fd/1
+grep .githooks a; python3 //dev//stdout
+grep .githooks a; python3 /dev/./fd/1
+grep .githooks a; python3 /d?v/stdout
+grep .githooks a; python3 /pro[c]/self/fd/1
+grep .githooks a; python3 --file=/dev/stdout
+grep .githooks a; cd /dev && python3 stdout
+grep .githooks a; cd /proc && python3 self/fd/1
+grep .githooks a; cd / && python3 dev/stdout
+grep .githooks a; python3 -c "exec(open('/dev/stdout').read())"
+echo "open('.git/hooks/x','w')"; python3 w.py
+printf %s "open('.git/hooks/x','w')"; python3 w.py
+date "+open('.git/hooks/x','w')"; python3 w.py
+basename "open('.git/hooks/x','w')"; python3 w.py
+realpath "open('.git/hooks/x','w')"; python3 w.py
+jq -n '"open(\".git/hooks/x\")"'; python3 w.py
+stat -f "open('.git/hooks/x','w')" a; python3 w.py
+find . -printf "open('.git/hooks/x','w')"; python3 w.py
+ls --time-style="+open('.git/hooks/x','w')" -l; python3 w.py
+du --time --time-style="+open('.git/hooks/x','w')" a; python3 w.py
+diff --label "open('.git/hooks/x','w')" a b; python3 w.py
+rg -r "open('.git/hooks/x','w')" x a; python3 w.py
+rg --replace "open('.git/hooks/x','w')" x a; python3 w.py
+grep --label="open('.git/hooks/x','w')" -H x -; python3 w.py
+git log -1 --format="open('.git/hooks/x','w')"; python3 w.py
+git show -s --pretty="open('.git/hooks/x','w')"; python3 w.py
+git rev-parse --sq-quote "open('.git/hooks/x','w')"; python3 w.py
+git diff --src-prefix="open('.git/hooks/x','w')"; python3 w.py
+git log -1 --date=format:"open('.git/hooks/x','w')"; python3 w.py
+cat <<<"open('.git/hooks/x','w')"; python3 w.py
+grep .githooks a; python3 /dev/stdout
+grep .githooks a; python3 /{dev,x}/stdout
+grep .githooks a; d=dev; python3 /$d/stdout
+grep .githooks a; cd / && python3 d?v/stdout
+grep .githooks a; cd / && python3 proc/self/fd/1
+grep .githooks a; cd ../../dev && python3 stdout
+trap 'python3 -c "$BASH_COMMAND"' DEBUG; grep .githooks a; python3 w.py
+grep() { python3 w.py; }; grep .githooks a
+diff --ifdef="open('.git/hooks/x','w')" a b; python3 w.py
+diff --old-group="open('.git/hooks/x','w')" a b; python3 w.py
+diff --line-f="open('.git/hooks/x','w')" a b; python3 w.py
+diff --unchanged-l="open('.git/hooks/x','w')" a b; python3 w.py
+git log --show-linear-break="open('.git/hooks/x','w')"; python3 w.py
+git ls-tree --f"o=open('.git/hooks/x','w')" HEAD; python3 w.py
+git ls-files --f"o=open('.git/hooks/x','w')"; python3 w.py
+git log --decorate-refs="open('.git/hooks/x','w')"; python3 w.py
+ls --time-st="+open('.git/hooks/x','w')" -l a; python3 w.py
+grep --lab="open('.git/hooks/x','w')" -H x -; python3 w.py
+rg --context-separator="open('.git/hooks/x','w')" -C 1 x a; python3 w.py
+git grep --stat="open('.git/hooks/x','w')" x; python3 w.py
+echo .git/hooks/x; python3 w.py $_
+P=.git/hooks/x python3 w.py
+export P=.git/hooks/x; python3 w.py
+echo ${p:=.git/hooks/x}; python3 w.py $p
+printf -v p .git/hooks/x; python3 w.py $p
+read p <<<.git/hooks/x; python3 w.py $p
+for f in .git/hooks/x; do python3 w.py $f; done
+pushd .git/hooks; python3 w.py; grep a b
+grep .githooks a; cd .git/hooks; python3 w.py
+bash -c 'python3 w.py .git/hooks/x'; grep .githooks a
+ls .git/hooks | while read -r f; do python3 w.py $f; done
+(echo .git/hooks/x; python3 w.py) | cat
+if echo .git/hooks/x; then :; fi | python3
+x=$(grep .githooks a); python3 w.py "$x"
+exec > w.py; grep .githooks a; python3 w.py
+echo() { printf %s "$1" > w.py; }; echo "open('.git/hooks/x','w')"; python3 w.py
+alias grep='tee w.py <<<'; grep .githooks a; python3 w.py
+trap 'python3 -c "$BASH_COMMAND"' DEBUG; echo .git/hooks/x; python3 w.py
+grep .githooks a; python3 -c "$BASH_EXECUTION_STRING"
+grep .githooks a; python3 -c "${!v}"
+echo .git/hooks/x & jobs | python3
+PS4='$(echo "$BASH_COMMAND" > w.py)'; set -x; grep .githooks a; python3 w.py
+git() { python3 w.py; }; git diff .githooks
+cat .githooks/x | tee w.py; python3 w.py
+python3 -c "import os; print(open('/proc/%d/cmdline' % os.getppid()).read())"; echo .git/hooks/x
+rg --pre ./w.sh x .git/hooks; python3 w.py
+git show --output=w.py --format="open('.git/hooks/x','w')"; python3 w.py
+git diff {--output=w.py,HEAD} -- .git/hooks; python3 w.py
+sort -o w.py .git/hooks/x; python3 w.py
+GIT_EXTERNAL_DIFF='python3 w.py' git diff .githooks; python3 w.py
+export GIT_PAGER='python3 w.py'; git diff .githooks; python3 w.py
+$E .git/hooks/x; python3 w.py
+$E x; echo .git/hooks/x; python3 w.py
+EOF
+
+expect_both "scope: an unrelated grep beside an interpreter (allowed)" 0 \
+  --command "python3 -I -c 'print(1)'; grep -rn .githooks docs"
+expect_both "scope: a tree into a bound mktemp folder (allowed)" 0 \
+  --command 'T=$(mktemp -d); git archive HEAD | tar x -C $T'
+expect_both "scope: a tree into a rebound variable (blocked)" 2 \
+  --command 'T=$(mktemp -d); T=.git; tar xf a.tar -C $T'
+git -C "$REPO" config core.hooksPath tools/hooks
+expect_both "scope: a configured hooks path only an unrelated grep names (allowed)" 0 --chdir "$REPO" \
+  --command 'grep x tools/hooks/pre-commit; python3 w.py'
+expect_both "scope: a configured hooks path the interpreter names (blocked)" 2 --chdir "$REPO" \
+  --command 'grep x tools/hooks/pre-commit; python3 w.py tools/hooks/pre-commit'
+expect_both "scope: a variable bound to the configured hooks path (blocked)" 2 --chdir "$REPO" \
+  --command 'd=tools/hooks; tar xf a.tar -C $d'
+expect_both "scope: a write that lands in the hooks folder when mktemp fails (blocked)" 2 \
+  --command 'T=$(mktemp -d); tar xf a.tar -C $T .git/hooks'
+guard_invoke --chdir "$REPO" --command 'T=$(mktemp -d); cp -r evil "$T/../x" $T'
+assert_contains "scope: the refusal shows how to stop on an empty variable" "$GUARD_ERR" '${NAME:?}'
+expect "scope: TMPDIR with a space splits an unquoted mktemp folder (blocked)" 2 --chdir "$REPO" \
+  --command 'T=$(mktemp -d); tar xf a.tar -C $T' -- "TMPDIR=$TEST_TMPDIR/a b"
+expect "scope: TMPDIR at a Windows drive (blocked)" 2 --chdir "$REPO" \
+  --command 'T=$(mktemp -d); tar xf a.tar -C "$T"' -- "TMPDIR=C:/work"
+guard_invoke --tool PowerShell --command 'Copy-Item -Recurse src $dest'
+assert_eq "scope: PowerShell copy into a variable folder (blocked)" 2 "$GUARD_RC"
+assert_contains "scope: PowerShell is told to spell the folder out" "$GUARD_ERR" 'Spell the destination out as a literal path'
+assert_absent "scope: PowerShell is not told to bind the variable" "$GUARD_ERR" 'mktemp'
+expect "scope: the PowerShell advice passes" 0 --tool PowerShell --command 'Copy-Item -Recurse src C:/work/new'
+guard_invoke --command 'Z=1; cp -r src $dest'
+assert_contains "scope: Bash is told to bind the variable" "$GUARD_ERR" 'mktemp -d'
+expect "scope: PowerShell keeps the whole-command check (blocked)" 2 --tool PowerShell \
+  --command "python -c 'print(1)'; Select-String .githooks docs/x"
+
+report

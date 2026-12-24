@@ -3,24 +3,9 @@
 # test-scope: plugins/guardrails/lib/secret-detection/secret-patterns.sh
 set -uo pipefail
 
-HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK="$HOOK_DIR/secret-pattern-detection.sh"
-TEST_TMPDIR="$(mktemp -d)"
-trap 'rm -rf "$TEST_TMPDIR"' EXIT
-
-# shellcheck source=guardrails-test-helpers.sh
-source "$HOOK_DIR/guardrails-test-helpers.sh"
-jq_crlf_free
-
-unset CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_ALLOWED_ROOTS \
-  CLAUDE_PLUGIN_OPTION_SECRET_PATTERN_DETECTION_SKIP_GITIGNORED CLAUDE_PLUGIN_OPTION_DENY_ON_CRASH
-
-AWS_TOKEN='AKIA''IOSFODNN7EXAMPLE'
-GH_PAT="gh""p_$(printf 'a%.0s' {1..36})"
-SLACK_TOKEN='xox''b-1234567890123-9876543210987'
-STRIPE_TOKEN='sk_live''_abcdefghij1234567890'
-OPENAI_BARE_KEY="sk""-$(printf 'A%.0s' {1..25})"
-FIXTURE="$TEST_TMPDIR/fixture.txt"
+# shellcheck source=secret-pattern-detection-test-fixtures.sh
+source "$(dirname "${BASH_SOURCE[0]}")/secret-pattern-detection-test-fixtures.sh"
+unset CLAUDE_PLUGIN_OPTION_DENY_ON_CRASH
 
 # shellcheck source=../lib/secret-detection/secret-patterns.sh
 source "$HOOK_DIR/../lib/secret-detection/secret-patterns.sh"
@@ -40,6 +25,7 @@ PINNED_PATTERNS=(
   'sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{20,}'
   'sk-[A-Za-z0-9]{20,}'
   '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+  'sk-ant-(oat|ort)[0-9]{2}-[A-Za-z0-9_-]{80,}'
 )
 assert_eq "prefilter: SECRET_PATTERNS match the list SECRET_NEEDLES was checked against (recheck the needles, then update this list)" \
   "$(printf '%s\n' "${PINNED_PATTERNS[@]}")" "$(printf '%s\n' "${SECRET_PATTERNS[@]}")"
@@ -57,6 +43,7 @@ NEEDLE_SAMPLES=(
   "sk""-admin-ab_cd-$(printf 'f%.0s' {1..14})"
   "$OPENAI_BARE_KEY"
   "-----BEGIN RSA ""PRIVATE KEY-----"
+  "sk""-ant-oat01-$(printf 'h%.0s' {1..80})"
 )
 for i in "${!SECRET_PATTERNS[@]}"; do
   if LC_ALL=C grep -qE -- "${SECRET_PATTERNS[i]}" < <(printf '%s' "${NEEDLE_SAMPLES[i]-}"); then
@@ -114,13 +101,13 @@ assert_exit "prefilter: POSIX mode leaves the decision to grep" 0 \
 
 GREP_SHIM="$TEST_TMPDIR/grep-shim"
 GREP_LOG="$TEST_TMPDIR/grep-shim.log"
-mkdir -p "$GREP_SHIM"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'printf "grep\\n" >>"%s"\n' "$GREP_LOG"
-  printf 'exec "%s" "$@"\n' "$(command -v grep)"
-} >"$GREP_SHIM/grep"
-chmod +x "$GREP_SHIM/grep"
+REAL_GREP="$(command -v grep)"
+grep_stub() {
+  mkdir -p "$1"
+  printf '%s\n' '#!/usr/bin/env bash' "$2" "exec \"$REAL_GREP\" \"\$@\"" >"$1/grep"
+  chmod +x "$1/grep"
+}
+grep_stub "$GREP_SHIM" "echo grep >>\"$GREP_LOG\""
 : >"$GREP_LOG"
 assert_exit "grep shim: clean Write → exit 0" 0 \
   "$(
@@ -139,13 +126,12 @@ ROOT_DIR="$TEST_TMPDIR/root"
 [[ "$OSTYPE" != msys* && "$OSTYPE" != cygwin* ]] || ROOT_DIR="$(cygpath -l -m "$TEST_TMPDIR")/root"
 mkdir -p "$ROOT_DIR" "$TEST_TMPDIR/home" "$TEST_TMPDIR/stub"
 for tool in grep cut; do
-  # shellcheck disable=SC2016 # DEAD_* and the arguments expand when the stub runs
   printf '%s\n' '#!/usr/bin/env bash' \
     'if [[ "${0##*/} $*" == $DEAD_FAIL && ( -z "${DEAD_ONCE-}" || ! -e "$DEAD_ONCE" ) ]]; then' \
     '  [[ -z "${DEAD_ONCE-}" ]] || : >"$DEAD_ONCE"' '  exit 139' 'fi' "exec \"$(command -v "$tool")\" \"\$@\"" >"$TEST_TMPDIR/stub/$tool"
   chmod +x "$TEST_TMPDIR/stub/$tool"
 done
-dead_run() { RC=0 && OUT=$(env PATH="$TEST_TMPDIR/stub:$PATH" DEAD_FAIL="$1" "${@:3}" bash "$HOOK" <<<"$2" 2>&1) || RC=$?; }
+dead_run() { RC=0 && OUT=$(env PATH="${STUB_DIR:-$TEST_TMPDIR/stub}:$PATH" DEAD_FAIL="$1" "${@:3}" bash "$HOOK" <<<"$2" 2>&1) || RC=$?; }
 DEAD_COMBINED='grep -hE *' DEAD_NOTICE='guard did not run (internal error, rc=70)'
 DEAD_WRITE=$(write_json "$FIXTURE" "${NEEDLE_SAMPLES[12]}")
 for dead in 'grep -m 3 *' 'cut *'; do
@@ -166,7 +152,6 @@ dead_run "$DEAD_COMBINED" "$(write_json "$ROOT_DIR/sub/x.md" "${NEEDLE_SAMPLES[1
 assert_exit "Write under an allowed root: the combined grep dies → exit 0" 0 "$RC"
 assert_silent "Write under an allowed root: the combined grep dies → no notice" "$OUT"
 closed_reader() {
-  # shellcheck disable=SC2016 # the single-quoted script expands in the child bash
   env PATH="$TEST_TMPDIR/stub:$PATH" DEAD_FAIL="$1" bash -c \
     'trap "" PIPE; source "$0"; secrets::'"$2"' "$1$(head -c 262144 /dev/zero | tr "\0" b)"' \
     "$HOOK_DIR/../lib/secret-detection/secret-patterns.sh" "$3" 2>&1
@@ -175,11 +160,7 @@ assert_absent "a combined grep that exits before reading leaves no broken-pipe t
   "$(closed_reader "$DEAD_COMBINED" any_match "${NEEDLE_SAMPLES[12]}")" "Broken pipe"
 assert_absent "a scan grep that exits before reading leaves no broken-pipe text" \
   "$(closed_reader 'grep -m 3 *' scan_text "k = '$GH_PAT' ")" "Broken pipe"
-mkdir -p "$TEST_TMPDIR/feedless"
-# shellcheck disable=SC2016 # the stub script keeps $1 and $@ literal
-printf '%s\n' '#!/usr/bin/env bash' 'case "$1" in -qE | -hE) exec "'"$(command -v grep)"'" "$@" </dev/null ;; esac' \
-  'exec "'"$(command -v grep)"'" "$@"' >"$TEST_TMPDIR/feedless/grep"
-chmod +x "$TEST_TMPDIR/feedless/grep"
+grep_stub "$TEST_TMPDIR/feedless" "case \"\$1\" in -qE | -hE) exec \"$REAL_GREP\" \"\$@\" </dev/null ;; esac"
 FEEDLESS_RC=$(
   PATH="$TEST_TMPDIR/feedless:$PATH" secrets::any_match "k = ${NEEDLE_SAMPLES[12]}"
   echo $?
@@ -189,11 +170,7 @@ if ((FEEDLESS_RC > 1)); then
 else
   bad "any_match: a combined grep that reads no bytes of non-empty content returned $FEEDLESS_RC, want > 1 (could not check)"
 fi
-mkdir -p "$TEST_TMPDIR/firstline"
-# shellcheck disable=SC2016 # the stub script keeps $1 and $@ literal
-printf '%s\n' '#!/usr/bin/env bash' 'case "$1" in -hE) head -n 1 | "'"$(command -v grep)"'" "$@"; exit ;; esac' \
-  'exec "'"$(command -v grep)"'" "$@"' >"$TEST_TMPDIR/firstline/grep"
-chmod +x "$TEST_TMPDIR/firstline/grep"
+grep_stub "$TEST_TMPDIR/firstline" "case \"\$1\" in -hE) head -n 1 | \"$REAL_GREP\" \"\$@\"; exit ;; esac"
 CUT_RC=$(
   PATH="$TEST_TMPDIR/firstline:$PATH" secrets::any_match $'k = '"${NEEDLE_SAMPLES[12]}"$'\nnext line'
   echo $?
@@ -208,12 +185,10 @@ if ((CUT_CLEAN_RC > 1)); then
 else
   bad "any_match: a feed cut short before the secret and its end returned $CUT_CLEAN_RC, want > 1"
 fi
-RC=0
-OUT=$(env PATH="$TEST_TMPDIR/feedless:$PATH" bash "$HOOK" <<<"$DEAD_WRITE" 2>&1) || RC=$?
+STUB_DIR="$TEST_TMPDIR/feedless" dead_run "" "$DEAD_WRITE"
 assert_exit "Write: the combined grep reads no bytes → exit 0" 0 "$RC"
 assert_contains "Write: the combined grep reads no bytes → guard-did-not-run notice" "$OUT" "$DEAD_NOTICE"
-RC=0
-OUT=$(env PATH="$TEST_TMPDIR/feedless:$PATH" CLAUDE_PLUGIN_OPTION_DENY_ON_CRASH=secret-pattern-detection bash "$HOOK" <<<"$DEAD_WRITE" 2>&1) || RC=$?
+STUB_DIR="$TEST_TMPDIR/feedless" dead_run "" "$DEAD_WRITE" CLAUDE_PLUGIN_OPTION_DENY_ON_CRASH=secret-pattern-detection
 assert_exit "Write: the combined grep reads no bytes, guard in deny_on_crash → exit 2" 2 "$RC"
 DEAD_PUSH=$(mcp_push_json "a.py" "${NEEDLE_SAMPLES[12]}" "b.py" "k = '$GH_PAT'")
 dead_run "$DEAD_COMBINED" "$DEAD_PUSH"

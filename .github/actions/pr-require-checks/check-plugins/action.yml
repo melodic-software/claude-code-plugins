@@ -24,18 +24,20 @@ outputs:
 runs:
   using: composite
   steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Fetch base
     if: inputs.run-tests == 'true'
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Set up Python
     if: inputs.run-tests == 'true'
-    uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
   - name: Restore the pip cache
     id: pip_cache
     if: inputs.run-tests == 'true'
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
@@ -46,7 +48,7 @@ runs:
     run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
   - name: Save the pip cache
     if: github.ref == 'refs/heads/main' && steps.pip_cache.outcome == 'success' && steps.pip_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/pip
       key: ${{ steps.pip_cache.outputs.cache-primary-key }}
@@ -139,19 +141,19 @@ runs:
     uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
     with:
       install-only: 'true'
-  - name: Install pinned typos for the git hooks and their CI replay
+  - name: Install pinned typos for the git hooks
     if: inputs.run-tests == 'true'
     uses: melodic-software/ci-workflows/.github/actions/typos@main
     with:
       options-json: '{"config":"_typos.toml","paths":"lefthook-remote.yml","annotations":"false"}'
-  - name: Restore the npm cache for the git hooks and their CI replay
+  - name: Restore the npm cache for the git hooks
     if: inputs.run-tests == 'true'
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.npm
       key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
-  - name: Install the locked biome and markdownlint-cli2 for the git hooks and their CI replay
+  - name: Install the locked biome and markdownlint-cli2 for the git hooks
     if: inputs.run-tests == 'true'
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --add-path
@@ -161,6 +163,20 @@ runs:
     uses: melodic-software/ci-workflows/.github/actions/download-standards@main
     with:
       ref: ${{ env.STANDARDS_COMMIT || 'main' }}
+  - name: Install the pinned editorconfig-checker for the git hooks
+    if: inputs.run-tests == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
+    with:
+      install-only: 'true'
+  - name: Install the pinned actionlint for the git hooks
+    if: inputs.run-tests == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+    with:
+      options-json: '{"paths":".github/workflows/on-pull-request-review.yml","color":"false"}'
+  - name: Install the linters of the shared git hooks at the versions ci-workflows pins
+    if: inputs.run-tests == 'true'
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint
   - name: Verify every git hook stays within its time budget
     id: git_hook_time_budget
     if: inputs.run-tests == 'true'
@@ -170,17 +186,19 @@ runs:
       STANDARDS_DIR: ${{ steps.standards.outputs.path }}
     shell: bash scripts/run-hygiene-gate.sh git-hook-time-budget {0}
     run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
-  - name: Install the pinned actionlint for the CI replay
+  - name: Decide whether the change makes the plugin git hooks run
+    id: hook_jobs
     if: inputs.run-tests == 'true'
-    uses: melodic-software/ci-workflows/.github/actions/actionlint@main
-    with:
-      options-json: '{"paths":".github/workflows/on-pull-request-review.yml","color":"false"}'
-  - name: Install and verify the pinned ShellCheck for the CI replay
-    if: inputs.run-tests == 'true'
+    env:
+      DIFF_BASE: ${{ inputs.lane-base }}
+    shell: bash
+    run: scripts/check-excluded-hook-jobs.sh --scope-only HEAD "${DIFF_BASE:-HEAD^1}" >>"$GITHUB_OUTPUT"
+  - name: Install and verify the pinned ShellCheck for the plugin git hooks
+    if: steps.hook_jobs.outputs.plugin_hooks == 'true'
     uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
     with:
       options-json: ${{ format('{{"files":"scripts/check-excluded-hook-jobs.sh","standards-ref":{0}}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main')) }}
-  - name: Run the pre-commit jobs lefthook.yml leaves to CI
+  - name: Run the pre-commit jobs a local commit leaves to CI
     if: inputs.run-tests == 'true'
     env:
       DIFF_BASE: ${{ inputs.lane-base }}
@@ -189,6 +207,8 @@ runs:
     run: scripts/check-excluded-hook-jobs.sh HEAD "${DIFF_BASE:-HEAD^1}"
   - name: Check performance counter ceilings
     if: inputs.run-tests == 'true'
+    env:
+      DIFF_BASE: ${{ inputs.lane-base }}
     shell: bash
     run: bash .github/scripts/pr-require-checks/check-performance-ceilings.sh
   - name: Report not applicable to a docs-only diff

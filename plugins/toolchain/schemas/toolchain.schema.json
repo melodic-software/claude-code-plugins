@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/toolchain/schemas/toolchain.schema.json",
   "title": "Toolchain team config",
-  "description": "Schema for toolchain.yaml in a repository's convention home (default docs/conventions): the team layer of the toolchain plugin's settings. Keys are read by the result-gate Stop hook and listed in plugins/toolchain/README.md, Configuration. Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for toolchain.yaml in a repository's convention home (default docs/conventions): the team layer of the toolchain plugin's settings. Keys are read by the result-gate Stop hook and listed in plugins/toolchain/README.md, Configuration. Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

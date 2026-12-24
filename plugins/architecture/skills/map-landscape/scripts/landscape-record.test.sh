@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/landscape-record.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/architecture/lib/test-helpers.sh
@@ -64,9 +64,9 @@ assert_contains "record: including the weaker cites edge" "$out" '"to":"fixture-
 obj_lines="$(printf '%s\n' "$out" | grep -c '^    {')"
 assert_equals "record: every array element sits on its own line" "$obj_lines" "4"
 
+printf '%s\n' "$out" >"$TEST_TMPDIR/committed.json"
 if command -v node >/dev/null 2>&1; then
-  printf '%s\n' "$out" >"$TEST_TMPDIR/parse.json"
-  node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$TEST_TMPDIR/parse.json" 2>/dev/null
+  node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$TEST_TMPDIR/committed.json" 2>/dev/null
   assert_equals "record: it parses as JSON" "$?" "0"
 else
   pass "record: JSON parse skipped, node not installed"
@@ -77,6 +77,21 @@ assert_contains "provenance: --source is recorded verbatim" "$out" '"discovery_s
 assert_contains "provenance: --remote is recorded verbatim" "$out" '"remote": "used, owned only"'
 out="$(bash "$SCRIPT" "$repo" --source=inline --remote=inline)"
 assert_contains "provenance: the = spelling works too" "$out" '"discovery_source": "inline"'
+
+hard_source=$'list "a"\tfrom C:\\temp\nsecond line\n'
+hard_remote=$'used, "owned"\tonly \\ new\nnot forks\r\n'
+bash "$SCRIPT" "$repo" --source "$hard_source" --remote "$hard_remote" >"$TEST_TMPDIR/hard.json"
+assert_equals "escaping: a record with tabs, newlines, quotes and backslashes exits 0" "$?" "0"
+if command -v node >/dev/null 2>&1; then
+  node -e '
+    const [file, source, remote] = process.argv.slice(1);
+    const record = JSON.parse(require("fs").readFileSync(file, "utf8"));
+    process.exit(record.discovery_source === source && record.remote === remote ? 0 : 1);
+  ' "$TEST_TMPDIR/hard.json" "$hard_source" "$hard_remote" 2>/dev/null
+  assert_equals "escaping: it parses as JSON and gives both values back unchanged" "$?" "0"
+else
+  pass "escaping: JSON parse skipped, node not installed"
+fi
 
 quiet="$(make_repo quiet)"
 printf 'Nothing references anything here.\n' >"$quiet/README.md"
@@ -95,7 +110,6 @@ out="$(bash "$SCRIPT" "$repo" --owner other-org)"
 assert_contains "owner: an override marks a same-name target external" "$out" '"relation":"external"'
 assert_not_contains "owner: and no longer trusts the old owner's bare tokens" "$out" '"to":"fixture-owner/standards"'
 
-bash "$SCRIPT" "$repo" >"$TEST_TMPDIR/committed.json"
 out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/committed.json")"
 rc=$?
 assert_equals "drift: an unchanged repository exits 0" "$rc" "0"
@@ -132,6 +146,14 @@ out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/remote-transport-dri
 assert_equals "drift: a different clone transport does not fail the check" "$?" "0"
 assert_contains "drift: but it is still reported" "$out" "remote transport differs on hub: remote"
 
+git -C "$repo" remote set-url origin "ssh://git@github.com/fixture-owner/hub.git"
+assert_contains "record: an SSH clone of a GitHub repository records the https remote" \
+  "$(bash "$SCRIPT" "$repo")" '"remote":"https://github.com/fixture-owner/hub"'
+out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/committed.json")"
+assert_equals "drift: a check from an SSH clone passes" "$?" "0"
+assert_not_contains "drift: and reports no transport difference" "$out" "remote transport differs"
+git -C "$repo" remote set-url origin "https://github.com/fixture-owner/hub.git"
+
 out="$(bash "$SCRIPT" "$repo" "$quiet" --edges-from "$repo" \
   --drift-against "$TEST_TMPDIR/committed.json")"
 assert_equals "drift: a new repository exits 3" "$?" "3"
@@ -162,14 +184,8 @@ assert_contains "evidence: but the count change is reported" "$out" "changed"
 dup_a="$(make_repo dupname)"
 printf 'echo a\n' >"$dup_a/run.sh"
 commit_repo "$dup_a"
-mkdir -p "$TEST_TMPDIR/nested"
-dup_b="$TEST_TMPDIR/nested/dupname"
-mkdir -p "$dup_b"
-git -C "$dup_b" init --quiet 2>/dev/null
-git -C "$dup_b" config user.email "fixture@example.invalid"
-git -C "$dup_b" config user.name "Fixture"
-git -C "$dup_b" config commit.gpgsign false
-git -C "$dup_b" remote add origin "https://github.com/other-owner/dupname.git"
+dup_b="$(make_repo nested/dupname)"
+git -C "$dup_b" remote set-url origin "https://github.com/other-owner/dupname.git"
 printf 'echo b\n' >"$dup_b/run.sh"
 commit_repo "$dup_b"
 bash "$SCRIPT" "$dup_a" "$dup_b" --edges-from "$dup_a" >"$TEST_TMPDIR/dup.json"
@@ -184,6 +200,23 @@ assert_contains "posture: a mismatched remote posture is called out" "$out" "NOT
 assert_contains "posture: naming both sides" "$out" 'built with remote "used, owned only"'
 out="$(bash "$SCRIPT" "$repo" --remote "used, owned only" --drift-against "$TEST_TMPDIR/remote-posture.json")"
 assert_not_contains "posture: matching postures compare normally" "$out" "NOT COMPARABLE"
+
+quoted_remote='used, "owned" \ only'
+for posture in "$quoted_remote" "$hard_remote"; do
+  bash "$SCRIPT" "$repo" --remote "$posture" |
+    sed 's|"fixture-owner/ci-workflows"|"fixture-owner/gone-away"|' >"$TEST_TMPDIR/quoted-posture.json"
+  out="$(bash "$SCRIPT" "$repo" --remote "$posture" --drift-against "$TEST_TMPDIR/quoted-posture.json")"
+  assert_equals "posture: a quoted remote still reports real drift" "$?" "3"
+  assert_contains "posture: a quoted remote still names the lost edge, the drift that makes the posture line print" "$out" "removed edge: fixture-owner/gone-away"
+  assert_not_contains "posture: the same quoted remote is comparable" "$out" "NOT COMPARABLE"
+done
+sed 's/^  "remote": .*/  "remote": "used, \\"owned\\" \\\\ only",/' \
+  "$TEST_TMPDIR/quoted-posture.json" >"$TEST_TMPDIR/older-posture.json"
+out="$(bash "$SCRIPT" "$repo" --remote "$quoted_remote" --drift-against "$TEST_TMPDIR/older-posture.json")"
+assert_not_contains "posture: a record committed by an earlier version is comparable" "$out" "NOT COMPARABLE"
+out="$(bash "$SCRIPT" "$repo" --remote 'used, "all"' --drift-against "$TEST_TMPDIR/older-posture.json")"
+assert_contains "posture: a different quoted remote is still called out" "$out" \
+  'built with remote "used, \"owned\" \\ only" and this run declares "used, \"all\""'
 
 printf '{"schema_version": 2, "repositories": [], "edges": []}\n' >"$TEST_TMPDIR/v2.json"
 bad="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/v2.json" 2>&1)"
@@ -209,16 +242,12 @@ bash "$SCRIPT" "$repo" >"$TEST_TMPDIR/fresh.json"
 out="$(bash "$SCRIPT" "$repo" --drift-against "$TEST_TMPDIR/fresh.json")"
 assert_equals "layout: the collector's own layout still compares clean" "$?" "0"
 
-out="$(bash "$SCRIPT" "$repo")"
+out="$(<"$TEST_TMPDIR/fresh.json")"
 assert_contains "subject: the origin owner is recorded" "$out" '"subject_owner": "fixture-owner"'
 out="$(bash "$SCRIPT" "$repo" --owner other-org)"
 assert_contains "subject: an override is recorded instead" "$out" '"subject_owner": "other-org"'
-noremote="$TEST_TMPDIR/ownerless"
-mkdir -p "$noremote"
-git -C "$noremote" init --quiet 2>/dev/null
-git -C "$noremote" config user.email "fixture@example.invalid"
-git -C "$noremote" config user.name "Fixture"
-git -C "$noremote" config commit.gpgsign false
+noremote="$(make_repo ownerless)"
+git -C "$noremote" remote remove origin
 printf 'nothing\n' >"$noremote/README.md"
 commit_repo "$noremote"
 out="$(bash "$SCRIPT" "$noremote")"
@@ -230,6 +259,7 @@ cat >"$TEST_TMPDIR/remote.jsonl" <<'JSONL'
 JSONL
 out="$(bash "$SCRIPT" "$repo" --remote "used, owned only" --remote-facts "$TEST_TMPDIR/remote.jsonl")"
 assert_equals "remote-facts: a merged build exits 0" "$?" "0"
+printf '%s\n' "$out" >"$TEST_TMPDIR/merged.json"
 assert_contains "remote-facts: a repository with no checkout gains facts" "$out" '{"name":"standards",'
 assert_contains "remote-facts: and the second one too" "$out" '{"name":"ci-workflows",'
 assert_contains "remote-facts: the archived flag survives into the record" "$out" '"archived":true'
@@ -246,8 +276,6 @@ assert_not_contains "remote-facts: a fetch never overwrites a probed checkout" "
 hub_rows="$(printf '%s\n' "$out" | grep -c '{"name":"hub",')"
 assert_equals "remote-facts: nor does it add a second row for it" "$hub_rows" "1"
 
-bash "$SCRIPT" "$repo" --remote "used, owned only" --remote-facts "$TEST_TMPDIR/remote.jsonl" \
-  >"$TEST_TMPDIR/merged.json"
 bash "$SCRIPT" "$repo" --remote "used, owned only" --remote-facts "$TEST_TMPDIR/remote.jsonl" \
   --drift-against "$TEST_TMPDIR/merged.json" >/dev/null 2>&1
 assert_equals "remote-facts: the same merge compares clean" "$?" "0"

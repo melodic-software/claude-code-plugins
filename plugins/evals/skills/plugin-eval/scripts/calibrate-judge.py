@@ -77,9 +77,9 @@ import re
 import sys
 import unicodedata
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 AGREEMENT_TARGET = 0.90
 LABELS = (("pass", "PASS"), ("fail", "FAIL"))
@@ -90,7 +90,6 @@ VALIDATOR = str(
 )
 
 SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
-SKIP_DIRS = frozenset(["results", "mocks", "graders", "samples", "__pycache__"])
 REPLY_FOCUSES = (None, "last_message")
 TRACE_FOCUS = "trace"
 
@@ -127,6 +126,13 @@ YAML_ESCAPES = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\t": "\\t", "\r": "\\r"}
 
 class UsageError(Exception):
     pass
+
+
+class BuildOutput(NamedTuple):
+    path: Path
+    notes: list[str]
+    entries: list[dict[str, Any]]
+    groups: list[tuple[str, str, dict[str, int]]]
 
 
 def load_validator():
@@ -194,7 +200,6 @@ def same_text(a, b):
 
 
 def yaml_quoted(text):
-    """One double-quoted YAML scalar on one line, in validate-cases.py's subset."""
     out = []
     for char in text:
         if char in YAML_ESCAPES:
@@ -224,7 +229,7 @@ def source_prompt(case_dir, validator):
     prompt_md = case_path / "prompt.md"
     if prompt_md.is_file():
         return split_body(read_text(str(prompt_md)))[1].strip("\n")
-    data = validator.parse_yaml(read_text(str(case_path / "case.yaml")))
+    data = validator.read_case_yaml(case_path / "case.yaml")
     execution = data.get("execution")
     prompt = execution.get("prompt") if isinstance(execution, dict) else None
     return prompt.strip("\n") if isinstance(prompt, str) else ""
@@ -235,7 +240,7 @@ def llm_graders(case_dir, validator, notes, case):
     case_path = Path(case_dir)
     yaml_path = case_path / "case.yaml"
     if yaml_path.is_file():
-        data = validator.parse_yaml(read_text(str(yaml_path)))
+        data = validator.read_case_yaml(yaml_path)
         for entry in data.get("graders") or []:
             if isinstance(entry, dict) and entry.get("type") == "llm":
                 name = str(entry.get("name"))
@@ -269,18 +274,6 @@ def llm_graders(case_dir, validator, notes, case):
         if options.get("type") == "llm":
             found.append((filename[:-3], options.get("focus"), text))
     return found
-
-
-def discover(suite):
-    cases = []
-    for dirpath, dirnames, filenames in os.walk(suite):
-        dirnames[:] = sorted(
-            d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")
-        )
-        if dirpath != suite and ("prompt.md" in filenames or "case.yaml" in filenames):
-            cases.append(dirpath)
-            dirnames[:] = []
-    return sorted(cases)
 
 
 def samples_for(case_dir, grader, notes, case):
@@ -320,8 +313,6 @@ def write(path, text):
 
 
 def prompt_md(prompt):
-    """prompt.md carries no append_system_prompt: its frontmatter would override
-    case.yaml's, and the CLI ends frontmatter at a `---` inside the sample."""
     return (
         "---\n"
         'description: "Judge calibration case; its source and label are in the manifest"\n'
@@ -333,8 +324,6 @@ def prompt_md(prompt):
 
 
 def case_yaml(name, sample):
-    """The sample rides in case.yaml's execution block; yaml_quoted escapes every
-    newline, so a `---` in the sample never starts a line."""
     return (
         'schema_version: "1.1"\n'
         f"name: {yaml_quoted(name)}\n"
@@ -344,17 +333,14 @@ def case_yaml(name, sample):
 
 
 def _write_grader_cases(
-    out_path: Path,
+    output: BuildOutput,
     case: str,
     grader_spec: tuple[str, Any, str],
-    prompt_and_samples: tuple[str, list[Any]],
-    state: tuple[
-        list[str], list[dict[str, Any]], list[tuple[str, str, dict[str, int]]]
-    ],
+    prompt: str,
+    samples: list[Any],
 ) -> None:
     grader, focus, grader_text = grader_spec
-    prompt, samples = prompt_and_samples
-    notes, entries, groups = state
+    out_path, notes, entries, groups = output
     if focus not in REPLY_FOCUSES and focus != TRACE_FOCUS:
         notes.append(
             f"skip {case}/{grader}: focus {json.dumps(focus)} is not the reply, so a reproduced "
@@ -413,16 +399,8 @@ def _write_grader_cases(
     groups.append((case, grader, count))
 
 
-def _finalize_build(
-    out_path: Path,
-    out: str,
-    suite: str,
-    validator: Any,
-    entries_and_groups: tuple[
-        list[dict[str, Any]], list[tuple[str, str, dict[str, int]]]
-    ],
-) -> int:
-    entries, groups = entries_and_groups
+def _finalize_build(output: BuildOutput, suite: str, validator: Any) -> int:
+    out_path, _, entries, groups = output
     write(
         str(out_path / ".claude-plugin" / "plugin.json"),
         json.dumps(
@@ -468,7 +446,7 @@ def _finalize_build(
     if failed:
         return 1
     print(
-        f"run:   claude plugin eval {out} --trust-plugin --ablation none --threshold 0 "
+        f"run:   claude plugin eval {out_path} --trust-plugin --ablation none --threshold 0 "
         "--runs 3 --judge-model <the judge model the suite runs with> --keep-temp "
         f"--no-publish --json {out_path / 'results.json'}"
     )
@@ -484,7 +462,6 @@ def build(args):
     suite_path = Path(args.suite).resolve()
     out_path = Path(args.out).resolve()
     suite = str(suite_path)
-    out = str(out_path)
     if not suite_path.is_dir():
         raise UsageError(f"not a directory: {args.suite}")
     if (out_path.is_symlink() or out_path.exists()) and (
@@ -492,9 +469,9 @@ def build(args):
     ):
         raise UsageError(f"--out must be empty or absent: {args.out}")
 
-    notes, entries, groups = [], [], []
-    state = (notes, entries, groups)
-    for case_dir in discover(suite):
+    output = BuildOutput(out_path, [], [], [])
+    notes = output.notes
+    for case_dir in validator.discover_cases(suite):
         case_p = Path(case_dir)
         case = case_p.relative_to(suite_path).as_posix()
         if args.case and not (
@@ -517,20 +494,16 @@ def build(args):
             samples = samples_for(case_dir, grader, notes, case)
             if samples:
                 _write_grader_cases(
-                    out_path,
-                    case,
-                    (grader, focus, grader_text),
-                    (prompt, samples),
-                    state,
+                    output, case, (grader, focus, grader_text), prompt, samples
                 )
 
     for note in notes:
         sys.stderr.write(note + "\n")
-    if not entries:
+    if not output.entries:
         print("no labeled sample of an llm grader matched; nothing written")
         return 1
 
-    return _finalize_build(out_path, out, suite, validator, (entries, groups))
+    return _finalize_build(output, suite, validator)
 
 
 def load_json(path, what):
@@ -588,8 +561,7 @@ def vote_text(votes):
 
 
 class Tally:
-    def __init__(self, key):
-        self.key = key
+    def __init__(self):
         self.agree = self.judged = 0
         self.samples = set()
         self.expected = []
@@ -626,8 +598,7 @@ def score_run(tally, entry, run, where, base):
     reply, source = None, "unchecked"
     trace = run.get(RUN_TRACE)
     if isinstance(trace, str) and trace:
-        trace_p = Path(trace)
-        reply = trace_reply(trace if trace_p.is_absolute() else str(Path(base) / trace))
+        reply = trace_reply(Path(base) / trace)
         source = "trace" if reply is not None else source
     evidence = grader.get(GRADER_EVIDENCE)
     if reply is None and entry["focus"] != TRACE_FOCUS and isinstance(evidence, str):
@@ -669,7 +640,7 @@ def _collect_tallies(
     tallies: dict[str, Tally] = {}
     for entry in entries:
         key = f"{entry['sourceCase']}/{entry['grader']}"
-        tally = tallies.setdefault(key, Tally(key))
+        tally = tallies.setdefault(key, Tally())
         tally.expected.append((entry["case"], describe(entry)))
         case = by_name.get(entry["case"])
         if case is None:
@@ -737,7 +708,8 @@ def score(args):
     print(f"effort: {resolve_score_effort(result, manifest, base)}")
     if result.get(PARTIAL) is True:
         print(f"note: the result is partial ({result.get('partialReason')})")
-    unknown = sorted(n for n in by_name if n not in {e["case"] for e in entries})
+    known = {e["case"] for e in entries}
+    unknown = sorted(n for n in by_name if n not in known)
     if unknown:
         print(f"note: {len(unknown)} result cases are not in the manifest")
 

@@ -10,6 +10,7 @@ const DISC_ASK = "@Claude is the first payment common?", DISC_ANS = "Cards come 
 const openChat = async page => { if (await page.evaluate(() => document.querySelector(".vf-chat").hidden)) await page.click(".vf-fab"); return until(page, () => !document.querySelector(".vf-chat").hidden); };
 
 const openInbox = async page => { if (await page.evaluate(() => document.querySelector(".vf-inboxpage").hidden)) await page.click(".vf-bell"); return until(page, () => !document.querySelector(".vf-inboxpage").hidden); };
+const hasAnswer = (page, qid, answer) => until(page, ([id, a]) => (window.Core.state.research[id] || []).some(x => x.summary === a), [qid, answer], 10000);
 const showTab = async (page, k) => { await openInbox(page); await page.click(`.vf-ixtabs [data-k=${k}]`); return until(page, x => document.querySelector(`.vf-ixtabs [data-k=${x}]`)?.getAttribute("aria-pressed") === "true", k); };
 const ROWS = ".vf-ibtab:not([hidden]) .vf-revlist > li";
 const audIn = (page, sel) => page.evaluate(s => { const g = document.querySelector(s); return g && !g.closest("[hidden]") && g.getClientRects().length ? g.querySelector("[aria-pressed=true]")?.textContent || "" : ""; }, sel);
@@ -81,8 +82,8 @@ async function main() {
     result(r1, "Q1", ANS1);
     result(r2, "Q1", ANS2);
 
-    ok("the answer asked for everyone shows to Bo when it arrives", await until(bo, a => (window.Core.state.research.Q1 || []).some(x => x.summary === a), ANS1, 10000));
-    ok("the Just me answer shows to Ann", await until(ann, a => (window.Core.state.research.Q1 || []).some(x => x.summary === a), ANS2, 10000));
+    ok("the answer asked for everyone shows to Bo when it arrives", await hasAnswer(bo, "Q1", ANS1));
+    ok("the Just me answer shows to Ann", await hasAnswer(ann, "Q1", ANS2));
     ok("  and never to Bo", !(await sees(bo, ANS2)) && !(await bo.evaluate(a => JSON.stringify(window.Core.snapshot()).includes(a), ANS2)));
     ok("the shared row and the delivered Just me row are not in Needs you", await until(owner, ([a, b, sel]) => {
       const r = [...document.querySelectorAll(sel)];
@@ -118,12 +119,12 @@ async function main() {
     const annShare = ann.locator(".vf-res", { hasText: ANS2 }).locator("button", { hasText: "Share with everyone" });
     ok("Ann's Just me answer offers Share with everyone", await until(ann, a => [...document.querySelectorAll(".vf-res")].some(li => li.textContent.includes(a) && [...li.querySelectorAll("button")].some(b => !b.hidden && b.textContent === "Share with everyone")), ANS2, 8000));
     await annShare.click();
-    ok("  and sharing it shows it to Bo", await until(bo, a => (window.Core.state.research.Q1 || []).some(x => x.summary === a), ANS2, 10000));
+    ok("  and sharing it shows it to Bo", await hasAnswer(bo, "Q1", ANS2));
 
     await ann.waitForTimeout(1100);
     await ann.evaluate(t => window.Core.chat(t), CHAT_ASK);
     ok("the host's page holds the chat @Claude ask", await until(owner, t => (window.Core.state.requests || []).some(r => r.text === t), CHAT_ASK, 10000));
-    const grid = await owner.evaluate(t => window.Core.state.requests.find(r => r.text === t).id, CHAT_ASK);
+    const grid = await rid(CHAT_ASK);
     await owner.evaluate(id => window.Core.requestAct(id, "run"), grid);
     const gx = s.apply(A.dir, [{ op: "result", request: grid, kind: "ask", summary: CHAT_ANS, sources: [], report: "", used: [], why: "" }]).results[0].id;
     await openChat(bo);
@@ -138,10 +139,10 @@ async function main() {
     await ann.waitForTimeout(1100);
     await ann.evaluate(t => window.Core.comment("Q2", t), DISC_ASK);
     ok("the host's page holds the Discussion @Claude ask", await until(owner, t => (window.Core.state.requests || []).some(r => r.text === t), DISC_ASK, 10000));
-    const drid = await owner.evaluate(t => window.Core.state.requests.find(r => r.text === t).id, DISC_ASK);
+    const drid = await rid(DISC_ASK);
     await owner.evaluate(id => window.Core.requestAct(id, "run"), drid);
     const dx = s.apply(A.dir, [{ op: "result", qid: "Q2", request: drid, kind: "ask", summary: DISC_ANS, sources: [], report: "", used: [], why: "" }]).results[0].id;
-    await until(ann, a => (window.Core.state.research.Q2 || []).some(x => x.summary === a), DISC_ANS, 10000);
+    await hasAnswer(ann, "Q2", DISC_ANS);
     await owner.evaluate(id => window.Core.requestAct(id, "takedown"), dx);
     await ann.click(".vf-q[data-qid=Q2]");
     if ((await ann.getAttribute(".vf-disc-head", "aria-expanded")) !== "true") await ann.click(".vf-disc-head");

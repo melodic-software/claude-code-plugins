@@ -1,0 +1,65 @@
+name: Maintenance Bump Pinned Versions
+
+on:
+  schedule:
+    - cron: '53 7 * * *'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Resolve and verify only; write nothing and open no pull request
+        type: boolean
+        default: false
+      tools:
+        description: Comma-separated tool or group names from policy.yaml (empty for all)
+        type: string
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: Bump
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    cache-mode: none
+    environment:
+      name: plugin-release
+      deployment: false
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Resolve, verify and prepare the bumps
+        id: prepare
+        uses: melodic-software/ci-workflows/.github/actions/bump-versions@main
+        with:
+          command: prepare
+          options-json: ${{ format('{{"only":{0},"dry-run":{1}}}', toJSON(inputs.tools), toJSON(inputs.dry-run)) }}
+      - name: Mint the release App token
+        id: app-token
+        if: ${{ steps.prepare.outputs.prepared-count > 0 }}
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.PLUGIN_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PLUGIN_RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Publish the bumps and report the run
+        if: ${{ !cancelled() }}
+        uses: melodic-software/ci-workflows/.github/actions/bump-versions@main
+        with:
+          command: finish
+          token: ${{ steps.app-token.outputs.token }}
+          options-json: ${{ format('{{"app-slug":{0}}}', toJSON(steps.app-token.outputs.app-slug)) }}

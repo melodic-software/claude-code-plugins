@@ -2,7 +2,11 @@ import crypto from "node:crypto";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { writeGithubOutputs } from "../plugin-eval-leg/shared.ts";
+import {
+  hasEffectiveCaseFilter,
+  splitWhitespaceTokens,
+  writeGithubOutputs,
+} from "../plugin-eval-leg/shared.ts";
 
 export interface CompareInputsEnv {
   readonly PR?: string | undefined;
@@ -30,25 +34,18 @@ const SHA40_RE = /^[0-9a-f]{40}$/u;
 const TARGET_DIR_RE = /^plugins\/[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
 
-function splitWhitespace(raw: string): readonly string[] {
-  const trimmed = raw.trim();
-  if (!trimmed) return [];
-  return trimmed.split(/\s+/u);
-}
-
 function validateSelection(
   caseGlob: string,
   casesRaw: string,
   tagsRaw: string,
   probesRaw: string,
 ): string | null {
-  const tags = splitWhitespace(tagsRaw);
-  const cases = splitWhitespace(casesRaw);
+  const tags = splitWhitespaceTokens(tagsRaw);
+  const cases = splitWhitespaceTokens(casesRaw);
   if (!caseGlob && cases.length === 0 && tags.length === 0) {
     return "::error::compare mode runs the registered cases: set case, cases or tag, so the whole suite never runs twice";
   }
-  const strippedCase = caseGlob.replace(/[*?\s]/gu, "");
-  if (probesRaw === "true" && !strippedCase && cases.length === 0 && tags.length === 0) {
+  if (probesRaw === "true" && !hasEffectiveCaseFilter({ caseGlob, cases: casesRaw, tags: tagsRaw })) {
     return "::error::a probes compare needs cases, tag, or a case that is more than wildcards; nothing ran";
   }
   if (caseGlob && cases.length > 0) {
@@ -63,7 +60,7 @@ function validateSelection(
 
 function resolveCostCap(env: CompareInputsEnv): string | null {
   const explicitCostCap = (env.COST_CAP ?? "").trim();
-  const candidate = explicitCostCap !== "" ? explicitCostCap : (env.MAX_COST_USD ?? "").trim();
+  const candidate = explicitCostCap === "" ? (env.MAX_COST_USD ?? "").trim() : explicitCostCap;
   if (!POSITIVE_INT_RE.test(candidate) || Number(candidate) > 12) {
     return null;
   }

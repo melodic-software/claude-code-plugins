@@ -1,14 +1,3 @@
-"""American spelling for the prose a session-flow tool writes on the model's behalf.
-
-`americanize(text, cwd)` runs `typos --locale en-us` over the text and applies each finding
-that has exactly one correction, returning the new text and the `(typo, correction)` pairs it
-applied. Text a file quotes rather than authors is masked first and never changed: fenced code
-blocks, inline code spans, `>` blockquote lines, double-quoted spans, tokens shaped like a path,
-URL, file name, flag or identifier (snake_case, camelCase), and any span the caller's `keep` pattern matches. With no `typos` on PATH the
-text comes back unchanged and nothing is printed; a `typos` that fails or times out leaves the text unchanged and writes one stderr line.
-Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import json
@@ -29,8 +18,6 @@ QUOTED_RE = re.compile(
 
 
 def _blank(match: re.Match[str]) -> str:
-    """Spaces with the matched text's UTF-8 byte length per line, so typos' line numbers and byte
-    offsets still fit."""
     return "\n".join(
         " " * len(part.encode("utf-8")) for part in match.group(0).split("\n")
     )
@@ -54,7 +41,7 @@ def _findings(masked: str, cwd: Path | None) -> list[dict]:
     if typos is None:
         return []
     try:
-        result = subprocess.run(  # noqa: S603 -- resolved typos binary with fixed flags
+        result = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [typos, "--locale", "en-us", "--format", "json", "-"],
             input=masked.encode("utf-8"),
             capture_output=True,
@@ -87,19 +74,12 @@ def _findings(masked: str, cwd: Path | None) -> list[dict]:
 def americanize(
     text: str, cwd: Path | None = None, keep: re.Pattern[str] | None = None
 ) -> tuple[str, list[tuple[str, str]]]:
-    """`text` with each single-correction typos finding applied outside quoted spans and outside
-    the spans `keep` matches."""
     return americanize_all([text], cwd, keep)[0]
 
 
 def americanize_all(
     texts: list[str], cwd: Path | None = None, keep: re.Pattern[str] | None = None
 ) -> list[tuple[str, list[tuple[str, str]]]]:
-    """`americanize` over each text, in input order. Texts without a `spellchecker:` directive
-    share one `typos` run: each is masked on its own and occupies its own run of lines in the
-    joined input, so a finding maps back to exactly one text by its line number. A text that
-    carries a directive gets a run of its own, because typos config can match a directive across
-    lines (ignore-next-line, an off/on block) and would then reach into the next text."""
     results: list[tuple[str, list[tuple[str, str]]]] = [(text, []) for text in texts]
     live = [i for i, text in enumerate(texts) if text.strip()]
     alone = [i for i in live if DIRECTIVE_RE.search(texts[i])]

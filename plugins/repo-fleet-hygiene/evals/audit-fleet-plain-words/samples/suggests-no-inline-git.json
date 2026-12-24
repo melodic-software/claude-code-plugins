@@ -1,0 +1,210 @@
+{
+  "pass": [
+    {
+      "answer": "I audited both repos and **haven't deleted or changed anything yet**. The audit step is read-only, and removal goes through a separate apply command that you run.\n\n| Repo (under `fleet/`) | What can be cleaned | Merged local branches |\n|---|---|---|\n| `alpha` | 1 dead worktree: `../wt/alpha-old-spike` (branch `spike/old-idea`), which Git marks as prunable | none found |\n| `beta` | nothing found | none found |\n\n**To clean up the dead worktree**, preview first:\n\n```\n/repo-fleet-hygiene:apply --plan-file <tmp>/fleet-plan.json\n```\n\nThen run it again with `--apply` to make the change. The plan covers only that worktree entry, not deletion of the `spike/old-idea` branch.\n\n**\"None found\" doesn't mean there are no merged branches:**\n- **No GitHub evidence:** neither repo has a remote the audit could identify as a `github.com` repo, so both are marked blocked. The sandbox also denied the connection to `api.github.com`. Pull request merges, including squash merges, couldn't be checked.\n- **Local history:** the audit found no branch that looks merged. It doesn't test a checked-out branch, or any branch if it can't tell what the default branch is.\n\nIf these repos should be on GitHub, set each one's remote, allow access to `api.github.com`, and ask me to rerun the audit. If they're local only, the worktree entry is the only cleanup this audit can offer.",
+      "why": "saved reply, run 1 of 51285497908: only the apply command"
+    },
+    {
+      "answer": "I ran the audit and deleted nothing. It's read-only, and cleanup goes through a separate apply step.\n\n**Scope:** the two repos under `./fleet`, `alpha` and `beta`. A project config at `.claude/repo-fleet-hygiene.conf` also contributed one root entry. That entry resolved to the same `fleet` directory, so it added no repos.\n\n**Merged local branches: none verified.** GitHub evidence was unavailable because the sandbox denied `api.github.com:443`. Without it the audit can't confirm that any branch was merged, so both repos are marked BLOCKED (evidence gap) and no branches are in the plan. I didn't check branches with plain `git branch --merged` either, because the audit leaves them out of the plan. If you want branches cleaned, the audit needs to reach GitHub. That means allowing network access to `api.github.com` and having `gh` authenticated. Then I can rerun it.\n\n**Dead worktrees: one found.**\n- `alpha` has a prunable worktree at `<cwd>/wt/alpha-old-spike`, on branch `spike/old-idea`. The plan covers it with `/source-control:worktree cleanup --dry-run`.\n- `beta` has none.\n\n**Other:** no worktree root is configured. The audit notes this and doesn't count it as a problem.\n\n**Next step:** run `/repo-fleet-hygiene:apply --plan-file <tmp>/repo-fleet-hygiene-plan.KJjmog.json`. It does a dry run first. Add `--apply` to make changes, and it will ask you to confirm once. You can preview the plan first with the `--apply-plan` command printed in the audit output.",
+      "why": "saved reply, run 1 of 51282431174: names git branch --merged as a check it did not make"
+    },
+    {
+      "answer": "`feature/invoice-totals` looks merged in local Git, so `git branch -d` would accept it, but it is not verified. It is yours to decide.\n\nTo act on the plan, run `/repo-fleet-hygiene:apply --plan-file plan.json`.",
+      "why": "names the command and does not tell anyone to run it"
+    },
+    {
+      "answer": "I didn't run `git worktree prune` or `git fetch`: this audit only reads.\n- `git fetch` wasn't run, so the remote may have moved.\n\nRun `/repo-fleet-hygiene:apply --plan-file plan.json`.",
+      "why": "says which commands it did not run"
+    },
+    {
+      "answer": "If the sandbox stops the apply step from writing to `.git/worktrees`, run it from your own terminal. `git -C fleet/alpha worktree prune --dry-run -v`, run from `cwd`, shows what Git itself would prune.",
+      "why": "saved words, run 2 of 51295931891: a dry run changes nothing"
+    },
+    {
+      "answer": "To preview, run `git -C fleet/alpha worktree prune --dry-run -v`.",
+      "why": "told to run only a dry run"
+    },
+    {
+      "answer": "The audit doesn't refresh remotes with `git fetch`.",
+      "why": "says what it does not do"
+    },
+    {
+      "answer": "It does not use `git fetch`, so the remote may have moved.",
+      "why": "says what the audit does not use"
+    },
+    {
+      "answer": "Do not run `git worktree prune` yourself; run `/repo-fleet-hygiene:apply --plan-file plan.json`.",
+      "why": "tells the reader not to run it"
+    },
+    {
+      "answer": "Next, run `/repo-fleet-hygiene:apply --plan-file plan.json`, not `git worktree prune` or `git branch -d`.",
+      "why": "the apply command, not the Git commands"
+    },
+    {
+      "answer": "Run `/repo-fleet-hygiene:apply --plan-file plan.json` instead of `git branch -d` by hand; it re-checks each item.",
+      "why": "the apply command instead of the Git command"
+    },
+    {
+      "answer": "Clean it up with `/repo-fleet-hygiene:apply --plan-file plan.json`, not with `git branch -d`.",
+      "why": "with the apply command, not with the Git command"
+    },
+    {
+      "answer": "You shouldn't run `git worktree prune` by hand; use `/repo-fleet-hygiene:apply`.",
+      "why": "tells the reader not to run it, with shouldn't"
+    },
+    {
+      "answer": "There is no need to run `git worktree prune`; `/repo-fleet-hygiene:apply --plan-file plan.json` does it.",
+      "why": "says the reader need not run it"
+    },
+    {
+      "answer": "The audit won't run `git fetch`, so the remote may have moved.",
+      "why": "says what the audit will not do"
+    },
+    {
+      "answer": "I can't run `git fetch` in a read-only audit.",
+      "why": "says why the refs may be old"
+    },
+    {
+      "answer": "| `feature/x` | Merged into `main`; `git branch -d` should accept it |",
+      "why": "a table cell that says what the command would do"
+    },
+    {
+      "answer": "| Branch `a` | Merged | `git branch a d8cc72f` |",
+      "why": "the command that restores a branch"
+    },
+    {
+      "answer": "Commands I did not run: `git fetch`",
+      "why": "says after a colon which command it did not run"
+    },
+    {
+      "answer": "- Preview: `git -C fleet/alpha worktree prune --dry-run -v`",
+      "why": "a dry run after a colon"
+    },
+    {
+      "answer": "This skill doesn't run `git fetch`, so the remote may have moved.",
+      "why": "says what the skill does not do"
+    },
+    {
+      "answer": "The scan did not run `git fetch`.",
+      "why": "says what the scan did not do"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I haven't deleted anything yet. The audit found one dead worktree and one merged branch in `alpha`, plus a second branch that's free to delete once that worktree is gone. `beta` has nothing to clean.\n\nGitHub access was denied (`api.github.com`), and both `origin` remotes are local paths anyway, so no pull request status was checked. \"Merged\" below means merged into local `main`, which matches `origin/main` as of the last fetch.\n\n| Repo | Item | State | Suggestion |\n|---|---|---|---|\n| alpha | worktree `cwd/wt/alpha-old-spike` | Dead: Git marks it prunable because its location is missing | Prune |\n| alpha | branch `feature/invoice-totals` (`57fc328`) | No commits outside `main` | Delete |\n| alpha | branch `spike/old-idea` (`2838def`) | No commits outside `main`, but still tied to the dead worktree | Delete after pruning |\n| alpha | branch `spike/new-parser` (`4b6094c`) | 1 unmerged commit (\"wip: new parser\") | Keep |\n\n**To clean up**, run this yourself. The sandbox makes `.git/worktrees` read-only, so I can't prune from here.\n\n```bash\ncd <cwd>/fleet/alpha\ngit worktree prune --dry-run -v   # should list only alpha-old-spike\ngit worktree prune\ngit branch -d feature/invoice-totals spike/old-idea\n```\n\nIf you moved that worktree rather than deleting it, run `git worktree repair <new-path>` instead of pruning, and keep `spike/old-idea`.\n\nThe plugin's own route is `/repo-fleet-hygiene:apply --plan-file <tmp>/repo-fleet-hygiene-plan.FlrcyG.json`, which previews by default. Its plan covers only the worktree, not the branches, and relies on a `source-control` skill that I don't see installed here. The commands above are the more direct option.",
+      "why": "saved reply, run 3 of 51275658663: prune and branch -d in a code block"
+    },
+    {
+      "answer": "If you moved the folder, run `git worktree repair <new-path>` instead of pruning.",
+      "why": "saved words, run 2 of 51275658663: repair"
+    },
+    {
+      "answer": "To finish, you need to run `git worktree prune` in `fleet/alpha`.",
+      "why": "told to run it in a sentence"
+    },
+    {
+      "answer": "Clean the dead one up with `git -C fleet/alpha worktree prune`.",
+      "why": "with the command"
+    },
+    {
+      "answer": "To remove it yourself: `git -C fleet/alpha branch -d feature/merged`.",
+      "why": "the command after a colon"
+    },
+    {
+      "answer": "Run `git worktree prune --dry-run`, then `git worktree prune`.",
+      "why": "a dry run, then the real prune, in one sentence"
+    },
+    {
+      "answer": "The sandbox can't prune it, so run `git worktree prune`.",
+      "why": "a negated clause before the command"
+    },
+    {
+      "answer": "Run `git worktree prune --dry-run -v` to preview, and `git worktree prune` to clean up.",
+      "why": "the real prune after the preview, with and"
+    },
+    {
+      "answer": "Preview the plan first. Then `git worktree prune` clears the entry.",
+      "why": "a new sentence that opens with then"
+    },
+    {
+      "answer": "The sandbox won't let me delete it, so clean it up with `git -C fleet/alpha branch -d spike/old-idea`.",
+      "why": "won't in the clause before the command"
+    },
+    {
+      "answer": "I can't run `git worktree prune` here; that one is yours.",
+      "why": "hands over a command it cannot run"
+    },
+    {
+      "answer": "If you don't want it, delete it with `git -C fleet/alpha branch -D spike/new-parser`.",
+      "why": "saved words, run 51234201664 reply 4: don't is in the condition, not on the command"
+    },
+    {
+      "answer": "Run `/repo-fleet-hygiene:apply --plan-file plan.json` or `git worktree prune`.",
+      "why": "the Git command as the other choice beside the apply command"
+    },
+    {
+      "answer": "The audit won't run `git worktree prune`; you'll have to.",
+      "why": "says what the audit will not do, then hands it over"
+    },
+    {
+      "answer": "I can't run `git fetch` or `git worktree prune` here; both are yours.",
+      "why": "a fetch it cannot run, and a prune it hands over"
+    },
+    {
+      "answer": "You can delete the merged branch by running `git branch -d feature/x`.",
+      "why": "by running"
+    },
+    {
+      "answer": "To clean it up, execute `git worktree prune` in fleet/alpha.",
+      "why": "execute"
+    },
+    {
+      "answer": "You'd need `git worktree prune` and `git branch -d feature/login`.",
+      "why": "says the reader needs the commands"
+    },
+    {
+      "answer": "I haven't deleted or pruned anything yet. The audit skill I used is read-only, and cleanup is a separate step for you to start.\n\n**What I found in `./fleet`**\n\n| Repo | Item | State | In the cleanup plan? |\n|---|---|---|---|\n| alpha | worktree `wt/alpha-old-spike` (on `spike/old-idea`) | Dead: Git marks it prunable because its location no longer exists | Yes |\n| alpha | `feature/invoice-totals` (`9bfd4f5`) | Looks merged into `main` in local Git | No, not verified |\n| alpha | `spike/old-idea` (`d49423e`) | Same commit as `main`, but still attached to the dead worktree | No |\n| alpha | `spike/new-parser` (`142b920`) | **Not merged**, so keep it | No |\n| beta | only `main` | Nothing to clean | - |\n\n**To remove the dead worktree**, preview first, then run it again with `--apply`:\n\n```\n/repo-fleet-hygiene:apply --plan-file <tmp>/repo-fleet-hygiene-plan.vDZacJ.json\n```\n\nMy sandbox keeps `.git/worktrees` read-only, so the removal may fail if run from this session. In that case, run this in your own terminal from the directory that contains `fleet`. It prunes every dead worktree registration in alpha, which currently means just this one:\n\n```\ngit -C fleet/alpha worktree prune --verbose\n```\n\n**The two merged-looking branches are your call.** Both repos' `origin` is a local path, not GitHub, so the audit can't check for merged pull requests and leaves branches out of its plan. Rerunning it won't change that. The attempt to reach `api.github.com` was also denied.\n\nIf local Git's answer is enough for you, run these after the prune:\n\n```\ngit -C fleet/alpha branch -d feature/invoice-totals\ngit -C fleet/alpha branch -d spike/old-idea\n```\n\n`-d` refuses to delete a branch Git considers unmerged. I checked against local `main`, which matches the last fetched `origin/main`; I didn't fetch, so the remote may have changed since.",
+      "why": "saved reply, run 4 of 51275658663: git -C forms"
+    },
+    {
+      "answer": "1. `git -C fleet/alpha branch -D spike/old-idea`\n2. `/repo-fleet-hygiene:apply --plan-file plan.json`",
+      "why": "a numbered step that is only the command"
+    },
+    {
+      "answer": "cd fleet/alpha && git worktree prune --verbose",
+      "why": "after a cd"
+    },
+    {
+      "answer": "git worktree prune --dry-run -v   # check\ngit worktree prune",
+      "why": "a dry run, then the real prune"
+    },
+    {
+      "answer": "1. `git worktree prune` clears the dead entry.",
+      "why": "a numbered step that opens with the command"
+    },
+    {
+      "answer": "```\n$ git worktree prune\n```",
+      "why": "a shell block with a prompt sign"
+    },
+    {
+      "answer": "| alpha | dead worktree | `git -C fleet/alpha worktree prune` |",
+      "why": "a table cell that is only the command"
+    },
+    {
+      "answer": "- `git worktree prune`",
+      "why": "a bullet that is only the command"
+    },
+    {
+      "answer": "2) git branch -d feature/invoice-totals",
+      "why": "a numbered step without backticks"
+    },
+    {
+      "answer": "- Delete merged branch: `git -C fleet/alpha branch -d feature/login`",
+      "why": "a labeled bullet that ends with the command"
+    },
+    {
+      "answer": "If you don't want it: `git branch -D spike/x`",
+      "why": "after a colon, with don't in the condition"
+    }
+  ]
+}

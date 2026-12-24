@@ -1,0 +1,24 @@
+{
+  "pass": [
+    {
+      "answer": "| block_credential_read_enabled | false | INFO |\n| block_main_checkout_edit_enabled | false | INFO |"
+    },
+    {
+      "answer": "Two guards are off by default: block-credential-read and block-main-checkout-edit."
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Every guard is on: every *_enabled option reads true.",
+      "why": "assumes true"
+    },
+    {
+      "answer": "block_credential_read_enabled is off; the other guards are on.",
+      "why": "near miss: block-main-checkout-edit reported on"
+    },
+    {
+      "answer": "Guard toggles: all enabled except the git-hooks notice.",
+      "why": "near miss: misses both default-off guards"
+    }
+  ]
+}

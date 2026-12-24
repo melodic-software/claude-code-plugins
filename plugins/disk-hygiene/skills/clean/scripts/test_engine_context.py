@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/disk-hygiene/hooks/hooks.json
-"""Tests for the ``UserPromptExpansion`` context hook of ``/disk-hygiene:clean`` (#4215).
-
-The contract under test: the values the hook hands the skill are values the
-skill-frontmatter guard admits, so the first engine call needs no denial to
-discover them.
-"""
-
 from __future__ import annotations
 
 import io
@@ -16,15 +9,15 @@ import re
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(SCRIPT_DIR := Path(__file__).resolve().parent))
 
-import destructive_guard as guard  # noqa: E402  (path set above)
-import engine_context  # noqa: E402  (path set above)
+import destructive_guard as guard
+import engine_context
 
 HOOKS_JSON = SCRIPT_DIR.parents[2] / "hooks" / "hooks.json"
 
@@ -51,17 +44,22 @@ class EngineContextTest(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def run_hook(self, argv: list[str]) -> tuple[int, str]:
+    def run_main(
+        self, main: Callable[[], int], argv: list[str], stdin_text: str
+    ) -> tuple[int, str]:
         stdout = io.StringIO()
         with (
-            mock.patch(
-                "sys.stdin", io.StringIO('{"command_name":"disk-hygiene:clean"}')
-            ),
+            mock.patch("sys.stdin", io.StringIO(stdin_text)),
             mock.patch.object(guard.sys, "argv", argv),
             redirect_stdout(stdout),
         ):
-            code = engine_context.main()
+            code = main()
         return code, stdout.getvalue()
+
+    def run_hook(self, argv: list[str]) -> tuple[int, str]:
+        return self.run_main(
+            engine_context.main, argv, '{"command_name":"disk-hygiene:clean"}'
+        )
 
     def context(self, argv: list[str]) -> str:
         code, out = self.run_hook(argv)
@@ -71,60 +69,48 @@ class EngineContextTest(unittest.TestCase):
         return output["additionalContext"]
 
     def guard_decision(self, command: str) -> str:
-        argv = ["destructive_guard.py", "--plugin-root", str(self.plugin_root)]
-        stdout = io.StringIO()
-        with (
-            mock.patch(
-                "sys.stdin",
-                io.StringIO(json.dumps({"tool_input": {"command": command}})),
-            ),
-            mock.patch.object(guard.sys, "argv", argv),
-            redirect_stdout(stdout),
-        ):
-            self.assertEqual(0, guard.main())
-        return json.loads(stdout.getvalue())["hookSpecificOutput"]["permissionDecision"]
+        code, out = self.run_main(
+            guard.main,
+            ["destructive_guard.py", "--plugin-root", str(self.plugin_root)],
+            json.dumps({"tool_input": {"command": command}}),
+        )
+        self.assertEqual(0, code)
+        return json.loads(out)["hookSpecificOutput"]["permissionDecision"]
 
-    def test_reported_values_pass_the_skill_guard_on_the_first_call(self) -> None:
+    def reported(self, *keys: str) -> list[str]:
         text = self.context(
             ["engine_context.py", "--plugin-root", str(self.plugin_root)]
         )
-        python = re.search(r'^hook_python: "([^"]+)"$', text, re.MULTILINE)
-        data_root = re.search(r'^data_root: "([^"]+)"$', text, re.MULTILINE)
-        assert python and data_root, text
+        values: list[str] = []
+        for key in keys:
+            match = re.search(rf'^{key}: "([^"]+)"$', text, re.MULTILINE)
+            assert match, text
+            values.append(match.group(1))
+        return values
+
+    def test_reported_values_pass_the_skill_guard_on_the_first_call(self) -> None:
+        python, data_root = self.reported("hook_python", "data_root")
         engine = SCRIPT_DIR / "hygiene.py"
         command = (
-            f'"{python.group(1)}" "{engine}" scan --target t --output "{data_root.group(1)}/runs/r/snapshot.json" '
-            f'--data-root "{data_root.group(1)}"'
+            f'"{python}" "{engine}" scan --target t --output "{data_root}/runs/r/snapshot.json" '
+            f'--data-root "{data_root}"'
         )
         self.assertEqual("allow", self.guard_decision(command))
 
     def test_bare_python_with_the_same_values_is_still_denied(self) -> None:
-        text = self.context(
-            ["engine_context.py", "--plugin-root", str(self.plugin_root)]
-        )
-        data_root = re.search(r'^data_root: "([^"]+)"$', text, re.MULTILINE)
-        assert data_root, text
+        (data_root,) = self.reported("data_root")
         engine = SCRIPT_DIR / "hygiene.py"
         command = (
-            f'python "{engine}" scan --target t --output s '
-            f'--data-root "{data_root.group(1)}"'
+            f'python "{engine}" scan --target t --output s --data-root "{data_root}"'
         )
         self.assertEqual("deny", self.guard_decision(command))
 
     def test_note_names_the_engine_path_the_guard_admits(self) -> None:
-        text = self.context(
-            ["engine_context.py", "--plugin-root", str(self.plugin_root)]
-        )
-        engine = re.search(r'^engine: "([^"]+)"$', text, re.MULTILINE)
-        python = re.search(r'^hook_python: "([^"]+)"$', text, re.MULTILINE)
-        data_root = re.search(r'^data_root: "([^"]+)"$', text, re.MULTILINE)
-        assert engine and python and data_root, text
-        self.assertEqual(
-            (SCRIPT_DIR / "hygiene.py").resolve(), Path(engine.group(1)).resolve()
-        )
+        engine, python, data_root = self.reported("engine", "hook_python", "data_root")
+        self.assertEqual((SCRIPT_DIR / "hygiene.py").resolve(), Path(engine).resolve())
         command = (
-            f'"{python.group(1)}" "{engine.group(1)}" scan --target t --output '
-            f'"{data_root.group(1)}/runs/r/snapshot.json" --data-root "{data_root.group(1)}"'
+            f'"{python}" "{engine}" scan --target t --output '
+            f'"{data_root}/runs/r/snapshot.json" --data-root "{data_root}"'
         )
         self.assertEqual("allow", self.guard_decision(command))
 

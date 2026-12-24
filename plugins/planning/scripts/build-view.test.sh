@@ -36,7 +36,6 @@ import { pathToFileURL } from "node:url";
 const [dir, work, chrome] = process.argv.slice(2);
 const env = { ...process.env, TMPDIR: work, TEMP: work, TMP: work };
 
-// A data dir shaped like the one view-bridge ensure-running leaves: private, holding its session file.
 const bridgeDir = (name, port = 8765) => {
   const path = `${work}/${name}`;
   mkdirSync(path, { mode: 0o700 });
@@ -56,7 +55,7 @@ const check = (name, cond, detail) => {
 };
 
 const hostile = "</script><img src=x onerror=alert(1)><svg onload=alert(1)>\"'`${1}";
-// A fence's info string holds no backtick, so the shape anchor drops them.
+const hostileInfoString = hostile.replaceAll("`", "");
 const hostilePlan = [
   `# ${hostile}`, "", "## Brief", "", "### Problem", "", `- ${hostile}`, "", "### Goal", "", hostile, "",
   "### Constraints", "", `- ${hostile}`, "", "### Acceptance criteria", "", `- AC1: ${hostile}`, "", "### Out-of-scope", "", `- ${hostile}`, "",
@@ -64,7 +63,7 @@ const hostilePlan = [
   "### Decisions made (gate-passed)", "", "| Decision | What it changes in the plan | Basis (evidence) | Source |", "|---|---|---|---|",
   `| ${hostile} | ${hostile} | ${hostile} | ${hostile} |`, "",
   `### Phase 1: ${hostile} [TODO]`, `**Satisfies:** ${hostile}`, `**Delivers:** ${hostile}`, "", hostile, "",
-  `\`\`\`shape ${hostile.replaceAll("`", "")}`, hostile, "```", "", `- **Sanity Check:** ${hostile}`, "",
+  `\`\`\`shape ${hostileInfoString}`, hostile, "```", "", `- **Sanity Check:** ${hostile}`, "",
 ].join("\n");
 const fixtures = {
   plan: {
@@ -93,7 +92,9 @@ const fixtures = {
 };
 
 const input = (data) => (typeof data === "string" ? data : JSON.stringify(data));
-const build = (kind, data) => spawnSync("node", [`${dir}/build-view.mjs`, kind], { input: input(data), encoding: "utf8", env });
+const cli = (args, data) =>
+  spawnSync("node", [`${dir}/build-view.mjs`, ...args], { input: data === undefined ? undefined : input(data), encoding: "utf8", env });
+const build = (kind, data) => cli([kind], data);
 const dataOf = (page) => JSON.parse(/<script type="application\/json" id="rv-data">(.*?)<\/script>/s.exec(page)[1]);
 const keysIn = (value) =>
   Array.isArray(value)
@@ -105,8 +106,7 @@ const verify = (path) => spawnSync("node", [`${dir}/../lib/view-builder.mjs`, "-
 const dump = (path) =>
   spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", pathToFileURL(path).href], { encoding: "utf8", timeout: 60000 }).stdout ?? "";
 
-// Keys the template binds, so a typo in a template or fixture cannot pass silently.
-const keysOf = (html, attr) => [...html.matchAll(new RegExp(`${attr}="([a-z0-9-]+)"`, "g"))].map((m) => m[1]);
+const keysBoundBy = (html, attr) => [...html.matchAll(new RegExp(`${attr}="([a-z0-9-]+)"`, "g"))].map((m) => m[1]);
 
 for (const [kind, fixture] of Object.entries(fixtures)) {
   const html = readFileSync(`${dir}/${fixture.template}`, "utf8");
@@ -114,11 +114,12 @@ for (const [kind, fixture] of Object.entries(fixtures)) {
   check(`${kind}: builds under the temp directory`, good.status === 0 && good.stdout.trim().startsWith(work), good.stderr);
   const path = `${work}/${kind}-good.html`;
   copyFileSync(good.stdout.trim(), path);
-  check(`${kind}: the page passes the interactive profile`, verify(path).status === 0, verify(path).stdout);
+  const verified = verify(path);
+  check(`${kind}: the page passes the interactive profile`, verified.status === 0, verified.stdout);
   check(`${kind}: the template carries no script of its own`, !/<script/i.test(html));
 
   const keys = new Set(keysIn(dataOf(readFileSync(path, "utf8"))));
-  const bound = ["data-rv-text", "data-rv-each", "data-rv-count"].flatMap((attr) => keysOf(html, attr)).filter((key) => key !== "item");
+  const bound = ["data-rv-text", "data-rv-each", "data-rv-count"].flatMap((attr) => keysBoundBy(html, attr)).filter((key) => key !== "item");
   check(`${kind}: every key the template binds is in the fixture's data`, bound.every((key) => keys.has(key)), bound.filter((key) => !keys.has(key)).join(", "));
 
   const bad = build(kind, fixture.hostile);
@@ -136,9 +137,8 @@ for (const [kind, fixture] of Object.entries(fixtures)) {
     check(`${kind}: browser keeps hostile data as text`, shownBad.includes('class="rv-ready"') && !/<img|<svg/i.test(shownBad) && shownBad.includes("&lt;img src=x"));
   }
 }
-// The plan view reads the whole PLAN.md and links to its sections by fixed fragments.
 {
-  const built = spawnSync("node", [`${dir}/build-view.mjs`, "plan", "--record", `${dir}/testdata/plan-record.md`], { encoding: "utf8", env });
+  const built = cli(["plan", "--record", `${dir}/testdata/plan-record.md`]);
   const lines = built.stdout.trim().split("\n");
   check("plan --record builds and prints one HTML path", built.status === 0 && lines.length === 1 && lines[0].endsWith(".html"), built.stderr);
   const data = dataOf(readFileSync(lines[0], "utf8"));
@@ -150,14 +150,14 @@ for (const [kind, fixture] of Object.entries(fixtures)) {
   check("plan: a record with no ## Plan section exits 1", build("plan", "# Plan\n\n## Brief\n").status === 1);
 }
 
-// The design view reads a PLAN.md, not JSON: its Design section's subsections become rows.
 {
   const record = ["# Plan: Cache", "", "## Design", "", "Gate: PASS.", "", "### Module layout", "", "| Module | Owns |", "", "### Contracts", "", `get(key) ${hostile}`, "", "## Plan", ""].join("\n");
   const built = build("design", record);
   const path = `${work}/design-good.html`;
   check("design: builds from a PLAN.md on stdin", built.status === 0, built.stderr);
   copyFileSync(built.stdout.trim(), path);
-  check("design: the page passes the interactive profile", verify(path).status === 0, verify(path).stdout);
+  const verified = verify(path);
+  check("design: the page passes the interactive profile", verified.status === 0, verified.stdout);
   check("design: hostile record text stays inside the JSON block", !readFileSync(path, "utf8").includes("<img src=x"));
   check("design: a record with no Design section exits 1", build("design", "# Plan\n\n## Plan\n").status === 1);
   if (chrome) {
@@ -168,9 +168,6 @@ for (const [kind, fixture] of Object.entries(fixtures)) {
   }
 }
 
-// Every view carries the canonical chrome (the plugin's synced reference/html-chrome.html):
-// its theme toggle, its comment box and its rv-chrome rules, compared line by line with
-// leading whitespace dropped, and no other theme control.
 {
   const chrome = readFileSync(`${dir}/../reference/html-chrome.html`, "utf8");
   const blocks = {
@@ -190,8 +187,6 @@ for (const [kind, fixture] of Object.entries(fixtures)) {
     }
     check(`${kind}: the toggle opens on system`, /data-rv-theme="system" aria-pressed="true"/.test(html));
     check(`${kind}: no other theme control`, !/data-accent|data-palette|accent picker|palette picker/i.test(html));
-    // The toggle only sets or clears data-theme on the root, so the view's own color
-    // tokens must follow it, or Light and Dark change aria-pressed and not the page.
     const tokens = (block) => block !== undefined && /--bg:/.test(block) && /--fg:/.test(block);
     const base = /(?:^|\n)[ \t\n\r\f]*:root[ \t\n\r\f]*\{([^}]*)\}/.exec(html)?.[1];
     const pinned = /:root\[data-theme=dark\][ \t\n\r\f]*\{([^}]*)\}/.exec(html)?.[1];
@@ -202,8 +197,8 @@ for (const [kind, fixture] of Object.entries(fixtures)) {
     check(`${kind}: every prefers-color-scheme dark block is guarded`, (html.match(/prefers-color-scheme:[ \t\n\r\f]*dark\)[ \t\n\r\f]*\{/g) ?? []).length === (html.match(/prefers-color-scheme:[ \t\n\r\f]*dark\)[ \t\n\r\f]*\{[ \t\n\r\f]*:root:not\(\[data-theme=light\]\)/g) ?? []).length);
   }
   const plan = readFileSync(`${dir}/${fixtures.plan.template}`, "utf8");
-  const shows = keysOf(plan, "data-rv-shows");
-  check("plan: every verdict option names an example block", shows.length === 3 && shows.every((key) => keysOf(plan, "data-rv-example").includes(key)));
+  const shows = keysBoundBy(plan, "data-rv-shows");
+  check("plan: every verdict option names an example block", shows.length === 3 && shows.every((key) => keysBoundBy(plan, "data-rv-example").includes(key)));
 }
 
 for (const kind of Object.keys(fixtures)) {
@@ -213,17 +208,12 @@ for (const kind of Object.keys(fixtures)) {
     check(`${kind}: with no session the page says so and stays usable`, dump(`${work}/${kind}-good.html`).includes("No session is connected."));
   }
 
-  // Claude-interactive build into a view-bridge data dir.
   const bridgedOut = `${bridgeDir(`${kind}-bridge`)}/page.html`;
-  const bridged = spawnSync("node", [`${dir}/build-view.mjs`, kind, "--connect", "http://127.0.0.1:8765", "--out", bridgedOut], {
-    input: input(fixtures[kind].data),
-    encoding: "utf8",
-    env,
-  });
+  const bridged = cli([kind, "--connect", "http://127.0.0.1:8765", "--out", bridgedOut], fixtures[kind].data);
   check(`${kind} --connect --out writes the page there and it passes the profile`, bridged.status === 0 && bridged.stdout.trim() === bridgedOut && verify(bridgedOut).status === 0, bridged.stderr);
   check(`${kind} --connect names the origin in connect-src`, bridged.status === 0 && readFileSync(bridgedOut, "utf8").includes("connect-src http://127.0.0.1:8765\">"));
 }
-const flag = (...args) => spawnSync("node", [`${dir}/build-view.mjs`, "plan", ...args], { input: fixtures.plan.data, encoding: "utf8", env }).status;
+const flag = (...args) => cli(["plan", ...args], fixtures.plan.data).status;
 check("--connect without --out exits 2", flag("--connect", "http://127.0.0.1:8765") === 2);
 check("an unknown flag exits 2", flag("--open", "x") === 2);
 check("--connect to a non-loopback origin exits 2", flag("--connect", "https://evil.example", "--out", `${bridgeDir("evil")}/page.html`) === 2);

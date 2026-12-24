@@ -294,6 +294,10 @@ async function readRun(t, { pages = [[]], files = {}, verify = {}, offMain = [],
   return { written: existsSync(to) ? readFileSync(to, "utf8") : undefined, downloads, logs };
 }
 
+const CACHE_NOT_CARRIED = "::warning::the pr-merge-run-cache file was not carried: ";
+const READS_NOT_CARRIED = "::warning::the verifier reads were not carried: ";
+const warned = (result, prefix) => result.logs.some((line) => line.startsWith(prefix));
+
 test("read takes the carried file from the newest trusted run on main only", async (t) => {
   const kept = JSON.stringify({
     "carried-run-record": { [`${REPO}|7`]: entry(origin(7)) },
@@ -323,9 +327,9 @@ test("read removes a file already at its path and never reads it", async (t) => 
 
 test("read warns on a file it cannot use, and is quiet when no run has one", async (t) => {
   const quiet = await readRun(t, { pages: [[wf(8, "schedule")]] });
-  assert.ok(!quiet.logs.some((line) => line.startsWith("::warning")));
+  assert.ok(!warned(quiet, "::warning"));
   const bad = await readRun(t, { pages: [[wf(8, "schedule")]], files: { 8: "not json" } });
-  assert.ok(bad.logs.some((line) => line.startsWith("::warning::the pr-merge-run-cache file was not carried: ")));
+  assert.ok(warned(bad, CACHE_NOT_CARRIED));
 });
 
 test("read takes no file while a tag shares main's name", async (t) => {
@@ -343,10 +347,13 @@ const mergeFile = JSON.stringify({
   "carried-on-branch": {},
   "skip-unchanged": skip,
 });
-const verifyFile = JSON.stringify({
+const VERIFY_CARRIED = {
   "carried-run-record": { [`${REPO}|9`]: entry(origin(9)) },
   "carried-fail-head-ref": { [`${REPO}|90`]: entry({ head_ref: "feat/z" }) },
   "carried-on-branch": {},
+};
+const verifyFile = JSON.stringify({
+  ...VERIFY_CARRIED,
   "skip-unchanged": { 13: { at: AT, value: { reason: "risk:HIGH" } } },
   "run-record": { [`${REPO}|11`]: entry(origin(11)) },
 });
@@ -371,23 +378,18 @@ test("read adds the verify file's carried sections to the merge file, every othe
 test("read writes the merge file as it is when the verify file does not read", async (t) => {
   const result = await readRun(t, { pages: [[wf(8, "schedule")]], files: { 8: mergeFile }, verify: { 8: "not json" } });
   assert.equal(result.written, mergeFile);
-  assert.ok(result.logs.some((line) => line.startsWith("::warning::the verifier reads were not carried: ")));
+  assert.ok(warned(result, READS_NOT_CARRIED));
 });
 
 test("read carries the verify file's sections when the merge file does not read", async (t) => {
-  const carried = {
-    "carried-run-record": { [`${REPO}|9`]: entry(origin(9)) },
-    "carried-fail-head-ref": { [`${REPO}|90`]: entry({ head_ref: "feat/z" }) },
-    "carried-on-branch": {},
-  };
   for (const bad of ["not json", "[]"]) {
     const result = await readRun(t, {
       pages: [[wf(9, "schedule"), wf(8, "schedule")]],
       files: { 8: bad },
       verify: { 9: verifyFile },
     });
-    assert.deepEqual(JSON.parse(result.written), carried);
-    assert.ok(result.logs.some((line) => line.startsWith("::warning::the pr-merge-run-cache file was not carried: ")));
+    assert.deepEqual(JSON.parse(result.written), VERIFY_CARRIED);
+    assert.ok(warned(result, CACHE_NOT_CARRIED));
   }
 });
 
@@ -398,17 +400,13 @@ test("read writes nothing when neither file reads", async (t) => {
     verify: { 9: "not json" },
   });
   assert.equal(result.written, undefined);
-  assert.ok(result.logs.some((line) => line.startsWith("::warning::the pr-merge-run-cache file was not carried: ")));
-  assert.ok(result.logs.some((line) => line.startsWith("::warning::the verifier reads were not carried: ")));
+  assert.ok(warned(result, CACHE_NOT_CARRIED));
+  assert.ok(warned(result, READS_NOT_CARRIED));
 });
 
 test("read yields the carried sections of a run holding only one of the two files", async (t) => {
   const verifyOnly = await readRun(t, { pages: [[wf(8, "schedule")]], verify: { 8: verifyFile } });
-  assert.deepEqual(JSON.parse(verifyOnly.written), {
-    "carried-run-record": { [`${REPO}|9`]: entry(origin(9)) },
-    "carried-fail-head-ref": { [`${REPO}|90`]: entry({ head_ref: "feat/z" }) },
-    "carried-on-branch": {},
-  });
+  assert.deepEqual(JSON.parse(verifyOnly.written), VERIFY_CARRIED);
   const mergeOnly = await readRun(t, { pages: [[wf(8, "schedule")]], files: { 8: mergeFile } });
   assert.equal(mergeOnly.written, mergeFile);
 });

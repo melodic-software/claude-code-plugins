@@ -47,17 +47,28 @@ def join_sections(head: str, bodies: dict[str, str], order: list[str]) -> str:
     return head + "".join(f"\n## {title}\n{bodies[title]}" for title in order)
 
 
+def write_sections(
+    path: Path, head: str, bodies: dict[str, str], order: list[str]
+) -> None:
+    path.write_text(join_sections(head, bodies, order), encoding="utf-8", newline="\n")
+
+
+def replace_section(path: Path, title: str, body: str) -> str:
+    head, bodies = split_sections(path.read_text(encoding="utf-8"))
+    replaced = bodies[title]
+    bodies[title] = body
+    write_sections(path, head, bodies, list(bodies))
+    return replaced
+
+
 def to_shape4(path: Path) -> None:
     head, bodies = split_sections(path.read_text(encoding="utf-8"))
     assert "handoff_shape: 3\n" in head
     head = head.replace("handoff_shape: 3\n", "handoff_shape: 4\n", 1)
-    path.write_text(
-        join_sections(head, bodies, SHAPE4_SECTIONS), encoding="utf-8", newline="\n"
-    )
+    write_sections(path, head, bodies, SHAPE4_SECTIONS)
 
 
 def hop_values(k: int) -> dict[str, str]:
-    """Slot values that tell hop `k` apart from every other hop."""
     values = {
         "observations": f"- Hop {k} observation: the run took {k} minutes.",
         "did": f"did hop {k}",
@@ -73,27 +84,15 @@ def pointer(root: str, k: int, sid: str, title: str) -> str:
 
 
 def move(hot: Path, root: str, k: int, sid: str, title: str) -> None:
-    """Move hop `k`'s `title` section to its archive file, and point the copy the
-    next hop's file holds at it, as a writer that moved it before the next hop
-    copied the handoff file would leave both."""
     handoffs = hot.parent
-    head, bodies = split_sections(hot.read_text(encoding="utf-8"))
-    moved = bodies[title].strip("\n")
-    line = pointer(root, k, sid, title)
-    bodies[title] = f"\n{line}\n"
-    hot.write_text(
-        join_sections(head, bodies, list(bodies)), encoding="utf-8", newline="\n"
-    )
+    body = f"\n{pointer(root, k, sid, title)}\n"
+    moved = replace_section(hot, title, body).strip("\n")
     own = hop_file(handoffs, root, k, sid)
     with own.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write(f"\n## {title} (h{k})\n\n{moved}\n")
     nxt = next(iter((handoffs / "archive" / root[:-3]).glob(f"h{k + 1}-*.md")), None)
     if nxt is not None:
-        head, bodies = split_sections(nxt.read_text(encoding="utf-8"))
-        bodies[title] = f"\n{line}\n"
-        nxt.write_text(
-            join_sections(head, bodies, list(bodies)), encoding="utf-8", newline="\n"
-        )
+        replace_section(nxt, title, body)
 
 
 def s4_chain(
@@ -104,8 +103,6 @@ def s4_chain(
     moves: tuple[str, ...] = ("Observations",),
     shape3_hops: int = 0,
 ) -> list[Path]:
-    """A chain of `hops` handoff files: the first `shape3_hops` stay shape 3, the
-    rest are shape 4 with `moves` moved to their archive files."""
     paths: list[Path] = []
     for k in range(1, hops + 1):
         paths.append(

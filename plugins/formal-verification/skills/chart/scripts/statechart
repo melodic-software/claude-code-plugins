@@ -1,5 +1,4 @@
 #!/bin/sh
-# shellcheck shell=sh
 self=$0
 while [ -L "$self" ]; do
   link=$(readlink "$self")
@@ -19,13 +18,16 @@ version() {
     echo $((${major:-0} * 1000000 + ${minor:-0} * 1000 + ${patch:-0}))
   }
 }
+runs_typescript() {
+  "$1" -e 'process.exit(process.features.typescript ? 0 : 1)' 2>/dev/null
+}
 start() {
   kind=$1
   runtime=$2
   shift 2
   v=$(version "$runtime")
   case $kind in
-    node) if [ "$v" -ge 23006000 ] || { [ "$v" -ge 22018000 ] && [ "$v" -lt 23000000 ]; }; then
+    node) if [ "$v" -ge 22018000 ] && { [ "$v" -lt 23000000 ] || [ "$v" -ge 23006000 ]; } && runs_typescript "$runtime"; then
       exec "$runtime" --disable-warning=ExperimentalWarning "$entry" "$@"
     fi ;;
     bun) [ "$v" -ge 1001005 ] && exec "$runtime" "$entry" "$@" ;;
@@ -45,11 +47,11 @@ if [ "$1" = --runtime ]; then
     deno*) start deno "$runtime" "$@" ;;
     *) start node "$runtime" "$@" ;;
   esac
-  echo "$runtime did not run, or its version is not supported." >&2
+  echo "$runtime did not run, its version is not supported, or it is a Node without TypeScript support." >&2
 else
   start node node "$@"
   start bun bun "$@"
   start deno deno "$@"
 fi
-echo "statechart needs Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later." >&2
+echo "statechart needs Node with TypeScript support (22.18 to 22.x, or 23.6 or later), Bun 1.1.5 or later, or Deno 2.0 or later." >&2
 exit 127

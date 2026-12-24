@@ -17,11 +17,9 @@ const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { dirname, join, resolve as resolvePath } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve as resolvePath } from "node:path";
 const { resolve: resolveConfig } = await import(_pluginUrl("lib/config-cascade.mjs").href);
 
-const here = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(readFileSync(_pluginPath("schemas/architecture.schema.json"), "utf8"));
 const layoutSchema = schema.properties.layout;
 const KEYS = Object.keys(layoutSchema.properties);
@@ -122,7 +120,6 @@ function readHistory(root, count, paths) {
 
 const ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
 
-/** A path git printed C-quoted (one holding `"`, `\` or a control character), as written on disk. */
 function unquote(line) {
   if (line.length < 2 || !line.startsWith('"') || !line.endsWith('"')) return line;
   const bytes = [];

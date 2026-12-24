@@ -10,12 +10,6 @@ import { countValueOnly, failedOnce, flush, note, stats } from './telemetry.js'
 import { REASK_MS, ask, lastCause, nextValues, startShader } from './values.js'
 
 export const SCENE = 'bedroom'
-/**
- * How long a changed room shows alone, without the shader, before the shader starts over it again: the app takes five
- * or six seconds to show a changed room, and stopped a shader that ran through that swap for being too slow. The room
- * shown alone is the room as it stands, the ceiling light off included, so nothing on screen goes back to the lit room
- * while it waits.
- */
 export const SETTLE_MS = 7000
 
 const { theme, problems } = makeColors({
@@ -36,32 +30,26 @@ const { theme, problems } = makeColors({
     },
   },
 })
-/** The color problems makeColors reports, for a toast at load. */
 export const colorProblems = problems
 
-/** The theme: the colors and the backdrop with its glass. */
 export function lookOf(ctx: Ctx): ThemeSetArgs {
   return { colors: theme, backdrop: { scene: SCENE, glass: { blur: ctx.saved.blur, tint: '#0b0d18', opacity: ctx.saved.glass } } }
 }
 
 let isThemeSet = false
 let coveredBy: string | undefined
-/** Whether the theme is set: the card's theme button shows it. A set stands for the session whether or not a surface draws it. */
 export function isThemeOn(): boolean {
   return isThemeSet
 }
 
-/** The plugin whose theme replaced the room's while the room was on, until the room is set or cleared again. */
 export function coveringPlugin(): string | undefined {
   return isThemeSet ? coveredBy : undefined
 }
 
-/** Another plugin set its theme over the room's: the session has one theme, so the room no longer shows. */
 export function markCovered(plugin: string): void {
   coveredBy = plugin
 }
 
-/** Sets the bedroom's look and notes that the theme is on. */
 export async function setLook($: EngineInterface, ctx: Ctx): Promise<Awaited<ReturnType<EngineInterface['theme']['set']>>> {
   const set = await $.theme.set(lookOf(ctx))
   isThemeSet = true
@@ -69,7 +57,6 @@ export async function setLook($: EngineInterface, ctx: Ctx): Promise<Awaited<Ret
   return set
 }
 
-/** Clears the theme and notes that it is off. */
 export async function clearLook($: EngineInterface): Promise<Awaited<ReturnType<EngineInterface['theme']['clear']>>> {
   const cleared = await $.theme.clear()
   isThemeSet = false
@@ -86,30 +73,22 @@ let isReasking = false
 let askedAt: number | undefined
 
 let isStarted = false
-/**
- * Notes that session.start has read the clock and the saved room. A backdrop drawn before it shows the room alone with
- * no hold, which would be timed from nothing; session.start then asks the redraw that holds and starts the shader.
- */
 export function markStarted(): void {
   isStarted = true
 }
 
-/** Whether the room has started: a session no desktop window draws never starts it. */
 export function hasStarted(): boolean {
   return isStarted
 }
 
-/** Whether the shader runs now, every value seeded: a switch order before then is left to the seeding. */
 export function isShaderRunning(): boolean {
   return isShaderShown
 }
 
-/** Notes when a change asked for a redraw, for /bedroom stats. */
 export function noteAsked(): void {
   askedAt = performance.now()
 }
 
-/** Shows the room alone for SETTLE_MS, then brings the shader back with every value at its target. */
 export function holdShader($: EngineInterface, why: string): void {
   holdUntil = nowMs() + SETTLE_MS
   isShaderShown = false
@@ -122,7 +101,6 @@ export function holdShader($: EngineInterface, why: string): void {
   })
 }
 
-/** Whether the room shows alone now, waiting for the shader: a click in the wait is drawn into the room. */
 export function isHolding(): boolean {
   return nowMs() < holdUntil || shaderSource === ''
 }
@@ -136,13 +114,11 @@ function roomOfPiece(piece: Piece, ctx: Ctx): { sun: number; weather: number } |
   }
 }
 
-/** The room under the shader: the ceiling light on and the things the shader draws switched as it expects, so a switch never sends it again. */
 export function shaderRoom(ctx: Ctx): string {
   const saved = ctx.saved
   return bedroomSvg({ ...saved.state, tv: true, lava: false, pc: true, lamp: false, tape: false, console: false, light: true, titles: saved.titles, underShader: true }, saved.dim)
 }
 
-/** The room as it stands, drawn whole: what shows when no shader runs. With the shader setting off, the hour and weather the pieces give. */
 export function wholeRoom(ctx: Ctx): string {
   const saved = ctx.saved
   const look = ctx.setting('shader') ? undefined : builtPieces().map(piece => roomOfPiece(piece, ctx)).find(given => given !== undefined)
@@ -165,38 +141,30 @@ function counted(source: string, startedAt: number): void {
   }
 }
 
-/**
- * What to draw now: the room's source, and the shader's values while it plays. A changed room under the shader starts
- * a hold: the room shows as it stands for SETTLE_MS, then the shader starts over the lit room with every value seeded
- * from what is saved, so clicks made before it are kept.
- */
+function drawAlone($: EngineInterface, ctx: Ctx, startedAt: number, how: string): { source: string } {
+  isShaderShown = false
+  const source = wholeRoom(ctx)
+  counted(source, startedAt)
+  note(`render ${stats.renders} after ${lastCause()}: ${how}`)
+  flush($)
+  return { source }
+}
+
 export function draw($: EngineInterface, ctx: Ctx): { source: string; values?: Readonly<Record<string, number>> } {
   const startedAt = performance.now()
   const now = nowMs()
   if (!ctx.setting('shader')) {
     shaderSource = ''
-    isShaderShown = false
     noteShaderStart(undefined)
-    const source = wholeRoom(ctx)
-    counted(source, startedAt)
-    note(`render ${stats.renders} after ${lastCause()}: shader off`)
-    flush($)
-    return { source }
+    return drawAlone($, ctx, startedAt, 'shader off')
   }
-  const lit = shaderRoom(ctx)
   if (!isStarted) return { source: wholeRoom(ctx) }
+  const lit = shaderRoom(ctx)
   if (lit !== shaderSource) {
     shaderSource = lit
     holdShader($, 'the room changed')
   }
-  if (now < holdUntil) {
-    isShaderShown = false
-    const source = wholeRoom(ctx)
-    counted(source, startedAt)
-    note(`render ${stats.renders} after ${lastCause()}: the room alone`)
-    flush($)
-    return { source }
-  }
+  if (now < holdUntil) return drawAlone($, ctx, startedAt, 'the room alone')
   const isNewRoom = lit !== lastSource
   counted(lit, startedAt)
   if (!isShaderShown) {

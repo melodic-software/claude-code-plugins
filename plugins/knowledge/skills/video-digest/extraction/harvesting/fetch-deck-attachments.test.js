@@ -20,19 +20,11 @@ const publicLookup = async () => [{ address: "93.184.216.34" }];
 
 const fetchTransport = (url, address) => fetch(url, { redirect: "manual", address });
 
-/**
- * @param {string} location
- * @param {number} [status]
- */
 function redirectResponse(location, status = 302) {
   const headers = new Headers({ location });
   return { ok: false, status, headers, body: null };
 }
 
-/**
- * @param {Buffer} buffer
- * @param {{ ok?: boolean, status?: number, contentLength?: string | null }} [meta]
- */
 function fakeResponse(buffer, { ok = true, status = 200, contentLength } = {}) {
   const headers = new Headers();
   if (contentLength !== undefined && contentLength !== null) {
@@ -47,7 +39,6 @@ function fakeResponse(buffer, { ok = true, status = 200, contentLength } = {}) {
 }
 
 describe("fetchDeckAttachments", () => {
-  /** @type {string} */
   let sliceDir;
 
   beforeEach(() => {
@@ -60,29 +51,44 @@ describe("fetchDeckAttachments", () => {
     fs.rmSync(sliceDir, { recursive: true, force: true });
   });
 
-  /**
-   * @param {Array<Record<string, unknown>>} links
-   */
   function writeLinks(links) {
     fs.writeFileSync(path.join(sliceDir, "source", "harvested-links.json"), JSON.stringify(links));
   }
 
-  /**
-   * @param {() => Promise<unknown>} impl
-   */
   function stubFetch(impl) {
-    vi.stubGlobal("fetch", vi.fn(impl));
+    const fetchMock = vi.fn(impl);
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  function fetchDecks(options = {}) {
+    return fetchDeckAttachments(sliceDir, {
+      lookup: publicLookup,
+      transport: fetchTransport,
+      ...options,
+    });
   }
 
   it("streams a normal attachment to disk", async () => {
     writeLinks([{ type: "attachment", url: "https://example.com/spec.pdf" }]);
     stubFetch(async () => fakeResponse(Buffer.from("hello world"), { contentLength: "11" }));
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toHaveLength(1);
     expect(result.skipped).toHaveLength(0);
     expect(fs.readFileSync(result.fetched[0], "utf8")).toBe("hello world");
+  });
+
+  it("gives links that share a file name their own files", async () => {
+    const links = ["https://a.example/slides.pdf", "https://b.example/slides.pdf"];
+    writeLinks(links.map((url) => ({ url, type: "attachment" })));
+    stubFetch(async (url) => fakeResponse(Buffer.from(url)));
+
+    const result = await fetchDecks();
+
+    expect(result.fetched.map((file) => path.basename(file))).toEqual(["slides.pdf", "slides-2.pdf"]);
+    expect(result.fetched.map((file) => fs.readFileSync(file, "utf8"))).toEqual(links);
   });
 
   it("skips a deck whose sessionSlug would escape the slice, without fetching", async () => {
@@ -90,10 +96,9 @@ describe("fetchDeckAttachments", () => {
       { type: "deck", url: "https://example.com/x/.bashrc", sessionSlug: `${"../".repeat(4)}outside` },
       { type: "deck", url: "https://example.com/x/deck.pdf", sessionSlug: ".." },
     ]);
-    const fetchMock = vi.fn(async () => fakeResponse(Buffer.from("x"), { contentLength: "1" }));
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch(async () => fakeResponse(Buffer.from("x"), { contentLength: "1" }));
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped).toHaveLength(2);
@@ -105,7 +110,7 @@ describe("fetchDeckAttachments", () => {
     writeLinks([{ type: "deck", url: "https://example.com/deck.pdf", sessionSlug: "keynote-2026" }]);
     stubFetch(async () => fakeResponse(Buffer.from("deck"), { contentLength: "4" }));
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toEqual([
       path.join(sliceDir, "source", "decks", "keynote-2026", "deck.pdf"),
@@ -116,7 +121,7 @@ describe("fetchDeckAttachments", () => {
     writeLinks([{ type: "attachment", url: "https://example.com/huge.zip" }]);
     stubFetch(async () => fakeResponse(Buffer.from("x".repeat(50)), { contentLength: "9999999" }));
 
-    const result = await fetchDeckAttachments(sliceDir, { maxBytes: 10, lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks({ maxBytes: 10 });
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped[0]).toMatch(/too large/);
@@ -126,7 +131,7 @@ describe("fetchDeckAttachments", () => {
     writeLinks([{ type: "attachment", url: "https://example.com/lying.bin" }]);
     stubFetch(async () => fakeResponse(Buffer.from("x".repeat(100))));
 
-    const result = await fetchDeckAttachments(sliceDir, { maxBytes: 10, lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks({ maxBytes: 10 });
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped[0]).toMatch(/exceeded 10 bytes/);
@@ -143,7 +148,7 @@ describe("fetchDeckAttachments", () => {
 
     stubFetch(async () => fakeResponse(Buffer.from("x".repeat(100))));
 
-    const result = await fetchDeckAttachments(sliceDir, { maxBytes: 10, lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks({ maxBytes: 10 });
 
     expect(result.fetched).toHaveLength(0);
     expect(fs.readFileSync(destPath, "utf8")).toBe("previously-good-content");
@@ -153,7 +158,7 @@ describe("fetchDeckAttachments", () => {
     writeLinks([{ type: "attachment", url: "https://example.com/missing.pdf" }]);
     stubFetch(async () => fakeResponse(Buffer.from(""), { ok: false, status: 404 }));
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped[0]).toMatch(/HTTP 404/);
@@ -165,10 +170,9 @@ describe("fetchDeckAttachments", () => {
       { type: "attachment", url: "ftp://example.com/b.pdf" },
       { type: "attachment", url: "file:///etc/passwd" },
     ]);
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch();
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped).toHaveLength(3);
@@ -194,10 +198,9 @@ describe("fetchDeckAttachments", () => {
     "https://198.18.0.1/a.pdf",
   ])("rejects the non-public IP literal %s without fetching", async (url) => {
     writeLinks([{ type: "attachment", url }]);
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch();
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped[0]).toMatch(/blocked: non-public address/);
@@ -206,12 +209,10 @@ describe("fetchDeckAttachments", () => {
 
   it("rejects a hostname that resolves to a private address", async () => {
     writeLinks([{ type: "attachment", url: "https://internal.example.com/a.pdf" }]);
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch();
 
-    const result = await fetchDeckAttachments(sliceDir, {
+    const result = await fetchDecks({
       lookup: async () => [{ address: "93.184.216.34" }, { address: "10.0.0.5" }],
-      transport: fetchTransport,
     });
 
     expect(result.fetched).toHaveLength(0);
@@ -221,10 +222,9 @@ describe("fetchDeckAttachments", () => {
 
   it("rejects a redirect to a private host and stops before fetching it", async () => {
     writeLinks([{ type: "attachment", url: "https://example.com/a.pdf" }]);
-    const fetchMock = vi.fn(async () => redirectResponse("https://169.254.169.254/secret"));
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch(async () => redirectResponse("https://169.254.169.254/secret"));
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped[0]).toMatch(/blocked: non-public address 169\.254\.169\.254/);
@@ -235,7 +235,7 @@ describe("fetchDeckAttachments", () => {
     writeLinks([{ type: "attachment", url: "https://example.com/a.pdf" }]);
     stubFetch(async () => redirectResponse("//10.0.0.1/x"));
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped[0]).toMatch(/blocked: non-public address 10\.0\.0\.1/);
@@ -243,10 +243,9 @@ describe("fetchDeckAttachments", () => {
 
   it("skips when the host does not resolve", async () => {
     writeLinks([{ type: "attachment", url: "https://nowhere.example.com/a.pdf" }]);
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch();
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: async () => [], transport: fetchTransport });
+    const result = await fetchDecks({ lookup: async () => [] });
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped[0]).toMatch(/did not resolve/);
@@ -258,7 +257,7 @@ describe("fetchDeckAttachments", () => {
     const cancel = vi.fn(async () => {});
     stubFetch(async () => ({ ok: false, status: 503, headers: new Headers(), body: { cancel } }));
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.skipped[0]).toMatch(/HTTP 503/);
     expect(cancel).toHaveBeenCalledTimes(1);
@@ -268,7 +267,7 @@ describe("fetchDeckAttachments", () => {
     writeLinks([{ type: "attachment", url: "https://example.com/a.pdf" }]);
     stubFetch(async () => redirectResponse("http://example.com/a.pdf", 301));
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped[0]).toMatch(/not allowed \(https only\)/);
@@ -276,13 +275,11 @@ describe("fetchDeckAttachments", () => {
 
   it("follows a redirect to another public https host", async () => {
     writeLinks([{ type: "attachment", url: "https://example.com/a.pdf" }]);
-    const fetchMock = vi
-      .fn()
+    const fetchMock = stubFetch()
       .mockResolvedValueOnce(redirectResponse("/real/a.pdf"))
       .mockResolvedValueOnce(fakeResponse(Buffer.from("ok"), { contentLength: "2" }));
-    vi.stubGlobal("fetch", fetchMock);
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toHaveLength(1);
     expect(fetchMock.mock.calls[1][0]).toBe("https://example.com/real/a.pdf");
@@ -296,13 +293,11 @@ describe("fetchDeckAttachments", () => {
     writeLinks([{ type: "attachment", url: "https://example.com/a.pdf" }]);
     const answers = ["93.184.216.34", "93.184.216.35"];
     const lookup = vi.fn(async () => [{ address: answers.shift() }]);
-    const fetchMock = vi
-      .fn()
+    const fetchMock = stubFetch()
       .mockResolvedValueOnce(redirectResponse("/b.pdf"))
       .mockResolvedValueOnce(fakeResponse(Buffer.from("ok"), { contentLength: "2" }));
-    vi.stubGlobal("fetch", fetchMock);
 
-    await fetchDeckAttachments(sliceDir, { lookup, transport: fetchTransport });
+    await fetchDecks({ lookup });
 
     expect(fetchMock.mock.calls.map((call) => call[1].address)).toEqual([
       "93.184.216.34",
@@ -313,10 +308,9 @@ describe("fetchDeckAttachments", () => {
 
   it("gives up after the redirect hop cap", async () => {
     writeLinks([{ type: "attachment", url: "https://example.com/loop" }]);
-    const fetchMock = vi.fn(async () => redirectResponse("https://example.com/loop"));
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = stubFetch(async () => redirectResponse("https://example.com/loop"));
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped[0]).toMatch(/more than \d+ redirects/);
@@ -329,7 +323,7 @@ describe("fetchDeckAttachments", () => {
       throw new Error("network down");
     });
 
-    const result = await fetchDeckAttachments(sliceDir, { lookup: publicLookup, transport: fetchTransport });
+    const result = await fetchDecks();
 
     expect(result.fetched).toHaveLength(0);
     expect(result.skipped[0]).toMatch(/network down/);
@@ -343,7 +337,7 @@ describe("httpsTransport", () => {
     const sockets = [];
     const server = net.createServer((socket) => sockets.push(socket));
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+    const { port } = server.address();
     try {
       await expect(httpsTransport(`https://deck.invalid:${port}/a.pdf`, "127.0.0.1", 100)).rejects.toThrow(
         "request idle for 100 ms",
@@ -360,11 +354,10 @@ describe("httpsTransport headers", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("sends the User-Agent and Accept headers fetch sent by default", async () => {
-    /** @type {any} */
     let options;
-    vi.spyOn(https, "request").mockImplementation((/** @type {any} */ _url, /** @type {any} */ opts) => {
+    vi.spyOn(https, "request").mockImplementation((_url, opts) => {
       options = opts;
-      const request = /** @type {any} */ (new EventEmitter());
+      const request = new EventEmitter();
       request.end = () => request.emit("error", new Error("stop"));
       request.destroy = () => {};
       return request;
@@ -376,7 +369,6 @@ describe("httpsTransport headers", () => {
 
 describe("pinnedLookup", () => {
   it("answers every lookup with the vetted address", () => {
-    /** @type {unknown[]} */
     let received = [];
     const callback = vi.fn((...args) => {
       received = args;
@@ -387,7 +379,6 @@ describe("pinnedLookup", () => {
   });
 
   it("answers an all-records lookup with only the vetted address", () => {
-    /** @type {unknown[]} */
     let received = [];
     const callback = vi.fn((...args) => {
       received = args;

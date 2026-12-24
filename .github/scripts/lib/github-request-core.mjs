@@ -12,7 +12,6 @@ export const CREDENTIAL_SHAPES = Object.freeze([
 const MAX_ANSWER = 500;
 const MAX_DETAIL_BODY = 200;
 
-/** A call GitHub answered non-2xx: `status`, and `detail`, a redacted responseDetail line, apart from the message. */
 export class GitHubError extends Error {
   constructor(status, what, detail = "", { message } = {}) {
     super(message ?? `${what} failed with status ${status}`);
@@ -82,24 +81,18 @@ export async function responseDetail(response, { token = "" } = {}) {
   return fields.join(" ").replaceAll("%", "%25");
 }
 
-/** The annotation suffix for a thrown error's responseDetail, or "". */
 export const detailSuffix = (error) => (typeof error?.detail === "string" && error.detail ? ` [${error.detail}]` : "");
 
-/**
- * A GitHub fault: a 5xx or 429, a call the rate guard refused (RateLimitStop),
- * or a request that got no answer. What the call did is unknown, not wrong, so
- * a lane holds on it. Any other 4xx is not one.
- */
 export const isFault = (error) =>
   (error?.name === "GitHubError" && (error.status >= 500 || error.status === 429)) ||
   error?.name === "RateLimitStop" ||
   networkFailure(error);
 
-export function githubHeaders(token, { hasBody = false, extra = {}, apiVersion = GITHUB_API_VERSION, lowercase = false } = {}) {
+export function githubHeaders(token, { hasBody = false, extra = {}, lowercase = false } = {}) {
   const base = {
     Accept: GITHUB_ACCEPT_JSON,
     Authorization: `Bearer ${token}`,
-    "X-GitHub-Api-Version": apiVersion,
+    "X-GitHub-Api-Version": GITHUB_API_VERSION,
     ...(hasBody ? { "Content-Type": "application/json" } : {}),
     ...extra,
   };
@@ -135,13 +128,12 @@ export async function requestGitHub({
   if (!response.ok) {
     const what = errorLabel ?? `${method} ${url}`;
     const detail = await responseDetail(response, { token });
-    const message = formatErrorMessage ? await formatErrorMessage(response, { what, detail, token }) : undefined;
+    const message = formatErrorMessage ? await formatErrorMessage(response, { what }) : undefined;
     throw new GitHubError(response.status, what, detail, { message });
   }
   return response;
 }
 
-/** Every item of a list endpoint, 100 a page; more than `max` pages throws. */
 export async function paginate(call, apiPath, options = 50) {
   const { key, max = 50 } = typeof options === "number" ? { max: options } : options;
   const items = [];

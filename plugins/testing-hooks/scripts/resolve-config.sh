@@ -158,11 +158,24 @@ if [[ "${1:-}" == match ]]; then
   exit
 fi
 
+in_list() {
+  local v="$1" a
+  shift
+  for a in "$@"; do [[ "$v" == "$a" ]] && return 0; done
+  return 1
+}
+
+case "${1:-}" in
+  e2e) MODE_KEYS=(e2e_driver reuse_running_instance browser_driver) ;;
+  map) MODE_KEYS=(map_unit map_entry_points map_report_order file_findings file_findings_floor) ;;
+  write) MODE_KEYS=(tdd_refactor_step first_test) ;;
+  *) MODE_KEYS=() ;;
+esac
 ROOT=""
 QUICK=0
 MODE=scan
 users=()
-if [[ "${1:-}" == e2e || "${1:-}" == map || "${1:-}" == write ]]; then
+if ((${#MODE_KEYS[@]})); then
   MODE="$1"
   shift
 fi
@@ -176,12 +189,11 @@ while [[ $# -gt 0 ]]; do
     --user)
       [[ "$MODE" == e2e || "$MODE" == map ]] || die "--user is an e2e or map option"
       [[ $# -gt 1 && "$2" == *=* ]] || die "--user takes <key>=<value>"
-      case "$MODE:${2%%=*}" in
-        e2e:e2e_driver | e2e:reuse_running_instance | e2e:browser_driver) users+=("$2") ;;
-        map:map_unit | map:map_entry_points | map:map_report_order | map:file_findings | map:file_findings_floor) users+=("$2") ;;
-        e2e:*) die "--user names a run-e2e key: e2e_driver, reuse_running_instance or browser_driver" ;;
-        *) die "--user names a map key: map_unit, map_entry_points, map_report_order, file_findings or file_findings_floor" ;;
-      esac
+      if ! in_list "${2%%=*}" "${MODE_KEYS[@]}"; then
+        [[ "$MODE" == map ]] || die "--user names a run-e2e key: e2e_driver, reuse_running_instance or browser_driver"
+        die "--user names a map key: map_unit, map_entry_points, map_report_order, file_findings or file_findings_floor"
+      fi
+      users+=("$2")
       shift
       ;;
     --quick) QUICK=1 ;;
@@ -227,12 +239,7 @@ if [[ -n "$ROOT" ]]; then
 fi
 TEAM_NEW="${CONV_HOME:+$ROOT/$CONV_HOME/testing.yaml}"
 TEAM_DOCS="${CONV_HOME:+$ROOT/$CONV_HOME/testing.md}"
-PERSONAL_NEW="${CONV_HOME:+$ROOT/$CONV_HOME/testing.local.yaml}"
-
-PERSONAL=""
-if [[ -n "$ROOT" && -f "$PERSONAL_NEW" ]]; then
-  PERSONAL="$PERSONAL_NEW"
-fi
+PERSONAL="${CONV_HOME:+$ROOT/$CONV_HOME/testing.local.yaml}"
 
 warn_retired() {
   local seen=() f prev dup
@@ -259,20 +266,12 @@ under_link() {
   return 1
 }
 
-in_list() {
-  local v="$1" a
-  shift
-  for a in "$@"; do [[ "$v" == "$a" ]] && return 0; done
-  return 1
-}
-
 mode_keys() {
-  local key val src def f u raw lines allowed files=()
+  local key val src def f u raw lines allowed allowed_values=() files=()
   local -A user_val=()
   local tool_re='^[A-Za-z0-9._-]+$'
   for u in ${users[@]+"${users[@]}"}; do
     val="${u#*=}"
-    # shellcheck disable=SC2016 # the literal an unrendered option leaves
     [[ "$val" != '${user_config.'* ]] || val=""
     user_val[${u%%=*}]="$val"
   done
@@ -312,9 +311,9 @@ mode_keys() {
       break
     done
     [[ -n "$src" || -z "$u" ]] || val="$u" src=userConfig
-    # shellcheck disable=SC2086 # allowed is a fixed word list
+    read -ra allowed_values <<<"$allowed"
     if [[ -n "$src" ]] && {
-      if [[ "$key" == browser_driver ]]; then [[ ! "$val" =~ $tool_re ]]; else ! in_list "$val" $allowed; fi
+      if [[ "$key" == browser_driver ]]; then [[ ! "$val" =~ $tool_re ]]; else ! in_list "$val" "${allowed_values[@]}"; fi
     }; then
       if [[ -n "$val$raw" ]]; then
         warn "$src: $key: unknown value '${val:-$raw}'; using the default, $def"
@@ -328,30 +327,22 @@ mode_keys() {
     printf '%s\t%s\t%s\n' "$key" "$val" "$src"
   done
 }
-if [[ "$MODE" == e2e ]]; then
-  mode_keys e2e_driver reuse_running_instance browser_driver
-  exit 0
-elif [[ "$MODE" == map ]]; then
-  mode_keys map_unit map_entry_points map_report_order file_findings file_findings_floor
-  exit 0
-elif [[ "$MODE" == write ]]; then
-  mode_keys tdd_refactor_step first_test
+if [[ "$MODE" != scan ]]; then
+  mode_keys "${MODE_KEYS[@]}"
   exit 0
 fi
 
 layers=()
-declare -A layer_seen=()
 gather() {
   local f
   layers=()
-  layer_seen=()
   for f in "$1" ${PERSONAL:+"$PERSONAL"}; do
-    [[ -f "$f" && -z "${layer_seen[$f]:-}" ]] || continue
+    [[ -f "$f" ]] || continue
     ! under_link "$f" || die "layer is a symlink or under a symlinked directory, refusing to read it: $f"
     [[ -r "$f" ]] || die "layer is not readable: $f"
-    layer_seen[$f]=1
     layers+=("$f")
   done
+  records="$(load)" || exit 2
 }
 
 load() {
@@ -360,20 +351,16 @@ load() {
 }
 if [[ -f "$TEAM_NEW" ]]; then
   gather "$TEAM_NEW"
-  records="$(load)" || exit 2
   if [[ -f "$TEAM_DOCS" && ! -L "$TEAM_DOCS" ]] && grep -q '^```yaml config[[:space:]]*$' "$TEAM_DOCS"; then
     warn "$TEAM_NEW and $TEAM_DOCS both exist; using $TEAM_NEW, ignoring the docs block"
   fi
 elif [[ -f "$TEAM_DOCS" ]]; then
   gather "$TEAM_DOCS"
-  records="$(load)" || exit 2
   if [[ "$records" != block$'\t'* ]]; then
     gather ""
-    records="$(load)" || exit 2
   fi
 else
   gather ""
-  records="$(load)" || exit 2
 fi
 [[ ${#layers[@]} -gt 0 ]] || exit 0
 
@@ -450,13 +437,14 @@ while IFS=$'\t' read -r id key val; do
   [[ "$key" == files && -z "${shipped[$id]:-}" ]] && consumer_globs+=("$val")
 done <<<"$table"
 
-mapfile -t hook_globs < <(awk -f "$LOADER" "$PLUGIN"/skills/audit/adapters/*.yaml | awk -F'\t' '$2 == "files" { print $3 }')
+hook_globs=()
+((${#consumer_globs[@]})) && mapfile -t hook_globs < <(awk -f "$LOADER" "$PLUGIN"/skills/audit/adapters/*.yaml | awk -F'\t' '$2 == "files" { print $3 }')
 declare -A reported=()
 for g in ${consumer_globs[@]+"${consumer_globs[@]}"}; do
   [[ -z "${reported[$g]:-}" ]] || continue
   covered=0
   for h in "${hook_globs[@]}"; do
-    # shellcheck disable=SC2053 # the shipped glob is a pattern on purpose
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
     if [[ "$g" == "$h" ]] || [[ "$g" != *[*?[]* && "$g" == $h ]]; then
       covered=1
       break

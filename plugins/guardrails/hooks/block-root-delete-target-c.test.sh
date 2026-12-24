@@ -1,20 +1,31 @@
 #!/usr/bin/env bash
-# Command strings are literals the guard reads as written: $HOME stays text (SC2016), \\ is two backslashes (SC1003).
-# shellcheck disable=SC2016,SC1003
+# shellcheck disable=SC1003 # false-positive: a backslash in a command string is literal text
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 RDT_AB=""
 trap 'rm -rf "$TEST_TMPDIR" "$RDT_AB"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
 source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
 rdt_allowed_roots_fixture
-rdt_worktree_fixture
 
-RDT_IX_FORMS=()
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] && RDT_IX_FORMS+=("$rdt_cmd")
-done <<'EOF'
+rdt_table() {
+  local prefix="$1" suffix="$2" want="$3" row
+  shift 3
+  while IFS= read -r row; do
+    expect_both "$prefix$row$suffix" "$want" "$@" --command "$row"
+  done
+}
+rdt_table_cwd() {
+  local prefix="$1" suffix="$2" want="$3" row
+  shift 3
+  while IFS= read -r row; do
+    expect_both "$prefix$row$suffix" "$want" "$@" --command "$row"
+    expect_both "$prefix$row$suffix with a cwd" "$want" "$@" "${RDT_CWD[@]}" --command "$row"
+  done
+}
+
+mapfile -t RDT_IX_FORMS <<'EOF'
 python3 -c "import shutil; shutil.rmtree('TGT')"
 python -Bc "import shutil; shutil.rmtree('TGT', ignore_errors=True)"
 python3 -c "import os; os.remove('TGT')"
@@ -67,11 +78,7 @@ rdt_ar 'interpreter: a delete of the root itself blocks' 2 \
 expect_both 'interpreter: a delete of the toplevel blocks' 2 "${RDT_CWD[@]}" \
   --command "python3 -c \"import shutil; shutil.rmtree('.')\""
 
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] || continue
-  expect_both "interpreter: $rdt_cmd allowed" 0 --command "$rdt_cmd"
-  expect_both "interpreter: $rdt_cmd allowed with a cwd" 0 "${RDT_CWD[@]}" --command "$rdt_cmd"
-done <<'EOF'
+rdt_table_cwd 'interpreter: ' ' allowed' 0 <<'EOF'
 git commit -m "python3 -c 'import shutil; shutil.rmtree(\"/\")'"
 git commit -m 'fix' -m "node -e \"require('fs').rmSync('/', { recursive: true })\""
 echo 'ruby -rfileutils -e "FileUtils.rm_rf(\"/\")"'
@@ -99,10 +106,7 @@ done
 expect_both "interpreter: beside an interpreter's here-doc, every body is judged as its program" 2 \
   "${RDT_CWD[@]}" --command $'cat <<A\nimport shutil; shutil.rmtree("/")\nA\npython3 - <<B\nprint(1)\nB'
 
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] || continue
-  expect_both "interpreter: $rdt_cmd blocks" 2 --command "$rdt_cmd"
-done <<'EOF'
+rdt_table 'interpreter: ' ' blocks' 2 <<'EOF'
 python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1])" build
 python3 -c "import shutil, os; shutil.rmtree(os.path.expanduser('~'))"
 python3 -c "import shutil; shutil.rmtree(f'{d}/build')"
@@ -154,10 +158,7 @@ guard_invoke "${RDT_CWD[@]}" --command "python3 -c \"import shutil; shutil.rmtre
 assert_exit 'interpreter: an outside path exits 2' 2 "$GUARD_RC"
 assert_contains 'interpreter: the refusal names the path' "$GUARD_ERR" "the operand '/opt/nonexistent-rdt/x'"
 
-RDT_DS_FORMS=()
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] && RDT_DS_FORMS+=("$rdt_cmd")
-done <<'EOF'
+mapfile -t RDT_DS_FORMS <<'EOF'
 echo B64 | base64 -d | sh
 echo B64 | base64 --decode | bash
 printf %s B64 | base64 -D | zsh
@@ -214,11 +215,7 @@ expect_both 'decoder sink: decoded to a file under the scratchpad allowed' 0 \
   --payload "$(rdt_pl "echo cm0gLXJmIC8= | base64 -d > '$RDT_SPT/x.sh'" "$RDT_TOP" "$RDT_SPT")"
 rdt_ar 'decoder sink: decoded to a file under the root allowed' 0 \
   "echo cm0gLXJmIC8= | base64 -d > '$RDT_AR/child/x.sh'" "$RDT_AR"
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] || continue
-  expect_both "decoder sink: $rdt_cmd allowed" 0 --command "$rdt_cmd"
-  expect_both "decoder sink: $rdt_cmd allowed with a cwd" 0 "${RDT_CWD[@]}" --command "$rdt_cmd"
-done <<'EOF'
+rdt_table_cwd 'decoder sink: ' ' allowed' 0 <<'EOF'
 base64 -d build/rdt-x.b64 > build/rdt-x.bin
 base64 --decode build/rdt-x.b64 >> build/rdt-x.bin
 base64 -d -o build/rdt-x.bin build/rdt-x.b64
@@ -235,20 +232,14 @@ git commit -m 'eval "$(echo cm0gLXJmIC8= | base64 -d)"'
 echo 'bash <(xxd -r -p build/rdt-x.hex)'
 EOF
 
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] || continue
-  expect_both "decoder sink: PS $rdt_cmd blocks" 2 --tool PowerShell --command "$rdt_cmd"
-done <<'EOF'
+rdt_table 'decoder sink: PS ' ' blocks' 2 --tool PowerShell <<'EOF'
 iex ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('cm0gLXJmIC8=')))
 [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('cm0gLXJmIC8=')) | iex
 [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($b)) | Invoke-Expression
 Invoke-Expression ([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($b)))
 iex $([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('cm0gLXJmIC8=')))
 EOF
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] || continue
-  expect_both "decoder sink: PS $rdt_cmd allowed" 0 --tool PowerShell "${RDT_CWD[@]}" --command "$rdt_cmd"
-done <<'EOF'
+rdt_table 'decoder sink: PS ' ' allowed' 0 --tool PowerShell "${RDT_CWD[@]}" <<'EOF'
 [IO.File]::WriteAllBytes('build\rdt-x.bin', [Convert]::FromBase64String($b))
 [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)) | Out-File build\rdt-x.ps1
 [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)) | more
@@ -268,10 +259,7 @@ rdt_enc() {
     printf '%s\0' "${s:i:1}"
   done | base64 | tr -d '\n'
 }
-RDT_PSI_FORMS=()
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] && RDT_PSI_FORMS+=("$rdt_cmd")
-done <<'EOF'
+mapfile -t RDT_PSI_FORMS <<'EOF'
 Start-Process cmd -ArgumentList '/c rd /s /q TGT'
 Start-Process -FilePath cmd.exe -ArgumentList '/c','rd /s /q TGT' -Wait
 saps pwsh '-NoProfile','-Command','Remove-Item -Recurse -Force TGT'
@@ -311,7 +299,6 @@ rdt_psi() {
     expect_both "PS indirection: $label: $c" "$want" --tool PowerShell --command "$c" "$@"
   done
 }
-# portability-ok: Windows path strings in test fixtures, not regex/sed constructs
 rdt_psi 'a drive root blocks' 2 'C:\'
 rdt_psi 'HOME blocks' 2 '$HOME'
 rdt_psi 'outside the tree blocks' 2 'D:\rdt-x\y' "${RDT_CWD[@]}"
@@ -342,11 +329,7 @@ rdt_arp 'unset key: [IO.Directory]::Delete under the root blocks' 2 "[IO.Directo
 rdt_arp 'iex Remove-Item of the root itself blocks' 2 "iex \"Remove-Item -Recurse '$RDT_AR'\"" "$RDT_AR"
 rdt_arp 'gci | % Delete outside the root blocks' 2 "gci '$RDT_AO/x' | % { \$_.Delete() }" "$RDT_AR"
 
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] || continue
-  expect_both "PS indirection: $rdt_cmd allowed" 0 --tool PowerShell --command "$rdt_cmd"
-  expect_both "PS indirection: $rdt_cmd allowed with a cwd" 0 --tool PowerShell "${RDT_CWD[@]}" --command "$rdt_cmd"
-done <<'EOF'
+rdt_table_cwd 'PS indirection: ' ' allowed' 0 --tool PowerShell <<'EOF'
 git commit -m "Start-Process cmd '/c rd /s /q C:\'"
 git commit -m "iex 'Remove-Item -Recurse C:\'"
 git commit -m "pwsh -Command 'Remove-Item -Recurse C:\'"
@@ -362,10 +345,7 @@ Get-ChildItem C:\ | ForEach-Object { $_.Name }
 [IO.File]::Exists('C:\x')
 EOF
 
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] || continue
-  expect_both "PS indirection: $rdt_cmd blocks" 2 --tool PowerShell "${RDT_CWD[@]}" --command "$rdt_cmd"
-done <<'EOF'
+rdt_table 'PS indirection: ' ' blocks' 2 --tool PowerShell "${RDT_CWD[@]}" <<'EOF'
 $dirs | ForEach-Object { $_.Delete($true) }
 Get-Content list.txt | % { $_.Delete() }
 'C:\' | Get-ChildItem | Remove-Item -Recurse
@@ -432,7 +412,6 @@ rdt_mv() {
     expect_both "moves: PS $label: ${f//TGT/$tp}" "$want" --tool PowerShell --command "${f//TGT/"$tp"}" "$@"
   done
 }
-# portability-ok: Windows path strings in test fixtures, not regex/sed constructs
 rdt_mv 'a root blocks' 2 / 'C:\'
 rdt_mv 'HOME blocks' 2 '$HOME' '$HOME'
 rdt_mv 'outside the tree blocks' 2 /opt/nonexistent-rdt/x 'D:\rdt-x\y' "${RDT_CWD[@]}"
@@ -499,11 +478,7 @@ else
   rdt_skip "ln -s makes no real symlink on this host (1 case)"
 fi
 
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] || continue
-  expect_both "moves: $rdt_cmd allowed" 0 --command "$rdt_cmd"
-  expect_both "moves: $rdt_cmd allowed with a cwd" 0 "${RDT_CWD[@]}" --command "$rdt_cmd"
-done <<'EOF'
+rdt_table_cwd 'moves: ' ' allowed' 0 <<'EOF'
 git commit -m "mv ~ /dev/null"
 git commit -m "truncate -s 0 /etc/hosts; shred -u /etc/passwd"
 echo 'dd if=/dev/zero of=/dev/sda'
@@ -519,11 +494,7 @@ mvn -q package
 find build -name '*.o' | xargs mv -t build/rdt-out
 ls *.img | xargs -I{} dd if={} of=/dev/null
 EOF
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] || continue
-  expect_both "moves: PS $rdt_cmd allowed" 0 --tool PowerShell --command "$rdt_cmd"
-  expect_both "moves: PS $rdt_cmd allowed with a cwd" 0 --tool PowerShell "${RDT_CWD[@]}" --command "$rdt_cmd"
-done <<'EOF'
+rdt_table_cwd 'moves: PS ' ' allowed' 0 --tool PowerShell <<'EOF'
 git commit -m "Move-Item C:\ D:\x"
 Write-Output 'Clear-Content C:\x.txt'
 git commit -m "Set-Content -Path C:\*.txt -Value x"
@@ -535,18 +506,12 @@ Move-Item build\rdt-x D:\rdt-x\y
 Move-Item -Destination D:\rdt-x\y -Path build\rdt-x
 EOF
 
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] || continue
-  expect_both "moves: $rdt_cmd blocks" 2 "${RDT_CWD[@]}" --command "$rdt_cmd"
-done <<'EOF'
-mv /opt/nonexistent-rdt/x build/rdt-out
+rdt_table 'moves: ' ' blocks' 2 "${RDT_CWD[@]}" <<'EOF'
 mv build/rdt-x /opt/nonexistent-rdt/x build/rdt-out
 mv build/rdt-x /opt/nonexistent-rdt/{a,b}
 mv --t=build/rdt-out /opt/nonexistent-rdt/x
 mv .git build/rdt-git
 mv . ../rdt-out
-truncate -s 0 /opt/nonexistent-rdt/x
-shred -u /opt/nonexistent-rdt/x
 dd if=/dev/zero of=/opt/nonexistent-rdt/x
 dd if=/dev/zero of=""
 mv "$f" build/rdt-out
@@ -560,10 +525,7 @@ parallel mv build/rdt-x ~ ::: build/rdt-out
 parallel ::: 'mv ~ /dev/null'
 POSIXLY_CORRECT=1 shred -u build/rdt-x -n /opt/nonexistent-rdt/x
 EOF
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] || continue
-  expect_both "moves: PS $rdt_cmd blocks" 2 --tool PowerShell "${RDT_CWD[@]}" --command "$rdt_cmd"
-done <<'EOF'
+rdt_table 'moves: PS ' ' blocks' 2 --tool PowerShell "${RDT_CWD[@]}" <<'EOF'
 Move-Item (Get-Item build\rdt-x) build\rdt-out
 $files | Move-Item -Destination build\rdt-out
 Clear-Content (Join-Path $a b)

@@ -169,41 +169,32 @@ class ParseTests(unittest.TestCase):
         self.assert_error("a.b: c\n", 1, "plain key")
 
 
+def run(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 class CommandLineTests(unittest.TestCase):
     def test_prints_json_and_exit_codes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             good = Path(tmp) / "good.yaml"
             good.write_text("size:\n  file_lines: 500\n", encoding="utf-8")
-            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-                [sys.executable, str(SCRIPT), str(good)],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
+            result = run(str(good))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout), {"size": {"file_lines": 500}})
             bad = Path(tmp) / "bad.yaml"
             bad.write_text(
                 "languages:\n  typescript: { enabled: true }\n", encoding="utf-8"
             )
-            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-                [sys.executable, str(SCRIPT), str(bad)],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
+            result = run(str(bad))
             self.assertEqual(result.returncode, 2)
             self.assertIn("flow mapping", result.stderr)
             self.assertIn("line 2", result.stderr)
-        self.assertEqual(
-            subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-                [sys.executable, str(SCRIPT)],
-                capture_output=True,
-                text=True,
-                check=False,
-            ).returncode,
-            2,
-        )
+        self.assertEqual(run().returncode, 2)
 
 
 if __name__ == "__main__":

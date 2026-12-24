@@ -3,6 +3,7 @@
 const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
 
 const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } });
+const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const GOAL = "Settle the checkout layout before the sprint";
 const LEAD = "You're in. Answer this round's questions.";
 const shown = () => { const c = document.querySelector(".vf-orient"); return !!c && !c.hidden && c.getClientRects().length > 0; };
@@ -87,7 +88,7 @@ async function main() {
     ok("it brings the welcome card back", await until(ann, shown));
     ok("and the tour offer: the tour pref is cleared", await until(ann, () => !("tour" in (window.Core.snapshot()?.me?.prefs || {})) && !document.querySelector(".vf-orient-tour").hidden, null, 5000));
 
-    const pia = await rec.open(A.localUrl, { context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } });
+    const pia = await rec.open(A.localUrl, { context: PHONE });
     await joinAs(pia, "Pia");
     await until(pia, shown);
     const skip = await pia.evaluate(() => { const r = document.querySelector(".vf-orient-x").getBoundingClientRect(); return { h: r.height, w: r.width, in: r.left >= 0 && r.right <= innerWidth }; });
@@ -96,7 +97,7 @@ async function main() {
     ok("on a phone Skip closes it too", await until(pia, () => document.querySelector(".vf-orient").hidden));
 
     const IG_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 339.0.3.12.91 (iPhone14,5; iOS 17_5; en_US; en; scale=3.00; 1170x2532; 618423011)";
-    const ig = await rec.open(A.localUrl, { context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IG_UA } });
+    const ig = await rec.open(A.localUrl, { context: { ...PHONE, userAgent: IG_UA } });
     const banner = () => ig.evaluate(() => { const b = document.querySelector(".vf-banner"); return b && !b.hidden ? b.querySelector(".vf-banner-txt").textContent + " | " + b.querySelector("button").textContent : ""; });
     await joinAs(ig, "Ig");
     ok("in Instagram's browser a banner says to open the page in Safari, with Get your link", await until(ig, () => /in Instagram's browser.*open this page in Safari/.test(document.querySelector(".vf-banner:not([hidden]) .vf-banner-txt")?.textContent || "")
@@ -105,12 +106,12 @@ async function main() {
     await ig.locator(".vf-banner button", { hasText: "Get your link" }).tap();
     ok("  Get your link opens the device panel with its Keep this private warning, nothing copied unannounced, and the banner goes", await until(ig, () => document.querySelector(".vf-banner").hidden
       && !document.querySelector(".vf-devicepop").hidden && /^Keep this private: anyone with this link can answer, vote and chat as you\.$/.test(document.querySelector(".vf-devicepop").textContent.match(/Keep this private[^]*?you\./)?.[0] || "")), await banner());
-    const igOwner = await rec.open(A.ownerUrl, { context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: IG_UA } });
+    const igOwner = await rec.open(A.ownerUrl, { context: { ...PHONE, userAgent: IG_UA } });
     await until(igOwner, () => window.Core.snapshot()?.me?.role === "owner", null, 10000);
     await igOwner.waitForTimeout(1000);
     ok("  the owner in Instagram's browser never gets it: their link is the owner credential", await igOwner.evaluate(() => !/browser\. For pictures/.test(document.querySelector(".vf-banner:not([hidden])")?.textContent || "")));
     const ORCA_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.0.0 Mobile Safari/537.36 [FB_IAB/Orca-Android;FBAV/455.0.0.36.106;]";
-    const orca = await rec.open(A.localUrl, { context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: ORCA_UA } });
+    const orca = await rec.open(A.localUrl, { context: { ...PHONE, userAgent: ORCA_UA } });
     await joinAs(orca, "Orca");
     ok("  Messenger on Android is named Messenger, with Chrome", await until(orca, () => /in Messenger's browser.*open this page in Chrome/.test(document.querySelector(".vf-banner:not([hidden]) .vf-banner-txt")?.textContent || ""), null, 10000),
       await orca.evaluate(() => document.querySelector(".vf-banner .vf-banner-txt")?.textContent));

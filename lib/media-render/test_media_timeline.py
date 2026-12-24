@@ -1,13 +1,29 @@
 import unittest
+from typing import Any
 
 import media_captions
 import media_timeline as mt
 
 HOLD = {"min_seconds": 3.0, "seconds_per_word": 0.3, "extra_seconds": 1.0}
 
+BOARD_WORDS = (
+    ("One", 0.5),
+    ("two.", 0.9),
+    ("Three", 2.0),
+    ("four", 2.4),
+    ("five.", 2.8),
+)
 
-def board(**over):
-    b = {
+
+def narration(duration: float, *starts: tuple[str, float]) -> dict[str, Any]:
+    return {
+        "words": [{"word": w, "start": s, "end": s + 0.3} for w, s in starts],
+        "duration": duration,
+    }
+
+
+def board(**over: Any) -> dict[str, Any]:
+    b: dict[str, Any] = {
         "version": 1,
         "title": "T",
         "chapters": [{"id": "c1", "title": "Intro"}, {"id": "c2", "title": "Code"}],
@@ -112,19 +128,7 @@ class ParseTest(unittest.TestCase):
 
 class TimelineTest(unittest.TestCase):
     def test_holds_follow_paragraph_starts(self):
-        words = {
-            "words": [
-                {"word": w, "start": s, "end": s + 0.3}
-                for w, s in [
-                    ("One", 0.5),
-                    ("two.", 0.9),
-                    ("Three", 2.0),
-                    ("four", 2.4),
-                    ("five.", 2.8),
-                ]
-            ],
-            "duration": 4.0,
-        }
+        words = narration(4.0, *BOARD_WORDS)
         tl = mt.timeline(mt.parse(board()), words)
         self.assertEqual(
             [(h["start"], h["end"]) for h in tl["holds"]], [(0.0, 2.0), (2.0, 4.0)]
@@ -138,13 +142,7 @@ class TimelineTest(unittest.TestCase):
     def test_silent_moment_inside_narrated_board_holds_minimum(self):
         b = mt.parse(board())
         b["moments"][0]["narration"] = ""
-        words = {
-            "words": [
-                {"word": w, "start": s, "end": s + 0.3}
-                for w, s in [("Three", 0.2), ("four", 0.6), ("five.", 1.0)]
-            ],
-            "duration": 2.0,
-        }
+        words = narration(2.0, ("Three", 0.2), ("four", 0.6), ("five.", 1.0))
         tl = mt.timeline(b, words, HOLD)
         self.assertEqual(
             [(h["start"], h["end"]) for h in tl["holds"]], [(0.0, 3.0), (3.0, 5.0)]
@@ -182,19 +180,7 @@ class TimelineTest(unittest.TestCase):
     def test_a_minimum_longer_than_the_paragraph_pads_silence_and_moves_everything_after_it(
         self,
     ):
-        words = {
-            "words": [
-                {"word": w, "start": s, "end": s + 0.3}
-                for w, s in [
-                    ("One", 0.5),
-                    ("two.", 0.9),
-                    ("Three", 2.0),
-                    ("four", 2.4),
-                    ("five.", 2.8),
-                ]
-            ],
-            "duration": 4.0,
-        }
+        words = narration(4.0, *BOARD_WORDS)
         tl = mt.timeline(mt.parse(board()), words, minimum=[5.0, 1.0])
         self.assertEqual(
             [(h["start"], h["end"]) for h in tl["holds"]], [(0.0, 5.0), (5.0, 7.0)]

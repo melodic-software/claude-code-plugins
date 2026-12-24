@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Config-driven review-trigger gate and request-state machine.
-
-Generalizes the bot-review trigger flow: the trigger phrase, reviewer logins,
-gate context, and CI gateway context all come from caller configuration and
-are ALL absent by default, leaving the module dormant (`gate_state ==
-"absent"`). The trigger phrase is defined exactly once -- the posted comment
-and the recognizer regex both derive from the same configured value.
-"""
-
 from __future__ import annotations
 
 import re
@@ -36,19 +27,6 @@ SUBMITTED_REVIEW_STATES = {"APPROVED", "CHANGES_REQUESTED", "COMMENTED"}
 
 @dataclass(frozen=True)
 class ReviewTriggerConfig:
-    """Reviewer-bot integration configuration; every field ships absent.
-
-    `trigger_phrase` is the exact comment body that requests a review (the
-    recognizer regex derives from it -- one definition). `reviewer_logins`
-    names the bot account(s) whose reviews/reactions count as engagement.
-    `gate_context` is the StatusContext/CheckRun name of the review gate;
-    `ci_gateway_context` the aggregate CI check the trigger waits on.
-    `extra_bot_logins` carries the same operator declaration the rest of the
-    plugin reads (`FeedbackConfig`, `babysit_resolve_thread`): accounts whose
-    API metadata misreports them as users. It ships empty, leaving reviewer
-    recognition on structural bot detection alone.
-    """
-
     trigger_phrase: str = ""
     reviewer_logins: frozenset[str] = field(default_factory=frozenset)
     gate_context: str = ""
@@ -64,7 +42,6 @@ DEFAULT_REVIEW_TRIGGER_CONFIG = ReviewTriggerConfig()
 
 
 def trigger_regex(phrase: str) -> re.Pattern[str] | None:
-    """Derive the trigger-comment recognizer from the configured phrase."""
     tokens = [re.escape(token) for token in phrase.split()]
     if not tokens:
         return None
@@ -72,23 +49,6 @@ def trigger_regex(phrase: str) -> re.Pattern[str] | None:
 
 
 def is_review_bot_item(item: dict[str, Any], config: ReviewTriggerConfig) -> bool:
-    """True for an item authored by a configured reviewer account.
-
-    The account must be a bot AND one the operator named a reviewer; neither
-    half alone qualifies, so declaring an account a bot never promotes it to
-    reviewer. Bot-ness comes from GitHub's authoritative actor type, or from
-    the operator's own `extra_bot_logins` declaration -- the same override
-    `actor_kind` applies, for the same reason: an automation account that posts
-    as an ordinary user is exactly what that field exists for, and refusing it
-    here left this module reading a configured reviewer's real review as no
-    review at all (#1642). With `extra_bot_logins` unset the predicate is
-    structural-only, as it always was.
-
-    Bot-ness is delegated whole to `is_bot` rather than restated here, so this
-    module cannot drift from the classification every other consumer uses.
-    The one signal `is_bot` does not model is the normalized `is_bot` flag,
-    which `actor_kind` also tests separately.
-    """
     author = item.get("author")
     if not is_json_object(author):
         return False
@@ -161,7 +121,6 @@ def fetch_review_reactions(
 def fetch_reaction_signals(
     repo: str, number: int, pr: dict[str, Any], config: ReviewTriggerConfig
 ) -> list[dict[str, str]]:
-    """Fetch reviewer-bot reaction signals on the PR and trigger comments."""
     recognizer = trigger_regex(config.trigger_phrase)
     signals = fetch_review_reactions(
         f"repos/{repo}/issues/{number}/reactions?per_page=100",
@@ -201,7 +160,6 @@ def fetch_review_evidence(
     *,
     config: ReviewTriggerConfig,
 ) -> list[dict[str, str]]:
-    """Fetch all submitted reviewer-bot reviews/comments with their commit ids."""
     review_records = (
         reviews if reviews is not None else fetch_pull_request_reviews(repo, number)
     )
@@ -256,22 +214,6 @@ def has_current_head_review(
     config: ReviewTriggerConfig,
     not_before: datetime | None = None,
 ) -> bool:
-    """Whether a configured reviewer has submitted a review OF `head_sha`.
-
-    `not_before` narrows the match from "of this SHA" to "of this SHA during
-    its CURRENT occurrence as the head". GitHub retains a review against the
-    SHA, not against the head position, so a force-push A -> B -> A restores a
-    head whose earlier review still carries `commit_oid == A`; a caller holding
-    a server-observed lower bound on when the SHA became the head again passes
-    it here so that stale review stops counting as evidence about the new
-    occurrence. It FAILS CLOSED: a review with no parseable timestamp does not
-    match once a bound is supplied, because an undatable review cannot be shown
-    to postdate the bound.
-
-    It defaults to None -- no bound, match on the SHA alone -- because a caller
-    with no such clock (the review-trigger completion rule) has nothing sound
-    to compare against, and inventing one there would only guess.
-    """
     if not head_sha:
         return False
 
@@ -301,12 +243,6 @@ def has_current_head_review(
 def review_gate_state(
     checks: dict[str, Any], config: ReviewTriggerConfig
 ) -> dict[str, Any]:
-    """Derive the review-gate view of a classified check rollup.
-
-    With no configured contexts nothing matches, so every summarized state
-    degrades to "absent" and the gateway/green signals stay False -- the
-    dormant default.
-    """
     gate_context = config.gate_context.casefold()
     ci_gateway_context = config.ci_gateway_context.casefold()
     all_checks = [
@@ -352,20 +288,6 @@ def resolve_associated_reactions(
     head_sha: str,
     prior: dict[str, Any],
 ) -> list[dict[str, str]]:
-    """Scope raw reaction signals to `head_sha` using prior recorded state.
-
-    Reactions carry no commit SHA, so a reaction left on an earlier head
-    persists across pushes. A reaction is associated with `head_sha` only if
-    it was already recorded as current-head-associated for this exact head,
-    it is new since the last snapshot recorded for this head, or it sits on a
-    trigger comment attributed to this head's request/attempt history.
-    `prior` is a previously computed review-trigger state dict (this
-    module's own return value, or a durable snapshot of it) -- every caller
-    that gates on reaction signals (the state-machine candidate predicate and
-    the posting guard alike) must scope through this helper, never the raw
-    `reactions` list, or a stale earlier-head reaction can suppress the
-    current head's window forever.
-    """
     same_head = prior.get("reaction_head_sha") == head_sha
     reaction_ids = {_signal_id(signal) for signal in reactions}
     associated_reaction_ids: set[str] = set()
@@ -388,7 +310,6 @@ def resolve_associated_reactions(
         if signal.get("scope") == "trigger_comment"
         and str(signal.get("comment_id") or "") in known_trigger_comment_ids
     )
-    associated_reaction_ids.intersection_update(reaction_ids)
     return [
         signal for signal in reactions if _signal_id(signal) in associated_reaction_ids
     ]
@@ -414,14 +335,6 @@ def classify_review_request(
     observed_at: str,
     signals: ReviewRequestSignals = DEFAULT_REVIEW_REQUEST_SIGNALS,
 ) -> dict[str, Any]:
-    """Advance the review-request state machine for one PR.
-
-    `signals.review_trigger_allowed` is the caller's already-computed mutation-policy
-    verdict (base repo allowed and not archived); passing it in keeps this
-    module free of any trust-boundary policy import. `signals.branch_behind` is the
-    caller's `branch_freshness` verdict: a behind head is refreshed before it
-    is reviewed, and `request_review.py` rejects one on its live re-check.
-    """
     review_evidence = signals.review_evidence
     reaction_signals = signals.reaction_signals
     human_stop_required = signals.human_stop_required

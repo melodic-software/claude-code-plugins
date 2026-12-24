@@ -9,8 +9,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from save_point_chain import _git_toplevel, _write_atomic
-from save_point_doc import Doc, _die
+import plugin_paths
+from save_point_chain import _git_toplevel
+from save_point_doc import Doc, RefusedError
 from save_point_rails import _rail_regions
 from save_point_schema import (
     COPY_LINE,
@@ -26,16 +27,7 @@ _UNSAFE_GOAL_ARGV_CHARS = re.compile(r'["%!^&|<>]')
 
 
 @dataclass(frozen=True)
-class LaunchOptions:
-    pointer_only: bool = False
-    goal_condition: str | None = None
-    warnings: list[str] | None = None
-
-
-@dataclass(frozen=True)
 class RelayRequest:
-    shell: str | None
-    markdown: bool
     checkout_arg: str | None
     start_command_arg: str | None
 
@@ -83,44 +75,41 @@ def _build_pointer_prompt(
     prompt_path: str,
     shell: str,
     command: str,
-    opts: LaunchOptions,
-) -> str:
+    goal_condition: str | None,
+) -> tuple[str, str | None]:
+    resume = f"Read {prompt_path} and resume from that handoff."
     may_reach_cmd = (
         shell == "powershell"
         or command.startswith("Remove-Item ")
         or sys.platform == "win32"
     )
     if (
-        opts.goal_condition
+        goal_condition
         and may_reach_cmd
-        and _UNSAFE_GOAL_ARGV_CHARS.search(opts.goal_condition)
+        and _UNSAFE_GOAL_ARGV_CHARS.search(goal_condition)
     ):
         note = (
             "/goal was not armed because the condition contains shell metacharacters "
             "that Windows/PowerShell cannot pass safely in argv: "
-            f"run `/goal {opts.goal_condition}` in the new session "
+            f"run `/goal {goal_condition}` in the new session "
             f"(full prompt in {prompt_path})."
         )
-        if opts.warnings is not None:
-            opts.warnings.append(note)
-        else:
-            print(f"WARN: {note}", file=sys.stderr)
-        return f"Read {prompt_path} and resume from that handoff."
-    if opts.goal_condition:
-        return f"/goal {opts.goal_condition} (Read {prompt_path} and resume from that handoff.)"
-    if opts.goal_condition is not None:
-        return f"/goal Read {prompt_path} and resume from that handoff."
-    return f"Read {prompt_path} and resume from that handoff."
+        return resume, note
+    if goal_condition:
+        return f"/goal {goal_condition} ({resume})", None
+    if goal_condition is not None:
+        return f"/goal {resume}", None
+    return resume, None
 
 
 def _build_powershell_invocation(
-    command: str, prompt_path: str, pointer: str, pointer_only: bool
+    command: str, prompt_path: str, pointer: str | None
 ) -> str:
     if command.startswith("env "):
         command = "sh -c " + _ps_quote(command + ' "$1"') + " sh"
     else:
         command = _ps_invoke(command)
-    if pointer_only:
+    if pointer is not None:
         return (
             f"Get-Item -LiteralPath {_ps_quote(prompt_path)} -ErrorAction Stop | Out-Null; "
             f"{command} {_ps_quote(pointer)}"
@@ -140,10 +129,8 @@ def _launch_command(
     command: str,
     prompt: Path,
     shell: str | None,
-    *,
-    options: LaunchOptions | None = None,
+    pointer: str | None = None,
 ) -> str:
-    opts = options or LaunchOptions()
     if not checkout.is_absolute() or not checkout.is_dir():
         raise ValueError(
             f"launch checkout is not an existing absolute directory: {checkout}"
@@ -152,20 +139,17 @@ def _launch_command(
         raise ValueError("--start-command must be one nonempty line without backticks")
     resolved_shell = _resolve_shell(shell)
     prompt_path = prompt.absolute().as_posix()
-    pointer = _build_pointer_prompt(prompt_path, resolved_shell, command, opts)
     if resolved_shell == "powershell" or command.startswith("Remove-Item "):
-        launch_ps = _build_powershell_invocation(
-            command, prompt_path, pointer, opts.pointer_only
-        )
+        launch_ps = _build_powershell_invocation(command, prompt_path, pointer)
         if resolved_shell == "powershell":
             return f"Set-Location -LiteralPath {_ps_quote(str(checkout))} -ErrorAction Stop; & {{ {launch_ps} }}"
         invocation = f"pwsh -NoProfile -Command {shlex.quote(launch_ps)}"
     else:
         quoted_prompt = shlex.quote(prompt_path)
-        arg = shlex.quote(pointer) if opts.pointer_only else f'"$(cat {quoted_prompt})"'
+        arg = f'"$(cat {quoted_prompt})"' if pointer is None else shlex.quote(pointer)
         invocation = f"{command} {arg}"
         if sys.platform == "win32" and (
-            not opts.pointer_only or pointer.startswith("/goal ")
+            pointer is None or pointer.startswith("/goal ")
         ):
             invocation = "MSYS2_ARG_CONV_EXCL='/goal ' " + invocation
         invocation = f": < {quoted_prompt} && {invocation}"
@@ -180,26 +164,16 @@ def _relay_launch_command(
     *,
     goal_condition: str | None = None,
 ) -> tuple[str, str | None]:
-    """Build a sibling-relay launch command with a short pointer prompt."""
-    warnings: list[str] = []
-    launch = _launch_command(
-        checkout,
-        command,
-        prompt,
-        shell,
-        options=LaunchOptions(
-            pointer_only=True,
-            goal_condition=goal_condition,
-            warnings=warnings,
-        ),
+    pointer, note = _build_pointer_prompt(
+        prompt.absolute().as_posix(), _resolve_shell(shell), command, goal_condition
     )
-    return launch, (warnings[0] if warnings else None)
+    return _launch_command(checkout, command, prompt, shell, pointer), note
 
 
 def cmd_launch(args: argparse.Namespace) -> int:
     prompt = Path(args.file)
     if not prompt.is_file():
-        return _die(1, f"launch prompt file does not exist: {prompt}")
+        raise RefusedError(1, f"launch prompt file does not exist: {prompt}")
     try:
         if getattr(args, "relay", False):
             goal_condition = _goal_condition(
@@ -222,7 +196,7 @@ def cmd_launch(args: argparse.Namespace) -> int:
                 )
             )
     except ValueError as exc:
-        return _die(1, str(exc))
+        raise RefusedError(1, str(exc)) from exc
     return 0
 
 
@@ -275,7 +249,9 @@ def _consume_saved_launch(
     return False, checkout, old[1]
 
 
-def _emit_relay(lines: list[str], doc: Doc, req: RelayRequest) -> None:
+def _emit_relay(
+    lines: list[str], doc: Doc, shell: str | None, markdown: bool, req: RelayRequest
+) -> None:
     path = doc.path
     suppressed, saved_checkout, saved_command = _consume_saved_launch(
         lines, doc, checkout_override=req.checkout_arg
@@ -299,12 +275,12 @@ def _emit_relay(lines: list[str], doc: Doc, req: RelayRequest) -> None:
         checkout,
         start_command,
         prompt_file,
-        req.shell,
+        shell,
         goal_condition=_goal_condition(prompt),
     )
-    if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
+    if exc := plugin_paths.write_error(prompt_file, prompt):
         raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
-    display = ["```", launch, "```"] if req.markdown else [launch]
+    display = ["```", launch, "```"] if markdown else [launch]
     header = [
         f"Sibling relay (--relay): start a fresh session in {checkout.as_posix()} from {prompt_file.as_posix()}. The copy instructions below are the manual fallback.",
     ]
@@ -323,7 +299,7 @@ def _emit_launch(lines: list[str], doc: Doc, shell: str | None, markdown: bool) 
     try:
         launch = _launch_command(checkout, command, prompt_file, shell)
         prompt = _extract_copy_prompt(lines)
-        if exc := _write_atomic(prompt_file, prompt.encode("utf-8")):
+        if exc := plugin_paths.write_error(prompt_file, prompt):
             raise ValueError(f"cannot write launch prompt {prompt_file}: {exc}")
     except ValueError:
         lines[:0] = [f"Start command for the new session: {command}"]

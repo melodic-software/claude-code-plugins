@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# test-scope: docs/conventions/work-items.yaml docs/conventions/pr-pipeline.yaml .github/capabilities/package.json .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-limits.json lib/yaml-subset.mjs
+# test-scope: .github/scripts/release-publish-plugins/release-breaker.bash docs/conventions/work-items.yaml docs/conventions/pr-pipeline.yaml .github/capabilities/package.json .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/fixtures/commit-4c46c12-check-runs.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-limits.json lib/yaml-subset.mjs .github/scripts/lib/step-runtime.mjs
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DECIDE="$SCRIPT_DIR/decide-rebuild.sh"
@@ -8,7 +9,7 @@ DECIDE="$SCRIPT_DIR/decide-rebuild.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 FAILED=0
 
@@ -47,7 +48,6 @@ case "$1 $2" in
     json="{\"data\":{\"node\":{\"isInMergeQueue\":$FAKE_QUEUED}}}"
   fi ;;
 api\ repos/*)
-  # Only the release head has checks, so a read of any other commit fails.
   if [[ $2 != */commits/$HEAD_SHA/* ]]; then exit 8; fi
   if [[ $2 == */statuses\?* ]]; then
     if [[ ${FAKE_STATUSES:-} == fail ]]; then exit 1; fi
@@ -57,7 +57,6 @@ api\ repos/*)
   if [[ ${FAKE_RUNS:-} == fail ]]; then exit 1; fi
   if [[ ${FAKE_UNFINISHED:-} == fail && $2 != *check_name=* ]]; then exit 1; fi
   runs=${FAKE_RUNS:-"[{\"started_at\":\"2026-10-18T01:00:00Z\",\"status\":\"completed\",\"conclusion\":\"$FAKE_CI\",\"app\":{\"id\":15368}}]"}
-  # Filter on app_id and check_name as the API does, when the query asks for them.
   app=$(sed -n 's/.*[?&]app_id=\([0-9]*\).*/\1/p' <<<"$2")
   name=$(sed -n 's/.*[?&]check_name=\([^&]*\).*/\1/p' <<<"$2" | sed 's/%20/ /g')
   all=$(jq -c --arg app "$app" --arg name "$name" '[.[] | select(($app == "" or (.app.id | tostring) == $app) and ($name == "" or (.name // "ci-status") == $name))]' <<<"$runs")
@@ -80,11 +79,10 @@ commit() { tg commit -q --allow-empty -m "$1"; }
 new_fixture() {
   local origin="$TMP/origin.$RANDOM$RANDOM"
   git init -q --bare -b main "$origin"
-  R="$(mktemp -d "$TMP/clone.XXXXXX")"
+  R="$(mktemp -d "$TMP/clone.XXXXXX")" || exit 2
   git clone -q "$origin" "$R" 2>/dev/null
   tg checkout -q -b main
   mkdir -p "$R/scripts"
-  # shellcheck disable=SC2016  # the stub expands GATE_RC when it runs
   printf '#!/usr/bin/env bash\nexit "${GATE_RC:-0}"\n' >"$R/scripts/check-changelog-fragments.sh"
   chmod +x "$R/scripts/check-changelog-fragments.sh"
   tg add -A
@@ -96,6 +94,16 @@ new_fixture() {
   if [[ $1 == yes ]]; then commit 'main moves on'; fi
   tg push -q origin main release:release/plugins
   MAIN_SHA=$(tg rev-parse main)
+}
+
+declare -A FIXTURES=()
+shared_fixture() {
+  if [[ -z ${FIXTURES[$1]:-} ]]; then
+    new_fixture "$1"
+    FIXTURES[$1]="$HEAD_SHA $MAIN_SHA $R"
+  fi
+  read -r HEAD_SHA MAIN_SHA R <<<"${FIXTURES[$1]}"
+  tg checkout -q -f main
 }
 
 run_decide() {
@@ -112,14 +120,14 @@ val() { sed -n "s/^$1=//p" <<<"$GHOUT"; }
 pr_json() { printf '[{"id":"PR_n","number":7,"headRefOid":"%s","mergeable":"%s","isCrossRepository":false,"labels":[%s]}]' "$HEAD_SHA" "$1" "${2:+{\"name\":\"$2\"\}}"; }
 
 echo '# no open release pull request'
-new_fixture no
+shared_fixture no
 FAKE_PRS='[]' run_decide
 check 'none: exit 0' 0 "$RC"
 check 'none: rebuild' true "$(val rebuild)"
 check 'none: found=false' false "$(val found)"
 
 echo '# queued release pull request that main went stale under'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide FAKE_QUEUED=true GATE_RC=1
 check 'queued: exit 0' 0 "$RC"
 check 'queued: no rebuild' false "$(val rebuild)"
@@ -127,47 +135,53 @@ check 'queued: notice names the pull request and its queued head' 1 "$(grep -c "
 check 'queued: pull request outputs still written' "PR_n 7 $HEAD_SHA" "$(val id) $(val number) $(val head)"
 
 echo '# queued release pull request with a merge conflict'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json CONFLICTING)" run_decide FAKE_QUEUED=true
 check 'queued conflict: no rebuild' false "$(val rebuild)"
 
 echo '# queue lookup fails'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide FAKE_QUEUED=fail GATE_RC=1
 check 'lookup failure: non-zero exit' 1 "$((RC != 0))"
 check 'lookup failure: no rebuild written' '' "$(val rebuild)"
 
 echo '# not queued, main changed a file it changes'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=1
 check 'stale: exit 0' 0 "$RC"
 check 'stale: rebuild' true "$(val rebuild)"
 check 'stale: tree back on main' "$MAIN_SHA" "$(tg rev-parse HEAD)"
 
 echo '# not queued, merge conflict'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json CONFLICTING)" run_decide
 check 'conflict: rebuild' true "$(val rebuild)"
 
+echo '# not queued, the circuit breaker fails to run'
+shared_fixture no
+FAKE_PRS="$(pr_json CONFLICTING)" run_decide CIRCUIT_BREAKER_CLI="$TMP/absent-breaker.ts"
+check 'breaker failure: non-zero exit' 1 "$((RC != 0))"
+check 'breaker failure: no rebuild written' '' "$(val rebuild)"
+
 echo '# not queued, current'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=failure
 check 'current: exit 0' 0 "$RC"
 check 'current: no rebuild (a failure on a current base is not rebuilt)' false "$(val rebuild)"
 
 echo '# not queued, base behind main, ci-status failed'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=failure
 check 'behind+failed: rebuild' true "$(val rebuild)"
 
 echo '# not queued, base behind main, the check read fails'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_RUNS=fail
 check 'behind read failure: non-zero exit' 1 "$((RC != 0))"
 check 'behind read failure: no rebuild written' '' "$(val rebuild)"
 
 echo '# not queued, base behind main, ci-status failed, hold labels'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE do-not-merge)" run_decide GATE_RC=0 FAKE_CI=failure
 check 'do-not-merge: no rebuild' 'false ' "$(val rebuild) $(val deferred)"
 check 'do-not-merge: held' 1 "$(grep -cx 'held=true' <<<"$GHOUT")"
@@ -198,27 +212,24 @@ mkdir -p "$TMP/percent"
 printf '#!/usr/bin/env bash\necho "held by 100%%0Adone"\n' >"$TMP/percent/node"
 chmod +x "$TMP/percent/node"
 for ci in failure success; do
-  FAKE_PRS="$(
-    set -e
-    pr_json MERGEABLE do-not-merge
-  )" run_decide GATE_RC=0 FAKE_CI=$ci PATH="$TMP/percent:$TMP/bin:$PATH"
+  FAKE_PRS="$(pr_json MERGEABLE do-not-merge)" run_decide GATE_RC=0 FAKE_CI=$ci PATH="$TMP/percent:$TMP/bin:$PATH"
   check "ci-status $ci: a percent sign in a hold reason is escaped" 1 "$(grep -c '^::notice::.*100%250Adone' <<<"$OUT" || true)"
 done
 
 echo '# not queued, main changed a file it changes, hold label'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE do-not-merge)" run_decide GATE_RC=1
 check 'stale do-not-merge: rebuild (only the failure branch skips)' true "$(val rebuild)"
 
 echo '# not queued, merge conflict, hold label'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json CONFLICTING do-not-merge)" run_decide
 check 'conflict do-not-merge: rebuild (only the failure branch skips)' true "$(val rebuild)"
 FAKE_PRS="$(pr_json CONFLICTING do-not-merge)" run_decide GITHUB_EVENT_NAME=push FAKE_RUNS='[]'
 check 'push conflict do-not-merge: rebuild' true "$(val rebuild)"
 
 echo '# not queued, base behind main, ci-status passed'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=success
 check 'behind+passed: no rebuild' false "$(val rebuild)"
 FAKE_PRS="$(pr_json MERGEABLE do-not-merge)" run_decide GATE_RC=0 FAKE_CI=success
@@ -231,7 +242,7 @@ check 'behind+passed, hold read failure: non-zero exit (never queued)' 1 "$((RC 
 check 'behind+passed, hold read failure: no rebuild or held written' ' ' "$(val rebuild) $(val held)"
 
 echo '# not queued, current, hold labels keep it out of the merge queue'
-new_fixture no
+shared_fixture no
 for label in pr-verify-failed do-not-merge needs-human; do
   FAKE_PRS="$(pr_json MERGEABLE "$label")" run_decide GATE_RC=0
   check "current $label: exit 0" 0 "$RC"
@@ -244,34 +255,40 @@ FAKE_PRS="$(pr_json MERGEABLE needs-issue-linkage)" run_decide GATE_RC=0
 check 'current, other label: not held' '' "$(val held)"
 
 run() { printf '{"started_at":%s,"status":"completed","conclusion":"%s","app":{"id":%s}}' "$1" "$2" "${3:-15368}"; }
+running() { printf '{"started_at":%s,"status":"in_progress","conclusion":null,"app":{"id":15368}}' "$1"; }
 t1='"2026-10-18T01:00:00Z"' t2='"2026-10-18T02:00:00Z"'
 
 echo '# base behind main: another app posts a later ci-status success'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_RUNS="[$(run "$t1" failure),$(run "$t2" success 99)]"
 check 'other app: its later success does not decide (rebuild)' true "$(val rebuild)"
 check 'other app: reads only GitHub Actions runs' 1 "$(grep -c 'check_name=ci-status&app_id=15368' "$TMP/gh.log" || true)"
 
 echo '# base behind main: two runs start at the same time, one failed'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_RUNS="[$(run "$t1" failure),$(run "$t1" success)]"
 check 'tie: the failure decides (rebuild)' true "$(val rebuild)"
 
 echo '# base behind main: a failed run with no start time beside a later success'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_RUNS="[$(run "$t2" success),$(run null failure)]"
 check 'no start time: the failure decides (rebuild)' true "$(val rebuild)"
 
 echo '# base behind main: an earlier failure, then a later success'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_RUNS="[$(run "$t1" failure),$(run "$t2" success)]"
 check 'later success: no rebuild' false "$(val rebuild)"
 
-ci_status() { env PATH="$TMP/bin:$PATH" GH_LOG=/dev/null HEAD_SHA="$HEAD_SHA" GITHUB_REPOSITORY=o/r FAKE_RUNS="$1" bash "$SCRIPT_DIR/ci-status.sh" "$HEAD_SHA"; }
+status_script() {
+  local fake=$1
+  shift
+  env PATH="$TMP/bin:$PATH" GH_LOG="${CI_LOG:-/dev/null}" HEAD_SHA="$HEAD_SHA" GITHUB_REPOSITORY=o/r "$fake" bash "$SCRIPT_DIR/ci-status.sh" "$@" "$HEAD_SHA"
+}
+ci_status() { status_script "FAKE_RUNS=$1"; }
 echo '# ci-status.sh'
 check 'ci-status: no run is pending' pending "$(ci_status '[]')"
 check 'ci-status: only another app ran, pending' pending "$(ci_status "[$(run "$t2" success 99)]")"
-check 'ci-status: a running run is pending' pending "$(ci_status "[$(run "$t1" success),{\"started_at\":$t2,\"status\":\"in_progress\",\"conclusion\":null,\"app\":{\"id\":15368}}]")"
+check 'ci-status: a running run is pending' pending "$(ci_status "[$(run "$t1" success),$(running "$t2")]")"
 check 'ci-status: a later success passes' success "$(ci_status "[$(run "$t1" failure),$(run "$t2" success)]")"
 check 'ci-status: a tied cancel and failure is failure' failure "$(ci_status "[$(run "$t1" cancelled),$(run "$t1" failure)]")"
 check 'ci-status: a tied failure and cancel is failure' failure "$(ci_status "[$(run "$t1" failure),$(run "$t1" cancelled)]")"
@@ -281,12 +298,11 @@ named() { printf '{"name":"%s","started_at":%s,"status":"completed","conclusion"
 check 'ci-status: CI Status decides, not an older ci-status' success "$(ci_status "[$(named 'CI Status' "$t1" success),$(named ci-status "$t2" failure)]")"
 check 'ci-status: a red CI Status is failure' failure "$(ci_status "[$(named 'CI Status' "$t1" failure),$(named ci-status "$t1" failure)]")"
 check 'ci-status: ci-status decides a SHA with no CI Status run' failure "$(ci_status "[$(named ci-status "$t1" failure)]")"
-CI_LOG="$TMP/ci-status.log"
-: >"$CI_LOG"
-env PATH="$TMP/bin:$PATH" GH_LOG="$CI_LOG" HEAD_SHA="$HEAD_SHA" GITHUB_REPOSITORY=o/r FAKE_RUNS="[$(named 'CI Status' "$t1" success)]" bash "$SCRIPT_DIR/ci-status.sh" "$HEAD_SHA" >/dev/null
-check 'ci-status: a SHA with a CI Status run reads it alone' '1 0' "$(grep -c 'check_name=CI%20Status&app_id=15368' "$CI_LOG") $(grep -c 'check_name=ci-status' "$CI_LOG")"
+status_log="$TMP/ci-status.log"
+CI_LOG="$status_log" ci_status "[$(named 'CI Status' "$t1" success)]" >/dev/null
+check 'ci-status: a SHA with a CI Status run reads it alone' '1 0' "$(grep -c 'check_name=CI%20Status&app_id=15368' "$status_log") $(grep -c 'check_name=ci-status' "$status_log")"
 
-pr_verify() { env PATH="$TMP/bin:$PATH" GH_LOG=/dev/null HEAD_SHA="$HEAD_SHA" GITHUB_REPOSITORY=o/r FAKE_STATUSES="$1" bash "$SCRIPT_DIR/ci-status.sh" --verify "$HEAD_SHA"; }
+pr_verify() { status_script "FAKE_STATUSES=$1" --verify; }
 status() { printf '{"context":"%s","state":"%s","creator":{"id":%s}}' "$1" "$2" "${3:-41898282}"; }
 echo '# ci-status.sh --verify'
 check 'verify: no status is empty' '' "$(pr_verify '[]')"
@@ -298,80 +314,81 @@ check 'verify: the newest status decides' failure "$(pr_verify "[$(status pr-ver
 check 'verify: another creator is ignored' failure "$(pr_verify "[$(status pr-verify success 12345),$(status pr-verify failure)]")"
 check 'verify: only another creator is empty' '' "$(pr_verify "[$(status pr-verify success 583231)]")"
 RC=$(
+  set +e
   pr_verify fail >/dev/null 2>&1
   echo $?
 )
 check 'verify: a failed read exits non-zero' 1 "$RC"
 
 echo '# gate error'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=2
 check 'gate error: exit 2' 2 "$RC"
 check 'gate error: no rebuild written' '' "$(val rebuild)"
 
 echo '# push: no open release pull request'
-new_fixture no
+shared_fixture no
 FAKE_PRS='[]' run_decide GITHUB_EVENT_NAME=push
 check 'push none: exit 0' 0 "$RC"
 check 'push none: builds one (no checks to cancel)' 'true ' "$(val rebuild) $(val deferred)"
 
 echo '# push: main changed a file it changes, no checks running'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=1
 check 'push stale: exit 0' 0 "$RC"
 check 'push stale: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
 check 'push stale: tree back on main' "$MAIN_SHA" "$(tg rev-parse HEAD)"
 
 echo '# push: main changed a file it changes, checks running'
-new_fixture no
-FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=1 FAKE_RUNS="[{\"started_at\":\"2026-10-18T01:00:00Z\",\"status\":\"in_progress\",\"conclusion\":null,\"app\":{\"id\":15368}}]"
+shared_fixture no
+FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=1 FAKE_RUNS="[$(running "$t1")]"
 check 'push stale+running: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
 
 echo '# push: main changed a file it changes, no check has started'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=1 FAKE_RUNS='[]'
 check 'push stale+no run: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
 
 echo '# push: the check read fails'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=1 FAKE_RUNS=fail
 check 'push read failure: non-zero exit' 1 "$((RC != 0))"
 check 'push read failure: no rebuild written' '' "$(val rebuild)"
 
 echo '# push: merge conflict, no checks running'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json CONFLICTING)" run_decide GITHUB_EVENT_NAME=push
 check 'push conflict: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
 
 echo '# push: merge conflict, checks running'
-new_fixture no
-FAKE_PRS="$(pr_json CONFLICTING)" run_decide GITHUB_EVENT_NAME=push FAKE_RUNS="[{\"started_at\":\"2026-10-18T01:00:00Z\",\"status\":\"in_progress\",\"conclusion\":null,\"app\":{\"id\":15368}}]"
+shared_fixture no
+FAKE_PRS="$(pr_json CONFLICTING)" run_decide GITHUB_EVENT_NAME=push FAKE_RUNS="[$(running "$t1")]"
 check 'push conflict+running: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
 
 echo '# push: merge conflict, no run on the head'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json CONFLICTING)" run_decide GITHUB_EVENT_NAME=push FAKE_RUNS='[]'
 check 'push conflict+no run: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
 
 echo '# push: merge conflict, the check-run list read fails'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json CONFLICTING)" run_decide GITHUB_EVENT_NAME=push FAKE_RUNS='[]' FAKE_UNFINISHED=fail
 check 'push conflict list read failure: non-zero exit' 1 "$((RC != 0))"
 check 'push conflict list read failure: no rebuild written' '' "$(val rebuild)"
 
 echo '# push: base behind main, ci-status failed'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=0 FAKE_CI=failure
 check 'push behind+failed: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
 
 echo '# push: base behind main, the check read fails'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=0 FAKE_RUNS=fail
 check 'push behind read failure: non-zero exit' 1 "$((RC != 0))"
 check 'push behind read failure: no rebuild written' '' "$(val rebuild)"
 
 echo '# push: current'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=0
 check 'push current: no rebuild, not deferred' 'false ' "$(val rebuild) $(val deferred)"
 
@@ -379,54 +396,54 @@ lane() { printf '{"name":"test-bash","started_at":"2026-10-18T01:00:00Z","status
 red="$(run "$t1" failure)"
 
 echo '# push: ci-status completed red while a lane runs'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=0 FAKE_RUNS="[$red,$(lane in_progress)]"
 check 'push red+lane running: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
 check 'push red+lane running: reads only GitHub Actions runs' 1 "$(grep -c 'check-runs?app_id=15368&filter=all' "$TMP/gh.log" || true)"
 
 echo '# push: ci-status completed red while a lane waits for a runner'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=0 FAKE_RUNS="[$red,$(lane queued)]"
 check 'push red+lane queued: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
 
 echo '# push: main changed a file it changes while a lane runs'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=1 FAKE_RUNS="[$(run "$t1" success),$(lane in_progress)]"
 check 'push stale+lane running: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
 
 echo '# push: only another app has a run in progress'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=0 FAKE_RUNS="[$red,$(lane in_progress 99)]"
 check 'push other app running: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
 
 echo '# push: every run completed'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=0 FAKE_RUNS="[$red,$(lane completed)]"
 check 'push all completed: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
 
 echo '# push: the run in progress is on a later page'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=0 FAKE_PAGE_SIZE=2 FAKE_RUNS="[$red,$(lane completed),$(lane completed),$(lane in_progress)]"
 check 'push page crossed, lane running: no rebuild, deferred' 'false true' "$(val rebuild) $(val deferred)"
 
 echo '# push: every run completed, across pages'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=0 FAKE_PAGE_SIZE=2 FAKE_RUNS="[$red,$(lane completed),$(lane completed),$(lane completed)]"
 check 'push page crossed, all completed: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
 
 echo '# push: the check-run list read fails'
-new_fixture yes
+shared_fixture yes
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=push GATE_RC=0 FAKE_RUNS="[$red]" FAKE_UNFINISHED=fail
 check 'push list read failure: non-zero exit' 1 "$((RC != 0))"
 check 'push list read failure: no rebuild written' '' "$(val rebuild)"
 
 echo '# schedule: main changed a file it changes while a lane runs'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=1 FAKE_RUNS="[$(run "$t1" success),$(lane in_progress)]"
 check 'schedule stale+lane running: rebuild, not deferred' 'true ' "$(val rebuild) $(val deferred)"
 
 echo '# workflow_dispatch: main changed a file it changes'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=workflow_dispatch GATE_RC=1
 check 'dispatch stale: rebuild' true "$(val rebuild)"
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GITHUB_EVENT_NAME=workflow_dispatch GATE_RC=1 FAKE_RUNS="[$(run "$t1" success),$(lane in_progress)]"
@@ -538,24 +555,31 @@ run_ahead '{"errors":[{"message":"boom"}]}'
 check 'no repository in the response: non-zero exit' 1 "$((RC != 0))"
 check 'no repository in the response: no queue line' '' "$(grep '^queue=' <<<"$OUT" || true)"
 
-echo '# circuit breaker: trips on 2 actionable merge-queue ejections at current tip'
-new_fixture no
-EJECT_NODE="$(jq -cn --arg sha "$HEAD_SHA" '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
+eject_twice_node() {
+  jq -cn --arg sha "$HEAD_SHA" '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
   {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T01:00:00Z",beforeCommit:{oid:$sha}},
   {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T02:00:00Z",beforeCommit:{oid:$sha}}
-]}}}}')"
+]}}}}'
+}
+active_blocker() {
+  jq -cn --arg base "$1" --arg head "$HEAD_SHA" '{issueNumber:888,trippedBaseSha:$base,trippedHeadSha:$head}'
+}
+
+echo '# circuit breaker: trips on 2 actionable merge-queue ejections at current tip'
+shared_fixture no
+EJECT_NODE="$(eject_twice_node)"
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=success FAKE_NODE_JSON="$EJECT_NODE"
 check 'circuit breaker 2 ejections: exit 0' 0 "$RC"
 check 'circuit breaker 2 ejections: no rebuild, tripped' 'false true trip-blocker' "$(val rebuild) $(val tripped) $(val circuit-action)"
 check 'circuit breaker 2 ejections: trip-json names reason' 'ejection-threshold-reached' "$(val trip-json | jq -r '.reason')"
 
 echo '# circuit breaker: trips on PR CI failure at tip'
-new_fixture no
+shared_fixture no
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=failure
 check 'circuit breaker ci failure at tip: tripped' 'false true pr-ci-failure-at-tip' "$(val rebuild) $(val tripped) $(val trip-json | jq -r '.reason')"
 
 echo '# circuit breaker: trips on rebuild-budget-exhausted when already force-pushed onto main'
-new_fixture no
+shared_fixture no
 FORCE_NODE="$(jq -cn --arg main "$MAIN_SHA" '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
   {__typename:"HeadRefForcePushedEvent",afterCommit:{parents:{nodes:[{oid:$main}]}}}
 ]}}}}')"
@@ -563,33 +587,30 @@ FAKE_PRS="$(pr_json CONFLICTING)" run_decide FAKE_NODE_JSON="$FORCE_NODE"
 check 'circuit breaker budget exhausted: no rebuild, tripped' 'false true rebuild-budget-exhausted' "$(val rebuild) $(val tripped) $(val trip-json | jq -r '.reason')"
 
 echo '# circuit breaker: holds when active blocker matches current main, resumes when main advances'
-new_fixture no
-ACTIVE_SAME="$(jq -cn --arg base "$MAIN_SHA" --arg head "$HEAD_SHA" '{issueNumber:888,trippedBaseSha:$base,trippedHeadSha:$head}')"
+shared_fixture no
+ACTIVE_SAME="$(active_blocker "$MAIN_SHA")"
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=success ACTIVE_BLOCKER_JSON="$ACTIVE_SAME"
 check 'circuit breaker active blocker same base: held, no rebuild' 'false true hold-waiting-for-main' "$(val rebuild) $(val held) $(val circuit-action)"
 
-new_fixture yes
+shared_fixture yes
 OLD_BASE="$(git -C "$R" merge-base "$MAIN_SHA" "$HEAD_SHA")"
-ACTIVE_OLD="$(jq -cn --arg base "$OLD_BASE" --arg head "$HEAD_SHA" '{issueNumber:888,trippedBaseSha:$base,trippedHeadSha:$head}')"
+ACTIVE_OLD="$(active_blocker "$OLD_BASE")"
 FAKE_PRS="$(pr_json MERGEABLE)" run_decide GATE_RC=0 FAKE_CI=success ACTIVE_BLOCKER_JSON="$ACTIVE_OLD"
 check 'circuit breaker main advanced past blocker: resumes with rebuild=true' 'true ' "$(val rebuild) $(val tripped)"
 
 echo '# circuit breaker: CONFLICTING after main advances with prior ejections rebuilds instead of falsely re-tripping'
-new_fixture yes
+shared_fixture yes
 OLD_BASE="$(git -C "$R" merge-base "$MAIN_SHA" "$HEAD_SHA")"
-EJECT_CONFLICT_NODE="$(jq -cn --arg sha "$HEAD_SHA" '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
-  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T01:00:00Z",beforeCommit:{oid:$sha}},
-  {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T02:00:00Z",beforeCommit:{oid:$sha}}
-]}}}}')"
+EJECT_CONFLICT_NODE="$(eject_twice_node)"
 FAKE_PRS="$(pr_json CONFLICTING)" run_decide FAKE_NODE_JSON="$EJECT_CONFLICT_NODE"
 check 'circuit breaker conflicting behind main with 2 ejections: rebuilds instead of tripping' 'true ' "$(val rebuild) $(val tripped)"
 
-ACTIVE_CONFLICT_OLD="$(jq -cn --arg base "$OLD_BASE" --arg head "$HEAD_SHA" '{issueNumber:888,trippedBaseSha:$base,trippedHeadSha:$head}')"
+ACTIVE_CONFLICT_OLD="$(active_blocker "$OLD_BASE")"
 FAKE_PRS="$(pr_json CONFLICTING)" run_decide FAKE_NODE_JSON="$EJECT_CONFLICT_NODE" ACTIVE_BLOCKER_JSON="$ACTIVE_CONFLICT_OLD"
 check 'circuit breaker conflicting after main advances past blocker: resumes with rebuild=true' 'true ' "$(val rebuild) $(val tripped)"
 
 echo '# circuit breaker: enriches beforeCommitOid check runs and trips same-check-failure-threshold-reached below trip-after-ejections'
-new_fixture no
+shared_fixture no
 SAME_CHECK_CFG="$TMP/same-check-pipeline.yaml"
 cat >"$SAME_CHECK_CFG" <<'YAML'
 version: 2
@@ -634,7 +655,7 @@ check 'circuit breaker same-check failure: tripped with same-check reason' 'fals
 check 'circuit breaker same-check failure: prefers concrete check over CI Status' '["Verify Test Scope / Verify Test Scope (1)"]' "$(val trip-json | jq -c '.repeatedFailingChecks')"
 
 echo '# circuit breaker: removals before latest HeadRefForcePushedEvent are excluded from current head'
-new_fixture no
+shared_fixture no
 FORCE_THEN_ONE_NODE="$(jq -cn --arg sha "$HEAD_SHA" '{data:{node:{isInMergeQueue:false,timelineItems:{nodes:[
   {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T01:00:00Z",beforeCommit:{oid:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
   {__typename:"RemovedFromMergeQueueEvent",reason:"failed_checks",createdAt:"2026-12-17T02:00:00Z",beforeCommit:{oid:"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},

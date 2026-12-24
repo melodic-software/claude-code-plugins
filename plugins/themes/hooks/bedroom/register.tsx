@@ -10,8 +10,8 @@ import { describe, runCommand } from './core/commands.js'
 import { ctxOf, usePieces } from './core/context.js'
 import { SCENE, colorProblems, draw, holdShader, isThemeOn, markCovered, markStarted, setLook } from './core/render.js'
 import { load } from './core/saved.js'
-import { useEnabled, useOptions } from './core/settings.js'
-import { failed, flush, note } from './core/telemetry.js'
+import { isModEnabled, useEnabled, useOptions } from './core/settings.js'
+import { failed, failedOnce, flush, note } from './core/telemetry.js'
 import { ask, sendMinute, want } from './core/values.js'
 import { PIECES, addHooks, startPieces, tickPieces } from './pieces/index.js'
 
@@ -19,7 +19,6 @@ export { CHANGE_MS } from './card.js'
 export { aspectFrom, hitAt, hitsAt, switchesAt, toViewBox } from './core/clicks.js'
 export { TITLE_CAPS, withTitle } from './core/commands.js'
 
-/** Whether session.start has run: a desktop attaching before it leaves the start to session.start. */
 let isSessionUp = false
 let started = false
 let desktopGone = false
@@ -27,13 +26,18 @@ let desktopGone = false
 async function start($: EngineInterface): Promise<void> {
   if (started) return
   started = true
-  await $.command.register({
-    name: 'bedroom',
-    description:
-      'The bedroom theme of the themes plugin: alone it shows the settings card in the desktop app; status, tv, tape, console, pc, light, lamp, lava (on or off), time, date, weather, signal, hall, shader, sound, posters, dim, glass, blur, title (console, tape, pennant, pennant-top), sync, stats, calibrate, reset, on, off',
-  })
-  await load($)
-  await readNow($)
+  try {
+    await $.command.register({
+      name: 'bedroom',
+      description:
+        'The bedroom theme of the themes plugin: alone it shows the settings card in the desktop app; status, tv, tape, console, pc, light, lamp, lava (on or off), time, date, weather, signal, hall, shader, sound, posters, dim, glass, blur, title (console, tape, pennant, pennant-top), sync, stats, calibrate, reset, on, off',
+    })
+    await load($)
+    await readNow($)
+  } catch (error) {
+    started = false
+    throw error
+  }
   markStarted()
   const unpainted = colorProblems.find(line => line.startsWith("Desktop won't paint"))
   if (unpainted !== undefined) $.ui.toast(unpainted)
@@ -60,7 +64,6 @@ async function start($: EngineInterface): Promise<void> {
   await ask($, 'the session starting')
 }
 
-/** The bedroom theme: wires the hooks to core/, the settings card and the pieces of this build (pieces/index.ts). */
 export const register = (on: On, options: PluginOptions, gate?: ModEnablement): void => {
   useOptions(options)
   useEnabled(() => (gate ? gate.isEnabled() : true))
@@ -80,20 +83,20 @@ export const register = (on: On, options: PluginOptions, gate?: ModEnablement): 
   })
 
   on('session.attach', { surface: 'desktop' }, async ($, e, next) => {
-    if (gate && !gate.isEnabled()) return next(e)
+    if (!isModEnabled()) return next(e)
     desktopGone = false
     if (isSessionUp) await start($)
     return next(e)
   })
 
   on('session.detach', { surface: 'desktop' }, ($, e, next) => {
-    if (gate && !gate.isEnabled()) return next(e)
+    if (!isModEnabled()) return next(e)
     if (started) desktopGone = true
     return next(e)
   })
 
   on('theme.clear', async ($, e, next) => {
-    if (gate && !gate.isEnabled()) return next(e)
+    if (!isModEnabled()) return next(e)
     const cleared = await next(e)
     if (next.origin.plugin === $.plugin.name || !isThemeOn()) return cleared
     note(`${next.origin.plugin} cleared the theme while the room is on: setting the room again`)
@@ -109,7 +112,7 @@ export const register = (on: On, options: PluginOptions, gate?: ModEnablement): 
   }).catch(($, e, next) => next(e))
 
   on('theme.set', async ($, e, next) => {
-    if (gate && !gate.isEnabled()) return next(e)
+    if (!isModEnabled()) return next(e)
     const set = await next(e)
     if (next.origin.plugin === $.plugin.name || !isThemeOn()) return set
     note(`${next.origin.plugin} set its theme over the room: the room is covered until /bedroom on`)
@@ -120,7 +123,7 @@ export const register = (on: On, options: PluginOptions, gate?: ModEnablement): 
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Backdrop' }, ($, e, next) => {
-    if ((gate && !gate.isEnabled()) || e.props.plugin !== $.plugin.name || e.props.scene !== SCENE || e.surface !== 'desktop') return next(e)
+    if (!isModEnabled() || e.props.plugin !== $.plugin.name || e.props.scene !== SCENE || e.surface !== 'desktop') return next(e)
     const { Shader, Svg } = $.ui.resolve(e)
     const drawing = draw($, ctxOf($))
     const svg = <Svg source={drawing.source} alt="A teenager's bedroom in the country" isInteractive />
@@ -133,7 +136,7 @@ export const register = (on: On, options: PluginOptions, gate?: ModEnablement): 
   })
 
   on('ui.pointer', async ($, e, next) => {
-    if ((gate && !gate.isEnabled()) || e.scene !== SCENE) return next(e)
+    if (!isModEnabled() || e.scene !== SCENE) return next(e)
     const struck = await handleClick($, e)
     flush($)
     if (struck === undefined) return next(e)
@@ -142,7 +145,7 @@ export const register = (on: On, options: PluginOptions, gate?: ModEnablement): 
   })
 
   on('command.run', { command: 'bedroom' }, async ($, e, next) => {
-    if (gate && !gate.isEnabled()) return next(e)
+    if (!isModEnabled()) return next(e)
     const answer = await runCommand($, e.args)
     const isGone = desktopGone && !(await $.session.surfaces()).includes('desktop')
     const text = isGone ? `no desktop window shows this session; ${answer}` : answer
@@ -158,15 +161,15 @@ export const register = (on: On, options: PluginOptions, gate?: ModEnablement): 
   })
 
   on('ui.render', { component: 'Placed' }, async ($, e, next) => {
-    if ((gate && !gate.isEnabled()) || e.props.plugin !== $.plugin.name || !e.props.id.startsWith(CARD_ROW) || e.surface !== 'desktop') return next(e)
+    if (!isModEnabled() || e.props.plugin !== $.plugin.name || !e.props.id.startsWith(CARD_ROW) || e.surface !== 'desktop') return next(e)
     const now = await shownIn($, e.props.id, false)
     if (now === undefined) return next(e)
     return settingsCard($, $.ui.resolve(e), now)
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if ((gate && !gate.isEnabled()) || e.surface !== 'desktop') return next(e)
-    if (!started && isSessionUp) void start($).catch(error => failed('bedroom', 'start on a desktop render', error))
+    if (!isModEnabled() || e.surface !== 'desktop') return next(e)
+    if (!started && isSessionUp) void start($).catch(error => failedOnce('bedroom', 'start on a desktop render', error))
     const now = await shownIn($, undefined, true)
     if (now === undefined) return next(e)
     return settingsCard($, $.ui.resolve(e), now)

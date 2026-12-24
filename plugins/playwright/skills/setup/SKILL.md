@@ -45,7 +45,7 @@ CLI install. All are non-interactive. When the action is given, run it without a
 ## `check` (read-only)
 
 The main skill and its reference files are the single source of truth for what the CLI
-requires: `${CLAUDE_PLUGIN_ROOT}/skills/playwright/SKILL.md` (Prerequisite + quick start) and
+requires: `${CLAUDE_PLUGIN_ROOT}/skills/playwright/SKILL.md` (the "Requires `playwright-cli`" line + quick start) and
 `${CLAUDE_PLUGIN_ROOT}/skills/playwright/reference/` (`commands.md`, `windows-quirks.md`).
 
 **Read it first.** Probe what it actually does, don't recite this file. Then read the

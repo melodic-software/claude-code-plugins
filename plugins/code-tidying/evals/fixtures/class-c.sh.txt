@@ -14,7 +14,7 @@ start_worker() {
 
 fetch_status() {
   local attempt
-  # Retries three times because the upstream API drops the first connection after idle.
+  # First upstream API request after idle: https://api.example.com/docs/connections#idle
   local retries=3
   for ((attempt = 1; attempt <= retries; attempt++)); do
     if curl --silent --max-time "$timeout" "$api_url/status"; then

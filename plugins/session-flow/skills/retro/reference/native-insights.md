@@ -12,9 +12,9 @@ that makes it worth checking again.
 
 ## Why the verdict is complementary
 
-`/insights` is cross-session usage analytics: a report over many sessions, with no scoring
-dimensions and no path into the repo's rules or memory. This skill scores one session or handoff
-chain against fixed quality dimensions, checks feedback-memory regressions, and codifies learnings
+`/insights` is cross-session usage analytics: a report over many sessions, with no path
+into the repo's rules or memory. This skill reviews one session or handoff chain against fixed
+quality dimensions, checks feedback-memory regressions, and codifies learnings
 behind approval. `/session-flow:audit-sessions trends` is the nearest overlap, and it still reads
-this plugin's own score history rather than usage telemetry, so `/insights` sits beside it rather
+this plugin's own CI lane score history rather than usage telemetry, so `/insights` sits beside it rather
 than replacing either.

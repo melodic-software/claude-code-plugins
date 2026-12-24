@@ -1,8 +1,6 @@
 (() => {
-  /** The option id of a person's own "Something else…" option (shared/session.py OTHER_OPTION). */
   const OTHER = "other";
   const MOD_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? "Cmd" : "Ctrl";
-  /** The send key's hint for a multi-line field, as the composer shows it. */
   const keyHint = verb => `${MOD_KEY} + Enter to ${verb}`;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const listen = (t, ev, fn, opt) => t.addEventListener(ev, fn, opt);
@@ -14,7 +12,6 @@
   const REF = /(?<![\w./:@~\\#-])([\w.-]+\/[\w.-]+)#([1-9]\d{0,6})(?![\w-])|(?<![\w&#/])#([1-9]\d{0,6})(?![\w-])|(?<![\w./:@~\\-])(\.?[\w-]{2,}(?:\/\.?[\w-][\w.-]*)*\/\.?[\w-][\w.-]*\.[a-z][a-z0-9]{0,9})(?::([1-9]\d{0,6})(?:-([1-9]\d{0,6}))?)?(?![\w/-]|\.\w)/g;
   function link(text, url) { const a = el("a", "vf-link", text); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; }
   const web = url => { try { return ["http:", "https:"].includes(new URL(url).protocol); } catch { return false; } };
-  /** One line's inline markdown appended to parent; bold and emphasis hold the rest of the dialect. */
   function inline(parent, line, o = {}) {
     String(line ?? "").split(SPAN).forEach((part, i) => {
       if (!part) return;
@@ -49,7 +46,6 @@
     }
     if (i < s.length) plain(parent, s.slice(i));
   }
-  /** Text as markdown, a fragment of paragraphs, headings, lists and quotes. */
   function markdown(text, o = {}) {
     const f = document.createDocumentFragment();
     for (const block of String(text ?? "").replace(/\r/g, "").split(/\n\s*\n/)) {
@@ -84,9 +80,6 @@
   const plain = s => String(s ?? "").replace(/[*`#]/g, "").replace(/\s+/g, " ").trim();
   const firstSentence = s => { const t = plain(s); return (t.match(/^.*?[.!?](?=\s|$)/) || [t])[0].replace(/\.$/, ""); };
   const clip = (s, n) => { const w = plain(s).split(" ").filter(Boolean); return w.length > n ? w.slice(0, n).join(" ") + "…" : w.join(" "); };
-  /** A question as a lightning card: `status` is rec, withheld or none; `rec` the answer in a few words, `basis` its
-   *  reason, `alts` each other option's key and short label, `lines` the Flips if and Departs from lines
-   *  the basis states, and `commits` each commitment. Works on both pages' questions (`title` or `text`). */
   function lightning(q) {
     const basis = String(q.basis ?? ""), rec = String(q.recommendation ?? ""), lines = [];
     for (const m of basis.matchAll(LABELED)) if (plain(m[2])) lines.push([m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(), plain(m[2])]);
@@ -102,12 +95,6 @@
     };
   }
 
-  /** One page's kit. Its host gives:
-   *  pane(t)        the element whose height bounds textarea t: it grows with its text up to 40% of it, then scrolls;
-   *  grew(t)        what the page does once t has grown (keep it in view while typing);
-   *  drafts         {get(key), set(key, text)}, the unsent text per draftKey (an empty text drops the key);
-   *  mentionOn(f)   true while the page's @ list is open on f, and closeMention() to close it;
-   *  on(t, ev, fn, opt) how the page adds a listener it can take off again. */
   function kit({ pane, grew = () => {}, drafts = memory(), mentionOn = () => false, closeMention = () => {}, on = listen }) {
     const KIT = new WeakMap(), KITS = new Set();
     let booted = false;
@@ -137,7 +124,6 @@
       const n = k.f.value.length, t = n >= k.from ? `${n} / ${k.f.maxLength}` : "";
       if (k.count.textContent !== t) k.count.textContent = t;
     }
-    /** Each keyed field keeps what was typed under its last key and shows what its key holds now. */
     function swap() {
       for (const k of KITS) {
         if (!k.draftKey) { if (k.f.isConnected) { k.seen = true; paint(k); } else if (k.seen) KITS.delete(k); continue; }
@@ -150,9 +136,7 @@
         paint(k);
       }
     }
-    /** Every shown keyed field's unsent text into the draft store. */
     function store() { for (const k of KITS) if (k.key !== null) drafts.set(k.key, k.f.value); }
-    /** Clear a keyed field's text for a key it sent, shown or not. */
     function sent(f, key) {
       const k = KIT.get(f); drafts.set(key, "");
       if (k && k.key === key) { f.value = ""; if (f.tagName === "TEXTAREA") grow(f); paint(k); }
@@ -183,8 +167,7 @@
     if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
     window.dispatchEvent(new Event("core-viewport"));
   }
-  // iOS can hand a resize handler an offsetTop of 0 that reads right a moment later
-  // (https://bugs.webkit.org/show_bug.cgi?id=237851), and may send no event after it: measure again two frames on.
+  // iOS offsetTop reads 0 at first: https://bugs.webkit.org/show_bug.cgi?id=237851
   const refit = () => { fitViewport(); requestAnimationFrame(() => requestAnimationFrame(fitViewport)); };
   vv?.addEventListener("resize", refit);
   vv?.addEventListener("scroll", refit);

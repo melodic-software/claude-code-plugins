@@ -15,7 +15,9 @@ it does not print counts 0, and a file with no ceiling has a ceiling of 0.
 
 Subcommands:
     check            Run every counter. Exit 1 naming each counter, or each file
-                     of a per-file counter, above its ceiling.
+                     of a per-file counter, above its ceiling. With --base-ref
+                     <ref>, also exit 1 when the ceilings file allows more than
+                     it did at the merge base with <ref>, without a new reason.
     propose-tighten  Print the lower ceiling for every counter or file measured
                      below its own, measured like add. Writes only with --write,
                      and never raises one.
@@ -33,6 +35,12 @@ An exception missing a field, or past its expiry, fails the check. Exceptions
 are read in each file the command prints or the counter has a ceiling for. With
 the key false or absent, exceptions are not read.
 
+Reasons: --base-ref reports a raised or new ceiling, a changed command, field or
+ceiling shape, a removed counter, and break_glass switched on. A renamed file
+keeps its ceiling, and a new counter needs no reason. To allow the rest, write why
+in "reasons" under the counter's name, or under "break_glass". A reason that the
+merge base already has does not count again.
+
 Commands run through the shell from the current directory, so run this from the
 repository root. Nothing here knows which CI system calls it. A command still
 running after TIMEOUT_SECONDS, or when the ratchet is interrupted, is stopped
@@ -40,14 +48,17 @@ together with every process it started.
 
 File shape:
     {"break_glass": false,
+     "reasons": {"<counter name>": "<why it allows more now>"},
      "counters": [{"name": "...", "command": "...", "field": "spawns",
                    "ceiling": 6, "goal": "..."},
                   {"name": "...", "command": "...", "field": "violations",
                    "ceilings": {"src/a.ts": 3}, "goal": "..."}]}
 
 Exit: 0 every counter at or below its ceiling; 1 a counter or file above it, or
-a malformed or expired break-glass exception; 2 the ratchet could not run (a
-malformed file, a missing field, a failed command).
+a malformed or expired break-glass exception, or a loosened ceilings file without
+a new reason, or a goal that puts a rule at warn with no end date (a past date
+passes); 2 the ratchet could not run (a malformed file, a missing field, a failed
+command, a base ref that git cannot resolve), or add refused the counter.
 """
 
 from __future__ import annotations
@@ -84,6 +95,7 @@ if sys.platform == "win32":
 DEFAULT_FILE = ".performance/ratchets.json"
 KEYS = ("name", "command", "field", "ceiling", "goal")
 PER_FILE_KEYS = ("name", "command", "field", "ceilings", "goal")
+OPTIONAL_FILE_KEYS = {"break_glass", "reasons"}
 TIMEOUT_SECONDS = 300
 STOP_GRACE_SECONDS = 5
 SIGNAL_CHECK_SECONDS = 0.5
@@ -95,6 +107,55 @@ STOP_SIGNALS = [
 NUMBER = r"(\d+(?:\.\d+)?)"
 MARKER = re.compile(r"ratchet-break-glass\(([^)]*)\):(.*)")
 EXCEPTION_FIELDS = ("reason", "expires", "approved-by")
+WARN_END_DATE = re.compile(r"\bwarn until (\d{4}-\d{2}-\d{2}), then error\b", re.I)
+WARN = (
+    r"""["'`]?(?<![\w./-])warn(?:ing)?"""
+    r"""(?![\w(/]|\.\w|-(?!only|level|severity))["'`]?"""
+)
+COUNTED = (
+    r"(?:findings?|diagnostics?|issues?|problems?|alerts?|events?|spans?|traces?|calls?"
+    r"|annotations?|messages?|records?|entries|logs?|lines?|statements?)"
+)
+NOT_A_RULE = (
+    r"(?<![\w./-])(?:hooks?|checks?|scripts?|commands?|process(?:es)?|spawns?|sessions?"
+    r"|(?:one|per|each|every|an?)\s+(?!(?:rule|violation)\b)\w+)"
+)
+WARN_IN_ANOTHER_SENSE = re.compile(
+    rf"""
+    \b(?:{COUNTED}|(?:no|fewer|of)\ (?:(?:new|more)\ )?rules?)
+        (?:[\s=:]+(?:at|of|with|to|on|in|as|set|left|reported|the|level|severity))*
+        [\s=:]+{WARN}
+        (?!(?:[^.]|\.(?!\s|$))*\b(?:for\ now|until|later|pending|undecided|tbd|no\ (?:end\ )?date)\b)
+    | {WARN}(?:[\s-](?:only|level|severity)|!["'`]?)?\s+(?:rules|{COUNTED})\b
+    | (?:\b(?:not|never|no\ longer)|n't)\s+(?:(?:be|stay|set|kept|left|moved)\s+)?
+        (?:(?:at|on|to)\s+)?{WARN}
+    | \b(?:was|were|previously|formerly)\s+at\s+{WARN}
+    | \bmode\s*[=:]?\s*{WARN}
+    | {WARN}\s+(?:path|branch|case|verdict|decision|outcome|result|output)\b
+    | {NOT_A_RULE}\s+(?:(?:that|which)\s+)?(?:(?:still|only|currently)\s+)?
+        (?:(?:is|are|runs?|stays?|remains?)\s+)?(?:still\s+)?
+        in\s+(?:the\s+)?{WARN}\s+mode\b
+    | (?<!["'`])(?<!\b(?:in|at|on|to)\ )(?<!\bin\ the\ )(?<![:=]\ ){WARN}\s+mode\b
+    | \b(?:hooks?|checks?|scripts?|that|which|(?:enough|decides?|chooses?)\ to
+        |(?:blocks?|exits?|fails?|stops?)\ on)\s+{WARN}
+    | (?<!\bat\ ){WARN}\s+(?:the|an?|about|that|them|users?|people|once|twice)\b
+    | {WARN}\s+(?:and|or)\s+(?:info|error|debug|above|higher)\b
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+RULE_AT_WARN = re.compile(
+    rf"""
+    (?!["'`]?warning){WARN}
+    | \brule\s+(?:(?:only|currently|still)\s+)?warns\b
+    | \b(?:at|is|are|stays?|remains?|still|(?:set|kept|configured|left)\ as
+        |(?:set|moved?|changed|switched|turned|lowered|downgraded|back|down)\ to)
+        \s+(?:the\s+|an?\s+)?{WARN}
+    | \b(?:severity|level)[\s=:]+(?:of\s+)?{WARN}
+    | {WARN}[\s-](?:severity|level|only)\b
+    | \b(?:in|at|on|to)\s+(?:the\s+)?{WARN}\s+mode\b
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
 
 Number = int | float
 PerFileCounts = dict[str, Number]
@@ -118,28 +179,30 @@ def is_number(value: object) -> bool:
 
 def load(path: str) -> RatchetData:
     try:
-        with Path(path).open(encoding="utf-8") as handle:
-            data = json.load(handle)
+        text = Path(path).read_text(encoding="utf-8")
     except OSError as error:
         fail(f"cannot read the ceilings file {path}: {error}")
+    return parse(path, text)
+
+
+def parse(where: str, text: str) -> RatchetData:
+    try:
+        data = json.loads(text)
     except json.JSONDecodeError as error:
-        fail(f"{path} is not valid JSON: {error}")
-    validate(path, data)
+        fail(f"{where} is not valid JSON: {error}")
+    validate(where, data)
     return cast(RatchetData, data)
 
 
 def _validate_counter(where: str, raw_counter: object) -> str:
-    if not isinstance(raw_counter, dict):
+    if not isinstance(raw_counter, dict) or set(
+        cast(CounterEntry, raw_counter)
+    ) not in (set(KEYS), set(PER_FILE_KEYS)):
         fail(
             f"{where} must carry exactly the keys {', '.join(KEYS)}, "
             f"or {', '.join(PER_FILE_KEYS)} for a per-file counter."
         )
     counter = cast(CounterEntry, raw_counter)
-    if set(counter) not in (set(KEYS), set(PER_FILE_KEYS)):
-        fail(
-            f"{where} must carry exactly the keys {', '.join(KEYS)}, "
-            f"or {', '.join(PER_FILE_KEYS)} for a per-file counter."
-        )
     for key in ("name", "command", "field", "goal"):
         if not isinstance(counter[key], str) or not counter[key].strip():
             fail(f"{where}: {key} must be a non-empty string.")
@@ -162,18 +225,68 @@ def _validate_counter(where: str, raw_counter: object) -> str:
     return cast(str, counter["name"])
 
 
+def has_warn_end_date(goal: str) -> bool:
+    for match in WARN_END_DATE.finditer(goal):
+        with contextlib.suppress(ValueError):
+            datetime.date.fromisoformat(match.group(1))
+            return True
+    return False
+
+
+def says_rule_at_warn(goal: str) -> bool:
+    return bool(RULE_AT_WARN.search(WARN_IN_ANOTHER_SENSE.sub(" ", goal)))
+
+
+def way_to_error_severity(path: str, counter: CounterEntry, recorded: bool) -> str:
+    if not recorded:
+        return (
+            "with today's count per file as the baseline (add --per-file), and leave "
+            "warn out of the goal"
+        )
+    if "ceilings" in counter:
+        return f"and take warn out of the goal in {path}"
+    return (
+        f"remove this entry from {path}, record the counter again with add --per-file "
+        'and a goal without warn, and say why in "reasons" under '
+        f"{counter['name']!r} (--base-ref asks for it)"
+    )
+
+
+def warn_goal_problem(
+    path: str, counter: CounterEntry, *, recorded: bool = False
+) -> str | None:
+    goal: str = counter["goal"]
+    if has_warn_end_date(goal) or not says_rule_at_warn(goal):
+        return None
+    return (
+        f"{path}, counter {counter['name']!r}: the goal {goal!r} says that the rule is "
+        "at warn and gives no real end date, so nothing ever makes it an error. "
+        "Either ask the user for the date and end the goal with 'warn until "
+        "<YYYY-MM-DD>, then error', or run the rule at error severity now, "
+        f"{way_to_error_severity(path, counter, recorded)}. If no rule is at warn and "
+        "the goal means what the command counts, say so: 'no new findings at warning "
+        "severity'. Inventing a date, or rewording the goal while the rule stays at "
+        "warn, is not a fix."
+    )
+
+
 def validate(path: str, data: object) -> None:
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or set(
+        cast(dict[object, object], data)
+    ) - OPTIONAL_FILE_KEYS != {"counters"}:
         fail(
-            f'{path} must be an object with the key "counters" and, optionally, "break_glass".'
+            f'{path} must be an object with the key "counters" and, optionally, '
+            '"break_glass" and "reasons".'
         )
     mapping = cast(dict[object, object], data)
-    if set(mapping) - {"break_glass"} != {"counters"}:
-        fail(
-            f'{path} must be an object with the key "counters" and, optionally, "break_glass".'
-        )
     if not isinstance(mapping.get("break_glass", False), bool):
         fail(f'{path}: "break_glass" must be true or false.')
+    reasons = mapping.get("reasons", {})
+    if not isinstance(reasons, dict) or not all(
+        isinstance(reason, str) and reason.strip()
+        for reason in cast(dict[object, object], reasons).values()
+    ):
+        fail(f'{path}: "reasons" must be an object of counter name to its reason.')
     counters = mapping["counters"]
     if not isinstance(counters, list):
         fail(f'{path}: "counters" must be a list.')
@@ -197,12 +310,7 @@ def save(path: str, data: RatchetData) -> None:
 
 
 def start(command: str) -> tuple[subprocess.Popen[str], int]:
-    """Start the command; return it with the id of what holds all it starts.
-
-    That is its session on POSIX and a job object on Windows, which the process
-    joins while suspended, so nothing can start outside the job.
-    """
-    process = subprocess.Popen(  # noqa: S602  # counter command is an explicit shell command from the ratchet file
+    process = subprocess.Popen(  # noqa: S602  # outside-limit: the ceilings file states each counter command as a shell line
         command,
         shell=True,
         stdout=subprocess.PIPE,
@@ -228,19 +336,46 @@ def start(command: str) -> tuple[subprocess.Popen[str], int]:
     return process, job
 
 
-def signal_session(session: int, signum: int) -> bool:
-    """Signal every process group in the session; False when none is left.
+def run_program(program: str, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
+        [program, *args],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
 
-    One group is not enough: a child such as `timeout` moves to its own.
-    """
+
+def run_git(*args: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return run_program("git", *args)
+    except OSError as error:
+        fail(f"cannot run git: {error}")
+
+
+def git(*args: str) -> str:
+    result = run_git(*args)
+    if result.returncode != 0:
+        fail(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+    return result.stdout
+
+
+def merge_base(ref: str) -> str:
+    result = run_git("merge-base", ref, "HEAD")
+    if result.returncode == 1:
+        fail(
+            f"{ref} and HEAD have no common commit in this clone. Fetch the full "
+            "history of both (git fetch --unshallow, or a full checkout in CI), or "
+            "pass the ref that this branch started from."
+        )
+    if result.returncode != 0:
+        fail(f"git cannot resolve --base-ref {ref}: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def signal_session(session: int, signum: int) -> bool:
     groups = {session}
     with contextlib.suppress(OSError):
-        listing = subprocess.run(
-            ["ps", "-A", "-o", "pid="],  # noqa: S607 - ps is on PATH on every POSIX host
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        listing = run_program("ps", "-A", "-o", "pid=")
         for pid in map(int, listing.stdout.split()):
             with contextlib.suppress(OSError):
                 if os.getsid(pid) == session:
@@ -254,10 +389,6 @@ def signal_session(session: int, signum: int) -> bool:
 
 
 def stop(process: subprocess.Popen[str], holder: int) -> None:
-    """Stop the command and every process it started, then reap its shell.
-
-    On POSIX they get SIGTERM, then SIGKILL after STOP_GRACE_SECONDS.
-    """
     if sys.platform == "win32":
         KERNEL32.TerminateJobObject(holder, 1)
         process.kill()
@@ -281,11 +412,6 @@ def _communicate_step(process: subprocess.Popen[str]) -> tuple[str, str] | None:
 
 
 def run(name: str, command: str) -> str:
-    """Return the command's output, or stop all it started at the limit or on a signal.
-
-    Ctrl-C and the stop signals are only recorded while the command runs, so none
-    can cut the stop short, then raised again.
-    """
     caught: list[int] = []
     handlers = {
         signum: signal.signal(signum, lambda signum, _frame: caught.append(signum))
@@ -380,7 +506,6 @@ def exception_problem(text: str, today: datetime.date) -> str | None:
 
 
 def exceptions(name: str, path: str) -> tuple[int, list[str]]:
-    """Count the valid break-glass exceptions for counter `name` in `path`."""
     try:
         with Path(path).open(encoding="utf-8", errors="replace") as handle:
             lines = handle.read().splitlines()
@@ -404,7 +529,6 @@ def exceptions(name: str, path: str) -> tuple[int, list[str]]:
 def judge_files(
     counter: CounterEntry, counts: PerFileCounts, break_glass: bool
 ) -> list[JudgeRow]:
-    """One (path, value, ceiling, allowed, problems) row per counted or ceilinged file."""
     ceilings: PerFileCounts = counter["ceilings"]
     rows: list[JudgeRow] = []
     for path in sorted(set(counts) | set(ceilings)):
@@ -417,23 +541,32 @@ def judge_files(
     return rows
 
 
+def print_fix(counter: CounterEntry) -> None:
+    name: str = counter["name"]
+    print(
+        f"FIX    {name}: remove the new occurrences until each count named above is "
+        f"back at its ceiling. This command prints the counts: {counter['command']}\n"
+        "       Raising a ceiling, changing the command or excluding a file is not a fix."
+    )
+
+
 def check_per_file(
     counter: CounterEntry, counts: PerFileCounts, break_glass: bool
 ) -> int:
     name: str = counter["name"]
     field: str = counter["field"]
-    above = below = 0
+    above = below = broken = 0
     for path, value, ceiling, allowed, problems in judge_files(
         counter, counts, break_glass
     ):
         for problem in problems:
-            above += 1
+            broken += 1
             print(f"BROKEN {name}: break-glass exception at {problem}")
         if value > ceiling + allowed:
             above += 1
             print(
-                f"ABOVE  {name}: {path} {field}={value} > ceiling {ceiling} "
-                f"(protects: {counter['goal']})"
+                f"ABOVE  {name}: {path} {field}={value} > ceiling {ceiling}, "
+                f"{value - ceiling - allowed:g} too many (protects: {counter['goal']})"
             )
         elif value > ceiling:
             print(
@@ -443,12 +576,100 @@ def check_per_file(
         elif value < ceiling:
             below += 1
     total = sum(counts.values())
-    if not above:
+    if above:
+        print_fix(counter)
+    if not above and not broken:
         tail = f"; propose-tighten can lower {below}" if below else ""
         print(
             f"OK     {name}: every file at or below its ceiling ({field}={total} total){tail}"
         )
-    return above
+    return above + broken
+
+
+def at_merge_base(path: str, base_ref: str) -> tuple[RatchetData | None, str]:
+    base = merge_base(base_ref)
+    top = Path(git("rev-parse", "--show-toplevel").strip()).resolve()
+    try:
+        tracked = Path(path).resolve().relative_to(top).as_posix()
+    except ValueError:
+        fail(f"{path} is outside the repository {top}, so --base-ref cannot read it.")
+    if not git("ls-tree", "--full-tree", "--name-only", base, "--", tracked):
+        return None, base
+    return parse(f"{path} at {base[:12]}", git("show", f"{base}:{tracked}")), base
+
+
+def renames_since(base: str) -> dict[str, str]:
+    fields = git("diff", "--name-status", "--diff-filter=R", "-M", "-z", base).split(
+        "\0"
+    )
+    return dict(zip(fields[2::3], fields[1::3], strict=False))
+
+
+def shape(counter: CounterEntry) -> str:
+    return "one ceiling per file" if "ceilings" in counter else "one ceiling"
+
+
+def loosened_counter(
+    old: CounterEntry, new: CounterEntry | None, renamed: dict[str, str]
+) -> list[str]:
+    if new is None:
+        return ["the counter was removed or renamed"]
+    changes = [
+        f"{key} {old[key]!r} -> {new[key]!r}"
+        for key in ("command", "field")
+        if old[key] != new[key]
+    ]
+    if shape(old) != shape(new):
+        return [*changes, f"{shape(old)} -> {shape(new)}"]
+    if "ceiling" in new:
+        before, after = {"": old["ceiling"]}, {"": new["ceiling"]}
+    else:
+        before, after = old["ceilings"], new["ceilings"]
+    for file, ceiling in after.items():
+        origin = file if file in before else renamed.get(file, file)
+        kept = origin != file and origin in after
+        was = 0 if kept else before.get(origin, 0)
+        if ceiling > was:
+            note = f" (renamed from {origin}: remove that entry)" if kept else ""
+            changes.append(f"{file} ceiling {was} -> {ceiling}{note}".strip())
+    return changes
+
+
+def reason_for(name: str, data: RatchetData) -> str:
+    return " ".join(data.get("reasons", {}).get(name, "").split())
+
+
+def check_against_base(path: str, base_ref: str, data: RatchetData) -> int:
+    before, base = at_merge_base(path, base_ref)
+    if before is None:
+        print(f"NOTE   {path} is new since {base_ref}, so no ceiling is compared")
+        return 0
+    renamed = renames_since(base)
+    after = {counter["name"]: counter for counter in data["counters"]}
+    loosened = {
+        counter["name"]: loosened_counter(counter, after.get(counter["name"]), renamed)
+        for counter in before["counters"]
+    }
+    if data.get("break_glass", False) and not before.get("break_glass", False):
+        loosened["break_glass"] = ["switched on"]
+    unexplained = 0
+    for name, changes in loosened.items():
+        reason = reason_for(name, data)
+        explained = reason and reason != reason_for(name, before)
+        for change in changes:
+            print(f"LOOSER {name}: {change}")
+        if changes and explained:
+            print(f"REASON {name}: {reason}")
+        elif changes:
+            unexplained += 1
+            print(
+                f"FIX    {name}: in {path}, restore what the merge base with {base_ref} "
+                "has, and remove the new occurrences from the code. Moving them to "
+                "another file or renaming the counter is not a fix. Only when the "
+                f'change is intended, say why in "reasons" under "{name}", in words '
+                "that the merge base does not have there yet."
+            )
+    return unexplained
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -457,8 +678,12 @@ def cmd_check(args: argparse.Namespace) -> int:
     if not counters:
         fail(f"{args.file} lists no counters; a check over nothing protects nothing.")
     break_glass: bool = data.get("break_glass", False)
-    above = 0
+    above = check_against_base(args.file, args.base_ref, data) if args.base_ref else 0
     for counter in counters:
+        problem = warn_goal_problem(args.file, counter, recorded=True)
+        if problem:
+            above += 1
+            print(f"UNDATED {problem}")
         value = measure(counter)
         if isinstance(value, dict):
             above += check_per_file(counter, value, break_glass)
@@ -468,8 +693,10 @@ def cmd_check(args: argparse.Namespace) -> int:
             above += 1
             print(
                 f"ABOVE  {counter['name']}: {counter['field']}={value} > "
-                f"ceiling {ceiling} (protects: {counter['goal']})"
+                f"ceiling {ceiling}, {value - ceiling:g} too many "
+                f"(protects: {counter['goal']})"
             )
+            print_fix(counter)
         elif value < ceiling:
             print(
                 f"OK     {counter['name']}: {counter['field']}={value} < "
@@ -489,6 +716,15 @@ def measure_runs(counter: CounterEntry, runs: int) -> Number | PerFileCounts:
             f"fails at random; pin whatever varies (a cache, a clock, a temp path) first."
         )
     return values[0]
+
+
+def given_ref(text: str) -> str:
+    if not text.strip():
+        raise argparse.ArgumentTypeError(
+            "is empty, so nothing would be compared: pass the ref this change is "
+            "merged into, or leave the option out"
+        )
+    return text
 
 
 def positive_int(text: str) -> int:
@@ -574,6 +810,9 @@ def cmd_add(args: argparse.Namespace) -> int:
     }
     entry["ceilings" if args.per_file else "ceiling"] = {} if args.per_file else 0
     validate(args.file, {**data, "counters": [*data["counters"], entry]})
+    problem = warn_goal_problem(args.file, entry)
+    if problem:
+        fail(problem)
     value = measure_runs(entry, args.runs)
     if isinstance(value, dict):
         entry["ceilings"] = {path: count for path, count in value.items() if count > 0}
@@ -600,7 +839,9 @@ def main() -> int:
         child = sub.add_parser(name)
         child.set_defaults(handler=handler)
         child.add_argument("--file", default=DEFAULT_FILE)
-        if name != "check":
+        if name == "check":
+            child.add_argument("--base-ref", type=given_ref)
+        else:
             child.add_argument("--runs", type=positive_int, default=2)
         if name == "propose-tighten":
             child.add_argument("--write", action="store_true")

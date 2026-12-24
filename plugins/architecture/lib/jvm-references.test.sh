@@ -3,7 +3,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$SCRIPT_DIR/jvm-references.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
@@ -12,9 +12,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 # shellcheck source=jvm-references.sh
 source "$LIB"
 
-ran="$(bash "$LIB" 2>&1)"
-assert_equals "the shared reader is not a command" "$?" "2"
-assert_contains "the shared reader says it is sourced" "$ran" "sourced"
+assert_sourced_only "$LIB"
 
 T=$'\t'
 
@@ -178,5 +176,4 @@ assert_equals "a missing settings file gives nothing" "$(jvm_settings_records "$
 assert_equals "a missing build file gives nothing" "$(jvm_build_records "$TEST_TMPDIR/absent")" ""
 assert_equals "a missing pom gives nothing" "$(jvm_pom_records "$TEST_TMPDIR/absent")" ""
 
-printf '\n%d passed, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish_cases

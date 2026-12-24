@@ -9,10 +9,8 @@ cache-isolated (it cannot reference packages outside its own directory).
   and `course-digest` extraction packages: each skill's
   `skills/<skill>/extraction/package.json` links this single copy through
   `file:../../../vendor/*`, and `setup-deps.mjs` installs it into
-  `${CLAUDE_PLUGIN_DATA}` via `npm install --install-links`. `absorb-upstream`
-  reads a repository through the GitHub API and uses no vendored library, so
-  `repo-analysis/` has no command-line entry; `clone.js` stays for the two
-  extraction packages.
+  `${CLAUDE_PLUGIN_DATA}` via `npm install --install-links`. `repo-analysis/` has no
+  command-line entry.
 - `node-launcher/` is never installed: each extraction package's `run.mjs` and
   `setup-deps.mjs` import it by relative path, and `setup` runs its
   `setup-deps.mjs` with `--package`.

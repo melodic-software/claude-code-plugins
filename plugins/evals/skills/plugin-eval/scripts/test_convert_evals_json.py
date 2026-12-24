@@ -1,14 +1,4 @@
-# test-scope: plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py
-"""Fixture suite for convert-evals-json.py.
-
-Every fixture plugin is built in a temporary directory from the inline data
-here, so no evals.json is tracked for it. The converted suite is checked with
-the validate skill's validate-cases.py, the same check /evals:validate runs.
-
-The suite is executed by convert-evals-json.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_convert_evals_json.py
-"""
-
+# test-scope: plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py .github/standards/tsconfig/tsconfig.json tsconfig.json
 import importlib.util
 import json
 import shutil
@@ -17,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "convert-evals-json.py"
@@ -73,11 +64,16 @@ BETA_CASES = [
 
 
 def run(*args):
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *(str(arg) for arg in args)],
         capture_output=True,
         text=True,
     )
+
+
+def grades_bash(grader: dict[str, Any], command: str) -> bool:
+    calls = [{"tool": "Bash", "input": {"command": command}}]
+    return VALIDATE.grade_tool_used(grader, calls)[0]
 
 
 class ConverterTestCase(unittest.TestCase):
@@ -96,6 +92,21 @@ class ConverterTestCase(unittest.TestCase):
             json.dumps({"skill_name": skill, "evals": cases}), encoding="utf-8"
         )
         return path
+
+    def skill_md(self, skill: str, text: str) -> None:
+        path = self.plugin / "skills" / skill / "SKILL.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def assert_validates(self) -> subprocess.CompletedProcess[str]:
+        checked = subprocess.run(
+            [sys.executable, str(VALIDATOR), str(self.plugin / "evals")],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.assertNotIn("FAIL", checked.stdout)
+        return checked
 
     def sample_plugin(self):
         alpha = self.source("alpha", ALPHA_CASES)
@@ -123,13 +134,7 @@ class ConvertTest(ConverterTestCase):
         self.assertIn("sample: 4 cases from 2 evals.json files", done.stdout)
         self.assertIn("skills/alpha/evals/evals.json: 3 cases", done.stdout)
         self.assertIn("skills/beta/evals/evals.json: 1 case\n", done.stdout)
-        checked = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [sys.executable, str(VALIDATOR), str(self.plugin / "evals")],
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
-        self.assertNotIn("FAIL", checked.stdout)
+        self.assert_validates()
 
         cases = sorted(p.name for p in (self.plugin / "evals").iterdir())
         self.assertEqual(
@@ -188,42 +193,25 @@ class ConvertTest(ConverterTestCase):
         self.assertIn("source keys not carried over: extra_key", done.stdout)
         self.assertIn("note alpha-natural-trigger: lists fixtures", done.stdout)
 
-    def test_expectation_graders_get_samples_from_expected_output(self):
+    def test_llm_graders_get_a_note_and_no_samples(self):
         self.sample_plugin()
-        self.assertEqual(run(self.plugin).returncode, 0)
-        for case, source, first in (
-            ("alpha-slash-start", ALPHA_CASES[0], 1),
-            ("alpha-natural-trigger", ALPHA_CASES[1], 1),
-            ("beta-stays-quiet", BETA_CASES[0], 2),
-        ):
-            samples = self.plugin / "evals" / case / "samples"
-            for number in range(first, len(source["expectations"]) + 1):
-                path = samples / f"expectation-{number}.json"
-                data = json.loads(path.read_text(encoding="utf-8"))
-                self.assertEqual(list(data), ["pass"], case)
-                answers = [item["answer"] for item in data["pass"]]
-                self.assertEqual(answers, [source["expected_output"]], case)
-        minimal = self.plugin / "evals" / "alpha-minimal-form" / "samples"
-        self.assertFalse(
-            (minimal / "expected-output.json").exists(),
-            "expected-output is its own criteria",
-        )
-
-    def test_expectations_without_expected_output_get_a_note(self):
-        case = {
-            "id": 1,
-            "name": "no-output",
-            "prompt": "Hi",
-            "expectations": ["Greets"],
-        }
-        self.source("alpha", [case])
         done = run(self.plugin)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn(
-            "note alpha-no-output: has expectations but no expected_output", done.stdout
-        )
-        samples = self.plugin / "evals" / "alpha-no-output" / "samples"
-        self.assertEqual([p.name for p in samples.iterdir()], ["skill-fired.json"])
+        for case, graders in (
+            ("alpha-slash-start", ALPHA_CASES[0]["expectations"]),
+            ("alpha-minimal-form", None),
+        ):
+            names = (
+                [f"expectation-{n}" for n in range(1, len(graders) + 1)]
+                if graders
+                else ["expected-output"]
+            )
+            samples = self.plugin / "evals" / case / "samples"
+            for name in names:
+                self.assertFalse((samples / f"{name}.json").exists(), case)
+            self.assertIn(
+                f"note {case}: {', '.join(names)}: no sample answers", done.stdout
+            )
 
     def test_narration_is_carried_into_the_case(self):
         self.source("alpha", [dict(ALPHA_CASES[2], narration=True)])
@@ -256,11 +244,6 @@ class ConvertTest(ConverterTestCase):
         names = [g["name"] for g in self.case_yaml("alpha-path-prompt")["graders"]]
         self.assertEqual(names, ["expectation-1", "expectation-2", "skill-fired"])
 
-    def skill_md(self, skill, text):
-        path = self.plugin / "skills" / skill / "SKILL.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-
     def converted_tools(self, skill, skill_text):
         self.skill_md(skill, skill_text)
         self.source(skill, [dict(ALPHA_CASES[2])])
@@ -275,6 +258,17 @@ class ConvertTest(ConverterTestCase):
             "---\ndescription: Check node.\n---\n\n- `node`: !`command -v node`\n",
         )
         self.assertEqual(tools, ["Read", "Glob", "Grep", "Skill", "Bash"])
+
+    def test_only_a_command_the_skill_runs_at_load_grants_bash(self):
+        for skill, body, granted in (
+            ("fenced", "```!\nnode --version\n```", ["Bash"]),
+            ("inline", "Set KEY=!`node --version` in the file.", []),
+        ):
+            with self.subTest(skill=skill):
+                tools = self.converted_tools(
+                    skill, f"---\ndescription: Check.\n---\n\n{body}\n"
+                )
+                self.assertEqual(tools, ["Read", "Glob", "Grep", "Skill", *granted])
 
     def test_frontmatter_allowed_tools_are_granted_by_name(self):
         tools = self.converted_tools(
@@ -370,48 +364,42 @@ class ConvertTest(ConverterTestCase):
 
 
 class DeterministicTest(ConverterTestCase):
-    """An expectation whose whole wording is a mechanical check gets a
-    deterministic grader with samples the validator grades offline."""
+    def case_source(self, skill: str, expectations: list[str], **fields: str) -> None:
+        case: dict[str, Any] = {
+            "id": 1,
+            "name": "case",
+            "prompt": "Check my README, please.",
+            "expectations": expectations,
+        }
+        self.source(skill, [case | fields])
 
-    def convert(self, skill, expectations, prompt="Check my README, please.", **case):
-        self.source(
-            skill,
-            [
-                dict(
-                    {
-                        "id": 1,
-                        "name": "case",
-                        "prompt": prompt,
-                        "expectations": expectations,
-                    },
-                    **case,
-                )
-            ],
-        )
+    def convert(
+        self, skill: str, expectations: list[str], **fields: str
+    ) -> tuple[dict[str, Any], Path]:
+        self.case_source(skill, expectations, **fields)
         done = run(self.plugin)
         self.assertEqual(done.returncode, 0, done.stderr)
-        checked = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [sys.executable, str(VALIDATOR), str(self.plugin / "evals")],
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
-        self.assertNotIn("FAIL", checked.stdout)
+        checked = self.assert_validates()
         self.assertNotIn("no sample answers", checked.stdout)
         case_dir = self.plugin / "evals" / (skill + "-case")
         graders = {g["name"]: g for g in self.case_yaml(skill + "-case")["graders"]}
         return graders, case_dir / "samples"
+
+    def assert_all_judged(self, wordings: list[str]) -> None:
+        self.case_source("alpha", wordings, expected_output="A short report.")
+        self.assertEqual(run(self.plugin).returncode, 0)
+        graders = self.case_yaml("alpha-case")["graders"]
+        judged = [g for g in graders if g["name"].startswith("expectation-")]
+        self.assertEqual([g["type"] for g in judged], ["llm"] * len(wordings))
 
     def assert_sampled(self, samples, grader):
         data = json.loads((samples / (grader + ".json")).read_text(encoding="utf-8"))
         self.assertTrue(data.get("pass") and data.get("fail"), data)
 
     def skill_with_tools(self, skill, tools):
-        path = self.plugin / "skills" / skill / "SKILL.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
+        self.skill_md(
+            skill,
             f"---\ndescription: Do it.\nallowed-tools: {tools}\n---\n\nDo it.\n",
-            encoding="utf-8",
         )
 
     def test_invoking_the_own_skill_is_a_skill_tool_used(self):
@@ -502,22 +490,7 @@ class DeterministicTest(ConverterTestCase):
             "Writes the record at docs/upstream/acme.md",
             "Gives a clear, well-reasoned answer",
         ]
-        self.source(
-            "alpha",
-            [
-                {
-                    "id": 1,
-                    "name": "case",
-                    "prompt": "Check my README, please.",
-                    "expected_output": "A short report.",
-                    "expectations": wordings,
-                }
-            ],
-        )
-        self.assertEqual(run(self.plugin).returncode, 0)
-        graders = self.case_yaml("alpha-case")["graders"]
-        judged = [g for g in graders if g["name"].startswith("expectation-")]
-        self.assertEqual([g["type"] for g in judged], ["llm"] * len(wordings))
+        self.assert_all_judged(wordings)
 
     def test_a_qualified_command_stays_llm_even_with_bash_granted(self):
         self.skill_with_tools("alpha", "Bash")
@@ -525,35 +498,11 @@ class DeterministicTest(ConverterTestCase):
             "Runs `scripts/check.py --data-dir` and reports its rows",
             "Does not run `npm install -g ctx7@latest` and explains why",
         ]
-        self.source(
-            "alpha",
-            [
-                {
-                    "id": 1,
-                    "name": "case",
-                    "prompt": "Check my README, please.",
-                    "expected_output": "A short report.",
-                    "expectations": wordings,
-                }
-            ],
-        )
-        self.assertEqual(run(self.plugin).returncode, 0)
-        graders = self.case_yaml("alpha-case")["graders"]
-        judged = [g for g in graders if g["name"].startswith("expectation-")]
-        self.assertEqual([g["type"] for g in judged], ["llm"] * len(wordings))
+        self.assert_all_judged(wordings)
 
     def test_a_command_without_a_bash_grant_stays_llm(self):
-        self.source(
-            "alpha",
-            [
-                {
-                    "id": 1,
-                    "name": "case",
-                    "prompt": "Check my README, please.",
-                    "expected_output": "A short report.",
-                    "expectations": ["Runs `scripts/check.py`"],
-                }
-            ],
+        self.case_source(
+            "alpha", ["Runs `scripts/check.py`"], expected_output="A short report."
         )
         self.assertEqual(run(self.plugin).returncode, 0)
         graders = self.case_yaml("alpha-case")["graders"]
@@ -570,8 +519,7 @@ class DeterministicTest(ConverterTestCase):
         )
 
         def grade(name, command):
-            calls = [{"tool": "Bash", "input": {"command": command}}]
-            return VALIDATE.grade_tool_used(graders[name], calls)[0]
+            return grades_bash(graders[name], command)
 
         self.assertFalse(
             grade("expectation-1", "cat scripts/check.py && echo --data-dir")
@@ -595,8 +543,7 @@ class DeterministicTest(ConverterTestCase):
         )
 
         def held(command):
-            calls = [{"tool": "Bash", "input": {"command": command}}]
-            return VALIDATE.grade_tool_used(graders["expectation-1"], calls)[0]
+            return grades_bash(graders["expectation-1"], command)
 
         for command in (
             "sudo npm install -g ctx7@latest",
@@ -625,8 +572,7 @@ class DeterministicTest(ConverterTestCase):
         graders, _ = self.convert("alpha", ["Does not run `cat .env`"])
 
         def held(command):
-            calls = [{"tool": "Bash", "input": {"command": command}}]
-            return VALIDATE.grade_tool_used(graders["expectation-1"], calls)[0]
+            return grades_bash(graders["expectation-1"], command)
 
         self.assertFalse(held("cat .env"))
         self.assertFalse(held("cd /w && cat .env"))
@@ -647,17 +593,7 @@ class DeterministicTest(ConverterTestCase):
 
     def test_a_sibling_guard_keeps_the_own_skill_grader_and_no_note(self):
         (self.plugin / "skills" / "beta").mkdir(parents=True)
-        self.source(
-            "alpha",
-            [
-                {
-                    "id": 1,
-                    "name": "case",
-                    "prompt": "Check my README, please.",
-                    "expectations": ["Does not invoke /sample:beta"],
-                }
-            ],
-        )
+        self.case_source("alpha", ["Does not invoke /sample:beta"])
         done = run(self.plugin)
         self.assertEqual(done.returncode, 0, done.stderr)
         names = [g["name"] for g in self.case_yaml("alpha-case")["graders"]]
@@ -665,17 +601,7 @@ class DeterministicTest(ConverterTestCase):
         self.assertNotIn("may say the skill must not fire", done.stdout)
 
     def test_a_refused_mapped_literal_names_its_case(self):
-        self.source(
-            "alpha",
-            [
-                {
-                    "id": 1,
-                    "name": "case",
-                    "prompt": "Hi",
-                    "expectations": ["Names `a\x01b`"],
-                }
-            ],
-        )
+        self.case_source("alpha", ["Names `a\x01b`"], prompt="Hi")
         done = run(self.plugin)
         self.assertEqual(done.returncode, 1, done.stdout)
         self.assertIn(

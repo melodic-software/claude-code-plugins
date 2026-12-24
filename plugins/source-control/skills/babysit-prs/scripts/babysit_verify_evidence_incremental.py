@@ -1,5 +1,3 @@
-"""Incremental artifact listing and near-expiry verification mixin for Reader."""
-
 from __future__ import annotations
 
 import importlib
@@ -119,27 +117,18 @@ class _ReaderIncrementalMixin:
 
     def _incremental(
         self,
-        base: tuple[datetime, list[dict[str, Any]]] | None = None,
-        deadline: float | None = None,
-        stage: str = "incremental",
+        base: tuple[datetime, list[dict[str, Any]]],
+        deadline: float,
+        stage: str,
     ) -> list[dict[str, Any]] | _CountMissed | None:
-        """Every repository artifact, as the base (`_incremental_base`) and
-        the newest pages read now show them; when the pages read but the
-        result does not hold the live count, `COUNT_MISSED` for fewer and
-        `COUNT_OVER` for more; else None."""
         ve = _ve()
         self._page_transient = self._near_expiry_spent = False
         spent = (self._near_expiry_reads, self._artifact_reads)
         started = ve._listing_clock()
-        if base is not None and not all(_listed_entry(a) for a in base[1]):
-            return None
-        base = base or self._incremental_base()
-        if base is None:
-            return None
         base_at, carried = base
+        if stage == "top-up" and not all(map(_listed_entry, carried)):
+            return None
         high = max((a["id"] for a in carried), default=0)
-        if deadline is None:
-            deadline = ve._listing_clock() + ve.listing_cap()[0]
         read_fresh = self._read_fresh_pages(high, base_at - LISTING_OVERLAP, deadline)
         if read_fresh is None:
             return None
@@ -226,7 +215,7 @@ class _ReaderIncrementalMixin:
         bounds: tuple[int, int],
         surplus: int,
         deadline: float,
-    ) -> tuple[dict[int, dict[str, Any]], bool, int, str | None] | None:
+    ) -> tuple[dict[int, dict[str, Any]], bool, str | None] | None:
         size = _ve().LISTING_PAGE_SIZE
         first, last = bounds
         top, bottom = listing[first]["id"], listing[last]["id"]
@@ -235,15 +224,12 @@ class _ReaderIncrementalMixin:
         downs = (last - first) // size + 2 + surplus // size + 1
         seen: dict[int, dict[str, Any]] = {}
         ended = False
-        reads = 0
         while True:
             items, err = self._read_bracket_page(page, deadline)
-            if err != NEAR_EXPIRY_CAP_CAUSE:
-                reads += 1
             if err == "abort":
                 return None
             if err is not None:
-                return seen, ended, reads, err
+                return seen, ended, err
             if items is None:
                 return None
             if not seen and (not items or max(a["id"] for a in items) < top):
@@ -261,8 +247,8 @@ class _ReaderIncrementalMixin:
             downs -= 1
             page += 1
         if not seen or (not ended and min(seen) > bottom):
-            return seen, ended, reads, "unbracketed"
-        return seen, ended, reads, None
+            return seen, ended, "unbracketed"
+        return seen, ended, None
 
     def _check_omitted_ids(
         self,
@@ -303,24 +289,20 @@ class _ReaderIncrementalMixin:
         server_now: datetime,
         deadline: float,
     ) -> tuple[list[dict[str, Any]], int, str | None] | None:
-        """`listing` with the ids around its entries from `start` on that
-        expire within `EARLY_DELETION_LEAD` of `server_now` decided by the
-        pages that hold them now, the pages read, and None when every such
-        entry was decided, else why not."""
         groups = self._near_expiry_groups(listing, start, server_now)
         decided: dict[int, dict[str, Any]] = {}
         spans: list[tuple[int, int]] = []
-        reads = 0
+        before = self._near_expiry_reads
         for first, last in groups:
             bracket = self._bracket_group(listing, (first, last), surplus, deadline)
             if bracket is None:
                 return None
-            seen, ended, group_reads, cause = bracket
-            reads += group_reads
+            seen, ended, cause = bracket
             if cause is not None:
-                return listing, reads, cause
+                return listing, self._near_expiry_reads - before, cause
             spans.append((0 if ended else min(seen), max(seen)))
             decided.update(seen)
+        reads = self._near_expiry_reads - before
         omitted = self._check_omitted_ids(listing, decided, spans, deadline)
         if omitted is None:
             return None
@@ -330,21 +312,9 @@ class _ReaderIncrementalMixin:
         merged = {a["id"]: a for a in listing if a["id"] not in gone} | decided
         return sorted(merged.values(), key=lambda a: -a["id"]), reads, None
 
-    def _out_of_time(
-        self, listing: list[dict[str, Any]], reads: int, deadline: float
-    ) -> tuple[list[dict[str, Any]], int, str] | None:
-        """`_near_expiry`'s answer when a read gave nothing: unsettled for
-        `NEAR_EXPIRY_DEADLINE_CAUSE` when the deadline ran out (a 5xx past its
-        waits stays transient), else None."""
-        if self._page_transient or deadline - _ve()._listing_clock() > 0:
-            return None
-        return listing, reads, NEAR_EXPIRY_DEADLINE_CAUSE
-
     def _near_expiry_out_of_time(
         self, deadline: float | None, stage: str, reads: int
     ) -> bool:
-        """Whether a whole listing or top-up page that failed did so for want
-        of time after this listing's near-expiry reads began."""
         if (
             deadline is None
             or deadline - _ve()._listing_clock() > 0
@@ -361,8 +331,6 @@ class _ReaderIncrementalMixin:
         return True
 
     def _artifact_gone(self, artifact_id: int, deadline: float) -> bool | None:
-        """Whether GitHub no longer holds the artifact: True on a 404 or an
-        expired record, False on a live one, None for any other answer."""
         read = self._api_object(
             f"repos/{self.repo}/actions/artifacts/{artifact_id}", deadline
         )
@@ -378,8 +346,6 @@ class _ReaderIncrementalMixin:
     def _incremental_page(
         self, page: int, deadline: float
     ) -> tuple[dict[str, Any], dict[str, str]] | None:
-        """One incremental page's body and headers (`_api_object`); None for
-        any failure."""
         read = self._api_object(
             f"repos/{self.repo}/actions/artifacts"
             f"?per_page={_ve().LISTING_PAGE_SIZE}&page={page}",

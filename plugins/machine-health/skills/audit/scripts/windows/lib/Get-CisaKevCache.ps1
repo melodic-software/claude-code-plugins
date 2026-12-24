@@ -1,44 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Return the cached CISA Known Exploited Vulnerabilities list, refreshing if
-stale, missing, unparsable, or still a checked-in seed stub.
-
-.DESCRIPTION
-Cache lives at catalog/cisa-kev.json relative to the skill root. Refresh policy:
-
-    refresh when (ForceRefresh)
-           or  (file missing)
-           or  (file unparsable)
-           or  (vulnerabilities array empty -- catches the seed stub)
-           or  (file mtime older than MaxAgeDays)
-
-Detection is content-based, not size-based: the checked-in seed stub carries an
-explanatory _comment plus an empty vulnerabilities array, so any file that parses
-to zero vulnerabilities is treated as uninitialized regardless of byte size.
-
-Every fetch attempt appends the URL to the run log so egress stays auditable
-per SKILL.md guardrails. On fetch failure: returns the existing cache (even if
-stale or empty) and logs the error rather than throwing -- a stale KEV list is
-better than no list.
-
-The returned object always carries three annotation properties, so a caller can
-tell a failed fetch from a feed that is genuinely empty and never reports full
-confidence on data it did not get:
-
-    _cache_state     fresh        cache within MaxAgeDays, or refreshed now
-                     stale        refresh failed; serving the prior cached list
-                     unavailable  refresh failed and no usable prior list
-                     empty        refresh succeeded but the feed had no entries
-    _cache_age_days  age in days of the list served, from the cache file mtime
-                     ($null when no list is served)
-    _fetch_error     the refresh failure message ($null when no refresh failed)
-
-Downloads to a temp file first, then validates JSON and atomically replaces
-the cache. Partial/corrupt downloads do not clobber a previously-good cache.
-#>
-
 . (Join-Path $PSScriptRoot 'Invoke-AllowlistedWeb.ps1')
 
 $script:CisaKevUrl = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json'
@@ -123,17 +84,11 @@ function Invoke-KevFetch {
         [string] $LogPath
     )
 
-    Write-EgressLogLine -LogPath $LogPath -Kind 'GET' -Uri $script:CisaKevUrl
-
     $tempPath = "$CachePath.download"
+    $received = $false
     try {
-        $fetchParams = @{
-            Uri         = $script:CisaKevUrl
-            OutFile     = $tempPath
-            TimeoutSec  = 30
-            ErrorAction = 'Stop'
-        }
-        Invoke-WebRequest @fetchParams | Out-Null
+        Invoke-AllowlistedWeb -Uri $script:CisaKevUrl -OutFile $tempPath -TimeoutSec 30 -LogPath $LogPath | Out-Null
+        $received = $true
         $downloaded = Get-Content -LiteralPath $tempPath -Raw -ErrorAction Stop |
             ConvertFrom-Json -ErrorAction Stop
 
@@ -145,7 +100,7 @@ function Invoke-KevFetch {
         return @{ Data = $downloaded; Error = $null }
     } catch {
         $message = $_.Exception.Message
-        Write-EgressLogLine -LogPath $LogPath -Kind 'FAIL' -Uri $script:CisaKevUrl -Message $message
+        if ($received) { Write-EgressLogLine -LogPath $LogPath -Kind 'FAIL' -Uri $script:CisaKevUrl -Message $message }
         Write-Warning "Get-CisaKevCache: fetch failed; keeping prior cache. $message"
         if (Test-Path -LiteralPath $tempPath) {
             Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue

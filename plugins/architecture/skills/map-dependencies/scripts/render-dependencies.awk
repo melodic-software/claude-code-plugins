@@ -1,0 +1,270 @@
+function json_string_after_key(line, key,    p, i, c, esc, val) {
+  p = index(line, "\"" key "\"")
+  if (p == 0) return ""
+  i = p + length(key) + 2
+  while (i <= length(line) && substr(line, i, 1) ~ /[[:space:]]/) i++
+  if (substr(line, i, 1) != ":") return ""
+  i++
+  while (i <= length(line) && substr(line, i, 1) ~ /[[:space:]]/) i++
+  if (substr(line, i, 1) != "\"") return ""
+  i++
+  val = ""
+  esc = 0
+  while (i <= length(line)) {
+    c = substr(line, i, 1)
+    if (esc) {
+      if (c == "n") val = val "\n"
+      else if (c == "t") val = val "\t"
+      else if (c == "r") val = val "\r"
+      else val = val c
+      esc = 0
+    } else if (c == "\\") esc = 1
+    else if (c == "\"") return val
+    else val = val c
+    i++
+  }
+  return val
+}
+function parent_dir(path,    slash) {
+  slash = match(path, /\/[^\/]*$/)
+  if (slash == 0) return "."
+  return substr(path, 1, RSTART - 1)
+}
+function node_key(id) {
+  return aggregated ? parent_dir(id) : id
+}
+function edge_on_cycle(from, to,    i, needle) {
+  needle = " -> " from " -> " to " -> "
+  for (i = 1; i <= cn; i++) if (index(" -> " cycle_id[i] " -> ", needle) > 0) return 1
+  return 0
+}
+function mermaid_label(s) {
+  gsub(/"/, "'", s)
+  gsub(/]/, ")", s)
+  gsub(/\r/, "", s)
+  gsub(/\n/, " ", s)
+  return s
+}
+function want_vertex(key, label) {
+  if (key == "" || key in vseen) return
+  vseen[key] = 1
+  vn++
+  vorder[vn] = key
+  vlabel[key] = label
+}
+function want_draw(src, dst,    k) {
+  if (src == "" || dst == "" || src == dst) {
+    if (src != "" && src == dst) intra++
+    return
+  }
+  k = src "\t" dst
+  if (k in dseen) return
+  dseen[k] = 1
+  dn++
+  dsrc[dn] = src
+  ddst[dn] = dst
+  want_vertex(src, vertex_label(src))
+  want_vertex(dst, vertex_label(dst))
+}
+function vertex_label(key) {
+  return (key in pkg_label) ? pkg_label[key] : key
+}
+function add_evidence(ev) {
+  gsub(/`/, "'", ev)
+  add_line("- `" ev "`")
+}
+function sort_at(arr, n,    i, j, tmp) {
+  for (i = 2; i <= n; i++) {
+    tmp = arr[i]
+    j = i - 1
+    while (j >= 1 && arr[j] > tmp) {
+      arr[j + 1] = arr[j]
+      j--
+    }
+    arr[j + 1] = tmp
+  }
+}
+function add_line(s) { md = md s "\n" }
+/^[[:space:]]*"result"[[:space:]]*:/ { result = json_string_after_key($0, "result"); next }
+/^[[:space:]]*"message"[[:space:]]*:/ { message = json_string_after_key($0, "message"); next }
+/^[[:space:]]*"ecosystem"[[:space:]]*:/ { ecosystem = json_string_after_key($0, "ecosystem"); next }
+/^[[:space:]]*"node_threshold"[[:space:]]*:/ {
+  if (match($0, /[0-9]+/)) threshold = substr($0, RSTART, RLENGTH) + 0
+  next
+}
+/^[[:space:]]*"cycles_truncated"[[:space:]]*:/ {
+  if ($0 ~ /true/) truncated = 1
+  next
+}
+/^[[:space:]]*\{"id":/ {
+  id = json_string_after_key($0, "id")
+  if ($0 ~ /"kind":/) {
+    nn++
+    node_id[nn] = id
+    node_name[nn] = json_string_after_key($0, "name")
+    node_kind[nn] = json_string_after_key($0, "kind")
+    node_eco[json_string_after_key($0, "ecosystem")] = 1
+    if (node_kind[nn] == "package") pkg_label[id] = node_name[nn]
+  } else {
+    cn++
+    cycle_id[cn] = id
+  }
+  next
+}
+/^[[:space:]]*\{"from":/ {
+  en++
+  edge_from[en] = json_string_after_key($0, "from")
+  edge_to[en] = json_string_after_key($0, "to")
+  edge_kind[en] = json_string_after_key($0, "kind")
+  edge_status[en] = json_string_after_key($0, "status")
+  edge_evidence[en] = json_string_after_key($0, "evidence")
+  next
+}
+/^[[:space:]]*\{"kind":/ {
+  fn++
+  finding_kind[fn] = json_string_after_key($0, "kind")
+  finding_evidence[fn] = json_string_after_key($0, "evidence")
+  if (finding_kind[fn] == "unread-reference-tags" || finding_kind[fn] == "unread-manifest") {
+    fpath = json_string_after_key($0, "path")
+    if (!(fpath in unread_seen)) { unread_seen[fpath] = 1; unread_n++ }
+  } else membership_n++
+  next
+}
+END {
+  if (result != "ok" && result != "unknown") {
+    print "record has no result of ok or unknown" > "/dev/stderr"
+    exit 1
+  }
+  if (threshold == 0) threshold = 40
+  project_n = 0
+  internal_n = 0
+  external_n = 0
+  external_edges = 0
+  unresolved_n = 0
+  for (i = 1; i <= nn; i++) {
+    if (node_kind[i] == "project") project_n++
+    else if (node_kind[i] == "package") external_n++
+  }
+  for (i = 1; i <= en; i++) {
+    if (edge_kind[i] == "project" && edge_status[i] == "resolved") internal_n++
+    if (edge_kind[i] == "package" && edge_status[i] == "resolved") external_edges++
+    if (edge_kind[i] == "project" && edge_status[i] == "unresolved") unresolved_n++
+  }
+  aggregated = (result == "ok" && project_n > threshold) ? 1 : 0
+  draw_project = (external_only == 0)
+  draw_package = (include_external == 1 || external_only == 1)
+  if (cycles_only == 1) draw_package = 0
+
+  intra = 0
+  vn = 0
+  dn = 0
+  if (result == "ok") {
+    for (i = 1; i <= en; i++) {
+      if (edge_status[i] != "resolved") continue
+      if (edge_kind[i] == "project" && draw_project) {
+        if (cycles_only == 1 && !edge_on_cycle(edge_from[i], edge_to[i])) continue
+        want_draw(node_key(edge_from[i]), node_key(edge_to[i]))
+      } else if (edge_kind[i] == "package" && draw_package) {
+        want_draw(node_key(edge_from[i]), edge_to[i])
+      }
+    }
+    if (draw_project && cycles_only == 0) {
+      for (i = 1; i <= nn; i++) {
+        if (node_kind[i] != "project") continue
+        key = node_key(node_id[i])
+        want_vertex(key, key)
+      }
+    }
+  }
+
+  sort_at(vorder, vn)
+  for (i = 1; i <= vn; i++) vid[vorder[i]] = "n" i
+
+  md = ""
+  add_line("# Dependency graph")
+  add_line("")
+  if (result == "unknown") {
+    add_line("- Result: unknown")
+    add_line("- Ecosystem: " ecosystem)
+    add_line("")
+    if (message != "") add_line(message)
+    add_line("")
+    add_line("No diagram. An unrecognized ecosystem is not an empty graph.")
+    add_line("")
+  } else {
+    add_line("## Cycles")
+    add_line("")
+    if (cn == 0) add_line("None.")
+    else for (i = 1; i <= cn; i++) add_line("- `" cycle_id[i] "`")
+    if (truncated) {
+      add_line("")
+      add_line("Cycle search stopped early.")
+    }
+    add_line("")
+    add_line("- Result: ok")
+    add_line("- Ecosystem: " ecosystem)
+    if (ecosystem == "mixed") {
+      eco_n = 0
+      for (k in node_eco) eco_list[++eco_n] = k
+      sort_at(eco_list, eco_n)
+      eco_names = ""
+      for (i = 1; i <= eco_n; i++) eco_names = eco_names (i > 1 ? ", " : "") eco_list[i]
+      add_line("- Ecosystems read: " eco_names)
+    }
+    add_line("- Node threshold: " threshold)
+    if (message != "") {
+      add_line("")
+      add_line(message)
+    }
+    add_line("")
+    add_line("## Unresolved")
+    add_line("")
+    unresolved_lines = fn + 0
+    for (i = 1; i <= en; i++) {
+      if (edge_status[i] == "unresolved") {
+        add_evidence(edge_evidence[i])
+        unresolved_lines++
+      }
+    }
+    for (i = 1; i <= fn; i++) add_evidence(finding_evidence[i])
+    if (unresolved_lines == 0) add_line("None.")
+    add_line("")
+    add_line("## External packages")
+    add_line("")
+    if (draw_package) add_line("External packages drawn: " external_n ".")
+    else add_line("External packages collapsed: " external_n ". Pass --include-external to draw them.")
+    add_line("")
+    add_line("## Diagram")
+    add_line("")
+    if (aggregated) {
+      add_line("Aggregated to directory level: " project_n " internal project nodes exceeded the documented node threshold of " threshold ". dependency-graph.json stays at project resolution.")
+      add_line("")
+    }
+    if (aggregated && intra > 0) {
+      add_line("Intra-directory project edges omitted by aggregation: " intra ".")
+      add_line("")
+    }
+    if (dn == 0 && vn == 0) {
+      if (cycles_only == 1) add_line("No cycle edges to draw.")
+      else if (external_only == 1) add_line("No external package edges to draw.")
+      else add_line("No internal nodes to draw.")
+      add_line("")
+    } else {
+      add_line("```mermaid")
+      add_line("flowchart LR")
+      for (i = 1; i <= vn; i++) {
+        key = vorder[i]
+        add_line("  " vid[key] "[\"" mermaid_label(vlabel[key]) "\"]")
+      }
+      for (i = 1; i <= dn; i++) {
+        add_line("  " vid[dsrc[i]] " --> " vid[ddst[i]])
+      }
+      add_line("```")
+      add_line("")
+    }
+  }
+  print md > outfile
+  close(outfile)
+  printf "dependencies: result=%s ecosystem=%s nodes=%d internal_edges=%d external_edges=%d unresolved=%d membership=%d unread_files=%d cycles=%d aggregated=%s drawn_edges=%d\n",
+    result, ecosystem, nn, internal_n, external_edges, unresolved_n, membership_n, unread_n, cn, (aggregated ? "yes" : "no"), dn
+}

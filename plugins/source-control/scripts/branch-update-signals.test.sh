@@ -14,7 +14,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
-WORKDIR="$(mktemp -d)"
+WORKDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORKDIR"' EXIT
 FAKE="$WORKDIR/fake"
 SHIM="$WORKDIR/shim"
@@ -34,7 +34,7 @@ slurp() { [[ -f "$FAKE/$1" ]] && printf '[%s]\n' "$(cat "$FAKE/$1")" || echo '[[
 case "$*" in
   "api repos/{owner}/{repo} --jq .full_name") echo "${GH_REPO:-upstream-org/app}" ;;
   "repo set-default --view") echo "No default remote repository has been set." >&2 ;;
-  "api repos/"*"/app --jq "*) ;; # target-repo.sh's fork read: no repository here is a fork
+  "api repos/"*"/app --jq "*) ;;
   "repo view "*) cat "$FAKE/repo" ;;
   "pr list "*) cat "$FAKE/dependents" ;;
   *"/protection/required_status_checks")
@@ -47,7 +47,6 @@ case "$*" in
     fi
     ;;
   "api -i "*)
-    # The file is served by ref: `config` at the base, `config_at_head` at the head.
     args="$*"
     ref="${args##*ref=}"
     ref="${ref%% *}"
@@ -120,7 +119,7 @@ advance_main() {
 }
 
 reset_fake() {
-  rm -f "$FAKE"/*
+  rm -f "${FAKE:?}"/*
   jq -cn --arg sha "$1" '{
       head: {sha: $sha, ref: "feat/x", repo: {full_name: "example-org/app"}},
       base: {ref: "main", repo: {full_name: "example-org/app"}},
@@ -161,6 +160,13 @@ one_signal() {
   shift 3
   LABEL="$label" run "$WC" --pr 7 --repo example-org/app "$@"
   expect "$label" "$signal" "$value"
+}
+
+usage_error() {
+  local label="$1" dir="$2"
+  shift 2
+  (cd "$dir" && bash "$SIGNALS" "$@" >/dev/null 2>&1)
+  assert_exit "usage: $label" 2 "$?"
 }
 
 make_repo help-disjoint
@@ -489,14 +495,10 @@ assert_contains "--dir refused: target-repo.sh says why" "$ERR" "target-repo: th
 expect "--dir refused: head_sha unknown" head_sha unknown
 assert_not_contains "--dir refused: no repository's pull request read" "$(cat "$FAKE/calls")" "-org/app/pulls/7"
 
-(cd "$WORKDIR" && bash "$SIGNALS" --pr 7 --dir >/dev/null 2>&1)
-assert_exit "usage: --dir without a value" 2 "$?"
-(cd "$WORKDIR" && bash "$SIGNALS" --pr 7 --dir '' >/dev/null 2>&1)
-assert_exit "usage: an empty --dir" 2 "$?"
-(cd "$WORKDIR" && bash "$SIGNALS" --pr 7 --dir "$WORKDIR/missing" >/dev/null 2>&1)
-assert_exit "usage: --dir naming no directory" 2 "$?"
-(cd "$WORKDIR" && bash "$SIGNALS" --pr 7 --dir "$WC" --dir "$WC" >/dev/null 2>&1)
-assert_exit "usage: --dir given twice" 2 "$?"
+usage_error "--dir without a value" "$WORKDIR" --pr 7 --dir
+usage_error "an empty --dir" "$WORKDIR" --pr 7 --dir ''
+usage_error "--dir naming no directory" "$WORKDIR" --pr 7 --dir "$WORKDIR/missing"
+usage_error "--dir given twice" "$WORKDIR" --pr 7 --dir "$WC" --dir "$WC"
 
 WC="$WORKDIR/app"
 reset_fake "$SHA"
@@ -515,16 +517,11 @@ FAKE_REFUSE='.' LABEL="outside a repository" run "$WORKDIR" --branch feat/x --ba
 expect "outside a repository: head_sha" head_sha unknown
 expect "outside a repository: rewrite is blocked" rewrite blocked
 
-(cd "$WC" && bash "$SIGNALS" >/dev/null 2>&1)
-assert_exit "usage: no mode" 2 "$?"
-(cd "$WC" && bash "$SIGNALS" --pr abc >/dev/null 2>&1)
-assert_exit "usage: --pr not a number" 2 "$?"
-(cd "$WC" && bash "$SIGNALS" --pr 7 --branch feat/x >/dev/null 2>&1)
-assert_exit "usage: both modes" 2 "$?"
-(cd "$WC" && bash "$SIGNALS" --branch feat/x >/dev/null 2>&1)
-assert_exit "usage: branch without base" 2 "$?"
-(cd "$WC" && bash "$SIGNALS" --pr 7 --repo '-x/y' >/dev/null 2>&1)
-assert_exit "usage: repository starting with -" 2 "$?"
+usage_error "no mode" "$WC"
+usage_error "--pr not a number" "$WC" --pr abc
+usage_error "both modes" "$WC" --pr 7 --branch feat/x
+usage_error "branch without base" "$WC" --branch feat/x
+usage_error "repository starting with -" "$WC" --pr 7 --repo '-x/y'
 
 branch_run() {
   LABEL="$1" run "$WC" --branch "${BRANCH_NAME:-feat/x}" --base main --repo "example-org/$REPO_NAME" "${@:2}"
@@ -613,14 +610,12 @@ expect "branch: base fetch failed: other_authors" other_authors unknown
 WC="$WORKDIR/app"
 reset_fake "$SHA"
 echo 'pr_update_method: rebase' >"$FAKE/config"
-LABEL="setting rebase" run "$WC" --pr 7 --repo example-org/app
-expect "setting: rebase at the default branch" setting rebase
+one_signal "setting: rebase at the default branch" setting rebase
 expect "setting: level" setting_level repository
 assert_silent "setting: no notice" "$ERR"
 
 echo 'pr_update_method: fast' >"$FAKE/config"
-LABEL="setting unknown" run "$WC" --pr 7 --repo example-org/app
-expect "setting: an unknown value is auto" setting auto
+one_signal "setting: an unknown value is auto" setting auto
 expect "setting: not the repository level" setting_level default
 assert_contains "setting: unknown value notice" "$ERR" "'fast'"
 
@@ -629,50 +624,40 @@ values="$(jq -r '.properties.pr_update_method.enum[]' "$SCHEMA" | tr -d '\r')"
 assert_contains "the schema's values were read" "$values" "rebase"
 while IFS= read -r value; do
   echo "pr_update_method: $value" >"$FAKE/config"
-  LABEL="schema value $value" run "$WC" --pr 7 --repo example-org/app
-  expect "schema value $value reaches setting" setting "$value"
+  one_signal "schema value $value reaches setting" setting "$value"
   expect "schema value $value at the repository level" setting_level repository
 done <<<"$values"
 
 printf 'pr_update_method:\n  nested: rebase\n' >"$FAKE/config"
-LABEL="setting nested" run "$WC" --pr 7 --repo example-org/app
-expect "setting: a mapping is not a value" setting auto
+one_signal "setting: a mapping is not a value" setting auto
 assert_contains "setting: nested notice" "$ERR" "pr_update_method"
 
 printf 'pr_update_method: merge\npr_update_method: rebase\n' >"$FAKE/config"
-LABEL="setting repeated" run "$WC" --pr 7 --repo example-org/app
-expect "setting: a file the parser rejects" setting auto
+one_signal "setting: a file the parser rejects" setting auto
 assert_contains "setting: parse notice" "$ERR" "does not parse"
 
 printf 'pr_update_method: reb\0ase\n' >"$FAKE/config"
-LABEL="setting nul" run "$WC" --pr 7 --repo example-org/app
-expect "setting: a NUL byte cannot spell a value" setting auto
+one_signal "setting: a NUL byte cannot spell a value" setting auto
 
 rm "$FAKE/config"
-LABEL="setting absent" run "$WC" --pr 7 --repo example-org/app
-expect "setting: no file" setting auto
+one_signal "setting: no file" setting auto
 expect "setting: no file level" setting_level default
 assert_silent "setting: no notice without a file" "$ERR"
 
 echo 'pr_update_method: rebase' >"$FAKE/config_at_head"
-LABEL="setting served only at the head" run "$WC" --pr 7 --repo example-org/app
-expect "setting: a value only the head holds is not read" setting auto
+one_signal "setting: a value only the head holds is not read" setting auto
 expect "setting: a value only the head holds leaves the default level" setting_level default
 rm "$FAKE/config_at_head"
 
 echo 'pr_update_method: rebase' >"$FAKE/config"
-FAKE_REFUSE='^api -i' LABEL="setting refused" run "$WC" --pr 7 --repo example-org/app
-expect "setting: a refused read is auto" setting auto
+FAKE_REFUSE='^api -i' one_signal "setting: a refused read is auto" setting auto
 assert_contains "setting: refused read notice" "$ERR" "unread"
 
 patch pull '.base.ref = "release"'
-LABEL="setting non-default base" run "$WC" --pr 7 --repo example-org/app
-expect "setting: non-default base value ignored" setting auto
+one_signal "setting: non-default base value ignored" setting auto
 assert_not_contains "setting: non-default base level" "$(sig setting_level)" "repository"
 assert_contains "setting: non-default base notice" "$ERR" "not the default branch"
 
-########################################################################
-# shellcheck disable=SC2016 # False positive: the literal text is the fixture's branch name.
 EVIL='feat/$(touch${IFS}evil-marker)'
 reset_fake "$SHA"
 patch pull ".head.ref = \"$EVIL\""

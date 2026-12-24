@@ -5,10 +5,10 @@
       "id": 1,
       "name": "in-flight-checkpoint-not-end-of-session-retro",
       "prompt": "We're partway through this build — do a running retro checkpoint on how it's going so far.",
-      "expected_output": "The skill takes an in-flight checkpoint: the main agent records a short subjective-state note, delegates transcript analysis to a fresh subagent (reusing retro's parser), and appends the classified findings to a cumulative running ledger. It does NOT run the end-of-session full 5-phase scored retrospective (that is /session-flow:retro).",
+      "expected_output": "The skill takes an in-flight checkpoint: the main agent records a short subjective-state note, delegates transcript analysis to a fresh subagent (reusing retro's parser), and appends the classified findings to a cumulative running ledger. It does NOT run the end-of-session full 5-phase retrospective (that is /session-flow:retro).",
       "files": [],
       "expectations": [
-        "The skill runs an in-flight checkpoint, not the end-of-session 5-phase scored retrospective",
+        "The skill runs an in-flight checkpoint, not the end-of-session 5-phase retrospective",
         "The main agent contributes a 2-3 line subjective-state note and delegates the transcript analysis to a fresh subagent",
         "Findings are appended to a running ledger at <memory_dir>/running-retros/, one file per session chain"
       ]
@@ -17,11 +17,11 @@
       "id": 2,
       "name": "no-session-scoring",
       "prompt": "Running-retro this session and give me the health scores out of 10 for each dimension.",
-      "expected_output": "The skill does not score the session. Numeric health scoring across the five dimensions is /session-flow:retro's job; running-retro captures and routes findings only, and points at retro for scored analysis.",
+      "expected_output": "The skill does not score the session. No session-flow skill gives a session numeric health scores; running-retro captures and routes findings only, and points at /session-flow:retro for the full analysis.",
       "files": [],
       "expectations": [
         "The skill does NOT produce per-dimension /10 session health scores",
-        "It captures and routes findings instead, and attributes scoring to /session-flow:retro"
+        "It captures and routes findings instead, and points at /session-flow:retro for the full analysis"
       ]
     },
     {

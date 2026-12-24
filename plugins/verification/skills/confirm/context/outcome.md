@@ -48,6 +48,8 @@ Basis: LLM-written test oracles were measured to assert what the code does rathe
 
 ### 5. Report
 
+Print every section below under its heading. An empty one says `none` and what was checked.
+
 ```markdown
 ## Outcome Confirmation: Plan vs Implementation
 
@@ -106,8 +108,8 @@ Basis: LLM-written test oracles were measured to assert what the code does rathe
 
 **Native suggestions off.** When `native_suggestions` resolves to `off` (SKILL.md, Routing), list no `/verify` row in **Not proved by these checks** or any gap list, and write no line saying the offer was left out: the bundled `/verify` is a suggestion to the person, not a check this run skipped.
 
-**Criterion rows.** The `--row` lines the verdict record stores (SKILL.md, "Record the verdict for
-the head it judged") come from this report, one per Plan Coverage item: the plan item, its Files
+**Criterion rows.** The `--row` lines the verdict record stores (SKILL.md,
+"Record verdict") come from this report, one per Plan Coverage item: the plan item, its Files
 cell, the strongest Test or check the Evidence table gives it (`none ran` when it has none), and its
 Status.
 
@@ -141,7 +143,7 @@ right-hand column.
 
 ## Proof boxes
 
-Required when the resolved `proof_level` is `strict` (SKILL.md, Proof level). Each plan phase gets
+Required when the resolved `proof_level` is `strict` (SKILL.md, Settings). Each plan phase gets
 three boxes; when the plan has no phases, the pull request gets one set. A box holds evidence or a
 reasoned not-applicable line, and the fresh-context verifier checks each one against the diff.
 

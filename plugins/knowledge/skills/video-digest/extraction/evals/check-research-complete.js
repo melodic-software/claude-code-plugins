@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Host verify script: research phase has RESEARCH.md and resolved agenda items.
- *
- * Usage: node evals/check-research-complete.js <slice-dir>
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -23,8 +18,6 @@ function countMatches(body, pattern) {
 }
 
 /**
- * The research gate's first failure, or null when it passes.
- *
  * @param {string} sliceDir
  * @param {{ warn?: (message: string) => void }} [options]
  * @returns {string|null}

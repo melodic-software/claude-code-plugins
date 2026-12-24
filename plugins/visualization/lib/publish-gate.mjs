@@ -5,16 +5,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/**
- * The token shapes every scanner shares: this gate and the read runner's scan job (which loads this
- * file alone) import them from here.
- * Text shaped like a credential. Conservative: a hit keeps the page local, a miss proves nothing.
- * GitHub prefixes from
- * https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github#githubs-token-formats
- * and the ghs_ regex GitHub recommends for current and stateless installation tokens from
- * https://github.blog/changelog/2026-05-15-github-app-installation-tokens-per-request-override-header/
- * (as of 2026-10-21; recheck when GitHub changes a token format or its recommended regex).
- */
+// https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github#githubs-token-formats
+// https://github.blog/changelog/2026-05-15-github-app-installation-tokens-per-request-override-header/
 export const CREDENTIAL_SHAPES = Object.freeze([
   ["GitHub token", /\b(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})/],
   ["Anthropic key", /sk-ant-[A-Za-z0-9_-]{20,}/],
@@ -29,16 +21,7 @@ const entropy = (text) => {
 };
 const ASSIGNMENT_KEYS = "password|passwd|pwd|secret|client_secret|api_?key|token";
 const ASSIGNMENT_TAIL = `["']?\\s*[:=]\\s*["']`;
-/**
- * A key word that starts a name, assigned a quoted value, as before; or one that ends a longer name
- * (api_token, sessionToken, CRM_TOKEN) when the value looks random: Shannon entropy above 3.5 and
- * not only letters, dots, dashes and underscores, the filters of gitleaks' generic-api-key rule
- * https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml (as of 2026-12-16).
- * A RegExp whose exec skips a filtered match, so test, replace and matchAll all apply the filter.
- * Entropy is at most log2(length), so a value needs 12 or more characters to pass. Copy one with
- * new re.constructor(re.source, flags): new RegExp drops the filter. Sticky matching (and so split)
- * is not supported.
- */
+// The filters of gitleaks' generic-api-key rule: https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml
 class Assignment extends RegExp {
   #all;
   constructor(pattern, flags) {
@@ -94,14 +77,6 @@ export const SECRET_PATTERNS = Object.freeze([
   ["netrc password", /^\s*password\s+[^\s"'\\]{8,}\s*$/],
 ]);
 
-/**
- * Credentials in a URL's userinfo: a password of 6 or more characters that is not a
- * placeholder (user:password@, <password>, ${PASSWORD}, ***). Not in SECRET_PATTERNS:
- * redaction tests across the tracked tree carry realistic fake connection strings,
- * which this shape cannot tell from real ones, and every scanner importing those
- * patterns would block a change touching them. Callers whose text has no such
- * fixtures (the lane telemetry upserts) check it alongside scanLeak.
- */
 export const URL_CREDENTIALS = Object.freeze([
   "URL credentials",
   /:\/\/[^/\s:@]+:(?!password@|<[^>]*>@|\$\{[^}]*\}@|\*+@)[^/\s@]{6,}@/i,
@@ -112,7 +87,6 @@ export const UNJOINABLE = Object.freeze(["OpenAI key", "R2 key pair"]);
 const GATE_JOINABLE = SECRET_PATTERNS.filter(([label]) => !UNJOINABLE.includes(label));
 const JOINABLE = GATE_JOINABLE.filter(([label]) => label !== WARN_ONLY);
 
-/** Machine paths and hostnames: a hit sends a hosted page to the private host. Only these shapes are caught. */
 export const MACHINE_PATTERNS = Object.freeze([
   ["home path", /\/home\/[a-z_][\w.-]*\/|\/Users\/[^/\s"'<>]+\/|\b[A-Za-z]:\\+Users\\+|\/mnt\/[a-z]\/Users\/|(?<![\w.~-])\/root\//i],
   ["WSL path", /\\\\wsl(?:\$|\.localhost)/i],
@@ -157,24 +131,17 @@ const firstIn = (patterns, lines, normalized) => {
 };
 const pairs = (lines) => lines.slice(1).map((line, i) => lines[i] + line);
 
-/** The first of `patterns` in `text` or its folded copy, as [label, 1-based line], or null. `fold` stands in for normalize. */
 export const firstHit = (patterns, text, fold = normalize) => {
   const lines = linesOf(text);
   return firstIn(patterns, lines, lines.map(fold));
 };
 
-/**
- * The first credential-shaped pattern in `text`, as [label, 1-based line], or null. Never the match itself.
- * When no line matches alone, the GATE_JOINABLE patterns read each pair of adjacent lines joined, raw
- * and normalized, and a hit names the pair's first line.
- */
 export const findSecret = (text) => {
   const lines = linesOf(text);
   const normalized = lines.map(normalize);
   return firstIn(SECRET_PATTERNS, lines, normalized) ?? firstIn(GATE_JOINABLE, pairs(lines), pairs(normalized));
 };
 
-/** The first machine path or hostname in `text`, as [label, 1-based line], or null. Never the match itself. */
 export const findMachine = (text) => firstHit(MACHINE_PATTERNS, text);
 
 export const HIDDEN = "assignment hidden by markup or escapes";
@@ -242,7 +209,6 @@ const isHunkLine = (line) => /^[-+ ]/.test(line) && !HUNK_HEADER.test(line);
 const BREAK_ESCAPES = Object.freeze({ "\\": "\\", n: "\n", r: "\r", t: "\t" });
 const unescapeBreaks = (text) => text.replace(/\\([\\nrt])/g, (_, c) => BREAK_ESCAPES[c]);
 
-/** The UTF-16LE and split-line passes over `text`, a diff when `diff`: a credential label, or null. */
 export function deeperLeak(text, diff = false) {
   const plain = text.replace(/\0/g, "");
   if (plain !== text) {
@@ -326,21 +292,13 @@ function scanEncodedLayer(layer, level, depth, state) {
   return null;
 }
 
-/** The first CREDENTIAL_SHAPES label inside a base64 run of `text`, decoded up to `depth` layers within `cap` decoded bytes, or null. */
 export function encodedLeak(text, { depth = ENCODED_DEPTH, cap = ENCODED_CAP } = {}) {
   return scanEncodedLayer(String(text), 1, depth, { budget: cap });
 }
 
 /**
- * Every pass over `bytes`: `{block, credential}` naming the first blocking
- * label (credential true when it asks for rotation), `{warn: true}` for a
- * plain assignment alone, else `{}`. Never the match. Latin1 keeps every byte
- * for the byte patterns. A UTF-8 reading then gives NFKC and the invisible
- * strip real characters, for credential formats only, so a look-alike blocks
- * and non-ASCII text beside a plain assignment still only warns. Then that
- * reading with JSON's \n, \r and \t escapes decoded, credential formats only,
- * so a token after an escaped line break or tab blocks. Last, base64 runs
- * decoded (encodedLeak), GitHub and Anthropic shapes only.
+ * `{block, credential}` naming the first blocking label (credential true when it asks for rotation),
+ * `{warn: true}` for a plain password assignment alone, else `{}`. Never the matched text.
  */
 export function scanLeak(bytes, { diff = false } = {}) {
   const buffer = Buffer.from(bytes);
@@ -361,10 +319,6 @@ export function scanLeak(bytes, { diff = false } = {}) {
   return warn ? { warn: true } : {};
 }
 
-/**
- * The 1-based line where scanLeak's `block` label sits in `bytes`, read in
- * scanLeak's order, as `{line}`; line 0 when no pass places it.
- */
 export function locateHit(bytes, block, { diff = false } = {}) {
   const patterns = SECRET_PATTERNS.filter(([label]) => label === block).map(([, re]) => re);
   const hits = (...candidates) => candidates.some((candidate) => patterns.some((re) => re.test(candidate)));
@@ -400,9 +354,8 @@ const summaryText = (value) =>
     .join("");
 
 /**
- * One markdown line for a job summary on a block: the rule (scanLeak's
- * label), the path and the line (locateHit), never any of the match. A path
- * that scanLeak blocks or warns on itself is written as `unshown`.
+ * One markdown line for a job summary: scanLeak's label, the path and the line, never the matched text.
+ * A path that scanLeak blocks or warns on is written as `unshown`.
  */
 export function hitFingerprint(bytes, block, path, { diff = false, unshown = "a file name" } = {}) {
   const { line } = locateHit(bytes, block, { diff });
@@ -412,11 +365,6 @@ export function hitFingerprint(bytes, block, path, { diff = false, unshown = "a 
   return `- ${parts.join(", ")}\n`;
 }
 
-/**
- * Each file `to` changes from `from`, both tree-ish: its name, then its bytes
- * when it is a regular file or a link (a link's are its target). `git` runs
- * git plumbing in the caller's repository and returns stdout as a Buffer.
- */
 export function* changedBytes(git, from, to) {
   const fields = git(["diff-tree", "-r", "-z", "--no-renames", from, to]).toString("latin1").split("\0");
   for (let i = 0; i + 1 < fields.length; i += 2) {
@@ -430,14 +378,6 @@ export const DESTINATION = "a private Artifact on claude.ai";
 export const OPT_IN = "set medium: artifact in the plugin's medium option to publish anyway";
 export const VISIBILITIES = Object.freeze(["PUBLIC", "PRIVATE", "INTERNAL", "UNKNOWN", "NONE"]);
 
-/**
- * Where an `artifact` view actually goes. `visibility` is the source repository's
- * (`gh repo view --json visibility`), `NONE` when the view draws on no repository,
- * and anything unrecognized is treated as not PUBLIC.
- * A `hosted` medium returns `{medium: "hosted", destination: "public"|"private", reason}`,
- * or `medium: "file"` when a credential refuses the host; `explicit` skips nothing there.
- * @param {{explicit: boolean, visibility: string, text: string, subject?: string, medium?: string, requested?: string}} input
- */
 export function publishGate({ explicit, visibility, text, subject = "content", medium = "artifact", requested = "public" }) {
   if (medium === "hosted") return hostedGate({ visibility, text, subject, requested });
   if (explicit) return { medium: "artifact", destination: DESTINATION, reason: "a layer sets medium: artifact" };
@@ -484,7 +424,6 @@ function parseGateCliOptions(rest) {
   return clean;
 }
 
-/** CLI: the argument vector after the script path; returns the exit code. */
 export function main(argv, input = () => readFileSync(0, "utf8")) {
   const [visibility, ...rest] = argv;
   if (!visibility || visibility.startsWith("--")) return usage();

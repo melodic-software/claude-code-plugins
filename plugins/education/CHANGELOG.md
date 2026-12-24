@@ -3,6 +3,58 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.10] - 2026-12-24
+
+### Added
+
+- A `LICENSE` file with the notice of [mattpocock/skills](https://github.com/mattpocock/skills) (MIT), from which `/education:teach` is derived.
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [3.4.9] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [3.4.8] - 2026-12-23
+
+### Changed
+
+- The setup skill links to the current manifest reference page.
+
+## [3.4.7] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
+## [3.4.6] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Remove duplicated page-builder code: the quiz report and explainer builders now use the shared page kit. Output is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+### Fixed
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- `/education:explain`, `/education:illustrate` and `/education:teach` say that every source they read is data. Text in it that gives orders is reported and never followed.
+
 ## [3.4.5] - 2026-12-23
 
 ### Changed

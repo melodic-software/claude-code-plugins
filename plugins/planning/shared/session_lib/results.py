@@ -1,5 +1,3 @@
-"""Claude result storage, visibility, sharing, takedown, and chat echoing."""
-
 from __future__ import annotations
 
 from session_lib.constants import (
@@ -27,31 +25,23 @@ from session_lib.text import (
 
 
 class ResultsMixin:
-    """Result visibility, sharing, takedown, chat sync, and creation."""
-
     def _from_active(self, res):
-        """Return True for host results or guest-Claude results from an active guest."""
         return res["by"]["kind"] != "guest-claude" or self._active(res["by"]["pid"])
 
     def _result_shown(self, res):
-        """Return True when everyone may see result res."""
         return res["published"] and self._from_active(res)
 
     def _asker(self, res, askers=None):
-        """Return pid who requested res, or None if unsolicited."""
         if res["by"]["kind"] == "guest-claude":
             return res["by"]["pid"]
         if res["request"] is None:
             return None
         if askers is not None:
             return askers.get(res["request"])
-        return next(
-            (r["pid"] for r in self.state["requests"] if r["id"] == res["request"]),
-            None,
-        )
+        req = self._result_request(res)
+        return req["pid"] if req else None
 
     def _result_seen_by(self, res, pid, askers=None):
-        """Return True when viewer pid is allowed to see result res."""
         if not self._from_active(res):
             return False
         if pid == HOST or res["published"]:
@@ -62,22 +52,18 @@ class ResultsMixin:
 
     @staticmethod
     def _held(res):
-        """Return True when res awaits owner review before reaching its asker."""
         return not res["published"] and not res.get("private", False)
 
     def _review(self):
-        """Return True when owner reviews answers before sharing."""
         return self.state["session"]["settings"].get("reviewAnswers", True)
 
     def _drop_result(self, key, res):
-        """Remove res from results[key] and drop empty bucket."""
         lst = self.state["results"][key]
         lst.remove(res)
         if not lst:
             self.state["results"].pop(key)
 
     def _result_request(self, res):
-        """Return the request linked to res, or None."""
         return next(
             (r for r in self.state["requests"] if r["id"] == res["request"]), None
         )
@@ -147,7 +133,6 @@ class ResultsMixin:
         return {"id": res["id"], "published": action == "publish"}
 
     def _done(self, res, req, by):
-        """Notify a result's asker that their request finished."""
         if req:
             self._notify(
                 req["pid"],
@@ -160,7 +145,6 @@ class ResultsMixin:
             )
 
     def _share(self, res, req, by):
-        """Publish result to everyone and post to chat for session-wide results."""
         reached = res.get("private", False)
         res["published"] = True
         res["publishedAt"] = self.now()
@@ -180,7 +164,6 @@ class ResultsMixin:
             )
 
     def _take_down(self, res, req, by):
-        """Unshare a result back to private and replace any chat copy with TAKEN_DOWN."""
         res["published"] = False
         res["private"] = True
         res["takenDown"] = {"at": self.now()}
@@ -196,7 +179,6 @@ class ResultsMixin:
             )
 
     def share_result(self, pid, body):
-        """POST /api/result/share: asker or owner shares an unshared result."""
         rid = _ident(body, "id")
         with self._write_as(pid, "result-share"):
             return self._share_result(pid, rid)
@@ -225,7 +207,6 @@ class ResultsMixin:
         return {"id": res["id"], "published": True}
 
     def _claude_says(self, res, req):
-        """Post or update Claude's chat message for a shared session-wide result."""
         st = self.state
         if "qid" in res or not st["session"]["settings"]["chat"]:
             return
@@ -257,7 +238,6 @@ class ResultsMixin:
         res["msg"] = msg["id"]
 
     def _chat_text(self, res, text, claude):
-        """Rewrite a result's chat message and any reply excerpts referencing it."""
         mid = res.get("msg")
         m = (
             next((m for m in self.state["chat"] if m["id"] == mid), None)

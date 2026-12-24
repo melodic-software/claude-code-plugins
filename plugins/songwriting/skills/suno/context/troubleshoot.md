@@ -5,7 +5,7 @@ Maps a symptom to its likely cause and a fix. Many failures are preventable on t
 ## Triage first
 
 1. **Which model made the song?** Read it from the song, the picker, or the connected library. The variants relate to the prompt differently, and Voices, Custom Models and My Taste need a compatible model. A song from a retired model: see "An old song sounds different after extend, cover or edit" below.
-   - **Pointer**: when the model matters to the diagnosis, fetch [Current Models](https://help.suno.com/en/articles/13924737) and [How do I change models?](https://help.suno.com/en/articles/13924993) live.
+   - **Pointer**: when the model matters to the diagnosis, fetch [What music models are available on Suno?](https://help.suno.com/en/articles/13924737) and [How do I change models?](https://help.suno.com/en/articles/13924993) live.
 2. **Local or global?** Local means one line, one section, the mix or the diction: repair the existing song ([Edit before regenerating](#edit-before-regenerating)). Global means the style or the structure is wrong: rewrite the prompt and regenerate.
 3. **Check the plan before choosing the route.** Editing tools are plan-gated, so on a plan without them a local failure routes to regenerate. With Suno's tools connected, read the plan and credits from them; otherwise use the pricing table. Name no plan tier in the answer.
    - **Pointer**: when choosing a repair route, fetch [What is Suno MCP?](https://help.suno.com/en/articles/14551361) ("Once connected, you can") and [Suno pricing](https://suno.com/pricing) ("Compare Suno plans") live.
@@ -116,7 +116,7 @@ When most of the song works, repair it instead of regenerating, so the rest of t
 3. Match mood + instrumentation to genre conventions (acoustic guitar + brushed drums + 88 BPM = not jazz fusion; that's folk)
 4. Add explicit negatives for the bleed target (`no rock guitar`, `no fusion synths`), or put them in the Exclude field (see "Exclusions are being ignored")
 
-- **Pointer**: when output strays from the style prompt, fetch [Introducing v6](https://suno.com/release-notes/introducing-v6) (the v6-wild line), [Current Models](https://help.suno.com/en/articles/13924737), [v6 FAQ](https://help.suno.com/en/articles/13924481) "What does the Variety slider do?" and [How to Use: Creative Sliders](https://help.suno.com/en/articles/6141377) (Style Influence) live.
+- **Pointer**: when output strays from the style prompt, fetch [Introducing v6](https://suno.com/release-notes/introducing-v6) (the v6-wild line), [What music models are available on Suno?](https://help.suno.com/en/articles/13924737), [v6 FAQ](https://help.suno.com/en/articles/13924481) "What does the Variety slider do?" and [How to Use: Creative Sliders](https://help.suno.com/en/articles/6141377) (Style Influence) live.
 
 ### "Vocals sound bleedy / phasey on duets"
 
@@ -219,7 +219,7 @@ Expect the result to sound like a current model rather than the one that made th
 
 Extend from a chosen point, then stitch, rather than regenerate the whole song. With Suno's tools connected, run Extend yourself; choose the extend-from point only when the tool lists that parameter. For long songs, weigh Max Mode ([Generation settings](../SKILL.md#generation-settings)).
 
-- **Pointer**: when lengthening a song, fetch [How long will my song be?](https://help.suno.com/en/articles/13924929), [How do I make my song longer?](https://help.suno.com/en/articles/2409601) and the [v6 FAQ](https://help.suno.com/en/articles/13924481) "What is Max Mode?" live.
+- **Pointer**: when lengthening a song, fetch [How long can a song be on Suno?](https://help.suno.com/en/articles/13924929), [How do I make my song longer?](https://help.suno.com/en/articles/2409601) and the [v6 FAQ](https://help.suno.com/en/articles/13924481) "What is Max Mode?" live.
 
 ### "Can't generate / out of credits"
 
@@ -229,7 +229,7 @@ Read the balance (from the connected tools, or the account page) before choosing
 
 ### "Suno's MCP isn't connecting / asks to sign in"
 
-Check the server URL and complete sign-in: run `/mcp` and sign in to the Suno server: `plugin:suno:suno` when the `suno` plugin provides it, otherwise the name it has in `/mcp`. Until it connects, deliver the prompt as text.
+Check the server URL (`https://api.suno.com/mcp`) and complete sign-in: run `/mcp` and sign in to `suno` (or the name the Suno server has in `/mcp`). Until it connects, deliver the prompt as text.
 
 - **Pointer**: when the connection fails, fetch [Suno MCP: FAQ](https://help.suno.com/en/articles/14486145) "What should I do if Suno isn't connecting to my AI assistant?" and [How do I connect Suno MCP to an AI assistant?](https://help.suno.com/en/articles/14551425#claude_code) live.
 

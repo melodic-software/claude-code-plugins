@@ -1,17 +1,3 @@
-"""Processes that outlive their starter, on Windows, macOS and Linux. Python 3 stdlib.
-
-`spawn` starts a command apart from this process (its own session on POSIX; a new process group
-with no console on Windows, breaking away from the caller's job when allowed), so it survives the
-shell, `share.py` or the server that started it. `alive` and `stop` take a pid plus a `marker`, a
-word its command line (POSIX) or executable path (Windows) must contain, and optionally the
-`start` that `started` read for the process, so a pid the OS has since handed to another program, even one of
-the same name, is never reported alive or stopped; `stop` never signals this process. `exe_name`
-and `command_line` read the program file a pid runs and its arguments. `locked` is an exclusive file lock
-for the few steps two processes may race on. `which` finds a program on PATH but never in the
-current folder, and `data_dir_problem` says when a folder cannot keep the session's files private.
-Every OS branch of the runtime lives in this file.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -54,7 +40,6 @@ else:
 
 
 def interpreter():
-    """The real Python: on Windows outside a venv, the base one behind a launcher such as a uv trampoline."""
     base = getattr(sys, "_base_executable", "")
     if WINDOWS and sys.prefix == sys.base_prefix and Path(base).is_file():
         return base
@@ -62,12 +47,10 @@ def interpreter():
 
 
 def python(*args):
-    """A Python child's argv in isolated mode (-I): no PYTHON* variables, user site, or cwd on sys.path."""
     return [interpreter(), "-I", *args]
 
 
 def open_private(path, mode="ab"):
-    """Open a file created 0600 (advisory on Windows) for appending or, with mode "wb", truncating."""
     flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if "a" in mode else os.O_TRUNC)
     return os.fdopen(os.open(path, flags | getattr(os, "O_BINARY", 0), 0o600), mode)
 
@@ -81,7 +64,6 @@ def _try_replace(tmp: str | Path, path: str | Path) -> bool:
 
 
 def replace_into(tmp, path):
-    """os.replace with retry: Windows refuses while a reader holds the target open."""
     for _ in range(20):
         if _try_replace(tmp, path):
             return
@@ -91,10 +73,6 @@ def replace_into(tmp, path):
 
 
 def write_private(path, text):
-    """Atomic, durable write of a file only its owner may read (0600 where the OS has file modes).
-
-    The bytes reach the disk before the rename, and a failed write leaves no temporary file behind.
-    """
     path = Path(path)
     tmp = path.with_name(f"{path.name}.{os.getpid()}.{time.monotonic_ns()}.tmp")
     try:
@@ -105,24 +83,22 @@ def write_private(path, text):
         replace_into(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
-            Path(tmp).unlink()
+            tmp.unlink()
         raise
 
 
 def make_private_dir(path):
-    """Create `path` (and its parents) with the folder itself 0700 where the OS has file modes."""
     path = Path(path)
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not WINDOWS:
-        Path(path).chmod(0o700)
+        path.chmod(0o700)
     return path
 
 
 def which(name):
-    """`name` on PATH, never from the current folder: Windows searches it first unless told not to."""
     if not WINDOWS:
         return shutil.which(name)
-    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"  # noqa: SIM112
+    os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
     found = shutil.which(name)
     if found and Path(found).resolve().parent == Path.cwd().resolve():
         return None
@@ -137,12 +113,10 @@ def _is_wsl():
 
 
 def _unescape_mount(field):
-    """A /proc/self/mounts field with its octal escapes (\\040 for a space) decoded."""
     return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), field)
 
 
 def _mount_table():
-    """(mount point, file system type, options) per line of /proc/self/mounts; [] when unreadable."""
     try:
         lines = (
             Path("/proc/self/mounts")
@@ -159,9 +133,6 @@ def _mount_table():
 
 
 def data_dir_problem(path):
-    """Why `path` cannot hold the session's secrets on this OS, or None. Windows has no file modes
-    here, so the folder must sit under the user profile; on WSL a DrvFs (`/mnt/<drive>`) folder
-    ignores modes unless it is mounted with `metadata`."""
     if WINDOWS:
         profile = os.environ.get("USERPROFILE", "")
         where = ntpath.normcase(ntpath.realpath(str(path)))
@@ -191,7 +162,6 @@ def data_dir_problem(path):
 
 
 def spawn(cmd, log=None, env=None, cwd=None):
-    """Start cmd detached in `cwd`: no stdin, stdout and stderr to `log` (truncated) or nowhere. Returns the Popen."""
     out = open_private(log, "wb") if log else subprocess.DEVNULL
     kw = {
         "stdin": subprocess.DEVNULL,
@@ -203,33 +173,31 @@ def spawn(cmd, log=None, env=None, cwd=None):
     }
     try:
         if not WINDOWS:
-            return subprocess.Popen(cmd, start_new_session=True, **kw)  # noqa: S603  # trusted caller argv
+            return subprocess.Popen(cmd, start_new_session=True, **kw)  # noqa: S603  # false-positive: no shell, and only this plugin builds cmd
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
         try:
-            return subprocess.Popen(  # noqa: S603  # trusted caller argv
+            return subprocess.Popen(  # noqa: S603  # false-positive: no shell, and only this plugin builds cmd
                 cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw
             )
         except OSError:
-            return subprocess.Popen(cmd, creationflags=flags, **kw)  # noqa: S603  # trusted caller argv
+            return subprocess.Popen(cmd, creationflags=flags, **kw)  # noqa: S603  # false-positive: no shell, and only this plugin builds cmd
     finally:
         if log:
             out.close()
 
 
 def release(proc):
-    """Stop tracking a spawned child that should run on: `alive` reaps it once it exits."""
     if proc.poll() is None:
         proc.returncode = 0
 
 
 def _pid_ok(pid):
-    """True for an int pid (not a bool) above 1: never the idle or init process."""
     return isinstance(pid, int) and not isinstance(pid, bool) and pid > 1
 
 
 def _output(cmd, timeout=5, env=None):
     try:
-        return subprocess.run(  # noqa: S603  # trusted internal OS probe argv
+        return subprocess.run(  # noqa: S603  # false-positive: no shell, and cmd is one of this file's fixed probes
             cmd, capture_output=True, text=True, timeout=timeout, env=env
         ).stdout
     except (OSError, subprocess.SubprocessError):
@@ -238,7 +206,6 @@ def _output(cmd, timeout=5, env=None):
 
 @contextlib.contextmanager
 def _handle(pid):
-    """A Windows query handle on pid, closed on exit; falsy when the process cannot be opened."""
     h = _k32.OpenProcess(_QUERY, False, pid)
     try:
         yield h
@@ -248,7 +215,6 @@ def _handle(pid):
 
 
 def describe(pid):
-    """The pid's command line (POSIX) or executable path (Windows), or None when it cannot be read."""
     if WINDOWS:
         with _handle(pid) as h:
             if not h:
@@ -274,9 +240,6 @@ def describe(pid):
 
 
 def exe_name(pid):
-    """The file name of the program pid runs, as the OS reports it, or None when pid is not running
-    or that cannot be read: /proc/<pid>/exe on Linux, `ps -o comm=` elsewhere on POSIX, the image
-    path on Windows. Unlike a command line, the process cannot set it."""
     if not _pid_ok(pid) or not _running(pid):
         return None
     if WINDOWS:
@@ -292,9 +255,6 @@ def exe_name(pid):
 
 
 def command_line(pid):
-    """pid's arguments as a list, or None when they cannot be read: /proc/<pid>/cmdline on Linux,
-    `ps -ww -o args=` elsewhere on POSIX (split on spaces), and on Windows the CommandLine the
-    Win32_Process CIM class reports (split on spaces outside double quotes)."""
     if not _pid_ok(pid):
         return None
     if WINDOWS:
@@ -316,11 +276,12 @@ def command_line(pid):
     return args or None
 
 
+def _stat_fields(pid: int) -> list[str]:
+    stat = (Path("/proc") / str(pid) / "stat").read_text()
+    return stat.rsplit(")", 1)[1].split()
+
+
 def started(pid):
-    """When pid's process began, as an opaque string, or None when that cannot be read. A pid with
-    its start names one process: a later program the OS gives the pid to starts later. Windows:
-    the creation time GetProcessTimes reports; Linux: starttime in /proc/<pid>/stat; elsewhere on
-    POSIX: `ps -o lstart=` in the C locale and UTC."""
     if not _pid_ok(pid):
         return None
     if WINDOWS:
@@ -332,12 +293,7 @@ def started(pid):
                 return None
             return str(times[0].dwHighDateTime << 32 | times[0].dwLowDateTime)
     try:
-        return (
-            (Path("/proc") / str(pid) / "stat")
-            .read_text()
-            .rsplit(")", 1)[1]
-            .split()[19]
-        )
+        return _stat_fields(pid)[19]
     except (OSError, IndexError):
         if Path("/proc/self/stat").exists():
             return None
@@ -349,7 +305,6 @@ def started(pid):
 
 
 def _running(pid):
-    """True while the pid names a process that has not exited (a zombie counts as exited)."""
     if WINDOWS:
         with _handle(pid) as h:
             if not h:
@@ -369,8 +324,7 @@ def _running(pid):
     except PermissionError:
         return True
     try:
-        stat = (Path("/proc") / str(pid) / "stat").read_text()
-        return stat.rsplit(")", 1)[1].split()[0] != "Z"
+        return _stat_fields(pid)[0] != "Z"
     except (OSError, IndexError):
         pass
     out = _output(["ps", "-o", "stat=", "-p", str(pid)])
@@ -381,8 +335,6 @@ def _running(pid):
 
 
 def alive(pid, marker, start=None):
-    """True when pid runs, its command line or executable names `marker`, and, when `start` is
-    given, its `started` value equals it."""
     if not _pid_ok(pid) or not _running(pid):
         return False
     seen = describe(pid)
@@ -394,8 +346,6 @@ def alive(pid, marker, start=None):
 
 
 def stop(pid, marker, start=None, wait=5.0):
-    """End pid when `alive(pid, marker, start)`, never this process; True once it is gone. POSIX
-    gets TERM, then KILL after `wait`."""
     if pid == os.getpid() or not alive(pid, marker, start):
         return False
     with contextlib.suppress(OSError):
@@ -420,7 +370,6 @@ def _gone_within(pid, wait):
 
 @contextlib.contextmanager
 def locked(path, timeout=30.0):
-    """An exclusive lock on `path` (created 0600) across processes, waiting at most `timeout` seconds."""
     with open_private(path, "ab") as f:
         deadline = time.monotonic() + timeout
         while True:

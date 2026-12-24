@@ -16,11 +16,6 @@ different question about the same surface:
 | `/harness-config:audit-prompting-postures` | What posture guidance does an instruction component LACK that the official prompting guide says its purpose needs (delegation, guardrails, stop rules, destructive-action confirmation)? |
 | `/harness-config:draft-auto-mode-rules` | What should and should not be auto-approved, written as a paste-ready `autoMode` classifier block (each entry in the shape the classifier reads well, every section keeping `$defaults`) drafted by interview and printed only, never written to a settings file? |
 
-The instruction/memory-layer *hygiene* question (is `CLAUDE.md` too long, well-placed, free of
-inferable content) is owned by the `audit` skill in the separate `harness-memory` plugin;
-`audit-instructions` here owns the distinct *capability* question (do these instructions still fit
-what current models need) and routes memory-layer hygiene findings to `harness-memory:audit`.
-
 Boundary: `harness-memory` owns the health of `CLAUDE.md`, `AGENTS.md`, `CLAUDE.local.md`,
 `.claude/rules/` and auto-memory (structure, size, placement, index integrity); `audit-instructions`
 here judges whether instruction text across those files and skills, agents and hooks still fits the
@@ -33,10 +28,10 @@ user approval. `audit-permission-grants` is report-only (its correct remediation
 
 ### audit
 
-Five phases: run the engine, validate the judgment rows of nine categories (schema, permissions,
+Five phases: run the engine, validate the judgment rows of eleven categories (schema, permissions,
 MCP servers, hooks, plugins, env vars, skill-listing budget, model and effort settings, deep-link
-registration), recheck against live official docs and known upstream issues, report severity-rated
-findings, and optionally fix. `scripts/audit-engine.sh` decides every deterministic row in one run
+registration, known-issue fix versions, suppression age), recheck against live official docs and
+known upstream issues, report severity-rated findings, and optionally fix. `scripts/audit-engine.sh` decides every deterministic row in one run
 and writes a findings document whose rows carry `audit-pass`'s identity tuple, so a later run can
 diff against it and `audit-pass` can append it unchanged; the model reads that document and does
 only what needs a reading. Plugin drift is detected against the `marketplace.json` of
@@ -83,7 +78,7 @@ bare-command-on-PATH pattern. A broad rule in the user-global file
 (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`) reaches every project. The remediation of a
 finding there is the operator's, since no skill can write that file. Where a prompt approval is
 saved is in [permissions: permission system](https://code.claude.com/docs/en/permissions#permission-system).
-The principle and citations live in the marketplace [permission-rule-hygiene convention](../../docs/contracts/permission-rule-hygiene/README.md).
+The principle and citations live in the marketplace [permission-rule-hygiene convention](../../lib/references/permission-rule-hygiene.md).
 Report-only.
 
 ```shell
@@ -118,7 +113,7 @@ it writes nothing in any scope, and managed policy is read-only by construction.
 
 Audits instruction *content* against current model capability, a different question from the
 sibling audits (config-file correctness) and from `skill-quality:check` (structural lint) or
-`docs-hygiene:compress` (token brevity). It sweeps the locally-owned surfaces (user + project
+`docs-hygiene:write-for-agents` (token brevity). It sweeps the locally-owned surfaces (user + project
 `CLAUDE.md`, a natively read `AGENTS.md`, `.claude/rules`, skill bodies, agent definitions, hook
 instruction text, output styles) against a check catalog cited to current official prompting and harness doctrine, running
 plugin-atomic, token-budgeted read-only lanes (see Lane sizing in `skills/audit-instructions/SKILL.md`), then a fresh-context verify pass that re-judges every removal
@@ -221,8 +216,8 @@ enforcement hierarchy. Nothing project-specific is baked into the plugin.
 `suppressions` mapping of `docs/conventions/harness-config.yaml` (the convention home the repository
 binds, when it binds another; schema [`schemas/harness-config.schema.json`](schemas/harness-config.schema.json)),
 layered per the marketplace's
-[config-cascade](../../docs/contracts/config-cascade/README.md) contract, with its keys owned by
-[finding-suppression](../../docs/contracts/finding-suppression/README.md). All layers absent is a
+[config-cascade](../../lib/references/config-cascade.md) contract, with its keys owned by
+[finding-suppression](../../lib/references/finding-suppression.md). All layers absent is a
 valid state. That record is also how a consumer declares session posture to `audit`: a baseline
 finding the team has judged (for example a `git push` ask-gate in a repository whose cloud sessions
 must push) is suppressed by its `finding_id` with a reason, and `audit` prints a paste-ready stanza
@@ -244,13 +239,13 @@ first shipper is this marketplace's `guardrails` plugin.
 
 ## Configuration
 
-Three `userConfig` options. `native_suggestions` (`on` or `off`, default `on`): whether
+Three `userConfig` options. `native_suggestions` (`off` or `on`, default `off`, or `on` before Claude Code 2.1.334): whether
 `audit-instructions`, `audit-permission-grants`, `audit-permission-state` and `draft-auto-mode-rules`
 suggest a Claude Code command only you can run, such as `/permissions`; a `native_suggestions` key in
 `<home>/harness-config.yaml` sets it for a repository and wins over the option, a personal
 `<home>/harness-config.local.yaml` wins over both, and an invalid value is named and that layer
-dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and writes
-`Withheld suggestion (unattended): /<name>` instead. `time_units` (default off): off, `audit-automation-gaps` sizes each
+dropped: a valid higher layer still wins, otherwise `on`, never a lower layer's value. A run called with `--unattended` never suggests one and, with the value `on`, writes
+`Withheld suggestion (unattended): /<name>` instead; with `off` it writes neither. `time_units` (default off): off, `audit-automation-gaps` sizes each
 implementation plan as Small, Medium or Large; on, it may state the size in time units. A time
 budget you state is kept in your words either way. A `time_units` key in
 `<home>/harness-config.yaml` sets it for a repository and wins over the option.
@@ -262,7 +257,7 @@ the `verification` level (`off | light | standard | strict`, default `light`, wi
 `verification_skills`), read from the default branch only by `lib/read-verification.sh`, which
 decides whether `audit-automation-gaps`, `audit-instructions`, `audit-pass` and
 `audit-prompting-postures` dispatch their fresh-context verifiers
-([levels](../../docs/contracts/verification-level/README.md)). Its `rule_inventory.declared`
+([levels](../../lib/references/verification-level.md)). Its `rule_inventory.declared`
 list adds rows to the rule-to-enforcer inventory `audit-automation-gaps` prints, for rules no
 file shows, such as a type that makes the mistake impossible.
 Persistent plugin state: `audit-pass` writes its run reports and manifests under
@@ -312,7 +307,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | --- | --- | --- | --- |
 | `time_units` | boolean | `false` | When on, /harness-config:audit-automation-gaps may state the size of an implementation plan in minutes, hours, days or weeks; when off it gives a relative size (Small, Medium, Large) instead. A time budget you state is kept in your words either way. Default: off. |
 | `audit_pass_suppressions_file` | file | *(none)* | Your own audit-pass suppressions file (Markdown), read by /harness-config:audit in every repository. Only a repository's team record enacts a suppression; an entry here the team record lacks is reported personal-only. Default: unset. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /permissions. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in harness-config.yaml beats this option; a personal harness-config.local.yaml beats that. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /permissions. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in harness-config.yaml beats this option; a personal harness-config.local.yaml beats that. |
 
 ### How to set these
 

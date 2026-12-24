@@ -1,12 +1,6 @@
-"""Tests for view-bridge, the session-bridge app behind Claude-interactive views, on the loopback
-adapter: the page and its token, page actions, delivery as data, replies, the full
-ensure-running, watch.sh and apply loop with an instruction-shaped payload, and status listing a
-lock sent while no watcher ran.
-
-    python3 -m unittest test_view_bridge     (from lib/session-bridge/)
-"""
-
+import contextlib
 import http.client
+import io
 import json
 import os
 import shutil
@@ -16,14 +10,16 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import session_bridge as sb  # noqa: E402
-import view_bridge as vb  # noqa: E402
+import session_bridge as sb
+import view_bridge as vb
 
 TIMEOUT = 15
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
@@ -39,8 +35,6 @@ class FastHub(vb.ViewHub):
 
 
 class ViewCase(unittest.TestCase):
-    """A view-bridge server on a free port in a fresh data dir, served from a thread."""
-
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="vb-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
@@ -54,7 +48,14 @@ class ViewCase(unittest.TestCase):
         self.addCleanup(self.httpd.shutdown)
         self.port = self.hub.port
 
-    def request(self, method, path, body=None, headers=None, token=True):
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: object = None,
+        headers: dict[str, str] | None = None,
+        token: bool = True,
+    ) -> tuple[int, Any]:
         h = dict(headers or {})
         if token:
             h.setdefault("X-View-Token", self.hub.token)
@@ -69,6 +70,9 @@ class ViewCase(unittest.TestCase):
             return resp.status, (json.loads(raw) if raw[:1] == b"{" else raw)
         finally:
             conn.close()
+
+    def watch_headers(self) -> dict[str, str]:
+        return {"X-View-Token": self.hub.watch_token}
 
     def act(self, **msg):
         return self.request("POST", "/api/action", {"action": "send", **msg})
@@ -99,13 +103,14 @@ class TestPageAndToken(ViewCase):
         self.assertEqual((code, body["token"]), (200, self.hub.token))
 
     def test_the_watcher_token_is_separate_and_never_served_to_the_page(self):
-        self.assertNotEqual(self.hub.watch_token, self.hub.token)
+        watch_token = self.watch_headers()["X-View-Token"]
+        self.assertNotEqual(watch_token, self.hub.token)
         _, body = self.request("GET", "/api/token", headers=SAME_ORIGIN, token=False)
         self.assertEqual(body, {"token": self.hub.token})
         s = json.loads((self.dir / ".view-session.json").read_text(encoding="utf-8"))
-        self.assertEqual(s["watchToken"], self.hub.watch_token)
+        self.assertEqual(s["watchToken"], watch_token)
         env = (self.dir / ".view-session.env").read_text(encoding="utf-8")
-        self.assertIn(f"WATCH_TOKEN={self.hub.watch_token}\n", env)
+        self.assertIn(f"WATCH_TOKEN={watch_token}\n", env)
         self.assertIn(f"TOKEN={self.hub.token}\n", env)
 
     def test_the_page_token_is_refused_on_wait_and_lease_release(self):
@@ -126,7 +131,7 @@ class TestPageAndToken(ViewCase):
         self.assertIsNotNone(self.hub.lease)
 
     def test_the_watcher_token_is_accepted_on_wait_and_lease_release(self):
-        watch = {"X-View-Token": self.hub.watch_token}
+        watch = self.watch_headers()
         code, body = self.request(
             "GET", "/api/wait?timeout=1", headers=watch, token=False
         )
@@ -136,8 +141,39 @@ class TestPageAndToken(ViewCase):
         )
         self.assertEqual(code, 200)
 
+    def cut_lease_answers(self) -> contextlib.AbstractContextManager[object]:
+        send: Callable[..., None] = vb.ViewHandler.send
+
+        def cut(
+            handler: vb.ViewHandler, code: int, *args: object, **kwargs: object
+        ) -> None:
+            if handler.path != "/api/lease":
+                return send(handler, code, *args, **kwargs)
+            handler.send_response(code)
+            handler.send_header("Content-Length", "100")
+            handler.end_headers()
+            handler.wfile.write(b"{")
+            handler.close_connection = True
+            return None
+
+        return unittest.mock.patch.object(vb.ViewHandler, "send", cut)
+
+    def test_a_lease_answer_cut_short_reads_as_no_lease(self):
+        with self.cut_lease_answers():
+            self.assertIsNone(sb.watcher_lease(self.dir, vb.NAME))
+
+    def test_a_release_whose_answer_is_cut_short_still_ends_the_lease(self):
+        watch = self.watch_headers()
+        self.request("GET", "/api/wait?timeout=1&watcher=w", None, watch, token=False)
+        self.assertIsNotNone(self.hub.lease)
+        out = io.StringIO()
+        with self.cut_lease_answers(), contextlib.redirect_stdout(out):
+            vb.main(["--dir", str(self.dir), "lease", "--release"])
+        self.assertEqual(out.getvalue(), "no lease\n")
+        self.assertIsNone(self.hub.lease)
+
     def test_the_watcher_token_does_not_open_actions(self):
-        watch = {"X-View-Token": self.hub.watch_token}
+        watch = self.watch_headers()
         code, _ = self.request(
             "POST", "/api/action", {"action": "send"}, headers=watch, token=False
         )
@@ -161,6 +197,16 @@ class TestPageAndToken(ViewCase):
         self.assertFalse(hub.expired())
         hub.last_wait -= 31
         self.assertTrue(hub.expired())
+
+    def test_a_truncated_lease_answer_reads_as_no_lease(self):
+        cut = http.client.IncompleteRead(b"{")
+        with (
+            unittest.mock.patch.object(sb, "running"),
+            unittest.mock.patch.object(
+                http.client.HTTPResponse, "read", side_effect=cut
+            ),
+        ):
+            self.assertIsNone(sb.watcher_lease(self.dir, "view"))
 
 
 class TestActions(ViewCase):
@@ -200,7 +246,7 @@ class TestActions(ViewCase):
         canary = self.tmp / "canary"
         text = INJECTION.format(canary=canary)
         self.act(notes={"note": text})
-        watch = {"X-View-Token": self.hub.watch_token}
+        watch = self.watch_headers()
         code, body = self.request(
             "GET", "/api/wait?after=handled&timeout=5", headers=watch, token=False
         )
@@ -233,7 +279,7 @@ class TestActions(ViewCase):
             [(1, True, "Moved #4 to needs-info."), (2, True, None)],
         )
         self.assertNotIn("notes", state["events"][0])
-        watch = {"X-View-Token": self.hub.watch_token}
+        watch = self.watch_headers()
         code, body = self.request(
             "GET", "/api/wait?after=handled&timeout=1", headers=watch, token=False
         )
@@ -263,8 +309,6 @@ class TestActions(ViewCase):
     shutil.which("curl") and shutil.which("bash"), "needs curl and bash"
 )
 class TestLoop(unittest.TestCase):
-    """The installed shape: the scripts side by side, a spawned server, watch.sh, then apply."""
-
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="vb-loop-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
@@ -288,15 +332,18 @@ class TestLoop(unittest.TestCase):
         self.env = {**os.environ, "WATCH_ID": "suite"}
         self.addCleanup(self.control, "stop")
 
-    def control(self, *args):
+    def control(self, *args, env=None):
         bash = shutil.which("bash") or "bash"
-        return subprocess.run(  # noqa: S603  # test invokes local view-bridge.sh
+        return subprocess.run(
             [bash, str(self.bin / "view-bridge.sh"), "--dir", str(self.dir), *args],
             capture_output=True,
             text=True,
             timeout=TIMEOUT,
-            env=self.env,
+            env=env or self.env,
         )
+
+    def session(self):
+        return json.loads((self.dir / ".view-session.json").read_text(encoding="utf-8"))
 
     def post(self, port, token, msg):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
@@ -324,22 +371,7 @@ class TestLoop(unittest.TestCase):
         if dirname_bin is None:
             self.fail("dirname not found on PATH")
         (stubs / "dirname").symlink_to(dirname_bin)
-        bash_bin = shutil.which("bash")
-        if bash_bin is None:
-            self.fail("bash not found on PATH")
-        r = subprocess.run(  # noqa: S603  # test invokes local view-bridge.sh with stubbed PATH
-            [
-                bash_bin,
-                str(self.bin / "view-bridge.sh"),
-                "--dir",
-                str(self.dir),
-                "stop",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=TIMEOUT,
-            env={**os.environ, "PATH": str(stubs)},
-        )
+        r = self.control("stop", env={**os.environ, "PATH": str(stubs)})
         self.assertEqual(r.returncode, 2)
         self.assertIn("missing prerequisite: python3", r.stderr)
 
@@ -363,9 +395,7 @@ class TestLoop(unittest.TestCase):
         again = json.loads(self.control("ensure-running").stdout)
         self.assertEqual(again["origin"], started["origin"])
 
-        session = json.loads(
-            (self.dir / ".view-session.json").read_text(encoding="utf-8")
-        )
+        session = self.session()
         canary = self.tmp / "canary"
         text = INJECTION.format(canary=canary)
         status = self.post(
@@ -376,7 +406,7 @@ class TestLoop(unittest.TestCase):
         self.assertEqual(status, 200)
 
         bash = shutil.which("bash") or "bash"
-        watch = subprocess.run(  # noqa: S603  # test invokes local watch.sh
+        watch = subprocess.run(
             [bash, str(self.bin / "watch.sh"), str(self.dir)],
             capture_output=True,
             text=True,
@@ -417,9 +447,7 @@ class TestLoop(unittest.TestCase):
         r = self.control("ensure-running")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(self.control("lease").stdout.strip(), "no lease")
-        session = json.loads(
-            (self.dir / ".view-session.json").read_text(encoding="utf-8")
-        )
+        session = self.session()
         lock = {
             "action": "lock",
             "picked": ["phases-2"],
@@ -496,11 +524,9 @@ class TestLoop(unittest.TestCase):
         idle = 3
         r = self.control("ensure-running", "--idle-seconds", str(idle))
         self.assertEqual(r.returncode, 0, r.stderr)
-        session = json.loads(
-            (self.dir / ".view-session.json").read_text(encoding="utf-8")
-        )
+        session = self.session()
         bash = shutil.which("bash") or "bash"
-        watch = subprocess.Popen(  # noqa: S603  # test invokes local watch.sh
+        watch = subprocess.Popen(
             [bash, str(self.bin / "watch.sh"), str(self.dir)],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -526,15 +552,13 @@ class TestLoop(unittest.TestCase):
             time.sleep(0.2)
         self.assertTrue(ended(), "no watcher: the server ends")
         self.assertFalse(sb.ping(session["port"]))
-        left = json.loads((self.dir / ".view-session.json").read_text("utf-8"))
+        left = self.session()
         self.assertNotIn("token", left)
         self.assertFalse((self.dir / ".view-session.env").exists())
 
         r = self.control("ensure-running")
         self.assertEqual(r.returncode, 0, r.stderr)
-        fresh = json.loads(
-            (self.dir / ".view-session.json").read_text(encoding="utf-8")
-        )
+        fresh = self.session()
         self.assertNotEqual(fresh["token"], session["token"])
         self.assertEqual(fresh["port"], session["port"])
 

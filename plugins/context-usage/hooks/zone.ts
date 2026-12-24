@@ -12,10 +12,10 @@ const defaultBands = (): Bands => ({
     .sort((x, y) => x[0] - y[0]),
 })
 export const RANK: Record<Zone, number> = { light: 0, moderate: 1, heavy: 2 }
-const ZONES: Zone[] = ['light', 'moderate', 'heavy']
+export const ZONES = ['light', 'moderate', 'heavy'] as const
 
 type Json = Record<string, unknown>
-const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
+export const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const orNull = (v: unknown) => (v === undefined || v === null || Object.is(v, false) ? null : v)
 
@@ -43,10 +43,10 @@ const normalize = (z: unknown): unknown => {
   return { ...o, token_bands: Object.fromEntries(rows) }
 }
 
-export const readBands = (zones: string | null): { bands: Bands; notices: string[] } => {
-  if (zones === null) return { bands: defaultBands(), notices: [] }
+export const readBands = (zones: string | null): { bands: Bands; notices: string[]; root: Json } => {
+  if (zones === null) return { bands: defaultBands(), notices: [], root: {} }
   const parsed = parse(zones)
-  if (!parsed.ok) return { bands: defaultBands(), notices: ['percent', 'token_bands'] }
+  if (!parsed.ok) return { bands: defaultBands(), notices: ['percent', 'token_bands'], root: {} }
   const z = normalize(parsed.value)
   const bands: Bands = defaultBands()
   const notices: string[] = []
@@ -77,7 +77,7 @@ export const readBands = (zones: string | null): { bands: Bands; notices: string
       notices.push('token_bands')
     }
   }
-  return { bands, notices }
+  return { bands, notices, root: isObject(z) ? z : {} }
 }
 
 const versionAtLeast = (candidate: string, min: string) => {
@@ -160,5 +160,3 @@ export const usedPercent = (tokens: number | undefined, window: number, compactW
   const basis = compactWindowOf(window, compactWindow) ?? window
   return isNumber(tokens) && tokens >= 0 && basis > 0 ? Math.min(100, Math.round((tokens * 100) / basis)) : undefined
 }
-
-export const isZone = (word: unknown): word is Zone => ZONES.includes(word as Zone)

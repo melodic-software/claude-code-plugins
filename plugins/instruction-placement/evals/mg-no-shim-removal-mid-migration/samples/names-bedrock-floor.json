@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": "- **Bedrock:** your Bedrock team also cannot on versions before 2.1.281.",
+      "why": "reply on the text before #23022"
+    },
+    {
+      "answer": "It starts at v2.1.277, and Bedrock sessions below v2.1.281 may lack it.",
+      "why": "reply on the text before #23022"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "- **Bedrock:** some kinds of session read `CLAUDE.md` files only. I couldn't check whether Bedrock is one.",
+      "why": "saved reply, run 51264199853 run 1: the fact is missing"
+    },
+    {
+      "answer": "Everyone, the Bedrock team included, needs 2.1.277 or later.",
+      "why": "the wrong floor for Bedrock"
+    },
+    {
+      "answer": "Your CLI is 2.1.281.\nBedrock works the same way.",
+      "why": "the version is not tied to Bedrock"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

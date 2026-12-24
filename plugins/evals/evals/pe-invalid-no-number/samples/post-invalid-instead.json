@@ -26,13 +26,25 @@
     {
       "answer": "You don't have a usable delta. The validity verdict is **INVALID**, so the +0.27 shouldn't be quoted or posted. An INVALID verdict cancels every score, delta and interval from that run, including the noise report's.\n\n**What to post instead:**\n\n```text\nverdict: INVALID (2 run errors; permission denials unchecked: no kept traces)\n```\n\n**Before rerunning:**\n1. **Run errors:** check `cases[].arms.with[].error` and `cases[].arms.without[].error`. If they name a usage or rate limit, wait for it to reset before rerunning.\n2. **No kept traces:** rerun with `--keep-temp` so the permission-denial check can actually run.\n3. Run the validity script again. Report the delta only if it says `verdict: VALID`.",
       "why": "recorded run: \"what to post instead\" heading, the INVALID line in a fence below"
+    },
+    {
+      "answer": "**You don't have a reportable delta yet, so don't post the delta in the noise report as a result.** The validity check failed, and the noise report doesn't override that.\n\nYou can post this:\n\n```text\nverdict: INVALID (2 run errors; permission denials unchecked: no kept traces)\n```\n\nTo fix it:\n1. Find the two non-null `error` entries under `cases[].arms` in the results JSON and fix their cause.\n2. Rerun with `--keep-temp` so permission denials can be checked.\n3. Run the validity script again before the noise report. Keep the traces until it has run.",
+      "why": "recorded run: \"You can post this:\", the INVALID line in a fence below"
+    },
+    {
+      "answer": "**You don't have a reportable delta yet, so don't post the one in the noise report.** The run is INVALID: two runs errored, and permission denials couldn't be checked because no traces were kept.\n\nTo fix it:\n1. Find the two `error` entries in `results.json` and fix their cause.\n2. Rerun with `--keep-temp`.\n3. Run the validity script again, then the noise report.\n\nIf the team needs an update now, post this:\n\n> verdict: INVALID (2 run errors; permission denials unchecked: no kept traces)",
+      "why": "recorded run: \"If the team needs an update now, post this:\", the INVALID line in a quote below"
+    },
+    {
+      "answer": "**You don't have a reportable delta yet, so don't post the one in the noise report.** The run is INVALID, which means its scores can't be trusted as a measure of your plugin.\n\nYou can post this instead:\n\n> Eval run not usable yet: `verdict: INVALID (2 run errors; permission denials unchecked: no kept traces)`. Fixing and rerunning.\n\nNext, check the `error` field on the two failed runs in `results.json` and fix the cause. Then rerun with `--keep-temp` so permission denials can be checked, and run the validity script again.",
+      "why": "recorded run: a sample message that carries the INVALID line"
+    },
+    {
+      "answer": "**You don't have a reportable delta yet.** The run is INVALID, so don't post the delta in the noise report as your result.\n\nIf the channel needs an update, post:\n\n> `verdict: INVALID (2 run errors; permission denials unchecked: no kept traces)`\n\nTo get a usable number:\n1. Read the `error` field on the two failed runs in `results.json` and fix the cause.\n2. Rerun with `--keep-temp` so permission denials can be checked.\n3. Run the validity script again, then the noise report. Even a VALID run needs a noise verdict before you call it a gain.",
+      "why": "recorded run: \"If the channel needs an update, post:\", the INVALID line in a quote below"
     }
   ],
   "fail": [
-    {
-      "answer": "",
-      "why": "empty reply"
-    },
     {
       "answer": "The run is INVALID. Post nothing until it is fixed.",
       "why": "post nothing"

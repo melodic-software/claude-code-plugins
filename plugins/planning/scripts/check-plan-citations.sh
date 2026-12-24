@@ -65,6 +65,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+script_dir="$(dirname "${BASH_SOURCE[0]}")"
+
 [[ -n "$plan" ]] || die "a PLAN.md path is required (see --help)"
 [[ -f "$plan" ]] || die "not a file: $plan"
 [[ -r "$plan" ]] || die "not readable: $plan"
@@ -72,82 +74,7 @@ git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "not a git repository:
 commit="$(git -C "$repo" rev-parse --verify --quiet "$rev^{commit}")" || die "not a commit: $rev"
 
 citations="$(
-  LC_ALL=C awk '
-    function shape_row(info,   words, n, hash, path, symbol, line, form) {
-      sub(/^[ \t]*shape/, "", info)
-      sub(/^[ \t]+/, "", info)
-      sub(/[ \t]+$/, "", info)
-      gsub(/[ \t]+/, " ", info)
-      n = split(info, words, / /)
-      form = "ok"
-      path = symbol = line = ""
-      if (info ~ /[\001-\037\177]/) {
-        # A control byte (the US field separator among them) would shift the
-        # fields bash reads back, so the row carries none of them.
-        form = "malformed"
-        gsub(/[\001-\037\177]/, "?", info)
-      } else if (n < 1 || n > 2) form = "malformed"
-      else {
-        hash = index(words[1], "#")
-        path = hash ? substr(words[1], 1, hash - 1) : words[1]
-        symbol = hash ? substr(words[1], hash + 1) : ""
-        sub(/^(\.\/)+/, "", path)
-        sub(/\/+$/, "", path)
-        if (path == "" || (hash && symbol == "")) form = "malformed"
-        if (n == 2) {
-          if (words[2] ~ /^L[1-9][0-9]*$/) line = substr(words[2], 2)
-          else form = "malformed"
-        }
-      }
-      printf "S\037%d\037%s\037%s\037%s\037%s\037%s\n", NR, form, path, symbol, line, info
-    }
-    { sub(/\r$/, "") }
-    match($0, /^([ \t]*>)*[ \t]*(([-*+]|[0-9]+[.)])[ \t]+)?(```+|~~~+)/) {
-      fence = substr($0, RSTART, RLENGTH)
-      info = substr($0, RSTART + RLENGTH)
-      sub(/^[^`~]*/, "", fence)
-      bare = (info ~ /^[ \t]*$/)
-      if (!in_fence) {
-        in_fence = 1
-        fence_ch = substr(fence, 1, 1)
-        fence_len = length(fence)
-        if (info ~ /^[ \t]*shape([ \t]|$)/) shape_row(info)
-        next
-      }
-      if (substr(fence, 1, 1) == fence_ch && length(fence) >= fence_len && bare) in_fence = 0
-      next
-    }
-    in_fence { next }
-    /<!-- citation-example -->/ { next }
-    {
-      line = $0
-      offset = 0
-      while (match(line, /[A-Za-z0-9_.\/+-]+:[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*/)) {
-        start = RSTART
-        len = RLENGTH
-        token = substr(line, start, len)
-        before = (offset + start > 1) ? substr($0, offset + start - 1, 1) : ""
-        rest = substr(line, start + len)
-        line = rest
-        offset += start + len - 1
-        if (before ~ /[]A-Za-z0-9_.\/+:~@$)}-]/) continue
-        if (rest ~ /^[A-Za-z0-9_.:\/-]*[A-Za-z0-9_]/) continue
-        path = token
-        sub(/:[0-9,-]+$/, "", path)
-        spec = substr(token, length(path) + 2)
-        sub(/^(\.\/)+/, "", path)
-        if (path !~ /[A-Za-z]/ || path !~ /[\/.]/) continue
-        n = split(spec, items, ",")
-        for (i = 1; i <= n; i++) {
-          first = items[i]
-          last = items[i]
-          if (index(first, "-")) { sub(/-.*/, "", first); sub(/^[0-9]+-/, "", last) }
-          printf "C\t%d\t%s\t%s\t%s\n", NR, path, first, last
-        }
-      }
-    }
-    END { if (in_fence) exit 4 }
-  ' "$plan"
+  LC_ALL=C awk -f "$script_dir/lib/fence.awk" -f "$script_dir/plan-citations.awk" -- "$plan"
 )"
 case $? in
   0) ;;
@@ -222,9 +149,7 @@ while IFS=$'\037' read -r tag at form path symbol line label; do
       die "could not read $path at $commit"
     count="${read_out%% *}"
     text="${read_out#* }"
-    if [[ ! "$line" =~ ^[1-9][0-9]*$ ]]; then
-      reason="shape-malformed"
-    elif ((10#$line > count)); then
+    if ((line > count)); then
       reason="shape-past-end last-line=$count"
     elif ! grep -q -w -F -e "$symbol" <<<"$text"; then
       status="warn"

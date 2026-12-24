@@ -1,9 +1,9 @@
-import { KIND_REQ, RSTAT, RSTAT_SELF, sync } from "./dom-utils.js";
+import { KIND_REQ, RSTAT, RSTAT_SELF, newTab, setKids, sync } from "./dom-utils.js";
 
 export function initAskPanel(ctx) {
   const {
     Core, E, ui, on, btn, ibtn, lbtn, claudeAv, swRow, selWrap, Kit, guarded, flash, fail,
-    st, disp, isMe, since, whoLine, qById, clampBox, fillClamp, attRowEl, fillAtts,
+    st, closedToMe, disp, isMe, since, whoLine, qById, clampBox, fillClamp, attRowEl, fillAtts,
     paintSlot, attWaits, attExtra, makeUpRow, fillUpRow, copyOut, placeOpt, genWhere, GEN_LABEL, GEN_Q,
   } = ctx;
 
@@ -58,8 +58,7 @@ export function initAskPanel(ctx) {
   const apcKey = btn("vf-btn vf-btn-ghost vf-btn-sm vf-apc-key", "Copy watcher key");
   const apcRevoke = btn("vf-btn vf-btn-ghost vf-btn-sm vf-apc-revoke", "Revoke watcher key");
   apcLinks.append(apcCode, apcDesk, apcCopyW, apcKey, apcRevoke);
-  const apcAuth = E("a", "vf-apc-auth", "how to set it up");
-  apcAuth.href = "https://code.claude.com/docs/en/authentication"; apcAuth.target = "_blank"; apcAuth.rel = "noopener noreferrer";
+  const apcAuth = newTab(E("a", "vf-apc-auth", "how to set it up"), "https://code.claude.com/docs/en/authentication");
   const apcApiKey = E("p", "vf-meta", "No Claude subscription? Claude Code also runs on your own API key: ");
   apcApiKey.append(apcAuth, ".");
   apConnect.append(apcHead,
@@ -90,7 +89,7 @@ export function initAskPanel(ctx) {
   }
   const selfAsk = () => !Core.me.isOwner && !!ui.askSelf && !askGeneral();
   const apAudV = () => ui.apAud || (askGeneral() ? "me" : "everyone");
-  const sessionBase = () => location.origin;
+  const qTitle = q => (q ? `${q.id}: ${q.text}` : "");
 
   function openAskPanel(mode, qid, text) {
     if (mode) ui.askMode = mode;
@@ -119,7 +118,7 @@ export function initAskPanel(ctx) {
     }).catch(fail).finally(() => { apSend.disabled = false; });
   };
   on(askPanel, "focusin", e => { if (e.target === apTa) ctx.revealAskField(true); });
-  apcCopyW.onclick = () => copyOut(Connect.watcherPrompt(sessionBase()), "Watch prompt copied. Paste it into Claude Code; it asks for your watcher key.", "Watch prompt", apcCopyW);
+  apcCopyW.onclick = () => copyOut(Connect.watcherPrompt(location.origin), "Watch prompt copied. Paste it into Claude Code; it asks for your watcher key.", "Watch prompt", apcCopyW);
   apcKey.onclick = () => Core.newWatcherKey().then(key => copyOut(key, "Watcher key copied. It replaces any earlier one; paste it only into your own Claude.", "Your watcher key", apcKey)).catch(fail);
   apcRevoke.onclick = () => Core.revokeWatcher().then(() => flash("Watcher key revoked. Your Claude can no longer read your requests.")).catch(fail);
 
@@ -233,7 +232,7 @@ export function initAskPanel(ctx) {
     k.run.hidden = k.decline.hidden = !(owner && r.status === "pending");
     k.failB.hidden = !(owner && r.status === "running");
     k.rerun.hidden = !(owner && (r.status === "running" || r.status === "failed"));
-    k.move.hidden = !canMove(r) || r.status === "running" || (!!Core.state.ended && !owner) || !!Core.state.youRemoved;
+    k.move.hidden = !canMove(r) || r.status === "running" || closedToMe();
     if (!k.move.hidden) fillMove(k.move, r);
     return k.run.hidden && k.failB.hidden && k.rerun.hidden && k.move.hidden;
   }
@@ -277,15 +276,15 @@ export function initAskPanel(ctx) {
   function fillReq(li, r) {
     const k = li._k, q = qById(r.qid), failed = r.status === "failed", running = r.status === "running" || failed, editing = ui.reqEditing.has(r.id) && !running;
     li._r = r;
-    const kindName = r.kind === "ask" ? "Ask Claude" : "Research";
+    const kindName = r.kind === "ask" ? "Ask Claude" : KIND_REQ[r.kind] || "Research";
     k.kind.textContent = kindName;
     k.kind.className = "vf-chip " + (r.kind === "ask" ? "vf-chip-quiet" : "vf-chip-accent");
-    k.qref.textContent = q ? `${q.id}: ${q.text}` : r.qid || `${GEN_LABEL}: ${GEN_Q.text}`;
-    k.who.replaceChildren(...whoLine(r.cid, r.name, r.ts));
+    k.qref.textContent = qTitle(q) || r.qid || `${GEN_LABEL}: ${GEN_Q.text}`;
+    setKids(k.who, whoLine(r.cid, r.name, r.ts));
     k.status.textContent = failed ? `Failed${r.reason ? `: ${r.reason}` : ""}` : running ? `Running, ${Core.span(r.ts) ? "asked " + since(r.ts) : "just started"}` : "";
     k.status.hidden = !running;
     k.status.classList.toggle("vf-rstat-fail", failed);
-    fillClamp(k.text, "r:" + r.id, r.text, `${kindName} request from ${disp(r.name)}`, q ? `${q.id}: ${q.text}` : "");
+    fillClamp(k.text, "r:" + r.id, r.text, `${kindName} request from ${disp(r.name)}`, qTitle(q));
     fillAtts(li._att, r.att, `Request from ${disp(r.name)}`);
     k.text.hidden = editing; k.tarea.hidden = k.tK.hint.hidden = !editing;
     const fresh = !running && !ui.reqSeen.has(r.id);
@@ -318,11 +317,11 @@ export function initAskPanel(ctx) {
     const selfOpen = (S.myRequests || []).some(r => r.runner === "self" && (r.status === "pending" || r.status === "running"));
     apConnect.hidden = Core.me.isOwner || !(own || selfOpen);
     if (!apConnect.hidden) {
-      const wp = Connect.watcherPrompt(sessionBase());
+      const wp = Connect.watcherPrompt(location.origin);
       for (const [a, kind] of [[apcCode, "code"], [apcDesk, "desktopCode"]]) { const href = Connect.link(kind, wp); a.hidden = !href; if (href) a.href = href; }
       apcRevoke.hidden = !S.me?.watcher;
     }
-    const ro = (!!S.ended && !Core.me.isOwner) || !!S.youRemoved;
+    const ro = closedToMe();
     apSend.disabled = ro; apTa.disabled = ro; apPointer.hidden = ro;
     paintSlot(ctx.slots.apSlot, ro || own);
     const mine = (S.myRequests || []).slice().sort((a, b) => b.ts - a.ts);
@@ -346,9 +345,9 @@ export function initAskPanel(ctx) {
       li.dataset.stat = r.status;
       if (r.runner === "self") fillSelfActs(li._self, r, q); else li._self.hidden = true;
       k.acts.hidden = paintReqActs(k, r);
-      k.qref.textContent = q ? `${q.id}: ${q.text}` : r.qid || GEN_LABEL;
+      k.qref.textContent = qTitle(q) || r.qid || GEN_LABEL;
       k.qref.setAttribute("aria-label", r.qid ? `Open ${q ? q.id : r.qid} and its Claude thread` : "General: about the whole session");
-      fillClamp(k.text, "ar:" + r.id, r.text, `Your ${KIND_REQ[r.kind] || "request"}`, q ? `${q.id}: ${q.text}` : "");
+      fillClamp(k.text, "ar:" + r.id, r.text, `Your ${KIND_REQ[r.kind] || "request"}`, qTitle(q));
       fillAtts(li._att, r.att, "Your request");
     });
     apReqEmpty.hidden = mine.length > 0;
@@ -362,7 +361,7 @@ export function initAskPanel(ctx) {
 
   Object.assign(ctx, {
     rstat, webChip, audPick, guestKind, askPh, askNoteText, makeSelfActs, fillSelfActs,
-    reqActs, resActs, paintResActs, paintReqActs, makeReq, fillReq, openAskPanel, renderAskPanel,
+    reqActs, resActs, paintResActs, paintReqActs,
   });
   Object.assign(ctx.dom, { askPanel, apForm, apQWrap, apAttach, apNote, apTa, apScroll, apLabel, apGen, apReqs, apFiles });
   Object.assign(ctx.fn, { openAskPanel, askGeneral, selfAsk, makeReq, fillReq, resActs, paintResActs, reqActs, paintReqActs, renderAskPanel });

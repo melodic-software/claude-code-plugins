@@ -10,7 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "join.py"
@@ -27,7 +27,7 @@ _spec.loader.exec_module(join)
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -50,9 +50,6 @@ def complexity_row(
 
 
 class JoinCase:
-    """One temporary directory holding a complexity document, the parsed
-    artifacts, and the scope file list the entry script writes."""
-
     def __init__(self, tmp: str) -> None:
         self.dir = Path(tmp)
         self.artifacts: list[str] = []
@@ -69,7 +66,6 @@ class JoinCase:
         return self
 
     def scope(self, paths: list[str]) -> JoinCase:
-        """The scope on its own, for a case with no complexity rows at all."""
         (self.dir / "scope.txt").write_text("\n".join(paths) + "\n", encoding="utf-8")
         document = self.dir / "complexity.json"
         if not document.exists():
@@ -96,6 +92,29 @@ class JoinCase:
         result = run(*args, *extra)
         assert result.returncode == 0, result.stderr
         return json.loads(result.stdout)
+
+
+TWO_RENDER_METHODS: dict[str, Any] = {
+    "src/a.py": {
+        "lines": {"1": 1, "2": 1, "10": 0, "11": 0},
+        "functions": [
+            {
+                "name": "render",
+                "start_line": 1,
+                "end_line": 4,
+                "hit": 1,
+                "lines": {"1": 1, "2": 1},
+            },
+            {
+                "name": "render",
+                "start_line": 10,
+                "end_line": 14,
+                "hit": 0,
+                "lines": {"10": 0, "11": 0},
+            },
+        ],
+    }
+}
 
 
 class ArtifactMergeTests(unittest.TestCase):
@@ -138,30 +157,7 @@ class ArtifactMergeTests(unittest.TestCase):
                     complexity_row("src/a.py", "B.render", (10, 14), "python", 2),
                 ]
             )
-            case.artifact(
-                "cobertura",
-                {
-                    "src/a.py": {
-                        "lines": {"1": 1, "2": 1, "10": 0, "11": 0},
-                        "functions": [
-                            {
-                                "name": "render",
-                                "start_line": 1,
-                                "end_line": 4,
-                                "hit": 1,
-                                "lines": {"1": 1, "2": 1},
-                            },
-                            {
-                                "name": "render",
-                                "start_line": 10,
-                                "end_line": 14,
-                                "hit": 0,
-                                "lines": {"10": 0, "11": 0},
-                            },
-                        ],
-                    }
-                },
-            )
+            case.artifact("cobertura", TWO_RENDER_METHODS)
             document = case.join()
         rows = {
             row["function"]: row
@@ -182,30 +178,7 @@ class ArtifactMergeTests(unittest.TestCase):
                     complexity_row("src/a.py", "render", (10, 14), "python", 2),
                 ]
             )
-            case.artifact(
-                "cobertura",
-                {
-                    "src/a.py": {
-                        "lines": {"1": 1, "2": 1, "10": 0, "11": 0},
-                        "functions": [
-                            {
-                                "name": "render",
-                                "start_line": 1,
-                                "end_line": 4,
-                                "hit": 1,
-                                "lines": {"1": 1, "2": 1},
-                            },
-                            {
-                                "name": "render",
-                                "start_line": 10,
-                                "end_line": 14,
-                                "hit": 0,
-                                "lines": {"10": 0, "11": 0},
-                            },
-                        ],
-                    }
-                },
-            )
+            case.artifact("cobertura", TWO_RENDER_METHODS)
             document = case.join()
         rows = [
             row
@@ -219,7 +192,7 @@ class ArtifactMergeTests(unittest.TestCase):
 
     def test_one_functions_start_is_not_a_neighbors_start(
         self,
-    ) -> None:  # identifier, not prose # spellchecker:disable-line
+    ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             case = JoinCase(tmp).complexity(
                 [
@@ -409,8 +382,6 @@ def go_section(blocks: dict[str, tuple[int, int]]) -> dict:
 
 
 class StatementWeightTests(unittest.TestCase):
-    """A Go cover profile weighs statements over line ranges, not lines."""
-
     def test_two_shards_union_their_blocks_rather_than_taking_a_maximum(self) -> None:
         shards = [
             {"3.19,4.11": (1, 1), "7.2,7.54": (1, 0)},
@@ -641,24 +612,12 @@ class PathNormalizationTests(unittest.TestCase):
                 .artifact(
                     "go_cover",
                     {
-                        "example.com/mod/service-a/handler.go": {
-                            "lines": {},
-                            "functions": None,
-                            "statements": {
-                                "total": 1,
-                                "hit": 0,
-                                "blocks": {"1.1,2.2": {"statements": 1, "count": 0}},
-                            },
-                        },
-                        "example.com/mod/service-b/handler.go": {
-                            "lines": {},
-                            "functions": None,
-                            "statements": {
-                                "total": 1,
-                                "hit": 1,
-                                "blocks": {"9.1,9.9": {"statements": 1, "count": 1}},
-                            },
-                        },
+                        "example.com/mod/service-a/handler.go": go_section(
+                            {"1.1,2.2": (1, 0)}
+                        ),
+                        "example.com/mod/service-b/handler.go": go_section(
+                            {"9.1,9.9": (1, 1)}
+                        ),
                     },
                 )
                 .join()
@@ -1129,27 +1088,12 @@ class FunctionRowTests(unittest.TestCase):
 
 
 class ShortNameJoinTests(unittest.TestCase):
-    """The trailing-name fallback, tie-broken by line range.
-
-    An artifact that records a method as `run` rather than as `Alpha.run`
-    matches every function in the file whose name ends in `run`, so the name
-    alone cannot say which one it measured. The committed fixture
-    `scripts/fixtures/coverage/lcov-short-names.info` holds the four
-    shapes that decide it: `src/dispatch.py`, where the record sits in the
-    second function's range; `src/handler.py`, the same shape with the record
-    moved into the first function's range; `src/router.py`, where an `FNDA`
-    with no `FN` declaration names the function and places it nowhere; and
-    `src/relay.py`, where two records named `run` sit inside the first
-    function's range and neither one starts where it does. Every section
-    declares the same two functions,
-    `Alpha.run` at 3-6 and `Beta.run` at 11-14, so what changes between them is
-    only where the coverage sits.
-    """
-
     PATHS = ("src/dispatch.py", "src/handler.py", "src/router.py", "src/relay.py")
+    document: ClassVar[dict[str, Any]]
 
-    def _document(self) -> dict:
-        parsed = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    @classmethod
+    def setUpClass(cls) -> None:
+        parsed = subprocess.run(
             [sys.executable, str(LCOV_PARSER), str(SHORT_NAME_FIXTURE)],
             capture_output=True,
             text=True,
@@ -1160,12 +1104,12 @@ class ShortNameJoinTests(unittest.TestCase):
             case = JoinCase(tmp).complexity(
                 [
                     complexity_row(path, name, (start, end), "python", 3)
-                    for path in self.PATHS
+                    for path in cls.PATHS
                     for name, start, end in (("Alpha.run", 3, 6), ("Beta.run", 11, 14))
                 ]
             )
             case.artifact("lcov", json.loads(parsed.stdout))
-            return case.join()
+            cls.document = case.join()
 
     @staticmethod
     def _rows(document: dict, path: str) -> dict:
@@ -1176,7 +1120,7 @@ class ShortNameJoinTests(unittest.TestCase):
         }
 
     def test_a_short_name_binds_to_the_function_whose_range_holds_it(self) -> None:
-        rows = self._rows(self._document(), "src/dispatch.py")
+        rows = self._rows(self.document, "src/dispatch.py")
         self.assertEqual(rows["Beta.run"]["values"]["coverage_pct"], 100.0)
         self.assertEqual(rows["Beta.run"]["cov_source"], "artifact-region")
         self.assertEqual(rows["Beta.run"]["hit"], 4)
@@ -1185,7 +1129,7 @@ class ShortNameJoinTests(unittest.TestCase):
         self.assertIsNone(rows["Alpha.run"]["hit"])
 
     def test_moving_the_record_moves_the_binding(self) -> None:
-        rows = self._rows(self._document(), "src/handler.py")
+        rows = self._rows(self.document, "src/handler.py")
         self.assertEqual(rows["Alpha.run"]["values"]["coverage_pct"], 100.0)
         self.assertEqual(rows["Alpha.run"]["cov_source"], "artifact-region")
         self.assertEqual(rows["Alpha.run"]["hit"], 4)
@@ -1194,7 +1138,7 @@ class ShortNameJoinTests(unittest.TestCase):
         self.assertIsNone(rows["Beta.run"]["hit"])
 
     def test_an_unplaceable_record_leaves_both_functions_unjoined(self) -> None:
-        rows = self._rows(self._document(), "src/router.py")
+        rows = self._rows(self.document, "src/router.py")
         for name in ("Alpha.run", "Beta.run"):
             row = rows[name]
             self.assertEqual(row["cov_source"], "ambiguous")
@@ -1207,7 +1151,7 @@ class ShortNameJoinTests(unittest.TestCase):
             self.assertEqual(row["values"]["cyclomatic"], 3)
 
     def test_two_records_inside_one_range_leave_that_function_unjoined(self) -> None:
-        rows = self._rows(self._document(), "src/relay.py")
+        rows = self._rows(self.document, "src/relay.py")
         alpha = rows["Alpha.run"]
         self.assertEqual(alpha["cov_source"], "ambiguous")
         self.assertIn("coverage-ambiguous", alpha["labels"])
@@ -1222,10 +1166,9 @@ class ShortNameJoinTests(unittest.TestCase):
         self.assertEqual(rows["Beta.run"]["values"]["coverage_pct"], 0.0)
 
     def test_the_language_run_row_reports_the_functions_it_left_unjoined(self) -> None:
-        document = self._document()
         row = next(
             entry
-            for entry in document["run"]
+            for entry in self.document["run"]
             if entry["language"] == "python" and entry["measure"] == "coverage"
         )
         self.assertEqual(row["status"], "partial")
@@ -1299,16 +1242,6 @@ class OutputTests(unittest.TestCase):
 
 
 class CoverageConfigTests(unittest.TestCase):
-    """The plugin's `.coveragerc` is what lets a coverage run see this module.
-
-    Every case above drives join.py in a child interpreter, which coverage.py
-    does not measure unless its `subprocess` patch is on; without it the whole
-    module reads 0 percent per function however much this suite exercises it,
-    and the plugin's own coverage skill reports `join` as the most complex
-    untested function in the tree. This case pins the setting so dropping it
-    cannot pass silently.
-    """
-
     def test_the_coverage_config_measures_the_child_interpreter(self) -> None:
         config = configparser.ConfigParser()
         read = config.read(PLUGIN_ROOT / ".coveragerc", encoding="utf-8")

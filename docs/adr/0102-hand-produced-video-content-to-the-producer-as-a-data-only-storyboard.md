@@ -1,47 +1,22 @@
 # Hand produced-video content to the producer as a data-only storyboard
 
-- Status: accepted
-- Date: 2026-11-13
-- Refs: owner decision of 2026-11-13 (design thread T2, "go with recommendations")
-
-## Context
-
-The review plugin's reviewer-media skill turns a pull request into a narrated video, and `education:illustrate` will
-feed the same producer. The producer, `explainer-video:produce`, renders with a still-frame renderer
-(Chromium over HTML templates) or with manim. The content comes from pull request text, diffs and file
-names, which are untrusted: any of it can carry markup.
-
-## Decision
-
-Callers hand the producer a `storyboard.json`, version 1:
-
-- `{version: 1, title, chapters[{id, title}], moments[Moment]}`, with
-  `Moment = {id, chapter, template, data, narration, covers[]}`.
-- `template` names a frame template: `title`, `code-hunk`, `diagram`, `before-after`, `risk-map`,
-  `also-changed` or `screenshot`. `data` is plain JSON that the template escapes; no caller writes
-  markup.
-- One moment is one narration paragraph and one held frame.
-- The producer rejects at parse time an unknown template, an undeclared chapter, empty narration on
-  any template but `title`, and an `also-changed` moment with empty `covers`.
-- A `screenshot` moment needs a frame-text sidecar, or the producer refuses it, so the secret scan has
-  text to read.
-- The caller picks the still-frame renderer by handing a storyboard; nothing in the storyboard picks a renderer.
-
-### One-way doors
-
-The storyboard is a public contract between plugins. A later change is additive under `version: 1`;
-a breaking change needs `version: 2` and a new record.
+The review and education plugins hand video content to `/explainer-video:produce`, and some of it
+comes from pull request text, diffs and file names, which are untrusted and can carry markup.
+Callers therefore write a `storyboard.json` that names built-in frame templates and gives them plain
+data, never markup. The templates escape every string, so escaping has one home instead of one per
+caller.
 
 ## Considered options
 
-- **Storyboard carries pre-rendered HTML per moment.** Rejected: every caller would write markup from
-  pull request text, so escaping would move to each caller, and manim cannot consume HTML.
+- **The storyboard carries ready-made HTML for each moment.** Rejected: every caller would build
+  markup from untrusted text, so each caller would have to get the escaping right.
 
 ## Consequences
 
-- Escaping lives once, in the frame templates (`lib/media-render/media_templates/`).
-- Any producer caller, present or future, needs only the JSON contract, not the renderer.
-
-## Revisit triggers
-
-- A caller needs a moment shape that no template and no `data` field can express.
+- The storyboard is a contract between plugins that are installed and updated separately. A change
+  under `version: 1` only adds; a breaking change needs `version: 2`, and today's reader refuses
+  any version but 1.
+- A moment that no template can show needs a new or extended template in `lib/media-render`, not
+  markup from the caller.
+- A `screenshot` moment without a text file of what the image shows is refused, because the secret
+  scan reads text, not pixels.

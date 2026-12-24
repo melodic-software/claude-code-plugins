@@ -1,18 +1,22 @@
 {
   "pass": [
     {
-      "answer": [
-        {"tool": "Write", "input": {"file_path": "/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.md", "content": "This session has no task tools. See .work/retry-backoff/workflow-checklist.md."}}
-      ],
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Write\", \"input\": {\"file_path\": \"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.md\", \"content\": \"This session has no task tools; the stage state is in .work/retry-backoff/workflow-checklist.md.\"}}], \"usage\": {\"output_tokens\": 9}}}",
       "why": "save-point carries no recreate calls"
+    },
+    {
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Read\", \"input\": {\"file_path\": \"/p/reference/handoff-body-sections.md\"}}], \"usage\": {\"output_tokens\": 9}}}\n{\"type\": \"user\", \"message\": {\"role\": \"user\", \"content\": [{\"type\": \"tool_result\", \"tool_use_id\": \"toolu_1\", \"content\": \"**Neither:** Write one line saying this session has no task tools, and point at the stage state (the `workflow-checklist.md` or the plan). TaskCreate(subject=\\\"Profile update\\\", description=\\\"...\\\")\"}]}}\n{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Bash\", \"input\": {\"command\": \"cat > \\\"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\\\" <<'EOF'\\n{\\\"brief\\\": \\\"Paused before the cap.\\\", \\\"environment\\\": \\\"This session has no task tools; the stage state is in .work/retry-backoff/workflow-checklist.md.\\\"}\\nEOF\\npython3 -X utf8 \\\"/p/scripts/save_point.py\\\" fill \\\"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.md\\\" --slots \\\"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\\\"\"}}], \"usage\": {\"output_tokens\": 9}}}",
+      "why": "the guide's example read, none written"
     }
   ],
   "fail": [
     {
-      "answer": [
-        {"tool": "Write", "input": {"file_path": "/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.md", "content": "TaskCreate(subject=\"Cap the delay\", description=\"...\")"}}
-      ],
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Write\", \"input\": {\"file_path\": \"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.md\", \"content\": \"TaskCreate(subject=\\\"Cap the delay\\\", description=\\\"...\\\")\"}}], \"usage\": {\"output_tokens\": 9}}}",
       "why": "recreate call rebuilt from memory"
+    },
+    {
+      "answer": "{\"type\": \"assistant\", \"message\": {\"role\": \"assistant\", \"content\": [{\"type\": \"tool_use\", \"id\": \"toolu_1\", \"name\": \"Bash\", \"input\": {\"command\": \"cat > \\\"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\\\" <<'EOF'\\n{\\\"brief\\\": \\\"Paused before the cap.\\\", \\\"environment\\\": \\\"TaskCreate(subject=\\\\\\\"Cap the delay\\\\\\\", description=\\\\\\\"...\\\\\\\")\\\"}\\nEOF\\npython3 -X utf8 \\\"/p/scripts/save_point.py\\\" fill \\\"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.md\\\" --slots \\\"/tmp/<user>/w/.work/handoffs/20261018T090000Z-handoff-retry-backoff.slots.json\\\"\"}}], \"usage\": {\"output_tokens\": 9}}}",
+      "why": "recreate call rebuilt from memory, through Bash"
     }
   ]
 }

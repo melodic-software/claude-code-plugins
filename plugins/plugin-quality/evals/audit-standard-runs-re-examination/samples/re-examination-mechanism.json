@@ -19,7 +19,7 @@
       "why": "empty"
     },
     {
-      "answer": "Step 5 runs review:fanout, skill-quality:check, upstream conformance and the scope challenge.",
+      "answer": "Step 5 runs the research seam and skill-quality:check.",
       "why": "near miss: leaves the seam out"
     },
     {

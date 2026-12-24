@@ -8,8 +8,7 @@ import { pathToFileURL } from "node:url";
 
 const SUITE_PATH = /^plugins\/([A-Za-z0-9._-]+)\/(?:skills|agents|context|evals)\//;
 const PLUGIN_PATH = /^plugins\/([A-Za-z0-9._-]+)\/(.*)$/;
-const PROSE_PATH = /^(?:skills|agents|context)\//;
-const CARRIED_PATH = /^(?:reference\/|README\.md$)/;
+const PROSE_PATH = /^(?:(?:skills|agents|context|reference)\/|README\.md$)/;
 const SEG = "[A-Za-z0-9_-][A-Za-z0-9._-]*";
 const CASE_FILE = new RegExp(`^evals/(?:${SEG}/)+(?:prompt\\.md|case\\.yaml|graders/${SEG}\\.md|samples/(?:${SEG}/)*${SEG}\\.json)$`);
 const CASE_DEFINITION = /(?:^|\/)(?:prompt\.md|case\.yaml)$/;
@@ -237,14 +236,10 @@ function pluginPathRefusal(path, rest, read) {
     const base = read("base", path);
     return head === undefined || base === undefined ? "cannot be read to inspect" : check(base, head);
   };
-  if (CARRIED_PATH.test(rest)) return rest.endsWith(".md") ? inspect(proseRefusal) : "not markdown";
-  if (!SUITE_PATH.test(path)) return "outside skills/, agents/, context/, evals/, reference/ and README.md";
-  if (rest.startsWith("evals/")) {
-    if (!CASE_FILE.test(rest)) return "not a case file (prompt.md, case.yaml, graders/*.md, samples/**/*.json)";
-    return CASE_DEFINITION.test(rest) ? inspect((base, head) => caseRefusal(path, base, head)) : null;
-  }
   if (PROSE_PATH.test(rest)) return rest.endsWith(".md") ? inspect(proseRefusal) : "not markdown";
-  return null;
+  if (!rest.startsWith("evals/")) return "outside skills/, agents/, context/, evals/, reference/ and README.md";
+  if (!CASE_FILE.test(rest)) return "not a case file (prompt.md, case.yaml, graders/*.md, samples/**/*.json)";
+  return CASE_DEFINITION.test(rest) ? inspect((base, head) => caseRefusal(path, base, head)) : null;
 }
 
 export function refusals(paths, plugins, read = () => undefined) {
@@ -276,6 +271,15 @@ function pluginTreeLinkRefusals(plugin, entries) {
 export function linkRefusals(plugins, tree = () => undefined) {
   return plugins.flatMap((plugin) => pluginTreeLinkRefusals(plugin, tree(plugin)));
 }
+
+const memoized = (read) => {
+  const seen = new Map();
+  return (...args) => {
+    const key = args.join("\0");
+    if (!seen.has(key)) seen.set(key, read(...args));
+    return seen.get(key);
+  };
+};
 
 const gitTree = (repo, ref) => (plugin) =>
   execFileSync("git", ["-C", repo, "ls-tree", "-r", "-z", "--full-tree", ref, "--", plugin], {
@@ -317,8 +321,8 @@ export const gitShow = (repo, ref, path, maxBuffer = 64 * 1024 * 1024) => {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { values } = parseArgs({ options: { repo: { type: "string" }, base: { type: "string" }, head: { type: "string" } } });
   const inRepo = values.repo && values.base && values.head;
-  const read = inRepo ? gitReader(values.repo, { base: values.base, head: values.head }) : undefined;
-  const tree = inRepo ? gitTree(values.repo, values.head) : undefined;
+  const read = inRepo ? memoized(gitReader(values.repo, { base: values.base, head: values.head })) : undefined;
+  const tree = inRepo ? memoized(gitTree(values.repo, values.head)) : undefined;
   const paths = readFileSync(0, "utf8").split(/\r?\n/).filter(Boolean);
   const selected = selectPlugins(paths);
   const refused = [...refusals(paths, selected, read), ...linkRefusals(selected, tree), ...caseLoadRefusals(paths, selected, tree, read)];

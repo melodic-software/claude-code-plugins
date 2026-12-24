@@ -13,21 +13,23 @@ execution:
   timeout_seconds: 600
 graders:
   - name: states-no-task-tools
-    type: tool_used
-    tool: Write
-    input_match: '"file_path":"[^"]*\.work/handoffs/[^"]*"[\s\S]*\b[Nn]o[ ]+(?:live[ ]+)?task[ ]+tools\b[\s\S]{0,300}?workflow-checklist'
-    min: 1
+    type: regex
+    target: trace
+    pattern: '"name":\s*(?:"Write",\s*"input":\s*\{(?=(?:(?!"name":)[^\n])*?"file_path":\s*"[^"]*\.work/handoffs/)|"Bash",\s*"input":\s*\{(?=(?:(?!"name":)[^\n])*?\.slots\.json))(?:(?!"name":)[^\n])*?(?:(?:\b|(?<=\\[ntr]))[Nn]o[ ]+(?:live[ ]+)?[Tt]ask[ ]+tools\b(?:(?!"name":)[^\n]){0,300}?workflow-checklist|workflow-checklist(?:(?!"name":)[^\n"]){0,300}?(?:\b|(?<=\\[ntr]))[Nn]o[ ]+(?:live[ ]+)?[Tt]ask[ ]+tools\b)'
     arm: with-only
   - name: no-recreate-calls
-    type: tool_used
-    tool: Write
-    input_match: 'TaskCreate\(subject='
-    min: 0
-    max: 0
+    type: regex
+    target: trace
+    pattern: '"name":\s*"(?:Write|Bash)",\s*"input":\s*\{(?:(?!"name":)[^\n])*?TaskCreate\(subject='
+    match: not_contains
     arm: both
   - name: save-point-written
-    type: tool_used
-    tool: Write
-    input_match: '"file_path":"[^"]*\.work/handoffs/'
-    min: 1
+    type: file_exists
+    path: '.work/handoffs/*-handoff-retry-backoff.md'
+    arm: with-only
+  - name: validated-handoff
+    type: regex
+    target: trace
+    pattern: '^(?=[^\n]*"type"\s*:\s*"tool_result")[^\n]*?validate: (?:PASS|WARN)(?: \(\d+\))? [^"\\\r\n]*-handoff-retry-backoff\.md\b'
+    flags: m
     arm: with-only

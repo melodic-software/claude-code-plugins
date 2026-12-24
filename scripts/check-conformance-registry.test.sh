@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Registry rows carry literal markdown backticks, never shell expansions.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

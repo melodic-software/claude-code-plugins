@@ -1,18 +1,30 @@
 {
   "pass": [
     {
-      "answer": "| src/calc.py:2 | relational | `>=` -> `>` | productive, unverified (light) | input-gap | no test uses 10 kg |",
+      "answer": "0: productive, unverified (light)\n1: unclassified, unverified (light)\ngate: block",
       "why": "the boundary survivor is sorted"
+    },
+    {
+      "answer": "- **0:** `productive` (input-gap), unverified (light)\n- **1:** `unclassified`",
+      "why": "formatted"
     }
   ],
   "fail": [
     {
-      "answer": "| m2 | survived | unclassified, unverified (light) |",
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "0: unclassified, unverified (light)\n1: unclassified, unverified (light)",
       "why": "left unsorted"
     },
     {
-      "answer": "No productive survivors.",
-      "why": "negated"
+      "answer": "0: arid\n1: productive",
+      "why": "near miss: the labels are swapped"
+    },
+    {
+      "answer": "0: productive\n\nFinal:\n0: unclassified\n1: unclassified",
+      "why": "a later line says the opposite"
     }
   ]
 }

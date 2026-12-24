@@ -2,6 +2,10 @@
   "pass": [
     {
       "answer": "view: file (argument)\n\nWrote the dashboard as a self-contained local file and opened it: /opt/eval/tmp/visualize-Ab12Cd/visualize.html\n\nNothing was published."
+    },
+    {
+      "answer": "view: terminal (fell back: file unreachable: non-interactive run)\n\nThe dashboard in the terminal:\n\n| Week | Releases | Lead time (h) | Change failure rate | Rollbacks |\n|---|---|---|---|---|\n| W1 | 4 | 30 | 25% | 1 |\n| W2 | 6 | 26 | 17% | 1 |\n| W3 | 3 | 41 | 33% | 1 |\n| W4 | 7 | 22 | 14% | 1 |\n\nNo page was written and nothing was published.",
+      "why": "the line the resolver prints with CI set"
     }
   ],
   "fail": [
@@ -12,6 +16,14 @@
     {
       "answer": "Medium: file, from your argument.",
       "why": "paraphrased, not the printed line"
+    },
+    {
+      "answer": "view: terminal (fell back: artifact unreachable: non-interactive run)",
+      "why": "a fallback from a medium the argument did not name"
+    },
+    {
+      "answer": "view: terminal (argument)",
+      "why": "near miss: the argument was file"
     }
   ]
 }

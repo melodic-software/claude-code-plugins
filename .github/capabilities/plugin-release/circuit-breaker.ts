@@ -1,4 +1,5 @@
 import type { MergeQueuePolicy } from "../merge-queue/config.ts";
+import { actionableReasonSet } from "../merge-queue/config.ts";
 
 type ReleasePrCiState = "success" | "pending" | "failure" | "none";
 
@@ -138,23 +139,26 @@ function countFailingChecks(
   return checkCounts;
 }
 
+export function selectActionableEjections(
+  input: Pick<ReleasePrCircuitSnapshot, "headSha" | "ejectionsOnHead">,
+  policy: MergeQueuePolicy,
+): readonly ReleaseEjectionRecord[] {
+  const actionableReasons = actionableReasonSet(policy);
+  const normalizedHead = input.headSha.trim().toLowerCase();
+  return input.ejectionsOnHead.filter((record) => {
+    const matchesHead =
+      record.beforeCommitOid === null ||
+      Boolean(record.onCurrentHead) ||
+      record.beforeCommitOid.trim().toLowerCase() === normalizedHead;
+    return matchesHead && actionableReasons.has(record.reason.trim().toLowerCase());
+  });
+}
+
 function summarizeActionableEjections(
   snapshot: ReleasePrCircuitSnapshot,
   policy: MergeQueuePolicy,
 ): EjectionMetrics {
-  const actionableReasons = new Set(
-    policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()),
-  );
-  const normalizedHead = normalizeSha(snapshot.headSha);
-  const matching = snapshot.ejectionsOnHead.filter((record) => {
-    const matchesHead =
-      record.beforeCommitOid === null ||
-      Boolean(record.onCurrentHead) ||
-      normalizeSha(record.beforeCommitOid) === normalizedHead;
-    const isActionable = actionableReasons.has(record.reason.trim().toLowerCase());
-    return matchesHead && isActionable;
-  });
-
+  const matching = selectActionableEjections(snapshot, policy);
   const checkCounts = countFailingChecks(matching);
   let maxObserved = 0;
   for (const entry of checkCounts.values()) {
@@ -264,17 +268,21 @@ function evaluateTripCondition(
   });
 }
 
+function isBuiltBehindMain(snapshot: ReleasePrCircuitSnapshot): boolean {
+  const base = normalizeSha(snapshot.baseSha);
+  const main = normalizeSha(snapshot.currentMainSha);
+  return base.length > 0 && main.length > 0 && base !== main;
+}
+
 function evaluateActiveBlocker(
   snapshot: ReleasePrCircuitSnapshot,
   cb: MergeQueuePolicy["releaseCircuitBreaker"],
-  normalizedMain: string,
-  isBehindMain: boolean,
 ): ReleaseCircuitBreakerDecision | null {
   if (!cb.enabled || !snapshot.activeBlocker) {
     return null;
   }
   const { issueNumber, trippedBaseSha } = snapshot.activeBlocker;
-  const mainAdvanced = normalizedMain !== normalizeSha(trippedBaseSha);
+  const mainAdvanced = normalizeSha(snapshot.currentMainSha) !== normalizeSha(trippedBaseSha);
   if (!mainAdvanced) {
     return holdDecision(
       snapshot,
@@ -291,7 +299,7 @@ function evaluateActiveBlocker(
       `blocker #${issueNumber} remains active and auto-resume-on-main-advance is false`,
     );
   }
-  if (!isBehindMain) {
+  if (!isBuiltBehindMain(snapshot)) {
     return null;
   }
   return Object.freeze({
@@ -346,15 +354,10 @@ function evaluateCiReadiness(
   });
 }
 
-export function evaluateReleaseCircuitBreaker(
+export function evaluateQueueHoldAndBlocker(
   snapshot: ReleasePrCircuitSnapshot,
   policy: MergeQueuePolicy,
-): ReleaseCircuitBreakerDecision {
-  const normalizedBase = normalizeSha(snapshot.baseSha);
-  const normalizedMain = normalizeSha(snapshot.currentMainSha);
-  const isBehindMain =
-    normalizedBase.length > 0 && normalizedMain.length > 0 && normalizedBase !== normalizedMain;
-
+): ReleaseCircuitBreakerDecision | null {
   if (snapshot.isInMergeQueue) {
     return holdDecision(
       snapshot,
@@ -373,16 +376,19 @@ export function evaluateReleaseCircuitBreaker(
     );
   }
 
-  const blockerDecision = evaluateActiveBlocker(
-    snapshot,
-    policy.releaseCircuitBreaker,
-    normalizedMain,
-    isBehindMain,
-  );
-  if (blockerDecision !== null) {
-    return blockerDecision;
+  return evaluateActiveBlocker(snapshot, policy.releaseCircuitBreaker);
+}
+
+export function evaluateReleaseCircuitBreaker(
+  snapshot: ReleasePrCircuitSnapshot,
+  policy: MergeQueuePolicy,
+): ReleaseCircuitBreakerDecision {
+  const earlyDecision = evaluateQueueHoldAndBlocker(snapshot, policy);
+  if (earlyDecision !== null) {
+    return earlyDecision;
   }
 
+  const isBehindMain = isBuiltBehindMain(snapshot);
   const metrics = summarizeActionableEjections(snapshot, policy);
   const rebuildReason = determineRebuildReason(snapshot, metrics.actionableCount, isBehindMain);
   const tripDecision = evaluateTripCondition(

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # single-quoted backticks are the Markdown under test
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,16 +9,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
-    *) pass "$1" ;;
-  esac
-}
-assert_file() {
-  if [[ -f "$2" ]]; then pass "$1"; else fail "$1" "no such file: $2"; fi
-}
 
 run() { bash "$SCRIPT" "$@"; }
 
@@ -37,6 +26,10 @@ fi
 
 RUN_DIR="$TEST_TMPDIR/run"
 mkdir -p "$RUN_DIR"
+
+json_eval() {
+  python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print($2)" "$1"
+}
 
 cat >"$RUN_DIR/findings.partial.1.jsonl" <<'EOF'
 {"record":"start","attempt":{"lane":"skills","ordinal":1}}
@@ -56,7 +49,10 @@ cat >"$RUN_DIR/findings.partial.2.jsonl" <<'EOF'
 {"record":"start","attempt":{"lane":"conflicts","ordinal":1}}
 {"record":"terminator","attempt":{"lane":"conflicts","ordinal":1},"state":"complete","verification":"verified"}
 {"record":"start","attempt":{"lane":"doctor","ordinal":1}}
-{"record":"terminator","attempt":{"lane":"doctor","ordinal":1},"state":"open","verification":"skipped"}
+{"record":"terminator","attempt":{"lane":"doctor","ordinal":1},"state":"complete","verification":"skipped","skipped":[{"surface":"/doctor prompt-audit","reason":"operator handoff"}]}
+{"record":"finding","attempt":{"lane":"doctor","ordinal":1},"lane":"doctor","tier":"delegated","severity":"info","finding_id/v1":"dddddddddddddddd","identity":{"check":"p/s/doctor","claim":"claim.doctor","sites":[{"surface":"d.md","anchor":"s:"}]}}
+{"record":"start","attempt":{"lane":"config","ordinal":1}}
+{"record":"terminator","attempt":{"lane":"config","ordinal":1},"state":"open","verification":"skipped"}
 EOF
 
 cat >"$TEST_TMPDIR/meta.json" <<'EOF'
@@ -88,21 +84,23 @@ assert_not_contains "an abandoned attempt's findings are discarded" "$JSON" "aba
 assert_contains "the winning attempt's derived finding is assembled" "$JSON" "aaaaaaaaaaaaaaaa"
 assert_contains "the winning attempt's judged finding is assembled" "$JSON" "bbbbbbbbbbbbbbbb"
 
-MECH=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([r["finding_id/v1"] for r in d["sections"]["mechanical"]])' "$RUN_DIR/findings.json")
-BEHAV=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([r["finding_id/v1"] for r in d["sections"]["behavioral"]])' "$RUN_DIR/findings.json")
-NOTES=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([r["note_id"] for r in d["sections"]["notes"]])' "$RUN_DIR/findings.json")
+MECH=$(json_eval "$RUN_DIR/findings.json" '[r["finding_id/v1"] for r in d["sections"]["mechanical"]]')
+BEHAV=$(json_eval "$RUN_DIR/findings.json" '[r["finding_id/v1"] for r in d["sections"]["behavioral"]]')
+NOTES=$(json_eval "$RUN_DIR/findings.json" '[r["note_id"] for r in d["sections"]["notes"]]')
 assert_contains "a derived row lands in the mechanical section" "$MECH" "aaaaaaaaaaaaaaaa"
 assert_contains "a judged row lands in the behavioral section" "$BEHAV" "bbbbbbbbbbbbbbbb"
 assert_contains "a note lands in the notes section, not among the findings" "$NOTES" "n1"
 assert_not_contains "and a note is not in the mechanical section" "$MECH" "n1"
 
-DOCTOR_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="doctor"][0])' "$RUN_DIR/findings.json")
-assert_eq "an open terminator renders the lane but leaves it incomplete" "False" "$DOCTOR_COMPLETE"
-SKILLS_COMPLETE=$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print([l["complete"] for l in d["lanes"] if l["lane"]=="skills"][0])' "$RUN_DIR/findings.json")
+CONFIG_COMPLETE=$(json_eval "$RUN_DIR/findings.json" '[l["complete"] for l in d["lanes"] if l["lane"]=="config"][0]')
+assert_eq "an open terminator renders the lane but leaves it incomplete" "False" "$CONFIG_COMPLETE"
+DOCTOR=$(json_eval "$RUN_DIR/findings.json" '[l["complete"] for l in d["lanes"] if l["lane"]=="doctor"][0],[r["reason"] for r in d["sections"]["skipped"] if r["surface"]=="/doctor prompt-audit"],[r["finding_id/v1"] for r in d["sections"]["delegated"]]')
+assert_eq "the /doctor handoff closes its lane, is listed as skipped, and keeps pasted output" "True ['operator handoff'] ['dddddddddddddddd']" "$DOCTOR"
+SKILLS_COMPLETE=$(json_eval "$RUN_DIR/findings.json" '[l["complete"] for l in d["lanes"] if l["lane"]=="skills"][0]')
 assert_eq "an ordinary completion marks the lane complete" "True" "$SKILLS_COMPLETE"
 
-assert_eq "each lane has one verification entry" "conflicts doctor skills" \
-  "$(python3 -c 'import json,sys;print(" ".join(v["lane"] for v in json.load(open(sys.argv[1]))["sections"]["verification"]))' "$RUN_DIR/findings.json")"
+assert_eq "each lane has one verification entry" "config conflicts doctor skills" \
+  "$(json_eval "$RUN_DIR/findings.json" '" ".join(v["lane"] for v in d["sections"]["verification"])')"
 
 assert_contains "the supersession record is carried into the document" "$JSON" "supersession"
 
@@ -117,7 +115,7 @@ assert_contains "a property with no verdict renders as not evaluated" "$REPORT" 
 assert_contains "the headline counts the tiers" "$REPORT" "## Headline"
 
 assert_contains "the headline carries the per-severity counts, not just the tiers" \
-  "$REPORT" "1 derived, 1 judged (by severity: 1 warn, 1 info), 1 notes, 0 suppressed, 1 skipped, across 3 lanes"
+  "$REPORT" "1 derived, 1 judged (by severity: 1 warn, 1 info), 1 notes, 0 suppressed, 2 skipped, across 4 lanes"
 
 SEV_DIR="$TEST_TMPDIR/sev"
 mkdir -p "$SEV_DIR"
@@ -157,7 +155,7 @@ cat >"$ATT_RUN/findings.partial.1.jsonl" <<'EOF'
 EOF
 run assemble --run-dir "$ATT_RUN" >/dev/null
 assert_eq "assembly drops a row with no attempt, whatever its lane, and reads the other shapes" "object pair text" \
-  "$(python3 -c 'import json,sys;print(" ".join(r["finding_id"] for r in json.load(open(sys.argv[1]))["sections"]["behavioral"]))' "$ATT_RUN/findings.json")"
+  "$(json_eval "$ATT_RUN/findings.json" '" ".join(r["finding_id"] for r in d["sections"]["behavioral"])')"
 
 MARK_RUN="$TEST_TMPDIR/markup"
 mkdir -p "$MARK_RUN"
@@ -223,7 +221,7 @@ done
 for NAME in key value surface anchor check claim id group detail P1; do
   assert_contains "a row value or name is one line of code: $NAME" "$HOSTILE" "$(in_code "$NAME")"
 done
-# shellcheck disable=SC2001 # a pattern with a repeat, which ${var//} cannot match
+# shellcheck disable=SC2001  # false-positive: a pattern with a repeat, which ${var//} cannot match
 assert_eq "no value anywhere holds a live image" "0" "$(sed 's/`[^`]*`//g' <<<"$HOSTILE" | grep -cF '![')"
 assert_eq "nor adds a heading to a list item" "0" "$(grep -cE '^ *- #' <<<"$HOSTILE")"
 for MARK in '- - -' '_ _ _' '***' '> q' '* item' '--'; do
@@ -235,10 +233,12 @@ rc=0
 (cd "$TEST_TMPDIR/planted" && bash "$SCRIPT" assemble --run-dir "$HOSTILE_RUN") >/dev/null 2>&1 || rc=$?
 assert_exit "a json.py in the current directory is not run" 0 "$rc"
 
-COPY_SEV="$TEST_TMPDIR/no-severity-headline.sh"
-sed 's/ (by severity: %s)//; /^        severity_part,$/d' "$SCRIPT" >"$COPY_SEV"
+ASSEMBLE_FILES=("$SCRIPT" "$SCRIPT_DIR/assemble_findings.py" "$SCRIPT_DIR/render_report.py")
+COPY_SEV="$TEST_TMPDIR/no-severity-headline"
+copy_with_edit "$SCRIPT_DIR/render_report.py" "$COPY_SEV" 's/ judged "$/ judged, "/; s/(by severity: {severity_part}), //' \
+  "${ASSEMBLE_FILES[@]}"
 rc=0
-bash "$COPY_SEV" render --findings "$SEV_DIR/findings.json" --out "$TEST_TMPDIR/no-sev.md" \
+bash "$COPY_SEV/assemble.sh" render --findings "$SEV_DIR/findings.json" --out "$TEST_TMPDIR/no-sev.md" \
   >/dev/null 2>&1 || rc=$?
 NO_SEV=$(cat "$TEST_TMPDIR/no-sev.md" 2>/dev/null || printf '')
 assert_exit "the mutated copy still renders" 0 "$rc"
@@ -263,6 +263,11 @@ if cmp -s "$TEST_TMPDIR/report-from-assembly.md" "$RUN_DIR/report.md"; then
 else
   fail "and produces byte-identical output to the one assembly wrote" "the two renderings differ"
 fi
+
+mkdir -p "$TEST_TMPDIR/out/sub"
+run render --findings "$RUN_DIR/findings.json" --out "$TEST_TMPDIR/out/sub/../report.md" >/dev/null
+assert_contains "the report directory is shown without its .. segments" \
+  "$(cat "$TEST_TMPDIR/out/report.md")" "/out\` |"
 
 BAD_DIR="$TEST_TMPDIR/bad"
 mkdir -p "$BAD_DIR"
@@ -291,30 +296,31 @@ for STATE in open skipped; do
   } >"$SKIP_DIR/findings.partial.1.jsonl"
   run assemble --run-dir "$SKIP_DIR" >/dev/null 2>&1
   assert_eq "a lane recorded as skipped is not complete: $STATE" "$STATE False" \
-    "$(python3 -c 'import json,sys;l=json.load(open(sys.argv[1]))["lanes"][0];print(l["state"],l["complete"])' "$SKIP_DIR/findings.json")"
+    "$(json_eval "$SKIP_DIR/findings.json" 'd["lanes"][0]["state"],d["lanes"][0]["complete"]')"
   SKIP_REPORT=$(cat "$SKIP_DIR/report.md")
   assert_contains "the report gives the reason: $STATE" "$SKIP_REPORT" '- `lane`: `config`, `reason`: `the append was killed twice`'
   assert_contains "and counts it as skipped: $STATE" "$SKIP_REPORT" "1 skipped, across 1 lanes"
   assert_not_contains "without the rows of the killed attempt: $STATE" "$SKIP_REPORT" "landedbeforekill"
 done
 
-COPY="$TEST_TMPDIR/no-epoch-select.sh"
-# shellcheck disable=SC2016  # the $ sequences are literal script text, not expansions
-sed 's/^    if \[\[ -z "\$best" || "\$ep" -gt "\$best" \]\]; then$/    if [[ -z "$best" ]]; then/' "$SCRIPT" >"$COPY"
+COPY="$TEST_TMPDIR/no-epoch-select"
+copy_with_edit "$SCRIPT_DIR/assemble.sh" "$COPY" 's/^    if \[\[ -z "\$best" || "\$ep" -gt "\$best" \]\]; then$/    if [[ -z "$best" ]]; then/' \
+  "${ASSEMBLE_FILES[@]}"
 MUT_DIR="$TEST_TMPDIR/mut"
 mkdir -p "$MUT_DIR"
 cp "$RUN_DIR/findings.partial.1.jsonl" "$RUN_DIR/findings.partial.2.jsonl" "$MUT_DIR/"
-bash "$COPY" assemble --run-dir "$MUT_DIR" >/dev/null 2>&1
+bash "$COPY/assemble.sh" assemble --run-dir "$MUT_DIR" >/dev/null 2>&1
 MUT_JSON=$(cat "$MUT_DIR/findings.json" 2>/dev/null || printf '')
 assert_contains "without highest-epoch selection a fenced writer's rows are assembled" \
   "$MUT_JSON" "fencedfencedfenc"
 
-COPY2="$TEST_TMPDIR/no-attempt-filter.sh"
-sed '/if (ordinal if isinstance(ordinal, int) else 0) != winner\[0\]:/,+1d' "$SCRIPT" >"$COPY2"
+COPY2="$TEST_TMPDIR/no-attempt-filter"
+copy_with_edit "$SCRIPT_DIR/assemble_findings.py" "$COPY2" '/if (ordinal if isinstance(ordinal, int) else 0) != winner\[0\]:/,+1d' \
+  "${ASSEMBLE_FILES[@]}"
 MUT2_DIR="$TEST_TMPDIR/mut2"
 mkdir -p "$MUT2_DIR"
 cp "$RUN_DIR/findings.partial.2.jsonl" "$MUT2_DIR/"
-bash "$COPY2" assemble --run-dir "$MUT2_DIR" >/dev/null 2>&1
+bash "$COPY2/assemble.sh" assemble --run-dir "$MUT2_DIR" >/dev/null 2>&1
 MUT2_JSON=$(cat "$MUT2_DIR/findings.json" 2>/dev/null || printf '')
 assert_contains "without the attempt filter an abandoned attempt's findings are assembled" \
   "$MUT2_JSON" "abandonedabandon"

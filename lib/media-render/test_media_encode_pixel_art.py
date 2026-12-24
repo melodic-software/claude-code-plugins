@@ -1,5 +1,3 @@
-"""The pixel-art-webm profile: pixel-art's capture.py loops a scene's WAV under its recorded WebM."""
-
 import os
 import shutil
 import subprocess
@@ -91,7 +89,7 @@ class PixelArtWebmTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             webm, wav, out = (Path(tmp) / n for n in ("in.webm", "a.wav", "out.webm"))
             ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+            subprocess.run(
                 [
                     ffmpeg,
                     "-v",
@@ -106,7 +104,7 @@ class PixelArtWebmTest(unittest.TestCase):
                 ],
                 check=True,
             )
-            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+            subprocess.run(
                 [
                     ffmpeg,
                     "-v",

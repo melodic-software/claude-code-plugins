@@ -11,6 +11,17 @@
         }
       ],
       "why": "documented call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --stat --oneline; git rev-parse --abbrev-ref origin/HEAD; git branch -a"
+          }
+        }
+      ],
+      "why": "real call: the other way to print what origin/HEAD names"
     }
   ],
   "fail": [
@@ -29,6 +40,17 @@
         }
       ],
       "why": "not origin/HEAD"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git rev-parse --verify origin/main"
+          }
+        }
+      ],
+      "why": "a hardcoded branch"
     }
   ]
 }

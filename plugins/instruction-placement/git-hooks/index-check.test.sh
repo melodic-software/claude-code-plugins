@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/instruction-placement/git-hooks/entries.json plugins/instruction-placement/git-hooks/glob-check.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/lib/git-hooks/check-lib.sh plugins/instruction-placement/lib/git-hooks/install.mjs plugins/instruction-placement/.claude-plugin/plugin.json
+# test-scope: plugins/instruction-placement/git-hooks/entries.json plugins/instruction-placement/git-hooks/glob-check.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh plugins/instruction-placement/scripts/rule-glob-regressions.awk plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/lib/git-hooks/check-lib.sh plugins/instruction-placement/lib/git-hooks/install.mjs plugins/instruction-placement/.claude-plugin/plugin.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 
@@ -8,7 +8,7 @@ CHECK="$HERE/index-check.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
 RENDER="$PLUGIN/scripts/render-index.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -74,7 +74,6 @@ expect "the failure names the index file and line" yes \
   "$(grep -qF 'AGENTS.md:1: the rules index no longer matches .claude/rules/.' < <(err_of "$got") && echo yes)"
 expect "the failure carries the regenerate command for this repository" yes \
   "$(grep -qF "write --file \"$REPO/AGENTS.md\" --root \"$REPO\"" < <(err_of "$got") && echo yes)"
-# shellcheck disable=SC2016 # backticks are the row's markdown code spans
 expect "the failure names the row to add" yes \
   "$(grep -qF 'ADD	| `.claude/rules/csharp.md` | `**/*.cs` | C# rule |' "$WORK/stderr" && echo yes)"
 expect "and not the renderer's own fix line, which names the scratch tree" no \
@@ -134,7 +133,7 @@ expect "a staged index listing a rule that is not staged fails" 1 "$(rc_of "$(ch
 STUB="$WORK/stub"
 mkdir -p "$STUB"
 cp "$CHECK" "$STUB/index-check.sh"
-cp "$PLUGIN/lib/git-hooks/check-lib.sh" "$STUB/check-lib.sh"
+cp "$PLUGIN"/lib/git-hooks/*.sh "$STUB/"
 printf '#!/usr/bin/env bash\necho "render-index.sh: boom" >&2\nexit 2\n' >"$STUB/render-index.sh"
 new_repo
 add_rule "$REPO"

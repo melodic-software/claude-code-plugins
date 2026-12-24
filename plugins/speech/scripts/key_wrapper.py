@@ -1,12 +1,3 @@
-"""Safe argv-only secret wrapper resolution and key-check helper for speech scripts.
-
-Accepts either a single executable name/path (no whitespace or shell syntax) or a
-JSON array of non-empty argument strings. Rejects shell command strings, shell
-metacharacters, and inline shell flags (-c, /c, -Command), resolves executables
-through PATHEXT on Windows (skipping extensionless POSIX shims), and launches
-with shell=False only.
-"""
-
 from __future__ import annotations
 
 import json
@@ -18,7 +9,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 CHILD_VAR = "SPEECH_KEY_WRAPPER_CHILD"
 DEFAULT_PATHEXT = (".COM", ".EXE", ".BAT", ".CMD")
@@ -55,14 +46,14 @@ FORMAT_HINT = (
 
 
 class InvalidWrapperError(ValueError):
-    """Raised when key_wrapper is malformed or contains shell syntax."""
+    pass
 
 
 def _kill_process_tree(proc: subprocess.Popen[str]) -> None:
     if os.name == "nt":
         taskkill = shutil.which("taskkill")
         if taskkill:
-            subprocess.run(  # noqa: S603 - validated argv, no shell
+            subprocess.run(  # noqa: S603  # false-positive: Windows taskkill with the child's pid
                 [taskkill, "/F", "/T", "/PID", str(proc.pid)],
                 check=False,
                 stdin=subprocess.DEVNULL,
@@ -81,45 +72,26 @@ def _kill_process_tree(proc: subprocess.Popen[str]) -> None:
 
 def _run_process_tree(
     cmd: Sequence[str],
-    **kwargs: object,
+    **kwargs: Any,
 ) -> subprocess.CompletedProcess[str]:
-    env_opt = cast(Mapping[str, str] | None, kwargs.get("env"))
-    stdin_opt = cast(int | None, kwargs.get("stdin"))
-    stdout_opt = cast(int | None, kwargs.get("stdout"))
-    stderr_opt = cast(int | None, kwargs.get("stderr"))
-    if kwargs.get("capture_output"):
-        stdout_opt = subprocess.PIPE
-        stderr_opt = subprocess.PIPE
-    timeout_opt = cast(float | None, kwargs.get("timeout"))
-    if os.name == "nt":
-        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        proc = subprocess.Popen(  # noqa: S603 - validated argv, no shell
-            cmd,
-            env=env_opt,
-            stdin=stdin_opt,
-            stdout=stdout_opt,
-            stderr=stderr_opt,
-            text=True,
-            creationflags=flags,
-        )
-    else:
-        proc = subprocess.Popen(  # noqa: S603 - validated argv, no shell
-            cmd,
-            env=env_opt,
-            stdin=stdin_opt,
-            stdout=stdout_opt,
-            stderr=stderr_opt,
-            text=True,
-            start_new_session=True,
-        )
+    timeout: float | None = kwargs.pop("timeout", None)
+    if kwargs.pop("capture_output", False):
+        kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    kwargs["text"] = True
+    proc: subprocess.Popen[str] = subprocess.Popen(  # noqa: S603  # false-positive: the user's own key_wrapper setting, refused if it holds shell syntax
+        cmd,
+        **kwargs,
+        start_new_session=os.name != "nt",
+        creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+    )
     try:
-        out, err = proc.communicate(timeout=timeout_opt)
+        out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill_process_tree(proc)
         out, err = proc.communicate()
         raise subprocess.TimeoutExpired(
             cmd,
-            0.0 if timeout_opt is None else timeout_opt,
+            0.0 if timeout is None else timeout,
             output=out,
             stderr=err,
         ) from None
@@ -128,15 +100,12 @@ def _run_process_tree(
 
 @dataclass(frozen=True)
 class ProbeEnv:
-    """Execution environment overrides for wrapper resolution and testing."""
-
     env: Mapping[str, str] | None = None
     platform: str | None = None
     run_child: Callable[..., subprocess.CompletedProcess[str]] = _run_process_tree
 
 
 def normalize_option(raw: str | None) -> str:
-    """An empty, blank, or unsubstituted ${...} option counts as unset."""
     text = (raw or "").strip()
     return "" if not text or text.startswith("${") else text
 
@@ -210,7 +179,6 @@ def _parse_json_argv(text: str, env_var: str, secret_name: str) -> list[str]:
 
 
 def parse_wrapper(raw: str | None, env_var: str) -> list[str] | None:
-    """Parse and validate key_wrapper into a safe argv prefix, or None when unset."""
     text = normalize_option(raw)
     if not text:
         return None
@@ -271,7 +239,6 @@ def resolve_executable(
     env: Mapping[str, str] | None = None,
     platform: str | None = None,
 ) -> str | None:
-    """Resolve an executable on PATH (PATHEXT-aware on win32; skips extensionless shims)."""
     plat = sys.platform if platform is None else platform
     env_map = os.environ if env is None else env
     if plat == "win32":
@@ -294,7 +261,6 @@ def build_wrapped_command(
     child_argv: Sequence[str],
     probe: ProbeEnv | None = None,
 ) -> list[str] | None:
-    """Return [resolved_exe, *wrapper_args, *child_argv], or None when wrapper is unset."""
     argv = parse_wrapper(wrapper_raw, env_var)
     if argv is None:
         return None
@@ -321,7 +287,6 @@ def run_wrapped(
     probe: ProbeEnv | None = None,
     timeout: float | None = None,
 ) -> subprocess.CompletedProcess[str] | None:
-    """Launch child_argv under key_wrapper with shell=False and CHILD_VAR=1."""
     cfg = probe or ProbeEnv()
     cmd = build_wrapped_command(wrapper_raw, env_var, child_argv, cfg)
     if cmd is None:
@@ -346,7 +311,6 @@ def check_key(
     check_argv: Sequence[str],
     probe: ProbeEnv | None = None,
 ) -> tuple[bool, str]:
-    """Check whether env_var resolves directly or via key_wrapper without printing its value."""
     cfg = probe or ProbeEnv()
     env_map = os.environ if cfg.env is None else cfg.env
     if env_map.get(env_var, "").strip():
@@ -370,3 +334,16 @@ def check_key(
         return False, f"key_wrapper could not be started ({exc})"
     ok = result.returncode == 0 and (result.stdout or "").strip() == "present"
     return ok, ""
+
+
+def report_key(env_var: str, wrapper_raw: str, check_argv: Sequence[str]) -> int:
+    try:
+        present, detail = check_key(env_var, wrapper_raw, check_argv)
+    except (InvalidWrapperError, FileNotFoundError) as exc:
+        sys.stderr.write(f"speech: {exc}\n")
+        print("missing")
+        return 2
+    if detail:
+        sys.stderr.write(f"speech: {detail}\n")
+    print("present" if present else "missing")
+    return 0 if present else 2

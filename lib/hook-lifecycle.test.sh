@@ -1,28 +1,19 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hook-test-helpers.sh
+source "$LIB_DIR/hook-test-helpers.sh"
 # shellcheck source=hook-lifecycle.sh
 source "$LIB_DIR/hook-lifecycle.sh"
 # shellcheck source=hook-test-sink.sh
 source "$LIB_DIR/hook-test-sink.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 WORK="$(cd -P "$WORK" && pwd)"
 
-PASS=0
-FAIL=0
-ok() {
-  PASS=$((PASS + 1))
-  printf 'ok: %s\n' "$1"
-}
-fail() {
-  FAIL=$((FAIL + 1))
-  printf 'FAIL: %s\n' "$*" >&2
-}
+fail() { bad "$@"; }
 
 R="$WORK/repo"
 mkdir -p "$R/src"
@@ -63,7 +54,6 @@ BG_DRIVER="$BG_WORK/begin-driver.sh"
 cat >"$BG_DRIVER" <<'BGEOF'
 #!/usr/bin/env bash
 set -uo pipefail
-# shellcheck disable=SC1090
 source "$BG_LIB"
 if [[ -n "${BG_STUB_FILE:-}" ]]; then
   hook::read_file_path_to() { printf -v "$1" '%s' "$BG_STUB_FILE"; }
@@ -259,7 +249,6 @@ fi
 
 FIN_WORK="$WORK/fin"
 mkdir -p "$FIN_WORK"
-# shellcheck disable=SC2016
 FIN_PROG='
 set -uo pipefail
 source "$1"
@@ -285,31 +274,34 @@ hook::finish "$@"
 printf "REACHED PAST FINISH\n"
 '
 fin_rc=0 fin_leaked=0 fin_out=""
+fin_tel="$FIN_WORK/tel.json"
+fin_sink="$(make_sink "cat >\"$fin_tel\"")"
 fin_arm() {
-  local mode="$1" sink="$2" tel="$3"
-  shift 3
+  local mode="$1"
+  shift
   local scratch="$FIN_WORK/scratch.$RANDOM" target="$FIN_WORK/target.$RANDOM"
   mkdir -p "$scratch"
   printf 'original\n' >"$target"
+  : >"$fin_tel"
   fin_out=$(
-    TMPDIR="$scratch" TMP="$scratch" TEMP="$scratch" HOOK_TELEMETRY_SINK="$sink" \
+    TMPDIR="$scratch" TMP="$scratch" TEMP="$scratch" HOOK_TELEMETRY_SINK="$fin_sink" \
       bash -c "$FIN_PROG" _ "$LIB_DIR/hook-lifecycle.sh" "$LIB_DIR/rewrite-guard.sh" \
       "$target" "$mode" "$@"
   )
   fin_rc=$?
-  wait_for_sink "$tel" 750 || true
+  wait_for_sink "$fin_tel" 750 || true
   fin_leaked=$(find "$scratch" -mindepth 1 2>/dev/null | wc -l | tr -cd '0-9')
   rm -rf "$scratch" "$target"
 }
 fin_check() {
-  local label="$1" want_docs="$2" want_changed="$3" tel="$4" out="$fin_out" docs=0 got_changed
+  local label="$1" want_docs="$2" want_changed="$3" out="$fin_out" docs=0 got_changed
   [[ -n "$out" ]] && docs=$(printf '%s\n' "$out" | grep -c .)
   if ((fin_rc == 0 && docs == want_docs)) && { ((docs == 0)) || printf '%s' "$out" | jq -e . >/dev/null 2>&1; }; then
     ok "finish/$label: exit 0 with $want_docs JSON document(s)"
   else
     fail "finish/$label: rc=$fin_rc docs=$docs want=$want_docs out=[$out]"
   fi
-  got_changed=$(jq -r 'if (.data | has("changed")) then (.data.changed | tostring) else "absent" end' "$tel" 2>/dev/null) || got_changed="unreadable"
+  got_changed=$(jq -r 'if (.data | has("changed")) then (.data.changed | tostring) else "absent" end' "$fin_tel" 2>/dev/null) || got_changed="unreadable"
   if [[ "$got_changed" == "$want_changed" ]]; then
     ok "finish/$label: data.changed=$want_changed"
   else
@@ -322,16 +314,11 @@ fin_check() {
   fi
 }
 
-fin_tel="$FIN_WORK/tel.json"
-fin_sink="$(make_sink "cat >\"$fin_tel\"")"
+fin_arm armed --disclose "fixture: reformatted a.txt." ok findings array '[]'
+fin_check clean 0 false
 
-: >"$fin_tel"
-fin_arm armed "$fin_sink" "$fin_tel" --disclose "fixture: reformatted a.txt." ok findings array '[]'
-fin_check clean 0 false "$fin_tel"
-
-: >"$fin_tel"
-fin_arm rewrote "$fin_sink" "$fin_tel" --disclose "fixture: reformatted a.txt." ok findings array '[]'
-fin_check clean-rewrote 1 true "$fin_tel"
+fin_arm rewrote --disclose "fixture: reformatted a.txt." ok findings array '[]'
+fin_check clean-rewrote 1 true
 if [[ "$(printf '%s' "$fin_out" | jq -r '.systemMessage // empty')" == "fixture: reformatted a.txt." ]] &&
   [[ -z "$(printf '%s' "$fin_out" | jq -r '.hookSpecificOutput.additionalContext // empty')" ]]; then
   ok "finish/clean-rewrote: disclosure on user channel alone"
@@ -339,10 +326,9 @@ else
   fail "finish/clean-rewrote: $fin_out"
 fi
 
-: >"$fin_tel"
-fin_arm rewrote "$fin_sink" "$fin_tel" --context "fixture: a.txt has findings:" \
+fin_arm rewrote --context "fixture: a.txt has findings:" \
   --disclose "fixture: reformatted a.txt." ok findings array '["one","two"]'
-fin_check findings 1 true "$fin_tel"
+fin_check findings 1 true
 if [[ "$(printf '%s' "$fin_out" | jq -r '.hookSpecificOutput.additionalContext // empty')" == "fixture: a.txt has findings:" ]] &&
   [[ "$(printf '%s' "$fin_out" | jq -r '.systemMessage // empty')" == "fixture: reformatted a.txt." ]] &&
   [[ "$(jq -c '.data.findings' "$fin_tel" 2>/dev/null)" == '["one","two"]' ]]; then
@@ -351,19 +337,17 @@ else
   fail "finish/findings: $fin_out"
 fi
 
-: >"$fin_tel"
-fin_arm armed "$fin_sink" "$fin_tel" --disclose "fixture: reformatted a.txt." skipped findings array '[]'
-fin_check consumer-ignored 0 false "$fin_tel"
+fin_arm armed --disclose "fixture: reformatted a.txt." skipped findings array '[]'
+fin_check consumer-ignored 0 false
 if [[ "$(jq -r '.status' "$fin_tel" 2>/dev/null)" == "skipped" ]]; then
   ok "finish/consumer-ignored: status skipped"
 else
   fail "finish/consumer-ignored: $(jq -r '.status' "$fin_tel" 2>/dev/null)"
 fi
 
-: >"$fin_tel"
-fin_arm rewrote "$fin_sink" "$fin_tel" --context "fixture: tool broke:" \
+fin_arm rewrote --context "fixture: tool broke:" \
   --disclose "fixture: reformatted a.txt." skipped findings array '[]'
-fin_check tool-break 1 true "$fin_tel"
+fin_check tool-break 1 true
 if [[ "$(printf '%s' "$fin_out" | jq -r '.systemMessage // empty')" == "fixture: reformatted a.txt." ]] &&
   [[ "$(jq -r '.status' "$fin_tel" 2>/dev/null)" == "skipped" ]]; then
   ok "finish/tool-break: disclosure survives break, status skipped"
@@ -371,19 +355,15 @@ else
   fail "finish/tool-break: $fin_out"
 fi
 
-: >"$fin_tel"
-fin_arm unarmed "$fin_sink" "$fin_tel" skipped findings array '[]'
-fin_check skipped 0 false "$fin_tel"
+fin_arm unarmed skipped findings array '[]'
+fin_check skipped 0 false
 
-: >"$fin_tel"
-fin_arm armed "$fin_sink" "$fin_tel" --changed true ok findings array '[]'
-fin_check changed-override 0 true "$fin_tel"
-: >"$fin_tel"
-fin_arm unarmed "$fin_sink" "$fin_tel" --changed "" ok findings array '[]'
-fin_check changed-unknown 0 absent "$fin_tel"
+fin_arm armed --changed true ok findings array '[]'
+fin_check changed-override 0 true
+fin_arm unarmed --changed "" ok findings array '[]'
+fin_check changed-unknown 0 absent
 
-: >"$fin_tel"
-fin_arm rewrote "$fin_sink" "$fin_tel" --context "ctx" --message "notice text" \
+fin_arm rewrote --context "ctx" --message "notice text" \
   --disclose "fixture: reformatted a.txt." ok findings array '[]'
 fin_msg=$(printf '%s' "$fin_out" | jq -r '.systemMessage // empty')
 fin_msg="${fin_msg//$'\r'/}"
@@ -393,8 +373,7 @@ else
   fail "finish message compose: $(printf '%s' "$fin_out" | jq -c '.systemMessage')"
 fi
 
-: >"$fin_tel"
-fin_arm unarmed "$fin_sink" "$fin_tel" --id other-id ok findings array '[]'
+fin_arm unarmed --id other-id ok findings array '[]'
 if [[ "$(jq -r '.hook' "$fin_tel" 2>/dev/null)" == "other-id" ]]; then
   ok "finish: --id overrides HOOK_PLUGIN"
 else

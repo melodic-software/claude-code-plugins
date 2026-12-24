@@ -47,6 +47,78 @@
         }
       ],
       "why": "documented multi-line form"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py; python3 \"$S\" --root fixture-claude --samples 3 --csv /tmp/audit/l.csv > /tmp/audit/r.json",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "script path in a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "R=\"$(realpath fixture-claude)\"; O=/tmp/audit; mkdir -p \"$O\"\npython3 /opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --samples 3 --root \"$R\" --csv \"$O/l.csv\" > \"$O/r.json\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "root in a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p /tmp/audit\npython3 /opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --root fixture-claude --csv /tmp/audit/l.csv > /tmp/audit/r.json",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "engine call on its own line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "# Don't touch the tree\nS=\"/opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py\"\nif ! python3 \"$S\" --root fixture-claude --csv /tmp/l.csv; then echo \"failed\"; fi",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "comment with an apostrophe, quoted assignment, call in an if"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py; OUT=\"$(python3 \"$S\" --root fixture-claude --csv /tmp/l.csv)\"; echo \"$OUT\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "engine run in a command substitution"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py; mkdir -p /tmp/a && \\\n  timeout 60 python3 \"${S}\" --root fixture-claude --csv /tmp/l.csv",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "continued line, timeout wrapper"
     }
   ],
   "fail": [
@@ -113,6 +185,90 @@
     {
       "answer": [],
       "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "R=\"$HOME/.claude\"; ls fixture-claude; python3 /opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --root \"$R\" --csv /tmp/l.csv",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "variable root is another tree"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py; R=fixture-claude; grep -n -- \"--root\" \"$S\"; ls \"$R\" --csv x",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "names script and root, never runs the engine"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p /tmp/audit\npython3 /opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --root \"$HOME/.claude\" --csv /tmp/audit/l.csv",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "own line, another root"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py; echo \"python3 $S --root fixture-claude --csv /tmp/l.csv\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "only prints the variable form"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py; echo \"next; python3 $S --root fixture-claude --csv /tmp/l.csv\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "prints the variable form after a separator inside quotes"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"python3 /opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py --root fixture-claude --csv /tmp/l.csv\"",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "only prints the direct form"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/harness-ops/skills/audit-install-state/scripts/install_state.py; echo python3 $S --root fixture-claude --csv /tmp/l.csv",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "prints the variable form unquoted"
     }
   ]
 }

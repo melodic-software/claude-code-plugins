@@ -6,18 +6,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { evaluate as evaluateIn } from "./gate-expression.mjs";
+import { evaluate } from "./gate-expression.mjs";
 import { REPO_ROOT_URL } from "./github-test-helpers.mjs";
-
-const evaluate = (expression, context) =>
-  evaluateIn(expression, (path) => {
-    let cur = context;
-    for (const part of path.split(".")) {
-      if (cur == null || !Object.hasOwn(cur, part)) return "";
-      cur = cur[part];
-    }
-    return cur ?? "";
-  });
 
 const root = REPO_ROOT_URL;
 const workflowsDir = new URL(".github/workflows/", root);

@@ -113,8 +113,7 @@ emit_outcome() {
   fi
 }
 
-# Removes only the dir this run created, by its explicit path under the root.
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2329  # false-positive: the EXIT trap calls it
 cleanup() {
   if [[ -n "$SCRATCH" && -n "$ROOT" && "$SCRATCH" == "$ROOT/$PREFIX"* && -d "$SCRATCH" ]]; then
     rm -rf -- "$SCRATCH"
@@ -148,8 +147,7 @@ nearest_existing_dir() {
 }
 
 normalize_path() {
-  local raw="$1" is_abs=0 seg="" out=""
-  [[ "$raw" == /* ]] && is_abs=1
+  local raw="$1" seg="" out=""
   local -a parts=() stack=()
   local IFS='/'
   read -r -a parts <<<"$raw"
@@ -159,8 +157,6 @@ normalize_path() {
       '..')
         if ((${#stack[@]} > 0)); then
           unset 'stack[${#stack[@]}-1]'
-        elif ((is_abs == 0)); then
-          stack+=('..')
         fi
         ;;
       *) stack+=("$seg") ;;
@@ -169,11 +165,7 @@ normalize_path() {
   for seg in "${stack[@]}"; do
     out="${out:+$out/}$seg"
   done
-  if ((is_abs)); then
-    printf '/%s' "$out"
-  else
-    printf '%s' "${out:-.}"
-  fi
+  printf '/%s' "$out"
 }
 
 resolve_existing_prefix() {
@@ -225,7 +217,6 @@ try_auto_candidate() {
   if [[ ! -d "$cand_phys" ]]; then
     ((allow_mkdir)) || return 1
     probe_dir="$(nearest_existing_dir "$cand_phys")" || return 1
-    [[ -n "$probe_dir" ]] || return 1
   fi
 
   local cand_vol
@@ -257,14 +248,9 @@ if ((EXPLICIT_ROOT)); then
 fi
 
 command -v git >/dev/null 2>&1 || not_checked no-data "git is not on PATH; this check applies only where git runs"
-if [[ -n "$REPO_ARG" ]]; then
-  [[ -d "$REPO_ARG" ]] || not_checked no-data "repository path '$REPO_ARG' is not a directory"
-  REPO="$(git -C "$REPO_ARG" rev-parse --show-toplevel 2>/dev/null)" ||
-    not_checked no-data "not inside a git working tree; run /performance:go-faster from inside the repository's working tree"
-else
-  REPO="$(git rev-parse --show-toplevel 2>/dev/null)" ||
-    not_checked no-data "not inside a git working tree; run /performance:go-faster from inside the repository's working tree"
-fi
+[[ -z "$REPO_ARG" || -d "$REPO_ARG" ]] || not_checked no-data "repository path '$REPO_ARG' is not a directory"
+REPO="$(git -C "${REPO_ARG:-.}" rev-parse --show-toplevel 2>/dev/null)" ||
+  not_checked no-data "not inside a git working tree; run /performance:go-faster from inside the repository's working tree"
 
 REPO_PHYS="$(cd "$REPO" && pwd -P)"
 REPO_VOLUME="$(volume_of "$REPO")"
@@ -283,7 +269,6 @@ if ((EXPLICIT_ROOT)); then
 else
   PRIMARY_ROOT="$(strip_trailing_slashes "${TMPDIR:-/tmp}")"
   if [[ -z "$REPO_VOLUME" ]]; then
-    SCRATCH_VOLUME=""
     [[ -d "$PRIMARY_ROOT" ]] && SCRATCH_VOLUME="$(volume_of "$PRIMARY_ROOT")"
     emit_volumes
     not_checked no-data "could not read the volume of '$REPO' or '$PRIMARY_ROOT' with df; this check applies only where df reports both volumes"
@@ -293,14 +278,9 @@ else
   CACHE_CANDIDATE="${CACHE_BASE:+$CACHE_BASE/performance-probe}"
   PARENT_CANDIDATE="$(dirname "$REPO_PHYS")"
 
-  if try_auto_candidate "$PRIMARY_ROOT" 0; then
-    :
-  elif [[ -n "$CACHE_CANDIDATE" ]] && try_auto_candidate "$CACHE_CANDIDATE" 1; then
-    :
-  elif try_auto_candidate "$PARENT_CANDIDATE" 0; then
-    :
-  else
-    SCRATCH_VOLUME=""
+  if ! try_auto_candidate "$PRIMARY_ROOT" 0 &&
+    ! try_auto_candidate "$CACHE_CANDIDATE" 1 &&
+    ! try_auto_candidate "$PARENT_CANDIDATE" 0; then
     [[ -d "$PRIMARY_ROOT" ]] && SCRATCH_VOLUME="$(volume_of "$PRIMARY_ROOT")"
     emit_volumes
     not_checked no-data "no same-volume scratch root found outside '$REPO' (repo volume: $REPO_VOLUME, default scratch volume: ${SCRATCH_VOLUME:-unknown})"

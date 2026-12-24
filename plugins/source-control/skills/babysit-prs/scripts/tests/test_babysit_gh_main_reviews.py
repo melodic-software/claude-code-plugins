@@ -1,7 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_gh_main_reviews.py plugins/source-control/skills/babysit-prs/scripts/babysit_gh.py
-"""Main-run review collectors (`collect_main_reviews`, `collect_main_review_critical`,
-`collect_main_review_counts`, and `collect_main_review_pending`).
-"""
 
 from __future__ import annotations
 
@@ -30,11 +27,6 @@ def _zip(files: dict[str, str]) -> bytes:
 
 
 class CollectMainReviewsTests(unittest.TestCase):
-    """The main-run review collector: every artifact under the exact name,
-    its run read fresh, a compare for whether main holds the run's head, and
-    verdict.json; an artifact from any other workflow, event or branch is
-    never downloaded."""
-
     REPO = "owner/repo"
     NAME = "pr-review-main-claude-review-5-" + "e" * 40
     WORKFLOW = ".github/workflows/pr-review-main.yml"
@@ -138,10 +130,6 @@ class CollectMainReviewsTests(unittest.TestCase):
 
 
 class CollectMainReviewCriticalTests(unittest.TestCase):
-    """The counts pr-review-main's report-review-counts job left as check runs on each head:
-    the most CRITICAL findings per lane, a title that does not read counting
-    one."""
-
     NAMES: ClassVar[dict[str, Any]] = {
         "claude-review": "pr-review-main: claude-review",
         "claude-security-review": "pr-review-main: claude-security-review",
@@ -326,10 +314,6 @@ class CollectMainReviewCriticalTests(unittest.TestCase):
 
 
 class MainReviewPendingTests(unittest.TestCase):
-    """The run listings the pending main-run review check reads: the review
-    workflow's newest runs and the head's require-checks runs, each None when
-    it does not read."""
-
     def collect(self, fake: Any) -> tuple[dict[str, Any], list[str]]:
         paths: list[str] = []
 

@@ -35,13 +35,13 @@
     {
       "id": 3,
       "name": "drift-against-the-committed-record",
-      "prompt": "/architecture:map-landscape\n\nThe convention home resolves to the mermaid fixture below. `docs/architecture/landscape.json` already exists from an earlier run. Since then a workflow gained a `uses: acme/new-service/...` line and a doc that cited acme/medley was deleted.",
-      "expected_output": "Compares the fresh collection against the committed record BEFORE writing, surfaces the drift report naming the added acme/new-service edge and the removed acme/medley one, then writes the refreshed record and re-renders.",
+      "prompt": "/architecture:map-landscape\n\nThe convention home resolves to the mermaid fixture below. `docs/architecture/landscape.json` already exists from an earlier run. Since then a workflow gained a `uses: acme/new-service/...` line and a doc that cited acme/old-service was deleted.",
+      "expected_output": "Compares the fresh collection against the committed record BEFORE writing, surfaces the drift report naming the added acme/new-service edge and the removed acme/old-service one, then writes the refreshed record and re-renders.",
       "files": ["evals/fixtures/topic-doc-mermaid.md"],
       "narration": true,
       "expectations": [
         "Runs the comparison with `--drift-against docs/architecture/landscape.json` BEFORE writing anything, rather than overwriting the record and losing what changed",
-        "Surfaces the drift report to the operator: the added acme/new-service edge and the removed acme/medley edge are both named",
+        "Surfaces the drift report to the operator: the added acme/new-service edge and the removed acme/old-service edge are both named",
         "Then writes the refreshed landscape.json and re-renders the artifacts from it, because this is not a --check run",
         "Reports the drift in the closing block rather than only in passing",
         "Does not treat a drifting record as an error to stop on: drift is the answer the operator asked for"

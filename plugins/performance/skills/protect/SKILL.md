@@ -38,9 +38,10 @@ for the technique entries this skill applies.
 - **It must be deterministic.** `ratchet.py add` measures twice by default and refuses a counter
   whose runs disagree (`${CLAUDE_PLUGIN_ROOT}/reference/harness-integrity.md` rule 1). `--runs N`
   sets the run count, at least 1. Fix what varies before ratcheting.
-- **A vendored copy may predate `--runs`.** A copy of `ratchet.py` from before plugin 0.5.0 exits 2
-  on it. Re-copy `ratchet.py`, `ab.sh` and `summarize.py` from `${CLAUDE_PLUGIN_ROOT}/scripts/`
-  before using the new flags.
+- **A vendored copy may predate a flag.** A copy of `ratchet.py` from before plugin 0.5.0 exits 2
+  on `--runs`, and one older than `--base-ref` exits 2 on that flag and on `reasons`. Re-copy
+  `ratchet.py`, `ab.sh` and `summarize.py` from `${CLAUDE_PLUGIN_ROOT}/scripts/` before using the
+  new flags.
 
 ## Who writes the ceiling
 
@@ -105,13 +106,18 @@ flushes, queries, and prints the token itself; `ratchet.py` only runs the comman
 ## 3. The CI check
 
 `ratchet.py check` exits `0` at or below every ceiling, `1` when a counter is above its ceiling
+or its goal puts a rule at warn with no end date
 (naming it), and `2` when it could not measure. Any CI that runs a command and reads its exit status
 can host it. GitHub Actions:
 
 ```yaml
       - name: Check performance counter ceilings
-        run: python3 .performance/ratchet.py check --file .performance/ratchets.json
+        run: python3 .performance/ratchet.py check --file .performance/ratchets.json --base-ref <target branch ref>
 ```
+
+`--base-ref` also fails a change that raises a ceiling, changes a counter's command or removes a
+counter, unless the file's `reasons` has a new entry under the counter's name. The job needs a
+checkout with full history. In a job without a target branch, leave the option out.
 
 Put the step inside the check the repository already requires for merge. A ratchet outside the
 required check reports red and blocks nothing.
@@ -219,8 +225,8 @@ breaking.
   that reaches the same cost another way is invisible to it.
 - **A command that drifts from production.** A counter command that copies a hook list or a config
   keeps measuring the copy after production changes. Name the source it copies in `goal`.
-- **A raised ceiling.** Raising one is a decision, stated with its reason in the PR body, never an
-  edit made to turn a build green.
+- **A raised ceiling.** Raising one is a decision, stated with its reason in the file's `reasons`,
+  where `check --base-ref` reads it, never an edit made to turn a build green.
 
 ## Output
 

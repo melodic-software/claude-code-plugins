@@ -80,12 +80,32 @@ test-command: <command containing {tests}>
 # subagent and report every survivor that shows a gap as productive, marked
 # unverified, and the rest unclassified. Read from the default branch
 # only, so a branch cannot lower it; verification_skills.audit beats it. Levels:
-# docs/contracts/verification-level/README.md in the marketplace repository.
+# lib/references/verification-level.md in the marketplace repository.
 verification: light
 ```
 
+**A red suite gives no baseline time.** Leave `timeout-ms` and `baseline-suite-ms` out of the file,
+and say in the reply that no timeout could be derived and that this setup must be run again once the
+suite is green.
+
 There is no key listing test files. `audit --exercised` asks the `testing` plugin's scanner which
 changed files are tests, so the pattern list stays the one that plugin owns.
+
+## What the reply says
+
+After `/mutation-testing:setup apply` writes this file, say in the reply each of these that holds,
+even when no question was asked about it:
+
+- **Default operators**: why. Optional and experimental operators raise the mutant count and the
+  unproductive rate together.
+- **Personal overrides**: they go in `docs/conventions/mutation-testing.local.yaml`.
+- **Red suite**: it kills every mutant, so an audit now would report a false perfect score.
+- **Name-filter-only runner**: a separate INFO row in the check table, "filters by name only, so no
+  `audit --exercised`", and that `/testing:cleanup` (if enabled) offers only its cannot-fail-only mode.
+- **Score gate asked for**: none was written, in the config or outside it. Say what to use instead,
+  as "Deliberately absent" below lists it.
+- **Commit**: a request to take the recommended answers is not acceptance of a commit. Give the
+  commands, and keep a retired .claude/mutation-testing.md out of them until that commit exists.
 
 ## Deliberately absent
 
@@ -93,6 +113,9 @@ changed files are tests, so the pattern list stays the one that plugin owns.
 100% because equivalent mutants cannot all be removed, and every point of score is purchasable by
 suppressing a mutant, so a gate selects for suppression over testing. Report the number; do not gate
 on it. The reasoning, with sources, is in the `principles` skill's `scaling-and-suppression.md`.
+
+To a user who asks for a gate, offer what `/mutation-testing:audit` does instead: it reports the
+covered-code score, ranks files by oracle gap, and hands survivors to `/testing:write` (if enabled).
 
 ## Notes for the reader of a diff
 

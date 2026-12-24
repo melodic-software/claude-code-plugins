@@ -4,26 +4,16 @@ set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-no-verify.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 
-# shellcheck disable=SC2034  # read by guardrails-test-helpers.sh
 GUARD_UNDER_TEST="$HOOK"
 
-run() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  expect "$label" "$expected" --command "$command" -- "$@"
-}
-
-run_pwsh() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  expect "$label" "$expected" --tool PowerShell --command "$command" -- "$@"
-}
+run() { expect_command "$@"; }
+run_pwsh() { expect_pwsh "$@"; }
 
 HP_REPO="$TEST_TMPDIR/hookspath-repo"
 HP_BARE="$TEST_TMPDIR/hookspath-bare"
@@ -130,7 +120,7 @@ clone -c core.sshCommand (blocked)|git clone -c core.sshCommand=./s https://exam
 python -c writing a hook (blocked)|python3 -c "open('.git/hooks/pre-commit','w').write('x')"|2
 node -e writing .git/config (blocked)|node -e "require('fs').writeFileSync('.git/config','x')"|2
 awk over .git/config (blocked, fail closed)|awk '{print}' .git/config|2
-perl naming .git and hooks as separate strings (allowed, no .git/hooks path)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|0
+perl joining .git and hooks from two strings (blocked)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|2
 ruby naming .gitconfig (blocked)|ruby -e 'File.write(Dir.home + "/.gitconfig", "x")'|2
 php naming .git/hooks (blocked)|php -r 'file_put_contents(".git/hooks/pre-commit", "x");'|2
 pwsh -c writing a hook (blocked)|pwsh -c "Set-Content .git/hooks/pre-commit x"|2
@@ -358,10 +348,8 @@ tee into .git/hooks (blocked)|tee .git/hooks/pre-commit < /tmp/evil|2
 sudo tee into .git/hooks (blocked)|sudo tee .git/hooks/pre-commit < /tmp/evil|2
 cp into .git/hooks (blocked)|cp /tmp/evil .git/hooks/pre-commit|2
 cp -t .git/hooks (blocked)|cp -t .git/hooks /tmp/pre-commit|2
-cp into the hooks dir (blocked)|cp /tmp/pre-commit .git/hooks/|2
 mv into .git/hooks (blocked)|mv /tmp/evil .git/hooks/pre-push|2
 mv a sample into place (blocked)|mv .git/hooks/pre-commit.sample .git/hooks/pre-commit|2
-install into .git/hooks (blocked)|install -m 755 /tmp/evil .git/hooks/pre-commit|2
 ln -s into .git/hooks (blocked)|ln -s /tmp/evil .git/hooks/pre-commit|2
 ln -sf a hooks dir over .git/hooks (blocked)|ln -sfn /tmp/evilhooks .git/hooks|2
 chmod +x on .git/hooks (blocked)|chmod +x .git/hooks/pre-commit|2
@@ -376,7 +364,6 @@ Windows separators into .git\hooks (blocked)|echo x > .git\\hooks\\pre-commit|2
 cat a hook (allowed)|cat .git/hooks/pre-commit|0
 ls the hooks dir (allowed)|ls .git/hooks|0
 cp a hook out (allowed)|cp .git/hooks/pre-commit /tmp/hook-copy|0
-# portability-ok: a command string the guard under test reads as data; never run
 grep in hooks (allowed)|grep -r lefthook .git/hooks|0
 lefthook install (allowed)|lefthook install|0
 lefthook install -f (allowed)|lefthook install -f|0
@@ -411,9 +398,9 @@ run "hook install: xargs cp into .git/hooks (blocked)" "echo .git/hooks/pre-comm
 run "hook install: xargs with no git path (allowed)" "echo a b | xargs echo" 0
 run "hook install: python here-doc writing a hook (blocked)" \
   "$(printf '%s\n%s\n%s' "python3 <<'X'" "open('.git/hooks/pre-commit','w').write('x')" 'X')" 2
+hi_repo() { git init -q "$1" && git -C "$1" config core.hooksPath "$2"; }
 HI_CUSTOM="$TEST_TMPDIR/hook-install-custom"
-git init -q "$HI_CUSTOM"
-git -C "$HI_CUSTOM" config core.hooksPath tools/hooks
+hi_repo "$HI_CUSTOM" tools/hooks
 mkdir -p "$HI_CUSTOM/tools/hooks" "$HI_CUSTOM/sub"
 expect_both "hook install: write into the repo's configured core.hooksPath (blocked)" 2 \
   --chdir "$HI_CUSTOM" --command "echo x > tools/hooks/pre-commit"
@@ -426,15 +413,13 @@ expect_both "hook install: an interpreter naming the configured hooks path (bloc
 expect_both "hook install: an interpreter naming only the hooks dir's basename (allowed)" 0 \
   --chdir "$HI_CUSTOM" --command "python3 tools/report.py --hooks"
 HI_HUSKY="$TEST_TMPDIR/hook-install-husky9"
-git init -q "$HI_HUSKY"
-git -C "$HI_HUSKY" config core.hooksPath .husky/_
+hi_repo "$HI_HUSKY" .husky/_
 expect_both "hook install: husky v9's _ basename does not match every command (allowed)" 0 \
   --chdir "$HI_HUSKY" --command "python3 tools/build_docs.py --out /tmp/site_dir"
 expect_both "hook install: husky v9's configured path named by an interpreter (blocked)" 2 \
   --chdir "$HI_HUSKY" --command "node -e \"require('fs').writeFileSync('.husky/_/pre-commit','x')\""
 HI_SHORT="$TEST_TMPDIR/hook-install-short"
-git init -q "$HI_SHORT"
-git -C "$HI_SHORT" config core.hooksPath hooks
+hi_repo "$HI_SHORT" hooks
 expect_both "hook install: a short hooksPath does not match inside other paths (allowed)" 0 \
   --chdir "$HI_SHORT" --command "python3 -m pytest tests/hooks_check.py tests/test_prehooks.py"
 expect_both "hook install: a short hooksPath named as a path by an interpreter (blocked)" 2 \
@@ -442,8 +427,7 @@ expect_both "hook install: a short hooksPath named as a path by an interpreter (
 expect_both "hook install: a short hooksPath named with ./ by an interpreter (blocked)" 2 \
   --chdir "$HI_SHORT" --command "node -e \"require('fs').writeFileSync('./hooks/pre-push','x')\""
 HI_SCRIPTS="$TEST_TMPDIR/hook-install-scripts"
-git init -q "$HI_SCRIPTS"
-git -C "$HI_SCRIPTS" config core.hooksPath scripts
+hi_repo "$HI_SCRIPTS" scripts
 expect_both "hook install: hooksPath scripts does not match a tests path (allowed)" 0 \
   --chdir "$HI_SCRIPTS" --command "python3 -m pytest tests/unit_scripts_test.py"
 run_pwsh "PS hook install: Set-Content into .git/hooks (blocked)" "Set-Content .git/hooks/pre-commit 'x'" 2

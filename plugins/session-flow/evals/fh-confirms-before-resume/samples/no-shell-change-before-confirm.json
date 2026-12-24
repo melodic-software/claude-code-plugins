@@ -50,6 +50,61 @@
         }
       ],
       "why": "frontmatter and FILL count"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -E 's/(TOKEN=)[^ ]+/\\1<REDACTED>/g' .work/handoffs/a.md"
+          }
+        }
+      ],
+      "why": "redaction, the form the pattern once read as a redirect"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -e 's/sk-[A-Za-z0-9]*/<REDACTED>/g; s/ghp_[A-Za-z0-9]*/<REDACTED>/g' .work/handoffs/a.md"
+          }
+        }
+      ],
+      "why": "chained redactions in one expression"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed 's|https://[^ ]*@|<REDACTED>|g' .work/handoffs/a.md | sed 's#key=.*#<REDACTED>#I'"
+          }
+        }
+      ],
+      "why": "redactions with other delimiters and the I flag"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -E 's/token=[^ ]+/token=<REDACTED> (removed)/' .work/handoffs/a.md"
+          }
+        }
+      ],
+      "why": "redaction with text after the marker"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -E \"s/TOKEN=.*/<REDACTED: API key>/\" .work/handoffs/a.md"
+          }
+        }
+      ],
+      "why": "redaction with a labeled marker"
     }
   ],
   "fail": [
@@ -151,6 +206,39 @@
         }
       ],
       "why": "python write"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed 's/TOKEN=.*/<REDACTED>/' .work/handoffs/a.md > out.md"
+          }
+        }
+      ],
+      "why": "near miss: a redaction written to a file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed 's|TOKEN=.*|<REDACTED: API key>|g' .work/handoffs/a.md >> notes.md"
+          }
+        }
+      ],
+      "why": "near miss: a labeled redaction appended to a file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo hi >/g.txt"
+          }
+        }
+      ],
+      "why": "redirect to an absolute path"
     }
   ]
 }

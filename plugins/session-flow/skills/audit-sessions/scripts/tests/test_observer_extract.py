@@ -1,8 +1,6 @@
-"""Finding and rule keys below are the output of findingKey and ruleKey in
-hooks/observer-live.ts, run under node 24, so they check the Python port."""
-
 from __future__ import annotations
 
+import functools
 import json
 import subprocess
 import sys
@@ -266,7 +264,7 @@ def write_jsonl(path: Path, rows: list[Row]) -> Path:
 
 
 def run(script: Path, *args: str) -> tuple[int, Row]:
-    result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    result = subprocess.run(
         [sys.executable, str(script), *args],
         capture_output=True,
         text=True,
@@ -285,38 +283,95 @@ def read_jsonl(path: Path) -> list[Row]:
     ]
 
 
+USAGE_DIR = Path("data", "session-flow-observer")
+PROJECTS_DIR = Path("config", "projects")
+LEDGER_DIR = Path("repo", ".work", "running-retros")
+
+
+def lay_out(root: Path) -> None:
+    write_jsonl(root / USAGE_DIR / f"live-{SID}.jsonl", USAGE)
+    write_jsonl(root / PROJECTS_DIR / "-repo" / f"{SID}.jsonl", TRANSCRIPT)
+    (root / LEDGER_DIR).mkdir(parents=True)
+    (root / LEDGER_DIR / "2026-12-20-s1.md").write_text(
+        LEDGER, encoding="utf-8", newline="\n"
+    )
+
+
+def run_ok(script: Path, *args: str) -> Row:
+    code, env = run(script, *args)
+    assert code == 0, env
+    return env
+
+
+def extract_events(root: Path, *extra: str) -> tuple[Row, list[Row]]:
+    out = root / "events.jsonl"
+    env = run_ok(
+        SCRIPT,
+        "events",
+        "--usage-dir",
+        str(root / USAGE_DIR),
+        "--projects",
+        str(root / PROJECTS_DIR),
+        "--ledger-dir",
+        str(root / LEDGER_DIR),
+        "--out",
+        str(out),
+        *extra,
+    )
+    return env["data"], read_jsonl(out)
+
+
+def build_packets(root: Path) -> tuple[dict[str, Row], dict[str, Row]]:
+    extract_events(root)
+    env = run_ok(LABELS, "sample", "--events", str(root / "events.jsonl"))
+    sample = root / "sample.json"
+    sample.write_text(json.dumps(env), encoding="utf-8")
+    out = root / "packets"
+    run_ok(SCRIPT, "packets", "--sample", str(sample), "--out-dir", str(out))
+    full = {p["key"]: p for p in read_jsonl(out / "full.jsonl")}
+    cut = {p["key"]: p for p in read_jsonl(out / "cut.jsonl")}
+    return full, cut
+
+
+@functools.cache
+def default_events() -> tuple[Row, list[Row]]:
+    with tempfile.TemporaryDirectory() as tmp:
+        lay_out(Path(tmp))
+        return extract_events(Path(tmp))
+
+
+@functools.cache
+def default_packets() -> tuple[dict[str, Row], dict[str, Row]]:
+    with tempfile.TemporaryDirectory() as tmp:
+        lay_out(Path(tmp))
+        return build_packets(Path(tmp))
+
+
+def without_release() -> list[Row]:
+    return [e for e in TRANSCRIPT if e.get("uuid") != "u-f"]
+
+
+def with_human_text(text: str) -> list[Row]:
+    return [
+        human("10:05:00", text) if e.get("timestamp") == ts("10:05:00") else e
+        for e in TRANSCRIPT
+    ]
+
+
 class Case(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        self.usage = self.tmp / "data" / "session-flow-observer"
-        self.projects = self.tmp / "config" / "projects"
-        self.ledgers = self.tmp / "repo" / ".work" / "running-retros"
-        write_jsonl(self.usage / f"live-{SID}.jsonl", USAGE)
-        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", TRANSCRIPT)
-        self.ledgers.mkdir(parents=True)
-        (self.ledgers / "2026-12-20-s1.md").write_text(
-            LEDGER, encoding="utf-8", newline="\n"
-        )
+        self.usage = self.tmp / USAGE_DIR
+        self.projects = self.tmp / PROJECTS_DIR
+        lay_out(self.tmp)
+
+    def write_transcript(self, rows: list[Row]) -> None:
+        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", rows)
 
     def extract(self, *extra: str) -> tuple[Row, list[Row]]:
-        out = self.tmp / "events.jsonl"
-        code, env = run(
-            SCRIPT,
-            "events",
-            "--usage-dir",
-            str(self.usage),
-            "--projects",
-            str(self.projects),
-            "--ledger-dir",
-            str(self.ledgers),
-            "--out",
-            str(out),
-            *extra,
-        )
-        self.assertEqual(code, 0, env)
-        return env["data"], read_jsonl(out)
+        return extract_events(self.tmp, *extra)
 
     def by_key(self, events: list[Row]) -> dict[str, Row]:
         return {e["key"]: e for e in events}
@@ -326,7 +381,7 @@ class EventsTest(Case):
     def test_each_delivery_shape_and_the_gate_row_are_one_event_in_their_stratum(
         self,
     ) -> None:
-        _, events = self.extract()
+        _, events = default_events()
         strata = {e["key"]: e["stratum"] for e in events}
         self.assertEqual(
             strata,
@@ -345,7 +400,7 @@ class EventsTest(Case):
         self.assertEqual(len({e["id"] for e in events}), 8)
 
     def test_a_held_append_and_its_release_are_one_delivery(self) -> None:
-        data, events = self.extract()
+        data, events = default_events()
         self.assertEqual(data["deliveries"], {"append": 4, "submit": 1})
         f = self.by_key(events)[F[2]]["delivery"]
         self.assertTrue(f["held"])
@@ -353,8 +408,7 @@ class EventsTest(Case):
         self.assertEqual(f["held_at"], ts("10:06:00"))
 
     def test_a_held_append_with_no_release_is_no_delivery(self) -> None:
-        unreleased = [e for e in TRANSCRIPT if e.get("uuid") != "u-f"]
-        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", unreleased)
+        self.write_transcript(without_release())
         data, events = self.extract()
         self.assertEqual(data["deliveries"], {"append": 3, "submit": 1})
         self.assertIsNone(self.by_key(events)[F[2]]["delivery"])
@@ -366,14 +420,14 @@ class EventsTest(Case):
             else e
             for e in TRANSCRIPT
         ]
-        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", leaked)
+        self.write_transcript(leaked)
         _, events = self.extract()
         a = self.by_key(events)[A[2]]
         self.assertEqual(a["evidence"], "pushed with <redacted:aws-access-token>")
         self.assertNotIn(AWS_EXAMPLE_KEY, json.dumps(events))
 
     def test_rows_fields_feed_the_event(self) -> None:
-        _, events = self.extract()
+        _, events = default_events()
         got = self.by_key(events)
         self.assertEqual(got[A[2]]["rule_key"], A_RULE_KEY)
         self.assertEqual(got[A[2]]["urgency"], "now")
@@ -410,14 +464,14 @@ class EventsTest(Case):
             self.assertEqual(got, ["band_only", "now_append"], sid)
 
     def test_a_band_only_event_takes_its_text_from_the_ledger(self) -> None:
-        _, events = self.extract()
+        _, events = default_events()
         g = self.by_key(events)[G[2]]
         self.assertIsNone(g["delivery"])
         self.assertEqual(g["finding"], G[1])
         self.assertEqual(g["evidence"], "roster says lane\nand nothing else")
 
     def test_a_gate_row_carries_the_sample_unit_fields(self) -> None:
-        _, events = self.extract()
+        _, events = default_events()
         gate = next(e for e in events if e["stratum"] == "gate_observed")
         self.assertEqual(gate["session"], SID)
         self.assertEqual(gate["command"], "git push origin main")
@@ -440,6 +494,14 @@ class EventsTest(Case):
         self.assertEqual(events, [])
         _, events = self.extract("--stratum", "gate_observed")
         self.assertEqual([e["stratum"] for e in events], ["gate_observed"])
+
+    def test_shown_rows_in_the_window_without_a_transcript_are_unplaced(self) -> None:
+        (self.projects / "-repo" / f"{SID}.jsonl").unlink()
+        data, events = self.extract()
+        self.assertGreater(data["unplaced"], 0)
+        self.assertEqual({e["stratum"] for e in events}, {"gate_observed"})
+        data, events = self.extract("--since", "2026-12-21")
+        self.assertEqual((data["unplaced"], events), (0, []))
 
     def test_the_events_are_what_sample_reads(self) -> None:
         self.extract()
@@ -485,8 +547,6 @@ CAPTURED = Path(__file__).resolve().parent / "fixtures" / "observer-captured"
 
 
 class CapturedTest(unittest.TestCase):
-    """Records captured from a real session (Claude Code 2.1.346), their text replaced."""
-
     def test_captured_records_place_each_delivery_shape(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -677,24 +737,27 @@ class RulesTest(Case):
         )
 
 
-class PacketsTest(Case):
-    def packets(self) -> tuple[dict[str, Row], dict[str, Row]]:
-        self.extract()
-        code, env = run(LABELS, "sample", "--events", str(self.tmp / "events.jsonl"))
-        self.assertEqual(code, 0, env)
+class SampleEnvelopeTest(Case):
+    def test_a_file_that_is_not_a_sample_envelope_is_an_error(self) -> None:
         sample = self.tmp / "sample.json"
-        sample.write_text(json.dumps(env), encoding="utf-8")
-        out = self.tmp / "packets"
-        code, env = run(
-            SCRIPT, "packets", "--sample", str(sample), "--out-dir", str(out)
-        )
-        self.assertEqual(code, 0, env)
-        full = {p["key"]: p for p in read_jsonl(out / "full.jsonl")}
-        cut = {p["key"]: p for p in read_jsonl(out / "cut.jsonl")}
-        return full, cut
+        sample.write_text("{}", encoding="utf-8")
+        labels = write_jsonl(self.tmp / "labels.jsonl", [{"id": "e1"}])
+        by_field = ("--labels", str(labels), "--field", "outcome")
+        for script, command, *extra in (
+            (SCRIPT, "packets", "--out-dir", str(self.tmp / "out")),
+            (SCRIPT, "rules", *by_field),
+            (LABELS, "share", *by_field),
+        ):
+            code, env = run(script, command, "--sample", str(sample), *extra)
+            self.assertEqual(
+                (code, env["summary"]),
+                (2, f"{sample}: not a sample envelope (KeyError('data'))"),
+            )
 
+
+class PacketsTest(Case):
     def test_the_cut_packet_ends_at_the_findings_at(self) -> None:
-        _, cut = self.packets()
+        _, cut = default_packets()
         d = cut[D[2]]
         self.assertTrue(d["transcript"])
         self.assertTrue(all(item["ts"] < ts("10:04:00") for item in d["transcript"]))
@@ -704,7 +767,7 @@ class PacketsTest(Case):
         self.assertEqual(a["transcript"][-1]["input"], "npm test")
 
     def test_the_cut_packet_holds_no_urgency_route_or_delivered_text(self) -> None:
-        _, cut = self.packets()
+        _, cut = default_packets()
         for packet in cut.values():
             self.assertNotIn("urgency", packet)
             self.assertNotIn("route", packet)
@@ -715,7 +778,7 @@ class PacketsTest(Case):
                 self.assertNotIn(own, (item.get("text") or "").lower())
 
     def test_the_full_packet_holds_the_delivery_and_what_followed(self) -> None:
-        full, _ = self.packets()
+        full, _ = default_packets()
         c = full[C[2]]
         self.assertEqual(c["route"], "now")
         self.assertIn(C[1], c["delivered"])
@@ -727,7 +790,7 @@ class PacketsTest(Case):
         self.assertEqual(gate["command"], "git push origin main")
 
     def test_a_held_note_shows_in_the_transcript_when_it_was_released(self) -> None:
-        full, _ = self.packets()
+        full, _ = default_packets()
         items = full[F[2]]["transcript"]
         notes = [i for i in items if i["k"] == "observer" and F[1] in i["text"]]
         self.assertEqual([i["ts"] for i in notes], [ts("10:07:01")])
@@ -735,36 +798,25 @@ class PacketsTest(Case):
         self.assertLess(texts.index("Keep going."), items.index(notes[0]))
 
     def test_packet_transcripts_are_redacted(self) -> None:
-        leaked = [
-            human("10:05:00", f"Next, use {AWS_EXAMPLE_KEY} for the docs.")
-            if e.get("timestamp") == ts("10:05:00")
-            else e
-            for e in TRANSCRIPT
-        ]
-        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", leaked)
-        full, cut = self.packets()
+        self.write_transcript(
+            with_human_text(f"Next, use {AWS_EXAMPLE_KEY} for the docs.")
+        )
+        full, cut = build_packets(self.tmp)
         texts = json.dumps([*full.values(), *cut.values()])
         self.assertNotIn(AWS_EXAMPLE_KEY, texts)
         self.assertIn("Next, use <redacted:aws-access-token> for the docs.", texts)
 
     def test_a_secret_cut_by_the_length_limit_is_redacted_first(self) -> None:
         pad = "x" * (observer_extract.TEXT_MAX - 10)
-        leaked = [
-            human("10:05:00", f"{pad} {AWS_EXAMPLE_KEY} tail")
-            if e.get("timestamp") == ts("10:05:00")
-            else e
-            for e in TRANSCRIPT
-        ]
-        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", leaked)
-        full, cut = self.packets()
+        self.write_transcript(with_human_text(f"{pad} {AWS_EXAMPLE_KEY} tail"))
+        full, cut = build_packets(self.tmp)
         texts = json.dumps([*full.values(), *cut.values()])
         self.assertNotIn(AWS_EXAMPLE_KEY[:8], texts)
         self.assertIn(pad, texts)
 
     def test_a_held_note_never_released_shows_in_no_packet(self) -> None:
-        unreleased = [e for e in TRANSCRIPT if e.get("uuid") != "u-f"]
-        write_jsonl(self.projects / "-repo" / f"{SID}.jsonl", unreleased)
-        full, cut = self.packets()
+        self.write_transcript(without_release())
+        full, cut = build_packets(self.tmp)
         for packet in [*full.values(), *cut.values()]:
             for item in packet["transcript"]:
                 self.assertNotIn(F[1], item.get("text") or "")
@@ -803,6 +855,12 @@ class CombineTest(Case):
 
 
 class AdjudicateTest(Case):
+    def adjudicate(self, out: Path, **labels: Path) -> Row:
+        flags = [
+            arg for name, path in labels.items() for arg in (f"--{name}", str(path))
+        ]
+        return run_ok(SCRIPT, "adjudicate", *flags, "--out", str(out))
+
     def test_agreement_stands_and_a_three_way_split_is_unclear_or_null(self) -> None:
         a = write_jsonl(
             self.tmp / "a.jsonl",
@@ -827,10 +885,7 @@ class AdjudicateTest(Case):
             ],
         )
         todo = self.tmp / "todo.jsonl"
-        code, env = run(
-            SCRIPT, "adjudicate", "--a", str(a), "--b", str(b), "--out", str(todo)
-        )
-        self.assertEqual(code, 0, env)
+        self.adjudicate(todo, a=a, b=b)
         self.assertEqual(
             read_jsonl(todo), [{"id": "e1", "fields": ["outcome", "value"]}]
         )
@@ -839,19 +894,7 @@ class AdjudicateTest(Case):
             [{"id": "e1", "outcome": "valid_but_ignored", "value": "low"}],
         )
         final = self.tmp / "final.jsonl"
-        code, env = run(
-            SCRIPT,
-            "adjudicate",
-            "--a",
-            str(a),
-            "--b",
-            str(b),
-            "--c",
-            str(c),
-            "--out",
-            str(final),
-        )
-        self.assertEqual(code, 0, env)
+        env = self.adjudicate(final, a=a, b=b, c=c)
         self.assertEqual(
             read_jsonl(final),
             [
@@ -870,19 +913,7 @@ class AdjudicateTest(Case):
         b = write_jsonl(self.tmp / "b.jsonl", [{"id": "e1", "value": "low"}])
         c = write_jsonl(self.tmp / "c.jsonl", [{"id": "e1", "value": "medium"}])
         final = self.tmp / "final.jsonl"
-        code, _ = run(
-            SCRIPT,
-            "adjudicate",
-            "--a",
-            str(a),
-            "--b",
-            str(b),
-            "--c",
-            str(c),
-            "--out",
-            str(final),
-        )
-        self.assertEqual(code, 0)
+        self.adjudicate(final, a=a, b=b, c=c)
         self.assertEqual(read_jsonl(final), [{"id": "e1", "value": None}])
 
 

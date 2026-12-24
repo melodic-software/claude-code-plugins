@@ -1,33 +1,4 @@
 #!/usr/bin/env node
-/**
- * Copy a finished video-digest slice into a target directory in the
- * knowledge-corpus layout, rewrite the slice-internal paths its markdown names,
- * then link-check the result. A slice is finished when it is closed, or when
- * it is not closed yet and its outcome checks pass. Run it before `close` to
- * keep the media: `close` removes the temp session, so on a closed slice only
- * `--no-media` works.
- *
- * Target layout: `transcript/` (transcript text and the served caption tracks),
- * `metadata/` (trimmed info JSON, harvested links and repo analysis, deck
- * inventory, companion sources, decks, attachments), `frames/all/` (every
- * extracted frame plus `frame-times.json`), `frames/key/` (promoted key frames)
- * beside the frame logs in `frames/`, `media/<id>.<ext>`, `analysis/`
- * (`RESEARCH.md`, `research/`, `recommendations/`, `companion-digest/`) and a
- * provenance `README.md` when the target has none.
- *
- * This file owns the CLI, the copy plan, staging and the move into place. How
- * references are found, rewritten and link-checked is `relayout-references.js`.
- *
- * The layout is built in a sibling staging directory and moved into place only
- * when the link check passes; on any failure the target is left untouched. An
- * existing target is replaced only with `--replace`, which keeps its README;
- * a `<target-dir>.relayout-backup` left by an interrupted replace blocks every run.
- * `--no-media` copies nothing from the temp session.
- *
- * Usage: node watch/relayout-slice.js <slice-dir> <target-dir> [--no-media] [--replace]
- * Exit: 0 written and every slice-internal path resolves; 1 refused, failed,
- * or unresolved paths (listed on stderr, nothing written); 2 usage.
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -38,6 +9,7 @@ import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/termin
 import { runCheckWatchOutcomes } from "../evals/check-watch-outcomes.js";
 import { LANES } from "../lib/slice-lanes.js";
 import { resolveTempSession } from "../lib/temp-session-paths.js";
+import { readJsonObject } from "../lib/watch-frame-index.js";
 import {
   checkLayoutLinks,
   listFiles,
@@ -46,7 +18,6 @@ import {
 } from "./relayout-references.js";
 import { watchStatePath } from "./watch-state.js";
 
-/** info.json keys the corpus copy drops: format, caption-URL, heatmap and request lists, and local download paths. */
 export const INFO_JSON_DROPPED_KEYS = Object.freeze(
   (
     "formats requested_formats thumbnails automatic_captions subtitles heatmap http_headers " +
@@ -70,9 +41,7 @@ const TRANSCRIPT_TEXT = /^transcript(?:-\d+)?\.txt$/;
 const VIDEO_FILE = /\.(?:mp4|mkv|webm)$/;
 
 /**
- * Corpus-layout path for a slice-relative file, or null when the corpus keeps none.
- *
- * @param {string} sliceRel - posix path relative to the slice root
+ * @param {string} sliceRel
  * @returns {string|null}
  */
 export function corpusPathForSliceFile(sliceRel) {
@@ -106,19 +75,8 @@ export function trimInfoJson(info) {
   return trimmed;
 }
 
-/** One line of plain text with every Markdown-significant character escaped. */
 export function markdownText(/** @type {string} */ text) {
   return text.replace(/\s+/g, " ").trim().replace(/[\\`*_{}[\]()<>#+\-.!|~&]/g, "\\$&");
-}
-
-/** @param {string} file */
-function readJsonObject(file) {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
 }
 
 /** @param {string} inner @param {string} outer */
@@ -130,8 +88,8 @@ function isSameOrInside(inner, outer) {
 /**
  * @typedef {Object} RelayoutResult
  * @property {number} exitCode
- * @property {number} copied - files written to the target
- * @property {number} rewrites - references rewritten
+ * @property {number} copied
+ * @property {number} rewrites
  * @property {{ file: string, ref: string }[]} unresolved
  */
 
@@ -142,7 +100,7 @@ function isSameOrInside(inner, outer) {
  *   noMedia?: boolean,
  *   replace?: boolean,
  *   verifyOutcomes?: (sliceDir: string) => number,
- * }} options - `verifyOutcomes` gates a slice that is not closed yet; 0 means its checks pass
+ * }} options
  * @returns {Promise<RelayoutResult>}
  */
 export async function relayoutSlice({
@@ -236,7 +194,7 @@ export async function relayoutSlice({
     plan.push({ from: path.join(workDir, videos[0]), to: `media/${state.videoId}${path.extname(videos[0])}` });
     const stem = infoName.endsWith(".info.json")
       ? infoName.slice(0, -".info.json".length)
-      : path.basename(videos[0], path.extname(videos[0]));
+      : id;
     for (const name of work.filter((each) => each.startsWith(`${stem}.`) && each.endsWith(".vtt"))) {
       plan.push({ from: path.join(workDir, name), to: `transcript/${name.slice(stem.length + 1)}` });
     }
@@ -348,7 +306,7 @@ export async function relayoutSlice({
 }
 
 /**
- * @param {string[]} args - argv after the script path
+ * @param {string[]} args
  * @returns {Promise<number>}
  */
 export async function runRelayoutCli(args) {

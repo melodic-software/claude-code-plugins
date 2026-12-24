@@ -62,6 +62,8 @@ if [[ -n "$root" ]]; then
     exit 2
   }
 fi
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+[[ -z "$repo_root" ]] || cd "$repo_root" || exit 2
 ((json && summary)) && {
   echo "audit-spine.sh: --json and --summary are exclusive" >&2
   exit 2
@@ -79,8 +81,7 @@ for i in "${!CHECKS[@]}"; do
 done
 
 if ((json)); then
-  read_root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
-  [[ -n "$read_root" ]] || read_root="$(pwd -P)"
+  read_root="${repo_root:-$(pwd -P)}"
   candidates="" gaps="" ran=0
   for i in "${!CHECKS[@]}"; do
     if [[ "${check_count[i]}" == "?" ]]; then
@@ -106,26 +107,16 @@ if [[ -d .claude/rules ]]; then
     [[ -n "$f" ]] || continue
     rules_total=$((rules_total + 1))
     rule_frontmatter_declares "$f" paths && rules_scoped=$((rules_scoped + 1))
-  done < <(find .claude/rules -name '*.md' -type f 2>/dev/null | LC_ALL=C sort)
+  done < <(rule_files .claude/rules)
 fi
 
-root_file="none"
-for f in CLAUDE.md .claude/CLAUDE.md; do
-  [[ -f "$f" ]] && {
-    root_file="$f"
-    break
-  }
-done
-if [[ "$root_file" == "none" ]]; then
-  agents_root="$(agents_md_native_files | head -1)"
-  [[ -n "$agents_root" ]] && root_file="$agents_root"
-fi
+root_file="$(agents_md_root_file)"
 
 echo "Memory files: $(stat memory-dir-stats.sh --md-count)"
 echo "MEMORY.md loaded lines (200 cap): $(stat memory-dir-stats.sh --memory-lines)"
 echo "MEMORY.md loaded bytes (25KB cap): $(stat memory-dir-stats.sh --memory-bytes)"
 echo "Rules files: ${rules_total} (always-loaded: $((rules_total - rules_scoped)), path-scoped: ${rules_scoped})"
-echo "Project root file: ${root_file}"
+echo "Project root file: ${root_file:-none}"
 echo "Root file loaded lines, @imports expanded (200 target): $(stat instruction-load-stats.sh --lines)"
 echo "CLAUDE.local.md exists: $(test -f CLAUDE.local.md && echo yes || echo no)"
 echo "Always-loaded set, estimated tokens (bytes/4): $(stat instruction-load-stats.sh --tokens)"
@@ -138,13 +129,6 @@ echo "Rule front matter Claude Code ignores (RF1, RF2): ${check_count[3]}"
 
 echo
 echo "Findings:"
-findings=0
-for out in "${check_out[@]}"; do
-  while IFS= read -r line; do
-    [[ "$line" == FAIL* || "$line" == WARN* ]] || continue
-    echo "$line"
-    findings=$((findings + 1))
-  done <<<"$out"
-done
-((findings == 0)) && echo "none from the deterministic spine"
+findings="$(printf '%s\n' "${check_out[@]}" | LC_ALL=C grep -aE '^(FAIL|WARN)')"
+printf '%s\n' "${findings:-none from the deterministic spine}"
 exit 0

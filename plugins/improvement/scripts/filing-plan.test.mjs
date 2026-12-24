@@ -11,6 +11,10 @@ import { DEFAULT_OPEN_CAP, openCap, planFiling } from "./filing-plan.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./filing-plan.mjs", import.meta.url));
 const label = "source: improvement-find";
+const runPlan = (request, script = SCRIPT) =>
+  JSON.parse(execFileSync(process.execPath, [script], { input: JSON.stringify(request), encoding: "utf8" }));
+const assertRefused = (input, message) =>
+  assert.throws(() => execFileSync(process.execPath, [SCRIPT], { input, stdio: "pipe" }), (error) => error.status === 2, message);
 
 test("the open cap defaults to 5, a team layer sets it, and a personal layer only lowers it", () => {
   assert.deepEqual(openCap({}), { cap: DEFAULT_OPEN_CAP, source: "default", warnings: [] });
@@ -57,8 +61,8 @@ test("a request missing or misstating a field files nothing: the plan throws, an
   ]) {
     assert.throws(() => planFiling(bad), Error, name);
   }
-  assert.throws(() => execFileSync(process.execPath, [SCRIPT], { input: JSON.stringify({ label, labelExists: true, existingTitles: [], candidates: ["a"] }), stdio: "pipe" }), (error) => error.status === 2);
-  assert.throws(() => execFileSync(process.execPath, [SCRIPT], { input: JSON.stringify({ label, labelExists: true, open: 0, candidates: ["Deepen module 1"] }), stdio: "pipe" }), (error) => error.status === 2, "a request without existingTitles cannot skip the repeat check");
+  assertRefused(JSON.stringify({ label, labelExists: true, existingTitles: [], candidates: ["a"] }));
+  assertRefused(JSON.stringify({ label, labelExists: true, open: 0, candidates: ["Deepen module 1"] }), "a request without existingTitles cannot skip the repeat check");
 });
 
 test("a missing label files nothing, since neither caller creates one", () => {
@@ -67,11 +71,11 @@ test("a missing label files nothing, since neither caller creates one", () => {
 });
 
 test("the command reads one request on stdin and prints the cap and the plan", () => {
-  const out = JSON.parse(execFileSync(process.execPath, [SCRIPT], { input: JSON.stringify({ label, labelExists: true, team: 2, personal: 1, open: 0, existingTitles: [], candidates: ["a", "b"] }), encoding: "utf8" }));
+  const out = runPlan({ label, labelExists: true, team: 2, personal: 1, open: 0, existingTitles: [], candidates: ["a", "b"] });
   assert.deepEqual([out.cap, out.source, out.file], [1, "personal", [0]]);
-  const user = JSON.parse(execFileSync(process.execPath, [SCRIPT], { input: JSON.stringify({ label, labelExists: true, team: 5, user: 1, open: 0, existingTitles: [], candidates: ["a", "b", "c"], runCap: 3 }), encoding: "utf8" }));
+  const user = runPlan({ label, labelExists: true, team: 5, user: 1, open: 0, existingTitles: [], candidates: ["a", "b", "c"], runCap: 3 });
   assert.deepEqual([user.cap, user.file], [1, [0]], "Codex's case: userConfig 1, team 5, run cap 3 files one item");
-  assert.throws(() => execFileSync(process.execPath, [SCRIPT], { input: "not json", stdio: "pipe" }), (error) => error.status === 2);
+  assertRefused("not json");
 });
 
 test("the command still prints its plan when run through a symlinked plugin path", () => {
@@ -79,7 +83,7 @@ test("the command still prints its plan when run through a symlinked plugin path
   try {
     const link = join(dir, "scripts");
     symlinkSync(dirname(SCRIPT), link);
-    const out = JSON.parse(execFileSync(process.execPath, [join(link, "filing-plan.mjs")], { input: JSON.stringify({ label, labelExists: true, open: 0, existingTitles: [], candidates: ["a"] }), encoding: "utf8" }));
+    const out = runPlan({ label, labelExists: true, open: 0, existingTitles: [], candidates: ["a"] }, join(link, "filing-plan.mjs"));
     assert.deepEqual(out.file, [0]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -88,10 +92,6 @@ test("the command still prints its plan when run through a symlinked plugin path
 
 test("a cap layer that is not a non-negative integer makes the command exit 2, so nothing is filed", () => {
   for (const layer of ["team", "user", "personal"]) {
-    assert.throws(
-      () => execFileSync(process.execPath, [SCRIPT], { input: JSON.stringify({ label, labelExists: true, open: 0, existingTitles: [], candidates: ["a"], [layer]: "2" }), stdio: "pipe" }),
-      (error) => error.status === 2,
-      layer,
-    );
+    assertRefused(JSON.stringify({ label, labelExists: true, open: 0, existingTitles: [], candidates: ["a"], [layer]: "2" }), layer);
   }
 });

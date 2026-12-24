@@ -11,7 +11,7 @@ fail() {
   printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
 }
 
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home" GIT_CONFIG_GLOBAL="$T/home/.gitconfig" GIT_CONFIG_NOSYSTEM=1
 mkdir -p "$HOME"

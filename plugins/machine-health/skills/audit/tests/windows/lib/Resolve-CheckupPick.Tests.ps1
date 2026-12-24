@@ -11,25 +11,65 @@ BeforeAll {
     $mapA = @{
         format = 'checkup-ids/1'; run_id = '2026-10-21T07:00:00.0000000-05:00'; built_at = 'x'; page_sha256 = 'x'
         rows   = @{
-            'areas-1-items-1-mute-1' = @{ action = 'mute'; check_id = 'browser-extensions'; finding_key = $script:KeyA; label = "Bad`nExtension" }
-            'areas-2-items-1-mute-1' = @{ action = 'mute'; check_id = 'defender-exclusions'; finding_key = $script:KeyX; label = '(exclusion value withheld) path' }
-            'areas-2-items-2-mute-1' = @{ action = 'mute'; check_id = 'services'; finding_key = $script:KeyX; label = 'x' }
-            'areas-2-items-3-mute-1' = @{ action = 'mute'; check_id = 'not-a-check'; finding_key = $script:KeyX; label = 'x' }
-            'areas-3-items-1-mute-1' = @{ action = 'mute'; check_id = 'not-a-check'; finding_key = $script:KeyA; label = 'x' }
-            'areas-4-items-1-mute-1' = @{ action = 'mute'; check_id = 'services'; finding_key = 'svc:nothex'; label = 'x' }
+            'areas-1-items-1-mute-1' = @{
+                action      = 'mute'
+                check_id    = 'browser-extensions'
+                finding_key = $script:KeyA
+                label       = "Bad`nExtension"
+            }
+            'areas-2-items-1-mute-1' = @{
+                action      = 'mute'
+                check_id    = 'defender-exclusions'
+                finding_key = $script:KeyX
+                label       = '(exclusion value withheld) path'
+            }
+            'areas-2-items-2-mute-1' = @{
+                action      = 'mute'
+                check_id    = 'services'
+                finding_key = $script:KeyX
+                label       = 'x'
+            }
+            'areas-2-items-3-mute-1' = @{
+                action      = 'mute'
+                check_id    = 'not-a-check'
+                finding_key = $script:KeyX
+                label       = 'x'
+            }
+            'areas-3-items-1-mute-1' = @{
+                action      = 'mute'
+                check_id    = 'not-a-check'
+                finding_key = $script:KeyA
+                label       = 'x'
+            }
+            'areas-4-items-1-mute-1' = @{
+                action      = 'mute'
+                check_id    = 'services'
+                finding_key = 'svc:nothex'
+                label       = 'x'
+            }
             'remediations-1'         = @{ action = 'approve'; remediation_id = 'clear-temp-files' }
             'remediations-9'         = @{ action = 'approve'; remediation_id = 'reboot-now' }
             'areas-5-items-1-mute-1' = @{ action = 'delete'; check_id = 'services' }
         }
     }
-    $mapA | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $script:Views 'checkup-2026-10-21T120000000Z.ids.json')
+    $mapA | ConvertTo-Json -Depth 5 |
+        Set-Content -LiteralPath (Join-Path $script:Views 'checkup-2026-10-21T120000000Z.ids.json')
     $mapB = @{
         format = 'checkup-ids/1'; run_id = 'run-b'
-        rows   = @{ 'areas-9-items-9-mute-1' = @{ action = 'mute'; check_id = 'services'; finding_key = 'task:0011223344556677'; label = 'only in B' } }
+        rows   = @{
+            'areas-9-items-9-mute-1' = @{
+                action      = 'mute'
+                check_id    = 'services'
+                finding_key = 'task:0011223344556677'
+                label       = 'only in B'
+            }
+        }
     }
-    $mapB | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $script:Views 'checkup-2026-10-20T120000000Z.ids.json')
+    $mapB | ConvertTo-Json -Depth 5 |
+        Set-Content -LiteralPath (Join-Path $script:Views 'checkup-2026-10-20T120000000Z.ids.json')
 
-    function Get-Payload([string] $Picked, [string] $Run = '2026-10-21t120000000z', [string] $Notes) {
+    function Get-Payload {
+        param([string] $Picked, [string] $Run = '2026-10-21t120000000z', [string] $Notes)
         $lines = @('checkup-picks', "picked: $Picked", "run: $Run")
         if ($Notes) { $lines += "notes: $Notes" }
         $lines -join "`n"
@@ -57,9 +97,11 @@ Describe 'Resolve-CheckupPick' -Tag 'lib' {
         }
 
         It 'mutes an exclusion key under every check that builds exclusion items' {
-            $catalog = Get-Content -LiteralPath (Join-Path $script:SkillRoot 'catalog\checks.jsonc') -Raw | ConvertFrom-Jsonc
+            $catalog = Get-Content -LiteralPath (Join-Path $script:SkillRoot 'catalog\checks.jsonc') -Raw |
+                ConvertFrom-Jsonc
             $owners = @($catalog.checks | Where-Object {
-                    Select-String -LiteralPath (Join-Path $script:SkillRoot $_.script) -SimpleMatch 'New-DefenderExclusionItem.ps1' -Quiet
+                    Select-String -LiteralPath (Join-Path $script:SkillRoot $_.script) `
+                        -SimpleMatch 'New-DefenderExclusionItem.ps1' -Quiet
                 } | ForEach-Object { [string]$_.id } | Sort-Object)
             $owners.Count | Should -BeGreaterThan 1
 
@@ -71,7 +113,8 @@ Describe 'Resolve-CheckupPick' -Tag 'lib' {
         }
 
         It 'resolves an id of the older map with that map''s run' {
-            $p = @(Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-9-items-9-mute-1' -Run '2026-10-20t120000000z'))
+            $p = @(Resolve-CheckupPick -ViewsDir $script:Views `
+                    -Payload (Get-Payload 'areas-9-items-9-mute-1' -Run '2026-10-20t120000000z'))
             $p.Count | Should -Be 1
             $p[0].RunId | Should -Be 'run-b'
             $p[0].CheckId | Should -Be 'services'
@@ -80,7 +123,8 @@ Describe 'Resolve-CheckupPick' -Tag 'lib' {
         }
 
         It 'keeps a multi-line note whole and never reads a run: or picked: line inside it' {
-            $payload = (Get-Payload 'remediations-1') + "`nnotes: first line`nrun: 2026-10-20t120000000z`npicked: areas-9-items-9-mute-1"
+            $payload = (Get-Payload 'remediations-1') +
+            "`nnotes: first line`nrun: 2026-10-20t120000000z`npicked: areas-9-items-9-mute-1"
             $p = @(Resolve-CheckupPick -ViewsDir $script:Views -Payload $payload)
             $p.Count | Should -Be 1
             $p[0].RowId | Should -Be 'remediations-1'
@@ -93,7 +137,8 @@ Describe 'Resolve-CheckupPick' -Tag 'lib' {
         }
 
         It 'returns one pick for an id picked twice' {
-            @(Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'remediations-1 remediations-1')).Count | Should -Be 1
+            @(Resolve-CheckupPick -ViewsDir $script:Views `
+                    -Payload (Get-Payload 'remediations-1 remediations-1')).Count | Should -Be 1
         }
     }
 
@@ -109,7 +154,8 @@ Describe 'Resolve-CheckupPick' -Tag 'lib' {
         }
 
         It 'refuses a row of the newer map when the payload names the older run' {
-            $p = Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'remediations-1' -Run '2026-10-20t120000000z')
+            $p = Resolve-CheckupPick -ViewsDir $script:Views `
+                -Payload (Get-Payload 'remediations-1' -Run '2026-10-20t120000000z')
             $p.Refused | Should -Be 'not a row of run 2026-10-20T120000000Z'
             $p.Action | Should -BeNullOrEmpty
         }
@@ -141,12 +187,15 @@ Describe 'Resolve-CheckupPick' -Tag 'lib' {
         }
 
         It 'refuses a mute row whose check is not shipped or whose key is not a FindingKey' {
-            (Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-3-items-1-mute-1')).Refused | Should -Match 'not a shipped check'
-            (Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-4-items-1-mute-1')).Refused | Should -Match 'not a FindingKey'
+            $unknownCheck = Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-3-items-1-mute-1')
+            $unknownCheck.Refused | Should -Match 'not a shipped check'
+            $badKey = Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-4-items-1-mute-1')
+            $badKey.Refused | Should -Match 'not a FindingKey'
         }
 
         It 'refuses a row whose action is neither mute nor approve' {
-            (Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-5-items-1-mute-1')).Refused | Should -Match 'neither mute nor approve'
+            $badAction = Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'areas-5-items-1-mute-1')
+            $badAction.Refused | Should -Match 'neither mute nor approve'
         }
     }
 
@@ -157,15 +206,27 @@ Describe 'Resolve-CheckupPick' -Tag 'lib' {
         }
 
         It 'refuses a payload naming a pruned map, with the run named' {
-            { Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'remediations-1' -Run '2026-01-01t000000000z') } |
+            {
+                Resolve-CheckupPick -ViewsDir $script:Views `
+                    -Payload (Get-Payload 'remediations-1' -Run '2026-01-01t000000000z')
+            } |
                 Should -Throw '*run 2026-01-01T000000000Z has no id map*'
         }
 
         It 'refuses <Why>' -ForEach @(
             @{ Why = 'a wrong first line'; Text = "picks`npicked: none`nrun: 2026-10-21t120000000z" }
-            @{ Why = 'two run: lines'; Text = "checkup-picks`npicked: none`nrun: 2026-10-21t120000000z`nrun: 2026-10-20t120000000z" }
-            @{ Why = 'two picked: lines'; Text = "checkup-picks`npicked: none`npicked: remediations-1`nrun: 2026-10-21t120000000z" }
-            @{ Why = 'an unknown line before notes'; Text = "checkup-picks`npicked: none`nrun: 2026-10-21t120000000z`napprove: all" }
+            @{
+                Why  = 'two run: lines'
+                Text = "checkup-picks`npicked: none`nrun: 2026-10-21t120000000z`nrun: 2026-10-20t120000000z"
+            }
+            @{
+                Why  = 'two picked: lines'
+                Text = "checkup-picks`npicked: none`npicked: remediations-1`nrun: 2026-10-21t120000000z"
+            }
+            @{
+                Why  = 'an unknown line before notes'
+                Text = "checkup-picks`npicked: none`nrun: 2026-10-21t120000000z`napprove: all"
+            }
             @{ Why = 'a run stamp that is a path'; Text = "checkup-picks`npicked: none`nrun: ..\..\state\approvals" }
             @{ Why = 'an uppercase run stamp'; Text = "checkup-picks`npicked: none`nrun: 2026-10-21T120000000Z" }
         ) {
@@ -178,7 +239,8 @@ Describe 'Resolve-CheckupPick' -Tag 'lib' {
         }
 
         It 'refuses a map that is not a checkup-ids/1 map' {
-            '{"format":"other","rows":{}}' | Set-Content -LiteralPath (Join-Path $script:Views 'checkup-2026-10-19T120000000Z.ids.json')
+            '{"format":"other","rows":{}}' |
+                Set-Content -LiteralPath (Join-Path $script:Views 'checkup-2026-10-19T120000000Z.ids.json')
             { Resolve-CheckupPick -ViewsDir $script:Views -Payload (Get-Payload 'none' -Run '2026-10-19t120000000z') } |
                 Should -Throw '*not a checkup-ids/1 map*'
         }

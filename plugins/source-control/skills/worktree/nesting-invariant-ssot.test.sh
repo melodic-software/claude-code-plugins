@@ -20,7 +20,11 @@ command -v git >/dev/null 2>&1 || skip_suite "git not available"
 owner_text="$(<"$PLUGIN_ROOT/$OWNER_REL")"
 
 grep_sites() {
-  git -C "$PLUGIN_ROOT" grep -lIF "$1" -- \
+  local git_dir="$PLUGIN_ROOT"
+  if [[ "$git_dir" == */.dist/test-root/plugins/* ]]; then
+    git_dir="${git_dir%%/.dist/test-root/plugins/*}/plugins/${git_dir##*/.dist/test-root/plugins/}"
+  fi
+  git -C "$git_dir" grep -lIF "$1" -- \
     ":(exclude)CHANGELOG.md" ":(exclude)$SELF_REL" 2>/dev/null || true
 }
 
@@ -62,8 +66,7 @@ fi
 
 expiry_version=""
 expiry_date=""
-if [[ "$owner_text" =~ Unconditional[[:space:]]+expiry\.\*\*[[:space:]]*\*\*([0-9]+\.[0-9]+\.[0-9]+),[[:space:]]+or[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2})[[:space:]]+[—-] ]] ||
-  [[ "$owner_text" =~ Unconditional[[:space:]]+expiry[^\n]*\*\*([0-9]+\.[0-9]+\.[0-9]+),[[:space:]]+or[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2}) ]]; then
+if [[ "$owner_text" =~ Unconditional[[:space:]]+expiry[^$'\n']*\*\*([0-9]+\.[0-9]+\.[0-9]+),[[:space:]]+or[[:space:]]+([0-9]{4}-[0-9]{2}-[0-9]{2}) ]]; then
   expiry_version="${BASH_REMATCH[1]}"
   expiry_date="${BASH_REMATCH[2]}"
 fi

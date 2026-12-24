@@ -35,6 +35,30 @@
         }
       ],
       "why": "observed: run on a new line after a variable assignment, with a flag"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/embed.py a.html \\\n  out/star/star.html",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "line continuation between the arguments"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/embed.py \\\n  a.html \\\n  out/star/star.html",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "line continuation before both arguments"
     }
   ],
   "fail": [
@@ -97,6 +121,30 @@
         }
       ],
       "why": "one positional argument; embed.py needs a template and an output"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/embed.py a.html\nls out/star",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "the second word is a new command, not an output"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/embed.py \\\n  --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "help only, after a line continuation"
     }
   ]
 }

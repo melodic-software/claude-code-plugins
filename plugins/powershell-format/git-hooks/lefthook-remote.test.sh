@@ -40,7 +40,6 @@ lr_commit no-powershell
 lr_expect_pass "a commit with no PowerShell file passes"
 expect "a commit with no PowerShell file skips the format job" skipped "$(job_state)"
 
-# shellcheck disable=SC2016 # a PowerShell variable, not a substitution
 printf 'Get-ChildItem .\n$global:foo = 1\n' >"$REPO/c.ps1"
 git -C "$REPO" add c.ps1
 lr_commit lint

@@ -1,5 +1,3 @@
-"""Baseline policy, ADR 0075 standing cascade, and policy overlay validation."""
-
 from __future__ import annotations
 
 import fnmatch
@@ -42,13 +40,11 @@ _ABSOLUTE_GLOB = re.compile(r"^(?:[A-Za-z]:[\\/]|/|\\\\)")
 
 
 class PolicyError(Exception):
-    """Raised on unreadable or invalid policy/baseline data."""
+    pass
 
 
 @dataclass(frozen=True)
 class BaselineSnapshot:
-    """Immutable cached representation of ``baseline-policy.json``."""
-
     version: int
     protected_exact_names: frozenset[str]
     protected_exact_names_casefolded: frozenset[str]
@@ -83,7 +79,6 @@ def load_overlay(path: Path) -> dict[str, Any]:
 
 
 def glob_matches(subject: str, pattern: str) -> bool:
-    """Case-insensitive glob match, identical across all platforms."""
     return fnmatch.fnmatchcase(subject.casefold(), pattern.casefold())
 
 
@@ -148,7 +143,7 @@ def consumer_protection_matches(
 ) -> list[dict[str, str]]:
     relative = _relative_subject(path, target)
     absolute = path.as_posix()
-    absolute_subjects = (absolute, absolute.replace("\\", "/"))
+    absolute_subjects = {absolute, absolute.replace("\\", "/")}
     matches: list[dict[str, str]] = []
     for entry in globs:
         match = protection_glob_entry(entry)
@@ -156,7 +151,7 @@ def consumer_protection_matches(
             continue
         pattern = match["glob"]
         if protection_glob_is_absolute(pattern):
-            patterns = (pattern, pattern.replace("\\", "/"))
+            patterns = {pattern, pattern.replace("\\", "/")}
             covered = any(
                 glob_matches(subject, candidate)
                 for subject in absolute_subjects
@@ -221,12 +216,10 @@ def _parse_baseline_snapshot(baseline_path: Path) -> BaselineSnapshot:
 
 @functools.lru_cache(maxsize=8)
 def load_baseline_snapshot(baseline_path: Path = BASELINE_POLICY) -> BaselineSnapshot:
-    """Load, validate, and cache an immutable ``BaselineSnapshot``."""
     return _parse_baseline_snapshot(baseline_path)
 
 
 def baseline_policy(baseline_path: Path = BASELINE_POLICY) -> dict[str, Any]:
-    """Return a fresh mutable baseline policy dict read from ``baseline_path``."""
     snap = _parse_baseline_snapshot(baseline_path)
     return {
         "version": snap.version,
@@ -251,12 +244,6 @@ def baseline_protected_names(baseline_path: Path = BASELINE_POLICY) -> frozenset
     return load_baseline_snapshot(baseline_path).protected_exact_names
 
 
-def baseline_protected_names_casefolded(
-    baseline_path: Path = BASELINE_POLICY,
-) -> frozenset[str]:
-    return load_baseline_snapshot(baseline_path).protected_exact_names_casefolded
-
-
 def baseline_protected_name_globs(
     baseline_path: Path = BASELINE_POLICY,
 ) -> tuple[str, ...]:
@@ -272,7 +259,6 @@ def baseline_disk_image_name_globs(
 def snapshot_protected_exact_names(
     snapshot: dict[str, Any], *, baseline_path: Path = BASELINE_POLICY
 ) -> frozenset[str]:
-    """Union of cached baseline exact names and snapshot policy exact names."""
     snap_names = snapshot.get("policy", {}).get("protected_exact_names", [])
     extra = frozenset(name for name in snap_names if isinstance(name, str))
     return baseline_protected_names(baseline_path) | extra
@@ -339,6 +325,7 @@ def user_policy_path(raw: str | None, warnings: list[str]) -> Path | None:
             f"the {POLICY_FILE_OPTION} option names {path}, which is not a file, "
             "so it supplies no layer"
         )
+        return None
     return path
 
 
@@ -360,12 +347,10 @@ def standing_policy_paths(
     home_dir = Path.home() if home is None else home
     layers: list[Path] = []
     user = user_policy_path(user_policy, warnings)
-    if user is not None and user.is_file():
+    if user is not None:
         layers.append(user)
     old_user = home_dir / ".claude" / "disk-hygiene.json"
-    if old_user.is_file() and not (
-        user is not None and user.is_file() and same_file(user, old_user)
-    ):
+    if old_user.is_file() and not (user is not None and same_file(user, old_user)):
         warnings.append(
             f"retired policy file {old_user} is not read; protections in it no longer apply "
             f"(configure the {POLICY_FILE_OPTION} option and remove the old file)"
@@ -379,10 +364,8 @@ def standing_policy_paths(
         old_project = project_dir / ".claude" / "disk-hygiene.json"
         if (
             old_project.is_file()
-            and not (old_user.is_file() and same_file(old_user, old_project))
-            and not (
-                user is not None and user.is_file() and same_file(user, old_project)
-            )
+            and not same_file(old_user, old_project)
+            and not (user is not None and same_file(user, old_project))
         ):
             warnings.append(
                 f"retired policy file {old_project} is not read; protections in it no longer apply "
@@ -390,8 +373,7 @@ def standing_policy_paths(
             )
     unique: dict[Path, Path] = {}
     for path in layers:
-        if path.is_file():
-            unique.setdefault(path.resolve(), path)
+        unique.setdefault(path.resolve(), path)
     return list(unique.values())
 
 
@@ -557,7 +539,6 @@ def validate_rules(
 def apply_policy_overlay(
     result: dict[str, Any], overlay_path: Path, project_scope: bool = False
 ) -> None:
-    """Layer one policy overlay onto ``result``; a failing layer changes nothing."""
     overlay = load_overlay(overlay_path)
     version = overlay.get("version")
     if isinstance(version, bool) or version not in OVERLAY_VERSIONS:
@@ -615,10 +596,7 @@ def apply_policy_overlay(
             "elevation can be opted into only from the userConfig policy file or "
             f"an explicit --policy, not a project policy: {overlay_path}"
         )
-    result["hints"] = [
-        hint for hint in result["hints"] if hint.get("id") not in disabled_set
-    ]
-    result["hints"].extend(additions)
+    result["hints"] = merged_hints
     result["hint_sources"].update({hint["id"]: str(overlay_path) for hint in additions})
     result["additional_protected_path_globs"].extend(protections)
     result["inventory_bounded_stores"].extend(stores)

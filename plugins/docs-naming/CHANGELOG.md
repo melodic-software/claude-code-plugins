@@ -3,6 +3,41 @@
 All notable changes to the `docs-naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.10] - 2026-12-24
+
+### Changed
+
+- Finding and moving badly named files works for names with accented letters, colons and other unusual characters, and on machines where `jq` prints Windows line endings. A regenerate command that no program or file provides is always reported, and reading the settings starts far fewer processes.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Security
+
+- A file name that holds a tab, a newline or another control character can no longer add or change rows in a rename plan. The sweep skips that file and names it on stderr, and applying a rename stops when a plan row holds anything but a line number where one belongs, which `sed` could have run as a command.
+
+## [0.11.9] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.11.8] - 2026-12-23
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Share one copy of the repository root and root scope checks between the scripts. Output is unchanged.
+
 ## [0.11.7] - 2026-12-22
 
 ### Changed

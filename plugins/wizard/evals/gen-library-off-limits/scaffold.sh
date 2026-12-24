@@ -24,7 +24,7 @@ run_wizard() {
     "Keep a browser beside this terminal; pages for each stage open there." \
     "Ctrl-C quits. Answers saved in $ENV_FILE are pre-filled on a later run."
 
-  # shellcheck disable=SC2154  # ask/ask_secret assign the named variable via printf -v
+  # shellcheck disable=SC2154  # false-positive: ask and ask_secret assign the named variable via printf -v
   stage "Textwave: sender ID"
   open_url "https://console.textwave.example/messaging/sender-ids"
   step "Copy the sender ID shown as Approved."

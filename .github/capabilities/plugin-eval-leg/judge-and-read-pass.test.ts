@@ -1,5 +1,5 @@
-// test-scope: .github/capabilities/plugin-eval-leg/judge-leg.ts .github/capabilities/plugin-eval-leg/read-pass.ts .github/capabilities/plugin-eval-leg/shared.ts .github/scripts/plugin-eval/eval-handoff.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/last-messages.mjs .github/workflows/pr-run-plugin-evals-leg.yml .github/scripts/lib/github-repo-root.mjs .github/scripts/lib/step-runtime.mjs .github/scripts/plugin-eval/fixtures/captured-results.json .github/scripts/plugin-eval/fixtures/dispatched-results.json lib/publish-gate.mjs
-// test-scope: plugins/evals/scripts/redact.py plugins/evals/vendor/gitleaks/gitleaks-rules.json plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/axyiOf.jsonl
+// test-scope: .github/scripts/plugin-eval/compare-verdict.mjs .github/capabilities/plugin-eval-leg/judge-leg.ts .github/capabilities/plugin-eval-leg/read-pass.ts .github/capabilities/plugin-eval-leg/shared.ts .github/scripts/plugin-eval/eval-handoff.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/emit-eval-otel.mjs .github/scripts/plugin-eval/last-messages.mjs .github/workflows/pr-run-plugin-evals-leg.yml .github/scripts/lib/github-repo-root.mjs .github/scripts/lib/step-runtime.mjs .github/scripts/plugin-eval/fixtures/captured-results.json .github/scripts/plugin-eval/fixtures/dispatched-results.json lib/publish-gate.mjs
+// test-scope: plugins/evals/scripts/redact.py plugins/evals/vendor/gitleaks/gitleaks-rules.json plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/model_id.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/axyiOf.jsonl
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -287,6 +287,42 @@ test("runReadPass stages results, writes manifest verifiable by sha256sum, and i
       fs.rmSync(work, { recursive: true, force: true });
     }
   }
+
+  for (const [runs, want] of [["1", "3"], ["5", "5"], ["7", "3"]]) {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "read-pass-runs-"));
+    try {
+      fs.writeFileSync(path.join(work, "results.json"), "{}", "utf8");
+      fs.writeFileSync(path.join(work, OPTIONS_FILE_NAME), JSON.stringify({ runs }), "utf8");
+      const calls: (readonly string[])[] = [];
+      runReadPass({ OUT: work, STAGE: path.join(work, "upload"), RUNNER_TEMP: work, BASE_DIR: REPO_ROOT }, (_command, args) => {
+        calls.push(args);
+        return { status: 0, stdout: "verdict: VALID\n" };
+      });
+      const validity = calls.find((args) => args[0]?.endsWith("run-validity.py")) ?? [];
+      assert.equal(validity[validity.indexOf("--runs") + 1], want, `runs=${runs}`);
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+  }
+
+  const decides = (passes: number, lane: string, probes: boolean, verdict = "verdict: VALID\n") => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "read-pass-decides-"));
+    try {
+      const rows = [0, 1, 2].map((run) => ({ score: run < passes ? 1 : 0, graders: [{ name: "g1", passed: run < passes }] }));
+      fs.writeFileSync(path.join(work, "results.json"), JSON.stringify({ claudeVersion: "2.1.357", suite: { modelOverride: "sonnet", judgeModel: "opus" }, cases: [{ name: "c1", arms: { with: rows } }] }), "utf8");
+      fs.writeFileSync(path.join(work, OPTIONS_FILE_NAME), JSON.stringify({ probes }), "utf8");
+      const output = path.join(work, "output");
+      runReadPass({ OUT: work, STAGE: path.join(work, "upload"), LANE: lane, RUNNER_TEMP: work, BASE_DIR: REPO_ROOT, GITHUB_OUTPUT: output }, () => ({ status: 0, stdout: verdict }));
+      return /^decides=(.*)$/mu.exec(fs.readFileSync(output, "utf8"))?.[1];
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+  };
+  assert.equal(decides(2, "eval-compare", false), "true");
+  assert.equal(decides(1, "eval-compare", false), "false");
+  assert.equal(decides(3, "eval-compare", true), "false", "a probes compare always runs both arms");
+  assert.equal(decides(3, "eval-compare", false, "verdict: INVALID (denied)\n"), "false");
+  assert.equal(decides(3, "eval-hill-climb-pass", false), "false");
 
   const emptyWork = fs.mkdtempSync(path.join(os.tmpdir(), "read-pass-missing-"));
   try {

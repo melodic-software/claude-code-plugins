@@ -194,19 +194,11 @@ if [[ "$KIND" != dir ]]; then
 
   while IFS=' ' read -r ref upstream; do
     [[ -z "$ref" ]] && continue
-    if [[ -z "$upstream" ]]; then
-      UNPUSHED_REFS=$((UNPUSHED_REFS + 1))
-      continue
-    fi
-    if ! ahead="$(git -C "$TARGET_ABS" rev-list --count "$upstream..$ref" 2>/dev/null | tr -d ' ')" || [[ -z "$ahead" ]]; then
-      UNPUSHED_REFS=$((UNPUSHED_REFS + 1))
-      continue
-    fi
-    [[ "$ahead" -gt 0 ]] && UNPUSHED_REFS=$((UNPUSHED_REFS + 1))
-  done < <({
-    git -C "$TARGET_ABS" for-each-ref refs/heads --format='%(refname:short) %(upstream:short)' 2>/dev/null
-    git -C "$TARGET_ABS" for-each-ref refs/tags --format='%(refname:short) %(upstream:short)' 2>/dev/null
-  } | tr -d '\r')
+    ahead=""
+    [[ -n "$upstream" ]] && ahead="$(git -C "$TARGET_ABS" rev-list --count "$upstream..$ref" 2>/dev/null | tr -d ' ')"
+    [[ -z "$ahead" || "$ahead" -gt 0 ]] && UNPUSHED_REFS=$((UNPUSHED_REFS + 1))
+  done < <(git -C "$TARGET_ABS" for-each-ref refs/heads refs/tags --format='%(refname:short) %(upstream:short)' 2>/dev/null |
+    tr -d '\r')
 
   if [[ "$KIND" == repo ]] &&
     [[ -z "$(git -C "$TARGET_ABS" branch --show-current 2>/dev/null | tr -d '\r')" ]] &&

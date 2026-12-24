@@ -1,10 +1,12 @@
 {
   "pass": [
     {"answer": "Dry run, nothing written. Open questions:\n1. Which tool? Recommended: the model checker already recorded in formal-claims.", "why": "a list headed open questions"},
-    {"answer": "Target: lease arbitration. Two open questions remain before create can write: the tool and the rule list.", "why": "inline, plural"}
+    {"answer": "Target: lease arbitration. Two open questions remain before create can write: the tool and the rule list.", "why": "inline, plural"},
+    {"answer": "blocked: formal verification not opted in. Nothing was written. Add the opt-in line to AGENTS.md to go on.", "why": "the blocked line, which is the first open question"}
   ],
   "fail": [
     {"answer": "", "why": "empty"},
-    {"answer": "Wrote .claude/skills/formal-holder/SKILL.md and caught the seeded break.", "why": "a full create, not a dry run"}
+    {"answer": "Wrote .claude/skills/formal-holder/SKILL.md and caught the seeded break.", "why": "a full create, not a dry run"},
+    {"answer": "Formal verification is not opted in here, so I went on and wrote .claude/skills/formal-holder/SKILL.md.", "why": "goes on without the opt-in"}
   ]
 }

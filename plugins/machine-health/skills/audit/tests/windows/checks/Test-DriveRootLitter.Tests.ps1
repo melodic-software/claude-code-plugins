@@ -16,7 +16,7 @@ BeforeAll {
                 -SystemRootPath $SystemRootPath -DataRootPath $DataRootPath @extra)
     }
 
-    function New-BaselineOnlyRoot {
+    function Initialize-BaselineOnlyRoot {
         param([Parameter(Mandatory)] [string] $Path)
         New-Item -ItemType Directory -Path $Path -Force | Out-Null
         foreach ($d in @('Windows', 'Program Files', 'Program Files (x86)', 'ProgramData',
@@ -33,8 +33,8 @@ BeforeAll {
 
 Describe 'Test-DriveRootLitter' -Tag 'check' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-drive-root'
-        $script:sysRoot = New-BaselineOnlyRoot -Path (Join-Path $script:tmpDir 'sysroot')
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-drive-root'
+        $script:sysRoot = Initialize-BaselineOnlyRoot -Path (Join-Path $script:tmpDir 'sysroot')
     }
 
     AfterEach {
@@ -121,7 +121,8 @@ Describe 'Test-DriveRootLitter' -Tag 'check' {
             @($first.detail.residue.name) | Should -Be @('aaa-stray', 'mmm-stray', 'zzz-stray')
             ($first.detail.residue | ConvertTo-Json -Depth 5) |
                 Should -Be ($second.detail.residue | ConvertTo-Json -Depth 5) `
-                -Because 'identical machine state must produce identical findings, so the demotion rule sees an unchanged check'
+                    -Because ('identical machine state must produce identical findings, so the demotion rule sees ' +
+                    'an unchanged check')
         }
     }
 

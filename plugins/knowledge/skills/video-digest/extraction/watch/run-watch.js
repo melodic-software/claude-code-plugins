@@ -1,45 +1,4 @@
 #!/usr/bin/env node
-/**
- * CLI: acquire + transcript + watching selection + harvest for `/video-digest watch`.
- *
- * Usage: node watch/run-watch.js <video-url> [--skip-research] [--target <repo>]
- *   [--recover <slice-dir>] [--transcript-strategy <captions|captions+repair|asr>]
- *   [--max-frame-gap-sec <sec>] [--caption-wait-deadline <iso>]
- *   [--from <h:mm:ss>] [--to <h:mm:ss>]
- *
- * `--from` / `--to` (either optional) acquire only that range of the media
- * (`lib/time-range.js`). Watching runs on the ranged media; every stamp the slice
- * stores is full-video time, and watch.json `timeRange` records the range, the
- * offset added and the offset's error bound from the keyframe-aligned cut. A ranged
- * slice's key carries the range (`rangedSliceKey`), so each range of one video is its
- * own slice.
- *
- * A live-derived video whose captions are not published yet exits 3 with a
- * `captionsPending` report and writes no slice (`acquisition/caption-wait.js`);
- * `--caption-wait-deadline` carries the deadline a held queue row recorded, and
- * once it passes the run digests caption-less and reports `captionWait`. A ranged
- * run with ASR available and no caption strategy override skips the wait: the asr
- * rung transcribes the ranged media, and `captionWait` records the skip.
- *
- * Acquisition dispatches through the source-adapter registry (unknown host
- * fails closed, non-zero exit, listing supported sources) and consumes the
- * 0..N result envelope: a 0-media envelope produces a well-formed text-only
- * slice (transcript/watching/vision recorded as skipped); visual watching
- * covers the primary media entry, with envelope arity recorded in watch state
- * (`entryCount`) and every transcript-bearing entry's transcript written. The
- * transcript strategy defaults per source (adapter `transcriptStrategy`); the
- * flag is the explicit pipeline override, and a degraded transcript surfaces
- * in the `transcriptDegradation` provenance field (watch.json + output),
- * never silently. `--max-frame-gap-sec` overrides the coverage plan's longest
- * allowed stretch between timed frames (`maxFrameGapForDuration` by default) and
- * is recorded in watch.json so `--recover` plans with it too; without it,
- * `--recover` derives the same duration default.
- *
- * Before the download, `temp-space-check.js` probes the selected formats' size: the run exits 1
- * when OS temp has less than twice that free, and warns and continues when no size is known.
- *
- * Vision absorption, research, and synthesis run in the skill session (not this script).
- */
 
 import childProcess from "node:child_process";
 import fs from "node:fs/promises";
@@ -48,7 +7,6 @@ import os from "node:os";
 import path from "node:path";
 
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
-import { parseVttSegment } from "@melodic/video-digestion/transcript/vtt-parser";
 
 import {
   CAPTIONS_PENDING_EXIT,
@@ -63,7 +21,6 @@ import {
 import { acquireMedia, resolveSourceAdapter } from "../adapters/registry.js";
 import { parseTargetArgs } from "../lib/portable-target.js";
 import { runMain } from "../lib/run-main.js";
-import { LANES, lanePath } from "../lib/slice-lanes.js";
 import {
   cuesInMediaTime,
   keyframeOffsetErrorSec,
@@ -77,11 +34,11 @@ import { deriveVideoSlug, resolveWorkSliceDir } from "../transcript/derive-video
 import { parseTranscriptStrategyOverride } from "../transcript/transcript-strategy.js";
 import { writeEnvelopeTranscriptArtifacts } from "../transcript/write-transcript.js";
 import { parseMaxFrameGapSecOverride } from "../watching/compute-coverage-plan.js";
+import { normalizeVttCues } from "../watching/cue-normalize.js";
 import { orchestrateWatching } from "../watching/orchestrate-watching.js";
-import { writeWatchingManifest } from "../watching/write-watching-manifest.js";
 import { detectRecoverableBootstrap } from "./detect-recoverable-bootstrap.js";
-import { recordDurationMismatch } from "./duration-mismatch.js";
 import { postBootstrapSlice } from "./post-bootstrap-slice.js";
+import { recordHarvestPhase, recordWatchingPhase } from "./record-watching.js";
 import { recoverWatchBootstrapCli } from "./recover-watch-bootstrap.js";
 import { checkTempSpace } from "./temp-space-check.js";
 import {
@@ -224,7 +181,6 @@ export async function runWatchCli(argv) {
   }
 }
 
-/** Conventional exit code (128 + signal number) for each signal the watch cleans up on. */
 const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 
 const INTERRUPT_SETTLE_MS = 10_000;
@@ -237,13 +193,6 @@ class InterruptedError extends Error {
 }
 
 /**
- * Track every child the run spawns (yt-dlp, ffmpeg, ...) so a signal can end them.
- * The shared spawn helper keeps no handle on its children, so `spawn` is wrapped
- * for the life of the run; once interrupted, a child spawned late is ended at once.
- * On POSIX each child leads its own process group and the whole group is killed,
- * so yt-dlp's ffmpeg goes with it. On Windows only the direct child is killed, and
- * a grandchild can outlive the interrupt.
- *
  * @param {TempDirs} temp
  */
 function trackChildren(temp) {
@@ -290,9 +239,9 @@ function trackChildren(temp) {
 
 /**
  * @typedef {Object} TempDirs
- * @property {{ workDir?: string, framesDir?: string, contactSheetsDir?: string }} dirs - created by this run
- * @property {boolean} recorded - true once watch.json holds them as tempSession
- * @property {boolean} interrupted - set by a signal; watchUrl then creates and records nothing more
+ * @property {{ workDir?: string, framesDir?: string, contactSheetsDir?: string }} dirs
+ * @property {boolean} recorded
+ * @property {boolean} interrupted
  */
 
 /**
@@ -463,10 +412,9 @@ async function watchUrl({
 
   /** @param {import('./watch-state.js').WatchState} current */
   const finishSlice = async (current) => {
-    await fs.mkdir(lanePath(sliceDir, LANES.source), { recursive: true });
-    const harvestPath = lanePath(sliceDir, LANES.source, "harvested-links.json");
-    await fs.writeFile(harvestPath, `${JSON.stringify(harvestedLinks, null, 2)}\n`, "utf8");
-    let next = markPhaseComplete(current, "harvest", { linkCount: harvestedLinks.length });
+    const harvest = await recordHarvestPhase(current, sliceDir, harvestedLinks);
+    const { harvestPath } = harvest;
+    let next = harvest.state;
 
     if (skipResearch) {
       next = markPhaseComplete(next, "research", { skipped: true });
@@ -530,11 +478,7 @@ async function watchUrl({
   const cues =
     primaryWritten?.cues ??
     (primary.caption
-      ? parseVttSegment(await fs.readFile(primary.caption.path, "utf8")).map((cue) => ({
-          startSec: cue.startSec,
-          endSec: cue.endSec,
-          text: cue.text,
-        }))
+      ? normalizeVttCues(await fs.readFile(primary.caption.path, "utf8"))
       : []);
 
   state.status = "watching";
@@ -564,41 +508,18 @@ async function watchUrl({
       offsetErrorSec,
     });
   }
-  const selectedCount = watching.selectedFrames.length;
-  const targetMinFrames = watching.targetMinFrames ?? 0;
-  const highVolume = watching.highVolume ?? false;
 
   state.status = "vision";
-  state.frameSelection = {
-    selectedCount,
-    targetMinFrames,
-    highVolume,
-    overCap: false,
-    candidateCount: watching.candidateCount,
-  };
-
-  if (!timeRange) {
-    state = await recordDurationMismatch(state, sliceDir, {
+  const recorded = await recordWatchingPhase(state, sliceDir, {
+    watching,
+    tempSession,
+    durations: {
       metadataDurationSec: metadata.durationSec,
       probedDurationSec: watching.probedDurationSec,
-    });
-  }
-
-  const manifest = await writeWatchingManifest(sliceDir, watching, tempSession);
-  state.artifactPaths = {
-    selectionPath: manifest.selectionPath,
-    coveragePlanPath: manifest.coveragePlanPath,
-    frameCount: manifest.frameCount,
-    contactSheetCount: manifest.contactSheetCount,
-  };
-  state = markPhaseComplete(state, "watching", {
-    selectedCount,
-    highVolume,
-    densificationWindows: watching.densificationWindows.length,
-    frameCount: manifest.frameCount,
-    contactSheetCount: manifest.contactSheetCount,
-    targetMinFrames,
+    },
   });
+  const { manifest, selectedCount, targetMinFrames, highVolume } = recorded;
+  state = recorded.state;
   writeStderr("watch: watching end");
 
   const finished = await finishSlice(state);

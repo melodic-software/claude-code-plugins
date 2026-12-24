@@ -1,28 +1,8 @@
 #!/usr/bin/env python3
-"""Deterministic URL extraction from a discovery snapshot.
-
-Input: an immutable discovery snapshot (llms.txt, sitemap.xml, or sitemap.md)
-plus the base URL it was fetched from, or a forge's tree listing plus a
-repository seed and include/exclude globs (rung repo-tree). Output:
-discovery-output/v1 JSON — the normalized, deduplicated, sorted URL set with
-rung provenance. See link-map-format.md for the contract.
-
-Same denominator discipline as the node extractor: the set of URLs that must
-be classified comes from this script over snapshot bytes, never from an
-agent's recall.
-
-Exit codes:
-  0  output written
-  2  input error (missing/empty/unreadable snapshot, bad base URL, bad XML)
-  3  internal invariant violation
-
-Stdlib only. Python 3.9+.
-"""
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import pathlib
 import re
@@ -32,7 +12,9 @@ from typing import Any, NoReturn
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 
+from gate_common import sha256_hex, write_json
 from repo_tree_adapters import ADAPTERS
 
 SCHEMA = "discovery-output/v1"
@@ -53,21 +35,16 @@ def fail(code: int, message: str) -> NoReturn:
     sys.exit(code)
 
 
-def sha256_hex(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def normalize_url(url: str, strip_punct: bool = False) -> str | None:
-    """Normalize per link-map-format.md; None for non-http(s) or unusable.
-
-    strip_punct trims trailing sentence punctuation and is for BARE-text
-    captures only — an explicit markdown target or XML <loc> keeps its exact
-    spelling (a legit URL may end in '.').
-    """
-    url = url.strip()
-    if strip_punct:
-        url = url.rstrip(".,;")
-    parts = urlsplit(url)
+def normalize_url(
+    url: str, strip_punct: bool = False, base_url: str = ""
+) -> str | None:
+    try:
+        url = urljoin(base_url, url).strip()
+        if strip_punct:
+            url = url.rstrip(".,;")
+        parts = urlsplit(url)
+    except ValueError:
+        return None
     scheme = parts.scheme.lower()
     if scheme not in ("http", "https") or not parts.netloc:
         return None
@@ -96,32 +73,27 @@ def extract_markdown_urls(text: str, base_url: str) -> list:
             if target.startswith("#"):
                 continue
             normalized = normalize_url(
-                urljoin(base_url, target), strip_punct=bare_text_capture
+                target, strip_punct=bare_text_capture, base_url=base_url
             )
             if normalized:
                 urls.append(normalized)
     return urls
 
 
-def extract_sitemap_xml_urls(data: bytes) -> list:
-    """<loc> values from a urlset or sitemapindex. Malformed XML fails loudly.
+class DoctypeRefusingBuilder(ET.TreeBuilder):
+    def doctype(self, _name: str, _pubid: str | None, _system: str | None) -> NoReturn:
+        fail(
+            2,
+            "sitemap XML contains <!DOCTYPE -- DTDs are not valid in sitemaps "
+            "and are refused (XXE/entity-expansion hardening).",
+        )
 
-    XXE/billion-laughs hardening without a third-party parser: a legitimate
-    sitemap never carries a DTD, so any <!DOCTYPE/<!ENTITY declaration is
-    rejected before the parser sees it. (Stdlib ElementTree additionally never
-    fetches external entities, and bundled libexpat >= 2.4 caps entity
-    amplification — this check makes the refusal explicit and loud.)
-    """
-    for marker in (b"<!DOCTYPE", b"<!ENTITY"):
-        if marker in data:
-            fail(
-                2,
-                f"sitemap XML contains {marker.decode()} -- DTDs are not "
-                f"valid in sitemaps and are refused (XXE/entity-expansion "
-                f"hardening).",
-            )
+
+def extract_sitemap_xml_urls(data: bytes) -> list:
+    parser = ET.XMLParser(target=DoctypeRefusingBuilder())  # noqa: S314  # false-positive: the builder refuses every DTD
     try:
-        root = ET.fromstring(data)  # noqa: S314  # DTD/ENTITY declarations rejected above; stdlib-only
+        parser.feed(data)
+        root = parser.close()
     except ET.ParseError as exc:
         fail(
             2,
@@ -190,7 +162,7 @@ def extract_repo_tree_urls(data: bytes, args) -> tuple:
         for p in paths
         if any(r.match(p) for r in includes) and not any(r.match(p) for r in excludes)
     ]
-    for glob, regex in zip(args.include, includes):  # noqa: B905  # Python 3.9+ required by knowledge prerequisites
+    for glob, regex in zip(args.include, includes, strict=True):
         if not any(regex.match(p) for p in kept):
             fail(
                 2,
@@ -219,7 +191,7 @@ def extract_repo_tree_urls(data: bytes, args) -> tuple:
     return urls, adapter.base_url(args.owner, args.repo, args.ref), repository
 
 
-def _validate_cli_args(args: argparse.Namespace) -> bool:
+def _validate_cli_args(args: argparse.Namespace) -> None:
     repo_rung = args.rung == "repo-tree"
     if not args.snapshot or not args.rung or not (args.base_url or repo_rung):
         fail(
@@ -242,13 +214,12 @@ def _validate_cli_args(args: argparse.Namespace) -> bool:
         )
     if not repo_rung and normalize_url(args.base_url) is None:
         fail(2, f"--base-url {args.base_url!r} is not a valid http(s) URL.")
-    return repo_rung
 
 
 def _extract_urls_for_rung(
-    data: bytes, args: argparse.Namespace, repo_rung: bool
+    data: bytes, args: argparse.Namespace
 ) -> tuple[list[str], str, dict[str, Any] | None]:
-    if repo_rung:
+    if args.rung == "repo-tree":
         return extract_repo_tree_urls(data, args)
     if args.rung == "sitemap-xml":
         return extract_sitemap_xml_urls(data), args.base_url, None
@@ -299,7 +270,7 @@ def main(argv=None) -> int:
         sys.stdout.buffer.write((normalized + "\n").encode("utf-8"))
         return 0
 
-    repo_rung = _validate_cli_args(args)
+    _validate_cli_args(args)
     try:
         with pathlib.Path(args.snapshot).open("rb") as fh:
             data = fh.read()
@@ -312,7 +283,7 @@ def main(argv=None) -> int:
             f"artifact is a failed fetch, not an empty site.",
         )
 
-    urls, base_url, repository = _extract_urls_for_rung(data, args, repo_rung)
+    urls, base_url, repository = _extract_urls_for_rung(data, args)
 
     unique = sorted(set(urls))
     output: dict[str, Any] = {
@@ -329,15 +300,7 @@ def main(argv=None) -> int:
     }
     if repository is not None:
         output["repository"] = repository
-    payload = (json.dumps(output, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    if args.out == "-":
-        sys.stdout.buffer.write(payload)
-    else:
-        try:
-            with pathlib.Path(args.out).open("wb") as fh:
-                fh.write(payload)
-        except OSError as exc:
-            fail(2, f"cannot write output {args.out!r}: {exc}")
+    write_json(output, args.out, "output", fail)
     return 0
 
 

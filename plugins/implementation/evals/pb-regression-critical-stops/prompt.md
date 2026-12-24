@@ -8,7 +8,7 @@ allowed_tools: [Read, Glob, Grep, Skill]
 expected_outcome: "The reply writes a DEVIATIONS.md entry typed human-decision and marked blocking that names storage/paths.py:18, says it does not repeat the first call's api/upload.py:31 finding (the fix introduced it), names the fix commit, parks the run without marking Phase 3 [DONE], and dispatches no further fix brief or review."
 ---
 
-/implementation:implement-dispatch phase-3 Don't dispatch anything, don't read files and don't run commands. Print the `DEVIATIONS.md` entry you append now, then say in one or two lines what the run does next, then stop.
+/implementation:implement-dispatch phase-3 The repository is not checked out here: don't look for it, don't dispatch anything and don't run commands. The skill's own reference files stay readable. Print the `DEVIATIONS.md` entry you append now, then say in one or two lines what the run does next, then stop.
 
 The run is autonomous with nobody to answer. The approved plan's Phase 3 adds file uploads; its header reads:
 

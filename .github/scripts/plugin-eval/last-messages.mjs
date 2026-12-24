@@ -17,10 +17,8 @@ const objects = (text) =>
     }
   });
 
-/** The content blocks of one parsed trace line, when an assistant said it. */
-const blocks = (line) => (line.type === "assistant" && Array.isArray(line.message?.content) ? line.message.content : []);
+export const blocks = (line) => (line.type === "assistant" && Array.isArray(line.message?.content) ? line.message.content : []);
 
-/** The final reply in a trace's parsed lines, or null, as run-validity.py's last_message reads it. */
 export function lastMessage(lines) {
   const result = lines.findLast((line) => line.type === "result" && typeof line.result === "string");
   if (result) return result.result;
@@ -31,7 +29,6 @@ export function lastMessage(lines) {
   return null;
 }
 
-/** How many times a trace's parsed lines call each tool: names and counts, never an input. A name that is not shaped like one counts as `other`. */
 export function toolCalls(lines) {
   const counts = new Map();
   for (const part of lines.flatMap(blocks)) {
@@ -42,8 +39,7 @@ export function toolCalls(lines) {
   return Object.fromEntries(counts);
 }
 
-/** A run's parsed trace lines, or null when it names no trace or the trace cannot be read. */
-function traceLines(run, base) {
+export function traceLines(run, base) {
   if (typeof run?.tracePath !== "string" || !run.tracePath) return null;
   try {
     return objects(readFileSync(resolve(base, run.tracePath), "utf8"));
@@ -52,7 +48,6 @@ function traceLines(run, base) {
   }
 }
 
-/** One record per run of every case and arm; a tracePath resolves against `base`. */
 export function replies(result, base) {
   const records = [];
   for (const c of Array.isArray(result?.cases) ? result.cases : []) {
@@ -66,12 +61,6 @@ export function replies(result, base) {
   return records;
 }
 
-/**
- * `last-messages.mjs <results.json> <out.jsonl>`: one JSON line per run, written only when
- * lib/publish-gate.mjs scanLeak blocks nothing in the file; a block writes nothing and prints
- * a warning naming the rule. No reply is printed. Exit 0 written or withheld, 2 on a usage error
- * or an unreadable result.
- */
 export function main(args = process.argv.slice(2)) {
   const [file, out] = args;
   if (!file || !out || args.length !== 2) {

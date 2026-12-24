@@ -1,26 +1,3 @@
-"""The publish redactor a transcript-mining script's published output passes through, failing closed.
-
-    publisher(sources_file, identifiers="", *, rules=redact.RULES_FILE, sources=None, allow=()) -> redact.PublishRedactor
-    PublishError                       nothing may be published; str() is safe to print
-
-    publish.py [--sources-file F] [--redact-identifiers LIST] < text
-                                       print stdin redacted, for a skill body's published text;
-                                       when the redactor fails closed, print nothing, the reason
-                                       on stderr, and exit 2
-
-`sources_file` is the `transcript_sources_file` option ("" reads this host's sources) and
-`identifiers` the `redact_identifiers` option, comma-separated; `sources`, when the caller already
-loaded that file, is used in place of loading it again. `allow` is the field names the caller's
-report emits, which the secret rules leave whole (`redact.Redactor.allow`). A named sources file that is
-missing, unusable or warns, or secret rules that fail to load, raise `PublishError`: the caller
-publishes nothing and exits 2 with the error line. That line names no sources path, source or host
-name as written: it passes through this host's default publish redactor. What the redactor
-replaces is listed in `redact.py`.
-
-Callers put this directory on `sys.path` beside `redact.py` and `transcript_sources.py`. Stdlib
-only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -73,7 +50,9 @@ def publisher(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="publish.py", description="print stdin through the publish redactor"
+        prog="publish.py",
+        description="print stdin through the publish redactor",
+        epilog="Exits 2 with the reason on stderr, and prints nothing, when the redactor fails closed.",
     )
     parser.add_argument(
         "--sources-file", default="", help="the transcript_sources_file option"

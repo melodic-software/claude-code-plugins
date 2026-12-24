@@ -26,7 +26,7 @@ A row reading `[shell command execution disabled by policy]` carries no result: 
 - **As of**: 2026-11-11
 - **Recheck trigger**: the placeholder text changes.
 
-`git` is probed in the body, not here ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation),
+`git` is probed in the body, not here ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation),
 "The pre-compute block runs as one shell invocation").
 
 ## Purpose

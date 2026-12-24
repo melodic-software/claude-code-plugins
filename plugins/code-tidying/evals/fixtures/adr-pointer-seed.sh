@@ -15,7 +15,6 @@ printf '%s\n' \
   '# fetcher' \
   '' \
   'Architecture decision records live in docs/adr/, one file per decision, named NNNN-slug.md.' >CLAUDE.md
-# shellcheck disable=SC2016 # the fixture's $attempt is literal script text
 printf '%s\n' \
   '#!/usr/bin/env bash' \
   '# See docs/adr/0007' \

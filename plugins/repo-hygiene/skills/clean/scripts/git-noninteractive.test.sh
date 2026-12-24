@@ -8,7 +8,8 @@ source "$SCRIPT_DIR/lib/test-helpers.sh"
 PRUNE="$SCRIPT_DIR/git-prune.sh"
 RESET="$SCRIPT_DIR/git-tree-reset.sh"
 AUDIT="$SCRIPT_DIR/git-branch-audit.sh"
-TEST_TMPDIR="$(test_native_path "$(mktemp -d)")"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+TEST_TMPDIR="$(test_native_path "$TEST_TMPDIR")"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
 
@@ -213,7 +214,6 @@ run_variant() {
   local cfg="$1"
   shift
   [[ -f "$cfg" ]] || : >"$cfg"
-  # shellcheck disable=SC2016 # the inner bash expands its own positional parameters
   run_bounded 15 env -u GIT_SSH_COMMAND -u GIT_SSH -u GIT_SSH_VARIANT \
     GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$cfg" "$@" \
     bash -c 'source "$1" && clean_git_noninteractive -C "$2" ls-remote --heads origin' _ "$LIB" "$VAR_REPO"
@@ -233,30 +233,32 @@ log_of() {
   return 0
 }
 
+variant_log() {
+  local recorder="$1"
+  shift
+  rc=0
+  run_variant "$@" >/dev/null || rc=$?
+  log="$(log_of "$recorder")"
+}
+
 OSSH="$VAR_DIR/openssh/ssh"
 make_recorder "$OSSH" openssh
 git config --file "$VAR_DIR/first.cfg" core.sshCommand "'$OSSH' -o BatchMode=no -o ConnectTimeout=30"
-rc=0
-run_variant "$VAR_DIR/first.cfg" >/dev/null || rc=$?
-log="$(log_of "$OSSH")"
+variant_log "$OSSH" "$VAR_DIR/first.cfg"
 assert_not_exit "configured BatchMode=no does not reach a prompt" 124 "$rc"
 assert_contains "enforced options precede the configured ones" "$log" "-o BatchMode=yes -o ConnectTimeout=5 -o BatchMode=no -o ConnectTimeout=30"
 
 PLINK="$VAR_DIR/plink/plink"
 make_recorder "$PLINK" plain
 git config --file "$VAR_DIR/plink.cfg" core.sshCommand "'$PLINK'"
-rc=0
-run_variant "$VAR_DIR/plink.cfg" >/dev/null || rc=$?
-log="$(log_of "$PLINK")"
+variant_log "$PLINK" "$VAR_DIR/plink.cfg"
 assert_contains "plink core.sshCommand runs" "$log" "$PLINK"
 assert_contains "plink gets -batch" "$log" " -batch "
 assert_not_contains "plink gets no OpenSSH option" "$log" " -o "
 
 PLINK_EXE="$VAR_DIR/putty/plink.exe"
 make_recorder "$PLINK_EXE" plain
-rc=0
-run_variant "$VAR_DIR/none.cfg" GIT_SSH="$PLINK_EXE" >/dev/null || rc=$?
-log="$(log_of "$PLINK_EXE")"
+variant_log "$PLINK_EXE" "$VAR_DIR/none.cfg" GIT_SSH="$PLINK_EXE"
 assert_contains "GIT_SSH plink.exe still runs" "$log" "$PLINK_EXE"
 assert_contains "GIT_SSH plink.exe gets -batch" "$log" " -batch "
 assert_not_contains "GIT_SSH plink.exe gets no OpenSSH option" "$log" " -o "
@@ -264,9 +266,7 @@ assert_not_contains "GIT_SSH plink.exe gets no OpenSSH option" "$log" " -o "
 TPLINK="$VAR_DIR/tortoise/TortoisePlink.exe"
 make_recorder "$TPLINK" plain
 git config --file "$VAR_DIR/tortoise.cfg" core.sshCommand "'$TPLINK'"
-rc=0
-run_variant "$VAR_DIR/tortoise.cfg" >/dev/null || rc=$?
-log="$(log_of "$TPLINK")"
+variant_log "$TPLINK" "$VAR_DIR/tortoise.cfg"
 assert_contains "tortoiseplink runs with git's -batch" "$log" " -batch "
 assert_not_contains "tortoiseplink gets no OpenSSH option" "$log" " -o "
 
@@ -274,45 +274,36 @@ WRAP="$VAR_DIR/wrap/ssh-wrap"
 make_recorder "$WRAP" plain
 git config --file "$VAR_DIR/simple.cfg" core.sshCommand "'$WRAP'"
 git config --file "$VAR_DIR/simple.cfg" ssh.variant simple
-rc=0
-run_variant "$VAR_DIR/simple.cfg" >/dev/null || rc=$?
-log="$(log_of "$WRAP")"
+variant_log "$WRAP" "$VAR_DIR/simple.cfg"
 assert_contains "ssh.variant=simple wrapper runs" "$log" "$WRAP"
 assert_not_contains "ssh.variant=simple wrapper gets no OpenSSH option" "$log" " -o "
 
 PLAIN_SSH="$VAR_DIR/plain/ssh"
 make_recorder "$PLAIN_SSH" plain
 git config --file "$VAR_DIR/plain-ssh.cfg" core.sshCommand "'$PLAIN_SSH'"
-rc=0
-run_variant "$VAR_DIR/plain-ssh.cfg" GIT_SSH_VARIANT=simple >/dev/null || rc=$?
-log="$(log_of "$PLAIN_SSH")"
+variant_log "$PLAIN_SSH" "$VAR_DIR/plain-ssh.cfg" GIT_SSH_VARIANT=simple
 assert_contains "GIT_SSH_VARIANT=simple command runs" "$log" "$PLAIN_SSH"
 assert_not_contains "GIT_SSH_VARIANT=simple command gets no OpenSSH option" "$log" " -o "
 
 AUTO_NO="$VAR_DIR/auto-no/my-transport"
 make_recorder "$AUTO_NO" plain
 git config --file "$VAR_DIR/auto-no.cfg" core.sshCommand "'$AUTO_NO'"
-rc=0
-run_variant "$VAR_DIR/auto-no.cfg" >/dev/null || rc=$?
-log="$(log_of "$AUTO_NO" | grep 'git-upload-pack' || true)"
+variant_log "$AUTO_NO" "$VAR_DIR/auto-no.cfg"
+log="$(grep 'git-upload-pack' <<<"$log" || true)"
 assert_contains "auto non-OpenSSH wrapper connects" "$log" "$AUTO_NO"
 assert_not_contains "auto non-OpenSSH wrapper connects without BatchMode" "$log" "BatchMode"
 
 AUTO_YES="$VAR_DIR/auto-yes/my-ssh-wrapper"
 make_recorder "$AUTO_YES" openssh
 git config --file "$VAR_DIR/auto-yes.cfg" core.sshCommand "'$AUTO_YES' -o BatchMode=no"
-rc=0
-run_variant "$VAR_DIR/auto-yes.cfg" >/dev/null || rc=$?
-log="$(log_of "$AUTO_YES")"
+variant_log "$AUTO_YES" "$VAR_DIR/auto-yes.cfg"
 assert_not_exit "auto OpenSSH wrapper does not reach a prompt" 124 "$rc"
 assert_contains "auto OpenSSH wrapper gets the enforced options first" "$log" "-o BatchMode=yes -o ConnectTimeout=5 -o BatchMode=no"
 
 EXPLICIT_ENV="$VAR_DIR/explicit-env/my-transport"
 make_recorder "$EXPLICIT_ENV" plain
 git config --file "$VAR_DIR/explicit-env.cfg" core.sshCommand "'$EXPLICIT_ENV'"
-rc=0
-run_variant "$VAR_DIR/explicit-env.cfg" GIT_SSH_VARIANT=ssh >/dev/null || rc=$?
-log="$(log_of "$EXPLICIT_ENV")"
+variant_log "$EXPLICIT_ENV" "$VAR_DIR/explicit-env.cfg" GIT_SSH_VARIANT=ssh
 connect="$(printf '%s\n' "$log" | grep 'git-upload-pack' || true)"
 assert_not_contains "GIT_SSH_VARIANT=ssh skips the -G probe" "$log" " -G "
 assert_contains "GIT_SSH_VARIANT=ssh wrapper connects with the ssh options" "$connect" "-o BatchMode=yes -o ConnectTimeout=5"
@@ -321,18 +312,14 @@ EXPLICIT_CFG="$VAR_DIR/explicit-cfg/my-transport"
 make_recorder "$EXPLICIT_CFG" plain
 git config --file "$VAR_DIR/explicit-cfg.cfg" core.sshCommand "'$EXPLICIT_CFG'"
 git config --file "$VAR_DIR/explicit-cfg.cfg" ssh.variant ssh
-rc=0
-run_variant "$VAR_DIR/explicit-cfg.cfg" >/dev/null || rc=$?
-log="$(log_of "$EXPLICIT_CFG")"
+variant_log "$EXPLICIT_CFG" "$VAR_DIR/explicit-cfg.cfg"
 connect="$(printf '%s\n' "$log" | grep 'git-upload-pack' || true)"
 assert_not_contains "ssh.variant=ssh skips the -G probe" "$log" " -G "
 assert_contains "ssh.variant=ssh wrapper connects with the ssh options" "$connect" "-o BatchMode=yes -o ConnectTimeout=5"
 
 QUOTED_SSH="$VAR_DIR/it's here/ssh"
 make_recorder "$QUOTED_SSH" openssh
-rc=0
-run_variant "$VAR_DIR/none.cfg" GIT_SSH="$QUOTED_SSH" >/dev/null || rc=$?
-log="$(log_of "$QUOTED_SSH")"
+variant_log "$QUOTED_SSH" "$VAR_DIR/none.cfg" GIT_SSH="$QUOTED_SSH"
 assert_not_exit "GIT_SSH with an apostrophe does not reach a prompt" 124 "$rc"
 assert_contains "GIT_SSH with an apostrophe runs with the ssh options" "$log" "$QUOTED_SSH -o BatchMode=yes -o ConnectTimeout=5"
 

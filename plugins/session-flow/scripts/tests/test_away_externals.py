@@ -1,7 +1,4 @@
 # test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh plugins/session-flow/scripts/tests/fixtures/workflow-agent-denied-call.jsonl plugins/session-flow/scripts/tests/test_away.py
-"""Contract tests for the away report's external actions: which commands count, and which agents'
-transcripts are read."""
-
 from __future__ import annotations
 
 import itertools
@@ -18,15 +15,10 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-for _leaked_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"):
-    os.environ.pop(_leaked_var, None)
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-del _leaked_var
 
-import away  # noqa: E402
-import away_report  # noqa: E402
-from test_away import (  # noqa: E402
+import away
+import away_report
+from test_away import (
     CLASSIFIER_TEXT,
     MAIN_TRANSCRIPT,
     SESSION,
@@ -37,6 +29,12 @@ from test_away import (  # noqa: E402
     tool_use,
     write_jsonl,
 )
+
+for _leaked_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"):
+    os.environ.pop(_leaked_var, None)
+os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
+os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+del _leaked_var
 
 EXTERNAL = [
     ("curl -X POST https://example.invalid", True),
@@ -261,8 +259,6 @@ READABLE = [
 
 
 def workflow_call(uid: str, time: str, command: str) -> list[dict[str, Any]]:
-    """A Bash call and its denial, from a real Workflow agent's transcript: the
-    fixture keeps Claude Code's fields and has its values replaced."""
     text = (
         Path(__file__).parent / "fixtures" / "workflow-agent-denied-call.jsonl"
     ).read_text(encoding="utf-8")
@@ -277,9 +273,22 @@ def workflow_call(uid: str, time: str, command: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in text.splitlines()]
 
 
-class ReportTests(unittest.TestCase):
-    """What a refreshed report lists, from a session's own files."""
+def bash_use(command: str) -> away_report.ToolUse:
+    return away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
 
+
+def listed(command: str) -> str:
+    lines, _ = away_report.external_lines([bash_use(command)], float("inf"))
+    assert len(lines) == 1
+    return lines[0]
+
+
+def cut_at_tail(head: str, cut: str, tail: str) -> str:
+    kept = away.COMMAND_READ_LIMIT - len(tail)
+    return "x" * 5000 + head + (cut + " " * 4096)[:kept] + tail
+
+
+class ReportTests(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -306,10 +315,10 @@ class ReportTests(unittest.TestCase):
         )
         self.ctx.hook("UserPromptSubmit", "user_prompt_loop")
         assert self.ctx.cli("refresh").returncode == 0
-        assert "finished-earlier" in self.ctx.report().read_text(encoding="utf-8")
+        assert "finished-earlier" in self.ctx.report_text()
         os.utime(finished, (946684800, 946684800))
         assert self.ctx.cli("refresh").returncode == 0
-        assert "finished-earlier" not in self.ctx.report().read_text(encoding="utf-8")
+        assert "finished-earlier" not in self.ctx.report_text()
 
     def test_externals_mcp(self) -> None:
         externals = block(refreshed(self.ctx), "externals")
@@ -341,7 +350,7 @@ class ReportTests(unittest.TestCase):
         )
         self.ctx.hook("UserPromptSubmit", "user_prompt_loop")
         assert self.ctx.cli("refresh").returncode == 0
-        text = self.ctx.report().read_text(encoding="utf-8")
+        text = self.ctx.report_text()
         assert "workflow wf_x agent-b: " in block(text, "externals")
         assert "git push origin feat-from-workflow" in block(text, "externals")
         assert "gh release create v9" in block(text, "refused")
@@ -365,13 +374,12 @@ class ReportTests(unittest.TestCase):
             )
         assert scan.uses == []
         assert scan.unread[0] == "main" and "subagent" in scan.unread[1]
-        env = {"CLAUDE_PLUGIN_DATA": str(self.ctx.data), "HOME": str(self.ctx.home)}
         with (
-            mock.patch.dict(os.environ, env),
+            self.ctx.in_process_env(),
             mock.patch.object(away_report, "scan_transcripts", return_value=scan),
         ):
             assert away.main(["refresh", "--session", SESSION]) == 0
-        text = self.ctx.report().read_text(encoding="utf-8")
+        text = self.ctx.report_text()
         stopped = "incomplete. Not read to the end: main; subagent"
         for name in ("externals", "refused"):
             assert stopped in block(text, name)
@@ -389,14 +397,13 @@ class ReportTests(unittest.TestCase):
             clock[0] = deadline + 0.001
             return away_report.Scan([push], [], set(), [], {})
 
-        env = {"CLAUDE_PLUGIN_DATA": str(self.ctx.data), "HOME": str(self.ctx.home)}
         with (
-            mock.patch.dict(os.environ, env),
+            self.ctx.in_process_env(),
             mock.patch.object(away_report, "scan_transcripts", scan),
             mock.patch.object(away_report.time, "monotonic", lambda: clock[0]),
         ):
             assert away.main(["refresh", "--session", SESSION]) == 0
-        externals = block(self.ctx.report().read_text(encoding="utf-8"), "externals")
+        externals = self.ctx.report_block("externals")
         assert "git push origin x" in externals and "incomplete" not in externals
 
     def test_a_scan_offset_ends_at_a_whole_line(self) -> None:
@@ -483,12 +490,9 @@ class ReportTests(unittest.TestCase):
             ),
         ):
             with self.subTest(shown):
-                use = away_report.ToolUse(
-                    "main", "t", "t", "Bash", {"command": command}
-                )
-                lines, _ = away_report.external_lines([use], float("inf"))
-                assert len(lines) == 1 and ": …" in lines[0] and shown in lines[0]
-                assert hidden is None or hidden not in lines[0]
+                line = listed(command)
+                assert ": …" in line and shown in line
+                assert hidden is None or hidden not in line
 
     def test_a_value_cut_by_the_tail_is_not_shown(self) -> None:
         for command in (
@@ -504,24 +508,17 @@ class ReportTests(unittest.TestCase):
             + " c}"
             + " " * 4200
             + "&& git push origin topic",
-            "x" * 5000
-            + " npm publish --t"
-            + ("oken a\\ zqzq" + " " * 4096)[
-                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
-            ]
-            + " && git push origin topic",
-            "x" * 5000
-            + " npm publish --token $(c"
-            + ("at t | tr -d xzqzq) --tag n" + " " * 4096)[
-                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
-            ]
-            + " && git push origin topic",
-            "x" * 5000
-            + " npm publish --t"
-            + ("oken $(printf a zqzq)" + " " * 4096)[
-                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
-            ]
-            + " && git push origin topic",
+            cut_at_tail(
+                " npm publish --t", "oken a\\ zqzq", " && git push origin topic"
+            ),
+            cut_at_tail(
+                " npm publish --token $(c",
+                "at t | tr -d xzqzq) --tag n",
+                " && git push origin topic",
+            ),
+            cut_at_tail(
+                " npm publish --t", "oken $(printf a zqzq)", " && git push origin topic"
+            ),
             "y " * 2030
             + " echo --token $(printf a zqzq "
             + "b" * 5000
@@ -533,18 +530,8 @@ class ReportTests(unittest.TestCase):
             + "docker login -u u -p"
             + " " * 4100
             + "\\\n  zqzq && docker push x",
-            "x" * 5000
-            + " npm publish --t"
-            + ("oken zqzq" + " " * 4096)[
-                : away.COMMAND_READ_LIMIT - len(" && git push origin topic")
-            ]
-            + " && git push origin topic",
-            "x" * 5000
-            + " docker login -"
-            + ("p zqzq" + " " * 4096)[
-                : away.COMMAND_READ_LIMIT - len(" && docker push x")
-            ]
-            + " && docker push x",
+            cut_at_tail(" npm publish --t", "oken zqzq", " && git push origin topic"),
+            cut_at_tail(" docker login -", "p zqzq", " && docker push x"),
             "curl -u " + "zq" * 4600 + " && git push origin topic",
             "echo start\n"
             + "x\n" * 2500
@@ -578,13 +565,10 @@ class ReportTests(unittest.TestCase):
             + '\nzqzq" && git push origin topic',
         ):
             with self.subTest(command[:20]):
-                use = away_report.ToolUse(
-                    "main", "t", "t", "Bash", {"command": command}
-                )
-                lines, _ = away_report.external_lines([use], float("inf"))
-                assert len(lines) == 1 and "zq" not in lines[0]
+                line = listed(command)
+                assert "zq" not in line
                 action = re.split(r"&& |\n", command)[-1]
-                assert action in lines[0] or "b" * 5000 in command
+                assert action in line or "b" * 5000 in command
 
     def test_a_long_command_is_described_in_time(self) -> None:
         for command in (
@@ -615,20 +599,18 @@ class ReportTests(unittest.TestCase):
             + "&& git push origin topic"
         )
         assert "set" not in command[: away.COMMAND_READ_LIMIT]
-        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
-        lines, _ = away_report.external_lines([use], float("inf"))
-        assert len(lines) == 1 and "zq" not in lines[0]
-        assert "gh secret <redacted:flag-credential>" in lines[0]
+        line = listed(command)
+        assert "zq" not in line
+        assert "gh secret <redacted:flag-credential>" in line
 
     def test_a_word_cut_at_the_end_of_the_read_start_is_not_shown(self) -> None:
         command = (
             "echo " + "y " * 2044 + "zqzq" + " " * 4200 + "&& git push origin topic"
         )
         assert command.index("zqzq") + 3 == away.COMMAND_READ_LIMIT
-        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
-        lines, _ = away_report.external_lines([use], float("inf"))
-        assert len(lines) == 1 and "git push origin topic" in lines[0]
-        assert "zq" not in lines[0]
+        line = listed(command)
+        assert "git push origin topic" in line
+        assert "zq" not in line
 
     def test_a_url_login_cut_by_the_read_is_not_shown(self) -> None:
         for login in (
@@ -649,9 +631,7 @@ class ReportTests(unittest.TestCase):
         command = "ssh host 'gh secret -b zqzq" + " " * 4200 + "set NAME'"
         assert away.COMMAND_READ_LIMIT < len(command) <= 2 * away.COMMAND_READ_LIMIT
         assert "zq" not in away.describe_tool("Bash", {"command": command})
-        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
-        lines, _ = away_report.external_lines([use], float("inf"))
-        assert len(lines) == 1 and "zq" not in lines[0]
+        assert "zq" not in listed(command)
 
     def test_a_url_login_cut_after_a_continued_line_is_not_shown(self) -> None:
         start = "curl -X POST https://alice:"
@@ -680,11 +660,7 @@ class ReportTests(unittest.TestCase):
             "ssh host 'curl -u \\'alice:abc\nzqzq\\' https://example.invalid'",
         ):
             with self.subTest(command=command[:20]):
-                use = away_report.ToolUse(
-                    "main", "t", "t", "Bash", {"command": command}
-                )
-                lines, _ = away_report.external_lines([use], float("inf"))
-                assert len(lines) == 1 and "zq" not in lines[0]
+                assert "zq" not in listed(command)
 
     def test_a_quoted_value_cut_by_the_read_is_not_shown(self) -> None:
         for start, close in (
@@ -695,26 +671,20 @@ class ReportTests(unittest.TestCase):
             for value in (start, start + pad + "\\"):
                 with self.subTest(close=close, cut_on_backslash=value != start):
                     command = value + " " * 5000 + close
-                    use = away_report.ToolUse(
-                        "main", "t", "t", "Bash", {"command": command}
-                    )
-                    lines, _ = away_report.external_lines([use], float("inf"))
-                    assert len(lines) == 1 and "zq" not in lines[0]
+                    assert "zq" not in listed(command)
 
     def test_an_action_across_both_ends_of_a_command_both_hold_is_listed(self) -> None:
         command = "curl https://example.invalid -H '" + "x" * 4500 + "' -X POST"
         assert away.COMMAND_READ_LIMIT < len(command) <= 2 * away.COMMAND_READ_LIMIT
-        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": command})
-        assert away_report.is_external(use)
+        assert away_report.is_external(bash_use(command))
 
     def test_a_command_longer_than_both_ends_is_flagged(self) -> None:
         middle = (
             "echo start\n" + "x\n" * 2500 + "git push origin hidden\n" + "y\n" * 2500
         )
-        use = away_report.ToolUse("main", "t", "t", "Bash", {"command": middle})
-        lines, _ = away_report.external_lines([use], float("inf"))
-        assert len(lines) == 1
-        assert lines[0].endswith("(long command; only its start and end were read)")
+        assert listed(middle).endswith(
+            "(long command; only its start and end were read)"
+        )
 
     def test_the_stop_digest_ignores_what_the_hook_writes(self) -> None:
         self.ctx.start()
@@ -722,7 +692,7 @@ class ReportTests(unittest.TestCase):
         tasks = self.ctx.root / "tasks.md"
         tasks.write_text("intro\n- [ ] a\n", encoding="utf-8")
         before = away_report.digest(str(report), str(tasks))
-        text = report.read_text(encoding="utf-8")
+        text = self.ctx.report_text()
         listed = away_report.render_block("externals", ["- 00:01 main: git push"])
         report.write_text(away_report.replace_block(text, "externals", listed))
         assert away_report.digest(str(report), str(tasks)) == before
@@ -740,26 +710,21 @@ class ReportTests(unittest.TestCase):
         self.ctx.start()
         self.ctx.hook("UserPromptSubmit", "user_prompt_loop")
         assert self.ctx.cli("refresh").returncode == 0
-        externals = block(self.ctx.report().read_text(encoding="utf-8"), "externals")
+        externals = self.ctx.report_block("externals")
         assert "known command patterns" in externals
         assert externals.rstrip().endswith("\nNone.")
 
 
 class CommandTests(unittest.TestCase):
-    """Which commands count as external actions, and what is hidden in them."""
-
     def test_is_external(self) -> None:
         for command, external in EXTERNAL:
             with self.subTest(command):
-                use = away_report.ToolUse(
-                    "main", "2099-01-01T00:00:00Z", "t", "Bash", {"command": command}
-                )
-                assert away_report.is_external(use) is external
+                assert away_report.is_external(bash_use(command)) is external
 
     def test_a_repetitive_command_is_classified_quickly(self) -> None:
         for command in REPETITIVE:
             with self.subTest(command):
-                use = away_report.ToolUse("main", "", "t", "Bash", {"command": command})
+                use = bash_use(command)
                 started = time.process_time()
                 assert away_report.is_external(use) is False
                 away.describe_tool("Bash", {"command": command})
@@ -824,7 +789,7 @@ class CommandTests(unittest.TestCase):
     def test_a_long_hostile_command_is_read_quickly(self) -> None:
         command = "curl \\\n" * 9400
         assert len(command) > 64 * 1024
-        use = away_report.ToolUse("main", "", "t", "Bash", {"command": command})
+        use = bash_use(command)
         started = time.process_time()
         away_report.is_external(use)
         away.describe_tool("Bash", {"command": command})
@@ -834,8 +799,7 @@ class CommandTests(unittest.TestCase):
         command = (
             "cat > notes.md <<'EOF'\n" + "x\n" * 2500 + "EOF\ngit push origin topic"
         )
-        use = away_report.ToolUse("main", "", "t", "Bash", {"command": command})
-        assert away_report.is_external(use) is True
+        assert away_report.is_external(bash_use(command)) is True
 
     def test_text_past_the_read_limit_is_withheld(self) -> None:
         for command in (

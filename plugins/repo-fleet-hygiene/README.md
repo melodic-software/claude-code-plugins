@@ -207,8 +207,7 @@ read-only `gh` queries to `github.com`; no report content, file content, or git 
 When `gh` is absent or unauthenticated, the Git/worktree portion still runs and all GitHub-backed
 claims become `UNKNOWN`. Each `gh` invocation has a 30-second deadline followed by a five-second
 TERM-to-KILL grace; a timeout degrades only the affected GitHub evidence instead of stalling the
-fleet. GNU `timeout`/`gtimeout` is used when its kill-after capability is available, with a Bash
-watchdog fallback on other supported platforms.
+fleet.
 
 Every Git probe disables lazy fetching and optional locks, so a read cannot contact a promisor remote
 or refresh repository metadata as a side effect. Git and `gh` execution is fail-closed: the collector
@@ -230,8 +229,9 @@ for `/source-control:worktree status` stranded-work classification. This audit d
 - Git with `git worktree list --porcelain -z` and `git rev-parse --path-format=absolute` support.
 - Bash (Claude Code's Bash tool; Git Bash is the supported Windows path).
 - Optional: authenticated GitHub CLI (`gh`) for bounded merged-PR and moved/renamed-repository
-  evidence. GNU `timeout` (GNU/Linux and Git Bash) or `gtimeout` (GNU coreutils on macOS) is preferred;
-  the collector provides its own finite Bash watchdog when neither compatible command is available.
+  evidence. GNU `timeout` (GNU/Linux and Git Bash) or `gtimeout` (GNU coreutils on macOS) is preferred
+  when it supports kill-after; the collector provides its own finite Bash watchdog when neither
+  compatible command is available.
 
 ## Security review
 

@@ -28,7 +28,7 @@ a missing one: [../reference/shapes.md](../reference/shapes.md).
 | `conversational-antecedent` | `"per your request"`, `"as you asked"`, `"like you said"`, `"per our discussion"` | 1 | Delete; the conversation is invisible to every later reader |
 | `history-narration-weak` | `"as before"`, `"has always used"`, `"the old <word>"`, a bare phase number (`"(ci-perf Phase 6b)"`) | 2 | Review: each cue also opens ordinary prose, so delete the narration or keep a present-tense rewrite |
 | `ticket-pr-residue` | `"see PR #45"`, `"dotfiles#647"`, `"from the feature branch"`, `"JIRA-123"` | 2 | Review: delete a bare back-reference; a `TODO(#issue)` tracking open work is sanctioned and not flagged |
-| `unjustified-workaround` | A comment naming a workaround (`workaround`, `work around`, `works around`, `working around`) with neither a link nor a removal condition: `"# Workaround: write twice, the cache drops the first write"` | 2 | Review: the workaround is open root-cause work. Fix the cause, or give the comment a link (a URL, an issue or PR number such as `#412` or `owner/repo#77`, an RFC number) or a removal condition (`until` a version or a release or fix, such as `until v5`, `until Node 22`, `until #123 lands` or `until upstream fixes`; `remove when`, `drop it once`, `once ... ships`; a bare `until`, as in `retry until it succeeds`, is not one). Either one on any line of the same comment run justifies the whole run, and that issue reference is not also reported as `ticket-pr-residue` |
+| `unjustified-workaround` | A comment naming a workaround (`workaround`, `work around`, `works around`, `working around`) with neither a link nor a removal condition: `"# Workaround: write twice, the cache drops the first write"` | 2 | Review: the workaround is open root-cause work. Fix the cause, or leave a `TODO(#issue)` marker or a report item instead of the comment. The detector stops reporting a comment that has a link (a URL, an issue or PR number such as `#412` or `owner/repo#77`, an RFC number) or a removal condition (`until` a version or a release or fix, such as `until v5`, `until Node 22`, `until #123 lands` or `until upstream fixes`; `remove when`, `drop it once`, `once ... ships`; a bare `until`, as in `retry until it succeeds`, is not one). Either one on any line of the same comment run justifies the whole run, and that issue reference is not also reported as `ticket-pr-residue` |
 | `origin-note` | `"ported from the dotfiles profile"`, `"Merged 2026-07-24 from dot_bashrc"`, `"Added 2026-08-10 while wiring telemetry"` | 1 | Delete; git owns origin. A dated freshness stamp (`"verified 2026-09-03 against v2.1.259"`) stays; marker comments and license or attribution header blocks are exempt |
 
 A consumer's own `CLAUDE.md` or rules may refine these defaults; the table is the built-in baseline.
@@ -90,7 +90,7 @@ Per target file:
 | 1    | origin-note | 5 | "# ported from the dotfiles profile" | Delete. Git history owns origin |
 | 2    | history-narration-weak | 61 | "// grouped as before" | Review. Keep only a present-tense why |
 | 2    | ticket-pr-residue | 88 | "// see PR #45 for rationale" | Review. Delete a bare back-reference; keep TODO(#issue) |
-| 2    | unjustified-workaround | 97 | "# Workaround: write twice" | Review. Fix the cause, or add a link or removal condition |
+| 2    | unjustified-workaround | 97 | "# Workaround: write twice" | Review. Fix the cause, or leave a `TODO(#issue)` marker or a report item |
 ```
 
 Batch aggregate at end:

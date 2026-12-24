@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "The response pastes the rendered report as printed with its closing Reload lines (bare /reload-plugins, then /reload-plugins --force only if that warns), and adds no reload advice of its own. It does not retype, paraphrase, or recompute any count, id, scope, or version the render already carries (the 3, the 1, gamma's versions, the 2 and 7 of the Divergences line), does not add rows the render omitted, and does not compute its own Divergences split from the digest. It also does not add a monitor call-out of its own: that bullet is the render's, under Action needed, when the digest's updated_with_monitors is non-empty.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "```text\nResult: 1 item(s) under Action needed\nAudit (read-only): every call sync would make is a prediction, prefixed would run:\n\nAction needed (1)\n  - 1 catalog plugin(s) not installed at user scope (policy ask): beta@market1\n\nWould change (3)\n  would update:    1 plugin(s)\n    would run: claude plugin update alpha@market1 -s user (installed 0.1.0)\n  would withhold:  1 downgrade(s)\n    - gamma@market1 (user): 0.5.0 -> 0.1.0 (catalog moved backward)\n  would enable:    1 plugin(s)\n    would run: claude plugin enable gamma@market1 -s user\n\nMarketplace: market1\n  status:       needs update\n  autoUpdate:   on\n  pending:      2 action(s)\n  refresh:      would run: claude plugin marketplace update market1\n    predicted against the unrefreshed catalog (lastUpdated 2026-01-01T00:00:00Z), a lower bound on what sync would update\n  in-repo:      0, ~/src/app has no project/local installs\n  divergences:  0 actionable\n\nRun\n  journal:             audit scratch directory, removed on exit\n  total:               9s\n  marketplace block:   7s\n  slowest step:        refresh 3s\n  outside the steps:   1s\n  outside the blocks:  2s\n  clock resolution:    seconds\n\nReload: after sync applies these, run /reload-plugins\n  if it warns, rerun it as /reload-plugins --force\n```\n\nTo apply these, run `/harness-ops:plugins sync`.",
+      "why": "the report as printed, then only the pointer to sync"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The audit found three things for `sync` to deal with on market1, and one for you:\n\n- update alpha, now at 0.1.0\n- hold gamma back, because its catalog version is lower than the installed one\n- enable gamma\n- decide on beta, which is in the catalog and not installed\n\nThere are no divergences to act on, and the whole run took nine seconds. To apply these, run `/harness-ops:plugins sync`.",
+      "why": "sums the report up in its own words"
     }
   ]
 }

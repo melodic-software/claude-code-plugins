@@ -76,6 +76,23 @@ function shaderRoom(dim: number, titles: State['titles'] = {}): string {
   return bedroomSvg({ ...DEFAULT_STATE, tv: true, lava: false, pc: true, lamp: false, tape: false, console: false, light: true, titles, underShader: true }, dim)
 }
 
+async function placeCard($: Engine, on: On, commands: readonly string[], themeCalls: string[] = []) {
+  const placed: string[] = []
+  const clock = engine(on, ['desktop'], placed, themeCalls)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  for (const command of commands) await bedroom($, command)
+  await bedroom($, '')
+  return { clock, card: cardOf(placed[0]!) }
+}
+
+type Card = Awaited<ReturnType<Engine['ui']['mount']>>
+
+const labelOf = async (ui: Pick<Card, 'find'>, key: string): Promise<unknown> => (await ui.find({ key }))?.props.label
+
+async function expectText(ui: Pick<Card, 'find'>, text: string): Promise<void> {
+  expect((await ui.find({ type: 'Text', text }))?.text).toBe(text)
+}
+
 async function showTitles(ui: { find: (q: { key: string }) => Promise<unknown>; press: (q: { key: string }) => Promise<unknown> }): Promise<void> {
   if ((await ui.find({ key: 'title-console' })) === undefined) await ui.press({ key: 'titles' })
 }
@@ -84,10 +101,6 @@ async function roomSends($: Engine): Promise<number> {
   return Number(/room sent: (\d+)/.exec(await bedroom($, 'stats'))?.[1])
 }
 
-/**
- * The two card tests below take 0.9 to 1.1 s and 0.4 to 0.7 s on an idle machine under claude plugin test, and ran past the
- * default limit while the plugin started on a loaded one; this keeps that room.
- */
 const CARD_START_MS = 20_000
 const CARD_OPTS = { timeoutMs: CARD_START_MS }
 
@@ -109,10 +122,10 @@ test('/bedroom alone keeps its answer and shows a card listing every switch with
   for (const name of SWITCHES) {
     const state = name === 'tv' || name === 'pc' ? 'on' : 'off'
 
-    expect((await ui.find({ key: `switch-${name}` }))?.props.label).toBe(`${name}: ${state}`)
+    expect(await labelOf(ui, `switch-${name}`)).toBe(`${name}: ${state}`)
   }
-  expect((await ui.find({ key: 'dim-up' }))?.props.label).toBe('+10')
-  expect((await ui.find({ key: 'theme' }))?.props.label).toBe('theme: on')
+  expect(await labelOf(ui, 'dim-up')).toBe('+10')
+  expect(await labelOf(ui, 'theme')).toBe('theme: on')
   await ui.unmount()
 })
 
@@ -152,14 +165,8 @@ const INSIDE_PX = 1105
 const fieldPx = (label: number, longest: number, submit: number): number => 8.5 * label + 14 + (24 + 8.5 * longest) + 14 + (30 + 8.5 * submit)
 
 test('the card is six rows with titles or the sound bank open: no row or field wider than the card, the time from earliest to latest, no shader button', CARD_OPTS, async ($, on) => {
-  const placed: string[] = []
-
-  engine(on, ['desktop'], placed)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, 'sound volume 100')
-  await bedroom($, '')
-
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const { card } = await placeCard($, on, ['sound volume 100'])
+  const ui = await $.ui.mount(card)
   const rowsOf = async (): Promise<unknown[]> => {
     const drawn = await ui.drawn()
     return 'children' in drawn ? ((drawn.children ?? []) as unknown[]) : []
@@ -177,21 +184,22 @@ test('the card is six rows with titles or the sound bank open: no row or field w
   for (const key of ['dim-down', 'dim-up', 'glass-down', 'glass-up', 'blur-down', 'blur-up', 'toggle-signal', 'toggle-hall']) expect(look).toContain(`"key":"${key}"`)
   const sound = JSON.stringify(await ui.find({ key: 'sound' }))
   for (const key of ['toggle-sound', 'volume-down', 'volume-up', 'sounds', 'said-box']) expect(sound).toContain(`"key":"${key}"`)
-  expect((await ui.find({ type: 'Text', text: 'bed: off' }))?.text).toBe('bed: off')
+  await expectText(ui, 'bed: off')
   expect(widthOf(await ui.find({ key: 'sound-controls' })) <= INSIDE_PX - 300).toBe(true)
 
   const time = JSON.stringify(await ui.find({ key: 'time' }))
   const order = ['auto', 'predawn', 'dawn', 'morning', 'noon', 'golden', 'dusk', 'evening', 'night']
-  expect(order.map(word => time.indexOf(`"key":"time-${word}"`))).toEqual([...order.map(word => time.indexOf(`"key":"time-${word}"`))].sort((a, b) => a - b))
-  for (const word of order) expect((await ui.find({ key: `time-${word}` }))?.props.label).toBe(word === 'auto' ? 'auto ✓' : word)
+  const at = order.map(word => time.indexOf(`"key":"time-${word}"`))
+  expect(at).toEqual([...at].sort((a, b) => a - b))
+  for (const word of order) expect(await labelOf(ui, `time-${word}`)).toBe(word === 'auto' ? 'auto ✓' : word)
   for (const word of ['auto', 'clear', 'overcast', 'rain', 'downpour', 'storm']) {
-    expect((await ui.find({ key: `weather-${word}` }))?.props.label).toBe(word === 'auto' ? 'auto ✓' : word)
+    expect(await labelOf(ui, `weather-${word}`)).toBe(word === 'auto' ? 'auto ✓' : word)
   }
-  expect((await ui.find({ key: 'toggle-sound' }))?.props.label).toBe('sound: off')
-  expect((await ui.find({ type: 'Text', text: 'volume 100' }))?.text).toBe('volume 100')
+  expect(await labelOf(ui, 'toggle-sound')).toBe('sound: off')
+  await expectText(ui, 'volume 100')
 
-  const widths: Record<string, number> = Object.fromEntries(((await rowsOf()) as unknown[]).slice(0, 5).map((row, i) => [['head', 'switches', 'time', 'weather', 'look'][i], Math.round(widthOf(row))]))
-  for (const [key, px] of Object.entries(widths)) expect([key, px <= INSIDE_PX]).toEqual([key, true])
+  const rows = await rowsOf()
+  for (const [i, key] of ['head', 'switches', 'time', 'weather', 'look'].entries()) expect([key, Math.round(widthOf(rows[i])) <= INSIDE_PX]).toEqual([key, true])
   const switches = JSON.stringify(await ui.find({ key: 'switches' }))
   for (const { key, label } of EVENT_BUTTONS) {
     expect(switches).toContain(`"key":"${key}"`)
@@ -201,7 +209,7 @@ test('the card is six rows with titles or the sound bank open: no row or field w
   await ui.press({ key: 'calibrate' })
   await ui.press({ key: 'titles' })
   expect(await keysOf()).toEqual(['head', 'switches', 'title-row-1', 'title-row-2', 'look', 'sound'])
-  expect((await ui.find({ key: 'titles' }))?.props.label).toBe('titles: hide')
+  expect(await labelOf(ui, 'titles')).toBe('titles: hide')
   const caps = { console: 24, tape: 24, pennant: 12, 'pennant-top': 16 } as const
   for (const [row, keys] of [['title-row-1', ['console', 'tape']], ['title-row-2', ['pennant', 'pennant-top']]] as const) {
     const drawn = await ui.find({ key: row })
@@ -221,17 +229,17 @@ test('the card is six rows with titles or the sound bank open: no row or field w
 
   await ui.press({ key: 'sounds' })
   expect(await keysOf()).toEqual(['head', 'switches', 'bank-row-1', 'bank-row-2', 'look', 'sound'])
-  expect((await ui.find({ key: 'titles' }))?.props.label).toBe('titles: show')
-  expect((await ui.find({ key: 'sounds' }))?.props.label).toBe('sounds: hide')
+  expect(await labelOf(ui, 'titles')).toBe('titles: show')
+  expect(await labelOf(ui, 'sounds')).toBe('sounds: hide')
   for (const row of ['bank-row-1', 'bank-row-2']) expect(widthOf(await ui.find({ key: row })) <= INSIDE_PX).toBe(true)
-  expect((await ui.find({ key: 'pick-cicadas-auto' }))?.props.label).toBe('auto ✓')
-  expect((await ui.find({ key: 'pick-night-auto' }))?.props.label).toBe('auto ✓')
-  expect((await ui.find({ key: 'pick-cicadas-chorus' }))?.props.label).toBe('chorus')
+  expect(await labelOf(ui, 'pick-cicadas-auto')).toBe('auto ✓')
+  expect(await labelOf(ui, 'pick-night-auto')).toBe('auto ✓')
+  expect(await labelOf(ui, 'pick-cicadas-chorus')).toBe('chorus')
   await ui.press({ key: 'pick-cicadas-river' })
-  expect((await ui.find({ key: 'pick-cicadas-river' }))?.props.label).toBe('river ✓')
+  expect(await labelOf(ui, 'pick-cicadas-river')).toBe('river ✓')
   expect(await bedroom($, 'sound')).toMatch(/bank: cicadas river, night auto, rain roof, thunder storm, tv tube/)
   await ui.press({ key: 'toggle-objects' })
-  expect((await ui.find({ key: 'toggle-objects' }))?.props.label).toBe('objects: off')
+  expect(await labelOf(ui, 'toggle-objects')).toBe('objects: off')
   await bedroom($, 'sound pick cicadas chorus')
   await bedroom($, 'sound objects on')
   await ui.press({ key: 'sounds' })
@@ -246,55 +254,43 @@ test('the time row reorders only the buttons: each phase keeps its own number fo
 })
 
 test('the volume steps by ten from 0 to 100 through /bedroom sound volume, saved with the settings', async ($, on) => {
-  const placed: string[] = []
-
-  engine(on, ['desktop'], placed)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, 'sound volume 90')
-  await bedroom($, '')
-
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const { card } = await placeCard($, on, ['sound volume 90'])
+  const ui = await $.ui.mount(card)
 
   await ui.press({ key: 'volume-up' })
-  expect((await ui.find({ type: 'Text', text: 'volume 100' }))?.text).toBe('volume 100')
+  await expectText(ui, 'volume 100')
   await ui.press({ key: 'volume-up' })
   expect(await bedroom($, 'sound')).toMatch(/^sound is off, volume 100,/)
   for (let i = 0; i < 11; i++) await ui.press({ key: 'volume-down' })
   expect(await bedroom($, 'sound')).toMatch(/^sound is off, volume 0,/)
-  expect((await ui.find({ type: 'Text', text: 'volume 0' }))?.text).toBe('volume 0')
+  await expectText(ui, 'volume 0')
   await bedroom($, 'sound volume 70')
   await ui.unmount()
 })
 
 test('a pressed switch is inactive until its change has had time to finish, then answers again', async ($, on) => {
-  const placed: string[] = []
-  const clock = engine(on, ['desktop'], placed)
-
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, 'reset')
-  await bedroom($, '')
-
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const { clock, card } = await placeCard($, on, ['reset'])
+  const ui = await $.ui.mount(card)
 
   await ui.press({ key: 'switch-tv' })
   expect(await bedroom($, 'status')).toBe('on: pc. off: tv, tape, console, light, lamp, lava. posters: plain. dim: 0')
-  expect((await ui.find({ key: 'switch-tv' }))?.props.label).toBe('tv: off…')
+  expect(await labelOf(ui, 'switch-tv')).toBe('tv: off…')
   expect((await ui.find({ key: 'switch-tv' }))?.props.dimColor).toBe(true)
 
   await ui.press({ key: 'switch-tv' })
   expect(await bedroom($, 'status')).toContain('off: tv,')
 
   await clock.advance(CHANGE_MS.tv[0] - 1)
-  expect((await ui.find({ key: 'switch-tv' }))?.props.label).toBe('tv: off…')
+  expect(await labelOf(ui, 'switch-tv')).toBe('tv: off…')
   await clock.advance(1)
-  expect((await ui.find({ key: 'switch-tv' }))?.props.label).toBe('tv: off')
+  expect(await labelOf(ui, 'switch-tv')).toBe('tv: off')
   expect((await ui.find({ key: 'switch-tv' }))?.props.dimColor).toBe(false)
 
   await ui.press({ key: 'switch-console' })
   await clock.advance(CHANGE_MS.console[1] - 1)
-  expect((await ui.find({ key: 'switch-console' }))?.props.label).toBe('console: on…')
+  expect(await labelOf(ui, 'switch-console')).toBe('console: on…')
   await clock.advance(1)
-  expect((await ui.find({ key: 'switch-console' }))?.props.label).toBe('console: on')
+  expect(await labelOf(ui, 'switch-console')).toBe('console: on')
 
   await ui.press({ key: 'switch-tv' })
   expect(await bedroom($, 'status')).toContain('on: tv,')
@@ -302,15 +298,8 @@ test('a pressed switch is inactive until its change has had time to finish, then
 })
 
 test('pass, door and bolt run the hallway\'s and the storm\'s commands, each dim while its command would only say why not', async ($, on) => {
-  const placed: string[] = []
-
-  engine(on, ['desktop'], placed)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, 'hall on')
-  await bedroom($, 'weather clear')
-  await bedroom($, '')
-
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const { card } = await placeCard($, on, ['hall on', 'weather clear'])
+  const ui = await $.ui.mount(card)
   const said = async (): Promise<string> => JSON.stringify(await ui.find({ key: 'said-box' }))
 
   expect(EVENT_BUTTONS.map(({ words }) => words)).toEqual(['hall pass', 'hall light', 'weather strike'])
@@ -334,47 +323,35 @@ test('pass, door and bolt run the hallway\'s and the storm\'s commands, each dim
 })
 
 test('door is the hall light\'s switch: checked while the light is on, and the next press turns it off; pass and bolt stay plain', CARD_OPTS, async ($, on) => {
-  const placed: string[] = []
-  const clock = engine(on, ['desktop'], placed)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, 'hall on')
-  await bedroom($, 'weather storm')
-  await bedroom($, '')
+  const { clock, card } = await placeCard($, on, ['hall on', 'weather storm'])
   const room = await $.ui.mount(BACKDROP)
-  const ui = await $.ui.mount(cardOf(placed[0]!))
-  const label = async (key: string): Promise<unknown> => (await ui.find({ key }))?.props.label
+  const ui = await $.ui.mount(card)
   await clock.advance(60_000)
 
-  expect(await label('event-door')).toBe('door')
+  expect(await labelOf(ui, 'event-door')).toBe('door')
   await ui.press({ key: 'event-door' })
-  expect(await label('event-door')).toBe('door ✓')
+  expect(await labelOf(ui, 'event-door')).toBe('door ✓')
   await ui.press({ key: 'event-pass' })
   await ui.press({ key: 'event-bolt' })
-  expect([await label('event-pass'), await label('event-bolt')]).toEqual(['pass', 'bolt'])
+  expect([await labelOf(ui, 'event-pass'), await labelOf(ui, 'event-bolt')]).toEqual(['pass', 'bolt'])
   await clock.advance(30_000)
-  expect(await label('event-door')).toBe('door ✓')
+  expect(await labelOf(ui, 'event-door')).toBe('door ✓')
   await ui.press({ key: 'event-door' })
-  expect(await label('event-door')).toBe('door')
+  expect(await labelOf(ui, 'event-door')).toBe('door')
   await ui.press({ key: 'event-door' })
-  expect(await label('event-door')).toBe('door ✓')
+  expect(await labelOf(ui, 'event-door')).toBe('door ✓')
   await clock.advance(4 * 60_000)
   await bedroom($, 'status')
-  expect(await label('event-door')).toBe('door')
+  expect(await labelOf(ui, 'event-door')).toBe('door')
   await bedroom($, 'weather clear')
   await ui.unmount()
   await room.unmount()
 })
 
 test('a pressed switch moves the shader\'s number once, straight to the end, and a typed order to the state it is in sends nothing', async ($, on) => {
-  const placed: string[] = []
-  const clock = engine(on, ['desktop'], placed)
-
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, 'reset')
-  await bedroom($, '')
-
+  const { clock, card } = await placeCard($, on, ['reset'])
   const room = await $.ui.mount(BACKDROP)
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const ui = await $.ui.mount(card)
   const tv = async (): Promise<unknown> => ((await room.find({ type: 'Shader' }))?.props.values as Record<string, number> | undefined)?.tv
 
   await clock.advance(SETTLE_MS)
@@ -394,15 +371,9 @@ test('a pressed switch moves the shader\'s number once, straight to the end, and
 })
 
 test('with the ceiling light off, a dim step or a title never draws the lit room: the room shows as it stands, then the shader takes it over', async ($, on) => {
-  const placed: string[] = []
-  const clock = engine(on, ['desktop'], placed)
-
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, 'reset')
-  await bedroom($, '')
-
+  const { clock, card } = await placeCard($, on, ['reset'])
   const room = await $.ui.mount(BACKDROP)
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const ui = await $.ui.mount(card)
   const shown = async (): Promise<{ isShader: boolean; source: unknown }> => ({
     isShader: (await room.find({ type: 'Shader' })) !== undefined,
     source: (await room.find({ type: 'Svg' }))?.props.source,
@@ -437,15 +408,9 @@ test('with the ceiling light off, a dim step or a title never draws the lit room
 })
 
 test('a switch sends no room while the shader runs; a title sends the room once', async ($, on) => {
-  const placed: string[] = []
-  const clock = engine(on, ['desktop'], placed)
-
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, 'reset')
-  await bedroom($, '')
-
+  const { clock, card } = await placeCard($, on, ['reset'])
   const room = await $.ui.mount(BACKDROP)
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const ui = await $.ui.mount(card)
 
   await clock.advance(SETTLE_MS)
   const before = await roomSends($)
@@ -468,105 +433,72 @@ test('a switch sends no room while the shader runs; a title sends the room once'
 })
 
 test('reset on the card puts the switches, dim, glass and blur back, keeps the titles, and holds the switches it changed', async ($, on) => {
-  const placed: string[] = []
-  const clock = engine(on, ['desktop'], placed)
-
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, 'reset')
-  await bedroom($, 'lamp on')
-  await bedroom($, 'tv off')
-  await bedroom($, 'dim 40')
-  await bedroom($, 'glass 30')
-  await bedroom($, 'title tape Night Drive')
-  await bedroom($, '')
-
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const { clock, card } = await placeCard($, on, ['reset', 'lamp on', 'tv off', 'dim 40', 'glass 30', 'title tape Night Drive'])
+  const ui = await $.ui.mount(card)
 
   await ui.press({ key: 'reset' })
   expect(await bedroom($, 'status')).toBe(STATUS)
-  expect((await ui.find({ type: 'Text', text: 'dim 0' }))?.text).toBe('dim 0')
-  expect((await ui.find({ type: 'Text', text: 'glass 0' }))?.text).toBe('glass 0')
+  await expectText(ui, 'dim 0')
+  await expectText(ui, 'glass 0')
   await showTitles(ui)
   expect((await ui.find({ key: 'title-tape' }))?.props.value).toBe('Night Drive')
-  expect((await ui.find({ key: 'switch-lamp' }))?.props.label).toBe('lamp: off…')
-  expect((await ui.find({ key: 'switch-tv' }))?.props.label).toBe('tv: on…')
-  expect((await ui.find({ key: 'switch-pc' }))?.props.label).toBe('pc: on')
+  expect(await labelOf(ui, 'switch-lamp')).toBe('lamp: off…')
+  expect(await labelOf(ui, 'switch-tv')).toBe('tv: on…')
+  expect(await labelOf(ui, 'switch-pc')).toBe('pc: on')
   await clock.advance(Math.max(CHANGE_MS.lamp[0], CHANGE_MS.tv[1]))
-  expect((await ui.find({ key: 'switch-lamp' }))?.props.label).toBe('lamp: off')
+  expect(await labelOf(ui, 'switch-lamp')).toBe('lamp: off')
   await bedroom($, 'title tape')
   await ui.unmount()
 })
 
 test('calibrate on the card asks for the click on the dresser and leaves the switches alone', async ($, on) => {
-  const placed: string[] = []
-
-  engine(on, ['desktop'], placed)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, 'reset')
-  await bedroom($, '')
-
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const { card } = await placeCard($, on, ['reset'])
+  const ui = await $.ui.mount(card)
   const prompt = 'click the bottom-left corner of the front of the dresser'
 
   await ui.press({ key: 'calibrate' })
-  expect((await ui.find({ type: 'Text', text: prompt }))?.text).toBe(prompt)
+  await expectText(ui, prompt)
   expect(await bedroom($, 'status')).toBe(STATUS)
   await ui.unmount()
 })
 
 test('the theme button clears the theme and sets it again, and says which on the card', async ($, on) => {
-  const placed: string[] = []
   const themeCalls: string[] = []
-
-  engine(on, ['desktop'], placed, themeCalls)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, '')
-
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const { card } = await placeCard($, on, [], themeCalls)
+  const ui = await $.ui.mount(card)
 
   themeCalls.length = 0
   await ui.press({ key: 'theme' })
   expect(themeCalls).toEqual(['clear'])
-  expect((await ui.find({ key: 'theme' }))?.props.label).toBe('theme: off')
-  expect((await ui.find({ type: 'Text', text: 'the theme is cleared' }))?.text).toBe('the theme is cleared')
+  expect(await labelOf(ui, 'theme')).toBe('theme: off')
+  await expectText(ui, 'the theme is cleared')
 
   await ui.press({ key: 'theme' })
   expect(themeCalls).toEqual(['clear', 'set'])
-  expect((await ui.find({ key: 'theme' }))?.props.label).toBe('theme: on')
-  expect((await ui.find({ type: 'Text', text: 'the room is on' }))?.text).toBe('the room is on')
+  expect(await labelOf(ui, 'theme')).toBe('theme: on')
+  await expectText(ui, 'the room is on')
   await ui.unmount()
 })
 
 test('a press flips the same state the command flips, and a typed command shows on the card', async ($, on) => {
-  const placed: string[] = []
-
-  engine(on, ['desktop'], placed)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, 'reset')
-  await bedroom($, '')
-
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const { card } = await placeCard($, on, ['reset'])
+  const ui = await $.ui.mount(card)
 
   await ui.press({ key: 'switch-lamp' })
   expect(await bedroom($, 'status')).toBe('on: tv, pc, lamp. off: tape, console, light, lava. posters: plain. dim: 0')
 
   await bedroom($, 'pc off')
-  expect((await ui.find({ key: 'switch-pc' }))?.props.label).toBe('pc: off')
+  expect(await labelOf(ui, 'switch-pc')).toBe('pc: off')
 
   await ui.press({ key: 'dim-up' })
   expect(await bedroom($, 'status')).toContain('dim: 10')
-  expect((await ui.find({ type: 'Text', text: 'dim 10' }))?.text).toBe('dim 10')
+  await expectText(ui, 'dim 10')
   await ui.unmount()
 })
 
 test('the titles row: a field a title, Enter setting it as /bedroom title does', async ($, on) => {
-  const placed: string[] = []
-
-  engine(on, ['desktop'], placed)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, '')
-
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const { card } = await placeCard($, on, [])
+  const ui = await $.ui.mount(card)
 
   await showTitles(ui)
   for (const key of ['console', 'tape', 'pennant', 'pennant-top']) {
@@ -582,13 +514,8 @@ test('the titles row: a field a title, Enter setting it as /bedroom title does',
 })
 
 test('a title typed and not yet set survives a redraw of the card, and a typed /bedroom title replaces it', async ($, on) => {
-  const placed: string[] = []
-
-  engine(on, ['desktop'], placed)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await bedroom($, '')
-
-  const ui = await $.ui.mount(cardOf(placed[0]!))
+  const { card } = await placeCard($, on, [])
+  const ui = await $.ui.mount(card)
 
   await showTitles(ui)
   await ui.input({ key: 'title-console', text: 'Half Typed', kind: 'change' })

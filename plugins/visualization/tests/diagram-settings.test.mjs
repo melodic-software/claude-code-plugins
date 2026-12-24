@@ -19,7 +19,6 @@ const git = (cwd, ...args) => {
   assert.equal(r.status, 0, r.stderr);
 };
 let repos = 0;
-/** A repository whose origin's default branch holds `committed`, with `team` and `local` in the working tree. */
 function repo({ committed, team = committed, local, origin = true } = {}) {
   const dir = join(scratch, `repo-${++repos}`);
   const conventions = join(dir, "docs/conventions");
@@ -94,4 +93,43 @@ test("a wrong key or a missing flag is a usage error", () => {
   for (const args of [["medium", "--option", "x"], ["hosted_canvas", "deny"], []]) {
     assert.equal(spawnSync(process.execPath, [SCRIPT, ...args], { env }).status, 2, args.join(" "));
   }
+});
+
+test("hosted_canvas: config/visualization.yaml and config/visualization.local.yaml take precedence over docs/conventions", () => {
+  const dir = repo({ committed: "hosted_canvas: allow\n" });
+  mkdirSync(join(dir, "config"), { recursive: true });
+  writeFileSync(join(dir, "config/visualization.yaml"), "hosted_canvas: deny\n");
+  git(dir, "add", "config/visualization.yaml");
+  git(dir, "commit", "-q", "-m", "config deny");
+  git(dir, "push", "-q", "origin", "main");
+  assert.deepEqual(lines(dir, "hosted_canvas", "allow"), ["hosted_canvas: deny (config/visualization.yaml)"]);
+  rmSync(join(dir, "config/visualization.yaml"));
+  assert.deepEqual(lines(dir, "hosted_canvas", "allow"), ["hosted_canvas: deny (config/visualization.yaml on the default branch)"]);
+  const localDir = repo({ committed: "hosted_canvas: allow\n" });
+  mkdirSync(join(localDir, "config"), { recursive: true });
+  writeFileSync(join(localDir, "config/visualization.yaml"), "hosted_canvas: allow\n");
+  writeFileSync(join(localDir, "config/visualization.local.yaml"), "hosted_canvas: deny\n");
+  assert.deepEqual(lines(localDir, "hosted_canvas", "allow"), ["hosted_canvas: deny (config/visualization.local.yaml)"]);
+  const mixedDir = repo({ committed: "hosted_canvas: allow\n", local: "hosted_canvas: deny\n" });
+  mkdirSync(join(mixedDir, "config"), { recursive: true });
+  writeFileSync(join(mixedDir, "config/visualization.yaml"), "hosted_canvas: allow\n");
+  assert.deepEqual(lines(mixedDir, "hosted_canvas", "allow"), [`hosted_canvas: deny (${LOCAL})`]);
+  writeFileSync(join(mixedDir, "config/visualization.local.yaml"), "hosted_canvas: allow\n");
+  assert.deepEqual(lines(mixedDir, "hosted_canvas", "allow"), [`hosted_canvas: deny (${LOCAL})`], "untracked allow in config/ never masks deny in docs/conventions/");
+  git(mixedDir, "add", "config/visualization.local.yaml");
+  git(mixedDir, "commit", "-q", "-m", "tracked local allow");
+  assert.deepEqual(lines(mixedDir, "hosted_canvas", "allow"), [`hosted_canvas: deny (${LOCAL})`], "committed config/visualization.local.yaml never masks untracked docs/conventions/ deny");
+  const committedLocalDeny = repo({ committed: "hosted_canvas: allow\n" });
+  mkdirSync(join(committedLocalDeny, "config"), { recursive: true });
+  writeFileSync(join(committedLocalDeny, "config/visualization.local.yaml"), "hosted_canvas: deny\n");
+  git(committedLocalDeny, "add", "config/visualization.local.yaml");
+  git(committedLocalDeny, "commit", "-q", "-m", "committed local deny");
+  assert.deepEqual(lines(committedLocalDeny, "hosted_canvas", "allow"), ["hosted_canvas: deny (config/visualization.local.yaml)"], "committed local deny still resolves deny");
+  const partialTeam = repo({ committed: "hosted_canvas: deny\n" });
+  mkdirSync(join(partialTeam, "config"), { recursive: true });
+  writeFileSync(join(partialTeam, "config/visualization.yaml"), "diagram_target: auto\n");
+  git(partialTeam, "add", "config/visualization.yaml");
+  git(partialTeam, "commit", "-q", "-m", "partial config team");
+  git(partialTeam, "push", "-q", "origin", "main");
+  assert.deepEqual(lines(partialTeam, "hosted_canvas", "allow"), [`hosted_canvas: deny (${TEAM})`], "partial config/ team file never drops docs/conventions/ deny");
 });

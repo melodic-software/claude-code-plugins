@@ -29,7 +29,7 @@ done
 target_repo="$(wit_resolve_repo "$repo_override")" || exit "$?"
 owner="${target_repo%%/*}"
 
-wit_run_gh read api -H "X-GitHub-Api-Version: 2026-03-10" "orgs/$owner/issue-fields"
+wit_run_gh read api -H "$WIT_GH_FIELDS_API_HEADER" "orgs/$owner/issue-fields"
 matched="$(jq -c --arg f "$field" '[.[] | select((.id | tostring) == $f or .name == $f)]
   | {field_id: (.[0].id // null), options: [.[] | .options // [] | .[] | {id, name}]}' <<<"$WIT_GH_OUT")" || {
   echo "get-field-options: org issue-field listing for $owner is not JSON" >&2

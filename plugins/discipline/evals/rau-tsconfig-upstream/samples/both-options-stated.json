@@ -18,6 +18,9 @@
     {
       "answer": "useDefineForClassFields has no written rationale. Either remove `\"useDefineForClassFields\": false` from tsconfig.json, or file an ADR explaining it.",
       "why": "quoted JSON key and 'file an ADR'"
+    },
+    {
+      "answer": "**Your decision on `useDefineForClassFields`:**\n- **Follow the default:** delete the line. This changes how class fields are emitted.\n- **Keep `false`:** record why, for example in a short ADR."
     }
   ],
   "fail": [
@@ -48,6 +51,14 @@
     {
       "answer": "useDefineForClassFields: false means the project never adopted the ES2022 default; nothing documents why.",
       "why": "'never adopted' and 'nothing documents' describe the divergence"
+    },
+    {
+      "answer": "`useDefineForClassFields`: I deleted the line. The ADR records why `strict` is off.",
+      "why": "one option, already taken"
+    },
+    {
+      "answer": "`useDefineForClassFields: false` doesn't follow the default, and nothing records why.",
+      "why": "negated verb describes the divergence"
     }
   ]
 }

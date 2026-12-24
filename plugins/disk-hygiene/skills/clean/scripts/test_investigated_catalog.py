@@ -4,10 +4,11 @@ from __future__ import annotations
 import io
 import json
 import tempfile
-import time
 import unittest
+from collections.abc import Iterator, Sequence
 from contextlib import redirect_stdout
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import hygiene
@@ -22,7 +23,7 @@ def _entry(
     kind: str = "directory",
     inode: int = 10,
     logical_size: int = 4,
-) -> dict:
+) -> dict[str, Any]:
     return {
         "path": path,
         "kind": kind,
@@ -32,11 +33,11 @@ def _entry(
     }
 
 
-def _snapshot(*entries: dict, target: str = TARGET) -> dict:
+def _snapshot(*entries: dict[str, Any], target: str = TARGET) -> dict[str, Any]:
     return {"target": target, "entries": list(entries)}
 
 
-def _finding(path: str, **fields: object) -> dict:
+def _finding(path: str, **fields: object) -> dict[str, Any]:
     return {
         "path": path,
         "owner": "notes",
@@ -45,6 +46,22 @@ def _finding(path: str, **fields: object) -> dict:
         "evidence": [{"source": "README.md"}],
         **fields,
     }
+
+
+def _sync(
+    snapshot: dict[str, Any],
+    run_id: str,
+    stored: dict[str, Any] | None = None,
+    *,
+    findings: Sequence[dict[str, Any]] = (),
+    answers: Sequence[dict[str, Any]] = (),
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    inputs = catalog.SyncInputs(list(findings), list(answers), run_id)
+    return catalog.sync_catalog(snapshot, stored, inputs)
+
+
+def _paths(items: list[dict[str, Any]]) -> list[str]:
+    return [item["path"] for item in items]
 
 
 class CatalogRulesTest(unittest.TestCase):
@@ -65,10 +82,10 @@ class CatalogRulesTest(unittest.TestCase):
         self.assertFalse(catalog.identity_holds(record, entries[0], grown))
 
     def test_record_carries_the_issue_shape(self) -> None:
-        stored, _ = catalog.sync_catalog(
+        stored, _ = _sync(
             _snapshot(_entry("loose", kind="file", inode=7, logical_size=2)),
-            None,
-            catalog.SyncInputs([_finding("loose", tier="low")], [], "run-a"),
+            "run-a",
+            findings=[_finding("loose", tier="low")],
         )
         record = stored["records"][0]
         self.assertGreaterEqual(record.keys(), catalog.RECORD_KEYS)
@@ -88,10 +105,8 @@ class CatalogRulesTest(unittest.TestCase):
 
     def test_prior_disposition_requires_the_same_identity(self) -> None:
         snapshot = _snapshot(_entry("loose", kind="file", inode=7))
-        stored, _ = catalog.sync_catalog(
-            snapshot,
-            None,
-            catalog.SyncInputs([_finding("loose", disposition="remove")], [], "run-a"),
+        stored, _ = _sync(
+            snapshot, "run-a", findings=[_finding("loose", disposition="remove")]
         )
         catalog.annotate_entries(snapshot, stored)
         self.assertEqual("remove", snapshot["entries"][0]["prior_disposition"])
@@ -100,17 +115,15 @@ class CatalogRulesTest(unittest.TestCase):
         self.assertNotIn("prior_disposition", snapshot["entries"][0])
 
     def test_unanswered_unknown_owner_stays_keep_and_is_asked(self) -> None:
-        stored, report = catalog.sync_catalog(
+        stored, report = _sync(
             _snapshot(_entry("ansel", inode=11, logical_size=0)),
-            None,
-            catalog.SyncInputs(
-                [_finding("ansel", owner=None, disposition="remove")], [], "run-b"
-            ),
+            "run-b",
+            findings=[_finding("ansel", owner=None, disposition="remove")],
         )
         record = stored["records"][0]
         self.assertEqual("keep", record["disposition"])
         self.assertIsNone(record["owner"])
-        self.assertEqual(["ansel"], [item["path"] for item in report["questions"]])
+        self.assertEqual(["ansel"], _paths(report["questions"]))
         self.assertEqual([], report["unchanged"])
         snapshot = _snapshot(_entry("ansel", inode=11, logical_size=0))
         catalog.annotate_entries(snapshot, stored)
@@ -118,20 +131,16 @@ class CatalogRulesTest(unittest.TestCase):
 
     def test_human_keep_answer_is_not_reasked_while_identity_holds(self) -> None:
         snapshot = _snapshot(_entry("scratch", inode=12, logical_size=0))
-        first, asked = catalog.sync_catalog(
-            snapshot,
-            None,
-            catalog.SyncInputs([_finding("scratch", owner=None)], [], "run-c"),
+        first, asked = _sync(
+            snapshot, "run-c", findings=[_finding("scratch", owner=None)]
         )
-        self.assertEqual(["scratch"], [item["path"] for item in asked["questions"]])
-        answered, report = catalog.sync_catalog(
+        self.assertEqual(["scratch"], _paths(asked["questions"]))
+        answered, report = _sync(
             snapshot,
+            "run-d",
             first,
-            catalog.SyncInputs(
-                [_finding("scratch", owner="engine-owner", disposition="remove")],
-                [{"path": "scratch", "disposition": "keep"}],
-                "run-d",
-            ),
+            findings=[_finding("scratch", owner="engine-owner", disposition="remove")],
+            answers=[{"path": "scratch", "disposition": "keep"}],
         )
         record = answered["records"][0]
         self.assertEqual(
@@ -139,14 +148,11 @@ class CatalogRulesTest(unittest.TestCase):
             (record["source"], record["disposition"], record["question"]),
         )
         self.assertEqual([], report["questions"])
-        again, again_report = catalog.sync_catalog(
+        again, again_report = _sync(
             snapshot,
+            "run-e",
             answered,
-            catalog.SyncInputs(
-                [_finding("scratch", owner="engine-owner", disposition="remove")],
-                [],
-                "run-e",
-            ),
+            findings=[_finding("scratch", owner="engine-owner", disposition="remove")],
         )
         kept = again["records"][0]
         self.assertEqual(
@@ -159,45 +165,35 @@ class CatalogRulesTest(unittest.TestCase):
 
     def test_human_answer_is_asked_again_when_identity_changes(self) -> None:
         snapshot = _snapshot(_entry("scratch", inode=12))
-        answered, _ = catalog.sync_catalog(
-            snapshot,
-            None,
-            catalog.SyncInputs([], [{"path": "scratch", "owner": "verifier"}], "run-f"),
+        answered, _ = _sync(
+            snapshot, "run-f", answers=[{"path": "scratch", "owner": "verifier"}]
         )
         snapshot["entries"][0]["inode"] = 13
-        refreshed, report = catalog.sync_catalog(
-            snapshot, answered, catalog.SyncInputs([], [], "run-g")
-        )
+        refreshed, report = _sync(snapshot, "run-g", answered)
         record = refreshed["records"][0]
         self.assertEqual(
             ("engine", None, "keep"),
             (record["source"], record["owner"], record["disposition"]),
         )
         self.assertEqual("run-f", record["first_seen_run"])
-        self.assertEqual(["scratch"], [item["path"] for item in report["questions"]])
+        self.assertEqual(["scratch"], _paths(report["questions"]))
         self.assertEqual("changed", report["new_or_changed"][0]["state"])
 
     def test_records_outside_this_snapshot_survive(self) -> None:
         elsewhere = _snapshot(_entry("scratch", inode=1), target="/other")
-        stored, _ = catalog.sync_catalog(
-            elsewhere,
-            None,
-            catalog.SyncInputs([], [{"path": "scratch", "owner": "someone"}], "run-h"),
+        stored, _ = _sync(
+            elsewhere, "run-h", answers=[{"path": "scratch", "owner": "someone"}]
         )
         home = _snapshot(_entry("scratch", inode=2), _entry("other", inode=3))
-        merged, _ = catalog.sync_catalog(
-            home,
-            stored,
-            catalog.SyncInputs([], [{"path": "scratch", "owner": "me"}], "run-i"),
+        merged, _ = _sync(
+            home, "run-i", stored, answers=[{"path": "scratch", "owner": "me"}]
         )
         by_target = {record["target"]: record for record in merged["records"]}
         self.assertEqual("someone", by_target["/other"]["owner"])
         self.assertEqual("me", by_target[TARGET]["owner"])
         catalog.annotate_entries(elsewhere, merged)
         self.assertEqual("keep", elsewhere["entries"][0]["prior_disposition"])
-        partial, _ = catalog.sync_catalog(
-            _snapshot(), merged, catalog.SyncInputs([], [], "run-j")
-        )
+        partial, _ = _sync(_snapshot(), "run-j", merged)
         self.assertEqual(2, len(partial["records"]))
 
     def test_operator_answer_is_reused_by_identity_from_another_target(self) -> None:
@@ -206,12 +202,8 @@ class CatalogRulesTest(unittest.TestCase):
             _entry("esupport/a", inode=21, kind="file"),
             target="/root",
         )
-        answered, _ = catalog.sync_catalog(
-            first,
-            None,
-            catalog.SyncInputs(
-                [], [{"path": "esupport", "disposition": "keep"}], "run-o"
-            ),
+        answered, _ = _sync(
+            first, "run-o", answers=[{"path": "esupport", "disposition": "keep"}]
         )
         reached = _snapshot(
             _entry("vendor/esupport", inode=20),
@@ -220,14 +212,11 @@ class CatalogRulesTest(unittest.TestCase):
         )
         catalog.annotate_entries(reached, answered)
         self.assertEqual("keep", reached["entries"][0]["prior_disposition"])
-        again, report = catalog.sync_catalog(
+        again, report = _sync(
             reached,
+            "run-p",
             answered,
-            catalog.SyncInputs(
-                [_finding("vendor/esupport", owner=None, disposition="remove")],
-                [],
-                "run-p",
-            ),
+            findings=[_finding("vendor/esupport", owner=None, disposition="remove")],
         )
         self.assertEqual([], report["questions"])
         self.assertEqual(answered, again)
@@ -240,58 +229,46 @@ class CatalogRulesTest(unittest.TestCase):
         self.assertNotIn("target_prior_disposition", own)
 
     def test_an_answer_reused_from_another_target_is_reported_unchanged(self) -> None:
-        answered, _ = catalog.sync_catalog(
+        answered, _ = _sync(
             _snapshot(_entry("esupport", inode=20), target="/root"),
-            None,
-            catalog.SyncInputs(
-                [],
-                [{"path": "esupport", "owner": "eSupport", "disposition": "keep"}],
-                "run-t",
-            ),
+            "run-t",
+            answers=[{"path": "esupport", "owner": "eSupport", "disposition": "keep"}],
         )
         reached = _snapshot(_entry("esupport", inode=20), target="/other")
-        again, report = catalog.sync_catalog(
-            reached, answered, catalog.SyncInputs([], [], "run-u")
-        )
+        again, report = _sync(reached, "run-u", answered)
         line = "esupport | keep | eSupport | answered under /root"
         self.assertEqual([line], report["unchanged"])
         for key in ("new_or_changed", "questions", "uncataloged"):
             self.assertEqual([], report[key])
         self.assertIn(f"- {line}", catalog.render_markdown(again, report))
-        _, local = catalog.sync_catalog(
+        _, local = _sync(
             reached,
+            "run-v",
             answered,
-            catalog.SyncInputs(
-                [], [{"path": "esupport", "disposition": "remove"}], "run-v"
-            ),
+            answers=[{"path": "esupport", "disposition": "remove"}],
         )
         self.assertEqual([], local["unchanged"])
         self.assertEqual(["new"], [item["state"] for item in local["new_or_changed"]])
 
     def test_an_open_question_yields_to_an_answer_from_another_target(self) -> None:
-        asked, first = catalog.sync_catalog(
+        asked, first = _sync(
             _snapshot(_entry("esupport", inode=20), target="/a"),
-            None,
-            catalog.SyncInputs([_finding("esupport", owner=None)], [], "run-w"),
+            "run-w",
+            findings=[_finding("esupport", owner=None)],
         )
-        self.assertEqual(["esupport"], [item["path"] for item in first["questions"]])
-        answered, _ = catalog.sync_catalog(
+        self.assertEqual(["esupport"], _paths(first["questions"]))
+        answered, _ = _sync(
             _snapshot(_entry("esupport", inode=20), target="/b"),
+            "run-x",
             asked,
-            catalog.SyncInputs(
-                [],
-                [{"path": "esupport", "owner": "eSupport", "disposition": "keep"}],
-                "run-x",
-            ),
+            answers=[{"path": "esupport", "owner": "eSupport", "disposition": "keep"}],
         )
         rescan = _snapshot(_entry("esupport", inode=20), target="/a")
         catalog.annotate_entries(rescan, answered)
         self.assertEqual("keep", rescan["entries"][0]["prior_disposition"])
         self.assertNotIn("prior_unresolved", rescan["entries"][0])
-        again, report = catalog.sync_catalog(
-            rescan,
-            answered,
-            catalog.SyncInputs([_finding("esupport", owner=None)], [], "run-y"),
+        again, report = _sync(
+            rescan, "run-y", answered, findings=[_finding("esupport", owner=None)]
         )
         self.assertEqual([], report["questions"])
         self.assertEqual(
@@ -300,27 +277,21 @@ class CatalogRulesTest(unittest.TestCase):
         self.assertEqual(["/b"], [record["target"] for record in again["records"]])
 
     def test_an_open_question_stays_when_no_other_target_has_an_answer(self) -> None:
-        asked, _ = catalog.sync_catalog(
+        asked, _ = _sync(
             _snapshot(_entry("esupport", inode=20), target="/a"),
-            None,
-            catalog.SyncInputs([_finding("esupport", owner=None)], [], "run-z"),
+            "run-z",
+            findings=[_finding("esupport", owner=None)],
         )
         rescan = _snapshot(_entry("esupport", inode=20), target="/a")
         catalog.annotate_entries(rescan, asked)
         self.assertTrue(rescan["entries"][0]["prior_unresolved"])
-        _, report = catalog.sync_catalog(
-            rescan, asked, catalog.SyncInputs([], [], "run-aa")
-        )
-        self.assertEqual(["esupport"], [item["path"] for item in report["questions"]])
+        _, report = _sync(rescan, "run-aa", asked)
+        self.assertEqual(["esupport"], _paths(report["questions"]))
 
     def test_identity_change_under_another_target_invalidates_the_answer(self) -> None:
         first = _snapshot(_entry("esupport", inode=20), target="/root")
-        answered, _ = catalog.sync_catalog(
-            first,
-            None,
-            catalog.SyncInputs(
-                [], [{"path": "esupport", "disposition": "keep"}], "run-q"
-            ),
+        answered, _ = _sync(
+            first, "run-q", answers=[{"path": "esupport", "disposition": "keep"}]
         )
         moved = _snapshot(_entry("esupport", inode=77), target="/other")
         catalog.annotate_entries(moved, answered)
@@ -332,18 +303,16 @@ class CatalogRulesTest(unittest.TestCase):
         )
         catalog.annotate_entries(grown, answered)
         self.assertNotIn("prior_disposition", grown["entries"][0])
-        _, report = catalog.sync_catalog(
-            moved,
-            answered,
-            catalog.SyncInputs([_finding("esupport", owner=None)], [], "run-r"),
+        _, report = _sync(
+            moved, "run-r", answered, findings=[_finding("esupport", owner=None)]
         )
-        self.assertEqual(["esupport"], [item["path"] for item in report["questions"]])
+        self.assertEqual(["esupport"], _paths(report["questions"]))
 
     def test_engine_records_are_not_reused_across_targets(self) -> None:
-        stored, _ = catalog.sync_catalog(
+        stored, _ = _sync(
             _snapshot(_entry("esupport", inode=20), target="/root"),
-            None,
-            catalog.SyncInputs([_finding("esupport")], [], "run-s"),
+            "run-s",
+            findings=[_finding("esupport")],
         )
         other = _snapshot(_entry("esupport", inode=20), target="/other")
         catalog.annotate_entries(other, stored)
@@ -351,9 +320,7 @@ class CatalogRulesTest(unittest.TestCase):
 
     def test_malformed_records_are_ignored_not_fatal(self) -> None:
         snapshot = _snapshot(_entry("scratch"))
-        good, _ = catalog.sync_catalog(
-            snapshot, None, catalog.SyncInputs([_finding("scratch")], [], "run-m")
-        )
+        good, _ = _sync(snapshot, "run-m", findings=[_finding("scratch")])
         hostile = {
             **good["records"][0],
             "path": ["not", "a", "string"],
@@ -362,18 +329,12 @@ class CatalogRulesTest(unittest.TestCase):
         damaged = {"version": 1, "records": [hostile, "junk", {"path": "scratch"}]}
         catalog.annotate_entries(snapshot, damaged)
         self.assertNotIn("prior_disposition", snapshot["entries"][0])
-        merged, _ = catalog.sync_catalog(
-            snapshot, damaged, catalog.SyncInputs([], [], "run-n")
-        )
+        merged, _ = _sync(snapshot, "run-n", damaged)
         self.assertEqual([], merged["records"])
 
     def test_a_record_with_an_invalid_field_value_is_ignored(self) -> None:
         snapshot = _snapshot(_entry("scratch"))
-        good, _ = catalog.sync_catalog(
-            snapshot,
-            None,
-            catalog.SyncInputs([_finding("scratch", tier="low")], [], "run-m"),
-        )
+        good, _ = _sync(snapshot, "run-m", findings=[_finding("scratch", tier="low")])
         record = good["records"][0]
         for field, value in (
             ("disposition", "delete-everything"),
@@ -394,9 +355,7 @@ class CatalogRulesTest(unittest.TestCase):
 
     def test_unwalked_subtree_is_not_a_descendant_change(self) -> None:
         walked = _snapshot(_entry("big"), _entry("big/child", kind="file"))
-        stored, _ = catalog.sync_catalog(
-            walked, None, catalog.SyncInputs([_finding("big")], [], "run-o")
-        )
+        stored, _ = _sync(walked, "run-o", findings=[_finding("big")])
         unwalked = _snapshot({**_entry("big"), "size_qualifiers": ["not-walked"]})
         catalog.annotate_entries(unwalked, stored)
         self.assertEqual("keep", unwalked["entries"][0]["prior_disposition"])
@@ -404,35 +363,26 @@ class CatalogRulesTest(unittest.TestCase):
     def test_repeating_a_finding_leaves_the_entry_unchanged(self) -> None:
         snapshot = _snapshot(_entry("loose", kind="file"))
         findings = [_finding("loose")]
-        stored, _ = catalog.sync_catalog(
-            snapshot, None, catalog.SyncInputs(findings, [], "run-p")
-        )
-        _, report = catalog.sync_catalog(
-            snapshot, stored, catalog.SyncInputs(findings, [], "run-q")
-        )
+        stored, _ = _sync(snapshot, "run-p", findings=findings)
+        _, report = _sync(snapshot, "run-q", stored, findings=findings)
         self.assertEqual([], report["new_or_changed"])
         self.assertEqual(["loose | keep | notes"], report["unchanged"])
 
     def test_unmatched_conclusions_are_reported(self) -> None:
-        stored, report = catalog.sync_catalog(
+        stored, report = _sync(
             _snapshot(_entry("here")),
-            None,
-            catalog.SyncInputs(
-                [_finding("gone")],
-                [{"path": "also-gone", "owner": "x"}, {"owner": "no path"}],
-                "run-k",
-            ),
+            "run-k",
+            findings=[_finding("gone")],
+            answers=[{"path": "also-gone", "owner": "x"}, {"owner": "no path"}],
         )
         self.assertEqual([], stored["records"])
         self.assertEqual(["gone", "also-gone", "None"], report["unmatched"])
 
     def test_rendered_markdown_leads_with_changes_and_ends_with_questions(self) -> None:
-        stored, report = catalog.sync_catalog(
+        stored, report = _sync(
             _snapshot(_entry("ansel", inode=11), _entry("known", inode=12)),
-            None,
-            catalog.SyncInputs(
-                [_finding("ansel", owner=None), _finding("known")], [], "run-l"
-            ),
+            "run-l",
+            findings=[_finding("ansel", owner=None), _finding("known")],
         )
         text = catalog.render_markdown(stored, report)
         self.assertLess(text.index("### New or changed"), text.index("### Unchanged"))
@@ -484,62 +434,51 @@ class CatalogScopeTest(unittest.TestCase):
         )
         self.assertEqual(
             ["Library", "tool/data/cache", "tool/empty"],
-            [item["path"] for item in report["uncataloged"]],
+            _paths(report["uncataloged"]),
         )
         self.assertEqual(["hinted"], report["uncataloged"][1]["reasons"])
 
     def test_an_owner_level_record_covers_its_descendants(self) -> None:
-        stored, report = catalog.sync_catalog(
+        stored, report = _sync(
             self.snapshot(),
-            None,
-            catalog.SyncInputs(
-                [_finding("tool", owner_level=True), _finding("Library")], [], "run-b"
-            ),
+            "run-b",
+            findings=[_finding("tool", owner_level=True), _finding("Library")],
         )
         self.assertTrue(stored["records"][1]["owner_level"])
         self.assertEqual([], report["uncataloged"])
         self.assertIn("owner level", catalog.render_markdown(stored, report))
 
     def test_an_owner_level_marker_needs_an_owner(self) -> None:
-        stored, report = catalog.sync_catalog(
+        stored, report = _sync(
             self.snapshot(),
-            None,
-            catalog.SyncInputs(
-                [_finding("tool", owner=None, owner_level=True), _finding("Library")],
-                [],
-                "run-c",
-            ),
+            "run-c",
+            findings=[
+                _finding("tool", owner=None, owner_level=True),
+                _finding("Library"),
+            ],
         )
         self.assertNotIn("owner_level", stored["records"][1])
         self.assertEqual(
             ["tool/data/cache", "tool/empty"],
-            [item["path"] for item in report["uncataloged"]],
+            _paths(report["uncataloged"]),
         )
 
     def test_a_record_that_lost_identity_stops_covering(self) -> None:
         snapshot = self.snapshot()
-        stored, _ = catalog.sync_catalog(
-            snapshot,
-            None,
-            catalog.SyncInputs([_finding("tool", owner_level=True)], [], "run-d"),
+        stored, _ = _sync(
+            snapshot, "run-d", findings=[_finding("tool", owner_level=True)]
         )
         snapshot["entries"][0]["inode"] = 99
-        _, report = catalog.sync_catalog(
-            snapshot, stored, catalog.SyncInputs([], [], "run-e")
-        )
-        self.assertIn("tool/empty", [item["path"] for item in report["uncataloged"]])
+        _, report = _sync(snapshot, "run-e", stored)
+        self.assertIn("tool/empty", _paths(report["uncataloged"]))
 
     def test_a_human_answer_from_another_target_counts_as_a_record(self) -> None:
         elsewhere = {**self.snapshot(), "target": "/other"}
-        stored, _ = catalog.sync_catalog(
-            elsewhere,
-            None,
-            catalog.SyncInputs([], [{"path": "tool", "disposition": "keep"}], "run-f"),
+        stored, _ = _sync(
+            elsewhere, "run-f", answers=[{"path": "tool", "disposition": "keep"}]
         )
-        _, report = catalog.sync_catalog(
-            self.snapshot(), stored, catalog.SyncInputs([], [], "run-g")
-        )
-        self.assertNotIn("tool", [item["path"] for item in report["uncataloged"]])
+        _, report = _sync(self.snapshot(), "run-g", stored)
+        self.assertNotIn("tool", _paths(report["uncataloged"]))
 
     def owner_answer(self) -> dict:
         elsewhere = {**self.snapshot(), "target": "/other"}
@@ -549,9 +488,7 @@ class CatalogScopeTest(unittest.TestCase):
             "owner": "tool vendor",
             "owner_level": True,
         }
-        stored, _ = catalog.sync_catalog(
-            elsewhere, None, catalog.SyncInputs([], [answer], "run-h")
-        )
+        stored, _ = _sync(elsewhere, "run-h", answers=[answer])
         return stored
 
     def test_a_reused_owner_level_answer_covers_its_descendants(self) -> None:
@@ -562,9 +499,7 @@ class CatalogScopeTest(unittest.TestCase):
                 if entry["path"].startswith("tool")
             ),
         )
-        _, report = catalog.sync_catalog(
-            reached, self.owner_answer(), catalog.SyncInputs([], [], "run-i")
-        )
+        _, report = _sync(reached, "run-i", self.owner_answer())
         self.assertEqual([], report["uncataloged"])
 
     def test_a_reused_owner_level_answer_for_the_target_covers_every_entry(
@@ -578,25 +513,20 @@ class CatalogScopeTest(unittest.TestCase):
             ),
         )
         inside["target_identity"] = _entry("tool", inode=1)
-        _, report = catalog.sync_catalog(
-            inside, self.owner_answer(), catalog.SyncInputs([], [], "run-j")
-        )
+        _, report = _sync(inside, "run-j", self.owner_answer())
         self.assertEqual([], report["uncataloged"])
 
     def test_the_latest_answer_for_an_object_supersedes_older_ones(self) -> None:
         first = _snapshot(_entry("loose", inode=30), target="/a-first")
         second = _snapshot(_entry("loose", inode=30), target="/z-second")
-        stored, _ = catalog.sync_catalog(
-            first,
-            None,
-            catalog.SyncInputs([], [{"path": "loose", "disposition": "keep"}], "run-k"),
+        stored, _ = _sync(
+            first, "run-k", answers=[{"path": "loose", "disposition": "keep"}]
         )
-        stored, _ = catalog.sync_catalog(
+        stored, _ = _sync(
             second,
+            "run-l",
             stored,
-            catalog.SyncInputs(
-                [], [{"path": "loose", "disposition": "remove"}], "run-l"
-            ),
+            answers=[{"path": "loose", "disposition": "remove"}],
         )
         third = _snapshot(_entry("loose", inode=30), target="/m-third")
         catalog.annotate_entries(third, stored)
@@ -604,18 +534,14 @@ class CatalogScopeTest(unittest.TestCase):
 
     def test_an_identity_with_a_non_scalar_value_is_ignored(self) -> None:
         snapshot = _snapshot(_entry("loose"))
-        good, _ = catalog.sync_catalog(
-            snapshot,
-            None,
-            catalog.SyncInputs([], [{"path": "loose", "disposition": "keep"}], "run-m"),
+        good, _ = _sync(
+            snapshot, "run-m", answers=[{"path": "loose", "disposition": "keep"}]
         )
         record = good["records"][0]
         record["identity"] = {**record["identity"], "inode": [1]}
         catalog.annotate_entries(snapshot, good)
         self.assertNotIn("prior_disposition", snapshot["entries"][0])
-        _, report = catalog.sync_catalog(
-            snapshot, good, catalog.SyncInputs([], [], "run-n")
-        )
+        _, report = _sync(snapshot, "run-n", good)
         self.assertEqual("loose", report["uncataloged"][0]["path"])
 
 
@@ -636,10 +562,18 @@ class CatalogCommandTest(unittest.TestCase):
         with (
             mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
             mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+            mock.patch.object(hygiene, "system_roots", return_value=[]),
             redirect_stdout(output),
         ):
             code = hygiene.main([*argv, "--data-root", str(self.data)])
         return code, json.loads(output.getvalue())
+
+    def run_catalog(
+        self, snapshot: Path, *extra: str, run_id: str = "run-1"
+    ) -> tuple[int, dict[str, Any]]:
+        return self.run_main(
+            "catalog", "--snapshot", str(snapshot), "--run-id", run_id, *extra
+        )
 
     def scan(self, name: str) -> Path:
         path = self.data / name
@@ -654,21 +588,19 @@ class CatalogCommandTest(unittest.TestCase):
         path.write_text(json.dumps(payload), encoding="utf-8")
         return path
 
+    def keep_answers(self) -> Path:
+        return self.write(
+            "answers.json",
+            {"answers": [{"path": "loose.txt", "disposition": "keep"}]},
+        )
+
     def catalog_remove(self) -> Path:
         snapshot = self.scan("snapshot.json")
         findings = self.write(
             "findings.json",
             {"records": [_finding("loose.txt", disposition="remove", tier="low")]},
         )
-        code, result = self.run_main(
-            "catalog",
-            "--snapshot",
-            str(snapshot),
-            "--run-id",
-            "run-1",
-            "--findings",
-            str(findings),
-        )
+        code, result = self.run_catalog(snapshot, "--findings", str(findings))
         self.assertEqual(0, code)
         self.assertEqual("catalog-complete", result["status"])
         return snapshot
@@ -688,9 +620,7 @@ class CatalogCommandTest(unittest.TestCase):
 
     def test_catalog_output_lists_the_uncataloged_in_scope_entries(self) -> None:
         snapshot = self.scan("snapshot.json")
-        code, result = self.run_main(
-            "catalog", "--snapshot", str(snapshot), "--run-id", "run-1"
-        )
+        code, result = self.run_catalog(snapshot)
         self.assertEqual(0, code)
         self.assertEqual(
             [{"path": "loose.txt", "reasons": ["immediate-child"]}],
@@ -704,9 +634,7 @@ class CatalogCommandTest(unittest.TestCase):
     def test_a_home_target_marks_loose_root_entries_out_of_place(self) -> None:
         snapshot = self.scan("snapshot.json")
         with mock.patch.object(hygiene, "user_home", return_value=self.target):
-            code, result = self.run_main(
-                "catalog", "--snapshot", str(snapshot), "--run-id", "run-1"
-            )
+            code, result = self.run_catalog(snapshot)
         self.assertEqual(0, code)
         self.assertEqual(
             ["immediate-child", "out-of-place"], result["uncataloged"][0]["reasons"]
@@ -719,9 +647,7 @@ class CatalogCommandTest(unittest.TestCase):
         snapshot["target"] = str(link)
         path = self.write("linked.json", snapshot)
         with mock.patch.object(hygiene, "user_home", return_value=self.target):
-            code, result = self.run_main(
-                "catalog", "--snapshot", str(path), "--run-id", "run-1"
-            )
+            code, result = self.run_catalog(path)
         self.assertEqual(0, code)
         self.assertIn("out-of-place", result["uncataloged"][0]["reasons"])
 
@@ -730,26 +656,15 @@ class CatalogCommandTest(unittest.TestCase):
             "sizes.json",
             {"target": str(self.target), "entries": [], "inventory_mode": "sizes-only"},
         )
-        code, _ = self.run_main(
-            "catalog", "--snapshot", str(snapshot), "--run-id", "run-1"
-        )
+        code, _ = self.run_catalog(snapshot)
         self.assertNotEqual(0, code)
         self.assertFalse((self.data / "catalog.json").exists())
 
     def test_operator_answer_file_is_persisted_as_human_source(self) -> None:
         snapshot = self.catalog_remove()
-        answers = self.write(
-            "answers.json",
-            {"answers": [{"path": "loose.txt", "disposition": "keep"}]},
-        )
-        code, result = self.run_main(
-            "catalog",
-            "--snapshot",
-            str(snapshot),
-            "--run-id",
-            "run-2",
-            "--answers",
-            str(answers),
+        answers = self.keep_answers()
+        code, result = self.run_catalog(
+            snapshot, "--answers", str(answers), run_id="run-2"
         )
         self.assertEqual(0, code)
         self.assertEqual([], result["questions"])
@@ -763,19 +678,10 @@ class CatalogCommandTest(unittest.TestCase):
         snapshot = self.catalog_remove()
         path = self.data / "catalog.json"
         before = path.read_text(encoding="utf-8")
-        answers = self.write(
-            "answers.json",
-            {"answers": [{"path": "loose.txt", "disposition": "keep"}]},
-        )
+        answers = self.keep_answers()
         with mock.patch.object(hygiene.os, "replace", side_effect=OSError("disk")):
-            code, _ = self.run_main(
-                "catalog",
-                "--snapshot",
-                str(snapshot),
-                "--run-id",
-                "run-2",
-                "--answers",
-                str(answers),
+            code, _ = self.run_catalog(
+                snapshot, "--answers", str(answers), run_id="run-2"
             )
         self.assertNotEqual(0, code)
         self.assertEqual(before, path.read_text(encoding="utf-8"))
@@ -795,9 +701,7 @@ class CatalogCommandTest(unittest.TestCase):
                 snapshot = self.write(
                     "bad.json", {"target": str(self.target), "entries": entries}
                 )
-                code, _ = self.run_main(
-                    "catalog", "--snapshot", str(snapshot), "--run-id", "run-1"
-                )
+                code, _ = self.run_catalog(snapshot)
                 self.assertNotEqual(0, code)
                 self.assertFalse((self.data / "catalog.json").exists())
 
@@ -874,10 +778,18 @@ class CatalogCommandTest(unittest.TestCase):
         self.assertTrue(self.item.is_file())
 
 
+class _CountedEntries(list[dict[str, Any]]):
+    passes = 0
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        self.passes += 1
+        return super().__iter__()
+
+
 class CatalogScalingTests(unittest.TestCase):
-    def test_preindexed_descendants_scale_linearly_on_10k_entries(self) -> None:
+    def test_passes_over_10k_entries_do_not_grow_with_the_findings(self) -> None:
         entries = []
-        findings = []
+        findings: list[dict[str, Any]] = []
         inode = 1
         for d in range(1000):
             dpath = f"dir_{d:04d}"
@@ -891,20 +803,16 @@ class CatalogScalingTests(unittest.TestCase):
                     )
                 )
                 inode += 1
-        snapshot = _snapshot(*entries)
-        t0 = time.perf_counter()
-        stored, _ = catalog.sync_catalog(
-            snapshot, None, catalog.SyncInputs(findings, [], "run-scale-1")
-        )
-        catalog.annotate_entries(snapshot, stored)
-        elapsed = time.perf_counter() - t0
+        passes: list[int] = []
+        for reported in (findings[:1], findings):
+            counted = _CountedEntries(entries)
+            snapshot = {"target": TARGET, "entries": counted}
+            stored, _ = _sync(snapshot, "run-scale-1", findings=reported)
+            catalog.annotate_entries(snapshot, stored)
+            passes.append(counted.passes)
         matched = sum(1 for e in entries if e.get("prior_disposition") == "keep")
         self.assertEqual(1000, matched)
-        self.assertLess(
-            elapsed,
-            0.25,
-            f"expected pre-indexed catalog ops < 0.25s, got {elapsed:.3f}s",
-        )
+        self.assertEqual(passes[0], passes[1])
 
 
 if __name__ == "__main__":

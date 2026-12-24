@@ -50,10 +50,8 @@ il_realpath() {
   while [[ -L "$dir/$base" ]] && ((hops < 32)); do
     target="$(readlink "$dir/$base" 2>/dev/null)" || break
     [[ -n "$target" ]] || break
-    case "$target" in
-      /*) dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
-      *) dir="$(cd -P "$dir/$(dirname "$target")" 2>/dev/null && pwd -P)" || break ;;
-    esac
+    [[ "$target" == /* ]] || target="$dir/$target"
+    dir="$(cd -P "$(dirname "$target")" 2>/dev/null && pwd -P)" || break
     base="$(basename "$target")"
     hops=$((hops + 1))
   done
@@ -76,21 +74,27 @@ il_reaches() {
   return 1
 }
 
+declare -A IL_DEPTH=()
+
 il_walk() {
-  local file="$1" depth="${2:-0}" real imported ireal
+  local file="$1" depth="${2:-0}" next real imported ireal prior
+  next=$((depth + 1))
   real="$(il_realpath "$file")"
   if ((depth == 0)); then
     printf 'root\t%s\n' "$real"
-    IL_SEEN="|$real|"
+    [[ "${IL_LOADED:-}" != *"|$real|"* ]] || return 0
+    IL_DEPTH=()
+    IL_DEPTH[$real]=0
   fi
   while IFS= read -r imported; do
     [[ -z "$imported" ]] && continue
     ireal="$(il_realpath "$imported")"
-    if [[ "$IL_SEEN" == *"|$ireal|"* ]]; then
+    prior="${IL_DEPTH[$ireal]:-}"
+    if [[ -n "$prior" ]] && ((prior <= 4 || prior <= next)); then
       printf 'seen\t%s\n' "$ireal"
       continue
     fi
-    IL_SEEN="$IL_SEEN$ireal|"
+    IL_DEPTH[$ireal]=$next
     if [[ ! -f "$ireal" ]]; then
       printf 'missing\t%s\n' "$ireal"
       continue
@@ -99,11 +103,11 @@ il_walk() {
       printf 'external\t%s\n' "$ireal"
       continue
     fi
-    if ((depth + 1 > 4)); then
+    if ((next > 4)); then
       printf 'depth\t%s\n' "$ireal"
       continue
     fi
     printf 'import\t%s\n' "$ireal"
-    il_walk "$ireal" $((depth + 1))
+    [[ "${IL_LOADED:-}" == *"|$ireal|"* ]] || il_walk "$ireal" "$next"
   done < <(il_imports_of "$real")
 }

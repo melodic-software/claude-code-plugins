@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Every single-quoted backtick below is literal markdown, never a shell expansion.
-# shellcheck disable=SC2016
 set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/docs-naming/lib/root-scopes.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/root-scopes.sh"
 
 die() {
   printf 'emit-findings: %s\n' "$1" >&2
@@ -85,11 +87,7 @@ done
 [[ -r "$SWEEP" ]] || die "cannot read the sweep at $SWEEP"
 command -v git >/dev/null 2>&1 || die "git is required and is not on PATH"
 
-if [[ -z "$ROOT" ]]; then
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ROOT=""
-  [[ -n "$ROOT" ]] || die "not inside a git repository and no --root given"
-fi
-[[ -d "$ROOT" ]] || die "--root '$ROOT' is not a directory"
+resolve_root
 
 records="$(grep -cE '^(OFFENDER|COLLISION|EXEMPT|SCANNED)	' "$INVENTORY" 2>/dev/null || true)"
 [[ "${records:-0}" -gt 0 ]] || die "the inventory carries no records; this is not inventory.sh output" 3

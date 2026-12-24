@@ -5,7 +5,6 @@
 {"id":"pos-train-04","split":"train","expect_trigger":true,"request":"I'm balancing damage, cooldown and mana cost for the new spells. Give me something with knobs so I can see the DPS numbers shift as I drag them."},
 {"id":"pos-train-05","split":"train","expect_trigger":true,"request":"I'm in a cloud session, so no browser will pop up on my end. I still want the interactive tuner for the color palette; how do I get the file onto my laptop?"},
 {"id":"pos-train-06","split":"train","expect_trigger":true,"request":"Is the playground skill even present in this setup? If not, print the commands I need to run to add it."},
-{"id":"pos-train-07","split":"train","expect_trigger":true,"request":"Do you have tested prompt recipes for getting good results out of the playground skill? Mine keep coming out cluttered."},
 {"id":"pos-val-01","split":"validation","expect_trigger":true,"request":"Let me play with the debounce delay, retry backoff and batch size and watch a simulated request timeline update as I change them."},
 {"id":"pos-val-02","split":"validation","expect_trigger":true,"request":"Spin up a single-file explorer for our CSS grid layout options so I can toggle columns and gaps, then copy the result out as a prompt."},
 {"id":"pos-val-03","split":"validation","expect_trigger":true,"request":"What are the known limitations of the playground skill when I run it in a remote session?"},

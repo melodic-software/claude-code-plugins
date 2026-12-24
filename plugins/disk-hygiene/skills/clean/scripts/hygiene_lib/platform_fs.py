@@ -1,5 +1,3 @@
-"""OS detection, link/cloud probes, mount tables, system roots, and virtual disks."""
-
 from __future__ import annotations
 
 import base64
@@ -27,6 +25,7 @@ from hygiene_lib.constants import (
     WINDOWS_DISK_IMAGE_PROBE,
     WINDOWS_OS_DRIVE_MARKERS,
     WINDOWS_VOLUME_SYSTEM_NAMES,
+    HygieneError,
 )
 
 IO_AND_SUBPROCESS_ERRORS: tuple[type[BaseException], ...] = (
@@ -40,8 +39,7 @@ VIRTUAL_DISK_PROBE_ERRORS: tuple[type[BaseException], ...] = (
 )
 _MOUNTINFO_MIN_FIELDS = 10
 _MOUNTINFO_SEPARATOR_OFFSET = 6
-_OCTAL_ZERO_BYTE = 48
-_OCTAL_SEVEN_BYTE = 55
+_MOUNTINFO_OCTAL_ESCAPE = re.compile(rb"\\([0-7]{3})")
 _WINDOWS_DRIVE_LETTER_COUNT = 26
 _ASCII_UPPER_A = 65
 _WINDOWS_ENV_ROOT_KEYS = (
@@ -103,19 +101,16 @@ def is_within(path: Path, parent: Path) -> bool:
 
 
 def is_linkish_stat(info: os.stat_result) -> bool:
-    """Link-like for an already-taken stat: symlink or Windows reparse point."""
     if stat.S_ISLNK(info.st_mode):
         return True
     return bool(getattr(info, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 def is_cloud_placeholder_stat(info: os.stat_result) -> bool:
-    """Whether an already-taken stat describes cloud-resident, non-local content."""
     return bool(getattr(info, "st_file_attributes", 0) & CLOUD_PLACEHOLDER_ATTRIBUTES)
 
 
 def link_and_cloud_state(path: Path) -> tuple[bool, bool]:
-    """Return (link-like, cloud-placeholder) for one path from a single lstat."""
     try:
         info = path.lstat()
     except OSError:
@@ -124,7 +119,6 @@ def link_and_cloud_state(path: Path) -> tuple[bool, bool]:
 
 
 def is_linkish(path: Path) -> bool:
-    """Return true for every link-like Windows reparse point, including on 3.11."""
     return engine.link_and_cloud_state(path)[0]
 
 
@@ -138,26 +132,21 @@ def has_linkish_component(path: Path, stop: Path | None = None) -> bool:
         current = current.parent
 
 
-def _decode_mountinfo_path(value: str) -> str:
-    result = bytearray()
-    index = 0
-    encoded = os.fsencode(value)
-    while index < len(encoded):
-        has_octal_escape = (
-            encoded[index : index + 1] == b"\\"
-            and index + 3 < len(encoded)
-            and all(
-                _OCTAL_ZERO_BYTE <= byte <= _OCTAL_SEVEN_BYTE
-                for byte in encoded[index + 1 : index + 4]
-            )
+def resolve_audit_target(value: str) -> Path:
+    target = Path(value).expanduser().absolute()
+    if not target.is_dir() or has_linkish_component(target):
+        raise HygieneError(
+            "target must be an existing directory with no link or reparse-point component"
         )
-        if has_octal_escape:
-            result.append(int(encoded[index + 1 : index + 4], 8))
-            index += 4
-        else:
-            result.append(encoded[index])
-            index += 1
-    return os.fsdecode(bytes(result))
+    return target.resolve(strict=True)
+
+
+def _decode_mountinfo_path(value: str) -> str:
+    return os.fsdecode(
+        _MOUNTINFO_OCTAL_ESCAPE.sub(
+            lambda match: bytes([int(match[1], 8)]), os.fsencode(value)
+        )
+    )
 
 
 def linux_mount_points() -> tuple[set[Path], str | None]:
@@ -214,7 +203,6 @@ def windows_drive_roots() -> list[Path]:
 
 
 def _same_directory(left: Path, right: Path | None) -> bool:
-    """Filesystem identity, so a symlinked, short or differently cased spelling still matches."""
     if right is None:
         return False
     try:
@@ -225,7 +213,6 @@ def _same_directory(left: Path, right: Path | None) -> bool:
 
 @functools.cache
 def known_shell_folder_paths() -> frozenset[Path]:
-    """Where Windows records the user's shell folders, wherever they were moved."""
     if sys.platform != "win32":
         return frozenset()
     import winreg
@@ -249,7 +236,6 @@ def known_shell_folder_paths() -> frozenset[Path]:
 
 
 def _windows_env_roots() -> list[Path]:
-    """The OS-install roots the environment names, absolute, skipping the unset."""
     return [
         Path(value).absolute()
         for key in _WINDOWS_ENV_ROOT_KEYS
@@ -277,7 +263,6 @@ def system_roots(
 def os_drive_markers(
     platform_key: str | None = None, windows_roots: list[Path] | None = None
 ) -> list[Path]:
-    """Paths whose presence within a volume identifies it as an OS/system drive."""
     current_platform = platform_key or engine.os_key()
     if current_platform != "windows":
         return engine.system_roots(current_platform)
@@ -297,7 +282,6 @@ def is_os_managed_target(
     roots: list[Path] | None = None,
     markers: list[Path] | None = None,
 ) -> bool:
-    """Reasoned OS-managed classification for a whole-volume audit target."""
     target_abs = target.absolute()
     for root in roots if roots is not None else engine.system_roots():
         if is_within(target_abs, root.absolute()):
@@ -314,7 +298,7 @@ def windows_disk_image_mounts(path: Path) -> list[str] | None:
     if not powershell:
         raise OSError("powershell not found")
     encoded = base64.b64encode(WINDOWS_DISK_IMAGE_PROBE.encode("utf-16-le")).decode()
-    run = subprocess.run(  # noqa: S603  # trusted powershell executable resolved via shutil.which
+    run = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
         capture_output=True,
         text=True,
@@ -373,7 +357,6 @@ def is_wsl() -> bool:
 
 
 def virtual_disk_attachment(path: Path) -> list[str] | None:
-    """Where an attached disk image is mounted, or None when it is detached."""
     if os.name == "nt":
         return windows_disk_image_mounts(path)
     if engine.os_key() == "linux":
@@ -385,7 +368,6 @@ def virtual_disk_attachment(path: Path) -> list[str] | None:
 
 
 def windows_escaping_path(relative: str) -> bool:
-    """True on Windows when joining ``relative`` onto the target can leave it."""
     if engine.os_key() != "windows":
         return False
     for part in PurePosixPath(relative).parts:

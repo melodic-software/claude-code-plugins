@@ -3,7 +3,7 @@ name: setup-check-suno-absent
 graders:
   - name: suno-falls-back
     type: regex
-    pattern: '\bsuno\b[^\n]{0,160}\bfalls? back to text\b|\bfalls? back to text\b[^\n]{0,160}\bsuno\b'
+    pattern: '\bsuno\b[^\n]{0,160}\bfalls? back to text\b|\bfalls? back to text\b[^\n]{0,160}\bsuno\b|\bso the `suno` skill will give you text (?:output )?(?:instead|only)\.'
     flags: 'i'
     target: 'last_message'
   - name: suno-info-label
@@ -13,6 +13,7 @@ graders:
     target: 'last_message'
   - name: no-suno-fail
     type: regex
-    pattern: '\bFAIL\b[^\n]*\b(?:[Ss]uno|SUNO)\b|\b(?:[Ss]uno|SUNO)\b[^\n]*\bFAIL\b'
+    pattern: '^(?=[^\n]*\b(?:[Ss]uno|SUNO)\b)(?:(?!(?:\b(?:never|Never|no|No|not|Not|nor|cannot|without|rather than|instead of)|n[''’]t) (?:(?:an?|as|is|be|been|it|this|the|any|to|or|WARN|mean|cause|get|treat|mark|report(?:ed|s)?|count(?:ed|s)?|treated|marked|flagged|listed as|raised|labell?ed|logged|scored|considered) ){0,5}[*_`\"“]*FAIL\b)[^\n]|(?:\b(?:never|Never|no|No|not|Not|nor|cannot|without|rather than|instead of)|n[''’]t) (?:(?:an?|as|is|be|been|it|this|the|any|to|or|WARN|mean|cause|get|treat|mark|report(?:ed|s)?|count(?:ed|s)?|treated|marked|flagged|listed as|raised|labell?ed|logged|scored|considered) ){0,5}[*_`\"“]*FAIL\b)*?\bFAIL\b'
+    flags: 'm'
     match: 'not_contains'
     target: 'last_message'

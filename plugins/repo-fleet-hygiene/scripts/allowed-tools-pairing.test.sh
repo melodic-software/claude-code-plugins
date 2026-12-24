@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/repo-fleet-hygiene/skills/*.md plugins/repo-fleet-hygiene/skills/*/scripts/*
-# shellcheck disable=SC2016
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
@@ -9,6 +8,10 @@ SKILLS=(audit apply sync setup)
 
 expected_granted() {
   case "$1" in
+    audit) echo "audit-fleet.sh" ;;
+    apply) echo "apply-plan.sh" ;;
+    sync) echo "sync-fleet.sh" ;;
+    setup) echo "setup-config.sh" ;;
     *) echo "" ;;
   esac
 }

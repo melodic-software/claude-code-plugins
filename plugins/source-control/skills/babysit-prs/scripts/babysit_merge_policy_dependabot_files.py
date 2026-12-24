@@ -1,11 +1,10 @@
-"""Dependabot PR push, config, content, fix-commit, and policy helpers."""
-
 from __future__ import annotations
 
 import json
 import posixpath
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from typing import Any
 from urllib.parse import quote
 
@@ -15,13 +14,11 @@ import babysit_merge_policy_config_read as _config_read
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_standards as _standards
 import babysit_merge_policy_types as _types
+from babysit_checks import GATE_CHECK
 from babysit_util import is_json_array, json_array, json_object
 
 # A commit's file list stops at this many entries, so a full one may hide more: https://docs.github.com/en/rest/commits/commits#get-a-commit
 COMMIT_FILES_LIMIT = 300
-
-
-GATE_CHECK = "CI Status"
 
 
 GATE_ALIAS = "ci-status"
@@ -34,15 +31,11 @@ ACTIONS_APP_ID = 15368
 
 
 def gate_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The gate's own jobs or check runs in a listing: CI Status's, else
-    `ci-status`'s. Never the alias's beside CI Status's: its steps and output
-    are not the gate's, and a re-run of it alone replays its old `needs`."""
     gate = [e for e in entries if e.get("name") == GATE_CHECK]
     return gate or [e for e in entries if e.get("name") == GATE_ALIAS]
 
 
 def is_dependabot_pull_request(pr: Mapping[str, Any]) -> bool:
-    """A REST pull request opened by Dependabot's App."""
     user = json_object(pr.get("user"))
     return user.get("type") == "Bot" and dependabot.is_dependabot(user.get("login"))
 
@@ -61,9 +54,6 @@ class _DependabotPushesRequest:
 
 
 def _dependabot_pushes(*args: Any, **kwargs: Any) -> str | None:
-    """Who pushed each update of the head branch (`push_refusal`): what binds
-    the pull request to Dependabot beyond its commits' author text. Raises
-    `PolicyReadError` when the history cannot be read."""
     req = _DependabotPushesRequest(*args, **kwargs)
     head = json_object(req.pr.get("head"))
     ref = quote(f"refs/heads/{head.get('ref')}", safe="")
@@ -79,11 +69,6 @@ def _dependabot_pushes(*args: Any, **kwargs: Any) -> str | None:
 def _dependabot_config(
     owner: str, name: str, base_sha: str, main_sha: str
 ) -> list[tuple[str, str]] | None:
-    """The (ecosystem, directory) pairs `.github/dependabot.yml` names at both
-    the base and the default branch head (`main_sha`), in the base's order:
-    coverage only admits, so a pair one side lacks is not covered and neither
-    side can widen it. None when either side holds no entry. Raises
-    `PolicyReadError` on a read failure."""
     base = dependabot.parse_config(
         _config_read._file_at(owner, name, DEPENDABOT_CONFIG, base_sha) or ""
     )
@@ -110,28 +95,15 @@ class _DependabotContentRequest:
 def _dependabot_content(
     *args: Any, **kwargs: Any
 ) -> tuple[str | None, str | None, list[str] | None]:
-    """(content reason, refusal, changed paths). The content reason,
-    `dependabot-content:<x>`, names a diff that is not only covered manifests,
-    lock files and `uses:` repins (`content_refusal`, per the pairs
-    `.github/dependabot.yml` names at both the base and the default branch
-    head, `_dependabot_config`); it sends the pull request to tier
-    `review`. A commit that is not Dependabot's (a lanes App fix) must pass
-    the fix rule or, as the lanes App (`lane_identity`), be the CDN pins sync
-    (`_fix_commit_refusal`), and its paths then count as checked;
-    else `dependabot-fix-content:<why>` is the refusal, as is a commit whose file list cannot be read whole. The changed
-    paths (either side of a rename) are None when the files listing was not
-    read whole. Raises `PolicyReadError` on a read failure."""
     req = _DependabotContentRequest(*args, **kwargs)
     base_sha = str(json_object(req.pr.get("base")).get("sha") or "")
     head_ref = json_object(req.pr.get("head")).get("ref")
     config = _dependabot_config(req.owner, req.name, base_sha, req.main_sha)
     extra: set[str] = set()
-    read: list[frozenset[str] | None] = []
 
+    @cache
     def cdn() -> frozenset[str] | None:
-        if not read:
-            read.append(_cdn_paths(req.owner, req.name, base_sha))
-        return read[0]
+        return _cdn_paths(req.owner, req.name, base_sha)
 
     for item in req.commits:
         if dependabot.is_dependabot_commit(item):
@@ -148,10 +120,7 @@ def _dependabot_content(
         extra.update(touched)
     if config is None:
         return "dependabot-config-unreadable", None, None
-    listing = _gh._paginated(
-        f"repos/{req.owner}/{req.name}/pulls/{req.number}/files?per_page=100",
-        f"#{req.number} files",
-    )
+    listing = _gh._pull_files(req.owner, req.name, req.number)
     changed = req.pr.get("changed_files")
     if not isinstance(changed, int) or changed != len(listing):
         return "dependabot-content:files-incomplete", None, None
@@ -176,12 +145,6 @@ query FixTree($o: String!, $r: String!, $e: String!) {
 def _raw_at(
     owner: str, name: str, path: str, sha: str, *, exact: bool = False
 ) -> str | None:
-    """The file's text at `sha` through the raw media type, which serves
-    files over 1 MB (docs.github.com/en/rest/repos/contents#get-repository-content,
-    as of 2026-10-21; recheck when that section changes its size limits);
-    None when absent. `exact` reads the text as it is stored: otherwise each
-    line end is a newline and gh rewrites control characters, as it does for a
-    `+json` media type. Raises `PolicyReadError` on any other failure."""
     endpoint = f"repos/{owner}/{name}/contents/{quote(path)}?ref={sha}"
     media = f"application/vnd.github.raw{'' if exact else '+json'}"
     try:
@@ -215,11 +178,6 @@ class _FixCommitRequest:
 
 
 def _fix_commit_refusal(*args: Any, **kwargs: Any) -> str | None:
-    """Why a lanes App commit is not a fix the lane may merge with
-    (`babysit_dependabot.fix_refusal` against its one parent) nor the CDN
-    pins sync (`babysit_dependabot.cdn_sync_refusal` against the base
-    registry `cdn()` reads, on the pull request's `head_ref`), or None. The commit's files, modes and both
-    sides' text are read here; a read that fails is a refusal."""
     req = _FixCommitRequest(*args, **kwargs)
     status, payload = _gh._get(f"repos/{req.owner}/{req.name}/commits/{req.sha}")
     detail = json_object(payload)
@@ -286,8 +244,6 @@ def _fix_commit_refusal(*args: Any, **kwargs: Any) -> str | None:
 
 
 def _cdn_paths(owner: str, name: str, base_sha: str) -> frozenset[str] | None:
-    """The base pins.json's paths (`babysit_dependabot.cdn_sync_paths`), or
-    None when it is absent, invalid or does not read."""
     try:
         text = _config_read._file_at(owner, name, dependabot.CDN_RECORD, base_sha)
     except _types.PolicyReadError:
@@ -296,11 +252,6 @@ def _cdn_paths(owner: str, name: str, base_sha: str) -> frozenset[str] | None:
 
 
 def _dependabot_policy(owner: str, name: str, sha: str) -> Any:
-    """The Dependabot policy in the standards repository the team YAML at
-    `sha` names (`names_standards`), as parsed JSON, or None when the YAML
-    names none, or the policy is absent or not JSON (`review_only` then
-    reports it unreadable); the repository's own copy is never read. Raises
-    `PolicyReadError` on a read failure."""
     standards = _standards.reads_standards(owner, name, sha, _standards.names_standards)
     text = (
         _standards.standards_file(standards, dependabot.STANDARDS_POLICY)
@@ -316,9 +267,6 @@ def _dependabot_policy(owner: str, name: str, sha: str) -> Any:
 def _dependabot_policies(
     owner: str, name: str, pr: Mapping[str, Any], main_sha: str
 ) -> tuple[Any, ...]:
-    """The policy at the base and the one at the default branch head
-    (`main_sha`), base first, each commit read once. Raises
-    `PolicyReadError` on a read failure."""
     base_sha = str(json_object(pr.get("base")).get("sha") or "")
     return tuple(
         _dependabot_policy(owner, name, sha)
@@ -333,10 +281,6 @@ def _review_only(
     paths: list[str] | None,
     policies: Sequence[Any],
 ) -> tuple[str, ...]:
-    """`review_only`'s reasons under each of `policies`
-    (`_dependabot_policies`), in order, each once: an entry either side lists
-    sends the pull request to review, and either side unreadable reports
-    it."""
     head_ref = str(json_object(pr.get("head")).get("ref") or "")
     return tuple(
         dict.fromkeys(
@@ -348,9 +292,6 @@ def _review_only(
 
 
 def _dependabot_main_sha(repo: str, branch: str | None) -> str:
-    """The default branch head whose Dependabot inputs bind beside the base's:
-    the one `_default_branch_config` reads, saved once per cache window and
-    never a failed read. Raises `PolicyReadError` when it cannot be read."""
     return _config._default_branch_config(repo, branch).base_sha
 
 

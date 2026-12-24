@@ -60,6 +60,12 @@ readonly EX_CAPABILITY=6
 readonly EX_CONFLICT=7
 readonly EX_UNAVAILABLE=8
 
+# shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
+readonly WIT_GH_FIELDS_API_HEADER="X-GitHub-Api-Version: 2026-03-10"
+readonly WIT_JQ_DEF_NATIVE_STATUS='def wit_native_status:
+  if type == "object" and (.status | type) == "object" and (.status.name | type) == "string"
+    and (.status.name | length) > 0 then .status.name else empty end;'
+
 WIT_GH_OUT=""
 WIT_GH_ERR=""
 WIT_GH_NATIVE_STATUS_WRITTEN=""
@@ -126,26 +132,15 @@ wit_require_graphql_session() {
 }
 
 wit_run_gh() {
-  local writer="$1" err rc errfile
-  shift
-  errfile="$(mktemp)"
-  if [[ "$writer" == "write" ]]; then
-    WIT_GH_OUT="$(gh_write "$@" 2>"$errfile")"
-  else
-    WIT_GH_OUT="$(wit_gh_read "$@" 2>"$errfile")"
-  fi
+  local rc
+  wit_gh_capture "$@" && return 0
   rc=$?
-  err="$(<"$errfile")"
-  rm -f "$errfile"
-  if ((rc != 0)); then
-    if [[ -n "${WIT_GH_NATIVE_TRY:-}" && "$err" == *"$WIT_GH_GRAPHQL_REFUSAL_PREFIX"* ]]; then
-      return 10
-    fi
-    printf '%s\n' "$err" >&2
-    ((rc == 75)) && exit "$EX_UNAVAILABLE"
-    exit "$(wit_map_gh_error "$err")"
+  if [[ -n "${WIT_GH_NATIVE_TRY:-}" && "$WIT_GH_ERR" == *"$WIT_GH_GRAPHQL_REFUSAL_PREFIX"* ]]; then
+    return 10
   fi
-  WIT_GH_OUT="$(printf '%s' "$WIT_GH_OUT" | wit_strip_cr)"
+  printf '%s\n' "$WIT_GH_ERR" >&2
+  ((rc == 75)) && exit "$EX_UNAVAILABLE"
+  exit "$(wit_map_gh_error "$WIT_GH_ERR")"
 }
 
 wit_run_gh_native() {
@@ -204,6 +199,23 @@ wit_gh_emit_unavailable() {
   exit "$EX_CAPABILITY"
 }
 
+wit_gh_exit_feature_error() {
+  local verb="$1" id="$2" fallback="$3" extra_json="$4" check_404="${5:-1}"
+  wit_parse_id "$id"
+  if wit_gh_is_feature_unavailable "$WIT_GH_ERR" "$WIT_ID_OWNER" "$WIT_ID_REPO" "$WIT_ID_NUMBER" "$check_404"; then
+    wit_gh_emit_unavailable "$verb" "$id" "$fallback" "$WIT_GH_ERR" "$extra_json"
+  fi
+  printf '%s\n' "$WIT_GH_ERR" >&2
+  exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+}
+
+wit_gh_exit_if_artifact_missing() {
+  [[ "$WIT_GH_ERR" == *"HTTP 404"* || "$WIT_GH_ERR" == *"Not Found"* ]] || return 0
+  wit_gh_read issue artifact list "$WIT_ID_NUMBER" -R "$WIT_ID_OWNER/$WIT_ID_REPO" --json number >/dev/null 2>&1 || return 0
+  printf '%s\n' "$WIT_GH_ERR" >&2
+  exit "$EX_NOT_FOUND"
+}
+
 wit_gh_is_native_status_unavailable() {
   local err="$1" owner="$2" repo="$3" number="$4"
   [[ "$err" == *"rate limit"* ]] && return 1
@@ -218,13 +230,12 @@ wit_gh_is_native_status_unavailable() {
 
 wit_gh_try_set_native_status() {
   local owner="$1" repo="$2" number="$3" status_name="$4" applied=""
-  # shellcheck disable=SC2034  # read by sourcing verb scripts (claim.sh)
   WIT_GH_NATIVE_STATUS_WRITTEN=""
   [[ -n "$status_name" ]] || return 1
   if wit_gh_capture write api -X PATCH "repos/$owner/$repo/issues/$number" -f "status=$status_name"; then
-    applied="$(jq -r 'if type == "object" and (.status | type) == "object" and (.status.name | type) == "string" and (.status.name | length) > 0 then .status.name else empty end' <<<"$WIT_GH_OUT" 2>/dev/null)" || applied=""
+    applied="$(jq -r "$WIT_JQ_DEF_NATIVE_STATUS wit_native_status" <<<"$WIT_GH_OUT" 2>/dev/null)" || applied=""
     if [[ -n "$applied" ]]; then
-      # shellcheck disable=SC2034  # read by sourcing verb scripts (claim.sh)
+      # shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
       WIT_GH_NATIVE_STATUS_WRITTEN="$applied"
       return 0
     fi
@@ -241,12 +252,12 @@ wit_gh_try_set_native_status() {
 wit_gh_annotate_native_status() {
   local owner="$1" repo="$2" number="$3" json ns="" out
   json="$(cat)"
-  if jq -e '(.status | type) == "object" and (.status.name | type) == "string" and (.status.name | length) > 0' <<<"$json" >/dev/null 2>&1; then
+  if jq -e "$WIT_JQ_DEF_NATIVE_STATUS wit_native_status" <<<"$json" >/dev/null 2>&1; then
     printf '%s' "$json"
     return 0
   fi
   if out="$(wit_gh_read api "repos/$owner/$repo/issues/$number" 2>/dev/null)"; then
-    ns="$(printf '%s' "$out" | wit_strip_cr | jq -r 'if type == "object" and (.status | type) == "object" and (.status.name | type) == "string" and (.status.name | length) > 0 then .status.name else empty end' 2>/dev/null)" || ns=""
+    ns="$(printf '%s' "$out" | wit_strip_cr | jq -r "$WIT_JQ_DEF_NATIVE_STATUS wit_native_status" 2>/dev/null)" || ns=""
   fi
   if [[ -n "$ns" ]]; then
     printf '%s' "$json" | jq -c --arg ns "$ns" '. + {nativeStatus: $ns}'
@@ -256,8 +267,8 @@ wit_gh_annotate_native_status() {
 }
 
 wit_gh_annotate_list_native_statuses() {
-  local target_repo="$1" state="$2" limit="$3" label="${4:-}" json rest_label=() page=1 map='{}' seen='{}' wanted='{}'
-  local out meta page_len=0 issue_count=0 has_status=0 status_checked=0 fetched_issues=0 remaining=0
+  local target_repo="$1" state="$2" limit="$3" label="${4:-}" json rest_label=() page=1 map='{}' wanted='{}'
+  local out meta page_len=0 issue_count=0 has_status=0 fetched_issues=0
   json="$(cat)"
   if ! jq -e 'type == "array" and length > 0' <<<"$json" >/dev/null 2>&1 ||
     jq -e 'any(.[]; (.status | type) == "object")' <<<"$json" >/dev/null 2>&1; then
@@ -283,18 +294,14 @@ wit_gh_annotate_list_native_statuses() {
       | @tsv' <<<"$out" 2>/dev/null)" || break
     IFS=$'\t' read -r page_len issue_count has_status <<<"$meta"
     if ((issue_count > 0)); then
-      if ((status_checked == 0)); then
-        status_checked=1
-        ((has_status)) || break
-      fi
-      map="$(printf '%s\n%s' "$map" "$out" | jq -cs '.[0] + (reduce (.[1][] | select(has("pull_request") | not)
-        | select((.status | type) == "object" and (.status.name | type) == "string" and (.status.name | length) > 0))
-        as $i ({}; .[($i.number | tostring)] = $i.status.name))' 2>/dev/null)" || break
-      seen="$(printf '%s\n%s' "$seen" "$out" | jq -cs '.[0] + (reduce (.[1][] | select(has("pull_request") | not))
-        as $i ({}; .[($i.number | tostring)] = true))' 2>/dev/null)" || break
+      ((fetched_issues > 0 || has_status)) || break
+      map="$(printf '%s\n%s' "$map" "$out" | jq -cs "$WIT_JQ_DEF_NATIVE_STATUS"'.[0] + (reduce (.[1][]
+        | select(has("pull_request") | not) | {n: (.number | tostring), s: wit_native_status})
+        as $i ({}; .[$i.n] = $i.s))' 2>/dev/null)" || break
+      wanted="$(printf '%s\n%s' "$wanted" "$out" | jq -cs '.[1] as $page | reduce ($page[]
+        | select(has("pull_request") | not) | .number | tostring) as $n (.[0]; del(.[$n]))' 2>/dev/null)" || break
+      [[ "$wanted" != "{}" ]] || break
       fetched_issues=$((fetched_issues + issue_count))
-      remaining="$(printf '%s\n%s' "$wanted" "$seen" | jq -cs '.[0] as $w | .[1] as $s | [($w | keys_unsorted)[] | select($s[.] | not)] | length' 2>/dev/null)" || break
-      ((remaining == 0)) && break
     fi
     ((page_len == 100 && fetched_issues <= limit)) || break
     page=$((page + 1))
@@ -307,7 +314,8 @@ wit_gh_annotate_list_native_statuses() {
 }
 
 wit_gh_mutate_relates() {
-  local verb="$1" mutation="$2" id="$3" o1="$4" r1="$5" n1="$6" other="$7" o2="$8" r2="$9" n2="${10}"
+  local verb="$1" mutation="$2" id="$WIT_EDGE_ID" other="$WIT_EDGE_OTHER"
+  local o1="$WIT_EDGE_OWNER" r1="$WIT_EDGE_REPO" n1="$WIT_EDGE_NUMBER"
   local extra_unavail id_a id_b gql_err mutation_query
   extra_unavail="$(jq -cn --arg other "$other" '{related_to: $other, linked: false}')"
   if [[ "$id" == "$other" ]]; then
@@ -317,15 +325,11 @@ wit_gh_mutate_relates() {
     wit_gh_emit_unavailable "$verb" "$id" "refs-comment" \
       "${mutation} requires GraphQL, unavailable in this Claude Code cloud session" "$extra_unavail"
   fi
-  # shellcheck disable=SC2016  # GraphQL variables, not bash expansions
   if ! wit_gh_capture read api graphql \
     -f query='query($o1:String!,$r1:String!,$n1:Int!,$o2:String!,$r2:String!,$n2:Int!){a:repository(owner:$o1,name:$r1){issue(number:$n1){id}} b:repository(owner:$o2,name:$r2){issue(number:$n2){id}}}' \
-    -f o1="$o1" -f r1="$r1" -F n1="$n1" -f o2="$o2" -f r2="$r2" -F n2="$n2"; then
-    if wit_gh_is_feature_unavailable "$WIT_GH_ERR" "$o1" "$r1" "$n1" 0; then
-      wit_gh_emit_unavailable "$verb" "$id" "refs-comment" "$WIT_GH_ERR" "$extra_unavail"
-    fi
-    printf '%s\n' "$WIT_GH_ERR" >&2
-    exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+    -f o1="$o1" -f r1="$r1" -F n1="$n1" \
+    -f o2="$WIT_EDGE_OTHER_OWNER" -f r2="$WIT_EDGE_OTHER_REPO" -F n2="$WIT_EDGE_OTHER_NUMBER"; then
+    wit_gh_exit_feature_error "$verb" "$id" "refs-comment" "$extra_unavail" 0
   fi
   id_a="$(jq -r '.data.a.issue.id // empty' <<<"$WIT_GH_OUT" 2>/dev/null)"
   id_b="$(jq -r '.data.b.issue.id // empty' <<<"$WIT_GH_OUT" 2>/dev/null)"
@@ -337,7 +341,6 @@ wit_gh_mutate_relates() {
     printf '%s: related issue not found: %s\n' "$verb" "$other" >&2
     exit "$EX_NOT_FOUND"
   fi
-  # shellcheck disable=SC2016  # GraphQL variables, not bash expansions
   case "$mutation" in
     addRelatesTo)
       mutation_query='mutation($issueId:ID!,$relatedIssueId:ID!){addRelatesTo(input:{issueId:$issueId,relatedIssueId:$relatedIssueId}){issue{number} relatedIssue{number}}}'
@@ -353,11 +356,7 @@ wit_gh_mutate_relates() {
   if ! wit_gh_capture write api graphql \
     -f query="$mutation_query" \
     -f issueId="$id_a" -f relatedIssueId="$id_b"; then
-    if wit_gh_is_feature_unavailable "$WIT_GH_ERR" "$o1" "$r1" "$n1" 1; then
-      wit_gh_emit_unavailable "$verb" "$id" "refs-comment" "$WIT_GH_ERR" "$extra_unavail"
-    fi
-    printf '%s\n' "$WIT_GH_ERR" >&2
-    exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+    wit_gh_exit_feature_error "$verb" "$id" "refs-comment" "$extra_unavail"
   fi
   gql_err="$(jq -r '[(.errors // [])[] | .message // empty] | join("; ")' <<<"$WIT_GH_OUT" 2>/dev/null)"
   if [[ -n "$gql_err" ]]; then
@@ -437,7 +436,7 @@ wit_issue_url() {
   printf 'https://github.com/%s/%s/issues/%s\n' "$1" "$2" "$3"
 }
 
-# shellcheck disable=SC2034  # the WIT_EDGE_* globals are read by the sourcing verb scripts, not within this lib
+# shellcheck disable=SC2034 # outside-limit: only the verb scripts that source this file read it
 wit_parse_edge_args() {
   local usage="$1" option="$2"
   shift 2
@@ -469,34 +468,8 @@ wit_parse_edge_args() {
   WIT_EDGE_OTHER_URL="$(wit_issue_url "$WIT_ID_OWNER" "$WIT_ID_REPO" "$WIT_ID_NUMBER")"
 }
 
-# shellcheck disable=SC2016  # jq program — $sv/$or are jq variables, not bash expansions
-readonly WIT_ITEM_JQ="$WIT_JQ_DEF_UTC_TS"'{
-  schema_version: $sv,
-  id: ("github:" + $or + "#" + (.number | tostring)),
-  title: .title,
-  state: (.state | ascii_downcase),
-  assignees: [(.assignees // [])[] | .login],
-  labels: [(.labels // [])[] | .name],
-  type: (.issueType.name // null),
-  blocked_by_count: ([(.blockedBy.nodes // [])[] | select(.state != "CLOSED" or .reasonRead == false
-    or .stateReason == "NOT_PLANNED" or .stateReason == "DUPLICATE" or .wontDoLabel == true)] | length),
-  blocked_by_wont_do_count: ([(.blockedBy.nodes // [])[] | select(.state == "CLOSED"
-    and (.stateReason == "NOT_PLANNED" or .stateReason == "DUPLICATE" or .wontDoLabel == true))] | length),
-  parent_id: (
-    if (.parent // null) != null and (.parent.url // null) != null
-    then (.parent.url
-          | capture("github.com/(?<o>[^/]+)/(?<r>[^/]+)/issues/(?<n>[0-9]+)")
-          | "github:" + .o + "/" + .r + "#" + .n)
-    else null
-    end),
-  url: .url,
-  created_at: (.createdAt | wit_utc_ts),
-  milestone: (.milestone.title // null),
-  native_status: (if (.nativeStatus // null) != null then .nativeStatus
-                  elif (.status | type) == "object" then (.status.name // null)
-                  elif (.status | type) == "string" and (.status | length) > 0 then .status
-                  else null end)
-}'
+WIT_ITEM_JQ="$WIT_JQ_DEF_UTC_TS$(<"$WIT_GH_ADAPTER_DIR/item.jq")" || exit "$EX_INTERNAL"
+readonly WIT_ITEM_JQ
 
 _wit_gh_read_binding() {
   local binding
@@ -555,7 +528,6 @@ wit_gh_annotate_blocker_reasons() {
     while IFS= read -r id; do
       args+=(-f "ids[]=$id")
     done <<<"$(jq -r --argjson i "$i" '.[$i:$i + 100][]' <<<"$ids")"
-    # shellcheck disable=SC2016  # GraphQL query — $ids is a GraphQL variable, not a bash expansion
     if out="$(wit_gh_read api graphql -f query='query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id stateReason labels(first:100){nodes{name}}}}}' \
       "${args[@]}" 2>/dev/null)" &&
       page="$(jq -ce '[(.data.nodes // [])[] | select(. != null)]' <<<"$out" 2>/dev/null)"; then
@@ -610,6 +582,23 @@ wit_list_lease_comments() {
     or .author_association == "COLLABORATOR" or .user.type == "Bot"))' <<<"$WIT_GH_OUT"
 }
 
+wit_load_lease_comment() {
+  local verb="$1" comment_id="$2" comment_issue
+  wit_run_gh read api "repos/$WIT_ID_OWNER/$WIT_ID_REPO/issues/comments/$comment_id" \
+    --jq '{body, issue: (.issue_url | capture("/issues/(?<n>[0-9]+)$") | .n)}'
+  comment_issue="$(jq -r '.issue // empty' <<<"$WIT_GH_OUT")"
+  if [[ "$comment_issue" != "$WIT_ID_NUMBER" ]]; then
+    printf '%s: comment %s belongs to issue #%s, not #%s\n' \
+      "$verb" "$comment_id" "${comment_issue:-unknown}" "$WIT_ID_NUMBER" >&2
+    exit "$EX_CONFLICT"
+  fi
+  WIT_LEASE_JSON="$(wit_lease_json "$(jq -r '.body' <<<"$WIT_GH_OUT")")"
+  if [[ -z "$WIT_LEASE_JSON" ]]; then
+    printf '%s: comment %s is not a work-item lease\n' "$verb" "$comment_id" >&2
+    exit "$EX_CONFLICT"
+  fi
+}
+
 wit_try_supersede_lease_comment() {
   local superseded
   superseded="$(jq -c --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '. + {superseded_at: $ts}' <<<"$4")"
@@ -635,31 +624,34 @@ wit_lease_released_by_run() {
 
 wit_hand_back_assignee() {
   local owner="$1" repo="$2" number="$3" login="$4" own="$5" leases now
-  _wit_list_at_clock "$owner" "$repo" "$number" || _wit_list_at_clock "$owner" "$repo" "$number" || leases='[]'
+  _wit_list_at_clock "$owner" "$repo" "$number" || leases='[]'
   _wit_login_holds_other "$leases" "$login" "$own" "$now" && return 0
   if wit_try_read_assignees "$owner" "$repo" "$number"; then
     jq -e --arg l "$login" 'any(.[]; . == $l)' <<<"$WIT_GH_OUT" >/dev/null || return 0
   fi
   wit_try_remove_assignee "$owner" "$repo" "$number" "$login"
-  _wit_list_at_clock "$owner" "$repo" "$number" || _wit_list_at_clock "$owner" "$repo" "$number" || return 0
+  _wit_list_at_clock "$owner" "$repo" "$number" || return 0
   _wit_login_holds_other "$leases" "$login" "$own" "$now" || return 0
   wit_try_add_assignee "$owner" "$repo" "$number" "$login"
-  _wit_list_at_clock "$owner" "$repo" "$number" || _wit_list_at_clock "$owner" "$repo" "$number" || return 0
+  _wit_list_at_clock "$owner" "$repo" "$number" || return 0
   _wit_login_holds_other "$leases" "$login" "$own" "$now" || wit_try_remove_assignee "$owner" "$repo" "$number" "$login"
 }
 
 _wit_list_at_clock() {
-  now="$(date -u +%s)"
-  leases="$(wit_list_lease_comments "$1" "$2" "$3")"
+  for _ in 1 2; do
+    now="$(date -u +%s)"
+    leases="$(wit_list_lease_comments "$1" "$2" "$3")" && return 0
+  done
+  return 1
 }
 
 _wit_login_holds_other() {
   local row cand now="$4"
   while IFS= read -r row; do
-    [[ -n "$row" && "$(jq -r '.id' <<<"$row")" != "$3" ]] || continue
+    [[ -n "$row" ]] || continue
     cand="$(wit_lease_json "$(jq -r '.body' <<<"$row")")"
     [[ -n "$cand" && "$(jq -r '.holder // empty' <<<"$cand")" == "$2" ]] || continue
     { wit_lease_is_live "$cand" "$now" || wit_lease_is_live "$cand" "$(date -u +%s)"; } && return 0
-  done < <(jq -c '.[]' <<<"$1")
+  done < <(jq -c --arg own "$3" '.[] | select((.id | tostring) != $own)' <<<"$1")
   return 1
 }

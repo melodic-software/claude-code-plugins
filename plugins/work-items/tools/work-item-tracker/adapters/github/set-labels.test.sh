@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -70,6 +69,12 @@ run() {
   RC=$?
   ERR="$(<"$TMP_ROOT/err")"
 }
+post_before_delete() {
+  local post del
+  post="$(grep -n -m1 -- '--method POST' "$LOG" | cut -d: -f1)"
+  del="$(grep -n -m1 -- '--method DELETE' "$LOG" | cut -d: -f1)"
+  [[ -n "$post" && -n "$del" && "$post" -lt "$del" ]] && echo true || echo false
+}
 
 run "github:o/r#9" --add "needs-human" --remove "agent-ready,needs-spec"
 assert_eq "add+remove → exit 0" "0" "$RC"
@@ -79,15 +84,11 @@ assert_eq "final labels keep non-removed labels" '["area: ci","needs-human"]' "$
 assert_contains "DELETE removes present label" "$(<"$LOG")" "--method DELETE repos/o/r/issues/9/labels/agent-ready"
 assert_not_contains "DELETE skips absent label" "$(<"$LOG")" "needs-spec"
 assert_eq "POST sends JSON labels array" '{"labels":["needs-human"]}' "$(jq -c . "$BODY")"
-POST_LINE="$(grep -n -- '--method POST' "$LOG" | head -n 1 | cut -d: -f1)"
-DEL_LINE="$(grep -n -- '--method DELETE' "$LOG" | head -n 1 | cut -d: -f1)"
-assert_eq "POST runs before DELETE" "true" "$([[ -n "$POST_LINE" && -n "$DEL_LINE" && "$POST_LINE" -lt "$DEL_LINE" ]] && echo true || echo false)"
+assert_eq "POST runs before DELETE" "true" "$(post_before_delete)"
 
 GH_STUB_CURRENT_NAMES='needs-human,area: ci' run "github:o/r#9" --add "needs-owner-decision" --remove "needs-human"
 assert_eq "hold-to-hold transition → exit 0" "0" "$RC"
-POST_LINE="$(grep -n -- '--method POST' "$LOG" | head -n 1 | cut -d: -f1)"
-DEL_LINE="$(grep -n -- '--method DELETE' "$LOG" | head -n 1 | cut -d: -f1)"
-assert_eq "hold-to-hold adds replacement before deleting prior hold" "true" "$([[ -n "$POST_LINE" && -n "$DEL_LINE" && "$POST_LINE" -lt "$DEL_LINE" ]] && echo true || echo false)"
+assert_eq "hold-to-hold adds replacement before deleting prior hold" "true" "$(post_before_delete)"
 
 GH_STUB_CURRENT_NAMES='needs-human,area: ci' GH_STUB_ADD_ERR="HTTP 500: Internal Server Error" run "github:o/r#9" --add "needs-owner-decision" --remove "needs-human"
 assert_eq "failed POST during hold transition exits non-zero" "true" "$([[ "$RC" -ne 0 ]] && echo true || echo false)"

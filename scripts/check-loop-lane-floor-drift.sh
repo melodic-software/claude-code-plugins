@@ -133,6 +133,11 @@ if ! grep -Fxq "$SOURCE" <<<"$CARRIERS"; then
   exit 2
 fi
 
+other_carriers=()
+while IFS= read -r carrier; do
+  [[ -z "$carrier" || "$carrier" == "$SOURCE" ]] || other_carriers+=("$carrier")
+done <<<"$CARRIERS"
+
 is_registered() {
   local candidate="$1" entry
   for entry in "${CONSUMERS[@]}"; do
@@ -146,11 +151,7 @@ if [[ "$MODE" == list ]]; then
   for entry in "${CONSUMERS[@]}"; do
     printf 'consumer %-6s %s\n' "${entry%% *}" "${entry#* }"
   done
-  carrier_count=0
-  while IFS= read -r carrier; do
-    [[ -n "$carrier" ]] || continue
-    [[ "$carrier" != "$SOURCE" ]] || continue
-    carrier_count=$((carrier_count + 1))
+  for carrier in ${other_carriers[@]+"${other_carriers[@]}"}; do
     if is_registered "$carrier"; then
       printf 'carrier registered   %s\n' "$carrier"
     elif reason="$(carrier_exemption "$carrier")"; then
@@ -158,16 +159,13 @@ if [[ "$MODE" == list ]]; then
     else
       printf 'carrier UNREGISTERED %s\n' "$carrier"
     fi
-  done <<<"$CARRIERS"
+  done
   printf 'check-loop-lane-floor-drift: 1 source, %s registered consumer(s), %s tracked carrier(s) found by the repo-wide scan.\n' \
-    "${#CONSUMERS[@]}" "$carrier_count"
+    "${#CONSUMERS[@]}" "${#other_carriers[@]}"
   exit 0
 fi
 
-while IFS= read -r carrier; do
-  [[ -n "$carrier" ]] || continue
-  [[ "$carrier" != "$SOURCE" ]] || continue
-
+for carrier in ${other_carriers[@]+"${other_carriers[@]}"}; do
   if reason="$(carrier_exemption "$carrier")"; then
     if is_registered "$carrier"; then
       report "CONTRADICTORY LISTING: $carrier is in CONSUMERS and in DATA_CARRIERS ($reason). A file is compared or excused, never both; drop one entry."
@@ -177,7 +175,7 @@ while IFS= read -r carrier; do
 
   is_registered "$carrier" ||
     report "UNREGISTERED COPY: $carrier inlines the operable floor but is not in this gate's registry. Add it to CONSUMERS in $(basename "$0") with its comparison mode (exact, or values for a re-wrapped blockquote); add it to DATA_CARRIERS there, with a reason, if it carries the marker as data; or remove the inlined block. A copy nothing watches is a copy the next contract change strands. Nothing written INSIDE the file exempts it: the exception list lives in the gate so a copy cannot quiet the gate itself."
-done <<<"$CARRIERS"
+done
 
 for entry in "${DATA_CARRIERS[@]}"; do
   dc_path="${entry%% *}"
@@ -240,7 +238,7 @@ if ((errors != 0)); then
 
 The rate-limits operable floor is inlined on purpose: an installed
 plugin cannot read a sibling plugin's files at runtime, so every consumer
-carries its own copy (docs/contracts/loop-lane/rate-limits-binding-contract.md). The
+carries its own copy (lib/references/loop-lane/rate-limits-binding-contract.md). The
 values are DECIDED in one place only:
 
   $SOURCE
@@ -253,13 +251,11 @@ EOF
   exit 1
 fi
 
-carriers_found="$(printf '%s\n' "$CARRIERS" | grep -c . || true)"
-
 for entry in "${DATA_CARRIERS[@]}"; do
   printf 'check-loop-lane-floor-drift: NOT COMPARED (data carrier): %s — %s\n' \
     "${entry%% *}" "${entry#* }"
 done
 
 printf 'check-loop-lane-floor-drift: %s consumer(s) match the operable floor in %s; the repo-wide scan found %s tracked carrier(s), %s excused as data carrier(s) above, and no unregistered copy.\n' \
-  "$checked" "$SOURCE" "$((carriers_found - 1))" "${#DATA_CARRIERS[@]}"
+  "$checked" "$SOURCE" "${#other_carriers[@]}" "${#DATA_CARRIERS[@]}"
 exit 0

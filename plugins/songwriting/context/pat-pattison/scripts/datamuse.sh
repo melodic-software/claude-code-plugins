@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Datamuse API helper for /songwriting:rhyme (Pat Pattison method).
-# https://www.datamuse.com/api/ requires an API key in every request from 2027-02-01.
+# API key required from 2027-02-01: https://www.datamuse.com/api/
 
 { set +x; } 2>/dev/null
 set -euo pipefail
@@ -69,8 +68,7 @@ check_key() {
   fi
 }
 
-# https://www.datamuse.com/api/ documents no key transport yet, so the key is not sent. When it
-# does, pass the key through stdin or a file (curl --config -), never as a command-line argument.
+# No documented way to send the key yet: https://www.datamuse.com/api/
 fetch() {
   local rc=0
   FETCHED="$(curl -fsSg "https://api.datamuse.com/words?$1&md=s&max=$max" 2>/dev/null)" || rc=$?
@@ -78,9 +76,9 @@ fetch() {
 }
 
 to_tsv() {
-  local out rc=0
-  out="$(printf '%s' "$1" | jq -r "$TSV_FILTER" 2>/dev/null)" || rc=$?
-  [[ $rc -eq 0 ]] || die "$EXIT_REQUEST" "unparsable reply from Datamuse"
+  local reply="$1" out
+  shift
+  out="$(printf '%s' "$reply" | jq -r "$@" 2>/dev/null)" || die "$EXIT_REQUEST" "unparsable reply from Datamuse"
   [[ -z "$out" ]] || printf '%s\n' "$out"
 }
 
@@ -95,7 +93,14 @@ if [[ -z "$MODE" || -z "$ARG" ]]; then
 fi
 
 case "$MODE" in
-  rhyme | near | cons | syn | ant | trg | jja | jjb | means | sounds | pattern | syllables | family) ;;
+  rhyme) param=rel_rhy ;;
+  near) param=rel_nry ;;
+  cons) param=rel_cns ;;
+  syn | ant | trg | jja | jjb) param="rel_$MODE" ;;
+  means) param=ml ;;
+  sounds) param=sl ;;
+  pattern | syllables) param=sp ;;
+  family) param="" ;;
   *)
     echo "unknown mode: $MODE" >&2
     usage
@@ -116,30 +121,14 @@ check_key
 word="$(jq -rn --arg w "$ARG" '$w | @uri')"
 word="${word//%20/+}"
 
-case "$MODE" in
-  rhyme) query="rel_rhy=$word" ;;
-  near) query="rel_nry=$word" ;;
-  cons) query="rel_cns=$word" ;;
-  syn | ant | trg | jja | jjb) query="rel_$MODE=$word" ;;
-  means) query="ml=$word" ;;
-  sounds) query="sl=$word" ;;
-  pattern) query="sp=$word" ;;
-  syllables)
-    query="sp=$word"
-    max=5
-    ;;
-  family)
-    fetch "rel_nry=$word"
-    near="$FETCHED"
-    fetch "rel_cns=$word"
-    rc=0
-    merged="$(printf '%s %s' "$near" "$FETCHED" | jq -s 'add | unique_by(.word) | sort_by(-(.score // 0))' 2>/dev/null)" || rc=$?
-    [[ $rc -eq 0 ]] || die "$EXIT_REQUEST" "unparsable reply from Datamuse"
-    to_tsv "$merged"
-    exit 0
-    ;;
-  *) ;;
-esac
+if [[ "$MODE" == family ]]; then
+  fetch "rel_nry=$word"
+  near="$FETCHED"
+  fetch "rel_cns=$word"
+  to_tsv "$near $FETCHED" -s "add | unique_by(.word) | sort_by(-(.score // 0)) | $TSV_FILTER"
+  exit 0
+fi
 
-fetch "$query"
-to_tsv "$FETCHED"
+[[ "$MODE" != syllables ]] || max=5
+fetch "$param=$word"
+to_tsv "$FETCHED" "$TSV_FILTER"

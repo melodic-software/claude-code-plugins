@@ -2,7 +2,6 @@
 # test-scope: plugins/bash-format/.claude-plugin/plugin.json
 # test-scope: plugins/bash-format/git-hooks/entries.json plugins/bash-format/git-hooks/adapters.sh plugins/bash-format/git-hooks/shfmt-rewrite.sh plugins/bash-format/git-hooks/lint.sh plugins/bash-format/git-hooks/lint-full.sh
 # test-scope: plugins/bash-format/lib/git-hooks/check-lib.sh plugins/bash-format/lib/git-hooks/install.mjs plugins/bash-format/lib/git-hooks/resolve-tool.sh
-# shellcheck disable=SC2016 # fixtures hold literal shell text, not expansions
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 
@@ -18,7 +17,7 @@ for tool in git shfmt jq node; do
   fi
 done
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -26,19 +25,12 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 source "$HERE/bash-format-test-helpers.sh"
 
 EC=$'[*.sh]\nindent_style = space\nindent_size = 2'
-n=0
 new_repo() {
-  n=$((n + 1))
-  REPO="$WORK/r$n"
-  git init -q -b main "$REPO"
-  git -C "$REPO" config user.name t
-  git -C "$REPO" config user.email t@example.invalid
+  init_repo
   if [[ "${1:-}" != NONE ]]; then
     printf '%s\n' "${1:-$EC}" >"$REPO/.editorconfig"
   fi
-  printf '#!/usr/bin/env bash\necho seed\n' >"$REPO/seed.sh"
-  git -C "$REPO" add -A
-  git -C "$REPO" commit -q -m seed --no-verify
+  seed_repo
 }
 
 SHEBANG='#!/usr/bin/env bash'
@@ -164,8 +156,7 @@ chmod +x "$WORK/flake/shfmt"
 new_repo
 printf '%s\n' "$TABBED" >"$REPO/a.sh"
 git -C "$REPO" add a.sh
-out="$(cd "$REPO" && PATH="$WORK/flake:$PATH" bash "$CHECK" 2>&1)"
-expect "an unclassified probe failure: exit 0, the file untouched, the skip said out loud" "0|bash-format: shfmt probe failed (shfmt-wrapper: transient startup failure); a.sh not formatted.|$TABBED" "$?|$out|$(cat "$REPO/a.sh")"
+expect "an unclassified probe failure: exit 0, the file untouched, the skip said out loud" "0|bash-format: shfmt probe failed (shfmt-wrapper: transient startup failure); a.sh not formatted.|$TABBED" "$(check_on_path "$WORK/flake:$PATH")|$(cat "$REPO/a.sh")"
 
 new_repo
 mkdir -p "$REPO/.githooks/bash-format"
@@ -193,42 +184,31 @@ printf 'cd /var\n' >>"$REPO/x.sh"
 git -C "$REPO" add x.sh
 expect "merge: a script the resolution edits is rewritten and listed" "0|x.sh|" "$(check "$REPO")"
 
-bin_without() {
-  mkdir -p "$1"
-  local t
-  for t in git bash sh sed awk cat mktemp rm dirname grep tr head jq shfmt; do
-    [[ "$t" == "$2" ]] || ln -s "$(real_tool::path "$t")" "$1/$t"
-  done
-}
-bin_without "$WORK/no-shfmt" shfmt
-bin_without "$WORK/no-jq" jq
+link_tools "$WORK/no-shfmt" jq
+link_tools "$WORK/no-jq" shfmt
 
 SF_INSTALL='see https://github.com/mvdan/sh#shfmt'
 new_repo
 printf '%s\n' "$TABBED" >"$REPO/a.sh"
 git -C "$REPO" add a.sh
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$WORK/no-shfmt" bash "$CHECK" 2>&1)"
 expect "missing shfmt where a section opts in: an agent fails with the install command" "1|FAIL: shfmt missing. Install: $SF_INSTALL
-To skip only while shfmt is missing: git -c checks.skipmissing=shfmt commit ..." "$?|$out"
-out="$(cd "$REPO" && PATH="$WORK/no-shfmt" bash "$CHECK" 2>&1)"
-expect "missing shfmt: a person gets a notice and exit 0" "0|NOTICE: shfmt missing, so this check did not run. Install: $SF_INSTALL" "$?|$out"
+Not run: this check. Not a fix: bypassing the hook.
+To skip only while shfmt is missing: git -c checks.skipmissing=shfmt commit ..." "$(CLAUDECODE=1 check_on_path "$WORK/no-shfmt")"
+expect "missing shfmt: a person gets a notice and exit 0" "0|NOTICE: shfmt missing, so this check did not run. Install: $SF_INSTALL" "$(check_on_path "$WORK/no-shfmt")"
 git -C "$REPO" config checks.skipmissing shfmt
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$WORK/no-shfmt" bash "$CHECK" 2>&1)"
-expect "missing shfmt named in checks.skipmissing: the rewrite is skipped with a line" "0|SKIPPED: shfmt (missing)" "$?|$out"
+expect "missing shfmt named in checks.skipmissing: the rewrite is skipped with a line" "0|SKIPPED: shfmt (missing)" "$(CLAUDECODE=1 check_on_path "$WORK/no-shfmt")"
 printf '%s\necho unstaged\n' "$TABBED" >"$REPO/a.sh"
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$WORK/no-shfmt" bash "$CHECK" 2>&1)"
-expect "missing shfmt skipped: a partly staged governed script is not refused" "0|SKIPPED: shfmt (missing)" "$?|$out"
+expect "missing shfmt skipped: a partly staged governed script is not refused" "0|SKIPPED: shfmt (missing)" "$(CLAUDECODE=1 check_on_path "$WORK/no-shfmt")"
 git -C "$REPO" config --unset checks.skipmissing
 printf '%s\n' "$TABBED" >"$REPO/a.sh"
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$WORK/no-jq" bash "$CHECK" 2>&1)"
+out="$(CLAUDECODE=1 check_on_path "$WORK/no-jq")"
 expect "missing jq where a section opts in: an agent fails, since the subscript guard needs it" \
-  "1|FAIL: jq missing. Install: see https://jqlang.org/download/" "$?|${out%%$'\n'*}"
+  "1|FAIL: jq missing. Install: see https://jqlang.org/download/" "${out%%$'\n'*}"
 
 new_repo NONE
 printf '%s\n' "$TABBED" >"$REPO/a.sh"
 git -C "$REPO" add a.sh
-out="$(cd "$REPO" && CLAUDECODE=1 PATH="$WORK/no-shfmt" bash "$CHECK" 2>&1)"
-expect "missing shfmt where no section opts in: nothing needs it" "0|" "$?|$out"
+expect "missing shfmt where no section opts in: nothing needs it" "0|" "$(CLAUDECODE=1 check_on_path "$WORK/no-shfmt")"
 
 new_repo NONE
 mkdir -p "$REPO/pkg" "$REPO/other"

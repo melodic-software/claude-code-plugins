@@ -71,17 +71,15 @@ Resolve at runtime, never hardcode machine-specific paths:
 - **Pointer**: when the computed transcript or auto-memory path misses, fetch
   [Where transcripts are stored](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored)
   and [auto memory's Storage location](https://code.claude.com/docs/en/memory#storage-location) live.
-- **Score history** (plugin state): `${CLAUDE_PLUGIN_DATA}/scores/<project-slug>.md`. Survives
-  plugin updates, never lands in the consumer's repo
 - Parser: `${CLAUDE_PLUGIN_ROOT}/scripts/parse_transcript.py`, run per
   [`${CLAUDE_PLUGIN_ROOT}/reference/transcript-parser.md`](${CLAUDE_PLUGIN_ROOT}/reference/transcript-parser.md)
 - **Lane transcript sink** (`ci-runs` only): `--sink <dir>`, else the `lane_transcript_sink`
   option under "Session settings". Neither set: stop and ask for `--sink`. There is no default
   location. Its layout is the lane-transcripts contract
-  (`docs/contracts/lane-transcripts/README.md` in this plugin's marketplace repository); the
+  (`lib/references/lane-transcripts.md` in this plugin's marketplace repository); the
   resolver is `${CLAUDE_PLUGIN_ROOT}/scripts/lane_legs.py`
 - **Lane score history** (`ci-runs` only): `${CLAUDE_PLUGIN_DATA}/scores/lanes/<lane>.md`, one
-  file per lane
+  file per lane. Survives plugin updates, never lands in the consumer's repo
 
 ## Step 0: Detect mode
 
@@ -91,11 +89,11 @@ Resolve at runtime, never hardcode machine-specific paths:
 | "quick retro", short session, limited context | **quick** | [context/quick.md](context/quick.md), abbreviated pass |
 | `ci-runs`, or CI lane runs to look back on | **ci-runs** | [context/ci-runs.md](context/ci-runs.md), the session phases over sealed lane legs; `quick` after `ci-runs` is its depth, not quick mode |
 
-Score history across sessions names no retro mode. Before reading any mode, stop on a bare "how am
-I doing", a request for scores, or a `trends` argument, and name `/session-flow:audit-sessions trends`;
-"how did I do this session", a question about this one session, still runs a retro.
-That action reads the history this skill writes and adds delivery metrics; this skill analyzes no
-session for it.
+A look across sessions names no retro mode. Before reading any mode, stop on a bare "how am
+I doing" or a `trends` argument, and name `/session-flow:audit-sessions trends`, which reads CI lane
+score history and delivery metrics; this skill analyzes no session for it.
+"How did I do this session", a question about this one session, still runs a retro. A session gets no
+score: when asked for one, say so and report the findings.
 
 A retro of one pull request (its sessions, its review comments) names no retro mode: stop and name
 `/session-flow:audit-sessions pr --number <n> --repo '<owner/repo>'`.
@@ -187,12 +185,12 @@ are retention-swept (`cleanupPeriodDays`), and the conversation itself has no du
 
 If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the sentence below and the `/insights` offer under Routing, and write nothing in their place, not even a note that it was skipped or why.
 
-If /export is available in your session (gate basis: **Verification record: `/export`** below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion and write `Withheld suggestion (unattended): /export` in the output.
+If /export is available in your session (gate basis: **Verification record: `/export`** below) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt`. When the memory root has no self-ignore guard (a `.gitignore` containing `*`), say the export needs one first, and create neither guard nor folder before the person says yes. This skill never invokes `/export` itself. **`--unattended`:** make no suggestion and write `Withheld suggestion (unattended): /export` in the output.
 
 ## Verification record: `/export`
 
 - **Decision.** Suggest `/export` to the person and never run it: it is a built-in interactive command the Skill tool does not list and headless runs refuse. A command that is not available to the person is left out of the menu.
-- **Probe record.** The `export` → `session-flow:retro` entry of `docs/native-surfaces.md` in this plugin's marketplace repository holds the headless refusal, the invocation mode, and the trigger that reopens this decision.
+- **Probe.** Our headless run of `/export <path>` was refused and wrote no file (2026-08-24), and the command is not a prompt, so the Skill tool never lists it. Reopen the decision when a release gives `/export` a headless form or a format or redaction option, or Claude Code gains a surface for sharing a conversation.
 - **Pointer.** When deciding whether `/export` can run headless or take a format or redaction flag, fetch the `/export` row of [Commands § All commands](https://code.claude.com/docs/en/commands#all-commands) live.
 
 ## Boundary, the built-in `/insights` command
@@ -225,13 +223,10 @@ live from the records in [reference/native-insights.md](reference/native-insight
 - **Does not fetch or open sealed lane transcripts.** CI only seals them; a puller with the private
   key opens them into the sink on the person's machine, and `ci-runs` reads that sink there
 - **Does not review code quality**. That's its review stage
+- **Does not score a session**. Only `ci-runs` scores, one row per lane run
 - **Does not write scores or reports into the consumer's repo**. Plugin state stays in
   `${CLAUDE_PLUGIN_DATA}`; only user-approved codifications (rule edits, memory entries) land
   outside it
-- **Does not read a consumer-supplied scoring rubric**. The five dimensions are fixed plugin
-  identity, not consumer config, and there is no seam to swap them. What adapts is what each
-  dimension scores *against* (your repo's conventions, session-type calibration), never the
-  dimensions themselves.
 
 ## Spoke paths
 
@@ -246,8 +241,8 @@ writing it into a brief: a `${…}` token in a spoke reaches the Bash tool unsub
 
 - A finding to turn into a check or an instruction line, a reviewer miss included:
   /corrections:codify "`<the mistake>`".
-- Check whether what this retro found recurs across every session on the machine, or see the score
-  history with delivery metrics: /session-flow:audit-sessions sweep, or
+- Check whether what this retro found recurs across every session on the machine, or see CI lane
+  scores with delivery metrics: /session-flow:audit-sessions sweep, or
   /session-flow:audit-sessions trends.
 - Every stored session for one work item: /session-flow:audit-sessions ticket --pattern '`<regex>`'.
   Session mode calls it when given `--pattern` ([context/session.md](context/session.md), "Ticket section").

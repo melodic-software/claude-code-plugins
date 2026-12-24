@@ -60,8 +60,17 @@ err() {
   FINDINGS=$((FINDINGS + 1))
 }
 
-expand_tilde() { worktree_root_expand_tilde "$1"; }
 canon() { worktree_root_canon "$1"; }
+
+common_of() {
+  local c
+  c=$(git -C "$1" rev-parse --git-common-dir 2>/dev/null | tr -d '\r') || return 1
+  [[ -n "$c" ]] || return 1
+  if [[ "$c" != /* && ! "$c" =~ ^[A-Za-z]:/ ]]; then
+    c="$1/$c"
+  fi
+  canon "$c"
+}
 
 if ! git -C "$repo_dir" rev-parse --git-dir >/dev/null 2>&1; then
   err "repository unreadable at $repo_dir — not a git repository, or dubious ownership (safe.directory). Until this resolves, any 'git -C <here> config --get worktreeroot.path' silently returns the GLOBAL value as if it were this repository's answer (rc=0, no stderr). Fix: run from a repository, or 'git config --global --add safe.directory <path>'."
@@ -69,11 +78,8 @@ if ! git -C "$repo_dir" rev-parse --git-dir >/dev/null 2>&1; then
 fi
 
 git_dir=$(git -C "$repo_dir" rev-parse --absolute-git-dir 2>/dev/null | tr -d '\r')
-common_dir=$(git -C "$repo_dir" rev-parse --git-common-dir 2>/dev/null | tr -d '\r')
-if [[ -n "$common_dir" && "$common_dir" != /* && ! "$common_dir" =~ ^[A-Za-z]:/ ]]; then
-  common_dir="$(git -C "$repo_dir" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')/$common_dir"
-fi
-if [[ -n "$git_dir" && -n "$common_dir" && "$(canon "$git_dir")" != "$(canon "$common_dir")" ]]; then
+own_common="$(common_of "$repo_dir")"
+if [[ -n "$git_dir" && -n "$own_common" && "$(canon "$git_dir")" != "$own_common" ]]; then
   note "linked worktree: gitdir is $git_dir (under the main repository), so gitdir-anchored includeIf conditions classify this worktree WITH its repository — and a pattern anchored at this worktree's own tree path matches nothing, ever."
 fi
 
@@ -98,10 +104,10 @@ if [[ "$(git --version 2>/dev/null)" =~ ([0-9]+)\.([0-9]+) ]]; then
 fi
 
 is_include_file() {
-  local c k
+  local c
   c="$(canon "$1")"
-  for k in ${inc_resolved[@]+"${inc_resolved[@]}"}; do
-    [[ "$k" == "$c" ]] && return 0
+  for INC_IDX in ${inc_resolved[@]+"${!inc_resolved[@]}"}; do
+    [[ "${inc_resolved[INC_IDX]}" == "$c" ]] && return 0
   done
   return 1
 }
@@ -168,20 +174,15 @@ else
   win_origin="${val_origins[win_idx]}"
   supplied_by="$win_origin"
   win_from_include=0
-  win_origin_canon="$(canon "$win_origin")"
-  for idx in ${inc_resolved[@]+"${!inc_resolved[@]}"}; do
-    if [[ "${inc_resolved[idx]}" == "$win_origin_canon" ]]; then
-      supplied_by="includeIf \"${inc_conds[idx]}\" via $win_origin"
-      win_from_include=1
-      break
-    fi
-  done
+  if is_include_file "$win_origin"; then
+    supplied_by="includeIf \"${inc_conds[INC_IDX]}\" via $win_origin"
+    win_from_include=1
+  fi
   ok "$winning_key = $win_val (supplied by $supplied_by)"
 
   if ((nvals > 1)); then
     losing_include=0
     for ((idx = 0; idx < win_idx; idx++)); do
-      # shellcheck disable=SC2310  # pure predicate; both branches are handled
       if is_include_file "${val_origins[idx]}"; then
         losing_include=1
         break
@@ -199,33 +200,24 @@ else
     note "a scoped read ('git config --global --get $winning_key', includes OFF by default when a scope flag is given) returns '${scoped_val:-<nothing>}' here, not '$win_val' — consumers must never pass a scope flag without --includes"
   fi
 
-  root_expanded="$(expand_tilde "$win_val")"
+  root_expanded="$(worktree_root_expand_tilde "$win_val")"
   if [[ -e "$root_expanded" ]] && git -C "$root_expanded" rev-parse --show-toplevel >/dev/null 2>&1; then
     warn "the resolved root $win_val sits INSIDE a git working tree — the one placement the convention exists to prevent; point it at a directory outside every repository"
   fi
 fi
 
-common_of() {
-  local c
-  c=$(git -C "$1" rev-parse --git-common-dir 2>/dev/null | tr -d '\r') || return 1
-  [[ -n "$c" ]] || return 1
-  if [[ "$c" != /* && ! "$c" =~ ^[A-Za-z]:/ ]]; then
-    c="$1/$c"
-  fi
-  canon "$c"
-}
-
-own_common="$(canon "$common_dir")"
 nested_porcelain="$(mktemp)" || nested_porcelain=""
 if [[ -n "$nested_porcelain" ]] && git -C "$repo_dir" worktree list --porcelain -z >"$nested_porcelain" 2>/dev/null; then
   worktree_facts_parse_z "$nested_porcelain"
+  _worktree_root_canon_prime ${WT_FACT_PATH[@]+"${WT_FACT_PATH[@]}"}
   owner_main="${WT_FACT_PATH[0]:-$repo_dir}"
   root_canon=""
   [[ -n "$root_expanded" ]] && root_canon="$(canon "$root_expanded")"
   for wt_idx in ${WT_FACT_PATH[@]+"${!WT_FACT_PATH[@]}"}; do
     [[ "${WT_FACT_LINKED[wt_idx]}" == "yes" ]] || continue
     wt_path="${WT_FACT_PATH[wt_idx]}"
-    wt_canon="$(canon "$wt_path")"
+    wt_canon=""
+    worktree_root_canon_to wt_canon "$wt_path"
     if [[ -n "$root_canon" && "$wt_canon" == "$root_canon"/* ]]; then
       continue
     fi

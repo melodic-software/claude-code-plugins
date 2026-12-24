@@ -5,7 +5,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/ready-skip-comment.sh"
 HOLDS="$SCRIPT_DIR/check-ready-holds.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
@@ -13,20 +13,16 @@ source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 build() { bash "$SCRIPT" --login octocat "$@" 2>/dev/null; }
 
-# The backticks below are literal markdown, not command substitution.
-# shellcheck disable=SC2016
 WANT='- `code-review` skipped by octocat for this run: `model is rate-limited`'
 out=$(build --reason "model is rate-limited" --step code-review)
 assert_exit "one skipped step builds a comment" 0 "$?"
 assert_eq "the comment is the step line" "$WANT" "$out"
 
-# shellcheck disable=SC2016
 out=$(build --reason "usage exhausted" --step verify --step base-merge)
 assert_eq "several steps are listed in run order" \
   $'- `base-merge` skipped by octocat for this run: `usage exhausted`\n- `verify` skipped by octocat for this run: `usage exhausted`' "$out"
 
 out=$(build --reason $'fixes #99 don\'t merge <!-- `x` @team\nnext' --step code-review)
-# shellcheck disable=SC2016
 assert_eq "the reason is neutralized inside one code span" \
   $'- `code-review` skipped by octocat for this run: `fixes-99 don\'t-merge  !--  x   team next`' "$out"
 out=$(build --reason "Closes: 4, resolved 5, Do Not   merge" --step verify)

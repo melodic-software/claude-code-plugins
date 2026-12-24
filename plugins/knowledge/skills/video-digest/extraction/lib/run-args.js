@@ -14,21 +14,6 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-/**
- * Argument + environment helpers for the youtube extraction launcher (`run.mjs`).
- *
- * The launcher accepts OPTIONAL leading flags ahead of the target script that
- * wire the knowledge plugin's personal userConfig options (`library_dir` and the
- * yt-dlp / throttle scalars) into the pipeline WITHOUT a shell-specific env prefix:
- * `VIDEO_DIGEST_WORK_ROOT=… node …` is bash-only (it fails under PowerShell), so each
- * option is passed as a cross-platform double-quoted CLI arg and translated here
- * into the environment variable the extraction child already reads. The env vars
- * are an internal launcher-to-child interface, not a consumer-facing channel.
- * `--data-dir` carries the plugin data directory the same way (see `resolvePluginData`).
- *
- * Both helpers are pure so the launcher's contract is unit-testable without
- * spawning a child process.
- */
 
 const LEADING_FLAGS = {
   "--data-dir": { key: "dataDir", env: "CLAUDE_PLUGIN_DATA", valueLabel: "directory value" },
@@ -80,12 +65,6 @@ const LEADING_FLAGS = {
  */
 
 /**
- * Split the launcher's argv (already sliced past `node run.mjs`) into any leading
- * option flags, the target script, and its remaining arguments. Flags are honored
- * only in the leading position and in any order; the first token that is not a
- * known flag is the script, so a script argument that happens to match a flag name
- * is left untouched.
- *
  * @param {string[]} argv
  * @returns {RunArgs}
  */
@@ -106,11 +85,6 @@ export function parseRunArgs(argv) {
 }
 
 /**
- * Build the child process environment, layering each supplied launcher flag onto
- * the inherited environment as the variable the extraction child reads. Empty or
- * missing flags are skipped, so an unset option leaves the environment untouched
- * and the child's own default/fallback applies.
- *
  * @param {NodeJS.ProcessEnv} baseEnv
  * @param {Partial<RunArgs>} [flags]
  * @returns {NodeJS.ProcessEnv}
@@ -130,10 +104,8 @@ export function buildChildEnv(baseEnv, flags = {}) {
   return { ...baseEnv, ...overlay };
 }
 
-/** The data directory resolver every knowledge extraction entry point shares. */
 const { resolvePluginData } = await import(_pluginUrl("vendor/node-launcher/run.mjs").href);
 export { resolvePluginData };
 
-/** The `library_dir` value expander, owned by the plugin-level work-root module. */
 const { expandPathValue } = await import(_pluginUrl("scripts/work-root.mjs").href);
 export { expandPathValue };

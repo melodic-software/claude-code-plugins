@@ -1,43 +1,16 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-
-function findPluginRoot(fromUrl) {
-  let dir = dirname(fileURLToPath(fromUrl));
-  while (!existsSync(join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
-    dir = parent;
-  }
-  return dir;
-}
-
-const PLUGIN_ROOT = findPluginRoot(import.meta.url);
-const pluginUrl = (rel) => pathToFileURL(join(PLUGIN_ROOT, rel));
-
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { pluginUrl } from "./plugin-root.mjs";
+import { isPublishablePage, scanTextOf } from "./publishable-page.mjs";
+import { effectiveVisibility, lookupVisibility, prFromFacts, rankOf } from "./repo-visibility.mjs";
 const { findMachine, findSecret } = await import(pluginUrl("lib/publish-gate.mjs").href);
-const { validateView } = await import(pluginUrl("lib/view-builder.mjs").href);
-import { VISIBILITY_RANK, effectiveVisibility, lookupVisibility, prFromFacts } from "./repo-visibility.mjs";
 
 const VALID_TYPES = new Set(["generic", "embedded_html"]);
 const SHA_RE = /^[0-9a-f]{7,40}$/i;
 const DEFAULT_NAME = "pr-change-explainer";
-
-function dataStrings(html) {
-  const block = /<script type="application\/json" id="rv-data">([\s\S]*?)<\/script>/.exec(html);
-  const out = [];
-  const walk = (value) => {
-    if (typeof value === "string") out.push(value);
-    else if (value && typeof value === "object") Object.values(value).forEach(walk);
-  };
-  try {
-    walk(JSON.parse(block?.[1] ?? "null"));
-  } catch {
-  }
-  return out;
-}
 
 function defaultExecGh(args, env) {
   return spawnSync("gh", args, { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });
@@ -57,7 +30,6 @@ function repoFlagValue(host, repo) {
   return host && host.toLowerCase() !== "github.com" ? `${host.toLowerCase()}/${repo}` : repo;
 }
 
-/** @returns {{exit: number, result: object}} */
 export function publishPrArtifact({
   page,
   host = "github.com",
@@ -83,10 +55,10 @@ export function publishPrArtifact({
   }
   const content = readFileSync(page, "utf8");
   const isHtml = type === "embedded_html" || (!type && /\.html?$/i.test(page));
-  if (isHtml && (!validateView(content).ok || /connect-src http:\/\/127\.0\.0\.1:\d{1,5}"/.test(content))) {
+  if (isHtml && !isPublishablePage(content)) {
     return { exit: 2, result: { medium: "file", reason: "not a self-contained page built for publishing" } };
   }
-  const scanText = isHtml ? [content, ...dataStrings(content)].join("\n") : content;
+  const scanText = isHtml ? scanTextOf(content) : content;
   const secret = findSecret(scanText);
   if (secret) {
     return {
@@ -101,13 +73,12 @@ export function publishPrArtifact({
     if (!cache.has(key)) cache.set(key, lookup(h, r));
     return cache.get(key);
   };
-  const rank = (vis) => VISIBILITY_RANK[vis] ?? VISIBILITY_RANK.UNKNOWN;
   const prVisibility = cachedLookup(host, repo);
   const visibility = effectiveVisibility({ host, repo, pr }, factsPath, { extraRepos, lookup: cachedLookup });
   if (prVisibility === "UNKNOWN" || visibility === "UNKNOWN") {
     return { exit: 4, result: { medium: "file", reason: "repository or source visibility could not be verified; PR Artifact publish is refused" } };
   }
-  if (rank(visibility) > rank(prVisibility)) {
+  if (rankOf(visibility) > rankOf(prVisibility)) {
     return {
       exit: 4,
       result: { medium: "file", reason: `the page draws on a ${visibility} source but the pull request's repository is ${prVisibility}; PR Artifact publish is refused` },

@@ -4,7 +4,6 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { inspect } from "node:util";
 import { boundRun, chartRun, configText } from "./backends/cfg.ts";
 import { plainText } from "./backends/plain-text.ts";
 import { readConfig } from "./frontends/config.ts";
@@ -70,14 +69,6 @@ export function* fileLines(file: string) {
 export const PINNED_FLAGS = ["-workers", "1", "-fp", "0", "-lncheck", "final"];
 
 export type Tlc = { jar: string; java: string };
-
-export const messageOf = (error: unknown) =>
-  typeof error === "object" &&
-  error !== null &&
-  "message" in error &&
-  typeof error.message === "string"
-    ? error.message
-    : inspect(error);
 
 type Held = Output & { settle(): void };
 
@@ -201,7 +192,7 @@ const runToFiles = (
     });
   });
 
-const exitClass = (status: number | null) =>
+const exitClass = (status: number | null): CheckResult["exit"] =>
   status === 0 ? 0 : status === 11 || status === 12 || status === 13 ? 1 : 2;
 
 const tail = (r: FileResult) => {
@@ -283,7 +274,7 @@ export async function check(
   const checks = readChecks({ configFile, config: cfg });
   const folder = path.dirname(path.resolve(specFile));
   const jar = path.resolve(tlc.jar);
-  const java = tlc.java.includes("/") ? path.resolve(tlc.java) : tlc.java;
+  const java = /[\\/]/.test(tlc.java) ? path.resolve(tlc.java) : tlc.java;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-"));
   const opened: Held[] = [];
   try {

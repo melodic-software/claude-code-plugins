@@ -54,7 +54,6 @@ describe("formatClock", () => {
 });
 
 describe("recording a mismatch", () => {
-  /** @type {string} */
   let sliceDir;
 
   beforeEach(async () => {

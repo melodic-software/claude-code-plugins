@@ -41,13 +41,17 @@ Exit codes:
     2  usage error, or the result file is missing, unreadable, or not JSON
 """
 
+from __future__ import annotations
+
 import argparse
+import importlib.util
 import json
 import math
 import pathlib
 import sys
+from types import ModuleType
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 Z95 = 1.959963984540054
 MIN_CASES = 3
@@ -67,19 +71,33 @@ GRADER_VOTES = ("judgeVotes", "votes", "judge_votes")
 VOTE_VERDICT = ("passed", "pass", "verdict", "vote")
 
 
+def load_model_id() -> ModuleType:
+    path = pathlib.Path(__file__).resolve().with_name("model_id.py")
+    spec = importlib.util.spec_from_file_location("model_id", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+MODEL_ID = load_model_id()
+
+
 def mean(values):
     return sum(values) / len(values)
 
 
-def is_number(value):
+def is_number(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def dict_items(value):
+    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
 def definitions(case):
-    defs = case.get(CASE_GRADER_DEFS)
-    if not isinstance(defs, list):
-        return {}
-    return {d.get(GRADER_NAME): d for d in defs if isinstance(d, dict)}
+    return {d.get(GRADER_NAME): d for d in dict_items(case.get(CASE_GRADER_DEFS))}
 
 
 def grader_weight(grader, defs):
@@ -90,10 +108,7 @@ def grader_weight(grader, defs):
 
 
 def recomputed_score(run, defs):
-    graders = run.get(RUN_GRADERS)
-    graders = (
-        [g for g in graders if isinstance(g, dict)] if isinstance(graders, list) else []
-    )
+    graders = dict_items(run.get(RUN_GRADERS))
     scored = [g for g in graders if g.get(GRADER_SCORED) is not False]
     total = sum(grader_weight(g, defs) for g in scored)
     if not total:
@@ -119,9 +134,7 @@ def run_score(run, defs, where, notes):
 def arm_runs(case, arm):
     arms = case.get("arms")
     runs = arms.get(arm) if isinstance(arms, dict) else None
-    return (
-        [run for run in runs if isinstance(run, dict)] if isinstance(runs, list) else []
-    )
+    return dict_items(runs)
 
 
 def incomparable(case):
@@ -290,9 +303,7 @@ def agreement(cases):
         defs = definitions(case)
         for arm in ARMS:
             for run in arm_runs(case, arm):
-                for grader in run.get(RUN_GRADERS) or []:
-                    if not isinstance(grader, dict):
-                        continue
+                for grader in dict_items(run.get(RUN_GRADERS)):
                     name = grader.get(GRADER_NAME)
                     kind = defs.get(name, {}).get(GRADER_TYPE, grader.get(GRADER_TYPE))
                     votes = run_votes(grader)
@@ -331,6 +342,11 @@ def load_result(path):
         sys.stderr.write(f"error: {path} is not a result document\n")
         return None
     return result
+
+
+def compare_setup(result: object, baseline: object) -> list[str]:
+    reason = MODEL_ID.other_models(result, baseline)
+    return [f"compare verdict: not comparable: {reason}"] if reason else []
 
 
 def main(argv=None):
@@ -389,10 +405,7 @@ def main(argv=None):
         method = "normal"
     lines += report(result, args.threshold, method)
     if args.grader_agreement:
-        cases = result.get("cases")
-        lines += agreement(
-            [c for c in cases if isinstance(c, dict)] if isinstance(cases, list) else []
-        )
+        lines += agreement(dict_items(result.get("cases")))
     if args.baseline is not None:
         baseline = load_result(args.baseline)
         if baseline is None:
@@ -404,15 +417,17 @@ def main(argv=None):
                 )
             )
         else:
-            lines += compare(result, baseline, args.margin)
+            lines += compare_setup(result, baseline) or [
+                *MODEL_ID.version_note(result, baseline),
+                *compare(result, baseline, args.margin),
+            ]
     for line in lines:
         print(line)
     return 0
 
 
 def case_rows(result):
-    cases = result.get("cases")
-    cases = [c for c in cases if isinstance(c, dict)] if isinstance(cases, list) else []
+    cases = dict_items(result.get("cases"))
     lines, notes, rows = [], [], {}
     two_arm = any(arm_runs(case, "without") for case in cases)
     for case in cases:

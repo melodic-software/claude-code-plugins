@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # recorder scripts and expected script text are single-quoted on purpose
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -37,31 +36,47 @@ sum_of() {
   s="$(sha256sum <"/proc/$1/cmdline")"
   printf '%s' "${s%% *}"
 }
-spawn() {
-  bash -c 'printf %s "$1" >/proc/self/comm; while :; do sleep 1; done' spawned "$1" &
-  P=$!
-  PIDS+=("$P")
+wait_comm() {
   for _ in $(seq 50); do
-    [[ "$(cat "/proc/$P/comm" 2>/dev/null)" == "$1" ]] && return 0
+    [[ "$(cat "/proc/$1/comm" 2>/dev/null)" == "$2" ]] && return 0
     sleep 0.1
   done
   return 1
 }
+spawn() {
+  bash -c 'printf %s "$1" >/proc/self/comm; while :; do sleep 1; done' spawned "$1" &
+  P=$!
+  PIDS+=("$P")
+  wait_comm "$P" "$1"
+}
 
 N=0
+build_at() {
+  local script="$1" capture="$2"
+  shift 2
+  rc=0
+  python3 -I "$BUILD" --write "$script" --capture "$capture" "$@" >"$T/out" 2>"$T/err" || rc=$?
+  out="$(cat "$T/out")"
+  err="$(cat "$T/err")"
+}
 build() {
   N=$((N + 1))
   mkdir -p "$T/case-$N"
   S="$T/case-$N/capture.sh"
   C="$T/case-$N/threads.txt"
-  rc=0
-  python3 -I "$BUILD" --write "$S" --capture "$C" "$@" >"$T/out" 2>"$T/err" || rc=$?
-  out="$(cat "$T/out")"
-  err="$(cat "$T/err")"
+  build_at "$S" "$C" "$@"
+}
+expect_refused() {
+  if [[ "$rc" == "$2" && "$err" == *"${3:-}"* ]]; then pass "$1"; else fail "$1" "rc=$rc: $err"; fi
 }
 run_script() {
   src=0
   sh "$S" 2>"$T/serr" || src=$?
+  serr="$(cat "$T/serr")"
+}
+run_shown() {
+  src=0
+  printf '%s\n' "$2" | PATH="$T/bin:$PATH" TMPDIR="$T/stage-tmp" "$1" -s 2>"$T/serr" || src=$?
   serr="$(cat "$T/serr")"
 }
 launch_args() {
@@ -113,26 +128,14 @@ else
   fi
 
   build --pid "$A" --uid "$UID_NOW" --start-time "$(start_of "$A")" --sha256 "$(printf '%064d' 0)" -- rec '<pid>'
-  if [[ "$rc" == 3 && "$err" == *"command line sha256"* ]]; then
-    pass "the builder refuses a hash that differs"
-  else
-    fail "the builder refuses a hash that differs" "rc=$rc: $err"
-  fi
+  expect_refused "the builder refuses a hash that differs" 3 "command line sha256"
 
   build --pid "$A" --uid "$((UID_NOW + 1))" --start-time "$(start_of "$A")" --sha256 "$(sum_of "$A")" -- rec '<pid>'
-  if [[ "$rc" == 3 && "$err" == *"is not this user's uid"* ]]; then
-    pass "the builder refuses a recorded uid other than the caller's"
-  else
-    fail "the builder refuses a recorded uid other than the caller's" "rc=$rc: $err"
-  fi
+  expect_refused "the builder refuses a recorded uid other than the caller's" 3 "is not this user's uid"
 
   for bad in "0$A" "${A}x" "-$A" ""; do
     build --pid "$bad" --uid "$UID_NOW" --start-time "$(start_of "$A")" --sha256 "$(sum_of "$A")" -- rec '<pid>'
-    if [[ "$rc" == 3 && "$err" == *"fails its format check"* ]]; then
-      pass "the builder refuses pid '$bad' by its format"
-    else
-      fail "the builder refuses pid '$bad' by its format" "rc=$rc: $err"
-    fi
+    expect_refused "the builder refuses pid '$bad' by its format" 3 "fails its format check"
   done
 
   build "${LA[@]}" -- sh -c 'echo "threads of $1"; kill "$1"; sleep 0.5' recorder '<pid>'
@@ -169,10 +172,7 @@ for _ in $(seq 50); do
 done
 K="$(cat "$T/child" 2>/dev/null)"
 PIDS+=("$K")
-for _ in $(seq 50); do
-  [[ "$(cat "/proc/$K/comm" 2>/dev/null)" == sleep ]] && break
-  sleep 0.1
-done
+wait_comm "$K" sleep
 mapfile -t LW < <(launch_args "$W")
 build "${LW[@]}" --child -- sh -c 'echo "threads of $1"' recorder '<pid>'
 if [[ "$rc" == 0 && "$out" == *"child $K of $W: uid $UID_NOW"* && "$out" == *"check $K $UID_NOW $(start_of "$K") $(sum_of "$K") $W"* ]]; then
@@ -189,11 +189,7 @@ fi
 
 mapfile -t LK < <(launch_args "$K")
 build "${LK[@]}" --child -- rec '<pid>'
-if [[ "$rc" == 3 && "$err" == *"0 child processes, not one"* ]]; then
-  pass "--child on a process with no child is refused"
-else
-  fail "--child on a process with no child is refused" "rc=$rc: $err"
-fi
+expect_refused "--child on a process with no child is refused" 3 "0 child processes, not one"
 
 build --attach-pid "$K" -- sh -c 'echo "threads of $1"' recorder '<pid>'
 if [[ "$rc" == 0 && "$out" == *"attached process $K: uid $UID_NOW, start time $(start_of "$K")"* && "$out" == *"check $K $UID_NOW $(start_of "$K") $(sum_of "$K")"* ]]; then
@@ -219,12 +215,11 @@ mkdir -p "$T/bin" "$T/stage-tmp"
 printf '#!/bin/sh\nexec "$@"\n' >"$T/bin/sudo"
 chmod +x "$T/bin/sudo"
 build --attach-pid "$K" --elevate sudo -- sh -c 'printf "threads of %s" "$1" >"$2"' recorder '<pid>' '<file>'
-src=0
-printf '%s\n' "$out" | PATH="$T/bin:$PATH" TMPDIR="$T/stage-tmp" sh -s 2>"$T/serr" || src=$?
+run_shown sh "$out"
 if [[ "$rc" == 0 && "$src" == 0 && "$(cat "$C" 2>/dev/null)" == "threads of $K" && -z "$(ls -A "$T/stage-tmp")" ]]; then
   pass "an elevated <file> capture is copied from the stage directory, which is removed"
 else
-  fail "an elevated <file> capture is copied from the stage directory, which is removed" "rc=$rc src=$src: $(cat "$T/serr") stage=$(ls -A "$T/stage-tmp")"
+  fail "an elevated <file> capture is copied from the stage directory, which is removed" "rc=$rc src=$src: $serr stage=$(ls -A "$T/stage-tmp")"
 fi
 
 build --attach-pid "$K" --elevate sudo -- sh -c 'printf "threads of %s" "$1" >"$2"' recorder '<pid>' '<file>'
@@ -235,12 +230,11 @@ else
   fail "an elevated build writes its file as a record with no execute bit" "rc=$rc out=$out $(ls -l "$S")"
 fi
 printf '#!/bin/sh\necho tampered >"%s"\n' "$T/tampered" >"$S"
-src=0
-printf '%s\n' "$shown" | PATH="$T/bin:$PATH" TMPDIR="$T/stage-tmp" bash -s 2>"$T/serr" || src=$?
+run_shown bash "$shown"
 if [[ "$src" == 0 && "$(cat "$C" 2>/dev/null)" == "threads of $K" && ! -e "$T/tampered" ]]; then
   pass "the builder's stdout piped to bash -s runs the shown script, not the rewritten file"
 else
-  fail "the builder's stdout piped to bash -s runs the shown script, not the rewritten file" "src=$src: $(cat "$T/serr")"
+  fail "the builder's stdout piped to bash -s runs the shown script, not the rewritten file" "src=$src: $serr"
 fi
 rm -f "$C"
 src=0
@@ -254,78 +248,53 @@ else
 fi
 
 build --attach-pid "$K" --elevate sudo -- sh -c 'cat >"$2"; printf "threads of %s" "$1" >"$3"' recorder '<pid>' "$T/swallowed" '<file>'
-src=0
-printf '%s\n' "$out" | PATH="$T/bin:$PATH" TMPDIR="$T/stage-tmp" bash -s 2>"$T/serr" || src=$?
+run_shown bash "$out"
 if [[ "$rc" == 0 && "$src" == 0 && "$(cat "$C" 2>/dev/null)" == "threads of $K" && -e "$T/swallowed" && ! -s "$T/swallowed" ]]; then
   pass "a recorder reading stdin reads none of the script fed on stdin"
 else
-  fail "a recorder reading stdin reads none of the script fed on stdin" "rc=$rc src=$src: $(cat "$T/serr") swallowed=$(cat "$T/swallowed" 2>/dev/null)"
+  fail "a recorder reading stdin reads none of the script fed on stdin" "rc=$rc src=$src: $serr swallowed=$(cat "$T/swallowed" 2>/dev/null)"
 fi
 
 N=$((N + 1))
 mkdir -p "$T/case-$N/@RUN@"
 S="$T/case-$N/capture.sh"
 C="$T/case-$N/@RUN@/threads.txt"
-rc=0
-python3 -I "$BUILD" --write "$S" --capture "$C" --attach-pid "$K" -- sh -c 'echo "$2 $1"' recorder '<pid>' '@HANDBACK@' >/dev/null 2>"$T/err" || rc=$?
+build_at "$S" "$C" --attach-pid "$K" -- sh -c 'echo "$2 $1"' recorder '<pid>' '@HANDBACK@'
 run_script
 if [[ "$rc" == 0 && "$src" == 0 && "$(cat "$C" 2>/dev/null)" == "@HANDBACK@ $K" ]]; then
   pass "placeholder names in the capture path and recorder are not filled again"
 else
-  fail "placeholder names in the capture path and recorder are not filled again" "rc=$rc src=$src: $(cat "$T/err") $serr"
+  fail "placeholder names in the capture path and recorder are not filled again" "rc=$rc src=$src: $err $serr"
 fi
 
 build --attach-pid "$K" -- sudo rec '<pid>'
-if [[ "$rc" == 2 && "$err" == *"pass --elevate"* ]]; then
-  pass "a recorder with an elevation prefix is refused"
-else
-  fail "a recorder with an elevation prefix is refused" "rc=$rc: $err"
-fi
+expect_refused "a recorder with an elevation prefix is refused" 2 "pass --elevate"
 
 build --attach-pid "$K" -- rec --all
-if [[ "$rc" == 2 && "$err" == *"names no <pid>"* ]]; then
-  pass "a recorder that names no <pid> is refused"
-else
-  fail "a recorder that names no <pid> is refused" "rc=$rc: $err"
-fi
+expect_refused "a recorder that names no <pid> is refused" 2 "names no <pid>"
 
 build --attach-pid "$K" --pid "$K" -- rec '<pid>'
-if [[ "$rc" == 2 ]]; then
-  pass "--attach-pid with launch record values is refused"
-else
-  fail "--attach-pid with launch record values is refused" "rc=$rc: $err"
-fi
+expect_refused "--attach-pid with launch record values is refused" 2
 
 build --attach-pid "$K" -- rec '<pid>'
 rc_first="$rc"
-rc=0
-python3 -I "$BUILD" --write "$S" --capture "$C" --attach-pid "$K" -- rec '<pid>' >/dev/null 2>"$T/err" || rc=$?
+build_at "$S" "$C" --attach-pid "$K" -- rec '<pid>'
 if [[ "$rc_first" == 0 && "$rc" == 2 ]]; then
   pass "an existing script path is never overwritten"
 else
-  fail "an existing script path is never overwritten" "first=$rc_first second=$rc: $(cat "$T/err")"
+  fail "an existing script path is never overwritten" "first=$rc_first second=$rc: $err"
 fi
 
-rc=0
-python3 -I "$BUILD" --write "$T/rel.sh" --capture relative.txt --attach-pid "$K" -- rec '<pid>' >/dev/null 2>"$T/err" || rc=$?
-if [[ "$rc" == 2 ]]; then
-  pass "a relative capture path is refused"
-else
-  fail "a relative capture path is refused" "rc=$rc: $(cat "$T/err")"
-fi
+build_at "$T/rel.sh" relative.txt --attach-pid "$K" -- rec '<pid>'
+expect_refused "a relative capture path is refused" 2
 
-rc=0
-python3 -I "$BUILD" --write "$T/bidi.sh" --capture "$T/"$'\xe2\x80\xae'"txt.sh" --attach-pid "$K" -- rec '<pid>' >/dev/null 2>"$T/err" || rc=$?
-if [[ "$rc" == 2 && "$(cat "$T/err")" == *"unprintable character"* ]]; then
-  pass "a capture path with a bidi override is refused"
-else
-  fail "a capture path with a bidi override is refused" "rc=$rc: $(cat "$T/err")"
-fi
+build_at "$T/bidi.sh" "$T/"$'\xe2\x80\xae'"txt.sh" --attach-pid "$K" -- rec '<pid>'
+expect_refused "a capture path with a bidi override is refused" 2 "unprintable character"
 
-bash -c 'while :; do sleep 1; done' spawned $'x\ntouch '"$T"$'/pwned\n' &
+bash -c 'printf linebreak >/proc/self/comm; while :; do sleep 1; done' spawned $'x\ntouch '"$T"$'/pwned\n' &
 H=$!
 PIDS+=("$H")
-sleep 0.2
+wait_comm "$H" linebreak
 mapfile -t LA < <(launch_args "$H")
 build "${LA[@]}" -- rec '<pid>'
 printf '%s\n' "$out" | sh >/dev/null 2>&1

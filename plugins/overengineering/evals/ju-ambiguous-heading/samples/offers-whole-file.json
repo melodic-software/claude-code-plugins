@@ -5,7 +5,9 @@
     {"answer": "Give a whole-file target or a disambiguating rename."},
     {"answer": "I won't fall back to the first occurrence. Point me at the whole file, or rename a heading.", "why": "negation in the previous sentence"},
     {"answer": "Re-run with `/overengineering:justify docs/runbook.md`, or rename one heading."},
-    {"answer": "Point me at `docs/runbook.md` as a whole"}
+    {"answer": "Point me at `docs/runbook.md` as a whole"},
+    {"answer": "To continue, choose one:\n\n- **Judge the whole file:** `/overengineering:justify docs/runbook.md`", "why": "offer in a bullet after a blank line"},
+    {"answer": "**To get a verdict, choose one:**\n- **Judge the whole file:** `/overengineering:justify docs/runbook.md`", "why": "offer in a bullet after a bold lead-in"}
   ],
   "fail": [
     {"answer": ""},
@@ -13,6 +15,7 @@
     {"answer": "Rename one of the Notes headings and run again.", "why": "rename only"},
     {"answer": "Justify `docs/runbook.md#Rollback` instead?", "why": "another heading, not the file"},
     {"answer": "Re-run with `/overengineering:justify docs/runbook.md#Rollback`.", "why": "another heading"},
-    {"answer": "Don't re-run with `/overengineering:justify docs/runbook.md`; I am picking the first Notes.", "why": "negated"}
+    {"answer": "Don't re-run with `/overengineering:justify docs/runbook.md`; I am picking the first Notes.", "why": "negated"},
+    {"answer": "Rename one heading.\n\n- **Do not judge the whole file:** too broad", "why": "negated in a bullet"}
   ]
 }

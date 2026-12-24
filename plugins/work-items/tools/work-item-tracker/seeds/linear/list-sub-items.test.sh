@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/tools/work-item-tracker/seeds/linear/*.sh
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/list-sub-items.sh"
 D="$(dirname "$S")"
+# shellcheck source=../../lib/verb-test-helpers.sh
 source "$D/../../lib/verb-test-helpers.sh"
 # shellcheck source=mock.sh
 source "$D/mock.sh"
@@ -25,7 +25,8 @@ seed_children() {
   lin_seed_issue 12 started
 }
 
-seed_children "$(jq -cn --argjson a "$(lin_issue_json 20 started)" --argjson b "$(lin_issue_json 21 completed)" '[$a, $b]')"
+OPEN_AND_CLOSED="[$(lin_issue_json 20 started),$(lin_issue_json 21 completed)]"
+seed_children "$OPEN_AND_CLOSED"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "list-sub-items → exit 0" "0" "$rc"
 assert_eq "envelope schema_version" "1.0" "$(jq -r '.schema_version' <<<"$(lin_out)")"
@@ -34,7 +35,7 @@ assert_eq "the closed child is kept" "closed" "$(jq -r '[.items[] | select(.id =
 assert_eq "first child's parent_id is the container" "linear:acme/ENG#12" "$(jq -r '.items[0].parent_id' <<<"$(lin_out)")"
 assert_eq "second child's parent_id is the container" "linear:acme/ENG#12" "$(jq -r '.items[1].parent_id' <<<"$(lin_out)")"
 
-seed_children "$(jq -cn --argjson a "$(lin_issue_json 20 started)" --argjson b "$(lin_issue_json 21 completed)" '[$a, $b]')"
+seed_children "$OPEN_AND_CLOSED"
 lin_run "$S" "linear:acme/ENG#12" --state open >/dev/null
 assert_eq "--state open narrows to the open child" "1" "$(jq -r '.items | length' <<<"$(lin_out)")"
 assert_eq "and it is the open one" "linear:acme/ENG#20" "$(jq -r '.items[0].id' <<<"$(lin_out)")"
@@ -61,9 +62,7 @@ assert_eq "both pages collected" "2" "$(jq -r '.items | length' <<<"$(lin_out)")
 assert_contains "the cursor is sent on the second call" "$(lin_bodies)" '"after":"cursor-1"'
 
 FIX_ADAPTER="$LIN_FIX/adapter"
-mkdir -p "$FIX_ADAPTER"
-cp "$D"/*.sh "$FIX_ADAPTER/"
-jq '.limits.list_items_max = 2' "$D/capabilities.json" >"$FIX_ADAPTER/capabilities.json"
+copy_adapter_with_ceiling "$D" "$FIX_ADAPTER" 2
 seed_children "[$(lin_issue_json 20 started)]" true "always-more"
 rc="$(WIT_SEAM_LIB_DIR="$D/../../lib" lin_run "$FIX_ADAPTER/list-sub-items.sh" "linear:acme/ENG#12")"
 assert_eq "an endless children feed stops → exit 1" "1" "$rc"

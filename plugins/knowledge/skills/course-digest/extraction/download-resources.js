@@ -1,12 +1,18 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join, parse } from "node:path";
 
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 
-import { loadCourseDir, parseCliArgs, resolveLogLevel } from "./utils.js";
+import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./utils.js";
+
+const UNSAFE_FILENAME_CHARS = /[\\/\p{Cc}]+/gu;
+const UNSAFE_WINDOWS_FILENAME_CHARS = /[<>:"|?*\\/\p{Cc}]+/gu;
+const DOWNLOADS_DIR = "code/downloads";
+const SLIDES_DIR = "slides";
+const RESOURCES_DIR = "resources";
 
 let args;
 let log;
@@ -18,12 +24,7 @@ function bindCli() {
   log = createLogger(resolveLogLevel(args));
 }
 
-/**
- * A received client response always carries a status code, unlike the
- * server-side `IncomingMessage` where it is optional.
- *
- * @typedef {import('node:http').IncomingMessage & {statusCode: number}} ClientResponse
- */
+/** @typedef {import('node:http').IncomingMessage & {statusCode: number}} ClientResponse */
 
 /**
  * @typedef {Object} CollectedResource
@@ -41,12 +42,26 @@ function bindCli() {
  * @property {CollectedResource[]} allArticles
  */
 
-function download(url, destPath, timeout = 30000) {
+const MAX_REDIRECTS = 5;
+
+function followRedirect(location, { url, destPath, timeout, redirectsLeft }) {
+  if (redirectsLeft === 0) throw new Error(`More than ${MAX_REDIRECTS} redirects`);
+  return download(new URL(location, url).href, destPath, {
+    timeout,
+    redirectsLeft: redirectsLeft - 1,
+  });
+}
+
+function download(url, destPath, { timeout = 30000, redirectsLeft = MAX_REDIRECTS } = {}) {
   return new Promise((resolve, reject) => {
     const client = url.startsWith("https") ? https : http;
     const req = client.get(url, { timeout }, (/** @type {ClientResponse} */ res) => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        download(res.headers.location, destPath, timeout).then(resolve).catch(reject);
+      const { location } = res.headers;
+      if (res.statusCode >= 300 && res.statusCode < 400 && location) {
+        res.resume();
+        Promise.resolve()
+          .then(() => followRedirect(location, { url, destPath, timeout, redirectsLeft }))
+          .then(resolve, reject);
         return;
       }
       if (res.statusCode !== 200) {
@@ -100,32 +115,51 @@ function walkModules(dir, buckets) {
   }
 }
 
-function resourceFilename(resource) {
-  return resource.label || basename(new URL(resource.href).pathname);
+export function resourceFilename(resource, platform = process.platform) {
+  const name = resource.label || basename(new URL(resource.href).pathname);
+  const unsafe = platform === "win32" ? UNSAFE_WINDOWS_FILENAME_CHARS : UNSAFE_FILENAME_CHARS;
+  return name.replace(unsafe, "-").replace(/^\.+$/, "") || "download";
+}
+
+function fileKey(dir, name) {
+  return `${dir}/${name}`.toLowerCase();
+}
+
+function assignFiles(items, { courseDir, recordedSources }) {
+  const sources = new Map(Object.entries(recordedSources));
+  const wanted = items.map(({ dir, filename }) => fileKey(dir, filename));
+
+  const downloadItems = items.map(({ href, filename, dir }, index) => {
+    const { name, ext } = parse(filename);
+    const contested = wanted.indexOf(wanted[index]) !== wanted.lastIndexOf(wanted[index]);
+    const isAvailable = (candidate) => {
+      const source = sources.get(fileKey(dir, candidate));
+      if (source !== undefined) return source === href;
+      return !(contested && existsSync(join(courseDir, dir, candidate)));
+    };
+    let unique = filename;
+    for (let n = 2; !isAvailable(unique); n++) {
+      unique = `${name} (${n})${ext}`;
+    }
+    sources.set(fileKey(dir, unique), href);
+    return { href, filename: unique, destPath: join(courseDir, dir, unique) };
+  });
+  return { downloadItems, sources: Object.fromEntries(sources) };
 }
 
 function uniqueByHref(resources) {
   return [...new Map(resources.map((r) => [r.href, r])).values()];
 }
 
-function buildDownloadItems({
-  uniqueDownloads,
-  uniquePdfs,
-  downloadsDir,
-  slidesDir,
-  resourcesDir,
-}) {
+function listDownloadItems(uniqueDownloads, uniquePdfs) {
   return [
     ...uniqueDownloads.map((d) => {
       const filename = resourceFilename(d);
       const ext = extname(filename).toLowerCase();
-      const targetDir = ext === ".sql" || ext === ".json" ? resourcesDir : downloadsDir;
-      return { href: d.href, filename, destPath: join(targetDir, filename) };
+      const dir = ext === ".sql" || ext === ".json" ? RESOURCES_DIR : DOWNLOADS_DIR;
+      return { href: d.href, filename, dir };
     }),
-    ...uniquePdfs.map((p) => {
-      const filename = resourceFilename(p);
-      return { href: p.href, filename, destPath: join(slidesDir, filename) };
-    }),
+    ...uniquePdfs.map((p) => ({ href: p.href, filename: resourceFilename(p), dir: SLIDES_DIR })),
   ];
 }
 
@@ -160,9 +194,6 @@ async function main() {
   bindCli();
   const { courseDir } = loadCourseDir(args, { logger: log });
   const modulesDir = join(courseDir, "modules");
-  const downloadsDir = join(courseDir, "code", "downloads");
-  const slidesDir = join(courseDir, "slides");
-  const resourcesDir = join(courseDir, "resources");
 
   if (!existsSync(modulesDir)) {
     log.error(`Modules directory not found: ${modulesDir}`);
@@ -197,24 +228,23 @@ async function main() {
     return;
   }
 
-  const outputDirs = [downloadsDir, slidesDir, resourcesDir];
+  const outputDirs = [DOWNLOADS_DIR, SLIDES_DIR, RESOURCES_DIR].map((d) => join(courseDir, d));
   for (const dir of outputDirs) {
     mkdirSync(dir, { recursive: true });
   }
 
-  const downloadItems = buildDownloadItems({
-    uniqueDownloads,
-    uniquePdfs,
-    downloadsDir,
-    slidesDir,
-    resourcesDir,
+  const sourcesPath = join(courseDir, "download-sources.json");
+  const { downloadItems, sources } = assignFiles(listDownloadItems(uniqueDownloads, uniquePdfs), {
+    courseDir,
+    recordedSources: existsSync(sourcesPath) ? JSON.parse(readFileSync(sourcesPath, "utf-8")) : {},
   });
+  writeJson(sourcesPath, sources);
 
   log.info("\nDownloading files...\n");
   const { success, failed, skipped, totalBytes } = await downloadAllItems(downloadItems);
 
   const articlesPath = join(courseDir, "article-links.json");
-  writeFileSync(articlesPath, JSON.stringify(uniqueArticles, null, 2), "utf-8");
+  writeJson(articlesPath, uniqueArticles);
 
   const mb = (totalBytes / 1024 / 1024).toFixed(1);
   log.info("\n========================================");

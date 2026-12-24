@@ -139,7 +139,7 @@ to start on some hosts because the path is too long, while reading a named file 
      in, and the PostCompact marker hook applies its own in-script default (on). The
      operator-inspectable source of truth is this plugin's `pluginConfigs` options block in the
      user `settings.json` (the hook-config-delivery convention,
-     <https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-config-delivery/README.md>,
+     <https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/hook-config-delivery.md>,
      owns why the declared `default` field is not delivered to hook processes).
    - A `zone_line_data` item outside the four words reads as that option's default, and the module
      logs one transcript line naming it at session start. Report the value as invalid and the

@@ -1,9 +1,4 @@
-function trim(s) { gsub(/^[ \t\r\n]+|[ \t\r\n]+$/, "", s); return s }
-function jesc(s) { if (redact_secret_value(s)) s = "[redacted]"; gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
-function dirof(p) { if (sub(/\/[^\/]*$/, "", p)) return p; return "." }
-function base(p) { sub(/.*\//, "", p); return p }
 function tp(f) { return f ~ /\.json$/ ? "arm" : "bicep" }
-function fail(reason) { print reason > flag; failed = 1; exit 0 }
 function tok(t, v) { NT++; T[NT] = t; V[NT] = v }
 
 function tokenize(s,    L, i, c, c2, j, out, depth, ch, nx, m) {
@@ -91,11 +86,12 @@ function tokenize(s,    L, i, c, c2, j, out, depth, ch, nx, m) {
   return 1
 }
 
-function row(path, kind, value) {
+function row(path, kind, value,    i) {
   NR_++
-  RF[NR_] = FILE_; RP[NR_] = path; RK[NR_] = kind; RV[NR_] = value
+  RP[NR_] = path; RK[NR_] = kind; RV[NR_] = value
   FR[FILE_, ++FN[FILE_]] = NR_
   ROW[FILE_, path] = NR_
+  for (i = 1; i <= length(path); i++) if (substr(path, i, 1) == ".") UNDER[FILE_, substr(path, 1, i)] = 1
 }
 
 function skip_sep() { while (T[P] == "nl" || (T[P] == "p" && V[P] == ",")) P++ }
@@ -285,16 +281,6 @@ function parse_file(f, s) {
   if (bad) fail(tp(f) "-unreadable:" f)
 }
 
-BEGIN { NR_ = 0; nfiles = 0 }
-{
-  if (FNR == 1) {
-    f = FILENAME
-    sub(/^\.\//, "", f)
-    files[++nfiles] = f
-  }
-  src[f] = src[f] $0 "\n"
-}
-
 function field(f, path) {
   if ((f SUBSEP path) in ROW) { FK = RK[ROW[f, path]]; FV = RV[ROW[f, path]]; return 1 }
   FK = ""; FV = ""
@@ -308,12 +294,7 @@ function items(f, pre, out,    n) {
     n++
   }
 }
-function has_under(f, pre,    k, r) {
-  for (k = 1; k <= FN[f]; k++) { r = FR[f, k]; if (index(RP[r], pre) == 1) return 1 }
-  return 0
-}
-
-function unresolved(raw) { RES_OK = 0; return "unresolved:" raw }
+function has_under(f, dotted_prefix) { return (f SUBSEP dotted_prefix) in UNDER }
 
 function literal(f, kind, v) {
   RES_OK = 1
@@ -394,32 +375,10 @@ function show(sc, path, dflt,    v) {
   return RES_SEC ? "[redacted]" : v
 }
 
-function node(sc, id, type, name, ev) {
-  printf "{\"id\":\"%s\",\"env\":\"%s\",\"tool\":\"%s\",\"kind\":\"compute\",\"name\":\"%s\",\"detail\":\"%s\",\"evidence\":\"%s\"}\n", \
-    jesc(id), jesc(S_env[sc]), tool, jesc(name), jesc(type), jesc(ev) >> nodes
+function compute_node(sc, id, type, name, ev) {
+  emit_node(sc, id, type, name, ev)
   if (id ~ /resources\[[0-9]+\]/) id = S_env[sc] "/" type "#" (++cmp_ord[S_env[sc], type])
   note_compute(S_env[sc], id, type)
-}
-
-function param(sc, c, k, v, sec, ev,    e, red, pk) {
-  e = S_env[sc]
-  red = (sec || redact_secret(k, v)) ? "yes" : "no"
-  printf "{\"parameter\":\"%s\",\"env\":\"%s\",\"tool\":\"%s\",\"container\":\"%s\",\"value\":\"%s\",\"redacted\":\"%s\",\"evidence\":\"%s\"}\n", \
-    jesc(k), jesc(e), tool, jesc(c), jesc(red == "yes" ? "" : v), red, jesc(ev) >> params
-  pk = e SUBSEP c SUBSEP k
-  param_seen[pk] = 1
-  if (red == "yes") secret_val[pk] = v
-  else plain_val[pk] = v
-}
-
-function place(sc, c, img, reps, ports, compute, ev,    e) {
-  e = S_env[sc]
-  printf "{\"container\":\"%s\",\"env\":\"%s\",\"tool\":\"%s\",\"node\":\"%s\",\"compute\":\"%s\",\"image\":\"%s\",\"replicas\":\"%s\",\"ports\":\"%s\",\"networks\":\"\",\"evidence\":\"%s\"}\n", \
-    jesc(c), jesc(e), tool, jesc(compute != "" ? compute : e), jesc(compute), jesc(img), jesc(reps), jesc(ports), jesc(ev) >> places
-  placed[e SUBSEP c] = 1
-  image[e SUBSEP c] = img
-  replica_of[e SUBSEP c] = reps
-  if (ports != "") portjoin[e SUBSEP c] = ports
 }
 
 function env_entry(sc, c, g, secret_key, ev,    f, k, v) {
@@ -483,7 +442,7 @@ function map_scope(sc,    f, i, rp, lt, id, n, k, gs, eg, cp, c, reps, ports, cl
     if (lt == "microsoft.resources/deployments") fail(tp(f) "-deployment-unread:" f ":" RSYM[f, rp])
     if (!is_node_type(lt)) continue
     id = S_env[sc] "/" S_prefix[sc] RSYM[f, rp]
-    node(sc, id, RTYPE[f, rp], show(sc, rp "name", RSYM[f, rp]), f)
+    compute_node(sc, id, RTYPE[f, rp], show(sc, rp "name", RSYM[f, rp]), f)
     CID[sc, lt, "sym", RSYM[f, rp]] = id
     CID[sc, lt, "name", get(sc, rp "name", RSYM[f, rp])] = id
   }
@@ -569,24 +528,6 @@ function instantiate(sc, depth,    f, i, m, c) {
   }
 }
 
-function add_env(e, ev) {
-  if (!(e in env_seen)) { env_seen[e] = 1; env_list[++env_n] = e; env_ev[e] = ev }
-  else if (index(", " env_ev[e] ", ", ", " ev ", ") == 0) env_ev[e] = env_ev[e] ", " ev
-}
-
-function join(d, rel,    t, nseg, seg, j, out, depth) {
-  t = (d == "." ? rel : d "/" rel)
-  nseg = split(t, seg, "/"); out = ""; depth = 0
-  for (j = 1; j <= nseg; j++) {
-    if (seg[j] == "" || seg[j] == ".") continue
-    if (seg[j] == "..") { if (depth == 0) return ""; sub(/\/?[^\/]*$/, "", out); depth--; continue }
-    out = (out == "" ? seg[j] : out "/" seg[j]); depth++
-  }
-  return out
-}
-
-function dir_env(t,    d) { d = dirof(t); return d == "." ? "default" : base(d) }
-
 function root_scope(t, env, pf) {
   add_env(env, t (pf != "" ? ", " pf : ""))
   instantiate(new_scope(t, env, "", "", "", pf), 0)
@@ -622,7 +563,7 @@ END {
     for (k = 1; k <= MN[f]; k++) {
       m = MOD[f, k]
       t = (MSRC[f, m] ~ /^(br|ts)[:\/]/) ? "" : join(dirof(f), MSRC[f, m])
-      if (t == "") fail("bicep-module-unread:" f ":module." m)
+      if (t == "" || t == ".") fail("bicep-module-unread:" f ":module." m)
       MTARGET[f, m] = t
       is_mod[t] = 1
     }
@@ -665,13 +606,5 @@ END {
     if (!has_pf[t]) { root_scope(t, dir_env(t), ""); continue }
     for (j = 1; j <= npf; j++) if (PT[j] == t) root_scope(t, PENV[j], PFILE[j])
   }
-  for (i = 1; i <= env_n; i++)
-    printf "{\"environment\":\"%s\",\"tool\":\"%s\",\"evidence\":\"%s\"}\n", jesc(env_list[i]), tool, jesc(env_ev[env_list[i]]) >> envs
-  for (i = 1; i <= env_n; i++) for (j = i + 1; j <= env_n; j++) {
-    a = env_list[i]; b = env_list[j]
-    if (a > b) { t = a; a = b; b = t }
-    container_diffs(a, b, tool)
-    param_port_diffs(a, b, tool)
-    node_diffs(a, b, tool)
-  }
+  finish()
 }

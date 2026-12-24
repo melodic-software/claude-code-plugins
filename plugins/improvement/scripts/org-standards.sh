@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # GENERATED from lib/org-standards.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-# shellcheck disable=SC2310  # every function here answers through its return code; callers branch on it
+# shellcheck disable=SC2310 # false-positive: every function here answers through its return code; callers branch on it
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 export LC_ALL=C
 
 REPLACE_MARKER='<!-- review-base: replace -->'
@@ -19,7 +20,6 @@ note() { printf 'org-standards: %s\n' "$(printable "$1")" >&2; }
 
 GIT_ISOLATE=(-c core.hooksPath=/dev/null -c core.fsmonitor=false -c http.followRedirects=false)
 
-# shellcheck disable=SC2016  # an awk program; awk expands its own $ fields
 ESCAPE='
 function esc(s, tab,    out) {
   if (!ORDS) { for (ORDS = 1; ORDS < 256; ORDS++) ORD[sprintf("%c", ORDS)] = ORDS }
@@ -97,9 +97,16 @@ yaml_value() {
     -e "s/^\"\(.*\)\"$/\1/" -e "s/^'\(.*\)'$/\1/"
 }
 
-[[ -f "$HERE/org-standards-checkout.sh" ]] || die "org-standards-checkout.sh is missing beside $0"
+for beside in org-standards-checkout.sh org-standards-index.awk org-standards-citations.awk org-standards-records.awk; do
+  [[ -f "$HERE/$beside" ]] || die "$beside is missing beside $0"
+done
 # shellcheck source=org-standards-checkout.sh
 source "$HERE/org-standards-checkout.sh"
+NAME_READER=$HERE/../reference/ecosystem-org-record.sh
+[[ -f "$NAME_READER" ]] || NAME_READER=$HERE/../docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+[[ -f "$NAME_READER" ]] || die "reference/ecosystem-org-record.sh is missing in the plugin of $0. Fix: install the plugin again"
+# shellcheck source=docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+source "$NAME_READER"
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
@@ -120,6 +127,19 @@ checkout_git() {
 
 REPO_RE='^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*$'
 
+org_name() {
+  if ! read_work_tree_org_name "$root"; then
+    note "$ORG_NAMED_IN in $root was not read: $(org_unread_name_cause); no org layer this run"
+    return 4
+  fi
+  [[ -n "$ORG_REPOSITORY" ]] || return 3
+  if ! [[ "$ORG_REPOSITORY" =~ $REPO_RE ]]; then
+    note "$ORG_NAMED_IN in $root is $ORG_REPOSITORY, not <owner>/<repo>; no org layer this run. Fix: write the repository there as <owner>/<repo>, or none for no org layer. Removing the key is not a fix"
+    return 4
+  fi
+  printf '%s\n' "$ORG_REPOSITORY"
+}
+
 org_dir() {
   if [[ -n "${STANDARDS_DIR:-}" ]]; then
     as_is "$STANDARDS_DIR" || {
@@ -134,17 +154,12 @@ org_dir() {
     return 0
   fi
   local repo
-  repo=$(yaml_value "$root/docs/conventions/source-control.yaml" standards_repository)
-  [[ -n "$repo" ]] || return 3
-  if ! [[ "$repo" =~ $REPO_RE ]]; then
-    note "standards_repository $repo is not <owner>/<repo>; no org layer"
-    return 3
-  fi
+  repo=$(org_name) || return $?
   need_cache
-  local cache REDIRECT_NOTE="$repo answered with a redirect (for example, it was renamed or moved), which is not followed; set standards_repository to its new location"
+  local cache REDIRECT_NOTE="$repo answered with a redirect (for example, it was renamed or moved), which is not followed; name its new location in conventions.standardsRepository of automation.json, or in standards_repository where that names it"
   cache="$CACHE/$repo"
   clear_links "$cache" || return 4
-  local stamp="$cache/.git/org-standards-fetched" ttl="${ORG_STANDARDS_TTL:-3600}" now
+  local stamp="$cache/.git/org-standards-fetched" ttl="${ORG_STANDARDS_TTL:-3600}" now fetched=""
   local url="${ORG_STANDARDS_GIT_BASE:-https://github.com}/$repo.git"
   now=$(date +%s)
   if [[ -d "$cache/.git" ]] && { [[ -n "$(find "$cache" -path "$cache/.git" -prune -o -type l -print -quit 2>/dev/null)" ]] ||
@@ -156,7 +171,8 @@ org_dir() {
     rm -rf "${old:?}"
   fi
   if [[ -d "$cache/.git" ]]; then
-    if [[ -f "$stamp" ]] && [[ $((now - $(cat "$stamp"))) -lt "$ttl" ]]; then
+    if [[ -f "$stamp" ]]; then read -r fetched <"$stamp" || true; fi
+    if [[ "$fetched" =~ ^[0-9]+$ ]] && [[ $((now - fetched)) -lt "$ttl" ]]; then
       printf '%s\n' "$cache"
       return 0
     fi
@@ -312,35 +328,6 @@ index_of() {
 
 first_line() { awk 'NF { sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+$/, ""); print; exit }' "$1"; }
 
-TABLE_CELLS='
-{ gsub(/\r/, "") }
-function cells(s,    n, i) {
-  if (s !~ /^\|.*\|[ \t]*$/ || index(s, "\\|") || index(s, "\037")) return 0
-  n = split(s, C, "|")
-  if (n != 5 || C[5] !~ /^[ \t]*$/) return 0
-  for (i = 2; i <= 4; i++) gsub(/^[ \t]+|[ \t]+$/, "", C[i])
-  return 1
-}'
-# shellcheck disable=SC2016  # an awk program; awk expands its own $ fields
-CLASSIFY="$TABLE_CELLS"'
-index($0, "|") == 0 { state = 0; next }
-!cells($0) { print NR "\037junk"; next }
-state == 0 {
-  if (tolower(C[2]) == "surface" && tolower(C[3]) == "applies when" && tolower(C[4]) == "file") { state = 1; print NR "\037head" }
-  else print NR "\037junk"
-  next
-}
-state == 1 {
-  if (C[2] ~ /^:?-+:?$/ && C[3] ~ /^:?-+:?$/ && C[4] ~ /^:?-+:?$/) { state = 2; print NR "\037head" }
-  else { state = 0; print NR "\037junk" }
-  next
-}
-{
-  f = C[4]
-  if (f ~ /^`[^`]+`$/) f = substr(f, 2, length(f) - 2)
-  gsub(/^[ \t]+|[ \t]+$/, "", f)
-  print NR "\037row\037" C[2] "\037" C[3] "\037" f
-}'
 BAD_CELL='[|`]'
 SURFACE_RE='^[A-Za-z0-9._-]+$'
 
@@ -400,7 +387,7 @@ confine() {
         ;;
       *) note "$index:$line: not a row of the index table; line dropped" ;;
     esac
-  done < <(awk "$CLASSIFY" "$index")
+  done < <(awk -f "$HERE/org-standards-index.awk" "$index")
   key=$(tr ' ' '\n' <<<"$topics" | sort -u | paste -sd+ -)
   out="$STATE/confined/$(printf '%s' "$index" | cache_git hash-object --stdin).${key:-@all}${4:+.$4}.md"
   printf '%s\n' "$text" | write_atomic "$out" || return 1
@@ -408,75 +395,14 @@ confine() {
 }
 
 surfaces() {
-  awk "$CLASSIFY" "$1" | awk -F"$US" '$2 == "row" { print $3 "\t" $5 }' | sort -u
+  awk -f "$HERE/org-standards-index.awk" "$1" | awk -F"$US" '$2 == "row" { print $3 "\t" $5 }' | sort -u
 }
 
-# shellcheck disable=SC2016  # an awk program; awk expands its own $ fields
-CITATIONS='
-function unescape(s,    out, v) {
-  out = ""
-  while (match(s, /%[0-9A-Fa-f][0-9A-Fa-f]/)) {
-    v = HEX[tolower(substr(s, RSTART + 1, 2))]
-    out = out substr(s, 1, RSTART - 1) (v >= 32 && v < 127 ? sprintf("%c", v) : substr(s, RSTART, 3))
-    s = substr(s, RSTART + 3)
-  }
-  return out s
-}
-function check(cite, lo, hi,    n, P, i, k, p, q, l) {
-  sub(/^[ \t]+/, "", cite); sub(/[ \t.,;:!?]+$/, "", cite)
-  if (cite ~ /^[Hh][Tt][Tt][Pp][Ss]?:\/\//) return
-  n = split(cite, P, /[#?]/)
-  for (i = 1; i <= n; i++) {
-    p = P[i]
-    for (k = 0; k < 4 && (q = unescape(p)) != p; k++) p = q
-    sub(/[ \t]+$/, "", p)
-    if (tolower(p) ~ /\.(md|markdown)$/) for (l = lo; l <= hi; l++) print l "\037" cite "\037" p
-  }
-}
-function tokens(s, lo,    n, W, i) {
-  n = split(s, W, /[ \t`()<>"\047\[\]]+/)
-  for (i = 1; i <= n; i++) check(W[i], lo, lo)
-  gsub(/<[^<>]*>/, "", s)
-  n = split(s, W, /[ \t`()<>"\047\[\]]+/)
-  for (i = 1; i <= n; i++) check(W[i], lo, lo)
-}
-function line_of(off, S,    i) {
-  for (i = nb; i > 1 && S[i] > off; i--) ;
-  return N[i]
-}
-function spans(B, S,    J, i, j, r, RP, RL, rest, off, a, A, m, at, len) {
-  J = B[1]; S[1] = 1
-  for (i = 2; i <= nb; i++) { S[i] = length(J) + 2; J = J " " B[i] }
-  r = 0; rest = J; off = 0
-  while (match(rest, /`+/)) { RP[++r] = off + RSTART; RL[r] = RLENGTH; off += RSTART + RLENGTH - 1; rest = substr(rest, RSTART + RLENGTH) }
-  for (i = 1; i < r; i++) for (j = i + 1; j <= r; j++) if (RL[j] == RL[i]) {
-    a = RP[i] + RL[i]; check(substr(J, a, RP[j] - a), line_of(RP[i], S), line_of(RP[j], S)); break
-  }
-  rest = J; off = 0
-  while (match(rest, /<[^<>]*>/)) {
-    at = RSTART; len = RLENGTH; a = off + at
-    m = split(substr(rest, at + 1, len - 2), A, /["\047=]/)
-    for (i = 1; i <= m; i++) check(A[i], line_of(a, S), line_of(a + len - 1, S))
-    off += at + len - 1; rest = substr(rest, at + len)
-  }
-}
-function flush() { if (nb) { spans(B0, S0); spans(B1, S1) } nb = 0 }
-BEGIN { for (i = 0; i < 256; i++) HEX[sprintf("%02x", i)] = i }
-{
-  line = $0
-  gsub(/\037/, " ", line)
-  gsub(/<[A-Za-z0-9_-]+>/, "x", line)
-  if (line ~ /^[ \t\r]*$/) { flush(); next }
-  N[++nb] = NR; B0[nb] = B1[nb] = line
-  gsub(INVISIBLE, "", B0[nb]); gsub(INVISIBLE, " ", B1[nb])
-  tokens(B0[nb], NR); tokens(B1[nb], NR)
-}
-END { flush() }'
 INVISIBLE='\302[\240\255]|\330[\200-\205\234]|\333\235|\334\217|\340\242[\220\221]|\340\243\242|\341\232\200|\341\240\216|\342\200[\200-\217\250-\257]|\342\201[\237-\244\246-\257]|\343\200\200|\357\273\277|\357\277[\271-\273]|\360\221\202\275|\360\221\203\215|\360\223\220[\260-\277]|\360\233\262[\240-\243]|\360\235\205[\263-\272]|\363\240\200[\201\240-\277]|\363\240\201[\200-\277]'
 review_drops() {
-  local root=$1 file=$2 line cite path why drop=" "
-  while IFS="$US" read -r line cite path; do
-    [[ "$drop" != *" $line "* ]] || continue
+  local root=$1 file=$2 line cite path first last why fix noted=" " drop=" "
+  while IFS="$US" read -r line cite path first last; do
+    [[ "$noted" != *" $line "* ]] || continue
     if why=$(path_problem "$path"); then
       :
     elif ! within "$root" "$root/$path"; then
@@ -484,15 +410,20 @@ review_drops() {
     else
       continue
     fi
-    note "$file:$line: citation $cite $why; line dropped"
-    drop+="$line "
-  done < <(awk -v INVISIBLE="$INVISIBLE" "$CITATIONS" "$file" | sort -s -n -t "$US" -k1,1)
+    fix="cite a file of that repository by its path from the root"
+    [[ "$path" != *'*'* ]] || fix+=", or put a file pattern alone in a code span without spaces"
+    note "$file:$line: citation $cite $why; the text it belongs to (lines $first-$last) is left out. Fix: $fix. Deleting the rule is not a fix"
+    noted+="$line "
+    while [[ "$first" -le "$last" ]]; do
+      drop+="$first "
+      first=$((first + 1))
+    done
+  done < <(awk -v INVISIBLE="$INVISIBLE" -f "$HERE/org-standards-citations.awk" "$file" | sort -s -n -t "$US" -k1,1)
   printf '%s' "$drop"
 }
 show() { awk -v drop=" ${2:-} " "$ESCAPE"' index(drop, " " FNR " ") { next } { sub(/\r$/, ""); print esc($0, 1) }' "$1"; }
 
 CITE_RE='^[A-Za-z0-9][A-Za-z0-9._/-]*\.md#[A-Za-z0-9][A-Za-z0-9._-]*$'
-# shellcheck disable=SC2016  # an awk program; awk expands its own $ fields
 SPANS='
 index(drop, " " FNR " ") { next }
 {
@@ -531,7 +462,6 @@ frontmatter() {
   awk '{ sub(/\r$/, "") } NR == 1 { if ($0 != "---") exit; print ""; next } $0 == "---" { exit } { print }' "$1"
 }
 
-# shellcheck disable=SC2016  # an awk program run ahead of yaml-subset.awk: ORS appends each record's line, and END reads the parser's keyseen so a key is found under any spelling it accepts
 NUMBERED='
 { ORS = "\t" NR "\n" }
 END {
@@ -539,14 +469,16 @@ END {
   for (k in keyseen) if (k ~ /(^|\.)(trusted_owners|standards_repositories)$/) print (index(k, ".") ? ".nested" : ".key") "\t" k "\t" keyseen[k]
 }'
 parse_yaml() { awk -f <(printf '%s\n' "$NUMBERED") -f "$1"; }
+key_at() { awk -F'\t' -v k="$2" '$1 == ".key" && $2 == k { print $3 }' <<<"$1"; }
+error_field() { awk -F'\t' -v n="$2" '$1 == "error" { print $n; exit }' <<<"$1"; }
 
 key_line() {
   local text=$2 parsed status at err
   while :; do
     status=0
     parsed=$(printf '%s\n' "$text" | parse_yaml "$1") || status=$?
-    at=$(printf '%s\n' "$parsed" | awk -F'\t' -v k="$3" '$1 == ".key" && $2 == k { print $3 }')
-    err=$(printf '%s\n' "$parsed" | awk -F'\t' '$1 == "error" { print $2; exit }')
+    at=$(key_at "$parsed" "$3")
+    err=$(error_field "$parsed" 2)
     if [[ -n "$at" || "$status" -eq 0 || ! "$err" =~ ^[1-9][0-9]*$ ]]; then
       printf '%s' "$at"
       return 0
@@ -554,7 +486,6 @@ key_line() {
     text=$(printf '%s\n' "$text" | awk -v l="$err" 'NR == l { print ""; next } { print }')
   done
 }
-# shellcheck disable=SC2016  # an awk program; awk expands its own $ fields
 VALUE_ON_KEY_LINE='function on_key_line(s) { sub(/^[^:]*:[ \t]*/, "", s); return s != "" && s !~ /^#/ }'
 
 list_ranges() {
@@ -573,38 +504,7 @@ list_ranges() {
 }
 
 to_records() {
-  awk -F'\t' -v starts="$1" "$VALUE_ON_KEY_LINE"'
-    BEGIN { n = split(starts, S, " ") }
-    FNR == NR { text[FNR] = $0; next }
-    $1 == ".key" { if ($2 == "trusted_owners") tl = $3; next }
-    $1 == "standards-contract" { print "version\t" $2; next }
-    $1 == "trusted_owners" || index($1, "trusted_owners.") == 1 {
-      if ($1 ~ /^trusted_owners\.[0-9]+$/ && text[$NF] ~ /^[ \t]*- /) {
-        if (NF == 3 && $2 !~ /[[:space:]]/) owners[++no] = $2; else print "spaced\t" $NF "\t" $2
-      }
-      else bad = 1
-      next
-    }
-    $1 ~ /^standards_repositories\./ {
-      rest = substr($1, 24); k = rest; sub(/\..*/, "", k); field = substr(rest, length(k) + 2)
-      seen[k] = 1
-      if (field == "") { prob[k] = "an entry is a mapping with a repo key"; next }
-      key = field; sub(/\..*/, "", key); islist = (field != key)
-      if (key == "repo" || key == "ref") { if (islist) prob[k] = key " is a single value"; else v[k, key] = $2; next }
-      if (key == "topics") { prob[k] = "topics was renamed surfaces in standards-contract 2.0.0"; next }
-      if (key == "surfaces" || key == "only_in" || key == "except_in") {
-        if (!islist) prob[k] = key " is a list"
-        else v[k, key] = (v[k, key] == "" ? "" : v[k, key] " ") $2
-        next
-      }
-      prob[k] = "unknown key " key
-    }
-    END {
-      if (bad || (no && !tl) || on_key_line(text[tl])) print "untrusted\t" (tl ? tl : "?")
-      else for (i = 1; i <= no; i++) print "trusted\t" owners[i]
-      for (k = 0; k < n; k++) if (k in seen)
-        printf "%s%c%s%c%s%c%s%c%s%c%s%c%s\n", S[k + 1], 31, v[k, "repo"], 31, v[k, "ref"], 31, v[k, "surfaces"], 31, v[k, "only_in"], 31, v[k, "except_in"], 31, prob[k]
-    }' "$2" -
+  awk -F'\t' -v starts="$1" -f <(printf '%s\n' "$VALUE_ON_KEY_LINE") -f "$HERE/org-standards-records.awk" "$2" -
 }
 
 origin_repo() {
@@ -619,7 +519,7 @@ glob_hit() {
   for g in ${globs[@]+"${globs[@]}"}; do
     g=$(lower "$g")
     [[ "$g" == */* ]] || g="$g/*"
-    # shellcheck disable=SC2254  # the glob in $g is the pattern being matched
+    # shellcheck disable=SC2254 # false-positive: the glob in $g is the pattern being matched
     case "$cur" in $g)
       printf 1
       return 0
@@ -714,15 +614,15 @@ subscription() {
 read_list() {
   local file=$1 text=$2 ranges="" parsed status=0 list_at errline msg range starts
   parsed=$(printf '%s\n' "$text" | parse_yaml "$awkf") || status=$?
-  list_at=$(printf '%s\n' "$parsed" | awk -F'\t' '$1 == ".key" && $2 == "standards_repositories" { print $3 }')
+  list_at=$(key_at "$parsed" standards_repositories)
   [[ -z "$list_at" ]] || ranges=$(printf '%s\n' "$text" | list_ranges "$list_at")
   if [[ "$ranges" == not-block ]]; then
     note "subscriptions not read: $file:$list_at: standards_repositories is not a block list; write each entry as a block mapping"
     return 1
   fi
   while [[ "$status" -ne 0 ]]; do
-    errline=$(printf '%s\n' "$parsed" | awk -F'\t' '$1 == "error" { print $2; exit }')
-    msg=$(printf '%s\n' "$parsed" | awk -F'\t' '$1 == "error" { print $3; exit }')
+    errline=$(error_field "$parsed" 2)
+    msg=$(error_field "$parsed" 3)
     range=$(printf '%s\n' "$ranges" | awk -v l="$errline" '$1 <= l + 0 && l + 0 <= $2 { print; exit }')
     if [[ -z "$range" ]]; then
       note "subscriptions not read: $file:$errline: $msg"
@@ -820,7 +720,7 @@ subscriptions() {
     ignored_trust "$layerfile" "$(if [[ "$layerfile" == *.md ]]; then frontmatter "$layerfile"; else cat "$layerfile"; fi)"
   done
   local org cur team="" here="" odir status=0 dref text
-  org=$(lower "$(yaml_value "$root/docs/conventions/source-control.yaml" standards_repository)")
+  org=$(lower "$(org_name 2>/dev/null || true)")
   cur=$(origin_repo)
   if [[ -n "$org" && " $trusted " == *" ${org%%/*} "* ]]; then
     odir=$(org_dir) || status=$?
@@ -894,17 +794,20 @@ case "$cmd" in
     parts=()
     first=""
     [[ -f "$local_file" ]] && first=$(first_line "$local_file")
-    if [[ "$first" != "$REPLACE_MARKER" ]]; then
+    org_repo=$(lower "$(org_name 2>/dev/null || true)")
+    is_org=""
+    [[ -z "$org_repo" || "$org_repo" != "$(origin_repo)" ]] || is_org=1
+    if [[ -n "$is_org" || "$first" != "$REPLACE_MARKER" ]]; then
       status=0
       org=$(org_dir) || status=$?
       [[ "$status" -eq 0 ]] || [[ "$status" -eq 3 ]] || [[ "$status" -eq 4 ]] || exit "$status"
-      if [[ "$status" -eq 0 ]] && [[ -f "$org/REVIEW.md" ]] && ! inside "$org" "$org/REVIEW.md"; then
-        note "$org/REVIEW.md resolves outside its checkout; not read"
-        status=3
-      fi
       if [[ "$status" -eq 0 ]] && [[ -f "$org/REVIEW.md" ]]; then
-        parts=("$org/REVIEW.md" "$org" "$(review_drops "$org" "$org/REVIEW.md")")
-        ! cmp -s "$org/REVIEW.md" "$local_file" || local_file=""
+        if inside "$org" "$org/REVIEW.md"; then
+          parts=("$org/REVIEW.md" "$org" "$(review_drops "$org" "$org/REVIEW.md")")
+          [[ -z "$is_org" ]] && ! cmp -s "$org/REVIEW.md" "$local_file" || local_file=""
+        else
+          note "$org/REVIEW.md resolves outside its checkout; not read"
+        fi
       fi
     fi
     [[ ! -f "$local_file" ]] || parts+=("$local_file" "$root" "")

@@ -1,8 +1,7 @@
-import { readFileSync, realpathSync } from "node:fs";
-import { join, sep } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { isPlainObject, readJsonConfig } from "../../scripts/lib/lane-config.mjs";
 import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 export const DEFAULT_CONFIG_PATH = "automation.json";
@@ -84,9 +83,6 @@ const STAGE_KEYS_BY_ACTIVITY = Object.freeze({
   "analyze-telemetry": Object.freeze(["telemetry-analysis"]),
 });
 
-const isPlainObject = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
-
 function isStageDisabled(stages, activity) {
   if (!isPlainObject(stages)) {
     return false;
@@ -111,15 +107,7 @@ export function readAutomationConfig(
   basePath = ".base",
   configPath = DEFAULT_CONFIG_PATH,
 ) {
-  const root = realpathSync(basePath);
-  const file = realpathSync(join(root, configPath));
-  if (!file.startsWith(root + sep)) {
-    throw new Error(`${configPath} resolves outside base-path`);
-  }
-  const doc = JSON.parse(readFileSync(file, "utf8"));
-  if (!isPlainObject(doc)) {
-    throw new Error(`${configPath} must hold a JSON object`);
-  }
+  const doc = readJsonConfig(basePath, configPath);
   if (doc.schemaVersion !== 1) {
     throw new Error(`${configPath}.schemaVersion must be 1`);
   }
@@ -363,43 +351,17 @@ export function main(env = process.env) {
     lane,
     activity,
   });
-  const grantOutputs = resolved.applies
-    ? {
-        applies: "true",
-        effect: resolved.effect,
-        contents: resolved.grant.contents,
-        "pull-requests": resolved.grant["pull-requests"],
-        issues: resolved.grant.issues,
-        actions: resolved.grant.actions ?? "",
-        "actions-variables": resolved.grant["actions-variables"] ?? "",
-      }
-    : {
-        applies: "false",
-        effect: "",
-        contents: "",
-        "pull-requests": "",
-        issues: "",
-        actions: "",
-        "actions-variables": "",
-      };
-  const outputs = options
-    ? {
-        ...grantOutputs,
-        "broker-url": options["broker-url"],
-        "broker-audience": options["broker-audience"],
-        release: options.release,
-        "artifact-id": options["artifact-id"],
-        "artifact-dir": options["artifact-dir"],
-        "verify-file-1": options["verify-file-1"],
-        "verify-sha256-1": options["verify-sha256-1"],
-        "verify-file-2": options["verify-file-2"],
-        "verify-sha256-2": options["verify-sha256-2"],
-        "optional-file-2": options["optional-file-2"],
-        "verify-max-bytes": options["verify-max-bytes"],
-        "checkout-edit-sha": options["checkout-edit-sha"],
-        "mint-token": options["mint-token"],
-      }
-    : grantOutputs;
+  const { "config-path": _configPath, ...optionOutputs } = options ?? {};
+  const outputs = {
+    applies: String(resolved.applies),
+    effect: resolved.effect,
+    contents: resolved.grant?.contents ?? "",
+    "pull-requests": resolved.grant?.["pull-requests"] ?? "",
+    issues: resolved.grant?.issues ?? "",
+    actions: resolved.grant?.actions ?? "",
+    "actions-variables": resolved.grant?.["actions-variables"] ?? "",
+    ...optionOutputs,
+  };
   setOutputs(outputs, env.GITHUB_OUTPUT);
   console.log(
     `automation-grant: lane=${lane} activity=${activity} applies=${outputs.applies} effect=${outputs.effect || "none"}`,

@@ -79,16 +79,26 @@ elif ((has_base || has_default)); then
   usage
 fi
 
-max=4 max_level=default
-rec=false rec_level=default
-hi=256 hi_level=default
+KEYS=(evidence_inline_max_captures evidence_record_fields evidence_ocr_mpdecimate_hi)
+declare -A PATTERN=(
+  [evidence_inline_max_captures]='^(0|[1-9][0-9]{0,2})$'
+  [evidence_record_fields]='^(true|false)$'
+  [evidence_ocr_mpdecimate_hi]='^[1-9][0-9]{0,3}$'
+)
+declare -A VALUE=(
+  [evidence_inline_max_captures]=4
+  [evidence_record_fields]=false
+  [evidence_ocr_mpdecimate_hi]=256
+)
+declare -A LEVEL=()
 
 pick() {
-  if [[ "$2" =~ $3 ]]; then
-    printf '%s\t%s' "$2" "$5"
+  local key="$1" value="$2" level="$3"
+  if [[ "$value" =~ ${PATTERN[$key]} ]]; then
+    VALUE[$key]="$value" LEVEL[$key]="$level"
   else
-    notice "$1 '$2' at $5 is not valid; using $4"
-    printf '%s\tinvalid value at %s (fell back to %s)' "$4" "$5" "$4"
+    notice "$key '$value' at $level is not valid; using ${VALUE[$key]}"
+    LEVEL[$key]="invalid value at $level (fell back to ${VALUE[$key]})"
   fi
 }
 
@@ -106,7 +116,7 @@ read_repo() {
     return
   }
 
-  local level="repository (docs/conventions/source-control.yaml at $base)" k v picked
+  local level="repository (docs/conventions/source-control.yaml at $base)" k v
   base_file_load "$mode"
   [[ "$BASE_FILE_STATE" != absent ]] || return
   if [[ "$BASE_FILE_STATE" == failed ]] || ! base_file_records; then
@@ -121,22 +131,13 @@ read_repo() {
       *) ;;
     esac
   done <<<"$BASE_FILE_RECORDS"
-  if [[ -v 'seen[evidence_inline_max_captures]' ]]; then
-    picked="$(pick evidence_inline_max_captures "${seen[evidence_inline_max_captures]}" '^(0|[1-9][0-9]{0,2})$' 4 "$level")"
-    max="${picked%%$'\t'*}" max_level="${picked#*$'\t'}"
-  fi
-  if [[ -v 'seen[evidence_record_fields]' ]]; then
-    picked="$(pick evidence_record_fields "${seen[evidence_record_fields]}" '^(true|false)$' false "$level")"
-    rec="${picked%%$'\t'*}" rec_level="${picked#*$'\t'}"
-  fi
-  if [[ -v 'seen[evidence_ocr_mpdecimate_hi]' ]]; then
-    picked="$(pick evidence_ocr_mpdecimate_hi "${seen[evidence_ocr_mpdecimate_hi]}" '^[1-9][0-9]{0,3}$' 256 "$level")"
-    hi="${picked%%$'\t'*}" hi_level="${picked#*$'\t'}"
-  fi
+  for k in "${KEYS[@]}"; do
+    [[ ! -v 'seen[$k]' ]] || pick "$k" "${seen[$k]}" "$level"
+  done
 }
 
 [[ -z "$mode" ]] || read_repo
 
-printf 'evidence_inline_max_captures\t%s\t%s\n' "$max" "$max_level"
-printf 'evidence_record_fields\t%s\t%s\n' "$rec" "$rec_level"
-printf 'evidence_ocr_mpdecimate_hi\t%s\t%s\n' "$hi" "$hi_level"
+for key in "${KEYS[@]}"; do
+  printf '%s\t%s\t%s\n' "$key" "${VALUE[$key]}" "${LEVEL[$key]:-default}"
+done

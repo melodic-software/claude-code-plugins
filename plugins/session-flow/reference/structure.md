@@ -386,7 +386,7 @@ interpreter there is no `fill` either, so the hand-written file needs no slots J
 | 13 | Direction changes | one line per change of direction, `- [h<k>] <change> (<cause>)`, a remaining action that serves no recorded goal or detour flagged `DRIFT`; copied off disk each hop with the predecessor's `- Folded:` line kept verbatim; a superseded line leaves only as a retire listing |
 | 14 | Observations | session-wide observations, summarized, each claim dated |
 | 15 | Suggested skills | which skills to invoke for the remaining work |
-| 16 | Prior sessions | the predecessor's newest rows, then one row describing the predecessor, the table holding at most `PRIOR_ROWS_KEPT` rows (`save_point.py`) |
+| 16 | Prior sessions | the predecessor's newest rows, then one row describing the predecessor, the table holding at most `PRIOR_ROWS_KEPT` rows (`save_point_schema.py`) |
 | 17 | Resume prompt | the rails block; always last |
 
 Without a script, the hand-writer owns the carry that `new`, `fill` and `retire` own otherwise:

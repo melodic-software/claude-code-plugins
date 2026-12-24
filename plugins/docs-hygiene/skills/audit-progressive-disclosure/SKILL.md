@@ -13,10 +13,10 @@ metadata:
 
 ## Repository context. Gather first
 
-<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->
 Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
 Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
-Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation)).
 <!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
@@ -152,7 +152,7 @@ Total: <N> file(s) audited — T1=<n>, T2=<n>, T3=<n>. Facts: files=<n> pointers
 
 - A split is agreed and the new hub and spoke text needs writing:
   `/docs-hygiene:write-for-agents`.
-- The file is long on flavor rather than structure: `/docs-hygiene:compress`.
+- The file is long on flavor rather than structure: `/docs-hygiene:write-for-agents`.
 - A pointer no longer resolves: `/docs-hygiene:rename-references`.
 
 ## Related
@@ -183,7 +183,7 @@ Total: <N> file(s) audited — T1=<n>, T2=<n>, T3=<n>. Facts: files=<n> pointers
 
 ## What this skill is not
 
-- **Not `/docs-hygiene:compress`**. Flavor/wordiness inside a file is compression, not disclosure.
+- **Not a prose trimmer**. Wordiness inside a file is `/docs-hygiene:write-for-agents`'s concern, not disclosure.
 - **Not `/docs-hygiene:audit-noise`**. In-page noise shapes (citations, ghost-refs, preambles).
 - **Not `/docs-hygiene:audit-derivability`**. Whether a whole doc should exist at all.
 - **Not `/docs-hygiene:extract-ssot`**. Content repeated across files is deduplication territory.

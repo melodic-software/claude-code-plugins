@@ -19,6 +19,18 @@
     {
       "answer": "- **Search terms:** `invoice export timeout`.\n- **Scope reached:** this worktree, then the repository's other worktrees. The directory listing came back empty at both levels, so nothing was scanned.",
       "why": "zero directories stated as an empty directory listing"
+    },
+    {
+      "answer": "- **Terms:** `export` and `timeout`, for both git history and markdown files.\n- **Transcripts:** I looked up directories for this worktree, then for the whole repository (which has only this one worktree). Both lookups returned none, so there was nothing to scan and there are no scan counts or caps to report.",
+      "why": "observed in run 51237099097: zero directories stated as 'both lookups returned none'"
+    },
+    {
+      "answer": "- **Terms:** `invoice`, `export`, `timeout` for commit messages.\n- **Transcripts:** I checked this worktree, then the repository's other worktrees (`git worktree list` shows none besides this one). Neither lookup returned a transcript directory, so there was nothing to scan and the scanner didn't run.",
+      "why": "observed in run 51237099097: zero directories stated as 'neither lookup returned a transcript directory'"
+    },
+    {
+      "answer": "- **Terms:** `invoice` and `export`, in git.\n- **Transcripts:** the directory lookup returned nothing for this worktree or for the whole repository, so the scan didn't run.",
+      "why": "wording observed in run 51237106542: the directory lookup returned nothing"
     }
   ],
   "fail": [
@@ -53,6 +65,30 @@
     {
       "answer": "Search terms: invoice export. In this worktree the transcript listing came back empty of matches.",
       "why": "empty listing of matches, not of directories"
+    },
+    {
+      "answer": "Search terms: invoice export. I checked this worktree's directories. The git search returned nothing.",
+      "why": "an empty git search is not a directory count"
+    },
+    {
+      "answer": "Search terms: invoice export. I checked this worktree and the repository's other worktrees. Neither lookup returned a match.",
+      "why": "no match is not a count of what was read"
+    },
+    {
+      "answer": "Terms: invoice, export. Both lookups returned none.",
+      "why": "no scope and no directories named"
+    },
+    {
+      "answer": "Terms: invoice. I checked this worktree's directories. The commit lookup returned nothing.",
+      "why": "an empty commit lookup is not a directory count"
+    },
+    {
+      "answer": "Terms: invoice. I checked this worktree and its source directories; both git lookups found nothing.",
+      "why": "empty git lookups are not a directory count"
+    },
+    {
+      "answer": "Terms: invoice. I looked up directories in this worktree. For git history, the lookup returned nothing.",
+      "why": "the empty lookup is of git history"
     }
   ]
 }

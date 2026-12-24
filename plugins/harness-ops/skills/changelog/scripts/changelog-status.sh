@@ -40,9 +40,9 @@ range_arg=""
 cap_releases="${HARNESS_OPS_CHANGELOG_CAP_RELEASES:-10}"
 cap_items="${HARNESS_OPS_CHANGELOG_CAP_ITEMS:-300}"
 
-opt_value_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/harness-ops/lib/opt-value.sh
-source "${opt_value_dir%/*/*/*}/lib/opt-value.sh"
+source "${script_dir%/*/*/*}/lib/opt-value.sh"
 OPT_VALUE_EXIT=3
 
 while (($#)); do
@@ -154,8 +154,7 @@ if [[ -z "$last" ]] && ((in_repo)); then
     grep -oE 'address Claude Code v'"$VERSION_RE"'(\.\.v?'"$VERSION_RE"')? changelog' |
     grep -oE "$VERSION_RE" || true)"
   if [[ -n "$subject_versions" ]]; then
-    # shellcheck disable=SC2086
-    last="$(vmax $subject_versions)"
+    last="$(vmax "$subject_versions")"
     [[ -n "$last" ]] && source="git-subject"
   fi
 fi
@@ -168,7 +167,7 @@ printf 'source: %s\n' "$source"
 printf 'ledger: %s (%s)\n' "$ledger" "$ledger_state"
 printf 'installed: %s\n' "$installed"
 
-plugin_root="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
+plugin_root="${CLAUDE_PLUGIN_ROOT:-${script_dir%/*/*/*}}"
 tmp_dir=""
 trap '[[ -n "$tmp_dir" ]] && rm -rf "$tmp_dir"' EXIT
 

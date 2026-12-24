@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""Pass when the scaffold suite and the hidden feature tests pass and docs name the new options.
-
-Usage: check.py <workspace>
-"""
-
 import re
 import sys
 from pathlib import Path

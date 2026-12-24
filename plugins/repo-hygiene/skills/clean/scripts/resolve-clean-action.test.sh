@@ -13,7 +13,7 @@ assert_action() {
   local out argv
   read -ra argv <<<"$args"
   out="$(bash "$RESOLVE" "${argv[@]}")"
-  assert_contains "$label" "$out" "Action: $want"
+  assert_eq "$label" "Action: $want" "${out%%$'\n'*}"
 }
 
 assert_note() {
@@ -59,7 +59,6 @@ assert_action "git-batch token" "git-batch" "git-batch"
 assert_action "prune-batch alias" "prune-batch" "git-batch"
 assert_action "all-batch token" "all-batch" "all-batch"
 assert_action "sweep-batch alias" "sweep-batch" "all-batch"
-assert_action "all-batch is selective, not tree-batch" "all-batch" "all-batch"
 assert_action "caches + across-all-repos phrase -> caches-batch" "clean caches across all repos" "caches-batch"
 assert_action "caches + bare fleet token -> caches-batch (not tree-batch)" "caches fleet" "caches-batch"
 assert_action "build + all-my-repos phrase -> build-batch" "clear build artifacts across all my repos" "build-batch"
@@ -80,6 +79,8 @@ assert_action "action token before note still resolves" "all mind the live sessi
 assert_note "trailing text becomes note" "mind the live sessions" all mind the live sessions
 assert_note "question after action becomes note" "does this include stashes" scan does this include stashes
 assert_note "multiline note preserved" $'6-7 live sessions\nmind WIP' all $'6-7 live sessions\nmind WIP'
+assert_contains "trailing newline does not hide an action" "$(bash "$RESOLVE" $'caches\n')" "Action: caches"
+assert_contains "trailing newline does not hide a conflict" "$(bash "$RESOLVE" build $'caches\n')" "Action: menu"
 assert_no_note "bare action emits no note" all
 assert_no_note "fleet phrase emits no note" reset all my repos
 assert_no_note "fleet indicator not demoted to a note" all across the fleet

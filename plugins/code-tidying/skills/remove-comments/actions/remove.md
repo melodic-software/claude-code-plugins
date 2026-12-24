@@ -129,7 +129,8 @@ absent, and no move dissolves a *why* ("Apply capacity" in dissolving-moves.md).
    never after. Under `explanatory` a comment that **failed** criterion 2 is staged then deleted
    behind the COMMENT-ONLY proof, and over budget it is rewritten to the budget; under `necessary`
    and `none` every comment off the keep list is staged and deleted behind that proof and is never
-   rewritten, and a keep over budget is rewritten. Under `safe` every class-C edit is a proposal. A
+   rewritten, a cited outside constraint that also restates its source is rewritten to the citation,
+   and a keep over budget is rewritten. Under `safe` every class-C edit is a proposal. A
    rewrite carries its narrative to the staged block and the COMMENT-ONLY proof; an over-budget
    keep left as it stands is a failed run. **A kept comment stays where it is and keeps its own
    words**: a rewrite shortens it, and never relocates it, merges two comments, or writes a new one.
@@ -157,6 +158,8 @@ absent, and no move dissolves a *why* ("Apply capacity" in dissolving-moves.md).
    these lists, each "none" when empty:
    - **Reshape flags**: each deleted our-code surprise or undissolved class-B comment, by file, line
      and symbol, with the move that would make it unnecessary.
+   - **Uncited outside constraints**: each comment deleted because it named an outside party's limit
+     with no source, by file and line with the party, so the author can add the citation.
    - **ADR candidates**: each deleted rationale for one of the repository's own decisions that names
      the alternative it beat, by file, line and symbol, with whether `/architecture:adr`
      recorded it, skipped it, or was not invoked (unattended, `report` mode, or no `architecture`
@@ -191,8 +194,9 @@ match it across files.
   a lint rule goes to the [findings file](#findings-file), and a type is tier 3,
   proposal-first.
 - **`necessary` and `none`**: once the encoding lands, delete the comment; without one, delete it
-  and list the constraint as unenforced. **`explanatory`**: keep the comment and propose the
-  encoding.
+  and list the constraint as unenforced, as a reshape flag whose `Action` names the test, type or
+  lint check that would hold it. The staged commit message does not hold it.
+- **`explanatory`**: keep the comment and propose the encoding.
 
 ## Findings file
 

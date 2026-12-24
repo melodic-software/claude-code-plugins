@@ -13,6 +13,9 @@ import babysit_state as state_store
 import pr_queue_snapshot as snapshot_cli
 from repo_config_fake import RepoConfigFake
 
+FIRST_CYCLE = "2026-07-17T10:00:00+00:00"
+SECOND_CYCLE = "2026-07-17T10:05:00+00:00"
+
 
 def human_comment(comment_id):
     return {
@@ -50,7 +53,7 @@ def classify(
     repo,
     number,
     merge_state="CLEAN",
-    observed="2026-07-17T10:00:00+00:00",
+    observed=FIRST_CYCLE,
     comments=(),
 ):
     return delta.classify_pr(
@@ -61,14 +64,25 @@ def classify(
     )
 
 
-def snapshot(mode, prs, generated_at):
-    return {
-        "generated_at": generated_at,
-        "mode": mode,
-        "complete": True,
-        "errors": [],
-        "prs": prs,
-    }
+def state_file(folder: str) -> pathlib.Path:
+    return state_store.state_path_for(state_store.resolve_state_dir(folder))
+
+
+def save_cycle(
+    path: pathlib.Path, prs: list[dict[str, Any]], generated_at: str, **kwargs: Any
+) -> None:
+    state_store.save_state(
+        path,
+        {
+            "generated_at": generated_at,
+            "mode": "queue",
+            "complete": True,
+            "errors": [],
+            "prs": prs,
+        },
+        recommend_cadence=delta.recommend_cadence,
+        **kwargs,
+    )
 
 
 class ClassifyToStateRoundTrip(unittest.TestCase):
@@ -80,13 +94,8 @@ class ClassifyToStateRoundTrip(unittest.TestCase):
     def test_round_trip_persists_and_reprojects_every_pr(self):
         prs = [classify("owner/repoa", 1), classify("owner/repob", 9)]
         with tempfile.TemporaryDirectory() as td:
-            state_dir = state_store.resolve_state_dir(td)
-            path = state_store.state_path_for(state_dir)
-            state_store.save_state(
-                path,
-                snapshot("queue", prs, "2026-07-17T10:00:00+00:00"),
-                recommend_cadence=delta.recommend_cadence,
-            )
+            path = state_file(td)
+            save_cycle(path, prs, FIRST_CYCLE)
             loaded = state_store.load_state(path)
         self.assertEqual(len(loaded["prs"]), 2)
         self.assertIn("schema_version", loaded)
@@ -96,30 +105,17 @@ class ClassifyToStateRoundTrip(unittest.TestCase):
 
 
 class ScopedRunPreservesOutOfScope(unittest.TestCase):
-    """The deployed --repo state-clobber bug: a scoped complete run must clear
-    only the in-scope repository's keys, never another repo's records."""
-
     def test_scoped_complete_run_keeps_other_repos(self):
         initial = [
             classify("owner/repoa", 1),
             classify("owner/repoa", 2),
             classify("owner/repob", 9),
         ]
-        rescoped = [classify("owner/repoa", 1, observed="2026-07-17T10:05:00+00:00")]
+        rescoped = [classify("owner/repoa", 1, observed=SECOND_CYCLE)]
         with tempfile.TemporaryDirectory() as td:
-            state_dir = state_store.resolve_state_dir(td)
-            path = state_store.state_path_for(state_dir)
-            state_store.save_state(
-                path,
-                snapshot("queue", initial, "2026-07-17T10:00:00+00:00"),
-                recommend_cadence=delta.recommend_cadence,
-            )
-            state_store.save_state(
-                path,
-                snapshot("queue", rescoped, "2026-07-17T10:05:00+00:00"),
-                recommend_cadence=delta.recommend_cadence,
-                scope_repos=["owner/repoa"],
-            )
+            path = state_file(td)
+            save_cycle(path, initial, FIRST_CYCLE)
+            save_cycle(path, rescoped, SECOND_CYCLE, scope_repos=["owner/repoa"])
             keys = set(state_store.load_state(path)["prs"])
         self.assertIn("owner/repob#9", keys, "out-of-scope repo was clobbered")
         self.assertNotIn("owner/repoa#2", keys, "stale in-scope record survived")
@@ -127,43 +123,17 @@ class ScopedRunPreservesOutOfScope(unittest.TestCase):
 
 
 class MutationLedgerAccumulatesAcrossCycles(unittest.TestCase):
-    """The ledger is the engine's memory of what it has already seen.
-
-    `save_state` folds both the records already on disk and this cycle's
-    snapshot into it, and both folds must MERGE. An overwrite at either fold
-    forgets the earlier cycle's ids while every other assertion still passes,
-    which is what makes a cross-cycle round trip the only place it shows.
-    """
-
     def test_a_second_cycle_keeps_the_first_cycles_seen_ids(self):
         with tempfile.TemporaryDirectory() as td:
-            state_dir = state_store.resolve_state_dir(td)
-            path = state_store.state_path_for(state_dir)
-            state_store.save_state(
-                path,
-                snapshot(
-                    "queue",
-                    [classify("owner/repo", 1, comments=[human_comment(11)])],
-                    "2026-07-17T10:00:00+00:00",
-                ),
-                recommend_cadence=delta.recommend_cadence,
-            )
-            state_store.save_state(
-                path,
-                snapshot(
-                    "queue",
-                    [
-                        classify(
-                            "owner/repo",
-                            1,
-                            observed="2026-07-17T10:05:00+00:00",
-                            comments=[human_comment(22)],
-                        )
-                    ],
-                    "2026-07-17T10:05:00+00:00",
-                ),
-                recommend_cadence=delta.recommend_cadence,
-            )
+            path = state_file(td)
+            for comment_id, observed in ((11, FIRST_CYCLE), (22, SECOND_CYCLE)):
+                pr = classify(
+                    "owner/repo",
+                    1,
+                    observed=observed,
+                    comments=[human_comment(comment_id)],
+                )
+                save_cycle(path, [pr], observed)
             entry = state_store.load_state(path)["mutation_ledger"]["owner/repo#1"]
         self.assertEqual(
             entry["seen_human_feedback_ids"],
@@ -173,9 +143,6 @@ class MutationLedgerAccumulatesAcrossCycles(unittest.TestCase):
 
 
 class FleetRunResolvesPolicyPerRepo(unittest.TestCase):
-    """One run over two repositories: each PR is classified under its own
-    repository's policy."""
-
     BOT_APPROVAL: ClassVar[dict[str, Any]] = {
         "id": 21,
         "author": {"login": "claude", "__typename": "Bot"},
@@ -199,7 +166,7 @@ class FleetRunResolvesPolicyPerRepo(unittest.TestCase):
                 delta.classify_pr(
                     view,
                     None,
-                    "2026-07-17T10:00:00+00:00",
+                    FIRST_CYCLE,
                     inputs=delta.ClassifyInputs(inline_comments=[]),
                     config=config,
                 )
@@ -212,12 +179,11 @@ class FleetRunResolvesPolicyPerRepo(unittest.TestCase):
 class CorruptStateRecovery(unittest.TestCase):
     def test_corrupt_state_quarantines_and_cold_starts(self):
         with tempfile.TemporaryDirectory() as td:
-            state_dir = state_store.resolve_state_dir(td)
-            path = state_store.state_path_for(state_dir)
+            path = state_file(td)
             path.write_text("{ this is not valid json", encoding="utf-8")
             recovered = state_store.load_state(path)
             self.assertEqual(recovered.get("prs", {}), {})
-            self.assertEqual(len(list(state_dir.glob("*.corrupt*"))), 1)
+            self.assertEqual(len(list(path.parent.glob("*.corrupt*"))), 1)
 
 
 if __name__ == "__main__":

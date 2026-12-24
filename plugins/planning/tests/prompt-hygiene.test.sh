@@ -2,7 +2,6 @@
 # test-scope: plugins/planning/skills/*/SKILL.md plugins/planning/skills/interview/context/*.md
 # test-scope: plugins/planning/agents/plan-reviewer.md plugins/planning/reference/config.md
 # test-scope: plugins/planning/reference/setup-apply.md plugins/planning/evals/plan-branch-check-*/**
-# shellcheck disable=SC2016  # single quotes are deliberate throughout
 set -uo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,9 +35,8 @@ check 'plan branch check reads the consumer branch convention' \
 check 'plan evals carry a feature/ convention branch case' \
   grep -qF 'no-feat-prefix' <(ls "$PLUGIN_DIR/evals/plan-branch-check-follows-feature-convention/graders")
 
-# shellcheck disable=SC2046  # word-split file list is intended
 check 'no Stumble: history note in a planning SKILL.md' \
-  absent 'Stumble:' $(ls "$PLUGIN_DIR"/skills/*/SKILL.md)
+  absent 'Stumble:' "$PLUGIN_DIR"/skills/*/SKILL.md
 check 'no owner-decision Q-id or date in wayfind SKILL.md or reference/config.md' \
   absent '[Oo]wner decision|\(Q[0-9]{3}\)|Q[0-9]{3} \(20' "$PLUGIN_DIR/skills/wayfind/SKILL.md" "$PLUGIN_DIR/reference/config.md"
 

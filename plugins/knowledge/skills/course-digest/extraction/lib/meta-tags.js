@@ -1,10 +1,3 @@
-/**
- * Shared <meta> scrape for adapter metadata phases.
- *
- * The predicate runs inside the page, so the per-adapter part travels as data:
- * og: and twitter: properties always match, plus any caller-supplied property
- * substrings. A scrape failure yields {} — metadata is best-effort.
- */
 export async function fetchMetaTags(page, extraSubstrings = []) {
   return page
     .evaluate((extra) => {

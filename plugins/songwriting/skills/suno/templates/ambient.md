@@ -39,7 +39,7 @@ Ambient is **predominantly instrumental.** For a piece with no vocals, turn on t
 
 - **Length:** plan the piece to fit one generation, and continue it with Extend when it must run longer. Max Mode suits a long piece that must hold one sound; when to spend on it is in [Generation settings](../SKILL.md#generation-settings).
 - **Ending:** `[Fade Out]` asks for a fade at generation. When the fade must be exact, apply it in the Song Editor after generation.
-- **Pointer**: when a piece runs long, fetch [How long will my song be?](https://help.suno.com/en/articles/13924929) and the [v6 FAQ](https://help.suno.com/en/articles/13924481) "What is Max Mode?" live.
+- **Pointer**: when a piece runs long, fetch [How long can a song be on Suno?](https://help.suno.com/en/articles/13924929) and the [v6 FAQ](https://help.suno.com/en/articles/13924481) "What is Max Mode?" live.
 - **Pointer**: when an ending needs a set fade, fetch [How to Use: Song Editor](https://help.suno.com/en/articles/6141505) "Fade In / Fade Out" live.
 
 ## Tweak knobs

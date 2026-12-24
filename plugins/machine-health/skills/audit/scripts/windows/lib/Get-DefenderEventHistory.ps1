@@ -1,45 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Read Defender detections (events 1116/1117) and exclusion changes (event 5007)
-from the Defender Operational log, unelevated (reference/windows/check-catalog.md
-section 5, "Needs admin").
-
-.DESCRIPTION
-Defender's threat-detection cmdlets forget detections after the scan-history
-purge delay (Set-MpPreference -ScanPurgeItemsAfterDelay), so detection history
-comes from the event log instead, back to the log's oldest retained record.
-EventData is read by field name from ToXml(); localized message and action text
-never leaves this file.
-
-Returns { ReadState, LogOldestRecord, SkippedRecords, Detections, ExclusionChanges }:
-
- - ReadState: ok | absent | denied | error. A query that finds no matching
-   event is absent (zero), not an error; a missing log is an error. A record
-   that cannot be parsed is skipped and counted in SkippedRecords, and any skip
-   makes the read error while the parsed records still count.
- - Detections: one per (threat id, resource, detection id), at that
-   detection's latest 1116. A 1117 pairs with it by threat id and detection id;
-   a 1117's Path can differ from its 1116's, so the resource is not part of the
-   pair. ActionSucceeded is true when a paired 1117's action id is a
-   remediating action in the Set-MpPreference threat action table (verified
-   against 1117 events whose Action Name matched), false for any other action,
-   and $null when no 1117 paired. An empty threat id or path reads as a fixed
-   marker, and an empty detection id falls back to the detection time, so
-   sparse events never share an identity. ThreatName and Resource are machine
-   text: control characters become spaces and the length is capped.
- - ExclusionChanges: the latest 5007 change per (type, value) under the
-   Defender Exclusions registry keys, with Type from the shared exclusion type
-   map and Change added | removed. Only the Paths, Extensions and Processes
-   keys are read; TemporaryPaths and IpAddresses are out of scope.
-
-Event ids and fields: the Defender Antivirus event reference,
-https://learn.microsoft.com/en-us/defender-endpoint/troubleshoot-microsoft-defender-antivirus#event-id-1116
-(as of 2026-10-21; recheck when a Defender platform release renames these
-EventData fields or adds a remediating action).
-#>
-
 . (Join-Path $PSScriptRoot 'New-DefenderExclusionItem.ps1')
 
 $script:DefenderEventLogName = 'Microsoft-Windows-Windows Defender/Operational'
@@ -85,7 +45,10 @@ function Get-DefenderEventHistory {
     $readState = 'ok'
     $records = @()
     try {
-        $records = @(Get-WinEvent -FilterHashtable @{ LogName = $script:DefenderEventLogName; Id = $script:DefenderEventIds } -ErrorAction Stop)
+        $records = @(Get-WinEvent -FilterHashtable @{
+                LogName = $script:DefenderEventLogName
+                Id      = $script:DefenderEventIds
+            } -ErrorAction Stop)
     } catch [System.UnauthorizedAccessException] {
         $readState = 'denied'
     } catch {
@@ -95,7 +58,8 @@ function Get-DefenderEventHistory {
 
     $oldest = $null
     try {
-        $oldest = (Get-WinEvent -LogName $script:DefenderEventLogName -Oldest -MaxEvents 1 -ErrorAction Stop).TimeCreated
+        $oldest = (Get-WinEvent -LogName $script:DefenderEventLogName -Oldest -MaxEvents 1 `
+                -ErrorAction Stop).TimeCreated
     } catch {
         Write-Verbose "Get-DefenderEventHistory: oldest record unreadable. $($_.Exception.Message)"
     }
@@ -111,16 +75,18 @@ function Get-DefenderEventHistory {
                 1116 {
                     $threatId = $data['Threat ID'] ? $data['Threat ID'] : $script:DefenderMissingField
                     $resource = $data['Path'] ? (ConvertTo-DefenderText $data['Path']) : $script:DefenderMissingField
-                    $detectionId = $data['Detection ID'] ? $data['Detection ID'] : ([datetime]$record.TimeCreated).ToString('o')
+                    $detectionId = $data['Detection ID']
+                    if (-not $detectionId) { $detectionId = ([datetime]$record.TimeCreated).ToString('o') }
                     $groupKey = "$threatId|$resource|$detectionId"
                     $prior = $detected[$groupKey]
                     if ($null -eq $prior -or $record.TimeCreated -gt $prior.DetectedAt) {
                         $detected[$groupKey] = [pscustomobject]@{
-                            ThreatId    = $threatId
-                            ThreatName  = ConvertTo-DefenderText $data['Threat Name']
-                            Resource    = $resource
-                            DetectionId = $detectionId
-                            DetectedAt  = [datetime]$record.TimeCreated
+                            ThreatId        = $threatId
+                            ThreatName      = ConvertTo-DefenderText $data['Threat Name']
+                            Resource        = $resource
+                            DetectionId     = $detectionId
+                            DetectedAt      = [datetime]$record.TimeCreated
+                            ActionSucceeded = $null
                         }
                     }
                 }
@@ -136,7 +102,8 @@ function Get-DefenderEventHistory {
                     $removed = ConvertFrom-DefenderExclusionValue -Text $data['Old Value']
                     $entry = $added ?? $removed
                     $changeKey = $entry ? "$($entry.Type)|$($entry.Value)".ToLowerInvariant() : $null
-                    if ($entry -and ($null -eq $changes[$changeKey] -or $record.TimeCreated -gt $changes[$changeKey].ChangedAt)) {
+                    if ($entry -and
+                        ($null -eq $changes[$changeKey] -or $record.TimeCreated -gt $changes[$changeKey].ChangedAt)) {
                         $changes[$changeKey] = [pscustomobject]@{
                             Type      = $entry.Type
                             Value     = $entry.Value
@@ -153,26 +120,18 @@ function Get-DefenderEventHistory {
     }
     if ($skipped -gt 0) { $readState = 'error' }
 
-    $detections = foreach ($detection in $detected.Values) {
+    foreach ($detection in $detected.Values) {
         $paired = @($actions | Where-Object {
                 $_.DetectionId -and $_.DetectionId -eq $detection.DetectionId -and $_.ThreatId -eq $detection.ThreatId
             })
-        $succeeded = if ($paired.Count -eq 0) { $null } else { [bool]($paired | Where-Object Succeeded) }
-        [pscustomobject]@{
-            ThreatId        = $detection.ThreatId
-            ThreatName      = $detection.ThreatName
-            Resource        = $detection.Resource
-            DetectionId     = $detection.DetectionId
-            DetectedAt      = $detection.DetectedAt
-            ActionSucceeded = $succeeded
-        }
+        if ($paired.Count -gt 0) { $detection.ActionSucceeded = [bool]($paired | Where-Object Succeeded) }
     }
 
     return [pscustomobject]@{
         ReadState        = $readState
         LogOldestRecord  = $oldest
         SkippedRecords   = $skipped
-        Detections       = @($detections | Sort-Object DetectedAt -Descending)
+        Detections       = @($detected.Values | Sort-Object DetectedAt -Descending)
         ExclusionChanges = @($changes.Values | Sort-Object ChangedAt -Descending)
     }
 }

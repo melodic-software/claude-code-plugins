@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/reference-edges.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/architecture/lib/test-helpers.sh
@@ -182,6 +182,7 @@ sample_repo="$(make_repo sampled)"
 mkdir -p "$sample_repo/scripts" "$sample_repo/docs"
 printf "const u = 'https://github.com/o/r/pull/1';\n" >"$sample_repo/scripts/edges.test.mjs"
 printf "x = 'https://github.com/x/y/issues/2'\n" >"$sample_repo/scripts/check.test.py"
+printf 'URL=https://github.com/lib-owner/lib-repo/pull/3\n' >"$sample_repo/scripts/edges-test-lib.sh"
 printf '{ "url": "https://github.com/someowner/somerepo/pull/5" }\n' \
   >"$sample_repo/scripts/rate-guard.vectors.json"
 cat >"$sample_repo/docs/notes.md" <<'MD'
@@ -194,6 +195,7 @@ commit_repo "$sample_repo"
 out="$(bash "$SCRIPT" "$sample_repo")"
 assert_not_contains "sample: a .test.mjs file names no system" "$out" '"to":"o/r"'
 assert_not_contains "sample: a .test.py file names no system" "$out" '"to":"x/y"'
+assert_not_contains "sample: a -test-lib.sh helper names no system" "$out" 'lib-owner/lib-repo'
 assert_not_contains "sample: a .vectors.json table names no system" "$out" 'someowner/somerepo'
 assert_not_contains "sample: an other/repo example is a placeholder" "$out" '"to":"other/repo"'
 assert_not_contains "sample: the eval-fixture origin is a placeholder" "$out" 'eval-fixture/'
@@ -217,13 +219,8 @@ assert_contains "self: a real reference in the same file survives" "$out" '"to":
 assert_contains "identity: from uses the origin repository name, not the checkout directory (#4554)" "$out" '"from":"real-name"'
 assert_not_contains "identity: from is not the checkout directory name (#4554)" "$out" '"from":"checkout-dir-name"'
 
-alt_checkout="$TEST_TMPDIR/other-checkout-dir"
-mkdir -p "$alt_checkout"
-git -C "$alt_checkout" init --quiet 2>/dev/null
-git -C "$alt_checkout" config user.email "fixture@example.invalid"
-git -C "$alt_checkout" config user.name "Fixture"
-git -C "$alt_checkout" config commit.gpgsign false
-git -C "$alt_checkout" remote add origin "https://github.com/fixture-owner/real-name.git"
+alt_checkout="$(make_repo other-checkout-dir)"
+git -C "$alt_checkout" remote set-url origin "https://github.com/fixture-owner/real-name.git"
 mkdir -p "$alt_checkout/docs"
 cp "$wt_repo/docs/about.md" "$alt_checkout/docs/about.md"
 commit_repo "$alt_checkout"
@@ -326,12 +323,8 @@ owner_out="$(bash "$SCRIPT" "$quoted_repo" --print-owner)"
 assert_equals "print-owner: the origin owner, and no edges" "$owner_out" "fixture-owner"
 override_out="$(bash "$SCRIPT" "$quoted_repo" --owner other-co --print-owner)"
 assert_equals "print-owner: the override wins" "$override_out" "other-co"
-noremote_repo="$TEST_TMPDIR/no-remote"
-mkdir -p "$noremote_repo"
-git -C "$noremote_repo" init --quiet 2>/dev/null
-git -C "$noremote_repo" config user.email "fixture@example.invalid"
-git -C "$noremote_repo" config user.name "Fixture"
-git -C "$noremote_repo" config commit.gpgsign false
+noremote_repo="$(make_repo no-remote)"
+git -C "$noremote_repo" remote remove origin
 printf 'no origin here\n' >"$noremote_repo/README.md"
 commit_repo "$noremote_repo"
 assert_equals "print-owner: no resolvable owner reads unknown" \

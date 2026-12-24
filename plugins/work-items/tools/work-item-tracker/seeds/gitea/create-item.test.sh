@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/create-item.sh"
 D="$(dirname "$S")"
+# shellcheck source=../../lib/verb-test-helpers.sh
 source "$D/../../lib/verb-test-helpers.sh"
 # shellcheck source=mock.sh
 source "$D/mock.sh"
@@ -52,11 +52,7 @@ gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'x')"
 rc="$(gitea_run "$S" --title "x" --labels "type: fix,nonexistent")"
 assert_eq "unknown label → exit 5" "5" "$rc"
 assert_contains "the missing label is named" "$(gitea_err)" "nonexistent"
-if [[ "$(gitea_requests)" == *"POST"* ]]; then
-  fail "no issue is created when a label is unknown" "no POST" "POST issued"
-else
-  pass "no issue is created when a label is unknown"
-fi
+assert_not_contains "no issue is created when a label is unknown" "$(gitea_requests)" "POST"
 
 gitea_reset_routes
 gitea_seed "/dependencies" 200 '[]'
@@ -91,11 +87,7 @@ assert_contains "the issue really was posted" "$(gitea_requests)" \
 assert_contains "stderr names the created item" "$(gitea_err)" "gitea:acme/webapp#12"
 assert_contains "and says it was created" "$(gitea_err)" "WAS CREATED"
 assert_eq "no item object is emitted" "" "$(gitea_out)"
-if [[ "$(gitea_err)" == *"jq --help"* ]]; then
-  fail "no raw jq usage text leaks to stderr" "no jq usage text" "jq --help text present"
-else
-  pass "no raw jq usage text leaks to stderr"
-fi
+assert_not_contains "no raw jq usage text leaks to stderr" "$(gitea_err)" "jq --help"
 
 gitea_reset_routes
 gitea_seed "/dependencies" 503 '{"message":"down"}'
@@ -121,8 +113,6 @@ gitea_seed "/issues" 201 '{"number":7,"title":"t","state":"open","assignees":[],
 rc="$(gitea_run "$S" --title "t" --labels "priority: high")"
 assert_eq "an org-wide label resolves → exit 0" "0" "$rc"
 assert_contains "the org label endpoint was consulted" "$(gitea_requests)" "/orgs/acme/labels"
-
-assert_eq "the count is satisfied on page 1 → exit 0" "0" "$rc"
 assert_eq "and exactly one org-label request was made" "1" \
   "$(grep -c '/orgs/acme/labels' <<<"$(gitea_requests)")"
 
@@ -151,11 +141,7 @@ rc="$(gitea_run "$S" --title "second-page label" --labels "priority: high")"
 assert_eq "a label on repo-label page 2 resolves → exit 0" "0" "$rc"
 assert_contains "the second label page was requested" "$(gitea_requests)" \
   "/repos/acme/webapp/labels?page=2"
-if [[ "$(gitea_requests)" == *"labels?page=3"* ]]; then
-  fail "the short second label page ends the walk" "no labels page=3" "page=3 requested"
-else
-  pass "the short second label page ends the walk"
-fi
+assert_not_contains "the short second label page ends the walk" "$(gitea_requests)" "labels?page=3"
 gitea_write_binding
 
 gitea_reset_routes
@@ -165,15 +151,7 @@ gitea_seed "/issues" 201 "$(gitea_issue_json 12 open 'x')"
 rc="$(gitea_run "$S" --title "x" --labels "type: fix")"
 assert_eq "non-array labels page → exit 1" "1" "$rc"
 assert_contains "names the type failure" "$(gitea_err)" "expected a JSON array"
-if [[ "$(gitea_requests)" == *"page=2"* ]]; then
-  fail "malformed labels page must not continue paging" "no page=2" "page=2 requested"
-else
-  pass "malformed labels page stops the walk"
-fi
-if [[ "$(gitea_requests)" == *"POST"* ]]; then
-  fail "no issue is created when the label list is not an array" "no POST" "POST issued"
-else
-  pass "no issue is created when the label list is not an array"
-fi
+assert_not_contains "malformed labels page stops the walk" "$(gitea_requests)" "page=2"
+assert_not_contains "no issue is created when the label list is not an array" "$(gitea_requests)" "POST"
 
 [[ $FAILED -eq 0 ]] || exit 1

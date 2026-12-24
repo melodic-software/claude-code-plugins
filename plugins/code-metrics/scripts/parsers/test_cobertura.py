@@ -1,19 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for cobertura.py, driven at its command line.
-
-The committed fixtures are `../fixtures/coverage/cobertura.xml`, written in
-the shape kcov emits for a Bash script, and `cobertura-multi-root.xml`, the
-shape a multi-root build emits. Drift cases (a missing attribute, a `.`
-source, a report with no methods) are written into a temporary directory,
-because the point of those cases is a file no well-behaved producer writes.
-
-The multi-root cases set `CODE_METRICS_SCAN_ROOT` to this repository, which is
-the tree the fixture's source roots name, because the parser resolves a class
-filename by probing for it on disk. Absolute `<source>` roots cannot be
-committed (they name a directory on the machine running the test), so those
-cases write a report into a temporary directory the way the drift cases do.
-"""
-
 from __future__ import annotations
 
 import json
@@ -44,7 +29,7 @@ def _env(scan_root: str | None) -> dict[str, str]:
     return env
 
 
-def run(*args: str, scan_root: str | None = None) -> subprocess.CompletedProcess:
+def run(*args: str, scan_root: str | None = None) -> subprocess.CompletedProcess[str]:
     return run_parser(SCRIPT, *args, env=_env(scan_root))
 
 
@@ -88,8 +73,6 @@ class FixtureTests(unittest.TestCase):
 
 
 class MultiRootTests(unittest.TestCase):
-    """The four branches of the source-root resolution rule, plus its probe."""
-
     def document(self, scan_root: str) -> dict:
         return parsed(str(MULTI_ROOT), scan_root=scan_root)
 
@@ -171,6 +154,35 @@ class MultiRootTests(unittest.TestCase):
 
 
 class DriftTests(unittest.TestCase):
+    def test_a_declared_entity_is_refused_with_its_line_and_the_fix(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for declaration in ('<!ENTITY a "x">', '<!ENTITY a SYSTEM "secret.txt">'):
+                with self.subTest(declaration=declaration):
+                    report = write(
+                        tmp,
+                        "entity.xml",
+                        f"<!DOCTYPE coverage [\n{declaration}\n]>\n<coverage>&a;</coverage>",
+                    )
+                    result = run(report)
+                    self.assertEqual((result.returncode, result.stdout), (2, ""))
+                    self.assertIn(
+                        f"refused {report}: line 2 declares the XML entity 'a'",
+                        result.stderr,
+                    )
+                    self.assertIn("generate this file again", result.stderr)
+
+    def test_an_undefined_entity_under_an_external_dtd_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            result = run(
+                write(
+                    tmp,
+                    "undefined.xml",
+                    '<!DOCTYPE coverage SYSTEM "coverage-04.dtd"><coverage>&a;</coverage>',
+                )
+            )
+        self.assertEqual((result.returncode, result.stdout), (2, ""))
+        self.assertIn("undefined entity &a;: line 1", result.stderr)
+
     def test_a_dot_source_is_not_prefixed(self) -> None:
         body = (
             "<coverage><sources><source>.</source></sources><packages><package>"

@@ -6,24 +6,24 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-no-verify PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-git.sh
-source "$_HOOK_SELF/hook-git.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git.sh" || exit 70
 # shellcheck source=hook-shell-words.sh
-source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
-source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
-source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 # shellcheck source=hook-git-parse.sh
-source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
 # shellcheck source=lefthook-content-skip.sh
 source "$_HOOK_SELF/lefthook-content-skip.sh" || exit 70
 
@@ -47,9 +47,6 @@ TOOL_NAME="${HOOK_JQ_FIELDS[1]:-Bash}"
 
 MAX_COMMAND_LEN=16384
 
-SUBJECT=""
-hook::extract_bash_subject_to SUBJECT "$TOOL_NAME" "$COMMAND"
-
 HM_ALT=""
 IFS=',' read -ra _hm_list <<<"${CLAUDE_PLUGIN_OPTION_BLOCK_NO_VERIFY_HOOK_MANAGER_PREFIXES:-lefthook,husky,pre_commit,simple_git_hooks}"
 for _hm in "${_hm_list[@]}"; do
@@ -61,13 +58,7 @@ done
 
 PS_HM_ENV_DISABLED=0
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local data
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$SUBJECT" form "$2"
-  hook::emit_telemetry "block-no-verify" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_subject_tel block-no-verify "$@"; }
 
 block() {
   local form="$1"
@@ -205,18 +196,14 @@ alias_expand() {
   done
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 alias_recheck() {
   check_segment "${ALIAS_HEAD[@]}" "${@:2}" ${ALIAS_TAIL[@]+"${ALIAS_TAIL[@]}"}
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 alias_recheck_shell() {
   check_segment "$@" ${ALIAS_TAIL[@]+"${ALIAS_TAIL[@]}"}
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 check_segment() {
   local -a w=("$@")
   local nseg gi k x lc ch rest sub sub_idx cv
@@ -297,10 +284,8 @@ check_segment() {
           m | F | c | C | t | u | S | G)
             if ((ch + 1 < ${#rest})); then
               ((k++))
-            elif ((k + 1 < nseg)); then
-              ((k += 2))
             else
-              ((k++))
+              ((k += 2))
             fi
             continue 2
             ;;
@@ -315,8 +300,9 @@ check_segment() {
 }
 
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
-  block "too-long" \
-    "BLOCKED: command over $MAX_COMMAND_LEN chars is too long to check. Split it into shorter commands."
+  _bnv_msg=""
+  guard::too_long_to _bnv_msg "$MAX_COMMAND_LEN"
+  block "too-long" "$_bnv_msg"
 fi
 
 sink_allowed() {
@@ -339,11 +325,15 @@ ps_env_disables_hook_manager() {
   head="\\\$(\\{env:|env:)(${HM_ALT})[_a-z0-9]*\\}?[[:space:]]*="
   tail="[[:space:]]*${q}(0|false)${q}([^[:alnum:]_]|\$)"
   [[ "$scan" =~ $head ]] && [[ "$lc" =~ ${head}${tail} ]] && return 0
-  [[ "$scan" =~ (^|[^[:alnum:]_-])(set-item|si)[[:space:]] ]] && ps_set_item_disables "$lc"
+  [[ "$scan" =~ (^|[^[:alnum:]_-])(set-item|si)[[:space:]] ]] && ps_set_item_any ps_item_disables_manager "$lc"
 }
 
-ps_set_item_disables() {
-  local rest="$1" tok name want path val
+ps_item_disables_manager() {
+  [[ "$1" =~ ^env:[\\/]?(${HM_ALT})[_a-z0-9]*$ && "$2" =~ ^(0|false)$ ]]
+}
+
+ps_set_item_any() {
+  local pred="$1" rest="$2" tok name want path val
   local -a toks
   local re=$'(^|[^[:alnum:]_-])(set-item|si)[[:space:]]+([^;|&)}\r\n]*)'
   while [[ "$rest" =~ $re ]]; do
@@ -373,7 +363,7 @@ ps_set_item_disables() {
         val="$tok"
       fi
     done
-    [[ "$path" =~ ^env:[\\/]?(${HM_ALT})[_a-z0-9]*$ && "$val" =~ ^(0|false)$ ]] && return 0
+    "$pred" "$path" "$val" && return 0
   done
   return 1
 }
@@ -388,45 +378,10 @@ ps_is_falsy_skip_val() {
   esac
 }
 
-ps_set_item_sets_plugin_skip() {
-  local rest="$1" tok name want path val
-  local -a toks
-  local re=$'(^|[^[:alnum:]_-])(set-item|si)[[:space:]]+([^;|&)}\r\n]*)'
-  while [[ "$rest" =~ $re ]]; do
-    read -ra toks <<<"${BASH_REMATCH[3]}"
-    rest="${rest#*"${BASH_REMATCH[0]}"}"
-    path="" val="" want=""
-    for tok in ${toks[@]+"${toks[@]}"}; do
-      tok="${tok//[\'\"]/}"
-      if [[ -n "$want" ]]; then
-        [[ "$want" == path ]] && path="$tok" || val="$tok"
-        want=""
-      elif [[ "$tok" =~ ^-([a-z]+)(:(.*))?$ ]]; then
-        name="${BASH_REMATCH[1]}"
-        want=""
-        if [[ value == "$name"* ]]; then
-          want=value
-        elif [[ literalpath == "$name"* ]] || { [[ path == "$name"* ]] && ((${#name} > 1)); }; then
-          want=path
-        fi
-        if [[ -n "$want" && -n "${BASH_REMATCH[2]}" ]]; then
-          [[ "$want" == path ]] && path="${BASH_REMATCH[3]}" || val="${BASH_REMATCH[3]}"
-          want=""
-        fi
-      elif [[ -z "$path" ]]; then
-        path="$tok"
-      else
-        val="$tok"
-      fi
-    done
-    if [[ "$path" =~ ^env:[\\/]?skip_plugin_git_hooks$ ]]; then
-      ps_is_falsy_skip_val "$val" || return 0
-    fi
-  done
-  return 1
+ps_item_sets_plugin_skip() {
+  [[ "$1" =~ ^env:[\\/]?skip_plugin_git_hooks$ ]] && ! ps_is_falsy_skip_val "$2"
 }
 
-# shellcheck disable=SC2016  # regex text matching a literal PowerShell $env: name, not an expansion
 ps_env_sets_plugin_hook_skip() {
   local lc="${1,,}" scan head val_re rest matched_any=0
   [[ "$lc" == *skip_plugin_git_hooks* ]] || return 1
@@ -444,7 +399,7 @@ ps_env_sets_plugin_hook_skip() {
     done
     ((matched_any)) || return 0
   fi
-  [[ "$scan" =~ (^|[^[:alnum:]_-])(set-item|si)[[:space:]] ]] && ps_set_item_sets_plugin_skip "$lc" && return 0
+  [[ "$scan" =~ (^|[^[:alnum:]_-])(set-item|si)[[:space:]] ]] && ps_set_item_any ps_item_sets_plugin_skip "$lc" && return 0
   local sev_re=$'setenvironmentvariable\\([[:space:]]*[\'"]skip_plugin_git_hooks[\'"][[:space:]]*,[[:space:]]*([^,\\)\r\n]*)'
   if [[ "$scan" == *setenvironmentvariable* ]] && [[ "$lc" =~ $sev_re ]]; then
     ps_is_falsy_skip_val "${BASH_REMATCH[1]}" || return 0
@@ -453,7 +408,7 @@ ps_env_sets_plugin_hook_skip() {
 }
 
 lefthook::command_skips_content "$COMMAND" && block "lefthook-content-skip" \
-  "BLOCKED: this command writes a lefthook-local skip or passes LEFTHOOK_EXCLUDE that names a guardrails content scan. $LEFTHOOK_CONTENT_SKIP_MSG"
+  "BLOCKED: this command holds a content scan's job name, tag or whole-hook skip beside LEFTHOOK_EXCLUDE or lefthook-local. $LEFTHOOK_CONTENT_SKIP_MSG"
 [[ "$TOOL_NAME" == "PowerShell" && "${COMMAND,,}" =~ env:\{?lefthook_exclude\}?[[:space:]]*=[^\;\|\&]*[\$\`] ]] &&
   block "lefthook-content-skip" \
     "BLOCKED: this command sets LEFTHOOK_EXCLUDE from a value this hook cannot read, so it may drop a guardrails content scan. Spell the excluded jobs out. $LEFTHOOK_CONTENT_SKIP_MSG"
@@ -468,41 +423,7 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   ps_env_sets_hook_config "$COMMAND" && block "config-env" \
     "BLOCKED: this command hands git a hook key or another config file through GIT_CONFIG_* environment variables, or repoints HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR around git, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
   ps_write_check "$COMMAND"
-  ps::classify_git_command "$TOOL_NAME" "$COMMAND" "readonly-ok"
-  _ps_rc=$?
-  _ps_sink_attempts=0
-  while ((_ps_rc == 2)); do
-    if ((PS_REDUCTION_UNTRUSTED)); then
-      PS_SINK_TRIGGER="${PS_REDUCTION_UNTRUSTED_REASON:-herestring-comment-char}"
-      ps::print_unparsable_block_message "$COMMAND"
-      emit_tel "blocked" "powershell-unparsable-${PS_SINK_TRIGGER}"
-      exit 2
-    fi
-    if ((_ps_sink_attempts > 4)); then
-      ps::print_sink_budget_message
-      emit_tel "blocked" "powershell-unparsable-budget-exhausted"
-      exit 2
-    fi
-    sink_allow="ps-unparsable-${PS_SINK_TRIGGER:-unknown}"
-    if ! sink_allowed "$sink_allow"; then
-      ps::print_unparsable_block_message "$COMMAND"
-      emit_tel "blocked" "powershell-unparsable-${PS_SINK_TRIGGER:-unknown}"
-      exit 2
-    fi
-    ps::blank_sink_opaque_regions "$COMMAND" "${PS_SINK_TRIGGER:-unknown}"
-    COMMAND="$PS_SAFE_COMMAND"
-    if [[ -z "${COMMAND//[[:space:]]/}" ]]; then
-      emit_tel "ok" ""
-      exit 0
-    fi
-    _ps_sink_attempts=$((_ps_sink_attempts + 1))
-    ps::classify_git_command "$TOOL_NAME" "$COMMAND" "readonly-ok"
-    _ps_rc=$?
-  done
-  case $_ps_rc in
-    1) exit 0 ;;
-    *) COMMAND="$PS_SAFE_COMMAND" ;;
-  esac
+  guard::ps_reduce_command readonly-ok sink_allowed ps::print_unparsable_block_message
 fi
 
 hook::bash_parse_segments "$COMMAND" check_segment

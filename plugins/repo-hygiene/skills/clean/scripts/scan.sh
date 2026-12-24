@@ -26,21 +26,23 @@ case "${1:-}" in
 esac
 
 emit_tier() {
-  local category="$1" tier="$2" abs kb
+  local category="$1" tier="$2" abs kb size
   while IFS= read -r abs; do
     [[ -e "$abs" ]] || continue
     clean_path_is_protected "$REPO_ROOT" "$abs" && continue
     printf 'Category: %s\n' "$category"
     printf 'Path: %s\n' "${abs#"$REPO_ROOT"/}"
-    printf 'Size: %s\n' "$(du -sh "$abs" 2>/dev/null | awk '{print $1}' || printf '%s' '?')"
+    size="$(du -sh "$abs" 2>/dev/null | awk '{print $1}')"
+    printf 'Size: %s\n' "${size:-?}"
     printf 'Tier: %s\n' "$tier"
     kb="$(du -sk "$abs" 2>/dev/null | awk '{print $1}')"
-    TOTAL_BYTES=$((TOTAL_BYTES + ${kb:-0} * 1024))
+    [[ "$kb" =~ ^[0-9]+$ ]] || kb=0
+    SIZES+=("$kb"$'\t'"$abs/")
   done
 }
 
 REPO_ROOT="$(clean_repo_root)"
-TOTAL_BYTES=0
+SIZES=()
 
 if [[ -z "$REPO_ROOT" ]]; then
   echo "Error: not a git repository"
@@ -57,5 +59,11 @@ echo "Git worktrees: ${WT_COUNT:-0}"
 echo "Git stale refs dry-run: remote prune not measured"
 echo "Tier: git"
 
-printf 'Total reclaimable: %s\n' "$TOTAL_BYTES"
+total_kb=0 last=""
+while IFS=$'\t' read -r kb path; do
+  [[ -n "$last" && "$path" == "$last"* ]] && continue
+  total_kb=$((total_kb + kb))
+  last="$path"
+done < <(((${#SIZES[@]})) && printf '%s\n' "${SIZES[@]}" | LC_ALL=C sort -t $'\t' -k2)
+printf 'Total reclaimable: %s\n' "$((total_kb * 1024))"
 exit 0

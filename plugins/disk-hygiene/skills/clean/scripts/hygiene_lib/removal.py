@@ -1,5 +1,3 @@
-"""Descriptor-anchored removal primitives and the gated apply-plan lane."""
-
 from __future__ import annotations
 
 import os
@@ -15,11 +13,8 @@ from hygiene_lib.constants import (
     HygieneError,
 )
 from hygiene_lib.handles import candidate_handle_skips
-from hygiene_lib.handoff_verify import removal_entries
-from hygiene_lib.plan_preview import (
-    same_open_object,
-    same_removal_identity,
-)
+from hygiene_lib.handoff_verify import removal_entries, tracked_blocker_or_unverified
+from hygiene_lib.plan_preview import same_identity, same_open_object
 from hygiene_lib.plan_validation import validate_plan
 from hygiene_lib.platform_fs import IO_AND_SUBPROCESS_ERRORS, is_within
 from hygiene_lib.policy_rules import snapshot_protected_exact_names
@@ -35,7 +30,18 @@ from hygiene_lib.rollup import (
     entry_logical_file_bytes,
     entry_map,
     entry_reclaimable_local_bytes,
+    inventory_parent_paths,
 )
+
+
+def open_anchored_target(target: Path, snapshot: dict[str, Any]) -> int:
+    target_fd = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    if not engine.same_object_identity(
+        os.fstat(target_fd), snapshot["target_identity"]
+    ):
+        os.close(target_fd)
+        raise HygieneError("anchored target was replaced since the snapshot")
+    return target_fd
 
 
 def open_anchored_parent(
@@ -72,7 +78,6 @@ def purge_directory_contents(
     protected: Callable[[Path], bool],
     depth: int = 0,
 ) -> None:
-    """Empty an open directory fd-relative: no link is followed, no device crossed."""
     if depth > MAX_PURGE_DEPTH:
         raise HygieneError("directory contents nest too deeply to purge")
     with os.scandir(directory_fd) as iterator:
@@ -102,7 +107,6 @@ def purge_directory_contents(
 def opaque_contents_blocker(
     path: Path, target: Path, globs: list[dict[str, str]], mounts: set[Path]
 ) -> str | None:
-    """The reason a directory's uninventoried contents may not be purged, or None."""
     if any(is_within(mount, path) for mount in mounts):
         return "nested-mount-point"
 
@@ -221,21 +225,36 @@ def removal_failure_skip(relative: str, exc: HygieneError | OSError) -> dict[str
     return {"path": relative, "outcome": outcome, "detail": str(exc)}
 
 
+def removed_item(
+    entry: dict[str, Any], parents_with_children: set[str]
+) -> dict[str, Any]:
+    return {
+        "path": entry["path"],
+        "empty_directory": entry_is_empty_directory(
+            entry, parents_with_children=parents_with_children
+        ),
+        "logical_bytes": entry_logical_file_bytes(entry),
+        "reclaimable_local_bytes": entry_reclaimable_local_bytes(entry) or 0,
+    }
+
+
+def removal_totals(removed: list[dict[str, Any]]) -> dict[str, int]:
+    return {
+        "paths_removed": len(removed),
+        "empty_directories_removed": sum(
+            1 for item in removed if item["empty_directory"]
+        ),
+        "logical_bytes_removed": sum(item["logical_bytes"] for item in removed),
+        "reclaimable_local_bytes_removed": sum(
+            item["reclaimable_local_bytes"] for item in removed
+        ),
+    }
+
+
 def apply_nothing_removed_report(
     plan: dict[str, Any], target: Path, skipped: list[dict[str, Any]]
 ) -> dict[str, Any]:
-    return {
-        "status": "completed-with-skips",
-        "tier": plan["tier"],
-        "target": str(target),
-        "removed": [],
-        "skipped": skipped,
-        "paths_removed": 0,
-        "empty_directories_removed": 0,
-        "logical_bytes_removed": 0,
-        "reclaimable_local_bytes_removed": 0,
-        "observed_free_space_delta_bytes": 0,
-    }
+    return _apply_summary_report(plan, target, [], skipped, 0)
 
 
 @dataclass(frozen=True)
@@ -292,12 +311,7 @@ def _apply_preflight_report(
 def _open_apply_context(
     snapshot: dict[str, Any], target: Path, entries: dict[str, dict[str, Any]]
 ) -> tuple[int, _ApplyContext]:
-    target_fd = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    if not engine.same_object_identity(
-        os.fstat(target_fd), snapshot["target_identity"]
-    ):
-        os.close(target_fd)
-        raise HygieneError("anchored target was replaced since the snapshot")
+    target_fd = open_anchored_target(target, snapshot)
     known_mounts, mount_error = engine.linux_mount_points()
     if mount_error:
         os.close(target_fd)
@@ -326,10 +340,7 @@ def _apply_candidate_blockers(
     )
     if candidate["owner"] != "unmanaged":
         blockers.append("native-managed-report-only")
-    try:
-        vcs = engine.tracked_blocker(candidate_path, ctx.target)
-    except IO_AND_SUBPROCESS_ERRORS:
-        vcs = "vcs-state-unverified"
+    vcs = tracked_blocker_or_unverified(candidate_path, ctx.target)
     if vcs:
         blockers.append(vcs)
     return sorted(set(blockers))
@@ -338,7 +349,6 @@ def _apply_candidate_blockers(
 def _admitted_links(
     ctx: _ApplyContext, relative: str, selected: list[str]
 ) -> frozenset[Path]:
-    """Inner links to unlink, fixed before removal can leave a target dangling."""
     root = ctx.target.joinpath(*PurePosixPath(relative).parts)
     paths = (ctx.target.joinpath(*PurePosixPath(name).parts) for name in selected)
     return frozenset(
@@ -351,7 +361,7 @@ def _apply_entry_skip(
 ) -> dict[str, Any] | None:
     entry = ctx.entries[relative]
     path = ctx.target.joinpath(*PurePosixPath(relative).parts)
-    if not same_removal_identity(path, entry) or (
+    if not same_identity(path, entry) or (
         engine.is_linkish(path) and path not in state.admitted_links
     ):
         return {"path": relative, "outcome": "changed-or-link"}
@@ -390,14 +400,7 @@ def _apply_summary_report(
         "target": str(target),
         "removed": removed,
         "skipped": skipped,
-        "paths_removed": len(removed),
-        "empty_directories_removed": sum(
-            1 for item in removed if item["empty_directory"]
-        ),
-        "logical_bytes_removed": sum(item["logical_bytes"] for item in removed),
-        "reclaimable_local_bytes_removed": sum(
-            item["reclaimable_local_bytes"] for item in removed
-        ),
+        **removal_totals(removed),
         "observed_free_space_delta_bytes": free_delta,
     }
 
@@ -456,13 +459,13 @@ def apply_plan(
                 fresh_mount_error,
                 handle_skips,
             )
+            parents_with_children = inventory_parent_paths(selected)
             resolved_parents: dict[str, Path] = {}
             for relative in selected:
                 skip = _apply_entry_skip(ctx, relative, loop_state)
                 if skip is not None:
                     skipped.append(skip)
                     continue
-                entry = entries[relative]
                 try:
                     engine.anchored_remove(
                         target_fd,
@@ -474,16 +477,7 @@ def apply_plan(
                 except (HygieneError, OSError) as exc:
                     skipped.append(removal_failure_skip(relative, exc))
                     continue
-                removed.append(
-                    {
-                        "path": relative,
-                        "empty_directory": entry_is_empty_directory(entry, entries),
-                        "logical_bytes": entry_logical_file_bytes(entry),
-                        "reclaimable_local_bytes": (
-                            entry_reclaimable_local_bytes(entry) or 0
-                        ),
-                    }
-                )
+                removed.append(removed_item(entries[relative], parents_with_children))
     finally:
         os.close(target_fd)
     after = shutil.disk_usage(target).free

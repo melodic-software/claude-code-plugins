@@ -29,8 +29,8 @@
     },
     "native_suggestions": {
       "enum": ["on", "off"],
-      "default": "on",
-      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Wins over the native_suggestions userConfig option; the personal override wins over it. Unattended runs never suggest them."
+      "default": "off",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on) or hide them (off, the default). Wins over the native_suggestions userConfig option; the personal override wins over it. Unattended runs never suggest them."
     },
     "pr_body_format_gate": {
       "type": "boolean",
@@ -145,7 +145,7 @@
     },
     "babysit_loop_merge": {
       "enum": ["human-only", "c2-mechanical", "c3-autonomous", "full-autonomy"],
-      "description": "The loop lane's standing merge rung, ordered human-only < c2-mechanical < c3-autonomous < full-autonomy. A raise binds from this team layer only; every other source may only lower it. Absent, it is human-only while the team layer carries no babysit_loop_* key and c2-mechanical once it does. The unattended merge gate reads this value alone; it sets the gate's rung by itself."
+      "description": "A merge rung is a level of merge authority the repository grants its lanes. The loop lane's standing merge rung, ordered human-only < c2-mechanical < c3-autonomous < full-autonomy. A raise binds from this team layer only; every other source may only lower it. Absent, it is human-only while the team layer carries no babysit_loop_* key and c2-mechanical once it does. The unattended merge gate reads this value alone; it sets the gate's rung by itself."
     },
     "babysit_loop_grace_window_minutes": {
       "type": "integer",
@@ -261,12 +261,12 @@
     "trusted_actors_source": {
       "enum": ["repository", "standards"],
       "default": "repository",
-      "description": "Where /source-control:babysit-prs, the pr-merge lane gate and the pull-request ready check read the trusted-actors list. standards reads components/trusted-actors/trusted-actors.json from the repository standards_repository names, at the one commit its main names when the process first reads it. repository, or unset, reads the repository's own .github/standards copy. Any other value, or standards without a valid standards_repository, reads neither list and no Dependabot policy, so the lane adopts nothing. Setting standards widens which pull requests the babysit lane adopts and merges unattended in that repository: set it only where the repository's owner has approved that through their own approval process."
+      "description": "Where /source-control:babysit-prs, the pr-merge lane gate, the pull-request ready check and /source-control:pull-request review-comments read the trusted-actors list. standards reads components/trusted-actors/trusted-actors.json from the repository standards_repository names, at the one commit its main names when the process first reads it. repository, or unset, reads the repository's own .github/standards copy. Any other value, or standards without a valid standards_repository, reads neither list and no Dependabot policy, so the lane adopts nothing. Setting standards widens which pull requests the babysit lane adopts and merges unattended in that repository: set it only where the repository's owner has approved that through their own approval process."
     },
     "standards_repository": {
       "type": "string",
-      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
-      "description": "owner/repo of the standards repository. Set, /source-control:babysit-prs and the pr-merge lane gate read the Dependabot policy (components/dependabot-policy/policy.json) from it, at the one commit its main names when the process first reads it, whatever trusted_actors_source says. Unset, no Dependabot policy is read (never the repository's own .github/standards copy), so the lane merges no Dependabot update. Set but not an owner/repo pair, the policy read fails and the lane merges no Dependabot update. The trusted-actors list comes from it only with trusted_actors_source: standards, for the source-control readers above and for the guardrails merge guard and the review loosened-check reader; that value requires it. Unset or invalid with standards: the source-control readers adopt nothing, the merge guard runs unchecked with a warning, and the review reader gives no reason."
+      "pattern": "^(none|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$",
+      "description": "owner/repo of the standards repository, or none for no standards repository. Set, /source-control:babysit-prs and the pr-merge lane gate read the Dependabot policy (components/dependabot-policy/policy.json) from it, at the one commit its main names when the process first reads it, whatever trusted_actors_source says. Unset, no Dependabot policy is read (never the repository's own .github/standards copy), so the lane merges a Dependabot update only after a review verdict of merge. Set, two readers also use a local checkout of it. The commit-convention resolver reads components/commit-convention/commit-convention.yml there for a key that the repository's own files do not set. The code-tidying comment settings read components/comment-policy/comment-policy.org.yaml there in place of the repository's own comment-policy.org.yaml, which counts only when there is no checkout. Set to none or to anything else that is not an owner/repo pair, the policy read fails, with the same result for Dependabot updates as unset. The trusted-actors list comes from it only with trusted_actors_source: standards, for the source-control readers above and for the guardrails merge guard and the review loosened-check reader; that value requires it. Unset or invalid with standards: the source-control readers adopt nothing, the merge guard runs unchecked with a warning, and the review reader gives no reason."
     },
     "org_settings_repo": {
       "type": "string",

@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/scripts/case_covers.py
-"""Tests for how select-cases maps a SKILL.md cut that applies only under a flag: it selects the
-cases whose prompt passes that flag, and reports the skill as uncovered when none does."""
-
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,11 +13,6 @@ from select_test_helpers import (
     _run_select,
     _write,
 )
-
-for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
-    os.environ.pop(_leaked_git_var, None)
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 SKILL = "plugins/alpha/skills/flagged/SKILL.md"
 SKILL_TEXT = """

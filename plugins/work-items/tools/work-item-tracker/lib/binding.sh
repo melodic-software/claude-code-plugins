@@ -230,8 +230,6 @@ wit_effective_binding_json() {
 
 wit_role_label() {
   local path="$1" json="$2" role="$3"
-  jq -e '.config.role_labels | . == null or type == "object"' <<<"$json" >/dev/null 2>&1 ||
-    wit_invalid "$path" config.role_labels "$(jq -c '.config.role_labels' <<<"$json" 2>/dev/null)" || return 1
   jq -r -e --arg role "$role" --arg default "$4" '.config.role_labels[$role]
     | if type == "string" and (test("[[:cntrl:]]") | not) then gsub("^[[:space:]]+|[[:space:]]+$"; "") else . end
     | if . == null then $default
@@ -261,7 +259,7 @@ wit_config_text() {
 
 wit_with_role_names() {
   local names
-  names="$(printf '%s\n' "$@" | jq -R . | jq -sc .)" || return 1
+  names="$(printf '%s\n' "$@" | jq -nRc '[inputs]')" || return 1
   jq -c --argjson names "$names" '. + (reduce $names[] as $n ([]; if any(.[]; . == $n) then . else . + [$n] end) - .)'
 }
 
@@ -309,60 +307,40 @@ wit_read_binding() {
   local owner_decision hold_labels hold_states wayfind session_owned default_labels default_states
   json="$(wit_effective_binding_json "$path")" || return 1
   version="$(jq -r '.schema_version // empty' <<<"$json")"
-  [[ "$version" == 1.* ]] || {
-    wit_invalid "$path" schema_version "$version"
-    return 1
-  }
+  [[ "$version" == 1.* ]] ||
+    wit_invalid "$path" schema_version "$version" || return 1
   provider="$(jq -r '.provider // empty' <<<"$json")"
-  [[ "$provider" =~ ^[a-zA-Z0-9_-]+$ ]] || {
-    wit_invalid "$path" provider "$provider"
-    return 1
-  }
+  [[ "$provider" =~ ^[a-zA-Z0-9_-]+$ ]] ||
+    wit_invalid "$path" provider "$provider" || return 1
   ttl="$(jq -r '.config.lease_ttl_hours // empty' <<<"$json")"
-  [[ "$ttl" =~ ^[0-9]+$ ]] || {
-    wit_invalid "$path" config.lease_ttl_hours "$ttl"
-    return 1
-  }
+  [[ "$ttl" =~ ^[0-9]+$ ]] ||
+    wit_invalid "$path" config.lease_ttl_hours "$ttl" || return 1
   minutes="$(jq -r '.config.lease_ttl_minutes // 0' <<<"$json")"
-  [[ "$minutes" =~ ^[0-9]+$ && "$minutes" -le 59 ]] || {
-    wit_invalid "$path" config.lease_ttl_minutes "$minutes"
-    return 1
-  }
+  [[ "$minutes" =~ ^[0-9]+$ && "$minutes" -le 59 ]] ||
+    wit_invalid "$path" config.lease_ttl_minutes "$minutes" || return 1
   storage="$(jq -r '.config.storage_dir // empty' <<<"$json")"
-  [[ "$provider" != "local-markdown" || -n "$storage" ]] || {
-    wit_invalid "$path" config.storage_dir "$storage"
-    return 1
-  }
+  [[ "$provider" != "local-markdown" || -n "$storage" ]] ||
+    wit_invalid "$path" config.storage_dir "$storage" || return 1
   if [[ -n "$storage" && "$storage" != /* ]]; then
     storage="$(wit_storage_root "$path")/$storage"
   fi
+  jq -e '.config.role_labels | . == null or type == "object"' <<<"$json" >/dev/null 2>&1 ||
+    wit_invalid "$path" config.role_labels "$(jq -c '.config.role_labels' <<<"$json" 2>/dev/null)" || return 1
   human_gated="$(wit_role_label "$path" "$json" "human-gated" "$WIT_DEFAULT_HUMAN_GATED_LABEL")" || return 1
   autonomous_eligible="$(wit_role_label "$path" "$json" "autonomous-eligible" "$WIT_DEFAULT_AUTONOMOUS_ELIGIBLE_LABEL")" || return 1
   recurring_maintenance="$(wit_role_label "$path" "$json" "recurring-maintenance" "$WIT_DEFAULT_RECURRING_MAINTENANCE_LABEL")" || return 1
   container="$(wit_config_text "$json" container_label "$WIT_DEFAULT_CONTAINER_LABEL" '^[[:space:]]+|[[:space:]]+$')" ||
-    {
-      wit_invalid "$path" config.container_label "$(jq -c '.config.container_label' <<<"$json")"
-      return 1
-    }
+    wit_invalid "$path" config.container_label "$(jq -c '.config.container_label' <<<"$json")" || return 1
   owner_decision="$(wit_role_label "$path" "$json" "owner-decision" "$WIT_DEFAULT_OWNER_DECISION_LABEL")" || return 1
   session_owned="$(wit_role_label "$path" "$json" "session-owned" "$WIT_DEFAULT_SESSION_OWNED_LABEL")" || return 1
   default_labels="$(wit_default_list wit_default_hold_labels_with "$owner_decision")" || return 1
   default_states="$(wit_default_list wit_default_hold_states_with "$human_gated" "$owner_decision")" || return 1
   hold_labels="$(wit_config_list "$json" hold_labels "$default_labels")" ||
-    {
-      wit_invalid "$path" config.hold_labels "$(jq -c '.config.hold_labels' <<<"$json")"
-      return 1
-    }
+    wit_invalid "$path" config.hold_labels "$(jq -c '.config.hold_labels' <<<"$json")" || return 1
   hold_states="$(wit_config_list "$json" hold_states "$default_states")" ||
-    {
-      wit_invalid "$path" config.hold_states "$(jq -c '.config.hold_states' <<<"$json")"
-      return 1
-    }
+    wit_invalid "$path" config.hold_states "$(jq -c '.config.hold_states' <<<"$json")" || return 1
   wayfind="$(wit_config_text "$json" wayfind_label_prefix "$WIT_WAYFIND_LABEL_PREFIX")" ||
-    {
-      wit_invalid "$path" config.wayfind_label_prefix "$(jq -c '.config.wayfind_label_prefix' <<<"$json")"
-      return 1
-    }
+    wit_invalid "$path" config.wayfind_label_prefix "$(jq -c '.config.wayfind_label_prefix' <<<"$json")" || return 1
   WIT_PROVIDER="$provider"
   WIT_LEASE_TTL_HOURS="$ttl"
   WIT_LEASE_TTL_MINUTES="$minutes"

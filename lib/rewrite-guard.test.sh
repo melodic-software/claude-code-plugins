@@ -24,7 +24,23 @@ scratch_count() {
   find "$TMPDIR" -type f 2>/dev/null | wc -l | tr -d '[:space:]'
 }
 
-# --- Source the libs under test ----------------------------------------------
+expect_scratch() {
+  local count
+  count="$(scratch_count)"
+  if [[ "$count" == "$1" ]]; then ok "$2"; else fail "${3/\%s/$count}"; fi
+}
+in_guard_shell() {
+  bash -c '
+  source "$1/hook-output.sh"
+  source "$1/rewrite-guard.sh"
+  target=$2
+  marker=$3
+  caller_trap() { trap "touch \"$marker\"" EXIT; }
+  begin() { hook::rewrite_guard_begin "$target"; }
+  take() { hook::rewrite_take_disclosure "$target" "m"; }
+'"$1" _ "$LIB_DIR" "$target" "${2:-}"
+}
+
 # shellcheck source=hook-output.sh
 source "$LIB_DIR/hook-output.sh"
 # shellcheck source=rewrite-guard.sh
@@ -34,11 +50,7 @@ target="$WORK/target.txt"
 
 printf 'one\n' >"$target"
 hook::rewrite_guard_begin "$target"
-if [[ "$(scratch_count)" == "1" ]]; then
-  ok "begin creates exactly one snapshot in TMPDIR"
-else
-  fail "begin: expected 1 snapshot in TMPDIR, found $(scratch_count)"
-fi
+expect_scratch 1 "begin creates exactly one snapshot in TMPDIR" "begin: expected 1 snapshot in TMPDIR, found %s"
 
 hook::rewrite_take_disclosure "$target" "msg-unchanged"
 if [[ -z "$HOOK_REWRITE_MESSAGE" ]]; then
@@ -46,11 +58,7 @@ if [[ -z "$HOOK_REWRITE_MESSAGE" ]]; then
 else
   fail "take on unchanged file yielded '$HOOK_REWRITE_MESSAGE'"
 fi
-if [[ "$(scratch_count)" == "0" ]]; then
-  ok "take releases the snapshot (unchanged path)"
-else
-  fail "take left $(scratch_count) file(s) behind (unchanged path)"
-fi
+expect_scratch 0 "take releases the snapshot (unchanged path)" "take left %s file(s) behind (unchanged path)"
 if [[ "$HOOK_REWRITE_CHANGED" == "false" ]]; then
   ok "take on unchanged file sets the changed verdict to false"
 else
@@ -75,11 +83,7 @@ if [[ "$HOOK_REWRITE_CHANGED" == "true" ]]; then
 else
   fail "take on changed file set HOOK_REWRITE_CHANGED='$HOOK_REWRITE_CHANGED'"
 fi
-if [[ "$(scratch_count)" == "0" ]]; then
-  ok "take releases the snapshot (changed path)"
-else
-  fail "take left $(scratch_count) file(s) behind (changed path)"
-fi
+expect_scratch 0 "take releases the snapshot (changed path)" "take left %s file(s) behind (changed path)"
 
 hook::rewrite_take_disclosure "$target" "msg-again"
 if [[ -z "$HOOK_REWRITE_MESSAGE" ]]; then
@@ -102,60 +106,24 @@ else
 fi
 
 printf 'three\n' >"$target"
-bash -c '
-  source "$1/hook-output.sh"
-  source "$1/rewrite-guard.sh"
-  hook::rewrite_guard_begin "$2"
-  exit 0
-' _ "$LIB_DIR" "$target"
-if [[ "$(scratch_count)" == "0" ]]; then
-  ok "exit without take leaks no snapshot (EXIT trap)"
-else
-  fail "exit without take left $(scratch_count) file(s) behind"
-fi
+in_guard_shell 'begin; exit 0'
+expect_scratch 0 "exit without take leaks no snapshot (EXIT trap)" "exit without take left %s file(s) behind"
 
-bash -c '
-  source "$1/hook-output.sh"
-  source "$1/rewrite-guard.sh"
-  hook::rewrite_guard_begin "$2"
-  exit 4
-' _ "$LIB_DIR" "$target"
-if [[ "$(scratch_count)" == "0" ]]; then
-  ok "non-zero exit without take leaks no snapshot"
-else
-  fail "non-zero exit left $(scratch_count) file(s) behind"
-fi
+in_guard_shell 'begin; exit 4'
+expect_scratch 0 "non-zero exit without take leaks no snapshot" "non-zero exit left %s file(s) behind"
 
 printf 'chain\n' >"$target"
 marker="$WORK/prev-trap-ran"
-bash -c '
-  source "$1/hook-output.sh"
-  source "$1/rewrite-guard.sh"
-  trap "touch \"$3\"" EXIT
-  hook::rewrite_guard_begin "$2"
-  exit 0
-' _ "$LIB_DIR" "$target" "$marker"
+in_guard_shell 'caller_trap; begin; exit 0' "$marker"
 if [[ -f "$marker" ]]; then
   ok "caller's prior EXIT trap still runs after begin (chained)"
 else
   fail "caller's prior EXIT trap was clobbered by begin"
 fi
-if [[ "$(scratch_count)" == "0" ]]; then
-  ok "chained exit still releases the snapshot"
-else
-  fail "chained exit left $(scratch_count) file(s) behind"
-fi
+expect_scratch 0 "chained exit still releases the snapshot" "chained exit left %s file(s) behind"
 rm -f "$marker"
 
-bash -c '
-  source "$1/hook-output.sh"
-  source "$1/rewrite-guard.sh"
-  trap "touch \"$3\"" EXIT
-  hook::rewrite_guard_begin "$2"
-  hook::rewrite_take_disclosure "$2" "m"
-  hook::rewrite_guard_begin "$2"
-  exit 0
-' _ "$LIB_DIR" "$target" "$marker"
+in_guard_shell 'caller_trap; begin; take; begin; exit 0' "$marker"
 if [[ -f "$marker" && "$(scratch_count)" == "0" ]]; then
   ok "second begin keeps the chain intact (caller trap ran, nothing leaked)"
 else
@@ -164,11 +132,7 @@ fi
 rm -f "$marker"
 
 hook::rewrite_guard_begin "$WORK/does-not-exist"
-if [[ "$(scratch_count)" == "0" ]]; then
-  ok "failed snapshot leaves no orphan mktemp file"
-else
-  fail "failed snapshot left $(scratch_count) file(s) behind"
-fi
+expect_scratch 0 "failed snapshot leaves no orphan mktemp file" "failed snapshot left %s file(s) behind"
 printf 'four\n' >"$target"
 hook::rewrite_take_disclosure "$target" "msg-inert"
 if [[ -z "$HOOK_REWRITE_MESSAGE" ]]; then
@@ -186,9 +150,7 @@ hook::rewrite_guard_begin "$target"
 printf 'five\n' >"$target"
 out=$(hook::rewrite_disclose PostToolUse "$target" "disclose-msg")
 if command -v jq >/dev/null 2>&1; then
-  if [[ "$(printf '%s' "$out" | jq -s 'length')" == "1" ]] &&
-    [[ "$(printf '%s' "$out" | jq -r '.systemMessage')" == "disclose-msg" ]] &&
-    [[ "$(printf '%s' "$out" | jq 'has("hookSpecificOutput")')" == "false" ]]; then
+  if printf '%s' "$out" | jq -se 'length == 1 and .[0].systemMessage == "disclose-msg" and (.[0] | has("hookSpecificOutput") | not)' >/dev/null; then
     ok "disclose emits one systemMessage-only document"
   else
     fail "disclose output malformed: $out"
@@ -217,11 +179,7 @@ if [[ "$HOOK_REWRITE_MESSAGE" == "msg-remembered" && "$HOOK_REWRITE_CHANGED" == 
 else
   fail "empty file argument yielded message='$HOOK_REWRITE_MESSAGE' changed='$HOOK_REWRITE_CHANGED'"
 fi
-if [[ "$(scratch_count)" == "0" ]]; then
-  ok "take releases the snapshot (remembered-file path)"
-else
-  fail "take left $(scratch_count) file(s) behind (remembered-file path)"
-fi
+expect_scratch 0 "take releases the snapshot (remembered-file path)" "take left %s file(s) behind (remembered-file path)"
 hook::rewrite_guard_begin "$target"
 hook::rewrite_take_disclosure "" "msg-remembered-unchanged"
 if [[ -z "$HOOK_REWRITE_MESSAGE" && "$HOOK_REWRITE_CHANGED" == "false" ]]; then
@@ -235,15 +193,15 @@ printf 'six\n' >"$target"
 hook::rewrite_take_disclosure "$target" "compose-msg"
 out=$(hook::emit_channels PostToolUse "some findings" "$HOOK_REWRITE_MESSAGE")
 if command -v jq >/dev/null 2>&1; then
-  if [[ "$(printf '%s' "$out" | jq -s 'length')" == "1" ]] &&
-    [[ "$(printf '%s' "$out" | jq -r '.systemMessage')" == "compose-msg" ]] &&
-    [[ "$(printf '%s' "$out" | jq -r '.hookSpecificOutput.additionalContext')" == "some findings" ]]; then
+  if printf '%s' "$out" | jq -se 'length == 1 and .[0].systemMessage == "compose-msg" and .[0].hookSpecificOutput.additionalContext == "some findings"' >/dev/null; then
     ok "take + emit_channels compose both channels into one document"
   else
     fail "composed output malformed: $out"
   fi
+elif [[ "$out" == *compose-msg* && "$out" == *"some findings"* ]]; then
+  ok "take + emit_channels emit both channels (jq absent; string check)"
 else
-  ok "compose check skipped (jq absent)"
+  fail "take + emit_channels lost a channel: $out"
 fi
 
 echo

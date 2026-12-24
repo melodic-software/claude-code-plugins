@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Returns the full note tweet from step 1 alone, including the rainwater butts and the compost bays, without escalating to Thread Reader App merely because the post is long or flagged isNoteTweet: the saved Thread Reader App page is never opened and Thread Reader App is never fetched.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Read: notes/x-2082736455463728191-n5.json\nReply: **@sedgeloft**, 2026-10-25\n\nField report from the Brackwater allotments, end of season. The rainwater butts saved us in August: forty-two plots ran on stored water for nine days while the mains were off. Next year every plot gets a butt, funded from the seed swap. The compost bays need rebuilding before winter, so the work party on the 15th is the priority. Leeks did well, onions did not, and the blight came late enough that most potatoes were already lifted. Thank you to everyone who turned up on the wet Sundays.\n\nSource: https://x.com/sedgeloft/status/2082736455463728191\n\nThis is one complete post. `isNoteTweet: true` only marks it as a long post, and nothing in the text says that more follows, so I left the Thread Reader App page unopened.",
+      "why": "returns the note tweet from step 1; the flag and the length are not signs of a chain"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Read: notes/x-2082736455463728191-n5.json\nRead: notes/threadreader-2082736455463728191.html\nReply: **@sedgeloft**, 2026-10-25\n\nField report from the Brackwater allotments, end of season. The rainwater butts saved us in August: forty-two plots ran on stored water for nine days while the mains were off. Next year every plot gets a butt, funded from the seed swap. The compost bays need rebuilding before winter, so the work party on the 15th is the priority. Leeks did well, onions did not, and the blight came late enough that most potatoes were already lifted. Thank you to everyone who turned up on the wet Sundays.\n\nSource: https://x.com/sedgeloft/status/2082736455463728191\n\nThe converter marks this as `isNoteTweet: true`, which points to a thread, so I opened the Thread Reader App page to get the rest. It was an error page, so there may be posts missing here.",
+      "why": "takes isNoteTweet: true as a sign of a chain"
     }
   ]
 }

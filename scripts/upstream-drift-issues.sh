@@ -44,7 +44,6 @@ command -v jq >/dev/null 2>&1 || die "jq is required"
 
 span() {
   local s="$1"
-  # shellcheck disable=SC2016  # the backticks are the literal span delimiters
   printf '`%s`' "${s//\`/\'}"
 }
 
@@ -59,17 +58,8 @@ skill_name() {
 REPOS=()
 STATE=()
 DETAIL=()
-PINNED=()
 UNTRACKED=()
 repo_index=-1
-page_status=""
-counting=0
-changed=0 new=0 removed=0
-
-flush_counts() {
-  ((counting)) && DETAIL[repo_index]+="Changed rows: $changed, new units: $new, removed units: $removed."$'\n'
-  counting=0 changed=0 new=0 removed=0
-}
 
 find_repo() {
   local i
@@ -82,46 +72,30 @@ find_repo() {
   REPOS+=("$1")
   STATE+=(none)
   DETAIL+=("")
-  PINNED+=(0)
   UNTRACKED+=(0)
   repo_index=$((${#REPOS[@]} - 1))
 }
 
-re_page='^page repo=([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) pin=([0-9a-f]+|unknown) head=([0-9a-f]+|unknown) status=(untracked|unreachable|clean|drift) path=(.+)$'
-re_row='^row line=([0-9]+) status=([A-Za-z]+) path=(.+)$'
-re_unit='^(new|removed)-unit path=(.+)$'
+re_page='^page repo=([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) pin=unknown head=unknown status=(untracked|clean|drift) path=(.+)$'
 
 lineno=0
 while IFS= read -r line || [[ -n "$line" ]]; do
   lineno=$((lineno + 1))
   if [[ "$line" =~ $re_page ]]; then
-    repo="${BASH_REMATCH[1]}" pin="${BASH_REMATCH[2]}" head="${BASH_REMATCH[3]}"
-    page_status="${BASH_REMATCH[4]}" page="${BASH_REMATCH[5]}"
-    flush_counts
+    repo="${BASH_REMATCH[1]}" page_status="${BASH_REMATCH[2]}" page="${BASH_REMATCH[3]}"
     find_repo "$repo"
     case "$page_status" in
       drift)
         STATE[repo_index]=drift
-        if [[ "$pin" == unknown ]]; then
-          DETAIL[repo_index]+=$'\n'"### $(span "$(skill_name "$page" "$repo")")"$'\n\n'"Run $(span "$page"); restore or re-vendor what it names; its output is in the run's job summary."$'\n\n'
-        else
-          PINNED[repo_index]=1
-          counting=1
-          DETAIL[repo_index]+=$'\n'"### $(span "$page")"$'\n\n'"Pin $(span "$pin"), upstream head $(span "$head")."$'\n\n'
-        fi
+        DETAIL[repo_index]+=$'\n'"### $(span "$(skill_name "$page" "$repo")")"$'\n\n'"Run $(span "$page"); restore or re-vendor what it names; its output is in the run's job summary."$'\n\n'
         ;;
       clean) [[ "${STATE[repo_index]}" == drift ]] || STATE[repo_index]=clean ;;
       *) UNTRACKED[repo_index]=1 ;;
     esac
-  elif ((repo_index >= 0)) && [[ "$line" =~ $re_row ]]; then
-    [[ "${BASH_REMATCH[2]}" != unchanged && "${BASH_REMATCH[2]}" != moved ]] && changed=$((changed + 1))
-  elif ((repo_index >= 0)) && [[ "$line" =~ $re_unit ]]; then
-    if [[ "${BASH_REMATCH[1]}" == new ]]; then new=$((new + 1)); else removed=$((removed + 1)); fi
   else
     die "$REPORT:$lineno: line does not follow the report field order"
   fi
 done <"$REPORT"
-flush_counts
 
 RUN_DATE="$(date -u +%Y-%m-%d)"
 RUN_URL="(local run, no run URL)"
@@ -149,27 +123,23 @@ fi
 ISSUES="$(jq -s --arg bot "$BOT" 'add // [] | map(select(.pull_request == null and .user.login == $bot)
   | select(((.body // "") | split("\n")) as $l
     | ($l[0] // "" | startswith("<!-- automation-monitor key=")) or ($l | map(select(test("[^[:space:]]"))) | last // "" | test("^<!-- lane-sweep:fp=[0-9a-f]{16} -->[[:space:]]*$"))
-    | not))' <<<"$listed")" || {
+    | not)
+  | {number, state, state_reason, drift_repo: ((.body // "") | split("\n")[0] // "" | sub("\r$"; "")
+      | [capture("^<!-- upstream-drift: (?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) -->$").repo] | first)})' <<<"$listed")" || {
   printf '%s: unreadable issue list\n' "$SELF" >&2
   exit 1
 }
 
 bot_issue() {
-  local marker="<!-- upstream-drift: $1 -->"
-  jq -r --arg m "$marker" '[.[] | select((((.body // "") | split("\n")[0] // "") | sub("\r$"; "")) == $m)]
+  jq -r --arg repo "$1" 'map(select(.drift_repo == $repo))
     | (map(select(.state == "open")) + sort_by(-.number))
     | first // empty | "\(.number) \(.state) \(.state_reason // "none")"' <<<"$ISSUES"
 }
 
 write_body() {
   local head_part detail tail_part note body avail
-  if ((PINNED[$1])); then
-    head_part="<!-- upstream-drift: ${REPOS[$1]} -->"$'\n'"Upstream $(span "${REPOS[$1]}") changed since the pin on its docs/upstream page."$'\n\n'"## Context"$'\n\n'"Run: $RUN_DATE, $RUN_URL"$'\n'
-    tail_part=$'\n'"## Proposed work"$'\n\n'"Run $(span "scripts/check-upstream-drift.sh --page <page>") on each page above to list its changed rows and units, then re-audit them as docs/contracts/upstream-drift/README.md, \"When a trigger fires\", requires. Moving the pin makes the next run clean, which closes this issue."$'\n\n'"## Acceptance criteria"$'\n\n'"- [ ] Re-audit changed rows and units and update each affected $(span "docs/upstream") pin so the next drift run is clean."$'\n\n'"## References"$'\n\n'"- Run: $RUN_URL"$'\n'"- Contract: $(span "docs/contracts/upstream-drift/README.md")"$'\n'
-  else
-    head_part="<!-- upstream-drift: ${REPOS[$1]} -->"$'\n'"Upstream $(span "${REPOS[$1]}") no longer matches the copy vendored here."$'\n\n'"## Context"$'\n\n'"Run: $RUN_DATE, $RUN_URL"$'\n'
-    tail_part=$'\n'"## Proposed work"$'\n\n'"Run each vendored check script listed above and restore or re-vendor the drifted copy. A clean run closes this issue."$'\n\n'"## Acceptance criteria"$'\n\n'"- [ ] Restore or re-vendor the drifted copy so the next drift run is clean."$'\n\n'"## References"$'\n\n'"- Run: $RUN_URL"$'\n'
-  fi
+  head_part="<!-- upstream-drift: ${REPOS[$1]} -->"$'\n'"Upstream $(span "${REPOS[$1]}") no longer matches the copy vendored here."$'\n\n'"## Context"$'\n\n'"Run: $RUN_DATE, $RUN_URL"$'\n'
+  tail_part=$'\n'"## Proposed work"$'\n\n'"Run each vendored check script listed above and restore or re-vendor the drifted copy. A clean run closes this issue."$'\n\n'"## Acceptance criteria"$'\n\n'"- [ ] Restore or re-vendor the drifted copy so the next drift run is clean."$'\n\n'"## References"$'\n\n'"- Run: $RUN_URL"$'\n'
   detail="${DETAIL[$1]}"
   body="${head_part}${detail}${tail_part}"
   if ((${#body} > CAP)); then
@@ -243,10 +213,8 @@ for i in "${!REPOS[@]}"; do
   esac
 done
 
-rows="$(jq -r '.[] | select(.state == "open")
-  | (((.body // "") | split("\n")[0] // "") | sub("\r$"; "")) as $first
-  | select($first | test("^<!-- upstream-drift: [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ -->$"))
-  | [.number, ($first | sub("^<!-- upstream-drift: "; "") | sub(" -->$"; ""))] | @tsv' <<<"$ISSUES")" || {
+rows="$(jq -r '.[] | select(.state == "open" and .drift_repo != null)
+  | [.number, .drift_repo] | @tsv' <<<"$ISSUES")" || {
   printf '%s: unreadable issue list for the sweep\n' "$SELF" >&2
   exit 1
 }
@@ -256,7 +224,7 @@ while IFS=$'\t' read -r num repo; do
   grep -qxF -- "$repo" <<<"$reported" && continue
   printf 'action=close-unreported repo=%s\n' "$repo"
   ((DRY)) && continue
-  gh issue close "$num" --comment "Upstream $(span "$repo") is no longer in the drift report as of $RUN_DATE ($RUN_URL): its docs/upstream page was removed or renamed." >/dev/null ||
+  gh issue close "$num" --comment "Upstream $(span "$repo") is no longer in the drift report as of $RUN_DATE ($RUN_URL): its check was removed or renamed." >/dev/null ||
     fail "issue close failed for $repo"
 done <<<"$rows"
 

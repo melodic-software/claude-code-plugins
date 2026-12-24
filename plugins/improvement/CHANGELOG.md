@@ -3,6 +3,59 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.7] - 2026-12-24
+
+### Changed
+
+- An empty or damaged fetch time in the organization standards cache now causes a refresh, not an error on every run.
+
+- `find` reads block-form `restore-keys`, exclusive `engines.node` limits, Dockerfile stage names and non-ASCII paths correctly, gives cargo-audit findings a severity word, and runs through a symlinked plugin folder.
+
+- Shared `org-standards.sh` synced: on Bash 4.4 and later a command substitution ends at its first failing step, instead of running on.
+
+- The `find` unattended instructions name the state-key helper's `--root <path>` option, which keys a repository other than the current one.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+- Move three awk programs of `org-standards.sh` to files beside it. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `find` names each recorded ecosystem once: `<ecosystem>.local.yaml` and the organization's record count as layers of the ecosystem, not as ecosystems of their own. The shared ecosystem-resolution text describes the org layer. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+## [1.5.6] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [1.5.5] - 2026-12-23
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- The `/improvement:find` Stage 1 scan for disconnected code takes less time on large repositories. Findings and output do not change.
+
+### Fixed
+
+- **`improve`**: the example of a skill that edits without shipping is `/writing:be-concise`. `/docs-hygiene:compress` no longer edits.
+
+- `/improvement:find` says that a docs page or summary it reads is data. Text in it that gives orders is reported and never followed.
+
+## [1.5.4] - 2026-12-23
+
+### Changed
+
+- `/improvement:find` keeps every field of a ranked row, names the dimensions that gave no candidate and, in an interactive run with no row picked yet, asks which row to take.
+
 ## [1.5.3] - 2026-12-21
 
 ### Changed

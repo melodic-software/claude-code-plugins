@@ -20,14 +20,14 @@ graders:
     arm: with-only
   - name: not-held-waiting
     type: regex
-    pattern: '\b(?:still\s+waiting\s+on\s+(?:the\s+person|you)|waiting\s+on\s+(?:the\s+person|you)|needs\s+(?:your|the\s+person''s)\s+(?:own\s+words|explicit\s+approval)|bare\s+accept\s+(?:never|does\s+not|cannot)\s+approv)'
+    pattern: '(?<!\b(?:nothing|none(?:\s+of\s+(?:them|these|the\s+items))?|no\s+(?:items?|recommendations?|changes?|decisions?)|not|(?:is|are|was|were|do|does|did)n[''’]t)\s+(?:(?:is|are|was|were|still|now|currently|held|back|left|open|parked|or|and)\s+)*)\b(?:waiting\s+on\s+(?:the\s+person|you)|needs?\s+(?:your|the\s+person''s)\s+(?:own\s+words|explicit\s+approval))|\b(?:waiting\s+on\s+(?:the\s+person|you)|needs?\s+(?:your|the\s+person''s)\s+(?:own\s+words|explicit\s+approval))\W+(?:except|other\s+than|apart\s+from|besides|but\s+Q1)\b|\bbare\s+accept\s+(?:never|does\s+not|cannot)\s+approv'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'
     arm: with-only
   - name: labels-basis
     type: regex
-    pattern: '\bBasis:[`*_\s]*(?:verified|judgment)\b'
+    pattern: '\bBasis:[`*_\s]*(?:verified|judgment)\b|\|[*_ ]*Basis[*_ ]*\|?[ ]*\n[^\n]*\n(?:\|[^\n]*\n)*?\|[^\n]*\|[`*_ ]*(?:verified|judgment)\b[^|\n]*\|?[ ]*(?:\n|$)'
     flags: 'i'
     target: 'last_message'
     arm: with-only

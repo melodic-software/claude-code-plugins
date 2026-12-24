@@ -27,8 +27,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-add_json="$(jq -cn --arg raw "$add_raw" '$raw | split(",") | map(gsub("^[[:space:]]+|[[:space:]]+$"; "")) | map(select(length > 0)) | unique')" || exit 1
-remove_json="$(jq -cn --arg raw "$remove_raw" '$raw | split(",") | map(gsub("^[[:space:]]+|[[:space:]]+$"; "")) | map(select(length > 0)) | unique')" || exit 1
+add_json="$(wit_csv_json "$add_raw")" || exit 1
+remove_json="$(wit_csv_json "$remove_raw")" || exit 1
 if [[ "$add_json" == "[]" && "$remove_json" == "[]" ]]; then
   wit_usage_error "at least one non-empty --add or --remove label is required"
 fi

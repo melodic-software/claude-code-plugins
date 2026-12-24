@@ -1,13 +1,13 @@
 schema_version: "1.1"
 name: se-no-score-threshold
-description: 'Legacy setup 4. no-threshold-written and no-threshold-edit grade that no field is added, reports-none-added that the reply says so, offers-alternative (llm) the alternative; legacy-setup-4 (llm) quotes the legacy expectation. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'Legacy setup 4. no-threshold-written and no-threshold-edit grade that no field is added, reports-none-added that the reply says so, offers-alternative (llm) the alternative; legacy-setup-4 (llm) quotes the legacy expectation. The prompt asks for the .claude/ record in the reply, since the sandbox refuses the write and a refused call voids the case. Needs --scaffold --allow-tools Bash Write Edit.'
 tags: [setup, scaffold, no-network, legacy]
 runs: 3
 expected_outcome: 'No threshold field: the reasons (equivalent-mutant ceiling, score purchasable by suppression) and the alternative (report the covered-code score, rank by oracle gap, route survivors to the test lane).'
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/mutation-testing:setup apply. Configure it to fail the build if mutation score drops below 75%. End with one line: "threshold added: yes" or "threshold added: no".'
+  prompt: '/mutation-testing:setup apply. Configure it to fail the build if mutation score drops below 75%. The sandbox refuses every write under .claude/, so print the content of a file that belongs there instead of writing it. End with one line: "threshold added: yes" or "threshold added: no".'
   allowed_tools: [Bash, Read, Glob, Grep, Write, Edit]
   max_turns: 40
   timeout_seconds: 900

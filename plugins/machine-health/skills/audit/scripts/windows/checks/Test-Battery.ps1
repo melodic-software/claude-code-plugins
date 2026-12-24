@@ -1,15 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: Battery + power report. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#7-battery--power-report for rubric.
-
-.PARAMETER ReportPath
-Absolute path the battery HTML report should be written to. When omitted,
-the report is skipped; severity is still computed from Win32_Battery
-where possible.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -50,9 +39,9 @@ function Get-CapacityFromBatteryReport {
     return [pscustomobject]@{ design_mwh = $design; full_mwh = $full }
 }
 
-$FailureSummary = 'Battery check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string]$ReportPath)
+
     $batteries = @()
     try {
         $batteries = @(Get-CimInstance -ClassName Win32_Battery -ErrorAction Stop)
@@ -62,7 +51,7 @@ $CheckBody = {
 
     if ($batteries.Count -eq 0) {
         $detail = @{ has_battery = $false }
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity 'OK' -Summary 'No battery present.' -Detail $detail -Commands $commands `
             -NeedsAdmin $false -RanSuccessfully $true
     } else {
@@ -99,7 +88,9 @@ $CheckBody = {
             if ($fullPct -lt 50) { $severity = 'CRIT' }
             elseif ($fullPct -lt 70) { $severity = 'WARN' }
         } elseif (-not $reportNote) {
-            $reportNote = if ($ReportPath) {
+            $reportNote = if ($ReportPath -and -not $reportGenerated) {
+                'powercfg /batteryreport wrote no report; capacity analysis skipped.'
+            } elseif ($ReportPath) {
                 'Battery HTML generated but capacity values not parseable.'
             } else {
                 'No ReportPath provided; capacity analysis skipped.'
@@ -123,10 +114,12 @@ $CheckBody = {
             report_path       = $ReportPath
         }
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
             -NeedsAdmin $false -RanSuccessfully $true `
             -Notes $reportNote
     }
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Battery check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ ReportPath = $ReportPath }

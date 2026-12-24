@@ -58,6 +58,9 @@ export function resolveBinary(record, { binaryPath, platform = process.platform,
   return { path: null, source: null, tried, shell: false };
 }
 
+export const notFoundReason = (record, result) =>
+  `${record.binary.name} not found (tried ${result.tried.join(", ")}); install it, or set ${record.product}.binary_path`;
+
 export const unavailableMessage = (record, result) =>
   `${record.product}: unavailable: ${record.binary.name} not found (tried ${result.tried.join(", ")}). ` +
   `Install it, or set ${record.product}.binary_path, then run: external-agents update ${record.product}`;

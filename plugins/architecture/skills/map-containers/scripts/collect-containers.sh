@@ -64,8 +64,7 @@ normalize_inside() {
   local -a segs=() out=()
   raw="${raw//\\//}"
   local IFS=/
-  # shellcheck disable=SC2206
-  segs=($raw)
+  read -ra segs <<<"$raw"
   for seg in "${segs[@]}"; do
     case "$seg" in
       '' | '.') continue ;;
@@ -95,50 +94,33 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
+    --repo=* | --out=* | --focal=* | --graph=* | --generated-on=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
     --repo)
       [[ $# -ge 2 ]] || die "--repo needs a path" 2
       repo="$2"
       shift 2
-      ;;
-    --repo=*)
-      repo="${1#--repo=}"
-      shift
       ;;
     --out)
       [[ $# -ge 2 ]] || die "--out needs a path" 2
       out_file="$2"
       shift 2
       ;;
-    --out=*)
-      out_file="${1#--out=}"
-      shift
-      ;;
     --focal)
       [[ $# -ge 2 ]] || die "--focal needs a name" 2
       focal="$2"
       shift 2
-      ;;
-    --focal=*)
-      focal="${1#--focal=}"
-      shift
       ;;
     --graph)
       [[ $# -ge 2 ]] || die "--graph needs a path" 2
       graph_file="$2"
       shift 2
       ;;
-    --graph=*)
-      graph_file="${1#--graph=}"
-      shift
-      ;;
     --generated-on)
       [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
       generated_on="$2"
       shift 2
-      ;;
-    --generated-on=*)
-      generated_on="${1#--generated-on=}"
-      shift
       ;;
     *) die "unknown argument: $1" 2 ;;
   esac
@@ -338,20 +320,7 @@ if [[ -n "$graph_file" ]]; then
   containment="dependency-graph.json"
   grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$graph_file" ||
     die "graph is not schema_version 1: $graph_file" 1
-  graph_problem="$(awk "$RECORD_OPEN_ARRAY_AWK"'
-    BEGIN { shape["edges"] = "^[[:space:]]*[{]\"from\":" }
-    open != "" {
-      if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
-      if ($0 !~ shape[open]) { problem = "line " NR " is not one edges object"; exit }
-      next
-    }
-    { open_array("edges"); if (problem != "") exit }
-    END {
-      if (problem == "" && open != "") problem = "the edges array never closes"
-      if (problem == "" && !("edges" in seen)) problem = "no edges array was found"
-      print problem
-    }
-  ' "$graph_file")"
+  graph_problem="$(record_layout_problem "$graph_file" edges:from)"
   [[ -z "$graph_problem" ]] || die "graph is not one object per line ($graph_problem): $graph_file" 1
   awk "$JSTR_AWK"'
     /^[[:space:]]*\{"from":/ {
@@ -411,6 +380,25 @@ while IFS=$'\t' read -r origin_id current || [[ -n "$origin_id" ]]; do
   done < <(awk -F'\t' -v cur="$current" '$1 == cur { printf "%s\t%s\n", $2, $3 }' "$refs")
 done <"$queue"
 
+bind_deployable() {
+  local file="$1" min_len="${2:-0}" best="" best_len=-1 id dir len
+  while IFS=$'\t' read -r id _name _kind _tech _ev dir; do
+    [[ -n "$id" ]] || continue
+    if [[ -z "$dir" ]]; then
+      len=0
+    elif [[ "$file" == "$dir"/* ]]; then
+      len=${#dir}
+    else
+      continue
+    fi
+    if [[ "$len" -ge "$min_len" && "$len" -gt "$best_len" ]]; then
+      best="$id"
+      best_len=$len
+    fi
+  done <"$deploy"
+  printf '%s' "$best"
+}
+
 while IFS= read -r rel || [[ -n "$rel" ]]; do
   base="$(basename "$rel")"
   case "$base" in
@@ -438,19 +426,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
     END { if (last != "") print last }
   ' "$abs")"
   image="${image%%@*}"
-  attached=""
-  best_len=-1
-  while IFS=$'\t' read -r id _name _kind _tech _ev dir; do
-    [[ -n "$id" ]] || continue
-    len=-1
-    if [[ -n "$dir" && "$rel" == "$dir"/* ]]; then
-      len=${#dir}
-    fi
-    if [[ "$len" -gt "$best_len" ]]; then
-      attached="$id"
-      best_len=$len
-    fi
-  done <"$deploy"
+  attached="$(bind_deployable "$rel" 1)"
   if [[ -n "$attached" ]]; then
     extra="$rel: Dockerfile"
     [[ -n "$image" ]] && extra="$extra FROM $image"
@@ -474,69 +450,7 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   abs="$root/$rel"
   [[ -f "$abs" && ! -L "$abs" ]] || continue
   parsed="$work/parsed"
-  awk '
-    function flush() {
-      if (name == "") return
-      gsub(/\047/, "", image)
-      gsub(/"/, "", image)
-      gsub(/\047/, "", build)
-      gsub(/"/, "", build)
-      printf "%s\034%s\034%s\034%s\n", name, image, build, ports
-    }
-    function add_port(p) {
-      gsub(/\r/, "", p)
-      gsub(/["\047[:space:]]/, "", p)
-      sub(/\/[A-Za-z]+$/, "", p)
-      sub(/^.*:/, "", p)
-      if (p ~ /^[0-9]+$/) ports = ports (ports == "" ? "" : ",") p
-    }
-    /^services:[[:space:]]*$/ { in_s = 1; next }
-    in_s && /^[^ \t#]/ { flush(); exit }
-    in_s && /^  [A-Za-z0-9_.-]+:[[:space:]]*$/ {
-      flush()
-      name = $0
-      sub(/^  /, "", name)
-      sub(/:[[:space:]]*$/, "", name)
-      image = ""
-      build = ""
-      ports = ""
-      in_ports = 0
-      next
-    }
-    in_s && /^    [A-Za-z_]+:/ {
-      key = $0
-      sub(/^    /, "", key)
-      sub(/:.*$/, "", key)
-      in_ports = (key == "ports" || key == "expose")
-    }
-    in_s && in_ports && /^      -[[:space:]]+[^[:space:]#]/ {
-      item = $0
-      sub(/^      -[[:space:]]+/, "", item)
-      sub(/[[:space:]]+#.*$/, "", item)
-      if (item !~ /^[A-Za-z_]+:[[:space:]]/ || item ~ /^target:/) add_port(item)
-    }
-    in_s && in_ports && /^        target:[[:space:]]*[0-9]/ {
-      item = $0
-      sub(/^        target:[[:space:]]*/, "", item)
-      add_port(item)
-    }
-    in_s && /^    image:[[:space:]]*/ {
-      image = $0
-      sub(/^    image:[[:space:]]*/, "", image)
-      gsub(/\r/, "", image)
-    }
-    in_s && /^    build:[[:space:]]*[^[:space:]]/ {
-      build = $0
-      sub(/^    build:[[:space:]]*/, "", build)
-      gsub(/\r/, "", build)
-    }
-    in_s && /^      context:[[:space:]]*/ {
-      build = $0
-      sub(/^      context:[[:space:]]*/, "", build)
-      gsub(/\r/, "", build)
-    }
-    END { flush() }
-  ' "$abs" >"$parsed"
+  awk -f "$SCRIPT_DIR/compose-services.awk" "$abs" >"$parsed"
   while IFS=$'\034' read -r svc image build ports; do
     [[ -n "$svc" ]] || continue
     context="${build#./}"
@@ -606,57 +520,11 @@ while IFS= read -r rel || [[ -n "$rel" ]]; do
   fi
   [[ -n "$mode" ]] || continue
   ASSIGN_MODE="$mode" awk -v redact_local_http=1 -f "$REDACT_AWK" -f "$ASSIGN_AWK" "$abs" |
-    awk -F'\t' -v rel="$rel" -v endpoints="$endpoints" -v listen="$listen" '
-      $1 != "" && $2 != "" && $4 != "" {
-        kind = $1
-        if (kind == "http") {
-          if ($6 != "http" && $6 != "https") next
-          leaf = tolower($4)
-          n = split(leaf, seg, /[.:]/)
-          leaf = seg[n]
-          gsub(/[^a-z0-9]/, "", leaf)
-          if ($2 ~ /\.search\.windows\.net$|\.es\.amazonaws\.com$|\.aoss\.amazonaws\.com$|\.elastic-cloud\.com$|\.found\.io$/ ||
-              leaf ~ /elasticsearch|opensearch|searchendpoint|searchservice/) kind = "search"
-        }
-        if (kind == "http") {
-          if ($3 !~ /^[0-9]*$/) next
-          if (rel ~ /(^|\/)Properties\/launchSettings\.json$/ && tolower($4) ~ /(^|\.)applicationurl$/) {
-            if ($3 != "" && ($2 == "localhost" || $2 == "127.0.0.1")) printf "%s\t%s\t%s\t%s\n", $2, $3, rel, $4 >> listen
-          } else printf "%s\t%s\t%s\t%s\t%s\n", $2, $3, rel, $4, $6 >> endpoints
-          next
-        }
-        if (kind !~ /^(sql|storage|broker|cache|search)$/) next
-        if ($2 ~ /[^a-z0-9.-]/ || index($2, ".") == 0 || index($2, "..") > 0) next
-        if ($3 != "" && $3 !~ /^[0-9]+$/) next
-        db = $5
-        scheme = $6
-        if (kind != "sql" || db !~ /^[a-z0-9_.-]+$/) db = ""
-        if (kind != "sql" || scheme !~ /^[a-z][a-z0-9]*$/) scheme = ""
-        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", kind, $2, $3, rel, $4, db, scheme
-      }
-    ' >>"$hits"
+    awk -F'\t' -v rel="$rel" -v endpoints="$endpoints" -v listen="$listen" \
+      -f "$SCRIPT_DIR/endpoint-hits.awk" >>"$hits"
 done <"$files_list"
 
 LC_ALL=C sort -u -o "$hits" "$hits"
-
-bind_deployable() {
-  local file="$1" best="" best_len=-1 id dir len
-  while IFS=$'\t' read -r id _name _kind _tech _ev dir; do
-    [[ -n "$id" ]] || continue
-    if [[ -z "$dir" ]]; then
-      len=0
-    elif [[ "$file" == "$dir"/* ]]; then
-      len=${#dir}
-    else
-      continue
-    fi
-    if [[ "$len" -gt "$best_len" ]]; then
-      best="$id"
-      best_len=$len
-    fi
-  done <"$deploy"
-  printf '%s' "$best"
-}
 
 store_technology() {
   local kind="$1" host="$2" scheme="$3"
@@ -844,22 +712,6 @@ if [[ "$uncharted_n" -gt 0 ]]; then
   printf '{"kind":"uncharted-projects","count":%d,"evidence":"listed but charted as no deployable, module or excluded test project: %s"}\n' "$uncharted_n" "$JSON_ESC" >>"$finding_body"
 fi
 
-emit_lines() {
-  local key="$1" file="$2" comma="$3"
-  if [[ ! -s "$file" ]]; then
-    printf '  "%s": []%s\n' "$key" "$comma"
-    return
-  fi
-  printf '  "%s": [\n' "$key"
-  awk '
-    NF { lines[++n] = $0 }
-    END {
-      for (i = 1; i <= n; i++) printf "    %s%s\n", lines[i], (i < n ? "," : "")
-    }
-  ' "$file"
-  printf '  ]%s\n' "$comma"
-}
-
 record_body="$(
   json_escape "$generated_on"
   printf '{\n  "schema_version": 1,\n  "generated_on": "%s",\n' "$JSON_ESC"
@@ -869,10 +721,10 @@ record_body="$(
   printf '  "focal": "%s",\n' "$JSON_ESC"
   json_escape "$containment"
   printf '  "containment": "%s",\n' "$JSON_ESC"
-  emit_lines containers "$container_body" ","
-  emit_lines modules "$module_body" ","
-  emit_lines edges "$edge_body" ","
-  emit_lines findings "$finding_body" ""
+  emit_lines containers "," <"$container_body"
+  emit_lines modules "," <"$module_body"
+  emit_lines edges "," <"$edge_body"
+  emit_lines findings "" <"$finding_body"
   printf '}\n'
 )"
 

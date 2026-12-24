@@ -1,10 +1,8 @@
-/** A found value as JSON, clipped: file contents are data. */
 const show = (value) => {
   const text = JSON.stringify(value) ?? String(value);
   return text.length > 60 ? `${text.slice(0, 60)}...` : text;
 };
 
-/** Errors for `value` against the schema keywords routing.schema.json uses. */
 export function validate(s, value, at = "$") {
   const errors = [];
   const fail = (msg) => errors.push(`${at}: ${msg}`);

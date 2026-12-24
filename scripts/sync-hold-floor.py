@@ -1,35 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the lane hold-floor copies from diff_risk, pr-pipeline.yaml and the lib/*.json lists.
-
-    python3 -I scripts/sync-hold-floor.py           rewrite every copy
-    python3 -I scripts/sync-hold-floor.py --check   print the diff and exit 1 if a copy is stale
-
-The table is `diff_risk.FLOOR_CLASSES` joined to pr-pipeline.yaml's
-`merge.diff-check.floor-paths` rows (with `COST_PATHS`). This script derives the config's workflow
-rows from the workflow files with `diff_risk.gated_workflow` and writes them into its
-`GATE_WORKFLOWS` block. The standards sync cannot rewrite these copies, so a credentialed workflow
-it will deliver gets its `gate` row above that block first: the copies are then the same before and
-after the file lands. Row order has no effect on what holds. Each copy below sits between
-`BEGIN <label>` and `END <label>` comment lines (the labels are the keys of `BLOCKS`) and is
-never edited by hand: change its source, then run this script. test_merge_holds_sync.py runs `--check`.
-
-- merge-holds.mjs `COST_PATHS` and `HOLD_PATH_CLASSES` rows: literals, because ci-status
-  runs that file alone and it imports no repository file.
-- the review callers' `hold-paths`: every floor glob, then the security review's own files
-  (scrutiny only).
-- ci-status's exempt-author `hold_patterns`: the same less the security review's, as bash patterns
-  (`**/X` is `X` and `*/X`; a trailing `/**` is `/*`). While pr-pipeline.yaml's
-  `merge.diff-check.path-holds` is absent or false, a guard line after the list empties it for
-  every author but Dependabot (owner decisions Q21 and Q24, 2026-10-29).
-- the built-in merge-hold labels, `lib/merge-hold-labels.json`, as merge-holds.mjs's and
-  babysit_merge_policy.py's `MERGE_HOLD_LABELS`: literals, since both files run alone
-  (ci-status, sparse checkouts). The guards' copies of the JSON are shared copies.
-- the globs whose change stops an approval carrying, `lib/carry-refuses.json`, as
-  merge-holds.mjs's and babysit_merge_policy.py's `CARRY_REFUSES`: literals, for the same reason.
-- the `merge.*` hold-switch defaults, `docs/conventions/pr-pipeline/pr-pipeline.schema.json`, as
-  merge-holds.mjs's and babysit_merge_policy_types.py's `HOLD_SWITCHES` and lib/merge-readiness.sh's
-  `MG_VERIFY_APPROVAL_LIFT_DEFAULT`: literals, for the same reason.
-"""
+"""Generate the lane hold-floor copies from diff_risk, pr-pipeline.yaml and the lib/*.json lists."""
 
 from __future__ import annotations
 
@@ -39,18 +9,24 @@ import os
 import pathlib
 import subprocess
 import sys
+from collections.abc import Callable
 from typing import cast
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "plugins/source-control/skills/babysit-prs/scripts"))
+sys.path.insert(
+    0,
+    str(
+        (ROOT := pathlib.Path(__file__).resolve().parent.parent)
+        / "plugins/source-control/skills/babysit-prs/scripts"
+    ),
+)
 
-import babysit_merge_policy  # noqa: E402
-import diff_risk  # noqa: E402
+import babysit_merge_policy
+import diff_risk
 
 WORKFLOWS = ROOT / ".github/workflows"
 PIPELINE = "docs/conventions/pr-pipeline.yaml"
 GATE_WORKFLOWS = "hold-floor GATE_WORKFLOWS"
-LIFECYCLE_MAP = "docs/conventions/lifecycle-map/README.md"
+LIFECYCLE_MAP = "lib/references/lifecycle-map.md"
 FLOOR_PINS = (
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_floor_paths.py"
 )
@@ -104,9 +80,6 @@ def undelivered_workflows() -> list[str]:
 
 
 def gate_workflows() -> list[str]:
-    """Each top-level workflow `diff_risk.gated_workflow` gates, read from
-    the files, so a workflow that gains a secret joins the gate. A workflow
-    `config_rows` already gates is left to that row."""
     configured = {g for g, c, _ in config_rows() if c == "gate"}
     return sorted(
         path
@@ -119,8 +92,6 @@ def gate_workflows() -> list[str]:
 
 
 def floor_classes() -> list[tuple[str, str]]:
-    """The floor as the generated copies hold it: the built-in rows, the
-    config's own and the workflow rows derived from the files."""
     return [
         *diff_risk.floor_for(config_rows()).classes,
         *((g, "gate") for g in gate_workflows()),
@@ -156,10 +127,6 @@ def cost_rows(indent: str) -> list[str]:
     return [f"{indent}{json.dumps(g)}," for g in diff_risk.COST_PATHS]
 
 
-def class_rows(indent: str) -> list[str]:
-    return [f"{indent}[{json.dumps(g)}, {json.dumps(c)}]," for g, c in floor_classes()]
-
-
 def hold_paths(indent: str) -> list[str]:
     return [f"{indent}hold-paths: |", *(f"{indent}  {g}" for g in HOLD_PATHS)]
 
@@ -169,11 +136,10 @@ def _is_file(path: str) -> bool:
 
 
 def path_holds() -> bool:
-    """pr-pipeline.yaml's `merge.diff-check.path-holds`: absent is false."""
     bash = babysit_merge_policy.resolve_bash(os.environ, sys.platform, _is_file)
     if bash is None:
         raise SystemExit("sync-hold-floor: no usable bash found")
-    found = subprocess.run(  # noqa: S603  # resolved bash running repo-owned parse-concern-value.sh
+    found = subprocess.run(  # noqa: S603  # false-positive: resolved bash running repo-owned parse-concern-value.sh
         [
             bash,
             str(ROOT / "lib/parse-concern-value.sh"),
@@ -213,30 +179,42 @@ def hold_patterns(indent: str, holds: bool | None = None) -> list[str]:
 HOLD_LABELS_JSON = "lib/merge-hold-labels.json"
 
 
-def merge_hold_labels() -> list[str]:
-    labels = json.loads((ROOT / HOLD_LABELS_JSON).read_text(encoding="utf-8"))
+def distinct_list(path: str, noun: str, key: Callable[[str], str] = str) -> list[str]:
+    items = json.loads((ROOT / path).read_text(encoding="utf-8"))
     if (
-        not isinstance(labels, list)
-        or not all(isinstance(x, str) and x.strip() == x and x for x in labels)
-        or len({x.casefold() for x in labels}) != len(labels)
+        not isinstance(items, list)
+        or not all(isinstance(x, str) and x.strip() == x and x for x in items)
+        or len({key(x) for x in items}) != len(items)
     ):
         raise SystemExit(
-            f"sync-hold-floor: {HOLD_LABELS_JSON} is not a list of distinct trimmed labels"
+            f"sync-hold-floor: {path} is not a list of distinct trimmed {noun}"
         )
-    return labels
+    return items
+
+
+def js_list(indent: str, name: str, items: list[str]) -> list[str]:
+    listed = ", ".join(json.dumps(x) for x in items)
+    return [f"{indent}export const {name} = Object.freeze([{listed}]);"]
+
+
+def py_tuple(indent: str, declaration: str, items: list[str]) -> list[str]:
+    return [
+        f"{indent}{declaration} = (",
+        *(f"{indent}    {json.dumps(x)}," for x in items),
+        f"{indent})",
+    ]
+
+
+def merge_hold_labels() -> list[str]:
+    return distinct_list(HOLD_LABELS_JSON, "labels", str.casefold)
 
 
 def js_hold_labels(indent: str) -> list[str]:
-    listed = ", ".join(json.dumps(x) for x in merge_hold_labels())
-    return [f"{indent}export const MERGE_HOLD_LABELS = Object.freeze([{listed}]);"]
+    return js_list(indent, "MERGE_HOLD_LABELS", merge_hold_labels())
 
 
 def py_hold_labels(indent: str) -> list[str]:
-    return [
-        f"{indent}MERGE_HOLD_LABELS = (",
-        *(f"{indent}    {json.dumps(x)}," for x in merge_hold_labels()),
-        f"{indent})",
-    ]
+    return py_tuple(indent, "MERGE_HOLD_LABELS", merge_hold_labels())
 
 
 CARRY_REFUSES_JSON = "lib/carry-refuses.json"
@@ -250,15 +228,7 @@ CARRY_REFUSES_CORE = (
 
 
 def carry_refuses() -> list[str]:
-    globs = json.loads((ROOT / CARRY_REFUSES_JSON).read_text(encoding="utf-8"))
-    if (
-        not isinstance(globs, list)
-        or not all(isinstance(x, str) and x.strip() == x and x for x in globs)
-        or len(set(globs)) != len(globs)
-    ):
-        raise SystemExit(
-            f"sync-hold-floor: {CARRY_REFUSES_JSON} is not a list of distinct trimmed globs"
-        )
+    globs = distinct_list(CARRY_REFUSES_JSON, "globs")
     missing = [g for g in CARRY_REFUSES_CORE if g not in globs]
     if missing:
         raise SystemExit(
@@ -269,16 +239,11 @@ def carry_refuses() -> list[str]:
 
 
 def js_carry_refuses(indent: str) -> list[str]:
-    listed = ", ".join(json.dumps(x) for x in carry_refuses())
-    return [f"{indent}export const CARRY_REFUSES = Object.freeze([{listed}]);"]
+    return js_list(indent, "CARRY_REFUSES", carry_refuses())
 
 
 def py_carry_refuses(indent: str) -> list[str]:
-    return [
-        f"{indent}CARRY_REFUSES: tuple[str, ...] = (",
-        *(f"{indent}    {json.dumps(x)}," for x in carry_refuses()),
-        f"{indent})",
-    ]
+    return py_tuple(indent, "CARRY_REFUSES: tuple[str, ...]", carry_refuses())
 
 
 PIPELINE_SCHEMA = "docs/conventions/pr-pipeline/pr-pipeline.schema.json"
@@ -288,14 +253,7 @@ NON_HOLD_SWITCH_BOOLEANS = frozenset(
 
 
 def _str_dict(value: object) -> dict[str, object] | None:
-    if not isinstance(value, dict):
-        return None
-    mapping = cast(dict[object, object], value)
-    return (
-        {k: v for k, v in mapping.items() if isinstance(k, str)}
-        if all(isinstance(k, str) for k in mapping)
-        else None
-    )
+    return cast(dict[str, object], value) if isinstance(value, dict) else None
 
 
 def _collect_schema_hold_switches(
@@ -366,16 +324,26 @@ def sh_verify_approval_lift_default(indent: str) -> list[str]:
     ]
 
 
+def render_hold_path_classes_json() -> str:
+    rows = [f"  [{json.dumps(g)}, {json.dumps(c)}]" for g, c in floor_classes()]
+    return "[\n" + ",\n".join(rows) + "\n]\n"
+
+
 MERGE_HOLDS = ".github/scripts/pr-merge/merge-holds.mjs"
+HOLD_PATH_CLASSES_JSON = ".github/scripts/pr-merge/hold-path-classes.json"
+PLUGIN_HOLD_PATH_CLASSES_JSON = "plugins/source-control/lib/hold-path-classes.json"
 BABYSIT_TYPES = (
     "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_types.py"
 )
 MERGE_READINESS = "lib/merge-readiness.sh"
+WHOLE_FILES: dict[str, Callable[[], str]] = {
+    HOLD_PATH_CLASSES_JSON: render_hold_path_classes_json,
+    PLUGIN_HOLD_PATH_CLASSES_JSON: render_hold_path_classes_json,
+}
 BLOCKS = {
     PIPELINE: {GATE_WORKFLOWS: gate_workflow_rows},
     MERGE_HOLDS: {
         "hold-floor COST_PATHS": cost_rows,
-        "hold-floor HOLD_PATH_CLASSES": class_rows,
         "hold-switches HOLD_SWITCHES": js_hold_switches,
         "merge-hold-labels MERGE_HOLD_LABELS": js_hold_labels,
         "carry-refuses CARRY_REFUSES": js_carry_refuses,
@@ -405,7 +373,7 @@ def generate(path: str, text: str) -> str:
 def main(argv: list[str]) -> int:
     check = argv == ["--check"]
     if argv and not check:
-        print(__doc__, file=sys.stderr)
+        print("usage: python3 -I scripts/sync-hold-floor.py [--check]", file=sys.stderr)
         return 2
     if unknown := undelivered_workflows():
         print(
@@ -434,6 +402,31 @@ def main(argv: list[str]) -> int:
                 )
             )
         else:
+            with file.open("w", encoding="utf-8", newline="") as handle:
+                handle.write(want)
+            print(f"sync-hold-floor: rewrote {path}")
+    for path, render in WHOLE_FILES.items():
+        file = ROOT / path
+        if file.is_file():
+            with file.open(encoding="utf-8", newline="") as handle:
+                text = handle.read()
+        else:
+            text = ""
+        want = render()
+        if want == text:
+            continue
+        stale += 1
+        if check:
+            sys.stdout.writelines(
+                difflib.unified_diff(
+                    text.splitlines(keepends=True),
+                    want.splitlines(keepends=True),
+                    f"a/{path}",
+                    f"b/{path}",
+                )
+            )
+        else:
+            file.parent.mkdir(parents=True, exist_ok=True)
             with file.open("w", encoding="utf-8", newline="") as handle:
                 handle.write(want)
             print(f"sync-hold-floor: rewrote {path}")

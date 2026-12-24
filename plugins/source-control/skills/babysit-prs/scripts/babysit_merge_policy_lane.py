@@ -1,11 +1,8 @@
-"""Lane PR discussion quietness, lane eligibility, and issue recheck."""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from functools import partial
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -24,8 +21,6 @@ from babysit_util import json_object
 
 
 def _discussion(owner: str, name: str, number: int) -> list[dict[str, Any]]:
-    """Every comment, review and inline review comment on the pull request,
-    over REST."""
     return [
         item
         for kind in ("issues/{n}/comments", "pulls/{n}/reviews", "pulls/{n}/comments")
@@ -39,8 +34,6 @@ def _discussion(owner: str, name: str, number: int) -> list[dict[str, Any]]:
 def _people_discussion(
     owner: str, name: str, number: int, identity: str
 ) -> Iterator[dict[str, Any]]:
-    """Each `_discussion` item a person wrote: not the agent identity, an
-    automation account or a bot."""
     skip = {_gh._login_key(identity), *_types.AUTOMATION_LOGINS}
     for item in _discussion(owner, name, number):
         author = _gh._rest_actor(item.get("user"))
@@ -55,11 +48,6 @@ def _people_discussion(
 def _quiet_since(
     owner: str, name: str, number: int, identity: str, since: datetime
 ) -> bool:
-    """Whether no person has commented, reviewed or commented inline on the
-    pull request at or after `since`, by when it was created, edited or
-    submitted. The agent identity, automation accounts and bots do not count;
-    a person's item with no readable time does. An unreadable discussion
-    raises."""
     for item in _people_discussion(owner, name, number, identity):
         stamps = [item.get(k) for k in ("created_at", "updated_at", "submitted_at")]
         stamps = [s for s in stamps if s]
@@ -154,35 +142,13 @@ def _lane_adoption(
 
 
 def lane_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
-    """Whether the pr-merge lane may consider a pull request: not a fork or a
-    dependency manager's, opened by the agent identity or adopted
-    (`adoption_refusal`, with `adoption_idle_hours`, `adoption_owner_ids`,
-    the resolved `human_gated` label, `hold_labels`, `queued_at_head` and
-    `toggled_at_head`; None or empty
-    adopts nothing; a refusal only for not being idle is excused by
-    `requeued_by_person` over `ejected_enqueue()` and `adoption_human_ids`),
-    exactly one linked
-    issue in this repository (`_linked_issue`; the verifier verdict binds to
-    it), and a diff
-    touching no `merge.diff-check.denied-paths`. Such a pull request is
-    class `LANE_CLASS`; no `work-class:` label is read, but the linked issue
-    must clear the trust hold (`trust_refusal`, as `eligibility` reads it,
-    a human judged with `agent_identity`, `self_logins` and `permission`)
-    and carry none of `issue_holds` nor a held `issue_status`
-    (`issue_hold_refusal`; empty `issue_holds` refuses).
-    `pr` is the REST record, whose `changed_files` the file listing must
-    reach. A hold on the pull request (the hold label) is the gate's, and
-    adoption's too."""
     opts = _LaneEligibilityOptions(**kwargs)
     owner, name = _gh._split_repo(repo)
     issue_number = None
     adoption = None
     body_is_intent = False
     try:
-        data = _gh._graphql(
-            _eligibility.ELIGIBILITY, f"#{number}", o=owner, r=name, n=number
-        )
-        node = json_object(json_object(data.get("repository")).get("pullRequest"))
+        node = _eligibility._pull_request_node(owner, name, number)
         if not node:
             return _eligibility.Eligibility(False, "pull-request-unreadable")
         foreign = _cost._foreign_refusal(node, owner)
@@ -194,12 +160,8 @@ def lane_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
         issue, refusal = _eligibility._linked_issue(node, repo)
         if refusal is None:
             issue_number = issue["number"]
-            human = partial(
-                _gh.is_human,
-                repo=repo,
-                agent_identity=opts.agent_identity,
-                self_logins=opts.self_logins,
-                permission=opts.permission or _gh.permission_reader(repo),
+            human = _gh.human_reader(
+                repo, opts.agent_identity, opts.self_logins, opts.permission
             )
             refusal = _issue_status.trust_refusal(owner, name, issue, human, {})
             refusal = refusal or _issue_status.issue_hold_refusal(
@@ -236,17 +198,9 @@ def recheck_lane_issue(
     holds: Collection[str] = (),
     status: Callable[[int], str | None] | None = None,
 ) -> str | None:
-    """The linked issue read again right before the enqueue: it must still
-    be the one, in this repository, that the eligibility read found (`issue`),
-    since the verifier verdict binds to it, still carry none of `holds` nor a
-    held `status` (`issue_hold_refusal`; empty `holds` refuses), and the base
-    must still be the default branch (`_base_refusal`, read fresh)."""
     owner, name = _gh._split_repo(repo)
     try:
-        data = _gh._graphql(
-            _eligibility.ELIGIBILITY, f"#{number}", o=owner, r=name, n=number
-        )
-        node = json_object(json_object(data.get("repository")).get("pullRequest"))
+        node = _eligibility._pull_request_node(owner, name, number)
         if not node:
             return "pull-request-unreadable"
         found, refusal = _eligibility._linked_issue(node, repo)

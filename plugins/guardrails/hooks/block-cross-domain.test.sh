@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/hooks.json
-# shellcheck disable=SC2016  # commands under test carry literal $ spellings
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/prerequisites.json
 # test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/*.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=block-cross-domain-fixtures.sh
 source "$HOOK_DIR/block-cross-domain-fixtures.sh"
 
+out_field() { jq -r "$1 // empty" <<<"$GUARD_OUT"; }
+decision() { out_field .hookSpecificOutput.permissionDecision; }
+deny_reason() { out_field .hookSpecificOutput.permissionDecisionReason; }
+system_message() { out_field .systemMessage; }
+
 NO_MAP="$TEST_TMPDIR/no-map"
 mkdir -p "$NO_MAP"
 for via in direct dispatched; do
-  guard_invoke --via "$via" --cwd "$A_ROOT/repo" --command "ls $B_ROOT" -- \
-    "CLAUDE_PLUGIN_DATA=$NO_MAP" GUARDRAILS_CROSS_DOMAIN_TRACE=1 "HOME=$HOME_DIR"
+  GUARD_VIA="$via" call "$NO_MAP" "$A_ROOT/repo" "ls $B_ROOT"
   assert_exit "no map ($via): exit 0" 0 "$GUARD_RC"
   assert_silent "no map ($via): stdout is empty" "$GUARD_OUT"
   assert_silent "no map ($via): no step traced, so no map read and nothing parsed" "$GUARD_ERR"
@@ -50,8 +53,8 @@ verdict() {
     assert_absent "$1: allowed, no deny traced" "$GUARD_ERR" "trace deny"
     return 0
   fi
-  assert_eq "$1: denied" deny "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-  reason=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")
+  assert_eq "$1: denied" deny "$(decision)"
+  reason=$(deny_reason)
   assert_contains "$1: the reason says which guard denied it" "$reason" "block-cross-domain: denied"
   assert_contains "$1: the reason names the way off" "$reason" "block_cross_domain_enabled"
   assert_contains "$1: only the user turns the guard off" "$reason" "Only the user can turn the guard off"
@@ -85,11 +88,14 @@ hit 'a root below HOME after $HOME' 'ls "$HOME/gamma"' deny
 hit 'a root below HOME after a quoted $HOME' 'ls "$HOME"/gamma' deny
 hit "a root spelled with unquoted backslashes" "ls ${B_ROOT//"$FS"/"$BS"}" allow
 hit "a root spelled with quoted backslashes" "ls '${B_ROOT//"$FS"/"$BS"}'" deny
-no_parse() {
-  call "$DATA" "$A_ROOT/repo" "$2"
+assert_no_parse() {
   assert_exit "$1: refused with exit 2" 2 "$GUARD_RC"
   assert_contains "$1: the reader names its refusal" "$GUARD_ERR" "got no parse"
   assert_absent "$1: the refusal is not reported as a guard crash" "$GUARD_ERR" "guard did not run"
+}
+no_parse() {
+  call "$DATA" "$A_ROOT/repo" "$2"
+  assert_no_parse "$1"
   assert_silent "$1: no allow on stdout" "$GUARD_OUT"
 }
 no_parse "another domain's root in a command shfmt cannot parse" "ls '$B_ROOT/repo' && if"
@@ -124,12 +130,12 @@ miss "an owner no domain lists" 'ls ~/src/github.com/unlisted-org/repo'
 
 call "$DATA" "$B_ROOT/repo" "ls $A_ROOT/repo ~/src/github.com/alpha-org"
 verdict "from beta's tree, alpha's root and owner" deny
-REASON=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")
+REASON=$(deny_reason)
 assert_contains "from beta's tree: the reason names the cwd's domain" "$REASON" "identity domain 'beta'"
 assert_contains "from beta's tree: the reason names alpha once" "$REASON" "another domain ('alpha')"
 call "$DATA" "$A_ROOT/repo" "ls $B_ROOT/repo ~/gamma"
 assert_contains "two other domains: the reason names both, in the order named" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" "another domain ('beta', 'gamma')"
+  "$(deny_reason)" "another domain ('beta', 'gamma')"
 call "$DATA" "$NEUTRAL" "ls $A_ROOT $B_ROOT/repo ~/src/github.com/beta-org"
 assert_contains "from a neutral cwd: the parser runs" "$GUARD_ERR" "trace parse"
 verdict "from a neutral cwd, two domains' paths" allow
@@ -140,7 +146,7 @@ OWNED="$HOME_DIR/src/github.com/beta-org/repo"
 call "$DATA" "$OWNED" "ls $A_ROOT/repo"
 verdict "from beta-org's clone, alpha's root" deny
 assert_contains "from beta-org's clone: the reason names beta as the cwd's domain" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" "identity domain 'beta'"
+  "$(deny_reason)" "identity domain 'beta'"
 call "$DATA" "$OWNED" "ls ~/worktrees/github.com/beta-org/repo/wt $B_ROOT/repo"
 assert_contains "from beta-org's clone, beta's own paths: the parser runs" "$GUARD_ERR" "trace parse"
 verdict "from beta-org's clone, beta's own paths" allow
@@ -190,7 +196,7 @@ shared "from a from domain, an expansion right after the exception" deny "$DATA"
 shared "from a from domain, a glob below the exception" allow "$DATA" "$Z_CWD" 'ls {epsilon/shared/x}*'
 call "$DATA" "$Z_CWD" "ls $(sp msys epsilon/private/x)"
 assert_contains "a path the exception does not hold: the reason names its to domain" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" "another domain ('epsilon')"
+  "$(deny_reason)" "another domain ('epsilon')"
 
 SHARED_N=0
 no_grant() {
@@ -201,8 +207,8 @@ no_grant() {
   verdict "$1" deny
   assert_absent "$1: the map is not malformed" "$GUARD_OUT" "is malformed"
   assert_contains "$1: the user is told which entry grants nothing" \
-    "$(jq -r '.systemMessage // empty' <<<"$GUARD_OUT")" "shared_exceptions[0] $3"
-  assert_contains "$1: the notice says to re-run setup" "$(jq -r '.systemMessage // empty' <<<"$GUARD_OUT")" \
+    "$(system_message)" "shared_exceptions[0] $3"
+  assert_contains "$1: the notice says to re-run setup" "$(system_message)" \
     "/guardrails:setup apply identity-domains"
   shared "$1, again" deny "$data" "$Z_CWD" 'ls {epsilon/shared/x}'
   assert_absent "$1, again: told once per session" "$GUARD_OUT" systemMessage
@@ -221,9 +227,9 @@ write_map "$NESTED_DATA" "$(shared_map "$(MSYS_NO_PATHCONV=1 jq -nc --arg p "$D_
 call "$NESTED_DATA" "$B_ROOT/repo" "ls $D_ROOT/x/f"
 verdict "an exception below a domain nested in its to" deny
 assert_contains "an exception below a domain nested in its to: the user is told" \
-  "$(jq -r '.systemMessage // empty' <<<"$GUARD_OUT")" "shared_exceptions[0] grants nothing: its path is not a path of its to domain, 'alpha'"
+  "$(system_message)" "shared_exceptions[0] grants nothing: its path is not a path of its to domain, 'alpha'"
 assert_contains "an exception below a domain nested in its to: the reason names the nested domain" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" "another domain ('delta')"
+  "$(deny_reason)" "another domain ('delta')"
 
 TEL="$TEST_TMPDIR/tel.json"
 SINK="$(make_sink "cat >\"$TEL\"")"
@@ -279,7 +285,7 @@ deny() {
   guard_invoke --tool "${3:-Bash}" --cwd "$A_ROOT/repo" --command "$2" -- \
     "CLAUDE_PLUGIN_DATA=$DATA" "HOME=$HOME_DIR"
   assert_exit "$1: exit 0" 0 "$GUARD_RC"
-  assert_eq "$1: denied" deny "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
+  assert_eq "$1: denied" deny "$(decision)"
 }
 allow() {
   guard_invoke --tool "${4:-Bash}" --cwd "${3:-$A_ROOT/repo}" --command "$2" -- \
@@ -290,7 +296,7 @@ allow() {
 URL='git@example.invalid:beta-org/repo.git'
 deny "git remote add to another domain's org" "git remote add origin $URL"
 assert_contains "the deny reason names the position" \
-  "$(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$GUARD_OUT")" "git remote add"
+  "$(deny_reason)" "git remote add"
 deny "git remote set-url to another domain's org" 'git remote set-url origin https://example.invalid/beta-org/repo'
 deny "git remote set-url --push" "git remote set-url --push origin $URL"
 deny "git -C <dir> remote add" "git -C sub remote add upstream $URL"
@@ -328,16 +334,21 @@ guard_invoke --via dispatched --cwd "$A_ROOT/repo" --command "git remote add ori
   "CLAUDE_PLUGIN_DATA=$DATA" "HOME=$HOME_DIR"
 assert_exit "dispatched, an identity position: exit 0" 0 "$GUARD_RC"
 assert_contains "dispatched, an identity position: denied" "$GUARD_OUT" '"permissionDecision":"deny"'
-rm -f "$TEL"
-guard_invoke --cwd "$A_ROOT/repo" --command "git remote add origin $URL" -- "CLAUDE_PLUGIN_DATA=$DATA" \
-  "HOOK_TELEMETRY_SINK=$SINK" "HOME=$HOME_DIR"
-if wait_for_sink "$TEL"; then
-  assert_eq "identity deny telemetry: status" blocked "$(jq -r '.status' "$TEL")"
-  assert_eq "identity deny telemetry: form" identity-deny "$(jq -r '.data.form' "$TEL")"
-  assert_absent "identity deny telemetry: no marker in the data" "$(jq -c '.data' "$TEL")" beta-org
-else
-  bad "identity deny telemetry: no telemetry envelope"
-fi
+deny_tel() {
+  local label="$1" form="$2" what="$3" word="$4" cmd="$5"
+  shift 5
+  rm -f "$TEL"
+  guard_invoke --cwd "$A_ROOT/repo" --command "$cmd" -- "CLAUDE_PLUGIN_DATA=$DATA" \
+    "HOOK_TELEMETRY_SINK=$SINK" "HOME=$HOME_DIR" "$@"
+  if wait_for_sink "$TEL"; then
+    assert_eq "$label: status" blocked "$(jq -r '.status' "$TEL")"
+    assert_eq "$label: form" "$form" "$(jq -r '.data.form' "$TEL")"
+    assert_absent "$label: no $what in the data" "$(jq -c '.data' "$TEL")" "$word"
+  else
+    bad "$label: no telemetry envelope"
+  fi
+}
+deny_tel "identity deny telemetry" identity-deny marker beta-org "git remote add origin $URL"
 
 A_CWD="$A_ROOT/repo"
 B_CWD="$B_ROOT/repo"
@@ -348,11 +359,11 @@ conf() {
   guard_invoke --tool "$CONF_TOOL" --cwd "$cwd" --command "$cmd" -- "CLAUDE_PLUGIN_DATA=$DATA" \
     GUARDRAILS_CROSS_DOMAIN_TRACE=1 "HOME=$HOME_DIR" "$@"
   assert_exit "$label: exit 0" 0 "$GUARD_RC"
-  CONF_REASON=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")
+  CONF_REASON=$(deny_reason)
   if [[ "$want" == allow ]]; then
     assert_absent "$label: not denied" "$GUARD_OUT" permissionDecision
   else
-    assert_eq "$label: denied" deny "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
+    assert_eq "$label: denied" deny "$(decision)"
     assert_contains "$label: the reason names the way off" "$CONF_REASON" block_cross_domain_enabled
     assert_contains "$label: only the user turns the guard off" "$CONF_REASON" "Only the user can turn the guard off"
   fi
@@ -409,16 +420,7 @@ CONF_TOOL=Bash
 guard_invoke --via dispatched --cwd "$A_CWD" --command 'gh pr list' -- "CLAUDE_PLUGIN_DATA=$DATA" "HOME=$HOME_DIR"
 assert_exit "dispatched, gh without the domain's directory: exit 0" 0 "$GUARD_RC"
 assert_contains "dispatched, gh without the domain's directory: denied" "$GUARD_OUT" '"permissionDecision":"deny"'
-rm -f "$TEL"
-guard_invoke --cwd "$A_CWD" --command 'gh pr list' -- "CLAUDE_PLUGIN_DATA=$DATA" \
-  "HOOK_TELEMETRY_SINK=$SINK" "HOME=$HOME_DIR"
-if wait_for_sink "$TEL"; then
-  assert_eq "config deny telemetry: status" blocked "$(jq -r '.status' "$TEL")"
-  assert_eq "config deny telemetry: form" config-deny "$(jq -r '.data.form' "$TEL")"
-  assert_absent "config deny telemetry: no domain name in the data" "$(jq -c '.data' "$TEL")" alpha
-else
-  bad "config deny telemetry: no telemetry envelope"
-fi
+deny_tel "config deny telemetry" config-deny "domain name" alpha 'gh pr list'
 
 conf "gh auth switch" deny "$A_CWD" 'gh auth switch' "GH_CONFIG_DIR=$GH_A"
 assert_contains "gh auth switch: the reason names the switch" "$CONF_REASON" "removes GH_TOKEN (gh auth switch)"
@@ -467,9 +469,7 @@ conf 'PowerShell: $env:GH_TOKEN set to a value' allow "$A_CWD" '$env:GH_TOKEN = 
 conf_no_parse() {
   guard_invoke --tool "$CONF_TOOL" --cwd "$A_CWD" --command "$2" -- "CLAUDE_PLUGIN_DATA=$DATA" \
     GUARDRAILS_CROSS_DOMAIN_TRACE=1 "HOME=$HOME_DIR" "GH_CONFIG_DIR=$GH_A"
-  assert_exit "$1: refused with exit 2" 2 "$GUARD_RC"
-  assert_contains "$1: the reader names its refusal" "$GUARD_ERR" "got no parse"
-  assert_absent "$1: the refusal is not reported as a guard crash" "$GUARD_ERR" "guard did not run"
+  assert_no_parse "$1"
 }
 conf_no_parse 'PowerShell: $env:GH_TOKEN set from a subexpression, which bash cannot parse' \
   '$env:GH_TOKEN = (gh auth token)'
@@ -481,16 +481,7 @@ conf 'PowerShell: $env:GH_TOKEN set from a variable assigned first, which bash p
 conf 'PowerShell: a plain value before az, which bash parses' allow "$A_CWD" "\$a = 'x'; az account show" \
   "GH_CONFIG_DIR=$GH_A"
 CONF_TOOL=Bash
-rm -f "$TEL"
-guard_invoke --cwd "$A_CWD" --command 'unset GH_TOKEN' -- "CLAUDE_PLUGIN_DATA=$DATA" \
-  "HOOK_TELEMETRY_SINK=$SINK" "HOME=$HOME_DIR" "GH_CONFIG_DIR=$GH_A"
-if wait_for_sink "$TEL"; then
-  assert_eq "auth deny telemetry: status" blocked "$(jq -r '.status' "$TEL")"
-  assert_eq "auth deny telemetry: form" auth-deny "$(jq -r '.data.form' "$TEL")"
-  assert_absent "auth deny telemetry: no domain name in the data" "$(jq -c '.data' "$TEL")" alpha
-else
-  bad "auth deny telemetry: no telemetry envelope"
-fi
+deny_tel "auth deny telemetry" auth-deny "domain name" alpha 'unset GH_TOKEN' "GH_CONFIG_DIR=$GH_A"
 
 idw() {
   guard_invoke --tool "${6:-Bash}" --cwd "$3" --command "$4" -- "CLAUDE_PLUGIN_DATA=${5:-$DATA}" \
@@ -500,8 +491,8 @@ idw() {
     assert_absent "$1: not denied" "$GUARD_OUT" permissionDecision
     return 0
   fi
-  assert_eq "$1: denied" deny "$(jq -r '.hookSpecificOutput.permissionDecision // empty' <<<"$GUARD_OUT")"
-  IDW_REASON=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")
+  assert_eq "$1: denied" deny "$(decision)"
+  IDW_REASON=$(deny_reason)
   assert_contains "$1: the reason names an identity write" "$IDW_REASON" "writes this machine's git identity"
   assert_contains "$1: the reason names the way off" "$IDW_REASON" block_cross_domain_enabled
   assert_contains "$1: only the user turns the guard off" "$IDW_REASON" "Only the user can turn the guard off"
@@ -550,7 +541,7 @@ idw_each deny "an &> redirection, which the parse splits" 'echo x &> ~/.gitconfi
 idw_each deny "an &>> redirection" 'echo x &>>~/.gitconfig'
 idw_each deny "a >| redirection" 'echo x >| ~/.gitconfig'
 idw_each deny "perl -pi.bak" "perl -pi.bak -e 's/a/b/' ~/.gitconfig"
-idw_each deny "sed -Ei.bak" "sed -Ei.bak 's/a/b/' ~/.gitconfig" # portability-ok: command text the guard reads, never run
+idw_each deny "sed -Ei.bak" "sed -Ei.bak 's/a/b/' ~/.gitconfig"
 idw_each deny "rsync -t is --times, the last operand is the destination" 'rsync -t /placeholder/template ~/.gitconfig'
 idw_each deny "PowerShell: Copy-Item -Dest" 'Copy-Item C:\placeholder\template -Dest ~\.gitconfig' PowerShell
 idw_each deny "PowerShell: Copy-Item -Destination:<path>" 'Copy-Item C:\placeholder\template -Destination:~\.gitconfig' PowerShell
@@ -613,8 +604,8 @@ malformed() {
   assert_exit "$1: exit 0" 0 "$GUARD_RC"
   assert_absent "$1: no deny" "$GUARD_OUT" permissionDecision
   assert_contains "$1: the user is told why the map is malformed" \
-    "$(jq -r '.systemMessage // empty' <<<"$GUARD_OUT")" "is malformed ($3"
-  assert_eq "$1: nothing on the model's channel" "" "$(jq -r '.hookSpecificOutput // empty' <<<"$GUARD_OUT")"
+    "$(system_message)" "is malformed ($3"
+  assert_eq "$1: nothing on the model's channel" "" "$(out_field .hookSpecificOutput)"
   assert_absent "$1: the prefilter does not run" "$GUARD_ERR" "trace prefilter"
   call "$data" "$A_ROOT/repo" "ls $B_ROOT"
   assert_exit "$1, again: exit 0" 0 "$GUARD_RC"
@@ -665,13 +656,26 @@ malformed "a shared exception from its own to" "{$ONE, \"shared_exceptions\": [{
 malformed "a shared exception string on two lines" "{$ONE, \"shared_exceptions\": [\"a\\nb\"]}" \
   "shared_exceptions[0] is not a non-empty one-line string"
 
+mkdir "$TEST_TMPDIR/partial"
+ln -s "$HOOK_DIR"/*.sh "$TEST_TMPDIR/partial/"
+GUARD_UNDER_TEST="$TEST_TMPDIR/partial/block-cross-domain.sh"
+write_map "$TEST_TMPDIR/partial-data" '{"domains": {}}'
+call "$TEST_TMPDIR/partial-data" "$A_ROOT/repo" "ls $B_ROOT"
+assert_exit "missing map program: exit 0" 0 "$GUARD_RC"
+assert_absent "missing map program: no deny" "$GUARD_OUT" permissionDecision
+assert_eq "missing map program: the notice names the program and does not blame the map" \
+  "guardrails block-cross-domain: cannot read its program $TEST_TMPDIR/partial/cross-domain-map.jq, so this guard checks nothing. Reinstall the guardrails plugin." \
+  "$(system_message)"
+DATA="$TEST_TMPDIR/partial-data" tel "missing map program" "$A_ROOT/repo" "ls $B_ROOT" program-unreadable neutral ok
+GUARD_UNDER_TEST="$HOOK"
+
 write_map "$TEST_TMPDIR/bad-dispatched" '{'
 guard_invoke --via dispatched --cwd "$A_ROOT/repo" --command "ls $B_ROOT" -- \
   "CLAUDE_PLUGIN_DATA=$TEST_TMPDIR/bad-dispatched" "HOME=$HOME_DIR"
 assert_exit "malformed map (dispatched): exit 0" 0 "$GUARD_RC"
 assert_absent "malformed map (dispatched): no deny" "$GUARD_OUT" permissionDecision
 assert_contains "malformed map (dispatched): the user is told" \
-  "$(jq -r '.systemMessage // empty' <<<"$GUARD_OUT")" "is malformed (it is not valid JSON"
+  "$(system_message)" "is malformed (it is not valid JSON"
 
 EMPTY_DOMAINS="$TEST_TMPDIR/empty-domains"
 write_map "$EMPTY_DOMAINS" '{"domains": {}}'
@@ -681,9 +685,7 @@ assert_silent "no domains configured: silent" "$GUARD_OUT"
 assert_contains "no domains configured: the prefilter misses" "$GUARD_ERR" "trace prefilter-miss"
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-printf '%s\n' \
-  'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
-  'jq() { return 127; }' >"$HIDE_JQ"
+write_hide_jq "$HIDE_JQ"
 NOJQ="$TEST_TMPDIR/nojq"
 write_map "$NOJQ" "$MAP"
 guard_invoke --cwd "$A_ROOT/repo" --command "ls $B_ROOT" -- "CLAUDE_PLUGIN_DATA=$NOJQ" \
@@ -691,7 +693,7 @@ guard_invoke --cwd "$A_ROOT/repo" --command "ls $B_ROOT" -- "CLAUDE_PLUGIN_DATA=
 assert_exit "jq hidden, map present: exit 0" 0 "$GUARD_RC"
 assert_absent "jq hidden, map present: no deny" "$GUARD_OUT" permissionDecision
 assert_contains "jq hidden, map present: the user is told jq is missing" \
-  "$(jq -r '.systemMessage // empty' <<<"$GUARD_OUT")" "jq not on the hook PATH"
+  "$(system_message)" "jq not on the hook PATH"
 guard_invoke --cwd "$A_ROOT/repo" --command "ls $B_ROOT" -- "CLAUDE_PLUGIN_DATA=$NO_MAP" \
   "BASH_ENV=$HIDE_JQ" "CLAUDE_PLUGIN_ROOT=$HOOK_DIR/.."
 assert_exit "jq hidden, no map: exit 0" 0 "$GUARD_RC"
@@ -701,7 +703,7 @@ guard_invoke --cwd "$NEUTRAL" --command 'git config --global user.email dev@exam
 assert_exit "jq hidden, no map, an identity write: exit 0" 0 "$GUARD_RC"
 assert_absent "jq hidden, no map, an identity write: no deny" "$GUARD_OUT" permissionDecision
 assert_contains "jq hidden, no map, an identity write: the user is told jq is missing" \
-  "$(jq -r '.systemMessage // empty' <<<"$GUARD_OUT")" "jq not on the hook PATH"
+  "$(system_message)" "jq not on the hook PATH"
 
 EDIT="$TEST_TMPDIR/edit"
 write_map "$EDIT" "$MAP"
@@ -752,7 +754,7 @@ flat() {
   assert_exit "flat root, $1: exit 0" 0 "$GUARD_RC"
   verdict "flat root, $1" "$4"
   [[ -z "${5-}" ]] || assert_contains "flat root, $1: the reason names that domain alone" \
-    "$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")" "another domain ($5)"
+    "$(deny_reason)" "another domain ($5)"
 }
 flat "another owner's tree" "$A_ROOT/repo" "ls $FLAT/beta-org-repo-slug" deny "'beta'"
 flat "another owner's tree in a redirection" "$A_ROOT/repo" "echo x >$FLAT/beta-org-repo/notes" deny "'beta'"
@@ -804,7 +806,7 @@ holder() {
   verdict "$1" "$5"
   [[ "$5" == deny ]] || return 0
   local reason
-  reason=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$GUARD_OUT")
+  reason=$(deny_reason)
   assert_contains "$1: the reason names the cwd's domain" "$reason" "identity domain '$6'"
   assert_contains "$1: the reason names that domain alone" "$reason" "another domain ($7)"
 }
@@ -854,31 +856,19 @@ holder "the same two names in one word" "$SIBLINGMAP" "$SIBLING_OUTER/work/repo"
 holder "a root alone stays inner" "$SIBLINGMAP" "$SIBLING_OUTER/work/repo" \
   "ls $SIBLING_OUTER/work/x" allow
 
-guard_invoke --via dispatched --cwd "$A_ROOT/repo" --command "ls $B_ROOT" -- \
-  "CLAUDE_PLUGIN_DATA=$DATA" GUARDRAILS_CROSS_DOMAIN_TRACE=1 "HOME=$HOME_DIR"
+GUARD_VIA=dispatched call "$DATA" "$A_ROOT/repo" "ls $B_ROOT"
 assert_exit "dispatched, another domain's root: exit 0" 0 "$GUARD_RC"
 assert_contains "dispatched, another domain's root: the parser runs" "$GUARD_ERR" "trace parse"
 verdict "dispatched, another domain's root" deny
-guard_invoke --via dispatched --cwd "$A_ROOT/repo" --command "ls $A_ROOT/repo/src" -- \
-  "CLAUDE_PLUGIN_DATA=$DATA" GUARDRAILS_CROSS_DOMAIN_TRACE=1 "HOME=$HOME_DIR"
+GUARD_VIA=dispatched call "$DATA" "$A_ROOT/repo" "ls $A_ROOT/repo/src"
 assert_exit "dispatched, the cwd's own root: exit 0" 0 "$GUARD_RC"
 verdict "dispatched, the cwd's own root" allow
-guard_invoke --via dispatched --cwd "$A_ROOT/repo" --command 'git status --short' -- \
-  "CLAUDE_PLUGIN_DATA=$DATA" GUARDRAILS_CROSS_DOMAIN_TRACE=1 "HOME=$HOME_DIR"
+GUARD_VIA=dispatched call "$DATA" "$A_ROOT/repo" 'git status --short'
 assert_exit "dispatched, nothing named: exit 0" 0 "$GUARD_RC"
 assert_contains "dispatched, nothing named: the prefilter misses" "$GUARD_ERR" "trace prefilter-miss"
 assert_absent "dispatched, nothing named: the parser does not run" "$GUARD_ERR" "trace parse"
 
-ROW_ARGS=()
-while IFS= read -r arg; do [[ -n "$arg" ]] && ROW_ARGS+=("${arg%$'\r'}"); done < <(jq -r '
-  .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0]
-  | if (.args | type) == "array" then
-      .args | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]
-    elif (.command | test("^set -- ")) then
-      .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
-    else
-      .command | split("run-guards.sh ") | .[1] | split(" ")[]
-    end' "$HOOKS_JSON")
+mapfile -t ROW_ARGS < <(bash_row_args)
 if [[ " ${ROW_ARGS[*]} " == *" block-cross-domain.sh "* ]]; then
   ok "the Bash|PowerShell row runs block-cross-domain.sh"
 else

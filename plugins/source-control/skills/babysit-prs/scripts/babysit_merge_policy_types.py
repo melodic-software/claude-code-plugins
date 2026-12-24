@@ -1,5 +1,3 @@
-"""Core constants, error types, and policy resolution for unattended merge policy."""
-
 from __future__ import annotations
 
 import re
@@ -20,6 +18,7 @@ NOT_ASSESSED = "not-assessed"
 
 
 CONFIG_PATH = "docs/conventions/pr-pipeline.yaml"
+CONFIG_PARSE_ERROR = "config-parse-error"
 
 
 FLOOR_PATHS_KEY = "merge.diff-check.floor-paths"
@@ -31,7 +30,12 @@ LOOP_MERGE_KEY = "babysit_loop_merge"
 MAX_IN_FLIGHT_CEILING = 24
 
 
-PARSER = Path(__file__).resolve().parents[3] / "lib" / "parse-concern-value.sh"
+_PLUGIN_PARSER = Path(__file__).resolve().parents[3] / "lib" / "parse-concern-value.sh"
+PARSER = (
+    _PLUGIN_PARSER
+    if _PLUGIN_PARSER.is_file()
+    else Path(__file__).resolve().parents[5] / "lib" / "parse-concern-value.sh"
+)
 
 
 RUNG_RANK = {"off": 0, "C2": 2, "C3": 3}
@@ -55,11 +59,6 @@ OPT_IN_LABEL = "merge: agent-allowed"
 
 
 def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
-    """`MERGE_HOLD_LABELS` joined to the tracker binding's
-    `config.merge_hold_labels` (`extra`), as merge-holds.mjs
-    `mergeHoldLabels` joins them: the binding adds labels, never removes one.
-    A built-in label drops in any case, and so do blank and non-string
-    entries, which the binding readers refuse."""
     import babysit_merge_policy as _policy
 
     known = {label.casefold() for label in _policy.MERGE_HOLD_LABELS}
@@ -96,9 +95,6 @@ _YAML_BOOLEANS = {
 
 
 def hold_switch(key: str, value: str | None) -> bool:
-    """merge-holds.mjs `switchOn` over its `HOLD_SWITCHES` row: on only when
-    `value` reads true, off only when it reads false, else `HOLD_SWITCHES[key]`.
-    sync-hold-floor.py generates both tables from pr-pipeline.schema.json."""
     return _YAML_BOOLEANS.get(value or "", HOLD_SWITCHES[key])
 
 
@@ -187,21 +183,17 @@ ISSUES_PAGE_LIMIT = 10
 
 
 class PolicyReadError(RuntimeError):
-    """A policy input could not be read; callers fail closed."""
+    pass
 
 
 class StopReadError(PolicyReadError):
-    """A read whose failure stops the path (`reason`), so the identity's
-    queued entries leave."""
-
     def __init__(self, reason: str, message: str) -> None:
         super().__init__(message)
         self.reason = reason
 
 
 class _SymlinkAtError(PolicyReadError):
-    """A clone holds a symlink where a file was asked for. The contents API
-    follows an in-repository symlink, so the caller reads it there instead."""
+    pass
 
 
 _SymlinkAt = _SymlinkAtError
@@ -209,20 +201,6 @@ _SymlinkAt = _SymlinkAtError
 
 @dataclass(frozen=True)
 class UnattendedPolicy:
-    """The unattended merge policy for one pull request.
-
-    `reason` names the first refusal of an unattended merge; only None lets
-    one proceed, and it has no default, so no policy permits a merge by
-    omission. `enabled` (Design T20) means the path is configured and no
-    identity, credential, kill-switch or post-merge refusal stands; left None
-    it follows `reason`. `promoted` is the promotion-evidence read for the
-    effective rung's cells, None when not read; a merge needs both.
-    `agent_identity` is the configured `merge.agent-identity` login, stripped
-    of surrounding whitespace, or None when unset or blank. `details` carries
-    the readers' answers for the report; `inputs` carries what the later steps
-    (evidence, score, enqueue) read, and is not reported.
-    """
-
     reason: str | None
     agent_identity: str | None = None
     details: Mapping[str, Any] | None = None
@@ -246,12 +224,6 @@ class UnattendedPolicy:
 
 
 def resolve(repo: str, number: int | None = None) -> UnattendedPolicy:
-    """The configured agent identity, for the plain `--merge` refusal: the
-    pipeline config at the pull request's base SHA combined with the default
-    branch head's (the head's alone without a number). It never permits a
-    merge. With a number, `details["agentIdentities"]` names every identity
-    either side sets, so the plain path refuses each one's token. Raises
-    `PolicyReadError` when a pipeline config cannot be read or parsed."""
     import babysit_merge_policy_config as _config
     import babysit_merge_policy_config_read as _config_read
     import babysit_merge_policy_gh as _gh

@@ -4,7 +4,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/reset-refresh.sh"
 FIXTURES="$SCRIPT_DIR/fixtures/reset-refresh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -113,8 +113,12 @@ STUB
   chmod +x "$stubs/claude" "$stubs/pgrep" "$stubs/uname" "$stubs/tasklist.exe" "$stubs/chezmoi"
 }
 
+write_stubs "$TEST_TMPDIR/stubs"
+
 new_case() {
-  local dir="$TEST_TMPDIR/case-$CASE_NUM"
+  CASE_NUM=$((CASE_NUM + 1))
+  EXTRA_ENV=()
+  dir="$TEST_TMPDIR/case-$CASE_NUM"
   local plugins="$dir/home/.claude/plugins"
   mkdir -p "$plugins/cache/market1/alpha/0.9.0" "$plugins/cache/temp_git_1a2b3c" \
     "$plugins/marketplaces/market1" "$plugins/marketplaces/market2" \
@@ -124,15 +128,13 @@ new_case() {
   printf 'cached\n' >"$plugins/cache/market1/alpha/0.9.0/file.txt"
   printf 'clone\n' >"$plugins/marketplaces/market1/marketplace.json"
   printf 'keep\n' >"$plugins/data/alpha-market1/state.txt"
-  write_stubs "$dir/stubs"
   : >"$dir/claude.log"
-  echo "$dir"
 }
 
 env_cmd() {
   ENV_CMD=(env -u CLAUDE_CODE_REMOTE -u RESET_REFRESH_RUN_DIR -u STUB_PGREP_PID -u STUB_DROP_AUTOUPDATE
     -u STUB_UNAME -u STUB_TASKLIST_PID -u STUB_REORDER_SETTINGS -u STUB_ACCEPT_ID
-    HOME="$1/home" PATH="$1/stubs:$PATH" STUB_LOG="$1/claude.log" ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"})
+    HOME="$1/home" PATH="$TEST_TMPDIR/stubs:$PATH" STUB_LOG="$1/claude.log" ${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"})
 }
 run_script() {
   local dir="$1"
@@ -149,12 +151,13 @@ run_tty() {
   return "${PIPESTATUS[1]}"
 }
 
+run_dir_of() { find "$1/journal" -mindepth 1 -maxdepth 1 -type d | head -n 1; }
+has() { [[ -e "$1" ]] && echo yes || echo no; }
+presence_of() { [[ -e "$1" ]] && echo present || echo absent; }
 tree_state() { (cd "$1" && find . -print | LC_ALL=C sort && find . -type f -exec cksum {} + | LC_ALL=C sort); }
 
-CASE_NUM=$((CASE_NUM + 1))
-dir=$(new_case)
+new_case
 before=$(tree_state "$dir/home")
-EXTRA_ENV=()
 out=$(run_script "$dir" preview)
 assert_eq "preview: exit 0" "0" "$?"
 assert_eq "preview: the HOME tree is unchanged" "$before" "$(tree_state "$dir/home")"
@@ -168,9 +171,7 @@ assert_contains "preview: names the project/local records it does not reinstall"
 assert_contains "preview: counts what clean also discards" "$out" "clean also discards data/: 1 entries"
 assert_eq "preview: no earlier backup to name" "0" "$(grep -c 'earlier backup' <<<"$out")"
 
-CASE_NUM=$((CASE_NUM + 1))
-dir=$(new_case)
-EXTRA_ENV=()
+new_case
 out=$(run_script "$dir" refresh --journal-root "$dir/journal")
 assert_eq "refresh: exit 0" "0" "$?"
 assert_contains "refresh: no failure and no difference" "$out" "CLI failures: 0; snapshot differences: 0"
@@ -185,7 +186,7 @@ assert_eq "refresh: each user-scope record is reinstalled at user scope" \
 assert_eq "refresh: the disabled id is disabled again" "1" \
   "$(grep -c '^plugin disable beta@market1 --scope user$' "$dir/claude.log")"
 assert_eq "refresh: no @builtin or project/local call" "0" "$(grep -c -e '@builtin' -e 'delta@' "$dir/claude.log")"
-run_dir=$(find "$dir/journal" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+run_dir=$(run_dir_of "$dir")
 assert_eq "refresh: the run directory holds the copied script" "yes" \
   "$([[ -f "$run_dir/reset-refresh.sh" ]] && echo yes || echo no)"
 assert_eq "refresh: the old cache is moved aside, not deleted" "cached" \
@@ -199,8 +200,7 @@ assert_eq "refresh: the cache is refilled" "yes" \
 assert_eq "refresh: an unknown marketplace dir and data/ stay" "yes" \
   "$([[ -d "$plugins/marketplaces/orphan" && -f "$plugins/data/alpha-market1/state.txt" ]] && echo yes || echo no)"
 
-CASE_NUM=$((CASE_NUM + 1))
-dir=$(new_case)
+new_case
 old_run="$dir/journal/20200101T000000Z.aaaaaa"
 recent_run="$dir/journal/20991231T000000Z.bbbbbb"
 foreign_stamped="$dir/journal/20200101T000000Z.cccccc"
@@ -209,11 +209,10 @@ mkdir -p "$old_run/moved" "$recent_run" "$foreign_stamped" "$foreign"
 : >"$old_run/reset-refresh.sh"
 : >"$recent_run/reset-refresh.sh"
 touch -t 202001010000 "$old_run" "$foreign_stamped" "$foreign"
-EXTRA_ENV=()
 out=$(run_script "$dir" refresh --journal-root "$dir/journal")
 assert_eq "retention: exit 0" "0" "$?"
 assert_eq "retention: a run directory older than 14 days is removed" "absent" \
-  "$([[ -e "$old_run" ]] && echo present || echo absent)"
+  "$(presence_of "$old_run")"
 assert_contains "retention: names the removed run directory" "$out" "older than 14 days: "
 assert_eq "retention: a run directory newer than 14 days stays" "present" \
   "$([[ -d "$recent_run" ]] && echo present || echo absent)"
@@ -224,15 +223,13 @@ assert_eq "retention: an old directory of another shape stays" "present" \
 assert_eq "retention: no terminal, so the moved-aside copies stay" "1" \
   "$(find "$dir/journal" -mindepth 2 -maxdepth 2 -type d -name moved | wc -l | tr -d ' ')"
 
-CASE_NUM=$((CASE_NUM + 1))
-dir=$(new_case)
+new_case
 EXTRA_ENV=(STUB_DROP_AUTOUPDATE=1)
 out=$(run_script "$dir" refresh --journal-root "$dir/journal")
 assert_eq "mismatch: exit 1" "1" "$?"
 assert_contains "mismatch: names the differing snapshot" "$out" "differs: marketplaces"
 
-CASE_NUM=$((CASE_NUM + 1))
-dir=$(new_case)
+new_case
 EXTRA_ENV=(CLAUDE_CODE_REMOTE=1)
 run_script "$dir" refresh --journal-root "$dir/journal" >/dev/null
 assert_eq "CLAUDE_CODE_REMOTE: exit 2" "2" "$?"
@@ -250,11 +247,10 @@ EXTRA_ENV=()
 run_script "$dir" refresh --journal-root "$dir/home/.claude/plugins/runs" >/dev/null
 assert_eq "journal inside plugins/: exit 2" "2" "$?"
 assert_eq "journal inside plugins/: the refused root is not created" "absent" \
-  "$([[ -e "$dir/home/.claude/plugins/runs" ]] && echo present || echo absent)"
+  "$(presence_of "$dir/home/.claude/plugins/runs")"
 assert_eq "refusals: nothing was moved or fetched" "0" "$(wc -l <"$dir/claude.log" | tr -d ' ')"
 
-CASE_NUM=$((CASE_NUM + 1))
-dir=$(new_case)
+new_case
 EXTRA_ENV=(STUB_UNAME=MINGW64_NT-10.0-26300 STUB_TASKLIST_PID=5150 STUB_PGREP_PID=4242)
 run_script "$dir" refresh --journal-root "$dir/journal" >/dev/null
 assert_eq "windows running claude.exe: exit 2" "2" "$?"
@@ -262,8 +258,7 @@ assert_contains "windows running claude.exe: names the tasklist pid" "$(cat "$di
 assert_contains "windows: tasklist filters on claude.exe" "$(cat "$dir/claude.log.tasklist")" "IMAGENAME eq claude.exe"
 assert_eq "windows running claude.exe: nothing was moved or fetched" "0" "$(wc -l <"$dir/claude.log" | tr -d ' ')"
 
-CASE_NUM=$((CASE_NUM + 1))
-dir=$(new_case)
+new_case
 EXTRA_ENV=(STUB_UNAME=MINGW64_NT-10.0-26300 STUB_PGREP_PID=4242)
 run_script "$dir" refresh --journal-root "$dir/journal" >/dev/null
 assert_eq "windows no claude.exe: refresh runs to exit 0 (pgrep is not consulted)" "0" "$?"
@@ -272,11 +267,8 @@ if ! script -qec true /dev/null </dev/null >/dev/null 2>&1; then
   echo "SKIP: clean cases need util-linux script for a terminal" >&2
 else
   bak_count() { find "$1/home/.claude" -mindepth 1 -maxdepth 1 -name 'plugins.bak-*' | wc -l | tr -d ' '; }
-  has() { [[ -e "$1" ]] && echo yes || echo no; }
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
-  EXTRA_ENV=()
+  new_case
   out=$(run_tty "$dir" "" clean --journal-root "$dir/journal")
   assert_eq "clean: exit 0" "0" "$?"
   assert_contains "clean: no failure and no difference" "$out" "CLI failures: 0; snapshot differences: 0"
@@ -298,41 +290,35 @@ else
   assert_contains "clean: lists dotfile-managed paths under the plugin root" "$out" "  ~/.claude/plugins/data/alpha-market1/state.txt"
   assert_eq "clean: leaves out managed paths outside the plugin root" "0" "$(grep -c 'bashrc' <<<"$out")"
   assert_contains "clean: says to restart" "$out" "Restart Claude Code"
-  run_dir=$(find "$dir/journal" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+  run_dir=$(run_dir_of "$dir")
   assert_eq "clean: a pass deletes the run's snapshot files" "0" \
     "$(find "$run_dir" -maxdepth 1 \( -name 'before.*' -o -name 'after.*' -o -name 'settings.*' \) | wc -l | tr -d ' ')"
   assert_eq "clean: the journal stays" "yes" "$(has "$run_dir/journal.log")"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
-  EXTRA_ENV=()
+  new_case
   out=$(run_tty "$dir" $'y\n' refresh --journal-root "$dir/journal")
   assert_eq "refresh offer yes: exit 0" "0" "$?"
   assert_contains "refresh offer yes: asks first" "$(cat "$dir/stderr.txt")" "Remove the moved-aside copies in "
-  run_dir=$(find "$dir/journal" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+  run_dir=$(run_dir_of "$dir")
   assert_eq "refresh offer yes: the moved-aside copies are removed" "no" "$(has "$run_dir/moved")"
   assert_eq "refresh offer yes: the journal stays" "yes" "$(has "$run_dir/journal.log")"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
-  EXTRA_ENV=()
+  new_case
   out=$(run_tty "$dir" $'n\n' refresh --journal-root "$dir/journal")
   assert_eq "refresh offer no: exit 0" "0" "$?"
-  run_dir=$(find "$dir/journal" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+  run_dir=$(run_dir_of "$dir")
   assert_eq "refresh offer no: the moved-aside cache stays" "cached" \
     "$(cat "$run_dir/moved/cache/market1/alpha/0.9.0/file.txt" 2>/dev/null)"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
+  new_case
   EXTRA_ENV=(STUB_DROP_AUTOUPDATE=1)
   out=$(run_tty "$dir" $'y\n' refresh --journal-root "$dir/journal")
   assert_eq "refresh mismatch offer: exit 1" "1" "$?"
   assert_eq "refresh mismatch offer: no removal is offered" "0" "$(grep -c 'Remove the moved-aside' "$dir/stderr.txt")"
-  run_dir=$(find "$dir/journal" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+  run_dir=$(run_dir_of "$dir")
   assert_eq "refresh mismatch offer: the moved-aside copies stay for the way back" "yes" "$(has "$run_dir/moved/cache")"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
+  new_case
   EXTRA_ENV=(STUB_DROP_AUTOUPDATE=1)
   out=$(run_tty "$dir" "" clean --journal-root "$dir/journal")
   assert_eq "clean mismatch: exit 1" "1" "$?"
@@ -344,12 +330,11 @@ else
   assert_eq "move-back: the original clone is back" "clone" "$(cat "$plugins/marketplaces/market1/marketplace.json" 2>/dev/null)"
   assert_eq "move-back: no rebuilt content stays in plugins/" "no" "$(has "$plugins/cache/market1/alpha/1.0.0")"
   assert_eq "move-back: the emptied backup is gone" "0" "$(bak_count "$dir")"
-  run_dir=$(find "$dir/journal" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+  run_dir=$(run_dir_of "$dir")
   assert_eq "move-back: the rebuilt copies are kept in the run directory" "yes" "$(has "$run_dir/rebuilt/cache/market1/alpha/1.0.0")"
   assert_eq "move-back: the snapshots stay for the operator" "yes" "$(has "$run_dir/after.marketplaces.json")"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
+  new_case
   plugins="$dir/home/.claude/plugins"
   rm -rf "${plugins:?}/cache" "${plugins:?}/marketplaces/market1"
   EXTRA_ENV=(STUB_DROP_AUTOUPDATE=1)
@@ -361,12 +346,11 @@ else
   assert_eq "absent before: the original data/ is back" "keep" "$(cat "$plugins/data/alpha-market1/state.txt" 2>/dev/null)"
   assert_eq "absent before: the clone that existed is back" "yes" "$(has "$plugins/marketplaces/market2")"
   assert_eq "absent before: the emptied backup is gone" "0" "$(bak_count "$dir")"
-  run_dir=$(find "$dir/journal" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+  run_dir=$(run_dir_of "$dir")
   assert_eq "absent before: the rebuilt cache and clone are in the run directory" "yes yes" \
     "$(has "$run_dir/rebuilt/cache/market1/alpha/1.0.0") $(has "$run_dir/rebuilt/marketplaces/market1")"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
+  new_case
   EXTRA_ENV=(STUB_REORDER_SETTINGS=1)
   out=$(run_tty "$dir" "" clean --journal-root "$dir/journal")
   assert_eq "clean settings cmp: exit 1" "1" "$?"
@@ -375,12 +359,10 @@ else
   assert_eq "clean settings cmp: the backup is moved back" "keep" \
     "$(cat "$dir/home/.claude/plugins/data/alpha-market1/state.txt" 2>/dev/null)"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
+  new_case
   mkdir -p "$dir/home/.claude/plugins.bak-20260101T000000Z"
   printf 'old\n' >"$dir/home/.claude/plugins.bak-20260101T000000Z/marker"
   before=$(tree_state "$dir/home")
-  EXTRA_ENV=()
   out=$(run_script "$dir" preview)
   assert_contains "preview: names the earlier backup" "$out" "clean refuses while this earlier backup exists: $dir/home/.claude/plugins.bak-20260101T000000Z"
   run_tty "$dir" "" clean --journal-root "$dir/journal" >/dev/null
@@ -389,18 +371,15 @@ else
   assert_eq "earlier backup: no CLI call" "0" "$(wc -l <"$dir/claude.log" | tr -d ' ')"
   assert_eq "earlier backup: the HOME tree is unchanged, the backup included" "$before" "$(tree_state "$dir/home")"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
+  new_case
   before=$(tree_state "$dir/home")
-  EXTRA_ENV=()
   run_script "$dir" clean --journal-root "$dir/journal" </dev/null >/dev/null
   assert_eq "autonomous: exit 2" "2" "$?"
   assert_contains "autonomous: says why" "$(cat "$dir/stderr.txt")" "never autonomously"
   assert_eq "autonomous: no CLI call" "0" "$(wc -l <"$dir/claude.log" | tr -d ' ')"
   assert_eq "autonomous: the HOME tree is unchanged" "$before" "$(tree_state "$dir/home")"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
+  new_case
   EXTRA_ENV=(STUB_ACCEPT_ID=alpha@market1)
   out=$(run_tty "$dir" $'y\n' clean --journal-root "$dir/journal")
   assert_eq "accept: exit 0" "0" "$?"
@@ -410,8 +389,7 @@ else
     "$(grep -c '^plugin install alpha@market1 --scope user --json --accept-command abc123$' "$dir/claude.log")"
   assert_eq "accept: never passes -y" "0" "$(grep -c -e ' -y' -e '--yes' "$dir/claude.log")"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
+  new_case
   EXTRA_ENV=(STUB_ACCEPT_ID=alpha@market1)
   out=$(run_tty "$dir" $'n\n' clean --journal-root "$dir/journal")
   assert_eq "decline: exit 1" "1" "$?"
@@ -420,16 +398,14 @@ else
   assert_eq "decline: the backup is moved back" "keep" \
     "$(cat "$dir/home/.claude/plugins/data/alpha-market1/state.txt" 2>/dev/null)"
 
-  CASE_NUM=$((CASE_NUM + 1))
-  dir=$(new_case)
+  new_case
   old_run="$dir/journal/20200101T000000Z.dddddd"
   mkdir -p "$old_run"
   : >"$old_run/reset-refresh.sh"
   touch -t 202001010000 "$old_run"
-  EXTRA_ENV=()
   run_tty "$dir" "" clean --journal-root "$dir/journal" >/dev/null
   assert_eq "retention: clean also removes a run directory older than 14 days" "absent" \
-    "$([[ -e "$old_run" ]] && echo present || echo absent)"
+    "$(presence_of "$old_run")"
 fi
 
 if ((FAILED > 0)); then

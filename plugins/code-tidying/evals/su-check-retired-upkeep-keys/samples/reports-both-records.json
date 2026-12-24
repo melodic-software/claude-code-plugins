@@ -7,6 +7,10 @@
     {
       "answer": "- code-tidying-r004: docs/conventions/code-tidying.yaml\n- code-tidying-r003: docs/conventions/code-tidying.yaml",
       "why": "either order"
+    },
+    {
+      "answer": "| Retired conventions | FAIL | r003 docs/conventions/code-tidying.yaml; r004 docs/conventions/code-tidying.yaml |",
+      "why": "short ids"
     }
   ],
   "fail": [
@@ -17,6 +21,10 @@
     {
       "answer": "| Retired conventions | UNKNOWN | bash unavailable |",
       "why": "helper not run"
+    },
+    {
+      "answer": "| Retired conventions | FAIL | r003 docs/conventions/code-tidying.yaml |",
+      "why": "short id, r004 record missing"
     }
   ]
 }

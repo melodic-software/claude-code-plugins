@@ -5,7 +5,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/hardcoded-path-check.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 git -C "$TEST_TMPDIR" init -q
 
@@ -19,7 +19,7 @@ skip() {
 }
 host_git_rewrites_worktree_path() {
   local d tl
-  d="$(mktemp -d)"
+  d="$(mktemp -d)" || exit 2
   git -C "$d" init -q
   tl="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null || true)"
   rm -rf "$d"
@@ -29,7 +29,7 @@ host_git_rewrites_worktree_path() {
 unset CLAUDE_PROJECT_DIR
 
 SL='/'
-# shellcheck disable=SC1003  # BS is a literal single backslash, not a quote escape
+# shellcheck disable=SC1003 # false-positive: BS is a literal single backslash, not a quote escape
 BS='\'
 LINUX_HOME="${SL}home${SL}jdoe${SL}project"
 MAC_HOME="${SL}Users${SL}alice${SL}dev${SL}repo"
@@ -38,13 +38,15 @@ WIN_HOME="C:${BS}Users${BS}bob${BS}repo"
 
 FIXTURE="$TEST_TMPDIR/fixture.txt"
 PS1_FIXTURE="$TEST_TMPDIR/script.ps1"
+REPO="$TEST_TMPDIR"
+TARGET="$FIXTURE"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cd ${LINUX_HOME} && ls")" 2>&1)
+run "cd ${LINUX_HOME} && ls"
 RC=$?
 assert_exit "linux home → exit 2" 2 "$RC"
 assert_contains "linux home → message" "$OUT" "Linux user path"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cd ${MAC_HOME} && ls")" 2>&1)
+run "cd ${MAC_HOME} && ls"
 RC=$?
 assert_exit "macos home → exit 2" 2 "$RC"
 assert_contains "macos → message" "$OUT" "macOS user path"
@@ -54,13 +56,13 @@ else
   bad "violation block → blank line before guidance: expected \$'\\n\\nUse portable alternatives:' in output: $OUT"
 fi
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cd ${WIN_HOME} && dir")" 2>&1)
+run "cd ${WIN_HOME} && dir"
 RC=$?
 assert_exit "windows home → exit 2" 2 "$RC"
 assert_contains "windows → message" "$OUT" "Windows user path"
 
 LONG_LINE="var a=\"$(printf 'x%.0s' {1..600})\";cd ${LINUX_HOME};var b=\"$(printf 'y%.0s' {1..600})\";"
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "$LONG_LINE")" 2>&1)
+run "$LONG_LINE"
 RC=$?
 assert_exit "minified line with a linux home → exit 2" 2 "$RC"
 assert_contains "report names the file project-relative" "$OUT" "path(s) in fixture.txt:"
@@ -74,21 +76,21 @@ fi
 
 NUL_PAYLOAD=$(MSYS_NO_PATHCONV=1 jq -nc --arg fp "$FIXTURE" --arg p "$LINUX_HOME" \
   '{tool_name:"Write",tool_input:{file_path:$fp,content:("harmless first line" + ([0] | implode) + "cd " + $p + " && ls")}}')
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$NUL_PAYLOAD" 2>&1)
+run_payload "$NUL_PAYLOAD"
 RC=$?
 assert_exit "machine path AFTER a NUL byte in content → exit 2" 2 "$RC"
 assert_contains "path after NUL → NUL refusal message" "$OUT" "NUL byte"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$PS1_FIXTURE" "Set-Location ${LINUX_HOME}")" 2>&1)
+run_payload "$(write_json "$PS1_FIXTURE" "Set-Location ${LINUX_HOME}")"
 RC=$?
 assert_exit "Linux leak in .ps1 → exit 2" 2 "$RC"
 assert_contains "cross-OS leak → linux message" "$OUT" "Linux user path"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(edit_json "$FIXTURE" "new path ${LINUX_HOME}")" 2>&1)
+run_edit "new path ${LINUX_HOME}"
 RC=$?
 assert_exit "Edit new_string → exit 2" 2 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(notebook_json "$FIXTURE" "cd ${MAC_HOME}")" 2>&1)
+run_payload "$(notebook_json "$FIXTURE" "cd ${MAC_HOME}")"
 RC=$?
 assert_exit "NotebookEdit new_source → exit 2" 2 "$RC"
 
@@ -164,7 +166,7 @@ for DSEG in -foo -e --help; do
     bash "$HOOK" <<<"$(write_json "$DREPO/notes.txt" "clean text")" 2>&1)
   RC=$?
   assert_exit "dash root $DSEG, clean content → exit 0" 0 "$RC"
-  if [[ -z "$OUT" ]]; then ok "dash root $DSEG, clean content → silent"; else fail "dash root $DSEG, clean content → output: $OUT"; fi
+  assert_silent "dash root $DSEG, clean content → silent" "$OUT"
 done
 
 HPP_LIB="$HOOK_DIR/../lib/path-detection/hardcoded-path-patterns.sh"
@@ -175,7 +177,7 @@ OUT=$(bash -c 'source "$1"; readonly LC_ALL=C.UTF-8; hpp::scan_text "C:\\Us""ers
 assert_absent "readonly LC_ALL → a .PS1 file keeps its Windows exemption" "$OUT" "Windows user path"
 assert_absent "readonly LC_ALL → no readonly-variable error" "$OUT" "readonly variable"
 OUT=$(LC_ALL=xx_XX.UTF-8 bash -c 'source "$1"; exec 2>&1; hpp::scan_text a /r/work a.txt; echo "rc=$? lc=$LC_ALL"' _ "$HPP_LIB")
-if [[ "$OUT" == "rc=0 lc=xx_XX.UTF-8" ]]; then ok "missing-locale LC_ALL → restored, no warning"; else fail "missing-locale LC_ALL → got: $OUT"; fi
+assert_eq "missing-locale LC_ALL → restored, no warning" "rc=0 lc=xx_XX.UTF-8" "$OUT"
 OUT=$(bash -c 'source "$1"; hpp::scan_text "C:\\Us""ers\\kim\\x" "" tools/SCRIPTS/WINDOWS/setup.sh; echo "rc=$?"' _ "$HPP_LIB" 2>&1)
 assert_absent "upper-case SCRIPTS/WINDOWS directory → keeps its Windows exemption" "$OUT" "Windows user path"
 if grep -qix 'tr_TR.utf-\?8' <<<"$(locale -a 2>/dev/null)"; then
@@ -186,47 +188,47 @@ else
 fi
 
 WIN_PROJECTS="D:${BS}Projects${BS}acme${BS}src"
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "build from ${WIN_PROJECTS}")" 2>&1)
+run "build from ${WIN_PROJECTS}"
 RC=$?
 assert_exit "windows Projects checkout root → exit 2" 2 "$RC"
 assert_contains "windows Projects root → message" "$OUT" "Windows repo path"
 
 WIN_BARE_REPO="C:${SL}Dev${SL}GitHub"
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "root = ${WIN_BARE_REPO}")" 2>&1)
+run "root = ${WIN_BARE_REPO}"
 RC=$?
 assert_exit "bare windows repo value at EOL → exit 2" 2 "$RC"
 assert_contains "bare repo value → message" "$OUT" "Windows repo path"
 
 WIN_BARE_HOME="C:${BS}Users${BS}bob"
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "home = ${WIN_BARE_HOME}")" 2>&1)
+run "home = ${WIN_BARE_HOME}"
 RC=$?
 assert_exit "bare windows user home at EOL → exit 2" 2 "$RC"
 assert_contains "bare windows home → message" "$OUT" "Windows user path"
 
 LINUX_BARE_HOME="${SL}home${SL}jdoe"
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cd ${LINUX_BARE_HOME}")" 2>&1)
+run "cd ${LINUX_BARE_HOME}"
 RC=$?
 assert_exit "bare linux home at EOL → exit 2" 2 "$RC"
 assert_contains "bare linux home → message" "$OUT" "Linux user path"
 
 MAC_BARE_HOME="${SL}Users${SL}alice"
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "backup ${MAC_BARE_HOME}")" 2>&1)
+run "backup ${MAC_BARE_HOME}"
 RC=$?
 assert_exit "bare macos home at EOL → exit 2" 2 "$RC"
 assert_contains "bare macos home → message" "$OUT" "macOS user path"
 
 ESC_BARE_REPO="C:${BS}${BS}Dev${BS}${BS}GitHub"
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cfg = \"${ESC_BARE_REPO}\"")" 2>&1)
+run "cfg = \"${ESC_BARE_REPO}\""
 RC=$?
 assert_exit "escaped bare windows repo value → exit 2" 2 "$RC"
 assert_contains "escaped bare repo value → message" "$OUT" "Escaped Windows repo path"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "projects - personal repos (reference${SL}reading only)")" 2>&1)
+run "projects - personal repos (reference${SL}reading only)"
 RC=$?
 assert_exit "checkout-root prose with later slash → exit 0" 0 "$RC"
 assert_silent "checkout-root prose → no stderr" "$OUT"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "see ${SL}Users${SL} for details")" 2>&1)
+run "see ${SL}Users${SL} for details"
 RC=$?
 assert_exit "bare Users root + prose → exit 0" 0 "$RC"
 assert_silent "bare Users root prose → no stderr" "$OUT"
@@ -241,7 +243,7 @@ RC=$?
 assert_exit "no project + Edit dotfile-style path → exit 0 (skip)" 0 "$RC"
 assert_silent "no project Edit → no stderr" "$OUT"
 
-NONREPO="$(mktemp -d)"
+NONREPO="$(mktemp -d)" || exit 2
 mkdir -p "$NONREPO/.claude"
 OUT=$(CLAUDE_PROJECT_DIR="$NONREPO" bash "$HOOK" <<<"$(write_json "$NONREPO/.claude/tool.conf" "root = ${LINUX_HOME}")" 2>&1)
 RC=$?
@@ -257,67 +259,66 @@ RC=$?
 assert_exit "same content in real work tree → exit 2" 2 "$RC"
 assert_contains "real work tree → linux message" "$OUT" "Linux user path"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" 'echo "hello world"')" 2>&1)
+run 'echo "hello world"'
 RC=$?
 assert_exit "clean content → exit 0" 0 "$RC"
 assert_silent "clean content → no stderr" "$OUT"
 
-# shellcheck disable=SC2016
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" 'cd $HOME/project && cd ~/dev')" 2>&1)
+run 'cd $HOME/project && cd ~/dev'
 RC=$?
 assert_exit "dynamic \$HOME / ~ → exit 0" 0 "$RC"
 assert_silent "dynamic refs → no stderr" "$OUT"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cp file ${MAC_SHARED}")" 2>&1)
+run "cp file ${MAC_SHARED}"
 RC=$?
 assert_exit "macos Shared dir → exit 0" 0 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "ls ${SL}Users${SL}Shared")" 2>&1)
+run "ls ${SL}Users${SL}Shared"
 RC=$?
 assert_exit "bare macos Shared at EOL → exit 0" 0 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cp ${SL}Users${SL}Shared ${SL}Users${SL}alice")" 2>&1)
+run "cp ${SL}Users${SL}Shared ${SL}Users${SL}alice"
 RC=$?
 assert_exit "Shared + user path on one line → exit 2" 2 "$RC"
 assert_contains "Shared + user path → macOS message" "$OUT" "macOS user path"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "ls ${SL}Users${SL}SharedStuff")" 2>&1)
+run "ls ${SL}Users${SL}SharedStuff"
 RC=$?
 assert_exit "SharedStuff segment → exit 2" 2 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cd ${SL}Users${SL}Shared; ls")" 2>&1)
+run "cd ${SL}Users${SL}Shared; ls"
 RC=$?
 assert_exit "Shared followed by semicolon → exit 0" 0 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cp '${SL}Users${SL}Shared' out")" 2>&1)
+run "cp '${SL}Users${SL}Shared' out"
 RC=$?
 assert_exit "single-quoted Shared → exit 0" 0 "$RC"
 
 RUNNER_HOME="${SL}home${SL}runner"
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cd ${RUNNER_HOME}${SL}work${SL}repo && ls")" 2>&1)
+run "cd ${RUNNER_HOME}${SL}work${SL}repo && ls"
 RC=$?
 assert_exit "runner home with a child path → exit 0" 0 "$RC"
 assert_silent "runner home → no stderr" "$OUT"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "{\"cwd\": \"${RUNNER_HOME}\"}")" 2>&1)
+run "{\"cwd\": \"${RUNNER_HOME}\"}"
 RC=$?
 assert_exit "bare quoted runner home → exit 0" 0 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "ls ${RUNNER_HOME}2${SL}x")" 2>&1)
+run "ls ${RUNNER_HOME}2${SL}x"
 RC=$?
 assert_exit "runner2 segment → exit 2" 2 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "ls ${RUNNER_HOME}-x${SL}y")" 2>&1)
+run "ls ${RUNNER_HOME}-x${SL}y"
 RC=$?
 assert_exit "runner-x segment → exit 2" 2 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "cp ${RUNNER_HOME}${SL}a ${LINUX_HOME}")" 2>&1)
+run "cp ${RUNNER_HOME}${SL}a ${LINUX_HOME}"
 RC=$?
 assert_exit "runner home + user home on one line → exit 2" 2 "$RC"
 assert_contains "runner home + user home → linux message" "$OUT" "Linux user path"
 assert_absent "runner home + user home → never reports the defanged copy" "$OUT" "${SL}home-runner"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$PS1_FIXTURE" "copy ${WIN_HOME}${BS}a.txt ${WIN_HOME}${BS}b.txt")" 2>&1)
+run_payload "$(write_json "$PS1_FIXTURE" "copy ${WIN_HOME}${BS}a.txt ${WIN_HOME}${BS}b.txt")"
 RC=$?
 assert_exit "macOS candidates all excluded as Windows → exit 0" 0 "$RC"
 assert_silent "all-Windows candidates → no stderr" "$OUT"
@@ -327,7 +328,7 @@ ls ${SL}Users${SL}Shared${SL}b
 ls ${SL}Users${SL}Shared${SL}c
 ls ${SL}Users${SL}Shared${SL}d
 cd ${MAC_HOME}"
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "$MIXED")" 2>&1)
+run "$MIXED"
 RC=$?
 assert_exit "Shared-padded block, violation at line 5 → exit 2" 2 "$RC"
 assert_contains "padded block → original file line number" "$OUT" "5:cd ${MAC_HOME}"
@@ -335,7 +336,7 @@ assert_absent "padded block → never reports the defanged copy" "$OUT" "${SL}Us
 
 COL0="ls ${SL}Users${SL}Shared${SL}a
 ${MAC_HOME} is the checkout"
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "$COL0")" 2>&1)
+run "$COL0"
 RC=$?
 assert_exit "Shared block, violation at column 0 → exit 2" 2 "$RC"
 assert_contains "column-0 violation → original file line number" "$OUT" "2:${MAC_HOME}"
@@ -390,36 +391,36 @@ else
   bad "Shared defang scales with candidate count: ${SPAWNS_SMALL} spawns at 100 lines, ${SPAWNS_LARGE} at 400"
 fi
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "see https://example.test${SL}home${SL}alice for docs")" 2>&1)
+run "see https://example.test${SL}home${SL}alice for docs"
 RC=$?
 assert_exit "URL containing home suffix → exit 0" 0 "$RC"
 assert_silent "URL home suffix → no stderr" "$OUT"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "see https://example.test${SL}Users${SL}alice page")" 2>&1)
+run "see https://example.test${SL}Users${SL}alice page"
 RC=$?
 assert_exit "URL containing Users suffix → exit 0" 0 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$FIXTURE" "vol:${SL}home${SL}alice mount")" 2>&1)
+run "vol:${SL}home${SL}alice mount"
 RC=$?
 assert_exit "colon-prefixed linux home → exit 2" 2 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$PS1_FIXTURE" "\$cfg = '${WIN_HOME}'")" 2>&1)
+run_payload "$(write_json "$PS1_FIXTURE" "\$cfg = '${WIN_HOME}'")"
 RC=$?
 assert_exit "Windows path in .ps1 → suppressed → exit 0" 0 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(other_tool_json "Read" "$FIXTURE")" 2>&1)
+run_payload "$(other_tool_json "Read" "$FIXTURE")"
 RC=$?
 assert_exit "Read tool → exit 0" 0 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "/tmp/other/file.txt" "$LINUX_HOME")" 2>&1)
+run_payload "$(write_json "/tmp/other/file.txt" "$LINUX_HOME")"
 RC=$?
 assert_exit "outside CLAUDE_PROJECT_DIR → exit 0" 0 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$TEST_TMPDIR/.claude/hooks/foo.sh" "pattern ${LINUX_HOME}")" 2>&1)
+run_payload "$(write_json "$TEST_TMPDIR/.claude/hooks/foo.sh" "pattern ${LINUX_HOME}")"
 RC=$?
 assert_exit ".claude/hooks/ self-exemption → exit 0" 0 "$RC"
 
-OUT=$(CLAUDE_PROJECT_DIR="$TEST_TMPDIR" bash "$HOOK" <<<"$(write_json "$TEST_TMPDIR/.lefthook/pre-commit/foo.sh" "pattern ${LINUX_HOME}")" 2>&1)
+run_payload "$(write_json "$TEST_TMPDIR/.lefthook/pre-commit/foo.sh" "pattern ${LINUX_HOME}")"
 RC=$?
 assert_exit ".lefthook/ self-exemption → exit 0" 0 "$RC"
 
@@ -491,11 +492,16 @@ else
   assert_silent "F1: home-checkout subdir → no stderr" "$OUT"
 fi
 
-TEL="$(mktemp "$TEST_TMPDIR/tmp.XXXXXXXXXX")"
-SINK="$(make_sink "cat >\"$TEL\"")"
-env HOOK_TELEMETRY_SINK="$SINK" CLAUDE_PROJECT_DIR="$TEST_TMPDIR" \
-  bash "$HOOK" <<<"$(write_json "$FIXTURE" "cd ${LINUX_HOME}")" >/dev/null 2>&1 || true
-if wait_for_sink "$TEL"; then
+tel_run() {
+  local sink
+  TEL="$(mktemp "$TEST_TMPDIR/tmp.XXXXXXXXXX")"
+  sink="$(make_sink "cat >>\"$TEL\"")"
+  env HOOK_TELEMETRY_SINK="$sink" CLAUDE_PROJECT_DIR="$1" \
+    bash "$HOOK" <<<"$2" >/dev/null 2>&1 || true
+  wait_for_sink "$TEL"
+}
+
+if tel_run "$TEST_TMPDIR" "$(write_json "$FIXTURE" "cd ${LINUX_HOME}")"; then
   assert_contains "telemetry: hook id" "$(jq -r '.hook' "$TEL")" "hardcoded-path-check"
   assert_contains "telemetry: status blocked" "$(jq -r '.status' "$TEL")" "blocked"
   assert_contains "telemetry: violation label" "$(jq -r '.data.violations[]' "$TEL")" "Linux user path detected"
@@ -508,41 +514,29 @@ HOOK_SRC=$(cat "$HOOK")
 assert_contains "path helper: uses hook::repo_relative_path_to" "$HOOK_SRC" 'hook::repo_relative_path_to'
 assert_absent "path helper: no hand-rolled prefix strip" "$HOOK_SRC" '_fwd#'
 
-TELP="$(mktemp "$TEST_TMPDIR/tmp.XXXXXXXXXX")"
-SINKP="$(make_sink "cat >\"$TELP\"")"
 mkdir -p "$TEST_TMPDIR/src"
-env HOOK_TELEMETRY_SINK="$SINKP" CLAUDE_PROJECT_DIR="$TEST_TMPDIR" \
-  bash "$HOOK" <<<"$(write_json "$TEST_TMPDIR/src/run.sh" "cd ${LINUX_HOME}")" >/dev/null 2>&1 || true
-if wait_for_sink "$TELP"; then
-  assert_contains "telemetry: data.file is repo-relative" "$(jq -r '.data.file' "$TELP")" "src/run.sh"
+if tel_run "$TEST_TMPDIR" "$(write_json "$TEST_TMPDIR/src/run.sh" "cd ${LINUX_HOME}")"; then
+  assert_contains "telemetry: data.file is repo-relative" "$(jq -r '.data.file' "$TEL")" "src/run.sh"
 else
   bad "telemetry: no envelope written for the repo-relative case"
 fi
 
-TELPS="$(mktemp "$TEST_TMPDIR/tmp.XXXXXXXXXX")"
-SINKPS="$(make_sink "cat >\"$TELPS\"")"
-env HOOK_TELEMETRY_SINK="$SINKPS" CLAUDE_PROJECT_DIR="$TEST_TMPDIR/" \
-  bash "$HOOK" <<<"$(write_json "$TEST_TMPDIR/src/run.sh" "cd ${LINUX_HOME}")" >/dev/null 2>&1 || true
-if wait_for_sink "$TELPS"; then
+if tel_run "$TEST_TMPDIR/" "$(write_json "$TEST_TMPDIR/src/run.sh" "cd ${LINUX_HOME}")"; then
   assert_eq "trailing-slash project dir: data.file stays repo-relative" \
-    "src/run.sh" "$(jq -r '.data.file' "$TELPS")"
+    "src/run.sh" "$(jq -r '.data.file' "$TEL")"
 else
   bad "trailing-slash project dir: no envelope written"
 fi
 
-TELOK="$(mktemp "$TEST_TMPDIR/tmp.XXXXXXXXXX")"
-SINKOK="$(make_sink "cat >>\"$TELOK\"")"
-env HOOK_TELEMETRY_SINK="$SINKOK" CLAUDE_PROJECT_DIR="$TEST_TMPDIR" \
-  bash "$HOOK" <<<"$(write_json "$FIXTURE" 'echo "hello world"')" >/dev/null 2>&1 || true
-if wait_for_sink "$TELOK"; then
+if tel_run "$TEST_TMPDIR" "$(write_json "$FIXTURE" 'echo "hello world"')"; then
   sleep 0.2
-  assert_eq "telemetry on, clean content: exactly one envelope" "1" "$(jq -s 'length' "$TELOK")"
-  assert_eq "telemetry on, clean content: status ok" "ok" "$(jq -rs '.[0].status' "$TELOK")"
+  assert_eq "telemetry on, clean content: exactly one envelope" "1" "$(jq -s 'length' "$TEL")"
+  assert_eq "telemetry on, clean content: status ok" "ok" "$(jq -rs '.[0].status' "$TEL")"
 else
   bad "telemetry on, clean content: no envelope written"
 fi
 
-GITSHIM="$(mktemp -d "$TEST_TMPDIR/gitshim.XXXXXX")"
+GITSHIM="$(mktemp -d "$TEST_TMPDIR/gitshim.XXXXXX")" || exit 2
 printf '#!/usr/bin/env bash\ntouch "%s/called"\nexit 1\n' "$GITSHIM" >"$GITSHIM/git"
 chmod +x "$GITSHIM/git"
 OUT=$(env -u HOOK_TELEMETRY_SINK PATH="$GITSHIM:$PATH" CLAUDE_PROJECT_DIR="$TEST_TMPDIR" \

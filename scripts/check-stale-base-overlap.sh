@@ -19,7 +19,6 @@ usage() {
 
 GE_FLAGS=("--check:ref" "--warn:ref")
 GE_BAD_REF_MSG="check-stale-base-overlap: base ref not resolvable: ${2-}"
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 gate_entry::classify "$@" || usage
 base_ref="$GE_REF"
 if ! changed_files::verify_base HEAD; then
@@ -39,13 +38,11 @@ if [[ "$merge_base" == "$base_tip" ]]; then
 fi
 
 base_paths=()
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! changed_files::into base_paths "$merge_base..$base_tip" --include-deleted --no-renames; then
   echo "check-stale-base-overlap: cannot list paths changed on $base_ref since merge-base" >&2
   exit 2
 fi
 head_paths=()
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! changed_files::into head_paths "$merge_base..HEAD" --include-deleted --no-renames; then
   echo "check-stale-base-overlap: cannot list paths changed on HEAD since merge-base" >&2
   exit 2

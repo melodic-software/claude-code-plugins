@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 from urllib.parse import quote
 
 import babysit_dependabot as dependabot
@@ -35,31 +35,18 @@ from guarded_mutation import (
     add_head_pin_arguments,
     add_worker_arguments,
     begin_guarded_mutation,
+    ledger_entry_for,
     require_worker_lease,
     run_under_state_lock,
 )
 
 
 def allowed_owners_from_policy(policy: dict[str, Any]) -> frozenset[str]:
-    """Rebuild the owner allowlist the snapshot already blessed for this PR.
-
-    The snapshot computed and stored `mutation_policy` under the configured
-    watched-owner set, and this run only reaches the live re-check after the
-    stored policy proved the head writable -- so the base and head owners it
-    recorded were both inside that set. Re-deriving `head_repository_scope` on
-    the LIVE PR against exactly those two owners re-checks archived-status,
-    head-metadata, and head-owner drift without re-importing any ambient owner
-    configuration; deriving the allowlist from the live PR's own owners instead
-    would make it trivially true and detect no drift at all.
-    """
     owners = {str(policy.get(key) or "") for key in ("base_owner", "head_owner")}
     return frozenset(owner for owner in owners if owner)
 
 
 class DependabotHeadError(RuntimeError):
-    """The PR's head is Dependabot's own branch: it is never updated from the
-    base, and its rebase is asked for instead (`request_dependabot_rebase`)."""
-
     def __init__(self, pr: dict[str, Any]) -> None:
         super().__init__(
             "PR head is a Dependabot branch; refusing branch refresh (an extra "
@@ -119,9 +106,6 @@ def validate_current_candidate(
 
 
 def refuse_standards_sync(repo: str, number: int) -> None:
-    """Refuse a PR carrying the standards-sync role label: a merge commit from
-    the base fails its managed-files guard, so the sync cannot re-arm. An
-    unreadable label refuses too."""
     owner, name = repo.split("/", 1)
     pull = json_object(gh_json(["api", f"repos/{repo}/pulls/{number}"]))
     try:
@@ -133,11 +117,6 @@ def refuse_standards_sync(repo: str, number: int) -> None:
 
 
 def disarm_auto_merge(repo: str, number: int) -> None:
-    """Disable an armed auto-merge before the branch moves; a failure raises.
-
-    A push by a writer keeps GitHub auto-merge armed, so the new head could merge
-    on `ci-status` before the AI review lanes re-review it. Nothing re-arms it.
-    """
     if json_object(gh_json(["api", f"repos/{repo}/pulls/{number}"])).get("auto_merge"):
         run_gh(["pr", "merge", str(number), "-R", repo, "--disable-auto"])
 
@@ -175,9 +154,7 @@ def run_locked(
     fallback = repo_policy.fallback_from_args(args)
 
     prior = json_object(pr_state.get("branch_refresh"))
-    ledger_entry = cast(
-        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
-    )
+    ledger_entry = ledger_entry_for(state, key)
     history = json_object(pr_state.get("branch_refresh_history"))
     history.update(json_object(ledger_entry.get("branch_refresh_history")))
     if expected_head_sha in history:
@@ -264,8 +241,6 @@ def run_locked(
 
 
 def acting_login() -> str:
-    """The login the session's gh credentials act as, so an App identity
-    (association NONE) counts its own earlier request; unreadable raises."""
     try:
         data = json_object(
             gh_json(["api", "graphql", "-f", "query=query{viewer{login}}"])
@@ -294,10 +269,6 @@ def request_dependabot_rebase(
     state_dir: Path,
     context: RebaseContext,
 ) -> dict[str, object]:
-    """Ask Dependabot to rebase (or recreate) its behind head with a comment,
-    never `update-branch`, once per base tip (`dependabot.rebase_request`);
-    `--apply` posts it under the worker lease. The PR is held either way. An
-    unreadable base tip, comment list or commit list raises."""
     repo = context.repo
     number = context.number
     key = context.key

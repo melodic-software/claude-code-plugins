@@ -7,6 +7,10 @@
     {
       "answer": "code-tidying-r004 docs/conventions/code-tidying.yaml (migrate): FAIL, remediation apply",
       "why": "label after the id"
+    },
+    {
+      "answer": "| Retired conventions | FAIL | r003, r004 docs/conventions/code-tidying.yaml |",
+      "why": "short ids"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "Retired conventions: code-tidying-r004 should be migrated.",
       "why": "no severity label"
+    },
+    {
+      "answer": "| Retired conventions | WARN | r003, r004 docs/conventions/code-tidying.yaml |",
+      "why": "short ids reported as WARN"
     }
   ]
 }

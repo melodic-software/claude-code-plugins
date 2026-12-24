@@ -3,6 +3,51 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.3] - 2026-12-24
+
+### Changed
+
+- The `audit` skill's scripts now find rules in subdirectories and behind symlinks and a project's `.claude/CLAUDE.md`, screen CRLF rules, count mid-line HTML comments and imports that are past the four-hop limit on one route but within it on another, leave out imports that only a repeated route to an already loaded file reaches, list a project rule linked from outside the repository as external because it loads only once approved, and locate the memory directory of a project path that has spaces or underscores.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The nested AGENTS.md check counts a CLAUDE.md in any directory above the repository.
+- `instruction-load-stats.sh --lines` and `--bytes` with `--file` count the imports of a user-scope instruction file.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [2.9.2] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [2.9.1] - 2026-12-23
+
+### Changed
+
+- `stateless disable` now links to the official page for when a settings edit takes effect instead of restating it.
+
+## [2.9.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- The audit scripts share one copy of the rule, root-file and comment-stripping helpers, and `rule-frontmatter-check.sh --count` no longer looks up provenance it does not print.
+
+### Fixed
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`. They also say that the default is `on` before Claude Code 2.1.334.
+
 ## [2.8.10] - 2026-12-21
 
 ### Changed

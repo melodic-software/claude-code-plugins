@@ -4,11 +4,17 @@
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Remove-OldCheckupView.ps1'
 
-    function Get-Stamp([int] $N) { '2026-01-{0:D2}T000000000Z' -f $N }
-    function Add-ViewRun([string] $Dir, [int] $N) {
-        foreach ($suffix in '.html', '.json', '.ids.json') {
-            Set-Content -LiteralPath (Join-Path $Dir "checkup-$(Get-Stamp $N)$suffix") -Value 'x'
-        }
+    function Get-Stamp {
+        param([int] $N)
+        '2026-01-{0:D2}T000000000Z' -f $N
+    }
+    function Get-ViewRunPath {
+        param([string] $Dir, [int] $N)
+        foreach ($suffix in '.html', '.json', '.ids.json') { Join-Path $Dir "checkup-$(Get-Stamp $N)$suffix" }
+    }
+    function Add-ViewRun {
+        param([string] $Dir, [int] $N)
+        Set-Content -LiteralPath (Get-ViewRunPath $Dir $N) -Value 'x'
     }
 }
 
@@ -26,9 +32,7 @@ Describe 'Remove-OldCheckupView' -Tag 'lib' {
 
         $deleted.Count | Should -Be 6
         foreach ($n in 1, 2) {
-            foreach ($suffix in '.html', '.json', '.ids.json') {
-                Join-Path $script:Views "checkup-$(Get-Stamp $n)$suffix" | Should -Not -Exist
-            }
+            foreach ($path in Get-ViewRunPath $script:Views $n) { $path | Should -Not -Exist }
         }
         foreach ($n in 3..14) {
             Join-Path $script:Views "checkup-$(Get-Stamp $n).ids.json" | Should -Exist
@@ -68,11 +72,7 @@ Describe 'Remove-OldCheckupView' -Tag 'lib' {
     }
 
     It 'deletes nothing with 12 runs or fewer' {
-        foreach ($n in 1, 2) {
-            foreach ($suffix in '.html', '.json', '.ids.json') {
-                Remove-Item -LiteralPath (Join-Path $script:Views "checkup-$(Get-Stamp $n)$suffix")
-            }
-        }
+        foreach ($n in 1, 2) { Remove-Item -LiteralPath (Get-ViewRunPath $script:Views $n) }
 
         @(Remove-OldCheckupView -ViewsDir $script:Views -CurrentStamp (Get-Stamp 14)).Count | Should -Be 0
     }

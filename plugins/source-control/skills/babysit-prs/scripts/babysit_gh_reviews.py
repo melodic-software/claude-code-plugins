@@ -1,5 +1,3 @@
-"""Pull-request comments, commits, reviews, and GraphQL/REST review threads."""
-
 from __future__ import annotations
 
 import contextlib
@@ -47,7 +45,6 @@ _candidate_totals: dict[tuple[str, int, str], int] | None = None
 
 @contextlib.contextmanager
 def candidate_reads() -> Generator[None, None, None]:
-    """Within this scope a pull request's commits are read once per head."""
     global _candidate_commits, _candidate_totals
     saved = _candidate_commits, _candidate_totals
     _candidate_commits, _candidate_totals = {}, {}
@@ -64,9 +61,6 @@ def _candidate_key(repo: str, number: int, head: Any) -> tuple[str, int, str]:
 def pull_request_commits_once(
     repo: str, number: int, head: Any, read: Callable[[], list[dict[str, Any]]]
 ) -> list[dict[str, Any]]:
-    """`read()`'s commit rows, or an earlier read's for the same head in this
-    `candidate_reads` scope. Kept only when the list ends at `head`, so a list
-    read while the head moved, or cut at the API's cap, is read again."""
     if _candidate_commits is None or not head:
         return read()
     key = _candidate_key(repo, number, head)
@@ -79,8 +73,6 @@ def pull_request_commits_once(
 
 
 def record_pull_request_total(repo: str, number: int, head: Any, total: Any) -> None:
-    """Keep a pull request record's commit count for its head in this
-    `candidate_reads` scope."""
     if _candidate_totals is None or not head or isinstance(total, bool):
         return
     if isinstance(total, int):
@@ -90,20 +82,6 @@ def record_pull_request_total(repo: str, number: int, head: Any, total: Any) -> 
 def fetch_pull_request_commits(
     repo: str, number: int, head: str | None = None
 ) -> list[dict[str, Any]]:
-    """Every commit on the PR with its signature-verification verdict.
-
-    Reads `.commit.verification` per commit -- `verified` plus GitHub's
-    `reason` string (`valid`, `unsigned`, `no_user`, `unknown_key`, ...). A row
-    whose verification block is missing is reported unverified with reason
-    `unreadable` rather than skipped: the caller enforcing a signature rule may
-    only ever over-report.
-
-    GitHub's `GET /repos/{owner}/{repo}/pulls/{n}/commits` endpoint returns at
-    most **250** commits regardless of pagination; when the PR carries more, this
-    raises `RuntimeError` so callers fail closed rather than under-report.
-    `head`, the expected head SHA, lets a `candidate_reads` scope reuse the
-    rows and the record's count already read for that head.
-    """
     rows = pull_request_commits_once(
         repo,
         number,
@@ -162,32 +140,6 @@ def fetch_pull_request_reviews(repo: str, number: int) -> list[dict[str, Any]]:
 
 
 def rest_hydrate_reviews(pr: dict[str, Any], repo: str, number: int) -> None:
-    """Replace `pr["reviews"]` with the fully-typed REST list, in place, and
-    drop the stale `pr["latestReviews"]` `gh pr view --json` carried.
-
-    `gh pr view --json reviews,latestReviews` (`view_pr`'s `VIEW_FIELDS`)
-    returns each review's `author` as `{login}` only -- no `__typename`, no
-    `is_bot`, and a bot's login without its `[bot]` suffix (verified live:
-    GraphQL's own `latestReviews.nodes.author` reports `__typename: "Bot"`
-    for the same actor, so this is a `gh` CLI JSON-field limitation, not a
-    GraphQL one). `fetch_pull_request_reviews` (REST) attaches proper typing
-    via `normalized_rest_author`, so every current classification caller
-    already overwrites `reviews` with it -- but `latestReviews` was left
-    behind untouched. `collect_feedback`'s `latest_reviews_by_author` merges
-    both collections, so the untyped `latestReviews` entry for the same bot
-    actor keyed under a different (suffix-less) login and was not deduped
-    against the correctly-typed `reviews` entry, surfacing as a spurious
-    "new human feedback" line (#683). Dropping `latestReviews` here is safe:
-    the REST `reviews` list is complete and paginated, so
-    `latest_reviews_by_author` already derives the latest review per author
-    from it alone.
-
-    When the bundle already came from REST (`_graphql_available` False), its
-    `reviews` list IS this function's output: `rest_view_pr` builds it with the
-    same `fetch_pull_request_reviews` call, to derive `reviewDecision`. Fetching
-    it again would repeat an identical paginated request per PR per pass, so
-    the drop of `latestReviews` still runs and the refetch does not.
-    """
     from_rest = pr.get("_graphql_available") is False
     if not (from_rest and is_json_array(pr.get("reviews"))):
         pr["reviews"] = fetch_pull_request_reviews(repo, number)
@@ -267,35 +219,6 @@ def fetch_review_threads(
     comments_first: int = 100,
     projection: Callable[[dict[str, Any]], Any] | None = None,
 ) -> list[Any]:
-    """The single GraphQL reviewThreads paginator behind every consumer.
-
-    Pages the thread connection with fail-closed pageInfo validation: any
-    malformed node, connection, or cursor raises, because an undisclosed page
-    could hide an unresolved thread. Comment-connection size is the deliberate
-    exception -- a thread with more than `comments_first` comments is returned
-    truncated with `comments_truncated` True, and a zero-comment thread is
-    returned with an empty list, so one oversized or degenerate thread can
-    never fail the whole snapshot. Callers that need every comment (or an
-    exact count) consult `comments_truncated`/`comments_total_count` instead
-    of trusting `comments` to be complete.
-
-    Raises `GraphQLUnavailableError` where the session is not served GraphQL.
-    Thread RESOLUTION has no REST equivalent, and an empty list would read as
-    "zero unresolved threads" -- a false-clean signal on the exact input the
-    merge gate keys on -- so the refusal is raised as itself and every caller
-    fails closed on it. Callers that need only the comments, not their
-    resolution state, re-source those over REST
-    (`fetch_unresolved_review_comments`).
-
-    Each thread record carries: `id`, `isResolved`, `isOutdated`, `resolvedBy`
-    ({__typename login}, or None when open or the resolver is unknown),
-    `originalStartLine` and `originalLine` (the commented range), `comments`
-    (each with author{__typename login}, body, path, url, createdAt, updatedAt,
-    databaseId, lastEditedAt, editor{__typename login}, diffHunk,
-    originalCommit{oid}), `comments_total_count`, and `comments_truncated`. Resolved
-    threads are dropped unless `include_resolved`. `projection` maps each
-    record to the caller's shape inside the loop.
-    """
     if isinstance(comments_first, bool) or not 1 <= comments_first <= 100:
         raise ValueError("comments_first must be an integer between 1 and 100")
     owner, name = repo.split("/", 1)
@@ -319,15 +242,15 @@ def fetch_review_threads(
             "graphql",
             "-f",
             f"query={query}",
-            "-F",
+            "-f",
             f"o={owner}",
-            "-F",
+            "-f",
             f"r={name}",
             "-F",
             f"n={number}",
         ]
         if cursor:
-            args.extend(["-F", f"cursor={cursor}"])
+            args.extend(["-f", f"cursor={cursor}"])
         data = _transport.gh_json_graphql(args, label=f"{repo}#{number} review threads")
         if not is_json_object(data) or data.get("errors"):
             raise RuntimeError(f"Incomplete review-thread response for {repo}#{number}")

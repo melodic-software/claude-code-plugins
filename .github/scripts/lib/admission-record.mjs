@@ -61,10 +61,10 @@ export function personAdmissions(fieldEvents, { fieldId, state = "agent-ready", 
 }
 
 export function admittedAt({ comments, appId, fieldEvents, fieldId, state = "agent-ready", humans, sender, triggerAt }) {
-  if (sender != null && sender !== appId && !humans.has(sender)) {
+  const personSender = sender != null && sender !== appId;
+  if (personSender && !humans.has(sender)) {
     throw new Error("the run's sender is neither the lanes App nor a listed human");
   }
-  const personSender = sender != null && sender !== appId;
   const records = personSender ? [] : admissionRecords(comments, appId).map(({ at, record }) => ({ at, kind: "record", record }));
   const people =
     fieldId == null
@@ -73,7 +73,7 @@ export function admittedAt({ comments, appId, fieldEvents, fieldId, state = "age
           .filter((one) => !personSender || one.actorId === sender)
           .map(({ at }) => ({ at, kind: "person", record: null }));
   const all = [...records, ...people].sort((a, b) => a.at - b.at || (a.kind === "person") - (b.kind === "person"));
-  const bounded = Number.isFinite(triggerAt) ? (all.filter((one) => one.at <= triggerAt).at(-1) ?? all.find((one) => one.at > triggerAt)) : all.at(-1);
+  const bounded = Number.isFinite(triggerAt) ? (all.findLast((one) => one.at <= triggerAt) ?? all[0]) : all.at(-1);
   if (!bounded) {
     throw new Error("no admission record or listed human's agent-ready set admitted the issue");
   }

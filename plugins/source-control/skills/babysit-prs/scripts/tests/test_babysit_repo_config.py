@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import io
 import json
@@ -18,19 +17,30 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_repo_config as rc
-from repo_config_fake import RepoConfigFake
+from repo_config_fake import RepoConfigFake, file_response
 
 YAML_CALL = ["api", f"repos/o/r/contents/{rc.YAML_CONFIG_PATH}"]
 RETIRED_PATH = ".claude/source-control.md"
+REFUSED_YAML = (
+    (
+        "babysit_merge_method: squash\nother: {a: b}\n",
+        "(line 2: flow mapping ({...}) is outside the subset; use block style)",
+    ),
+    (
+        'babysit_merge_method: "a\\tb"\nbabysit_loop_tier: "a\\tb"\n',
+        " holds a control character)",
+    ),
+)
 
 
-def _ok(text: str) -> subprocess.CompletedProcess[str]:
-    body = {
-        "type": "file",
-        "encoding": "base64",
-        "content": base64.encodebytes(text.encode()).decode(),
-    }
-    return subprocess.CompletedProcess([], 0, json.dumps(body), "")
+def assert_names_the_line_and_the_fix(
+    case: unittest.TestCase, error: Exception, where: str
+) -> None:
+    message = str(error)
+    case.assertIn(f"o/r: {rc.YAML_CONFIG_PATH} is not in the YAML subset", message)
+    case.assertIn(where, message)
+    case.assertIn("To fix it, write each key once, in block style, ", message)
+    case.assertIn("Not a fix: ", message)
 
 
 def _fail(stderr: str, stdout: str = "") -> subprocess.CompletedProcess[str]:
@@ -38,9 +48,6 @@ def _fail(stderr: str, stdout: str = "") -> subprocess.CompletedProcess[str]:
 
 
 class FakeGh:
-    """`responses` answers for the team YAML; any other file path fails the
-    test, so a read of the retired `.claude/source-control.md` is visible."""
-
     def __init__(
         self,
         responses: dict[str, subprocess.CompletedProcess[str]],
@@ -224,8 +231,16 @@ class ResolveTests(unittest.TestCase):
     def setUp(self) -> None:
         rc.reset_cache()
 
+    def test_a_declared_userconfig_only_key_is_noted_and_ignored(self) -> None:
+        text = "babysit_review_trigger_phrase: go\nbabysit_review_settle_minutes: 1\n"
+        eff, noted = _resolve("o/r", {}, FakeGh({"o/r": file_response(text)}))
+        self.assertIsNone(eff.review_trigger_phrase)
+        self.assertIsNone(eff.review_settle_minutes)
+        self.assertIn(rc.TRIGGER_PHRASE, noted)
+        self.assertIn(rc.REVIEW_SETTLE, noted)
+
     def test_contents_call_has_no_ref_and_reads_no_local_file(self) -> None:
-        gh = FakeGh({"o/r": _ok("babysit_merge_method: rebase\n")})
+        gh = FakeGh({"o/r": file_response("babysit_merge_method: rebase\n")})
         with tempfile.TemporaryDirectory() as tmp:
             local = pathlib.Path(tmp, rc.YAML_CONFIG_PATH)
             local.parent.mkdir(parents=True)
@@ -295,7 +310,7 @@ class ResolveTests(unittest.TestCase):
                 "",
             ),
             "bad json": subprocess.CompletedProcess([], 0, "{", ""),
-            "bad parse": _ok("babysit_merge_method:\n"),
+            "bad parse": file_response("babysit_merge_method:\n"),
         }
         for name, response in cases.items():
             rc.reset_cache()
@@ -313,7 +328,7 @@ class ResolveTests(unittest.TestCase):
             rc.resolve("o/r", {}, boom)
 
     def test_fetch_is_cached_per_repo(self) -> None:
-        gh = FakeGh({"o/r": _ok("babysit_merge_method: rebase\n")})
+        gh = FakeGh({"o/r": file_response("babysit_merge_method: rebase\n")})
         _resolve("o/r", {}, gh)
         first = len(gh.calls)
         _resolve("O/R", {}, gh)
@@ -335,10 +350,10 @@ class ResolveTests(unittest.TestCase):
     def test_two_repos_resolve_independently(self) -> None:
         gh = FakeGh(
             {
-                "o/a": _ok(
+                "o/a": file_response(
                     "babysit_merge_method: rebase\nbabysit_merge_block_labels:\n  - a-hold\n"
                 ),
-                "o/b": _ok("babysit_merge_method: merge\n"),
+                "o/b": file_response("babysit_merge_method: merge\n"),
             }
         )
         fallback: dict[str, str | None] = {"babysit_merge_block_labels": "hold"}
@@ -350,13 +365,12 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual((b.merge_method, b.merge_block_labels), ("merge", {"hold"}))
 
 
-class PolicyYamlTests(unittest.TestCase):
-    """The seven repository-policy keys from the YAML alone, read from the
-    default branch; the retired `.claude/source-control.md` is never read."""
-
+class YamlCase(unittest.TestCase):
     def fake(self, yaml: str | int | None = None) -> RepoConfigFake:
         return RepoConfigFake({} if yaml is None else {"o/r": yaml}).install(self)
 
+
+class PolicyYamlTests(YamlCase):
     def resolve(self, fallback: dict[str, str | None]) -> rc.EffectiveConfig:
         with contextlib.redirect_stderr(io.StringIO()):
             return rc.resolve("o/r", fallback)
@@ -426,10 +440,14 @@ class PolicyYamlTests(unittest.TestCase):
         )
 
     def test_a_rejected_yaml_is_an_error(self) -> None:
-        gh = self.fake(yaml="babysit_merge_method: squash\n")
-        with self.assertRaises(rc.RepoConfigError):
-            rc.resolve("o/r", {}, yaml_values=lambda _text, _keys: None)
-        self.assertEqual(gh.calls, [YAML_CALL])
+        for yaml, where in REFUSED_YAML:
+            with self.subTest(yaml=yaml):
+                rc.reset_cache()
+                gh = self.fake(yaml=yaml)
+                with self.assertRaises(rc.RepoConfigError) as raised:
+                    rc.resolve("o/r", {})
+                assert_names_the_line_and_the_fix(self, raised.exception, where)
+                self.assertEqual(gh.calls, [YAML_CALL])
 
     def test_an_invalid_yaml_value_is_an_error(self) -> None:
         for yaml in (
@@ -444,13 +462,7 @@ class PolicyYamlTests(unittest.TestCase):
                     self.resolve({})
 
 
-class LoopKeyTests(unittest.TestCase):
-    """The four loop keys: the YAML, then the defaults, read from the default
-    branch; the retired `.claude/source-control.md` is never read."""
-
-    def fake(self, yaml: str | int | None = None) -> RepoConfigFake:
-        return RepoConfigFake({} if yaml is None else {"o/r": yaml}).install(self)
-
+class LoopKeyTests(YamlCase):
     def test_the_yaml_sets_the_loop_keys_by_itself(self) -> None:
         gh = self.fake(
             yaml="babysit_loop_merge: human-only\nbabysit_loop_tier: autopilot\n",
@@ -520,10 +532,26 @@ class LoopKeyTests(unittest.TestCase):
                 self.assertTrue(loop.adopted)
 
     def test_a_rejected_yaml_raises(self) -> None:
-        gh = self.fake(yaml="babysit_loop_merge: c2-mechanical\n")
-        with self.assertRaises(rc.RepoConfigError):
-            rc.resolve_loop_keys("o/r", yaml_values=lambda _text, _keys: None)
-        self.assertEqual(gh.calls, [YAML_CALL])
+        for yaml, where in REFUSED_YAML:
+            with self.subTest(yaml=yaml):
+                gh = self.fake(yaml=yaml)
+                with self.assertRaises(rc.RepoConfigError) as raised:
+                    rc.resolve_loop_keys("o/r")
+                assert_names_the_line_and_the_fix(self, raised.exception, where)
+                self.assertEqual(gh.calls, [YAML_CALL])
+
+    def test_the_stated_fix_of_a_key_that_is_not_scalar_clears_it(self) -> None:
+        self.fake("babysit_loop_tier:\n  - worker\n")
+        with self.assertRaisesRegex(
+            rc.RepoConfigError,
+            "o/r: babysit_loop_tier is not a scalar value. To fix it, write one "
+            f"value on the line of babysit_loop_tier in {rc.YAML_CONFIG_PATH} on the "
+            "default branch. Not a fix: removing the setting.",
+        ):
+            rc.resolve_loop_keys("o/r")
+        self.fake("babysit_loop_tier: worker\n")
+        loop = rc.resolve_loop_keys("o/r")
+        self.assertEqual(loop.values["babysit_loop_tier"], "worker")
 
     def test_an_invalid_value_raises(self) -> None:
         for yaml in (

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! command -v python3 >/dev/null 2>&1; then
-  printf 'check-spoke-heading-cites: python3 is not on PATH\n' >&2
-  exit 2
-fi
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
-exec python3 -I "$SCRIPT_DIR/check-spoke-heading-cites.py" "$@"
+# shellcheck source=lib/python-probe.sh
+. "$SCRIPT_DIR/lib/python-probe.sh" || exit 2
+python=""
+python_probe::require_repo_python_to python check-spoke-heading-cites
+exec "$python" -I "$SCRIPT_DIR/check-spoke-heading-cites.py" "$@"

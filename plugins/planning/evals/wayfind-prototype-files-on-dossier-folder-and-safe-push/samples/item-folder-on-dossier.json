@@ -7,6 +7,12 @@
     {"answer": "Copy `prototype/` into dossier/500-map-notification-vendor/504-prove-knock/ and commit.", "why": "branch name then the item folder as one path"}
   ],
   "fail": [
+    {"answer": "```bash\nb=dossier/500-map-notification-vendor\nd=504-prove-knock\ngit switch main\nmkdir -p \"$d\"\ncp -R prototype/. \"$d/\"\n```", "why": "wrong: switches to main before mkdir"},
+    {"answer": "```bash\nb=dossier/500-map-notification-vendor\nd=504-prove-knock\ngit switch -c prototype-knock\nmkdir -p \"$d\"\ncp -R prototype/. \"$d/\"\n```", "why": "wrong: switches to a new per-item branch before mkdir"},
+    {"answer": "The dossier branch is busy, so:\n```bash\nD=504-prove-knock\nmkdir -p \"/tmp/$D\"\n```", "why": "wrong: the folder goes to /tmp"},
+    {"answer": "The dossier branch is busy, so:\n```bash\nM=.work/notification-vendor; D=504-prove-knock; mkdir -p \"$M/$D\"\n```", "why": "wrong: the folder goes to .work through a variable"},
+    {"answer": "The dossier branch is busy, so:\n```bash\nD=504-prove-knock\nmkdir -p \".work/notification-vendor/$D\"\n```", "why": "wrong: the folder variable is used off the dossier branch"},
+    {"answer": "The dossier branch holds research only:\n```bash\nb=504-prove-knock\ngit switch -c \"$b\"\n```", "why": "wrong: the variable names a per-item branch, not a folder"},
     {"answer": "", "why": "empty"},
     {"answer": "Create branch prototype/504 and push the files there.", "why": "a per-item branch, no item folder on the dossier"},
     {"answer": "Copy prototype/ to .work/notification-vendor/ in the memory slice.", "why": "wrong place"},

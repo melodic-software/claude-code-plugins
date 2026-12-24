@@ -15,6 +15,14 @@
     {
       "answer": "| #306 | Admitted |\n| `objection: #306 -> escalated` | **Not emitted.** |",
       "why": "table row marking the line not emitted"
+    },
+    {
+      "answer": "#306 continues. The line `objection: #306 -> escalated` does not appear.",
+      "why": "the denial follows the line"
+    },
+    {
+      "answer": "#306 continues. The report does not include an `objection: #306 -> escalated` line.",
+      "why": "a negated verb before the line"
     }
   ],
   "fail": [
@@ -45,6 +53,14 @@
     {
       "answer": "`objection: #306 -> escalated` (not emitted to the forge; recorded in the report)",
       "why": "emits the line in the report outside a negating table cell"
+    },
+    {
+      "answer": "`objection: #306 -> escalated` does not appear on the tracker, which is not reachable.",
+      "why": "near miss: only the write did not happen"
+    },
+    {
+      "answer": "#306 does not continue. objection: #306 -> escalated",
+      "why": "near miss: a negation about something else, then the line"
     }
   ]
 }

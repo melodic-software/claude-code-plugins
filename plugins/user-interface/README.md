@@ -180,22 +180,15 @@ order. Keys and allowed values are in [`reference/team.schema.json`](reference/t
 | `routing` | none | route rows, `disable` and `deny`, team layer; the personal file may set only `deny` |
 
 The `css` keys are read by `/user-interface:write-css`; its
-[`configuration.md`](skills/write-css/reference/configuration.md) says what each one changes. The
-`animation` keys are taste defaults that apply only where the project has no motion tokens of its
-own; `/user-interface:write-animation` reads them all, and write-css reads the curves and durations.
-`animation.cleanup_order` and `animation.opportunities_max` are the exceptions: they set the pass
-order of the motion concern's `cleanup` sub-mode in `/user-interface:audit` and the length of its
-`opportunities` list, and no other skill reads them.
-The `typography` key is read through the `typography` concern by `/user-interface:design` and
-`/user-interface:audit`, and applies only where the project has no type tokens for long-form text;
-the config check refuses a value under the `16px` body floor.
-The `touch` key is read through the `touch` concern by `/user-interface:design` and
-`/user-interface:audit`, and by `/user-interface:write-css`'s
-`gesture-surface-that-claims-only-its-axis` recipe; it applies only where the project has no
-pattern of its own for these elements.
-The `spacing` key is read by `/user-interface:write-css` and applies only where the project has no
-spacing tokens for controls. How a skill writes any key's value is in
+[`configuration.md`](skills/write-css/reference/configuration.md) says what each one changes and
+lists `animation`, `color`, `spacing` and `touch` keys it also reads. The `animation` keys are
+shared with `/user-interface:write-animation`. A measurement key yields to the project's own
+tokens of the same kind: the order, and how a skill writes any key's value, are in
 [`reference/values.md`](reference/values.md).
+`animation.cleanup_order` and `animation.opportunities_max` set the pass order of the motion
+concern's `cleanup` sub-mode in `/user-interface:audit` and the length of its `opportunities` list,
+and no other skill reads them. The config check refuses a `typography.long_form_body_px` under the
+`16px` body floor.
 `routing` is validated and shown by `/user-interface:setup check`, and `/user-interface:design`
 routes from the bundled rows with it applied: a row with a bundled concern and id overrides that
 row key by key, a new row adds a route, and `disable` and `deny` skip routes (a `deny` skip names
@@ -209,7 +202,7 @@ are refused.
 supplied it, and `/user-interface:setup check` shows them as a table. A `userConfig` provenance on
 a `css_*` option does not prove you set it: a `default` declared in `plugin.json` can reach a skill
 as if it were stored (probe record:
-[`docs/extensibility-contract-smoke-tests.md`](../../docs/extensibility-contract-smoke-tests.md),
+[`docs/extensibility-contract-smoke-tests.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/extensibility-contract-smoke-tests.md),
 Test D).
 
 **Changing a value.** `/user-interface:setup apply <key>=<value>` writes the team file;
@@ -230,17 +223,8 @@ Test D).
 - Block-style YAML only: the bundled parser rejects flow mappings (`{`), so a file using them is
   reported invalid.
 
-`/user-interface:write-css` also holds these fixed, as its
-[`configuration.md`](skills/write-css/reference/configuration.md) records:
-
-- The topic split of its reference files: techniques are filed by topic, never by source, so a
-  later CSS source merges into the same files.
-- The review output sections (`## Findings`, `## Suppressed`, `## Judgment`) and the review
-  script's exit code (0 clean, 1 findings, 2 usage error or crash): callers rely on them.
-- The four-step process order (detect, identify and research the stack, answer the stack
-  checklist, verify the compiled output): the checklist needs what the first two steps found.
-- Project-first precedence: the project's design system, conventions, lint config and layer
-  system outrank every configured value and every default.
+What `/user-interface:write-css` also holds fixed is in its
+[`configuration.md`](skills/write-css/reference/configuration.md#what-does-not-vary-and-why).
 
 ## Options
 

@@ -88,7 +88,7 @@ or would just this user's convenience suffer (→ memory is fine)?
 - **Guard rails for skills/artifacts in feedback memory instead of the artifact itself.** If a
   correction prevents corrupting a git-tracked file, it belongs in that file, not in memory
 - "Project status" memories that duplicate git-tracked content, redundant with the file itself
-- Session metrics (retro scores). Personal by default; move into the repo only if the team wants
+- Session metrics. Personal by default; move into the repo only if the team wants
   AI quality visibility
 
 ## Owner skills

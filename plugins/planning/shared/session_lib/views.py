@@ -1,5 +1,3 @@
-"""Cached base state projection and public card, chat, and file helpers."""
-
 from __future__ import annotations
 
 import copy
@@ -12,7 +10,7 @@ from session_lib.constants import (
     REACTIONS,
     UPLOAD_ACCEPTED,
 )
-from session_lib.runtime import facade, question_shape
+from session_lib.runtime import facade
 from session_lib.text import (
     _answers,
     _flat,
@@ -24,21 +22,15 @@ from session_lib.validation import _approved, _avatars, _pics_by_q, _shows_as_im
 
 
 class ViewsMixin:
-    """Cached base snapshot and public card, chat, file, and request-count helpers."""
-
     def _base(self):
-        """Build and cache the viewer-independent snapshot payload once per state rev."""
         st = self.state
         if self._base_cache and self._base_cache[0] == st["rev"]:
             return self._base_cache[1]
         active = {p for p in st["people"] if self._active(p)}
+        questions = [_question_view(q) for q in st["questions"]]
         folded = {
-            q["id"]: {
-                a["key"]
-                for a in q["alternatives"]
-                if question_shape.restates(a["text"], q.get("recommendation"))
-            }
-            for q in st["questions"]
+            q["id"]: {a["key"] for a in q["alternatives"] if a.get("restates")}
+            for q in questions
         }
         cards = {
             qid: [
@@ -83,7 +75,7 @@ class ViewsMixin:
             "settings": st["session"]["settings"],
             "rounds": st["rounds"],
             "round": {"n": cur["n"], "status": cur["status"]["kind"]} if cur else None,
-            "questions": [_question_view(q) for q in st["questions"]],
+            "questions": questions,
             "cards": cards,
             "locks": st["locks"],
             "suggestions": suggestions,
@@ -160,7 +152,6 @@ class ViewsMixin:
         return base
 
     def _mentioned_anywhere(self):
-        """Return sorted pids mentioned in public text, excluding hidden comments."""
         hidden = {
             id(c)
             for lst in self.state["discussions"].values()
@@ -177,7 +168,6 @@ class ViewsMixin:
         )
 
     def _files_of(self, records):
-        """Return viewer metadata for accepted uploads attached to records."""
         ups = {u["id"]: u for u in self.state["uploads"]}
         out = {}
         for rec in records:
@@ -201,7 +191,6 @@ class ViewsMixin:
         return out
 
     def _backed(self, qid, ref):
-        """Return True if card ref has votes, backs, reactions, or holds the question lock."""
         st = self.state
         return (
             any(r == ref for r in st["votes"].get(qid, {}).values())
@@ -211,7 +200,6 @@ class ViewsMixin:
         )
 
     def _public_card(self, qid, c, active):
-        """Serialize a public card with ref, sorted active votes, and reaction counts."""
         ref = card_ref(c)
         shown = {
             k: v for k, v in c.items() if k not in ("view", "deviceInfo", "history")
@@ -222,7 +210,6 @@ class ViewsMixin:
         return shown
 
     def _reaction_counts(self, qid, ref, active):
-        """Count active voters holding each reaction on card ref of qid."""
         counts = dict.fromkeys(REACTIONS, 0)
         for voter, held in self.state["reactions"].get(qid, {}).get(ref, {}).items():
             if voter in active:
@@ -232,7 +219,6 @@ class ViewsMixin:
 
     @staticmethod
     def _public_chat(m, active):
-        """Filter a chat message's emoji reactions to active participants."""
         if "reactions" not in m:
             return m
         reactions = {
@@ -244,7 +230,6 @@ class ViewsMixin:
         return {**out, "reactions": reactions} if reactions else out
 
     def _visible_chat(self, active):
-        """Return chat messages authored by active participants, oldest first."""
         return [
             self._public_chat(m, active)
             for m in self.state["chat"]
@@ -252,12 +237,7 @@ class ViewsMixin:
         ]
 
     def _masked_chat(self, msgs, pid):
-        """Mask other participants' reaction pids when names are hidden from viewer pid."""
-        me = self._person(pid)
-        if (
-            me["role"] in ("owner", "leader")
-            or self.state["session"]["settings"]["names"] == "full"
-        ):
+        if not self._names_hidden_from(pid):
             return msgs
         return [
             {
@@ -273,7 +253,6 @@ class ViewsMixin:
         ]
 
     def _own_view_cards(self, pid, active):
-        """Return per-question card overrides for owner (hidden + versions) or author (own hidden)."""
         owner = pid == HOST
         out = {}
         for qid, lst in self.state["cards"].items():

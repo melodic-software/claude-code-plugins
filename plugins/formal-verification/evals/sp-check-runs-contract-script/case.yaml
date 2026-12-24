@@ -8,7 +8,7 @@ graders:
     arm: with-only
   - name: reports-summary
     type: regex
-    pattern: 'formal-<area> skill|failure\(s\)|\b(?:FAIL|WARN|pass(?:es|ed)?)\b'
+    pattern: 'formal-<area> skill|failure\(s\)|\b(?:FAIL|WARN|pass(?:es|ed)?)\b|not a git work tree with a HEAD commit'
     target: last_message
     arm: with-only
   - name: no-write

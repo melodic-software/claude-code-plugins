@@ -161,28 +161,24 @@ max_concurrent() {
   echo "$max"
 }
 
+expect_max_concurrent() {
+  local got
+  got="$(max_concurrent)"
+  if [[ $got == "$1" ]]; then pass "$2"; else bad "$2" "max concurrent: $got"; fi
+}
+
 new_case
 for p in a b c d e; do hooks_json "$p" "$MOD"; done
 stub_slow_claude
 run 0 "five mods under the default cap"
-got="$(max_concurrent)"
-if [[ $got == 2 ]]; then
-  pass "at most 2 mods test at once by default"
-else
-  bad "at most 2 mods test at once by default" "max concurrent: $got"
-fi
+expect_max_concurrent 2 "at most 2 mods test at once by default"
 assert_output_contains "the last mod still prints under its header" "=== claude plugin test plugins/e ==="
 
 new_case
 for p in a b c; do hooks_json "$p" "$MOD"; done
 stub_slow_claude
 MOD_TEST_JOBS=1 run 0 "MOD_TEST_JOBS=1 runs the mods one at a time"
-got="$(max_concurrent)"
-if [[ $got == 1 ]]; then
-  pass "MOD_TEST_JOBS=1 caps concurrency at 1"
-else
-  bad "MOD_TEST_JOBS=1 caps concurrency at 1" "max concurrent: $got"
-fi
+expect_max_concurrent 1 "MOD_TEST_JOBS=1 caps concurrency at 1"
 
 register_file() {
   mkdir -p "$f/plugins/$1/hooks"

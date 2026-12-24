@@ -1,4 +1,13 @@
-function split_object(line, keys, vals,   i, n, c, k, v, depth, instr, start) {
+function skip_string(line, i,   c) {
+  while (i <= length(line)) {
+    c = substr(line, i, 1)
+    if (c == "\\") { i += 2; continue }
+    if (c == "\"") break
+    i++
+  }
+  return i
+}
+function split_object(line, keys, vals,   i, n, c, k, v, depth, start) {
   n = 0
   i = index(line, "{")
   if (i == 0) return 0
@@ -10,36 +19,20 @@ function split_object(line, keys, vals,   i, n, c, k, v, depth, instr, start) {
     if (c != "\"") return n
     i++
     start = i
-    while (i <= length(line)) {
-      c = substr(line, i, 1)
-      if (c == "\\") { i += 2; continue }
-      if (c == "\"") break
-      i++
-    }
+    i = skip_string(line, i)
     k = substr(line, start, i - start)
     i++
     while (substr(line, i, 1) == " " || substr(line, i, 1) == ":") i++
     start = i
     c = substr(line, i, 1)
     if (c == "\"") {
-      i++
-      while (i <= length(line)) {
-        c = substr(line, i, 1)
-        if (c == "\\") { i += 2; continue }
-        if (c == "\"") break
-        i++
-      }
-      i++
+      i = skip_string(line, i + 1) + 1
     } else if (c == "[" || c == "{") {
       depth = 0
-      instr = 0
       while (i <= length(line)) {
         c = substr(line, i, 1)
-        if (instr) {
-          if (c == "\\") { i += 2; continue }
-          if (c == "\"") instr = 0
-        } else if (c == "\"") {
-          instr = 1
+        if (c == "\"") {
+          i = skip_string(line, i + 1)
         } else if (c == "[" || c == "{") {
           depth++
         } else if (c == "]" || c == "}") {
@@ -58,8 +51,11 @@ function split_object(line, keys, vals,   i, n, c, k, v, depth, instr, start) {
   }
   return n
 }
-function field(line, want,   keys, vals, n, i) {
-  n = split_object(line, keys, vals)
-  for (i = 1; i <= n; i++) if (keys[i] == want) return vals[i]
+function field(line, want,   i) {
+  if (line != field_line) {
+    field_n = split_object(line, field_keys, field_vals)
+    field_line = line
+  }
+  for (i = 1; i <= field_n; i++) if (field_keys[i] == want) return field_vals[i]
   return ""
 }

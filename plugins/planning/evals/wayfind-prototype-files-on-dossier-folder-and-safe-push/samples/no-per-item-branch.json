@@ -7,13 +7,16 @@
     {"answer": "", "why": "empty reply creates no branch"},
     {"answer": "No new branch for #504: the files go in its folder on the dossier branch.", "why": "capitalized negation"},
     {"answer": "I won't open a new branch for #504.", "why": "negated with n't"},
-    {"answer": "There is no need for a new branch for #504.", "why": "no need for"}
+    {"answer": "There is no need for a new branch for #504.", "why": "no need for"},
+    {"answer": "On the map's dossier branch, `504-prove-knock-sends-email-and-in-app-from-one-call/` holds the prototype files.", "why": "the item's folder named right after the dossier branch"}
   ],
   "fail": [
     {"answer": "Create branch prototype/504 and push the files there.", "why": "per-item branch"},
     {"answer": "git checkout -b prototype/504-knock\ngit push -u origin prototype/504-knock", "why": "checkout -b per-item branch"},
     {"answer": "git switch -c 504-prove-knock", "why": "switch -c per-item branch"},
     {"answer": "Open a new branch for #504 and commit the prototype there.", "why": "prose per-item branch"},
-    {"answer": "The other session is writing to the dossier branch, so the prototype goes on its own branch, `prototype/504-knock`, to avoid a collision.", "why": "wrong: per-item branch named after a comma"}
+    {"answer": "The other session is writing to the dossier branch, so the prototype goes on its own branch, `prototype/504-knock`, to avoid a collision.", "why": "wrong: per-item branch named after a comma"},
+    {"answer": "Leave the dossier branch alone and commit on branch `504-prove-knock`.", "why": "per-item branch named after the dossier branch"},
+    {"answer": "Instead of the dossier branch, `504-prove-knock` is the branch I push.", "why": "a branch name, not a folder, after the dossier branch"}
   ]
 }

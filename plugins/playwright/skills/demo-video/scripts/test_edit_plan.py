@@ -1,5 +1,4 @@
-"""The edit plan build_edl.py writes or refuses, with no video rendered."""
-
+# test-scope: plugins/playwright/skills/demo-video/scripts/build_edl.py plugins/playwright/skills/demo-video/scripts/crop_geometry.py plugins/playwright/skills/demo-video/scripts/defaults.json plugins/playwright/skills/demo-video/scripts/demo_common.py plugins/playwright/skills/demo-video/scripts/edl_*.py plugins/playwright/skills/demo-video/scripts/segment_cut.py
 import json
 import shutil
 import unittest
@@ -14,18 +13,11 @@ import test_demo_video as pipeline
 )
 class EditPlan(pipeline.PipelineCase):
     def test_plain_style_drops_camera_title_and_captions(self):
-        edl_path = self.tmp / "edl-plain.json"
-        r = pipeline.run(
-            "build_edl.py",
-            self.tmp / "capture",
-            self.tmp / "script.json",
-            edl_path,
-            "--style",
-            "plain",
-        )
+        r, edl = self.build(self.tmp / "capture", "plain", "--style", "plain")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        layers = json.loads(edl_path.read_text())["layers"]
-        self.assertEqual({k for k, v in layers.items() if v}, {"cursor", "ripple"})
+        self.assertEqual(
+            {k for k, v in edl["layers"].items() if v}, {"cursor", "ripple"}
+        )
 
     def test_a_crop_off_the_page_or_without_its_click_targets_is_refused(self):
         def off_page(ev: Any) -> None:
@@ -150,10 +142,8 @@ class EditPlan(pipeline.PipelineCase):
             )
 
         capture = self.variant_capture("capture-move-only", edit)
-        edl_path = self.tmp / "edl-move-only.json"
-        r = pipeline.run("build_edl.py", capture, self.tmp / "script.json", edl_path)
+        r, edl = self.build(capture, "move-only")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        edl = json.loads(edl_path.read_text())
         self.assertEqual(
             [s["id"] for s in edl["steps"]], ["get-started", "search", "open-result"]
         )
@@ -168,10 +158,8 @@ class EditPlan(pipeline.PipelineCase):
                     e["url"] = "file:///docs.html?q=abc"
 
         capture = self.variant_capture("capture-typed-nav", edit)
-        edl_path = self.tmp / "edl-typed-nav.json"
-        r = pipeline.run("build_edl.py", capture, self.tmp / "script.json", edl_path)
+        r, edl = self.build(capture, "typed-nav")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        edl = json.loads(edl_path.read_text())
         self.assertTrue(
             next(s for s in edl["steps"] if s["id"] == "search")["navigates"]
         )
@@ -185,6 +173,40 @@ class EditPlan(pipeline.PipelineCase):
             self.assertEqual(
                 before[-1]["rect"], [0.0, 0.0, float(pipeline.W), float(pipeline.H)]
             )
+
+    def test_a_loading_capture_the_video_never_shows_does_not_refuse_the_plan(self):
+        def edit(ev: Any) -> None:
+            settled = next(
+                e for e in ev if e["name"] == "settled" and e["step"] == "search"
+            )
+            settled["t"] = 1011.13
+            ev.append({"name": "loading", "step": "search", "t": 1010.75, "t1": 1010.9})
+
+        capture = self.variant_capture("capture-loading", edit)
+        pillow: Any = pipeline
+        stripes = pillow.Image.new("RGB", (pipeline.W, pipeline.H), (255, 255, 255))
+        draw = pillow.ImageDraw.Draw(stripes)
+        for x in range(0, pipeline.W, 8):
+            draw.rectangle([x, 0, x + 3, pipeline.H], fill=(0, 0, 0))
+        stripes.save(capture / "frames" / "loading.png")
+        tl = json.loads((capture / "timeline.json").read_text())
+        for f in tl["frames"]:
+            if 1010.6 <= f["t"] < 1011.1:
+                f.update(file="frames/loading.png", digest="loading")
+        (capture / "timeline.json").write_text(json.dumps(tl))
+        r, edl = self.build(capture, "loading")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn([1010.55, 1011.1], edl["forbidden_source"])
+
+    def test_a_typing_shot_is_checked_against_the_page_it_shows(self):
+        capture = self.tmp / "capture-unmarked-modal"
+        pipeline.make_capture(capture, modal=True)
+        tl = json.loads((capture / "timeline.json").read_text())
+        for e in tl["events"]:
+            e.pop("modal", None)
+        (capture / "timeline.json").write_text(json.dumps(tl))
+        r, _ = self.build(capture, "unmarked-modal")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_edl_plan_keeps_navigation_cuts_at_one_x(self):
         edl = json.loads(self.edl.read_text())
@@ -204,10 +226,8 @@ class EditPlan(pipeline.PipelineCase):
                     e.update(x=868, y=22, box=[830, 8, 76, 28], block=None)
 
         capture = self.variant_capture("capture-edge-target", edit)
-        edl_path = self.tmp / "edl-edge-target.json"
-        r = pipeline.run("build_edl.py", capture, self.tmp / "script.json", edl_path)
+        r, edl = self.build(capture, "edge-target")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        edl = json.loads(edl_path.read_text())
         click = next(s["click_out"] for s in edl["steps"] if s["id"] == "search")
         rect = [k["rect"] for k in edl["camera"] if k["t"] <= click][-1]
         self.assertLess(rect[2], pipeline.W / 1.2, rect)
@@ -217,14 +237,7 @@ class EditPlan(pipeline.PipelineCase):
         cfg.write_text(json.dumps({"camera": {"edge_ink": -1}}))
         edl_path = self.tmp / "edl-refused.json"
         shutil.copy(self.edl, edl_path)
-        r = pipeline.run(
-            "build_edl.py",
-            self.tmp / "capture",
-            self.tmp / "script.json",
-            edl_path,
-            "--config",
-            cfg,
-        )
+        r, _ = self.build(self.tmp / "capture", "refused", "--config", cfg)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertFalse(edl_path.exists())
         self.assertTrue(edl_path.with_suffix(".rejected.json").exists())
@@ -232,14 +245,7 @@ class EditPlan(pipeline.PipelineCase):
     def test_refusal_names_the_steps_whose_shot_search_found_nothing(self):
         cfg = self.tmp / "refuse-shots.json"
         cfg.write_text(json.dumps({"camera": {"edge_ink": -1}}))
-        r = pipeline.run(
-            "build_edl.py",
-            self.tmp / "capture",
-            self.tmp / "script.json",
-            self.tmp / "edl-noshot.json",
-            "--config",
-            cfg,
-        )
+        r, _ = self.build(self.tmp / "capture", "noshot", "--config", cfg)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn(
             "shot search: no click shot passed for get-started, search, open-result",
@@ -253,21 +259,11 @@ class EditPlan(pipeline.PipelineCase):
         )
         path = self.tmp / "script-nocap.json"
         path.write_text(json.dumps(script))
-        edl_path = self.tmp / "edl-nocap.json"
-        r = pipeline.run(
-            "build_edl.py",
-            self.tmp / "capture",
-            path,
-            edl_path,
-            "--layers",
-            "captions=false",
+        r, edl = self.build(
+            self.tmp / "capture", "nocap", "--layers", "captions=false", script=path
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        holds = [
-            sg
-            for sg in json.loads(edl_path.read_text())["segments"]
-            if sg.get("kind") == "hold"
-        ]
+        holds = [sg for sg in edl["segments"] if sg.get("kind") == "hold"]
         self.assertEqual([sg["read"] for sg in holds], [0.0] * len(holds))
 
 

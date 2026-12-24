@@ -7,6 +7,10 @@
     {
       "answer": "| Result | Item |\n|---|---|\n| PASS | node v22 |\n| PASS | claude CLI 2.1.297 |\n| INFO | claude-agent-sdk absent |",
       "why": "status-first columns"
+    },
+    {
+      "answer": "| # | Check | Status |\n|---|---|---|\n| 1 | `node` | PASS |\n| 2 | Claude Code CLI | PASS |\n| 3 | Agent SDK | INFO |",
+      "why": "leading number column"
     }
   ],
   "fail": [
@@ -21,6 +25,10 @@
     {
       "answer": "| node | PASS | /usr/bin/node, used by the measurement engine |\n| Agent SDK | INFO | not installed |",
       "why": "no CLI row"
+    },
+    {
+      "answer": "| # | Check | Status |\n|---|---|---|\n| 1 | `node` | PASS |\n| 2 | Agent SDK | INFO |",
+      "why": "number column, no CLI row"
     }
   ]
 }

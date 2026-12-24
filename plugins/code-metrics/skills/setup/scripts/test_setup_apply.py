@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-# test-scope: plugins/code-metrics/scripts/pathglob.py
+# test-scope: plugins/code-metrics/scripts/pathglob.py plugins/code-metrics/scripts/python_floor.py
 
 from __future__ import annotations
 
 import importlib.util
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
 os.environ.pop("GIT_DIR", None)
 os.environ.pop("GIT_WORK_TREE", None)
@@ -33,7 +36,7 @@ _spec.loader.exec_module(yaml_subset)
 
 
 def run(*args: str, cwd: str | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -42,12 +45,27 @@ def run(*args: str, cwd: str | None = None) -> subprocess.CompletedProcess:
     )
 
 
+def docs_file(root: str | Path) -> Path:
+    return Path(root) / "docs" / "conventions" / "code-metrics.yaml"
+
+
+def write_legacy(root: Path, text: str) -> Path:
+    legacy = root / ".claude" / "code-metrics.yaml"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text(text, encoding="utf-8")
+    return legacy
+
+
+def parsed(path: Path) -> dict[str, Any]:
+    return yaml_subset.parse(path.read_text(encoding="utf-8"))
+
+
 class SetupApplyTests(unittest.TestCase):
     def test_writes_then_reports_already_configured_byte_identical(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             first = run("--dir", tmp, "size.file_lines=500")
             self.assertEqual(first.returncode, 0, first.stderr)
-            target = Path(tmp) / "docs" / "conventions" / "code-metrics.yaml"
+            target = docs_file(tmp)
             self.assertIn("written", first.stdout)
             written = target.read_bytes()
             self.assertEqual(
@@ -73,7 +91,7 @@ class SetupApplyTests(unittest.TestCase):
                 "languages.dotnet.enabled=false",
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            doc = yaml_subset.parse(target.read_text(encoding="utf-8"))
+            doc = parsed(target)
             self.assertEqual(doc["complexity"]["cyclomatic"]["reference"], 10)
             self.assertEqual(doc["custom_key"], "keep")
             self.assertEqual(doc["size"]["file_lines"], 500)
@@ -92,7 +110,7 @@ class SetupApplyTests(unittest.TestCase):
                 str(target),
                 'coverage.artifacts=["a: b.info", "#hash", "true"]',
             )
-            doc = yaml_subset.parse(target.read_text(encoding="utf-8"))
+            doc = parsed(target)
             self.assertEqual(
                 doc["coverage"]["artifacts"], ["a: b.info", "#hash", "true"]
             )
@@ -100,14 +118,12 @@ class SetupApplyTests(unittest.TestCase):
     def test_no_dir_targets_the_repository_root_from_a_subdirectory(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             git_exe = shutil.which("git") or "git"
-            subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
-                [git_exe, "init", "-q", tmp], check=True
-            )
+            subprocess.run([git_exe, "init", "-q", tmp], check=True)
             sub = Path(tmp) / "sub"
             sub.mkdir()
             result = run("size.file_lines=500", cwd=str(sub))
             self.assertEqual(result.returncode, 0, result.stderr)
-            target = Path(tmp) / "docs" / "conventions" / "code-metrics.yaml"
+            target = docs_file(tmp)
             self.assertTrue(target.is_file(), "written at the repository root")
             self.assertFalse((sub / "docs").exists())
             outside = Path(tmp) / "plain"
@@ -120,24 +136,36 @@ class SetupApplyTests(unittest.TestCase):
                 "inside the repository, a plain subdirectory still resolves to the root",
             )
 
+    def test_the_windows_git_lookup_skips_the_working_directory(self) -> None:
+        seen: list[str | None] = []
+
+        def which(_name: str) -> None:
+            seen.append(os.environ.get("NODEFAULTCURRENTDIRECTORYINEXEPATH"))
+
+        with (
+            mock.patch.dict(os.environ),
+            mock.patch.object(shutil, "which", side_effect=which),
+        ):
+            os.environ.pop("NODEFAULTCURRENTDIRECTORYINEXEPATH", None)
+            runpy.run_path(str(SCRIPT))["_git_root"]()
+        self.assertEqual(seen, ["1"])
+
     def test_a_claude_file_is_carried_whole_into_the_docs_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
             home.mkdir()
             root = Path(tmp) / "repo"
-            (root / ".claude").mkdir(parents=True)
-            retired = root / ".claude" / "code-metrics.yaml"
-            retired.write_text(
+            retired = write_legacy(
+                root,
                 "complexity:\n  cyclomatic:\n    reference: 12\n"
                 'scope:\n  exclude: ["gen/**"]\n'
                 "languages:\n  go:\n    enabled: false\n",
-                encoding="utf-8",
             )
             empty_user = home / "empty.yaml"
             empty_user.write_text("", encoding="utf-8")
 
             def resolved(*args: str) -> dict:
-                out = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+                out = subprocess.run(
                     [sys.executable, str(RESOLVER), *args],
                     capture_output=True,
                     text=True,
@@ -150,9 +178,9 @@ class SetupApplyTests(unittest.TestCase):
             before = resolved(str(empty_user), str(retired))
             result = run("--dir", str(root), "size.mode=file-lines")
             self.assertEqual(result.returncode, 0, result.stderr)
-            target = root / "docs" / "conventions" / "code-metrics.yaml"
+            target = docs_file(root)
             self.assertEqual(
-                yaml_subset.parse(target.read_text(encoding="utf-8")),
+                parsed(target),
                 {
                     "complexity": {"cyclomatic": {"reference": 12}},
                     "scope": {"exclude": ["gen/**"]},
@@ -169,16 +197,15 @@ class SetupApplyTests(unittest.TestCase):
     def test_a_claude_file_written_with_lanes_keeps_its_opt_out(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / ".claude").mkdir()
-            (root / ".claude" / "code-metrics.yaml").write_text(
+            write_legacy(
+                root,
                 "lanes:\n  go:\n    enabled: false\n    collectors: [gocyclo]\n",
-                encoding="utf-8",
             )
             result = run("--dir", tmp, "size.mode=file-lines")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertNotIn("dropped lanes", result.stderr)
-            target = root / "docs" / "conventions" / "code-metrics.yaml"
-            doc = yaml_subset.parse(target.read_text(encoding="utf-8"))
+            target = docs_file(root)
+            doc = parsed(target)
             self.assertNotIn("lanes", doc)
             self.assertEqual(
                 doc["languages"], {"go": {"enabled": False, "collectors": ["gocyclo"]}}
@@ -190,15 +217,12 @@ class SetupApplyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.assertEqual(run("--dir", tmp).returncode, 2)
-            (root / ".claude").mkdir()
-            (root / ".claude" / "code-metrics.yaml").write_text(
-                "size:\n  file_lines: 450\n", encoding="utf-8"
-            )
+            write_legacy(root, "size:\n  file_lines: 450\n")
             result = run("--dir", tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
-            target = root / "docs" / "conventions" / "code-metrics.yaml"
+            target = docs_file(root)
             self.assertEqual(
-                yaml_subset.parse(target.read_text(encoding="utf-8")),
+                parsed(target),
                 {"size": {"file_lines": 450}},
             )
             again = run("--dir", tmp)
@@ -222,13 +246,10 @@ class SetupApplyTests(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
-            (root / ".claude").mkdir(parents=True)
-            (root / ".claude" / "code-metrics.yaml").write_text(
-                "size:\n  file_lines: 450\n", encoding="utf-8"
-            )
+            write_legacy(root, "size:\n  file_lines: 450\n")
             (root / "docs" / "conventions").mkdir(parents=True)
             victim = Path(tmp) / "bash_profile"
-            (root / "docs" / "conventions" / "code-metrics.yaml").symlink_to(victim)
+            docs_file(root).symlink_to(victim)
             result = run("--dir", str(root))
             self.assertEqual(result.returncode, 1, result.stdout)
             self.assertIn("symlink", result.stderr)
@@ -244,9 +265,7 @@ class SetupApplyTests(unittest.TestCase):
             result = run("--dir", str(root))
             self.assertEqual(result.returncode, 1, result.stdout)
             self.assertIn("symlink", result.stderr)
-            self.assertFalse(
-                (root / "docs" / "conventions" / "code-metrics.yaml").exists()
-            )
+            self.assertFalse(docs_file(root).exists())
 
     def test_a_symlinked_docs_dir_is_refused_and_never_written_through(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -263,18 +282,17 @@ class SetupApplyTests(unittest.TestCase):
     def test_unknown_carried_keys_are_dropped_and_named(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / ".claude").mkdir()
-            (root / ".claude" / "code-metrics.yaml").write_text(
+            write_legacy(
+                root,
                 "size:\n  file_lines: 450\n  bogus: 1\n"
                 "oauth_token: gho_example\n"
                 "languages:\n  go:\n    enabled: false\n",
-                encoding="utf-8",
             )
             result = run("--dir", tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
-            target = root / "docs" / "conventions" / "code-metrics.yaml"
+            target = docs_file(root)
             self.assertEqual(
-                yaml_subset.parse(target.read_text(encoding="utf-8")),
+                parsed(target),
                 {"size": {"file_lines": 450}, "languages": {"go": {"enabled": False}}},
             )
             self.assertIn("oauth_token", result.stderr)
@@ -282,7 +300,7 @@ class SetupApplyTests(unittest.TestCase):
             self.assertNotIn("gho_example", target.read_text(encoding="utf-8"))
 
     def test_help_prints_usage_even_with_docstrings_stripped(self) -> None:
-        result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        result = subprocess.run(
             [sys.executable, "-OO", str(SCRIPT), "--help"],
             capture_output=True,
             text=True,

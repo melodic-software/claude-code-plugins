@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -39,8 +40,6 @@ ADD_FLAGS = [
 def check_all_results(
     tmp: str, name: str, rows: list[tuple[str, str, str, str | None]]
 ) -> str:
-    """Run check-all.sh over (number, repo, tracked_status, title) snapshot rows,
-    with gh stubbed to answer each issue with that title (None: the lookup fails)."""
     work = Path(tmp) / name
     (work / "answers").mkdir(parents=True)
     stub = work / "gh"
@@ -62,9 +61,7 @@ def check_all_results(
         "RUNNER_TEMP": tmp,
     }
     bash = shutil.which("bash") or "bash"
-    subprocess.run(  # noqa: S603  # trusted bash executable running local test script
-        [bash, str(CHECK_ALL)], env=env, check=True, capture_output=True
-    )
+    subprocess.run([bash, str(CHECK_ALL)], env=env, check=True, capture_output=True)
     return str(work / "check-all-results.tsv")
 
 
@@ -75,17 +72,16 @@ def add_argv(tmp: str, title: str = "t") -> list[str]:
 
 def run(argv: list[str]) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
-    saved = sys.argv
-    sys.argv = ["registry_manager.py", *argv]
-    try:
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            try:
-                rm.main()
-                rc = 0
-            except SystemExit as exc:
-                rc = exc.code if isinstance(exc.code, int) else 1
-    finally:
-        sys.argv = saved
+    with (
+        mock.patch.object(sys, "argv", ["registry_manager.py", *argv]),
+        contextlib.redirect_stdout(out),
+        contextlib.redirect_stderr(err),
+    ):
+        try:
+            rm.main()
+            rc = 0
+        except SystemExit as exc:
+            rc = exc.code if isinstance(exc.code, int) else 1
     return rc, out.getvalue(), err.getvalue()
 
 
@@ -180,19 +176,40 @@ class TestMalformedRegistry(unittest.TestCase):
             self.assertIn("Invalid schema", err)
 
 
-class TestDataDirResolution(unittest.TestCase):
-    """Another plugin's SessionStart hook can export its own data dir into every
-    Bash call as CLAUDE_PLUGIN_DATA; the registry must never resolve there."""
+class TestStaleness(unittest.TestCase):
+    def test_stats_counts_the_issues_that_list_stale_14_returns(self) -> None:
+        issues = [
+            {"number": 1, "last_checked": "2026-09-17"},
+            {"number": 2, "last_checked": "2026-09-16"},
+            {"number": 3},
+        ]
+        with mock.patch.object(rm, "_today", return_value=date(2026, 9, 30)):
+            stats = rm.action_stats(issues)
+        self.assertIn("2 stale (14d+)", stats["message"])
 
+
+class TestDataDirResolution(unittest.TestCase):
     CACHED_ROOT = Path("/h/.claude/plugins/cache/acme/harness-ops/1.2.0")
 
-    def resolve(self, env_value: str, home: Path) -> Path:
+    def setUp(self) -> None:
+        env = mock.patch.dict(os.environ)
+        env.start()
+        self.addCleanup(env.stop)
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+
+    def resolve(
+        self,
+        env_value: str,
+        home: Path,
+        root: Path = CACHED_ROOT,
+        flag: Path | None = None,
+    ) -> Path:
         with (
             mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": env_value}),
             mock.patch.object(Path, "home", return_value=home),
-            mock.patch.object(rm, "PLUGIN_ROOT", self.CACHED_ROOT),
+            mock.patch.object(rm, "PLUGIN_ROOT", root),
         ):
-            return rm.resolve_data_dir(None)
+            return rm.resolve_data_dir(flag)
 
     def test_inherited_value_naming_this_plugin_is_used(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -207,15 +224,18 @@ class TestDataDirResolution(unittest.TestCase):
                 got, home / ".claude" / "plugins" / "data" / "harness-ops-acme"
             )
 
+    def test_the_fallback_is_under_the_configured_config_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            os.environ["CLAUDE_CONFIG_DIR"] = str(Path(tmp) / "cfg")
+            self.assertEqual(
+                self.resolve("", Path(tmp) / "home"),
+                Path(tmp) / "cfg" / "plugins" / "data" / "harness-ops-acme",
+            )
+
     def test_outside_the_plugin_cache_the_fallback_is_the_inline_data_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
-            with (
-                mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": ""}),
-                mock.patch.object(Path, "home", return_value=home),
-                mock.patch.object(rm, "PLUGIN_ROOT", Path("/src/plugins/harness-ops")),
-            ):
-                got = rm.resolve_data_dir(None)
+            got = self.resolve("", home, root=Path("/src/plugins/harness-ops"))
             self.assertEqual(
                 got, home / ".claude" / "plugins" / "data" / "harness-ops-inline"
             )
@@ -248,12 +268,7 @@ class TestDataDirResolution(unittest.TestCase):
         self.assertIsNone(args.data_dir)
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp) / "home"
-            with (
-                mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": ""}),
-                mock.patch.object(Path, "home", return_value=home),
-                mock.patch.object(rm, "PLUGIN_ROOT", self.CACHED_ROOT),
-            ):
-                got = rm.resolve_data_dir(args.data_dir)
+            got = self.resolve("", home, flag=args.data_dir)
             self.assertEqual(
                 got, home / ".claude" / "plugins" / "data" / "harness-ops-acme"
             )

@@ -5,8 +5,7 @@ These tests resolve behavior the official docs leave unspecified for the extensi
 playbook](migration-playbook.md)). Each records the commands used and the observed result, so the
 contract rests on verified behavior rather than inference.
 
-Run 2026-07-12 against Claude Code 2.1.207 on Windows. Re-verify fresh before relying on a result, per
-[a date is never authority](contracts/upstream-drift/README.md#a-date-is-never-authority). The rig was a throwaway `smoketest` plugin declaring five
+Run 2026-07-12 against Claude Code 2.1.207 on Windows. Re-verify fresh before relying on a result: the date is not authority. The rig was a throwaway `smoketest` plugin declaring five
 `userConfig` options: a plain `string`, a `sensitive` `string`, a `directory`, a `file`, and a
 `required` `string`. It was published through a throwaway local marketplace and installed into a
 scratch consumer repo. All rig artifacts were removed after the run.
@@ -191,10 +190,8 @@ claude -p "/smokemulti:echo" --plugin-dir <rig>/smokemulti \
   bare name alone.
 - **The CLI's own advisory prints the suffixed form.** Test C observed:
   `run /plugin configure smoketest@<marketplace> in Claude Code`, not `smoketest` alone.
-- **On 2.1.207 `claude plugin` had no `configure` subcommand** (verified against
-  `claude plugin --help`); `/plugin configure` was an interactive slash command only, there was no
-  headless probe of bare-vs-qualified resolution, and the docs named neither spelling. The CLI
-  reference now documents `claude plugin configure` and which id form it accepts:
+- **No headless probe of bare-vs-qualified resolution was possible on 2.1.207** (Test C), and the
+  docs named neither spelling. The CLI reference now documents which id form it accepts:
   [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure).
   It agrees with the fleet decision below.
 

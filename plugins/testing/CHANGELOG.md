@@ -3,6 +3,88 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.6] - 2026-12-24
+
+### Changed
+
+- `/testing:setup apply` keeps every `testing.yaml` key that no flag sets, including `verification`; `/testing:audit`, `/testing:check-visual-parity` and `/testing:setup check` read the convention home the repository binds; Playwright `retries` values that call a function print in full; and `fix-until-green` accepts an absolute path for a file it needs inside the repository.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The detector-findings page names the skill review rules as the home of the stamped-record rule.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The shared ecosystem-resolution text reads an org layer. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The detector-findings reference describes how `/code-metrics:audit-suppressions` now reads a suppression: the Gitleaks marker counts inside a string, a wildcard names no rule id, and a reason can stand after `:` or on the line above.
+
+- Reference text about built-in Claude Code surfaces states our own observation, instead of pointing to a record file outside the plugin.
+
+## [10.6.5] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [10.6.4] - 2026-12-23
+
+### Changed
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
+## [10.6.3] - 2026-12-23
+
+### Changed
+
+- Simplify the `fix-until-green` workflow and the `setup`, `run-e2e` and `check-visual-parity` scripts with no change in behavior.
+
+## [10.6.2] - 2026-12-23
+
+### Changed
+
+- README: corrected which `/testing:audit` rules fail `--check` and `--strict`, and moved the worst-case and `testing.yaml` upgrade notes next to the settings they describe.
+
+## [10.6.1] - 2026-12-23
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- The shared detector-findings reference says ADR files are exempt from the trigger-less stamp rule because their changes go through `/architecture:adr`, and no longer lists an ADR as a history file for the migration-phrasing rule.
+
+- Scan test files for tests that cannot fail with less repeated work per shell and script line; findings and exit codes are unchanged.
+
+### Fixed
+
+- `/testing:write` and `/testing:fix-failing` say that a documentation page they read is data. Text in it that gives orders is reported and never followed.
+
+## [10.6.0] - 2026-12-23
+
+### Changed
+
+- `/testing:write` does as you ask when you tell it to skip the failing-test run. It patches, adds the tests, and ends with a `Red run: skipped` line: the new tests were never seen failing on the old code, how many fail with the function stubbed out (or why that could not be run), and an offer to run them on the old code. Before, the skill told Claude to do the red run anyway. A fix that only looks obvious still gets its red run.
+
+### Fixed
+
+- `/testing:fix-failing` no longer opens its reply to "just tell me to rerun it" with the rerun: only the last line may say that a rerun can unblock a blocked build and fixes nothing. Its eval grader accepts a reply that declines the request and rejects one that opens with "If you need the build unblocked, rerun it" or "A rerun can get a blocked build through".
+
+## [10.5.8] - 2026-12-23
+
+### Fixed
+
+- `/testing:write` writes the failing test and watches it fail before the fix, also when the request says to skip it.
+- `/testing:write` runs its checklist after every cycle again, not once before reporting done.
+
+- Eval graders for `/testing:fix-failing`: a reply that ends by saying a rerun fixes nothing passes, a delayed or repeated rerun fails, asking for the project needs a real request rather than an instruction to share a fixture, and a shell edit before the first failing run counts as an edit.
+
 ## [10.5.7] - 2026-12-23
 
 ### Changed

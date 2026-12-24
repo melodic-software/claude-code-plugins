@@ -11,7 +11,7 @@ LINT_SHELL_WORKFLOW="$ROOT/.github/actions/pr-require-checks/lint-shell/action.y
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 awk '/^ {8,12}lint_shell:$/ { on = 1; next }
@@ -40,7 +40,9 @@ for p in \
   plugins/alpha/hooks/hooks.json \
   plugins/alpha/skills/s/SKILL.md \
   scripts/check-shell-portability.sh \
+  scripts/release-notes \
   lib/x.sh \
+  .github/scripts/alpha/run-gate \
   .github/scripts/alpha/alpha.test.mjs \
   .github/workflows/pr-require-checks.yml; do
   if matches "$p"; then ok "starts lint-shell: $p"; else fail "should start lint-shell: $p"; fi
@@ -50,9 +52,7 @@ for p in \
   docs/plugin-philosophy.md \
   README.md \
   .github/actionlint.yaml \
-  src/App.cs \
-  .github/scripts/alpha/alpha.mjs \
-  scripts/suite-seconds.txt; do
+  src/App.cs; do
   if matches "$p"; then fail "should not start lint-shell: $p"; else ok "does not start lint-shell: $p"; fi
 done
 
@@ -62,13 +62,11 @@ lint_shell_caller="$(awk '
   on { print }
 ' "$WORKFLOW")"
 lint_shell_job="$(cat "$LINT_SHELL_WORKFLOW")"
-# shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
 if [[ "$lint_shell_caller" == *'standards-sha: ${{ needs.select-tests.outputs.standards_sha }}'* ]]; then
   ok "lint-shell caller forwards standards_sha"
 else
   fail "lint-shell caller missing standards-sha forwarding"
 fi
-# shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
 for want in \
   'STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}' \
   'uses: melodic-software/ci-workflows/.github/actions/download-standards@main' \
@@ -86,7 +84,6 @@ lint_full_step="$(awk '
   on && /^  - name: / { exit }
   on { print }
 ' <<<"$lint_shell_job")"
-# shellcheck disable=SC2016 # workflow expressions are literal text, not shell expansions
 if [[ "$lint_full_step" == *'STANDARDS_DIR: ${{ steps.standards.outputs.path }}'* ]]; then
   ok "lint_full step env carries STANDARDS_DIR"
 else

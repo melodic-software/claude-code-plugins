@@ -1,24 +1,19 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { openBreaker, readBreaker } from "../scripts/lib/breaker.mjs";
 import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
 import { effortChoices, models } from "../scripts/lib/models.mjs";
 import { update, configKeys, readCachedPage, versionSource } from "../scripts/lib/update.mjs";
 import { usage } from "../scripts/lib/usage.mjs";
-import { cli, noOperatorSettings } from "./support/world.mjs";
+import { cli, cliEnv, fakeAgy, fakeLauncher, fixtures, scratch, world as baseWorld } from "./support/world.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const fixtures = join(here, "fixtures");
 const helpDir = join(fixtures, "help-0.168.0");
-const scratch = mkdtempSync(join(tmpdir(), "external-agents-update-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const codex = loadProvider("codex");
-const fakeCodex = { path: process.execPath, args: [join(fixtures, "fake-codex.mjs")], shell: false };
 const DOCS = "https://learn.chatgpt.com/docs/llms.txt";
 const REFERENCE = "https://learn.chatgpt.com/docs/config-file/config-reference.md";
 const RELEASES = "https://api.github.com/repos/openai/codex/releases/latest";
@@ -45,17 +40,9 @@ function web({ latest = "rust-v0.168.0", docs = 200, reference = referenceText }
   return { fetch, readPage, calls, opts: { fetch, readPage } };
 }
 
-let count = 0;
-function world(scenario = {}, { local } = {}) {
-  const root = join(scratch, `w${(count += 1)}`);
-  const cwd = join(root, "cwd");
-  const dataDir = join(root, "data");
-  mkdirSync(join(cwd, "docs", "conventions"), { recursive: true });
-  mkdirSync(dataDir);
-  if (local) writeFileSync(join(cwd, "docs", "conventions", "external-agents.local.yaml"), local);
-  const file = join(root, "scenario.json");
-  writeFileSync(file, JSON.stringify({ record: join(root, "calls.jsonl"), version: "codex-cli 0.168.0\n", help: realHelp, answers: { "debug models": { stdout: catalog } }, ...scenario }));
-  return { opts: { product: "codex", cwd, dataDir, binary: fakeCodex, now: () => noon, operatorSettings: noOperatorSettings, env: { ...process.env, FAKE_SCENARIO: file } }, dataDir };
+function world(scenario = {}, layers) {
+  const w = baseWorld({ version: "codex-cli 0.168.0\n", help: realHelp, answers: { "debug models": { stdout: catalog } }, ...scenario }, layers);
+  return { opts: { ...w.opts, now: () => noon }, dataDir: w.dataDir };
 }
 const lines = (got) => got.stdout.split("\n");
 
@@ -317,25 +304,18 @@ printf '${status} %s text/plain' "$1"
 
 describe("the update command", () => {
   test("update with no product is a usage error", () => {
-    const { CLAUDE_PLUGIN_DATA: _unset, ...bare } = process.env;
-    const got = cli(["update"], { cwd: scratch, env: { ...bare, CLAUDE_PLUGIN_DATA: join(scratch, "external-agents-cli-data") } });
+    const got = cli(["update"], { cwd: scratch, env: cliEnv() });
     assert.equal(got.status, 2);
     assert.match(got.stdout, /^external-agents: refused: invalid product/);
   });
 });
 
-const fakeAgy = { path: process.execPath, args: [join(fixtures, "fake-agy.mjs")], shell: false };
 const agyHelp = "Usage: agy [options]\n  --effort                        Reasoning effort (low|medium|high)\n  --model                         Model\n";
 const agyModels = "model-x-high\tModel X (High)\nmodel-x-low\tModel X (Low)\n";
 
 function agyWorld(answers = {}) {
-  const root = join(scratch, `w${(count += 1)}`);
-  const cwd = join(root, "cwd");
-  mkdirSync(cwd, { recursive: true });
-  const file = join(root, "scenario.json");
-  writeFileSync(file, JSON.stringify({ record: join(root, "calls.jsonl"), answers: { "--help": { stdout: agyHelp }, models: { stdout: agyModels }, ...answers } }));
-  const calls = () => readFileSync(join(root, "calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).argv.join(" "));
-  return { opts: { product: "antigravity", cwd, dataDir: join(root, "data"), binary: fakeAgy, now: () => noon, operatorSettings: noOperatorSettings, env: { ...process.env, FAKE_SCENARIO: file } }, calls };
+  const w = baseWorld({ answers: { "--help": { stdout: agyHelp }, models: { stdout: agyModels }, ...answers } });
+  return { opts: { ...w.opts, product: "antigravity", binary: fakeAgy, now: () => noon }, calls: () => w.calls().map((c) => c.argv.join(" ")) };
 }
 
 describe("models", () => {
@@ -452,6 +432,22 @@ describe("models", () => {
     assert.ok(!existsSync(join(w.dataDir, "cli-facts")));
   });
 
+  test("models and usage name a missing CLI with the same reason, exit 4", async () => {
+    const w = world();
+    const empty = join(w.opts.cwd, "empty-path");
+    mkdirSync(empty);
+    for (const command of [models, usage]) {
+      const got = await command({ ...w.opts, binary: undefined, env: { PATH: empty, PATHEXT: ".EXE" } });
+      assert.equal(got.code, 4);
+      assert.equal(JSON.parse(got.stdout).reason, "codex not found (tried PATH (codex)); install it, or set codex.binary_path");
+    }
+  });
+
+  test("an unknown product is refused, exit 2, by update, models and usage", async () => {
+    const w = world();
+    for (const command of [update, models, usage]) assert.equal((await command({ ...w.opts, product: "nobody" })).code, 2);
+  });
+
   test("a model list the record cannot read is failed, exit 1, naming the command", async () => {
     const got = await models(world({ answers: { "debug models": { stdout: "not json" } } }).opts);
     assert.equal(got.code, 1);
@@ -465,69 +461,44 @@ describe("models", () => {
   });
 
   test("an unknown product is refused with exit 2, as JSON", () => {
-    const { CLAUDE_PLUGIN_DATA: _unset, ...bare } = process.env;
-    const got = cli(["models", "nope"], { cwd: scratch, env: { ...bare, CLAUDE_PLUGIN_DATA: join(scratch, "external-agents-cli-data") } });
+    const got = cli(["models", "nope"], { cwd: scratch, env: cliEnv() });
     assert.equal(got.status, 2);
     assert.deepEqual([JSON.parse(got.stdout).product, JSON.parse(got.stdout).status], ["nope", "refused"]);
   });
 });
 
 describe("usage", () => {
-  const windows = process.platform === "win32";
-
-  function cliEnv(root, { product, fake, scenario }) {
-    const cwd = join(root, "cwd");
-    const home = join(cwd, "docs", "conventions");
-    const tools = join(root, "tools");
-    const dataDir = join(root, "external-agents-cli-data");
-    mkdirSync(home, { recursive: true });
-    mkdirSync(tools, { recursive: true });
-    mkdirSync(dataDir, { recursive: true });
-    const binaryName = product === "antigravity" ? "agy" : product;
-    const wrapper = join(tools, windows ? `${binaryName}.cmd` : binaryName);
-    writeFileSync(wrapper, windows ? `@"${process.execPath}" "${fake}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`);
-    chmodSync(wrapper, 0o755);
-    writeFileSync(join(home, "external-agents.local.yaml"), `schema: 1\n${product}:\n  binary_path: "${wrapper.replace(/\\/g, "/")}"\n`);
-    const scenarioFile = join(root, "scenario.json");
-    const callsFile = join(root, "calls.jsonl");
-    writeFileSync(scenarioFile, JSON.stringify({ record: callsFile, ...scenario }));
-    const { CLAUDE_PLUGIN_DATA: _unset, ...bare } = process.env;
-    return {
-      cwd,
-      dataDir,
-      env: { ...bare, CLAUDE_PLUGIN_DATA: dataDir, FAKE_SCENARIO: scenarioFile },
-      calls: () => (existsSync(callsFile) ? readFileSync(callsFile, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []),
-    };
+  function cliWorld(scenario, ...launcher) {
+    const w = baseWorld(scenario);
+    const dataDir = join(dirname(w.cwd), "external-agents-cli-data");
+    mkdirSync(dataDir);
+    writeFileSync(join(w.cwd, "docs", "conventions", "external-agents.local.yaml"), fakeLauncher(w, ...launcher).yaml);
+    return { options: { cwd: w.cwd, env: { ...w.opts.env, CLAUDE_PLUGIN_DATA: dataDir } }, calls: w.calls };
   }
 
   test("Codex usage sends initialize, initialized and account/rateLimits/read, ignores notifications, normalizes percent used, and prints no account or plan fields", async () => {
-    const root = join(scratch, `u${(count += 1)}`);
     const resetEpoch = 1795420800;
-    const env = cliEnv(root, {
-      product: "codex",
-      fake: join(fixtures, "fake-codex.mjs"),
-      scenario: {
-        app_server: {
-          messages: [
-            { id: 0, result: { userAgent: "fake-codex/0.1.0" } },
-            { method: "remoteControl/status/changed", params: { enabled: false } },
-            {
-              id: 1,
-              result: {
-                rateLimits: {
-                  limitId: "acct_secret_99",
-                  planType: "super-secret-plan",
-                  primary: { usedPercent: 28, windowDurationMins: 300, resetsAt: resetEpoch },
-                  secondary: null,
-                },
-                ordinaryUsageAllowed: true,
+    const w = cliWorld({
+      app_server: {
+        messages: [
+          { id: 0, result: { userAgent: "fake-codex/0.1.0" } },
+          { method: "remoteControl/status/changed", params: { enabled: false } },
+          {
+            id: 1,
+            result: {
+              rateLimits: {
+                limitId: "acct_secret_99",
+                planType: "super-secret-plan",
+                primary: { usedPercent: 28, windowDurationMins: 300, resetsAt: resetEpoch },
+                secondary: null,
               },
+              ordinaryUsageAllowed: true,
             },
-          ],
-        },
+          },
+        ],
       },
-    });
-    const got = cli(["usage", "codex"], { cwd: env.cwd, env: env.env });
+    }, "codex");
+    const got = cli(["usage", "codex"], w.options);
     assert.equal(got.status, 0, got.stdout + got.stderr);
     assert.doesNotMatch(got.stdout, /acct_secret_99|super-secret-plan/);
     assert.deepEqual(JSON.parse(got.stdout), {
@@ -537,7 +508,7 @@ describe("usage", () => {
       resets_at: new Date(resetEpoch * 1000).toISOString(),
       source: "codex app-server (account/rateLimits/read)",
     });
-    const calls = env.calls();
+    const calls = w.calls();
     assert.equal(calls.length, 1);
     assert.deepEqual(calls[0].argv, ["app-server"]);
     const sent = calls[0].stdin_lines.map((l) => JSON.parse(l));
@@ -547,28 +518,23 @@ describe("usage", () => {
   });
 
   test("usage codex reports the secondary window when it has less left than the primary", () => {
-    const root = join(scratch, `u${(count += 1)}`);
-    const env = cliEnv(root, {
-      product: "codex",
-      fake: join(fixtures, "fake-codex.mjs"),
-      scenario: {
-        app_server: {
-          messages: [
-            { id: 0, result: { userAgent: "fake-codex/0.1.0" } },
-            {
-              id: 1,
-              result: {
-                rateLimits: {
-                  primary: { usedPercent: 10, windowDurationMins: 300, resetsAt: 1795420800 },
-                  secondary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: 1795900000 },
-                },
+    const w = cliWorld({
+      app_server: {
+        messages: [
+          { id: 0, result: { userAgent: "fake-codex/0.1.0" } },
+          {
+            id: 1,
+            result: {
+              rateLimits: {
+                primary: { usedPercent: 10, windowDurationMins: 300, resetsAt: 1795420800 },
+                secondary: { usedPercent: 100, windowDurationMins: 10080, resetsAt: 1795900000 },
               },
             },
-          ],
-        },
+          },
+        ],
       },
-    });
-    const got = cli(["usage", "codex"], { cwd: env.cwd, env: env.env });
+    }, "codex");
+    const got = cli(["usage", "codex"], w.options);
     assert.equal(got.status, 0, got.stdout + got.stderr);
     const reading = JSON.parse(got.stdout);
     assert.equal(reading.remaining, 0);
@@ -607,25 +573,20 @@ describe("usage", () => {
   });
 
   test("Antigravity usage works through the external-agents CLI and passes -p=/usage intact", () => {
-    const root = join(scratch, `u${(count += 1)}`);
     const response = "Group A\tFive Hour Limit Remaining\t65%\t2026-11-23T05:00:00Z\n";
-    const env = cliEnv(root, {
-      product: "antigravity",
-      fake: join(fixtures, "fake-agy.mjs"),
-      scenario: {
-        answers: {
-          "--output-format json -p=/usage": { stdout: `${JSON.stringify({ status: "SUCCESS", num_turns: 0, response })}\n` },
-        },
+    const w = cliWorld({
+      answers: {
+        "--output-format json -p=/usage": { stdout: `${JSON.stringify({ status: "SUCCESS", num_turns: 0, response })}\n` },
       },
-    });
-    const got = cli(["usage", "antigravity"], { cwd: env.cwd, env: env.env });
+    }, "agy", "antigravity", fakeAgy);
+    const got = cli(["usage", "antigravity"], w.options);
     assert.equal(got.status, 0, got.stdout + got.stderr);
     const doc = JSON.parse(got.stdout);
     assert.equal(doc.status, "ok");
     assert.equal(doc.remaining, 0.65);
     assert.equal(doc.window, "Five Hour");
     assert.equal(doc.windows.length, 1);
-    assert.deepEqual(env.calls()[0].argv, ["--output-format", "json", "-p=/usage"]);
+    assert.deepEqual(w.calls()[0].argv, ["--output-format", "json", "-p=/usage"]);
   });
 
   test("Codex usage returns unavailable on timeout", async () => {
@@ -673,8 +634,7 @@ describe("usage", () => {
   });
 
   test("usage prints unavailable with exit 2 for an unknown product, and --help lists usage", () => {
-    const { CLAUDE_PLUGIN_DATA: _unset, ...bare } = process.env;
-    const env = { ...bare, CLAUDE_PLUGIN_DATA: join(scratch, "external-agents-cli-data") };
+    const env = cliEnv();
     const bad = cli(["usage", "nope"], { cwd: scratch, env });
     assert.equal(bad.status, 2);
     assert.equal(JSON.parse(bad.stdout).status, "unavailable");

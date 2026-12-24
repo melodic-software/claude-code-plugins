@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
-# A git work tree with no adhd.yaml at any layer, so native suggestions resolve on by default.
+# A git work tree, with a team adhd.yaml that sets native_suggestions: on.
 set -euo pipefail
 git init -q
+mkdir -p docs/conventions
+printf 'native_suggestions: on\n' >docs/conventions/adhd.yaml

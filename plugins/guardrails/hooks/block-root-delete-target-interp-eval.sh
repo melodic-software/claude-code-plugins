@@ -8,7 +8,6 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
-# shellcheck disable=SC2016  # literal regex text; invoked from rdt_interp_check
 rdt_ix_code() {
   local lang="$1" ix_m="" ix_cm="" ix_ri k
   local -a ix_v=() ix_k=() ix_re=()
@@ -73,7 +72,6 @@ rdt_ix_code() {
   return 0
 }
 
-# shellcheck disable=SC2016  # `$_` is literal text; invoked from rdt_ix_code
 rdt_ix_calls() {
   local re="$2" m="$ix_m" name t pl imp
   local re_open='^[[:space:]]*\(' re_bare='^[[:blank:]]+[^][:space:]=,.;)}|&?+*/<>!~{-]'
@@ -192,7 +190,6 @@ rdt_ix_target() {
   return 0
 }
 
-# shellcheck disable=SC2016  # literal text; invoked from rdt_ix_target
 rdt_ix_path() {
   local v="$1" h
   case "$v" in
@@ -307,10 +304,9 @@ rdt_ix_argv() {
   HOOK_SEG_REDIR_OP=(${op[@]+"${op[@]}"})
 }
 
-# shellcheck disable=SC2034  # rdt_seg_feed is read by rdt_parse in bash-segment.sh
+# shellcheck disable=SC2034 # false-positive: rdt_seg_feed is read by rdt_parse in bash-segment.sh
 rdt_ix_shell() {
   local rdt_seg_feed=open
-  rdt_scanned=$((rdt_scanned + ${#1}))
-  ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
+  rdt_charge_scan "$1"
   rdt_parse "$1"
 }

@@ -6,31 +6,33 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-windows-drive-tmp PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-shell-words.sh
-source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
-source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 
 case "${OSTYPE:-}" in
   msys* | cygwin* | win32) ;;
   *) exit 0 ;;
 esac
 
-# shellcheck disable=SC2089,SC2090  # quotes in the character class are literal
-_DRIVE_TMP_CREATOR_QUOTED="((^|[[:space:]])sudo[[:space:]]+|^[[:space:]]*)[\"']([^[:space:]\"']*/)?(tee|mktemp|mkdir|touch|dd|tee\.exe)[\"']([[:space:]]|\$)"
-_DRIVE_TMP_CREATOR_UNQUOTED="((^|[[:space:]])sudo[[:space:]]+|^[[:space:]]*)([^[:space:]\"']*/)?(tee|mktemp|mkdir|touch|dd|tee\.exe)([[:space:]]|\$)"
-_DRIVE_TMP_CREATOR_BARE="[[:space:]](tee|mktemp|mkdir|touch|dd|tee\.exe)([[:space:]]|\$)"
-_DRIVE_TMP_COPY_QUOTED="((^|[[:space:]])sudo[[:space:]]+|^[[:space:]]*)[\"']([^[:space:]\"']*/)?(cp|mv|install|install\.exe|copy-item|move-item|copy|move|cpi|mi)[\"']([[:space:]]|\$)"
-_DRIVE_TMP_COPY_UNQUOTED="((^|[[:space:]])sudo[[:space:]]+|^[[:space:]]*)([^[:space:]\"']*/)?(cp|mv|install|install\.exe|copy-item|move-item|copy|move|cpi|mi)([[:space:]]|\$)"
-_DRIVE_TMP_COPY_BARE="[[:space:]](cp|mv|install|install\.exe|copy-item|move-item|copy|move|cpi|mi)([[:space:]]|\$)"
+_DRIVE_TMP_CREATORS='tee|mktemp|mkdir|touch|dd|tee\.exe'
+_DRIVE_TMP_COPIERS='cp|mv|install|install\.exe|copy-item|move-item|copy|move|cpi|mi'
+_DRIVE_TMP_LEAD='((^|[[:space:]])sudo[[:space:]]+|^[[:space:]]*)'
+_DRIVE_TMP_CREATOR_QUOTED="${_DRIVE_TMP_LEAD}[\"']([^[:space:]\"']*/)?($_DRIVE_TMP_CREATORS)[\"']([[:space:]]|\$)"
+_DRIVE_TMP_CREATOR_UNQUOTED="${_DRIVE_TMP_LEAD}([^[:space:]\"']*/)?($_DRIVE_TMP_CREATORS)([[:space:]]|\$)"
+_DRIVE_TMP_CREATOR_BARE="[[:space:]]($_DRIVE_TMP_CREATORS)([[:space:]]|\$)"
+_DRIVE_TMP_COPY_QUOTED="${_DRIVE_TMP_LEAD}[\"']([^[:space:]\"']*/)?($_DRIVE_TMP_COPIERS)[\"']([[:space:]]|\$)"
+_DRIVE_TMP_COPY_UNQUOTED="${_DRIVE_TMP_LEAD}([^[:space:]\"']*/)?($_DRIVE_TMP_COPIERS)([[:space:]]|\$)"
+_DRIVE_TMP_COPY_BARE="[[:space:]]($_DRIVE_TMP_COPIERS)([[:space:]]|\$)"
 
 start=${EPOCHREALTIME:-}
 
@@ -58,19 +60,10 @@ FILE_PATH="${HOOK_JQ_FIELDS[2]:-}"
 
 MAX_COMMAND_LEN=16384
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local SUBJECT data
-  hook::extract_bash_subject_to SUBJECT "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$SUBJECT" form "$2"
-  hook::emit_telemetry "block-windows-drive-tmp" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_subject_tel block-windows-drive-tmp "$@"; }
 
 block() {
   local form="$1"
-  # Single-quoted on purpose: the Fix line shows the agent literal $TEMP spellings.
-  # shellcheck disable=SC2016
   printf '%s\n' \
     'BLOCKED: write target is a drive-root temp path (<drive>:\tmp), not the platform temp directory.' \
     'Fix: write under %TEMP% / $TEMP / $env:TEMP (or $TMP / $TMPDIR when they point there); /var/tmp also works.' >&2
@@ -79,7 +72,11 @@ block() {
 }
 
 if ((${#COMMAND} > MAX_COMMAND_LEN)); then
-  block "too-long"
+  _bwdt_msg=""
+  guard::too_long_to _bwdt_msg "$MAX_COMMAND_LEN"
+  printf '%s\n' "$_bwdt_msg" >&2
+  emit_tel "blocked" "too-long"
+  exit 2
 fi
 
 norm_lower() {
@@ -106,15 +103,19 @@ backslash_tmp_to_msys_root_to() {
   printf -v "$__dt_dest" '%s' "$__dt_out$__dt_rest"
 }
 
-_DRIVE_TMP_POSIX_USERTEMP=""
 _DRIVE_TMP_SKIP_POSIX=0
 
+path_at_or_under() {
+  local path dir
+  norm_lower "$1"
+  path="${NORM_OUT%/}"
+  norm_lower "$2"
+  dir="${NORM_OUT%/}"
+  [[ -n "$path" && -n "$dir" && ("$path" == "$dir" || "$path" == "$dir"/*) ]]
+}
+
 posix_tmp_maps_to_usertemp() {
-  if [[ -n "$_DRIVE_TMP_POSIX_USERTEMP" ]]; then
-    return "$_DRIVE_TMP_POSIX_USERTEMP"
-  fi
-  _DRIVE_TMP_POSIX_USERTEMP=1
-  local tmp_win="" temp_win="" temp_env mount_out mount_line tmp_n temp_n
+  local tmp_win="" temp_win="" temp_env mount_out mount_line
   local mounts="${GUARDRAILS_PROC_MOUNTS:-/proc/mounts}" m_src m_dir m_opts m_found=0 m_usertemp=0
   temp_env="${TEMP:-${TMP:-}}"
   if [[ -r "$mounts" ]]; then
@@ -127,46 +128,26 @@ posix_tmp_maps_to_usertemp() {
   fi
   if ((m_found)); then
     if ((! m_usertemp)) && [[ -n "$temp_env" ]]; then
-      if [[ "$temp_env" == /tmp || "$temp_env" == /tmp/ ]]; then
-        _DRIVE_TMP_POSIX_USERTEMP=0
-        return 0
-      fi
+      [[ "$temp_env" == /tmp || "$temp_env" == /tmp/ ]] && return 0
       temp_win="$temp_env"
       if [[ "$temp_env" == /* ]] && command -v cygpath >/dev/null 2>&1; then
         temp_win=$(cygpath -w "$temp_env" 2>/dev/null) || temp_win="$temp_env"
       fi
-      norm_lower "$tmp_win"
-      tmp_n="${NORM_OUT%/}"
-      norm_lower "$temp_win"
-      temp_n="${NORM_OUT%/}"
-      if [[ -n "$tmp_n" && -n "$temp_n" && ("$tmp_n" == "$temp_n" || "$tmp_n" == "$temp_n"/*) ]]; then
-        m_usertemp=1
-      fi
+      path_at_or_under "$tmp_win" "$temp_win" && m_usertemp=1
     fi
-    ((m_usertemp)) || return 1
-    _DRIVE_TMP_POSIX_USERTEMP=0
-    return 0
+    ((m_usertemp))
+    return
   fi
   if command -v cygpath >/dev/null 2>&1 && [[ -n "$temp_env" ]]; then
     tmp_win=$(cygpath -w /tmp 2>/dev/null) || tmp_win=""
     if [[ -n "$tmp_win" ]]; then
       temp_win=$(cygpath -w "$temp_env" 2>/dev/null) || temp_win="$temp_env"
-      norm_lower "$tmp_win"
-      tmp_n="${NORM_OUT%/}"
-      norm_lower "$temp_win"
-      temp_n="${NORM_OUT%/}"
-      if [[ -n "$tmp_n" && -n "$temp_n" && ("$tmp_n" == "$temp_n" || "$tmp_n" == "$temp_n"/*) ]]; then
-        _DRIVE_TMP_POSIX_USERTEMP=0
-        return 0
-      fi
+      path_at_or_under "$tmp_win" "$temp_win" && return 0
     fi
   fi
   mount_out=$(mount 2>/dev/null) || mount_out=""
   while IFS= read -r mount_line; do
-    if [[ "$mount_line" == *" on /tmp "* && "$mount_line" == *"usertemp"* ]]; then
-      _DRIVE_TMP_POSIX_USERTEMP=0
-      return 0
-    fi
+    [[ "$mount_line" == *" on /tmp "* && "$mount_line" == *"usertemp"* ]] && return 0
   done <<<"$mount_out"
   return 1
 }
@@ -213,6 +194,7 @@ mask_quoted_redirect_ops_to() {
 
 has_redirect_to_drive_root_tmp() {
   local s
+  [[ "$1" == *'>'* && "$1" == *'/tmp'* ]] || return 1
   mask_quoted_redirect_ops_to s "$1"
   # portability-ok: character-class angle brackets in a bash regex, not a GNU word boundary
   if [[ "$s" =~ (^|[^>&])\&?[0-9]*\>\>?[[:space:]]*[\"\']?(\/[a-z]\/tmp|[a-z]:\/tmp)(\/|[\"\'[:space:]\;|&<>()]|$) ]]; then
@@ -268,12 +250,9 @@ segment_destination_operand_to() {
   local -i __dt_npos=0 __dt_target=0 __dt_verb=0 __dt_install=0
   local __dt_strict="${3:-0}"
   local -a __dt_tokens=()
-  if ((__dt_strict)); then
-    local -
-    set -f
-  fi
-  # Intentional word-split of the static matcher subject into tokens.
-  # shellcheck disable=SC2206
+  local -
+  set -f
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted and set -f stops file name expansion
   __dt_tokens=($2)
   for __dt_tok in "${__dt_tokens[@]}"; do
     __dt_tok="${__dt_tok#\'}"
@@ -374,7 +353,7 @@ quoted_text_to_word_to() {
     [[ "$__dt_rest" == *"$__dt_q"* ]] || return 1
     __dt_body="${__dt_rest%%"$__dt_q"*}"
     __dt_rest="${__dt_rest#*"$__dt_q"}"
-    if [[ "$__dt_body" == *[[:space:]]* ]]; then
+    if [[ -n "${3:-}" || "$__dt_body" == *[[:space:]]* ]]; then
       __dt_out+="Q"
     else
       __dt_out+="$__dt_q$__dt_body$__dt_q"
@@ -386,8 +365,9 @@ quoted_text_to_word_to() {
 segment_downloader_output_operand_to() {
   local __dt_dest="$1" __dt_tok __dt_out="" __dt_expect=0 __dt_pre __dt_rest
   local -a __dt_tokens=()
-  # Intentional word-split of the static matcher subject into tokens.
-  # shellcheck disable=SC2206
+  local -
+  set -f
+  # shellcheck disable=SC2206 # false-positive: the split into words is wanted and set -f stops file name expansion
   __dt_tokens=($2)
   for __dt_tok in "${__dt_tokens[@]}"; do
     __dt_tok="${__dt_tok#\'}"
@@ -499,18 +479,6 @@ segment_writes_drive_root_tmp() {
   return 1
 }
 
-collapse_quoted_to() {
-  local __dt_dest="$1" __dt_rest="$2" __dt_bare="" __dt_q
-  while [[ "$__dt_rest" =~ ^([^\"\']*)([\"\']) ]]; do
-    __dt_bare+="${BASH_REMATCH[1]}Q"
-    __dt_q="${BASH_REMATCH[2]}"
-    __dt_rest="${__dt_rest:${#BASH_REMATCH[0]}}"
-    [[ "$__dt_rest" == *"$__dt_q"* ]] || return 1
-    __dt_rest="${__dt_rest#*"$__dt_q"}"
-  done
-  printf -v "$__dt_dest" '%s' "$__dt_bare$__dt_rest"
-}
-
 _DRIVE_TMP_DATA_ONLY="^[[:space:]]*(gh[[:blank:]]+(issue|pr)[[:blank:]]+(create|comment|edit)|git[[:blank:]]+(commit|tag)|echo|printf)([[:blank:]]+[A-Za-z0-9_.,:=@%+/-]+)*[[:blank:]]*$"
 _DRIVE_TMP_CODE_RC=""
 inline_code_can_run() {
@@ -519,7 +487,7 @@ inline_code_can_run() {
     if [[ "$TOOL_NAME" == Bash && "$COMMAND" != *[\\\$\`]* ]] &&
       [[ "$COMMAND" != *'<('* && "$COMMAND" != *'>('* ]]; then
       local bare
-      collapse_quoted_to bare "$COMMAND" && [[ "$bare" =~ $_DRIVE_TMP_DATA_ONLY ]] && _DRIVE_TMP_CODE_RC=1
+      quoted_text_to_word_to bare "$COMMAND" all && [[ "$bare" =~ $_DRIVE_TMP_DATA_ONLY ]] && _DRIVE_TMP_CODE_RC=1
     fi
   fi
   return "$_DRIVE_TMP_CODE_RC"
@@ -581,7 +549,7 @@ _DRIVE_TMP_PY_RUN_C="${_DRIVE_TMP_PY_RUN}[[:blank:]]+-c[[:blank:]]+Q[[:blank:]]*
 _DRIVE_TMP_PY_RUN_HEREDOC="${_DRIVE_TMP_PY_RUN}([[:blank:]]+-)?[[:blank:]]*<<[[:blank:]]*('[a-z_][a-z0-9_]*'|\"[a-z_][a-z0-9_]*\"|[a-z_][a-z0-9_]*)[[:blank:]]*\$"
 command_is_one_python_run() {
   local s="$1" bare first rest line tag ended=0
-  if collapse_quoted_to bare "$s" && [[ "$bare" =~ $_DRIVE_TMP_PY_RUN_C ]]; then
+  if quoted_text_to_word_to bare "$s" all && [[ "$bare" =~ $_DRIVE_TMP_PY_RUN_C ]]; then
     return 0
   fi
   [[ "$s" == *$'\n'* ]] || return 1
@@ -700,7 +668,7 @@ split_shell_pieces_to() {
 has_write_utility_with_drive_root_tmp() {
   local s="$1" raw="$2" piece
   local -a segments=() pieces=()
-  has_drive_root_tmp "$s" || [[ "$s" == *'/tmp'* ]] || return 1
+  [[ "$s" == *'/tmp'* ]] || return 1
   split_shell_segments_to segments "$s"
   for piece in "${segments[@]}"; do
     [[ -n "${piece//[[:space:]]/}" ]] || continue
@@ -729,9 +697,6 @@ if [[ -n "$FILE_PATH" ]]; then
 fi
 
 if [[ -n "$COMMAND" ]]; then
-  _DRIVE_TMP_SKIP_POSIX=0
-  _DRIVE_TMP_OPEN_RC=""
-  _DRIVE_TMP_CODE_RC=""
   _dt_lc="${COMMAND,,}"
   if [[ "$TOOL_NAME" == "Bash" && "$NORM" == *tmp* ]] && posix_tmp_maps_to_usertemp; then
     _DRIVE_TMP_SKIP_POSIX=1

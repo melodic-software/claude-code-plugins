@@ -26,8 +26,10 @@ Usage: instruction-load-stats.sh (--lines|--bytes) [--file <path>]
 
 Block-level HTML comments are stripped before counting; comments inside fenced
 code are kept. Imports follow the memory doc: relative to the importing file,
-four hops deep, code spans and fences skipped. An import outside the repository
-is listed as external and not expanded. Stat modes print one integer, exit 0.
+four hops deep, code spans and fences skipped. An import outside the repository,
+or a project rule linked from outside it, is listed as external and not counted:
+it loads only once external imports are approved. Stat modes print one integer,
+exit 0.
 EOF
 }
 
@@ -56,24 +58,15 @@ done
   exit 2
 }
 
+[[ -f "$file_arg" ]] && file_arg="$(il_realpath "$file_arg")"
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')
 [[ -n "$repo_root" ]] || repo_root="$PWD"
 cd "$repo_root" || exit 2
 PROJECT_ROOT="$(il_realpath "$repo_root")"
 IL_ROOT="$PROJECT_ROOT"
-export IL_ROOT
 
 loaded_content() {
-  tr -d '\r' <"$1" | LC_ALL=C awk '
-    function uncomment(s,   p, q, out) {
-      while ((p = index(s, "<!--")) > 0) {
-        out = out substr(s, 1, p - 1)
-        q = index(substr(s, p + 4), "-->")
-        if (q == 0) { incomment = 1; pending = substr(s, p) "\n"; return out }
-        s = substr(s, p + q + 6)
-      }
-      return out s
-    }
+  tr -d '\r' <"$1" | LC_ALL=C awk "$(<"$SCRIPT_DIR/lib/uncomment.awk")"'
     incomment {
       pending = pending $0 "\n"
       close_at = index($0, "-->")
@@ -84,7 +77,7 @@ loaded_content() {
     }
     /^[[:space:]]*```/ { fence = !fence; print; next }
     fence { print; next }
-    /<!--/ { print uncomment($0); next }
+    /^[[:space:]]*<!--/ { print uncomment($0); next }
     { print }
     END { printf "%s", pending }
   '
@@ -109,7 +102,7 @@ scope_roots() {
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     rule_frontmatter_declares "$f" paths || printf '%s\t%s\n' "$scope" "$f"
-  done < <(find "$base/rules" -name '*.md' -type f 2>/dev/null | LC_ALL=C sort)
+  done < <(rule_files "$base/rules")
 }
 
 USER_DIR="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}"
@@ -127,20 +120,13 @@ relpath() {
 }
 
 if [[ "$mode" == "--lines" || "$mode" == "--bytes" ]]; then
-  target="$file_arg"
-  if [[ -z "$target" ]]; then
-    for f in CLAUDE.md .claude/CLAUDE.md; do
-      [[ -f "$f" ]] && {
-        target="$f"
-        break
-      }
-    done
-    [[ -z "$target" ]] && target="$(agents_md_native_files | head -1)"
-  fi
+  target="${file_arg:-$(agents_md_root_file)}"
   if [[ -z "$target" || ! -f "$target" ]]; then
     echo 0
     exit 0
   fi
+  user_root="$(il_realpath "$USER_DIR")"
+  [[ "$target" == "$PROJECT_ROOT"/* || "$target" != "$user_root"/* ]] || IL_ROOT="$user_root"
   total=0
   while IFS=$'\t' read -r status path; do
     [[ "$status" == root || "$status" == import ]] || continue
@@ -151,39 +137,62 @@ if [[ "$mode" == "--lines" || "$mode" == "--bytes" ]]; then
   exit 0
 fi
 
-USER_IL_ROOT="$(il_realpath "$USER_DIR")"
-declare -A counted=()
+roots="$(always_loaded_roots)"
+declare -A walks=() counted=()
+while IFS= read -r root; do
+  [[ -z "$root" ]] || walks[$root]=pending
+done <<<"$roots"
+
+rules_as_listed() { find -L "$1/rules" -name '*.md' -type f 2>/dev/null; }
+
+walk_sharing_loaded() {
+  local scope="$1" root key status path IL_ROOT="$2" IL_LOADED="|"
+  while IFS= read -r root; do
+    key="$scope"$'\t'"$root"
+    [[ -n "${walks[$key]:-}" ]] || continue
+    walks[$key]="$(il_walk "$root")"
+    while IFS=$'\t' read -r status path; do
+      [[ "$status" == root || "$status" == import ]] && IL_LOADED+="$path|"
+    done <<<"${walks[$key]}"
+  done
+}
+
+walk_sharing_loaded project "$PROJECT_ROOT" < <(
+  printf '%s\n' CLAUDE.md .claude/CLAUDE.md
+  rules_as_listed .claude
+  echo CLAUDE.local.md
+)
+walk_sharing_loaded project "$PROJECT_ROOT" < <(printf '%s\n' AGENTS.md .claude/AGENTS.md)
+walk_sharing_loaded user "$(il_realpath "$USER_DIR")" < <(
+  printf '%s\n' "$USER_DIR/CLAUDE.md"
+  rules_as_listed "$USER_DIR"
+)
+
 rows=()
+row_keys=()
 lines_total=0
 bytes_total=0
 while IFS=$'\t' read -r scope root; do
   [[ -n "$root" ]] || continue
-  if [[ "$scope" == "user" ]]; then
-    IL_ROOT="$USER_IL_ROOT"
-  else
-    IL_ROOT="$PROJECT_ROOT"
-  fi
+  walk="$scope"$'\t'"$root"
   while IFS=$'\t' read -r status path; do
     [[ -n "$path" ]] || continue
-    case "$status" in
-      root | import)
-        [[ -n "${counted[$path]:-}" ]] && continue
-        counted[$path]=1
-        l=$(count_lines "$path")
-        b=$(count_bytes "$path")
-        lines_total=$((lines_total + l))
-        bytes_total=$((bytes_total + b))
-        rows+=("$(printf '%s\t%s\t%s\t%s\t%s' "$scope" "$status" "$l" "$b" "$(relpath "$path")")")
-        ;;
-      *)
-        key="$status $path"
-        [[ -n "${counted[$key]:-}" ]] && continue
-        counted[$key]=1
-        rows+=("$(printf '%s\t%s\t0\t0\t%s' "$scope" "$status" "$(relpath "$path")")")
-        ;;
-    esac
-  done < <(il_walk "$root")
-done < <(always_loaded_roots)
+    [[ "$status" == root && "$root" == .claude/rules/* && "$path" != "$PROJECT_ROOT"/* ]] && status=external
+    key="$status $path" l=0 b=0
+    [[ "$status" == root || "$status" == import ]] && key="$path"
+    [[ -n "${counted[$key]:-}" ]] && continue
+    counted[$key]=1
+    if [[ "$key" == "$path" ]]; then
+      [[ "$mode" == "--breakdown" ]] && l=$(count_lines "$path")
+      b=$(count_bytes "$path")
+    fi
+    bytes_total=$((bytes_total + b))
+    lines_total=$((lines_total + l))
+    [[ "$mode" == "--breakdown" ]] || continue
+    rows+=("$(printf '%s\t%s\t%s\t%s\t%s' "$scope" "$status" "$l" "$b" "$(relpath "$path")")")
+    row_keys+=("$key")
+  done <<<"${walks[$walk]}"
+done <<<"$roots"
 
 tokens=$((bytes_total / 4))
 if [[ "$mode" == "--tokens" ]]; then
@@ -192,6 +201,9 @@ if [[ "$mode" == "--tokens" ]]; then
 fi
 
 printf 'scope\tstatus\tlines\tbytes\tpath\n'
-for row in ${rows[@]+"${rows[@]}"}; do printf '%s\n' "$row"; done
+for i in "${!rows[@]}"; do
+  [[ "${row_keys[i]}" == "depth "* && -n "${counted[${row_keys[i]#depth }]:-}" ]] && continue
+  printf '%s\n' "${rows[i]}"
+done
 printf 'TOTAL\t%s\t%s\t~%s tokens (bytes/4, estimate)\n' "$lines_total" "$bytes_total" "$tokens"
 exit 0

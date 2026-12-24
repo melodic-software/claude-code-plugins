@@ -1,7 +1,8 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # JIRA_FIX/OUT/ERR/RC are read by the sourcing test files, not within this helper
+# shellcheck disable=SC2034 # outside-limit: only the test files that source this file read JIRA_FIX, JIRA_EMPTY_PAGE, OUT, ERR and RC
 
 JIRA_FIX=""
+JIRA_EMPTY_PAGE='{"issues":[],"nextPageToken":null,"isLast":true}'
 
 jira_fixture_init() {
   JIRA_FIX="$(mktemp -d)"
@@ -18,6 +19,13 @@ printf '%s\n%s' "$b" "$st"
 MOCK
   chmod +x "$JIRA_FIX/curl"
 }
+
+jira_respond() {
+  printf '%s' "$2" >"$JIRA_FIX/$1.body"
+  printf '%s' "${3:-200}" >"$JIRA_FIX/$1.status"
+}
+
+jira_sent_data() { awk '/^--data$/{getline; print; exit}' "$JIRA_FIX/$1.args"; }
 
 jira_write_binding() {
   local extra="${2:-}"

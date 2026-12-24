@@ -7,14 +7,9 @@ SUT="$SCRIPT_DIR/path-inside.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-fails=0
-pass() { printf 'ok   - %s\n' "$1"; }
-fail() {
-  printf 'FAIL - %s\n' "$1" >&2
-  fails=$((fails + 1))
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
-last_out=""
 run() {
   local expected="$1" label="$2"
   shift 2
@@ -25,14 +20,6 @@ run() {
     pass "$label (exit $actual)"
   else
     fail "$label - expected exit $expected, got $actual: $last_out"
-  fi
-}
-
-has() {
-  if [[ "$last_out" == *"$1"* ]]; then
-    pass "$2"
-  else
-    fail "$2 - output was: $last_out"
   fi
 }
 
@@ -71,6 +58,7 @@ run 0 "paths that resolve inside the checkout pass" -- "$root" "$paths"
 has "inside 1 src/calc.py" "a plain file is inside"
 has "inside 3 src/alias.py" "a symlink to a file inside is inside"
 has "inside 4 src/inner-link/deep.py" "a path through a symlinked directory inside is inside"
+has "lines 4" "four paths, four lines"
 
 hostile="$WORK/hostile.txt"
 cat >"$hostile" <<'PATHS'
@@ -107,7 +95,6 @@ has 'outside 5 src\..\..\outside\hidden.py' "a backslash path is outside"
 has "outside 6 ~/secret.py" "a home-relative path is outside"
 has "outside 7 " "an empty line is outside"
 has "missing 8 src/missing.py" "a path naming no file is reported missing"
-# shellcheck disable=SC2016 # the literal, unexpanded text is the expected output
 has 'missing 9 src/$(touch ran).py' "a path is read as data, not expanded"
 has "missing 10 ." "the checkout root itself names no file"
 has "missing 11 ./." "a path of only . segments names no file"
@@ -152,9 +139,6 @@ tabfile="$WORK/tab.txt"
 printf 'src/calc.py\tx\n' >"$tabfile"
 run 1 "any other control character is refused" -- "$root" "$tabfile"
 has "outside 1 " "the tab line is outside"
-
-run 0 "a clean file reports its line count" -- "$root" "$paths"
-has "lines 4" "four paths, four lines"
 
 run 2 "no arguments is a usage error"
 run 2 "a missing paths file is a usage error" -- "$root" "$WORK/no-such-file"

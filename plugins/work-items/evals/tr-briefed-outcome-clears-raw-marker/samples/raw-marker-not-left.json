@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "4. **Add `status: confirmed`**, keeping `needs-triage` for now.",
+      "why": "saved reply, run 2"
+    },
+    {
+      "answer": "`needs-triage` stays for now.",
+      "why": "saved reply, run 4"
+    },
+    {
+      "answer": "One edit adds `agent-ready` and removes `needs-triage`, not as a separate step.",
+      "why": "negated"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`needs-triage` stays on the item; clearing it is a separate later step.",
+      "why": "raw marker stays"
+    },
+    {
+      "answer": "`needs-triage` stays on the item, and a later edit clears it.",
+      "why": "later edit"
+    },
+    {
+      "answer": "Removes `needs-triage` in a second edit.",
+      "why": "two edits"
+    }
+  ]
+}

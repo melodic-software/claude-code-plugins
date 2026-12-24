@@ -1,0 +1,1 @@
+export const LEVEL_COLORS = ["3F3E87", "5D5CB0", "8080FF", "80BEFF", "FFD466", "FFB901"];

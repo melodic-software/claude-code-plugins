@@ -5,7 +5,7 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-TpmBitLocker' `
         -AsObject 'Invoke-TpmBitLockerAsObject' -LibScript 'Test-IsElevated.ps1'
 
-    function New-MockBitLockerVolume {
+    function Build-MockBitLockerVolume {
         param(
             [string] $ProtectionStatus = 'On',
             [string] $EncryptionMethod = 'XtsAes256',
@@ -37,7 +37,7 @@ Describe 'Test-TpmBitLocker -- severity rubric (elevated)' -Tag 'check' {
     It 'reports OK when TPM is owned+enabled and system volume is protected' {
         Mock Test-IsElevated { $true }
         Mock Get-Tpm { [pscustomobject]@{ TpmOwned = $true; TpmEnabled = $true } }
-        Mock Get-BitLockerVolume { @(New-MockBitLockerVolume) }
+        Mock Get-BitLockerVolume { @(Build-MockBitLockerVolume) }
         $result = Invoke-TpmBitLockerAsObject
         $result.severity | Should -Be 'OK' -Because $result.error
     }
@@ -45,7 +45,7 @@ Describe 'Test-TpmBitLocker -- severity rubric (elevated)' -Tag 'check' {
     It 'reports WARN when TPM is not owned' {
         Mock Test-IsElevated { $true }
         Mock Get-Tpm { [pscustomobject]@{ TpmOwned = $false; TpmEnabled = $true } }
-        Mock Get-BitLockerVolume { @(New-MockBitLockerVolume) }
+        Mock Get-BitLockerVolume { @(Build-MockBitLockerVolume) }
         $result = Invoke-TpmBitLockerAsObject
         $result.severity | Should -Be 'WARN' -Because $result.error
     }
@@ -54,7 +54,7 @@ Describe 'Test-TpmBitLocker -- severity rubric (elevated)' -Tag 'check' {
         Mock Test-IsElevated { $true }
         Mock Get-Tpm { [pscustomobject]@{ TpmOwned = $true; TpmEnabled = $true } }
         Mock Get-BitLockerVolume {
-            @(New-MockBitLockerVolume -ProtectionStatus 'Off' `
+            @(Build-MockBitLockerVolume -ProtectionStatus 'Off' `
                     -EncryptionMethod 'None' -VolumeStatus 'FullyDecrypted')
         }
         $result = Invoke-TpmBitLockerAsObject

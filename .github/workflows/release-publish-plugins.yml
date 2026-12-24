@@ -2,48 +2,47 @@ name: Release Publish Plugins
 
 on:
   schedule:
-    - cron: '41 6 * * *'
+    - cron: '41 6,18 * * *'
   push:
     branches: [main]
     paths: ['.changes/**']
-  workflow_run:
-    workflows: [PR Require Checks]
-    types: [completed]
-    branches: [release/plugins]
   workflow_dispatch:
     inputs:
       action:
         description: >-
           build: open the release pull request, or rebuild it when main changed
           a file it changes, when it has a merge conflict, or when its ci-status
-          failed on a base behind main with no hold label. merge: check it
-          against main's live tip, then queue the head that passed; a failed
-          check rebuilds it instead.
+          failed on a base behind main with no hold label. merge: 1-click Ship
+          Now — check the release pull request against main's live tip, then
+          queue the head that passed; if a rebuild is needed instead, dispatch
+          action=merge again (or merge the PR) once its checks pass.
         type: choice
         options: [build, merge]
         default: build
+      bootstrap-dist:
+        description: >-
+          Assemble all plugins and publish the initial refs/heads/dist commit
+          when origin/dist does not exist yet, or an append-only refresh commit
+          while marketplace entries are still unpinned (applies when action=build).
+        type: boolean
+        default: false
 
 permissions: {}
 
 concurrency:
-  group: >-
-    ${{ github.event_name == 'workflow_run'
-    && !(github.event.workflow_run.head_repository.full_name == github.repository
-    && github.event.workflow_run.head_branch == 'release/plugins')
-    && format('release-plugins-skip-{0}', github.run_id) || 'release-plugins' }}
-  cancel-in-progress: ${{ github.event_name != 'push' && github.event_name != 'workflow_run' }}
+  group: release-plugins
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   merge:
     name: Merge
     if: >-
-      github.ref == 'refs/heads/main' && inputs.action != 'build'
-      && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
-      && github.event.workflow_run.head_branch == 'release/plugins')
+      github.ref == 'refs/heads/main' && github.event_name != 'push'
+      && inputs.action != 'build'
     environment:
       name: plugin-release
       deployment: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -59,9 +58,11 @@ jobs:
       needs-blocker-reconcile: ${{ steps.check.outputs.tripped == 'true' || steps.check.outputs.found == 'false' || steps.queue.outputs.merged == 'true' }}
       main-sha: ${{ steps.tip.outputs.sha }}
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Mint the release App token
         id: app-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.PLUGIN_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.PLUGIN_RELEASE_APP_PRIVATE_KEY }}
@@ -70,7 +71,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Check out release scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           path: .base
           sparse-checkout: |
@@ -84,13 +85,13 @@ jobs:
           TIP_TOKEN: ${{ github.token }}
         run: bash .base/.github/scripts/release/resolve-main-tip.sh
       - name: Check out main
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
@@ -130,11 +131,15 @@ jobs:
   build:
     name: Build
     needs: [merge]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((inputs.action || 'merge') != 'merge' || needs.merge.outputs.rebuild == 'true') }}
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
+      && (github.event_name == 'push'
+      || inputs.action == 'build'
+      || needs.merge.outputs.rebuild == 'true') }}
     environment:
       name: plugin-release
       deployment: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     cache-mode: none
     permissions:
@@ -142,13 +147,17 @@ jobs:
       contents: read
       issues: read
     outputs:
+      found: ${{ steps.decide.outputs.found }}
       tripped: ${{ steps.decide.outputs.tripped }}
       trip-json: ${{ steps.decide.outputs['trip-json'] }}
+      needs-blocker-reconcile: ${{ steps.decide.outputs.tripped == 'true' || steps.decide.outputs.found == 'false' }}
       main-sha: ${{ steps.tip.outputs.sha }}
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Mint the release App token
         id: app-token
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ vars.PLUGIN_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.PLUGIN_RELEASE_APP_PRIVATE_KEY }}
@@ -157,7 +166,7 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - name: Check out release scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           path: .base
           sparse-checkout: |
@@ -171,13 +180,13 @@ jobs:
           TIP_TOKEN: ${{ github.token }}
         run: bash .base/.github/scripts/release/resolve-main-tip.sh
       - name: Check out main
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
@@ -187,26 +196,31 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           BLOCKER_READ_TOKEN: ${{ github.token }}
           PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
-        run: |
-          main_sha="$(git rev-parse HEAD)"
-          echo "main=$main_sha" >>"$GITHUB_OUTPUT"
-          .github/scripts/release-publish-plugins/decide-rebuild.sh "$main_sha"
+          MAIN_SHA: ${{ steps.tip.outputs.sha }}
+        run: .github/scripts/release-publish-plugins/decide-rebuild.sh "$MAIN_SHA"
       - name: Release the pending fragments
         id: release
-        if: steps.decide.outputs.rebuild == 'true'
+        if: steps.decide.outputs.rebuild == 'true' || inputs['bootstrap-dist'] == true
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          MAIN_SHA: ${{ steps.tip.outputs.sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          REBUILD: ${{ steps.decide.outputs.rebuild }}
+          BOOTSTRAP_DIST: ${{ inputs['bootstrap-dist'] || 'false' }}
+          DIST_PUBLISH: 'true'
         run: node .github/capabilities/plugin-release/run-release-plugins.ts
       - name: Write the release commit
         if: steps.decide.outputs.rebuild == 'true' && steps.release.outputs.released != '0'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          MAIN_SHA: ${{ steps.decide.outputs.main }}
+          MAIN_SHA: ${{ steps.tip.outputs.sha }}
           RELEASED: ${{ steps.release.outputs.released }}
         run: bash .github/scripts/release-publish-plugins/write-release-commit.sh
       - name: Open or update the release pull request
         if: steps.decide.outputs.rebuild == 'true' && steps.release.outputs.released != '0'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          MAIN_SHA: ${{ steps.decide.outputs.main }}
+          MAIN_SHA: ${{ steps.tip.outputs.sha }}
           RELEASED: ${{ steps.release.outputs.released }}
           REPORT: ${{ steps.release.outputs.report }}
           SKIPPED: ${{ steps.release.outputs.skipped }}
@@ -233,8 +247,8 @@ jobs:
       contains(',success,skipped,', format(',{0},', needs.merge.result)) &&
       contains(',success,skipped,', format(',{0},', needs.build.result)) &&
       (needs.merge.outputs.needs-blocker-reconcile == 'true' ||
-      needs.build.outputs.tripped == 'true')
-    runs-on: ubuntu-slim
+      needs.build.outputs.needs-blocker-reconcile == 'true')
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -245,7 +259,7 @@ jobs:
       API_BUDGET_TOKEN: github-token
     steps:
       - name: Check out release blocker publisher
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.merge.outputs['main-sha'] || needs.build.outputs['main-sha'] || github.sha }}
           persist-credentials: false
@@ -269,7 +283,7 @@ jobs:
           PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
           TRIPPED: ${{ needs.merge.outputs.tripped == 'true' || needs.build.outputs.tripped == 'true' }}
           TRIP_JSON: ${{ needs.merge.outputs['trip-json'] || needs.build.outputs['trip-json'] }}
-          RELEASE_PR_FOUND: ${{ needs.merge.outputs.found }}
+          RELEASE_PR_FOUND: ${{ needs.merge.outputs.found || needs.build.outputs.found }}
           RELEASE_MERGED: ${{ needs.merge.outputs.merged }}
           MAIN_SHA: ${{ needs.merge.outputs['main-sha'] || needs.build.outputs['main-sha'] }}
           WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

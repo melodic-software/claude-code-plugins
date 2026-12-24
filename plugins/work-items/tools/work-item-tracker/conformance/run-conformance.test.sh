@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -15,10 +14,8 @@ assert_contains "--help mentions --binding" "$out" "--binding"
 bash "$S" >/dev/null 2>&1
 assert_eq "no --binding → usage exit 2" "2" "$?"
 
-bash "$S" --binding no-such-binding >/dev/null 2>&1
-assert_eq "unknown binding → exit 2" "2" "$?"
-
 err="$(bash "$S" --binding no-such-binding 2>&1 >/dev/null)"
+assert_eq "unknown binding → exit 2" "2" "$?"
 assert_contains "unknown binding names the search order" "$err" "consumer-local then plugin-bundled"
 
 for bad in "../../etc/passwd" "/etc/passwd" "has space" "Upper" "" "."; do
@@ -46,7 +43,6 @@ override_rc=$?
 assert_contains "override root is the one sourced" "$override_err" "MARKER-BINDING-SOURCED"
 assert_eq "override binding's own exit propagates" "42" "$override_rc"
 
-# shellcheck disable=SC2016 # the binding expands at run time
 printf 'source "%s/bindings/github.sh"\ncb_setup() {\n  CB_REPO=owner/repo\n  _cb_close_all_open\n  exit 44\n}\n' \
   "$SCRIPT_DIR" >"$TMP_ROOT/bindings/held.sh"
 WIT_CONFORMANCE_BINDINGS_DIR="$TMP_ROOT/bindings" \

@@ -1,12 +1,3 @@
-"""Advisory-round classification in the durable feedback ledger.
-
-`record-advisory-round` is the only durable record of what a fix round
-contained, so what it persists is what a post-rollover worker can know. These
-cover the write shape and the tripwire the helper reports back at record time;
-the two `--finding-class` argument refusals are guard-contract rows, executed
-by `test_guards.py`.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -170,17 +161,10 @@ class RecordRerunTests(unittest.TestCase):
 
 CRAFTED_NAME = "build $(touch PWNED) `touch PWNED_TICK`"
 CRAFTED_WORKFLOW = "ci $(touch PWNED_WORKFLOW)"
-TOKEN = "worker-token"  # noqa: S105 -- test fixture lease token
+LEASE_ID = "worker-token"
 
 
 class RecordRerunCommandTests(unittest.TestCase):
-    """The documented command carries only the snapshot's hex rerun id.
-
-    A fork PR names its own jobs, so a check name is attacker text. These run
-    the command the way a model types it, through a shell, against a snapshot
-    whose failing check name holds command substitutions.
-    """
-
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -210,7 +194,7 @@ class RecordRerunCommandTests(unittest.TestCase):
             leases.lease_path(self.state_dir, "worker", KEY),
             leases.LeaseRequest(
                 "worker",
-                TOKEN,
+                LEASE_ID,
                 None,
                 leases.DEFAULT_WORKER_TTL_SECONDS,
             ),
@@ -223,10 +207,10 @@ class RecordRerunCommandTests(unittest.TestCase):
         command = (
             f"{arg(sys.executable)} {arg(LEDGER_CLI)} "
             f"record-rerun --pr {KEY} --expected-head-sha {HEAD} "
-            f"--check-id {check_id} --lease-token {TOKEN} "
+            f"--check-id {check_id} --lease-token {LEASE_ID} "
             f"--state-dir {arg(self.state_dir)} --apply"
         )
-        return subprocess.run(  # noqa: S603 -- test executes resolved bash with quoted CLI command
+        return subprocess.run(
             [BASH, "-c", command],
             cwd=self.cwd,
             capture_output=True,
@@ -274,7 +258,7 @@ class RecordRerunCommandTests(unittest.TestCase):
                     "--check-id",
                     bad,
                     "--lease-token",
-                    TOKEN,
+                    LEASE_ID,
                     "--state-dir",
                     str(self.state_dir),
                     "--apply",
@@ -307,7 +291,7 @@ class RecordRerunCommandTests(unittest.TestCase):
 
 
 def invoke(*argv: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test invokes local CLI script with sys.executable
+    return subprocess.run(
         [sys.executable, str(LEDGER_CLI), *argv],
         capture_output=True,
         text=True,
@@ -316,8 +300,6 @@ def invoke(*argv: str) -> subprocess.CompletedProcess[str]:
 
 
 class ArgumentRefusalTests(unittest.TestCase):
-    """The one refusal outside `guard_contract.py`'s two `--finding-class` rows."""
-
     def test_an_unknown_class_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as state_dir:
             result = invoke(

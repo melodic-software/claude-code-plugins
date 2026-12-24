@@ -1,5 +1,3 @@
-"""Saved round-file segmentation, held-back expansion, and level rendering."""
-
 from __future__ import annotations
 
 import json
@@ -73,15 +71,10 @@ Segment = tuple[str, str | None, list[str]]
 
 
 def level_arg(value: str) -> str:
-    """`--level`: the removed `minimal` level reads as `lightning`."""
     return "lightning" if value == "minimal" else value
 
 
 def fence_step(fence: FenceState, bare: str) -> tuple[FenceState, bool]:
-    """(fence, fenced) after the line `bare`, as check-round-codes.sh reads fences: `fence` is
-    (character, length) of the open fence or None; a fence opens on a ``` or ~~~ run (after any
-    `>` quote and list marker) and closes on a run of its character at least as long with
-    nothing after it; fenced is True for every line inside or on a fence."""
     m = ROUND_FENCE.match(bare)
     if fence is None:
         return ((m.group(1)[0], len(m.group(1))), True) if m else (None, False)
@@ -183,9 +176,6 @@ def _valid_held_back_entries(entries: Any) -> bool:
 def read_held_back(
     text: str, where: str | Path
 ) -> tuple[list[dict[str, str]] | None, int | None, int | None, list[str]]:
-    """(entries, first line, last line, question ids) of a round file: entries is the header's
-    held-back list (each {"title", "waits"}), or None when the file has none; the lines are the
-    block's fence lines (None without one); the ids are the questions the file asks."""
     lines = text.splitlines(keepends=True)
     start, end, body, asked = _find_held_back_block(lines)
     if start is None:
@@ -205,8 +195,6 @@ def read_held_back(
 
 
 def expand_held_back(text: str, where: str | Path) -> str:
-    """`text` with its held-back block printed as the header's `Next round (over the cap of
-    <n>):` and `Later:` lines, <n> being the questions the round asks."""
     entries, start, end, asked = read_held_back(text, where)
     if entries is None or start is None or end is None:
         return text
@@ -224,7 +212,6 @@ def expand_held_back(text: str, where: str | Path) -> str:
 
 
 def label_text(line: str, label: str) -> str:
-    """The text after `label:` on `line`, any list marker and bold around the label dropped."""
     bare = line.strip()
     bare = re.sub(r"^[-*+][ \t]+", "", bare)
     bare = re.sub(rf"^(?:\*\*|__)?{re.escape(label)}(?:\*\*|__)?:[ \t]*", "", bare)
@@ -232,14 +219,11 @@ def label_text(line: str, label: str) -> str:
 
 
 def joined(seg: list[str]) -> str:
-    """A labeled segment as one line: a wrapped value's continuation lines joined by spaces."""
     first, *rest = [line.rstrip("\r\n") for line in seg]
     return " ".join([first.rstrip(), *(line.strip() for line in rest if line.strip())])
 
 
 def alt_labels(seg: list[str]) -> list[str]:
-    """`a <label>` for each `(a) <label>. <tradeoff>` or `(a) <label>: gains ...` alternative
-    under an Alternatives: line."""
     out: list[str] = []
     for line in seg[1:]:
         m = ALT_ITEM.match(line.rstrip("\r\n"))
@@ -277,8 +261,6 @@ def _lightning_rec_line(parts: dict[str, list[list[str]]], eol: str) -> str | No
 
 
 def lightning_entry(parts: dict[str, Any], eol: str) -> list[str]:
-    """One question's condensed entry from its labeled segments (label -> each segment's
-    lines, in order; "protected" holds the protected lines no label claimed)."""
     out: list[str] = list(parts["title"])
     rec_line = _lightning_rec_line(parts, eol)
     if rec_line is not None:
@@ -303,11 +285,8 @@ def lightning_entry(parts: dict[str, Any], eol: str) -> list[str]:
 
 
 def render_lightning(text: str) -> str:
-    """Every question as a condensed entry: its title line; the bold answer, its basis after a
-    dash and the alternatives' letters; warning and commitment lines when present; the
-    `say "more Q<N>"` hint before the round's closing text."""
     segs = round_segments(text.splitlines(keepends=True))
-    header = segs[0][2] if segs and segs[0][0] == "header" else []
+    header = segs[0][2]
     eol = eol_of(header[0]) if header else "\n"
     order: list[str] = []
     entries: dict[str, dict[str, Any]] = {}

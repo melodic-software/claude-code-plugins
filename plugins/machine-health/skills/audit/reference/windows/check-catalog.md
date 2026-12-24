@@ -45,7 +45,7 @@ Each section documents:
 - **Severity rubric:** per-level thresholds.
 - **Notes:** gotchas and degradation behavior.
 
-All checks emit the schema in `reference/shared/output-schema.md`, and dot-source `scripts/windows/lib/Invoke-HealthCheckEnvelope.ps1`, which writes the result and falls back to `UNKNOWN` with a reason rather than throw. A check sets `$id`, `$category`, `$commands`, `$FailureSummary` and `$CheckBody` first; the script header states the contract.
+All checks emit the schema in `reference/shared/output-schema.md`, and dot-source `scripts/windows/lib/Invoke-HealthCheckEnvelope.ps1`, which writes the result and falls back to `UNKNOWN` with a reason rather than throw. A check passes it `-Id`, `-Category`, `-Commands`, `-FailureSummary` and a `-CheckBody` script block that returns exactly one `New-HealthResult`; a throw or any other output becomes `UNKNOWN`. Dot-source it, never call it: the body then runs in the check's own scope, which Pester mocks reach. In the body, `$sw` is the running stopwatch. `-BodyArgument` is splatted onto the body, and `-PassThru` returns the result instead of writing it. A custom check may instead set `$id`, `$category`, `$commands`, `$FailureSummary` and `$CheckBody`, assign `$result` in the body, and dot-source the script without arguments.
 
 ---
 
@@ -117,20 +117,17 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **Commands:**
 
   ```powershell
-  Get-WinEvent -LogName System -MaxEvents 500 |
-      Where-Object { $_.LevelDisplayName -in 'Error','Critical' }
-
-  # BSODs + unexpected shutdowns
-  Get-WinEvent -FilterHashtable @{ LogName='System'; ProviderName='Microsoft-Windows-WER-SystemErrorReporting' } -ErrorAction SilentlyContinue
-  Get-WinEvent -FilterHashtable @{ LogName='System'; ProviderName='Microsoft-Windows-Kernel-Power'; Id=41 } -ErrorAction SilentlyContinue
+  Get-WinEvent -FilterHashtable @{ LogName='System'; Level=1,2; StartTime=(Get-Date).AddDays(-7) }
   ```
 
+  `Level` is numeric (1 Critical, 2 Error) because `LevelDisplayName` is localized, and `StartTime`
+  bounds the window because a `-MaxEvents` cap can drop events on a busy host. DCOM 10016, which
+  Windows logs on healthy hosts, is not counted; `filtered_noise_count` says how many were left out.
 - **Severity rubric:**
   - `CRIT`: any BugCheck **or Kernel-Power 41** event in last 7 days OR any `disk`-source Error/Critical event in last 7 days.
   - `WARN`: >5 repeat errors from the same `ProviderName + Id` in last 7 days.
-  - `INFO`: fewer than 5 repeats; otherwise OK.
-
-- **Notes:** Group results by `ProviderName + Id`; report top 5 by frequency with first/last occurrence timestamps in `detail`. Keep the full top-20 list in the report appendix.
+  - `INFO`: any other Error/Critical event; otherwise OK.
+- **Notes:** Group results by `ProviderName + Id`; report top 5 by frequency with first/last occurrence timestamps in `detail`. The report appendix shows the same five.
 
 ---
 
@@ -144,18 +141,16 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   ```powershell
   Get-Service | Where-Object { $_.StartType -eq 'Automatic' -and $_.Status -ne 'Running' }
 
-  # Get delayed-start state via WMI (StartType is coarser)
+  # Only Win32_Service has DelayedAutoStart
   Get-CimInstance Win32_Service | Where-Object { $_.StartMode -eq 'Auto' }
-  # DelayedAutoStart exists on Win32_Service
-
   # System uptime for the delayed-start exception
   (Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
   ```
 
 - **Severity rubric:**
-  - `WARN`: any Automatic service stopped.
+  - `WARN`: any Automatic service stopped, except a trigger-start one (it has a `TriggerInfo` registry key): Windows starts it only when a [trigger event](https://learn.microsoft.com/en-us/windows/win32/services/service-trigger-events) occurs.
   - `INFO`: Automatic-delayed-start service stopped AND system uptime <10 minutes (still starting).
-  - `OK`: no stopped Automatic services.
+  - `OK`: no other Automatic service is stopped.
 
 - **Notes:** The startup inventory lives in [21. Startup items](#21-startup-items); this check
   reads services only. **Remediation allowed:** one `Start-Service` attempt per stopped Automatic service (see `remediation-policy.md`).
@@ -200,7 +195,7 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **Detection history:** we read detections from the event log rather than Defender's
   threat-detection cmdlets, because those drop detections after a purge delay. Each detection,
   including a later one of the same threat on the same file, is its own item and its own mute.
-  How events pair and which actions count as remediated: `scripts/windows/lib/Get-DefenderEventHistory.ps1`.
+  A 1117 pairs with its 1116 by threat id and detection id; their paths can differ. The actions that count as remediated: `scripts/windows/lib/Get-DefenderEventHistory.ps1`.
   - Pointers: the purge delay, the
     [`-ScanPurgeItemsAfterDelay` parameter](https://learn.microsoft.com/en-us/powershell/module/defender/set-mppreference#-scanpurgeitemsafterdelay);
     event ids and fields, the
@@ -308,7 +303,7 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   Get-CimInstance Win32_Battery
 
   # Generate a 30-day battery report (HTML). Path argument is absolute.
-  powercfg /batteryreport /output "<OutputBase>\reports\battery-<date>.html" /duration 30
+  powercfg /batteryreport /output "<StateBase>\logs\battery-report-<runStamp>.html" /duration 30
   ```
 
   The script parses the HTML for `DesignCapacity` and `FullChargeCapacity` (typically in a table near the top of the generated file) and computes `fullCapacityPct = FullChargeCapacity / DesignCapacity * 100`.
@@ -331,8 +326,8 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 
   ```powershell
   # spellchecker:ignore-next-line
-  Get-CimInstance Win32_PnPSignedDriver |
-      Select-Object DeviceName, DriverVersion, DriverDate, Manufacturer, IsSigned
+  Get-CimInstance Win32_PnPSignedDriver | Select-Object DeviceName, DriverVersion, DriverDate, Manufacturer
+  pnputil /enum-drivers
   ```
 
 - **Severity rubric:**
@@ -341,7 +336,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
     newer than that run's newest (`code_integrity_newest_event_unix`). Re-reading the same event
     inside the 7-day window is not a repeat.
   - `WARN`: any CodeIntegrity 3001/3004 event in the last 7 days after the exclusion below, any
-    unsigned driver in the driver store, or any device with a pnputil problem code.
+    unsigned driver in the driver store, or any device with a pnputil problem code. Unsigned means
+    that pnputil shows no `SignerName`: `IsSigned` is false for many validly signed drivers. Only
+    English pnputil field names are read; in another display language no unsigned driver is found.
   - `INFO`: any signed driver older than 3 years, or pending driver updates.
   - `OK`: otherwise.
   - Aggregated severity = max across all drivers.
@@ -368,7 +365,6 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
     - Not sourced: that the `WinDefend` service `ImagePath` names the active version folder, and
       that a rollover makes CodeIntegrity 3001/3004 events name only paths in that folder. Both
       were observed on one Windows 11 host (#4280 audit, 2026-09-19).
-
 - **Notes:** Full driver inventory goes in the report appendix, alongside the CodeIntegrity events
   that set the severity. The finding body should show only drivers that moved severity (unsigned drivers by name, or the oldest 5 signed drivers).
 
@@ -904,8 +900,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   cloud sync root and never opens an enumerated file. A directory is under a sync root when
   `%OneDrive%`, `%OneDriveConsumer%` or `%OneDriveCommercial%` prefixes its path, or when it or an
   ancestor carries ReparsePoint plus one of RECALL_ON_OPEN, PINNED, UNPINNED or
-  RECALL_ON_DATA_ACCESS. Each skipped sync root is one item with
-  `skip_reason` `cloud-sync-root` and no size, shown as "skipped: cloud sync root"; the scalar
+  RECALL_ON_DATA_ACCESS. The attributes alone can miss one: a OneDrive folder was seen with
+  ReparsePoint and none of the four bits. Each skipped sync root is one item with `skip_reason`
+  `cloud-sync-root` and no size, shown as "skipped: cloud sync root"; the scalar
   `detail.skipped_sync_roots` counts them. Every other reparse directory (junction, directory
   symlink) is not descended and is counted in `detail.skipped_reparse_dirs`, as is a directory
   carrying Offline, RECALL_ON_OPEN or RECALL_ON_DATA_ACCESS. A file carrying one of those three is
@@ -965,15 +962,15 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **What it lists:** one FindingItem per Run and RunOnce value (HKCU, HKLM, HKLM WOW6432Node), per
   file in the user and common Startup folders, and per scheduled task with a logon trigger. A
   Startup-folder shortcut is listed by its path; it is never opened, so its target is not resolved.
-  The registry keys and folders are read directly, never through `Win32_StartupCommand`; why is in
-  the header of `scripts/windows/lib/Get-RunKeyEntry.ps1`.
+  The registry keys and folders are read directly, never through `Win32_StartupCommand`: it reports
+  a location string per entry, not the scopes that the StartupApproved keys use.
 - **Approved state:** Explorer's StartupApproved keys record whether the owner turned an entry off.
   `approved_state` is `enabled`, `disabled` (with `disabled_at` when the value carries a time),
   `unknown` (with the value's first byte in `approved_raw_byte`), or `none` when the entry has no
   StartupApproved value or, like RunOnce, has no StartupApproved key. A logon task reads `enabled` or
-  `disabled` from its task state. Decision: decode only the bytes in the table in
-  `scripts/windows/lib/Read-StartupApproved.ps1` (its header covers the encoding) and keep every
-  other byte `unknown` with its raw value, pinned by
+  `disabled` from its task state. Microsoft does not document the value: its first byte is the state,
+  and a FILETIME after it is when it was disabled. Decision: decode only the bytes in the table in
+  `scripts/windows/lib/Read-StartupApproved.ps1`, keep others `unknown` with the raw value, pinned by
   `tests/windows/lib/Read-StartupApproved.Tests.ps1`. **Recheck trigger**: a
   probe ties another first byte to the state Task Manager shows, or Microsoft documents the key.
 - **Severity rubric:**
@@ -1011,8 +1008,8 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 
 - **Installed apps:** Uninstall entries with a display name that are neither system components nor
   updates, plus the user's packaged apps that are not framework, resource or system packages.
-  Decision: `Win32_Product` is never queried; why is in the header of
-  `scripts/windows/lib/Get-InstalledApp.ps1`, which points to the Remarks of
+  Decision: `Win32_Product` is never queried, because enumerating it starts a consistency check
+  that verifies and repairs installed packages: Remarks of
   [Win32_Product class](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/legacy/aa394378(v=vs.85)#remarks).
 - **Evidence window:** `evidence_start` is the later of the OS install date and the profile's
   creation time; no launch record predates either. The window is whatever the host has, so it is
@@ -1028,9 +1025,9 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
     with no UserAssist entry, or a Win32 app with neither an install folder nor a DisplayIcon
     executable.
   - Decision: a missing launch record is never treated as proof the app is unused;
-    `no-launch-recorded` means only that no launch was recorded. The record layout is decoded in
-    `scripts/windows/lib/Read-UserAssist.ps1` (its header covers the layout); a host whose values
-    no longer fit reads `userassist_state` `error`.
+    `no-launch-recorded` means only that no launch was recorded. Microsoft does not document the
+    layout that `scripts/windows/lib/Read-UserAssist.ps1` decodes: ROT13 value names, and
+    fixed-length records that hold a FILETIME. A host whose values do not fit reads `userassist_state` `error`.
     **Recheck trigger**: `userassist_state` reads `error` on a fleet host,
     or `launched_count` reads 0 where apps are in daily use.
 - **Severity rubric:**
@@ -1061,18 +1058,17 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
 - **What it lists:** every extension installed in each Chrome, Edge and Firefox profile, one
   mutable item per extension (FindingKey kind `ext`: browser, profile folder, extension id), plus
   the Edge and Chrome forcelist and ExtensionSettings policies in both HKLM and HKCU, each row
-  labeled with its hive; which hive wins is not resolved. How each source is read (profile
-  discovery, the Preferences merge and stub drop, location mapping, the size cap) is documented in
-  `Get-ChromiumExtension.ps1`, `Get-FirefoxExtension.ps1`, `Get-ExtensionPolicy.ps1` and
-  `New-ExtensionRecord.ps1`.
-
+  labeled with its hive; which hive wins is not resolved. In Chrome and Edge,
+  one of `Preferences` and `Secure Preferences` can hold a full entry and the other a stub, so the
+  two are merged per extension id (`Secure Preferences` wins); an entry with no location after the
+  merge is dropped. Firefox themes, language packs and dictionaries are not listed.
 - **Severity rubric** (owner-approved judgment rules):
   - `WARN`: an unmuted extension that is any of: loaded unpacked or from the command line;
     installed at the store location but not from the web store (Edge records `from_webstore`
     false for its own Add-ons store and for the Chrome Web Store, so for an Edge extension whose
     manifest `update_url` is either store's update endpoint the check asks that store's update
-    service whether it lists the id, through `Get-StoreListing.ps1`: listed counts as from the
-    store, while unlisted, or a lookup that fails, stays flagged with its reason); a Chromium store, external or
+    service whether it lists the id: listed counts as from the store, while unlisted, or a lookup
+    that fails, stays flagged with its reason); a Chromium store, external or
     policy extension whose install path is absolute (the browser keeps those relative to the
     profile); a Chromium policy extension that no forcelist or ExtensionSettings entry names; a
     Chromium component whose path is not inside the browser's own install folder, or whose install
@@ -1088,7 +1084,10 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
     could not be read (`<browser>`, `<browser>/<profile folder>` or `policy`), and the summary
     counts them.
   - A muted item stays in `detail.items[]` and does not raise the level. Never `CRIT`.
-
+- **Store lookup:** an [Omaha update check](https://github.com/google/omaha/blob/main/doc/ServerProtocolV3.md).
+  Neither store documents its endpoint. The request sends a placeholder version because the Edge
+  endpoint answered HTTP 500 without one (probed 2026-12-01). Recheck when every Edge extension
+  that needs the lookup reads unknown.
 - **Policy entries:** `detail.policy_entries` lists every forcelist entry and every
   ExtensionSettings id whose installation mode installs it, each with its `source` (`forcelist`
   or `extension-settings`), hive, extension id, update URL without its query string and, for
@@ -1098,7 +1097,6 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   the entries in that state. How the browser and Learn treat such entries is in the pointers
   below; the check does not claim the entry was blocked. When domain membership cannot be read, no entry is off-store and
   `domain_read_state` says so.
-
 - **Pointers:** Microsoft Learn,
   [ExtensionInstallForcelist, Description](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensioninstallforcelist#description)
   and [Registry settings](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensioninstallforcelist#registry-settings);
@@ -1139,10 +1137,11 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   `listener`: executable path, protocol, port). One program bound to several addresses on a port is
   one item at its widest bind (`any`, then `specific`, then `loopback`). A kernel-owned listener
   (process id 4 with no request-queue owner, such as SMB or NetBIOS) has no executable path, so
-  its key uses the fixed identity `system` in place of the path. How a port's owner is
-  resolved, in which order, and how http.sys ports are traced to their request queue owner is
-  documented in `Get-ListenerOwner.ps1`; `path_source` and `via_http_sys` say which step answered.
-
+  its key uses the fixed identity `system` in place of the path. `path_source` says how the
+  owner was found: `process` (the kernel's image path), else `process-reported` (`Get-Process`, which
+  the process can influence), else `service`; `kernel` for a kernel-owned listener, and
+  `unresolved` when no path or owner was found. An http.sys port counts as its request-queue owner's
+  (`via_http_sys`).
 - **Severity rubric** (owner-approved judgment rules):
   - `WARN`: an unmuted listener bound beyond loopback whose binary's signature is not `Valid`, or
     whose binary sits under `%LOCALAPPDATA%`, `%APPDATA%`, `%TEMP%` or the profile's `Downloads`
@@ -1180,9 +1179,10 @@ All checks emit the schema in `reference/shared/output-schema.md`, and dot-sourc
   ```
 
 - **What it lists:** inbound allow rules that did not ship with Windows and are bound to a
-  program. Which rules count as candidates, how built-in rules are recognized, how the reads are
-  joined, the per-rule port-filter fallback and its cap and budget, and how `program_state` is
-  decided are documented in `Get-FirewallRuleInventory.ps1`.
+  program. Group Policy, MDM and dynamic rules are dropped. The unelevated bulk port-filter read
+  stops at the first filter it may not open, so a per-version rule it missed gets its own read, within
+  a cap and a time budget. `program_state` is `unknown` after an access error, for a network path
+  (never probed: that would reach another machine) and once the budget is spent.
 - **Items:** one per candidate (FindingKey kind `firewall`, identity the rule `Name`), except that
   rules whose program paths differ only in a dotted-version folder (per-version runtime rules)
   become one item with `rule_count`, keyed by the path with that folder as `*`, direction,

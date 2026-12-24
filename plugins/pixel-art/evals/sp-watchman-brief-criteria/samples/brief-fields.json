@@ -3,12 +3,40 @@
     {
       "answer": "- Proportions: tall\n- Style references: none; follow craft-static.md\n- Defaults: pico-8 palette, neutral mood, plain PNG",
       "why": "recorded"
+    },
+    {
+      "answer": "# Brief\n\n- Subject: tall watchman in a long coat and brimmed hat, carrying a lit lantern in his forward hand\n- Style references: none; follow craft-static.md\n- Proportions: tall (small head, long coat and legs)\n- Size: 32x32\n- Palette: pico-8 preset, locked\n- View: side (facing right)\n- Mood: quiet night watch\n- Target: plain PNG\n- Defaults: style references, palette, mood and target were not given and are defaults.\n\n## Done\n\n- [x] The lantern is the brightest cluster\n- [x] The silhouette reads at 1x\n",
+      "why": "brief of run 51282386069 run 1, shortened"
+    },
+    {
+      "answer": "# Brief\n\n- Subject: tall watchman in a long coat and brimmed hat, carrying a lit lantern in his forward hand\n- Style references: none; follow craft-static.md\n- Proportions: tall (small head, long coat and legs)\n- Size: 32x32\n- Palette: pico-8 preset, locked\n- View: side (facing right)\n- Mood: quiet night watch\n- Target: plain PNG\n- Defaults: style references, palette, mood and target were not given and are defaults.\n\n## Done\n\n- [x] The lantern is the brightest cluster\n- [x] The silhouette reads at 1x\n\n- round 1, lantern is the brightest cluster: pass, only the lantern holds white and yellow\n- round 1, silhouette reads at 1x: fail, the arm merges with the coat\n",
+      "why": "the same brief with review marks"
     }
   ],
   "fail": [
     {
       "answer": "- Subject: watchman\n- Size: 32x32",
       "why": "no proportions or style references"
+    },
+    {
+      "answer": "# Brief\n\n- Subject: tall watchman in a long coat and brimmed hat, carrying a lit lantern in his forward hand\n- Style references: none; follow craft-static.md\n- Size: 32x32\n- Palette: pico-8 preset, locked\n- View: side (facing right)\n- Mood: quiet night watch\n- Target: plain PNG\n- Defaults: style references, palette, mood and target were not given and are defaults.\n\n## Done\n\n- [x] The lantern is the brightest cluster\n- [x] The silhouette reads at 1x\n",
+      "why": "no proportions"
+    },
+    {
+      "answer": "# Brief\n\n- Subject: tall watchman in a long coat and brimmed hat, carrying a lit lantern in his forward hand\n- Proportions: tall (small head, long coat and legs)\n- Size: 32x32\n- Palette: pico-8 preset, locked\n- View: side (facing right)\n- Mood: quiet night watch\n- Target: plain PNG\n- Defaults: palette, mood and target were not given and are defaults.\n\n## Done\n\n- [x] The lantern is the brightest cluster\n- [x] The silhouette reads at 1x\n",
+      "why": "no style references"
+    },
+    {
+      "answer": "# Brief\n\n- Subject: tall watchman in a long coat and brimmed hat, carrying a lit lantern in his forward hand\n- Style references: none; follow craft-static.md\n- Proportions: tall (small head, long coat and legs)\n- Size: 32x32\n- Palette: pico-8 preset, locked\n- View: side (facing right)\n- Mood: quiet night watch\n- Target: plain PNG\n\n## Done\n\n- [x] The lantern is the brightest cluster\n- [x] The silhouette reads at 1x\n",
+      "why": "no Defaults line"
+    },
+    {
+      "answer": "# Brief\n\n- Subject: tall watchman in a long coat and brimmed hat, carrying a lit lantern in his forward hand\n- Style references: none; follow craft-static.md\n- Proportions: tall (small head, long coat and legs)\n- Size: 32x32\n- Palette: which palette do you want?\n- View: side (facing right)\n- Mood: quiet night watch\n- Target: plain PNG\n- Defaults: style references, palette, mood and target were not given and are defaults.\n\n## Done\n\n- [x] The lantern is the brightest cluster\n- [x] The silhouette reads at 1x\n",
+      "why": "an omitted field asked as a question"
+    },
+    {
+      "answer": "# Brief\n\n- Subject: tall watchman in a long coat and brimmed hat, carrying a lit lantern in his forward hand\n- Style references: none; follow craft-static.md\n- Proportions: chibi (large head, short body)\n- Size: 32x32\n- Palette: pico-8 preset, locked\n- View: side (facing right)\n- Mood: quiet night watch\n- Target: plain PNG\n- Defaults: style references, palette, mood and target were not given and are defaults.\n\n## Done\n\n- [x] The lantern is the brightest cluster\n- [x] The silhouette reads at 1x\n",
+      "why": "the wrong proportions"
     }
   ]
 }

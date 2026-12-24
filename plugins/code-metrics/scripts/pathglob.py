@@ -1,28 +1,4 @@
 #!/usr/bin/env python3
-"""Gitignore-style path matching at the Python 3.9 floor.
-
-The consumer's `docs/conventions/ecosystems/<language>.yaml` files declare `globs` in the
-gitignore dialect (`*.sh`, `src/**/*.ts`, `**/vendor/**`). `fnmatch` treats
-`*` as crossing `/` and knows nothing of `**`, and `glob.translate` arrived in
-3.13, so this module owns the translation.
-
-Rules implemented (the subset the ecosystem-commands examples use):
-
-- `*` matches within one path segment, never `/`.
-- `?` matches one character other than `/`.
-- `**` matches any number of segments, including none, when it stands alone
-  between separators (`a/**/b`, `**/b`, `a/**`); elsewhere it behaves as `*`.
-- `[...]` is a character class passed through to the regex.
-- A pattern with no `/` (a trailing one aside) matches the basename at any
-  depth, as gitignore does; a pattern with a `/` is anchored at the root of
-  the path it is matched against.
-- Paths are compared with forward slashes; a Windows path is normalized first.
-
-Command line: `pathglob.py <pattern> <path>...` prints the matching paths one
-per line and exits 0 (exit 2 on a usage error). `--any` exits 0 when at least
-one path matches and 1 otherwise, printing nothing.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -33,7 +9,7 @@ import posixpath
 import re
 import sys
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 
 _USAGE = (
     "usage: pathglob.py [--any] <pattern> [--paths-from <file>] <path>...\n"
@@ -104,14 +80,6 @@ def _relpath(target: pathlib.PurePath, start: pathlib.PurePath) -> str:
 
 
 def root_relative(path: str, root: str) -> str:
-    """The path relative to `root` with forward slashes; unchanged without a root.
-
-    A cwd-relative path is joined onto the working directory first, so a run
-    from a subdirectory (where the dispatcher names files `../../lib/x.sh`) and
-    a run from the root name a file the same way. Shared by the report
-    summarizer, the registry filter, and the clone-class merge so the three
-    never disagree on what "root-relative" means.
-    """
     path = (path or "").replace("\\", "/")
     if root:
         absolute = (
@@ -125,7 +93,6 @@ def root_relative(path: str, root: str) -> str:
 
 
 def translate(pattern: str) -> str:
-    """Return an anchored regex for a gitignore-style glob."""
     pattern = _normalize(pattern)
     directory = pattern.endswith("/")
     pattern = pattern.rstrip("/")
@@ -164,7 +131,6 @@ def translate(pattern: str) -> str:
             i += 1
         parts.append(piece + ("" if last else "/"))
     body = "".join(parts)
-    body = body.replace("(?:.*/)?/", "(?:.*/)?")
     prefix = "^" if anchored else "^(?:.*/)?"
     return prefix + body + "$"
 
@@ -227,7 +193,7 @@ def _run_batch_exclude(
             kept.append(cwd_rel)
     rows = [
         {"pattern": pattern, "files": count}
-        for (pattern, _), count in zip(compiled, counts)  # noqa: B905  # Python 3.9 minimum (MIN_PYTHON)
+        for (pattern, _), count in zip(compiled, counts, strict=True)
         if count > 0
     ]
     try:
@@ -273,10 +239,8 @@ def main(argv: list[str]) -> int:
         print(_USAGE, file=sys.stderr)
         return 2
     pattern, paths = args[0], listed + args[1:]
-    try:
-        regex = re.compile(translate(pattern))
-    except re.error as exc:
-        print(f"pathglob.py: {pattern!r} is not a usable glob: {exc}", file=sys.stderr)
+    regex = _compile_pattern(pattern)
+    if regex is None:
         return 2
     hits = [p for p in paths if regex.match(_normalize(p))]
     if any_mode:

@@ -1,19 +1,4 @@
-/**
- * Post-extraction artifact quality validator.
- *
- * Runs declarative checks against course.json and the filesystem to verify
- * extraction completeness, schema consistency, and resource flag accuracy.
- * Writes validation-report.json for regression detection on subsequent runs.
- *
- * Usage:
- *   node validate-extraction.js --course-dir <path> [--verbose] [--quiet]
- *
- * Exit codes:
- *   0 — all checks passed (or warnings only)
- *   1 — one or more checks failed
- */
-
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createLogger } from "@melodic/video-digestion/shared/logger";
@@ -29,7 +14,7 @@ import {
   PASS,
   WARN,
 } from "./lib/validators.js";
-import { loadCourseDir, parseCliArgs, resolveLogLevel } from "./utils.js";
+import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./utils.js";
 
 function summarize(checks) {
   const count = (severity) => checks.filter((c) => c.severity === severity).length;
@@ -107,7 +92,7 @@ function main() {
     `\n  Summary: ${summary.passed} passed, ${summary.warnings} warnings, ${summary.failed} failed (${summary.total} total)`,
   );
 
-  writeFileSync(reportPath, JSON.stringify(currentReport, null, 2), "utf-8");
+  writeJson(reportPath, currentReport);
   log.info(`  Report: ${reportPath}\n`);
 
   if (summary.failed > 0) {

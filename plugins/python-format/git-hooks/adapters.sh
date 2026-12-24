@@ -1,11 +1,9 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=python-format
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=python
-# shellcheck disable=SC2034 # read by the entries: the config names whose drift refuses a commit
 RT_DRIFT_CONFIGS=".ruff.toml ruff.toml pyproject.toml"
 PF_RUFF_SECTION='^[[:space:]]*\[tool\.ruff(\]|[.])'
 PF_INSTALL='pip install ruff, or another method at https://docs.astral.sh/ruff/installation/'
@@ -55,7 +53,6 @@ pf__dir() {
 
 pf__ruff() {
   if [[ "${PF_BIN_ROOT:-}" != "$2" ]]; then
-    PF_BIN=ruff
     pf__walk "$1" "$2" pf__venv_here || PF_BIN=ruff
     PF_BIN_ROOT="$2"
   fi
@@ -73,7 +70,6 @@ pf__detail() {
   RT_DETAIL="config ${rel:+$rel/}$name; binary $bin"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 rt_adapter() {
   local dir
   dir="$(pf__dir "$2" "$3")"
@@ -82,8 +78,6 @@ rt_adapter() {
   pf__ruff "$dir" "$3"
   pf__detail "$config_dir" "$3"
   RT_ADAPTER=ruff RT_TOOL=ruff RT_DIR="$3" RT_INSTALL="$PF_INSTALL"
-  RT_CONFIGS=".ruff.toml ruff.toml pyproject.toml"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN and the files
   case "$1" in
     format)
       RT_SCRIPT='"$RT_BIN" check --fix-only --fixable I --no-unsafe-fixes --force-exclude --no-cache --quiet -- "$@"; "$RT_BIN" format --force-exclude --no-cache --quiet -- "$@"'
@@ -92,7 +86,6 @@ rt_adapter() {
   esac
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local f config_dir="$2"
   if ! pf__config_here "$2"; then

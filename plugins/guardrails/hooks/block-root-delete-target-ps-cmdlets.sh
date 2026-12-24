@@ -15,9 +15,7 @@ rdt_ps_cmd_line() {
     case "$__w" in
       '&' | '&&' | '|' | '||')
         if ((${#__st[@]})); then
-          __b="${__st[0],,}"
-          __b="${__b##*[\\/]}"
-          __b="${__b%.exe}"
+          rdt_cmd_base_to __b "${__st[0]}"
           case "$__b" in
             pwsh | powershell) rdt_ps_shell_from "${__st[@]:1}" ;;
             bash | sh | zsh | dash | ksh | mksh | wsl) rdt_ps_bash_from "$__b" "${__st[@]:1}" ;;
@@ -84,7 +82,6 @@ rdt_ps_cmd_from() {
   done
 }
 
-# shellcheck disable=SC2016  # literal `$(` grouping; invoked from rdt_ps_statement
 rdt_ps_ri_check() {
   local -a __w=("$@")
   local __i=0 __rec=0 __param __att __vm
@@ -173,7 +170,26 @@ rdt_ps_take() {
   done
 }
 
-# shellcheck disable=SC2016  # a literal `$(` grouping
+rdt_ps_split_commas_to() {
+  local -n __sc_out="$1"
+  local __sc_rest="$2," __sc_e
+  __sc_out=()
+  while [[ -n "$__sc_rest" ]]; do
+    __sc_e="${__sc_rest%%,*}"
+    __sc_rest="${__sc_rest#*,}"
+    [[ -n "$__sc_e" ]] && __sc_out+=("$__sc_e")
+  done
+  return 0
+}
+
+rdt_ps_path_value() {
+  case "$1" in
+    '') rdt_block "empty-operand" ;;
+    '(' | '{' | '@' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$1" ;;
+    *) rdt_ps_operand "$1" ;;
+  esac
+}
+
 rdt_ps_move_check() {
   local __kind="$1" __i __n __v __e __fp="" __pos=0 __multi=0
   shift
@@ -220,21 +236,15 @@ rdt_ps_move_check() {
     [[ "$__kind" == move ]] && rdt_block "pipeline-target"
     return 0
   fi
-  local -a __el=()
+  local -a __el=() __pc=()
   for ((__i = 0; __i < ${#__pv[@]}; __i++)); do
     __v="${__pv[__i]}"
     if [[ -z "$__v" ]]; then
       __el+=("")
       continue
     fi
-    while [[ -n "$__v" ]]; do
-      __e="${__v%%,*}"
-      if [[ "$__v" == *,* ]]; then
-        __v="${__v#*,}"
-      else
-        __v=""
-      fi
-      [[ -n "$__e" ]] || continue
+    rdt_ps_split_commas_to __pc "$__v"
+    for __e in ${__pc[@]+"${__pc[@]}"}; do
       ((__pw[__i])) && [[ "$__e" == *['*?[']* ]] && __multi=1
       __el+=("$__e")
     done
@@ -247,19 +257,9 @@ rdt_ps_move_check() {
     esac
   done
   [[ "$__kind" == set ]] && ((__multi == 0)) && return 0
-  # shellcheck disable=SC2034  # rdt_ps_lvl_item belongs to rdt_ps_walk in ps-walk.sh
+  # shellcheck disable=SC2034 # false-positive: rdt_ps_lvl_item belongs to rdt_ps_walk in ps-walk.sh
   ((__multi == 2)) && rdt_ps_lvl_item=1
-  for __e in ${__el[@]+"${__el[@]}"}; do
-    if [[ -z "$__e" ]]; then
-      rdt_block "empty-operand"
-      continue
-    fi
-    case "$__e" in
-      '(' | '{' | '@' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__e" ;;
-      *) ;;
-    esac
-    rdt_ps_operand "$__e"
-  done
+  for __e in ${__el[@]+"${__el[@]}"}; do rdt_ps_path_value "$__e"; done
   return 0
 }
 
@@ -273,36 +273,22 @@ rdt_ps_common_val() {
 }
 
 rdt_ps_pick_to() {
-  local __pk_dest="$1" __pk_t="${2#-}" __pk_hit="" __pk_hits=0 __pk_n
+  local __pk_dest="$1" __pk_t="${2#-}"
   __pk_t="${__pk_t%%:*}"
-  __pk_t="${__pk_t,,}"
   shift 2
-  for __pk_n in "$@"; do
-    if [[ "$__pk_n" == "$__pk_t" ]]; then
-      printf -v "$__pk_dest" '%s' "$__pk_n"
-      return 0
-    fi
-    if [[ -n "$__pk_t" && "$__pk_n" == "$__pk_t"* ]]; then
-      __pk_hit="$__pk_n"
-      __pk_hits=$((__pk_hits + 1))
-    fi
-  done
-  ((__pk_hits == 1)) || __pk_hit=""
-  printf -v "$__pk_dest" '%s' "$__pk_hit"
+  rdt_unique_prefix_to "$__pk_dest" "${__pk_t,,}" "$@"
 }
 
 rdt_ps_list_judge() {
   local __lin="$1"
   shift
-  local -a __lw=("$@") __lp=()
+  local -a __lw=("$@") __lp=() __pc=()
   local __i=0 __c __v __e __n="" __pos=0 __gci=0 __join=0 __dest=0
   while ((__i < ${#__lw[@]})) && [[ "${__lw[__i]}" == "&" ]]; do
     __i=$((__i + 1))
   done
   ((__i < ${#__lw[@]})) || return 1
-  __c="${__lw[__i],,}"
-  __c="${__c##*[\\/]}"
-  __c="${__c%.exe}"
+  rdt_cmd_base_to __c "${__lw[__i]}"
   case "$__c" in
     get-childitem | gci | dir | ls) __gci=1 ;;
     get-item | gi) ;;
@@ -344,24 +330,9 @@ rdt_ps_list_judge() {
     __lp=(".")
   fi
   for __v in "${__lp[@]}"; do
-    if [[ -z "$__v" ]]; then
-      rdt_block "empty-operand"
-      continue
-    fi
-    while [[ -n "$__v" ]]; do
-      __e="${__v%%,*}"
-      if [[ "$__v" == *,* ]]; then
-        __v="${__v#*,}"
-      else
-        __v=""
-      fi
-      [[ -n "$__e" ]] || continue
-      # shellcheck disable=SC2016  # a literal `$(` grouping
-      case "$__e" in
-        '(' | '{' | '@' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__e" ;;
-        *) rdt_ps_operand "$__e" ;;
-      esac
-    done
+    [[ -n "$__v" ]] || rdt_block "empty-operand"
+    rdt_ps_split_commas_to __pc "$__v"
+    for __e in ${__pc[@]+"${__pc[@]}"}; do rdt_ps_path_value "$__e"; done
   done
   return 0
 }

@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Cases for gates.headings, one group per option set a caller uses.
-
-Expected values follow CommonMark's ATX heading, setext heading and fenced
-code block rules (https://spec.commonmark.org/0.31.2/), narrowed or widened by
-the option under test.
-
-Run: python test_headings.py
-"""
 
 from __future__ import annotations
 
@@ -14,9 +6,10 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gates import headings  # noqa: E402
+from gates import headings
 
 
 def atx(pattern, line):
@@ -119,6 +112,27 @@ class TestFence(unittest.TestCase):
         self.assertTrue(headings.closes_fence(p.match("``` \f"), "```"))
         self.assertFalse(headings.closes_fence(p.match("``` \f"), "```", blank=" \t"))
         self.assertTrue(headings.closes_fence(p.match("``` \t"), "```", blank=" \t"))
+
+
+class TestOutsideFences(unittest.TestCase):
+    def test_skips_fenced_blocks_and_their_fence_lines(self):
+        lines = ["a", "````", "```", "b", "````", "c", "~~~", "d", "~~~"]
+        self.assertEqual(
+            list(headings.outside_fences(lines, headings.fence())), [(0, "a"), (5, "c")]
+        )
+
+    def test_blank_decides_what_may_follow_a_closer(self):
+        lines = ["```", "``` \f", "a"]
+        p = headings.fence()
+        self.assertEqual(list(headings.outside_fences(lines, p)), [(2, "a")])
+        self.assertEqual(list(headings.outside_fences(lines, p, blank=" \t")), [])
+
+    def test_an_unclosed_fence_raises_only_when_given_text(self):
+        lines = ["a", "```", "b"]
+        p = headings.fence()
+        self.assertEqual(list(headings.outside_fences(lines, p)), [(0, "a")])
+        with self.assertRaisesRegex(ValueError, "never closed"):
+            list(headings.outside_fences(lines, p, unclosed="never closed"))
 
 
 if __name__ == "__main__":

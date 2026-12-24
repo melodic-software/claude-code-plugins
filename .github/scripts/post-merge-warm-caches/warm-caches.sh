@@ -4,7 +4,6 @@ set -euo pipefail
 if [[ "${NPM_CACHE_HIT:-}" != "true" || "${PLAYWRIGHT_CACHE_HIT:-}" != "true" ]]; then
   npm ci
   npm ci --prefix scripts/ci-deps
-  npm ci --prefix plugins/harness-ops/skills/inventory/scripts/js
   npm ci --prefix plugins/testing/skills/check-visual-parity/scripts
 fi
 

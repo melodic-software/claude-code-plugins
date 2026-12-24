@@ -109,14 +109,15 @@ test("a hygiene gate is its own check, and the all-branches gitleaks gate counts
   ]);
 });
 
+const GITLEAKS = { 7: [{ annotation_level: "failure", title: "gitleaks failed" }] };
+
 test("a failed job listing no failed step is a check of its own; the full list keeps the gitleaks excuse", () => {
-  const gitleaks = { 7: [{ annotation_level: "failure", title: "gitleaks failed" }] };
   const withSteps = (steps) => ({ id: 7, name: "Lint Repo", conclusion: "failure", steps });
-  assert.deepEqual(failingChecks([withSteps([])], gitleaks), ["Lint Repo"]);
-  assert.deepEqual(failingChecks([{ id: 7, name: "Lint Repo", conclusion: "failure" }], gitleaks), ["Lint Repo"]);
-  assert.deepEqual(failingChecks([withSteps([{ name: "Set up job", conclusion: "success" }])], gitleaks), ["Lint Repo"]);
+  assert.deepEqual(failingChecks([withSteps([])], GITLEAKS), ["Lint Repo"]);
+  assert.deepEqual(failingChecks([{ id: 7, name: "Lint Repo", conclusion: "failure" }], GITLEAKS), ["Lint Repo"]);
+  assert.deepEqual(failingChecks([withSteps([{ name: "Set up job", conclusion: "success" }])], GITLEAKS), ["Lint Repo"]);
   assert.deepEqual(
-    failingChecks([withSteps([{ name: "Set up job", conclusion: "success" }, { name: "Aggregate hygiene results", conclusion: "failure" }])], gitleaks),
+    failingChecks([withSteps([{ name: "Set up job", conclusion: "success" }, { name: "Aggregate hygiene results", conclusion: "failure" }])], GITLEAKS),
     [],
   );
   assert.deepEqual(
@@ -127,14 +128,13 @@ test("a failed job listing no failed step is a check of its own; the full list k
           { name: "Test hygiene result aggregation", conclusion: "failure" },
         ]),
       ],
-      gitleaks,
+      GITLEAKS,
     ),
     ["Lint Repo"],
   );
 });
 
 test("the alert's two modes: a judged run counts a job with unknown steps whole, a baseline leaves it out", () => {
-  const gitleaks = { 7: [{ annotation_level: "failure", title: "gitleaks failed" }] };
   const lint = (steps) => ({ id: 7, name: "Lint Repo", conclusion: "failure", steps });
   const lists = {
     empty: [],
@@ -147,11 +147,11 @@ test("the alert's two modes: a judged run counts a job with unknown steps whole,
     ["cut", ["Lint Repo"], []],
     ["full", [], []],
   ]) {
-    assert.deepEqual(failingChecks([lint(lists[label])], gitleaks, alert), judged, label);
-    assert.deepEqual(failingChecks([lint(lists[label])], gitleaks, { ...alert, baseline: true }), base, label);
+    assert.deepEqual(failingChecks([lint(lists[label])], GITLEAKS, alert), judged, label);
+    assert.deepEqual(failingChecks([lint(lists[label])], GITLEAKS, { ...alert, baseline: true }), base, label);
   }
   const real = lint([{ name: "Test hygiene result aggregation", conclusion: "failure" }]);
-  assert.deepEqual(failingChecks([real], gitleaks, { ...alert, baseline: true }), ["Lint Repo"]);
+  assert.deepEqual(failingChecks([real], GITLEAKS, { ...alert, baseline: true }), ["Lint Repo"]);
   const cancelled = { id: 9, name: "Test Bash", conclusion: "cancelled", steps: [] };
   assert.deepEqual(failingChecks([cancelled], {}, alert), ["Test Bash"]);
   assert.deepEqual(failingChecks([cancelled], {}), []);
@@ -171,6 +171,18 @@ test("failing-checks.mjs reads each red job's annotations and applies the mode",
   assert.deepEqual(attemptFailingChecks("o/r", "42", "2", { api }), ["Lint Repo"]);
   assert.deepEqual(attemptFailingChecks("o/r", "42", "2", { api, baseline: true }), []);
   assert.deepEqual(calls.slice(0, 2), ["repos/o/r/actions/runs/42/attempts/2/jobs?per_page=100", "repos/o/r/check-runs/7/annotations?per_page=100"]);
+});
+
+test("failing-checks.mjs names an aggregate gate job only when no other job failed", () => {
+  const gate = { id: 1, name: "CI Status", conclusion: "failure", steps: [] };
+  const alias = { id: 2, name: "ci-status", conclusion: "failure", steps: [] };
+  const lane = { id: 3, name: "Lint Repo", conclusion: "failure", steps: [] };
+  const checks = (jobs) => {
+    const api = (args) => (args.includes("--paginate") ? jobs : [{ annotation_level: "failure", title: "markdownlint failed" }]);
+    return attemptFailingChecks("o/r", "42", "2", { api });
+  };
+  assert.deepEqual(checks([gate, alias, lane]), ["Lint Repo", "Lint Repo: markdownlint failed"]);
+  assert.deepEqual(checks([gate, alias]), ["CI Status", "CI Status: markdownlint failed"]);
 });
 
 const attempt = (n, conclusion, checks) => ({ attempt: n, conclusion, checks });
@@ -345,16 +357,17 @@ test("countRevertsToday deduplicates the same culprit SHA across ownReverts and 
   );
 });
 
+const RUN = { id: 500, attempt: 2, sha: H, url: "https://example.test/runs/500" };
+const VERDICT = { confirmed: true, reason: "attempts 1 and 2 both failed", checks: ["Test Node"] };
+
 test("renderRevertCommitMessage and renderRevertPrBody satisfy signing, linkage, and revert markers", () => {
   const culprit = laneMerge();
-  const run = { id: 500, attempt: 2, sha: H, url: "https://example.test/runs/500" };
-  const verdict = { confirmed: true, reason: "attempts 1 and 2 both failed", checks: ["Test Node"] };
-  const message = renderRevertCommitMessage({ culprit, runUrl: run.url, checks: verdict.checks });
+  const message = renderRevertCommitMessage({ culprit, runUrl: RUN.url, checks: VERDICT.checks });
   assert.match(message, /^revert: fix\(x\): y\n/);
   assert.match(message, new RegExp(`This reverts commit ${A}\\.`));
   assert.match(message, new RegExp(revertMarker(A)));
 
-  const withRecord = renderRevertPrBody({ culprit, run, verdict, record: 42, log: 77 });
+  const withRecord = renderRevertPrBody({ culprit, run: RUN, verdict: VERDICT, record: 42, log: 77 });
   for (const heading of ["## Summary", "## Fix", "## Verification", "## Related"]) {
     assert.ok(withRecord.includes(heading), `missing ${heading}`);
   }
@@ -363,19 +376,17 @@ test("renderRevertCommitMessage and renderRevertPrBody satisfy signing, linkage,
   assert.ok(withRecord.includes(revertMarker(A)));
   assert.doesNotMatch(withRecord, /^committer /m);
 
-  const withoutRecord = renderRevertPrBody({ culprit, run, verdict, record: null, log: 77 });
+  const withoutRecord = renderRevertPrBody({ culprit, run: RUN, verdict: VERDICT, record: null, log: 77 });
   assert.match(withoutRecord, /^Refs: #77$/m);
 });
 
 test("renderRevertFailureEscalation and live renderReport format live outcomes cleanly", () => {
   const culprit = laneMerge();
-  const run = { id: 500, attempt: 2, sha: H, url: "https://example.test/runs/500" };
-  const verdict = { confirmed: true, reason: "attempts 1 and 2 both failed", checks: ["Test Node"] };
-  const revert = plannedRevert(culprit, "auto-revert", run.url);
+  const revert = plannedRevert(culprit, "auto-revert", RUN.url);
   const escalation = renderRevertFailureEscalation({
     culprit,
     revert,
-    run,
+    run: RUN,
     stage: "push",
     error: "HTTP 403\nforbidden",
   });
@@ -383,34 +394,25 @@ test("renderRevertFailureEscalation and live renderReport format live outcomes c
   assert.match(escalation, /HTTP 403 forbidden/);
 
   const base = { sha: BASE, url: "https://example.test/runs/400" };
-  const livePrepared = renderReport({
-    run,
-    verdict,
-    base,
-    range: [{ sha: A, number: 101, enqueuer: LANES, evidence: "run", status: "red" }],
-    attribution: { culprit: A, transitions: [A], untested: [], reason: "" },
-    culprit,
-    decision: { decision: "auto-revert", reasons: [] },
-    revert,
-    config: resolveRedMain({ "dry-run": false }),
-    record: 42,
-  });
+  const live = (enqueuer, decision, planned) =>
+    renderReport({
+      run: RUN,
+      verdict: VERDICT,
+      base,
+      range: [{ sha: A, number: 101, enqueuer, evidence: "run", status: "red" }],
+      attribution: { culprit: A, transitions: [A], untested: [], reason: "" },
+      culprit: laneMerge({ enqueuer }),
+      decision,
+      revert: planned,
+      config: resolveRedMain({ "dry-run": false }),
+      record: 42,
+    });
+  const livePrepared = live(LANES, { decision: "auto-revert", reasons: [] }, revert);
   assert.match(livePrepared, /auto-revert prepared/);
   assert.match(livePrepared, /Mode: live auto-revert; queued for split push and publish jobs\./);
   assert.doesNotMatch(livePrepared, /this version only reports/);
 
-  const liveFixForward = renderReport({
-    run,
-    verdict,
-    base,
-    range: [{ sha: A, number: 101, enqueuer: "kyle-sexton", evidence: "run", status: "red" }],
-    attribution: { culprit: A, transitions: [A], untested: [], reason: "" },
-    culprit: laneMerge({ enqueuer: "kyle-sexton" }),
-    decision: { decision: "fix-forward", reasons: ["the culprit was merged by kyle-sexton"] },
-    revert: null,
-    config: resolveRedMain({ "dry-run": false }),
-    record: 42,
-  });
+  const liveFixForward = live("kyle-sexton", { decision: "fix-forward", reasons: ["the culprit was merged by kyle-sexton"] }, null);
   assert.match(liveFixForward, /fixed forward, no revert/);
   assert.match(liveFixForward, /Mode: live auto-revert; no revert opened\./);
 });

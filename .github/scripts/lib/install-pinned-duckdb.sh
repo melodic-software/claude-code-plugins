@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DUCKDB_VERSION="${DUCKDB_VERSION:-v1.5.5}"
+DUCKDB_VERSION=v1.5.6
+DUCKDB_SHA256_X64=cce2687a38681db644c248198b99ecd86170ff47e324c5f33e50c0042f142839
+DUCKDB_SHA256_ARM64=1af0541e649a3ae34eb20eec2ca564308bf0e8993e5d6dba6be77bfb289a2718
 
 case "${RUNNER_ARCH:-$(uname -m)}" in
   X64 | x86_64 | amd64)
     duckdb_arch=amd64
-    duckdb_default_sha256=c61f21485e6e41d3a0c28ce9904ea18346309cf427b4cf9479bc3564348dc885
+    DUCKDB_SHA256=$DUCKDB_SHA256_X64
     ;;
   ARM64 | aarch64 | arm64)
     duckdb_arch=arm64
-    duckdb_default_sha256=50c719e603a4e599d435e5321542458edc1cfc5f7eed65979fe9bc5ae4e3ba23
+    DUCKDB_SHA256=$DUCKDB_SHA256_ARM64
     ;;
   *)
     echo "::error::unsupported DuckDB runner architecture: ${RUNNER_ARCH:-$(uname -m)}"
     exit 1
     ;;
 esac
-
-DUCKDB_SHA256="${DUCKDB_SHA256:-$duckdb_default_sha256}"
 
 cache_only=0
 if [[ "${1:-}" == "--cache-only" ]]; then

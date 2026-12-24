@@ -18,8 +18,6 @@
 # `portability-scope: <reason>` declaration.
 
 plugins/harness-config/skills/audit-permission-grants/reference/criteria.md
-plugins/harness-ops/skills/observability/context/data-sources.md
-plugins/harness-ops/skills/plugins/context/scope-semantics.md
 plugins/docs-hygiene/skills/rename-references/context/apply.md
 plugins/docs-hygiene/skills/rename-references/context/audit.md
 plugins/docs-hygiene/skills/rename-references/context/audit-modes.md
@@ -34,5 +32,4 @@ plugins/machine-health/skills/audit/README.md
 plugins/machine-health/skills/audit/reference/windows/check-catalog.md
 plugins/machine-health/skills/audit/reference/windows/remediation-policy.md
 plugins/playwright/skills/playwright/reference/snapshots-and-refs.md
-plugins/skill-quality/skills/check/reference/fresh-eyes-declarations.md
 plugins/work-items/skills/scan-todos/SKILL.md

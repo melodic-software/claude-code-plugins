@@ -14,10 +14,10 @@ metadata:
 
 ## Repository context. Gather first
 
-<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->
 Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
 Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
-Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation)).
 <!-- END GENERATED: gather-block -->
 
 - Branch, `git symbolic-ref --quiet --short HEAD`
@@ -83,10 +83,10 @@ Parse `$ARGUMENTS` with `overengineering:audit`'s vocabulary and **pass it throu
 - **Layer scope**: one or more of the **ten enforcement layers** in `findings-artifact.md`'s
   vocabulary; default `all`. Forwarded verbatim; it bounds the comparison too. The justification
   lane's five layers are not accepted, since the audit cannot walk them.
-- **`--unattended`**, anywhere in the arguments: forwarded as `--unattended`. **Attended is the
-  default**, never inferred. Under `--unattended`, ask nothing, offer nothing, take the
-  non-interactive defaults. The bare word `unattended` is not this flag and not a hint: stop and
-  name `--unattended`.
+- **`--unattended`**, anywhere in the arguments: forwarded as `--unattended`. Without it, a run
+  with nobody known to be present is still unattended. An unattended run asks nothing, offers
+  nothing and takes the non-interactive defaults. The bare word `unattended` is not this flag and not
+  a hint: stop and name `--unattended`.
 - **A target form** (`--repo`, `--repos-from`, `--owner`, `--fleet`, `--skip`, or the same request
   in words) with its value: selects several repositories ("Over several repositories"). It is never
   forwarded: each repository's audit runs with its root anchored and no target form.

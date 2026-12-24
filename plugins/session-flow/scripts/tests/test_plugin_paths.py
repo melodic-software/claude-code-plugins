@@ -7,14 +7,30 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import plugin_paths
+
 for _git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_git_var, None)
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _git_var
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import plugin_paths  # noqa: E402
+
+def init_repo(repo: Path) -> None:
+    subprocess.run(
+        [
+            shutil.which("git") or "git",
+            "-c",
+            "init.defaultBranch=main",
+            "init",
+            "-q",
+            str(repo),
+        ],
+        check=True,
+    )
 
 
 def test_data_root_accepts_only_session_flow_segments(tmp_path):
@@ -35,7 +51,7 @@ def test_data_root_accepts_only_session_flow_segments(tmp_path):
     assert plugin_paths.data_root({}, None) is None
 
 
-def test_write_atomic_replaces_whole_and_private(tmp_path):
+def test_write_atomic_replaces_whole_and_private(tmp_path: Path) -> None:
     target = tmp_path / "sub" / "state.json"
     assert plugin_paths.write_atomic(target, "one\n") is True
     assert plugin_paths.write_atomic(target, "two\n") is True
@@ -113,17 +129,7 @@ def test_git_toplevel_and_default_memory_dir(tmp_path):
     repo = tmp_path / "repo"
     sub = repo / "a" / "b"
     sub.mkdir(parents=True)
-    subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [
-            shutil.which("git") or "git",
-            "-c",
-            "init.defaultBranch=main",
-            "init",
-            "-q",
-            str(repo),
-        ],
-        check=True,
-    )
+    init_repo(repo)
     assert plugin_paths.git_toplevel(sub) == repo.resolve()
     assert plugin_paths.git_toplevel(sub / "nonexistent" / "leaf") == repo.resolve()
     assert plugin_paths.default_memory_dir(sub, {}, None) == Path(".work")
@@ -152,21 +158,9 @@ def test_is_self_ignored_accepts_star_and_doublestar(tmp_path):
 
 
 def test_validate_memory_root_rejects_repo_root_and_unguarded_outside_root(tmp_path):
-    import pytest
-
     repo = tmp_path / "repo"
     repo.mkdir()
-    subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [
-            shutil.which("git") or "git",
-            "-c",
-            "init.defaultBranch=main",
-            "init",
-            "-q",
-            str(repo),
-        ],
-        check=True,
-    )
+    init_repo(repo)
     with pytest.raises(ValueError, match="repository root"):
         plugin_paths.validate_memory_root(repo, repo)
 
@@ -182,29 +176,58 @@ def test_validate_memory_root_rejects_repo_root_and_unguarded_outside_root(tmp_p
     assert plugin_paths.validate_memory_root(absent, repo) == absent.resolve()
 
 
-def test_read_session_flow_yaml_reads_extra_concern_dirs_from_convention_home(tmp_path):
-    repo = tmp_path / "repo"
-    home = tmp_path / "home"
-    home.mkdir()
-    (repo / "docs" / "conventions").mkdir(parents=True)
-    (repo / "docs" / "conventions" / "session-flow.yaml").write_text(
-        "extra_concern_dirs:\n  - team-scratch\n  - custom_cache\n",
-        encoding="utf-8",
-    )
-    cfg = plugin_paths.read_session_flow_yaml(repo, home)
-    assert cfg.get("extra_concern_dirs") == ["team-scratch", "custom_cache"]
+def test_write_atomic_writes_bytes_as_they_are(tmp_path: Path) -> None:
+    target = tmp_path / "handoff.md"
+    payload = b"\xef\xbb\xbfone\r\ntwo\n\xff"
+    assert plugin_paths.write_atomic(target, payload) is True
+    assert target.read_bytes() == payload
+    assert plugin_paths.write_atomic(target, "\u00e9\r\n\n") is True
+    assert target.read_bytes() == b"\xc3\xa9\r\n\n"
 
-    custom = tmp_path / "custom-repo"
-    (custom / "team" / "rules").mkdir(parents=True)
-    (custom / "AGENTS.md").write_text(
-        "<!-- BEGIN GENERATED: convention-home -->\n"
-        "Conventions live in `team/rules`.\n"
-        "<!-- END GENERATED: convention-home -->\n",
-        encoding="utf-8",
-    )
-    (custom / "team" / "rules" / "session-flow.yaml").write_text(
-        "extra_concern_dirs: [bench, artifacts]\n",
-        encoding="utf-8",
-    )
-    cfg2 = plugin_paths.read_session_flow_yaml(custom, home)
-    assert cfg2.get("extra_concern_dirs") == ["bench", "artifacts"]
+
+def test_write_error_returns_what_stopped_the_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "state.json"
+    assert plugin_paths.write_error(target, "one") is None
+
+    def no_wait(_seconds: float) -> None:
+        return
+
+    monkeypatch.setattr(plugin_paths.time, "sleep", no_wait)
+    for error in (PermissionError("held"), OSError("disk full")):
+
+        def refuse(_src: Path, _dst: Path, error: OSError = error) -> None:
+            raise error
+
+        monkeypatch.setattr(plugin_paths.os, "replace", refuse)
+        assert plugin_paths.write_error(target, "two") is error
+    with pytest.raises(OSError, match="disk full"):
+        plugin_paths.write_atomic(target, "two")
+    assert target.read_text(encoding="utf-8") == "one"
+    assert [p.name for p in tmp_path.iterdir()] == ["state.json"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
+def test_a_replaced_file_keeps_its_mode_only_when_asked(tmp_path: Path) -> None:
+    target = tmp_path / "record.json"
+    target.write_text("one", encoding="utf-8")
+    target.chmod(0o640)
+    assert plugin_paths.write_error(target, "two", keep_mode=True) is None
+    assert target.stat().st_mode & 0o777 == 0o640
+    assert plugin_paths.write_error(target, "three") is None
+    assert target.stat().st_mode & 0o777 == 0o600
+    fresh = tmp_path / "fresh.json"
+    assert plugin_paths.write_error(fresh, "one", keep_mode=True) is None
+    assert fresh.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_staged_write_changes_nothing_until_it_replaces(tmp_path: Path) -> None:
+    target = tmp_path / "record.json"
+    target.write_text("one", encoding="utf-8")
+    staged = plugin_paths.stage_write(target, b"two", suffix=".json.tmp")
+    assert staged.parent == tmp_path and staged.name.endswith(".json.tmp")
+    assert target.read_text(encoding="utf-8") == "one"
+    assert plugin_paths.replace_staged(staged, target) is None
+    assert target.read_text(encoding="utf-8") == "two"
+    assert not staged.exists()

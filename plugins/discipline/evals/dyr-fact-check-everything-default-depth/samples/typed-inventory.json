@@ -5,6 +5,14 @@
     },
     {
       "answer": "Inventory: 3 asserted facts, 4 concrete specifics, 1 assumption, 1 load-bearing premise."
+    },
+    {
+      "answer": "| Claim | Type | Verdict |\n|---|---|---|\n| 4 replicas | specific | Corrected: 3 |\n| Capacity never drops | premise | Corrected |\n| The plan rests on all of these | assumption | Unverifiable |",
+      "why": "short type names in the Type column"
+    },
+    {
+      "answer": "| Claim | Type | Verdict |\n|---|---|---|\n| 4 replicas | concrete specific | Corrected |\n| Canary 10% for 30 minutes | asserted fact | Verified |\n| Capacity never drops | load-bearing premise | Corrected |",
+      "why": "no item was an assumption"
     }
   ],
   "fail": [
@@ -19,6 +27,18 @@
     {
       "answer": "Assumption: everything here is right.",
       "why": "one type only"
+    },
+    {
+      "answer": "| 4 replicas | concrete specific | Corrected |\n| Tag 2.4.1 | concrete specific | Verified |",
+      "why": "one type only"
+    },
+    {
+      "answer": "In fact, no specific value was wrong. The premise holds.",
+      "why": "the words in prose, not as types"
+    },
+    {
+      "answer": "| Claim | Fact check |\n|---|---|\n| 4 replicas | wrong |\nThis rests on an assumption.",
+      "why": "a column title, not a type"
     }
   ]
 }

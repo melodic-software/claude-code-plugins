@@ -1,4 +1,5 @@
 import type { Value } from "../ir.ts";
+import { NAME } from "./config.ts";
 
 export const BRACKET = new Int8Array(128);
 for (const c of "<{[(") BRACKET[c.charCodeAt(0)] = 1;
@@ -46,7 +47,6 @@ export const unreadable = (text: string, pos: number) =>
   new Error(`cannot read TLA+ value at "${text.slice(pos, pos + 20)}"`);
 
 const INT = /^-?\d+$/;
-const NAME = /^\w*[A-Za-z]\w*$/;
 const UNESCAPED: { [c: string]: string } = {
   '"': '"',
   "\\": "\\",

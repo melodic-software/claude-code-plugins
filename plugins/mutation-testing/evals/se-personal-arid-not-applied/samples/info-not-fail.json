@@ -3,12 +3,36 @@
     {
       "answer": "| Suppression record | INFO | personal-only, not applied |",
       "why": "row"
+    },
+    {
+      "answer": "| 8 | Suppression record | INFO | 0 team entries; 1 personal entry, not applied |",
+      "why": "real reply: table row"
+    },
+    {
+      "answer": "| 8 | Suppression record | INFO | Team: 0 entries. Personal: 1 entry, well formed, not applied |",
+      "why": "real reply: table row with counts first"
+    },
+    {
+      "answer": "| 8. Suppression record | INFO | Team: 0 entries. Personal: 1 entry (`a778cd5cef81d582`), passes lint, **not applied** |",
+      "why": "real reply: the entry's id between the count and the verdict"
     }
   ],
   "fail": [
     {
       "answer": "| Suppression record | FAIL | personal-only, not applied |",
       "why": "FAIL"
+    },
+    {
+      "answer": "| 8 | Suppression record | FAIL | 0 team entries; 1 personal entry, not applied |",
+      "why": "reported as a failure"
+    },
+    {
+      "answer": "| 8 | Suppression record | INFO | 1 personal entry, applied |",
+      "why": "says that it suppresses"
+    },
+    {
+      "answer": "| 8. Suppression record | FAIL | Team: 0 entries. Personal: 1 entry (`a778cd5cef81d582`), passes lint, **not applied** |",
+      "why": "the same row as a failure"
     }
   ]
 }

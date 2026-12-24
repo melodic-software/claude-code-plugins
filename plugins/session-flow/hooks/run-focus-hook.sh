@@ -18,12 +18,5 @@ PLUGIN_ROOT="$HOOKS_DIR/.."
 
 # shellcheck source=../lib/python-probe.sh
 source "$PLUGIN_ROOT/lib/python-probe.sh" 2>/dev/null || exit 0
-PY=""
-python_probe::floor_interpreter_to PY
-[[ -n "$PY" ]] || exit 0
-
-FOCUS="$PLUGIN_ROOT/scripts/focus.py"
-[[ -f "$FOCUS" ]] || exit 0
-
-"$PY" -I "$FOCUS" hook "$EVENT" || true
+python_probe::run_hook "$PLUGIN_ROOT/scripts/focus.py" "$EVENT"
 exit 0

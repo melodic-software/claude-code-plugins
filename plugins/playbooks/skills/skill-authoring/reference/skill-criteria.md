@@ -29,26 +29,25 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
 
 - Write `disable-model-invocation` explicitly on every skill (`/skill-quality:check` enforces the
   key) and decide it against the
-  [invocation-mode rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-mode/README.md).
+  [invocation-mode rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/invocation-mode.md).
   Read the keys' current defaults from the Claude Code skills docs in [Sources](#sources).
 - **Invocation convention.** Before setting `disable-model-invocation: true`, list every starter
   that is not a person typing `/name`: another skill, a subagent preload, `/loop`, a routine, a
   Desktop task, a workflow prompt, an event trigger. An automation starter, present or planned, is
   a reason against `true`. The rubric's
-  [exception classes](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-mode/README.md#exception-classes-the-only-reasons-to-write-true)
+  [exception classes](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/invocation-mode.md#exception-classes-the-only-reasons-to-write-true)
   decide: write `true` only under one of them, and a `setup` skill stays `true` under class (ii)
   whatever starts it. Listing starvation alone is not a class. Why: the rule keys
   on the starter, not on reach. Which starters can reach a user-invoked skill is the rubric's
-  [first default bullet](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-mode/README.md#the-default-and-why),
+  [first default bullet](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/invocation-mode.md#the-default-and-why),
   which carries the probe record and its recheck trigger.
-- Shape arguments and `argument-hint` per the
-  [skill argument shape convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/skill-argument-shape/README.md)
-  and the [argument-hint house style](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/argument-hint/README.md);
+- Shape arguments (`/plugin:skill [action] [--modifier ...] [<subject>]`, never `arguments:`) and
+  `argument-hint` (`<= 100` chars, grammar only, enforced by `scripts/plugin-contracts/argument-hint.mjs`);
   a skill with no arguments omits the key.
 - Set `model` only for work that needs it for the rest of the invoking turn; the hub's Skill
   `model` section carries the record.
 - Default to inline execution. Set `context: fork` only when the
-  [invocation-context rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-context/README.md)
+  [invocation-context rubric](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/invocation-context.md)
   says it pays, and give a forked skill `background: false` unless a skill-specific confirmation
   chooses async.
 - Grant an exact command through `allowed-tools` with a rule in the form of the tool that runs it,
@@ -110,7 +109,7 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
   up with the answer, and for a judgment task the goal and the constraints are that process. The
   outputs still differ, as every context does, but the reasoning is yours. When a skipped gate is
   costly, a hook is the escalation, charged to the hook budget
-  (`docs/contracts/hook-budget/README.md`).
+  (`lib/references/hook-budget.md`).
 - **State the action.** At every level, write the instruction as the action, and give its reason
   unless the rule's wording already shows why. With enough expertise in a topic, almost every
   taste decision has a logical reason, so a judgment rule can carry one too. When a rule doesn't
@@ -161,7 +160,7 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
 - **Config before a generated skill.** A shipped skill generates a repository-specific skill (as
   `/app-control:map` generates a project's control skill) only where repository configuration
   cannot express the difference. When config can carry it, such as a tool name the skill reads
-  from the repo's config (`docs/contracts/config-cascade/README.md`), keep one shipped skill and
+  from the repo's config (`lib/references/config-cascade.md`), keep one shipped skill and
   read the config. Why: a generated skill is a copy that stops receiving the shipped skill's
   fixes, while config is read by the current skill on every run.
 - **SKILL.md is a router, under 5,000 tokens.** It is the hub: it holds the standing rules and
@@ -248,10 +247,9 @@ reads it. A key nothing reads is cut.
   skill. Git, the CHANGELOG and issues hold history.
 - Exempt: cross-repo `owner/repo#N` pointers to an upstream bug; a bare `#N` its block also cites
   upstream (as `owner/repo#N` or an `/issues/N` or `/pull/N` URL); and stored-value records
-  carrying an as-of date and recheck trigger, per the
-  [upstream-drift convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#required-parts).
-- A skill whose users still meet renamed names may keep a names-only "Old patterns" table, within
-  the upstream-drift convention's limits.
+  carrying an as-of date and recheck trigger.
+- A skill whose users still meet renamed names may keep an "Old patterns" table that maps
+  old names to new ones and describes no behavior.
 - Attribution lives outside the skill: README, LICENSE or NOTICE, CHANGELOG.
 
 ## Agents
@@ -325,7 +323,8 @@ never copy a case's text and never use held-back cases.
 **Cutting text.** Run Anthropic's skill-creator as it ships (`/skill-creator:skill-creator`); no
 skill here wraps it, because a wrapper restates upstream behavior that then drifts (the
 precedence rule at the top of this page). Cut text from a shipped skill by this route: make the cut
-(by hand or with `/docs-hygiene:compress`), label what it changed with
+(by hand or with `/docs-hygiene:write-for-agents`, which took over shortening from
+`/docs-hygiene:compress`), label what it changed with
 `/docs-hygiene:compress compare`, then run the skill's cases with the removed text and without it
 (`/evals:plugin-eval --baseline <before.json> --margin <m>`). The cut ships only under step 6's
 non-inferiority rule; otherwise the removed text stays. When the skill-creator plugin is

@@ -18,7 +18,6 @@ export function buildCss(theme) {
   /* Fluid typography per RESEARCH-ux.md §4 (clamp + WCAG large-text floor 24px) */
   --fs-body: clamp(1.1rem, 0.9vw + 0.7rem, 1.4rem);
   --fs-body-tight: clamp(1.05rem, 0.8vw + 0.65rem, 1.3rem);
-  --fs-card-title: clamp(1.4rem, 1.4vw + 0.8rem, 2rem);
   --fs-tier-h3: clamp(1.5rem, 1.5vw + 0.8rem, 2.25rem);
   --fs-section-h2: clamp(2.4rem, 3.5vw + 0.5rem, 4.25rem);
   /* Hero capped tight so 'AI Meeting #N' (15-char band w/ Ubuntu Bold) fits 1366+ */
@@ -118,10 +117,10 @@ a:hover { color: var(--accent2); }
   background: var(--accent); color: var(--text); border-color: var(--accent);
 }
 /* "News" parent chip — visually distinct (brand-red active state) */
-.chip-news-parent {
-  font-weight: 700 !important;
-  border-color: var(--accent) !important;
-  color: var(--text) !important;
+.chips-primary a.chip-news-parent {
+  font-weight: 700;
+  border-color: var(--accent);
+  color: var(--text);
 }
 .chip-news-parent::before {
   content: "";
@@ -129,8 +128,8 @@ a:hover { color: var(--accent2); }
   background: var(--brand-red); margin-right: 0.5rem;
   box-shadow: 0 0 10px rgba(216,56,24,0.6);
 }
-.chip-news-parent[aria-current="location"] {
-  background: var(--brand-red) !important; border-color: var(--brand-red) !important;
+.chips-primary a.chip-news-parent[aria-current="location"] {
+  background: var(--brand-red); border-color: var(--brand-red);
   box-shadow: 0 0 14px rgba(216,56,24,0.5);
 }
 .chip-news-parent[aria-current="location"]::before {
@@ -196,12 +195,6 @@ body.in-news .chips-sub {
   align-items: center;
   text-align: center;
 }
-.section.type-section .section-h2,
-.section.type-prompt .section-h2,
-.section.type-blank .section-h2,
-.section.type-agenda .section-h2 {
-  margin-left: auto; margin-right: auto;
-}
 .section.type-section .lead-quote {
   max-width: 70%; margin: 1.5rem auto 2.5rem; text-align: center;
 }
@@ -232,7 +225,6 @@ body.in-news .chips-sub {
   background: linear-gradient(135deg, #0F0E2E 0%, #1F1E47 50%, #3F3E87 100%);
   align-items: stretch; justify-content: center;
   padding: 0; overflow: hidden;
-  display: flex; flex-direction: column;
 }
 .section-hero > * { max-width: none; margin-left: 0; margin-right: 0; }
 .hero-bar-top { position: absolute; top: 0; left: 0; right: 0; height: 14px; background: var(--accent); z-index: 3; }
@@ -454,7 +446,7 @@ body.in-news .chips-sub {
 }
 /* MED tier .compact: still single column — user wants prominence not density */
 .news-list.compact {
-  display: flex; flex-direction: column; gap: 0.85rem;
+  gap: 0.85rem;
 }
 .tier-low .news-list { gap: 0.5rem; }
 .news-item { display: flex; gap: 0.9rem; align-items: flex-start; }
@@ -464,7 +456,7 @@ body.in-news .chips-sub {
   margin-top: 0.55rem; flex-shrink: 0;
   box-shadow: 0 0 14px rgba(216,56,24,0.6);
 }
-.tier-med .news-dot { background: var(--accent3); box-shadow: 0 0 12px rgba(128,190,255,0.45); width: 11px; height: 11px; margin-top: 0.55rem; }
+.tier-med .news-dot { background: var(--accent3); box-shadow: 0 0 12px rgba(128,190,255,0.45); }
 .tier-low .news-dot { background: var(--text-muted); box-shadow: none; width: 7px; height: 7px; margin-top: 0.65rem; }
 .news-body { line-height: 1.45; flex: 1; min-width: 0; }
 .news-headline {
@@ -495,7 +487,7 @@ body.in-news .chips-sub {
 .news-url {
   display: inline-block; color: var(--accent3);
   font-size: 0.88rem;
-  text-decoration: none; word-break: break-all;
+  text-decoration: none;
   position: relative; z-index: 10;
 }
 .tier-med .news-url, .tier-low .news-url { font-size: 0.82rem; }
@@ -636,7 +628,7 @@ body.print-mode .section:last-child { break-after: auto; page-break-after: auto;
 /* Chip-nav scroll-x on narrow widths so chips remain reachable instead of wrapping */
 @media (max-width: 900px) {
   #topnav { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  #topnav .chips { white-space: nowrap; flex-wrap: nowrap; }
+  #topnav .chips { white-space: nowrap; }
   .topnav-meta { display: none; }
 }
 
@@ -649,8 +641,6 @@ body.print-mode .section:last-child { break-after: auto; page-break-after: auto;
 /* Levels grid stacks single-column on narrow */
 @media (max-width: 700px) {
   .level-row { flex-direction: column; align-items: stretch; }
-  .news-list.compact { grid-template-columns: 1fr; }
-  .topnav-meta { display: none; }
 }
 
 /* Speaker notes — hidden by default, revealed via ?notes=1 flag (handled in JS) */

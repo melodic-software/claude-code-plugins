@@ -1,81 +1,10 @@
 #!/usr/bin/env python3
-"""Report measured session metrics and threshold findings from the audit-sessions store.
-
-    sweep.py --data-dir D [--since YYYY-MM-DD] [--until YYYY-MM-DD]
-             [--scope machine|project] [--state-key K] [--catalog SKILL ...]
-             [--canaries FILE] [--min-count N] [--versions N] [--session-floor N]
-             [--format json|md] [--write-report] [--judged FILE] [--session ID ...] [--sources-file F]
-             [--redact-identifiers LIST]
-    sweep.py --data-dir D --excerpts|--correction-candidates [--since ...] [--until ...] [--scope ...] [--state-key K]
-             [--session ID ...]
-    sweep.py --data-dir D --tickets PATTERN [--branch NAME] [--since ...] [--until ...] [--scope ...] [--state-key K]
-             [--format json|md]
-    sweep.py --data-dir D --pr N --repo OWNER/REPO [--branch NAME] [--since ...] [--until ...] [--scope ...] [--state-key K]
-
-Reads only the `session-record/v2` files `collect.py` wrote, across every source's partition; it
-never opens a transcript. Each
-rule in `reference/sweep-rules.json` names one metric: per-session metrics report their median and
-raise one finding listing every session above the threshold (the markdown report names the worst
-few); a null threshold reports only. Each metric also reports this store's p90 beside the shipped
-threshold and is marked `baseline_stale` when that p90 exceeds the rules file's `stale_p90_factor`
-times the threshold; the mark is advisory and leaves the exit code unchanged.
-Metrics and findings cover interactive sessions: a session whose stored entrypoints are all
-headless or Agent SDK ones (`census.session_class`) is set aside and counted, one with no known
-entrypoint is kept and counted, and the drift check reads every record. A
-metric fed by a lost drift canary (census.py) is withheld. Prints one JSON envelope (or markdown)
-on stdout; exit 0 pass, 1 warning (a metric degraded), 2 error, 3 no store under --data-dir.
-Without --write-report it writes nothing. Stdlib only; Python 3.10+.
-
-Markdown, on stdout or in a written report, and the written JSON report are published output: they
-pass through the publish redactor (`publish.publisher` over `--sources-file` and
-`--redact-identifiers`), every JSON string with it, and when that fails closed nothing is printed or written and the exit is 2.
-
-Every report and envelope carries `data.header`: the collection's gaps, each with its retry
-command, and each source past half its `cleanupPeriodDays` without a collection free of gaps
-(`transcript_sources.store_header`, judging the sources of `--sources-file`, which is loaded once
-and whose warnings go to stderr). The markdown lists them under its title.
-
-`--excerpts` prints, instead of the report, one JSON line per stored typed-turn excerpt inside the
-window and scope (`project`, `session`, `started`, `excerpt`), then, at machine scope with no
-`--session`, one per stored history-only prompt (`history-prompt/v1`), which no other mode reads;
-`--format` and `--write-report` do not apply. Every string in those lines passes the publish
-redactor first, so they may be quoted in published text; when it fails closed nothing is printed
-and the exit is 2. A record collected while redaction failed closed contributes none and makes
-the exit 1.
-`--correction-candidates` prints the same excerpts with a stable `turn_id` and the collector's
-`flags`, for the skill's model judge.
-
-`--judged FILE` reads that judge's verdicts (a JSON array of `turn_id`, `verdict` of `correction`
-or `not-correction`, and a one-line `reason`) into `data.judged`, the `Judged (unranked)` section:
-its findings carry `"confidence": "judged"`, quote their excerpt, and never enter `data.findings`,
-`data.suggestions` or the exit code. It refuses `--write-report`, so no saved report holds an excerpt.
-
-`--session ID ...` limits metrics and findings to the named sessions, kept whatever their class,
-for the skill's `now` action, and narrows the excerpt modes to them too. Each row's p90 and `baseline_stale` still come
-from every interactive session in scope and window, and the drift check still reads every record.
-The machine-wide and per-ticket metrics do not describe one session, so they are marked
-`not_applicable` and raise no finding. It refuses `--write-report`, so the kept reports stay
-machine or project ones.
-
-`--tickets PATTERN` prints, instead of the report, a per-key rollup of the interactive sessions in
-scope and window (schema `audit-sessions.tickets/v1`), for the skill's `ticket` action. A session's
-key is the pattern's first match in its custom title, generated title, branches, then working
-directory; a reused worktree's directory can name an older ticket, so it comes last. Per key: the
-sessions, their summed output tokens, the first-start-to-last-end span (a session-side proxy, not
-cycle time), the distinct linked PRs, and the gaps between consecutive sessions. `--branch NAME`
-keeps only the key the pattern matches in NAME. It refuses `--session` and `--write-report`.
-
-`--pr N --repo OWNER/REPO` prints, instead of the report, the sessions in scope and window that
-worked on that pull request (schema `audit-sessions.pr/v1`), for the skill's `pr` action: those
-whose main or subagent transcripts link the PR, or, with `--branch NAME`, ran on that branch in a
-repository not known to be another one.
-Automated sessions are kept and labeled, because lanes do PR work too. It refuses `--session` and
-`--write-report`.
-"""
+"""Report session metrics and findings from the audit-sessions store."""
 
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import re
@@ -87,21 +16,15 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-_PLUGIN_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
-if _PLUGIN_SCRIPTS not in sys.path:
-    sys.path.insert(0, _PLUGIN_SCRIPTS)
+if str(_SCRIPTS := Path(__file__).resolve().parents[3] / "scripts") not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
 
-import census  # noqa: E402  (plugin-level scripts/census.py)
-import publish  # noqa: E402  (plugin-level scripts/publish.py)
-import sweep_cli  # noqa: E402
-import sweep_render  # noqa: E402
-import transcript_sources  # noqa: E402  (plugin-level scripts/transcript_sources.py)
-from sweep_render import MAX_LISTED as MAX_LISTED  # noqa: E402
-from sweep_render import evidence_key as _evidence_key  # noqa: E402
-from sweep_render import evidence_list_md as evidence_list_md  # noqa: E402
-from sweep_render import evidence_md as evidence_md  # noqa: E402
-from sweep_render import judged_md as judged_md  # noqa: E402
-from sweep_render import markdown_code as markdown_code  # noqa: E402
+import census
+import publish
+import sweep_cli
+import sweep_render
+import transcript_sources
+from transcript_values import _obj, _percentile
 
 SCHEMA = "audit-sessions.sweep/v1"
 TICKETS_SCHEMA = "audit-sessions.tickets/v1"
@@ -117,10 +40,9 @@ JUDGED_NOTE = (
     " and change no measured finding."
 )
 VERDICTS = ("correction", "not-correction")
+Verdicts = dict[str, dict[str, Any]]
 EXCERPT_KEYS = ("project", "session", "started", "excerpt")
 CANDIDATE_KEYS = ("turn_id", "project", "session", "started", "flags", "excerpt")
-STATE_KEY_RE = re.compile(r"[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)+")
-REPO_RE = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
 
 
 def _get(record: dict, *path: str) -> float | None:
@@ -135,8 +57,7 @@ def _get(record: dict, *path: str) -> float | None:
 
 
 def _denials(record: dict) -> int | None:
-    tools = record.get("tools")
-    kinds = tools.get("denials") if isinstance(tools, dict) else None
+    kinds = _obj(record.get("tools")).get("denials")
     return (
         sum(n for n in kinds.values() if isinstance(n, int))
         if isinstance(kinds, dict)
@@ -158,6 +79,10 @@ PER_SESSION = {
 }
 
 
+def _output_tokens(record: dict) -> float:
+    return sum(_get(record, "tokens", side, "output") or 0 for side in ("main", "sub"))
+
+
 def _write_5m_share(records: list[dict]) -> float | None:
     def total(ttl: str) -> float:
         return sum(
@@ -171,17 +96,13 @@ def _write_5m_share(records: list[dict]) -> float | None:
 
 
 MACHINE_WIDE = {"cache.write_5m_share": _write_5m_share}
-STATISTIC = {
-    "cache.write_5m_share": "machine-wide ratio",
-    "hooks.stop_ms": "median of per-session p90",
-}
 
 
 def _churn(records: list[dict]) -> list[tuple[int, dict]]:
     tickets: dict[tuple[str, int], tuple[Counter, dict]] = {}
     for r in records:
-        edits, prs, cwd = r.get("edits"), r.get("prs"), r.get("cwd")
-        paths = edits.get("by_relpath") if isinstance(edits, dict) else None
+        prs, cwd = r.get("prs"), r.get("cwd")
+        paths = _obj(r.get("edits")).get("by_relpath")
         if (
             not isinstance(paths, dict)
             or not isinstance(prs, list)
@@ -221,9 +142,9 @@ PER_TICKET = {"edits.churn_per_pr": _churn}
 def _denial_kinds(records: list[dict], sessions: set[str]) -> dict:
     counts: Counter = Counter()
     for r in records:
-        tools = r.get("tools") if r.get("session_id") in sessions else None
-        kinds = tools.get("denials") if isinstance(tools, dict) else None
-        for kind, n in kinds.items() if isinstance(kinds, dict) else ():
+        if r.get("session_id") not in sessions:
+            continue
+        for kind, n in _obj(_obj(r.get("tools")).get("denials")).items():
             if isinstance(n, int):
                 counts[kind] += n
     counts = +counts
@@ -269,10 +190,7 @@ def report_field_names(canaries: list[dict]) -> frozenset[str]:
 
 def p90(values: list[float]) -> float | None:
     """collect.py's `_percentile` rule, so a store p90 reads like a stored one."""
-    if not values:
-        return None
-    ordered = sorted(values)
-    return ordered[min(len(ordered) - 1, round(0.9 * (len(ordered) - 1)))]
+    return _percentile(values, 0.9)
 
 
 def baseline_stale(
@@ -287,15 +205,7 @@ def baseline_stale(
 
 
 def in_window(record: dict, since: date | None, until: date | None) -> bool:
-    if since is None and until is None:
-        return True
-    times = record.get("time")
-    start = times.get("start") if isinstance(times, dict) else None
-    try:
-        day = date.fromisoformat(start[:10])
-    except (TypeError, ValueError):
-        return False
-    return (since is None or day >= since) and (until is None or day <= until)
+    return census.in_window(_obj(record.get("time")).get("start"), since, until)
 
 
 def skill_label(skill: str, catalog: set[str] | None) -> str:
@@ -331,16 +241,16 @@ def build_data(records: list[dict], ctx: SweepContext) -> dict:
     metrics, findings, unchecked = {}, [], []
     for rule in rules:
         metric, unit, threshold = rule["metric"], rule["unit"], rule["threshold"]
+        row = {
+            "value": None,
+            "unit": unit,
+            "n": 0,
+            "p90": None,
+            "threshold": threshold,
+            "baseline_stale": False,
+        }
         if population is not None and metric not in PER_SESSION:
-            metrics[metric] = {
-                "value": None,
-                "unit": unit,
-                "n": 0,
-                "p90": None,
-                "threshold": threshold,
-                "baseline_stale": False,
-                "not_applicable": True,
-            }
+            metrics[metric] = {**row, "not_applicable": True}
             unchecked.append({"what": metric, "reason": NOT_APPLICABLE})
             continue
         if metric in MACHINE_WIDE:
@@ -357,15 +267,7 @@ def build_data(records: list[dict], ctx: SweepContext) -> dict:
                 ]
             value, n = (statistics.median(v for v, _ in per) if per else None), len(per)
         if metric in degraded:
-            metrics[metric] = {
-                "value": None,
-                "unit": unit,
-                "n": n,
-                "p90": None,
-                "threshold": threshold,
-                "baseline_stale": False,
-                "degraded": True,
-            }
+            metrics[metric] = {**row, "n": n, "degraded": True}
             unchecked.append(
                 {
                     "what": metric,
@@ -381,11 +283,10 @@ def build_data(records: list[dict], ctx: SweepContext) -> dict:
             )
         stale = baseline_stale(store_p90, threshold, factor)
         metrics[metric] = {
+            **row,
             "value": value,
-            "unit": unit,
             "n": n,
             "p90": store_p90,
-            "threshold": threshold,
             "baseline_stale": stale,
         }
         if metric not in fed:
@@ -403,7 +304,7 @@ def build_data(records: list[dict], ctx: SweepContext) -> dict:
             continue
         over = sorted(
             ((v, e) for v, e in per if v > threshold),
-            key=lambda p: (-p[0], *_evidence_key(p[1])),
+            key=lambda p: (-p[0], *sweep_render.evidence_key(p[1])),
         )
         if not over:
             continue
@@ -462,7 +363,6 @@ def drift_key_lines(changes: object) -> list[str]:
 def render_md(data: dict) -> str:
     return sweep_render.render_md(
         data,
-        statistic=STATISTIC,
         classes=census.CLASSES,
         header_md=transcript_sources.report_header_md,
     )
@@ -515,12 +415,10 @@ def flagged_turns(records: list[dict]) -> tuple[list[dict], int]:
     """
     lines, suppressed = [], 0
     for record in records:
-        redaction = record.get("redaction")
-        if isinstance(redaction, dict) and redaction.get("excerpts_suppressed"):
+        if _obj(record.get("redaction")).get("excerpts_suppressed"):
             suppressed += 1
             continue
-        human, start = record.get("human"), record.get("time")
-        turns = human.get("flagged") if isinstance(human, dict) else None
+        turns = _obj(record.get("human")).get("flagged")
         for position, turn in enumerate(turns if isinstance(turns, list) else []):
             text = turn.get("excerpt") if isinstance(turn, dict) else None
             if isinstance(text, str) and text:
@@ -535,9 +433,7 @@ def flagged_turns(records: list[dict]) -> tuple[list[dict], int]:
                         "turn_id": f"{record.get('session_id')}:{index}",
                         "project": project_of(record),
                         "session": record.get("session_id"),
-                        "started": start.get("start")
-                        if isinstance(start, dict)
-                        else None,
+                        "started": _obj(record.get("time")).get("start"),
                         "flags": [f for f in flags if isinstance(f, str)]
                         if isinstance(flags, list)
                         else [],
@@ -551,13 +447,13 @@ def history_turns(prompts: list[dict]) -> list[dict]:
     """Each stored history-only prompt's excerpt, in the `EXCERPT_KEYS` shape."""
     lines = []
     for prompt in prompts:
-        text, start = prompt.get("excerpt"), prompt.get("time")
+        text = prompt.get("excerpt")
         if isinstance(text, str) and text:
             lines.append(
                 {
                     "project": prompt.get("project"),
                     "session": prompt.get("session_id"),
-                    "started": start.get("start") if isinstance(start, dict) else None,
+                    "started": _obj(prompt.get("time")).get("start"),
                     "excerpt": text,
                 }
             )
@@ -585,11 +481,11 @@ def print_turns(
     return 0
 
 
-def load_verdicts(path: Path) -> dict[str, dict]:
-    entries = json.loads(path.read_text(encoding="utf-8"))
+def load_verdicts(path: Path) -> Verdicts:
+    entries: Any = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(entries, list):
         raise ValueError(f"{path}: not a JSON array of verdicts")
-    verdicts: dict[str, dict] = {}
+    verdicts: Verdicts = {}
     for entry in entries:
         turn_id = entry.get("turn_id") if isinstance(entry, dict) else None
         if (
@@ -607,7 +503,7 @@ def load_verdicts(path: Path) -> dict[str, dict]:
 
 
 def judged_section(
-    turns: list[dict], verdicts: dict[str, dict], scope: str, catalog: set[str] | None
+    turns: list[dict], verdicts: Verdicts, scope: str, catalog: set[str] | None
 ) -> dict:
     ids = {turn["turn_id"] for turn in turns}
     findings = [
@@ -656,7 +552,7 @@ def first_match(pattern: re.Pattern, texts: list[object]) -> str | None:
 
 
 def ticket_key(record: dict, pattern: re.Pattern) -> str | None:
-    keys = record.get("link_keys") if isinstance(record.get("link_keys"), dict) else {}
+    keys = _obj(record.get("link_keys"))
     branches = (
         record.get("branches") if isinstance(record.get("branches"), list) else []
     )
@@ -669,7 +565,7 @@ def ticket_key(record: dict, pattern: re.Pattern) -> str | None:
 def ticket_row(key: str, members: list[dict]) -> dict:
     timed = []
     for r in members:
-        times = r.get("time") if isinstance(r.get("time"), dict) else {}
+        times = _obj(r.get("time"))
         start = census.epoch(times.get("start"))
         timed.append((start, census.epoch(times.get("end")) or start, r))
     timed.sort(key=lambda t: (t[0] is None, t[0] or 0, t[2]["session_id"]))
@@ -690,11 +586,7 @@ def ticket_row(key: str, members: list[dict]) -> dict:
     return {
         "key": key,
         "sessions": [r["session_id"] for _, _, r in timed],
-        "output_tokens": sum(
-            _get(r, "tokens", side, "output") or 0
-            for r in members
-            for side in ("main", "sub")
-        ),
+        "output_tokens": sum(map(_output_tokens, members)),
         "span_s": round(latest - min(starts)) if starts else None,
         "prs": len(prs),
         "gaps_s": gaps,
@@ -757,10 +649,7 @@ def pr_data(records: list[dict], repo: str, number: int, branch: str | None) -> 
     sessions = []
     for r in records:
         if matched := pr_matches(r, repo, number, branch):
-            times = r.get("time") if isinstance(r.get("time"), dict) else {}
-            subagents = (
-                r.get("subagents") if isinstance(r.get("subagents"), dict) else {}
-            )
+            times = _obj(r.get("time"))
             sessions.append(
                 {
                     "session_id": r["session_id"],
@@ -768,11 +657,8 @@ def pr_data(records: list[dict], repo: str, number: int, branch: str | None) -> 
                     "start": times.get("start"),
                     "end": times.get("end"),
                     "matched_by": matched,
-                    "subagents": subagents.get("count", 0),
-                    "output_tokens": sum(
-                        _get(r, "tokens", side, "output") or 0
-                        for side in ("main", "sub")
-                    ),
+                    "subagents": _obj(r.get("subagents")).get("count", 0),
+                    "output_tokens": _output_tokens(r),
                 }
             )
     sessions.sort(
@@ -794,6 +680,36 @@ def unpublished(text: str) -> str:
     raise RuntimeError("markdown reached output without the publish redactor")
 
 
+class SweepError(Exception):
+    """A failed run: `args` is its summary and exit code."""
+
+
+class SweepInputs(NamedTuple):
+    canaries: list[dict[str, Any]]
+    rules_file: dict[str, Any]
+    verdicts: Verdicts | None
+    md_out: Callable[[str], str]
+    sources: transcript_sources.Sources | None
+    data_dir: Path
+    records: list[dict[str, Any]]
+
+
+class Selection(NamedTuple):
+    scoped: list[dict[str, Any]]
+    population: list[dict[str, Any]]
+    named: set[str]
+
+    @property
+    def reported(self) -> list[dict[str, Any]]:
+        return self.scoped if self.named else self.population
+
+
+class ReportMeta(NamedTuple):
+    header: list[dict[str, Any]]
+    scope: str
+    window: dict[str, Any]
+
+
 def fail(summary: str, code: int) -> int:
     print(
         json.dumps(
@@ -804,9 +720,15 @@ def fail(summary: str, code: int) -> int:
     return code
 
 
-def emit(fmt: str, envelope: dict, code: int, md_out: Callable[[str], str]) -> int:
+def emit(
+    fmt: str,
+    envelope: dict,
+    code: int,
+    md_out: Callable[[str], str],
+    render: Callable[[dict], str] = render_md,
+) -> int:
     if fmt == "md":
-        sys.stdout.write(md_out(render_md(envelope["data"])))
+        sys.stdout.write(md_out(render(envelope["data"])))
     else:
         print(json.dumps(envelope, indent=2))
     return code
@@ -814,119 +736,84 @@ def emit(fmt: str, envelope: dict, code: int, md_out: Callable[[str], str]) -> i
 
 def _emit_turns(
     args: argparse.Namespace,
-    data_dir: Path,
-    scoped: list[dict[str, Any]],
-    named: set[str],
-    md_out: Callable[[str], str],
+    inputs: SweepInputs,
+    selection: Selection,
 ) -> int:
     keys = CANDIDATE_KEYS if args.correction_candidates else EXCERPT_KEYS
     prompts: list[dict[str, Any]] = []
-    if args.excerpts and args.scope != "project" and not named:
+    if args.excerpts and args.scope != "project" and not selection.named:
         try:
-            prompts, _ = census.load_history(data_dir)
+            prompts, _ = census.load_history(inputs.data_dir)
         except OSError as exc:
             return fail(str(exc), 2)
         prompts = [p for p in prompts if in_window(p, args.since, args.until)]
-    return print_turns(
-        [r for r in scoped if census.session_class(r) != "automated"],
-        keys,
-        md_out,
-        prompts,
-    )
+    return print_turns(selection.reported, keys, inputs.md_out, prompts)
 
 
 def _emit_tickets(
     args: argparse.Namespace,
-    population: list[dict[str, Any]],
-    scoped_count: int,
-    meta: tuple[dict[str, Any], str, dict[str, Any]],
+    selection: Selection,
+    meta: ReportMeta,
     md_out: Callable[[str], str],
 ) -> int:
-    header, scope, window = meta
+    population = selection.population
     data = ticket_data(population, args.tickets, args.branch)
     data.update(
-        header=header,
-        scope=scope,
+        meta._asdict(),
         window={
-            **window,
+            **meta.window,
             "sessions": len(population),
-            "automated_set_aside": scoped_count - len(population),
+            "automated_set_aside": len(selection.scoped) - len(population),
         },
     )
-    if args.format == "md":
-        sys.stdout.write(md_out(tickets_md(data)))
-    else:
-        summary = f"{len(data['tickets'])} keys over {len(population)} sessions"
-        print(
-            json.dumps(
-                {
-                    "schema": TICKETS_SCHEMA,
-                    "status": "pass",
-                    "summary": summary,
-                    "data": data,
-                },
-                indent=2,
-            )
-        )
-    return 0
+    envelope = {
+        "schema": TICKETS_SCHEMA,
+        "status": "pass",
+        "summary": f"{len(data['tickets'])} keys over {len(population)} sessions",
+        "data": data,
+    }
+    return emit(args.format, envelope, 0, md_out, tickets_md)
 
 
 def _emit_pr(
     args: argparse.Namespace,
     scoped: list[dict[str, Any]],
-    meta: tuple[dict[str, Any], str, dict[str, Any]],
+    meta: ReportMeta,
     md_out: Callable[[str], str],
 ) -> int:
-    header, scope, window = meta
     data = pr_data(scoped, args.repo, args.pr, args.branch)
-    data.update(header=header, scope=scope, window={**window, "sessions": len(scoped)})
-    if args.format == "md":
-        sys.stdout.write(md_out(pr_md(data)))
-    else:
-        summary = (
-            f"{len(data['sessions'])} of {len(scoped)} sessions worked on"
-            f" {args.repo}#{args.pr}"
-        )
-        print(
-            json.dumps(
-                {
-                    "schema": PR_SCHEMA,
-                    "status": "pass",
-                    "summary": summary,
-                    "data": data,
-                },
-                indent=2,
-            )
-        )
-    return 0
+    data.update(meta._asdict(), window={**meta.window, "sessions": len(scoped)})
+    envelope = {
+        "schema": PR_SCHEMA,
+        "status": "pass",
+        "summary": f"{len(data['sessions'])} of {len(scoped)} sessions worked on"
+        f" {args.repo}#{args.pr}",
+        "data": data,
+    }
+    return emit(args.format, envelope, 0, md_out, pr_md)
 
 
 def _emit_full_report(
     args: argparse.Namespace,
-    inputs: tuple[
-        list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], set[str]
-    ],
-    config: tuple[list[dict[str, Any]], dict[str, Any], Any],
-    meta: tuple[Path, str, dict[str, Any], str, dict[str, Any]],
-    md_out: Callable[[str], str],
+    inputs: SweepInputs,
+    selection: Selection,
+    meta: ReportMeta,
+    key: str,
 ) -> int:
-    records, scoped, population, named = inputs
-    canaries, rules_file, verdicts = config
-    data_dir, key, header, scope, window = meta
+    canaries, rules_file = inputs.canaries, inputs.rules_file
+    scoped, named, reported = selection.scoped, selection.named, selection.reported
+    scope, window = meta.scope, meta.window
     drift = census.drift(
-        records,
+        inputs.records,
         canaries,
         min_count=args.min_count,
         versions=args.versions,
         session_floor=args.session_floor,
     )
-    stored = {r.get("session_id") for r in records}
-    records = scoped
-    classes = Counter(census.session_class(r) for r in records)
+    stored = {r.get("session_id") for r in inputs.records}
+    classes = Counter(census.session_class(r) for r in scoped)
     if named:
         classes["automated"] = 0
-    else:
-        records = [r for r in records if census.session_class(r) != "automated"]
     window.update(
         automated_set_aside=classes["automated"], unclassified=classes["unknown"]
     )
@@ -936,7 +823,7 @@ def _emit_full_report(
     fed = {metric for canary in canaries for metric in canary["feeds"]}
     catalog = {name.lstrip("/") for name in args.catalog} if args.catalog else None
     data = build_data(
-        records,
+        reported,
         SweepContext(
             rules=rules_file["rules"],
             drift=drift,
@@ -945,14 +832,14 @@ def _emit_full_report(
             window=window,
             catalog=catalog,
             factor=rules_file["stale_p90_factor"],
-            population=population if named else None,
+            population=selection.population if named else None,
         ),
     )
-    data["header"] = header
-    summary = f"{len(records)} sessions, {len(data['findings'])} findings"
-    if verdicts is not None:
+    data["header"] = meta.header
+    summary = f"{len(reported)} sessions, {len(data['findings'])} findings"
+    if inputs.verdicts is not None:
         data["judged"] = judged_section(
-            flagged_turns(records)[0], verdicts, scope, catalog
+            flagged_turns(reported)[0], inputs.verdicts, scope, catalog
         )
         summary += f"; {len(data['judged']['findings'])} judged corrections (unranked)"
     if classes["automated"]:
@@ -963,19 +850,17 @@ def _emit_full_report(
         summary += "; unavailable: " + ", ".join(drift["degraded_metrics"])
     envelope = {"schema": SCHEMA, "status": status, "summary": summary, "data": data}
     if args.write_report:
-        write_report(data_dir, key, envelope, md_out)
-    return emit(args.format, envelope, code, md_out)
+        write_report(inputs.data_dir, key, envelope, inputs.md_out)
+    return emit(args.format, envelope, code, inputs.md_out)
 
 
-def _load_sweep_inputs(
-    args: argparse.Namespace,
-) -> tuple[Any, int | None]:
+def _load_sweep_inputs(args: argparse.Namespace) -> SweepInputs:
     try:
         canaries = census.load_canaries(Path(args.canaries))["canaries"]
         rules_file = load_rules(BUNDLED_RULES)
         verdicts = load_verdicts(Path(args.judged)) if args.judged is not None else None
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return None, fail(str(exc), 2)
+        raise SweepError(str(exc), 2) from exc
     md_out: Callable[[str], str] = unpublished
     sources = transcript_sources.load_reported(args.sources_file)
     if (
@@ -985,27 +870,30 @@ def _load_sweep_inputs(
         or args.correction_candidates
     ):
         try:
-            md_out = publish.publisher(
+            redactor = publish.publisher(
                 args.sources_file,
                 args.redact_identifiers,
                 sources=sources,
                 allow=report_field_names(canaries),
-            ).redact
+            )
         except publish.PublishError as exc:
-            return None, fail(str(exc), 2)
+            raise SweepError(str(exc), 2) from exc
+        md_out = functools.lru_cache(maxsize=4096)(redactor.redact)
     data_dir = Path(args.data_dir)
     if not census.store_dir(data_dir).is_dir():
-        return None, fail(
+        raise SweepError(
             f"no audit-sessions store under {data_dir}; run collect first", 3
         )
     try:
         records, skipped = census.load_records(data_dir)
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return None, fail(str(exc), 2)
+        raise SweepError(str(exc), 2) from exc
     if skipped:
         message = f"{skipped} store files unreadable or not {census.RECORD_SCHEMA}; re-run collect"
-        return None, fail(message, 2)
-    return (canaries, rules_file, verdicts, md_out, sources, data_dir, records), None
+        raise SweepError(message, 2)
+    return SweepInputs(
+        canaries, rules_file, verdicts, md_out, sources, data_dir, records
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1024,43 +912,39 @@ def main(argv: list[str] | None = None) -> int:
         if exc.code == 0:
             raise
         return fail("bad arguments", 2)
-    if problem := sweep_cli.validate_args(args, REPO_RE, STATE_KEY_RE):
+    if problem := sweep_cli.validate_args(args):
         return fail(problem, 2)
-    loaded, err = _load_sweep_inputs(args)
-    if err is not None:
-        return err
-    canaries, rules_file, verdicts, md_out, sources, data_dir, records = loaded
+    try:
+        inputs = _load_sweep_inputs(args)
+    except SweepError as exc:
+        return fail(*exc.args)
     if args.scope == "project":
         identity = args.state_key.rsplit("/", 1)[0]
         scope, key = f"repo:{identity}", args.state_key
-        scoped = [r for r in records if r.get("repo_identity") == identity]
+        scoped = [r for r in inputs.records if r.get("repo_identity") == identity]
     else:
-        scope, key, scoped = "machine", "machine", records
+        scope, key, scoped = "machine", "machine", inputs.records
     scoped = [r for r in scoped if in_window(r, args.since, args.until)]
     population = [r for r in scoped if census.session_class(r) != "automated"]
     named = set(args.session or ())
     if named:
         scoped = [r for r in scoped if r.get("session_id") in named]
+    selection = Selection(scoped, population, named)
     if args.excerpts or args.correction_candidates:
-        return _emit_turns(args, data_dir, scoped, named, md_out)
+        return _emit_turns(args, inputs, selection)
     window: dict[str, Any] = {
         "since": args.since and args.since.isoformat(),
         "until": args.until and args.until.isoformat(),
     }
-    header = transcript_sources.store_header(census.store_dir(data_dir), sources)
-    if args.tickets is not None:
-        return _emit_tickets(
-            args, population, len(scoped), (header, scope, window), md_out
-        )
-    if args.pr is not None:
-        return _emit_pr(args, scoped, (header, scope, window), md_out)
-    return _emit_full_report(
-        args,
-        (records, scoped, population, named),
-        (canaries, rules_file, verdicts),
-        (data_dir, key, header, scope, window),
-        md_out,
+    header = transcript_sources.store_header(
+        census.store_dir(inputs.data_dir), inputs.sources
     )
+    meta = ReportMeta(header, scope, window)
+    if args.tickets is not None:
+        return _emit_tickets(args, selection, meta, inputs.md_out)
+    if args.pr is not None:
+        return _emit_pr(args, scoped, meta, inputs.md_out)
+    return _emit_full_report(args, inputs, selection, meta, key)
 
 
 if __name__ == "__main__":

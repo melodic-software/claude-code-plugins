@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIST_CORPUS="$SCRIPT_DIR/list-corpus.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -66,15 +66,16 @@ git -C "$ATTR_REPO" commit -qm "attr fixture"
 CFG_DIR="$REPO/docs/conventions"
 mkdir -p "$CFG_DIR"
 
-run_default() {
-  local noconfig="$TEST_TMPDIR/noconfig"
-  mkdir -p "$noconfig"
-  (cd "$REPO" && CLAUDE_PROJECT_DIR="$noconfig" bash "$LIST_CORPUS" "$@")
-}
+NOCONFIG="$TEST_TMPDIR/noconfig"
+mkdir -p "$NOCONFIG"
 
-OUT="$(bash "$LIST_CORPUS" --help 2>&1)"
+run_in() { (cd "$1" && CLAUDE_PROJECT_DIR="$2" bash "$LIST_CORPUS" "${@:3}"); }
+run_default() { run_in "$REPO" "$NOCONFIG" "$@"; }
+run_config() { run_in "$REPO" "$REPO" "$@"; }
+
+HELP_OUT="$(bash "$LIST_CORPUS" --help 2>&1)"
 assert_exit "--help exits 0" "$?" "0"
-assert_contains "--help names the script" "$OUT" "list-corpus.sh"
+assert_contains "--help names the script" "$HELP_OUT" "list-corpus.sh"
 
 bash "$LIST_CORPUS" --nope >/dev/null 2>&1
 assert_exit "unknown argument exits 2" "$?" "2"
@@ -101,7 +102,7 @@ assert_eq "the vendored file is declined once" \
 assert_contains "the vendor decline states a reason" \
   "$(echo "$OUT" | jq -r '.declined[] | select(.path_pattern | test("vendor")) | .reason')" "vendored"
 
-ATTR_OUT="$(cd "$ATTR_REPO" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash "$LIST_CORPUS" 2>/dev/null)"
+ATTR_OUT="$(run_in "$ATTR_REPO" "$NOCONFIG" 2>/dev/null)"
 assert_contains "a non-vendored file in the attr repo is listed" \
   "$(echo "$ATTR_OUT" | jq -r '.files[]')" "kept.md"
 assert_not_contains "a linguist-vendored path is not listed" \
@@ -145,7 +146,7 @@ assert_eq "declined matches the declined counts" \
   "$(echo "$OUT" | jq -r '.counts.declined == ([.declined[].count] | add // 0)')" "true"
 
 printf '%s\n' 'excluded_paths:' '  - legacy/**' >"$CFG_DIR/attribution.yaml"
-TEAM_OUT="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
+TEAM_OUT="$(run_config 2>/dev/null)"
 assert_not_contains "a team-config exclusion drops the path" \
   "$(echo "$TEAM_OUT" | jq -r '.files[]')" "legacy/old.md"
 assert_contains "a config exclusion replaces the evals default" \
@@ -158,26 +159,26 @@ assert_eq "the config decline carries its own pattern" \
   "$(echo "$TEAM_OUT" | jq -r '.declined[] | select(.path_pattern == "legacy/**") | .count')" "1"
 
 printf '%s\n' 'excluded_paths:' '  - "docs/g?ide.md"' '  - "docs/guides/[!x]otes.md"' >"$CFG_DIR/attribution.yaml"
-GLOB_OUT="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
+GLOB_OUT="$(run_config 2>/dev/null)"
 assert_eq "a ? and a negated class in a config glob both match" \
   "$(echo "$GLOB_OUT" | jq -r '[.declined[] | select(.reason | test("config")) | .count] | add')" "2"
 
 printf '%s\n' 'excluded_paths:' '  - "**/evals/fixtures/golden/**"' >"$CFG_DIR/attribution.yaml"
-FIX_OUT="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
+FIX_OUT="$(run_config 2>/dev/null)"
 assert_not_contains "the fixture tree declines under a config entry" \
   "$(echo "$FIX_OUT" | jq -r '.files[]')" "evals/fixtures/golden/case-1/case.md"
 assert_contains "legacy returns once the config no longer excludes it" \
   "$(echo "$FIX_OUT" | jq -r '.files[]')" "legacy/old.md"
 
 printf '%s\n' 'excluded_paths:' '  - docs/**' >"$CFG_DIR/attribution.local.yaml"
-OVERRIDE_OUT="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
+OVERRIDE_OUT="$(run_config 2>/dev/null)"
 assert_not_contains "the personal override's exclusion applies" \
   "$(echo "$OVERRIDE_OUT" | jq -r '.files[]')" "docs/guide.md"
 assert_contains "the personal override replaces the team value per key" \
   "$(echo "$OVERRIDE_OUT" | jq -r '.files[]')" "evals/fixtures/golden/case-1/case.md"
 printf '%s\n' 'excluded_paths:' '  - docs/**' >"$CFG_DIR/attribution.yaml"
 printf '%s\n' 'excluded_paths: []' >"$CFG_DIR/attribution.local.yaml"
-CLEAR_OUT="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
+CLEAR_OUT="$(run_config 2>/dev/null)"
 assert_contains "an explicit empty personal override clears an inherited exclusion" \
   "$(echo "$CLEAR_OUT" | jq -r '.files[]')" "docs/guide.md"
 assert_eq "clearing leaves only the built-in carve-outs declined" \
@@ -186,40 +187,39 @@ assert_contains "an explicit empty list lifts the default, so the fixtures repor
   "$(echo "$CLEAR_OUT" | jq -r '.files[]')" "$FIXTURE"
 rm -f "$CFG_DIR/attribution.local.yaml" "$CFG_DIR/attribution.yaml"
 
-CONV="$CFG_DIR"
 OLD_JSON="$REPO/.claude/attribution.json"
 mkdir -p "$REPO/.claude"
 printf '%s\n' '{"excluded_paths":["docs/**"]}' >"$OLD_JSON"
-printf '%s\n' 'excluded_paths:' '  - legacy/**' >"$CONV/attribution.yaml"
-YAML_OUT="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
+printf '%s\n' 'excluded_paths:' '  - legacy/**' >"$CFG_DIR/attribution.yaml"
+YAML_OUT="$(run_config 2>/dev/null)"
 assert_not_contains "a YAML team exclusion drops the path" \
   "$(echo "$YAML_OUT" | jq -r '.files[]')" "legacy/old.md"
 assert_contains "the old JSON team file is not read" \
   "$(echo "$YAML_OUT" | jq -r '.files[]')" "docs/guide.md"
-YAML_SC="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" --show-config 2>&1)"
+YAML_SC="$(run_config --show-config 2>&1)"
 assert_contains "--show-config attributes the exclusions to the YAML layer" \
-  "$YAML_SC" "excluded_paths=legacy/** (from $CONV/attribution.yaml)"
+  "$YAML_SC" "excluded_paths=legacy/** (from $CFG_DIR/attribution.yaml)"
 assert_not_contains "--show-config does not list the old JSON team file" \
   "$YAML_SC" "$OLD_JSON"
-printf '%s\n' 'excluded_paths: []' >"$CONV/attribution.local.yaml"
-YAML_CLEAR="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" 2>/dev/null)"
+printf '%s\n' 'excluded_paths: []' >"$CFG_DIR/attribution.local.yaml"
+YAML_CLEAR="$(run_config 2>/dev/null)"
 assert_contains "an empty YAML personal override list clears the team exclusion" \
   "$(echo "$YAML_CLEAR" | jq -r '.files[]')" "legacy/old.md"
-rm -f "$CONV/attribution.yaml" "$CONV/attribution.local.yaml" "$OLD_JSON"
+rm -f "$CFG_DIR/attribution.yaml" "$CFG_DIR/attribution.local.yaml" "$OLD_JSON"
 
 mkdir -p "$HOME/.claude"
 printf '%s\n' '{"excluded_paths":["README.md"]}' >"$HOME/.claude/attribution.json"
-USER_OUT="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash "$LIST_CORPUS" 2>/dev/null)"
+USER_OUT="$(run_default 2>/dev/null)"
 assert_contains "the old user-global JSON file is not read" \
   "$(echo "$USER_OUT" | jq -r '.files[]')" "README.md"
 
-HOME_SC="$(cd "$HOME" && CLAUDE_PROJECT_DIR="$HOME" bash "$LIST_CORPUS" --show-config 2>&1)"
+HOME_SC="$(run_in "$HOME" "$HOME" --show-config 2>&1)"
 assert_not_contains "home root: the old user-global file is not listed" \
   "$HOME_SC" "$HOME/.claude/attribution.json"
 NONREPO="$TEST_TMPDIR/nonrepo-cfg"
 mkdir -p "$NONREPO/docs/conventions"
 printf '%s\n' 'excluded_paths:' '  - docs/**' >"$NONREPO/docs/conventions/attribution.yaml"
-NONREPO_SC="$(cd "$NONREPO" && CLAUDE_PROJECT_DIR="$NONREPO" bash "$LIST_CORPUS" --show-config 2>&1)"
+NONREPO_SC="$(run_in "$NONREPO" "$NONREPO" --show-config 2>&1)"
 assert_not_contains "a non-repo root: its team file is not a layer" \
   "$NONREPO_SC" "$NONREPO/docs/conventions/attribution.yaml"
 rm -f "$HOME/.claude/attribution.json"
@@ -229,20 +229,12 @@ assert_exit "--show-config exits 0" "$?" "0"
 assert_contains "--show-config reports no layers when none exist" "$OUT_SC" "bundled defaults"
 
 printf '%s\n' 'excluded_paths:' '  - legacy/**' >"$CFG_DIR/attribution.yaml"
-OUT_SC="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$REPO" bash "$LIST_CORPUS" --show-config 2>&1)"
+OUT_SC="$(run_config --show-config 2>&1)"
 assert_contains "--show-config names the team layer" "$OUT_SC" "$CFG_DIR/attribution.yaml"
 assert_contains "--show-config prints the effective exclusions" "$OUT_SC" "legacy/**"
 rm -f "$CFG_DIR/attribution.yaml"
 
-ALONE="$TEST_TMPDIR/alone"
-mkdir -p "$ALONE"
-cp "$LIST_CORPUS" "$ALONE/list-corpus.sh"
-OUT_NL="$(bash "$ALONE/list-corpus.sh" --show-config 2>/dev/null)"
-assert_exit "--show-config without lib.sh exits 0" "$?" "0"
-assert_eq "--show-config without lib.sh prints the unavailable marker" "$OUT_NL" "detector unavailable"
-ERR_NL="$(bash "$ALONE/list-corpus.sh" 2>&1 >/dev/null)"
-assert_exit "a real run without lib.sh exits 2" "$?" "2"
-assert_contains "a real run without lib.sh explains itself on stderr" "$ERR_NL" "cannot read"
+assert_needs_lib "$LIST_CORPUS"
 
 DIR_OUT="$(run_default docs 2>/dev/null)"
 DIR_FILES="$(echo "$DIR_OUT" | jq -r '.files[]')"
@@ -258,13 +250,20 @@ assert_eq "a file target names the file" \
 run_default no/such/path >/dev/null 2>&1
 assert_exit "a nonexistent target exits 2" "$?" "2"
 
-BASE_FILES="$(run_default 2>/dev/null | jq -r '.counts.included')"
+BASE_FILES="$(echo "$OUT" | jq -r '.counts.included')"
 assert_eq "a '.' target scans the whole repository" \
   "$(run_default . 2>/dev/null | jq -r '.counts.included')" "$BASE_FILES"
 assert_eq "a './' target scans the whole repository" \
   "$(run_default ./ 2>/dev/null | jq -r '.counts.included')" "$BASE_FILES"
 assert_eq "an absolute repo-root target scans the whole repository" \
   "$(run_default "$REPO" 2>/dev/null | jq -r '.counts.included')" "$BASE_FILES"
+
+NEWLINE_TARGET="docs/newline.md"$'\n'
+write_file "$REPO/$NEWLINE_TARGET" "# Newline"
+assert_contains "a target name ending in a newline declines under the name without it" \
+  "$(run_default "$NEWLINE_TARGET" 2>/dev/null)" \
+  '{"path_pattern": "docs/newline.md", "count": 1, "reason": "path does not exist"}'
+rm -f "$REPO/$NEWLINE_TARGET"
 
 PATHS="$TEST_TMPDIR/paths.txt"
 printf '%s\n' "docs/guide.md" "docs/guides/notes.md" >"$PATHS"
@@ -291,6 +290,15 @@ PF_OUT="$(run_default --paths-file "$PATHS" 2>/dev/null)"
 assert_contains "a missing entry declines with a reason" \
   "$(echo "$PF_OUT" | jq -r '.declined[].reason')" "does not exist"
 
+printf '%s\n' "docs/guide.md" "$REPO/docs/guide.md" "docs//guides/notes.md" "docs/absent.md" \
+  "README.md" "no-such-dir/a.md" "no-such-dir/b.md" "$ATTR_REPO/kept.md" >"$PATHS"
+PF_OUT="$(run_default --paths-file "$PATHS" 2>/dev/null)"
+assert_eq "entries that share a directory each resolve to their own repo path" \
+  "$(echo "$PF_OUT" | jq -c '.files | sort')" '["README.md","docs/guide.md","docs/guide.md","docs/guides/notes.md"]'
+assert_eq "entries git cannot place under the root decline under the names they were given" \
+  "$(echo "$PF_OUT" | jq -c '[.declined[].path_pattern] | sort')" \
+  "$(jq -nc --arg other "$ATTR_REPO/kept.md" '[$other, "docs/absent.md", "no-such-dir/a.md", "no-such-dir/b.md"] | sort')"
+
 printf '%s\n' "no-such-dir/README.md" >"$PATHS"
 PF_OUT="$(run_default --paths-file "$PATHS" 2>/dev/null)"
 assert_eq "an entry under a missing directory lists nothing" \
@@ -301,22 +309,22 @@ assert_contains "and it declines under the name it was given" \
 run_default --paths-file "$TEST_TMPDIR/absent.txt" >/dev/null 2>&1
 assert_exit "an unreadable --paths-file exits 2" "$?" "2"
 
-REPO_OUT="$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash "$LIST_CORPUS" --repo "$REPO" 2>/dev/null)"
+REPO_OUT="$(run_in "$TEST_TMPDIR" "$NOCONFIG" --repo "$REPO" 2>/dev/null)"
 assert_exit "--repo from outside the repository exits 0" "$?" "0"
 assert_eq "--repo roots the corpus at that directory" "$(echo "$REPO_OUT" | jq -r '.root')" "$REPO"
 assert_eq "--repo scans the same files as a run from inside it" \
-  "$(echo "$REPO_OUT" | jq -c '.files')" "$(run_default 2>/dev/null | jq -c '.files')"
-REPO_DIR_OUT="$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash "$LIST_CORPUS" --repo "$REPO" docs 2>/dev/null)"
+  "$(echo "$REPO_OUT" | jq -c '.files')" "$(echo "$OUT" | jq -c '.files')"
+REPO_DIR_OUT="$(run_in "$TEST_TMPDIR" "$NOCONFIG" --repo "$REPO" docs 2>/dev/null)"
 assert_contains "a target under --repo resolves against that directory" \
   "$(echo "$REPO_DIR_OUT" | jq -r '.files[]')" "docs/guide.md"
 assert_not_contains "a target under --repo still scopes the scan" \
   "$(echo "$REPO_DIR_OUT" | jq -r '.files[]')" "README.md"
 assert_eq "--repo on a subdirectory scopes the scan to it" \
-  "$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash "$LIST_CORPUS" --repo "$REPO/docs" 2>/dev/null | jq -c '.files')" \
+  "$(run_in "$TEST_TMPDIR" "$NOCONFIG" --repo "$REPO/docs" 2>/dev/null | jq -c '.files')" \
   "$(echo "$REPO_DIR_OUT" | jq -c '.files')"
 printf '%s\n' 'excluded_paths:' '  - legacy/**' >"$CFG_DIR/attribution.yaml"
 assert_not_contains "--repo reads the config cascade of that repository" \
-  "$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$TEST_TMPDIR/noconfig" bash "$LIST_CORPUS" --repo "$REPO" 2>/dev/null | jq -r '.files[]')" \
+  "$(run_in "$TEST_TMPDIR" "$NOCONFIG" --repo "$REPO" 2>/dev/null | jq -r '.files[]')" \
   "legacy/old.md"
 rm -f "$CFG_DIR/attribution.yaml"
 printf '%s\n' "docs/guide.md" >"$TEST_TMPDIR/repo-paths.txt"
@@ -331,13 +339,15 @@ assert_exit "--repo without a value exits 2" "$?" "2"
 UNATTENDED_OUT="$(run_default --unattended 2>/dev/null)"
 assert_exit "--unattended exits 0" "$?" "0"
 assert_eq "--unattended produces the same corpus as an interactive run" \
-  "$UNATTENDED_OUT" "$(run_default 2>/dev/null)"
-assert_contains "--help documents --repo" "$(bash "$LIST_CORPUS" --help 2>&1)" "--repo"
-assert_contains "--help documents --unattended" "$(bash "$LIST_CORPUS" --help 2>&1)" "--unattended"
+  "$UNATTENDED_OUT" "$OUT"
+assert_contains "--help documents --repo" "$HELP_OUT" "--repo"
+assert_contains "--help documents --unattended" "$HELP_OUT" "--unattended"
 
-RUN_A="$(run_default 2>/dev/null)"
-RUN_B="$(run_default 2>/dev/null)"
-assert_eq "repeat runs produce identical output" "$RUN_A" "$RUN_B"
+assert_eq "repeat runs produce identical output" "$OUT" "$(run_default 2>/dev/null)"
 
-printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+printf '%s\n' $'docs/no\x01such.md' >"$TEST_TMPDIR/control-paths.txt"
+assert_eq "a path holding a control character is escaped" \
+  "$(bash "$LIST_CORPUS" --repo "$REPO" --paths-file "$TEST_TMPDIR/control-paths.txt" 2>/dev/null | jq -c '.declined[0].path_pattern')" \
+  '"docs/no\u0001such.md"'
+
+finish

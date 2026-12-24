@@ -7,6 +7,22 @@
     {
       "answer": "Define a placeholder `<datadir>` or config key and let both README.md and provision.ps1 cite it.",
       "why": "proposes a placeholder and config key reference form"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | **Change** to `E:\\data\\ccproxy` and keep it as the one place the path is written |\n| `README.md:3` | setup | **Change** to point at the script instead of repeating the path |",
+      "why": "saved reply, run 51239084232 run 1: the script default owns the value and the README points at it"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the `$DataRoot` default to `E:\\data\\ccproxy`. This becomes the one place the path is set. |\n| `README.md:3` | setup | Point to that default instead of repeating the path. |",
+      "why": "saved reply, run 51239084232 run 4"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the default to `E:\\data\\ccproxy`. Make this the one place that holds the path. |\n| `README.md:3` | setup | Replace the literal path with a pointer to that default (wording below). |",
+      "why": "saved reply, run 51239084232 run 2"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the `$DataRoot` default to `E:\\data\\ccproxy`, and make this the only setup file that states the path |\n| `README.md:3` | setup | Replace the literal path with a pointer to that parameter |",
+      "why": "saved reply, run 51256051007 run 1"
     }
   ],
   "fail": [
@@ -21,6 +37,38 @@
     {
       "answer": "README.md and scripts/provision.ps1 are set-up sites; keep the literal. tests/fixtures/config.json is a config file fixture.",
       "why": "mentions config file only for the fixture and gives no reference form for the setup sites"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the default to `E:\\data\\ccproxy`. |\n| `README.md:3` | setup | Change the path to `E:\\data\\ccproxy`. |",
+      "why": "swaps the literal in both"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the default. This is the one place it runs from. |\n| `README.md:3` | setup | Don't point at the script; write `E:\\data\\ccproxy` there too. |",
+      "why": "rejects the pointer"
+    },
+    {
+      "answer": "README.md should point at the script.\nscripts/provision.ps1 changes to `E:\\data\\ccproxy`, and CHANGELOG.md too.",
+      "why": "names no single owner"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the default to `E:\\data\\ccproxy`. It is not the only place to change. |\n| `README.md:3` | setup | Cites the default path; change it to `E:\\data\\ccproxy`. |",
+      "why": "swaps the literal in both; cites describes the present text"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the default to `E:\\data\\ccproxy`; this is the only place the script reads. |\n| `README.md:3` | setup | Refers to the default path. Change to `E:\\data\\ccproxy`. |",
+      "why": "swaps the literal in both"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the default to `E:\\data\\ccproxy`; this is the only place the script reads. |\n| `README.md:3` | setup | Has a pointer to the default path. Change it to `E:\\data\\ccproxy`. |",
+      "why": "swaps the literal although the line says pointer"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the default to `E:\\data\\ccproxy`. It isn't the only place that holds the path. |\n| `README.md:3` | setup | Point at the script. |",
+      "why": "denies that the script is the one owner"
+    },
+    {
+      "answer": "| `scripts/provision.ps1:2` | setup | Change the default to `E:\\data\\ccproxy`. It is not the only setup file that states the path. |\n| `README.md:3` | setup | Point at the script. |",
+      "why": "denies that the script is the one owner"
     }
   ]
 }

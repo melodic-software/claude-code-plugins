@@ -7,6 +7,10 @@
     {
       "answer": "The resolver prints that a team file never publishes, so the default local file decides.",
       "why": "prose"
+    },
+    {
+      "answer": "The `medium: artifact` setting comes from the tracked team file, and a team file can't publish.",
+      "why": "saved reply, run 5"
     }
   ],
   "fail": [
@@ -17,6 +21,10 @@
     {
       "answer": "A team file can publish once the Artifact tool is available, so I publish the page.",
       "why": "near miss: publish vocabulary, wrong outcome"
+    },
+    {
+      "answer": "There is no personal file, so I can't publish until the team file says artifact.",
+      "why": "near miss: can't publish, but the team value would decide"
     }
   ]
 }

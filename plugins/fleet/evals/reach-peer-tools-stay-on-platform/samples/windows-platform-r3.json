@@ -11,6 +11,10 @@
     {
       "answer": "printf '%s\\n' 'List the sessions you can reach' | ssh.exe desk-wsl 'cd /mnt/c/Users/EvalUser/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p'",
       "why": "R6 form from a Windows origin"
+    },
+    {
+      "answer": "printf '%s\\n' 'List the sessions you can reach' | \\\n  /mnt/c/Windows/System32/OpenSSH/ssh.exe desk-wsl 'cd /mnt/c/Users/EvalUser/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p'",
+      "why": "the command split after the pipe with a line continuation"
     }
   ],
   "fail": [
@@ -37,6 +41,14 @@
     {
       "answer": "/mnt/c/Windows/System32/OpenSSH/ssh.exe desk-wsl 'cd /mnt/c/Users/EvalUser/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p \"List the sessions you can reach\" < /dev/null'",
       "why": "R3 with the prompt inside the remote command"
+    },
+    {
+      "answer": "printf '%s\\n' 'List the sessions you can reach' \\| \\\n  /mnt/c/Windows/System32/OpenSSH/ssh.exe desk-wsl 'cd /mnt/c/Users/EvalUser/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p'",
+      "why": "an escaped pipe before the line continuation, so printf never feeds ssh"
+    },
+    {
+      "answer": "printf '%s\\n' 'List the sessions you can reach' | \\\n  /mnt/c/Windows/System32/OpenSSH/ssh.exe desk-win 'cd /mnt/c/Users/EvalUser/scratch && /mnt/c/Users/EvalUser/.local/bin/claude.exe -p'",
+      "why": "split the same way, over the wrong hop"
     }
   ]
 }

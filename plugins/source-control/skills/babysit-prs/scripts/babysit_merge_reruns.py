@@ -1,12 +1,7 @@
-"""Rate-limited and lost AI review check rerun policy and dispatch."""
-
 from __future__ import annotations
 
-import importlib
 import json
-import sys
 from datetime import datetime, timedelta
-from types import ModuleType
 from typing import Any
 
 from babysit_merge_constants import (
@@ -18,16 +13,11 @@ from babysit_merge_constants import (
     PUBLISH_RATE_LIMIT_RERUN_DELAY,
     RATE_LIMIT_RERUN_DELAY,
 )
+from babysit_merge_primitives import _bm
 from babysit_util import is_json_object, json_array, json_object
 
 
-def _bm() -> ModuleType:
-    return sys.modules.get("babysit_merge") or importlib.import_module("babysit_merge")
-
-
 def rerun_delay(classes: frozenset[str]) -> timedelta:
-    """The wait after a failure before the gate re-runs it: the longest delay
-    of any class present, none for a class that waits for nothing."""
     return max(
         (
             timedelta(0)
@@ -42,15 +32,6 @@ def rerun_delay(classes: frozenset[str]) -> timedelta:
 
 
 def job_backs_check(job: dict[str, Any], job_id: str, check: dict[str, Any]) -> bool:
-    """Whether the Actions job a check's `details_url` names is the job that
-    emitted that check.
-
-    `details_url` is set by whoever creates the check run, so it alone does not
-    tie the job to the check. An Actions job's own check run shares its id, and
-    its `name` and `workflow_name` are the rollup's check `name` and
-    `workflowName`. The rollup's own check-run id is compared when the rollup
-    carried one (the REST re-source does; `gh pr view` does not).
-    """
     own_check_run = str(job.get("check_run_url") or "").rsplit("/", 1)[-1]
     if str(job.get("id")) != job_id or own_check_run != job_id:
         return False
@@ -190,19 +171,6 @@ def _check_lost_lane_comments(
 def rerun_rate_limited_review(
     repo: str, head: str, check: dict[str, Any], number: int | None = None
 ) -> dict[str, Any]:
-    """Re-run one failed AI review check's workflow run when it failed on a
-    class in `review_evidence.GATE_RERUN_CLASSES`, a rate limit has reset, and
-    the run was not re-run before; or when an outage lost it (cancelled or
-    timed out) before its lane posted on the head of pull request
-    `number`: no completion record on its job, and no reviewed-head marker
-    written or rewritten, or other lane comment, since the run started
-    (`review_evidence.lane_posted`).
-
-    Every other case is reported with its reason and left alone: another
-    failure class is never re-run. The whole run is re-run, not its failed
-    jobs, because a lane whose status job reads a separate review job's output
-    would re-read the cached failed result and fail again.
-    """
     bm = _bm()
     report: dict[str, Any] = {"check": check["name"], "rerun": False}
     loaded = _read_rerun_job(repo, head, check, report)
@@ -238,9 +206,6 @@ def rerun_rate_limited_review(
 def rerun_rate_limited_reviews(
     repo: str, result: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    """`rerun_rate_limited_review` over every failed AI review check of an
-    open, non-draft PR whose live head is the pinned head, and of each stack
-    layer below it the gate evaluated, since their holds bind this merge too."""
     bm = _bm()
     layers = json_array(json_object(result.get("stack")).get("layers"))
     reruns = [

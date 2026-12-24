@@ -6,24 +6,24 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-convention-violation PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-git.sh
-source "$_HOOK_SELF/hook-git.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git.sh" || exit 70
 # shellcheck source=hook-shell-words.sh
-source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
-source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
-source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 # shellcheck source=hook-git-parse.sh
-source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 
@@ -49,16 +49,13 @@ HOOK_CWD="${HOOK_JQ_FIELDS[2]}"
 
 RESOLVER="$_HOOK_SELF/resolve-convention-pattern.sh"
 
-SUBJECT_ERE=""
-TITLE_ERE=""
-SUBJECT_DIAG=""
-TITLE_DIAG=""
-CONV_LOADED=0
-CONV_LOADED_DIR=""
+CONV_ERE=""
+CONV_DIAG=""
+CONV_LOADED=""
 SUBJECT_CHECKED=0
 HEREDOCS_SEEN=0
 SEG_HEREDOC=0
-COMMIT_HEREDOC=0
+REPO_ROOT=""
 
 conv_git() {
   (
@@ -67,18 +64,26 @@ conv_git() {
   )
 }
 
-ensure_convention_patterns() {
-  local conv_dir="${1:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}"
-  ((CONV_LOADED)) && [[ "$CONV_LOADED_DIR" == "$conv_dir" ]] && return 0
-  CONV_LOADED=1
-  CONV_LOADED_DIR="$conv_dir"
-  SUBJECT_ERE=""
-  TITLE_ERE=""
-  SUBJECT_DIAG=""
-  TITLE_DIAG=""
-  REPO_ROOT=$(hook::repo_root "$conv_dir")
+conv_team_files_tracked() {
+  local f
+  local -a present=()
+  for f in "${CONV_DEPS[@]:0:3}"; do
+    [[ ! -e "$f" ]] || present+=("${f#"$REPO_ROOT"/}")
+  done
+  ((${#present[@]} == 0)) ||
+    hook::git_untrusted -C "$REPO_ROOT" ls-files --error-unmatch -- "${present[@]}" >/dev/null 2>&1
+}
+
+ensure_convention_pattern() {
+  local conv_key="$1" conv_dir="${2:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}"
+  [[ "$CONV_LOADED" == "$conv_key $conv_dir" ]] && return 0
+  CONV_LOADED="$conv_key $conv_dir"
+  CONV_ERE=""
+  CONV_DIAG=""
+  hook::repo_root_to REPO_ROOT "$conv_dir"
   local conv_personal="docs/conventions/source-control.local.yaml"
   CONV_DEPS=(
+    "$REPO_ROOT/automation.json"
     "$REPO_ROOT/docs/conventions/source-control.yaml"
     "$REPO_ROOT/docs/conventions/source-control/commit-convention.yml"
     "$REPO_ROOT/$conv_personal"
@@ -100,6 +105,11 @@ ensure_convention_patterns() {
         CONV_DEPS+=("$conv_main/$conv_personal")
     fi
   fi
+  local conv_std conv_shipped="components/commit-convention/commit-convention.yml"
+  [[ -z "${STANDARDS_DIR:-}" ]] || CONV_DEPS+=("$STANDARDS_DIR/$conv_shipped")
+  for conv_std in "${conv_common:-$REPO_ROOT/.git}"/info/lefthook-remotes/*-main; do
+    CONV_DEPS+=("$conv_std/$conv_shipped" "$conv_std/.git/config")
+  done
   local conv_proot="" conv_pindex="" conv_pexclude="" conv_ppaths="" conv_excl=""
   if [[ -e "$REPO_ROOT/$conv_personal" || -L "$REPO_ROOT/$conv_personal" ]]; then
     conv_proot="$REPO_ROOT"
@@ -140,21 +150,19 @@ ensure_convention_patterns() {
 
   CONV_CACHE=""
   [[ -n "${CLAUDE_PLUGIN_DATA:-}" ]] &&
-    CONV_CACHE="$CLAUDE_PLUGIN_DATA/convention-pattern/${REPO_ROOT//[^A-Za-z0-9]/_}"
+    CONV_CACHE="$CLAUDE_PLUGIN_DATA/convention-pattern/${REPO_ROOT//[^A-Za-z0-9]/_}.$conv_key"
 
   CONV_HIT=0
-  # shellcheck disable=SC2094  # the entry is only READ here; the write below is a separate branch
+  # shellcheck disable=SC2094 # false-positive: this branch only reads the entry
   if [[ -n "$CONV_CACHE" && -f "$CONV_CACHE" ]]; then
     conv_root=""
-    conv_subj=""
-    conv_title=""
+    conv_val=""
     conv_end=""
     conv_i=0
     conv_fresh=1
     {
       IFS= read -r conv_root
-      IFS= read -r conv_subj
-      IFS= read -r conv_title
+      IFS= read -r conv_val
       while IFS= read -r conv_line; do
         if [[ "$conv_line" == "END" ]]; then
           conv_end="END"
@@ -176,8 +184,7 @@ ensure_convention_patterns() {
     } <"$CONV_CACHE"
     if ((conv_fresh && conv_i == ${#CONV_DEPS[@]})) &&
       [[ "$conv_end" == "END" && "$conv_root" == "$REPO_ROOT" ]]; then
-      SUBJECT_ERE="$conv_subj"
-      TITLE_ERE="$conv_title"
+      CONV_ERE="$conv_val"
       CONV_HIT=1
     fi
   fi
@@ -190,39 +197,26 @@ ensure_convention_patterns() {
       conv_dep_lines+="DEP $conv_exists $conv_dep"$'\n'
     done
     { conv_errf=$(mktemp); } 2>/dev/null || conv_errf=/dev/null
-    for conv_key in subject_pattern pr_title_pattern; do
-      {
-        conv_val=$(bash "$RESOLVER" "$REPO_ROOT" "$conv_key")
-        conv_rc=$?
-      } 2>"$conv_errf"
-      conv_diag=""
-      if ((conv_rc != 0)); then
-        conv_val=""
-        conv_err=""
-        IFS= read -r -d '' conv_err <"$conv_errf" || true
-        conv_err="${conv_err//[$'\r\n\t']/ }"
-        conv_err="${conv_err#"${conv_err%%[![:space:]]*}"}"
-        conv_err="${conv_err%"${conv_err##*[![:space:]]}"}"
-        if [[ -n "$conv_err" || $conv_rc -ne 1 ]]; then
-          conv_diag="${conv_err:0:300}"
-          [[ -n "$conv_diag" ]] || conv_diag="exit status $conv_rc, no message"
-        fi
+    {
+      CONV_ERE=$(bash "$RESOLVER" "$REPO_ROOT" "$conv_key")
+      conv_rc=$?
+    } 2>"$conv_errf"
+    if ((conv_rc != 0)); then
+      CONV_ERE=""
+      conv_err=""
+      IFS= read -r -d '' conv_err <"$conv_errf" || true
+      conv_err="${conv_err//[$'\r\n\t']/ }"
+      conv_err="${conv_err#"${conv_err%%[![:space:]]*}"}"
+      conv_err="${conv_err%"${conv_err##*[![:space:]]}"}"
+      if [[ -n "$conv_err" || $conv_rc -ne 1 ]]; then
+        CONV_DIAG="${conv_err:0:300}"
+        [[ -n "$CONV_DIAG" ]] || CONV_DIAG="exit status $conv_rc, no message"
       fi
-      case "$conv_key" in
-        subject_pattern)
-          SUBJECT_ERE="$conv_val"
-          SUBJECT_DIAG="$conv_diag"
-          ;;
-        *)
-          TITLE_ERE="$conv_val"
-          TITLE_DIAG="$conv_diag"
-          ;;
-      esac
-    done
+    fi
     [[ "$conv_errf" == /dev/null ]] || rm -f "$conv_errf" 2>/dev/null
-    [[ -z "$SUBJECT_DIAG" && -z "$TITLE_DIAG" ]] || return 0
-    if [[ -n "$CONV_CACHE" ]] && mkdir -p "${CONV_CACHE%/*}" 2>/dev/null; then
-      if printf '%s\n%s\n%s\n%sEND\n' "$REPO_ROOT" "$SUBJECT_ERE" "$TITLE_ERE" "$conv_dep_lines" \
+    [[ -z "$CONV_DIAG" ]] || return 0
+    if [[ -n "$CONV_CACHE" ]] && conv_team_files_tracked && mkdir -p "${CONV_CACHE%/*}" 2>/dev/null; then
+      if printf '%s\n%s\n%sEND\n' "$REPO_ROOT" "$CONV_ERE" "$conv_dep_lines" \
         >"$CONV_CACHE.$$" 2>/dev/null; then
         mv -f "$CONV_CACHE.$$" "$CONV_CACHE" 2>/dev/null || rm -f "$CONV_CACHE.$$" 2>/dev/null
       else
@@ -238,16 +232,8 @@ conv_failure_notice() {
   fi
 }
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local data subject
-  hook::extract_bash_subject_to subject "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$subject" form "$2"
-  hook::emit_telemetry "block-convention-violation" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_subject_tel block-convention-violation "$@"; }
 
-# shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 first_heredoc_subject() {
   local cmd="$1" want="${2:-0}" line trimmed rest delim subj="" first="" n=0 body got=0 got_first=0
   local start_re='(^|[^<])<<(-?)[[:space:]]*([^[:space:]<>]+)'
@@ -296,8 +282,6 @@ first_heredoc_subject() {
   return 0
 }
 
-# First non-empty line of the FIRST PowerShell here-string body (@'…'@ / @"…"@).
-# shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 first_herestring_subject() {
   local cmd="$1" line in_hs=0 hs_quote="" closer trimmed subj="" found=0 single=1
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -329,27 +313,24 @@ first_herestring_subject() {
   return 0
 }
 
-# shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 block_subject() {
   echo "BLOCKED: commit subject does not match the commit convention." >&2
   echo "  subject: $1" >&2
-  echo "  pattern: $SUBJECT_ERE" >&2
+  echo "  pattern: $CONV_ERE" >&2
   echo "Rewrite it to match the pattern above; /source-control:commit drafts against the team convention." >&2
   emit_tel "blocked" "subject-pattern"
   exit 2
 }
 
-# shellcheck disable=SC2329  # invoked from check_segment (callback chain)
 block_title() {
   echo "BLOCKED: PR title does not match the team convention." >&2
   echo "  title:   $1" >&2
-  echo "  pattern: $TITLE_ERE" >&2
+  echo "  pattern: $CONV_ERE" >&2
   echo "Rewrite it to match; /source-control:pull-request drafts against the convention." >&2
   emit_tel "blocked" "pr-title-pattern"
   exit 2
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 sequencer_in_progress() {
   local dir repo="$1" f
   { dir=$(hook::git_untrusted -C "$repo" rev-parse --absolute-git-dir); } 2>/dev/null || return 1
@@ -361,14 +342,17 @@ sequencer_in_progress() {
   return 1
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+ensure_seg_dir() {
+  [[ -n "$seg_dir" ]] ||
+    hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
+}
+
 recheck_alias_expansion() {
   local exp="$1" reparse saved_base
   local -a expw=()
   if [[ "$exp" == '!'* ]]; then
     hook::git_alias_reparse_to reparse "$exp" "${w[@]:sub_idx+1}"
-    [[ -n "$seg_dir" ]] ||
-      hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
+    ensure_seg_dir
     saved_base="${HOOK_EFFECTIVE_BASE:-}"
     HOOK_EFFECTIVE_BASE="$seg_dir"
     hook::bash_parse_segments "$reparse" check_segment
@@ -382,7 +366,6 @@ recheck_alias_expansion() {
   fi
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
 check_segment() {
   local -a w=()
   local gi sub sub_idx nseg k word next stdin_form=0 exempt=0
@@ -422,8 +405,8 @@ check_segment() {
     esac
   done
   if [[ "${gw[gs]:-}" == "gh" && "${gw[gs + 1]:-}" == "pr" && "${gw[gs + 2]:-}" == "create" ]]; then
-    ensure_convention_patterns
-    if [[ -n "$TITLE_ERE" || -n "$TITLE_DIAG" ]]; then
+    ensure_convention_pattern pr_title_pattern
+    if [[ -n "$CONV_ERE" || -n "$CONV_DIAG" ]]; then
       local t="" ti
       for ((ti = gs + 3; ti < gn; ti++)); do
         case "${gw[ti]}" in
@@ -436,9 +419,9 @@ check_segment() {
           *) ;;
         esac
       done
-      if [[ -n "$t" && -n "$TITLE_DIAG" ]]; then
-        conv_failure_notice "PR-title" "PR title" "$TITLE_DIAG"
-      elif [[ -n "$t" ]] && ! [[ "$t" =~ $TITLE_ERE ]]; then
+      if [[ -n "$t" && -n "$CONV_DIAG" ]]; then
+        conv_failure_notice "PR-title" "PR title" "$CONV_DIAG"
+      elif [[ -n "$t" ]] && ! [[ "$t" =~ $CONV_ERE ]]; then
         block_title "$t"
       fi
     fi
@@ -473,8 +456,7 @@ check_segment() {
     if ((inline_alias_handled == 0)) && [[ "$sub" != "commit" ]] &&
       ! hook::git_subcommand_ignores_alias "$sub"; then
       local pexp
-      [[ -n "$seg_dir" ]] ||
-        hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
+      ensure_seg_dir
       { pexp=$(hook::git_untrusted -C "$seg_dir" config --get "alias.$sub"); } 2>/dev/null
       [[ -n "$pexp" ]] && recheck_alias_expansion "$pexp"
     fi
@@ -505,17 +487,15 @@ check_segment() {
   if ((stdin_form && ! SUBJECT_CHECKED)); then
     claims_heredoc=1
     SUBJECT_CHECKED=1
-    COMMIT_HEREDOC=$SEG_HEREDOC
   fi
 
-  [[ -n "$seg_dir" ]] ||
-    hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
-  ensure_convention_patterns "$seg_dir"
-  if [[ -n "$SUBJECT_DIAG" ]]; then
-    conv_failure_notice "commit-subject" "commit subject" "$SUBJECT_DIAG"
+  ensure_seg_dir
+  ensure_convention_pattern subject_pattern "$seg_dir"
+  if [[ -n "$CONV_DIAG" ]]; then
+    conv_failure_notice "commit-subject" "commit subject" "$CONV_DIAG"
     return 0
   fi
-  [[ -n "$SUBJECT_ERE" ]] || return 0
+  [[ -n "$CONV_ERE" ]] || return 0
 
   ((claims_heredoc)) || return 0
   ((exempt)) && return 0
@@ -525,7 +505,7 @@ check_segment() {
   if [[ "$TOOL_NAME" == "PowerShell" ]]; then
     found=$(first_herestring_subject "$COMMAND")
   else
-    found=$(first_heredoc_subject "$COMMAND" "$COMMIT_HEREDOC")
+    found=$(first_heredoc_subject "$COMMAND" "$SEG_HEREDOC")
   fi
   subj="${found:1}"
   [[ -n "$subj" ]] || return 0
@@ -537,7 +517,7 @@ check_segment() {
     esac
   fi
 
-  [[ "$subj" =~ $SUBJECT_ERE ]] || block_subject "$subj"
+  [[ "$subj" =~ $CONV_ERE ]] || block_subject "$subj"
   return 0
 }
 

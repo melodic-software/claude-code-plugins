@@ -27,8 +27,8 @@ The command and this skill share a name, so "plan this" can mean either.
 
 1. The personal `<home>/planning.local.yaml` value.
 2. The team `<home>/planning.yaml` value.
-3. The plugin's `native_suggestions` user config (a literal unexpanded token means unset).
-4. None set: `on`.
+3. The plugin's `native_suggestions` user config (a literal unexpanded token or `auto` means unset).
+4. None set: `off` here; in `/planning:draft-goal-condition`, `on`.
 
 `<home>` is resolved as in [`<plugin-root>/reference/config.md`](../../../reference/config.md) "Convention-home keys". If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, skip the plan-mode suggestion (Plan Mode Integration) and the offer below and write nothing in their place, not even a note that they were skipped or why; under `--unattended` write only the Withheld line Routing names. Make the suggestion and the offer only when SKILL.md "Native suggestions" prints `on`; when it prints no value, withhold both.
 

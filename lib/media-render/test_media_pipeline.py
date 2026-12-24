@@ -1,6 +1,4 @@
-"""The ffmpeg- and Chromium-backed modules against real tools. Skips without ffmpeg/ffprobe (or Playwright for the
-capture test) unless MEDIA_RENDER_REQUIRE_DEPS=1, which fails instead."""
-
+import asyncio
 import importlib.util
 import itertools
 import os
@@ -10,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import media_encode
 import media_loudness
@@ -34,17 +33,27 @@ def png_size(path):
     return w, h
 
 
-def needs(flag, what):
-    if flag:
-        return lambda f: f
-    if REQUIRE:
-        return lambda _f: (
-            lambda self: self.fail(f"{what} missing and MEDIA_RENDER_REQUIRE_DEPS=1")
-        )
-    return unittest.skip(f"{what} not installed")
-
-
 class PureTest(unittest.TestCase):
+    def test_a_failing_stitcher_reports_its_exit_code_and_stderr(self):
+        cmd = f'"{sys.executable}" -c "import sys; sys.exit(\'boom\')"'
+        with (
+            tempfile.TemporaryDirectory() as d,
+            self.assertRaises(media_encode.EncodeError) as caught,
+        ):
+            media_encode.stitcher(cmd, [], Path(d) / "out.mp4")
+        self.assertEqual(
+            str(caught.exception), f"stitcher {sys.executable} exited 1: boom"
+        )
+
+    def test_loudness_defects_name_both_levels(self):
+        self.assertEqual(
+            media_loudness.defects({"input_i": "-20.04", "input_tp": "-0.5"}, TARGET),
+            [
+                "integrated loudness -20.0 LUFS is more than 1.0 LU from the -16.0 LUFS target",
+                "true peak -0.5 dBTP is over the -1.0 dBTP ceiling",
+            ],
+        )
+
     def test_concat_file_escapes_a_quote(self):
         self.assertEqual(media_encode.concat_file("it's.png"), "file 'it'\\''s.png'")
 
@@ -70,14 +79,19 @@ class PureTest(unittest.TestCase):
             media_size.plan_split([0, 30], 40, 4_000, 2_000)
 
 
-@needs(HAVE_FFMPEG, "ffmpeg and ffprobe")
+@unittest.skipUnless(HAVE_FFMPEG or REQUIRE, "ffmpeg and ffprobe not installed")
 class FfmpegTest(unittest.TestCase):
-    def setUp(self):
-        self.dir = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
-        self.frames = []
+    @classmethod
+    def setUpClass(cls):
+        if not HAVE_FFMPEG:
+            raise AssertionError(
+                "ffmpeg or ffprobe missing and MEDIA_RENDER_REQUIRE_DEPS=1"
+            )
+        source = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, source, ignore_errors=True)
+        cls.source_frames = []
         for i, color in enumerate(("red", "green", "blue")):
-            p = self.dir / f"f{i}.png"
+            p = source / f"f{i}.png"
             media_encode.run(
                 [
                     "-f",
@@ -89,9 +103,17 @@ class FfmpegTest(unittest.TestCase):
                     p,
                 ]
             )
-            self.frames.append(p)
-        self.wav = self.dir / "tone.wav"
-        media_encode.run(["-f", "lavfi", "-i", "sine=f=440:d=6", "-ac", "1", self.wav])
+            cls.source_frames.append(p)
+        cls.source_wav = source / "tone.wav"
+        media_encode.run(
+            ["-f", "lavfi", "-i", "sine=f=440:d=6", "-ac", "1", cls.source_wav]
+        )
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        self.frames = [Path(shutil.copy(f, self.dir)) for f in self.source_frames]
+        self.wav = Path(shutil.copy(self.source_wav, self.dir))
 
     def test_stills_with_audio_and_captions(self):
         (self.dir / "c.srt").write_text(
@@ -234,13 +256,13 @@ def also_changed(count):
     }
 
 
-def frame(moment, part=None):
+def frame(moment, part=None, board_title="Title"):
     import media_templates
 
     return media_templates.page(
         moment,
         media_templates.PageOptions(
-            board_title="Title",
+            board_title=board_title,
             chapter_title="Chapter",
             position=(1, 1),
             size=SIZE,
@@ -250,7 +272,53 @@ def frame(moment, part=None):
     )
 
 
+class SplitTest(unittest.TestCase):
+    def cuts(self, total, most):
+        import media_capture
+
+        async def shoot(_browser, span, _out, _viewport, _gate):
+            return None, ["overflow"] if span[1] - span[0] > most else []
+
+        with mock.patch.object(media_capture, "_shoot", shoot):
+            return asyncio.run(
+                media_capture._split(None, lambda a, b: (a, b), total, None, None)
+            )
+
+    def test_entries_split_greedily_then_evenly(self):
+        self.assertEqual(self.cuts(30, 10), [(0, 10), (10, 20), (20, 30)])
+        self.assertEqual(self.cuts(21, 10), [(0, 7), (7, 14), (14, 21)])
+
+    def test_a_single_entry_keeps_its_frame_even_when_it_does_not_fit(self):
+        self.assertEqual(self.cuts(1, 0), [(0, 1)])
+        self.assertEqual(self.cuts(2, 0), [(0, 1), (1, 2)])
+
+
 class CaptureContractTest(unittest.TestCase):
+    def test_capture_returns_paths_and_capture_checked_returns_pairs(self):
+        import media_capture
+
+        async def shoot(_browser, html, out, viewport, _gate):
+            return out, [html, viewport.scale, viewport.band]
+
+        def run(work):
+            async def main():
+                return await work(None)
+
+            return asyncio.run(main())
+
+        pages = [("a", "a.png"), ("b", "b.png")]
+        with (
+            mock.patch.object(media_capture, "_shoot", shoot),
+            mock.patch.object(media_capture, "_run", run),
+        ):
+            self.assertEqual(media_capture.capture(pages), ["a.png", "b.png"])
+            self.assertEqual(
+                media_capture.capture_checked(
+                    pages, media_capture.Viewport(*SIZE, 1, BAND)
+                ),
+                [("a.png", ["a", 1, BAND]), ("b.png", ["b", 1, BAND])],
+            )
+
     def test_checked_paths_require_band(self):
         import media_capture
 
@@ -261,8 +329,14 @@ class CaptureContractTest(unittest.TestCase):
             media_capture.paginate([], vp)
 
 
-@needs(HAVE_PLAYWRIGHT, "Playwright for Python")
+@unittest.skipUnless(HAVE_PLAYWRIGHT or REQUIRE, "Playwright for Python not installed")
 class CaptureTest(unittest.TestCase):
+    def setUp(self):
+        self.assertTrue(
+            HAVE_PLAYWRIGHT,
+            "Playwright for Python missing and MEDIA_RENDER_REQUIRE_DEPS=1",
+        )
+
     def test_capture_is_4k_and_blocks_network(self):
         import media_capture
 
@@ -346,7 +420,6 @@ class CaptureTest(unittest.TestCase):
 
     def test_a_long_pull_request_title_fits_the_title_frame(self):
         import media_capture
-        import media_templates
 
         moment = {
             "template": "title",
@@ -362,19 +435,7 @@ class CaptureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             checked = media_capture.capture_checked(
                 [
-                    (
-                        media_templates.page(
-                            moment,
-                            media_templates.PageOptions(
-                                board_title=t,
-                                chapter_title="Chapter",
-                                position=(1, 1),
-                                size=SIZE,
-                                band=BAND,
-                            ),
-                        ),
-                        Path(d) / f"{i}.png",
-                    )
+                    (frame(moment, board_title=t), Path(d) / f"{i}.png")
                     for i, t in enumerate(titles)
                 ],
                 media_capture.Viewport(*SIZE, 1, BAND),

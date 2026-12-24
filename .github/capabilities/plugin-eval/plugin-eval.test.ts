@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/plugin-eval/check-compare-inputs.ts .github/capabilities/plugin-eval/check-pr-human-author.ts .github/capabilities/plugin-eval/build-compare-arms.ts .github/capabilities/plugin-eval/check-compare-arm-artifacts.ts .github/capabilities/plugin-eval/post-compare-record.ts .github/workflows/pr-run-plugin-evals.yml
+// test-scope: .github/capabilities/plugin-eval/check-compare-inputs.ts .github/capabilities/plugin-eval/check-pr-human-author.ts .github/capabilities/plugin-eval/build-compare-arms.ts .github/capabilities/plugin-eval/check-compare-arm-artifacts.ts .github/capabilities/plugin-eval/post-compare-record.ts .github/workflows/pr-run-plugin-evals.yml .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -164,9 +164,14 @@ test("checkCompareArmArtifacts fails when either arm artifact id is empty", () =
   assert.deepEqual(checkCompareArmArtifacts({ BEFORE_ID: "1", AFTER_ID: "2" }), {
     ok: true,
   });
+  assert.deepEqual(checkCompareArmArtifacts({ AFTER_ID: "2", AFTER_ONLY: "true" }), {
+    ok: true,
+  });
   for (const env of [
     { BEFORE_ID: "", AFTER_ID: "2" },
     { BEFORE_ID: "1", AFTER_ID: "" },
+    { AFTER_ID: "", AFTER_ONLY: "true" },
+    { AFTER_ID: "2", AFTER_ONLY: "false" },
     {},
   ]) {
     const res = checkCompareArmArtifacts(env);

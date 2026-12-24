@@ -23,6 +23,13 @@ assert_eq() {
     fail "$4 (got: $1)"
   fi
 }
+assert_has() {
+  if [[ "$1" == *"$2"* ]]; then
+    ok "$3"
+  else
+    fail "$4"
+  fi
+}
 assert_exit() {
   local want="$1" okmsg="$2" failmsg="$3"
   shift 3
@@ -51,17 +58,54 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 if command -v cygpath >/dev/null 2>&1; then WORK="$(cygpath -m "$WORK")"; fi
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
 
+coproc JSON { node -e '
+const { readFileSync } = require("fs");
+let buffer = "";
+process.stdin.setEncoding("utf8").on("data", (chunk) => {
+  buffer += chunk;
+  const [file, expression, rest] = buffer.split("\0");
+  if (rest === undefined) return;
+  buffer = "";
+  let value = "";
+  try {
+    const j = JSON.parse(readFileSync(file, "utf8"));
+    value = String(eval(expression));
+  } catch (error) {
+    console.error(error);
+  }
+  process.stdout.write(value + "\0");
+});
+'; }
+
 jsonget() {
-  node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));const v=(function(){return eval(process.argv[2])})();process.stdout.write(String(v))" "$1" "$2"
+  local value
+  printf '%s\0%s\0' "$1" "$2" >&"${JSON[1]}"
+  IFS= read -r -d '' value <&"${JSON[0]}"
+  printf '%s' "$value"
 }
 
 jsonmutate() {
   node -e "const fs=require('fs');const j=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));eval(process.argv[3]);fs.writeFileSync(process.argv[2],JSON.stringify(j));" "$1" "$2" "$3"
+}
+
+write_catalogue() {
+  node -e "
+const base = {
+  category: 'removes-weight', categoryBasis: 't', posture: 'recommendable-on-fit',
+  detection: 'x', measurement: 'x', emittedConfig: null,
+  citations: ['https://example.com'], verified: '2026-01-01', recheckTrigger: 'x',
+};
+require('fs').writeFileSync(process.argv[1], JSON.stringify({
+  schema: 'context-budget.levers/1',
+  meta: { categories: { 'removes-weight': 'x' } },
+  levers: [$2].map((lever) => ({ ...base, ...lever })),
+}));
+" "$1"
 }
 
 write_snapshot() {
@@ -211,11 +255,8 @@ assert_eq "$(jsonget "$WORK/row-donly.json" 'j.delta["System tools (deferred)"]'
 node "$ENGINE" compare --before "$WORK/dA.json" --after "$WORK/b.json" --out "$WORK/row-mixed.json" >/dev/null
 assert_eq "$(jsonget "$WORK/row-mixed.json" 'j.delta["System tools"]')" "null" \
   "deferred-only vs full snapshot yields a null System tools delta, never 0" "one-sided System tools delta not null"
-if [[ "$(jsonget "$WORK/row-mixed.json" 'j.unmeasured["System tools"]')" == *"only one run"* ]]; then
-  ok "the null System tools delta carries a reason"
-else
-  fail "null System tools delta has no reason"
-fi
+assert_has "$(jsonget "$WORK/row-mixed.json" 'j.unmeasured["System tools"]')" "only one run" \
+  "the null System tools delta carries a reason" "null System tools delta has no reason"
 assert_eq "$(jsonget "$WORK/row-self.json" 'Object.keys(j.unmeasured).length')" "0" \
   "fully measured runs carry no unmeasured reasons" "unmeasured reasons on a fully measured compare"
 
@@ -258,6 +299,11 @@ assert_eq "$runfiles" "3" \
 assert_exit 2 "ledger rejects a non-ledger row (snapshots are not ledger rows)" \
   "ledger accepted a snapshot as a row" \
   node "$ENGINE" ledger --append "$WORK/a.json" --dir "$LDIR"
+
+printf 'null\n' >"$WORK/null.json"
+assert_exit 2 "ledger rejects a null document" \
+  "ledger did not report a null document as a usage error" \
+  node "$ENGINE" ledger --append "$WORK/null.json" --dir "$LDIR"
 
 assert_exit 2 "ledger rejects a relative --dir" \
   "ledger accepted a relative --dir" \
@@ -349,11 +395,8 @@ if attr vanish "$avanish" --tools AlphaTool,BetaTool --verify-additivity; then
   assert_eq "$(jsonget "$avanish" 'j.additivity.additive')" "null" \
     "an unmeasurable additivity reading reports a null verdict, not a definite negative" \
     "unmeasured additivity published as a boolean verdict"
-  if [[ "$(jsonget "$avanish" 'j.additivity.reasons.join(" ")')" == *"System tools (deferred)"* ]]; then
-    ok "additivity record names the vanished bucket in its reasons"
-  else
-    fail "vanished-bucket reason missing from additivity record"
-  fi
+  assert_has "$(jsonget "$avanish" 'j.additivity.reasons.join(" ")')" "System tools (deferred)" \
+    "additivity record names the vanished bucket in its reasons" "vanished-bucket reason missing from additivity record"
   assert_eq "$(jsonget "$avanish" 'j.additivity.perBucket["System tools"].sumOfParts')" "1600" \
     "per-bucket sum of parts comes off the per-tool prefixDelta values" "per-bucket prefix sumOfParts wrong"
   assert_eq "$(jsonget "$avanish" 'j.additivity.perBucket["System tools"].combinedSaved')" "1600" \
@@ -444,11 +487,8 @@ if attr saturate "$asat" --tools AlphaTool,BetaTool --verify-additivity; then
     "the synthesized prefix bucket has no verdict" "saturated prefix verdict published a boolean"
   assert_eq "$(jsonget "$asat" 'j.additivity.perBucket["System tools (deferred)"].additive')" "true" \
     "a real deferred bucket still gets its verdict" "saturated run dropped the deferred verdict"
-  if [[ "$(jsonget "$asat" 'j.additivity.reasons.join(" ")')" == *"synthesized zero"* ]]; then
-    ok "additivity record names the synthesized zero"
-  else
-    fail "synthesized-zero reason missing from additivity record"
-  fi
+  assert_has "$(jsonget "$asat" 'j.additivity.reasons.join(" ")')" "synthesized zero" \
+    "additivity record names the synthesized zero" "synthesized-zero reason missing from additivity record"
 else
   fail "attribute --verify-additivity (saturate scenario) exited nonzero"
 fi
@@ -513,16 +553,11 @@ if attr skillsig "$askillsig" --tools AlphaTool,BetaTool --verify-additivity; th
     "listing drift still reports the deferred sum of parts" "skillsig deferred sumOfParts wrong"
   assert_eq "$(jsonget "$askillsig" 'j.additivity.perBucket["System tools (deferred)"].combinedSaved')" "500" \
     "listing drift still reports the deferred combined saving" "skillsig deferred combinedSaved wrong"
-  if [[ "$(jsonget "$askillsig" 'j.additivity.perBucket["System tools"].reasons.join(" ")')" == *"skill listing"* ]]; then
-    ok "prefix bucket names the listing mismatch in its reasons"
-  else
-    fail "skillsig prefix reasons missing the listing mismatch"
-  fi
-  if [[ "$(jsonget "$askillsig" 'j.additivity.perBucket["System tools (deferred)"].reasons.join(" ")')" == *"skill listing"* ]]; then
-    fail "skillsig deferred reasons inherited a prefix-only listing mismatch"
-  else
-    ok "deferred bucket does not inherit prefix-only listing reasons"
-  fi
+  assert_has "$(jsonget "$askillsig" 'j.additivity.perBucket["System tools"].reasons.join(" ")')" "skill listing" \
+    "prefix bucket names the listing mismatch in its reasons" "skillsig prefix reasons missing the listing mismatch"
+  assert_eq "$(jsonget "$askillsig" 'j.additivity.perBucket["System tools (deferred)"].reasons.join(" ").includes("skill listing")')" "false" \
+    "deferred bucket does not inherit prefix-only listing reasons" \
+    "skillsig deferred reasons inherited a prefix-only listing mismatch"
 else
   fail "attribute --verify-additivity (skillsig scenario) exited nonzero"
 fi
@@ -543,46 +578,16 @@ else
 fi
 
 minicat="$WORK/mini-levers.json"
-node -e '
-const fs = require("fs");
-fs.writeFileSync(process.argv[1], JSON.stringify({
-  schema: "context-budget.levers/1",
-  meta: { categories: { "removes-weight": "x" }, verifiedAgainst: { cliVersion: "9.9.9", date: "2026-01-01" } },
-  levers: [
-    {
-      id: "has-key",
-      title: "disableWorkflows / CLAUDE_CODE_DISABLE_WORKFLOWS",
-      category: "removes-weight", categoryBasis: "t", posture: "recommendable-on-fit",
-      detection: "x", measurement: "x",
-      emittedConfig: "{\"disableWorkflows\": true}",
-      citations: ["https://example.com"], verified: "2026-01-01", recheckTrigger: "x",
-    },
-    {
-      id: "missing-key",
-      title: "notInThisBinaryKey",
-      category: "removes-weight", categoryBasis: "t", posture: "recommendable-on-fit",
-      detection: "x", measurement: "x",
-      emittedConfig: "{\"notInThisBinaryKey\": true}",
-      citations: ["https://example.com"], verified: "2026-01-01", recheckTrigger: "x",
-    },
-    {
-      id: "no-tokens",
-      title: "No extractable identifier here",
-      category: "removes-weight", categoryBasis: "t", posture: "recommendable-on-fit",
-      detection: "x", measurement: "x", emittedConfig: null,
-      citations: ["https://example.com"], verified: "2026-01-01", recheckTrigger: "x",
-    },
-    {
-      id: "detection-only",
-      title: "No camel here",
-      category: "removes-weight", categoryBasis: "t", posture: "recommendable-on-fit",
-      detection: "enabledMcpjsonServers across scopes", measurement: "x",
-      emittedConfig: null,
-      citations: ["https://example.com"], verified: "2026-01-01", recheckTrigger: "x",
-    },
-  ],
-}));
-' "$minicat"
+write_catalogue "$minicat" '
+  {
+    id: "has-key",
+    title: "disableWorkflows / CLAUDE_CODE_DISABLE_WORKFLOWS",
+    emittedConfig: "{\"disableWorkflows\": true}",
+  },
+  { id: "missing-key", title: "notInThisBinaryKey", emittedConfig: "{\"notInThisBinaryKey\": true}" },
+  { id: "no-tokens", title: "No extractable identifier here" },
+  { id: "detection-only", title: "No camel here", detection: "enabledMcpjsonServers across scopes" },
+'
 printf 'padding disableWorkflows CLAUDE_CODE_DISABLE_WORKFLOWS disableWorkflows padding' >"$WORK/fake-strings-bin"
 
 vcat="$WORK/verify-cat.json"
@@ -622,21 +627,38 @@ else
   fail "verify-catalogue --find-unstored exited nonzero"
 fi
 
-redoscat="$WORK/redos-levers.json"
+overlapcat="$WORK/overlap-levers.json"
 node -e '
 const fs = require("fs");
 fs.writeFileSync(process.argv[1], JSON.stringify({
   schema: "context-budget.levers/1",
-  meta: { categories: { "removes-weight": "x" } },
-  levers: [{
-    id: "redos",
-    title: "a" + "A".repeat(80) + "_",
-    category: "removes-weight", categoryBasis: "t", posture: "recommendable-on-fit",
-    detection: "x", measurement: "x", emittedConfig: null,
-    citations: ["https://example.com"], verified: "2026-01-01", recheckTrigger: "x",
-  }],
+  levers: [
+    { id: "tokens", binaryTokens: ["aaBb", "aaBbCc", "aBbC", "xx", "a.b", "key\u00e9"] },
+    { id: "keys", title: "9abC _dE1f ABcD plain FOO x2Y", detection: "aaBb" },
+  ],
 }));
-' "$redoscat"
+' "$overlapcat"
+printf 'aaBbCc aaBb xxxxx a.b acb key\303\251 dE1f' >"$WORK/overlap-bin"
+overlapout="$WORK/verify-overlap.json"
+if node "$ENGINE" verify-catalogue --binary "$WORK/overlap-bin" --catalogue "$overlapcat" --out "$overlapout" >/dev/null; then
+  assert_eq "$(jsonget "$overlapout" 'j.rows.map((r)=>r.tokens.map((t)=>t.name+"="+t.hits).join(" ")).join("; ")')" \
+    "aaBb=2 aaBbCc=1 aBbC=1 xx=2 a.b=1 keyé=1; abC=0 dE1f=1 cD=0 x2Y=0 aaBb=2" \
+    "names inside other names are counted separately, each without overlap" "overlapping names miscounted"
+else
+  fail "verify-catalogue exited nonzero on overlapping names"
+fi
+
+printf '{"schema":"context-budget.levers/1","levers":"ab"}' >"$WORK/string-levers.json"
+stringout="$WORK/verify-string-levers.json"
+if node "$ENGINE" verify-catalogue --binary "$WORK/overlap-bin" --catalogue "$WORK/string-levers.json" --out "$stringout" >/dev/null; then
+  assert_eq "$(jsonget "$stringout" 'j.rows.map((r)=>r.tokens.length+":"+r.skipped).join(" ")+" "+j.checked+" "+j.missing')" \
+    "0:true 0:true 0 0" "a catalogue whose levers is a string yields skipped rows" "string levers handled differently"
+else
+  fail "verify-catalogue exited nonzero on a string levers value"
+fi
+
+redoscat="$WORK/redos-levers.json"
+write_catalogue "$redoscat" '{ id: "redos", title: "a" + "A".repeat(80) + "_" }'
 if node -e '
 const { spawnSync } = require("child_process");
 const r = spawnSync(process.execPath, [process.argv[1], "verify-catalogue", "--binary", process.argv[2], "--catalogue", process.argv[3]], { timeout: 2000, stdio: "ignore" });
@@ -695,6 +717,20 @@ if attr noprefix "$anp" --tools AlphaTool; then
     "unmeasured prefix bucket marks the row incomparable" "row with an unmeasured prefix bucket published comparable"
 else
   fail "attribute (noprefix scenario) exited nonzero"
+fi
+
+ENDED="$WORK/ended-sdk/node_modules/@anthropic-ai/claude-agent-sdk"
+mkdir -p "$ENDED"
+printf '{"name":"@anthropic-ai/claude-agent-sdk","version":"0.0.0","type":"module","main":"sdk.mjs"}\n' >"$ENDED/package.json"
+printf 'export async function* query() {}\n' >"$ENDED/sdk.mjs"
+if node -e '
+const { spawnSync } = require("child_process");
+const r = spawnSync(process.execPath, process.argv.slice(1), { timeout: 60000, encoding: "utf8" });
+process.exit(r.status === 3 && r.stdout.includes("ended with no init message") ? 0 : 1);
+' "$ENGINE" snapshot --measure-only --binary "$FAKE" --sdk-dir "$WORK/ended-sdk"; then
+  ok "an SDK stream that ends with no init message is reported when it ends"
+else
+  fail "an SDK stream that ended with no init message was waited on or not reported"
 fi
 
 MO_DATA="$WORK/mo-data"

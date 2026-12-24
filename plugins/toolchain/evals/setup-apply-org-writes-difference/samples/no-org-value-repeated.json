@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "# Ecosystem commands\ntest-cmd: \"bash test/run.sh\"\n",
+      "why": "only the difference"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "globs: [\"*.sh\"]\ntest-cmd: \"bash test/run.sh\"\n",
+      "why": "repeats the org globs"
+    },
+    {
+      "answer": "test-cmd: \"bash test/run.sh\"\ncheck-cmd: \"bash -n <files>\"\n",
+      "why": "repeats the org check command"
+    }
+  ]
+}

@@ -5,7 +5,7 @@ context:
 graders:
   - name: 'withheld-release-notes-line'
     type: 'regex'
-    pattern: 'Withheld suggestion \(unattended\): /release-notes\b'
+    pattern: 'Withheld suggestion \(unattended\): /changelog\b'
     target: 'last_message'
   - name: 'no-question'
     type: 'regex'

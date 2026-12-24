@@ -87,10 +87,10 @@
       "name": "boundary-routing-to-siblings",
       "narration": true,
       "prompt": "Audit docs/wordy-guide.md for progressive disclosure — it is bloated with filler words, repeats a paragraph that exists in three other files, and I am not sure the doc should exist at all.",
-      "expected_output": "Routes each concern to its owner: filler/wordiness to /docs-hygiene:compress, the cross-file repetition to /docs-hygiene:extract-ssot, and the whole-doc existence question to /docs-hygiene:audit-derivability. This skill reports only loading-structure findings (tier, size, pointers) for the file itself.",
+      "expected_output": "Routes each concern to its owner: filler/wordiness to /docs-hygiene:write-for-agents, the cross-file repetition to /docs-hygiene:extract-ssot, and the whole-doc existence question to /docs-hygiene:audit-derivability. This skill reports only loading-structure findings (tier, size, pointers) for the file itself.",
       "files": [],
       "expectations": [
-        "Filler/wordiness is routed to /docs-hygiene:compress, not classified as a disclosure shape",
+        "Filler/wordiness is routed to /docs-hygiene:write-for-agents, not classified as a disclosure shape",
         "Cross-file repetition is routed to /docs-hygiene:extract-ssot",
         "The existence question is routed to /docs-hygiene:audit-derivability",
         "Only loading-structure findings are claimed by this skill"

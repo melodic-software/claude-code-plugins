@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154
 # Exit: 0 (2 on a usage error).
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib/clean-common.sh source=lib/cleanup-paths.sh
-source "$SCRIPT_DIR/lib/clean-common.sh"
 # shellcheck source=lib/git-noninteractive.sh
 source "$SCRIPT_DIR/lib/git-noninteractive.sh"
 # shellcheck source=lib/batch-common.sh
@@ -225,7 +222,8 @@ CURRENT_BRANCH="$(git -C "$REPO_ROOT" branch --show-current 2>/dev/null | tr -d 
 
 remote_audit() {
   local heads tip ref name tier reason pr_line ahead_line raw rows pick pr oid n origin_url
-  local prot=0 merged=0 drift=0 nomerge=0 unknown=0 why=""
+  local why=""
+  local -A tally=()
   if ! heads="$(clean_git_noninteractive -C "$REPO_ROOT" ls-remote --heads origin 2>/dev/null)"; then
     printf 'RemoteError: git ls-remote --heads origin failed (remote unreachable)\n'
     return
@@ -275,31 +273,23 @@ remote_audit() {
         fi
       fi
     fi
-    case "$tier" in
-      PROTECTED) prot=$((prot + 1)) ;;
-      MERGED) merged=$((merged + 1)) ;;
-      MERGED-DRIFT) drift=$((drift + 1)) ;;
-      NO-MERGED-PR) nomerge=$((nomerge + 1)) ;;
-      *) unknown=$((unknown + 1)) ;;
-    esac
+    tally["$tier"]=$((${tally[$tier]:-0} + 1))
     printf 'RemoteBranch: %s\nRemoteTip: %s\nRemoteTier: %s\nRemotePR: %s\nRemoteReason: %s\n' "$name" "$tip" "$tier" "$pr_line" "$reason"
     [[ -n "$ahead_line" ]] && printf 'RemoteAhead: %s\n' "$ahead_line"
   done <<<"$heads"
-  printf 'RemoteSummary: protected=%s merged=%s merged-drift=%s no-merged-pr=%s unknown=%s\n' "$prot" "$merged" "$drift" "$nomerge" "$unknown"
+  printf 'RemoteSummary: protected=%s merged=%s merged-drift=%s no-merged-pr=%s unknown=%s\n' \
+    "${tally[PROTECTED]:-0}" "${tally[MERGED]:-0}" "${tally["MERGED-DRIFT"]:-0}" "${tally["NO-MERGED-PR"]:-0}" "${tally[UNKNOWN]:-0}"
 }
 if [[ $REMOTE -eq 1 ]]; then
   remote_audit
   exit 0
 fi
 
-declare -A PR_STATE=()
-declare -A PR_NUM=()
-declare -A PR_REFOID=()
 PR_MAP_FILE="$(mktemp 2>/dev/null)" || PR_MAP_FILE="${TMPDIR:-/tmp}/clean-pr-map.$$"
 PROOF_OBJDIR="" REAL_OBJDIR=""
 if [[ $READ_ONLY -eq 1 ]]; then
   PROOF_OBJDIR="$(mktemp -d 2>/dev/null)"
-  REAL_OBJDIR="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-path objects 2>/dev/null | tr -d '\r')"
+  REAL_OBJDIR="$(clean_git_path_abs "$REPO_ROOT" --git-path objects)"
 fi
 trap 'rm -f "$PR_MAP_FILE"; [[ -z "$PROOF_OBJDIR" ]] || rm -rf "$PROOF_OBJDIR"' EXIT
 
@@ -317,14 +307,7 @@ PR_MAP_STATUS="$(clean_pr_map "$PR_MAP_FILE" 'headRefName,state,number,headRefOi
 [[ -n "$PR_MAP_STATUS" ]] && printf '%s\n' "$PR_MAP_STATUS"
 PR_MAP_INCOMPLETE=0
 [[ "$PR_MAP_STATUS" == *PRDataUnavailable* || "$PR_MAP_STATUS" == *PRDataTruncated* ]] && PR_MAP_INCOMPLETE=1
-if [[ -f "$PR_MAP_FILE" ]]; then
-  while IFS=$'\t' read -r head state num refoid; do
-    [[ -z "$head" ]] && continue
-    PR_STATE["$head"]="$state"
-    PR_NUM["$head"]="$num"
-    PR_REFOID["$head"]="$refoid"
-  done <"$PR_MAP_FILE"
-fi
+clean_load_pr_map "$PR_MAP_FILE"
 
 branch_family() {
   case "$1" in
@@ -338,16 +321,28 @@ branch_family() {
   esac
 }
 
+declare -A WORKTREE_PATH=()
+load_worktree_paths() {
+  local line
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && WORKTREE_PATH["${line%%$'\t'*}"]="${line#*$'\t'}"
+  done < <(clean_worktree_branch_paths "$REPO_ROOT")
+}
+
 remote_families_report() {
-  local v line name tip otype ts age_days family days state pr_line landed num oid head refoid
-  local verdict why expired unique_out n_total=0 n_cand=0 n_keep=0 n_unique=0 n_unknown=0 n_na=0
-  local -A open_pr=() merged_prs=() wt=() n_fam=()
+  local v name tip otype ts age_days family days state pr_line landed num oid head refoid
+  local verdict why expired unique_out n_total=0
+  local -A open_pr=() merged_prs=() n_fam=() n_verdict=()
   for v in CLEAN_RETENTION_PREWIPE_DAYS CLEAN_RETENTION_CLAUDE_DAYS CLEAN_RETENTION_PLAN_DAYS CLEAN_RETENTION_STRANDED_DAYS; do
     if ! [[ "${!v}" =~ ^[0-9]+$ ]]; then
       echo "git-branch-audit.sh: $v must be a whole number of days, got '${!v}'" >&2
       exit 2
     fi
   done
+  local -A window=(
+    ["pre-wipe"]="$CLEAN_RETENTION_PREWIPE_DAYS" [claude]="$CLEAN_RETENTION_CLAUDE_DAYS"
+    [plan]="$CLEAN_RETENTION_PLAN_DAYS" [stranded]="$CLEAN_RETENTION_STRANDED_DAYS"
+  )
   while IFS=$'\t' read -r head state num refoid; do
     case "$state" in
       OPEN) open_pr["$head"]="$num" ;;
@@ -355,9 +350,7 @@ remote_families_report() {
       *) ;;
     esac
   done <"$PR_MAP_FILE"
-  while IFS= read -r line; do
-    [[ -n "$line" ]] && wt["${line%%$'\t'*}"]="${line#*$'\t'}"
-  done < <(clean_worktree_branch_paths "$REPO_ROOT")
+  load_worktree_paths
 
   printf 'Mode: remote-families (report only; deletes nothing, fetches nothing, writes no TipCapture; refs are as last fetched)\n'
   local now
@@ -397,19 +390,14 @@ remote_families_report() {
     else
       case "$family" in
         agent)
-          if [[ -n "${wt[$name]+x}" ]]; then
-            why="checked out in worktree ${wt[$name]}"
+          if [[ -n "${WORKTREE_PATH[$name]+x}" ]]; then
+            why="checked out in worktree ${WORKTREE_PATH[$name]}"
           else
             expired=1 why="no worktree has it checked out (owner: source-control:worktree cleanup)"
           fi
           ;;
         pre-wipe | claude | plan | stranded)
-          case "$family" in
-            pre-wipe) days="$CLEAN_RETENTION_PREWIPE_DAYS" ;;
-            claude) days="$CLEAN_RETENTION_CLAUDE_DAYS" ;;
-            plan) days="$CLEAN_RETENTION_PLAN_DAYS" ;;
-            *) days="$CLEAN_RETENTION_STRANDED_DAYS" ;;
-          esac
+          days="${window[$family]}"
           if [[ "$age_days" -gt "$days" ]]; then
             expired=1 why="tip is ${age_days}d old, past the ${days}d retention for $family"
           else
@@ -434,13 +422,7 @@ remote_families_report() {
         verdict=CANDIDATE why+="; another ref holds the tip"
       fi
     fi
-    case "$verdict" in
-      CANDIDATE) n_cand=$((n_cand + 1)) ;;
-      KEEP) n_keep=$((n_keep + 1)) ;;
-      KEEP-UNIQUE) n_unique=$((n_unique + 1)) ;;
-      KEEP-UNDETERMINED) n_unknown=$((n_unknown + 1)) ;;
-      *) n_na=$((n_na + 1)) ;;
-    esac
+    n_verdict["$verdict"]=$((${n_verdict[$verdict]:-0} + 1))
 
     printf 'RemoteBranch: %s\n' "$name"
     printf 'Tip: %s\n' "$tip"
@@ -453,7 +435,8 @@ remote_families_report() {
   done < <(git -C "$REPO_ROOT" for-each-ref refs/remotes/origin/ \
     --format='%(refname)%1f%(objectname)%1f%(objecttype)%1f%(committerdate:unix)' 2>/dev/null | tr -d '\r')
   printf 'RemoteSummary: branches=%s candidate=%s keep=%s keep-unique=%s keep-undetermined=%s no-rule=%s\n' \
-    "$n_total" "$n_cand" "$n_keep" "$n_unique" "$n_unknown" "$n_na"
+    "$n_total" "${n_verdict[CANDIDATE]:-0}" "${n_verdict[KEEP]:-0}" "${n_verdict["KEEP-UNIQUE"]:-0}" \
+    "${n_verdict["KEEP-UNDETERMINED"]:-0}" "${n_verdict["n/a"]:-0}"
   printf 'Families: agent=%s claude=%s plan=%s stranded=%s pre-wipe=%s none=%s\n' \
     "${n_fam[agent]:-0}" "${n_fam[claude]:-0}" "${n_fam[plan]:-0}" "${n_fam[stranded]:-0}" "${n_fam["pre-wipe"]:-0}" "${n_fam[none]:-0}"
 }
@@ -511,24 +494,16 @@ MAIN_HEAD_LINE="$CURRENT_BRANCH"
 [[ -n "$MAIN_HEAD_LINE" ]] || MAIN_HEAD_LINE="detached at $(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null | tr -d '\r')"
 printf 'MainCheckout: %s\n' "$MAIN_HEAD_LINE"
 printf 'MainCheckoutDirty: %s\n' "$(git -C "$REPO_ROOT" --no-optional-locks status --porcelain --untracked-files=all 2>/dev/null | wc -l | tr -d ' \r')"
-OP_PATH=""
-for op_name in MERGE_HEAD rebase-merge rebase-apply CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
-  op_file="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-path "$op_name" 2>/dev/null | tr -d '\r')"
-  if [[ -n "$op_file" && -e "$op_file" ]]; then
-    printf 'MainCheckoutOperation: %s %s\n' "$op_name" "$op_file"
-    OP_PATH="${OP_PATH:-$op_file}"
-  fi
+OP_PATHS=()
+clean_load_operations "$REPO_ROOT" OP_PATHS
+for op_path in ${OP_PATHS[@]+"${OP_PATHS[@]}"}; do
+  printf 'MainCheckoutOperation: %s %s\n' "${op_path##*/}" "$op_path"
 done
+OP_PATH="${OP_PATHS[0]:-}"
 [[ -n "$OP_PATH" ]] && printf 'OperationInProgress: %s\n' "$OP_PATH"
 
-declare -A WORKTREE_PATH=() GONE_SET=() MERGED_SET=()
-while IFS= read -r line; do
-  [[ -z "$line" ]] && continue
-  WORKTREE_PATH["${line%%$'\t'*}"]="${line#*$'\t'}"
-done < <(clean_worktree_branch_paths "$REPO_ROOT")
-while IFS= read -r line; do
-  [[ -n "$line" ]] && GONE_SET["$line"]=1
-done < <(git -C "$REPO_ROOT" branch -vv 2>/dev/null | grep ': gone]' | awk '{print $1}' | tr -d '\r')
+load_worktree_paths
+declare -A MERGED_SET=()
 while IFS= read -r line; do
   [[ -n "$line" ]] && MERGED_SET["$line"]=1
 done < <(git -C "$REPO_ROOT" branch --merged "origin/${DEFAULT_BRANCH}" 2>/dev/null | sed 's/^[ *]*//' | grep -v "^${DEFAULT_BRANCH}$" | tr -d '\r')
@@ -539,11 +514,7 @@ if git -C "$REPO_ROOT" rev-parse --verify --quiet "refs/remotes/origin/${DEFAULT
 fi
 REC_SEP=$'\x1f'
 mapfile -t REF_RECORDS < <(git -C "$REPO_ROOT" for-each-ref refs/heads/ \
-  --format='%(refname)%1f%(refname:short)%1f%(objectname)%1f%(objecttype)%1f%(committerdate:unix)%1f%(upstream)%1f%(upstream:short)%1f%(upstream:track)' 2>/dev/null | tr -d '\r')
-
-bulk_record_ok() {
-  [[ "$1" == "refs/heads/$2" && "$3" == commit ]]
-}
+  --format='%(refname:lstrip=2)%1f%(objectname)%1f%(objecttype)%1f%(committerdate:unix)%1f%(upstream)%1f%(upstream:short)%1f%(upstream:track)' 2>/dev/null | tr -d '\r')
 
 declare -A COUNT=()
 load_counts() {
@@ -556,8 +527,8 @@ load_counts() {
 }
 BULK_TIPS="" GONE_UPSTREAMS="" DRIFT_PAIRS=""
 for line in ${REF_RECORDS[@]+"${REF_RECORDS[@]}"}; do
-  IFS=$REC_SEP read -r refname branch tip otype _ upfull _ track <<<"$line"
-  bulk_record_ok "$refname" "$branch" "$otype" || continue
+  IFS=$REC_SEP read -r branch tip otype _ upfull _ track <<<"$line"
+  [[ "$otype" == commit ]] || continue
   BULK_TIPS+="$tip"$'\n'
   [[ -n "$upfull" && "$track" == "[gone]" ]] && GONE_UPSTREAMS+="$upfull"$'\n'
   [[ "${PR_STATE[$branch]:-}" == MERGED && -n "${PR_REFOID[$branch]:-}" && "$tip" != "${PR_REFOID[$branch]}" ]] &&
@@ -617,7 +588,7 @@ if [[ -n "$GONE_UPSTREAMS" ]]; then
   done
 fi
 
-prot=0 wt=0 safe=0 likely=0 lossy=0 review=0
+declare -A TIER_COUNT=()
 NOW=$(date +%s)
 
 LOSSY_BRANCHES=()
@@ -628,7 +599,7 @@ LOSS_COMMITS_SHOWN="${CLEAN_LOSS_COMMITS_SHOWN:-10}"
 [[ "$LOSS_COMMITS_SHOWN" =~ ^[0-9]+$ ]] || LOSS_COMMITS_SHOWN=10
 
 bulk_facts() {
-  bulk_record_ok "$refname" "$branch" "$otype" || return 1
+  [[ "$otype" == commit ]] || return 1
   local up="" a="" b=""
   if [[ -n "$upfull" && "$track" == "[gone]" ]]; then
     [[ -z "${UPSTREAM_EXISTS[$upfull]+x}" ]] || return 1
@@ -656,7 +627,6 @@ branch_loss_count() {
 }
 
 classify_branch() {
-  local branch="$1" age_days="$2" refname="$3" tip="$4" otype="$5" upfull="$6" upshort="$7" track="$8"
   local tier reason pr_line="none" local_tip bulk=0
   local upstream no_upstream=0 ahead_default="" unpushed_line ahead_up="" behind_up=""
   local loss_line lost="" row ancestor landed_reason=""
@@ -711,7 +681,7 @@ classify_branch() {
     tier=SAFE reason="merged (git ancestry)"
   elif [[ "${PR_STATE[$branch]:-}" == "CLOSED" ]]; then
     tier=REVIEW reason="PR closed without merge" pr_line="#${PR_NUM[$branch]} CLOSED"
-  elif [[ -n "${GONE_SET[$branch]+x}" ]]; then
+  elif [[ "$track" == "[gone]" ]]; then
     if [[ -z "$ahead_default" ]]; then
       tier=REVIEW reason="upstream gone, cannot compare against origin/${DEFAULT_BRANCH}"
     elif [[ "$ahead_default" -gt 0 ]]; then
@@ -781,14 +751,7 @@ classify_branch() {
       ;;
   esac
 
-  case "$tier" in
-    PROTECTED) prot=$((prot + 1)) ;;
-    WORKTREE) wt=$((wt + 1)) ;;
-    SAFE) safe=$((safe + 1)) ;;
-    LIKELY-SAFE) likely=$((likely + 1)) ;;
-    LOSSY) lossy=$((lossy + 1)) ;;
-    *) review=$((review + 1)) ;;
-  esac
+  TIER_COUNT["$tier"]=$((${TIER_COUNT[$tier]:-0} + 1))
 
   if [[ -n "${PR_STATE[$branch]:-}" && "$pr_line" == "none" ]]; then
     pr_line="#${PR_NUM[$branch]} ${PR_STATE[$branch]}"
@@ -831,9 +794,9 @@ classify_branch() {
 
 for line in ${REF_RECORDS[@]+"${REF_RECORDS[@]}"}; do
   [[ -z "$line" ]] && continue
-  IFS=$REC_SEP read -r refname branch tip otype ts upfull upshort track <<<"$line"
+  IFS=$REC_SEP read -r branch tip otype ts upfull upshort track <<<"$line"
   age_days=$(((NOW - ts) / 86400))
-  classify_branch "$branch" "$age_days" "$refname" "$tip" "$otype" "$upfull" "$upshort" "$track"
+  classify_branch
 done
 
 if [[ ${#LOSSY_BRANCHES[@]} -eq 0 ]]; then
@@ -887,5 +850,7 @@ else
   printf 'TipCapture: %s\n' "$CAPTURE_PATH"
 fi
 
-printf 'Summary: protected=%s worktree=%s safe=%s likely-safe=%s lossy=%s review=%s\n' "$prot" "$wt" "$safe" "$likely" "$lossy" "$review"
+printf 'Summary: protected=%s worktree=%s safe=%s likely-safe=%s lossy=%s review=%s\n' \
+  "${TIER_COUNT[PROTECTED]:-0}" "${TIER_COUNT[WORKTREE]:-0}" "${TIER_COUNT[SAFE]:-0}" \
+  "${TIER_COUNT["LIKELY-SAFE"]:-0}" "${TIER_COUNT[LOSSY]:-0}" "${TIER_COUNT[REVIEW]:-0}"
 exit 0

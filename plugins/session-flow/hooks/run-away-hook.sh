@@ -9,16 +9,11 @@ case "${DATA##*/}" in
   *) ;;
 esac
 
-PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 0
+HOOKS_DIR="${BASH_SOURCE[0]%/*}"
+[[ "$HOOKS_DIR" != "${BASH_SOURCE[0]}" ]] || HOOKS_DIR=.
+PLUGIN_ROOT="$HOOKS_DIR/.."
 
 # shellcheck source=../lib/python-probe.sh
 source "$PLUGIN_ROOT/lib/python-probe.sh" 2>/dev/null || exit 0
-PY=""
-python_probe::floor_interpreter_to PY
-[[ -n "$PY" ]] || exit 0
-
-AWAY="$PLUGIN_ROOT/scripts/away.py"
-[[ -f "$AWAY" ]] || exit 0
-
-"$PY" -I "$AWAY" hook "$EVENT" || true
+python_probe::run_hook "$PLUGIN_ROOT/scripts/away.py" "$EVENT"
 exit 0

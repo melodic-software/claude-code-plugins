@@ -8,23 +8,23 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from handoff_chain import HOP_FILE_SHAPES, MovePointer
-from save_point_chain import _american, _next_span, _sibling, _successor
+from handoff_chain import HOP_FILE_SHAPES, IdSpec, trim_blank
+from save_point_chain import _american, _next_span, _sibling, _successor, load_handoff
 from save_point_doc import (
     SIZE_KINDS,
     Doc,
     Findings,
+    RefusedError,
     _content_doc,
-    _die,
     _fm_int,
     _line_parts,
     _parse_now,
     _posix,
     _section_end,
-    _trim_blank,
     _universal,
     _value_lines,
-    parse_doc,
+    end_last_line,
+    move_pointer,
 )
 from save_point_entries import _entry_units, _family, _id_entries
 from save_point_retire import _moved_here, _resolved, _retire_shape_ok
@@ -85,8 +85,8 @@ def _fail_keys(findings: Findings) -> Counter[str]:
     )
 
 
-def _not_tip(path: Path, successor: Path, payload: str) -> int:
-    return _die(
+def _not_tip(path: Path, successor: Path, payload: str) -> RefusedError:
+    return RefusedError(
         1,
         f"{path.name} is not the chain tip: {_posix(successor)} names it in previous_handoff; nothing written. Amend the tip instead: python3 {_posix(SAVE_POINT_SCRIPT)} amend {_posix(successor)} --json {payload}",
     )
@@ -155,35 +155,28 @@ def _amend_payload(raw: dict) -> str | None:
     return _check_amend_utf8(raw)
 
 
-def _load_amend_target(args: argparse.Namespace) -> AmendTarget | int:
-    path = Path(args.file)
-    if not path.is_file():
-        return _die(2, f"not a file: {path}")
-    try:
-        before = path.read_bytes()
-        text = before.decode("utf-8")
-        doc = parse_doc(path)
-    except (OSError, UnicodeDecodeError) as exc:
-        return _die(2, f"cannot read {path}: {exc}")
-    if not doc.has_frontmatter or doc.frontmatter.get("type") != "handoff":
-        return _die(2, f"not a handoff file (no 'type: handoff' frontmatter): {path}")
+def _load_amend_target(args: argparse.Namespace) -> AmendTarget:
+    doc, before = load_handoff(args.file)
+    path = doc.path
     if doc.shape not in HOP_FILE_SHAPES:
-        return _die(
+        raise RefusedError(
             2,
             f"amend rewrites shape-3 and shape-4 handoff files only (handoff_shape {doc.frontmatter.get('handoff_shape')!r}): {path}",
         )
     if any(FILL_MARK in line for line in doc.lines):
-        return _die(
+        raise RefusedError(
             1,
             f"unfinished skeleton (a {FILL_MARK} slot remains); run `fill`, never `amend`, on it: {_posix(path)}",
         )
     now = _parse_now(args.now)
     if now is None:
-        return _die(2, f"--now must be ISO-8601 UTC (got {args.now!r})")
+        raise RefusedError(2, f"--now must be ISO-8601 UTC (got {args.now!r})")
     successor = _successor(path)
     if successor is not None:
-        return _not_tip(path, successor, args.json)
-    return AmendTarget(path=path, before=before, text=text, doc=doc, now=now)
+        raise _not_tip(path, successor, args.json)
+    return AmendTarget(
+        path=path, before=before, text=before.decode("utf-8"), doc=doc, now=now
+    )
 
 
 def _americanize_amend(spec: AmendSpec, path: Path) -> None:
@@ -207,63 +200,66 @@ def _americanize_amend(spec: AmendSpec, path: Path) -> None:
         box[key] = value
 
 
-def _validate_amend_targets(spec: AmendSpec, doc: Doc, path: Path) -> int | None:
+def _validate_amend_targets(spec: AmendSpec, doc: Doc, path: Path) -> None:
     for title in spec.sections:
         if title in S3.carried:
-            return _die(
+            raise RefusedError(
                 1,
                 f"section {title!r} is carried (written by `new`); amend rewrites only the Resume prompt's Next: headlines, through 'next'",
             )
         if title not in doc.titles:
-            return _die(1, f"section {title!r} is not in {_posix(path)}")
+            raise RefusedError(1, f"section {title!r} is not in {_posix(path)}")
     for title in spec.append:
         if title not in doc.titles:
-            return _die(1, f"section {title!r} is not in {_posix(path)}")
+            raise RefusedError(1, f"section {title!r} is not in {_posix(path)}")
     for key, n in spec.floors.items():
         if key not in FLOOR_KEYS:
-            return _die(
+            raise RefusedError(
                 1,
                 f"frontmatter: amend changes only the id floors ({', '.join(FLOOR_KEYS)}), not {key!r}",
             )
         current = _fm_int(doc, key)
         if current is not None and n < current:
-            return _die(1, f"frontmatter: {key} only rises ({current} now, {n} asked)")
-    return None
+            raise RefusedError(
+                1, f"frontmatter: {key} only rises ({current} now, {n} asked)"
+            )
 
 
-def _parse_amend_append(raw: dict) -> dict[str, list[str]] | int:
+def _parse_amend_append(raw: dict) -> dict[str, list[str]]:
     append: dict[str, list[str]] = raw.get("append", {})
     for title in append:
         if title not in S3.retired_entry_sections:
-            return _die(
+            raise RefusedError(
                 1,
                 f"'append' adds lines to {' or '.join(S3.retired_entry_sections)} only (got {title!r}); {', '.join(AMEND_NEW_SLOTS)} add lines to {', '.join(AMEND_NEW_SLOTS.values())}",
             )
     for key, title in AMEND_NEW_SLOTS.items():
         if key in raw:
             if title in append:
-                return _die(
+                raise RefusedError(
                     1, f"{key!r} and 'append' both add lines to {title!r}; use one"
                 )
             append[title] = [raw[key]]
     return append
 
 
-def _load_amend_spec(json_arg: str, doc: Doc, path: Path) -> AmendSpec | int:
+def _load_amend_spec(json_arg: str, doc: Doc, path: Path) -> AmendSpec:
     json_path = Path(json_arg)
     try:
         raw = json.loads(json_path.read_bytes().decode("utf-8"))
     except (OSError, UnicodeDecodeError) as exc:
-        return _die(2, f"cannot read amend file {json_path}: {exc}")
+        raise RefusedError(2, f"cannot read amend file {json_path}: {exc}") from exc
     except ValueError as exc:
-        return _die(2, f"amend file is not valid JSON ({exc}): {_posix(json_path)}")
+        raise RefusedError(
+            2, f"amend file is not valid JSON ({exc}): {_posix(json_path)}"
+        ) from exc
     if not isinstance(raw, dict):
-        return _die(2, f"amend file must hold a JSON object: {_posix(json_path)}")
+        raise RefusedError(
+            2, f"amend file must hold a JSON object: {_posix(json_path)}"
+        )
     if malformed := _amend_payload(raw):
-        return _die(2, f"{malformed}: {_posix(json_path)}")
+        raise RefusedError(2, f"{malformed}: {_posix(json_path)}")
     append = _parse_amend_append(raw)
-    if isinstance(append, int):
-        return append
     spec = AmendSpec(
         sections=raw.get("sections", {}),
         append=append,
@@ -274,21 +270,24 @@ def _load_amend_spec(json_arg: str, doc: Doc, path: Path) -> AmendSpec | int:
     if not (
         spec.sections or spec.append or spec.retire or spec.next_lines or spec.floors
     ):
-        return _die(1, f"nothing to amend in {_posix(json_path)}; no file written")
+        raise RefusedError(
+            1, f"nothing to amend in {_posix(json_path)}; no file written"
+        )
     values = [
         *spec.sections.values(),
         *(s for v in spec.append.values() for s in v),
         *(spec.next_lines or []),
     ]
     if any(FILL_MARK in value for value in values):
-        return _die(1, f"a value carries the literal {FILL_MARK!r}; rewrite it without")
+        raise RefusedError(
+            1, f"a value carries the literal {FILL_MARK!r}; rewrite it without"
+        )
     _americanize_amend(spec, path)
-    if (code := _validate_amend_targets(spec, doc, path)) is not None:
-        return code
+    _validate_amend_targets(spec, doc, path)
     return spec
 
 
-def _apply_section_rewrites(buf: AmendBuffers, sections: dict[str, str]) -> int | None:
+def _apply_section_rewrites(buf: AmendBuffers, sections: dict[str, str]) -> None:
     moved_to = _moved_here(_content_doc(buf.hot), buf.rel)
     for title, value in sections.items():
         target, heading, eol = buf.hot, title, buf.term
@@ -297,68 +296,55 @@ def _apply_section_rewrites(buf: AmendBuffers, sections: dict[str, str]) -> int 
         current = _content_doc(target)
         start = current.section_start(heading)
         if start < 0:
-            return _die(
+            raise RefusedError(
                 1,
                 f"section {title!r} moved to {buf.rel}#{heading}, which that file does not hold; nothing written",
             )
         end = next(e for name, _, e in current.sections if name == heading)
-        filled = [i for i in range(start + 1, end) if current.lines[i].strip()] or [
-            start
-        ]
-        old = current.lines[filled[0] : filled[-1] + 1] if filled != [start] else []
-        new = _trim_blank(_value_lines(value))
+        filled = [i for i in range(start + 1, end) if current.lines[i].strip()]
+        old = current.lines[filled[0] : filled[-1] + 1] if filled else []
+        new = trim_blank(_value_lines(value))
         if not new:
-            return _die(1, f"section {title!r}: an empty body is never written")
+            raise RefusedError(1, f"section {title!r}: an empty body is never written")
         if new == old:
-            return _die(
+            raise RefusedError(
                 1, f"section {title!r} already holds that text; nothing written"
             )
-        if (
-            target is buf.hop
-            and end == len(buf.hop)
-            and not _line_parts(buf.hop[-1])[1]
-        ):
-            buf.hop[-1] += buf.hop_term
+        if target is buf.hop and end == len(buf.hop):
+            end_last_line(buf.hop, buf.hop_term)
         if old:
             target[filled[0] : filled[-1] + 1] = [line + eol for line in new]
             buf.replaced.append((title, old))
         else:
             target[start + 1 : end] = [eol, *(line + eol for line in new), eol]
-    return None
 
 
-def _apply_section_appends(
-    buf: AmendBuffers, append: dict[str, list[str]]
-) -> int | None:
+def _apply_section_appends(buf: AmendBuffers, append: dict[str, list[str]]) -> None:
     for title, items in append.items():
         lines = [line for item in items for line in _value_lines(item)]
         current = _content_doc(buf.hot)
-        held = [line for line in current.section(title) or [] if line.strip()]
-        pointer = MovePointer.parse(held[0]) if len(held) == 1 else None
-        if pointer is not None and pointer.moves(title):
+        pointer = move_pointer(current.section(title) or [], title)
+        if pointer is not None:
             end = _section_end(_content_doc(buf.hop), pointer.heading)
             if pointer.file != buf.rel or end < 0:
-                return _die(
+                raise RefusedError(
                     1,
                     f"section {title!r} moved to {pointer.file}#{pointer.heading}, which this hop's file {buf.rel} does not hold; nothing written",
                 )
-            if end == len(buf.hop) and buf.hop and not _line_parts(buf.hop[-1])[1]:
-                buf.hop[-1] += buf.hop_term
+            if end == len(buf.hop):
+                end_last_line(buf.hop, buf.hop_term)
             buf.hop[end:end] = [line + buf.hop_term for line in lines]
             continue
         end = _section_end(current, title)
         lead = [buf.term] if title == "Original goal" else []
         buf.hot[end:end] = [*lead, *(line + buf.term for line in lines)]
-    return None
 
 
-def _apply_next_and_floors(
-    buf: AmendBuffers, spec: AmendSpec, path: Path
-) -> int | None:
+def _apply_next_and_floors(buf: AmendBuffers, spec: AmendSpec, path: Path) -> None:
     if spec.next_lines is not None:
         span = _next_span(_content_doc(buf.hot))
         if span is None:
-            return _die(
+            raise RefusedError(
                 1,
                 f"no 'Next:' line after 'Handoff origin:' in the resume region of {_posix(path)}",
             )
@@ -367,7 +353,9 @@ def _apply_next_and_floors(
         new = [line for item in spec.next_lines for line in _value_lines(item)]
         new = [NEXT_CLOSED] if new == [NEXT_CLOSED] else ["Next:", *new]
         if new == old:
-            return _die(1, "the Next: headlines already read that way; nothing written")
+            raise RefusedError(
+                1, "the Next: headlines already read that way; nothing written"
+            )
         buf.hot[a:b] = [line + buf.term for line in new]
         buf.replaced.append(("Resume prompt Next:", old))
     raised = dict(spec.floors)
@@ -394,7 +382,10 @@ def _apply_next_and_floors(
         else:
             buf.hot[at] = f"{key}: {n}{_line_parts(buf.hot[at])[1]}"
         current = _content_doc(buf.hot)
-    return None
+
+
+def _ids(doc: Doc | None, spec: IdSpec) -> set[int]:
+    return {n for n, _, _ in _id_entries(doc, spec) if n is not None} if doc else set()
 
 
 def _check_no_unretired_drops(
@@ -403,13 +394,10 @@ def _check_no_unretired_drops(
     doc: Doc,
     retired_doc: Doc,
     hop_text: str,
-) -> int | None:
-    fm = doc.frontmatter
-    pred = (
-        _sibling(doc.path.parent, fm["previous_handoff"])
-        if fm.get("previous_handoff")
-        else None
-    )
+) -> None:
+    if not sections:
+        return
+    pred = _sibling(doc.path.parent, doc.frontmatter.get("previous_handoff", ""))
     if pred is not None:
         pred = _standing_doc(pred, _universal(hop_text)) or pred
     amended = _resolved(buf.hot, buf.hop, buf.rel)
@@ -419,23 +407,17 @@ def _check_no_unretired_drops(
             prior = set(_entry_units(pred, title)[0]) if pred else set()
             for unit in _entry_units(retired_doc, title)[0]:
                 if unit not in kept and unit not in prior:
-                    return _die(
+                    raise RefusedError(
                         1,
                         f"section {title!r}: the rewrite removes an entry added this hop; retire it in the same call: {unit[0][:60]!r}",
                     )
         for id_spec in ID_SPECS:
             if title not in id_spec.sections:
                 continue
-            kept_ids = {n for n, _, _ in _id_entries(amended, id_spec) if n is not None}
-            prior_ids = (
-                {n for n, _, _ in _id_entries(pred, id_spec) if n is not None}
-                if pred
-                else set()
-            )
+            known = _ids(amended, id_spec) | _ids(pred, id_spec)
             for n, _, where in _id_entries(retired_doc, id_spec):
-                if where == title and n is not None and n not in kept_ids | prior_ids:
-                    return _die(
+                if where == title and n is not None and n not in known:
+                    raise RefusedError(
                         1,
                         f"section {title!r}: the rewrite removes [{id_spec.prefix}{n}], added this hop; retire it in the same call",
                     )
-    return None

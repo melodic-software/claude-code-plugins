@@ -1,5 +1,3 @@
-"""Split-child task-list and scope-target spec trust rules."""
-
 from __future__ import annotations
 
 import re
@@ -25,10 +23,6 @@ def split_child_header(
     source: tuple[int, str] | None = None,
     scoped: bool = False,
 ) -> str:
-    """size-split.mjs splitChildHeader: the fixed header of part `part` of
-    `parts` a size split files from issue `parent`, with size-split.mjs
-    splitSourceLine when `source` (id, updated_at) is given, and the
-    target-subset wording when `scoped`."""
     also = " and intake's refinement comment on it" if source else ""
     copied = (
         f"The done-when lines below are copied from #{parent}{also} as written, "
@@ -48,9 +42,6 @@ def split_child_header(
 
 
 def ticked_forms(line: str, task_list: str) -> list[str]:
-    """size-split.mjs tickedForms: `line`, a task-list line, with its box ticked,
-    the one `[ ]` in `task_list` written `[x]` or `[X]`, indent and text
-    unchanged. Empty when `task_list` does not hold exactly one `[ ]`."""
     if task_list.count("[ ]") != 1:
         return []
     rest = line.lstrip(JS_SPACE)
@@ -60,14 +51,10 @@ def ticked_forms(line: str, task_list: str) -> list[str]:
 
 
 def task_text(line: str, task_list: str) -> str:
-    """size-split.mjs taskText: `line` without its indent and task-list marker."""
     return line.lstrip(JS_SPACE)[len(task_list) :]
 
 
 def scope_target(name: str, texts: set[str]) -> bool:
-    """2 to 100 characters, no comma, angle bracket, backtick, at sign,
-    number sign or line break, no outer space, and verbatim text of one of
-    `texts` (task_text)."""
     units = len(name.encode("utf-16-le", "surrogatepass")) // 2
     return (
         2 <= units <= 100
@@ -155,9 +142,6 @@ def _parse_split_header(
 def split_child_body(
     issue: Any, repo: str, humans: frozenset[int], app_id: int | None, task_list: Any
 ) -> str | None:
-    """The body of `issue` (as `SPLIT_CHILD_QUERY` reads it) when it counts
-    as the text a size split copied into it, else None: the split-child trust
-    rule, whose one home is size-split.mjs splitChildBody. Pure."""
     issue = json_object(issue)
     parent = json_object(issue.get("parent"))
     author = json_object(issue.get("author"))

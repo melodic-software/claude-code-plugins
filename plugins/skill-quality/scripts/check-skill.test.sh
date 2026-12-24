@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture SKILL.md bodies are literal bytes passed in single quotes (backticks and ! are content, never shell expansion)
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,11 +11,12 @@ fail() {
   fails=$((fails + 1))
 }
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_CONFIG 2>/dev/null || true
+unset "${!CHECK_SKILL_@}" PLUGIN_TEST_DEADLINE CLAUDE_PROJECT_DIR
 git -C "$TMP" init -q
 git -C "$TMP" config user.email test@example.com
 git -C "$TMP" config user.name test
@@ -52,12 +52,6 @@ run() {
   (cd "$TMP" &&
     CHECK_SKILL_SKILLS_ROOT="$SKILLS" CHECK_SKILL_SKIP_MARKDOWNLINT=1 \
       bash "$SUT" "$@")
-}
-
-run_require_evals() {
-  (cd "$TMP" &&
-    CHECK_SKILL_SKILLS_ROOT="$SKILLS" CHECK_SKILL_SKIP_MARKDOWNLINT=1 \
-      bash "$SUT" --require-evals "$@")
 }
 
 run_roots() {
@@ -158,7 +152,7 @@ else
   fail "compatibility over 500 characters should fail (rc=$rc): $out"
 fi
 
-run does-not-exist >/dev/null 2>&1
+out="$(run does-not-exist 2>&1)"
 rc=$?
 if [[ $rc -eq 1 ]]; then
   pass "missing skill exits 1"
@@ -166,7 +160,6 @@ else
   fail "missing skill should exit 1 (rc=$rc)"
 fi
 
-out="$(run does-not-exist 2>&1)"
 if grep -q 'CHECK_SKILL_SKILLS_ROOT' <<<"$out"; then
   pass "missing bare-name skill hints at CHECK_SKILL_SKILLS_ROOT"
 else
@@ -1301,8 +1294,6 @@ out="$(run vendor-skill-sha 2>&1)"
 rc=$?
 if [[ $rc -eq 1 ]] && grep -q "$bad_sha" <<<"$out" && grep -q "$good_sha" <<<"$out"; then
   pass "vendor/ diff with a non-matching upstream-sha bump fails, naming both hashes"
-elif [[ $rc -eq 1 ]] && grep -q 'byte-identical guarantee' <<<"$out"; then
-  pass "vendor/ diff with a non-matching upstream-sha bump fails"
 else
   fail "a non-matching upstream-sha bump should fail check 8 (rc=$rc): $out"
 fi
@@ -2724,7 +2715,7 @@ Not action-router-shaped.
 
 None known.
 '
-out="$(run_require_evals no-evals 2>&1)"
+out="$(run --require-evals no-evals 2>&1)"
 rc=$?
 if [[ $rc -eq 1 ]] && grep -q 'skill ships no evals/evals.json' <<<"$out"; then
   pass "--require-evals fails when evals/evals.json is absent"
@@ -2771,7 +2762,7 @@ else
   fail "CHECK_SKILL_REQUIRE_EVALS=1 should fail without evals (rc=$rc): $out"
 fi
 
-CACHE_TMP="$(mktemp -d)"
+CACHE_TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP"' EXIT
 CACHE_SKILLS="$CACHE_TMP/marketplace/disk-hygiene/0.17.9/skills"
 mkdir -p "$CACHE_SKILLS/clean"
@@ -3752,9 +3743,9 @@ rc=$?
 if [[ $rc -eq 0 ]] &&
   ! grep -q 'description alone is' <<<"$out" &&
   grep -q 'description is 1024 codepoints, within 32 of' <<<"$out"; then
-  pass "check 2b holds the cap in codepoints at the boundary (1024 'é' warns, does not fail)"
+  pass "check 2b holds the cap in codepoints at the boundary (1024 codepoints with 'é' warn, do not fail)"
 else
-  fail "check 2b must not fail 1024 multibyte codepoints (2048 bytes) (rc=$rc): $out"
+  fail "check 2b must not fail 1024 codepoints in 1048 bytes (rc=$rc): $out"
 fi
 
 printf '# recorded breach\n.claude/skills/field-cap-over\n' >"$TMP/desc-baseline.txt"
@@ -3890,7 +3881,7 @@ else
 fi
 rm -rf "${TMP:?}/plugins/p1/evals"
 
-WALK_TMP="$(mktemp -d)"
+WALK_TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP" "$WALK_TMP"' EXIT
 mkdir -p "$WALK_TMP/plugins/p1/skills/walkroot"
 cat >"$WALK_TMP/plugins/p1/skills/walkroot/SKILL.md" <<'EOF'
@@ -4556,7 +4547,7 @@ else
   fail "R15: a relative root should ignore CDPATH (rc=$rc): $out"
 fi
 
-NOGIT_TMP="$(mktemp -d)"
+NOGIT_TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP" "$WALK_TMP" "$NOGIT_TMP"' EXIT
 mkdir -p "$NOGIT_TMP/roots/x/nogit-skill"
 printf '%s' "$root_body" >"$NOGIT_TMP/roots/x/nogit-skill/SKILL.md"
@@ -4576,7 +4567,7 @@ else
   fail "R16: an explicit root should work with no env and no git (rc=$rc): $out"
 fi
 
-XREPO="$(mktemp -d)"
+XREPO="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP" "$WALK_TMP" "$NOGIT_TMP" "$XREPO"' EXIT
 mkdir -p "$XREPO/caller/skills/xskill/node_modules" "$XREPO/external/skills/xskill"
 printf 'module.exports = 1;\n' >"$XREPO/caller/skills/xskill/node_modules/dep.js"
@@ -4859,10 +4850,16 @@ else
   fail "past its deadline check 7 should start nothing and exit 3 (rc=$rc): $out"
 fi
 
-make_script_tests deadline-mid 'sleep 6; exit 0'
-printf -v now '%(%s)T' -1
+mkdir -p "$TMP/clock"
+printf '#!/usr/bin/env bash\n[[ "$*" == +%%s ]] && exec cat %q\nexec %q "$@"\n' \
+  "$TMP/clock/now" "$(command -v date)" >"$TMP/clock/date"
+chmod +x "$TMP/clock/date"
+printf -v pass_deadline 'echo 1005 >%q' "$TMP/clock/now"
+
+make_script_tests deadline-mid "$pass_deadline; exit 0"
+echo 1000 >"$TMP/clock/now"
 rc=0
-out="$(PLUGIN_TEST_DEADLINE=$((now + 5)) run deadline-mid 2>&1)" || rc=$?
+out="$(PATH="$TMP/clock:$PATH" PLUGIN_TEST_DEADLINE=1005 run deadline-mid 2>&1)" || rc=$?
 if [[ $rc -eq 3 && -f "$TMP/deadline-mid.a.ran" && ! -e "$TMP/deadline-mid.b.ran" ]] &&
   grep -qxF "$(b_skip_line deadline-mid)" <<<"$out" && grep -q 'script test passed: scripts/a.test.sh' <<<"$out"; then
   pass "check 7 stops launching when the deadline passes between two script tests"
@@ -4870,10 +4867,10 @@ else
   fail "check 7 should stop launching at the deadline (rc=$rc): $out"
 fi
 
-make_script_tests deadline-fail 'sleep 6; exit 1'
-printf -v now '%(%s)T' -1
+make_script_tests deadline-fail "$pass_deadline; exit 1"
+echo 1000 >"$TMP/clock/now"
 rc=0
-out="$(PLUGIN_TEST_DEADLINE=$((now + 5)) run deadline-fail 2>&1)" || rc=$?
+out="$(PATH="$TMP/clock:$PATH" PLUGIN_TEST_DEADLINE=1005 run deadline-fail 2>&1)" || rc=$?
 if [[ $rc -eq 1 ]] && grep -q 'script test failed: scripts/a.test.sh' <<<"$out" &&
   grep -qxF "$(b_skip_line deadline-fail)" <<<"$out" && grep -q 'CHECK-SKILL deadline-fail: FAIL' <<<"$out"; then
   pass "a script test that failed fails a run that left another"
@@ -4914,7 +4911,7 @@ else
   fail "root form should exit 3 for a skill that left script tests (rc=$rc): $out"
 fi
 
-SCOPE_TMP="$(mktemp -d)"
+SCOPE_TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP" "$WALK_TMP" "$NOGIT_TMP" "$XREPO" "$SCOPE_TMP"' EXIT
 for scope_r in other nogit; do
   mkdir -p "$SCOPE_TMP/$scope_r/skills/good-skill/scripts"
@@ -5557,7 +5554,6 @@ if [[ $rc -eq 1 ]] && grep -q 'st-tidy-form/SKILL.md now has no hits — remove 
 else
   fail "check 31 should FAIL zero-hit and missing-file rows (rc=$rc): $out"
 fi
-# shellcheck disable=SC2016  # the command substitution is the literal payload under test
 printf '.claude/skills/st-misread/SKILL.md x[$(touch${IFS}%s)]\n' "$TMP/st-injected" >"$ST_BASE"
 out="$(run_st "$ST_BASE" st-misread 2>&1)"
 rc=$?
@@ -5587,7 +5583,7 @@ else
   fail "check 31 should WARN in a consumer repo with no baseline (rc=$rc): $out"
 fi
 
-ST_PLAIN="$(mktemp -d)"
+ST_PLAIN="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP" "$CACHE_TMP" "$WALK_TMP" "$NOGIT_TMP" "$XREPO" "$SCOPE_TMP" "$ST_PLAIN"' EXIT
 mkdir -p "$ST_PLAIN/skills"
 cp -R "$SKILLS/st-misread" "$ST_PLAIN/skills/"
@@ -5602,7 +5598,7 @@ fi
 
 ST_TOOL="$TMP/tools/skill-quality"
 mkdir -p "$ST_TOOL"
-cp "$SCRIPT_DIR/check-skill.sh" "$SCRIPT_DIR/skill-frontmatter.sh" "$SCRIPT_DIR/metadata-registry.txt" "$ST_TOOL/"
+cp -R "$SCRIPT_DIR/check-skill.sh" "$SCRIPT_DIR/skill-frontmatter.sh" "$SCRIPT_DIR/awk" "$SCRIPT_DIR/metadata-registry.txt" "$ST_TOOL/"
 : >"$ST_TOOL/settings-token-baseline.txt"
 out="$(run_st_default "$TMP" "$ST_TOOL/check-skill.sh" "$SKILLS" st-misread 2>&1)"
 rc=$?

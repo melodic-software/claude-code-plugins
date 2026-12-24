@@ -1,5 +1,3 @@
-"""CLI argument parser, subcommand dispatch, and evidence report builder."""
-
 from __future__ import annotations
 
 import argparse
@@ -20,6 +18,7 @@ from babysit_verify_evidence_constants import (
     UNREADABLE,
 )
 from babysit_verify_evidence_exemption import SYNCED_COPY
+from babysit_verify_evidence_lane import SettleRequest
 from babysit_verify_evidence_models import Evidence
 from babysit_verify_evidence_pacer import RERUN_LOOKBACK
 from babysit_verify_evidence_reader import Reader
@@ -113,12 +112,14 @@ def _run_settle_cmd(args: argparse.Namespace, parser: argparse.ArgumentParser) -
     if args.probe_unmoved and (args.fresh or not args.idle_tick):
         parser.error("--probe-unmoved needs --idle-tick and no --fresh")
     return _ve()._settle(
-        args.repo,
-        args.postmerge_result,
-        args.code_sha,
-        idle=args.idle_tick,
-        fresh=args.fresh,
-        unmoved=args.probe_unmoved,
+        SettleRequest(
+            args.repo,
+            args.postmerge_result,
+            args.code_sha,
+            idle=args.idle_tick,
+            fresh=args.fresh,
+            unmoved=args.probe_unmoved,
+        )
     )
 
 
@@ -147,8 +148,6 @@ def _run_evidence_cmd(
 
 
 def main(argv: list[str] | None = None, *, now: datetime | None = None) -> int:
-    """CLI entrypoint for `evidence`, `lane-room`, `capped-close`, `settle`,
-    `check-code`, and `legacy-fails`."""
     ve = _ve()
     parser = _build_parser()
     args = parser.parse_args(argv)

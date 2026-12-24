@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 die() {
   echo "profile.sh: $1" >&2
   exit "${2:-2}"
@@ -11,62 +13,6 @@ command -v jq >/dev/null 2>&1 || die "jq is required"
 CRED_RE='token|secret|passw(?:or)?d|credential|api.?key|private.?key'
 VAL_RE='(?<![A-Za-z0-9_])ghs_[A-Za-z0-9._-]{36,}|ghs_([0-9]+_)?eyJ[A-Za-z0-9._-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?<![A-Za-z0-9])(AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])|(?<![A-Za-z0-9])xox[abprs]-[A-Za-z0-9-]{10,}|(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/[:space:]:@]+:[^/[:space:]@]+@'
 
-# Every record in a document is checked here. Prints one line per problem.
-# shellcheck disable=SC2016  # jq source, not shell expansion
-VALIDATE_JQ='
-def nz: type == "string" and test("[^[:space:]]");
-def locs:
-  ((.machine.facts // []) | to_entries[] | {w: "machine.facts[\(.key)]", r: .value}),
-  ((.machine.options // []) | to_entries[] | {w: "machine.options[\(.key)]", r: .value}),
-  ((.domains // {}) | to_entries[] | .key as $d | .value
-    | (((.identity // {}) | to_entries[] | {w: "domains[\($d)].identity.\(.key)", r: .value}),
-       ((.facts // []) | to_entries[] | {w: "domains[\($d)].facts[\(.key)]", r: .value}),
-       ((.options // []) | to_entries[] | {w: "domains[\($d)].options[\(.key)]", r: .value})));
-def shape:
-  if (.machine | type) != "object" then "machine must be an object"
-  elif ((.machine.facts // []) | type) != "array" or ((.machine.options // []) | type) != "array" then "machine.facts and machine.options must be arrays"
-  else empty end,
-  if (.domains | type) != "object" then "domains must be an object"
-  else (.domains | to_entries[]
-    | if (.value | type) != "object" then "domains[\(.key)] must be an object"
-      elif .value.tree != .key then "domains[\(.key)].tree must equal its key"
-      elif ((.value.facts // []) | type) != "array" or ((.value.options // []) | type) != "array" or ((.value.identity // {}) | type) != "object"
-        then "domains[\(.key)]: facts and options must be arrays and identity an object"
-      else empty end) end;
-def rp:
-  .w as $w | .r as $r
-  | if ($r | type) != "object" then "\($w): not a record"
-    else [
-      (if ($r.key | nz | not) then "has no key" else empty end),
-      (if (["set", "default-verified", "default-unexamined", "blocked"] | index($r.verdict)) == null
-        then "verdict must be one of set, default-verified, default-unexamined, blocked" else empty end),
-      (if $r.verdict == "default-unexamined" then
-        (if ($r.skipped_because | nz | not) then "default-unexamined requires skipped_because" else empty end),
-        (if ($r.observed_by // "") != "" then "default-unexamined claims no observation, so it must not carry observed_by" else empty end)
-      else
-        (if ($r.observed_by | nz | not) then "has no observed_by" else empty end),
-        (if (["observed", "reproduced"] | index($r.mode)) == null then "mode must be observed or reproduced" else empty end),
-        (if $r.verdict == "default-verified" and ($r.observation | nz | not) then "default-verified requires an observation" else empty end),
-        (if $r.verdict == "set" and ($r.supplied_by | nz | not) then "set requires supplied_by" else empty end),
-        (if $r.verdict == "blocked" and ($r.guard | nz | not) then "blocked requires guard" else empty end)
-      end),
-      (if ($r.key | type) == "string" and ($r.key | test($cred; "i")) then "key names a credential" else empty end),
-      ($r | .. | strings | select(test($val)) | "holds what looks like a credential")
-    ] | .[] | "\($w): \(.)" end;
-def dupkeys($w): map(select(type == "object") | .key) | group_by(.) | map(select(length > 1)) | .[] | "\($w): duplicate key \(.[0])";
-if type != "object" then "document must be an object"
-else ([shape] as $s
-  | if ($s | length) > 0 then $s[]
-    else (locs | rp),
-         ((.machine.facts // []) | dupkeys("machine.facts")),
-         ((.machine.options // []) | dupkeys("machine.options")),
-         ((.domains // {}) | to_entries[] | .key as $d
-           | ((.value.facts // []) | dupkeys("domains[\($d)].facts")),
-             ((.value.options // []) | dupkeys("domains[\($d)].options")))
-    end) end
-'
-
-# shellcheck disable=SC2016  # jq source, not shell expansion
 FLAT_JQ='
 def flat($opts):
   ((.machine.facts // [])[] | {k: "machine.facts.\(.key)", r: .}),
@@ -78,7 +24,6 @@ def flat($opts):
                 (if $opts then (.options // [])[] | {k: "domains.\($d).options.\(.key)", r: .} else empty end)));
 '
 
-# shellcheck disable=SC2016  # jq source, not shell expansion
 DIFF_JQ='
 def show: if . == null then "(none)"
   else "\(.value // "(none)") [\(.verdict)] observed_by: \(.observed_by // "(none; skipped_because: \(.skipped_because // "?"))")" end;
@@ -95,15 +40,15 @@ def side($t): "  \($t)";
   else empty end
 '
 
-# shellcheck disable=SC2016  # jq source, not shell expansion
 rec() {
   jq -nc --arg cred "$CRED_RE" '$ARGS.named | del(.cred)
-    | .key |= gsub("(?=\($cred))(?<c>.)"; "[\(.c)]"; "i")' \
+    | .key |= gsub("(?=\($cred))(?<c>.)"; "[\(.c)]"; "i")
+    | if .verdict == "default-unexamined" then del(.value) else . end' \
     --arg key "$1" --arg value "$2" --arg verdict "$3" "${@:4}"
 }
 
 unexamined() {
-  rec "$1" "" default-unexamined --arg skipped_because "$2" | jq -c 'del(.value)'
+  rec "$1" "" default-unexamined --arg skipped_because "$2"
 }
 
 expand_home() {
@@ -266,14 +211,13 @@ validate() {
     echo "profile.sh: refused: the document is not valid JSON" >&2
     return 1
   }
-  problems="$(jq -r --arg cred "$CRED_RE" --arg val "$VAL_RE" "$VALIDATE_JQ" <<<"$1")" || return 1
+  problems="$(jq -r --arg cred "$CRED_RE" --arg val "$VAL_RE" -f "$SCRIPT_DIR/profile-problems.jq" <<<"$1")" || return 1
   [[ -z "$problems" ]] && return 0
   printf 'profile.sh: refused:\n  %s\n' "${problems//$'\n'/$'\n'  }" >&2
   return 1
 }
 
 resolve_store() {
-  # shellcheck disable=SC2016  # a literal unresolved token
   [[ -n "$DATA_DIR" && "$DATA_DIR" != *'${'* ]] || die "--data-dir is empty or unresolved; pass the plugin data directory"
   STORE="${DATA_DIR%/}/machine-profile/profile.json"
 }

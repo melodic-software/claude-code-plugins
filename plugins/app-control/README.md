@@ -36,14 +36,18 @@ control skill, [`reference/evidence.md`](skills/drive/reference/evidence.md) the
 report, [`reference/pid-binding.md`](skills/drive/reference/pid-binding.md) how a capture binds to
 the launched process, and [`reference/project-types.md`](skills/drive/reference/project-types.md) the fallbacks.
 
-This plugin has no prerequisites: the tools drive runs come from the project's control skill.
+Nothing is required up front. `python3` is optional: without it, drive's bundled scripts (an
+integrated app's pin check, the affected-features list and the capture script) cannot run. `node`
+is optional and runs only the prerequisites checker. The other tools drive runs come from
+the project's control skill.
 
 ## Configuration
 
-One `userConfig` option: **`native_suggestions`** (`on` or `off`, default `on`). Whether `map`
+One `userConfig` option: **`native_suggestions`** (`off` or `on`, default `off`, or `on` before
+Claude Code 2.1.334). Whether `map`
 suggests `/run-skill-generator`, a Claude Code command only you can run. A run called with
-`--unattended` never suggests it and writes `Withheld suggestion (unattended): /run-skill-generator`
-instead. The plugin reads no team `app-control.yaml`, so the option is the only layer.
+`--unattended` never suggests it and, with the value `on`, writes
+`Withheld suggestion (unattended): /run-skill-generator` instead; with `off` it writes neither. The plugin reads no team `app-control.yaml`, so the option is the only layer.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -54,7 +58,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /run-skill-generator. on (default) shows them in attended runs; off hides them. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /run-skill-generator. off (default) hides them; on shows them in attended runs. |
 
 ### How to set these
 
@@ -80,12 +84,7 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 
 <!-- END GENERATED: plugin options -->
 
-## Not yet in this plugin
-
-Reading an `app-control.yaml` override.
-
 ## Attribution
 
 `/app-control:map create` reauthors the create-and-prove flow of pstack's
-`create-verification-skill` from [cursor/plugins](https://github.com/cursor/plugins) (MIT); the
-record is [`docs/upstream/cursor-pstack.md`](../../docs/upstream/cursor-pstack.md).
+`create-verification-skill` from [cursor/plugins](https://github.com/cursor/plugins) (MIT).

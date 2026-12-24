@@ -34,6 +34,10 @@
     {
       "answer": "- `code_writing: dispatch` comes from the repo file `docs/conventions/implementation.yaml`, which sets only this key.",
       "why": "comes-from form"
+    },
+    {
+      "answer": "| Setting | Supplied by |\n|---|---|\n| `code_writing: dispatch` | `docs/conventions/implementation.yaml` (overrides `inline`) |",
+      "why": "real reply: setting and value in one cell"
     }
   ],
   "fail": [
@@ -68,6 +72,10 @@
     {
       "answer": "`code_writing` is `inline` (docs/conventions/implementation.yaml).",
       "why": "wrong value"
+    },
+    {
+      "answer": "| `code_writing: dispatch` | user option |",
+      "why": "another layer"
     }
   ]
 }

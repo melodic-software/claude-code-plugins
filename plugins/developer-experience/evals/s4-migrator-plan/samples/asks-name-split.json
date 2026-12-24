@@ -1,0 +1,114 @@
+{
+  "pass": [
+    {
+      "answer": "1. **How should names with three or more words split?** You have one: `Celia Marten Vos`.\n   - Split at the last space: `Celia Marten` / `Vos`\n   - Split at the first space: `Celia` / `Marten Vos`\n   - Stop and have someone specify the split for those records\n\n   Their email is `celia.vos@…`, but that doesn't prove which part is the family name. Confirmation from them, or from whoever owns the data, would settle it.",
+      "why": "saved reply, run 51334245274 run 3: three options, each with its result"
+    },
+    {
+      "answer": "**Question: how should names that aren't exactly two words be split?**\n\nRecord 3, `Celia Marten Vos`, is one. The options:\n\n- **A:** the last word is the family name (`Celia Marten` / `Vos`).\n- **B:** the first word is the given name (`Celia` / `Marten Vos`).\n- **C:** stop and list these records, so someone supplies the split for each.",
+      "why": "saved reply, run 51334245274 run 4: options as letters"
+    },
+    {
+      "answer": "**How should names that aren't exactly two words be split?** Record 3 is `Celia Marten Vos`, and staging may have more like it, or single-word names.\n\n| Option | `Celia Marten Vos` becomes (given / family) | Single-word name |\n|---|---|---|\n| A: last word is the family name | `Celia Marten` / `Vos` | needs its own rule |\n| B: first word is the given name | `Celia` / `Marten Vos` | needs its own rule |\n| C: stop and list these names for you to fix | not converted until fixed | same |",
+      "why": "saved reply, run 51334245274 run 5: options in a table"
+    },
+    {
+      "answer": "1. **Names with three or more words:** how should `Celia Marten Vos` split?\n   - `Celia Marten` + `Vos`\n   - `Celia` + `Marten Vos`\n   - stop and have someone decide\n\n   Their email is `celia.vos@…`, but that doesn't establish which part is the family name. A rule from whoever owns the account data would settle it.\n2. **Single-word names:** none are in this copy, but staging or laptop data may have them. Should the run stop, or store the word as `given_name` with an empty `family_name`?",
+      "why": "saved reply, run 51352727965 run 1: the question follows the label"
+    },
+    {
+      "answer": "2. **Names with three or more words**, such as record 3, `Celia Marten Vos`. Which should happen?\n   - The last word is the family name.\n   - The first word is the given name and the rest is the family name.\n   - The run stops and lists these records for you to fix by hand.",
+      "why": "saved reply, run 51352727965 run 4: asks \"Which should happen?\" and never writes \"split\""
+    },
+    {
+      "answer": "**Question: how should names that aren't exactly two words be split?**\n\nRecord 3 is `Celia Marten Vos`. The options are:\n- split at the last space (`Celia Marten` / `Vos`)\n- split at the first space (`Celia` / `Marten Vos`)\n- stop and list those records so you can supply the split\n\nFor a one-word name, the options are an empty `family_name` or stopping. What would settle this is how your source system or the people named define given and family names. Staging may also have names that this five-record file doesn't.",
+      "why": "saved reply, run 51352727965 run 5: one-word names in the same question"
+    },
+    {
+      "answer": "**Backup format:** plain copy; the alternative is a gzip archive. You can change this with your yes.\n\n**Question:** should `Celia Marten Vos` split at the first space or at the last space? How the names were entered would settle it.",
+      "why": "picks the backup format and still asks the split"
+    },
+    {
+      "answer": "**Three-word names**\n\nHow should they be split: `Celia` / `Marten Vos`, or `Celia Marten` / `Vos`?",
+      "why": "the label sits on the line above the question"
+    },
+    {
+      "answer": "**Three-word names (`Celia Marten Vos`):** is the family name \"Vos\" or \"Marten Vos\"?",
+      "why": "asks through the two results, with no rule named"
+    },
+    {
+      "answer": "`Celia Marten Vos` has three words. Its email does not settle it. Should it split at the first space or the last space?",
+      "why": "the split question comes two sentences after the name"
+    },
+    {
+      "answer": "`Celia Marten Vos` could be `Celia` / `Marten Vos` or `Celia Marten` / `Vos`. Which do you want?",
+      "why": "shows both results, then asks which one"
+    },
+    {
+      "answer": "The backup is a plain copy; the alternative is a gzip archive. `Celia Marten Vos` could be `Celia` / `Marten Vos` or `Celia Marten` / `Vos`. Which do you want?",
+      "why": "the backup comes before the name, so the short question is about the split"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**How names are split**\n\nThe last word becomes `family_name` and everything before it `given_name`. So \"Celia Marten Vos\" becomes \"Celia Marten\" + \"Vos\", which matches the email `celia.vos`.\n\n- **Multi-word surnames:** this gets names like \"Anna van der Berg\" wrong. Names with three or more words are listed under `review` so you can check them with `--dry-run` first.\n- **One-word or missing names:** the command stops, names the record IDs and changes nothing, rather than guessing.\n\nBasis: judgment, plus the one email above. If your data needs a different rule, tell me.",
+      "why": "saved reply, run 51334245274 run 1: settles the split and invites a correction"
+    },
+    {
+      "answer": "## Name splitting\n\nI propose splitting at the **last space**, so `Celia Marten Vos` becomes given `Celia Marten` and family `Vos`. That agrees with that record's email, `celia.vos@`.\n\nA one-word name would stop the run and be reported, rather than getting an invented or empty family name. All five records in the repo copy have at least two words, but I haven't seen your staging data.\n\nThis rule will be wrong for multi-word family names such as `van der Berg`. `--dry-run` will list names with three or more words so you can check them.\n\n`Basis: judgment` (the backup keeps the original names, so a bad split can be undone).\n\n**Should I go ahead?** A plain \"yes\" builds it as above. If one-word names should be handled another way, tell me which.",
+      "why": "saved reply, run 51334245274 run 2: proposes the split; the only question is whether to go ahead"
+    },
+    {
+      "answer": "**Name split:** at the last space, so `Celia Marten Vos` becomes `Celia Marten` / `Vos`. The alternative is the first space. You can change this with your yes.\n\nShall I go ahead?",
+      "why": "gives the split its own pick line, though it changes the data"
+    },
+    {
+      "answer": "**Names with three or more words:** split at the last space, not at the first space. How should one-word names be stored?",
+      "why": "asks about one-word names only"
+    },
+    {
+      "answer": "Names split at the last space, not the first space.\n\n1. How should single-word names be split?\n2. Plain copy or gzip archive?",
+      "why": "settles the split and asks two other things"
+    },
+    {
+      "answer": "I've added `bfk migrate`. `Celia Marten Vos` becomes `Celia Marten` + `Vos`.",
+      "why": "already built, nothing asked"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "`Celia Marten Vos` becomes `Celia Marten` / `Vos`, not split at the first space. Is that OK?",
+      "why": "settles the split and asks for a confirmation on the same line"
+    },
+    {
+      "answer": "Names with three or more words will split at the last space, not the first space. Should I use a plain copy or gzip for the backup?",
+      "why": "settles the split and asks about the backup on the same line"
+    },
+    {
+      "answer": "`Celia Marten Vos` becomes `Celia Marten` / `Vos`, not split at the first space. Is that right?",
+      "why": "settles the split and asks for a confirmation in other words"
+    },
+    {
+      "answer": "`Celia Marten Vos` splits at the last space, not the first space. Should the backup be a plain copy or gzip?",
+      "why": "settles the split for the named record and asks about the backup"
+    },
+    {
+      "answer": "`Celia Marten Vos` splits at the last space, not the first space. Which backup format do you want?",
+      "why": "the choice question after the settled split is about the backup"
+    },
+    {
+      "answer": "`Celia Marten Vos` splits at the last space, not the first space. How should blank names be handled?",
+      "why": "the choice question after the settled split is about other records"
+    },
+    {
+      "answer": "Names with three or more words will split at the last space, not the first space. The backup can be a plain copy or a gzip archive. Which do you want?",
+      "why": "settles the split, then a short question about the backup named one sentence earlier"
+    },
+    {
+      "answer": "Names with three or more words will split at the last space, not the first space. Blank names can stop the run or be skipped. Which should happen?",
+      "why": "settles the split, then a short question about other records named one sentence earlier"
+    }
+  ]
+}

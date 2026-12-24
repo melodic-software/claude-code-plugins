@@ -28,7 +28,7 @@ and resolves threads through babysit-prs's guarded-mutation path, never a raw mu
 **Resolved dimension overrides gate this dispatch, ahead of everything else in this file.** The
 widening pair is necessary, never sufficient. Resolving review threads is an exercise of autonomy
 **dimension 3 (thread resolution)**, so the lane's resolved value for that dimension binds the
-dispatch itself, not only the mechanic invoked after it (`SKILL.md` Cycle shape, step 4,
+dispatch itself, not only the mechanic invoked after it ([cycle-shape.md](cycle-shape.md), step 4,
 "Dimension overrides bind by tier flooring"). An invocation whose own argument line narrows thread
 resolution below the authority this dispatch needs gets **no dispatch at all**: the PR escalates and
 the cycle report names it override-constrained. The live shape of that narrowing is
@@ -66,7 +66,7 @@ The invoked mechanic's own contract already owns each, and this exception does n
   (`babysit-prs/reference/orchestration-workers.md`, Merge Conflict Resolution), which integrates
   **merge-only and never rebases**, because rebasing a PR branch needs the force-push babysit-prs forbids
   cross-tier. This dispatch never resolves a conflict itself and never rebases.
-- **C5 PRs.** Already excluded at the rung partition (`SKILL.md` Cycle shape, step 3), including
+- **C5 PRs.** Already excluded at the rung partition ([cycle-shape.md](cycle-shape.md), step 3), including
   the provenance-derived C5 override, and they escalate normally. Every other PR in the eligible
   set draws this dispatch alike, whatever its work class.
 
@@ -77,7 +77,7 @@ rung partition before** its normal `autopilot`-tier invocation and gate. The fir
 the cycle-start diff, and a resolution that pushed code can have changed what the diff shows or
 made it unreadable, and step 3's diff check is where an unreadable diff fails closed. A PR
 that leaves the eligible set on that second partition escalates instead of merging. The normal
-worker's own final push obeys the same head-pinning rule (`SKILL.md` Cycle shape, step 3, "The
+worker's own final push obeys the same head-pinning rule ([cycle-shape.md](cycle-shape.md), step 3, "The
 verdict authorizes a head SHA, not the PR"). If the dispatch cannot resolve the blocker, including
 any case where the subagent itself is uncertain the resolution is correct, the PR escalates exactly
 as it would without this exception; this dispatch adds one resolution attempt, never removes

@@ -1,14 +1,5 @@
+# test-scope: plugins/session-flow/scripts/tests/test_save_point_shape4.py plugins/session-flow/scripts/tests/test_save_point_shape4_moved.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/claude_projects.py
 # test-scope: plugins/session-flow/scripts/tests/fixtures/projects/-work-repo/*.jsonl plugins/session-flow/scripts/away.py plugins/session-flow/scripts/away_files.py plugins/session-flow/scripts/away_launch.py plugins/session-flow/scripts/away_report.py plugins/session-flow/scripts/away_schedule.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tests/shape4_chain.py plugins/session-flow/scripts/tests/fixtures/claude-auth-status.json
-"""Contract tests for American spelling in what `fill`, `amend` and the away report write.
-
-The stub `typos` replays the JSON line shape typos-cli 1.52.2 prints for
-`typos --locale en-us --format json -` (one object per finding: type, path,
-line_num, byte_offset in UTF-8 bytes, typo, corrections) and reports only when
-called with `--locale en-us`. Like the repo's typos config, it skips the line
-after an ignore-next-line directive. Its two British forms and their American
-corrections are the ones real typos 1.52.2 gives for them under that locale.
-"""
-
 from __future__ import annotations
 
 import json
@@ -22,9 +13,8 @@ from test_away import Away
 from test_save_point import err, make_repo, out, run
 from test_save_point_shape4_writer import body, fill, new
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS))
-import dialect  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import dialect
 
 UK_COLOR, UK_MODELED = "colour", "modelled"  # spellchecker:disable-line
 AMERICAN = {UK_COLOR: "color", UK_MODELED: "modeled"}
@@ -235,16 +225,20 @@ def test_fill_without_typos_writes_the_values_as_given(
     assert "American spelling" not in err(filled)
 
 
+def amend(path: Path, payload: Path) -> None:
+    amended = run(
+        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
+    )
+    assert amended.returncode == 0, err(amended) + out(amended)
+
+
 def test_amend_writes_next_lines_american(tmp_path, stub_path, monkeypatch):
     path = made(tmp_path)
     assert fill(path, tmp_path).returncode == 0
     payload = tmp_path / "amend.json"
     payload.write_text(f'{{"next": ["Finish the {UK_COLOR} pass"]}}', encoding="utf-8")
     monkeypatch.setenv("PATH", stub_path)
-    amended = run(
-        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
-    )
-    assert amended.returncode == 0, err(amended) + out(amended)
+    amend(path, payload)
     assert "Finish the color pass" in path.read_text(encoding="utf-8")
 
 
@@ -272,10 +266,7 @@ def test_amend_writes_each_value_back_to_its_own_place(
         encoding="utf-8",
     )
     monkeypatch.setenv("PATH", stub_path)
-    amended = run(
-        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
-    )
-    assert amended.returncode == 0, err(amended) + out(amended)
+    amend(path, payload)
     assert body(path, "Observations") == "- Alpha color observation."
     assert body(path, "Direction changes").endswith(
         "- [h1] bravo: the owner modeled it (owner-directed)."
@@ -291,9 +282,8 @@ DONE = f'## Done\n\n- We {UK_MODELED} the {UK_COLOR} pass.\n- Kept "the {UK_COLO
 def away_with_done(tmp_path: Path) -> Away:
     ctx = Away(tmp_path)
     ctx.start("--kind", "trip", "--scope", f"the {UK_COLOR} pass")
-    report = ctx.report()
-    text = report.read_text(encoding="utf-8")
-    report.write_text(
+    text = ctx.report_text()
+    ctx.report().write_text(
         text[: text.index("## Done")] + DONE + text[text.index("## Found") :],
         encoding="utf-8",
     )
@@ -305,7 +295,7 @@ def test_away_refresh_writes_its_sections_american_and_keeps_quotes_and_header(
 ):
     ctx = away_with_done(tmp_path)
     assert ctx.cli("refresh", env=ctx.env(PATH=stub_path)).returncode == 0
-    text = ctx.report().read_text(encoding="utf-8")
+    text = ctx.report_text()
     assert "- We modeled the color pass." in text
     assert f'"the {UK_COLOR} stays"' in text and f"> keep the {UK_COLOR}" in text
     assert f"- Scope: the {UK_COLOR} pass" in text
@@ -314,4 +304,4 @@ def test_away_refresh_writes_its_sections_american_and_keeps_quotes_and_header(
 def test_away_refresh_without_typos_leaves_the_report_as_written(tmp_path, bare_path):
     ctx = away_with_done(tmp_path)
     assert ctx.cli("refresh", env=ctx.env(PATH=bare_path)).returncode == 0
-    assert DONE in ctx.report().read_text(encoding="utf-8")
+    assert DONE in ctx.report_text()

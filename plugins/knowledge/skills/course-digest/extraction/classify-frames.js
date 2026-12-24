@@ -1,20 +1,4 @@
-/**
- * Frame classification pipeline for course-digest.
- *
- * Phases:
- *   contact-sheets  — Generate labeled thumbnail grids per lesson (shared contact-sheet stage)
- *   dedup           — Perceptual-hash near-duplicate detection for interval frames
- *   summary         — Print frame inventory table
- *
- * Usage:
- *   node classify-frames.js --course-dir <path> --phase contact-sheets
- *   node classify-frames.js --course-dir <path> --phase dedup
- *   node classify-frames.js --course-dir <path> --phase summary
- *
- * Requires: ImageMagick 7 on PATH for contact-sheet generation
- */
-
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import {
@@ -28,10 +12,12 @@ import {
   detectFrameMethod,
   formatLessonLabel,
   lessonDirName,
+  lessonDirOf,
   loadCourseDir,
   parseCliArgs,
   resolveLogLevel,
   walkPngs,
+  writeJson,
 } from "./utils.js";
 
 const args = parseCliArgs({
@@ -41,8 +27,6 @@ const args = parseCliArgs({
 const log = createLogger(resolveLogLevel(args));
 
 /**
- * Yield every lesson that has screenshots on disk, with its PNG paths.
- *
  * @param {string} courseDir
  * @param {import('./lib/types.js').Course} course
  * @returns {Generator<{ module: import('./lib/types.js').CourseModule, lesson: import('./lib/types.js').CourseLesson, pngs: string[] }>}
@@ -52,13 +36,7 @@ function* eachLessonWithFrames(courseDir, course) {
   for (const module of course.modules) {
     for (const lesson of module.lessons) {
       if (!lesson.hasScreenshots) continue;
-      const lDir = join(
-        modulesDir,
-        module.slug,
-        lessonDirName(lesson.position, lesson.title),
-        "screenshots",
-      );
-      const pngs = walkPngs(lDir);
+      const pngs = walkPngs(join(lessonDirOf(modulesDir, module, lesson), "screenshots"));
       if (pngs.length === 0) continue;
       yield { module, lesson, pngs };
     }
@@ -80,7 +58,6 @@ async function generateContactSheets(courseDir, course) {
       continue;
     }
 
-    // biome-ignore lint/performance/noAwaitInLoops: contact sheets are built sequentially to cap ImageMagick memory
     const sheet = await createContactSheet(pngs, outFile, {}, { log });
     if (sheet) {
       const sizeKB = Math.round(
@@ -106,7 +83,6 @@ async function computeDedup(courseDir, course) {
 
   for (const { module, lesson, pngs } of eachLessonWithFrames(courseDir, course)) {
     const key = formatLessonLabel(module, lesson);
-    // biome-ignore lint/performance/noAwaitInLoops: lesson dedup runs sequentially to cap memory on large courses
     const frameSet = await deduplicateFrames(pngs, {}, { log });
 
     totalFrames += frameSet.total;
@@ -140,7 +116,7 @@ async function computeDedup(courseDir, course) {
   log.info(`  Estimated unique: ~${totalFrames - totalDups} frames`);
 
   const reportPath = join(courseDir, "dedup-report.json");
-  writeFileSync(reportPath, JSON.stringify(results, null, 2), "utf-8");
+  writeJson(reportPath, results);
   log.info(`  Report: ${reportPath}`);
 }
 
@@ -170,15 +146,12 @@ const { courseDir, course } = loadCourseDir(args, { logger: log });
 log.info(`\n  ${course.title} — Phase: ${args.phase}\n`);
 
 switch (args.phase) {
-  // biome-ignore lint/suspicious/noUnnecessaryConditions: args.phase is runtime CLI argv (parseArgs strict:false); reachable via --phase. Biome narrows it to the literal default "contact-sheets".
   case "contact-sheets":
     await generateContactSheets(courseDir, course);
     break;
-  // biome-ignore lint/suspicious/noUnnecessaryConditions: args.phase is runtime CLI argv; reachable via --phase dedup. Biome's literal-narrowing to the default is wrong across the argv boundary.
   case "dedup":
     await computeDedup(courseDir, course);
     break;
-  // biome-ignore lint/suspicious/noUnnecessaryConditions: args.phase is runtime CLI argv; reachable via --phase summary. Biome's literal-narrowing to the default is wrong across the argv boundary.
   case "summary":
     printSummary(courseDir, course);
     break;

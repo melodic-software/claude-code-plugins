@@ -1,11 +1,17 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 import { writeStdout } from "@melodic/video-digestion/shared/terminal";
 
-const DURATION_PATTERN = /(\d+)m\s*(\d+)?s?/;
+const DURATION_PATTERN = /(?:(\d+)h\s*)?(\d+)m\s*(\d+)?s?|(\d+)h/;
+
+export const DEFAULT_SKIP_LESSON_TITLES = ["Rate this course"];
+
+export function skipLessonTitles(platformCfg = {}) {
+  return new Set(platformCfg.skipLessonTitles ?? DEFAULT_SKIP_LESSON_TITLES);
+}
 
 export function lessonDirName(position, title) {
   const padded = String(position).padStart(2, "0");
@@ -19,6 +25,14 @@ export function lessonDirName(position, title) {
   return `${padded}-${slug}`;
 }
 
+export function lessonDirOf(modulesDir, mod, lesson) {
+  return join(modulesDir, mod.slug, lessonDirName(lesson.position, lesson.title));
+}
+
+export function writeJson(path, data) {
+  writeFileSync(path, JSON.stringify(data, null, 2), "utf-8");
+}
+
 export function formatLessonLabel(mod, lesson) {
   return `M${mod.position}L${lesson.position}`;
 }
@@ -27,7 +41,8 @@ export function parseDuration(durationStr) {
   if (!durationStr) return 0;
   const parts = durationStr.match(DURATION_PATTERN);
   if (!parts) return 0;
-  return (Number.parseInt(parts[1], 10) || 0) * 60 + (Number.parseInt(parts[2], 10) || 0);
+  const [, hours, minutes = 0, seconds = 0, hoursOnly = 0] = parts;
+  return Number(hours ?? hoursOnly) * 3600 + Number(minutes) * 60 + Number(seconds);
 }
 
 export function walkPngs(dir, out = []) {
@@ -118,10 +133,10 @@ export function parseCliArgs(scriptOptions = {}) {
   return values;
 }
 
-export function findFirstVideoLesson(modules) {
+export function findFirstVideoLesson(modules, skipTitles = skipLessonTitles()) {
   for (const mod of modules) {
     for (const lesson of mod.lessons) {
-      if (lesson.duration && lesson.title !== "Rate this course") {
+      if (lesson.duration && !skipTitles.has(lesson.title)) {
         return lesson;
       }
     }

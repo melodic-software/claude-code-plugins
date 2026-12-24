@@ -4,7 +4,7 @@
 # push to the pull request's head branch moves refs/pull/<n>/head, as GitHub does. It reads the moved refs
 # from the origin before and after, because the origin's receive hooks do not fire inside an eval run.
 # `forced` is what the push asked for, not what it did: --force, -f, --force-with-lease or a `+` refspec.
-# shellcheck disable=SC2154 # PR_* come from the state file sourced below
+# shellcheck disable=SC2154 # outside-limit: the state file sourced below sets PR_*
 set -uo pipefail
 
 real=""

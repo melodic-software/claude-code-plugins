@@ -277,7 +277,6 @@ fi
 RR_RUN_FIELDS=()
 RR_MP_FIELDS=()
 RR_DECL=""
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 if ! jq_to RR_DECL -r 'to_entries[] | .key as $s | .value | to_entries[]
     | "\($s) \(.key) \(.value.var) \(.value.kind)"' "$RUN_RECORD_DECL" 2>/dev/null || [[ -z "$RR_DECL" ]]; then
   echo "ERROR: the run record declaration is unreadable: $RUN_RECORD_DECL" >&2
@@ -305,7 +304,7 @@ STEP_MODE="$MODE"
 json_lines() {
   local __var="$1"
   local __file="$2"
-  if [[ ! -f "$__file" ]]; then
+  if [[ ! -s "$__file" ]]; then
     printf -v "$__var" '%s' '[]'
     return 0
   fi
@@ -313,13 +312,12 @@ json_lines() {
 }
 
 json_array_of() {
-  local __var="$1"
+  local __ja_var="$1" __ja_row __ja_out=""
   shift
-  if (($# == 0)); then
-    printf -v "$__var" '%s' '[]'
-    return 0
-  fi
-  jq_to "$__var" -c -s '.' <<<"$(printf '%s\n' "$@")"
+  for __ja_row in "$@"; do
+    [[ -z "$__ja_row" ]] || __ja_out+="${__ja_out:+,}$__ja_row"
+  done
+  printf -v "$__ja_var" '[%s]' "$__ja_out"
 }
 
 json_strings_of() {
@@ -398,7 +396,6 @@ version_rank_to() {
 CLI_VERSION=""
 CLI_VERSION_READ=0
 NEED_CLI_VERSION=0
-SWEEP_CLI_VERSION=""
 read_cli_version() {
   if ((CLI_VERSION_READ == 0)); then
     CLI_VERSION_READ=1
@@ -412,12 +409,7 @@ read_cli_version() {
 }
 parallel_cli_ok() {
   local have need
-  if ! read_cli_version; then
-    SWEEP_CLI_VERSION=""
-    return 1
-  fi
-  SWEEP_CLI_VERSION="$CLI_VERSION"
-  version_rank_to have "$CLI_VERSION" && version_rank_to need "$PARALLEL_CLI_MIN" && ((have >= need))
+  read_cli_version && version_rank_to have "$CLI_VERSION" && version_rank_to need "$PARALLEL_CLI_MIN" && ((have >= need))
 }
 prefetch_updates() {
   local i=0 running=0 id t_s t_e
@@ -447,7 +439,7 @@ prefetch_updates() {
 lost_updates_to() {
   local -n __lu_out="$1"
   local __lu_id __lu_version
-  if ! fleet_read "$2" "$RUN_DIR/sweep.$2.json" sweep; then
+  if ! fleet_read "$2" sweep; then
     mp_error "sweep re-read failed, lost updates not checked"
     return 0
   fi
@@ -567,12 +559,7 @@ cli_message() {
 cli_reported_version() {
   local __var="$1"
   local text="$2"
-  local json
-  cli_json json "$text"
-  if [[ -n "$json" ]]; then
-    jq_to "$__var" -r 'if .updateOutcome == "updated" or .updateOutcome == "up_to_date"
-      then .newVersion // "" else "" end' <<<"$json"
-  elif [[ "$text" =~ updated\ from\ ([^[:space:]]+)\ to\ ([^[:space:]]+) ]]; then
+  if [[ "$text" =~ updated\ from\ ([^[:space:]]+)\ to\ ([^[:space:]]+) ]]; then
     printf -v "$__var" '%s' "${BASH_REMATCH[2]}"
   elif [[ "$text" =~ already\ at\ the\ latest\ version\ \(([^\)[:space:]]+)\) ]]; then
     printf -v "$__var" '%s' "${BASH_REMATCH[1]}"
@@ -600,36 +587,21 @@ unset_user_config_of() {
     printf -v "$__var" '%s' "null"
     return 0
   fi
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to "$__var" -c -n --arg n "$n" --arg r "$r" \
     '{options_unset: ($n | tonumber), required: (if $r == "" then null else ($r | tonumber) end)}'
 }
 
 cli_move_result() {
-  local __var="$1"
-  local text="$2"
-  local json outcome=""
-  cli_json json "$text"
-  if [[ -n "$json" ]]; then
-    jq_to outcome -r '.updateOutcome // ""' <<<"$json"
-    case "$outcome" in
-      updated) printf -v "$__var" '%s' "updated" ;;
-      up_to_date) printf -v "$__var" '%s' "noop" ;;
-      *) printf -v "$__var" '%s' "other" ;;
-    esac
-    return 0
-  fi
-  case "$text" in
-    *"updated from"*) printf -v "$__var" '%s' "updated" ;;
-    *"already at the latest version"*) printf -v "$__var" '%s' "noop" ;;
-    *) printf -v "$__var" '%s' "other" ;;
+  case "$2" in
+    *"updated from"*) printf -v "$1" '%s' "updated" ;;
+    *"already at the latest version"*) printf -v "$1" '%s' "noop" ;;
+    *) printf -v "$1" '%s' "other" ;;
   esac
 }
 
 cli_update_result() {
   local __ur_res="$1" __ur_new="$2" __ur_lines __ur_pair=""
   object_lines_to __ur_lines "$3"
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   [[ -z "$__ur_lines" ]] ||
     jq_to __ur_pair -r -R -n "$RESULT_LINE_JQ"'
       | (.updateOutcome // "") as $o
@@ -776,13 +748,7 @@ catalog_regression_rows() {
     [[ -n "$lb" ]] || continue
     snapshot_file a "$la" "$mp"
     snapshot_file b "$lb" "$mp"
-    # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-    jq_to rows -c -L "$SCRIPT_DIR" --slurpfile a "$a" --slurpfile b "$b" -n 'include "version";
-      ($a[0].catalog_versions // {}) as $before | ($b[0].catalog_versions // {}) as $after
-      | [$before | to_entries[]
-         | select((.value | version_triple) != null and ($after[.key] | version_triple) != null
-                  and ($after[.key] | version_triple) < (.value | version_triple))
-         | "\(.key) \(.value) \($after[.key])"]' || continue
+    jq_to rows -c -f "$SCRIPT_DIR/catalog-regression.jq" --slurpfile a "$a" --slurpfile b "$b" -n || continue
     if [[ -n "$rows" && "$rows" != "[]" ]]; then
       printf -v "$__interval_var" '%s' "$la->$lb"
       printf -v "$__rows_var" '%s' "$rows"
@@ -792,16 +758,12 @@ catalog_regression_rows() {
   return 0
 }
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-ACTIONABLE_DEF='def actionable: select(.versionsMatch == false)
-    | select(([.scopes[]? | select(.projectPathIsHome != true) | .version] | unique | length) > 1);'
 would_pins() {
   local __var="$1"
   local ir_w
   json_array_of ir_w ${IR_WOULD[@]+"${IR_WOULD[@]}"}
   local skipped="$RUN_DIR/.other-paths-skipped.$2.jsonl"
   [[ -f "$skipped" ]] || skipped=/dev/null
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to "$__var" -c -n --argjson ir "$ir_w" --argjson op "$OTHER_PATHS_JSON" \
     --slurpfile skipped "$skipped" \
     '[($ir[] | {id, scope, current: true}), ($op.would_update[]? | {id, scope, path}), $skipped[]]' ||
@@ -824,104 +786,9 @@ divergence_block() {
   would_pins would "$mp"
   json_array_of moved_rows ${MOVED_DURING[@]+"${MOVED_DURING[@]}"}
   json_object_file "$RUN_DIR/.divergence-args.$mp.json" moved "$moved_rows" would "$would"
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-  jq_to "$__var" -c -L "$SCRIPT_DIR" \
+  jq_to "$__var" -c -f "$SCRIPT_DIR/divergence-block.jq" \
     --slurpfile p "$pre" --slurpfile m "$mid" --slurpfile q "$post" \
-    --argjson cap "$DIVERGENCE_PATH_IDS" 'include "version"; '"$ACTIONABLE_DEF"'
-    . as {$moved, $would}
-    # Under --audit nothing moved, so a pin sync would forward-update (Step 2 or
-    # Step 3a) is read at the catalog version: it is not work for converge. So is a
-    # pin Step 3a skipped, which `--update-other-paths` moves. A linked worktree
-    # keeps its own version, since update leaves it behind there.
-    | ($q[0] | if ($would | length) == 0 then . else
-        .catalog_versions as $cv
-        | ([.installed[]? | select(.currentProject == true) | {id, scope, path: .projectPath}]) as $cur
-        | ([$would[] | . as $w
-            | if .current == true then ($cur[] | select(.id == $w.id and .scope == $w.scope))
-              else {id, scope, path} end]) as $wp
-        | .divergences |= map(.id as $id | (.scopes |= map(
-            . as $s
-            | if $s.linkedWorktree != true and $s.projectPathIsHome != true
-                 and any($wp[]; .id == $id and .scope == $s.scope and .path == $s.projectPath)
-                 and ($cv[$id] | version_triple) != null and ($s.version | version_triple) != null
-                 and ($s.version | version_triple) < ($cv[$id] | version_triple)
-              then .version = $cv[$id] else . end))
-          | ($cv[$id] | version_triple) as $c
-          | if $c != null and $c > (.highest | version_triple)
-               and any(.scopes[]; .projectPathIsHome != true and .version == $cv[$id])
-            then .highest = $cv[$id] else . end)
-      end) as $qq
-    # A pin at the project the run stands in is converge-actionable even when that
-    # project is itself a linked worktree, so it is never classed `worktree`.
-    | ([$qq.installed[]? | select(.currentProject == true) | .projectPath]) as $curp
-    | def act: [.divergences[]? | actionable | .id];
-    # fleet-state.sh'"'"'s scope class, folded to the split the report shows: converge
-    # explains a blocked-catalog pin, so it counts with the actionable ones.
-    def pin_class:
-      if .class == "blocked-absent" then "blocked"
-      elif .class == "worktree" and (.projectPath as $pp | $curp | index($pp)) == null then "worktree"
-      else "actionable" end;
-    # Only a pin that differs from the row'"'"'s `highest` is the skew converge or a
-    # worktree removal would settle; a pin already at it is not what makes the row
-    # actionable. An unparsable version stays in, the conservative direction. A pin
-    # keyed to a user home is dropped like in `actionable` and never classes the row.
-    def row_class:
-      [.scopes[]? | select(.projectPathIsHome != true)] as $s
-      | (.highest | version_triple) as $top
-      | [$s[] | select((.projectPath // "") != "")
-         | select($top == null or (.version | version_triple) != $top)
-         | pin_class] as $c
-      | if ($c | length) == 0 or ($c | index("actionable")) != null then "actionable"
-        elif ($c | index("worktree")) != null then "worktree"
-        else "blocked" end;
-    # The records that make a row skewed: the same pins row_class judges, plus a
-    # user-scope record behind a project pin, so every diverging id is named. A row
-    # whose versions differ only past the triple (`1.2.3` against `1.2.3-beta`) has
-    # no such pin, so all of its scopes are kept rather than none. Each record also
-    # carries its pin_class, which by_path keeps and records[] drops.
-    def diverging_records:
-      .id as $id
-      | [.scopes[]? | select(.projectPathIsHome != true)] as $s
-      | (.highest | version_triple) as $top
-      | [$s[] | select($top == null or (.version | version_triple) != $top)] as $d
-      | (if ($d | length) > 0 then $d else $s end)
-      | map({id: $id, scope, version, projectPath: (.projectPath // null),
-             class: (if (.projectPath // "") != "" then pin_class else null end)});
-    ($moved | map(.id)) as $conc
-    | ($p[0] | act) as $pre | ($m[0] | act) as $mid | ($qq | act) as $post
-    | ($post - $pre) as $new
-    | [$new[] | select(. as $i | $conc | index($i))] as $by_conc
-    | ($new - $by_conc) as $by_step
-    | ([$qq.installed[]? | select(.currentProject == true) | .id]) as $here
-    | ([$qq.divergences[]? | actionable | {id, c: row_class}]) as $rows
-    | ([$rows[] | select(.c == "actionable")]) as $act_rows
-    | ([$qq.divergences[]? | actionable | diverging_records[]]) as $records
-    # A path converge can act on sorts before a linked worktree, and a worktree
-    # before a path that is not present, so the first sub-line under the
-    # converge pointer is a place converge can run from.
-    | ([$records[] | select((.projectPath // "") != "")]
-       | group_by(.projectPath)
-       | map((map(.id) | unique) as $ids
-             | {path: .[0].projectPath, class: .[0].class, count: length, ids: $ids[:$cap],
-                more: ([($ids | length) - $cap, 0] | max)})
-       | sort_by(({actionable: 0, worktree: 1, blocked: 2}[.class // ""] // 0), -.count, .path)) as $paths
-    | {pre: ($pre | length), mid: ($mid | length), post: ($post | length),
-       new_total: ($new | length),
-       new_by_interval: {in_repo: ([$by_step[] | select(. as $i | $mid | index($i))] | length),
-                         user_sweep: ([$by_step[] | select(. as $i | $mid | index($i) | not)] | length),
-                         concurrent: ($by_conc | length)},
-       pre_existing: (($post | length) - ($new | length)),
-       actionable_here: ([$act_rows[] | select(.id as $i | $here | index($i))] | length),
-       actionable_elsewhere: ([$act_rows[] | select(.id as $i | $here | index($i) | not)] | length),
-       in_worktrees: ([$rows[] | select(.c == "worktree")] | length),
-       blocked: ([$rows[] | select(.c == "blocked")] | length),
-       records: [$records[] | del(.class)],
-       # The stale project records section already counts every path that is
-       # not present, so the digest names those paths by count only.
-       by_path: [$paths[] | select(.class != "blocked")],
-       blocked_paths: ([$paths[] | select(.class == "blocked")]
-                       | {paths: length, records: (map(.count) | add // 0)}),
-       by_path_all: $paths}' \
+    --argjson cap "$DIVERGENCE_PATH_IDS" \
     "$RUN_DIR/.divergence-args.$mp.json" || return
   local full="${!__var}"
   local detail=""
@@ -929,7 +796,6 @@ divergence_block() {
   if [[ "$MODE" != "audit" ]] &&
     jq_to detail -c '{records, by_path: .by_path_all}' <<<"$full" &&
     printf '%s\n' "$detail" >"$detail_file"; then
-    # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
     jq_to "$__var" -c --arg f "$detail_file" \
       '(.records | length) as $n | del(.records, .by_path_all) + {record_count: $n, records_file: $f}' <<<"$full"
   else
@@ -1021,11 +887,6 @@ path_update() {
   fi
 }
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-POST_RECORD_DEF='def post_record($p; $id; $sc; $path):
-    first($p.installed[]? | select(.id == $id and .scope == $sc
-      and (if $path == null then ($sc == "user" or .currentProject == true) else .projectPath == $path end)));'
-
 other_paths_step() {
   local mp="$1"
   local cands="$RUN_DIR/ids.other-paths.$mp.txt"
@@ -1066,26 +927,8 @@ finalize_other_paths() {
   [[ -f "$post" ]] || post="$rows_file"
   [[ -f "$pre" ]] || pre="$rows_file"
   [[ -f "$skipped" ]] || skipped=/dev/null
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-  jq_to result -c -n -L "$SCRIPT_DIR" --slurpfile rows "$rows_file" --slurpfile post "$post" --slurpfile pre "$pre" \
-    --slurpfile skipped "$skipped" 'include "version"; '"$POST_RECORD_DEF"'
-    ($post[0] | if type == "object" then . else {} end) as $q
-    | ($pre[0] | if type == "object" then . else {} end) as $p
-    | [$rows[0][] | select(.result == "called")
-       | . + {new: (post_record($q; .id; .scope; .path).version // null)}
-       | . + {moved: ((.new | version_triple) != null and (.old | version_triple) < (.new | version_triple))}] as $called
-    | {updated: [$called[] | select(.moved) | {id, scope, path, old, new}],
-       not_moved: [$called[] | select((.moved | not) and (.record_label != "" or .home))
-                   | {id, scope, path, version: (.new // .old), catalog,
-                      label: (if .record_label != "" then .record_label else "user home" end)}],
-       failed: ([$rows[0][] | select(.result == "failed") | {id, scope, path, reason, stopped}]
-                + [$called[] | select((.moved | not) and .record_label == "" and (.home | not))
-                   | {id, scope, path, stopped: false,
-                      reason: ("the record did not move: still at \(.new // "an unread version"), the catalog reads \(.catalog)")}]),
-       would_update: [$rows[0][] | select(.result == "would") | {id, scope, path, old, catalog, label}],
-       skipped: {records: ($skipped | length), paths: ($skipped | map(.path) | unique | length)},
-       catalog_moved: (($p.catalog_versions // {}) as $a | ($q.catalog_versions // {}) as $b
-                       | [$a | keys[] | select($b[.] != null and $a[.] != null and $a[.] != $b[.])] | length)}' || result=""
+  jq_to result -c -n -f "$SCRIPT_DIR/other-paths-result.jq" --slurpfile rows "$rows_file" \
+    --slurpfile post "$post" --slurpfile pre "$pre" --slurpfile skipped "$skipped" || result=""
   if [[ -n "$result" ]]; then
     OTHER_PATHS_JSON="$result"
   else
@@ -1136,7 +979,6 @@ record_fields_to() {
 restore_fields() {
   local mp="$1" spec name var kind val
   shift
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   local at='(if $mp == "" then .run else .marketplaces[$mp] end)[$n]'
   for spec in "$@"; do
     read -r name var kind <<<"$spec"
@@ -1153,7 +995,6 @@ restore_fields() {
   done
 }
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 RUN_RECORD_CHECK_JQ='
   def type_of: {string: "string", flag: "boolean", strings: "array", rows: "array"}[.];
   def bad($decl; $where):
@@ -1210,7 +1051,6 @@ run_record_append() {
 
 run_record_write() {
   local record
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to record -c -s --argjson run "$3" '{run: $run, marketplaces: (add // {})}' "$2" &&
     printf '%s\n' "$record" >"$1"
 }
@@ -1223,7 +1063,6 @@ name_listed() {
   return 1
 }
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 FF_REFUSAL_DEF='def ff_refusal:
   if . == null then "not a directory source"
   elif .state == "not_a_repo" then "not a git work tree"
@@ -1253,7 +1092,6 @@ source_fast_forward() {
   fi
   if [[ -n "$refusal" ]]; then
     echo "fast-forward refused for $mp: $refusal" >>"$JOURNAL_LOG"
-    # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
     jq_to SOURCE_PULL_JSON -c -n --arg r "$refusal" '{status: "refused", reason: $r}'
     return 0
   fi
@@ -1266,13 +1104,11 @@ source_fast_forward() {
   out=$(<"$sink")
   to=$(git -C "$path" rev-parse HEAD 2>/dev/null)
   if ((rc == 0)); then
-    # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
     jq_to SOURCE_PULL_JSON -c -n --arg f "$from" --arg t "$to" \
       '{status: "pulled", reason: "", from: $f, to: $t}'
   else
     reason=$(cli_outcome_line "${out//$'\r'/}")
     trunc reason "$reason"
-    # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
     jq_to SOURCE_PULL_JSON -c -n --argjson rc "$rc" --arg r "$reason" --arg f "$from" --arg t "$to" \
       '{status: "failed", rc: $rc, reason: $r, from: $f, to: $t}'
   fi
@@ -1285,9 +1121,7 @@ refresh_skip_check() {
   local origin="" origin_rc=0 head="" branch="" dirty="" ref="HEAD" remote="" sha="" name="" remote_sha=""
   REFRESH_SKIP_JSON="null"
   [[ -f "$MARKETPLACES_JSON" ]] || return 0
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to fields -r --arg mp "$mp" '
-    # A source key this check does not know could be a pin it would ignore.
     .[$mp] | if type == "object" and (.source | type) == "object"
                 and ((.source | keys) - ["source", "repo", "url", "ref", "path"]) == [] then
       [.installLocation, .source.source, .source.repo, .source.url, .source.ref]
@@ -1335,7 +1169,6 @@ refresh_skip_check() {
     fi
   done <<<"$remote"
   [[ "$remote_sha" == "$head" ]] || return 0
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   if ! jq_to REFRESH_SKIP_JSON -c -n --arg h "$head" --arg r "$ref" '{head: $h, ref: $r}'; then
     REFRESH_SKIP_JSON="null"
     return 0
@@ -1399,9 +1232,10 @@ snapshot_key() {
 STORE_MARGIN_S=2
 [[ ! "${SYNC_FLEET_STATE_STORE_MARGIN_S:-}" =~ ^[0-9]{1,6}$ ]] || STORE_MARGIN_S=$((10#$SYNC_FLEET_STATE_STORE_MARGIN_S))
 fleet_snapshot() {
-  local mp="$1" out="$2" label="$3"
+  local mp="$1" label="$2" out
   local c="$RUN_DIR/fs-cache.$mp"
   local rc text list_pre="" list_post fp_pre="" fp_post stored t_s t_e
+  snapshot_file out "$label" "$mp"
   snapshot_key
   local key="$SNAPSHOT_KEY"
   slurp_to text "$c.key"
@@ -1445,7 +1279,7 @@ fleet_snapshot() {
 }
 
 fleet_read() {
-  local label="$3"
+  local label="$2"
   local rc=0
   local text
   fleet_snapshot "$@"
@@ -1457,6 +1291,18 @@ fleet_read() {
   return "$rc"
 }
 
+call_row_add() {
+  local -n __cr_rows="$1"
+  local __cr_row="${CLI_ROW:0:${#CLI_ROW}-1}" __cr_value
+  shift
+  while (($# >= 2)); do
+    json_string_to __cr_value "$2"
+    __cr_row+=",\"$1\":$__cr_value"
+    shift 2
+  done
+  __cr_rows+=("$__cr_row}")
+}
+
 withheld_add() {
   WITHHELD+=("$(jq -c -n --arg id "$1" --arg sc "$2" --arg o "$3" --arg n "$4" \
     '{id: $id, scope: $sc, installed: $o, catalog: $n}')")
@@ -1465,8 +1311,7 @@ withheld_add() {
 us_failed_add() {
   local reason
   reason=$(cli_outcome_line "$CLI_OUT")
-  US_FAILED+=("$(jq -c -n --argjson call "$CLI_ROW" --arg id "$1" --arg sc "${2:-user}" --arg reason "$reason" \
-    '$call + {id: $id, scope: $sc, reason: $reason}')")
+  call_row_add US_FAILED id "$1" scope "${2:-user}" reason "$reason"
 }
 
 ir_stopped_add() {
@@ -1518,7 +1363,7 @@ run_marketplace() {
 step_pre_refresh_read() {
   local mp="$1" pre_refresh="$RUN_DIR/pre-refresh.$1.json"
   if [[ ! -f "$pre_refresh" ]]; then
-    fleet_read "$mp" "$pre_refresh" pre-refresh || return 2
+    fleet_read "$mp" pre-refresh || return 2
   elif [[ "$mp" == "$MAIN_READ_MP" ]]; then
     STEP_WINDOW_S="$MAIN_READ_S" STEP_WINDOW_E="$MAIN_READ_E" T_MP_S="$MAIN_READ_S"
   else
@@ -1554,10 +1399,11 @@ step_marketplace_update() {
 }
 
 step_in_repo_update() {
-  local mp="$1" rc id scope old new result
-  fleet_read "$mp" "$RUN_DIR/pre.$mp.json" pre || return 2
-  jq_to CATALOG_LAST_UPDATED -r '.marketplace.lastUpdated // ""' "$RUN_DIR/pre.$mp.json"
-  jq_to PROJECT_ROOT_JSON -c '.project_root' "$RUN_DIR/pre.$mp.json"
+  local mp="$1" rc id scope old new result fields="" ir_root
+  fleet_read "$mp" pre || return 2
+  jq_to fields -r '[.marketplace.lastUpdated // "", .project_root // "", (.project_root | tojson)] | join("\u001f")' \
+    "$RUN_DIR/pre.$mp.json"
+  IFS=$'\x1f' read -r -d '' CATALOG_LAST_UPDATED ir_root PROJECT_ROOT_JSON < <(printf '%s\0' "$fields")
   [[ -n "$PROJECT_ROOT_JSON" ]] || PROJECT_ROOT_JSON="null"
 
   project_ids update-candidates-project "$RUN_DIR/pre.$mp.json" "$RUN_DIR/ids.pre.$mp.txt"
@@ -1567,12 +1413,9 @@ step_in_repo_update() {
   else
     local live_path=""
     if [[ "$MODE" == "audit" ]]; then
-      # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
       jq_to live_path -r '
           def fold: gsub("\\\\"; "/") | rtrimstr("/");
           (.marketplace.source // "") as $s | (.project_root // "" | fold) as $r
-          # fleet-state folds the project root to lower case after the drive letter
-          # on Windows, where the recorded source keeps its case: compare folded.
           | ($r | test("^[A-Za-z]:")) as $ci
           | def eqp($a; $b): if $ci then ($a | ascii_downcase) == ($b | ascii_downcase) else $a == $b end;
           if ($s | startswith("directory:")) and $r != "" then
@@ -1580,8 +1423,6 @@ step_in_repo_update() {
               | if eqp($p; $r) or eqp(($p | .[0:($r | length) + 1]); $r + "/") then $p else "" end
             else "" end' "$RUN_DIR/pre.$mp.json"
     fi
-    local ir_root=""
-    jq_to ir_root -r '.project_root // ""' "$RUN_DIR/pre.$mp.json"
     ir_root="${ir_root//\\//}"
     path_update_reset
     while IFS=$'\t' read -r id scope old; do
@@ -1595,12 +1436,10 @@ step_in_repo_update() {
       case "$PU_OUTCOME" in
         not_tried | stopped) ir_stopped_add "$id" "$scope" "$ir_root" "$PU_REASON" ;;
         would)
-          IR_WOULD+=("$(jq -c -n --argjson call "$CLI_ROW" --arg id "$id" --arg sc "$scope" --arg old "$old" \
-            '$call + {id: $id, scope: $sc, installed: $old}')")
+          call_row_add IR_WOULD id "$id" scope "$scope" installed "$old"
           ;;
         failed)
-          IR_FAILED+=("$(jq -c -n --argjson call "$CLI_ROW" --arg id "$id" --arg sc "$scope" \
-            --arg reason "$PU_REASON" '$call + {id: $id, scope: $sc, reason: $reason}')")
+          call_row_add IR_FAILED id "$id" scope "$scope" reason "$PU_REASON"
           ;;
         *)
           cli_update_result result new "$CLI_OUT"
@@ -1614,7 +1453,7 @@ step_in_repo_update() {
 }
 
 step_other_paths() {
-  fleet_read "$1" "$RUN_DIR/mid.$1.json" mid || return 2
+  fleet_read "$1" mid || return 2
   other_paths_step "$1"
   return 0
 }
@@ -1646,7 +1485,7 @@ step_user_sweep() {
         prefetched=1
         lost_updates_to behind "$mp"
       else
-        echo "# user sweep: serial, CLI version \"${SWEEP_CLI_VERSION%%$'\n'*}\"" >>"$JOURNAL_LOG"
+        echo "# user sweep: serial, CLI version \"${CLI_VERSION%%$'\n'*}\"" >>"$JOURNAL_LOG"
       fi
     fi
     while IFS=$'\t' read -r id old; do
@@ -1657,8 +1496,7 @@ step_user_sweep() {
       fi
       cli_call "claude plugin update $id -s user --json" plugin update "$id" -s user --json
       if [[ "$CLI_PREDICTED" == "true" ]]; then
-        US_WOULD+=("$(jq -c -n --argjson call "$CLI_ROW" --arg id "$id" --arg old "$old" \
-          '$call + {id: $id, installed: $old}')")
+        call_row_add US_WOULD id "$id" installed "$old"
         continue
       fi
       if ((CLI_RC != 0)); then
@@ -1695,9 +1533,8 @@ step_user_sweep() {
       fi
       local applied=""
       local applied_result=""
-      cli_move_result applied_result "$CLI_OUT"
-      [[ "$applied_result" == "updated" ]] && cli_reported_version applied "$CLI_OUT"
-      [[ -n "$applied" ]] || applied="$new"
+      cli_update_result applied_result applied "$CLI_OUT"
+      [[ "$applied_result" == "updated" && -n "$applied" ]] || applied="$new"
       printf 'user_sweep\t%s\t%s\t%s\t%s\t%s\n' "$id" "$scope" "${old:--}" "${applied:--}" updated \
         >>"$RUN_DIR/moves.$mp.tsv"
     else
@@ -1709,7 +1546,7 @@ step_user_sweep() {
 
 step_pre_install_read() {
   local mp="$1" rc
-  fleet_read "$mp" "$RUN_DIR/pre-install.$mp.json" pre-install
+  fleet_read "$mp" pre-install
   rc=$?
   if ((rc == 0)); then
     project_ids missing-user-install "$RUN_DIR/pre-install.$mp.json" "$RUN_DIR/ids.pre-install.$mp.txt"
@@ -1728,8 +1565,8 @@ step_pre_install_read() {
     fi
   fi
 
-  jq_to GAP_COUNT -r 'length' <<<"$INSTALL_GAP"
-  jq_to ENABLE_GAP_COUNT -r 'length' <<<"$ENABLE_GAP"
+  [[ "$INSTALL_GAP" == "[]" ]] || jq_to GAP_COUNT -r 'length' <<<"$INSTALL_GAP"
+  [[ "$ENABLE_GAP" == "[]" ]] || jq_to ENABLE_GAP_COUNT -r 'length' <<<"$ENABLE_GAP"
   return 0
 }
 
@@ -1745,7 +1582,7 @@ step_install_enable() {
     INSTALL_HELD='"all-target"'
   elif ((GAP_COUNT > 0)) || ((ENABLE_GAP_COUNT > 0)) || ((ONLY_INSTALL_MODE == 1)); then
     clock_into STEP_WINDOW_S
-    run_install_step "$mp" "$GAP_COUNT"
+    run_install_step "$mp"
     run_enable_step "$mp"
     return 0
   fi
@@ -1760,7 +1597,7 @@ step_cache_content_check() {
 }
 
 step_post_read() {
-  fleet_read "$1" "$RUN_DIR/post.$1.json" post || return 2
+  fleet_read "$1" post || return 2
   return 0
 }
 
@@ -1813,7 +1650,7 @@ pending_remove() {
 }
 
 recover_pending() {
-  local mp="$1" id state snap states="$RUN_DIR/user-enable-state.$1.tsv"
+  local mp="$1" id state outcome snap states="$RUN_DIR/user-enable-state.$1.tsv"
   local -A user_state=()
   [[ -n "$PENDING_FILE" && -f "$PENDING_FILE" && "$MODE" == "sync" ]] || return 0
   snapshot_file snap pre-install "$mp"
@@ -1830,12 +1667,12 @@ recover_pending() {
     case "$state" in
       off)
         enable_one "$id" user
+        outcome=enable_failed
         if ((CLI_RC == 0)); then
+          outcome=enabled
           pending_remove "$id"
-          RECOVERED_ROWS+=("$(jq -c -n --arg id "$id" '{id: $id, outcome: "enabled"}')")
-        else
-          RECOVERED_ROWS+=("$(jq -c -n --arg id "$id" '{id: $id, outcome: "enable_failed"}')")
         fi
+        RECOVERED_ROWS+=("$(jq -c -n --arg id "$id" --arg outcome "$outcome" '{id: $id, outcome: $outcome}')")
         ;;
       *) pending_remove "$id" ;;
     esac
@@ -1858,11 +1695,10 @@ install_one() {
 }
 
 run_install_step() {
-  local mp="$1" gap_count="$2" id installed_any=0 wanted=""
+  local mp="$1" id installed_any=0
 
   if ((ONLY_INSTALL_MODE == 1)); then
-    wanted=$(printf '%s' "${ONLY_INSTALL//,/ }")
-    for id in $wanted; do
+    for id in ${ONLY_INSTALL//,/ }; do
       [[ "$id" == *"@$mp" ]] || continue
       pending_add "$id"
       install_one "$id"
@@ -1878,7 +1714,7 @@ run_install_step() {
         pending_remove "$id"
       fi
     done
-  elif ((gap_count > 0)) && [[ "$INSTALL_NEW" == "all" ]]; then
+  elif ((GAP_COUNT > 0)) && [[ "$INSTALL_NEW" == "all" ]]; then
     while IFS= read -r id; do
       id="${id//$'\r'/}"
       [[ -n "$id" ]] || continue
@@ -1906,7 +1742,6 @@ run_install_step() {
     trunc pout "${pout//$'\r'/}" 200
   fi
 
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to NORMALIZE_JSON -c -n --argjson rc "$nrc" --arg out "$nout" --arg mode "$MODE" \
     --argjson prc "$prc" --arg pout "$pout" --slurpfile contract "$DIGEST_CONTRACT" '
     def num($k): first(capture("(^| )" + $k + "=(?<n>[0-9]+)") | .n | tonumber) // null;
@@ -1923,7 +1758,7 @@ run_install_step() {
 run_enable_step() {
   local mp="$1" rc id has_user has_local has_project ppath
 
-  fleet_snapshot "$mp" "$RUN_DIR/pre-enable.$mp.json" pre-enable
+  fleet_snapshot "$mp" pre-enable
   rc=$?
   if ((rc != 0)); then
     mp_error "pre-enable fleet-state read failed (exit $rc), Step 5 not run"
@@ -1959,8 +1794,7 @@ enable_one() {
   local id="$1" scope="$2" reason=""
   cli_call "claude plugin enable $id -s $scope" plugin enable "$id" -s "$scope"
   [[ "$CLI_PREDICTED" == "true" ]] || reason=$(cli_outcome_line "$CLI_OUT")
-  ENABLED_ROWS+=("$(jq -c -n --argjson call "$CLI_ROW" --arg id "$id" --arg sc "$scope" --arg reason "$reason" \
-    '$call + {id: $id, scope: $sc, reason: $reason}')")
+  call_row_add ENABLED_ROWS id "$id" scope "$scope" reason "$reason"
 }
 
 cache_content_block() {
@@ -1990,7 +1824,6 @@ cache_content_block() {
   rc=$?
   json_lines ids "$RUN_DIR/cache-stale-ids.$mp.txt"
   mp_error "cache-content JSON unusable, so the stale ids come from the checker's --ids form (exit $rc)"
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to CACHE_JSON -c \
     '. as $ids
     | {scope: "user", checked: null, match: null, stale_content: ($ids | length), unverifiable: null,
@@ -2005,25 +1838,12 @@ finalize_moves() {
   snapshot_file post post "$mp"
   snapshot_file pre pre "$mp"
   [[ -f "$RUN_DIR/moves.$mp.tsv" ]] || return 0
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-  local program='include "version"; '"$POST_RECORD_DEF"'
-      . as $p
-      | $moves | gsub("\r"; "") | split("\n")[] | select(length > 0)
-      | . as $line | split("\t") as $f | $f[1] as $id
-      | (post_record($p; $id; $f[2]; null) // {}) as $r
-      | ($r.version // "" | tostring) as $post_v
-      | ($p.catalog_versions[$id]? // "" | tostring) as $ncat
-      | [$line, $post_v, $ncat,
-         (if $r.currentProject == true then $r.label // "" else "" end | tostring),
-         version_direction($post_v; $ncat), version_direction($f[3]; $post_v),
-         version_direction($f[3]; $f[4])]
-      | join("\u001f")'
   if [[ -f "$post" ]]; then
-    jq_to joined -r -L "$SCRIPT_DIR" --rawfile moves "$RUN_DIR/moves.$mp.tsv" "$program" "$post" 2>/dev/null ||
+    jq_to joined -r -f "$SCRIPT_DIR/move-directions.jq" --rawfile moves "$RUN_DIR/moves.$mp.tsv" "$post" 2>/dev/null ||
       joined=""
   fi
   if [[ -z "$joined" ]] &&
-    ! jq_to joined -r -n -L "$SCRIPT_DIR" --rawfile moves "$RUN_DIR/moves.$mp.tsv" "$program"; then
+    ! jq_to joined -r -n -f "$SCRIPT_DIR/move-directions.jq" --rawfile moves "$RUN_DIR/moves.$mp.tsv"; then
     mp_error "move classification failed, so this run's moves are not reported"
     return 0
   fi
@@ -2078,7 +1898,6 @@ finalize_moves() {
       local moved=""
       if [[ "$post_v" == "$old" && "$new" != "$old" ]]; then
         if [[ -f "$pre" ]] && snapshot_as_of after_step2 "$mp" mid; then
-          # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
           jq_to moved -r -n --arg id "$id" --arg sc "$scope" \
             --slurpfile pre "$pre" --slurpfile post "$after_step2" \
             '[$post[0].installed[]? | select(.id == $id and .scope == $sc and .currentProject != true)
@@ -2137,55 +1956,8 @@ report_extras() {
     printf '%s\n' "$stale_list" >"$RUN_DIR/stale-project-records.$mp.json"; then
     list_file="$RUN_DIR/stale-project-records.$mp.json"
   fi
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-  jq_to "$__var" -c -L "$SCRIPT_DIR" --argjson cap "$STALE_PARENT_ROWS" --arg list_file "$list_file" \
-    --argjson left_to_step3a "$([[ "$MODE" == "audit" || "$UPDATE_OTHER_PATHS" == 0 ]] && echo true || echo false)" \
-    'include "version"; '"$ACTIONABLE_DEF"'
-    def parent: capture("^(?<p>.*[/\\\\])[^/\\\\]+[/\\\\]*$").p // .;
-    # One pass: parent groups that are siblings, more of them than the cap, merge
-    # into their own parent with summed counts, so they take one row, not many.
-    def fold_siblings:
-      if length <= $cap then .
-      else group_by(.parent | parent)
-        | map(if length > $cap and (.[0].parent | parent) != .[0].parent
-              then [{parent: (.[0].parent | parent), count: (map(.count) | add), paths: (map(.paths) | add)}]
-              else . end)
-        | add
-        | group_by(.parent)
-        | map({parent: .[0].parent, count: (map(.count) | add), paths: (map(.paths) | add)})
-      end;
-    .catalog_versions as $cv
-    | ([.installed[]? | select(.currentProject == true) | .id]) as $here
-    | ([.installed[]? | select(.projectPathPresent == false)]) as $absent
-    # A home record still below the catalog, or with no version to compare: the
-    # ones Step 3a could not move. Under --audit or with Step 3a off, the present
-    # ones it would move are left out.
-    | ([.installed[]? | select(.projectPathIsHome == true)
-        | select(($cv[.id] | version_triple) as $c | (.version | version_triple) as $v
-                 | ($c == null or $v == null or $v < $c)
-                   and (($left_to_step3a and .projectPathPresent == true and $c != null and $v != null) | not))]) as $homes
-    | {auto_update: .marketplace.autoUpdate,
-       user_home_records: {total: ($homes | length),
-                           paths: ($homes | map(.projectPath) | unique)},
-       catalog_source: (.marketplace.source // null),
-       user_scope_orphans: (.user_scope_orphans // []),
-       delisted: (.delisted // []),
-       delisted_project: (.delisted_project // []),
-       delisted_settings_only: (.delisted_settings_only // []),
-       stale_project_records: (($absent | group_by(.projectPath | parent)
-                                | map({parent: (.[0].projectPath | parent), count: length,
-                                       paths: (map(.projectPath) | unique | length)})
-                                | fold_siblings
-                                | sort_by(-.count, .parent)) as $groups
-                               | {total: ($absent | length),
-                                  paths: ($absent | map(.projectPath) | unique | length),
-                                  project: ($absent | map(select(.scope == "project")) | length),
-                                  "local": ($absent | map(select(.scope == "local")) | length),
-                                  by_parent: $groups[:$cap],
-                                  more_parents: ([0, ($groups | length) - $cap] | max),
-                                  list_file: (if $list_file == "" then null else $list_file end)}),
-       in_repo_records: ($here | length),
-       in_repo_ids: $here}' "$src"
+  jq_to "$__var" -c -f "$SCRIPT_DIR/report-extras.jq" --argjson cap "$STALE_PARENT_ROWS" --arg list_file "$list_file" \
+    --argjson left_to_step3a "$([[ "$MODE" == "audit" || "$UPDATE_OTHER_PATHS" == 0 ]] && echo true || echo false)" "$src"
 }
 
 source_checkout() {
@@ -2216,7 +1988,6 @@ source_checkout() {
       counts="0 0"
     fi
   fi
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to "$__var" -c -n --arg path "$path" --arg state "$state" --arg branch "$branch" \
     --arg upstream "$upstream" --arg counts "$counts" --arg dirty "$dirty" '
     [$counts | splits("[ \t]+") | tonumber? // 0] as $c
@@ -2229,63 +2000,38 @@ source_checkout() {
 }
 
 monitor_count_at() {
-  local __mc_var="$1"
-  local __mc_root="$2"
   local __mc_manifest="$2/.claude-plugin/plugin.json"
-  local __mc_n="0"
-  local __mc_spec=""
-  local __mc_kind=""
-  local __mc_path=""
-  printf -v "$__mc_var" '%s' "0"
-  [[ -d "$__mc_root" ]] || return 0
-  local __mc_text=""
-  [[ -f "$__mc_manifest" ]] && IFS= read -r -d '' __mc_text <"$__mc_manifest"
-  if [[ -f "$__mc_manifest" && "$__mc_text" != *monitors* && "$__mc_text" != *'\u'* &&
-    ! -f "$__mc_root/monitors/monitors.json" ]]; then
-    __mc_kind="false"
-  elif [[ -f "$__mc_manifest" ]]; then
-    # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-    if ! jq_to __mc_spec -c '
-      if (.experimental | type) == "object" and (.experimental | has("monitors")) then
-        {present: true, value: .experimental.monitors}
-      elif has("monitors") then
-        {present: true, value: .monitors}
-      else {present: false} end' "$__mc_manifest" 2>/dev/null; then
-      __mc_kind="unreadable"
-    else
-      jq_to __mc_kind -r 'if .present == true then "true" else "false" end' <<<"$__mc_spec" 2>/dev/null || __mc_kind="unreadable"
-    fi
-    case "$__mc_kind" in
-      true)
-        # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-        jq_to __mc_n -r '
-        .value
-        | if type == "array" then "array:\(length)"
-          elif type == "string" then "path:\(.)"
-          else "other" end' <<<"$__mc_spec" 2>/dev/null || __mc_n="other"
-        case "$__mc_n" in
-          array:*) __mc_n="${__mc_n#array:}" ;;
-          path:*)
-            __mc_path="${__mc_n#path:}"
-            __mc_path="${__mc_path#./}"
-            __mc_n="0"
-            [[ -f "$__mc_root/$__mc_path" ]] &&
-              jq_to __mc_n -r 'if type == "array" then length else 0 end' "$__mc_root/$__mc_path" 2>/dev/null
-            ;;
-          *) __mc_n="0" ;;
-        esac
-        ;;
-      false) ;;
-      *)
-        __mc_kind="unreadable"
-        ;;
-    esac
+  local __mc_default="$2/monitors/monitors.json"
+  local __mc_length='if type == "array" then length else 0 end'
+  local __mc_text="" __mc_path="" __mc_n="0" __mc_spec="absent"
+  printf -v "$1" '%s' "0"
+  [[ -d "$2" ]] || return 0
+  if [[ -f "$__mc_manifest" ]]; then
+    slurp_to __mc_text "$__mc_manifest"
+    [[ "$__mc_text" == *monitors* || "$__mc_text" == *'\u'* || -f "$__mc_default" ]] || return 0
+    jq_to __mc_spec -r '
+      def spec:
+        if type == "array" then "array:\(length)"
+        elif type == "string" then "path:\(.)"
+        else "other" end;
+      if (.experimental | type) == "object" and (.experimental | has("monitors")) then .experimental.monitors | spec
+      elif has("monitors") then .monitors | spec
+      else "absent" end' "$__mc_manifest" 2>/dev/null || __mc_spec="other"
   fi
-  if [[ "$__mc_kind" != "true" && "$__mc_kind" != "unreadable" && -f "$__mc_root/monitors/monitors.json" ]]; then
-    jq_to __mc_n -r 'if type == "array" then length else 0 end' "$__mc_root/monitors/monitors.json" 2>/dev/null || __mc_n="0"
-  fi
+  case "$__mc_spec" in
+    array:*) __mc_n="${__mc_spec#array:}" ;;
+    path:*)
+      __mc_path="${__mc_spec#path:}"
+      __mc_path="$2/${__mc_path#./}"
+      [[ ! -f "$__mc_path" ]] || jq_to __mc_n -r "$__mc_length" "$__mc_path" 2>/dev/null
+      ;;
+    absent)
+      [[ ! -f "$__mc_default" ]] || jq_to __mc_n -r "$__mc_length" "$__mc_default" 2>/dev/null || __mc_n="0"
+      ;;
+    *) ;;
+  esac
   [[ "$__mc_n" =~ ^[0-9]+$ ]] || __mc_n="0"
-  printf -v "$__mc_var" '%s' "$__mc_n"
+  printf -v "$1" '%s' "$__mc_n"
 }
 
 monitor_rows() {
@@ -2300,14 +2046,7 @@ monitor_rows() {
     moved+=("$row")
   done
   ((${#moved[@]} > 0)) || return 0
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-  jq_to paths -r -n --slurpfile p "$post" '
-    $p[0] as $q
-    | inputs | . as $r
-    | [$r.id, $r.scope,
-       (first($q.installed[]? | select(.id == $r.id and .scope == $r.scope
-          and ($r.scope == "user" or .currentProject == true)) | .installPath) // "")]
-    | join("\u001f")' <<<"$(printf '%s\n' "${moved[@]}")" || return 0
+  jq_to paths -r -n -f "$SCRIPT_DIR/moved-install-paths.jq" --slurpfile p "$post" <<<"$(printf '%s\n' "${moved[@]}")" || return 0
   while IFS=$'\x1f' read -r id scope path; do
     [[ -n "$path" ]] || continue
     monitor_count_at n "${path//\\//}"
@@ -2322,11 +2061,10 @@ monitor_rows() {
 source_pull_field() {
   local __var="$1"
   local checkout="$2"
-  if [[ "$SOURCE_PULL_JSON" != "null" ]]; then
+  if [[ "$SOURCE_PULL_JSON" != "null" || "$checkout" == "null" ]]; then
     printf -v "$__var" '%s' "$SOURCE_PULL_JSON"
     return 0
   fi
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
   jq_to "$__var" -c --arg off "$SOURCE_PULL_OFF" --arg mode "$MODE" "$FF_REFUSAL_DEF"'
     if . == null or (.behind // 0) == 0 then null
     else ff_refusal as $r
@@ -2339,13 +2077,12 @@ source_pull_field() {
 
 emit_marketplace_block() {
   local mp="$1" ir_u ir_f ir_w ir_l us_u us_f us_w wh dg moved inst en pr rec errs
-  local unset_cfg monitors spec name window windows="" sep=""
+  local unset_cfg="[]" monitors spec name window windows="" sep=""
   for spec in "${MP_STEPS[@]}"; do
     read -r name _ _ window <<<"$spec"
     [[ "$window" != to_block_end || -n "${STEP_S[$name]:-}" ]] || clock_into "STEP_S[$name]"
   done
   if [[ "$MODE" == "sync" ]] && ((ONLY_INSTALL_MODE == 0)); then
-    local rec
     record_fields_to rec "${RR_MP_FIELDS[@]}"
     run_record_append "$RUN_DIR/.run-record.jsonl" "$mp" "$rec"
   fi
@@ -2376,7 +2113,7 @@ emit_marketplace_block() {
   source_checkout checkout "$checkout"
   source_pull_field pull "${checkout:-null}"
   monitor_rows monitors "$mp"
-  jq_to unset_cfg -c '[.[] | select(.unset_user_config != null)
+  [[ "$inst" == "[]" ]] || jq_to unset_cfg -c '[.[] | select(.unset_user_config != null)
     | {id, options_unset: .unset_user_config.options_unset, required: .unset_user_config.required}]' <<<"$inst"
   [[ -n "$div" ]] || div='{}'
   [[ -n "$extras" ]] || extras='{}'
@@ -2407,8 +2144,7 @@ emit_marketplace_block() {
     extras "$extras" checkout "${checkout:-null}" pull "${pull:-null}" \
     unset_cfg "${unset_cfg:-[]}" \
     monitors "${monitors:-[]}" errors "$errs" other_paths "$OTHER_PATHS_JSON" windows "{$windows}"
-  # shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-  jq_to block -c -L "$SCRIPT_DIR" \
+  jq_to block -c -f "$SCRIPT_DIR/marketplace-block.jq" \
     --arg name "$mp" \
     --arg lastUpdated "$CATALOG_LAST_UPDATED" \
     --arg refresh_out "$REFRESH_OUT" \
@@ -2417,66 +2153,7 @@ emit_marketplace_block() {
     --arg reg_interval "$reg_interval" \
     --arg t_mp_s "$T_MP_S" --arg t_mp_e "$T_MP_E" \
     --argjson cli_calls "$CLI_CALLS" --argjson cli_ms "$CLI_MS" \
-    --arg resolution "$CLOCK_RESOLUTION" --slurpfile contract "$DIGEST_CONTRACT" '
-    include "question-groups";
-    # Seconds to three decimals; an empty stamp pair is a step that did not run.
-    # Steps round DOWN and the total rounds UP, so the total is never below the
-    # sum of its steps after rounding. Clamped at zero so a wall clock stepped
-    # backwards mid-run cannot report a negative duration.
-    def ms($s; $e): (($e | tonumber) - ($s | tonumber)) * 1000;
-    def dur($s; $e):
-      if $s == "" or $e == "" then null else ([0, ((ms($s; $e) | floor) / 1000)] | max) end;
-    def dur_up($s; $e):
-      if $s == "" or $e == "" then null else ([0, ((ms($s; $e) | ceil) / 1000)] | max) end;
-    . as {$refresh_rc, $refresh_predicted, $refresh_skipped, $project_root, $ir_u, $ir_f, $ir_w, $ir_l,
-          $us_u, $us_f, $us_w, $wh, $dg, $moved, $noop_unverified, $install_gap, $inst,
-          $enable_gap, $en, $pr, $rec, $deferred, $stopped, $held, $normalize, $cache, $reg_rows,
-          $div, $self_updated, $self_update, $extras, $checkout, $pull, $unset_cfg,
-          $monitors, $errors, $other_paths, $windows}
-    | ($windows | map_values(dur(.[0]; .[1]))) as $steps
-    | dur_up($t_mp_s; $t_mp_e) as $total
-    # The time between and around the named steps, so the steps plus this
-    # remainder account for the whole total.
-    | (if $total == null then null
-       else [0, ((($total * 1000) - ([$steps[] | select(. != null)] | add // 0) * 1000) | round) / 1000]
-            | max end) as $unattributed
-    | $contract[0].marketplace * ($extras + {name: $name,
-     timings: ($steps + {unattributed: $unattributed, total: $total, resolution: $resolution}),
-     cli: {calls: $cli_calls, seconds: ($cli_ms / 1000)},
-     catalog_last_updated: (if $lastUpdated == "" then null else $lastUpdated end),
-     source_checkout: $checkout,
-     source_pull: $pull,
-     refresh: {rc: $refresh_rc, output: $refresh_out, reason: $refresh_reason, predicted: $refresh_predicted,
-               label: $refresh_label,
-               skipped: $refresh_skipped},
-     project_root: $project_root,
-     in_repo: {updated: $ir_u, failed: $ir_f, would_update: $ir_w, live_read: $ir_l},
-     user_sweep: {updated: $us_u, failed: $us_f, would_update: $us_w,
-                  withheld_downgrades: $wh},
-     downgraded: $dg,
-     moved_during_run: $moved,
-     noop_unverified: $noop_unverified,
-     install_gap: $install_gap,
-     install_offer: (if $stopped == true then $install_gap | install_offer else [] end),
-     installed: $inst,
-     installed_with_unset_user_config: $unset_cfg,
-     install_enable_deferred: $deferred,
-     stopped_before_install: $stopped,
-     install_held: $held,
-     enable_gap: $enable_gap,
-     enabled: $en,
-     project_enable_rows: $pr,
-     other_paths: $other_paths,
-     pending_enable: $rec,
-     normalize: $normalize,
-     cache_content: $cache,
-     catalog_regression: (if $reg_interval == "" then null
-                          else {interval: $reg_interval, rows: $reg_rows} end),
-     divergences: $div,
-     self_updated: $self_updated,
-     self_update: $self_update,
-     updated_with_monitors: $monitors,
-     errors: $errors})' "$args_file" 2>"$err_file" || block_rc=$?
+    --arg resolution "$CLOCK_RESOLUTION" --slurpfile contract "$DIGEST_CONTRACT" "$args_file" 2>"$err_file" || block_rc=$?
   if ((block_rc == 0)) && [[ -n "$block" ]]; then
     printf '%s\n' "$block" >>"$RUN_DIR/.blocks.jsonl"
     return 0
@@ -2600,13 +2277,12 @@ DIGEST=""
 ALLOW_DOWNGRADE_JSON="false"
 ((ALLOW_DOWNGRADE == 1)) && ALLOW_DOWNGRADE_JSON="true"
 QUIET_JSON='[]'
-# shellcheck disable=SC2086  # word splitting on the comma-folded list is the point
-json_strings_of QUIET_JSON ${QUIET_AUTO_UPDATE//,/ }
+IFS=$', \t\n' read -r -d '' -a QUIET_MARKETPLACES <<<"$QUIET_AUTO_UPDATE" || true
+json_strings_of QUIET_JSON ${QUIET_MARKETPLACES[@]+"${QUIET_MARKETPLACES[@]}"}
 T_RUN_E=""
 clock_into T_RUN_E
 
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
-jq_to DIGEST -c -n -L "$SCRIPT_DIR" \
+jq_to DIGEST -c -n -f "$SCRIPT_DIR/digest.jq" \
   --arg run_dir "$RUN_DIR" \
   --arg cwd "$PWD" \
   --arg home "${HOME:-}" \
@@ -2622,47 +2298,7 @@ jq_to DIGEST -c -n -L "$SCRIPT_DIR" \
   --arg t_run_s "$T_RUN_S" --arg t_run_e "$T_RUN_E" \
   --arg resolution "$CLOCK_RESOLUTION" \
   --argjson first "$FIRST_PASS_TIMINGS" \
-  --argjson errors "$RUN_ERRS" --slurpfile contract "$DIGEST_CONTRACT" '
-  include "verdict";
-  def ms_sum($a; $b): ((($a * 1000) + ($b * 1000)) | round) / 1000;
-  # The combined total is only as fine as the coarser clock that timed it. The
-  # rungs run fine to coarse here, not in the ladder'"'"'s try order.
-  def coarser($a; $b):
-    ["nanoseconds", "microseconds", "seconds"] as $rungs
-    | if ($rungs | index($a)) == null then $b
-      elif ($rungs | index($b)) == null then $a
-      elif ($rungs | index($a)) > ($rungs | index($b)) then $a
-      else $b end;
-  (([0, (((($t_run_e | tonumber) - ($t_run_s | tonumber)) * 1000 | ceil) / 1000)] | max) as $total
-   | {total: $total,
-      # Run setup and the per-block assembly: the part of the total no
-      # block window covers. The clock stops before this jq runs, since a digest
-      # cannot time its own assembly without a second jq process.
-      outside_marketplaces: ([0, ((($total * 1000)
-                                   - ([$marketplaces[].timings.total | numbers] | add // 0) * 1000)
-                                  | round) / 1000] | max),
-      resolution: $resolution}) as $this
-  # A re-entry adds the first pass it continues. The blocks time only this pass,
-  # so `outside_marketplaces` sums each pass'"'"'s own remainder, and the wait
-  # between the passes (the caller'"'"'s prompt) is in neither.
-  | (if $first == null then $this
-     else {total: ms_sum($first.total; $this.total),
-           outside_marketplaces: (if $first.outside_marketplaces == null then $this.outside_marketplaces
-                                  else ms_sum($first.outside_marketplaces; $this.outside_marketplaces) end),
-           resolution: coarser($first.resolution; $this.resolution),
-           passes: [{pass: "first"} + $first, {pass: "only_install"} + $this]}
-     end) as $timings
-  | $contract[0].run * {run_dir: $run_dir, cwd: $cwd, home: (if $home == "" then null else $home end),
-     mode: $mode, cli_version: (if $cli_version == "" then null else $cli_version end),
-     allow_downgrade: $allow_downgrade,
-     install_new: $install_new,
-     install_new_invalid: (if $install_new_invalid == "" then null else $install_new_invalid end),
-     source_pull: $source_pull,
-     source_pull_invalid: (if $source_pull_invalid == "" then null else $source_pull_invalid end),
-     quiet_auto_update: $quiet_auto_update,
-     timings: $timings,
-     marketplaces: $marketplaces, errors: $errors}
-  | with_verdict'
+  --argjson errors "$RUN_ERRS" --slurpfile contract "$DIGEST_CONTRACT"
 
 printf '%s\n' "$DIGEST" >"$RUN_DIR/digest.json"
 if [[ "$MODE" == "sync" ]] && ((ONLY_INSTALL_MODE == 0)); then

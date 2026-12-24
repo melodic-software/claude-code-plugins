@@ -6,7 +6,7 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-cross-domain PreToolUse open 0 2
 
 BCD_MAP=""
@@ -15,21 +15,21 @@ if [[ -n "${CLAUDE_PLUGIN_DATA:-}" && -f "${CLAUDE_PLUGIN_DATA%/}/identity-domai
 fi
 
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-path.sh
-source "$_HOOK_SELF/hook-path.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-path.sh" || exit 70
 # shellcheck source=hook-shell-words.sh
-source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
-source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
-source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 # shellcheck source=hook-git-parse.sh
-source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 
@@ -67,8 +67,6 @@ BCD_TAB=$'\t'
 BCD_CWD_DOMAIN=""
 BCD_HOME=""
 BCD_HOME_FOLD=""
-# The folded spellings of HOME a command can write, matched as text.
-# shellcheck disable=SC2016,SC2088  # spellings matched as text, never expanded
 BCD_HOME_SPELLINGS=('~' '$home' '${home}' '$env:home' '${env:home}' '$env:userprofile' '${env:userprofile}' '%userprofile%')
 BCD_RECORDS=()
 BCD_ROOT=()
@@ -104,106 +102,7 @@ BCD_AZ_SET=""
 BCD_AZ=""
 BCD_WRITES=0
 BCD_IDFILES=()
-BCD_IDFILE_NAMES=()
 BCD_WRITE_DENY=()
-
-# shellcheck disable=SC2016  # a jq program: its $names are jq variables
-BCD_COMPILE='
-def fail($m): error({bcd: $m});
-def oneline: explode | map(if . < 32 or . == 127 then 63 else . end) | implode;
-def line($what):
-  if type == "string" and length > 0 and (explode | all(. >= 32 and . != 127)) then .
-  else fail("\($what) is not a non-empty one-line string") end;
-def list($what):
-  if type != "array" then fail("\($what) is not an array")
-  else range(length) as $i | .[$i] | line("\($what)[\($i)]") end;
-def object($what): if type == "object" then . else fail("\($what) is not an object") end;
-def only($what; $allowed):
-  object($what)
-  | if (keys - $allowed) != [] then fail("\($what) has an unknown key, \((keys - $allowed)[0])") else . end;
-def optional($key; f): if has($key) then .[$key] | f else empty end;
-def absolute($os):
-  if $os == "windows"
-  then test("^[A-Za-z]:[\\\\/]+[^\\\\/]") or (test("^/[^/]") and (test("^/[A-Za-z][\\\\/]*$") | not))
-  else test("^/[^/]") end;
-def domain($d; $os; $owner_roots):
-  if ($d | test("\\A[A-Za-z0-9_.-]+\\z")) | not
-  then fail("a domain name holds a character other than a letter, digit, dot, underscore or hyphen")
-  else . end
-  | only("domains.\($d)"; ["roots", "owners", "identity_markers", "gh_config_dir", "az_config_dir"])
-  | if has("roots") | not then fail("domains.\($d) has no roots") else . end
-  | [optional("owners"; list("domains.\($d).owners"))] as $owners
-  | [optional("gh_config_dir"; line("domains.\($d).gh_config_dir"))] as $gh
-  | [optional("az_config_dir"; line("domains.\($d).az_config_dir"))] as $az
-  | [optional("identity_markers"; list("domains.\($d).identity_markers"))] as $markers
-  | [.roots | only("domains.\($d).roots"; ["linux", "macos", "windows"])
-      | to_entries[] | .key as $o | .value
-      | list("domains.\($d).roots.\($o)")
-      | if absolute($o) then select($o == $os)
-        else fail("domains.\($d).roots.\($o) holds a path that is not absolute below a filesystem root") end] as $roots
-  | ($roots[] | {kind: "root", d: $d, v: .}), ($markers[] | {kind: "marker", d: $d, v: .}),
-    ($gh[] | {kind: "gh", d: $d, v: .}), ($az[] | {kind: "az", d: $d, v: .}),
-    ($owners[] as $o | $owner_roots[] | {kind: "owner", d: $d, v: "\(sub("[\\\\/]+$"; ""))/\($o)"});
-def owner_roots($os; $home):
-  [optional("owner_roots"; only("owner_roots"; ["linux", "macos", "windows"])
-      | to_entries[] | .key as $o | .value
-      | list("owner_roots.\($o)")
-      | if absolute($o) then select($o == $os)
-        else fail("owner_roots.\($o) holds a path that is not absolute below a filesystem root") end)] as $given
-  | if .owner_roots[$os]? != null then $given
-    elif $home == "" then []
-    else ["\($home)/src/github.com", "\($home)/worktrees/github.com"] end;
-def fold($os):
-  gsub("[\\\\/]+"; "/") | sub("(?<=.)/$"; "")
-  | if $os == "windows" then ascii_downcase | sub("^/(cygdrive/|mnt/)?(?<d>[a-z])(?=/|$)"; "\(.d):")
-    else sub("^/(cygdrive|mnt)/(?<d>[A-Za-z])(?=/|$)"; "\(.d | ascii_downcase):")
-      | sub("^(?<d>[A-Z]):"; "\(.d | ascii_downcase):") end;
-def shared($names; $paths; $os):
-  if type != "array" then fail("shared_exceptions is not an array") else . end
-  | range(length) as $i | .[$i] | "shared_exceptions[\($i)]" as $w
-  | if type == "string" then line($w) | {kind: "legacy", d: "", v: "\($i)"}
-    else only($w; ["path", "from", "to"])
-    | if (has("path") and has("from") and has("to")) | not then fail("\($w) needs path, from and to") else . end
-    | (.path | line("\($w).path")) as $p
-    | (.to | line("\($w).to")) as $to
-    | [.from | list("\($w).from")] as $from
-    | if any($names[]; . == $to) | not then fail("\($w).to names no domain of the map")
-      elif $from == [] then fail("\($w).from is empty")
-      elif any($from[]; . as $f | any($names[]; . == $f) | not) then fail("\($w).from names no domain of the map")
-      elif any($from[]; . == $to) then fail("\($w).from holds its to")
-      elif ($p | fold($os)) as $q
-        | [$paths[] | (.v | fold($os)) as $r | select($q == $r or ($q | startswith($r + "/"))) | {d, n: ($r | length)}]
-        | max_by(.n) | .d == $to
-      then {kind: "shared", d: "\($to)\t\($from | join(" "))", v: $p}
-      else {kind: "outside", d: $to, v: "\($i)"} end
-    end;
-def compile($os; $home):
-  only("the map"; ["domains", "owner_roots", "identity_files", "shared_exceptions", "messages"])
-  | if has("domains") | not then fail("the map has no domains") else . end
-  | [optional("identity_files"; list("identity_files"))] as $files
-  | [optional("messages"; object("messages") | to_entries[] | .key as $k | .value | line("messages.\($k)"))] as $messages
-  | owner_roots($os; $home) as $owner_roots
-  | (.domains | object("domains") | [to_entries[] | .key as $d | .value | domain($d; $os; $owner_roots)]) as $records
-  | ($records | map(select(.kind == "root" or .kind == "owner"))) as $paths
-  | (.domains | keys) as $names
-  | [optional("shared_exceptions"; shared($names; $paths; $os))] as $shared
-  | $records
-  | map(select(.kind != "root" and .kind != "owner"))
-    + [$files[] | {kind: "idfile", d: "", v: .}]
-    + ($shared | map(select(.kind != "shared")))
-    # A shared path sorts after a root of its length, so the reverse puts its
-    # needles first and it spends its text before that root reads it.
-    + ($paths + ($shared | map(select(.kind == "shared")))
-      | sort_by(.v | gsub("[\\\\/]+"; "/") | sub("/$"; "") | sub("^/(cygdrive|mnt)/"; "/") | length) | reverse)
-  | map("\(.kind)\t\(.d)\t\(.v)");
-(try [fromjson] catch null) as $doc
-| if $doc == null then ["invalid\tit is not valid JSON"]
-  else try ($doc[0] | compile($os; $home))
-    catch (if type == "object" and has("bcd") then ["invalid\t" + (.bcd | oneline | .[0:300])]
-      else ["invalid\tit cannot be read"] end)
-  end
-| .[]
-'
 
 bcd::trace() {
   [[ "${GUARDRAILS_CROSS_DOMAIN_TRACE:-}" == 1 ]] || return 0
@@ -220,21 +119,21 @@ bcd::emit_tel() {
   hook::emit_telemetry "block-cross-domain" "PreToolUse" "${2:-ok}" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
 }
 
-# bcd::malformed <reason>: tell the user once per session, then allow.
-# shellcheck disable=SC2154  # HOOK_NOTICE_TO_USER is set by hook::notice_once
-bcd::malformed() {
-  bcd::emit_tel map-malformed
-  if hook::notice_once guardrails-cross-domain-map "$INPUT" && [[ "$HOOK_NOTICE_TO_USER" == 1 ]]; then
-    hook::emit_channels PreToolUse "" "guardrails block-cross-domain: the domain map $BCD_MAP is malformed ($1), so this guard checks nothing. Fix the file, or turn the guard off with block_cross_domain_enabled."
+bcd::stand_down() {
+  bcd::emit_tel "$1"
+  if hook::notice_once "$2" "$INPUT" && [[ "$HOOK_NOTICE_TO_USER" == 1 ]]; then
+    hook::emit_channels PreToolUse "" "guardrails block-cross-domain: $3"
   fi
   exit 0
 }
 
 bcd::compile() {
-  local out rc=0 tmp
+  local out rc=0 tmp program="$_HOOK_SELF/cross-domain-map.jq"
   bcd::trace map-compile
+  [[ -r "$program" ]] || bcd::stand_down program-unreadable guardrails-cross-domain-program \
+    "cannot read its program $program, so this guard checks nothing. Reinstall the guardrails plugin."
   out=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' exec jq -r -R -s --arg os "$BCD_OS" --arg home "$BCD_HOME" \
-    "$BCD_COMPILE" 2>/dev/null <<<"$BCD_MAP_RAW") || rc=$?
+    "$(<"$program")" 2>/dev/null <<<"$BCD_MAP_RAW") || rc=$?
   if ((rc != 0)); then
     BCD_RECORDS=("invalid${BCD_TAB}jq exited $rc reading it")
     return 0
@@ -353,6 +252,13 @@ bcd::named() {
   BCD_DENY+=("$1")
 }
 
+bcd::bounded() {
+  case "$1" in
+    "$2" | "$2"[!a-z0-9._-]* | *[!a-z0-9._-]"$2" | *[!a-z0-9._-]"$2"[!a-z0-9._-]*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 bcd::names() {
   local t="$1" n i
   for ((i = 0; i < ${#BCD_NEEDLE[@]}; i++)); do
@@ -364,10 +270,7 @@ bcd::names() {
         *) continue ;;
       esac
     else
-      case "$t" in
-        "$n" | "$n"[!a-z0-9._-]* | *[!a-z0-9._-]"$n" | *[!a-z0-9._-]"$n"[!a-z0-9._-]*) ;;
-        *) continue ;;
-      esac
+      bcd::bounded "$t" "$n" || continue
     fi
     if ((BCD_NEEDLE_PATH[i] == 2 && BCD_DOTDOT == 0)) && [[ -n "$BCD_CWD_DOMAIN" && " ${BCD_NEEDLE_FROM[i]} " == *" $BCD_CWD_DOMAIN "* ]]; then
       bcd::spend_open "$n" "${BCD_NEEDLE_DOMAIN[i]}"
@@ -434,7 +337,6 @@ bcd::deny() {
   bcd::deny_document "guardrails block-cross-domain: denied. This session's directory is in identity domain '$BCD_CWD_DOMAIN', and the command names a path the domain map gives to another domain ($others). Reading a path there is denied too. Run the command from a session in that domain. If the map is wrong, the user fixes $BCD_MAP. Only the user can turn the guard off (block_cross_domain_enabled)."
 }
 
-# shellcheck disable=SC2154  # HOOK_NOTICE_TO_USER is set by hook::notice_once
 bcd::grants_nothing() {
   local e list="" esc
   hook::notice_once guardrails-cross-domain-shared "$INPUT" || return 0
@@ -450,8 +352,7 @@ bcd::allow() {
   exit 0
 }
 
-# The parse callback: every argv word and redirection target of one segment.
-# shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
 bcd::segment() {
   local __bcd_w __bcd_f
   if ((BCD_PATHS)); then
@@ -467,7 +368,7 @@ bcd::segment() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::foreign_marker() {
   local t n i
   bcd::fold_to t "$1"
@@ -476,16 +377,11 @@ bcd::foreign_marker() {
     [[ "${BCD_NEEDLE_DOMAIN[i]}" != "$BCD_CWD_DOMAIN" ]] || continue
     n=${BCD_NEEDLE[i]}
     [[ "$t" == *"$n"* && "$BCD_OWN_MARKERS" != *$'\n'"$n"$'\n'* ]] || continue
-    case "$t" in
-      "$n" | "$n"[!a-z0-9._-]* | *[!a-z0-9._-]"$n" | *[!a-z0-9._-]"$n"[!a-z0-9._-]*) return 0 ;;
-      *) ;;
-    esac
+    bcd::bounded "$t" "$n" && return 0
   done
   return 1
 }
 
-# bcd::add_once <array name> <value>: append the value unless the array holds it.
-# shellcheck disable=SC2329  # reached from the parse callback
 bcd::add_once() {
   local -n __bcd_list=$1
   local __bcd_v
@@ -495,13 +391,13 @@ bcd::add_once() {
   __bcd_list+=("$2")
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::check() {
   bcd::foreign_marker "$2" || return 0
   bcd::add_once BCD_IDENTITY_DENY "$1"
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::env_name_to() {
   local __bcd_u=$2
   if [[ "$__bcd_u" == \$* ]]; then
@@ -514,7 +410,7 @@ bcd::env_name_to() {
   printf -v "$1" '%s' "$__bcd_u"
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::ps_assign() {
   if [[ "$2" == *=?* ]]; then
     "$1" "${2%%=*}" "${2#*=}"
@@ -528,7 +424,7 @@ bcd::ps_assign() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::identity_var() {
   local u
   bcd::env_name_to u "$1"
@@ -540,7 +436,7 @@ bcd::identity_var() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::git_key() {
   local k=${2,,}
   case "$k" in
@@ -551,7 +447,7 @@ bcd::git_key() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::git_config() {
   local j=$1 n w
   shift
@@ -577,7 +473,7 @@ bcd::git_config() {
   return 0
 }
 
-# shellcheck disable=SC2329  # also invoked by hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: hook::bash_parse_segments also calls it by name
 bcd::identity() {
   local -a w=("$@") g=()
   local n=$# i=0 j w1 op
@@ -645,7 +541,7 @@ bcd::identity_deny() {
   exit 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::config_var() {
   local u
   bcd::env_name_to u "$1"
@@ -662,7 +558,7 @@ bcd::config_var() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::config_check() {
   local dir="" cwd_dir="" dir_domain="" i msg
   case "$3" in
@@ -689,7 +585,7 @@ bcd::config_check() {
   [[ " ${BCD_CONFIG_DENY[*]-} " == *" $msg "* ]] || BCD_CONFIG_DENY+=("$msg")
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::tool_to() {
   local __bcd_c=${2##*/}
   __bcd_c=${__bcd_c,,}
@@ -697,7 +593,7 @@ bcd::tool_to() {
   printf -v "$1" '%s' "${__bcd_c%.cmd}"
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::config() {
   local -a w=("$@")
   local n=$# i=0 w1 cmd="" keep=1 exported=0 wrapped=0 tool
@@ -778,18 +674,16 @@ bcd::config_deny() {
   exit 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::auth_found() {
   bcd::add_once BCD_AUTH_DENY "$1"
 }
 
-# A value the parse cut off at a backtick or `(` arrives empty and is no removal.
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::auth_token() {
   local u
   bcd::env_name_to u "$1"
   [[ "$u" == GH_TOKEN ]] || return 0
-  # shellcheck disable=SC2016  # a backtick and PowerShell's $null, matched as text
   if [[ -z "$2" ]]; then
     [[ "$BCD_SUBJECT" == *'gh_token=`'* || "$BCD_SUBJECT" == *'gh_token=('* ]] || bcd::auth_found "an empty GH_TOKEN"
   elif [[ "${2,,}" == '$null' ]]; then
@@ -798,7 +692,7 @@ bcd::auth_token() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::auth() {
   local -a w=("$@")
   local n=$# i=0 w1 cmd="" keep=1 wrapped=0 unexport=0 tool
@@ -889,13 +783,12 @@ bcd::auth_deny() {
 bcd::write_prefilter() {
   local n
   [[ "$BCD_SUBJECT" == *git* && "$BCD_SUBJECT" == *config* ]] && return 0
-  for n in ${BCD_IDFILE_NAMES[@]+"${BCD_IDFILE_NAMES[@]}"}; do
+  for n in ${BCD_IDFILES[@]+"${BCD_IDFILES[@]##*/}"}; do
     [[ -n "$n" && "$BCD_SUBJECT" == *"$n"* ]] && return 0
   done
   return 1
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
 bcd::is_idfile() {
   local p s
   bcd::dir_to p "$1"
@@ -912,18 +805,16 @@ bcd::is_idfile() {
   return 1
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
 bcd::write_found() {
   bcd::add_once BCD_WRITE_DENY "$1"
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
 bcd::write_word() {
   bcd::is_idfile "$2" && bcd::write_found "$1 $2"
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::identity_key() {
   case "${1,,}" in
     user.email | user.signingkey | user.useconfigonly | credential.helper | credential.*.helper | \
@@ -932,7 +823,7 @@ bcd::identity_key() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::identity_section() {
   case "${1,,}" in
     user | core | credential | credential.* | include | includeif.*) return 0 ;;
@@ -940,7 +831,7 @@ bcd::identity_section() {
   esac
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::inplace_flag() {
   local flag=$2 stop=efl k c
   [[ "$flag" == --in-place* ]] && return 0
@@ -962,7 +853,7 @@ bcd::text_redirs() {
   done
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::git_config_write() {
   local -a g=("${HOOK_GITINV_WORDS[@]}") pos=()
   local n=${#HOOK_GITINV_WORDS[@]} j=$((HOOK_GITINV_SUB_IDX + 1)) w scope="" action="" key
@@ -1014,7 +905,7 @@ bcd::git_config_write() {
   return 0
 }
 
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 bcd::writes() {
   local -a w=("$@")
   local n=$# i=0 k op t cmd="" dest="" named=0 inplace=0
@@ -1127,7 +1018,8 @@ bcd::classify_cwd() {
 [[ -n "${HOME:-}" ]] && bcd::norm_to BCD_HOME "$HOME"
 [[ -n "$BCD_HOME" ]] && bcd::fold_to BCD_HOME_FOLD "$BCD_HOME"
 [[ -z "$BCD_MAP" ]] || bcd::load
-[[ "${BCD_RECORDS[0]-}" == invalid"$BCD_TAB"* ]] && bcd::malformed "${BCD_RECORDS[0]#invalid"$BCD_TAB"}"
+[[ "${BCD_RECORDS[0]-}" == invalid"$BCD_TAB"* ]] && bcd::stand_down map-malformed guardrails-cross-domain-map \
+  "the domain map $BCD_MAP is malformed (${BCD_RECORDS[0]#invalid"$BCD_TAB"}), so this guard checks nothing. Fix the file, or turn the guard off with block_cross_domain_enabled."
 
 for BCD_REC in ${BCD_RECORDS[@]+"${BCD_RECORDS[@]}"}; do
   BCD_KIND=${BCD_REC%%"$BCD_TAB"*}
@@ -1154,7 +1046,6 @@ for BCD_REC in ${BCD_RECORDS[@]+"${BCD_RECORDS[@]}"}; do
     idfile)
       bcd::dir_to BCD_VAL "$BCD_VAL"
       BCD_IDFILES+=("$BCD_VAL")
-      BCD_IDFILE_NAMES+=("${BCD_VAL##*/}")
       ;;
     *) ;;
   esac

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/attribution/evals/*
 set -euo pipefail
+shopt -s inherit_errexit
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
@@ -16,7 +17,7 @@ fail() {
   rc=1
 }
 
-scratch="$(mktemp -d)"
+scratch="$(mktemp -d)" || exit 2
 trap 'rm -rf "$scratch"' EXIT
 scratch="$(cd "$scratch" && pwd -P)"
 said="$scratch/said"
@@ -27,13 +28,19 @@ mkdir -p "$scratch/repo/inner"
 git -C "$scratch/repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m base
 base_head="$(git -C "$scratch/repo" rev-parse HEAD)"
 
+launch() {
+  launched=0
+  (cd "$1" && env HOME="$scratch/home" TMPDIR="$scratch/tmp" "${@:3}" bash "$2") >"$said" 2>&1 || launched=$?
+}
+listing() { find "$1" -mindepth 1 -not -path "$1/.git/*" | LC_ALL=C sort; }
+
 refuses() {
-  local scaffold="$1" name="$2" dir="$3" label="$4" got=0 before after
-  before="$(find "$dir" -mindepth 1 -not -path "$dir/.git/*" | LC_ALL=C sort)"
-  (cd "$dir" && env HOME="$scratch/home" TMPDIR="$scratch/tmp" bash "$scaffold") >"$said" 2>&1 || got=$?
-  after="$(find "$dir" -mindepth 1 -not -path "$dir/.git/*" | LC_ALL=C sort)"
-  if [[ "$got" != 3 ]]; then
-    fail "$name: $label exits $got, expected 3"
+  local scaffold="$1" name="$2" dir="$3" label="$4" before after
+  before="$(listing "$dir")"
+  launch "$dir" "$scaffold"
+  after="$(listing "$dir")"
+  if [[ "$launched" != 3 ]]; then
+    fail "$name: $label exits $launched, expected 3"
   elif [[ "$before" != "$after" ]]; then
     fail "$name: $label wrote files before refusing"
   else
@@ -50,7 +57,8 @@ for scaffold in "$evals"/*/scaffold.sh; do
   refuses "$scaffold" "$name" "$scratch/repo/inner" "a directory inside a repository outside TMPDIR"
   work="$scratch/work-$name"
   mkdir -p "$work"
-  if (cd "$work" && env HOME="$scratch/home" TMPDIR="$scratch/tmp" GIT_CEILING_DIRECTORIES="$scratch" bash "$scaffold") >"$said" 2>&1; then
+  launch "$work" "$scaffold" GIT_CEILING_DIRECTORIES="$scratch"
+  if ((launched == 0)); then
     ok "$name: builds in an empty directory outside any repository"
   else
     fail "$name: does not build in an empty directory outside any repository"
@@ -58,7 +66,7 @@ for scaffold in "$evals"/*/scaffold.sh; do
 
   inherited="$scratch/inherited-$name"
   mkdir -p "$inherited"
-  (cd "$inherited" && env HOME="$scratch/home" TMPDIR="$scratch/tmp" GIT_CEILING_DIRECTORIES="$scratch" GIT_DIR="$scratch/repo/.git" bash "$scaffold") >"$said" 2>&1 || true
+  launch "$inherited" "$scaffold" GIT_CEILING_DIRECTORIES="$scratch" GIT_DIR="$scratch/repo/.git"
   if [[ "$(git -C "$scratch/repo" rev-parse HEAD)" != "$base_head" || -n "$(git -C "$scratch/repo" ls-files)" ]]; then
     fail "$name: an inherited GIT_DIR let the scaffold write into the caller's repository"
     git -C "$scratch/repo" reset -q --soft "$base_head" && git -C "$scratch/repo" rm -rq --cached . 2>/dev/null || true
@@ -70,7 +78,7 @@ for scaffold in "$evals"/*/scaffold.sh; do
 
   indexed="$scratch/indexed-$name"
   mkdir -p "$indexed"
-  (cd "$indexed" && env HOME="$scratch/home" TMPDIR="$scratch/tmp" GIT_CEILING_DIRECTORIES="$scratch" GIT_INDEX_FILE="$scratch/caller-index" bash "$scaffold") >"$said" 2>&1 || true
+  launch "$indexed" "$scaffold" GIT_CEILING_DIRECTORIES="$scratch" GIT_INDEX_FILE="$scratch/caller-index"
   if [[ -e "$scratch/caller-index" ]]; then
     fail "$name: an inherited GIT_INDEX_FILE let the scaffold write the caller's index"
     rm -f "$scratch/caller-index"

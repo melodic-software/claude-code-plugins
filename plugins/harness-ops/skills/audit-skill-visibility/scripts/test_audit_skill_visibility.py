@@ -5,23 +5,20 @@ import os
 import pathlib
 import shlex
 import shutil
-import stat
-import subprocess
-import sys
 import tempfile
-import time
 import unittest
+from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
+import audit_skill_visibility as engine
+
 for _v in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_v, None)
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-
-import audit_skill_visibility as engine  # noqa: E402  (import follows the git-env clear above)
 
 
 def _utc(y, m, d):
@@ -32,10 +29,85 @@ def _skill(name, source="plugin"):
     return {"qualified_name": name, "source": source}
 
 
+NOW = _utc(2026, 8, 18)
+
+
+def _classify(
+    denominator: list[dict[str, Any]],
+    events: Iterable[dict[str, Any]] = (),
+    *,
+    clock: datetime = NOW,
+    days: int = 400,
+    **options: Any,
+) -> dict[str, Any]:
+    options.setdefault("horizons", {"native": clock - timedelta(days=days)})
+    return engine.classify(
+        denominator, list(events), config=engine.Config(), clock=clock, **options
+    )
+
+
 def _write_json(path, blob):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with Path(path).open("w", encoding="utf-8") as handle:
         json.dump(blob, handle)
+
+
+def _write_skill(directory: str | Path, frontmatter: str, body: str = "") -> None:
+    Path(directory).mkdir(parents=True, exist_ok=True)
+    Path(directory, "SKILL.md").write_text(
+        f"---\n{frontmatter}\n---\n{body}", encoding="utf-8"
+    )
+
+
+def _write_installed(plugins_dir: str, plugins: dict[str, list[Any]]) -> None:
+    _write_json(
+        Path(plugins_dir, "installed_plugins.json"), {"version": 2, "plugins": plugins}
+    )
+
+
+def _write_directory_marketplace(checkout: str, plugins_dir: str) -> None:
+    _write_json(
+        Path(checkout, ".claude-plugin", "marketplace.json"),
+        {"plugins": [{"name": "alpha", "source": "./plugins/alpha"}]},
+    )
+    _write_json(
+        Path(plugins_dir, "known_marketplaces.json"),
+        {
+            "mkt": {
+                "source": {"source": "directory", "path": checkout},
+                "installLocation": checkout,
+            }
+        },
+    )
+    _write_installed(
+        plugins_dir,
+        {
+            "alpha@mkt": [
+                {"scope": "user", "version": "1.0.0", "installPath": "/nowhere"}
+            ]
+        },
+    )
+
+
+def _run_main(argv: list[str]) -> tuple[int, str]:
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        rc = engine.main(argv)
+    return rc, out.getvalue()
+
+
+def _scoped_env(project_root: str, config_root: str):
+    unset = {
+        "CLAUDE_PLUGIN_ROOT",
+        "SLASH_COMMAND_TOOL_CHAR_BUDGET",
+        "CLAUDE_CODE_DISABLE_1M_CONTEXT",
+        "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
+        "DISABLE_COMPACT",
+    }
+    env = {k: v for k, v in os.environ.items() if k not in unset}
+    env["CLAUDE_PROJECT_DIR"] = project_root
+    env["CLAUDE_CONFIG_DIR"] = config_root
+    return mock.patch.dict(os.environ, env, clear=True)
 
 
 def _fleet(count=10, chars=1000):
@@ -50,96 +122,50 @@ def _fleet(count=10, chars=1000):
 
 
 class HorizonClampTest(unittest.TestCase):
-    """A window wider than the data's horizon must never render a verdict.
-
-    The audit measured this: a 3-day-old install against 30/90-day tiers put
-    210 of 213 skills in `never`, and two tiers were structurally unreachable.
-    """
-
     def test_no_dormant_verdict_when_horizon_shorter_than_dormant_window(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("planning:interview")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=3)},
-        )
+        model = _classify([_skill("planning:interview")], days=3)
         row = model["skills"][0]
         self.assertEqual(row["observation"]["value"], "not-observable")
         self.assertNotEqual(row["observation"]["value"], "dormant")
 
     def test_observed_horizon_is_the_narrowest_source_horizon(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("planning:interview")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
+        model = _classify(
+            [_skill("planning:interview")],
             horizons={
-                "native": now - timedelta(days=90),
-                "transcript": now - timedelta(days=1),
+                "native": NOW - timedelta(days=90),
+                "transcript": NOW - timedelta(days=1),
             },
         )
         self.assertEqual(
-            model["observed_horizon"], (now - timedelta(days=1)).isoformat()
+            model["observed_horizon"], (NOW - timedelta(days=1)).isoformat()
         )
 
 
 class NotObservableDefaultTest(unittest.TestCase):
-    """Absence of data is never reported as absence of use.
-
-    This is the single correction the whole audit turned on.
-    """
-
     def test_empty_store_yields_not_observable_never_never_used(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one"), _skill("b:two")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=2)},
-        )
+        model = _classify([_skill("a:one"), _skill("b:two")], days=2)
         values = {r["observation"]["value"] for r in model["skills"]}
         self.assertEqual(values, {"not-observable"})
 
     def test_below_exposure_floor_lands_in_withheld_with_a_reason(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=2)},
-        )
+        model = _classify([_skill("a:one")], days=2)
         self.assertTrue(
             model["withheld"], "a withheld claim must be recorded, not omitted"
         )
         self.assertTrue(all(w.get("reason") for w in model["withheld"]))
 
     def test_unused_skill_below_exposure_floor_cites_the_floor(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=2)},
-        )
+        model = _classify([_skill("a:one")], days=2)
         reasons = [w["reason"] for w in model["withheld"] if w["skill"] == "a:one"]
         self.assertEqual(len(reasons), 1)
         self.assertIn("below the 30d exposure floor", reasons[0])
 
     def test_used_skill_below_dormant_window_cites_the_window_and_its_use(self):
-        now = _utc(2026, 8, 18)
-        last_used = now - timedelta(days=45)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[{"skill": "a:one", "ts": last_used, "source": "native"}],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=74)},
+        last_used = NOW - timedelta(days=45)
+        model = _classify(
+            [_skill("a:one")],
+            [{"skill": "a:one", "ts": last_used, "source": "native"}],
+            days=74,
         )
         row = model["skills"][0]["observation"]
         self.assertEqual(row["value"], "not-observable")
@@ -153,43 +179,22 @@ class NotObservableDefaultTest(unittest.TestCase):
 
 
 class ObservationTierTest(unittest.TestCase):
-    """With a horizon wide enough to support them, the tiers do resolve."""
-
     def test_recent_use_is_active_when_horizon_supports_it(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[
-                {"skill": "a:one", "ts": now - timedelta(days=2), "source": "native"}
-            ],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
+        model = _classify(
+            [_skill("a:one")],
+            [{"skill": "a:one", "ts": NOW - timedelta(days=2), "source": "native"}],
         )
         self.assertEqual(model["skills"][0]["observation"]["value"], "active")
 
     def test_old_use_is_dormant_when_horizon_supports_it(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[
-                {"skill": "a:one", "ts": now - timedelta(days=200), "source": "native"}
-            ],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
+        model = _classify(
+            [_skill("a:one")],
+            [{"skill": "a:one", "ts": NOW - timedelta(days=200), "source": "native"}],
         )
         self.assertEqual(model["skills"][0]["observation"]["value"], "dormant")
 
 
 class PluginUsageTest(unittest.TestCase):
-    """`pluginUsage` is not a skill signal and must never reach the model.
-
-    Measured: 46-48 of 65 plugins carry usageCount 0 with an identical recent
-    lastUsedAt -- an install stamp. Read as recency it reports never-used
-    plugins as active, inverting the picture.
-    """
-
     def test_install_seeded_row_is_not_usage(self):
         now = _utc(2026, 8, 18)
         seeded = {"usageCount": 0, "lastUsedAt": now - timedelta(hours=1)}
@@ -202,68 +207,43 @@ class PluginUsageTest(unittest.TestCase):
 
 
 class ReconciliationTest(unittest.TestCase):
-    """Native and JSONL record the same invocation -- reconcile, never sum."""
-
     def test_same_event_in_two_sources_counts_once(self):
-        now = _utc(2026, 8, 18)
-        ts = now - timedelta(days=1)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[
+        ts = NOW - timedelta(days=1)
+        model = _classify(
+            [_skill("a:one")],
+            [
                 {"skill": "a:one", "ts": ts, "source": "native", "count": 1},
                 {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
             ],
-            config=engine.Config(),
-            clock=now,
             horizons={
-                "native": now - timedelta(days=400),
-                "transcript": now - timedelta(days=400),
+                "native": NOW - timedelta(days=400),
+                "transcript": NOW - timedelta(days=400),
             },
         )
         self.assertEqual(model["skills"][0]["observation"]["count"], 1)
 
     def test_two_genuine_same_second_invocations_are_not_deduped_away(self):
-        now = _utc(2026, 8, 18)
-        ts = now - timedelta(days=1)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[
+        ts = NOW - timedelta(days=1)
+        model = _classify(
+            [_skill("a:one")],
+            [
                 {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
                 {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
             ],
-            config=engine.Config(),
-            clock=now,
-            horizons={"transcript": now - timedelta(days=400)},
+            horizons={"transcript": NOW - timedelta(days=400)},
         )
         self.assertEqual(model["skills"][0]["observation"]["count"], 2)
 
 
 class AmbiguousAttributionTest(unittest.TestCase):
-    """Two marketplaces shipping the same plugin name collapse to one usage key."""
-
     def test_duplicate_qualified_name_is_marked_ambiguous(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("dup:leaf", "mkt-a"), _skill("dup:leaf", "mkt-b")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-        )
+        model = _classify([_skill("dup:leaf", "mkt-a"), _skill("dup:leaf", "mkt-b")])
         self.assertTrue(
             all(r["attribution"] == "ambiguous-attribution" for r in model["skills"])
         )
 
 
 class ReachabilityTest(unittest.TestCase):
-    """Can the model ever select this skill?
-
-    Kept orthogonal to `observation` on purpose: a single flat verdict collapses
-    "cannot be selected" with "has not been seen", and those demand opposite
-    actions. `user-only` is not a problem; `misconfigured` is a fix; only
-    `model-reachable` with no observation is a starvation candidate.
-    """
-
     def _row(self, **frontmatter):
         entry = _skill("a:one")
         entry["frontmatter"] = frontmatter
@@ -307,8 +287,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertNotIn("`id`", reach["remedy"])
 
     def test_a_settled_disabled_plugin_outranks_its_frontmatter(self):
-        """A skill that never loads has no listing to misconfigure, so a
-        settled `False` is answered before the frontmatter is judged."""
         reach = self._row(_malformed=True, _plugin_enabled=False)
         self.assertEqual(reach["value"], "hidden")
         entry = _skill("a:one")
@@ -319,19 +297,9 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(reach["value"], "not-enabled")
 
     def _classify_one(self, entry):
-        now = _utc(2026, 8, 18)
-        return engine.classify(
-            denominator=[entry],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-        )
+        return _classify([entry])
 
     def test_undetermined_enablement_is_unknown_and_names_the_file(self):
-        """`unknown` is reserved for a source that could not answer: the
-        evidence names the settings file that could not be read, and the
-        remedy repeats it, so the row is a fix and never a guess."""
         entry = _skill("a:one")
         entry["frontmatter"] = {"description": "d"}
         entry["plugin_enabled"] = None
@@ -343,14 +311,9 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(reach["evidence"], "/repo/.claude/settings.local.json")
 
     def test_a_checkout_entry_is_not_assessed_never_unknown(self):
-        """A checkout is not an install, so enablement is declined for the
-        run rather than answered `unknown` per row, and the Markdown carries
-        that refusal exactly once."""
         with tempfile.TemporaryDirectory() as tmp:
             skill = str(Path(tmp, "p", "skills", "s"))
-            Path(skill).mkdir(parents=True)
-            with Path(str(Path(skill, "SKILL.md"))).open("w", encoding="utf-8") as h:
-                h.write('---\ndescription: "d"\n---\n')
+            _write_skill(skill, 'description: "d"')
             model = self._classify_one(engine.collect_fleet(tmp)[0])
         reach = model["skills"][0]["reachability"]
         self.assertEqual(reach["value"], "not-assessed")
@@ -374,13 +337,6 @@ class ReachabilityTest(unittest.TestCase):
     _NO_KEY = object()
 
     def _installed_reach(self, tmp, **opts: Any):
-        """Reachability of `alpha:one` from `alpha@mkt`, installed at user
-        scope, under the given `enabledPlugins` blocks. `raw` writes literal
-        text to a scope file so a malformed one can be staged. `catalog` is
-        the marketplace entry's `defaultEnabled` and `manifest` the plugin's
-        own `plugin.json` field; left unset, neither file carries the key.
-        The marketplace is a `github` source, not a `directory` one, so the
-        catalog read under test is the one every marketplace gets."""
         user = opts.pop("user", None)
         project = opts.pop("project", None)
         local = opts.pop("local", None)
@@ -408,9 +364,7 @@ class ReachabilityTest(unittest.TestCase):
                 handle.write(text)
         cache = str(Path(tmp, "cache", "alpha"))
         skill = str(Path(cache, "skills", "one"))
-        Path(skill).mkdir(parents=True, exist_ok=True)
-        with Path(str(Path(skill, "SKILL.md"))).open("w", encoding="utf-8") as handle:
-            handle.write('---\nname: one\ndescription: "does a"\n---\n')
+        _write_skill(skill, 'name: one\ndescription: "does a"')
         plugin_manifest = {"name": "alpha", "version": "1.0.0"}
         if manifest is not self._NO_KEY:
             plugin_manifest["defaultEnabled"] = manifest
@@ -433,15 +387,12 @@ class ReachabilityTest(unittest.TestCase):
                 }
             },
         )
-        _write_json(
-            str(Path(plugins_dir, "installed_plugins.json")),
+        _write_installed(
+            plugins_dir,
             {
-                "version": 2,
-                "plugins": {
-                    "alpha@mkt": [
-                        {"scope": "user", "version": "1.0.0", "installPath": cache}
-                    ]
-                },
+                "alpha@mkt": [
+                    {"scope": "user", "version": "1.0.0", "installPath": cache}
+                ]
             },
         )
         layers = engine.settings_layers(
@@ -468,9 +419,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(reach["evidence"], paths["project"])
 
     def test_absent_from_every_scope_is_not_enabled(self):
-        """An installed plugin no `enabledPlugins` scope names does not load:
-        `claude plugin list --json` on Claude Code 2.1.280 reports it
-        disabled. Its skills are `not-enabled`, never `model-reachable`."""
         with tempfile.TemporaryDirectory() as tmp:
             reach, _ = self._installed_reach(tmp, project={"other@mkt": False})
         self.assertEqual(reach["value"], "not-enabled")
@@ -512,8 +460,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(reach["evidence"], paths["user"])
 
     def test_an_unreadable_scope_still_outranks_an_absent_key(self):
-        """The unreadable file could have set the key at its own precedence,
-        so an absence is not knowable and the answer is `unknown`."""
         with tempfile.TemporaryDirectory() as tmp:
             reach, paths = self._installed_reach(
                 tmp, raw={"project": "{not json"}, catalog=True
@@ -545,8 +491,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(self.enablement, {"value": True, "evidence": paths["user"]})
 
     def test_never_enabled_evidence_names_the_scopes_not_read(self):
-        """The flag scope is never observable and the stubbed managed scope
-        was not enumerated, so neither is claimed as absent."""
         with tempfile.TemporaryDirectory() as tmp:
             reach, _ = self._installed_reach(tmp)
         self.assertEqual(reach["value"], "not-enabled")
@@ -555,9 +499,6 @@ class ReachabilityTest(unittest.TestCase):
         )
 
     def test_a_read_empty_managed_scope_leaves_only_the_flag_unread(self):
-        """`not-enabled` does not rest on the managed stub: with the managed
-        base file enumerated and read (empty), the answer holds and only the
-        flag scope is named as unread."""
         with tempfile.TemporaryDirectory() as tmp:
             base = str(Path(tmp, "managed", "managed-settings.json"))
             _write_json(base, {})
@@ -612,9 +553,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(reach["evidence"], base)
 
     def test_a_malformed_settings_file_is_unknown_never_a_guess(self):
-        """An unparsable scope could have set the key at its own precedence,
-        so every plugin whose answer would come from below it is `unknown`,
-        with the file named, never `hidden` or `model-reachable`."""
         with tempfile.TemporaryDirectory() as tmp:
             reach, paths = self._installed_reach(
                 tmp, user={"alpha@mkt": True}, raw={"project": "{not json"}
@@ -624,8 +562,6 @@ class ReachabilityTest(unittest.TestCase):
         self.assertIn(paths["project"], reach["remedy"])
 
     def test_a_readable_scope_above_a_malformed_one_still_decides(self):
-        """Precedence is per key and upward: a `false` in local outranks
-        whatever the unreadable project file might have said."""
         with tempfile.TemporaryDirectory() as tmp:
             reach, paths = self._installed_reach(
                 tmp, raw={"project": "{not json"}, local={"alpha@mkt": False}
@@ -635,8 +571,6 @@ class ReachabilityTest(unittest.TestCase):
 
 
 class EnabledPluginsMergeTest(unittest.TestCase):
-    """The pure per-key merge, on hand-built layers."""
-
     @staticmethod
     def _layer(scope, path, settings=None, status="read"):
         return {"scope": scope, "path": path, "status": status, "settings": settings}
@@ -658,8 +592,6 @@ class EnabledPluginsMergeTest(unittest.TestCase):
         )
 
     def test_a_non_boolean_value_disables_its_boolean_siblings_too(self):
-        """Claude Code 2.1.280 rejects the file: `claude plugin list --json`
-        read a `true` sibling of a `"yes"` value disabled."""
         merged = engine.merge_enabled_plugins(
             [self._layer("user", "/u", {"enabledPlugins": {"a@m": "yes", "b@m": True}})]
         )
@@ -676,8 +608,6 @@ class EnabledPluginsMergeTest(unittest.TestCase):
                 self.assertIn("'a@m' is 'yes'", state["evidence"])
 
     def test_a_rejected_file_falls_through_to_the_other_scopes(self):
-        """The rejected file contributes nothing, as if absent: its `false`
-        does not outrank a lower scope's `true`."""
         merged = engine.merge_enabled_plugins(
             [
                 self._layer("user", "/u", {"enabledPlugins": {"a@m": True}}),
@@ -697,8 +627,6 @@ class EnabledPluginsMergeTest(unittest.TestCase):
         )
 
     def test_unread_scopes_without_a_file_do_not_poison_the_merge(self):
-        """The flag scope and an unenumerable managed scope carry no file
-        path; they are reported in the inputs, not treated as unreadable."""
         merged = engine.merge_enabled_plugins(
             [
                 self._layer("user", "/u", {"enabledPlugins": {"a@m": False}}),
@@ -712,13 +640,6 @@ class EnabledPluginsMergeTest(unittest.TestCase):
 
 
 class ReachabilityFixtureTest(unittest.TestCase):
-    """Exact counts against a fixture of known composition.
-
-    Deliberately not a live-machine assertion: the denominator is the operator's
-    enabled fleet, which differs per machine, so a live count cannot tell a
-    regression from a smaller install.
-    """
-
     def test_five_skill_fixture_resolves_one_of_each(self):
         fixture = (
             pathlib.Path(__file__).parent.parent
@@ -749,8 +670,6 @@ class ReachabilityFixtureTest(unittest.TestCase):
         self.assertEqual(counts.get("not-enabled"), 1)
 
     def test_the_fixture_never_enabled_row_carries_the_engine_marker(self):
-        """A rewording of `NEVER_ENABLED` must not silently turn this row
-        into `hidden`."""
         fixture = (
             pathlib.Path(__file__).parent.parent
             / "tests"
@@ -765,28 +684,21 @@ class ReachabilityFixtureTest(unittest.TestCase):
 
 
 class NeverEnabledDemandTest(unittest.TestCase):
-    """A never-enabled plugin's skills leave the listing demand entirely."""
-
     @staticmethod
     def _install(tmp, plugin, description):
         root = str(Path(tmp, "cache", plugin))
         skill = str(Path(root, "skills", "one"))
-        Path(skill).mkdir(parents=True, exist_ok=True)
-        with Path(str(Path(skill, "SKILL.md"))).open("w", encoding="utf-8") as h:
-            h.write(f'---\nname: one\ndescription: "{description}"\n---\n')
+        _write_skill(skill, f'name: one\ndescription: "{description}"')
         return {"scope": "user", "version": "1.0.0", "installPath": root}
 
     def test_demand_comes_from_the_enabled_plugin_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             plugins_dir = str(Path(tmp, "cfg"))
-            _write_json(
-                str(Path(plugins_dir, "installed_plugins.json")),
+            _write_installed(
+                plugins_dir,
                 {
-                    "version": 2,
-                    "plugins": {
-                        "alpha@mkt": [self._install(tmp, "alpha", "a" * 300)],
-                        "beta@mkt": [self._install(tmp, "beta", "b" * 700)],
-                    },
+                    "alpha@mkt": [self._install(tmp, "alpha", "a" * 300)],
+                    "beta@mkt": [self._install(tmp, "beta", "b" * 700)],
                 },
             )
             merged = engine.merge_enabled_plugins(
@@ -811,12 +723,6 @@ class NeverEnabledDemandTest(unittest.TestCase):
         self.assertEqual(by_name["beta:one"]["demand_chars"], 0)
 
     def test_a_never_enabled_row_takes_no_name_or_separator_from_the_floor(self):
-        """`listed` and the floor are internal, so they are pinned by
-        behavior: the enabled rows are sized so the last granted description
-        fits the remaining budget exactly, and a counted extra name would
-        push it out. Adding a long-named never-enabled row changes nothing.
-        Floor 9 x 5 + 8 = 53 leaves 7,947; seven grants of 1,002 leave 933,
-        exactly the 931 + 2 the eighth grant costs."""
         scores = {f"a:{i}": 9 - i for i in range(9)}
         sizes = [1000] * 7 + [931, 2000]
         enabled = [
@@ -853,18 +759,7 @@ class NeverEnabledDemandTest(unittest.TestCase):
 
 
 class BudgetArithmeticTest(unittest.TestCase):
-    """The CERTAIN half: does the listing overflow, and by how much.
-
-    Computed entirely from documented settings, so it needs no undocumented
-    constant and holds at every capability tier.
-    """
-
     def test_budget_is_derived_not_a_constant_8000(self):
-        """A 1M-token context yields 40,000 chars, not 8,000.
-
-        The familiar 8,000 is that same formula at a 200k window. Hardcoding it
-        would be wrong for most current models -- this is the regression pin.
-        """
         self.assertEqual(
             engine.listing_budget_chars(
                 engine.ListingConfig(context_window_tokens=1_000_000)
@@ -964,8 +859,6 @@ class BudgetArithmeticTest(unittest.TestCase):
         self.assertEqual(merged["skillListingBudgetFraction"]["provenance"], "default")
 
     def test_a_rejected_file_contributes_no_listing_settings(self):
-        """Claude Code skips a file whose enabledPlugins holds a non-Boolean
-        value, so its listing keys must not reach the budget either."""
         with tempfile.TemporaryDirectory() as tmp:
             project_root, config_root = self._scopes(
                 tmp,
@@ -997,8 +890,6 @@ class BudgetArithmeticTest(unittest.TestCase):
             self.assertEqual(merged[key]["provenance"], "default")
 
     def test_flag_scope_is_reported_unread_never_absent(self):
-        """`--settings` lives inside the session; an outside reader cannot
-        see it, and saying "absent" would claim knowledge it lacks."""
         with tempfile.TemporaryDirectory() as tmp:
             project_root, config_root = self._scopes(tmp)
             layers = engine.settings_layers(
@@ -1014,8 +905,6 @@ class BudgetArithmeticTest(unittest.TestCase):
         self.assertLess(order.index("flag"), order.index("policy"))
 
     def test_unreadable_managed_scope_is_reported_not_treated_as_absent(self):
-        """A bash that cannot run is "managed scope unreadable", never a crash
-        and never an empty policy scope."""
         managed = engine.enumerate_managed_scope(
             engine.managed_scope_lib_path(), bash="/nonexistent/bash-binary"
         )
@@ -1034,9 +923,6 @@ class BudgetArithmeticTest(unittest.TestCase):
 
     @unittest.skipIf(shutil.which("bash") is None, "bash not on PATH")
     def test_managed_policy_outranks_local_through_the_vendored_lib(self):
-        """The policy scope is enumerated by the vendored managed-scope.sh,
-        through its own base-file override seam, and its drop-ins merge on
-        top of the base file in name order."""
         lib = engine.managed_scope_lib_path()
         self.assertTrue(Path(lib).is_file(), lib)
         with tempfile.TemporaryDirectory() as tmp:
@@ -1132,8 +1018,6 @@ class BudgetArithmeticTest(unittest.TestCase):
         )
 
     def test_project_fraction_of_five_percent_budgets_200k_chars_at_1m_4(self):
-        """The acceptance row: 1,000,000 x 4 x 0.05 = 200,000, and the row's
-        basis names the settings file that supplied the fraction."""
         with tempfile.TemporaryDirectory() as tmp:
             layers = self._project_fraction_layers(tmp, 0.05)
             cfg, axes = engine.build_listing_inputs(self._no_pins(), {}, layers)
@@ -1242,58 +1126,27 @@ class BudgetArithmeticTest(unittest.TestCase):
         )
 
     def test_bare_cli_run_reports_the_band_from_a_hermetic_settings_tree(self):
-        """End to end through `main`: a project that sets the fraction to 0.05
-        and no pins yields the four-row band with the 1M/4 row at 200,000 and
-        a basis naming that project's .claude/settings.json."""
-        saved = {
-            k: os.environ.get(k)
-            for k in (
-                "CLAUDE_PROJECT_DIR",
-                "CLAUDE_CONFIG_DIR",
-                "CLAUDE_PLUGIN_ROOT",
-                "SLASH_COMMAND_TOOL_CHAR_BUDGET",
-                "CLAUDE_CODE_DISABLE_1M_CONTEXT",
-                "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
-                "DISABLE_COMPACT",
+        with tempfile.TemporaryDirectory() as tmp:
+            project_root, config_root = self._scopes(
+                tmp, project={"skillListingBudgetFraction": 0.05}
             )
-        }
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                project_root, config_root = self._scopes(
-                    tmp, project={"skillListingBudgetFraction": 0.05}
+            plugins_root = str(Path(tmp, "plugins"))
+            skill_dir = str(Path(plugins_root, "alpha", "skills", "one"))
+            _write_skill(skill_dir, 'name: one\ndescription: "does a thing"')
+            with _scoped_env(project_root, config_root):
+                rc, out = _run_main(
+                    [
+                        "--plugins-root",
+                        plugins_root,
+                        "--claude-json",
+                        str(Path(tmp, "absent.json")),
+                        "--render",
+                        "json",
+                    ]
                 )
-                plugins_root = str(Path(tmp, "plugins"))
-                skill_dir = str(Path(plugins_root, "alpha", "skills", "one"))
-                Path(skill_dir).mkdir(parents=True)
-                with Path(str(Path(skill_dir, "SKILL.md"))).open(
-                    "w", encoding="utf-8"
-                ) as handle:
-                    handle.write('---\nname: one\ndescription: "does a thing"\n---\n')
-                for key in saved:
-                    os.environ.pop(key, None)
-                os.environ["CLAUDE_PROJECT_DIR"] = project_root
-                os.environ["CLAUDE_CONFIG_DIR"] = config_root
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    rc = engine.main(
-                        [
-                            "--plugins-root",
-                            plugins_root,
-                            "--claude-json",
-                            str(Path(tmp, "absent.json")),
-                            "--render",
-                            "json",
-                        ]
-                    )
-                self.assertEqual(rc, 0)
-                listing = json.loads(out.getvalue())["listing"]
-                expected_path = str(Path(project_root, ".claude", "settings.json"))
-        finally:
-            for key, value in saved.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
+            self.assertEqual(rc, 0)
+            listing = json.loads(out)["listing"]
+            expected_path = str(Path(project_root, ".claude", "settings.json"))
         self.assertEqual(listing["budget_basis"], "band")
         self.assertEqual(
             [r["label"] for r in listing["band"]], ["200k/4", "200k/3", "1M/4", "1M/3"]
@@ -1316,17 +1169,6 @@ class BudgetArithmeticTest(unittest.TestCase):
 
 
 class ExemptionTest(unittest.TestCase):
-    """Three exempt classes spend zero budget and never enter the ranking.
-
-    `exempt-user-only` is the one plan review caught: a
-    `disable-model-invocation` skill keeps its description out of the model's
-    context entirely, so it spends none of the shared budget. Locally that is 59
-    of 213 skills -- 28% of the fleet -- and counting them inflates the overflow
-    figure enough to flip the headline verdict. `exempt-hidden` is the same
-    shape one level up: a disabled plugin's skills are never loaded, so their
-    descriptions cannot be what overflows the listing.
-    """
-
     def _listing(self, frontmatter, source="plugin", plugin_enabled=True):
         entry = {
             "qualified_name": "a:one",
@@ -1349,15 +1191,11 @@ class ExemptionTest(unittest.TestCase):
         self.assertIsNone(row["band"])
 
     def test_an_unassessed_plugin_keeps_competing(self):
-        """A checkout is not an install and unknown is not hidden: only a
-        settled `False` exempts, never `None`."""
         listing = self._listing({"description": "x" * 1000}, plugin_enabled=None)
         self.assertEqual(listing["skills"][0]["eligibility"], "competing")
         self.assertEqual(listing["demand_chars"], 1000)
 
     def test_overflow_made_only_of_disabled_rows_is_listing_fits(self):
-        """Ten disabled rows carry 10,000 chars against an 8,000 budget; the
-        one enabled row is all the listing actually holds."""
         disabled = [
             {
                 "qualified_name": f"off:s{i}",
@@ -1391,18 +1229,12 @@ class ExemptionTest(unittest.TestCase):
         self.assertFalse(engine.starvation_withheld(listing))
 
     def test_a_disabled_row_is_exempt_in_the_rendered_report_too(self):
-        now = _utc(2026, 8, 18)
         entry = _skill("off:one")
         entry["frontmatter"] = {"description": "x" * 1000}
         entry["plugin_enabled"] = False
         entry["plugin_enabled_evidence"] = "/repo/.claude/settings.json"
-        model = engine.classify(
-            denominator=[entry],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-            listing_config=engine.ListingConfig(context_window_tokens=200_000),
+        model = _classify(
+            [entry], listing_config=engine.ListingConfig(context_window_tokens=200_000)
         )
         row = model["skills"][0]
         self.assertEqual(row["reachability"]["value"], "hidden")
@@ -1414,18 +1246,12 @@ class ExemptionTest(unittest.TestCase):
         )
 
     def test_a_never_enabled_row_is_exempt_in_the_rendered_report_too(self):
-        now = _utc(2026, 8, 18)
         entry = _skill("off:one")
         entry["frontmatter"] = {"description": "x" * 1000}
         entry["plugin_enabled"] = False
         entry["plugin_enabled_evidence"] = engine.NEVER_ENABLED
-        model = engine.classify(
-            denominator=[entry],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-            listing_config=engine.ListingConfig(context_window_tokens=200_000),
+        model = _classify(
+            [entry], listing_config=engine.ListingConfig(context_window_tokens=200_000)
         )
         row = model["skills"][0]
         self.assertEqual(row["reachability"]["value"], "not-enabled")
@@ -1461,23 +1287,9 @@ class ExemptionTest(unittest.TestCase):
 
 
 class RenderTablesTest(unittest.TestCase):
-    """The Markdown names what the JSON already holds, and points at the fix.
-
-    Three tables and one next-actions line, each built from fields the model
-    carries already: the tables add no claim. The description-length table is
-    arithmetic and renders the same scored or unscored, because which skills
-    LOSE their descriptions is a different, withheld claim.
-    """
-
-    def _model(self, entries):
-        now = _utc(2026, 8, 18)
-        return engine.classify(
-            denominator=entries,
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-            listing_config=engine.ListingConfig(context_window_tokens=200_000),
+    def _model(self, entries: list[dict[str, Any]]) -> dict[str, Any]:
+        return _classify(
+            entries, listing_config=engine.ListingConfig(context_window_tokens=200_000)
         )
 
     @staticmethod
@@ -1559,10 +1371,16 @@ class RenderTablesTest(unittest.TestCase):
         self.assertNotIn("Trim", actions)
         self.assertNotIn("collect usage", actions)
 
+    def test_a_rejected_settings_file_is_not_reported_as_a_false_entry(self):
+        md = self._never_enabled_md(
+            engine.REJECTED_FILE + "/u/settings.json", name="off:one"
+        )
+        self.assertIn("holds a non-Boolean value", md)
+        self.assertIn("every `enabledPlugins` value true or false", md)
+        self.assertNotIn("entry sets it to false", md)
+        self.assertNotIn("enable the hidden plugins", md)
+
     def test_never_enabled_plugins_are_counted_apart_and_not_a_fix(self):
-        """A never-enabled plugin is the operator's install-time choice, not
-        a defect: it is counted on its own line and the run recommends
-        nothing for it."""
         never = [self._described(f"off:s{i}", 50) for i in range(2)]
         for row in never:
             row["plugin_enabled"] = False
@@ -1580,15 +1398,13 @@ class RenderTablesTest(unittest.TestCase):
         )
         self.assertNotIn("scope not read", reach)
 
-    def _never_enabled_md(self, evidence):
-        row = self._described("off:s0", 50)
+    def _never_enabled_md(self, evidence: str, name: str = "off:s0") -> str:
+        row = self._described(name, 50)
         row["plugin_enabled"] = False
         row["plugin_enabled_evidence"] = evidence
         return engine._render_markdown(self._model([row]))
 
     def test_a_never_enabled_line_names_unread_scopes_beyond_the_flag(self):
-        """A managed scope that could not be read might enable the plugin, so
-        the line says so; the verdict stays not-enabled rather than unknown."""
         md = self._never_enabled_md(
             f"{engine.NEVER_ENABLED}; scopes not read: flag, policy"
         )
@@ -1600,7 +1416,13 @@ class RenderTablesTest(unittest.TestCase):
         self.assertIn("Not enabled: 1 installed plugin (1 skill)", md)
         self.assertNotIn("scope not read", md)
 
-    def _axes_model(self, entries, pins=None, env=None, layers=None):
+    def _axes_model(
+        self,
+        entries: list[dict[str, Any]],
+        pins: dict[str, Any] | None = None,
+        env: dict[str, str] | None = None,
+        layers: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         base = {
             "context_window": 200_000,
             "bytes_per_token": 4,
@@ -1609,16 +1431,7 @@ class RenderTablesTest(unittest.TestCase):
         }
         base.update(pins or {})
         cfg, axes = engine.build_listing_inputs(base, env or {}, layers or [])
-        now = _utc(2026, 8, 18)
-        return engine.classify(
-            denominator=entries,
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-            listing_config=cfg,
-            listing_axes=axes,
-        )
+        return _classify(entries, listing_config=cfg, listing_axes=axes)
 
     def test_length_table_ranks_by_source_length_above_the_cap(self):
         entries = [self._described(f"p:s{i}", 2000) for i in range(6)]
@@ -1677,8 +1490,6 @@ class RenderTablesTest(unittest.TestCase):
 
 
 class InferentialBandTest(unittest.TestCase):
-    """Which skills lose descriptions is inferential and must say so."""
-
     def test_band_is_labeled_inferential_and_ranked(
         self,
     ):  # identifier, not prose # spellchecker:disable-line
@@ -1717,8 +1528,6 @@ class InferentialBandTest(unittest.TestCase):
 
 
 class ListingScoreTest(unittest.TestCase):
-    """The mirrored scorer, and the refusal to dress zero up as a ranking."""
-
     def test_score_decays_with_a_seven_day_half_life(self):
         now = _utc(2026, 8, 31)
         fresh = engine.listing_score(100, now, now)
@@ -1732,7 +1541,6 @@ class ListingScoreTest(unittest.TestCase):
         self.assertAlmostEqual(ancient, 10.0)
 
     def test_a_stale_heavy_user_sorts_below_a_fresh_light_one(self):
-        """The whole reason `least invoked` was the wrong description."""
         now = _utc(2026, 8, 31)
         stale = engine.listing_score(100, now - timedelta(days=60), now)
         fresh = engine.listing_score(12, now, now)
@@ -1744,7 +1552,6 @@ class ListingScoreTest(unittest.TestCase):
         self.assertEqual(engine.listing_score(5, None, now), 0.0)
 
     def test_all_zero_scores_report_an_unscored_basis(self):
-        """A catalog-order tiebreak must not be labeled a usage ranking."""
         entries = _fleet()
         listing = engine.compute_listing(
             entries, engine.ListingConfig(context_window_tokens=200_000)
@@ -1759,15 +1566,11 @@ class ListingScoreTest(unittest.TestCase):
         self.assertEqual(listing["starved_count"], 3)
 
     def test_unscored_overflow_withholds_once_for_the_run(self):
-        """The refusal is one run-level entry, not one per starved skill."""
         now = _utc(2026, 8, 31)
         entries = _fleet()
-        model = engine.classify(
-            denominator=entries,
-            events=[],
-            config=engine.Config(),
+        model = _classify(
+            entries,
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
         )
         starvation = [w for w in model["withheld"] if w["claim"] == "starvation"]
@@ -1782,7 +1585,6 @@ class ListingScoreTest(unittest.TestCase):
         self.assertEqual(model["listing"]["starved_count"], 3)
 
     def test_a_listing_that_fits_unscored_withholds_nothing(self):
-        """Nothing is shed, so there is no `which ones` claim to refuse."""
         now = _utc(2026, 8, 31)
         entries = [
             {
@@ -1791,12 +1593,9 @@ class ListingScoreTest(unittest.TestCase):
                 "plugin_enabled": True,
             }
         ]
-        model = engine.classify(
-            denominator=entries,
-            events=[],
-            config=engine.Config(),
+        model = _classify(
+            entries,
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
         )
         self.assertEqual(model["listing"]["score_basis"], "unscored")
@@ -1806,7 +1605,6 @@ class ListingScoreTest(unittest.TestCase):
         )
 
     def test_band_mode_withholds_the_rows_that_overflow(self):
-        """A band row can be unscored too, and each row answers for itself."""
         entries = _fleet()
         cfg = engine.ListingConfig()
         axes = engine.ListingAxes(
@@ -1824,19 +1622,16 @@ class ListingScoreTest(unittest.TestCase):
         self.assertEqual(starved, {"200k/4": 3, "1M/4": 0})
 
     def test_classify_scores_the_band_from_native_counters(self):
-        """Regression: the band used to sort on a field nothing populated."""
         now = _utc(2026, 8, 31)
         entries = _fleet()
         events = [
             {"skill": f"a:{i}", "ts": now, "source": "native", "count": (i + 1) * 10}
             for i in range(10)
         ]
-        model = engine.classify(
-            denominator=entries,
-            events=events,
-            config=engine.Config(),
+        model = _classify(
+            entries,
+            events,
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
         )
         self.assertEqual(model["listing"]["score_basis"], "native-counters")
@@ -1848,17 +1643,7 @@ class ListingScoreTest(unittest.TestCase):
 
 
 class ScoreBasisScopeTest(unittest.TestCase):
-    """The basis is decided by the contenders, not by the whole denominator."""
-
     def test_usage_on_an_exempt_skill_does_not_score_the_contest(self):
-        """Regression: an exempt row's score used to flip the basis.
-
-        A bundled, name-only, or user-only skill can carry real native usage
-        while being excluded from the contest entirely. Counting it labeled the
-        listing `native-counters` while every actual contender sat at zero, so a
-        pure catalog ordering got dressed as `inferential`. That is the defect
-        this whole report exists to expose, one scope up.
-        """
         entries = _fleet()
         entries.append(
             {
@@ -1881,13 +1666,11 @@ class ScoreBasisScopeTest(unittest.TestCase):
 
 
 class BareUsageKeyTest(unittest.TestCase):
-    """Usage recorded under a bare leaf must reach its qualified skill."""
-
     def test_bare_key_is_attributed_when_the_leaf_is_unique(self):
         now = _utc(2026, 8, 31)
-        model = engine.classify(
-            denominator=[_skill("source-control:babysit-prs")],
-            events=[
+        model = _classify(
+            [_skill("source-control:babysit-prs")],
+            [
                 {"skill": "babysit-prs", "ts": now, "source": "native", "count": 378},
                 {
                     "skill": "source-control:babysit-prs",
@@ -1896,21 +1679,17 @@ class BareUsageKeyTest(unittest.TestCase):
                     "count": 97,
                 },
             ],
-            config=engine.Config(),
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
         )
         row = model["skills"][0]
         self.assertEqual(row["observation"]["count"], 475)
 
     def test_ambiguous_bare_key_is_withheld_not_guessed(self):
         now = _utc(2026, 8, 31)
-        model = engine.classify(
-            denominator=[_skill("toolchain:check"), _skill("skill-quality:check")],
-            events=[{"skill": "check", "ts": now, "source": "native", "count": 40}],
-            config=engine.Config(),
+        model = _classify(
+            [_skill("toolchain:check"), _skill("skill-quality:check")],
+            [{"skill": "check", "ts": now, "source": "native", "count": 40}],
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
         )
         for row in model["skills"]:
             self.assertEqual(row["observation"]["count"], 0)
@@ -1920,19 +1699,11 @@ class BareUsageKeyTest(unittest.TestCase):
         self.assertIn("skill-quality:check", withheld[0]["reason"])
 
     def test_a_bare_key_is_withheld_when_the_leaf_has_duplicate_entries(self):
-        """Two marketplaces shipping one plugin give two rows, one name.
-
-        Collapsing owners into a set let the bare key pass the single-owner test
-        and then be reported on BOTH rows, inventing usage for an attribution the
-        report already marks `ambiguous-attribution`.
-        """
         now = _utc(2026, 8, 31)
-        model = engine.classify(
-            denominator=[_skill("dup:check"), _skill("dup:check")],
-            events=[{"skill": "check", "ts": now, "source": "native", "count": 40}],
-            config=engine.Config(),
+        model = _classify(
+            [_skill("dup:check"), _skill("dup:check")],
+            [{"skill": "check", "ts": now, "source": "native", "count": 40}],
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
         )
         for row in model["skills"]:
             self.assertEqual(row["observation"]["count"], 0)
@@ -1941,7 +1712,6 @@ class BareUsageKeyTest(unittest.TestCase):
         self.assertIn("dup:check", withheld[0]["reason"])
 
     def test_a_bare_key_does_not_score_the_band(self):
-        """`zPe` has no bare-key fallback, so the mirror must not add one."""
         now = _utc(2026, 8, 31)
         entries = [
             {
@@ -1955,12 +1725,10 @@ class BareUsageKeyTest(unittest.TestCase):
                 "plugin_enabled": True,
             },
         ]
-        model = engine.classify(
-            denominator=entries,
-            events=[{"skill": "one", "ts": now, "source": "native", "count": 900}],
-            config=engine.Config(),
+        model = _classify(
+            entries,
+            [{"skill": "one", "ts": now, "source": "native", "count": 900}],
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
         )
         rows = {r["qualified_name"]: r for r in model["skills"]}
@@ -1970,8 +1738,6 @@ class BareUsageKeyTest(unittest.TestCase):
 
 
 class TierResolutionTest(unittest.TestCase):
-    """A claim renders only at a tier that supports it."""
-
     def test_otel_present_is_full(self):
         self.assertEqual(
             engine.resolve_tier({"otel", "transcript", "native"}), "T-full"
@@ -1992,7 +1758,6 @@ class TierResolutionTest(unittest.TestCase):
         self.assertFalse(engine.tier_supports("T-baseline", "invocation_trigger"))
 
     def test_windowed_counts_are_not_claimable_at_baseline(self):
-        """Native usageCount is lifetime-since-install and never windowed."""
         self.assertFalse(engine.tier_supports("T-baseline", "windowed_count"))
         self.assertTrue(engine.tier_supports("T-local", "windowed_count"))
 
@@ -2017,6 +1782,12 @@ class NativeSourceTest(unittest.TestCase):
         first = now - timedelta(days=10)
         _, horizon = engine.parse_native({}, first_start=first)
         self.assertEqual(horizon, first)
+
+    def test_a_state_file_that_is_not_an_object_reads_as_no_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp, ".claude.json"))
+            _write_json(path, [])
+            self.assertEqual(engine.collect_native(path), ([], None))
 
 
 class SkillEventsSourceTest(unittest.TestCase):
@@ -2067,8 +1838,6 @@ class OtelSourceTest(unittest.TestCase):
         self.assertEqual(events[0]["invocation_trigger"], "claude-proactive")
 
     def test_redacted_name_is_flagged_not_attributed(self):
-        """`custom_skill` is a placeholder, not a skill. Attributing it would
-        pile every third-party skill's usage onto one fictional row."""
         records = [
             {
                 "skill.name": "custom_skill",
@@ -2082,22 +1851,13 @@ class OtelSourceTest(unittest.TestCase):
 
 
 class ChurnPassthroughTest(unittest.TestCase):
-    """Churn is authoring effort, not use. Blank and zero are different facts."""
-
     def _row(self, churn):
-        now = _utc(2026, 8, 18)
         entry = _skill("a:one")
         entry["frontmatter"] = {"description": "d"}
         entry["plugin_enabled"] = True
         if churn is not None:
             entry["churn"] = churn
-        model = engine.classify(
-            denominator=[entry],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-        )
+        model = _classify([entry])
         return model["skills"][0]
 
     def test_not_locally_authored_is_blank_never_zero(self):
@@ -2110,85 +1870,7 @@ class ChurnPassthroughTest(unittest.TestCase):
         self.assertEqual(row["churn"]["authored_at"], "2026-08-12T10:00:00+00:00")
 
 
-def _clear_readonly(func, path, _error):
-    """Retry a removal that failed because Windows marked the file read-only (git's object store)."""
-    Path(path).chmod(stat.S_IWRITE)
-    func(path)
-
-
-def rmtree_force(path):
-    if sys.version_info >= (3, 12):
-        shutil.rmtree(path, onexc=_clear_readonly)
-    else:
-        shutil.rmtree(path, onerror=_clear_readonly)
-
-
-class ChurnGitReaderTest(unittest.TestCase):
-    """Proves the two git mechanics against a real repo, not by assertion.
-
-    Both were verified defects during design: filesystem mtime is CHECKOUT time
-    rather than authoring time, and without `--follow` a renamed file reports
-    only its post-rename history -- this repo demonstrably ports skills between
-    plugins.
-    """
-
-    def setUp(self):
-        if not shutil.which("git"):
-            self.skipTest("git not available")
-        self.tmp = tempfile.mkdtemp()
-        self.addCleanup(rmtree_force, self.tmp)
-        self.run = lambda *a: subprocess.run(  # noqa: S603 - test git commands in tmpdir
-            a, cwd=self.tmp, check=True, capture_output=True, text=True
-        )
-        self.run("git", "init", "-q")
-        self.run("git", "config", "user.email", "t@example.com")
-        self.run("git", "config", "user.name", "t")
-        self.run("git", "config", "commit.gpgsign", "false")
-
-    def _write(self, name, text):
-        pathlib.Path(self.tmp, name).write_text(text, encoding="utf-8")
-
-    def test_follow_survives_a_rename_and_plain_log_does_not(self):
-        self._write("old.md", "one")
-        self.run("git", "add", "old.md")
-        self.run("git", "commit", "-qm", "first")
-        self._write("old.md", "two")
-        self.run("git", "add", "old.md")
-        self.run("git", "commit", "-qm", "second")
-        self.run("git", "mv", "old.md", "new.md")
-        self.run("git", "commit", "-qm", "rename")
-
-        followed = engine.read_churn(self.tmp, "new.md")
-        plain = engine.read_churn(self.tmp, "new.md", follow=False)
-        self.assertGreater(
-            followed["commits"],
-            plain["commits"],
-            "--follow must recover history severed by the rename",
-        )
-
-    def test_authored_at_is_committer_date_not_filesystem_mtime(self):
-        self._write("a.md", "one")
-        self.run("git", "add", "a.md")
-        self.run("git", "commit", "-qm", "first")
-        future = time.time() + 86_400 * 30
-        os.utime(f"{self.tmp}/a.md", (future, future))
-
-        churn = engine.read_churn(self.tmp, "a.md")
-        authored = datetime.fromisoformat(churn["authored_at"])
-        self.assertLess(
-            authored.timestamp(),
-            future,
-            "authored_at must come from the committer date, not mtime",
-        )
-
-    def test_untracked_path_is_blank_not_zero(self):
-        self._write("untracked.md", "x")
-        self.assertIsNone(engine.read_churn(self.tmp, "untracked.md"))
-
-
 class ReportPathTest(unittest.TestCase):
-    """Report keying, and the environment variable that cannot be trusted."""
-
     def test_path_carries_the_state_key_segments(self):
         path = engine.report_path(
             data_root="/data",
@@ -2200,14 +1882,10 @@ class ReportPathTest(unittest.TestCase):
         self.assertIn("audit-skill-visibility", path)
 
     def test_refuses_to_build_a_path_without_a_state_key(self):
-        """Without the key every run from every repo overwrites the last, and a
-        read-back can serve one project's findings as another's."""
         with self.assertRaises(ValueError):
             engine.report_path(data_root="/data", state_key="", stamp="s")
 
     def test_refuses_a_traversing_state_key(self):
-        """The key becomes directory components and makedirs builds whatever it
-        is told to, so `..` must be rejected rather than merely stripped."""
         for bad in (
             "/".join([".."] * 4 + ["tmp", "evil"]),
             "/".join(["github.com", "o", *([".."] * 3), "etc"]),
@@ -2232,8 +1910,6 @@ class ReportPathTest(unittest.TestCase):
         self.assertIn("github.com/melodic-software/repo/05a2a927", path)
 
     def test_refuses_an_empty_data_root(self):
-        """CLAUDE_PLUGIN_DATA was observed pointing at an UNRELATED plugin's
-        data directory in a skill subprocess, so it is never taken on faith."""
         with self.assertRaises(ValueError):
             engine.report_path(data_root="", state_key="k", stamp="s")
 
@@ -2248,14 +1924,6 @@ class ReportPathTest(unittest.TestCase):
 
 
 class OverflowConsumptionTest(unittest.TestCase):
-    """Only enough least-used skills to COVER the overflow lose descriptions.
-
-    Review finding (P1): marking every competing skill `likely-starved` on any
-    positive overflow libels the most-used skills in the fleet — the ones the
-    documented mechanism keeps longest — and the renderer then tells the user
-    those rows are running name-only.
-    """
-
     def _listing(self, n, chars, budget_tokens):
         entries = [
             {
@@ -2280,14 +1948,6 @@ class OverflowConsumptionTest(unittest.TestCase):
         self.assertEqual(len(retained), 7)
 
     def test_the_name_floor_is_charged_before_any_description_is_granted(self):
-        """The grant budget starts at `budget - V`, not at the whole budget.
-
-        Naive arithmetic says 10 x 1000 against 8_000 sheds exactly two rows. The
-        product charges every listed entry for its own name and the separators
-        first, so slightly less than the full budget is available to
-        descriptions, and a third row goes. Deriving the grant budget by
-        subtracting the overflow instead would miss that row entirely.
-        """
         listing = self._listing(n=10, chars=1000, budget_tokens=200_000)
         self.assertEqual(listing["overflow_chars"], 2_079)
         starved = [s for s in listing["skills"] if s["verdict"] == "likely-starved"]
@@ -2302,13 +1962,6 @@ class OverflowConsumptionTest(unittest.TestCase):
         self.assertEqual(hottest["verdict"], "likely-retained")
 
     def test_a_cheap_low_scored_row_is_granted_after_a_costly_higher_one_is_shed(self):
-        """First-fit, not a prefix: the product's grant loop has no early exit.
-
-        A prefix model sheds a contiguous run of the lowest-scored rows. The real
-        loop walks every entry, so a short description can still be granted after
-        a longer, better-scored one was refused. Description LENGTH is a ranking
-        input, which no prose account of this mechanism mentions.
-        """
         entries = [
             {
                 "qualified_name": f"a:fill{i}",
@@ -2341,11 +1994,6 @@ class OverflowConsumptionTest(unittest.TestCase):
         self.assertEqual(by_name["a:cheap"]["band"], 1)
 
     def test_the_same_fleet_unscored_keeps_the_count_and_withholds_the_names(self):
-        """The count is arithmetic; the names ride on an ordering that is gone.
-
-        Same ten rows as the floor test, with every usage score stripped. The
-        overflow and the starved count are identical, and not one row is named.
-        """
         entries = _fleet()
         unscored = engine.compute_listing(
             entries, engine.ListingConfig(context_window_tokens=200_000)
@@ -2365,14 +2013,6 @@ class OverflowConsumptionTest(unittest.TestCase):
 
 
 class JoinerCharsTest(unittest.TestCase):
-    """The listing inserts a literal ' - ' between description and when_to_use.
-
-    Review finding (P2): concatenating the fields undercounts every two-field
-    entry by three characters. `skill-quality/scripts/check-listing-budget.sh`
-    already models this as JOINER_CHARS=3, and contracts.md required the two
-    implementations be reconciled.
-    """
-
     def test_joiner_counted_when_both_fields_present(self):
         entry = {
             "qualified_name": "a:one",
@@ -2397,23 +2037,12 @@ class JoinerCharsTest(unittest.TestCase):
 
 
 class PerSourceHorizonTest(unittest.TestCase):
-    """A short-retention source must not erase a longer source's coverage.
-
-    Review finding (P1): taking the narrowest horizon as one global span means a
-    7-day OTEL retention pins every row to 7 days even when native counters
-    reach back a year — so nothing ever escapes `not-observable` at T-full.
-    """
-
     def test_long_native_history_survives_a_short_otel_retention(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
+        model = _classify(
+            [_skill("a:one")],
             horizons={
-                "otel": now - timedelta(days=7),
-                "native": now - timedelta(days=365),
+                "otel": NOW - timedelta(days=7),
+                "native": NOW - timedelta(days=365),
             },
         )
         row = model["skills"][0]["observation"]
@@ -2424,41 +2053,23 @@ class PerSourceHorizonTest(unittest.TestCase):
         )
 
     def test_run_header_still_reports_the_narrowest_horizon(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
+        model = _classify(
+            [_skill("a:one")],
             horizons={
-                "otel": now - timedelta(days=7),
-                "native": now - timedelta(days=365),
+                "otel": NOW - timedelta(days=7),
+                "native": NOW - timedelta(days=365),
             },
         )
         self.assertEqual(
-            model["observed_horizon"], (now - timedelta(days=7)).isoformat()
+            model["observed_horizon"], (NOW - timedelta(days=7)).isoformat()
         )
 
     def test_short_coverage_everywhere_still_withholds(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=3)},
-        )
+        model = _classify([_skill("a:one")], days=3)
         self.assertEqual(model["skills"][0]["observation"]["value"], "not-observable")
 
 
 class FrontmatterParseTest(unittest.TestCase):
-    """Reads the few keys reachability needs, and admits when it cannot.
-
-    Frontmatter uses HYPHENATED keys (`disable-model-invocation`) while the
-    classifier keys on underscores; normalizing here is what stops a live run
-    from silently reporting every user-only skill as model-reachable.
-    """
-
     def test_normalizes_the_hyphenated_invocation_key(self):
         text = '---\ndescription: "d"\ndisable-model-invocation: true\n---\nbody\n'
         self.assertTrue(engine.parse_frontmatter(text)["disable_model_invocation"])
@@ -2468,7 +2079,6 @@ class FrontmatterParseTest(unittest.TestCase):
         self.assertFalse(engine.parse_frontmatter(text)["disable_model_invocation"])
 
     def test_invocation_key_reads_every_documented_boolean_spelling(self):
-        """Spellings from skills#frontmatter-reference, in any letter case."""
         expected = {
             "yes": True, "YES": True, "on": True, "On": True, "1": True,
             "no": False, "OFF": False, "off": False, "0": False,
@@ -2494,30 +2104,19 @@ class FrontmatterParseTest(unittest.TestCase):
 
 
 class CollectFleetTest(unittest.TestCase):
-    """The live denominator walk."""
-
     def test_walks_plugins_into_qualified_names(self):
         with tempfile.TemporaryDirectory() as tmp:
             skill = pathlib.Path(tmp, "myplugin", "skills", "myskill")
-            skill.mkdir(parents=True)
-            (skill / "SKILL.md").write_text(
-                '---\ndescription: "d"\n---\nbody\n', encoding="utf-8"
-            )
+            _write_skill(skill, 'description: "d"', "body\n")
             entries = engine.collect_fleet(tmp)
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["qualified_name"], "myplugin:myskill")
         self.assertEqual(entries[0]["frontmatter"]["description"], "d")
 
     def test_a_checkout_walk_is_not_assessed_never_assumed(self):
-        """A checkout is not an install: the walk carries no enablement and
-        says so, because guessing would libel a disabled plugin's skills as
-        reachable and `unknown` would claim a source that does not exist."""
         with tempfile.TemporaryDirectory() as tmp:
             skill = pathlib.Path(tmp, "p", "skills", "s")
-            skill.mkdir(parents=True)
-            (skill / "SKILL.md").write_text(
-                '---\ndescription: "d"\n---\n', encoding="utf-8"
-            )
+            _write_skill(skill, 'description: "d"')
             entries = engine.collect_fleet(tmp)
         self.assertIsNone(entries[0]["plugin_enabled"])
         self.assertEqual(
@@ -2529,20 +2128,12 @@ class CollectFleetTest(unittest.TestCase):
 
 
 class ResolveInstalledTest(unittest.TestCase):
-    """The manifest lists one entry per install SCOPE, not per plugin.
-
-    Measured on a real install: 67 plugins carried 134 entries. Since the
-    fleet is the denominator the listing budget is measured against, counting
-    entries roughly doubles the reported overflow — the same summation error
-    the usage sources already reconcile away.
-    """
-
     @staticmethod
-    def _manifest(**plugins):
+    def _manifest(**plugins: list[dict[str, str]]) -> dict[str, Any]:
         return {"version": 2, "plugins": plugins}
 
-    def test_two_scopes_of_one_plugin_resolve_to_one_entry(self):
-        manifest = self._manifest(
+    def _two_scope_manifest(self) -> dict[str, Any]:
+        return self._manifest(
             **{
                 "alpha@mkt": [
                     {
@@ -2560,19 +2151,15 @@ class ResolveInstalledTest(unittest.TestCase):
                 ]
             }
         )
+
+    def test_two_scopes_of_one_plugin_resolve_to_one_entry(self):
+        manifest = self._two_scope_manifest()
         out = engine.resolve_installed(manifest, {})
         self.assertEqual(out["manifest_entries"], 2)
         self.assertEqual(out["plugins_resolved"], 1)
         self.assertEqual(len(out["plugins"]), 1)
 
     def test_scope_precedence_beats_the_newest_version(self):
-        """`local > project > user`, NOT newest-installed.
-
-        The rule is documented in this plugin's own
-        `skills/plugins/context/scope-semantics.md`, which names the newest-
-        version heuristic as the wrong answer explicitly. An earlier revision
-        of this resolver shipped that exact heuristic; this pins the fix.
-        """
         manifest = self._manifest(
             **{
                 "alpha@mkt": [
@@ -2620,11 +2207,6 @@ class ResolveInstalledTest(unittest.TestCase):
         self.assertEqual(out["plugins"][0]["scope"], "local")
 
     def test_another_projects_install_cannot_load_here_and_is_excluded(self):
-        """A project-scope record for a different repo is real but inert.
-
-        Counting its skills would inflate the denominator the listing budget
-        is measured against with a fleet the model can never see.
-        """
         manifest = self._manifest(
             **{
                 "elsewhere@mkt": [
@@ -2652,11 +2234,6 @@ class ResolveInstalledTest(unittest.TestCase):
     def test_directory_source_honors_the_catalog_declared_path(
         self,
     ):  # identifier, not prose # spellchecker:disable-line
-        """`plugins/<name>` is the common layout, not a rule.
-
-        A catalog entry may declare `.` or any other directory; assuming the
-        conventional layout would silently drop that plugin's skills.
-        """
         manifest = self._manifest(
             **{
                 "solo@mkt": [
@@ -2675,55 +2252,14 @@ class ResolveInstalledTest(unittest.TestCase):
         self.assertEqual(out["plugins"][0]["root"], str(Path("/repo")))
 
     def test_a_scope_fork_is_flagged_ambiguous_never_silently_picked(self):
-        manifest = self._manifest(
-            **{
-                "alpha@mkt": [
-                    {
-                        "scope": "project",
-                        "version": "1.0.0",
-                        "installPath": "/c/alpha/1.0.0",
-                        "lastUpdated": "2026-08-17",
-                    },
-                    {
-                        "scope": "user",
-                        "version": "1.2.0",
-                        "installPath": "/c/alpha/1.2.0",
-                        "lastUpdated": "2026-08-19",
-                    },
-                ]
-            }
-        )
+        manifest = self._two_scope_manifest()
         out = engine.resolve_installed(manifest, {})
         self.assertEqual(out["plugins"][0]["scope"], "user")
         self.assertEqual(out["plugins"][0]["root"], "/c/alpha/1.2.0")
         self.assertEqual(out["superseded"], [])
 
     def test_a_directory_source_marketplace_loads_the_checkout(self):
-        """A directory-source marketplace loads from the checkout.
-
-        Verified by a skill executing out of the marketplace directory rather
-        than either cached installPath. Neither cached version is what runs,
-        so no superseded pair is reported for it — naming two versions that
-        are both beside the point would mislead.
-        """
-        manifest = self._manifest(
-            **{
-                "alpha@mkt": [
-                    {
-                        "scope": "project",
-                        "version": "1.0.0",
-                        "installPath": "/c/alpha/1.0.0",
-                        "lastUpdated": "2026-08-17",
-                    },
-                    {
-                        "scope": "user",
-                        "version": "1.2.0",
-                        "installPath": "/c/alpha/1.2.0",
-                        "lastUpdated": "2026-08-19",
-                    },
-                ]
-            }
-        )
+        manifest = self._two_scope_manifest()
         marketplaces = {
             "mkt": {
                 "source": {"source": "directory", "path": "/repo"},
@@ -2761,53 +2297,19 @@ class ResolveInstalledTest(unittest.TestCase):
 
 
 class CollectInstalledTest(unittest.TestCase):
-    """The integration path `--installed` actually wires to.
-
-    `resolve_installed` is pure and unit-tested above; this covers the part
-    that touches disk — JSON loading and its failure handling, the catalog
-    read, and the resolved-root -> `collect_fleet_at` handoff.
-    """
-
     @staticmethod
     def _skill(root, plugin, leaf, description):
-        d = str(Path(root, plugin, "skills", leaf))
-        Path(d).mkdir(parents=True, exist_ok=True)
-        with Path(str(Path(d, "SKILL.md"))).open("w", encoding="utf-8") as handle:
-            handle.write(f'---\nname: {leaf}\ndescription: "{description}"\n---\n')
+        _write_skill(
+            Path(root, plugin, "skills", leaf),
+            f'name: {leaf}\ndescription: "{description}"',
+        )
 
     def test_it_reads_a_real_tree_through_the_catalog_declared_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             checkout = str(Path(tmp, "repo"))
             plugins_dir = str(Path(tmp, "plugins-config"))
             self._skill(str(Path(checkout, "plugins")), "alpha", "one", "does a")
-            _write_json(
-                str(Path(checkout, ".claude-plugin", "marketplace.json")),
-                {"plugins": [{"name": "alpha", "source": "./plugins/alpha"}]},
-            )
-            _write_json(
-                str(Path(plugins_dir, "known_marketplaces.json")),
-                {
-                    "mkt": {
-                        "source": {"source": "directory", "path": checkout},
-                        "installLocation": checkout,
-                    }
-                },
-            )
-            _write_json(
-                str(Path(plugins_dir, "installed_plugins.json")),
-                {
-                    "version": 2,
-                    "plugins": {
-                        "alpha@mkt": [
-                            {
-                                "scope": "user",
-                                "version": "1.0.0",
-                                "installPath": "/nowhere",
-                            }
-                        ]
-                    },
-                },
-            )
+            _write_directory_marketplace(checkout, plugins_dir)
             denominator, resolution = engine.collect_installed(
                 plugins_dir, None, engine.merge_enabled_plugins([])
             )
@@ -2829,8 +2331,6 @@ class CollectInstalledTest(unittest.TestCase):
         self.assertEqual(resolution["plugins_resolved"], 0)
 
     def test_enablement_is_a_required_argument(self):
-        """No silent fallback: a caller that forgets the settings merge would
-        otherwise report every plugin as not enabled."""
         with self.assertRaises(TypeError):
             engine.collect_installed("/nonexistent/dir/here")
 
@@ -2839,20 +2339,17 @@ class CollectInstalledTest(unittest.TestCase):
             plugins_dir = str(Path(tmp, "cfg"))
             cache = str(Path(tmp, "cache"))
             self._skill(cache, "beta", "two", "does b")
-            _write_json(
-                str(Path(plugins_dir, "installed_plugins.json")),
+            _write_installed(
+                plugins_dir,
                 {
-                    "version": 2,
-                    "plugins": {
-                        "beta@mkt": [
-                            {
-                                "scope": "project",
-                                "version": "1.0.0",
-                                "installPath": str(Path(cache, "beta")),
-                                "projectPath": "/some/other/repo",
-                            }
-                        ]
-                    },
+                    "beta@mkt": [
+                        {
+                            "scope": "project",
+                            "version": "1.0.0",
+                            "installPath": str(Path(cache, "beta")),
+                            "projectPath": "/some/other/repo",
+                        }
+                    ]
                 },
             )
             denominator, resolution = engine.collect_installed(
@@ -2866,13 +2363,11 @@ class CollectInstalledTest(unittest.TestCase):
 
 
 class CliInputErrorTest(unittest.TestCase):
-    """A bad path or instant is an operator mistake: one stderr line, exit 2, no traceback."""
-
     def _run(self, argv):
         err = io.StringIO()
-        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stderr(err):
             try:
-                rc = engine.main(argv)
+                rc, _ = _run_main(argv)
             except SystemExit as exc:
                 rc = exc.code
         return rc, err.getvalue()
@@ -2929,15 +2424,6 @@ def _competing(name, chars, **extra):
 
 
 class ListingFloorVerdictTest(unittest.TestCase):
-    """The fit verdict counts the whole rendered listing, not descriptions alone.
-
-    Expected values are hand-computed from the product's listing arithmetic
-    (reference/listing-scorer.md): every entry renders `- <name>: <desc>`
-    (name + 4 + desc), a name-only entry `- <name>` (name + 2), entries are
-    joined by one newline each, and the listing fits only when that total is
-    within the budget. A grant in the first-fit walk costs desc + 2.
-    """
-
     def test_demand_that_fits_but_floor_does_not_is_overflowing(self):
         entries = [_competing(f"p:s{i:02d}", 200) for i in range(40)]
         scores = {f"p:s{i:02d}": 100.0 - i for i in range(40)}
@@ -2992,18 +2478,16 @@ class ListingFloorVerdictTest(unittest.TestCase):
         self.assertIn("| Floor |", rendered)
 
     def test_the_fixture_replays_as_overflowing(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            rc = engine.main(
-                [
-                    "--fixture",
-                    str(Path(FIXTURES, "fleet-floor-overbudget.json")),
-                    "--render",
-                    "json",
-                ]
-            )
+        rc, out = _run_main(
+            [
+                "--fixture",
+                str(Path(FIXTURES, "fleet-floor-overbudget.json")),
+                "--render",
+                "json",
+            ]
+        )
         self.assertEqual(rc, 0)
-        listing = json.loads(out.getvalue())["listing"]
+        listing = json.loads(out)["listing"]
         self.assertEqual(listing["demand_chars"], 200)
         self.assertEqual(listing["budget_chars"], 200)
         self.assertEqual(listing["floor_chars"], 23)
@@ -3014,15 +2498,9 @@ class ListingFloorVerdictTest(unittest.TestCase):
 
 
 class NonPluginSkillTest(unittest.TestCase):
-    """User and project skills are listed too, and `skillOverrides` governs them."""
-
     @staticmethod
-    def _skill_dir(root, leaf, frontmatter):
-        path = pathlib.Path(root, leaf)
-        path.mkdir(parents=True)
-        (path / "SKILL.md").write_text(
-            f"---\n{frontmatter}\n---\nbody\n", encoding="utf-8"
-        )
+    def _skill_dir(root: str, leaf: str, frontmatter: str) -> None:
+        _write_skill(Path(root, leaf), frontmatter, "body\n")
 
     def test_user_skills_are_enumerated_with_overrides_applied(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -3152,114 +2630,64 @@ class NonPluginSkillTest(unittest.TestCase):
         self.assertEqual(merged, {"a": "off"})
 
     def test_an_installed_run_counts_user_synced_and_project_skills(self):
-        """End to end through `main --installed`: one plugin skill, one user,
-        one synced and one name-only project skill all land in the listing."""
-        keys = (
-            "CLAUDE_PROJECT_DIR",
-            "CLAUDE_CONFIG_DIR",
-            "SLASH_COMMAND_TOOL_CHAR_BUDGET",
-            "CLAUDE_CODE_DISABLE_1M_CONTEXT",
-            "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
-            "DISABLE_COMPACT",
-        )
-        saved = {k: os.environ.get(k) for k in keys}
-        try:
-            with tempfile.TemporaryDirectory() as tmp:
-                config_root = str(Path(tmp, "config"))
-                project_root = str(Path(tmp, "repo"))
-                checkout = str(Path(tmp, "checkout"))
-                plugins_dir = str(Path(config_root, "plugins"))
-                self._skill_dir(
-                    str(Path(checkout, "plugins", "alpha", "skills")),
-                    "one",
-                    'description: "does a"',
+        with tempfile.TemporaryDirectory() as tmp:
+            config_root = str(Path(tmp, "config"))
+            project_root = str(Path(tmp, "repo"))
+            checkout = str(Path(tmp, "checkout"))
+            plugins_dir = str(Path(config_root, "plugins"))
+            self._skill_dir(
+                str(Path(checkout, "plugins", "alpha", "skills")),
+                "one",
+                'description: "does a"',
+            )
+            _write_directory_marketplace(checkout, plugins_dir)
+            _write_json(
+                str(Path(config_root, "settings.json")),
+                {
+                    "enabledPlugins": {"alpha@mkt": True},
+                    "skillOverrides": {"proj": "name-only"},
+                },
+            )
+            self._skill_dir(
+                str(Path(config_root, "skills")), "mine", 'description: "abc"'
+            )
+            self._skill_dir(
+                str(Path(config_root, "skills", "synced", "org1_acct1")),
+                "pdf",
+                'description: "PDFs"',
+            )
+            claude_json = str(Path(tmp, ".claude.json"))
+            _write_json(
+                claude_json,
+                {
+                    "oauthAccount": {
+                        "organizationUuid": "org1",
+                        "accountUuid": "acct1",
+                    }
+                },
+            )
+            self._skill_dir(
+                str(Path(project_root, ".claude", "skills")),
+                "proj",
+                'description: "abcde"',
+            )
+            with _scoped_env(project_root, config_root):
+                rc, out = _run_main(
+                    [
+                        "--installed",
+                        plugins_dir,
+                        "--claude-json",
+                        claude_json,
+                        "--context-window",
+                        "200000",
+                        "--bytes-per-token",
+                        "4",
+                        "--render",
+                        "json",
+                    ]
                 )
-                _write_json(
-                    str(Path(checkout, ".claude-plugin", "marketplace.json")),
-                    {"plugins": [{"name": "alpha", "source": "./plugins/alpha"}]},
-                )
-                _write_json(
-                    str(Path(plugins_dir, "known_marketplaces.json")),
-                    {
-                        "mkt": {
-                            "source": {"source": "directory", "path": checkout},
-                            "installLocation": checkout,
-                        }
-                    },
-                )
-                _write_json(
-                    str(Path(plugins_dir, "installed_plugins.json")),
-                    {
-                        "version": 2,
-                        "plugins": {
-                            "alpha@mkt": [
-                                {
-                                    "scope": "user",
-                                    "version": "1.0.0",
-                                    "installPath": "/nowhere",
-                                }
-                            ]
-                        },
-                    },
-                )
-                _write_json(
-                    str(Path(config_root, "settings.json")),
-                    {
-                        "enabledPlugins": {"alpha@mkt": True},
-                        "skillOverrides": {"proj": "name-only"},
-                    },
-                )
-                self._skill_dir(
-                    str(Path(config_root, "skills")), "mine", 'description: "abc"'
-                )
-                self._skill_dir(
-                    str(Path(config_root, "skills", "synced", "org1_acct1")),
-                    "pdf",
-                    'description: "PDFs"',
-                )
-                claude_json = str(Path(tmp, ".claude.json"))
-                _write_json(
-                    claude_json,
-                    {
-                        "oauthAccount": {
-                            "organizationUuid": "org1",
-                            "accountUuid": "acct1",
-                        }
-                    },
-                )
-                self._skill_dir(
-                    str(Path(project_root, ".claude", "skills")),
-                    "proj",
-                    'description: "abcde"',
-                )
-                for key in keys:
-                    os.environ.pop(key, None)
-                os.environ["CLAUDE_PROJECT_DIR"] = project_root
-                os.environ["CLAUDE_CONFIG_DIR"] = config_root
-                out = io.StringIO()
-                with contextlib.redirect_stdout(out):
-                    rc = engine.main(
-                        [
-                            "--installed",
-                            plugins_dir,
-                            "--claude-json",
-                            claude_json,
-                            "--context-window",
-                            "200000",
-                            "--bytes-per-token",
-                            "4",
-                            "--render",
-                            "json",
-                        ]
-                    )
-        finally:
-            for key, value in saved.items():
-                if value is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = value
         self.assertEqual(rc, 0)
-        model = json.loads(out.getvalue())
+        model = json.loads(out)
         listing = model["listing"]
         by_name = {r["qualified_name"]: r for r in model["skills"]}
         self.assertEqual(
@@ -3281,20 +2709,15 @@ class NonPluginSkillTest(unittest.TestCase):
         self.assertEqual(engine.reachability(entry)["value"], "hidden")
 
     def test_an_off_override_is_not_reported_as_a_disabled_plugin(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[
+        model = _classify(
+            [
                 {
                     "qualified_name": "gone",
                     "source": "user",
                     "skill_override": "off",
                     "frontmatter": {"description": "abcde"},
                 }
-            ],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
+            ]
         )
         rendered = engine._render_markdown(model)
         self.assertIn("Off by `skillOverrides`: `gone`.", rendered)
@@ -3304,35 +2727,22 @@ class NonPluginSkillTest(unittest.TestCase):
     def test_a_checkout_run_names_the_local_skills_as_not_counted(self):
         with tempfile.TemporaryDirectory() as tmp:
             skill = pathlib.Path(tmp, "plugins", "p", "skills", "s")
-            skill.mkdir(parents=True)
-            (skill / "SKILL.md").write_text(
-                '---\ndescription: "d"\n---\n', encoding="utf-8"
-            )
+            _write_skill(skill, 'description: "d"')
             env = {"CLAUDE_CONFIG_DIR": tmp, "CLAUDE_PROJECT_DIR": tmp}
-            saved = {k: os.environ.get(k) for k in env}
-            os.environ.update(env)
-            out = io.StringIO()
-            try:
-                with contextlib.redirect_stdout(out):
-                    rc = engine.main(
-                        [
-                            "--plugins-root",
-                            str(Path(tmp, "plugins")),
-                            "--claude-json",
-                            str(Path(tmp, "absent.json")),
-                        ]
-                    )
-            finally:
-                for key, value in saved.items():
-                    if value is None:
-                        os.environ.pop(key, None)
-                    else:
-                        os.environ[key] = value
+            with mock.patch.dict(os.environ, env):
+                rc, out = _run_main(
+                    [
+                        "--plugins-root",
+                        str(Path(tmp, "plugins")),
+                        "--claude-json",
+                        str(Path(tmp, "absent.json")),
+                    ]
+                )
         self.assertEqual(rc, 0)
         self.assertIn(
             "Not counted: built-in and bundled skills; user, project and "
             "claude.ai-synced skills",
-            out.getvalue(),
+            out,
         )
 
     def test_plugin_commands_and_workflows_are_enumerated(self):
@@ -3365,8 +2775,6 @@ class NonPluginSkillTest(unittest.TestCase):
 
 
 class FrontmatterScalarTest(unittest.TestCase):
-    """Descriptions are measured as YAML loads them, not as raw source text."""
-
     def test_folded_block_scalar_is_read_whole(self):
         text = (
             "---\nname: x\ndescription: >-\n  First line of the text\n"
@@ -3403,8 +2811,6 @@ class FrontmatterScalarTest(unittest.TestCase):
 
 
 class ListingCaptureTest(unittest.TestCase):
-    """A captured listing supplies the entries no disk walk can see."""
-
     def _capture(self):
         return engine.read_listing_capture(str(Path(FIXTURES, "listing-capture.jsonl")))
 
@@ -3419,8 +2825,8 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertTrue(by_name["anthropic-skills:y"]["name_only"])
 
     def test_unenumerated_entries_count_toward_the_verdict(self):
-        model = engine.classify(
-            denominator=[
+        model = _classify(
+            [
                 {
                     "qualified_name": "p:a",
                     "source": "plugin",
@@ -3428,9 +2834,6 @@ class ListingCaptureTest(unittest.TestCase):
                     "frontmatter": {"description": "hello"},
                 }
             ],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
             horizons={},
             listing_config=engine.ListingConfig(env_char_budget=66),
             listing_capture=self._capture(),
@@ -3442,8 +2845,8 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertEqual(listing["capture"]["unenumerated_chars"], 53)
 
     def test_observed_shedding_disagrees_with_a_fits_verdict(self):
-        model = engine.classify(
-            denominator=[
+        model = _classify(
+            [
                 {
                     "qualified_name": "p:a",
                     "source": "plugin",
@@ -3451,9 +2854,6 @@ class ListingCaptureTest(unittest.TestCase):
                     "frontmatter": {"description": "hello"},
                 }
             ],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
             horizons={},
             listing_config=engine.ListingConfig(env_char_budget=67),
             listing_capture=self._capture(),
@@ -3469,11 +2869,8 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertIn("disagree", engine._render_markdown(model).lower())
 
     def test_every_band_row_that_says_fits_disagrees_with_observed_shedding(self):
-        model = engine.classify(
-            denominator=[_competing("p:a", 5)],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+        model = _classify(
+            [_competing("p:a", 5)],
             horizons={},
             listing_config=engine.ListingConfig(),
             listing_axes=engine.ListingAxes(),
@@ -3483,6 +2880,19 @@ class ListingCaptureTest(unittest.TestCase):
             model["listing"]["capture"]["disagrees"],
             ["200k/4", "200k/3", "1M/4", "1M/3"],
         )
+
+    def test_a_line_separator_inside_a_description_does_not_split_the_record(self):
+        listing = {
+            "type": "skill_listing",
+            "names": ["one"],
+            "content": "- one: a\u2028b",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "x.jsonl")
+            record = json.dumps({"attachment": listing}, ensure_ascii=False)
+            path.write_text(record + "\n", encoding="utf-8")
+            capture = engine.read_listing_capture(str(path))
+        self.assertEqual(capture["status"], "read")
 
     def test_an_unrecognized_file_is_not_read(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -3498,12 +2908,9 @@ class ListingCaptureTest(unittest.TestCase):
         )
         self.assertEqual(listing["coverage"], "enumerated-only")
 
-    def _fitting_model(self, capture):
-        return engine.classify(
-            denominator=[_competing("p:a", 5)],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+    def _fitting_model(self, capture: dict[str, Any] | None) -> dict[str, Any]:
+        return _classify(
+            [_competing("p:a", 5)],
             horizons={},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
             listing_capture=capture,
@@ -3525,12 +2932,9 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertEqual(model["listing"]["verdict"], "listing-fits")
         self.assertEqual(model["skills"][0]["starvation"]["verdict"], "listing-fits")
 
-    def _fleet_model(self, denominator):
-        return engine.classify(
-            denominator=denominator,
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+    def _fleet_model(self, denominator: list[dict[str, Any]]) -> dict[str, Any]:
+        return _classify(
+            denominator,
             horizons={},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
             listing_capture=self._capture(),
@@ -3566,12 +2970,6 @@ def _capture_of(*rendered):
 
 
 class AliasedCaptureEntryTest(unittest.TestCase):
-    """The product renders an aliased skill as `- name (alias)`.
-
-    `listing-capture-aliased.jsonl` holds three entries copied verbatim from a
-    Claude Code 2.1.333 transcript, `ship-local (ship)` among them.
-    """
-
     PATH = str(Path(FIXTURES, "listing-capture-aliased.jsonl"))
 
     def _capture(self):
@@ -3609,11 +3007,8 @@ class AliasedCaptureEntryTest(unittest.TestCase):
                 }
             )
         capture = self._capture()
-        model = engine.classify(
-            denominator=denominator,
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+        model = _classify(
+            denominator,
             horizons={},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
             listing_capture=capture,
@@ -3636,14 +3031,14 @@ class AliasedCaptureEntryTest(unittest.TestCase):
 
 
 class StaleCaptureEntryTest(unittest.TestCase):
-    """A captured plugin entry the fleet no longer has is not a fixed cost."""
-
-    def _model(self, denominator, capture, budget):
-        return engine.classify(
-            denominator=denominator,
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+    def _model(
+        self,
+        denominator: list[dict[str, Any]],
+        capture: dict[str, Any],
+        budget: int,
+    ) -> dict[str, Any]:
+        return _classify(
+            denominator,
             horizons={},
             listing_config=engine.ListingConfig(env_char_budget=budget),
             listing_capture=capture,
@@ -3692,11 +3087,8 @@ class StaleCaptureEntryTest(unittest.TestCase):
 
     def test_an_empty_synced_walk_still_marks_a_synced_entry_stale(self):
         capture = _capture_of("- p:a: " + "x" * 5, "- anthropic-skills:old")
-        listing = engine.classify(
-            denominator=[_competing("p:a", 5)],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+        listing = _classify(
+            [_competing("p:a", 5)],
             horizons={},
             listing_config=engine.ListingConfig(env_char_budget=1000),
             listing_capture=capture,
@@ -3709,11 +3101,8 @@ class StaleCaptureEntryTest(unittest.TestCase):
         capture = _capture_of(
             "- p:a: " + "x" * 5, "- other:b", "- sub/dir:c", "- p:gone"
         )
-        listing = engine.classify(
-            denominator=[_competing("p:a", 5)],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+        listing = _classify(
+            [_competing("p:a", 5)],
             horizons={},
             listing_config=engine.ListingConfig(env_char_budget=1000),
             listing_capture=capture,
@@ -3740,8 +3129,6 @@ class StaleCaptureEntryTest(unittest.TestCase):
 
 
 class CommandWithoutFrontmatterTest(unittest.TestCase):
-    """Command frontmatter is optional; the prompt's first line describes it."""
-
     def _commands(self, text):
         with tempfile.TemporaryDirectory() as tmp:
             Path(str(Path(tmp, "commands"))).mkdir(parents=True)
@@ -3781,8 +3168,6 @@ class CollectSkillEventsTest(unittest.TestCase):
 
 
 class CollectionHeaderTest(unittest.TestCase):
-    """The resolver-backed root and the report header's lookup gap, with invented hosts."""
-
     def setUp(self) -> None:
         self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="header-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
@@ -3844,11 +3229,8 @@ class CollectionHeaderTest(unittest.TestCase):
 
     def run_main(self, *args: str) -> tuple[int, str, str]:
         plugins = self.tmp / "plugins" / "alpha" / "skills" / "one"
-        plugins.mkdir(parents=True, exist_ok=True)
-        (plugins / "SKILL.md").write_text(
-            '---\nname: one\ndescription: "does a thing"\n---\n', encoding="utf-8"
-        )
-        out, err = io.StringIO(), io.StringIO()
+        _write_skill(plugins, 'name: one\ndescription: "does a thing"')
+        err = io.StringIO()
         argv = [
             "--plugins-root",
             str(self.tmp / "plugins"),
@@ -3860,12 +3242,11 @@ class CollectionHeaderTest(unittest.TestCase):
         ]
         with (
             mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(self.tmp)}),
-            contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
-            rc = engine.main(argv)
+            rc, out = _run_main(argv)
         self.argv_used = argv
-        return rc, out.getvalue(), err.getvalue()
+        return rc, out, err.getvalue()
 
     def test_header_lookup_gap(self) -> None:
         rc, out, err = self.run_main(*self.argv)

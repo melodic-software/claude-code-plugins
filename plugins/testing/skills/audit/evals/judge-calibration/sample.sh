@@ -45,65 +45,13 @@ resolve() {
       ids="$(grep -oE '\b[A-Z][A-Za-z0-9_]{2,}\b' "$f" | sort -u | head -n 300 | paste -sd'|')"
       [[ -z "$ids" ]] || git -C "$r" grep -lE "(class|record|struct|interface|enum)[[:space:]]+($ids)\b" "$c" -- '*.cs' | sed "s#^$c:##"
     fi
-  } | awk -v d="$d" -v self="$p" -v cap="$CAP" '
-    function norm(x,   n, i, k, out, s) {
-      n = split(x, s, "/"); k = 0
-      for (i = 1; i <= n; i++) {
-        if (s[i] == "" || s[i] == ".") continue
-        if (s[i] == "..") { if (k) k--; continue }
-        out[++k] = s[i]
-      }
-      x = ""; for (i = 1; i <= k; i++) x = x (i > 1 ? "/" : "") out[i]
-      return x
-    }
-    function near(a,   n, m, i, s, t) {
-      n = split(a, s, "/"); m = split(d, t, "/")
-      for (i = 1; i < n && i <= m && s[i] == t[i]; i++);
-      return i
-    }
-    function exact(x,   e, k) {
-      split(",.ts,.tsx,.js,.mjs,.cjs,.py,.sh,.ps1,.psm1,/index.ts,/index.js,/__init__.py", e, ",")
-      for (k = 1; k <= 13; k++) if ((x e[k]) in tree) return x e[k]
-      return ""
-    }
-    function suffix(x,   q, best, b, s, e, k, n) {
-      split(",.py,/__init__.py", e, ","); best = ""; b = -1
-      for (k = 1; k <= 3; k++) {
-        if (!((x e[k]) in tail)) continue
-        n = split(tail[x e[k]], q, SUBSEP)
-        for (s = 1; s <= n; s++) if (near(q[s]) > b || (near(q[s]) == b && length(q[s]) < length(best))) { best = q[s]; b = near(q[s]) }
-      }
-      return best
-    }
-    FNR == NR {
-      tree[$0] = 1
-      m = split($0, s, "/"); x = ""
-      for (i = m; i >= 1; i--) { x = s[i] (x == "" ? "" : "/" x); tail[x] = (x in tail) ? tail[x] SUBSEP $0 : $0 }
-      next
-    }
-    {
-      x = $0; py = sub(/^py:/, "", x)
-      sub(/^.*[$][({]?[A-Za-z_][A-Za-z0-9_]*[)}]?\//, "", x)
-      if (x == "") next
-      hit = ""
-      if (x ~ /^\.\.?\//) hit = exact(norm(d "/" x))
-      else {
-        if (!py) hit = exact(norm(d "/" x))
-        if (hit == "") hit = exact(norm(x))
-        if (hit == "" && (py || x ~ /\.[A-Za-z0-9]+$/)) hit = suffix(norm(x))
-      }
-      if (hit == "" || hit == self || hit ~ ENVIRON["TESTS"] || (hit in seen)) next
-      seen[hit] = 1
-      print hit
-      if (++n >= cap) exit
-    }' "$TMP/tree" -
+  } | awk -v d="$d" -v self="$p" -v cap="$CAP" -f "$HERE/code-under-test.awk" -- "$TMP/tree" -
 }
 
 [[ -f "$LABELS" ]] || {
   echo "sample.sh: no $LABELS" >&2
   exit 2
 }
-# shellcheck disable=SC2016 # an awk rule
 C='FNR == 1 { for (i = 1; i <= NF; i++) c[$i] = i }'
 awk -F'\t' "$C"' FNR == 1 { n = split("id source language file test note stratum split", k, " ")
   for (i = 1; i <= n; i++) if (!(k[i] in c)) { print "sample.sh: labels.tsv has no " k[i] " column" > "/dev/stderr"; exit 2 }
@@ -113,6 +61,11 @@ if awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i ~ /_label$/ || $i == "
   echo "sample.sh: labels.tsv already holds labels; redrawing would orphan them" >&2
   exit 1
 fi
+
+[[ -r "$HERE/code-under-test.awk" ]] || {
+  echo "sample.sh: cannot read $HERE/code-under-test.awk; reinstall the testing plugin" >&2
+  exit 2
+}
 
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "${TMP:?}"' EXIT

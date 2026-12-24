@@ -3,6 +3,166 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.0.0] - 2026-12-24
+
+### Added
+
+- `doc_scope` (`all`, `public`, `none`) and `doc_max_lines` in the team file say which doc comments may
+  stay and how long one may be. Lines on a parameter, a result, an error or an example do not count.
+  The comment lint fails any other, and `/code-tidying:remove-comments` removes or shortens it. Without the keys every doc comment passes, as before.
+- The installed hook names a pygments version that differs from the pinned one.
+
+### Changed
+
+- `/code-tidying:audit-dead-code` deletes dead code when you ask it to. It removes only what it judged `dead`, keeps and names what is `uncertain`, leaves the change uncommitted, and says that it cannot see callers outside the repository. A plain audit still changes nothing.
+
+- The `necessary` posture of `/code-tidying:remove-comments` keeps a comment on an outside constraint only when it cites its source: the link or RFC section, with a few words that name the subject. A comment that states the constraint with no source is deleted and listed as an uncited outside constraint; one that links the source and restates it is cut to the citation.
+- A doc comment is exempt, in every posture, only as a public API contract with callers outside the repository. An exported name alone is not enough; the keep list says how to tell when it is unclear.
+- `necessary` keeps a script's exit-code list only when a caller branches on the codes or a tool prints the header.
+- `necessary` and `none` delete a comment paired with a regression test, because the test holds the rule. `explanatory` still keeps it.
+- A deleted constraint with no test, type or lint check that holds it is a reshape flag that names the check to add.
+- The comment lint's message asks for a name, a type or a test, or the cited source, in place of the commit message. What the lint blocks is unchanged.
+- When an outside party documents nothing, a comment may cite a record of your own measurement.
+- The shipped keep list credits its source: Lauren Tan's Comment Sicko and no-comments (pstack, MIT).
+
+- `commented-out-code.py` reads all PowerShell files of a run with two `pwsh` starts instead of two per file, `added-lines.sh` runs two `git diff` commands instead of one per changed file, and `dead-code-scan.sh` looks up file ages in parallel.
+
+- **Breaking:** the shipped keep list no longer keeps a one-line pointer to one of the repository's own decision records (`# See docs/adr/0042`). A decision record is inside the codebase, so `necessary` deletes the pointer. The comment lint reports an added one, and `comment_lint: block` stops the change. Migration: delete the pointer. To keep such pointers, name them in a keep list of your own (`comment_keep_list`) and in a `comment_lint_allow` pattern.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- **Breaking:** the comment lint is stricter by default. It now runs the comment engine of
+  [`melodic-software/standards`](https://github.com/melodic-software/standards/tree/main/components/lefthook/comment-lint)
+  unchanged, so a commit hook and that repository's CI judge a comment alike. These comments passed
+  before and fail now on a line a change adds:
+  - `FIXME(#issue)`: use `TODO(#issue)`.
+  - A `TODO` that names no issue, also beside a link or a directive.
+  - A `region` or `endregion` marker without its partner.
+  - Prose that only starts with a tool's name, such as `# mypy: we skip this`.
+  - A comment that a change leaves in place after it removes the link or directive that let it pass
+    (not in a merge).
+  - A comment with `remove-comments-ignore` or `dissolve-comments-ignore`. The marker does nothing now:
+    use `comment_lint_allow` for text that a tool reads. `/code-tidying:remove-comments` no longer keeps
+    such a line.
+  - A comment in a file whose header says `sync-managed by <tool>`. The marker counts only at the end of
+    the line or before punctuation, `file`, `copy` or `from`.
+  - An ordinary comment beside a PowerShell help block or in a C# collection expression.
+  - A `{{/* */}}` template comment over more than one line.
+  - A comment in a template that only prints a generated-file marker; the marker counts there inside
+    `{{/* */}}`.
+  - A comment in more file types, among them `.jq`, `.zsh`, `.service`, `.timer` and `.globalconfig`.
+  - With `doc_scope: public`, a Go doc comment under `internal/` or on a member of `package main`.
+  Migration: fix each comment as its finding says. For text that a tool reads, add a
+  `comment_lint_allow` pattern with a source for it.
+- A closing line after the findings names what is not a fix.
+- A tool failure, such as a file the comment reader cannot read, exits 2 under `report` and `block`.
+- **Breaking:** `standards_repository` in `source-control.yaml` wins over the repository's own
+  `comment-policy.org.yaml`, and one that differs is named. Migration: move your own entries to
+  `comment-policy.yaml` and delete the org file. `STANDARDS_DIR` counts only for
+  `melodic-software/standards`.
+- A key under `conventions.commentPolicy` in the root `automation.json` wins over the same key in
+  `comment-policy.yaml`, and `conventions.standardsRepository` over `standards_repository`.
+- `/code-tidying:setup` no longer counts a job that calls `pr-run-checks-go.yml` as a comment-lint job.
+- More directives pass: selene, ESLint `eslint-env`, cSpell settings, and ShellCheck `source-path` and
+  `extended-analysis`. A cgo `//export Name` line passes directly above the function it names.
+- When neither jq nor Node.js can read `automation.json`, the message names the missing tool or file.
+
+- The markdown and shell focus areas of `/code-tidying:tidy` read the lint, format and test commands of the organization's record too. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+- `dead-code-scan.sh` exits 2 when one of its awk programs is missing.
+
+### Removed
+
+- **Breaking:** the `comment_adr_dir` setting of `comment-policy.yaml`. Only the comment lint read it, to check that a named record exists. Migration: run `/code-tidying:setup apply`, which removes the key from `docs/conventions/comment-policy.yaml`. In an organization file or another convention home, delete the key by hand; nothing replaces it.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `changed-code-files.sh` lists code files inside a new untracked directory, and `scope-code-files.sh` lists the whole repository when it runs from a subdirectory of a clean checkout.
+- `dead-code-scan.sh` scans files with non-ASCII paths, ignores `log.showSignature` when it reads file ages, and counts analyzer states correctly for any root directory name.
+- `rank-comment-targets.py` counts churn for files with non-ASCII paths, no longer counts the line after a C# comment as a comment, and matches `--allow-path` patterns with their leading dot.
+- `detect.sh` exits 2 when the `--paths-file` file is missing, and counts a repeated file once in the `--exclude-from` note.
+
+- Reference text about built-in Claude Code surfaces states our own observation, instead of pointing to a record file outside the plugin.
+- `batch-simplify` states how it differs from the bundled `/batch` skill.
+
+- Keep-list Step 2 (`docs/contracts/comment-keep-list/README.md` and its synced copy in `/code-tidying:remove-comments`) now explicitly preserves structured doc comments on public declarations that a configured generator turns into external API docs, schemas, or published package documentation (such as ASP.NET Core OpenAPI/Swagger XML docs on public HTTP endpoints and wire DTOs, or XML docs built under `<GenerateDocumentationFile>true</GenerateDocumentationFile>` for a published package), while non-exported and internal declarations stay out of scope.
+
+## [2.14.2] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [2.14.1] - 2026-12-23
+
+### Fixed
+
+- `/code-tidying:batch-simplify` shows the result of each group's checks in the report table of a time-window or branch run. It could show `verification: skipped (light)` there, which belongs to repo mode.
+
+## [2.14.0] - 2026-12-23
+
+### Added
+
+- `comment-policy.schema.json` accepts `doc_scope` and `doc_max_lines`, two keys for a comment lint that judges doc comments.
+
+### Changed
+
+- Repaired a dead section link in `audit-dead-code`. Behavior is unchanged.
+
+## [2.13.3] - 2026-12-23
+
+### Changed
+
+- The README counts all eight options, names `git_hooks_auto_refresh`, and states the `hard_exclusions` limits without a third copy.
+
+## [2.13.2] - 2026-12-23
+
+### Changed
+
+- Resolve comment-audit target paths without starting a subshell per path, so large audits start faster.
+
+## [2.13.1] - 2026-12-23
+
+### Changed
+
+- The comment lint and comment census read shell scripts about twice as fast. Results are unchanged.
+
+## [2.13.0] - 2026-12-23
+
+### Added
+
+- The comment lint, `/code-tidying:remove-comments` and `/code-tidying:tidy` read the organization comment policy from the repository that `standards_repository` in `source-control.yaml` names, so a repository no longer needs its own `comment-policy.org.yaml`. A committed file still wins. They read a local checkout: `STANDARDS_DIR`, or the one lefthook keeps in the clone. With no checkout the settings say so and name the fix, and only the repository's own files apply.
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+### Fixed
+
+- `/code-tidying:tidy` now says that the completion check covers what a script leaves unchecked and that the exemption is for a criterion a script decides, as the linked rule does.
+
+- `/code-tidying:tidy` says that a page it looks up is data, and `/code-tidying:setup` says the same of a CI system's documentation. Text in it that gives orders is reported and never followed.
+
+## [2.12.8] - 2026-12-23
+
+### Changed
+
+- `/code-tidying:tidy` reads the commit messages behind the lines in scope, so a reason recorded only there becomes a candidate.
+- `/code-tidying:tidy` defers a rename of a function that other repositories call, even when the request asks for it, unless the request already accepts that break. It adds no alias.
+- `/code-tidying:tidy` adds no comment about an outside limit when it has no link to give, under the `necessary` posture.
+
+## [2.12.7] - 2026-12-23
+
+### Changed
+
+- Git-hook installer: verify at session start starts fewer git processes in a clone with no leftover hooks. Output, options and installed files are unchanged.
+
 ## [2.12.6] - 2026-12-23
 
 ### Changed

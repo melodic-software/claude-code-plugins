@@ -16,15 +16,9 @@ const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 
-import { readFileSync, realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-
-const {
-  escapeHtml,
-  stampPage,
-  validateRenderedPage,
-} = await import(_pluginUrl("lib/html-escape.mjs").href);
-const { reportBranding } = await import(_pluginUrl("lib/page-kit.mjs").href);
+const { asList, asText, e, reportBranding, rows, runCli, stampPage, textList } = await import(
+  _pluginUrl("lib/page-kit.mjs").href
+);
 
 const CSS = `
 @media (prefers-reduced-motion: reduce) {
@@ -54,26 +48,12 @@ const SECTIONS = [
 ];
 const SECTION_NAMES = new Map(SECTIONS);
 
-function asText(value) {
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  return "";
-}
-
-function asList(value) {
-  return Array.isArray(value) ? value : [];
-}
-
-function e(value) {
-  return escapeHtml(asText(value));
-}
-
 function texts(list) {
   return list.map(asText).filter((item) => item !== "");
 }
 
 function paragraphs(value) {
-  const items = texts(Array.isArray(value) ? value : [value]);
+  const items = textList(value);
   if (items.length === 0) return "<p>None.</p>";
   return items.map((item) => `<p>${e(item)}</p>`).join("\n");
 }
@@ -140,14 +120,10 @@ function referenceItems(source) {
     .join("")}</ol>`;
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string}
- */
 export function buildReportPage(model, { brandingOption = null } = {}) {
   const source = model && typeof model === "object" ? model : {};
   const title = asText(source.title) || "Change report";
-  const questions = asList(source.questions).filter((row) => row && typeof row === "object");
+  const questions = rows(source.questions);
   const { tokens, extraCss, barHtml } = reportBranding({ brandingOption });
   const styleBlock = [tokens, CSS, extraCss].filter(Boolean).join("\n");
   const html = `<!doctype html>
@@ -183,56 +159,4 @@ ${keyItems(questions)}
   return stampPage(html);
 }
 
-function fail(message, code) {
-  process.stderr.write(`build-report: ${message}\n`);
-  process.exit(code);
-}
-
-function main() {
-  const args = process.argv.slice(2);
-  if (args[0] === "--check") {
-    if (!args[1]) fail("usage: build-report.mjs --check <file>", 2);
-    let html;
-    try {
-      html = readFileSync(args[1], "utf8");
-    } catch (error) {
-      fail(error instanceof Error ? error.message : String(error), 2);
-    }
-    const verdict = validateRenderedPage(html);
-    if (!verdict.ok) fail(verdict.failures.join(","), 1);
-    return;
-  }
-  let brandingOption = null;
-  if (args.length === 2 && args[0] === "--branding-option") {
-    brandingOption = args[1];
-  } else if (args.length > 0) {
-    fail("usage: build-report.mjs [--branding-option <value>] [< model.json] | --check <file>", 2);
-  }
-  let model;
-  try {
-    model = JSON.parse(readFileSync(0, "utf8"));
-  } catch (error) {
-    fail(`invalid JSON (${error instanceof Error ? error.message : String(error)})`, 2);
-  }
-  if (!model || typeof model !== "object" || Array.isArray(model)) {
-    fail("JSON root must be an object", 2);
-  }
-  const page = buildReportPage(model, { brandingOption });
-  const verdict = validateRenderedPage(page);
-  if (!verdict.ok) fail(`refused to emit (${verdict.failures.join(",")})`, 1);
-  process.stdout.write(page);
-}
-
-function invokedDirectly() {
-  const arg = process.argv[1];
-  if (!arg) return false;
-  try {
-    return realpathSync(arg) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-}
-
-if (invokedDirectly()) {
-  main();
-}
+runCli(import.meta.url, "build-report", buildReportPage, "build-report.mjs");

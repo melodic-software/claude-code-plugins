@@ -15,15 +15,21 @@ const escapeMarkdown = (text) =>
 
 const blockingLabel = (scan) => scan.block ?? (scan.warn ? WARN_ONLY : null);
 
+const HEADING = "### Harness problems reported by upstream-apply-changelog";
+
+function blockedResult(buf, what, sourcePath) {
+  const hit = blockingLabel(scanLeak(buf));
+  if (!hit) return null;
+  return {
+    blocked: true,
+    summary: `${HEADING}\n\nSkipped rendering harness problems because the credential scanner blocked the ${what}:\n${hitFingerprint(buf, hit, sourcePath)}\n`,
+  };
+}
+
 export function renderHarnessProblems(rawBytes, { sourcePath = "scan-only/harness-problems.json" } = {}) {
   const rawBuf = Buffer.isBuffer(rawBytes) ? rawBytes : Buffer.from(String(rawBytes), "utf8");
-  const rawHit = blockingLabel(scanLeak(rawBuf));
-  if (rawHit) {
-    return {
-      blocked: true,
-      summary: `### Harness problems reported by upstream-apply-changelog\n\nSkipped rendering harness problems because the credential scanner blocked the payload:\n${hitFingerprint(rawBuf, rawHit, sourcePath)}\n`,
-    };
-  }
+  const rawBlocked = blockedResult(rawBuf, "payload", sourcePath);
+  if (rawBlocked) return rawBlocked;
   let parsed;
   try {
     parsed = JSON.parse(rawBuf.toString("utf8"));
@@ -34,16 +40,8 @@ export function renderHarnessProblems(rawBytes, { sourcePath = "scan-only/harnes
     ? parsed.harnessProblems.filter((item) => typeof item === "string" && item.trim() !== "").slice(0, 10)
     : [];
   if (list.length === 0) return { blocked: false, summary: "" };
-  const rendered = `### Harness problems reported by upstream-apply-changelog\n\n${list.map((p) => `- ${escapeMarkdown(p)}`).join("\n")}\n\n`;
-  const renderedBuf = Buffer.from(rendered, "utf8");
-  const renderedHit = blockingLabel(scanLeak(renderedBuf));
-  if (renderedHit) {
-    return {
-      blocked: true,
-      summary: `### Harness problems reported by upstream-apply-changelog\n\nSkipped rendering harness problems because the credential scanner blocked the rendered summary:\n${hitFingerprint(renderedBuf, renderedHit, sourcePath)}\n`,
-    };
-  }
-  return { blocked: false, summary: rendered };
+  const rendered = `${HEADING}\n\n${list.map((p) => `- ${escapeMarkdown(p)}`).join("\n")}\n\n`;
+  return blockedResult(Buffer.from(rendered, "utf8"), "rendered summary", sourcePath) ?? { blocked: false, summary: rendered };
 }
 
 export function main(env = process.env) {

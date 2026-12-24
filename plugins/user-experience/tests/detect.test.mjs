@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { after, describe, test } from "node:test";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join } from "node:path";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "#lib/test-tmp.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -15,8 +15,7 @@ const FIX = join(TESTS, "fixtures");
 const MCP = join(FIX, "mcp-list.txt");
 const ROWS = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows;
 
-const scratch = mkdtempSync(join(tmpdir(), "ux-detect-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
+const scratch = tempDir("ux-detect-");
 const HOME = join(scratch, "home");
 mkdirSync(HOME, { recursive: true });
 const requireGit = { skip: spawnSync("git", ["--version"]).status !== 0 && "git not installed" };
@@ -43,6 +42,14 @@ function pluginList(records) {
 }
 const PLUGINS = pluginList([...JSON.parse(readFileSync(join(FIX, "plugin-list.json"), "utf8")), self()]);
 const seams = ["--home", HOME, "--plugin-list-json", PLUGINS, "--mcp-list", MCP];
+const scratchTeam = (name, text) => {
+  const file = join(scratch, name);
+  writeFileSync(file, text);
+  return file;
+};
+const builtIn = (routes) => assert.deepEqual(routes.map(({ present, ...row }) => row), ROWS);
+const assertWarns = (team, ...parts) =>
+  assert.ok(team.warnings.some((w) => parts.every((part) => w.includes(part))), `${parts.join(" + ")}: ${team.warnings.join("\n")}`);
 
 describe("project signals", () => {
   test("an idea with no code reports no manifest, research, personas or analytics", () => {
@@ -81,6 +88,17 @@ describe("project signals", () => {
     const bare = join(scratch, "not-a-repo");
     mkdirSync(bare, { recursive: true });
     assert.equal(detect(["--project", bare, ...seams]).project.last_commit_days, null);
+  });
+
+  test("a git binary planted in the project never runs, even when PATH searches the current directory", posixSh, () => {
+    const project = join(scratch, "planted-git");
+    const ran = join(scratch, "planted-git-ran");
+    mkdirSync(project, { recursive: true });
+    writeFileSync(join(project, "git"), `#!/bin/sh\n: >"${ran}"\n`, { mode: 0o755 });
+    const env = { ...process.env, PATH: `.${delimiter}${process.env.PATH}` };
+    const r = spawnSync(process.execPath, [DETECT, "--project", project, ...seams], { cwd: project, encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(ran), false);
   });
 });
 
@@ -145,12 +163,6 @@ describe("team file", () => {
   const SKIPPED = /Built-in routes used; team overrides and the deny floor were not applied\. Run \/user-experience:setup/;
   const withTeam = (file, project = EXISTING) => detect(["--project", project, ...seams, "--team", file]);
   const fixture = (name) => withTeam(join(TEAM, name));
-  const scratchTeam = (name, text) => {
-    const file = join(scratch, name);
-    writeFileSync(file, text);
-    return file;
-  };
-  const builtIn = (routes) => assert.deepEqual(routes.map(({ present, ...row }) => row), ROWS);
   const ids = (routes, job) => routes.filter((r) => r.job === job).map((r) => r.id);
 
   test("a valid file loads its settings and leaves the bundled routes as they are", () => {
@@ -207,14 +219,14 @@ describe("team file", () => {
     const row = routes.find((r) => r.job === "evaluation" && r.id === "/design:design-critique");
     assert.equal(row.rank, 3);
     assert.ok(!("color" in row));
-    assert.ok(team.warnings.some((w) => w.includes('unknown key "color" dropped')), team.warnings.join("\n"));
+    assertWarns(team, 'unknown key "color" dropped');
   });
 
   test("a row drops, with disclosure, only when what remains fails the row schema", () => {
     const { routes, team } = fixture("unknown-key.yaml");
     const row = routes.find((r) => r.id === "contentsquare");
     assert.equal(row.rank, ROWS.find((r) => r.id === "contentsquare").rank, "the bundled row stands");
-    assert.ok(team.warnings.some((w) => w.includes("contentsquare") && w.includes("dropped") && w.includes("rank")), team.warnings.join("\n"));
+    assertWarns(team, "contentsquare", "dropped", "rank");
   });
 
   test("an unknown routing.version major degrades and names the version", () => {
@@ -264,13 +276,13 @@ describe("team file", () => {
   test("an added kind: tool row is dropped by no-new-tool-rows, with disclosure", () => {
     const { routes, team } = fixture("tool-row.yaml");
     assert.ok(!routes.some((r) => r.id === "card-sort-cli"));
-    assert.ok(team.warnings.some((w) => w.includes("card-sort-cli") && w.includes("no-new-tool-rows")), team.warnings.join("\n"));
+    assertWarns(team, "card-sort-cli", "no-new-tool-rows");
   });
 
   test("an added row with an unknown id is dropped by id-matches-bundled-or-installed, with disclosure", () => {
     const { routes, team } = fixture("unknown-id.yaml");
     assert.ok(!routes.some((r) => r.id === "/journey-mapper:map"));
-    assert.ok(team.warnings.some((w) => w.includes("/journey-mapper:map") && w.includes("id-matches-bundled-or-installed")), team.warnings.join("\n"));
+    assertWarns(team, "/journey-mapper:map", "id-matches-bundled-or-installed");
     builtIn(routes);
   });
 
@@ -281,7 +293,7 @@ describe("team file", () => {
     assert.deepEqual(team.persona_paths, []);
     assert.equal(team.output_home, null);
     for (const value of ["../outside", "/etc", "../../personas", "../out"]) {
-      assert.ok(team.warnings.some((w) => w.includes(JSON.stringify(value)) && w.includes("outside the project")), `${value}: ${team.warnings}`);
+      assertWarns(team, JSON.stringify(value), "outside the project");
     }
   });
 
@@ -292,7 +304,7 @@ describe("team file", () => {
     const file = scratchTeam("linked.yaml", "version: 1\nresearch_paths:\n  - research-link\n");
     const { team } = withTeam(file, project);
     assert.deepEqual(team.research_paths, []);
-    assert.ok(team.warnings.some((w) => w.includes('"research-link"')), team.warnings.join("\n"));
+    assertWarns(team, '"research-link"');
   });
 
   test("a missing path under an outward symlink is dropped (research_paths and output_home)", posixSymlinks, () => {
@@ -303,8 +315,8 @@ describe("team file", () => {
     const { team } = withTeam(file, project);
     assert.deepEqual(team.research_paths, []);
     assert.equal(team.output_home, null);
-    assert.ok(team.warnings.some((w) => w.includes('"out-link/new-subdir"')), team.warnings.join("\n"));
-    assert.ok(team.warnings.some((w) => w.includes('"out-link/ux"')), team.warnings.join("\n"));
+    assertWarns(team, '"out-link/new-subdir"');
+    assertWarns(team, '"out-link/ux"');
   });
 
   test("a dangling symlink on a path is dropped", posixSymlinks, () => {
@@ -325,21 +337,21 @@ describe("team file", () => {
     const file = scratchTeam("routing-key.yaml", "version: 1\nrouting:\n  version: 1\n  tint: blue\n  deny:\n    - mixpanel\n");
     const { team, routes } = withTeam(file);
     assert.equal(team.loaded, true);
-    assert.ok(team.warnings.some((w) => w.includes('routing: unknown key "tint" dropped')), team.warnings.join("\n"));
+    assertWarns(team, 'routing: unknown key "tint" dropped');
     assert.ok(!routes.some((r) => r.id === "mixpanel"), "the rest of routing still applies");
   });
 
   test("an unknown key in a disable entry drops only that key, with a warning", () => {
     const file = scratchTeam("disable-key.yaml", "version: 1\nrouting:\n  version: 1\n  disable:\n    - job: synthesis\n      id: dovetail\n      why: noisy\n");
     const { team, routes } = withTeam(file);
-    assert.ok(team.warnings.some((w) => w.includes('routing.disable[0]: unknown key "why" dropped')), team.warnings.join("\n"));
+    assertWarns(team, 'routing.disable[0]: unknown key "why" dropped');
     assert.ok(!routes.some((r) => r.id === "dovetail"), "the entry still disables");
   });
 
   test("a deny entry that is a mapping, not a name, is ignored with a warning", () => {
     const file = scratchTeam("deny-map.yaml", "version: 1\nrouting:\n  version: 1\n  deny:\n    - name: mixpanel\n");
     const { team, routes } = withTeam(file);
-    assert.ok(team.warnings.some((w) => w.includes("routing.deny[0]")), team.warnings.join("\n"));
+    assertWarns(team, "routing.deny[0]");
     assert.ok(routes.some((r) => r.id === "mixpanel"));
   });
 
@@ -360,12 +372,20 @@ describe("team file", () => {
     const { team } = withTeam(scratchTeam("school.yaml", "version: 1\njtbd_school: lean-canvas\n"));
     assert.equal(team.loaded, true);
     assert.equal(team.jtbd_school, "unset");
-    assert.ok(team.warnings.some((w) => w.includes('"lean-canvas"')), team.warnings.join("\n"));
+    assertWarns(team, '"lean-canvas"');
   });
 });
 
 describe("team surface", () => {
   const POINTER = join(FIX, "pointer-home");
+  const conventionProject = (name, files) => {
+    const project = join(scratch, name);
+    mkdirSync(join(project, "docs/conventions"), { recursive: true });
+    gitInit(project);
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(project, "docs/conventions", file), text);
+    return project;
+  };
+  const withLayers = (name, files) => detect(["--project", conventionProject(name, files), ...seams]).team;
 
   test("--team wins over the convention-home pointer", () => {
     const file = join(FIX, "team", "valid.yaml");
@@ -389,11 +409,10 @@ describe("team surface", () => {
   });
 
   test("the team file at the convention home is read through the shared resolver, and --team overrides it", () => {
-    const project = join(scratch, "cascade-project");
-    mkdirSync(join(project, "docs/conventions"), { recursive: true });
-    gitInit(project);
-    writeFileSync(join(project, "docs/conventions/user-experience.yaml"), "version: 1\njtbd_school: outcome-driven-innovation\noutput_home: docs/ux\n");
-    writeFileSync(join(project, "docs/conventions/user-experience.local.yaml"), "jtbd_school: jobs-to-be-done-theory\n");
+    const project = conventionProject("cascade-project", {
+      "user-experience.yaml": "version: 1\njtbd_school: outcome-driven-innovation\noutput_home: docs/ux\n",
+      "user-experience.local.yaml": "jtbd_school: jobs-to-be-done-theory\n",
+    });
     const home = detect(["--project", project, ...seams]).team;
     assert.equal(home.path, "docs/conventions/user-experience.yaml");
     assert.equal(home.loaded, true);
@@ -405,11 +424,10 @@ describe("team surface", () => {
   });
 
   test("a refusal in the local layer is a warning naming that layer, and a user-global file is not read", () => {
-    const project = join(scratch, "layer-warnings");
-    mkdirSync(join(project, "docs/conventions"), { recursive: true });
-    gitInit(project);
-    writeFileSync(join(project, "docs/conventions/user-experience.yaml"), "version: 1\njtbd_school: outcome-driven-innovation\n");
-    writeFileSync(join(project, "docs/conventions/user-experience.local.yaml"), "routing:\n  deny: [x]\n");
+    const project = conventionProject("layer-warnings", {
+      "user-experience.yaml": "version: 1\njtbd_school: outcome-driven-innovation\n",
+      "user-experience.local.yaml": "routing:\n  deny: [x]\n",
+    });
     const home = join(scratch, "layer-warnings-home");
     mkdirSync(join(home, "docs/conventions"), { recursive: true });
     writeFileSync(join(home, "docs/conventions/user-experience.yaml"), "routing:\n  deny: [y]\n");
@@ -420,13 +438,6 @@ describe("team surface", () => {
     assert.ok(!team.warnings.some((w) => w.startsWith("user (")), team.warnings.join("\n"));
   });
 
-  const withLayers = (name, files) => {
-    const project = join(scratch, name);
-    mkdirSync(join(project, "docs/conventions"), { recursive: true });
-    gitInit(project);
-    for (const [file, text] of Object.entries(files)) writeFileSync(join(project, "docs/conventions", file), text);
-    return detect(["--project", project, ...seams]).team;
-  };
   const TEAM_YAML = "version: 1\njtbd_school: outcome-driven-innovation\noutput_home: docs/ux\n";
 
   test("a rejected value in the local layer is a warning naming the layer and key; the key takes its default", () => {
@@ -456,13 +467,11 @@ describe("team surface", () => {
   });
 
   test("an empty routing key is accepted, and a routing that is not a mapping degrades", () => {
-    const empty = join(scratch, "routing-empty.yaml");
-    writeFileSync(empty, "version: 1\nrouting:\n");
+    const empty = scratchTeam("routing-empty.yaml", "version: 1\nrouting:\n");
     const ok = detect(["--project", join(FIX, "idea"), ...seams, "--team", empty]).team;
     assert.equal(ok.loaded, true);
     assert.deepEqual(ok.warnings, []);
-    const bad = join(scratch, "routing-scalar.yaml");
-    writeFileSync(bad, "version: 1\nrouting: x\n");
+    const bad = scratchTeam("routing-scalar.yaml", "version: 1\nrouting: x\n");
     const { team } = detect(["--project", join(FIX, "idea"), ...seams, "--team", bad]);
     assert.equal(team.loaded, false);
     assert.match(team.skipped_reason, /malformed: routing is not a mapping/);
@@ -477,9 +486,7 @@ describe("team surface", () => {
   });
 
   test("a team file that is a symlink is not read", posixSymlinks, () => {
-    const project = join(scratch, "symlinked-team");
-    mkdirSync(join(project, "docs/conventions"), { recursive: true });
-    gitInit(project);
+    const project = conventionProject("symlinked-team", {});
     writeFileSync(join(project, "docs/real.yaml"), "version: 1\njtbd_school: outcome-driven-innovation\n");
     symlinkSync(join(project, "docs/real.yaml"), join(project, "docs/conventions/user-experience.yaml"));
     const { team } = detect(["--project", project, ...seams]);
@@ -497,7 +504,7 @@ describe("team surface", () => {
     assert.equal(team.path, null);
     assert.match(team.skipped_reason, /pointer target directory missing/);
     assert.match(team.skipped_reason, /Built-in routes used/);
-    assert.deepEqual(routes.map(({ present, ...row }) => row), ROWS);
+    builtIn(routes);
   });
 
   for (const [label, bind, reason] of [
@@ -517,7 +524,7 @@ describe("team surface", () => {
       assert.equal(team.path, null);
       assert.equal(team.jtbd_school, "unset");
       assert.match(team.skipped_reason, reason);
-      assert.deepEqual(routes.map(({ present, ...row }) => row), ROWS);
+      builtIn(routes);
     });
   }
 
@@ -539,8 +546,7 @@ describe("team rows cannot repoint a route", () => {
   const EXISTING = join(FIX, "existing");
   let n = 0;
   const run = (text, mcp = MCP) => {
-    const file = join(scratch, `repoint-${++n}.yaml`);
-    writeFileSync(file, text);
+    const file = scratchTeam(`repoint-${++n}.yaml`, text);
     return detect(["--project", EXISTING, "--home", HOME, "--plugin-list-json", PLUGINS, "--mcp-list", mcp, "--team", file]);
   };
   const row = (fields) =>
@@ -556,13 +562,13 @@ describe("team rows cannot repoint a route", () => {
     assert.equal(r.detect, "dovetail");
     assert.equal(r.status, "deferred");
     assert.equal(r.present, false);
-    assert.ok(team.warnings.some((w) => w.includes('"dovetail"') && w.includes("bundled-id-keeps-kind-detect-account")), team.warnings.join("\n"));
+    assertWarns(team, '"dovetail"', "bundled-id-keeps-kind-detect-account");
   });
 
   test("a bundled id reused under another job with another kind and detect is dropped", () => {
     const { routes, team } = run(rows({ job: "analytics", rank: 1, id: "dovetail", kind: "plugin", detect: "not-installed@nowhere", ...full }));
     assert.ok(!routes.some((x) => x.job === "analytics" && x.id === "dovetail"));
-    assert.ok(team.warnings.some((w) => w.includes("bundled-id-keeps-kind-detect-account")), team.warnings.join("\n"));
+    assertWarns(team, "bundled-id-keeps-kind-detect-account");
   });
 
   test("a row is admitted and marked present by its own detect, not by another row with its id", () => {
@@ -575,24 +581,20 @@ describe("team rows cannot repoint a route", () => {
     );
     assert.equal(routes.find((x) => x.job === "flows-ia" && x.id === id).present, true);
     assert.ok(!routes.some((x) => x.job === "journeys" && x.id === id && !Object.is(x.present, false)), JSON.stringify(routes.filter((x) => x.id === id)));
-    assert.ok(team.warnings.some((w) => w.includes("routing.rows[1]") && w.includes("id-matches-bundled-or-installed")), team.warnings.join("\n"));
+    assertWarns(team, "routing.rows[1]", "id-matches-bundled-or-installed");
   });
 });
 
 describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () => {
   const EXISTING = join(FIX, "existing");
   let n = 0;
-  const run = (text) => {
-    const file = join(scratch, `reserved-${++n}.yaml`);
-    writeFileSync(file, text);
-    return detect(["--project", EXISTING, ...seams, "--team", file]).team;
-  };
+  const run = (text, project = EXISTING) => detect(["--project", project, ...seams, "--team", scratchTeam(`reserved-${++n}.yaml`, text)]).team;
 
   for (const value of [".claude/rules", ".git/hooks", "./.claude"]) {
     test(`output_home ${value} falls back to the default with a warning`, () => {
       const team = run(`version: 1\noutput_home: ${value}\n`);
       assert.equal(team.output_home, null);
-      assert.ok(team.warnings.some((w) => w.includes(JSON.stringify(value)) && w.includes("output_home")), team.warnings.join("\n"));
+      assertWarns(team, JSON.stringify(value), "output_home");
     });
   }
 
@@ -601,7 +603,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
     assert.deepEqual(team.research_paths, ["research"]);
     assert.deepEqual(team.persona_paths, []);
     for (const value of [".claude", ".git", ".claude/agents"]) {
-      assert.ok(team.warnings.some((w) => w.includes(JSON.stringify(value))), `${value}: ${team.warnings}`);
+      assertWarns(team, JSON.stringify(value));
     }
   });
 
@@ -615,7 +617,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
     assert.deepEqual(team.persona_paths, []);
     assert.equal(team.output_home, null);
     for (const [key, value] of [["research_paths", ".env"], ["persona_paths", ".aws/credentials"], ["output_home", ".ssh/x"]]) {
-      assert.ok(team.warnings.some((w) => w.includes(key) && w.includes(JSON.stringify(value))), `${value}: ${team.warnings}`);
+      assertWarns(team, key, JSON.stringify(value));
     }
   });
 
@@ -628,10 +630,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
     assert.equal(team.output_home, null);
     assert.deepEqual(team.research_paths, ["research"]);
     for (const [key, value] of [["output_home", "."], ["research_paths", "."], ["research_paths", "research/.."]]) {
-      assert.ok(
-        team.warnings.some((w) => w.includes(key) && w.includes(JSON.stringify(value)) && w.includes("repository root")),
-        `${key} ${value}: ${team.warnings.join("\n")}`,
-      );
+      assertWarns(team, key, JSON.stringify(value), "repository root");
     }
   });
 
@@ -678,9 +677,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
     const project = mkdtempSync(join(scratch, "reserved-dot-link-"));
     mkdirSync(join(project, ".aws"));
     symlinkSync(join(project, ".aws"), join(project, "creds"));
-    const file = join(scratch, `reserved-${++n}.yaml`);
-    writeFileSync(file, "version: 1\noutput_home: creds/x\nresearch_paths:\n  - creds\n");
-    const { team } = detect(["--project", project, ...seams, "--team", file]);
+    const team = run("version: 1\noutput_home: creds/x\nresearch_paths:\n  - creds\n", project);
     assert.equal(team.output_home, null);
     assert.deepEqual(team.research_paths, []);
   });
@@ -690,22 +687,27 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
       const project = mkdtempSync(join(scratch, "reserved-root-link-"));
       mkdirSync(join(project, "research"));
       symlinkSync(target, join(project, "rootlink"));
-      const file = join(scratch, `reserved-${++n}.yaml`);
-      writeFileSync(file, "version: 1\noutput_home: rootlink\nresearch_paths:\n  - rootlink\n");
-      const { team } = detect(["--project", project, ...seams, "--team", file]);
+      const team = run("version: 1\noutput_home: rootlink\nresearch_paths:\n  - rootlink\n", project);
       assert.equal(team.output_home, null);
       assert.deepEqual(team.research_paths, []);
       assert.equal(team.warnings.filter((w) => w.includes("repository root")).length, 2, team.warnings.join("\n"));
     });
   }
 
+  test("a dot-named symlink that resolves to the root is rejected with the root reason", posixSymlinks, () => {
+    const project = mkdtempSync(join(scratch, "reserved-dot-link-"));
+    symlinkSync(".", join(project, ".rootlink"));
+    const team = run("version: 1\noutput_home: .rootlink\nresearch_paths:\n  - .rootlink\n", project);
+    assert.equal(team.output_home, null);
+    assert.deepEqual(team.research_paths, []);
+    assert.equal(team.warnings.filter((w) => w.includes("repository root")).length, 2, team.warnings.join("\n"));
+  });
+
   for (const missing of ["rootlink/.claude", "rootlink/.github/workflows", "rootlink/docs/.claude"]) {
     test(`a missing path under a link to the root resolves to a dot path and is dropped for both keys: ${missing}`, posixSymlinks, () => {
       const project = mkdtempSync(join(scratch, "reserved-missing-dot-"));
       symlinkSync(".", join(project, "rootlink"));
-      const file = join(scratch, `reserved-${++n}.yaml`);
-      writeFileSync(file, `version: 1\noutput_home: ${missing}\nresearch_paths:\n  - ${missing}\n`);
-      const { team } = detect(["--project", project, ...seams, "--team", file]);
+      const team = run(`version: 1\noutput_home: ${missing}\nresearch_paths:\n  - ${missing}\n`, project);
       assert.equal(team.output_home, null);
       assert.deepEqual(team.research_paths, []);
       const dropped = team.warnings.filter((w) => w.includes(JSON.stringify(missing)) && w.includes("starts with a dot"));
@@ -716,18 +718,14 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
   test("a missing path under a link to the root keeps a non-dot child for output_home", posixSymlinks, () => {
     const project = mkdtempSync(join(scratch, "reserved-missing-new-"));
     symlinkSync(".", join(project, "rootlink"));
-    const file = join(scratch, `reserved-${++n}.yaml`);
-    writeFileSync(file, "version: 1\noutput_home: rootlink/new\n");
-    const { team } = detect(["--project", project, ...seams, "--team", file]);
+    const team = run("version: 1\noutput_home: rootlink/new\n", project);
     assert.equal(team.output_home, "rootlink/new");
   });
 
   test("a missing path under a link that leads outside the project is dropped for both keys", posixSymlinks, () => {
     const project = mkdtempSync(join(scratch, "reserved-missing-out-"));
     symlinkSync("..", join(project, "up"));
-    const file = join(scratch, `reserved-${++n}.yaml`);
-    writeFileSync(file, "version: 1\noutput_home: up/new/deep\nresearch_paths:\n  - up/new/deep\n");
-    const { team } = detect(["--project", project, ...seams, "--team", file]);
+    const team = run("version: 1\noutput_home: up/new/deep\nresearch_paths:\n  - up/new/deep\n", project);
     assert.equal(team.output_home, null);
     assert.deepEqual(team.research_paths, []);
     const dropped = team.warnings.filter((w) => w.includes('"up/new/deep"') && w.includes("is outside the project"));
@@ -737,9 +735,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
   test("a symlink inside the project that resolves outside it is refused for both keys", posixSymlinks, () => {
     const project = mkdtempSync(join(scratch, "reserved-out-link-"));
     symlinkSync("..", join(project, "up"));
-    const file = join(scratch, `reserved-${++n}.yaml`);
-    writeFileSync(file, "version: 1\noutput_home: up/x\nresearch_paths:\n  - up\n");
-    const { team } = detect(["--project", project, ...seams, "--team", file]);
+    const team = run("version: 1\noutput_home: up/x\nresearch_paths:\n  - up\n", project);
     assert.equal(team.output_home, null);
     assert.deepEqual(team.research_paths, []);
   });
@@ -748,9 +744,7 @@ describe("team paths may not start with a dot (.claude, .git, .env, .aws)", () =
     const project = mkdtempSync(join(scratch, "reserved-link-"));
     mkdirSync(join(project, ".claude"));
     symlinkSync(join(project, ".claude"), join(project, "ux"));
-    const file = join(scratch, `reserved-${++n}.yaml`);
-    writeFileSync(file, "version: 1\noutput_home: ux/rules\nresearch_paths:\n  - ux\n");
-    const { team } = detect(["--project", project, ...seams, "--team", file]);
+    const team = run("version: 1\noutput_home: ux/rules\nresearch_paths:\n  - ux\n", project);
     assert.equal(team.output_home, null);
     assert.deepEqual(team.research_paths, []);
   });

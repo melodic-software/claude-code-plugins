@@ -1,25 +1,21 @@
 #!/usr/bin/env bash
+# test-scope: plugins/coupling/skills/reduce/scripts/repo_specs.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-host_path() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
-SCRIPT="$(host_path "$SCRIPT_DIR/cross-repo-dups.py")"
-
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+SCRIPT="$(host_path "$SCRIPT_DIR/cross-repo-dups.py")"
 
-if ! python3 -c '' >/dev/null 2>&1; then
-  echo "SKIP: python3 not installed" >&2
-  exit 0
-fi
+require_python3
 
 crd() { MSYS_NO_PATHCONV=1 python3 "$SCRIPT" "$@"; }
 
@@ -33,14 +29,7 @@ new_repo() {
   git -C "$fx" remote add origin "https://github.com/acme/$1.git"
   printf '%s' "$fx"
 }
-put() {
-  local fx="$1" rel="$2"
-  shift 2
-  mkdir -p "$(dirname "$fx/$rel")"
-  printf '%s\n' "$@" >"$fx/$rel"
-}
 commit() { git -C "$1" add -A && git -C "$1" commit -qm fixture; }
-row() { printf '%s\n' "$2" | awk -F'\t' -v k="$1" '$1 == k' || true; }
 
 A=$(new_repo api)
 B=$(new_repo web)
@@ -124,6 +113,19 @@ OUT=$(crd "$(host_path "$A")" "$(host_path "$TEST_TMPDIR/plain")" 2>/dev/null)
 assert_exit "E2: a folder with no commit leaves one repo and exits 2" 2 $?
 assert_contains "E3: the unreadable folder is a skip row" "$OUT" $'skip\tplain\t'
 
+ERR=$(crd --repos-from "$(host_path "$TEST_TMPDIR/missing.txt")" 2>&1)
+assert_exit "E4: a missing --repos-from file exits 2" 2 $?
+assert_eq "E4: the reason is one line" 1 "$(printf '%s\n' "$ERR" | wc -l | tr -d ' ')"
+OUT=$(cd "$A" && crd "one=" "$(host_path "$B")" 2>/dev/null)
+assert_exit "E5: an empty path in LABEL=PATH is not the current repository" 2 $?
+assert_contains "E5: the empty path is a skip row" "$OUT" $'skip\tone\tnot a directory'
+
+U1=$(new_repo u1)
+git -C "$U1" commit -q --allow-empty -m fixture
+git -C "$U1" remote set-url origin "https://user:hunter2@git.example.com/repo.git"
+OUT=$(crd "$(host_path "$U1")" "$(host_path "$A")")
+assert_contains "U1: a label carries no userinfo from the origin URL" "$OUT" $'ref\tgit.example.com/repo\tHEAD'
+
 S1=$(new_repo s1)
 S2=$(new_repo s2)
 put "$S1" plugins/a/evals/case1/prompt.md 'same eval prompt'
@@ -148,7 +150,7 @@ assert_not_contains "F3: tests/ and test/ paths excluded" "$OUT" "util.py"
 assert_contains "F4: eval and test files counted as path exclusions" "$OUT" $'excluded\tpath\t4'
 assert_not_contains "F5: unrelated <0.35 diverged collision dropped by default" "$(row diverged "$OUT")" "unrelated.py"
 assert_contains "F6: drifted 0.75 copy kept at default min-similarity" "$(row diverged "$OUT")" $'diverged\t2\t2\t0.75\tdrifted.py'
-assert_contains "F7: batch cat-file reads all 15 exact copies" "$(row exact "$OUT")" "batch/f15.txt"
+assert_eq "F7: batch cat-file reads all 15 exact copies" 15 "$(row_count "$(row exact "$OUT" | grep -F batch/f)")"
 
 OUT_ZERO=$(crd --min-similarity 0.0 "$(host_path "$S1")" "$(host_path "$S2")")
 assert_contains "F8: --min-similarity 0.0 keeps low-similarity collision" "$(row diverged "$OUT_ZERO")" $'diverged\t2\t2\t0.00\tunrelated.py'
@@ -183,7 +185,8 @@ JERR_CHECK=$(python3 -c 'import json, sys; rows = json.load(sys.stdin); assert a
 assert_eq "J4: --json error path still emits valid JSON skip row" "ok" "$JERR_CHECK"
 
 BATCH_CHECK=$(python3 -c '
-import contextlib, importlib.util, io, sys
+import contextlib, importlib.util, io, os, sys
+sys.path.insert(0, os.path.dirname(sys.argv[1]))
 spec = importlib.util.spec_from_file_location("cross_repo_dups", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
@@ -210,10 +213,4 @@ print("ok")
 ' "$SCRIPT" "$(host_path "$S1")" "$(host_path "$S2")")
 assert_eq "F12: batch cat-file reads all 15 files with at most one cat-file --batch per repo" "ok" "$BATCH_CHECK"
 
-echo
-echo "cross-repo-dups.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed"
-if [[ "$FAILED" -gt 0 ]]; then
-  echo "cross-repo-dups.test.sh: $FAILED of $CASE_NUM FAILED" >&2
-  exit 1
-fi
-echo "cross-repo-dups.test.sh: all $CASE_NUM passed"
+finish_suite cross-repo-dups.test.sh

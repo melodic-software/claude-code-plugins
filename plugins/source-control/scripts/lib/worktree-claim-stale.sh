@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # sourced by worktree-claim.sh which owns shared CLI and worktree state
+# shellcheck disable=SC2154 # outside-limit: worktree-claim.sh, which sources this file, sets the options and worktree state
 
 TRANSCRIPT_SCAN=""
 TRANSCRIPTS=""
@@ -36,7 +36,6 @@ load_session_registry() {
     return 0
   fi
   local rows row count=0
-  # shellcheck disable=SC2016  # jq program, not a shell expansion.
   if ! rows="$(jq -r '
     if (.pid | type) == "number" and .pid > 0 and .pid == (.pid | floor)
       and (.sessionId | type) == "string" and (.sessionId | length) > 0
@@ -90,6 +89,20 @@ registry_readable() {
   esac
 }
 
+transcripts_readable() {
+  case "$1" in
+    unreadable)
+      STALE_NOTE="not provable: transcript directory $TRANSCRIPT_DIR is unreadable"
+      return 1
+      ;;
+    failed)
+      STALE_NOTE="not provable: scanning $TRANSCRIPT_DIR failed"
+      return 1
+      ;;
+    *) ;;
+  esac
+}
+
 session_is_free() {
   local wt="$1" owner="${2:-}" sid pid start cwd canon rc
   registry_readable || return 1
@@ -97,7 +110,7 @@ session_is_free() {
     [[ -n "$sid" ]] || continue
     if [[ -n "$owner" && "$owner" != "$sid" ]]; then
       [[ -n "$cwd" ]] || continue
-      cwd="$(posix_cwd "$cwd")" || {
+      posix_cwd_to cwd "$cwd" || {
         STALE_NOTE="not provable: cannot resolve session $sid working directory"
         return 1
       }
@@ -121,7 +134,7 @@ session_is_free() {
       STALE_NOTE="not provable: live session $sid records no cwd"
       return 1
     fi
-    if ! cwd="$(posix_cwd "$cwd")" || [[ -z "$cwd" ]]; then
+    if ! posix_cwd_to cwd "$cwd" || [[ -z "$cwd" ]]; then
       STALE_NOTE="not provable: live session $sid has a non-POSIX cwd and cygpath is not available to convert it"
       return 1
     fi
@@ -134,15 +147,13 @@ session_is_free() {
   return 0
 }
 
-posix_cwd() {
-  local cwd="${1//\\\\/\\}"
-  if [[ "$cwd" == /* ]]; then
-    printf '%s' "$cwd"
-  elif command -v cygpath >/dev/null 2>&1; then
-    cygpath -u "$cwd" 2>/dev/null
-  else
-    return 1
+posix_cwd_to() {
+  local __cwd="${2//\\\\/\\}"
+  if [[ "$__cwd" != /* ]]; then
+    command -v cygpath >/dev/null 2>&1 || return 1
+    __cwd="$(cygpath -u "$__cwd" 2>/dev/null)" || return
   fi
+  printf -v "$1" '%s' "$__cwd"
 }
 
 at_or_under() {
@@ -248,17 +259,7 @@ sessionless_stale() {
     fi
   done
   scan_recent_transcripts
-  case "$RECENT_SCAN" in
-    unreadable)
-      STALE_NOTE="not provable: transcript directory $TRANSCRIPT_DIR is unreadable"
-      return 1
-      ;;
-    failed)
-      STALE_NOTE="not provable: scanning $TRANSCRIPT_DIR failed"
-      return 1
-      ;;
-    *) ;;
-  esac
+  transcripts_readable "$RECENT_SCAN" || return 1
   if ((${#RECENT_TRANSCRIPTS[@]} > 0)); then
     hit="$(transcript_naming "$wt")"
     rc=$?
@@ -311,17 +312,7 @@ stale_verdict() {
   else
     scan_transcripts "$sid.jsonl" -quit
   fi
-  case "$TRANSCRIPT_SCAN" in
-    unreadable)
-      STALE_NOTE="not provable: transcript directory $TRANSCRIPT_DIR is unreadable"
-      return "$EX_UNCLAIMED_REPORT"
-      ;;
-    failed)
-      STALE_NOTE="not provable: scanning $TRANSCRIPT_DIR failed"
-      return "$EX_UNCLAIMED_REPORT"
-      ;;
-    *) ;;
-  esac
+  transcripts_readable "$TRANSCRIPT_SCAN" || return "$EX_UNCLAIMED_REPORT"
   if [[ "$TRANSCRIPTS" == *"/$sid.jsonl"$'\n'* ]]; then
     hit="${TRANSCRIPTS%%"/$sid.jsonl"$'\n'*}"
     STALE_NOTE="not provable: transcript ${hit##*$'\n'}/$sid.jsonl changed within $idle_minutes minutes"

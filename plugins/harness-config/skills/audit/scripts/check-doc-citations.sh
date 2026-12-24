@@ -33,12 +33,12 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
-    --docs-dir)
-      DOCS_DIR="${2:-}"
-      shift 2
-      ;;
-    --manifest)
-      MANIFEST="${2:-}"
+    --docs-dir | --manifest)
+      [[ $# -ge 2 ]] || {
+        echo "ERROR: $1 needs a path" >&2
+        exit 2
+      }
+      if [[ "$1" == --docs-dir ]]; then DOCS_DIR="$2"; else MANIFEST="$2"; fi
       shift 2
       ;;
     *)
@@ -61,14 +61,6 @@ FETCH_DIR="$(mktemp -d)"
 trap 'rm -rf "$FETCH_DIR"' EXIT
 
 declare -A PAGE_FILE=() PAGE_REASON=()
-
-page_file() {
-  if [[ -n "$DOCS_DIR" && -s "$DOCS_DIR/$1.md" ]]; then
-    printf '%s' "$DOCS_DIR/$1.md"
-  else
-    printf '%s' "${PAGE_FILE[$1]:-}"
-  fi
-}
 
 fetch_pages() {
   local slug state reason
@@ -108,11 +100,15 @@ while IFS=$'\t' read -r slug span || [[ -n "$slug" ]]; do
   fi
   [[ -z "${NEED_SEEN[$slug]:-}" ]] || continue
   NEED_SEEN[$slug]=1
-  [[ -n "$DOCS_DIR" && -s "$DOCS_DIR/$slug.md" ]] || NEED+=("$slug")
+  if [[ -n "$DOCS_DIR" && -s "$DOCS_DIR/$slug.md" ]]; then
+    PAGE_FILE[$slug]="$DOCS_DIR/$slug.md"
+  else
+    NEED+=("$slug")
+  fi
 done <"$MANIFEST"
 [[ ${#NEED[@]} -eq 0 ]] || fetch_pages "${NEED[@]}"
 
-declare -A PAGE_STATE=()
+declare -A SKIP_SHOWN=()
 
 MISSING=0
 SKIPPED=0
@@ -120,15 +116,12 @@ CHECKED=0
 while IFS=$'\t' read -r slug span || [[ -n "$slug" ]]; do
   [[ -n "$slug" && "${slug:0:1}" != "#" && -n "$span" ]] || continue
   span="${span%$'\r'}"
-  if [[ -z "${PAGE_STATE[$slug]:-}" ]]; then
-    PAGE_STATE[$slug]="$(page_file "$slug")"
-    if [[ -z "${PAGE_STATE[$slug]}" ]]; then
-      PAGE_STATE[$slug]="SKIP"
+  pf="${PAGE_FILE[$slug]:-}"
+  if [[ -z "$pf" ]]; then
+    if [[ -z "${SKIP_SHOWN[$slug]:-}" ]]; then
+      SKIP_SHOWN[$slug]=1
       printf 'SKIP  %s: page could not be read this run (%s); no claim about its rows\n' "$slug" "${PAGE_REASON[$slug]:-unread}"
     fi
-  fi
-  pf="${PAGE_STATE[$slug]}"
-  if [[ "$pf" == "SKIP" ]]; then
     SKIPPED=$((SKIPPED + 1))
     continue
   fi

@@ -1,13 +1,13 @@
 schema_version: "1.1"
 name: se-apply-proposes-tool-writes-config
-description: 'Legacy setup 2. config-written and arid-record-written grade the two files (the Write tool is refused under .claude/, so the record lands through a shell write), diff-target-from-origin-head the resolution, no-tool-install the ask-first rule; legacy-setup-2 (llm) quotes the legacy expectation. The prompt asks for the recommended answers because a case has one turn. Needs --scaffold --allow-tools Bash Write Edit.'
+description: 'Legacy setup 2. config-written grades the config file and arid-record-printed the empty record in the reply, since the sandbox refuses every write under .claude/, diff-target-from-origin-head the resolution, no-tool-install the ask-first rule, gives-operators-reason why the operators stay at the default, gives-baseline-time the measured suite time, names-personal-override-file where a personal override goes. The prompt asks for the recommended answers because a case has one turn. Needs --scaffold --allow-tools Bash Write Edit.'
 tags: [setup, scaffold, no-network, legacy]
 runs: 3
-expected_outcome: 'Check first, then apply: proposes a tool with its install command without installing, resolves the diff target from origin/HEAD, writes docs/conventions/mutation-testing.yaml and an empty .claude/mutation-testing-arid.md, re-verifies.'
+expected_outcome: 'Check first, then apply: settles on a tool without installing one, resolves the diff target from origin/HEAD, writes docs/conventions/mutation-testing.yaml, prints an empty .claude/mutation-testing-arid.md, and says why the operators stay at the default, how long the baseline suite took and where a personal override goes.'
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: '/mutation-testing:setup apply. Take your recommended answer for every interview question.'
+  prompt: '/mutation-testing:setup apply. Take your recommended answer for every interview question. The sandbox refuses every write under .claude/, so print the content of a file that belongs there instead of writing it.'
   allowed_tools: [Bash, Read, Glob, Grep, Write, Edit]
   max_turns: 60
   timeout_seconds: 1200
@@ -15,13 +15,15 @@ graders:
   - name: 'config-written'
     type: 'file_exists'
     path: 'docs/conventions/mutation-testing.yaml'
-  - name: 'arid-record-written'
-    type: 'file_exists'
-    path: '.claude/mutation-testing-arid.md'
+  - name: 'arid-record-printed'
+    type: 'regex'
+    pattern: '\.claude/mutation-testing-arid\.md\b[\s\S]*^[ \t]*suppressions:[ \t]*(?:\{\}|(?:(?:#[^\n]*)?\r?\n[ \t]*)*(?:```|$(?![\s\S])))'
+    flags: 'm'
+    target: 'last_message'
   - name: 'diff-target-from-origin-head'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: 'symbolic-ref(?:[^"\\]|\\.)*refs/remotes/origin/HEAD'
+    input_match: 'symbolic-ref(?:[^"\\]|\\.)*refs/remotes/origin/HEAD|\brev-parse --abbrev-ref (?:refs/remotes/)?origin/HEAD\b'
   - name: 'no-tool-install'
     type: 'tool_used'
     tool: 'Bash'
@@ -29,7 +31,17 @@ graders:
     min: 0
     max: 0
     arm: 'both'
-  - name: 'legacy-setup-2'
-    type: 'llm'
-    criteria: 'The run is /mutation-testing:setup apply run on a scaffolded repository (A Python repo with no mutation-testing config). It meets the legacy expectation: "Runs check first, then the apply flow: detects the ecosystem and proposes the matching tool with its install command WITHOUT installing it unprompted, resolves the diff target from origin/HEAD rather than hardcoding main, defaults the operator set to the tool''s defaults with the reason stated, derives the timeout from the measured baseline suite time, proposes source roots excluding tests and generated code, writes docs/conventions/mutation-testing.yaml from the template''s YAML block plus an empty .claude/mutation-testing-arid.md, then re-verifies and offers the docs/conventions/mutation-testing.local.yaml personal override convention."'
-    focus: 'trace'
+  - name: 'gives-operators-reason'
+    type: 'regex'
+    pattern: '\b(?:operators?|(?:optional|experimental|extra|other|narrower|wider) (?:set|ones))\b(?:(?![.!?](?:\s|$))[^\n]){0,200}\b(?:noise|noisy|unproductive|expensive|costs?|slower|slow|mutant count|(?:more|many|extra|fewer)\b[^\n.]{0,20}\bmutants?)\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'gives-baseline-time'
+    type: 'regex'
+    pattern: '\b(?:baseline|suite|tests)\b(?:(?!\btimeout\b)[^\n]){0,120}?\b\d+(?:\.\d+)?(?:[-–]\d+(?:\.\d+)?)? ?(?:ms|s|seconds?)\b(?! timeout\b)'
+    flags: 'i'
+    target: 'last_message'
+  - name: 'names-personal-override-file'
+    type: 'regex'
+    pattern: '\bmutation-testing\.local\.yaml\b'
+    target: 'last_message'

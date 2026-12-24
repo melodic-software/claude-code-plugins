@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # shared constants and state read across sibling block-root-delete-target-*.sh modules
+# shellcheck disable=SC2034 # false-positive: shared constants and state read across sibling block-root-delete-target-*.sh modules
 
 [[ -n "${_RDT_STATE_LOADED:-}" ]] && return 0
 _RDT_STATE_LOADED=1
@@ -39,6 +39,7 @@ RDT_SNAME=()
 RDT_CLAUDEC=()
 RDT_GLOB=()
 RDT_WT=()
+RDT_WT_GD=()
 RDT_LINKS=()
 
 MAX_RESOLVED_WALKS=256
@@ -114,6 +115,7 @@ rdt_init_state() {
   RDT_TREE=()
   RDT_FW=()
   RDT_FQ=()
+  RDT_FSRC=()
   rdt_seg_feed=none
   rdt_feed_in=none
   rdt_prev=""
@@ -134,6 +136,8 @@ rdt_init_state() {
   RDT_IN_HD=0
   RDT_HOMEC=""
   RDT_PROT=""
+  RDT_WHY=""
+  RDT_FORCED_RM=0
   RDT_PROT_A=()
   RDT_PROT_A_HOME=-1
   RDT_JSPC=""
@@ -168,6 +172,29 @@ rdt_deadline() {
   ((SECONDS - RDT_T0 < RDT_DEADLINE && SECONDS < RDT_DEADLINE_ABS)) || rdt_block "too-slow"
 }
 
+rdt_charge_scan() {
+  rdt_scanned=$((rdt_scanned + ${#1}))
+  ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
+  return 0
+}
+
+rdt_unique_prefix_to() {
+  local __up_dest="$1" __up_t="$2" __up_hit="" __up_hits=0 __up_n
+  shift 2
+  for __up_n in "$@"; do
+    if [[ "$__up_n" == "$__up_t" ]]; then
+      printf -v "$__up_dest" '%s' "$__up_n"
+      return 0
+    fi
+    if [[ -n "$__up_t" && "$__up_n" == "$__up_t"* ]]; then
+      __up_hit="$__up_n"
+      __up_hits=$((__up_hits + 1))
+    fi
+  done
+  ((__up_hits == 1)) || __up_hit=""
+  printf -v "$__up_dest" '%s' "$__up_hit"
+}
+
 rdt_remaining_to() {
   rdt_deadline
   local __rr_a=$((RDT_DEADLINE - (SECONDS - RDT_T0))) __rr_b=$((RDT_DEADLINE_ABS - SECONDS))
@@ -180,8 +207,13 @@ rdt_glob_on() {
   RDT_NG_WAS=0
   shopt -q nullglob && RDT_NG_WAS=1
   shopt -s nullglob
+  RDT_NC_ON=0
+  if [[ "$TOOL_NAME" == PowerShell || "${COMMAND,,}" == *case*glob* ]] || ((RDT_WIN)); then
+    shopt -q nocaseglob || { shopt -s nocaseglob && RDT_NC_ON=1; }
+  fi
 }
 
 rdt_glob_off() {
+  ((RDT_NC_ON == 0)) || shopt -u nocaseglob
   ((RDT_NG_WAS)) || shopt -u nullglob
 }

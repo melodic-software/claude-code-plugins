@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Render key-frame-quality-audit.md from key-frame-quality-audit.json
- *
- * Usage: node watch/render-quality-audit.js <slice-dir>
- */
 
 import fs from "node:fs";
 import path from "node:path";

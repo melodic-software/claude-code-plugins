@@ -1,10 +1,13 @@
 # shellcheck shell=bash
 
+# shellcheck source=git-safe.sh
+source "$(dirname "${BASH_SOURCE[0]}")/git-safe.sh"
+
 PROSE_EXTENSIONS=(md)
 
 list_tracked_markdown() {
   local -a globs=("${PROSE_EXTENSIONS[@]/#/*.}")
-  git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$1" -c core.quotePath=false ls-files -- "${globs[@]}"
+  git_safe -C "$1" -c core.quotePath=false ls-files -- "${globs[@]}"
 }
 
 walk_markdown_files() {
@@ -33,18 +36,17 @@ list_tracked_or_fallback() {
     return 0
   fi
 
-  inside="$(git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$dir" rev-parse --is-inside-work-tree 2>/dev/null)"
+  inside="$(git_safe -C "$dir" rev-parse --is-inside-work-tree 2>/dev/null)"
   status=$?
-  if [[ "$mode" == walk ]]; then
+  if [[ "$status" -ne 0 || "$inside" != "true" ]]; then
+    if [[ "$mode" != walk ]]; then
+      echo "detect.sh: git could not confirm a work tree at $dir; a bare invocation has no tracked markdown to list (pass paths explicitly)" >&2
+      return 0
+    fi
     if [[ "$status" -ne 0 ]]; then
       echo "detect.sh: git could not confirm a work tree under $dir (exit $status); expanding via filesystem walk" >&2
     fi
-    if [[ "$status" -ne 0 || "$inside" != "true" ]]; then
-      walk_markdown_files "$dir"
-      return 0
-    fi
-  elif [[ "$status" -ne 0 || "$inside" != "true" ]]; then
-    echo "detect.sh: git could not confirm a work tree at $dir; a bare invocation has no tracked markdown to list (pass paths explicitly)" >&2
+    walk_markdown_files "$dir"
     return 0
   fi
 
@@ -191,7 +193,7 @@ path_readable() {
   real="$(realpath -- "$p" 2>/dev/null)"
   prefix="${real_top%/}/"
   if [[ -n "$real_top" && "$real" == "$prefix"?* ]] &&
-    git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$real_top" ls-files --error-unmatch -- ":(literal)${real#"$prefix"}" >/dev/null 2>&1; then
+    git_safe -C "$real_top" ls-files --error-unmatch -- ":(literal)${real#"$prefix"}" >/dev/null 2>&1; then
     return 0
   fi
   echo "detect.sh: skipped a symlinked path that does not resolve to a file its repository tracks: $p -> ${real:-(unresolvable)}" >&2
@@ -227,7 +229,7 @@ resolve_targets() {
     mapfile -t windowed < <(list_repo_markdown "$repo_root" | awk -v p="${repo_root%/}/" 'length($0) { print p $0 }' | sort -u)
   fi
 
-  if [[ "${#windowed[@]}" -eq 0 && "${#raw[@]}" -gt 0 ]]; then
+  if [[ "${#raw[@]}" -gt 0 ]]; then
     for t in "${raw[@]}"; do
       if [[ -d "$t" ]]; then
         while IFS= read -r line; do
@@ -258,6 +260,6 @@ resolve_targets() {
     files+=("$p")
   done
 
-  # shellcheck disable=SC2034  # nameref: writes the caller's array
+  # shellcheck disable=SC2034 # false-positive: a nameref writes the variable of the caller
   dest_ref=(${files[@]+"${files[@]}"})
 }

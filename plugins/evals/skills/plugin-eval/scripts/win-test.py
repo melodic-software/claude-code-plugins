@@ -13,6 +13,9 @@ it and its numbers; with no --edit, passing every baseline gate prints
 `proceed:`, and with --edit, passing every gate prints `win:`.
 
     partial     a result did not finish
+    models      two results ran on different models or judges, or a result
+                does not name them. Another Claude Code version stops nothing:
+                win-test prints one note, since it can change a score too
     validity    a --validity file's last line is not `verdict: VALID`
     cost        A's list-price estimate is above --max-cost-usd (default 5),
                 so a later pass of the same suite would not fit under it
@@ -46,7 +49,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 HEALTH_LINE = re.compile(r"^- (.+?): skill loaded: (yes|no|failed|unknown)\b")
 VALID_LINE = re.compile(r"^verdict: VALID\b")
@@ -64,7 +67,6 @@ NR = load_noise_report()
 
 
 def cell(name):
-    """A case name as summarize.mjs's cell() prints it in a health line."""
     text = re.sub(r"[\r\n]+", " ", str(name))
     return text.replace("|", "\\|").replace("@", "@\u200b")
 
@@ -78,9 +80,6 @@ def read_text(path):
 
 
 def excluded_cells(paths):
-    """{printed case name: reason} for each case a health file reads no or unknown.
-
-    A case read yes or failed stays in."""
     out = {}
     for path in paths:
         for line in read_text(path).splitlines():
@@ -96,16 +95,21 @@ def is_valid(path):
 
 
 def change(rows, base, names):
-    """(mean, low, high, per-case deltas) of with-arm rows minus base, paired by name."""
     deltas = [rows[name]["with"] - base[name]["with"] for name in names]
     if len({round(d, 9) for d in deltas}) == 1:
-        return deltas[0], deltas[0], deltas[0], deltas
-    m, lo, hi = NR.normal_interval(deltas, -1.0, 1.0)
-    return m, lo, hi, deltas
+        return deltas[0], deltas[0], deltas[0]
+    return NR.normal_interval(deltas, -1.0, 1.0)
 
 
 def drops(rows, base, names):
     return [n for n in names if base[n]["with"] - rows[n]["with"] >= NR.DROP - 1e-9]
+
+
+def drop_detail(rows, base, names):
+    return "; ".join(
+        f"case {n} fell from {base[n]['with']:.2f} to {rows[n]['with']:.2f}"
+        for n in names
+    )
 
 
 def interval(label, m, lo, hi, n):
@@ -123,6 +127,10 @@ def _check_preflight(
                 "partial",
                 f"pass {label} did not finish ({doc.get('partialReason')})",
             )
+    for label, doc in results.items():
+        reason = label != "a" and NR.MODEL_ID.other_models(results["a"], doc)
+        if reason:
+            return "models", f"passes a and {label}: {reason}"
     invalid = [path for path in validity if not is_valid(path)]
     if invalid:
         return "validity", f"run-validity is not VALID for {', '.join(invalid)}"
@@ -143,14 +151,11 @@ def _check_edit_pass(
     margin: float,
 ) -> tuple[str | None, list[str]]:
     lines: list[str] = []
-    bm, blo, bhi, _ = change(b, a, names)
+    bm, blo, bhi = change(b, a, names)
     lines.append(interval("edit with-arm change (b minus a)", bm, blo, bhi, len(names)))
     fell = drops(b, a, names)
     if fell:
-        detail = "; ".join(
-            f"case {n} fell from {a[n]['with']:.2f} to {b[n]['with']:.2f}" for n in fell
-        )
-        lines.append(f"gate: edit-drop: {detail}")
+        lines.append(f"gate: edit-drop: {drop_detail(b, a, fell)}")
         return "edit-drop", lines
     if blo < margin - 1e-9 or blo <= hi + 1e-9:
         detail = (
@@ -167,7 +172,6 @@ def _check_edit_pass(
 
 
 def decide(results, health, validity, margin, max_cost):
-    """(gate name or None, lines). results maps a, a2 and optionally b to documents."""
     lines = []
 
     def stop(gate, detail):
@@ -177,6 +181,7 @@ def decide(results, health, validity, margin, max_cost):
     preflight = _check_preflight(results, validity, max_cost)
     if preflight is not None:
         return stop(*preflight)
+    lines.extend(NR.MODEL_ID.version_note(*results.values()))
     out = excluded_cells(health)
     rows = {label: NR.case_rows(doc)[0] for label, doc in results.items()}
     names = sorted(
@@ -201,19 +206,13 @@ def decide(results, health, validity, margin, max_cost):
             "headroom",
             f"pass a with-arm mean {base_mean:.2f} is at or above {NR.CEILING:.2f}",
         )
-    m, lo, hi, _ = change(a2, a, names)
+    m, lo, hi = change(a2, a, names)
     lines.append(interval("a/a with-arm change (a2 minus a)", m, lo, hi, len(names)))
     if lo > 0 or hi < 0:
         return stop("aa-noise", f"the a/a interval {lo:+.2f} to {hi:+.2f} excludes 0")
     fell = drops(a2, a, names)
     if fell:
-        return stop(
-            "aa-drop",
-            "; ".join(
-                f"case {n} fell from {a[n]['with']:.2f} to {a2[n]['with']:.2f}"
-                for n in fell
-            ),
-        )
+        return stop("aa-drop", drop_detail(a2, a, fell))
     if "b" not in rows:
         lines.append(
             f"proceed: the baseline passes every gate (a/a upper end {hi:+.2f})"

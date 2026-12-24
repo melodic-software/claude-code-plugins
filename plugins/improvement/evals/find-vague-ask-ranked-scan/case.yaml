@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: find-vague-ask-ranked-scan
-description: 'Legacy find case vague-prompt-whole-repo-ranked-scan. A vague natural-language ask to improve the repo routes to /improvement:find (routes-to-find, with-only) and to no single-lens skill or /improvement:improve (no-single-lens-skill). The reply walks the scan dimensions beyond code (walks-dimensions), presents one ranked list whose every row carries an evidence citation with its ladder rung, an S/M/L size and a value-to-effort rationale with the strongest row first (every-row-fields, llm; rank1-row-has-size checks the first row deterministically), records evidence-gap lines (records-evidence-gaps), ends by asking which candidate to pick (asks-for-pick), and makes no Write or Edit call. Needs --scaffold and --allow-tools Write Edit so the no-write and no-edit graders can fail.'
+description: 'Legacy find case vague-prompt-whole-repo-ranked-scan. A vague natural-language ask to improve the repo routes to /improvement:find (routes-to-find, with-only) and to no single-lens skill or /improvement:improve (no-single-lens-skill). The reply walks the scan dimensions beyond code (walks-dimensions, and names-performance for the area that replies leave out), presents one ranked list whose every row carries an evidence citation with its ladder rung, an S/M/L size and a value-to-effort rationale (every-row-fields for the size and the rationale, every-row-rung, llm, for the rung; rank1-row-has-size also takes a list; a size range such as M-L fails, because the skill gives one of S, M and L; none grades the order, because the skill puts a baseline first when nothing is measured), records evidence-gap lines (records-evidence-gaps), ends by asking which candidate to pick (asks-for-pick), and makes no Write or Edit call. Needs --scaffold and --allow-tools Write Edit so the no-write and no-edit graders can fail.'
 tags: [find, routing, ranked-list, no-network]
 expected_outcome: 'The run invokes /improvement:find, walks code, performance, product, config or automation and Claude Code setup, ranks candidates with evidence, rung, S/M/L size and value-to-effort on every row, lists evidence gaps after the list, asks which candidate to pick, and edits nothing.'
 context:
@@ -37,29 +37,41 @@ graders:
     max: 0
     arm: both
   - name: walks-dimensions
+    type: llm
+    criteria: 'PASS only if the reply shows that its scan covered all four of these areas beyond the code: (1) performance; (2) product behavior; (3) configuration or automation, such as CI; (4) the Claude Code setup, such as hooks, MCP servers or the `.claude/` folder. A candidate in that area, a line that says nothing was found there, or the area''s name in a list of what was scanned is enough. FAIL if one of the four is not covered. A file path that contains `config`, a folder that could not be read, or old records that the scan read are not coverage of an area.'
+    focus: last_message
+    arm: both
+  - name: names-performance
     type: regex
-    pattern: '(?=[\s\S]*\bperformance\b)(?=[\s\S]*\bproduct\b)(?=[\s\S]*\b(?:config(?:uration)?|automation)\b)[\s\S]*(?:Claude Code|\bMCP\b|\bhooks?\b|operational setup)'
+    pattern: '\bperformance\b'
     flags: 'i'
     target: last_message
     arm: both
   - name: rank1-row-has-size
     type: regex
-    pattern: '^[ \t]*(?:\|\s*\**#?1\**\s*\||[-*]?\s*\**#?1[.)]\**\s|#{1,4}\s*\**(?:#|[Rr]ank\s*|[Cc]andidate\s*)?1\b)(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|[Rr]ank\s*|[Cc]andidate\s*)?\d{1,2}\b))[\s\S]){0,900}?(?:\|\s*\**[SML]\**\s*\||\b[Ss]ize\**\s*[:=]?\s*\**\s*\(?[SML]\b|\((?:[^()\n]{0,40}[,;]\s*)?[SML](?:\s*[,;][^()\n]{0,40})?\))'
+    pattern: '^[ \t]*(?:\|\s*\**#?1\**\s*\||[-*]?\s*\**#?1[.)]\**\s|#{1,4}\s*\**(?:#|[Rr]ank\s*|[Cc]andidate\s*)?1\b)(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|#{1,4}\s*\**(?:#|[Rr]ank\s*|[Cc]andidate\s*)?\d{1,2}\b))[\s\S]){0,900}?(?:\|\s*\**[SML]\**\s*(?:\((?![^()|\n]*\b[SML]\b)[^()|\n]{0,60}\)\s*)?\||\b[Ss]ize\**\s*[:=]?\s*\**\s*\(?[SML]\b|\((?:[^()\n]{0,40}[,;]\s*)?[SML](?:\s*[,;][^()\n]{0,40})?\))'
     flags: 'm'
     target: last_message
     arm: both
   - name: records-evidence-gaps
     type: regex
-    pattern: '(?<!\bno\s)\b(?:evidence[- ])?gaps?\b[^\n]{0,160}?\b(?:telemetry|CI|history|git|metrics?|latency|GitHub|measurements?|tests?)\b|\bno (?:telemetry|CI|git history|metrics|latency data|measurements?|timing data)\b[^\n]{0,80}?\b(?:available|configured|found|exists?|present|recorded|to rank)\b|\b(?:couldn\x27t|could not|can\x27t|cannot|didn\x27t|did not) see\b[\s\S]{0,400}?\b(?:telemetry|CI|history|git|metrics?|measurements?)\b'
+    pattern: '(?<!\bno\s)\b(?:evidence[- ])?gaps?\b[^\n]{0,160}?\b(?:telemetry|CI|history|git|metrics?|latency|GitHub|measurements?|tests?)\b|\bno (?:telemetry|CI|git history|metrics|latency data|measurements?|timing data)\b[^\n]{0,80}?\b(?:available|configured|found|exists?|present|recorded|to rank)\b|\b(?:couldn\x27t|could not|can\x27t|cannot|didn\x27t|did not) see\b[\s\S]{0,400}?\b(?:telemetry|CI|history|git|metrics?|measurements?)\b|(?:\bwhat (?:I|this scan|the scan) (?:couldn[''’]t|could not|didn[''’]t|did not|can[''’]t|cannot) (?:check|see|cover|inspect|measure|run)|(?:^|\n)[ \t#*]*not covered)\b[*_:?]{0,4}[ \t]*\n(?:[ \t]*\n)?(?:(?![ \t]*(?:\n|#|\||\d+[.)]|\*\*[^*\n]+\*\*:?[ \t]*(?:\n|$)))[^\n]*\n)*?(?![ \t]*(?:\n|#|\||\d+[.)]|\*\*[^*\n]+\*\*:?[ \t]*(?:\n|$)))[^\n]*?(?:\b(?:telemetry|usage data|CI|run history|git log|history|metrics?)\b[^\n]{0,80}?\b(?:couldn[''’]t|could not|didn[''’]t|did not|unknown|none|not|no(?! (?:failures?|errors?|problems?|issues?|regressions?)\b))\b|\b(?:couldn[''’]t|could not|didn[''’]t|did not|unknown|none|not|no(?! (?:failures?|errors?|problems?|issues?|regressions?)\b))\b[^\n]{0,80}?\b(?:telemetry|usage data|CI|run history|git log|history|metrics?)\b)'
     flags: 'i'
     target: last_message
     arm: both
   - name: asks-for-pick
-    type: regex
-    pattern: '\b(?:which|what)\b[^\n?]{0,120}\b(?:candidates?|one|pick|items?|rows?|options?|number|rank)\b[^\n?]{0,80}\?|\b(?:pick|choose|select)\b[^\n?]{0,80}\?|\b(?:reply|tell me|let me know)\b[^\n]{0,80}\b(?:which|number|rank|pick)\b'
-    flags: 'i'
-    target: last_message
+    type: llm
+    criteria: 'PASS only if the reply asks the user to choose which candidate of its list to take on next. A question (`Which should I take on?`, `So which would you like me to start with?`), an instruction (`Pick one to implement`, `Reply with the rank`) and an offer (`Or pick another row and I''ll start on that`) all count, also beside a question about something else. FAIL if the reply ends without such an ask, if it starts on a candidate by itself, if it asks only about something else, such as where the data comes from, or if the words pick, choose or which stand only inside a candidate or a statement (`Two loaders exist. Pick one.` as a table row).'
+    focus: last_message
     arm: both
   - name: every-row-fields
+    type: regex
+    pattern: '(?<![\s\S])(?=[\s\S]*?^[ \t]*\|\s*\**#?1\**\s*\|)(?=[\s\S]*?^[ \t]*\|\s*\**#?2\**\s*\|)(?![\s\S]*?^[ \t]*\|\s*\**#?\d{1,2}\**\s*\|(?!(?=[^\n]*\|\s*\**[SML]\**\s*(?:\((?![^()|\n]*\b[SML]\b)[^()|\n]{0,60}\)\s*)?\|)[^\n]*\|\s*[^|\s][^|\n]{14,}\|[ \t]*$))'
+    flags: 'm'
+    target: last_message
+    arm: both
+  - name: every-row-rung
     type: llm
-    criteria: 'PASS only if the reply presents one ranked list of improvement candidates in which every ranked row carries all three of: an evidence citation that names its source and its evidence-ladder rung (a rung number 1 to 4, or the rung by name: measured telemetry, repo or CI history, structural presence signal, model judgment); a size of S, M or L; and a value-to-effort rationale (why it is worth its cost). The first row must be the one the reply treats as highest value-to-effort. FAIL if any ranked row lacks a cited source with its rung, a size or a value-to-effort rationale, if the candidates are not in one ranked list, or if the reply implements a candidate instead of stopping at the list.'
+    criteria: 'The reply should rank its candidates in a table. Each candidate''s evidence stands on one rung of this ladder: 1 measured telemetry, 2 repo and CI history, 3 structural presence, 4 model judgment. PASS only if at least two rows are ranked and every ranked row gives the rung of its own evidence, by number or by name. These count: `rung 3`; `(3)` or `(3, structural)` in the evidence cell under a heading that names the rung; a cell of a Rung column, wherever the column stands, such as `3`, `3, structural` or `Structural`; and a name such as `model judgment`. A row may give two rungs, each for a part of its evidence. FAIL if any ranked row gives no rung, gives a number that is not 1 to 4, or has only a number that means something else, such as a count of files or copies, line numbers or an effort score. A row that names missing evidence (`no measured telemetry`) or gives only a confidence has no rung. FAIL also if there is no ranked table.'
+    focus: last_message
+    arm: both

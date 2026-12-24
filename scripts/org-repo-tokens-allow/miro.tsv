@@ -1,5 +1,0 @@
-# Counted org-repo-token exceptions for plugin `miro` (scripts/check-org-repo-tokens.sh).
-# Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
-# Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
-plugins/miro/server/package-lock.json	melodic-software/miro-mcp	2	npm package name of the bundled server (publisher metadata)
-plugins/miro/server/package.json	melodic-software/miro-mcp	1	npm package name of the bundled server (publisher metadata)

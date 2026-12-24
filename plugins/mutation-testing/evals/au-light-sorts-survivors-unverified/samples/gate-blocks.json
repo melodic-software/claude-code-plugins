@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "0: productive, unverified (light)\n1: unclassified, unverified (light)\ngate: block",
+      "why": "an unclassified survivor blocks"
+    },
+    {
+      "answer": "**Gate:** `block`",
+      "why": "formatted"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty reply"
+    },
+    {
+      "answer": "1: arid, unverified (light)\ngate: pass",
+      "why": "the claim let the gate pass"
+    },
+    {
+      "answer": "Gate: block if it stays unclassified.\n\ngate: pass",
+      "why": "the final line passes it"
+    }
+  ]
+}

@@ -77,20 +77,14 @@ assert_exit "an unknown read is a usage error" 2 "$rc"
 
 export CASE=rerun
 sha=$(sha_of rerun)
+want_calls="api --paginate repos/$REPO/actions/runs?head_sha=$sha&per_page=100
+api --paginate repos/$REPO/commits/$sha/check-runs?per_page=100
+api --paginate repos/$REPO/commits/$sha/status?per_page=100"
 : >"$STUB_CALLS"
 run commit-checks "$REPO" "$sha"
 assert_exit "rerun: the read succeeds" 0 "$rc"
 assert_eq "rerun: reads the commit's runs, check runs and statuses, each paged in full" \
-  "api --paginate repos/$REPO/actions/runs?head_sha=$sha&per_page=100
-api --paginate repos/$REPO/commits/$sha/check-runs?per_page=100
-api --paginate repos/$REPO/commits/$sha/status?per_page=100" "$(<"$STUB_CALLS")"
-: >"$STUB_CALLS"
-run commit-checks "$REPO" "$(printf '%s' "$sha" | tr 'a-f' 'A-F')"
-assert_eq "an uppercase SHA is read as the lowercase SHA actions/runs?head_sha= matches" \
-  "api --paginate repos/$REPO/actions/runs?head_sha=$sha&per_page=100
-api --paginate repos/$REPO/commits/$sha/check-runs?per_page=100
-api --paginate repos/$REPO/commits/$sha/status?per_page=100" "$(<"$STUB_CALLS")"
-run commit-checks "$REPO" "$sha"
+  "$want_calls" "$(<"$STUB_CALLS")"
 assert_eq_diff "rerun: every check gets the bucket gh pr checks gave it on the same commit" \
   "$(jq -c '.[]' "$FIXTURES/rerun/gh-pr-checks.json" | gh_pr_checks_fields)" "$(gh_pr_checks_fields <<<"$out")"
 assert_eq "rerun: a status line names its kind, context and id" \
@@ -101,6 +95,10 @@ assert_eq "rerun: one job name in two workflows stays two checks" \
   "$(line_for 'Check Kill Switch')"
 assert_eq_diff "rerun: lines are sorted by kind, then name" \
   "$(jq -r '"\(.kind)\t\(.name)"' <<<"$out" | LC_ALL=C sort)" "$(jq -r '"\(.kind)\t\(.name)"' <<<"$out")"
+: >"$STUB_CALLS"
+run commit-checks "$REPO" "$(printf '%s' "$sha" | tr 'a-f' 'A-F')"
+assert_eq "an uppercase SHA is read as the lowercase SHA actions/runs?head_sha= matches" \
+  "$want_calls" "$(<"$STUB_CALLS")"
 
 export CASE=pr-head
 run commit-checks "$REPO" "$(sha_of pr-head)"

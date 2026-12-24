@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for lcov.py, driven at its command line.
-
-The committed fixtures are `../fixtures/coverage/lcov-1x.info` (the classic
-`FN`/`FNDA` pairing, an MC/DC record, a `DA` checksum field and a `BRDA` whose
-taken field is `-`), `lcov-2.2.info` (the `FNL`/`FNA` pair and no `FN` record
-at all) and `lcov-absolute-sf.info` (an absolute `SF:` path). Cases that need a
-shape no fixture carries write a tracefile into a temporary directory.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -15,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from conftest import FIXTURES, parsed_output, run_parser
+from conftest import FIXTURES, parsed_output, run_parser, write
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "lcov.py"
@@ -69,12 +60,12 @@ class Lcov22RecordTests(unittest.TestCase):
 
     def test_a_leader_without_an_end_line_reports_none(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            artifact = Path(tmp) / "no-end.info"
-            artifact.write_text(
+            artifact = write(
+                tmp,
+                "no-end.info",
                 "SF:src/a.ts\nFNL:0,10\nFNA:0,4,handle\nDA:10,4\nend_of_record\n",
-                encoding="utf-8",
             )
-            document = parsed(str(artifact))
+            document = parsed(artifact)
         function = document["src/a.ts"]["functions"][0]
         self.assertEqual(function["start_line"], 10)
         self.assertIsNone(function["end_line"])
@@ -87,36 +78,35 @@ class PathAndShapeTests(unittest.TestCase):
 
     def test_a_file_without_function_records_reports_functions_none(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            artifact = Path(tmp) / "lines-only.info"
-            artifact.write_text(
-                "SF:./src/b.ts\nDA:1,1\nDA:2,0\nend_of_record\n", encoding="utf-8"
+            artifact = write(
+                tmp, "lines-only.info", "SF:./src/b.ts\nDA:1,1\nDA:2,0\nend_of_record\n"
             )
-            document = parsed(str(artifact))
+            document = parsed(artifact)
         self.assertIsNone(document["src/b.ts"]["functions"])
         self.assertEqual(document["src/b.ts"]["lines"], {"1": 1, "2": 0})
 
     def test_two_sections_are_two_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            artifact = Path(tmp) / "two.info"
-            artifact.write_text(
+            artifact = write(
+                tmp,
+                "two.info",
                 "SF:src/a.ts\nDA:1,1\nend_of_record\n"
                 "SF:src\\b.ts\nDA:2,0\nend_of_record\n",
-                encoding="utf-8",
             )
-            document = parsed(str(artifact))
+            document = parsed(artifact)
         self.assertEqual(sorted(document), ["src/a.ts", "src/b.ts"])
 
     def test_repeated_sections_for_one_file_fold_their_functions(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            artifact = Path(tmp) / "repeated.info"
-            artifact.write_text(
+            artifact = write(
+                tmp,
+                "repeated.info",
                 "SF:src/a.ts\nFN:1,4,classify\nFNDA:1,classify\n"
                 "DA:1,1\nDA:2,1\nend_of_record\n"
                 "SF:src/a.ts\nFN:1,4,classify\nFNDA:0,classify\n"
                 "DA:1,0\nDA:2,0\nend_of_record\n",
-                encoding="utf-8",
             )
-            document = parsed(str(artifact))
+            document = parsed(artifact)
         functions = document["src/a.ts"]["functions"]
         self.assertEqual(len(functions), 1)
         self.assertEqual(functions[0]["name"], "classify")
@@ -126,14 +116,14 @@ class PathAndShapeTests(unittest.TestCase):
 
     def test_two_functions_of_one_name_in_one_section_stay_separate(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            artifact = Path(tmp) / "same-name.info"
-            artifact.write_text(
+            artifact = write(
+                tmp,
+                "same-name.info",
                 "SF:src/a.ts\nFN:1,render\nFNDA:5,render\n"
                 "FN:10,render\nFNDA:0,render\n"
                 "DA:1,5\nDA:10,0\nend_of_record\n",
-                encoding="utf-8",
             )
-            document = parsed(str(artifact))
+            document = parsed(artifact)
         functions = document["src/a.ts"]["functions"]
         self.assertEqual(
             [(f["name"], f["start_line"], f["hit"]) for f in functions],

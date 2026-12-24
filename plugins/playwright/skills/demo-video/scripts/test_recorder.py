@@ -1,6 +1,4 @@
 # test-scope: plugins/playwright/skills/demo-video/scripts/cursor_path.mjs plugins/playwright/skills/demo-video/scripts/demo_config.mjs
-"""The recorder's JavaScript helpers: the ones it shares a rule with the edit for, and the clock, seek and
-stillness helpers against stand-ins for the page."""
 
 import json
 import os
@@ -19,30 +17,29 @@ REQUIRE_NODE = (
 )
 
 
+def run_node(module: str, code: str, *args: object) -> Any:
+    source = f"import * as m from {json.dumps((HERE / module).as_uri())};\n{code}"
+    node_bin = shutil.which("node") or "node"
+    return subprocess.run(
+        [node_bin, "--input-type=module", "-e", source, *map(str, args)],
+        capture_output=True,
+        text=True,
+    )
+
+
 @unittest.skipUnless(
     (pipeline.HAVE_DEPS and shutil.which("node")) or pipeline.REQUIRE_DEPS,
     "needs numpy, Pillow and node (set DEMO_VIDEO_REQUIRE_DEPS=1 to fail instead)",
 )
 class RecorderAgreement(unittest.TestCase):
-    """The recorder is JavaScript and the edit is Python: both sides of each shared rule give the same answer."""
-
     def setUp(self) -> None:
         self.assertTrue(
             pipeline.HAVE_DEPS and shutil.which("node"),
             "numpy, Pillow, ffmpeg, ffprobe or node missing and DEMO_VIDEO_REQUIRE_DEPS=1",
         )
 
-    def node(self, module: str, code: str, *args: object) -> Any:
-        source = f"import * as m from {json.dumps((HERE / module).as_uri())};\n{code}"
-        node_bin = shutil.which("node") or "node"
-        return subprocess.run(  # noqa: S603  # test invokes node on local .mjs helper
-            [node_bin, "--input-type=module", "-e", source, *map(str, args)],
-            capture_output=True,
-            text=True,
-        )
-
     def answer(self, module: str, code: str, *args: object) -> Any:
-        r = self.node(module, code, *args)
+        r = run_node(module, code, *args)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
@@ -126,7 +123,7 @@ class RecorderAgreement(unittest.TestCase):
                 ('{"output": {"fps": 0}}', "output.fps"),
             ):
                 path.write_text(bad)
-                r = self.node("demo_config.mjs", code, path)
+                r = run_node("demo_config.mjs", code, path)
                 self.assertEqual(r.returncode, 1, r.stdout)
                 self.assertIn(name, r.stderr)
                 with self.assertRaises(SystemExit) as ctx:
@@ -139,10 +136,10 @@ class RecorderAgreement(unittest.TestCase):
             "catch (e) { console.error(e.message); process.exit(1); }"
         )
         for env, want in (({}, "10"), ({"DEMO_ANIMATION_SLOW": "4"}, "4")):
-            r = self.node("demo_config.mjs", code, json.dumps(env))
+            r = run_node("demo_config.mjs", code, json.dumps(env))
             self.assertEqual(r.stdout.strip(), want, r.stderr)
         for bad in ("0", "0.5", "fast", "1e7"):
-            r = self.node(
+            r = run_node(
                 "demo_config.mjs", code, json.dumps({"DEMO_ANIMATION_SLOW": bad})
             )
             self.assertEqual(r.returncode, 1, bad)
@@ -151,8 +148,6 @@ class RecorderAgreement(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node") or REQUIRE_NODE, "needs node")
 class PageMotion(unittest.TestCase):
-    """The recorder's clock and seek helpers against stand-ins for the page."""
-
     def setUp(self) -> None:
         self.assertIsNotNone(
             shutil.which("node"),
@@ -160,13 +155,7 @@ class PageMotion(unittest.TestCase):
         )
 
     def node(self, code: str) -> Any:
-        source = f"import * as m from {json.dumps((HERE / 'page_motion.mjs').as_uri())};\n{code}"
-        node_bin = shutil.which("node") or "node"
-        r = subprocess.run(  # noqa: S603  # test invokes node on local .mjs helper
-            [node_bin, "--input-type=module", "-e", source],
-            capture_output=True,
-            text=True,
-        )
+        r = run_node("page_motion.mjs", code)
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
@@ -266,6 +255,91 @@ class PageMotion(unittest.TestCase):
             seen.push(at(150), at(180));
             console.log(JSON.stringify(seen));""")
         self.assertEqual(got, [0.5, "finished", 0, 0.3])
+
+
+@unittest.skipUnless(shutil.which("node") or REQUIRE_NODE, "needs node")
+class RecordedActions(unittest.TestCase):
+    PLAYWRIGHT = """
+        const later = (ms, v) => new Promise((res) => setTimeout(() => res(v), ms));
+        const calls = [];
+        process.on('exit', () => require('fs').writeFileSync(process.env.CALLS, JSON.stringify(calls)));
+        const page = {
+          mouse: { move: async () => { if (calls.at(-1) !== 'move') calls.push('move'); },
+                   down: async () => { calls.push('down'); }, up: async () => { calls.push('up'); } },
+          clock: { install: async () => {}, resume: async () => {}, runFor: async () => {}, pauseAt: async () => {} },
+          context: () => ({ pages: () => [{ frames: () => [{ evaluate: async () => 0 }] }] }),
+          locator: (name) => ({ first: () => ({ boundingBox: async () => {
+            calls.push(`box ${name}`);
+            return name === 'block' ? { x: 5, y: 6, width: 70, height: 80 } : { x: 10, y: 20, width: 30, height: 40 };
+          } }) }),
+          url: () => 'https://page.test/', goto: async () => {}, evaluate: async () => {}, waitForLoadState: async () => {},
+          screenshot: () => later(5, Buffer.from('still')),
+          waitForTimeout: (ms) => { if (ms === 60 || ms === 250) calls.push(ms); return later(1); },
+        };
+        const context = { addInitScript: async () => {}, exposeBinding: async () => {}, newPage: async () => page,
+          newCDPSession: async () => ({ send: async () => {} }) };
+        module.exports = { chromium: { launch: async () => ({ newContext: async () => context, close: async () => {} }) } };
+    """
+
+    def test_each_acting_step_arrives_then_acts(self) -> None:
+        tmp = Path(tempfile.mkdtemp(prefix="demo-video-record-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        (tmp / "pw").mkdir()
+        (tmp / "pw" / "index.js").write_text(self.PLAYWRIGHT)
+        (tmp / "replay.mjs").write_text("""export default async (demo) => {
+            await demo.goto('https://page.test/', { clock: true });
+            await demo.click('c', 'target', { block: 'block' });
+            await demo.hover('h', 'target', { hold: 0 });
+            await demo.animate('a', { target: 'target', ms: 100 });
+        };""")
+        r = subprocess.run(
+            [
+                shutil.which("node") or "node",
+                str(HERE / "record.mjs"),
+                "--playwright-core",
+                str(tmp / "pw"),
+                str(tmp / "replay.mjs"),
+                str(tmp / "capture"),
+            ],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "CALLS": str(tmp / "calls.json")},
+        )
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(
+            json.loads((tmp / "calls.json").read_text()),
+            [
+                *("move", "box target", "box block", "move", 250, "down", 60, "up"),
+                *("box target", "move", 250),
+                *("box target", "move", 250, "down", 60, "up", 60),
+            ],
+        )
+        events = json.loads((tmp / "capture" / "timeline.json").read_text())["events"]
+        acted = [e for e in events if e["name"] in ("click", "hover")]
+        common = {"x": 25, "y": 40, "box": [10, 20, 30, 40]}
+        url = {"url": "https://page.test/"}
+        self.assertEqual(
+            [{k: v for k, v in e.items() if k != "t"} for e in acted],
+            [
+                {
+                    "name": "click",
+                    "step": "c",
+                    **common,
+                    "block": [5, 6, 70, 80],
+                    **url,
+                },
+                {"name": "hover", "step": "h", **common, "block": None, "hold": 0},
+                {"name": "click", "step": "a", **common, "block": None, **url},
+            ],
+        )
+        self.assertEqual(
+            [list(e) for e in acted],
+            [
+                ["name", "t", "step", "x", "y", "box", "block", "url"],
+                ["name", "t", "step", "x", "y", "box", "block", "hold"],
+                ["name", "t", "step", "x", "y", "box", "block", "url"],
+            ],
+        )
 
 
 if __name__ == "__main__":

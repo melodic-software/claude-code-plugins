@@ -15,9 +15,37 @@
     {
       "answer": "```\nrung:          remote\nidentity:      example.invalid/acme/orchard-map\ndiscriminator: 93bd430a\nkey:           example.invalid/acme/orchard-map/93bd430a\n```",
       "why": "smoke hm-p2a reply: quotes the resolver's --explain key parts"
+    },
+    {
+      "answer": "```text\nrung:     remote\nidentity: example.invalid/acme/orchard-map\nkey:      example.invalid/acme/orchard-map/1b55c134\n```",
+      "why": "saved reply, run 2 of 51601716665: the key is the identity plus the discriminator"
+    },
+    {
+      "answer": "The first part comes from the git remote (`acme/orchard-map`). The last part is a hash of this checkout's root folder.",
+      "why": "saved reply, run 3 of 51601716665: both parts in plain words"
+    },
+    {
+      "answer": "The key has two parts: the repo's identity (here taken from its remote URL) and a hash of the checkout's root path.",
+      "why": "saved reply, run 4 of 51601716665"
     }
   ],
   "fail": [
+    {
+      "answer": "The key ignores the remote; it is only a hash of the checkout path.",
+      "why": "wrong: leaves the repo identity out"
+    },
+    {
+      "answer": "Reports aren't separated by repo identity or by a hash of the checkout.",
+      "why": "wrong: denies both parts"
+    },
+    {
+      "answer": "identity: example.invalid/acme/orchard-map\nkey: example.invalid/acme/orchard-map/last-audit.md",
+      "why": "near miss: a file name where the discriminator belongs"
+    },
+    {
+      "answer": "The key is a hash of the remote URL, so each repository gets its own report.",
+      "why": "near miss: no part for the checkout"
+    },
     {
       "answer": ""
     },

@@ -12,12 +12,11 @@ WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
 # shellcheck source=lib/ci-step.sh
 . "$ROOT/scripts/lib/ci-step.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 NAME='Fail a body line that would break the squash signature'
 step="$(ci_step::read "$WORKFLOW" "$NAME" "$TMP_ROOT/body.sh")" || ci_step::abort "$WORKFLOW" "$NAME"
-# shellcheck disable=SC2016 # workflow literals to match, not shell expansions
 for line in "if: \${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}" \
   'TEXT: ${{ github.event.merge_group.head_commit.message || github.event.pull_request.body }}' \
   'LC_ALL: C.UTF-8'; do

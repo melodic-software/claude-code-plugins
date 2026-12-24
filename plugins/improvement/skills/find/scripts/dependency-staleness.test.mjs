@@ -1,22 +1,22 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EOL_TABLE_AS_OF } from "./dependency-staleness-parsers.mjs";
-import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
+import { EOL_TABLE_AS_OF, parseAuditJson } from "./dependency-staleness-parsers.mjs";
+import { checkRuntimeFiles } from "./dependency-staleness.mjs";
+import {
+  assertValidCandidateHandoff,
+  createFixtureDir,
+  scriptRunner,
+  snapshotTree,
+} from "./stage1-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const SCRIPT = fileURLToPath(new URL("./dependency-staleness.mjs", import.meta.url));
 
-function runCli(args) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], {
-    encoding: "utf8",
-    env: makeCleanEnv(),
-  });
-}
+const runCli = scriptRunner(SCRIPT);
 
 test("dependency-staleness exits 0 with status=gap when no manifests, runtimes, or workflows exist", () => {
   const fx = createFixtureDir("dep-stale-gap-");
@@ -458,5 +458,62 @@ test("dependency-staleness flags runtimes older than EOL table floor and handles
     assert.deepEqual(eolIds, [], `major-only floating pins must not emit eol-runtime candidates: ${eolIds.join(", ")}`);
   } finally {
     fxFloatingMajor.cleanup();
+  }
+});
+
+test("dependency-staleness reads each known base image runtime and keeps its option error text", () => {
+  const fx = createFixtureDir("dep-stale-pins-");
+  try {
+    fx.write(
+      "Dockerfile",
+      "FROM node:12-slim\nFROM python:3.7\nFROM acme/golang:1.18-alpine\nFROM go:1.17\nFROM ruby:3.0\nFROM debian:10-slim\nFROM constructor:1.0\n",
+    );
+    const res = runCli(["--repo", fx.dir, "--json", "--now", "2026-07-01T00:00:00Z"]);
+    assert.equal(res.status, 0, res.stderr);
+    const eol = JSON.parse(res.stdout)
+      .candidates.filter((c) => c.metrics.kind === "eol-runtime")
+      .map((c) => `${c.locations[0].path}:${c.locations[0].line} ${c.metrics.runtime} ${c.metrics.version} ${c.metrics.eol_date}`)
+      .sort();
+    assert.deepEqual(eol, [
+      "Dockerfile:1 node 12 2022-04-30",
+      "Dockerfile:2 python 3.7 2023-06-27",
+      "Dockerfile:3 go 1.18 2023-02-01",
+      "Dockerfile:4 go 1.17 2022-08-02",
+      "Dockerfile:5 ruby 3.0 2024-04-23",
+      "Dockerfile:6 debian:10 10-slim 2022-09-10",
+    ]);
+  } finally {
+    fx.cleanup();
+  }
+
+  const cases = [
+    ["--major-lag", "51", 'error: --major-lag "51" must be a positive integer <= 50\n'],
+    ["--max-files", "x", 'error: --max-files "x" must be an integer between 1 and 50000\n'],
+    ["--now", "soon", 'error: --now "soon" is not a valid ISO date\n'],
+  ];
+  for (const [flag, value, message] of cases) {
+    const res = runCli([flag, value]);
+    assert.deepEqual([res.status, res.stdout, res.stderr], [2, "", message]);
+  }
+});
+
+test("a cargo-audit advisory with a CVSS vector gets a severity word", () => {
+  const report = { vulnerabilities: { list: [{ advisory: { id: "RUSTSEC-1", package: "crate", title: "t", cvss: "CVSS:3.1/AV:N/AC:L" } }] } };
+  assert.deepEqual(parseAuditJson(JSON.stringify(report), "cargo-audit.json").advisories, [
+    { id: "RUSTSEC-1", pkg: "crate", severity: "high", title: "t", path: "cargo-audit.json" },
+  ]);
+});
+
+test("an exclusive engines.node limit above a major version still allows that major", () => {
+  const fx = createFixtureDir("dep-stale-engines-");
+  try {
+    const at = Date.parse("2026-12-01T00:00:00Z");
+    for (const [range, major] of [["<20.5", "20"], ["<20.0.0", "19"], [">=16 <20", "19"], ["<=20", "20"]]) {
+      fx.write("package.json", JSON.stringify({ engines: { node: range } }));
+      const manifest = { full: `${fx.dir}/package.json`, rel: "package.json" };
+      assert.deepEqual(checkRuntimeFiles([], [manifest], at).map((f) => f.version), [major], range);
+    }
+  } finally {
+    fx.cleanup();
   }
 });

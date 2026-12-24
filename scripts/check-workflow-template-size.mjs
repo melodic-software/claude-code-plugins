@@ -41,8 +41,13 @@ function localCalls(doc) {
     .map((uses) => uses.slice(LOCAL.length));
 }
 
+const estimatesByReader = new WeakMap();
+
 export function estimate(yaml, name, read, stack = []) {
   if (stack.includes(name)) throw new Error(`call cycle: ${[...stack, name].join(" -> ")}`);
+  if (!estimatesByReader.has(read)) estimatesByReader.set(read, new Map());
+  const estimates = estimatesByReader.get(read);
+  if (estimates.has(name)) return estimates.get(name);
   let parsed;
   try {
     parsed = measure(yaml, read(name));
@@ -56,7 +61,8 @@ export function estimate(yaml, name, read, stack = []) {
     bytes += inner.bytes;
     calls += 1 + inner.calls;
   }
-  return { bytes, calls };
+  estimates.set(name, { bytes, calls });
+  return estimates.get(name);
 }
 
 const whole = (value) => Number.isSafeInteger(value) && value >= 0;

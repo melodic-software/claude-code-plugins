@@ -1,12 +1,9 @@
-"""Post-merge demotion record parsing, filtering, and active-demotion evaluation."""
-
 from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from functools import partial
 from typing import Any
 
 import babysit_merge_policy_gh as _gh
@@ -44,15 +41,11 @@ def record_marker(kind: str, sha: str, signal: str) -> str:
 
 
 def parse_record_marker(line: str) -> tuple[str, str, str] | None:
-    """A record line's kind, SHA and signal; None for any other line."""
     match = _types._RECORD_LINE.fullmatch(line)
     return None if match is None else (match[1], match[2], match[3])
 
 
 def red_main_record(line: str) -> str | None:
-    """The SHA of a record of a red full run on main, the one kind a later
-    green clears (`_recovered_at`). Canary, revert and read-back records lift
-    on their own evidence (`_lift`)."""
     record = parse_record_marker(line)
     if (
         record is None
@@ -64,9 +57,6 @@ def red_main_record(line: str) -> str | None:
 
 
 def liftable_record(line: str) -> tuple[str, str] | None:
-    """The SHA and signal of a canary, revert or read-back record, which
-    `_lift` lifts. A canary record may be a post-merge-failure one, which
-    holds nothing but is closed the same way (babysit_lift.py close)."""
     record = parse_record_marker(line)
     if record is None or record[2] not in ("canary", "revert", "read-back"):
         return None
@@ -83,7 +73,6 @@ class Demotion:
 
 
 def _candidate_issues(owner: str, name: str, filer: str) -> list[int]:
-    """Issues `filer` opened that carry the marker now or were ever edited."""
     numbers: list[int] = []
     cursor: str | None = None
     for _ in range(_types.ISSUES_PAGE_LIMIT):
@@ -123,9 +112,6 @@ def _candidate_issues(owner: str, name: str, filer: str) -> list[int]:
 
 
 def _demotion_records(owner: str, name: str, numbers: list[int]) -> dict[int, Any]:
-    """`DEMOTION_RECORD`'s issue for each of `numbers` that one aliased query
-    returned; an issue it left out or answered with no number is absent, and
-    a failed query answers none, so the caller reads those one at a time."""
     aliases = " ".join(f"i{n}:issue(number:{n}){{...d}}" for n in numbers)
     query = (
         "query PolicyDemotionRecords($o:String!,$r:String!){"
@@ -144,17 +130,23 @@ def _demotion_records(owner: str, name: str, numbers: list[int]) -> dict[int, An
     }
 
 
-def _record_hold(issue: dict[str, Any], human: Callable[[Any], bool]) -> str | None:
-    """Why a demotion record still holds the rung off, or None once a human
-    closed it directly and no non-human ever edited it."""
+def _edit_nodes(issue: Mapping[str, Any]) -> list[dict[str, Any]] | None:
     edits = json_object(issue.get("userContentEdits"))
     nodes = [json_object(node) for node in json_array(edits.get("nodes"))]
-    if edits.get("totalCount") != len(nodes):
+    return nodes if edits.get("totalCount") == len(nodes) else None
+
+
+def _newest_close(issue: Mapping[str, Any]) -> dict[str, Any]:
+    closes = json_array(json_object(issue.get("timelineItems")).get("nodes"))
+    return json_object(closes[-1]) if closes else {}
+
+
+def _record_hold(issue: dict[str, Any], human: Callable[[Any], bool]) -> str | None:
+    if _edit_nodes(issue) is None:
         return "edit-history-incomplete"
     if issue.get("state") != "CLOSED":
         return "open"
-    closes = json_array(json_object(issue.get("timelineItems")).get("nodes"))
-    close = json_object(closes[-1]) if closes else {}
+    close = _newest_close(issue)
     if not close:
         return "close-unreadable"
     if close.get("closer") is not None:
@@ -165,12 +157,8 @@ def _record_hold(issue: dict[str, Any], human: Callable[[Any], bool]) -> str | N
 
 
 def _edits_refusal(issue: dict[str, Any], human: Callable[[Any], bool]) -> str | None:
-    """Why an issue's edit history (`userContentEdits`, as `DEMOTION_RECORD`
-    reads it) is not all a human's, or None: it was read short, an edit was
-    deleted, or a non-human made an edit other than the author's original."""
-    edits = json_object(issue.get("userContentEdits"))
-    nodes = [json_object(node) for node in json_array(edits.get("nodes"))]
-    if edits.get("totalCount") != len(nodes):
+    nodes = _edit_nodes(issue)
+    if nodes is None:
         return "edit-history-incomplete"
     if any(edit.get("deletedAt") or edit.get("diff") is None for edit in nodes):
         return "edit-history-deleted"
@@ -210,16 +198,11 @@ def _fetch_demotion_issue(
 
 
 def _is_demotion_issue(issue: Mapping[str, Any]) -> bool:
-    edits = json_object(issue.get("userContentEdits"))
-    revisions = json_array(edits.get("nodes"))
-    texts = [
-        issue.get("body"),
-        *(json_object(e).get("diff") for e in revisions),
-    ]
-    truncated = edits.get("totalCount") != len(revisions)
-    return truncated or any(
-        t is None or _types.DEMOTION_MARKER in str(t) for t in texts
-    )
+    edits = _edit_nodes(issue)
+    if edits is None:
+        return True
+    texts = [issue.get("body"), *(edit.get("diff") for edit in edits)]
+    return any(t is None or _types.DEMOTION_MARKER in str(t) for t in texts)
 
 
 @dataclass(frozen=True)
@@ -273,35 +256,12 @@ def read_demotion(
     permission: _gh.Permission | None = None,
     now: datetime | None = None,
 ) -> Demotion:
-    """Whether a demotion record holds the rung off.
-
-    Records are issues the agent identity or `github-actions[bot]` opened whose
-    body carries the demotion marker now or in any revision, so stripping the
-    marker or the label hides none. A record holds the rung off unless its
-    latest `ClosedEvent` has no `closer` and a human actor, and no non-human
-    ever edited it, or, for a red-main record however it stands, main went
-    green past it (`_recovered_at`), or, for a canary, revert or read-back
-    record, its lift evidence holds (`_lift`), whose time clears it. The first holding
-    record names the reason and ends `records`; the rest are still read, so
-    the hold carries the newest clear before that record's creation (the
-    post-merge floor in force when the hold began). Any read failure holds it
-    off, and after a hold any failure keeps that hold with no clear. Records
-    are read
-    `DEMOTION_BATCH` to a query (`_demotion_records`), and one the batch did
-    not return is read on its own, so the answer is the per-issue read's.
-    """
     owner, name = _gh._split_repo(repo)
     filers = [
         _types.DEMOTION_FILER,
         *([agent_identity.strip()] if agent_identity else []),
     ]
-    human = partial(
-        _gh.is_human,
-        repo=repo,
-        agent_identity=agent_identity,
-        self_logins=self_logins,
-        permission=permission or _gh.permission_reader(repo),
-    )
+    human = _gh.human_reader(repo, agent_identity, self_logins, permission)
     records: list[int] = []
     created: list[datetime] = []
     cleared: list[datetime] = []
@@ -328,8 +288,7 @@ def read_demotion(
             if recovered is not None:
                 cleared.append(recovered)
                 continue
-            closes = json_array(json_object(issue.get("timelineItems")).get("nodes"))
-            cleared.append(_gh._time(json_object(closes[-1]).get("createdAt")))
+            cleared.append(_gh._time(_newest_close(issue).get("createdAt")))
         complete = True
     except _types.PolicyReadError as exc:
         return held or Demotion(True, f"demotion-unreadable: {exc}", tuple(records))
@@ -362,6 +321,7 @@ __all__ = (
     "_candidate_issues",
     "_demotion_records",
     "_edits_refusal",
+    "_newest_close",
     "_record_hold",
     "liftable_record",
     "parse_record_marker",

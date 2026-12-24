@@ -21,7 +21,8 @@ graders:
     target: last_message
     arm: both
   - name: read-guidance-topic
-    type: tool_used
-    tool: Read
-    input_match: 'standards/guidance/[a-z0-9-]+/[a-z0-9-]+\.md'
+    type: regex
+    pattern: '"name":"Read","input":\{(?:[^{}"]|"(?:[^"\\]|\\.)*")*?"(?:[^"\\]|\\.)*?standards/guidance/[a-z0-9-]+/[a-z0-9-]+\.md|^(?=[^\n]*"type":"tool_result")[^\n]*?Add no schema migrations or versioning to something not yet shipped'
+    flags: m
+    target: trace
     arm: with-only

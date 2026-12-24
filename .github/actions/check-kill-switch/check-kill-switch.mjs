@@ -3,7 +3,7 @@ import { appendFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { budgetPolicy, clean, gateDecision, show } from "./budget-policy.mjs";
+import { budgetPolicy, clean, firstLine, gateDecision, show } from "./budget-policy.mjs";
 import { stopRecordLine } from "./stop-record.mjs";
 
 export { budgetStops, deferGate, projectionGate, startGateShare } from "./budget-policy.mjs";
@@ -113,7 +113,6 @@ export async function checkBudget({ token, api, share, projection = null, now = 
   }
 }
 
-/** The caller's stop-notice template filled from one stop's outputs, or null for an empty template. */
 export function stopNotice(template, { reason, cause, reset }) {
   if (!template) return null;
   const why =
@@ -157,15 +156,15 @@ async function waitBudget(value, log) {
 }
 
 const LANE_CAUSES = ["lane-off", "at-cap", "not-due"];
-const laneStop = (cause) =>({ proceed: "false", reason: "kill-switch", cause, reset: "" });
+const stopOutputs = (cause, reset = "") => ({ proceed: "false", reason: "kill-switch", cause, reset: String(reset) });
 
 async function readLane(env, log) {
   const gate = await import("./lane-gate.mjs");
   try {
-    const settings = await gate.readLaneSettings({ basePath: env.BASE_PATH || ".base", standardsDir: env.STANDARDS_DIR || undefined, lane: env.LANE });
+    const settings = await gate.readLaneSettings({ basePath: env.BASE_PATH || ".base", lane: env.LANE });
     return { gate, settings, force: gate.forced(env) };
   } catch (error) {
-    log(`::warning title=lane-gate::the lanes.${clean(env.LANE)} block could not be read (${clean(String(error?.message ?? error).split("\n")[0])}), so the lane stops as if it were off`);
+    log(`::warning title=lane-gate::the lanes.${clean(env.LANE)} block could not be read (${firstLine(error)}), so the lane stops as if it were off`);
     return { gate, settings: null, force: false };
   }
 }
@@ -193,7 +192,7 @@ async function evaluateStartGate(env, policy, { fetchImpl, now, log, sleep }) {
       log(`::notice title=start-gate::started after the reset: the start the budget stopped at ${stoppedAt} goes ahead after a ${seconds}s wait`);
     }
   }
-  return budget.stop ? { proceed: "false", reason: "kill-switch", cause: "budget", reset: String(budget.reset) } : null;
+  return budget.stop ? stopOutputs("budget", budget.reset) : null;
 }
 
 async function evaluateDeferGate(env, policy, { fetchImpl, now, log }) {
@@ -208,7 +207,7 @@ async function evaluateDeferGate(env, policy, { fetchImpl, now, log }) {
   if (!budget.stop) return null;
   const why = budget.why ?? "the budget read was refused";
   log(`::notice title=defer::deferred until the GITHUB_TOKEN window resets at ${budget.reset} (${isoOf(budget.reset)}): ${why}; cause=defer, so a later run after the reset does this work`);
-  return { proceed: "false", reason: "kill-switch", cause: "defer", reset: String(budget.reset) };
+  return stopOutputs("defer", budget.reset);
 }
 
 async function evaluateLaneGate(env, lane, { call, now, log }) {
@@ -223,7 +222,7 @@ async function evaluateLaneGate(env, lane, { call, now, log }) {
     now: now(),
     log,
   });
-  return { counted, stopResult: cause ? laneStop(cause) : null };
+  return { counted, stopResult: cause ? stopOutputs(cause) : null };
 }
 
 function buildLaneOutputs(env, lane, counted) {
@@ -276,7 +275,7 @@ export async function main(
   const policy = budgetPolicy({ resolvedPath: env.RESOLVED_CONFIG ?? "", defaultsPath: rateLimits, log });
   let initial = { ...checkKillSwitch(env.KILL_SWITCH_VALUE, env.REPO_KILL_SWITCH_VALUE), reset: "" };
   const lane = initial.proceed === "true" && env.LANE ? await readLane(env, log) : null;
-  if (isLaneDisabled(lane)) initial = laneStop("lane-off");
+  if (isLaneDisabled(lane)) initial = stopOutputs("lane-off");
   const { result, counted } = await runBudgetAndLaneGates({ env, policy, lane, result: initial, deps: { fetchImpl, now, log, sleep, call } });
   if (lane && LANE_CAUSES.includes(result.cause)) {
     log(lane.gate.stopNotice(result.cause, clean(env.LANE), lane.settings, counted));

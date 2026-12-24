@@ -67,19 +67,26 @@ run() {
     bash "$SCRIPT" "${@:2}"
 }
 
+capture() {
+  rc=0
+  out=$(run "$@" 2>&1) || rc=$?
+}
+
+enable_guard() {
+  printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$1/project/.claude/settings.json"
+}
+
 json_field() {
   printf '%s' "$1" | jq -r "$2" 2>/dev/null
 }
 
 m="$(make_machine plugin-hooks)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+enable_guard "$m"
 mkdir -p "$m/plugins/guard/hooks"
-# shellcheck disable=SC2016  # ${CLAUDE_PLUGIN_ROOT} is the literal placeholder a plugin hook ships; it must stay unexpanded
 printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/block-force-push.sh"}]}]}}' \
   >"$m/plugins/guard/hooks/hooks.json"
 reg "$m" "guard@mkt" "$m/plugins/guard"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 1: complete inventory exits 0" 0 "$rc"
 assert_contains "case 1: plugin hook enumerated" "$out" "plugin:guard@mkt"
 assert_contains "case 1: event surfaced" "$out" "PreToolUse"
@@ -92,8 +99,7 @@ printf '%s\n' '{"hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"com
   >"$m/project/.claude/settings.json"
 printf '%s\n' '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"greet.sh"}]}]}}' \
   >"$m/user/settings.json"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 2: exit 0" 0 "$rc"
 assert_contains "case 2: project scope labeled" "$out" "settings:project"
 assert_contains "case 2: user scope labeled" "$out" "settings:user"
@@ -102,8 +108,7 @@ assert_contains "case 2: missing matcher defaults to *" "$out" "SessionStart"
 m="$(make_machine unresolved)"
 printf '{"enabledPlugins":{"ghost@mkt":true}}\n' >"$m/project/.claude/settings.json"
 printf '{"plugins":{}}\n' >"$m/registry.json"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 3: partial inventory exits 1" 1 "$rc"
 assert_contains "case 3: plugin marked UNRESOLVED" "$out" "UNRESOLVED"
 assert_contains "case 3: inventory declared partial" "$out" "INVENTORY: partial"
@@ -115,8 +120,7 @@ mkdir -p "$m/plugins/guard/hooks"
 printf '%s\r\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"crlf-hook.sh"}]}]}}' \
   >"$m/plugins/guard/hooks/hooks.json"
 reg "$m" "guard@mkt" "$m/plugins/guard"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 4: CRLF settings still complete" 0 "$rc"
 assert_contains "case 4: CRLF plugin resolved" "$out" "crlf-hook.sh"
 assert_not_contains "case 4: not reported unresolved" "$out" "UNRESOLVED"
@@ -127,8 +131,7 @@ mkdir -p "$m/plugins/inline/.claude-plugin"
 printf '%s\n' '{"name":"inline","version":"1.0.0","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"inline-guard.sh"}]}]}}' \
   >"$m/plugins/inline/.claude-plugin/plugin.json"
 reg "$m" "inline@mkt" "$m/plugins/inline"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 5: exit 0" 0 "$rc"
 assert_contains "case 5: inline hook enumerated" "$out" "inline-guard.sh"
 
@@ -140,10 +143,24 @@ printf '%s\n' '{"name":"custom","version":"1.0.0","hooks":"./config/hooks.json"}
 printf '%s\n' '{"hooks":{"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"custom-path-hook.sh"}]}]}}' \
   >"$m/plugins/custom/config/hooks.json"
 reg "$m" "custom@mkt" "$m/plugins/custom"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 6: exit 0" 0 "$rc"
 assert_contains "case 6: custom-path hook enumerated" "$out" "custom-path-hook.sh"
+
+printf '%s\n' '{"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"bare-map.sh"}]}]}' \
+  >"$m/plugins/custom/config/hooks.json"
+rc=0
+out=$(run "$m" 2>&1) || rc=$?
+assert_exit "case 6: a hooks file without its hooks key is partial" 1 "$rc"
+assert_contains "case 6: and is named" "$out" "config/hooks.json has no top-level hooks key"
+rm "$m/plugins/custom/.claude-plugin/plugin.json"
+mkdir -p "$m/plugins/custom/hooks"
+cp "$m/plugins/custom/config/hooks.json" "$m/plugins/custom/hooks/hooks.json"
+assert_not_contains "case 6: the default file gets the same reading" "$(run "$m" 2>&1)" "bare-map.sh"
+printf '%s\n' '{"description":"a mod","modules":["./mod.js"]}' >"$m/plugins/custom/hooks/hooks.json"
+rc=0
+run "$m" >/dev/null 2>&1 || rc=$?
+assert_exit "case 6: a hooks file that only loads modules is complete" 0 "$rc"
 
 m="$(make_machine missing-path)"
 printf '{"enabledPlugins":{"broken@mkt":true}}\n' >"$m/project/.claude/settings.json"
@@ -151,23 +168,20 @@ mkdir -p "$m/plugins/broken/.claude-plugin"
 printf '%s\n' '{"name":"broken","version":"1.0.0","hooks":"./config/hooks.json"}' \
   >"$m/plugins/broken/.claude-plugin/plugin.json"
 reg "$m" "broken@mkt" "$m/plugins/broken"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 7: missing declared path is partial" 1 "$rc"
 assert_contains "case 7: names the missing path" "$out" "config/hooks.json"
 
 m="$(make_machine levers)"
 printf '{"disableAllHooks":true,"enabledPlugins":{}}\n' >"$m/project/.claude/settings.json"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 8: exit 0" 0 "$rc"
 assert_contains "case 8: lever reported" "$out" "disableAllHooks"
 assert_contains "case 8: lever value reported" "$out" "true"
 
 m="$(make_machine surfaces)"
 printf '%s\n' '{"strictPluginOnlyCustomization":["mcp"]}' >"$m/project/.claude/settings.json"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+capture "$m" --json
 assert_exit "case 8b: exit 0" 0 "$rc"
 assert_eq "case 8b: mcp is an array value" '["mcp"]' \
   "$(json_field "$out" '.levers[0].value | tojson')"
@@ -176,8 +190,7 @@ m="$(make_machine modplane)"
 printf '%s\n' '{"prependPlugins":["acme-guard@acme","sec-default@builtin"]}' >"$m/user/settings.json"
 printf '%s\n' '{"pluginConfigs":{"cc-plugin-sec-default@builtin":{"options":{"allowManagedModsOnly":true}},"sec-default@builtin":{"options":{"allowModsToOverrideDenyRules":true}}}}' >"$m/project/.claude/settings.json"
 printf '%s\n' '{"disableSideloadFlags":true}' >"$m/managed.json"
-rc=0
-out=$(HOOK_COVERAGE_MANAGED_JSON="$m/managed.json" run "$m" --json 2>&1) || rc=$?
+HOOK_COVERAGE_MANAGED_JSON="$m/managed.json" capture "$m" --json
 assert_exit "case 8c: exit 0" 0 "$rc"
 assert_eq "case 8c: no mod-plane key lands among the levers" "0" "$(json_field "$out" '.levers | length')"
 assert_eq "case 8c: every mod-plane key is listed with its scope" \
@@ -187,24 +200,21 @@ assert_eq "case 8c: a managed base file sets managed_scope" "true" "$(json_field
 
 m="$(make_machine managedscope)"
 printf '%s\n' '{}' >"$m/project/.claude/settings.json"
-rc=0
-out=$(HOOK_COVERAGE_MANAGED_JSON="$m/mgd/managed-settings.json" run "$m" --json 2>&1) || rc=$?
+HOOK_COVERAGE_MANAGED_JSON="$m/mgd/managed-settings.json" capture "$m" --json
 assert_eq "case 8d: no managed file leaves managed_scope false" "false" "$(json_field "$out" '.managed_scope')"
 mkdir -p "$m/mgd/managed-settings.d"
 printf '%s\n' '{}' >"$m/mgd/managed-settings.d/10-org.json"
-rc=0
-out=$(HOOK_COVERAGE_MANAGED_JSON="$m/mgd/managed-settings.json" run "$m" --json 2>&1) || rc=$?
+HOOK_COVERAGE_MANAGED_JSON="$m/mgd/managed-settings.json" capture "$m" --json
 assert_exit "case 8d: exit 0" 0 "$rc"
 assert_eq "case 8d: a drop-in without a base file sets managed_scope" "true" "$(json_field "$out" '.managed_scope')"
 
 m="$(make_machine jsonout)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+enable_guard "$m"
 mkdir -p "$m/plugins/guard/hooks"
 printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"j.sh","timeout":30,"if":"Bash(git *)","shell":"bash","args":["-x","--y"]}]}]}}' \
   >"$m/plugins/guard/hooks/hooks.json"
 reg "$m" "guard@mkt" "$m/plugins/guard"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+capture "$m" --json
 assert_exit "case 9: exit 0" 0 "$rc"
 if printf '%s' "$out" | jq empty 2>/dev/null; then
   pass "case 9: --json output is valid JSON"
@@ -223,8 +233,7 @@ assert_contains "case 9: plugin path carried" "$(json_field "$out" '.plugins[0].
 assert_contains "case 9: divergence array present" "$(json_field "$out" '.divergence | type')" "array"
 
 m="$(make_machine nosettings)"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 10: exit 2 with no readable scope" 2 "$rc"
 assert_contains "case 10: says why" "$out" "no readable settings scope"
 
@@ -239,39 +248,31 @@ assert_contains "case 11: jq required message" "$err_out" "jq required"
 m="$(make_machine scope-precedence)"
 printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/user/settings.json"
 printf '{"enabledPlugins":{"guard@mkt":false}}\n' >"$m/project/.claude/settings.local.json"
-mkdir -p "$m/plugins/guard/hooks"
-printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"should-not-run.sh"}]}]}}' \
-  >"$m/plugins/guard/hooks/hooks.json"
+hook_file "$m/plugins/guard/hooks/hooks.json" PreToolUse Bash "should-not-run.sh"
 reg "$m" "guard@mkt" "$m/plugins/guard"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 12: exit 0" 0 "$rc"
 assert_not_contains "case 12: locally disabled plugin not enumerated" "$out" "should-not-run.sh"
 
 m="$(make_machine install-scope)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
-mkdir -p "$m/plugins/guard-user/hooks" "$m/plugins/guard-project/hooks"
-printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"user-hook.sh"}]}]}}' \
-  >"$m/plugins/guard-user/hooks/hooks.json"
-printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"project-hook.sh"}]}]}}' \
-  >"$m/plugins/guard-project/hooks/hooks.json"
+enable_guard "$m"
+hook_file "$m/plugins/guard-user/hooks/hooks.json" PreToolUse Bash "user-hook.sh"
+hook_file "$m/plugins/guard-project/hooks/hooks.json" PreToolUse Bash "project-hook.sh"
 reg "$m" "guard@mkt" "$m/plugins/guard-user" "user" ""
 reg "$m" "guard@mkt" "$m/plugins/guard-project" "project" "$m/project"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 13: exit 0" 0 "$rc"
 assert_contains "case 13: project install record used" "$out" "project-hook.sh"
 assert_not_contains "case 13: user install record not used" "$out" "user-hook.sh"
 
 m="$(make_machine mkt-directory)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+enable_guard "$m"
 settings_mkt "$m" "mkt" "$m/mkt"
 mkt_catalog "$m/mkt" "mkt" "guard" "./plugins/guard"
 hook_file "$m/mkt/plugins/guard/hooks/hooks.json" PreToolUse '^mcp__github__(push_files|create_or_update_file)$' "loaded-hook.sh"
 hook_file "$m/cache/mkt/guard/0.9.0/hooks/hooks.json" PreToolUse Bash "cache-only-hook.sh"
 reg "$m" "guard@mkt" "$m/cache/mkt/guard/0.9.0"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 14: exit 0" 0 "$rc"
 assert_contains "case 14: hook from the marketplace directory enumerated" "$out" "loaded-hook.sh"
 assert_not_contains "case 14: cache-only hook not enumerated" "$out" "cache-only-hook.sh"
@@ -283,12 +284,11 @@ assert_contains "case 14: divergence is info" "$out" "Info: the session loads th
 assert_contains "case 14: inventory complete" "$out" "INVENTORY: complete"
 
 m="$(make_machine mkt-no-registry)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+enable_guard "$m"
 settings_mkt "$m" "mkt" "./mkt"
 mkt_catalog "$m/project/mkt" "mkt" "guard" "./plugins/guard"
 hook_file "$m/project/mkt/plugins/guard/hooks/hooks.json" PreToolUse Bash "no-registry-hook.sh"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 15: exit 0 without a registry" 0 "$rc"
 assert_contains "case 15: hook enumerated" "$out" "no-registry-hook.sh"
 assert_contains "case 15: inventory complete" "$out" "INVENTORY: complete"
@@ -298,35 +298,27 @@ mkt_catalog "$m/project/mkt" "mkt" "guard" ".//"
 hook_file "$m/project/mkt/hooks/hooks.json" PreToolUse Bash "same-folder-hook.sh"
 assert_contains "case 15: a plugin in the marketplace folder itself is read" "$(run "$m" 2>&1)" "same-folder-hook.sh"
 
-m="$(make_machine converted-project)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
-hook_file "$m/cache/guard/hooks/hooks.json" PreToolUse Bash "project-scope-hook.sh"
-reg "$m" "guard@mkt" "$m/cache/guard" project 'C:\here\project'
-mkdir -p "$m/bin"
-printf '#!/bin/sh\necho C:/here/project\n' >"$m/bin/cygpath"
-chmod +x "$m/bin/cygpath"
-assert_contains "case 15a: on Windows the project is matched in the form the registry holds" \
-  "$(PATH="$(cd "$m/bin" && pwd):$PATH" OSTYPE=msys run "$m" 2>&1)" "project-scope-hook.sh"
-
-for DRIVE in 'c:\here\project' 'd:\here\project'; do
-  m="$(make_machine "converted-project-${DRIVE:0:1}")"
-  printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+drive_run() {
+  local m
+  m="$(make_machine "$1")"
+  enable_guard "$m"
   hook_file "$m/cache/guard/hooks/hooks.json" PreToolUse Bash "project-scope-hook.sh"
-  reg "$m" "guard@mkt" "$m/cache/guard" project "$DRIVE"
+  reg "$m" "guard@mkt" "$m/cache/guard" project "$2"
   mkdir -p "$m/bin"
   printf '#!/bin/sh\necho C:/here/project\n' >"$m/bin/cygpath"
   chmod +x "$m/bin/cygpath"
-  out="$(PATH="$(cd "$m/bin" && pwd):$PATH" OSTYPE=msys run "$m" 2>&1)"
-  if [[ "$DRIVE" == c* ]]; then
-    assert_contains "case 15a: the drive letter's case does not matter" "$out" "project-scope-hook.sh"
-  else
-    assert_not_contains "case 15a: another drive does not match" "$out" "project-scope-hook.sh"
-  fi
-done
+  PATH="$(cd "$m/bin" && pwd):$PATH" OSTYPE=msys run "$m" 2>&1
+}
+assert_contains "case 15a: on Windows the project is matched in the form the registry holds" \
+  "$(drive_run converted-project 'C:\here\project')" "project-scope-hook.sh"
+assert_contains "case 15a: the drive letter's case does not matter" \
+  "$(drive_run converted-project-c 'c:\here\project')" "project-scope-hook.sh"
+assert_not_contains "case 15a: another drive does not match" \
+  "$(drive_run converted-project-d 'd:\here\project')" "project-scope-hook.sh"
 
 for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "dotted plugin folder" "slash-only marketplace folder" "slash-only plugin folder"; do
   m="$(make_machine "mkt-network-${NET// /-}")"
-  printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+  enable_guard "$m"
   source_dir="./plugins/guard"
   case "$NET" in
     plugin* | dotted*)
@@ -346,8 +338,7 @@ for NET in "marketplace folder" "backslash marketplace folder" "plugin folder" "
   hook_file "$m/mkt/plugins/guard/hooks/hooks.json" PreToolUse Bash "network-hook.sh"
   hook_file "$m/cache/guard/hooks/hooks.json" PreToolUse Bash "cached-hook.sh"
   reg "$m" "guard@mkt" "$m/cache/guard"
-  rc=0
-  out=$(run "$m" --json 2>&1) || rc=$?
+  capture "$m" --json
   assert_exit "case 15b: a network $NET leaves the inventory partial" 1 "$rc"
   assert_eq "case 15b: the plugin is not checked: $NET" "NOT-CHECKED" "$(json_field "$out" '.plugins[0].status')"
   assert_eq "case 15b: no hook is listed from it: $NET" "0" "$(json_field "$out" '.hooks | length')"
@@ -357,7 +348,7 @@ done
 if [[ -d "/proc/self/root$TEST_TMPDIR" ]]; then
   for WHERE in marketplace plugin hooks; do
     m="$(make_machine "mkt-windows-network-$WHERE")"
-    printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+    enable_guard "$m"
     mkt_path="$m/mkt" source_dir="./plugins/guard"
     hook_file "$m/mkt/plugins/guard/own/h.json" PreToolUse Bash "own-hook.sh"
     mkdir -p "$m/mkt/plugins/guard/.claude-plugin"
@@ -372,8 +363,7 @@ if [[ -d "/proc/self/root$TEST_TMPDIR" ]]; then
     mkt_catalog "$m/mkt" "mkt" "guard" "$source_dir"
     jq -n --arg h "$hooks_path" '{name: "guard", hooks: $h}' >"$m/mkt/plugins/guard/.claude-plugin/plugin.json"
     for OS in msys linux-gnu darwin24; do
-      rc=0
-      out=$(OSTYPE="$OS" run "$m" --json 2>&1) || rc=$?
+      OSTYPE="$OS" capture "$m" --json
       listed="$(json_field "$out" '[.hooks[].command] | join(" ")')"
       if [[ "$OS" != darwin* ]]; then
         assert_exit "case 15c: a $WHERE path through /proc/self/root leaves the inventory partial: $OS" 1 "$rc"
@@ -403,40 +393,37 @@ assert_contains "case 15d: the settings of a project at / are looked up" "$trace
 assert_not_contains "case 15d: with one slash too" "$trace" "-f //"
 
 m="$(make_machine mkt-known)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+enable_guard "$m"
 known_mkt "$m" "mkt" "$m/mkt/"
 mkt_catalog "$m/mkt" "mkt" "guard" "plugins/guard"
 hook_file "$m/mkt/plugins/guard/hooks/hooks.json" PreToolUse Bash "known-mkt-hook.sh"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 16: exit 0" 0 "$rc"
 assert_contains "case 16: hook enumerated via installLocation" "$out" "known-mkt-hook.sh"
 assert_contains "case 16: plugin row says where it loaded from" "$out" "(loaded from marketplace directory)"
 assert_contains "case 16: inventory complete" "$out" "INVENTORY: complete"
 
 m="$(make_machine mkt-fallback)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+enable_guard "$m"
 settings_mkt "$m" "mkt" "$m/mkt"
 mkt_catalog "$m/mkt" "mkt" "other" "./plugins/other"
 mkdir -p "$m/mkt/plugins/other"
 hook_file "$m/plugins/guard/hooks/hooks.json" PreToolUse Bash "registry-hook.sh"
 reg "$m" "guard@mkt" "$m/plugins/guard"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 17: exit 0" 0 "$rc"
 assert_contains "case 17: registry path enumerated" "$out" "registry-hook.sh"
 assert_not_contains "case 17: not marked as marketplace-loaded" "$out" "(loaded from marketplace directory)"
 assert_not_contains "case 17: no divergence" "$out" "Cache-versus-loaded divergence"
 
 m="$(make_machine mkt-json)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+enable_guard "$m"
 settings_mkt "$m" "mkt" "$m/mkt"
 mkt_catalog "$m/mkt" "mkt" "guard" "./plugins/guard"
 hook_file "$m/mkt/plugins/guard/hooks/hooks.json" PreToolUse Bash "loaded-json-hook.sh"
 hook_file "$m/cache/guard/hooks/hooks.json" PreToolUse Bash "cached-json-hook.sh"
 reg "$m" "guard@mkt" "$m/cache/guard"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+capture "$m" --json
 assert_exit "case 18: exit 0" 0 "$rc"
 if printf '%s' "$out" | jq empty 2>/dev/null; then
   pass "case 18: --json output is valid JSON"
@@ -452,58 +439,49 @@ assert_contains "case 18: args is an array, encoded once" "$(json_field "$out" '
 assert_contains "case 18: lever state is complete when every scope parsed" "$(json_field "$out" '.lever_state')" "complete"
 
 m="$(make_machine lever-unknown)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+enable_guard "$m"
 printf '{not json\n' >"$m/project/.claude/settings.local.json"
 settings_mkt "$m" "mkt" "$m/mkt"
 mkt_catalog "$m/mkt" "mkt" "guard" "./plugins/guard"
 hook_file "$m/mkt/plugins/guard/hooks/hooks.json" PreToolUse Bash "loaded-hook.sh"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+capture "$m" --json
 assert_exit "case 20: an unparsed scope leaves the inventory partial" 1 "$rc"
 assert_contains "case 20: lever state is unknown" "$(json_field "$out" '.lever_state')" "unknown"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_contains "case 20: the text report says the lever state is unknown" "$out" "lever state: UNKNOWN"
 
 m="$(make_machine mkt-badcatalog)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+enable_guard "$m"
 settings_mkt "$m" "mkt" "$m/mkt"
 mkdir -p "$m/mkt/.claude-plugin"
 printf '{"name":"mkt","plugins":[\n' >"$m/mkt/.claude-plugin/marketplace.json"
 hook_file "$m/plugins/guard/hooks/hooks.json" PreToolUse Bash "registry-hook.sh"
 reg "$m" "guard@mkt" "$m/plugins/guard"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 19: an unparsable catalog leaves the inventory partial" 1 "$rc"
 assert_contains "case 19: the catalog is named as unreadable" "$out" "marketplace:mkt"
 assert_contains "case 19: the reason is the parse failure" "$out" "not valid JSON"
 assert_contains "case 19: the registry route still enumerates the plugin" "$out" "registry-hook.sh"
 
 m="$(make_machine foreign-project-record)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
-mkdir -p "$m/plugins/guard/hooks"
-printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"user-scope-hook.sh"}]}]}}' \
-  >"$m/plugins/guard/hooks/hooks.json"
+enable_guard "$m"
+hook_file "$m/plugins/guard/hooks/hooks.json" PreToolUse Bash "user-scope-hook.sh"
 reg "$m" "guard@mkt" "$m/plugins/guard" "user" ""
 reg "$m" "guard@mkt" 'C:\Other\Project\plugins\guard' "project" 'C:\Other\Project'
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 21: a foreign-project record leaves the inventory complete" 0 "$rc"
 assert_contains "case 21: the record for this project still resolves" "$out" "user-scope-hook.sh"
 assert_not_contains "case 21: the plugin is not reported unresolved" "$out" "UNRESOLVED"
 assert_contains "case 21: inventory declared complete" "$out" "INVENTORY: complete"
 
 m="$(make_machine msys-argconv)"
-printf '{"enabledPlugins":{"guard@mkt":true}}\n' >"$m/project/.claude/settings.json"
+enable_guard "$m"
 mkdir -p "$m/plugins/guard/hooks"
-# shellcheck disable=SC2016  # ${CLAUDE_PLUGIN_ROOT} is the literal placeholder a plugin hook ships; it must stay unexpanded
 printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\"${CLAUDE_PLUGIN_ROOT}\"/hooks/msys-guard.sh"}]}]}}' \
   >"$m/plugins/guard/hooks/hooks.json"
 reg "$m" "guard@mkt" "$m/plugins/guard"
-rc=0
-out=$(run "$m" --json 2>&1) || rc=$?
+capture "$m" --json
 assert_exit "case 22: exit 0" 0 "$rc"
-# shellcheck disable=SC2016  # the expected value is the literal placeholder, not a shell expansion
 assert_eq "case 22: the placeholder command is emitted byte for byte" \
   '"${CLAUDE_PLUGIN_ROOT}"/hooks/msys-guard.sh' "$(json_field "$out" '.hooks[0].command' | tr -d '\r')"
 assert_not_contains "case 22: no MSYS-injected interpreter prefix" "$out" "Program Files"
@@ -514,8 +492,7 @@ m="$(make_machine table-controls)"
 jq -n '{enabledPlugins:{"gone\u001b[2J@mkt":true},
   hooks:{PreToolUse:[{matcher:"Wr\u009bite",hooks:[{type:"command",command:"run\u001b]0;title\u0007.sh\rhidden"}]}]}}' \
   >"$m/project/.claude/settings.json"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 23: an unresolved plugin still leaves the inventory partial" 1 "$rc"
 assert_eq "case 23: the table prints no control character but the line ends" "0" \
   "$(printf '%s' "$out" | LC_ALL=C tr -d '\n' | LC_ALL=C tr -dc '\000-\037\177' | wc -c | tr -d ' ')"
@@ -529,8 +506,7 @@ assert_eq "case 23: --json keeps the command's own characters" $'run\e]0;title\a
 m="$(make_machine table-format-chars)"
 jq -n '{hooks:{PreToolUse:[{matcher:"Ed\u202eit",hooks:[{type:"command",command:"fmt\u200bcmd\ufeff.sh"}]}]}}' \
   >"$m/project/.claude/settings.json"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 24: exit 0" 0 "$rc"
 assert_not_contains "case 24: the table prints no right-to-left override" "$out" $'\342\200\256'
 assert_not_contains "case 24: the table prints no zero-width space" "$out" $'\342\200\213'
@@ -539,18 +515,15 @@ assert_contains "case 24: format characters in a command show as question marks"
 
 m="$(make_machine table-jq-fails)"
 hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 25: the inventory is complete when the table prints" 0 "$rc"
 stub="$m/bin"
 mkdir -p "$stub"
-# shellcheck disable=SC2016  # the stub's own script text; its expansions run inside the stub
 printf '#!/usr/bin/env bash\n[[ "${1:-}" == -Rr ]] && exit 1\nexec %q "$@"\n' "$(command -v jq)" >"$stub/jq"
 chmod +x "$stub/jq"
-rc=0
 stub_path="$stub"
 if command -v cygpath >/dev/null 2>&1; then stub_path="$(cygpath -u "$stub")"; fi
-out=$(PATH="$stub_path:$PATH" run "$m" 2>&1) || rc=$?
+PATH="$stub_path:$PATH" capture "$m"
 assert_exit "case 25: a failed table exits fatal" 2 "$rc"
 assert_not_contains "case 25: a failed table does not report complete" "$out" "INVENTORY: complete"
 assert_contains "case 25: a failed table says so" "$out" "ERROR: the hook inventory table could not be printed"
@@ -558,8 +531,7 @@ assert_contains "case 25: a failed table says so" "$out" "ERROR: the hook invent
 m="$(make_machine table-managed)"
 hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
 printf '{}\n' >"$m/managed-settings.json"
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 26: a complete table with managed settings present exits 0" 0 "$rc"
 assert_contains "case 26: the inventory is declared complete" "$out" "INVENTORY: complete"
 assert_not_contains "case 26: no error is reported" "$out" "ERROR:"
@@ -583,18 +555,15 @@ assert_exit "case 28: an early reader still leaves the complete exit code when S
 m="$(make_machine table-build-crash)"
 hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
 crash_env="$m/crash-env.sh"
-# shellcheck disable=SC2016  # the stub's own script text; its expansions run inside the stub
 printf '%s\n' 'printf() { [[ "${1:-}" == "  %-28s %-22s %-12s %s\n" ]] && exit 3; builtin printf "$@"; }' >"$crash_env"
-rc=0
-out=$(BASH_ENV="$crash_env" run "$m" 2>&1) || rc=$?
+BASH_ENV="$crash_env" capture "$m"
 assert_exit "case 29: a crash while building the table exits fatal" 2 "$rc"
 assert_not_contains "case 29: a cut-off table does not report complete" "$out" "INVENTORY: complete"
 assert_contains "case 29: a cut-off table says so" "$out" "ERROR: the hook inventory table could not be printed"
 
 m="$(make_machine table-managed-absent)"
 hook_file "$m/project/.claude/settings.json" PreToolUse Bash plain.sh
-rc=0
-out=$(run "$m" 2>&1) || rc=$?
+capture "$m"
 assert_exit "case 30: a complete table without managed settings exits 0" 0 "$rc"
 assert_contains "case 30: the managed caveat prints when no managed file is read" "$out" "Managed caveat: Managed-settings JSON not present at $m/managed-settings.json"
 

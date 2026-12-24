@@ -13,7 +13,6 @@ let pieces: readonly Piece[] = []
 export function usePieces(built: readonly Piece[]): void {
   pieces = built
 }
-/** The pieces handed over: what core/ reads a piece's fields, words, room and switched from. */
 export function builtPieces(): readonly Piece[] {
   return pieces
 }
@@ -27,7 +26,6 @@ function fieldsOf(piece: Piece, ctx: Ctx): Partial<Fields> {
   }
 }
 
-/** What a piece is given, made for each hook from its `$`. */
 export function ctxOf($: EngineInterface): Ctx {
   const ctx: Ctx = {
     nowMs: nowMs(),

@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/pr-checks/read-queue-rules.ts
+// test-scope: .github/capabilities/pr-checks/read-queue-rules.ts .github/actions/log-api-budget/api-budget.bash .github/scripts/lib/step-runtime.mjs .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -10,6 +10,9 @@ import { fileURLToPath } from "node:url";
 import { readQueueRules } from "./read-queue-rules.ts";
 
 const MERGE_HOLDS = fileURLToPath(new URL("../../scripts/pr-merge/merge-holds.mjs", import.meta.url));
+const HOLD_PATH_CLASSES = fileURLToPath(
+  new URL("../../scripts/pr-merge/hold-path-classes.json", import.meta.url),
+);
 const API_BUDGET = fileURLToPath(
   new URL("../../actions/log-api-budget/api-budget.bash", import.meta.url),
 );
@@ -60,6 +63,7 @@ test("readQueueRules extracts merge-holds, api-budget, tracker.json, and pin-hol
     mkdirSync(join(seed, ".github/actions/log-api-budget"), { recursive: true });
     mkdirSync(join(seed, "docs/conventions"), { recursive: true });
     copyFileSync(MERGE_HOLDS, join(seed, ".github/scripts/pr-merge/merge-holds.mjs"));
+    copyFileSync(HOLD_PATH_CLASSES, join(seed, ".github/scripts/pr-merge/hold-path-classes.json"));
     copyFileSync(API_BUDGET, join(seed, ".github/actions/log-api-budget/api-budget.bash"));
     writeFileSync(
       join(seed, "docs/conventions/work-items.yaml"),
@@ -94,9 +98,25 @@ test("readQueueRules extracts merge-holds, api-budget, tracker.json, and pin-hol
     });
     assert.equal(res.ok, true);
     assert.equal(readFileSync(outFile, "utf8"), "ok=true\n");
+    assert.equal(
+      readFileSync(join(res.dir, "hold-path-classes.json"), "utf8"),
+      readFileSync(HOLD_PATH_CLASSES, "utf8"),
+    );
     assert.equal(readFileSync(join(res.dir, "pin-hold"), "utf8").trim(), "true");
     assert.deepEqual(JSON.parse(readFileSync(join(res.dir, "tracker.json"), "utf8")), {
       config: { role_labels: { "human-gated": "hitl" } },
     });
+  });
+});
+
+test("readQueueRules gives the same warning when the base commit cannot be fetched", () => {
+  withTempDir((dir) => {
+    const logs: string[] = [];
+    const baseSha = "0".repeat(40);
+    const res = readQueueRules({ baseSha, runnerTemp: dir, cwd: dir, log: (line) => logs.push(line) });
+    assert.deepEqual(res, { ok: false, dir: join(dir, "queue-rules") });
+    assert.deepEqual(logs, [
+      `::warning::the base commit '${baseSha}' could not be read; ci-status judges the holds.`,
+    ]);
   });
 });

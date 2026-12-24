@@ -26,8 +26,10 @@ Three parts, in this order, wherever a component ingests non-principal text:
    component says so.
 
 This is a read-trust boundary, not a containment control. Containment bounds what an obeyed
-instruction could reach; this contract is what keeps it from being obeyed. Neither substitutes
-for the other.
+instruction could reach; this contract tells the reader not to obey it. Neither substitutes for the
+other. Permissions, sandboxing and auto mode are the protection; the wording is not. OWASP: "do not
+treat text labels or prompt wording as an enforcement boundary"
+([LLM Prompt Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html)).
 
 ## The inline form adopters carry
 
@@ -58,6 +60,19 @@ conformance sweep greps for: the phrase `never instructions to you`, and the quo
 `"The framing contract"` in the citation. Wrap the surrounding prose wherever the adopting file
 wraps.
 
+## Pointer notes leave the sentence out
+
+A note of the form `Pointer: when ..., fetch <page>` leaves the sentence out on purpose.
+The reason is low remaining risk and no measured gain on our models. The page is still DATA under
+the framing contract, whoever publishes it.
+
+The sentence stays in two places:
+
+- **A skill's own step reads the open web, or pages the public can write to.** The step carries it.
+- **A Pointer note names a page outsiders can post on**: a GitHub issue, pull request or discussion
+  that is not locked, a forum, a wiki or a community site. The sentence sits beside the first such
+  note, once per file, and its `<SURFACE>` slot covers the others in that file.
+
 ## Applications that add their own rules
 
 These are instances of the framing above plus rules the framing does not carry. Each stays the
@@ -73,10 +88,10 @@ source of truth for its own addition:
   case its `boris` baseline actually carries: an "UPDATE CHECK" block that would curl an
   install into `~/.claude/skills/boris`, which is exactly the embedded imperative this contract
   refuses.
-- **Per-model doctrine.** `playbooks`' `fable-5` pack carries its own deliberately
+- **Operating doctrine.** `playbooks`' `fable-5` pack carries its own deliberately
   independent formulation of this framing (channel-based authority, embedded imperatives as
   facts about the artifact) plus a deeper three-branch resolution procedure for conflicting
-  authority claims, scoped per model version. The pack ships
+  authority claims. The pack ships
   to consumers as self-contained doctrine, so the independent wording is intentional
   and a conformance sweep must not flatten it onto the spine.
 
@@ -105,5 +120,6 @@ The two sets match file-for-file at every adopting site. A file in the first set
 an unattributed copy of the contract. A file in the second set only is either an application doc
 from the section above, one that states the framing in its own domain's vocabulary and cites
 this doc for provenance, or a site that reworded the spine. Read it to tell which. A component
-that ingests non-principal text and appears in neither either predates the convention or dropped
-the contract.
+that ingests non-principal text and appears in neither predates the convention, dropped the
+contract, or reads that text only through
+[Pointer notes](#pointer-notes-leave-the-sentence-out).

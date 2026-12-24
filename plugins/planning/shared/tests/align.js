@@ -3,10 +3,9 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const zlib = require("node:zlib");
-const { loadPlaywright, suite, settled } = require("./browser_harness");
+const { encodePng, loadPlaywright, suite, settled, until } = require("./browser_harness");
 
-const PARTS = { a: [[390, 844], [768, 1024]], b: [[1024, 768]], c: [[2560, 1440]], d: [[1440, 900]] };
+const PARTS = { a: [[390, 844]], b: [[1024, 768]], c: [[2560, 1440]], d: [[1440, 900]], e: [[768, 1024]] };
 const SIZES = Object.values(PARTS).flat();
 const THEMES = ["dark", "light"];
 const MAX_DETAIL = 6;
@@ -18,11 +17,7 @@ function png(w, h, [r1, g1, b1], [r2, g2, b2]) {
     const o = y * (w * 3 + 1) + 1 + x * 3, c = ((x + y) >> 4) & 1 ? [r1, g1, b1] : [r2, g2, b2];
     raw[o] = c[0]; raw[o + 1] = c[1]; raw[o + 2] = c[2];
   }
-  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
-  const crc = b => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
-  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  return encodePng(w, h, raw);
 }
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 80"><rect x="4" y="4" width="90" height="72" fill="none" stroke="black"/><text x="20" y="45">Cart</text><rect x="120" y="4" width="90" height="72" fill="none" stroke="black"/><text x="130" y="45">Pay</text></svg>';
 const q = (id, text, format = { kind: "text" }, extra = {}) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format, ...extra });
@@ -35,9 +30,9 @@ async function seed(s, A) {
     if (!r.ok) throw new Error(`${route} ${JSON.stringify(body).slice(0, 80)} -> ${r.status} ${JSON.stringify(j)}`);
     return j;
   }
-  const host = { id: "host", h: { "X-Owner-Token": owner } };
+  const host = { h: { "X-Owner-Token": owner } };
   await post("/api/join", { name: "Kyle" }, host).catch(() => {});
-  const join = async name => { const j = await post("/api/join", { name, device: "computer", key: A.guestKey }, { id: "anon-" + name, h: {} }); return { id: j.pid, pid: j.pid, h: { "X-Session-Secret": j.secret } }; };
+  const join = async name => { const j = await post("/api/join", { name, device: "computer", key: A.guestKey }, { h: {} }); return { pid: j.pid, h: { "X-Session-Secret": j.secret } }; };
 
   const shot = s.asset(A.dir, "shot.png", png(640, 400, [40, 90, 160], [220, 220, 230]));
   const pics = [[200, 60, 60], [60, 160, 90], [230, 180, 40], [120, 70, 170]].map((c, i) => s.asset(A.dir, `opt${i + 1}.png`, png(320, 200, c, [245, 245, 245])));
@@ -55,7 +50,7 @@ async function seed(s, A) {
     { op: "open-round", questions: [
       q("Q1", "Where should the order summary sit?", undefined, { references: refs, context: "The summary is in the sidebar today." }),
       q("Q2", "Which pages need the new header?"),
-      q("Q3", `Is this word too long: ${longWord}?`),
+      q("Q3", `Is this word too long: ${longWord}?`, undefined, { recommendation: "Split it.", alternatives: [{ key: "a", text: "Keep it whole." }, { key: "b", text: "Use a synonym." }] }),
       q("Q4", "Should guest checkout be the default?"),
       q("Q5", "Which reaction fits the new flow best? 🎉🚀😅👍🏽 🧑\u200d💻 or 🛒✨"),
       q("Q6", "האם עמוד התשלום צריך לתמוך בעברית? ما هي طريقة الدفع المفضلة لديك؟"),
@@ -130,15 +125,15 @@ async function main() {
   const results = [], details = [];
   try {
     const A = await s.start("align"), E = await s.start("empty"), C = await s.start("crowd");
-    try { await seed(s, A); s.ok("seed the varied session", true); } catch (e) { s.ok("seed the varied session", false, e.message); throw e; }
-    try { await crowd(s, C); s.ok("seed the crowd session", true); } catch (e) { s.ok("seed the crowd session", false, e.message); throw e; }
+    await seeded(s, "seed the varied session", () => seed(s, A));
+    await seeded(s, "seed the crowd session", () => crowd(s, C));
     const ctx = await browser.newContext({ reducedMotion: "reduce" });
     const page = await ctx.newPage();
-    const VIEWS = views(page, { emptyHost: E.ownerUrl, emptyGuest: E.localUrl, crowdHost: C.ownerUrl });
+    const H = helpers(page);
+    const VIEWS = views(page, H, { emptyHost: E.ownerUrl, emptyGuest: E.localUrl, crowdHost: C.ownerUrl });
     const unknown = CFG.views.filter(v => !VIEWS[v]);
     if (unknown.length) throw new Error(`ALIGN_VIEWS names no such view: ${unknown.join(", ")}; known: ${Object.keys(VIEWS).join(", ")}`);
     const names = CFG.views.length ? CFG.views : Object.keys(VIEWS);
-    const H = helpers(page);
     for (const [w, h] of CFG.sizes) {
       await page.setViewportSize({ width: w, height: h });
       let loaded = false;
@@ -179,6 +174,10 @@ async function main() {
   return code || pass !== results.length || !results.length ? 1 : 0;
 }
 
+async function seeded(s, what, run) {
+  try { await run(); s.ok(what, true); } catch (e) { s.ok(what, false, e.message); throw e; }
+}
+
 async function crowd(s, C) {
   s.apply(C.dir, [{ op: "open-round", questions: [q("Q1", "Which loot rule should the first playable use?")] }]);
   const base = C.localUrl.replace(/\/$/, "");
@@ -204,7 +203,7 @@ function helpers(page) {
     });
     if (await page.evaluate(() => { const p = window.Core?.state?.me?.prefs || {}; return "readAloud" in p || "dictate" in p; })) {
       await page.evaluate(() => window.Core.savePrefs({ readAloud: null, dictate: null }));
-      await page.waitForFunction(() => !document.querySelector(".vf-readbtn:not([hidden])"), null, { timeout: 5000 }).catch(() => {});
+      await until(page, () => !document.querySelector(".vf-readbtn:not([hidden])"), null, 5000);
     }
   };
   const more = async label => { if (!(await clickIn(".vf-tab", "More"))) return false; await page.waitForTimeout(120); return clickIn(".vf-msitem", label); };
@@ -224,15 +223,18 @@ function helpers(page) {
   return { clickIn, phone, reset, more, mode, joinIfAsked };
 }
 
-function views(page, CFG) {
-  const { clickIn, phone, more, mode, joinIfAsked } = helpers(page);
+function views(page, { clickIn, phone, more, mode, joinIfAsked }, CFG) {
   const claudeTab = async () => { if (await page.evaluate(() => document.querySelector(".vf-cltoggle")?.getAttribute("aria-expanded") !== "true")) await page.click(".vf-cltoggle"); return true; };
   const gotoQ = async id => { await mode("tree"); const ok = await clickIn(`[data-tkey="q:${id}"]`); await mode("focus"); return ok; };
   const railTab = async () => { if (await phone()) await clickIn(".vf-tab", "Questions"); };
   const W = ms => page.waitForTimeout(ms);
   const speechOn = async () => {
     await page.evaluate(() => window.Core.savePrefs({ readAloud: true, dictate: true }));
-    return page.waitForFunction(() => !!document.querySelector(".vf-readbtn:not([hidden])") && !!document.querySelector("#vf-answer ~ .vf-crow .vf-dictate:not([hidden])"), null, { timeout: 5000 }).then(() => true).catch(() => false);
+    return until(page, () => !!document.querySelector(".vf-readbtn:not([hidden])") && !!document.querySelector("#vf-answer ~ .vf-crow .vf-dictate:not([hidden])"), null, 5000);
+  };
+  const inboxTab = async label => {
+    if (!((await phone()) ? await more("Inbox") : await clickIn(".vf-bell"))) return false;
+    await W(120); return clickIn(".vf-ixtabs .vf-seg-btn", label);
   };
   let guests = 0;
   return {
@@ -247,8 +249,8 @@ function views(page, CFG) {
     "compare": () => mode("compare"),
     "tree": () => mode("tree"),
     "proposed": async () => { await railTab(); return clickIn(".vf-proprow", "Proposed"); },
-    "review": async () => { if (!((await phone()) ? await more("Inbox") : await clickIn(".vf-bell"))) return false; await W(120); return clickIn(".vf-ixtabs .vf-seg-btn", "Needs you"); },
-    "inbox-history": async () => { if (!((await phone()) ? await more("Inbox") : await clickIn(".vf-bell"))) return false; await W(120); return clickIn(".vf-ixtabs .vf-seg-btn", "History"); },
+    "review": () => inboxTab("Needs you"),
+    "inbox-history": () => inboxTab("History"),
     "propose-form": async () => { await railTab(); return clickIn(".vf-propose"); },
     "chat": () => clickIn(".vf-fab"),
     "settings": async () => ((await phone()) ? more("Settings") : clickIn(".vf-gear")),
@@ -278,7 +280,7 @@ function views(page, CFG) {
     "my-reports": async () => {
       if (!(await page.evaluate(() => (window.Core.state.myReports || []).length))) {
         await page.evaluate(() => window.Core.report("The Send button did nothing on the payment question", window.Core.reportContext()));
-        await page.waitForFunction(() => (window.Core.state.myReports || []).length > 0, null, { timeout: 5000 }).catch(() => {});
+        await until(page, () => (window.Core.state.myReports || []).length > 0, null, 5000);
       }
       if (await phone()) return more("Your reports");
       await page.keyboard.press("?"); await W(120); return clickIn(".vf-help-myreps");
@@ -293,7 +295,7 @@ function views(page, CFG) {
       if (!(await page.evaluate(() => !!document.querySelector(".vf-opt[data-state='mine']")))) { await clickIn(".vf-optchoose", "Choose"); await W(400); }
       return page.evaluate(() => !!document.querySelector(".vf-opt[data-state='mine']"));
     },
-    "claude-hidden": () => gotoQ("Q3"),
+    "claude-hidden": async () => (await gotoQ("Q3")) && page.evaluate(() => document.querySelector(".vf-claudebar")?.getClientRects().length > 0),
     "device": async () => { await clickIn(".vf-person-me"); await W(150); return clickIn(".vf-pcard .vf-menu-item", "Sign in on another device"); },
     "msg-menu": async () => { await clickIn(".vf-fab"); await W(150); return clickIn(".vf-msgmore"); },
     "compare-formats": async () => { await mode("compare"); return page.evaluate(() => { const b = document.querySelector(".vf-board"); if (!b) return false; b.scrollLeft = b.scrollWidth; return true; }); },
@@ -460,11 +462,15 @@ const check = (page, theme) => page.evaluate(theme => {
     }
     return res;
   };
+  const partsOf = new Map();
   const parts = row => {
+    if (partsOf.has(row)) return partsOf.get(row);
     const icon = [...row.querySelectorAll(ICON)].find(e => vis(e) && !e.parentElement.closest(ICON)) || null;
     const id = [...row.querySelectorAll(".vf-tid")].find(vis) || null;
     const ls = lines(row);
-    return { icon, id, text: ls[0]?.el || null, ls };
+    const found = { icon, id, text: ls[0]?.el || null, ls };
+    partsOf.set(row, found);
+    return found;
   };
   const rowsets = [];
   for (const p of open) {
@@ -508,17 +514,20 @@ const check = (page, theme) => page.evaluate(theme => {
     }
   } else if (pill && vis(pill)) fail("live-pill", `${name(pill)} shows with no title row beside it`);
   const toast = app.querySelector(".vf-toast.vf-on");
+  const toastClear = (root, sel, tb) => {
+    if (getComputedStyle(toast).textAlign !== "center") fail("toast", "toast text is not centered");
+    for (const el of root.querySelectorAll(sel)) {
+      if (!vis(el)) continue;
+      const b = el.getBoundingClientRect();
+      if (b.left < tb.right && b.right > tb.left && b.top < tb.bottom && b.bottom > tb.top) fail("toast", `toast overlaps ${name(el)}`);
+    }
+  };
   const modalChat = app.querySelector('.vf-chat[aria-modal="true"]');
   if (toast && vis(toast) && modalChat && vis(modalChat)) {
     const tb = toast.getBoundingClientRect(), mb = modalChat.getBoundingClientRect(), mid = (tb.left + tb.right) / 2;
     if (tb.left < mb.left || tb.right > mb.right || tb.top < mb.top || tb.bottom > mb.bottom) fail("toast", "toast is outside the open modal chat");
     if (Math.abs(mid - (mb.left + mb.right) / 2) > 1) fail("toast", `toast center x ${mid.toFixed(1)} vs chat center ${((mb.left + mb.right) / 2).toFixed(1)}`);
-    if (getComputedStyle(toast).textAlign !== "center") fail("toast", "toast text is not centered");
-    for (const el of modalChat.querySelectorAll(".vf-chat-head, .vf-mscroll, .vf-mtyping, .vf-mform, textarea")) {
-      if (!vis(el)) continue;
-      const b = el.getBoundingClientRect();
-      if (b.left < tb.right && b.right > tb.left && b.top < tb.bottom && b.bottom > tb.top) fail("toast", `toast overlaps ${name(el)}`);
-    }
+    toastClear(modalChat, ".vf-chat-head, .vf-mscroll, .vf-mtyping, .vf-mform, textarea", tb);
   } else if (toast && vis(toast)) {
     const tb = toast.getBoundingClientRect(), mid = (tb.left + tb.right) / 2;
     const cp = app.querySelector(".vf-center"), C = cp && vis(cp) ? cp.getBoundingClientRect() : { left: 0, right: innerWidth };
@@ -528,12 +537,7 @@ const check = (page, theme) => page.evaluate(theme => {
     const ref = Math.abs(mid - full) <= 1 || !ch ? full : narrowed;
     if (ref === full && ch && ch.left < tb.right && ch.left > C.left + 200) fail("toast", "toast centered on the full pane runs under the open chat panel");
     if (Math.abs(mid - ref) > 1) fail("toast", `toast center x ${mid.toFixed(1)} vs center-pane center ${ref.toFixed(1)}`);
-    if (getComputedStyle(toast).textAlign !== "center") fail("toast", "toast text is not centered");
-    for (const el of app.querySelectorAll(".vf-top, .vf-composer, .vf-tabs, .vf-fab, .vf-chat, .vf-panel, .vf-drawer, textarea, input")) {
-      if (!vis(el)) continue;
-      const b = el.getBoundingClientRect();
-      if (b.left < tb.right && b.right > tb.left && b.top < tb.bottom && b.bottom > tb.top) fail("toast", `toast overlaps ${name(el)}`);
-    }
+    toastClear(app, ".vf-top, .vf-composer, .vf-tabs, .vf-fab, .vf-chat, .vf-panel, .vf-drawer, textarea, input", tb);
     if (tb.top < 0 || tb.bottom > innerHeight) fail("toast", "toast is outside the viewport");
     const dock = [...app.querySelectorAll(".vf-composer, .vf-tabs")].filter(vis).map(e => e.getBoundingClientRect())
       .filter(b => b.left < tb.right && b.right > tb.left && b.bottom >= innerHeight - 2).sort((a, b) => a.top - b.top)[0];

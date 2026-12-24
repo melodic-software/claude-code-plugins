@@ -78,19 +78,17 @@ done
 [[ -z "$MODELS" || -r "$MODELS" ]] || die "models unreadable: $MODELS"
 command -v jq >/dev/null 2>&1 || die "jq is required"
 
+abs_from_pwd() {
+  if [[ "$1" == /* || "$1" =~ ^[A-Za-z]:[/\\] ]]; then ABS="$1"; else ABS="$PWD/$1"; fi
+}
+
 if [[ -z "${FETCH_DOCS_FIXTURE_DIR+x}" && -n "${EVAL_FETCH_DOCS_FIXTURE_DIR:-}" ]]; then
-  if [[ "$EVAL_FETCH_DOCS_FIXTURE_DIR" == /* || "$EVAL_FETCH_DOCS_FIXTURE_DIR" =~ ^[A-Za-z]:[/\\] ]]; then
-    export FETCH_DOCS_FIXTURE_DIR="$EVAL_FETCH_DOCS_FIXTURE_DIR"
-  else
-    export FETCH_DOCS_FIXTURE_DIR="$PWD/$EVAL_FETCH_DOCS_FIXTURE_DIR"
-  fi
+  abs_from_pwd "$EVAL_FETCH_DOCS_FIXTURE_DIR"
+  export FETCH_DOCS_FIXTURE_DIR="$ABS"
 fi
 if [[ -z "$CACHE_DIR" && -z "${DOCS_CACHE_DIR:-}" && -n "${EVAL_DOCS_CACHE_DIR:-}" ]]; then
-  if [[ "$EVAL_DOCS_CACHE_DIR" == /* || "$EVAL_DOCS_CACHE_DIR" =~ ^[A-Za-z]:[/\\] ]]; then
-    CACHE_DIR="$EVAL_DOCS_CACHE_DIR"
-  else
-    CACHE_DIR="$PWD/$EVAL_DOCS_CACHE_DIR"
-  fi
+  abs_from_pwd "$EVAL_DOCS_CACHE_DIR"
+  CACHE_DIR="$ABS"
 fi
 
 mkdir -p "$OUT" || die "cannot create $OUT"
@@ -107,75 +105,15 @@ jq -cn --arg m "$marker_manifest" 'if $m == "" then {} else {manifest: $m} end' 
 WORK="$(mktemp -d)" || die "cannot create temp directory"
 trap 'rm -rf "$WORK"' EXIT
 
-if [[ -n "${DOCS_CACHE_NOW:-}" && "${DOCS_CACHE_NOW}" =~ ^[0-9]+$ ]]; then
-  NOW_PLUS_ONE=$((DOCS_CACHE_NOW + 86400))
-  MAX_DATE="$(date -u -d "@$NOW_PLUS_ONE" +%Y-%m-%d 2>/dev/null || date -u -r "$NOW_PLUS_ONE" +%Y-%m-%d 2>/dev/null || date -u +%Y-%m-%d)"
-else
-  MAX_DATE="$(date -u -d '+1 day' +%Y-%m-%d 2>/dev/null || date -u -v+1d +%Y-%m-%d 2>/dev/null || date -u +%Y-%m-%d)"
-fi
+NOW="${DOCS_CACHE_NOW:-}"
+[[ "$NOW" =~ ^[0-9]+$ ]] || NOW="$(date +%s)"
+MAX_DATE="$(jq -rn --argjson now "$NOW" '$now + 86400 | strftime("%Y-%m-%d")' | tr -d '\r')"
+[[ -n "$MAX_DATE" ]] || die "cannot compute tomorrow's date"
 
 extract_page_date() {
   local file="$1"
   [[ -s "$file" ]] || return 0
-  LC_ALL=C awk -v maxd="$MAX_DATE" '
-    BEGIN {
-      m["jan"]="01"; m["january"]="01"
-      m["feb"]="02"; m["february"]="02"
-      m["mar"]="03"; m["march"]="03"
-      m["apr"]="04"; m["april"]="04"
-      m["may"]="05"
-      m["jun"]="06"; m["june"]="06"
-      m["jul"]="07"; m["july"]="07"
-      m["aug"]="08"; m["august"]="08"
-      m["sep"]="09"; m["sept"]="09"; m["september"]="09"
-      m["oct"]="10"; m["october"]="10"
-      m["nov"]="11"; m["november"]="11"
-      m["dec"]="12"; m["december"]="12"
-      best = ""
-    }
-    function consider(d,   y, mo, da) {
-      y = substr(d, 1, 4) + 0
-      mo = substr(d, 6, 2) + 0
-      da = substr(d, 9, 2) + 0
-      if (y < 2020 || mo < 1 || mo > 12 || da < 1 || da > 31) return
-      if (d <= maxd && d > best) best = d
-    }
-    {
-      s = $0
-      off = 0
-      while (match(s, /[0-9]{4}-[0-9]{2}-[0-9]{2}/)) {
-        abs = off + RSTART
-        prev = abs > 1 ? substr($0, abs - 1, 1) : ""
-        rest = substr($0, abs + RLENGTH)
-        if (prev !~ /[A-Za-z0-9_-]/ && !(prev == "(" && rest ~ /^\)[ \t]*\|/)) {
-          consider(substr(s, RSTART, RLENGTH))
-        }
-        off += RSTART + RLENGTH - 1
-        s = substr(s, RSTART + RLENGTH)
-      }
-      s = tolower($0)
-      while (match(s, /(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?[[:space:]]+[0-9]{1,2},?[[:space:]]+[0-9]{4}/)) {
-        tok = substr(s, RSTART, RLENGTH)
-        gsub(/[.,]/, "", tok)
-        n = split(tok, p, /[[:space:]]+/)
-        if (n == 3 && (p[1] in m)) {
-          consider(sprintf("%04d-%s-%02d", p[3] + 0, m[p[1]], p[2] + 0))
-        }
-        s = substr(s, RSTART + RLENGTH)
-      }
-      s = tolower($0)
-      while (match(s, /[0-9]{1,2}[[:space:]]+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?[[:space:]]+[0-9]{4}/)) {
-        tok = substr(s, RSTART, RLENGTH)
-        gsub(/[.,]/, "", tok)
-        n = split(tok, p, /[[:space:]]+/)
-        if (n == 3 && (p[2] in m)) {
-          consider(sprintf("%04d-%s-%02d", p[3] + 0, m[p[2]], p[1] + 0))
-        }
-        s = substr(s, RSTART + RLENGTH)
-      }
-    }
-    END { if (best != "") print best }
-  ' "$file"
+  LC_ALL=C awk -v maxd="$MAX_DATE" -f "$SCRIPT_DIR/latest-date.awk" -- "$file"
 }
 
 MERGED_REGISTRY="$WORK/merged-registry.json"
@@ -238,12 +176,12 @@ jq -r --arg wt "$TASK_TYPE" --slurpfile src "$SOURCES_JSON" '
   | . as $row
   | (if ($overrides[$row.id] | type) == "object" and ($overrides[$row.id] | has("enabled")) and ($overrides[$row.id].enabled | type) == "boolean"
      then $overrides[$row.id].enabled
-     else ($row.enabled // true)
+     else ($row.enabled | . == null or . == true)
      end) as $en
-  | select($en == true)
+  | select($en)
   | select($wt == "" or ((.workloads | index($wt)) != null))
   | select((.status // "permanent") != "support-only" and (.provider_own // false) != true)
-  | [.id, .link, ((.freshness_seconds // 86400) | tostring), (.task_set // .id | ascii_downcase | gsub("^\\s+|\\s+$"; "")), (.expect // "")]
+  | [.id, .link, ((.freshness_seconds // 86400) | tostring), (.task_set // .id | ascii_downcase | gsub("^[[:space:]]+|[[:space:]]+$"; "")), (.expect // "")]
   | @tsv
 ' "$MERGED_REGISTRY" >"$ROWS_TSV" || die "failed to read rows from $REGISTRY"
 
@@ -287,7 +225,7 @@ while IFS=$'\t' read -r row_id row_link row_max_age _ row_expect; do
   records_file=""
   unmatched=""
   if [[ "$page_state" == "read" && -n "$page_file" && -f "$page_file" ]]; then
-    page_date="$(extract_page_date "$page_file")"
+    page_date="$(extract_page_date "$page_file")" || die "cannot read the page date of $page_file"
     page_date="${page_date%$'\r'}"
     if [[ -f "$SCRIPT_DIR/parse-board" ]] && command -v node >/dev/null 2>&1; then
       cand_parsed="${page_file}.parsed.json"

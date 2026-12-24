@@ -1,5 +1,3 @@
-"""Presence heartbeats, profile updates, and owner role/trust/removal actions."""
-
 from __future__ import annotations
 
 import collections
@@ -84,8 +82,6 @@ def _build_heartbeat_beat(body, old, shown, now):
 
 
 class PeopleProfilesMixin:
-    """Presence heartbeats, profile settings, and owner role/trust/removal controls."""
-
     def _check_heartbeat_throttle(self, pid, tab, state):
         old, shown, changed, now = state
         interval = facade.HEARTBEAT_INTERVAL
@@ -108,7 +104,6 @@ class PeopleProfilesMixin:
         return route, last, False
 
     def heartbeat(self, pid, body):
-        """POST /api/heartbeat: update per-tab in-memory presence, allowed while ended."""
         body, tab = _validate_heartbeat_body(body)
         visible = body.get("visible", True)
         away = body.get("away") is True
@@ -163,7 +158,6 @@ class PeopleProfilesMixin:
             return _person_identity(pid, person)
 
     def rename(self, pid, body):
-        """POST /api/rename: rename self, or owner renames another pid."""
         name = _person_name(body)
         target = _ident(body, "pid", optional=True) or pid
         route, check = (
@@ -243,7 +237,6 @@ class PeopleProfilesMixin:
             return {"trusted": on}
 
     def set_removed(self, pid, body):
-        """POST /api/person/remove: remove or restore a guest, dropping watcher and live uploads."""
         on = _bool(body, "on")
         doomed = []
         with self._tx() as st:

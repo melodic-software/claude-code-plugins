@@ -18,9 +18,11 @@ governance surface (a proposed change on the settings-as-code home, a registry e
 org-policy home). It never mutates the agent-unwritable surface in place. Nothing autonomous
 depends on the binding until that human-landed change exists.
 
-1. **Detect substrates per level per machine surface**. For each execution surface the
-   trigger/dispatch slice recorded (the same surface ids the security binding's
-   `isolation_bindings` key on), inspect what isolation substrates are available at each ladder
+1. **Detect substrates per level per machine surface**. Discovery records only classes
+   (`local-machine`, `ci-runners`, `self-run-infrastructure`). Expand each class it found into its
+   distinct execution surfaces, for example each runner pool, and have the operator name an id for
+   each: `isolation_bindings` in the security binding is keyed by those ids. For each execution
+   surface, inspect what isolation substrates are available at each ladder
    level per the [isolation-ladder leaf](../../../reference/guardrails/isolation-ladder.md):
    an `L2` whole-process OS-sandbox wrap or default-deny-egress container, an `L3` kernel-separated
    VM/microVM or hosted ephemeral executor. Detection is per surface, a substrate present on one
@@ -113,7 +115,7 @@ depends on the binding until that human-landed change exists.
 
 ## Harness records for the vendor-neutral leaves
 
-The guardrail and runner leaves name no vendor, so their Claude Code pointers live here.
+The `reference/` contracts name no vendor, so their Claude Code pointers live here.
 
 **Sandbox rating.** The slice rates Claude Code's own sandbox against the
 [isolation ladder](../../../reference/guardrails/isolation-ladder.md) from the live page, never
@@ -140,3 +142,30 @@ permission modes and on session and subagent resume, as the sections below defin
   <https://code.claude.com/docs/en/permission-modes#available-modes>,
   <https://code.claude.com/docs/en/sessions#resume-a-session>, and
   <https://code.claude.com/docs/en/sub-agents#resume-subagents> live.
+
+**Telemetry evidence.** The [telemetry contract](../../../reference/telemetry.md) joins an agent
+session's native export on `autonomy.work_item.url`, never on inbound trace context, and reads the
+tool-decision event as evidence that a guardrail fired.
+
+- **Pointer**: when re-deciding the join, fetch
+  <https://code.claude.com/docs/en/monitoring-usage#traces-beta> live; when reading what a decision
+  event can and cannot tell, fetch
+  <https://code.claude.com/docs/en/monitoring-usage#tool-decision-event> live.
+
+**Memory observability gap.** Our reading of the monitoring and hooks pages found no documented
+signal for the startup load of auto memory's `MEMORY.md` index.
+
+- **Pointer**: when checking whether that changed, fetch
+  <https://code.claude.com/docs/en/monitoring-usage#events> and
+  <https://code.claude.com/docs/en/hooks#instructionsloaded> live.
+- **As of**: 2026-09-23.
+- **Recheck trigger**: the monitoring page documents a memory event or attribute, or the hooks page
+  documents a hook event covering auto memory.
+
+**Instruction files and project servers.** The
+[prerequisite-resolution contract](../../../reference/prerequisite-resolution.md) does not restate
+which instruction files a session loads or what enables a declared MCP server.
+
+- **Pointer**: when a verdict depends on either, fetch
+  <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md> or
+  <https://code.claude.com/docs/en/mcp#project-server-approvals-and-workspace-trust> live.

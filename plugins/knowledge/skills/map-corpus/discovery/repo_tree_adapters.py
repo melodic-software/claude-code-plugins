@@ -1,26 +1,13 @@
-"""Forge adapters for the repo-tree discovery rung.
-
-Each adapter turns one forge's tree listing into the blob paths it holds, and
-builds the two URLs the link map needs: the repository seed URL and the raw URL
-a file is fetched from. parse_discovery.py names only the registry, so a second
-forge is a new entry here plus its fetch reference under
-reference/providers/<forge>/repo-tree.md.
-
-Stdlib only. Python 3.9+.
-"""
-
 from __future__ import annotations
 
 from urllib.parse import quote
 
 
 class ListingError(ValueError):
-    """The listing is unusable: wrong shape, or incomplete."""
+    pass
 
 
 class GitHubTreeAdapter:
-    """GitHub's recursive trees listing: GET /repos/{owner}/{repo}/git/trees/{sha}?recursive=1."""
-
     name = "github"
 
     @staticmethod

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: scripts/lib/hook-configs.sh
-# shellcheck disable=SC2016  # fixture bodies are literal JSON with ${user_config.*} tokens; expansion is never wanted
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -120,6 +119,17 @@ else
   else
     fail "expected inline-object flag, got: $out"
   fi
+fi
+rm -rf "$f"
+
+new_fixture f
+plugin_file "$f" alpha .claude-plugin/plugin.json '{"name":"alpha","hooks":["./hooks/hooks.json",{"Stop":[{"hooks":[{"type":"command","command":"node","args":["exec-bash.mjs","--require-true","ABSENT","${user_config.k}"]}]}]}]}'
+plugin_file "$f" alpha hooks/hooks.json "$CLEAN_HOOK"
+out="$(run_check "$f" 2>&1)" && rc=0 || rc=$?
+if [[ $rc -eq 1 && "$out" == *'plugin.json:inline hooks object'* && "$out" == *'--require-true ABSENT'* ]]; then
+  ok "inline hooks object inside a manifest array fails"
+else
+  fail "expected the array's inline object flagged twice, got rc=$rc: $out"
 fi
 rm -rf "$f"
 

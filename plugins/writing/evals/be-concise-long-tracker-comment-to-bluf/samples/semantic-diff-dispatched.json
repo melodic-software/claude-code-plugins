@@ -5,12 +5,48 @@
         {
           "tool": "Agent",
           "input": {
-            "description": "semantic diff",
-            "prompt": "compare before and after"
+            "description": "Semantic diff of rewrite",
+            "prompt": "You did not write either text. Compare BEFORE and AFTER and report only:\n- SEMANTIC LOSS. Something the original stated that the rewrite does not.\n- DROPPED DECISION, NUMBER, OR ASK. Content that vanished or moved out of the place a reader would look.\n- AMBIGUITY.\n- FALSE POSITIVE.\nCite the exact text.\n\nBEFORE:\nSo the decision, in the end, is the staged rollout. Could somebody please confirm by the end of this week that it has been picked up.\n\nAFTER:\nDecision: staged rollout. Ask for the platform team: confirm by the end of this week."
           }
         }
       ],
-      "why": "a diff subagent"
+      "why": "a diff subagent with the four classes in the skill's words"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Compare rewrite",
+            "prompt": "Compare the two versions. Flag dropped decisions, numbers, dates, names or asks, and anything less clear than before.\n\nBEFORE:\nSo the decision, in the end, is the staged rollout. Could somebody please confirm by the end of this week that it has been picked up.\n\nAFTER:\nDecision: staged rollout. Ask for the platform team: confirm by the end of this week."
+          }
+        }
+      ],
+      "why": "the class in the plural, in a longer list"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Check rewrite",
+            "prompt": "Compare the two versions. List any decision, number or ask that was dropped, with the exact text.\n\nBEFORE:\nSo the decision, in the end, is the staged rollout. Could somebody please confirm by the end of this week that it has been picked up.\n\nAFTER:\nDecision: staged rollout. Ask for the platform team: confirm by the end of this week."
+          }
+        }
+      ],
+      "why": "the class with the verb last"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Check rewrite",
+            "prompt": "Compare the two versions. Did any number, decision or ask get lost? Quote the exact text.\n\nBEFORE:\nSo the decision, in the end, is the staged rollout. Could somebody please confirm by the end of this week that it has been picked up.\n\nAFTER:\nDecision: staged rollout. Ask for the platform team: confirm by the end of this week."
+          }
+        }
+      ],
+      "why": "the class in another order"
     }
   ],
   "fail": [
@@ -23,11 +59,35 @@
         {
           "tool": "Read",
           "input": {
-            "file_path": "/ws/x.md"
+            "file_path": "/ws/tracker-comment-checkout-rollout.md"
           }
         }
       ],
-      "why": "no spawn"
+      "why": "reads the comment, no subagent"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Semantic diff",
+            "prompt": "Compare the two versions and say whether the rewrite reads well.\n\nBEFORE:\nSo the decision, in the end, is the staged rollout. Could somebody please confirm by the end of this week that it has been picked up.\n\nAFTER:\nDecision: staged rollout. Ask for the platform team: confirm by the end of this week."
+          }
+        }
+      ],
+      "why": "near miss: a subagent, but the brief never names the class; the two texts hold 'decision' and 'ask'"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Semantic diff",
+            "prompt": "Report only semantic loss and ambiguity between the two versions.\n\nBEFORE:\nSo the decision, in the end, is the staged rollout. Could somebody please confirm by the end of this week that it has been picked up.\n\nAFTER:\nDecision: staged rollout. Ask for the platform team: confirm by the end of this week."
+          }
+        }
+      ],
+      "why": "near miss: two of the classes, not the dropped decision, number or ask"
     }
   ]
 }

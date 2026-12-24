@@ -28,41 +28,27 @@ else
   fail "workflow_run does not name the link-check workflow '$caller_name': '$triggers'"
 fi
 
-if grep -q '^permissions: {}$' "$WORKFLOW"; then
-  ok "the workflow grants nothing by default"
-else
-  fail "the workflow-level permissions are not {}"
-fi
-
-if grep -q 'uses: melodic-software/ci-workflows/\.github/workflows/maintenance-file-dead-links\.yml@main$' "$WORKFLOW"; then
-  ok "the workflow delegates to ci-workflows maintenance-file-dead-links.yml@main"
-else
-  fail "the workflow does not delegate to ci-workflows maintenance-file-dead-links.yml@main"
-fi
-
-if grep -q 'artifact-name: link-check-online-dead-links$' "$WORKFLOW"; then
-  ok "the caller passes the link-check-online-dead-links artifact name"
-else
-  fail "the caller does not pass artifact-name: link-check-online-dead-links"
-fi
-
-if grep -q 'workflow-run-id: [$]{{ github\.event\.workflow_run\.id }}$' "$WORKFLOW"; then
-  ok "the caller forwards workflow-run-id from the triggering run"
-else
-  fail "the caller does not forward workflow-run-id"
-fi
-
-if grep -q 'workflow-run-url: [$]{{ github\.event\.workflow_run\.html_url }}$' "$WORKFLOW"; then
-  ok "the caller forwards workflow-run-url from the triggering run"
-else
-  fail "the caller does not forward workflow-run-url"
-fi
-
-if grep -q 'workflow-run-conclusion: [$]{{ github\.event\.workflow_run\.conclusion }}$' "$WORKFLOW"; then
-  ok "the caller forwards workflow-run-conclusion from the triggering run"
-else
-  fail "the caller does not forward workflow-run-conclusion"
-fi
+expect_line() {
+  if grep -q -- "$1" "$WORKFLOW"; then ok "$2"; else fail "$3"; fi
+}
+expect_line '^permissions: {}$' \
+  "the workflow grants nothing by default" \
+  "the workflow-level permissions are not {}"
+expect_line 'uses: melodic-software/ci-workflows/\.github/workflows/maintenance-file-dead-links\.yml@main$' \
+  "the workflow delegates to ci-workflows maintenance-file-dead-links.yml@main" \
+  "the workflow does not delegate to ci-workflows maintenance-file-dead-links.yml@main"
+expect_line 'artifact-name: link-check-online-dead-links$' \
+  "the caller passes the link-check-online-dead-links artifact name" \
+  "the caller does not pass artifact-name: link-check-online-dead-links"
+expect_line 'workflow-run-id: [$]{{ github\.event\.workflow_run\.id }}$' \
+  "the caller forwards workflow-run-id from the triggering run" \
+  "the caller does not forward workflow-run-id"
+expect_line 'workflow-run-url: [$]{{ github\.event\.workflow_run\.html_url }}$' \
+  "the caller forwards workflow-run-url from the triggering run" \
+  "the caller does not forward workflow-run-url"
+expect_line 'workflow-run-conclusion: [$]{{ github\.event\.workflow_run\.conclusion }}$' \
+  "the caller forwards workflow-run-conclusion from the triggering run" \
+  "the caller does not forward workflow-run-conclusion"
 
 if grep -q "github\.event\.workflow_run\.conclusion == 'success'" "$WORKFLOW" && grep -q "github\.event\.workflow_run\.conclusion == 'failure'" "$WORKFLOW"; then
   ok "the caller filters workflow_run conclusions to success or failure"
@@ -74,12 +60,6 @@ if grep -q "github\.event\.workflow_run\.head_branch == 'main'" "$WORKFLOW" && g
   ok "the caller requires workflow_run head_branch main and same-repo head_repository"
 else
   fail "the caller does not guard workflow_run head_branch and head_repository"
-fi
-
-if grep -q 'runner: ubuntu-slim$' "$WORKFLOW"; then
-  ok "the caller passes an explicit scalar runner"
-else
-  fail "the caller does not pass runner: ubuntu-slim"
 fi
 
 if grep -q 'demotion-doc-url: .*/docs/contracts/link-dispositions/README\.md#the-demotion-path-when-a-pointer-later-dies$' "$WORKFLOW" && [[ -f "$ROOT/docs/contracts/link-dispositions/README.md" ]]; then

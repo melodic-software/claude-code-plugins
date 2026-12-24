@@ -1,19 +1,11 @@
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { runCheckerOn, scriptsDir } from "./security-binding-test-helpers.mjs";
 
-const scriptsDir = dirname(fileURLToPath(import.meta.url));
-const checker = join(scriptsDir, "check-security-binding.mjs");
-const fixturesDir = resolve(scriptsDir, "..", "evals", "fixtures", "security-binding");
 const guardrailsPath = resolve(scriptsDir, "..", "..", "..", "reference", "guardrails.md");
-const baseName = "valid.json";
-const manifest = JSON.parse(readFileSync(join(scriptsDir, "check-security-binding.fixtures.test.manifest.json"), "utf8"));
-const credentialRoots = manifest.fixtures[baseName].credential_roots;
 
 const STOP_RULE = "only under the stop rule";
 const EXPECTED_STOPS = {
@@ -48,22 +40,7 @@ function readEscalation() {
   return { stops, rule };
 }
 
-function runChecker(edit) {
-  const dir = mkdtempSync(join(tmpdir(), "escalation-stop-"));
-  try {
-    const binding = JSON.parse(readFileSync(join(fixturesDir, baseName), "utf8"));
-    edit(binding);
-    const file = join(dir, "binding.json");
-    writeFileSync(file, JSON.stringify(binding));
-    return spawnSync(
-      process.execPath,
-      [checker, file, "--probe-evidence-root", fixturesDir, "--credential-roots", credentialRoots],
-      { encoding: "utf8" },
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
+const runChecker = (edit) => runCheckerOn("valid.json", edit);
 
 const { stops, rule } = readEscalation();
 

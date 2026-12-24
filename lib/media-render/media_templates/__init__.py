@@ -1,19 +1,3 @@
-"""Frame templates: one storyboard moment -> one self-contained HTML page.
-
-TEMPLATES: the template names a storyboard moment may use.
-page(moment, options: PageOptions) -> html
-  Every string from the storyboard is HTML-escaped; class names come only from fixed sets, never from data.
-  size: (width, height) in CSS pixels; band: the bottom share of the height kept free for burned captions.
-  Both are injected after the stylesheet, so they win over its own size and bottom padding.
-  stylesheet: CSS text replacing the bundled frames.css (config `frame_stylesheet`).
-  base_dir: where a screenshot moment's image path resolves; the image is inlined as a data URI.
-  part: (j, m) when the moment's list is split over m frames and this is frame j; the header says so.
-entries(moment) -> how many list entries a moment may split across frames (0 for a template that never splits).
-subset(moment, start, stop) -> the moment showing only entries [start, stop) of that list.
-frame_text(moment, board_title, chapter_title) -> every string a frame shows, for the scan.
-Standard library only.
-"""
-
 import base64
 import html
 from dataclasses import dataclass
@@ -53,10 +37,12 @@ def _lines(items):
     return "".join(f'<div class="ln">{esc(t)}</div>' for t in items or [])
 
 
+def _optional(tag, cls, value):
+    return f'<{tag} class="{cls}">{esc(value)}</{tag}>' if value else ""
+
+
 def _title(d, board_title):
-    sub = (
-        f'<p class="subtitle">{esc(d.get("subtitle"))}</p>' if d.get("subtitle") else ""
-    )
+    sub = _optional("p", "subtitle", d.get("subtitle"))
     n = len(board_title or "")
     size = " longer" if n > 100 else " long" if n > 60 else ""
     return f'<section class="title{size}"><h1>{esc(board_title)}</h1>{sub}</section>'
@@ -71,7 +57,7 @@ def _code_hunk(d):
             f'<tr class="{kind}"><td class="n">{esc(ln.get("n", ""))}</td><td class="m">{mark}</td>'
             f'<td class="t">{esc(ln.get("text", ""))}</td></tr>'
         )
-    note = f'<p class="note">{esc(d["note"])}</p>' if d.get("note") else ""
+    note = _optional("p", "note", d.get("note"))
     return (
         f'<section class="code"><div class="path">{esc(d.get("path"))}</div>'
         f'<table class="hunk">{"".join(rows)}</table>{note}</section>'
@@ -81,16 +67,12 @@ def _code_hunk(d):
 def _diagram(d):
     nodes = []
     for n in d.get("nodes") or []:
-        detail = (
-            f'<div class="detail">{esc(n.get("detail"))}</div>'
-            if n.get("detail")
-            else ""
-        )
+        detail = _optional("div", "detail", n.get("detail"))
         nodes.append(
             f'<div class="node"><div class="label">{esc(n.get("label"))}</div>{detail}</div>'
         )
-    note = f'<p class="note">{esc(d["note"])}</p>' if d.get("note") else ""
-    center = f'<div class="center">{esc(d["center"])}</div>' if d.get("center") else ""
+    note = _optional("p", "note", d.get("note"))
+    center = _optional("div", "center", d.get("center"))
     layout = d.get("layout") if d.get("layout") in DIAGRAM_LAYOUTS else "flow"
     joiner = "<div class=arrow>→</div>" if layout == "flow" else ""
     return f'<section class="diagram">{center}<div class="{layout}">{joiner.join(nodes)}</div>{note}</section>'
@@ -126,7 +108,6 @@ def _also_changed(d):
 
 
 def inside(base_dir, rel):
-    """base_dir / rel with symlinks resolved; ValueError when it lands outside base_dir."""
     base = Path(base_dir or ".").resolve()
     path = (base / str(rel)).resolve()
     if not path.is_relative_to(base):
@@ -142,7 +123,7 @@ def _screenshot(d, base_dir):
             f"screenshot image {d.get('image')!r} is not a readable png, jpeg or webp file"
         )
     data = base64.b64encode(path.read_bytes()).decode()
-    caption = f'<p class="note">{esc(d["caption"])}</p>' if d.get("caption") else ""
+    caption = _optional("p", "note", d.get("caption"))
     return f'<section class="screenshot"><img alt="{esc(d.get("alt"))}" src="data:{mime};base64,{data}">{caption}</section>'
 
 
@@ -166,7 +147,6 @@ def entries(moment):
 
 
 def subset(moment, start, stop):
-    """A code hunk's note closes the hunk, so it shows only on the frame holding the last line."""
     d = dict(moment.get("data") or {})
     key = PAGED[moment["template"]]
     total = len(d[key])
@@ -184,37 +164,29 @@ def _part(part):
 
 
 def page(moment: Any, options: PageOptions) -> str:
-    board_title = options.board_title
-    chapter_title = options.chapter_title
-    position = options.position
-    size = options.size
-    band = options.band
-    stylesheet = options.stylesheet
-    base_dir = options.base_dir
-    part = options.part
     d, t = moment.get("data") or {}, moment["template"]
-    body = _BODIES[t](d, board_title, base_dir)
+    body = _BODIES[t](d, options.board_title, options.base_dir)
     css = (
-        stylesheet if stylesheet is not None else STYLESHEET.read_text(encoding="utf-8")
+        options.stylesheet
+        if options.stylesheet is not None
+        else STYLESHEET.read_text(encoding="utf-8")
     )
-    width, height = size
+    width, height = options.size
     css += (
         f"\nhtml,body{{width:{width}px;height:{height}px;overflow:hidden}}"
-        f"body{{padding-bottom:{round(height * band)}px}}"
+        f"body{{padding-bottom:{round(height * options.band)}px}}"
     )
-    k, n = position
+    k, n = options.position
     return (
         '<!doctype html><html><head><meta charset="utf-8"><style>'
         + css.replace("</", "<\\/")
         + "</style></head>"
-        f'<body class="t-{t}"><header><span class="chapter">{esc(chapter_title)}</span>{_part(part)}'
+        f'<body class="t-{t}"><header><span class="chapter">{esc(options.chapter_title)}</span>{_part(options.part)}'
         f'<span class="pos">{k} / {n}</span></header><main>{body}</main></body></html>'
     )
 
 
 def frame_text(moment, board_title, chapter_title):
-    """Every string a frame can show (for media_scan), without markup; a screenshot's text is its sidecar's. Keys
-    are included: a mistyped field renders through str(), keys and all."""
     out = [board_title, chapter_title]
 
     paths = ("image", "sidecar") if moment.get("template") == "screenshot" else ()

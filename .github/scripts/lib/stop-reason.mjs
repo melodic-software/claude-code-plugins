@@ -35,11 +35,6 @@ export function parseReason(body) {
   return match && STOP_REASONS.includes(match[2]) ? { lane: match[1], reason: match[2] } : null;
 }
 
-/**
- * Why a producer set needs-human: a person reason, or `workflow` for a hold
- * that guards only against our own actors, which stops holding where its
- * consumer's own-actor switch is off. A needs-human with no marker holds.
- */
 export const HOLD_REASONS = Object.freeze([...PERSON_REASONS, "workflow"]);
 
 export function holdReasonMarker(lane, code) {
@@ -59,18 +54,6 @@ export function parseHoldReason(body) {
   return match && HOLD_REASONS.includes(match[2]) ? { lane: match[1], reason: match[2] } : null;
 }
 
-/**
- * Whether `label` stands only for workflow reasons: one of our own actors
- * (`isOurs`) added it last, and every hold-reason marker our actors wrote since
- * its last removal reads `workflow`, with at least one. Only a marker on a
- * comment's first line counts, so model text a comment relays below its own
- * marker cannot supply one. A person's add, an unmarked add, or any other
- * reason in that span (a comment whose time does not read counts as in it)
- * holds, and so does a person reason on any line of our comments there: a
- * producer whose first line another contract fixes (an escalation marker)
- * writes its person reason lower, and a copied one can only hold. `events`
- * are in time order.
- */
 export function workflowOnlyHold({ label, events, comments, isOurs }) {
   const named = (event, kind) => event?.event === kind && event.label?.name === label;
   const added = (events ?? []).filter((event) => named(event, "labeled")).at(-1);

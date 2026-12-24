@@ -7,20 +7,20 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary hardcoded-path-check PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-path.sh
-source "$_HOOK_SELF/hook-path.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-path.sh" || exit 70
 # shellcheck source=hook-git.sh
-source "$_HOOK_SELF/hook-git.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
-source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 
 PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$_HOOK_SELF/.." && pwd)}"
 # shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh
@@ -47,7 +47,6 @@ hpc_block_nul() {
 }
 
 hpc_print_alternatives() {
-  # shellcheck disable=SC2016  # the `$` spellings are literal advice, not expansions
   printf 'Use portable alternatives: ~/, $HOME, $(pwd), $TMPDIR, '
   printf 'git rev-parse --show-toplevel, or <placeholder> notation.\n'
 }
@@ -143,22 +142,18 @@ hpc_mcp_lane() {
 }
 
 case "$TOOL" in
-  Write | Edit | NotebookEdit) IS_MCP=0 ;;
+  Write | Edit | NotebookEdit) ;;
   mcp__github__push_files | mcp__github__create_or_update_file | \
-    mcp__plugin_*_github__push_files | mcp__plugin_*_github__create_or_update_file) IS_MCP=1 ;;
+    mcp__plugin_*_github__push_files | mcp__plugin_*_github__create_or_update_file)
+    hpc_mcp_lane
+    exit 0
+    ;;
   *) exit 0 ;;
 esac
-
-if ((IS_MCP)); then
-  hpc_mcp_lane
-  exit 0
-fi
 
 FILE="${HOOK_JQ_FIELDS[1]}"
 [[ "$TOOL" == NotebookEdit && -n "${HOOK_JQ_FIELDS[6]}" ]] && FILE="${HOOK_JQ_FIELDS[6]}"
 [[ -n "$FILE" ]] || exit 0
-
-NORM_FILE="${FILE//\\//}"
 
 [[ -n "${CLAUDE_PROJECT_DIR:-}" ]] || exit 0
 
@@ -168,15 +163,13 @@ case "$TOOL" in
   NotebookEdit) CONTENT="${HOOK_JQ_FIELDS[4]}" ;;
   *) exit 0 ;;
 esac
+[[ -n "$CONTENT" ]] || exit 0
 
 if [[ -z "$start" ]] || ! hook::telemetry_enabled; then
   hpp::prefilter "$CONTENT" "$CLAUDE_PROJECT_DIR"
   [[ "$HPP_GATE" == clean ]] && exit 0
 fi
-{ _hpc_git="$(hook::git_untrusted -C "$CLAUDE_PROJECT_DIR" rev-parse --is-inside-work-tree --show-toplevel)"; } 2>/dev/null
-[[ "${_hpc_git%%$'\n'*}" == "true" ]] || exit 0
-_hpc_toplevel=""
-[[ "$_hpc_git" == *$'\n'* ]] && _hpc_toplevel=${_hpc_git#*$'\n'}
+
 _scope_file=""
 hook::normalize_path_to _scope_file "$FILE"
 _scope_project=""
@@ -187,23 +180,24 @@ case "$_scope_file" in
   *) exit 0 ;;
 esac
 
-hpc_path_allowlisted "$NORM_FILE" && exit 0
+hpc_path_allowlisted "${FILE//\\//}" && exit 0
+
+{ _hpc_git="$(hook::git_untrusted -C "$CLAUDE_PROJECT_DIR" rev-parse --is-inside-work-tree --show-toplevel)"; } 2>/dev/null
+[[ "${_hpc_git%%$'\n'*}" == "true" ]] || exit 0
+_hpc_toplevel=""
+[[ "$_hpc_git" == *$'\n'* ]] && _hpc_toplevel=${_hpc_git#*$'\n'}
 
 if hook::git_untrusted -C "$CLAUDE_PROJECT_DIR" check-ignore -q "$FILE" 2>/dev/null; then
   exit 0
 fi
 
-[[ -n "${CONTENT:-}" ]] || exit 0
-
-PROJECT_ROOT=$CLAUDE_PROJECT_DIR
-
-hpp::resolve_scan_root "$PROJECT_ROOT" "$_hpc_toplevel"
+hpp::resolve_scan_root "$CLAUDE_PROJECT_DIR" "$_hpc_toplevel"
 
 emit_tel() {
   [[ -n "$start" ]] || return 0
   hook::telemetry_enabled || return 0
   local file_rel=""
-  hook::repo_relative_path_to file_rel "$FILE" "${PROJECT_ROOT%/}"
+  hook::repo_relative_path_to file_rel "$FILE" "${CLAUDE_PROJECT_DIR%/}"
   hpc_send_tel "$1" "$file_rel" "$2"
 }
 
@@ -218,7 +212,7 @@ if [[ "$HPP_GATE" != clean ]]; then
 fi
 if [[ -n "$VIOLATIONS" ]]; then
   show_file="$FILE"
-  [[ "$FILE" == "${PROJECT_ROOT%/}/"?* ]] && show_file="${FILE#"${PROJECT_ROOT%/}/"}"
+  [[ "$FILE" == "${CLAUDE_PROJECT_DIR%/}/"?* ]] && show_file="${FILE#"${CLAUDE_PROJECT_DIR%/}/"}"
   {
     printf 'Hardcoded machine-specific path(s) in %s:\n\n' "$show_file"
     hpc_print_violations "$VIOLATIONS"

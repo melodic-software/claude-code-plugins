@@ -59,7 +59,12 @@ const thread = (author, body = `${FINDING}\n\nclaude-lane: ${LANE}`, extra = {})
     ],
   },
 });
-const run = (threads, head) => collect({ threads, reviews: [], comments: [], lane: LANE, head, diff });
+const run = (threads, head, { reviews = [], comments = [] } = {}) => collect({ threads, reviews, comments, lane: LANE, head, diff });
+const page = (nodes) => ({ pageInfo: { hasNextPage: false }, nodes });
+const pullRequestData = ({ threads = [], comments = [] }) => ({
+  data: { repository: { pullRequest: { reviewThreads: page(threads), reviews: page([]), comments: page(comments) } } },
+});
+const mainEnv = (output, head) => ({ REPOSITORY: "o/r", PR_NUMBER: "7", HEAD_SHA: head, LANE, OUTPUT_PATH: output, GITHUB_TOKEN: "t" });
 
 describe("which posts are the lane's own", () => {
   test("a forged lookalike from another account is not a prior finding, so the finding is still reported", () => {
@@ -136,13 +141,8 @@ describe("lines changed since the finding was posted", () => {
     assert.match(failing.findings[0].changed, /^yes \(/u);
     const left = run([{ ...thread(BOT), diffSide: "LEFT" }], shifted);
     assert.match(left.findings[0].changed, /^yes \(/u);
-    const review = collect({
-      threads: [],
+    const review = run([], v1, {
       reviews: [{ url: "u", body: `Summary finding\n\nclaude-lane: ${LANE}`, lastEditedAt: null, author: BOT, commit: { oid: v1 } }],
-      comments: [],
-      lane: LANE,
-      head: v1,
-      diff,
     });
     assert.equal(review.findings[0].path, null);
     assert.match(review.findings[0].changed, /^yes \(no line anchor/u);
@@ -161,15 +161,11 @@ describe("earlier reviews and blocking only", () => {
   test("the count is the distinct earlier heads the lane posted findings on, never the head under review", () => {
     const second = { ...thread(BOT), comments: { nodes: [{ ...thread(BOT).comments.nodes[0], originalCommit: { oid: shifted } }] } };
     const onHead = { ...thread(BOT), comments: { nodes: [{ ...thread(BOT).comments.nodes[0], originalCommit: { oid: edited } }] } };
-    const result = collect({
-      threads: [thread(BOT), thread(BOT), second, onHead, thread(PERSON, `x\n\nclaude-lane: ${LANE}`, { originalCommit: { oid: edited } })],
+    const threads = [thread(BOT), thread(BOT), second, onHead, thread(PERSON, `x\n\nclaude-lane: ${LANE}`, { originalCommit: { oid: edited } })];
+    const result = run(threads, edited, {
       reviews: [
         { url: "u", body: `**${LANE}**: 1 inline finding(s) on \`${edited}\`; the summary is in this lane's pull request comment.\n\nclaude-lane: ${LANE}`, lastEditedAt: null, author: BOT, commit: { oid: edited } },
       ],
-      comments: [],
-      lane: LANE,
-      head: edited,
-      diff,
     });
     assert.equal(result.reviewed, 2);
   });
@@ -187,7 +183,7 @@ describe("earlier reviews and blocking only", () => {
       author: BOT,
       body: `<!-- claude-lane-reviewed-head lane=${LANE} sha=${v1} -->\n**${LANE}** needs no new review of \`${v1}\`: no file in scope changed.\n\n1 finding(s) carried forward.`,
     };
-    const reviewed = (comments, head = edited) => collect({ threads: [], reviews: [], comments, lane: LANE, head, diff }).reviewed;
+    const reviewed = (comments, head = edited) => run([], head, { comments }).reviewed;
     assert.equal(reviewed([summary(v1, 1), summary(shifted, 2)]), 2);
     assert.equal(reviewed([summary(v1, 0)]), 1);
     assert.equal(reviewed([summary(v1, 0, BOT, "3 of 18")]), 0);
@@ -195,7 +191,7 @@ describe("earlier reviews and blocking only", () => {
     assert.equal(reviewed([skip]), 0);
     assert.equal(reviewed([summary(edited, 1)]), 0);
     assert.equal(reviewed([summary(v1, 1, PERSON)]), 0);
-    assert.equal(collect({ threads: [], reviews: [], comments: [summary(v1, 1)], lane: LANE, head: edited, diff }).findings[0].posted, v1);
+    assert.equal(run([], edited, { comments: [summary(v1, 1)] }).findings[0].posted, v1);
   });
 
   test("a partial read with an inline finding is still not a whole review of its head", () => {
@@ -206,7 +202,7 @@ describe("earlier reviews and blocking only", () => {
       body: `<!-- claude-lane-reviewed-head lane=${LANE} sha=${v1} -->\n**${LANE}** reviewed \`${v1}\`: read 3 of 18 changed file(s); 1 finding(s), 1 as inline comments.`,
     };
     const review = { url: "u", body: `**${LANE}**: 1 inline finding(s) on \`${v1}\`.\n\nclaude-lane: ${LANE}`, lastEditedAt: null, author: BOT, commit: { oid: v1 } };
-    const result = (comments) => collect({ threads: [thread(BOT)], reviews: [review], comments, lane: LANE, head: edited, diff }).reviewed;
+    const result = (comments) => run([thread(BOT)], edited, { reviews: [review], comments }).reviewed;
     assert.equal(result([partialSummary]), 0);
     assert.equal(result([]), 1);
     const skip = { ...partialSummary, body: `<!-- claude-lane-reviewed-head lane=${LANE} sha=${v1} -->\n**${LANE}** needs no new review of \`${v1}\`: no file in scope changed.` };
@@ -216,13 +212,9 @@ describe("earlier reviews and blocking only", () => {
   test("the summary comment this review edits in place renders no link to itself; a separate review keeps its link", () => {
     const summary = JSON.parse(readFileSync(new URL("fixtures/security-review-summary-comment.json", import.meta.url), "utf8"));
     const reviewUrl = "https://example.test/pull/1#pullrequestreview-9";
-    const collected = collect({
-      threads: [],
+    const collected = run([], edited, {
       reviews: [{ url: reviewUrl, body: `Review finding\n\nclaude-lane: ${LANE}`, lastEditedAt: null, author: BOT, commit: { oid: v1 } }],
       comments: [summary],
-      lane: LANE,
-      head: edited,
-      diff,
     });
     assert.equal(collected.reviewed, 2, "the captured summary's status line is read as a full review of its head");
     const out = render({ lane: LANE, more: false, ...collected });
@@ -280,15 +272,14 @@ describe("main reads the setting from CAP_CONFIG", () => {
     editor: null,
     author: BOT,
   };
-  const page = (nodes) => ({ pageInfo: { hasNextPage: false }, nodes });
   const fetchImpl = async () => ({
     ok: true,
     status: 200,
-    json: async () => ({ data: { repository: { pullRequest: { reviewThreads: page([]), reviews: page([]), comments: page([summary]) } } } }),
+    json: async () => pullRequestData({ comments: [summary] }),
   });
   const blockingOnly = async (name, capConfig) => {
     const output = join(dir, `${name}.md`);
-    const env = { REPOSITORY: "o/r", PR_NUMBER: "7", HEAD_SHA: "b".repeat(40), LANE, OUTPUT_PATH: output, GITHUB_TOKEN: "t" };
+    const env = mainEnv(output, "b".repeat(40));
     if (capConfig !== undefined) env.CAP_CONFIG = capConfig;
     await main({ env, fetchImpl, git: () => "" });
     const text = readFileSync(output, "utf8");
@@ -392,13 +383,12 @@ describe("a footed post counts only when the run its binding names recorded it",
     const dir = mkdtempSync(join(tmpdir(), "prior-findings-bound-"));
     after(() => rmSync(dir, { recursive: true, force: true }));
     const actions = fakeActions({ [RUN]: laneRun([entry()], { lane: LANE }) });
-    const page = (nodes) => ({ pageInfo: { hasNextPage: false }, nodes });
     const seen = [];
     const json = (body) => ({ ok: true, status: 200, json: async () => body });
     const fetchImpl = async (url, init = {}) => {
       seen.push([url, init.headers?.authorization ?? null]);
       if (url.endsWith("/graphql")) {
-        return json({ data: { repository: { pullRequest: { reviewThreads: page([boundThread()]), reviews: page([]), comments: page([]) } } } });
+        return json(pullRequestData({ threads: [boundThread()] }));
       }
       let m = /\/repos\/o\/r\/pulls\/(\d+)$/u.exec(url);
       if (m) return json(await actions.getPull(Number(m[1])));
@@ -419,7 +409,7 @@ describe("a footed post counts only when the run its binding names recorded it",
       return { ok: false, status: 404, json: async () => ({}) };
     };
     const output = join(dir, "out.md");
-    const env = { REPOSITORY: "o/r", PR_NUMBER: "7", HEAD_SHA: shifted, LANE, OUTPUT_PATH: output, GITHUB_TOKEN: "t" };
+    const env = mainEnv(output, shifted);
     await main({ env, fetchImpl, git: () => "" });
     const text = readFileSync(output, "utf8");
     assert.match(text, /^Trust control: the merge hold narrowed\.$/mu);
@@ -429,5 +419,31 @@ describe("a footed post counts only when the run its binding names recorded it",
       [null],
     );
     assert.ok(seen.filter(([url]) => url.includes("/actions/")).every(([, auth]) => auth === "Bearer t"));
+  });
+});
+
+describe("main judges every open thread against the diff of its own head and path", () => {
+  test("threads that share a head and path each get their own answer, and a failed diff is never answered from another", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "prior-findings-diff-"));
+    after(() => rmSync(dir, { recursive: true, force: true }));
+    const posted = "2026-11-01T00:00:00Z";
+    const open = (over) => ({ ...thread(BOT, undefined, { databaseId: 11, createdAt: posted, updatedAt: posted }), ...over });
+    const threads = [open(), open({ originalLine: 1 }), open({ path: "other.mjs" }), open({ path: "bad.mjs" })];
+    const fetchImpl = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => pullRequestData({ threads }),
+    });
+    const gitImpl = (_bin, args) => {
+      if (!args.includes("diff")) return "";
+      const path = args.at(-1);
+      if (path === "bad.mjs") throw new Error("no diff");
+      return path === "gate.mjs" ? "@@ -5 +5 @@\n" : "";
+    };
+    const output = join(dir, "out.md");
+    const env = mainEnv(output, edited);
+    await main({ env, fetchImpl, git: gitImpl });
+    const changed = [...readFileSync(output, "utf8").matchAll(/^- lines changed since posted: (.*)$/gmu)].map((m) => m[1]);
+    assert.deepEqual(changed, ["yes", "no", "no", "yes (the diff could not be read)"]);
   });
 });

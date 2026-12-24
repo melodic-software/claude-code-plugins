@@ -1,6 +1,6 @@
-import { VP, esc, f, pts, unit, type Part, type State } from '../lib.js'
+import { VP, ell as E, esc, f, hexToRgb, path as D, poly as P, rect as R, rgbToHex, unit, type Part, type State } from '../lib.js'
+import type { Stop } from '../sky.js'
 
-type Stop = readonly [number, string, number?]
 type Pt = readonly [number, number]
 
 const st = (s: readonly Stop[]): string =>
@@ -9,12 +9,6 @@ const lg = (id: string, x1: number, y1: number, x2: number, y2: number, s: reado
   `<linearGradient id="tv-${id}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${extra}>${st(s)}</linearGradient>`
 const US = ' gradientUnits="userSpaceOnUse"'
 const rg = (id: string, s: readonly Stop[], extra = ''): string => `<radialGradient id="tv-${id}"${extra}>${st(s)}</radialGradient>`
-const R = (x: number, y: number, w: number, h: number, fill: string, extra = ''): string =>
-  `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${fill}"${extra}/>`
-const P = (p: readonly Pt[], fill: string, extra = ''): string => `<polygon points="${pts(p)}" fill="${fill}"${extra}/>`
-const E = (cx: number, cy: number, rx: number, ry: number, fill: string, extra = ''): string =>
-  `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${fill}"${extra}/>`
-const D = (d: string, fill: string, extra = ''): string => `<path d="${d}" fill="${fill}"${extra}/>`
 const u = (id: string): string => `url(#tv-${id})`
 const o = (v: number): string => ` opacity="${Math.round(v * 1000) / 1000}"`
 const fall = (c: string, a0: number, p: number): Stop[] =>
@@ -67,15 +61,10 @@ function digits(x0: number, y: number, text: string, lit: boolean): string {
   return `<path d="${d}" stroke="${lit ? '#39c47a' : '#0c2218'}" stroke-width="${t}" fill="none"/>`
 }
 
-type Rgb = readonly [number, number, number]
-const byte = (c: string, i: number): number => parseInt(c.slice(i, i + 2), 16)
-const hex = (c: string): Rgb => [byte(c, 1), byte(c, 3), byte(c, 5)]
-const toHex = (v: readonly number[]): string =>
-  '#' + v.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('')
 const add = (base: string, light: string, t: number): string => {
-  const [dr, dg, db] = hex(light)
-  const [r, g, b] = hex(base)
-  return toHex([r + dr * t, g + dg * t, b + db * t])
+  const [dr, dg, db] = hexToRgb(light)
+  const [r, g, b] = hexToRgb(base)
+  return rgbToHex([r + dr * t, g + dg * t, b + db * t])
 }
 
 const HM = 'matrix(1.12 0 0 1.12 -158 -44)'
@@ -92,13 +81,27 @@ const LV_BASE = 'M1359 605C1359 602.5 1360 601 1361.5 600L1367.2 557L1384.8 557L
 const LV_GLASS = 'M1368.6 555C1366 549 1364 543 1364.2 537C1365 523 1368.5 507 1370.6 494L1381.4 494C1383.5 507 1387 523 1387.8 537C1388 543 1386 549 1383.4 555Z'
 const LV_CAP = 'M1370 495L1372.8 480.5Q1376 478.6 1379.2 480.5L1382 495Z'
 
+const REFLECTION = 'M1141 447Q1150 442.5 1161 441.5Q1163 463 1162 485Q1151 487.5 1142 492Q1139.5 470 1141 447Z'
+const BLOOM_FILTER = '<filter id="tv-bf" x="-30%" y="-35%" width="160%" height="170%"><feGaussianBlur stdDeviation="6"/></filter>'
+
+const SCREENS = {
+  off: { light: '#3c4ca8', gain: 0, glass: u('gl'), bloomFill: 'none' },
+  blue: { light: '#2a48e8', gain: 1, glass: u('gl'), bloomFill: '#3354f2' },
+  tape: { light: '#6a5c8e', gain: 0.6, glass: '#1c2030', bloomFill: '#a88aa0' },
+  game: { light: '#3c4ca8', gain: 0.35, glass: u('gb'), bloomFill: '#5a68d0' },
+} as const
+
+type Slot = { x: number; w: number; top: number; rot?: number }
+
+const compactNumbers = (s: string): string => s.replace(/(^|[^\d.])0\.(?=\d)/g, '$1.')
+const compactTags = (s: string): string => s.replace(/<[^>]*>/g, compactNumbers)
+
 export function part(state: State): Part {
   const L = state.light
   const k = (d: string, l: string): string => (L ? l : d)
   const scr = !state.tv ? 'off' : state.tape ? 'tape' : state.console ? 'game' : 'blue'
   const on = scr !== 'off'
-  const lc = scr === 'blue' ? '#2a48e8' : scr === 'tape' ? '#6a5c8e' : '#3c4ca8'
-  const ga = scr === 'off' ? 0 : scr === 'blue' ? 1 : scr === 'tape' ? 0.6 : 0.35
+  const { light: lc, gain: ga, glass, bloomFill } = SCREENS[scr]
   const la = L ? 0 : ga
   const PC = '#a050f0'
   const pa = state.lava ? (L ? 0.45 : 1) : 0
@@ -117,10 +120,8 @@ export function part(state: State): Part {
       '@keyframes tv-sd{50%{opacity:.05}}.tv-sd{animation:tv-sd 8s ease-in-out infinite}'
   }
   if (scr === 'tape') {
-    style += '@keyframes tv-tr{0%,40%{transform:translateY(0)}62%,100%{transform:translateY(138px)}}.tv-tr{animation:tv-tr 24s linear infinite}'
-  }
-  if (scr === 'tape') {
     style +=
+      '@keyframes tv-tr{0%,40%{transform:translateY(0)}62%,100%{transform:translateY(138px)}}.tv-tr{animation:tv-tr 24s linear infinite}' +
       '@keyframes tv-dg{0%{opacity:1}10%,100%{opacity:0}}.tv-dg{animation:tv-dg 10s steps(1,end) infinite}' +
       '@keyframes tv-pan{50%{transform:translate(-5px,1.2px)}100%{transform:translate(-1.5px,-.8px)}}.tv-pan{animation:tv-pan 26s ease-in-out infinite alternate}' +
       '@keyframes tv-sw{50%{transform:rotate(5deg)}}.tv-sw{transform-origin:1184px 471px;animation:tv-sw 9s ease-in-out infinite}' +
@@ -184,7 +185,7 @@ export function part(state: State): Part {
     defs +=
       `<pattern id="tv-sl" width="8" height="1.6" patternUnits="userSpaceOnUse"><rect width="8" height=".7" fill="#000510" opacity=".32"/></pattern>` +
       `<filter id="tv-tf" x="-10%" y="-60%" width="120%" height="220%"><feGaussianBlur stdDeviation="1.3"/></filter>` +
-      `<filter id="tv-bf" x="-30%" y="-35%" width="160%" height="170%"><feGaussianBlur stdDeviation="6"/></filter>` +
+      BLOOM_FILTER +
       `<filter id="tv-bw" x="-40%" y="-50%" width="180%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>` +
       rg('cl', [[0.45, lc, 0.2 * ga * (L ? 0.5 : 1)], [1, lc, 0]], ' gradientUnits="userSpaceOnUse" cx="1208" cy="484" r="122"') +
       lg('tb', 0, 0, 0, 1, [[0, '#c8d4ff', 0], [0.45, '#d8e0ff', 0.2], [0.55, '#d8e0ff', 0.22], [1, '#c8d4ff', 0]])
@@ -230,11 +231,12 @@ export function part(state: State): Part {
       lg('pb', 0, 0, 0, 1, [[0, PC, 0.26 * pa], [0.14, PC, 0.05 * pa], [0.32, PC, 0]]) +
       rg('pw', fall('#9440f0', 0.26 * pa, 1.7)) +
       rg('lavaglow', fall('#b468ff', 0.2 * pa, 1.4))
-    if (!on) defs += `<filter id="tv-bf" x="-30%" y="-35%" width="160%" height="170%"><feGaussianBlur stdDeviation="6"/></filter>`
+    if (!on) defs += BLOOM_FILTER
   } else {
     defs += lg('lq', 0, 0, 0, 1, L ? [[0, '#2e1a44'], [1, '#3e2258']] : [[0, '#0c0a12'], [1, '#100c17']])
   }
   if (L) defs += `<filter id="tv-wf" x="-30%" y="-20%" width="160%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>`
+  defs += `<filter id="tv-tg" x="-10%" y="-60%" width="120%" height="220%"><feGaussianBlur stdDeviation="1.2"/></filter>`
 
   let under = ''
   if (la) {
@@ -265,39 +267,41 @@ export function part(state: State): Part {
   body += P([[1104, 593], [1290, 593], [1286, 603], [1128, 603]], '#000', sh) + E(1324, 601, 16, 2.5, '#000', sh) + E(1376, 604.5, 18, 1.8, "#000", sh)
   body += R(1130, 598, 160, 6, u('ds'), ' opacity=".9"')
 
-  const upright = (x: number, w: number, top: number, kind: string, label: string, salt: number, rot = 0): string => {
+  const upright = (slot: Slot, face: (slot: Slot, h: number) => string): string => {
+    const { x, w, top, rot = 0 } = slot
     const bottom = 601
     const h = bottom - top
     let s = rot ? `<g transform="rotate(${f(rot)} ${f(x + w)} ${bottom})">` : '<g>'
     if (!rot) s += P([[x, top], [x + w, top], back(x + w, top), back(x, top)], k('#0d0e13', '#3a3a3f'))
-    if (kind === 'vhs') {
-      s += R(x, top, w, h, k('#0b0c11', '#1e1e21'))
-      const ly = top + 6 + unit(salt, 4) * 3
-      const lh = h - 14 - unit(salt, 5) * 4
-      const lr = (unit(salt, 6) - 0.5) * 1.6
-      s += `<g transform="rotate(${f(lr)} ${f(x + w / 2)} ${f(ly + lh / 2)})">${R(x + 1.6, ly, w - 3.2, lh, k('#13141b', '#a39a84'))}`
-      s += `<text transform="translate(${f(x + w - 2.6)} ${f(ly + lh - 3)}) rotate(-90)" ${HAND} font-size="${f(w * 0.6)}" fill="${k('#05060a', '#1f2238')}" opacity=".8">${label}</text></g>`
-    } else if (kind === 'sleeve') {
-      s += R(x, top, w, h, k('#110f15', '#6a2b28'))
-      s += R(x, top + h * 0.12, w, h * 0.34, k('#0d0d13', '#b9ae96'), ' opacity=".75"')
-      s += R(x + w * 0.2, top + h * 0.6, w * 0.6, h * 0.16, k('#17121c', '#2a2a46'), ' opacity=".8"')
-      s += P([[x, top], [x + w, top], [x + w, top + 3], [x + w * 0.6, top + 1.2], [x, top + 2.2]], k('#1e1f2c', '#c0a890'), ' opacity=".45"')
-    } else {
-      s += R(x, top, w, h, kind)
-      s += R(x, top + h * (0.18 + unit(salt, 7) * 0.2), w, h * 0.12, k('#1a1b22', '#8a8696'), ' opacity=".3"')
-    }
-    s += R(x, top, w, h, u('dk'))
+    s += face(slot, h) + R(x, top, w, h, u('dk'))
     if (L) s += R(x, top, w, 2.5, '#fff1d8', ' opacity=".1"')
     if (la) s += R(x, top, 0.6, h, lc, o(0.18 * la))
     if (pa) s += R(x + w - 0.7, top, 0.7, h, PC, o(0.25 * pa))
     return s + '</g>'
   }
+  const tapeFace = ({ x, w, top }: Slot, h: number): string => {
+    const ly = top + 6 + unit(1, 4) * 3
+    const lh = h - 14 - unit(1, 5) * 4
+    const lr = (unit(1, 6) - 0.5) * 1.6
+    return (
+      R(x, top, w, h, k('#0b0c11', '#1e1e21')) +
+      `<g transform="rotate(${f(lr)} ${f(x + w / 2)} ${f(ly + lh / 2)})">${R(x + 1.6, ly, w - 3.2, lh, k('#13141b', '#a39a84'))}` +
+      `<text transform="translate(${f(x + w - 2.6)} ${f(ly + lh - 3)}) rotate(-90)" ${HAND} font-size="${f(w * 0.6)}" fill="${k('#05060a', '#1f2238')}" opacity=".8">${esc(state.titles?.tape ?? 'ROOFTOP')}</text></g>`
+    )
+  }
+  const sleeveFace = ({ x, w, top }: Slot, h: number): string =>
+    R(x, top, w, h, k('#110f15', '#6a2b28')) +
+    R(x, top + h * 0.12, w, h * 0.34, k('#0d0d13', '#b9ae96'), ' opacity=".75"') +
+    R(x + w * 0.2, top + h * 0.6, w * 0.6, h * 0.16, k('#17121c', '#2a2a46'), ' opacity=".8"') +
+    P([[x, top], [x + w, top], [x + w, top + 3], [x + w * 0.6, top + 1.2], [x, top + 2.2]], k('#1e1f2c', '#c0a890'), ' opacity=".45"')
+  const bandedFace = ({ x, w, top }: Slot, h: number): string =>
+    R(x, top, w, h, k('#100d16', '#3a3550')) + R(x, top + h * (0.18 + unit(3, 7) * 0.2), w, h * 0.12, k('#1a1b22', '#8a8696'), ' opacity=".3"')
   body += P([[1338, 537], [1338, 601], back(1338, 601), back(1338, 537)], u('tp'))
-  body += upright(1338, 8.6, 537, 'vhs', '@TAPE@', 1)
-  body += upright(1347, 9.6, 535, 'sleeve', '', 2)
+  body += upright({ x: 1338, w: 8.6, top: 537 }, tapeFace)
+  body += upright({ x: 1347, w: 9.6, top: 535 }, sleeveFace)
   body += R(1337, 597, 24, 5, u('ds'), ' opacity=".7"')
 
-  body += upright(1357, 4.7, 536, k('#100d16', '#3a3550'), '', 3, 7)
+  body += upright({ x: 1357, w: 4.7, top: 536, rot: 7 }, bandedFace)
 
   body += D(LV_BASE, u('lm'))
   if (state.lava) body += D('M1361.5 600L1367.2 557L1384.8 557L1390.5 600Z', u('pb'))
@@ -360,12 +364,8 @@ export function part(state: State): Part {
   body += R(1213, 586, 28, 11, '#04060a', ' rx=".6"')
   const skew = `<g transform="skewX(-6) translate(${f(Math.tan((6 * Math.PI) / 180) * 591)} 0)">`
   body += skew + digits(1216, 588.5, '88:88', false) + `</g>`
-  if (state.tv || state.tape) {
-    body += `<g class="tv-ck" opacity="1">${skew}${digits(1216, 588.5, '12:00', true)}</g>`
-    body += E(1226, 591.5, 14, 6, u('ck')) + `</g>`
-  } else {
-    body += `<g opacity=".8">${skew}${digits(1216, 588.5, '12:00', true)}</g>` + E(1226, 591.5, 14, 6, u('ck')) + `</g>`
-  }
+  body += state.tv || state.tape ? '<g class="tv-ck" opacity="1">' : '<g opacity=".8">'
+  body += `${skew}${digits(1216, 588.5, '12:00', true)}</g>` + E(1226, 591.5, 14, 6, u('ck')) + `</g>`
   if (state.tape) body += P([[1244.5, 582], [1248.3, 584], [1244.5, 586]], '#4fe08e', ' opacity=".85"') + E(1246, 584, 4, 3, u('ck'))
   for (let i = 0; i < 4; i++) body += R(1250 + i * 6.5, 588, 4.6, 2.4, k('#0b0c12', '#1b1c20'), ' rx=".5"')
   body += `<circle cx="1275" cy="595" r="2" fill="${k('#0b0c12', '#18181c')}"/><circle cx="1275" cy="594.4" r="1.4" fill="${k('#1e212c', '#56575e')}"/>`
@@ -415,7 +415,6 @@ export function part(state: State): Part {
   if (L) body += `<rect x="${GX - 9}" y="${GY - 7.5}" width="${GW + 18}" height="3" rx="1.5" fill="#fff3e0" opacity=".06"/>`
   body += `<rect x="${GX - 4.5}" y="${GY - 4.5}" width="${GW + 9}" height="${GH + 9}" rx="12" fill="${k('#09090c', '#141417')}"/>`
   body += `<rect x="${GX - 3}" y="${GY - 3}" width="${GW + 6}" height="${GH + 6}" rx="11" fill="${u('lip')}"/>`
-  const glass = scr === 'blue' || scr === 'off' ? u('gl') : scr === 'tape' ? '#1c2030' : u('gb')
   body += `<rect x="${GX}" y="${GY}" width="${GW}" height="${GH}" rx="9" fill="${glass}"/>`
 
   body += `<g clip-path="url(#tv-cg)">`
@@ -457,9 +456,16 @@ export function part(state: State): Part {
     }
     body += `</g></g>`
   }
-  if (state.titles?.console !== '' && (scr === 'game' || state.underShader)) body += `<rect x="1164" y="472" width="88" height="16" fill="#04050b"/>@TITLE@`
+  if (state.titles?.console !== '' && (scr === 'game' || state.underShader)) {
+    const title = state.titles?.console ?? 'FAR MERIDIAN'
+    const name = esc(title)
+    const fit = title.length > 13 ? ' textLength="82" lengthAdjust="spacingAndGlyphs"' : ''
+    body +=
+      `<rect x="1164" y="472" width="88" height="16" fill="#04050b"/>` +
+      `<g font-family="Bahnschrift, Eurostile, 'Segoe UI', sans-serif" font-weight="300" font-stretch="expanded" font-size="7" letter-spacing="2.2" text-anchor="middle"><text x="1209.1" y="482.5"${fit} fill="#7f9dff" opacity=".55" filter="url(#tv-tg)">${name}</text><text x="1209.1" y="482.5"${fit} fill="#e4ebff">${name}</text></g>`
+  }
   if (on) {
-    body += `<path d="M1141 447Q1150 442.5 1161 441.5Q1163 463 1162 485Q1151 487.5 1142 492Q1139.5 470 1141 447Z" fill="#c2b0f0" opacity=".07" filter="url(#tv-sf)"/>`
+    body += `<path d="${REFLECTION}" fill="#c2b0f0" opacity=".07" filter="url(#tv-sf)"/>`
     body += E(1176, 452, 46, 22, u('hl'), ' transform="rotate(-14 1176 452)"')
     body += R(GX, GY, GW, GH, u('sl'))
     body += R(GX, GY, GW, GH, u('du'), ' opacity=".07"')
@@ -474,7 +480,7 @@ export function part(state: State): Part {
     }
     body += `<rect class="tv-sd" x="${GX}" y="${GY}" width="${GW}" height="${GH}" fill="#000818" opacity="0"/>`
   } else {
-    body += `<path d="M1141 447Q1150 442.5 1161 441.5Q1163 463 1162 485Q1151 487.5 1142 492Q1139.5 470 1141 447Z" fill="${k('#5c5c96', '#3a3f52')}"${o(L ? 0.35 : 0.12)} filter="url(#tv-sf)"/>`
+    body += `<path d="${REFLECTION}" fill="${k('#5c5c96', '#3a3f52')}"${o(L ? 0.35 : 0.12)} filter="url(#tv-sf)"/>`
     body += `<path d="M1151 442.5Q1152.5 465 1151.5 488M1141 466Q1151 463.5 1162 462" stroke="#050607" stroke-width="1.6" fill="none"${o(L ? 0.4 : 0.25)} filter="url(#tv-sf)"/>`
     if (L) {
       body += R(GX, 470, GW, 30, '#8a7a62', ' opacity=".05" filter="url(#tv-sf)"')
@@ -503,25 +509,14 @@ export function part(state: State): Part {
 
   let over = ''
   if (on) {
-    const bc = scr === 'blue' ? '#3354f2' : scr === 'tape' ? '#a88aa0' : '#5a68d0'
     const bloom = ga * (L ? 0.5 : 1)
     over +=
       `<g class="tv-br" opacity="1">` +
-      `<rect x="${GX + 2}" y="${GY + 2}" width="${GW - 4}" height="${GH - 4}" rx="9" fill="${bc}"${o(0.26 * bloom)} filter="url(#tv-bf)"/>` +
-      `<rect x="${GX + 6}" y="${GY + 4}" width="${GW - 8}" height="${GH - 10}" rx="9" fill="${bc}"${o(0.12 * bloom)} filter="url(#tv-bw)"/>` +
+      `<rect x="${GX + 2}" y="${GY + 2}" width="${GW - 4}" height="${GH - 4}" rx="9" fill="${bloomFill}"${o(0.26 * bloom)} filter="url(#tv-bf)"/>` +
+      `<rect x="${GX + 6}" y="${GY + 4}" width="${GW - 8}" height="${GH - 10}" rx="9" fill="${bloomFill}"${o(0.12 * bloom)} filter="url(#tv-bw)"/>` +
       `</g>`
   }
   if (state.lava) over += E(1376, 528, 15, 32, '#a85cff', `${o(0.24 * (L ? 0.6 : 1))} filter="url(#tv-bf)"`)
 
-  const z = (s: string): string => s.replace(/(^|[^\d.])0\.(?=\d)/g, '$1.')
-  const name = esc(state.titles?.console ?? 'FAR MERIDIAN')
-  const fit = name.length > 13 ? ' textLength="82" lengthAdjust="spacingAndGlyphs"' : ''
-  const title = `<g font-family="Bahnschrift, Eurostile, 'Segoe UI', sans-serif" font-weight="300" font-stretch="expanded" font-size="7" letter-spacing="2.2" text-anchor="middle"><text x="1209.1" y="482.5"${fit} fill="#7f9dff" opacity=".55" filter="url(#tv-tg)">${name}</text><text x="1209.1" y="482.5"${fit} fill="#e4ebff">${name}</text></g>`
-  return {
-    style: z(style),
-    defs: z(defs) + `<filter id="tv-tg" x="-10%" y="-60%" width="120%" height="220%"><feGaussianBlur stdDeviation="1.2"/></filter>`,
-    under: z(under),
-    body: z(body).replace('@TITLE@', () => title).replace('@TAPE@', () => esc(state.titles?.tape ?? 'ROOFTOP')),
-    over: z(over),
-  }
+  return { style: compactNumbers(style), defs: compactTags(defs), under: compactTags(under), body: compactTags(body), over: compactTags(over) }
 }

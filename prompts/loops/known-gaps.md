@@ -1,10 +1,11 @@
 # Known gaps that outlive any one repository
 
 - **A stopped lane relaunches only on a registered schedule.** A cycle-budget
-  hit, crash, or harness restart writes a restart-request to the lane's
-  telemetry. `/harness-ops:lanes` `consume-restarts` relaunches the lanes that
-  carry one, but only from an OS schedule the operator registers
+  or `/loop` expiry hit writes a restart-request to the lane's telemetry.
+  `/harness-ops:lanes` `consume-restarts` relaunches the lanes that carry one,
+  but only from an OS schedule the operator registers
   (`consume-restarts print-schedule`); until then the operator restarts them.
+  A crashed lane writes none, so it stays down until the operator restarts it.
   `/schedule` is the wrong fix: it creates cloud Routines with no access to
   local checkouts.
 - **Account rotation is detected only when attributable.** The rate-limit
@@ -24,17 +25,12 @@
   selectable by the worker lane. 3b's normalization step is a convention, not an enforcement:
   until a decision-pending binding exists, nothing prevents a worker cycle
   from claiming a classified item between one burn-down and the next.
-- **Raw intake has two unserialized owners.** The attended queue's `[intake]`
-  bucket and the worker lane's cycle-step-2 intake sweep both run
-  `/work-items:triage` over the same untriaged population, the worker's pass
-  with autonomous mutation authority. Neither triage's documented flow nor
-  that sweep contains a claim step for an intake row, because the claim
-  protocol (assignee plus lease) covers executing a work item, not triaging
-  one. So a standing worker and an open attended queue can recommend from different
-  snapshots and race label and comment edits on the same item, last write
-  winning. Nothing serializes them: keep the attended queue's intake pass and
-  the worker lane's sweep off one repository at the same time, or accept the
-  race.
+- **Raw intake is unserialized where the provider cannot claim.** The attended
+  queue's `[intake]` bucket and the worker lane's cycle-step-2 intake sweep both
+  run `/work-items:triage` over the same untriaged population. Triage claims
+  each item before its first write, but on a provider with no claim support
+  (`claim: false`, such as gitea or jira) it writes unclaimed. There, keep the
+  two passes off one repository at the same time, or accept the race.
 - **C2 auto-merge may lack its promotion evidence.** The autonomy matrix
   specifies ≥20 autonomous C2 completions over ≥14 days with 100%
   deterministic-gate pass and 0 human-reverted merges before the C2
@@ -42,5 +38,3 @@
   loop-lane convention's ratification path, but the evidence predicate is
   separate. Check whether your repo has it before treating auto-merge as
   earned rather than merely enabled.
-
----

@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-LEFTHOOK_VERSION=2.2.2
+LEFTHOOK_VERSION=2.3.3
+LEFTHOOK_SHA256_X64=4c3fe083094aac832cd739a7bc66db729d176c4094b5a6440de122634504d7d7
+LEFTHOOK_SHA256_ARM64=88f74d941442643f64d47ae88b0d7ab9bd33b96d2ebf561996cb4f2fe03b2956
 case "${RUNNER_ARCH:-$(uname -m)}" in
   X64 | x86_64 | amd64)
     asset="lefthook_${LEFTHOOK_VERSION}_Linux_x86_64"
-    LEFTHOOK_SHA256=4fbf89eb7748c6aed84d833ee1a29edac48fae614468ca9a82896ec32f2800b6
+    LEFTHOOK_SHA256=$LEFTHOOK_SHA256_X64
     ;;
   ARM64 | aarch64 | arm64)
     asset="lefthook_${LEFTHOOK_VERSION}_Linux_arm64"
-    LEFTHOOK_SHA256=a4d4bf78d902af1a148bf0662af08e13b791061e46e6e2183b0660eed96b43f6
+    LEFTHOOK_SHA256=$LEFTHOOK_SHA256_ARM64
     ;;
   *)
     echo "::error::install-lefthook.sh supports Linux X64 and ARM64 runners, not ${RUNNER_ARCH:-$(uname -m)}"

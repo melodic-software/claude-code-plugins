@@ -18,7 +18,7 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > odd-numbered `[intake]` rows only, and matching the tag alone would put you
 > on a sibling terminal's rows. **Never comment on, label, edit, or otherwise
 > mutate a row your full predicate does not select**: another terminal owns
-> it and there is no claim protocol to stop you both.
+> it.
 >
 > **Reading is unrestricted, and has to be.** Build the full attention view
 > first, exactly as the skill defines it. A row's tag is a property of that
@@ -27,8 +27,8 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > write narrowly.
 >
 > **Do not write lane telemetry.** Every attend-queue session upserts its
-> pass report into one comment keyed by a fixed marker, and the upsert
-> reconciles duplicate comments rather than merging concurrent bodies, so
+> pass report into one comment keyed by its lane instance, which terminals on
+> one machine share by default. The upsert replaces that comment's body, so
 > with several shards running the last terminal to PATCH silently erases
 > every other shard's handled-row and guard-mode report. Skip the telemetry
 > upsert entirely and put your pass report in this session instead. Only a

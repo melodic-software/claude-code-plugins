@@ -1,15 +1,12 @@
 /**
- * Adapter contract definition and factory for the course-extraction pipeline.
- *
- * Each platform adapter is a plain object implementing these methods.
- * No classes, no inheritance - composition via method properties.
- *
- * The contract prescribes WHAT adapters produce, not HOW they produce it.
- * Dometrain reads DOM directly. Teachable intercepts network traffic and
- * fetches from cross-origin iframe contexts. Both return the same result types.
+ * @typedef {Object} PipelineResult
+ * @property {boolean} success
+ * @property {any} data
+ * @property {string|null} error
+ * @property {string} operation
+ * @property {number} durationMs
+ * @property {{ label?: string }|null} [context]
  */
-
-/** @typedef {import('@melodic/video-digestion/shared/result').Result} PipelineResult */
 
 /**
  * @typedef {Object} CourseExtractAdapter
@@ -41,7 +38,6 @@ const REQUIRED_METHODS = [
 ];
 
 /**
- * Validate that an adapter object implements all required methods.
  * @param {object} adapter
  * @param {string} platform
  * @returns {PipelineResult}
@@ -60,9 +56,6 @@ export function validateAdapter(adapter, platform) {
 }
 
 /**
- * Resolve, validate, and return an adapter for the given platform.
- * Validates both the platformConfig and the adapter contract.
- *
  * @param {string} platform
  * @param {object} platformCfg
  * @returns {Promise<PipelineResult>}

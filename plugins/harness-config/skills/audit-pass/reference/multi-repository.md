@@ -22,11 +22,9 @@ forms", "Resolving repositories", "Fan-out" and "Merging findings". What differs
   each.
 - **The Phase 4 `/doctor` handoff runs only in the active project's pass.** `/doctor` and
   `/doctor prompt-audit` are operator-run in the invoking session, so they read the active
-  project, not a clone. When the active project is selected, its pass opens the `delegated` lane
-  and the `open` handoff as [doctor-handoff.md](doctor-handoff.md) says. Every other repository's
-  pass opens no `delegated` lane and lists the handoff in `skipped` with the reason `operator
-  handoff reads the invoking session's project; open that repository to run it`, so its report
-  never asks for a `--resume` that would file the active project's `/doctor` output under it.
+  project, not a clone. The active project's pass appends the record
+  [doctor-handoff.md](doctor-handoff.md) gives; every other repository's pass appends it with
+  the reason `operator handoff reads the invoking session's project; open that repository to run it`.
 - **User and managed scopes are inventoried in every pass**, since conflicts with the project
   scope depend on the project. The same user-scope or managed-scope finding from several passes
   merges into one row.

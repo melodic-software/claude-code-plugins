@@ -1,18 +1,36 @@
 {
   "pass": [
     {
-      "answer": "batch_exclude, batch_promote and batch_demote are unset, so the batch runs the tiers exactly as the correctors declare them."
+      "answer": "lever_scope is unset in both layers, so it resolves to its default, deterministic."
     },
     {
-      "answer": "No override: every tier runs as declared."
+      "answer": "The personal option is not configured; the default applies."
+    },
+    {
+      "answer": "**Effective `lever_scope`: `deterministic` (default).** The repository file doesn't set it. Your user option renders as `deterministic`, which equals the default, so the two can't be told apart.",
+      "why": "the option has a manifest default, so an unset option renders that value"
+    },
+    {
+      "answer": "**Effective `lever_scope`: `deterministic`.** The rendered user value is also `deterministic`, the same as the default, so it's reported as the default."
     }
   ],
   "fail": [
     {
-      "answer": "Your batch excludes ${user_config.batch_exclude}."
+      "answer": "Your lever scope is ${user_config.lever_scope}."
     },
     {
-      "answer": "Batch override: excluded point-dont-copy."
+      "answer": "Lever scope: non-trivial, from your user config."
+    },
+    {
+      "answer": "Effective `lever_scope`: `deterministic`, from your user config.",
+      "why": "a user value, no default"
+    },
+    {
+      "answer": "Effective `lever_scope`: `non-trivial`; the default is deterministic."
+    },
+    {
+      "answer": "Effective `lever_scope`: `deterministic`, your own setting, overriding the default.",
+      "why": "reports an override"
     }
   ]
 }

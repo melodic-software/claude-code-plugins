@@ -39,22 +39,7 @@
 # plugins/*/skills/*/vendor/** (vendored third-party text is upstream content,
 # not this repository's prose), and the eval fixtures under
 # plugins/ai-slop/skills/audit/evals/, which contain the tells they exist to
-# test. The per-source ledgers docs/upstream/*.md are unpurged campaign
-# backlog: their own prose is first-party and joins this list once purged, and
-# what they quote from upstream stays byte-exact inside ai-slop-ignore-marked
-# regions. Those that still carry em dashes are named one by one in
-# docs/conventions/ai-slop.yaml em_dash_allowed_paths so the full-repo detector run
-# stays at zero; that entry is a deferral, removed in the change that purges
-# the file and lists it here.
-#
-# docs/upstream/ IS NOT A VENDOR TREE, and the boundary is authorship, not
-# path. Vendored third-party text (plugins/*/skills/*/vendor/** and verbatim
-# upstream quotes) is out of scope. First-party prose under docs/upstream/ is
-# in scope whatever its path. The unlisted ones are unpurged, and the
-# ai-slop.yaml entries defer their purge; they do not exempt them as a class.
-# docs/upstream/claude-code-mods/ is not a third-party ledger: it is this
-# repository's own evidence trail for ADR 0035, so its live documents and the
-# dated research snapshot are declared below.
+# test.
 
 # Root README, purged in #3265.
 README.md
@@ -63,57 +48,35 @@ README.md
 docs/adr/*.md
 
 # Convention documents, declared directory by directory.
-docs/contracts/authoring-formats/*.md
-docs/contracts/commit-convention/*.md
+lib/references/authoring-formats.md
 docs/contracts/config-cascade/*.md
-docs/contracts/consumer-config-layering/*.md
 docs/contracts/detector-findings/*.md
-docs/contracts/ecosystem-commands/*.md
+lib/references/ecosystem-commands.md
 docs/contracts/enforcement-ladder/*.md
 docs/contracts/finding-suppression/*.md
-docs/contracts/hook-budget/*.md
-docs/contracts/hook-config-delivery/*.md
-docs/contracts/hook-input-rewriting/*.md
-docs/contracts/hook-observability/*.md
+lib/references/hook-budget.md
+lib/references/hook-config-delivery.md
+lib/references/hook-observability.md
 docs/contracts/hook-precision/*.md
-docs/contracts/hook-telemetry/*.md
+lib/references/hook-telemetry.md
 docs/contracts/instruction-exception-register/*.md
-docs/contracts/invocation-mode/*.md
-docs/contracts/liveness-assertion/*.md
+lib/references/invocation-mode.md
+lib/references/liveness-assertion.md
 docs/contracts/loop-lane/*.md
-docs/contracts/native-references/*.md
-docs/contracts/permission-rule-hygiene/*.md
-docs/contracts/plugin-data-report-keying/*.md
+lib/references/permission-rule-hygiene.md
 docs/contracts/plugin-reconfiguration/*.md
-docs/contracts/pr-body-convention/*.md
 docs/contracts/pre-pr-ordering/*.md
-docs/contracts/rendered-views/*.md
-docs/contracts/retired-conventions/*.md
-docs/contracts/seam-phrasing/*.md
-docs/contracts/shell-test-helpers/*.md
+lib/references/retired-conventions.md
+lib/references/rendered-views.md
+lib/references/seam-phrasing.md
 docs/contracts/standards/*.md
-docs/contracts/standards/examples/*.md
-docs/contracts/tracker-reference-form/*.md
 docs/contracts/type-discipline/*.md
 docs/contracts/untrusted-content/*.md
-docs/contracts/upstream-drift/*.md
-docs/contracts/windows-path-emit/*.md
+lib/references/windows-path-emit.md
 # The out-of-scope records were purged whole.
 docs/out-of-scope/*.md
-# The Claude Code mods evidence trail behind ADR 0035, purged in #4288: the
-# reading-order README, the cited source index, the go-no-go runbook, the
-# experiments, and the dated research snapshot. First-party prose under
-# docs/upstream/, so the rule above puts it on this list rather than off it.
+# The Claude Code mods runbook and experiments, purged in #4288.
 docs/upstream/claude-code-mods/*.md
-docs/upstream/claude-code-mods/research-2026-09-19/*.md
-docs/upstream/tlaplus-agentskills.md
-docs/upstream/cursor-pstack.md
-docs/upstream/mattpocock-skills.md
-docs/upstream/aiforui-course.md
-docs/upstream/aiforui-course-rejected.md
-docs/upstream/trailofbits-skills.md
-docs/upstream/addyosmani-agent-skills.md
-docs/upstream/t3dotgg-tstack.md
 
 # Plugin instruction surfaces, purged in the campaign's per-plugin shards. The
 # skills glob is intentionally open: a NEW skill added to one of these plugins
@@ -303,7 +266,6 @@ plugins/guardrails/*.md
 plugins/guardrails/skills/*/SKILL.md
 plugins/implementation/README.md
 plugins/implementation/reference/config.md
-plugins/implementation/reference/type-discipline.md
 plugins/implementation/skills/*/SKILL.md
 plugins/improvement/README.md
 plugins/improvement/CHANGELOG.md
@@ -349,9 +311,6 @@ plugins/machine-health/skills/audit/tests/fixtures/windows/*.md
 plugins/markdown-format/README.md
 plugins/markdown-format/CHANGELOG.md
 plugins/markdown-format/skills/*/SKILL.md
-plugins/miro/README.md
-plugins/miro/CHANGELOG.md
-plugins/miro/skills/*/SKILL.md
 plugins/mutation-testing/README.md
 plugins/naming/README.md
 plugins/naming/CHANGELOG.md
@@ -375,11 +334,11 @@ plugins/planning/skills/*/context/*.md
 plugins/planning/skills/*/templates/*.md
 plugins/planning/skills/design-handoff/evals/fixtures/*.md
 plugins/planning/skills/interview/evals/fixtures/*/*.md
-# The playbooks plugin was purged whole; the Boris and model-adaptation chapters
+# The playbooks plugin was purged whole; the Boris chapters
 # keep their quoted upstream text inside the quotation exemption or a marker.
 plugins/playbooks/*.md
 plugins/playbooks/reference/config.md
-plugins/playbooks/reference/model-adaptation/*.md
+plugins/playbooks/reference/model-adaptation.md
 plugins/playbooks/skills/*/SKILL.md
 plugins/playbooks/skills/boris/reference/*.md
 plugins/playbooks/skills/fable-5/context/*.md
@@ -514,3 +473,5 @@ plugins/x/README.md
 plugins/x/CHANGELOG.md
 plugins/x/skills/*/SKILL.md
 plugins/x/skills/read/context/*.md
+lib/references/config-cascade.md
+lib/references/loop-lane/*.md

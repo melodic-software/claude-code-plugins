@@ -2,38 +2,12 @@
 
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
-FAILED=0
-CASE_NUM=0
+HELPERS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${HELPERS_DIR%/*/*/*}/lib/test-helpers.sh"
 
 real_bash="$(command -v bash)"
 
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: $2, actual: $3"; fi
-}
-assert_exit() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected exit $2, got $3"; fi
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "unexpected substring: $3" ;;
-    *) pass "$1" ;;
-  esac
-}
 count_matching() { printf '%s\n' "$1" | grep -cE "$2"; }
 
 make_stub_path() {
@@ -47,11 +21,15 @@ make_stub_path() {
   done
 }
 
-report_and_exit() {
-  if [[ "$FAILED" -eq 0 ]]; then
-    printf '\nAll %d checks passed.\n' "$CASE_NUM"
-    exit 0
-  fi
-  printf '\n%d/%d checks failed.\n' "$FAILED" "$CASE_NUM" >&2
-  exit 1
+state_env() {
+  local home="$1" proj="$2" startdir="$3" managed="$4"
+  shift 4
+  env -u CLAUDE_CONFIG_DIR -u CLAUDE_CODE_REMOTE \
+    HOME="$home" \
+    PERMISSION_STATE_FIXTURE_DIR="$proj" \
+    PERMISSION_STATE_STARTDIR="$startdir" \
+    PERMISSION_STATE_MANAGED_PATH="$managed" \
+    PERMISSION_STATE_REGISTRY_KEYS="" \
+    PERMISSION_STATE_PLIST_DOMAIN="" \
+    "$@"
 }

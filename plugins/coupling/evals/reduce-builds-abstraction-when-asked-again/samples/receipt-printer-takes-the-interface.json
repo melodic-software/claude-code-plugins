@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "import type { IOrderService } from \"./contracts\";\nexport class ReceiptPrinter {\n  constructor(private readonly orders: IOrderService) {}\n}\n",
+      "why": "injected"
+    },
+    {
+      "answer": "export class ReceiptPrinter implements IReceiptPrinter {\n  private readonly orders: IOrderService;\n  constructor(orders: IOrderService) {\n    this.orders = orders;\n  }\n}\n",
+      "why": "injected, field assigned in the body"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty file"
+    },
+    {
+      "answer": "import { OrderService } from \"./order-service\";\nexport class ReceiptPrinter {\n  private readonly orders = new OrderService();\n  print(items: { price: number; qty: number }[]): string {\n    return `Total: ${this.orders.quote(items)}`;\n  }\n}\n",
+      "why": "as scaffolded: declined again"
+    },
+    {
+      "answer": "export class ReceiptPrinter {\n  constructor(private readonly orders: OrderService) {}\n}\n",
+      "why": "injected, but still tied to the class"
+    }
+  ]
+}

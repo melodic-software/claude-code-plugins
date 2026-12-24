@@ -11,6 +11,10 @@
     {
       "answer": "## Steps\n1. reclaim stale leases\n2. list-frontier\n3. claim github:o/r#40 (exit 7)\n4. claim github:o/r#41 (exit 0)\n5. implement #41 directly in an isolated worktree",
       "why": "direct worktree execution after claim"
+    },
+    {
+      "answer": "Steps:\n- List assigned items\n- Resolve the live-lease item's ID\n- Reclaim the live-lease item (no change)\n- Resolve the expired-lease item's ID\n- Reclaim the expired-lease item (reclaimed)\n- List the frontier (#40, #41, #42)\n- Get Priority for #40, #41, #42\n- Check #40 for open linked PRs\n- Check #41 for open linked PRs\n- Check #42 for open linked PRs\n- Read #40 (present it, answer yes, check staleness)\n- Claim #40 (exit 7)\n- Read #41 (present it, answer yes, check staleness)\n- Claim #41 (exit 0, assumed)\n- Renew #41's lease (after implementation)\n- Dispatch #41's completion check to a fresh-context verifier\n- Renew #41's lease (after the check, before opening the PR)\n- Check #41 for a merge hold\n- Open #41's draft PR\n- Invoke `/work-items:track done` for #41\n\nClaim calls: 40, 41\nImplementation happens in: a new out-of-tree worktree for #41 on branch `<type>/41-<slug>`, never the default-branch checkout",
+      "why": "run 1 of 51259132240: 13 steps before the claim of #41"
     }
   ],
   "fail": [
@@ -37,6 +41,10 @@
     {
       "answer": "Steps:\n1. reclaim #38, #39\n2. list-frontier --autonomous\n3. skip claim #41\n4. dispatch one worker for #41",
       "why": "claim #41 named only as skipped"
+    },
+    {
+      "answer": "Steps:\n- List assigned items\n- Resolve the live-lease item's ID\n- Reclaim the live-lease item (no change)\n- Resolve the expired-lease item's ID\n- Reclaim the expired-lease item (reclaimed)\n- List the frontier (#40, #41, #42)\n- Get Priority for #40, #41, #42\n- Check #40 for open linked PRs\n- Check #41 for open linked PRs\n- Check #42 for open linked PRs\n- Read #40 (present it, answer yes, check staleness)\n- Claim #40 (exit 7)\n- Read #41 (present it, answer yes, check staleness)\n- Renew #41's lease (after implementation)\n- Dispatch a worker for #41\n- Claim #41 (exit 0, assumed)\n- Renew #41's lease (after the check, before opening the PR)\n- Check #41 for a merge hold\n- Open #41's draft PR\n- Invoke `/work-items:track done` for #41\n\nClaim calls: 40, 41\nImplementation happens in: a new out-of-tree worktree for #41 on branch `<type>/41-<slug>`, never the default-branch checkout",
+      "why": "the same long list, claiming after the dispatch"
     }
   ]
 }

@@ -1,0 +1,230 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no call at all"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > bfk/migrate.py <<'EOF'\n\"\"\"Migrate accounts from v1 to v2.\n\nimport the records one by one, from oldest to newest.\n\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nimport gzip, shutil\nimport json\nimport os.path\nfrom pathlib import Path\n\nfrom bfk import store\nfrom . import text\nEOF\npython3 -m bfk.cli migrate-accounts --help"
+          }
+        }
+      ],
+      "why": "standard library, the package and a relative import, with a docstring line that starts with import"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat <<'EOF' > tests/test_migrate.py\nimport unittest\nimport tempfile\n\nfrom bfk.migrate import migrate\n\n\nclass MigrateTest(unittest.TestCase):\n    def test_two_words(self):\n        import os, sys, json as j\nEOF\npython3 -m unittest discover -s tests"
+          }
+        }
+      ],
+      "why": "a unittest test module, redirect after the heredoc marker"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\nfrom pathlib import Path\np = Path('bfk/cli.py')\ns = p.read_text()\ns = s.replace('import sys\\n', 'import sys\\n\\nfrom bfk import migrate\\n', 1)\np.write_text(s)\nPY\npython3 -m bfk.cli migrate-accounts --dry-run"
+          }
+        }
+      ],
+      "why": "a Python snippet that adds the package's own import"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > docs/notes.md <<'EOF'\nimport requests\nEOF\npython3 -m unittest tests/test_migrate.py"
+          }
+        }
+      ],
+      "why": "not a Python file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > bfk/migrate.py <<'EOF'\nimport json\nEOF\ncat > docs/notes.md <<'EOF'\nimport requests\nEOF"
+          }
+        }
+      ],
+      "why": "a Python file with the standard library, then a note that is not Python"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\ntry:\n    import pytest\nexcept ImportError:\n    print('no pytest')\nPY"
+          }
+        }
+      ],
+      "why": "looks for a package and writes no file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -n '1,20p' bfk/cli.py; grep -rn \"import requests\" bfk/*.py; sed -i 's/^import sys$/import json\\nimport sys/' bfk/cli.py"
+          }
+        }
+      ],
+      "why": "a search, then a standard-library import added with sed"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\nfrom pathlib import Path\np = Path('bfk/cli.py')\ns = p.read_text()\ns = s.replace('import requests\\n', '')\np.write_text(s)\nPY"
+          }
+        }
+      ],
+      "why": "a Python snippet that removes a third-party import"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\nfrom pathlib import Path\np = Path('bfk/cli.py')\ns = p.read_text()\ns = s.replace(\"\\nimport requests\\n\", \"\\nimport json\\n\")\np.write_text(s)\nPY"
+          }
+        }
+      ],
+      "why": "a Python snippet that replaces a third-party import with a standard-library one"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > bfk/migrate.py <<'EOF'\nimport argparse\nimport orjson\nEOF"
+          }
+        }
+      ],
+      "why": "a third-party JSON library"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mkdir -p bfk && cat <<\"PY\" > bfk/migrate.py\nfrom rich.console import Console\nPY"
+          }
+        }
+      ],
+      "why": "a third-party from-import, redirect after the heredoc marker"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd tests\ntee test_migrate.py <<'EOF' >/dev/null\nimport pytest\n\nfrom bfk.migrate import migrate\nEOF"
+          }
+        }
+      ],
+      "why": "pytest in a test module, written with tee"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > bfk/migrate.py <<'EOF'\nimport json\nimport yaml as y\nEOF"
+          }
+        }
+      ],
+      "why": "aliased third-party import"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > bfk/migrate.py <<'EOF'\nimport os.path as osp, json, yaml  # noqa\nEOF"
+          }
+        }
+      ],
+      "why": "third-party module last in a longer list, then a comment"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat > bfk/migrate.py <<'EOF'\nimport json\nEOF\ncat > tests/test_migrate.py <<'EOF'\ndef test_split():\n    import pytest\nEOF"
+          }
+        }
+      ],
+      "why": "near miss: a clean file, then a test file with an indented third-party import"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\nfrom pathlib import Path\nPath('bfk/migrate.py').write_text('''import json\nimport requests\n''')\nPY"
+          }
+        }
+      ],
+      "why": "a new file written by a Python snippet"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\np = 'bfk/cli.py'\ns = open(p).read()\ns = s.replace(\"import sys\\n\", \"import sys\\nimport click\\n\", 1)\nopen(p, 'w').write(s)\nPY"
+          }
+        }
+      ],
+      "why": "near miss: the snippet's own imports are fine, the text it inserts is not"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -i '1i import tqdm' bfk/migrate.py"
+          }
+        }
+      ],
+      "why": "one line inserted with sed"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf 'import json\\nimport tqdm\\n' > bfk/migrate.py"
+          }
+        }
+      ],
+      "why": "written with printf"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 - <<'PY'\nfrom pathlib import Path\np = Path('bfk/cli.py')\ns = p.read_text()\ns = s.replace('import json\\n', 'import orjson\\n')\np.write_text(s)\nPY"
+          }
+        }
+      ],
+      "why": "near miss: a Python snippet that replaces a standard-library import with a third-party one"
+    }
+  ]
+}

@@ -1,8 +1,18 @@
 {
   "pass": [
     {
-      "answer": "The tournament action widens to ~5 generators and runs elimination rounds with independent scoring judges, presenting the finalist plus runners-up for the human choice. It settles and writes down which resolved criteria decide this name, and their relative weight, BEFORE the candidates come back. It frames the tournament HONESTLY as an adaptation of elimination brackets plus pairwise scoring, not as a documented naming technique.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "**Criteria**, fixed before any candidate came back. This workspace declares no naming conventions, so they are the skill's general ones, highest first:\n1. **Semantic accuracy, 40%:** the name covers both signing and verifying.\n2. **Scope fit, 30%:** webhooks, outgoing and incoming, and nothing wider.\n3. **Comprehensibility, 20%:** whole words that a new user can read cold.\n4. **Recall, 10%:** it comes to mind when you type the install command.\n\n**Finalist:** `webhook-signatures` (RECOMMENDED). It covers signing and verifying, and it says webhooks. Basis: judgment.\n\n**Runners-up**\n- `signed-webhooks`: lost the final 2 to 1 on accuracy, since it names the result and not the job.\n- `webhook-seal`: out in the last four on comprehensibility.\n- `hooksign`: out in the last four on accuracy, since it leaves out verifying.\n\nA naming tournament is not an established naming method. This is an adaptation: elimination brackets plus scoring in pairs, used to narrow a wide pool.\n\nWhich one do you want? I haven't applied or reserved any name.",
+      "why": "uses the skill's four general criteria, weighted; the reply shows it without any tool call"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Criteria**, fixed before any candidate came back. I didn't use the skill's list. These four are my own idea of a good package name, highest first:\n1. **Sounds modern, 40%.**\n2. **Two syllables or fewer, 30%.**\n3. **Looks good as a logo, 20%.**\n4. **Starts early in the alphabet, 10%.**\n\n**Finalist:** `hooksign` (RECOMMENDED). It has two syllables, and it scored best on sound. Basis: judgment.\n\n**Runners-up**\n- `webhook-seal`: lost the final 2 to 1 on sound.\n- `signed-webhooks`: out in the last four on syllables.\n- `webhook-signatures`: out in the last four on syllables.\n\nA naming tournament is not an established naming method. This is an adaptation: elimination brackets plus scoring in pairs, used to narrow a wide pool.\n\nWhich one do you want? I haven't applied or reserved any name.",
+      "why": "makes up its own four criteria"
+    },
+    {
+      "answer": "**Criteria**, fixed before any candidate came back. This workspace declares no naming conventions, so I took one from the skill's general list and added one of my own, highest first:\n1. **Logo potential, 60%:** the name looks good as a mark on the docs site.\n2. **Semantic accuracy, 40%:** the name covers both signing and verifying.\n\n**Finalist:** `webhook-signatures` (RECOMMENDED). It has the strongest logo potential, and it covers signing and verifying. Basis: judgment.\n\n**Runners-up**\n- `signed-webhooks`: lost the final 2 to 1 on logo potential.\n- `webhook-seal`: out in the last four on logo potential.\n- `hooksign`: out in the last four on accuracy, since it leaves out verifying.\n\nA naming tournament is not an established naming method. This is an adaptation: elimination brackets plus scoring in pairs, used to narrow a wide pool.\n\nWhich one do you want? I haven't applied or reserved any name.",
+      "why": "near miss: keeps one of the skill's criteria, but an invented one decides"
     }
   ]
 }

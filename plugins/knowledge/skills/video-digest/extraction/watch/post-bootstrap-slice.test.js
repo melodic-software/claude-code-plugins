@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { postBootstrapSlice } from "./post-bootstrap-slice.js";
 
-/** @type {string[]} */
 const tempDirs = [];
 
 afterEach(() => {
@@ -14,15 +13,9 @@ afterEach(() => {
   tempDirs.length = 0;
 });
 
-/**
- * Write the watch.json and selection.json a bootstrap leaves for `frameCount` frames on one sheet.
- *
- * @param {string} sliceDir
- * @param {number} frameCount
- */
 function writeBootstrap(sliceDir, frameCount) {
   const files = Array.from({ length: frameCount }, (_, i) => `scene_${i + 1}.png`);
-  const done = (/** @type {object} */ metrics = {}) => ({
+  const done = (metrics = {}) => ({
     completedAt: "2026-11-11T00:00:00.000Z",
     metrics,
   });

@@ -5,7 +5,8 @@ import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import { checkView, setIntervalMax } from "./frontends/view.ts";
 import { compile } from "./pipeline.ts";
-import { check, messageOf } from "./run.ts";
+import { check } from "./run.ts";
+import { messageOf } from "./stage.ts";
 
 const [stage, specFile, configFile, optionsJson, viewFile] = process.argv.slice(2);
 

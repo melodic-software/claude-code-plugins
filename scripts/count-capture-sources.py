@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""Count the pull requests the per-pull-request capture would drive, under the control skill's
-`sources:` globs as written and as widened, before any widening is applied.
-
-    python3 -I scripts/count-capture-sources.py [--days 14] [--ref origin/main] [--hub <file>]
-        [--repo <dir>] [--json]
-
-A merged pull request is a first-parent commit on --ref, committed in the last --days days, whose
-subject ends in `(#<n>)` (a squash merge) or starts `Merge pull request #<n> `. Its files are that
-commit's `git diff --name-only --no-renames` against its first parent. Each file list goes through
-the capture's own matcher, plugins/app-control/scripts/affected_features.py, twice: against the
-hub's feature lines as written, and with each `plugins/<plugin>/skills/*/SKILL.md` glob replaced by
-`plugins/<plugin>/skills/**`, `plugins/<plugin>/scripts/**` and `plugins/<plugin>/agents/**`. The
-hub and its feature files are read from the working tree, the history from --ref. It reads git
-history and the control skill only, and starts no capture. Exit 0: report printed. Exit 1: git or
-the hub could not be read, reason on stderr. Exit 2: usage.
-"""
+"""Exit codes: 0 report printed, 1 git or the hub could not be read, 2 usage."""
 
 from __future__ import annotations
 
@@ -25,10 +10,11 @@ import pathlib
 import re
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "plugins/app-control/scripts"))
+sys.path.insert(
+    0, str(pathlib.Path(__file__).resolve().parents[1] / "plugins/app-control/scripts")
+)
 
-import affected_features as af  # noqa: E402
+import affected_features as af
 
 HUB = "scripts/skills/control-claude-code-plugins/SKILL.md"
 SKILL_GLOB = re.compile(r"plugins/([^/*?]+)/skills/\*/SKILL\.md")
@@ -37,7 +23,6 @@ MERGED = re.compile(r"\(#(\d+)\)$|^Merge pull request #(\d+) ")
 
 
 def widen(line: str) -> str:
-    """The index line with each plugin's SKILL.md glob replaced by the wider globs."""
     if not af.INDEX.match(line):
         return line
     fields = line[2:].split("|")
@@ -56,42 +41,40 @@ def widen(line: str) -> str:
     return "- " + "|".join(fields)
 
 
-def merged_prs(top: str, ref: str, days: int) -> list[tuple[int, str]]:
-    """(pull request number, commit) for each merge on ref's first-parent line in the window."""
+def merged_prs(top: str, ref: str, days: int) -> list[tuple[int, str, list[str]]]:
     out = af.git(
         top,
         "log",
         "--first-parent",
+        "--diff-merges=first-parent",
+        "--no-show-signature",
         f"--since={days} days ago",
-        "--format=%H %s",
-        "--end-of-options",
-        ref,
-        "--",
-    )
-    prs = []
-    for line in out.decode(errors="replace").splitlines():
-        sha, _, subject = line.partition(" ")
-        m = MERGED.search(subject)
-        if m:
-            prs.append((int(m[1] or m[2]), sha))
-    return prs
-
-
-def changed_files(top: str, sha: str) -> list[str]:
-    out = af.git(
-        top,
-        "diff",
+        "--format=%x00%H%n%P%n%s",
         "--name-only",
         "--no-renames",
         "-z",
         "--no-ext-diff",
         "--no-textconv",
         "--end-of-options",
-        f"{sha}^",
-        sha,
+        ref,
         "--",
     )
-    return sorted({os.fsdecode(p) for p in out.split(b"\0") if p})
+    return parse_log(out)
+
+
+def parse_log(out: bytes) -> list[tuple[int, str, list[str]]]:
+    prs: list[tuple[int, str, list[str]]] = []
+    for record in out.removeprefix(b"\0").split(b"\0\0") if out else []:
+        header, *paths = record.split(b"\0")
+        sha, parents, subject = header.decode(errors="replace").split("\n", 2)
+        m = MERGED.search(subject)
+        if not m:
+            continue
+        if not parents:
+            raise af.RefusedError(f"commit {sha} has no parent here to compare with")
+        files = {os.fsdecode(p.removeprefix(b"\n")) for p in paths if p}
+        prs.append((int(m[1] or m[2]), sha, sorted(files)))
+    return prs
 
 
 def features(skill_dir: str, lines: list[str], files: list[str]) -> list[str]:
@@ -114,8 +97,7 @@ def count(repo: str, ref: str, days: int, hub: str) -> dict:
     wider = [widen(line) for line in current]
     skill_dir = str(hub_file.parent)
     rows = []
-    for number, sha in merged_prs(top, ref, days):
-        files = changed_files(top, sha)
+    for number, sha, files in merged_prs(top, ref, days):
         rows.append(
             {
                 "pr": number,

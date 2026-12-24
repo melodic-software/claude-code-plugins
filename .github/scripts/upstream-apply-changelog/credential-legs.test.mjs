@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/upstream-apply-changelog.yml .github/workflows/_upstream-apply-changelog-select.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml
+// test-scope: .github/workflows/upstream-apply-changelog.yml .github/workflows/on-claude-code-release.yml .github/workflows/_upstream-apply-changelog-select.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -6,14 +6,13 @@ import { test } from "node:test";
 import { keySwitch, launcherOutcomes, loadSelect, runs, selectPin, value } from "../lib/model-credential.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 
-const TEXT = readFileSync(new URL("../../workflows/upstream-apply-changelog.yml", import.meta.url), "utf8");
-const SELECT_TEXT = readFileSync(new URL("../../workflows/_upstream-apply-changelog-select.yml", import.meta.url), "utf8");
-const LEG_TEXT = readFileSync(new URL("../../workflows/_upstream-apply-changelog-leg.yml", import.meta.url), "utf8");
-const SCRUB_TEXT = readFileSync(new URL("../../workflows/_upstream-apply-changelog-scrub.yml", import.meta.url), "utf8");
-const wf = workflowText(TEXT);
+const readWorkflow = (name) => readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
+const SELECT_TEXT = readWorkflow("_upstream-apply-changelog-select.yml");
+const wf = workflowText(readWorkflow("upstream-apply-changelog.yml"));
+const releaseWf = workflowText(readWorkflow("on-claude-code-release.yml"));
 const selectWf = workflowText(SELECT_TEXT);
-const legWf = workflowText(LEG_TEXT);
-const scrubWf = workflowText(SCRUB_TEXT);
+const legWf = workflowText(readWorkflow("_upstream-apply-changelog-leg.yml"));
+const scrubWf = workflowText(readWorkflow("_upstream-apply-changelog-scrub.yml"));
 const S = await loadSelect(selectPin(SELECT_TEXT));
 
 const KEY = "ISSUE_LANE_CLAUDE_API_KEY";
@@ -23,9 +22,9 @@ const FALLBACK = "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN";
 const KEY_OFF = Object.fromEntries(["true", ""].map((set) => [set, keySwitch(legWf.step("apply-changelog", "key-switch"), set)]));
 
 const CHAINS = [
-  { legs: ["apply-changelog", "apply-changelog-subscription", "apply-changelog-fallback"], child: legWf, childJob: "apply-changelog", launcher: "run", record: true },
-  { legs: ["verify-env-scrub", "verify-env-scrub-subscription", "verify-env-scrub-fallback"], child: scrubWf, childJob: "verify-env-scrub", launcher: "probe", record: false },
-];
+  { caller: wf, gate: selectWf, legs: ["apply-changelog", "apply-changelog-subscription", "apply-changelog-fallback"], child: legWf, childJob: "apply-changelog", launcher: "run", record: true },
+  { caller: releaseWf, gate: releaseWf, legs: ["verify-env-scrub", "verify-env-scrub-subscription", "verify-env-scrub-fallback"], child: scrubWf, childJob: "verify-env-scrub", launcher: "probe", record: false },
+].map(parseChain);
 
 const OLD = ([key, sub]) => ({
   key: "needs.gate.outputs.proceed == 'true' && needs.gate.outputs.skip-key != 'true' && github.run_attempt == '1'",
@@ -37,7 +36,7 @@ const OLD = ([key, sub]) => ({
 
 const legRan = (present, failAt) => present === "true" && failAt !== "before-run";
 const ran = (present, failAt, outcome) =>
-  present === "true" && failAt !== "before-run" ? { handoff: outcome.handoff, "handoff-reason": outcome.reason } : { handoff: "", "handoff-reason": "" };
+  legRan(present, failAt) ? { handoff: outcome.handoff, "handoff-reason": outcome.reason } : { handoff: "", "handoff-reason": "" };
 
 function oldChain(chain, s) {
   const o = OLD(chain.legs);
@@ -73,26 +72,39 @@ function callerSection(jobText, section) {
   const entries = [];
   for (const line of match[1].trimEnd().split("\n")) {
     if (!/^ {6}(?! )/.test(line)) continue;
-    const parsed = /^ {6}([a-z0-9-]+): (.*)$/.exec(line);
+    const parsed = /^ {6}([\w-]+): (.*)$/.exec(line);
     assert.ok(parsed, `expected flat key: value line in ${section}: ${line}`);
     entries.push([parsed[1], parsed[2]]);
   }
   return Object.fromEntries(entries);
 }
 
+function parseChain({ caller, gate, child, childJob, ...chain }) {
+  const parseCaller = (id) => {
+    const job = caller.job(id);
+    return { if: caller.jobIf(id), with: callerSection(job, "with"), secrets: callerSection(job, "secrets") };
+  };
+  return {
+    ...chain,
+    gateOutputs: gate.outputs("select-release"),
+    callers: Object.fromEntries(chain.legs.map((id) => [id, parseCaller(id)])),
+    credential: child.step(childJob, "credential"),
+    next: child.step(childJob, "next"),
+    childOutputs: child.outputs(childJob),
+  };
+}
+
 function newLeg({ chain, callerId, legName, ctx, s, outcome }) {
-  const callerJob = wf.job(callerId);
-  const passedWith = callerSection(callerJob, "with");
-  const passedSecrets = callerSection(callerJob, "secrets");
+  const { with: passedWith, secrets: passedSecrets } = chain.callers[callerId];
   const childCtx = {
     ...ctx,
     "inputs.leg": passedWith.leg ?? "",
     "inputs.prev-reason": passedWith["prev-reason"] ? value(passedWith["prev-reason"], ctx) : "",
-    "secrets.credential": passedSecrets.credential ? value(passedSecrets.credential, ctx) : "",
-    "secrets.fallback-credential": passedSecrets["fallback-credential"] ? value(passedSecrets["fallback-credential"], ctx) : "",
+    "secrets.AGENT_CREDENTIAL": passedSecrets.AGENT_CREDENTIAL ? value(passedSecrets.AGENT_CREDENTIAL, ctx) : "",
+    "secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": passedSecrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN ? value(passedSecrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN, ctx) : "",
   };
   assert.equal(childCtx["inputs.leg"], legName, `${callerId} credential leg`);
-  const call = chain.child.step(chain.childJob, "credential");
+  const call = chain.credential;
   let outputs = {};
   if (s.applies) {
     const input = (name) => (call.inputs[name] === undefined ? "" : value(call.inputs[name], childCtx));
@@ -102,12 +114,11 @@ function newLeg({ chain, callerId, legName, ctx, s, outcome }) {
   const stepCtx = { ...childCtx, ...prefixed("steps.credential.outputs", outputs), ...prefixed(`steps.${chain.launcher}.outputs`, leg) };
   const result = { outputs };
   if (legName !== "fallback") {
-    const next = chain.child.step(chain.childJob, "next");
+    const { next, childOutputs } = chain;
     assert.equal(next.if, "${{ always() }}", `${callerId} hands on whatever failed after its credential`);
     const nextCtx = { ...stepCtx, "cancelled()": s.failAt === "timeout" };
     const decided = runs(next.if, nextCtx) ? S.next({ state: value(next.inputs.state, stepCtx), handoff: value(next.inputs.handoff, stepCtx), handoffReason: value(next.inputs["handoff-reason"], stepCtx) }) : {};
-    const jobOutputs = chain.child.outputs(chain.childJob);
-    result.needs = Object.fromEntries(["next-leg", "next-reason"].map((name) => [`needs.${callerId}.outputs.${name}`, value(jobOutputs[name], { ...stepCtx, ...prefixed("steps.next.outputs", decided) })]));
+    result.needs = Object.fromEntries(["next-leg", "next-reason"].map((name) => [`needs.${callerId}.outputs.${name}`, value(childOutputs[name], { ...stepCtx, ...prefixed("steps.next.outputs", decided) })]));
   }
   return result;
 }
@@ -115,11 +126,11 @@ const prefixed = (prefix, map) => Object.fromEntries(Object.entries(map).map(([k
 
 function newChain(chain, s) {
   const gate = s.gate === "failed" ? {} : S.start({ skipKey: s.gate === "skip" });
-  const gateOutputs = selectWf.outputs("select-release");
   const ctx = {
     "github.run_attempt": "1",
     "needs.select-release.outputs.proceed": s.proceed,
-    ...Object.fromEntries(["next-leg", "next-reason"].map((n) => [`needs.select-release.outputs.${n}`, value(gateOutputs[n], prefixed("steps.credit.outputs", gate))])),
+    "needs.select-release.outputs.scrub": s.proceed,
+    ...Object.fromEntries(["next-leg", "next-reason"].map((n) => [`needs.select-release.outputs.${n}`, value(chain.gateOutputs[n], prefixed("steps.credit.outputs", gate))])),
     [`secrets.${KEY}`]: s.key ? "set" : "",
     [`secrets.${TOKEN}`]: s.sub ? "set" : "",
     [`secrets.${FALLBACK}`]: s.fallback ? "set" : "",
@@ -127,26 +138,26 @@ function newChain(chain, s) {
   };
   const out = { started: [], legs: {} };
   const [key, sub, fb] = chain.legs;
-  const record = (id, outputs, withReady, withReason) => ({
+  const record = (outputs, withReady, withReason) => ({
     present: outputs.present ?? "",
     ...(withReady && { "fallback-ready": outputs["fallback-ready"] ?? "" }),
     ...(withReason && chain.record && legRan(outputs.present, s.failAt) && { "fallback-reason": outputs["fallback-reason"] ?? "" }),
   });
-  if (runs(wf.jobIf(key), ctx)) {
+  if (runs(chain.callers[key].if, ctx)) {
     out.started.push(key);
     const r = newLeg({ chain, callerId: key, legName: "key", ctx, s, outcome: s.keyOutcome });
-    out.legs[key] = record(key, r.outputs, false, false);
+    out.legs[key] = record(r.outputs, false, false);
     Object.assign(ctx, r.needs);
   }
-  if (runs(wf.jobIf(sub), ctx)) {
+  if (runs(chain.callers[sub].if, ctx)) {
     out.started.push(sub);
     const r = newLeg({ chain, callerId: sub, legName: "subscription", ctx, s, outcome: s.subOutcome });
-    out.legs[sub] = record(sub, r.outputs, true, true);
+    out.legs[sub] = record(r.outputs, true, true);
     Object.assign(ctx, r.needs);
   }
-  if (runs(wf.jobIf(fb), ctx)) {
+  if (runs(chain.callers[fb].if, ctx)) {
     out.started.push(fb);
-    out.legs[fb] = record(fb, newLeg({ chain, callerId: fb, legName: "fallback", ctx, s, outcome: { handoff: "", reason: "" } }).outputs, false, true);
+    out.legs[fb] = record(newLeg({ chain, callerId: fb, legName: "fallback", ctx, s, outcome: { handoff: "", reason: "" } }).outputs, false, true);
   }
   return out;
 }
@@ -190,13 +201,17 @@ for (const chain of CHAINS) {
   });
 }
 
+const NO_HANDOFF = { handoff: "false", reason: "" };
+const CREDIT_STOP = { handoff: "true", reason: "credit-stop" };
+const READY = { proceed: "true", gate: "ok", applies: true, key: true, sub: true, fallback: true, failAt: "none", keyOutcome: NO_HANDOFF, subOutcome: NO_HANDOFF };
+
 test("a step that fails after a handoff still starts the next leg, as the old job outputs did", () => {
-  const s = { proceed: "true", gate: "ok", applies: true, key: true, sub: true, fallback: true, failAt: "after-run", keyOutcome: { handoff: "true", reason: "credit-stop" }, subOutcome: { handoff: "false", reason: "" } };
+  const s = { ...READY, failAt: "after-run", keyOutcome: CREDIT_STOP };
   for (const chain of CHAINS) assert.deepEqual(newChain(chain, s).started, chain.legs.slice(0, 2));
 });
 
 test("unset or non-true METERED_API_KEYS_ENABLED fails closed on the metered key leg", () => {
-  const s = { proceed: "true", gate: "ok", applies: true, key: true, sub: true, fallback: true, failAt: "none", keyOutcome: { handoff: "false", reason: "" }, subOutcome: { handoff: "false", reason: "" }, meteredEnabled: "" };
+  const s = { ...READY, meteredEnabled: "" };
   for (const chain of CHAINS) {
     const out = newChain(chain, s);
     assert.equal(out.legs[chain.legs[0]].present, "false", `${chain.legs[0]} fails closed when METERED_API_KEYS_ENABLED is unset`);
@@ -205,6 +220,6 @@ test("unset or non-true METERED_API_KEYS_ENABLED fails closed on the metered key
 });
 
 test("a job that hits its own timeout after a handoff still starts the next leg, as the old job outputs did", () => {
-  const s = { proceed: "true", gate: "ok", applies: true, key: true, sub: true, fallback: true, failAt: "timeout", keyOutcome: { handoff: "true", reason: "credit-stop" }, subOutcome: { handoff: "false", reason: "" } };
+  const s = { ...READY, failAt: "timeout", keyOutcome: CREDIT_STOP };
   for (const chain of CHAINS) assert.deepEqual(newChain(chain, s).started, chain.legs.slice(0, 2));
 });

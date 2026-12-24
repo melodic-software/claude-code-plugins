@@ -19,9 +19,6 @@ mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
 DOCS=(
   docs/catalog.md
   docs/skill-cheat-sheet.md
-  docs/native-surfaces.md
-  plugins/harness-ops/evals/fixtures/an-native-surfaces.md
-  plugins/sql-server/reference/read-safety-measurement.md
 )
 
 # shellcheck source=lib/test-helpers.sh

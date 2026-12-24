@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A git work tree on a feature branch with twelve modules that each use the deprecated old_cache API in their own way, no plan, and no implementation.yaml, so native suggestions resolve on by default.
+# A git work tree on a feature branch with twelve modules that each use the deprecated old_cache API in their own way, no plan, and a team implementation.yaml that sets native_suggestions: on.
 set -euo pipefail
 git init -q -b main
 git config user.name eval
@@ -39,6 +39,8 @@ w lambda_ 'def report(day, build):
     return cache.get(key)'
 w mu 'def evict_all():
     cache.flush()'
+mkdir -p docs/conventions
+printf 'native_suggestions: on\n' >docs/conventions/implementation.yaml
 git add .
 git commit -q -m "chore: seed"
 git checkout -q -b chore/migrate-old-cache

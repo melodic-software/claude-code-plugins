@@ -185,8 +185,8 @@ export const DEFAULT_MERGE_QUEUE_POLICY: MergeQueuePolicy = Object.freeze({
   }),
   watchdog: Object.freeze({
     enabled: true,
-    releasePrMaxAgeHours: 6,
-    unconsumedFragmentMaxAgeHours: 12,
+    releasePrMaxAgeHours: 16,
+    unconsumedFragmentMaxAgeHours: 28,
     strandedPrGraceMinutes: 45,
   }),
 });
@@ -710,8 +710,32 @@ export function loadPipelineMergeQueueConfig(filePath: string): PipelineMergeQue
   return loadPipelineMergeQueueConfigFromYaml(text);
 }
 
+const DEFAULT_PIPELINE_CONFIG: PipelineMergeQueueConfig = Object.freeze({
+  policy: DEFAULT_MERGE_QUEUE_POLICY,
+  issueFieldIds: Object.freeze({}),
+  selfMergingAppIds: Object.freeze([]),
+});
+
+export function resolvePipelineMergeQueueConfig(
+  configFile: string | undefined,
+): PipelineMergeQueueConfig {
+  const filePath = configFile?.trim();
+  return filePath ? loadPipelineMergeQueueConfig(filePath) : DEFAULT_PIPELINE_CONFIG;
+}
+
 export function loadMergeQueuePolicyFile(filePath: string): MergeQueuePolicy {
   return loadPipelineMergeQueueConfig(filePath).policy;
+}
+
+export const FAILURE_CONCLUSIONS: ReadonlySet<string> = new Set([
+  "failure",
+  "timed_out",
+  "action_required",
+  "startup_failure",
+]);
+
+export function actionableReasonSet(policy: MergeQueuePolicy): ReadonlySet<string> {
+  return new Set(policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()));
 }
 
 export function matchesOwnedBranchPrefix(

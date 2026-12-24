@@ -1,24 +1,19 @@
 // test-scope: plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { readingLine, recordReading, routeOf } from "./api-budget.mjs";
-import { apiLimits, createRateLimitLatch, FALLBACK_NOTE, PLACEHOLDERS, poolOf, REST_PATH_WORDS, routeOk } from "./rate-guard.mjs";
+import { bashWith, withDir } from "./api-budget.fixtures.mjs";
+import { apiLimits, createRateLimitLatch, FALLBACK_NOTE, PLACEHOLDERS, poolOf, readingLine, recordReading, resetLabel, REST_PATH_WORDS, routeOf, routeOk } from "./rate-guard.mjs";
+import { apiBudgetLibrary } from "../../scripts/lib/api-budget-library.mjs";
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 
 const ROOT = process.getuid?.() === 0;
-const LIB = new URL("./api-budget.bash", import.meta.url).pathname;
+const VECTORS = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
+const bash = bashWith(await apiBudgetLibrary());
 
-const RUNNER = {
-  GITHUB_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-require-checks.yml@refs/pull/9/merge",
-  GITHUB_JOB: "ci-status",
-  GITHUB_RUN_ID: "39931677333",
-  GITHUB_RUN_ATTEMPT: "2",
-};
 const WHERE = "workflow=.github/workflows/pr-require-checks.yml job=ci-status run=39931677333 attempt=2";
 const NOTICE = "::notice title=api-budget::";
 const READ = 'f=$(mktemp -p "$RUNNER_TEMP"); cat >"$f"; api_budget_read';
@@ -28,25 +23,16 @@ const head = ({ status = 200, used, reset = 1792748042, resource = "core" }) =>
   `X-Ratelimit-Remaining: ${5000 - used}\r\nX-Ratelimit-Reset: ${reset}\r\nX-Ratelimit-Resource: ${resource}\r\n` +
   `X-Ratelimit-Used: ${used}\r\n\r\n`;
 
-function withDir(fn) {
-  const dir = tempDir("api-budget-");
-  try {
-    return fn(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function bash(dir, script, { input = "", env = {}, path = process.env.PATH } = {}) {
-  const result = spawnSync("bash", ["-c", `. "${LIB}"\n${script}`], {
-    input,
-    encoding: "utf8",
-    env: { PATH: path, RUNNER_TEMP: dir, TMPDIR: dir, ...RUNNER, ...env },
-  });
-  return { stdout: result.stdout, stderr: result.stderr, status: result.status, signal: result.signal };
-}
-
 const state = (dir, token) => readFileSync(join(dir, "api-budget", token), "utf8");
+
+const stopLine = (dir) => {
+  const [pool, until] = state(dir, "stop").trim().split(" ");
+  return [pool, Number(until)];
+};
+const stopFor = (dir) => {
+  const [pool, until] = stopLine(dir);
+  return [pool, until - Math.floor(Date.now() / 1000)];
+};
 
 const readEach = (dir, token, ...blocks) => blocks.forEach((input) => bash(dir, `${READ} ${token} "$f" >/dev/null`, { input }));
 
@@ -197,7 +183,7 @@ test("recordReading appends the same line shape, na for a missing or malformed v
 
 const PAT = ["ghp", "abcdefghijklmnopqrstuvwxyz0123456789"].join("_");
 const ROUTES = [
-  ...JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8")).routes.map(({ url, route, absent }) => [url, route, absent]),
+  ...VECTORS.routes.map(({ url, route, absent }) => [url, route, absent]),
   [`search/issues?q=repo:o/r+is:open&access_token=${PAT}`, "search/issues", [PAT, "access_token", "is:open"]],
   [`repos/o/r/contents/.github/${PAT}`, "repos/{repo}/contents/{x}/{x}", [PAT, ".github"]],
   [`user/${PAT}`, "user/{x}", [PAT]],
@@ -232,7 +218,7 @@ test("gh guard: a refusal on a stop rate-guard.mjs guessed names it a fallback",
     const refused = async (status, headers) => {
       rmSync(join(dir, "api-budget"), { recursive: true, force: true });
       await createRateLimitLatch(options).guard(async () => new Response(JSON.stringify({ message: "API rate limit exceeded for installation ID 1." }), { status, headers }))("https://api.github.com/repos/o/r");
-      const at = new Date(Number(readFileSync(stopFile, "utf8").split(" ")[1]) * 1000).toISOString().replace(".000Z", "Z");
+      const at = resetLabel(stopLine(dir)[1]);
       return { at, out: guarded(dir, ["200 4000 - {}"], "gh api repos/o/r/pulls/2 >/dev/null || true") };
     };
     const guess = await refused(403, {});
@@ -406,24 +392,27 @@ test("a stop the gh wrapper records for a refused call is the stop api_budget_em
     assert.equal(out.stdout, `${STOP}core ${reset} limit\n`);
   }));
 
+function filterEach(filter, inputs) {
+  const { stdout, stderr } = withDir((dir) => bash(dir, `jq -c "${filter}"`, { input: inputs.map((input) => JSON.stringify(input)).join("\n") }));
+  const results = stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  assert.equal(results.length, inputs.length, `one result for each input: ${stderr}`);
+  return { results, stderr };
+}
+
 test("api_budget_classify decides every rate-guard vector", () => {
-  const vectors = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
   const floor = apiLimits({ resolvedPath: "" })["github-token"]["read-floor"];
-  assert.ok(vectors.vectors.length > 0, "rate-guard.vectors.json holds vectors");
-  for (const vector of vectors.vectors) {
-    const input = { ...vector.input, now: vectors.vector_now * 1000, pool: poolOf(vector.input.url), floor };
-    const out = withDir((dir) => bash(dir, 'jq -c "$API_BUDGET_CLASSIFY"', { input: JSON.stringify(input) }));
-    assert.deepEqual(JSON.parse(out.stdout), vector.expect, `${vector.name}: ${out.stderr}`);
-  }
+  assert.ok(VECTORS.vectors.length > 0, "rate-guard.vectors.json holds vectors");
+  const { results, stderr } = filterEach(
+    "$API_BUDGET_CLASSIFY",
+    VECTORS.vectors.map(({ input }) => ({ ...input, now: VECTORS.vector_now * 1000, pool: poolOf(input.url), floor })),
+  );
+  for (const [i, vector] of VECTORS.vectors.entries()) assert.deepEqual(results[i], vector.expect, `${vector.name}: ${stderr}`);
 });
 
 test("api_budget's server error predicate decides every rate-guard vector's server_error", () => {
-  const vectors = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
-  assert.deepEqual(new Set(vectors.vectors.filter((v) => "server_error" in v).map((v) => v.server_error)), new Set([true, false]));
-  for (const vector of vectors.vectors) {
-    const out = withDir((dir) => bash(dir, 'jq -c "$API_BUDGET_SERVER_ERROR"', { input: JSON.stringify(vector.input) }));
-    assert.equal(JSON.parse(out.stdout), vector.server_error ?? false, `${vector.name}: ${out.stderr}`);
-  }
+  assert.deepEqual(new Set(VECTORS.vectors.filter((v) => "server_error" in v).map((v) => v.server_error)), new Set([true, false]));
+  const { results, stderr } = filterEach("$API_BUDGET_SERVER_ERROR", VECTORS.vectors.map(({ input }) => input));
+  for (const [i, vector] of VECTORS.vectors.entries()) assert.equal(results[i], vector.server_error ?? false, `${vector.name}: ${stderr}`);
 });
 
 function stubGh(dir) {
@@ -466,7 +455,7 @@ test("gh guard: a limited response sends no second call to its pool, and the err
     );
     assert.equal(out.stdout, "first=1\nsecond=1\npr=1\ngraphql=sent\n");
     assert.deepEqual(out.calls, ["api -i repos/o/r/pulls/1", "api -i graphql -f query=x"]);
-    const reset = new Date(Number(readFileSync(join(dir, "api-budget", "stop"), "utf8").split(" ")[1]) * 1000).toISOString().replace(".000Z", "Z");
+    const reset = resetLabel(stopLine(dir)[1]);
     assert.match(out.stderr, new RegExp(`::error::'gh api repos/o/r/pulls/1' hit GitHub's core API rate limit: no call to it before ${reset}`));
     assert.match(out.stderr, new RegExp(`::error::'gh api repos/o/r/pulls/2' was not sent: GitHub's core API rate limit holds until ${reset}`));
     assert.doesNotMatch(out.stderr, /::notice::/);
@@ -492,9 +481,9 @@ test("gh guard: retry-after stops every pool until it ends, and an ended stop le
     const out = guarded(dir, ['403 4000 120 {"message":"You have exceeded a secondary rate limit."}', "200 4000 - {}"], 'gh api repos/o/r >/dev/null; gh api graphql -f query=x || echo "refused=$?"');
     assert.equal(out.stdout, "refused=1\n");
     assert.equal(out.calls.length, 1);
-    const [pool, until] = readFileSync(join(dir, "api-budget", "stop"), "utf8").trim().split(" ");
+    const [pool, left] = stopFor(dir);
     assert.equal(pool, "*");
-    assert.ok(Math.abs(Number(until) - (Math.floor(Date.now() / 1000) + 120)) <= 5);
+    assert.ok(Math.abs(left - 120) <= 5);
     writeFileSync(join(dir, "api-budget", "stop"), `* ${Math.floor(Date.now() / 1000) - 1}\n`);
     assert.equal(guarded(dir, ["200 4000 - {}"], "gh api repos/o/r").calls.length, 1);
   }));
@@ -508,8 +497,8 @@ test("gh guard: a 5xx with retry-after alone holds every pool for it, as a serve
       const [pool, wait] = stopFor(dir);
       assert.equal(pool, "*");
       assert.ok(Math.abs(wait - 120) <= 5, String(wait));
-      const until = Number(readFileSync(join(dir, "api-budget", "stop"), "utf8").trim().split(" ")[1]);
-      const when = new Date(until * 1000).toISOString().replace(".000Z", "Z");
+      const [, until] = stopLine(dir);
+      const when = resetLabel(until);
       assert.equal(readFileSync(join(dir, "api-budget", "cause"), "utf8"), `* ${until} server-${status}\n`);
       assert.equal(
         out.stderr,
@@ -556,17 +545,12 @@ test("gh guard: a 5xx without retry-after holds nothing", () =>
     assert.equal(existsSync(join(dir, "api-budget", "stop")), false);
   }));
 
-const stopFor = (dir) => {
-  const [pool, until] = readFileSync(join(dir, "api-budget", "stop"), "utf8").trim().split(" ");
-  return [pool, Number(until) - Math.floor(Date.now() / 1000)];
-};
-
 test("gh guard: a paginated call that fails on a primary limit stops every pool for an hour, not a minute", () =>
   withDir((dir) => {
     const out = guarded(dir, ["fail gh: API rate limit exceeded for installation. (HTTP 403)"], 'gh api repos/o/r/pulls --paginate || true\ngh api repos/o/r || echo "refused=$?"');
     assert.equal(out.stdout, "refused=1\n");
     assert.equal(out.calls.length, 1);
-    const at = new Date(Number(readFileSync(join(dir, "api-budget", "stop"), "utf8").split(" ")[1]) * 1000).toISOString().replace(".000Z", "Z");
+    const at = resetLabel(stopLine(dir)[1]);
     assert.ok(out.stderr.includes(`no call to it before ${at} (${FALLBACK_NOTE}); the call returns 1\n`), out.stderr);
     assert.ok(out.stderr.includes(`::error::'gh api repos/o/r' was not sent: GitHub's core API rate limit holds until ${at} (${FALLBACK_NOTE})\n`), out.stderr);
     const [pool, left] = stopFor(dir);
@@ -616,7 +600,7 @@ test("gh guard: a paginated primary limit holds to the reset of the one open win
       assert.ok(left >= seconds - 5 && left <= seconds, `${label}: stopped for ${left}s`);
       assert.ok(out.stderr.includes(seconds === 900 ? "(x-ratelimit-reset of an earlier reading)" : `(${FALLBACK_NOTE})`), label);
       assert.equal(readFileSync(join(dir, "api-budget", "guessed"), "utf8"), readFileSync(join(dir, "api-budget", "stop"), "utf8"), label);
-      const at = new Date(Number(readFileSync(join(dir, "api-budget", "stop"), "utf8").split(" ")[1]) * 1000).toISOString().replace(".000Z", "Z");
+      const at = resetLabel(stopLine(dir)[1]);
       const refusal = `::error::'gh api repos/o/r/pulls/2' was not sent: GitHub's core API rate limit holds until ${at}`;
       assert.ok(out.stderr.includes(seconds === 900 ? `${refusal}\n` : `${refusal} (${FALLBACK_NOTE})\n`), `${label}: ${out.stderr}`);
       assert.equal(existsSync(join(dir, "api-budget", "fallback")), seconds !== 900, label);
@@ -672,6 +656,17 @@ test("gh guard: a -i call is counted in api-calls, and a 304 as not-modified", (
     );
     assert.equal(out.calls.length, 2);
     assert.match(out.stdout, /^::notice title=api-calls::github-token=1 not-modified=1 graphql=0 core-by-reset=\d+:1 core-unread=0\n$/);
+  }));
+
+test("gh guard: a -i call prints the whole answer once, keeps its exit code, and wins over a later pass-through flag", () =>
+  withDir((dir) => {
+    const out = guarded(
+      dir,
+      ['200 4000 - {"a":1}', '404 3999 - {"message":"Not Found"}'],
+      'gh api -i --paginate repos/o/r\nout=$(gh api --include repos/o/r) || echo "rc=$?"\ncat "$RUNNER_TEMP/api-budget/github-token"',
+    );
+    assert.deepEqual(out.calls, ["api -i --paginate repos/o/r", "api --include repos/o/r"]);
+    assert.match(out.stdout, /^HTTP\/2\.0 200 X\r\n(?:X-Ratelimit-\w+: \w+\r\n){4}\r\n\{"a":1\}\nrc=1\n200 5000 4000 na \d+ core repos\/\{repo\}\n404 5000 3999 na \d+ core repos\/\{repo\}\n$/);
   }));
 
 function scriptedGh(dir, lines) {

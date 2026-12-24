@@ -22,6 +22,7 @@ The script does four things:
 1. **CLI version check**: compares `ctx7 --version` (installed) with `npm view ctx7 version` (latest). With `--fix`, runs `npm install -g ctx7@latest`
 2. **Upstream skill fetch**: resolves the `upstash/context7` master commit once, then pulls `find-docs/SKILL.md` and `context7-cli/SKILL.md` at that commit
 3. **Baseline diff**: compares current upstream against the plugin's `vendor/find-docs/SKILL.md` (and `vendor/cli/SKILL.md`). Shows the diff as "what Upstash changed since the last review"
+   - The `context7-cli` files `references/docs.md` and `references/setup.md` have no vendored baseline: the script compares them between the commit in `upstream-version` and the current one
 4. **Manual-integration prompt**: if diff is non-empty, prints the new upstream guidance for review and the files that might need touching
 
 **The script does not auto-write changes into `SKILL.md` or context files.** Upstash's content is stylistically different (YAML folded descriptions, different frontmatter, etc.) and would clobber this plugin's additions (Windows gotcha, action dispatch, CLI-vs-MCP comparison). The human in the loop decides what to port.

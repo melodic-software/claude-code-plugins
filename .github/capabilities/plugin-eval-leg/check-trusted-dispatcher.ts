@@ -1,7 +1,7 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { readJsonFile } from "./shared.ts";
+import { type TrustedActorsDoc, isListedHuman, readJsonFile } from "./shared.ts";
 
 export interface TrustedDispatcherEnv {
   readonly GITHUB_RUN_ATTEMPT?: string | undefined;
@@ -13,11 +13,6 @@ export interface TrustedDispatcherEnv {
 export interface DispatcherGuardResult {
   readonly ok: boolean;
   readonly message?: string;
-}
-
-interface TrustedActorsDoc {
-  readonly version?: unknown;
-  readonly actors?: unknown;
 }
 
 const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
@@ -49,31 +44,8 @@ export function evaluateTrustedDispatcher(
       message: "::error::bot-actor: the lanes App bot cannot dispatch this lane",
     };
   }
-  if (!POSITIVE_INT_RE.test(actorId) || !env.LIST) {
-    return {
-      ok: false,
-      message: "::error::untrusted-actor: the dispatcher is not a listed human",
-    };
-  }
-  const parsed = readDoc(env.LIST);
-  if (!parsed) {
-    return {
-      ok: false,
-      message: "::error::untrusted-actor: the dispatcher is not a listed human",
-    };
-  }
-  const numericActor = Number(actorId);
-  const isListedHuman =
-    parsed.version === 1 &&
-    Array.isArray(parsed.actors) &&
-    parsed.actors.some(
-      (entry: unknown) =>
-        Boolean(entry) &&
-        typeof entry === "object" &&
-        (entry as { id?: unknown; kind?: unknown }).id === numericActor &&
-        (entry as { id?: unknown; kind?: unknown }).kind === "human",
-    );
-  if (!isListedHuman) {
+  const doc = POSITIVE_INT_RE.test(actorId) && env.LIST ? readDoc(env.LIST) : null;
+  if (!isListedHuman(doc, Number(actorId))) {
     return {
       ok: false,
       message: "::error::untrusted-actor: the dispatcher is not a listed human",

@@ -11,7 +11,7 @@ command -v git >/dev/null 2>&1 || {
 # shellcheck source=end-of-turn-seen.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/end-of-turn-seen.sh"
 
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "${T:?}"' EXIT
 git init -q "$T/repo"
 

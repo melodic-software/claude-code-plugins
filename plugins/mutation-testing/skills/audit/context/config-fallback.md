@@ -2,7 +2,7 @@
 
 How [`../SKILL.md`](../SKILL.md) Phase 0 resolves the config, what it falls back to when no layer
 supplies one, and what it does when the configured tool is missing. Under `--exercised`, these run
-in the order SKILL.md "The exercised scope" gives.
+in the order [`exercised-scope.md`](exercised-scope.md) "The exercised scope" gives.
 
 ## Config
 

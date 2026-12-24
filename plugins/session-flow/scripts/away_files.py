@@ -20,7 +20,11 @@ class FileScan(NamedTuple):
 
 
 def _lexists(path: Path) -> bool:
-    return path.is_symlink() or path.exists()
+    try:
+        path.lstat()
+    except OSError:
+        return False
+    return True
 
 
 def _pruned(dirpath: str, name: str, prune: set[str]) -> bool:
@@ -34,10 +38,7 @@ def scan_files(
     deadline = time.monotonic() + budget
     found = []
     for folder in watched:
-        top = Path(folder).resolve()
-        if not top.is_dir():
-            continue
-        for dirpath, dirnames, filenames in os.walk(top):
+        for dirpath, dirnames, filenames in os.walk(Path(folder).resolve()):
             if time.monotonic() > deadline:
                 return FileScan(found, False)
             dirnames[:] = sorted(d for d in dirnames if not _pruned(dirpath, d, prune))

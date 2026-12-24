@@ -1,28 +1,4 @@
-/**
- * Course extraction orchestrator.
- *
- * Delegates all platform-specific work to the adapter pattern:
- *   adapters/{platform}.js  — transcript, HLS, resources, metadata, auth
- *   lib/browser.js          — shared Playwright infrastructure
- *   lib/config.js           — platformConfig validation, adapter resolution
- *   @melodic/video-digestion/shared/result — Result type, structured logging
- *
- * Frame extraction (ffmpeg) stays here — it's provider-agnostic.
- *
- * Usage:
- *   node extract-course.js --course-dir <path> [options]
- *
- * Options:
- *   --course-dir       Path to directory containing course.json (required)
- *   --extract-frames   Also capture HLS URLs and extract video frames via ffmpeg
- *   --metadata-only    Only extract course metadata from the landing page, then exit
- *   --skip-transcripts Skip transcript extraction (useful when re-running for frames only)
- *   --no-headless      Show the browser window (default: headless)
- *   --show-browser     Force a visible browser window even when --headless is set
- */
-
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { extractSceneFrames } from "@melodic/video-digestion/frames/scene-detect";
@@ -34,7 +10,20 @@ import { createAdapter } from "./adapters/adapter-contract.js";
 import { createRunStats, runLessonExtraction } from "./extract-course-run.js";
 import { resolveAuthStatePath } from "./lib/auth-store.js";
 import { checkAuthAge, closeBrowser, launchBrowser } from "./lib/browser.js";
-import { courseBaseUrl, loadCourseDir, parseCliArgs, resolveLogLevel } from "./utils.js";
+import {
+  courseBaseUrl,
+  loadCourseDir,
+  parseCliArgs,
+  resolveLogLevel,
+  skipLessonTitles,
+  writeJson,
+} from "./utils.js";
+
+const PREFLIGHT_LABELS = {
+  videoPlayer: "video",
+  transcriptButton: "transcript-btn",
+  transcriptPanel: "transcript-panel",
+};
 
 let args;
 let log;
@@ -48,10 +37,6 @@ function bindCli() {
     "show-browser": { type: "boolean", default: false },
   });
   log = createLogger(resolveLogLevel(args));
-}
-
-function writeJson(path, data) {
-  writeFileSync(path, JSON.stringify(data, null, 2), "utf-8");
 }
 
 async function navigateWithFallback(page, url) {
@@ -68,20 +53,14 @@ async function navigateWithFallback(page, url) {
   }
 }
 
-async function extractFrames(hlsUrl, outputDir, referer, frameConfig = {}) {
-  const { method, count } = await extractSceneFrames(
-    hlsUrl,
-    outputDir,
-    {
-      sceneThreshold: frameConfig.sceneThreshold,
-      intervalFps: frameConfig.intervalFps,
-      minFramesForScene: frameConfig.minFramesForScene,
-      referer,
-    },
-    { log },
-  );
-
-  return { method, count };
+function extractFrames(
+  hlsUrl,
+  outputDir,
+  referer,
+  { sceneThreshold, intervalFps, minFramesForScene },
+) {
+  const options = { sceneThreshold, intervalFps, minFramesForScene, referer };
+  return extractSceneFrames(hlsUrl, outputDir, options, { log });
 }
 
 function ensureFfmpegAvailable() {
@@ -109,10 +88,11 @@ async function runPreflight({ adapter, page, platformCfg, context, browser }) {
     process.exit(1);
   }
 
-  const checks = preflightResult.data;
-  log.info(
-    `  Preflight: video=${checks.videoPlayer ? "✓" : "✗"} transcript-btn=${checks.transcriptButton ? "✓" : "✗"} transcript-panel=${checks.transcriptPanel ? "✓" : "✗"}`,
-  );
+  const checks = Object.entries(preflightResult.data).map(([name, value]) => {
+    const shown = typeof value === "boolean" ? (value ? "✓" : "✗") : value;
+    return `${PREFLIGHT_LABELS[name] ?? name}=${shown}`;
+  });
+  log.info(`  Preflight: ${checks.join(" ")}`);
   return preflightDurationMs;
 }
 
@@ -199,7 +179,7 @@ async function main() {
   if (cookieCount > 0) log.info(`  Injected ${cookieCount} saved cookies.`);
 
   const authStart = performance.now();
-  const authResult = await adapter.authenticate({
+  await adapter.authenticate({
     context,
     page,
     course,
@@ -207,8 +187,7 @@ async function main() {
     platformCfg,
   });
   const authDurationMs = Math.round(performance.now() - authStart);
-  const baseUrl = authResult?.baseUrl ?? courseBaseUrl(course.url);
-  log.info(`  Base: ${baseUrl}`);
+  log.info(`  Base: ${courseBaseUrl(course.url)}`);
   log.debug(`  Auth: ${authDurationMs}ms`);
 
   const preflightDurationMs = await runPreflight({
@@ -235,7 +214,7 @@ async function main() {
 
   log.info("\n  ----------------------------------------\n");
 
-  const skipTitles = new Set(platformCfg.skipLessonTitles ?? ["Rate this course"]);
+  const skipTitles = skipLessonTitles(platformCfg);
   const processable = course.modules
     .flatMap((m) => m.lessons)
     .filter((l) => l.duration && !skipTitles.has(l.title));

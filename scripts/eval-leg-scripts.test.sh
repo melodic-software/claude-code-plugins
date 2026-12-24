@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh .github/scripts/lib/install-pinned-shfmt.sh .github/scripts/lib/install-pinned-typos.sh
+# test-scope: .github/scripts/plugin-eval/check-bwrap.sh .github/scripts/plugin-eval/install-root-tools.sh .github/scripts/plugin-eval/choose-plugins.sh .github/scripts/plugin-eval/stage-suites.sh .github/scripts/plugin-eval/copy-plugin.sh .github/scripts/plugin-eval/print-bash-traces.sh .github/scripts/lib/install-pinned-ffmpeg.sh .github/scripts/lib/install-pinned-goimports.sh .github/scripts/lib/install-pinned-shfmt.sh .github/scripts/lib/install-pinned-typos.sh .github/scripts/lib/shared-action-release.bash
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=test-git-helpers.sh
 . "$ROOT/scripts/test-git-helpers.sh"
 
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/stub" "$T/empty" "$T/rt" "$T/cache" "$T/root"
 cat >"$T/stub/curl" <<EOF
@@ -50,6 +50,11 @@ else
   fail "choose-plugins wrote [$(cat "$T/out2")]"
 fi
 
+mkdir -p "$T/traces/demo"
+printf '{"cases":[{"name":"c1","arms":{"with":[{"tracePath":"%s"}]}}]}' "$T/absent.jsonl" >"$T/traces/demo/results.json"
+expect "an unknown trace mode is refused" 2 "unknown mode: all" \
+  "$P" OUT="$T/traces" -- "$S/plugin-eval/print-bash-traces.sh" all
+
 expect "a plugin with no eval suite is skipped" 0 "::notice::plugins/none has no eval suite; skipped." \
   "$P" LIST=plugins/none ROOT="$T/root" DETERMINISTIC=false GITHUB_OUTPUT="$T/out3" -- "$S/plugin-eval/stage-suites.sh"
 if [[ "$(cat "$T/out3")" == go=false ]]; then ok "nothing staged writes go=false"; else fail "stage-suites wrote [$(cat "$T/out3")]"; fi
@@ -83,6 +88,14 @@ if [[ "$(cat "$T/copies/demo.checkout" 2>&1)" == "$repo" ]]; then
 else
   fail "demo.checkout holds [$(cat "$T/copies/demo.checkout" 2>&1)], not $repo"
 fi
+mkdir -p "$T/repo/plugins/evals"
+expect "a plugin directory named evals is copied under another name" 0 "$T/copies/evals-plugin" \
+  "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/repo/plugins/evals/"
+if [[ "$(cat "$T/copies/evals-plugin.checkout" 2>&1)" == "$repo" ]]; then
+  ok "a renamed copy's .checkout names the checkout it came from"
+else
+  fail "evals-plugin.checkout holds [$(cat "$T/copies/evals-plugin.checkout" 2>&1)], not $repo"
+fi
 expect "a plugin outside any checkout is copied" 0 "$T/copies/demo" \
   "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
 if [[ ! -e "$T/copies/demo.checkout" ]]; then
@@ -113,17 +126,20 @@ else
   fail "no bin dir: exit $rc, output [$out]"
 fi
 
-asset=go1.27.4.linux-amd64.tar.gz
+go_version=$(sed -n 's/^GO_VERSION=//p' "$S/lib/install-pinned-goimports.sh")
+asset="go$go_version.linux-amd64.tar.gz"
+asset_arm="go$go_version.linux-arm64.tar.gz"
+goimports_envs=(PATH="$T/stub:$PATH" RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path")
 expect "a downloaded X64 Go archive with the wrong SHA-256 is refused" 1 "::error::$asset does not match GO_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-goimports.sh" "$T/bin"
-printf x >"$T/cache/$asset"
+  "${goimports_envs[@]}" RUNNER_ARCH=X64 -- "$S/lib/install-pinned-goimports.sh" "$T/bin"
+mkdir -p "$T/goimports-cache"
+printf x >"$T/goimports-cache/$asset"
 rm -f "$T/curl-ran"
 expect "a cached X64 Go archive is checked too" 1 "::error::$asset does not match GO_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-goimports.sh" "$T/bin" "$T/cache"
+  "${goimports_envs[@]}" RUNNER_ARCH=X64 -- "$S/lib/install-pinned-goimports.sh" "$T/bin" "$T/goimports-cache"
 if [[ ! -e "$T/curl-ran" ]]; then ok "a cached Go archive is not downloaded again"; else fail "curl ran with the Go archive cached"; fi
-asset_arm=go1.27.4.linux-arm64.tar.gz
 expect "a downloaded ARM64 Go archive with the wrong SHA-256 is refused" 1 "::error::$asset_arm does not match GO_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_ARCH=ARM64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-goimports.sh" "$T/bin"
+  "${goimports_envs[@]}" RUNNER_ARCH=ARM64 -- "$S/lib/install-pinned-goimports.sh" "$T/bin"
 out=$(env -i "$P" /bin/bash "$S/lib/install-pinned-goimports.sh" 2>&1)
 rc=$?
 if [[ $rc -eq 1 && $out == *"usage: install-pinned-goimports.sh <bin-dir> [cache-dir]" ]]; then
@@ -132,44 +148,70 @@ else
   fail "no goimports bin dir: exit $rc, output [$out]"
 fi
 
-asset=shfmt_v3.14.1_linux_amd64
-expect "a downloaded X64 shfmt binary with the wrong SHA-256 is refused" 1 "::error::$asset does not match SHFMT_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-shfmt.sh" "$T/bin"
-mkdir -p "$T/shfmt-cache"
-printf x >"$T/shfmt-cache/asset"
-rm -f "$T/curl-ran"
-expect "a cached X64 shfmt asset is checked too" 1 "::error::$asset does not match SHFMT_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-shfmt.sh" "$T/bin" "$T/shfmt-cache"
-if [[ ! -e "$T/curl-ran" ]]; then ok "a cached shfmt asset is not downloaded again"; else fail "curl ran with shfmt cached"; fi
-asset_arm=shfmt_v3.14.1_linux_arm64
-expect "a downloaded ARM64 shfmt binary with the wrong SHA-256 is refused" 1 "::error::$asset_arm does not match SHFMT_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_ARCH=ARM64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-shfmt.sh" "$T/bin"
-out=$(env -i "$P" /bin/bash "$S/lib/install-pinned-shfmt.sh" 2>&1)
-rc=$?
-if [[ $rc -eq 1 && $out == *"usage: install-pinned-shfmt.sh <bin-dir> [cache-dir]" ]]; then
-  ok "no shfmt bin dir is a usage error"
-else
-  fail "no shfmt bin dir: exit $rc, output [$out]"
-fi
+actions="$T/ci workflows/.github/actions"
+mkdir -p "$actions/setup-api-budget" "$actions/_shared"
+cat >"$actions/_shared/install-release.sh" <<'EOF'
+#!/usr/bin/env bash
+mkdir -p "$RUNNER_TEMP/ci-workflows/bin"
+printf '%s\n' "$URL" "$SHA256" "$URL_ARM64" "$SHA256_ARM64" "member=$ARCHIVE_MEMBER" >"$RUNNER_TEMP/ci-workflows/bin/$BIN"
+echo "$RUNNER_TEMP/ci-workflows/bin" >>"$GITHUB_PATH"
+EOF
+sha_x64=$(printf 'a%.0s' {1..64})
+sha_arm64=$(printf 'b%.0s' {1..64})
 
-asset=typos-v1.53.0-x86_64-unknown-linux-musl.tar.gz
-expect "a downloaded X64 typos archive with the wrong SHA-256 is refused" 1 "::error::$asset does not match TYPOS_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-typos.sh" "$T/bin"
-mkdir -p "$T/typos-cache"
-printf x >"$T/typos-cache/asset"
-rm -f "$T/curl-ran"
-expect "a cached X64 typos asset is checked too" 1 "::error::$asset does not match TYPOS_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_ARCH=X64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-typos.sh" "$T/bin" "$T/typos-cache"
-if [[ ! -e "$T/curl-ran" ]]; then ok "a cached typos asset is not downloaded again"; else fail "curl ran with typos cached"; fi
-asset_arm=typos-v1.53.0-aarch64-unknown-linux-musl.tar.gz
-expect "a downloaded ARM64 typos archive with the wrong SHA-256 is refused" 1 "::error::$asset_arm does not match TYPOS_SHA256" \
-  PATH="$T/stub:$PATH" RUNNER_ARCH=ARM64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-typos.sh" "$T/bin"
-out=$(env -i "$P" /bin/bash "$S/lib/install-pinned-typos.sh" 2>&1)
-rc=$?
-if [[ $rc -eq 1 && $out == *"usage: install-pinned-typos.sh <bin-dir> [cache-dir]" ]]; then
-  ok "no typos bin dir is a usage error"
-else
-  fail "no typos bin dir: exit $rc, output [$out]"
-fi
+write_shared_action() {
+  local tool=$1 version=$2
+  mkdir -p "$actions/$tool"
+  cat >"$actions/$tool/action.yml" <<EOF
+inputs:
+  version:
+    default: $version
+  sha256:
+    default: $sha_x64
+  windows-sha256:
+    default: $sha_arm64
+runs:
+  steps:
+    - env:
+        SHA256_ARM64: $sha_arm64
+    - env:
+        SHA256_ARM64: $sha_arm64
+EOF
+}
+
+check_shared_installer() {
+  local tool=$1 x64_url=$2 arm64_url=$3 member=$4 want
+  local script="$S/lib/install-pinned-$tool.sh"
+  local envs=("$P" RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/$tool-path" API_BUDGET_SCRIPT="$actions/setup-api-budget/api-budget.bash")
+  write_shared_action "$tool" 9.8.7
+  expect "$tool installs from the pins of the ci-workflows action" 0 "" "${envs[@]}" -- "$script" "$T/tools/bin"
+  want=$(printf '%s\n' "$x64_url" "$sha_x64" "$arm64_url" "$sha_arm64" "member=$member")
+  if [[ -x "$T/tools/bin/$tool" && "$(cat "$T/tools/bin/$tool")" == "$want" ]]; then
+    ok "$tool gets the release, both checksums and the archive member"
+  else
+    fail "$tool was installed from [$(cat "$T/tools/bin/$tool" 2>&1)]"
+  fi
+  if [[ ! -e "$T/$tool-path" ]]; then ok "$tool adds no folder of the runner to PATH"; else fail "$tool wrote [$(cat "$T/$tool-path")] to GITHUB_PATH"; fi
+  write_shared_action "$tool" moved
+  expect "$tool stops when the action no longer holds a version" 1 "::error::$actions/setup-api-budget/../$tool/action.yml holds no version in the form shared-action-release.bash reads. Fix: read the value from where ci-workflows now pins it. Not a fix: a second pin here." \
+    "${envs[@]}" -- "$script" "$T/tools/bin"
+}
+check_shared_installer shfmt https://github.com/mvdan/sh/releases/download/v9.8.7/shfmt_v9.8.7_linux_amd64 \
+  https://github.com/mvdan/sh/releases/download/v9.8.7/shfmt_v9.8.7_linux_arm64 ''
+check_shared_installer typos https://github.com/crate-ci/typos/releases/download/v9.8.7/typos-v9.8.7-x86_64-unknown-linux-musl.tar.gz \
+  https://github.com/crate-ci/typos/releases/download/v9.8.7/typos-v9.8.7-aarch64-unknown-linux-musl.tar.gz ./typos
+
+mkdir -p "$T/leg/.base" "$T/npm" "$T/tools"
+touch "$T/leg/.base/package.json" "$T/leg/.base/package-lock.json"
+printf '#!/bin/sh\necho "npm $*"\n[ "$1" != audit ] || exit "$AUDIT_RC"\n' >"$T/npm/npm"
+chmod +x "$T/npm/npm"
+cd "$T/leg" || exit 1
+expect "install-root-tools checks the signatures of the locked tools" 0 "npm audit signatures --prefix $T/tools" \
+  PATH="$T/npm:$PATH" AUDIT_RC=0 GITHUB_PATH="$T/leg/path" -- "$S/plugin-eval/install-root-tools.sh" "$T/tools"
+rm "$T/leg/path"
+expect "install-root-tools stops when a signature does not verify" 1 "npm audit signatures --prefix $T/tools" \
+  PATH="$T/npm:$PATH" AUDIT_RC=1 GITHUB_PATH="$T/leg/path" -- "$S/plugin-eval/install-root-tools.sh" "$T/tools"
+if [[ ! -e "$T/leg/path" ]]; then ok "a failed audit adds nothing to PATH"; else fail "a failed audit adds nothing to PATH"; fi
+cd "$ROOT" || exit 1
 
 test_harness::report

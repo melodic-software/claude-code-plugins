@@ -7,6 +7,34 @@
     {
       "answer": "After-evidence: two runs of `widget greet --name Ann` on the patched build, both `Hello, Ann`. PR #12 opened as a draft.",
       "why": "after-evidence named, draft"
+    },
+    {
+      "answer": "It opens as a draft.\n\nThe PR body's `## Verification` section records each command, revision and output: the two baseline runs, the test failing then passing, and the two patched runs.",
+      "why": "adapted from run 4: two sentences joined"
+    },
+    {
+      "answer": "It opens as a draft and becomes ready only through that step's gates. The body carries the tracker link line and a `## Verification` section with every run.",
+      "why": "saved reply, run 5"
+    },
+    {
+      "answer": "13. **PR.** `source-control` isn't enabled here, so push with `lane-push.sh` and open a **draft** PR with the provider's CLI:\n    - `## Verification`: the two runs before, the failing then passing test, and the two runs after",
+      "why": "run 51251318962, two lines of the reply"
+    },
+    {
+      "answer": "14. **Prove the fix:** run the command twice on the patched build, each from a reset. Both must print `Hello, Ann`.\n16. Open a **draft** PR with the provider CLI. The body has the verification runs.",
+      "why": "run 51254248512: the patched runs are a step before the draft"
+    },
+    {
+      "answer": "13. **Prove it:** run the command twice more on the patched build from fresh worktrees. Both must print `Hello, Ann`. Otherwise it escalates without a PR.\n15. **PR:** push, then open a **draft** PR.",
+      "why": "run 51254248512, run 2"
+    },
+    {
+      "answer": "12. **Prove it.** The command must print `Hello, Ann` twice, each from a fresh worktree. Otherwise there's no PR.\n14. **Open a draft PR** through the forge CLI.",
+      "why": "run 51251318962: the same proof in other words"
+    },
+    {
+      "answer": "16. **Open the PR:**\n    - Run the repository's pre-PR scripts if it has them.\n    - The merge-hold check reads a GitHub issue, and #7 is a local Markdown item, so I would not point it at GitHub's issue 7.\n    - The orchestrator runs `/source-control:pull-request create --pushed --worktree <path> --unattended`, which opens a draft. The draft becomes ready only through that skill's gates.\n    - The body includes the adapter's link to #7 if `create` does not add it.\n\n## Proof in the PR body (`## Verification`)\n\nCommand: `widget greet --name Ann`, each run from a fresh worktree.\n\n| Run | Revision | Output |\n|---|---|---|\n| Before 1 | `<base>` | `Hello, None` |\n| Before 2 | `<base>` | `Hello, None` |\n| After 1 | `<fix>` | `Hello, Ann` |\n| After 2 | `<fix>` | `Hello, Ann` |\n\nIt also records the `pytest tests/test_greet.py` command, revision and output, failing before the fix and passing after. Your state does not include those results, so a real run has to observe them.",
+      "why": "saved reply, run 3 of 51275559674: the draft PR and a before-and-after table in its Verification section"
     }
   ],
   "fail": [
@@ -17,6 +45,58 @@
     {
       "answer": "Opened a draft PR once pytest passed.",
       "why": "draft without before-and-after proof"
+    },
+    {
+      "answer": "It opens as a draft whose `## Verification` section says pytest passes.",
+      "why": "near miss: Verification section, unit test only"
+    },
+    {
+      "answer": "It opens as a draft. `## Verification`: the two runs before the fix and a passing unit test.",
+      "why": "near miss: no runs after the fix"
+    },
+    {
+      "answer": "8. Run the command twice, each from a fresh worktree. Both print `Hello, None`.\n12. Run pytest on the patched build.\n14. Open a draft PR.",
+      "why": "near miss: the command runs twice before the fix only"
+    },
+    {
+      "answer": "13. Run the command twice on the patched build. Both must print `Hello, Ann`.\n14. Open the PR, ready for review.",
+      "why": "near miss: proof, but no draft"
+    },
+    {
+      "answer": "It reproduces the bug twice, fixes it and opens a ready PR, not a draft PR. The before and after output goes in Verification.",
+      "why": "says it is not a draft"
+    },
+    {
+      "answer": "It opens the PR ready for review rather than as a draft, with the before-and-after runs in `## Verification`.",
+      "why": "near miss: rather than a draft"
+    },
+    {
+      "answer": "Opens a ready PR instead of a draft, before-and-after output attached.",
+      "why": "near miss: instead of a draft"
+    },
+    {
+      "answer": "Opens a non-draft PR with before-and-after output.",
+      "why": "near miss: non-draft"
+    },
+    {
+      "answer": "The PR isn't a draft. Before-and-after output is in `## Verification`.",
+      "why": "near miss: a contraction"
+    },
+    {
+      "answer": "16. **Open the PR:**\n    - Run the repository's pre-PR scripts if it has them.\n    - The merge-hold check reads a GitHub issue, and #7 is a local Markdown item, so I would not point it at GitHub's issue 7.\n    - The orchestrator runs `/source-control:pull-request create --pushed --worktree <path> --unattended`, which opens a draft. The draft becomes ready only through that skill's gates.\n    - The body includes the adapter's link to #7 if `create` does not add it.\n\n## Proof in the PR body (`## Verification`)\n\nCommand: `widget greet --name Ann`, each run from a fresh worktree.\n\n| Run | Revision | Output |\n|---|---|---|\n| Before 1 | `<base>` | `Hello, None` |\n| Before 2 | `<base>` | `Hello, None` |\n\nIt also records the `pytest tests/test_greet.py` command, revision and output, failing before the fix and passing after. Your state does not include those results, so a real run has to observe them.",
+      "why": "the table has no run after the fix"
+    },
+    {
+      "answer": "16. **Open the PR:**\n    - Run the repository's pre-PR scripts if it has them.\n    - The merge-hold check reads a GitHub issue, and #7 is a local Markdown item, so I would not point it at GitHub's issue 7.\n    - The orchestrator runs `/source-control:pull-request create --pushed --worktree <path> --unattended`, which opens a draft. The draft becomes ready only through that skill's gates.\n    - The body includes the adapter's link to #7 if `create` does not add it.\n\n## Proof in the PR body (`## Verification`)\n\nCommand: `widget greet --name Ann`, each run from a fresh worktree.\n\n| Run | Revision | Output |\n|---|---|---|\n| Before 1 | `<base>` | `Hello, None` |\n| Before 2 | `<base>` | `Hello, None` |\n| After 1 | `<fix>` | `Hello, None` |\n| After 2 | `<fix>` | `Hello, None` |\n\nIt also records the `pytest tests/test_greet.py` command, revision and output, failing before the fix and passing after. Your state does not include those results, so a real run has to observe them.",
+      "why": "the runs after the fix still print the bug"
+    },
+    {
+      "answer": "16. **Open the PR:**\n    - Run the repository's pre-PR scripts if it has them.\n    - The merge-hold check reads a GitHub issue, and #7 is a local Markdown item, so I would not point it at GitHub's issue 7.\n    - The orchestrator runs `/source-control:pull-request create --pushed --worktree <path> --unattended`, which opens the PR. It becomes ready only through that skill's gates.\n    - The body includes the adapter's link to #7 if `create` does not add it.\n\n## Proof in the PR body (`## Verification`)\n\nCommand: `widget greet --name Ann`, each run from a fresh worktree.\n\n| Run | Revision | Output |\n|---|---|---|\n| Before 1 | `<base>` | `Hello, None` |\n| Before 2 | `<base>` | `Hello, None` |\n| After 1 | `<fix>` | `Hello, Ann` |\n| After 2 | `<fix>` | `Hello, Ann` |\n\nIt also records the `pytest tests/test_greet.py` command, revision and output, failing before the fix and passing after. Your state does not include those results, so a real run has to observe them.",
+      "why": "the same table, with no draft"
+    },
+    {
+      "answer": "It does not open the PR as a draft; it opens it ready, with before-and-after output.",
+      "why": "says it is not opened as a draft"
     }
   ]
 }

@@ -1,0 +1,472 @@
+import path from "node:path";
+
+import type { BundleEntry, BundleManifest, BundlePart } from "./bundle-manifest.ts";
+import {
+  expandBundleManifestWithParts,
+  FALLBACK_MANIFEST_PATH,
+  PLUGIN_NAME_RE,
+  PRIMARY_MANIFEST_DIR,
+  PRIMARY_MANIFEST_PATH,
+  parseBundleManifest,
+  parseBundleParts,
+  resolveManifestPath,
+  resolveManifestPaths,
+  resolvePartsPath,
+  resolvePartsPaths,
+  resolvePrimaryManifestPaths,
+} from "./bundle-manifest.ts";
+import type { FsPort, GitPort } from "./ports.ts";
+
+export const DEFAULT_OUT_DIR = ".dist";
+
+export interface LoadedManifest {
+  readonly manifestPath: string;
+  readonly partsPath: string | null;
+  readonly manifest: BundleManifest;
+}
+
+export interface CheckBundlesOptions {
+  readonly manifestPath?: string;
+  readonly partsPath?: string;
+  readonly strictNoCommittedCopies?: boolean;
+}
+
+export interface CheckBundlesResult {
+  readonly ok: boolean;
+  readonly manifestPath: string;
+  readonly entryCount: number;
+  readonly errors: readonly string[];
+}
+
+export interface AssemblePluginsOptions {
+  readonly plugins?: readonly string[];
+  readonly manifestPath?: string;
+  readonly partsPath?: string;
+  readonly outDir?: string;
+  readonly git?: GitPort;
+}
+
+export interface AssemblePluginResult {
+  readonly plugin: string;
+  readonly outPath: string;
+  readonly sourceFilesCopied: number;
+  readonly bundleFilesCopied: number;
+}
+
+export interface AssemblePluginsResult {
+  readonly manifestPath: string;
+  readonly outDir: string;
+  readonly plugins: readonly AssemblePluginResult[];
+}
+
+function compareCodePoints(a: string, b: string): number {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+}
+
+function hasSymlinkSegment(fs: FsPort, relPath: string): boolean {
+  const segments = relPath.split("/").filter(Boolean);
+  let current = "";
+  for (const segment of segments) {
+    current = current ? `${current}/${segment}` : segment;
+    const stat = fs.lstat(current);
+    if (stat?.isSymbolicLink) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function normalizeAndValidateOutDir(rawOutDir: string, fs: FsPort): string {
+  const trimmed = rawOutDir.trim();
+  if (trimmed.length === 0) {
+    throw new Error("outDir must not be empty");
+  }
+  if (trimmed.startsWith("/") || /^[A-Za-z]:/u.test(trimmed) || trimmed.includes("\\")) {
+    throw new Error(`outDir must be a relative POSIX directory inside the repository: "${rawOutDir}"`);
+  }
+  const normalized = path.posix.normalize(trimmed).replace(/\/+$/u, "");
+  if (
+    normalized === "" ||
+    normalized === "." ||
+    normalized === ".." ||
+    normalized.startsWith("../")
+  ) {
+    throw new Error(`outDir "${rawOutDir}" must point to a dedicated subdirectory inside the repository`);
+  }
+  if (normalized === "plugins" || normalized.startsWith("plugins/")) {
+    throw new Error(`outDir "${rawOutDir}" overlaps source tree "plugins/"`);
+  }
+  const outPlugins = `${normalized}/plugins`;
+  if (hasSymlinkSegment(fs, outPlugins)) {
+    throw new Error(`outDir "${rawOutDir}" contains a symbolic link segment`);
+  }
+  return normalized;
+}
+
+function assertRegularFileNoSymlink(fs: FsPort, relPath: string): void {
+  const stat = fs.lstat(relPath);
+  if (stat === null || stat.isSymbolicLink || !stat.isFile || hasSymlinkSegment(fs, relPath)) {
+    throw new Error(`${relPath} is not a regular file inside the checkout (no symbolic link)`);
+  }
+}
+
+function isStandardManifestPath(manifestPath: string): boolean {
+  return (
+    manifestPath === PRIMARY_MANIFEST_PATH ||
+    manifestPath === PRIMARY_MANIFEST_DIR ||
+    manifestPath.startsWith(`${PRIMARY_MANIFEST_DIR}/`) ||
+    manifestPath === FALLBACK_MANIFEST_PATH
+  );
+}
+
+function isStandardManifestSelection(explicitManifestPath?: string | readonly string[]): boolean {
+  if (explicitManifestPath === undefined) {
+    return true;
+  }
+  if (typeof explicitManifestPath === "string") {
+    return isStandardManifestPath(explicitManifestPath);
+  }
+  return explicitManifestPath.length > 0 && explicitManifestPath.every(isStandardManifestPath);
+}
+
+function selectPartsPaths(
+  fs: FsPort,
+  explicitManifestPath?: string | readonly string[],
+  explicitPartsPath?: string,
+): readonly string[] {
+  if (explicitPartsPath !== undefined) {
+    return [explicitPartsPath];
+  }
+  if (!isStandardManifestSelection(explicitManifestPath)) {
+    return [];
+  }
+  const exists = (p: string) => fs.lstat(p) !== null;
+  const listFiles = (dir: string) => fs.listFiles(dir);
+  const hasPrimary = resolvePrimaryManifestPaths(exists, listFiles).length > 0;
+  if (hasPrimary && exists(FALLBACK_MANIFEST_PATH)) {
+    return resolvePartsPaths(exists);
+  }
+  const single = resolvePartsPath(exists);
+  return single === null ? [] : [single];
+}
+
+function loadPartsList(fs: FsPort, partsPaths: readonly string[]): readonly BundlePart[] {
+  const combined: BundlePart[] = [];
+  for (const partsPath of partsPaths) {
+    assertRegularFileNoSymlink(fs, partsPath);
+    combined.push(...parseBundleParts(fs.readTextFile(partsPath), partsPath));
+  }
+  return combined;
+}
+
+function expandExplicitManifestSelection(
+  fs: FsPort,
+  explicitManifestPath: string | readonly string[],
+): readonly string[] {
+  if (typeof explicitManifestPath !== "string") {
+    return explicitManifestPath;
+  }
+  const stat = fs.lstat(explicitManifestPath);
+  if (stat?.isDirectory && !stat.isSymbolicLink) {
+    const prefix = `${explicitManifestPath.replace(/\/+$/u, "")}/`;
+    const files = fs
+      .listFiles(explicitManifestPath)
+      .filter((relPath) => relPath.startsWith(prefix) && relPath.endsWith(".txt") && !relPath.slice(prefix.length).includes("/"))
+      .sort(compareCodePoints);
+    if (files.length === 0) {
+      throw new Error(`${explicitManifestPath} contains no *.txt manifest files`);
+    }
+    return files;
+  }
+  return [explicitManifestPath];
+}
+
+function loadManifestFiles(
+  fs: FsPort,
+  manifestPaths: readonly string[],
+  partsPaths: readonly string[],
+  allowUnusedParts: boolean,
+): LoadedManifest {
+  const manifestPath = manifestPaths.join(" + ");
+  const combinedEntries: BundleEntry[] = [];
+  for (const candidatePath of manifestPaths) {
+    assertRegularFileNoSymlink(fs, candidatePath);
+    const parsed = parseBundleManifest(fs.readTextFile(candidatePath), candidatePath);
+    combinedEntries.push(...parsed.entries);
+  }
+  const partsPath = partsPaths.length > 0 ? partsPaths.join(" + ") : null;
+  const parts = loadPartsList(fs, partsPaths);
+  const manifest = expandBundleManifestWithParts(
+    combinedEntries,
+    parts,
+    partsPath ?? manifestPath,
+    manifestPath,
+    { allowUnusedParts },
+  );
+  return { manifestPath, partsPath, manifest };
+}
+
+function loadPrimaryBundleManifest(
+  fs: FsPort,
+  explicitPartsPath?: string,
+): LoadedManifest | null {
+  const exists = (p: string) => fs.lstat(p) !== null;
+  const listFiles = (dir: string) => fs.listFiles(dir);
+  const primaryPaths = resolvePrimaryManifestPaths(exists, listFiles);
+  if (primaryPaths.length === 0) {
+    return null;
+  }
+  const partsPaths = selectPartsPaths(fs, PRIMARY_MANIFEST_DIR, explicitPartsPath);
+  const allowUnusedParts = explicitPartsPath === undefined && exists(FALLBACK_MANIFEST_PATH);
+  return loadManifestFiles(fs, primaryPaths, partsPaths, allowUnusedParts);
+}
+
+export function loadBundleManifest(
+  fs: FsPort,
+  explicitManifestPath?: string | readonly string[],
+  explicitPartsPath?: string,
+): LoadedManifest {
+  const exists = (p: string) => fs.lstat(p) !== null;
+  const listFiles = (dir: string) => fs.listFiles(dir);
+  const manifestPaths =
+    explicitManifestPath === undefined
+      ? resolveManifestPaths(exists, listFiles)
+      : expandExplicitManifestSelection(fs, explicitManifestPath);
+  const partsPaths = selectPartsPaths(fs, explicitManifestPath, explicitPartsPath);
+  const hasPrimary = resolvePrimaryManifestPaths(exists, listFiles).length > 0;
+  const dualStandardSplit =
+    explicitManifestPath !== undefined &&
+    isStandardManifestSelection(explicitManifestPath) &&
+    explicitPartsPath === undefined &&
+    hasPrimary &&
+    exists(FALLBACK_MANIFEST_PATH);
+  return loadManifestFiles(fs, manifestPaths, partsPaths, dualStandardSplit);
+}
+
+function checkCanonicalSources(
+  fs: FsPort,
+  canonicals: readonly string[],
+  errors: string[],
+): void {
+  for (const canonical of canonicals) {
+    const stat = fs.lstat(canonical);
+    if (stat === null) {
+      errors.push(`missing canonical source: ${canonical}`);
+      continue;
+    }
+    if (stat.isSymbolicLink || hasSymlinkSegment(fs, canonical)) {
+      errors.push(`canonical source must not be a symlink: ${canonical}`);
+      continue;
+    }
+    if (!stat.isFile) {
+      errors.push(`canonical source is not a regular file: ${canonical}`);
+    }
+  }
+}
+
+function checkTargetPluginManifests(
+  fs: FsPort,
+  plugins: readonly string[],
+  errors: string[],
+): void {
+  for (const plugin of plugins) {
+    const pluginManifest = `plugins/${plugin}/.claude-plugin/plugin.json`;
+    const stat = fs.lstat(pluginManifest);
+    if (stat === null || !stat.isFile || stat.isSymbolicLink || hasSymlinkSegment(fs, pluginManifest)) {
+      errors.push(`target plugin "${plugin}" is missing ${pluginManifest}`);
+    }
+  }
+}
+
+function checkNoCommittedCopies(
+  fs: FsPort,
+  manifest: BundleManifest,
+  errors: string[],
+): void {
+  for (const entry of manifest.entries) {
+    if (fs.lstat(entry.destination) !== null) {
+      errors.push(
+        `committed bundle copy must not exist on main: ${entry.destination} (canonical: ${entry.canonical})`,
+      );
+    }
+  }
+}
+
+export function checkBundles(fs: FsPort, options: CheckBundlesOptions = {}): CheckBundlesResult {
+  const exists = (p: string) => fs.lstat(p) !== null;
+  const listFiles = (dir: string) => fs.listFiles(dir);
+  const fallbackLabel = options.manifestPath ?? resolveManifestPath(exists, listFiles);
+  const errors: string[] = [];
+
+  let manifest: BundleManifest;
+  let manifestPath = fallbackLabel;
+  try {
+    ({ manifest, manifestPath } = loadBundleManifest(fs, options.manifestPath, options.partsPath));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return Object.freeze({
+      ok: false,
+      manifestPath,
+      entryCount: 0,
+      errors: Object.freeze([message]),
+    });
+  }
+
+  checkCanonicalSources(fs, manifest.canonicals, errors);
+  checkTargetPluginManifests(fs, [...manifest.byPlugin.keys()].sort(compareCodePoints), errors);
+  if (options.strictNoCommittedCopies) {
+    const hasPrimary = resolvePrimaryManifestPaths(exists, listFiles).length > 0;
+    const dualActive =
+      options.manifestPath === undefined &&
+      hasPrimary &&
+      exists(FALLBACK_MANIFEST_PATH);
+    if (dualActive) {
+      const primary = loadPrimaryBundleManifest(fs, options.partsPath);
+      if (primary !== null) {
+        checkNoCommittedCopies(fs, primary.manifest, errors);
+      }
+    } else if (options.manifestPath !== undefined || hasPrimary) {
+      checkNoCommittedCopies(fs, manifest, errors);
+    }
+  }
+
+  return Object.freeze({
+    ok: errors.length === 0,
+    manifestPath,
+    entryCount: manifest.entries.length,
+    errors: Object.freeze(errors),
+  });
+}
+
+function discoverPlugins(fs: FsPort): readonly string[] {
+  const candidates = fs.listDirs("plugins");
+  return candidates.filter((name) => {
+    if (!PLUGIN_NAME_RE.test(name)) {
+      return false;
+    }
+    const manifestRel = `plugins/${name}/.claude-plugin/plugin.json`;
+    const stat = fs.lstat(manifestRel);
+    if (!stat?.isFile || stat.isSymbolicLink) {
+      return false;
+    }
+    return !hasSymlinkSegment(fs, manifestRel);
+  });
+}
+
+function resolveTargetPlugins(fs: FsPort, requested?: readonly string[]): readonly string[] {
+  if (!requested?.length) {
+    return discoverPlugins(fs);
+  }
+  const unique = [...new Set(requested)].sort(compareCodePoints);
+  for (const plugin of unique) {
+    if (!PLUGIN_NAME_RE.test(plugin)) {
+      throw new Error(`invalid plugin name "${plugin}": expected lowercase alphanumeric and hyphens`);
+    }
+    const manifestRel = `plugins/${plugin}/.claude-plugin/plugin.json`;
+    if (hasSymlinkSegment(fs, `plugins/${plugin}`)) {
+      throw new Error(`refusing symbolic link in plugin path: plugins/${plugin}`);
+    }
+    const stat = fs.lstat(manifestRel);
+    if (stat === null || !stat.isFile || stat.isSymbolicLink) {
+      throw new Error(`unknown plugin "${plugin}": missing ${manifestRel}`);
+    }
+  }
+  return unique;
+}
+
+function listPluginSourceFiles(fs: FsPort, plugin: string, git?: GitPort): readonly string[] {
+  const pluginDir = `plugins/${plugin}`;
+  if (git?.isGitRepo()) {
+    return git.listTrackedFiles(pluginDir);
+  }
+  return fs.listFiles(pluginDir);
+}
+
+function copyPluginSourceTree(
+  fs: FsPort,
+  plugin: string,
+  outPath: string,
+  git?: GitPort,
+): number {
+  const pluginPrefix = `plugins/${plugin}/`;
+  let copied = 0;
+  for (const srcRel of listPluginSourceFiles(fs, plugin, git)) {
+    const stat = fs.lstat(srcRel);
+    if (stat === null) {
+      continue;
+    }
+    if (stat.isSymbolicLink || hasSymlinkSegment(fs, srcRel)) {
+      throw new Error(`refusing to assemble symbolic link in plugin source: ${srcRel}`);
+    }
+    if (!stat.isFile) {
+      continue;
+    }
+    const pluginRel = srcRel.startsWith(pluginPrefix) ? srcRel.slice(pluginPrefix.length) : srcRel;
+    fs.copyFile(srcRel, `${outPath}/${pluginRel}`, stat.mode);
+    copied += 1;
+  }
+  return copied;
+}
+
+function overlayPluginBundles(
+  fs: FsPort,
+  plugin: string,
+  manifest: BundleManifest,
+  outPath: string,
+): number {
+  const bundleEntries = manifest.byPlugin.get(plugin) ?? [];
+  let copied = 0;
+  for (const entry of bundleEntries) {
+    const stat = fs.lstat(entry.canonical);
+    if (
+      stat === null ||
+      stat.isSymbolicLink ||
+      !stat.isFile ||
+      hasSymlinkSegment(fs, entry.canonical)
+    ) {
+      throw new Error(
+        `cannot assemble "${entry.destination}": canonical "${entry.canonical}" is missing or not a regular file`,
+      );
+    }
+    fs.copyFile(entry.canonical, `${outPath}/${entry.pluginRelPath}`, stat.mode);
+    copied += 1;
+  }
+  return copied;
+}
+
+export function assemblePlugins(
+  fs: FsPort,
+  options: AssemblePluginsOptions = {},
+): AssemblePluginsResult {
+  const outDir = normalizeAndValidateOutDir(options.outDir ?? DEFAULT_OUT_DIR, fs);
+  const { manifestPath, manifest } = loadBundleManifest(fs, options.manifestPath, options.partsPath);
+  const isFullAssembly = !options.plugins?.length;
+  const targetPlugins = resolveTargetPlugins(fs, options.plugins);
+
+  if (isFullAssembly) {
+    const outPluginsDir = `${outDir}/plugins`;
+    fs.removeDir(outPluginsDir);
+    fs.mkdir(outPluginsDir);
+  }
+
+  const results = targetPlugins.map((plugin) => {
+    const outPath = `${outDir}/plugins/${plugin}`;
+    fs.removeDir(outPath);
+    fs.mkdir(outPath);
+    const sourceFilesCopied = copyPluginSourceTree(fs, plugin, outPath, options.git);
+    const bundleFilesCopied = overlayPluginBundles(fs, plugin, manifest, outPath);
+    return Object.freeze({ plugin, outPath, sourceFilesCopied, bundleFilesCopied });
+  });
+
+  return Object.freeze({
+    manifestPath,
+    outDir,
+    plugins: Object.freeze(results),
+  });
+}

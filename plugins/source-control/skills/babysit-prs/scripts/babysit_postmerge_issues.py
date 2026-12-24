@@ -1,5 +1,3 @@
-"""Demotion/quarantine issue readers, formatters, filing, comments, and Work status writes."""
-
 from __future__ import annotations
 
 import importlib
@@ -47,9 +45,6 @@ def _pm() -> ModuleType:
 def _demotion_issues(
     owner: str, name: str, filers: Iterable[str], *, state: str
 ) -> list[dict[str, Any]]:
-    """Every issue (no pull request) one of `filers` opened in `state`:
-    `open` for a reader that keeps only open issues, `all` for one that
-    reopens a closed record."""
     pm = _pm()
     issues: list[dict[str, Any]] = []
     for filer in dict.fromkeys(filers):
@@ -63,9 +58,6 @@ def _demotion_issues(
 
 
 def _record_detail(failure: Failure) -> str:
-    """The failure's detail as a record states it: each newly failing check
-    cut to its job name (a gate's annotation title is free text), and any
-    character outside the fix-issue rule dropped."""
     if not failure.checks:
         return _RECORD_TEXT.sub("", failure.detail)
     head = failure.detail.partition("; newly failing: ")[0]
@@ -180,9 +172,6 @@ def _quarantine_body(q: Quarantine, branch: str, days: int) -> str:
 
 
 def _set_bug_type(owner: str, name: str, number: int) -> None:
-    """Set Issue Type Bug on an issue just filed. It is a separate write that
-    only warns on failure: a personal account has no Issue Types, and a
-    rejected type must not cost the issue."""
     try:
         _pm()._write(
             [
@@ -212,7 +201,9 @@ def _filer_notes(
     ]
 
 
-def _post_comment(owner: str, name: str, number: Any, body: str) -> None:
+def _post_comment(
+    owner: str, name: str, number: Any, body: str, label: str | None = None
+) -> None:
     _pm()._write(
         [
             "api",
@@ -222,7 +213,7 @@ def _post_comment(owner: str, name: str, number: Any, body: str) -> None:
             "-f",
             f"body={body}",
         ],
-        f"comment on #{number}",
+        label or f"comment on #{number}",
     )
 
 
@@ -238,11 +229,6 @@ class _FileQuarantinesRequest:
 
 
 def file_quarantines(*args: Any, **kwargs: Any) -> None:
-    """File one quarantine issue per suite with no open one, with no label and
-    no assignee so intake triage hands it to a lane, or comment each new
-    sighting on the open one. Only the filers' issues and comments count.
-    Appends issue numbers to `report["issues"]` and `report["comments"]`;
-    raises `PostMergeReadError` or `PostMergeWriteError`."""
     req = _FileQuarantinesRequest(*args, **kwargs)
     pm = _pm()
     owner, name = _split_repo(req.repo)
@@ -307,10 +293,6 @@ def _issue_status(owner: str, name: str) -> policy.IssueStatusConfig | None:
 def set_issue_status(
     repo: str, number: int, status: policy.IssueStatusConfig, state: str
 ) -> None:
-    """Set issue `number`'s Work status field to `state` with one POST
-    (write-status.mjs writeState). Raise `PostMergeWriteError` when `status`
-    maps no option to `state`, the write fails, or GitHub keeps another
-    option; no label stands in for a field that did not land."""
     pm = _pm()
     option = next((o for o, s in status.options if s == state), None)
     try:
@@ -341,9 +323,6 @@ def set_issue_status(
 def _hold_record(
     owner: str, name: str, number: int, status: policy.IssueStatusConfig
 ) -> None:
-    """Set record `number`'s Work status field to `NEEDS_HUMAN_STATE`
-    (`set_issue_status`), as file-demotion-issues.yml does: a failed
-    write raises and is reported, with no label added in its place."""
     _pm().set_issue_status(f"{owner}/{name}", number, status, NEEDS_HUMAN_STATE)
 
 

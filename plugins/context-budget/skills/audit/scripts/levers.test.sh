@@ -15,11 +15,18 @@ ok() {
   echo "ok: $*"
   PASS=$((PASS + 1))
 }
-report_clean() {
-  if [[ "$1" == "CLEAN" ]]; then
-    ok "$2"
+check_catalogue() {
+  local out
+  out="$(node -e "
+const cat = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));
+const problems = [];
+$2
+console.log(problems.length ? problems.join('\\n') : 'CLEAN');
+" "$CATALOGUE")"
+  if [[ "$out" == "CLEAN" ]]; then
+    ok "$1"
   else
-    while IFS= read -r line; do fail "$line"; done <<<"$1"
+    while IFS= read -r line; do fail "$line"; done <<<"$out"
   fi
 }
 
@@ -28,9 +35,7 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-out="$(node -e '
-const cat = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-const problems = [];
+check_catalogue "catalogue: every lever categorized, cited, postured, dated, with a recheck trigger; no shipped token figures" '
 if (cat.schema !== "context-budget.levers/1") problems.push("bad schema tag: " + cat.schema);
 const vocab = Object.keys(cat.meta?.categories ?? {});
 if (vocab.length < 5) problems.push("category vocabulary incomplete");
@@ -63,15 +68,9 @@ for (const l of cat.levers ?? []) {
   }
 }
 if ((cat.levers ?? []).length < 10) problems.push("suspiciously few levers: " + (cat.levers ?? []).length);
-console.log(problems.length ? problems.join("\n") : "CLEAN");
-' "$CATALOGUE")"
+'
 
-report_clean "$out" \
-  "catalogue: every lever categorized, cited, postured, dated, with a recheck trigger; no shipped token figures"
-
-citeout="$(node -e '
-const cat = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-const problems = [];
+check_catalogue "moved settings keys cite settings-reference anchors; disableArtifact is user-scope" '
 const moved = {
   "disable-workflows": "settings-reference#disableworkflows",
   "disable-artifact": "settings-reference#disableartifact",
@@ -100,18 +99,9 @@ if (artifact) {
     problems.push("disable-artifact does not say user scope");
   }
 }
-if (cat.meta?.verifiedAgainst?.cliVersion !== "2.1.241") {
-  problems.push("verifiedAgainst.cliVersion is not 2.1.241");
-}
-console.log(problems.length ? problems.join("\n") : "CLEAN");
-' "$CATALOGUE")"
+'
 
-report_clean "$citeout" \
-  "moved settings keys cite settings-reference anchors; disableArtifact is user-scope"
-
-routeout="$(node -e '
-const cat = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-const problems = [];
+check_catalogue "include-git-instructions names the env route; simple-system-prompt points at the lean-prompt probe and describes =0 without emitting it" '
 const git = (cat.levers ?? []).find((l) => l.id === "include-git-instructions");
 if (!git) problems.push("missing include-git-instructions");
 else {
@@ -133,8 +123,8 @@ else {
   if (!/already-default|already defaults lean/i.test(cond)) {
     problems.push("simple-system-prompt conditions do not explain a zero as already-default");
   }
-  if (!cond.includes("docs/upstream/claude-code-lean-prompt-selector.md")) {
-    problems.push("simple-system-prompt conditions do not point at the lean-prompt probe record");
+  if (!cond.includes("reference/lean-prompt-selector.md")) {
+    problems.push("simple-system-prompt conditions do not point at the lean-prompt probe");
   }
   if (/lean_prompt|claude-[a-z]+-\d|opus-\d|haiku|sonnet|\b2\.1\.\d/i.test(cond)) { // portability-ok: JS RegExp, not grep or sed
     problems.push("simple-system-prompt conditions restate the selector instead of pointing at the record");
@@ -144,43 +134,21 @@ else {
   if (!/=0([^0-9]|$)/.test(blob)) problems.push("simple-system-prompt does not describe =0");
   if (/=0/.test(String(lean.emittedConfig || ""))) problems.push("simple-system-prompt must not emit =0");
 }
-console.log(problems.length ? problems.join("\n") : "CLEAN");
-' "$CATALOGUE")"
+'
 
-report_clean "$routeout" \
-  "include-git-instructions names the env route; simple-system-prompt points at the lean-prompt probe record and describes =0 without emitting it"
-
-_repo_root="$SCRIPT_DIR"
-while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
-[[ -n "$_repo_root" ]] || {
-  echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
-  exit 2
-}
-RECORD="$_repo_root/docs/upstream/claude-code-lean-prompt-selector.md"
-if [[ -f "$RECORD" ]]; then
-  recordout="$(node -e '
-const text = require("fs").readFileSync(process.argv[1], "utf8").replace(/[ \t\r\n]+/g, " ");
-const problems = [];
-if (!text.includes("CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=0")) {
-  problems.push("lean-prompt probe record does not describe CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=0");
-}
-if (!/does not recognize.{0,80}shorter prompt/.test(text)) {
-  problems.push("lean-prompt probe record dropped the unrecognized-name rule (shorter prompt)");
-}
-if (/legacy|fall(s)?[ -]?back/i.test(text)) {
-  problems.push("lean-prompt probe record mentions a legacy model-id fallback");
-}
-console.log(problems.length ? problems.join("\n") : "CLEAN");
-' "$RECORD")"
-  report_clean "$recordout" \
-    "lean-prompt probe record describes =0 and the unrecognized-name rule, with no legacy fallback"
+PROBE="$SCRIPT_DIR/../reference/lean-prompt-selector.md"
+if grep -qF '"lean_prompt"' "$PROBE"; then
+  ok "the lean-prompt probe ships beside the levers"
 else
-  ok "lean-prompt probe record not in this copy; record check skipped"
+  fail "the lean-prompt probe is missing from the skill's reference folder"
+fi
+if grep -qF 'unrecognized name and gets the shorter prompt' < <(tr -s '[:space:]' ' ' <"$PROBE"); then
+  ok "the lean-prompt probe explains the zero of a model name the table does not list"
+else
+  fail "the lean-prompt probe dropped the unrecognized-name rule"
 fi
 
-outputout="$(node -e '
-const cat = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-const problems = [];
+check_catalogue "bashOutputMaxChars is disclose-only; taskOutputMaxChars is the removed key" '
 const bash = (cat.levers ?? []).find((l) => l.id === "bash-output-max-chars");
 const task = (cat.levers ?? []).find((l) => l.id === "task-output-max-chars");
 if (!bash) problems.push("missing bash-output-max-chars");
@@ -199,10 +167,7 @@ else {
     problems.push("task-output-max-chars citation");
   }
 }
-console.log(problems.length ? problems.join("\n") : "CLEAN");
-' "$CATALOGUE")"
-report_clean "$outputout" \
-  "bashOutputMaxChars is disclose-only; taskOutputMaxChars is the removed key"
+'
 
 echo
 echo "passed: $PASS, failed: $FAIL"

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The fixture suites hold shell source as literal data on purpose.
-# shellcheck disable=SC2016
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -8,7 +6,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 c="$TMP_ROOT/checkout"
 mkdir -p "$c/scripts/lib" "$c/tests"

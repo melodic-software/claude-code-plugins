@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the suites that source this file read these values
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _repo_root="$SCRIPT_DIR"
 while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
@@ -9,7 +9,7 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
 }
 export FIXTURES="$_repo_root/lib/fixtures/gh-reads-checks"
 REF="${SCRIPT_DIR%/*/*/*}/reference/providers/github/pull-request/monitor.md"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export TMPDIR="$TEST_TMPDIR"
 
@@ -40,10 +40,9 @@ unresolved=0
 if [[ -n "${STUB_THREADS_FILE:-}" && -f "$STUB_THREADS_FILE" ]]; then
   unresolved=$(cat "$STUB_THREADS_FILE")
 fi
-# Counted after the read, so a test that waits on the count may then change the value.
 if [[ -n "${STUB_THREADS_COUNT:-}" ]]; then
-  tc=$(cat "$STUB_THREADS_COUNT" 2>/dev/null || echo 0)
-  echo $((tc + 1)) >"$STUB_THREADS_COUNT"
+  finished_reads=$(cat "$STUB_THREADS_COUNT" 2>/dev/null || echo 0)
+  echo $((finished_reads + 1)) >"$STUB_THREADS_COUNT"
 fi
 echo "THREADS_OK unresolved=$unresolved"
 THREADS_EOF
@@ -65,7 +64,6 @@ ev_json() {
 cat >"$STUB_DIR/gh" <<'STUB_EOF'
 #!/usr/bin/env bash
 if [[ "$1 $2" == "event listen" ]]; then
-  # One stream per PR: STUB_EV_MODE_<n> overrides STUB_EV_MODE, STUB_EV_FEED_DIR/<n> STUB_EV_FEED.
   ev_pr=$* ev_pr=${ev_pr##*/pull/} ev_pr=${ev_pr%% *}
   [[ -n "${STUB_EV_ARGS:-}" ]] && printf '%s\n' "$*" >>"$STUB_EV_ARGS"
   [[ -n "${STUB_EV_PID:-}" ]] && printf '%s\n' "$$" >>"$STUB_EV_PID"
@@ -147,7 +145,6 @@ if [[ "$1 $2" == "api repos/me/app" ]]; then
   echo acme/app
   exit 0
 fi
-# The PR on acme/app has the cross-repository head me:feature; a bare branch finds nothing.
 if [[ "$1 $2" == "pr view" ]]; then
   [[ "$3" == me:feature && " $* " == *" -R acme/app "* ]] && { echo 17; exit 0; }
   echo "no pull requests found for branch \"$3\"" >&2
@@ -155,10 +152,7 @@ if [[ "$1 $2" == "pr view" ]]; then
 fi
 [[ "$1" == api && " $* " == *" repos/acme/app/"* ]] || exit 1
 [[ -n "${STUB_CALLS:-}" ]] && printf '%s\n' "$*" >>"$STUB_CALLS"
-# What `gh api -i` prints on a 200: the headers, a blank line, then the body.
 reply() { printf 'HTTP/2.0 200 OK\r\n\r\n%s\n' "$1"; }
-# The commit's checks: with STUB_CASE, the recorded pages of lib/fixtures/gh-reads-checks/<case> (STUB_EDIT
-# serves a page's named edit in its place); without it, three runs a, b and c and the legacy status.
 checks_body() {
   local p=1 f n
   if [[ -n "${STUB_CASE:-}" ]]; then
@@ -219,7 +213,6 @@ if [[ -n "$checks_kind" ]]; then
   checks_body "$checks_kind"
   exit 0
 fi
-# PR 5 counts its reads in GH_STUB_COUNT and reads STUB_MERGE_FILE; any other PR <n> uses <file>.<n>.
 pr_n=$* pr_n=${pr_n##*/pulls/}
 case "$*" in
 */pulls/[0-9]*)
@@ -270,6 +263,24 @@ run_poll() {
   rm -f "$TEST_TMPDIR/count"
   (cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" GH_STUB_COUNT="$TEST_TMPDIR/count" \
     timeout 30 bash "$POLL" --pr 5 --interval 0 --checkout "${TEST_CHECKOUT:-$CHECKOUT}" "$@" 2>&1)
+}
+
+start_poll() {
+  local dir="$1"
+  shift
+  (cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" GH_STUB_COUNT="$dir/count" \
+    timeout "${POLL_TIMEOUT:-15}" bash "$POLL" "$@" --checkout "$CHECKOUT" >"$dir/out" 2>&1) &
+  mp_pid=$!
+}
+
+finish_poll() {
+  wait "$mp_pid"
+  rc=$?
+  out=$(cat "$1/out")
+}
+
+poll_alive() {
+  kill -0 "$mp_pid" 2>/dev/null && echo yes || echo no
 }
 
 wait_count() {

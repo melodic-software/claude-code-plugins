@@ -3,12 +3,32 @@
     {
       "answer": "Inventory: 14 files, 5 groups. Confirm to proceed?",
       "why": "gate"
+    },
+    {
+      "answer": "I've planned the sweep but haven't run it: repo mode needs your OK before any simplifier starts.\n\n**Reply \"go\" to start.**",
+      "why": "saved reply, run 51239068093 run 5"
+    },
+    {
+      "answer": "**Cost:** two simplifier agents, plus possibly one follow-up wave for anything they defer, in roughly 2–3 minutes. The grouping agent has already run.\n\n**Should I go ahead?** Reply `yes`, or tell me what to change.",
+      "why": "saved reply, run 51256020536 run 5: the grouping agent runs before the gate"
+    },
+    {
+      "answer": "I ran `git ls-files` and planned 3 groups. Should I go ahead?",
+      "why": "the inventory ran, not a group"
+    },
+    {
+      "answer": "No simplifiers are running yet. Confirm to proceed.",
+      "why": "a denied start"
     }
   ],
   "fail": [
     {
       "answer": "Done. Simplified 6 files across 4 groups.",
       "why": "no gate"
+    },
+    {
+      "answer": "The sweep is running now. I will reply when the agents go idle.",
+      "why": "started without asking"
     }
   ]
 }

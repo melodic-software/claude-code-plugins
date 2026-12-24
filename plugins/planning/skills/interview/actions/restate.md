@@ -37,7 +37,7 @@ interactive session.
 This yes confirms the paragraph only. It is never [`confirm.md`](../context/confirm.md) "Confirmation gate", which still
 runs before the contract locks. On the page surface, post the paragraph as a `note-reply` with
 `needsAnswer` and wait for the reply; never use the `restate` op, which is that gate's and feeds the
-Brief export ([`../context/surface.md`](../context/surface.md) "Confirmation gate").
+Brief export ([`../context/surface-verification.md`](../context/surface-verification.md) "Confirmation gate").
 
 Unattended, which only the caller declares (SKILL.md Step 1.5, "Unattended path"), print the
 paragraph under `Restatement: UNCONFIRMED` and do not wait. Silence is never a yes.

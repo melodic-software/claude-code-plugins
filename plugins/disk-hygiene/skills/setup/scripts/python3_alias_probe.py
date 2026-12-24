@@ -9,11 +9,11 @@ running anything) instead of launching an interpreter. The launcher skips the
 stub and falls through to ``python``, then ``py -3``, so a stub alone is not a
 launch failure. It is still reported, because the aliases ship as a pair and
 ``py`` exists only where real Python is installed, so a stubbed ``python3``
-usually means the whole ladder resolves nothing, and a hook that fails to launch
-blocks nothing: the guard emits neither exit code 2 nor a ``deny`` permission
-decision — the only two ways a PreToolUse hook blocks a tool call — and Claude
-Code lets the destructive Bash/PowerShell command proceed UNGUARDED. A naive
-``python3 --version`` probe does not surface this cleanly:
+usually means the whole ladder resolves nothing. The guard then cannot run: the
+launcher denies ``hygiene.py`` commands and the clean skill's own guarded calls
+and blocks ``/disk-hygiene:clean``, while every other Bash/PowerShell command
+proceeds unchecked, with a notice. A naive ``python3 --version`` probe does not
+surface this cleanly:
 it pops the Store or hangs. This probe therefore *inspects* the resolution instead
 of executing it.
 
@@ -139,8 +139,9 @@ def classify(path: Path | None) -> dict[str, object]:
                     f"{_NAME} resolves to a zero-length WindowsApps App Execution Alias stub "
                     f"({path}). It opens the Microsoft Store instead of running an interpreter, so the "
                     "guard's launcher skips this rung and falls through to `python`, then `py -3`. "
-                    "This verdict describes the first rung only — it is not the setup verdict: the "
-                    "guard fails open only where the whole ladder is exhausted. Where a later rung "
+                    "This verdict describes the first rung only — it is not the setup verdict: only "
+                    "where the whole ladder is exhausted can the guard not run, and there the launcher "
+                    "denies `hygiene.py` commands. Where a later rung "
                     "resolves a supported interpreter the install is healthy, and the residual is that "
                     "a bare `python3` typed by hand still opens the Store. To clear that: disable the "
                     "`python3` App execution alias (Settings > Apps > Advanced app settings > App "

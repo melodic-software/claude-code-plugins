@@ -1,10 +1,11 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test, type Engine } from 'claude-code/testing'
 
-import type { On } from 'claude-code'
+import type { EngineInterface, On } from 'claude-code'
 
 import { snapshotPath } from '../../context-zone-reader.js'
+import { ctxOf } from '../core/context.js'
 import { EVENING, fixturePath, QUIET, startRoom, type Room } from '../core/testing.js'
-import { HOLD_MS } from './claude-tv.js'
+import { HOLD_MS, engineStart, hooks, piece } from './claude-tv.js'
 import { BUILT } from './index.js'
 
 const workOf = (world: number) => Math.floor(world / 40) % 2
@@ -21,11 +22,11 @@ async function watch(room: Room, ms: number, changes: { at: number; world: numbe
 const HOME = '/srv/tester'
 const SID = 'session-1'
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
+const snapshotText = (word: string, until: number) => JSON.stringify({ session_id: SID, valid_until: iso(until), zone: word, context_window: {} })
+const measure = ($: Engine) => $.session.measure({ context: { window: 100, tokens: 99, percent: 99 }, rateLimits: [], changed: ['context'] })
 
-/** The context-usage snapshot for SID: a zone word valid until `until`, or none. */
 type Snapshot = { word: string; until: number } | undefined
 
-/** Answers the reads claude-tv makes: the session id, HOME, and the snapshot at its published path. */
 function publish(on: On): { set: (snap: Snapshot) => void } {
   let snap: Snapshot
   const path = snapshotPath(HOME, SID)
@@ -33,7 +34,7 @@ function publish(on: On): { set: (snap: Snapshot) => void } {
   on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
   on('fs.read', (_, e) => {
     if (fixturePath(e.path) !== path || snap === undefined) return { deny: `ENOENT: ${e.path}` }
-    return { value: JSON.stringify({ session_id: SID, valid_until: iso(snap.until), zone: snap.word, context_window: {} }) }
+    return { value: snapshotText(snap.word, snap.until) }
   })
   return { set: next => (snap = next) }
 }
@@ -49,6 +50,29 @@ if (BUILT.includes('claude-tv')) {
     const room = await startRoom($, on)
     expect(zoneIn((await room.values())?.world ?? -1)).toBe(2)
     await room.unmount()
+  })
+
+  test('a measure before the room starts is passed on, and the start reads the word published by then', async () => {
+    const handlers = new Map<string, ($: EngineInterface, e: unknown, next: (e: unknown) => unknown) => unknown>()
+    hooks(((name: string, fn: never) => void handlers.set(name, fn)) as never)
+    let word = 'heavy'
+    const $ = {
+      session: { id: async () => SID },
+      clock: { now: async () => EVENING },
+      env: { get: async (name: string) => (name === 'HOME' ? HOME : undefined) },
+      fs: {
+        read: async (path: string) => {
+          if (fixturePath(path) !== snapshotPath(HOME, SID)) throw new Error(`ENOENT: ${path}`)
+          return snapshotText(word, EVENING + 3_600_000)
+        },
+      },
+    } as unknown as EngineInterface
+    const measured = { changed: ['context'] }
+    expect(handlers.get('session.measure')!($, measured, e => e)).toBe(measured)
+    word = 'moderate'
+    const ctx = ctxOf($)
+    await engineStart($, ctx)
+    expect(piece.fields?.(ctx).zone).toBe(1)
   })
 
   test('with no snapshot at load the zone is 0', SIGNAL_OPTS, async ($, on) => {
@@ -68,7 +92,6 @@ if (BUILT.includes('claude-tv')) {
     const start = (turnId: string, agentId?: string) => $.turn.start({ text: '', turnId, ...(agentId === undefined ? {} : { agentId }) })
     const complete = (turnId: string, agentId?: string) =>
       $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId, reason: 'answer', ...(agentId === undefined ? {} : { agentId }) })
-    const measure = () => $.session.measure({ context: { window: 100, tokens: 99, percent: 99 }, rateLimits: [], changed: ['context'] })
     const now = async (): Promise<number> => (await room.values())?.world ?? -1
     const changes: { at: number; world: number }[] = []
     await watch(room, 7000, changes)
@@ -124,7 +147,7 @@ if (BUILT.includes('claude-tv')) {
     ]
     for (const [snap, zone] of steps) {
       published.set(snap)
-      await measure()
+      await measure($)
       await watch(room, 7000, changes)
       expect(zoneIn(await now()), JSON.stringify(snap ?? 'no snapshot')).toBe(zone)
     }
@@ -150,7 +173,7 @@ if (BUILT.includes('claude-tv')) {
   test('a context read that finishes after a newer one does not set the zone', SIGNAL_MID_OPTS, async ($, on) => {
     on('session.measure', (_, e) => ({ changed: e.changed }))
     const path = snapshotPath(HOME, SID)
-    const snapshot = (word: string) => JSON.stringify({ session_id: SID, valid_until: iso(EVENING + 3_600_000), zone: word, context_window: {} })
+    const snapshot = (word: string) => snapshotText(word, EVENING + 3_600_000)
     let held: { word: string; release?: () => void } | undefined
     on('session.id', () => ({ value: SID }))
     on('env.get', (_, e) => ({ value: e.name === 'HOME' ? HOME : undefined }))
@@ -162,14 +185,13 @@ if (BUILT.includes('claude-tv')) {
       return { value: snapshot(hold.word) }
     })
     const room = await startRoom($, on)
-    const measure = () => $.session.measure({ context: { window: 100, tokens: 99, percent: 99 }, rateLimits: [], changed: ['context'] })
     const changes: { at: number; world: number }[] = []
 
     held = { word: 'heavy' }
-    await measure()
+    await measure($)
     for (let i = 0; i < 50 && held.release === undefined; i++) await room.clock.advance(10)
     expect(held.release).toBeDefined()
-    await measure()
+    await measure($)
     await watch(room, 7000, changes)
     expect(zoneIn((await room.values())?.world ?? -1)).toBe(1)
     held.release?.()

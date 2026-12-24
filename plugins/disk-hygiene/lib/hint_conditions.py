@@ -1,16 +1,3 @@
-"""Conditions a hint's match must also meet before the hint is kept.
-
-A hint's optional ``requires`` object narrows a glob match with facts the walk
-cannot express as a name: a file that holds no bytes, a sibling or child that
-must be absent, a text no named config file may contain. Every requirement
-fails closed: a fact that cannot be read counts as unmet, and the hint is
-dropped.
-
-Evaluation reads the entries the walk already recorded, plus one ``lstat`` per
-named sibling or child and one read per named config file (cached for the
-scan). It never lists a directory, so it adds no ``os.scandir`` call to a scan.
-"""
-
 from __future__ import annotations
 
 import os
@@ -22,7 +9,7 @@ REQUIREMENTS = ("zero_bytes", "absent_siblings", "absent_children", "unreference
 
 
 class ConditionError(ValueError):
-    """Raised on a malformed ``requires`` object."""
+    pass
 
 
 def _names(value: Any, field: str, *, bare: bool) -> None:
@@ -68,8 +55,6 @@ def validate_requires(requires: Any) -> None:
 
 
 class _Facts:
-    """Lazily built, per-scan facts shared by every entry's evaluation."""
-
     def __init__(
         self,
         entries: list[dict[str, Any]],
@@ -85,19 +70,20 @@ class _Facts:
         self._file_bytes: dict[Path, bytes | None] = {}
 
     def content_dirs(self) -> set[str]:
-        """Directories holding a non-directory or an unwalked descendant."""
         if self._content_dirs is None:
             found: set[str] = set()
-            for entry in self.entries:
-                if entry["kind"] != "directory":
-                    found.update(str(p) for p in PurePosixPath(entry["path"]).parents)
-            for unknown in self.unwalked:
-                found.update(str(p) for p in PurePosixPath(unknown).parents)
+            contents = (
+                entry["path"] for entry in self.entries if entry["kind"] != "directory"
+            )
+            for path in (*contents, *self.unwalked):
+                for parent in map(str, PurePosixPath(path).parents):
+                    if parent in found:
+                        break
+                    found.add(parent)
             self._content_dirs = found
         return self._content_dirs
 
     def file_bytes(self, path: Path) -> bytes | None:
-        """File contents, b"" when absent, None when it exists but cannot be read."""
         if path not in self._file_bytes:
             try:
                 self._file_bytes[path] = path.read_bytes()
@@ -109,7 +95,6 @@ class _Facts:
 
 
 def _present(directory: Path, names: list[str], field: str) -> str | None:
-    """'field: why' for the first name present or uncheckable, else None."""
     for name in names:
         try:
             os.lstat(directory / name)
@@ -151,7 +136,6 @@ def _unmet_unreferenced(spec: dict[str, Any], facts: _Facts) -> str | None:
 def _unmet(
     requires: dict[str, Any], entry: dict[str, Any], facts: _Facts
 ) -> str | None:
-    """The first unmet requirement as 'name: detail', or None when all hold."""
     path = facts.target.joinpath(*PurePosixPath(entry["path"]).parts)
     if requires.get("zero_bytes"):
         detail = _unmet_zero_bytes(entry, facts)
@@ -178,12 +162,6 @@ def apply(
     home: Path | None,
     unwalked: set[str],
 ) -> int:
-    """Drop each matched hint whose requirements fail; return how many were dropped.
-
-    A dropped hint is recorded on the entry as ``unmet_hint_conditions``
-    (``hint_id`` and ``detail``) so the report can say why a name that looks
-    like a leftover is not one.
-    """
     conditional = {hint["id"]: hint["requires"] for hint in hints if "requires" in hint}
     if not conditional:
         return 0

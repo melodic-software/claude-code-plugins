@@ -34,7 +34,7 @@ adapter's subtree, in the JSON form the adapter reads:
 | `host` | yes | Bare hostname of the instance. Receives the credential, so it is validated before any request. |
 | `scopes` | yes | Non-empty array. The declared read scope **and** the authorization boundary. A verb refuses an item outside it even when the credential can see it. |
 | `auth_env` | yes | **Name of** the environment variable holding the credential. The credential itself is never written to this tracked file. |
-| `host_suffix` | no | Your own pin on `host`. Default: `none — Gitea / Forgejo is self-hosted, so there is no vendor domain to pin against`. |
+| `host_suffix` | no | Your own pin on `host`. Default: none. Gitea / Forgejo is self-hosted, so there is no vendor domain to pin against. |
 | `allow_custom_domain` | no | `true` opts out of the suffix pin. Explicit and diffable. |
 
 ## Security posture
@@ -71,9 +71,11 @@ Generated from the skill's hardened skeleton, which tracks the `jira` seed's gua
 | `add-sub-item` | `false` | exit `6` at the capability gate |
 | `list-items` | `true` | implemented, tested |
 | `list-sub-items` | `false` | exit `6` at the capability gate |
+| `change-link` | `true` | implemented, tested |
 | `capabilities` | `true` | generated, complete |
 
-A verb declared `false` exits `6` at the core capability gate with a clear message:
+`capabilities.json` declares every verb not listed here `false`. A verb declared `false` exits `6`
+at the core capability gate with a clear message:
 explicit degradation, never a silent no-op or a faked result. Declare a verb
 `true` only after its provider mapping is written: a scaffold that still calls
 `wit_gitea_unimplemented` exits `1`, which is what stops unfinished work
@@ -81,13 +83,16 @@ from being read as a provider limitation.
 
 ## Verifying
 
+Run these from the root of the `work-items` plugin: the copy that `/work-items:setup apply` makes
+leaves out the `*.test.sh` files and `mock.sh`.
+
 ```sh
 # 1. The generated guards — real, offline, and passing from the moment of generation.
-bash adapters/gitea/common.test.sh
+bash tools/work-item-tracker/seeds/gitea/common.test.sh
 
 # 2. Every adapter test (add your own per-verb tests with a mocked transport,
 #    injected through WIT_GITEA_CURL).
-for t in adapters/gitea/*.test.sh; do bash "$t" || break; done
+for t in tools/work-item-tracker/seeds/gitea/*.test.sh; do bash "$t" || break; done
 
 # 3. The abstract conformance suite, through the core CLI only. It creates, claims and
 #    closes items, so it needs a throwaway target and has no default; never point it at

@@ -32,7 +32,7 @@ if ! declare -F hook::emit_telemetry >/dev/null 2>&1; then
   source "${BASH_SOURCE[0]%/*}/hook-telemetry.sh"
 fi
 
-# shellcheck disable=SC2034  # the caller's contract: the globals set here are read by the hook
+# shellcheck disable=SC2034 # false-positive: the caller's contract: the globals set here are read by the hook
 hook::begin() {
   local __hu_bg_relative=0 __hu_bg_unscoped=0 __hu_bg_notebook=0
   local __hu_bg_root_fn="" __hu_bg_prejq_fn=""
@@ -163,7 +163,7 @@ hook::finish() {
   local __hu_fi_sysmsg=""
   if declare -F hook::rewrite_take_disclosure >/dev/null 2>&1; then
     hook::rewrite_take_disclosure "" "$__hu_fi_disclose"
-    # shellcheck disable=SC2154  # the take's two outputs, assigned in rewrite-guard.sh
+    # shellcheck disable=SC2154 # false-positive: the take's two outputs, assigned in rewrite-guard.sh
     __hu_fi_sysmsg="$HOOK_REWRITE_MESSAGE"
     ((__hu_fi_changed_set)) || __hu_fi_changed="${HOOK_REWRITE_CHANGED:-}"
   fi

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # single-quoted `$name` here is a GraphQL variable, not a shell one
+# shellcheck disable=SC2016  # false-positive: single-quoted `$name` here is a GraphQL variable, not a shell one
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -62,7 +62,7 @@ QUERY='query($filter: IssueFilter!, $first: Int!, $after: String) {
   }
 }'
 
-ITEMS='[]'
+ITEMS=""
 CURSOR=""
 COUNT=0
 TRUNCATED=false
@@ -74,34 +74,24 @@ while :; do
       '{filter: $filter, first: $f, after: (if ($a | length) > 0 then $a else null end)}')" \
     "listing issues"
   PAGE="$(jq -c '.issues // {nodes: [], pageInfo: {hasNextPage: false}}' <<<"$WIT_LINEAR_DATA")"
-  while IFS= read -r node; do
-    [[ -n "$node" ]] || continue
-    COUNT=$((COUNT + 1))
-    if ((COUNT > WIT_LINEAR_LIST_ITEMS_MAX)); then
-      TRUNCATED=true
-      break
-    fi
-    ONE="$(wit_linear_normalize "$node")" || {
-      printf 'list-items.sh: could not normalize a linear issue\n' >&2
-      exit "$EX_INTERNAL"
-    }
-    [[ "$STATE" == all || "$(jq -r '.state' <<<"$ONE")" == "$STATE" ]] || continue
-    ITEMS="$(jq -c --argjson one "$ONE" '. + [$one]' <<<"$ITEMS")" || {
-      printf 'list-items.sh: could not accumulate a normalized issue — refusing to report a partial list as complete\n' >&2
-      exit "$EX_INTERNAL"
-    }
-  done < <(jq -c '.nodes[]?' <<<"$PAGE")
+  ROOM=$((WIT_LINEAR_LIST_ITEMS_MAX - COUNT))
+  COUNT=$((COUNT + $(jq '(.nodes // []) | length' <<<"$PAGE")))
+  PAGE_ITEMS="$(wit_linear_normalize_page "$PAGE" "$STATE" "$ROOM")" || {
+    printf 'list-items.sh: could not normalize a linear issue\n' >&2
+    exit "$EX_INTERNAL"
+  }
+  ITEMS+="$PAGE_ITEMS"$'\n'
+  ((COUNT <= WIT_LINEAR_LIST_ITEMS_MAX)) || TRUNCATED=true
   if [[ "$TRUNCATED" == true ]]; then
     printf 'list-items.sh: reached the declared ceiling of %s items; results are truncated\n' \
       "$WIT_LINEAR_LIST_ITEMS_MAX" >&2
     break
   fi
-  [[ "$(jq -r '.pageInfo.hasNextPage // false' <<<"$PAGE")" == "true" ]] || break
-  CURSOR="$(jq -r '.pageInfo.endCursor // ""' <<<"$PAGE")"
-  [[ -n "$CURSOR" ]] || break
+  wit_linear_next_cursor "$PAGE" || break
+  CURSOR="$WIT_LINEAR_CURSOR"
 done
 
-jq -c --arg sv "$WIT_SCHEMA_VERSION" --argjson truncated "$TRUNCATED" \
+jq -cs --arg sv "$WIT_SCHEMA_VERSION" --argjson truncated "$TRUNCATED" \
   '{schema_version: $sv, items: ., truncated: $truncated}' <<<"$ITEMS" || {
   printf 'list-items.sh: could not emit the item envelope\n' >&2
   exit "$EX_INTERNAL"

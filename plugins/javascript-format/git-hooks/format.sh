@@ -1,12 +1,11 @@
 #!/bin/sh
-# POSIX sh until check-lib.sh, sourced first, has it running under bash.
 # shellcheck shell=bash
 case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
 lib="$here/check-lib.sh"
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
 # shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
@@ -42,7 +41,7 @@ done < <(checks_files)
 
 rt_group format "$PWD" "${candidates[@]}"
 if [[ -n "${RT_DRIFT_CONFIGS:-}" ]]; then
-  # shellcheck disable=SC2086 # the config names split on spaces
+  # shellcheck disable=SC2086 # false-positive: each config name is its own argument
   checks_refuse_config_drift --if rt_config_counts $RT_DRIFT_CONFIGS -- "${candidates[@]}" || exit 1
 fi
 ((RT_GN)) || exit 0

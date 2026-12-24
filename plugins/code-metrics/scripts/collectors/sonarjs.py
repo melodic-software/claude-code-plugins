@@ -1,56 +1,21 @@
 #!/usr/bin/env python3
-"""Adapter for the `eslint-plugin-sonarjs` cognitive-complexity rule (TS/JS).
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-`probe` needs both halves and never installs either (design T14):
-
-  1. `eslint`, on PATH first, then `node_modules/.bin/eslint` under the
-     current working directory.
-  2. `eslint-plugin-sonarjs`, looked up as
-     `node_modules/eslint-plugin-sonarjs/package.json` in the working
-     directory and then in each ancestor directory. That is the same walk
-     ESLint's flat-config `--plugin` option uses to resolve a plugin name
-     relative to the working directory, now that `--resolve-plugins-relative-to`
-     is gone.
-
-`collect` runs
-
-    eslint --format json --plugin sonarjs
-           --rule {"sonarjs/cognitive-complexity": ["error", 0]} <files>
-
-so every function reports, and reads `Cognitive Complexity from N` out of the
-message with its `line`. ESLint exits 1 whenever it reports, which is the
-success path (design T1). The rule reports no end line, so rows carry
-`end_line: null` and the label `start-line-only` (design T7).
-
-Cognitive complexity is Campbell's measure (SonarSource); no standard sets a
-threshold for it, which is why the bundled reference is `null`.
-
-The capture in fixtures/tool-output/sonarjs.json is written to ESLint's
-documented JSON shape with the rule's documented message text; the sandbox
-had no `eslint-plugin-sonarjs`, so the file is labeled unverified.
-"""
-
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
-    match_path,
-    normalize,
+    emit_parsed,
+    eslint_results,
+    no_tool,
+    print_version,
     require_python,
-    version_or_unknown,
-    version_output,
+    resolve_eslint,
+    run_captured,
 )
 
 NAME = "sonarjs"
@@ -60,16 +25,6 @@ RULE = "sonarjs/cognitive-complexity"
 PLUGIN = "eslint-plugin-sonarjs"
 COGNITIVE_MESSAGE = re.compile(r"Cognitive Complexity from (?P<value>\d+)")
 DECLARED_NAME = re.compile(r"(?:function|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)")
-
-
-def resolve_eslint() -> str | None:
-    exe = shutil.which("eslint")
-    if exe:
-        return exe
-    local = Path("node_modules") / ".bin" / "eslint"
-    if local.is_file() and os.access(local, os.X_OK):
-        return str(local.resolve())
-    return None
 
 
 def resolve_plugin() -> str | None:
@@ -87,7 +42,7 @@ def resolve_plugin() -> str | None:
 def probe() -> int:
     exe = resolve_eslint()
     if not exe:
-        print("eslint not on PATH or in ./node_modules/.bin", file=sys.stderr)
+        print(no_tool("eslint"), file=sys.stderr)
         return 1
     if not resolve_plugin():
         print(
@@ -95,35 +50,22 @@ def probe() -> int:
             file=sys.stderr,
         )
         return 1
-    output = version_output(exe, "eslint")
-    if output is None:
-        return 1
-    print(version_or_unknown(output))
-    return 0
+    return print_version(exe, "eslint")
 
 
 def translate(raw: str, language: str, wanted: list[str]) -> list[dict]:
-    wanted_norm = {normalize(p): p for p in wanted}
-    document = json.loads(raw)
-    if not isinstance(document, list):
-        raise ValueError("eslint --format json did not print an array")
     rows: list[dict] = []
-    for result in document:
-        if not isinstance(result, dict):
-            continue
-        path = match_path(result.get("filePath", ""), wanted_norm)
-        if path is None:
-            continue
-        for message in result.get("messages") or []:
-            if message.get("ruleId") != RULE:
-                continue
+    for path, result, messages in eslint_results(raw, wanted, RULE):
+        source = result.get("source")
+        lines = source.splitlines() if isinstance(source, str) else []
+        for message in messages:
             match = COGNITIVE_MESSAGE.search(message.get("message", ""))
             if not match:
                 continue
             rows.append(
                 {
                     "file": path.replace("\\", "/"),
-                    "function": function_name(result, message),
+                    "function": function_name(lines, message.get("line")),
                     "start_line": message.get("line"),
                     "end_line": None,
                     "language": language,
@@ -135,17 +77,8 @@ def translate(raw: str, language: str, wanted: list[str]) -> list[dict]:
     return rows
 
 
-def function_name(result: dict, message: dict) -> str | None:
-    """The rule's message names no function, so read a declared name off the
-    reported line when ESLint included the file's `source`, and report `null`
-    otherwise: an anonymous function has no name to print, and inventing one
-    would be worse than none."""
-    source = result.get("source")
-    line = message.get("line")
-    if not isinstance(source, str) or not isinstance(line, int):
-        return None
-    lines = source.splitlines()
-    if not 1 <= line <= len(lines):
+def function_name(lines: list[str], line: object) -> str | None:
+    if not isinstance(line, int) or not 1 <= line <= len(lines):
         return None
     declared = DECLARED_NAME.search(lines[line - 1])
     return declared.group(1) if declared else None
@@ -159,7 +92,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe or not resolve_plugin():
         print(f"eslint with {PLUGIN} did not resolve", file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - resolved eslint binary argv
+    result = run_captured(
         [
             exe,
             "--format",
@@ -168,24 +101,16 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             "sonarjs",
             "--rule",
             json.dumps({RULE: ["error", 0]}),
-            *files,
         ],
-        capture_output=True,
-        text=True,
-        check=False,
+        files,
     )
-    try:
-        rows = translate(result.stdout, language, files)
-    except (ValueError, TypeError) as exc:
-        print(
-            f"{NAME}.py: no parseable eslint output ({exc}); "
-            f"stderr: {result.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_parsed(
+        NAME,
+        "eslint",
+        result,
+        lambda raw: translate(raw, language, files),
+        (ValueError, TypeError),
+    )
 
 
 def measures() -> None:
@@ -194,7 +119,7 @@ def measures() -> None:
 
 INSTALL_HINT = (
     "eslint-plugin-sonarjs: https://github.com/SonarSource/eslint-plugin-sonarjs "
-    "(npm install --save-dev eslint eslint-plugin-sonarjs)"
+    "(npm install -g eslint; npm install --save-dev eslint-plugin-sonarjs in the repository)"
 )
 
 

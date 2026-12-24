@@ -34,9 +34,9 @@ performed automatically.
 
 ## Siblings. Pick the right one
 
-- **`/session-flow:retro`**. End-of-session full retrospective: five scored dimensions, feedback
+- **`/session-flow:retro`**. End-of-session full retrospective: five quality dimensions, feedback
   regression check, codification of approved learnings. running-retro is its live, cumulative
-  counterpart, without scoring or codification.
+  counterpart, without codification.
 - **`/session-flow:handoff`**, a save-point that ends the session for `/clear`. running-retro is
   **non-terminating**: it observes and the session keeps going.
 
@@ -218,7 +218,7 @@ counterpart. When checking when a `/loop` task stops firing, fetch
 
 ## What this skill does not do
 
-- **Does not score the session**. The five scored dimensions are `/session-flow:retro`'s.
+- **Does not score the session**. `/session-flow:retro` gives a session no score either.
 - **Does not codify learnings**, capture + route only; codification is `/session-flow:retro` or
   `/corrections:codify` (if enabled).
 - **Does not auto-file tracker issues**, skill-fit gaps included; it offers routing; the user decides.
@@ -230,7 +230,7 @@ counterpart. When checking when a `/loop` task stops firing, fetch
 
 /session-flow:retro
 
-It scores the session and codifies the learnings this checkpoint only captured.
+It codifies the learnings this checkpoint only captured.
 
 ## Related
 

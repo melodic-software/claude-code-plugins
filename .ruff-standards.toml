@@ -1,0 +1,79 @@
+line-length = 88
+
+[lint]
+# PLR1702 and PLW1514 are preview rules; explicit-preview-rules keeps other preview rules off:
+# https://docs.astral.sh/ruff/settings/#lint_explicit-preview-rules
+preview = true
+explicit-preview-rules = true
+
+select = [
+  "F",
+  "E", "W",
+  "I",
+  "N",
+  "UP",
+  "B",
+  "C4",
+  "SIM",
+  "PTH",
+  "S",
+  "ASYNC",
+  "DTZ",
+  "ARG",
+  "RET",
+  "TID",
+  "PIE",
+  "PERF",
+  "LOG",
+  "G",
+  "PLE",
+  "PLR0912",
+  "PLR1702",
+  "PLW1514",
+  "FIX",
+  "TD002",
+  "TD003",
+  "ERA",
+  "RUF",
+]
+
+ignore = [
+  # outside-limit: the formatter may exceed line-length, so E501 would flag formatted code:
+  # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
+  "E501",
+  # false-positive: FIX002 also flags TODO(#12), which names its issue; TD002 and TD003 flag a TODO that names none:
+  # https://docs.astral.sh/ruff/rules/line-contains-todo/
+  "FIX002",
+]
+
+[lint.mccabe]
+max-complexity = 12
+
+[lint.pylint]
+max-args = 5
+max-bool-expr = 3
+max-branches = 14
+max-nested-blocks = 6
+allow-magic-value-types = []
+
+[lint.per-file-ignores]
+# false-positive: pytest asserts with plain `assert`, test calls pass fixed arguments, and tests/constants use literal values:
+# https://docs.astral.sh/ruff/rules/assert/ https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/ https://docs.astral.sh/ruff/rules/magic-value-comparison/
+"**/tests/**" = ["PLR2004", "S101", "S603"]
+"test_*.py" = ["PLR2004", "S101", "S603"]
+"*_test.py" = ["PLR2004", "S101", "S603"]
+"**/constants.py" = ["PLR2004"]
+"**/constants/**" = ["PLR2004"]
+
+[lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[lint.flake8-tidy-imports.banned-api]
+"os.path".msg = "Use pathlib.Path."
+"glob.glob".msg = "Use pathlib.Path.glob."
+
+[format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+docstring-code-line-length = "dynamic"

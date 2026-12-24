@@ -239,7 +239,7 @@ a `${user_config.*}` string in a shell command), and its report line is printed.
   emitted.
   Mermaid stays out, and `render-components.sh` has no mermaid C4 path. The decision, its pointer
   and its recheck trigger live in the convention's
-  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/authoring-formats/README.md#why-mermaid-is-not-offered-for-the-system-key).
+  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/authoring-formats.md#why-mermaid-is-not-offered-for-the-system-key).
 - **A component diagram is one container.** Its elements are the components inside that one
   container. Pointer: when deciding a component view's scope or elements, fetch
   [C4 component diagram § Scope](https://c4model.com/diagrams/component#scope) and

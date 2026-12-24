@@ -3,6 +3,18 @@
 All notable changes to the `playgrounds` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.2] - 2026-12-24
+
+### Fixed
+
+- Reference text about built-in Claude Code surfaces no longer points to a record file outside the plugin.
+
+## [0.4.1] - 2026-12-23
+
+### Fixed
+
+- The plugin description no longer promises prompt recipes, which `use` no longer carries.
+
 ## [0.4.0] - 2026-12-23
 
 ### Changed

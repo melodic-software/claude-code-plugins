@@ -6,20 +6,16 @@ BeforeAll {
 
     if (-not (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)) {
         function Get-ScheduledTask {
-            [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
-                'PSAvoidOverwritingBuiltInCmdlets', '',
-                Justification = 'Defined only when the ScheduledTasks module is absent so Pester can mock the call.')]
-            param()
             throw 'Get-ScheduledTask is not available'
         }
     }
 
-    function New-Trigger {
+    function Build-Trigger {
         param([string] $Class)
         [pscustomobject]@{ CimClass = [pscustomobject]@{ CimClassName = $Class } }
     }
 
-    function New-Task {
+    function Build-Task {
         param([string] $Name, [object[]] $Triggers, [object[]] $Actions, [string] $State = 'Ready')
         [pscustomobject]@{
             TaskPath = '\Vendor\'
@@ -35,16 +31,16 @@ Describe 'Get-LogonTaskInventory' -Tag 'lib' {
     It 'keeps only tasks with a logon trigger and joins each action into the command' {
         Mock Test-IsElevated { $true }
         Mock Get-ScheduledTask {
-            New-Task -Name 'AtLogon' -Triggers @(
-                (New-Trigger 'MSFT_TaskDailyTrigger'), (New-Trigger 'MSFT_TaskLogonTrigger')
+            Build-Task -Name 'AtLogon' -Triggers @(
+                (Build-Trigger 'MSFT_TaskDailyTrigger'), (Build-Trigger 'MSFT_TaskLogonTrigger')
             ) -Actions @(
                 [pscustomobject]@{ Execute = 'X:\Apps\sync.exe'; Arguments = '--quiet' }
                 [pscustomobject]@{ ClassId = '{00000000-0000-0000-0000-000000000001}' }
             )
-            New-Task -Name 'Daily' -Triggers @(New-Trigger 'MSFT_TaskDailyTrigger') -Actions @(
+            Build-Task -Name 'Daily' -Triggers @(Build-Trigger 'MSFT_TaskDailyTrigger') -Actions @(
                 [pscustomobject]@{ Execute = 'X:\Apps\daily.exe'; Arguments = $null }
             )
-            New-Task -Name 'NoTrigger' -Triggers @() -Actions @()
+            Build-Task -Name 'NoTrigger' -Triggers @() -Actions @()
         }
 
         $read = Get-LogonTaskInventory
@@ -54,14 +50,15 @@ Describe 'Get-LogonTaskInventory' -Tag 'lib' {
         @($read.Tasks).Count | Should -Be 1
         $read.Tasks[0].TaskPath | Should -Be '\Vendor\'
         $read.Tasks[0].TaskName | Should -Be 'AtLogon'
-        $read.Tasks[0].Command | Should -Be 'X:\Apps\sync.exe --quiet; COM handler {00000000-0000-0000-0000-000000000001}'
+        $read.Tasks[0].Command |
+            Should -Be 'X:\Apps\sync.exe --quiet; COM handler {00000000-0000-0000-0000-000000000001}'
         $read.Tasks[0].Enabled | Should -BeTrue
     }
 
     It 'marks a disabled logon task and reports the list partial without elevation' {
         Mock Test-IsElevated { $false }
         Mock Get-ScheduledTask {
-            New-Task -Name 'Off' -State 'Disabled' -Triggers @(New-Trigger 'MSFT_TaskLogonTrigger') -Actions @(
+            Build-Task -Name 'Off' -State 'Disabled' -Triggers @(Build-Trigger 'MSFT_TaskLogonTrigger') -Actions @(
                 [pscustomobject]@{ Execute = 'off.exe'; Arguments = '' }
             )
         }

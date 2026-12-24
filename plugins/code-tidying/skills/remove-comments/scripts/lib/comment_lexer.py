@@ -1,13 +1,6 @@
-"""Language-aware comment span extraction for comment-residue detection.
-
-Reuses comment-census.py's _ShellComments for shell scripts and, when Pygments
-is installed, its lexer_for/tokens for JS/TS regex-literal confirmation and
-unmapped extensions, with a per-language regex lexer table that works when
-Pygments is unavailable.
-"""
-
 from __future__ import annotations
 
+import bisect
 import importlib.util
 import re
 from functools import lru_cache
@@ -59,21 +52,15 @@ _EXT_KIND: dict[str, str] = {
     ".editorconfig": "editorconfig",
 }
 
-_C_RE = re.compile(
-    r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`'
-)
+_C_BASE = r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\''
+_BACKTICK_LITERAL = r"`(?:\\.|[^`\\])*`"
+_C_RE = re.compile(f"{_C_BASE}|{_BACKTICK_LITERAL}")
 _JS_REGEX_LITERAL = (
     r"[(,=:\[!&|?;]\s*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n\[])+/"
 )
-_JS_RE = re.compile(
-    r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|'
-    + _JS_REGEX_LITERAL
-    + r"|`(?:\\.|[^`\\])*`"
-)
+_JS_RE = re.compile(f"{_C_BASE}|{_JS_REGEX_LITERAL}|{_BACKTICK_LITERAL}")
 _JS_STEP_RE = re.compile(
-    r'(?s)(?P<line>//[^\n]*)|(?P<block>/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|'
-    + _JS_REGEX_LITERAL
-    + r"|(?P<bt>`)|(?P<ob>\{)|(?P<cb>\})"
+    rf"{_C_BASE}|{_JS_REGEX_LITERAL}|(?P<bt>`)|(?P<ob>\{{)|(?P<cb>\}})"
 )
 _JS_TPL_RE = re.compile(r"(?s)\\.|(?P<end>`)|(?P<expr>\$\{)")
 _CSHARP_RE = re.compile(
@@ -108,22 +95,22 @@ _RUBY_RE = re.compile(r'(?s)(?P<line>#[^\n]*)|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\]
 _AWK_RE = re.compile(r'(?s)(?P<line>#[^\n]*)|"(?:\\.|[^"\\\n])*"|/(?:\\.|[^/\\\n])+/')
 _EDITORCONFIG_RE = re.compile(r"(?m)^[ \t]*(?P<line>[#;][^\n]*)")
 
-_REGEX_TABLE: dict[str, tuple[re.Pattern[str], str]] = {
-    "python": (_PYTHON_RE, "#"),
-    "js_ts": (_JS_RE, "/"),
-    "c_family": (_C_RE, "/"),
-    "csharp": (_CSHARP_RE, "/"),
-    "rust": (_RUST_RE, "/"),
-    "css": (_CSS_RE, "/*"),
-    "sql": (_SQL_RE, "-"),
-    "lua": (_LUA_RE, "--"),
-    "html": (_HTML_RE, "<!--"),
-    "powershell": (_PS_RE, "#"),
-    "yaml": (_YAML_RE, "#"),
-    "toml": (_TOML_RE, "#"),
-    "ruby": (_RUBY_RE, "#"),
-    "awk": (_AWK_RE, "#"),
-    "editorconfig": (_EDITORCONFIG_RE, ""),
+_REGEX_TABLE: dict[str, tuple[re.Pattern[str], tuple[str, ...]]] = {
+    "python": (_PYTHON_RE, ("#",)),
+    "js_ts": (_JS_RE, ("/",)),
+    "c_family": (_C_RE, ("/",)),
+    "csharp": (_CSHARP_RE, ("/",)),
+    "rust": (_RUST_RE, ("/",)),
+    "css": (_CSS_RE, ("/*",)),
+    "sql": (_SQL_RE, ("-", "/*")),
+    "lua": (_LUA_RE, ("--",)),
+    "html": (_HTML_RE, ("<!--",)),
+    "powershell": (_PS_RE, ("#",)),
+    "yaml": (_YAML_RE, ("#",)),
+    "toml": (_TOML_RE, ("#",)),
+    "ruby": (_RUBY_RE, ("#",)),
+    "awk": (_AWK_RE, ("#",)),
+    "editorconfig": (_EDITORCONFIG_RE, ("",)),
 }
 
 
@@ -138,26 +125,7 @@ def census_module():
 
 
 def _line_starts(text: str) -> list[int]:
-    starts = [0]
-    pos = 0
-    while True:
-        nl = text.find("\n", pos)
-        if nl == -1:
-            break
-        starts.append(nl + 1)
-        pos = nl + 1
-    return starts
-
-
-def _offset_to_line(starts: list[int], offset: int) -> int:
-    lo, hi = 0, len(starts) - 1
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if starts[mid] <= offset:
-            lo = mid
-        else:
-            hi = mid - 1
-    return lo + 1
+    return [0, *(m.end() for m in re.finditer("\n", text))]
 
 
 def _strip_block_line(
@@ -181,6 +149,10 @@ class _SpanTarget(NamedTuple):
     comment_only: set[int]
 
 
+def _new_target(text: str, n_lines: int) -> _SpanTarget:
+    return _SpanTarget(text, n_lines, _line_starts(text), {}, set())
+
+
 class _CommentSpan(NamedTuple):
     start: int
     end: int
@@ -190,7 +162,7 @@ class _CommentSpan(NamedTuple):
 
 
 def _add_comment_span(target: _SpanTarget, span: _CommentSpan) -> None:
-    line_no = _offset_to_line(target.starts, span.start)
+    line_no = bisect.bisect_right(target.starts, span.start)
     parts = target.text[span.start : span.end].split("\n")
     last_idx = len(parts) - 1
     for idx, part in enumerate(parts):
@@ -230,15 +202,12 @@ def _extract_shell_comments(text: str, n_lines: int) -> tuple[dict[int, str], se
     if census is None:
         return {}, set()
     spans = census._ShellComments(text).spans_sorted()
-    starts = _line_starts(text)
-    comment_text: dict[int, str] = {}
-    comment_only: set[int] = set()
-    target = _SpanTarget(text, n_lines, starts, comment_text, comment_only)
+    target = _new_target(text, n_lines)
     for kind, start, end in spans:
         if kind != "comment":
             continue
         _add_comment_span(target, _CommentSpan(start, end, 1))
-    return comment_text, comment_only
+    return target.comment_text, target.comment_only
 
 
 def _scan_js_template_step(
@@ -256,19 +225,33 @@ def _scan_js_template_step(
     return next_pos, True
 
 
+def _comment_delimiters(comment: str) -> tuple[int, int, bool]:
+    if comment.startswith(("///", "//!")):
+        return 3, 0, False
+    if comment.startswith(("//", "--")):
+        return 2, 0, False
+    if comment.startswith("<!--"):
+        return 4, 3 if comment.endswith("-->") else 0, True
+    if comment.startswith("/*"):
+        return 2, 2 if comment.endswith("*/") else 0, True
+    if comment.startswith("<#"):
+        return 2, 2 if comment.endswith("#>") else 0, True
+    if comment.startswith(("#", ";")):
+        return 1, 0, False
+    return 0, 0, "\n" in comment
+
+
+def _delimited_span(m: re.Match[str], group: str) -> _CommentSpan:
+    return _CommentSpan(*m.span(group), *_comment_delimiters(m[group]))
+
+
 def _handle_js_step_match(
     m: re.Match[str], target: _SpanTarget, tpl_depths: list[int]
 ) -> bool:
-    line_grp = m.group("line")
-    if line_grp is not None:
-        start, end = m.span("line")
-        open_len = 3 if line_grp.startswith(("///", "//!")) else 2
-        _add_comment_span(target, _CommentSpan(start, end, open_len))
-        return False
-    if m.group("block") is not None:
-        start, end = m.span("block")
-        _add_comment_span(target, _CommentSpan(start, end, 2, 2, True))
-        return False
+    for group in ("line", "block"):
+        if m[group] is not None:
+            _add_comment_span(target, _delimited_span(m, group))
+            return False
     if m.group("bt") is not None:
         return True
     if m.group("ob") is not None and tpl_depths:
@@ -286,10 +269,7 @@ def _extract_js_ts_comments(text: str, n_lines: int) -> tuple[dict[int, str], se
         return {}, set()
     if "`" not in text or "${" not in text:
         return _extract_regex_comments("js_ts", text, n_lines)
-    starts = _line_starts(text)
-    comment_text: dict[int, str] = {}
-    comment_only: set[int] = set()
-    target = _SpanTarget(text, n_lines, starts, comment_text, comment_only)
+    target = _new_target(text, n_lines)
     pos = 0
     n = len(text)
     tpl_depths: list[int] = []
@@ -309,23 +289,7 @@ def _extract_js_ts_comments(text: str, n_lines: int) -> tuple[dict[int, str], se
         pos = m.end()
         in_template = _handle_js_step_match(m, target, tpl_depths)
 
-    return comment_text, comment_only
-
-
-def _pygments_comment_delimiters(body_raw: str) -> tuple[int, int, bool]:
-    if body_raw.startswith(("///", "//!")):
-        return 3, 0, False
-    if body_raw.startswith(("//", "--")):
-        return 2, 0, False
-    if body_raw.startswith("<!--"):
-        return 4, 3 if body_raw.endswith("-->") else 0, True
-    if body_raw.startswith("/*"):
-        return 2, 2 if body_raw.endswith("*/") else 0, True
-    if body_raw.startswith("<#"):
-        return 2, 2 if body_raw.endswith("#>") else 0, True
-    if body_raw.startswith(("#", ";")):
-        return 1, 0, False
-    return 0, 0, "\n" in body_raw
+    return target.comment_text, target.comment_only
 
 
 def extract_pygments_comments(
@@ -346,24 +310,21 @@ def extract_pygments_comments(
     except (ImportError, ClassNotFound, ValueError, RuntimeError):
         return None
 
-    starts = _line_starts(text)
-    comment_text: dict[int, str] = {}
-    comment_only: set[int] = set()
-    target = _SpanTarget(text, n_lines, starts, comment_text, comment_only)
+    target = _new_target(text, n_lines)
     offset = 0
     for tok, tok_text in stream:
         tok_len = len(tok_text)
         if tok in Comment and tok not in (Comment.Hashbang, Comment.Preproc):
-            start = offset
-            end = offset + tok_len - (1 if tok_text.endswith("\n") else 0)
-            body_raw = tok_text[:-1] if tok_text.endswith("\n") else tok_text
-            open_len, close_len, is_block = _pygments_comment_delimiters(body_raw)
-            if end > start:
+            body = tok_text.removesuffix("\n")
+            if body:
                 _add_comment_span(
-                    target, _CommentSpan(start, end, open_len, close_len, is_block)
+                    target,
+                    _CommentSpan(
+                        offset, offset + len(body), *_comment_delimiters(body)
+                    ),
                 )
         offset += tok_len
-    return comment_text, comment_only
+    return target.comment_text, target.comment_only
 
 
 def _language_kind(path: str, first_line: str) -> str:
@@ -371,7 +332,7 @@ def _language_kind(path: str, first_line: str) -> str:
     ext = "." + name.rsplit(".", 1)[1].lower() if "." in name else ""
     if ext in _EXT_KIND:
         return _EXT_KIND[ext]
-    if not ext and first_line.startswith("#!"):
+    if not ext:
         census = census_module()
         if census is not None:
             sb = census.shebang_lexer(first_line)
@@ -384,42 +345,24 @@ def _language_kind(path: str, first_line: str) -> str:
 def _extract_regex_comments(
     kind: str, text: str, n_lines: int
 ) -> tuple[dict[int, str], set[int]]:
-    regex, sentinel = _REGEX_TABLE[kind]
-    if sentinel and sentinel not in text and not (kind == "sql" and "/*" in text):
+    regex, sentinels = _REGEX_TABLE[kind]
+    if not any(s in text for s in sentinels):
         return {}, set()
-    starts = _line_starts(text)
-    comment_text: dict[int, str] = {}
-    comment_only: set[int] = set()
-    target = _SpanTarget(text, n_lines, starts, comment_text, comment_only)
+    target = _new_target(text, n_lines)
     for m in regex.finditer(text):
-        gd = m.groupdict()
-        line_grp = gd.get("line")
-        block_grp = gd.get("block")
-        lblock_grp = gd.get("lblock")
-        if line_grp is not None:
-            start, end = m.span("line")
-            if start == 0 and line_grp.startswith("#!"):
+        groups = m.groupdict()
+        if groups.get("line") is not None:
+            if m.start("line") == 0 and groups["line"].startswith("#!"):
                 continue
-            if kind in ("js_ts", "c_family", "csharp", "rust"):
-                open_len = 3 if line_grp.startswith(("///", "//!")) else 2
-            elif kind in ("sql", "lua"):
-                open_len = 2
-            else:
-                open_len = 1
-            _add_comment_span(target, _CommentSpan(start, end, open_len))
-        elif block_grp is not None:
-            start, end = m.span("block")
-            open_len, close_len = (4, 3) if kind == "html" else (2, 2)
+            _add_comment_span(target, _delimited_span(m, "line"))
+        elif groups.get("block") is not None:
+            _add_comment_span(target, _delimited_span(m, "block"))
+        elif groups.get("lblock") is not None:
+            eq_len = len(groups["leq"])
             _add_comment_span(
-                target, _CommentSpan(start, end, open_len, close_len, True)
+                target, _CommentSpan(*m.span("lblock"), 4 + eq_len, 2 + eq_len, True)
             )
-        elif lblock_grp is not None:
-            start, end = m.span("lblock")
-            eq = gd.get("leq") or ""
-            _add_comment_span(
-                target, _CommentSpan(start, end, 4 + len(eq), 2 + len(eq), True)
-            )
-    return comment_text, comment_only
+    return target.comment_text, target.comment_only
 
 
 def extract_comments(
@@ -428,15 +371,11 @@ def extract_comments(
     first_line = text.split("\n", 1)[0] if text else ""
     kind = _language_kind(path, first_line)
     if kind == "shell":
-        ct, co = _extract_shell_comments(text, n_lines)
-        return kind, ct, co
-    if kind == "js_ts":
-        ct, co = _extract_js_ts_comments(text, n_lines)
-        return kind, ct, co
-    if kind == "unknown":
-        pyg = extract_pygments_comments(path, text, n_lines)
-        if pyg is not None:
-            return kind, pyg[0], pyg[1]
-        return kind, {}, set()
-    ct, co = _extract_regex_comments(kind, text, n_lines)
-    return kind, ct, co
+        spans = _extract_shell_comments(text, n_lines)
+    elif kind == "js_ts":
+        spans = _extract_js_ts_comments(text, n_lines)
+    elif kind == "unknown":
+        spans = extract_pygments_comments(path, text, n_lines) or ({}, set())
+    else:
+        spans = _extract_regex_comments(kind, text, n_lines)
+    return kind, *spans

@@ -1,15 +1,14 @@
 # Sync Steps 4 and 5: install and enable
 
-Read this file only when a digest block has a non-empty `install_gap` **or** a non-empty
-`enable_gap`, or `install_enable_deferred: true` because Step 1's refresh failed for that
-marketplace and the report names what these two steps deferred. `sync-run.sh` fills both gaps from
+Read this file to explain what these two steps did, or when `install_enable_deferred: true` because
+Step 1's refresh failed for that marketplace and the report names what they deferred. `sync-run.sh` fills both gaps from
 the fresh pre-Step-4 re-read it saves as `pre-install.<mp>.json`, never from Step 1's older report.
 On an already-current fleet both gaps are empty, both steps are no-ops, and none of this is
 reachable.
 
 `sync-run.sh` runs these steps. The command blocks below describe what it runs, so a reader can
 check a digest row against the call behind it; they are not steps for the model to run. The one
-part the model runs is the `ask` prompt under Step 4.
+part the model runs is the `ask` prompt, which SKILL.md step 4 words.
 
 The steps below are the loop body of [sync.md](sync.md) Steps 2–5, run once per marketplace, and
 every rule that file states applies here unchanged: CLI-mediated mutation only, the per-marketplace
@@ -30,7 +29,7 @@ Catalog-dependent: skipped (deferred) for a marketplace whose Step 1 refresh fai
 
 This step's live `fleet-state.sh --marketplace "$mp"` re-read, the one the
 re-read-before-each-mutating-step rule requires, has already happened: it is the read that gated
-loading this file, saved to the run journal as `pre-install.$mp.json`. Project the ids from that
+the install question, saved to the run journal as `pre-install.$mp.json`. Project the ids from that
 file rather than reading a third time. `--from` replaces the second process this step would
 otherwise launch to project the ids, never the re-read itself:
 
@@ -55,15 +54,11 @@ guarantee) must key off user-scope completeness. Apply the configured
 policy. The `${user_config.install_new}` token in SKILL.md's command renders the actual value;
 that render, not this step's prose, is what to branch on:
 
-- **`ask`** (default): ask the questions the digest block's `install_offer` lists: each entry is
-  one `AskUserQuestion` call, each inner list one question, each id one option. Word each question
-  as "install and enable" and give each its own question text, because answers are keyed by
-  question text. A question of several ids is a multi-select; a question of one id is a
-  single-select Install/Skip question, with no hand-added Other option. Then `claude plugin install <id> -s user` for each the user picks. A
+- **`ask`** (default): ask the questions the digest block's `install_offer` lists, as SKILL.md step 4 says. Then `claude plugin install <id> -s user` for each the user picks. A
   pick is the user's choice, so a pick the CLI reports as disabled by default is then enabled with
   `claude plugin enable <id> -s user`; a pick installed enabled gets no `enable`, which exits 1
-  for a plugin that is already enabled. Do not show catalog defaults in the prompt: the CLI's
-  notice, not the catalog's `defaultEnabled`, decides which picks it enables. A dismissed or unanswered call
+  for a plugin that is already enabled. The CLI's notice, not the catalog's `defaultEnabled`, decides
+  which picks it enables. A dismissed or unanswered call
   (or question) means no picks for its ids; the other questions' picks still go in the id list, and
   when nothing was answered re-enter with `--only-install ""` (SKILL.md Step 4), which installs
   nothing and still completes Step 5, and the report lists the declined gap under "Action needed". Under `ask`
@@ -208,7 +203,7 @@ installed plugin only when an `enabledPlugins` scope sets it `true`, whatever it
 So each enable below closes a real load gap. Verification record. Claim: an installed marketplace
 plugin no `enabledPlugins` scope names does not load, even with `defaultEnabled: true`. Basis: a
 `claude plugin list --json` fixture probe on Claude Code 2.1.280 reported every such plugin disabled
-(full record in [audit-skill-visibility](../../audit-skill-visibility/SKILL.md)). Both docs pages
+(full record in [audit-skill-visibility](../../audit-skill-visibility/reference/installed-fleet.md)). Both docs pages
 disagree with that probe: the settings reference says a plugin with no entry at any scope falls
 back to its `defaultEnabled` value
 (<https://code.claude.com/docs/en/settings-reference#enabledplugins>), and the manifest reference
@@ -260,7 +255,7 @@ maintenance action with no such abort, so there may be no human to answer.
   ```
 
   The `cd`-into-its-own-`projectPath` form is required for the reason
-  [converge.md](converge.md) Step 2 gives, that `-s project` has no path flag and always acts on the
+  [converge-rules.md](converge-rules.md) gives, that `-s project` has no path flag and always acts on the
   current directory, and the id stays fully qualified per [gotchas.md](gotchas.md).
 
   **Order matters: suppress this row for any id the `user`/`local` branch just enabled.** An id

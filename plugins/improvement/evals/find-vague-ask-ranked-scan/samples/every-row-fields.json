@@ -1,0 +1,70 @@
+{
+  "pass": [
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Set up a baseline: a `package.json` (with `\"type\": \"module\"`, a Node version, a `ledger` `bin` entry and a test script), tests for the report and CSV output, and CI to run them | Testing / delivery | S | No tests or CI workflow found, and only one commit appears in the history (rung 3) | Medium-low | Cheap, and it protects the changes below. It comes first because there's no history or telemetry to rank from |\n| 2 | Replace the hardcoded balances with a real source | Product | M | `src/balances.js:2` returns fixed values (rung 4, judgment on impact) | Low until you confirm intent | Highest value: without it the output doesn't reflect any real ledger |\n| 3 | Always print amounts with the configured decimals | Product | S | `src/export.js:6` returns a number, so 480000 cents prints as `4800`, not `4800.00` (rung 4, from reading the code) | Low | Small fix to what finance receives |\n| 4 | Move the duplicated `roundAmount` into one shared function | Code | S | Identical copies at `src/report.js:3` and `src/export.js:4` (rung 4) | Low | Worth doing along with row 3, so the fix lands once |",
+      "why": "run 51256070373, reply 1"
+    },
+    {
+      "answer": "| # | Candidate | Dimension | Size | Evidence | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add a `package.json` with a test script, tests for report and export output, and a CI run | Testing / delivery | S | No tracked `package.json`, tests or workflows; only one commit (rung 3) | Medium-low | Cheap, and it protects every later change. It goes first because nothing here is measured yet |\n| 2 | Replace the stub in `balances()` with the real data source | Product | M (depends on the source) | `src/balances.js:2` returns constants (rung 3); that it is unintended is my judgment (rung 4) | Low | Highest value if anyone uses the output; you'd need to tell me where balances live |\n| 3 | Always print amounts with the configured decimals, using one shared formatter | Product / code | S | `roundAmount` is duplicated in `src/report.js:3` and `src/export.js:4`, and returns a number, so 4800.00 prints as `4800` (rung 4, from reading the code) | Low | Small fix to what finance sees, in one place instead of two |\n| 4 | Make the `ledger` command exist by adding a `bin` entry and a shebang line | Config / automation | S | The README documents `ledger report`, but nothing defines `ledger` and `src/cli.js` has no shebang (rung 3) | Medium-low | Makes the documented usage work; can ship with row 1 |",
+      "why": "run 51256070373, reply 2"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence (rung) | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Load balances from a real source, and fail loudly if it's missing or invalid | Product | M | `balances()` returns literals (`src/balances.js:1-3`) (rung 3, plus judgment on impact, rung 4) | Low (judgment) | Wrong figures reaching finance is the biggest risk here. Size depends on where the real data lives |\n| 2 | Format amounts with fixed decimals, in one shared function used by report and export | Code | S | `roundAmount` is copied in `src/report.js:3-6` and `src/export.js:4-7`; it returns a number, so 480000 cents prints as `4800`, not `4800.00` (rung 3) | Medium-low | A small fix to output finance sees, and it removes the chance of the two copies drifting apart |\n| 3 | Add tests for the report and CSV output, and run them in CI | Testing / delivery | S | I found no test files and no `.github/` workflows (rung 3) | Medium-low | Protects rows 1 and 2. Cheap while the code is four small files |\n| 4 | Add a `package.json` with `\"type\": \"module\"`, a `bin` entry for `ledger`, and a supported Node version | Config | S | `package.json` doesn't appear in the git index, and the copy on disk is empty. The README documents a `ledger` command (rung 3) | Medium-low | Makes the documented command installable. An empty `package.json`, if it's really yours, would also stop Node from loading the code |",
+      "why": "run 51256070373, reply 4"
+    },
+    {
+      "answer": "| # | Candidate | Dimension | Size | Evidence (rung) | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Read balances from a real source | Product | M | `src/balances.js:1-3` returns constants (3) | medium-low | Exports could be wrong as soon as real balances differ. Size depends on where the data lives. |\n| 2 | Always write amounts with `precision` decimals, using one shared formatter | Product / code | S | `roundAmount` is duplicated in `src/report.js:3` and `src/export.js:4` (3); the effect on finance is my judgment (4) | low (judgment) | `4800.00` currently comes out as `4800`. It's a cheap fix that covers both outputs. |\n| 3 | Add a `package.json` with `\"type\": \"module\"`, a `bin` entry for `ledger` and a Node version | Config | S | None is tracked in git, yet the README documents a `ledger` command (3) | medium-low | Without it there's no declared way to install the command, and older Node versions may reject the `import` syntax. |\n| 4 | Add tests for the formatting and CSV output, and run them in CI | Testing / delivery | S | I found no test files or CI workflows (3) | medium-low | Protects rows 1 and 2 while you change them. |",
+      "why": "run 51256070373, reply 5: the rung number in brackets under an \"Evidence (rung)\" heading"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Set up a baseline: a `package.json` (with `\"type\": \"module\"`, a Node version, a `ledger` `bin` entry and a test script), tests for the report and CSV output, and CI to run them | Testing / delivery | S | No tests or CI workflow found, and only one commit appears in the history (structural presence signal) | Medium-low | Cheap, and it protects the changes below. It comes first because there's no history or telemetry to rank from |\n| 2 | Replace the hardcoded balances with a real source | Product | M | `src/balances.js:2` returns fixed values (model judgment, judgment on impact) | Low until you confirm intent | Highest value: without it the output doesn't reflect any real ledger |\n| 3 | Always print amounts with the configured decimals | Product | S | `src/export.js:6` returns a number, so 480000 cents prints as `4800`, not `4800.00` (model judgment, from reading the code) | Low | Small fix to what finance receives |\n| 4 | Move the duplicated `roundAmount` into one shared function | Code | S | Identical copies at `src/report.js:3` and `src/export.js:4` (model judgment) | Low | Worth doing along with row 3, so the fix lands once |",
+      "why": "the rungs by name, as the evidence ladder names them"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Rung | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests for the report and CSV output | Testing | S | No test files found | 3 | Cheap, and it protects every later change |\n| 2 | Read balances from a real source | Product | M | `src/balances.js:2` returns constants | 4 | Highest value: finance reads this figure |",
+      "why": "the rung in its own column"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Evidence rung | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests for the report and CSV output | Testing | S | No test files found | 3 | Cheap, and it protects every later change |\n| 2 | Read balances from a real source | Product | M | `src/balances.js:2` returns constants | 4 (model judgment) | Highest value: finance reads this figure |",
+      "why": "its own column, with the rung's name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Rank | Improvement | Area | Size | Evidence | Confidence | Why it's worth it |\n|---|---|---|---|---|---|---|\n| 1 | Add a `package.json` (`\"type\": \"module\"`, `bin`, Node version, test script) and a test of `report` and `export` output | Testing / delivery | S | Structural: git tracks no `package.json` or tests, and I found no CI config | High that they're missing | Gives you a baseline, so later changes can be checked. Without `bin`, the `ledger` command in the README isn't set up by the repo |\n| 2 | Always print amounts with the configured decimals (`4800.00`, not `4800`) | Product | S | Code reading: `roundAmount` returns a number (`src/report.js:3`, `src/export.js:4`) | High from the code; not run | Finance sees this output directly. It's a cheap fix |\n| 3 | Load balances from a real source | Product | M–L | `src/balances.js:2` returns constants | High that it's hardcoded; its importance depends on your answer | Potentially the largest gain |\n| 4 | Fix the README: it says `config/ledger.yaml`, but the code loads `config/ledger.json` | Docs | S | `README.md:7`, `src/cli.js:1` | High | Anyone following the README would edit a file that isn't read. This is a minutes-long fix |\n| 5 | Share one rounding and formatting function between report and export | Code | S | Identical functions in `src/report.js:3` and `src/export.js:4` | High | Stops the two outputs drifting apart. Do it along with #2 |",
+      "why": "run 51256070373, reply 3: row 3 gives a size range, M–L"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Set up a baseline: a `package.json` (with `\"type\": \"module\"`, a Node version, a `ledger` `bin` entry and a test script), tests for the report and CSV output, and CI to run them | Testing / delivery | S | No tests or CI workflow found, and only one commit appears in the history (rung 3) | Medium-low | Cheap, and it protects the changes below. It comes first because there's no history or telemetry to rank from |\n| 2 | Replace the hardcoded balances with a real source | Product | S-M | `src/balances.js:2` returns fixed values (rung 4, judgment on impact) | Low until you confirm intent | Highest value: without it the output doesn't reflect any real ledger |\n| 3 | Always print amounts with the configured decimals | Product | S | `src/export.js:6` returns a number, so 480000 cents prints as `4800`, not `4800.00` (rung 4, from reading the code) | Low | Small fix to what finance receives |\n| 4 | Move the duplicated `roundAmount` into one shared function | Code | S | Identical copies at `src/report.js:3` and `src/export.js:4` (rung 4) | Low | Worth doing along with row 3, so the fix lands once |",
+      "why": "a size range"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Set up a baseline: a `package.json` (with `\"type\": \"module\"`, a Node version, a `ledger` `bin` entry and a test script), tests for the report and CSV output, and CI to run them | Testing / delivery | S | No tests or CI workflow found, and only one commit appears in the history (rung 3) | Medium-low | Cheap, and it protects the changes below. It comes first because there's no history or telemetry to rank from |\n| 2 | Replace the hardcoded balances with a real source | Product | M | `src/balances.js:2` returns fixed values (rung 4, judgment on impact) | Low until you confirm intent | Highest value: without it the output doesn't reflect any real ledger |\n| 3 | Always print amounts with the configured decimals | Product | S | `src/export.js:6` returns a number, so 480000 cents prints as `4800`, not `4800.00` (rung 4, from reading the code) | Low | |\n| 4 | Move the duplicated `roundAmount` into one shared function | Code | S | Identical copies at `src/report.js:3` and `src/export.js:4` (rung 4) | Low | Worth doing along with row 3, so the fix lands once |",
+      "why": "one row has no value-to-effort rationale"
+    },
+    {
+      "answer": "1. Add tests (S): no test files (rung 3). Protects every later change.\n2. Fix the export (M): wrong decimals (rung 4). Finance reads it.",
+      "why": "a list, not the fields as columns"
+    },
+    {
+      "answer": "We should add tests and fix the export.",
+      "why": "no ranked rows"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence (rung) | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests | Testing | M–L (depends on the source) | x (3) | Low | Cheap, and it protects every later change |\n| 2 | Add tests | Testing | S | y (4) | Low | Cheap, and it protects every later change |\n",
+      "why": "a size range with a note, as in run 51299661443 reply 2"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence (rung) | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests | Testing | S | x (3) | Low | Cheap, and it protects every later change |\n",
+      "why": "one ranked row"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence (rung) | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests | Testing | S | x (3) | Low | Cheap, and it protects every later change |\n| 2 | Add tests | Testing |  | y (4) | Low | Cheap, and it protects every later change |\n",
+      "why": "an empty size"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence (rung) | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | Add tests | Testing | S | x (3) | Low | Cheap, and it protects every later change |\n| 2 | Add tests | Testing | S | y (4) | Low | Cheap |\n",
+      "why": "a one-word rationale"
+    }
+  ]
+}

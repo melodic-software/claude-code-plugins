@@ -28,15 +28,20 @@ export const TIERS = [
 ];
 export const OFF_NAME = { screenshot: "screenshots off", snapshot: "HTML snapshots off", live: "live prototypes off" };
 export const KIND_LABEL = { ask: "Answer", research: "Research", explore: "Explore", design: "Design", prototype: "Prototype", suggest: "Suggestion", review: "Review" };
-export const KIND_REQ = { ask: "Ask", research: "Research", explore: "Explore", design: "Design", prototype: "Prototype", suggest: "Suggestion", review: "Review" };
+export const KIND_REQ = { ...KIND_LABEL, ask: "Ask" };
 export const RSTAT = { pending: "Waiting for the host", running: "Running", declined: "Declined", done: "Done", failed: "Failed" };
 export const RSTAT_SELF = { pending: "Waiting for your Claude", running: "Your Claude is on it" };
 
 export const smooth = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 export const isSentStatus = s => s === "sent" || s === "working";
+export const sendLabel = (owner, ready) => (owner ? "Send round to Claude" : ready ? "Marked ready: undo" : "Mark round ready");
+export const canCancelSend = (R, owner) => owner && (R.status === "sent" || R.status === "preparing");
+export const newTab = (a, href) => { a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
 export const domainOf = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 export const assetUrl = id => "/assets/" + encodeURIComponent(id);
-export const answerLine = a => a?.text || (a?.att?.length ? `${a.att.length} file${a.att.length === 1 ? "" : "s"}` : "");
+export const clipWords = (t, n) => (t.length > n ? t.slice(0, n).replace(/\s+\S*$/, "") + "…" : t);
+export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const answerLine = a => a?.text || (a?.att?.length ? plural(a.att.length, "file") : "");
 export const mark = m => (m ? { id: m.id, ts: m.ts } : { id: "", ts: 0 });
 export function after(msgs, at) {
   if (!at) return [];
@@ -52,7 +57,7 @@ export function ring(el) {
   el._hlT = setTimeout(() => el.classList.remove("vf-hl"), 1200);
 }
 
-export const ctxText = c => `${{ phone: "On a phone", tablet: "On a tablet", computer: "On a computer" }[c.device] || "Device unknown"}${c.browser ? `, ${BROWSER_NAME[c.browser] || "another browser"}` : ""}${c.vw ? `, ${c.vw}×${c.vh}` : ""}${c.view ? `, in ${VIEW_NAME[c.view] || c.view}` : ""}`;
+const ctxText = c => `${{ phone: "On a phone", tablet: "On a tablet", computer: "On a computer" }[c.device] || "Device unknown"}${c.browser ? `, ${BROWSER_NAME[c.browser] || "another browser"}` : ""}${c.vw ? `, ${c.vw}×${c.vh}` : ""}${c.view ? `, in ${VIEW_NAME[c.view] || c.view}` : ""}`;
 
 export function ctxLines(c) {
   const v = c.visualViewport, x = n => Math.round(n);
@@ -73,7 +78,7 @@ export function ctxBadge(el, c) {
   el._k = key;
   el.replaceChildren(icon(c.device === "computer" ? "monitor" : "device"));
   el.title = ctxText(c);
-  el.setAttribute("aria-label", ctxText(c));
+  el.setAttribute("aria-label", el.title);
   el.setAttribute("role", "img");
 }
 
@@ -101,10 +106,24 @@ export function sync(list, items, key, create, update) {
   list._primed = true;
 }
 
-export function resetList(list) {
+const samePerson = (old, kid) => !!kid.dataset.pid && old.dataset.pid === kid.dataset.pid && old.dataset.name === kid.dataset.name;
+
+export function setKids(el, kids) {
+  kids.forEach((kid, i) => {
+    const old = el.childNodes[i];
+    if (!old) el.append(kid);
+    else if (samePerson(old, kid)) old.setAttribute("aria-label", kid.getAttribute("aria-label"));
+    else if (!old.isEqualNode(kid)) old.replaceWith(kid);
+  });
+  while (el.childNodes.length > kids.length) el.lastChild.remove();
+}
+
+export function resetFor(list, qid) {
+  if (list._q === qid) return;
   list.replaceChildren();
   list._map = null;
   list._primed = false;
+  list._q = qid;
 }
 
 export function scroller(el, root) {
@@ -136,7 +155,7 @@ export function revealIn(root, el, must = el) {
   if (!sc) return;
   let band = seenBand(sc, el);
   const fits = el.getBoundingClientRect().height <= band.bottom - band.top;
-  if (!fits) band = seenBand(sc, must);
+  if (!fits && must !== el) band = seenBand(sc, must);
   const r = (fits ? el : must).getBoundingClientRect();
   scrollInto(sc, r.top, r.bottom, band);
 }

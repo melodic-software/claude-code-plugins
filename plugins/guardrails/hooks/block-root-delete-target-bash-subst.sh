@@ -8,7 +8,7 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
-# shellcheck disable=SC2034,SC2154  # words and n come from rdt_check_segment; rdt_sink belongs to rdt_parse
+# shellcheck disable=SC2034,SC2154 # false-positive: words and n come from rdt_check_segment; rdt_sink belongs to rdt_parse
 rdt_sink_check() {
   local k=$(($1 + 1)) b w c=0 s=0 last=$((n - 1)) split=0 open=0
   local -a herestr=() q0=()
@@ -86,7 +86,6 @@ rdt_sink_check() {
   for ((c = 0; c < ${#HOOK_SEG_REDIR_OP[@]}; c++)); do
     ((c == r && has)) && continue
     [[ "${HOOK_SEG_REDIR_OP[c]}" == '<<<' && "${HOOK_SEG_REDIR_FD[c]:-0}" == 0 ]] || continue
-    # shellcheck disable=SC2016  # a literal `$(` and backtick, not an expansion
     case "${HOOK_SEG_REDIR_TARGET[c]}" in
       *'$('* | *'`'*) herestr+=("${HOOK_SEG_REDIR_TARGET[c]}") ;;
       *) ;;
@@ -116,16 +115,14 @@ rdt_stdin_redir() {
   return 0
 }
 
-# shellcheck disable=SC2034  # rdt_hd_lang and rdt_hd_st belong to rdt_parse in bash-segment.sh
+# shellcheck disable=SC2034 # false-positive: rdt_hd_lang and rdt_hd_st belong to rdt_parse in bash-segment.sh
 rdt_hd_prog() {
   rdt_hd_lang[$1]="$3"
   rdt_hd_st[$1]="${#RDT_ORIGINS[@]} $rdt_cd_unknown $rdt_cd_refuse $2"
 }
 
-# shellcheck disable=SC2034  # rdt_seg_feed is read by rdt_parse in bash-segment.sh
 rdt_shell_prog() {
   local rdt_text_feed="" rdt_seg_feed=none rdt_dec_feed=0 t="$1" d
-  # shellcheck disable=SC2034  # read by hook::_bps_refuse through dynamic scope
   local HOOK_BPS_SPAN="$RDT_BPS_SPAN"
   rdt_scanned=$((rdt_scanned + ${#t}))
   ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
@@ -138,18 +135,27 @@ rdt_shell_prog() {
   return 0
 }
 
-# shellcheck disable=SC2034  # rdt_seg_feed, rdt_dec_feed, and rdt_text_feed are read by rdt_parse in bash-segment.sh
+rdt_names_deleter() {
+  case "$1" in
+    *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
+      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# shellcheck disable=SC2034 # false-positive: rdt_seg_feed, rdt_dec_feed, and rdt_text_feed are read by rdt_parse in bash-segment.sh
 rdt_scan_body() {
   local b="$1" rdt_seg_feed=open rdt_dec_feed=0 rdt_text_feed=""
   [[ -n "$b" ]] || return 0
-  # shellcheck disable=SC2034  # read by hook::_bps_refuse through dynamic scope
   local HOOK_BPS_SPAN="$RDT_BPS_SPAN"
-  case "${b,,}" in
-    *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
-      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) ;;
-    *) return 0 ;;
-  esac
-  [[ "${rdt_span_gate:-}" == word ]] && rdt_span_prose "$b" && return 0
+  rdt_names_deleter "${b,,}" || return 0
+  if [[ "${rdt_span_gate:-}" == word ]]; then
+    rdt_span_prose "$b" && return 0
+    if [[ "${2:-}" == tick ]] && ((++RDT_SPANS <= RDT_MAX_SPANS)) && hook::_c_locale rdt_prog_inert; then
+      local HOOK_BPS_MEMO=1
+      rdt_span_unparsable "$b" && return 0
+    fi
+  fi
   local rdt_span_gate=
   rdt_scanned=$((rdt_scanned + ${#b}))
   ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "bodies-too-long"
@@ -164,6 +170,65 @@ rdt_span_prose() {
   st="${lb//[\'\"\`\\]/}"
   [[ "$lb"$'\n'"$st"$'\n'"${st//[$'\n\r']/}" =~ $word_re ]] && return 1
   return 0
+}
+
+# shellcheck disable=SC2034,SC2154 # false-positive: hook::_bps_shfmt_to fills out and sets HOOK_BPS_FAIL
+rdt_span_unparsable() {
+  local out l rdt_span_gate=
+  hook::_bps_shfmt_to out "$1" && return 1
+  [[ "$HOOK_BPS_FAIL" == "shfmt rejects it as bash:"* ]] || return 1
+  [[ "$1" == *$'\n'* ]] || return 0
+  while IFS= read -r l; do
+    rdt_names_deleter "${l,,}" || continue
+    ((++RDT_SPAN_LINES <= RDT_MAX_SPAN_LINES)) || return 1
+    if hook::_bps_shfmt_to out "$l"; then
+      rdt_scanned=$((rdt_scanned + ${#l}))
+      ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "bodies-too-long"
+      rdt_parse "$l"
+    elif [[ "$HOOK_BPS_FAIL" != "shfmt rejects it as bash:"* ]]; then
+      return 1
+    fi
+  done <<<"$1"
+  return 0
+}
+
+RDT_MAX_SPAN_LINES=32
+RDT_SPAN_LINES=0
+RDT_MAX_SPANS=32
+RDT_SPANS=0
+RDT_PY_MODS='(os|os\.path|sys|re|json|pathlib|textwrap|string|datetime|time|math|collections|itertools|functools|shutil|tempfile|glob|fnmatch|csv|io|difflib|hashlib|copy|enum|random|statistics|decimal|fractions|html|urllib\.parse|base64|struct|unicodedata|tomllib|argparse|pprint)'
+RDT_PY_REACH='(^|[^A-Za-z0-9_])_*(system|popen|exec|eval|compile|spawn|posix_spawn|fork|startfile|breakpoint|getattr|setattr|globals|locals|vars|modules|builtins|importlib|inspect|operator|attrgetter|methodcaller|ctypes|subprocess|pty|asyncio|FunctionType|Formatter|getframe|current_frames|[a-z]+_frame|f_builtins|f_globals|f_locals)[A-Za-z0-9_]*'
+RDT_JS_MODS='(node:)?(fs|fs/promises|path|os|util|url|assert|crypto|querystring|buffer|zlib)'
+RDT_JS_REACH='(^|[^A-Za-z0-9_$])_*(eval|Function|AsyncFunction|GeneratorFunction|constructor|child_process|exec|spawn|fork|vm|module|mainModule|binding|process|createRequire|worker_threads|Worker|cluster|global|globalThis|Reflect|Proxy|WebAssembly|getOwn[A-Za-z]*|getPrototypeOf|prototype|__[a-z]+)[A-Za-z0-9_]*'
+RDT_JS_COMPUTED='([]A-Za-z0-9_$)}"'\''`.][[:space:]]*\[[[:space:]]*([^0-9[:space:]]|[0-9]+[^]0-9]))|(\][[:space:]]*:)|([{,][[:space:]]*\[)|\\[ux]'
+
+rdt_prog_inert() {
+  [[ -z "$rdt_prog_ok" ]] || return "$rdt_prog_ok"
+  rdt_prog_ok=1
+  local t="$rdt_prog" l seg name m q
+  for q in $'\xe2\x80' $'\xe2\x86' $'\xe2\x9c'; do t="${t//"$q"[$'\x80'-$'\xbf']/ }"; done
+  [[ "$t" != *[$'\x80'-$'\xff']* ]] || return 1
+  if [[ "$rdt_prog_lang" == py ]]; then
+    name='[A-Za-z_][A-Za-z0-9_]*'
+    local imp="^[[:space:]]*import[[:space:]]+$RDT_PY_MODS([[:space:]]+as[[:space:]]+$name)?([[:space:]]*,[[:space:]]*$RDT_PY_MODS([[:space:]]+as[[:space:]]+$name)?)*[[:space:]]*(#.*)?\$"
+    local from="^[[:space:]]*from[[:space:]]+${RDT_PY_MODS}[[:space:]]+import[[:space:]]+[A-Za-z0-9_,*([:space:])]*(#.*)?\$"
+    [[ ! "$t" =~ \\$'\n'[[:space:]]*import ]] || return 1
+    while IFS= read -r l; do
+      while IFS= read -r seg; do
+        [[ "$seg" =~ (^|[^A-Za-z0-9_])import([^A-Za-z0-9_]|$) ]] || continue
+        [[ "$seg" =~ $imp || "$seg" =~ $from ]] || return 1
+      done <<<"${l//;/$'\n'}"
+    done <<<"$t"
+    for q in __name__ __main__ __file__ 're.compile('; do t="${t//"$q"/ }"; done
+    [[ "$t" != *__* && ! "$t" =~ $RDT_PY_REACH ]] || return 1
+  else
+    for q in stdout stderr stdin argv env exit exitCode cwd platform; do t="${t//process.$q/x }"; done
+    m="(require[[:space:]]*\\([[:space:]]*(\"$RDT_JS_MODS\"|'$RDT_JS_MODS')[[:space:]]*\\))|(^|[[:space:]])import[[:space:]][^\"'\`();]*from[[:space:]]*(\"$RDT_JS_MODS\"|'$RDT_JS_MODS')"
+    while [[ "$t" =~ $m ]]; do t="${t/"${BASH_REMATCH[0]}"/x }"; done
+    [[ ! "$t" =~ (^|[^A-Za-z0-9_$])(require|import)([^A-Za-z0-9_$]|$) ]] || return 1
+    [[ ! "$t" =~ $RDT_JS_REACH && ! "$t" =~ $RDT_JS_COMPUTED ]] || return 1
+  fi
+  rdt_prog_ok=0
 }
 
 rdt_hd_plain() {
@@ -219,20 +284,20 @@ rdt_hd_interp() {
   bq="$before"$'\n'"${bq//[\'\"\`]/}"
   [[ "$bq" == *PATH* || "$bq" == *"$w0"* ]] && return 1
   [[ "$bq" =~ $rebind_re || "$bq" =~ $RDT_LIT_RESERVED_RE || "$bq" =~ $RDT_LIT_FORBID_RE ]] && return 1
-  return 0
+  RDT_HD_INTERP="$w0"
 }
 
 rdt_scan_gated() {
-  local rdt_span_gate=word
+  local rdt_span_gate=word rdt_prog="$1" rdt_prog_lang=py rdt_prog_ok=""
+  (($2 == 2)) && rdt_prog_lang=js
   rdt_scan_substitutions "$1" nested
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
+# shellcheck disable=SC1003 # false-positive: '\' compares a literal backslash char, not a quote escape
 rdt_scan_substitutions() {
   local s="$1" q="" c nx
-  # shellcheck disable=SC2016  # literal $( and backtick check
   [[ "$s" == *'$('* || "$s" == *'`'* || "$s" == *'<<'* ]] || return 0
-  local -i len=${#s} i=0 pd=0 sd=0 k st ansi=0 hok hs hq hi
+  local -i len=${#s} i=0 pd=0 sd=0 k st ansi=0 hok hs hq hi hlit
   local -a st_start=() st_q=() st_kind=() hd_delim=() hd_strip=() hd_quoted=() hd_sfx=() hd_interp=()
   local hd line lc body pre hfull nested="${2:-}" chunk skip
   local hd_word_re="^('[A-Za-z0-9_]+'|\"[A-Za-z0-9_]+\"|\\\\[A-Za-z0-9_]+)$"
@@ -253,7 +318,8 @@ rdt_scan_substitutions() {
       for ((k = 0; k < ${#hd_delim[@]}; k++)); do
         body=""
         while ((i < len)); do
-          line="${s:i}"
+          line="${s:i:256}"
+          [[ "$line" == *$'\n'* ]] || line="${s:i}"
           line="${line%%$'\n'*}"
           i=$((i + ${#line} + 1))
           lc="$line"
@@ -270,7 +336,7 @@ rdt_scan_substitutions() {
         if ((${hd_quoted[k]:-0})); then
           :
         elif ((${hd_interp[k]:-0})); then
-          rdt_scan_gated "${hd_body[k]}"
+          rdt_scan_gated "${hd_body[k]}" "${hd_interp[k]}"
         else
           rdt_scan_substitutions "${hd_body[k]}" nested
         fi
@@ -329,14 +395,12 @@ rdt_scan_substitutions() {
               ;;
           esac
         done
-        if ! [[ -z "$nested" && hcmt -lt 0 && "$pre" == "$hfull" && "${s:hstart:i-hstart}" =~ $hd_word_re ]] ||
-          ! { ((pd == 0)) && rdt_hd_plain "$pre" && rdt_hd_reader "$pre"; }; then
-          hq=0
-        fi
-        hi=0
-        if [[ -z "$nested" && hcmt -lt 0 && "${s:hstart:i-hstart}" =~ $hd_word_re ]] &&
-          ((pd == 0)) && rdt_hd_interp "$hfull"; then
+        hlit=0 hi=0
+        [[ -z "$nested" && hcmt -lt 0 && pd -eq 0 && "${s:hstart:i-hstart}" =~ $hd_word_re ]] && hlit=1
+        ((hlit)) && [[ "$pre" == "$hfull" ]] && rdt_hd_plain "$pre" && rdt_hd_reader "$pre" || hq=0
+        if ((hlit)) && rdt_hd_interp "$hfull"; then
           hi=1
+          [[ "$RDT_HD_INTERP" == node* ]] && hi=2
         fi
         hd_delim+=("$hd")
         hd_strip+=("$hs")
@@ -359,7 +423,7 @@ rdt_scan_substitutions() {
       fi
       chunk="${s:i+1:2048}"
       if ((ansi)); then
-        # shellcheck disable=SC2295  # pattern expansion is intentional for the state stop-set
+        # shellcheck disable=SC2295 # false-positive: the expansion is a pattern
         skip="${chunk%%$p_ansi}"
       else
         skip="${chunk%%\'*}"
@@ -439,7 +503,7 @@ rdt_scan_substitutions() {
           q="${st_q[pd]}"
           sd=$((sd - 1))
           st=${st_start[pd]}
-          rdt_scan_body "${s:st:i-st}"
+          rdt_scan_body "${s:st:i-st}" tick
         else
           sd=$((sd + 1))
           ((sd > MAX_SUBST_DEPTH)) && rdt_block "nesting-too-deep"
@@ -453,10 +517,10 @@ rdt_scan_substitutions() {
       *)
         chunk="${s:i+1:2048}"
         if [[ "$q" == '"' ]]; then
-          # shellcheck disable=SC2295  # pattern expansion is intentional for the state stop-set
+          # shellcheck disable=SC2295 # false-positive: the expansion is a pattern
           skip="${chunk%%$p_dq}"
         else
-          # shellcheck disable=SC2295  # pattern expansion is intentional for the state stop-set
+          # shellcheck disable=SC2295 # false-positive: the expansion is a pattern
           skip="${chunk%%$p_unq}"
         fi
         i=$((i + ${#skip}))
@@ -467,6 +531,6 @@ rdt_scan_substitutions() {
   for ((k = 0; k < pd; k++)); do
     ((st_kind[k] == 0)) && continue
     st=${st_start[k]}
-    rdt_scan_body "${s:st}"
+    if ((st_kind[k] == 2)); then rdt_scan_body "${s:st}" tick; else rdt_scan_body "${s:st}"; fi
   done
 }

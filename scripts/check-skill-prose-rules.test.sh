@@ -30,15 +30,15 @@ make_tree() {
   : >"$dir/scripts/skill-prose-rules-baseline.txt"
 }
 
-run_check() {
-  local dir="$1"
-  OUT=""
-  ERR=""
+capture() {
   RC=0
-  local outf="$TMP/out" errf="$TMP/err"
-  CHECK_DATA_ROOT="$dir" bash "$SCRIPT" --check >"$outf" 2>"$errf" || RC=$?
-  OUT="$(cat "$outf")"
-  ERR="$(cat "$errf")"
+  "$@" >"$TMP/out" 2>"$TMP/err" || RC=$?
+  OUT="$(cat "$TMP/out")"
+  ERR="$(cat "$TMP/err")"
+}
+
+run_check() {
+  CHECK_DATA_ROOT="$1" capture bash "$SCRIPT" --check
 }
 
 t="$TMP/clean"
@@ -121,6 +121,12 @@ cat >"$t/plugins/alpha/skills/demo/SKILL.md" <<'MD'
 ```text
 Agents MUST read this.
 ```
+
+````text
+```
+Agents MUST read this too.
+```
+````
 MD
 run_check "$t"
 assert_eq "severity labels, quoted examples, keyword lists and fenced blocks exit 0" "$RC" "0"
@@ -147,20 +153,14 @@ run_check "$t"
 assert_eq "stale baseline entry exits 1" "$RC" "1"
 assert_contains "stale baseline tells author to remove entry" "$ERR" "remove stale entry"
 
-OUT=""
-ERR=""
-RC=0
-bash "$SCRIPT" --bogus >"$TMP/out" 2>"$TMP/err" || RC=$?
-ERR="$(cat "$TMP/err")"
+capture bash "$SCRIPT" --bogus
 assert_eq "unknown flag exits 2" "$RC" "2"
 assert_contains "unknown flag prints usage on stderr" "$ERR" "usage:"
 
-RC=0
-bash "$SCRIPT" --check --extra >"$TMP/out" 2>"$TMP/err" || RC=$?
+capture bash "$SCRIPT" --check --extra
 assert_eq "extra trailing argument exits 2" "$RC" "2"
 
-RC=0
-bash "$SCRIPT" "" >"$TMP/out" 2>"$TMP/err" || RC=$?
+capture bash "$SCRIPT" ""
 assert_eq "explicit empty argument exits 2" "$RC" "2"
 
 test_harness::report

@@ -15,13 +15,15 @@ esac
 BASELINE="${COST_FIGURES_BASELINE:-scripts/cost-figures-baseline.txt}"
 EXEMPT="${COST_FIGURES_EXEMPT:-scripts/cost-figures-exempt.txt}"
 COPIES=scripts/shared-copies.txt
-FIX='FIX: delete the figure and link the page that owns it, https://code.claude.com/docs/en/costs#track-your-costs for usage or https://platform.claude.com/docs/en/about-claude/pricing for rates (a docs/upstream/ record labels a post'"'"'s figure vendor-reported, a skill'"'"'s own measured run cost sits in a section labeled list-price estimate with its date, Claude Code version and recheck trigger)'
+FIX='FIX: delete the figure and link the page that owns it, https://code.claude.com/docs/en/costs#track-your-costs for usage or https://platform.claude.com/docs/en/about-claude/pricing for rates (a skill'"'"'s own measured run cost sits in a section labeled list-price estimate with its date, Claude Code version and recheck trigger)'
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SCRIPT_DIR/lib/plugin-bundle-manifests.sh" || exit 2
 baseline=() exempt=()
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
+# shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
 read_list::into baseline "$BASELINE" --comments inline || exit 2
-# shellcheck disable=SC2310
+# shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
 read_list::into exempt "$EXEMPT" --comments inline || exit 2
 
 ENTRY_RE='^([^ ]+\.md) ([1-9][0-9]*)$'
@@ -42,15 +44,19 @@ for entry in ${exempt+"${exempt[@]}"}; do
 done
 
 declare -A canonical=()
-if [[ -f "$COPIES" ]]; then
+while IFS= read -r manifest_file; do
+  [[ -n "$manifest_file" && -f "$manifest_file" ]] || continue
   while read -r src copy _; do
     [[ -n "$src" && "$src" != \#* && -n "${copy:-}" ]] || continue
     canonical["$copy"]="$src"
-  done <"$COPIES" || exit 2
-fi
+  done <"$manifest_file" || exit 2
+done < <(
+  plugin_bundle_manifests::list .
+  printf '%s\n' "$COPIES"
+)
 
 shopt -s nullglob
-roots=(plugins/*/skills plugins/*/agents plugins/*/reference doc[s] prompt[s])
+roots=(plugins/*/skills plugins/*/agents plugins/*/reference doc[s] prompt[s] lib/reference[s])
 shopt -u nullglob
 
 declare -A seen=()
@@ -64,88 +70,21 @@ if ((${#roots[@]} > 0)); then
     files+=("$f")
   done < <(find "${roots[@]}" -name fixtures -prune -o -type f -name '*.md' -print0) || exit 2
 fi
+for copy in "${!canonical[@]}"; do
+  case "$copy" in
+    */fixtures/*) continue ;;
+    plugins/*/skills/*.md | plugins/*/agents/*.md | plugins/*/reference/*.md) ;;
+    *) continue ;;
+  esac
+  src="${canonical[$copy]}"
+  [[ -z "${seen[$src]:-}" && -f "$src" ]] || continue
+  seen["$src"]=1
+  files+=("$src")
+done
 
 found=""
 if ((${#files[@]} > 0)); then
-  found="$(LC_ALL=C awk '
-    function figure(t) {
-      if (t !~ /[0-9]/) return 0
-      if (t !~ /[$€£%]|percent|usd|eur|gbp|dollar|cent|price|pricing|cheaper/) return 0
-      gsub(/`[^`]*`/, "", t)
-      if (t ~ money || t ~ amount) return 1
-      if (t ~ /%|percent/ && (t ~ pct1 || t ~ pct2 || t ~ pct3 || t ~ pct4)) return 1
-      if (t ~ /price|pricing/ && t ~ multiple) return 1
-      if (t ~ /cheaper/ && t ~ cheaper) return 1
-      return 0
-    }
-    function rate(t) {
-      gsub(/`[^`]*`/, "", t)
-      return t ~ multiple || t ~ rate1 || t ~ rate2 || t ~ rate3
-    }
-    # A rate prints at once: the measured-run exception covers run costs only.
-    function flush(   t) {
-      if (buf == "") return
-      t = tolower(buf)
-      if (skill) {
-        if (!s_lpe && index(t, "list-price estimate") > 0) s_lpe = 1
-        if (!s_date && t ~ /[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) s_date = 1
-        if (!s_ver && t ~ /[0-9]+\.[0-9]+\.[0-9]+/) s_ver = 1
-        if (!s_recheck && t ~ /re-?check/) s_recheck = 1
-      }
-      if (figure(t) && !(upstream && t ~ /vendor-reported/)) {
-        if (rate(t)) print file "\t" start
-        else held = held file "\t" start "\n"
-      }
-      buf = ""
-    }
-    # A section ends at the next heading. Its held paragraphs print unless it
-    # meets the measured-run exception.
-    function close_section() {
-      flush()
-      if (held != "" && !(skill && s_lpe && s_date && s_ver && s_recheck)) printf "%s", held
-      held = ""; s_lpe = 0; s_date = 0; s_ver = 0; s_recheck = 0
-    }
-    function close_file() { close_section(); fence = 0 }
-    BEGIN {
-      n = "[0-9]+(\\.[0-9]+)?"
-      about = "(about |up to |roughly |around |nearly |almost |~)?"
-      money = "(^|[^a-z0-9_$\\\\])(\\$|€|£)[0-9]"
-      amount = "[0-9] ?(usd|eur|gbp|dollars?|cents?)([^a-z]|$)"
-      multiple = n " ?(x|×|times) (the )?([a-z0-9.]+ )?(price|pricing)([^a-z]|$)"
-      pct1 = n " ?(%|percent) (cheaper|less expensive|lower (cost|price|spend|bill)|savings?|discount|off (the )?(price|bill|list))"
-      pct2 = "((save|saves|saved|saving|savings)|cut(s|ting)?|reduc(e|es|ed|ing|tion)|lower(s|ed|ing)?|drop(s|ped)?) (the |your )?(input |output |token |api |model )?(costs?|spend(ing)?|bills?|prices?)( by| of)? " about n " ?(%|percent)"
-      pct3 = "(costs?|prices?|spend(ing)?|bills?) (fall|falls|fell|drop|drops|dropped|goes down|went down|shrinks?) (by )?" about n " ?(%|percent)"
-      pct4 = "((save|saves|saved|saving|savings) " about n " ?(%|percent) (of|on|in) (the |your )?(costs?|spend(ing)?|bills?|prices?)|costs? " about n " ?(%|percent) less)"
-      cheaper = n " ?(x|×|times) cheaper"
-      per = " ?(/|per) ?(1m|m|mtok|million|1k|k|thousand)([^a-z]|$)"
-      rate1 = "(\\$|€|£)" n per
-      rate2 = n " ?(usd|eur|gbp|dollars?|cents?)" per
-      rate3 = "(\\$|€|£)" n "[a-z ]* per (1m |1k |million |thousand )?((input|output|cached?|cache[- ]read|cache[- ]write) )?tokens?"
-    }
-    FNR == 1 {
-      close_file(); file = FILENAME
-      upstream = file ~ /^docs\/upstream\//
-      skill = file ~ /^plugins\/[^\/]+\/skills\//
-    }
-    # A fence closes only on a bare run of its opener character at least as
-    # long, so a four-backtick example can hold a three-backtick block.
-    /^[ \t]*(```|~~~)/ {
-      s = $0; sub(/^[ \t]*/, "", s); c = substr(s, 1, 1); k = 0
-      while (substr(s, k + 1, 1) == c) k++
-      if (!fence) { flush(); fence = 1; fch = c; flen = k }
-      else if (c == fch && k >= flen && substr(s, k + 1) ~ /^[ \t]*$/) fence = 0
-      next
-    }
-    fence { next }
-    /^[ \t]*$/ { flush(); next }
-    # A heading needs a space or the line end after its #s, so a wrapped line
-    # opening with an issue reference (#123) stays prose.
-    /^[ \t]*#+([ \t]|$)/ { close_section(); buf = $0; start = FNR; flush(); next }
-    /^[ \t]*[|]/ { flush(); buf = $0; start = FNR; flush(); next }
-    /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/ { flush() }
-    { if (buf == "") start = FNR; buf = buf " " $0 }
-    END { close_file() }
-  ' "${files[@]}")" || {
+  found="$(LC_ALL=C awk -f "$SCRIPT_DIR/lib/cost-figures-scan.awk" "${files[@]}")" || {
     printf 'check-cost-figures: the paragraph scan failed\n' >&2
     exit 2
   }

@@ -1,7 +1,18 @@
 # shellcheck shell=bash
 
+gh_read_held_error() {
+  local pool="$1" until="$2" tail="$3" at held
+  shift 3
+  at=$(api_budget_when "$until")
+  if held=$(api_budget_server_status "$pool" "$until" 2>/dev/null); then
+    echo "::error title=GitHub server error::GitHub answered HTTP $held with a Retry-After, which holds 'gh api $*' until $at, $tail; a re-run after $at is needed." >&9
+  else
+    echo "::error::GitHub's $pool API rate limit blocks 'gh api $*' until $at, $tail; a re-run after $at is needed." >&9
+  fi
+}
+
 gh_read() {
-  local pool=core deadline err out now until wait at held attempt=1 waited=
+  local pool=core deadline err out now until wait held attempt=1 waited=
   ! declare -F api_budget_pool >/dev/null || pool=$(api_budget_pool api "$@")
   deadline=$(cat "$RUNNER_TEMP/gh-read.deadline")
   err=$(mktemp)
@@ -26,12 +37,7 @@ gh_read() {
     fi
     if [[ "$attempt" -ge 3 ]]; then
       if [[ $until =~ ^[0-9]+$ ]] && ! api_budget_guessed "$until"; then
-        at=$(jq -rn --argjson t "$until" '$t | todate')
-        if held=$(api_budget_server_status "$pool" "$until" 2>/dev/null); then
-          echo "::error title=GitHub server error::GitHub answered HTTP $held with a Retry-After, which holds 'gh api $*' until $at, and this read has made its 3 sends; a re-run after $at is needed." >&9
-        else
-          echo "::error::GitHub's $pool API rate limit blocks 'gh api $*' until $at, and this read has made its 3 sends; a re-run after $at is needed." >&9
-        fi
+        gh_read_held_error "$pool" "$until" "and this read has made its 3 sends" "$@"
       fi
       rm -f "$err"
       return 1
@@ -53,12 +59,7 @@ gh_read() {
     fi
     wait=$((until - now + 1))
     if [[ $((now + wait)) -gt "$deadline" ]]; then
-      at=$(jq -rn --argjson t "$until" '$t | todate')
-      if held=$(api_budget_server_status "$pool" "$until" 2>/dev/null); then
-        echo "::error title=GitHub server error::GitHub answered HTTP $held with a Retry-After, which holds 'gh api $*' until $at, past the $(jq -rn --argjson t "$deadline" '$t | todate') ci-status can wait to inside its timeout; a re-run after $at is needed." >&9
-      else
-        echo "::error::GitHub's $pool API rate limit blocks 'gh api $*' until $at, past the $(jq -rn --argjson t "$deadline" '$t | todate') ci-status can wait to inside its timeout; a re-run after $at is needed." >&9
-      fi
+      gh_read_held_error "$pool" "$until" "past the $(api_budget_when "$deadline") ci-status can wait to inside its timeout" "$@"
       rm -f "$err"
       return 1
     fi
@@ -112,7 +113,6 @@ trusted_list() {
 }
 
 baseline_only() {
-  # shellcheck disable=SC2016 # JavaScript, not shell
   node --input-type=module -e 'import { readFileSync } from "node:fs";
     import { pathToFileURL } from "node:url";
     const [user, files, appId, baselineFile, module] = process.argv.slice(1);
@@ -129,8 +129,7 @@ ci_gh_read_install_runner() {
     echo 'exec 9>&2'
     printf '. %q\n' "$helper_file"
     if [[ -n "$budget_file" ]]; then
-      printf '. %q\n' "$budget_file"
-      echo '! declare -F api_budget_wrap_gh >/dev/null || api_budget_wrap_gh github-token'
+      printf '! . %q || api_budget_wrap_gh github-token\n' "$budget_file"
     fi
   } >"$dir/gh-read.sh"
 }

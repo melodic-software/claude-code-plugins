@@ -3,12 +3,12 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { tempDir } from "./github-test-helpers.mjs";
+import { droppedSocket, tempDir } from "./github-test-helpers.mjs";
 import { createRateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
 import { createGitHubApi } from "./github-git-api.mjs";
 
 test("createGitHubApi sends a read and each repeatable write again after a dropped socket, and createRef once", async () => {
-  const dropped = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "UND_ERR_SOCKET" } });
+  const dropped = () => droppedSocket({ code: "UND_ERR_SOCKET" });
   const script = [dropped(), { number: 7 }, dropped(), { sha: "b" }, dropped(), { sha: "t" }, dropped(), { sha: "c" }, dropped(), {}, dropped()];
   const sent = [];
   const fetch = async (url, init) => {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "../lib/yaml-subset.mjs";
@@ -54,10 +54,6 @@ const MEMBER_ASSOCIATIONS = ["OWNER", "MEMBER", "COLLABORATOR"];
 
 const BRANCH_NAME = /^[A-Za-z0-9._/-]+$/;
 
-/**
- * The remote's default branch as `origin/<name>`, resolved here and never taken from the caller:
- * the local refs/remotes/origin/HEAD, else the default branch gh reports for the repository. Throws when neither resolves.
- */
 function defaultBranch(git, root) {
   const local = git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD");
   const localName = local.status === 0 ? local.stdout.trim() : "";
@@ -68,11 +64,6 @@ function defaultBranch(git, root) {
   throw new Error("the default branch could not be resolved");
 }
 
-/**
- * The trusted-actor list the standards repository holds at its main commit, resolved once, as
- * [where, text]. Read only for a repository whose source-control.yaml sets
- * trusted_actors_source: standards and names that repository in standards_repository.
- */
 function standardsList(root, standards) {
   const api = (...args) => spawnSync("gh", ["api", ...args], { cwd: root, encoding: "utf8", timeout: 30000 });
   const main = api(`repos/${standards}/git/ref/heads/main`, "--jq", ".object.sha");
@@ -83,12 +74,6 @@ function standardsList(root, standards) {
   return [`${standards}@${sha}`, read.stdout];
 }
 
-/**
- * The human ids of the trusted-actor list on the default branch, schema-checked as loadTrustedList
- * does; null when the default branch has no list; throws on any other failure, and when --ref names
- * another commit, so a run pointed at a head branch never reads a list that branch edited. The list
- * comes from the standards repository instead when the default branch's source-control.yaml opts in.
- */
 function trustedHumans(opts, root) {
   const git = (...args) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
   const ref = defaultBranch(git, root);
@@ -100,14 +85,19 @@ function trustedHumans(opts, root) {
   const head = commit(ref);
   if (opts.ref !== null) {
     if (!/^(origin\/[A-Za-z0-9._/-]+|[0-9a-f]{40})$/.test(opts.ref)) throw new Error(`--ref ${opts.ref} names no branch or commit`);
-    if (commit(opts.ref) !== head) throw new Error(`--ref ${opts.ref} is not the default branch ${ref}, so its trusted-actor list is not read`);
+    if (opts.ref !== ref && commit(opts.ref) !== head) throw new Error(`--ref ${opts.ref} is not the default branch ${ref}, so its trusted-actor list is not read`);
   }
+  const committed = (path) => {
+    const shown = git("show", `${head}:${path}`);
+    if (shown.status === 0) return shown.stdout;
+    if (git("cat-file", "-e", `${head}:${path}`).status === 0) throw new Error(`${path} is not readable at ${ref}`);
+    return null;
+  };
   let source = "repository";
   let standards;
-  if (git("cat-file", "-e", `${head}:${SOURCE_CONTROL}`).status === 0) {
-    const conf = git("show", `${head}:${SOURCE_CONTROL}`);
-    if (conf.status !== 0) throw new Error(`${SOURCE_CONTROL} is not readable at ${ref}`);
-    const settings = parse(conf.stdout);
+  const conf = committed(SOURCE_CONTROL);
+  if (conf !== null) {
+    const settings = parse(conf);
     source = settings?.trusted_actors_source ?? "repository";
     standards = settings?.standards_repository;
     if (!SOURCES.includes(source)) throw new Error(`${SOURCE_CONTROL} at ${ref}: trusted_actors_source ${JSON.stringify(source)} is not one of ${SOURCES.join(", ")}`);
@@ -119,18 +109,17 @@ function trustedHumans(opts, root) {
   let text;
   if (source === "standards") [where, text] = standardsList(root, standards);
   else {
-    if (git("cat-file", "-e", `${head}:${TRUSTED_ACTORS}`).status !== 0) return { ref, humans: null };
-    const shown = git("show", `${head}:${TRUSTED_ACTORS}`);
-    if (shown.status !== 0) throw new Error(`${TRUSTED_ACTORS} is not readable at ${ref}`);
-    text = shown.stdout;
+    text = committed(TRUSTED_ACTORS);
+    if (text === null) return { ref, humans: null };
   }
   const list = JSON.parse(text);
-  if (!isObject(list) || Object.keys(list).sort().join() !== "actors,version" || list.version !== 1 || !Array.isArray(list.actors)) {
+  const asc = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  if (!isObject(list) || Object.keys(list).sort(asc).join() !== "actors,version" || list.version !== 1 || !Array.isArray(list.actors)) {
     throw new Error(`the trusted-actor list at ${where} does not match its schema`);
   }
   const humans = new Set();
   for (const a of list.actors) {
-    if (!isObject(a) || Object.keys(a).sort().join() !== ACTOR_KEYS || !Number.isInteger(a.id) || a.id < 1 || typeof a.login !== "string" || !["human", "bot"].includes(a.kind)) {
+    if (!isObject(a) || Object.keys(a).sort(asc).join() !== ACTOR_KEYS || !Number.isInteger(a.id) || a.id < 1 || typeof a.login !== "string" || !["human", "bot"].includes(a.kind)) {
       throw new Error(`the trusted-actor list at ${where} has an entry that does not match its schema`);
     }
     if (a.kind === "human") humans.add(a.id);
@@ -138,7 +127,6 @@ function trustedHumans(opts, root) {
   return { ref: where, humans };
 }
 
-/** Whether the spec issue's text may give a loosening its reason: [counts, why]. */
 function specTrust(opts) {
   if (opts.specIssue === undefined) return [false, "no --spec-issue names the issue"];
   const root = resolve(opts.root ?? process.cwd());
@@ -208,17 +196,21 @@ function repositoryLayer(opts, notes) {
   }
   notes.push(`INFO read ${read[1]} at ${opts.ref}, commit ${read[2]}`);
   const passed = (key) => new RegExp(`^PASS ${key}: (?!\\(unset\\)$)`, "m").test(out);
-  const layer = {};
+  const layer = { path: read[1] };
   const verdict = out.match(/^PASS loosened_check_verdict: (fail|note)$/m);
   if (verdict) layer.verdict = verdict[1];
+  let settings;
   const committed = (key) => {
-    const root = resolve(opts.root ?? process.cwd());
-    const shown = spawnSync("git", ["-C", root, "show", `${read[2]}:${read[1]}`], { cwd: PLUGIN, encoding: "utf8" });
-    try {
-      return shown.status === 0 ? parse(shown.stdout)?.[key] : undefined;
-    } catch {
-      return undefined;
+    if (settings === undefined) {
+      const root = resolve(opts.root ?? process.cwd());
+      const shown = spawnSync("git", ["-C", root, "show", `${read[2]}:${read[1]}`], { cwd: PLUGIN, encoding: "utf8" });
+      try {
+        settings = shown.status === 0 ? parse(shown.stdout) : null;
+      } catch {
+        settings = null;
+      }
     }
+    return settings?.[key];
   };
   if (passed("loosened_check_patterns")) {
     const value = committed("loosened_check_patterns");
@@ -242,7 +234,6 @@ function repositoryLayer(opts, notes) {
   return layer;
 }
 
-/** Resolve both keys over the named layers ([name, {verdict, patterns}] in order). */
 export function resolveLoosenedCheck(layers) {
   const setVerdict = layers.filter(([, l]) => l.verdict !== undefined);
   const failing = setVerdict.filter(([, l]) => l.verdict === "fail");
@@ -264,14 +255,14 @@ export function resolveLoosenedCheck(layers) {
   return { verdict, verdictFrom, patterns, patternsFrom: patternsFrom.length ? patternsFrom : ["default"] };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const opts = parseArgs(process.argv.slice(2));
   const notes = [];
   const user = userLayer(opts, notes);
   const repo = repositoryLayer(opts, notes);
   const layers = [
     ["userConfig", user],
-    [repo.unreadable ? "unreadable default branch" : REPOSITORY_FILE, repo],
+    [repo.unreadable ? "unreadable default branch" : (repo.path ?? REPOSITORY_FILE), repo],
   ];
   const r = resolveLoosenedCheck(layers);
   const record = repo.record ?? { value: "unset", from: "default" };

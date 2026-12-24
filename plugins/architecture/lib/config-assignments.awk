@@ -145,7 +145,14 @@ function yaml_unquote(val,    inner) {
   return val
 }
 
-function yaml_scan(    nlines, i, line, indent, rest, k, val, path, si, item) {
+function yaml_path(indent, k,    si, path) {
+  path = ""
+  for (si = 1; si <= ystack_n && ystack_indent[si] < indent; si++)
+    path = (path == "" ? ystack_key[si] : path "." ystack_key[si])
+  return path == "" ? k : path "." k
+}
+
+function yaml_scan(    nlines, i, line, indent, rest, k, val, item) {
   nlines = split(buf, ylines, "\n")
   ystack_n = 0
   for (i = 1; i <= nlines; i++) {
@@ -163,12 +170,7 @@ function yaml_scan(    nlines, i, line, indent, rest, k, val, path, si, item) {
       if (match(item, /^[A-Za-z_][A-Za-z0-9_]*=/)) {
         k = substr(item, 1, RLENGTH - 1)
         val = yaml_unquote(substr(item, RLENGTH + 1))
-        path = ""
-        for (si = 1; si <= ystack_n; si++) {
-          if (ystack_indent[si] >= indent) break
-          path = (path == "" ? ystack_key[si] : path "." ystack_key[si])
-        }
-        consider((path == "" ? k : path "." k), val)
+        consider(yaml_path(indent, k), val)
         continue
       }
       rest = item
@@ -177,17 +179,13 @@ function yaml_scan(    nlines, i, line, indent, rest, k, val, path, si, item) {
     k = substr(rest, 1, index(rest, ":") - 1)
     val = substr(rest, RLENGTH + 1)
     while (ystack_n > 0 && ystack_indent[ystack_n] >= indent) ystack_n--
-    path = ""
-    for (si = 1; si <= ystack_n; si++)
-      path = (path == "" ? ystack_key[si] : path "." ystack_key[si])
-    path = (path == "" ? k : path "." k)
     if (val == "" || val ~ /^[|>][[:space:]]*$/ || val == "{" || val == "[") {
       ystack_n++
       ystack_indent[ystack_n] = indent
       ystack_key[ystack_n] = k
       continue
     }
-    consider(path, yaml_unquote(val))
+    consider(yaml_path(indent, k), yaml_unquote(val))
   }
 }
 
@@ -232,7 +230,7 @@ function hcl_quote(line) {
   return ""
 }
 
-function hcl_scan(    nlines, i, line, depth, start, delta, ins, esc, j, c, res_type, res_name, res_floor, chunk, leaf, path, val) {
+function hcl_scan(    nlines, i, line, depth, ins, esc, j, c, res_type, res_name, res_floor, chunk, leaf, path, val) {
   nlines = split(buf, hlines, "\n")
   depth = 0
   res_type = ""
@@ -242,7 +240,6 @@ function hcl_scan(    nlines, i, line, depth, start, delta, ins, esc, j, c, res_
     line = hlines[i]
     gsub(/\r/, "", line)
     if (line ~ /^[[:space:]]*#/ || line ~ /^[[:space:]]*\/\//) continue
-    start = depth
     if (match(line, /resource[[:space:]]+"[^"]+"[[:space:]]+"[^"]+"/)) {
       chunk = substr(line, RSTART, RLENGTH)
       if (match(chunk, /"[^"]+"/)) {
@@ -250,7 +247,7 @@ function hcl_scan(    nlines, i, line, depth, start, delta, ins, esc, j, c, res_
         chunk = substr(chunk, RSTART + RLENGTH)
         if (match(chunk, /"[^"]+"/)) res_name = substr(chunk, RSTART + 1, RLENGTH - 2)
       }
-      res_floor = start
+      res_floor = depth
     } else if (match(line, /resource[[:space:]]+[A-Za-z0-9_]+[[:space:]]+'[^']+'/)) {
       res_name = substr(line, RSTART, RLENGTH)
       sub(/^resource[[:space:]]+/, "", res_name)
@@ -259,7 +256,7 @@ function hcl_scan(    nlines, i, line, depth, start, delta, ins, esc, j, c, res_
         res_type = substr(line, RSTART + 1, RLENGTH - 2)
         sub(/@.*$/, "", res_type)
       }
-      res_floor = start
+      res_floor = depth
     }
     if (match(line, /[A-Za-z0-9_]+[[:space:]]*[:=][[:space:]]*["']/)) {
       leaf = substr(line, RSTART, RLENGTH)
@@ -269,7 +266,6 @@ function hcl_scan(    nlines, i, line, depth, start, delta, ins, esc, j, c, res_
       else path = leaf
       consider(path, val)
     }
-    delta = 0
     ins = ""
     esc = 0
     for (j = 1; j <= length(line); j++) {
@@ -290,10 +286,9 @@ function hcl_scan(    nlines, i, line, depth, start, delta, ins, esc, j, c, res_
         ins = c
         continue
       }
-      if (c == "{") delta++
-      else if (c == "}") delta--
+      if (c == "{") depth++
+      else if (c == "}") depth--
     }
-    depth += delta
     if (res_type != "" && depth <= res_floor) {
       res_type = ""
       res_name = ""

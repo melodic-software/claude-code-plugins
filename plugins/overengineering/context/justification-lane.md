@@ -313,7 +313,6 @@ remedy.
 | Comments, their content or their residue | `code-tidying:remove-comments` |
 | Unreachable or dead code | `code-tidying:audit-dead-code` |
 | A document derivable from its source, or noise inside a document | `docs-hygiene:audit-derivability`, `docs-hygiene:audit-noise` |
-| Duplication of what the harness ships natively | `harness-ops:audit-native-overlap` |
 | Ranking candidates across several dimensions at once | `improvement:find` |
 | The scrutiny posture itself | `discipline:reason-dont-recite`, `discipline:recheck-against-upstream`, `discipline:scrutinize-dont-coast` |
 

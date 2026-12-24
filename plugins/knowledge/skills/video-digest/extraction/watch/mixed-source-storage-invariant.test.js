@@ -11,15 +11,15 @@ import { claimFilePath, claimRow, resolveEpicDir } from "./queue-claim.js";
 import { runWatchCli } from "./run-watch.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  stdout: /** @type {string[]} */ ([]),
+  stderr: [],
+  stdout: [],
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
-  writeStdout: (/** @type {unknown} */ text) => {
+  writeStdout: (text) => {
     captured.stdout.push(String(text));
   },
 }));
@@ -41,17 +41,10 @@ const YT_URL = "https://www.youtube.com/watch?v=7zZy1QTvokM";
 const TWID = "1720000000000000000";
 const X_URL = `https://x.com/someuser/status/${TWID}`;
 
-/** @type {string} */
 let workRoot;
-/** @type {string} */
 let fixtureDir;
 let previousTmpdir;
 
-/**
- * @param {string} id
- * @param {string} title
- * @param {Record<string, unknown>} [extra]
- */
 function textOnlyEnvelope(id, title, extra = {}) {
   return createAcquisitionEnvelope({
     entries: [],
@@ -66,7 +59,7 @@ describe("storage invariant: mixed-source batches share one queue root", () => {
     fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "mixed-source-fix-"));
     previousTmpdir = process.env.TMPDIR;
     process.env.TMPDIR = fixtureDir;
-    process.env.VIDEO_DIGEST_WORK_ROOT = workRoot;
+    vi.stubEnv("VIDEO_DIGEST_WORK_ROOT", workRoot);
     captured.stderr.length = 0;
     captured.stdout.length = 0;
     vi.mocked(acquireMedia).mockReset();
@@ -75,7 +68,7 @@ describe("storage invariant: mixed-source batches share one queue root", () => {
   afterEach(async () => {
     if (previousTmpdir === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previousTmpdir;
-    delete process.env.VIDEO_DIGEST_WORK_ROOT;
+    vi.unstubAllEnvs();
     await fs.rm(workRoot, { recursive: true, force: true });
     await fs.rm(fixtureDir, { recursive: true, force: true });
   });

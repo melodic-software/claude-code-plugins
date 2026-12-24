@@ -9,7 +9,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import zlib
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from types import SimpleNamespace
 from unittest import mock
@@ -17,101 +16,31 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import capture
 import embed
+import palette
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CAMPFIRE = ROOT / "examples" / "campfire"
 
 
-def _predict_filter4(left: int, up: int, up_left: int) -> int:
-    estimate = left + up - up_left
-    if abs(estimate - left) <= abs(estimate - up) and abs(estimate - left) <= abs(
-        estimate - up_left
-    ):
-        return left
-    if abs(estimate - up) <= abs(estimate - up_left):
-        return up
-    return up_left
-
-
-def _unfilter_png_row(
-    filt: int, row: bytearray, prev: bytearray, channels: int
-) -> None:
-    for x in range(len(row)):
-        left = row[x - channels] if x >= channels else 0
-        up = prev[x]
-        up_left = prev[x - channels] if x >= channels else 0
-        if filt == 1:
-            row[x] = (row[x] + left) & 255
-        elif filt == 2:
-            row[x] = (row[x] + up) & 255
-        elif filt == 3:
-            row[x] = (row[x] + ((left + up) // 2)) & 255
-        elif filt == 4:
-            row[x] = (row[x] + _predict_filter4(left, up, up_left)) & 255
-
-
-def _expand_rgb_row(row: bytearray) -> bytearray:
-    expanded = bytearray()
-    for x in range(0, len(row), 3):
-        expanded.extend(row[x : x + 3])
-        expanded.append(255)
-    return expanded
-
-
-def png_rgba(path):
-    data = pathlib.Path(path).read_bytes()
-    if data[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError("not a png")
-    pos = 8
-    width = height = None
-    channels = None
-    idat = b""
-    while pos < len(data):
-        length, tag = struct.unpack(">I4s", data[pos : pos + 8])
-        chunk = data[pos + 8 : pos + 8 + length]
-        pos += 12 + length
-        if tag == b"IHDR":
-            width, height, bit_depth, color_type = struct.unpack(">IIBB", chunk[:10])
-            if bit_depth != 8 or color_type not in (2, 6):
-                raise ValueError(f"unsupported png {bit_depth} {color_type}")
-            channels = 4 if color_type == 6 else 3
-        elif tag == b"IDAT":
-            idat += chunk
-        elif tag == b"IEND":
-            break
-    raw = zlib.decompress(idat)
-    stride = width * channels
-    rows = []
-    index = 0
-    prev = bytearray(stride)
-    for _ in range(height):
-        filt = raw[index]
-        index += 1
-        row = bytearray(raw[index : index + stride])
-        index += stride
-        _unfilter_png_row(filt, row, prev, channels)
-        prev = row
-        rows.append(_expand_rgb_row(row) if channels == 3 else row)
-    return width, height, rows
-
-
 def count_tunic(rows):
-    """VP8 shifts exact palette colors, so match the tunic's blue cluster."""
     found = 0
     for row in rows:
-        for x in range(0, len(row), 4):
-            red, green, blue, alpha = row[x : x + 4]
+        for red, green, blue, alpha in row:
             if alpha and blue > 140 and blue > red + 40 and blue > green:
                 found += 1
     return found
 
 
 PNG_URL = "data:image/png;base64," + base64.b64encode(b"\x89PNG fake").decode()
+ONE_SHOT = {"shots": [{"t": 0, "png": PNG_URL}]}
+ERROR_PAGE = {
+    "ready": False,
+    "href": "chrome-error://chromewebdata/",
+    "state": "complete",
+}
 
 
 class FakeDevTools:
-    """Answers the readiness probe, then returns the canned capture payload."""
-
     def __init__(self, payload, probes=()):
         self.payload = payload
         self.probes = list(probes)
@@ -133,7 +62,6 @@ class FakeDevTools:
 
 @contextmanager
 def fake_browser(payload=None, setup_error=None, probes=()):
-    """Patch every browser touchpoint of capture_scene; yield what the fakes saw."""
     seen = {}
     devtools = FakeDevTools(payload, probes)
     seen["devtools"] = devtools
@@ -166,6 +94,58 @@ def fake_browser(payload=None, setup_error=None, probes=()):
         mock.patch.object(capture, "DevTools", lambda _ws: devtools),
     ):
         yield seen
+
+
+def capture_fake(scene, out, times=(0,), record=0):
+    options = capture.CaptureOptions(
+        times=list(times), record=record, scale=1, browser="chrome"
+    )
+    return capture.capture_scene(scene, out, options)
+
+
+def ffprobe_values(ffprobe, webm, entries, stream=None):
+    selector = ["-select_streams", stream] if stream else []
+    return subprocess.run(
+        [
+            ffprobe,
+            "-v",
+            "error",
+            *selector,
+            "-show_entries",
+            entries,
+            "-of",
+            "csv=p=0",
+            str(webm),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+
+
+class BrowserSocketTest(unittest.TestCase):
+    def test_masks_text_and_pong_frames(self):
+        mask = bytes([1, 2, 3, 4])
+        sent = []
+        incoming = b"\x89\x02hi" + b"\x8a\x00" + b"\x81\x02ok"
+        client = capture.BrowserSocket(SimpleNamespace(sendall=sent.append), incoming)
+        with mock.patch.object(capture.os, "urandom", return_value=mask):
+            self.assertEqual(client.recv_text(), "ok")
+            for size in (2, 126, 65536):
+                client.send_text("a" * size)
+
+        def masked(payload):
+            return bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+
+        self.assertEqual(
+            [bytes(frame) for frame in sent],
+            [
+                b"\x8a\x82" + mask + masked(b"hi"),
+                b"\x81\x82" + mask + masked(b"aa"),
+                b"\x81\xfe\x00\x7e" + mask + masked(b"a" * 126),
+                b"\x81\xff" + struct.pack(">Q", 65536) + mask + masked(b"a" * 65536),
+            ],
+        )
 
 
 class CaptureTest(unittest.TestCase):
@@ -283,23 +263,16 @@ class CaptureTest(unittest.TestCase):
                 fake_browser(setup_error=RuntimeError("no devtools")) as seen,
                 self.assertRaisesRegex(RuntimeError, "no devtools"),
             ):
-                capture.capture_scene(
-                    scene,
-                    out,
-                    capture.CaptureOptions(
-                        times=[0], record=0, scale=1, browser="chrome"
-                    ),
-                )
+                capture_fake(scene, out)
             for name in stale:
                 self.assertFalse((out / name).exists(), name)
             self.assertFalse((out / ".chrome-profile").exists())
             self.assertFalse(seen["served"].exists())
 
     def test_default_record_skips_video(self):
-        payload = {"shots": [{"t": 0, "png": PNG_URL}]}
         with tempfile.TemporaryDirectory() as tmp:
             scene, out = self.scene_and_out(tmp)
-            with fake_browser(payload), redirect_stdout(io.StringIO()):
+            with fake_browser(ONE_SHOT), redirect_stdout(io.StringIO()):
                 self.assertEqual(
                     capture.main([str(scene), "--at", "0", "--out", str(out)]), 0
                 )
@@ -320,13 +293,7 @@ class CaptureTest(unittest.TestCase):
                 with self.assertRaisesRegex(
                     RuntimeError, r"recorder died \(2 shots written\)"
                 ):
-                    capture.capture_scene(
-                        scene,
-                        out,
-                        capture.CaptureOptions(
-                            times=[0, 1], record=2, scale=1, browser="chrome"
-                        ),
-                    )
+                    capture_fake(scene, out, times=(0, 1), record=2)
                 self.assertEqual(
                     capture.main(
                         [str(scene), "--at", "0,1", "--record", "2", "--out", str(out)]
@@ -360,26 +327,15 @@ class CaptureTest(unittest.TestCase):
     def test_scene_is_served_from_a_temp_copy(self):
         with tempfile.TemporaryDirectory() as tmp:
             scene, out = self.scene_and_out(tmp)
-            with fake_browser({"shots": [{"t": 0, "png": PNG_URL}]}) as seen:
-                capture.capture_scene(
-                    scene,
-                    out,
-                    capture.CaptureOptions(
-                        times=[0], record=0, scale=1, browser="chrome"
-                    ),
-                )
+            with fake_browser(ONE_SHOT) as seen:
+                capture_fake(scene, out)
             self.assertNotEqual(seen["served"], scene.parent)
             self.assertEqual(seen["served_files"], ["scene.html"])
 
     def test_an_error_page_mid_load_is_loaded_again(self):
-        error_page = {
-            "ready": False,
-            "href": "chrome-error://chromewebdata/",
-            "state": "complete",
-        }
         probes = [
             RuntimeError("Runtime.evaluate: context destroyed"),
-            error_page,
+            ERROR_PAGE,
             {"ready": True},
         ]
         with (
@@ -387,16 +343,8 @@ class CaptureTest(unittest.TestCase):
             mock.patch.object(capture.time, "sleep"),
         ):
             scene, out = self.scene_and_out(tmp)
-            with fake_browser(
-                {"shots": [{"t": 0, "png": PNG_URL}]}, probes=probes
-            ) as seen:
-                capture.capture_scene(
-                    scene,
-                    out,
-                    capture.CaptureOptions(
-                        times=[0], record=0, scale=1, browser="chrome"
-                    ),
-                )
+            with fake_browser(ONE_SHOT, probes=probes) as seen:
+                capture_fake(scene, out)
             navigations = [
                 params
                 for method, params in seen["devtools"].calls
@@ -411,11 +359,6 @@ class CaptureTest(unittest.TestCase):
         def sleep(seconds):
             clock[0] += seconds
 
-        error_page = {
-            "ready": False,
-            "href": "chrome-error://chromewebdata/",
-            "state": "complete",
-        }
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.object(capture.time, "time", lambda: clock[0]),
@@ -423,18 +366,12 @@ class CaptureTest(unittest.TestCase):
         ):
             scene, out = self.scene_and_out(tmp)
             with (
-                fake_browser({"shots": []}, probes=[error_page] * 1000) as seen,
+                fake_browser({"shots": []}, probes=[ERROR_PAGE] * 1000) as seen,
                 self.assertRaisesRegex(
                     RuntimeError, r"chrome-error://chromewebdata/.*2 reloads"
                 ),
             ):
-                capture.capture_scene(
-                    scene,
-                    out,
-                    capture.CaptureOptions(
-                        times=[0], record=0, scale=1, browser="chrome"
-                    ),
-                )
+                capture_fake(scene, out)
             methods = [method for method, _ in seen["devtools"].calls]
             self.assertEqual(methods.count("Page.navigate"), capture.SCENE_RELOADS)
 
@@ -478,18 +415,44 @@ class CaptureTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             scene = pathlib.Path(tmp) / "scene.html"
             scene.write_text("<!doctype html><canvas id='screen'></canvas>")
-            saved = os.environ.get("PATH")
-            override = os.environ.pop("CAPTURE_BROWSER", None)
-            os.environ["PATH"] = str(pathlib.Path(tmp) / "empty")
-            try:
+            empty = str(pathlib.Path(tmp) / "empty")
+            with mock.patch.dict(os.environ, {"PATH": empty}):
+                os.environ.pop("CAPTURE_BROWSER", None)
                 code = capture.main(
                     [str(scene), "--at", "0", "--out", str(pathlib.Path(tmp) / "out")]
                 )
-            finally:
-                os.environ["PATH"] = saved
-                if override is not None:
-                    os.environ["CAPTURE_BROWSER"] = override
             self.assertEqual(code, 3)
+
+    @unittest.skipUnless(capture.find_browser(), "no local browser")
+    def test_a_lone_canvas_records_without_an_id_and_two_need_one(self):
+        script = """<script>
+            const c = document.querySelector("canvas"), g = c.getContext("2d");
+            window.__pixelScene = { duration: 1, play() {}, frameDataURL: () => c.toDataURL(),
+              seek(t) { g.fillStyle = t < 0.5 ? "red" : "blue"; g.fillRect(0, 0, 9, 9); } };
+        </script>"""
+        with tempfile.TemporaryDirectory() as tmp:
+            scene = pathlib.Path(tmp) / "scene.html"
+            for canvases, want in ((1, 0), (2, 1)):
+                with self.subTest(canvases=canvases):
+                    scene.write_text(
+                        "<!doctype html>" + "<canvas></canvas>" * canvases + script
+                    )
+                    out = pathlib.Path(tmp) / f"out-{canvases}"
+                    err = io.StringIO()
+                    with redirect_stderr(err):
+                        code = capture.main(
+                            [
+                                str(scene),
+                                "--at",
+                                "0",
+                                "--record",
+                                "1",
+                                "--out",
+                                str(out),
+                            ]
+                        )
+                    self.assertEqual(code, want, err.getvalue())
+                    self.assertEqual((out / "scene.webm").is_file(), not want)
 
     @unittest.skipUnless(capture.find_browser(), "no local browser")
     def test_campfire_shots_and_video_timing(self):
@@ -498,9 +461,7 @@ class CaptureTest(unittest.TestCase):
             shutil.copy(CAMPFIRE / "hero_mz.py", work / "hero_mz.py")
             shutil.copy(CAMPFIRE / "scene.html", work / "scene.html")
             shutil.copy(CAMPFIRE / "campfire.wav", work / "campfire.wav")
-            subprocess.check_call(  # noqa: S603  # runs example generator under test with sys.executable
-                [sys.executable, str(work / "hero_mz.py")], cwd=work
-            )
+            subprocess.check_call([sys.executable, str(work / "hero_mz.py")], cwd=work)
             embed.embed(work / "scene.html", work / "campfire.html")
             out = work / "capture"
             err = io.StringIO()
@@ -522,8 +483,8 @@ class CaptureTest(unittest.TestCase):
             self.assertEqual(
                 code, 0, err.getvalue() + (log.read_text() if log.is_file() else "")
             )
-            early = count_tunic(png_rgba(out / "shot-0.png")[2])
-            later = count_tunic(png_rgba(out / "shot-1.png")[2])
+            early = count_tunic(palette.read_png(out / "shot-0.png")[2])
+            later = count_tunic(palette.read_png(out / "shot-1.png")[2])
             self.assertEqual(early, 0)
             self.assertGreater(later, 20)
             webm = out / "scene.webm"
@@ -534,61 +495,19 @@ class CaptureTest(unittest.TestCase):
                 self.skipTest(
                     "shots checked; ffprobe/ffmpeg absent, so video timing is unchecked"
                 )
-            kinds = subprocess.run(  # noqa: S603  # resolved ffprobe checking test webm streams
-                [
-                    ffprobe,
-                    "-v",
-                    "error",
-                    "-show_entries",
-                    "stream=codec_type",
-                    "-of",
-                    "csv=p=0",
-                    str(webm),
-                ],
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stdout.split()
+            kinds = ffprobe_values(ffprobe, webm, "stream=codec_type")
             self.assertEqual(kinds.count("audio"), 1)
             self.assertTrue(json.loads((out / "manifest.json").read_text())["audio"])
-            probe = subprocess.run(  # noqa: S603  # resolved ffprobe checking test webm timestamps
-                [
-                    ffprobe,
-                    "-v",
-                    "error",
-                    "-select_streams",
-                    "v:0",
-                    "-show_entries",
-                    "frame=best_effort_timestamp_time",
-                    "-of",
-                    "csv=p=0",
-                    str(webm),
-                ],
-                check=True,
-                capture_output=True,
-                text=True,
+            frame_times = ffprobe_values(
+                ffprobe, webm, "frame=best_effort_timestamp_time", "v:0"
             )
-            stamps = [float(line) for line in probe.stdout.splitlines() if line.strip()]
+            stamps = [float(value) for value in frame_times]
             self.assertGreater(len(stamps), 30)
             self.assertGreater(stamps[-1], 3.0)
             self.assertLess(stamps[-1], 5.5)
-            audio_packets = subprocess.run(  # noqa: S603  # resolved ffprobe checking test webm audio packets
-                [
-                    ffprobe,
-                    "-v",
-                    "error",
-                    "-select_streams",
-                    "a:0",
-                    "-show_entries",
-                    "packet=pts_time,duration_time",
-                    "-of",
-                    "csv=p=0",
-                    str(webm),
-                ],
-                check=True,
-                capture_output=True,
-                text=True,
-            ).stdout.split()
+            audio_packets = ffprobe_values(
+                ffprobe, webm, "packet=pts_time,duration_time", "a:0"
+            )
             last_pts, last_duration = (
                 float(v) for v in audio_packets[-1].split(",")[:2]
             )
@@ -599,7 +518,7 @@ class CaptureTest(unittest.TestCase):
                 (0, "frame-first.png"),
                 (len(stamps) - 1, "frame-last.png"),
             ):
-                subprocess.check_call(  # noqa: S603  # resolved ffmpeg extracting test webm frames
+                subprocess.check_call(
                     [
                         ffmpeg,
                         "-y",
@@ -614,8 +533,8 @@ class CaptureTest(unittest.TestCase):
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
-            video_first = count_tunic(png_rgba(out / "frame-first.png")[2])
-            video_last = count_tunic(png_rgba(out / "frame-last.png")[2])
+            video_first = count_tunic(palette.read_png(out / "frame-first.png")[2])
+            video_last = count_tunic(palette.read_png(out / "frame-last.png")[2])
             self.assertLessEqual(video_first, 10)
             self.assertGreater(video_last, 10)
 

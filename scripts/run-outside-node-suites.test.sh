@@ -14,35 +14,19 @@ printf '%s\n' \
   "plugins/machine-health/skills/audit/tests/windows/lib/ConvertFrom-Jsonc.Tests.ps1" \
   "plugins/knowledge/skills/video-digest/extraction/watch/run-watch.test.js" \
   "plugins/attribution/skills/audit/scripts/fingerprint.test.mjs" \
-  "plugins/miro/server/test/smoke.test.mjs" \
+  "plugins/ai-briefing/skills/generate/output/build/test/smoke.test.mjs" \
   >"$list"
 
+classified() {
+  if grep -q "$1" <<<"$out"; then ok "$2"; else fail "$3: $out"; fi
+}
+
 out="$(bash "$RUNNER" --paths "$list" 2>&1)" || true
-if grep -q "EXCLUDED: plugins/testing/skills/audit/evals/fixtures/positive/cant-fail-js.test.js" <<<"$out"; then
-  ok "eval fixtures are excluded"
-else
-  fail "eval fixtures were not excluded: $out"
-fi
-if grep -q "PESER: plugins/machine-health/skills/audit/tests/windows/lib/ConvertFrom-Jsonc.Tests.ps1" <<<"$out"; then
-  ok "Pester paths are handed to test-windows"
-else
-  fail "Pester path was not classified: $out"
-fi
-if grep -q "OWNED: plugins/knowledge/skills/video-digest/extraction/watch/run-watch.test.js" <<<"$out"; then
-  ok "a sub-project suite stays on its own step"
-else
-  fail "sub-project suite was not owned: $out"
-fi
-if grep -q "OWNED: plugins/miro/server/test/smoke.test.mjs" <<<"$out"; then
-  ok "every scripts/node-subprojects.txt sub-project stays on its own step"
-else
-  fail "miro server suite was not owned: $out"
-fi
-if grep -q "OWNED: plugins/attribution/skills/audit/scripts/fingerprint.test.mjs" <<<"$out"; then
-  ok "a sibling .test.sh wrapper is owned by the shell runner"
-else
-  fail "wrapped node suite was not owned: $out"
-fi
+classified "EXCLUDED: plugins/testing/skills/audit/evals/fixtures/positive/cant-fail-js.test.js" "eval fixtures are excluded" "eval fixtures were not excluded"
+classified "PESER: plugins/machine-health/skills/audit/tests/windows/lib/ConvertFrom-Jsonc.Tests.ps1" "Pester paths are handed to test-windows" "Pester path was not classified"
+classified "OWNED: plugins/knowledge/skills/video-digest/extraction/watch/run-watch.test.js" "a sub-project suite stays on its own step" "sub-project suite was not owned"
+classified "OWNED: plugins/ai-briefing/skills/generate/output/build/test/smoke.test.mjs" "every scripts/node-subprojects.txt sub-project stays on its own step" "ai-briefing build suite was not owned"
+classified "OWNED: plugins/attribution/skills/audit/scripts/fingerprint.test.mjs" "a sibling .test.sh wrapper is owned by the shell runner" "wrapped node suite was not owned"
 
 # shellcheck source=lib/fixture-tree.sh
 . scripts/lib/fixture-tree.sh
@@ -98,11 +82,10 @@ for missing in outside-node-packages.txt outside-node-exclusions.txt node-subpro
 done
 
 printf '%s\n' "plugins/knowledge/vendor/not-a-suite/missing.test.js" >"$list"
-if bash "$RUNNER" --paths "$list" >/dev/null 2>"$list.err"; then
+if bash "$RUNNER" --paths "$list" >/dev/null 2>&1; then
   fail "an unclassified path should fail"
 else
   ok "an unclassified path fails closed"
 fi
-rm -f "$list.err"
 
 test_harness::report

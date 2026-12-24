@@ -7,7 +7,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REF="${SCRIPT_DIR%/*/*/*}/reference/providers/github/pull-request/ready-for-review.md"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
@@ -16,14 +16,12 @@ source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 REPORT_REF="$SKILL_DIR/reference/ready-for-review-publish.md"
 
 block() {
-  # shellcheck disable=SC2016 # ${FLOW_CHECKOUT:-.} expands in the generated script
   awk -v h="$1" -v n="${2:-1}" '$0 == h { on = 1; next } on && !f && /^## / { exit }
     on && /^```bash/ { if (++i == n) f = 1; next } f && /^```/ { exit } f' "${3:-$REF}" |
     sed -e "s#<skill-dir>#$SKILL_DIR#g" -e 's#<checkout>#${FLOW_CHECKOUT:-.}#g'
 }
 
 FLOW="$TEST_TMPDIR/flow.sh"
-# shellcheck disable=SC2016 # the echoed lines expand in the generated script, not this one
 {
   block "## Wait for the push's CI run"
   echo 'echo "WAITED=${FOUND:-skipped} HEAD_SHA=$HEAD_SHA"'
@@ -126,6 +124,8 @@ new_state() {
   [[ -z "${1:-}" ]] || READY_VERIFY_DIR="$STATE/verify" bash "$SKILL_DIR/scripts/verify-gate.sh" record --head "$1" --result pass
 }
 
+has_state() { [[ -e "$STATE/$1" ]] && echo yes || echo no; }
+
 STUB_BRANCH=$(git -C "$REPO" branch --show-current)
 run_flow() {
   (
@@ -148,11 +148,9 @@ assert_contains "lagging forge: the confirmation sees the ready run, so no toggl
 new_state ""
 out=$(run_flow "$BEFORE" "$BEFORE")
 assert_contains "no verify record for the pushed commit: the guard refuses" "$out" "FLIP_EXIT=2"
-[[ -e "$STATE/flipped" ]] && flipped=yes || flipped=no
-assert_eq "no verify record for the pushed commit: the PR is not flipped" "no" "$flipped"
+assert_eq "no verify record for the pushed commit: the PR is not flipped" "no" "$(has_state flipped)"
 assert_contains "no verify record for the pushed commit: the confirmation returns 1" "$out" "CONFIRM=1"
-[[ -e "$STATE/confirm-polls" ]] && polled=yes || polled=no
-assert_eq "no verify record for the pushed commit: the refused flip polls for no ready run" "no" "$polled"
+assert_eq "no verify record for the pushed commit: the refused flip polls for no ready run" "no" "$(has_state confirm-polls)"
 
 new_state "$BEFORE"
 out=$(run_flow "$BEFORE" "$BEFORE")
@@ -195,7 +193,7 @@ assert_exit "the report's confirm verdict line exits 0 with no verdict for the h
 assert_eq "a verdict for an earlier head only: the report says none is recorded for this head" \
   "confirm: no verdict recorded for head $PUSHED" "$out"
 
-measure_record() { CONFIRM_VERDICT_DIR="$STATE/confirm" bash "$SKILL_DIR/scripts/confirm-verdict.sh" record --of measure "$@"; }
+measure_record() { confirm_record --of measure "$@"; }
 
 for verdict in 'CANNOT QUANTIFY' DEGRADED 'NOT CONFIRMED' INCONCLUSIVE MIXED CONFIRMED; do
   new_state "$PUSHED"
@@ -237,10 +235,8 @@ PEER=$(git -C "$REPO" -c user.name=t -c user.email=t@t commit-tree -p "$PUSHED" 
 new_state "$PUSHED"
 out=$(run_flow "$PEER" "$BEFORE" "$PEER")
 assert_contains "the forge's head is a peer commit: the guard refuses" "$out" "FLIP_EXIT=1"
-[[ -e "$STATE/flipped" ]] && flipped=yes || flipped=no
-assert_eq "the forge's head is a peer commit: the PR is not flipped" "no" "$flipped"
-[[ -e "$STATE/confirm-polls" ]] && polled=yes || polled=no
-assert_eq "the forge's head is a peer commit: the refused flip polls for no ready run" "no" "$polled"
+assert_eq "the forge's head is a peer commit: the PR is not flipped" "no" "$(has_state flipped)"
+assert_eq "the forge's head is a peer commit: the refused flip polls for no ready run" "no" "$(has_state confirm-polls)"
 
 git -C "$REPO" worktree add -q -b other "$TEST_TMPDIR/other" "$BEFORE"
 new_state "$PUSHED"
@@ -256,19 +252,16 @@ assert_contains "from outside every checkout: the guarded flip passes on the PR'
 
 new_state "$PUSHED"
 out=$(FLOW_GH_REPO='' FLOW_CWD="$TEST_TMPDIR/outside" FLOW_CHECKOUT="$REPO" run_flow "$BEFORE" "$BEFORE")
-[[ -e "$STATE/flipped" ]] && flipped=yes || flipped=no
-assert_eq "from outside every checkout without GH_REPO: the PR is not flipped" "no" "$flipped"
+assert_eq "from outside every checkout without GH_REPO: the PR is not flipped" "no" "$(has_state flipped)"
 
 new_state "$PUSHED"
 out=$(FLOW_CWD="$TEST_TMPDIR/other" STUB_BRANCH=gone run_flow "$BEFORE" "$BEFORE")
-[[ -e "$STATE/flipped" ]] && flipped=yes || flipped=no
-assert_eq "the PR's head branch is checked out nowhere: the PR is not flipped" "no" "$flipped"
+assert_eq "the PR's head branch is checked out nowhere: the PR is not flipped" "no" "$(has_state flipped)"
 assert_contains "the PR's head branch is checked out nowhere: the refusal names the branch" "$out" "'gone'"
 
 new_state "$PUSHED"
 out=$(FLOW_CWD="$TEST_TMPDIR/other" STUB_OID="$PEER" run_flow "$BEFORE" "$BEFORE")
-[[ -e "$STATE/flipped" ]] && flipped=yes || flipped=no
-assert_eq "the worktree on the head branch lacks the PR's head commit: the PR is not flipped" "no" "$flipped"
+assert_eq "the worktree on the head branch lacks the PR's head commit: the PR is not flipped" "no" "$(has_state flipped)"
 assert_contains "the worktree on the head branch lacks the PR's head commit: the refusal names it" "$out" "$PEER"
 
 new_state ""

@@ -1,5 +1,3 @@
-"""Assembled Reader class composing all vertical-slice reader mixins."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -31,7 +29,7 @@ class Reader(
     _ReaderListingMixin,
     _ReaderCore,
 ):
-    """Verifier verdict reader for the pr-merge lane."""
+    pass
 
 
 __all__ = ["Reader"]

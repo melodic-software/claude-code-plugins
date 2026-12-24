@@ -1,8 +1,4 @@
 # test-scope: plugins/explainer-video/vendor/gitleaks/gitleaks-rules.json
-"""stills.py end to end on fixtures/storyboard.json. The refusals need only the standard library; the renders need
-ffmpeg, ffprobe and Playwright for Python with its Chromium, and skip without them unless
-EXPLAINER_VIDEO_REQUIRE_DEPS=1 or MEDIA_RENDER_REQUIRE_DEPS=1, which fails instead."""
-
 import contextlib
 import hashlib
 import importlib.util
@@ -35,15 +31,12 @@ REQUIRE = "1" in (
 
 
 def run(*args):
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, str(STILLS), *map(str, args)], capture_output=True, text=True
     )
 
 
 def run_1080p(*args):
-    """stills.py's main in this process with frames captured at scale 1, 1920x1080 (the min_height floor) instead of
-    3840x2160: the encode and the SSIM check, most of a render's time, handle a quarter of the pixels. Pagination and
-    the fit check work in CSS pixels, which scale does not change. Only the narrated render asserts 4K."""
     import stills
 
     out, err = io.StringIO(), io.StringIO()
@@ -57,8 +50,6 @@ def run_1080p(*args):
 
 
 def board_of(folder, ids, extra=()):
-    """storyboard.json in folder holding only the fixture moments named in ids, then extra: a shorter video, so a
-    render that checks structure and not the full fixture encodes fewer frames."""
     data = json.loads(BOARD.read_text(encoding="utf-8"))
     data["moments"] = [m for m in data["moments"] if m["id"] in ids] + list(extra)
     folder.mkdir(exist_ok=True)
@@ -68,7 +59,7 @@ def board_of(folder, ids, extra=()):
 
 def streams(video):
     ffprobe_bin = shutil.which("ffprobe") or "ffprobe"
-    out = subprocess.run(  # noqa: S603
+    out = subprocess.run(
         [
             ffprobe_bin,
             "-v",
@@ -86,8 +77,28 @@ def streams(video):
     return json.loads(out)["streams"]
 
 
+def ffmpeg(*args: object) -> bytes:
+    return subprocess.run(
+        [shutil.which("ffmpeg") or "ffmpeg", "-v", "error", *map(str, args)],
+        stdout=subprocess.PIPE,
+        check=True,
+    ).stdout
+
+
+def screenshot_moment(
+    data: dict[str, str], moment_id: str = "shot", narration: str = "The page."
+) -> dict[str, object]:
+    return {
+        "id": moment_id,
+        "chapter": "risk",
+        "template": "screenshot",
+        "data": data,
+        "narration": narration,
+        "covers": [],
+    }
+
+
 def tone_narration(folder, script):
-    """narrate.py's output shape for script, over a tone: words 0.35 s apart, paragraphs 0.6 s apart."""
     folder.mkdir()
     words, t = [], 0.2
     for para in [p.split() for p in script.split("\n\n") if p.split()]:
@@ -102,30 +113,21 @@ def tone_narration(folder, script):
     (folder / "voice.json").write_text(
         json.dumps({"backend": "test-tone", "voice": "sine", "attempts": []})
     )
-    ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
-    subprocess.run(  # noqa: S603
-        [
-            ffmpeg_bin,
-            "-v",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            f"sine=frequency=440:duration={duration}",
-            "-ar",
-            "24000",
-            "-ac",
-            "1",
-            str(folder / "narration.wav"),
-        ],
-        check=True,
+    ffmpeg(
+        "-f",
+        "lavfi",
+        "-i",
+        f"sine=frequency=440:duration={duration}",
+        "-ar",
+        "24000",
+        "-ac",
+        "1",
+        folder / "narration.wav",
     )
     return folder
 
 
 def srt_cues(path):
-    """[(start s, end s, text)] from an SRT file."""
-
     def seconds(stamp):
         h, m, rest = stamp.split(":")
         return int(h) * 3600 + int(m) * 60 + float(rest.replace(",", "."))
@@ -232,16 +234,7 @@ class Refusals(unittest.TestCase):
 
     def test_screenshot_without_sidecar_is_refused(self):
         path = self.board(
-            lambda d: d["moments"].append(
-                {
-                    "id": "shot",
-                    "chapter": "risk",
-                    "template": "screenshot",
-                    "data": {"image": "shot.png"},
-                    "narration": "The page.",
-                    "covers": [],
-                }
-            )
+            lambda d: d["moments"].append(screenshot_moment({"image": "shot.png"}))
         )
         r = run("--storyboard", path, "--out", self.dir / "out", "--no-audio")
         self.assertNotEqual(r.returncode, 0)
@@ -251,14 +244,7 @@ class Refusals(unittest.TestCase):
     def test_screenshot_whose_sidecar_file_is_missing_is_refused(self):
         path = self.board(
             lambda d: d["moments"].append(
-                {
-                    "id": "shot",
-                    "chapter": "risk",
-                    "template": "screenshot",
-                    "data": {"image": "shot.png", "sidecar": "shot.txt"},
-                    "narration": "The page.",
-                    "covers": [],
-                }
+                screenshot_moment({"image": "shot.png", "sidecar": "shot.txt"})
             )
         )
         r = run("--storyboard", path, "--out", self.dir / "out", "--no-audio")
@@ -347,14 +333,24 @@ class Renders(unittest.TestCase):
     def manifest(self, out):
         return json.loads((out / "manifest.json").read_text(encoding="utf-8"))
 
+    def assert_digest(self, out: Path, entry: dict[str, object]) -> None:
+        data = (out / str(entry["path"])).read_bytes()
+        self.assertEqual(
+            entry["sha256"],
+            hashlib.sha256(data).hexdigest(),
+            f"{entry['path']} digest",
+        )
+        self.assertEqual(entry["bytes"], len(data), f"{entry['path']} size")
+
     def test_narrated_render_is_4k_h264_with_aac_chapters_and_legible_frames(self):
         r, out = self.narrated
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        kinds = {(s["codec_type"], s["codec_name"]) for s in streams(out / "video.mp4")}
+        found = streams(out / "video.mp4")
+        kinds = {(s["codec_type"], s["codec_name"]) for s in found}
         self.assertTrue(
             {("video", "h264"), ("audio", "aac"), ("subtitle", "mov_text")} <= kinds
         )
-        self.assertIn("yuv420p", {s.get("pix_fmt") for s in streams(out / "video.mp4")})
+        self.assertIn("yuv420p", {s.get("pix_fmt") for s in found})
         m = self.manifest(out)
         self.assertEqual((m["video"]["width"], m["video"]["height"]), (3840, 2160))
         self.assertEqual(
@@ -382,13 +378,7 @@ class Renders(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         m = self.manifest(out)
         for entry in [m["video"], *m["contact_sheet"]]:
-            data = (out / entry["path"]).read_bytes()
-            self.assertEqual(
-                entry["sha256"],
-                hashlib.sha256(data).hexdigest(),
-                f"{entry['path']} digest",
-            )
-            self.assertEqual(entry["bytes"], len(data), f"{entry['path']} size")
+            self.assert_digest(out, entry)
 
     def test_each_chapter_part_of_a_split_video_names_the_sha256_of_its_bytes(self):
         r, whole = self.silent
@@ -412,13 +402,7 @@ class Renders(unittest.TestCase):
         )
         for part in m["parts"]:
             self.assertFalse(Path(part["path"]).is_absolute(), part["path"])
-            data = (out / part["path"]).read_bytes()
-            self.assertEqual(part["bytes"], len(data), f"{part['path']} size")
-            self.assertEqual(
-                part["sha256"],
-                hashlib.sha256(data).hexdigest(),
-                f"{part['path']} digest",
-            )
+            self.assert_digest(out, part)
 
     def test_each_screenshot_is_published_with_its_own_scanned_sidecar_inside_the_output(
         self,
@@ -430,37 +414,27 @@ class Renders(unittest.TestCase):
             "two": "Audit log\nNo entries yet\n",
         }
         moments = []
-        ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
         for name, text in texts.items():
-            subprocess.run(  # noqa: S603
-                [
-                    ffmpeg_bin,
-                    "-v",
-                    "error",
-                    "-f",
-                    "lavfi",
-                    "-i",
-                    "color=c=0x336699:s=640x360",
-                    "-frames:v",
-                    "1",
-                    str(src / f"{name}.png"),
-                ],
-                check=True,
+            ffmpeg(
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=0x336699:s=640x360",
+                "-frames:v",
+                "1",
+                src / f"{name}.png",
             )
             (src / f"{name}.txt").write_text(text, encoding="utf-8")
             moments.append(
-                {
-                    "id": f"shot-{name}",
-                    "chapter": "risk",
-                    "template": "screenshot",
-                    "data": {
+                screenshot_moment(
+                    {
                         "image": f"{name}.png",
                         "sidecar": f"{name}.txt",
                         "alt": name,
                     },
-                    "narration": f"The {name} page.",
-                    "covers": [],
-                }
+                    f"shot-{name}",
+                    f"The {name} page.",
+                )
             )
         out = self.dir / "screens"
         r = run_1080p(
@@ -493,8 +467,6 @@ class Renders(unittest.TestCase):
         self.assertNotEqual(shots[0]["sidecar"], shots[1]["sidecar"])
 
     def list_board(self, folder, follow=False):
-        """One also-changed moment of LONG_LIST long paths with a short paragraph; follow adds a narrated moment
-        after it, whose frames and captions must move by the list's padding."""
         files = [
             {
                 "path": f"plugins/example/scripts/a-long-directory-name/entry-{i:02d}/case.json",
@@ -626,8 +598,6 @@ class Renders(unittest.TestCase):
     def test_a_frame_that_overflows_or_is_held_under_its_reading_minimum_fails_the_render(
         self,
     ):
-        """One cheap render covers both checks: with pagination and the hold minimums both switched off, the
-        list lands on one frame too small for it, held only as long as its paragraph."""
         import stills
 
         out = self.dir / "forced"
@@ -693,25 +663,17 @@ class Renders(unittest.TestCase):
         self.assertIn(r.returncode, (0, 1), r.stderr)
         m = self.manifest(out)
         self.assertEqual(m["encode"]["profile"], "stitcher")
-        ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
-        pixel = subprocess.run(  # noqa: S603
-            [
-                ffmpeg_bin,
-                "-v",
-                "error",
-                "-i",
-                str(out / "frames" / "m001.png"),
-                "-vf",
-                "crop=1:1:0:0",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgb24",
-                "-",
-            ],
-            capture_output=True,
-            check=True,
-        ).stdout
+        pixel = ffmpeg(
+            "-i",
+            out / "frames" / "m001.png",
+            "-vf",
+            "crop=1:1:0:0",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-",
+        )
         self.assertEqual(pixel, b"\xff\xff\xff")
 
 

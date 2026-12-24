@@ -1,31 +1,8 @@
 #!/usr/bin/env python3
-r"""Vendor gitleaks' default rules into the regex file audit-sessions redaction reads.
+"""Vendor gitleaks' default rules into the regex file audit-sessions redaction reads.
 
-Reads gitleaks `config/gitleaks.toml` from a path or an https URL, rewrites the Go RE2 syntax that
-Python `re` reads differently, compiles every rule with warnings as errors, and writes
-`vendor/gitleaks/gitleaks-rules.json`: `rules` (id, regex,
-keywords), `excluded` (id, reason), `source`, `source_version` and the `vendored` date.
-
-Rewrites:
-- a `(?i)` anywhere but the start becomes a scoped `(?i:...)` group that closes where its
-  enclosing group closes, which is how far Go applies it. Python 3.11+ rejects a mid-pattern
-  global flag, and 3.10 warns and applies it to the whole pattern.
-- Go's `\z` becomes Python's `\Z`; 3.10 has no `\z`.
-- POSIX classes inside a set (`[[:alnum:]]`) become explicit ASCII ranges.
-
-A rule with no content regex, or one that still fails to compile or warns, is listed under
-`excluded` with the reason.
-
-Usage:
-    vendor_gitleaks_rules.py <path-or-https-url> --source-version <tag> [--output <file>] [--dry-run]
-
-Refresh on a gitleaks security release:
-    python3 scripts/vendor_gitleaks_rules.py \
-        https://raw.githubusercontent.com/gitleaks/gitleaks/<tag>/config/gitleaks.toml \
-        --source-version <tag>
-
-Exit: 0 written (or counted, with --dry-run); 1 the source yields no usable rule; 2 usage, an
-unreadable source, or Python below 3.11 (`tomllib`).
+Exit codes: 0 written (or counted, with --dry-run); 1 the source yields no usable rule; 2 usage,
+an unreadable source, or Python below 3.12.
 """
 
 from __future__ import annotations
@@ -42,7 +19,7 @@ import warnings
 from datetime import datetime
 from pathlib import Path
 
-MIN_PYTHON = (3, 11)
+MIN_PYTHON = (3, 12)
 DEFAULT_OUTPUT = (
     Path(__file__).resolve().parents[1] / "vendor/gitleaks/gitleaks-rules.json"
 )
@@ -148,7 +125,7 @@ def vendor(config: dict) -> tuple[list[dict], list[dict]]:
 
 def read_source(source: str) -> bytes:
     if source.startswith("https://"):
-        with urllib.request.urlopen(source, timeout=30) as response:  # noqa: S310  # scheme restricted to https:// above
+        with urllib.request.urlopen(source, timeout=30) as response:  # noqa: S310  # false-positive: scheme restricted to https:// above
             return response.read()
     return Path(source).read_bytes()
 
@@ -168,7 +145,8 @@ def write_atomic(path: Path, text: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
-        "source", help="path or https URL of gitleaks config/gitleaks.toml"
+        "source",
+        help="path, or https://raw.githubusercontent.com/gitleaks/gitleaks/<tag>/config/gitleaks.toml",
     )
     parser.add_argument(
         "--source-version",
@@ -185,7 +163,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if sys.version_info < MIN_PYTHON:
         print(
-            f"vendor_gitleaks_rules.py needs Python 3.11+ (tomllib); this is {platform.python_version()}",
+            f"vendor_gitleaks_rules.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later; "
+            f"this is {platform.python_version()}",
             file=sys.stderr,
         )
         return 2

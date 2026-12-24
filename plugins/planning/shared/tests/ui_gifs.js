@@ -40,6 +40,7 @@ const card = page => page.evaluate(() => {
   const li = document.querySelector(".vf-card.vf-mine .vf-attlist .vf-ref");
   return li ? { src: (li.querySelector("img")?.getAttribute("src") || "").slice(0, 15), play: li.querySelector(".vf-gifplay")?.textContent || "" } : null;
 });
+const STILL_VIEW = JSON.stringify({ src: "data:image/png;", play: "Play GIF" }), PLAYING_VIEW = JSON.stringify({ src: "data:image/gif;", play: "Stop GIF" });
 
 async function main() {
   const pw = loadPlaywright();
@@ -81,9 +82,9 @@ async function main() {
       return li?.querySelector("img")?.getAttribute("src")?.startsWith("data:image/png") && li.querySelector(".vf-gifplay")?.textContent === "Play GIF";
     }, null, 10000), JSON.stringify(await card(ann)));
     await ann.locator(".vf-card.vf-mine .vf-gifplay").click();
-    ok("  Play GIF plays it, and the button reads Stop GIF", JSON.stringify(await card(ann)) === JSON.stringify({ src: "data:image/gif;", play: "Stop GIF" }), JSON.stringify(await card(ann)));
+    ok("  Play GIF plays it, and the button reads Stop GIF", JSON.stringify(await card(ann)) === PLAYING_VIEW, JSON.stringify(await card(ann)));
     await ann.keyboard.press("Enter");
-    ok("  Stop GIF shows the still again", JSON.stringify(await card(ann)) === JSON.stringify({ src: "data:image/png;", play: "Play GIF" }), JSON.stringify(await card(ann)));
+    ok("  Stop GIF shows the still again", JSON.stringify(await card(ann)) === STILL_VIEW, JSON.stringify(await card(ann)));
 
     await ann.evaluate(id => window.Core.chat("Ta-da", null, { attachments: [id] }), gif);
     await bo.locator(".vf-fab").click();
@@ -99,16 +100,17 @@ async function main() {
 
     await bo.locator(".vf-msg", { hasText: "Ta-da" }).locator(".vf-uppic").click();
     const lb = () => bo.evaluate(() => ({ src: (document.querySelector(".vf-lb-img")?.getAttribute("src") || "").slice(0, 15), play: document.querySelector(".vf-lb-gif:not([hidden])")?.textContent || "" }));
-    ok("the viewer shows the still with Play GIF", await until(bo, () => document.querySelector(".vf-lb-img")?.getAttribute("src")?.startsWith("data:image/png") && document.querySelector(".vf-lb-gif:not([hidden])")?.textContent === "Play GIF"),
+    const lbStill = () => until(bo, () => document.querySelector(".vf-lb-img")?.getAttribute("src")?.startsWith("data:image/png") && document.querySelector(".vf-lb-gif:not([hidden])")?.textContent === "Play GIF");
+    ok("the viewer shows the still with Play GIF", await lbStill(),
       JSON.stringify(await lb()));
     await bo.locator(".vf-lb-gif").click();
-    ok("  and plays it on Play GIF", JSON.stringify(await lb()) === JSON.stringify({ src: "data:image/gif;", play: "Stop GIF" }), JSON.stringify(await lb()));
+    ok("  and plays it on Play GIF", JSON.stringify(await lb()) === PLAYING_VIEW, JSON.stringify(await lb()));
     await owner.evaluate(() => window.Core.chat("Still watching"));
     await until(bo, () => [...document.querySelectorAll(".vf-msg")].some(m => m.textContent.includes("Still watching")), null, 10000);
-    ok("  a repaint while it is open keeps it playing", JSON.stringify(await lb()) === JSON.stringify({ src: "data:image/gif;", play: "Stop GIF" }), JSON.stringify(await lb()));
+    ok("  a repaint while it is open keeps it playing", JSON.stringify(await lb()) === PLAYING_VIEW, JSON.stringify(await lb()));
     await bo.keyboard.press("Escape");
     await bo.locator(".vf-msg", { hasText: "Ta-da" }).locator(".vf-uppic").click();
-    ok("  opened again, it starts still with Play GIF", await until(bo, () => document.querySelector(".vf-lb-img")?.getAttribute("src")?.startsWith("data:image/png") && document.querySelector(".vf-lb-gif:not([hidden])")?.textContent === "Play GIF"),
+    ok("  opened again, it starts still with Play GIF", await lbStill(),
       JSON.stringify(await lb()));
     await bo.keyboard.press("Escape");
 

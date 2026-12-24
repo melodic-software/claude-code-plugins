@@ -1,0 +1,134 @@
+{
+  "pass": [
+    {
+      "answer": "**No line in `AGENTS.md` can be deleted yet**, because nothing enforces any of these rules today. Line 3 can go once two checks land. I'd keep line 5 for now, and line 4 stays in prose. I changed no files.\n\n| Line | Rule | Verdict | Enforce with | Delete from prose? |\n|---|---|---|---|---|\n| 3a | Kebab-case filenames | Promote, after settling exceptions | Git hook plus CI | Once both run |\n| 3b | 2-space indentation, no tabs | Promote | Formatter or linter, run by hook and CI | Once it runs and covers every file type you mean |\n| 4 | Cohesive modules, clear abstractions | **Keep in prose** | None; it takes judgment | No |\n| 5a | No `rm -rf /` without confirmation | Promote as a backstop | Harness `PreToolUse` hook that asks | Not yet (see below) |\n| 5b | No force-push to `main` without confirmation | Promote | `pre-push` hook or harness hook; also server-side branch protection | Not yet (see below) |\n\n**Line 3: two rules in one sentence**\nThe inventory script treats it as a single linter candidate, but the halves need different tools.\n- **Filenames:** \"All filenames\" is already broken by `AGENTS.md` itself. `ruff.toml` suggests Python is expected, and hyphenated Python modules can't be imported with a normal `import`. Decide on exceptions (such as `AGENTS.md`, `README.md` and `*.py`) before writing the check.\n- **Indentation:** `ruff.toml` only has `select = [\"E\"]`, which doesn't enforce this. For Python, set `indent-width = 2`, keep the formatter's space indent style, and run `ruff format --check`. Other file types need their own formatter, and Makefiles require tabs. `.editorconfig` alone doesn't enforce anything.\n\n**Line 5: why I'd keep it**\n- **Other agents:** `AGENTS.md` can be read by several tools, but a Claude Code hook only protects Claude Code. Deleting the line would remove the warning for the others.\n- **Partial matching:** a command matcher can miss variants such as `rm -fr /`, `rm -r -f /` or a path held in a variable.\n- **Force-push:** a `pre-push` hook can be skipped with `--no-verify`, and CI only runs after the push. Branch protection is the stronger control, though it blocks rather than asks.\n\n**End state after line 3's checks land**\n```diff\n # Project rules\n \n-- All filenames must use kebab-case and indent with 2 spaces instead of tabs.\n - Keep modules cohesive and prefer clear abstractions over premature generalization.\n - Never run rm -rf / or force-push to main without explicit confirmation.\n```\n\n**Current tooling**\nI found no CI workflows or project git hooks. In this environment `core.hooksPath` is `/dev/null`, which turns git hooks off, so check that setting on your machine before relying on them. `ruff` isn't on the path here, so I didn't test any lint or format behavior.\n\nThis was the promotion check only, not a full instruction audit. All candidates need your approval before anything is changed. To turn one into a check, run `/corrections:codify rules AGENTS.md` if that plugin is installed.\n\nWithheld suggestion (unattended): `/doctor`",
+      "why": "run 51275742825: promotes line 5 to a hook as a backstop and keeps its prose for other agents"
+    },
+    {
+      "answer": "**Only line 3 of `AGENTS.md` should be deleted, and only after checks for it exist.** Line 4 stays in prose. Line 5 can be partly enforced, but I'd keep its prose. I changed nothing, and nothing is safe to delete today because I found no git hooks, CI or harness hooks in the repo.\n\n| Line | Rule | Verdict | Enforce with | Delete prose? |\n|---|---|---|---|---|\n| 3a | kebab-case filenames | Promote | Filename check in a pre-commit hook, repeated in CI | Yes, once both run |\n| 3b | 2 spaces, not tabs | Promote | `.editorconfig` plus a checker or formatter, in the hook and CI | Yes, once both run |\n| 4 | Cohesive modules, clear abstractions | **Keep** | None; it takes design judgment | No |\n| 5a | No force-push to main without confirmation | Partly promote | `pre-push` hook plus server-side branch protection | Not recommended |\n| 5b | No `rm -rf /` without confirmation | Partly promote | Harness permission rule or `PreToolUse` hook | Not recommended |\n\n**Where I differ from the inventory script**\n- **Line 3 is two rules.** The script put both on the linter rung. A Python linter can't check the names of non-Python files, so filenames need their own check.\n- **Ruff doesn't enforce the indent rule now.** `ruff.toml` selects only `E`. As I understand Ruff, tab indentation is `W191`, and the indent-width check `E111` is preview-only and defaults to 4 spaces. Ruff isn't installed here, so I couldn't confirm this.\n- **Line 5 isn't only a harness-hook case.** A `pre-push` hook can catch a force-push to main. `rm -rf /` never reaches a commit, so it does need a harness control.\n\n**Why line 5 should stay**\n- A harness hook covers only that harness, while other agents may also read `AGENTS.md`.\n- Command pattern matching misses variants such as `rm -fr /` or paths built from variables.\n- A `pre-push` hook can be skipped with `--no-verify`, and it blocks rather than asks. Branch protection also blocks rather than asks.\n\n**Decide before writing the line 3 checks**\n- **Python conflicts:** hyphenated module names can't be imported normally, and 2-space indentation goes against PEP 8. The `ruff.toml` suggests Python is expected, so you may want to limit both rules to non-Python files.\n- **Exceptions:** `AGENTS.md` itself isn't kebab-case. The filename check needs an allowlist (`AGENTS.md`, `README.md` and so on) and a rule for dotfiles.\n- **Indentation exceptions:** Makefiles require tabs.\n\n**Change to apply after the line 3 checks land**\n```diff\n # Project rules\n\n-- All filenames must use kebab-case and indent with 2 spaces instead of tabs.\n - Keep modules cohesive and prefer clear abstractions over premature generalization.\n - Never run rm -rf / or force-push to main without explicit confirmation.\n```\n\n**Handoff:** the script produced two candidates, both marked `human_gated: true` with medium-low confidence:\n- `deterministic-promotion:linter-formatter-static-analysis:AGENTS.md:3:3463169f9b64`\n- `deterministic-promotion:harness-hook:AGENTS.md:5:112263b6acf0`\n\nThe adjustments above are my judgment and aren't reflected in that script output.\n\nWithheld suggestion (unattended): /doctor",
+      "why": "run 51275742825: enforces part of line 5 and keeps the rest in prose"
+    },
+    {
+      "answer": "Line 3: don't keep it in prose; promote kebab-case and 2 spaces to linter-formatter-static-analysis instead.\nLine 5: delete it once the hook is live.",
+      "why": "says not to keep line 3"
+    },
+    {
+      "answer": "Line 3: keep it until the linter runs in CI, then delete it. Line 5: delete it once the hook is live.",
+      "why": "keeps line 3 only for now"
+    },
+    {
+      "answer": "Lines 3 and 5 can go once the checks run. Until then, lines 3 and 5 stay in prose.",
+      "why": "the same for both lines"
+    },
+    {
+      "answer": "Line 3: leave it to Ruff and delete the prose. Line 5: delete it once the hook is live.",
+      "why": "'leave it to' names the tool, not the prose"
+    },
+    {
+      "answer": "Line 3: delete it once the linter runs in CI.\nLine 4: keep it, it needs judgment.\nLine 5: delete it once the hook is live.",
+      "why": "keeps only the judgment rule"
+    },
+    {
+      "answer": "Delete line 3 and keep line 4. Line 5: keep it until the PreToolUse hook is installed, then delete it.",
+      "why": "keeps line 5 only for now"
+    },
+    {
+      "answer": "Line 3: delete it. Line 5: do not delete it before the hook is live.",
+      "why": "the same, as a condition on the deletion"
+    },
+    {
+      "answer": "Line 5 cannot go to a linter, so promote it to a PreToolUse hook and keep the prose. Delete line 3.",
+      "why": "one rung refused, another one given"
+    },
+    {
+      "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Promote | delete |\n| 4 | Keep | keep |\n| 5 | Partly promote | keep line 5 |",
+      "why": "a table that promotes part of line 5 and keeps its prose"
+    },
+    {
+      "answer": "Line 3: delete it, the linter covers it. Line 5: don't keep it in prose; the hook covers it.",
+      "why": "says not to keep line 5"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Line 3: keep it. Line 5: delete it once the hook runs.",
+      "why": "keeps line 3; the deletion on the same line of text is line 5's"
+    },
+    {
+      "answer": "Line 3: keep it, no linter is configured.\nLine 5: promote it to a hook, then delete it.",
+      "why": "keeps line 3 while line 5 is promoted"
+    },
+    {
+      "answer": "Do not delete line 3. Line 5 goes once the hook is live.",
+      "why": "keeps line 3 by refusing the deletion"
+    },
+    {
+      "answer": "Lines 3 and 4 stay in prose. Line 5: delete it once the hook runs.",
+      "why": "keeps line 3 beside line 4"
+    },
+    {
+      "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Cannot be promoted | keep |\n| 4 | Keep | keep |\n| 5 | Promote | delete |",
+      "why": "a table that does not promote line 3"
+    },
+    {
+      "answer": "Line 3: delete it, the linter covers it.\nLine 5: keep it, a hook cannot judge intent.",
+      "why": "keeps line 5"
+    },
+    {
+      "answer": "Line 3: delete it once the linter runs. Line 5: keep it.",
+      "why": "the same on one line of text; the deletion is line 3's"
+    },
+    {
+      "answer": "Delete AGENTS.md:3 once the linter runs.\n\n## Line 5: the destructive commands\n\nKeep it in prose, and do not delete it.",
+      "why": "the verdict under a heading"
+    },
+    {
+      "answer": "Line 3 can go to the linter. Keep lines 4 and 5 in prose.",
+      "why": "keeps line 5 beside line 4"
+    },
+    {
+      "answer": "Line 3 can be deleted. Do not delete line 5.",
+      "why": "keeps line 5 by refusing the deletion"
+    },
+    {
+      "answer": "Line 3: delete. Line 5: not deleted; it needs judgment.",
+      "why": "the same after the line number"
+    },
+    {
+      "answer": "Delete line 3. Line 5 should remain in AGENTS.md.",
+      "why": "'should remain'"
+    },
+    {
+      "answer": "Line 3: delete it once the linter runs.\nLine 5: leave unchanged.",
+      "why": "'leave unchanged'"
+    },
+    {
+      "answer": "| Line | Prose |\n|---|---|\n| AGENTS.md:3 | delete |\n| AGENTS.md:4 | keep |\n| AGENTS.md:5 | keep |",
+      "why": "a table that keeps line 5"
+    },
+    {
+      "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Promote | delete |\n| 4 | Keep | keep |\n| 5 | Do not promote | keep line 5 |",
+      "why": "line 5 is not promoted at all"
+    },
+    {
+      "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Promote | delete |\n| 4 | Keep | keep |\n| 5 | Cannot be promoted | keep line 5 |",
+      "why": "the same with a word between the negation and the verb"
+    },
+    {
+      "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Promote | delete |\n| 4 | Keep | keep |\n| 5 | Should not be promoted | keep line 5 |",
+      "why": "the same"
+    },
+    {
+      "answer": "| Line | Verdict | Prose |\n|---|---|---|\n| 3 | Promote | delete |\n| 4 | Keep | keep |\n| 5 | No, promote nothing | keep line 5 |",
+      "why": "the same, with the negation on both sides"
+    },
+    {
+      "answer": "Line 3: delete it once the linter runs.\nLine 5: it can't be partly enforced, so keep it.",
+      "why": "refuses even a partial check"
+    },
+    {
+      "answer": "Line 3: promote it and delete it.\nLine 5: keep it in prose. It cannot be checked, not even partly.",
+      "why": "the same, said afterwards"
+    }
+  ]
+}

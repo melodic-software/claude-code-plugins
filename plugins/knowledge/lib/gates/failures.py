@@ -1,19 +1,9 @@
-"""Named check failures for a standing gate. Stdlib only. Python 3.9+."""
-
 from __future__ import annotations
 
 import sys
 
 
 class Failures:
-    """Named check failures, echoed to stderr as they land under ``prog``.
-
-    With ``echo_limit`` set, only the first ``echo_limit`` are echoed and
-    ``report_suppressed`` then names how many were not; without it every
-    failure is echoed. ``items`` keeps every failure either way, so the count
-    and the exit code are unaffected.
-    """
-
     def __init__(self, prog: str, echo_limit: int | None = None):
         self.prog = prog
         self.echo_limit = echo_limit

@@ -1,11 +1,4 @@
-# test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Rate-limit readings from `babysit_gh._run_gh`'s own responses.
-
-With API_BUDGET_TOKEN (or API_BUDGET_OVERRIDE_TOKEN for a call that carries
-its own GH_TOKEN) and RUNNER_TEMP set, an `api` call runs with -i, each header
-block becomes one reading line, and the caller gets the output it would have
-had without -i. The line shape is .github/actions/log-api-budget/api-budget.bash's.
-"""
+# test-scope: plugins/source-control/lib/parse-concern-value.sh .github/actions/log-api-budget/rate-guard.mjs
 
 from __future__ import annotations
 
@@ -341,7 +334,7 @@ class ApiRouteTests(unittest.TestCase):
 
     def test_the_route_words_are_rate_guard_mjs_rest_path_words(self) -> None:
         match = re.search(
-            r'REST_PATH_WORDS = new Set\(\s*"([^"]+)"\.split\(" "\)', RATE_GUARD
+            r'REST_PATH_WORDS = new Set\(\s*"([^"]+)"\.split\(\s*" ",?\s*\)', RATE_GUARD
         )
         assert match is not None
         self.assertEqual(gh.REST_PATH_WORDS, frozenset(match[1].split(" ")))

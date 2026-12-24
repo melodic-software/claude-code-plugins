@@ -89,7 +89,6 @@ const commit = (root, message) => {
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", message);
 };
-/** A repository whose project root, `sub` or the top level, binds docs/standards. */
 const boundRepo = (sub) => {
   const root = repo();
   const project = join(root, sub);

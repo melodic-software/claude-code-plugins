@@ -34,11 +34,21 @@ Describe 'mutes.schema.json' -Tag 'lib' {
 
     It 'rejects <Case>' -ForEach @(
         @{ Case = 'an entry without added_at'; Entry = '{ "key": "ext:dfe36cc7950bcbf3" }' }
-        @{ Case = 'an entry with an extra property'; Entry = '{ "key": "ext:dfe36cc7950bcbf3", "added_at": "2026-10-21T12:00:00Z", "approved": true }' }
-        @{ Case = 'a key without 16 hex characters'; Entry = '{ "key": "ext:dfe36cc7", "added_at": "2026-10-21T12:00:00Z" }' }
-        @{ Case = 'a key with an uppercase kind'; Entry = '{ "key": "EXT:dfe36cc7950bcbf3", "added_at": "2026-10-21T12:00:00Z" }' }
+        @{
+            Case  = 'an entry with an extra property'
+            Entry = '{ "key": "ext:dfe36cc7950bcbf3", "added_at": "2026-10-21T12:00:00Z", "approved": true }'
+        }
+        @{
+            Case  = 'a key without 16 hex characters'
+            Entry = '{ "key": "ext:dfe36cc7", "added_at": "2026-10-21T12:00:00Z" }'
+        }
+        @{
+            Case  = 'a key with an uppercase kind'
+            Entry = '{ "key": "EXT:dfe36cc7950bcbf3", "added_at": "2026-10-21T12:00:00Z" }'
+        }
     ) {
-        $json = '{ "schema_version": "1.0", "checks": { "browser-extensions": { "muted_findings": [ ' + $Entry + ' ] } } }'
+        $json = '{ "schema_version": "1.0", "checks": { "browser-extensions": { "muted_findings": [ ' + $Entry +
+        ' ] } } }'
         Test-Json -Json $json -SchemaFile $script:SchemaPath -ErrorAction SilentlyContinue | Should -BeFalse
     }
 
@@ -83,18 +93,12 @@ Describe 'Get-MuteState and Get-MutedFindingKey' -Tag 'lib' {
             , $keys | Should -BeOfType [string[]]
             $keys.Count | Should -Be 0
         }
-    }
-
-    Context 'reading while another process holds the file' {
-        BeforeEach {
-            New-Item -ItemType Directory -Path $script:stateDir | Out-Null
-            Set-Content -LiteralPath $script:mutesPath -Value $script:ExampleJson -Encoding utf8
-        }
 
         It 'reads while another handle holds the file with ReadWrite' {
             $holder = [System.IO.File]::Open($script:mutesPath, 'Open', 'ReadWrite', 'ReadWrite')
             try {
-                $state = Get-MuteState -StateDir $script:stateDir -WarningVariable warned -WarningAction SilentlyContinue
+                $state = Get-MuteState -StateDir $script:stateDir -WarningVariable warned `
+                    -WarningAction SilentlyContinue
             } finally {
                 $holder.Dispose()
             }
@@ -138,7 +142,11 @@ Describe 'Get-MuteState and Get-MutedFindingKey' -Tag 'lib' {
 
         It 'warns and returns no keys for <Case>' -ForEach @(
             @{ Case = 'malformed JSON'; Json = '{ "schema_version": "1.0", "checks": ' }
-            @{ Case = 'a schema violation'; Json = '{ "schema_version": "1.0", "checks": { "startup-items": { "muted_findings": [ { "key": "startup:7eef5f7d094fe8c0" } ] } } }' }
+            @{
+                Case = 'a schema violation'
+                Json = ('{ "schema_version": "1.0", "checks": { "startup-items": { "muted_findings": [ { "key": ' +
+                    '"startup:7eef5f7d094fe8c0" } ] } } }')
+            }
             @{ Case = 'an unsupported schema_version'; Json = '{ "schema_version": "2.0", "checks": {} }' }
         ) {
             Set-Content -LiteralPath $script:mutesPath -Value $Json -Encoding utf8

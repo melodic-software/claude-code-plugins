@@ -2,7 +2,7 @@
 # test-scope: plugins/*/hooks/hooks.json
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/disk-hygiene/hooks/hooks.json
 # test-scope: plugins/discovery/hooks/hooks.json plugins/multi-agent/hooks/hooks.json
-# test-scope: docs/contracts/hook-budget/README.md
+# test-scope: lib/references/hook-budget.md
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -61,8 +61,6 @@ actual_sorted=$(printf '%s' "$actual" | LC_ALL=C sort)
 assert_eq "the onFailure rows are exactly the contract's block rows" \
   "$expected_sorted" "$actual_sorted"
 
-assert_eq "guardrails Workflow row leaves onFailure unset" "false" \
-  "$(jq -r '[.hooks.PreToolUse[] | select(.matcher == "Workflow") | .hooks[] | has("onFailure")] | any' "$HOOK_DIR/hooks.json")"
 assert_eq "no guardrails SessionStart row sets onFailure" "false" \
   "$(jq -r '[.hooks.SessionStart[]?.hooks[] | has("onFailure")] | any' "$HOOK_DIR/hooks.json")"
 

@@ -1,10 +1,9 @@
-"""Evidence judgment, late-pass lookup, and artifact scanning mixin for Reader."""
-
 from __future__ import annotations
 
 import importlib
 import json
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from types import ModuleType
@@ -36,10 +35,12 @@ from babysit_verify_evidence_models import (
     Evidence,
     Verdict,
     _heads,
+    _is_artifact_id,
     _listed_entry,
     _UnreadableError,
     head_ref_digest,
 )
+from babysit_verify_evidence_pass_check import _PassRefusalRequest
 
 
 def _ve() -> ModuleType:
@@ -69,6 +70,10 @@ class _ScanState:
 
 
 class _ReaderJudgeMixin:
+    _elsewhere: Callable[[_ScanState], tuple[dict[Any, Any], set[str]]]
+    _pass_refusal: Callable[[_PassRefusalRequest], str | None]
+    _passes_follow: Callable[[list[int], list[tuple[int, str, Any]]], bool]
+
     def evidence(
         self,
         number: int,
@@ -77,9 +82,6 @@ class _ReaderJudgeMixin:
         *,
         provisional: bool = False,
     ) -> Evidence:
-        """The judgment at `head`, on a listing begun at most
-        `listing_max_age` before it. A `provisional` one takes the listing at
-        hand at any age and reads late passes on a saved-listing `MISSING`."""
         ve = _ve()
         judged = self._judge(number, head, pr, any_age=provisional)
         if not provisional:
@@ -98,12 +100,10 @@ class _ReaderJudgeMixin:
     def _late_pass(
         self, number: int, head: str, pr: dict[str, Any] | None, missing: Evidence
     ) -> Evidence:
-        """The provisional judgment at `head` with any pass uploaded since the
-        run's saved listing was read, else `missing`."""
         ve = _ve()
         held = {a.get("id") for a in self._artifacts or ()}
         transient = self._page_transient
-        deadline = ve._listing_clock() + ve.listing_cap()[0]
+        deadline = ve._listing_deadline()
         found: list[dict[str, Any]] = []
         try:
             for verdict in PASSES:
@@ -161,13 +161,9 @@ class _ReaderJudgeMixin:
             self._any_age = False
 
     def _scan_pass_item(
-        self,
-        scan: _ScanState,
-        item: dict[str, Any],
-        name: str,
-        parts: tuple[int, str, str, int],
+        self, scan: _ScanState, item: dict[str, Any], name: str, match: Any, run_id: int
     ) -> None:
-        pr_n, sha, verdict, run_id = parts
+        pr_n, sha, verdict = int(match[1]), match[2], match[3]
         if pr_n != scan.number:
             return
         if sha != scan.head:
@@ -260,12 +256,11 @@ class _ReaderJudgeMixin:
                         )
                 continue
             run_id = json_object(item.get("workflow_run")).get("id")
-            if not isinstance(run_id, int) or isinstance(run_id, bool):
+            if not _is_artifact_id(run_id):
                 scan.ignored += 1
                 continue
-            pr_n, sha, verdict = int(match[1]), match[2], match[3]
-            if verdict in PASSES:
-                self._scan_pass_item(scan, item, name, (pr_n, sha, verdict, run_id))
+            if match[3] in PASSES:
+                self._scan_pass_item(scan, item, name, match, run_id)
             else:
                 self._scan_fail_item(scan, item, name, match, run_id)
 
@@ -281,23 +276,13 @@ class _ReaderJudgeMixin:
         )
         return self._superseded(scan.number, sha, scan.fail_artifacts, at)
 
-    def _scan_elsewhere(self, scan: _ScanState) -> tuple[dict[Any, Any], set[str]]:
-        return self._elsewhere(
-            scan.number,
-            scan.failed_by_pr,
-            scan.unread_prs,
-            scan.failed_by_issue,
-            scan.unread_issues,
-            scan.fail_times,
-        )
-
     def _earlier_fail_stands(
         self, scan: _ScanState, fails: list[Verdict], failed: set[str]
     ) -> bool:
         mp = _ve().merge_policy
         if not fails:
             return False
-        if not self._passes_follow(fails, scan.passes):
+        if not self._passes_follow([v.run_id for v in fails], scan.passes):
             return True
         if self.earlier_fail_supersede != mp.SAME_CHANGE_CARRIES:
             return False
@@ -338,7 +323,7 @@ class _ReaderJudgeMixin:
                     f"fails at {len(failed)} heads ({_heads(failed)}), the cap is {self.max_fails}",
                     False,
                 )
-            heads = failed | self._scan_elsewhere(scan)[1]
+            heads = failed | self._elsewhere(scan)[1]
             if len(heads) >= self.max_fails:
                 capped = (
                     f"fails at {len(heads)} heads of this and other "
@@ -352,10 +337,18 @@ class _ReaderJudgeMixin:
         if scan.unreadable:
             return UNREADABLE, scan.unreadable, head_superseded
         if scan.passes:
-            live = self._scan_elsewhere(scan)[0]
+            live = self._elsewhere(scan)[0]
             refusals = {
                 self._pass_refusal(
-                    run_id, name, scan.number, scan.head, live, pr, artifact
+                    _PassRefusalRequest(
+                        run_id=run_id,
+                        name=name,
+                        number=scan.number,
+                        head=scan.head,
+                        live=live,
+                        pr=pr,
+                        artifact_id=artifact,
+                    )
                 )
                 for run_id, name, artifact in self._newest(scan.passes)
             }
@@ -413,10 +406,8 @@ class _ReaderJudgeMixin:
     def _off_grammar(
         self, item: dict[str, Any], name: str, tied: bool
     ) -> tuple[str | None, bool]:
-        """Why a FAIL-shaped name no reader takes holds, and whether its run
-        cannot be read."""
         run_id = json_object(item.get("workflow_run")).get("id")
-        if not isinstance(run_id, int) or isinstance(run_id, bool):
+        if not _is_artifact_id(run_id):
             return None, False
         state = self._run_state(run_id, shared=True)
         if state == FOREIGN:

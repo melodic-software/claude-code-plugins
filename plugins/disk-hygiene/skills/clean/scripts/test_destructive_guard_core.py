@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Unit tests for the harness-agnostic destructive guard core and portable CLI."""
-
 from __future__ import annotations
 
 import ast
@@ -15,17 +13,16 @@ from pathlib import Path
 from types import ModuleType
 from typing import cast
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-PLUGIN_ROOT = SCRIPT_DIR.parents[2]
-LIB_DIR = PLUGIN_ROOT / "lib"
+if str(LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
+    sys.path.insert(0, str(LIB_DIR))
+if str(SCRIPT_DIR := Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
-for _path in (LIB_DIR, SCRIPT_DIR):
-    if str(_path) not in sys.path:
-        sys.path.insert(0, str(_path))
+import destructive_guard_core as core
+import guard_powershell_rules
+import guard_shell_rules
 
-import destructive_guard_core as core  # noqa: E402
-import guard_powershell_rules  # noqa: E402
-import guard_shell_rules  # noqa: E402
+PLUGIN_ROOT = LIB_DIR.parent
 
 
 def _load_module(name: str, path: Path) -> ModuleType:
@@ -40,6 +37,12 @@ guard_adapter = _load_module(
     "destructive_guard_adapter", SCRIPT_DIR / "destructive_guard.py"
 )
 
+_CORE_MODULES = (
+    SCRIPT_DIR / "destructive_guard_core.py",
+    LIB_DIR / "guard_shell_rules.py",
+    LIB_DIR / "guard_powershell_rules.py",
+)
+
 _FORBIDDEN_HARNESS_TOKENS = (
     "hookSpecificOutput",
     "permissionDecision",
@@ -51,32 +54,20 @@ _FORBIDDEN_HARNESS_TOKENS = (
 
 
 class CoreIsolationTests(unittest.TestCase):
-    """Verify core evaluation modules carry zero Claude Code hook coupling."""
-
     def test_core_modules_contain_no_claude_hook_envelope_tokens(self) -> None:
-        targets = (
-            SCRIPT_DIR / "destructive_guard_core.py",
-            LIB_DIR / "guard_shell_rules.py",
-            LIB_DIR / "guard_powershell_rules.py",
-        )
-        for path in targets:
+        for path in _CORE_MODULES:
             text = path.read_text(encoding="utf-8")
             for token in _FORBIDDEN_HARNESS_TOKENS:
                 with self.subTest(file=path.name, token=token):
                     self.assertNotIn(token, text)
 
     def test_core_modules_do_not_import_claude_hook_adapter_or_telemetry(self) -> None:
-        targets = (
-            SCRIPT_DIR / "destructive_guard_core.py",
-            LIB_DIR / "guard_shell_rules.py",
-            LIB_DIR / "guard_powershell_rules.py",
-        )
         forbidden_imports = {
             "destructive_guard",
             "hook_telemetry",
             "guard_decision_log",
         }
-        for path in targets:
+        for path in _CORE_MODULES:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             imported: set[str] = set()
             for node in ast.walk(tree):
@@ -88,7 +79,7 @@ class CoreIsolationTests(unittest.TestCase):
                 self.assertEqual(set(), imported & forbidden_imports)
 
 
-class CoreEvaluatorTests(unittest.TestCase):
+class GuardFixtureTestCase(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -99,6 +90,29 @@ class CoreEvaluatorTests(unittest.TestCase):
         self.target.mkdir()
         self.python = Path(sys.executable).resolve().as_posix()
         self.engine = (SCRIPT_DIR / "hygiene.py").resolve().as_posix()
+
+    def scan_command(self, output: Path, data_root: str | None = None) -> str:
+        root_argument = data_root or f'"{self.data_root.as_posix()}"'
+        return (
+            f'"{self.python}" "{self.engine}" scan '
+            f'--target "{self.target.as_posix()}" '
+            f'--output "{output.as_posix()}" '
+            f"--data-root {root_argument}"
+        )
+
+    def apply_command(self, snapshot: Path, plan: Path) -> str:
+        return (
+            f'"{self.python}" "{self.engine}" apply --execute '
+            f'--snapshot "{snapshot.as_posix()}" --plan "{plan.as_posix()}" '
+            f"--confirm-tier high --approval-token {'a' * 24} "
+            f'--report "{(self.data_root / "report.json").as_posix()}" '
+            f'--data-root "{self.data_root.as_posix()}"'
+        )
+
+
+class CoreEvaluatorTests(GuardFixtureTestCase):
+    def setUp(self) -> None:
+        super().setUp()
         self.probe = (
             (PLUGIN_ROOT / "skills" / "setup" / "scripts" / "kill_switch_probe.py")
             .resolve()
@@ -124,13 +138,7 @@ class CoreEvaluatorTests(unittest.TestCase):
         )
 
     def test_exact_engine_scan_is_allowed(self) -> None:
-        output_file = (self.data_root / "snapshot.json").as_posix()
-        cmd = (
-            f'"{self.python}" "{self.engine}" scan '
-            f'--target "{self.target.as_posix()}" '
-            f'--output "{output_file}" '
-            f'--data-root "{self.data_root.as_posix()}"'
-        )
+        cmd = self.scan_command(self.data_root / "snapshot.json")
         verdict = core.evaluate_command(cmd, self._ctx())
         self.assertEqual("allow", verdict.decision)
         self.assertEqual("exact-engine-scan", verdict.rule)
@@ -143,7 +151,6 @@ class CoreEvaluatorTests(unittest.TestCase):
     ) -> None:
         snapshot = self.data_root / "snapshot.json"
         plan = self.data_root / "plan.json"
-        report = self.data_root / "report.json"
         snapshot.write_text(
             json.dumps({"target": self.target.as_posix()}), encoding="utf-8"
         )
@@ -151,14 +158,7 @@ class CoreEvaluatorTests(unittest.TestCase):
             json.dumps({"tier": "high", "candidates": [{"path": "stale.tmp"}]}),
             encoding="utf-8",
         )
-        cmd = (
-            f'"{self.python}" "{self.engine}" apply --execute '
-            f'--snapshot "{snapshot.as_posix()}" '
-            f'--plan "{plan.as_posix()}" '
-            f"--confirm-tier high --approval-token {'a' * 24} "
-            f'--report "{report.as_posix()}" '
-            f'--data-root "{self.data_root.as_posix()}"'
-        )
+        cmd = self.apply_command(snapshot, plan)
         verdict_enabled = core.evaluate_command(cmd, self._ctx(enabled=True))
         self.assertEqual("deny", verdict_enabled.decision)
         self.assertEqual("exact-engine-apply", verdict_enabled.rule)
@@ -283,6 +283,27 @@ class CoreEvaluatorTests(unittest.TestCase):
             guard_powershell_rules.powershell_decision,
         )
 
+    def test_marker_tokens_pair_with_the_shell_word_that_holds_them(self) -> None:
+        for command, pairs in (
+            ("", []),
+            ("a b", [("a", "a"), ("b", "b")]),
+            (
+                "py '/x y/hygiene.py'+z",
+                [
+                    ("py", "py"),
+                    ("/x", "/x y/hygiene.py+z"),
+                    ("y/hygiene.py", "/x y/hygiene.py+z"),
+                    ("z", "/x y/hygiene.py+z"),
+                ],
+            ),
+            ("a\\\nb,c d", [("ab", "ab,c"), ("c", "ab,c"), ("d", "d")]),
+            ("a 'b c", [("a", "a"), ("b", "b"), ("c", "c")]),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(
+                    pairs, guard_adapter._marker_tokens_with_words(command)
+                )
+
 
 class OwnerRunTailTests(unittest.TestCase):
     UNSAFE_NOTE = "holds characters that cannot be shown safely"
@@ -300,24 +321,16 @@ class OwnerRunTailTests(unittest.TestCase):
                     self.assertNotIn("Remove-Item", tail)
 
 
-class PortableCliAndParityTests(unittest.TestCase):
+class PortableCliAndParityTests(GuardFixtureTestCase):
     def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.base = Path(self.tmp.name).resolve()
-        self.data_root = self.base / "data-root"
-        self.data_root.mkdir()
-        self.target = self.base / "target"
-        self.target.mkdir()
-        self.python = Path(sys.executable).resolve().as_posix()
-        self.engine = (SCRIPT_DIR / "hygiene.py").resolve().as_posix()
+        super().setUp()
         self.core_cli = str(SCRIPT_DIR / "destructive_guard_core.py")
         self.claude_cli = str(SCRIPT_DIR / "destructive_guard.py")
 
     def _run_core_cli(
         self, *args: str, stdin_text: str | None = None
     ) -> dict[str, object]:
-        completed = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        completed = subprocess.run(
             [sys.executable, self.core_cli, *args],
             input=stdin_text,
             capture_output=True,
@@ -332,6 +345,19 @@ class PortableCliAndParityTests(unittest.TestCase):
         self.assertNotIn("hookSpecificOutput", payload)
         self.assertNotIn("permissionDecision", payload)
         return payload
+
+    def _run_belt_cli(
+        self, command: str, *args: str, data_root: Path | None = None
+    ) -> dict[str, object]:
+        return self._run_core_cli(
+            "--command",
+            command,
+            "--mode",
+            "belt",
+            "--authorized-data-root",
+            (data_root or self.data_root).as_posix(),
+            *args,
+        )
 
     def _run_claude_adapter(
         self,
@@ -348,7 +374,7 @@ class PortableCliAndParityTests(unittest.TestCase):
             "--authorized-data-root",
             self.data_root.as_posix(),
         ]
-        completed = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        completed = subprocess.run(
             argv,
             input=json.dumps(
                 {"tool_name": tool_name, "tool_input": {"command": command}}
@@ -362,14 +388,7 @@ class PortableCliAndParityTests(unittest.TestCase):
         return cast(dict[str, object], json.loads(completed.stdout))
 
     def test_cli_command_and_stdin_modes(self) -> None:
-        denied = self._run_core_cli(
-            "--command",
-            "rm -rf /tmp/foo",
-            "--mode",
-            "belt",
-            "--authorized-data-root",
-            self.data_root.as_posix(),
-        )
+        denied = self._run_belt_cli("rm -rf /tmp/foo")
         self.assertEqual("deny", denied["decision"])
         self.assertEqual("not-exact-engine-command", denied["rule"])
 
@@ -401,104 +420,54 @@ class PortableCliAndParityTests(unittest.TestCase):
         job_data.mkdir(parents=True)
         other_dir = self.base / "other"
         other_dir.mkdir()
-        output_file = (job_data / "snapshot.json").as_posix()
+        output_file = job_data / "snapshot.json"
 
-        valid_cmd = (
-            f'"{self.python}" "{self.engine}" scan '
-            f'--target "{self.target.as_posix()}" '
-            f'--output "{output_file}" '
-            "--data-root data"
-        )
-        allowed = self._run_core_cli(
-            "--command",
-            valid_cmd,
-            "--mode",
-            "belt",
+        allowed = self._run_belt_cli(
+            self.scan_command(output_file, data_root="data"),
             "--cwd",
             job_dir.as_posix(),
-            "--authorized-data-root",
-            job_data.as_posix(),
+            data_root=job_data,
         )
         self.assertEqual("allow", allowed["decision"])
         self.assertEqual("exact-engine-scan", allowed["rule"])
         self.assertFalse(allowed["deferred"])
 
-        escaping_cmd = (
-            f'"{self.python}" "{self.engine}" scan '
-            f'--target "{self.target.as_posix()}" '
-            f'--output "{output_file}" '
-            "--data-root ../other"
-        )
-        denied = self._run_core_cli(
-            "--command",
-            escaping_cmd,
-            "--mode",
-            "belt",
+        denied = self._run_belt_cli(
+            self.scan_command(output_file, data_root="../other"),
             "--cwd",
             job_dir.as_posix(),
-            "--authorized-data-root",
-            job_data.as_posix(),
+            data_root=job_data,
         )
         self.assertEqual("deny", denied["decision"])
         self.assertEqual("not-exact-engine-command", denied["rule"])
         self.assertFalse(denied["deferred"])
 
     def test_cli_disabled_flag_blocks_mutating_engine_apply(self) -> None:
-        snapshot = (self.data_root / "snap.json").as_posix()
-        plan = (self.data_root / "plan.json").as_posix()
-        report = (self.data_root / "report.json").as_posix()
-        cmd = (
-            f'"{self.python}" "{self.engine}" apply --execute '
-            f'--snapshot "{snapshot}" --plan "{plan}" '
-            f"--confirm-tier high --approval-token {'b' * 24} "
-            f'--report "{report}" '
-            f'--data-root "{self.data_root.as_posix()}"'
+        cmd = self.apply_command(
+            self.data_root / "snap.json", self.data_root / "plan.json"
         )
-        owner_payload = self._run_core_cli(
-            "--command",
-            cmd,
-            "--mode",
-            "belt",
-            "--authorized-data-root",
-            self.data_root.as_posix(),
-        )
+        owner_payload = self._run_belt_cli(cmd)
         self.assertEqual("deny", owner_payload["decision"])
         self.assertEqual("exact-engine-apply", owner_payload["rule"])
         self.assertTrue(str(owner_payload["reason"]).endswith(f"\n! {cmd}"))
 
-        deny_payload = self._run_core_cli(
-            "--command",
-            cmd,
-            "--mode",
-            "belt",
-            "--authorized-data-root",
-            self.data_root.as_posix(),
-            "--disabled",
-        )
+        deny_payload = self._run_belt_cli(cmd, "--disabled")
         self.assertEqual("deny", deny_payload["decision"])
         self.assertEqual("kill-switch-disabled-apply", deny_payload["rule"])
 
     def test_parity_between_portable_cli_and_claude_hook_adapter(self) -> None:
-        scan_out = (self.data_root / "scan.json").as_posix()
-        snapshot = (self.data_root / "snap.json").as_posix()
-        plan = (self.data_root / "plan.json").as_posix()
-        report = (self.data_root / "report.json").as_posix()
         cases = (
             (
-                f'"{self.python}" "{self.engine}" scan '
-                f'--target "{self.target.as_posix()}" --output "{scan_out}" '
-                f'--data-root "{self.data_root.as_posix()}"',
+                self.scan_command(self.data_root / "scan.json"),
                 "Bash",
                 "belt",
                 "allow",
                 False,
             ),
             (
-                f'"{self.python}" "{self.engine}" apply --execute '
-                f'--snapshot "{snapshot}" --plan "{plan}" '
-                f"--confirm-tier high --approval-token {'c' * 24} "
-                f'--report "{report}" '
-                f'--data-root "{self.data_root.as_posix()}"',
+                self.apply_command(
+                    self.data_root / "snap.json", self.data_root / "plan.json"
+                ),
                 "Bash",
                 "belt",
                 "deny",

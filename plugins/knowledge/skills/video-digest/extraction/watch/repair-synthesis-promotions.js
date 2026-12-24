@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Repair synthesis promotions: semantic renames, session fixes, pipeline-junk rejects.
- *
- * Content rejection (low-value frames, mislabels, etc.) is agent vision work — not encoded here.
- *
- * Usage: node watch/repair-synthesis-promotions.js <slice-dir> [--dry-run]
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -23,20 +16,17 @@ import {
 } from "../lib/synthesis-filename.js";
 import { readJsonFile, writeJsonFile } from "../lib/watch-frame-index.js";
 import { parseSessionsFromClaimInventory } from "../lib/watch-slice-sessions.js";
-import { slugifyTitle } from "../transcript/derive-video-slug.js";
-import { renderKeyFramesManifest } from "./render-key-frames-manifest.js";
+import { listSynthesisPngs } from "../lib/watch-vision-validation.js";
+import { capSlug } from "../transcript/derive-video-slug.js";
+import { renderKeyFramesManifest, survivingPromotions } from "./render-key-frames-manifest.js";
 
 /**
  * @typedef {{ selectedFrames: { file: string, timestampSec?: number }[], sessions: ReturnType<typeof parseSessionsFromClaimInventory> }} SessionIndex
  */
 
 /**
- * Read the frame/session lookup a slice needs to re-derive session slugs.
- * Loaded once per repair run — {@link repairPromotionRows} would otherwise
- * re-parse selection.json and claim-inventory.md for every fixed row.
- *
  * @param {string} sliceDir
- * @returns {SessionIndex|null} null when either artifact is missing
+ * @returns {SessionIndex|null}
  */
 function loadSessionIndex(sliceDir) {
   const selectionPath = lanePath(sliceDir, LANES.keyFrames, "selection.json");
@@ -66,9 +56,9 @@ function resolveSessionForSource(index, sourceFile) {
   }
   const ts = frame.timestampSec;
   const session = index.sessions.find(
-    (s) => ts >= s.startSec && (s.endSec === null || ts < s.endSec),
+    (s) => ts >= s.startSec && (s.endSec === null || ts <= s.endSec),
   );
-  return session ? slugifyTitle(session.name).slice(0, 32) : "misc";
+  return session ? capSlug(session.name, 32) : "misc";
 }
 
 /**
@@ -88,12 +78,8 @@ function rejectPipelinePlaceholder(row, oldDest) {
 }
 
 /**
- * Rewrite a forbidden destName in place, recording the rename to apply on disk.
- * A permitted name is left untouched — including its unnormalized spelling, which
- * must survive into the persisted decisions doc byte-for-byte.
- *
  * @param {{ destName: string, gapNote?: string }} row
- * @param {string} oldDest normalized current destName
+ * @param {string} oldDest
  * @param {Set<string>} reserved
  * @param {[string, string][]} renamePairs
  */
@@ -137,17 +123,17 @@ function applyFileRenames(synthesisDir, renamePairs) {
 }
 
 /**
- * @param {string} synthesisDir
+ * @param {string} absSlice
  * @param {PromotionDecisionsDoc} doc
  */
-function pruneUnpromotedSynthesisFiles(synthesisDir, doc) {
+function pruneUnpromotedSynthesisFiles(absSlice, doc) {
   const promotedNames = new Set(
     promotedDecisions(doc).map((d) => normalizeSynthesisDestName(d.destName)),
   );
 
-  for (const name of fs.readdirSync(synthesisDir)) {
-    if (name.endsWith(".png") && !promotedNames.has(name)) {
-      fs.unlinkSync(path.join(synthesisDir, name));
+  for (const name of listSynthesisPngs(absSlice)) {
+    if (!promotedNames.has(name)) {
+      fs.unlinkSync(lanePath(absSlice, LANES.keyFrames, "frames", name));
     }
   }
 }
@@ -157,7 +143,7 @@ function pruneUnpromotedSynthesisFiles(synthesisDir, doc) {
  * @param {PromotionDecisionsDoc} doc
  */
 function writePromotionArtifacts(absSlice, doc) {
-  const promotes = promotedDecisions(doc);
+  const promotes = survivingPromotions(absSlice, doc.decisions);
 
   /** @type {Record<string, { sourceFile: string, gapNote?: string, session?: string }>} */
   const promotionMap = {};
@@ -229,11 +215,7 @@ export function repairSynthesisPromotions(sliceDir, { dryRun = false } = {}) {
   const decisionsPath = lanePath(absSlice, LANES.keyFrames, "promotion-decisions.json");
   const synthesisDir = lanePath(absSlice, LANES.keyFrames, "frames");
   const doc = readJsonFile(decisionsPath);
-  const reserved = new Set(
-    fs.existsSync(synthesisDir)
-      ? fs.readdirSync(synthesisDir).filter((f) => f.endsWith(".png"))
-      : [],
-  );
+  const reserved = new Set(listSynthesisPngs(absSlice));
 
   const { renamed, rejected, sessionsFixed, renamePairs } = repairPromotionRows(
     doc,
@@ -244,7 +226,7 @@ export function repairSynthesisPromotions(sliceDir, { dryRun = false } = {}) {
   if (!dryRun) {
     writeJsonFile(decisionsPath, doc);
     applyFileRenames(synthesisDir, renamePairs);
-    pruneUnpromotedSynthesisFiles(synthesisDir, doc);
+    pruneUnpromotedSynthesisFiles(absSlice, doc);
     writePromotionArtifacts(absSlice, doc);
   }
 

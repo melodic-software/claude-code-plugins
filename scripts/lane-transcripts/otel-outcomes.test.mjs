@@ -1,49 +1,15 @@
 // test-scope: scripts/lane-transcripts/*
 // test-scope: scripts/fixtures/ci-automation-verdict/otel-review-dispatch-telemetry.jsonl
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
 import { LANE_WORKFLOWS } from "./pull.mjs";
-import { iso, MARKER, NOW, REPO_ID, run, seedState, sinkDir, stateOf } from "./pull-fixtures.mjs";
-import { readOutcomes, readRows, writeRows } from "./store.mjs";
+import { iso, NOW, run, seedState, sinkDir, stateOf } from "./pull-fixtures.mjs";
+import { annotation, caughtUp, DAYS, laneJob, laneRecord, laneRun, metricsRow, outcomeDeps, sinkWithRows, stamp } from "./pull-outcomes-fixtures.mjs";
+import { readOutcomes, readRows } from "./store.mjs";
 
-process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
-process.env.GIT_CONFIG_NOSYSTEM = "1";
-
-const DAYS = 86400_000;
-const stamp = (ms) => new Date(ms).toISOString();
-const annotation = (record) => ({
-  annotation_level: "notice",
-  message: `Lane stopped. lane-outcome ${JSON.stringify(record)} Last SDK result: ${MARKER}`,
-});
-const laneRecord = (fields) => ({
-  v: 1,
-  lane: "upstream-apply-changelog",
-  outcome: "failure",
-  class: "max-turns",
-  credential: { secret: "CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" },
-  ...fields,
-});
-const laneRun = (id, { attempt = 1, path: workflowPath = ".github/workflows/upstream-apply-changelog.yml", created = NOW - 3600_000 } = {}) => ({
-  id,
-  run_attempt: attempt,
-  name: path.basename(workflowPath, ".yml"),
-  path: workflowPath,
-  conclusion: "success",
-  repository: { id: REPO_ID },
-  head_repository: { id: REPO_ID },
-  created_at: iso(created),
-});
-const laneJob = (id, { attempt = 1, conclusion = "failure", name = "apply-changelog", steps = [{ name: "Record the leg", conclusion: "success" }] } = {}) => ({
-  id,
-  run_attempt: attempt,
-  name,
-  conclusion,
-  completed_at: iso(NOW - 3600_000),
-  steps,
-});
 const otelArtifact = (id, name, overrides = {}) => ({
   id,
   name,
@@ -53,70 +19,15 @@ const otelArtifact = (id, name, overrides = {}) => ({
   ...overrides,
 });
 const fakeZipOf = (entries) => Buffer.from(JSON.stringify(entries));
-const caughtUp = (except) => ({
-  last_success_at: iso(NOW - 3600_000),
-  resume_cutoff_at: iso(NOW - 30 * DAYS),
-  cursors: Object.fromEntries(LANE_WORKFLOWS.filter((w) => w !== except).map((w) => [w, iso(NOW - 6 * 3600_000)])),
-});
-
-function listedPage(runs, created, page) {
-  const [from, to] = decodeURIComponent(created).split("..").map(Date.parse);
-  const matched = runs
-    .filter((r) => Date.parse(r.created_at) >= from && Date.parse(r.created_at) <= to)
-    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  return { total_count: matched.length, workflow_runs: matched.slice((page - 1) * 100, page * 100) };
-}
-
-function pageOne(map, id, page) {
-  return page === "1" ? (map[id] ?? []) : [];
-}
-
-function otelGhResponse(url, ctx) {
-  let m = /actions\/workflows\/([^/]+)\/runs\?created=([^&]+)&status=completed&per_page=100&page=(\d+)$/.exec(url);
-  if (m) return Buffer.from(JSON.stringify(listedPage(ctx.runs[m[1]] ?? [], m[2], Number(m[3]))));
-  if (ctx.failing.some((id) => url.includes(`runs/${id}/`) || url.includes(`artifacts/${id}/`))) {
-    throw Object.assign(new Error("HTTP 502"), { status: 1 });
-  }
-  m = /actions\/runs\/(\d+)\/artifacts\?per_page=100&page=(\d+)$/.exec(url);
-  if (m) return Buffer.from(JSON.stringify({ artifacts: pageOne(ctx.artifacts, m[1], m[2]) }));
-  m = /actions\/artifacts\/(\d+)\/zip$/.exec(url);
-  if (m) {
-    const payload = ctx.artifactBytes[m[1]];
-    if (payload === undefined) throw Object.assign(new Error("HTTP 404"), { status: 1 });
-    return Buffer.isBuffer(payload) ? payload : Buffer.from(payload);
-  }
-  m = /actions\/runs\/(\d+)\/jobs\?filter=all&per_page=100&page=(\d+)$/.exec(url);
-  if (m) return Buffer.from(JSON.stringify({ jobs: pageOne(ctx.jobs, m[1], m[2]) }));
-  m = /check-runs\/(\d+)\/annotations\?per_page=100&page=(\d+)$/.exec(url);
-  if (m) return Buffer.from(JSON.stringify(pageOne(ctx.annotations, m[1], m[2])));
-  throw Object.assign(new Error(`unexpected gh call: ${url}`), { status: 9 });
-}
-
-function otelDeps({ runs = {}, artifacts = {}, artifactBytes = {}, jobs = {}, annotations = {}, failing = [] } = {}) {
-  const calls = [];
-  return {
-    calls,
-    now: () => NOW,
-    sleep: () => {},
-    gh(args) {
-      calls.push(args[1]);
-      return otelGhResponse(args[1], { runs, artifacts, artifactBytes, jobs, annotations, failing });
-    },
-    unzip(args) {
-      const entries = JSON.parse(readFileSync(args[1], "utf8"));
-      if (args[0] === "-Z1") return Buffer.from(`${Object.keys(entries).join("\n")}\n`);
-      if (args[0] === "-p") return Buffer.from(entries[args[2]]);
-      throw new Error(`unexpected unzip args: ${args.join(" ")}`);
-    },
-  };
-}
+const REVIEW_WORKFLOW = ".github/workflows/on-pull-request-review.yml";
+const REVIEW_CREDENTIAL = { secret: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token", role: "REVIEW" };
+const reviewJob = (id, name, opts) => laneJob(id, { name, steps: [{ name: "Report stage outcome", conclusion: "success" }], ...opts });
+const stageEvent = (fields) => ({ schemaVersion: 1, eventType: "stage.completed", timestamp: iso(NOW - 3500_000), outcome: "success", ...fields });
 
 test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lifecycle events and duplicate annotations, preserves span duration and githubCalls, and joins by jobId", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  writeRows(sink, [
-    { artifact_id: 1, run_id: 5101, run_attempt: 1, job_id: "code-review-p01-primary", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null },
-    { artifact_id: 2, run_id: 5101, run_attempt: 1, job_id: "security-review-p01-primary", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null },
+  const sink = sinkWithRows([
+    metricsRow(1, 5101, "code-review-p01-primary"),
+    metricsRow(2, 5101, "security-review-p01-primary"),
   ]);
   const codeSpan = {
     resourceSpans: [
@@ -141,11 +52,8 @@ test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lif
       },
     ],
   };
-  const codeEvent = {
-    schemaVersion: 1,
+  const codeEvent = stageEvent({
     eventId: "evt-code-1",
-    eventType: "stage.completed",
-    timestamp: iso(NOW - 3500_000),
     traceId: "a".repeat(32),
     spanId: "1".repeat(16),
     stage: "code-review",
@@ -160,16 +68,13 @@ test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lif
       turns: 14,
       handoff: "false",
     },
-  };
-  const secEvent = {
-    schemaVersion: 1,
+  });
+  const secEvent = stageEvent({
     eventId: "evt-sec-1",
-    eventType: "stage.completed",
     timestamp: iso(NOW - 3400_000),
     traceId: "a".repeat(32),
     spanId: "3".repeat(16),
     stage: "security-review",
-    outcome: "success",
     runRef: { runId: "5101", runAttempt: 1 },
     dispatchMetadata: {
       lane: "security-review",
@@ -177,19 +82,16 @@ test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lif
       credential: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN",
       githubCalls: { githubToken: { requests: 9, graphql: 1, notModified: 0 } },
     },
-  };
-  const nonClaudeSummary = {
-    schemaVersion: 1,
+  });
+  const nonClaudeSummary = stageEvent({
     eventId: "evt-verdict-1",
-    eventType: "stage.completed",
     timestamp: iso(NOW - 3300_000),
     stage: "review",
-    outcome: "success",
     runRef: { runId: "5101", runAttempt: 1 },
     dispatchMetadata: { pipelineName: "review-pull-request" },
-  };
-  const deps = otelDeps({
-    runs: { "on-pull-request-review.yml": [laneRun(5101, { path: ".github/workflows/on-pull-request-review.yml" })] },
+  });
+  const deps = outcomeDeps({
+    runs: { "on-pull-request-review.yml": [laneRun(5101, { path: REVIEW_WORKFLOW })] },
     artifacts: {
       5101: [
         otelArtifact(91001, "automation-otel-code-review-p01-primary-1"),
@@ -207,8 +109,8 @@ test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lif
     },
     jobs: {
       5101: [
-        laneJob(81001, { name: "Review Code / Run Agent", steps: [{ name: "Report stage outcome", conclusion: "success" }] }),
-        laneJob(81002, { name: "Review Security / Run Agent", steps: [{ name: "Report stage outcome", conclusion: "success" }] }),
+        reviewJob(81001, "Review Code / Run Agent"),
+        reviewJob(81002, "Review Security / Run Agent"),
       ],
     },
     annotations: {
@@ -221,7 +123,7 @@ test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lif
             runAttempt: 1,
             class: "rate-limit",
             spanId: "1".repeat(16),
-            credential: { secret: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token", role: "REVIEW" },
+            credential: REVIEW_CREDENTIAL,
           }),
         ),
       ],
@@ -235,7 +137,7 @@ test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lif
             outcome: "success",
             class: undefined,
             spanId: "3".repeat(16),
-            credential: { secret: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token", role: "REVIEW" },
+            credential: REVIEW_CREDENTIAL,
           }),
         ),
       ],
@@ -271,8 +173,8 @@ test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lif
       ["security-review-p01-primary", null, "lane-outcome"],
     ],
   );
-  const rerun = otelDeps({
-    runs: { "on-pull-request-review.yml": [laneRun(5101, { path: ".github/workflows/on-pull-request-review.yml" })] },
+  const rerun = outcomeDeps({
+    runs: { "on-pull-request-review.yml": [laneRun(5101, { path: REVIEW_WORKFLOW })] },
     artifacts: { 5101: [otelArtifact(91001, "automation-otel-code-review-p01-primary-1")] },
   });
   assert.equal(run(["pull-outcomes", "--sink", sink], { deps: rerun }).code, 0);
@@ -300,13 +202,9 @@ test("pull-outcomes supports archive:false raw JSON and JSONL automation-otel-* 
     runId: 5202,
     runAttempt: 1,
   };
-  const rawJsonLifecycle = {
-    schemaVersion: 1,
+  const rawJsonLifecycle = stageEvent({
     eventId: "evt-raw-json-1",
-    eventType: "stage.completed",
-    timestamp: iso(NOW - 3500_000),
     stage: "agent-leg",
-    outcome: "success",
     runRef: { runId: "5202", runAttempt: 1 },
     dispatchMetadata: {
       lane: "upstream-apply-changelog",
@@ -314,8 +212,8 @@ test("pull-outcomes supports archive:false raw JSON and JSONL automation-otel-* 
       credential: "ISSUE_LANE_CLAUDE_API_KEY",
       githubCalls: { lanesApp: { requests: 7, graphql: 2, notModified: 1 } },
     },
-  };
-  const deps = otelDeps({
+  });
+  const deps = outcomeDeps({
     runs: { "pr-run-plugin-evals.yml": [laneRun(5202, { path: ".github/workflows/pr-run-plugin-evals.yml" })] },
     artifacts: {
       5202: [
@@ -370,7 +268,7 @@ test("pull-outcomes supports archive:false raw JSON and JSONL automation-otel-* 
 test("pull-outcomes falls back to check-run annotations when automation-otel-* artifacts are expired, and holds cursor on transient artifact download errors", () => {
   const sink = sinkDir();
   seedState(sink, { outcomes: caughtUp(LANE_WORKFLOWS[0]) });
-  const deps = otelDeps({
+  const deps = outcomeDeps({
     runs: {
       [LANE_WORKFLOWS[0]]: [
         laneRun(5301, { created: NOW - 20 * DAYS }),
@@ -406,8 +304,8 @@ test("pull-outcomes resolves lifecycle traceparent and runRef.id/attempt against
   const { runId: _r, runAttempt: _a, ...metaWithoutDupIds } = eventLine.dispatchMetadata;
   const capturedEvent = { ...eventLine, dispatchMetadata: { ...metaWithoutDupIds, legId: "p01-primary" } };
   const runId = Number(capturedEvent.runRef.id);
-  const deps = otelDeps({
-    runs: { "on-pull-request-review.yml": [laneRun(runId, { path: ".github/workflows/on-pull-request-review.yml" })] },
+  const deps = outcomeDeps({
+    runs: { "on-pull-request-review.yml": [laneRun(runId, { path: REVIEW_WORKFLOW })] },
     artifacts: { [runId]: [otelArtifact(94001, "automation-otel-review-p01-primary-1")] },
     artifactBytes: {
       94001: fakeZipOf({
@@ -442,25 +340,19 @@ test("pull-outcomes resolves lifecycle traceparent and runRef.id/attempt against
 });
 
 test("pull-outcomes retains annotation fallback for earlier uncovered run attempts when a rerun only has an unexpired OTel artifact for the latest attempt", () => {
-  const sink = sinkDir();
-  mkdirSync(sink, { recursive: true });
-  writeRows(sink, [
-    { artifact_id: 1, run_id: 5401, run_attempt: 1, job_id: "code-review-p01-primary", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null },
-    { artifact_id: 2, run_id: 5401, run_attempt: 2, job_id: "code-review-p01-primary", created_at: iso(NOW - 3500_000), date: "2026-11-02", transcript: null },
+  const sink = sinkWithRows([
+    metricsRow(1, 5401, "code-review-p01-primary"),
+    metricsRow(2, 5401, "code-review-p01-primary", { attempt: 2, created: NOW - 3500_000 }),
   ]);
-  const attempt2Event = {
-    schemaVersion: 1,
+  const attempt2Event = stageEvent({
     eventId: "evt-attempt-2",
-    eventType: "stage.completed",
-    timestamp: iso(NOW - 3500_000),
     traceparent: `00-${"e".repeat(32)}-${"f".repeat(16)}-01`,
     stage: "code-review",
-    outcome: "success",
     runRef: { id: "5401", attempt: 2 },
     dispatchMetadata: { lane: "code-review", legId: "p01-primary", credential: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN" },
-  };
-  const deps = otelDeps({
-    runs: { "on-pull-request-review.yml": [laneRun(5401, { attempt: 2, path: ".github/workflows/on-pull-request-review.yml" })] },
+  });
+  const deps = outcomeDeps({
+    runs: { "on-pull-request-review.yml": [laneRun(5401, { attempt: 2, path: REVIEW_WORKFLOW })] },
     artifacts: {
       5401: [
         otelArtifact(95001, "automation-otel-code-review-p01-primary-1", { expired: true }),
@@ -470,13 +362,13 @@ test("pull-outcomes retains annotation fallback for earlier uncovered run attemp
     artifactBytes: { 95002: Buffer.from(JSON.stringify(attempt2Event)) },
     jobs: {
       5401: [
-        laneJob(85001, { attempt: 1, name: "review / code-review-p01-primary", steps: [{ name: "Report stage outcome", conclusion: "success" }] }),
-        laneJob(85002, { attempt: 2, name: "review / code-review-p01-primary", steps: [{ name: "Report stage outcome", conclusion: "success" }] }),
+        reviewJob(85001, "review / code-review-p01-primary", { attempt: 1 }),
+        reviewJob(85002, "review / code-review-p01-primary", { attempt: 2 }),
       ],
     },
     annotations: {
-      85001: [annotation(laneRecord({ lane: "code-review", jobId: "code-review-p01-primary", runId: 5401, runAttempt: 1, class: "rate-limit", credential: { secret: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token", role: "REVIEW" } }))],
-      85002: [annotation(laneRecord({ lane: "code-review", jobId: "code-review-p01-primary", runId: 5401, runAttempt: 2, outcome: "success", class: undefined, credential: { secret: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token", role: "REVIEW" } }))],
+      85001: [annotation(laneRecord({ lane: "code-review", jobId: "code-review-p01-primary", runId: 5401, runAttempt: 1, class: "rate-limit", credential: REVIEW_CREDENTIAL }))],
+      85002: [annotation(laneRecord({ lane: "code-review", jobId: "code-review-p01-primary", runId: 5401, runAttempt: 2, outcome: "success", class: undefined, credential: REVIEW_CREDENTIAL }))],
     },
   });
   const result = run(["pull-outcomes", "--sink", sink], { deps });
@@ -498,54 +390,48 @@ test("pull-outcomes retains annotation fallback for earlier uncovered run attemp
 });
 
 test("pull-outcomes falls back per leg within one attempt when a second leg's OTel artifact is missing, expired, undecodable, or rejected", () => {
-  const codeEvent = {
-    schemaVersion: 1,
+  const codeEvent = stageEvent({
     eventId: "evt-leg-code-1",
-    eventType: "stage.completed",
-    timestamp: iso(NOW - 3500_000),
     traceparent: `00-${"a".repeat(32)}-${"1".repeat(16)}-01`,
     stage: "code-review",
-    outcome: "success",
     runRef: { id: "5501", attempt: 1 },
     dispatchMetadata: { lane: "code-review", legId: "p01-primary", credential: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN" },
-  };
-  const rejectedSecEvent = {
-    schemaVersion: 1,
+  });
+  const rejectedSecEvent = stageEvent({
     eventId: "evt-leg-sec-bad",
-    eventType: "stage.completed",
-    timestamp: iso(NOW - 3500_000),
     traceparent: `00-${"a".repeat(32)}-${"2".repeat(16)}-01`,
     stage: "security-review",
     outcome: "failure",
     runRef: { id: "5501", attempt: 1 },
     dispatchMetadata: { lane: "security-review", legId: "p01-primary", credential: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN" },
-  };
+  });
+  const malformedSpans = { resourceSpans: [{ scopeSpans: {} }, { scopeSpans: [{ spans: [{ spanId: "2".repeat(16), attributes: {}, startTimeUnixNano: "1.5", endTimeUnixNano: "abc" }] }] }] };
+  const secArtifact = (overrides) => otelArtifact(96002, "automation-otel-security-review-p01-primary-1", overrides);
   const cases = [
     { name: "missing", extraArtifacts: [], extraBytes: {} },
-    { name: "expired", extraArtifacts: [otelArtifact(96002, "automation-otel-security-review-p01-primary-1", { expired: true })], extraBytes: {} },
-    { name: "undecodable", extraArtifacts: [otelArtifact(96002, "automation-otel-security-review-p01-primary-1")], extraBytes: { 96002: Buffer.from("not-json-or-zip") } },
-    { name: "rejected", extraArtifacts: [otelArtifact(96002, "automation-otel-security-review-p01-primary-1")], extraBytes: { 96002: Buffer.from(JSON.stringify(rejectedSecEvent)) } },
+    { name: "malformed spans", extraArtifacts: [secArtifact()], extraBytes: { 96002: Buffer.from(JSON.stringify(malformedSpans)) } },
+    { name: "expired", extraArtifacts: [secArtifact({ expired: true })], extraBytes: {} },
+    { name: "undecodable", extraArtifacts: [secArtifact()], extraBytes: { 96002: Buffer.from("not-json-or-zip") } },
+    { name: "rejected", extraArtifacts: [secArtifact()], extraBytes: { 96002: Buffer.from(JSON.stringify(rejectedSecEvent)) } },
   ];
   for (const scenario of cases) {
-    const sink = sinkDir();
-    mkdirSync(sink, { recursive: true });
-    writeRows(sink, [
-      { artifact_id: 1, run_id: 5501, run_attempt: 1, job_id: "code-review-p01-primary", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null },
-      { artifact_id: 2, run_id: 5501, run_attempt: 1, job_id: "security-review-p01-primary", created_at: iso(NOW - 3600_000), date: "2026-11-02", transcript: null },
+    const sink = sinkWithRows([
+      metricsRow(1, 5501, "code-review-p01-primary"),
+      metricsRow(2, 5501, "security-review-p01-primary"),
     ]);
-    const deps = otelDeps({
-      runs: { "on-pull-request-review.yml": [laneRun(5501, { path: ".github/workflows/on-pull-request-review.yml" })] },
+    const deps = outcomeDeps({
+      runs: { "on-pull-request-review.yml": [laneRun(5501, { path: REVIEW_WORKFLOW })] },
       artifacts: { 5501: [otelArtifact(96001, "automation-otel-code-review-p01-primary-1"), ...scenario.extraArtifacts] },
       artifactBytes: { 96001: Buffer.from(JSON.stringify(codeEvent)), ...scenario.extraBytes },
       jobs: {
         5501: [
-          laneJob(86001, { name: "Review Code / Run Agent", steps: [{ name: "Report stage outcome", conclusion: "success" }] }),
-          laneJob(86002, { name: "Review Security / Run Agent", steps: [{ name: "Report stage outcome", conclusion: "success" }] }),
+          reviewJob(86001, "Review Code / Run Agent"),
+          reviewJob(86002, "Review Security / Run Agent"),
         ],
       },
       annotations: {
-        86001: [annotation(laneRecord({ lane: "code-review", jobId: "code-review-p01-primary", runId: 5501, runAttempt: 1, outcome: "success", class: undefined, credential: { secret: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token", role: "REVIEW" } }))],
-        86002: [annotation(laneRecord({ lane: "security-review", jobId: "security-review-p01-primary", runId: 5501, runAttempt: 1, class: "overloaded", credential: { secret: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token", role: "REVIEW" } }))],
+        86001: [annotation(laneRecord({ lane: "code-review", jobId: "code-review-p01-primary", runId: 5501, runAttempt: 1, outcome: "success", class: undefined, credential: REVIEW_CREDENTIAL }))],
+        86002: [annotation(laneRecord({ lane: "security-review", jobId: "security-review-p01-primary", runId: 5501, runAttempt: 1, class: "overloaded", credential: REVIEW_CREDENTIAL }))],
       },
     });
     const result = run(["pull-outcomes", "--sink", sink], { deps });
@@ -571,33 +457,20 @@ test("pull-outcomes falls back per leg within one attempt when a second leg's OT
 
 test("pull-outcomes still recovers a second job's annotation when one non-LANE_STEP job yields two OTel leg keys", () => {
   const sink = sinkDir();
-  const evalLegRecord = {
+  const evalRecord = (legId, spanId) => ({
     schemaVersion: 1,
     kind: "lane-outcome",
     lane: "plugin-eval",
     stage: "evals",
-    legId: "eval-browser-dispatch-key",
+    legId,
     outcome: "success",
     credential: { role: "EVALS", kind: "api-key", secret: "EVALS_CLAUDE_API_KEY" },
     traceId: "c".repeat(32),
-    spanId: "5".repeat(16),
+    spanId,
     runId: 5601,
     runAttempt: 1,
-  };
-  const evalSuiteRecord = {
-    schemaVersion: 1,
-    kind: "lane-outcome",
-    lane: "plugin-eval",
-    stage: "evals",
-    legId: "suite-key",
-    outcome: "success",
-    credential: { role: "EVALS", kind: "api-key", secret: "EVALS_CLAUDE_API_KEY" },
-    traceId: "c".repeat(32),
-    spanId: "6".repeat(16),
-    runId: 5601,
-    runAttempt: 1,
-  };
-  const deps = otelDeps({
+  });
+  const deps = outcomeDeps({
     runs: { "pr-run-plugin-evals.yml": [laneRun(5601, { path: ".github/workflows/pr-run-plugin-evals.yml" })] },
     artifacts: {
       5601: [
@@ -606,8 +479,8 @@ test("pull-outcomes still recovers a second job's annotation when one non-LANE_S
       ],
     },
     artifactBytes: {
-      97001: Buffer.from(JSON.stringify(evalLegRecord)),
-      97002: Buffer.from(JSON.stringify(evalSuiteRecord)),
+      97001: Buffer.from(JSON.stringify(evalRecord("eval-browser-dispatch-key", "5".repeat(16)))),
+      97002: Buffer.from(JSON.stringify(evalRecord("suite-key", "6".repeat(16)))),
     },
     jobs: {
       5601: [

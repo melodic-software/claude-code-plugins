@@ -49,4 +49,26 @@ assert_eq "a Windows device name in capitals is ignored" "$DERIVED_CFG" "$(resol
 
 assert_eq "a name with no config dir is ignored" "$DERIVED_HOME" "$(resolve "$REPO" "" work)"
 
+REAL_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)"
+if ! command -v cygpath >/dev/null 2>&1; then
+  assert_eq "a repository store is named after its root, from a subdirectory too" \
+    "$CFG/projects/$(path_slug "$REAL_TMPDIR/repo")/memory" "$(mkdir -p "$REPO/sub" && resolve "$REPO/sub" "$CFG" "")"
+  assert_eq "outside a repository the store is named after the cwd" \
+    "$CFG/projects/$(path_slug "$REAL_TMPDIR/plain")/memory" "$(GIT_CEILING_DIRECTORIES="$TEST_TMPDIR" resolve "$REAL_TMPDIR/plain" "$CFG" "")"
+fi
+
+HUB="$REAL_TMPDIR/hub.git"
+git clone -q --bare "$REPO" "$HUB" 2>/dev/null
+WT="$REAL_TMPDIR/wt"
+git -C "$HUB" worktree add -q -b wt "$WT" 2>/dev/null
+HUB_STORE="$CFG/projects/$(path_slug "$HUB")/memory"
+assert_eq "a bare hub is keyed by its own directory" "$HUB_STORE" "$(resolve "$HUB" "$CFG" "")"
+WT_STORE="$(resolve "$WT" "$CFG" "")"
+mkdir -p "$HUB_STORE"
+printf '# hub\n' >"$HUB_STORE/MEMORY.md"
+assert_eq "a worktree with no index of its own falls to the hub's" "$HUB_STORE" "$(resolve "$WT" "$CFG" "")"
+mkdir -p "$WT_STORE"
+printf '# wt\n' >"$WT_STORE/MEMORY.md"
+assert_eq "a worktree's own index beats the hub's" "$WT_STORE" "$(resolve "$WT" "$CFG" "")"
+
 report_and_exit

@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Lease library for babysit queue and worker scopes.
-
-Owns lease paths (including repo-scoped queue leases), acquire/heartbeat/
-release/reap cores, stale-holder takeover, ownership checks, and the
-snapshot<->lease scope-pairing validation. The lease CLI and every sibling
-script that coordinates through leases import this module; none reimplement
-any of it.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -31,12 +22,10 @@ MIN_STALE_TAKEOVER_SECONDS = 300
 
 
 class LeaseHeldError(RuntimeError):
-    """Raised when another unexpired lease owns the requested scope."""
+    pass
 
 
 def generate_lease_token() -> str:
-    """Return a token that never starts with '-', which argparse would treat
-    as an option in a space-separated `--token <value>`."""
     while True:
         token = secrets.token_urlsafe(24)
         if token[0].isalnum():
@@ -44,8 +33,6 @@ def generate_lease_token() -> str:
 
 
 def normalize_scope_repos(value: Any) -> tuple[str, ...]:
-    """Normalize a repo-scope argument (csv string or iterable) into a sorted,
-    deduplicated tuple of validated, casefolded `owner/repo` keys."""
     if value is None:
         return ()
     raw = value.split(",") if isinstance(value, str) else [str(part) for part in value]
@@ -57,15 +44,6 @@ def active_workers_dir(state_dir: str | Path) -> Path:
 
 
 def queue_lock_name(repos: tuple[str, ...]) -> str:
-    """Deterministic queue-lock filename for a repo scope.
-
-    The empty scope is the legacy whole-owner-sweep lock: exactly one such run
-    may hold it system-wide. A single-repo scope keys its own per-repo lock so
-    sessions scoped to different repositories never contend. A multi-repo
-    scope hashes its canonical sorted key list -- the filename only needs to
-    be deterministic and collision-resistant; the lease record itself carries
-    the authoritative scope for validation.
-    """
     if not repos:
         return "queue-run-lock.json"
     if len(repos) == 1:
@@ -114,7 +92,6 @@ def lease_expiry(lease: dict[str, Any]) -> datetime:
 
 
 def lease_scope_repos(lease: dict[str, Any]) -> tuple[str, ...]:
-    """The repo scope a queue lease record carries; empty = whole-owner sweep."""
     value = lease.get("repos")
     if not isinstance(value, list):
         return ()
@@ -124,22 +101,6 @@ def lease_scope_repos(lease: dict[str, Any]) -> tuple[str, ...]:
 def lease_is_stale(
     lease: dict[str, Any], now: datetime, stale_after_seconds: int
 ) -> bool:
-    """Whether a held lease's holder is provably dead.
-
-    A live holder heartbeats on its recorded cadence, advancing `updated_at`. A
-    gap longer than `stale_after_seconds` therefore means the run died without
-    releasing. Staleness must be *proven*: a missing or unparsable `updated_at`
-    returns False so a genuinely-live scope is never stolen on bad data.
-
-    The takeover window must also clear the *holder's* recorded
-    `heartbeat_interval_seconds` -- the same invariant the CLI enforces between
-    the stealer's own `--stale-after-seconds` and `--heartbeat-interval-seconds`
-    at acquire time. Otherwise a holder that promised a slower cadence than this
-    stealer's `stale_after_seconds` could be evicted before it has missed even
-    one of its own heartbeats. When the window does not clear the holder's
-    cadence death is unprovable, so the lease stays held until its TTL backstop
-    expires and `acquire` frees it outright.
-    """
     updated = parse_timestamp(lease.get("updated_at"))
     if updated is None:
         return False
@@ -181,26 +142,20 @@ class LeaseRequest:
 
 
 def acquire(path: Path, request: LeaseRequest) -> dict[str, Any]:
-    scope = request.scope
-    token = request.token
-    run_id = request.run_id
-    ttl_seconds = request.ttl_seconds
-    repos = request.repos
-    steal_stale = request.steal_stale
-    stale_after_seconds = request.stale_after_seconds
-    heartbeat_interval_seconds = request.heartbeat_interval_seconds
     now = datetime.now(UTC)
     current = load_lease(path)
     reclaimed_stale = False
     if current and lease_expiry(current) > now:
-        if token and current.get("token") == token:
+        if request.token and current.get("token") == request.token:
             started_at = str(current.get("started_at") or now.isoformat())
-            lease_token = token
-            effective_run_id = run_id or current.get("run_id") or ""
-        elif steal_stale and lease_is_stale(current, now, stale_after_seconds):
+            lease_token = request.token
+            effective_run_id = request.run_id or current.get("run_id") or ""
+        elif request.steal_stale and lease_is_stale(
+            current, now, request.stale_after_seconds
+        ):
             started_at = now.isoformat()
             lease_token = generate_lease_token()
-            effective_run_id = run_id or ""
+            effective_run_id = request.run_id or ""
             reclaimed_stale = True
         else:
             raise LeaseHeldError(
@@ -208,19 +163,19 @@ def acquire(path: Path, request: LeaseRequest) -> dict[str, Any]:
             )
     else:
         started_at = now.isoformat()
-        lease_token = token or generate_lease_token()
-        effective_run_id = run_id or (current or {}).get("run_id") or ""
+        lease_token = request.token or generate_lease_token()
+        effective_run_id = request.run_id or (current or {}).get("run_id") or ""
 
     lease = {
         "version": 1,
-        "scope": scope,
-        "repos": list(repos or lease_scope_repos(current or {})),
+        "scope": request.scope,
+        "repos": list(request.repos or lease_scope_repos(current or {})),
         "token": lease_token,
         "run_id": effective_run_id,
         "started_at": started_at,
         "updated_at": now.isoformat(),
-        "expires_at": (now + timedelta(seconds=ttl_seconds)).isoformat(),
-        "heartbeat_interval_seconds": heartbeat_interval_seconds,
+        "expires_at": (now + timedelta(seconds=request.ttl_seconds)).isoformat(),
+        "heartbeat_interval_seconds": request.heartbeat_interval_seconds,
     }
     write_lease(path, lease)
     return {
@@ -272,27 +227,6 @@ def release(path: Path, token: str | None) -> dict[str, Any]:
 def reap(
     state_dir: str | Path, *, apply: bool = False, now: datetime | None = None
 ) -> list[dict[str, Any]]:
-    """Report, and with `apply=True` delete, worker leases past `expires_at`.
-
-    A lease whose holder never released it (crashed, or the PR was merged/
-    closed and nobody re-acquired that scope again) is left behind forever
-    with a stale `expires_at` -- `acquire` already treats it as free to take
-    over, but nothing ever removes the dead file, so `active-workers/`
-    accumulates garbage indefinitely. This reaps it.
-
-    Dry-run by default: with `apply=False` this only reports which files are
-    expired and would be reaped; nothing is deleted until `apply=True`.
-
-    Each candidate is re-read and re-checked under its own `state_lock` --
-    the same lock `acquire`/`heartbeat`/`release` hold for that file -- with
-    the unlink (when applying) still inside that lock. A concurrent
-    `acquire` (which writes a fresh, unexpired lease under the same lock)
-    can therefore never be raced: either it runs first and this reap sees
-    the renewed lease and skips it, or it blocks on the lock until this
-    reap has decided (and, if expired and applying, already deleted the old
-    file) and then proceeds exactly like acquiring a scope with no current
-    holder.
-    """
     directory = active_workers_dir(state_dir)
     if not directory.is_dir():
         return []
@@ -344,16 +278,6 @@ def validate_snapshot_scope(
     repos: tuple[str, ...] | str | None,
     token: str | None = None,
 ) -> None:
-    """Validate that a repo-scoped snapshot run pairs with its queue lease.
-
-    The lease record carries its scope, so a scoped snapshot can prove it is
-    running under the lease that was actually acquired for the SAME repo set:
-    a mismatch means two sessions believe they own different slices of the
-    same lock file, or a caller passed different `--repo` values to the lease
-    and the snapshot. With a `token` the lease must also exist, be unexpired,
-    and be owned by that token; without one, an absent lease is fine (lease
-    use is opt-in) but a present lease must still record the identical scope.
-    """
     scope_repos = normalize_scope_repos(repos)
     path = lease_path(state_dir, "queue", None, repos=scope_repos)
     lease = load_lease(path)

@@ -124,6 +124,19 @@ test("a cut the parser cannot confirm drops the case", () => {
   });
 });
 
+test("a case.yaml the parser refuses drops that case alone, with its own reason", () => {
+  const refused = MIXED_YAML.replace("name: mixed", 'name: "mixed');
+  withPlugin({ ...MIXED, "evals/refused/case.yaml": refused }, (dir) => {
+    const warnings = [];
+    const result = deterministicSuite(dir, "evals-deterministic", (line) => warnings.push(line));
+    assert.deepEqual(result.kept, ["md-mixed", "mixed", "yaml-judged-md-kept"]);
+    assert.deepEqual(result.dropped, ["flow", "refused"]);
+    assert.deepEqual(result.stripped, { "md-mixed": ["judged"], mixed: ["kind"], "yaml-judged-md-kept": ["kind"] });
+    assert.deepEqual(warnings.map((line) => line.split(": ", 2)[1]), ["flow dropped", "refused dropped"]);
+    assert.match(warnings[1], /ParseError/);
+  });
+});
+
 test("a cut through a block scalar the parser reads keeps the case without the paid grader", () => {
   withPlugin({ "evals/scalar/case.yaml": MIXED_YAML }, (dir) => {
     const result = deterministicSuite(dir, "evals-deterministic", () => {});

@@ -68,15 +68,12 @@ cfg_layers_init "$CONFIG_ROOT"
 
 NUM='^[0-9]+(\.[0-9]+)?$'
 FIX_PRECISION_BAR="" REPORT_RECALL_FLOOR="" MIN_N_PER_CLASS=""
-cfg_scalar FIX_PRECISION_BAR gates.fix_precision_bar "$NUM"
+cfg_scalar FIX_PRECISION_BAR gates.fix_precision_bar "$NUM" 0.95
 FIX_PRECISION_BAR_FROM="$CFG_SOURCE"
-cfg_scalar REPORT_RECALL_FLOOR gates.report_recall_floor "$NUM"
+cfg_scalar REPORT_RECALL_FLOOR gates.report_recall_floor "$NUM" 0.8
 REPORT_RECALL_FLOOR_FROM="$CFG_SOURCE"
-cfg_scalar MIN_N_PER_CLASS gates.min_n_per_class "$NUM"
+cfg_scalar MIN_N_PER_CLASS gates.min_n_per_class "$NUM" 10
 MIN_N_PER_CLASS_FROM="$CFG_SOURCE"
-FIX_PRECISION_BAR="${FIX_PRECISION_BAR:-0.95}"
-REPORT_RECALL_FLOOR="${REPORT_RECALL_FLOOR:-0.8}"
-MIN_N_PER_CLASS="${MIN_N_PER_CLASS:-10}"
 
 if [[ "$SHOW_CONFIG" -eq 1 ]]; then
   cfg_layers_print
@@ -108,7 +105,7 @@ EXPECTED_PARTS=()
 MALFORMED=()
 while IFS= read -r dir; do
   [[ -n "$dir" ]] || continue
-  id="$(basename "$dir")"
+  id="${dir##*/}"
   exp="$dir/expected.json"
   [[ -f "$exp" ]] || continue
   if ! jq -e . "$exp" >/dev/null 2>&1; then
@@ -124,123 +121,10 @@ if [[ "${#EXPECTED_PARTS[@]}" -eq 0 ]]; then
   exit 3
 fi
 
-EXPECTED_JSON="$(printf '%s\n' "${EXPECTED_PARTS[@]}" | jq -s 'add // {}')"
 MALFORMED_JSON="$(printf '%s\n' ${MALFORMED[@]+"${MALFORMED[@]}"} | jq -R -s 'split("\n") | map(select(. != ""))')"
 
-jq -n \
+printf '%s\n' "${EXPECTED_PARTS[@]}" | jq -n \
   --arg golden "$GOLDEN" \
-  --argjson expected "$EXPECTED_JSON" \
   --argjson malformed "$MALFORMED_JSON" \
   --slurpfile actual "$ACTUAL" \
-  --argjson gates "{\"fix_precision_bar\": $FIX_PRECISION_BAR, \"report_recall_floor\": $REPORT_RECALL_FLOOR, \"min_n_per_class\": $MIN_N_PER_CLASS}" '
-
-# Spans overlap when neither is missing and the intervals touch. A missing span
-# on either side means the expectation is case-level, so class equality decides.
-def overlaps($e; $a):
-  ($e.span.start_line) as $es | (($e.span.end_line) // ($e.span.start_line)) as $ee
-  | ($a.span.start_line) as $as | (($a.span.end_line) // ($a.span.start_line)) as $ae
-  | if $es == null or $as == null then true else ($es <= $ae) and ($as <= $ee) end;
-
-def matched($e; $a): ($e.class == $a.class) and overlaps($e; $a);
-
-# Does any expectation for this case match the actual finding in `.`? The hit and
-# miss readings are this one question and its complement.
-def has_match($ef): . as $a | [$ef[] | select(matched(.; $a))] | length > 0;
-
-# Sum one confusion-matrix cell over a list of cases. An empty list is 0, never
-# null, so an unpopulated class still reports a number.
-def tally($k): [.[] | .[$k]] | add // 0;
-
-def ratio($n; $d): if $d == 0 then null else ($n / $d) end;
-
-($actual[0] // {}) as $act
-| ($act.findings // []) as $af
-| ($act.cases_run // null) as $run
-| ($run != null) as $covdecl
-| ($af | map(select(.case != null)) | group_by(.case)
-        | map({key: .[0].case, value: .}) | from_entries) as $byc
-| ($expected | keys) as $ids
-
-| [ $ids[]
-    | . as $id
-    | $expected[$id] as $e
-    | (($e.findings) // []) as $ef
-    | ((($e.negatives) == true) or (($ef | length) == 0)) as $isneg
-    | (if $isneg then "negative" else ((($ef[0]).class) // "unclassified") end) as $cls
-    | (($byc[$id]) // []) as $aa
-    | (if $covdecl and ((($run | any(. == $id))) | not)
-       then "declined" else "scored" end) as $state
-    | ([$aa[] | select(has_match($ef))]) as $hit
-    | ([$aa[] | select(has_match($ef) | not)]) as $miss
-    | {
-        case: $id,
-        class: $cls,
-        state: $state,
-        tp: (if $state == "scored" and ($hit | length) > 0 then 1 else 0 end),
-        fn: (if $state == "scored" and ($isneg | not) and ($hit | length) == 0 then 1 else 0 end),
-        fp: (if $state == "scored" and ($miss | length) > 0 then 1 else 0 end),
-        tn: (if $state == "scored" and $isneg and (($aa | length) == 0) then 1 else 0 end)
-      }
-    | . + { verdict: (
-        if .state == "declined" then "declined"
-        else (. as $c | ["tp", "fn", "fp", "tn"] | map(select($c[.] == 1)) | join("+"))
-        end) }
-  ] as $cases
-
-| ([$cases[] | select(.state == "scored")]) as $scored
-| ($scored | tally("tp")) as $tp
-| ($scored | tally("fn")) as $fn
-| ($scored | tally("fp")) as $fp
-| ($scored | tally("tn")) as $tn
-
-| ([$cases[] | select(.state == "declined") | .case]) as $notrun
-| ([$af[] | .case // "(unnamed)"] | unique
-   | map(. as $c | select(($ids | index($c)) == null))) as $stray
-
-| {
-    golden: $golden,
-    cases: ($cases | length),
-    coverage_declared: $covdecl,
-    gates: $gates,
-    overall: {
-      scored: ($scored | length),
-      tp: $tp, fp: $fp, fn: $fn, tn: $tn,
-      precision: ratio($tp; $tp + $fp),
-      recall: ratio($tp; $tp + $fn)
-    },
-    by_class: (
-      $scored | group_by(.class) | map(
-        length as $n
-        | tally("tp") as $ctp
-        | tally("fp") as $cfp
-        | tally("fn") as $cfn
-        | tally("tn") as $ctn
-        | ratio($ctp; $ctp + $cfp) as $cp
-        | ratio($ctp; $ctp + $cfn) as $cr
-        | {
-            class: .[0].class,
-            n: $n, tp: $ctp, fp: $cfp, fn: $cfn, tn: $ctn,
-            precision: $cp,
-            recall: $cr,
-            meets_precision_bar: (if $cp == null then null else ($cp >= $gates.fix_precision_bar) end),
-            meets_recall_floor: (if $cr == null then null else ($cr >= $gates.report_recall_floor) end),
-            gate: (if $n >= $gates.min_n_per_class
-                   then "binding"
-                   else "report-only (n=\($n) below min_n_per_class=\($gates.min_n_per_class))"
-                   end)
-          })
-    ),
-    by_case: $cases,
-    declined: (
-      [ (if ($notrun | length) > 0 then
-          {reason: "case not scored by this run (absent from cases_run)",
-           count: ($notrun | length), cases: $notrun} else empty end),
-        (if ($stray | length) > 0 then
-          {reason: "finding for a case not in the golden set",
-           count: ($stray | length), cases: $stray} else empty end),
-        (if ($malformed | length) > 0 then
-          {reason: "expected.json is not valid JSON",
-           count: ($malformed | length), cases: $malformed} else empty end) ]
-    )
-  }
-'
+  --argjson gates "{\"fix_precision_bar\": $FIX_PRECISION_BAR, \"report_recall_floor\": $REPORT_RECALL_FLOOR, \"min_n_per_class\": $MIN_N_PER_CLASS}" -f "$SCRIPT_DIR/score-golden.jq"

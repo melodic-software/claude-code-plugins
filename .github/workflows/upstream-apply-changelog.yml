@@ -18,14 +18,14 @@ jobs:
   check-latest-release:
     name: Check Latest Release
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 2
     cache-mode: none
     permissions: { contents: read }
     outputs: { proceed: "${{ steps.check.outputs.proceed }}" }
     steps:
       - name: Check out preflight files
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -55,14 +55,13 @@ jobs:
     permissions: { actions: read, contents: read, issues: read }
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-slim
       options-json: ${{ format('{{"allow-schedule":{0}}}', toJSON(github.run_attempt == '1')) }}
 
   report-refused-trigger:
     name: Report Refused Trigger
     needs: verify-trigger
     if: needs.verify-trigger.outputs.trigger-trusted != '' && github.run_attempt == '1'
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: { issues: write }
@@ -99,7 +98,7 @@ jobs:
       base-sha: ${{ needs.select-release.outputs.base-sha }}
       credit-marker: ${{ needs.select-release.outputs.credit-marker }}
     secrets:
-      credential: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
+      AGENT_CREDENTIAL: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
 
   apply-changelog-subscription:
     name: Apply Changelog Subscription
@@ -117,8 +116,8 @@ jobs:
       base-sha: ${{ needs.select-release.outputs.base-sha }}
       prev-reason: ${{ needs.apply-changelog.outputs.next-reason || needs.select-release.outputs.next-reason }}
     secrets:
-      credential: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
-      fallback-credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      AGENT_CREDENTIAL: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   apply-changelog-fallback:
     name: Apply Changelog Fallback
@@ -136,164 +135,17 @@ jobs:
       base-sha: ${{ needs.select-release.outputs.base-sha }}
       prev-reason: ${{ needs.apply-changelog-subscription.outputs.next-reason }}
     secrets:
-      credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-
-  verify-env-scrub:
-    name: Verify Env Scrub
-    needs: select-release
-    if: needs.select-release.outputs.proceed == 'true' && needs.select-release.outputs.next-leg != 'subscription' && github.run_attempt == '1'
-    cache-mode: read
-    permissions:
-      contents: read
-    uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
-    with:
-      leg: key
-      caller-job-id: verify-env-scrub
-      release: ${{ needs.select-release.outputs.release }}
-      base-sha: ${{ needs.select-release.outputs.base-sha }}
-      key-name: ISSUE_LANE_CLAUDE_API_KEY
-    secrets:
-      credential: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
-
-  verify-env-scrub-subscription:
-    name: Verify Env Scrub Subscription
-    needs: [select-release, verify-env-scrub]
-    if: >-
-      ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
-      && (needs.verify-env-scrub.outputs.next-leg == 'subscription' || needs.select-release.outputs.next-leg == 'subscription') }}
-    cache-mode: read
-    permissions:
-      contents: read
-    uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
-    with:
-      leg: subscription
-      caller-job-id: verify-env-scrub-subscription
-      release: ${{ needs.select-release.outputs.release }}
-      base-sha: ${{ needs.select-release.outputs.base-sha }}
-      key-name: ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN
-      prev-reason: ${{ needs.verify-env-scrub.outputs.next-reason || needs.select-release.outputs.next-reason }}
-    secrets:
-      credential: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
-      fallback-credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-
-  verify-env-scrub-fallback:
-    name: Verify Env Scrub Fallback
-    needs: [select-release, verify-env-scrub-subscription]
-    if: >-
-      ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
-      && needs.verify-env-scrub-subscription.outputs.next-leg == 'fallback' }}
-    cache-mode: read
-    permissions:
-      contents: read
-    uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
-    with:
-      leg: fallback
-      caller-job-id: verify-env-scrub-fallback
-      release: ${{ needs.select-release.outputs.release }}
-      base-sha: ${{ needs.select-release.outputs.base-sha }}
-      key-name: FALLBACK_CLAUDE_CODE_OAUTH_TOKEN
-      prev-reason: ${{ needs.verify-env-scrub-subscription.outputs.next-reason }}
-    secrets:
-      credential: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-
-  check-release-surfaces:
-    name: Check Release Surfaces
-    needs: select-release
-    if: needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
-    cache-mode: read
-    permissions: { contents: read }
-    uses: $/.github/workflows/_upstream-apply-changelog-native.yml
-    with:
-      release: ${{ needs.select-release.outputs.release }}
-      base-sha: ${{ needs.select-release.outputs.base-sha }}
-
-  push-native-baseline:
-    name: Push Native Baseline
-    needs: [select-release, check-release-surfaces]
-    if: ${{ !cancelled() && needs.check-release-surfaces.outputs.summary != '' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    cache-mode: read
-    permissions:
-      contents: read
-      id-token: write
-    outputs: { head: "${{ steps.write.outputs.head }}" }
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
-      - name: Prepare the baseline branch push
-        id: prepare
-        uses: $/.github/actions/setup-maintenance-write
-        with:
-          lane: upstream-apply-changelog
-          activity: push-native-baseline-branch
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release)) }}
-      - name: Push the baseline branch and revoke token
-        id: write
-        if: always()
-        uses: $/.github/actions/run-upstream-write
-        with:
-          mode: native-push
-          token: ${{ steps.prepare.outputs.token }}
-          release: ${{ needs.select-release.outputs.release }}
-          base-sha: ${{ needs.select-release.outputs.base-sha }}
-          arg: ${{ needs.check-release-surfaces.outputs.summary }}
-          log-budget: "true"
-
-  publish-native-baseline:
-    name: Publish Native Baseline
-    needs: [select-release, check-release-surfaces, push-native-baseline]
-    if: ${{ !cancelled() && needs.push-native-baseline.outputs.head != '' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    cache-mode: read
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          persist-credentials: false
-      - name: Prepare the baseline pull request publish
-        id: prepare
-        uses: $/.github/actions/setup-maintenance-write
-        with:
-          lane: upstream-apply-changelog
-          activity: publish-native-baseline-pr
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release)) }}
-      - name: Open the baseline pull request and revoke token
-        id: write
-        if: always()
-        uses: $/.github/actions/run-upstream-write
-        with:
-          mode: native-publish
-          token: ${{ steps.prepare.outputs.token }}
-          release: ${{ needs.select-release.outputs.release }}
-          arg: ${{ needs.push-native-baseline.outputs.head }}
-          report: ${{ needs.check-release-surfaces.outputs.report }}
-          log-budget: "true"
+      AGENT_CREDENTIAL: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 
   resolve-apply-outcome:
     name: Resolve Apply Outcome
     needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback]
-    if: always() && !cancelled() && needs.select-release.outputs.proceed == 'true'
-    runs-on: ubuntu-slim
+    if: ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: { contents: read }
     outputs:
-      any-ran: ${{ steps.resolve.outputs.any-ran }}
       staged-manifest: ${{ steps.resolve.outputs.staged-manifest }}
       staged-artifact: ${{ steps.resolve.outputs.staged-artifact }}
       lane-class: ${{ steps.resolve.outputs.lane-class }}
@@ -301,7 +153,7 @@ jobs:
       failure-suffix: ${{ steps.resolve.outputs.failure-suffix }}
     steps:
       - name: Check out outcome resolver
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
           persist-credentials: false
@@ -340,64 +192,11 @@ jobs:
       staged-manifest: ${{ needs.resolve-apply-outcome.outputs.staged-manifest }}
       staged-artifact: ${{ needs.resolve-apply-outcome.outputs.staged-artifact }}
 
-  push-branches:
-    name: Push Branches
-    needs: [select-release, scan]
-    if: ${{ !cancelled() && needs.scan.outputs.clean == 'true' && needs.scan.outputs.branches != '0' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    cache-mode: read
-    permissions: { contents: read, id-token: write }
-    env:
-      API_BUDGET_TOKEN: lanes-app
-      GIT_CONFIG_GLOBAL: /dev/null
-      GIT_CONFIG_NOSYSTEM: "1"
-    outputs:
-      skip-reason: ${{ steps.prepare.outputs.skip-reason }}
-      heads: ${{ steps.push.outputs.heads }}
-    steps:
-      - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.select-release.outputs.base-sha }}
-          path: .base
-          fetch-depth: 0
-          persist-credentials: false
-          set-safe-directory: false
-      - name: Prepare the branch push
-        id: prepare
-        uses: $/.github/actions/setup-maintenance-write
-        with:
-          lane: upstream-apply-changelog
-          activity: apply-changelog-branches
-          kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
-          kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2},"artifact-id":{3},"verify-file-1":"plan.json","verify-sha256-1":{4},"verify-file-2":"branches.bundle","verify-sha256-2":{5}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release), toJSON(needs.scan.outputs.artifact-id), toJSON(needs.scan.outputs.plan-sha256), toJSON(needs.scan.outputs.bundle-sha256)) }}
-      - name: Push the branches and revoke token
-        id: push
-        if: steps.prepare.outputs.token != ''
-        uses: $/.github/actions/run-upstream-write
-        with:
-          mode: push-branches
-          token: ${{ steps.prepare.outputs.token }}
-          release: ${{ needs.select-release.outputs.release }}
-          base-sha: ${{ needs.select-release.outputs.base-sha }}
-          arg: ${{ needs.scan.outputs.synthetic }}
-      - name: Log the API budget at the end
-        if: always()
-        continue-on-error: true
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: lanes-app github-token }
-
   publish:
     name: Publish
-    needs: [select-release, scan, push-branches]
-    if: >-
-      ${{ !cancelled() && needs.scan.outputs.clean == 'true'
-      && (needs.push-branches.result == 'success' || needs.push-branches.result == 'skipped')
-      && needs.push-branches.outputs.skip-reason == '' }}
-    runs-on: ubuntu-24.04
+    needs: [select-release, scan]
+    if: ${{ !cancelled() && needs.scan.outputs.clean == 'true' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 15
     cache-mode: read
     permissions: { contents: read, id-token: write }
@@ -408,7 +207,7 @@ jobs:
       GIT_CONFIG_NOSYSTEM: "1"
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.select-release.outputs.base-sha }}
           path: .base
@@ -422,20 +221,18 @@ jobs:
           activity: publish-changelog-intake
           kill-switch-value: ${{ vars.AUTOMATION_LANES_ENABLED }}
           kill-switch-repo-value: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
-          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2},"artifact-id":{3},"verify-file-1":"plan.json","verify-sha256-1":{4},"verify-file-2":"branches.bundle","verify-sha256-2":{5},"optional-file-2":"true"}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release), toJSON(needs.scan.outputs.artifact-id), toJSON(needs.scan.outputs.plan-sha256), toJSON(needs.scan.outputs.bundle-sha256)) }}
-      - name: Open the pull requests and revoke token
+          options-json: ${{ format('{{"broker-url":{0},"broker-audience":{1},"release":{2},"artifact-id":{3},"verify-file-1":"plan.json","verify-sha256-1":{4}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.select-release.outputs.release), toJSON(needs.scan.outputs.artifact-id), toJSON(needs.scan.outputs.plan-sha256)) }}
+      - name: File the handoffs and revoke token
         id: publish
         if: steps.prepare.outputs.token != ''
         uses: $/.github/actions/run-upstream-write
         with:
-          mode: publish
           token: ${{ steps.prepare.outputs.token }}
           release: ${{ needs.select-release.outputs.release }}
           base-sha: ${{ needs.select-release.outputs.base-sha }}
-          arg: ${{ needs.push-branches.outputs.heads }}
       - name: Upload the done marker
         if: steps.publish.outcome == 'success' && steps.publish.outputs.done == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-done-${{ needs.select-release.outputs.release }}
           path: ${{ runner.temp }}/plan/plan.json
@@ -451,8 +248,8 @@ jobs:
   record-failure:
     name: Record Failure
     needs: [select-release, resolve-apply-outcome, publish]
-    if: always() && !cancelled() && needs.resolve-apply-outcome.outputs.record-failure == 'true' && needs.publish.outputs.done != 'true'
-    runs-on: ubuntu-slim
+    if: ${{ !cancelled() && needs.resolve-apply-outcome.outputs.record-failure == 'true' && needs.publish.outputs.done != 'true' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: {}
@@ -465,7 +262,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/f"
           jq -n --arg r "$RELEASE" --arg c "$LANE_CLASS" --arg id "$GITHUB_RUN_ID" '{release:$r,lane_class:$c,run_id:$id}' >"$RUNNER_TEMP/f/failure.json"
       - name: Upload failure checkpoint
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: upstream-apply-changelog-failed-${{ needs.select-release.outputs.release }}${{ needs.resolve-apply-outcome.outputs.failure-suffix }}
           path: ${{ runner.temp }}/f/failure.json

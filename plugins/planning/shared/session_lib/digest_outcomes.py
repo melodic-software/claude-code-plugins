@@ -1,5 +1,3 @@
-"""Question outcome summarizers for Claude round digests."""
-
 from __future__ import annotations
 
 import collections
@@ -9,17 +7,19 @@ from session_lib.constants import ENDORSING, NONE, OTHER
 from session_lib.text import _edited, _files, card_ref, ref_author
 
 
-class DigestOutcomesMixin:
-    """Outcome builders for locked, poll, gather, open, multi, scale, and rank questions."""
+def _card_source(ref):
+    return {"p": "person", "o": "option"}.get(ref[0]) or (
+        "claude-rec" if ref == "c:rec" else "claude-alt"
+    )
 
+
+class DigestOutcomesMixin:
     def _locked_outcome(self, qid, lk, by):
         src = lk["source"]
         out = {"kind": "locked", "text": src["text"], **_files(src)}
         if src["kind"] == "card":
             ref = src["card"]
-            out["source"] = {"p": "person", "o": "option"}.get(ref[0]) or (
-                "claude-rec" if ref == "c:rec" else "claude-alt"
-            )
+            out["source"] = _card_source(ref)
             if ref_author(ref):
                 out.update(by(ref_author(ref)))
             if src.get("editedBy"):
@@ -41,12 +41,12 @@ class DigestOutcomesMixin:
             out.update(by(lk["by"]))
         return out
 
-    def _gather_outcome(self, q, people, by):
+    def _gather_outcome(self, q, by):
         st, qid = self.state, q["id"]
         answers, active = [], {p for p in st["people"] if self._active(p)}
         names = st["session"]["settings"]["digestNames"]
         labels = self._options(q)
-        for c in people:
+        for c in self._shown_people_cards(qid):
             picked = labels.get(c.get("pick"))
             if c["text"] or picked or "attachments" in c:
                 ref = card_ref(c)
@@ -80,16 +80,10 @@ class DigestOutcomesMixin:
             ref = card_ref(c)
             if ref not in tally or (c["kind"] != "person" and tally[ref] == 0):
                 continue
-            if c["kind"] == "person":
-                source = "person"
-            elif c["kind"] == "claude":
-                source = "claude-rec" if c["key"] == "rec" else "claude-alt"
-            else:
-                source = "option"
             entry = {
                 "text": self._card_text(q, ref),
                 "votes": tally[ref],
-                "source": source,
+                "source": _card_source(ref),
             }
             if self._is_other(c):
                 entry["other"] = True
@@ -140,16 +134,10 @@ class DigestOutcomesMixin:
         if lk:
             return self._locked_outcome(qid, lk, by)
         if q["purpose"] == "gather":
-            people = [
-                c
-                for c in st["cards"].get(qid, [])
-                if c["kind"] == "person" and self._shown(c)
-            ]
-            return self._gather_outcome(q, people, by)
+            return self._gather_outcome(q, by)
         return self._open_outcome(q, by)
 
     def _own_options(self, q):
-        """Return active people's Something else cards on q."""
         return [
             c
             for c in self.state["cards"].get(q["id"], [])
@@ -157,13 +145,8 @@ class DigestOutcomesMixin:
         ]
 
     def _format_outcome(self, q, by, *, closed):
-        """Summarize multi, scale, or rank question responses for the digest."""
         qid, fmt = q["id"], q["format"]
-        cards = [
-            c
-            for c in self.state["cards"].get(qid, [])
-            if c["kind"] == "person" and self._shown(c)
-        ]
+        cards = self._shown_people_cards(qid)
         labels = self._options(q)
         others = [
             {

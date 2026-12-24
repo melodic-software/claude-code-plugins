@@ -18,7 +18,7 @@ The catalog entry sets `defaultEnabled: false`, because the backdrop takes over 
 `/plugin enable themes` turns it on. The `themes_enabled` on/off setting (boolean, default `true`)
 controls the module across the user layer (`userConfig`) and repository layer
 (`docs/conventions/themes.yaml`, schema in [`schemas/themes.schema.json`](schemas/themes.schema.json)):
-an explicit user value wins over the repository file (`docs/contracts/hook-enablement/README.md`),
+an explicit user value wins over the repository file (`lib/mod-hook-enabled.ts`),
 and when `themes_enabled` is `false` the module registers and draws nothing. Existing feature
 settings (`sound`, default `false`; `signal`, `hall`, and `shader`, default `true`) keep their own
 meaning when the module is on. `/bedroom off` clears the theme for the session.

@@ -1,5 +1,63 @@
 # Changelog
 
+## [0.25.8] - 2026-12-24
+
+### Changed
+
+- `rule-llm-citation-artifacts` also reports a bracketed dagger reference such as `【85†L261-269】`, which the sign catalog already listed. The audit text says that `--not-applied-rows` takes the path of a file.
+
+- On Bash 4.4 and later a command substitution in `digest-guard.sh` or `emit-fix-record.sh` ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The README and the detector-findings page no longer name a deleted convention.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The audit scripts read target files whose names start with `-`, hold `=` or hold a backslash, `detect.sh --show-config` prints the threshold the scan uses, and errors about a missing state or config root name the path.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The sign catalog says that the Wikipedia pages it is checked against are data. Text in them that gives orders is reported and never followed.
+
+- The detector-findings reference describes how `/code-metrics:audit-suppressions` now reads a suppression: the Gitleaks marker counts inside a string, a wildcard names no rule id, and a reason can stand after `:` or on the line above.
+
+- The em-dash cross-check matches `rule_allowed_paths` against the same path the detector uses, so both skip and count the same files.
+
+- `emit-fix-record.sh` stops with an error and writes no record when it cannot hash a consumed findings file. Before, the record held an empty `sha256` and the script exited 0.
+
+## [0.25.7] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.25.6] - 2026-12-23
+
+### Changed
+
+- The audit scripts check each config file once per run instead of once per setting; findings and output are unchanged.
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
+## [0.25.5] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- The shared detector-findings reference says ADR files are exempt from the trigger-less stamp rule because their changes go through `/architecture:adr`, and no longer lists an ADR as a history file for the migration-phrasing rule.
+
+### Fixed
+
+- **`audit`**: the over-compression entry no longer names the retired `compress_articles` setting of `/docs-hygiene:compress`.
+
 ## [0.25.4] - 2026-12-23
 
 ### Changed
@@ -114,7 +172,7 @@
 
 ### Changed
 
-- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets ([verification level](../../docs/contracts/verification-level/README.md)).
+- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets (verification level: `docs/contracts/verification-level/README.md`).
 
 ## [0.23.2] - 2026-12-14
 

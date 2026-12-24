@@ -66,6 +66,20 @@ mode; the displayed fraction in cli-parse mode).
    each deny run and the combined additivity run, so a deny-run disclosure is in that list and
    is reported, not dropped. An audit that hit rung 3 reports the structured error's
    remediation here and stops claiming numbers it does not have.
+8. **Next steps.** The last lines of a bare audit that prints an edit, also when the request asked
+   you to apply it. A `fix` reply follows the Fix path in SKILL.md instead.
+   - **No offer to write it.** Do not ask "Should I write this?" or offer to edit on a yes. Only `fix`
+     takes an approval, and only for a project edit.
+   - **End the reply with a section headed `Next steps`.** The edit stands above, in item 5.
+     Do not close with a section for the edit, such as "First trim": it takes the place of these
+     steps, and the person never learns that `fix` exists. Give these numbered steps:
+     1. "Before the edit, run `/context-budget:audit` to take a baseline." Leave this step out when
+        this run took a baseline snapshot.
+     2. "Run `/context-budget:audit fix` to have the edit applied one lever at a time, with your
+        approval, or paste it yourself." For an edit outside the project's settings files, which `fix`
+        only prints too, write "Paste it yourself." instead.
+     3. "After the edit, ask me to re-measure: I compare the two snapshots and add the before/after
+        row to the ledger."
 
 ## Rules
 
@@ -78,8 +92,8 @@ mode; the displayed fraction in cli-parse mode).
 - **Precision is carried, not dropped.** `display-rounded` numbers are presented as approximate
   (`~`); exact integers plain. Never mix the two in one comparison.
 - **The report is persisted** to `<data-dir>/reports/<UTC-timestamp>-audit.md`, one file per
-  run, never overwriting an earlier report. The ledger's latest rows are summarized at the
-  end when any exist (each with its own stamp).
+  run, never overwriting an earlier report. The ledger's latest rows are summarized
+  just before the next steps when any exist (each with its own stamp).
 
 ## What the report never does
 

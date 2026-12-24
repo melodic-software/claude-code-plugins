@@ -52,7 +52,8 @@ configure it with `/context7:setup`:
 
 ## Configuration
 
-This plugin has no `userConfig` and ships **no MCP server**. It never opens a
+The plugin has one `userConfig` option, `cli_update_hint` (options reference
+below), and ships **no MCP server**. It never opens a
 network surface by itself beyond the lookups you ask for. Two optional
 consumer-side settings:
 

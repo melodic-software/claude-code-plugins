@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""Suite for asr_transcribe.add_nvidia_dll_directories over a temporary site-packages.
-
-Run: python test_asr_transcribe.py
-"""
 
 from __future__ import annotations
 

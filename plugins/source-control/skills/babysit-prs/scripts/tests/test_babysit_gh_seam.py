@@ -1,10 +1,4 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py
-"""Agent-side babysit reads go through lib/gh-reads.sh, the seam gh.sh uses.
-
-Expected values come from lib/gh.sh (the seam runs for every call outside CI, so
-a job with RUNNER_TEMP never runs it; GHX_BIN names the CLI) and lib/gh-reads.sh
-(exit 75 and its `until epoch <n>` message).
-"""
 
 from __future__ import annotations
 
@@ -14,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Mapping
 from types import SimpleNamespace
 from unittest import mock
 
@@ -63,6 +58,11 @@ class SeamCase(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    def seam_env(self) -> Mapping[str, str]:
+        env = self.calls[-1][1].env_overrides
+        assert env is not None
+        return env
+
 
 class SeamPath(SeamCase):
     def test_runs_seam_path_agent_side(self) -> None:
@@ -71,19 +71,14 @@ class SeamPath(SeamCase):
         self.assertEqual(argv[1], str(SEAM))
         self.assertEqual(argv[2:4], ["api", "-i"])
         self.assertEqual(tuple(options.allowed_executables), (argv[0],))
-        assert options.env_overrides is not None
-        self.assertEqual(options.env_overrides["GHX_TAG"], "babysit")
+        self.assertEqual(self.seam_env()["GHX_TAG"], "babysit")
 
     def test_seam_gets_ghx_bin_resolved_against_the_starting_directory(self) -> None:
         with mock.patch.dict(os.environ, {"GHX_BIN": "tools/ghx"}):
             gh.gh_capture(READ)
-        env_overrides = self.calls[0][1].env_overrides
-        assert env_overrides is not None
-        self.assertTrue(env_overrides["GHX_BIN"].startswith(str(pathlib.Path.cwd())))
+        self.assertTrue(self.seam_env()["GHX_BIN"].startswith(str(pathlib.Path.cwd())))
 
     def test_ghx_bin_follows_gh_sh(self) -> None:
-        """A bare name or a rooted path stays as given; a relative path gets the
-        starting directory; on Windows a drive-less rooted path gets its drive."""
         cases = {
             False: {
                 "ghx-cli": "ghx-cli",
@@ -174,16 +169,14 @@ class SeamBash(SeamCase):
                 self.assertEqual(self.calls[-1][0][0], "gh")
 
     def test_windows_seam_paths_use_forward_slashes(self) -> None:
-        """Git Bash splits a path only at `/`, so the seam and GHX_BIN reach it that way."""
         with (
             mock.patch.object(gh_seam, "_WINDOWS", True),
             mock.patch.object(gh_seam, "_seam_bash", return_value="bash.exe"),
             mock.patch.dict(os.environ, {"GHX_BIN": "tools\\ghx.exe"}),
         ):
             gh.gh_capture(READ)
-        argv, options = self.calls[-1]
-        assert options.env_overrides is not None
-        bin_ = options.env_overrides["GHX_BIN"]
+        argv = self.calls[-1][0]
+        bin_ = self.seam_env()["GHX_BIN"]
         self.assertNotIn("\\", argv[1])
         self.assertTrue(bin_.endswith("/tools/ghx.exe") and "\\" not in bin_, bin_)
 

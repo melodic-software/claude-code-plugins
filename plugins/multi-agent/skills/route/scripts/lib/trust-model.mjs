@@ -1,4 +1,13 @@
-import { DATE_RE, EFFORT_LADDER, applyCodingEffortFloor, parseUtcDate, pickMode, resolveEffort } from './common.mjs'
+import {
+  EFFORT_LADDER,
+  allowedEfforts,
+  applyCodingEffortFloor,
+  manifestPageDate,
+  manifestReadState,
+  parseUtcDate,
+  pickMode,
+  resolveEffort,
+} from './common.mjs'
 import { isPairFailed } from './trials.mjs'
 
 export function publisherToVendor(publisher) {
@@ -28,12 +37,12 @@ export function isWithinSixMonths(pageDateStr, nowDate) {
 export function matchCurrentModel(vInfo, model, effort) {
   if (!model || !vInfo) return null
   const key = model.toLowerCase()
-  if (vInfo.idSet.has(key)) return vInfo.idCanonical.get(key)
+  if (vInfo.idCanonical.has(key)) return vInfo.idCanonical.get(key)
   const prefix = `${key}-`
   const variants = vInfo.ids.filter((id) => {
     const lower = id.toLowerCase()
     if (!lower.startsWith(prefix)) return false
-    const efforts = vInfo.effortsByModel.get(lower) || vInfo.topEfforts || EFFORT_LADDER
+    const efforts = allowedEfforts(vInfo, id) || EFFORT_LADDER
     return efforts.some((e) => String(e).toLowerCase() === lower.slice(prefix.length))
   })
   if (variants.length === 0) return null
@@ -76,17 +85,27 @@ export function clusterSources(leadingSources, notes) {
   return [...groups.values()]
 }
 
+function sourceRow(row, result) {
+  return {
+    source_id: row.id,
+    link: row.link,
+    publisher: row.publisher,
+    task_set: row.task_set,
+    status: row.status,
+    provider_own: row.provider_own,
+    ...result,
+  }
+}
+
 export function evaluateSources({
   activeRows,
   manifestById,
   recordsBySource,
   modelsByVendor,
   claudeModels,
-  skippedSilentVendors,
-  unavailableInUseVendors,
-  gatedVendors = new Set(),
-  claudeGated = false,
-  taskType = null,
+  excludedVendors,
+  claudeGated,
+  taskType,
   nowDate,
   notes,
 }) {
@@ -95,15 +114,8 @@ export function evaluateSources({
 
   for (const row of activeRows) {
     const mEntry = manifestById.get(row.id)
-    const readState = !mEntry || mEntry.state !== 'read'
-      ? 'unread'
-      : Object.is(mEntry.stale, true)
-        ? 'cached-stale'
-        : 'live'
-    const pageDate =
-      mEntry && typeof mEntry.page_date === 'string' && DATE_RE.test(mEntry.page_date)
-        ? mEntry.page_date
-        : null
+    const readState = manifestReadState(mEntry)
+    const pageDate = manifestPageDate(mEntry)
     const ageSeconds = mEntry && typeof mEntry.age_seconds === 'number' ? mEntry.age_seconds : null
     const fetchReason = mEntry && typeof mEntry.reason === 'string' ? mEntry.reason : null
 
@@ -111,38 +123,18 @@ export function evaluateSources({
       const reason = row.provider_own
         ? 'not read: provider-own rows cannot lead'
         : 'not read: support-only rows cannot lead'
-      sourcesOut.push({
-        source_id: row.id,
-        link: row.link,
-        publisher: row.publisher,
-        task_set: row.task_set,
-        status: row.status,
-        provider_own: row.provider_own,
-        read: 'not-read',
-        page_date: null,
-        age_seconds: null,
-        role: 'support-only',
-        reason,
-      })
+      sourcesOut.push(
+        sourceRow(row, { read: 'not-read', page_date: null, age_seconds: null, role: 'support-only', reason }),
+      )
       continue
     }
 
     if (readState === 'unread') {
       const reason = fetchReason || 'missing-from-manifest'
       notes.push(`${row.id}: unread (${reason})`)
-      sourcesOut.push({
-        source_id: row.id,
-        link: row.link,
-        publisher: row.publisher,
-        task_set: row.task_set,
-        status: row.status,
-        provider_own: row.provider_own,
-        read: 'unread',
-        page_date: null,
-        age_seconds: ageSeconds,
-        role: 'unread',
-        reason,
-      })
+      sourcesOut.push(
+        sourceRow(row, { read: 'unread', page_date: null, age_seconds: ageSeconds, role: 'unread', reason }),
+      )
       continue
     }
 
@@ -161,11 +153,7 @@ export function evaluateSources({
 
     for (const r of rawRecords) {
       if (r.verdict === 'abstain') continue
-      if (
-        skippedSilentVendors.has(r.vendor) ||
-        unavailableInUseVendors.has(r.vendor) ||
-        gatedVendors.has(r.vendor)
-      ) {
+      if (excludedVendors.has(r.vendor)) {
         r.verdict = 'abstain'
         continue
       }
@@ -175,15 +163,9 @@ export function evaluateSources({
         r.verdict = 'abstain'
         continue
       }
-      if (vInfo.status !== 'ok' || vInfo.ids.length === 0) {
-        r.verdict = 'abstain'
-        continue
-      }
-      if (taskType === 'image' && !vInfo.image) {
-        r.verdict = 'abstain'
-        continue
-      }
-      if (r.model && vInfo.skippedModels && vInfo.skippedModels.has(r.model.toLowerCase())) {
+      const vendorUnusable =
+        vInfo.status !== 'ok' || vInfo.ids.length === 0 || (taskType === 'image' && !vInfo.image)
+      if (vendorUnusable || (r.model && vInfo.skippedModels.has(r.model.toLowerCase()))) {
         r.verdict = 'abstain'
         continue
       }
@@ -193,7 +175,7 @@ export function evaluateSources({
           `${row.id}: abstains for ${r.vendor} (model '${r.model ?? 'none'}' is not in current models)`,
         )
         r.verdict = 'abstain'
-      } else if (!vInfo.idSet.has(r.model.toLowerCase())) {
+      } else if (!vInfo.idCanonical.has(r.model.toLowerCase())) {
         r.model = currentId
       }
     }
@@ -259,26 +241,24 @@ export function evaluateSources({
       }
     }
 
-    sourcesOut.push({
-      source_id: row.id,
-      link: row.link,
-      publisher: row.publisher,
-      task_set: row.task_set,
-      status: row.status,
-      provider_own: row.provider_own,
-      read: readState,
-      page_date: pageDate,
-      age_seconds: ageSeconds,
-      role,
-      reason,
-    })
+    sourcesOut.push(
+      sourceRow(row, { read: readState, page_date: pageDate, age_seconds: ageSeconds, role, reason }),
+    )
 
-    if (role === 'leading' && outcome) {
+    if (outcome) {
       leadingEvaluations.push({ row, outcome })
     }
   }
 
   return { sourcesOut, leadingEvaluations }
+}
+
+function pairFromRecords(vInfo, recs, fallbackModel, taskType) {
+  const rawModel = pickMode(recs.map((r) => r.model))
+  const model = (rawModel && vInfo?.idCanonical.get(rawModel.toLowerCase())) || rawModel || fallbackModel
+  const version = vInfo?.versionByModel.get(model.toLowerCase()) || null
+  const wanted = resolveEffort(vInfo, model, pickMode(recs.map((r) => r.effort)))
+  return { model, version, ...applyCodingEffortFloor(vInfo, model, wanted, taskType) }
 }
 
 export function resolveConsensus({
@@ -325,46 +305,15 @@ export function resolveConsensus({
         const winnerRecs = leadingEvaluations
           .map((e) => e.outcome.record)
           .filter((r) => r && r.vendor === winner)
-        const vInfo = modelsByVendor.get(winner)
-        const rawModel = pickMode(winnerRecs.map((r) => r.model))
-        const canonicalModel =
-          rawModel && vInfo && vInfo.idCanonical.get(rawModel.toLowerCase())
-            ? vInfo.idCanonical.get(rawModel.toLowerCase())
-            : rawModel || 'default'
-        const modelVersion =
-          (vInfo && vInfo.versionByModel.get(canonicalModel.toLowerCase())) || null
-        const rawEffort = pickMode(winnerRecs.map((r) => r.effort))
-        const floored = applyCodingEffortFloor(
-          vInfo,
-          canonicalModel,
-          resolveEffort(vInfo, canonicalModel, rawEffort),
-          taskType,
-        )
-        const resolvedEffort = floored.effort
-        if (
-          isPairFailed(failedOutcomes, {
-            vendor: winner,
-            model: canonicalModel,
-            version: modelVersion,
-            effort: resolvedEffort,
-          })
-        ) {
-          notes.push(
-            `${winner} ${canonicalModel} @ ${resolvedEffort} excluded: failed trial for ${taskType}`,
-          )
+        const pair = pairFromRecords(modelsByVendor.get(winner), winnerRecs, 'default', taskType)
+        const { model, version, effort, raisedFrom } = pair
+        if (isPairFailed(failedOutcomes, { vendor: winner, model, version, effort })) {
+          notes.push(`${winner} ${model} @ ${effort} excluded: failed trial for ${taskType}`)
         } else {
-          if (floored.raisedFrom) {
-            notes.push(
-              `${winner} ${canonicalModel}: coding effort '${floored.raisedFrom}' raised to default '${resolvedEffort}'`,
-            )
+          if (raisedFrom) {
+            notes.push(`${winner} ${model}: coding effort '${raisedFrom}' raised to default '${effort}'`)
           }
-          resolved = {
-            vendor: winner,
-            model: canonicalModel,
-            version: modelVersion,
-            effort: resolvedEffort,
-            basis: 'consensus',
-          }
+          resolved = { vendor: winner, model, version, effort, basis: 'consensus' }
         }
       }
     } else {
@@ -383,35 +332,15 @@ export function resolveConsensus({
         const vRecs = leadingEvaluations
           .flatMap((e) => e.outcome.records)
           .filter((r) => r.vendor === v && r.verdict === 'tie')
-        const vInfo = modelsByVendor.get(v)
-        const rawModel = pickMode(vRecs.map((r) => r.model))
-        const canonicalModel =
-          rawModel && vInfo && vInfo.idCanonical.get(rawModel.toLowerCase())
-            ? vInfo.idCanonical.get(rawModel.toLowerCase())
-            : rawModel || (v === 'claude' ? claudeDefaultModel : 'default')
-        const modelVersion =
-          v === 'claude'
-            ? claudeVersion
-            : (vInfo && vInfo.versionByModel.get(canonicalModel.toLowerCase())) || null
-        const rawEffort = pickMode(vRecs.map((r) => r.effort))
-        const floored =
-          v === 'claude'
-            ? { effort: claudeEffort, raisedFrom: null }
-            : applyCodingEffortFloor(
-                vInfo,
-                canonicalModel,
-                resolveEffort(vInfo, canonicalModel, rawEffort),
-                taskType,
-              )
+        const fallbackModel = v === 'claude' ? claudeDefaultModel : 'default'
+        const pair = pairFromRecords(modelsByVendor.get(v), vRecs, fallbackModel, taskType)
         const tokens = vRecs
           .filter((r) => r.tokens)
           .map((r) => ({ ...r.tokens, source_id: r.source_id }))
         return {
           vendor: v,
-          model: canonicalModel,
-          version: modelVersion,
-          effort: floored.effort,
-          raisedFrom: floored.raisedFrom,
+          ...pair,
+          ...(v === 'claude' ? { version: claudeVersion, effort: claudeEffort, raisedFrom: null } : {}),
           tokens,
         }
       })
@@ -442,7 +371,7 @@ export function resolveConsensus({
         }
         resolved = {
           vendor: picked.vendor,
-          model: picked.vendor === 'claude' ? claudeDefaultModel : picked.model,
+          model: picked.model,
           version: picked.version,
           effort: picked.effort,
           basis: 'consensus',

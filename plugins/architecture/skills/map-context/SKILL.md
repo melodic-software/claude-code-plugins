@@ -123,8 +123,8 @@ account key, token, URL userinfo, or query string cannot become a field. The clo
 the summary line, not a raw value.
 
 `subject` is the github.com origin repository name when that remote resolves, otherwise the
-directory basename. `--focal` overrides the name drawn in the center. The helper is inline in
-`collect-context.sh`, the same github.com rule `portfolio-facts.sh` uses.
+directory basename. `--focal` overrides the name drawn in the center. The helper is `github_repo_name`
+in `${CLAUDE_PLUGIN_ROOT}/lib/github-remote.sh`, the same github.com rule `portfolio-facts.sh` uses.
 
 ## Render
 
@@ -232,7 +232,7 @@ hand-written; the shared medium resolver decides the destination, with this plug
   key is documented in `${CLAUDE_PLUGIN_ROOT}/reference/config.md`.
   Mermaid stays out, and `render-context.sh` has no mermaid C4 path. The decision, its pointer
   and its recheck trigger live in the convention's
-  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/authoring-formats/README.md#why-mermaid-is-not-offered-for-the-system-key).
+  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/authoring-formats.md#why-mermaid-is-not-offered-for-the-system-key).
 - **Redaction keeps the shape.** Host, service kind, and an optional numeric port. A secret-only
   key (`Password`, `ClientSecret`, `AccountKey`, and the rest named in `redact-connection.awk`)
   produces no row. Loopback hosts are not external systems. Do not paste a raw value into the

@@ -7,10 +7,7 @@ SCRIPT="$SCRIPT_DIR/rule-frontmatter-check.sh"
 # shellcheck source=plugins/harness-memory/scripts/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
-rc=0
-OUT=$(bash "$SCRIPT" --help) || rc=$?
-assert_exit "--help exits 0" 0 "$rc"
-assert_contains "--help prints usage" "$OUT" "Usage:"
+assert_help "$SCRIPT"
 
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"
@@ -22,7 +19,7 @@ printf -- '---\npaths: **/*.ts\n---\n\n# Broken\n' >"$REPO/.claude/rules/nested/
 printf -- '---\ndescription: TypeScript rules\npaths:\n  - "src/**/*.ts"\n---\n\n# Scoped\n' >"$REPO/.claude/rules/scoped.md"
 printf -- '---\npaths:\n  - "src/**/*.ts"\nglobs: "src/**/*.ts"\n---\n\n# Both\n' >"$REPO/.claude/rules/both.md"
 printf '# No front matter\n' >"$REPO/.claude/rules/plain.md"
-(cd "$REPO" && git add -A && git commit -q -m "fixture")
+commit_all "$REPO"
 before="$(cd "$REPO" && git status --porcelain && git rev-parse HEAD:.claude/rules)"
 
 rc=0
@@ -52,15 +49,22 @@ CLEAN="$TEST_TMPDIR/clean"
 make_repo "$CLEAN"
 mkdir -p "$CLEAN/.claude/rules"
 printf -- '---\ndescription: Prose style\n---\n\n# Prose\n' >"$CLEAN/.claude/rules/prose.md"
-(cd "$CLEAN" && git add -A && git commit -q -m "clean")
+commit_all "$CLEAN" "clean"
 OUT=$(cd "$CLEAN" && bash "$SCRIPT")
 assert_contains "a clean repository says so" "$OUT" "No rule front matter"
+
+CRLF="$TEST_TMPDIR/crlf"
+make_repo "$CRLF"
+mkdir -p "$CRLF/.claude/rules"
+printf -- '---\r\nglobs: "**/*.ts"\r\n---\r\n' >"$CRLF/.claude/rules/crlf.md"
+OUT=$(cd "$CRLF" && bash "$SCRIPT")
+assert_contains "a rule with CRLF line endings is screened" "$OUT" "FAIL [RF1]: .claude/rules/crlf.md:2 scopes with globs:"
 
 SYNC="$TEST_TMPDIR/synced"
 make_repo "$SYNC"
 mkdir -p "$SYNC/.claude/rules"
 printf -- '---\napplyTo: "**/*.md"\n---\n\n# Synced\n' >"$SYNC/.claude/rules/synced.md"
-(cd "$SYNC" && git add -A && git commit -q -m "chore: sync standards components (#7)")
+commit_all "$SYNC" "chore: sync standards components (#7)"
 OUT=$(cd "$SYNC" && bash "$SCRIPT")
 assert_contains "a synced finding carries the upstream route" "$OUT" "synced (commit, upstream: unknown): fix at the sync's source"
 

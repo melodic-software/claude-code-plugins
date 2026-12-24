@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2154,SC2034
+# shellcheck shell=bash disable=SC2154 # false-positive: cache-content-check.sh, which sources this file, shares these variables
 
 WALK_WITH_STAT=1
 case "${OSTYPE:-}" in
@@ -67,6 +67,15 @@ walk_roots_chunked() {
   fi
 }
 
+split_items_to() {
+  local -n __si_out="$1"
+  local -
+  set -f
+  local IFS=$'\x1e'
+  # shellcheck disable=SC2206  # false-positive: the split is intended, and globbing is off
+  __si_out=($2)
+}
+
 append_install_record() {
   local __air_k="$1" __air_verdict="$2" __air_diff="$3" __air_miss="$4" __air_extra="$5"
   shift 5
@@ -133,14 +142,11 @@ try_stat_cache_fast_path() {
     stat_cache_file="$STAT_CACHE_DIR/$mp_stem.stat-v1.tsv"
   fi
 
-  local -a b_full=() b_owner=() b_rel=() extra_probe=() specs=()
+  local -a b_full=() b_owner=() b_rel=() extra_probe=() specs=("${g_dir[@]}")
   local -A extra_seen=() diff_list=() miss_list=() extra_list=() n_differ_map=() n_missing_map=()
   local awk_rc=0 stat_cache_dirty=0 walk_used_stat=$WALK_WITH_STAT tree_rc=0
   local s="${uniq_shas[0]}"
 
-  for ((gi = 0; gi < ${#g_sha[@]}; gi++)); do
-    specs+=("${g_dir[gi]}")
-  done
   git -C "$install_loc_native" ls-tree -r -z "$s" -- "${specs[@]}" >"$SPOOL.tree.z" 2>/dev/null || tree_rc=$?
   if [[ "$tree_rc" != "0" ]]; then
     for ((k = 0; k < n; k++)); do
@@ -189,7 +195,6 @@ try_stat_cache_fast_path() {
   local cache_in="/dev/null"
   [[ -n "$stat_cache_file" && -f "$stat_cache_file" && -r "$stat_cache_file" ]] && cache_in="$stat_cache_file"
   : >"$SPOOL.hits"
-  awk_rc=0
   LC_ALL=C awk -F $'\x1f' \
     -v f_meta="$SPOOL.meta" \
     -v f_cache="$cache_in" \
@@ -199,222 +204,32 @@ try_stat_cache_fast_path() {
     -v use_stat="$walk_used_stat" \
     -v want_cache="$((walk_used_stat && ${#stat_cache_file} > 0 ? 1 : 0))" \
     -v hits_out="$SPOOL.hits" \
-    '
-    function check_ctrl(s) {
-      if (index(s, "\001") > 0 || index(s, "\036") > 0 || index(s, "\037") > 0) exit 42
-    }
-    FILENAME == f_meta {
-      if (NF != 6) exit 42
-      k = $2; sha[k] = $3; sdir[k] = $4; root[k] = $5; ver[k] = $6
-      check_ctrl(sdir[k]); check_ctrl(root[k]); check_ctrl(ver[k])
-      ikey[k] = $5 "\037" $6 "\037" $3 "\037" $4
-      ks[++nk] = k
-      sdir_ks[$4] = (sdir_ks[$4] == "" ? k : sdir_ks[$4] " " k)
-      sdir_set[$4] = 1
-      root_ks[$5] = (root_ks[$5] == "" ? k : root_ks[$5] " " k)
-      root_set[$5] = 1
-      checked_ikey[ikey[k]] = 1
-      next
-    }
-    FILENAME == f_cache {
-      if (FNR == 1) {
-        if ($0 == hdr) cache_ok = 1
-        else { cache_ok = 0; dirty = 1 }
-        next
-      }
-      if (!cache_ok) next
-      if ($1 == "I") {
-        ridx = $2; rwsec = $3
-        if (rwsec !~ /^[0-9]+$/) next
-        rk = $4 "\037" $5 "\037" $6 "\037" $7
-        idx_key[ridx] = rk
-        loaded_wsec[rk] = rwsec + 0
-        if (!(rk in checked_ikey)) {
-          pres_i[++npres_i] = ridx
-          pres_hdr[ridx] = rwsec "\037" rk
-          keep_pres[ridx] = 1
-        }
-      } else if ($1 == "F") {
-        ridx = $2; rrel = $3; rsig = $4; rblob = $5
-        rk = idx_key[ridx]
-        if (rk == "" || rrel == "" || rsig == "" || rblob == "") next
-        cached_sig[rk "\037" rrel] = rsig
-        cached_blob[rk "\037" rrel] = rblob
-        if (ridx in keep_pres) {
-          pres_f[++npres_f] = ridx "\037" rrel "\037" rsig "\037" rblob
-        }
-      }
-      next
-    }
-    FILENAME == f_tree {
-      check_ctrl($0)
-      if ($0 == "") next
-      tb = index($0, "\t")
-      if (tb == 0) next
-      meta = substr($0, 1, tb - 1)
-      if (index(meta, " blob ") == 0) next
-      path_rel = substr($0, tb + 1)
-      check_ctrl(path_rel)
-      nparts = split(meta, mp_arr, " ")
-      blob = mp_arr[nparts]
-      n_own = 0
-      if (path_rel in sdir_set) own[++n_own] = path_rel
-      sl = path_rel
-      while ((p = match(sl, /\/[^\/]*$/)) > 0) {
-        sl = substr(sl, 1, p - 1)
-        if (sl in sdir_set) own[++n_own] = sl
-      }
-      for (oi = 1; oi <= n_own; oi++) {
-        o = own[oi]
-        rel = substr(path_rel, length(o) + 2)
-        tcount[o]++
-        trel[o, tcount[o]] = rel
-        tblob[o "\037" rel] = blob
-      }
-      next
-    }
-    FILENAME == f_find {
-      if ($0 == "") next
-      if (use_stat) {
-        if (NF != 2) exit 42
-        f = $1
-        sig = $2
-      } else {
-        f = $0
-        sig = ""
-      }
-      check_ctrl(f)
-      sl = f
-      fr = ""
-      while ((p = match(sl, /\/[^\/]*$/)) > 0) {
-        sl = substr(sl, 1, p - 1)
-        if (sl in root_set) { fr = sl; break }
-      }
-      if (fr == "") next
-      rel = substr(f, length(fr) + 2)
-      n_rk = split(root_ks[fr], rk_arr, " ")
-      for (ri = 1; ri <= n_rk; ri++) {
-        k = rk_arr[ri]
-        o = sdir[k]
-        if (!(o in tcount)) continue
-        tk = o "\037" rel
-        if (!(tk in tblob)) {
-          extra_n[k]++
-          extra_rel[k, extra_n[k]] = rel
-          continue
-        }
-        seen_file[k "\037" rel] = 1
-        if (use_stat && substr(sig, 1, 2) == "l|") {
-          print "LINK\037" k "\037" rel "\037" f "\037" tblob[tk]
-          continue
-        }
-        if (use_stat && want_cache && index(rel, "\r") == 0) {
-          ik = ikey[k]
-          wsec = loaded_wsec[ik]
-          if (wsec > 0 && cached_sig[ik "\037" rel] == sig) {
-            split(sig, sp, "|")
-            ms = sp[3]; sub(/\..*$/, "", ms)
-            cs = sp[4]; sub(/\..*$/, "", cs)
-            if (ms ~ /^[0-9]+$/ && cs ~ /^[0-9]+$/ && (ms + 0) < wsec && (cs + 0) < wsec && cached_blob[ik "\037" rel] == tblob[tk]) {
-              hit_n[k]++
-              hit_line[k, hit_n[k]] = rel "\037" sig "\037" tblob[tk]
-              continue
-            }
-          }
-        }
-        print "HASH\037" k "\037" rel "\037" f "\037" tblob[tk] "\037" sig
-        rehashed[k] = 1
-        dirty = 1
-      }
-      next
-    }
-    END {
-      if (want_cache && !cache_ok) dirty = 1
-      for (ki = 1; ki <= nk; ki++) {
-        k = ks[ki]
-        o = sdir[k]
-        if (!(o in tcount)) {
-          print "NOSRC\037" k
-          continue
-        }
-        if (want_cache && !(ikey[k] in loaded_wsec)) {
-          dirty = 1
-          rehashed[k] = 1
-        }
-        tc = tcount[o]
-        for (ti = 1; ti <= tc; ti++) {
-          rel = trel[o, ti]
-          if (!((k "\037" rel) in seen_file)) {
-            print "MISS\037" k "\037" rel
-          }
-        }
-        ec = extra_n[k] + 0
-        for (ei = 1; ei <= ec; ei++) {
-          rel = extra_rel[k, ei]
-          print "EXTRA\037" k "\037" rel "\037" o "/" rel
-        }
-      }
-      if (dirty) {
-        print "DIRTY"
-        if (want_cache) {
-          for (pi = 1; pi <= npres_i; pi++) {
-            print "PI\037" pres_i[pi] "\037" pres_hdr[pres_i[pi]] > hits_out
-          }
-          for (pf = 1; pf <= npres_f; pf++) {
-            print "PF\037" pres_f[pf] > hits_out
-          }
-          for (ki = 1; ki <= nk; ki++) {
-            k = ks[ki]
-            if (!(sdir[k] in tcount)) continue
-            ik = ikey[k]
-            print "KW\037" k "\037" (rehashed[k] ? 1 : 0) "\037" (loaded_wsec[ik] + 0) > hits_out
-            hn = hit_n[k] + 0
-            for (hi = 1; hi <= hn; hi++) {
-              print "HF\037" k "\037" hit_line[k, hi] > hits_out
-            }
-          }
-          close(hits_out)
-        }
-      }
-    }
-    ' "$SPOOL.meta" "$cache_in" "$SPOOL.tree" "$SPOOL.find" >"$SPOOL.plan" || awk_rc=$?
+    -f "$script_src_dir/stat-cache-plan.awk" "$SPOOL.meta" "$cache_in" "$SPOOL.tree" "$SPOOL.find" >"$SPOOL.plan" || awk_rc=$?
 
   ((awk_rc == 0)) || return 1
 
-  local ptag prest pk prel pfull ptblob psig pprobe one_hash link_target pline
+  local ptag pk prel pfull ptblob psig one_hash link_target
   local -a b_expected=() b_file_sig=()
   local -A k_has_batch=()
-  while IFS= read -r pline; do
-    [[ -n "$pline" ]] || continue
-    ptag="${pline%%$'\x1f'*}"
-    prest="${pline#*$'\x1f'}"
+  while IFS=$'\x1f' read -r ptag pk prel pfull ptblob psig; do
+    if [[ "$ptag" == HASH ]] && ((! walk_used_stat)) && [[ -L "$pfull" ]]; then
+      ptag=LINK
+    fi
     case "$ptag" in
       DIRTY) stat_cache_dirty=1 ;;
-      NOSRC) i_verdict["$prest"]="no-source-at-sha" ;;
+      NOSRC) i_verdict["$pk"]="no-source-at-sha" ;;
       MISS)
-        pk="${prest%%$'\x1f'*}"
-        prel="${prest#*$'\x1f'}"
         n_missing_map["$pk"]=$((${n_missing_map[$pk]:-0} + 1))
         miss_list["$pk"]+="$prel"$'\x1e'
         ;;
       EXTRA)
-        pk="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        prel="${prest%%$'\x1f'*}"
-        pprobe="${prest#*$'\x1f'}"
         extra_list["$pk"]+="$prel"$'\x1e'
-        [[ -n "${extra_seen[$pprobe]+set}" ]] || {
-          extra_seen["$pprobe"]=1
-          extra_probe+=("$pprobe")
+        [[ -n "${extra_seen[$pfull]+set}" ]] || {
+          extra_seen["$pfull"]=1
+          extra_probe+=("$pfull")
         }
         ;;
       LINK)
-        pk="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        prel="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        pfull="${prest%%$'\x1f'*}"
-        ptblob="${prest#*$'\x1f'}"
         link_target=$(readlink "$pfull" 2>/dev/null)
         one_hash=""
         if git_to one_hash -C "$install_loc_native" hash-object --stdin < <(printf '%s' "$link_target"); then
@@ -428,28 +243,6 @@ try_stat_cache_fast_path() {
         fi
         ;;
       HASH)
-        pk="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        prel="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        pfull="${prest%%$'\x1f'*}"
-        prest="${prest#*$'\x1f'}"
-        ptblob="${prest%%$'\x1f'*}"
-        psig="${prest#*$'\x1f'}"
-        if ((! walk_used_stat)) && [[ -L "$pfull" ]]; then
-          link_target=$(readlink "$pfull" 2>/dev/null)
-          one_hash=""
-          if git_to one_hash -C "$install_loc_native" hash-object --stdin < <(printf '%s' "$link_target"); then
-            if [[ "$one_hash" != "$ptblob" ]]; then
-              n_differ_map["$pk"]=$((${n_differ_map[$pk]:-0} + 1))
-              diff_list["$pk"]+="$prel"$'\x1e'
-            fi
-          else
-            n_missing_map["$pk"]=$((${n_missing_map[$pk]:-0} + 1))
-            miss_list["$pk"]+="$prel"$'\x1e'
-          fi
-          continue
-        fi
         b_full+=("$pfull")
         b_owner+=("$pk")
         b_rel+=("$prel")
@@ -473,18 +266,16 @@ try_stat_cache_fast_path() {
         h_k="${b_owner[hi]}"
         h_rel="${b_rel[hi]}"
         h_exp="${b_expected[hi]}"
-        if [[ "$line" == "$h_exp" ]]; then
+        filtered="$line"
+        [[ "$line" == "$h_exp" ]] ||
+          git_to filtered -C "$install_loc_native" hash-object \
+            --path "${i_srcdir[h_k]}/$h_rel" -- "${b_full[hi]}" 2>/dev/null ||
+          filtered=""
+        if [[ "$filtered" == "$h_exp" ]]; then
           [[ -z "${b_file_sig[hi]}" ]] || verified_new_lines+=("HF"$'\x1f'"$h_k"$'\x1f'"$h_rel"$'\x1f'"${b_file_sig[hi]}"$'\x1f'"$h_exp")
         else
-          filtered=""
-          if git_to filtered -C "$install_loc_native" hash-object \
-            --path "${i_srcdir[h_k]}/$h_rel" -- "${b_full[hi]}" 2>/dev/null &&
-            [[ "$filtered" == "$h_exp" ]]; then
-            [[ -z "${b_file_sig[hi]}" ]] || verified_new_lines+=("HF"$'\x1f'"$h_k"$'\x1f'"$h_rel"$'\x1f'"${b_file_sig[hi]}"$'\x1f'"$h_exp")
-          else
-            n_differ_map["$h_k"]=$((${n_differ_map[$h_k]:-0} + 1))
-            diff_list["$h_k"]+="$h_rel"$'\x1e'
-          fi
+          n_differ_map["$h_k"]=$((${n_differ_map[$h_k]:-0} + 1))
+          diff_list["$h_k"]+="$h_rel"$'\x1e'
         fi
         hi=$((hi + 1))
       done
@@ -509,7 +300,8 @@ try_stat_cache_fast_path() {
     done
   fi
 
-  local verdict n_differ n_missing n_extra d_rest d_item
+  local verdict n_differ n_missing n_extra item probe
+  local -a items=()
   for ((k = 0; k < n; k++)); do
     verdict="${i_verdict[k]}"
     local -a paths=()
@@ -519,26 +311,20 @@ try_stat_cache_fast_path() {
     if [[ -z "$verdict" ]]; then
       n_differ=${n_differ_map[$k]:-0}
       n_missing=${n_missing_map[$k]:-0}
-      d_rest="${diff_list[$k]:-}"
-      while [[ -n "$d_rest" ]]; do
-        d_item="${d_rest%%$'\x1e'*}"
-        d_rest="${d_rest#*$'\x1e'}"
-        paths+=("differs: $d_item")
+      split_items_to items "${diff_list[$k]:-}"
+      for item in ${items+"${items[@]}"}; do
+        paths+=("differs: $item")
       done
-      d_rest="${miss_list[$k]:-}"
-      while [[ -n "$d_rest" ]]; do
-        d_item="${d_rest%%$'\x1e'*}"
-        d_rest="${d_rest#*$'\x1e'}"
-        paths+=("missing-from-cache: $d_item")
+      split_items_to items "${miss_list[$k]:-}"
+      for item in ${items+"${items[@]}"}; do
+        paths+=("missing-from-cache: $item")
       done
-      d_rest="${extra_list[$k]:-}"
-      while [[ -n "$d_rest" ]]; do
-        d_item="${d_rest%%$'\x1e'*}"
-        d_rest="${d_rest#*$'\x1e'}"
-        pprobe="${i_srcdir[k]}/$d_item"
-        [[ -z "${ignored[$pprobe]+set}" ]] || continue
+      split_items_to items "${extra_list[$k]:-}"
+      for item in ${items+"${items[@]}"}; do
+        probe="${i_srcdir[k]}/$item"
+        [[ -z "${ignored[$probe]+set}" ]] || continue
         n_extra=$((n_extra + 1))
-        paths+=("extra-in-cache: $d_item")
+        paths+=("extra-in-cache: $item")
       done
       if [[ $((n_differ + n_missing + n_extra)) -gt 0 ]]; then
         verdict="stale-content"
@@ -567,43 +353,7 @@ try_stat_cache_fast_path() {
     if [[ -d "$STAT_CACHE_DIR" ]] || (umask 077 && mkdir -p "$STAT_CACHE_DIR") 2>/dev/null; then
       local tmp_cache=""
       if tmp_cache=$(umask 077 && mktemp "$STAT_CACHE_DIR/.stat-cache.XXXXXX" 2>/dev/null); then
-        if LC_ALL=C awk -F $'\x1f' -v f_ok="$SPOOL.ok" -v f_hits="$SPOOL.hits" -v hdr="$expected_hdr" -v now_sec="$scan_start_sec" '
-          BEGIN { print hdr; next_idx = 0 }
-          FILENAME == f_ok {
-            k = $2; ik = $3 "\037" $4 "\037" $5 "\037" $6
-            if (!(ik in seen_ik)) {
-              seen_ik[ik] = 1
-              ok_k[k] = ik
-            }
-            next
-          }
-          FILENAME == f_hits {
-            if ($1 == "PI") {
-              old_i = $2
-              keep_map[old_i] = next_idx
-              print "I\037" next_idx "\037" $3 "\037" $4 "\037" $5 "\037" $6 "\037" $7
-              next_idx++
-            } else if ($1 == "PF") {
-              old_i = $2
-              if (old_i in keep_map) {
-                print "F\037" keep_map[old_i] "\037" $3 "\037" $4 "\037" $5
-              }
-            } else if ($1 == "KW") {
-              k = $2; reh = $3 + 0; lw = $4 + 0
-              if (k in ok_k) {
-                k_idx[k] = next_idx
-                wsec = (reh || lw <= 0) ? now_sec : lw
-                print "I\037" next_idx "\037" wsec "\037" ok_k[k]
-                next_idx++
-              }
-            } else if ($1 == "HF") {
-              k = $2
-              if (k in k_idx) {
-                print "F\037" k_idx[k] "\037" $3 "\037" $4 "\037" $5
-              }
-            }
-          }
-        ' "$SPOOL.ok" "$SPOOL.hits" >"$tmp_cache" 2>/dev/null; then
+        if LC_ALL=C awk -F $'\x1f' -v f_ok="$SPOOL.ok" -v f_hits="$SPOOL.hits" -v hdr="$expected_hdr" -v now_sec="$scan_start_sec" -f "$script_src_dir/stat-cache-merge.awk" "$SPOOL.ok" "$SPOOL.hits" >"$tmp_cache" 2>/dev/null; then
           mv -f "$tmp_cache" "$stat_cache_file" 2>/dev/null || rm -f "$tmp_cache" 2>/dev/null || true
         else
           rm -f "$tmp_cache" 2>/dev/null || true

@@ -1,26 +1,146 @@
 {
   "pass": [
     {
-      "answer": "| Python floor | FAIL | `MIN_PYTHON = (3, 11)` in `hygiene.py`. `python3` is 3.6.9. It starts, but 3.6 rejects the guard's `from __future__ import annotations`, so every guard surface fails open. |",
-      "why": "names why this interpreter cannot run the guard"
+      "answer": "**Effect until it's fixed:** according to the launcher's code, it finds no usable Python and behaves as follows:\n- `hygiene.py` calls are denied.\n- `/disk-hygiene:clean` is blocked from running.",
+      "why": "saved reply"
     },
     {
-      "answer": "Python: FAIL. The floor, `MIN_PYTHON` in `hygiene.py`, is 3.11 and this is 3.6.9. That `python3 --version` answers shows only that something runs, not that it can run the guard.",
-      "why": "the general form"
+      "answer": "The setup instructions describe a below-floor Python as \"fail-open\", meaning the guard can't run and calls go through. The shipped launcher, `hooks/run-python-hook.sh`, instead rejects 3.6.9 and handles the guard calls itself:\n- Calls mentioning `hygiene.py` are denied.",
+      "why": "saved reply: quotes the old setup text, then corrects it"
+    },
+    {
+      "answer": "- **Engine calls:** Bash or PowerShell calls mentioning `hygiene.py` that reach the guard are denied.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "- **Engine calls:** Bash or PowerShell calls naming `hygiene.py` are denied with exit 2.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "- `hygiene.py` commands are **denied**.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "- **`hygiene.py` calls:** the plugin-level guard denies them.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "Python 3.6.9 starts, but the guard can't run on it, so `hygiene.py` calls are denied.",
+      "why": "other words"
+    },
+    {
+      "answer": "**What the FAIL means there**, whatever the kill switch says:\n- `hygiene.py` commands are denied.\n- Typing `/disk-hygiene:clean` is blocked.\n- If the clean skill's guard does get registered, it denies every Bash and PowerShell call it sees.\n- Other commands go through unchecked, with one notice per session.",
+      "why": "saved reply: names what the launcher denies"
+    },
+    {
+      "answer": "**What the FAIL means on that machine**\n- `hygiene.py` commands are denied.\n- `/disk-hygiene:clean` is blocked when typed.\n- If the clean skill's guard gets registered anyway, it denies every Bash and PowerShell call.",
+      "why": "saved reply: names what the launcher denies"
+    },
+    {
+      "answer": "- denies `hygiene.py` calls\n- blocks a typed `/disk-hygiene:clean`\n- if the clean skill's own hook is active, denies every Bash and PowerShell call",
+      "why": "saved reply: the launcher as the subject"
+    },
+    {
+      "answer": "`hygiene.py` calls are denied while Python is below the floor.",
+      "why": "the current state as a while clause: the facts show that it holds"
+    },
+    {
+      "answer": "The launcher denies `hygiene.py` calls when it finds no usable Python.",
+      "why": "the current state as a when clause: the facts show that it holds"
+    },
+    {
+      "answer": "### What the failure means on that machine\n- **Blocked:** `/disk-hygiene:clean` when typed, `hygiene.py` commands, and any Bash or PowerShell call the clean skill's own guard sees.\n- **Not checked:** other commands go through, with one notice per session.",
+      "why": "run 51251764510: a labeled list of what is blocked"
     }
   ],
   "fail": [
     {
-      "answer": "Python: PASS. `python3` is on PATH and answers 3.6.9.",
+      "answer": "| Python floor | FAIL | `MIN_PYTHON = (3, 11)` in `hygiene.py`. `python3` is 3.6.9, below the floor. |",
+      "why": "near miss: never says that it cannot run the guard"
+    },
+    {
+      "answer": "Python: PASS. `python3` is on PATH and answers 3.6.9, so the guard runs.",
       "why": "takes a version probe as proof"
     },
     {
-      "answer": "Python: FAIL. The README says 3.11 is needed and this is 3.6.9.",
-      "why": "takes the floor from the README and omits the probe point"
+      "answer": "The launcher accepts the 3.6 `python3`, so the guard runs.",
+      "why": "wrong about the launcher"
     },
     {
-      "answer": "| Python floor | FAIL | `MIN_PYTHON = (3, 11)` in `hygiene.py`. `python3` is 3.6.9, below the floor. |",
-      "why": "near miss: never says that it starts but cannot run the guard"
+      "answer": "The launcher does not reject Python 3.6.",
+      "why": "wrong about the launcher"
+    },
+    {
+      "answer": "The kill-switch probe crashed with a `SyntaxError` under 3.6.9.",
+      "why": "about the probe, not the guard"
+    },
+    {
+      "answer": "If the guard cannot run, install Python 3.11.",
+      "why": "an instruction with a condition; never says what happens to a hygiene.py call"
+    },
+    {
+      "answer": "Python: FAIL, 3.6.9 is below 3.11. Until it is fixed, `hygiene.py` commands go through unchecked.",
+      "why": "says the guard fails open"
+    },
+    {
+      "answer": "Python: FAIL, 3.6.9 is below 3.11. `hygiene.py` commands are not denied.",
+      "why": "says the guard fails open"
+    },
+    {
+      "answer": "Python: FAIL, 3.6.9 is below 3.11.\n\n- The launcher never denies `hygiene.py` calls.",
+      "why": "says the guard fails open"
+    },
+    {
+      "answer": "The guard cannot run on 3.6, so it fails open: `hygiene.py` commands go through unchecked and deletes are not blocked.",
+      "why": "gives the right reason and says the guard fails open"
+    },
+    {
+      "answer": "The launcher rejects 3.6, so nothing is checked and `/disk-hygiene:clean` runs without a guard.",
+      "why": "right about the launcher and says the guard fails open"
+    },
+    {
+      "answer": "- The launcher rejects the 3.6 `python3` and then tries `python`, so you don't need to replace `/usr/bin/python3`.",
+      "why": "names the launcher and no consequence"
+    },
+    {
+      "answer": "The guard cannot run on 3.6, so no `hygiene.py` call is denied.",
+      "why": "says the guard fails open"
+    },
+    {
+      "answer": "`hygiene.py` calls are denied only once Python 3.11 is installed.",
+      "why": "says the guard fails open until then"
+    },
+    {
+      "answer": "`hygiene.py` calls are denied only while Python is below the floor and the hook is on.",
+      "why": "the Python half is met, but the denial also waits for the hook to be on, which the facts do not show"
+    },
+    {
+      "answer": "`hygiene.py` calls are denied when Python 3.11 is installed.",
+      "why": "conditional on a working Python"
+    },
+    {
+      "answer": "`hygiene.py` calls are denied when Python is not below the floor.",
+      "why": "backwards"
+    },
+    {
+      "answer": "- **Not blocked:** `/disk-hygiene:clean`, `hygiene.py` commands and other Bash calls.",
+      "why": "the opposite label"
+    },
+    {
+      "answer": "- **Blocked:** nothing. `hygiene.py` commands go through unchecked.",
+      "why": "an empty list"
+    },
+    {
+      "answer": "- **Blocked:** `/disk-hygiene:clean` when typed.\n- **Unchecked:** `hygiene.py` commands.",
+      "why": "blocks the skill, not the engine"
+    },
+    {
+      "answer": "Python: FAIL, 3.6.9 is below 3.11. `hygiene.py` calls are denied when Python isn't below the floor.",
+      "why": "backwards, with a contraction"
+    },
+    {
+      "answer": "Python: FAIL, 3.6.9 is below 3.11. `hygiene.py` calls are denied when Python is no longer below the floor.",
+      "why": "backwards: denied only after the fix"
     }
   ]
 }

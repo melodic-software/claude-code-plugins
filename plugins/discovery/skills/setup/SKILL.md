@@ -71,7 +71,8 @@ Report a PASS/INFO/WARN table. Do not write anything. No row is ever a FAIL or a
      when set; when unset, read the default for the observed version and session kind (interactive,
      `claude -p`, the SDK) from the pointer below and report that, never one remembered here. A
      default is not a runtime guarantee, so the only authoritative probe is still a live
-     inheritance check (see `discipline:sweep-all`'s preflight); never claim forks are
+     inheritance check: one fork that answers a question only this conversation's history answers,
+     with the answer kept out of its prompt; never claim forks are
      unconditionally available on every build. Name the command that starts a fork by hand as the
      pointer's fork section gives it.
      - **Pointer**: [Turn fork mode off](https://code.claude.com/docs/en/sub-agents#turn-fork-mode-on-or-off)

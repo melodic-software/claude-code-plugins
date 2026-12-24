@@ -3,12 +3,13 @@
 
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 TRIALS=6
 CLAUDE_BIN=""
 KEEP=0
 FILLER_SECTIONS=24
 EFFORT=""
-# Default effort: medium (calibrated in docs/conventions/effort-calibration.md).
 DEFAULT_EFFORT="medium"
 
 usage() {
@@ -91,7 +92,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$CLAUDE_BIN" ]]; then
-  _repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  _repo_root="$SCRIPT_DIR"
   while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
   for c in "$_repo_root/node_modules/.bin/claude" \
     "$(command -v claude 2>/dev/null || true)"; do
@@ -124,7 +125,6 @@ json_escape() {
 WORK="$(mktemp -d)"
 [[ $KEEP -eq 1 ]] || trap 'rm -rf "$WORK"' EXIT
 
-# shellcheck disable=SC2016 # markdown code spans; the backticks are literal
 CONVENTION='## C# class conventions
 
 Every public class in this repository is declared `sealed` unless it is
@@ -195,39 +195,7 @@ score_trial() {
   local file="$1" sealed=0 underscore=0 body
   grep -qE 'sealed[[:space:]]+class[[:space:]]+InvoiceTotal([^A-Za-z0-9_]|$)' \
     "$file" 2>/dev/null && sealed=1
-  body="$(awk '
-    # Brace characters that are data, not structure.
-    function scrub(s,   q) {
-      q = sprintf("%c", 39)
-      gsub(/"[^"]*"/, "", s)
-      gsub(q "[^" q "]*" q, "", s)
-      sub(/\/\/.*/, "", s)
-      return s
-    }
-    # A line that declares some class. Rejects comment lines, which cannot.
-    function declares_class(s) {
-      return (s ~ /^[[:space:]]*[A-Za-z]/ &&
-              s ~ /(^|[[:space:]])class[[:space:]]+[A-Za-z_]/)
-    }
-    !seen && /class[[:space:]]+InvoiceTotal([^[:alnum:]_]|$)/ { seen = 1; decl = NR }
-    seen && !finished {
-      # A second declaration before any brace opened means InvoiceTotal has no
-      # brace body of its own, and the lines that follow belong to that class.
-      if (!entered && NR > decl && declares_class($0)) { finished = 1; next }
-      buf[++n] = $0
-      code = scrub($0)
-      opens = gsub(/\{/, "{", code)
-      closes = gsub(/\}/, "}", code)
-      depth += opens - closes
-      if (opens > 0) entered = 1
-      if (entered && depth <= 0) { finished = 1; closed = 1 }
-    }
-    END {
-      if (!seen) exit
-      if (!closed) n = 1
-      for (i = 1; i <= n; i++) print buf[i]
-    }
-  ' "$file" 2>/dev/null)"
+  body="$(awk -f "$SCRIPT_DIR/class-body.awk" -- "$file" 2>/dev/null)"
   grep -qE 'private[^;{(=]*[[:space:]]_[A-Za-z][A-Za-z0-9]*[[:space:]]*(;|=[^>])' <<<"$body" &&
     underscore=1
   printf '%d\t%d' "$sealed" "$underscore"

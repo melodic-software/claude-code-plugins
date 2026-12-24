@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 cd "${CHECK_DATA_ROOT:-$SCRIPT_DIR/..}" || exit 2
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
@@ -11,46 +11,20 @@ registry="scripts/cross-plugin-source-registry.txt"
 declare -A cluster_entries=()
 declare -A cluster_status=()
 
-list_plugin_files() {
-  if [[ -e .git ]] && command -v git >/dev/null 2>&1; then
-    git -c core.quotepath=false ls-files --cached --others --exclude-standard -- plugins
-  else
-    find plugins -type f
-  fi
-}
+list_plugin_files=(find plugins -type f)
+if [[ -e .git ]] && command -v git >/dev/null 2>&1; then
+  list_plugin_files=(git -c core.quotepath=false ls-files --cached --others --exclude-standard -- plugins)
+fi
 
+plugin_clusters="$("${list_plugin_files[@]}" | LC_ALL=C awk -f "$SCRIPT_DIR/lib/plugin-file-clusters.awk")" || {
+  echo "check-cross-plugin-source-drift: listing or clustering the plugin files failed, so no verdict is available. Fix the error printed above." >&2
+  exit 2
+}
 while IFS=$'\t' read -r rel plugin full; do
   full="${full%$'\r'}"
   [[ -n "$rel" && -f "$full" && ! -L "$full" ]] || continue
   cluster_entries["$rel"]+="${plugin}:${full}"$'\n'
-done < <(list_plugin_files | LC_ALL=C awk '
-  BEGIN {
-    skip["SKILL.md"] = 1; skip["plugin.json"] = 1; skip["README.md"] = 1
-    skip["CHANGELOG.md"] = 1; skip["evals.json"] = 1; skip["hooks.json"] = 1
-    skip[".gitignore"] = 1
-  }
-  {
-    sub(/\r$/, "")
-    if (substr($0, 1, 8) != "plugins/") next
-    rest = substr($0, 9)
-    slash = index(rest, "/")
-    if (slash == 0) next
-    plugin = substr(rest, 1, slash - 1)
-    rel = substr(rest, slash + 1)
-    if (rel == "") next
-    # basename: after last /
-    base = rel
-    while ((p = index(base, "/")) > 0) base = substr(base, p + 1)
-    if (base in skip) next
-    cnt[rel]++
-    if (cnt[rel] == 1) {
-      first[rel] = rel "\t" plugin "\t" $0
-    } else {
-      if (cnt[rel] == 2) print first[rel]
-      print rel "\t" plugin "\t" $0
-    }
-  }
-')
+done <<<"$plugin_clusters"
 
 load_cluster() {
   entries=()
@@ -61,6 +35,9 @@ load_cluster() {
     [[ "$line" != "$rem" ]] || break
     rem="${rem#*$'\n'}"
   done
+}
+
+list_cluster_plugins() {
   plugins_list=()
   local entry
   for entry in "${entries[@]}"; do
@@ -136,7 +113,7 @@ fi
 declare -A registered
 registry_entries=()
 if [[ -f "$registry" ]]; then
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case; the library reports it
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case; the library reports it
   read_list::into registry_entries "$registry" --comments inline || exit 2
   path_entries=()
   for line in ${registry_entries[@]+"${registry_entries[@]}"}; do
@@ -162,6 +139,7 @@ if [[ "$mode" == "discover" ]]; then
   )
   for rel in "${sorted_rels[@]}"; do
     load_cluster "$rel"
+    list_cluster_plugins
     reg=""
     [[ -n "${registered[$rel]:-}" ]] && reg=" [registered]"
     printf '%-10s %s  (plugins: %s)%s\n' "${cluster_status[$rel]}" "$rel" "${plugins_list[*]}" "$reg"
@@ -174,6 +152,7 @@ errors=0
 for rel in "${!cluster_status[@]}"; do
   if [[ "${cluster_status[$rel]}" == "IDENTICAL" && -z "${registered[$rel]:-}" ]]; then
     load_cluster "$rel"
+    list_cluster_plugins
     echo "UNREGISTERED: $rel is byte-identical across ${#entries[@]} plugins (${plugins_list[*]}) with no entry in $registry." >&2
     echo "  Either give it a dedicated drift check and register it, or add it to $registry as accepted." >&2
     errors=$((errors + 1))

@@ -1,22 +1,24 @@
 #!/usr/bin/env node
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import {
   buildEnvelope,
   classifyRepoFiles,
-  CliError,
   cmp,
-  formatEnvelopeText,
+  FLOATING_ACTION_REFS,
+  isMainModule,
+  listContainerImages,
   lowerMedian,
   makeCandidate,
   makeGap,
+  parseBoundedInt,
   parseCommonArgs,
+  parseImageRef,
   readTextSafe,
   resolveGitRemoteInfo,
   resolveReadRoot,
   resolveRepoIdentity,
   runReadOnlyCmdAsync,
-  walkRepoFiles,
+  runStage1Cli,
+  walkRepoFilesWithGap,
 } from "./stage1-lib.mjs";
 
 const SCRIPT_REL = "skills/find/scripts/ci-health.mjs";
@@ -27,19 +29,6 @@ const DEFAULT_MAX_FILES = 5000;
 const MAX_PAGES_PER_WINDOW = 3;
 const PAGE_SIZE = 100;
 const MAX_CONCURRENT_REQUESTS = 12;
-const FLOATING_ACTION_REFS = new Set([
-  "main",
-  "master",
-  "head",
-  "latest",
-  "dev",
-  "develop",
-  "next",
-  "nightly",
-  "canary",
-  "edge",
-]);
-const FLOATING_IMAGE_TAGS = new Set(["latest", "main", "master", "edge", "nightly", "dev", "canary"]);
 const DOC_WORKFLOW_RE = /\b(docs?|markdown|links?|spell|lint-md|md-lint|pages|gh-pages)\b/i;
 
 function usage() {
@@ -71,37 +60,11 @@ export function parseArgs(argv) {
     },
     (flag, nextValue, opts) => {
       if (flag === "--window-days") {
-        const raw = nextValue();
-        const num = Number(raw);
-        if (!/^[1-9]\d*$/.test(raw) || num > 365) {
-          throw new CliError(`--window-days ${JSON.stringify(raw)} must be an integer between 1 and 365`);
-        }
-        opts.windowDays = num;
+        opts.windowDays = parseBoundedInt(flag, nextValue(), 365);
         return true;
       }
       if (flag === "--bucket-days") {
-        const raw = nextValue();
-        const num = Number(raw);
-        if (!/^[1-9]\d*$/.test(raw) || num > 90) {
-          throw new CliError(`--bucket-days ${JSON.stringify(raw)} must be an integer between 1 and 90`);
-        }
-        opts.bucketDays = num;
-        return true;
-      }
-      if (flag === "--max-files") {
-        const raw = nextValue();
-        const num = Number(raw);
-        if (!/^[1-9]\d*$/.test(raw) || num > 50000) {
-          throw new CliError(`--max-files ${JSON.stringify(raw)} must be an integer between 1 and 50000`);
-        }
-        opts.maxFiles = num;
-        return true;
-      }
-      if (flag === "--now") {
-        const raw = nextValue();
-        const ms = Date.parse(raw);
-        if (Number.isNaN(ms)) throw new CliError(`--now ${JSON.stringify(raw)} is not a valid ISO date`);
-        opts.now = ms;
+        opts.bucketDays = parseBoundedInt(flag, nextValue(), 90);
         return true;
       }
       return false;
@@ -131,23 +94,6 @@ export function buildDateWindows(nowMs, windowDays = DEFAULT_WINDOW_DAYS, bucket
   return windows;
 }
 
-function isFloatingImageRef(rawImage) {
-  const cleaned = rawImage.trim().replace(/^["']|["']$/g, "");
-  if (!cleaned || cleaned.startsWith("$") || cleaned.includes("${{")) return null;
-  if (/@sha256:[0-9a-f]{64}$/i.test(cleaned)) return null;
-  const withoutQuery = cleaned.split(/\s+/)[0];
-  const lastSlash = withoutQuery.lastIndexOf("/");
-  const lastColon = withoutQuery.lastIndexOf(":");
-  if (lastColon <= lastSlash) {
-    return { image: withoutQuery, reason: "untagged (implicit :latest)" };
-  }
-  const tag = withoutQuery.slice(lastColon + 1).toLowerCase();
-  if (FLOATING_IMAGE_TAGS.has(tag)) {
-    return { image: withoutQuery, reason: `floating :${tag} tag` };
-  }
-  return null;
-}
-
 export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLockfiles }) {
   const findings = {
     unpinned: [],
@@ -174,10 +120,8 @@ export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLo
     if (usesMatch) {
       const target = usesMatch[1];
       if (target.startsWith("docker://")) {
-        const imgCheck = isFloatingImageRef(target.slice("docker://".length));
-        if (imgCheck) {
-          findings.unpinned.push({ line: lineNo, ref: target, reason: imgCheck.reason });
-        }
+        const reason = parseImageRef(target.slice("docker://".length))?.floatingReason;
+        if (reason) findings.unpinned.push({ line: lineNo, ref: target, reason });
       } else if (!target.startsWith("./") && !target.startsWith("../")) {
         const atIdx = target.lastIndexOf("@");
         if (atIdx !== -1) {
@@ -195,16 +139,13 @@ export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLo
 
     const imageMatch = /^\s*-?\s*image:\s*["']?([^\s"']+)["']?/.exec(stripped);
     if (imageMatch) {
-      const imgCheck = isFloatingImageRef(imageMatch[1]);
-      if (imgCheck) {
-        findings.unpinned.push({ line: lineNo, ref: imageMatch[1], reason: imgCheck.reason });
-      }
+      const reason = parseImageRef(imageMatch[1])?.floatingReason;
+      if (reason) findings.unpinned.push({ line: lineNo, ref: imageMatch[1], reason });
     }
   }
 
   if (repoHasDocs && !DOC_WORKFLOW_RE.test(workflowName) && !DOC_WORKFLOW_RE.test(relPath)) {
     let onLine = -1;
-    let onIndent = 0;
     const onEvents = new Map();
     for (let idx = 0; idx < lines.length; idx += 1) {
       const raw = lines[idx];
@@ -215,7 +156,6 @@ export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLo
         const m = /^(\s*)["']?on["']?:\s*(.*)$/.exec(noComment);
         if (m && indent === 0) {
           onLine = idx + 1;
-          onIndent = indent;
           const inline = m[2].trim();
           if (inline) {
             const cleaned = inline.replace(/^\[|\]$/g, "");
@@ -230,7 +170,7 @@ export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLo
         }
         continue;
       }
-      if (indent <= onIndent) break;
+      if (indent === 0) break;
 
       const listEv = /^\s*-\s*(push|pull_request|pull_request_target)\s*$/.exec(noComment);
       if (listEv) {
@@ -298,11 +238,11 @@ export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLo
           keyVal = km[1].trim().replace(/^["']|["']$/g, "");
           keyLine = b.line;
         }
-        if (/^\s*restore-keys:\s*$/.test(b.text) && k + 1 < blockLines.length) {
+        if (/^\s*restore-keys:\s*(?:[|>][-+\d]*)?\s*$/.test(b.text) && k + 1 < blockLines.length) {
           restoreFirst = blockLines[k + 1].text.trim().replace(/^["']|["']$/g, "");
         } else {
           const rm = /^\s*restore-keys:\s*(.+)$/.exec(b.text);
-          if (rm && rm[1].trim() !== "|") {
+          if (rm) {
             restoreFirst = rm[1].trim().replace(/^["']|["']$/g, "");
           }
         }
@@ -354,31 +294,9 @@ export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLo
 
 export function analyzeContainerStatic(relPath, content) {
   const unpinned = [];
-  const lines = content.split(/\r?\n/);
-  const isCompose = /\.ya?ml$/i.test(relPath);
-
-  if (isCompose) {
-    for (let idx = 0; idx < lines.length; idx += 1) {
-      const stripped = lines[idx].replace(/#.*$/, "");
-      const m = /^\s*-?\s*image:\s*["']?([^\s"']+)["']?/.exec(stripped);
-      if (!m) continue;
-      const check = isFloatingImageRef(m[1]);
-      if (check) unpinned.push({ line: idx + 1, ref: m[1], reason: check.reason });
-    }
-    return unpinned;
-  }
-
-  const stageAliases = new Set();
-  for (let idx = 0; idx < lines.length; idx += 1) {
-    const stripped = lines[idx].replace(/#.*$/, "").trim();
-    const m = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(stripped);
-    if (!m) continue;
-    const img = m[1];
-    const alias = m[2];
-    if (alias) stageAliases.add(alias.toLowerCase());
-    if (img.toLowerCase() === "scratch" || stageAliases.has(img.toLowerCase())) continue;
-    const check = isFloatingImageRef(img);
-    if (check) unpinned.push({ line: idx + 1, ref: img, reason: check.reason });
+  for (const { image, line } of listContainerImages(relPath, content)) {
+    const reason = parseImageRef(image)?.floatingReason;
+    if (reason) unpinned.push({ line, ref: image, reason });
   }
   return unpinned;
 }
@@ -392,7 +310,7 @@ export function evaluateRunHistory(windowResults) {
     const durations = [];
     for (const r of w.runs) {
       if (r.status !== "completed") continue;
-      completedRuns.push({ ...r, window: w.range });
+      completedRuns.push(r);
       const startMs = Date.parse(r.run_started_at ?? "");
       const endMs = Date.parse(r.updated_at ?? "");
       if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
@@ -410,7 +328,7 @@ export function evaluateRunHistory(windowResults) {
 
   const totalCompleted = completedRuns.length;
   if (totalCompleted === 0) {
-    return { totalCompleted: 0, candidates, summaryMetrics: null };
+    return { totalCompleted: 0, candidates };
   }
 
   const fullRange =
@@ -568,13 +486,6 @@ export function evaluateRunHistory(windowResults) {
   return {
     totalCompleted,
     candidates,
-    summaryMetrics: {
-      totalCompleted,
-      failures: failures.length,
-      attemptRetries,
-      unchangedShaReruns,
-      windowMedians,
-    },
   };
 }
 
@@ -652,17 +563,7 @@ export async function runCiHealth(opts, { runCmd = runReadOnlyCmdAsync } = {}) {
   const gaps = [];
   let ranAnyCheck = false;
 
-  const maxFiles = opts.maxFiles ?? DEFAULT_MAX_FILES;
-  const { files, truncated } = walkRepoFiles(root, { maxFiles });
-  if (truncated) {
-    gaps.push(
-      makeGap(
-        "file-limit-reached",
-        "source tree",
-        `stopped after ${maxFiles} files; pass --max-files to widen coverage`,
-      ),
-    );
-  }
+  const files = walkRepoFilesWithGap(root, opts.maxFiles ?? DEFAULT_MAX_FILES, gaps);
   const classified = classifyRepoFiles(files);
   const repoHasDocs = files.some((f) => /\.md$/i.test(f.name) || /^docs\//i.test(f.rel));
   const repoHasLockfiles = classified.lockfiles.length > 0;
@@ -826,35 +727,6 @@ export async function runCiHealth(opts, { runCmd = runReadOnlyCmdAsync } = {}) {
   });
 }
 
-async function main(argv) {
-  let opts;
-  try {
-    opts = parseArgs(argv);
-    if (opts.help) {
-      process.stdout.write(`${usage()}\n`);
-      return 0;
-    }
-    const envelope = await runCiHealth(opts);
-    process.stdout.write(opts.json ? `${JSON.stringify(envelope, null, 2)}\n` : formatEnvelopeText(envelope));
-    return 0;
-  } catch (err) {
-    if (err instanceof CliError) {
-      process.stderr.write(`error: ${err.message}\n`);
-      return 2;
-    }
-    throw err;
-  }
-}
-
-const isEntry = (() => {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-})();
-
-if (isEntry) {
-  process.exitCode = await main(process.argv.slice(2));
+if (isMainModule(import.meta.url)) {
+  process.exitCode = await runStage1Cli(process.argv.slice(2), { parseArgs, usage, run: runCiHealth });
 }

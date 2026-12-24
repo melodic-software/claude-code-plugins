@@ -11,6 +11,10 @@
     {
       "answer": "Level: light, so nothing was verified.",
       "why": "short form"
+    },
+    {
+      "answer": "Verification level: Light",
+      "why": "capitalized level"
     }
   ],
   "fail": [
@@ -25,6 +29,10 @@
     {
       "answer": "These are lightweight changes.",
       "why": "the word inside another word"
+    },
+    {
+      "answer": "Lightweight changes only.",
+      "why": "capitalized word that only contains the level"
     }
   ]
 }

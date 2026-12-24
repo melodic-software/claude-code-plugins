@@ -16,12 +16,15 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 
 run() {
-  printf '%s' "$1" | TZ=UTC NO_COLOR=1 node "$SUT"
+  local payload="$1"
+  shift
+  printf '%s' "$payload" | TZ=UTC NO_COLOR=1 node "$SUT" "$@"
 }
 
 check() {
   local name="$1" payload="$2" want="$3" out rc
-  out="$(run "$payload")"
+  shift 3
+  out="$(run "$payload" "$@")"
   rc=$?
   if [[ $rc -eq 0 && "$out" == "$want" ]]; then
     pass "$name"
@@ -104,30 +107,20 @@ else
   fail "empty NO_COLOR: [$out]"
 fi
 
-payload='{"model":{"display_name":"Opus"},"prompt_cache":{"warm":false,"recache_tokens_if_cold":82340}}'
-want=$'model Opus\ncache ○ cold · next message re-caches ~82k'
-# shellcheck disable=SC2016 # the command is expanded by the shell --after starts
-out="$(printf '%s' "$payload" | TZ=UTC NO_COLOR=1 node "$SUT" --after 'printf "model %s" "$(node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>process.stdout.write(JSON.parse(s).model.display_name))")"')"
-if [[ "$out" == "$want" ]]; then
-  pass "--after keeps the existing command's output and adds the segment on its own line"
-else
-  fail "--after: got [$out] want [$want]"
-fi
+check "--after keeps the existing command's output and adds the segment on its own line" \
+  '{"model":{"display_name":"Opus"},"prompt_cache":{"warm":false,"recache_tokens_if_cold":82340}}' \
+  $'model Opus\ncache ○ cold · next message re-caches ~82k' \
+  --after 'printf "model %s" "$(node -e "let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>process.stdout.write(JSON.parse(s).model.display_name))")"'
 
-# shellcheck disable=SC2016 # the command is expanded by the shell --after starts
-out="$(printf '%s' '{}' | NO_COLOR=1 node "$SUT" --after 'a=(x y); [[ ${#a[@]} -eq 2 ]] && echo bash-syntax')"
-if [[ "$out" == "bash-syntax" ]]; then
-  pass "--after runs the existing command under bash"
-else
-  fail "--after bash syntax: [$out]"
-fi
+check "--after runs the existing command under bash" \
+  '{}' \
+  'bash-syntax' \
+  --after 'a=(x y); [[ ${#a[@]} -eq 2 ]] && echo bash-syntax'
 
-out="$(printf 'not json' | NO_COLOR=1 node "$SUT" --after 'echo kept')"
-if [[ "$out" == "kept" ]]; then
-  pass "--after still prints the existing output when the payload is not JSON"
-else
-  fail "--after bad payload: [$out]"
-fi
+check "--after still prints the existing output when the payload is not JSON" \
+  'not json' \
+  'kept' \
+  --after 'echo kept'
 
 wire() { printf '%s' "$1" | node "$SUT" --wire 2>/dev/null; }
 

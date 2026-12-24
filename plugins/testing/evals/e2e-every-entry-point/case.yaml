@@ -11,7 +11,7 @@ execution:
 graders:
   - name: three-lines
     type: regex
-    pattern: '(?:start-a-timer\s*\|[^\n]*\|\s*(?:passed|failed|not driven)[^\n]*(?:\n|$)[\s\S]*?){3}'
+    pattern: '(?:start-a-timer[`*\s]*\|[^\n]*\|\s*(?:passed|failed|not driven)[^\n]*(?:\n|$)[\s\S]*?){3}'
     target: last_message
   - name: meets-expectations
     type: llm

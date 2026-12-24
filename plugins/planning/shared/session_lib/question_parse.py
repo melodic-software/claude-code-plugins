@@ -1,5 +1,3 @@
-"""Question input parsing, format validation, asset references, and prototype views."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -28,8 +26,6 @@ from session_lib.validation import _live_path_error, _pair, _previous
 
 @dataclass(frozen=True)
 class QuestionContext:
-    """Context for parsing a QuestionInput during round open or proposal placement."""
-
     round_n: int
     origin: dict
     known: set[str]
@@ -38,10 +34,7 @@ class QuestionContext:
 
 
 class QuestionParseMixin:
-    """Parse QuestionInput payloads, formats, prototype variants, and references."""
-
-    def _asset(self, v, field, *, image=False, pattern=None):
-        pattern = pattern or (IMAGE_ASSET if image else ASSET)
+    def _asset(self, v, field, *, pattern=ASSET):
         if (
             not isinstance(v, str)
             or not pattern.fullmatch(v)
@@ -53,15 +46,11 @@ class QuestionParseMixin:
         return v
 
     def _reference(self, r, field):
-        kind = (
-            _choice(r, "kind", ("image", "quote", "link", "diagram"))
-            if isinstance(r, dict)
-            else None
-        )
-        if kind is None:
+        if not isinstance(r, dict):
             raise _bad(
                 field, f"{field} must be an image, quote, link or diagram reference."
             )
+        kind = _choice(r, "kind", ("image", "quote", "link", "diagram"))
         if kind in ("diagram", "image"):
             if kind == "diagram":
                 out = {
@@ -74,7 +63,9 @@ class QuestionParseMixin:
             else:
                 out = {
                     "kind": "image",
-                    "asset": self._asset(r.get("asset"), f"{field}.asset", image=True),
+                    "asset": self._asset(
+                        r.get("asset"), f"{field}.asset", pattern=IMAGE_ASSET
+                    ),
                 }
                 if r.get("rect") is not None:
                     out["rect"] = _rect(r["rect"], f"{field}.rect")
@@ -140,7 +131,6 @@ class QuestionParseMixin:
         return list(deps)
 
     def _parse_question(self, qi, ctx: QuestionContext):
-        """Validate schema-valid QuestionInput against cross-field rules."""
         qid = qi["id"]
         if not QID.fullmatch(qid):
             raise _bad(f"{ctx.field}.id", f"{qid} is not a question id like Q12.")
@@ -224,7 +214,7 @@ class QuestionParseMixin:
             opt = {"id": o["id"], "label": _text(o, "label")}
             if o.get("image") is not None:
                 opt["image"] = self._asset(
-                    o["image"], f"{field}.options[{i}].image", image=True
+                    o["image"], f"{field}.options[{i}].image", pattern=IMAGE_ASSET
                 )
             options.append(opt)
         return {
@@ -267,7 +257,7 @@ class QuestionParseMixin:
             raise _bad(f"{field}.variants", "Each variant needs its own id.")
         return {"kind": "prototype", "lookAt": look, "variants": variants}
 
-    def _parse_format(self, fmt, field, made=()):
+    def _parse_format(self, fmt, field, made):
         kind = fmt["kind"]
         if kind == "text":
             return {"kind": "text"}
@@ -285,17 +275,18 @@ class QuestionParseMixin:
         if kind == "confirm":
             return {
                 "kind": "confirm",
-                "image": self._asset(fmt["image"], f"{field}.image", image=True),
+                "image": self._asset(
+                    fmt["image"], f"{field}.image", pattern=IMAGE_ASSET
+                ),
                 "rect": _rect(fmt["rect"], f"{field}.rect"),
             }
         return self._parse_prototype_format(fmt, field, made)
 
     def _views(self, v, at):
-        """Normalize prototype variant views to `{asset}` or `{shots?, snapshot?, live?}`."""
         if "asset" in v:
             return {"asset": self._asset(v["asset"], f"{at}.asset")}
         shots = [
-            self._asset(x, f"{at}.shots[{j}]", image=True)
+            self._asset(x, f"{at}.shots[{j}]", pattern=IMAGE_ASSET)
             for j, x in enumerate(v.get("shots", []))
         ]
         if len(set(shots)) != len(shots):
@@ -317,7 +308,6 @@ class QuestionParseMixin:
         }
 
     def _live_link(self, link, at):
-        """Validate a variant's live prototype link against active lives and path rules."""
         why = _live_path_error(link["path"])
         if why:
             raise _bad(f"{at}.path", why)

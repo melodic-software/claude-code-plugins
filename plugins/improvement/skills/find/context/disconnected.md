@@ -23,6 +23,9 @@ Flags:
 - `--max-files <n>`: cap scanned files (default `2000`; reaching the cap emits a
   `file-limit-reached` gap so partial coverage stays visible).
 
+The scan covers the whole target root. When the target scope is narrower, drop every candidate
+located outside its surfaces before opening a file that the candidate cites.
+
 Omit `--json` for a concise human-readable summary. The script is strictly read-only and never
 writes files inside the target repository.
 

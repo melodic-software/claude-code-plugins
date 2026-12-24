@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2310 # pass/fail helpers return status in if/||; every false path is handled
-# shellcheck disable=SC2015 # `cond && pass || fail`: pass never fails, so fail runs only when cond is false
+# shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/apply-plan.sh"
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/apply-plan-test.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/apply-plan-test.XXXXXX")" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 fails=0
@@ -28,6 +28,12 @@ assert_contains() {
     printf '%s\n' '--- output ---' >&2
     cat "$file" >&2 || true
   fi
+}
+
+assert_true() {
+  local name=$1
+  shift
+  if "$@"; then pass "$name"; else fail "$name ($*)"; fi
 }
 
 assert_not_contains() {
@@ -57,6 +63,31 @@ assert_branch_deleted() {
   fi
 }
 
+assert_rc() {
+  local name=$1 want=$2 got=$3
+  if [[ "$got" -eq "$want" ]]; then
+    pass "$name"
+  else
+    fail "$name (rc=$got)"
+  fi
+}
+
+assert_no_ledger() {
+  assert_true "$1" test ! -e "$2.tip-ledger"
+}
+
+assert_rejected() {
+  local name=$1 reason=$2 out="$TMP/rejected.txt" rc=0
+  shift 2
+  bash "$SCRIPT" "$@" </dev/null >"$out" 2>&1 || rc=$?
+  if [[ "$rc" -eq 2 ]] && grep -Fq -- "$reason" "$out"; then
+    pass "$name"
+  else
+    fail "$name (rc=$rc)"
+    cat "$out" >&2
+  fi
+}
+
 make_repo() {
   local path=$1
   mkdir -p "$path"
@@ -80,22 +111,6 @@ add_merged_branch() {
   printf '%s\n' "$oid"
 }
 
-write_plan() {
-  local out=$1
-  local raw
-  raw="$(mktemp "$TMP/plan-raw.XXXXXX")"
-  cat >"$raw"
-  python3 - "$out" "$raw" <<'PY'
-import json, sys
-out, raw = sys.argv[1], sys.argv[2]
-with open(raw, encoding="utf-8") as f:
-    plan = json.load(f)
-with open(out, "w", encoding="utf-8") as f:
-    json.dump(plan, f, indent=2)
-    f.write("\n")
-PY
-}
-
 REPO_A="$TMP/repo-a"
 REPO_B="$TMP/repo-b"
 make_repo "$REPO_A"
@@ -103,19 +118,12 @@ make_repo "$REPO_B"
 OID_A="$(add_merged_branch "$REPO_A" "feat/alpha")"
 OID_B="$(add_merged_branch "$REPO_B" "feat/beta")"
 
-OID_WT="$(
-  git -C "$REPO_A" checkout -q -b feat/wt
-  printf 'wt\n' >"$REPO_A/wt.txt"
-  git -C "$REPO_A" add wt.txt
-  git -C "$REPO_A" commit -q -m wt
-  git -C "$REPO_A" rev-parse HEAD
-  git -C "$REPO_A" checkout -q main
-)"
+OID_WT="$(add_merged_branch "$REPO_A" "feat/wt")"
 WT_PATH="$TMP/wt-feat"
 git -C "$REPO_A" worktree add -q "$WT_PATH" feat/wt
 
 PLAN="$TMP/plan.json"
-write_plan "$PLAN" <<EOF
+cat >"$PLAN" <<EOF
 {
   "schema_version": 1,
   "mode": "read-only",
@@ -278,9 +286,15 @@ else
     "$(git -C "$REPO_A" show-ref --verify --quiet refs/heads/feat/wt && echo yes || echo no)" >&2
 fi
 
-OID_C="$(add_merged_branch "$REPO_B" "feat/gamma")"
-PLAN2="$TMP/plan2.json"
-write_plan "$PLAN2" <<EOF
+write_local_plan() {
+  local out=$1 canonical=$2 kind=$3 target=$4 evidence=$5 findings=""
+  local phase=1 skill="/repo-hygiene:clean git" operation=delete-merged-local-branches
+  if [[ "$kind" == prunable-worktree ]]; then
+    phase=2 skill="/source-control:worktree cleanup --dry-run" operation=cleanup-worktrees
+  fi
+  [[ -z "$evidence" ]] ||
+    findings="{\"target\": \"$target\", \"findings\": [{\"kind\": \"$kind\", \"confidence\": \"HIGH\", \"evidence\": \"$evidence\", \"disposition\": \"Candidate\", \"handoff\": \"n/a\"}]}"
+  cat >"$out" <<EOF
 {
   "schema_version": 1,
   "mode": "read-only",
@@ -290,42 +304,35 @@ write_plan "$PLAN2" <<EOF
   "summary": {},
   "repositories": [
     {
-      "discovered": "$REPO_B",
-      "canonical": "$REPO_B",
+      "discovered": "$canonical",
+      "canonical": "$canonical",
       "remote": "github.com/acme/b",
-      "verdict": "1 candidates",
-      "kind_counts_text": "merged-local-branch=1",
+      "verdict": "candidates",
+      "kind_counts_text": "",
       "audited": true,
-      "targets": [
-        {
-          "target": "$REPO_B :: feat/gamma",
-          "findings": [
-            {
-              "kind": "merged-local-branch",
-              "confidence": "HIGH",
-              "evidence": "GitHub PR #9 MERGED; headRefOid $OID_C equals local tip (https://example.test/9)",
-              "disposition": "Candidate",
-              "handoff": "n/a"
-            }
-          ]
-        }
-      ]
+      "targets": [$findings]
     }
   ],
   "actions": [
     {
       "order": 1,
-      "phase": 1,
-      "skill": "/repo-hygiene:clean git",
-      "canonical": "$REPO_B",
-      "operation": "delete-merged-local-branches",
-      "kinds": ["merged-local-branch"],
-      "targets": ["$REPO_B :: feat/gamma"],
+      "phase": $phase,
+      "skill": "$skill",
+      "canonical": "$canonical",
+      "operation": "$operation",
+      "kinds": ["$kind"],
+      "targets": ["$target"],
       "note": "re-derive"
     }
   ]
 }
 EOF
+}
+
+OID_C="$(add_merged_branch "$REPO_B" "feat/gamma")"
+PLAN2="$TMP/plan2.json"
+write_local_plan "$PLAN2" "$REPO_B" merged-local-branch "$REPO_B :: feat/gamma" \
+  "GitHub PR #9 MERGED; headRefOid $OID_C equals local tip (https://example.test/9)"
 
 decline_rc=0
 bash "$SCRIPT" --plan-file "$PLAN2" --apply </dev/null >/dev/null 2>&1 || decline_rc=$?
@@ -339,24 +346,16 @@ assert_branch_deleted "--yes applied matching branch delete" "$REPO_B" feat/gamm
 
 rc=0
 bash "$SCRIPT" >/dev/null 2>&1 || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  pass "missing --plan-file exits 2"
-else
-  fail "missing --plan-file exits 2"
-fi
+assert_true "missing --plan-file exits 2" test "$rc" -eq 2
 
 bad="$TMP/bad.json"
 printf '{ "schema_version": 99, "actions": [] }\n' >"$bad"
 rc=0
 bash "$SCRIPT" --plan-file "$bad" >/dev/null 2>&1 || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  pass "bad schema exits 2"
-else
-  fail "bad schema exits 2"
-fi
+assert_true "bad schema exits 2" test "$rc" -eq 2
 
 fake="$TMP/fake-plan.json"
-write_plan "$fake" <<EOF
+cat >"$fake" <<EOF
 {
   "schema_version": 1,
   "mode": "read-only",
@@ -373,56 +372,13 @@ write_plan "$fake" <<EOF
   ]
 }
 EOF
-rc=0
-fake_out="$TMP/fake-out.txt"
-bash "$SCRIPT" --plan-file "$fake" --apply --yes >"$fake_out" 2>&1 || rc=$?
-if [[ "$rc" -eq 2 ]] && grep -Fq "generated_by" "$fake_out"; then
-  pass "rejects plan without generated_by"
-else
-  fail "rejects plan without generated_by (rc=$rc)"
-  cat "$fake_out" >&2
-fi
+assert_rejected "rejects plan without generated_by" "generated_by" --plan-file "$fake" --apply --yes
 
 unbound="$TMP/unbound-plan.json"
 add_merged_branch "$REPO_A" "feat/unbound" >/dev/null
-write_plan "$unbound" <<EOF
-{
-  "schema_version": 1,
-  "mode": "read-only",
-  "generated_by": "repo-fleet-hygiene/audit",
-  "repositories": [
-    {
-      "discovered": "$REPO_A",
-      "canonical": "$REPO_A",
-      "remote": "github.com/acme/a",
-      "verdict": "clean",
-      "kind_counts_text": "",
-      "audited": true,
-      "targets": []
-    }
-  ],
-  "actions": [
-    {
-      "order": 1,
-      "phase": 1,
-      "skill": "/repo-hygiene:clean git",
-      "canonical": "$REPO_A",
-      "operation": "delete-merged-local-branches",
-      "kinds": ["merged-local-branch"],
-      "targets": ["$REPO_A :: feat/unbound"]
-    }
-  ]
-}
-EOF
-rc=0
-unbound_out="$TMP/unbound-out.txt"
-bash "$SCRIPT" --plan-file "$unbound" --apply --yes >"$unbound_out" 2>&1 || rc=$?
-if [[ "$rc" -eq 2 ]] && grep -Fq "no matching actionable audit finding" "$unbound_out"; then
-  pass "rejects action target without audit finding"
-else
-  fail "rejects action target without audit finding (rc=$rc)"
-  cat "$unbound_out" >&2
-fi
+write_local_plan "$unbound" "$REPO_A" merged-local-branch "$REPO_A :: feat/unbound" ""
+assert_rejected "rejects action target without audit finding" "no matching actionable audit finding" \
+  --plan-file "$unbound" --apply --yes
 assert_branch_kept "unbound plan mutated nothing" "$REPO_A" feat/unbound
 
 PRUNE_REPO="$TMP/repo-prune"
@@ -431,49 +387,8 @@ WT_STALE="$TMP/wt-stale"
 git -C "$PRUNE_REPO" worktree add -q "$WT_STALE" -b feat/stale
 rm -rf "$WT_STALE"
 PLAN_PRUNE="$TMP/plan-prune.json"
-write_plan "$PLAN_PRUNE" <<EOF
-{
-  "schema_version": 1,
-  "mode": "read-only",
-  "generated_by": "repo-fleet-hygiene/audit",
-  "repositories": [
-    {
-      "discovered": "$PRUNE_REPO",
-      "canonical": "$PRUNE_REPO",
-      "remote": "github.com/acme/prune",
-      "verdict": "1 candidates",
-      "kind_counts_text": "prunable-worktree=1",
-      "audited": true,
-      "targets": [
-        {
-          "target": "$WT_STALE",
-          "findings": [
-            {
-              "kind": "prunable-worktree",
-              "confidence": "HIGH",
-              "evidence": "worktree path missing on disk; registration still present",
-              "disposition": "Candidate",
-              "handoff": "n/a"
-            }
-          ]
-        }
-      ]
-    }
-  ],
-  "actions": [
-    {
-      "order": 1,
-      "phase": 2,
-      "skill": "/source-control:worktree cleanup --dry-run",
-      "canonical": "$PRUNE_REPO",
-      "operation": "cleanup-worktrees",
-      "kinds": ["prunable-worktree"],
-      "targets": ["$WT_STALE"],
-      "note": "ref and oid intentionally empty"
-    }
-  ]
-}
-EOF
+write_local_plan "$PLAN_PRUNE" "$PRUNE_REPO" prunable-worktree "$WT_STALE" \
+  "worktree path missing on disk; registration still present"
 prune_out="$TMP/prune-out.txt"
 bash "$SCRIPT" --plan-file "$PLAN_PRUNE" >"$prune_out" 2>&1
 assert_contains "prunable empty fields decode to prune" "[prune-worktrees]" "$prune_out"
@@ -544,7 +459,7 @@ add_remote_branch() {
 
 move_remote_branch() {
   local bare=$1 branch=$2 clone
-  clone="$(mktemp -d "$TMP/mover.XXXXXX")"
+  clone="$(mktemp -d "$TMP/mover.XXXXXX")" || exit 2
   git clone -q "$bare" "$clone"
   git -C "$clone" checkout -q "$branch"
   printf 'moved\n' >>"$clone/remote.txt"
@@ -682,13 +597,13 @@ LOCAL_ROW="feat/local|$RA_LOCAL" write_remote_plan "$RA_PLAN" "$REMOTE_REPO" "$N
 ra_out="$TMP/ra.txt"
 ra_rc=0
 GIT_TRACE="$TMP/ra.trace" bash "$SCRIPT" --plan-file "$RA_PLAN" --apply --yes </dev/null >"$ra_out" 2>&1 || ra_rc=$?
-[[ "$ra_rc" -eq 0 ]] && pass "without --remote-branches apply exits 0" || fail "without --remote-branches apply exits 0 (rc=$ra_rc)"
+assert_rc "without --remote-branches apply exits 0" 0 "$ra_rc"
 assert_contains "remote row skipped with the opt-in reason" "remote deletion requires --remote-branches" "$ra_out"
 assert_branch_deleted "local branch still deleted without --remote-branches" "$REMOTE_REPO" feat/local
 assert_remote_head "remote head survives apply without --remote-branches" "$REMOTE_BARE" feat/np "$RA_NP"
-[[ -s "$TMP/ra.trace" ]] && pass "git trace captured the run" || fail "git trace captured the run"
+assert_true "git trace captured the run" test -s "$TMP/ra.trace"
 assert_not_contains "no git push ran without --remote-branches" "built-in: git push" "$TMP/ra.trace"
-[[ ! -e "$RA_PLAN.tip-ledger" ]] && pass "no ledger without --remote-branches" || fail "no ledger without --remote-branches"
+assert_no_ledger "no ledger without --remote-branches" "$RA_PLAN"
 
 make_remote_repo rb
 RB_NP="$(add_remote_branch "$REMOTE_REPO" feat/np)"
@@ -702,7 +617,7 @@ if [[ "$HAVE_PTY" -eq 1 ]]; then
   rb_out="$TMP/rb.txt"
   rb_rc=0
   run_pty "$rb_out" n "" -- bash "$SCRIPT" --plan-file "$RB_PLAN" --apply --yes --remote-branches || rb_rc=$?
-  [[ "$rb_rc" -eq 0 ]] && pass "declined prompts exit 0" || fail "declined prompts exit 0 (rc=$rb_rc)"
+  assert_rc "declined prompts exit 0" 0 "$rb_rc"
   assert_remote_head "declined never-pr head survives --yes" "$RB_BARE" feat/np "$RB_NP"
   assert_remote_head "declined closed-unmerged head survives" "$RB_BARE" feat/closed "$RB_CL"
   assert_contains "prompt names the repo" "repo:   $RB_REPO" "$rb_out"
@@ -711,12 +626,12 @@ if [[ "$HAVE_PTY" -eq 1 ]]; then
   assert_contains "prompt names the class" "class:  closed-unmerged" "$rb_out"
   assert_contains "prompt names the tip SHA" "tip:    $RB_NP" "$rb_out"
   assert_contains "declined branch reports a skip" "remote deletion not confirmed" "$rb_out"
-  [[ ! -e "$RB_PLAN.tip-ledger" ]] && pass "declined run writes no ledger" || fail "declined run writes no ledger"
+  assert_no_ledger "declined run writes no ledger" "$RB_PLAN"
 
   rc_out="$TMP/rc.txt"
   rc_rc=0
   run_pty "$rc_out" y n -- bash "$SCRIPT" --plan-file "$RB_PLAN" --apply --yes --remote-branches || rc_rc=$?
-  [[ "$rc_rc" -eq 0 ]] && pass "confirmed delete exits 0" || fail "confirmed delete exits 0 (rc=$rc_rc)"
+  assert_rc "confirmed delete exits 0" 0 "$rc_rc"
   assert_remote_head "confirmed head is deleted" "$RB_BARE" feat/np ""
   assert_remote_head "unconfirmed sibling survives" "$RB_BARE" feat/closed "$RB_CL"
   assert_contains "ledger line is printed" "LEDGER: $RB_REPO" "$rc_out"
@@ -730,15 +645,13 @@ if [[ "$HAVE_PTY" -eq 1 ]]; then
     cat "$ledger" >&2 || true
   fi
   restore_cmd="$(awk -F'\t' '{print $7}' "$ledger")"
-  [[ "$restore_cmd" == "git -C $RB_REPO push origin $RB_NP:refs/heads/feat/np" ]] &&
-    pass "ledger restore command has the documented form" ||
-    fail "ledger restore command has the documented form ($restore_cmd)"
+  assert_true "ledger restore command has the documented form" test "$restore_cmd" = "git -C $RB_REPO push origin $RB_NP:refs/heads/feat/np"
   bash -c "$restore_cmd" >/dev/null 2>&1
   assert_remote_head "restore command brings the head back at the recorded tip" "$RB_BARE" feat/np "$RB_NP"
 
   make_remote_repo rc2
   RC2_TIP="$(add_remote_branch "$REMOTE_REPO" feat/other)"
-  RC2_TIP="$(move_remote_branch "$REMOTE_BARE" feat/other)"
+  RC2_TIP="$(move_remote_branch "$REMOTE_BARE" feat/other)" || exit 2
   if git -C "$REMOTE_REPO" cat-file -e "${RC2_TIP}^{commit}" 2>/dev/null; then
     fail "fixture: tip object must be absent from the canonical repo"
   fi
@@ -746,7 +659,7 @@ if [[ "$HAVE_PTY" -eq 1 ]]; then
   write_remote_plan "$RC2_PLAN" "$REMOTE_REPO" "$NP" "feat/other|never-pr|$RC2_TIP"
   rc2_rc=0
   run_pty "$TMP/rc2.txt" y -- bash "$SCRIPT" --plan-file "$RC2_PLAN" --apply --remote-branches || rc2_rc=$?
-  [[ "$rc2_rc" -eq 0 ]] && pass "delete with a fetched tip exits 0" || fail "delete with a fetched tip exits 0 (rc=$rc2_rc)"
+  assert_rc "delete with a fetched tip exits 0" 0 "$rc2_rc"
   assert_remote_head "head with a non-local tip is deleted" "$REMOTE_BARE" feat/other ""
   bash -c "$(awk -F'\t' '{print $7}' "$RC2_PLAN.tip-ledger")" >/dev/null 2>&1
   assert_remote_head "restore works for a fetched tip" "$REMOTE_BARE" feat/other "$RC2_TIP"
@@ -756,13 +669,13 @@ fi
 
 make_remote_repo rd
 RD_OLD="$(add_remote_branch "$REMOTE_REPO" feat/moved)"
-RD_NEW="$(move_remote_branch "$REMOTE_BARE" feat/moved)"
+RD_NEW="$(move_remote_branch "$REMOTE_BARE" feat/moved)" || exit 2
 RD_PLAN="$TMP/rd-plan.json"
 write_remote_plan "$RD_PLAN" "$REMOTE_REPO" "$NP" "feat/moved|never-pr|$RD_OLD"
 rd_out="$TMP/rd.txt"
 rd_rc=0
 bash "$SCRIPT" --plan-file "$RD_PLAN" --apply --yes --remote-branches </dev/null >"$rd_out" 2>&1 || rd_rc=$?
-[[ "$rd_rc" -eq 0 ]] && pass "drift-only plan exits 0 (nothing to prompt)" || fail "drift-only plan exits 0 (rc=$rd_rc)"
+assert_rc "drift-only plan exits 0 (nothing to prompt)" 0 "$rd_rc"
 assert_contains "moved remote tip is skipped with an OID-drift reason" "OID drift (plan tip != live remote tip)" "$rd_out"
 assert_contains "drift row shows the live tip" "live_oid: $RD_NEW" "$rd_out"
 assert_remote_head "drifted remote head is untouched" "$REMOTE_BARE" feat/moved "$RD_NEW"
@@ -785,7 +698,7 @@ LOCAL_ROW="feat/local|$RE_LOCAL" write_remote_plan "$RE_PLAN" "$REMOTE_REPO" "$N
 re_out="$TMP/re.txt"
 re_rc=0
 bash "$SCRIPT" --plan-file "$RE_PLAN" --apply --yes --remote-branches </dev/null >"$re_out" 2>&1 || re_rc=$?
-[[ "$re_rc" -eq 3 ]] && pass "non-interactive --remote-branches --yes exits 3" || fail "non-interactive --remote-branches --yes exits 3 (rc=$re_rc)"
+assert_rc "non-interactive --remote-branches --yes exits 3" 3 "$re_rc"
 assert_contains "non-interactive run still prints the remote row" "[delete-remote-branch]" "$re_out"
 assert_contains "non-interactive run says nothing was mutated" "mutate nothing" "$re_out"
 assert_remote_head "non-interactive run deletes no remote head" "$REMOTE_BARE" feat/np "$RE_NP"
@@ -829,11 +742,8 @@ if [[ -f "$HOOK" ]] && command -v jq >/dev/null 2>&1; then
     printf '%s\n' "$rc"
   }
   rf_cmd="git -C $RF_REPO push origin --delete refs/heads/feat/a --force-with-lease=refs/heads/feat/a:$RF_A"
-  [[ "$(hook_rc "$rf_cmd")" -eq 0 ]] && pass "block-dangerous-git allows the lease-guarded delete" ||
-    fail "block-dangerous-git allows the lease-guarded delete"
-  [[ "$(hook_rc "git -C $RF_REPO push origin --delete refs/heads/feat/a --force-with-lease=refs/heads/feat/a:${RF_A:0:12}")" -eq 2 ]] &&
-    pass "block-dangerous-git still blocks an abbreviated lease (fixture discriminates)" ||
-    fail "block-dangerous-git still blocks an abbreviated lease (fixture discriminates)"
+  assert_true "block-dangerous-git allows the lease-guarded delete" test "$(hook_rc "$rf_cmd")" -eq 0
+  assert_true "block-dangerous-git still blocks an abbreviated lease (fixture discriminates)" test "$(hook_rc "git -C $RF_REPO push origin --delete refs/heads/feat/a --force-with-lease=refs/heads/feat/a:${RF_A:0:12}")" -eq 2
 else
   printf 'SKIP: guardrails hook or jq unavailable; lease-guarded delete not checked against block-dangerous-git\n'
 fi
@@ -843,10 +753,10 @@ RI_OLD="$(add_remote_branch "$REMOTE_REPO" feat/lease)"
 RI_PLAN="$TMP/ri-plan.json"
 write_remote_plan "$RI_PLAN" "$REMOTE_REPO" "$NP" "feat/lease|never-pr|$RI_OLD"
 ri_cmd="$(bash "$SCRIPT" --plan-file "$RI_PLAN" --remote-branches | sed -n 's/^   command: //p')"
-RI_NEW="$(move_remote_branch "$REMOTE_BARE" feat/lease)"
+RI_NEW="$(move_remote_branch "$REMOTE_BARE" feat/lease)" || exit 2
 ri_rc=0
 bash -c "$ri_cmd" >/dev/null 2>&1 || ri_rc=$?
-[[ "$ri_rc" -ne 0 ]] && pass "stale lease rejects the delete" || fail "stale lease rejects the delete"
+assert_true "stale lease rejects the delete" test "$ri_rc" -ne 0
 assert_remote_head "concurrent push survives the stale-lease delete" "$REMOTE_BARE" feat/lease "$RI_NEW"
 
 make_remote_repo rg
@@ -854,41 +764,25 @@ RG_OID="$(add_remote_branch "$REMOTE_REPO" feat/merged)"
 for forged in merged-remote-branch merged-local-branch; do
   RG_PLAN="$TMP/rg-$forged.json"
   write_remote_plan "$RG_PLAN" "$REMOTE_REPO" "$forged" "feat/merged|never-pr|$RG_OID"
-  rg_out="$TMP/rg-$forged.txt"
-  rg_rc=0
-  bash "$SCRIPT" --plan-file "$RG_PLAN" --apply --yes --remote-branches </dev/null >"$rg_out" 2>&1 || rg_rc=$?
-  if [[ "$rg_rc" -eq 2 ]] && grep -Fq "finding kind $forged is not valid for operation delete-remote-branches" "$rg_out"; then
-    pass "forged $forged action is rejected by kind validation"
-  else
-    fail "forged $forged action is rejected by kind validation (rc=$rg_rc)"
-    cat "$rg_out" >&2
-  fi
+  assert_rejected "forged $forged action is rejected by kind validation" \
+    "finding kind $forged is not valid for operation delete-remote-branches" \
+    --plan-file "$RG_PLAN" --apply --yes --remote-branches
 done
 assert_remote_head "forged plans deleted nothing" "$REMOTE_BARE" feat/merged "$RG_OID"
 
 RG_BAD="$TMP/rg-bad.json"
 write_remote_plan "$RG_BAD" "$REMOTE_REPO" "$NP" "feat/merged|never-pr|${RG_OID:0:7}|${RG_OID:0:7}"
-rg_rc=0
-bash "$SCRIPT" --plan-file "$RG_BAD" --remote-branches >"$TMP/rg-bad.txt" 2>&1 || rg_rc=$?
-[[ "$rg_rc" -eq 2 ]] && grep -Fq "not a full lowercase object id" "$TMP/rg-bad.txt" &&
-  pass "abbreviated expected_oid is rejected" || fail "abbreviated expected_oid is rejected (rc=$rg_rc)"
+assert_rejected "abbreviated expected_oid is rejected" \
+  "not a full lowercase object id" --plan-file "$RG_BAD" --remote-branches
 write_remote_plan "$RG_BAD" "$REMOTE_REPO" "$NP" "feat/merged|never-pr|$RG_OID|$(printf 'f%.0s' {1..40})"
-rg_rc=0
-bash "$SCRIPT" --plan-file "$RG_BAD" --remote-branches >"$TMP/rg-bad.txt" 2>&1 || rg_rc=$?
-[[ "$rg_rc" -eq 2 ]] && grep -Fq "does not match the audit finding evidence" "$TMP/rg-bad.txt" &&
-  pass "expected_oid that disagrees with the finding evidence is rejected" ||
-  fail "expected_oid that disagrees with the finding evidence is rejected (rc=$rg_rc)"
+assert_rejected "expected_oid that disagrees with the finding evidence is rejected" \
+  "does not match the audit finding evidence" --plan-file "$RG_BAD" --remote-branches
 write_remote_plan "$RG_BAD" "$REMOTE_REPO" "$NP" "feat/merged|closed-unmerged|$RG_OID|$RG_OID|never-pr"
-rg_rc=0
-bash "$SCRIPT" --plan-file "$RG_BAD" --remote-branches >"$TMP/rg-bad.txt" 2>&1 || rg_rc=$?
-[[ "$rg_rc" -eq 2 ]] && grep -Fq "class does not match the audit finding evidence" "$TMP/rg-bad.txt" &&
-  pass "class that disagrees with the finding evidence is rejected" ||
-  fail "class that disagrees with the finding evidence is rejected (rc=$rg_rc)"
+assert_rejected "class that disagrees with the finding evidence is rejected" \
+  "class does not match the audit finding evidence" --plan-file "$RG_BAD" --remote-branches
 write_remote_plan "$RG_BAD" "$REMOTE_REPO" "$NP" "feat/../x|never-pr|$RG_OID"
-rg_rc=0
-bash "$SCRIPT" --plan-file "$RG_BAD" --remote-branches >"$TMP/rg-bad.txt" 2>&1 || rg_rc=$?
-[[ "$rg_rc" -eq 2 ]] && grep -Fq "branch is not a valid ref name" "$TMP/rg-bad.txt" &&
-  pass "invalid branch ref name is rejected" || fail "invalid branch ref name is rejected (rc=$rg_rc)"
+assert_rejected "invalid branch ref name is rejected" \
+  "branch is not a valid ref name" --plan-file "$RG_BAD" --remote-branches
 
 make_remote_repo rj
 RJ_OID="$(add_remote_branch "$REMOTE_REPO" feat/np)"
@@ -901,7 +795,7 @@ write_remote_plan "$RJ_PLAN" "$RJ_REPO" "$NP" "feat/np|never-pr|$RJ_OID"
 rj_run() {
   local label=$1 out="$TMP/rj-$1.txt" rc=0
   bash "$SCRIPT" --plan-file "$RJ_PLAN" --apply --yes --remote-branches </dev/null >"$out" 2>&1 || rc=$?
-  [[ "$rc" -eq 0 ]] && pass "$label: run exits 0 with nothing to prompt" || fail "$label: run exits 0 with nothing to prompt (rc=$rc)"
+  assert_rc "$label: run exits 0 with nothing to prompt" 0 "$rc"
   assert_contains "$label: skipped as no longer the audited repository" \
     "remote no longer names the audited repository" "$out"
   assert_remote_head "$label: audited remote head survives" "$RJ_BARE" feat/np "$RJ_OID"
@@ -922,9 +816,7 @@ assert_contains "restored remote passes the identity check" "[delete-remote-bran
 GITHUB_URL_KEY=github.com/acme/r
 git -C "$RJ_REPO" remote set-url origin "git@github.com:Acme/R.git"
 REMOTE_KEY="$GITHUB_URL_KEY" write_remote_plan "$RJ_PLAN" "$RJ_REPO" "$NP" "feat/np|never-pr|$RJ_OID"
-[[ "$(bash "$SCRIPT" --plan-file "$RJ_PLAN" --remote-branches 2>&1 | grep -c 'remote no longer names')" -eq 0 ]] &&
-  pass "a GitHub URL in another spelling keeps the same identity" ||
-  fail "a GitHub URL in another spelling keeps the same identity"
+assert_true "a GitHub URL in another spelling keeps the same identity" test "$(bash "$SCRIPT" --plan-file "$RJ_PLAN" --remote-branches 2>&1 | grep -c 'remote no longer names')" -eq 0
 git -C "$RJ_REPO" remote set-url origin "https://github.com/acme/other.git"
 rj_run_gh="$TMP/rj-gh.txt"
 bash "$SCRIPT" --plan-file "$RJ_PLAN" --remote-branches >"$rj_run_gh" 2>&1
@@ -955,9 +847,7 @@ assert_contains "a PR on a never-pr row blocks deletion" "class changed: a PR no
 assert_contains "a CLOSED PR at another tip blocks a closed-unmerged row" "class changed: no CLOSED PR at the plan tip" "$rk_out"
 assert_contains "a matching CLOSED PR keeps a closed-unmerged row deletable" \
   "GitHub PR state matches class closed-unmerged" "$rk_out"
-[[ "$(grep -cF '[delete-remote-branch]' "$rk_out")" -eq 1 ]] &&
-  pass "only the row whose PR state matches stays deletable" ||
-  fail "only the row whose PR state matches stays deletable"
+assert_true "only the row whose PR state matches stays deletable" test "$(grep -cF '[delete-remote-branch]' "$rk_out")" -eq 1
 assert_contains "the audited GitHub repository was queried for the branch" "github.com/acme/r feat/open" "$GH_STUB_LOG"
 touch "$GH_STUB_DIR/fail"
 rk_fail="$TMP/rk-fail.txt"
@@ -976,10 +866,10 @@ if [[ "$HAVE_PTY" -eq 1 ]]; then
   rl_out="$TMP/rl.txt"
   rl_rc=0
   run_pty "$rl_out" y -- bash "$SCRIPT" --plan-file "$RL_PLAN" --apply --remote-branches || rl_rc=$?
-  [[ "$rl_rc" -eq 0 ]] && pass "late PR: skipped branch exits 0" || fail "late PR: skipped branch exits 0 (rc=$rl_rc)"
+  assert_rc "late PR: skipped branch exits 0" 0 "$rl_rc"
   assert_contains "late PR: the confirmed row is re-checked and skipped" "a PR with this head is now OPEN" "$rl_out"
   assert_remote_head "late PR: head survives a yes given after the PR opened" "$REMOTE_BARE" feat/late "$RL_OID"
-  [[ ! -e "$RL_PLAN.tip-ledger" ]] && pass "late PR: no ledger line written" || fail "late PR: no ledger line written"
+  assert_no_ledger "late PR: no ledger line written" "$RL_PLAN"
 else
   skip_no_pty "late PR case"
 fi
@@ -993,7 +883,7 @@ if [[ "$HAVE_PTY" -eq 1 ]]; then
   rh_out="$TMP/rh.txt"
   rh_rc=0
   run_pty "$rh_out" y -- bash "$SCRIPT" --plan-file "$RH_PLAN" --apply --remote-branches || rh_rc=$?
-  [[ "$rh_rc" -eq 4 ]] && pass "ledger write failure exits 4" || fail "ledger write failure exits 4 (rc=$rh_rc)"
+  assert_rc "ledger write failure exits 4" 4 "$rh_rc"
   assert_contains "ledger write failure names the branch" "not deleted" "$rh_out"
   assert_remote_head "head survives a failed ledger write" "$REMOTE_BARE" feat/np "$RH_OID"
 else

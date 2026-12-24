@@ -34,9 +34,11 @@ mkdir -p "$STANDARDS_DIR/distribution"
 printf '{"targets":{"melodic-software/claude-code-plugins":[".github/workflows/synced.yml"]}}\n' \
   >"$STANDARDS_DIR/distribution/dest-paths.json"
 
+MAP_REL=lib/references/lifecycle-map.md
+
 make_fixture() {
   local dir="$1"
-  mkdir -p "$dir/.github/workflows" "$dir/.claude-plugin" "$dir/docs/conventions/lifecycle-map"
+  mkdir -p "$dir/.github/workflows" "$dir/.claude-plugin" "$dir/lib/references"
   : >"$dir/.github/workflows/ci.yml"
   : >"$dir/.github/workflows/triage.yml"
   : >"$dir/.github/workflows/verify.yml"
@@ -48,7 +50,7 @@ make_fixture() {
   ]
 }
 JSON
-  cat >"$dir/docs/conventions/lifecycle-map/README.md" <<'MD'
+  cat >"$dir/$MAP_REL" <<'MD'
 # Lifecycle map
 
 ## Intake
@@ -79,11 +81,15 @@ JSON
 MD
 }
 
+edit_map() {
+  awk -f - "$scratch/clean/$MAP_REL" >"$1/$MAP_REL"
+}
+
 run_fixture() {
   local dir="$1"
   shift
   expect "$@" --check \
-    --map "$dir/docs/conventions/lifecycle-map/README.md" \
+    --map "$dir/$MAP_REL" \
     --marketplace "$dir/.claude-plugin/marketplace.json" \
     --workflows-dir "$dir/.github/workflows"
 }
@@ -112,26 +118,26 @@ run_fixture "$f" "plugin added to marketplace without a map entry fails" 1 "MISS
 
 f="$scratch/dup-plugin-same"
 make_fixture "$f"
-awk '
-  /^\| `alpha`/ { print; print "| `alpha` | Listed twice |"; next }
-  { print }
-' "$scratch/clean/docs/conventions/lifecycle-map/README.md" >"$f/docs/conventions/lifecycle-map/README.md"
+edit_map "$f" <<'AWK'
+/^\| `alpha`/ { print; print "| `alpha` | Listed twice |"; next }
+{ print }
+AWK
 run_fixture "$f" "plugin listed twice in On the map fails" 1 "DUPLICATE PLUGIN: 'alpha'"
 
 f="$scratch/dup-plugin-both"
 make_fixture "$f"
-awk '
-  /^`beta`\./ { print "`alpha`, `beta`."; next }
-  { print }
-' "$scratch/clean/docs/conventions/lifecycle-map/README.md" >"$f/docs/conventions/lifecycle-map/README.md"
+edit_map "$f" <<'AWK'
+/^`beta`\./ { print "`alpha`, `beta`."; next }
+{ print }
+AWK
 run_fixture "$f" "plugin listed in both On the map and Not an automated task fails" 1 "DUPLICATE PLUGIN: 'alpha'"
 
 f="$scratch/stale-plugin"
 make_fixture "$f"
-awk '
-  /^`beta`\./ { print "`beta`, `ghost`."; next }
-  { print }
-' "$scratch/clean/docs/conventions/lifecycle-map/README.md" >"$f/docs/conventions/lifecycle-map/README.md"
+edit_map "$f" <<'AWK'
+/^`beta`\./ { print "`beta`, `ghost`."; next }
+{ print }
+AWK
 run_fixture "$f" "plugin in map absent from marketplace fails as stale" 1 "STALE PLUGIN: 'ghost'"
 
 f="$scratch/missing-wf"
@@ -147,10 +153,10 @@ run_fixture "$f" "a synced workflow without a row is not counted as placed" 0 "p
 
 f="$scratch/synced-wf-row-first"
 make_fixture "$f"
-awk '
-  /Required CI/ { print; print "| Synced (`synced.yml`) | own run | runner | no | push | diff | status |"; next }
-  { print }
-' "$scratch/clean/docs/conventions/lifecycle-map/README.md" >"$f/docs/conventions/lifecycle-map/README.md"
+edit_map "$f" <<'AWK'
+/Required CI/ { print; print "| Synced (`synced.yml`) | own run | runner | no | push | diff | status |"; next }
+{ print }
+AWK
 run_fixture "$f" "a synced workflow's row ahead of its file draws a notice" 0 "::notice::ROW AHEAD OF ITS WORKFLOW:"
 run_fixture "$f" "a row ahead of its file is not counted as placed" 0 "places 3 of 3 workflow(s)"
 
@@ -159,23 +165,25 @@ STANDARDS_DIR="$scratch/no-standards" run_fixture "$f" "an unplaced workflow wit
 
 f="$scratch/missing-wf-only-referenced-in-after"
 make_fixture "$f"
-awk '!/Required CI/' "$scratch/clean/docs/conventions/lifecycle-map/README.md" >"$f/docs/conventions/lifecycle-map/README.md"
+edit_map "$f" <<'AWK'
+!/Required CI/
+AWK
 run_fixture "$f" "workflow mentioned only in own run after still fails as missing" 1 "MISSING WORKFLOW: 'ci.yml'"
 
 f="$scratch/dup-wf-task"
 make_fixture "$f"
-awk '
-  /Required CI/ { print; print "| Required CI again (`ci.yml`) | own run | runner | no | push | diff | status |"; next }
-  { print }
-' "$scratch/clean/docs/conventions/lifecycle-map/README.md" >"$f/docs/conventions/lifecycle-map/README.md"
+edit_map "$f" <<'AWK'
+/Required CI/ { print; print "| Required CI again (`ci.yml`) | own run | runner | no | push | diff | status |"; next }
+{ print }
+AWK
 run_fixture "$f" "workflow listed twice in Task cells fails" 1 "DUPLICATE WORKFLOW: 'ci.yml'"
 
 f="$scratch/dup-wf-step"
 make_fixture "$f"
-awk '
-  /^\| Gate \|/ { print; print; next }
-  { print }
-' "$scratch/clean/docs/conventions/lifecycle-map/README.md" >"$f/docs/conventions/lifecycle-map/README.md"
+edit_map "$f" <<'AWK'
+/^\| Gate \|/ { print; print; next }
+{ print }
+AWK
 run_fixture "$f" "duplicate step row for same workflow fails" 1 "DUPLICATE WORKFLOW ROW: 'triage.yml'"
 
 f="$scratch/stale-wf"
@@ -185,7 +193,7 @@ run_fixture "$f" "workflow in map deleted from disk fails as stale" 1 "STALE WOR
 
 f="$scratch/missing-heading"
 make_fixture "$f"
-printf '# Lifecycle map\n\nNo sections.\n' >"$f/docs/conventions/lifecycle-map/README.md"
+printf '# Lifecycle map\n\nNo sections.\n' >"$f/$MAP_REL"
 run_fixture "$f" "map missing required headings exits 2" 2 "missing ## Plugins heading"
 
 f="$scratch/bad-json"

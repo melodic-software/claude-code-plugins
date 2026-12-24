@@ -33,6 +33,11 @@ Describe 'ConvertTo-DetailMarkdown' -Tag 'lib' {
         $md | Should -Not -Match 'empty_list'
     }
 
+    It 'renders an empty object under strict mode' {
+        Set-StrictMode -Version 3.0
+        ConvertTo-DetailMarkdown -Detail ('{"a":1,"b":{}}' | ConvertFrom-Json) | Should -Match '\| `b` \| \{\} \|'
+    }
+
     It 'lists scalars before collections so counts survive truncation' {
         $detail = [ordered]@{ events = @(1, 2); total_events = 2 }
         $md = ConvertTo-DetailMarkdown -Detail $detail

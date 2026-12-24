@@ -64,8 +64,8 @@ reachability, and wiring are independent questions; ask all three.
 The reachability and wiring gates treat an `AGENTS.md`, at the root and in a subdirectory alike,
 as shadowed wherever a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` sits in the working
 directory or above it, and treat direct `AGENTS.md` reading as dependent on the CLI floor and
-session recorded in `skills/migrate/reference/sources.md`, "The minimum CLI version". A CI
-canary, recorded in that file under "The CI canary", observed the shadowing.
+session in records MS-20 and MS-21 of `../../context/verified-mechanics.md`. Its first-party
+finding 3 observed the shadowing.
 
 - **Pointer**: for when Claude Code reads `AGENTS.md` and when that support is unavailable, see
   <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md> and

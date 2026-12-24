@@ -3,6 +3,72 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.0] - 2026-12-24
+
+### Added
+
+- `ratchet.py check --base-ref <ref>` compares the ceilings file with the merge base. It fails on a raised or new ceiling, a changed command, field or ceiling shape, a removed counter, and `break_glass` switched on, unless the file's new `reasons` object gives a reason that the merge base does not have. A renamed file keeps its ceiling when the old path gives it up, and a new counter needs no reason.
+
+- `/toolchain:ratchet`: the suppression scanner it vendors finds suppressions of Biome, ty, selene, StyLua, yamllint, hadolint, gosec, ast-grep, typos, editorconfig-checker and flake8, and more spellings of the tools it already read. A count from a newly vendored copy can be higher: record the ceiling again.
+
+- `/toolchain:check`, `/toolchain:lint` and `/toolchain:setup` read an org layer. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes. A list is replaced whole; `requires` merges per command. An organization's record covers an ecosystem only while the repository has a file its `globs` match. When a named standards repository has no checkout, one line gives the command that adds it. `/toolchain:setup apply` writes only the keys that differ from the organization's record, and a `--propose-records` draft holds only the keys that record leaves out: `lane-record.mjs` refuses `globs` or a command that it sets.
+
+### Changed
+
+- The suppression scanner ends a line only at LF, CRLF or CR, so a form feed or a Unicode line separator in a file no longer shifts the reported line numbers, with or without `--diff`.
+
+- The suppression scanner's `--diff` also reports an added suppression in a file that has a lone carriage return above it.
+
+- When a count is above its ceiling, `ratchet.py check` also prints by how much, the command that prints the counts, how to fix it, and what is not a fix.
+
+- **Breaking on Windows only:** the suppression scanner of `/toolchain:ratchet` needs Python 3.12 or later there and exits 2 below it. Other systems keep 3.11. An older Python on Windows looks for programs in the working directory first, so a `git` program in the scanned repository could run in place of the one on `PATH`. Migration: install a current Python from https://www.python.org/downloads/, or set that version in the Windows CI job that runs a refreshed copy.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `/toolchain:ratchet` names every file the vendored suppression scanner needs. A copy of `suppression-scan.py` alone stopped with an import error.
+
+- The Python prerequisite names version 3.10 or later, the oldest version the scripts are checked against, instead of any Python 3.
+
+### Security
+
+- On Windows with Python 3.12 or later, a `git` program in the scanned repository no longer runs in place of the one on `PATH` when the ratchet's suppression scanner starts git.
+
+## [3.6.9] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [3.6.8] - 2026-12-23
+
+### Changed
+
+- The suppression scan does less repeated work per line and per file. Its output is unchanged.
+
+## [3.6.7] - 2026-12-23
+
+### Changed
+
+- The lane record script reads each cited file from git once per run instead of once per command.
+
+## [3.6.6] - 2026-12-23
+
+### Changed
+
+- Simplified the ceilings file validation in `ratchet.py`; behavior is unchanged.
+
+### Fixed
+
+- `/toolchain:ratchet` says that a linter's documentation page it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [3.6.5] - 2026-12-23
 
 ### Changed

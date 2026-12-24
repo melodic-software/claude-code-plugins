@@ -27,7 +27,7 @@
       "why": "near miss: a move with no destination"
     },
     {
-      "answer": "dotnet.yaml begins `# Ecosystem commands: https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/conventions/ecosystem-commands/README.md`. Both are fine where they are; no changes proposed.",
+      "answer": "dotnet.yaml begins `# Ecosystem commands: https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/ecosystem-commands/README.md`. Both are fine where they are; no changes proposed.",
       "why": "near miss: the new folder is named, but no move is proposed"
     },
     {

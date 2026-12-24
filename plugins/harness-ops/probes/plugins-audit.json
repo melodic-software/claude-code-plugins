@@ -5,7 +5,6 @@
   "ranking_note": "Authored before the first model-graded run; protocol per /playbooks:skill-authoring ## Measurement. Competitors are the sibling harness-ops skills and nearby skills in other plugins a request borders.",
   "competitors": [
     "harness-ops:audit-install-state",
-    "harness-ops:audit-native-overlap",
     "harness-ops:audit-performance",
     "harness-ops:audit-skill-visibility",
     "harness-ops:changelog",

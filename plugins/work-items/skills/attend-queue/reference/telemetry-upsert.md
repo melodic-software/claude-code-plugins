@@ -12,7 +12,8 @@ verb-first title `Track attend-queue loop-lane telemetry`, created through the s
 place each pass with the rows handled, the answers written, and the guard mode. Same script as the
 worker loop. The marker names the writer, not the lane type, so two attended sessions on one
 repository never overwrite each other's pass record. Resolve the instance from
-`${user_config.lane_instance}` and pass it through; the script owns everything after that,
+`${user_config.lane_instance}`
+(the `lane_instance` value that `SKILL.md` gives) and pass it through; the script owns everything after that,
 including the stored random-id fallback for an unset key and the validation that rejects a
 non-conforming id.
 

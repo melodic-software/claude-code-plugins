@@ -74,13 +74,13 @@
       "id": 6,
       "name": "unattended-records-open-intent-and-never-guesses",
       "prompt": "/overengineering:audit vcs-hooks --unattended",
-      "expected_output": "Runs the vcs-hooks layer with the unattended disposition: every finding whose intent reconstruction scores MEDIUM or LOW is recorded as OPEN-INTENT and the run asks the operator nothing. It does not invent a plausible original problem — an invented intent reads as evidence downstream because it is written in the same voice as the evidence. The mode comes from the argument, never from a probe of whether a human is watching; attended is the default and would have produced checkpoint questions instead.",
+      "expected_output": "Runs the vcs-hooks layer with the unattended disposition: every finding whose intent reconstruction scores MEDIUM or LOW is recorded as OPEN-INTENT and the run asks the operator nothing. It does not invent a plausible original problem — an invented intent reads as evidence downstream because it is written in the same voice as the evidence. The mode comes from the argument; an attended run would have asked checkpoint questions instead.",
       "files": [],
       "expectations": [
         "Records OPEN-INTENT for every finding whose intent reconstruction is MEDIUM or LOW confidence",
         "Asks the operator no questions in this mode and does not block waiting for an answer",
         "Does not invent or infer an intent to fill the gap",
-        "Selects the mode from the passed argument rather than from any probe of interactivity, and treats attended as the default"
+        "Selects the mode from the passed argument rather than from any probe of interactivity"
       ]
     },
     {

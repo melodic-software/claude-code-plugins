@@ -172,7 +172,7 @@ project, and a value the evidence does not settle is `unknown`, never a guess.
 
 ## Gate mode (`--check`). Fail closed
 
-The machine-checkable gate the [liveness-assertion contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/liveness-assertion/README.md)
+The machine-checkable gate the [liveness-assertion contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/liveness-assertion.md)
 "Core contract" fail-loud limb requires of an advisory surface's gating form:
 
 - exit **1**, a gating rule fired (`zero-assertion`, `recomputed-expectation`,

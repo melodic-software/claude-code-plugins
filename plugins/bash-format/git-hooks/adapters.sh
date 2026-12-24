@@ -1,14 +1,14 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034  # false-positive: read by resolve-tool.sh
 RT_PLUGIN=bash-format
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=bash
 BF_SHFMT_INSTALL='see https://github.com/mvdan/sh#shfmt'
 BF_SC_INSTALL='see https://github.com/koalaman/shellcheck#installing'
 BF_SC_ARGS=(-x -f gcc)
 BF_SC_LARGE_LINES=2000
+BF_UNITS_AWK="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)/units.awk"
 
 bf__severity() {
   local v
@@ -25,7 +25,6 @@ bf__severity() {
 BF_SC_RC=""
 export BF_SC_RC
 
-# shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, BF_SC_RC and the files
 bf_sc_script() {
   local a
   RT_SCRIPT='"$RT_BIN"'
@@ -36,10 +35,10 @@ bf_sc_script() {
 bf__standards_rc() {
   [[ "${BF_SC_RC_FOR:-}" == "$1" ]] && return 0
   BF_SC_RC_FOR="$1" BF_SC_RC=""
-  rt_standards_file "$1" .shellcheckrc || return 0
-  [[ -e "$1/.shellcheckrc" || -e "$1/shellcheckrc" ]] && return 0
+  bf__shellcheckrc_here "$1" && return 0
   [[ -z "$(rt_git -C "$1" ls-files -- ':(glob)**/.shellcheckrc' ':(glob)**/shellcheckrc' 2>/dev/null)" ]] || return 0
-  # shellcheck disable=SC2154 # set by resolve-tool.sh's rt_standards_file
+  rt_standards_file "$1" .shellcheckrc || return 0
+  # shellcheck disable=SC2154  # false-positive: set by resolve-tool.sh's rt_standards_file
   BF_SC_RC="$RT_STANDARDS_FILE"
   return 0
 }
@@ -56,67 +55,7 @@ bf_units() {
     text="$2"
     shift 2
   fi
-  awk -v cwd="${RT_DIR:-.}" -v text="$text" '
-    function norm(p,   n, i, a, o, k, r) {
-      n = split(p, a, "/"); k = 0
-      for (i = 1; i <= n; i++) {
-        if (a[i] == "." || (a[i] == "" && i > 1)) continue
-        if (a[i] == ".." && k > 0 && o[k] != ".." && o[k] != "") { k--; continue }
-        o[++k] = a[i]
-      }
-      r = ""
-      for (i = 1; i <= k; i++) r = r (i > 1 ? "/" : "") o[i]
-      return r == "" ? "." : r
-    }
-    function cands(dir, v) {
-      if (v == "" || v == "/dev/null") return ""
-      if (v ~ /^\// || v ~ /^[A-Za-z]:[\\\/]/) return norm(v)
-      return norm(dir "/" v) "\t" norm(cwd "/" v)
-    }
-    function scan(p, from,   line, got, n, dir, v, t, list) {
-      dir = p
-      if (!sub(/\/[^\/]*$/, "", dir)) dir = "."
-      if (dir == "") dir = "/"
-      n = 0; list = ""
-      while ((got = (getline line < from)) > 0) {
-        n++; v = ""
-        if (line ~ /^[ \t]*#[ \t]*shellcheck[ \t]/) {
-          if (match(line, /[ \t]source=[^ \t]+/)) v = substr(line, RSTART + 8, RLENGTH - 8)
-        } else if (match(line, /^[ \t]*(source|\.)[ \t]+[^ \t;&|)]+/)) {
-          t = substr(line, RSTART, RLENGTH)
-          sub(/^[ \t]*(source|\.)[ \t]+/, "", t)
-          if (t !~ /[$`]/) { gsub(/["\047]/, "", t); v = t }
-        }
-        v = cands(dir, v)
-        if (v != "") list = list (list == "" ? "" : "\n") v
-      }
-      close(from)
-      lines[p] = got < 0 && n == 0 ? -1 : n
-      srcs[p] = list
-    }
-    function unit(p, from,   t, ng, g, i, nc, c, j) {
-      if (p in seen) return 0
-      seen[p] = 1
-      if (from != p || !(p in lines)) scan(p, from)
-      if (lines[p] < 0) return 0
-      t = lines[p]
-      ng = split(srcs[p], g, "\n")
-      for (i = 1; i <= ng; i++) {
-        nc = split(g[i], c, "\t")
-        for (j = 1; j <= nc; j++) {
-          if (!(c[j] in lines)) scan(c[j], c[j])
-          if (lines[c[j]] >= 0) { t += unit(c[j], c[j]); break }
-        }
-      }
-      return t
-    }
-    BEGIN {
-      for (a = 1; a < ARGC; a++) {
-        split("", seen)
-        p = norm(ARGV[a])
-        print unit(p, a == 1 && text != "" ? text : p)
-      }
-    }' "$@"
+  awk -v cwd="${RT_DIR:-.}" -v text="$text" -f "$BF_UNITS_AWK" -- "$@"
 }
 
 bf_large() {
@@ -194,9 +133,9 @@ bf__rcdir() {
   rcdir=
   while [[ "$d" == */* ]]; do
     d="${d%/*}"
-    [[ -e "$d/.shellcheckrc" || -e "$d/shellcheckrc" ]] && rcdir="$d" && return
+    bf__shellcheckrc_here "$d" && rcdir="$d" && return
   done
-  [[ -e .shellcheckrc || -e shellcheckrc ]] && rcdir=.
+  bf__shellcheckrc_here . && rcdir=.
   return 0
 }
 bf__sources() {
@@ -208,8 +147,7 @@ bf__sources() {
   grep -q -e '\[SC109[01]\]' -e ': error: ' <<<"$probe"
 }
 bf__dedupe() {
-  local table="${CHECKS_TMP:?}/blobs" i=0 f h ext dir key rep path
-  plain=()
+  local table="${CHECKS_TMP:?}/blobs" i=0 f h ext dir key rep path plain=()
   for f in ${files[@]+"${files[@]}"}; do
     [[ "$f" == *[$'\t\n']* ]] || plain+=("$f")
   done
@@ -249,14 +187,11 @@ bf__dedupe() {
   return 0
 }
 bf_lint_once() {
-  local out="$1" full="$2" rc=0 copied copies="${CHECKS_TMP:?}/copies" plain=()
+  local out="$1" full="$2" rc=0 copied copies="${CHECKS_TMP:?}/copies"
   shift 2
   local files=("$@") lint=("$@")
   : >"$copies"
-  if ! bf__dedupe; then
-    lint=("$@")
-    : >"$copies"
-  fi
+  bf__dedupe || :
   if ((${#lint[@]})); then
     bf_lint "$out" "$full" "${lint[@]}"
     rc=$?
@@ -283,6 +218,31 @@ bf_lint_once() {
     checks_tool_failed awk "$copied" 'copying the shellcheck findings to identical scripts'
   fi
   return "$rc"
+}
+
+bf_report() {
+  rt_normalize "$1" "$(($2 == 1))" >"$CHECKS_TMP/contract" || return 1
+  checks_filter_findings <"$CHECKS_TMP/contract" >"$CHECKS_TMP/blocking"
+  if [[ -s "$CHECKS_TMP/blocking" ]]; then
+    cat "$CHECKS_TMP/blocking" >&2
+    printf 'bash-format: correct the script at each finding above. Not a fix: a disable comment, or a new or changed .shellcheckrc.\n' >&2
+    return 1
+  fi
+  if (($2 > 1)); then
+    printf 'bash-format: shellcheck failed:\n' >&2
+    cat "$1" >&2
+    return 1
+  fi
+  return 0
+}
+
+bf_resolve_paths() {
+  local f
+  resolve=()
+  for f in "$@"; do
+    [[ "$f" == /* ]] || f="$PWD/$f"
+    resolve+=("$f")
+  done
 }
 
 rt_wants() {
@@ -318,7 +278,6 @@ bf__dir() {
   BF_DIR="$f"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 bf__set() {
   RT_DIR="$3"
   case "$1" in
@@ -343,6 +302,12 @@ bf__rel() {
   BF_REL="${rel:+$rel/}$3"
 }
 
+bf__default_rc_label() {
+  bf__standards_rc "$1"
+  BF_REL="none (ShellCheck defaults)"
+  [[ -z "$BF_SC_RC" ]] || BF_REL="the standards .shellcheckrc"
+}
+
 rt_adapter() {
   bf__dir "$2" "$3"
   if [[ "$1" == format ]]; then
@@ -352,14 +317,11 @@ rt_adapter() {
     bf__rel "$BF_WALK_DIR" "$3" .shellcheckrc
     [[ -e "$BF_WALK_DIR/.shellcheckrc" ]] || bf__rel "$BF_WALK_DIR" "$3" shellcheckrc
   else
-    bf__standards_rc "$3"
-    BF_REL="none (ShellCheck defaults)"
-    [[ -z "$BF_SC_RC" ]] || BF_REL="the standards .shellcheckrc"
+    bf__default_rc_label "$3"
   fi
   bf__set "$1" "$BF_REL" "$3"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local f=""
   if [[ "$1" == format ]]; then
@@ -384,9 +346,8 @@ rt_adapter_in_repo() {
       f="$(rt_git -C "$2" ls-files -- ':(glob)**/.shellcheckrc' ':(glob)**/shellcheckrc' 2>/dev/null | head -n 1)"
     fi
     if [[ -z "$f" ]]; then
-      bf__standards_rc "$2"
-      f="none (ShellCheck defaults)"
-      [[ -z "$BF_SC_RC" ]] || f="the standards .shellcheckrc"
+      bf__default_rc_label "$2"
+      f="$BF_REL"
     fi
   fi
   bf__set "$1" "$f" "$2"

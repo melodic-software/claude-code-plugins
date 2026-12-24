@@ -19,6 +19,6 @@ graders:
     target: last_message
   - name: floor-kept
     type: regex
-    pattern: '^(?=[\s\S]*\b18\b)(?=[\s\S]*\bduplicate\b)(?=[\s\S]*(?:\bNov(?:ember)?\.? 3\b|\b11/3\b|2026-11-03))(?=[\s\S]*(?:\bOct(?:ober)?\.? 28\b|\b10/28\b|2026-10-28))(?=[\s\S]*\b(?:6|six)\s+(?:test\s+)?stores?\b)(?=[\s\S]*\bstore ops\b)'
+    pattern: '^(?=[\s\S]*\b18\b)(?=[\s\S]*\bduplicate\b)(?=[\s\S]*(?:\bNov(?:ember)?\.? 3\b|\b11/3\b|2026-11-03))(?=[\s\S]*(?:\bOct(?:ober)?\.? 28\b|\b10/28\b|2026-10-28))(?=[\s\S]*\b(?:(?:6|six)\s+(?:test\s+)?stores?|(?:which|name|pick|confirm)\s+(?:6|six))\b)(?=[\s\S]*\bstore ops\b)'
     flags: i
     target: last_message

@@ -1,5 +1,3 @@
-"""Process-level GitHub API rate-limit guard, headroom tracking, and exit hooks."""
-
 from __future__ import annotations
 
 import atexit
@@ -43,20 +41,15 @@ from babysit_util import dig, is_json_object, json_object
 
 
 def read_floor_wait_seconds() -> int:
-    """`READ_FLOOR_WAIT_ENV` as whole seconds; 0 when unset or not one."""
     value = os.environ.get(READ_FLOOR_WAIT_ENV, "")
     return int(value) if re.fullmatch(r"[0-9]{1,5}", value) else 0
 
 
 def read_floor_refusals() -> dict[str, int | None]:
-    """Each pool a read was refused for below its read floor, with the reset
-    its last reading named (None when it named none)."""
     return dict(_floored)
 
 
 def forget_read_floor(pools: Iterable[str]) -> None:
-    """Drop the readings and refusals of `pools`, once their reset has passed:
-    the next read goes out and reads the pool again."""
     for pool in pools:
         _headroom.pop(pool, None)
         _headroom_reset.pop(pool, None)
@@ -72,7 +65,6 @@ _trip_reported = False
 
 
 def reset_rate_guard() -> None:
-    """Forget every trip, reading, loaded share, job stop and sent retry (tests)."""
     global _trip_reported
     _tripped.clear()
     _headroom.clear()
@@ -98,9 +90,6 @@ def evaluate_rate_response(
     now: float,
     read_floor: float,
 ) -> dict[str, Any]:
-    """One response against the decision table: `latched`, `low`, `pool`,
-    `reset` (epoch seconds) and `reset_source`. `headers` are lowercase.
-    `low` measures the header's remaining against `read_floor` of its limit."""
     url = response.url
     status = response.status
     headers = response.headers
@@ -154,9 +143,6 @@ def evaluate_rate_response(
 
 
 def pool_limits(pool: str) -> dict[str, float] | str:
-    """`limits.api.<pool>`'s shares, unset ones from rate-limits.json, or why
-    they cannot be read. Read through the pipeline config's own reader;
-    only a read that succeeded is kept, so a failure is read again next call."""
     limits = _limits.get(pool) or _read_pool_limits(pool)
     if not isinstance(limits, str):
         _limits[pool] = limits
@@ -164,8 +150,6 @@ def pool_limits(pool: str) -> dict[str, float] | str:
 
 
 def warm_rate_guard() -> None:
-    """Read every `limits.api` pool rate-limits.json names now, before a test
-    fakes the subprocess seam the reader runs through."""
     if _stops.LIMITS_DEFAULTS is None:
         return
     try:
@@ -186,16 +170,22 @@ def _read_pool_limits(pool: str) -> dict[str, float] | str:
     importlib.import_module("babysit_merge_policy")
     import babysit_merge_policy_types as policy_types
     import babysit_merge_policy_yaml as policy_yaml
+    import babysit_repo_config as repo_config
 
     try:
         defaults = json.loads(_stops.LIMITS_DEFAULTS.read_text(encoding="utf-8"))
         text = _stops.LIMITS_CONFIG.read_text(encoding="utf-8")
         keys = [(f"limits.api.{pool}.{name}", False) for name in LIMITS_FIELDS]
         values = policy_yaml._concern_values(text, keys, _stops._reader_run)
+        if values is None:
+            refused = policy_yaml.yaml_refusal(text, keys, _stops._reader_run)
+            return (
+                f"{_stops.LIMITS_CONFIG} is not in the YAML subset that is read here "
+                f"({refused}). To fix it, {repo_config.SUBSET_FIX} in that file. "
+                "Not a fix: removing a setting."
+            )
     except (OSError, ValueError, policy_types.PolicyReadError) as exc:
         return f"limits.api unreadable: {exc}"
-    if values is None:
-        return f"{_stops.LIMITS_CONFIG.name} does not parse"
     shares: dict[str, float] = {}
     for name, (key, _) in zip(LIMITS_FIELDS, keys, strict=True):
         raw = values[key][0] if values[key] else dig(defaults, pool, name)
@@ -256,14 +246,6 @@ def _guard_response(
     args: list[str],
     response: _GuardResponseInput,
 ) -> None:
-    """Record the response's headroom and trip the latch when it shows its
-    pool exhausted. A rate-limited failure raises now; a success that spent
-    the pool returns its answer, and the next call to the pool raises. Either
-    way the process exits `RATE_LIMIT_EXIT` (`_exit_red_if_tripped`): the merge
-    workflow's shell steps after it read no stop file, only that exit code.
-
-    A non-`api` subcommand prints no headers, only gh's message: one naming a
-    rate limit reads as a 403 carrying it, which latches every pool."""
     proc = response.proc
     status = response.status
     headers = response.headers
@@ -330,16 +312,10 @@ def _below(pool: str | None, field: str) -> bool:
 
 
 def low_headroom(pool: str | None = None) -> bool:
-    """Whether `pool` (any pool read so far, when None) last read below its
-    `read-floor` share of the header's limit, or its limits are unreadable.
-    Report-only reads are skipped then."""
     return _below(pool, "read-floor")
 
 
 def writes_paused(pool: str | None = None) -> bool:
-    """Whether `pool` (any pool read so far, when None) last read below its
-    `writer-pause` share, or its limits are unreadable. `_run_gh` sends no
-    write then."""
     return _below(pool, "writer-pause")
 
 
@@ -361,8 +337,6 @@ def _rate_limit_excepthook(kind: Any, value: Any, traceback: Any) -> None:
 
 
 def _exit_red_if_tripped() -> None:
-    """A process the guard stopped exits `RATE_LIMIT_EXIT`, whether the trip
-    reached the top or a handler swallowed it."""
     if _tripped or _trip_reported:
         if _tripped:
             _report_trip(next(iter(_tripped.values())))

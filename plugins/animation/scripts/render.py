@@ -1,30 +1,8 @@
 #!/usr/bin/env python3
-"""Render a scene module to a frame folder (and optionally encode it): the one entry point for every render.
-
-usage: render.py <scene.js> <out dir> (--fps N | --drawings K0-K1|k,k,...) [--query Q] [--root DIR ...]
-                 [--shots shots.json] [--backend native] [--encode none|mp4|webm|gif] [--workers N]
-                 [--playwright-core DIR]
-Serves, over one loopback server on an OS-chosen port, the scene's directory, then this scripts/ directory
-(render.html, ink.js), then each --root in order; a path resolves to the first root holding it. Opens
-render.html?scene=<scene file>&<query> in headless Chromium through capture.mjs and writes
-  --fps N        every frame of the film, fNNNN.png (frame i shows t = i / N)
-  --drawings     one dNNN.png per drawing through window.renderDrawing(k)
-Capture starts once the scene module, its top-level awaits included, has finished loading (render.html's
-window.sceneReady). --shots compares the film's render.json with that shot list (fps, size, duration, frame count)
-before anything is encoded.
-plus render.json {scene, adapter, adapter_version, browser_build, fps, size, frames, duration}. --encode writes the
-frame folder to <out dir>.<fmt> beside it. --playwright-core is forwarded to capture.mjs; an empty value or an
-unsubstituted ${...} placeholder counts as unset.
-exit 0  every requested frame written, render.json written
-exit 1  the scene failed: a page error, a missing or non-positive DURATION, a missing renderDrawing, or a film that
-        does not match --shots
-exit 2  a prerequisite is missing (the remedy is printed)
-Backends, the selection rule and the license notice a non-native backend must print: reference/backends.md.
-"""
-
 import argparse
 import functools
 import http.server
+import itertools
 import json
 import os
 import shutil
@@ -46,8 +24,6 @@ FORMATS = {fmt: f"animation-{fmt}" for fmt in ("mp4", "webm", "gif")}
 
 
 class Roots(http.server.SimpleHTTPRequestHandler):
-    """Serve several directories as one: a path resolves to the first root that holds it."""
-
     def __init__(self, *a, roots, **kw):
         self.roots = roots
         super().__init__(*a, directory=roots[0], **kw)
@@ -68,7 +44,6 @@ class Roots(http.server.SimpleHTTPRequestHandler):
 
 
 def ks(spec):
-    """K0-K1 or k,k,... -> list of drawing numbers."""
     if "-" in spec:
         k0, k1 = map(int, spec.split("-"))
         return list(range(k0, k1 + 1))
@@ -86,7 +61,6 @@ class RenderOptions:
 
 
 def render(scene, out, options=None):
-    """Capture a scene into out; return the render.json dict. Exits 1 when the scene fails, 2 when a tool is missing."""
     opts = options or RenderOptions()
     fps, drawings = opts.fps, opts.drawings
     prereq.require(["node"])
@@ -113,7 +87,7 @@ def render(scene, out, options=None):
         node = shutil.which("node")
         if node is None:
             sys.exit("render: node not found on PATH")
-        r = subprocess.run(  # noqa: S603  # resolved node binary running bundled capture.mjs
+        r = subprocess.run(  # noqa: S603  # false-positive: node from PATH runs the bundled capture.mjs
             [
                 node,
                 str(HERE / "capture.mjs"),
@@ -153,7 +127,6 @@ def render(scene, out, options=None):
 
 
 def encoders(fmt):
-    """The prereq rows fmt's profile names: the encoders prereq checks ffmpeg for (mp4's H.264 encoder)."""
     return [
         arg
         for arg in media_encode.PROFILES[FORMATS[fmt]]["video"]
@@ -162,8 +135,6 @@ def encoders(fmt):
 
 
 def encode(frames, fmt, fps, out):
-    """The one ffmpeg write path: pipe BGR images (an iterable, each held as many frames as it repeats) as rawvideo
-    bgr24 at fps into out; return out."""
     prereq.require(["ffmpeg", *encoders(fmt)])
     frames = iter(frames)
     first = next(frames)
@@ -171,7 +142,7 @@ def encode(frames, fmt, fps, out):
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
         sys.exit("render: ffmpeg not found on PATH")
-    p = subprocess.Popen(  # noqa: S603  # resolved ffmpeg binary with profile encoding args
+    p = subprocess.Popen(  # noqa: S603  # false-positive: ffmpeg from PATH with a built-in encode profile
         [
             ffmpeg,
             "-v",
@@ -196,8 +167,7 @@ def encode(frames, fmt, fps, out):
     if pipe is None:
         raise RuntimeError("ffmpeg stdin pipe unavailable")
     try:
-        pipe.write(first.tobytes())
-        for img in frames:
+        for img in itertools.chain([first], frames):
             pipe.write(img.tobytes())
         pipe.close()
     except BrokenPipeError:
@@ -209,7 +179,6 @@ def encode(frames, fmt, fps, out):
 
 
 def folder(out):
-    """The frame folder's fNNNN.png images in frame order, read as BGR."""
     import cv2
 
     for f in workdir.frames(out):

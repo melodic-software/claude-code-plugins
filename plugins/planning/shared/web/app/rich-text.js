@@ -4,19 +4,18 @@ const MQ = /(?:^|[^\p{L}\p{N}])@([^\s@][^@\n]{0,39}|)$/u;
 
 export function initRichText(ctx) {
   const { Core, E, root, ui, on, isMe, disp, btn, lbtn, claudeAv } = ctx;
-  const MN = { labels: null, re: null };
+  const MN = { labels: null, re: null, by: null };
   function mentionRe() {
     const labels = Core.mentionLabels();
-    if (labels !== MN.labels) { MN.labels = labels; MN.re = Core.labelRe([...labels, ["someone", ""]]); }
+    if (labels !== MN.labels) Object.assign(MN, { labels, re: Core.labelRe([...labels, ["someone", ""]]), by: new Map(labels.map(([l, p]) => [l.toLowerCase(), p])) });
     return MN.re;
   }
   function withMentions(parent, s) {
     const re = s.includes("@") ? mentionRe() : null;
     if (!re) { parent.append(s); return; }
-    const by = new Map(Core.mentionLabels().map(([l, p]) => [l.toLowerCase(), p]));
     let i = 0;
     for (const m of s.matchAll(re)) {
-      const at = m.index + m[1].length, pid = by.get(m[2].toLowerCase()) || "";
+      const at = m.index + m[1].length, pid = MN.by.get(m[2].toLowerCase()) || "";
       if (at > i) parent.append(s.slice(i, at));
       parent.append(E("span", "vf-mention" + (pid && isMe(pid) ? " vf-mention-me" : ""), "@" + m[2]));
       i = at + 1 + m[2].length;
@@ -155,8 +154,8 @@ export function initRichText(ctx) {
   }
 
   Object.assign(ctx, {
-    setRich, clampBox, fillClamp, paintClamp, measure, measureAll,
-    mentionBox, closeMention, mentionCheck, paintMention, pickMention, reveal, Kit, copyOut,
+    setRich, clampBox, fillClamp, measureAll,
+    mentionBox, paintMention, Kit, copyOut,
   });
   ctx.dom.mentionBox = mentionBox;
 }

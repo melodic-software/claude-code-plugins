@@ -127,14 +127,12 @@ function addFrame(buf, t, t0, extra = {}) {
 
 const shoot = () => page.screenshot({ type: 'png', scale: 'device', animations: 'allow', caret: 'initial', timeout: 3000 });
 
-/** A screenshot of a page held still, so a slow one is simply taken again. */
 async function shootHeld() {
   for (let left = 2; ; left--) {
     try { return await shoot(); } catch (e) { if (!left) throw e; }
   }
 }
 
-/** Waits until two frames were captured after `t`. */
 async function twoFramesAfter(step, t) {
   const asked = now();
   if (!capturing) throw new Error(`step ${step}: nothing is being captured; open the page with demo.goto`);
@@ -149,8 +147,6 @@ async function stopCapture() {
   await grabber;
 }
 
-/** Slows the page's animations by animSlow from here to the step's settle: declarative ones by playback rate,
- *  script-driven ones by stepping the page clock, when the first goto installed it. */
 async function openSpan(step) {
   span = { step, t: now(), stepping: null, live: true };
   await setPlaybackRate(1 / animSlow);
@@ -230,6 +226,22 @@ async function settle(step, extra = {}) {
   }
 }
 
+async function approach(step, target, block) {
+  const box = await boxOf(target);
+  const at = centerOf(box);
+  const blk = block ? await boxOf(block) : null;
+  const url = page.url();
+  await demo.moveTo(step, at);
+  await page.waitForTimeout(250);
+  return { at, box, block: blk, url };
+}
+
+async function press() {
+  await page.mouse.down();
+  await page.waitForTimeout(60);
+  await page.mouse.up();
+}
+
 const demo = {
   page, width: W, height: H, union, boxOf,
   async goto(url, { clock = false, ...opts } = {}) {
@@ -264,24 +276,13 @@ const demo = {
     mouse = { ...p };
   },
   async click(step, target, { block = null, animate = false } = {}) {
-    const box = await boxOf(target);
-    const at = centerOf(box);
-    const blk = block ? await boxOf(block) : null;
-    const url = page.url();
-    await demo.moveTo(step, at);
-    await page.waitForTimeout(250);
+    const { at, ...seen } = await approach(step, target, block);
     if (animate) await openSpan(step);
-    mark('click', { step, ...at, box, block: blk, url });
-    await page.mouse.down();
-    await page.waitForTimeout(60);
-    await page.mouse.up();
+    mark('click', { step, ...at, ...seen });
+    await press();
   },
   async hover(step, target, { block = null, hold = null } = {}) {
-    const box = await boxOf(target);
-    const at = centerOf(box);
-    const blk = block ? await boxOf(block) : null;
-    await demo.moveTo(step, at);
-    await page.waitForTimeout(250);
+    const { at, box, block: blk } = await approach(step, target, block);
     mark('hover', { step, ...at, box, block: blk, hold });
     const t = now();
     await page.waitForTimeout(1000 * (hold ?? cfg.pacing.hold));
@@ -290,21 +291,14 @@ const demo = {
   async animate(step, { target, ms, block = null } = {}) {
     if (!(ms > 0)) throw new Error(`step ${step}: demo.animate needs ms, the length of the motion to record`);
     if (!clocked) throw new Error(`step ${step}: demo.animate needs the page clock; pass { clock: true } to the first demo.goto`);
-    const box = await boxOf(target);
-    const at = centerOf(box);
-    const blk = block ? await boxOf(block) : null;
-    const url = page.url();
-    await demo.moveTo(step, at);
-    await page.waitForTimeout(250);
+    const { at, ...seen } = await approach(step, target, block);
     await stopCapture();
     await setPlaybackRate(0);
     await holdClock(page);
     await page.evaluate(installSeek);
     const t = now(), count = Math.round((ms * FPS) / 1000) + 1;
-    events.push({ name: 'click', t, step, ...at, box, block: blk, url });
-    await page.mouse.down();
-    await page.waitForTimeout(60);
-    await page.mouse.up();
+    events.push({ name: 'click', t, step, ...at, ...seen });
+    await press();
     await page.waitForTimeout(60);
     const msAt = (k) => Math.round((k * 1000) / FPS);
     for (let k = 0; k < count; k++) {

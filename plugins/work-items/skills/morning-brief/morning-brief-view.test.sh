@@ -30,7 +30,7 @@ if [[ -z "$chrome" ]]; then
   done
 fi
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 FAILED=0
@@ -40,6 +40,14 @@ fail() {
   FAILED=$((FAILED + 1))
 }
 check() { if [[ "$2" == 1 ]]; then pass "$1"; else fail "$1"; fi; }
+
+mkdir -p "$TMP/partial/jq"
+cp "$BRIEF" "$TMP/partial/"
+ln -s "$SCRIPT_DIR/scripts/lib" "$TMP/partial/lib"
+rc=0
+err="$(bash "$TMP/partial/morning-brief.sh" 2>&1)" || rc=$?
+check "a missing jq program stops the brief with exit 4" "$((rc == 4))"
+check "and the error names the program" "$([[ "$err" == *"work-status.jq"* ]] && echo 1)"
 
 HOSTILE='<script>globalThis.pwned = 1</script><img src=x onerror="document.title=pwned">'
 

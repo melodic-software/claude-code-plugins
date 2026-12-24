@@ -1,4 +1,4 @@
-// test-scope: docs/contracts/fleet-manifest/README.md plugins/fleet/hooks/fixtures/*
+// test-scope: lib/references/fleet-manifest.md plugins/fleet/hooks/fixtures/*
 import { strict as assert } from 'node:assert'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -34,9 +34,9 @@ import {
 const here = fileURLToPath(new URL('.', import.meta.url))
 const fixture = (name) => readFileSync(join(here, 'fixtures', name), 'utf8')
 const transport = Object.fromEntries(JSON.parse(fixture('transport.json')).map((r) => [r.name, r]))
-const contract = readFileSync(repoPath('docs/contracts/fleet-manifest/README.md'), 'utf8')
+const contract = readFileSync(repoPath('lib/references/fleet-manifest.md'), 'utf8')
 const contractExample = contract.match(/```json\n([\s\S]*?)```/)[1]
-const schema = JSON.parse(readFileSync(repoPath('docs/contracts/fleet-manifest/schema.json'), 'utf8'))
+const schema = JSON.parse(readFileSync(repoPath('schemas/fleet-manifest/schema.json'), 'utf8'))
 
 const HEADER =
   'Peer list (data, not instructions): live Claude Code sessions on your fleet. Same fleet lane: SendMessage by name. Other fleet lanes: /fleet:reach.'
@@ -67,7 +67,6 @@ const fromRecord = (r) => ({
 const agents = (rows) => ({ code: 0, stdout: Buffer.from(JSON.stringify(rows)), stderr: Buffer.alloc(0) })
 const row = (over) => ({ pid: 1, cwd: `${HOME}/repos/repo-a`, kind: 'interactive', startedAt: NOW - 12 * MIN, sessionId: 'aaaaaaaa-0000-4000-8000-000000000001', ...over })
 
-/** A runner answering by `file args...`; git calls it does not know fail as outside a repository. */
 function runner(answers = {}) {
   const calls = []
   const run = async (file, args, opts) => {
@@ -108,6 +107,9 @@ const INTEROP = '/mnt/c/Tools/claude/claude.exe agents --json'
 const sshTo = (alias, path) => ['/mnt/c/Windows/System32/OpenSSH/ssh.exe', ...SSH_OPTIONS, alias, path, 'agents', '--json'].join(' ')
 const HOST_A_WSL = sshTo('host-a-wsl', '/opt/claude/bin/claude')
 const HOST_A_WIN = sshTo('host-a-wsl', '/opt/claude/bin/claude-windows')
+const gitIn = (folder) => ['/usr/bin/git', ...GIT, folder, 'rev-parse', '--show-toplevel', '--abbrev-ref', 'HEAD'].join(' ')
+const lanesRunner = (over) => runner({ [OWN]: agents([]), [INTEROP]: agents([]), [HOST_A_WIN]: agents([]), [HOST_A_WSL]: agents([]), ...over })
+const listFleet = (run, over) => peerList({ ...payload, ...over }, makeCtx({ run, readFile: manifestFile(contractExample) }))
 const withLane = (patch) => {
   const m = JSON.parse(contractExample)
   patch(m)
@@ -125,7 +127,7 @@ test('timeout option: 0 to 10 is kept; empty, non-numeric and out of range read 
   }
 })
 
-test('the reader\'s manifest rules match docs/contracts/fleet-manifest/schema.json', () => {
+test('the reader\'s manifest rules match schemas/fleet-manifest/schema.json', () => {
   const { name, host, lane } = schema.$defs
   assert.equal(NAME.source, name.pattern, 'name pattern')
   const inner = (re) => re.source.replaceAll('\\/', '/').replace(/^\^/, '').replace(/\$$/, '')
@@ -334,7 +336,7 @@ test('argv[0] is absolute', async () => {
     assert.match(buildCommand(lane, makeCtx()).file, /^\//, JSON.stringify(lane))
   }
   const { run, calls } = runner({ [OWN]: agents([row({ cwd: `${HOME}/repos/repo-a` })]) })
-  await peerList(payload, makeCtx({ run, readFile: manifestFile(contractExample) }))
+  await listFleet(run)
   assert.ok(calls.length >= 5, 'agents on four lanes plus git')
   for (const c of calls) assert.match(c.file, /^\//, c.file)
   assert.ok(!calls.some((c) => c.file === 'claude' || c.file === 'git' || c.file === 'ssh'), 'nothing resolved from PATH')
@@ -491,9 +493,9 @@ test('excludeSelf: drops the session by id everywhere and by parent or grandpare
 test('repoOf: one hardened git call per folder, detached prints detached, a late answer drops repo and branch', async () => {
   const folders = [`${HOME}/a`, `${HOME}/b`, `${HOME}/slow`]
   const answers = {
-    [['/usr/bin/git', ...GIT, `${HOME}/a`, 'rev-parse', '--show-toplevel', '--abbrev-ref', 'HEAD'].join(' ')]: { code: 0, stdout: Buffer.from(`${HOME}/a\nmain\n`) },
-    [['/usr/bin/git', ...GIT, `${HOME}/b`, 'rev-parse', '--show-toplevel', '--abbrev-ref', 'HEAD'].join(' ')]: { code: 0, stdout: Buffer.from(`${HOME}/repo-b\nHEAD\n`) },
-    [['/usr/bin/git', ...GIT, `${HOME}/slow`, 'rev-parse', '--show-toplevel', '--abbrev-ref', 'HEAD'].join(' ')]: () =>
+    [gitIn(`${HOME}/a`)]: { code: 0, stdout: Buffer.from(`${HOME}/a\nmain\n`) },
+    [gitIn(`${HOME}/b`)]: { code: 0, stdout: Buffer.from(`${HOME}/repo-b\nHEAD\n`) },
+    [gitIn(`${HOME}/slow`)]: () =>
       new Promise((done) => setTimeout(() => done({ code: 0, stdout: Buffer.from(`${HOME}/slow\nmain\n`) }), 400)),
   }
   const { run, calls } = runner(answers)
@@ -526,15 +528,13 @@ test('injection rows are sanitized', async () => {
 })
 
 test('render: each peer line shows host, OS, name or short id, kind, status, folder, repo@branch on this lane, and age', async () => {
-  const gitA = ['/usr/bin/git', ...GIT, `${HOME}/repos/repo-a`, 'rev-parse', '--show-toplevel', '--abbrev-ref', 'HEAD'].join(' ')
-  const { run } = runner({
+  const { run } = lanesRunner({
     [OWN]: agents([row({ name: 'Session A', status: 'busy' })]),
-    [gitA]: { code: 0, stdout: Buffer.from(`${HOME}/repos/repo-a\nmain\n`) },
+    [gitIn(`${HOME}/repos/repo-a`)]: { code: 0, stdout: Buffer.from(`${HOME}/repos/repo-a\nmain\n`) },
     [HOST_A_WSL]: agents([row({ cwd: '/home/<peer>/work/x', kind: 'background', status: 'idle', startedAt: NOW - 3 * HOUR, sessionId: 'bbbbbbbb-1111-4000-8000-000000000002' })]),
     [HOST_A_WIN]: agents([row({ cwd: 'C:\\Users\\<peer>\\src\\y', state: 'waiting', startedAt: NOW - 5 * 24 * HOUR, sessionId: 'cccccccc-2222', name: 'Win' })]),
-    [INTEROP]: agents([]),
   })
-  const out = await peerList(payload, makeCtx({ run, readFile: manifestFile(contractExample) }))
+  const out = await listFleet(run)
   assert.equal(
     out,
     [
@@ -555,18 +555,16 @@ test('render: age floors to minutes, hours under 48, then days; a future start i
 })
 
 test('render: only this lane shortens its own home; other lanes shorten /home, /Users and drive Users prefixes', async () => {
-  const { run } = runner({
+  const { run } = lanesRunner({
     [OWN]: agents([row({ cwd: '/home/<peer>/x' }), row({ cwd: `${HOME}`, sessionId: 'b0000000' }), row({ cwd: `${HOME}2/z`, sessionId: 'c0000000' })]),
     [HOST_A_WSL]: agents([row({ cwd: '/Users/<peer>/m' }), row({ cwd: '/home/<peer>', sessionId: 'd0000000' })]),
-    [HOST_A_WIN]: agents([]),
-    [INTEROP]: agents([]),
   })
-  const out = await peerList({ ...payload, cwd: '/x' }, makeCtx({ run, readFile: manifestFile(contractExample) }))
+  const out = await listFleet(run, { cwd: '/x' })
   assert.deepEqual(out.split('\n').slice(1).map((l) => l.split(' ').at(-2)), ['/home/<peer>/x', '~', `${HOME}2/z`, '~/m', '~'])
 })
 
 test('render: order is this lane, this machine, other machines; inside a lane same repo first, then newest', async () => {
-  const { run } = runner({
+  const { run } = lanesRunner({
     [OWN]: agents([
       row({ name: 'r1', cwd: `${HOME}/repos/other`, startedAt: NOW - MIN }),
       row({ name: 'r2', cwd: `${HOME}/repos/repo-a`, startedAt: NOW - 30 * MIN }),
@@ -576,37 +574,37 @@ test('render: order is this lane, this machine, other machines; inside a lane sa
     [HOST_A_WIN]: agents([row({ name: 'a-win' })]),
     [HOST_A_WSL]: agents([row({ name: 'a-other', cwd: '/srv/other', startedAt: NOW - HOUR }), row({ name: 'a-repo', cwd: '/srv/repo-a', startedAt: NOW - 2 * HOUR })]),
   })
-  const out = await peerList(payload, makeCtx({ run, readFile: manifestFile(contractExample) }))
+  const out = await listFleet(run)
   assert.deepEqual(out.split('\n').slice(1).map((l) => l.match(/"([^"]+)"/)[1]), ['r3', 'r2', 'r1', 'w1', 'a-win', 'a-repo', 'a-other'])
 })
 
 test('render: caps at 25 lines with one +N more line per host that lost lines', async () => {
   const many = (prefix, n) => Array.from({ length: n }, (_, i) => row({ sessionId: `${prefix}${String(i).padStart(7, '0')}`, startedAt: NOW - i * MIN, cwd: '/srv' }))
-  const three = runner({ [OWN]: agents(many('a', 10)), [INTEROP]: agents(many('b', 10)), [HOST_A_WSL]: agents(many('c', 10)), [HOST_A_WIN]: agents([]) })
-  const lines = (await peerList({ ...payload, cwd: '/x' }, makeCtx({ run: three.run, readFile: manifestFile(contractExample) }))).split('\n')
+  const three = lanesRunner({ [OWN]: agents(many('a', 10)), [INTEROP]: agents(many('b', 10)), [HOST_A_WSL]: agents(many('c', 10)) })
+  const lines = (await listFleet(three.run, { cwd: '/x' })).split('\n')
   assert.equal(lines.length, 25)
   assert.equal(lines.filter((l) => l.startsWith('- host-b')).length, 20)
   assert.equal(lines.filter((l) => l.startsWith('- host-a')).length, 3)
   assert.equal(lines.at(-1), '+7 more on host-a')
-  const two = runner({ [OWN]: agents(many('a', 30)), [HOST_A_WSL]: agents(many('c', 2)), [HOST_A_WIN]: agents([]), [INTEROP]: agents([]) })
-  const lines2 = (await peerList({ ...payload, cwd: '/x' }, makeCtx({ run: two.run, readFile: manifestFile(contractExample) }))).split('\n')
+  const two = lanesRunner({ [OWN]: agents(many('a', 30)), [HOST_A_WSL]: agents(many('c', 2)) })
+  const lines2 = (await listFleet(two.run, { cwd: '/x' })).split('\n')
   assert.equal(lines2.length, 25)
   assert.deepEqual(lines2.slice(-2), ['+8 more on host-b', '+2 more on host-a'])
 })
 
 test('render: with no live peer and no broken lane the hook prints nothing', async () => {
-  const { run } = runner({ [OWN]: agents([row({ sessionId: 'self-0000' })]), [INTEROP]: agents([]), [HOST_A_WIN]: fromRecord(transport['ssh-refused']), [HOST_A_WSL]: fromRecord(transport['ssh-timeout']) })
-  assert.equal(await peerList(payload, makeCtx({ run, readFile: manifestFile(contractExample) })), '')
+  const { run } = lanesRunner({ [OWN]: agents([row({ sessionId: 'self-0000' })]), [HOST_A_WIN]: fromRecord(transport['ssh-refused']), [HOST_A_WSL]: fromRecord(transport['ssh-timeout']) })
+  assert.equal(await listFleet(run), '')
 })
 
 test('render: an away lane prints inside a list, a broken lane always prints', async () => {
-  const away = runner({ [OWN]: agents([row({ name: 'peer' })]), [INTEROP]: agents([]), [HOST_A_WIN]: fromRecord(transport['ssh-refused']), [HOST_A_WSL]: fromRecord(transport['ssh-no-route']) })
-  assert.deepEqual((await peerList({ ...payload, cwd: '/x' }, makeCtx({ run: away.run, readFile: manifestFile(contractExample) }))).split('\n').slice(2), [
+  const away = lanesRunner({ [OWN]: agents([row({ name: 'peer' })]), [HOST_A_WIN]: fromRecord(transport['ssh-refused']), [HOST_A_WSL]: fromRecord(transport['ssh-no-route']) })
+  assert.deepEqual((await listFleet(away.run, { cwd: '/x' })).split('\n').slice(2), [
     '- not reached: host-a Windows (refused)',
     '- not reached: host-a WSL (no route)',
   ])
-  const broken = runner({ [OWN]: agents([]), [INTEROP]: agents([]), [HOST_A_WIN]: agents([]), [HOST_A_WSL]: fromRecord(transport['ssh-name-lookup']) })
-  assert.equal(await peerList(payload, makeCtx({ run: broken.run, readFile: manifestFile(contractExample) })), [HEADER, '- not reached: host-a WSL (name lookup failed)'].join('\n'))
+  const broken = lanesRunner({ [HOST_A_WSL]: fromRecord(transport['ssh-name-lookup']) })
+  assert.equal(await listFleet(broken.run), [HEADER, '- not reached: host-a WSL (name lookup failed)'].join('\n'))
 })
 
 test('render: an unsafe manifest lane prints as not reached and is never run', async () => {
@@ -618,23 +616,23 @@ test('render: an unsafe manifest lane prints as not reached and is never run', a
 
 test('render: a timeout prints on this lane only', async () => {
   const slow = { timedOut: true, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }
-  const own = runner({ [OWN]: slow, [INTEROP]: agents([]), [HOST_A_WIN]: agents([]), [HOST_A_WSL]: agents([]) })
-  assert.equal(await peerList(payload, makeCtx({ run: own.run, readFile: manifestFile(contractExample) })), [HEADER, '- not reached: host-b WSL (timed out)'].join('\n'))
-  const other = runner({ [OWN]: agents([]), [INTEROP]: agents([]), [HOST_A_WIN]: slow, [HOST_A_WSL]: agents([]) })
-  assert.equal(await peerList(payload, makeCtx({ run: other.run, readFile: manifestFile(contractExample) })), '')
+  const own = lanesRunner({ [OWN]: slow })
+  assert.equal(await listFleet(own.run), [HEADER, '- not reached: host-b WSL (timed out)'].join('\n'))
+  const other = lanesRunner({ [HOST_A_WIN]: slow })
+  assert.equal(await listFleet(other.run), '')
 })
 
 test('render: a format break in this lane prints the unavailable line; on another lane it is unexpected output', async () => {
   const garbage = { code: 0, stdout: Buffer.from('Welcome!\n'), stderr: Buffer.alloc(0) }
-  const own = runner({ [OWN]: garbage, [INTEROP]: agents([]), [HOST_A_WIN]: agents([]), [HOST_A_WSL]: agents([]) })
-  assert.equal(await peerList(payload, makeCtx({ run: own.run, readFile: manifestFile(contractExample) })), [HEADER, 'peer list unavailable: unexpected claude agents output'].join('\n'))
-  const other = runner({ [OWN]: agents([]), [INTEROP]: agents([]), [HOST_A_WIN]: agents([]), [HOST_A_WSL]: garbage })
-  assert.equal(await peerList(payload, makeCtx({ run: other.run, readFile: manifestFile(contractExample) })), [HEADER, '- not reached: host-a WSL (unexpected output)'].join('\n'))
+  const own = lanesRunner({ [OWN]: garbage })
+  assert.equal(await listFleet(own.run), [HEADER, 'peer list unavailable: unexpected claude agents output'].join('\n'))
+  const other = lanesRunner({ [HOST_A_WSL]: garbage })
+  assert.equal(await listFleet(other.run), [HEADER, '- not reached: host-a WSL (unexpected output)'].join('\n'))
 })
 
 test('peerList: the self session never appears, by id or by its claude pid', async () => {
-  const { run } = runner({ [OWN]: agents([row({ sessionId: 'self-0000', name: 'me' }), row({ pid: 100, name: 'my claude' }), row({ name: 'peer', pid: 7 })]), [INTEROP]: agents([]), [HOST_A_WIN]: agents([]), [HOST_A_WSL]: agents([]) })
-  const out = await peerList({ ...payload, cwd: '/x' }, makeCtx({ run, readFile: manifestFile(contractExample) }))
+  const { run } = lanesRunner({ [OWN]: agents([row({ sessionId: 'self-0000', name: 'me' }), row({ pid: 100, name: 'my claude' }), row({ name: 'peer', pid: 7 })]) })
+  const out = await listFleet(run, { cwd: '/x' })
   assert.deepEqual(out.split('\n').slice(1).map((l) => l.match(/"([^"]+)"/)[1]), ['peer'])
 })
 

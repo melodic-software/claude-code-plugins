@@ -8,13 +8,12 @@ export function applyHarnessGating({
   notes,
 }) {
   const gatedVendors = new Set()
-  const requiredTools = Array.isArray(needsTools) ? needsTools : []
   const readOnly = use === 'investigate'
 
   for (const [vName, vInfo] of modelsByVendor.entries()) {
     if (skippedSilentVendors.has(vName) || unavailableInUseVendors.has(vName)) continue
 
-    if (vInfo.breaker && vInfo.breaker.open) {
+    if (vInfo.breaker.open) {
       gatedVendors.add(vName)
       const reasonPart = vInfo.breaker.reason ? `, ${vInfo.breaker.reason}` : ''
       const resetPart = vInfo.breaker.reset_at ? `reset_at ${vInfo.breaker.reset_at}` : 'reset_at unknown'
@@ -25,8 +24,8 @@ export function applyHarnessGating({
     if (vInfo.status !== 'ok') continue
 
     const toolSet = readOnly ? vInfo.readOnlyToolSet : vInfo.toolSet
-    if (requiredTools.length > 0 && toolSet != null) {
-      const missing = requiredTools.filter((t) => !toolSet.has(t))
+    if (needsTools.length > 0 && toolSet != null) {
+      const missing = needsTools.filter((t) => !toolSet.has(t))
       if (missing.length > 0) {
         gatedVendors.add(vName)
         const where = readOnly ? 'harness lacks needed tool(s) in read-only mode' : 'harness lacks needed tool(s)'
@@ -45,21 +44,18 @@ export function applyHarnessGating({
       }
 
       const keptIds = []
-      let skippedAny = false
       for (const id of vInfo.ids) {
         const lower = id.toLowerCase()
         const cw = vInfo.contextWindowByModel.get(lower) ?? vInfo.topContextWindow ?? null
         if (cw !== null && cw < contextTokens) {
           vInfo.skippedModels.add(lower)
-          skippedAny = true
           notes.push(`${vName} ${id}: skipped (context_window ${cw} below required ${contextTokens})`)
         } else {
           keptIds.push(id)
         }
       }
-      if (skippedAny) {
+      if (keptIds.length < vInfo.ids.length) {
         vInfo.ids = keptIds
-        vInfo.idSet = new Set(keptIds.map((s) => s.toLowerCase()))
         vInfo.idCanonical = new Map(keptIds.map((s) => [s.toLowerCase(), s]))
         if (vInfo.defaultModel && vInfo.skippedModels.has(vInfo.defaultModel.toLowerCase())) {
           vInfo.defaultModel = keptIds[0] || null

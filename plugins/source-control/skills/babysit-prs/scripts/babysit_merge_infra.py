@@ -1,5 +1,3 @@
-"""Infra-caused queue ejection exclusion, main-red matching, and queue ejection holds."""
-
 from __future__ import annotations
 
 import importlib
@@ -63,7 +61,7 @@ def _red_on_main(
         if not (line.get("generic") or line.get("consequence"))
     }
     workflow = run.get("workflow_id")
-    if not workflow:
+    if not workflow or not wanted:
         return False
     key = f"{repo}/{workflow}/{branch}"
     runs = bm.run_cache.get(MAIN_RUNS_SECTION, key, bm.run_cache.MAX_AGE)
@@ -101,7 +99,7 @@ def _red_on_main(
             and j.get("conclusion") not in PASSING_JOB_CONCLUSIONS
         ):
             lines = bm._annotation_lines(repo, j.get("id"))
-            if wanted and wanted <= set(lines):
+            if wanted <= set(lines):
                 return True
     return False
 
@@ -158,16 +156,6 @@ def _infra_removal(
     at: str,
     causes: tuple[str, ...],
 ) -> list[str] | None:
-    """The infra `causes` the merge queue's removal at `at` is excused for,
-    sorted, or None when it counts. The removal is charged to the one queue
-    entry (merge-group commit) whose failed run among `runs` ended within
-    `REMOVAL_RUN_WINDOW` of it. Each failed job of that entry's failed runs
-    must have failed on `causes` alone (`_job_causes`), or, with `MAIN_RED`
-    among them, be a job other than the gate that main failed at the time
-    too (`_red_on_main`): on main the gate fails whenever any job does.
-    Every cause excuses it only once its reset passed: the latest its lines
-    name, or `DEFAULT_RESET` after the removal when they name none. Any
-    doubt counts it."""
     bm = _bm()
     removed = bm.parse_github_timestamp(at)
     if removed is None:
@@ -207,10 +195,6 @@ class _InfraRemovalsRequest:
 
 
 def infra_removals(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
-    """The head's failed-check `removals` (`_failed_removals`) an infra cause
-    among `causes` excuses (`_infra_removal`), newest first, each as
-    `{"at", "causes"}`, stopping once `limit` others make the gate's refusal
-    certain. Any read that fails counts the removal."""
     req = _InfraRemovalsRequest(*args, **kwargs)
     bm = _bm()
     if not req.causes:
@@ -244,11 +228,6 @@ def infra_removals(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
 
 
 def queue_ejection_refusal(ejections: int | None, limit: int, head: str) -> str | None:
-    """Why the gate does not enqueue `head` again, from its failed-check
-    removals since it last changed (`_failed_ejections`, None when unread)
-    and `merge.max-queue-ejections` `limit`, or None while under it.
-    The merge lane refuses to arm on the same answer
-    (babysit_verify_evidence.py `evidence --lane-queue`)."""
     if ejections is None:
         return "the merge queue's removals of this head are unreadable"
     if ejections >= limit:
@@ -276,13 +255,6 @@ class _QueueEjectionHoldRequest:
 def queue_ejection_hold(
     *args: Any, **kwargs: Any
 ) -> tuple[str | None, str | None, str | None]:
-    """The gate's refusal of `head` (`queue_ejection_refusal`), its marked
-    comment body at the cap (`queue_ejection_body`, naming the failing
-    merge_group runs), and the error when the runs read raised, which leaves
-    no body. At the cap, a removal among `removals` (`_failed_removals`) an
-    infra cause among `causes` excuses is not counted (`infra_removals`);
-    each is appended to `excluded` and logged, so they can be counted.
-    The unattended enqueue and `evidence --lane-queue` both use it."""
     req = _QueueEjectionHoldRequest(*args, **kwargs)
     bm = _bm()
     ejections = req.ejections
@@ -311,8 +283,6 @@ def queue_ejection_hold(
 
 
 def queue_ejection_body(head: str, count: int, runs: list[str] | None) -> str:
-    """The comment for a head the gate stopped enqueuing: a function of the
-    head, the count and the runs read, so a rerun renders the same body."""
     lines = [
         QUEUE_EJECTION_MARKER,
         f"Unattended merge: the merge queue removed head `{head}` {count} times "

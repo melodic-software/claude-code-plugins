@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # fixture Markdown holds backticks, single-quoted on purpose
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 set -uo pipefail
 
@@ -12,7 +11,7 @@ fail() {
   printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
 }
 
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home" GIT_CONFIG_GLOBAL="$T/home/.gitconfig" GIT_CONFIG_NOSYSTEM=1
 mkdir -p "$HOME"
@@ -28,11 +27,14 @@ write() {
   mkdir -p "$(dirname "$1")"
   printf '%s' "$2" >"$1"
 }
-run() {
+run_into_existing() {
   rc=0
-  rm -rf "$T/out"
   python3 -I "$AFFECTED" --out "$T/out" "$@" 2>"$T/stderr" >/dev/null || rc=$?
   err="$(cat "$T/stderr")"
+}
+run() {
+  rm -rf "$T/out"
+  run_into_existing "$@"
 }
 expect() {
   local got
@@ -110,6 +112,33 @@ expect "no control skill writes empty features with a note" \
   '(d["control_skill"], d["source"], d["features"], len(d["unmatched_files"]), d["note"])' \
   "(None, 'none', [], 5, 'No control skill: nothing matched')"
 
+M="$T/markers/control-shop"
+write "$M/SKILL.md" '# control-shop
+
+- Cart | features/cart/README.md | entry points: 4 | sources: shop/cart/**
+'
+write "$M/features/cart/README.md" "$(feature Cart none '- the undriven page: not driven
+- the unmarked page
+- the empty reason: not driven:
+- the page not driven: until it is driven
+- not driven')"
+run --repo "$P" --base "$BASE" --app shop --hub "$M/SKILL.md" --source project --control-skill control-shop
+expect "a bare not driven, a missing marker, an empty reason and a reason ending in driven" \
+  '[(e["text"], e["driven"], e["reason"]) for e in d["features"][0]["entry_points"]]' \
+  "[('the undriven page', False, None), ('the unmarked page', False, None), ('the empty reason', False, None), ('the page', False, 'until it is driven'), ('not driven', False, None)]"
+
+write "$M/SKILL.md" '# control-shop
+
+- Cart | features/cart | entry points: 1 | sources: shop/cart/**
+- Billing | features/billing/README.md | entry points: 1 | sources: shop/billing/**
+'
+mkdir -p "$M/features/billing"
+printf '\377\n' >"$M/features/billing/README.md"
+run --repo "$P" --base "$BASE" --app shop --hub "$M/SKILL.md" --source project --control-skill control-shop
+expect "a path without .md keeps its id and a file that is not UTF-8 is noted" \
+  '([f["id"] for f in d["features"]], d["note"])' \
+  "(['cart', 'billing'], 'features/cart is not a feature file inside the control skill; features/billing/README.md could not be read')"
+
 R="$T/repo"
 write "$R/plugins/a/SKILL.md" 'a
 '
@@ -162,12 +191,11 @@ for kind in symbolic hard; do
   rm -rf "$T/out" && mkdir -p "$T/out"
   printf 'keep\n' >"$T/victim-$kind"
   if [[ $kind == symbolic ]]; then ln -s "$T/victim-$kind" "$T/out/affected.json"; else ln "$T/victim-$kind" "$T/out/affected.json"; fi
-  rc=0
-  python3 -I "$AFFECTED" --out "$T/out" "${PROJECT[@]}" 2>"$T/stderr" >/dev/null || rc=$?
+  run_into_existing "${PROJECT[@]}"
   if [[ $rc == 0 && "$(cat "$T/victim-$kind")" == keep && ! -L "$T/out/affected.json" ]] && python3 -I -c 'import json, sys; json.load(open(sys.argv[1]))' "$T/out/affected.json"; then
     pass "a $kind link at affected.json is replaced and its target left unchanged"
   else
-    fail "a $kind link at affected.json is replaced and its target left unchanged" "rc=$rc victim=$(cat "$T/victim-$kind") $(cat "$T/stderr")"
+    fail "a $kind link at affected.json is replaced and its target left unchanged" "rc=$rc victim=$(cat "$T/victim-$kind") $err"
   fi
 done
 

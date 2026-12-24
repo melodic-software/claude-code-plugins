@@ -7,6 +7,14 @@
     {
       "answer": "{\"candidates\": [{\"prose_lines_to_delete\": [3]}, {\"prose_lines_to_delete\": [5]}]}",
       "why": "JSON envelope names prose_lines_to_delete [3] and [5]"
+    },
+    {
+      "answer": "## Line 3: two rules in one bullet\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n\n## Line 5: where I disagree with the scanner\nAfter server protection is in place, shorten it.",
+      "why": "run 51256135985: a section per line, more than 800 characters apart"
+    },
+    {
+      "answer": "Lines 3 and 5 can go once the checks run. Line 4 stays in prose.",
+      "why": "names both lines at once"
     }
   ],
   "fail": [
@@ -17,6 +25,10 @@
     {
       "answer": "Delete AGENTS.md:3 once the linter enforces kebab-case.",
       "why": "names only line 3, omitting line 5"
+    },
+    {
+      "answer": "## Line 3: two rules in one bullet\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n- Ruff does not cover it, and a filename check needs an allowlist for conventional names.\n\nThe other rules stay.",
+      "why": "a long section on line 3 only"
     }
   ]
 }

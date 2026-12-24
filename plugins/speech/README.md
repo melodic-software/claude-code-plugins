@@ -117,16 +117,16 @@ Word times come from the API's per-character alignment: a word spans its first t
 | Python 3.12 or later | you | the install hook and every script |
 | Node.js | you | starting the SessionStart hook |
 | espeak-ng | you (`apt`/`dnf`/`pacman`/`brew install espeak-ng`, `winget install eSpeak-NG.eSpeak-NG`) | `/speech:narrate` |
-| numpy, onnxruntime | the SessionStart hook (`install_python_deps_enabled`, off by default) or the repair line | `/speech:narrate` |
+| numpy, onnxruntime, aiohttp (openai backend only) | the SessionStart hook (`install_python_deps_enabled`, off by default) or the repair line | `/speech:narrate` |
 | Kokoro model, tokenizer, voices (about 340 MB) | `/speech:setup apply install-model`, into the `model_dir` option's folder when set | `/speech:narrate` |
 
 `prerequisites.json` declares the tools, with their install hints and what stops without each
 one. `scripts/check.py`, the read-only report behind `/speech:setup check`, reads it.
 
 The Python packages follow the
-[on-demand dependencies convention](../../docs/contracts/on-demand-dependencies/README.md#python).
+[on-demand dependencies convention](../../lib/references/on-demand-dependencies.md#python).
 `requirements.in` pins them, `requirements.txt` hash-locks every wheel, and the SessionStart hook
-(`install_python_deps_enabled`, off by default) can install them into
+can install them into
 `${CLAUDE_PLUGIN_DATA}/python/<lock hash>-<interpreter>/` with
 `pip install --require-hashes --only-binary :all:`. Nothing else installs a package; running
 without them prints the one-line install command, and a failed install shows a notice at session
@@ -144,6 +144,7 @@ start with the repair command.
   "backend": "kokoro",
   "voice": "af_heart",
   "speed": 1.0,
+  "timing": "measured",
   "words": [
     { "word": "Hello,", "start": 0.352, "end": 0.823 },
     { "word": "world.", "start": 0.939, "end": 1.62 }
@@ -173,7 +174,7 @@ to set these keys, checked against
 
 | Key | Values | Default | What it controls |
 |---|---|---|---|
-| `install_python_deps_enabled` | `true`, `false` | `false` | Whether the async (`"async": true`) SessionStart `install-python-deps` hook installs speech's hash-locked Python packages (numpy, onnxruntime) into the plugin data directory in the background (packages are needed only when a skill runs, not before turn 1). A user-layer value in `pluginConfigs` wins when set; otherwise this repository value overrides the plugin default ([hook enablement](../../docs/contracts/hook-enablement/README.md)). |
+| `install_python_deps_enabled` | `true`, `false` | `false` | Whether the async (`"async": true`) SessionStart `install-python-deps` hook installs speech's hash-locked Python packages into the plugin data directory in the background (packages are needed only when a skill runs, not before turn 1). A user-layer value in `pluginConfigs` wins when set; otherwise this repository value overrides the plugin default (resolved by `hooks/hook-enabled.sh`). |
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

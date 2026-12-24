@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { renderTriageLog } from "./render-triage-log.js";
 
-/** @type {string[]} */
 const tempDirs = [];
 
 afterEach(() => {
@@ -41,10 +40,6 @@ function makeSliceWithTriageManifest() {
   return dir;
 }
 
-/**
- * @param {number|null} timestampSec
- * @param {string} [timestampSource]
- */
 function midCell(timestampSec, timestampSource) {
   return {
     cell: "R3C2",

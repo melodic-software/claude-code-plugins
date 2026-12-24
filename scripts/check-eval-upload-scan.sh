@@ -2,11 +2,7 @@
 # Exit codes: 0 clean, 1 a tracked eval line the report upload scan would block, 2 usage/environment error.
 set -euo pipefail
 
-if (($# > 1)); then
-  printf 'usage: %s [--check]\n' "${0##*/}" >&2
-  exit 2
-fi
-if (($# == 1)) && [[ "$1" != "--check" ]]; then
+if (($# > 1)) || [[ "${1---check}" != "--check" ]]; then
   printf 'usage: %s [--check]\n' "${0##*/}" >&2
   exit 2
 fi

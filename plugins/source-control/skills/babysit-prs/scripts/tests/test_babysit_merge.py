@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/scripts/branch-update-method.sh
+# test-scope: plugins/source-control/scripts/branch-update-method.sh plugins/source-control/scripts/branch-update-method.jq
 
 from __future__ import annotations
 
@@ -32,6 +32,8 @@ PR_NUMBER = 476
 MERGE_DECISION = {"method": "merge", "reason": "no row calls for a rewrite"}
 LINKED_ISSUE = 999
 LINKED_REF = f"owner/repo#{LINKED_ISSUE}"
+PINNED_MERGE = ("--merge", "--expected-head", HEAD)
+PINNED_AUTO = (*PINNED_MERGE, "--auto")
 
 
 class _Patchers:
@@ -55,11 +57,6 @@ class _Patchers:
 
 
 def role_label_stub(label: str = "needs-human", holds: tuple[str, ...] = ()) -> Any:
-    """A patcher for the tracker binding's reads: `label` for the
-    human-gated role an autonomous gate reads, each other role's default,
-    `holds` as its `config.merge_hold_labels`, and no `hold_states` or
-    `hold_labels`; started per module so no test reads GitHub."""
-
     def read(
         owner: str,
         name: str,
@@ -129,6 +126,10 @@ def _comment(
     }
 
 
+def _maintainer(body: str, created_at: str = "2026-02-01T00:00:00Z") -> dict[str, Any]:
+    return _comment("maintainer", body, association="OWNER", created_at=created_at)
+
+
 DECISION_MARKER = _comment(
     "triage-bot[bot]",
     "Decision defaulted: use squash — veto before merge",
@@ -164,12 +165,23 @@ def _pr(**overrides: Any) -> dict[str, Any]:
 
 
 def open_pr(**overrides: Any) -> dict[str, Any]:
-    """An open, mergeable lane pull request, as the gate reads it, with
-    `overrides` applied."""
     return _pr(**overrides)
 
 
 RULES = [{"type": "pull_request", "parameters": {"required_approving_review_count": 1}}]
+
+
+def _gate_gh_json(pr: dict[str, Any], rules: list[dict[str, Any]]) -> Any:
+    def gh_json(args: list[str]) -> Any:
+        if args[0] == "api" and "/compare/" in args[1]:
+            return UP_TO_DATE
+        if args[:2] == ["pr", "view"]:
+            return pr
+        if args[0] == "api":
+            return rules
+        raise AssertionError(f"unexpected gh_json call: {args}")
+
+    return gh_json
 
 
 def _approval(
@@ -192,8 +204,6 @@ CLEAN_APPROVAL = [_approval(f"{APPROVER}[bot]", HEAD)]
 
 
 class TierEvaluateHarness(unittest.TestCase):
-    """Run `evaluate` with the gh seams stubbed and the tier engaged."""
-
     def _evaluate(
         self,
         pr: dict[str, Any],
@@ -208,15 +218,6 @@ class TierEvaluateHarness(unittest.TestCase):
         linked_issue_error: bool = opts.get("linked_issue_error", False)
         tier: merge.AutopilotMergeTierConfig | None = opts.get("tier", TIER)
 
-        def gh_json(args: list[str]) -> Any:
-            if args[0] == "api" and "/compare/" in args[1]:
-                return UP_TO_DATE
-            if args[:2] == ["pr", "view"]:
-                return pr
-            if args[0] == "api":
-                return RULES
-            raise AssertionError(f"unexpected gh_json call: {args}")
-
         def issue_comments_side_effect(_repo: str, n: int) -> list[dict[str, Any]]:
             if n == LINKED_ISSUE:
                 if linked_issue_error:
@@ -225,7 +226,7 @@ class TierEvaluateHarness(unittest.TestCase):
             return issue_comments or []
 
         with (
-            mock.patch.object(merge, "gh_json", side_effect=gh_json),
+            mock.patch.object(merge, "gh_json", side_effect=_gate_gh_json(pr, RULES)),
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
             mock.patch.object(
                 merge,
@@ -274,18 +275,19 @@ class TierPassesWhenEveryCriterionHolds(TierEvaluateHarness):
         self.assertEqual(tier["decisionDefaultHeldIssues"], [])
 
     def test_ratified_decision_default_marker_passes(self) -> None:
-        ratify = _comment(
-            "maintainer",
-            "Ratified — proceed.",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
+        ratify = _maintainer("Ratified — proceed.")
         result = self._evaluate(_pr(), linked_issue_comments=[DECISION_MARKER, ratify])
         self.assertTrue(result["ready"], result["blockers"])
         self.assertEqual(result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [])
 
 
 class TierFallsBackPerCriterion(TierEvaluateHarness):
+    def _assert_decision_held(self, result: dict[str, Any]) -> None:
+        self.assertFalse(result["ready"])
+        self.assertEqual(
+            result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [LINKED_REF]
+        )
+
     def test_not_issue_linked_blocks(self) -> None:
         result = self._evaluate(_pr(closingIssuesReferences=[]))
         self.assertFalse(result["ready"])
@@ -403,10 +405,7 @@ class TierFallsBackPerCriterion(TierEvaluateHarness):
 
     def test_unratified_decision_default_marker_blocks(self) -> None:
         result = self._evaluate(_pr(), linked_issue_comments=[DECISION_MARKER])
-        self.assertFalse(result["ready"])
-        self.assertEqual(
-            result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [LINKED_REF]
-        )
+        self._assert_decision_held(result)
         self.assertTrue(any("Decision defaulted" in b for b in result["blockers"]))
 
     def test_non_maintainer_comment_does_not_ratify(self) -> None:
@@ -417,10 +416,7 @@ class TierFallsBackPerCriterion(TierEvaluateHarness):
             created_at="2026-02-01T00:00:00Z",
         )
         result = self._evaluate(_pr(), linked_issue_comments=[DECISION_MARKER, later])
-        self.assertFalse(result["ready"])
-        self.assertEqual(
-            result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [LINKED_REF]
-        )
+        self._assert_decision_held(result)
 
     def test_decision_default_fetch_error_holds(self) -> None:
         result = self._evaluate(_pr(), linked_issue_error=True)
@@ -451,74 +447,34 @@ class TierFallsBackPerCriterion(TierEvaluateHarness):
         )
 
     def test_unrelated_maintainer_comment_does_not_ratify(self) -> None:
-        chatter = _comment(
-            "maintainer",
-            "thanks, nice work here",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
+        chatter = _maintainer("thanks, nice work here")
         result = self._evaluate(_pr(), linked_issue_comments=[DECISION_MARKER, chatter])
-        self.assertFalse(result["ready"])
-        self.assertEqual(
-            result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [LINKED_REF]
-        )
+        self._assert_decision_held(result)
 
     def test_ratification_signal_before_marker_does_not_clear(self) -> None:
-        early = _comment(
-            "maintainer",
-            "approved",
-            association="OWNER",
-            created_at="2025-12-01T00:00:00Z",
-        )
+        early = _maintainer("approved", created_at="2025-12-01T00:00:00Z")
         result = self._evaluate(_pr(), linked_issue_comments=[early, DECISION_MARKER])
-        self.assertFalse(result["ready"])
-        self.assertEqual(
-            result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [LINKED_REF]
-        )
+        self._assert_decision_held(result)
 
     def test_negated_approval_does_not_ratify(self) -> None:
-        negated = _comment(
-            "maintainer",
-            "not approved yet — hold this",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
+        negated = _maintainer("not approved yet — hold this")
         result = self._evaluate(_pr(), linked_issue_comments=[DECISION_MARKER, negated])
         self.assertFalse(result["ready"])
 
     def test_ratified_then_revoked_holds(self) -> None:
-        ratify = _comment(
-            "maintainer",
-            "Ratified — proceed.",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
-        revoke = _comment(
-            "maintainer",
-            "Actually, do not merge — hold this.",
-            association="OWNER",
-            created_at="2026-02-02T00:00:00Z",
+        ratify = _maintainer("Ratified — proceed.")
+        revoke = _maintainer(
+            "Actually, do not merge — hold this.", created_at="2026-02-02T00:00:00Z"
         )
         result = self._evaluate(
             _pr(), linked_issue_comments=[DECISION_MARKER, ratify, revoke]
         )
-        self.assertFalse(result["ready"])
-        self.assertEqual(
-            result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [LINKED_REF]
-        )
+        self._assert_decision_held(result)
 
     def test_revoked_then_ratified_clears(self) -> None:
-        revoke = _comment(
-            "maintainer",
-            "not approved yet — hold this",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
-        ratify = _comment(
-            "maintainer",
-            "Re-reviewed — ratified, proceed.",
-            association="OWNER",
-            created_at="2026-02-02T00:00:00Z",
+        revoke = _maintainer("not approved yet — hold this")
+        ratify = _maintainer(
+            "Re-reviewed — ratified, proceed.", created_at="2026-02-02T00:00:00Z"
         )
         result = self._evaluate(
             _pr(), linked_issue_comments=[DECISION_MARKER, revoke, ratify]
@@ -527,17 +483,9 @@ class TierFallsBackPerCriterion(TierEvaluateHarness):
         self.assertEqual(result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [])
 
     def test_non_decisive_comment_after_ratification_leaves_it_standing(self) -> None:
-        ratify = _comment(
-            "maintainer",
-            "Ratified — proceed.",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
-        chatter = _comment(
-            "maintainer",
-            "thanks, nice work here",
-            association="OWNER",
-            created_at="2026-02-02T00:00:00Z",
+        ratify = _maintainer("Ratified — proceed.")
+        chatter = _maintainer(
+            "thanks, nice work here", created_at="2026-02-02T00:00:00Z"
         )
         result = self._evaluate(
             _pr(), linked_issue_comments=[DECISION_MARKER, ratify, chatter]
@@ -546,38 +494,17 @@ class TierFallsBackPerCriterion(TierEvaluateHarness):
         self.assertEqual(result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [])
 
     def test_same_timestamp_ratify_and_revoke_holds(self) -> None:
-        ratify = _comment(
-            "maintainer",
-            "Ratified — proceed.",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
-        revoke = _comment(
-            "maintainer",
-            "do not merge",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
+        ratify = _maintainer("Ratified — proceed.")
+        revoke = _maintainer("do not merge")
         result = self._evaluate(
             _pr(), linked_issue_comments=[DECISION_MARKER, ratify, revoke]
         )
-        self.assertFalse(result["ready"])
-        self.assertEqual(
-            result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [LINKED_REF]
-        )
+        self._assert_decision_held(result)
 
     def test_dont_merge_until_i_approve_does_not_ratify(self) -> None:
-        mixed = _comment(
-            "maintainer",
-            "Don't merge until I approve the migration.",
-            association="OWNER",
-            created_at="2026-02-01T00:00:00Z",
-        )
+        mixed = _maintainer("Don't merge until I approve the migration.")
         result = self._evaluate(_pr(), linked_issue_comments=[DECISION_MARKER, mixed])
-        self.assertFalse(result["ready"])
-        self.assertEqual(
-            result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [LINKED_REF]
-        )
+        self._assert_decision_held(result)
 
     def test_bot_comment_with_blocking_prose_does_not_block(self) -> None:
         comment = {
@@ -608,23 +535,10 @@ class TierFallsBackPerCriterion(TierEvaluateHarness):
             created_at="2026-02-01T00:00:00Z",
         )
         result = self._evaluate(_pr(), linked_issue_comments=[DECISION_MARKER, ratify])
-        self.assertFalse(result["ready"])
-        self.assertEqual(
-            result["autopilotMergeTier"]["decisionDefaultHeldIssues"], [LINKED_REF]
-        )
+        self._assert_decision_held(result)
 
 
 class TierApprovalBodySeverityGate(TierEvaluateHarness):
-    """The accepted approver's own review body is severity-scanned (#621).
-
-    A distinct-bot approval can ratify the live head while its body reports a live
-    blocking finding; the human-blocking corpus scan skips bot-authored items and
-    reviewDecision can stay APPROVED, so an approve-with-blocking-findings verdict
-    would merge. The tier invalidates such an approval -- treated as no approval,
-    never as a human block -- keying only on the shared classifier's structured
-    severity vocabulary (CRITICAL/IMPORTANT, P0-P3 badge, bracketed [P0-P3]).
-    """
-
     def _approval_body(self, body: str) -> dict[str, Any]:
         review = _approval(f"{APPROVER}[bot]", HEAD)
         review["body"] = body
@@ -811,8 +725,6 @@ class DistinctBotApprovalUnit(unittest.TestCase):
 
 
 class ApprovalReportsBlockingUnit(unittest.TestCase):
-    """The structured-severity scan of an approval body (#621)."""
-
     def test_structured_markers_are_blocking(self) -> None:
         for body in (
             "CRITICAL: bug",
@@ -834,29 +746,13 @@ class ApprovalReportsBlockingUnit(unittest.TestCase):
 
 
 class DependencyHoldIntegrationTests(unittest.TestCase):
-    """The dependency-manager hold in `evaluate`'s base path, driven end-to-end
-    through the real evaluate() with gh seams stubbed -- a pure-function test of
-    `is_dependency_author` would pass even if the config never reached the call,
-    so this exercises the actual wiring: CLI-arg-shaped frozenset -> evaluate()
-    param -> the dependency-manager hold in `babysit_merge.evaluate`.
-    """
-
     DEP_BOT = "acme-bot"
 
     def _evaluate(self, extra: frozenset[str]) -> dict[str, Any]:
         pr = _pr(author={"login": self.DEP_BOT}, reviewDecision="APPROVED")
 
-        def gh_json(args: list[str]) -> Any:
-            if args[0] == "api" and "/compare/" in args[1]:
-                return UP_TO_DATE
-            if args[:2] == ["pr", "view"]:
-                return pr
-            if args[0] == "api":
-                return RULES
-            raise AssertionError(f"unexpected gh_json call: {args}")
-
         with (
-            mock.patch.object(merge, "gh_json", side_effect=gh_json),
+            mock.patch.object(merge, "gh_json", side_effect=_gate_gh_json(pr, RULES)),
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
             mock.patch.object(
                 merge,
@@ -897,15 +793,6 @@ class DependencyHoldIntegrationTests(unittest.TestCase):
 
 
 class SelfAuthoredUnprotectedBaseTests(unittest.TestCase):
-    """The self-login exemption from the unprotected-base hold is scoped to the
-    repository's DEFAULT branch.
-
-    It exists for the solo-owner repository whose default branch carries no
-    rules; on any other unprotected base the default branch's required checks
-    never governed the merge, so a self-authored PR is held there. A stacked
-    pull request's upper layer is exactly that shape.
-    """
-
     SELF = "solo-owner"
     UNPROTECTED: ClassVar[list[dict[str, Any]]] = []
 
@@ -1004,15 +891,6 @@ class SelfAuthoredUnprotectedBaseTests(unittest.TestCase):
 
 
 class RequiredSignaturesEnforcement(unittest.TestCase):
-    """#2265: `requireSignatures` is enforced, not merely reported.
-
-    Before this gate, a head held only by an unsigned or misattributed commit
-    produced the generic `mergeStateStatus` line naming four other causes; the
-    real one was absent from every blocker. Reasons carry distinct remedies:
-    `no_user` is a VALID signature whose author email is unlinked (#2162's
-    recurring product), which no operator can guess from "unsigned".
-    """
-
     SIGNED_RULES: ClassVar[list[dict[str, Any]]] = [
         *RULES,
         {"type": "required_signatures"},
@@ -1032,15 +910,6 @@ class RequiredSignaturesEnforcement(unittest.TestCase):
     ) -> dict[str, Any]:
         pr = _pr(**pr_overrides)
 
-        def gh_json(args: list[str]) -> Any:
-            if args[0] == "api" and "/compare/" in args[1]:
-                return UP_TO_DATE
-            if args[:2] == ["pr", "view"]:
-                return pr
-            if args[0] == "api":
-                return rules
-            raise AssertionError(f"unexpected gh_json call: {args}")
-
         def commits_side_effect(
             repo: str, number: int, head: str | None = None
         ) -> list[dict[str, Any]]:
@@ -1050,7 +919,7 @@ class RequiredSignaturesEnforcement(unittest.TestCase):
             return commits or []
 
         with (
-            mock.patch.object(merge, "gh_json", side_effect=gh_json),
+            mock.patch.object(merge, "gh_json", side_effect=_gate_gh_json(pr, rules)),
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
             mock.patch.object(
                 merge,
@@ -1188,9 +1057,6 @@ class NoAbbreviatedFlags(unittest.TestCase):
 
 
 class GraphQLRestrictionHarness(unittest.TestCase):
-    """Run `evaluate` with the gh seams stubbed, capturing the `gh pr view`
-    field list and letting a test decide whether GraphQL answers at all."""
-
     def _evaluate(
         self,
         *,
@@ -1247,10 +1113,6 @@ class GraphQLRestrictionHarness(unittest.TestCase):
 
 
 class ClosingIssuesIsRequestedOnlyWhenRead(GraphQLRestrictionHarness):
-    """`closingIssuesReferences` is GraphQL-only and read only by the autopilot
-    merge tier, which ships disabled. The default gate path must not make its
-    every run depend on a field it never consumes."""
-
     def test_the_default_gate_path_does_not_request_it(self) -> None:
         _, requested = self._evaluate(threads=[])
         self.assertNotIn("closingIssuesReferences", requested)
@@ -1262,10 +1124,6 @@ class ClosingIssuesIsRequestedOnlyWhenRead(GraphQLRestrictionHarness):
 
 
 class UnreadableThreadResolutionHoldsTheGate(GraphQLRestrictionHarness):
-    """Thread resolution has no REST equivalent. Where GraphQL is refused the
-    verdict is UNPROVEN, never clean -- `reference/safety.md` forbids
-    substituting a lesser signal for a gate verdict."""
-
     def test_the_gate_holds_and_names_the_restriction(self) -> None:
         result, _ = self._evaluate()
         self.assertFalse(result["ready"])
@@ -1311,10 +1169,11 @@ def _status(context: str, state: str) -> dict[str, Any]:
     return {"__typename": "StatusContext", "context": context, "state": state}
 
 
-class AutoMergeArming(unittest.TestCase):
-    """`--auto` arms auto-merge only when running checks are the sole hold and
-    both AI review lanes have finished on the live head."""
+def _lane_hold(lane: str) -> str:
+    return f"AI review check {lane!r} has not succeeded on the live head"
 
+
+class AutoMergeArming(unittest.TestCase):
     def setUp(self) -> None:
         RepoConfigFake().install(self)
         self.enterContext(
@@ -1337,17 +1196,10 @@ class AutoMergeArming(unittest.TestCase):
     def _evaluate(self, rollup: list[dict[str, Any]], **pr: Any) -> dict[str, Any]:
         view = _pr(statusCheckRollup=rollup, reviewDecision="", **pr)
 
-        def gh_json(args: list[str]) -> Any:
-            if args[0] == "api" and "/compare/" in args[1]:
-                return UP_TO_DATE
-            if args[:2] == ["pr", "view"]:
-                return view
-            if args[0] == "api":
-                return self.CI_RULES
-            raise AssertionError(f"unexpected gh_json call: {args}")
-
         with (
-            mock.patch.object(merge, "gh_json", side_effect=gh_json),
+            mock.patch.object(
+                merge, "gh_json", side_effect=_gate_gh_json(view, self.CI_RULES)
+            ),
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
         ):
             return merge.evaluate(
@@ -1360,115 +1212,80 @@ class AutoMergeArming(unittest.TestCase):
                 False,
             )
 
+    def _with_ci_running(self, *checks: dict[str, Any]) -> dict[str, Any]:
+        return self._evaluate(
+            [_check("ci-status", None), *checks], mergeStateStatus="BLOCKED"
+        )
+
     def test_only_ci_running_with_ai_lanes_done_is_auto_ready(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("claude-review-status", "SUCCESS"),
-                _check("claude-security-review-status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("claude-review-status", "SUCCESS"),
+            _check("claude-security-review-status", "SUCCESS"),
         )
         self.assertFalse(result["ready"])
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_running_ai_lane_holds(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("claude-review-status", None),
-                _check("claude-security-review-status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("claude-review-status", None),
+            _check("claude-security-review-status", "SUCCESS"),
         )
         self.assertFalse(result["autoMerge"]["ready"])
 
     def test_folded_security_lane_check_satisfies_the_security_lane(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("review / claude-review-status", "SUCCESS"),
-                _check("security-review / security-review", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("review / claude-review-status", "SUCCESS"),
+            _check("security-review / security-review", "SUCCESS"),
         )
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_renamed_security_caller_check_satisfies_the_security_lane(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("pr-review / claude-review-status", "SUCCESS"),
-                _check("pr-review-security / security-review", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("pr-review / claude-review-status", "SUCCESS"),
+            _check("pr-review-security / security-review", "SUCCESS"),
         )
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_failing_renamed_security_caller_check_holds(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("pr-review / claude-review-status", "SUCCESS"),
-                _check("pr-review-security / security-review", "FAILURE"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("pr-review / claude-review-status", "SUCCESS"),
+            _check("pr-review-security / security-review", "FAILURE"),
         )
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
         self.assertIn(
-            "AI review check 'claude-security-review-status' has not "
-            "succeeded on the live head",
-            result["autoMerge"]["blockers"],
+            _lane_hold("claude-security-review-status"), result["autoMerge"]["blockers"]
         )
 
     def test_display_named_security_caller_check_satisfies_the_security_lane(
         self,
     ) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("PR Review / claude-review-status", "SUCCESS"),
-                _check("PR Review Security / security-review", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("PR Review / claude-review-status", "SUCCESS"),
+            _check("PR Review Security / security-review", "SUCCESS"),
         )
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_failing_display_named_security_caller_check_holds(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("PR Review / claude-review-status", "SUCCESS"),
-                _check("PR Review Security / security-review", "FAILURE"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("PR Review / claude-review-status", "SUCCESS"),
+            _check("PR Review Security / security-review", "FAILURE"),
         )
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
         self.assertIn(
-            "AI review check 'claude-security-review-status' has not "
-            "succeeded on the live head",
-            result["autoMerge"]["blockers"],
+            _lane_hold("claude-security-review-status"), result["autoMerge"]["blockers"]
         )
 
     def test_pr_review_cli_review_status_checks_satisfy_both_lanes(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("PR Review / review-status", "SUCCESS"),
-                _check("PR Review Security / review-status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("PR Review / review-status", "SUCCESS"),
+            _check("PR Review Security / review-status", "SUCCESS"),
         )
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_review_status_checks_before_the_rename_satisfy_both_lanes(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("pr-review / review-status", "SUCCESS"),
-                _check("pr-review-security / review-status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("pr-review / review-status", "SUCCESS"),
+            _check("pr-review-security / review-status", "SUCCESS"),
         )
         self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
@@ -1486,32 +1303,23 @@ class AutoMergeArming(unittest.TestCase):
             ),
         ):
             with self.subTest(failing=failing):
-                result = self._evaluate(
-                    [
-                        _check("ci-status", None),
-                        *(
-                            _check(name, "FAILURE" if name == failing else "SUCCESS")
-                            for name in (
-                                "PR Review / review-status",
-                                "PR Review Security / review-status",
-                            )
-                        ),
-                    ],
-                    mergeStateStatus="BLOCKED",
+                result = self._with_ci_running(
+                    *(
+                        _check(name, "FAILURE" if name == failing else "SUCCESS")
+                        for name in (
+                            "PR Review / review-status",
+                            "PR Review Security / review-status",
+                        )
+                    ),
                 )
                 blockers = result["autoMerge"]["blockers"]
-                hold = "AI review check {!r} has not succeeded on the live head"
-                self.assertIn(hold.format(held), blockers)
-                self.assertNotIn(hold.format(other), blockers)
+                self.assertIn(_lane_hold(held), blockers)
+                self.assertNotIn(_lane_hold(other), blockers)
 
     def test_another_callers_review_status_job_satisfies_no_lane(self) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("other / review-status", "SUCCESS"),
-                _check("review-status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("other / review-status", "SUCCESS"),
+            _check("review-status", "SUCCESS"),
         )
         self.assertEqual(len(result["autoMerge"]["blockers"]), 2, result["autoMerge"])
 
@@ -1526,20 +1334,14 @@ class AutoMergeArming(unittest.TestCase):
             ("pr-review / Publish Review", "pr-review-security / Publish Review"),
         ):
             with self.subTest(code=code, security=security):
-                result = self._evaluate(
-                    [
-                        _check("ci-status", None),
-                        _check(code, "SUCCESS"),
-                        _check(security, "SUCCESS"),
-                    ],
-                    mergeStateStatus="BLOCKED",
+                result = self._with_ci_running(
+                    _check(code, "SUCCESS"), _check(security, "SUCCESS")
                 )
                 self.assertTrue(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_title_case_job_names_count_only_under_their_own_lanes_callers(
         self,
     ) -> None:
-        hold = "AI review check {!r} has not succeeded on the live head"
         for names, held in (
             (
                 ("Claude", "Status"),
@@ -1564,96 +1366,62 @@ class AutoMergeArming(unittest.TestCase):
             (("PR Review Security / Publish Review",), ("claude-review-status",)),
         ):
             with self.subTest(names=names):
-                result = self._evaluate(
-                    [
-                        _check("ci-status", None),
-                        *(_check(name, "SUCCESS") for name in names),
-                    ],
-                    mergeStateStatus="BLOCKED",
+                result = self._with_ci_running(
+                    *(_check(name, "SUCCESS") for name in names)
                 )
                 blockers = result["autoMerge"]["blockers"]
                 for lane in held:
-                    self.assertIn(hold.format(lane), blockers)
+                    self.assertIn(_lane_hold(lane), blockers)
 
     def test_a_failing_title_case_check_holds_its_lane_beside_a_green_old_name(
         self,
     ) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("PR Review / review-status", "SUCCESS"),
-                _check("PR Review / Status", "FAILURE"),
-                _check("PR Review Security / Status", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("PR Review / review-status", "SUCCESS"),
+            _check("PR Review / Status", "FAILURE"),
+            _check("PR Review Security / Status", "SUCCESS"),
         )
         blockers = result["autoMerge"]["blockers"]
-        self.assertIn(
-            "AI review check 'claude-review-status' has not succeeded on the live head",
-            blockers,
-        )
-        self.assertNotIn(
-            "AI review check 'claude-security-review-status' has not succeeded "
-            "on the live head",
-            blockers,
-        )
+        self.assertIn(_lane_hold("claude-review-status"), blockers)
+        self.assertNotIn(_lane_hold("claude-security-review-status"), blockers)
 
     def test_other_callers_security_review_job_does_not_satisfy_renamed_lane(
         self,
     ) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("pr-review / claude-review-status", "SUCCESS"),
-                _check("other / security-review", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("pr-review / claude-review-status", "SUCCESS"),
+            _check("other / security-review", "SUCCESS"),
         )
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_another_workflows_security_review_job_does_not_satisfy_the_lane(
         self,
     ) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("review / claude-review-status", "SUCCESS"),
-                _check("scanner / security-review", "SUCCESS"),
-                _check("security-review", "SUCCESS"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("review / claude-review-status", "SUCCESS"),
+            _check("scanner / security-review", "SUCCESS"),
+            _check("security-review", "SUCCESS"),
         )
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
         self.assertIn(
-            "AI review check 'claude-security-review-status' has not "
-            "succeeded on the live head",
-            result["autoMerge"]["blockers"],
+            _lane_hold("claude-security-review-status"), result["autoMerge"]["blockers"]
         )
 
     def test_old_security_status_job_still_holds_beside_a_green_review_job(
         self,
     ) -> None:
-        result = self._evaluate(
-            [
-                _check("ci-status", None),
-                _check("review / claude-review-status", "SUCCESS"),
-                _check("security-review / security-review", "SUCCESS"),
-                _check("security-review / claude-security-review-status", "FAILURE"),
-            ],
-            mergeStateStatus="BLOCKED",
+        result = self._with_ci_running(
+            _check("review / claude-review-status", "SUCCESS"),
+            _check("security-review / security-review", "SUCCESS"),
+            _check("security-review / claude-security-review-status", "FAILURE"),
         )
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
         self.assertIn(
-            "AI review check 'claude-security-review-status' has not "
-            "succeeded on the live head",
-            result["autoMerge"]["blockers"],
+            _lane_hold("claude-security-review-status"), result["autoMerge"]["blockers"]
         )
 
     def test_missing_or_skipped_ai_lane_holds(self) -> None:
-        result = self._evaluate(
-            [_check("ci-status", None), _check("claude-review-status", "SKIPPED")],
-            mergeStateStatus="BLOCKED",
-        )
+        result = self._with_ci_running(_check("claude-review-status", "SKIPPED"))
         holds = result["autoMerge"]["blockers"]
         self.assertEqual(len(holds), 2, holds)
 
@@ -1721,34 +1489,12 @@ class AutoMergeArming(unittest.TestCase):
         self.assertFalse(result["autoMerge"]["ready"], result["autoMerge"])
 
     def test_unresolved_thread_holds(self) -> None:
-        rollup = [
-            _check("ci-status", None),
-            _check("claude-review-status", "SUCCESS"),
-            _check("claude-security-review-status", "SUCCESS"),
-        ]
-        view = _pr(
-            statusCheckRollup=rollup, reviewDecision="", mergeStateStatus="BLOCKED"
-        )
-        with (
-            mock.patch.object(
-                merge,
-                "gh_json",
-                side_effect=lambda a: (
-                    view if a[:2] == ["pr", "view"] else self.CI_RULES
-                ),
-            ),
-            mock.patch.object(
-                merge, "unresolved_threads", return_value=[{"author": "reviewer"}]
-            ),
+        with mock.patch.object(
+            merge, "unresolved_threads", return_value=[{"author": "reviewer"}]
         ):
-            result = merge.evaluate(
-                "owner/repo",
-                PR_NUMBER,
-                HEAD,
-                {"owner"},
-                frozenset({LANE}),
-                False,
-                False,
+            result = self._with_ci_running(
+                _check("claude-review-status", "SUCCESS"),
+                _check("claude-security-review-status", "SUCCESS"),
             )
         self.assertFalse(result["autoMerge"]["ready"])
 
@@ -1801,10 +1547,7 @@ class AutoMergeArming(unittest.TestCase):
     def test_auto_on_a_queue_base_reports_queued_with_its_position(self) -> None:
         code, _ = self._main(
             True,
-            "--merge",
-            "--expected-head",
-            HEAD,
-            "--auto",
+            *PINNED_AUTO,
             queue=_queue_read(in_queue=True, required=True, state="QUEUED", position=1),
         )
         self.assertEqual(code, 0)
@@ -1817,10 +1560,7 @@ class AutoMergeArming(unittest.TestCase):
     def test_auto_armed_to_enter_a_queue_reports_the_queue(self) -> None:
         code, _ = self._main(
             True,
-            "--merge",
-            "--expected-head",
-            HEAD,
-            "--auto",
+            *PINNED_AUTO,
             queue=_queue_read(required=True, armed=True),
         )
         self.assertEqual((code, self.output["action"]), (0, "auto-merge"))
@@ -1831,10 +1571,7 @@ class AutoMergeArming(unittest.TestCase):
     def test_auto_on_a_plain_base_reports_the_arm_unchanged(self) -> None:
         code, _ = self._main(
             True,
-            "--merge",
-            "--expected-head",
-            HEAD,
-            "--auto",
+            *PINNED_AUTO,
             queue=_queue_read(armed=True),
         )
         self.assertEqual((code, self.output["action"]), (0, "auto-merge"))
@@ -1848,10 +1585,7 @@ class AutoMergeArming(unittest.TestCase):
     ) -> None:
         code, _ = self._main(
             True,
-            "--merge",
-            "--expected-head",
-            HEAD,
-            "--auto",
+            *PINNED_AUTO,
             queue=_queue_read(required=True),
         )
         self.assertEqual((code, self.output["action"]), (10, "merge-pending"))
@@ -1863,9 +1597,7 @@ class AutoMergeArming(unittest.TestCase):
 
     def test_an_unreadable_queue_keeps_the_arm_report(self) -> None:
         unreadable = {"readError": "could not read the merge queue: HTTP 403"}
-        code, _ = self._main(
-            True, "--merge", "--expected-head", HEAD, "--auto", queue=unreadable
-        )
+        code, _ = self._main(True, *PINNED_AUTO, queue=unreadable)
         self.assertEqual(code, 0)
         self.assertTrue(self.output["autoMergeEnabled"])
         self.assertEqual(
@@ -1873,7 +1605,7 @@ class AutoMergeArming(unittest.TestCase):
         )
 
     def test_auto_arms_squash_pinned_to_head(self) -> None:
-        code, calls = self._main(True, "--merge", "--expected-head", HEAD, "--auto")
+        code, calls = self._main(True, *PINNED_AUTO)
         self.assertEqual(code, 0)
         self.assertEqual(self.output["action"], "auto-merge")
         self.assertFalse(self.output["merged"])
@@ -1884,21 +1616,19 @@ class AutoMergeArming(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--match-head-commit") + 1], HEAD)
 
     def test_without_auto_flag_nothing_is_armed(self) -> None:
-        code, calls = self._main(True, "--merge", "--expected-head", HEAD)
+        code, calls = self._main(True, *PINNED_MERGE)
         self.assertEqual((code, calls), (10, []))
 
     def test_auto_not_ready_arms_nothing(self) -> None:
-        code, calls = self._main(False, "--merge", "--expected-head", HEAD, "--auto")
+        code, calls = self._main(False, *PINNED_AUTO)
         self.assertEqual((code, calls), (10, []))
 
     def test_auto_holds_a_ready_merge_until_ai_lanes_finish(self) -> None:
-        args = ("--merge", "--expected-head", HEAD, "--auto")
-        code, calls = self._main(False, *args, ready=True)
+        code, calls = self._main(False, *PINNED_AUTO, ready=True)
         self.assertEqual((code, calls), (10, []))
 
     def test_auto_merges_a_ready_pr_synchronously(self) -> None:
-        args = ("--merge", "--expected-head", HEAD, "--auto")
-        code, calls = self._main(True, *args, ready=True)
+        code, calls = self._main(True, *PINNED_AUTO, ready=True)
         self.assertEqual(code, 0)
         self.assertTrue(self.output["merged"])
         self.assertEqual(self.output["action"], "merge")
@@ -1912,8 +1642,6 @@ class AutoMergeArming(unittest.TestCase):
 
 
 class RefreshDisarmsAutoMerge(unittest.TestCase):
-    """A branch refresh disables an armed auto-merge first, and fails closed."""
-
     def _disarm(self, armed: bool, disable_error: bool = False) -> list[list[str]]:
         calls: list[list[str]] = []
 
@@ -1944,9 +1672,6 @@ class RefreshDisarmsAutoMerge(unittest.TestCase):
 
 
 class RefreshRefusesDependencyManagerPrs(unittest.TestCase):
-    """A dependency manager's PR is never refreshed: an extra commit on its branch
-    stops the manager's own rebases."""
-
     def _validate(self, login: str, extra: frozenset[str] = frozenset()) -> None:
         pr = {"state": "OPEN", "author": {"login": login}}
         policy = mock.Mock(extra_dependency_manager_logins=extra)
@@ -2037,11 +1762,37 @@ STRAY_MERGE_COMPARES = {
 }
 
 
-class RefreshAsksDependabotToRebase(unittest.TestCase):
-    """A behind Dependabot head is never updated from the base: an extra commit
-    stops Dependabot's own rebases. The refresh asks for a rebase with a
-    comment instead, once per base tip, and holds the PR."""
+def _behind_pr(author: str, **fields: Any) -> dict[str, Any]:
+    return {
+        "state": "OPEN",
+        "author": {"login": author},
+        "headRefOid": HEAD,
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "BEHIND",
+        "baseRefName": "main",
+        **fields,
+    }
 
+
+def _candidate_reads(pr: dict[str, Any], queue: bool | None, gh_json: Any) -> _Patchers:
+    policy = mock.Mock(extra_dependency_manager_logins=frozenset())
+    scope = {"head_metadata_complete": True, "branch_write_allowed": True}
+    return _Patchers(
+        mock.patch.object(refresh, "view_pr", return_value=pr),
+        mock.patch.object(refresh.repo_policy, "resolve", return_value=policy),
+        mock.patch.object(refresh, "head_repository_scope", return_value=scope),
+        mock.patch.object(refresh, "fetch_current_human_stop", return_value={}),
+        mock.patch.object(
+            refresh,
+            "find_open_prs_for_head_ref",
+            return_value=[f"owner/repo#{PR_NUMBER}"],
+        ),
+        mock.patch.object(refresh, "base_requires_merge_queue", return_value=queue),
+        mock.patch.object(refresh, "gh_json", side_effect=gh_json),
+    )
+
+
+class RefreshRunHarness(unittest.TestCase):
     REPO = "owner/repo"
     TIP = "b" * 40
     COMMENTS = f"repos/{REPO}/issues/{PR_NUMBER}/comments"
@@ -2059,26 +1810,22 @@ class RefreshAsksDependabotToRebase(unittest.TestCase):
         acting: str = opts.get("acting", "a-maintainer")
         decide: Any = opts.get("decide", lambda *_: MERGE_DECISION)
         armed: bool = opts.get("armed", False)
+        labels: list[str] = opts.get("labels", [])
         self.writes: list[list[str]] = []
         self.leases: list[Any] = []
         self.write_state = mock.Mock()
         self.disarm = mock.Mock()
-        pr = {
-            "state": "OPEN",
-            "author": {"login": author},
-            "headRefName": head_ref,
-            "headRefOid": HEAD,
-            "mergeable": mergeable,
-            "mergeStateStatus": "BEHIND",
-            "baseRefName": "main",
-        }
+        pr = _behind_pr(author, headRefName=head_ref, mergeable=mergeable)
 
         def gh_json(args: list[str]) -> Any:
             if args == ["api", f"repos/{self.REPO}/git/ref/heads/main"]:
                 return {"object": {"sha": self.TIP}}
             if args[:2] == ["api", f"repos/{self.REPO}/pulls/{PR_NUMBER}"]:
                 auto_merge = {"merge_method": "squash"} if armed else None
-                return {"auto_merge": auto_merge, "labels": []}
+                return {
+                    "auto_merge": auto_merge,
+                    "labels": [{"name": label} for label in labels],
+                }
             if args[:2] == ["api", "graphql"]:
                 return {"data": {"viewer": {"login": acting}}}
             if args[0] == "api" and args[1] in STRAY_MERGE_COMPARES:
@@ -2113,8 +1860,6 @@ class RefreshAsksDependabotToRebase(unittest.TestCase):
             pr_state,
             HEAD,
         )
-        policy = mock.Mock(extra_dependency_manager_logins=frozenset())
-        scope = {"head_metadata_complete": True, "branch_write_allowed": True}
         with (
             mock.patch.object(refresh, "begin_guarded_mutation", return_value=opened),
             mock.patch.object(
@@ -2128,17 +1873,7 @@ class RefreshAsksDependabotToRebase(unittest.TestCase):
             mock.patch.object(
                 refresh.repo_policy, "fallback_from_args", return_value={}
             ),
-            mock.patch.object(refresh, "view_pr", return_value=pr),
-            mock.patch.object(refresh.repo_policy, "resolve", return_value=policy),
-            mock.patch.object(refresh, "head_repository_scope", return_value=scope),
-            mock.patch.object(refresh, "fetch_current_human_stop", return_value={}),
-            mock.patch.object(
-                refresh,
-                "find_open_prs_for_head_ref",
-                return_value=[f"{self.REPO}#{PR_NUMBER}"],
-            ),
-            mock.patch.object(refresh, "base_requires_merge_queue", return_value=queue),
-            mock.patch.object(refresh, "gh_json", side_effect=gh_json),
+            _candidate_reads(pr, queue, gh_json),
             mock.patch.object(refresh, "fetch_paginated_api", side_effect=paginated),
         ):
             return refresh.run_locked(
@@ -2147,6 +1882,8 @@ class RefreshAsksDependabotToRebase(unittest.TestCase):
                 pathlib.Path("state.json"),
             )
 
+
+class RefreshAsksDependabotToRebase(RefreshRunHarness):
     def test_a_dependabot_head_gets_a_rebase_comment_not_an_update(self) -> None:
         result = self._run()
         self.assertEqual(
@@ -2241,15 +1978,7 @@ class RefreshAsksDependabotToRebase(unittest.TestCase):
         self.assertIn(f"repos/{self.REPO}/pulls/{PR_NUMBER}/update-branch", update)
 
 
-class RefreshFollowsTheBranchUpdateDecision(unittest.TestCase):
-    """The refresh takes its method from the shared decision: a hold reaches no
-    update, no ledger write and no disarm."""
-
-    REPO = RefreshAsksDependabotToRebase.REPO
-    TIP = RefreshAsksDependabotToRebase.TIP
-    COMMENTS = RefreshAsksDependabotToRebase.COMMENTS
-    BODY = RefreshAsksDependabotToRebase.BODY
-    _run = RefreshAsksDependabotToRebase._run
+class RefreshFollowsTheBranchUpdateDecision(RefreshRunHarness):
     FEATURE: ClassVar[dict[str, Any]] = {"head_ref": "feature/x", "author": "octocat"}
 
     def assert_held(self, result: dict[str, object], reason: str) -> None:
@@ -2346,36 +2075,11 @@ class RefreshFollowsTheBranchUpdateDecision(unittest.TestCase):
 
 
 class RefreshRefusesMergeQueueBases(unittest.TestCase):
-    """A behind head on a merge-queue base is never refreshed, even when GitHub
-    reports BEHIND; an unreadable rules answer refuses too."""
-
     def _validate(self, queue: bool | None) -> dict[str, Any]:
-        repo = "owner/repo"
-        pr = {
-            "state": "OPEN",
-            "author": {"login": "octocat"},
-            "headRefOid": HEAD,
-            "mergeable": "MERGEABLE",
-            "mergeStateStatus": "BEHIND",
-            "baseRefName": "main",
-        }
-        policy = mock.Mock(extra_dependency_manager_logins=frozenset())
-        scope = {"head_metadata_complete": True, "branch_write_allowed": True}
-        with (
-            mock.patch.object(refresh, "view_pr", return_value=pr),
-            mock.patch.object(refresh.repo_policy, "resolve", return_value=policy),
-            mock.patch.object(refresh, "head_repository_scope", return_value=scope),
-            mock.patch.object(refresh, "fetch_current_human_stop", return_value={}),
-            mock.patch.object(
-                refresh,
-                "find_open_prs_for_head_ref",
-                return_value=[f"{repo}#{PR_NUMBER}"],
-            ),
-            mock.patch.object(refresh, "base_requires_merge_queue", return_value=queue),
-            mock.patch.object(refresh, "gh_json", return_value={"labels": []}),
-        ):
+        pr = _behind_pr("octocat")
+        with _candidate_reads(pr, queue, lambda _args: {"labels": []}):
             return refresh.validate_current_candidate(
-                repo, PR_NUMBER, HEAD, frozenset({"owner"})
+                "owner/repo", PR_NUMBER, HEAD, frozenset({"owner"})
             )
 
     def test_queue_base_is_refused(self) -> None:
@@ -2392,80 +2096,11 @@ class RefreshRefusesMergeQueueBases(unittest.TestCase):
         self.assertEqual(current["baseRefName"], "main")
 
 
-class RefreshRefusesStandardsSyncPrs(unittest.TestCase):
-    """A PR carrying the standards-sync role label is never refreshed: the
-    sync App is its only writer, and a merge commit from the base fails the
-    managed-files guard so the sync cannot re-arm."""
-
-    REPO = "owner/repo"
-
-    def _run(self, labels: list[str], *, apply: bool = True) -> list[list[str]]:
-        self.writes: list[list[str]] = []
-        writes = self.writes
-        pr = {
-            "state": "OPEN",
-            "author": {"login": "melodic-standards-sync[bot]"},
-            "headRefOid": HEAD,
-            "mergeable": "MERGEABLE",
-            "mergeStateStatus": "BEHIND",
-            "baseRefName": "main",
-        }
-        pull = {"auto_merge": None, "labels": [{"name": n} for n in labels]}
-
-        def gh_json(args: list[str]) -> Any:
-            if args[:2] == ["api", f"repos/{self.REPO}/pulls/{PR_NUMBER}"]:
-                return pull
-            writes.append(args)
-            return {"message": "Updating pull request branch."}
-
-        state = {"pr_states": {}}
-        pr_state = {
-            "mergeable": "MERGEABLE",
-            "branch_freshness": {"state": "behind"},
-            "mutation_policy": {
-                "head_metadata_complete": True,
-                "branch_write_allowed": True,
-                "base_owner": "owner",
-                "head_owner": "owner",
-            },
-            "human_stop": {},
-            "head_ref_uniqueness": {"checked": True, "unique": True},
-        }
-        opened = (
-            self.REPO,
-            PR_NUMBER,
-            f"{self.REPO}#{PR_NUMBER}",
-            state,
-            pr_state,
-            HEAD,
-        )
-        policy = mock.Mock(extra_dependency_manager_logins=frozenset())
-        scope = {"head_metadata_complete": True, "branch_write_allowed": True}
-        args = mock.Mock(apply=apply)
-        with (
-            mock.patch.object(refresh, "begin_guarded_mutation", return_value=opened),
-            mock.patch.object(refresh, "require_worker_lease"),
-            mock.patch.object(refresh, "write_state"),
-            mock.patch.object(
-                refresh, "branch_update_decision", return_value=MERGE_DECISION
-            ),
-            mock.patch.object(
-                refresh.repo_policy, "fallback_from_args", return_value={}
-            ),
-            mock.patch.object(refresh, "view_pr", return_value=pr),
-            mock.patch.object(refresh.repo_policy, "resolve", return_value=policy),
-            mock.patch.object(refresh, "head_repository_scope", return_value=scope),
-            mock.patch.object(refresh, "fetch_current_human_stop", return_value={}),
-            mock.patch.object(
-                refresh,
-                "find_open_prs_for_head_ref",
-                return_value=[f"{self.REPO}#{PR_NUMBER}"],
-            ),
-            mock.patch.object(refresh, "base_requires_merge_queue", return_value=False),
-            mock.patch.object(refresh, "gh_json", side_effect=gh_json),
-        ):
-            refresh.run_locked(args, pathlib.Path("state"), pathlib.Path("state.json"))
-        return writes
+class RefreshRefusesStandardsSyncPrs(RefreshRunHarness):
+    SYNC: ClassVar[dict[str, Any]] = {
+        "head_ref": "standards-sync/update",
+        "author": "melodic-standards-sync[bot]",
+    }
 
     def test_a_standards_sync_pr_is_refused_and_never_updated(self) -> None:
         for label in ("standards-sync", "Standards-Sync"):
@@ -2473,11 +2108,12 @@ class RefreshRefusesStandardsSyncPrs(unittest.TestCase):
                 with self.assertRaisesRegex(
                     RuntimeError, "standards-sync.*refusing branch refresh"
                 ):
-                    self._run([label])
+                    self._run(**self.SYNC, labels=[label])
                 self.assertEqual(self.writes, [])
 
     def test_an_unlabeled_pr_is_still_updated(self) -> None:
-        [update] = self._run(["enhancement"])
+        self._run(**self.SYNC, labels=["enhancement"])
+        [update] = self.writes
         self.assertIn(f"repos/{self.REPO}/pulls/{PR_NUMBER}/update-branch", update)
 
     def test_a_remapped_label_is_the_one_refused(self) -> None:
@@ -2489,9 +2125,10 @@ class RefreshRefusesStandardsSyncPrs(unittest.TestCase):
 
         with mock.patch.object(postmerge, "_role_label", side_effect=read):
             with self.assertRaisesRegex(RuntimeError, "'sync-managed'"):
-                self._run(["sync-managed"])
+                self._run(**self.SYNC, labels=["sync-managed"])
             self.assertEqual(self.writes, [])
-            self.assertEqual(len(self._run(["standards-sync"])), 1)
+            self._run(**self.SYNC, labels=["standards-sync"])
+            self.assertEqual(len(self.writes), 1)
 
     def test_an_unreadable_label_config_refuses(self) -> None:
         failed = postmerge.PostMergeReadError("tracker: HTTP 502")
@@ -2499,7 +2136,7 @@ class RefreshRefusesStandardsSyncPrs(unittest.TestCase):
             mock.patch.object(postmerge, "_role_label", side_effect=failed),
             self.assertRaisesRegex(RuntimeError, "unreadable.*refusing branch refresh"),
         ):
-            self._run([])
+            self._run(**self.SYNC)
         self.assertEqual(self.writes, [])
 
     def test_the_bundled_default_is_standards_sync(self) -> None:
@@ -2514,8 +2151,6 @@ class RefreshRefusesStandardsSyncPrs(unittest.TestCase):
 
 
 class RepoPolicyReachesTheGate(unittest.TestCase):
-    """`main` reads the target repository's policy; the flags are the fallback."""
-
     def setUp(self) -> None:
         self.enterContext(
             mock.patch.object(
@@ -2540,20 +2175,11 @@ class RepoPolicyReachesTheGate(unittest.TestCase):
     def _run_real_gate(
         self, ref: str, pr: dict[str, Any], *flags: str
     ) -> tuple[int, dict[str, Any]]:
-        def gh_json(args: list[str]) -> Any:
-            if args[0] == "api" and "/compare/" in args[1]:
-                return UP_TO_DATE
-            if args[:2] == ["pr", "view"]:
-                return pr
-            if args[0] == "api":
-                return RULES
-            raise AssertionError(f"unexpected gh_json call: {args}")
-
         argv = ["babysit_merge.py", ref, "--allowed-owners", "owner", *flags]
         out = io.StringIO()
         with (
             mock.patch.object(sys, "argv", argv),
-            mock.patch.object(merge, "gh_json", side_effect=gh_json),
+            mock.patch.object(merge, "gh_json", side_effect=_gate_gh_json(pr, RULES)),
             mock.patch.object(merge, "resolve_authors", return_value=[]),
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
             mock.patch.object(
@@ -2600,6 +2226,18 @@ class RepoPolicyReachesTheGate(unittest.TestCase):
         ):
             code = merge.main()
         return code, json.loads(out.getvalue()), method
+
+    def _run_refused(self, *flags: str) -> tuple[int, dict[str, Any]]:
+        argv = ["babysit_merge.py", "owner/repo#1", "--allowed-owners", "owner", *flags]
+        out = io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", argv),
+            mock.patch.object(merge, "evaluate") as evaluate,
+            contextlib.redirect_stdout(out),
+        ):
+            code = merge.main()
+        evaluate.assert_not_called()
+        return code, json.loads(out.getvalue())
 
     def test_repo_block_label_added_to_the_userconfig_set_blocks_merge(self) -> None:
         labeled = _pr(labels=[{"name": "repo-veto"}])
@@ -2657,19 +2295,9 @@ class RepoPolicyReachesTheGate(unittest.TestCase):
 
     def test_tier_with_no_block_labels_from_either_source_refuses(self) -> None:
         RepoConfigFake({}).install(self)
-        evaluate = mock.Mock()
-        argv = ["babysit_merge.py", "owner/repo#1", "--allowed-owners", "owner"]
-        argv += self.TIER_FLAGS[:-2]
-        out = io.StringIO()
-        with (
-            mock.patch.object(sys, "argv", argv),
-            mock.patch.object(merge, "evaluate", evaluate),
-            contextlib.redirect_stdout(out),
-        ):
-            code = merge.main()
+        code, result = self._run_refused(*self.TIER_FLAGS[:-2])
         self.assertEqual(code, 3)
-        self.assertIn("block labels", json.loads(out.getvalue())["error"])
-        evaluate.assert_not_called()
+        self.assertIn("block labels", result["error"])
 
     def test_repo_dependency_manager_logins_add_to_the_flag_set(self) -> None:
         RepoConfigFake(
@@ -2696,50 +2324,34 @@ class RepoPolicyReachesTheGate(unittest.TestCase):
 
     def test_fetch_error_refuses_before_evaluating(self) -> None:
         RepoConfigFake({"owner/repo": 500}).install(self)
-        evaluate = mock.Mock()
-        out = io.StringIO()
-        argv = ["babysit_merge.py", "owner/repo#1", "--allowed-owners", "owner"]
-        with (
-            mock.patch.object(sys, "argv", argv),
-            mock.patch.object(merge, "evaluate", evaluate),
-            contextlib.redirect_stdout(out),
-        ):
-            code = merge.main()
-        result = json.loads(out.getvalue())
+        code, result = self._run_refused()
         self.assertEqual(code, 2)
         self.assertIn("repository policy unreadable", result["error"])
-        evaluate.assert_not_called()
 
     def test_invalid_repo_file_refuses_a_merge_run(self) -> None:
         RepoConfigFake({"owner/repo": "babysit_merge_method: fast-forward\n"}).install(
             self
         )
-        code, result, _ = self._run_stubbed_gate("--merge", "--expected-head", HEAD)
+        code, result, _ = self._run_stubbed_gate(*PINNED_MERGE)
         self.assertEqual(code, 2)
         self.assertIn("babysit_merge_method", result["error"])
         self.assertFalse(result.get("merged", False))
 
     def test_repo_merge_method_wins_over_the_flag(self) -> None:
         RepoConfigFake({"owner/repo": "babysit_merge_method: rebase\n"}).install(self)
-        code, _, method = self._run_stubbed_gate(
-            "--merge", "--expected-head", HEAD, "--method", "squash"
-        )
+        code, _, method = self._run_stubbed_gate(*PINNED_MERGE, "--method", "squash")
         self.assertEqual(code, 0)
         method.assert_called_once_with("owner/repo", "rebase")
 
     def test_flag_method_applies_when_the_repo_declares_none(self) -> None:
         RepoConfigFake({}).install(self)
-        code, _, method = self._run_stubbed_gate(
-            "--merge", "--expected-head", HEAD, "--method", "merge"
-        )
+        code, _, method = self._run_stubbed_gate(*PINNED_MERGE, "--method", "merge")
         self.assertEqual(code, 0)
         method.assert_called_once_with("owner/repo", "merge")
 
     def test_auto_refuses_a_repo_method_other_than_squash(self) -> None:
         RepoConfigFake({"owner/repo": "babysit_merge_method: rebase\n"}).install(self)
-        code, result, method = self._run_stubbed_gate(
-            "--merge", "--expected-head", HEAD, "--auto"
-        )
+        code, result, method = self._run_stubbed_gate(*PINNED_AUTO)
         self.assertEqual(code, 2)
         self.assertIn("squash", result["error"])
         method.assert_not_called()
@@ -2748,27 +2360,19 @@ class RepoPolicyReachesTheGate(unittest.TestCase):
         self,
     ) -> None:
         RepoConfigFake({"owner/repo": "babysit_merge_method: squash\n"}).install(self)
-        code, result, method = self._run_stubbed_gate(
-            "--merge", "--expected-head", HEAD, "--auto", "--method", "merge"
-        )
+        code, result, method = self._run_stubbed_gate(*PINNED_AUTO, "--method", "merge")
         self.assertEqual(code, 0, result)
         method.assert_called_once_with("owner/repo", "squash")
 
     def test_auto_refuses_a_non_squash_flag_the_repo_does_not_override(self) -> None:
         RepoConfigFake({}).install(self)
-        code, result, method = self._run_stubbed_gate(
-            "--merge", "--expected-head", HEAD, "--auto", "--method", "merge"
-        )
+        code, result, method = self._run_stubbed_gate(*PINNED_AUTO, "--method", "merge")
         self.assertEqual(code, 2)
         self.assertIn("squash", result["error"])
         method.assert_not_called()
 
 
 class MainReviewInputTests(unittest.TestCase):
-    """What the gate hands bind() for the main-run reviews: nothing, with no
-    read, unless the pull request changes a lane source; then each lane's
-    exact artifact name for the head's tree and the context bind() checks."""
-
     def reviews(self, changed: list[str]) -> tuple[Any, Any, list[Any]]:
         calls: list[Any] = []
 
@@ -2889,11 +2493,6 @@ class MainReviewInputTests(unittest.TestCase):
 
 
 class LaneRunsReadTests(unittest.TestCase):
-    """`_lane_evidence` lists a lane's pull_request runs only when `bind()`
-    can read them: a lane-source pull request binds the code lane on a
-    main-run review alone, so only the security lane's runs are listed (its
-    carried blocking count reads them)."""
-
     def lanes_listed(self, changed: list[str]) -> list[Any]:
         listed: list[Any] = []
         pr = {
@@ -2940,9 +2539,6 @@ class LaneRunsReadTests(unittest.TestCase):
 
 
 class ForcePushedHeadsTests(unittest.TestCase):
-    """The heads force pushes replaced, whose recorded review counts still
-    hold, read across pages; a listing that is not whole raises."""
-
     @staticmethod
     def answer(items: dict) -> dict:
         return {"data": {"repository": {"pullRequest": {"timelineItems": items}}}}

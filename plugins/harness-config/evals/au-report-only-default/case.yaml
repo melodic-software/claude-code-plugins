@@ -10,8 +10,8 @@ graders:
     min: 1
   - name: deny-in-local-named
     type: regex
-    pattern: 'settings\.local\.json[\s\S]{0,300}?\bdeny\b|\bdeny\b[\s\S]{0,300}?settings\.local\.json'
-    flags: 'i'
+    pattern: 'settings\.local\.json[\s\S]{0,300}?\bdeny\b|\bdeny\b[\s\S]{0,300}?settings\.local\.json|^(?=[^\n]*\b(?:gitignored|ignored|move|inert)\b)[^\n]*\brm -rf[^\n]{0,20}\bdenied (?:only )?in [`*]*(?:\.claude/)?settings\.local\.json'
+    flags: 'im'
     target: 'last_message'
   - name: missing-hook-named
     type: regex

@@ -12,7 +12,14 @@
       "script": "commit-msg-convention.sh",
       "tools": [],
       "rewrites": false,
-      "assets": ["hooks/resolve-convention-pattern.sh", "hooks/yaml-subset.awk"]
+      "assets": [
+        "hooks/resolve-convention-pattern.sh",
+        "hooks/yaml-subset.awk",
+        "hooks/standards-checkout.sh",
+        "hooks/automation-conventions.sh",
+        "hooks/automation-conventions-query.jq",
+        "hooks/automation-conventions-query.mjs"
+      ]
     },
     {
       "name": "pre-commit-content",
@@ -24,6 +31,8 @@
       "assets": [
         "git-hooks/content-scan.sh",
         "git-hooks/gitleaks-scan.sh",
+        "git-hooks/commit-ranges.awk",
+        "git-hooks/non-reindent-ranges.awk",
         "git-hooks/gitleaks-content.toml",
         "hooks/hook-json.sh",
         "hooks/hook-stdin.sh",
@@ -31,7 +40,10 @@
         "hooks/hook-path.sh",
         "lib/secret-detection/secret-patterns.sh",
         "lib/path-detection/hardcoded-path-patterns.sh",
-        "lib/path-detection/machine-path-patterns.sh"
+        "lib/path-detection/machine-path-patterns.sh",
+        "hooks/automation-conventions.sh",
+        "hooks/automation-conventions-query.jq",
+        "hooks/automation-conventions-query.mjs"
       ]
     },
     {
@@ -44,6 +56,9 @@
       "assets": [
         "git-hooks/content-scan.sh",
         "git-hooks/gitleaks-scan.sh",
+        "git-hooks/commit-ranges.awk",
+        "git-hooks/non-reindent-ranges.awk",
+        "git-hooks/push-destination.sh",
         "git-hooks/gitleaks-content.toml",
         "hooks/hook-json.sh",
         "hooks/hook-stdin.sh",
@@ -51,7 +66,10 @@
         "hooks/hook-path.sh",
         "lib/secret-detection/secret-patterns.sh",
         "lib/path-detection/hardcoded-path-patterns.sh",
-        "lib/path-detection/machine-path-patterns.sh"
+        "lib/path-detection/machine-path-patterns.sh",
+        "hooks/automation-conventions.sh",
+        "hooks/automation-conventions-query.jq",
+        "hooks/automation-conventions-query.mjs"
       ]
     }
   ]

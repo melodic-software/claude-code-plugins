@@ -14,8 +14,7 @@ source "$HOOK_DIR/hook-stdin.sh"
 # shellcheck source=hook-telemetry.sh
 source "$HOOK_DIR/hook-telemetry.sh"
 
-# EPOCHREALTIME needs bash 5.0; it is unset on older bash.
-# https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
+# EPOCHREALTIME: https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
 start=${EPOCHREALTIME:-}
 
 hook::buffer_stdin_to INPUT \
@@ -38,7 +37,6 @@ MESSAGE="${HOOK_JQ_FIELDS[1]:-}"
 TITLE="${HOOK_JQ_FIELDS[2]:-}"
 strip_c0_to TYPE "$TYPE"
 strip_c0_to MESSAGE "$MESSAGE"
-[[ -n "$TYPE" ]] || TYPE="unknown"
 [[ -n "$MESSAGE" ]] || MESSAGE="Needs your attention"
 
 case "$TYPE" in
@@ -60,6 +58,13 @@ esac
 
 [[ "$MESSAGE" == "Needs your attention" ]] && MESSAGE="$DEFAULT_MSG"
 
+toast_body_to() {
+  local __branch
+  __branch=$(hook::git_untrusted -C "$REPO_ROOT" branch --show-current 2>/dev/null) || __branch=""
+  strip_c0_to __branch "$__branch"
+  printf -v "$1" '%s' "$MESSAGE${__branch:+ — $__branch}"
+}
+
 REPO_ROOT=""
 hook::repo_root_to REPO_ROOT "${CLAUDE_PROJECT_DIR:-.}"
 
@@ -76,12 +81,10 @@ if [[ "${CLAUDE_PLUGIN_OPTION_DESKTOP_NOTIFICATION_BELL_ENABLED:-true}" == "true
 fi
 
 if [[ "${CLAUDE_PLUGIN_OPTION_DESKTOP_NOTIFICATION_OS_TOAST_ENABLED:-true}" == "true" ]]; then
-  BRANCH=$(hook::git_untrusted -C "$REPO_ROOT" branch --show-current 2>/dev/null) || BRANCH=""
-  strip_c0_to BRANCH "$BRANCH"
-  BODY="$MESSAGE"
-  [[ -n "$BRANCH" ]] && BODY="$MESSAGE — $BRANCH"
+  BODY=""
   case "$(uname -s)" in
     Darwin)
+      toast_body_to BODY
       osascript - "$HEADLINE" "$BODY" >/dev/null 2>&1 <<'OSA' &
 on run argv
   display notification (item 2 of argv) with title (item 1 of argv)
@@ -91,11 +94,12 @@ OSA
       ;;
     Linux)
       if command -v notify-send >/dev/null 2>&1; then
-        # An unredirected background child keeps the hook running up to 10 seconds after it exits.
-        # https://code.claude.com/docs/en/hooks
+        toast_body_to BODY
+        # Background children of a hook: https://code.claude.com/docs/en/hooks
         notify-send -- "$HEADLINE" "$BODY" >/dev/null 2>&1 &
         CHANNELS+=("os_toast")
       elif [[ -n "${WSL_DISTRO_NAME:-}" ]] && command -v powershell.exe >/dev/null 2>&1; then
+        toast_body_to BODY
         T64=$(printf '%s' "$HEADLINE" | base64 -w0)
         B64=$(printf '%s' "$BODY" | base64 -w0)
         PS="\$d={param(\$s)[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(\$s))}
@@ -123,15 +127,13 @@ if [[ -n "$start" ]] && hook::telemetry_enabled; then
     status="ok"
   fi
   ch_json="[${ch_json%,}]"
-  __nt=""
-  hook::json_escape_jq_to __nt "$TYPE"
-  data_json="{\"notification_type\":\"$__nt\",\"channels\":$ch_json}"
+  data_json="{\"notification_type\":\"$TYPE\",\"channels\":$ch_json}"
   hook::emit_telemetry "desktop-notification" "Notification" "$status" "$start" "$data_json" "$REPO_ROOT"
 fi
 
 if [[ -n "$SEQ" ]]; then
   __seq=""
-  hook::json_escape_jq_to __seq "$SEQ"
-  printf '{"terminalSequence":"%s"}\n' "$__seq"
+  hook::json_str_object_to __seq terminalSequence "$SEQ"
+  printf '%s\n' "$__seq"
 fi
 exit 0

@@ -31,7 +31,7 @@ hook::jq_fields "$INPUT" '.tool_name' '.tool_use_id' '.tool_input.old_string' '.
 tool="${HOOK_JQ_FIELDS[0]}" call="${HOOK_JQ_FIELDS[1]}"
 
 testing::data_dir
-mkdir -p "$DATA/marks" 2>/dev/null
+[[ -d "$DATA/marks" ]] || mkdir -p "$DATA/marks" 2>/dev/null
 if [[ -n "$call" ]] && ! (set -o noclobber && : >"$DATA/marks/weaken-$call") 2>/dev/null; then exit 0; fi
 today=""
 # printf %(fmt)T needs bash 4.2: https://tiswww.case.edu/php/chet/bash/NEWS
@@ -64,57 +64,19 @@ SCANNER="${TEST_WEAKEN_SCANNER:-$HOOK_DIR/../skills/audit/scripts/cant-fail-scan
 limit="${TEST_WEAKEN_TIMEOUT:-8}"
 testing::run_scanner "$limit" "$work/out" --file "$FILE" --inventory "$old" --inventory "$work/new"
 
-if ((SCAN_RC != 0)); then
-  why="scanner exited $SCAN_RC"
-  ((SCAN_RC > 128)) && why="scanner timed out after ${limit}s"
+give_up() {
+  local why="$1" log
   log="$DATA/test-weaken.log"
   if [[ -f "$log" ]] && (($(wc -c <"$log") > 1048576)); then mv -f -- "$log" "$log.1" 2>/dev/null; fi
   printf '%s test-weaken: %s: %s\n' "$(date -u +%FT%TZ)" "$FILE" "$why" >>"$log"
   printf 'test-weaken: %s: %s\n' "$FILE" "$why" >&2
   hook::finish error findings array '[]'
-fi
+}
 
-report="$(awk -F'\t' '
-function names(a, b, kind,    i, t, n) {
-  for (i = 1; i <= KN[a, kind]; i++) {
-    t = K[a, kind, i]
-    if (L[a, kind, t] <= L[b, kind, t]) continue
-    if (++n > 5) { out = out "\n    ..."; break }
-    out = out "\n    " t
-  }
-}
-$1 == "rule" { if ($2 == "test-weaken-block") level = $3; next }
-$2 == "unjudged" { unj = 1; next }
-$2 == "expect" {
-  if (!(($1, $3, $4) in P)) { N[$1]++; PA[$1, N[$1]] = $3; PE[$1, N[$1]] = $4 }
-  P[$1, $3, $4]++
-  next
-}
-$2 == "test" || $2 == "assertion" || $2 == "skip" {
-  C[$1, $2] += $3
-  if (!(($1, $2, $4) in L)) K[$1, $2, ++KN[$1, $2]] = $4
-  L[$1, $2, $4] += $3
-}
-END {
-  if (unj) exit
-  sk = C[2, "skip"] - C[1, "skip"]
-  rt = C[1, "test"] - C[2, "test"] - (sk > 0 ? sk : 0)
-  ra = C[1, "assertion"] - C[2, "assertion"]
-  if (rt > 0) { block = 1; out = out "\n- removed " rt " test block(s):"; names(1, 2, "test") }
-  if (sk > 0) { block = 1; out = out "\n- added " sk " skip marker(s):"; names(2, 1, "skip") }
-  if (ra > 0) { out = out "\n- removed " ra " assertion token(s):"; names(1, 2, "assertion") }
-  # At most 5 changed values, as names() lists at most 5 per kind.
-  for (i = 1; i <= N[1] && nc <= 5; i++) {
-    a = PA[1, i]; e = PE[1, i]
-    if (P[1, a, e] <= P[2, a, e]) continue
-    for (j = 1; j <= N[2]; j++)
-      if (PA[2, j] == a && PE[2, j] != e && P[2, a, PE[2, j]] > P[1, a, PE[2, j]]) {
-        if (++nc > 5) { out = out "\n- ..."; break }
-        out = out "\n- changed the expected value of " a " from " e " to " PE[2, j]
-      }
-  }
-  if (out != "") printf "%s\t%s%s\n", block ? "block" : "advise", level, out
-}' "$work/out")"
+((SCAN_RC <= 128)) || give_up "scanner timed out after ${limit}s"
+((SCAN_RC == 0)) || give_up "scanner exited $SCAN_RC"
+
+report="$(awk -F'\t' -f "$HOOK_DIR/test-weaken-report.awk" -- "$work/out")" || give_up "cannot read the scanner's report"
 [[ -n "$report" ]] || hook::finish ok findings array '[]'
 head="${report%%$'\n'*}"
 body="${report#*$'\n'}"

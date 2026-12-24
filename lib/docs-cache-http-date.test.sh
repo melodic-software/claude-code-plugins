@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The eval'd snippets expand in the sourcing shell, so single quotes are the correct spelling.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/docs-cache.sh"
@@ -38,12 +36,14 @@ assert_eq "http date: the epoch, a leap day, a leap second and a year before 197
 assert_eq "http date: a two-digit day in the asctime form" 785148577 "$(httpdate $T1 'Fri Nov 18 08:49:37 1994')"
 assert_eq "http date: in 2001 the year 51 is 2051, and 52, more than 50 years ahead, is 1952" "2556144000 0" \
   "$(httpdate $T1 'Sunday, 01-Jan-51 00:00:00 GMT' 'Tuesday, 01-Jan-52 00:00:00 GMT')"
-for bad in '' 'sun, 06 nov 1994 08:49:37 gmt' 'Sun, 06 Nov 1994 08:49:37 UTC' 'Sun, 06 Nov 1994 08:49:37 +0000' \
-  'Sun,  06 Nov 1994 08:49:37 GMT' 'Sun, 06 Nov 1994 24:00:00 GMT' 'Sun, 06 Nov 1994 08:60:37 GMT' \
-  'Sun, 06 Nov 1994 08:49:61 GMT' 'Sun, 00 Nov 1994 08:49:37 GMT' 'Sun, 32 Nov 1994 08:49:37 GMT' \
-  'Sun, 6 Nov 1994 08:49:37 GMT' ' Sun, 06 Nov 1994 08:49:37 GMT' 'Sun, 06 Nov 1994 08:49:37 GMT x' \
-  'Sun Nov 6 08:49:37 1994' 120; do
-  assert_eq "http date: [$bad] is refused and sets nothing" no "$(httpdate $T1 "$bad")"
+bad_dates=('' 'sun, 06 nov 1994 08:49:37 gmt' 'Sun, 06 Nov 1994 08:49:37 UTC' 'Sun, 06 Nov 1994 08:49:37 +0000'
+  'Sun,  06 Nov 1994 08:49:37 GMT' 'Sun, 06 Nov 1994 24:00:00 GMT' 'Sun, 06 Nov 1994 08:60:37 GMT'
+  'Sun, 06 Nov 1994 08:49:61 GMT' 'Sun, 00 Nov 1994 08:49:37 GMT' 'Sun, 32 Nov 1994 08:49:37 GMT'
+  'Sun, 6 Nov 1994 08:49:37 GMT' ' Sun, 06 Nov 1994 08:49:37 GMT' 'Sun, 06 Nov 1994 08:49:37 GMT x'
+  'Sun Nov 6 08:49:37 1994' 120)
+read -ra got <<<"$(httpdate $T1 "${bad_dates[@]}")"
+for i in "${!bad_dates[@]}"; do
+  assert_eq "http date: [${bad_dates[i]}] is refused and sets nothing" no "${got[i]:-}"
 done
 assert_eq "http date: an out-variable named s is set" 784111777 \
   "$(lib_run $T1 's=""; dc_http_date_epoch s "Sun, 06 Nov 1994 08:49:37 GMT"; printf %s "$s"')"

@@ -30,7 +30,11 @@ Describe 'Get-RunKeyEntry' -Tag 'lib' {
         It 'reads <Scope> <Key> from <Expected>' -ForEach @(
             @{ Scope = 'hkcu'; Key = 'Run'; Expected = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' }
             @{ Scope = 'hklm'; Key = 'RunOnce'; Expected = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce' }
-            @{ Scope = 'hklm-wow64'; Key = 'Run'; Expected = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run' }
+            @{
+                Scope    = 'hklm-wow64'
+                Key      = 'Run'
+                Expected = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'
+            }
         ) {
             Mock Get-ItemProperty { [pscustomobject]@{ Tool = 'tool.exe' } }
 
@@ -41,16 +45,19 @@ Describe 'Get-RunKeyEntry' -Tag 'lib' {
         }
 
         It 'reports <State> when the read throws <Exception>' -ForEach @(
-            @{ Exception = 'ItemNotFoundException'; State = 'absent' }
-            @{ Exception = 'UnauthorizedAccessException'; State = 'denied' }
-            @{ Exception = 'IOException'; State = 'error' }
-        ) {
-            $thrown = switch ($Exception) {
-                'ItemNotFoundException' { [System.Management.Automation.ItemNotFoundException]::new('missing') }
-                'UnauthorizedAccessException' { [System.UnauthorizedAccessException]::new('denied') }
-                default { [System.IO.IOException]::new('broken') }
+            @{
+                Exception = 'ItemNotFoundException'
+                Thrown    = [System.Management.Automation.ItemNotFoundException]::new('missing')
+                State     = 'absent'
             }
-            Mock Get-ItemProperty ({ throw $thrown }.GetNewClosure())
+            @{
+                Exception = 'UnauthorizedAccessException'
+                Thrown    = [System.UnauthorizedAccessException]::new('denied')
+                State     = 'denied'
+            }
+            @{ Exception = 'IOException'; Thrown = [System.IO.IOException]::new('broken'); State = 'error' }
+        ) {
+            Mock Get-ItemProperty { throw $Thrown }
 
             $read = Get-RunKeyEntry -Scope 'hklm' -Key 'Run'
 
@@ -63,7 +70,11 @@ Describe 'Get-RunKeyEntry' -Tag 'lib' {
         It 'lists each file, not subfolders, with its full path as the command' {
             Mock Get-StartupFolderPath { 'X:\Profile\Startup' }
             Mock Get-ChildItem {
-                [pscustomobject]@{ Name = 'Notes.lnk'; FullName = 'X:\Profile\Startup\Notes.lnk'; PSIsContainer = $false }
+                [pscustomobject]@{
+                    Name          = 'Notes.lnk'
+                    FullName      = 'X:\Profile\Startup\Notes.lnk'
+                    PSIsContainer = $false
+                }
                 [pscustomobject]@{ Name = 'Archive'; FullName = 'X:\Profile\Startup\Archive'; PSIsContainer = $true }
             }
 

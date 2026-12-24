@@ -15,7 +15,7 @@
       "tools": ["shfmt", "jq"],
       "rewrites": true,
       "resolved": true,
-      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/shfmt-rewrite.sh"]
+      "assets": ["reference/ecosystem-org-record.sh", "lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/units.awk", "git-hooks/shfmt-rewrite.sh"]
     },
     {
       "name": "lint",
@@ -24,7 +24,7 @@
       "tools": ["shellcheck"],
       "rewrites": false,
       "resolved": true,
-      "assets": ["lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh"]
+      "assets": ["reference/ecosystem-org-record.sh", "lib/git-hooks/resolve-tool.sh", "git-hooks/adapters.sh", "git-hooks/units.awk"]
     }
   ]
 }

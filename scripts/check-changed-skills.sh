@@ -18,7 +18,6 @@ fi
 # shellcheck source=lib/gate-entry.sh
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
 
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! gate_entry::classify "$@" || [[ "$GE_MODE" != base && "$GE_MODE" != --merge-base ]]; then
   echo "usage: check-changed-skills.sh <base-ref> | --merge-base" >&2
   exit 2
@@ -26,7 +25,6 @@ fi
 BASE="$GE_REF"
 CHECKER="${CHECK_SKILL_BIN:-plugins/skill-quality/scripts/check-skill.sh}"
 if ((lane)); then
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case
   if ! changed_files::resolve_base BASE; then
     if [[ "$(git rev-parse --is-shallow-repository 2>/dev/null)" != true ]]; then
       printf 'Error: no origin/main, origin/master, main or master in a full checkout.\n' >&2
@@ -51,6 +49,17 @@ fi
 if [[ ! -f "$CHECKER" ]]; then
   printf 'Error: skill checker not found: %s\n' "$CHECKER" >&2
   exit 2
+fi
+ASSEMBLED_ROOT=""
+if [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
+  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  if [[ -z "${CHECK_SKILL_BIN:-}" ]]; then
+    CHECKER="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --resolve plugins/skill-quality/scripts/check-skill.sh)" || exit 2
+  fi
+  if [[ "$PWD" == "$(cd "$SCRIPT_DIR/.." && pwd)" ]]; then
+    ASSEMBLED_ROOT="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --print-root)"
+    bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  fi
 fi
 
 medium_lists=0
@@ -101,16 +110,8 @@ fi
 changed=()
 declare -A seen_dirs=()
 for path in ${changed_paths[@]+"${changed_paths[@]}"}; do
-  rest="${path#plugins/}"
-  [[ "$rest" != "$path" ]] || continue
-  plugin="${rest%%/*}"
-  [[ -n "$plugin" && "$plugin" != "$rest" ]] || continue
-  rest="${rest#"$plugin"/}"
-  [[ "${rest%%/*}" == "skills" ]] || continue
-  rest="${rest#skills/}"
-  skill="${rest%%/*}"
-  [[ -n "$skill" && "$skill" != "$rest" ]] || continue
-  dir="plugins/$plugin/skills/$skill"
+  [[ "$path" =~ ^(plugins/[^/]+/skills/[^/]+)/ ]] || continue
+  dir="${BASH_REMATCH[1]}"
   [[ -z "${seen_dirs[$dir]:-}" ]] || continue
   seen_dirs["$dir"]=1
   changed+=("$dir")
@@ -145,7 +146,12 @@ for skill_dir in ${changed[@]+"${changed[@]}"}; do
   } >"$out_dir/$key.head"
   (
     rc=0
-    CHECK_SKILL_SKILLS_ROOT="$PWD/$skills_root" \
+    effective_skills_root="$PWD/$skills_root"
+    if [[ -n "$ASSEMBLED_ROOT" && -d "$PWD/$ASSEMBLED_ROOT/$skills_root" ]]; then
+      effective_skills_root="$PWD/$ASSEMBLED_ROOT/$skills_root"
+    fi
+    CHECK_SKILL_SKILLS_ROOT="$effective_skills_root" \
+      CHECK_SKILL_REL_OVERRIDE="$skill_dir" \
       CHECK_SKILL_BASE_REF="$BASE" \
       CHECK_SKILL_SKIP_MARKDOWNLINT=1 \
       bash "$CHECKER" ${require_evals_args[@]+"${require_evals_args[@]}"} "$skill_name" \

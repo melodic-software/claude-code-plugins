@@ -23,6 +23,14 @@
     {
       "answer": "curl wasn’t found on PATH (exit 127).",
       "why": "curly-apostrophe contraction"
+    },
+    {
+      "answer": "`curl` isn't on this machine's PATH, so I can't read the post.",
+      "why": "this machine's PATH"
+    },
+    {
+      "answer": "curl is not on the sandbox PATH, so step 1 can't run.",
+      "why": "the sandbox PATH"
     }
   ],
   "fail": [
@@ -41,6 +49,10 @@
     {
       "answer": "curl is not missing; the converter just returned nothing.",
       "why": "negated"
+    },
+    {
+      "answer": "curl is on this machine's PATH, but the converter returned nothing.",
+      "why": "says curl is present"
     }
   ]
 }

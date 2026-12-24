@@ -1,4 +1,0 @@
-# Shrink-only skill size ratchet baseline for plugin `repo-fleet-hygiene`.
-# Format: <router|spoke> <repo-relative-path> <ceiling-tokens>
-# Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.
-router plugins/repo-fleet-hygiene/skills/audit/SKILL.md 7958

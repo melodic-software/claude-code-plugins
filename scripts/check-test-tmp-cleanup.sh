@@ -45,7 +45,7 @@ findings=()
 sh_tracked=0
 while IFS= read -r -d '' path; do
   sh_tracked=$((sh_tracked + 1))
-  # shellcheck disable=SC2310  # offends only tests; nothing inside can fail the script
+  # shellcheck disable=SC2310  # false-positive: offends only tests; nothing inside can fail the script
   if offends "$path"; then
     findings+=("$path: mktemp without a trap ... EXIT; add the trap")
   fi
@@ -53,11 +53,11 @@ done < <(git ls-files -z -- '*.test.sh')
 js_tracked=0
 while IFS= read -r -d '' path; do
   js_tracked=$((js_tracked + 1))
-  # shellcheck disable=SC2310  # offends_js only tests; nothing inside can fail the script
+  # shellcheck disable=SC2310  # false-positive: offends_js only tests; nothing inside can fail the script
   if offends_js "$path"; then
     findings+=("$path: a folder under os.tmpdir() with no removal that runs on failure, or never bound to a name; use tempDir from lib/test-tmp.mjs")
   fi
-done < <(git ls-files -z -- '*.test.mjs' '*.test.js' '*.test.cjs')
+done < <(git ls-files -z -- '*.test.mjs' '*.test.js' '*.test.cjs' '*.test.ts')
 
 if ((${#findings[@]} == 0)); then
   printf 'check-test-tmp-cleanup: %d tracked *.test.sh and %d JS tests checked; every temp-folder user removes it.\n' "$sh_tracked" "$js_tracked"

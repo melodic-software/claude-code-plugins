@@ -6,20 +6,20 @@ import { parseGitHubUrl } from "./repo-analysis.js";
 describe("parseGitHubUrl", () => {
   const accepted = [
     [
-      "https://github.com/melodic-software/medley",
-      { owner: "melodic-software", repo: "medley" },
+      "https://github.com/melodic-software/standards",
+      { owner: "melodic-software", repo: "standards" },
     ],
     [
-      "https://github.com/melodic-software/medley.git",
-      { owner: "melodic-software", repo: "medley" },
+      "https://github.com/melodic-software/standards.git",
+      { owner: "melodic-software", repo: "standards" },
     ],
     [
-      "https://github.com/melodic-software/medley/blob/main/README.md",
-      { owner: "melodic-software", repo: "medley" },
+      "https://github.com/melodic-software/standards/blob/main/README.md",
+      { owner: "melodic-software", repo: "standards" },
     ],
     [
-      "git@github.com:melodic-software/medley.git",
-      { owner: "melodic-software", repo: "medley" },
+      "git@github.com:melodic-software/standards.git",
+      { owner: "melodic-software", repo: "standards" },
     ],
   ];
   for (const [url, expected] of accepted) {

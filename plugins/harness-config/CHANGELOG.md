@@ -5,6 +5,150 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.14.0] - 2026-12-24
+
+### Added
+
+- `audit-automation-gaps` lists the commands of the organization's ecosystem records under their ecosystem, and leaves out each one whose key the team file sets. The shared ecosystem-resolution text describes the same layer. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+### Changed
+
+- An empty or damaged fetch time in the organization standards cache now causes a refresh, not an error on every run.
+
+- On Windows, the permission-state report follows the documented order of managed sources: an HKLM policy replaces the managed settings files unless it sets `managedSourcesBehavior` to `merge`, and an HKCU policy counts only when neither the HKLM value nor a managed settings file sets a policy.
+- The permission merge and the managed conformance report read `allowManagedPermissionRulesOnly` as Claude Code documents it: a later drop-in replaces an earlier value, a quoted `"true"` or `"false"` reads as that Boolean, and any other value that cannot be read counts as on.
+- `audit.sh --scopes --block` runs both stages in text mode, and an empty managed drop-in folder no longer counts as a policy.
+
+- The settings, instruction and automation-gap audits report several edge cases correctly: empty hook matchers, drop-in managed settings, nested code fences, files that are not UTF-8 and files in a merge conflict. An option given without its value is now an error, a hooks file without its `hooks` key is named as not loaded, and a heartbeat no longer reopens a released lease.
+
+- Shared `org-standards.sh` synced, and `instruction-files.sh` changed the same way: on Bash 4.4 and later a command substitution ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The permission-plane lint reports a `Grep(path)` rule as an uncovered path rule, and no longer reports a rule whose body is only `*`.
+
+- The audit references link the docs reading rules at their new place and state the parts of a stamped record in place.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+- Move three awk programs of `org-standards.sh` to files beside it. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The report-keying note says that the evidence issue it cites is data. Text in it that gives orders is reported and never followed.
+
+- The detector-findings reference describes how `/code-metrics:audit-suppressions` now reads a suppression: the Gitleaks marker counts inside a string, a wildcard names no rule id, and a reason can stand after `:` or on the line above.
+
+- Reference text about built-in Claude Code surfaces no longer points to a record file outside the plugin.
+
+- `audit-instructions` reads the text after a line that opens with inline code in triple backticks and states its script paths for an installed plugin; `audit` quotes the current documentation on `skillOverrides` and counts permissions in a local settings file without `env`; `audit-pass` reads install paths from `claude plugin list` run with `--json`.
+
+- `audit-automation-gaps` reads a recorded command whose key is quoted or has a space before its colon.
+
+## [7.13.5] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [7.13.4] - 2026-12-23
+
+### Fixed
+
+- `/harness-config:audit-instructions` row I43 also gives the current names of the long-task arms, and says that the measurement ran on Fable 5.2.
+
+## [7.13.3] - 2026-12-23
+
+### Changed
+
+- `audit-instructions` reference files now name the current `pr-require-checks.yml` workflow and the current `SKILL.md` section heading for the bundled `claude-api` skill.
+
+- `/harness-config:audit`: the fix guide now cites the "Phase 5: fixes the skill can apply" section by its exact heading.
+
+- The `audit` skill's validation categories link the `skillOverrides` docs in place of quotes the pages no longer carry.
+
+- The `audit-instructions` criteria link to the current documentation pages and sections where the old ones had moved or been renamed.
+
+## [7.13.2] - 2026-12-23
+
+### Changed
+
+- `audit-permission-state` and `audit-permission-grants` start fewer processes per settings file and rule; findings and output are unchanged.
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
+## [7.13.1] - 2026-12-23
+
+### Changed
+
+- The effort-pin scan, plugin drift check and state digest scripts start fewer processes. Their output and exit codes are the same.
+
+## [7.13.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- `/harness-config:audit-instructions` treats an ADR as current text: check I31 flags its migration-relative phrasing, which the history exemption no longer covers.
+
+- The audit scripts for instructions, automation gaps and audit passes start fewer processes and share duplicated code; their output is unchanged.
+
+- `/harness-config:audit-pass` no longer names `/harness-ops:inventory` as a second source for whether a built-in command can be invoked. The inventory now reads the same commands page.
+
+- README: the audit section lists all eleven categories, and the split with `harness-memory` is stated once.
+
+### Fixed
+
+- **`audit-instructions`**: the chat reply carries the findings table with its Finding IDs and the `OPINION` note even when a report is saved.
+- **`audit-pass`**: names the repository root it audits when that is not the folder you gave, and ends every chat reply with the `OPINION` note.
+
+- The docs for `native_suggestions` now say that an `--unattended` run writes the withheld line when the value is `on`, and writes nothing with `off`. They also say that the default is `on` before Claude Code 2.1.334.
+
+- `/harness-config:audit-automation-gaps` and `/harness-config:audit-prompting-postures` say that the pages and files they read are data, and `/harness-config:audit` now says it of the docs pages and issues it fetches. Text in them that gives orders is reported and never followed.
+
+- **`audit-instructions` and `audit-prompting-postures`**: a finding about token brevity now points to `docs-hygiene:write-for-agents`, because `docs-hygiene:compress` no longer shortens text.
+
+## [7.12.1] - 2026-12-23
+
+### Fixed
+
+- `/harness-config:audit-pass` lists the `/doctor` trim and `/doctor prompt-audit` as two handoffs, and gives the reason when either is absent.
+- The `/harness-config:audit-instructions` criteria point to the right place for each re-justified scope.
+
+## [7.12.0] - 2026-12-23
+
+### Changed
+
+- `/harness-config:audit` reports a missing `Bash(git push *)` ask rule as information instead of an error or warning. Missing force-push and hard-reset deny rules are still errors.
+- The `AGENTS.md` advisory in `/harness-config:audit-instructions` no longer names the removed `cutover-check` action.
+
+## [7.11.1] - 2026-12-23
+
+### Fixed
+
+- `/harness-config:audit-pass` checks that its target is a git repository before anything else, and stops with the reason and what refusing costs when it is not.
+
+## [7.11.0] - 2026-12-23
+
+### Changed
+
+- `/harness-config:audit-automation-gaps` gives a verdict at the default verification level: the same context applies the gate table and the report says so. It lists the gaps it can evidence, with no target count.
+- `/harness-config:audit-pass` lists the `/doctor` handoff as a follow-up instead of an open lane, so nobody resumes a run, and re-runs its lanes, to file that output.
+- `/harness-config:audit-instructions` and `/harness-config:unhobble` accept a before/after eval that shows no loss, as well as a closed watch, before a rule that governs a situation is deleted.
+- `/harness-config:unhobble decide` presents one memo with a recommendation per decision and asks you, instead of running two blind agents on it.
+- `/harness-config:audit-instructions` no longer loads the record of which models each check was considered for and declined; it moved to `reference/criteria-history.md` for whoever edits the catalog.
+
 ## [7.10.9] - 2026-12-23
 
 ### Changed
@@ -5601,7 +5745,7 @@ offered as a mechanical `--fix`.
   rows past the cutoff as absent; `env-vars` produced that false negative on three independent
   fetches (#2182). An auditor following this row as written could flag a perfectly valid variable as
   unrecognized and never know. The row now routes through the
-  [`.md` fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route):
+  [`.md` fetch route](https://github.com/melodic-software/claude-code-plugins/blob/0b63a6277852b3446dc098a96f567e7b0db77b12/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route):
   `curl` to a file, grep the file. It states that a truncated read supports no finding at all.
 - **`audit`: and the inverse error the same row invited.** "Authoritative source" plus "do not flag
   as unrecognized without checking this page" reads as *absent here means not a real variable*.

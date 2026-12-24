@@ -1,5 +1,3 @@
-"""Filesystem identity verification, target resolution, and plan preview."""
-
 from __future__ import annotations
 
 import os
@@ -17,8 +15,9 @@ from hygiene_lib.constants import (
     TIER_RANK,
     HygieneError,
 )
+from hygiene_lib.handles import handle_state_contest_reason
 from hygiene_lib.plan_validation import validate_plan
-from hygiene_lib.platform_fs import has_linkish_component
+from hygiene_lib.platform_fs import IO_AND_SUBPROCESS_ERRORS, has_linkish_component
 from hygiene_lib.policy_rules import (
     baseline_protected_names,
     snapshot_protected_exact_names,
@@ -34,11 +33,11 @@ from hygiene_lib.rollup import (
     entry_is_empty_directory,
     entry_logical_file_bytes,
     entry_map,
-    entry_reclaimable_local_bytes,
     overlaps_truncated,
+    reclaimable_local_bytes,
     subtree_names,
 )
-from hygiene_lib.root_children import root_child_names_case_sensitive
+from hygiene_lib.root_children import root_child_key, root_child_names_case_sensitive
 from hygiene_lib.state_io import approval_token
 
 
@@ -125,10 +124,6 @@ def same_open_object(left: os.stat_result, right: os.stat_result) -> bool:
     )
 
 
-def same_removal_identity(path: Path, entry: dict[str, Any]) -> bool:
-    return same_identity(path, entry)
-
-
 def _validate_root_children_snapshot(snapshot: dict[str, Any], target: Path) -> None:
     if engine.is_os_managed_target(target) and not engine.is_volume_root(target):
         raise HygieneError(
@@ -156,7 +151,6 @@ def _verify_snapshot_target_identity(target: Path, snapshot: dict[str, Any]) -> 
 
 
 def resolve_snapshot_target(snapshot: dict[str, Any]) -> tuple[Path, set[Path]]:
-    """Re-validate the snapshot's target root against live state and return it."""
     if snapshot.get("inventory_mode") == "sizes-only":
         raise HygieneError("sizes-only snapshot is not eligible for disposition")
     if (
@@ -278,24 +272,39 @@ def _preview_current_descendants(
         return set()
 
 
+def tracked_blocker_or_unverified(path: Path, target: Path) -> str | None:
+    try:
+        return engine.tracked_blocker(path, target)
+    except IO_AND_SUBPROCESS_ERRORS:
+        return "vcs-state-unverified"
+
+
+def candidate_handle_state_or_unverified(
+    target: Path, path: Path, expected_paths: set[str]
+) -> tuple[str, str | None]:
+    try:
+        return engine.candidate_handle_state(target, path, expected_paths)
+    except IO_AND_SUBPROCESS_ERRORS:
+        return "unverified", "handle-probe-failed"
+
+
 def _preview_live_state_blockers(
     ctx: _PreviewContext,
     path: Path,
     expected_paths: set[str],
     blockers: list[str],
-) -> tuple[str, str]:
+) -> tuple[str, str | None]:
     if "truncated-not-inventoried" in blockers:
         return "unverified", "truncated-not-inventoried"
-    vcs = engine.tracked_blocker(path, ctx.target)
+    vcs = tracked_blocker_or_unverified(path, ctx.target)
     if vcs:
         blockers.append(vcs)
-    state, detail = engine.candidate_handle_state(ctx.target, path, expected_paths)
-    if state != "clear":
-        blockers.append(
-            {"open": "live-handle", "needs_elevation": "needs-elevation"}.get(
-                state, "handle-state-unverified"
-            )
-        )
+    state, detail = candidate_handle_state_or_unverified(
+        ctx.target, path, expected_paths
+    )
+    handle_reason = handle_state_contest_reason(state, None)
+    if handle_reason is not None:
+        blockers.append(handle_reason)
     return state, detail
 
 
@@ -318,12 +327,11 @@ def _preview_candidate(
         blockers.append("truncated-not-inventoried")
     if ctx.snapshot.get("root_children_mode"):
         parts = PurePosixPath(relative).parts
-        key = (
-            parts[0]
-            if (parts and ctx.root_children_sensitive)
-            else (parts[0].casefold() if parts else "")
-        )
-        if not parts or key not in ctx.selected_root_children:
+        if (
+            not parts
+            or root_child_key(parts[0], ctx.root_children_sensitive)
+            not in ctx.selected_root_children
+        ):
             blockers.append("outside-root-children-selection")
     expected_paths = subtree_names(relative, ctx.entries)
     current_paths = _preview_current_descendants(ctx, path, expected_paths, blockers)
@@ -336,10 +344,8 @@ def _preview_candidate(
     logical_bytes = sum(
         entry_logical_file_bytes(ctx.entries[name]) for name in expected_paths
     )
-    reclaimable_bytes = sum(
-        value
-        for name in expected_paths
-        if (value := entry_reclaimable_local_bytes(ctx.entries[name])) is not None
+    reclaimable_bytes = reclaimable_local_bytes(
+        [ctx.entries[name] for name in expected_paths]
     )
     return {
         "path": relative,
@@ -365,7 +371,7 @@ def preview(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
     candidates = validate_plan(plan, entries)
     root_children_sensitive = root_child_names_case_sensitive(snapshot.get("platform"))
     selected_root_children = {
-        name if root_children_sensitive else name.casefold()
+        root_child_key(name, root_children_sensitive)
         for name in snapshot.get("root_children_selected", [])
         if isinstance(name, str)
     }

@@ -52,9 +52,6 @@ const CLEANUP_SRT = `1
 hello from x
 `;
 
-/**
- * @param {object} [overrides]
- */
 function twitterInfoJson(overrides = {}) {
   return JSON.stringify({
     extractor: "twitter",
@@ -76,25 +73,25 @@ const SINGLE_VIDEO_PROBE_PASS = {
   addFiles: { [`${MEDIA_ID}.info.json`]: twitterInfoJson(), [`${MEDIA_ID}.en.vtt`]: CLEAN_VTT },
 };
 
-/**
- * The spawn envelope every yt-dlp stub in this file returns.
- *
- * @param {{success?: boolean, stdout?: string, stderr?: string}} [result]
- */
+const TAGGED_PROBE_PASS = {
+  addFiles: { [`${MEDIA_ID}.info.json`]: twitterInfoJson(), [`${MEDIA_ID}.en.vtt`]: TAGGED_VTT },
+};
+
+const TWO_VIDEO_TAGGED_PROBE_PASS = {
+  addFiles: {
+    ...TAGGED_PROBE_PASS.addFiles,
+    [`${SECOND_MEDIA_ID}.info.json`]: twitterInfoJson({ id: SECOND_MEDIA_ID }),
+    [`${SECOND_MEDIA_ID}.en.vtt`]: TAGGED_VTT,
+  },
+};
+
+const MEDIA_PASS = { addFiles: { [`${MEDIA_ID}.mp4`]: "binary" } };
+
 function spawnResult({ success = true, stdout = "", stderr = "" } = {}) {
   return { success, code: success ? 0 : 1, signal: null, stdout, stderr, timedOut: false };
 }
 
-/**
- * In-memory acquisition fixture: each spawn call applies the next pass's
- * stderr + files, listFiles/readFile/writeFile/removeFile all resolve against
- * the same map.
- *
- * @param {string} workDir
- * @param {Array<{stderr?: string, success?: boolean, addFiles?: Record<string, string>}>} passes
- */
 function createFixtureDeps(workDir, passes) {
-  /** @type {Map<string, string>} */
   const files = new Map();
   const spawn = vi.fn(async () => {
     const pass = passes[spawn.mock.calls.length - 1] ?? {};
@@ -109,19 +106,19 @@ function createFixtureDeps(workDir, passes) {
     deps: {
       spawn,
       listFiles: async () => [...files.keys()],
-      readFile: async (/** @type {string} */ filePath) => {
+      readFile: async (filePath) => {
         const content = files.get(filePath);
         if (content === undefined) throw new Error(`missing fixture file: ${filePath}`);
         return content;
       },
-      writeFile: async (/** @type {string} */ filePath, /** @type {string} */ content) => {
+      writeFile: async (filePath, content) => {
         files.set(filePath, content);
       },
-      removeFile: async (/** @type {string} */ filePath) => {
+      removeFile: async (filePath) => {
         files.delete(filePath);
       },
       sleep: async () => {},
-      withThrottle: (/** @type {() => Promise<unknown>} */ fn) => fn(),
+      withThrottle: (fn) => fn(),
     },
   };
 }
@@ -218,7 +215,7 @@ describe("x canonicalization (adapter-level)", () => {
   it("parses parts and rebuilds them", () => {
     const parts = parseXStatusUrl(`https://twitter.com/SomeUser/status/${TWID}/photo/3`);
     expect(parts).toEqual({ statusId: TWID, handle: "someuser", mediaIndex: 3 });
-    expect(canonicalXStatusUrl(/** @type {NonNullable<typeof parts>} */ (parts))).toBe(
+    expect(canonicalXStatusUrl(parts)).toBe(
       `${STATUS_URL}/video/3`,
     );
   });
@@ -410,7 +407,7 @@ describe("acquireXMedia (fixture-driven, offline)", () => {
   it("single video (full): 1 -> single-entry collection, never a bare object", async () => {
     const { deps, spawn } = createFixtureDeps(workDir, [
       SINGLE_VIDEO_PROBE_PASS,
-      { addFiles: { [`${MEDIA_ID}.mp4`]: "binary" } },
+      MEDIA_PASS,
     ]);
     const result = await acquireXMedia(STATUS_URL, { workDir, mode: "full", deps });
 
@@ -502,7 +499,7 @@ describe("acquireXMedia (fixture-driven, offline)", () => {
     const pinnedUrl = `${STATUS_URL}/video/2`;
     const { deps, spawn } = createFixtureDeps(workDir, [
       { addFiles: { [`${MEDIA_ID}.info.json`]: twitterInfoJson({ title: "Fixture Post #2" }) } },
-      { addFiles: { [`${MEDIA_ID}.mp4`]: "binary" } },
+      MEDIA_PASS,
     ]);
     const result = await acquireXMedia(pinnedUrl, { workDir, mode: "full", deps });
 
@@ -703,14 +700,9 @@ describe("acquireXMedia (fixture-driven, offline)", () => {
 
   it("cleans X word-timing caption tags via a --convert-subs srt pass", async () => {
     const { deps, spawn, files } = createFixtureDeps(workDir, [
-      {
-        addFiles: {
-          [`${MEDIA_ID}.info.json`]: twitterInfoJson(),
-          [`${MEDIA_ID}.en.vtt`]: TAGGED_VTT,
-        },
-      },
+      TAGGED_PROBE_PASS,
       { addFiles: { [`${MEDIA_ID}.en.srt`]: CLEANUP_SRT } },
-      { addFiles: { [`${MEDIA_ID}.mp4`]: "binary" } },
+      MEDIA_PASS,
     ]);
     const result = await acquireXMedia(STATUS_URL, { workDir, mode: "full", deps });
 
@@ -732,12 +724,7 @@ describe("acquireXMedia (fixture-driven, offline)", () => {
 
   it("a cleanup pass that SUCCEEDS but produces no .srt fails the acquisition too", async () => {
     const { deps, files } = createFixtureDeps(workDir, [
-      {
-        addFiles: {
-          [`${MEDIA_ID}.info.json`]: twitterInfoJson(),
-          [`${MEDIA_ID}.en.vtt`]: TAGGED_VTT,
-        },
-      },
+      TAGGED_PROBE_PASS,
       { addFiles: {} },
     ]);
     const result = await acquireXMedia(STATUS_URL, { workDir, mode: "full", deps });
@@ -750,14 +737,7 @@ describe("acquireXMedia (fixture-driven, offline)", () => {
 
   it("a PARTIAL cleanup conversion on a multi-video post fails the acquisition with every backup intact", async () => {
     const { deps, files } = createFixtureDeps(workDir, [
-      {
-        addFiles: {
-          [`${MEDIA_ID}.info.json`]: twitterInfoJson(),
-          [`${SECOND_MEDIA_ID}.info.json`]: twitterInfoJson({ id: SECOND_MEDIA_ID }),
-          [`${MEDIA_ID}.en.vtt`]: TAGGED_VTT,
-          [`${SECOND_MEDIA_ID}.en.vtt`]: TAGGED_VTT,
-        },
-      },
+      TWO_VIDEO_TAGGED_PROBE_PASS,
       { addFiles: { [`${MEDIA_ID}.en.srt`]: CLEANUP_SRT } },
     ]);
     const result = await acquireXMedia(STATUS_URL, { workDir, mode: "full", deps });
@@ -773,14 +753,7 @@ describe("acquireXMedia (fixture-driven, offline)", () => {
 
   it("a multi-video cleanup that converts EVERY tagged caption succeeds and clears the backups", async () => {
     const { deps, files } = createFixtureDeps(workDir, [
-      {
-        addFiles: {
-          [`${MEDIA_ID}.info.json`]: twitterInfoJson(),
-          [`${SECOND_MEDIA_ID}.info.json`]: twitterInfoJson({ id: SECOND_MEDIA_ID }),
-          [`${MEDIA_ID}.en.vtt`]: TAGGED_VTT,
-          [`${SECOND_MEDIA_ID}.en.vtt`]: TAGGED_VTT,
-        },
-      },
+      TWO_VIDEO_TAGGED_PROBE_PASS,
       {
         addFiles: {
           [`${MEDIA_ID}.en.srt`]: CLEANUP_SRT,
@@ -802,12 +775,7 @@ describe("acquireXMedia (fixture-driven, offline)", () => {
 
   it("a failed caption cleanup pass fails the acquisition — captions are never silently lost", async () => {
     const { deps, files } = createFixtureDeps(workDir, [
-      {
-        addFiles: {
-          [`${MEDIA_ID}.info.json`]: twitterInfoJson(),
-          [`${MEDIA_ID}.en.vtt`]: TAGGED_VTT,
-        },
-      },
+      TAGGED_PROBE_PASS,
       { success: false, stderr: "ERROR: network" },
     ]);
     const result = await acquireXMedia(STATUS_URL, { workDir, mode: "full", deps });
@@ -840,6 +808,15 @@ describe("canonicalization reaches every entry path by construction", () => {
   const RAW_URL = `https://mobile.twitter.com/SomeUser/status/${TWID}?s=20`;
   const workDir = path.join("/fixture", "x-canon");
 
+  function preflightRow(...fields) {
+    return `${fields.join(PREFLIGHT_FIELD_SEP)}\n`;
+  }
+
+  async function preflightWith(probe) {
+    const spawn = vi.fn(async () => spawnResult(probe));
+    return { spawn, result: await preflightVideo(RAW_URL, { spawn, env: {} }) };
+  }
+
   it("transcript entry: acquireMedia dispatches the adapter's canonical URL", async () => {
     const { deps, spawn } = createFixtureDeps(workDir, [
       SINGLE_VIDEO_PROBE_PASS,
@@ -852,7 +829,7 @@ describe("canonicalization reaches every entry path by construction", () => {
   it("watch entry: acquireMedia (full) probes and downloads against the canonical URL", async () => {
     const { deps, spawn } = createFixtureDeps(workDir, [
       SINGLE_VIDEO_PROBE_PASS,
-      { addFiles: { [`${MEDIA_ID}.mp4`]: "binary" } },
+      MEDIA_PASS,
     ]);
     const result = await acquireMedia(RAW_URL, { workDir, mode: "full" }, deps);
     expect(result.success).toBe(true);
@@ -862,12 +839,9 @@ describe("canonicalization reaches every entry path by construction", () => {
   });
 
   it("queue entry: preflight probes the canonical URL and keys the row by status id", async () => {
-    const spawn = vi.fn(async () =>
-      spawnResult({
-        stdout: `${[TWID, "Fixture Post", "Some User", "@someuser"].join(PREFLIGHT_FIELD_SEP)}\n`,
-      }),
-    );
-    const result = await preflightVideo(RAW_URL, { spawn, env: {} });
+    const { spawn, result } = await preflightWith({
+      stdout: preflightRow(TWID, "Fixture Post", "Some User", "@someuser"),
+    });
 
     expect(result.ok).toBe(true);
     expect(result.videoId).toBe(TWID);
@@ -879,37 +853,28 @@ describe("canonicalization reaches every entry path by construction", () => {
   });
 
   it("queue entry: an empty post shell (no uploader, description or counts) is rejected as unavailable", async () => {
-    const spawn = vi.fn(async () =>
-      spawnResult({
-        stdout: `${[TWID, `twitter video #${TWID}`, "NA", "NA", "", "NA", "NA", "NA"].join(PREFLIGHT_FIELD_SEP)}\n`,
-      }),
-    );
-    const result = await preflightVideo(RAW_URL, { spawn, env: {} });
+    const { result } = await preflightWith({
+      stdout: preflightRow(TWID, `twitter video #${TWID}`, "NA", "NA", "", "NA", "NA", "NA"),
+    });
 
     expect(result.status).toBe("unavailable");
     expect(result.action).toBe("reject");
   });
 
   it("queue entry: a real post with counts but no video still enqueues as ok", async () => {
-    const spawn = vi.fn(async () =>
-      spawnResult({
-        stdout: `${[TWID, "Text post", "Some User", "@someuser", "D", "3", "NA", "NA"].join(PREFLIGHT_FIELD_SEP)}\n`,
-      }),
-    );
-    const result = await preflightVideo(RAW_URL, { spawn, env: {} });
+    const { result } = await preflightWith({
+      stdout: preflightRow(TWID, "Text post", "Some User", "@someuser", "D", "3", "NA", "NA"),
+    });
 
     expect(result.status).toBe("ok");
     expect(result.action).toBe("enqueue");
   });
 
   it("queue entry: a link post's delegation refusal takes the ok/enqueue row with an empty-media note", async () => {
-    const spawn = vi.fn(async () =>
-      spawnResult({
-        success: false,
-        stderr: "ERROR: No suitable extractor found for URL https://youtu.be/dQw4w9WgXcQ\n",
-      }),
-    );
-    const result = await preflightVideo(RAW_URL, { spawn, env: {} });
+    const { result } = await preflightWith({
+      success: false,
+      stderr: "ERROR: No suitable extractor found for URL https://youtu.be/dQw4w9WgXcQ\n",
+    });
 
     expect(result.status).toBe("ok");
     expect(result.action).toBe("enqueue");
@@ -925,10 +890,10 @@ describe("canonicalization reaches every entry path by construction", () => {
   });
 
   it("queue entry: stderr-derived note/reason are markdown-escaped (no table injection)", async () => {
-    const spawn = vi.fn(async () =>
-      spawnResult({ success: false, stderr: "ERROR: transient thing | with pipes | in it" }),
-    );
-    const result = await preflightVideo(RAW_URL, { spawn, env: {} });
+    const { result } = await preflightWith({
+      success: false,
+      stderr: "ERROR: transient thing | with pipes | in it",
+    });
 
     expect(result.ok).toBe(false);
     expect(result.status).toBe("transient");

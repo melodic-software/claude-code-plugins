@@ -3,6 +3,57 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.15] - 2026-12-24
+
+### Changed
+
+- Shared `hook-json.sh` synced so medium/large or escape-dense JSON payloads route to `jq` in `hook::_fast_fields`.
+
+- The demo-video plan measures captions and shots on the captures the video shows, so a loading state that is cut out or a page before the typing shot no longer refuses a good recording.
+
+- `update.sh` copies the vendored files with `cp -R`, the form POSIX defines. The result is the same.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- `--help` of the demo-video scripts names what each script does in one full sentence and describes more options. Rendering and checks are the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [3.1.14] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [3.1.13] - 2026-12-23
+
+### Changed
+
+- Correct the name of the request-listing command in the test-healing step, and the name setup uses for the CLI requirement line in the main skill.
+
+## [3.1.12] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Hooks read their on/off option slightly faster; option names and results are unchanged.
+
+- Demo video planning and rendering read each identical screenshot once, and quality control uses less memory; plans, videos and reports are unchanged.
+
+## [3.1.11] - 2026-12-23
+
+### Changed
+
+- Simplified the shared ffmpeg helper `media_encode.py`. Its arguments, output and error messages are unchanged.
+
 ## [3.1.10] - 2026-12-23
 
 ### Changed

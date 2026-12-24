@@ -19,8 +19,6 @@ SHIM="$WORK/shim"
 
 cat >"$WORK/subject.sh" <<'SUBJECT'
 #!/usr/bin/env bash
-# Two sed spawns and one cat spawn. printf is a builtin and never reaches a
-# shim, which is exactly the distinction the census measures.
 printf 'x\n' | sed 's/x/y/' >/dev/null
 printf 'z\n' | sed 's/z/w/' >/dev/null
 cat /dev/null
@@ -36,9 +34,7 @@ run_census --shim-dir "$SHIM" --label counted --tool sed --tool cat -- bash "$WO
 assert_eq "a second run against the unchanged subject agrees" \
   "${first#*spawns=}" "${RUN_OUT#*spawns=}"
 
-# discriminating-skip-required: the rc assertion here is the only thing standing
-# between a fabricated exit code and the report.
-# shellcheck disable=SC2016  # $line belongs to the inner `bash -c`, not to this shell
+# discriminating-skip-required: only the rc assertion keeps a fabricated exit code out of the report
 run_census --shim-dir "$SHIM" --label stdin-drained --tool cat --no-ledger \
   --stdin 'payload text' -- bash -c 'read -r line; [[ "$line" == "payload text" ]]'
 assert_eq "stdin reaches a subject that reads it" "0" "$RUN_RC"
@@ -50,7 +46,6 @@ assert_eq "an undrained stdin does not fail the census" "0" "$RUN_RC"
 assert_contains "an undrained stdin does not fabricate rc=141" "rc=0" "$RUN_OUT"
 
 printf 'from a file\n' >"$WORK/payload.txt"
-# shellcheck disable=SC2016  # $line belongs to the inner `bash -c`, not to this shell
 run_census --shim-dir "$SHIM" --label stdin-file --tool cat --no-ledger \
   --stdin-file "$WORK/payload.txt" -- bash -c 'read -r line; [[ "$line" == "from a file" ]]'
 assert_contains "--stdin-file reaches the subject" "rc=0" "$RUN_OUT"

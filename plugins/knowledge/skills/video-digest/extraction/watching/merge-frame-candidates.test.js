@@ -2,11 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { mergeFrameCandidates } from "./merge-frame-candidates.js";
 
-/**
- * @param {string} file
- * @param {number|null} timestampSec
- * @param {object} [extra]
- */
 function frame(file, timestampSec, extra = {}) {
   return { path: `/frames/${file}`, file, timestampSec, ...extra };
 }

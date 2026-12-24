@@ -1,43 +1,18 @@
 #!/usr/bin/env python3
-"""The bundled line counter: the one collector with no prerequisite.
-
-Adapter contract (design/contracts.md section 3), four verbs:
-
-  probe                   prints "bundled" and exits 0; exits 1 when the
-                          environment variable CODE_METRICS_DISABLE_BUNDLED is
-                          set (a suite uses it to prove the all-languages-unavailable
-                          path).
-  measures                prints the language/measure pairs it produces.
-  collect <language> <measure> <file>...
-                          prints one `measures[]` row per file as JSON lines.
-  install_hint            prints one line.
-
-It counts total and blank lines only. It is comment-agnostic by construction,
-and every row says so in `labels`, because a comment-aware count needs a
-language-aware tool (`scc`, which the ladder tries first).
-"""
-
 from __future__ import annotations
 
 import json
 import os
 import sys
-from pathlib import Path
 
-from adapter_paths import AdapterVerbs, dispatch, require_python
+from adapter_paths import AdapterVerbs, count_lines, dispatch, require_python
 
 NAME = "line-counter"
 INSTALL_HINT = "bundled with the plugin; nothing to install"
 
 
 def count(path: str) -> dict[str, int]:
-    total = 0
-    blank = 0
-    with Path(path).open("rb") as handle:
-        for raw in handle:
-            total += 1
-            if not raw.strip():
-                blank += 1
+    total, blank = count_lines(path)
     return {
         "lines_total": total,
         "lines_blank": blank,

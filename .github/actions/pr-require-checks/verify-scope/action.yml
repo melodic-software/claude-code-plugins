@@ -20,6 +20,8 @@ inputs:
 runs:
   using: composite
   steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Fetch base
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Set up Node
@@ -31,25 +33,25 @@ runs:
     shell: bash
     run: node .github/capabilities/pr-checks/resolve-partition-flags.ts
   - name: Restore the npm cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Set up Python
-    uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
   - name: Restore the pip cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
       restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
-  - name: Install and verify ShellCheck toolchain
+  - name: Install pinned ShellCheck
     uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
     with:
-      options-json: '{"files":"scripts/aggregate-hygiene-results.sh","rcfile":".shellcheckrc"}'
+      install-only: 'true'
   - name: Restore the pinned tool downloads
     uses: $/.github/actions/setup-ci-tools-cache
     with:
@@ -70,10 +72,12 @@ runs:
   - name: Restore the Playwright browser
     id: playwright_cache
     if: steps.partition_flags.outputs.needs_playwright == 'true'
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/ms-playwright
       key: ${{ env.BROWSER_CACHE_KEY }}-${{ runner.arch }}
+  - name: Install Claude Code
+    uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
   - name: Install strace and dependencies
     env:
       PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
@@ -100,18 +104,18 @@ runs:
       SPEECH_REQUIRE_DEPS: '1'
       DEMO_VIDEO_REQUIRE_DEPS: '1'
       MEDIA_RENDER_REQUIRE_DEPS: '1'
-      INVENTORY_REQUIRE_ACORN: '1'
       CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
       PLUGIN_TEST_REQUIRE_NODE: '1'
       VISUAL_COMPARE_REQUIRE: '1'
       VISUAL_COMPARE_DEPS_DIR: .work
+      UI_DEFECTS_REQUIRE: '1'
       GUARDRAILS_REQUIRE_LEFTHOOK: '1'
       LEFTHOOK_REMOTE_REQUIRE_TOOLS: '1'
     shell: bash
     run: bash .github/scripts/pr-require-checks/trace-changed-suites.sh
   - name: Upload the trace report
     if: ${{ failure() && steps.trace.outcome == 'failure' }}
-    uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+    uses: actions/upload-artifact@v7
     with:
       name: selection-trace-${{ github.run_id }}-${{ github.run_attempt }}-${{ strategy.job-index }}
       path: |

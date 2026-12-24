@@ -14,7 +14,7 @@ PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SETUP="$PLUGIN_DIR/skills/setup/scripts/setup-apply.mjs"
 ARM="$PLUGIN_DIR/evals/fixtures/stress-arm"
 
-WORKROOT="$(mktemp -d)"
+WORKROOT="$(mktemp -d)" || exit 2
 trap 'chmod -R u+w "$WORKROOT" 2>/dev/null; rm -rf "$WORKROOT"' EXIT
 FAKE_HOME="$WORKROOT/home"
 mkdir -p "$FAKE_HOME"
@@ -28,17 +28,8 @@ PREPARE="$STUB/evals/fixtures/stress-arm/prepare-arm.sh"
 
 # shellcheck source=../lib/test-ok-fail.sh
 source "$PLUGIN_DIR/lib/test-ok-fail.sh"
-
-check_file() {
-  local label="$1" expected="$2" text="$3" repo code
-  repo="$(mktemp -d "$WORKROOT/repo.XXXXXX")"
-  git -C "$repo" init -q
-  mkdir -p "$repo/docs/conventions"
-  printf '%s\n' "$text" >"$repo/docs/conventions/planning.yaml"
-  HOME="$FAKE_HOME" node "$SETUP" --root "$repo" --check >/dev/null 2>&1
-  code=$?
-  if [[ "$code" -eq "$expected" ]]; then ok "$label"; else fail "$label (exit $code)"; fi
-}
+# shellcheck source=./lib/planning-config-checks.sh
+source "$PLUGIN_DIR/tests/lib/planning-config-checks.sh"
 
 check_file 'every mode with every value passes' 0 'plan_stress_test:
   plan: auto
@@ -61,7 +52,6 @@ else
   fail "the schema has exactly the three modes, each defaulting to auto (got: $schema_modes)"
 fi
 
-section() { awk -v start="$2" -v stop="$3" 'index($0, start) == 1 { on = 1; print; next } on && index($0, stop) == 1 { exit } on' "$1"; }
 home_keys="$(section "$PLUGIN_DIR/reference/config.md" '## Convention-home keys' '## ')"
 if grep -qE '^\| .plan_stress_test. \|.*\| .auto. for each \|' <<<"$home_keys"; then
   ok 'config.md lists plan_stress_test as a convention-home key defaulting to auto'

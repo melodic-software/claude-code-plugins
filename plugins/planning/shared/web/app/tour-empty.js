@@ -1,8 +1,8 @@
-import { AV, smooth } from "./dom-utils.js";
+import { AV, plural, smooth } from "./dom-utils.js";
 
 export function initTourEmpty(ctx) {
   const {
-    Core, E, root, ui, phone, store, on, btn, ibtn, lbtn, pref, setPrefs, v8,
+    Core, E, root, ui, phone, store, on, btn, ibtn, lbtn, pref, setPrefs, closedToMe,
     avStack, names, disp, isMe, qById, catchUpEl, flash, fail, announce, copyOut, paintSlot,
   } = ctx;
 
@@ -90,7 +90,8 @@ export function initTourEmpty(ctx) {
   };
   evCopy.onclick = async () => {
     store.put("vf-share-ack", evShareIn.value);
-    copyOut(evShareIn.value, "Link copied. Send it to the people you want to ask.", "Invite link", evCopy, evShareIn);
+    await copyOut(evShareIn.value, "Link copied. Send it to the people you want to ask.", "Invite link", evCopy, evShareIn);
+    ctx.fn.render();
   };
   evPropose.onclick = () => ctx.fn.openPropose();
 
@@ -101,7 +102,7 @@ export function initTourEmpty(ctx) {
     evNote.textContent = owner ? (goal ? "Your goal is set. Share the link; round 1 opens when Claude publishes its first questions."
       : "One line on what this session should settle. Everyone sees it under the title, and Claude reads it with every round.")
       : "Questions show here as soon as round 1 opens. Nothing to do until then, unless you have a question to propose.";
-    evGoal.hidden = !owner || (!!goal && !ui.evGoalEdit) || !v8();
+    evGoal.hidden = !owner || (!!goal && !ui.evGoalEdit);
     evGoalNow.hidden = !goal;
     evGoalNow.textContent = goal ? `Goal: ${goal}` : "";
     evShare.hidden = !mod;
@@ -112,7 +113,7 @@ export function initTourEmpty(ctx) {
     evHere.hidden = !here.length && !owner;
     evNext.hidden = owner;
     evNext.textContent = Core.owner() ? `${disp(Core.owner().name)} is here and setting up.` : "The host is not here right now.";
-    evPropose.hidden = (!!S.ended && !owner) || !!S.youRemoved;
+    evPropose.hidden = closedToMe();
     if (ctx.slots.propSlot) paintSlot(ctx.slots.propSlot);
     evIntro.hidden = !S.youWaiting || !S.intro;
     if (S.youWaiting) {
@@ -224,7 +225,7 @@ export function initTourEmpty(ctx) {
     orH.textContent = me.name ? `Welcome, ${me.name}` : "Welcome";
     orGoal.textContent = S.goal ? `Goal: ${S.goal}` : ""; orGoal.hidden = !S.goal;
     const how = "On each one, pick an option, or type your answer in the box under the question. Chat is for people; start a message with @Claude to ask Claude.";
-    orAsk.textContent = `${nQ ? `${hostName} asks you to answer ${nQ} question${nQ === 1 ? "" : "s"}.` : `${hostName} has no questions waiting for you right now.`}${phone.matches ? "" : " " + how}`;
+    orAsk.textContent = `${nQ ? `${hostName} asks you to answer ${plural(nQ, "question")}.` : `${hostName} has no questions waiting for you right now.`}${phone.matches ? "" : " " + how}`;
     const tRound = target ? ctx.roundOf(target) : cur;
     const tPos = Math.max(1, S.questions.filter(x => ctx.roundOf(x) === tRound).indexOf(target) + 1);
     orStart.textContent = tRound > 1 ? `Start here: round ${tRound}, question ${tPos}` : `Start here: question ${tPos}`; orStart._q = target?.id;
@@ -245,12 +246,10 @@ export function initTourEmpty(ctx) {
   }
 
   Object.assign(ctx, {
-    GOAL_HIDDEN, goalHidden, WELCOME_SEEN, INTRO_SEEN, welcomeDone, introOpen, renamedLine,
-    renderEmpty, renderOrient, startTour, endTour, tourMove,
+    WELCOME_SEEN, renamedLine, renderEmpty, renderOrient, tourMove,
   });
   Object.assign(ctx.dom, {
-    orient, orH, orGoal, orAsk, orRow, orStart, orTour, orWhyBtn, orWhy, orIntro, orHow, orLead, orHide, orCatch,
-    goalBack, goalBackTxt, goalBackX, emptyV, tour, tourCard,
+    orient, orStart, goalBack, emptyV, tour,
   });
-  Object.assign(ctx.fn, { startTour, endTour, tourMove, renderEmpty, renderOrient });
+  Object.assign(ctx.fn, { startTour });
 }

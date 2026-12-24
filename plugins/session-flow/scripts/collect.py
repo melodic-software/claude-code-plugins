@@ -1,65 +1,4 @@
 #!/usr/bin/env python3
-"""Ingest Claude Code transcripts into the audit-sessions store.
-
-    collect.py collect --data-dir D [--sources-file F] [--config-dir DIR ...] [--source NAME ...] [--since YYYY-MM-DD]
-                       [--session ID ...] [--force] [--retention-days N] [--excerpt-chars N] [--excerpt-words N]
-                       [--lock-name NAME]
-    collect.py migrate [--dry-run] <the collect options>
-    collect.py census --data-dir D [--version V] [--model M]
-    collect.py drift --data-dir D [--min-count N] [--versions N] [--session-floor N] [--canaries FILE]
-
-Reads each transcript source the sources file `F` lists (transcript_sources.py; unset, the local
-configuration directory only) plus each `--config-dir` (the local source `dir-<hash of its path>`),
-or only the `--source` ones, through `transcript_run.run`: one
-reading child per source, on its own host over the source's via, under that host's limits. It
-writes one `session-record/v2` file per main session (the main transcript plus its subagents) to
-`D/audit-sessions/store/v2/<source>/p-<project>/<session>.json`, the store `sweep.py` reads, each
-stamped with `provenance` (the source name and the reading host's own host, platform,
-configuration directory and Claude Code version) and `status` (`StoreWriter` says how it moves);
-a source's `history.jsonl` prompts whose session has no transcript are written as
-`history-prompt/v1` under `<source>/history/`. A record's `friction.permission_log` is split off (store_writer.py) and
-written as `permission-log/v1` to `<source>/permissions/<session>.json`, kept
-`PERMISSION_RETENTION_DAYS` or the record retention, whichever is longer. A transcript Claude Code set aside
-(`<session>.orphaned-*.jsonl`) is skipped and counted, not ingested, and a record an earlier
-collector stored for one is deleted. A session whose fingerprint matches its stored record is
-skipped, unless that record was written by a collector whose code or rules differ (the
-COLLECTOR_INPUTS digest), under other excerpt limits, or with redaction failing closed where it now
-works or the reverse. With a retention window, records and prompts that ended before it are pruned
-and such sessions are not ingested. With `--retention-days` unset the retention is
-`DEFAULT_RETENTION_DAYS` raised to the longest source `cleanupPeriodDays`, each
-reader moving its own cutoff back to its own value; any value given is kept, and one shorter than a
-source's `cleanupPeriodDays` warns. A source's `cleanupPeriodDays` is its reader's hello, else the last one its diagnostics
-recorded, else Claude Code's default, the basis named in its diagnostics.
-
-The old store, `store/v1/sessions/` (`V1_RECORD_SCHEMA`), is carried over by the reader: each
-source's reader is sent an old store to read without writing (this data dir's for the source that
-reads this host's own configuration directory, else the same plugin data dir under the source's
-configuration directory) and returns each record whose transcript is gone or past the window as
-`carried_over`, stored with status `carried-over` and `carried_from`, and an account of every old
-file (`transcript_ingest.carry_over` holds the one rule). When the own source's run left no gap, its
-reader accounted for every old file, everything it sent was stored and every record it named for
-rebuilding is held, the old store is renamed, under the host locks, to `store/v1.quarantine-<date>/`,
-which nothing reads and which is deleted once that date is older than the retention; a file it
-could not read, of another schema or of another shape keeps the old store where it is. Another host's old store stays untouched and its source's
-diagnostics carry the info line `old store pending local migration`. `migrate` collects only the
-own source; `migrate --dry-run` lists it and reads the old store through a capped child, writing
-nothing, and reports what a run would carry over, rebuild and quarantine.
-Typed turns of at most `--excerpt-words` words right after an assistant message keep an excerpt,
-redacted by redact.py and then cut to `--excerpt-chars`; when redaction fails closed no excerpt is
-stored and the run warns. Both excerpt defaults are the userConfig defaults in plugin.json. Every
-other stored string from a transcript is redacted too, and one longer than max(4096, 16 x
---excerpt-chars) is skipped and counted instead. Repo identity comes from lib/state-key.sh, run once
-per distinct cwd on the reading host. An unreachable, busy, partial or unreadable source is a gap in
-the envelope's `gaps`, each with the `retry_argv` that re-collects exactly it, and in the run's
-diagnostics record (`diagnostics_path`). Every reader takes the per-host lock `--lock-name` names
-(`transcript_run.LOCK_NAME` by default), so two runs sharing a name never read one host at once.
-
-`census` and `drift` read the store only, through census.py: the per-(version, model) aggregate
-and its classified diff between Claude Code versions (exit 1 when drift is found).
-
-Prints one JSON envelope on stdout; exit 0 pass, 1 warning, 2 error. Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -78,24 +17,23 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-PLUGIN_ROOT = Path(__file__).resolve().parents[1]
-_PLUGIN_SCRIPTS = str(PLUGIN_ROOT / "scripts")
-if _PLUGIN_SCRIPTS not in sys.path:
-    sys.path.insert(0, _PLUGIN_SCRIPTS)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import census  # noqa: E402  (beside this script)
-import redact  # noqa: E402  (beside this script)
-import transcript_run  # noqa: E402  (beside this script)
-import transcript_sources  # noqa: E402  (beside this script)
-from session_record import _obj  # noqa: E402  (beside this script)
-from store_writer import (  # noqa: E402  (beside this script)
+import census
+import plugin_paths
+import redact
+import transcript_run
+import transcript_sources
+from session_record import _obj
+from store_writer import (
     V1_RECORD_SCHEMA,
     StoreWriter,
     _read,
     prune,
 )
-from transcript_sources import SourceEntry, Sources  # noqa: E402  (beside this script)
+from transcript_sources import SourceEntry, Sources
 
+PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "audit-sessions.collect/v1"
 QUARANTINE = re.compile(r"v1\.quarantine-(\d{4}-\d{2}-\d{2})(?:-[0-9a-f]{6})?")
 DEFAULT_RETENTION_DAYS = 180
@@ -106,10 +44,12 @@ COLLECTOR_INPUTS = (
     "scripts/collect.py",
     "scripts/store_writer.py",
     "scripts/census.py",
+    "scripts/plugin_paths.py",
     *(f"scripts/{name}.py" for name in sorted(transcript_run.MODULES)),
     "vendor/gitleaks/gitleaks-rules.json",
     "lib/state-key.sh",
 )
+# https://docs.python.org/3/library/ast.html#ast.dump
 AST_DUMP_OPTIONS = {"show_empty": True} if sys.version_info >= (3, 13) else {}
 
 
@@ -133,7 +73,6 @@ def collector_version() -> str:
 
 
 def collector_digest() -> str:
-    """SHA-256 over COLLECTOR_INPUTS in order, each read with CRLF as LF and hashed in its `code_form`."""
     digest = hashlib.sha256()
     for relative in COLLECTOR_INPUTS:
         try:
@@ -147,14 +86,6 @@ def collector_digest() -> str:
 
 
 def code_form(relative: str, data: bytes) -> bytes:
-    """`data` without what never shapes a record, so a comment, docstring or formatting edit keeps the digest.
-
-    A Python file is its AST dump without docstrings (`AST_DUMP_OPTIONS` pins `show_empty` where the
-    interpreter has it, since the default dump changes between Python versions:
-    https://docs.python.org/3/library/ast.html#ast.dump); a JSON file is its value parsed
-    from UTF-8, as redact.py reads it, re-serialized with sorted keys; a shell file is its lines less the blank and comment-only ones.
-    A Python or JSON file that does not parse is its bytes.
-    """
     try:
         if relative.endswith(".py"):
             return ast.dump(
@@ -176,10 +107,6 @@ def code_form(relative: str, data: bytes) -> bytes:
 
 
 def _without_docstrings(tree: ast.Module) -> ast.Module:
-    """`tree` with the docstring dropped from the module and from every class and function body.
-
-    A body that was only its docstring becomes `pass`, the statement that replaces it in the source.
-    """
     for node in ast.walk(tree):
         documentable = isinstance(
             node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
@@ -200,7 +127,6 @@ def _manifest() -> dict:
 
 
 def declared_default(option: str) -> int | None:
-    """The userConfig option's declared default, the one place the excerpt defaults live; None when unreadable."""
     spec = _obj(_obj(_manifest().get("userConfig")).get(option))
     value = spec.get("default")
     return (
@@ -211,12 +137,10 @@ def declared_default(option: str) -> int | None:
 
 
 def option_default(option: str) -> int:
-    """`declared_default`, or 0 (no excerpt) when unreadable."""
     return declared_default(option) or 0
 
 
 def dir_source(path: str) -> SourceEntry | None:
-    """The local source `dir-<hash>` a `projects` directory, or the configuration directory holding one, names."""
     source = Path(path)
     config = source.parent if source.name == "projects" else source
     if not (config / "projects").is_dir():
@@ -228,7 +152,6 @@ def dir_source(path: str) -> SourceEntry | None:
 
 
 def with_dirs(sources: Sources, dirs: list[str]) -> Sources | str:
-    """`sources` plus each `--config-dir` source, or the first directory that holds no projects directory."""
     entries = list(sources.all())
     for path in dirs:
         entry = dir_source(path)
@@ -265,20 +188,16 @@ def retry_command(args: argparse.Namespace) -> list[str]:
 
 
 def effective_retention(requested: int | None, cleanup_days: Iterable[int]) -> int:
-    """The retention a run applies: the value the user set, or when unset `DEFAULT_RETENTION_DAYS` raised to
-    the longest `cleanup_days`."""
     if requested is not None:
         return requested
     return max([DEFAULT_RETENTION_DAYS, *cleanup_days])
 
 
 def v1_store(data_dir: Path) -> Path:
-    """The old (v1) store's directory beside `store/v2`; its records sit under `sessions/`."""
     return census.store_dir(data_dir).parent / "v1"
 
 
 def own_source(sources: Sources) -> SourceEntry | None:
-    """The local source reading this host's own configuration directory, whose old store is this data dir's."""
     mine = _resolved(transcript_sources.local_config_dir(os.environ))
     return next(
         (entry for entry in sources.local() if _resolved(entry.config_dir) == mine),
@@ -294,8 +213,6 @@ def _resolved(path: str) -> Path:
 
 
 def v1_args(entry: SourceEntry, data_dir: Path, own: SourceEntry | None) -> dict:
-    """The `v1` read arg for `entry`: this data dir's old store for the own source, else the same plugin data
-    dir under the source's configuration directory (`${CLAUDE_PLUGIN_DATA}` is `<config dir>/plugins/data/<id>`)."""
     if entry == own:
         root = v1_store(data_dir)
     else:
@@ -310,7 +227,6 @@ def v1_args(entry: SourceEntry, data_dir: Path, own: SourceEntry | None) -> dict
 
 
 def empty_tally(root: Path) -> dict | None:
-    """The account of an old store with no `sessions/` directory, which holds no record; None when it has one."""
     if (root / "sessions").exists() or (root / "sessions").is_symlink():
         return None
     return {
@@ -321,7 +237,6 @@ def empty_tally(root: Path) -> dict | None:
 
 
 def v1_changes(sessions: Path, tally: dict) -> str | None:
-    """How `sessions` differs now from the entries its reader's tally was made from; None when it does not."""
     then = {tuple(entry) for entry in tally.get("entries") or ()}
     now = set(transcript_run.v1_entries(sessions)) if sessions.is_dir() else set()
     if now == then:
@@ -334,12 +249,6 @@ def v1_changes(sessions: Path, tally: dict) -> str | None:
 
 
 def v1_blockers(root: Path, tally: dict | None) -> list[str]:
-    """Why the old store at `root` cannot be quarantined, from its reader's tally alone; empty when nothing blocks.
-
-    Everything under `root` but `sessions/`, and every old file the reader could not account for as a
-    record it carried, held or will rebuild, keeps the store where it is. A symlinked root or
-    `sessions/` is never followed.
-    """
     if root.is_symlink():
         return ["the old store is a symlink"]
     if tally is None:
@@ -363,8 +272,6 @@ def v1_blockers(root: Path, tally: dict | None) -> list[str]:
 def quarantines(
     store_root: Path, retention: int, now: float
 ) -> tuple[list[Path], list[str]]:
-    """Each quarantined old store older than `retention` days by the date in its name (none while retention is 0),
-    and the name of each whose date does not parse, which is left alone."""
     aged: list[Path] = []
     unparsed: list[str] = []
     for path in sorted(store_root.glob("v1.quarantine-*")):
@@ -476,10 +383,6 @@ def _quarantine_v1_under_locks(
 
 
 def settle_v1(request: V1SettleRequest) -> dict[str, Any]:
-    """Quarantine the old store once the own source's run has no gap, its reader accounted for every old file,
-    every record it sent was stored and every one it named for rebuilding is held; delete quarantines past
-    `retention`. Both run under the host locks; before the rename the old store is listed again there,
-    and any entry added, gone or changed in type since the reader's tally keeps it. The report names what happened and why."""
     data_dir = request.data_dir
     writer = request.writer
     own = request.own
@@ -529,9 +432,6 @@ def settle_v1(request: V1SettleRequest) -> dict[str, Any]:
 def record_migration(
     path: Path | None, own: SourceEntry | None, migration: dict
 ) -> str | None:
-    """Write the old store's migration state and reason into the run's diagnostics record at `path`: its
-    `v1_migration` section, and the own source's `v1` section when that source was read; a warning when
-    the record cannot be rewritten."""
     if path is None or migration["state"] == "none" or (record := _read(path)) is None:
         return None
     outcome = {"state": migration["state"], "reason": migration["reason"]}
@@ -543,11 +443,9 @@ def record_migration(
             and source.get("name") == own.name
         ):
             source["v1"] = {**(source.get("v1") or {}), **outcome}
-    staging = path.with_suffix(transcript_sources.STAGING_SUFFIX)
-    try:
-        staging.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
-        staging.replace(path)
-    except OSError as exc:
+    text = json.dumps(record, indent=1) + "\n"
+    suffix = transcript_sources.STAGING_SUFFIX
+    if exc := plugin_paths.write_error(path, text, keep_mode=True, suffix=suffix):
         return f"the diagnostics record could not take the old store's migration state ({type(exc).__name__}: {exc})"
     return None
 
@@ -555,8 +453,6 @@ def record_migration(
 def retention_warnings(
     retention: int, cleanup_days: Iterable[int], unparsed: Iterable[str]
 ) -> list[str]:
-    """The warnings a run's retention raises: each quarantine left alone for its name, and a retention
-    below the longest of the sources' `cleanup_days`."""
     warnings = [
         f"a quarantine name whose date does not parse was left alone: {name}"
         for name in unparsed
@@ -582,7 +478,6 @@ def _parse_since_timestamp(raw: str | None) -> float | None:
 def collect_into(
     args: argparse.Namespace, sources: Sources
 ) -> tuple[str, str, dict, int]:
-    """Collect `sources` into the store under `args.data_dir`; (status, summary, data, exit code)."""
     started = time.monotonic()
     data_dir = Path(args.data_dir)
     store = census.store_dir(data_dir)
@@ -758,7 +653,6 @@ def collect_into(
 
 
 def load_sources(args: argparse.Namespace) -> Sources | tuple[str, str, dict, int]:
-    """The sources file's sources plus each `--config-dir` one, or the error envelope."""
     try:
         sources = transcript_sources.load(args.sources_file)
     except transcript_sources.SourcesError as exc:
@@ -775,13 +669,11 @@ def load_sources(args: argparse.Namespace) -> Sources | tuple[str, str, dict, in
 
 
 def collect_command(args: argparse.Namespace) -> tuple[str, str, dict, int]:
-    """`collect` for parsed arguments; (status, summary, data, exit code)."""
     sources = load_sources(args)
     return sources if isinstance(sources, tuple) else collect_into(args, sources)
 
 
 def migrate_command(args: argparse.Namespace) -> tuple[str, str, dict, int]:
-    """`migrate`: collect the own source, which carries the old store over; with `--dry-run`, only report."""
     sources = load_sources(args)
     if isinstance(sources, tuple):
         return sources
@@ -802,8 +694,6 @@ def migrate_command(args: argparse.Namespace) -> tuple[str, str, dict, int]:
 def migrate_dry_run(
     args: argparse.Namespace, sources: Sources, own: SourceEntry
 ) -> tuple[str, str, dict, int]:
-    """List the own source and read the old store, through a capped child that writes nothing, and predict the
-    quarantine by the rule `settle_v1` applies, given that every rebuild a real run attempts succeeds."""
     data_dir = Path(args.data_dir)
     root = v1_store(data_dir)
     if not root.is_dir():
@@ -889,7 +779,6 @@ def migrate_dry_run(
 
 
 def collect_args(argv: list[str]) -> argparse.Namespace:
-    """`argv` after `collect`, parsed by the CLI's own parser, so another script gets its defaults and checks."""
     return build_parser().parse_args(["collect", *argv])
 
 

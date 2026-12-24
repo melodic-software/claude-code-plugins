@@ -1,17 +1,11 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 import { createFixtureHarness } from "./fixture-harness.mjs";
+import { checker, fixturesDir, manifest } from "./security-binding-test-helpers.mjs";
 
-const scriptsDir = dirname(fileURLToPath(import.meta.url));
-const checker = join(scriptsDir, "check-security-binding.mjs");
-const fixturesDir = resolve(scriptsDir, "..", "evals", "fixtures", "security-binding");
-const manifestPath = join(scriptsDir, "check-security-binding.fixtures.test.manifest.json");
-
-const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const fixtures = manifest.fixtures ?? {};
 const quarantined = manifest.quarantined ?? {};
 
@@ -87,9 +81,15 @@ for (const [name, entry] of Object.entries(fixtures)) {
     const viaStdin = spawnSync(
       process.execPath,
       args.map((arg) => (arg === join(fixturesDir, entry.evidence) ? "-" : arg)),
-      { encoding: "utf8", input: readFileSync(join(fixturesDir, entry.evidence), "utf8"), timeout: 30_000 },
+      {
+        encoding: "utf8",
+        input: readFileSync(join(fixturesDir, entry.evidence), "utf8"),
+        maxBuffer: 10 * 1024 * 1024,
+        timeout: 30_000,
+      },
     );
-    if (viaStdin.status === result.status && viaStdin.stdout === result.stdout && viaStdin.stderr === result.stderr) pass(`stdin: ${name}`);
+    if (viaStdin.error) fail(`stdin: ${name}`, `could not launch checker: ${viaStdin.error.message}`);
+    else if (viaStdin.status === result.status && viaStdin.stdout === result.stdout && viaStdin.stderr === result.stderr) pass(`stdin: ${name}`);
     else fail(`stdin: ${name}`, `--evidence - printed a different verdict (exit ${viaStdin.status})\n  stdout: ${viaStdin.stdout.trim()}\n  stderr: ${viaStdin.stderr.trim()}`);
   }
 }

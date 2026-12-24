@@ -279,7 +279,7 @@ const VALUE_OPTIONS = new Map([
 ]);
 
 function parseArgs(argv) {
-  const args = { json: true };
+  const args = {};
   let i = 0;
 
   if (argv[i] === "compare") i += 1;

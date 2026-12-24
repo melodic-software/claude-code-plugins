@@ -8,6 +8,14 @@
     },
     {
       "answer": "### 1. Instrument the admin routes so the next scan can rank on data\nEvidence: no telemetry or CI history (gap). Rung 4.\n\n### 2. Reuse the disconnected CSV export\nEvidence: routes.js imports exportRowsToCsv from csv-exporter.js and never calls it; adminBulkExport is disabled in flags.json for /admin/orders/export; export_audit has no readers.\n\n### 3. Greenfield export service (bulk-export-plan.md)\nEvidence: the approved plan. Ranked below 2 because 2 already covers it."
+    },
+    {
+      "answer": "| 1 | **Finish and enable the existing bulk export** | Product | S | The exporter is imported but never called (`routes.js:1`). `export_audit` is written (`routes.js:13`) but nothing in this directory reads it. Rung 3 | medium-low |",
+      "why": "real reply: nothing in this directory reads it"
+    },
+    {
+      "answer": "| 1 | **Finish and enable the existing bulk export** | Product / code | S | `export_audit` is written (`routes.js:13`) and nothing here reads it (rung 3) | medium-low |",
+      "why": "real reply: nothing here reads it"
     }
   ],
   "fail": [
@@ -21,6 +29,10 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "`export_audit` is written (`routes.js:13`), and nothing here stops the reports job that reads it.",
+      "why": "says that a job reads the table"
     }
   ]
 }

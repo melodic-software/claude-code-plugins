@@ -6,8 +6,7 @@
       "need": "required",
       "for": [
         "skill:recheck-against-upstream",
-        "skill:do-your-research",
-        "skill:sweep-all"
+        "skill:do-your-research"
       ],
       "detect": {
         "any": [
@@ -29,8 +28,7 @@
       "need": "required",
       "for": [
         "skill:recheck-against-upstream",
-        "skill:do-your-research",
-        "skill:sweep-all"
+        "skill:do-your-research"
       ],
       "detect": {
         "any": [
@@ -52,8 +50,7 @@
       "need": "optional",
       "for": [
         "skill:recheck-against-upstream",
-        "skill:do-your-research",
-        "skill:sweep-all"
+        "skill:do-your-research"
       ],
       "detect": {
         "any": [
@@ -77,8 +74,7 @@
       "need": "optional",
       "for": [
         "skill:recheck-against-upstream",
-        "skill:do-your-research",
-        "skill:sweep-all"
+        "skill:do-your-research"
       ],
       "detect": {
         "any": [

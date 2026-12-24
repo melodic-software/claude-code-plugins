@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/markdown-format/git-hooks/format.sh
+# test-scope: plugins/markdown-format/git-hooks/format.sh plugins/markdown-format/git-hooks/merge-hunks.mjs
 # test-scope: plugins/markdown-format/.claude-plugin/plugin.json plugins/markdown-format/hooks/hooks.json plugins/markdown-format/prerequisites.json plugins/markdown-format/git-hooks/markdown-gates.sh
 # test-scope: plugins/markdown-format/git-hooks/adapters.sh plugins/markdown-format/lib/git-hooks/resolve-tool.sh
 
@@ -13,8 +13,8 @@ PLUGIN_ROOT="${HOOK_DIR%/*}"
 HOOKS_JSON="$HOOK_DIR/hooks.json"
 REPO_ROOT="$(cd "$PLUGIN_ROOT/../.." && pwd)"
 
-PASS=0
-FAIL=0
+# shellcheck source=../git-hooks/markdown-format-test-helpers.sh
+source "$PLUGIN_ROOT/git-hooks/markdown-format-test-helpers.sh"
 fail() {
   echo "FAIL: $*" >&2
   FAIL=$((FAIL + 1))
@@ -22,9 +22,6 @@ fail() {
 ok() {
   echo "ok: $*"
   PASS=$((PASS + 1))
-}
-expect() {
-  if [[ "$2" == "$3" ]]; then ok "$1"; else fail "$1: want [$2] got [$3]"; fi
 }
 
 MANIFEST="$PLUGIN_ROOT/prerequisites.json"
@@ -53,7 +50,7 @@ expect "manifest: markdownlint-cli2 is needed only where a config the gates scan
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
   echo "SKIP: the probe cases run git alone on PATH, which Git for Windows cannot"
 elif command -v git >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-  PROBE_DIR="$(mktemp -d)"
+  PROBE_DIR="$(mktemp -d)" || exit 2
   ln -s "$(command -v git)" "$PROBE_DIR/git"
   PROBE_NODE="$(node -p process.execPath)"
   probe_says() {
@@ -81,7 +78,6 @@ else
 fi
 
 if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
-  # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
   EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","MARKDOWN_FORMAT_ENABLED","${CLAUDE_PLUGIN_ROOT}/hooks/markdown-format.sh"]'
   expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
   expect "hooks.json: one PostToolUse group on exactly Write and Edit" "1 Write|Edit" "$(jq -r '.hooks.PostToolUse | "\(length) \(.[0].matcher)"' "$HOOKS_JSON")"
@@ -109,8 +105,8 @@ fi
 PATH="${REAL_MD%/*}:$PATH"
 export PATH
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
 
 mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
@@ -160,14 +156,14 @@ printf '%s' "$NO_NL" >"$REPO_NO/a.md"
 OUT=$(run_edit "$REPO_NO/a.md")
 RC=$?
 expect "no config: exit 0 and silent" "0|" "$RC|$OUT"
-expect "no config: file left untouched" "$NO_NL" "$(cat "$REPO_NO/a.md")"
+expect_file "no config: file left untouched" "$NO_NL" "$REPO_NO/a.md"
 
 REPO_PJ="$WORK/package-json"
 new_md_repo "$REPO_PJ" NO_CONFIG
 printf '{"markdownlint-cli2":{"config":{"default":true}}}\n' >"$REPO_PJ/package.json"
 printf '%s' "$NO_NL" >"$REPO_PJ/a.md"
 run_edit "$REPO_PJ/a.md" >/dev/null
-expect "a package.json property does not opt in: file left untouched" "$NO_NL" "$(cat "$REPO_PJ/a.md")"
+expect_file "a package.json property does not opt in: file left untouched" "$NO_NL" "$REPO_PJ/a.md"
 
 REPO="$WORK/consumer"
 new_md_repo "$REPO"
@@ -175,10 +171,7 @@ mkdir -p "$REPO/docs"
 printf '%s' "$NO_NL" >"$REPO/docs/fmt.md"
 OUT=$(run_edit "$REPO/docs/fmt.md")
 RC=$?
-expect "Edit of a subdirectory file: fixed" "${FIXED}x" "$(
-  cat "$REPO/docs/fmt.md"
-  printf x
-)"
+expect_file "Edit of a subdirectory file: fixed" "$FIXED" "$REPO/docs/fmt.md"
 expect "a rewrite prints nothing to the model or the user, exit 0" "0|" "$RC|$OUT"
 
 printf '# T\n\ntext\n' >"$REPO/clean.md"
@@ -196,10 +189,7 @@ expect "the finding's file is not rewritten" "$(printf '# T\n\n<b>x</b>')" "$(ca
 
 printf '%s' "$NO_NL" >"$REPO/rule.mdc"
 run_edit "$REPO/rule.mdc" >/dev/null
-expect "an Edit of a .mdc file is fixed" "${FIXED}x" "$(
-  cat "$REPO/rule.mdc"
-  printf x
-)"
+expect_file "an Edit of a .mdc file is fixed" "$FIXED" "$REPO/rule.mdc"
 
 printf '%s' "$NO_NL" >"$REPO/b1.md"
 printf '%s' "$NO_NL" >"$REPO/b2.mdc"
@@ -214,43 +204,32 @@ BATCH="$(jq -n --arg d "$REPO" '{session_id: "s", hook_event_name: "PostToolBatc
   {tool_name: "Bash", tool_input: {command: "ls b3.md"}, tool_use_id: "6", tool_response: "b3.md"}]}')"
 OUT=$(fire "$BATCH")
 expect "a mixed batch prints nothing" "0|" "$?|$OUT"
-expect "batch: a Write'd .md is rewritten" "${FIXED}x" "$(
-  cat "$REPO/b1.md"
-  printf x
-)"
-expect "batch: an Edit'd .mdc is rewritten" "${FIXED}x" "$(
-  cat "$REPO/b2.mdc"
-  printf x
-)"
-expect "batch: a Read'd .md is never rewritten" "$NO_NL" "$(cat "$REPO/b3.md")"
-expect "batch: a non-Markdown file is untouched" "q" "$(cat "$REPO/notes.txt")"
+expect_file "batch: a Write'd .md is rewritten" "$FIXED" "$REPO/b1.md"
+expect_file "batch: an Edit'd .mdc is rewritten" "$FIXED" "$REPO/b2.mdc"
+expect_file "batch: a Read'd .md is never rewritten" "$NO_NL" "$REPO/b3.md"
+expect_file "batch: a non-Markdown file is untouched" "q" "$REPO/notes.txt"
 
 printf '# T\n\n<b>x</b>\n' >"$REPO/bad.md"
 printf '%s' "$NO_NL" >"$REPO/good.md"
 fire "$(payload Edit "$REPO/bad.md" "$REPO/good.md")" >/dev/null
-expect "a file with a finding does not stop another file in the batch" "${FIXED}x" "$(
-  cat "$REPO/good.md"
-  printf x
-)"
+expect_file "a file with a finding does not stop another file in the batch" "$FIXED" "$REPO/good.md"
 
 printf '%s' "$NO_NL" >"$REPO/multi.md"
 fire "$(payload MultiEdit "$REPO/multi.md")" >/dev/null
-expect "a MultiEdit'd file is rewritten" "${FIXED}x" "$(
-  cat "$REPO/multi.md"
-  printf x
-)"
+expect_file "a MultiEdit'd file is rewritten" "$FIXED" "$REPO/multi.md"
 
 mkdir -p "$REPO/.githooks/markdown-format"
 printf '%s' "$NO_NL" >"$REPO/.githooks/markdown-format/copy.md"
 fire "$(payload Write "$REPO/.githooks/markdown-format/copy.md")" >/dev/null
-expect "a file under .githooks/ is skipped" "$NO_NL" "$(cat "$REPO/.githooks/markdown-format/copy.md")"
+expect_file "a file under .githooks/ is skipped" "$NO_NL" "$REPO/.githooks/markdown-format/copy.md"
 
 REPO_EX="$WORK/ignores-config"
 new_md_repo "$REPO_EX" '{ "ignores": ["gen/**"] }'
 mkdir -p "$REPO_EX/gen"
 printf '%s' "$NO_NL" >"$REPO_EX/gen/g.md"
 OUT=$(run_edit "$REPO_EX/gen/g.md")
-expect "an ignored file is left untouched and silent" "0|$NO_NL" "$?|$OUT$(cat "$REPO_EX/gen/g.md")"
+expect "an ignored file is left untouched and silent" "0|" "$?|$OUT"
+expect_file "  and its bytes stay the same" "$NO_NL" "$REPO_EX/gen/g.md"
 
 REPO_NE="$WORK/nested"
 new_md_repo "$REPO_NE" NO_CONFIG
@@ -259,11 +238,8 @@ printf '{ "default": true }\n' >"$REPO_NE/docs/.markdownlint.json"
 printf '%s' "$NO_NL" >"$REPO_NE/docs/deep/n.md"
 printf '%s' "$NO_NL" >"$REPO_NE/top.md"
 fire "$(payload Edit "$REPO_NE/docs/deep/n.md" "$REPO_NE/top.md")" >/dev/null
-expect "a nested config governs a file below it" "${FIXED}x" "$(
-  cat "$REPO_NE/docs/deep/n.md"
-  printf x
-)"
-expect "a file outside the nested config is untouched" "$NO_NL" "$(cat "$REPO_NE/top.md")"
+expect_file "a nested config governs a file below it" "$FIXED" "$REPO_NE/docs/deep/n.md"
+expect_file "a file outside the nested config is untouched" "$NO_NL" "$REPO_NE/top.md"
 
 for cfg_case in "cjs" "customRules" "backslash"; do
   REPO_CODE="$WORK/code-$cfg_case"
@@ -276,7 +252,8 @@ for cfg_case in "cjs" "customRules" "backslash"; do
   esac
   printf '%s' "$NO_NL" >"$REPO_CODE/a.md"
   OUT=$(run_edit "$REPO_CODE/a.md")
-  expect "code-capable config ($cfg_case): silent and the file untouched" "0|$NO_NL" "$?|$OUT$(cat "$REPO_CODE/a.md")"
+  expect "code-capable config ($cfg_case): silent and the file untouched" "0|" "$?|$OUT"
+  expect_file "  and its bytes stay the same" "$NO_NL" "$REPO_CODE/a.md"
 done
 
 DATA="$WORK/plugin-data"
@@ -287,11 +264,12 @@ printf 'module.exports = { config: { default: true, MD013: false } };\n' >"$REPO
 printf '%s' "$NO_NL" >"$REPO_OK/a.md"
 git -C "$REPO_OK" add a.md
 MARKER="$(cd "$REPO_OK" && env -u CLAUDECODE -u AI_AGENT CLAUDE_PLUGIN_DATA="$DATA" bash "$PLUGIN_ROOT/git-hooks/markdown-lint.sh" 2>&1 >/dev/null |
-  sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
+  approval_marker)"
 expect "the lint entry names an approval marker in the git directory" yes \
   "$([[ "$MARKER" == "$(cd "$REPO_OK" && pwd -P)"/.git/markdown-format/trust-approvals/md-* ]] && echo yes)"
 OUT=$(fire "$(payload Edit "$REPO_OK/a.md")" CLAUDE_PLUGIN_DATA="$OTHER")
-expect "unapproved: silent and the file untouched" "0|$NO_NL" "$?|$OUT$(cat "$REPO_OK/a.md")"
+expect "unapproved: silent and the file untouched" "0|" "$?|$OUT"
+expect_file "  and its bytes stay the same" "$NO_NL" "$REPO_OK/a.md"
 mkdir -p "$MARKER"
 OUT=$(fire "$(payload Edit "$REPO_OK/a.md")" CLAUDE_PLUGIN_DATA="$OTHER")
 expect "approved: the batch row rewrites, silently" "0|${FIXED}x" "$?|$OUT$(
@@ -301,41 +279,37 @@ expect "approved: the batch row rewrites, silently" "0|${FIXED}x" "$?|$OUT$(
 
 printf '%s' "$NO_NL" >"$REPO/kill.md"
 OUT=$(fire "$(payload Edit "$REPO/kill.md")" CLAUDE_PLUGIN_OPTION_MARKDOWN_FORMAT_ENABLED=false)
-expect "kill switch off: silent and the file untouched" "0|$NO_NL" "$?|$OUT$(cat "$REPO/kill.md")"
+expect "kill switch off: silent and the file untouched" "0|" "$?|$OUT"
+expect_file "  and its bytes stay the same" "$NO_NL" "$REPO/kill.md"
 
-FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
 for t in bash jq git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink node sh; do
   real_t="$(command -v "$t" 2>/dev/null)" || continue
-  printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"
-  chmod +x "$FAKEBIN/$t"
+  exec_shim "$real_t" "$FAKEBIN/$t"
 done
 REPO_LB="$WORK/local-bin"
 new_md_repo "$REPO_LB"
 mkdir -p "$REPO_LB/node_modules/.bin" "$REPO_LB/docs"
-printf '#!/bin/sh\nexec "%s" "$@"\n' "$REAL_MD" >"$REPO_LB/node_modules/.bin/markdownlint-cli2"
-chmod +x "$REPO_LB/node_modules/.bin/markdownlint-cli2"
+exec_shim "$REAL_MD" "$REPO_LB/node_modules/.bin/markdownlint-cli2"
 printf '%s' "$NO_NL" >"$REPO_LB/docs/l.md"
 fire "$(payload Edit "$REPO_LB/docs/l.md")" PATH="$FAKEBIN" >/dev/null
-expect "repo-local shim: resolved and the file fixed" "${FIXED}x" "$(
-  cat "$REPO_LB/docs/l.md"
-  printf x
-)"
+expect_file "repo-local shim: resolved and the file fixed" "$FIXED" "$REPO_LB/docs/l.md"
 
 REPO_NR="$WORK/no-md"
 new_md_repo "$REPO_NR"
 printf '%s' "$NO_NL" >"$REPO_NR/a.md"
 OUT=$(fire "$(payload Edit "$REPO_NR/a.md")" PATH="$FAKEBIN")
-expect "markdownlint-cli2 absent: silent exit 0 and the file untouched" "0|$NO_NL" "$?|$OUT$(cat "$REPO_NR/a.md")"
+expect "markdownlint-cli2 absent: silent exit 0 and the file untouched" "0|" "$?|$OUT"
+expect_file "  and its bytes stay the same" "$NO_NL" "$REPO_NR/a.md"
 
 REPO_ES="$WORK/escaping-shim"
 new_md_repo "$REPO_ES"
 mkdir -p "$REPO_ES/node_modules/.bin" "$WORK/outside"
-printf '#!/bin/sh\nexec "%s" "$@"\n' "$REAL_MD" >"$WORK/outside/markdownlint-cli2"
-chmod +x "$WORK/outside/markdownlint-cli2"
+exec_shim "$REAL_MD" "$WORK/outside/markdownlint-cli2"
 ln -s "$WORK/outside/markdownlint-cli2" "$REPO_ES/node_modules/.bin/markdownlint-cli2"
 printf '%s' "$NO_NL" >"$REPO_ES/a.md"
 fire "$(payload Edit "$REPO_ES/a.md")" PATH="$FAKEBIN" >/dev/null
-expect "an escaping node_modules/.bin symlink is not run" "$NO_NL" "$(cat "$REPO_ES/a.md")"
+expect_file "an escaping node_modules/.bin symlink is not run" "$NO_NL" "$REPO_ES/a.md"
 
 REPO_IGN="$WORK/gitignored"
 new_md_repo "$REPO_IGN"
@@ -344,19 +318,16 @@ printf '.work/\n' >"$REPO_IGN/.gitignore"
 mkdir -p "$REPO_IGN/.work"
 printf '%s' "$NO_NL" >"$REPO_IGN/.work/scratch.md"
 run_edit "$REPO_IGN/.work/scratch.md" >/dev/null
-expect "gitignored: file not rewritten" "$NO_NL" "$(cat "$REPO_IGN/.work/scratch.md")"
+expect_file "gitignored: file not rewritten" "$NO_NL" "$REPO_IGN/.work/scratch.md"
 fire "$(payload Edit "$REPO_IGN/.work/scratch.md")" CLAUDE_PLUGIN_OPTION_MARKDOWN_FORMAT_LINT_GITIGNORED=true >/dev/null
-expect "gitignored + markdown_format_lint_gitignored=true: file fixed" "${FIXED}x" "$(
-  cat "$REPO_IGN/.work/scratch.md"
-  printf x
-)"
+expect_file "gitignored + markdown_format_lint_gitignored=true: file fixed" "$FIXED" "$REPO_IGN/.work/scratch.md"
 
 OUTSIDE="$WORK/outside-tree"
 mkdir -p "$OUTSIDE"
 printf '{ "config": { "default": true } }\n' >"$OUTSIDE/.markdownlint-cli2.jsonc"
 printf '%s' "$NO_NL" >"$OUTSIDE/scratch.md"
 run_edit "$OUTSIDE/scratch.md" >/dev/null
-expect "outside a git working tree: file untouched" "$NO_NL" "$(cat "$OUTSIDE/scratch.md")"
+expect_file "outside a git working tree: file untouched" "$NO_NL" "$OUTSIDE/scratch.md"
 
 if ln -s "$WORK/symlink-real" "$WORK/symlink-link" 2>/dev/null; then
   REPO_SL="$WORK/symlink-real"
@@ -364,10 +335,7 @@ if ln -s "$WORK/symlink-real" "$WORK/symlink-link" 2>/dev/null; then
   mkdir -p "$REPO_SL/pkg"
   printf '%s' "$NO_NL" >"$REPO_SL/pkg/mod.md"
   run_edit "$WORK/symlink-link/pkg/mod.md" >/dev/null
-  expect "symlinked root: the file is rewritten" "${FIXED}x" "$(
-    cat "$REPO_SL/pkg/mod.md"
-    printf x
-  )"
+  expect_file "symlinked root: the file is rewritten" "$FIXED" "$REPO_SL/pkg/mod.md"
 else
   echo "SKIP: symlinks unavailable on this filesystem -- symlinked-root case skipped"
 fi
@@ -377,7 +345,7 @@ new_md_repo "$REPO_FS"
 printf '%s' "$NO_NL" >"$WORK/external.md"
 if ln -s "$WORK/external.md" "$REPO_FS/link.md" 2>/dev/null; then
   run_edit "$REPO_FS/link.md" >/dev/null
-  expect "a symlinked .md pointing outside the repository is not rewritten" "$NO_NL" "$(cat "$WORK/external.md")"
+  expect_file "a symlinked .md pointing outside the repository is not rewritten" "$NO_NL" "$WORK/external.md"
 fi
 
 REPO_GL="$WORK/glob-names"
@@ -386,15 +354,9 @@ printf '%s' "$NO_NL" >"$REPO_GL/x.md"
 printf '%s' "$NO_NL" >"$REPO_GL/[x].md"
 printf '%s' "$NO_NL" >"$REPO_GL/#h.md"
 fire "$(payload Edit "$REPO_GL/[x].md" "$REPO_GL/#h.md")" >/dev/null
-expect "a name holding [ ] is rewritten as itself" "${FIXED}x" "$(
-  cat "$REPO_GL/[x].md"
-  printf x
-)"
-expect "a name with a leading # is rewritten as itself" "${FIXED}x" "$(
-  cat "$REPO_GL/#h.md"
-  printf x
-)"
-expect "the x.md a [x] glob would match keeps its bytes" "$NO_NL" "$(cat "$REPO_GL/x.md")"
+expect_file "a name holding [ ] is rewritten as itself" "$FIXED" "$REPO_GL/[x].md"
+expect_file "a name with a leading # is rewritten as itself" "$FIXED" "$REPO_GL/#h.md"
+expect_file "the x.md a [x] glob would match keeps its bytes" "$NO_NL" "$REPO_GL/x.md"
 
 REPO_RC="$WORK/record"
 new_md_repo "$REPO_RC"
@@ -404,10 +366,7 @@ chmod +x "$WORK/record-bin/stubfmt"
 printf 'globs: ["*.md"]\nfix-cmd: "stubfmt <files>"\n' >"$REPO_RC/.claude/ecosystems/markdown.yaml"
 printf '%s' "$NO_NL" >"$REPO_RC/a.md"
 fire "$(payload Edit "$REPO_RC/a.md")" PATH="$WORK/record-bin:$PATH" >/dev/null
-expect "with a record, the adapter formats the file" "${FIXED}x" "$(
-  cat "$REPO_RC/a.md"
-  printf x
-)"
+expect_file "with a record, the adapter formats the file" "$FIXED" "$REPO_RC/a.md"
 expect "the record command was not called" "no" "$([[ -e "$WORK/record-ran" ]] && echo yes || echo no)"
 
 CENSUS="$REPO_ROOT/scripts/hook-census.sh"

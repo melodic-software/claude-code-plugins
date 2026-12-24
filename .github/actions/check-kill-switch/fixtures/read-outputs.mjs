@@ -1,5 +1,3 @@
-// Parses a $GITHUB_OUTPUT file in the two forms the runner documents:
-// `name=value` and the multiline `name<<DELIMITER` ... `DELIMITER` block.
 export function readOutputs(text) {
   const outputs = {};
   const lines = text.split("\n");

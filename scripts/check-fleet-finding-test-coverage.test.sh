@@ -11,6 +11,7 @@ SCRIPT="$SELF_DIR/check-fleet-finding-test-coverage.sh"
 # shellcheck source=lib/changed-files.sh
 . "$SELF_DIR/lib/changed-files.sh"
 
+cd "$SELF_DIR/.." || exit 2
 repo="" hist=""
 
 mk_tree() {
@@ -50,10 +51,7 @@ write_suite() {
   {
     printf '# synthetic suite\n'
     local kind
-    for kind in "${PAD_KINDS[@]}"; do
-      printf 'assert_contains "x" "Finding: %s"\n' "$kind"
-    done
-    for kind in "$@"; do
+    for kind in "${PAD_KINDS[@]}" "$@"; do
       printf 'assert_contains "x" "Finding: %s"\n' "$kind"
     done
   } >"$repo/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.test.sh"
@@ -122,14 +120,11 @@ rm -rf "$repo"
 
 mk_tree repo
 write_collector "$repo" covered-one token-only-kind
+write_suite "$repo" covered-one
 {
-  printf '# synthetic suite\n'
-  for kind in "${PAD_KINDS[@]}" covered-one; do
-    printf 'assert_contains "x" "Finding: %s"\n' "$kind"
-  done
   printf 'F_KIND=(token-only-kind)\n'
   printf '# comment names token-only-kind without asserting collector output\n'
-} >"$repo/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.test.sh"
+} >>"$repo/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.test.sh"
 out="$(run_check "$repo" 2>&1)"
 rc=$?
 if [[ $rc -ne 0 && "$out" == *"UNCOVERED FINDING KIND: token-only-kind"* ]]; then
@@ -141,12 +136,7 @@ rm -rf "$repo"
 
 mk_tree repo
 write_collector "$repo" covered-one short-kind short-kind-extra
-{
-  printf '# synthetic suite\n'
-  for kind in "${PAD_KINDS[@]}" covered-one short-kind-extra; do
-    printf 'assert_contains "x" "Finding: %s"\n' "$kind"
-  done
-} >"$repo/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.test.sh"
+write_suite "$repo" covered-one short-kind-extra
 out="$(run_check "$repo" 2>&1)"
 rc=$?
 if [[ $rc -ne 0 && "$out" == *"UNCOVERED FINDING KIND: short-kind"* ]]; then
@@ -161,7 +151,6 @@ write_registry_collector() {
   shift
   {
     printf '#!/usr/bin/env bash\n'
-    # shellcheck disable=SC2016 # deliberate: the emitted stub must expand this, not this shell
     printf 'if [[ "${1:-}" == "--print-finding-registry" ]]; then\n'
     for kind in "${PAD_KINDS[@]}" "$@"; do
       printf '  printf %%s"\\n" "%s\tHIGH\tno\tno\tsynthetic disposition"\n' "$kind"
@@ -196,6 +185,7 @@ if changed_files::verify_base cc58cbc5 &&
   changed_files::verify_base 6f0a3110; then
   fixture_tree::build hist --sut "$SCRIPT"
   : >"$hist/scripts/fleet-finding-test-coverage-baseline.txt"
+  declare -A hist_out=()
   for rev in cc58cbc5 6f0a3110; do
     mkdir -p "$hist/$rev/plugins/repo-fleet-hygiene/skills/audit/scripts"
     git show "$rev:plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh" \
@@ -210,23 +200,17 @@ if changed_files::verify_base cc58cbc5 &&
           bash scripts/check-fleet-finding-test-coverage.sh --check 2>&1
     )"
     rc=$?
+    hist_out["$rev"]="$out"
     if [[ $rc -ne 0 && "$out" == *"UNCOVERED FINDING KIND:"* ]]; then
       ok "historical $rev goes red with empty baseline"
     else
       fail "historical $rev did not go red: rc=$rc out='$out'"
     fi
   done
-  out="$(
-    cd "$hist" &&
-      FLEET_FINDING_SCRIPT="$hist/6f0a3110/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh" \
-        FLEET_FINDING_TEST="$hist/6f0a3110/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.test.sh" \
-        FLEET_FINDING_COVERAGE_BASELINE="$hist/scripts/fleet-finding-test-coverage-baseline.txt" \
-        bash scripts/check-fleet-finding-test-coverage.sh --check 2>&1
-  )"
-  if [[ "$out" == *"UNCOVERED FINDING KIND: bare-repo-with-working-tree"* ]]; then
+  if [[ "${hist_out[6f0a3110]}" == *"UNCOVERED FINDING KIND: bare-repo-with-working-tree"* ]]; then
     ok "6f0a3110 specifically misses bare-repo-with-working-tree"
   else
-    fail "6f0a3110 bare-repo gap not reported: out='$out'"
+    fail "6f0a3110 bare-repo gap not reported: out='${hist_out[6f0a3110]}'"
   fi
   rm -rf "$hist"
 else

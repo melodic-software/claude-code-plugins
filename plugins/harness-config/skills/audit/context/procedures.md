@@ -14,8 +14,8 @@ settings carry a `Read(./.claude/settings.local.json)` deny may block them. That
 outcome. Do not route around the block with an interpreter one-liner
 to dump content the sanctioned script will not emit. See "Scope of a Read
 deny" in [reference/required-permissions.md](../reference/required-permissions.md); that file's
-"Relation to the standards permission floor" says why the deny is a project's choice, not part of the
-baseline.
+"Deliberate omission and equivalent spellings" says why the deny is a project's choice, not part of
+the baseline.
 
 - **Pointer**: when deciding which commands a `Read` deny blocks, fetch
   [permissions: read and edit](https://code.claude.com/docs/en/permissions#read-and-edit) live.
@@ -37,7 +37,7 @@ cat .claude/settings.local.json | tr -d '\r' | jq 'keys'
 
 # Permission count
 cat .claude/settings.local.json | tr -d '\r' | jq '{
-  env_keys: (.env | keys),
+  env_keys: (.env // {} | keys),
   allow_count: (.permissions.allow // [] | length),
   deny_count: (.permissions.deny // [] | length),
   ask_count: (.permissions.ask // [] | length),

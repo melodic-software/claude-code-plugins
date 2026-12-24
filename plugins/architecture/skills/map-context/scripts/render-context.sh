@@ -29,32 +29,23 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
+    --record=* | --out=* | --dialect=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
     --record)
       [[ $# -ge 2 ]] || die "--record needs a path" 2
       record="$2"
       shift 2
-      ;;
-    --record=*)
-      record="${1#--record=}"
-      shift
       ;;
     --out)
       [[ $# -ge 2 ]] || die "--out needs a directory" 2
       outdir="$2"
       shift 2
       ;;
-    --out=*)
-      outdir="${1#--out=}"
-      shift
-      ;;
     --dialect)
       [[ $# -ge 2 ]] || die "--dialect needs likec4, c4-plantuml, or none" 2
       dialect="$2"
       shift 2
-      ;;
-    --dialect=*)
-      dialect="${1#--dialect=}"
-      shift
       ;;
     *)
       die "unknown argument: $1" 2
@@ -75,244 +66,16 @@ esac
 grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
   die "not a schema_version 1 record: $record" 1
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
-source "${_sd%/*/*/*}/lib/record-layout.sh"
-JSTR_AWK="${_sd%/*/*/*}/lib/jstr.awk"
-unset _sd
-read -r -d '' LAYOUT_AWK <<'AWK' || true
-BEGIN {
-  shape["actors"] = "^[[:space:]]*[{]\"name\":"
-  shape["externals"] = "^[[:space:]]*[{]\"host\":"
-}
-/"focal"[[:space:]]*:[[:space:]]*\{"name":/ { saw_focal = 1 }
-open != "" {
-  if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
-  if ($0 !~ shape[open]) { problem = "line " NR " is not one " open " object"; exit }
-  next
-}
-{
-  open_array("actors")
-  if (problem == "" && open == "") open_array("externals")
-  if (problem != "") exit
-}
-END {
-  if (problem == "" && open != "") problem = "the " open " array never closes"
-  if (problem == "" && !("actors" in seen)) problem = "no actors array was found"
-  if (problem == "" && !("externals" in seen)) problem = "no externals array was found"
-  if (problem == "" && !saw_focal) problem = "no focal object was found"
-  print problem
-}
-AWK
-layout_problem="$(awk "$RECORD_OPEN_ARRAY_AWK$LAYOUT_AWK" "$record")"
+source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
+layout_problem="$(record_layout_problem "$record" actors:name externals:host 'focal{name')"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout collect-context.sh writes ($layout_problem); regenerate it: $record" 1
 
 target="$outdir/context.md"
 
-OUT_FILE="$target" DIALECT="$dialect" awk -f "$JSTR_AWK" -f - "$record" <<'AWK'
-function rank(k) {
-  if (k == "authority") return 7
-  if (k == "storage") return 6
-  if (k == "broker") return 5
-  if (k == "sql") return 4
-  if (k == "cache") return 3
-  if (k == "mail") return 2
-  return 1
-}
-function rel_label(k) {
-  if (k == "sql") return "Reads and writes"
-  if (k == "storage") return "Stores objects"
-  if (k == "broker") return "Publishes and consumes"
-  if (k == "authority") return "Authenticates with"
-  if (k == "cache") return "Caches with"
-  if (k == "mail") return "Sends mail"
-  return "Calls"
-}
-function safe(s) {
-  gsub(/\\/, "/", s)
-  gsub(/"/, "\047", s)
-  gsub(/`/, "\047", s)
-  gsub(/[|]/, "/", s)
-  gsub(/\t/, " ", s)
-  gsub(/\r/, "", s)
-  gsub(/\n/, " ", s)
-  return s
-}
-function alias(s,    a) {
-  a = s
-  gsub(/[^A-Za-z0-9]/, "_", a)
-  return "e_" a
-}
-function uniq(a,    c, cand) {
-  cand = a
-  c = 1
-  while (cand in taken) {
-    c++
-    cand = a "_" c
-  }
-  taken[cand] = 1
-  return cand
-}
-function kind_desc(host,    d) {
-  d = hkind[host]
-  if (hport[host] != "") d = d ", port " hport[host]
-  return d
-}
-function swap(a, i, j,    t) {
-  t = a[i]; a[i] = a[j]; a[j] = t
-}
-function emit(line) {
-  print line >> out
-}
-BEGIN {
-  out = ENVIRON["OUT_FILE"]
-  dialect = ENVIRON["DIALECT"]
-  printf "" > out
-}
-/"generated_on"/ && generated == "" { generated = jstr($0, "generated_on") }
-/"focal"/ && focal == "" { focal = jstr($0, "name"); if (focal == "") focal = jstr($0, "focal") }
-/^[[:space:]]*\{"name":/ {
-  an = an + 1
-  aname[an] = jstr($0, "name")
-  adesc[an] = jstr($0, "description")
-}
-/^[[:space:]]*\{"host":/ {
-  host = jstr($0, "host")
-  kind = jstr($0, "kind")
-  port = jstr($0, "port")
-  file = jstr($0, "file")
-  key = jstr($0, "key")
-  if (!(host in seen_host)) {
-    seen_host[host] = 1
-    nh++
-    hosts[nh] = host
-    hkind[host] = kind
-    hport[host] = port
-  } else if (rank(kind) > rank(hkind[host])) {
-    hkind[host] = kind
-    if (port != "") hport[host] = port
-  }
-  ne++
-  evid[ne] = host "\034" file "\034" key
-}
-END {
-  if (generated == "") generated = "unknown"
-  if (focal == "") focal = "unknown"
-  # Stable order: actors by name, hosts by host, evidence by host then file then key.
-  for (i = 1; i <= an; i++)
-    for (j = i + 1; j <= an; j++)
-      if (aname[j] < aname[i]) { swap(aname, i, j); swap(adesc, i, j) }
-  for (i = 1; i <= nh; i++)
-    for (j = i + 1; j <= nh; j++)
-      if (hosts[j] < hosts[i]) swap(hosts, i, j)
-  for (i = 1; i <= ne; i++)
-    for (j = i + 1; j <= ne; j++)
-      if (evid[j] < evid[i]) swap(evid, i, j)
-  focal_alias = uniq(alias(focal))
-  for (i = 1; i <= an; i++) {
-    aalias[i] = uniq(alias(aname[i]))
-    if (adesc[i] == "") adesc[i] = "Operator-stated actor"
-  }
-  for (i = 1; i <= nh; i++) halias[hosts[i]] = uniq(alias(hosts[i]))
-
-  emit("# System Context")
-  emit("")
-  emit("Generated on " safe(generated) ". Dialect: diagram_dialect.system=" dialect ".")
-  emit("")
-  emit("Operator-stated actors are drawn as people. External systems derived from configuration are drawn as external software systems. The focal system is drawn as the software system in scope.")
-  emit("")
-  if (nh == 0) {
-    emit("No external systems were found in committed configuration.")
-    emit("Neighboring rungs: system landscape (/architecture:map-landscape), containers (the deployables inside this system).")
-    emit("")
-  }
-  if (dialect == "none") {
-    emit("No C4 view is drawn: diagram_dialect.system is unset (no C4 view emitted). The tables below come from the record.")
-  } else if (dialect == "c4-plantuml") {
-    emit("```plantuml")
-    emit("@startuml")
-    emit("!include <C4/C4_Context>")
-    emit("title System Context for " safe(focal))
-    for (i = 1; i <= an; i++)
-      emit("Person(" aalias[i] ", \"" safe(aname[i]) "\", \"" safe(adesc[i]) "\")")
-    emit("System(" focal_alias ", \"" safe(focal) "\", \"The software system in scope\")")
-    for (i = 1; i <= nh; i++) {
-      h = hosts[i]
-      emit("System_Ext(" halias[h] ", \"" safe(h) "\", \"" safe(kind_desc(h)) "\")")
-    }
-    for (i = 1; i <= an; i++)
-      emit("Rel(" aalias[i] ", " focal_alias ", \"Uses\")")
-    for (i = 1; i <= nh; i++) {
-      h = hosts[i]
-      emit("Rel(" focal_alias ", " halias[h] ", \"" rel_label(hkind[h]) "\")")
-    }
-    emit("@enduml")
-    emit("```")
-  } else {
-    emit("```likec4")
-    emit("specification {")
-    emit("  element person {")
-    emit("    style {")
-    emit("      shape person")
-    emit("    }")
-    emit("  }")
-    emit("  element softwareSystem")
-    emit("  element externalSystem {")
-    emit("    style {")
-    emit("      color muted")
-    emit("    }")
-    emit("  }")
-    emit("}")
-    emit("model {")
-    for (i = 1; i <= an; i++)
-      emit("  " aalias[i] " = person \"" safe(aname[i]) "\" \"" safe(adesc[i]) "\"")
-    emit("  " focal_alias " = softwareSystem \"" safe(focal) "\" \"The software system in scope\"")
-    for (i = 1; i <= nh; i++) {
-      h = hosts[i]
-      emit("  " halias[h] " = externalSystem \"" safe(h) "\" \"" safe(kind_desc(h)) "\"")
-    }
-    for (i = 1; i <= an; i++)
-      emit("  " aalias[i] " -> " focal_alias " \"Uses\"")
-    for (i = 1; i <= nh; i++) {
-      h = hosts[i]
-      emit("  " focal_alias " -> " halias[h] " \"" rel_label(hkind[h]) "\"")
-    }
-    emit("}")
-    emit("views {")
-    emit("  view context {")
-    emit("    title \"System Context for " safe(focal) "\"")
-    emit("    include *")
-    emit("  }")
-    emit("}")
-    emit("```")
-  }
-  emit("")
-  emit("## Nodes")
-  emit("")
-  emit("| Name | Element | Origin |")
-  emit("|---|---|---|")
-  for (i = 1; i <= an; i++)
-    emit("| " safe(aname[i]) " | person | operator-stated |")
-  emit("| " safe(focal) " | software system | focal |")
-  for (i = 1; i <= nh; i++)
-    emit("| " safe(hosts[i]) " | external software system | derived |")
-  emit("")
-  emit("## Evidence")
-  emit("")
-  if (ne == 0) {
-    emit("No external system was derived from committed configuration.")
-  } else {
-    emit("| External system | File | Config key |")
-    emit("|---|---|---|")
-    for (i = 1; i <= ne; i++) {
-      split(evid[i], p, "\034")
-      emit("| " safe(p[1]) " | " safe(p[2]) " | " safe(p[3]) " |")
-    }
-  }
-  emit("")
-  printf "context: focal=%s externals=%d actors=%d thin=%s dialect=%s\n", focal, nh, an, (nh == 0 ? "yes" : "no"), dialect
-}
-AWK
+OUT_FILE="$target" DIALECT="$dialect" awk -f "${SCRIPT_DIR%/*/*/*}/lib/jstr.awk" \
+  -f "$SCRIPT_DIR/render-context.awk" "$record"
 
 exit 0

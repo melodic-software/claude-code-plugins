@@ -1,5 +1,3 @@
-"""Main-branch review-lane artifact, check-run count, and pending-run queries."""
-
 from __future__ import annotations
 
 import io
@@ -22,15 +20,6 @@ def collect_main_reviews(
     branch: str,
     env_overrides: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """The `main_reviews` input of `babysit_review_evidence.bind()`: for each
-    lane in `names`, every artifact listed under its exact name
-    (`main_review_name`), with its run record, whether `branch` holds that
-    run's head (a compare read), and its `verdict.json`. An artifact whose
-    run is not `workflow_path` on a `workflow_run` event on `branch` is
-    skipped before any download: it cannot count, and a pull request's own
-    workflow can upload one under any name. bind() judges every field of
-    what is kept. Any failed read raises `RuntimeError`, which the caller
-    turns into unbound evidence."""
     env = env_overrides
 
     def read(path: str, binary: bool = False) -> Any:
@@ -95,7 +84,6 @@ MainReviewRecord = tuple[int, int] | tuple[str, str] | None
 
 
 def main_review_stop(record: MainReviewRecord) -> str | None:
-    """The stop reason a record carries, or None for any other record."""
     if isinstance(record, tuple) and len(record) == 2 and record[0] == "stop":
         return str(record[1])
     return None
@@ -107,13 +95,6 @@ def collect_main_review_counts(
     names: Mapping[str, str],
     env_overrides: Mapping[str, str] | None = None,
 ) -> dict[str, dict[str, list[MainReviewRecord]]]:
-    """Per head SHA and lane, the records of every check run named
-    `names[lane]` on that head, read only on the heads `shas[lane]` lists:
-    (findings, CRITICAL) for a counts title, ("stop", reason) for a designed
-    stop's title, None for a title that does not read, counting only runs the
-    github-actions app posted. `filter=all` reads every run of the name, since
-    the default returns only the latest, which a re-run or a forged clean
-    record would replace. A failed read raises `RuntimeError`."""
     found: dict[str, dict[str, list[MainReviewRecord]]] = {}
     for lane, name in names.items():
         for sha in dict.fromkeys(shas.get(lane, ())):
@@ -146,9 +127,6 @@ def main_review_critical(
     counts: Mapping[str, Mapping[str, list[MainReviewRecord]]],
     names: Iterable[str],
 ) -> dict[str, int]:
-    """Per lane, the most CRITICAL findings any head's record carries; a
-    record whose title did not read counts one, so a doubtful record holds
-    rather than clears. A designed stop carries no verdict and counts none."""
     found = dict.fromkeys(names, 0)
     for by_lane in counts.values():
         for lane in found:
@@ -167,11 +145,6 @@ def collect_main_review_pending(
     require_workflow: str,
     env_overrides: Mapping[str, str] | None = None,
 ) -> dict[str, list[Any] | None]:
-    """The run listings `babysit_review_evidence.main_review_pending` reads:
-    the newest 100 runs of `review_workflow` (`review_runs`) and the
-    `pull_request` runs of `require_workflow` on `head_sha` (`require_runs`).
-    A listing that does not read is None, which reads as nothing pending."""
-
     def runs(path: str) -> list[Any] | None:
         try:
             listed = json_object(_lanes._api_read(path, env_overrides)).get(
@@ -199,11 +172,6 @@ def collect_main_review_critical(
     names: Mapping[str, str],
     env_overrides: Mapping[str, str] | None = None,
 ) -> dict[str, int]:
-    """Per lane, the most CRITICAL findings any check run named `names[lane]`
-    records on one of `shas` (every head of the pull request). The checks API
-    has no delete, so a count recorded once stays readable after its verdict
-    artifact expires or is deleted (`collect_main_review_counts`). A failed
-    read raises `RuntimeError`."""
     heads = list(shas)
     return main_review_critical(
         collect_main_review_counts(

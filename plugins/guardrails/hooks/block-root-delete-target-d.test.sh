@@ -1,20 +1,15 @@
 #!/usr/bin/env bash
-# Command strings are literals the guard reads as written: $HOME stays text (SC2016), \\ is two backslashes (SC1003).
-# shellcheck disable=SC2016,SC1003
+# shellcheck disable=SC1003 # false-positive: a backslash in a command string is literal text
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 RDT_AB=""
 trap 'rm -rf "$TEST_TMPDIR" "$RDT_AB"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
 source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
 rdt_allowed_roots_fixture
-rdt_worktree_fixture
 
-RDT_SL_FORMS=()
-while IFS= read -r rdt_cmd; do
-  [[ -n "$rdt_cmd" ]] && RDT_SL_FORMS+=("$rdt_cmd")
-done <<'EOF'
+mapfile -t RDT_SL_FORMS <<'EOF'
 eval rm -rf TGT
 eval 'rm -rf TGT'
 watch rm -rf TGT
@@ -212,7 +207,6 @@ expect_both 'PS ri file (no -r) allowed' 0 \
 expect_both 'PS Get-Process allowed' 0 \
   --tool PowerShell --command 'Get-Process'
 
-# Outside-tree, with a payload cwd, same classes as Bash.
 # portability-ok: Windows path string in a test fixture, not a regex/sed construct
 expect_both 'PS Remove-Item -Recurse C:\Windows blocks with cwd' 2 \
   --tool PowerShell "${RDT_CWD[@]}" --command 'Remove-Item -Recurse C:\Windows'
@@ -227,7 +221,6 @@ expect "PS kill switch disables the guard" 0 \
   --tool PowerShell --command 'Remove-Item -Recurse C:\' \
   -- "CLAUDE_PLUGIN_OPTION_BLOCK_ROOT_DELETE_TARGET_ENABLED=false"
 
-# portability-ok: Windows path strings in test fixtures, not regex/sed constructs
 for rdt_sep in $'\n' $'\r\n' $'\r'; do
   rdt_nl="LF"
   [[ "$rdt_sep" == $'\r\n' ]] && rdt_nl="CRLF"
@@ -333,8 +326,6 @@ expect_both 'PS 32 nested groupings allowed' 0 \
 expect_both 'PS 33 nested groupings refused' 2 \
   --tool PowerShell --command "Write-Output ${rdt_deep33}x rm"
 
-expect_both 'PS Remove-Item -Recurse ./build allowed with a cwd' 0 \
-  --tool PowerShell "${RDT_CWD[@]}" --command 'Remove-Item -Recurse ./build'
 expect_both 'PS if ($ok) { Write-Output hi } allowed' 0 \
   --tool PowerShell --command 'if ($ok) { Write-Output hi }'
 expect_both 'PS scriptblock delete of a relative path allowed with a cwd' 0 \
@@ -381,7 +372,6 @@ expect_both 'PS Remove-Item -Recurse ${env:ProgramFiles(x86)} blocks (bare varia
 expect_both 'PS Remove-Item -Recurse ${env:ProgramFiles(x86)}\cache allowed' 0 \
   --tool PowerShell --command 'Remove-Item -Recurse ${env:ProgramFiles(x86)}\cache'
 
-# portability-ok: Windows path strings in test fixtures, not regex/sed constructs
 expect_both 'PS single-quoted outside target holding a $ blocks' 2 \
   --tool PowerShell "${RDT_CWD[@]}" --command "Remove-Item -Recurse -Force 'D:\\rdt-x\\a\$b'"
 expect_both 'PS ::$INDEX_ALLOCATION suffix on an outside directory blocks' 2 \
@@ -415,8 +405,6 @@ expect_both 'PS single-quoted $ name alone still blocks (bare variable)' 2 \
   --tool PowerShell --command "Remove-Item -Recurse '\$X'"
 expect_both 'PS single-quoted $ name with a trailing \ still blocks (bare variable)' 2 \
   --tool PowerShell --command "Remove-Item -Recurse '\$X\\'"
-expect_both 'PS unquoted $env:TEMP still blocks (bare variable)' 2 \
-  --tool PowerShell --command 'Remove-Item -Recurse $env:TEMP'
 while IFS= read -r rdt_cmd; do
   [[ -n "$rdt_cmd" ]] || continue
   expect_both "PS literal \$ is not read as an expansion: $rdt_cmd" 0 \

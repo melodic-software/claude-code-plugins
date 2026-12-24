@@ -103,12 +103,18 @@ key_finder.py                  (entry point if running Python directly)
 KFXKeyExtractor + KFXArchiver hard-code memory offsets for specific Kindle for PC builds. Any Kindle version outside the supported list causes the extractor to crash with `STATUS_ACCESS_VIOLATION (0xC0000005)`. From `code/modules/utils.py` in Kindle_Key_Finder 2026.04.28.JH:
 
 ```python
-SUPPORTED_KINDLE_VERSIONS = ['2.8.0', '2.8.1', '2.8.2']           # KFXKeyExtractor
-SUPPORTED_KINDLE_VERSIONS_ALT = ['2.8.0', '2.8.1', '2.8.2', '2.8.3', '2.9.1']  # KFXArchiver
+SUPPORTED_KINDLE_VERSIONS = ["2.8.0", "2.8.1", "2.8.2"]  # KFXKeyExtractor
+SUPPORTED_KINDLE_VERSIONS_ALT = [
+    "2.8.0",
+    "2.8.1",
+    "2.8.2",
+    "2.8.3",
+    "2.9.1",
+]  # KFXArchiver
 
 KFXARCHIVER_TOOL_MAP = [
-    (['2.8.0', '2.8.1', '2.8.2', '2.8.3'], 'kfxarchiver283'),  # KFXArchiver283.exe
-    (['2.9.1'],                              'kfxarchiver291'),  # KFXArchiver291.exe
+    (["2.8.0", "2.8.1", "2.8.2", "2.8.3"], "kfxarchiver283"),  # KFXArchiver283.exe
+    (["2.9.1"], "kfxarchiver291"),  # KFXArchiver291.exe
 ]
 ```
 

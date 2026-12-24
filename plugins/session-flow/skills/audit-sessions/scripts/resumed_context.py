@@ -1,41 +1,10 @@
 #!/usr/bin/env python3
-"""Context at the 10th assistant message of sessions resumed from a handoff, by session-flow plugin version.
-
-    resumed_context.py [--projects-root DIR] [--cwd-prefix PREFIX ...] [--since YYYY-MM-DD]
-                       [--until YYYY-MM-DD] [--baseline VERSION --candidate VERSION]
-                       [--min-per-side N] [--format json|md]
-
-Unlike sweep.py this reads transcripts, through the shared transcript_reader, because the store
-keeps no per-message context. It reads each main transcript `<root>/<project>/<session>.jsonl`
-(never a subagent's, never a `.orphaned-` copy) and writes nothing.
-
-- A session is resumed when one of its first 3 typed turns holds a `Read @<path>/handoffs/<file>.md`
-  directive, the line a handoff's resume prompt opens with.
-- Context at a message is input + cache-read + cache-creation tokens of one main-chain assistant
-  message, keyed by `message.id` with the largest of its streaming records kept. Sidechain records
-  and messages whose context is 0 are skipped. `ctx_msg10` is the 10th such message after the
-  resume turn, null when the session has fewer.
-- The plugin version is read from a `plugins/cache/<marketplace>/session-flow/<version>` path in
-  the transcript: the last one at or before the resume turn, else the first after it, else
-  `unknown`. `plugin_versions_seen` counts the distinct versions in the part of the transcript read.
-- `--cwd-prefix` keeps a session whose first working directory, or whose handoff path, starts with
-  any prefix given (plain string prefix); with none, every project is read. A session with neither
-  is counted as unattributed. `--since`/`--until` filter on the session's first timestamp (UTC day).
-- Sessions whose entrypoints are all Agent SDK ones (`census.AUTOMATED_ENTRYPOINTS`) are set aside
-  and counted.
-
-Prints one JSON envelope (schema `audit-sessions.resumed-context/v1`) or markdown. `overall` holds
-the median and n over every version, the figure a date-window comparison reads. `groups` holds,
-per plugin version, the median `ctx_msg10` and `n` over the sessions that reached 10 messages, and
-`sufficient` (n >= --min-per-side). `--baseline` and `--candidate` add `comparison`: both sides'
-median and n, `rise` (candidate median above baseline; null unless both sides are sufficient), and
-`miss_count` null, the slot a retro or the owner fills with missed binding items.
-Exit 0 pass, 1 warning (a compared side is short of --min-per-side), 2 error. Stdlib only; Python 3.10+.
-"""
+"""Context at the 10th message of sessions resumed from a handoff, by session-flow plugin version."""
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import re
 import statistics
@@ -44,13 +13,13 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-_PLUGIN_SCRIPTS = str(Path(__file__).resolve().parents[3] / "scripts")
-if _PLUGIN_SCRIPTS not in sys.path:
-    sys.path.insert(0, _PLUGIN_SCRIPTS)
+if str(_SCRIPTS := Path(__file__).resolve().parents[3] / "scripts") not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
 
-import census  # noqa: E402  (plugin-level scripts/census.py)
-import transcript_reader  # noqa: E402  (plugin-level scripts/transcript_reader.py)
-import transcript_sources  # noqa: E402  (plugin-level scripts/transcript_sources.py)
+import census
+import session_record
+import transcript_reader
+import transcript_sources
 
 SCHEMA = "audit-sessions.resumed-context/v1"
 MESSAGE_INDEX = 10
@@ -96,7 +65,7 @@ def _record_meta(record: dict[str, Any], state: dict[str, Any]) -> None:
         ver = match.group(1)
         if ver not in state["versions"]:
             state["versions"].append(ver)
-        if not state["resumed"]:
+        if state["handoff"] is None:
             state["version_at_resume"] = ver
         elif state["version_after"] is None:
             state["version_after"] = ver
@@ -111,15 +80,12 @@ def _consume_assistant_record(
     msg_id = message.get("id")
     key = msg_id if isinstance(msg_id, str) else f"line-{index}"
     ctx: dict[str, int] = state["ctx"]
-    order: list[str] = state["order"]
     if key not in ctx:
-        usable = [k for k in order if ctx[k] > 0]
-        if len(usable) >= MESSAGE_INDEX and (
-            state["version_at_resume"] or state["version_after"]
+        if (state["version_at_resume"] or state["version_after"]) and (
+            sum(tokens > 0 for tokens in ctx.values()) >= MESSAGE_INDEX
         ):
             return True
         ctx[key] = 0
-        order.append(key)
     if isinstance(usage, dict):
         ctx[key] = max(ctx[key], context_tokens(usage))
     return False
@@ -136,9 +102,7 @@ def read_session(path: Path) -> dict[str, Any]:
         "version_at_resume": None,
         "version_after": None,
         "typed": 0,
-        "resumed": False,
         "ctx": {},
-        "order": [],
     }
     records = transcript_reader.iter_records(path)
     try:
@@ -149,25 +113,24 @@ def read_session(path: Path) -> dict[str, Any]:
             kind = record.get("type")
             if (
                 kind == "user"
-                and not state["resumed"]
+                and state["handoff"] is None
                 and (text := transcript_reader.typed_text(record)) is not None
             ):
                 state["typed"] += 1
                 found = RESUME_RE.search(text)
                 if found:
-                    state["resumed"], state["handoff"] = True, found.group(1)
+                    state["handoff"] = found.group(1)
                 elif state["typed"] >= RESUME_TURNS:
                     break
             elif (
                 kind == "assistant"
-                and state["resumed"]
+                and state["handoff"] is not None
                 and _consume_assistant_record(record, index, state)
             ):
                 break
     finally:
         records.close()
-    ctx, order = state["ctx"], state["order"]
-    usable = [ctx[k] for k in order if ctx[k] > 0]
+    usable = [tokens for tokens in state["ctx"].values() if tokens > 0]
     handoff = state["handoff"]
     return {
         "session_id": path.stem,
@@ -175,7 +138,7 @@ def read_session(path: Path) -> dict[str, Any]:
         "start": state["start"],
         "cwd": state["cwd"],
         "entrypoints": sorted(state["entrypoints"]),
-        "resumed": state["resumed"],
+        "resumed": handoff is not None,
         "handoff_path": handoff,
         "handoff": Path(handoff).name if handoff else None,
         "plugin_version": state["version_at_resume"]
@@ -188,16 +151,6 @@ def read_session(path: Path) -> dict[str, Any]:
     }
 
 
-def in_window(start: str | None, since: date | None, until: date | None) -> bool:
-    if since is None and until is None:
-        return True
-    try:
-        day = date.fromisoformat(start[:10])  # type: ignore[index]
-    except (TypeError, ValueError):
-        return False
-    return (since is None or day >= since) and (until is None or day <= until)
-
-
 def transcripts(root: Path, since: date | None) -> list[Path]:
     """Main transcripts, less any last written before `since`: such a session cannot start after it."""
     floor = None
@@ -205,10 +158,11 @@ def transcripts(root: Path, since: date | None) -> list[Path]:
         floor = census.epoch(f"{since.isoformat()}T00:00:00Z")
     paths = []
     for path in sorted(root.glob("*/*.jsonl")):
-        if ".orphaned-" in path.name:
+        if session_record.ORPHANED in path.name:
             continue
-        if floor is not None and path.stat().st_mtime < floor:
-            continue
+        with contextlib.suppress(OSError):
+            if floor is not None and path.stat().st_mtime < floor:
+                continue
         paths.append(path)
     return paths
 
@@ -274,7 +228,7 @@ def _fmt(value: object) -> str:
     return f"{value:,.0f}" if isinstance(value, (int, float)) else str(value)
 
 
-def render_md(data: dict) -> str:
+def render_md(data: dict[str, Any]) -> str:
     c = data["counts"]
     lines = [
         "# Context at the 10th resumed message",
@@ -312,7 +266,7 @@ def render_md(data: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def emit(fmt: str, status: str, summary: str, data: dict, code: int) -> int:
+def emit(fmt: str, status: str, summary: str, data: dict[str, Any], code: int) -> int:
     if fmt == "md" and status != "error":
         sys.stdout.write(render_md(data))
     else:
@@ -342,7 +296,7 @@ def _collect_resumed_rows(
     for path in transcripts(root, args.since):
         counts["transcripts"] += 1
         row = _read_session_or_none(path, counts)
-        if row is None or not in_window(row["start"], args.since, args.until):
+        if row is None or not census.in_window(row["start"], args.since, args.until):
             continue
         if prefixes:
             places = [p for p in (row["cwd"], row["handoff_path"]) if p]
@@ -376,9 +330,30 @@ def _read_session_or_none(path: Path, counts: dict[str, int]) -> dict[str, Any] 
         return None
 
 
+DEFINITIONS = """\
+A session is resumed when one of its first 3 typed turns holds a
+`Read @<path>/handoffs/<file>.md` directive.
+
+Context at a message is input + cache-read + cache-creation tokens of one main-chain
+assistant message, the largest of its streaming records. Sidechain records and
+messages whose context is 0 are skipped. `ctx_msg10` is the 10th such message after the
+resume turn, null when the session has fewer.
+
+The plugin version comes from a `plugins/cache/<marketplace>/session-flow/<version>`
+path in the transcript: the last one at or before the resume turn, else the first
+after it, else `unknown`.
+
+A session whose entrypoints are all Agent SDK ones is set aside and counted.
+
+Exit 0 pass, 1 when a compared side is short of --min-per-side, 2 error.
+"""
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Context at the 10th resumed message, by session-flow plugin version."
+        description="Context at the 10th resumed message, by session-flow plugin version.",
+        epilog=DEFINITIONS,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--projects-root", type=Path, default=None)
     parser.add_argument(

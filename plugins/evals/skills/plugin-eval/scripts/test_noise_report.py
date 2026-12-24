@@ -1,22 +1,12 @@
 #!/usr/bin/env python3
-"""Fixture suite for noise-report.py.
-
-Every fixture is a small synthetic aggregate-result.json built in a temporary
-directory, in the shape a real `claude plugin eval` result file carries: a
-per-run `score`, a per-run `graders` list joined by name to the case-level
-`graders` definitions, and `with` and `without` arms. No real result file is
-tracked.
-
-The suite is executed by noise-report.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_noise_report.py
-"""
-
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 SCRIPT = Path(__file__).resolve().parent / "noise-report.py"
 
@@ -65,13 +55,23 @@ def make_case(name, with_scores, without_scores=None, grader_defs=None):
     return {"name": name, "graders": grader_defs, "arms": arms, "aggregates": {}}
 
 
+def perfect_cases(names: Iterable[str]) -> list[dict[str, Any]]:
+    return [make_case(name, [1, 1, 1], [0, 0, 0]) for name in names]
+
+
 def make_result(cases, partial=False, partial_reason=None, cost=1.5):
     return {
         "schemaVersion": 1,
         "partial": partial,
         "partialReason": partial_reason,
         "costUsd": cost,
-        "suite": {"ablation": "with-without", "threshold": 1.0},
+        "claudeVersion": "2.1.357",
+        "suite": {
+            "ablation": "with-without",
+            "threshold": 1.0,
+            "modelOverride": "claude-sonnet-5-6",
+            "judgeModel": "claude-sonnet-5-6",
+        },
         "aggregates": {},
         "cases": cases,
     }
@@ -82,31 +82,38 @@ class NoiseReportTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
-    def report(self, result, *args):
-        path = Path(self.tmp.name) / "aggregate-result.json"
-        path.write_text(json.dumps(result), encoding="utf-8")
-        return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    def mixed_cases(self) -> list[dict[str, Any]]:
+        return [
+            make_case("a", [1, 1, 1], [0.75, 0.75, 0.75]),
+            make_case("b", [1, 1, 1], [1, 1, 1]),
+            make_case("c", [0.75, 0.75, 0.75], [1, 1, 1]),
+            make_case("d", [1, 1, 1], [0.75, 0.75, 0.75]),
+        ]
+
+    def run_report(self, path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
             [sys.executable, str(SCRIPT), str(path), *args],
             capture_output=True,
             text=True,
             check=False,
         )
 
+    def report(
+        self, result: dict[str, Any], *args: str
+    ) -> subprocess.CompletedProcess[str]:
+        path = Path(self.tmp.name) / "aggregate-result.json"
+        path.write_text(json.dumps(result), encoding="utf-8")
+        return self.run_report(path, *args)
+
     def test_every_delta_plus_one_is_too_small_to_call(self):
-        cases = [make_case(f"c{i}", [1, 1, 1], [0, 0, 0]) for i in range(4)]
+        cases = perfect_cases("abcd")
         proc = self.report(make_result(cases))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("n too small to call", proc.stdout)
         self.assertNotIn("within noise", proc.stdout)
 
     def test_delta_interval_containing_zero_is_within_noise(self):
-        cases = [
-            make_case("a", [1, 1, 1], [0.75, 0.75, 0.75]),
-            make_case("b", [1, 1, 1], [1, 1, 1]),
-            make_case("c", [0.75, 0.75, 0.75], [1, 1, 1]),
-            make_case("d", [1, 1, 1], [0.75, 0.75, 0.75]),
-        ]
-        proc = self.report(make_result(cases))
+        proc = self.report(make_result(self.mixed_cases()))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn(
             "delta (with minus without), paired over 4 cases: +0.06, 95% interval -0.17 to +0.30",
@@ -137,13 +144,7 @@ class NoiseReportTest(unittest.TestCase):
         self.assertNotIn("within noise", proc.stdout)
 
     def test_each_arm_mean_gets_a_normal_interval(self):
-        cases = [
-            make_case("a", [1, 1, 1], [0.75, 0.75, 0.75]),
-            make_case("b", [1, 1, 1], [1, 1, 1]),
-            make_case("c", [0.75, 0.75, 0.75], [1, 1, 1]),
-            make_case("d", [1, 1, 1], [0.75, 0.75, 0.75]),
-        ]
-        proc = self.report(make_result(cases))
+        proc = self.report(make_result(self.mixed_cases()))
         self.assertIn(
             "with-arm mean: 0.94, 95% interval 0.82 to 1.00 (normal, 4 cases)",
             proc.stdout,
@@ -172,16 +173,8 @@ class NoiseReportTest(unittest.TestCase):
         proc = self.report(make_result(below))
         self.assertNotIn("no headroom", proc.stdout)
 
-    def pass_count_cases(self):
-        return [
-            make_case("a", [1, 1, 1], [0.75, 0.75, 0.75]),
-            make_case("b", [1, 1, 1], [1, 1, 1]),
-            make_case("c", [0.75, 0.75, 0.75], [1, 1, 1]),
-            make_case("d", [1, 1, 1], [0.75, 0.75, 0.75]),
-        ]
-
     def test_pass_count_uses_the_chosen_interval_method(self):
-        result = make_result(self.pass_count_cases())
+        result = make_result(self.mixed_cases())
         proc = self.report(result)
         self.assertIn(
             "with-arm pass count at threshold 1.00: 3 of 4, 95% interval 0.33 to 1.00 (normal)",
@@ -211,7 +204,7 @@ class NoiseReportTest(unittest.TestCase):
         )
 
     def test_threshold_moves_the_pass_count(self):
-        proc = self.report(make_result(self.pass_count_cases()), "--threshold", "0.75")
+        proc = self.report(make_result(self.mixed_cases()), "--threshold", "0.75")
         self.assertIn("with-arm pass count at threshold 0.75: 4 of 4", proc.stdout)
         self.assertIn("without-arm pass count at threshold 0.75: 4 of 4", proc.stdout)
 
@@ -327,7 +320,7 @@ class NoiseReportTest(unittest.TestCase):
         self.assertNotIn("headroom", proc.stdout)
 
     def test_partial_result_stops_before_any_number(self):
-        cases = [make_case(name, [1, 1, 1], [0, 0, 0]) for name in ("a", "b", "c")]
+        cases = perfect_cases(("a", "b", "c"))
         proc = self.report(
             make_result(cases, partial=True, partial_reason="cost_ceiling")
         )
@@ -339,24 +332,14 @@ class NoiseReportTest(unittest.TestCase):
     def test_unreadable_result_file_exits_2(self):
         path = Path(self.tmp.name) / "broken.json"
         path.write_text("{not json", encoding="utf-8")
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [sys.executable, str(SCRIPT), str(path)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        proc = self.run_report(path)
         self.assertEqual(proc.returncode, 2)
         self.assertIn("error:", proc.stderr)
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [sys.executable, str(SCRIPT), str(Path(self.tmp.name) / "missing.json")],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        proc = self.run_report(Path(self.tmp.name) / "missing.json")
         self.assertEqual(proc.returncode, 2)
 
-    def voted_case(self, votes):
-        case = self.weighted_case()
+    def voted_case(self, votes: list[Any]) -> dict[str, Any]:
+        case: dict[str, Any] = self.weighted_case()
         for run, run_votes in zip(case["arms"]["with"], votes, strict=True):
             run["graders"][0]["judgeVotes"] = run_votes
         return case
@@ -381,6 +364,13 @@ class NoiseReportTest(unittest.TestCase):
         )
         self.assertIn("unanimous in 0 of 3 runs (6 of 9 votes", proc.stdout)
 
+    def test_a_run_whose_graders_are_not_a_list_has_no_votes(self):
+        case = self.voted_case([[True, True, True]] * 3)
+        case["arms"]["with"][0]["graders"] = 7
+        proc = self.report(make_result([case]), "--grader-agreement")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("unanimous in 2 of 2 runs", proc.stdout)
+
     def test_agreement_line_is_off_without_the_flag(self):
         case = self.voted_case([[True, True, True]] * 3)
         proc = self.report(make_result([case]))
@@ -396,7 +386,7 @@ class NoiseReportTest(unittest.TestCase):
         self.assertNotIn("unanimous", proc.stdout)
 
     def test_suite_without_llm_graders_has_no_agreement_to_read(self):
-        cases = [make_case(name, [1, 1, 1], [0, 0, 0]) for name in ("a", "b", "c")]
+        cases = perfect_cases(("a", "b", "c"))
         proc = self.report(make_result(cases), "--grader-agreement")
         self.assertIn(
             "no llm grader in this result, so there is no judge agreement to read",
@@ -404,7 +394,7 @@ class NoiseReportTest(unittest.TestCase):
         )
 
     def test_cost_prints_beside_the_scores(self):
-        cases = [make_case(name, [1, 1, 1], [0, 0, 0]) for name in ("a", "b", "c")]
+        cases = perfect_cases(("a", "b", "c"))
         proc = self.report(make_result(cases, cost=3.2))
         self.assertIn(
             "cost: 3.20 USD for the whole suite (list-price estimate)", proc.stdout
@@ -412,7 +402,7 @@ class NoiseReportTest(unittest.TestCase):
 
     def test_unknown_interval_method_falls_back_to_normal(self):
         proc = self.report(
-            make_result(self.pass_count_cases()), "--interval-method", "bayes"
+            make_result(self.mixed_cases()), "--interval-method", "bayes"
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn(
@@ -422,7 +412,7 @@ class NoiseReportTest(unittest.TestCase):
         self.assertIn("3 of 4, 95% interval 0.33 to 1.00 (normal)", proc.stdout)
 
     def test_case_missing_its_without_arm_is_not_comparable(self):
-        cases = [make_case(n, [1, 1, 1], [0, 0, 0]) for n in ("a", "b", "c")]
+        cases = perfect_cases(("a", "b", "c"))
         cases.append(make_case("lonely", [1, 1, 1]))
         proc = self.report(make_result(cases))
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -437,7 +427,7 @@ class NoiseReportTest(unittest.TestCase):
         run = case["arms"]["with"][0]
         del run["score"]
         run["graders"] = 5
-        cases = [case] + [make_case(n, [1, 1, 1], [0, 0, 0]) for n in ("a", "b", "c")]
+        cases = [case, *perfect_cases(("a", "b", "c"))]
         proc = self.report(make_result(cases))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("not comparable: case odd", proc.stdout)
@@ -452,8 +442,8 @@ class NoiseReportTest(unittest.TestCase):
         return self.report(after_cases, "--baseline", str(before), *args)
 
     def test_baseline_compare_within_margin_is_non_inferior(self):
-        before = [make_case(n, [1, 1, 1], [0, 0, 0]) for n in "abcd"]
-        after = [make_case(n, [1, 1, 1], [0, 0, 0]) for n in "abc"]
+        before = perfect_cases("abcd")
+        after = perfect_cases("abc")
         after.append(make_case("d", [1, 1, 0.75], [0, 0, 0]))
         proc = self.compare(make_result(after), make_result(before))
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -469,8 +459,8 @@ class NoiseReportTest(unittest.TestCase):
         self.assertNotIn("case drop", proc.stdout)
 
     def test_baseline_compare_flags_a_case_that_drops_a_third(self):
-        before = [make_case(n, [1, 1, 1], [0, 0, 0]) for n in "abcdefgh"]
-        after = [make_case(n, [1, 1, 1], [0, 0, 0]) for n in "abcdefg"]
+        before = perfect_cases("abcdefgh")
+        after = perfect_cases("abcdefg")
         after.append(make_case("h", [1, 1, 0], [0, 0, 0]))
         proc = self.compare(make_result(after), make_result(before), "--margin", "0.2")
         self.assertIn("case drop: case h with-arm fell from 1.00 to 0.67", proc.stdout)
@@ -490,8 +480,8 @@ class NoiseReportTest(unittest.TestCase):
         )
 
     def test_baseline_compare_pairs_by_name_and_names_the_rest(self):
-        before = [make_case(n, [1, 1, 1], [0, 0, 0]) for n in "abcx"]
-        after = [make_case(n, [1, 1, 1], [0, 0, 0]) for n in "abcy"]
+        before = perfect_cases("abcx")
+        after = perfect_cases("abcy")
         proc = self.compare(make_result(after), make_result(before))
         self.assertIn(
             "compare: case x left out (absent or not comparable in this result)",
@@ -504,7 +494,7 @@ class NoiseReportTest(unittest.TestCase):
         self.assertIn("paired over 3 cases", proc.stdout)
 
     def test_baseline_compare_with_too_few_shared_cases_calls_nothing(self):
-        before = [make_case(n, [1, 1, 1], [0, 0, 0]) for n in "ab"]
+        before = perfect_cases("ab")
         proc = self.compare(make_result(before), make_result(before))
         self.assertIn(
             "compare verdict: n too small to call (cases scored in both results: 2;",
@@ -513,7 +503,7 @@ class NoiseReportTest(unittest.TestCase):
         self.assertNotIn("non-inferior", proc.stdout)
 
     def test_partial_baseline_computes_no_comparison(self):
-        cases = [make_case(n, [1, 1, 1], [0, 0, 0]) for n in "abc"]
+        cases = perfect_cases("abc")
         proc = self.compare(
             make_result(cases),
             make_result(cases, partial=True, partial_reason="cost_ceiling"),
@@ -523,7 +513,7 @@ class NoiseReportTest(unittest.TestCase):
         self.assertNotIn("compare verdict", proc.stdout)
 
     def test_unreadable_baseline_exits_2(self):
-        cases = [make_case(n, [1, 1, 1], [0, 0, 0]) for n in "abc"]
+        cases = perfect_cases("abc")
         proc = self.report(
             make_result(cases), "--baseline", str(Path(self.tmp.name) / "missing.json")
         )

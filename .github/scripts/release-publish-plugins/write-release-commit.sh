@@ -10,17 +10,20 @@ refs="repos/$GITHUB_REPOSITORY/git/refs"
 stage=release/plugins-next
 gh api -X DELETE "$refs/heads/$stage" --silent 2>/dev/null || true
 gh api -X POST "$refs" -f ref="refs/heads/$stage" -f sha="$MAIN_SHA" --silent
-git add -A -- plugins docs/contracts docs/conventions .changes
+stage_paths=(plugins docs/contracts docs/conventions .changes)
+if [[ -f .claude-plugin/marketplace.json ]]; then
+  stage_paths+=(.claude-plugin/marketplace.json)
+fi
+git add -A -- "${stage_paths[@]}"
 adds="$RUNNER_TEMP/additions.jsonl"
 dels="$RUNNER_TEMP/deletions.json"
 payload="$RUNNER_TEMP/payload.json"
 : >"$adds"
 while IFS= read -r -d '' path; do
   git show ":$path" | base64 -w0 | jq -Rsc --arg path "$path" '{path: $path, contents: .}' >>"$adds"
-done < <(git diff --cached --name-only --diff-filter=AM -z)
-git diff --cached --name-only --diff-filter=D -z |
+done < <(git diff --cached --no-renames --name-only --diff-filter=AM -z)
+git diff --cached --no-renames --name-only --diff-filter=D -z |
   jq -Rs 'split("\u0000") | map(select(length > 0) | {path: .})' >"$dels"
-# shellcheck disable=SC2016 # GraphQL variable, not shell expansion
 query='mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }'
 jq -n \
   --arg query "$query" \

@@ -166,10 +166,8 @@ no reclamation test consults.
   on it.
 - **A run that exits cleanly writes a `released` state into its lease**, a tombstone, rather than
   leaving its last heartbeat to age out. Without it, a run that finished normally while deliberately
-  leaving a lane incomplete (the `/doctor` handoff is exactly this) looks live for the full `stale_after_s`
-  window after its process is gone, so the operator who does the fastest correct thing, running
-  `/doctor` and coming straight back with `--resume`, is the one refused. The mechanism designed to
-  protect an in-flight run would be punishing the intended workflow.
+  leaving a lane incomplete (a skipped lane) looks live for the full `stale_after_s`
+  window after its process is gone, and an operator who comes straight back with `--resume` is refused.
 - **`--resume` therefore distinguishes three lease states, not two**: `released` is resumable
   immediately; a **stale** lease is resumable and adoption is reported, since it means an interrupted
   run rather than a finished one; and a **live** lease exits non-zero, naming the run id and its

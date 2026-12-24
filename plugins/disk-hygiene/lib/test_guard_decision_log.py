@@ -11,6 +11,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 LIB_DIR = Path(__file__).resolve().parent
@@ -41,6 +42,14 @@ FAKE_SIGNATURE = b64url(b"\xfb\xff\xfeFAKE signature, not a real token" * 9)
 
 def stateless_jwt(header: str) -> str:
     return f"{header}.{FAKE_PAYLOAD}.{FAKE_SIGNATURE}"
+
+
+def redacted_record(command: str) -> dict[str, Any]:
+    return decision_log.build_record(
+        decision_log.DecisionFields(
+            hook="h", decision="deny", rule="r", command=command
+        )
+    )
 
 
 class GuardDecisionLogTests(unittest.TestCase):
@@ -166,14 +175,7 @@ class GuardDecisionLogTests(unittest.TestCase):
                 token = prefix + stateless_jwt(header)
                 with self.subTest(header=header[:20], prefix=prefix):
                     self.assertGreater(len(token), 500)
-                    record = decision_log.build_record(
-                        decision_log.DecisionFields(
-                            hook="h",
-                            decision="deny",
-                            rule="r",
-                            command=f"echo {token} x",
-                        )
-                    )
+                    record = redacted_record(f"echo {token} x")
                     command = record["command"]
                     self.assertEqual(f"echo {decision_log.REDACTED} x", command)
                     for fragment in (FAKE_PAYLOAD[:12], FAKE_SIGNATURE[-12:]):
@@ -202,14 +204,7 @@ class GuardDecisionLogTests(unittest.TestCase):
         ):
             with self.subTest(command=command[:12]):
                 start = time.monotonic()
-                decision_log.build_record(
-                    decision_log.DecisionFields(
-                        hook="destructive-guard",
-                        decision="deny",
-                        rule="r",
-                        command=command,
-                    )
-                )
+                redacted_record(command)
                 self.assertLess(time.monotonic() - start, 1.0)
 
     def test_secret_shapes_finish_promptly_on_adversarial_text(self) -> None:
@@ -263,14 +258,7 @@ class GuardDecisionLogTests(unittest.TestCase):
             *pems,
         ):
             with self.subTest(secret=secret[:40]):
-                record = decision_log.build_record(
-                    decision_log.DecisionFields(
-                        hook="h",
-                        decision="deny",
-                        rule="r",
-                        command=f"echo {secret} x",
-                    )
-                )
+                record = redacted_record(f"echo {secret} x")
                 self.assertEqual(f"echo {redacted} x", record["command"])
 
     def test_secret_cut_at_the_scan_bound_stays_out_of_the_record(self) -> None:
@@ -290,14 +278,7 @@ class GuardDecisionLogTests(unittest.TestCase):
             ("ghs", "ghs" + "_1234567_eyJFAKE.FAKEpayload" + "Q" * 6000),
         ):
             with self.subTest(label):
-                record = decision_log.build_record(
-                    decision_log.DecisionFields(
-                        hook="h",
-                        decision="deny",
-                        rule="r",
-                        command="printf %s " + secret,
-                    )
-                )
+                record = redacted_record("printf %s " + secret)
                 self.assertNotIn("FAKE", record["command"])
 
     def test_none_and_deny_by_default_persist_length_not_command_text(self) -> None:

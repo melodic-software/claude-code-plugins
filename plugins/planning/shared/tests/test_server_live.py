@@ -1,13 +1,4 @@
-# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/*.schema.json plugins/planning/surface/schema.py plugins/planning/surface/question_shape.py
-"""Live prototypes on the wire: liveserve.py (the static server), the build-folder walk add-live and the start run,
-and server.py's QuickTunnelStarter with the fake cloudflared (support.FAKE): Approve starts one tunnel and one static
-server, a restart brings a new address without a new Approve, the port refusals, Stop, and the server restart.
-
-Expected values come from the design's live-tier rules: GET and HEAD only (405 otherwise), no listing, no dotfile, a
-path resolved with its links stays under the root (else 404), the CSP and Referrer-Policy below, a port that is the
-session's own or answers the session-bridge ping is refused, and an owner's server on a port is never stopped.
-"""
-
+# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/*.schema.json plugins/planning/surface/schema.py plugins/planning/surface/question_shape.py plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs plugins/planning/shared/tests/fixtures/fake-cloudflared.sh
 from __future__ import annotations
 
 import http.server
@@ -20,16 +11,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-_SHARED = str(Path(__file__).resolve().parents[1])
-if _SHARED not in sys.path:
+if (_SHARED := str(Path(__file__).resolve().parents[1])) not in sys.path:
     sys.path.insert(0, _SHARED)
 
-import detached  # noqa: E402
-import liveserve  # noqa: E402
-import server  # noqa: E402
-import tunnel  # noqa: E402
-from support import FAKE, WINDOWS, call, tmpdir, wait_for  # noqa: E402
-from test_server import ServerCase, text_q  # noqa: E402
+import detached
+import liveserve
+import server
+import tunnel
+from support import FAKE, WINDOWS, call, tmpdir, wait_for
+from test_server import ServerCase, text_q
 
 ADDRESS = re.compile(r"^https://fake-[0-9a-f]{12}\.trycloudflare\.com$")
 CSP = "default-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -42,8 +32,7 @@ def symlink(case, link, target, directory=False):
         case.skipTest(f"no symlink here: {exc}")
 
 
-def serve_in_thread(case, root):
-    httpd = liveserve.Server(root)
+def serve_in_thread(case, httpd):
     threading.Thread(
         target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
     ).start()
@@ -53,18 +42,10 @@ def serve_in_thread(case, root):
 
 
 def raw(port, method, target):
-    """(status, headers, body) for one request whose target is sent exactly as given."""
-    import http.client
-
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-    try:
-        conn.putrequest(method, target, skip_host=True, skip_accept_encoding=True)
-        conn.putheader("Host", "fake-abc.trycloudflare.com")
-        conn.endheaders()
-        resp = conn.getresponse()
-        return resp.status, dict(resp.getheaders()), resp.read()
-    finally:
-        conn.close()
+    code, headers, body = call(
+        port, method, target, headers={"Host": "fake-abc.trycloudflare.com"}
+    )
+    return code, headers, body or b""
 
 
 class TestLiveserve(unittest.TestCase):
@@ -82,7 +63,7 @@ class TestLiveserve(unittest.TestCase):
         (self.root / "sub" / ".hidden").write_text("hidden", encoding="utf-8")
         (base / "outside.txt").write_text("outside", encoding="utf-8")
         self.base = base
-        self.httpd = serve_in_thread(self, self.root)
+        self.httpd = serve_in_thread(self, liveserve.Server(self.root))
         self.port = self.httpd.server_address[1]
 
     def test_it_listens_on_loopback_only(self):
@@ -255,8 +236,6 @@ class TestBuildWalk(unittest.TestCase):
 
 
 class LiveCase(ServerCase):
-    """A server whose live starter is the real QuickTunnelStarter, with the fake cloudflared."""
-
     def setUp(self):
         super().setUp()
         self.args = self.d / "cf-args.txt"
@@ -289,16 +268,19 @@ class LiveCase(ServerCase):
             "<!doctype html><p>first build</p>", encoding="utf-8"
         )
 
-    def add(self, **target):
+    def add_live(self, label="Checkout app", **target):
         code, _, out = self.ops(
             {
                 "op": "add-live",
-                "label": "Checkout app",
+                "label": label,
                 **(target or {"folder": str(self.build)}),
             }
         )
         self.assertEqual(code, 200, out)
-        lid = out["results"][0]["id"]
+        return out["results"][0]["id"]
+
+    def add(self, **target):
+        lid = self.add_live(**target)
         proto = {
             **text_q("Q1"),
             "format": {
@@ -340,6 +322,24 @@ class LiveCase(ServerCase):
             e["status"] for e in self.app.session.state["lives"] if e["id"] == lid
         )
 
+    def started(self, attest=None, **target):
+        lid = self.add(**target)
+        extra = {} if attest is None else {"attest": attest}
+        self.assertEqual(self.approve(lid, **extra)[0], 200)
+        return lid, self.record(lid)
+
+    def assert_ends(self, lid, reason, seconds=15):
+        self.assertTrue(
+            wait_for(lambda: self.status(lid)["kind"] == "ended", seconds),
+            self.status(lid),
+        )
+        self.assertEqual(self.status(lid)["reason"], reason)
+
+    def guest_entry(self, lid):
+        guest = self.join("Ann")[1]
+        lives = self.get("/api/state", guest)[2]["lives"]
+        return next(e for e in lives if e["id"] == lid)
+
 
 class TestStart(LiveCase):
     def test_approve_starts_one_tunnel_and_one_static_server_and_the_entry_gets_the_address(
@@ -365,13 +365,12 @@ class TestStart(LiveCase):
     def test_the_static_server_serves_the_copy_made_at_approve_never_the_staging_folder(
         self,
     ):
-        lid = self.add()
-        self.assertEqual(self.approve(lid)[0], 200)
+        lid, rec = self.started()
         (self.build / "index.html").write_text(
             "<p>changed after approve</p>", encoding="utf-8"
         )
         (self.build / "new.html").write_text("<p>new</p>", encoding="utf-8")
-        port = self.record(lid)["server"]["port"]
+        port = rec["server"]["port"]
         self.assertEqual(
             call(port, "GET", "/")[2], b"<!doctype html><p>first build</p>"
         )
@@ -426,14 +425,10 @@ class TestStart(LiveCase):
         self.assertEqual((self.status(lid), self.runs()), ({"kind": "pending"}, []))
 
     def test_stop_ends_the_tunnel_and_the_static_server(self):
-        lid = self.add()
-        self.assertEqual(self.approve(lid)[0], 200)
-        before = self.record(lid)
+        lid, before = self.started()
         self.assertEqual(self.post("/api/live/stop", {"id": lid}, self.owner)[0], 200)
         rec = self.record(lid)
-        self.assertFalse(
-            detached.alive(before["pid"], before["marker"], before["processStart"])
-        )
+        self.assertFalse(tunnel.tunnel_running(before))
         self.assertFalse(tunnel.server_running(before))
         self.assertEqual((rec["reason"], rec["pid"]), ("stopped", before["pid"]))
         self.assertIn("endedAt", rec)
@@ -441,6 +436,14 @@ class TestStart(LiveCase):
 
 
 class TestPorts(LiveCase):
+    def dev_server(self):
+        return serve_in_thread(
+            self,
+            http.server.ThreadingHTTPServer(
+                ("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler
+            ),
+        )
+
     def test_a_port_answering_the_session_bridge_ping_is_refused_at_approve(self):
         other = server.App(tmpdir(self), watch_tunnel=False)
         other.serve()
@@ -462,40 +465,20 @@ class TestPorts(LiveCase):
     def test_a_port_whose_server_went_away_ends_so_the_next_server_there_is_never_exposed(
         self,
     ):
-        dev = http.server.ThreadingHTTPServer(
-            ("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler
-        )
-        threading.Thread(
-            target=dev.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
-        ).start()
+        dev = self.dev_server()
         port = dev.server_address[1]
-        lid = self.add(port=port)
-        self.assertEqual(self.approve(lid, attest=True)[0], 200)
-        rec = self.record(lid)
+        lid, rec = self.started(attest=True, port=port)
         dev.shutdown()
         dev.server_close()
-        self.assertTrue(
-            wait_for(lambda: self.status(lid)["kind"] == "ended", 15), self.status(lid)
-        )
-        self.assertEqual(self.status(lid)["reason"], "failed")
+        self.assert_ends(lid, "failed")
         self.assertFalse(tunnel.tunnel_running(rec))
         self.assertEqual(len(self.runs()), 1)
 
     def test_an_attested_port_gets_a_tunnel_only_and_its_server_keeps_running_after_stop(
         self,
     ):
-        dev = http.server.ThreadingHTTPServer(
-            ("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler
-        )
-        threading.Thread(
-            target=dev.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
-        ).start()
-        self.addCleanup(dev.server_close)
-        self.addCleanup(dev.shutdown)
-        port = dev.server_address[1]
-        lid = self.add(port=port)
-        self.assertEqual(self.approve(lid, attest=True)[0], 200)
-        rec = self.record(lid)
+        port = self.dev_server().server_address[1]
+        lid, rec = self.started(attest=True, port=port)
         self.assertNotIn("server", rec)
         self.assertEqual(
             self.runs(), [f"tunnel --no-autoupdate --url http://127.0.0.1:{port}"]
@@ -506,18 +489,11 @@ class TestPorts(LiveCase):
 
 
 class TestSupervision(LiveCase):
-    def started(self):
-        lid = self.add()
-        self.assertEqual(self.approve(lid)[0], 200)
-        return lid, self.record(lid)
-
     def test_a_killed_cloudflared_is_restarted_with_a_new_address_and_no_new_approve(
         self,
     ):
         lid, before = self.started()
-        self.assertTrue(
-            detached.stop(before["pid"], before["marker"], before["processStart"])
-        )
+        self.assertTrue(detached.stop(*tunnel._identity(before)))
         url = wait_for(
             lambda: (
                 self.status(lid).get("url") != before["url"]
@@ -532,20 +508,14 @@ class TestSupervision(LiveCase):
             (rec["url"], rec["server"]["pid"]), (url, before["server"]["pid"])
         )
         self.assertEqual(len(self.runs()), 2)
-        guest = self.join("Ann")[1]
-        self.assertEqual(
-            next(
-                e for e in self.get("/api/state", guest)[2]["lives"] if e["id"] == lid
-            )["url"],
-            url,
-        )
+        self.assertEqual(self.guest_entry(lid)["url"], url)
 
     def test_a_killed_static_server_is_restarted_on_the_same_copy_behind_a_new_tunnel(
         self,
     ):
         lid, before = self.started()
         srv = before["server"]
-        self.assertTrue(detached.stop(srv["pid"], srv["marker"], srv["processStart"]))
+        self.assertTrue(detached.stop(*tunnel._server(before)))
         self.assertTrue(
             wait_for(lambda: self.status(lid).get("url") != before["url"], 20)
         )
@@ -560,10 +530,7 @@ class TestSupervision(LiveCase):
     def test_a_stop_from_outside_the_server_is_never_undone_by_a_restart(self):
         lid, before = self.started()
         tunnel.end_live(tunnel.live_path(self.d, lid), "stopped")
-        self.assertTrue(
-            wait_for(lambda: self.status(lid)["kind"] == "ended", 15), self.status(lid)
-        )
-        self.assertEqual(self.status(lid)["reason"], "stopped")
+        self.assert_ends(lid, "stopped")
         self.assertEqual(len(self.runs()), 1)
         self.assertFalse(tunnel.tunnel_running(before) or tunnel.server_running(before))
 
@@ -576,12 +543,8 @@ class TestSupervision(LiveCase):
                 os.environ, {"FAKE_CF_NOURL": "1", "SHARED_TUNNEL_SECONDS": "1"}
             ),
         ):
-            detached.stop(before["pid"], before["marker"], before["processStart"])
-            self.assertTrue(
-                wait_for(lambda: self.status(lid)["kind"] == "ended", 30),
-                self.status(lid),
-            )
-        self.assertEqual(self.status(lid)["reason"], "failed")
+            detached.stop(*tunnel._identity(before))
+            self.assert_ends(lid, "failed", 30)
         self.assertEqual(len(self.runs()), 3)
         rec = self.record(lid)
         self.assertFalse(
@@ -589,13 +552,7 @@ class TestSupervision(LiveCase):
             or tunnel.server_running(rec)
             or tunnel.server_running(before)
         )
-        guest = self.join("Ann")[1]
-        self.assertNotIn(
-            "url",
-            next(
-                e for e in self.get("/api/state", guest)[2]["lives"] if e["id"] == lid
-            ),
-        )
+        self.assertNotIn("url", self.guest_entry(lid))
 
 
 class TestServerRestart(LiveCase):
@@ -605,19 +562,15 @@ class TestServerRestart(LiveCase):
         self.addCleanup(self.app.shutdown)
 
     def test_a_restart_takes_back_a_running_live_prototype(self):
-        lid = self.add()
-        self.assertEqual(self.approve(lid)[0], 200)
-        before = self.record(lid)
+        lid, before = self.started()
         self.reopen()
         self.assertIn(lid, self.app._live_begun)
         self.assertEqual(self.status(lid)["url"], before["url"])
         self.assertTrue(tunnel.tunnel_running(before) and tunnel.server_running(before))
 
     def test_after_a_crash_an_entry_whose_processes_are_gone_ends(self):
-        lid = self.add()
-        self.assertEqual(self.approve(lid)[0], 200)
-        before = self.record(lid)
-        detached.stop(before["pid"], before["marker"], before["processStart"])
+        lid, before = self.started()
+        detached.stop(*tunnel._identity(before))
         detached.stop(*tunnel._server(before))
         self.reopen()
         self.assertEqual(
@@ -646,11 +599,7 @@ class TestControlRoute(LiveCase):
 
     def test_live_stop_with_an_id_ends_one_and_without_ends_every_one(self):
         first = self.add()
-        code, _, out = self.ops(
-            {"op": "add-live", "label": "Second", "folder": str(self.build)}
-        )
-        self.assertEqual(code, 200, out)
-        second = out["results"][0]["id"]
+        second = self.add_live("Second")
         self.assertEqual(self.approve(first)[0], 200)
         code, _, out = self.control({"id": first})
         self.assertEqual((code, out["ended"]), (200, [first]), out)

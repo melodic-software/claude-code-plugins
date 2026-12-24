@@ -1,17 +1,15 @@
 # test-scope: plugins/animation/requirements.in
-"""inkstats hold timing: a rotoscope work dir's last drawing uses d/index.json t1, not one frame.
-
-Standard library only at module level so collection works without numpy; the tests skip, naming what is
-missing, when numpy or opencv is absent.
-"""
-
 import itertools
 import json
 import os
+import shutil
+import struct
 import sys
 import tempfile
 import unittest
+from importlib import import_module
 from pathlib import Path
+from typing import Any, cast
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -28,6 +26,10 @@ else:
 
 FPS = 24
 REQUIRED = os.environ.get("ANIMATION_REQUIRE_DEPS") == "1"
+needs_deps = unittest.skipUnless(
+    not MISSING or REQUIRED,
+    f"numpy/opencv missing: {MISSING} (set ANIMATION_REQUIRE_DEPS=1 to fail instead)",
+)
 
 
 def holds_of(film, fps=FPS):
@@ -41,7 +43,6 @@ def write_png(path, gray):
 
 
 def write_work(root, starts, duration, grays):
-    """A work dir whose drawings start at `starts` and whose last t1 is `duration`."""
     t1s = [*starts[1:], duration]
     drawings = []
     for k, (t, t1, g) in enumerate(zip(starts, t1s, grays, strict=True)):
@@ -55,10 +56,7 @@ def write_work(root, starts, duration, grays):
     return root
 
 
-@unittest.skipUnless(
-    not MISSING or REQUIRED,
-    f"numpy/opencv missing: {MISSING} (set ANIMATION_REQUIRE_DEPS=1 to fail instead)",
-)
+@needs_deps
 class WorkDirFinalHold(unittest.TestCase):
     def setUp(self):
         self.assertIsNone(
@@ -108,10 +106,8 @@ class WorkDirFinalHold(unittest.TestCase):
             self.assertAlmostEqual(times[-1] - times[-2], 1 / FPS, places=6)
 
 
-@unittest.skipUnless(not MISSING, f"numpy/opencv missing: {MISSING}")
+@needs_deps
 class Offstep(unittest.TestCase):
-    """The docstring's reading: a 2 then a 4 on 3s is one on-step pair; a lone 2 or 4 counts in both its pairs."""
-
     @staticmethod
     def rows(frames):
         return [{"hold": n / FPS} for n in frames]
@@ -123,7 +119,7 @@ class Offstep(unittest.TestCase):
         self.assertEqual(inkstats.offstep(self.rows([3, 3, 2, 3, 3]), FPS), 0.5)
 
 
-@unittest.skipUnless(not MISSING, f"numpy/opencv missing: {MISSING}")
+@needs_deps
 class ShotsJsonCuts(unittest.TestCase):
     def test_shots_json_t0_values_are_the_cut_list(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -146,6 +142,41 @@ class ShotsJsonCuts(unittest.TestCase):
             segments = inkstats.summary(rows, cuts)["segments"]
             self.assertEqual([round(g["t0"], 3) for g in segments], [0.0, 1.5])
             self.assertEqual(inkstats.parse_cuts("0,1.5"), [0.0, 1.5])
+
+
+@unittest.skipUnless(
+    not MISSING and shutil.which("ffmpeg") and shutil.which("ffprobe"),
+    f"numpy/opencv/ffmpeg missing: {MISSING}",
+)
+class VideoFiles(unittest.TestCase):
+    def test_a_rotated_video_decodes_at_its_displayed_size(self):
+        one = 1 << 16
+        upright = struct.pack(">9i", one, 0, 0, 0, one, 0, 0, 0, 1 << 30)
+        quarter_turn = struct.pack(">9i", 0, one, 0, -one, 0, 0, 0, 0, 1 << 30)
+        numpy, encoder, decoder = (
+            cast("Any", import_module(n)) for n in ("numpy", "render", "decode")
+        )
+        image = numpy.zeros((48, 96, 3), numpy.uint8)
+        image[:, :48] = 255
+        with tempfile.TemporaryDirectory() as tmp:
+            film = Path(tmp) / "film.mp4"
+            encoder.encode([image] * 3, "mp4", FPS, film)
+            head, tail = film.read_bytes().rsplit(upright, 1)
+            film.write_bytes(head + quarter_turn + tail)
+            shown = [frame[0] for frame in decoder.frames(film, None)]
+        self.assertEqual([f.shape for f in shown], [(96, 48, 3)] * 3)
+        halves = [shown[0][:40].mean(), shown[0][56:].mean()]
+        self.assertGreater(abs(halves[0] - halves[1]), 200)
+
+    def test_a_transport_stream_keeps_its_size(self):
+        numpy, encoder, decoder = (
+            cast("Any", import_module(n)) for n in ("numpy", "render", "decode")
+        )
+        noise = numpy.random.default_rng(0).integers(0, 256, (48, 90, 3), numpy.uint8)
+        with tempfile.TemporaryDirectory() as tmp:
+            film = encoder.encode([noise] * 12, "mp4", FPS, Path(tmp) / "film.ts")
+            shapes = [frame[0].shape for frame in decoder.frames(film, None)]
+        self.assertEqual(shapes, [(48, 90, 3)] * 12)
 
 
 if __name__ == "__main__":

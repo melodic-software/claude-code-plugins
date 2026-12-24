@@ -13,9 +13,9 @@ sessions without a local browser. It generates nothing itself.
 
 ## What the wrapper adds
 
-- A declared cross-marketplace dependency, so installing this plugin offers the
-  upstream plugin in the same step where dependency resolution runs, and names the
-  exact command where it does not.
+- A declared dependency on `playground@claude-plugins-official`, so installing this plugin offers the
+  upstream plugin in the same step where dependency resolution runs; where it does
+  not, `/playgrounds:use` prints the install command.
 - Delivery guidance for sessions without a local browser, where the upstream flow's
   `open <file>.html` cannot work: publish as an Artifact, send the file, or report
   the path, each offered only when the session actually supports it.
@@ -49,9 +49,7 @@ wrapper is MIT-licensed and copies no upstream content.
 /plugin install playgrounds@melodic-software
 ```
 
-Installing this plugin declares a dependency on `playground@claude-plugins-official`;
-where dependency resolution does not run, `/playgrounds:use` prints the install
-command itself. No hooks, no persistent state, and no network calls of its own.
+No hooks, no persistent state, and no network calls of its own.
 
 ## Configuration
 

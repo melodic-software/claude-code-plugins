@@ -9,7 +9,11 @@ The marketplace ships no Cursor-specific files and no per-plugin Cursor edits.
 Sources:
 
 - **Cursor docs:** [Third-party hooks](https://cursor.com/docs/reference/third-party-hooks), read
-  2026-11-02. The `.md` form of that URL returned 404 on that date.
+  2026-11-02. The `.md` form of that URL returned 404 on that date. On 2026-12-23 the URL redirected
+  to the [Grok Build page](https://docs.grok.com/build/agents-window/reference/third-party-hooks),
+  which has the same event and tool mapping. The `PermissionRequest`, `Elicitation`,
+  `PreSkillShellCommand`, `SubagentStart`, `CwdChanged`, `Monitor` and `Agent` rows below were
+  checked only there.
 - **Cursor skills and subagents docs:** [Skills](https://cursor.com/docs/skills) and
   [Subagents](https://cursor.com/docs/subagents), read 2026-11-03. The `.md` form of each URL
   returned 404 on that date.
@@ -19,8 +23,8 @@ Sources:
 The per-plugin lists come from `plugins/*/hooks/hooks.json`. No hook in these lists was tested
 one by one in Cursor, so each no-op below is predicted from the Cursor docs.
 
-The event and matcher tables are a snapshot of those files at commit `208b23ae`, taken
-2026-11-02. No check keeps them in sync, so a hook added or moved since then may be missing:
+The event and matcher tables are a snapshot of those files at commit `5e0fe46a`, taken
+2026-12-23. No check keeps them in sync, so a hook added or moved since then may be missing:
 re-derive them from `plugins/*/hooks/hooks.json` before relying on them.
 
 ## What runs
@@ -38,7 +42,7 @@ the plugin directory. (#7556 probe)
 
 The Cursor docs list `UserPromptSubmit` as supported. (Cursor docs) It did not fire in any of the
 8 headless Cursor CLI runs. (#7556 probe) The probe ran only the headless CLI, so its behavior in
-the Cursor IDE is unverified. No plugin here registers `UserPromptSubmit` today. No manual check
+the Cursor IDE is unverified. session-flow registers `UserPromptSubmit`. No manual check
 is planned, per the [decision on #12484](https://github.com/melodic-software/claude-code-plugins/issues/12484#issuecomment-6588071825).
 
 ## Events Cursor does not map
@@ -49,9 +53,12 @@ Each hook on these events is an accepted no-op in Cursor.
 | --- | --- | --- |
 | `Notification` | desktop-notification | Marked not supported in the Cursor docs |
 | `PostCompact` | context-usage | Not in the Cursor docs' event table |
-| `StopFailure` | harness-ops, rate-limits | Not in the Cursor docs' event table |
-| `UserPromptExpansion` | disk-hygiene, harness-ops | Not in the Cursor docs' event table |
-| `ConfigChange`, `InstructionsLoaded`, `PermissionDenied`, `PostToolUseFailure` | harness-ops | Not in the Cursor docs' event table |
+| `StopFailure` | rate-limits | Not in the Cursor docs' event table |
+| `UserPromptExpansion` | disk-hygiene | Not in the Cursor docs' event table |
+| `PermissionRequest` | session-flow | Marked not supported in the Cursor docs |
+| `Elicitation` | session-flow | Not in the Cursor docs' event table |
+| `PreSkillShellCommand`, `SubagentStart` | guardrails | Not in the Cursor docs' event table |
+| `CwdChanged` | source-control | Not in the Cursor docs' event table |
 | `WorktreeCreate`, `WorktreeRemove` | source-control | Not in the Cursor docs' event table |
 
 The six formatters register `PostToolUse` on `Write|Edit` (eol-normalizer adds `MultiEdit`), which
@@ -69,21 +76,24 @@ unknown, and is accepted either way.
 
 | Matcher | Plugins |
 | --- | --- |
-| `NotebookEdit` | context-budget, guardrails |
+| `NotebookEdit` | guardrails |
 | `MultiEdit` | eol-normalizer |
 | `PowerShell` | disk-hygiene, guardrails |
-| `Skill` | disk-hygiene, harness-ops |
-| `Workflow` | guardrails |
-| `Artifact` | review |
+| `Skill` | disk-hygiene |
+| `Artifact` | guardrails |
+| `Monitor` | guardrails |
+| `Agent` | session-flow |
 | `mcp__*` names | guardrails, source-control |
 
-The Cursor docs also mark `Glob` as not supported. (Cursor docs) No plugin hook matches it.
+The Cursor docs also mark `Glob` as not supported. (Cursor docs) planning matches it in
+`Bash|Glob|Grep`, where only the `Glob` alternative is a no-op.
 
 ## `SessionStart` source matchers
 
-disk-hygiene and harness-ops register `SessionStart` hooks with the source matcher
-`startup|resume|clear|fork`. The Cursor docs do not cover `SessionStart` source matchers (Cursor
-docs), and the #7556 probe did not test them, so whether these hooks run in Cursor is unknown.
+These plugins register `SessionStart` hooks with a source matcher: disk-hygiene and
+plugin-diagnostics (`startup|resume|clear|fork`) and guardrails (`startup|resume`).
+The Cursor docs do not cover `SessionStart` source matchers (Cursor docs), and the #7556 probe did not
+test them, so whether these hooks run in Cursor is unknown.
 
 ## Tool restrictions
 

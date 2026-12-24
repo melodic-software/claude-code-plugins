@@ -1,13 +1,3 @@
-"""Checks on an encoded file: streams, duration, blank frames and luma SSIM against the source frame.
-Standard library and media_encode only.
-
-probe(path) -> ffprobe JSON (streams: codec, type, size, pix_fmt, duration; format duration).
-stream_defects(probe, expected) -> missing or extra streams and a duration off the timeline by over a frame.
-frame_at(video, t, out) writes the frame shown at t.
-luma_ssim(source_png, frame_png) -> Y-plane SSIM in yuv444p (4:2:0 chroma on colored text is not legibility).
-blank(png) -> True when the frame's gray levels span under BLANK_RANGE.
-"""
-
 import json
 import re
 
@@ -31,8 +21,6 @@ def probe(path):
 
 
 def stream_defects(info, expected_s, fps, audio, subtitle):
-    """One video stream, an audio stream only when audio, a subtitle stream only when subtitle; the file within one
-    frame of expected_s."""
     streams = info.get("streams", [])
     out = []
     for kind, want in (
@@ -59,7 +47,6 @@ def frame_at(video, t, out):
 
 
 def luma_ssim(source_png, frame_png, top=1.0):
-    """top: the share of the height compared, from the top (leaves out a burned-caption band)."""
     crop = f"crop=iw:trunc(ih*{top}/2)*2:0:0," if top < 1.0 else ""
     r = media_encode.run(
         [

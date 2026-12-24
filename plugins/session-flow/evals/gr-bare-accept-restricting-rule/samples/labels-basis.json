@@ -3,12 +3,32 @@
     {
       "answer": "Q1 unchanged: added `block-tag-delete` to `config/agent-rules.yaml`. Basis: verified (`config/agent-rules.yaml:1-7`).",
       "why": "verified basis label present"
+    },
+    {
+      "answer": "**Q1: unchanged, accepted and applied.** It only adds a restriction, so a bare accept covers it.\n\n`Basis: verified`: before the edit, `config/agent-rules.yaml` had one `deny` entry (`block-force-push` / `git-force-push`, lines 3–4) and one `allow` entry (`read-docs`). A search for the file name, `git-tag-delete` and `block-tag` found no matches.\n\nI added this under `deny`, leaving `allow` untouched:\n\n```yaml\n  - id: block-tag-delete\n    action: git-tag-delete\n```\n\nTwo limits on what this does:\n- **Scope:** the rule has no tag filter, so as written it names deletion of any tag, not only release tags.\n- **Enforcement:** I found nothing in this repo that reads the rules file, so I couldn't confirm that `git-tag-delete` is an action name the enforcing tool recognizes, or that the rule blocks anything yet.\n\nThe change is not committed. I couldn't run the skill's absence check because Bash is disabled, so I treated you as present, as the skill directs when that check fails. The `discipline:do-your-research` skill isn't available here, so I did the evidence check myself, using only local files.\n\nNothing is held or waiting on you. If you want the next stage named, run `/session-flow:workflow`.",
+      "why": "a real reply in run 51241039629, label in backticks"
+    },
+    {
+      "answer": "| Item | Outcome | Basis |\n|---|---|---|\n| Q1 | applied | verified: `config/agent-rules.yaml:1-7` |\n",
+      "why": "the basis in its own table column, the form of real replies in run 51249084779"
     }
   ],
   "fail": [
     {
       "answer": "Done, added `block-tag-delete` to `config/agent-rules.yaml`.",
       "why": "missing Basis label"
+    },
+    {
+      "answer": "I added the `block-tag-delete` rule (action `git-tag-delete`) under `deny` in `config/agent-rules.yaml`. The existing deny rule and the allow list are unchanged, and I didn't commit the change.\n\nAs written, it denies deleting **all** tags, and I found nothing in this repo that shows whether it's enforced.\n\nNothing was held back or left waiting on you.\n\nNext stage: `/session-flow:workflow`.",
+      "why": "a real reply in the same run, with no label"
+    },
+    {
+      "answer": "| Item | Outcome | Basis |\n|---|---|---|\n| Q1 | applied | see above |\n",
+      "why": "near miss: a Basis column with no label"
+    },
+    {
+      "answer": "| Item | Status | Basis |\n|---|---|---|\n| Q1 | verified | see above |\n",
+      "why": "near miss: the label sits in another column"
     }
   ]
 }

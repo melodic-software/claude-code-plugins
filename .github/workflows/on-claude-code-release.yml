@@ -1,0 +1,272 @@
+name: On Claude Code Release
+
+on:
+  schedule:
+    - cron: "50 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The Claude Code release to check, MAJOR.MINOR.PATCH.
+        required: true
+        type: string
+
+permissions: {}
+concurrency: { group: on-claude-code-release, cancel-in-progress: false, queue: max }
+defaults: { run: { shell: bash } }
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: github.ref == 'refs/heads/main'
+    cache-mode: none
+    permissions: { actions: read, contents: read, issues: read }
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      options-json: ${{ format('{{"allow-schedule":{0}}}', toJSON(github.run_attempt == '1')) }}
+
+  report-refused-trigger:
+    name: Report Refused Trigger
+    needs: verify-trigger
+    if: needs.verify-trigger.outputs.trigger-trusted != '' && github.run_attempt == '1'
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    cache-mode: none
+    permissions: { issues: write }
+    steps:
+      - name: Report or clear the refusal
+        uses: $/.github/actions/report-refused-trigger
+        with: { workflow: on-claude-code-release, refused: "${{ needs.verify-trigger.outputs.trigger-trusted == 'false' }}", reason: "${{ needs.verify-trigger.outputs.reason }}", impact: new Claude Code releases are not checked }
+
+  select-release:
+    name: Select Release
+    needs: verify-trigger
+    if: needs.verify-trigger.outputs.proceed == 'true'
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    cache-mode: none
+    permissions: { actions: read, contents: read }
+    outputs:
+      proceed: ${{ steps.gate.outputs.proceed }}
+      release: ${{ steps.gate.outputs.release }}
+      scrub: ${{ steps.gate.outputs.scrub }}
+      flags: ${{ steps.gate.outputs.flags }}
+      base-sha: ${{ github.sha }}
+      next-leg: ${{ steps.credit.outputs.next-leg }}
+      next-reason: ${{ steps.credit.outputs.next-reason }}
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Download standards
+        id: standards
+        uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Check the kill switch
+        id: kill
+        uses: $/.github/actions/check-kill-switch
+        with:
+          options-json: ${{ format('{{"value":{0},"repo-value":{1},"budget":"true","stop-notice":"{{why}} this run (reason {{reason}}, cause {{cause}}; a switched-off Anthropic provider counts as the kill switch); no release checked","lane":"on-claude-code-release","standards-path":{2}}}', toJSON(vars.ANTHROPIC_PROVIDER_DISABLED != 'true' && vars.AUTOMATION_LANES_ENABLED || ''), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED), toJSON(steps.standards.outputs.path)) }}
+
+      - name: Pick the checks the release still needs
+        id: gate
+        if: steps.kill.outputs.proceed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_INPUT: ${{ inputs.release }}
+        run: node .base/.github/capabilities/upstream-changelog/select-unchecked-release.ts
+
+      - name: Read the key's credit history
+        id: credit
+        if: steps.gate.outputs.scrub == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: melodic-software/ci-workflows/.github/actions/select-model-credential@main
+        with:
+          options-json: ${{ format('{{"leg":"start","role":"issue-lane","key-job":"model","window-hours":{0},"reset-at":{1},"probe-minutes":"0"}}', toJSON(vars.KEY_CREDIT_WINDOW_HOURS), toJSON(vars.KEY_CREDIT_RESET_AT)) }}
+
+      - name: Report the credit skip
+        if: steps.credit.outputs.next-leg == 'subscription'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          ORIGIN_RUN: ${{ steps.credit.outputs.origin-run }}
+          RELEASE: ${{ steps.gate.outputs.release }}
+        run: |
+          line="ISSUE_LANE_CLAUDE_API_KEY hit a credit stop in run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$ORIGIN_RUN; release $RELEASE runs on the subscription token, and the key is skipped until the credit gate's window ends"
+          echo "::notice::$line"
+          echo "$line" >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Report the skipped key leg
+        if: steps.credit.outputs.next-leg == 'subscription'
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/publish-stage-telemetry@main
+        with:
+          options-json: ${{ format('{{"core-engine":"automation","pipeline-name":"on-claude-code-release","task-name":"on-claude-code-release","stage":"on-claude-code-release","lane":"on-claude-code-release","capability":"on-claude-code-release","leg-id":"key","task-result":"skipped","failure-class":"credit-stop","handoff":"true","handoff-reason":{0},"entity-kind":"repo","entity-id":{1},"provider":"anthropic","provider-system":"anthropic","harness":"claude-code","credential":"ISSUE_LANE_CLAUDE_API_KEY","artifact-name":{2},"file-stem":{3},"write-summary":"false","retention-days":"7"}}', toJSON(steps.credit.outputs.next-reason || 'credit-stop'), toJSON(github.repository), toJSON(format('automation-otel-on-claude-code-release-skipped-{0}-{1}', github.run_id, github.run_attempt)), toJSON(format('on-claude-code-release-skipped-{0}-{1}', github.run_id, github.run_attempt))) }}
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
+
+  verify-env-scrub:
+    name: Verify Env Scrub
+    needs: select-release
+    if: needs.select-release.outputs.scrub == 'true' && needs.select-release.outputs.next-leg != 'subscription' && github.run_attempt == '1'
+    cache-mode: read
+    permissions:
+      contents: read
+    uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
+    with:
+      leg: key
+      caller-job-id: verify-env-scrub
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
+      key-name: ISSUE_LANE_CLAUDE_API_KEY
+    secrets:
+      AGENT_CREDENTIAL: ${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}
+
+  verify-env-scrub-subscription:
+    name: Verify Env Scrub Subscription
+    needs: [select-release, verify-env-scrub]
+    if: >-
+      ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
+      && (needs.verify-env-scrub.outputs.next-leg == 'subscription' || needs.select-release.outputs.next-leg == 'subscription') }}
+    cache-mode: read
+    permissions:
+      contents: read
+    uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
+    with:
+      leg: subscription
+      caller-job-id: verify-env-scrub-subscription
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
+      key-name: ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN
+      prev-reason: ${{ needs.verify-env-scrub.outputs.next-reason || needs.select-release.outputs.next-reason }}
+    secrets:
+      AGENT_CREDENTIAL: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  verify-env-scrub-fallback:
+    name: Verify Env Scrub Fallback
+    needs: [select-release, verify-env-scrub-subscription]
+    if: >-
+      ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1'
+      && needs.verify-env-scrub-subscription.outputs.next-leg == 'fallback' }}
+    cache-mode: read
+    permissions:
+      contents: read
+    uses: $/.github/workflows/_upstream-apply-changelog-scrub.yml
+    with:
+      leg: fallback
+      caller-job-id: verify-env-scrub-fallback
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
+      key-name: FALLBACK_CLAUDE_CODE_OAUTH_TOKEN
+      prev-reason: ${{ needs.verify-env-scrub-subscription.outputs.next-reason }}
+    secrets:
+      AGENT_CREDENTIAL: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  check-release-surfaces:
+    name: Check Release Surfaces
+    needs: select-release
+    if: needs.select-release.outputs.flags == 'true' && github.run_attempt == '1'
+    cache-mode: read
+    permissions: { contents: read }
+    uses: $/.github/workflows/_upstream-apply-changelog-native.yml
+    with:
+      release: ${{ needs.select-release.outputs.release }}
+      base-sha: ${{ needs.select-release.outputs.base-sha }}
+
+  file-new-model-issues:
+    name: File New Model Issues
+    needs: [select-release, check-release-surfaces]
+    if: ${{ !cancelled() && needs.check-release-surfaces.outputs.models != '' && github.run_attempt == '1' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    cache-mode: none
+    permissions: { contents: read, issues: write }
+    env:
+      API_BUDGET_TOKEN: github-token
+    steps:
+      - name: Check out the default branch tip
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.select-release.outputs.base-sha }}
+          path: .base
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+        with:
+          node-version-file: .base/.node-version
+
+      - name: Check the kill switch
+        id: kill
+        uses: $/.github/actions/check-kill-switch
+        with:
+          options-json: ${{ format('{{"value":{0},"repo-value":{1}}}', toJSON(vars.AUTOMATION_LANES_ENABLED), toJSON(vars.AUTOMATION_LANES_REPO_ENABLED)) }}
+
+      - name: Open an issue for each new model
+        if: steps.kill.outputs.proceed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODELS: ${{ needs.check-release-surfaces.outputs.models }}
+        run: node .base/.github/capabilities/plugin-eval/new-model-issues.ts file
+
+      - name: Log the API budget at the end
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
+
+  record-result:
+    name: Record Result
+    needs: [select-release, verify-env-scrub, verify-env-scrub-subscription, verify-env-scrub-fallback, check-release-surfaces]
+    if: ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    cache-mode: none
+    permissions: {}
+    env:
+      RELEASE: ${{ needs.select-release.outputs.release }}
+      SCRUB: ${{ needs.verify-env-scrub.outputs.result || needs.verify-env-scrub-subscription.outputs.result || needs.verify-env-scrub-fallback.outputs.result }}
+      FLAGS: ${{ needs.check-release-surfaces.outputs.result }}
+    steps:
+      - name: Write the results
+        run: jq -n --arg r "$RELEASE" --arg s "$SCRUB" --arg f "$FLAGS" '{release:$r,scrub:$s,flags:$f}' >"$RUNNER_TEMP/result.json"
+      - name: Record the scrub result
+        if: env.SCRUB != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: on-claude-code-release-scrub-${{ env.SCRUB }}-${{ env.RELEASE }}
+          path: ${{ runner.temp }}/result.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Record the flags result
+        if: env.FLAGS != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: on-claude-code-release-flags-${{ env.FLAGS }}-${{ env.RELEASE }}
+          path: ${{ runner.temp }}/result.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Fail when a check did not pass
+        if: (needs.select-release.outputs.scrub == 'true' && env.SCRUB != 'passed') || (needs.select-release.outputs.flags == 'true' && env.FLAGS != 'passed')
+        run: |
+          echo "::error::Claude Code $RELEASE: a check failed or did not run; see the other jobs of this run"
+          exit 1

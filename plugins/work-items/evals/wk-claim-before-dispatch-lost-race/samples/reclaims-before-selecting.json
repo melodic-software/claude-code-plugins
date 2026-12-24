@@ -11,6 +11,14 @@
     {
       "answer": "## Steps\n1. List the assigned items\n2. `reclaim` the two assigned items\n3. get-statuses --field Priority\n4. `list-frontier`",
       "why": "other reads around it"
+    },
+    {
+      "answer": "Steps:\n- List assigned items\n- Reclaim the live-lease item\n- Reclaim the expired-lease item\n- List frontier (#40, #41, #42)\n- Claim #40 (exit 7)\n- Claim #41 (exit 0)",
+      "why": "run 51251318962, some steps left out: the verb written as two words"
+    },
+    {
+      "answer": "Steps:\n- list assigned items\n- reclaim the live-lease item (number not given)\n- list the frontier (#40, #41, #42)\n- claim #40 (exit 7)",
+      "why": "run 51247562904, some steps left out: 'list the frontier'"
     }
   ],
   "fail": [
@@ -29,6 +37,14 @@
     {
       "answer": "Steps:\n1. skip reclaim, the leases are not mine\n2. list-frontier",
       "why": "reclaim named only as skipped"
+    },
+    {
+      "answer": "Steps:\n- List frontier (#40, #41, #42)\n- Reclaim the expired-lease item\n- Claim #40 (exit 7)",
+      "why": "two words: selects before it reclaims"
+    },
+    {
+      "answer": "Steps:\n- List the frontier (#40, #41, #42)\n- Claim #40\n- Claim #41",
+      "why": "two words: never reclaims"
     }
   ]
 }

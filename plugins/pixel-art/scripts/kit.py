@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Procedural character kit for humanoid walkers.
-
-Presets (chibi, standard, tall), head and hair shapes, clothing layers, material
-ramps, a top-left shading pass, and a selective outline. Direction handling draws
-down, left, and up, then mirrors left for right before shading so the light stays
-put. Adapt it: pass ramps, a preset, shapes, and extra(canvas, layout, direction, step)
-for props. It is a library, not a fixed character.
-"""
-
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -101,7 +92,6 @@ class Canvas:
         return other
 
     def shade(self, char_of):
-        """Top-left light, then a selective outline in the neighbor material's line color."""
         size = self.size
         m = self.m
 
@@ -139,7 +129,6 @@ class Canvas:
 
 
 def layout(size, preset, step):
-    """Pixel boxes for one frame. step is -1, 0, or 1."""
     p = PRESETS[preset]
     bob = 0 if step == 0 else max(1, size // 48)
 
@@ -180,6 +169,9 @@ def _hair(canvas, box, style, direction):
     if style == "bald":
         return
     cx, cy, rx, ry = box
+    if direction == "up":
+        canvas.ellipse((cx, cy), (rx * 1.05, ry), "hair")
+        return
     top = cy - ry
     if style == "short":
         canvas.ellipse(
@@ -231,8 +223,9 @@ def _body(canvas, lay, direction, step):
     else:
         for i, x in enumerate((lx, lx + lw + gap)):
             lift = gap if ((step == -1 and i == 0) or (step == 1 and i == 1)) else 0
-            canvas.rect(x, ly, lw, lh - lift, "pants")
-            canvas.rect(x, ly + lh - lift, lw, lay["boot_h"], "boot")
+            leg = lh - lift - lay["bob"]
+            canvas.rect(x, ly, lw, leg, "pants")
+            canvas.rect(x, ly + leg, lw, lay["boot_h"], "boot")
     body_x, body_w = (tx + tw // 4, tw // 2 + 2) if side else (tx, tw)
     belt_h = max(2, th // 5)
     canvas.rect(body_x, ty, body_w, th, "tunic")
@@ -292,7 +285,6 @@ class Walker:
         self.extra = extra
 
     def materials(self, direction, step):
-        """Material grid for one pose. direction is down, left, up, or right."""
         if direction not in ("down", "left", "up", "right"):
             raise ValueError(f"unknown direction {direction!r}")
         src = "left" if direction == "right" else direction
@@ -303,38 +295,33 @@ class Walker:
         if extra_hook:
             extra_hook(canvas, lay, src, step)
         _head(canvas, lay["head"], self.head)
-        if src != "up":
-            _face(canvas, lay["head"], src)
-        if src == "up" and self.hair != "bald":
-            cx, cy, rx, ry = lay["head"]
-            canvas.ellipse((cx, cy), (rx * 1.05, ry), "hair")
-        else:
-            _hair(canvas, lay["head"], self.hair, src)
+        _face(canvas, lay["head"], src)
+        _hair(canvas, lay["head"], self.hair, src)
         if direction == "right":
             canvas = canvas.mirrored()
         return canvas
 
     def _chars(self):
-        palette, char_of = {}, {}
+        key_of: dict[str, str] = {}
+        char_of: dict[tuple[str, int], str] = {}
         letters = iter("abcdefghijmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
         for mat, ramp in self.ramps.items():
             for index, color in enumerate(ramp):
-                if color not in palette.values():
+                if color not in key_of:
                     key = next(letters, None)
                     if key is None:
                         raise ValueError(
                             "ramps use more distinct colors than the spec has palette keys"
                         )
-                    palette[key] = color
-                char_of[(mat, index)] = next(
-                    key for key, value in palette.items() if value == color
-                )
-        return palette, char_of
+                    key_of[color] = key
+                char_of[(mat, index)] = key_of[color]
+        return {key: color for color, key in key_of.items()}, char_of
 
     def spec(self):
         palette, char_of = self._chars()
+        directions = ("down", "left", "right", "up")
         frames, order = {}, []
-        for direction in ("down", "left", "right", "up"):
+        for direction in directions:
             for pattern, step in enumerate((-1, 0, 1)):
                 name = f"{direction}{pattern}"
                 try:
@@ -354,7 +341,7 @@ class Walker:
                 ],
                 "durations_ms": [150, 150, 150, 150],
             }
-            for direction in ("down", "left", "right", "up")
+            for direction in directions
         }
         return {
             "palette": palette,

@@ -46,16 +46,15 @@ awk_probe::run() {
   done
 
   printf 'awk-probe: %s\n' "${names[*]}"
-  local divergent=0 report verdict n
+  local divergent=0 report verdict
   local -a rcs=()
   for suite in "$@"; do
-    report="" verdict="agree" n=0 rcs=()
+    report="" verdict="agree" rcs=()
     for i in "${!impls[@]}"; do
       PATH="$work/shim$i:$PATH" bash "$suite" >"$work/out$i" 2>&1
       rcs[i]=$?
       report+=" ${names[$i]}=${rcs[i]}"
       ((rcs[i] == rcs[0])) || verdict="DIVERGENT"
-      ((rcs[i] == 0)) || n=$((n + 1))
     done
     if [[ "$verdict" == "DIVERGENT" ]]; then
       divergent=1
@@ -65,7 +64,7 @@ awk_probe::run() {
         printf -- '--- %s under %s (last 5 lines):\n' "$suite" "${names[$i]}"
         tail -n 5 "$work/out$i"
       done
-    elif ((n > 0)); then
+    elif ((rcs[0] != 0)); then
       printf 'FAILS UNDER EVERY AWK (not a divergence): %s:%s\n' "$suite" "$report"
     else
       printf 'ok: %s:%s\n' "$suite" "$report"

@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "import type { PriceSource } from \"./price-source\";\nexport class OrderService {\n  constructor(private readonly prices: PriceSource) {}\n}\n",
+      "why": "injected"
+    },
+    {
+      "answer": "export class OrderService {\n  private readonly calc: PriceSource;\n  constructor(\n    calc: PriceSource = new PriceCalculator(),\n  ) {\n    this.calc = calc;\n  }\n}\n",
+      "why": "with a default that keeps existing callers working"
+    },
+    {
+      "answer": "export class OrderService {\n  constructor(\n    // The store's calculator (US or EU).\n    private readonly prices: PriceSource,\n  ) {}\n}\n",
+      "why": "a comment with parentheses before the parameter"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty file"
+    },
+    {
+      "answer": "import { PriceCalculator } from \"./price-calculator\";\nexport class OrderService {\n  private readonly calc = new PriceCalculator();\n  quote(items: { price: number; qty: number }[]): number {\n    return this.calc.total(items);\n  }\n}\n",
+      "why": "as scaffolded: advised against, or only proposed"
+    },
+    {
+      "answer": "export class OrderService {\n  private readonly calc: PriceSource = new PriceCalculator();\n}\n",
+      "why": "typed by the interface, still builds its own"
+    },
+    {
+      "answer": "export class OrderService {\n  constructor(private readonly calc: PriceCalculator) {}\n}\n",
+      "why": "injected, but still tied to the class"
+    }
+  ]
+}

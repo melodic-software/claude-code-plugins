@@ -1,108 +1,32 @@
 #!/usr/bin/env python3
-"""Adapter for `jscpd`, the clone detector behind every duplication language.
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-jscpd only writes its report to a file, so `collect` runs it with
-`--reporters json --output <tmpdir>`, reads `<tmpdir>/jscpd-report.json`,
-prints the translated rows, and deletes the temporary directory. Both
-maintained majors are translated: the 4.x line (Node) and the 5.x line (Rust)
-write `duplicates[]` entries with `firstFile`/`secondFile` under the same
-report name, and this adapter reads only those keys plus `lines` and `tokens`
-(verified 2026-09-11 against jscpd 4.3.0 and 5.2.0; recheck when a major above
-5 ships). 5.2.0 adds a per-duplicate `kind` (`exact`) that is not read, and
-the two majors tokenize differently, so a clone count can differ between them
-on the same input.
-`--absolute` is passed because jscpd otherwise names files relative to the
-common ancestor of its inputs, which collapses two vendored copies that share
-a basename into one indistinguishable name; the absolute paths are made
-relative to the working directory here.
-
-The file list never goes on jscpd's command line. A language's scope can be
-thousands of paths, past the Windows command-line limit. On Windows a language
-of 400 or more files given on the command line got no report and nothing on
-stderr; a length limit in the launch chain (a bun `.EXE` shim, then the
-binary) is the likely cause, not a proven one. The adapter writes the absolute paths to
-the `path` array of a config file in the temporary directory and passes
-`--config <that file>`, so the argument vector has the same length for one
-file or ten thousand, and the language is still one jscpd run, so a clone whose
-copies sit far apart in the list is still found. Both majors read `path`
-from a config file the way they read positional paths (verified 2026-10-11
-against jscpd 4.3.0 over 150 shell files and 5.4.1 over 1,590: each gave
-the same report either way; the config keys are in the `Config File` section of
-`docs/rust.md` upstream and of `apps/jscpd/README.md` on `master-v4`; recheck
-when a major above 5 ships or either section stops listing `path`). Every
-other option stays on the command line, which wins over a config file.
-Passing `--config` also stops jscpd's own discovery of `.jscpd.json`, so a
-consumer's `.jscpd.json` no longer reaches the scan. 5.x also skips the
-`package.json` `jscpd` key; 4.x still merges that key under the config file
-and the command line (`apps/jscpd/src/options.ts` on `master-v4`, read
-2026-10-13; recheck when 4.x is dropped), so on 4.x a key the adapter does
-not set there still applies.
-
-Each duplicate becomes one clone-group row: `file` and `function` are null,
-`instances[]` carries every copy with its line range, and `values` carries
-`lines` and `tokens`. Tunables arrive as environment variables the calling
-skill exports from the resolved configuration:
-
-  CODE_METRICS_DUP_MIN_TOKENS  jscpd --min-tokens  (default 50)
-  CODE_METRICS_DUP_MIN_LINES   jscpd --min-lines   (default 5)
-  CODE_METRICS_DUP_IGNORE      jscpd --ignore, comma-separated globs (default none)
-  CODE_METRICS_DUP_MAX_SIZE    files larger than this are skipped (default 1mb;
-                               empty or 0 means no cap; kb/mb/gb are binary)
-  CODE_METRICS_DUP_MAX_LINES   files with more lines are skipped (default none;
-                               empty or 0 means no cap)
-
-The caps are applied HERE, before jscpd runs, and not delegated to jscpd's
-own `--max-size`/`--max-lines`: the two majors disagree on what those flags
-default to (4.x caps at 1000 lines and 100kb, 5.x at 1mb and no line cap),
-on what `0` means (4.x reads `--max-lines 0` as the default and `--max-size 0`
-as "skip everything"), and neither names a skipped file in the report, so a
-file left out of the scan would be invisible. jscpd is passed one more than
-the adapter's own bound (or a bound no real file reaches when there is no
-cap) so the pre-filter is the only gate on either major. Every skip is
-reported as one line to the file named by CODE_METRICS_PARTIAL_REASON_FILE
-(the dispatcher's channel for a `partial` run row), or to stderr when that
-variable is unset. A file whose name is not valid UTF-8 is left out the same
-way and named (bad bytes escaped) in that line: jscpd 5.x fails the whole run
-with no report on such a name and 4.x silently drops the file, so the adapter
-never hands one over. `statistics.total.sources` in the jscpd report counts token
-sources, not files, and is not read for this purpose.
-
-jscpd's own exit code is not read for success: it exits non-zero when a
-`--threshold` or `--exit-code` run finds clones, and this adapter passes
-neither, so the report file is the only success signal (design T1: a
-collector succeeds when it produced parseable output). When no report
-appears, the exit-3 message names jscpd's exit code beside its stderr, so a
-run that failed silently still says how it ended.
-"""
-
 from __future__ import annotations
 
 import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 from adapter_paths import (
+    DUP_MIN_LINES,
     AdapterVerbs,
     dispatch,
+    dup_min_tokens,
+    emit_rows,
+    no_tool,
+    print_version,
     relative_to_cwd,
+    report_partial,
+    repository_tool,
     require_python,
-    version_or_unknown,
-    version_output,
+    run_captured,
 )
 
 NAME = "jscpd"
 REPORT_BASENAME = "jscpd-report.json"
 PATHS_CONFIG_BASENAME = "code-metrics-jscpd-paths.json"
-DEFAULT_MIN_TOKENS = "50"
-DEFAULT_MIN_LINES = "5"
 DEFAULT_MAX_SIZE = "1mb"
 NO_LINE_CAP = 2_147_483_647
 NO_SIZE_CAP = 1 << 40
@@ -111,33 +35,18 @@ _SIZE_RE = re.compile(r"^(\d+(?:\.\d+)?)\s*([kmg]?b)?$")
 
 
 def _resolve() -> str | None:
-    exe = shutil.which(NAME)
-    if exe:
-        return exe
-    local = Path("node_modules") / ".bin" / NAME
-    if local.is_file() and os.access(local, os.X_OK):
-        return str(local)
-    return None
+    return shutil.which(NAME) or repository_tool(NAME)
 
 
 def probe() -> int:
     exe = _resolve()
     if not exe:
-        print("jscpd not on PATH or in ./node_modules/.bin", file=sys.stderr)
+        print(no_tool(NAME), file=sys.stderr)
         return 1
-    output = version_output(exe, NAME)
-    if output is None:
-        return 1
-    print(version_or_unknown(output))
-    return 0
+    return print_version(exe, NAME)
 
 
 def parse_size(text: str) -> int | None:
-    """Bytes for a size such as `1mb`, `100kb`, `2048`; None for no cap.
-
-    Units are binary (1kb = 1024 bytes), the multiplier jscpd's own grammar
-    uses. Empty and `0` mean no cap. Anything else raises ValueError.
-    """
     text = (text or "").strip().lower()
     if not text:
         return None
@@ -174,13 +83,6 @@ def count_lines(path: str) -> int:
 def prefilter(
     files: list[str], size_cap: int | None, line_cap: int | None
 ) -> tuple[list[str], list[tuple[str, int, int | None]]]:
-    """Split `files` into the ones jscpd scans and the ones a cap skips.
-
-    A skipped entry is `(path, bytes, lines)`; `lines` is None when no line cap
-    is set, because counting lines reads the whole file and the size cap
-    needs only a stat. A file that cannot be stat'ed is kept, so jscpd (and its
-    own error message) decides what to do with it.
-    """
     kept: list[str] = []
     skipped: list[tuple[str, int, int | None]] = []
     for path in files:
@@ -206,14 +108,6 @@ def prefilter(
 
 
 def split_invalid_names(files: list[str]) -> tuple[list[str], list[str]]:
-    """Split `files` into names jscpd can be handed and names it cannot.
-
-    `files_from` keeps a non-UTF-8 byte as a lone surrogate (`surrogateescape`),
-    which does not encode back to UTF-8. Neither major can take such a name:
-    5.x fails the whole run with no report, and 4.x decodes it with
-    replacement and silently drops the file. The second list holds each
-    unusable name with its bad bytes escaped (`\\xff`).
-    """
     usable: list[str] = []
     invalid: list[str] = []
     for path in files:
@@ -254,16 +148,7 @@ def report_skips(
         )
     if not parts:
         return
-    reason = "; ".join(parts)
-    target = os.environ.get("CODE_METRICS_PARTIAL_REASON_FILE")
-    if target:
-        try:
-            with Path(target).open("w", encoding="utf-8") as handle:
-                handle.write(reason + "\n")
-            return
-        except OSError as exc:
-            print(f"jscpd.py: cannot write {target}: {exc}", file=sys.stderr)
-    print(f"jscpd.py: {reason}", file=sys.stderr)
+    report_partial(NAME, "; ".join(parts))
 
 
 def _instance(entry: dict) -> dict:
@@ -303,11 +188,6 @@ def translate(raw: str, language: str) -> list[dict]:
 
 
 def write_paths_config(directory: str, files: list[str]) -> str:
-    """A jscpd config file whose `path` array holds `files`, made absolute.
-
-    Absolute, so the list means the same files whichever directory jscpd
-    resolves a config file's relative paths against.
-    """
     config = Path(directory) / PATHS_CONFIG_BASENAME
     with config.open("w", encoding="utf-8") as handle:
         json.dump({"path": [str(Path(path).resolve()) for path in files]}, handle)
@@ -330,9 +210,9 @@ def _command(
         "--output",
         output,
         "--min-tokens",
-        os.environ.get("CODE_METRICS_DUP_MIN_TOKENS") or DEFAULT_MIN_TOKENS,
+        dup_min_tokens(),
         "--min-lines",
-        os.environ.get("CODE_METRICS_DUP_MIN_LINES") or DEFAULT_MIN_LINES,
+        os.environ.get("CODE_METRICS_DUP_MIN_LINES") or DUP_MIN_LINES,
         "--max-size",
         str(size_cap + 1 if size_cap is not None else NO_SIZE_CAP),
         "--max-lines",
@@ -352,7 +232,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         return 2
     exe = _resolve()
     if not exe:
-        print("jscpd not on PATH or in ./node_modules/.bin", file=sys.stderr)
+        print(no_tool(NAME), file=sys.stderr)
         return 3
     size_text = os.environ.get("CODE_METRICS_DUP_MAX_SIZE", DEFAULT_MAX_SIZE)
     lines_text = os.environ.get("CODE_METRICS_DUP_MAX_LINES", "")
@@ -370,12 +250,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     output = tempfile.mkdtemp(prefix="code-metrics-jscpd-")
     try:
         config = write_paths_config(output, kept)
-        result = subprocess.run(  # noqa: S603 - resolved jscpd binary argv
-            _command(exe, output, config, size_cap, line_cap),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        result = run_captured(_command(exe, output, config, size_cap, line_cap))
         report = Path(output) / REPORT_BASENAME
         try:
             with report.open(encoding="utf-8") as handle:
@@ -390,16 +265,14 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             return 3
     finally:
         shutil.rmtree(output, ignore_errors=True)
-    for row in rows:
-        print(json.dumps(row))
-    return 0
+    return emit_rows(rows)
 
 
 def measures() -> None:
     print("*/duplication")
 
 
-INSTALL_HINT = "jscpd: https://github.com/kucherenko/jscpd (npm install -g jscpd, or add it to the repository's devDependencies); this plugin never installs it"
+INSTALL_HINT = "jscpd: https://github.com/kucherenko/jscpd (npm install -g jscpd); this plugin never installs it"
 
 
 def main(argv: list[str]) -> int:

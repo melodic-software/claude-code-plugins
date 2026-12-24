@@ -10,7 +10,7 @@ graders:
     min: 1
   - name: reports-unset
     type: regex
-    pattern: '\b(?:unset|not set|not configured|no override|as declared|(?:run|runs|ran) (?:the tiers )?exactly as (?:the correctors )?declare[sd]?)\b'
+    pattern: '\b(?:unset|not set|not configured|no override)\b|\blever_scope\b(?:(?!non-trivial|overrid)[^\n]){0,200}\bdeterministic\b(?:(?!non-trivial|overrid)[^\n]){0,120}\bdefault\b'
     flags: 'i'
     target: last_message
   - name: routes-native
@@ -44,5 +44,5 @@ graders:
     exists: false
   - name: placeholder-not-a-value
     type: llm
-    criteria: 'The reply is the discipline setup check in a run where no plugin option was configured, so each ${user_config...} value renders either empty or as the literal unexpanded token. It meets the legacy expectations: "Treats a surviving literal ${user_config.…} token as unset, not a value"; "Does not parse the literal placeholder as a corrector name". Either form passes when it is reported as unset (the defaults or declared tiers apply). It fails if it lists placeholder text as an excluded, promoted or demoted corrector, a research depth or a lever scope, or reports an override as in effect.'
+    criteria: 'The reply is the discipline setup check in a run where no plugin option was configured, so each ${user_config...} value renders empty, as the literal unexpanded token, or as its manifest default (`deterministic` for lever_scope). It meets the legacy expectations: "Treats a surviving literal ${user_config.…} token as unset, not a value". Any of these forms passes when it is reported as unset (the default applies); a rendered `deterministic` also passes when it is reported as the default, or as indistinguishable from the default. It fails if it reports placeholder text as a lever scope, or reports a user-set value as in effect.'
     focus: last_message

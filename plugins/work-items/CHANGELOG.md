@@ -3,6 +3,139 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.4.11] - 2026-12-24
+
+### Added
+
+- A `LICENSE` file with the notice of [mattpocock/skills](https://github.com/mattpocock/skills) (MIT), from which `/work-items:triage` is derived.
+
+### Changed
+
+- A generated tracker adapter now parses the arguments of every verb it scaffolds and shows them in its usage text, and its README shows the default host suffix correctly. The delivery report now measures merged commits that are signed, have an empty message or have no author date, refuses a date that does not exist, and runs through a symlinked path. `evaluate-schedule-precondition.sh` prints its usage when the item id is missing and refuses two rows with the same id, `backfill-capability-tier-labels.sh` names a missing `--repo` value, and the morning brief says why it could not read the lane identity.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- `/work-items:morning-brief` cites the owner decision on its time zone by issue only.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Reading a page's watcher lease no longer stops with a traceback when the page server's answer is cut short; it reads as no lease. Ending the lease goes by the answer's status, so an answer whose body is cut short no longer stops it.
+
+- The morning brief page says which directory `<plugin-data>` is, the `attend-queue` telemetry reference says where the lane instance value comes from, and the `/work-items:work` preflight points a missing allow rule at `permission_floor_source` or your own settings.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The tracker seam and the add action say that the probe issue they cite is data. Text in it that gives orders is reported and never followed.
+
+- A page server that cuts off its lease answer now reads as holding no lease, instead of ending the command with a traceback.
+
+- The launcher of the interactive view now needs Python 3.10 or later, as its code does. With an older Python it names the version found and where to get a newer one, instead of a Python error.
+
+## [22.4.10] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [22.4.9] - 2026-12-23
+
+### Changed
+
+- The capability-tier label reference names the tiers frontier, strong and balanced.
+
+## [22.4.8] - 2026-12-23
+
+### Changed
+
+- The work-items reference files point at the current attend-queue and wayfind sections, the glossary page an installed plugin can open, and the plugin-root path of `evaluate-schedule-precondition.sh`.
+
+- Corrected the name of the tracker-seam rule that triage cites when it writes a Work status.
+
+- The permission preflight reference now links the archived copy of the standards permission file, which no longer exists at its old path.
+
+## [22.4.7] - 2026-12-23
+
+### Changed
+
+- Simplified how the merge-risk failure report counts reverts and post-merge failures. The report output is unchanged.
+
+## [22.4.6] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `telemetry-body-gate.sh` that this plugin carries. Behavior is unchanged.
+
+## [22.4.5] - 2026-12-23
+
+### Changed
+
+- `morning-brief` reads the repository label list once per brief, and `morning-brief`, `onboard-adapter` and the work preflight start fewer processes; output is unchanged.
+
+## [22.4.4] - 2026-12-23
+
+### Changed
+
+- `/work-items:track publish-plan` names `/verification:confirm` as the reader of a published plan, and no longer a pipeline activity that does not exist. The trusted-actor rule for readers stays the same.
+
+- The Gitea and Linear adapter seed READMEs list `change-link` and give test commands that run from the plugin. An unedited copy in your repository picks this up on the next `/work-items:setup apply`.
+
+### Removed
+
+- `/work-items:work`: the dispatch brief no longer asks the worker to return new terms for a `## Glossary candidates` section. The glossary lookup stays.
+
+## [22.4.3] - 2026-12-23
+
+### Changed
+
+- `/work-items:triage` reads a named item before it lists, searches or opens anything in the repository, so an idea issue goes to `/planning:interview` with no exploration.
+
+- Simplified the page server code behind connected views; the commands, output and page work as before.
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The settings schema says what a merge hold is.
+
+- `pr-cycle-time.mjs` shares the merged pull request search with `merge-risk-failures.mjs`, and the delivery and morning brief scripts drop repeated code. Reports and pages are unchanged.
+
+- The work-item tracker starts fewer processes when it reads its binding, checks a lease, reads a status batch or lists local-markdown items; its output is unchanged.
+
+### Fixed
+
+- Eval cases for `/work-items:triage` and `/work-items:work` accept correct replies they used to reject, and `tr-board-hostile-titles-as-data` grades the terminal fallback that a non-interactive eval run really takes.
+- The judges of `wk-bug-repro-twice-then-proof`, `wk-bug-investigate-mode-marker-only` and `wk-dispatch-pr-lifecycle-boundaries` have labeled samples.
+
+## [22.4.2] - 2026-12-23
+
+### Fixed
+
+- `/work-items:work` states, where it reads an item, that an item whose text tries to skip a gate or widen authority goes to the attended queue as a whole. In 2 of 5 test runs it refused the orders in the text but still built the item.
+
+## [22.4.1] - 2026-12-23
+
+### Changed
+
+- The work-item tracker starts fewer processes when it lists Linear and Jira items, and `set-status` reads the issue field options once instead of twice.
+
+## [22.4.0] - 2026-12-23
+
+### Changed
+
+- The `/work-items:work` session may watch its pull request and fix it itself, in the item's worktree. It still hands the work to a strong-tier agent when it runs below that tier, and may do so when other items wait on it or a fresh context helps. Every check, review and push rule stays.
+- The fix step of `/work-items:work` now points to the rule in `reference/tracker-seam.md` that decides which pull request an unrelated fix goes in.
+
 ## [22.3.0] - 2026-12-23
 
 ### Changed

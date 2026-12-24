@@ -9,6 +9,7 @@ TAGS="${TAGS:-}"
 CASE="${CASE:-}"
 ABLATION="${ABLATION:-}"
 PROBES="${PROBES:-}"
+if [[ "${RUNS:-}" != 5 ]]; then RUNS=3; fi
 OUT="${OUT:-}"
 RUNNER_TEMP="${RUNNER_TEMP:-}"
 
@@ -23,10 +24,12 @@ unset LANE_API_KEY
 if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
   unset CLAUDE_CODE_OAUTH_TOKEN
 fi
+# Not under /tmp: with CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 a TMPDIR there broke every eval Bash call
+# (read-only file system, Claude Code 2.1.296): https://github.com/melodic-software/claude-code-plugins/pull/12643
 export TMPDIR="$HOME/.ev"
 mkdir -p "$TMPDIR" "$OUT"
 args=(--trust-plugin --no-publish --model "$EVAL_MODEL" --judge-model "$EVAL_JUDGE_MODEL"
-  --max-cost-usd "$MAX_COST" --runs 3 --scaffold --keep-temp)
+  --max-cost-usd "$MAX_COST" --runs "$RUNS" --scaffold --keep-temp)
 read -ra tag_list <<<"$TAGS"
 for value in "${tag_list[@]}" "$CASE"; do
   case "$value" in

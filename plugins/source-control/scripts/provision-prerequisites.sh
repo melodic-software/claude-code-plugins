@@ -30,28 +30,10 @@ done
 }
 if [[ "$cap" =~ ^[0-9]+$ ]]; then cap=$((10#$cap)); else cap=45; fi
 NPM_CI=(npm ci --ignore-scripts --no-audit --no-fund)
-
-run_capped() {
-  local limit="$1" pid ticks=0
-  shift
-  set -m
-  "$@" &
-  pid=$!
-  set +m
-  while kill -0 "$pid" 2>/dev/null; do
-    if ((ticks >= limit * 10)); then
-      kill -- -"$pid" 2>/dev/null
-      wait "$pid" 2>/dev/null
-      return 124
-    fi
-    sleep 0.1
-    ticks=$((ticks + 1))
-  done
-  wait "$pid"
-}
+# shellcheck source=lib/run-capped.sh
+source "$HERE/lib/run-capped.sh" || exit 1
 
 run_in() {
-  # shellcheck disable=SC2016
   run_capped "$1" bash -c 'cd -- "$1" && shift && exec "$@"' _ "$2" "${NPM_CI[@]}" </dev/null >&2
 }
 
@@ -158,7 +140,10 @@ command -v node >/dev/null 2>&1 || {
   printf '%s: warning: node is not on PATH, so the ecosystem records were not read and nothing was provisioned\n' "$PROG" >&2
   exit 1
 }
-plan="$(node "$HERE/provision-prerequisites.mjs" list "$tree")" || exit 1
+org_rc=0
+org_rows="$(bash "$HERE/../reference/ecosystem-org-record.sh" --root "$tree" 2>/dev/null)" || org_rc=$?
+((org_rc == 0 || org_rc == 3)) || bash "$HERE/../reference/ecosystem-org-record.sh" --root "$tree" >/dev/null
+plan="$(node "$HERE/provision-prerequisites.mjs" list "$tree" "$org_rows")" || exit 1
 [[ -n "$plan" ]] || exit 0
 
 status=0

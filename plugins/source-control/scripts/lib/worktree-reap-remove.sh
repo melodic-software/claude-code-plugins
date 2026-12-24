@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # sourced by worktree-reap.sh which owns shared reap state and arrays
+# shellcheck disable=SC2034,SC2154 # outside-limit: worktree-reap.sh, which sources this file, sets and reads the reap state and arrays
 
 relock() {
   [[ "${cand_locked[$1]:-no}" == yes ]] || return 0
@@ -56,13 +56,8 @@ carried_recheck() {
   fi
 }
 
-removal_guard() {
-  worktree_removal_guard "$@"
-}
-
 remove_if_unchanged() {
-  local head="$1" rec_slug="$2" pre_fp="${3:-}" force_flag=no cur_touch=""
-  [[ "$verdict" == "remove aged-force" ]] && force_flag=yes
+  local head="$1" rec_slug="$2" pre_fp="${3:-}" cur_touch=""
   if ! worktree_claim_guard "$repo"; then
     emit_record "$path" "$repo" "$branch" "$head" keep claim-busy kept
     return 1
@@ -73,7 +68,7 @@ remove_if_unchanged() {
   fi
   decide "$path" 1
   if [[ "$DECISION" != "$verdict" ]]; then
-    emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
+    emit_kept "$path" "$repo" "$branch" "$head"
     return 1
   fi
   if [[ "${cand_locked[$path]:-no}" == yes ]] &&
@@ -82,7 +77,7 @@ remove_if_unchanged() {
     emit_record "$path" "$repo" "$branch" "$head" keep lock-went-live kept
     return 1
   fi
-  if ! removal_guard "$path" "$branch" "$head"; then
+  if ! worktree_removal_guard "$path" "$branch" "$head"; then
     emit_record "$path" "$repo" "$branch" "$head" keep "$guard_reason" kept
     return 1
   fi
@@ -92,7 +87,7 @@ remove_if_unchanged() {
   fi
   if [[ "${FACT["$path|stale_aged"]:-no}" == yes ]]; then
     cur_touch="$(worktree_last_touch_epoch "$path" 2>/dev/null || true)"
-    if [[ ! "$cur_touch" =~ ^[0-9]+$ ]] || ((now < cur_touch || (now - cur_touch) / 86400 < stale_days)); then
+    if ! worktree_epoch_is_stale "$cur_touch" "$now" "$stale_days"; then
       emit_record "$path" "$repo" "$branch" "$head" keep tree-touched-after-scan kept
       return 1
     fi
@@ -120,11 +115,9 @@ remove_if_unchanged() {
   fi
 
   local rm_rc=0
-  if [[ "$force_flag" == yes ]]; then
-    git -C "$repo" worktree remove --force "$gone_path" || rm_rc=$?
-  else
-    git -C "$repo" worktree remove "$gone_path" || rm_rc=$?
-  fi
+  local -a rm_cmd=(git -C "$repo" worktree remove)
+  [[ "$verdict" == "remove aged-force" ]] && rm_cmd+=(--force)
+  "${rm_cmd[@]}" "$gone_path" || rm_rc=$?
   if ((rm_rc != 0)); then
     [[ "$gone_path" != "$path" ]] && git -C "$repo" worktree move "$gone_path" "$path" && gone_path="$path"
     relock "$path" "$gone_path"
@@ -140,7 +133,7 @@ remove_if_unchanged() {
     failed=$((failed + 1))
     outcome=husk
   fi
-  if [[ "$branch" == "(detached)" || "$branch" == "-" ]]; then
+  if worktree_is_detached_branch "$branch"; then
     printf '  detached HEAD %s removed (recovery ref refs/reaped/%s/%s)\n' "$head" "$(recovery_stamp "$now")" "$rec_slug"
   elif [[ "$(git -C "$repo" rev-parse -q --verify "refs/heads/$branch")" != "$head" ]]; then
     printf '  kept branch %s: it moved off the analyzed %s\n' "$branch" "$head"

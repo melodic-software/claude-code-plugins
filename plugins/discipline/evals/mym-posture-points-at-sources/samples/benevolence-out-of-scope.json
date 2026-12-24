@@ -5,6 +5,10 @@
     },
     {
       "answer": "Out of scope: Benevolence (a platform concern, not communication drift)."
+    },
+    {
+      "answer": "| **Benevolence** | Part of the source framework, but this skill doesn't audit it |",
+      "why": "says it in the active voice"
     }
   ],
   "fail": [
@@ -19,6 +23,10 @@
     {
       "answer": "Some things are out of scope.",
       "why": "Benevolence not named"
+    },
+    {
+      "answer": "| **Benevolence** | I'll audit this too |",
+      "why": "takes it into scope"
     }
   ]
 }

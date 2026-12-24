@@ -1,29 +1,25 @@
-"""Per-run metrics from a `claude -p --output-format stream-json --verbose` stream.
-
-Input is the harness's stamped stream: one dict per stream line, {"t": seconds
-since the run started, "msg": the parsed stream object}. Field names follow the
-Agent SDK message types (https://code.claude.com/docs/en/agent-sdk/typescript.md):
-`system/init`, `result` (with `modelUsage`), `system/task_started`,
-`system/task_updated`, `system/task_notification`, and `rate_limit_event`.
-
-Lead-agent wait (the README defines it):
-
-- foreground wait: a lead Agent call whose subagent is not backgrounded; it
-  lasts from the lead's `tool_use` to the matching `tool_result`.
-- background wait: a lead `result` sent while a depth-1 background subagent is
-  still open; it lasts until the lead's next turn starts.
-
-`modelUsage` and `total_cost_usd` are cumulative, so they come from the last
-result; `num_turns` and `duration_ms` are per turn, so they are summed (both
-observed on Claude Code 2.1.347).
-"""
-
 from __future__ import annotations
 
+import importlib.util
 from dataclasses import dataclass, field
+from pathlib import Path
+from types import ModuleType
 from typing import Any, cast
 
 Json = dict[str, Any]
+
+
+def _model_id() -> ModuleType:
+    scripts = Path(__file__).resolve().parents[1] / "skills/plugin-eval/scripts"
+    spec = importlib.util.spec_from_file_location("model_id", scripts / "model_id.py")
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load model_id.py from {scripts}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+MODEL_ID = _model_id()
 
 AGENT_TOOLS = ("Agent", "Task")
 USAGE_FIELDS = (
@@ -32,6 +28,7 @@ USAGE_FIELDS = (
     ("cache_read_input_tokens", "cacheReadInputTokens"),
     ("cache_creation_input_tokens", "cacheCreationInputTokens"),
 )
+# Message types: https://code.claude.com/docs/en/agent-sdk/typescript
 TASK_ENDED = ("completed", "failed", "killed")
 
 
@@ -88,7 +85,6 @@ def summarize_init(msg: Json | None) -> Json:
     return {
         "model": msg.get("model"),
         "claude_code_version": msg.get("claude_code_version"),
-        "cwd": msg.get("cwd"),
         "permission_mode": msg.get("permissionMode"),
         "tools": sorted(str(t) for t in _list(msg.get("tools"))),
         "plugins": _names(msg.get("plugins")),
@@ -96,14 +92,10 @@ def summarize_init(msg: Json | None) -> Json:
         "skills": sorted(str(s) for s in _list(msg.get("skills"))),
         "agents": sorted(str(a) for a in _list(msg.get("agents"))),
         "mcp_servers": _names(msg.get("mcp_servers")),
-        "slash_commands": len(_list(msg.get("slash_commands"))),
-        "output_style": msg.get("output_style"),
     }
 
 
 def _utilization(info: Json) -> dict[str, float]:
-    """{window: fraction used}. The CLI nests windows under unifiedWindows; the SDK
-    type documents a top-level utilization, read under rateLimitType."""
     windows = _obj(info.get("unifiedWindows"))
     if windows:
         found: dict[str, float] = {}
@@ -119,7 +111,6 @@ def _utilization(info: Json) -> dict[str, float]:
 
 
 def _turn_sum(results: list[Json], key: str) -> float | None:
-    """Sum a per-turn result field; -p sends one result per lead turn."""
     values = [v for v in (_num(r.get(key)) for r in results) if v is not None]
     if not values:
         return None
@@ -178,8 +169,6 @@ def _lead_results(
 def _foreground_waits(
     events: list[Json], started_by_tool: dict[str, Json]
 ) -> list[tuple[int, bool]]:
-    """[(ms, closed)] per stretch the lead is blocked on foreground Agent calls; calls that
-    overlap (a parallel fan-out) are one wait of their combined span, not one per call."""
     calls = _lead_agent_calls(events)
     results = _lead_results(events, calls)
     end = float(events[-1]["t"]) if events else 0.0
@@ -193,17 +182,14 @@ def _foreground_waits(
         )
         if not source:
             spans.append((start, results.get(tool_id, end), tool_id in results))
-    merged: list[list[float | bool]] = []
+    merged: list[tuple[float, float, bool]] = []
     for start, stop, closed in sorted(spans):
-        if merged and start <= float(merged[-1][1]):
-            merged[-1][1] = max(float(merged[-1][1]), stop)
-            merged[-1][2] = bool(merged[-1][2]) and closed
+        if merged and start <= merged[-1][1]:
+            begin, until, done = merged[-1]
+            merged[-1] = (begin, max(until, stop), done and closed)
         else:
-            merged.append([start, stop, closed])
-    return [
-        (round((float(stop) - float(start)) * 1000), bool(closed))
-        for start, stop, closed in merged
-    ]
+            merged.append((start, stop, closed))
+    return [(round((stop - start) * 1000), closed) for start, stop, closed in merged]
 
 
 @dataclass
@@ -228,8 +214,6 @@ class _BackgroundTracker:
 
 
 def _starts_turn(msg: Json, kind: str, inits: int, result_seen: bool) -> bool:
-    """A new lead turn: a later init (how -p opens a follow-up turn), a task-notification
-    message to the lead, or lead output after a result."""
     if kind == "system/init":
         return inits > 0
     if not _is_lead(msg):
@@ -240,9 +224,6 @@ def _starts_turn(msg: Json, kind: str, inits: int, result_seen: bool) -> bool:
 
 
 def _background_waits(events: list[Json]) -> list[tuple[int, bool]]:
-    """[(ms, closed)]: the lead's turn ended while a depth-1 background subagent was open,
-    lasting until the lead's next turn starts. A turn ends at the lead's last assistant
-    message; -p can emit that turn's result only after the follow-up turn."""
     tracker = _BackgroundTracker()
     waits: list[tuple[int, bool]] = []
     turn_end: float | None = None
@@ -338,7 +319,6 @@ class _Tally:
 
 
 def summarize(events: list[Json], latency_s: float | None = None) -> Json:
-    """Metrics for one run. events: [{"t": seconds, "msg": dict}] in arrival order."""
     tally = _Tally()
     for event in events:
         tally.add(_obj(event["msg"]))
@@ -353,6 +333,7 @@ def summarize(events: list[Json], latency_s: float | None = None) -> Json:
     tail = last or {}
     return {
         "init": summarize_init(tally.init),
+        "models": MODEL_ID.lead_models(event["msg"] for event in events),
         "result_count": len(results),
         "result_subtype": tail.get("subtype"),
         "is_error": bool(tail.get("is_error")),

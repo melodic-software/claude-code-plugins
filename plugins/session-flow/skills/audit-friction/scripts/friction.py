@@ -45,15 +45,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-SKILL_DIR = Path(__file__).resolve().parents[1]
-COLLECTOR = SKILL_DIR.parents[1] / "scripts"
-sys.path.insert(0, str(COLLECTOR))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 
-import census  # type: ignore[import-not-found]  # noqa: E402
-import collect  # type: ignore[import-not-found]  # noqa: E402
-import publish  # type: ignore[import-not-found]  # noqa: E402
-import transcript_run  # type: ignore[import-not-found]  # noqa: E402
-import transcript_sources  # type: ignore[import-not-found]  # noqa: E402
+import census  # type: ignore[import-not-found]  # false-positive: the path is set above
+import collect  # type: ignore[import-not-found]  # false-positive: the path is set above
+import publish  # type: ignore[import-not-found]  # false-positive: the path is set above
+import transcript_run  # type: ignore[import-not-found]  # false-positive: the path is set above
+import transcript_sources  # type: ignore[import-not-found]  # false-positive: the path is set above
 
 MINE_SCHEMA = "audit-friction.mine/v1"
 CAUSE_SCHEMA = "audit-friction.cause/v1"
@@ -151,17 +149,12 @@ def class_hint(key: str) -> str | None:
     return next((cls for prefix, cls in CLASS_HINTS if key.startswith(prefix)), None)
 
 
+def baselines_dir(data_dir: Path) -> Path:
+    return data_dir / "audit-friction" / "baselines"
+
+
 def _day(value: str) -> datetime:
     return datetime.strptime(value, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-
-
-def _ts(value: object) -> float | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        return None
 
 
 def collect_source(
@@ -208,7 +201,7 @@ def selected(record: dict[str, Any], window: SelectionWindow) -> bool:
         return False
     raw_block: Any = record.get("time")
     block: dict[str, Any] = raw_block if isinstance(raw_block, dict) else {}
-    start, end = _ts(block.get("start")), _ts(block.get("end"))
+    start, end = census.epoch(block.get("start")), census.epoch(block.get("end"))
     if (
         end is None
         or end < window.since
@@ -508,12 +501,7 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         census.write_atomic(Path(args.out), payload)
         written.append(args.out)
     if args.save_baseline:
-        path = (
-            data_dir
-            / "audit-friction"
-            / "baselines"
-            / f"{now.strftime('%Y%m%dT%H%M%S%fZ')}.json"
-        )
+        path = baselines_dir(data_dir) / f"{now.strftime('%Y%m%dT%H%M%S%fZ')}.json"
         census.write_atomic(path, payload)
         written.append(str(path))
     data["written"] = written
@@ -526,11 +514,16 @@ def cmd_mine(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     )
 
 
-def load_payload(path: str) -> dict:
-    payload = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(payload, dict) or payload.get("schema") != MINE_SCHEMA:
+def load_payload(path: str) -> dict[str, Any]:
+    raw: Any = json.loads(Path(path).read_text(encoding="utf-8"))
+    payload: dict[str, Any] = raw if isinstance(raw, dict) else {}
+    if payload.get("schema") != MINE_SCHEMA:
         raise ValueError(f"{path}: not an {MINE_SCHEMA} file")
-    return payload["data"]
+    raw_data: Any = payload.get("data")
+    data: dict[str, Any] = raw_data if isinstance(raw_data, dict) else {}
+    if not data:
+        raise ValueError(f"{path}: holds no `data` object, or an empty one")
+    return data
 
 
 def parse_rules(text: str) -> list[dict]:
@@ -786,7 +779,7 @@ def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
         current = load_payload(args.current)
         baseline_path = args.baseline
         if baseline_path is None:
-            folder = Path(args.data_dir) / "audit-friction" / "baselines"
+            folder = baselines_dir(Path(args.data_dir))
             older = sorted(
                 p
                 for p in folder.glob("*.json")
@@ -804,7 +797,7 @@ def cmd_diff(args: argparse.Namespace, md_out: Callable[[str], str]) -> int:
     except (OSError, ValueError) as exc:
         return emit(Envelope(DIFF_SCHEMA, "error", str(exc), {}), 2)
 
-    def rates(data: dict) -> dict[tuple[str, str], dict]:
+    def rates(data: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
         return {(r["side"], r["key"]): r for r in data["rows"]}
 
     before, after = rates(baseline), rates(current)

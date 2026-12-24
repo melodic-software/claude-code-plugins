@@ -14,7 +14,6 @@ hook::data_json_to() {
   local __hu_dj_dest="$1" __hu_dj_tool="$2" __hu_dj_file="$3" __hu_dj_changed="$4"
   shift 4
   local __hu_dj_stdin="{" __hu_dj_sep=""
-  # shellcheck disable=SC2016  # jq program text: $tool and $file are jq's own variables
   local __hu_dj_prog='{tool:$tool,file:$file}'
   local __hu_dj_fallback='{"tool":"","file":""'
   local -a __hu_dj_args=(--arg tool "$__hu_dj_tool" --arg file "$__hu_dj_file"
@@ -41,7 +40,6 @@ hook::data_json_to() {
   done
   __hu_dj_stdin+="}"
   __hu_dj_fallback+="}"
-  # shellcheck disable=SC2016  # jq program text: $changed is jq's own variable
   __hu_dj_prog+=' + (if $changed == "" then {} else {changed: ($changed == "true")} end)'
   local __hu_dj_out=""
   __hu_dj_out=$(printf '%s' "$__hu_dj_stdin" |
@@ -106,7 +104,7 @@ hook::emit_telemetry() {
     [[ $- == *f* ]] || corr_glob=1
     set -f
     local IFS='"'
-    # shellcheck disable=SC2206 # splitting on IFS='"' is the whole point
+    # shellcheck disable=SC2206 # false-positive: set -f and IFS make this split exact
     corr_parts=($corr_t)
     ((corr_glob)) && set +f
     IFS=$' \t\n'

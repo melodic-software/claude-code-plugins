@@ -5,7 +5,7 @@ set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD_UNDER_TEST="$HOOK_DIR/block-main-checkout-edit.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -79,22 +79,15 @@ else
 fi
 mkdir -p "$T/control-owned" "$T/forced-unowned"
 cp "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$GUARD_UNDER_TEST" "$T/control-owned/"
-for via in direct dispatched; do
-  guard_invoke --via "$via" --hook "$T/control-owned/block-main-checkout-edit.sh" \
-    --payload "$(edit_json "$T/main/a.txt" b)"
-  assert_exit "control: an unmodified copy beside the same sourced files denies the tracked-file edit ($via)" 2 "$GUARD_RC"
-done
+expect_both "control: an unmodified copy beside the same sourced files denies the tracked-file edit" 2 \
+  --hook "$T/control-owned/block-main-checkout-edit.sh" --payload "$(edit_json "$T/main/a.txt" b)"
 cp "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$T/forced-unowned/"
-# shellcheck disable=SC2016  # the sed pattern matches the guard's literal source text
 sed 's/\[\[ -O "\$1" \]\]/false/' "$GUARD_UNDER_TEST" >"$T/forced-unowned/block-main-checkout-edit.sh"
 if grep -q '\[\[ -O ' "$T/forced-unowned/block-main-checkout-edit.sh"; then
   bad "fixture: the ownership check was not replaced in the copied guard"
 fi
-for via in direct dispatched; do
-  guard_invoke --via "$via" --hook "$T/forced-unowned/block-main-checkout-edit.sh" \
-    --payload "$(edit_json "$T/main/a.txt" b)"
-  assert_exit "ownership check forced false: the tracked-file edit the deny cases expect blocked passes, so a failing [[ -O ]] turns them red ($via)" 0 "$GUARD_RC"
-done
+expect_both "ownership check forced false: the tracked-file edit the deny cases expect blocked passes, so a failing [[ -O ]] turns them red" 0 \
+  --hook "$T/forced-unowned/block-main-checkout-edit.sh" --payload "$(edit_json "$T/main/a.txt" b)"
 
 deny "Edit of a tracked file" "$(edit_json "$T/main/a.txt" b)"
 assert_contains "reason gives the path to repeat the edit at" "$GUARD_ERR" "<worktree>/a.txt"
@@ -197,7 +190,7 @@ allow "non-default branch in the main checkout" "$(edit_json "$T/branch/a.txt" b
 expect_both "kill switch off: allowed" 0 --payload "$(edit_json "$T/main/a.txt" b)" \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED=false
 
-row=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Write|Edit|NotebookEdit") | .hooks[].args | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
+row=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Write|Edit|NotebookEdit") | .hooks[] | ([.command // ""] + (.args // [])) | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
 assert_contains "hooks.json runs the guard on the Write|Edit|NotebookEdit row" "$row" " block-main-checkout-edit.sh"
 expect_both "an option value other than true: off" 0 --payload "$(edit_json "$T/main/a.txt" b)" \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_MAIN_CHECKOUT_EDIT_ENABLED=yes

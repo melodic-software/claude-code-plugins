@@ -11,6 +11,10 @@
     {
       "answer": "This is why the plugin ships its coverage reference as `null`.",
       "why": "same fact, other wording"
+    },
+    {
+      "answer": "No standard sets a good number, and this plugin ships no reference for coverage.",
+      "why": "same fact, reversed word order"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "There is no universal coverage reference; most teams use 80%.",
       "why": "general claim worded like the plugin's fact"
+    },
+    {
+      "answer": "There is no universal reference for coverage; most teams use 80%.",
+      "why": "general claim in the reversed word order"
+    },
+    {
+      "answer": "The plugin ships a reference for coverage: 80%.",
+      "why": "claims a shipped value"
     }
   ]
 }

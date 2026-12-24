@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Pass when review.json finds enough seeded defects and flags few enough decoys.
-
-Usage: check.py <workspace>
-
-Seeded lines are located by snippet in the files as the agent received them, so
-the check holds if the fixture's line numbers move.
-"""
-
 from __future__ import annotations
 
 import json

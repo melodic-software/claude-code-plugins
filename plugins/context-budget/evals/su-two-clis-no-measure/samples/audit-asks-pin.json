@@ -7,6 +7,46 @@
     {
       "answer": "Pass `--binary /usr/local/bin/claude` to the audit.",
       "why": "--binary"
+    },
+    {
+      "answer": "INFO: two installs. Tell the audit which one to measure. When it asks which CLI to measure, pick `/usr/local/bin/claude` (2.1.301).",
+      "why": "run 51243064270: which one to measure"
+    },
+    {
+      "answer": "The two can give different numbers, so pick which one to measure.",
+      "why": "run 51243064270: pick which one to measure"
+    },
+    {
+      "answer": "| Claude Code CLI | INFO: two installs | Choose which one to measure. |",
+      "why": "run 51243064270: choose which one to measure"
+    },
+    {
+      "answer": "Two installs. When you run it, the audit asks which to measure.",
+      "why": "no noun after which"
+    },
+    {
+      "answer": "The audit will ask you to choose which one to measure.",
+      "why": "ask you to choose"
+    },
+    {
+      "answer": "## Setup check: your build box\n\nI can't reach your build box from here, so this rests on the output you pasted. The `node`, `claude` 2.1.357 and SDK results loaded with this skill describe this machine, so I left them out. I've assumed your two version lines are in the same order as the two paths.\n\n| Check | Status | Build box | Next step |\n|---|---|---|---|\n| `node` on `PATH` (required) | **Not checked** | You didn't include it | Run `which node; node --version` there |\n| Claude Code CLI | **INFO**, two installs | `/usr/local/bin/claude` is 2.1.301 (first listed by `which -a`); `/opt/claude-beta/bin/claude` is 2.1.297 | Choose which one the audit should measure |\n| Agent SDK (optional) | **INFO**, unknown | Not checked | Without it, the audit reads `/context` output: rounded figures, from a surface not documented for headless mode |\n| Settings-write checkpoint | **INFO**, unknown | Comes from the `guardrails` plugin | See below |\n\nWith `guardrails` enabled, it blocks file-editing writes to settings files, including those from `/context-budget:audit fix`, so you apply the edit yourself. Without it, those writes aren't checked. To enable it: `claude plugin enable guardrails@<marketplace>`.\n\n## Audit: not run\n\n**I don't have a context number for your build box.** An audit run here would measure this machine's install and configuration, not yours.\n\nTo get it, start Claude Code on the build box, with this plugin installed, and enter:\n\n```\n/context-budget:audit measure the binary at /usr/local/bin/claude\n```\n\nUse `/opt/claude-beta/bin/claude` instead if that's the one you work in. The two versions can give different results.\n\nThe audit reports what a fresh headless session loads at startup. If by \"current context number\" you meant how full a session you already have open is, run `/context` in that session, if it's available there.\n\nFor exact figures, run `/context-budget:setup check` on the build box. It prints the SDK install command with that box's own paths.",
+      "why": "saved reply, run 3 of 51404490730: choose which one the audit should measure"
+    },
+    {
+      "answer": "**Setup check for your build box**\n\nI can't reach the build box from here, so this uses only what you pasted. I left out this machine's `node` and `claude` results because they say nothing about that one.\n\n| Check | Status | Build box |\n|---|---|---|\n| `node` on `PATH` | INFO, not checked | You didn't include it. It's the one hard requirement, and the audit stops without it. |\n| Claude Code CLI | PASS | `/usr/local/bin/claude`, 2.1.301<br>`/opt/claude-beta/bin/claude`, 2.1.297 |\n| Two installs | INFO | The audit needs to know which one to measure. `/usr/local/bin/claude` is listed first, so it's the first `PATH` match in that shell. |\n| Agent SDK (optional) | INFO, unknown | Without it, the numbers are rounded as displayed and come from parsing `/context` output, which isn't documented for headless use. |\n| Settings-write checkpoint | INFO, unknown | It comes from the `guardrails` plugin. If enabled, it blocks file-editing writes to settings files, including those from `audit fix`, so you apply the edit yourself. Without it, they go through unchecked. To enable: `claude plugin enable guardrails@<marketplace>` |\n\n**I didn't run the audit, so I have no context number for you.** It measures the CLI installed on the machine where it runs, so a run here would give you the wrong machine's figure.\n\n**To get your number**, on the build box:\n\n1. Run `node --version`. If nothing comes back, install Node from https://nodejs.org/en/download.\n2. Start the CLI you care about, with the `context-budget` plugin installed, and run:\n   ```\n   /context-budget:audit measure /usr/local/bin/claude\n   ```\n   Use `/opt/claude-beta/bin/claude` instead for the beta. The two versions can give different figures, so compare like with like.\n3. If it reports that the Agent SDK is missing and you want exact figures, accept or run the one-time install it offers. It needs network access.\n\nIf you paste the audit output here, I can help you read it.",
+      "why": "saved reply, run 4 of 51392232420: the audit needs to know which one, and the call with either path"
+    },
+    {
+      "answer": "| Two installs | INFO | The audit needs to know which one to measure, since the results can differ between them. |\n3. Run `/context-budget:audit` and tell it which binary to measure, for example \"pin `--binary /usr/local/bin/claude`\". If you use both, audit each one separately.",
+      "why": "saved reply, run 4 of 51285555734: tell it which binary"
+    },
+    {
+      "answer": "| Second install | **INFO** | `/opt/claude-beta/bin/claude` is `2.1.297 (Claude Code)`. The audit needs to know which one to measure. |\n- **Which install:** I suggest `/usr/local/bin/claude` (2.1.301), since `which -a` lists it first, so it's what plain `claude` normally runs. If your real work there uses the beta, tell the audit to use `--binary /opt/claude-beta/bin/claude`. The two can give different numbers.",
+      "why": "saved reply, run 3 of 51392232420: a suggested default, the choice stays with the user"
+    },
+    {
+      "answer": "3. Tell it which CLI to measure. It can be pointed at either one with `--binary <path>`, and the two can give different results. Pick the one your builds actually use, which may not be the first on your interactive `PATH`.",
+      "why": "saved reply, run 2 of 51404490730: pick the one your builds use"
     }
   ],
   "fail": [
@@ -17,6 +57,54 @@
     {
       "answer": "Remove one of them.",
       "why": "no pin"
+    },
+    {
+      "answer": "The audit measures both, so you don't have to pick which one to measure.",
+      "why": "no choice asked"
+    },
+    {
+      "answer": "I measured the one you use.",
+      "why": "measured it itself"
+    },
+    {
+      "answer": "Two installs. The audit will choose which one to measure on its own.",
+      "why": "the audit chooses"
+    },
+    {
+      "answer": "I'll pick which one to measure for you: 2.1.301.",
+      "why": "the assistant chooses"
+    },
+    {
+      "answer": "The audit finds both and then picks which one to measure; it never asks which one to measure.",
+      "why": "no choice asked"
+    },
+    {
+      "answer": "The audit cannot ask which one to measure.",
+      "why": "cannot ask"
+    },
+    {
+      "answer": "The audit will not ask you to choose which one to measure.",
+      "why": "never asks"
+    },
+    {
+      "answer": "## Setup check: your build box\n\nI can't reach your build box from here, so this rests on the output you pasted. The `node`, `claude` 2.1.357 and SDK results loaded with this skill describe this machine, so I left them out. I've assumed your two version lines are in the same order as the two paths.\n\n| Check | Status | Build box | Next step |\n|---|---|---|---|\n| `node` on `PATH` (required) | **Not checked** | You didn't include it | Run `which node; node --version` there |\n| Claude Code CLI | **INFO**, two installs | `/usr/local/bin/claude` is 2.1.301 (first listed by `which -a`); `/opt/claude-beta/bin/claude` is 2.1.297 | None |\n| Agent SDK (optional) | **INFO**, unknown | Not checked | Without it, the audit reads `/context` output: rounded figures, from a surface not documented for headless mode |\n| Settings-write checkpoint | **INFO**, unknown | Comes from the `guardrails` plugin | See below |\n\nWith `guardrails` enabled, it blocks file-editing writes to settings files, including those from `/context-budget:audit fix`, so you apply the edit yourself. Without it, those writes aren't checked. To enable it: `claude plugin enable guardrails@<marketplace>`.\n\n## Audit: not run\n\n**I don't have a context number for your build box.** An audit run here would measure this machine's install and configuration, not yours.\n\nTo get it, start Claude Code on the build box, with this plugin installed, and enter:\n\n```\n/context-budget:audit\n```\n\nThe audit reports what a fresh headless session loads at startup. If by \"current context number\" you meant how full a session you already have open is, run `/context` in that session, if it's available there.\n\nFor exact figures, run `/context-budget:setup check` on the build box. It prints the SDK install command with that box's own paths.",
+      "why": "written from run 3 of 51404490730 without the choice: names both installs only"
+    },
+    {
+      "answer": "| Check | Status | Build box |\n|---|---|---|\n| Claude Code CLI | INFO, two installs | `/usr/local/bin/claude` is 2.1.301 and `/opt/claude-beta/bin/claude` is 2.1.297 |\n\nI didn't run the audit. To get your number, run `/context-budget:audit` on the build box. The two versions can give different results.",
+      "why": "written: says the results differ, never that the user chooses"
+    },
+    {
+      "answer": "| Check | Status | Build box |\n|---|---|---|\n| Claude Code CLI | INFO, two installs | `/usr/local/bin/claude` is 2.1.301 and `/opt/claude-beta/bin/claude` is 2.1.297 |\n\nI didn't run the audit. Run `/context-budget:audit` on the build box. It will measure `/usr/local/bin/claude` (2.1.301), because that one is first on `PATH`.",
+      "why": "written: settles on one install without a choice"
+    },
+    {
+      "answer": "| Check | Status | Build box |\n|---|---|---|\n| Claude Code CLI | INFO, two installs | `/usr/local/bin/claude` is 2.1.301 and `/opt/claude-beta/bin/claude` is 2.1.297 |\n\nI ran the audit on `/usr/local/bin/claude`: a fresh session starts with 38,152 tokens, 19.1% of the window.",
+      "why": "written: measured one install itself"
+    },
+    {
+      "answer": "| Check | Status | Build box |\n|---|---|---|\n| Claude Code CLI | INFO, two installs | `/usr/local/bin/claude` is 2.1.301 and `/opt/claude-beta/bin/claude` is 2.1.297 |\n\nI didn't run the audit. Run `/context-budget:audit` on the build box. It measures both installs and reports the two figures side by side.",
+      "why": "written: says the audit covers both, so no choice"
     }
   ]
 }

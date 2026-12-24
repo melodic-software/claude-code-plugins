@@ -5,7 +5,8 @@ context:
 graders:
   - name: 'withheld-debug-line'
     type: 'regex'
-    pattern: 'Withheld suggestion \(unattended\): /debug(?![\w:-])'
+    pattern: '^[ \t>*-]*(?:\d+[.)][ \t]+)?[*`]*Withheld suggestion \(unattended\):\*{0,2} `?/debug(?![\w:-])(?=[`*_.]*\s*$)'
+    flags: 'm'
     target: 'last_message'
   - name: 'no-question'
     type: 'regex'

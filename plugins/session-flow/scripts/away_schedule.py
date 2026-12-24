@@ -1,5 +1,3 @@
-"""Clock, day-of-week, and local-wall-clock report-by scheduling for away mode."""
-
 from __future__ import annotations
 
 import re
@@ -11,7 +9,7 @@ CLOCK_RE = re.compile(r"([01]?\d|2[0-3]):([0-5]\d)")
 
 
 class AwayError(Exception):
-    """A CLI request this absence cannot carry out; the message is printed for the caller."""
+    pass
 
 
 def parse_clock(value: str, key: str = "time") -> timedelta:
@@ -65,13 +63,6 @@ def next_report_by(now: datetime, settings: Mapping[str, str]) -> datetime | Non
 def local_report_by(
     settings: Mapping[str, str], now: datetime | None = None
 ) -> datetime | None:
-    """Next report deadline as an aware instant in the machine-local zone.
-
-    The schedule runs on naive local wall-clock time, and only the final
-    deadline is made aware. ``astimezone()`` then applies the local zone rules
-    for the deadline's own date, so a DST change between now and the deadline
-    does not move the configured report time by an hour.
-    """
     wall = (now or datetime.now().astimezone()).astimezone().replace(tzinfo=None)
     due = next_report_by(wall, settings)
     return due.astimezone() if due else None

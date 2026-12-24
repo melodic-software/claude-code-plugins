@@ -1,32 +1,4 @@
 #!/usr/bin/env python3
-"""Standing gate: SOURCES.md, the digest files and the source agree on headings and units.
-
-Reads a slice directory holding source.md (or source.txt), SOURCES.md and digests/*.md.
-Lists every heading in the source, both `#` lines and `<h1>`-`<h6>` tags carrying an
-`id`, skipping fenced code. Then checks that:
-
-- the `## Headings` table of SOURCES.md lists exactly those headings (line, level);
-- the `## Digest map` ranges are contiguous, start at line 1, end at the last source
-  line, and each unit starts at the pre-H2 introduction or at an H2 of either form;
-- the digest map rows, the files in digests/ and the `## Status` rows name the same
-  digest files.
-
-SOURCES.md shape the gate reads (column 1 is what it parses):
-
-  ## Headings        | line | level | text |      level is `2` or `H2`
-  ## Digest map      | digest file | lines |      lines is `START-END`
-  ## Status          - [ ] NN-slug.md ...
-
-Any disagreement, a missing section or zero parsed rows is a failure naming the
-mismatch, never a skip.
-
-Exit codes:
-  0  parity
-  1  one or more named mismatches
-  2  unusable input
-
-Stdlib only. Python 3.9+.
-"""
 
 from __future__ import annotations
 
@@ -35,10 +7,11 @@ import re
 import sys
 from pathlib import Path
 
-sys.dont_write_bytecode = True
+if not sys.dont_write_bytecode:
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 
-from gates import headings  # noqa: E402  (the plugin's shared gate primitives)
+from gates import headings
 
 PROG = "check-sources-parity"
 EPILOG = """\
@@ -75,16 +48,8 @@ def source_lines(text):
 
 def source_headings(lines):
     found = []
-    fence = None
-    for number, line in enumerate(lines, 1):
-        m = FENCE.match(line)
-        if fence:
-            if headings.closes_fence(m, fence):
-                fence = None
-            continue
-        if m:
-            fence = m.group(1)
-            continue
+    for index, line in headings.outside_fences(lines, FENCE):
+        number = index + 1
         m = MD_HEADING.match(line)
         if m:
             found.append((number, len(m.group(1)), (m.group(2) or "").strip()))

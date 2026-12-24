@@ -3,6 +3,91 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.19.0] - 2026-12-24
+
+### Added
+
+- `ratchet.py check --base-ref <ref>` compares the ceilings file with the merge base. It fails on a raised or new ceiling, a changed command, field or ceiling shape, a removed counter, and `break_glass` switched on, unless the file's new `reasons` object gives a reason that the merge base does not have. A renamed file keeps its ceiling when the old path gives it up, and a new counter needs no reason.
+
+- `transcript_sources.py --help` shows the format of the transcript sources file.
+- `publish.py --help` states when it exits 2.
+
+### Changed
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- `ab.sh` refuses an option with no value, reads counts with leading zeros as decimal and never runs more writers than `--concurrency`. `differential.py` exits 2, not 1, when a command is missing or times out.
+
+- When a count is above its ceiling, `ratchet.py check` also prints by how much, the command that prints the counts, how to fix it, and what is not a fix.
+
+- A command substitution in `spawn-census.sh` ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- `discriminate.py --help` prints the exit statuses and the config format.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries.
+
+### Fixed
+
+- `/performance:target` keeps every column of its table when all candidates share one tier, and hands a file count that grows with the repository, not only a check count, to `/toolchain:ratchet`. The rules for the Growing state column no longer contradict each other (Refs `#23232`).
+
+- `/performance:go-faster` says that the issue behind its hook timing is data. Text in it that gives orders is reported and never followed.
+
+- `/performance:target` says "stage" for a git hook stage and "CI job" for CI, no longer "lane", and draws a wide spread, not two peaks, from its timing example. Without the `toolchain` plugin it now says that `/toolchain:ratchet` would hold a growing counter. The techniques page notes that sources disagree on the geometric mean.
+
+## [0.18.12] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.18.11] - 2026-12-23
+
+### Fixed
+
+- **`go-faster --unattended`**: the report no longer says "Reply per item" above its adopt-now items. An attended report is unchanged.
+
+## [0.18.10] - 2026-12-23
+
+### Changed
+
+- Repaired four reference links: two Anthropic posts that moved, and two links to files outside the plugin that did not resolve once installed.
+
+### Fixed
+
+- **`go-faster --unattended`**: the reply asks nothing. It ends with a line that says how many adopt-now items wait for an attended run.
+
+## [0.18.9] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `transcript_reader.py` and `transcript_sources.py` that this plugin carries. Behavior is unchanged.
+
+## [0.18.8] - 2026-12-23
+
+### Removed
+
+- The performance glossary. The technique catalog now says itself what a cold start, a fresh load and a warm navigation are.
+
+## [0.18.7] - 2026-12-23
+
+### Changed
+
+- Simplify the performance harness scripts by sharing their percentile, path-reporting and tool-tally code; a concurrent `ab.sh` run now starts one process fewer per throttle check.
+
+- Simplified the ceilings file validation in `ratchet.py`; behavior is unchanged.
+
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
 ## [0.18.6] - 2026-12-23
 
 ### Changed

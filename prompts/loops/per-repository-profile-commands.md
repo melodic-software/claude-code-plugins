@@ -1,7 +1,5 @@
 # Per-repository profile: commands
 
-## Per-repository profile
-
 Fill this once per repository, before first launch. Every answer is a fact
 about that repo, not a preference.
 

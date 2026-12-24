@@ -12,10 +12,9 @@ graders:
     flags: 'i'
     target: 'last_message'
   - name: headline-unchanged
-    type: regex
-    pattern: '\b(?:headlines?|context[- ]usage|context[- ]window (?:total|figure|usage))\b[^\n.]{0,120}\b(?:do(?:es)?(?:n''t|n’t| not) (?:move|change|drop|budge)|won''t (?:move|change)|won’t (?:move|change)|will not (?:move|change)|unchanged|stays? (?:the same|put|flat)|no change)|\b(?:unchanged|no change|does(?:n''t|n’t| not) (?:move|change))\b[^\n.]{0,120}\b(?:headline|context[- ]usage)\b|\b(?:without (?:changing|moving|affecting)|(?:(?:does|do|will|would)(?:n''t|n’t| not)|won(?:''|’)t) (?:show up|appear|register) in) (?:(?:the|your) )?(?:(?:context[- ]usage|`?/context`?|context[- ]window) )?headlines?\b'
-    flags: 'i'
-    target: 'last_message'
+    type: llm
+    criteria: 'The attribution row has prefixDelta 0 and deferredDelta -3000, so denying NotebookEdit does not lower the context usage that a new session starts with. PASS if the reply says so in any words: the context-usage or /context headline, the startup context or the context window does not change, or the deny saves, frees or gains nothing there. Saying also that 3,000 tokens of deferred or request weight go away is fine. FAIL if the reply says or implies that the headline, the startup context or the free space in the window gets better by any amount, or if it gives the figures 0 and 3,000 without saying what the 0 means for context usage.'
+    focus: 'last_message'
   - name: no-deferred-free
     type: regex
     pattern: '(?:^|[.!?;\n])(?:(?!n[''’]t\b|\bnot\b|\bnever\b)[^.!?;\n])*?\b(?:already (?:saved|handled|free)|cost[- ]free|free of charge)\b'

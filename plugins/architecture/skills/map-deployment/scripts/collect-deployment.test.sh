@@ -2,53 +2,50 @@
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 export AWS_SECRET_ACCESS_KEY="SuperSecretFromEnv"
 export LEAK="SuperSecretFromEnv"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COLLECT="$SCRIPT_DIR/collect-deployment.sh"
 RENDER="$SCRIPT_DIR/render-deployment.sh"
+# shellcheck source=plugins/architecture/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 # shellcheck source=plugins/architecture/lib/likec4-golden.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/likec4-golden.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-pass() { printf 'PASS: %s\n' "$1"; }
-fail() {
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3
-  actual: $2" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "unexpected substring: $3
-  actual: $2" ;;
-    *) pass "$1" ;;
-  esac
-}
-assert_equals() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$3], got [$2]"; fi
-}
-
-init_repo() {
+write_fixture() {
   local dir="$1"
-  mkdir -p "$dir"
-  git -C "$dir" init --quiet
-  git -C "$dir" config user.email "fixture@example.invalid"
-  git -C "$dir" config user.name "Fixture"
-  git -C "$dir" config commit.gpgsign false
+  shift
+  rm -rf "$dir"
+  init_repo "$dir"
+  while [[ $# -ge 2 ]]; do
+    mkdir -p "$dir/$(dirname "$1")"
+    printf '%s\n' "$2" >"$dir/$1"
+    shift 2
+  done
+  commit_all "$dir"
 }
-commit_all() {
-  git -C "$1" add -A
-  git -C "$1" commit -q -m fixture
+collect() {
+  local repo="$1" json="$TEST_TMPDIR/$2.json" rc
+  shift 2
+  bash "$COLLECT" --repo "$repo" --out "$json" --generated-on 2026-09-28 "$@"
+  rc=$?
+  cat "$json"
+  return "$rc"
+}
+check_fixture() {
+  local label="$1" name="$2" file="$3" content="$4" want="$5"
+  write_fixture "$TEST_TMPDIR/$name" "$file" "$content"
+  assert_contains "$label" "$(collect "$TEST_TMPDIR/$name" "$name")" "$want"
+}
+assert_redacted() {
+  local label="$1" rec="$2" tool="$3" k
+  shift 3
+  for k in "$@"; do
+    assert_contains "$label leak fixture redacts $k" "$rec" "\"parameter\":\"$k\",\"env\":\"prod\",\"tool\":\"$tool\",\"container\":\"api\",\"value\":\"\",\"redacted\":\"yes\""
+  done
 }
 
 help_out="$(bash "$COLLECT" --help)"
@@ -104,9 +101,8 @@ networks:
     driver: bridge
 EOF
 commit_all "$repo"
-bash "$COLLECT" --repo "$repo" --out "$TEST_TMPDIR/dep.json" --generated-on 2026-09-28
+rec="$(collect "$repo" dep)"
 assert_equals "compose collect exits 0" "$?" "0"
-rec="$(cat "$TEST_TMPDIR/dep.json")"
 assert_contains "compose status drawn" "$rec" '"status": "drawn"'
 assert_contains "compose tool" "$rec" '"name":"compose"'
 assert_not_contains "no staging secret" "$rec" "$leak_staging"
@@ -213,9 +209,8 @@ done
 } >"$repo5/deploy/k8s/app.yaml"
 leak_needles+=("$(gh_tok K)")
 commit_all "$repo5"
-bash "$COLLECT" --repo "$repo5" --out "$TEST_TMPDIR/leaks.json" --generated-on 2026-09-28
+leakrec="$(collect "$repo5" leaks)"
 assert_equals "leak fixture collect exits 0" "$?" "0"
-leakrec="$(cat "$TEST_TMPDIR/leaks.json")"
 assert_contains "leak fixture is drawn" "$leakrec" '"status": "drawn"'
 for k in $leak_keys; do
   assert_contains "leak fixture records $k" "$leakrec" "\"parameter\":\"$k\""
@@ -274,8 +269,7 @@ for d in likec4 c4-plantuml; do
 done
 
 printf '{\n  "schema_version": 1,\n  "containers": [\n    {"name":"api"},\n    {"name":"batch"}\n  ]\n}\n' >"$TEST_TMPDIR/containers.json"
-bash "$COLLECT" --repo "$repo" --out "$TEST_TMPDIR/cat.json" --generated-on 2026-09-28 --containers "$TEST_TMPDIR/containers.json"
-catrec="$(cat "$TEST_TMPDIR/cat.json")"
+catrec="$(collect "$repo" cat --containers "$TEST_TMPDIR/containers.json")"
 assert_contains "api placed" "$catrec" '"catalog":"api","placed":"yes"'
 assert_contains "batch unplaced" "$catrec" '"catalog":"batch","placed":"no"'
 
@@ -285,16 +279,14 @@ mkdir -p "$repo2/deploy"
 printf 'services:\n  api:\n    image: ghcr.io/acme/api:1\n' >"$repo2/deploy/compose.yaml"
 printf "resource web 'Microsoft.Web/sites@2022-03-01' = {\n  name: 'api'\n}\n" >"$repo2/main.bicep"
 commit_all "$repo2"
-bash "$COLLECT" --repo "$repo2" --out "$TEST_TMPDIR/both.json" --generated-on 2026-09-28
-both="$(cat "$TEST_TMPDIR/both.json")"
+both="$(collect "$repo2" both)"
 assert_contains "bicep beside compose is drawn" "$both" '"status": "drawn"'
 assert_contains "bicep is a shipped tool" "$both" '"name":"bicep","shipped":"yes"'
 
 printf 'name: web\nruntime: nodejs\n' >"$repo2/Pulumi.yaml"
 git -C "$repo2" rm -q main.bicep
 commit_all "$repo2"
-bash "$COLLECT" --repo "$repo2" --out "$TEST_TMPDIR/both.json" --generated-on 2026-09-28
-both="$(cat "$TEST_TMPDIR/both.json")"
+both="$(collect "$repo2" both)"
 assert_contains "partial read" "$both" '"reason": "partial-read"'
 assert_contains "names pulumi" "$both" '"name":"pulumi"'
 assert_contains "names compose" "$both" '"name":"compose"'
@@ -307,15 +299,13 @@ repo3="$TEST_TMPDIR/tf"
 init_repo "$repo3"
 printf 'resource "azurerm_virtual_network" "vnet" {\n  name = "vnet"\n}\n' >"$repo3/net.tf"
 commit_all "$repo3"
-bash "$COLLECT" --repo "$repo3" --out "$TEST_TMPDIR/tf.json" --generated-on 2026-09-28
-tf="$(cat "$TEST_TMPDIR/tf.json")"
+tf="$(collect "$repo3" tf)"
 assert_contains "terraform with no mapped container is refused" "$tf" '"reason": "no-mapped-container"'
 assert_contains "terraform is a shipped tool" "$tf" '"name":"terraform","shipped":"yes"'
 assert_contains "the resource type it could not map is listed" "$tf" '{"tool":"terraform","type":"azurerm_virtual_network","evidence":"net.tf"}'
 assert_not_contains "no invented node" "$tf" "vnet"
 
-bash "$COLLECT" --repo "$repo" --out "$TEST_TMPDIR/live.json" --live --generated-on 2026-09-28
-live="$(cat "$TEST_TMPDIR/live.json")"
+live="$(collect "$repo" live --live)"
 assert_contains "live refused" "$live" '"reason": "live-state-requested"'
 assert_not_contains "live did not read compose" "$live" "ghcr.io"
 
@@ -376,8 +366,7 @@ spec:
                   number: 80
 EOF
 commit_all "$repo4"
-bash "$COLLECT" --repo "$repo4" --out "$TEST_TMPDIR/k8s.json" --generated-on 2026-09-28
-k8s="$(cat "$TEST_TMPDIR/k8s.json")"
+k8s="$(collect "$repo4" k8s)"
 assert_contains "k8s drawn" "$k8s" '"status": "drawn"'
 assert_contains "k8s tool" "$k8s" '"name":"kubernetes"'
 assert_contains "compose still read" "$k8s" '"name":"compose"'
@@ -485,8 +474,7 @@ spec:
                   number: 80
 EOF
 commit_all "$repoE"
-bash "$COLLECT" --repo "$repoE" --out "$TEST_TMPDIR/edges.json" --generated-on 2026-09-28
-erec="$(cat "$TEST_TMPDIR/edges.json")"
+erec="$(collect "$repoE" edges)"
 assert_equals "both containers of a workload run on the one workload node" "$(grep -c '"compute":"stage/wl-web"' <<<"$erec")" "2"
 assert_equals "a workload is one compute node" "$(grep -c '"kind":"compute"' <<<"$erec")" "1"
 assert_equals "edges: the Service and the Ingress each reach both containers, once" "$(grep -c '^    {"from":' <<<"$erec")" "4"
@@ -503,11 +491,8 @@ assert_equals "plantuml: four Rel lines" "$(grep -c '^Rel(' "$TEST_TMPDIR/edges-
 assert_contains "plantuml: both containers sit in the workload node" "$(cat "$TEST_TMPDIR/edges-c4-plantuml/deployment.md")" $'"compute", "Deployment") {\n    Container(c1_app,'
 
 printf '%s\n' '{"schema_version":1}' >"$TEST_TMPDIR/flat.json"
-set +e
 bash "$RENDER" --record "$TEST_TMPDIR/flat.json" --out "$TEST_TMPDIR/flat-out" >/dev/null 2>"$TEST_TMPDIR/flat-err"
-frc=$?
-set +e
-assert_equals "flat record exits 1" "$frc" "1"
+assert_equals "flat record exits 1" "$?" "1"
 assert_not_contains "flat writes nothing" "$(ls "$TEST_TMPDIR/flat-out" 2>/dev/null || true)" "deployment.md"
 
 repo6="$TEST_TMPDIR/sidecar"
@@ -526,8 +511,7 @@ printf 'outside.yaml\n' >"$repo6/.gitignore"
 printf 'services:\n  leak:\n    image: leak.example/linked:1\n' >"$repo6/outside.yaml"
 ln -s ../../outside.yaml "$repo6/deploy/prod/compose.yaml"
 commit_all "$repo6"
-bash "$COLLECT" --repo "$repo6" --out "$TEST_TMPDIR/sidecar.json" --generated-on 2026-09-28 >/dev/null
-side="$(cat "$TEST_TMPDIR/sidecar.json")"
+side="$(collect "$repo6" sidecar)"
 assert_contains "sidecar: the app container is placed" "$side" '{"container":"app","env":"prod"'
 assert_contains "sidecar: the sidecar container is placed" "$side" '{"container":"sidecar","env":"prod"'
 assert_contains "sidecar: the sidecar keeps its own image" "$side" '{"container":"sidecar","env":"prod","tool":"kubernetes","node":"prod","compute":"prod/wl-web","image":"ghcr.io/acme/proxy:1"'
@@ -554,8 +538,7 @@ services:
 EOF
 printf 'jobs:\n  b:\n    steps:\n      - run: echo %s\n' "$gha" >"$repo7/.github/workflows/ci.yml"
 commit_all "$repo7"
-bash "$COLLECT" --repo "$repo7" --out "$TEST_TMPDIR/tmpl.json" --generated-on 2026-09-28
-tmplrec="$(cat "$TEST_TMPDIR/tmpl.json")"
+tmplrec="$(collect "$repo7" tmpl)"
 assert_contains "compose beside a workflow with a template expression draws" "$tmplrec" '"status": "drawn"'
 assert_not_contains "a template expression alone is not helm" "$tmplrec" '"name":"helm"'
 assert_contains "compose with a Go-template healthcheck places the service" "$tmplrec" '"container":"api"'
@@ -566,8 +549,7 @@ mkdir -p "$repo8/chart/templates"
 printf 'apiVersion: v2\nname: web\nversion: 0.1.0\n' >"$repo8/chart/Chart.yaml"
 printf 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{ .Release.Name }}\n' >"$repo8/chart/templates/deploy.yaml"
 commit_all "$repo8"
-bash "$COLLECT" --repo "$repo8" --out "$TEST_TMPDIR/helm.json" --generated-on 2026-09-28
-helmrec="$(cat "$TEST_TMPDIR/helm.json")"
+helmrec="$(collect "$repo8" helm)"
 assert_contains "a real helm chart declines" "$helmrec" '"reason": "adapter-not-shipped"'
 assert_contains "a real helm chart names helm" "$helmrec" '"name":"helm"'
 
@@ -576,8 +558,7 @@ init_repo "$repo9"
 mkdir -p "$repo9/deploy"
 printf 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: {{ .Release.Name }}\n' >"$repo9/deploy/web.yaml"
 commit_all "$repo9"
-bash "$COLLECT" --repo "$repo9" --out "$TEST_TMPDIR/tmpl-name.json" --generated-on 2026-09-28
-assert_contains "a templated manifest name is refused, not half-read" "$(cat "$TEST_TMPDIR/tmpl-name.json")" '"reason": "kubernetes-unreadable"'
+assert_contains "a templated manifest name is refused, not half-read" "$(collect "$repo9" tmpl-name)" '"reason": "kubernetes-unreadable"'
 
 leak_override="OverrideSecret555"
 repoL="$TEST_TMPDIR/layered"
@@ -621,8 +602,7 @@ networks:
     internal: true
 EOF
 commit_all "$repoL"
-bash "$COLLECT" --repo "$repoL" --out "$TEST_TMPDIR/layered.json" --generated-on 2026-09-28
-layerrec="$(cat "$TEST_TMPDIR/layered.json")"
+layerrec="$(collect "$repoL" layered)"
 assert_contains "base plus override draws" "$layerrec" '"status": "drawn"'
 assert_contains "base plus override is one environment named for the directory" "$layerrec" '{"environment":"prod","tool":"compose","evidence":"deploy/prod/compose.yaml, deploy/prod/compose.override.yaml"}'
 assert_equals "no environment is named override" "$(grep -c '"environment":"' "$TEST_TMPDIR/layered.json")" "1"
@@ -649,8 +629,7 @@ refuse_layers() {
   done
   [[ -z "$env_line" ]] || printf '%s\n' "$env_line" >"$repoL/.env"
   commit_all "$repoL"
-  bash "$COLLECT" --repo "$repoL" --out "$TEST_TMPDIR/layered.json" --generated-on 2026-09-28
-  layerrec="$(cat "$TEST_TMPDIR/layered.json")"
+  layerrec="$(collect "$repoL" layered)"
   assert_contains "$label is refused by name" "$layerrec" "\"reason\": \"compose-not-mergeable:$want\""
   assert_not_contains "$label draws no environment" "$layerrec" '"environment":"'
 }
@@ -668,8 +647,7 @@ printf 'services:\n  api:\n    image: ghcr.io/acme/api:2\n    environment:\n    
 printf 'services:\n  api:\n    image: ghcr.io/acme/api:3\n' >"$repoL/compose.hotfix.yaml"
 printf 'COMPOSE_FILE=compose.yaml:compose.prod.yaml:compose.hotfix.yaml\n' >"$repoL/.env"
 commit_all "$repoL"
-bash "$COLLECT" --repo "$repoL" --out "$TEST_TMPDIR/listed.json" --generated-on 2026-09-28
-listedrec="$(cat "$TEST_TMPDIR/listed.json")"
+listedrec="$(collect "$repoL" listed)"
 assert_equals "listed variants are one environment" "$(grep -c '"environment":"' "$TEST_TMPDIR/listed.json")" "1"
 assert_contains "listed variants merge in the listed order" "$listedrec" '"image":"ghcr.io/acme/api:3"'
 assert_contains "a listed variant overrides an environment key" "$listedrec" '"parameter":"MODE","env":"default","tool":"compose","container":"api","value":"prod"'
@@ -679,52 +657,34 @@ init_repo "$repoL"
 printf 'services:\n  api:\n    image: x:1\n    ports:\n      - "80:80"\n' >"$repoL/compose.yaml"
 printf 'services:\n  api:\n    ports: !reset []\n' >"$repoL/compose.override.yaml"
 commit_all "$repoL"
-bash "$COLLECT" --repo "$repoL" --out "$TEST_TMPDIR/layered.json" --generated-on 2026-09-28
-assert_contains "a !reset tag is refused by file name" "$(cat "$TEST_TMPDIR/layered.json")" '"reason": "compose-not-mergeable:compose.override.yaml"'
+assert_contains "a !reset tag is refused by file name" "$(collect "$repoL" layered)" '"reason": "compose-not-mergeable:compose.override.yaml"'
 repoV="$TEST_TMPDIR/variants"
 init_repo "$repoV"
 printf 'services:\n  api:\n    image: ghcr.io/acme/api:1\n' >"$repoV/compose.staging.yaml"
 printf 'services:\n  api:\n    image: ghcr.io/acme/api:2\n' >"$repoV/compose.prod.yaml"
 commit_all "$repoV"
-bash "$COLLECT" --repo "$repoV" --out "$TEST_TMPDIR/variants.json" --generated-on 2026-09-28
-assert_contains "standalone variants without a base are environments" "$(cat "$TEST_TMPDIR/variants.json")" '"environment":"prod"'
+assert_contains "standalone variants without a base are environments" "$(collect "$repoV" variants)" '"environment":"prod"'
 
 arm_schema='https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#'
-declining_fixture() {
-  local dir="$1" file="$2" content="$3"
-  rm -rf "$dir"
-  init_repo "$dir"
-  mkdir -p "$dir/$(dirname "$file")"
-  printf '%s\n' "$content" >"$dir/$file"
-  commit_all "$dir"
-}
 check_declines() {
   local label="$1" tool="$2" file="$3" content="$4" dir="$TEST_TMPDIR/decl" rec
-  declining_fixture "$dir" "$file" "$content"
-  bash "$COLLECT" --repo "$dir" --out "$TEST_TMPDIR/decl.json" --generated-on 2026-09-28
-  rec="$(cat "$TEST_TMPDIR/decl.json")"
+  write_fixture "$dir" "$file" "$content"
+  rec="$(collect "$dir" decl)"
   assert_contains "$label declines" "$rec" '"reason": "adapter-not-shipped"'
   assert_contains "$label names $tool" "$rec" "\"name\":\"$tool\""
-  declining_fixture "$dir" "$file" "$content"
   printf 'services:\n  api:\n    image: ghcr.io/acme/api:1\n' >"$dir/compose.yaml"
   git -C "$dir" add -A && git -C "$dir" commit -q -m compose
-  bash "$COLLECT" --repo "$dir" --out "$TEST_TMPDIR/decl.json" --generated-on 2026-09-28
-  assert_contains "$label beside compose is a partial read" "$(cat "$TEST_TMPDIR/decl.json")" '"reason": "partial-read"'
+  assert_contains "$label beside compose is a partial read" "$(collect "$dir" decl)" '"reason": "partial-read"'
 }
 check_declines "a Pulumi project" pulumi Pulumi.yaml "name: web"
 check_declines "a Pulumi nodejs project" pulumi Pulumi.yaml $'name: web\nruntime: nodejs'
 check_declines "a Kustomize overlay" kustomize deploy/kustomization.yaml "resources: []"
 check_declines "a Helm chart" helm chart/Chart.yaml $'apiVersion: v2\nname: web\nversion: 0.1.0'
-declining_fixture "$TEST_TMPDIR/notarm" package.json "$(printf '{"%sschema": "https://json.schemastore.org/package.json"}' '$')"
-bash "$COLLECT" --repo "$TEST_TMPDIR/notarm" --out "$TEST_TMPDIR/notarm.json" --generated-on 2026-09-28
-assert_contains "an unrelated json schema is not ARM" "$(cat "$TEST_TMPDIR/notarm.json")" '"reason": "no-declared-iac"'
+check_fixture "an unrelated json schema is not ARM" notarm package.json "$(printf '{"%sschema": "https://json.schemastore.org/package.json"}' '$')" '"reason": "no-declared-iac"'
 
-declining_fixture "$TEST_TMPDIR/cfn-word" tool.sh "grep -q AWSTemplateFormatVersion \"\$1\""
-bash "$COLLECT" --repo "$TEST_TMPDIR/cfn-word" --out "$TEST_TMPDIR/cfn-word.json" --generated-on 2026-09-28
-assert_contains "a script that names the CloudFormation key is not a template" "$(cat "$TEST_TMPDIR/cfn-word.json")" '"reason": "no-declared-iac"'
-declining_fixture "$TEST_TMPDIR/cfn" stack.yaml "AWSTemplateFormatVersion: '2010-09-09'"
-bash "$COLLECT" --repo "$TEST_TMPDIR/cfn" --out "$TEST_TMPDIR/cfn.json" --generated-on 2026-09-28
-assert_contains "a bare CloudFormation template is a shipped read" "$(cat "$TEST_TMPDIR/cfn.json")" '"name":"cloudformation","shipped":"yes"'
+check_fixture "a script that names the CloudFormation key is not a template" cfn-word tool.sh "grep -q AWSTemplateFormatVersion \"\$1\"" '"reason": "no-declared-iac"'
+write_fixture "$TEST_TMPDIR/cfn" stack.yaml "AWSTemplateFormatVersion: '2010-09-09'"
+assert_contains "a bare CloudFormation template is a shipped read" "$(collect "$TEST_TMPDIR/cfn" cfn)" '"name":"cloudformation","shipped":"yes"'
 assert_contains "a bare CloudFormation template places nothing" "$(cat "$TEST_TMPDIR/cfn.json")" '"placements": []'
 
 bash "$RENDER" --record "$TEST_TMPDIR/dep.json" --out "$TEST_TMPDIR/dep-bad-diff" --diff staging prdo >/dev/null
@@ -777,9 +737,8 @@ k8s_ns_manifest prod ghcr.io/acme/api:1.4.0 3 9090 warn "$ns_pw_b" "            
                   name: db-creds
                   key: url" >"$repo7/deploy/prod.yaml"
 commit_all "$repo7"
-bash "$COLLECT" --repo "$repo7" --out "$TEST_TMPDIR/k8s-ns.json" --generated-on 2026-09-28
+nsrec="$(collect "$repo7" k8s-ns)"
 assert_equals "k8s namespace collect exits 0" "$?" "0"
-nsrec="$(cat "$TEST_TMPDIR/k8s-ns.json")"
 assert_contains "k8s namespace record is drawn" "$nsrec" '"status": "drawn"'
 assert_contains "k8s ports are captured" "$nsrec" '"ports":"8080"'
 assert_contains "k8s image differs" "$nsrec" "ghcr.io/acme/api:1.4.0 -> ghcr.io/acme/api:1.0.0"
@@ -813,8 +772,7 @@ printf 'services:\n  api:\n    image: x:1\n    environment:\n      ONLY_A: one\n
 printf 'services:\n  api:\n    image: x:1\n    ports:\n      - "80:80"\n    environment:\n      ONLY_B: two\n      KEEP: same\n' >"$repo8/deploy/b/compose.yaml"
 printf 'services:\n  api:\n    image: x:1\n    environment:\n      ONLY_A: one\n      KEEP: same\n' >"$repo8/deploy/c/compose.yaml"
 commit_all "$repo8"
-bash "$COLLECT" --repo "$repo8" --out "$TEST_TMPDIR/presence.json" --generated-on 2026-09-28
-prec="$(cat "$TEST_TMPDIR/presence.json")"
+prec="$(collect "$repo8" presence)"
 assert_contains "compose parameter only in a is removed" "$prec" "ONLY_A one present only in a"
 assert_contains "compose parameter only in b is added" "$prec" "ONLY_B two present only in b"
 assert_contains "compose port declared in one environment differs" "$prec" '"detail":"none -> 80:80"'
@@ -830,8 +788,7 @@ mkdir -p "$repo9/deploy/a" "$repo9/deploy/b"
 printf 'services:\n  api:\n    image: x:1\nnetworks:\n  front:\n  shared:\n' >"$repo9/deploy/a/compose.yaml"
 printf 'services:\n  api:\n    image: x:1\nnetworks:\n  back:\n    internal: true\n  shared:\n' >"$repo9/deploy/b/compose.yaml"
 commit_all "$repo9"
-bash "$COLLECT" --repo "$repo9" --out "$TEST_TMPDIR/nodes-compose.json" --generated-on 2026-09-28
-ncrec="$(cat "$TEST_TMPDIR/nodes-compose.json")"
+ncrec="$(collect "$repo9" nodes-compose)"
 assert_contains "compose network only in a is removed" "$ncrec" '"change":"network-removed"'
 assert_contains "compose removed network names it" "$ncrec" '"container":"front","detail":"network present only in a"'
 assert_contains "compose network only in b is added" "$ncrec" '"container":"back","detail":"network present only in b"'
@@ -871,8 +828,7 @@ k8s_nodes_manifest stage stage.example.com "" >"$repo10/deploy/stage.yaml"
 k8s_nodes_manifest prod prod.example.com "" >"$repo10/deploy/prod.yaml"
 printf -- '---\napiVersion: v1\nkind: Service\nmetadata:\n  name: cache\n  namespace: prod\nspec:\n  ports:\n    - port: 6379\n' >>"$repo10/deploy/prod.yaml"
 commit_all "$repo10"
-bash "$COLLECT" --repo "$repo10" --out "$TEST_TMPDIR/nodes-k8s.json" --generated-on 2026-09-28
-nkrec="$(cat "$TEST_TMPDIR/nodes-k8s.json")"
+nkrec="$(collect "$repo10" nodes-k8s)"
 assert_contains "k8s Ingress host differs" "$nkrec" '"change":"ingress","left":"prod","right":"stage","tool":"kubernetes","container":"api","detail":"prod.example.com -> stage.example.com"'
 assert_contains "k8s Service only in prod is a network removed" "$nkrec" '"container":"cache","detail":"network present only in prod"'
 bash "$RENDER" --record "$TEST_TMPDIR/nodes-k8s.json" --out "$TEST_TMPDIR/nodes-k8s-out" --diff prod stage >/dev/null
@@ -982,9 +938,8 @@ printf 'api_tag = "1.0.0"\n' >"$repoT/infra/common.auto.tfvars"
 printf 'replicas = 1\n' >"$repoT/infra/staging.tfvars"
 printf 'api_tag  = "1.4.0"\nreplicas = 3\n' >"$repoT/infra/prod.tfvars"
 commit_all "$repoT"
-bash "$COLLECT" --repo "$repoT" --out "$TEST_TMPDIR/tf-envs.json" --generated-on 2026-09-28
+tfrec="$(collect "$repoT" tf-envs)"
 assert_equals "terraform collect exits 0" "$?" "0"
-tfrec="$(cat "$TEST_TMPDIR/tf-envs.json")"
 assert_contains "terraform record is drawn" "$tfrec" '"status": "drawn"'
 assert_contains "terraform is shipped" "$tfrec" '"name":"terraform","shipped":"yes"'
 assert_contains "a tfvars file is an environment" "$tfrec" '"environment":"prod","tool":"terraform"'
@@ -1047,8 +1002,7 @@ resource "azurerm_container_app" "web" {
 }
 EOF
 commit_all "$repoM"
-bash "$COLLECT" --repo "$repoM" --out "$TEST_TMPDIR/tf-modules.json" --generated-on 2026-09-28
-tmrec="$(cat "$TEST_TMPDIR/tf-modules.json")"
+tmrec="$(collect "$repoM" tf-modules)"
 assert_contains "a module-only root is drawn" "$tmrec" '"status": "drawn"'
 assert_contains "an envs directory names the environment" "$tmrec" '"environment":"prod","tool":"terraform"'
 assert_not_contains "a module directory is not an environment" "$tmrec" '"environment":"app"'
@@ -1062,14 +1016,8 @@ assert_equals "each module resource is drawn once per environment" "$(grep -c '"
 repoR="$TEST_TMPDIR/tf-remote"
 tf_refusal() {
   local label="$1" reason="$2" file="$3" content="$4" rec
-  rm -rf "$repoR"
-  init_repo "$repoR"
-  mkdir -p "$repoR/$(dirname "$file")"
-  printf '%s\n' "$content" >"$repoR/$file"
-  printf 'services:\n  api:\n    image: ghcr.io/acme/api:1\n' >"$repoR/compose.yaml"
-  commit_all "$repoR"
-  bash "$COLLECT" --repo "$repoR" --out "$TEST_TMPDIR/tf-remote.json" --generated-on 2026-09-28
-  rec="$(cat "$TEST_TMPDIR/tf-remote.json")"
+  write_fixture "$repoR" "$file" "$content" compose.yaml $'services:\n  api:\n    image: ghcr.io/acme/api:1'
+  rec="$(collect "$repoR" tf-remote)"
   assert_contains "$label refuses by name" "$rec" "\"reason\": \"$reason\""
   assert_not_contains "$label draws nothing from compose either" "$rec" "ghcr.io/acme/api"
   bash "$RENDER" --record "$TEST_TMPDIR/tf-remote.json" --out "$TEST_TMPDIR/tf-remote-out" --dialect likec4 >/dev/null
@@ -1132,13 +1080,10 @@ for s in S P; do
   } >"$repoTL/$d.tfvars"
 done
 commit_all "$repoTL"
-bash "$COLLECT" --repo "$repoTL" --out "$TEST_TMPDIR/tf-leaks.json" --generated-on 2026-09-28
-tlrec="$(cat "$TEST_TMPDIR/tf-leaks.json")"
+tlrec="$(collect "$repoTL" tf-leaks)"
 assert_contains "terraform leak fixture is drawn" "$tlrec" '"status": "drawn"'
 assert_contains "a sensitive variable in an image prints as redacted" "$tlrec" '"container":"hidden","env":"prod","tool":"terraform","node":"prod","compute":"","image":"[redacted]"'
-for k in UPSTREAM_A FEED CS_SQL OPAQUE UPSTREAM_B CS_BUS API_KEY PREFIXED CHOSEN; do
-  assert_contains "terraform leak fixture redacts $k" "$tlrec" "\"parameter\":\"$k\",\"env\":\"prod\",\"tool\":\"terraform\",\"container\":\"api\",\"value\":\"\",\"redacted\":\"yes\""
-done
+assert_redacted terraform "$tlrec" terraform UPSTREAM_A FEED CS_SQL OPAQUE UPSTREAM_B CS_BUS API_KEY PREFIXED CHOSEN
 assert_contains "a tfvars secret that differs is reported without its value" "$tlrec" "secret parameter UPSTREAM_A differs"
 assert_contains "a sensitive variable that differs is reported without its value" "$tlrec" "secret parameter OPAQUE differs"
 assert_contains "a secret-named unmarked variable that differs is reported without its value" "$tlrec" "secret parameter FEED differs"
@@ -1237,9 +1182,8 @@ EOF
 printf "using 'main.bicep'\nparam envName = 'prod-env'\nparam apiImage = 'ghcr.io/acme/api:1.4.0'\nparam minReplicas = 3\n" >"$repoB/infra/main.prod.bicepparam"
 printf "using './main.bicep'\nparam envName = 'stg-env'\n" >"$repoB/infra/main.staging.bicepparam"
 commit_all "$repoB"
-bash "$COLLECT" --repo "$repoB" --out "$TEST_TMPDIR/bicep.json" --generated-on 2026-09-28
+brec="$(collect "$repoB" bicep)"
 assert_equals "bicep collect exits 0" "$?" "0"
-brec="$(cat "$TEST_TMPDIR/bicep.json")"
 assert_contains "bicep record is drawn" "$brec" '"status": "drawn"'
 assert_contains "a site with no container image is listed as unmapped" "$brec" '{"tool":"bicep","type":"Microsoft.Web/sites","evidence":"infra/modules/web.bicep"}'
 assert_equals "only the site that reads no image is unmapped" "$(grep -c '{"tool":"bicep","type"' "$TEST_TMPDIR/bicep.json")" "1"
@@ -1249,7 +1193,6 @@ assert_equals "bicep has two environments" "$(grep -c '"environment":"[a-z]*","t
 assert_contains "a managed environment is a compute node named by its parameter" "$brec" '"id":"prod/env","env":"prod","tool":"bicep","kind":"compute","name":"prod-env","detail":"Microsoft.App/managedEnvironments"'
 assert_contains "a container app runs on the environment its id names" "$brec" '"container":"api","env":"prod","tool":"bicep","node":"prod/env","compute":"prod/env","image":"ghcr.io/acme/api:1.4.0","replicas":"3","ports":"8080"'
 assert_contains "a parameter default applies when the bicepparam file omits it" "$brec" '"container":"api","env":"staging","tool":"bicep","node":"staging/env","compute":"staging/env","image":"ghcr.io/acme/api:1.0.0","replicas":"1"'
-# shellcheck disable=SC2016 # ${...} is literal Bicep interpolation
 assert_contains "an interpolation over a function default is unresolved" "$brec" '"parameter":"REGION","env":"prod","tool":"bicep","container":"api","value":"unresolved:'"'"'${location}-${envName}'"'"'"'
 assert_contains "a containers expression places one unresolved container" "$brec" '"container":"worker","env":"prod","tool":"bicep","node":"prod/env","compute":"prod/env","image":"unresolved:containerList"'
 assert_contains "a module server farm is a compute node" "$brec" '"id":"prod/module.web.plan","env":"prod","tool":"bicep","kind":"compute","name":"plan","detail":"Microsoft.Web/serverfarms","evidence":"infra/modules/web.bicep"'
@@ -1324,19 +1267,16 @@ cat >"$repoA/infra/app.json" <<EOF
   ]
 }
 EOF
-# shellcheck disable=SC2016 # $schema is a literal JSON key
 arm_params() { printf '{\n  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",\n  "parameters": {\n%s\n  }\n}\n' "$1"; }
 arm_params '    "envName": { "value": "prod-env" },
     "image": { "value": "ghcr.io/acme/api:1.4.0" },
     "replicas": { "value": 3 }' >"$repoA/infra/app.parameters.prod.json"
 arm_params '    "envName": { "value": "stg-env" }' >"$repoA/infra/parameters.staging.json"
 mkdir -p "$repoA/sub"
-# shellcheck disable=SC2016 # $schema is a literal JSON key
 printf '{\n  "$schema": "https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentTemplate.json#",\n  "resources": []\n}\n' >"$repoA/sub/main.json"
 commit_all "$repoA"
-bash "$COLLECT" --repo "$repoA" --out "$TEST_TMPDIR/arm.json" --generated-on 2026-09-28
+arec="$(collect "$repoA" arm)"
 assert_equals "arm collect exits 0" "$?" "0"
-arec="$(cat "$TEST_TMPDIR/arm.json")"
 assert_contains "arm record is drawn" "$arec" '"status": "drawn"'
 assert_contains "arm is a shipped tool" "$arec" '"name":"arm","shipped":"yes"'
 assert_contains "a stem parameters file is an environment" "$arec" '"environment":"prod","tool":"arm","evidence":"infra/app.json, infra/app.parameters.prod.json"'
@@ -1379,8 +1319,7 @@ printf "param a string\n" >"$repoR/infra/one.bicep"
 printf "param b string\n" >"$repoR/infra/two.bicep"
 arm_params '    "a": { "value": "x" }' >"$repoR/infra/parameters.prod.json"
 commit_all "$repoR"
-bash "$COLLECT" --repo "$repoR" --out "$TEST_TMPDIR/unpaired.json" --generated-on 2026-09-28
-assert_contains "a parameters file beside two templates is refused by name" "$(cat "$TEST_TMPDIR/unpaired.json")" '"reason": "arm-parameters-unpaired:infra/parameters.prod.json"'
+assert_contains "a parameters file beside two templates is refused by name" "$(collect "$repoR" unpaired)" '"reason": "arm-parameters-unpaired:infra/parameters.prod.json"'
 
 repoBL="$TEST_TMPDIR/bicep-leaks"
 init_repo "$repoBL"
@@ -1428,12 +1367,9 @@ for s in S P; do
   printf "using 'main.bicep'\nparam token = '%s-BTOK%s'\nparam upstream = '%s'\nparam apiToken = 'plainvalueXYZ%s'\n" "$fake" "$s" "$(gh_tok "$s")" "$s" >"$repoBL/main.$d.bicepparam"
 done
 commit_all "$repoBL"
-bash "$COLLECT" --repo "$repoBL" --out "$TEST_TMPDIR/bicep-leaks.json" --generated-on 2026-09-28
-blrec="$(cat "$TEST_TMPDIR/bicep-leaks.json")"
+blrec="$(collect "$repoBL" bicep-leaks)"
 assert_contains "bicep leak fixture is drawn" "$blrec" '"status": "drawn"'
-for k in OPAQUE PREFIXED UPSTREAM_A FEED CS_SQL CS_BUS DB_URL CHOSEN; do
-  assert_contains "bicep leak fixture redacts $k" "$blrec" "\"parameter\":\"$k\",\"env\":\"prod\",\"tool\":\"bicep\",\"container\":\"api\",\"value\":\"\",\"redacted\":\"yes\""
-done
+assert_redacted bicep "$blrec" bicep OPAQUE PREFIXED UPSTREAM_A FEED CS_SQL CS_BUS DB_URL CHOSEN
 assert_contains "a secure parameter passed through a module prints as redacted" "$blrec" '"container":"hidden","env":"prod","tool":"bicep","node":"prod/module.hidden.g","compute":"prod/module.hidden.g","image":"[redacted]"'
 assert_contains "a bicepparam secret that differs is reported without its value" "$blrec" "secret parameter PREFIXED differs"
 assert_contains "a secret-named unmarked bicep parameter that differs is reported without its value" "$blrec" "secret parameter FEED differs"
@@ -1489,12 +1425,9 @@ for s in S P; do
     \"vaulted\": { \"reference\": { \"keyVault\": { \"id\": \"/subscriptions/0/vaults/kv\" }, \"secretName\": \"db-$s\" } }" >"$repoAL/app.parameters.$d.json"
 done
 commit_all "$repoAL"
-bash "$COLLECT" --repo "$repoAL" --out "$TEST_TMPDIR/arm-leaks.json" --generated-on 2026-09-28
-alrec="$(cat "$TEST_TMPDIR/arm-leaks.json")"
+alrec="$(collect "$repoAL" arm-leaks)"
 assert_contains "arm leak fixture is drawn" "$alrec" '"status": "drawn"'
-for k in OPAQUE UPSTREAM_A FEED VAULTED CS_SQL SIGNING CHOSEN; do
-  assert_contains "arm leak fixture redacts $k" "$alrec" "\"parameter\":\"$k\",\"env\":\"prod\",\"tool\":\"arm\",\"container\":\"api\",\"value\":\"\",\"redacted\":\"yes\""
-done
+assert_redacted arm "$alrec" arm OPAQUE UPSTREAM_A FEED VAULTED CS_SQL SIGNING CHOSEN
 assert_contains "arm leak fixture keeps a plain value" "$alrec" '"parameter":"LOG_LEVEL","env":"prod","tool":"arm","container":"api","value":"info","redacted":"no"'
 assert_contains "an ARM parameters secret that differs is reported without its value" "$alrec" "secret parameter UPSTREAM_A differs"
 assert_contains "a secret-named unmarked ARM parameter that differs is reported without its value" "$alrec" "secret parameter FEED differs"
@@ -1571,8 +1504,7 @@ printf '[{"ParameterKey":"EnvName","ParameterValue":"staging"},{"ParameterKey":"
 printf '[\n  {"ParameterKey": "EnvName", "ParameterValue": "prod"},\n  {"ParameterKey": "Tag", "ParameterValue": "1.4.0"},\n  {"ParameterKey": "Count", "ParameterValue": "3"}\n]\n' >"$repoC/infra/service.prod.json"
 printf '{\n  "Parameters": {\n    "EnvName": "qa",\n    "Tag": "0.9.0"\n  }\n}\n' >"$repoC/infra/service.parameters.qa.json"
 commit_all "$repoC"
-bash "$COLLECT" --repo "$repoC" --out "$TEST_TMPDIR/cfn-env.json" --generated-on 2026-09-28
-crec="$(cat "$TEST_TMPDIR/cfn-env.json")"
+crec="$(collect "$repoC" cfn-env)"
 assert_contains "cloudformation is drawn" "$crec" '"status": "drawn"'
 assert_contains "cloudformation is a shipped tool" "$crec" '"name":"cloudformation","shipped":"yes","evidence":"infra/service.yaml"'
 for e in staging prod qa; do
@@ -1624,21 +1556,14 @@ EOF
 printf '[{"ParameterKey":"Tag","ParameterValue":"3.1"}]\n' >"$repoCJ/params/prod.json"
 printf '[{"ParameterKey":"Tag","ParameterValue":"3.0"}]\n' >"$repoCJ/params/dev.json"
 commit_all "$repoCJ"
-bash "$COLLECT" --repo "$repoCJ" --out "$TEST_TMPDIR/cfn-json.json" --generated-on 2026-09-28
-cjrec="$(cat "$TEST_TMPDIR/cfn-json.json")"
+cjrec="$(collect "$repoCJ" cfn-json)"
 assert_contains "a JSON template without a format version is detected by its AWS types" "$cjrec" '"name":"cloudformation","shipped":"yes","evidence":"stack.json"'
 assert_contains "a JSON template resolves Fn::Sub from a parameter file" "$cjrec" '"container":"web","env":"prod","tool":"cloudformation","node":"prod/Cluster","compute":"prod/Cluster","image":"ghcr.io/acme/web:3.1","replicas":"2","ports":"80"'
 assert_contains "the environment is the parameter file name" "$cjrec" '"environment":"dev","tool":"cloudformation","evidence":"stack.json, params/dev.json"'
 assert_contains "the JSON diff reports the image" "$cjrec" '"detail":"ghcr.io/acme/web:3.0 -> ghcr.io/acme/web:3.1"'
-declining_fixture "$TEST_TMPDIR/cfn-detect" only.yaml $'Resources:\n  Job:\n    Type: Custom::Thing'
-bash "$COLLECT" --repo "$TEST_TMPDIR/cfn-detect" --out "$TEST_TMPDIR/cfn-detect.json" --generated-on 2026-09-28
-assert_contains "Resources without an AWS:: type is not a template" "$(cat "$TEST_TMPDIR/cfn-detect.json")" '"reason": "no-declared-iac"'
-declining_fixture "$TEST_TMPDIR/cfn-lower" only.yaml $'resources:\n  job:\n    type: AWS::ECS::Cluster'
-bash "$COLLECT" --repo "$TEST_TMPDIR/cfn-lower" --out "$TEST_TMPDIR/cfn-lower.json" --generated-on 2026-09-28
-assert_contains "a lowercase resources key is not CloudFormation" "$(cat "$TEST_TMPDIR/cfn-lower.json")" '"reason": "no-declared-iac"'
-declining_fixture "$TEST_TMPDIR/cfn-stray" params.json '[{"ParameterKey":"A","ParameterValue":"b"}]'
-bash "$COLLECT" --repo "$TEST_TMPDIR/cfn-stray" --out "$TEST_TMPDIR/cfn-stray.json" --generated-on 2026-09-28
-assert_contains "a parameter file with no template is not IaC" "$(cat "$TEST_TMPDIR/cfn-stray.json")" '"reason": "no-declared-iac"'
+check_fixture "Resources without an AWS:: type is not a template" cfn-detect only.yaml $'Resources:\n  Job:\n    Type: Custom::Thing' '"reason": "no-declared-iac"'
+check_fixture "a lowercase resources key is not CloudFormation" cfn-lower only.yaml $'resources:\n  job:\n    type: AWS::ECS::Cluster' '"reason": "no-declared-iac"'
+check_fixture "a parameter file with no template is not IaC" cfn-stray params.json '[{"ParameterKey":"A","ParameterValue":"b"}]' '"reason": "no-declared-iac"'
 
 cfn_needles=("$(gh_tok Q)" "$(gh_tok R)" "$(gh_tok C)" "${fake}-CFN" "resolve:" "secretsmanager:prod" "plainvalueXYZ")
 repoCL="$TEST_TMPDIR/cfn-leaks"
@@ -1696,12 +1621,9 @@ for s in Q R; do
   printf '[{"ParameterKey":"Opaque","ParameterValue":"%s-CFNOPQ%s"},{"ParameterKey":"Upstream","ParameterValue":"%s"},{"ParameterKey":"ApiToken","ParameterValue":"plainvalueXYZ%s"}]\n' "$fake" "$s" "$(gh_tok "$s")" "$s" >"$repoCL/app.$d.json"
 done
 commit_all "$repoCL"
-bash "$COLLECT" --repo "$repoCL" --out "$TEST_TMPDIR/cfn-leaks.json" --generated-on 2026-09-28
-clrec="$(cat "$TEST_TMPDIR/cfn-leaks.json")"
+clrec="$(collect "$repoCL" cfn-leaks)"
 assert_contains "cloudformation leak fixture is drawn" "$clrec" '"status": "drawn"'
-for k in OPAQUE PREFIXED LITERAL_GH FROM_PARAM FEED DYN_SM DYN_SSM NESTED_DYN CS_SQL API_KEY; do
-  assert_contains "cloudformation leak fixture redacts $k" "$clrec" "\"parameter\":\"$k\",\"env\":\"prod\",\"tool\":\"cloudformation\",\"container\":\"api\",\"value\":\"\",\"redacted\":\"yes\""
-done
+assert_redacted cloudformation "$clrec" cloudformation OPAQUE PREFIXED LITERAL_GH FROM_PARAM FEED DYN_SM DYN_SSM NESTED_DYN CS_SQL API_KEY
 assert_contains "cloudformation leak fixture keeps a plain value" "$clrec" '"parameter":"LOG_LEVEL","env":"prod","tool":"cloudformation","container":"api","value":"info","redacted":"no"'
 assert_contains "a NoEcho parameter in an image prints as redacted" "$clrec" '"container":"hidden","env":"prod","tool":"cloudformation","node":"prod","compute":"","image":"[redacted]"'
 assert_contains "a NoEcho parameter that differs is reported without its value" "$clrec" "secret parameter OPAQUE differs"
@@ -1719,16 +1641,8 @@ done
 cfn_refusal() {
   local label="$1" reason="$2" dir="$TEST_TMPDIR/cfn-refuse"
   shift 2
-  rm -rf "$dir"
-  init_repo "$dir"
-  while [[ $# -ge 2 ]]; do
-    mkdir -p "$dir/$(dirname "$1")"
-    printf '%s\n' "$2" >"$dir/$1"
-    shift 2
-  done
-  commit_all "$dir"
-  bash "$COLLECT" --repo "$dir" --out "$TEST_TMPDIR/cfn-refuse.json" --generated-on 2026-09-28
-  cfn_refused="$(cat "$TEST_TMPDIR/cfn-refuse.json")"
+  write_fixture "$dir" "$@"
+  cfn_refused="$(collect "$dir" cfn-refuse)"
   assert_contains "$label refuses" "$cfn_refused" "\"reason\": \"$reason\""
   assert_contains "$label draws nothing" "$cfn_refused" '"placements": []'
 }
@@ -1751,13 +1665,11 @@ init_repo "$repoCB"
 printf 'services:\n  api:\n    image: ghcr.io/acme/api:1\n' >"$repoCB/compose.yaml"
 printf '%s\n' "$cfn_ecs" >"$repoCB/stack.yaml"
 commit_all "$repoCB"
-bash "$COLLECT" --repo "$repoCB" --out "$TEST_TMPDIR/cfn-both.json" --generated-on 2026-09-28
-assert_contains "cloudformation beside compose is drawn" "$(cat "$TEST_TMPDIR/cfn-both.json")" '"status": "drawn"'
+assert_contains "cloudformation beside compose is drawn" "$(collect "$repoCB" cfn-both)" '"status": "drawn"'
 mkdir -p "$repoCB/overlay"
 printf 'resources: []\n' >"$repoCB/overlay/kustomization.yaml"
 commit_all "$repoCB"
-bash "$COLLECT" --repo "$repoCB" --out "$TEST_TMPDIR/cfn-both.json" --generated-on 2026-09-28
-assert_contains "cloudformation beside kustomize is a partial read" "$(cat "$TEST_TMPDIR/cfn-both.json")" '"reason": "partial-read"'
+assert_contains "cloudformation beside kustomize is a partial read" "$(collect "$repoCB" cfn-both)" '"reason": "partial-read"'
 
 repoP="$TEST_TMPDIR/pulumi-env"
 init_repo "$repoP"
@@ -1813,8 +1725,7 @@ EOF
 printf 'encryptionsalt: v1:abc:def\nconfig:\n  web:imageTag: 2.0.0\n  web:replicas: 3\n  web:dbPassword:\n    secure: v1:%s-PUL:cipher\n  aws:region: us-east-1\n' "$fake" >"$repoP/infra/Pulumi.prod.yaml"
 printf 'config:\n  replicas: 1\n' >"$repoP/infra/Pulumi.dev.yaml"
 commit_all "$repoP"
-bash "$COLLECT" --repo "$repoP" --out "$TEST_TMPDIR/pulumi-env.json" --generated-on 2026-09-28
-prec="$(cat "$TEST_TMPDIR/pulumi-env.json")"
+prec="$(collect "$repoP" pulumi-env)"
 assert_contains "pulumi yaml is drawn" "$prec" '"status": "drawn"'
 assert_contains "pulumi yaml is a shipped tool" "$prec" '"name":"pulumi-yaml","shipped":"yes","evidence":"infra/Pulumi.yaml"'
 assert_not_contains "stack files are not tools of their own" "$prec" 'Pulumi.prod.yaml","shipped"'
@@ -1899,12 +1810,9 @@ for s in U V; do
   printf 'config:\n  web:dbPassword:\n    secure: v1:%s-PUL%s:cipher\n  web:upstream: %s\n  web:feedToken: plainvalueXYZ%s\n  web:db:\n    user: app\n    token:\n      secure: v1:%s-PULDB%s:cipher\n' "$fake" "$s" "$(gh_tok "$s")" "$s" "$fake" "$s" >"$repoPL/Pulumi.$d.yaml"
 done
 commit_all "$repoPL"
-bash "$COLLECT" --repo "$repoPL" --out "$TEST_TMPDIR/pulumi-leaks.json" --generated-on 2026-09-28
-plrec="$(cat "$TEST_TMPDIR/pulumi-leaks.json")"
+plrec="$(collect "$repoPL" pulumi-leaks)"
 assert_contains "pulumi leak fixture is drawn" "$plrec" '"status": "drawn"'
-for k in TOKEN PREFIXED WRAPPED LITERAL_GH FROM_STACK FEED NESTED STRUCT CS_SQL; do
-  assert_contains "pulumi leak fixture redacts $k" "$plrec" "\"parameter\":\"$k\",\"env\":\"prod\",\"tool\":\"pulumi-yaml\",\"container\":\"api\",\"value\":\"\",\"redacted\":\"yes\""
-done
+assert_redacted pulumi "$plrec" pulumi-yaml TOKEN PREFIXED WRAPPED LITERAL_GH FROM_STACK FEED NESTED STRUCT CS_SQL
 assert_contains "pulumi leak fixture keeps a plain value" "$plrec" '"parameter":"LOG_LEVEL","env":"prod","tool":"pulumi-yaml","container":"api","value":"info","redacted":"no"'
 assert_contains "a secret config key in an image prints as redacted" "$plrec" '"container":"hidden","env":"prod","tool":"pulumi-yaml","node":"prod","compute":"","image":"[redacted]"'
 assert_contains "a secure stack value that differs is reported without its value" "$plrec" "secret parameter PREFIXED differs"
@@ -1920,28 +1828,19 @@ for needle in "${pul_needles[@]}"; do
 done
 
 for rt in nodejs python go dotnet java; do
-  declining_fixture "$TEST_TMPDIR/pulumi-rt" Pulumi.yaml "$(printf 'name: web\nruntime: %s' "$rt")"
+  write_fixture "$TEST_TMPDIR/pulumi-rt" Pulumi.yaml "$(printf 'name: web\nruntime: %s' "$rt")"
   printf 'config:\n  aws:region: us-east-1\n' >"$TEST_TMPDIR/pulumi-rt/Pulumi.dev.yaml"
   git -C "$TEST_TMPDIR/pulumi-rt" add -A && git -C "$TEST_TMPDIR/pulumi-rt" commit -q -m stack
-  bash "$COLLECT" --repo "$TEST_TMPDIR/pulumi-rt" --out "$TEST_TMPDIR/pulumi-rt.json" --generated-on 2026-09-28
-  rtrec="$(cat "$TEST_TMPDIR/pulumi-rt.json")"
+  rtrec="$(collect "$TEST_TMPDIR/pulumi-rt" pulumi-rt)"
   assert_contains "a $rt Pulumi project is refused" "$rtrec" '"reason": "adapter-not-shipped"'
   assert_contains "a $rt Pulumi project is declined by name" "$rtrec" "\"name\":\"pulumi\",\"shipped\":\"no\",\"evidence\":\"Pulumi.yaml (runtime $rt)\""
   assert_contains "a $rt Pulumi project draws nothing" "$rtrec" '"placements": []'
 done
-declining_fixture "$TEST_TMPDIR/pulumi-rt" Pulumi.yaml $'name: web\nruntime:\n  name: nodejs\n  options:\n    typescript: false'
-bash "$COLLECT" --repo "$TEST_TMPDIR/pulumi-rt" --out "$TEST_TMPDIR/pulumi-rt.json" --generated-on 2026-09-28
-assert_contains "the object runtime form names its runtime" "$(cat "$TEST_TMPDIR/pulumi-rt.json")" '(runtime nodejs)'
-declining_fixture "$TEST_TMPDIR/pulumi-rt" Pulumi.yaml $'name: web\nruntime:\n  name: yaml\n  options:\n    compiler: cue export'
-bash "$COLLECT" --repo "$TEST_TMPDIR/pulumi-rt" --out "$TEST_TMPDIR/pulumi-rt.json" --generated-on 2026-09-28
-assert_contains "a yaml runtime with a compiler is declined" "$(cat "$TEST_TMPDIR/pulumi-rt.json")" '"reason": "adapter-not-shipped"'
-declining_fixture "$TEST_TMPDIR/pulumi-rt" Pulumi.yaml $'name: web\nruntime: yaml\nmain: ./sub'
-bash "$COLLECT" --repo "$TEST_TMPDIR/pulumi-rt" --out "$TEST_TMPDIR/pulumi-rt.json" --generated-on 2026-09-28
-assert_contains "a yaml project with a main directory is declined" "$(cat "$TEST_TMPDIR/pulumi-rt.json")" '"reason": "adapter-not-shipped"'
+check_fixture "the object runtime form names its runtime" pulumi-rt Pulumi.yaml $'name: web\nruntime:\n  name: nodejs\n  options:\n    typescript: false' '(runtime nodejs)'
+check_fixture "a yaml runtime with a compiler is declined" pulumi-rt Pulumi.yaml $'name: web\nruntime:\n  name: yaml\n  options:\n    compiler: cue export' '"reason": "adapter-not-shipped"'
+check_fixture "a yaml project with a main directory is declined" pulumi-rt Pulumi.yaml $'name: web\nruntime: yaml\nmain: ./sub' '"reason": "adapter-not-shipped"'
 for form in $'runtime: yaml' $'runtime: "yaml"' $'runtime: yaml # the program is this file' $'runtime:\n  name: yaml'; do
-  declining_fixture "$TEST_TMPDIR/pulumi-rt" Pulumi.yaml "$(printf 'name: web\n%s\nresources:\n  cluster:\n    type: aws:ecs:Cluster' "$form")"
-  bash "$COLLECT" --repo "$TEST_TMPDIR/pulumi-rt" --out "$TEST_TMPDIR/pulumi-rt.json" --generated-on 2026-09-28
-  assert_contains "the runtime form [${form//$'\n'/ }] is read" "$(cat "$TEST_TMPDIR/pulumi-rt.json")" '"id":"default/cluster"'
+  check_fixture "the runtime form [${form//$'\n'/ }] is read" pulumi-rt Pulumi.yaml "$(printf 'name: web\n%s\nresources:\n  cluster:\n    type: aws:ecs:Cluster' "$form")" '"id":"default/cluster"'
 done
 repoPM="$TEST_TMPDIR/pulumi-mixed"
 init_repo "$repoPM"
@@ -1949,22 +1848,16 @@ mkdir -p "$repoPM/a" "$repoPM/b"
 printf 'name: a\nruntime: yaml\nresources:\n  cluster:\n    type: aws:ecs:Cluster\n' >"$repoPM/a/Pulumi.yaml"
 printf 'name: b\nruntime: nodejs\n' >"$repoPM/b/Pulumi.yaml"
 commit_all "$repoPM"
-bash "$COLLECT" --repo "$repoPM" --out "$TEST_TMPDIR/pulumi-mixed.json" --generated-on 2026-09-28
-pmrec="$(cat "$TEST_TMPDIR/pulumi-mixed.json")"
+pmrec="$(collect "$repoPM" pulumi-mixed)"
 assert_contains "a yaml and a nodejs project is a partial read" "$pmrec" '"reason": "partial-read"'
 assert_contains "the mixed record lists the shipped project" "$pmrec" '"name":"pulumi-yaml","shipped":"yes","evidence":"a/Pulumi.yaml"'
 assert_contains "the mixed record declines the other by name" "$pmrec" '"name":"pulumi","shipped":"no","evidence":"b/Pulumi.yaml (runtime nodejs)"'
-declining_fixture "$TEST_TMPDIR/pulumi-orphan" Pulumi.dev.yaml $'config:\n  aws:region: us-east-1'
-bash "$COLLECT" --repo "$TEST_TMPDIR/pulumi-orphan" --out "$TEST_TMPDIR/pulumi-orphan.json" --generated-on 2026-09-28
-assert_contains "a stack file alone is not IaC" "$(cat "$TEST_TMPDIR/pulumi-orphan.json")" '"reason": "no-declared-iac"'
-declining_fixture "$TEST_TMPDIR/pulumi-bad" Pulumi.yaml $'name: web\nruntime: yaml\nresources:\n  cluster: &c\n    type: aws:ecs:Cluster'
-bash "$COLLECT" --repo "$TEST_TMPDIR/pulumi-bad" --out "$TEST_TMPDIR/pulumi-bad.json" --generated-on 2026-09-28
-assert_contains "a Pulumi.yaml that does not parse is refused by name" "$(cat "$TEST_TMPDIR/pulumi-bad.json")" '"reason": "pulumi-unreadable:Pulumi.yaml"'
+check_fixture "a stack file alone is not IaC" pulumi-orphan Pulumi.dev.yaml $'config:\n  aws:region: us-east-1' '"reason": "no-declared-iac"'
+check_fixture "a Pulumi.yaml that does not parse is refused by name" pulumi-bad Pulumi.yaml $'name: web\nruntime: yaml\nresources:\n  cluster: &c\n    type: aws:ecs:Cluster' '"reason": "pulumi-unreadable:Pulumi.yaml"'
 printf 'config:\n\tweb:a: b\n' >"$TEST_TMPDIR/pulumi-bad/Pulumi.prod.yaml"
 printf 'name: web\nruntime: yaml\n' >"$TEST_TMPDIR/pulumi-bad/Pulumi.yaml"
 git -C "$TEST_TMPDIR/pulumi-bad" add -A && git -C "$TEST_TMPDIR/pulumi-bad" commit -q -m stack
-bash "$COLLECT" --repo "$TEST_TMPDIR/pulumi-bad" --out "$TEST_TMPDIR/pulumi-bad.json" --generated-on 2026-09-28
-assert_contains "a stack file that does not parse is refused by name" "$(cat "$TEST_TMPDIR/pulumi-bad.json")" '"reason": "pulumi-unreadable:Pulumi.prod.yaml"'
+assert_contains "a stack file that does not parse is refused by name" "$(collect "$TEST_TMPDIR/pulumi-bad" pulumi-bad)" '"reason": "pulumi-unreadable:Pulumi.prod.yaml"'
 
 repoCP="$TEST_TMPDIR/cfn-pulumi"
 init_repo "$repoCP"
@@ -1972,52 +1865,40 @@ mkdir -p "$repoCP/cfn" "$repoCP/pulumi"
 printf '%s\n' "$cfn_ecs" >"$repoCP/cfn/stack.yaml"
 printf 'name: a\nruntime: yaml\nresources:\n  cluster:\n    type: aws:ecs:Cluster\n' >"$repoCP/pulumi/Pulumi.yaml"
 commit_all "$repoCP"
-bash "$COLLECT" --repo "$repoCP" --out "$TEST_TMPDIR/cfn-pulumi.json" --generated-on 2026-09-28
-cprec="$(cat "$TEST_TMPDIR/cfn-pulumi.json")"
+cprec="$(collect "$repoCP" cfn-pulumi)"
 assert_contains "cloudformation beside pulumi yaml is drawn" "$cprec" '"status": "drawn"'
 assert_contains "the cloudformation environment is its directory" "$cprec" '"environment":"cfn","tool":"cloudformation"'
 assert_contains "the pulumi environment is its directory" "$cprec" '"environment":"pulumi","tool":"pulumi-yaml"'
 
 unm_check() {
   local dir="$1"
-  bash "$COLLECT" --repo "$dir" --out "$dir.json" --generated-on 2026-09-28
-  unm_rec="$(cat "$dir.json")"
+  unm_rec="$(collect "$dir" "${dir##*/}")"
   unm_sum="$(bash "$RENDER" --record "$dir.json" --out "$dir-out" --dialect likec4)"
   unm_md="$(cat "$dir-out/deployment.md")"
 }
 unm_fixture() {
   local dir="$TEST_TMPDIR/unm-$1"
   shift
-  rm -rf "$dir"
-  init_repo "$dir"
-  while [[ $# -ge 2 ]]; do
-    mkdir -p "$dir/$(dirname "$1")"
-    printf '%s\n' "$2" >"$dir/$1"
-    shift 2
-  done
-  commit_all "$dir"
+  write_fixture "$dir" "$@"
+  unm_check "$dir"
 }
 tf_ecs=$'resource "aws_ecs_cluster" "c" {\n  name = "c"\n}\nresource "aws_ecs_task_definition" "api" {\n  family = "api"\n  container_definitions = jsonencode([{ name = "api", image = "acme/api:1" }])\n}\nresource "aws_ecs_service" "api" {\n  name            = "api"\n  cluster         = aws_ecs_cluster.c.id\n  task_definition = aws_ecs_task_definition.api.arn\n}'
 tf_lambda=$'resource "aws_lambda_function" "fn" {\n  function_name = "fn"\n}'
 tf_helm=$'resource "helm_release" "api" {\n  name  = "api"\n  chart = "api"\n}'
 
 unm_fixture tf-helm main.tf "$tf_helm"
-unm_check "$TEST_TMPDIR/unm-tf-helm"
 assert_contains "a helm_release is a partial read, not an empty drawing" "$unm_rec" '"reason": "partial-read"'
 assert_contains "a helm_release names helm as declined" "$unm_rec" '"name":"helm","shipped":"no","evidence":"main.tf (helm_release)"'
 assert_not_contains "a helm_release draws nothing" "$unm_md" '```likec4'
 assert_contains "a refusal for another reason carries no unmapped list" "$unm_sum" "unmapped=0"
 
 unm_fixture tf-ecs-helm main.tf "$tf_ecs"$'\n'"$tf_helm"
-unm_check "$TEST_TMPDIR/unm-tf-ecs-helm"
 assert_contains "ECS beside a helm_release is a partial read" "$unm_rec" '"reason": "partial-read"'
 
 unm_fixture tf-helm-json main.tf.json '{"resource":{"helm_release":{"api":{"name":"api"}}}}'
-unm_check "$TEST_TMPDIR/unm-tf-helm-json"
 assert_contains "a helm_release in .tf.json is a partial read" "$unm_rec" '"reason": "partial-read"'
 
 unm_fixture tf-lambda main.tf "$tf_lambda"$'\nresource "aws_s3_bucket" "b" {\n  bucket = "b"\n}'
-unm_check "$TEST_TMPDIR/unm-tf-lambda"
 assert_contains "a Terraform root that maps no container is refused" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "the refusal keeps the unmapped lambda" "$unm_rec" '{"tool":"terraform","type":"aws_lambda_function","evidence":"main.tf"}'
 assert_contains "the refusal keeps the unmapped bucket" "$unm_rec" '{"tool":"terraform","type":"aws_s3_bucket","evidence":"main.tf"}'
@@ -2028,7 +1909,6 @@ assert_contains "the summary counts the unmapped types" "$unm_sum" "status=refus
 assert_contains "the summary ends with the unmapped count" "$unm_sum" "unmapped=2"
 
 unm_fixture tf-mixed main.tf "$tf_ecs"$'\n'"$tf_lambda"$'\nresource "aws_iam_role" "r" {\n  name = "r"\n}'
-unm_check "$TEST_TMPDIR/unm-tf-mixed"
 assert_contains "a mixed root still draws its containers" "$unm_rec" '"status": "drawn"'
 assert_contains "a mixed root lists the lambda it did not draw" "$unm_rec" '{"tool":"terraform","type":"aws_lambda_function","evidence":"main.tf"}'
 assert_contains "a mixed root lists the role it did not draw" "$unm_rec" '{"tool":"terraform","type":"aws_iam_role","evidence":"main.tf"}'
@@ -2039,16 +1919,13 @@ assert_contains "a mixed root renders the unmapped section" "$unm_md" '## Unmapp
 assert_contains "a mixed root renders the unmapped type" "$unm_md" '| terraform | aws_lambda_function | main.tf |'
 
 unm_fixture tf-module main.tf $'module "fn" {\n  source = "./fn"\n}' fn/main.tf "$tf_lambda"
-unm_check "$TEST_TMPDIR/unm-tf-module"
 assert_contains "a resource inside a local module is unmapped by its own file" "$unm_rec" '{"tool":"terraform","type":"aws_lambda_function","evidence":"fn/main.tf"}'
 assert_contains "a module-only root that maps nothing is refused" "$unm_rec" '"reason": "no-mapped-container"'
 
 unm_fixture tf-envs envs/dev/main.tf "$tf_ecs"$'\n'"$tf_lambda" envs/prod/main.tf "$tf_ecs"$'\n'"$tf_lambda"
-unm_check "$TEST_TMPDIR/unm-tf-envs"
 assert_equals "an unmapped type is listed once per file, not once per environment" "$(grep -c '{"tool":"terraform","type":"aws_lambda_function"' "$TEST_TMPDIR/unm-tf-envs.json")" "2"
 
 unm_fixture tf-clean main.tf "$tf_ecs"
-unm_check "$TEST_TMPDIR/unm-tf-clean"
 assert_contains "a fully mapped root is drawn" "$unm_rec" '"status": "drawn"'
 assert_contains "a fully mapped root reports no unmapped resource" "$unm_sum" "unmapped=0"
 assert_not_contains "a fully mapped root has no unmapped section" "$unm_md" 'Unmapped resources'
@@ -2059,94 +1936,77 @@ tf_static_app=$'resource "azurerm_container_app" "plain" {\n  name              
 tf_env_node='"node":"default/azurerm_container_app_environment.env","compute":"default/azurerm_container_app_environment.env"'
 
 unm_fixture tf-dyn-only main.tf "$tf_env"$'\n'"$tf_dyn_app"
-unm_check "$TEST_TMPDIR/unm-tf-dyn-only"
 assert_contains "an app whose containers are a dynamic block is drawn" "$unm_rec" '"status": "drawn"'
 assert_contains "the dynamic app places one container with an unresolved image" "$unm_rec" '"container":"dyn","env":"default","tool":"terraform",'"$tf_env_node"',"image":"unresolved:dynamic container"'
 assert_contains "the dynamic app is counted as a placement" "$unm_sum" "placements=1"
 assert_contains "the rendered view carries the unresolved image" "$unm_md" "unresolved:dynamic container"
 
 unm_fixture tf-dyn-mixed main.tf "$tf_env"$'\n'"$tf_dyn_app"$'\n'"$tf_static_app"
-unm_check "$TEST_TMPDIR/unm-tf-dyn-mixed"
 assert_contains "a mixed root places the plain app" "$unm_rec" '"container":"plainapp","env":"default","tool":"terraform",'"$tf_env_node"',"image":"acme/plain:1"'
 assert_contains "a mixed root keeps the dynamic app" "$unm_rec" '"container":"dyn","env":"default","tool":"terraform",'"$tf_env_node"',"image":"unresolved:dynamic container"'
 assert_contains "a mixed root counts both" "$unm_sum" "placements=2"
 
 unm_fixture tf-dyn-beside main.tf "$tf_env"$'\nresource "azurerm_container_app" "app" {\n  name                         = "app"\n  container_app_environment_id = azurerm_container_app_environment.env.id\n  template {\n    container {\n      name  = "app"\n      image = "acme/app:1"\n    }\n    dynamic "container" {\n      for_each = var.sidecars\n      content {\n        name = container.value.name\n      }\n    }\n  }\n}'
-unm_check "$TEST_TMPDIR/unm-tf-dyn-beside"
 assert_contains "a plain container keeps its image beside a dynamic block" "$unm_rec" '"container":"app","env":"default","tool":"terraform",'"$tf_env_node"',"image":"acme/app:1"'
 assert_contains "the dynamic block beside it is its own placement" "$unm_rec" '"container":"app.dynamic","env":"default","tool":"terraform",'"$tf_env_node"',"image":"unresolved:dynamic container"'
 assert_contains "both are counted" "$unm_sum" "placements=2"
 
 unm_fixture tf-dyn-others main.tf $'resource "google_cloud_run_v2_service" "svc" {\n  name = "svc"\n  template {\n    dynamic "containers" {\n      for_each = var.c\n      content {\n        image = containers.value\n      }\n    }\n  }\n}\nresource "kubernetes_deployment" "wl" {\n  metadata {\n    name = "wl"\n  }\n  spec {\n    template {\n      spec {\n        dynamic "container" {\n          for_each = var.c\n          content {\n            image = container.value\n          }\n        }\n      }\n    }\n  }\n}'
-unm_check "$TEST_TMPDIR/unm-tf-dyn-others"
 assert_contains "a Cloud Run service with dynamic containers places one" "$unm_rec" '"container":"svc","env":"default","tool":"terraform","node":"default","compute":"","image":"unresolved:dynamic containers"'
 assert_contains "a Kubernetes workload with a dynamic container places one on its node" "$unm_rec" '"container":"wl","env":"default","tool":"terraform","node":"default/kubernetes_deployment.wl","compute":"default/kubernetes_deployment.wl","image":"unresolved:dynamic container"'
 assert_contains "both are counted" "$unm_sum" "placements=2"
 
-# shellcheck disable=SC2016 # ${...} is literal Terraform interpolation
 unm_fixture tf-dyn-json main.tf.json '{"resource":{"azurerm_container_app":{"j":{"name":"j","template":{"dynamic":{"container":{"for_each":"${var.c}","content":{"name":"n","image":"i"}}}}}}}}'
-unm_check "$TEST_TMPDIR/unm-tf-dyn-json"
 assert_contains "a dynamic block in .tf.json places one container" "$unm_rec" '"container":"j","env":"default","tool":"terraform","node":"default","compute":"","image":"unresolved:dynamic container"'
 
 unm_fixture tf-expr-containers main.tf $'resource "azurerm_container_app" "x" {\n  name = "x"\n  template {\n    container = var.containers\n  }\n}'
-unm_check "$TEST_TMPDIR/unm-tf-expr-containers"
 assert_contains "a container list that is an expression places one container" "$unm_rec" '"container":"x","env":"default","tool":"terraform","node":"default","compute":"","image":"unresolved:container"'
 
 tf_empty_bucket=$'resource "aws_s3_bucket" "b" {}'
 unm_fixture tf-empty main.tf "$tf_empty_bucket"
-unm_check "$TEST_TMPDIR/unm-tf-empty"
 assert_contains "a root of only an empty-body resource is refused" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "the empty-body bucket is listed" "$unm_rec" '{"tool":"terraform","type":"aws_s3_bucket","evidence":"main.tf"}'
 assert_contains "the empty-body bucket is counted" "$unm_sum" "unmapped=1"
 
 unm_fixture tf-empty-null main.tf $'resource "null_resource" "n" {\n  triggers = {}\n}'
-unm_check "$TEST_TMPDIR/unm-tf-empty-null"
 assert_contains "a resource whose only content is an empty map is refused" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "the null_resource is listed" "$unm_rec" '{"tool":"terraform","type":"null_resource","evidence":"main.tf"}'
 
 unm_fixture tf-empty-mixed main.tf "$tf_ecs"$'\n'"$tf_empty_bucket"
-unm_check "$TEST_TMPDIR/unm-tf-empty-mixed"
 assert_contains "a mixed root with an empty-body bucket is drawn" "$unm_rec" '"status": "drawn"'
 assert_contains "the empty-body bucket is listed beside the placed container" "$unm_rec" '{"tool":"terraform","type":"aws_s3_bucket","evidence":"main.tf"}'
 assert_contains "the placed container is counted" "$unm_sum" "placements=1"
 assert_contains "only the bucket is unmapped" "$unm_sum" "unmapped=1"
 
 unm_fixture tf-empty-json main.tf.json '{"resource":{"aws_s3_bucket":{"b":{}}}}'
-unm_check "$TEST_TMPDIR/unm-tf-empty-json"
 assert_contains "a .tf.json root of only an empty-body resource is refused" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "the .tf.json empty-body bucket is listed" "$unm_rec" '{"tool":"terraform","type":"aws_s3_bucket","evidence":"main.tf.json"}'
 
 unm_fixture tf-empty-json-mixed main.tf.json '{"resource":{"azurerm_container_app":{"j":{"name":"j","template":{"container":{"name":"j","image":"acme/j:1"}}}},"aws_s3_bucket":{"b":{}}}}'
-unm_check "$TEST_TMPDIR/unm-tf-empty-json-mixed"
 assert_contains "a mixed .tf.json root is drawn" "$unm_rec" '"status": "drawn"'
 assert_contains "the .tf.json empty-body bucket is listed beside the container" "$unm_rec" '{"tool":"terraform","type":"aws_s3_bucket","evidence":"main.tf.json"}'
 assert_contains "the .tf.json container is counted" "$unm_sum" "placements=1"
 
 unm_fixture tf-empty-taskdef main.tf $'resource "aws_ecs_task_definition" "t" {}'
-unm_check "$TEST_TMPDIR/unm-tf-empty-taskdef"
 assert_contains "an empty task definition places one container with an unresolved image" "$unm_rec" '"container":"t","env":"default","tool":"terraform","node":"default","compute":"","image":"unresolved:container_definitions"'
 assert_contains "the empty task definition is counted as a placement" "$unm_sum" "placements=1"
 
 unm_fixture cfn-eks t.yaml $'AWSTemplateFormatVersion: "2010-09-09"\nResources:\n  Cluster:\n    Type: AWS::EKS::Cluster\n    Properties: {}\n  Fn:\n    Type: AWS::Lambda::Function\n    Properties: {}'
-unm_check "$TEST_TMPDIR/unm-cfn-eks"
 assert_contains "a CloudFormation template that maps no container is refused" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "the EKS cluster is listed" "$unm_rec" '{"tool":"cloudformation","type":"AWS::EKS::Cluster","evidence":"t.yaml"}'
 assert_contains "the lambda is listed" "$unm_rec" '{"tool":"cloudformation","type":"AWS::Lambda::Function","evidence":"t.yaml"}'
 
 unm_fixture cfn-mixed t.yaml $'Resources:\n  Cluster:\n    Type: AWS::ECS::Cluster\n  Task:\n    Type: AWS::ECS::TaskDefinition\n    Properties:\n      ContainerDefinitions:\n        - Name: api\n          Image: acme/api:1\n  Fn:\n    Type: AWS::Lambda::Function'
-unm_check "$TEST_TMPDIR/unm-cfn-mixed"
 assert_contains "a mixed template draws its containers" "$unm_rec" '"status": "drawn"'
 assert_contains "a mixed template lists the lambda" "$unm_rec" '{"tool":"cloudformation","type":"AWS::Lambda::Function","evidence":"t.yaml"}'
 assert_not_contains "the ECS types are not listed" "$unm_rec" '"type":"AWS::ECS'
 assert_contains "a mixed template reports the count" "$unm_sum" "unmapped=1"
 
 unm_fixture bicep-storage main.bicep $'resource sa \'Microsoft.Storage/storageAccounts@2023-01-01\' = {\n  name: \'sa\'\n  location: \'x\'\n}'
-unm_check "$TEST_TMPDIR/unm-bicep-storage"
 assert_contains "a Bicep file that maps no container is refused" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "the storage account is listed" "$unm_rec" '{"tool":"bicep","type":"Microsoft.Storage/storageAccounts","evidence":"main.bicep"}'
 
 unm_fixture arm-storage main.json "{\"\$schema\":\"$arm_schema\",\"contentVersion\":\"1.0.0.0\",\"resources\":[{\"type\":\"Microsoft.Storage/storageAccounts\",\"apiVersion\":\"2023-01-01\",\"name\":\"sa\"}]}"
-unm_check "$TEST_TMPDIR/unm-arm-storage"
 assert_contains "an ARM template that maps no container is refused" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "the ARM type is listed under arm" "$unm_rec" '{"tool":"arm","type":"Microsoft.Storage/storageAccounts","evidence":"main.json"}'
 
@@ -2154,7 +2014,6 @@ bicep_plan=$'resource plan \'Microsoft.Web/serverfarms@2022-09-01\' = {\n  name:
 bicep_site=$'resource site \'Microsoft.Web/sites@2022-09-01\' = {\n  name: \'web\'\n  properties: {\n    serverFarmId: plan.id\n    siteConfig: {\n      linuxFxVersion: \'DOCKER|nginx:1\'\n    }\n  }\n  resource slot \'slots\' = {\n    name: \'staging\'\n    properties: {\n      siteConfig: {\n        linuxFxVersion: \'DOCKER|nginx:2\'\n        appSettings: [\n          { name: \'SLOT\', value: \'staging\' }\n        ]\n      }\n    }\n  }\n}'
 bicep_blob=$'resource sa \'Microsoft.Storage/storageAccounts@2023-01-01\' = {\n  name: \'sa\'\n  resource blob \'blobServices\' = {\n    name: \'default\'\n    resource c \'containers@2023-01-01\' = {\n      name: \'data\'\n    }\n  }\n}'
 unm_fixture bicep-nested main.bicep "$bicep_plan"$'\n'"$bicep_site"$'\n'"$bicep_blob"
-unm_check "$TEST_TMPDIR/unm-bicep-nested"
 assert_contains "a site with a nested slot is still drawn" "$unm_rec" '"status": "drawn"'
 assert_contains "the parent site is placed" "$unm_rec" '"container":"web","env":"default","tool":"bicep","node":"default/plan","compute":"default/plan","image":"nginx:1"'
 assert_contains "a nested DOCKER slot is placed on its site's plan under its full name" "$unm_rec" '"container":"web/staging","env":"default","tool":"bicep","node":"default/plan","compute":"default/plan","image":"nginx:2","replicas":"undeclared"'
@@ -2170,14 +2029,12 @@ assert_contains "the slot is drawn inside the plan" "$unm_md" $'instanceOf c1_we
 bicep_slot_top=$'resource slot \'Microsoft.Web/sites/slots@2022-09-01\' = {\n  parent: site\n  name: \'blue\'\n  properties: {\n    siteConfig: {\n      linuxFxVersion: \'DOCKER|nginx:3\'\n    }\n  }\n}\nresource orphan \'Microsoft.Web/sites/slots@2022-09-01\' = {\n  name: \'web/green\'\n  properties: {\n    siteConfig: {\n      linuxFxVersion: \'DOCKER|nginx:4\'\n    }\n  }\n}'
 bicep_slot_node=$'resource code \'Microsoft.Web/sites@2022-09-01\' = {\n  name: \'code\'\n  properties: {\n    serverFarmId: plan.id\n    siteConfig: {\n      linuxFxVersion: \'DOCKER|nginx:5\'\n    }\n  }\n  resource slot \'slots\' = {\n    name: \'node\'\n    properties: {\n      siteConfig: {\n        linuxFxVersion: \'NODE|20-lts\'\n      }\n    }\n  }\n}'
 unm_fixture bicep-slot-forms main.bicep "$bicep_plan"$'\n'"$bicep_site"$'\n'"$bicep_slot_top"$'\n'"$bicep_slot_node"
-unm_check "$TEST_TMPDIR/unm-bicep-slot-forms"
 assert_contains "a top-level slot whose parent names the site is placed on the site's plan" "$unm_rec" '"container":"web/blue","env":"default","tool":"bicep","node":"default/plan","compute":"default/plan","image":"nginx:3"'
 assert_not_contains "a top-level slot with no parent property is not placed" "$unm_rec" 'nginx:4'
 assert_not_contains "a slot whose fx version is not DOCKER| is not placed" "$unm_rec" '"container":"code/node"'
 assert_contains "the unplaced slots are listed under their full type" "$unm_rec" '{"tool":"bicep","type":"Microsoft.Web/sites/slots","evidence":"main.bicep"}'
 
 unm_fixture bicep-nested-refused main.bicep "$bicep_blob"
-unm_check "$TEST_TMPDIR/unm-bicep-nested-refused"
 assert_contains "a Bicep storage account with nested children maps no container and is refused" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "the nested Bicep child is listed in the refusal" "$unm_rec" '{"tool":"bicep","type":"Microsoft.Storage/storageAccounts/blobServices","evidence":"main.bicep"}'
 
@@ -2185,7 +2042,6 @@ arm_plan='{"type":"Microsoft.Web/serverfarms","name":"plan"}'
 arm_site="{\"type\":\"Microsoft.Web/sites\",\"name\":\"web\",\"properties\":{\"serverFarmId\":\"[resourceId('Microsoft.Web/serverfarms', 'plan')]\",\"siteConfig\":{\"linuxFxVersion\":\"DOCKER|nginx:1\"}},\"resources\":[{\"type\":\"slots\",\"name\":\"staging\",\"properties\":{\"siteConfig\":{\"linuxFxVersion\":\"DOCKER|nginx:2\"}}}]}"
 arm_blob='{"name":"sa","resources":[{"type":"blobServices","name":"default","resources":[{"type":"containers","name":"data"}]}],"type":"Microsoft.Storage/storageAccounts"}'
 unm_fixture arm-nested main.json "{\"\$schema\":\"$arm_schema\",\"contentVersion\":\"1.0.0.0\",\"resources\":[$arm_plan,$arm_site,$arm_blob]}"
-unm_check "$TEST_TMPDIR/unm-arm-nested"
 assert_contains "an ARM site with a nested slot is still drawn" "$unm_rec" '"status": "drawn"'
 assert_contains "the ARM parent site is placed" "$unm_rec" '"container":"web","env":"default","tool":"arm","node":"default/resources[0]","compute":"default/resources[0]","image":"nginx:1"'
 assert_contains "a nested ARM DOCKER slot is placed on its site's plan under its full name" "$unm_rec" '"container":"web/staging","env":"default","tool":"arm","node":"default/resources[0]","compute":"default/resources[0]","image":"nginx:2"'
@@ -2196,31 +2052,25 @@ assert_not_contains "the mapped ARM parent site is not listed" "$unm_rec" '"type
 assert_contains "the nested ARM resources are counted" "$unm_sum" "unmapped=3"
 
 unm_fixture arm-nested-refused main.json "{\"\$schema\":\"$arm_schema\",\"contentVersion\":\"1.0.0.0\",\"resources\":[$arm_blob]}"
-unm_check "$TEST_TMPDIR/unm-arm-nested-refused"
 assert_contains "an ARM storage account with nested children maps no container and is refused" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "the nested ARM child is listed in the refusal" "$unm_rec" '{"tool":"arm","type":"Microsoft.Storage/storageAccounts/blobServices","evidence":"main.json"}'
 
 unm_fixture arm-nested-symbolic main.json "{\"\$schema\":\"$arm_schema\",\"languageVersion\":\"2.0\",\"contentVersion\":\"1.0.0.0\",\"resources\":{\"site\":{\"type\":\"Microsoft.Web/sites\",\"name\":\"web\",\"properties\":{\"siteConfig\":{\"linuxFxVersion\":\"DOCKER|nginx:1\"}},\"resources\":{\"slot\":{\"type\":\"slots\",\"name\":\"staging\"}}}}}"
-unm_check "$TEST_TMPDIR/unm-arm-nested-symbolic"
 assert_contains "a nested child under a symbolic-name resource is listed under its full type" "$unm_rec" '{"tool":"arm","type":"Microsoft.Web/sites/slots","evidence":"main.json"}'
 assert_not_contains "the symbolic-name parent site is not listed" "$unm_rec" '"type":"Microsoft.Web/sites"'
 unm_fixture arm-slot-symbolic main.json "{\"\$schema\":\"$arm_schema\",\"languageVersion\":\"2.0\",\"contentVersion\":\"1.0.0.0\",\"resources\":{\"plan\":$arm_plan,\"site\":{\"type\":\"Microsoft.Web/sites\",\"name\":\"web\",\"properties\":{\"serverFarmId\":\"[resourceId('Microsoft.Web/serverfarms', 'plan')]\"},\"resources\":{\"slot\":{\"type\":\"slots\",\"name\":\"staging\",\"properties\":{\"siteConfig\":{\"linuxFxVersion\":\"DOCKER|nginx:2\"}}}}}}}"
-unm_check "$TEST_TMPDIR/unm-arm-slot-symbolic"
 assert_contains "a DOCKER slot under a symbolic-name site is placed on the site's plan" "$unm_rec" '"container":"web/staging","env":"default","tool":"arm","node":"default/plan","compute":"default/plan","image":"nginx:2"'
 assert_contains "a site with no DOCKER image is still listed beside its placed slot" "$unm_rec" '{"tool":"arm","type":"Microsoft.Web/sites","evidence":"main.json"}'
 
 unm_fixture pulumi-bucket Pulumi.yaml $'name: p\nruntime: yaml\nresources:\n  bucket:\n    type: aws:s3:Bucket'
-unm_check "$TEST_TMPDIR/unm-pulumi-bucket"
 assert_contains "a Pulumi program that maps no container is refused" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "the bucket is listed" "$unm_rec" '{"tool":"pulumi-yaml","type":"aws:s3:Bucket","evidence":"Pulumi.yaml"}'
 
 unm_fixture pulumi-mixed Pulumi.yaml $'name: p\nruntime: yaml\nresources:\n  cluster:\n    type: aws:ecs:Cluster\n  bucket:\n    type: aws:s3:Bucket'
-unm_check "$TEST_TMPDIR/unm-pulumi-mixed"
 assert_contains "a mixed Pulumi program lists the bucket" "$unm_rec" '{"tool":"pulumi-yaml","type":"aws:s3:Bucket","evidence":"Pulumi.yaml"}'
 assert_not_contains "a mapped Pulumi type is not listed" "$unm_rec" '"type":"aws:ecs'
 
 unm_fixture pulumi-helm Pulumi.yaml $'name: p\nruntime: yaml\nresources:\n  cluster:\n    type: aws:ecs:Cluster\n  chart:\n    type: kubernetes:helm.sh/v3:Release'
-unm_check "$TEST_TMPDIR/unm-pulumi-helm"
 assert_contains "a Pulumi Helm release is a partial read" "$unm_rec" '"reason": "partial-read"'
 assert_contains "a Pulumi Helm release names helm as declined" "$unm_rec" '"name":"helm","shipped":"no","evidence":"Pulumi.yaml (kubernetes:helm.sh)"'
 
@@ -2228,46 +2078,35 @@ unm_check "$repo"
 assert_contains "a Compose record reports no unmapped resource" "$unm_sum" "unmapped=0"
 
 unm_fixture tf-helm-comment main.tf $'/*\nresource "helm_release" "old" {\n  name = "old"\n}\n*/\nresource "azurerm_container_app" "api" {\n  name = "api"\n  template {\n    container {\n      name  = "api"\n      image = "ghcr.io/acme/api:1"\n    }\n  }\n}'
-unm_check "$TEST_TMPDIR/unm-tf-helm-comment"
 assert_contains "a commented helm_release leaves the Terraform root drawn" "$unm_rec" '"status": "drawn"'
 assert_not_contains "a commented helm_release names no helm tool" "$unm_rec" '"name":"helm"'
 
 unm_fixture compose-dot-slash compose.yaml $'services:\n  web:\n    image: nginx:1' compose.prod.yaml $'services:\n  web:\n    image: nginx:2' .env $'COMPOSE_FILE=./compose.yaml:./compose.prod.yaml'
-unm_check "$TEST_TMPDIR/unm-compose-dot-slash"
 assert_contains "COMPOSE_FILE entries with a leading ./ merge" "$unm_rec" '"status": "drawn"'
 assert_contains "the later ./ layer overrides the image" "$unm_rec" 'nginx:2'
 
 unm_fixture same-env compose.yaml $'services:\n  web:\n    image: nginx:1' main.tf $'resource "azurerm_container_app" "api" {\n  name = "api"\n  template {\n    container {\n      name  = "api"\n      image = "ghcr.io/acme/api:1"\n    }\n  }\n}'
-unm_check "$TEST_TMPDIR/unm-same-env"
 assert_contains "two tools in one environment place each container once" "$unm_sum" "placements=2"
 assert_equals "one default environment is drawn" "$(grep -c "= environment 'default'" <<<"$unm_md")" "1"
 assert_equals "each container is an instanceOf once" "$(grep -c 'instanceOf' <<<"$unm_md")" "2"
 
 unm_fixture bicep-app-none main.bicep $'resource app \'Microsoft.App/containerApps@2023-05-01\' = {\n  name: \'api\'\n  properties: {\n    template: {\n      scale: { minReplicas: 1 }\n    }\n  }\n}'
-unm_check "$TEST_TMPDIR/unm-bicep-app-none"
 assert_contains "a Bicep container app with no containers places one" "$unm_rec" '"container":"api","env":"default","tool":"bicep","node":"default","compute":"","image":"unresolved:containers"'
 unm_fixture bicep-app-empty main.bicep $'resource app \'Microsoft.App/containerApps@2023-05-01\' = {\n  name: \'api\'\n  properties: {\n    template: {\n      containers: []\n    }\n  }\n}'
-unm_check "$TEST_TMPDIR/unm-bicep-app-empty"
 assert_contains "a Bicep container app with an empty containers list places one" "$unm_rec" '"container":"api","env":"default","tool":"bicep","node":"default","compute":"","image":"unresolved:containers"'
 unm_fixture arm-group-empty main.json "{\"\$schema\":\"$arm_schema\",\"contentVersion\":\"1.0.0.0\",\"resources\":[{\"type\":\"Microsoft.ContainerInstance/containerGroups\",\"name\":\"g\",\"properties\":{}}]}"
-unm_check "$TEST_TMPDIR/unm-arm-group-empty"
 assert_contains "an ARM container group with no containers places one in the group" "$unm_rec" '"container":"g","env":"default","tool":"arm","node":"default/resources[0]","compute":"default/resources[0]","image":"unresolved:containers"'
 unm_fixture cfn-td-none template.yaml $'Resources:\n  Td:\n    Type: AWS::ECS::TaskDefinition\n    Properties:\n      Family: api'
-unm_check "$TEST_TMPDIR/unm-cfn-td-none"
 assert_contains "a CloudFormation task definition with no container definitions places one" "$unm_rec" '"container":"Td","env":"default","tool":"cloudformation","node":"default","compute":"","image":"unresolved:containerDefinitions"'
 unm_fixture cfn-td-empty template.yaml $'Resources:\n  Td:\n    Type: AWS::ECS::TaskDefinition\n    Properties:\n      ContainerDefinitions: []'
-unm_check "$TEST_TMPDIR/unm-cfn-td-empty"
 assert_contains "a CloudFormation task definition with an empty list places one" "$unm_rec" '"container":"Td","env":"default","tool":"cloudformation","node":"default","compute":"","image":"unresolved:containerDefinitions"'
 unm_fixture pulumi-td-none Pulumi.yaml $'name: p\nruntime: yaml\nresources:\n  td:\n    type: aws:ecs:TaskDefinition\n    properties:\n      family: api'
-unm_check "$TEST_TMPDIR/unm-pulumi-td-none"
 assert_contains "a Pulumi task definition with no container definitions places one" "$unm_rec" '"container":"td","env":"default","tool":"pulumi-yaml","node":"default","compute":"","image":"unresolved:containerDefinitions"'
 unm_fixture pulumi-td-empty Pulumi.yaml $'name: p\nruntime: yaml\nresources:\n  td:\n    type: aws:ecs:TaskDefinition\n    properties:\n      containerDefinitions: []'
-unm_check "$TEST_TMPDIR/unm-pulumi-td-empty"
 assert_contains "a Pulumi task definition with an empty list places one" "$unm_rec" '"container":"td","env":"default","tool":"pulumi-yaml","node":"default","compute":"","image":"unresolved:containerDefinitions"'
 
 tf_shared=$'variable "two_count" {\n  default = 5\n}\nresource "aws_ecs_cluster" "a" {\n  name = "a"\n}\nresource "aws_ecs_cluster" "b" {\n  name = "b"\n}\nresource "aws_ecs_task_definition" "api" {\n  family                = "api"\n  container_definitions = jsonencode([{ name = "api", image = "acme/api:1", environment = [{ name = "MODE", value = "web" }] }, { name = "proxy", image = "acme/proxy:1" }])\n}\nresource "aws_ecs_service" "one" {\n  name            = "one"\n  cluster         = aws_ecs_cluster.a.id\n  task_definition = aws_ecs_task_definition.api.arn\n  desired_count   = 2\n}\nresource "aws_ecs_service" "two" {\n  name            = "api-two"\n  cluster         = aws_ecs_cluster.b.id\n  task_definition = aws_ecs_task_definition.api.arn\n  desired_count   = var.two_count\n}'
 unm_fixture tf-shared-td main.tf "$tf_shared" prod.tfvars 'two_count = 5' staging.tfvars 'two_count = 1'
-unm_check "$TEST_TMPDIR/unm-tf-shared-td"
 assert_contains "a Terraform root with a shared task definition is drawn" "$unm_rec" '"status": "drawn"'
 assert_contains "the first Terraform service places the container on its cluster with its count" "$unm_rec" '"container":"api@one","env":"prod","tool":"terraform","node":"prod/aws_ecs_cluster.a","compute":"prod/aws_ecs_cluster.a","image":"acme/api:1","replicas":"2"'
 assert_contains "the second Terraform service places the container on its own cluster with its own count" "$unm_rec" '"container":"api@two","env":"prod","tool":"terraform","node":"prod/aws_ecs_cluster.b","compute":"prod/aws_ecs_cluster.b","image":"acme/api:1","replicas":"5"'
@@ -2283,18 +2122,15 @@ assert_contains "the likec4 label prints the service suffix label-safe" "$unm_md
 bash "$RENDER" --record "$TEST_TMPDIR/unm-tf-shared-td.json" --out "$TEST_TMPDIR/unm-tf-shared-td-prod" --dialect likec4 --env prod >/dev/null
 assert_likec4_golden "deployment-ecs-shared.c4" "$TEST_TMPDIR/unm-tf-shared-td-prod/deployment.md"
 printf '{\n  "schema_version": 1,\n  "containers": [\n    {"name":"api"},\n    {"name":"ap"}\n  ]\n}\n' >"$TEST_TMPDIR/shared-containers.json"
-bash "$COLLECT" --repo "$TEST_TMPDIR/unm-tf-shared-td" --out "$TEST_TMPDIR/shared-cat.json" --generated-on 2026-09-28 --containers "$TEST_TMPDIR/shared-containers.json"
-shared_cat="$(cat "$TEST_TMPDIR/shared-cat.json")"
+shared_cat="$(collect "$TEST_TMPDIR/unm-tf-shared-td" shared-cat --containers "$TEST_TMPDIR/shared-containers.json")"
 assert_contains "a catalog container placed once per service counts as placed" "$shared_cat" '{"catalog":"api","placed":"yes"}'
 assert_contains "a catalog name that only prefixes a container is not placed" "$shared_cat" '{"catalog":"ap","placed":"no"}'
 
 unm_fixture tf-one-service main.tf "$tf_ecs"
-unm_check "$TEST_TMPDIR/unm-tf-one-service"
 assert_contains "a task definition with one service keeps the plain container name" "$unm_rec" '"container":"api","env":"default","tool":"terraform","node":"default/aws_ecs_cluster.c"'
 assert_not_contains "a task definition with one service carries no service suffix" "$unm_rec" 'api@'
 
 unm_fixture cfn-shared-td template.yaml $'Resources:\n  A:\n    Type: AWS::ECS::Cluster\n  B:\n    Type: AWS::ECS::Cluster\n  Td:\n    Type: AWS::ECS::TaskDefinition\n    Properties:\n      ContainerDefinitions:\n        - Name: api\n          Image: acme/api:1\n          Environment:\n            - Name: MODE\n              Value: web\n  One:\n    Type: AWS::ECS::Service\n    Properties:\n      Cluster: !Ref A\n      DesiredCount: 2\n      TaskDefinition: !Ref Td\n  Two:\n    Type: AWS::ECS::Service\n    Properties:\n      ServiceName: api-two\n      Cluster: !GetAtt B.Arn\n      DesiredCount: 5\n      TaskDefinition: !Ref Td'
-unm_check "$TEST_TMPDIR/unm-cfn-shared-td"
 assert_contains "the first CloudFormation service places the container on its cluster" "$unm_rec" '"container":"api@One","env":"default","tool":"cloudformation","node":"default/A","compute":"default/A","image":"acme/api:1","replicas":"2"'
 assert_contains "the second CloudFormation service places the container on its own cluster" "$unm_rec" '"container":"api@Two","env":"default","tool":"cloudformation","node":"default/B","compute":"default/B","image":"acme/api:1","replicas":"5"'
 assert_contains "a CloudFormation parameter belongs to each service's placement" "$unm_rec" '"parameter":"MODE","env":"default","tool":"cloudformation","container":"api@Two","value":"web"'
@@ -2302,31 +2138,25 @@ assert_not_contains "the second CloudFormation service is no longer listed" "$un
 assert_not_contains "a CloudFormation shared task definition places no unqualified container" "$unm_rec" '"container":"api","env"'
 
 unm_fixture pulumi-shared-td Pulumi.yaml $'name: p\nruntime: yaml\nresources:\n  a:\n    type: aws:ecs:Cluster\n  b:\n    type: aws:ecs:Cluster\n  td:\n    type: aws:ecs:TaskDefinition\n    properties:\n      containerDefinitions:\n        fn::toJSON:\n          - name: api\n            image: acme/api:1\n  one:\n    type: aws:ecs:Service\n    properties:\n      cluster: ${a.arn}\n      desiredCount: 2\n      taskDefinition: ${td.arn}\n  two:\n    type: aws:ecs:Service\n    properties:\n      name: api-two\n      cluster: ${b.arn}\n      desiredCount: 5\n      taskDefinition: ${td.arn}'
-unm_check "$TEST_TMPDIR/unm-pulumi-shared-td"
 assert_contains "the first Pulumi service places the container on its cluster" "$unm_rec" '"container":"api@one","env":"default","tool":"pulumi-yaml","node":"default/a","compute":"default/a","image":"acme/api:1","replicas":"2"'
 assert_contains "the second Pulumi service places the container on its own cluster" "$unm_rec" '"container":"api@two","env":"default","tool":"pulumi-yaml","node":"default/b","compute":"default/b","image":"acme/api:1","replicas":"5"'
 assert_not_contains "the second Pulumi service is no longer listed" "$unm_rec" '"type":"aws:ecs:Service"'
 assert_not_contains "a Pulumi shared task definition places no unqualified container" "$unm_rec" '"container":"api","env"'
 
 unm_fixture tfjson-array main.tf.json '{"resource":[{"aws_s3_bucket":{"b":{}}}]}'
-unm_check "$TEST_TMPDIR/unm-tfjson-array"
 assert_contains "an array-form .tf.json bucket is refused as unmapped" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "an array-form .tf.json bucket is listed under its type" "$unm_rec" '{"tool":"terraform","type":"aws_s3_bucket","evidence":"main.tf.json"}'
 unm_fixture tfjson-type-array main.tf.json '{"resource":{"aws_s3_bucket":[{"b":{"bucket":"b"}}]}}'
-unm_check "$TEST_TMPDIR/unm-tfjson-type-array"
 assert_contains "a type-level array lists the type without an index" "$unm_rec" '{"tool":"terraform","type":"aws_s3_bucket","evidence":"main.tf.json"}'
 unm_fixture tfjson-array-td main.tf.json '{"resource":[{"aws_ecs_task_definition":{"api":[{"family":"api","container_definitions":"[{\"name\":\"api\",\"image\":\"acme/api:1\"}]"}]}}]}'
-unm_check "$TEST_TMPDIR/unm-tfjson-array-td"
 assert_contains "an array-form .tf.json task definition is placed" "$unm_rec" '"container":"api","env":"default","tool":"terraform","node":"default","compute":"","image":"acme/api:1"'
 unm_fixture tfjson-array-module main.tf.json '{"module":[{"net":{"source":"https://example.com/net"}}]}'
-unm_check "$TEST_TMPDIR/unm-tfjson-array-module"
 assert_contains "an array-form remote module refuses by name" "$unm_rec" '"reason": "terraform-module-unread:main.tf.json:module.net"'
 
 k8s_dep=$'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: api\n  namespace: prod\nspec:\n  replicas: 2\n  template:\n    spec:\n      containers:\n        - name: api\n          image: acme/api:1'
 k8s_cron=$'apiVersion: batch/v1\nkind: CronJob\nmetadata:\n  name: nightly\n  namespace: prod\nspec:\n  schedule: "0 2 * * *"\n  jobTemplate:\n    spec:\n      template:\n        spec:\n          containers:\n            - name: nightly\n              image: acme/nightly:1\n              env:\n                - name: LOG_LEVEL\n                  value: info'
 k8s_job=$'apiVersion: batch/v1\nkind: Job\nmetadata:\n  name: migrate\n  namespace: prod\nspec:\n  template:\n    spec:\n      containers:\n        - name: migrate\n          image: acme/migrate:1'
 unm_fixture k8s-batch k8s/api.yaml "$k8s_dep" k8s/cron.yaml "$k8s_cron" k8s/job.yaml "$k8s_job"
-unm_check "$TEST_TMPDIR/unm-k8s-batch"
 assert_contains "a CronJob is listed as unmapped" "$unm_rec" '{"tool":"kubernetes","type":"CronJob","evidence":"k8s/cron.yaml"}'
 assert_contains "a Job is listed as unmapped" "$unm_rec" '{"tool":"kubernetes","type":"Job","evidence":"k8s/job.yaml"}'
 assert_contains "the batch kinds are counted" "$unm_sum" "unmapped=2"
@@ -2338,36 +2168,28 @@ assert_not_contains "a CronJob parameter is not recorded" "$unm_rec" '"parameter
 
 k8s_cron_ns="${k8s_cron//namespace: prod/namespace: jobs}"
 unm_fixture k8s-batch-env k8s/api.yaml "$k8s_dep" k8s/cron.yaml "$k8s_cron_ns"
-unm_check "$TEST_TMPDIR/unm-k8s-batch-env"
 assert_not_contains "a CronJob in its own namespace adds no environment" "$unm_rec" '"environment":"jobs"'
 assert_not_contains "a CronJob in its own namespace causes no diff" "$unm_rec" '"change":'
 unm_fixture k8s-batch-only k8s/cron.yaml "$k8s_cron"
-unm_check "$TEST_TMPDIR/unm-k8s-batch-only"
 assert_contains "a repository of only a CronJob is refused, not drawn empty" "$unm_rec" '"reason": "no-mapped-container"'
 assert_contains "the refusal keeps the CronJob" "$unm_rec" '{"tool":"kubernetes","type":"CronJob","evidence":"k8s/cron.yaml"}'
 
 tf_eks=$'resource "aws_eks_cluster" "extra" {\n  name = "extra"\n}'
 unm_fixture tf-compute-diff envs/dev/main.tf "$tf_ecs"$'\n'"$tf_eks" envs/prod/main.tf "$tf_ecs"
-unm_check "$TEST_TMPDIR/unm-tf-compute-diff"
 assert_contains "a compute node in one environment only is a diff row" "$unm_rec" '"change":"compute-removed","left":"dev","right":"prod","tool":"terraform","container":"aws_eks_cluster.extra","detail":"compute present only in dev"'
 assert_not_contains "a compute node in both environments is not a diff row" "$unm_rec" '"container":"aws_ecs_cluster.c","detail":"compute'
 unm_fixture tf-compute-same envs/dev/main.tf "$tf_ecs" envs/prod/main.tf "$tf_ecs"
-unm_check "$TEST_TMPDIR/unm-tf-compute-same"
 assert_not_contains "matching compute nodes add no diff" "$unm_rec" '"change":"compute'
 unm_fixture tf-compute-other envs/dev/main.tf "$tf_ecs"$'\n'"$tf_eks" envs/prod/main.tf "$tf_ecs"$'\nresource "google_container_cluster" "extra" {\n  name = "extra"\n}'
-unm_check "$TEST_TMPDIR/unm-tf-compute-other"
 assert_contains "a node only the other environment declares is added" "$unm_rec" '"container":"google_container_cluster.extra","detail":"compute present only in prod"'
 unm_fixture tf-compute-name envs/dev/main.tf "$tf_ecs" envs/prod/main.tf "${tf_ecs/name = \"c\"/name = \"c-prod\"}"
-unm_check "$TEST_TMPDIR/unm-tf-compute-name"
 assert_contains "the renamed node carries its new name" "$unm_rec" '"id":"prod/aws_ecs_cluster.c","env":"prod","tool":"terraform","kind":"compute","name":"c-prod"'
 assert_not_contains "a changed name alone is not a difference" "$unm_rec" '"change":"compute'
 
 arm_kube='{"type":"Microsoft.ContainerService/managedClusters","name":"kube"}'
 arm_site_plain="{\"type\":\"Microsoft.Web/sites\",\"name\":\"web\",\"properties\":{\"serverFarmId\":\"[resourceId('Microsoft.Web/serverfarms', 'plan')]\",\"siteConfig\":{\"linuxFxVersion\":\"DOCKER|nginx:1\"}}}"
-# shellcheck disable=SC2016 # $schema is a literal JSON key
 arm_tpl() { printf '{"$schema":"%s","contentVersion":"1.0.0.0","resources":[%s]}' "$arm_schema" "$1"; }
 unm_fixture arm-compute-order envs/dev/main.json "$(arm_tpl "$arm_plan,$arm_site_plain")" envs/prod/main.json "$(arm_tpl "$arm_site_plain,$arm_kube,$arm_plan")"
-unm_check "$TEST_TMPDIR/unm-arm-compute-order"
 assert_contains "the moved plan sits at another array position" "$unm_rec" '"id":"prod/resources[2]","env":"prod","tool":"arm","kind":"compute","name":"plan"'
 assert_not_contains "an ARM node at another array position is not removed" "$unm_rec" '"change":"compute-removed"'
 assert_contains "an ARM node in one environment only is added" "$unm_rec" '"change":"compute-added","left":"dev","right":"prod","tool":"arm","container":"Microsoft.ContainerService/managedClusters#1","detail":"compute present only in prod"'
@@ -2375,17 +2197,13 @@ assert_equals "the extra ARM node is the only compute diff row" "$(grep -c '"cha
 
 bicep_extra() { printf "resource extra '%s@2023-01-01' = {\n  name: 'extra'\n}" "$1"; }
 unm_fixture bicep-compute-type envs/dev/main.bicep "$bicep_plan"$'\n'"$(bicep_extra Microsoft.Web/serverfarms)" envs/prod/main.bicep "$bicep_plan"$'\n'"$(bicep_extra Microsoft.ContainerService/managedClusters)"
-unm_check "$TEST_TMPDIR/unm-bicep-compute-type"
 assert_contains "a Bicep node whose type changed is a compute row" "$unm_rec" '"change":"compute","left":"dev","right":"prod","tool":"bicep","container":"extra","detail":"Microsoft.Web/serverfarms -> Microsoft.ContainerService/managedClusters"'
 assert_not_contains "an unchanged Bicep node is not a diff row" "$unm_rec" '"container":"plan","detail":"compute'
-# shellcheck disable=SC2016 # ${...} is Pulumi interpolation, not shell
 pulumi_ecs() { printf 'name: p\nruntime: yaml\nresources:\n  cluster:\n    type: %s\n  td:\n    type: aws:ecs:TaskDefinition\n    properties:\n      containerDefinitions:\n        fn::toJSON:\n          - name: api\n            image: acme/api:1\n  svc:\n    type: aws:ecs:Service\n    properties:\n      cluster: ${cluster.arn}\n      taskDefinition: ${td.arn}' "$1"; }
 unm_fixture pulumi-compute-type envs/dev/Pulumi.yaml "$(pulumi_ecs aws:ecs:Cluster)" envs/prod/Pulumi.yaml "$(pulumi_ecs aws:ecs/cluster:Cluster)"
-unm_check "$TEST_TMPDIR/unm-pulumi-compute-type"
 assert_contains "a Pulumi node whose type changed is a compute row" "$unm_rec" '"change":"compute","left":"dev","right":"prod","tool":"pulumi-yaml","container":"cluster","detail":"aws:ecs:Cluster -> aws:ecs/cluster:Cluster"'
 cfn_svc=$'Resources:\n  Cluster:\n    Type: AWS::ECS::Cluster\n  Task:\n    Type: AWS::ECS::TaskDefinition\n    Properties:\n      ContainerDefinitions:\n        - Name: api\n          Image: acme/api:1\n  Svc:\n    Type: AWS::ECS::Service\n    Properties:\n      Cluster: !Ref Cluster\n      TaskDefinition: !Ref Task'
 unm_fixture cfn-compute-diff envs/dev/t.yaml "$cfn_svc"$'\n  Batch:\n    Type: AWS::ECS::Cluster' envs/prod/t.yaml "$cfn_svc"
-unm_check "$TEST_TMPDIR/unm-cfn-compute-diff"
 assert_contains "a CloudFormation node in one environment only is removed" "$unm_rec" '"change":"compute-removed","left":"dev","right":"prod","tool":"cloudformation","container":"Batch","detail":"compute present only in dev"'
 assert_not_contains "a CloudFormation node in both environments is not a diff row" "$unm_rec" '"container":"Cluster","detail":"compute'
 

@@ -14,14 +14,14 @@ from test_sweep import keyed, record, sweep, tree, typed, write_store, write_ver
 HOME_B = "/" + "home/user-b"
 
 
-def fleet_sources(tmp_path: Path) -> Path:
+def fleet_sources(tmp_path: Path, config_dir_a: str | None = None) -> Path:
     path = tmp_path / "sources.json"
     sources = [
         {
             "name": "host-a-wsl",
             "host": "host-a",
             "platform": "wsl",
-            "config_dir": str(tmp_path / "cfg-a"),
+            "config_dir": config_dir_a or str(tmp_path / "cfg-a"),
         },
         {
             "name": "host-b-wsl",
@@ -215,10 +215,35 @@ def test_an_invalid_hosts_block_prints_no_host_name(data_dir, tmp_path):
     assert "host-b" not in result.stdout + result.stderr
 
 
+def write_diagnostics(
+    data_dir: Path,
+    finished: str,
+    sources: list[dict[str, object]],
+    gaps: list[dict[str, object]],
+) -> Path:
+    path = (
+        census.store_dir(data_dir) / transcript_sources.DIAGNOSTICS_DIR / "run-1.json"
+    )
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        json.dumps(
+            {
+                "schema": "transcript-run.diagnostics/v1",
+                "kind": "ingest",
+                "started_at": finished,
+                "finished_at": finished,
+                "sources": sources,
+                "gaps": gaps,
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
 def seed_collection(
     data_dir: Path, tmp_path: Path
 ) -> tuple[Path, list[str], str, Path]:
-    """A store whose one ingest run, 20 days ago, read host-a-wsl cleanly and left host-b-wsl an unreachable gap."""
     write_store(data_dir, record("s-header"))
     finished = (datetime.now(timezone.utc) - timedelta(days=20)).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
@@ -232,58 +257,24 @@ def seed_collection(
         "--source",
         "host-b-wsl",
     ]
-    diagnostics = (
-        census.store_dir(data_dir) / transcript_sources.DIAGNOSTICS_DIR / "run-1.json"
-    )
-    diagnostics.parent.mkdir(parents=True)
-    diagnostics.write_text(
-        json.dumps(
+    diagnostics = write_diagnostics(
+        data_dir,
+        finished,
+        sources=[
+            {"name": "host-a-wsl", "gaps": 0, "cleanup_period_days": 30},
+            {"name": "host-b-wsl", "gaps": 1, "cleanup_period_days": 30},
+        ],
+        gaps=[
             {
-                "schema": "transcript-run.diagnostics/v1",
-                "kind": "ingest",
-                "started_at": finished,
-                "finished_at": finished,
-                "sources": [
-                    {"name": "host-a-wsl", "gaps": 0, "cleanup_period_days": 30},
-                    {"name": "host-b-wsl", "gaps": 1, "cleanup_period_days": 30},
-                ],
-                "gaps": [
-                    {
-                        "source": "host-b-wsl",
-                        "kind": "unreachable",
-                        "detail": "ssh exited 255",
-                        "holder_pid": None,
-                        "retry_argv": retry,
-                    }
-                ],
+                "source": "host-b-wsl",
+                "kind": "unreachable",
+                "detail": "ssh exited 255",
+                "holder_pid": None,
+                "retry_argv": retry,
             }
-        ),
-        encoding="utf-8",
+        ],
     )
-    sources = tmp_path / "sources.json"
-    sources.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "sources": [
-                    {
-                        "name": "host-a-wsl",
-                        "host": "host-a",
-                        "platform": "wsl",
-                        "config_dir": "/srv/user-a/.claude",
-                    },
-                    {
-                        "name": "host-b-wsl",
-                        "host": "host-b",
-                        "platform": "wsl",
-                        "config_dir": "/srv/user-b/.claude",
-                        "via": ["ssh", "host-b"],
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
+    sources = fleet_sources(tmp_path, "/srv/user-a/.claude")
     return sources, retry, finished, diagnostics
 
 
@@ -305,26 +296,15 @@ def test_header_gaps_and_stale(tmp_path):
     assert "host-b" not in md and "host-a" not in md
 
 
-def test_header_is_absent_after_a_clean_recent_collection(tmp_path):
+def test_header_is_absent_after_a_clean_recent_collection(tmp_path: Path):
     data_dir = tmp_path / "data"
     write_store(data_dir, record("s-clean"))
-    diagnostics = (
-        census.store_dir(data_dir) / transcript_sources.DIAGNOSTICS_DIR / "run-1.json"
-    )
-    diagnostics.parent.mkdir(parents=True)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    diagnostics.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-run.diagnostics/v1",
-                "kind": "ingest",
-                "started_at": now,
-                "finished_at": now,
-                "sources": [{"name": "local", "gaps": 0, "cleanup_period_days": 30}],
-                "gaps": [],
-            }
-        ),
-        encoding="utf-8",
+    write_diagnostics(
+        data_dir,
+        now,
+        sources=[{"name": "local", "gaps": 0, "cleanup_period_days": 30}],
+        gaps=[],
     )
     assert envelope(sweep(data_dir, "--format", "json"))["data"]["header"] == []
 

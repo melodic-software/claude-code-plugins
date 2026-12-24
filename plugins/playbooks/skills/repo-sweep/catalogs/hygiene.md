@@ -14,8 +14,8 @@ brackets are resolved per repo by `plan` before the step runs.
 
 #### Notes
 
-Authorize the candidate-count consent gate for the whole repo. Tag any `alive` notes it adds with
-`remove-comments-ignore` so the residue-dissolve step keeps them.
+Authorize the candidate-count consent gate for the whole repo. Keep its `alive`
+verdicts in the step's report: the residue-dissolve step deletes an `alive` comment.
 
 ### batch-simplify
 
@@ -159,13 +159,6 @@ The args are the layers the repository owns. `agent-hooks` also walks user- and 
 settings and every enabled plugin's hook manifest, and `branch-protection`, `forge-apps`, and
 `external-integrations` live on the forge or an outside service, so this sweep could only record
 them as delegated. Audit those four in a separate org- or machine-level pass.
-
-### native-overlap
-
-- skill: harness-ops:audit-native-overlap
-- args:
-- applies-when: repo ships Claude Code skills or agents
-- checked: false
 
 ### harness-config
 
@@ -350,28 +343,6 @@ Stay on the current branch. Do not create a branch or a pull request, and do not
 #### Notes
 
 Name each human-facing file explicitly. Never pass agent-instruction files.
-
-### compress
-
-- skill: docs-hygiene:compress
-- args: audit `<markdown files>`
-- applies-when: repo has prose markdown the be-concise step did not cover
-- checked: false
-- fleet-audit: true
-
-#### Notes
-
-Exclude always-loaded instruction files (`CLAUDE.md`, `AGENTS.md`, `.claude/rules/**`, `**/SKILL.md`) from the file list.
-Run only on files the be-concise step did not edit.
-When no files remain, tick `not-applicable` during `next` instead of running the step.
-The audit scan classifies each file; only COMPRESS-classified targets go on to compression.
-
-Claim: `docs-hygiene:compress` has a read-only `audit` action that classifies each file SKIP,
-COMPRESS, or UNCERTAIN, and compression of the COMPRESS targets is a separate, confirmed step.
-Basis: `docs-hygiene` 0.23.16 `skills/compress/SKILL.md` (action table `audit [target]` row and the
-audit-first step). As of: 2026-09-29. Recheck: compress renames or removes `audit`, changes its
-classes, or lets `audit` write files; prefer the classes `audit` prints over this note when they
-differ.
 
 ### ai-slop
 

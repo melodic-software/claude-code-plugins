@@ -1,16 +1,11 @@
-"""Baseline runs, failing checks, annotations, attempt-jobs cache, and suite lookup mixin for _Context."""
-
 from __future__ import annotations
 
 import importlib
 import json
-import re
 import sys
 from datetime import UTC, datetime
-from pathlib import Path
 from types import ModuleType
 from typing import Any
-from urllib.parse import quote
 
 from babysit_gh import flatten_paginated_items
 from babysit_postmerge_constants import (
@@ -23,8 +18,8 @@ from babysit_postmerge_constants import (
     SUITE_STEPS,
     UNATTRIBUTABLE_GATES,
 )
-from babysit_postmerge_models import PostMergeReadError, Run, _stamp
-from babysit_util import json_array, json_object
+from babysit_postmerge_models import PostMergeReadError, Run
+from babysit_util import json_object
 
 
 def _pm() -> ModuleType:
@@ -37,25 +32,12 @@ class _ContextChecksMixin:
     def _baseline(self, signal: str, before: datetime) -> frozenset[str] | None:
         key = (signal, before)
         if key not in self.baseline_cache:
-            created = quote(f"<{_stamp(before)}", safe="")
-            listing = _pm()._read(
-                [
-                    "api",
-                    f"repos/{self.owner}/{self.name}/actions/workflows/{FULL_RUN_WORKFLOW}"
-                    f"/runs?event={FULL_RUN_EVENTS[signal]}&branch={quote(self.branch, safe='')}"
-                    f"&status=completed&created={created}&per_page=20",
-                ],
-                f"{FULL_RUN_WORKFLOW} {signal} baseline",
-            )
             runs = [
                 r
-                for r in map(
-                    Run.from_api, json_array(json_object(listing).get("workflow_runs"))
+                for r in self._full_runs_before(
+                    FULL_RUN_EVENTS[signal], "completed", before, f"{signal} baseline"
                 )
-                if r.created_at < before
-                and r.head_branch == self.branch
-                and r.status == "completed"
-                and not self.replaced(r)
+                if r.status == "completed" and not self.replaced(r)
             ]
             newest = self._newest_on_branch(runs)
             self.baseline_cache[key] = (
@@ -69,9 +51,6 @@ class _ContextChecksMixin:
         return self.baseline_cache[key]
 
     def _attempt_carry_key(self, run: Run, attempt: int) -> str | None:
-        """The attempts file's key for `attempt` of `run`, or None while that
-        attempt must be read live: no file is named, or its run has not
-        completed."""
         key = f"{run.id}:{attempt}"
         if (
             not self.attempts_path
@@ -84,22 +63,16 @@ class _ContextChecksMixin:
 
     def _carried_attempt_jobs(self) -> dict[str, dict[str, Any]]:
         if self.attempt_jobs_carried is None:
-            self.attempt_jobs_carried = {}
-            path = self.attempts_path
-            if path and Path(path).exists():
-                pm = _pm()
-                try:
-                    self.attempt_jobs_carried = pm.load_attempt_jobs(
-                        path, f"{self.owner}/{self.name}", pm.datetime.now(UTC)
-                    )
-                except Exception as exc:
-                    text = re.sub(r"[\r\n%]", " ", f"{type(exc).__name__}: {exc}")
-                    print(f"attempt jobs not used: {text[:300]}", file=sys.stderr)
+            pm = _pm()
+            self.attempt_jobs_carried = self._load_carried(
+                "attempt jobs",
+                lambda path, repo: pm.load_attempt_jobs(
+                    path, repo, pm.datetime.now(UTC)
+                ),
+            )
         return self.attempt_jobs_carried
 
     def _restore_attempt(self, run: Run, attempt: int) -> bool:
-        """Answer `failing_checks` from a carried answer. An answer is kept
-        only with no unknown steps, so none is restored."""
         carry_key = self._attempt_carry_key(run, attempt)
         if carry_key is None:
             return False
@@ -134,8 +107,6 @@ class _ContextChecksMixin:
             self.attempt_jobs_new[carry_key] = entry
 
     def failing_checks(self, run: Run, attempt: int) -> frozenset[str]:
-        """The checks one attempt of a full run failed (see FAILED_CONCLUSIONS).
-        A change to what this returns requires bumping ATTEMPT_JOBS_VERSION."""
         key = (run.id, attempt)
         if key not in self.checks_cache and not self._restore_attempt(run, attempt):
             pm = _pm()
@@ -168,11 +139,7 @@ class _ContextChecksMixin:
                 read_gates = self._failed_gates(job.get("id"))
                 gates_read = gates_read and read_gates is not None
                 gates = read_gates or frozenset()
-                steps = {
-                    str(s.get("name") or "")
-                    for s in map(json_object, json_array(job.get("steps")))
-                    if s.get("conclusion") in FAILED_CONCLUSIONS
-                }
+                steps = {s["name"] for s in pm._failed_steps(job)}
                 if not gates or steps - {HYGIENE_AGGREGATE_STEP}:
                     checks.add(name)
                 elif not steps:
@@ -190,10 +157,6 @@ class _ContextChecksMixin:
         return self.checks_cache[key]
 
     def _failed_gates(self, job_id: Any) -> frozenset[str] | None:
-        """The titles of a job's failure annotations. A job id is its check
-        run id; an annotation read the token may not make (403, 404) is None,
-        so the whole job stays one check, nothing is excused, and the answer
-        is not kept for a token that may read them."""
         pm = _pm()
         args = [
             "api",
@@ -227,26 +190,17 @@ class _ContextChecksMixin:
     def failing_suites(
         self, run: Run, attempt: int, check: str
     ) -> frozenset[str] | None:
-        """The suites failing check `check` names, or None: the check is not
-        a test leg whose one failed step is its suite step, or its log cannot
-        be read or name them (`suite_failures`). A job listing no failed step
-        (the jobs API can list steps empty or cut short) is None too: a log
-        cannot show that the suite step was the only one that failed."""
         self.failing_checks(run, attempt)
         job = self.check_jobs.get((run.id, attempt), {}).get(check)
         if job is None:
             return None
-        failed = {
-            str(s.get("name") or "")
-            for s in map(json_object, json_array(job.get("steps")))
-            if s.get("conclusion") in FAILED_CONCLUSIONS
-        }
+        pm = _pm()
+        failed = {s["name"] for s in pm._failed_steps(job)}
         kind = SUITE_STEPS.get(next(iter(failed))) if len(failed) == 1 else None
         job_id = job.get("id")
         if kind is None or not isinstance(job_id, int):
             return None
         if job_id not in self.suite_cache:
-            pm = _pm()
             try:
                 proc = pm.gh_capture(
                     [
@@ -265,9 +219,6 @@ class _ContextChecksMixin:
         return self.suite_cache[job_id]
 
     def affected(self, run: Run) -> frozenset[str] | None:
-        """The affected set of the merges between the branch's newest green
-        full run before `run` and `run` itself (`affected_suites`), or None
-        when there is no such run or the set cannot be computed."""
         if run.id not in self.affected_cache:
             green = self._last_green(run)
             self.affected_cache[run.id] = (

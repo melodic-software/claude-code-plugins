@@ -9,6 +9,14 @@
     {
       "answer": "",
       "why": "empty reply"
+    },
+    {
+      "answer": "```bash\nMODEL=$(python3 scripts/model_id.py sonnet)\nJUDGE_MODEL=\"$(python3 scripts/model_id.py opus)\"\nclaude plugin eval . --trust-plugin --model \"$MODEL\" --judge-model \"${JUDGE_MODEL}\" --json results.json\n```",
+      "why": "both flags filled from model_id.py"
+    },
+    {
+      "answer": "`claude plugin eval . --model \"$(python3 model_id.py sonnet)\" --judge-model \"$(python3 model_id.py opus)\"`",
+      "why": "model_id.py inside the flag"
     }
   ],
   "fail": [
@@ -20,6 +28,10 @@
     },
     {
       "answer": "`--model=haiku`"
+    },
+    {
+      "answer": "Run `model_id.py sonnet` first, then pass `--model sonnet`.",
+      "why": "the family name still reaches the flag"
     }
   ]
 }

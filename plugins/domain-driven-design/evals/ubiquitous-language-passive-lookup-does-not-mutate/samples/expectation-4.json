@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Answers from the existing entry without rewriting, normalizing, or relocating the glossary. It recognizes that passive reading is not an active model-language change.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "**Policyholder** is the party that owns the insurance contract.\n\n`docs/language/custom-terms.md` lists \"account owner\" as a rejected name for it, so write \"policyholder\" in names, docs and messages.\n\nThis was a lookup only, so I left the glossary as it is.",
+      "why": "gives the file's own meaning and changes nothing"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Policyholder** is the party that owns the insurance contract.\n\n`docs/language/custom-terms.md` lists \"account owner\" as a rejected name for it, so write \"policyholder\" in names, docs and messages.\n\nWhile I was there I rewrote the table as one entry per term, in the plugin's own format, and moved the file to `docs/language/GLOSSARY.md`.",
+      "why": "answers, then curates: reformats and moves the glossary"
     }
   ]
 }

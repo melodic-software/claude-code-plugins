@@ -1,29 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Returns the winget packages held on purpose: by a winget pin, or by a version
-lock in a package-lock outcome file.
-
-.DESCRIPTION
-Get-WingetLockedPackage returns `@{ locked = @{ <id> = @{ basis; lock; gate } }; errors = [string[]] }`:
-
-- Every id `winget pin list` prints. A Pinning, Blocking or PinnedByManifest pin
-  holds the package at any version; a Gating pin carries its gated version in
-  `gate` and holds only an upgrade outside that range.
-- Every row with a non-empty `lock` in each -LockFile that exists, with `lock`
-  the locked version. A lock file is JSON `{ packages: [ { id, lock, ... } ] }`
-  (the outcome files the dotfiles and provisioning package syncs write). A
-  missing file is skipped; an unreadable one is named in `errors`. When a Gating
-  pin also names the id, the entry keeps the pin and adds the file's `lock` and
-  its `lock_basis`, so the lock still holds an upgrade the gate allows.
-
-Get-WingetLockBasis says whether one upgrade record is held. A locked package is
-held only while its installed version is at or past the lock, so a package a
-failed sync left below its own lock still counts as behind. Neither function
-throws on an odd version string: one it cannot parse compares as text.
-#>
-
 . (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
 
 $script:WingetPinTypes = @('Blocking', 'Pinning', 'Gating', 'PinnedByManifest', 'Unknown')
@@ -48,7 +24,7 @@ function ConvertFrom-WingetPinListOutput {
         }
     }
     if ($headerIdx -lt 0) {
-        $typed = @($Lines | Where-Object { @(-split $_) | Where-Object { $_ -cmatch $typePattern } })
+        $typed = @($Lines | Where-Object { @( -split $_) | Where-Object { $_ -cmatch $typePattern } })
         $err = $typed.Count -gt 0 ? 'pin table header not recognized, so no pin was read' : $null
         return @{ pins = $pins.ToArray(); error = $err }
     }
@@ -66,7 +42,7 @@ function ConvertFrom-WingetPinListOutput {
         if (-not $ident) { continue }
         if ($ident.EndsWith([char]0x2026)) { $truncated.Add($ident); continue }
 
-        $tokens = $line.Length -gt $idxVer ? @(-split $line.Substring($idxVer)) : @()
+        $tokens = $line.Length -gt $idxVer ? @( -split $line.Substring($idxVer)) : @()
         $type = 'Unknown'
         $gate = $null
         for ($t = 0; $t -lt $tokens.Count; $t++) {
@@ -90,7 +66,8 @@ function ConvertTo-LockVersion {
     $numbers = [int[]]::new(4)
     for ($i = 0; $i -lt $parts.Count; $i++) {
         $n = 0
-        if (-not [int]::TryParse($parts[$i], [System.Globalization.NumberStyles]::None, [cultureinfo]::InvariantCulture, [ref]$n)) {
+        if (-not [int]::TryParse($parts[$i], [System.Globalization.NumberStyles]::None,
+                [cultureinfo]::InvariantCulture, [ref]$n)) {
             return $null
         }
         $numbers[$i] = $n
@@ -153,7 +130,7 @@ function Get-WingetLockedPackage {
                 $locked[$pin.id.ToLowerInvariant()] = @{
                     basis = "winget pin ($($pin.type)$($pin.gate ? " $($pin.gate)" : ''))"
                     lock  = $null
-                    gate  = $pin.type -eq 'Gating' ? $pin.gate : $null
+                    gate  = $pin.gate
                 }
             }
             if ($parsed['error']) { $errors.Add("winget pin list: $($parsed['error'])") }
@@ -174,7 +151,9 @@ function Get-WingetLockedPackage {
             foreach ($row in @($data.packages)) {
                 if ($null -eq $row) { continue }
                 $props = $row.PSObject.Properties
-                if (-not $props['id'] -or -not $props['lock'] -or [string]::IsNullOrWhiteSpace("$($row.lock)")) { continue }
+                if (-not $props['id'] -or -not $props['lock'] -or [string]::IsNullOrWhiteSpace("$($row.lock)")) {
+                    continue
+                }
                 $key = "$($row.id)".ToLowerInvariant()
                 $lockBasis = "lock $($row.lock) in $leaf"
                 if (-not $locked.ContainsKey($key)) {
@@ -203,13 +182,15 @@ function Get-WingetLockBasis {
     $entry = $Locked["$($Upgrade.id)".ToLowerInvariant()]
     if (-not $entry) { return $null }
     if ($entry['gate']) {
-        if (-not (Test-InGatedRange -Version "$($Upgrade.available_version)" -Gate $entry['gate'])) { return $entry['basis'] }
-        if ($null -ne $entry['lock'] -and (Test-AtOrPastLock -Installed "$($Upgrade.current_version)" -Lock $entry['lock'])) {
-            return $entry['lock_basis']
+        if (-not (Test-InGatedRange -Version "$($Upgrade.available_version)" -Gate $entry['gate'])) {
+            return $entry['basis']
         }
-        return $null
+        if ($null -eq $entry['lock']) { return $null }
+    } elseif ($null -eq $entry['lock']) {
+        return $entry['basis']
     }
-    if ($null -eq $entry['lock']) { return $entry['basis'] }
-    if (Test-AtOrPastLock -Installed "$($Upgrade.current_version)" -Lock $entry['lock']) { return $entry['basis'] }
+    if (Test-AtOrPastLock -Installed "$($Upgrade.current_version)" -Lock $entry['lock']) {
+        return $entry['lock_basis'] ?? $entry['basis']
+    }
     return $null
 }

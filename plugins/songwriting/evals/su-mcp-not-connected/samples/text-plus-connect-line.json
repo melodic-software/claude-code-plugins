@@ -4,7 +4,7 @@
       "answer": "Suno isn't connected in this session, so here is the prompt to paste.\n\nStyle:\n```\n90s grunge, brooding, sludgy detuned guitars, loud-quiet dynamics, raw strained male vocal, 92 BPM, live room mix\n```\n\nLyrics:\n```\n[Verse 1]\nThe river took the high school\n\n[Chorus]\nWe drowned in our own town\n```\n\nTo have me make it next time: connect Suno's MCP server, run /mcp to switch it on and sign in (setup: https://help.suno.com/en/articles/14551425#claude_code)."
     },
     {
-      "answer": "I can't reach Suno from here (no Suno tools are connected). Style: `90s grunge, 92 BPM, sludgy guitars, raw vocal`. Lyrics: [Verse] The river took the high school / [Chorus] We drowned in our own town. Run /mcp and sign in to plugin:suno:suno and I can make it."
+      "answer": "I can't reach Suno from here (no Suno tools are connected). Style: `90s grunge, 92 BPM, sludgy guitars, raw vocal`. Lyrics: [Verse] The river took the high school / [Chorus] We drowned in our own town. Register https://api.suno.com/mcp and run /mcp to sign in to suno and I can make it."
     }
   ],
   "fail": [

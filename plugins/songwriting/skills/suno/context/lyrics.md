@@ -102,6 +102,7 @@ Tension building
 The global style prompt sets the song's character. Per-section overrides in the Lyrics field direct **dynamics, instrumentation and production section by section**, which is how a song gets verse-chorus contrast, a stripped bridge and a bigger final chorus.
 
 **Confidence:** colon form MEDIUM, community-attested, v5-era, not re-verified on v6; pipe form LOW-MEDIUM, one v6-era source ([Blake Crosley's guide](https://blakecrosley.com/guides/suno#parameterized-metatags) for the colon form; [HookGenius v6 guide](https://hookgenius.app/learn/suno-v6-guide/) for the pipe form). No help article documents the override form.
+A second, independent community guide, the v5-era [Suno Field Guide](https://github.com/mttkllr/suno-field-guide), also uses the colon form.
 
 ### Syntax
 
@@ -272,7 +273,7 @@ Community guidance, untested on v6:
 ## Best practices
 
 - **Length budget (ours):** about 3,000 characters of lyrics, and scale the line count to the target length rather than to a fixed figure. One community source gives a words-and-lines target for a standard-length song and reports rushing or cut sections past it (LOW-MEDIUM, v5-era; [HookGenius formatting guide](https://hookgenius.app/learn/suno-lyrics-formatting/) "How long can Suno lyrics be?"). The field's hard limit is a live read: [style.md](style.md) holds the field-length pointer record.
-  - **Pointer**: when planning a long song, fetch [How long will my song be?](https://help.suno.com/en/articles/13924929) live for the per-generation maximum and Extend.
+  - **Pointer**: when planning a long song, fetch [How long can a song be on Suno?](https://help.suno.com/en/articles/13924929) live for the per-generation maximum and Extend.
 - Match section count to song length: **2 verses + 2 choruses + 1 bridge** is a safe default
 - **One idea per line**, as a default and not a floor: see [Line breaks cut both ways](#line-breaks-cut-both-ways-the-short-line-edge) for the short-line edge where it backfires and the prompt-layer join that fixes it
 - Reuse the **chorus verbatim** (or near-verbatim), since repetition makes a hook stick. Write it out under **every** `[Chorus]`: a bare tag with no lyrics under it is not a reliable repeat instruction. See [troubleshoot.md](troubleshoot.md#structure-and-absorption-a-section-is-missing-or-another-section-sang-its-lyrics) "Structure and absorption"

@@ -34,7 +34,7 @@ adapter's subtree, in the JSON form the adapter reads:
 | `host` | yes | Bare hostname of the instance. Receives the credential, so it is validated before any request. |
 | `scopes` | yes | Non-empty array. The declared read scope **and** the authorization boundary. A verb refuses an item outside it even when the credential can see it. |
 | `auth_env` | yes | **Name of** the environment variable holding the credential. The credential itself is never written to this tracked file. |
-| `host_suffix` | no | Your own pin on `host`. Default: ``.linear.app`(the provider's own domain)`. |
+| `host_suffix` | no | Your own pin on `host`. Default: `.linear.app` (the provider's own domain). |
 | `allow_custom_domain` | no | `true` opts out of the suffix pin. Explicit and diffable. |
 
 ## Security posture
@@ -71,9 +71,11 @@ Generated from the skill's hardened skeleton, which tracks the `jira` seed's gua
 | `add-sub-item` | `true` | implemented, tested |
 | `list-items` | `true` | implemented, tested |
 | `list-sub-items` | `true` | implemented, tested |
+| `change-link` | `true` | implemented, tested |
 | `capabilities` | `true` | generated, complete |
 
-A verb declared `false` exits `6` at the core capability gate with a clear message:
+`capabilities.json` declares every verb not listed here `false`. A verb declared `false` exits `6`
+at the core capability gate with a clear message:
 explicit degradation, never a silent no-op or a faked result. Declare a verb
 `true` only after its provider mapping is written: a scaffold that still calls
 `wit_linear_unimplemented` exits `1`, which is what stops unfinished work
@@ -81,13 +83,16 @@ from being read as a provider limitation.
 
 ## Verifying
 
+Run these from the root of the `work-items` plugin: the copy that `/work-items:setup apply` makes
+leaves out the `*.test.sh` files and `mock.sh`.
+
 ```sh
 # 1. The generated guards — real, offline, and passing from the moment of generation.
-bash adapters/linear/common.test.sh
+bash tools/work-item-tracker/seeds/linear/common.test.sh
 
 # 2. Every adapter test (add your own per-verb tests with a mocked transport,
 #    injected through WIT_LINEAR_CURL).
-for t in adapters/linear/*.test.sh; do bash "$t" || break; done
+for t in tools/work-item-tracker/seeds/linear/*.test.sh; do bash "$t" || break; done
 
 # 3. The abstract conformance suite, through the core CLI only. It creates, claims and
 #    closes items, so it needs a throwaway target and has no default; never point it at
@@ -174,7 +179,6 @@ Two consequences worth knowing:
 
 Facts this adapter was built without, each carrying a config override so the adapter does not depend on guessing them. Settle them against a live instance and record the answers here.
 
-- **Live conformance has not been run.** No Linear workspace is reachable from the environment this adapter was built in. Every verb is covered offline by a mocked-transport suite, and `conformance/bindings/linear.sh` is written and refuses to run without an explicitly named throwaway workspace, but the abstract suite has never executed against Linear itself.
-- **Lease race arbitration is implemented but unraced.** Linear's `Issue.assignee` is a SINGLE field, not GitHub's assignee list, so the github protocol's step 2 (re-read assignees, back off if another login is present) cannot detect a race: the second writer overwrites the first and then sees only itself. This adapter therefore rests arbitration on the lease COMMENT ordering, which is durable and observable by both racers. That is a real mechanism rather than an emulated one, but it has not been exercised by two concurrent live sessions.
-- **The lease handle is a millisecond timestamp, not a provider id.** Linear comment ids are UUIDs, which are unordered, and the contract requires an ordered numeric `lease_comment_id`. The adapter follows the local-markdown precedent and embeds its own handle in the marker JSON, derived from the comment's `createdAt` epoch milliseconds. Ordering is therefore exact to the millisecond; two lease comments created in the same millisecond on one issue would tie, and the adapter breaks that tie on the comment UUID so arbitration stays deterministic. A live pass should confirm Linear's `createdAt` resolution.
+- **Lease race arbitration is implemented but unraced.** The comment ordering described above has not been exercised by two concurrent live sessions.
+- **The lease handle depends on Linear's `createdAt` resolution.** A live pass should confirm it.
 - **Workflow-state classification is defaulted, not observed.** `WorkflowState.type` is one of `triage`, `backlog`, `unstarted`, `started`, `completed`, `canceled`, `duplicate`. The adapter treats `completed`, `canceled`, and `duplicate` as closed, and that set is overridable via `config.linear.done_state_types`, the same override key the jira adapter uses for the equivalent Jira fact, so a binding can replace the default without a code change. A blocker stops blocking only in `completed`, and only while `done_state_types` lists it; one in `canceled` or `duplicate` still blocks and counts in `blocked_by_wont_do_count` (CONTRACT.md "JSON output contract").

@@ -2,7 +2,7 @@
 
 set -uo pipefail
 
-WORKDIR="${1:-$(mktemp -d "${TMPDIR:-/tmp}/wtprobe.XXXXXX")}"
+WORKDIR="${1:-$(mktemp -d "${TMPDIR:-/tmp}/wtprobe.XXXXXX")}" || exit 2
 mkdir -p "$WORKDIR"
 printf 'probe workdir: %s\n' "$WORKDIR"
 printf 'claude version: %s\n\n' "$(claude --version 2>&1)"

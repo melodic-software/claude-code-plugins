@@ -90,7 +90,6 @@ Usage:
 
 from __future__ import annotations
 
-import fnmatch
 import importlib.util
 import re
 import sys
@@ -143,7 +142,6 @@ def header_value(csa, line: str) -> str:
 
 
 def load_parser():
-    """Load check-source-applicability.py, the one sidecar-header parser."""
     path = Path(__file__).resolve().with_name("check-source-applicability.py")
     spec = importlib.util.spec_from_file_location("check_source_applicability", path)
     if spec is None or spec.loader is None:
@@ -152,25 +150,6 @@ def load_parser():
     sys.dont_write_bytecode = True
     spec.loader.exec_module(module)
     return module
-
-
-def claims_block(csa, lines: list[str]) -> range:
-    found = csa.top_level(lines, "claims", "front matter")
-    if found is None:
-        return range(0)
-    start = found[0]
-    end = start + 1
-    while end < len(lines):
-        body = lines[end].strip()
-        if (
-            body
-            and not body.startswith("#")
-            and csa.indent(lines[end]) == 0
-            and not csa.DASH.match(body)
-        ):
-            break
-        end += 1
-    return range(start, end)
 
 
 def body_start(lines: list[str]) -> int:
@@ -182,36 +161,23 @@ def body_start(lines: list[str]) -> int:
     return len(lines)
 
 
-def sidecars_in(directory: Path) -> list[Path]:
-    return sorted(
-        p
-        for p in directory.iterdir()
-        if fnmatch.fnmatchcase(p.name, "RESEARCH-*.md") and p.is_file()
-    )
-
-
-class AbstractCheckContext(NamedTuple):
-    sidecars: list[Path]
-    headers: dict
-    declared: dict[str, Path]
-    opener: re.Pattern
-
-
-def abstract_violations(csa, index: Path, ctx: AbstractCheckContext) -> list[str]:
+def abstract_violations(
+    csa, index: Path, sidecars: list[Path], opener: re.Pattern, idx: _ClaimsIndex
+) -> list[str]:
     lines = csa.read_text(index).splitlines()
     start = body_start(lines)
     body = list(enumerate(lines[start:], start=start + 1))
     violations: list[str] = []
-    for sidecar in ctx.sidecars:
-        own = {cid for cid, where in ctx.declared.items() if where == sidecar}
+    for sidecar in sidecars:
+        own = {cid for cid, where in idx.declared.items() if where == sidecar}
         if not own:
             continue
         entry = csa.top_level(
-            ctx.headers[sidecar], "abstract", f"{sidecar}: front matter"
+            idx.headers[sidecar], "abstract", f"{sidecar}: front matter"
         )
         value = csa.scalar(entry[1]) if entry else None
         line_no = entry[0] + 2 if entry else 1
-        if not value or not any(m.group(1) in own for m in ctx.opener.finditer(value)):
+        if not value or not any(m.group(1) in own for m in opener.finditer(value)):
             violations.append(
                 f"{sidecar}:{line_no}: abstract quotes none of its claims"
             )
@@ -244,28 +210,22 @@ class _LineContext(NamedTuple):
     lineno: int
     is_index: bool
     outside: str
-    matched: set[str]
-    mismatched: set[str]
+    quoted_tokens: set[str]
 
 
 def _collect_declaring(
     csa, slice_dir: Path, sub_slices: list[Path]
 ) -> tuple[Path, list[Path], list[Path], dict[Path, str]]:
-    if not slice_dir.is_dir():
-        raise csa.Ungradeable(f"slice directory not found: {slice_dir}")
-    index = slice_dir / "RESEARCH.md"
-    if not index.is_file():
-        raise csa.Ungradeable(f"no index: {index}")
-    sidecars = sidecars_in(slice_dir)
-    if not sidecars and not sub_slices:
-        raise csa.Ungradeable(f"no RESEARCH-*.md sidecar in {slice_dir}")
+    index, sidecars = csa.slice_files(
+        slice_dir, "RESEARCH", sidecar_required=not sub_slices
+    )
     declaring = list(sidecars)
     namespace = dict.fromkeys(sidecars, "")
     names: set[str] = set()
     for sub in sub_slices:
         if not sub.is_dir():
             raise csa.Ungradeable(f"sub-slice directory not found: {sub}")
-        found = sidecars_in(sub)
+        found = csa.sidecars_in(sub, "RESEARCH")
         if not found:
             raise csa.Ungradeable(f"no RESEARCH-*.md sidecar in sub-slice {sub}")
         name = sub.resolve().name
@@ -322,7 +282,8 @@ def _index_claims(
         header = csa.front_matter(sidecar, required=True)
         idx.headers[sidecar] = header
         claims = csa.parse_claims(sidecar, header)
-        idx.skip[sidecar] = claims_block(csa, header)
+        claims_start, _ = csa.top_level(header, "claims", str(sidecar))
+        idx.skip[sidecar] = csa.claims_block(header, claims_start)
         name = namespace[sidecar]
         for c_no, claim in enumerate(claims, start=1):
             _register_claim(csa, sidecar, name, (c_no, claim), idx)
@@ -354,18 +315,18 @@ def _check_line_quotes(
     text: str,
     opener: re.Pattern[str],
     idx: _ClaimsIndex,
-) -> tuple[str, set[str], set[str], int, list[str]]:
+) -> tuple[str, set[str], int, list[str]]:
     outside = text
-    matched: set[str] = set()
+    quoted_tokens: set[str] = set()
     mismatched: set[str] = set()
     quoted = 0
     violations: list[str] = []
     for found in opener.finditer(text):
         token = found.group(1)
+        quoted_tokens.add(token)
         wants = (idx.texts[key] + '"' for key in idx.keys_of[token])
         want = next((w for w in wants if text.startswith(w, found.end())), None)
         if want is not None:
-            matched.add(token)
             quoted += 1
             end = found.end() + len(want) - 1
             outside = outside[: found.end()] + " " * (end - found.end()) + outside[end:]
@@ -374,7 +335,7 @@ def _check_line_quotes(
             violations.append(
                 f"{path}:{lineno}: {token} quote does not match its claim"
             )
-    return outside, matched, mismatched, quoted, violations
+    return outside, quoted_tokens, quoted, violations
 
 
 def _check_line_citations(
@@ -382,21 +343,20 @@ def _check_line_citations(
 ) -> tuple[int, list[str]]:
     violations: list[str] = []
     cited = sorted({m.group(1) for m in pattern.finditer(ctx.outside)})
-    tokens_blanked = pattern.sub(lambda m: " " * len(m.group(0)), ctx.outside)
-    sweep = SWEEP.search(tokens_blanked) if ctx.is_index and cited else None
-    if sweep:
-        violations.append(
-            f"{ctx.path}:{ctx.lineno}: {', '.join(cited)} cited beside the sweep word "
-            f'"{sweep.group(0)}"'
-        )
+    if not cited:
+        return 0, violations
+    if ctx.is_index:
+        tokens_blanked = pattern.sub(lambda m: " " * len(m.group(0)), ctx.outside)
+        sweep = SWEEP.search(tokens_blanked)
+        if sweep:
+            violations.append(
+                f"{ctx.path}:{ctx.lineno}: {', '.join(cited)} cited beside the sweep word "
+                f'"{sweep.group(0)}"'
+            )
     mentions = 0
     checked: set[str] = set()
     for token in cited:
-        if (
-            not ctx.is_index
-            and token not in ctx.matched
-            and token not in ctx.mismatched
-        ):
+        if not ctx.is_index and token not in ctx.quoted_tokens:
             violations.append(
                 f"{ctx.path}:{ctx.lineno}: {token} cited without its claim quoted verbatim"
             )
@@ -438,13 +398,13 @@ def _scan_file_citations(
         if fetch_level:
             continue
         text = header_value(csa, line) if i < start else line
-        outside, matched, mismatched, line_quoted, quote_viols = _check_line_quotes(
+        outside, quoted_tokens, line_quoted, quote_viols = _check_line_quotes(
             path, i + 1, text, opener, idx
         )
         quoted += line_quoted
         violations.extend(quote_viols)
         line_mentions, cite_viols = _check_line_citations(
-            _LineContext(path, i + 1, is_index, outside, matched, mismatched),
+            _LineContext(path, i + 1, is_index, outside, quoted_tokens),
             pattern,
             idx,
         )
@@ -473,25 +433,10 @@ def grade(
             mentions += file_mentions
             quoted += file_quoted
             violations.extend(file_viols)
-        violations.extend(
-            abstract_violations(
-                csa,
-                index,
-                AbstractCheckContext(
-                    sidecars=sidecars,
-                    headers=idx.headers,
-                    declared=idx.declared,
-                    opener=opener,
-                ),
-            )
-        )
+        violations.extend(abstract_violations(csa, index, sidecars, opener, idx))
 
     counts = f"ids={len(idx.declared)} labeled={len(idx.labeled)} mentions={mentions} quoted={quoted}"
-    for line in violations:
-        print(line, file=sys.stderr)
-    if violations:
-        return 1, f"status=fail violations={len(violations)} {counts}"
-    return 0, f"status=pass {counts}"
+    return csa.verdict(violations, counts)
 
 
 def main(argv: list[str]) -> int:

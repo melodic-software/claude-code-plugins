@@ -1,13 +1,3 @@
-"""The upload limit, checked and never met by recompressing or cutting. Standard library and
-media_encode only.
-
-limit_bytes(mb) -> mb * 10**6, the smaller reading of a "MB" limit.
-plan_split(starts, duration_s, size_bytes, limit) -> [(start_s, end_s)] at chapter starts, each part estimated
-  under the limit at the file's own bitrate; SizeError when one chapter alone is estimated over it.
-split(video, starts, duration_s, out_dir, limit) -> part files, stream-copied (chapter starts are keyframes); a part that is
-  still over the limit is split again at its own chapter starts, and SizeError when it holds one chapter.
-"""
-
 from pathlib import Path
 
 import media_encode
@@ -24,7 +14,6 @@ def limit_bytes(mb):
 
 
 def plan_split(starts, duration_s, size_bytes, limit):
-    """starts: chapter start times in seconds, the first 0."""
     rate = size_bytes / duration_s
     bounds = [*starts, duration_s]
     parts, a = [], bounds[0]

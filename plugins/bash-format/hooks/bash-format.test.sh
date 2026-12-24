@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/bash-format/.claude-plugin/plugin.json plugins/bash-format/hooks/hooks.json plugins/bash-format/prerequisites.json plugins/bash-format/git-hooks/shfmt-rewrite.sh
 # test-scope: plugins/bash-format/lib/git-hooks/install.mjs plugins/bash-format/lib/prerequisites.mjs
-# shellcheck disable=SC2016 # fixtures hold literal shell text, not expansions
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -41,18 +40,18 @@ if command -v jq >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
   # shellcheck source=../git-hooks/shfmt-rewrite.sh
   source "$PLUGIN_ROOT/git-hooks/shfmt-rewrite.sh"
   SHFMT_WHEN="$(jq -r '.requires[] | select(.id == "shfmt") | .when.config_any[0].pattern' "$MANIFEST")"
-  for header in '*.sh' '*.bash' '*.{sh,bash}' '**/*.sh' 'scripts/*.bash' '{*.sh,*.md}' '*' 'scripts/**' '*.shx' '*.md' '*.{py,sh}'; do
+  headers=('[*.sh]' '[*.bash]' '[*.{sh,bash}]' '[**/*.sh]' '[scripts/*.bash]' '[{*.sh,*.md}]' '[*]' '[scripts/**]' '[*.shx]' '[*.md]' '[*.{py,sh}]')
+  mapfile -t js_says < <(node -e 'const [pattern, ...headers] = process.argv.slice(1); for (const h of headers) console.log(new RegExp(pattern, "m").test(h) ? "yes" : "no")' "$SHFMT_WHEN" "${headers[@]}")
+  for i in "${!headers[@]}"; do
     bash_says=no
-    section_applies_to_shell "$header" && bash_says=yes
-    js_says="$(node -e 'process.stdout.write(new RegExp(process.argv[1], "m").test(process.argv[2]) ? "yes" : "no")' "$SHFMT_WHEN" "[$header]")"
-    expect "probe gate and shfmt adapter agree on [$header]" "$bash_says" "$js_says"
+    section_applies_to_shell "${headers[i]:1:-1}" && bash_says=yes
+    expect "probe gate and shfmt adapter agree on ${headers[i]}" "$bash_says" "${js_says[i]:-}"
   done
   expect "shellcheck has no probe gate: the lint adapter runs without a config" null \
     "$(jq -c '.requires[] | select(.id == "shellcheck") | .when' "$MANIFEST")"
 fi
 
 if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
-  # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
   EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","BASH_FORMAT_ENABLED","${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh"]'
   expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
   expect "hooks.json: no digest-reset SessionStart row" "0" "$(jq '[.hooks.SessionStart[]?.hooks[].args // [] | .[] | select(. == "--reset-digests")] | length' "$HOOKS_JSON")"
@@ -77,8 +76,8 @@ if ! command -v shfmt >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
 
 mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
@@ -226,7 +225,7 @@ expect "kill switch off: silent and the file untouched" "0|$TABBED" "$?|$OUT$(ca
 REPO_NF="$WORK/no-shfmt"
 new_repo "$REPO_NF"
 printf '%s\n' "$TABBED" >"$REPO_NF/app.sh"
-FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
 for t in bash jq git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink node; do
   real_t="$(command -v "$t" 2>/dev/null)" || continue
   [[ "$t" == node ]] && real_t="$(node -e 'process.stdout.write(process.execPath)')"
@@ -258,7 +257,7 @@ else
   echo "SKIP: symlinks unavailable on this filesystem -- symlinked-root case skipped"
 fi
 
-STUBDIR="$(mktemp -d "$WORK/shfmtstub.XXXXXX")"
+STUBDIR="$(mktemp -d "$WORK/shfmtstub.XXXXXX")" || exit 2
 cat >"$STUBDIR/shfmt" <<'STUB'
 #!/usr/bin/env bash
 # Simulate shfmt < 3.8: --apply-ignore is an unknown flag -> the Go flag
@@ -281,7 +280,7 @@ printf '%s\n' "$TABBED" >"$REPO_OLD/x.sh"
 fire "$(payload Edit "$REPO_OLD/x.sh")" PATH="$STUBDIR:$PATH" >/dev/null
 expect "shfmt<3.8 (--apply-ignore rejected) -> plain -w fallback still formats" "$SPACED" "$(cat "$REPO_OLD/x.sh")"
 
-STUBDIR2="$(mktemp -d "$WORK/shfmtstub2.XXXXXX")"
+STUBDIR2="$(mktemp -d "$WORK/shfmtstub2.XXXXXX")" || exit 2
 cat >"$STUBDIR2/shfmt" <<'STUB2'
 #!/usr/bin/env bash
 has_ignore=0 has_version=0
@@ -312,7 +311,7 @@ else
   fail "opt-out discarded by fallback: $(cat "$REPO_TRANSIENT/x.sh")"
 fi
 
-STUBDIR3="$(mktemp -d "$WORK/shfmtstub3.XXXXXX")"
+STUBDIR3="$(mktemp -d "$WORK/shfmtstub3.XXXXXX")" || exit 2
 cat >"$STUBDIR3/shfmt" <<'STUB3'
 #!/usr/bin/env bash
 for a in "$@"; do

@@ -66,7 +66,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --help | -h)
-      cm_usage_banner --usage "$USAGE"
+      cm_usage_banner "$USAGE"
       exit 0
       ;;
     *)
@@ -84,17 +84,9 @@ cm_require_python audit-coverage.sh
 
 if [[ -n "$CM_REPO" ]]; then
   [[ -z "$CONFIG" ]] || CONFIG="$(cm_abs_path "$CONFIG")"
-  if [[ ${#NAMED[@]} -gt 0 ]]; then
-    ABS_NAMED=()
-    for n in "${NAMED[@]}"; do
-      if [[ -f "$n" ]]; then
-        ABS_NAMED+=("$(cm_abs_path "$n")")
-      else
-        ABS_NAMED+=("$n")
-      fi
-    done
-    NAMED=("${ABS_NAMED[@]}")
-  fi
+  for i in "${!NAMED[@]}"; do
+    [[ ! -f "${NAMED[i]}" ]] || NAMED[i]="$(cm_abs_path "${NAMED[i]}")"
+  done
   cm_abs_forwarded_args "${ARGS[@]}"
   ARGS=("${CM_NORMALIZED_ARGS[@]}")
   cm_enter_repo "$CM_REPO"
@@ -128,7 +120,7 @@ while IFS= read -r line; do
 done < <(config_list path_prefix_strip)
 
 ARTIFACT_PATHS=()
-SEARCHED=()
+SEARCHED_ARGS=()
 for named in ${NAMED[@]+"${NAMED[@]}"}; do
   candidate="$named"
   [[ "$candidate" == /* || -e "$candidate" ]] || candidate="$ROOT/$named"
@@ -137,13 +129,13 @@ for named in ${NAMED[@]+"${NAMED[@]}"}; do
     exit 2
   fi
   ARTIFACT_PATHS+=("$candidate")
-  SEARCHED+=("$named")
+  SEARCHED_ARGS+=(--searched "$named")
 done
 
 if [[ ${#ARTIFACT_PATHS[@]} -eq 0 ]]; then
   FIND_PRED=()
   for name in "${WELL_KNOWN[@]}"; do
-    SEARCHED+=("$name")
+    SEARCHED_ARGS+=(--searched "$name")
     [[ ${#FIND_PRED[@]} -eq 0 ]] || FIND_PRED+=(-o)
     FIND_PRED+=(-path "*/$name")
   done
@@ -193,11 +185,6 @@ for artifact in ${ARTIFACT_PATHS[@]+"${ARTIFACT_PATHS[@]}"}; do
   index=$((index + 1))
 done
 
-SEARCHED_ARGS=()
-for entry in ${SEARCHED[@]+"${SEARCHED[@]}"}; do
-  SEARCHED_ARGS+=(--searched "$entry")
-done
-
 if [[ ${#ARTIFACT_ARGS[@]} -eq 0 ]]; then
   printf '{"measures": [], "run": []}\n' >"$WORK/complexity.json"
   bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-coverage --measures coverage --config "$CONFIG" \
@@ -205,7 +192,8 @@ if [[ ${#ARTIFACT_ARGS[@]} -eq 0 ]]; then
   rc=$?
   [[ $rc -eq 0 ]] || exit "$rc"
 else
-  bash "$COMPLEXITY" --json --config "$CONFIG" --no-collapse --no-anchor ${ARGS[@]+"${ARGS[@]}"} >"$WORK/complexity.json"
+  bash "$COMPLEXITY" --json --config "$CONFIG" --no-collapse --no-anchor \
+    --scope-list "$WORK/scope-files.txt" ${ARGS[@]+"${ARGS[@]}"} >"$WORK/complexity.json"
   rc=$?
   if [[ $rc -ne 0 && $rc -ne 3 ]]; then
     exit "$rc"
@@ -215,8 +203,6 @@ import json, sys
 document = json.load(open(sys.argv[1]))
 json.dump(document.get("scope") or {}, open(sys.argv[2], "w"))
 ' "$WORK/complexity.json" "$WORK/scope.json" || exit 2
-  bash "$PLUGIN_ROOT/scripts/dispatch.sh" audit-coverage --measures coverage --config "$CONFIG" \
-    --print-scope ${ARGS[@]+"${ARGS[@]}"} >"$WORK/scope-files.txt" || exit 2
 fi
 
 "${PY[@]}" "$SCRIPT_DIR/join.py" --complexity "$WORK/complexity.json" \

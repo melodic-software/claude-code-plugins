@@ -5,8 +5,15 @@ set -u
 export LC_ALL=C
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for program in rubric-cues.awk rubric-cue-counts.awk rubric-merge.awk; do
+  [[ -r "$SCRIPT_DIR/$program" ]] && continue
+  echo "rubric-fanout.sh: cannot read $SCRIPT_DIR/$program; reinstall the ai-slop plugin" >&2
+  exit 2
+done
 # shellcheck source=lib/opt-value.sh
 source "$SCRIPT_DIR/lib/opt-value.sh"
+# shellcheck source=lib/git-safe.sh
+source "$SCRIPT_DIR/lib/git-safe.sh"
 CATALOG="$SCRIPT_DIR/../reference/catalog.md"
 ME="rubric-fanout.sh"
 
@@ -86,107 +93,6 @@ EOF
 
 DECLINED_RE='^declined: rule-[a-z0-9-]+ [^ ]+( [Bb][Ee][Aa][Rr][Ii][Nn][Gg])? reason=(saturated|boundary|cap) *$'
 
-# shellcheck disable=SC2016  # an awk program, not a shell expansion
-CUE_AWK='
-function cue_hits(s, c,   re, n, off, st, pre, post) {
-  s = tolower(s); n = 0; off = 0
-  re = (c == "seam") ? "seams?" : "load[- ]bearing"
-  while (match(substr(s, off + 1), re)) {
-    st = off + RSTART
-    pre = (st > 1) ? substr(s, st - 1, 1) : ""
-    post = substr(s, st + RLENGTH, 1)
-    if (pre !~ /[a-z0-9_]/ && post !~ /[a-z0-9_]/) { n++; off = st + RLENGTH - 1 } else off = st
-  }
-  return n
-}
-# unspan(s): s with code spans blanked out. As in CommonMark, a run of N
-# backticks opens a span that closes at the next run of exactly N; a run with
-# no such closer is literal text.
-function unspan(s,   out, n, st, t, k) {
-  out = ""
-  while (match(s, /`+/)) {
-    st = RSTART; n = RLENGTH; out = out substr(s, 1, st - 1)
-    t = substr(s, st + n); k = 0
-    while (match(substr(t, k + 1), /`+/)) {
-      if (RLENGTH == n) break
-      k += RSTART + RLENGTH - 1
-    }
-    if (RSTART && RLENGTH == n) { out = out " "; s = substr(t, k + RSTART + n) }
-    else { out = out substr(s, st, n); s = t }
-  }
-  return out s
-}
-# hc_ahead(): whether a line after L[ln], up to the next blank line, holds -->,
-# so an inline <!-- opened on L[ln] is a comment.
-function hc_ahead(   k) {
-  for (k = ln + 1; k <= nl && L[k] ~ /[^ \t]/; k++) if (index(L[k], "-->")) return 1
-  return 0
-}
-# prose(s): s with code spans, link destinations, autolinks, "double-quoted"
-# spans (curly quotes too) and HTML comments blanked out. Quotes and comments
-# are read left to right, so a <!-- inside a quote opens nothing. A comment
-# closes at the first --> after its <!-- (so <!--> is whole); one left open
-# sets hcopen when hcb says the line starts with it or hc_ahead finds its -->,
-# and is literal text otherwise. A quote left open at the line end sets qopen;
-# the caller resumes both on the next line and clears qopen at a paragraph
-# boundary. As in detect.sh, a lone quote opens a span only after a space or
-# opening bracket and before a non-space, so an inch mark (6") is dropped.
-function prose(s,   out, q, c, e, t) {
-  s = unspan(s)
-  # A < after an odd run of backslashes is escaped, literal text: it opens no
-  # comment, tag or autolink.
-  t = ""
-  while (match(s, /\\+</)) {
-    t = t substr(s, 1, RSTART + RLENGTH - 2) (((RLENGTH - 1) % 2) ? " " : "<"); s = substr(s, RSTART + RLENGTH)
-  }
-  s = t s
-  gsub(/\]\([ \t]*(<[^<>]*>|([^ \t()<]|\([^ \t()]*\))([^ \t()]|\([^ \t()]*\))*)?([ \t]+("[^"]*"|\047[^\047]*\047|\([^()]*\)))?[ \t]*\)/, "]", s)
-  gsub(/<[A-Za-z][A-Za-z0-9+.-]+:[^ \t<>]*>|<[^ \t<>@]+@[A-Za-z0-9.-]+>/, " ", s)
-  gsub(/<[A-Za-z][A-Za-z0-9-]*([ \t]+[A-Za-z_:][A-Za-z0-9_.:-]*([ \t]*=[ \t]*([^ \t"\047=<>`]+|"[^"]*"|\047[^\047]*\047))?)*[ \t]*\/?>|<\/[A-Za-z][A-Za-z0-9-]*[ \t]*>/, " ", s)
-  while ((q = index(s, LQ))) s = substr(s, 1, q - 1) "\"" substr(s, q + 3)
-  while ((q = index(s, RQ))) s = substr(s, 1, q - 1) "\"" substr(s, q + 3)
-  if (qopen) {
-    if (!(q = index(s, "\""))) return ""
-    s = substr(s, q + 1); qopen = 0
-  }
-  out = ""
-  for (;;) {
-    q = index(s, "\""); c = index(s, "<!--")
-    if (c && (!q || c < q)) {
-      if ((e = index(substr(s, c + 2), "-->"))) { out = out substr(s, 1, c - 1) " "; s = substr(s, c + e + 4); continue }
-      if ((hcb && out == "") || hc_ahead()) { s = substr(s, 1, c - 1); hcopen = 1; break }
-      out = out substr(s, 1, c + 3); s = substr(s, c + 4); continue
-    }
-    if (!q) break
-    if ((e = index(substr(s, q + 1), "\""))) { out = out substr(s, 1, q - 1) " "; s = substr(s, q + e + 1); continue }
-    t = out substr(s, 1, q - 1)
-    if ((t == "" || substr(t, length(t)) ~ /[ \t([{]/) && substr(s, q + 1, 1) ~ /[^ \t]/) { s = substr(s, 1, q - 1); qopen = 1; break }
-    out = t " "; s = substr(s, q + 1)
-  }
-  return out s
-}
-# lead(s, bq, lists): the length of s up to its content: whitespace, then `>`
-# markers when bq, then list-item markers (-, *, +, 1. or 1) and a space) when
-# lists, in any order and nesting.
-function lead(s, bq, lists,   p, r) {
-  p = 0
-  for (;;) {
-    r = substr(s, p + 1)
-    if (match(r, /^[ \t]+/) || (bq && match(r, /^>/)) ||
-      (lists && match(r, /^([-*+]|[0-9]+[.)])[ \t]/))) p += RLENGTH
-    else return p
-  }
-}
-# cue_key(w): a declined cue keyed to its cue name: lowercase, load bearing
-# (or load_bearing) as load-bearing, and a trailing s dropped when that leaves a
-# cue name.
-function cue_key(w,   i) {
-  w = tolower(w); sub(/^load[ _]bearing$/, "load-bearing", w)
-  if (w ~ /s$/) for (i = 1; i <= nc; i++) if (substr(w, 1, length(w) - 1) == C[i]) return C[i]
-  return w
-}
-BEGIN { nc = split("load-bearing seam", C, " "); LQ = "\342\200\234"; RQ = "\342\200\235" }'
-
 die() {
   echo "$ME: $*" >&2
   exit 2
@@ -235,10 +141,6 @@ sidecar_bad() {
     [[ -f "$p" && -r "$p" ]] || return 0
   done
   return 1
-}
-
-git_safe() {
-  git -c core.fsmonitor= -c core.hooksPath=/dev/null "$@"
 }
 
 mtime() {
@@ -292,8 +194,10 @@ cmd_plan() {
     key="${key%$'\r'}"
     path="${path%$'\r'}"
     [[ -n "$key" ]] || continue
+    path="${path:-$key}"
+    [[ "$path" == -* ]] && path="./$path"
     keys+=("$key")
-    paths+=("${path:-$key}")
+    paths+=("$path")
   done <"$targets"
   if [[ "${#keys[@]}" -eq 0 ]]; then
     echo "$ME: plan: targets file lists no files; no batches written" >&2
@@ -342,7 +246,8 @@ cmd_plan() {
   local cur="" cur_p="" cur_w=0 cur_n=0 w dir ap
   for i in $ordered; do
     w=""
-    [[ -f "${paths[$i]}" && -r "${paths[$i]}" ]] && w="$(wc -w <"${paths[$i]}" 2>/dev/null | tr -d ' ')"
+    [[ -f "${paths[$i]}" && -r "${paths[$i]}" ]] && w="$(wc -w <"${paths[$i]}" 2>/dev/null)"
+    w="${w//[[:space:]]/}"
     [[ -n "$w" ]] || {
       echo "$ME: plan: cannot read ${paths[$i]}; counted as 0 words" >&2
       w=0
@@ -392,91 +297,8 @@ cmd_plan() {
     done <<<"${plists[$b]}"
   done
 
-  # shellcheck disable=SC2016  # an awk program, not a shell expansion
-  printf '%s' "$scope" | RF_SCOPE="$(printf '%s' "$digests" | sha256 | cut -d' ' -f1)" awk "$CUE_AWK"'
-    {
-      t = index($0, "\t"); b = substr($0, 1, t - 1); f = substr($0, t + 1)
-      if (!(b in seen)) { seen[b] = 1; order[++nb] = b }
-      S++; fence = ""; gen = 0; fm = 0; nl = 0; qopen = 0; hcopen = 0; pblank = 1; icode = 0; inlist = 0
-      for (i = 1; i <= nc; i++) h[i] = 0
-      while ((getline line < f) > 0) { sub(/\r$/, "", line); L[++nl] = line }
-      close(f)
-      if (nl && substr(L[1], 1, 3) == "\357\273\277") L[1] = substr(L[1], 4)
-      # Frontmatter only when a closing --- or ... follows; otherwise the ---
-      # is a thematic break, skipped alone.
-      if (nl && L[1] ~ /^---[ \t]*$/) {
-        fm = 1
-        for (ln = 2; ln <= nl; ln++) if (L[ln] ~ /^(---|\.\.\.)[ \t]*$/) { fm = ln; break }
-      }
-      for (ln = fm + 1; ln <= nl; ln++) {
-        line = L[ln]; hcb = (line ~ /^(   |  | )?<!--/)
-        if (gen) {
-          if (line ~ /^[ \t]*<!-- END GENERATED:[^>]*-->[ \t]*$/) gen = 0
-          continue
-        }
-        if (fence != "") {
-          # The container ends the fence: a blockquote fence at a line with no
-          # `>`, a list-item fence at a non-blank line indented less than the
-          # item content. That line is then read on its own.
-          match(line, /^[ \t]*/)
-          if (fbq ? line !~ /^[ \t]*>/ : (fcol && line ~ /[^ \t]/ && RLENGTH < fcol)) fence = ""
-          else {
-            # A closer, at any indent, is a run of the opener character alone,
-            # at least as long.
-            run = substr(line, lead(line, fbq, 0) + 1); sub(/[ \t]*$/, "", run)
-            t = run; gsub(substr(fence, 1, 1), "", t)
-            if (t == "" && length(run) >= length(fence)) fence = ""
-            continue
-          }
-        }
-        if (hcopen) {
-          # Inside an HTML comment: skip to its close, then read the rest as
-          # prose. One opened at the line start and never closed runs to the
-          # end of the file, as a CommonMark HTML block does.
-          if (!(t = index(line, "-->"))) continue
-          hcopen = 0; hcb = 0; s = prose(substr(line, t + 3))
-          for (i = 1; i <= nc; i++) h[i] += cue_hits(s, C[i])
-          pblank = 0; continue
-        }
-        if (line ~ /^[ \t]*<!-- BEGIN GENERATED:[^>]*-->[ \t]*$/) { gen = 1; continue }
-        if (line !~ /[^ \t]/) { pblank = 1; qopen = 0; continue }
-        # Indented code: 4 columns of indent after a blank line, a heading or
-        # more indented code, outside a list.
-        if ((pblank == 1 || icode) && !inlist && line ~ /^( *\t|    )/) { icode = 1; pblank = 0; continue }
-        icode = 0
-        if (line ~ /^[ \t]*([-*+]|[0-9]+[.)])([ \t]|$)/) inlist = 1
-        else if (line ~ /^#/ || (pblank && line ~ /^[^ \t]/)) inlist = 0
-        # An ATX heading is no paragraph, so indented code may follow it.
-        pb = pblank; pblank = (line ~ /^(   |  | )?(#|##|###|####|#####|######)([ \t]|$)/)
-        # A fence opener; a backtick fence info string holds no backtick, so
-        # a line starting with an inline ```x``` span opens nothing.
-        p = lead(line, 1, 1); run = substr(line, p + 1)
-        if (match(run, /^(```+|~~~+)/) && !(run ~ /^`/ && index(substr(run, RLENGTH + 1), "`"))) {
-          fence = substr(run, 1, RLENGTH); t = substr(line, 1, p)
-          fbq = (t ~ />/); gsub(/[ \t>]/, "", t); fcol = (t != "") ? p : 0; qopen = 0
-          continue
-        }
-        if (line ~ /^[ \t]*>/) continue
-        # A link reference definition, which cannot interrupt a paragraph but
-        # may open a list item: label, destination and an optional title, alone
-        # on the line. Another may follow it (pblank 2), but indented code may
-        # not: the next line continues its paragraph.
-        p = lead(line, 0, 1)
-        if ((pb || substr(line, 1, p) ~ /[^ \t]/) && substr(line, p + 1) ~ /^\[[^]]+\]:[ \t]*(<[^<>]*>|[^ \t<][^ \t]*)([ \t]+("[^"]*"|\047[^\047]*\047|\([^()]*\)))?[ \t]*$/) { pblank = 2; continue }
-        if (hcb || line ~ /^[ \t]*(#|[-*+] |[0-9]+[.)] |\|)/) qopen = 0
-        s = prose(line)
-        for (i = 1; i <= nc; i++) h[i] += cue_hits(s, C[i])
-      }
-      close(f)
-      for (i = 1; i <= nc; i++) if (h[i]) { O[i] += h[i]; F[i]++; BO[b, i] += h[i]; BF[b, i]++ }
-    }
-    END {
-      printf "scope_digest=%s\nscope_files=%d\n", ENVIRON["RF_SCOPE"], S
-      for (i = 1; i <= nc; i++)
-        printf "cue=%s occurrences=%d files=%d saturated=%s\n", C[i], O[i], F[i], (F[i] >= 10 && F[i] * 10 >= S) ? "yes" : "no"
-      for (k = 1; k <= nb; k++) for (i = 1; i <= nc; i++) if (BO[order[k], i])
-        printf "batch=%s cue=%s occurrences=%d files=%d\n", order[k], C[i], BO[order[k], i], BF[order[k], i]
-    }' >"$out/cues.txt" || die "plan: cannot write $out/cues.txt"
+  printf '%s' "$scope" | RF_SCOPE="$(printf '%s' "$digests" | sha256 | cut -d' ' -f1)" \
+    awk -f "$SCRIPT_DIR/rubric-cues.awk" -f "$SCRIPT_DIR/rubric-cue-counts.awk" >"$out/cues.txt" || die "plan: cannot write $out/cues.txt"
 }
 
 cmd_extract() {
@@ -492,7 +314,6 @@ cmd_extract() {
     esac
   done
   [[ -r "$CATALOG" ]] || die "extract: cannot read catalog: $CATALOG"
-  # shellcheck disable=SC2016  # an awk program, not a shell expansion
   local prog='
     BEGIN { print "## Rubric entries\n" }
     function flush() { if (rubric) printf "%s", buf; buf = ""; rubric = 0; inrule = 0 }
@@ -623,88 +444,8 @@ cmd_merge() {
       /^files_reviewed:/ { fr += $2 }
       /^files_with_findings:/ { fw += $2 }
       END { printf "files_reviewed: %d\nfiles_with_findings: %d\nbatches: %d\n", fr, fw, ARGC - 1 }' "${files[@]}"
-    # shellcheck disable=SC2016  # an awk program, not a shell expansion
-    printf '%s' "$scope" | RF_CUES="$cues" RF_STALE="$stale" RF_DECLINED="$DECLINED_RE" awk "$CUE_AWK"'
-      function add(list, b) { return list == "" ? b : list "," b }
-      # last(s, t): the position of the last t in s, or 0.
-      function last(s, t,   p, k) {
-        p = 0
-        while ((k = index(substr(s, p + 1), t)) > 0) p += k
-        return p
-      }
-      # quoted(s): from the first `"` to the last `" --`, else the last `"`.
-      function quoted(s,   i) {
-        i = index(s, "\""); if (!i) return ""
-        s = substr(s, i + 1)
-        i = last(s, "\" --"); if (!i) i = last(s, "\"")
-        return i ? substr(s, 1, i - 1) : s
-      }
-      BEGIN {
-        MJ = "rule-abstract-metaphor-jargon"; cf = ENVIRON["RF_CUES"]; DECLINED = ENVIRON["RF_DECLINED"]
-        if (ENVIRON["RF_STALE"] != "") print "2\tconsistency: cues.txt stale reason=digest"
-        if (cf != "") {
-          have = 1
-          while ((getline line < cf) > 0) {
-            sub(/\r$/, "", line); split(line, a, " ")
-            if (line ~ /^cue=/) sat[substr(a[1], 5)] = (a[4] == "saturated=yes")
-            else if (line ~ /^batch=/) occ[substr(a[1], 7), substr(a[2], 5)] = substr(a[3], 13) + 0
-          }
-          close(cf)
-        }
-      }
-      # report(): a pending metaphor-jargon finding, its continuation lines
-      # joined, marks each cue its quote holds as reported in batch b.
-      function report(   i) {
-        if (mj != "") for (i = 1; i <= nc; i++) if (cue_hits(quoted(mj), C[i])) rep[b, C[i]] = 1
-        mj = ""
-      }
-      {
-        t = index($0, "\t"); b = substr($0, 1, t - 1); f = substr($0, t + 1)
-        B[++nb] = b; mj = ""
-        while ((getline line < f) > 0) {
-          sub(/\r$/, "", line)
-          # An indented line continues the finding above it.
-          if (mj != "" && line ~ /^[ \t]+[^ \t]/ && line !~ /^[ \t]*- L[0-9]+ rule-/) {
-            sub(/^[ \t]+/, "", line); mj = mj " " line; continue
-          }
-          report()
-          if (line ~ /^- L[0-9]+ rule-[a-z0-9-]+:/) {
-            split(line, a, " "); r = a[3]; sub(/:$/, "", r); total[r]++
-            if (r == MJ) mj = line
-          } else if (line ~ DECLINED) {
-            if (split(line, a, " ") > 4 && a[4] !~ /^reason=/) { a[3] = a[3] " " a[4]; a[4] = a[5] }
-            a[3] = cue_key(a[3])
-            dec[b, a[2], a[3]] = 1
-            k = a[2] " " a[3] " " a[4]
-            if ((b, k) in once) continue
-            once[b, k] = 1
-            dl[k] = add(dl[k], b)
-          }
-        }
-        report(); close(f)
-      }
-      END {
-        if (have) {
-          for (i = 1; i <= nc; i++) {
-            c = C[i]; r1 = r3 = ""
-            for (j = 1; j <= nb; j++) {
-              b = B[j]
-              if (sat[c] && rep[b, c]) r1 = add(r1, b)
-              if (occ[b, c] > 0 && !rep[b, c] && !((b, MJ, c) in dec)) r3 = add(r3, b)
-            }
-            if (r1 != "") { print "2\tconsistency: " MJ " cue=" c " saturated=yes reported_in=" r1; flag[MJ] = 1 }
-            if (r3 != "") { print "2\tconsistency: " MJ " cue=" c " unaccounted_in=" r3; flag[MJ] = 1 }
-          }
-          for (k in dl) {
-            split(k, a, " ")
-            if (a[3] == "reason=saturated" && !((a[2] in sat) && sat[a[2]])) {
-              print "2\tconsistency: " a[1] " cue=" a[2] " saturated=no declined_in=" dl[k]; flag[a[1]] = 1
-            }
-          }
-        }
-        for (r in total) print "1\trule_total: " r "=" total[r] ((r in flag) ? " consistency=flagged" : "")
-        for (k in dl) print "3\tdeclined_total: " k " batches=" dl[k]
-      }' | sort | cut -f2-
+    printf '%s' "$scope" | RF_CUES="$cues" RF_STALE="$stale" RF_DECLINED="$DECLINED_RE" \
+      awk -f "$SCRIPT_DIR/rubric-cues.awk" -f "$SCRIPT_DIR/rubric-merge.awk" | sort | cut -f2-
     for f in "${files[@]}"; do
       echo
       tr -d '\r' <"$f" | grep -Ev "^(batch|files_reviewed|files_with_findings):|$DECLINED_RE" || true

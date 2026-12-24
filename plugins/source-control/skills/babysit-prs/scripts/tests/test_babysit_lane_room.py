@@ -1,13 +1,3 @@
-"""The pr-merge lane's room for one more native merge (`lane_room`).
-
-Expected values come from the gate's own run-level refusals, which native
-auto-merge skips: `effective_rung` (the lowest of `merge.rung`,
-`babysit_loop_merge`, the rung cap and the demotion; an unknown or missing cap
-is off, an empty one no cap), a post-merge refusal, an authority other than
-pr-merge, and `in_flight`'s count against `merge.max-in-flight`. A read that
-fails refuses nothing and allows nothing (`unreadable`).
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -20,8 +10,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from itertools import repeat
 from typing import Any, ClassVar
 from unittest import mock
 from urllib.parse import unquote
@@ -38,7 +30,15 @@ import babysit_merge_policy_shared as policy_shared
 import babysit_postmerge as pm
 import babysit_verify_evidence as ve
 
-for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+for _leaked_git_var in (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_CONFIG",
+):
     os.environ.pop(_leaked_git_var, None)
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
@@ -63,8 +63,8 @@ PENDING = {
 STALE_NOW = FLOOR + timedelta(minutes=3)
 
 
-def config(**overrides: object) -> policy.PipelineConfig:
-    fields = {
+def config(**overrides: Any) -> policy.PipelineConfig:
+    fields: dict[str, Any] = {
         "base_sha": MAIN,
         "rung": "C2",
         "authority": "pr-merge",
@@ -74,7 +74,7 @@ def config(**overrides: object) -> policy.PipelineConfig:
         "loop_merge": "c2-mechanical",
     }
     fields.update(overrides)
-    return policy.PipelineConfig(**fields)  # type: ignore[arg-type]
+    return policy.PipelineConfig(**fields)
 
 
 def shared(
@@ -100,9 +100,6 @@ def shared(
 
 
 class Recheck:
-    """A fake post-merge check: `gate` or `error`, with each floor and
-    identity it was asked for."""
-
     def __init__(
         self, gate: policy.PostMergeGate | None = None, error: Exception | None = None
     ) -> None:
@@ -115,6 +112,60 @@ class Recheck:
             raise self.error
         assert self.gate is not None
         return self.gate
+
+
+def passing_recheck() -> Recheck:
+    return Recheck(policy.PostMergeGate(None, {"readable": True}, None))
+
+
+def run_settle(
+    *flags: str,
+    result: str = "/tmp/x.json",
+    code_sha: str = MAIN,
+) -> tuple[int, dict]:
+    out = io.StringIO()
+    argv = ["settle", "--repo", REPO, "--postmerge-result", result]
+    with contextlib.redirect_stdout(out):
+        exit_code = ve.main([*argv, "--code-sha", code_sha, *flags])
+    return exit_code, json.loads(out.getvalue())
+
+
+def head_of(root: pathlib.Path) -> str:
+    git_bin = shutil.which("git")
+    assert git_bin is not None
+    return subprocess.run(
+        [git_bin, "-C", str(root), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def listing_read(
+    runs: Sequence[dict[str, object]],
+    *,
+    issues: Sequence[dict[str, object]] = (),
+    total: int | None = None,
+    calls: list[str] | None = None,
+) -> Callable[[list[str], str], object]:
+    def read(args: list[str], label: str) -> object:
+        _ = label
+        if calls is not None:
+            calls.append(args[1])
+        if "/actions/workflows/" not in args[1]:
+            return list(issues)
+        floor = datetime.fromisoformat(
+            unquote(args[1].split("&created=")[1].split("&")[0])[2:]
+        )
+        listed = [
+            r for r in runs if datetime.fromisoformat(str(r["created_at"])) >= floor
+        ]
+        return {
+            "total_count": len(listed) if total is None else total,
+            "workflow_runs": listed,
+        }
+
+    return read
 
 
 def run(
@@ -158,9 +209,9 @@ class LaneRoom(unittest.TestCase):
     def room(
         self,
         answer: policy.SharedPostMerge | None = None,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> policy.LaneRoom:
-        spec = _RoomSpec(**kwargs)  # type: ignore[arg-type]
+        spec = _RoomSpec(**kwargs)
         seen: dict[str, object] = {}
         reads = mock.Mock(
             return_value=spec.fresh_demotion or policy.Demotion(False, None, ())
@@ -215,7 +266,7 @@ class LaneRoom(unittest.TestCase):
                 lane_rung_cap=spec.cap,
                 now=spec.now,
                 code_unchanged=spec.code_unchanged,
-                **call_kwargs,  # type: ignore[arg-type]
+                **call_kwargs,
             )
         self.seen, self.reads = seen, reads
         return result
@@ -226,12 +277,12 @@ class LaneRoom(unittest.TestCase):
             "demotion reads the same": self.DEMOTION_CHANGED,
         }.items():
             with self.subTest(name):
-                recheck = Recheck(policy.PostMergeGate(None, {"readable": True}, None))
+                recheck = passing_recheck()
                 room = self.room(
                     shared(),
                     post_merge=recheck.post_merge,
                     code_unchanged=False,
-                    **kwargs,  # type: ignore[arg-type]
+                    **kwargs,
                 )
                 self.assertEqual((room.refusal, room.unreadable), (None, None))
                 self.assertEqual(recheck.asked, [(NEW_FLOOR, IDENTITY)])
@@ -304,7 +355,7 @@ class LaneRoom(unittest.TestCase):
                 room = self.room(
                     shared(report=PENDING),
                     post_merge=recheck.post_merge,
-                    **kwargs,  # type: ignore[arg-type]
+                    **kwargs,
                 )
                 self.assertEqual(
                     (room.refusal, room.unreadable, room.count, room.cap),
@@ -315,25 +366,25 @@ class LaneRoom(unittest.TestCase):
                 self.assertEqual(self.seen["merged_since"], NEW_FLOOR)
 
     def test_an_unusable_answer_is_never_kept_on_the_cheap_path(self) -> None:
-        recheck = Recheck(policy.PostMergeGate(None, {"readable": True}, None))
+        recheck = passing_recheck()
         runs = mock.Mock(return_value=True)
         self.room(
             shared(report=PENDING),
             post_merge=recheck.post_merge,
             runs_unchanged=runs,
             head=MAIN,
-            **self.UNUSABLE["stale"],  # type: ignore[arg-type]
+            **self.UNUSABLE["stale"],
         )
         self.assertEqual(len(recheck.asked), 1)
         runs.assert_not_called()
 
     def test_a_no_op_demotion_edit_keeps_the_answer(self) -> None:
-        recheck = Recheck(policy.PostMergeGate(None, {"readable": True}, None))
+        recheck = passing_recheck()
         answer = shared()
         room = self.room(
             answer,
             post_merge=recheck.post_merge,
-            **self.DEMOTION_CHANGED,  # type: ignore[arg-type]
+            **self.DEMOTION_CHANGED,
         )
         self.assertEqual(
             (room.refusal, room.unreadable, room.count, room.cap), (None, None, 2, 5)
@@ -362,18 +413,18 @@ class LaneRoom(unittest.TestCase):
         }
         for name, (demotion, refusal) in cases.items():
             with self.subTest(name):
-                recheck = Recheck(policy.PostMergeGate(None, {"readable": True}, None))
+                recheck = passing_recheck()
                 room = self.room(
                     post_merge=recheck.post_merge,
                     fresh_demotion=demotion,
-                    **self.DEMOTION_CHANGED,  # type: ignore[arg-type]
+                    **self.DEMOTION_CHANGED,
                 )
                 self.assertEqual((room.refusal, room.unreadable), (refusal, None))
                 self.assertEqual(recheck.asked, [(NEW_FLOOR, IDENTITY)])
 
     def test_an_answer_bound_to_other_self_logins_is_read_with_none(self) -> None:
         answer = replace(shared(), self_logins=frozenset({"lane-self[bot]"}))
-        recheck = Recheck(policy.PostMergeGate(None, {"readable": True}, None))
+        recheck = passing_recheck()
         room = self.room(answer, post_merge=recheck.post_merge)
         self.assertEqual((room.refusal, room.unreadable), (None, None))
         self.assertEqual(recheck.asked, [(NEW_FLOOR, IDENTITY)])
@@ -405,7 +456,7 @@ class LaneRoom(unittest.TestCase):
             with self.subTest(name):
                 room = self.room(
                     post_merge=post_merge,
-                    **kwargs,  # type: ignore[arg-type]
+                    **kwargs,
                 )
                 self.assertIsNone(room.refusal)
                 self.assertTrue(
@@ -417,12 +468,12 @@ class LaneRoom(unittest.TestCase):
     def test_a_lane_merge_the_answer_does_not_count_is_read_again(self) -> None:
         seen: list[dict[str, object]] = []
 
-        def refusal(repo: str, answer: object, **kwargs: object) -> str:
+        def refusal(repo: str, answer: object, **kwargs: Any) -> str:
             _ = (repo, answer)
             seen.append(kwargs)
             return "new-merge:#7"
 
-        recheck = Recheck(policy.PostMergeGate(None, {"readable": True}, None))
+        recheck = passing_recheck()
         with mock.patch.object(policy_shared, "shared_refusal", side_effect=refusal):
             room = self.room(post_merge=recheck.post_merge)
         self.assertEqual((room.refusal, room.unreadable), (None, None))
@@ -449,6 +500,14 @@ class LaneRoom(unittest.TestCase):
         )
         self.assertEqual(seen[0]["self_logins"], frozenset())
 
+    def stale_room(self, recheck: Recheck, **kwargs: Any) -> policy.LaneRoom:
+        return self.room(
+            shared(report=PENDING),
+            now=STALE_NOW,
+            post_merge=recheck.post_merge,
+            **kwargs,
+        )
+
     def test_a_pending_merge_past_two_minutes_is_read_again_and_counted(
         self,
     ) -> None:
@@ -459,11 +518,7 @@ class LaneRoom(unittest.TestCase):
         }
         fresh = policy.PostMergeGate(None, verified, lambda _merge: True)
         recheck = Recheck(fresh)
-        room = self.room(
-            shared(report=PENDING),
-            now=STALE_NOW,
-            post_merge=recheck.post_merge,
-        )
+        room = self.stale_room(recheck)
         self.assertEqual(
             (room.refusal, room.unreadable, room.count, room.cap, room.rung),
             (None, None, 2, 5, "C2"),
@@ -479,11 +534,7 @@ class LaneRoom(unittest.TestCase):
             "failures": [{"signal": "red-main", "number": 5}],
         }
         recheck = Recheck(policy.PostMergeGate("failure:red-main#5", failed, None))
-        room = self.room(
-            shared(report=PENDING),
-            now=STALE_NOW,
-            post_merge=recheck.post_merge,
-        )
+        room = self.stale_room(recheck)
         self.assertEqual(
             (room.refusal, room.unreadable), ("post-merge:failure:red-main#5", None)
         )
@@ -493,11 +544,8 @@ class LaneRoom(unittest.TestCase):
         self,
     ) -> None:
         recheck = Recheck(policy.PostMergeGate(None, PENDING, lambda _merge: False))
-        room = self.room(
-            shared(report=PENDING),
-            now=STALE_NOW,
-            post_merge=recheck.post_merge,
-            fresh_demotion=policy.Demotion(True, "record-open", (8,)),
+        room = self.stale_room(
+            recheck, fresh_demotion=policy.Demotion(True, "record-open", (8,))
         )
         self.assertEqual(room.refusal, "rung-off:demotion")
 
@@ -511,11 +559,7 @@ class LaneRoom(unittest.TestCase):
         }
         for name, recheck in cases.items():
             with self.subTest(name):
-                room = self.room(
-                    shared(report=PENDING),
-                    now=STALE_NOW,
-                    post_merge=recheck.post_merge,
-                )
+                room = self.stale_room(recheck)
                 self.assertIsNone(room.refusal)
                 self.assertTrue(
                     str(room.unreadable).startswith(
@@ -523,13 +567,8 @@ class LaneRoom(unittest.TestCase):
                     ),
                     room.unreadable,
                 )
-        recheck = Recheck(policy.PostMergeGate(None, {"readable": True}, None))
-        room = self.room(
-            shared(report=PENDING),
-            now=STALE_NOW,
-            post_merge=recheck.post_merge,
-            head_error=policy.PolicyReadError("head 502"),
-        )
+        recheck = passing_recheck()
+        room = self.stale_room(recheck, head_error=policy.PolicyReadError("head 502"))
         self.assertIsNone(room.refusal)
         self.assertTrue(room.unreadable)
         self.assertEqual(recheck.asked, [])
@@ -537,10 +576,7 @@ class LaneRoom(unittest.TestCase):
         self.assertEqual(room.unreadable, "post-merge answer unverified-stale")
         self.assertFalse(self.seen, "no in-flight read after an unusable answer")
 
-    def current(self, **kwargs: object) -> tuple[policy.LaneRoom, Recheck, list]:
-        """The room for a pending answer read three minutes on, with the
-        default branch head, config commit and demotion all as it was read
-        unless `kwargs` moves one; `runs` is what the run check answers."""
+    def current(self, **kwargs: Any) -> tuple[policy.LaneRoom, Recheck, list]:
         runs = kwargs.pop("runs", True)
         asked: list[tuple[object, str]] = []
 
@@ -558,7 +594,7 @@ class LaneRoom(unittest.TestCase):
             now=STALE_NOW,
             post_merge=recheck.post_merge,
             runs_unchanged=runs_unchanged,
-            **{"head": MAIN, **kwargs},  # type: ignore[arg-type]
+            **{"head": MAIN, **kwargs},
         )
         return room, recheck, asked
 
@@ -617,12 +653,12 @@ class LaneRoom(unittest.TestCase):
             settled(self.current()[0]),
             {"answer": "kept", "reason": "unverified-stale", "moved": None},
         )
-        recheck = Recheck(policy.PostMergeGate(None, {"readable": True}, None))
+        recheck = passing_recheck()
         self.assertEqual(
             settled(
                 self.room(
                     post_merge=recheck.post_merge,
-                    **self.DEMOTION_CHANGED,  # type: ignore[arg-type]
+                    **self.DEMOTION_CHANGED,
                 )
             ),
             {"answer": "kept", "reason": "demotion-changed", "moved": None},
@@ -646,7 +682,7 @@ class LaneRoom(unittest.TestCase):
                         "moved": moved,
                     },
                 )
-        recheck = Recheck(policy.PostMergeGate(None, {"readable": True}, None))
+        recheck = passing_recheck()
         self.assertEqual(
             settled(
                 self.room(shared(), post_merge=recheck.post_merge, code_unchanged=False)
@@ -728,18 +764,12 @@ class LaneRoom(unittest.TestCase):
                         )
                     flight.assert_not_called()
                 else:
-                    room = self.room(answer, **kwargs)  # type: ignore[arg-type]
+                    room = self.room(answer, **kwargs)
                 self.assertIsNone(room.refusal)
                 self.assertTrue(room.unreadable)
 
 
 class PendingRunsUnchanged(unittest.TestCase):
-    """(d): the verifying runs of the answer's unverified merges, from one
-    listing. Expected from the check's own rule (`_judge`): a full or canary
-    run that reaches a conclusion changes the verdict, one still running
-    leaves it pending, and past `DISPATCH_DEADLINE` a merge with no dispatch
-    run fails."""
-
     def unchanged(
         self,
         rows: list[dict[str, object]],
@@ -829,10 +859,6 @@ class PendingRunsUnchanged(unittest.TestCase):
         )
 
     def canary_fails(self, stderr: str, *, file_present: bool = False) -> bool:
-        """The answer when the canary listing fails with `stderr` and the full
-        listing holds nothing; the canary file read on the default branch
-        answers when `file_present`, else 404 (#14059)."""
-
         def read(args: list[str], label: str) -> dict[str, object]:
             _ = (args, label)
             if "post-merge-detect-silent-revert.yml" in args[1]:
@@ -896,13 +922,6 @@ class PendingRunsUnchanged(unittest.TestCase):
 
 
 class JudgedRuns(unittest.TestCase):
-    """`judgedRuns`: a completed run the check that made the report already
-    read finished, at the same `updated_at`, is not a move. The case is pr-merge
-    sweep 41831769667: canary 41831560079 completed 53 s before the report's
-    computedAt, inside the 60 s clock margin, and the merge job ran the whole
-    check again for it. `2026-09-30T23:59:07Z` is FLOOR less 53 s, written
-    in the API's `Z` form while the rows carry `+00:00`."""
-
     CANARY = 41831560079
     FINISHED = FLOOR - timedelta(seconds=53)
     RECORDED: ClassVar[dict[str, Any]] = {
@@ -943,12 +962,6 @@ class JudgedRuns(unittest.TestCase):
 
 
 class SettleShared(unittest.TestCase):
-    """`settle_shared`: the one reuse rule the room and the merge job's
-    `settle` read a run's post-merge answer by. The expected reasons are
-    `shared_refusal`'s, in the room's `post-merge answer <reason>` form; the
-    two keeps are the room's (an unverified-stale answer nothing moved since,
-    a demotion-changed one whose demotion reads the same)."""
-
     VERIFIED: ClassVar[dict[str, Any]] = {
         "readable": True,
         "ok": True,
@@ -970,15 +983,15 @@ class SettleShared(unittest.TestCase):
     def settle(
         self,
         answer: policy.SharedPostMerge,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> tuple[policy.SharedPostMerge | None, str | None]:
-        spec = self._SettleSpec(**kwargs)  # type: ignore[arg-type]
+        spec = self._SettleSpec(**kwargs)
         merges = [{"number": n} for n in spec.lane_merges]
 
         def derive(
-            pr: dict[str, object], *_args: object, **_derive_kwargs: object
+            pr: dict[str, Any], *_args: object, **_derive_kwargs: object
         ) -> object:
-            return policy.AutoMerge(int(pr["number"]), "a" * 40, "b" * 40, None)  # type: ignore[call-overload]
+            return policy.AutoMerge(int(pr["number"]), "a" * 40, "b" * 40, None)
 
         self.reads = mock.Mock(
             return_value=spec.fresh_demotion or policy.Demotion(False, None, ()),
@@ -1057,7 +1070,7 @@ class SettleShared(unittest.TestCase):
     ) -> None:
         answer = shared(report=PENDING)
         stale = {"now": STALE_NOW, "runs": True, "demotion_changed": True}
-        self.assertEqual(self.settle(answer, **stale), (answer, None))  # type: ignore[arg-type]
+        self.assertEqual(self.settle(answer, **stale), (answer, None))
         moved = policy.Demotion(False, None, (9,))
         for name, kwargs in {
             "moved": {"fresh_demotion": moved},
@@ -1065,7 +1078,7 @@ class SettleShared(unittest.TestCase):
         }.items():
             with self.subTest(name):
                 self.assertEqual(
-                    self.settle(answer, **stale, **kwargs),  # type: ignore[arg-type]
+                    self.settle(answer, **stale, **kwargs),
                     (None, "post-merge answer unverified-stale"),
                 )
         self.assertEqual(
@@ -1152,49 +1165,25 @@ CONFIRM_WAIT = 40
 
 
 class IdleRefusal(unittest.TestCase):
-    """`idle_refusal`: the rest of what the post-merge check reads that can
-    change its verdict with no new lane merge, for dispatch-post-merge-runs's
-    reuse of an earlier tick's report. Expected from the check's own rules:
-    `_judge` and `_lane_reruns` read verifying runs, quarantine issues
-    (`expired`, `demoting`) and pins (`read_pin`), and a pending merge fails
-    past `DISPATCH_DEADLINE`."""
-
     @dataclass(frozen=True)
     class _RefusalSpec:
         now: datetime = NOW
-        runs: list[dict[str, object]] = ()  # type: ignore[assignment]
+        runs: Sequence[dict[str, object]] = ()
         runs_total: int | None = None
-        issues: list[dict[str, object]] = ()  # type: ignore[assignment]
+        issues: Sequence[dict[str, object]] = ()
         pins: dict[int, str | None] | Exception | None = None
 
     def refusal(
         self,
         report: dict[str, object] = SETTLED,
-        **kwargs: object,
+        **kwargs: Any,
     ) -> str | None:
-        spec = self._RefusalSpec(**kwargs)  # type: ignore[arg-type]
+        spec = self._RefusalSpec(**kwargs)
         self.calls: list[str] = []
 
-        def read(args: list[str], label: str) -> object:
-            _ = label
-            self.calls.append(args[1])
-            if "/actions/workflows/" in args[1]:
-                floor = datetime.fromisoformat(
-                    unquote(args[1].split("&created=")[1].split("&")[0])[2:]
-                )
-                listed = [
-                    r
-                    for r in spec.runs
-                    if datetime.fromisoformat(str(r["created_at"])) >= floor
-                ]
-                return {
-                    "total_count": (
-                        len(listed) if spec.runs_total is None else spec.runs_total
-                    ),
-                    "workflow_runs": listed,
-                }
-            return list(spec.issues)
-
+        read = listing_read(
+            spec.runs, issues=spec.issues, total=spec.runs_total, calls=self.calls
+        )
         self.pins = mock.Mock(
             side_effect=spec.pins if isinstance(spec.pins, Exception) else None,
             return_value={5: SHA_PINNED} if spec.pins is None else spec.pins,
@@ -1350,25 +1339,22 @@ class IdleRefusal(unittest.TestCase):
 
 
 class CheckCodeUnchanged(unittest.TestCase):
-    """`check_code_unchanged`: whether the check's code (the babysit-prs
-    scripts, docs/conventions/pr-pipeline.yaml and the yaml-subset.awk parser
-    and parse-concern-value.sh wrapper that read it) at HEAD is the code at the kept commit. Expected outcomes
-    are the brief's: the same commit or a change elsewhere only allows reuse;
-    a change in any of those paths, a missing,
-    malformed or unknown commit, or a git failure refuses."""
+    root: ClassVar[pathlib.Path]
+    commits: ClassVar[dict[str, str]]
 
-    def setUp(self) -> None:
-        self.root = pathlib.Path(tempfile.mkdtemp(prefix="check-code-"))
-        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
-        self.git("init", "-q")
-        self.git("config", "commit.gpgsign", "false")
-        self.git("config", "core.autocrlf", "false")
-        self.commits: dict[str, str] = {}
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.root = pathlib.Path(tempfile.mkdtemp(prefix="check-code-"))
+        cls.addClassCleanup(shutil.rmtree, cls.root, ignore_errors=True)
+        cls.git("init", "-q")
+        cls.git("config", "commit.gpgsign", "false")
+        cls.git("config", "core.autocrlf", "false")
+        cls.commits = {}
         for name, path in (
             ("init", "plugins/source-control/skills/babysit-prs/scripts/a.py"),
             ("init", "docs/conventions/pr-pipeline.yaml"),
-            ("init", "plugins/source-control/lib/yaml-subset.awk"),
-            ("init", "plugins/source-control/lib/parse-concern-value.sh"),
+            ("init", "lib/yaml-subset.awk"),
+            ("init", "lib/parse-concern-value.sh"),
             ("base", "README.md"),
             ("elsewhere", "README.md"),
             ("scripts", "plugins/source-control/skills/babysit-prs/scripts/a.py"),
@@ -1377,24 +1363,25 @@ class CheckCodeUnchanged(unittest.TestCase):
                 "tests",
                 "plugins/source-control/skills/babysit-prs/scripts/tests/test_a.py",
             ),
-            ("parser", "plugins/source-control/lib/yaml-subset.awk"),
-            ("wrapper", "plugins/source-control/lib/parse-concern-value.sh"),
+            ("parser", "lib/yaml-subset.awk"),
+            ("wrapper", "lib/parse-concern-value.sh"),
         ):
-            file = self.root / path
+            file = cls.root / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text(f"{name}\n")
-            self.git("add", "-A")
-            self.git("commit", "-q", "-m", name)
-            self.commits[name] = self.git("rev-parse", "HEAD").strip()
+            cls.git("add", "-A")
+            cls.git("commit", "-q", "-m", name)
+            cls.commits[name] = head_of(cls.root)
 
-    def git(self, *args: str) -> str:
+    @classmethod
+    def git(cls, *args: str) -> str:
         git_bin = shutil.which("git")
         assert git_bin is not None
-        return subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+        return subprocess.run(
             [
                 git_bin,
                 "-C",
-                str(self.root),
+                str(cls.root),
                 "-c",
                 "user.name=t",
                 "-c",
@@ -1432,7 +1419,7 @@ class CheckCodeUnchanged(unittest.TestCase):
             text.encode("utf-8")
         )
         self.git("commit", "-q", "--allow-empty", "-am", "edit")
-        return self.git("rev-parse", "HEAD").strip()
+        return head_of(self.root)
 
     def test_a_comment_or_blank_line_edit_to_the_pipeline_config_allows_reuse(
         self,
@@ -1519,25 +1506,11 @@ class CheckCodeUnchanged(unittest.TestCase):
     def test_the_default_root_is_this_repository(self) -> None:
         for path in policy.CHECK_CODE_PATHS:
             self.assertTrue((policy.CHECK_CODE_ROOT / path).exists(), path)
-        git_bin = shutil.which("git")
-        assert git_bin is not None
-        here = subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
-            [git_bin, "-C", str(policy.CHECK_CODE_ROOT), "rev-parse", "HEAD"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
+        here = head_of(policy.CHECK_CODE_ROOT)
         self.assertTrue(policy.check_code_unchanged(here))
 
     def test_the_check_code_command_exits_0_only_for_unchanged_code(self) -> None:
-        git_bin = shutil.which("git")
-        assert git_bin is not None
-        here = subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
-            [git_bin, "-C", str(policy.CHECK_CODE_ROOT), "rev-parse", "HEAD"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
+        here = head_of(policy.CHECK_CODE_ROOT)
         for kept, exit_code in ((here, 0), ("f" * 40, 1), ("", 1)):
             with self.subTest(kept):
                 self.assertEqual(ve.main(["check-code", "--code-sha", kept]), exit_code)
@@ -1572,18 +1545,18 @@ class SettleCommand(unittest.TestCase):
     def main(
         self,
         settled: tuple[object, str | None],
-        **kwargs: object,
+        **kwargs: Any,
     ) -> tuple[int, dict, dict]:
-        spec = self._MainSpec(**kwargs)  # type: ignore[arg-type]
+        spec = self._MainSpec(**kwargs)
         seen: dict[str, object] = {}
         self.order: list[str] = []
 
         def part(name: str, answer: str | list[str | None] | None) -> mock.Mock:
-            answers = iter(answer) if isinstance(answer, list) else None
+            answers = iter(answer) if isinstance(answer, list) else repeat(answer)
 
             def call(*_: object, **__: object) -> str | None:
                 self.order.append(name)
-                return next(answers) if answers is not None else answer  # type: ignore[return-value]
+                return next(answers)
 
             return mock.Mock(side_effect=call)
 
@@ -1591,14 +1564,13 @@ class SettleCommand(unittest.TestCase):
         self.idle_runs = part("runs", spec.idle_runs)
         self.idle = part("marks", spec.idle)
 
-        def settle(repo: str, answer: object, **settle_kwargs: object) -> object:
+        def settle(repo: str, answer: object, **settle_kwargs: Any) -> object:
             self.order.append("settle")
             seen.update(settle_kwargs, repo=repo, answer=answer)
             if spec.note is not None:
-                settle_kwargs["outcome"].update(spec.note)  # type: ignore[union-attr]
+                settle_kwargs["outcome"].update(spec.note)
             return settled
 
-        out = io.StringIO()
         with (
             mock.patch.object(ve.postmerge, "read_shared", return_value="answer"),
             mock.patch.object(
@@ -1615,22 +1587,10 @@ class SettleCommand(unittest.TestCase):
             mock.patch.object(ve.postmerge, "idle_report_refusal", self.idle_report),
             mock.patch.object(ve.postmerge, "idle_runs_refusal", self.idle_runs),
             mock.patch.object(ve.postmerge, "idle_marks_refusal", self.idle),
-            contextlib.redirect_stdout(out),
         ):
-            exit_code = ve.main(
-                [
-                    "settle",
-                    "--repo",
-                    REPO,
-                    "--postmerge-result",
-                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
-                    "--code-sha",
-                    spec.code_sha,
-                    *spec.extra,
-                ]
-            )
+            exit_code, out = run_settle(*spec.extra, code_sha=spec.code_sha)
         self.code, self.read_config = code, read_config
-        return exit_code, json.loads(out.getvalue()), seen
+        return exit_code, out, seen
 
     def test_it_exits_0_when_the_answer_stands_and_1_when_refused(self) -> None:
         code, out, seen = self.main(("answer", None))
@@ -1702,24 +1662,12 @@ class SettleCommand(unittest.TestCase):
         self.assertEqual(seen, {})
 
     def test_a_missing_report_or_unreadable_config_is_refused(self) -> None:
-        out = io.StringIO()
         with (
             mock.patch.object(policy, "check_code_unchanged", return_value=True),
-            contextlib.redirect_stdout(out),
         ):
-            code = ve.main(
-                [
-                    "settle",
-                    "--repo",
-                    REPO,
-                    "--postmerge-result",
-                    "/nonexistent/post-merge.json",
-                    "--code-sha",
-                    MAIN,
-                ]
-            )
+            code, out = run_settle(result="/nonexistent/post-merge.json")
         self.assertEqual(code, 1)
-        self.assertFalse(json.loads(out.getvalue())["reuse"])
+        self.assertFalse(out["reuse"])
         code, out, _ = self.main(
             ("answer", None), config_error=policy.PolicyReadError("head 502")
         )
@@ -1758,7 +1706,6 @@ class SettleCommand(unittest.TestCase):
         self.assertEqual(seen, {})
 
     def test_a_report_asking_for_a_full_run_spends_no_read(self) -> None:
-        out = io.StringIO()
         report = shared(report={**SETTLED, "needsDispatch": True})
         with (
             mock.patch.object(ve.postmerge, "read_shared", return_value=report),
@@ -1766,30 +1713,13 @@ class SettleCommand(unittest.TestCase):
             mock.patch.object(policy_gh, "_get", side_effect=AssertionError("read")),
             mock.patch.object(pm, "_read", side_effect=AssertionError("read")),
             mock.patch.object(policy, "settle_shared") as settle,
-            contextlib.redirect_stdout(out),
         ):
-            code = ve.main(
-                [
-                    "settle",
-                    "--idle-tick",
-                    "--repo",
-                    REPO,
-                    "--postmerge-result",
-                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
-                    "--code-sha",
-                    MAIN,
-                ]
-            )
+            code, out = run_settle("--idle-tick")
         self.assertEqual(code, 1)
-        self.assertEqual(
-            json.loads(out.getvalue())["reason"], "idle tick needs-dispatch"
-        )
+        self.assertEqual(out["reason"], "idle tick needs-dispatch")
         settle.assert_not_called()
 
     def canary_settle(self, *flags: str) -> tuple[int, str | None, mock.Mock]:
-        """`settle` with `flags` on a fully verified report whose canary,
-        queued before it, completed after its computedAt, the run listings
-        read for real: its exit code, reason and the `settle_shared` mock."""
         queued = FLOOR - timedelta(hours=4)
         report = shared(report={**SETTLED, "outstandingSince": queued.isoformat()})
         red = run(
@@ -1799,21 +1729,6 @@ class SettleCommand(unittest.TestCase):
             created=queued,
         )
 
-        def read(args: list[str], label: str) -> object:
-            _ = label
-            if "/actions/workflows/" in args[1]:
-                floor = datetime.fromisoformat(
-                    unquote(args[1].split("&created=")[1].split("&")[0])[2:]
-                )
-                listed = [
-                    r
-                    for r in [red]
-                    if datetime.fromisoformat(str(r["created_at"])) >= floor
-                ]
-                return {"total_count": len(listed), "workflow_runs": listed}
-            return []
-
-        out = io.StringIO()
         with (
             mock.patch.object(ve.postmerge, "read_shared", return_value=report),
             mock.patch.object(policy, "check_code_unchanged", return_value=True),
@@ -1821,25 +1736,13 @@ class SettleCommand(unittest.TestCase):
             mock.patch.object(ve.postmerge, "idle_marks_refusal", return_value=None),
             mock.patch.object(policy, "_default_branch", return_value="main"),
             mock.patch.object(policy, "_default_branch_config", return_value=config()),
-            mock.patch.object(pm, "_read", side_effect=read),
+            mock.patch.object(pm, "_read", side_effect=listing_read([red])),
             mock.patch.object(
                 policy, "settle_shared", return_value=("answer", None)
             ) as settle,
-            contextlib.redirect_stdout(out),
         ):
-            code = ve.main(
-                [
-                    "settle",
-                    *flags,
-                    "--repo",
-                    REPO,
-                    "--postmerge-result",
-                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
-                    "--code-sha",
-                    MAIN,
-                ]
-            )
-        return code, json.loads(out.getvalue())["reason"], settle
+            code, out = run_settle(*flags)
+        return code, out["reason"], settle
 
     def test_a_fresh_report_stands_though_a_canary_finished_as_it_ran(
         self,
@@ -1862,11 +1765,6 @@ class SettleCommand(unittest.TestCase):
         marks: str | None = None,
         listed: dict[str, list[object]] | None = None,
     ) -> tuple[int, str | None, mock.Mock, mock.Mock]:
-        """`settle` with `flags` on a report, computed now, that would stand
-        but for one unattributed run (or `listed`'s entries); the verifying runs read `runs`, the
-        quarantine and pin reads `marks`, and the lane room's rule keeps it.
-        Returns the exit code, the reason, and the runs and `settle_shared`
-        mocks."""
         report = replace(
             shared(
                 report={
@@ -1876,7 +1774,6 @@ class SettleCommand(unittest.TestCase):
             ),
             computed_at=datetime.now(UTC),
         )
-        out = io.StringIO()
         with (
             mock.patch.object(ve.postmerge, "read_shared", return_value=report),
             mock.patch.object(policy, "check_code_unchanged", return_value=True),
@@ -1891,21 +1788,9 @@ class SettleCommand(unittest.TestCase):
             ) as settle,
             mock.patch.object(policy_gh, "_get", side_effect=AssertionError("read")),
             mock.patch.object(pm, "_read", side_effect=AssertionError("read")),
-            contextlib.redirect_stdout(out),
         ):
-            code = ve.main(
-                [
-                    "settle",
-                    *flags,
-                    "--repo",
-                    REPO,
-                    "--postmerge-result",
-                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
-                    "--code-sha",
-                    MAIN,
-                ]
-            )
-        return code, json.loads(out.getvalue())["reason"], idle_runs, settle
+            code, out = run_settle(*flags)
+        return code, out["reason"], idle_runs, settle
 
     def test_an_unattributed_report_nothing_else_refuses_is_refused_as_unmoved(
         self,
@@ -2017,18 +1902,7 @@ class SettleCommand(unittest.TestCase):
             contextlib.redirect_stderr(io.StringIO()),
             self.assertRaises(SystemExit) as stop,
         ):
-            ve.main(
-                [
-                    "settle",
-                    "--fresh",
-                    "--repo",
-                    REPO,
-                    "--postmerge-result",
-                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
-                    "--code-sha",
-                    MAIN,
-                ]
-            )
+            run_settle("--fresh")
         self.assertEqual(stop.exception.code, 2)
 
 
@@ -2076,7 +1950,7 @@ class LaneRoomCommand(unittest.TestCase):
                     "--repo",
                     REPO,
                     "--postmerge-result",
-                    "/tmp/x.json",  # noqa: S108 -- synthetic CLI flag path fixture
+                    "/tmp/x.json",
                     "--rung-cap",
                     "",
                     "--code-sha",
@@ -2084,9 +1958,7 @@ class LaneRoomCommand(unittest.TestCase):
                 ]
             )
         self.assertEqual(code, 0)
-        read.assert_called_once_with(
-            "/tmp/x.json"  # noqa: S108 -- synthetic CLI flag path fixture
-        )
+        read.assert_called_once_with("/tmp/x.json")
         checked.assert_called_once_with(MAIN)
         self.assertIs(hooks["code_unchanged"], False)
         self.assertEqual(seen, [(REPO, "answer", "")])

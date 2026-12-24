@@ -48,8 +48,8 @@ full record stays below it or one link away.
 ## What it is not
 
 - Terseness in flight on chat and code is `discipline:tighten-your-output`.
-- Word-level trimming of a repo markdown file is `docs-hygiene:compress`.
-- Restructuring a dense message without shortening it is `adhd:clarify`.
+- Restructuring a dense message without shortening it is `adhd:clarify`. Ask
+  `/writing:be-concise` for it and it does the job, and names that skill.
 - Documentation genre and language standards at authoring time are
   `docs-hygiene:write-for-humans`.
 - AI-writing tells are `ai-slop:audit`. This plugin adds no punctuation rule and
@@ -63,13 +63,8 @@ to set these keys, checked against
 
 | Key | Values | Default | What it controls |
 |---|---|---|---|
-| `native_suggestions` | `on`, `off` | `on` | Whether `/writing:be-concise` ends a bare call with a line suggesting `/output-style`, a Claude Code command only you can run. Beats the `native_suggestions` option; a personal `writing.local.yaml` beats it; an invalid value is named and that layer dropped. A run called with `--unattended` never suggests one and writes `Withheld suggestion (unattended): /output-style` instead. |
-| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/writing:be-concise` runs its fresh-context semantic diff: `strict` runs it on every rewrite, `light` and `off` skip it and say the meaning was not independently checked. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../docs/contracts/verification-level/README.md)). |
-
-This `userConfig` option tunes the skill:
-
-- **`native_suggestions`** (`on` or `off`, default `on`). Whether skills suggest Claude Code
-  commands only you can run. A repository's `native_suggestions` in `writing.yaml` beats it.
+| `native_suggestions` | `off`, `on` | `off`, or `on` before Claude Code 2.1.334 | Whether `/writing:be-concise` ends a bare call with a line suggesting `/output-style`, a Claude Code command only you can run. Beats the `native_suggestions` option; a personal `writing.local.yaml` beats it; an invalid value is named and that layer dropped. A run called with `--unattended` never suggests one and, with the value `on`, writes `Withheld suggestion (unattended): /output-style` instead; with `off` it writes neither. |
+| `verification`, `verification_skills.<skill>` | `off`, `light`, `standard`, `strict` | `light` | Whether `/writing:be-concise` runs its fresh-context semantic diff: `strict` runs it on every rewrite, `light` and `off` skip it and say the meaning was not independently checked. Read from the default branch only, through `lib/read-verification.sh`; a skill entry beats the plugin value ([verification level](../../lib/references/verification-level.md)). |
 
 ## Sources
 
@@ -90,7 +85,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /output-style. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in writing.yaml beats this option. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /output-style. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in writing.yaml beats this option. |
 
 ### How to set these
 

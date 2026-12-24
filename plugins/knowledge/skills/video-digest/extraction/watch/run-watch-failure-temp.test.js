@@ -1,10 +1,3 @@
-/**
- * A watch that fails before its slice records `tempSession` in watch.json removes
- * the temp dirs it made: no slice points at them, so nothing would ever clean them.
- * Once watch.json records them, `--recover` depends on them and they stay.
- * os.tmpdir() is pointed at a sandbox dir (TMPDIR on POSIX, TEMP/TMP on Windows).
- */
-
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -41,11 +34,8 @@ const URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const TEMP_PREFIXES = ["video-extraction-", "video-frames-", "video-sheets-"];
 const ENV_KEYS = ["TMPDIR", "TEMP", "TMP"];
 
-/** @type {string} */
 let sandbox;
-/** @type {string} */
 let fakeTmp;
-/** @type {Record<string, string|undefined>} */
 let savedEnv;
 
 async function watchTempDirs() {
@@ -68,7 +58,7 @@ describe("run-watch temp dirs on a failed watch", () => {
     await fs.mkdir(fakeTmp);
     savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
     for (const key of ENV_KEYS) process.env[key] = fakeTmp;
-    process.env.YOUTUBE_WORK_ROOT = path.join(sandbox, "work");
+    vi.stubEnv("VIDEO_DIGEST_WORK_ROOT", path.join(sandbox, "work"));
     vi.mocked(acquireMedia).mockReset();
     vi.mocked(orchestrateWatching).mockReset();
     vi.mocked(checkTempSpace).mockResolvedValue({ state: "enough", message: "" });
@@ -79,7 +69,7 @@ describe("run-watch temp dirs on a failed watch", () => {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    delete process.env.YOUTUBE_WORK_ROOT;
+    vi.unstubAllEnvs();
     await fs.rm(sandbox, { recursive: true, force: true });
   });
 

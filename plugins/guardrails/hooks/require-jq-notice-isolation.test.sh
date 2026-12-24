@@ -4,7 +4,7 @@ set -uo pipefail
 export CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -38,10 +38,7 @@ for h in "${JQ_HOOKS[@]}"; do
 done
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-# shellcheck disable=SC2016  # the shim's own expansions run in the hook's shell
-printf '%s\n' \
-  'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
-  'jq() { return 127; }' >"$HIDE_JQ"
+write_hide_jq "$HIDE_JQ"
 
 run_hidden() {
   BASH_ENV="$HIDE_JQ" CLAUDE_PLUGIN_DATA="$1" CLAUDE_PLUGIN_ROOT="$HOOK_DIR/.." \

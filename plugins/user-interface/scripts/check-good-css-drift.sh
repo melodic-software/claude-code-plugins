@@ -32,7 +32,7 @@ run_check() {
   done
 
   if ((drift)); then
-    log "Drift detected: restore or re-vendor the copy per docs/upstream/good-css.md."
+    log "Drift detected: restore the copy, or re-vendor it from https://github.com/vojtaholik/good-css and update its blob SHA in PINNED and in tests/check-good-css-drift.test.sh."
     return 1
   fi
   log "No drift. The vendored copies match their pinned blob SHAs."

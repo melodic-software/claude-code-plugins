@@ -1,5 +1,3 @@
-"""Cost-decision verification, fork/base/denied-path checks, and path lifters."""
-
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
@@ -19,14 +17,6 @@ from diff_risk import glob_match
 
 
 def _carries(repo: str, pr: Mapping[str, Any], comment: Mapping[str, Any]) -> bool:
-    """Whether the decision `comment` covers the pull request at its head
-    (owner decisions Q17 c and Q18 d on #9436): its decided head
-    (`_noticed_head`, from the head branch's review-lane runs) is the head,
-    with no compare read, or every change since is a merge of the base
-    branch, so the net change against it is the same at both
-    (`base_merge_carry`). The base is resolved once to its tip commit
-    (`base_tip`), which the lane-change vet and every compare name. No decided
-    head, an unusable base name or a read that fails carries nothing."""
     sha = str(json_object(pr.get("head")).get("sha") or "")
     branch = json_object(pr.get("head")).get("ref")
     base = json_object(pr.get("base")).get("ref")
@@ -126,9 +116,6 @@ def cost_decision(
     issue: int | None,
     **kwargs: Any,
 ) -> str | None:
-    """The comment link in the body that is an owner decision covering this
-    pull request at its head, else None (merge-holds.mjs `costDecision`
-    comment rules with Python's admin/self permission checks)."""
     opts = _CostDecisionOptions(**kwargs)
     owner, name = _gh._split_repo(repo)
     excluded = {_gh._login_key(opts.agent_identity)} | {
@@ -165,8 +152,6 @@ def cost_decision(
 
 
 def _is_fork(pr: Mapping[str, Any], owner: str) -> bool:
-    """Whether the GraphQL pull request's head is outside `owner`'s
-    repository, or does not read as inside it."""
     head_owner = json_object(pr.get("headRepositoryOwner")).get("login")
     return (
         pr.get("isCrossRepository") is not False
@@ -175,8 +160,6 @@ def _is_fork(pr: Mapping[str, Any], owner: str) -> bool:
 
 
 def _foreign_refusal(pr: dict[str, Any], owner: str) -> str | None:
-    """`fork` for a head outside this repository, `dependency-manager` for a
-    dependency manager's pull request, else None."""
     if _is_fork(pr, owner):
         return "fork"
     if is_dependency_author(str(json_object(pr.get("author")).get("login") or "")):
@@ -190,9 +173,6 @@ LANE_CLASS = "C2"
 def _base_refusal(
     owner: str, name: str, node: Mapping[str, Any], *, shared: bool = False
 ) -> str | None:
-    """`base-not-default:<ref>` when the pull request's base is not the
-    default branch, read fresh unless `shared` (`_default_branch`). A failed
-    read raises, which refuses."""
     branch = _gh._default_branch(f"{owner}/{name}", shared=shared)
     base = node.get("baseRefName")
     return None if base == branch else f"base-not-default:{base}"
@@ -201,25 +181,12 @@ def _base_refusal(
 def _denied_path_refusal(
     owner: str, name: str, number: int, changed: Any, denied: Collection[str]
 ) -> str | None:
-    """Why the diff may not merge in the lane: a file listing short of the
-    pull request's changed-file count, or a path (either side of a rename)
-    matching a denied glob. No denied paths configured denies none (owner
-    decision Q624)."""
     if not denied:
         return None
-    listing = _gh._paginated(
-        f"repos/{owner}/{name}/pulls/{number}/files?per_page=100", f"#{number} files"
-    )
+    listing = _gh._pull_files(owner, name, number)
     if not isinstance(changed, int) or changed != len(listing):
         return "changed-files-incomplete"
-    paths = sorted(
-        {
-            path
-            for entry in listing
-            for path in (entry.get("filename"), entry.get("previous_filename"))
-            if isinstance(path, str) and path
-        }
-    )
+    paths = sorted(_gh._both_sides(listing))
     hits = [p for p in paths if any(glob_match(glob, p) for glob in denied)]
     return f"denied-path:{','.join(hits)}" if hits else None
 
@@ -227,9 +194,6 @@ def _denied_path_refusal(
 def path_lifters(
     reviews: Sequence[Mapping[str, Any]], humans: Collection[int], head: str
 ) -> list[str]:
-    """The logins of the trusted people (`humans` ids) whose newest deciding
-    review of `head` among the REST `reviews` approves it, sorted
-    (merge-holds.mjs `pathLifters` over `fromRest`)."""
     return list(
         _cli.merge_holds_eval(
             "path-lifters",

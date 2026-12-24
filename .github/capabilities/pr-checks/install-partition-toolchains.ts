@@ -2,6 +2,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
+import { partitionNeedsPlaywright } from "./resolve-partition-flags.ts";
 
 export type ToolchainLane = "bash" | "python";
 
@@ -39,11 +40,7 @@ export function shouldMarkBrowserDownloaded(
     return false;
   }
   if (lane === "bash") {
-    return (
-      partitionNeeds.includes("animation") ||
-      partitionNeeds.includes("browser") ||
-      partitionNeeds.includes("mediarender")
-    );
+    return partitionNeedsPlaywright(partitionNeeds);
   }
   return partitionNeeds.includes("animation") || partitionNeeds.includes("mediarender");
 }

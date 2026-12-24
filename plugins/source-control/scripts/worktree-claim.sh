@@ -41,8 +41,8 @@ PROG=${0##*/}
 
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$SCRIPT_DIR" == "${BASH_SOURCE[0]}" ]] && SCRIPT_DIR=.
-# shellcheck source=../hooks/worktree-path-lib.sh
-source "$SCRIPT_DIR/../hooks/worktree-path-lib.sh"
+# shellcheck source=lib/worktree-path-lib.sh
+source "$SCRIPT_DIR/lib/worktree-path-lib.sh"
 
 EX_OK=0
 EX_UNCLAIMED_REPORT=1
@@ -104,8 +104,7 @@ CANON_PARENT_PHYS=""
 canonicalize_path_to() {
   local __var="$1" p="$2" base="${3:-$PWD}" here="$PWD" phys
   p="${p%$'\r'}"
-  # shellcheck disable=SC2088
-  if [[ "$p" == "~/"* && -n "${HOME:-}" ]]; then
+  if [[ "$p" == \~/* && -n "${HOME:-}" ]]; then
     p="${HOME}/${p#\~/}"
   fi
   if [[ "$p" != /* && ! "$p" =~ ^[A-Za-z]:/ ]]; then
@@ -288,6 +287,11 @@ while [[ $# -gt 0 ]]; do
       ;;
     --)
       shift
+      if [[ $# -gt 1 || ($# -eq 1 && -n "$path") ]]; then
+        printf '%s: unexpected argument: %s\n' "$PROG" "${!#}" >&2
+        usage
+      fi
+      path="${1:-$path}"
       break
       ;;
     -*)

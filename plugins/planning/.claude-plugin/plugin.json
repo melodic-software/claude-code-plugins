@@ -1,6 +1,6 @@
 {
   "name": "planning",
-  "version": "8.9.12",
+  "version": "8.11.7",
   "userConfig": {
     "surface": {
       "type": "string",
@@ -153,9 +153,10 @@
     "native_suggestions": {
       "type": "string",
       "title": "Native command suggestions",
-      "description": "Whether skills suggest Claude Code commands only you can run, such as /goal or /plan. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in planning.yaml beats this option.",
-      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only you can run. auto (default) suggests /goal in draft-goal-condition, whose condition is for it, and not /plan in plan; on suggests both in attended runs; off hides both. A repository's native_suggestions in planning.yaml beats this option.",
+      "default": "auto",
       "options": [
+        "auto",
         "on",
         "off"
       ]

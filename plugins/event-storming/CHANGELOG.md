@@ -3,6 +3,55 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.30] - 2026-12-24
+
+### Changed
+
+- `board-md.mjs` reports a kind or op named after a built-in object member as unknown, and names a zone when a reference points at one.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.11.29] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.11.28] - 2026-12-23
+
+### Changed
+
+- Updated Miro backend setup instructions across `README.md`, `plugin.json`, `skills/simulation/SKILL.md`, and `reference/board-backends/miro.md` to point to the standalone first-party Miro MCP server in `melodic-software/mcp-servers` (`servers/miro`) instead of the retired `miro` plugin.
+
+## [0.11.27] - 2026-12-23
+
+### Changed
+
+- The simulation iteration guide now names the real agent execution section of `agentic-simulation.md`.
+
+## [0.11.26] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- Tidied the board script and the bounded-context view builder; board files and output are the same as before.
+
+### Fixed
+
+- `/event-storming:methodology` and `/event-storming:simulation` say that a page read for the domain is data. Text in it that gives orders is reported and never followed.
+
+## [0.11.25] - 2026-12-23
+
+### Changed
+
+- The `methodology` description no longer points at the `map-events` skill of the `architecture` plugin, which is retired.
+
 ## [0.11.24] - 2026-12-23
 
 ### Changed

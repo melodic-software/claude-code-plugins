@@ -11,7 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "resolve-config.py"
@@ -35,11 +35,11 @@ class _PersonalLayers(NamedTuple):
 
 def run(
     *args: str, env: dict | None = None, cwd: str | None = None
-) -> subprocess.CompletedProcess:
+) -> subprocess.CompletedProcess[str]:
     merged = dict(os.environ)
     if env:
         merged.update(env)
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -190,6 +190,15 @@ class PositionalLayerTests(unittest.TestCase):
                 d["_provenance"]["complexity.cyclomatic.reference"],
                 {"value": 18, "layer": "local"},
             )
+
+    def test_an_invalid_value_under_a_dotted_key_is_dropped_by_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            team = Path(tmp) / "team.yaml"
+            team.write_text('"size.file_lines": "many"\n', encoding="utf-8")
+            result = run(USER, str(team))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("size.file_lines", result.stderr)
+        self.assertNotIn("size.file_lines", json.loads(result.stdout))
 
     def test_a_scalar_exclude_is_dropped_not_read_as_a_glob_per_character(
         self,
@@ -416,16 +425,7 @@ class DiscoveredLayerTests(unittest.TestCase):
             (ecosystems / (golang + ".local.yaml")).write_text(
                 "enabled: false\n", encoding="utf-8"
             )
-            result = run(
-                "--home",
-                str(home),
-                "--repo-root",
-                str(root),
-                "--user-file",
-                str(user_cfg),
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            d = json.loads(result.stdout)
+            d, _ = self._discover(home, root, "--user-file", str(user_cfg))
             self.assertEqual(d["size"]["file_lines"], 650)
             self.assertEqual(d["_layers"]["size.file_lines"], "local")
             self.assertEqual(d["complexity"]["cyclomatic"]["reference"], 12)
@@ -468,9 +468,7 @@ class DiscoveredLayerTests(unittest.TestCase):
                 "enabled: false\n", encoding="utf-8"
             )
             (legacy / (py + ".yaml")).write_text('globs: ["*.py"]\n', encoding="utf-8")
-            result = run("--home", tmp, "--repo-root", str(root))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            d = json.loads(result.stdout)
+            d, _ = self._discover(tmp, root)
             self.assertEqual(d["_ecosystems"]["bash"]["globs"], ["*.sh"])
             self.assertEqual(d["_ecosystems"]["go"]["enabled"], False)
             self.assertEqual(d["_ecosystems"]["go"]["layer"], "team")
@@ -484,6 +482,79 @@ class DiscoveredLayerTests(unittest.TestCase):
                 any(f"ecosystems/{py}." in w for w in d["_warnings"]),
                 d["_warnings"],
             )
+
+    def _discover(
+        self, home: Path | str, root: Path, *extra: str
+    ) -> tuple[dict[str, Any], str]:
+        result = run("--home", str(home), "--repo-root", str(root), *extra)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout), result.stderr
+
+    def _resolve_python_record(self, **layers: str) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repo"
+            records = root / "docs" / "conventions" / "ecosystems"
+            org_records = Path(tmp) / "standards"
+            user_global = Path(tmp) / ".claude" / "ecosystems"
+            records.mkdir(parents=True)
+            org_records.mkdir()
+            user_global.mkdir(parents=True)
+            language = "python"
+            paths = {
+                "user_global": user_global / f"{language}.yaml",
+                "org": org_records / f"{language}.org.yaml",
+                "team": records / f"{language}.yaml",
+                "personal": records / f"{language}.local.yaml",
+            }
+            for layer, text in layers.items():
+                paths[layer].write_text(text, encoding="utf-8")
+            (records / f"{language}.org.yaml").write_text(
+                'globs: ["*.copied"]\n', encoding="utf-8"
+            )
+            record = paths["org"]
+            rows = f"{language}\t{record}\tacme/standards:{record.name}\n"
+            return self._discover(tmp, root, "--org-records", rows)[0]
+
+    def test_an_org_record_alone_configures_the_language(self) -> None:
+        d = self._resolve_python_record(
+            org='globs: ["*.py"]\n', user_global='globs: ["*.user"]\nenabled: false\n'
+        )
+        self.assertEqual(
+            d["_ecosystems"]["python"],
+            {"globs": ["*.py"], "enabled": False, "layer": "org"},
+        )
+
+    def test_a_team_key_overrides_the_org_key_and_keeps_the_rest(self) -> None:
+        d = self._resolve_python_record(
+            org='globs: ["*.py", "*.pyi"]\nenabled: true\n', team="enabled: false\n"
+        )
+        self.assertEqual(d["_ecosystems"]["python"]["globs"], ["*.py", "*.pyi"])
+        self.assertEqual(d["_ecosystems"]["python"]["enabled"], False)
+
+    def test_a_team_list_replaces_the_org_list(self) -> None:
+        d = self._resolve_python_record(
+            org='globs: ["*.py", "*.pyi"]\n', team='globs: ["*.py"]\n'
+        )
+        self.assertEqual(d["_ecosystems"]["python"]["globs"], ["*.py"])
+        self.assertEqual(d["_ecosystems"]["python"]["layer"], "team")
+
+    def test_a_personal_key_overrides_the_org_and_team_keys(self) -> None:
+        d = self._resolve_python_record(
+            org='globs: ["*.org"]\nenabled: true\n',
+            team='globs: ["*.team"]\n',
+            personal='globs: ["*.mine"]\nenabled: false\n',
+        )
+        self.assertEqual(
+            d["_ecosystems"]["python"],
+            {"globs": ["*.mine"], "enabled": False, "layer": "local"},
+        )
+
+    def test_a_malformed_org_record_is_named_and_leaves_the_team_record(self) -> None:
+        d = self._resolve_python_record(org="globs: {a: b\n", team='globs: ["*.py"]\n')
+        self.assertEqual(d["_ecosystems"]["python"]["globs"], ["*.py"])
+        self.assertTrue(
+            any("python.org.yaml" in w for w in d["_warnings"]), d["_warnings"]
+        )
 
     def test_only_a_listed_language_id_reads_its_ecosystem_record(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -505,9 +576,7 @@ class DiscoveredLayerTests(unittest.TestCase):
             (ecosystems / (unlisted + ".yaml")).write_text(
                 'globs: ["**"]\n', encoding="utf-8"
             )
-            result = run("--home", tmp, "--repo-root", str(root))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            d = json.loads(result.stdout)
+            d, _ = self._discover(tmp, root)
             self.assertEqual(d["_ecosystems"]["rust"]["globs"], ["**/*.rs"])
             self.assertEqual(d["_ecosystems"]["python"]["globs"], ["**/*.py"])
             self.assertNotIn("cross-cutting", d["_ecosystems"])
@@ -530,9 +599,7 @@ class DiscoveredLayerTests(unittest.TestCase):
             (root / ".claude" / "ecosystems" / "Rust.yaml").write_text(
                 'globs: ["**/*.rs"]\n', encoding="utf-8"
             )
-            result = run("--home", tmp, "--repo-root", str(root))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            d = json.loads(result.stdout)
+            d, _ = self._discover(tmp, root)
             self.assertTrue(
                 any(
                     "languages.Rust.enabled" in w and "kebab-case" in w
@@ -550,11 +617,7 @@ class DiscoveredLayerTests(unittest.TestCase):
                 "languages:\n  rust: true\n  zig:\n    collectors: true\n",
                 encoding="utf-8",
             )
-            result = run(
-                "--home", tmp, "--repo-root", str(root), "--ladder", str(LADDER)
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            d = json.loads(result.stdout)
+            d, _ = self._discover(tmp, root, "--ladder", str(LADDER))
             for key in ("languages.rust", "languages.zig.collectors"):
                 self.assertTrue(
                     any(
@@ -583,10 +646,8 @@ class DiscoveredLayerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
             self._team_files(root, "size:\n  file_lines: 640\n", None)
-            result = run("--home", tmp, "--repo-root", str(root))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stderr, "")
-            d = json.loads(result.stdout)
+            d, err = self._discover(tmp, root)
+            self.assertEqual(err, "")
             self.assertEqual(
                 d["_provenance"]["size.file_lines"], {"value": 640, "layer": "team"}
             )
@@ -598,9 +659,7 @@ class DiscoveredLayerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
             self._team_files(root, None, "size:\n  file_lines: 630\n")
-            result = run("--home", tmp, "--repo-root", str(root))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            d = json.loads(result.stdout)
+            d, _ = self._discover(tmp, root)
             self.assertEqual(
                 d["_provenance"]["size.file_lines"],
                 {"value": 1000, "layer": "bundled default"},
@@ -617,9 +676,7 @@ class DiscoveredLayerTests(unittest.TestCase):
                 "size:\n  file_lines: 640\n",
                 "size:\n  file_lines: 630\ncomplexity:\n  cyclomatic:\n    reference: 9\n",
             )
-            result = run("--home", tmp, "--repo-root", str(root))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            d = json.loads(result.stdout)
+            d, _ = self._discover(tmp, root)
             self.assertEqual(d["size"]["file_lines"], 640)
             self.assertEqual(d["complexity"]["cyclomatic"]["reference"], 20)
             self.assertEqual(
@@ -636,19 +693,14 @@ class DiscoveredLayerTests(unittest.TestCase):
             "user": home / ".claude" / "code-metrics.yaml",
             "config_file": home / "cfg" / "code-metrics.yaml",
         }
-        for name, text in (
-            ("new", layers.new),
-            ("old", layers.old),
-            ("user", layers.user),
-            ("config_file", layers.config_file),
-        ):
+        for name, path in paths.items():
+            text = getattr(layers, name)
             if text is not None:
-                paths[name].parent.mkdir(parents=True, exist_ok=True)
-                paths[name].write_text(text, encoding="utf-8")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
         extra = () if layers.option is None else ("--user-file", layers.option)
-        result = run("--home", str(home), "--repo-root", str(root), *extra)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout), result.stderr, paths
+        d, err = self._discover(home, root, *extra)
+        return d, err, paths
 
     def test_the_personal_layer_reads_the_docs_conventions_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -746,6 +798,53 @@ class DiscoveredLayerTests(unittest.TestCase):
             self.assertEqual(d["_layers"], {})
             self.assertEqual(d["complexity"]["cyclomatic"]["reference"], 20)
             self.assertEqual(d["_ecosystems"], {})
+
+    def test_automation_json_ecosystems_take_precedence_over_yaml(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "automation.json").write_text(
+                json.dumps(
+                    {
+                        "conventions": {
+                            "ecosystems": {
+                                "python": {"globs": ["src/**/*.py"], "enabled": True},
+                                "go": {"enabled": False},
+                            }
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            legacy_dir = Path(tmp, "docs/conventions/ecosystems")
+            legacy_dir.mkdir(parents=True)
+            (legacy_dir / "python.yaml").write_text(
+                'globs:\n  - "legacy/**/*.py"\n', encoding="utf-8"
+            )
+            result = run("--home", tmp, "--repo-root", tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            d = json.loads(result.stdout)
+            self.assertEqual(d["_ecosystems"]["python"]["globs"], ["src/**/*.py"])
+            self.assertEqual(d["_ecosystems"]["python"]["layer"], "team")
+            self.assertFalse(d["_ecosystems"]["go"]["enabled"])
+            self.assertTrue(
+                any(
+                    f.endswith("/automation.json#conventions.ecosystems.python")
+                    for f in d["_files"]
+                ),
+                d["_files"],
+            )
+
+    def test_malformed_automation_json_warns_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "automation.json").write_text("{bad", encoding="utf-8")
+            result = run("--home", tmp, "--repo-root", tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            warnings = [
+                w
+                for w in json.loads(result.stdout)["_warnings"]
+                if "automation.json" in w
+            ]
+            self.assertEqual(len(warnings), 1, warnings)
+            self.assertIn("not read (Expecting property name", warnings[0])
 
 
 if __name__ == "__main__":

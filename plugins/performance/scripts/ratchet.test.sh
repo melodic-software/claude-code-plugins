@@ -12,7 +12,7 @@ readonly RATCHET
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 readonly WORK
 trap 'rm -rf "$WORK"' EXIT
 
@@ -293,12 +293,14 @@ raise SystemExit(ratchet.main())'
 quick_ratchet() { capture "$HARNESS_PYTHON" -c "$QUICK" "$RATCHET" "$@"; }
 
 child_state() {
-  if [[ -z "$1" ]]; then
+  local pid
+  pid="$(cat "$CHILD" 2>/dev/null)"
+  if [[ -z "$pid" ]]; then
     echo "never started"
-  elif ! kill -0 "$1" 2>/dev/null || [[ "$(ps -o stat= -p "$1" 2>/dev/null)" == *Z* ]]; then
+  elif ! kill -0 "$pid" 2>/dev/null || [[ "$(ps -o stat= -p "$pid" 2>/dev/null)" == *Z* ]]; then
     echo stopped
   else
-    kill -KILL "$1" 2>/dev/null
+    kill -KILL "$pid" 2>/dev/null
     echo running
   fi
 }
@@ -310,6 +312,17 @@ wait_for_file() {
   done
 }
 
+signal_ratchet() {
+  local signal="$1" ready="$2" pid
+  shift 2
+  "$HARNESS_PYTHON" "$@" >/dev/null 2>&1 &
+  pid=$!
+  wait_for_file "$ready"
+  kill -s "$signal" "$pid"
+  wait "$pid"
+  RUN_RC=$?
+}
+
 CHILD="$WORK/child.pid"
 TERMS="$WORK/terms"
 SLEEPER="sleep 30 & echo \$! >'$CHILD'; wait"
@@ -319,45 +332,30 @@ ceilings "$F" "$SLEEPER" 4
 quick_ratchet 1 1 check --file "$F"
 assert_eq "a counter past its time limit is refused" "2" "$RUN_RC"
 assert_contains "the refusal is the HARNESS FAIL time-limit message" "HARNESS FAIL: counter 'hook': the command ran past 1s." "$RUN_OUT"
-assert_eq "a counter past its time limit leaves no child running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+assert_eq "a counter past its time limit leaves no child running" "stopped" "$(child_state)"
 
 rm -f "$CHILD"
 ceilings "$F" "$STUBBORN" 4
 quick_ratchet 1 1 check --file "$F"
 assert_eq "a counter whose child outlives SIGTERM is refused" "2" "$RUN_RC"
 assert_contains "the child is sent SIGTERM first" "term" "$(cat "$TERMS" 2>/dev/null)"
-assert_eq "a child that outlives SIGTERM is killed after the grace" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+assert_eq "a child that outlives SIGTERM is killed after the grace" "stopped" "$(child_state)"
 
 rm -f "$CHILD" "$TERMS"
-"$HARNESS_PYTHON" -c "$QUICK" "$RATCHET" 1 3 check --file "$F" >/dev/null 2>&1 &
-RATCHET_PID=$!
-wait_for_file "$TERMS"
-kill -TERM "$RATCHET_PID"
-wait "$RATCHET_PID"
-GRACE_RC=$?
-assert_eq "a SIGTERM during the grace still ends with the time-limit refusal" "2" "$GRACE_RC"
-assert_eq "a SIGTERM during the grace does not skip the SIGKILL" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+signal_ratchet TERM "$TERMS" -c "$QUICK" "$RATCHET" 1 3 check --file "$F"
+assert_eq "a SIGTERM during the grace still ends with the time-limit refusal" "2" "$RUN_RC"
+assert_eq "a SIGTERM during the grace does not skip the SIGKILL" "stopped" "$(child_state)"
 
 rm -f "$CHILD"
 ceilings "$F" "$SLEEPER" 4
-"$HARNESS_PYTHON" "$RATCHET" check --file "$F" >/dev/null 2>&1 &
-RATCHET_PID=$!
-wait_for_file "$CHILD"
-kill -TERM "$RATCHET_PID"
-wait "$RATCHET_PID"
-TERM_RC=$?
-assert_eq "a SIGTERM to the ratchet ends it with status 143" "143" "$TERM_RC"
-assert_eq "a SIGTERM to the ratchet leaves no child of its counter running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+signal_ratchet TERM "$CHILD" "$RATCHET" check --file "$F"
+assert_eq "a SIGTERM to the ratchet ends it with status 143" "143" "$RUN_RC"
+assert_eq "a SIGTERM to the ratchet leaves no child of its counter running" "stopped" "$(child_state)"
 
 rm -f "$CHILD"
-"$HARNESS_PYTHON" -c "$QUICK" "$RATCHET" 300 1 check --file "$F" >/dev/null 2>&1 &
-RATCHET_PID=$!
-wait_for_file "$CHILD"
-kill -INT "$RATCHET_PID"
-wait "$RATCHET_PID"
-INT_RC=$?
-assert_eq "a Ctrl-C to the ratchet ends it with status 130" "130" "$INT_RC"
-assert_eq "a Ctrl-C to the ratchet leaves no child of its counter running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+signal_ratchet INT "$CHILD" -c "$QUICK" "$RATCHET" 300 1 check --file "$F"
+assert_eq "a Ctrl-C to the ratchet ends it with status 130" "130" "$RUN_RC"
+assert_eq "a Ctrl-C to the ratchet leaves no child of its counter running" "stopped" "$(child_state)"
 
 exit_within() {
   local i
@@ -397,7 +395,120 @@ ceilings "$F" "$SLEEPER" 4
 "$HARNESS_PYTHON" -c "$SIGNAL_AT_START" "$RATCHET" "$CHILD" check --file "$F" >/dev/null 2>&1 &
 exit_within 20 $!
 assert_eq "a signal that lands while the counter starts ends the ratchet with status 143" "143" "$EXIT_RC"
-assert_eq "a signal that lands while the counter starts leaves no child running" "stopped" "$(child_state "$(cat "$CHILD" 2>/dev/null)")"
+assert_eq "a signal that lands while the counter starts leaves no child running" "stopped" "$(child_state)"
+
+REPO="$WORK/repo"
+mkdir -p "$REPO/src"
+git -C "$REPO" init -q -b main
+git -C "$REPO" config user.name test
+git -C "$REPO" config user.email test@example.com
+git -C "$REPO" config commit.gpgsign false
+
+allow() { printf '%s\n' "$1" >"$REPO/ratchets.json"; }
+commit() { git -C "$REPO" add -A && git -C "$REPO" commit -q -m "$1"; }
+check_since() {
+  RUN_OUT="$(cd "$REPO" && "$HARNESS_PYTHON" "$RATCHET" check --file ratchets.json --base-ref "$1" 2>&1)"
+  RUN_RC=$?
+}
+lint_counter() {
+  printf '{"name": "lint", "command": "%s", "field": "violations", "ceilings": %s, "goal": "g"}' \
+    "${2:-cat counts.txt}" "$1"
+}
+one_ceiling() {
+  printf '{"name": "spawns", "command": "echo spawns=1", "field": "spawns", "ceiling": %s, "goal": "g"}' "$1"
+}
+loosened() {
+  allow "$2"
+  check_since main
+  assert_eq "$1 without a reason exits 1" "1" "$RUN_RC"
+  assert_contains "$1 is named" "$3" "$RUN_OUT"
+  assert_contains "$1 names the way out and what is not a fix" "is not a fix" "$RUN_OUT"
+}
+
+printf 'one\ntwo\n' >"$REPO/src/a.ts"
+printf 'src/a.ts violations=2\n' >"$REPO/counts.txt"
+commit "no ceilings yet"
+git -C "$REPO" branch before-ceilings
+BASE_COUNTERS="$(lint_counter '{"src/a.ts": 2}'), $(one_ceiling 1)"
+allow "{\"counters\": [$BASE_COUNTERS], \"reasons\": {\"lint\": \"first raise\"}}"
+commit "ceilings"
+git -C "$REPO" switch -q -c change
+
+check_since main
+assert_eq "an unchanged ceilings file passes against its base" "0" "$RUN_RC"
+assert_not_contains "an unchanged ceilings file is not called looser" "LOOSER" "$RUN_OUT"
+
+RAISED="$(lint_counter '{"src/a.ts": 3}'), $(one_ceiling 1)"
+loosened "a raised ceiling" "{\"counters\": [$RAISED]}" "LOOSER lint: src/a.ts ceiling 2 -> 3"
+loosened "a raise under the base's old reason" \
+  "{\"counters\": [$RAISED], \"reasons\": {\"lint\": \"first raise\"}}" "LOOSER lint: src/a.ts ceiling 2 -> 3"
+loosened "a raise under the base's old reason with other spacing" \
+  "{\"counters\": [$RAISED], \"reasons\": {\"lint\": \"first  raise \"}}" "LOOSER lint: src/a.ts ceiling 2 -> 3"
+allow "{\"counters\": [$RAISED], \"reasons\": {\"lint\": \"the generated client adds one\"}}"
+check_since main
+assert_eq "a raised ceiling with a new reason passes" "0" "$RUN_RC"
+assert_contains "the accepted raise is still shown" "LOOSER lint: src/a.ts ceiling 2 -> 3" "$RUN_OUT"
+assert_contains "the accepted raise shows its reason" "REASON lint: the generated client adds one" "$RUN_OUT"
+
+loosened "a ceiling for another file" \
+  "{\"counters\": [$(lint_counter '{"src/a.ts": 2, "src/b.ts": 1}'), $(one_ceiling 1)]}" "LOOSER lint: src/b.ts ceiling 0 -> 1"
+loosened "a raised single ceiling" \
+  "{\"counters\": [$(lint_counter '{"src/a.ts": 2}'), $(one_ceiling 4)]}" "LOOSER spawns: ceiling 1 -> 4"
+loosened "a changed command" \
+  "{\"counters\": [$(lint_counter '{"src/a.ts": 2}' true), $(one_ceiling 1)]}" "LOOSER lint: command 'cat counts.txt' -> 'true'"
+loosened "a removed counter" \
+  "{\"counters\": [$(one_ceiling 1)]}" "LOOSER lint: the counter was removed or renamed"
+loosened "break glass switched on" \
+  "{\"break_glass\": true, \"counters\": [$BASE_COUNTERS]}" "LOOSER break_glass: switched on"
+
+allow "{\"counters\": [$BASE_COUNTERS, {\"name\": \"extra\", \"command\": \"echo n=5\", \"field\": \"n\", \"ceiling\": 5, \"goal\": \"g\"}]}"
+check_since main
+assert_eq "a new counter needs no reason" "0" "$RUN_RC"
+
+git -C "$REPO" mv src/a.ts src/renamed.ts
+printf 'src/renamed.ts violations=2\n' >"$REPO/counts.txt"
+allow "{\"counters\": [$(lint_counter '{"src/renamed.ts": 2}'), $(one_ceiling 1)]}"
+check_since main
+assert_eq "a renamed file keeps its ceiling" "0" "$RUN_RC"
+loosened "a renamed file whose old path keeps its ceiling too" \
+  "{\"counters\": [$(lint_counter '{"src/a.ts": 2, "src/renamed.ts": 2}'), $(one_ceiling 1)]}" \
+  "LOOSER lint: src/renamed.ts ceiling 0 -> 2 (renamed from src/a.ts: remove that entry)"
+git -C "$REPO" reset -q --hard
+
+check_since before-ceilings
+assert_eq "a ceilings file the base does not have passes" "0" "$RUN_RC"
+assert_contains "the pass says that nothing was compared" "NOTE   ratchets.json is new since before-ceilings" "$RUN_OUT"
+
+check_since no-such-ref
+assert_eq "a base ref git cannot resolve is refused" "2" "$RUN_RC"
+
+check_since ""
+assert_eq "an empty base ref is refused" "2" "$RUN_RC"
+assert_contains "the refusal says that nothing would be compared" "is empty, so nothing would be compared" "$RUN_OUT"
+
+git -C "$REPO" switch -q --orphan unrelated
+allow "{\"counters\": [$BASE_COUNTERS]}"
+commit "no common commit"
+check_since main
+assert_eq "a base without a common commit is refused" "2" "$RUN_RC"
+assert_contains "the refusal says how to get the common commit" "Fetch the full history of both" "$RUN_OUT"
+git -C "$REPO" switch -q change
+
+allow "{\"counters\": [$BASE_COUNTERS], \"reasons\": {\"lint\": \" \"}}"
+check_since main
+assert_eq "an empty reason is refused" "2" "$RUN_RC"
+git -C "$REPO" reset -q --hard
+
+printf 'src/a.ts violations=4\nsrc/b.ts violations=1\n' >"$REPO/counts.txt"
+check_since main
+assert_eq "counts above their ceilings exit 1" "1" "$RUN_RC"
+assert_contains "the failure says how many are too many" "src/a.ts violations=4 > ceiling 2, 2 too many" "$RUN_OUT"
+assert_contains "the failure names the command that prints the counts" "This command prints the counts: cat counts.txt" "$RUN_OUT"
+assert_contains "the failure says what is not a fix" \
+  "Raising a ceiling, changing the command or excluding a file is not a fix" "$RUN_OUT"
+printf 'src/a.ts violations=2\n' >"$REPO/counts.txt"
+check_since main
+assert_eq "removing the new occurrences clears the failure" "0" "$RUN_RC"
 
 [[ "${FAILED:-0}" -eq 0 ]] || exit 1
 echo "OK: ratchet ceilings"

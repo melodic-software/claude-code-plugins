@@ -118,7 +118,8 @@ Two artifacts, because incremental persistence and a sectioned report want diffe
 **During the run: `findings.partial.<owner_epoch>.jsonl`.** One JSON object per line, appended as each lane
 completes. Append-only is what makes §5 real: a single JSON document would be rewritten whole on
 every append, which is exactly the operation an interrupted run leaves half-done. A lane's final
-record is its terminating record.
+record is its terminating record, except in the `doctor` lane, where pasted output may follow it
+([doctor-handoff.md](doctor-handoff.md)).
 
 **The append is `scripts/finding-identity.sh guarded-append`, not a hand-rolled redirection and not a
 bare `partial append`**, and its full form carries the writer's epoch:
@@ -154,11 +155,9 @@ the prerequisite and the run performs the selection itself against the rules bel
 stay stated here in full rather than deferring to the implementation.
 
 **Completion is read from the terminator's state, not from its presence.** A terminator lets
-assembly render the lane; whether the lane is *done* is a separate question, and conflating them
-would carry an outstanding `/doctor` handoff forward on every resume instead of closing it. A
-terminator carrying `handed-back`, `declined`, or an ordinary lane completion marks the lane
-**complete**; a terminator carrying **`open`** or `skipped` marks it **incomplete**, so `--resume` re-runs it,
-which for a delegated lane is a re-prompt rather than a re-scan.
+assembly render the lane; whether the lane is *done* is a separate question. An ordinary lane
+completion marks the lane **complete**; a terminator carrying **`open`** or `skipped` marks it
+**incomplete**, so `--resume` re-runs it.
 
 **Every record carries an attempt id, and an attempt is delimited at both ends.** A lane can be
 attempted more than once, since a completed lane is invalidated on resume when its input digest moved,
@@ -208,7 +207,7 @@ the run and target identity, the resolved version of every catalog consulted, an
 | `behavioral` | judged-tier findings |
 | `suppressed` | every entry with its reason, date, contributing cascade layer, and its disposition, including each `needs-reconfirmation` entry with the changed side named, each stale entry, each malformed entry, each **`personal-only, not applied`** entry, and every UNEXPLAINED DISAPPEARANCE |
 | `notes` | note-tier cross-catalog overlap notes, each naming both `finding_id`s and neither merging them nor replacing either |
-| `delegated` | `/doctor`'s output, diffed by nobody |
+| `delegated` | `/doctor` output the operator pasted in before assembly, diffed by nobody; otherwise empty |
 | `skipped` | every surface excluded, **with its reason**. A silent exclusion reads as coverage, and this section is what stops it |
 | `verification` | per-lane verification mode (`verified` \| `inline` \| `skipped`) for lanes that mandate independent subagent dispatch; omitted only when every such lane verified |
 
@@ -237,6 +236,5 @@ controls.
 **Resume reads the partial, not the report**, so completion state is derivable from the artifact
 rather than tracked beside it and able to disagree with it. §5 makes the same point from the other
 side: the run manifest is these lane records, not a second file, because a manifest beside the partial is
-precisely the thing that could disagree with it. And the instruction the report gives the operator,
-to come back with `--resume`, is only true because the partial is written by a script as each lane
-terminates, Phase 4's `open` handoff included.
+precisely the thing that could disagree with it. An interrupted run can be resumed only because the
+partial is written by a script as each lane terminates.

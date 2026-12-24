@@ -151,6 +151,9 @@ test('reports clean parse miss when page has no leaderboard table or schema chan
   assert.equal(wrongCols.status, 'miss')
   assert.equal(wrongCols.miss_reason, 'no-leaderboard-columns')
 
+  const noScores = parseBoardPage('| Model | Score |\n|---|---|\n| sparrow-1 | pending |\n')
+  assert.equal(noScores.miss_reason, 'no-score-rows')
+
   const empty = parseBoardPage('   \n', { sourceId: 'x' })
   assert.equal(empty.status, 'miss')
   assert.equal(empty.miss_reason, 'empty-page')
@@ -350,6 +353,15 @@ test('CLI parse-board writes table JSON and verdict JSON cleanly', (t) => {
   writeFileSync(recordsFile, verdictRes.stdout)
   assert.equal(loadRecordsArg(`terminal-bench=${recordsFile}`).records.length, 3)
   assert.equal(normalizeModelKey('GPT-6.2 Astra'), 'gpt-6.2-astra')
+
+  writeFileSync(modelsFile, '[]')
+  const badModels = spawnSync(
+    process.execPath,
+    [PARSE_BOARD, '--file', pageFile, '--source-id', 'terminal-bench', '--workload', 'coding', '--models', modelsFile],
+    { encoding: 'utf8' },
+  )
+  assert.equal(badModels.status, 2)
+  assert.equal(badModels.stderr, 'parse-board: --models must be a JSON object\n')
 })
 
 test('stripHtmlCommentsAndBlocks strips nested comments, reconstructed script/style blocks, and preserves U+0130 offsets', () => {

@@ -1,6 +1,6 @@
-"""Voting, backing, reactions, disagreements, tallies, and decision logging."""
-
 from __future__ import annotations
+
+from typing import Any
 
 from session_lib.constants import (
     MAX_NOTE,
@@ -25,21 +25,21 @@ def _card_format_points(kind, card):
 
 
 class VotingMixin:
-    """Card/suggestion voting, go-with, reactions, disagreements, tallies, and flags."""
-
-    def _clear_choice_card_on_vote(self, qid, pid):
-        for mine in [
+    def _cards_of(self, qid: str, pid: str) -> list[dict[str, Any]]:
+        return [
             c
             for c in self.state["cards"][qid]
             if c["kind"] == "person" and c["pid"] == pid
-        ]:
+        ]
+
+    def _clear_choice_card_on_vote(self, qid, pid):
+        for mine in self._cards_of(qid, pid):
             if self._is_other(mine) or not (mine["text"] or "attachments" in mine):
                 self._clear_card(qid, mine)
             else:
                 mine.pop("pick", None)
 
     def vote(self, pid, body):
-        """POST /api/vote: vote for an answer card or a suggestion."""
         on = _bool(body, "on")
         if _body(body).get("suggestion") is not None:
             return self._vote_suggestion(pid, body, on)
@@ -70,7 +70,6 @@ class VotingMixin:
             return {"moved": moved}
 
     def _back(self, qid, pid, card, on):
-        """Back or unback another person's Something else option on a multi question."""
         st, ref = self.state, card_ref(card)
         mine = st.setdefault("backs", {}).setdefault(qid, {}).setdefault(pid, [])
         if on and ref not in mine:
@@ -90,7 +89,6 @@ class VotingMixin:
         return {"moved": False}
 
     def _card_vote_question(self, body, ref, *, backing=False):
-        """Return (question, card, late) for voting on an answer card."""
         if not self.state["session"]["settings"]["voting"]:
             raise DomainError(403, "voting-off", "Voting is off in this session.")
         q = self._question(body.get("qid"))
@@ -152,7 +150,6 @@ class VotingMixin:
             return {"moved": moved}
 
     def go_with(self, pid, body):
-        """POST /api/go-with: clear one's own answer and move vote to another card."""
         ref = _ident(body, "card")
         with self._write_as(pid, "go-with") as st:
             q, card, late = self._card_vote_question(body, ref)
@@ -161,9 +158,7 @@ class VotingMixin:
                 raise DomainError(400, "cannot-vote-own", "That is your own answer.")
             self._mark_late(qid, pid, late)
             self._unpass(qid, pid)
-            for mine in [
-                c for c in st["cards"][qid] if c["kind"] == "person" and c["pid"] == pid
-            ]:
+            for mine in self._cards_of(qid, pid):
                 self._clear_card(qid, mine)
             votes = st["votes"].setdefault(qid, {})
             moved = votes.get(pid) not in (None, ref)
@@ -173,7 +168,6 @@ class VotingMixin:
             return {"moved": moved}
 
     def react(self, pid, body):
-        """POST /api/react: toggle a reaction (or clear all with null) on a gather answer."""
         ref = _ident(body, "card")
         reaction = _body(body).get("reaction")
         if reaction is not None and reaction not in REACTIONS:
@@ -230,7 +224,6 @@ class VotingMixin:
             self._decided(qid, "withdrawn", pid)
 
     def disagree(self, pid, body):
-        """POST /api/disagree: record or withdraw a disagreement reason on a decide answer."""
         ref = _ident(body, "card")
         on = _bool(body, "on", default=True)
         reason = _text(body, "reason", limit=MAX_NOTE) if on else None
@@ -267,7 +260,6 @@ class VotingMixin:
             return {"disagree": on}
 
     def _locked_card(self, qid):
-        """Return card ref that qid is locked on, surviving rewordings, or None."""
         lk = self.state["locks"].get(qid)
         src = lk["source"] if lk else {}
         if src.get("kind") == "card":
@@ -289,7 +281,6 @@ class VotingMixin:
         return None
 
     def _tally(self, qid):
-        """Compute card_ref -> support score from active votes, picks, and Borda ranks."""
         kind = self._question(qid)["format"]["kind"]
         cards = [c for c in self.state["cards"].get(qid, []) if self._shown(c)]
         tally = {ref: len(self._votes_on(qid, ref)) for ref in map(card_ref, cards)}
@@ -306,7 +297,6 @@ class VotingMixin:
         return tally
 
     def _backs(self, q, pid, ref):
-        """Return True if pid supports card ref for sign-off purposes."""
         if ref_author(ref) == pid or pid in self._votes_on(q["id"], ref):
             return True
         if not ref.startswith("o:"):
@@ -336,7 +326,6 @@ class VotingMixin:
         return self._options(q)[card["option"]]
 
     def _flag(self, because, why):
-        """Flag every dependent question of because with deduplicated why, newest last."""
         flagged = []
         now = self.now()
         for d in self.state["questions"]:
@@ -351,7 +340,6 @@ class VotingMixin:
         return flagged
 
     def _decided(self, qid, kind, by, **fields):
-        """Append one entry to the decision log, clearing possibly-reopened flags when resolved."""
         cleared = 0
         if kind != "late-disagree" and self._reopened(qid):
             for d in self.state["questions"]:

@@ -134,14 +134,6 @@ if [[ -n "${HOME:-}" && -f "${HOME}/.claude/source-control.md" ]]; then
   fi
 fi
 
-layer_label() {
-  case "$1" in
-    "${TEAM_YAML:-}") echo "$CONVENTION_KEY_YAML_REL" ;;
-    "${PERSONAL_YAML:-}") echo "$CONVENTION_KEY_LOCAL_REL" ;;
-    *) echo "$1" ;;
-  esac
-}
-
 PATTERN="" SOURCE="" LABEL=""
 for layer in ${LAYERS[@]+"${LAYERS[@]}"}; do
   rel="$CONVENTION_KEY_YAML_REL"
@@ -154,13 +146,12 @@ for layer in ${LAYERS[@]+"${LAYERS[@]}"}; do
   fi
   [[ -n "$value" ]] || continue
   usable_pattern "$layer" "$value" "$STOP" || exit 1
-  PATTERN="$value" SOURCE="$layer" LABEL="$(layer_label "$layer")"
+  PATTERN="$value" SOURCE="$layer" LABEL="$rel"
   break
 done
 
 if [[ -z "$PATTERN" ]]; then
   LEGACY="${2:-}"
-  # shellcheck disable=SC2016  # matching the literal placeholder text, not expanding it
   [[ "$LEGACY" == *'${user_config'* ]] && LEGACY=""
   [[ -n "$LEGACY" ]] || LEGACY="${CLAUDE_PLUGIN_OPTION_BRANCH_ISSUE_PATTERN:-}"
   if [[ -n "$LEGACY" ]] && usable_pattern userConfig "$LEGACY" "ignored, default applies"; then

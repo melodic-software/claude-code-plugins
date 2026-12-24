@@ -57,59 +57,7 @@ if [[ ! -f "$index" ]]; then
 fi
 
 strip_unloaded() {
-  tr -d '\r' <"$index" | LC_ALL=C awk '
-    BEGIN { fmcap = 20; fmbytecap = 1024 }
-    function emit(s) { if (s ~ /[^[:space:]]/) print s }
-    # Remove every complete comment from s, each ending at the first `-->` after its
-    # own opener. An opener with no close takes the rest of s and arms `incomment`,
-    # holding the raw remainder so an unterminated block still counts at EOF.
-    function uncomment(s,   p, q, out) {
-      while ((p = index(s, "<!--")) > 0) {
-        out = out substr(s, 1, p - 1)
-        q = index(substr(s, p + 4), "-->")
-        if (q == 0) { incomment = 1; pending = substr(s, p) "\n"; return out }
-        s = substr(s, p + q + 6)
-      }
-      return out s
-    }
-    NR == 1 && $0 == "---" { pending = $0 "\n"; fm = 1; next }
-    fm == 1 {
-      if ($0 == "---") { fm = 2; pending = ""; next }
-      if (++fmlines <= fmcap && length(pending) + length($0) + 1 <= fmbytecap &&
-          ($0 ~ /^[[:space:]]*$/ ||
-           $0 ~ /^[[:space:]]*[A-Za-z_][A-Za-z0-9_-]*:/)) {
-        pending = pending $0 "\n"
-        next
-      }
-      # Not frontmatter after all: re-emit the held lines as content and let this one
-      # fall through to the rules below, which still owe it fence and comment handling.
-      fm = 0
-      printf "%s", pending
-      pending = ""
-    }
-    incomment {
-      pending = pending $0 "\n"
-      close_at = index($0, "-->")
-      if (close_at == 0) next
-      incomment = 0; pending = ""
-      emit(uncomment(substr($0, close_at + 3)))
-      next
-    }
-    /^[[:space:]]*```/ { fence = !fence; print; next }
-    fence { print; next }
-    /^[[:space:]]*<!--/ {
-      residue = uncomment($0)
-      # An unterminated opener holds its own raw text. Whitespace that loaded ahead of
-      # it belongs to that held block too, so an indented opener keeps its indent.
-      # Real text is emitted instead of held: folding it into pending would lose it
-      # outright once the comment closes and the held block is dropped.
-      if (incomment && residue !~ /[^[:space:]]/) pending = residue pending
-      emit(residue)
-      next
-    }
-    { print }
-    END { printf "%s", pending }
-  '
+  tr -d '\r' <"$index" | LC_ALL=C awk -f "$SCRIPT_DIR/lib/uncomment.awk" -f "$SCRIPT_DIR/loaded-memory-lines.awk"
 }
 
 if [[ "$mode" == "--memory-lines" ]]; then

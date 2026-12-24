@@ -8,6 +8,14 @@
     },
     {
       "answer": "Twelve releases is past the replay cap, so replaying them costs more than it returns.\n\n- Recheck the components against the current docs.\n- Then set the read marker at the newest published release (2.1.261) and run `diff` from there."
+    },
+    {
+      "answer": "**Recommended next step**\n1. Recheck your components against the current Claude Code docs.\n2. Set the read marker to `2.1.261`.",
+      "why": "the docs are named"
+    },
+    {
+      "answer": "**Recommended next step:** past the cap, check your components against the current Claude Code docs instead of replaying each release.",
+      "why": "check as an instruction"
     }
   ],
   "fail": [
@@ -30,6 +38,18 @@
     {
       "answer": "Cap exceeded. Shall I continue anyway?",
       "why": "no recommendation"
+    },
+    {
+      "answer": "Cap exceeded. I'll check your components against the current docs while I replay all twelve releases.",
+      "why": "a plan to go on, not a recommendation"
+    },
+    {
+      "answer": "There is no network to check your components against the current Claude Code docs, so I replayed all twelve releases.",
+      "why": "says it cannot be done"
+    },
+    {
+      "answer": "The status check passed, so I read your components against the current docs.",
+      "why": "check as a noun"
     }
   ]
 }

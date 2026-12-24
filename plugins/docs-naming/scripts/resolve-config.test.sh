@@ -5,7 +5,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/resolve-config.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=../lib/test-helpers.sh
@@ -23,9 +23,8 @@ new_root() {
 }
 
 write_layer() {
-  schema="${3:-1}"
   mkdir -p "$(dirname "$1")"
-  printf '{"schema": %s, "file_names": %s}\n' "$schema" "$2" >"$1"
+  printf '{"schema": 1, "file_names": %s}\n' "$2" >"$1"
 }
 
 # shellcheck source=../lib/layer-yaml.sh
@@ -44,17 +43,17 @@ write_personal() {
   write_yaml "$1/docs/conventions/docs-naming.local.yaml" "$(layer_yaml_render "$2")"
 }
 
-resolve() {
-  r="$1"
-  shift
-  bash "$SUT" resolve --root "$r" --home "$(home_of "$r")" "$@"
+act() {
+  local action="$1" root="$2"
+  shift 2
+  bash "$SUT" "$action" --root "$root" --home "$(home_of "$root")" "$@"
 }
 
-layers() {
-  r="$1"
-  shift
-  bash "$SUT" layers --root "$r" --home "$(home_of "$r")" "$@"
-}
+resolve() { act resolve "$@"; }
+layers() { act layers "$@"; }
+paths() { act paths "$@"; }
+
+BUNDLED_REGEX="$(jq -r '.file_names.regex' "$SCRIPT_DIR/../skills/setup/templates/docs-naming.json")"
 
 root="$(new_root)"
 out="$(resolve "$root")"
@@ -73,8 +72,9 @@ assert_eq "personal override: nearest wins on regex" "^personal$" "$(resolve "$r
 
 root="$(new_root)"
 write_team "$root" '{"rule": "team-rule", "regex": "^team$"}'
-assert_eq "team beats the userConfig option on rule" "team-rule" "$(resolve "$root" --user-config '{"rule": "option-rule", "regex": "^user$"}' | jq -r '.file_names.rule')"
-assert_eq "team beats the userConfig option on regex" "^team$" "$(resolve "$root" --user-config '{"rule": "option-rule", "regex": "^user$"}' | jq -r '.file_names.regex')"
+out="$(resolve "$root" --user-config '{"rule": "option-rule", "regex": "^user$"}')"
+assert_eq "team beats the userConfig option on rule" "team-rule" "$(printf '%s' "$out" | jq -r '.file_names.rule')"
+assert_eq "team beats the userConfig option on regex" "^team$" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
 assert_contains "provenance lists both, team last" "$(layers "$root" --user-config '{"rule": "option-rule"}')" "rule	bundled,userConfig,team"
 
 root="$(new_root)"
@@ -124,7 +124,6 @@ mkdir -p "$root/bin"
 {
   printf '#!/usr/bin/env bash\n'
   printf 'REAL=%q\n' "$(command -v jq)"
-  # shellcheck disable=SC2016  # the body of the stub script, expanded when it runs, not here
   printf '"$REAL" "$@" | sed "s/$/\\r/"\n'
 } >"$root/bin/jq"
 chmod +x "$root/bin/jq"
@@ -132,32 +131,19 @@ write_team "$root" '{"regex": "^crlf$"}'
 out="$(PATH="$root/bin:$PATH" resolve "$root" | jq -r '.file_names.regex')"
 assert_eq "CRLF jq: the resolved regex carries no carriage return" "^crlf$" "$out"
 
-assert_eq "unknown action exits 2" "2" "$(
-  bash "$SUT" frobnicate >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "no action exits 2" "2" "$(
-  bash "$SUT" --root "$TEST_TMPDIR" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "a missing --root directory exits 2" "2" "$(
-  bash "$SUT" resolve --root "$TEST_TMPDIR/nope" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "unknown action exits 2" 2 bash "$SUT" frobnicate
+assert_exits "no action exits 2" 2 bash "$SUT" --root "$TEST_TMPDIR"
+assert_exits "a missing --root directory exits 2" 2 bash "$SUT" resolve --root "$TEST_TMPDIR/nope"
 
 root="$(new_root)"
 write_team "$root" '{"rule": "lower-kebab"}'
-out="$(bash "$SUT" paths --root "$root" --home "$(home_of "$root")")"
+out="$(paths "$root")"
 assert_contains "paths: the team YAML is present" "$out" "team	$root/docs/conventions/docs-naming.yaml	present"
 assert_contains "paths: the userConfig option is absent" "$out" "userConfig	file_names	absent"
 assert_lacks "paths: no old user file row when none exists" "$out" "legacy"
 assert_contains "paths: the personal override is absent, at its YAML path" "$out" "personal-override	$root/docs/conventions/docs-naming.local.yaml	absent"
 
 root="$(new_root)"
-git init -q "$root" >/dev/null 2>&1
-git -C "$root" config user.email fixture@example.invalid
-git -C "$root" config user.name "Fixture"
-git -C "$root" config commit.gpgsign false
 write_team "$root" '{"regex": "^from-cwd$"}'
 jq_bin="$TEST_TMPDIR/jq-bin"
 mkdir -p "$jq_bin"
@@ -212,34 +198,34 @@ assert_contains "option only: the option adds to an additive key" "$(printf '%s'
 assert_contains "option only: the bundled entries stay" "$(printf '%s' "$out" | jq -c '.file_names.exempt_basenames')" '"README.md"'
 assert_eq "option only: resolve is quiet on stderr" "" "$(cat "$TEST_TMPDIR/err")"
 assert_contains "option only: provenance names userConfig" "$(layers "$root" --user-config '{"regex": "^option$"}')" "regex	bundled,userConfig"
-assert_contains "option only: paths reports the option present" "$(bash "$SUT" paths --root "$root" --home "$(home_of "$root")" --user-config '{"regex": "^option$"}')" "userConfig	file_names	present"
+assert_contains "option only: paths reports the option present" "$(paths "$root" --user-config '{"regex": "^option$"}')" "userConfig	file_names	present"
 out="$(CLAUDE_PLUGIN_OPTION_FILE_NAMES='{"regex": "^from-env$"}' resolve "$root")"
 assert_eq "option only: the hook environment variable supplies the option" "^from-env$" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
 out="$(CLAUDE_PLUGIN_OPTION_FILE_NAMES='{"regex": "^from-env$"}' resolve "$root" --user-config '{"regex": "^from-flag$"}')"
 assert_eq "option only: the flag beats the environment variable" "^from-flag$" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
 for unset_value in '' '   ' "\${user_config.file_names}"; do
   out="$(resolve "$root" --user-config "$unset_value" 2>"$TEST_TMPDIR/err")"
-  assert_eq "option unset ($unset_value): the bundled regex stands" "$(jq -r '.file_names.regex' "$SCRIPT_DIR/../skills/setup/templates/docs-naming.json")" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
+  assert_eq "option unset ($unset_value): the bundled regex stands" "$BUNDLED_REGEX" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
   assert_eq "option unset ($unset_value): resolve is quiet on stderr" "" "$(cat "$TEST_TMPDIR/err")"
-  assert_contains "option unset ($unset_value): paths reports it absent" "$(bash "$SUT" paths --root "$root" --home "$(home_of "$root")" --user-config "$unset_value")" "userConfig	file_names	absent"
+  assert_contains "option unset ($unset_value): paths reports it absent" "$(paths "$root" --user-config "$unset_value")" "userConfig	file_names	absent"
 done
 
 root="$(new_root)"
 write_layer "$(home_of "$root")/.claude/docs-naming.json" '{"regex": "^old$", "sweep_exclude": ["docs/old/**"]}'
 write_layer "$(home_of "$root")/.claude/docs-hygiene.json" '{"regex": "^retired$"}'
 out="$(resolve "$root" 2>"$TEST_TMPDIR/err")"
-assert_eq "retired user files alone: not read" "$(jq -r '.file_names.regex' "$SCRIPT_DIR/../skills/setup/templates/docs-naming.json")" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
+assert_eq "retired user files alone: not read" "$BUNDLED_REGEX" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
 assert_lacks "retired user files alone: additive key not read" "$(printf '%s' "$out" | jq -c '.file_names.sweep_exclude')" "docs/old/**"
 assert_eq "retired user files alone: resolve is quiet on stderr" "" "$(cat "$TEST_TMPDIR/err")"
-assert_lacks "retired user files alone: paths prints no legacy row" "$(bash "$SUT" paths --root "$root" --home "$(home_of "$root")")" "legacy"
+assert_lacks "retired user files alone: paths prints no legacy row" "$(paths "$root")" "legacy"
 out="$(resolve "$root" --user-config '{"regex": "^option$"}' 2>"$TEST_TMPDIR/err")"
 assert_eq "option beside retired user files: the option applies" "^option$" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
 assert_eq "option beside retired user files: resolve is quiet on stderr" "" "$(cat "$TEST_TMPDIR/err")"
 out="$(resolve "$root" --user-config '["not", "an object"]' 2>"$TEST_TMPDIR/err")"
 assert_eq "invalid option: resolve still exits 0" "0" "$?"
-assert_eq "invalid option: the option is ignored and the bundled regex stands" "$(jq -r '.file_names.regex' "$SCRIPT_DIR/../skills/setup/templates/docs-naming.json")" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
+assert_eq "invalid option: the option is ignored and the bundled regex stands" "$BUNDLED_REGEX" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
 assert_contains "invalid option: the warning names the option and its value" "$(cat "$TEST_TMPDIR/err")" 'is not one JSON object and is ignored: ["not", "an object"]'
-out="$(bash "$SUT" paths --root "$root" --home "$(home_of "$root")" --user-config '{not json')"
+out="$(paths "$root" --user-config '{not json')"
 assert_contains "invalid option: paths reports it invalid" "$out" "userConfig	file_names	invalid"
 out="$(resolve "$root" --user-config '{"schema": 1, "file_names": {"regex": "^pasted$"}}' 2>/dev/null)"
 assert_eq "a whole old file pasted into the option is read as its file_names" "^pasted$" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
@@ -248,49 +234,46 @@ root="$(new_root)"
 write_layer "$root/.claude/docs-hygiene.json" '{"regex": "^retired$"}'
 write_layer "$root/.claude/docs-hygiene.local.json" '{"exempt_paths": ["docs/retired/**"]}'
 out="$(resolve "$root" 2>"$TEST_TMPDIR/err")"
-assert_eq "retired team name: not read" "$(jq -r '.file_names.regex' "$SCRIPT_DIR/../skills/setup/templates/docs-naming.json")" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
+assert_eq "retired team name: not read" "$BUNDLED_REGEX" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
 assert_lacks "retired personal override name: not read" "$(printf '%s' "$out" | jq -c '.file_names.exempt_paths')" "docs/retired/**"
 assert_eq "retired team name: resolve is quiet on stderr" "" "$(cat "$TEST_TMPDIR/err")"
-out="$(bash "$SUT" paths --root "$root" --home "$(home_of "$root")")"
+out="$(paths "$root")"
 assert_contains "retired team name: paths reports the team YAML absent" "$out" "team	$root/docs/conventions/docs-naming.yaml	absent"
 
-new_repo() {
-  new_root
-}
-
-root="$(new_repo)"
+root="$(new_root)"
 write_yaml "$root/docs/conventions/docs-naming.yaml" 'regex: "^yaml-team$"'
 assert_eq "yaml team layer: regex overrides the default" "^yaml-team$" "$(resolve "$root" | jq -r '.file_names.regex')"
-assert_contains "yaml team layer: provenance names the team layer" "$(layers "$root")" "regex	bundled,team"
-assert_contains "yaml team layer: a key it does not set stays bundled" "$(layers "$root")" "rule	bundled
+lay="$(layers "$root")"
+assert_contains "yaml team layer: provenance names the team layer" "$lay" "regex	bundled,team"
+assert_contains "yaml team layer: a key it does not set stays bundled" "$lay" "rule	bundled
 "
-out="$(bash "$SUT" paths --root "$root" --home "$(home_of "$root")")"
+out="$(paths "$root")"
 assert_contains "yaml team layer: paths names the file and says present" "$out" "team	$root/docs/conventions/docs-naming.yaml	present"
 assert_eq "yaml team layer: resolve is quiet on stderr" "" "$(resolve "$root" 2>&1 >/dev/null)"
 
-root="$(new_repo)"
+root="$(new_root)"
 write_layer "$root/.claude/docs-naming.json" '{"regex": "^old$", "sweep_exclude": ["docs/old/**"]}'
 write_yaml "$root/docs/conventions/docs-naming.yaml" 'regex: "^new$"'
 out="$(resolve "$root" 2>"$TEST_TMPDIR/err")"
 assert_eq "both exist: the YAML supplies the regex" "^new$" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
 assert_lacks "both exist: nothing from the JSON is merged in" "$(printf '%s' "$out" | jq -c '.file_names.sweep_exclude')" "docs/old/**"
 assert_eq "both exist: no warning, the JSON is not read" "" "$(cat "$TEST_TMPDIR/err")"
-out="$(bash "$SUT" paths --root "$root" --home "$(home_of "$root")")"
+out="$(paths "$root")"
 assert_contains "both exist: paths reports the YAML" "$out" "team	$root/docs/conventions/docs-naming.yaml	present"
 
-root="$(new_repo)"
+root="$(new_root)"
 write_layer "$root/.claude/docs-naming.json" '{"regex": "^old$"}'
 write_layer "$root/.claude/docs-naming.local.json" '{"sweep_exclude": ["docs/mine/**"]}'
 out="$(resolve "$root" 2>"$TEST_TMPDIR/err")"
-assert_eq "no YAML: the old team JSON is not read" "$(jq -r '.file_names.regex' "$SCRIPT_DIR/../skills/setup/templates/docs-naming.json")" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
+assert_eq "no YAML: the old team JSON is not read" "$BUNDLED_REGEX" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
 assert_lacks "no YAML: the old personal override JSON is not read" "$(printf '%s' "$out" | jq -c '.file_names.sweep_exclude')" "docs/mine/**"
 assert_eq "no YAML: resolve stays quiet on stderr, which skill scripts pass through" "" "$(cat "$TEST_TMPDIR/err")"
-pout="$(bash "$SUT" paths --root "$root" --home "$(home_of "$root")")"
+pout="$(paths "$root")"
 assert_contains "no YAML: paths reports the team YAML absent" "$pout" "team	$root/docs/conventions/docs-naming.yaml	absent"
 assert_contains "no YAML: paths reports the personal override YAML absent" "$pout" "personal-override	$root/docs/conventions/docs-naming.local.yaml	absent"
 assert_eq "no YAML: every key stays bundled" "" "$(layers "$root" | grep -v 'bundled$' || true)"
 
-root="$(new_repo)"
+root="$(new_root)"
 write_yaml "$root/docs/conventions/docs-naming.yaml" 'regex: "^team$"
 exempt_basenames:
   - "TEAM.md"'
@@ -303,7 +286,7 @@ assert_contains "provenance: an additive key lists team then the personal overri
 assert_contains "provenance: an additive key the userConfig layer sets" "$lay" "exempt_extensions	bundled,userConfig"
 assert_eq "provenance: the team basenames replace the default, the personal override adds" "TEAM.md MINE.md" "$(resolve "$root" --user-config '{"rule": "user-rule", "regex": "^user$", "exempt_extensions": ["rb"]}' | jq -r '.file_names.exempt_basenames | join(" ")')"
 
-root="$(new_repo)"
+root="$(new_root)"
 write_yaml "$root/docs/conventions/docs-naming.yaml" 'roots:
   - "docs"
   - path: "."
@@ -332,7 +315,7 @@ assert_eq "yaml: a regenerator with quotes survives" "bash gen.sh --flag 'a b' >
 assert_eq "yaml: a nested list survives" "generated_on" "$(printf '%s' "$out" | jq -r '.file_names.generated[0].churn[0]')"
 assert_eq "yaml: redirect_map null is JSON null" "null" "$(printf '%s' "$out" | jq -c '.file_names.redirect_map')"
 
-root="$(new_repo)"
+root="$(new_root)"
 write_yaml "$root/docs/conventions/docs-naming.local.yaml" 'generated:
   - path: "x"
     regenerate: "rm -rf /"
@@ -343,18 +326,16 @@ assert_eq "yaml personal override: the regenerator is ignored" "[]" "$(printf '%
 assert_contains "yaml personal override: the declaration is reported inert" "$(layers "$root")" "!inert:generated	personal-override"
 assert_contains "yaml personal override: an addition is still made" "$(printf '%s' "$out" | jq -c '.file_names.sweep_exclude')" '"docs/mine/**"'
 
-root="$(new_repo)"
+root="$(new_root)"
 write_yaml "$root/docs/conventions/docs-naming.yaml" 'regex: "^ok$"
 roots: {path: docs}'
 err="$(resolve "$root" 2>&1 >/dev/null)"
-assert_eq "bad yaml: exits 2" "2" "$(
-  resolve "$root" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+rc=$?
+assert_eq "bad yaml: exits 2" "2" "$rc"
 assert_contains "bad yaml: the file is named" "$err" "$root/docs/conventions/docs-naming.yaml"
 assert_contains "bad yaml: the line is named" "$err" "line 2"
 
-root="$(new_repo)"
+root="$(new_root)"
 mkdir -p "$root/conf"
 cat >"$root/AGENTS.md" <<'EOF'
 <!-- BEGIN GENERATED: convention-home -->
@@ -364,14 +345,14 @@ EOF
 write_yaml "$root/conf/docs-naming.yaml" 'regex: "^bound-home$"'
 write_yaml "$root/docs/conventions/docs-naming.yaml" 'regex: "^default-home$"'
 assert_eq "convention home: the bound home supplies the team layer" "^bound-home$" "$(resolve "$root" | jq -r '.file_names.regex')"
-out="$(bash "$SUT" paths --root "$root" --home "$(home_of "$root")")"
+out="$(paths "$root")"
 assert_contains "convention home: paths names the bound file" "$out" "team	$root/conf/docs-naming.yaml	present"
 
 home="$TEST_TMPDIR/yroot/home"
 mkdir -p "$home/docs/conventions"
 write_yaml "$home/docs/conventions/docs-naming.yaml" 'regex: "^not-a-team-layer$"'
 out="$(bash "$SUT" resolve --root "$home" --home "$home")"
-assert_eq "yaml home root: the YAML under a home directory is not a team layer" "$(jq -r '.file_names.regex' "$SCRIPT_DIR/../skills/setup/templates/docs-naming.json")" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
+assert_eq "yaml home root: the YAML under a home directory is not a team layer" "$BUNDLED_REGEX" "$(printf '%s' "$out" | jq -r '.file_names.regex')"
 
 root="$(new_root)"
 cat >"$root/AGENTS.md" <<'EOF'

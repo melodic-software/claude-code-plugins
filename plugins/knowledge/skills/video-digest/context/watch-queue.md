@@ -155,6 +155,8 @@ node "<skill-dir>/extraction/run.mjs" --data-dir "<plugin-data>" watch/queue-cla
 
 `stale-check` owns the whole reclaim: for each stale stub it deletes the stub and resets row `#n` from `in_progress` → `pending` in `QUEUE.md` (output keys `released` and `reset`). The agent does not repeat either step.
 
+`--max-age-days <n>` changes the 7 days. Every `queue-claim.js` command takes `--epic-dir <path>` to use another epic directory.
+
 The output also lists `orphaned`: `in_progress` rows with no stub (a run crashed before writing one). Their age is unknown, so `stale-check` leaves them; the agent decides per row whether to reset it to `pending`.
 
 `stale-check` never resets or orphans an `awaiting_captions` row. Its `captionRecheckDue` key lists the unclaimed ones whose next check time has come.

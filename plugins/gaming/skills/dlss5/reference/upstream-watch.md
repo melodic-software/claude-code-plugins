@@ -79,7 +79,7 @@ How a new fork release becomes the plugin's pin, and how each game moves to it.
    which games were tested live on it and with what result. A wilsjo2 release from `v0.8.5` on
    publishes its hashes in `OptiScaler-NR-<version>-SHA256SUMS.txt`; take the zip's line from it.
    Dagherbou publishes none, so its hash is a local-copy attestation.
-3. **Pin.** A pull request moves the tag, asset, URL and SHA-256 in `$BuildPins` in the script and
+3. **Pin.** A pull request moves the tag, asset, URL and SHA-256 in `$BuildPins` in `scripts/Dlss5.Builds.ps1` and
    in `reference/fork-comparison.md`, re-verifies the `[DlssNr]` keys against the new
    `OptiScaler.ini` (`reference/presets.md`, Verification record), and updates the verification
    records.

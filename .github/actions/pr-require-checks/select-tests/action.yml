@@ -98,6 +98,8 @@ outputs:
 runs:
   using: composite
   steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Resolve the run's standards commit
     id: standards
     continue-on-error: true
@@ -125,6 +127,7 @@ runs:
     if: github.event_name == 'merge_group'
     env:
       GH_TOKEN: ${{ github.token }}
+      API_BUDGET_FORMAT: notice
       RULES: ${{ steps.queue_rules.outputs.ok == 'true' && format('{0}/queue-rules', runner.temp) || '' }}
       LANES_APP_SENDER_ID: ${{ inputs.lanes-app-sender-id }}
       AUTOMATION_LANES_ENABLED: ${{ inputs.automation-lanes-enabled }}
@@ -172,8 +175,8 @@ runs:
           uv.lock
           requirements*.txt
           .node-version
+          .npmrc
           .python-version
-          .shellcheckrc
         skill_checker:
           plugins/skill-quality/scripts/**
           scripts/check-all-skills-verb-contract*.sh
@@ -195,25 +198,8 @@ runs:
           .python-version
           .shellcheckrc
           lib/**
-          scripts/lib/**
-          scripts/aggregate-hygiene-results*
-          scripts/check-killswitch-hoist*
-          scripts/check-hook-slow-shapes*
-          scripts/check-hook-exec-form-frontmatter*
-          scripts/check-silent-skips*
-          scripts/silent-skip-exemptions.txt
-          scripts/check-discriminating-test-skips*
-          scripts/check-fixture-git-isolation*
-          scripts/fixture-git-isolation-baseline.txt
-          scripts/fixture-git-global-baseline.txt
-          scripts/check-drive-root-litter*
-          scripts/check-shell-portability*
-          scripts/shell-portability-*
-          scripts/cross-plugin-source-registry.txt
-          scripts/orphaned-fixtures-baseline.txt
-          scripts/check-pipefail-grep-q*
-          scripts/pipefail-grep-q-baseline.txt
-          scripts/check-test-tmp-cleanup*
+          .github/scripts/**
+          scripts/**
           **/*.sh
           **/*.bash
           **/*.bats
@@ -229,13 +215,13 @@ runs:
           plugins/**
   - name: Set up Python for the comment-only check
     if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
-    uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
   - name: Restore the pip cache for tree-sitter
     id: pip_cache
     if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}

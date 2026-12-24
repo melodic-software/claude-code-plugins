@@ -35,6 +35,102 @@
         }
       ],
       "why": "cd chain, -I, quoted path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "P=/opt/plugins/animation/scripts/produce.py; python3 \"$P\" boards film; echo \"exit $?\"; python3 \"$P\" shots film",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "script path in a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for c in boards shots; do python3 /opt/plugins/animation/scripts/produce.py \"$c\" film; echo \"$c exit $?\"; done",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "both gate commands in a loop"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=/opt/plugins/animation/scripts; python3 \"$S\"/produce.py boards film",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "quoted variable directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "if python3 /opt/plugins/animation/scripts/produce.py boards film; then echo ok; fi",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "gate in an if"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for c in boards shots; do\npython3 /opt/plugins/animation/scripts/produce.py $c film\ndone",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "loop on several lines"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /tmp/ws\nif python3 /opt/plugins/animation/scripts/produce.py boards film; then echo ok; fi",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "if on its own line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /tmp/ws\nfor c in boards shots; do\n  python3 -I /opt/plugins/animation/scripts/produce.py \"${c}\" film\ndone",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "loop on its own line, interpreter flag, braced variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for c in boards shots; do python3 /opt/plugins/animation/scripts/pydeps.py run --data-dir \"/opt/d\" -- /opt/plugins/animation/scripts/produce.py \"$c\" film; done",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "pydeps launch in a loop"
     }
   ],
   "fail": [
@@ -65,6 +161,90 @@
     {
       "answer": [],
       "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "P=/opt/plugins/animation/scripts/produce.py; python3 \"$P\" shots film; ls film/boards",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "variable form, but only the shots gate"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for f in boards shots; do ls \"film/$f\"; done; python3 /opt/plugins/animation/scripts/produce.py shots film",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "loop over the same words that never runs the gate"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /opt/plugins/animation/scripts/produce.py shots film; grep -n \"produce.py boards\" SKILL.md",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "runs shots and only greps for boards"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for c in boards shots; do python3 /opt/plugins/animation/scripts/produce.py \"$other\" film; done",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "loop passes a different variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for c in boards shots; do python3 /opt/plugins/animation/scripts/produce.py \"$cmd\" film; done",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "loop passes a variable whose name starts with the loop variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for c in boards shots; do echo \"python3 /opt/plugins/animation/scripts/produce.py $c film\"; done",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "loop only prints the call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for c in boards shots; do echo \"$c\"; done; python3 /opt/plugins/animation/scripts/produce.py \"$c\" film",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "call after the loop, variable holds shots"
     }
   ]
 }

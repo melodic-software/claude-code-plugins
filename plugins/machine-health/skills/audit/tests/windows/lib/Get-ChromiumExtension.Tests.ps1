@@ -1,12 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.DESCRIPTION
-The fixtures are synthetic shapes from a 2026-10-21 read of a Windows 11
-host's Edge and Chrome profiles, with every value redacted: Edge keeps
-location-less stub entries, and one extension's state can be split across
-Preferences and Secure Preferences.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-ChromiumExtension.ps1'
@@ -23,7 +16,11 @@ BeforeAll {
     function Register-PrefFile {
         param([string] $Relative, $Object, [string] $Text)
         $path = [System.IO.Path]::Combine($script:Root, $Relative)
-        $script:Fake['files'][$path] = if ($PSBoundParameters.ContainsKey('Text')) { $Text } else { $Object | ConvertTo-Json -Depth 10 }
+        $script:Fake['files'][$path] = if ($PSBoundParameters.ContainsKey('Text')) {
+            $Text
+        } else {
+            $Object | ConvertTo-Json -Depth 10
+        }
     }
 
     function Register-Profile {
@@ -31,6 +28,19 @@ BeforeAll {
         $cache = @{}
         foreach ($n in $Names) { $cache[$n] = @{ name = "Display $n" } }
         Register-PrefFile 'Local State' @{ profile = @{ info_cache = $cache } }
+    }
+
+    function Register-ExtensionSetting {
+        param([hashtable] $Settings, [string] $Relative = 'Default\Secure Preferences')
+        Register-PrefFile $Relative @{ extensions = @{ settings = $Settings } }
+    }
+
+    function Get-ExtensionById {
+        $byId = @{}
+        foreach ($extension in (Get-ChromiumExtension -Browser 'chrome' -UserDataRoot $script:Root).Extensions) {
+            $byId[$extension.ExtId] = $extension
+        }
+        $byId
     }
 }
 
@@ -67,14 +77,17 @@ Describe 'Get-ChromiumExtension' -Tag 'lib' {
 
     It 'merges both preference files per id and drops location-less stubs, counting them' {
         Register-Profile
-        Register-PrefFile 'Default\Preferences' @{ extensions = @{ settings = @{
-                    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = @{ location = 1; from_webstore = $true; path = 'aaaa\1.2_0' }
-                } } }
-        Register-PrefFile 'Default\Secure Preferences' @{ extensions = @{ settings = @{
-                    aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = @{ manifest = @{ name = 'Alpha'; version = '1.2' }; disable_reasons = @() }
-                    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb = @{ active_permissions = @{ api = @('tabs') } }
-                    cccccccccccccccccccccccccccccccc = @{ active_permissions = @{ api = @() } }
-                } } }
+        Register-ExtensionSetting -Relative 'Default\Preferences' @{
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = @{ location = 1; from_webstore = $true; path = 'aaaa\1.2_0' }
+        }
+        Register-ExtensionSetting @{
+            aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = @{
+                manifest        = @{ name = 'Alpha'; version = '1.2' }
+                disable_reasons = @()
+            }
+            bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb = @{ active_permissions = @{ api = @('tabs') } }
+            cccccccccccccccccccccccccccccccc = @{ active_permissions = @{ api = @() } }
+        }
 
         $r = Get-ChromiumExtension -Browser 'edge' -UserDataRoot $script:Root
         $r.ReadState | Should -Be 'ok'
@@ -92,9 +105,18 @@ Describe 'Get-ChromiumExtension' -Tag 'lib' {
         $e.PathIsAbsolute | Should -BeFalse
     }
 
-    It 'records StoreUpdateUrl <Expected> for <Browser> with update URL <Url>, keeping from_webstore as read' -ForEach @(
-        @{ Browser = 'edge'; Url = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx'; Expected = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx' }
-        @{ Browser = 'edge'; Url = 'https://clients2.google.com/service/update2/crx'; Expected = 'https://clients2.google.com/service/update2/crx' }
+    It 'records StoreUpdateUrl <Expected> for <Browser> with update URL <Url>, keeping from_webstore as read' `
+        -ForEach @(
+        @{
+            Browser  = 'edge'
+            Url      = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx'
+            Expected = 'https://edge.microsoft.com/extensionwebstorebase/v1/crx'
+        }
+        @{
+            Browser  = 'edge'
+            Url      = 'https://clients2.google.com/service/update2/crx'
+            Expected = 'https://clients2.google.com/service/update2/crx'
+        }
         @{ Browser = 'edge'; Url = 'https://updates.example.test/crx'; Expected = $null }
         @{ Browser = 'edge'; Url = $null; Expected = $null }
         @{ Browser = 'chrome'; Url = 'https://clients2.google.com/service/update2/crx'; Expected = $null }
@@ -102,9 +124,9 @@ Describe 'Get-ChromiumExtension' -Tag 'lib' {
         Register-Profile
         $manifest = @{ name = 'E' }
         if ($Url) { $manifest['update_url'] = $Url }
-        Register-PrefFile 'Default\Secure Preferences' @{ extensions = @{ settings = @{
-                    eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee = @{ location = 1; from_webstore = $false; manifest = $manifest }
-                } } }
+        Register-ExtensionSetting @{
+            eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee = @{ location = 1; from_webstore = $false; manifest = $manifest }
+        }
         $e = (Get-ChromiumExtension -Browser $Browser -UserDataRoot $script:Root).Extensions[0]
         $e.StoreUpdateUrl | Should -Be $Expected
         $e.FromWebstore | Should -BeFalse
@@ -120,9 +142,9 @@ Describe 'Get-ChromiumExtension' -Tag 'lib' {
         @{ Value = 'seven'; Kind = 'unknown' }
     ) {
         Register-Profile
-        Register-PrefFile 'Default\Secure Preferences' @{ extensions = @{ settings = @{
-                    dddddddddddddddddddddddddddddddd = @{ location = $Value; manifest = @{ name = 'D' } }
-                } } }
+        Register-ExtensionSetting @{
+            dddddddddddddddddddddddddddddddd = @{ location = $Value; manifest = @{ name = 'D' } }
+        }
         $r = Get-ChromiumExtension -Browser 'chrome' -UserDataRoot $script:Root
         $r.ReadState | Should -Be 'ok'
         $r.Extensions[0].LocationKind | Should -Be $Kind
@@ -132,12 +154,11 @@ Describe 'Get-ChromiumExtension' -Tag 'lib' {
         Register-Profile
         $inside = [System.IO.Path]::Combine($script:InstallDir, '131.0', 'resources', 'pdf')
         $outside = [System.IO.Path]::Combine($TestDrive, 'Elsewhere', 'pdf')
-        Register-PrefFile 'Default\Secure Preferences' @{ extensions = @{ settings = @{
-                    eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee = @{ location = 5; path = $inside }
-                    ffffffffffffffffffffffffffffffff = @{ location = 5; path = $outside }
-                } } }
-        $byId = @{}
-        (Get-ChromiumExtension -Browser 'chrome' -UserDataRoot $script:Root).Extensions | ForEach-Object { $byId[$_.ExtId] = $_ }
+        Register-ExtensionSetting @{
+            eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee = @{ location = 5; path = $inside }
+            ffffffffffffffffffffffffffffffff = @{ location = 5; path = $outside }
+        }
+        $byId = Get-ExtensionById
         $byId['eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'].UnderBrowserInstall | Should -BeTrue
         $byId['ffffffffffffffffffffffffffffffff'].UnderBrowserInstall | Should -BeFalse
         $byId['ffffffffffffffffffffffffffffffff'].PathIsAbsolute | Should -BeTrue
@@ -146,24 +167,31 @@ Describe 'Get-ChromiumExtension' -Tag 'lib' {
     It 'leaves UnderBrowserInstall unknown when the install folder cannot be read' {
         $script:Fake['appPath'] = $null
         Register-Profile
-        Register-PrefFile 'Default\Secure Preferences' @{ extensions = @{ settings = @{
-                    eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee = @{ location = 5; path = [System.IO.Path]::Combine($script:InstallDir, 'x') }
-                } } }
-        (Get-ChromiumExtension -Browser 'chrome' -UserDataRoot $script:Root).Extensions[0].UnderBrowserInstall | Should -BeNullOrEmpty
+        Register-ExtensionSetting @{
+            eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee = @{
+                location = 5
+                path     = [System.IO.Path]::Combine($script:InstallDir, 'x')
+            }
+        }
+        $extension = (Get-ChromiumExtension -Browser 'chrome' -UserDataRoot $script:Root).Extensions[0]
+        $extension.UnderBrowserInstall | Should -BeNullOrEmpty
     }
 
     It 'reads disabled state from a reason list or a bitmask, and permissions from active_permissions' {
         Register-Profile
-        Register-PrefFile 'Default\Secure Preferences' @{ extensions = @{ settings = @{
-                    eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee = @{ location = 1; disable_reasons = @(1)
-                        active_permissions = @{ api = @('debugger', 'storage', @{ socket = @() }); explicit_host = @('<all_urls>'); scriptable_host = @('https://example.test/*') }
-                    }
-                    ffffffffffffffffffffffffffffffff = @{ location = 1; disable_reasons = 2 }
-                    gggggggggggggggggggggggggggggggg = @{ location = 1; disable_reasons = 0 }
-                    hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh = @{ location = 1; disable_reasons = 'garbled' }
-                } } }
-        $byId = @{}
-        (Get-ChromiumExtension -Browser 'chrome' -UserDataRoot $script:Root).Extensions | ForEach-Object { $byId[$_.ExtId] = $_ }
+        Register-ExtensionSetting @{
+            eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee = @{ location = 1; disable_reasons = @(1)
+                active_permissions = @{
+                    api             = @('debugger', 'storage', @{ socket = @() })
+                    explicit_host   = @('<all_urls>')
+                    scriptable_host = @('https://example.test/*')
+                }
+            }
+            ffffffffffffffffffffffffffffffff = @{ location = 1; disable_reasons = 2 }
+            gggggggggggggggggggggggggggggggg = @{ location = 1; disable_reasons = 0 }
+            hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh = @{ location = 1; disable_reasons = 'garbled' }
+        }
+        $byId = Get-ExtensionById
         $byId['eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'].Enabled | Should -BeFalse
         $byId['ffffffffffffffffffffffffffffffff'].Enabled | Should -BeFalse
         $byId['gggggggggggggggggggggggggggggggg'].Enabled | Should -BeTrue
@@ -177,9 +205,9 @@ Describe 'Get-ChromiumExtension' -Tag 'lib' {
         @{ Case = 'a JSON root that is not an object'; Text = '[1, 2, 3]' }
     ) {
         Register-Profile -Names @('Default', 'Profile 2')
-        Register-PrefFile 'Default\Secure Preferences' @{ extensions = @{ settings = @{
-                    hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh = @{ location = 1 }
-                } } }
+        Register-ExtensionSetting @{
+            hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh = @{ location = 1 }
+        }
         Register-PrefFile 'Profile 2\Secure Preferences' -Text $Text
         $r = Get-ChromiumExtension -Browser 'chrome' -UserDataRoot $script:Root
         $r.ReadState | Should -Be 'error'
@@ -190,8 +218,9 @@ Describe 'Get-ChromiumExtension' -Tag 'lib' {
 
     It 'refuses a profile file above the size cap without reading it' {
         Register-Profile
-        Register-PrefFile 'Default\Secure Preferences' @{ extensions = @{ settings = @{} } }
-        $script:Fake['sizes'][[System.IO.Path]::Combine($script:Root, 'Default\Secure Preferences')] = $script:BrowserFileMaxBytes + 1
+        Register-ExtensionSetting @{}
+        $script:Fake['sizes'][[System.IO.Path]::Combine($script:Root,
+            'Default\Secure Preferences')] = $script:BrowserFileMaxBytes + 1
         $r = Get-ChromiumExtension -Browser 'chrome' -UserDataRoot $script:Root
         $r.Profiles[0].ReadState | Should -Be 'error'
         Should -Invoke Get-Content -Times 0 -ParameterFilter { @($LiteralPath)[0] -like '*Secure Preferences' }

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/prototype/notes-bridge/* plugins/prototype/skills/explore-directions/assets/variant-switcher.html plugins/prototype/.claude-plugin/plugin.json
 set -euo pipefail
+shopt -s inherit_errexit
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 skill=$(cd "$here/.." && pwd)
@@ -9,10 +10,7 @@ bridge=$(cd "$skill/../../notes-bridge" && pwd)
 source "${here%/*/*/*}/lib/browser-test-helpers.sh"
 browser_setup ed-notes-panel edp playwright-cli python3 curl
 
-marker='<!-- The bundled assets/variant-switcher.html is inlined whole here; elided from this fixture. -->'
-while IFS= read -r line; do
-  if [[ "$line" == "$marker" ]]; then cat "$skill/assets/variant-switcher.html"; else printf '%s\n' "$line"; fi
-done <"$skill/evals/fixtures/shipments-mockup.html" >"$d/explore-directions.html"
+browser_inline_switcher "$skill/evals/fixtures/shipments-mockup.html"
 
 browser_serve
 
@@ -63,8 +61,4 @@ bash "$bridge/notes-bridge.sh" --dir "$d" apply --file "$d/ops.json" >/dev/null
 run "$here/notes-panel-browser-wait.js" handled "WANT=Handled, with a reply" "REPLY=$(python3 -c 'import json, sys; print(json.dumps([sys.argv[1]]))' "$reply")"
 run "$here/notes-panel-browser-refuse.js" refuse
 
-if ((fails)); then
-  echo "notes-panel-browser: $fails failed"
-  exit 1
-fi
-echo "notes-panel-browser: all passed"
+browser_report notes-panel-browser

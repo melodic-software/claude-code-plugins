@@ -5,6 +5,7 @@ set -uo pipefail
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../.github/actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 export LC_ALL=C
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 SELF="selection-audit-rollup"
 MARKER="<!-- selection-audit-gaps rollup -->"
 STATE_PREFIX="<!-- selection-audit-state "
@@ -118,7 +119,6 @@ fi
 number="" state="" reason=""
 : >"$WORK_DIR/existing-body.txt"
 if ((DRY == 0)); then
-  # shellcheck disable=SC2016 # jq string interpolation, not shell
   if ! listing="$(MARKER="$MARKER" gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" \
     --jq '.[] | select(.pull_request == null)
       | select((.body // "") | sub("^[ \t\r\n]+"; "") | split("\n")[0] | rtrimstr("\r") == env.MARKER)
@@ -165,56 +165,7 @@ jq -c \
   --slurpfile unchecked_arr "$WORK_DIR/unchecked.json" \
   --slurpfile current_arr "$WORK_DIR/current.json" \
   --argjson has_incomplete "$has_incomplete_suites" \
-  --argjson has_unchecked "$has_unchecked" '
-  ($traced_arr[0]) as $traced
-  | ($unchecked_arr[0]) as $unchecked
-  | ($current_arr[0]) as $current
-  | def merge_suite($prev_entry; $new_gaps; $keep_all_prev):
-      (
-        (if $keep_all_prev then ($prev_entry.gaps // [])
-         else [($prev_entry.gaps // [])[] | select($unchecked[.file] == true)] end)
-        + ($new_gaps // [])
-      )
-      | unique_by(.file)
-      | sort_by(.file);
-
-  ($shard == "0/1" and ($has_incomplete | not) and ($has_unchecked | not)) as $full_complete
-  | (
-      reduce ((.suites // {}) | to_entries[]) as $e ({};
-        if $traced[$e.key] == true then
-          (merge_suite($e.value; ($current[$e.key] // []); false)) as $merged
-          | if ($merged | length) > 0 then
-              .[$e.key] = {commit: $commit, run_url: $run_url, shard: $shard, gaps: $merged}
-            else . end
-        elif $full_complete then
-          .
-        elif (($current[$e.key] // []) | length) > 0 then
-          .[$e.key] = {
-            commit: $commit,
-            run_url: $run_url,
-            shard: $shard,
-            gaps: merge_suite($e.value; $current[$e.key]; true)
-          }
-        else
-          .[$e.key] = $e.value
-        end
-      )
-      | reduce ($current | to_entries[]) as $e (.;
-          if (.[$e.key] == null) and (($e.value | length) > 0) then
-            .[$e.key] = {
-              commit: $commit,
-              run_url: $run_url,
-              shard: $shard,
-              gaps: ($e.value | unique_by(.file) | sort_by(.file))
-            }
-          else . end
-        )
-    ) as $next_suites
-  | {
-      suites: $next_suites,
-      overflow: (if $full_complete then false else (.overflow == true) end)
-    }
-' "$WORK_DIR/prev.json" >"$WORK_DIR/next.json" || die "failed to merge suite state"
+  --argjson has_unchecked "$has_unchecked" -f "$SCRIPT_DIR/lib/selection-rollup-merge.jq" "$WORK_DIR/prev.json" >"$WORK_DIR/next.json" || die "failed to merge suite state"
 
 total_gaps="$(jq '[.suites[] | .gaps | length] | add // 0' "$WORK_DIR/next.json")"
 suite_count="$(jq '.suites | length' "$WORK_DIR/next.json")"
@@ -271,7 +222,7 @@ if ((DRY == 0)) && [[ "$state" == closed && "$reason" == not_planned ]]; then
 fi
 
 render_body() {
-  local display_max="$1" state_max="$2" force_overflow="$3"
+  local display_max="$1" state_max="$2"
   jq -r \
     --arg marker "$MARKER" \
     --arg state_prefix "$STATE_PREFIX" \
@@ -280,90 +231,42 @@ render_body() {
     --arg updated_commit "$commit" \
     --arg updated_run "$run_url" \
     --argjson display_max "$display_max" \
-    --argjson state_max "$state_max" \
-    --argjson force_overflow "$force_overflow" '
-    def all_rows:
-      [.suites | to_entries | sort_by(.key)[] | .key as $su | .value as $v | $v.gaps[]
-        | {suite: $su, shard: $v.shard, commit: $v.commit, run_url: $v.run_url, file: .file, verdict: .verdict}];
-    (all_rows) as $rows
-    | ($rows | length) as $total
-    | ($rows[:$display_max]) as $shown
-    | ($total - ($shown | length)) as $display_omitted
-    | ($rows[:$state_max]) as $stored_rows
-    | ($total - ($stored_rows | length)) as $state_omitted
-    | ((.overflow == true) or $force_overflow or ($state_omitted > 0)) as $persisted_overflow
-    | (reduce $stored_rows[] as $r ({};
-        .[$r.suite] = {
-          commit: $r.commit,
-          run_url: $r.run_url,
-          shard: $r.shard,
-          gaps: ((.[$r.suite].gaps // []) + [{file: $r.file, verdict: $r.verdict}])
-        }
-      )) as $persisted_suites
-    | "\($marker)\n\n"
-    + "## Context\n\n"
-    + "The daily `Maintenance Audit Test Selection` workflow found undeclared suite file reads (selection gaps). "
-    + "Tracked per suite so each scheduled shard updates only suites it actually traced and verified; "
-    + "this issue closes automatically once every tracked suite reports zero gaps.\n\n"
-    + "Latest update: shard `\($updated_shard)` at `\($updated_commit)`"
-    + (if ($updated_run | length) > 0 then " (\($updated_run))" else "" end)
-    + ": **\($total) gap(s)** across **\(.suites | length) suite(s)**.\n\n"
-    + (if ($shown | length) > 0 then
-        "| suite | file it read | selector on that file | last seen |\n| --- | --- | --- | --- |\n"
-        + ([$shown[] |
-            "| `\(.suite)` | `\(.file)` | \(.verdict) | `\(.shard)` (`\(.commit)`)"
-            + (if ((.run_url // "") | length) > 0 then " [run](\(.run_url))" else "" end)
-            + " |"
-          ] | join("\n"))
-      elif $total > 0 then
-        "_Table rows omitted to stay under the issue body limit; tracked state remains persisted below and in workflow artifacts._"
-      else
-        "_No stored rows remain, but an earlier run overflowed the issue body limit; run a complete `0/1` audit with no budget skips to verify all suites clean and close this rollup._"
-      end)
-    + (if $display_omitted > 0 then "\n\n_+\($display_omitted) more gap(s) omitted from the table above to stay under the issue body limit._" else "" end)
-    + (if $persisted_overflow then "\n\n_Note: gap tracking overflowed the body limit on a run; auto-close is paused until a complete `0/1` audit passes with zero budget skips._" else "" end)
-    + "\n\n## Proposed work\n\n"
-    + "Declare each genuine dependency in a `# test-scope:` header on the suite (rule R8 in `docs/ci-runner-routing.md#selection-rules`), "
-    + "or fix the test if it mutated a tracked file during parallel runs.\n\n"
-    + "## Acceptance criteria\n\n"
-    + "- [ ] Every suite listed above passes the test-selection audit with zero undeclared file reads so this rollup closes automatically.\n\n"
-    + "## References\n\n"
-    + "- Rule R8: `docs/ci-runner-routing.md#selection-rules`\n"
-    + (if ($updated_run | length) > 0 then "- Latest run: \($updated_run)\n" else "" end)
-    + "\n\($state_prefix)\({suites: $persisted_suites, overflow: $persisted_overflow} | tojson)\($state_suffix)\n"
-  ' "$WORK_DIR/next.json" >"$WORK_DIR/body.md"
+    --argjson state_max "$state_max" -f "$SCRIPT_DIR/lib/selection-rollup-body.jq" "$WORK_DIR/next.json" >"$WORK_DIR/body.md"
 }
 
 body_size() {
   wc -c <"$WORK_DIR/body.md"
 }
 
+step_down() {
+  local -n keep="$1"
+  if ((keep > 200)); then
+    keep=$((keep / 2))
+  elif ((keep > 50)); then
+    keep=$((keep - 25))
+  else
+    keep=$((keep - 1))
+  fi
+}
+
+label_recurring() {
+  jq -n '{labels: ["recurring"]}' |
+    gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/labels" --input - >/dev/null ||
+    die "failed to label rollup #$number as recurring"
+}
+
 display_keep="$total_gaps"
 state_keep="$total_gaps"
-force_overflow="false"
-render_body "$display_keep" "$state_keep" "$force_overflow" || die "failed to render rollup body"
+render_body "$display_keep" "$state_keep" || die "failed to render rollup body"
 
 while (($(body_size) > CAP && display_keep > 0)); do
-  if ((display_keep > 200)); then
-    display_keep=$((display_keep / 2))
-  elif ((display_keep > 50)); then
-    display_keep=$((display_keep - 25))
-  else
-    display_keep=$((display_keep - 1))
-  fi
-  render_body "$display_keep" "$state_keep" "$force_overflow" || die "failed to render truncated rollup body"
+  step_down display_keep
+  render_body "$display_keep" "$state_keep" || die "failed to render truncated rollup body"
 done
 
 while (($(body_size) > CAP && state_keep > 0)); do
-  force_overflow="true"
-  if ((state_keep > 200)); then
-    state_keep=$((state_keep / 2))
-  elif ((state_keep > 50)); then
-    state_keep=$((state_keep - 25))
-  else
-    state_keep=$((state_keep - 1))
-  fi
-  render_body 0 "$state_keep" "$force_overflow" || die "failed to render overflow rollup body"
+  step_down state_keep
+  render_body 0 "$state_keep" || die "failed to render overflow rollup body"
 done
 
 if ((DRY == 1)); then
@@ -386,16 +289,12 @@ elif [[ "$state" == open ]]; then
   jq -n --rawfile body "$WORK_DIR/body.md" '{body: $body}' |
     gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" --input - >/dev/null ||
     die "failed to update rollup #$number"
-  jq -n '{labels: ["recurring"]}' |
-    gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/labels" --input - >/dev/null ||
-    die "failed to label rollup #$number as recurring"
+  label_recurring
   summary "Updated selection-audit rollup #$number ($total_gaps gap(s) across $suite_count suite(s))."
 else
   jq -n --rawfile body "$WORK_DIR/body.md" '{state: "open", body: $body}' |
     gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$number" --input - >/dev/null ||
     die "failed to reopen rollup #$number"
-  jq -n '{labels: ["recurring"]}' |
-    gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$number/labels" --input - >/dev/null ||
-    die "failed to label rollup #$number as recurring"
+  label_recurring
   summary "Reopened selection-audit rollup #$number ($total_gaps gap(s) across $suite_count suite(s))."
 fi

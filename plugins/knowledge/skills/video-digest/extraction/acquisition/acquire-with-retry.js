@@ -6,7 +6,14 @@ import {
 } from "./acquire-retry-policy.js";
 
 /**
- * @typedef {import('@melodic/video-digestion/shared/process').SpawnResult} SpawnResult
+ * @typedef {Object} SpawnResult
+ * @property {boolean} success
+ * @property {number|null} code
+ * @property {string|null} signal
+ * @property {string} stdout
+ * @property {string} stderr
+ * @property {boolean} timedOut
+ * @property {string} [error]
  */
 
 /**
@@ -18,15 +25,13 @@ export function spawnFailureDetail(result) {
 }
 
 /**
- * Invoke spawn with retries on transient / rate-limit failures.
- *
  * @param {(command: string, args: string[], options?: object) => Promise<SpawnResult>} spawn
  * @param {string} command
  * @param {string[]} args
  * @param {object} [options]
  * @param {number} [options.maxAttempts]
  * @param {(ms: number) => Promise<void>} [options.sleep]
- * @param {string} [options.cwd] - forwarded to spawn along with any other extra option
+ * @param {string} [options.cwd]
  * @returns {Promise<SpawnResult>}
  */
 export async function spawnWithAcquireRetry(spawn, command, args, options = {}) {

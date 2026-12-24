@@ -178,6 +178,15 @@ fetch_pages() {
   done
 }
 
+fetch_or_gap() {
+  local r="$1" source="$2" what="$3" rc
+  shift 3
+  fetch_pages "$@"
+  rc=$?
+  ((rc == 0 || rc == 3)) || gap "$r" "$source" "$what: $API_ERR"
+  return "$rc"
+}
+
 unpack() {
   local size totals
   totals="$(unzip -Zt "$1" 2>/dev/null)"
@@ -322,13 +331,10 @@ sweep_logs_and_checks() {
         gap "$r" logs "run $id attempt $a: $API_ERR"
       fi
     done
-    fetch_pages "$STATE/checks.jsonl" "$base/check-suites/$suite/check-runs?filter=all" '.check_runs[]'
+    fetch_or_gap "$r" check-runs "run $id suite $suite" "$STATE/checks.jsonl" "$base/check-suites/$suite/check-runs?filter=all" '.check_runs[]'
     rc=$?
     ((rc != 3)) || return 3
-    if ((rc != 0)); then
-      gap "$r" check-runs "run $id suite $suite: $API_ERR"
-      continue
-    fi
+    ((rc == 0)) || continue
     n="$(wc -l <"$STATE/checks.jsonl")"
     jobs=$((jobs + n))
     bump "$r" check-runs "$n"
@@ -342,13 +348,10 @@ sweep_logs_and_checks() {
 
 sweep_artifacts() {
   local r="$1" base="$2" dl="$3" id name expired rc dir
-  fetch_pages "$STATE/artifacts.jsonl" "$base/actions/artifacts" '.artifacts[]' created_at
+  fetch_or_gap "$r" artifacts "artifact list unreadable" "$STATE/artifacts.jsonl" "$base/actions/artifacts" '.artifacts[]' created_at
   rc=$?
   ((rc != 3)) || return 3
-  if ((rc != 0)); then
-    gap "$r" artifacts "artifact list unreadable: $API_ERR"
-    return 0
-  fi
+  ((rc == 0)) || return 0
   while IFS=$'\t' read -r id name expired; do
     if [[ "$expired" == true ]]; then
       by_design "$r" artifacts "artifact $id ($name): expired, contents gone"
@@ -372,13 +375,10 @@ sweep_artifacts() {
 
 sweep_releases() {
   local r="$1" base="$2" dl="$3" rid aid name rc file
-  fetch_pages "$STATE/releases.jsonl" "$base/releases" '.[] | select(.draft == false)'
+  fetch_or_gap "$r" releases "release list unreadable" "$STATE/releases.jsonl" "$base/releases" '.[] | select(.draft == false)'
   rc=$?
   ((rc != 3)) || return 3
-  if ((rc != 0)); then
-    gap "$r" releases "release list unreadable: $API_ERR"
-    return 0
-  fi
+  ((rc == 0)) || return 0
   while IFS= read -r rid; do
     jq -r --argjson id "$rid" 'select(.id == $id) | "release \(.id) \(.tag_name)\nname: \(.name // "")\n\(.body // "")"' \
       "$STATE/releases.jsonl" >"$dl/releases/$rid.md"
@@ -402,13 +402,10 @@ sweep_releases() {
 sweep_comments() {
   local r="$1" base="$2" dl="$3" kind rc
   for kind in issues pulls; do
-    fetch_pages "$STATE/comments.jsonl" "$base/$kind/comments?since=${SINCE}T00:00:00Z" '.[] | select(.user.type == "Bot")'
+    fetch_or_gap "$r" bot-comments "$kind comments unreadable" "$STATE/comments.jsonl" "$base/$kind/comments?since=${SINCE}T00:00:00Z" '.[] | select(.user.type == "Bot")'
     rc=$?
     ((rc != 3)) || return 3
-    if ((rc != 0)); then
-      gap "$r" bot-comments "$kind comments unreadable: $API_ERR"
-      continue
-    fi
+    ((rc == 0)) || continue
     jq -r '"comment \(.id) by \(.user.login) \(.html_url)\n\(.body // "")\n"' \
       "$STATE/comments.jsonl" >"$dl/bot-comments/$kind.txt"
     bump "$r" bot-comments "$(wc -l <"$STATE/comments.jsonl")"
@@ -418,22 +415,16 @@ sweep_comments() {
 
 sweep_reviews() {
   local r="$1" base="$2" dl="$3" pr rc
-  fetch_pages "$STATE/pulls.jsonl" "$base/pulls?state=all&sort=updated&direction=desc" '.[]' updated_at
+  fetch_or_gap "$r" bot-reviews "pull request list unreadable" "$STATE/pulls.jsonl" "$base/pulls?state=all&sort=updated&direction=desc" '.[]' updated_at
   rc=$?
   ((rc != 3)) || return 3
-  if ((rc != 0)); then
-    gap "$r" bot-reviews "pull request list unreadable: $API_ERR"
-    return 0
-  fi
+  ((rc == 0)) || return 0
   : >"$dl/bot-comments/reviews.txt"
   while IFS= read -r pr; do
-    fetch_pages "$STATE/reviews.jsonl" "$base/pulls/$pr/reviews" '.[] | select(.user.type == "Bot")'
+    fetch_or_gap "$r" bot-reviews "pull request $pr reviews unreadable" "$STATE/reviews.jsonl" "$base/pulls/$pr/reviews" '.[] | select(.user.type == "Bot")'
     rc=$?
     ((rc != 3)) || return 3
-    if ((rc != 0)); then
-      gap "$r" bot-reviews "pull request $pr reviews unreadable: $API_ERR"
-      continue
-    fi
+    ((rc == 0)) || continue
     jq -r '"review \(.id) by \(.user.login) \(.html_url)\n\(.body // "")\n"' \
       "$STATE/reviews.jsonl" >>"$dl/bot-comments/reviews.txt"
     bump "$r" bot-reviews "$(wc -l <"$STATE/reviews.jsonl")"
@@ -449,13 +440,10 @@ check_public() {
 
 sweep_caches() {
   local r="$1" base="$2" rc n
-  fetch_pages "$STATE/caches.jsonl" "$base/actions/caches" '.actions_caches[]'
+  fetch_or_gap "$r" caches "cache list unreadable" "$STATE/caches.jsonl" "$base/actions/caches" '.actions_caches[]'
   rc=$?
   ((rc != 3)) || return 3
-  if ((rc != 0)); then
-    gap "$r" caches "cache list unreadable: $API_ERR"
-    return 0
-  fi
+  ((rc == 0)) || return 0
   n="$(wc -l <"$STATE/caches.jsonl")"
   bump "$r" caches "$n"
   ((n == 0)) || by_design "$r" caches "$n entries listed; the API serves no cache contents"

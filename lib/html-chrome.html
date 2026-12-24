@@ -1,39 +1,11 @@
 <!doctype html>
 <!--
-  html-chrome.html: the marketplace's one canonical chrome for rendered HTML views
-  (the rendered-views convention's sanctioned shared piece). Every person-facing
-  page family takes its palette, type stacks, spacing, theme toggle, comment box
-  and accessibility floor from this page; open it in a browser to see each one.
-
   Provenance: token values are derived from the "Unreasonable Effectiveness of
   HTML" example gallery pages (Copyright 2026 Anthropic PBC, published under
   Apache-2.0 SPDX headers); the official anthropics/html-effectiveness template
   repo mirrors the same templates under MIT with no per-file headers. This
   derived file is distributed under this repository's MIT license with that
   attribution.
-
-  Tokens: the palette, the type stacks, the border, the radii and the
-  per-scheme roles come from lib/html-tokens.css. The style element below
-  opens with its rules, re-indented and otherwise verbatim, and
-  lib/html-tokens.test.sh fails when the two differ.
-
-  Theme: one system/light/dark toggle, system by default, is the only theme
-  control a page offers, with no accent or palette picker. ADR 0133 lets a
-  consumer override the palette, type and logo through configuration read when
-  a page is built, never through a control on the page. `data-theme` on the
-  root pins light or dark; with none, the page follows prefers-color-scheme.
-  A built view's runtime (view-runtime.js) binds
-  the toggle's `data-rv-theme` buttons; this page binds them with its own
-  inline script so it works opened alone.
-
-  Copying: a page adopting the chrome copies the toggle (the .rv-theme group),
-  the comment box (the .rv-comment section) and the rules between the
-  rv-chrome:begin and rv-chrome:end markers verbatim. Those rules use only
-  --bg, --fg and --muted, which every adopting page defines.
-
-  Sharing contract: this is the canonical copy. scripts/sync-shared-copies.sh
-  generates each plugin's reference/html-chrome.html from it (registry:
-  scripts/shared-copies.txt); edit this file, then rerun the script.
 -->
 <html lang="en">
 <head>

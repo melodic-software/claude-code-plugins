@@ -6,10 +6,10 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { REPO_ROOT as REPO } from "./github-repo-root.mjs";
 import { tempDir } from "./github-test-helpers.mjs";
 import { CONFIG_PATH, readIssueStatus, readLaneBlock, readLaneConfig, readModelRoute, readPostMerge, readRedMain } from "./lane-config.mjs";
 
-const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const SCRIPT = fileURLToPath(new URL("./lane-config.mjs", import.meta.url));
 
 test("the shipped .github/automation-lanes.json holds valid issueStatus, postMerge, redMain, modelRoutes and lanes", () => {
@@ -25,12 +25,11 @@ test("the shipped .github/automation-lanes.json holds valid issueStatus, postMer
   assert.equal(redMain.agentIdentity, config.agentIdentity);
   assert.equal(redMain.redMain["dry-run"], true);
   assert.equal(redMain.redMain["confirm-wait-minutes"], 55);
-  assert.deepEqual(readModelRoute(REPO, "resolve-issue"), { profile: "code-fix", model: "opus", effort: "medium", "max-turns": "75" });
   assert.throws(() => readModelRoute(REPO, "verify-pr"), /has no modelRoutes\.verify-pr block/);
   assert.deepEqual(readModelRoute(REPO, "apply-changelog"), { profile: "apply-changelog", model: "opus", effort: "high", "max-turns": "90" });
   assert.deepEqual(readModelRoute(REPO, "verify-env-scrub"), { profile: "summary", model: "sonnet", effort: "medium", "max-turns": "6" });
-  assert.deepEqual(Object.keys(config.modelRoutes).sort((a, b) => a.localeCompare(b)), ["apply-changelog", "resolve-issue", "verify-env-scrub"]);
-  for (const lane of ["measure-skill-edit", "pr-run-plugin-evals", "upstream-apply-changelog"]) {
+  assert.deepEqual(Object.keys(config.modelRoutes).sort((a, b) => a.localeCompare(b)), ["apply-changelog", "verify-env-scrub"]);
+  for (const lane of ["on-claude-code-release", "pr-run-plugin-evals", "upstream-apply-changelog"]) {
     assert.equal(readLaneBlock(REPO, lane).enabled, true, lane);
   }
   assert.equal(readLaneBlock(REPO, "upstream-apply-changelog")["daily-cap"], 3);
@@ -50,29 +49,42 @@ test("readLaneConfig refuses symlinks resolving outside base-path", () => {
   }
 });
 
+test("the CLI runs when it is started through a symlinked path", () => {
+  const dir = tempDir("lane-config-link-");
+  try {
+    symlinkSync(REPO, path.join(dir, "base"));
+    const run = spawnSync(process.execPath, [path.join(dir, "base", path.relative(REPO, SCRIPT)), "model-route"], { env: { PATH: process.env.PATH }, encoding: "utf8" });
+    assert.equal(run.status, 1);
+    assert.match(run.stdout, /usage: lane-config\.mjs model-route <route>/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("readModelRoute validates model, effort and max-turns, and CLI writes GITHUB_OUTPUT", () => {
   const dir = tempDir("lane-config-cli-");
   try {
     const out = path.join(dir, "github-output");
     writeFileSync(out, "");
-    const res = spawnSync(process.execPath, [SCRIPT, "model-route", "resolve-issue"], {
+    const res = spawnSync(process.execPath, [SCRIPT, "model-route", "apply-changelog"], {
       env: { PATH: process.env.PATH, BASE_PATH: REPO, GITHUB_OUTPUT: out },
       encoding: "utf8",
     });
     assert.equal(res.status, 0, res.stderr);
     const written = Object.fromEntries(readFileSync(out, "utf8").trim().split("\n").map((line) => line.split("=")));
-    assert.deepEqual(written, { profile: "code-fix", model: "opus", effort: "medium", "max-turns": "75" });
+    assert.deepEqual(written, { profile: "apply-changelog", model: "opus", effort: "high", "max-turns": "90" });
     mkdirSync(path.join(dir, ".github"), { recursive: true });
-    writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "Bad Model", effort: "high", "max-turns": 10 } } }));
-    assert.throws(() => readModelRoute(dir, "bad"), /not a valid model name/);
-    for (const retired of ["haiku", "claude-haiku-5-5"]) {
-      writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: retired, effort: "high", "max-turns": 10 } } }));
-      assert.throws(() => readModelRoute(dir, "bad"), /rejects retired haiku model/);
+    for (const [invalid, message] of [
+      [{ model: "Bad Model" }, /not a valid model name/],
+      [{ model: "haiku" }, /rejects retired haiku model/],
+      [{ model: "claude-haiku-5-5" }, /rejects retired haiku model/],
+      [{ effort: "bogus" }, /not a valid effort level/],
+      [{ "max-turns": 0 }, /positive integer/],
+    ]) {
+      const bad = { model: "opus", effort: "high", "max-turns": 10, ...invalid };
+      writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad } }));
+      assert.throws(() => readModelRoute(dir, "bad"), message);
     }
-    writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "opus", effort: "bogus", "max-turns": 10 } } }));
-    assert.throws(() => readModelRoute(dir, "bad"), /not a valid effort level/);
-    writeFileSync(path.join(dir, CONFIG_PATH), JSON.stringify({ modelRoutes: { bad: { model: "opus", effort: "high", "max-turns": 0 } } }));
-    assert.throws(() => readModelRoute(dir, "bad"), /positive integer/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

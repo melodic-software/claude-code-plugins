@@ -24,7 +24,6 @@ hook::git_is_bin() {
 }
 
 hook::wrapper_chdir_record() {
-  # shellcheck disable=SC2178  # nameref to the caller's integer slot, not a string
   local -n slot="$1"
   local dir="$2"
   [[ -n "$dir" ]] || return 0
@@ -36,15 +35,14 @@ hook::wrapper_chdir_record() {
   fi
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
-# shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
+# shellcheck disable=SC2034 # false-positive: hook::wrapper_chdir_record writes env_ci and sudo_ci by name
 hook::git_resolve_index() {
   [[ -n "${HOOK_SHELL_VARS_FROZEN:-}" ]] || hook::shell_vars_note "$@"
   HOOK_GIT_RESOLVED_WORDS=("$@")
   HOOK_GIT_RESOLVED_GI=-1
   HOOK_GIT_RESOLVED_OPAQUE=0
   HOOK_GIT_RESOLVED_WRAPPER_DIRS=()
-  # shellcheck disable=SC2178  # nameref to the array result global, not a string assignment
+  # shellcheck disable=SC2178 # false-positive: a nameref to an array, not a string
   local -n w=HOOK_GIT_RESOLVED_WORDS
   local n=${#w[@]} i=0 tok fb=-1 spliced=0
 
@@ -123,10 +121,9 @@ hook::git_resolve_index() {
         ;;
       sudo)
         ((i++))
-        local sudo_ci=-1 stok
+        local sudo_ci=-1 stok sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS}](.+)$"
         while ((i < n)) && [[ "${w[i]}" == -* ]]; do
           stok="${w[i]}"
-          local sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS:-ABbeEHiKklnNPsSvV}](.+)$"
           while [[ "$stok" =~ $sudo_re ]]; do stok="-${BASH_REMATCH[1]}"; done
           case "$stok" in
             --)
@@ -145,10 +142,7 @@ hook::git_resolve_index() {
               hook::wrapper_chdir_record sudo_ci "${stok#-D}"
               ((i++))
               ;;
-            -u | -g | -h | -p | -C | -R | -T | -U | -a | -c | -r | -t | \
-              --user | --group | --host | --prompt | --close-from | --chroot | \
-              --command-timeout | --other-user | --auth-type | --login-class | --role | --type) ((i += 2)) ;;
-            *) ((i++)) ;;
+            *) if hook::sudo_opt_takes_value "$stok"; then ((i += 2)); else ((i++)); fi ;;
           esac
         done
         continue
@@ -168,10 +162,7 @@ hook::git_resolve_index() {
         ((i++))
         while ((i < n)) && [[ "${w[i]}" == -* && "${w[i]}" != "--" ]]; do
           if [[ "${tok##*/}" == command && "${w[i]}" == -*[vV]* ]]; then
-            ((fb >= 0)) || return 1
-            HOOK_GIT_RESOLVED_GI=$fb
-            HOOK_GIT_RESOLVED_OPAQUE=1
-            return 0
+            break 2
           fi
           [[ "${w[i]}" == "-a" ]] && ((i++))
           ((i++))
@@ -194,10 +185,7 @@ hook::git_resolve_index() {
           return 0
         fi
         if [[ "$tok" != *[\$\`\(]* || "${tok##*[/\\]}" =~ ^[A-Za-z0-9._+-]+$ ]]; then
-          ((fb >= 0)) || return 1
-          HOOK_GIT_RESOLVED_GI=$fb
-          HOOK_GIT_RESOLVED_OPAQUE=1
-          return 0
+          break
         fi
         if ((! spliced)) && [[ -n "$HOOK_SHELL_VARS_ON" && -z "${HOOK_SHELL_VARS_FROZEN:-}${HOOK_SHELL_VARS[IFS]+x}" &&
           "$tok" =~ ^\$(\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$ ]]; then
@@ -237,7 +225,6 @@ hook::git_resolve_index() {
   HOOK_GIT_RESOLVED_OPAQUE=1
 }
 
-# shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
 hook::git_resolve_subcommand() {
   local gi="$1"
   shift
@@ -281,7 +268,6 @@ hook::git_resolve_subcommand() {
   return 1
 }
 
-# shellcheck disable=SC2034  # HOOK_GIT_ALIAS_EXPS is consumed by the sourcing guard
 hook::git_alias_expansion() {
   local sub="$1" i cv key kind
   local plain_exp="" plain_kind="" cmd_exp="" cmd_kind=""
@@ -307,7 +293,7 @@ hook::git_alias_expansion() {
   return 1
 }
 
-# shellcheck disable=SC2034  # result globals are consumed by the sourcing guard, not this file
+# shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
 hook::git_invocation() {
   HOOK_GITINV_GI=-1
   HOOK_GITINV_WORDS=()
@@ -366,7 +352,6 @@ hook::git_subcommand_ignores_alias() {
 }
 
 hook::git_effective_dir_to() {
-  # shellcheck disable=SC2178  # nameref to the caller's string variable
   local -n _ed_out="$1"
   shift
   local base="${HOOK_EFFECTIVE_BASE:-${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}}" i n=$# arg
@@ -381,7 +366,6 @@ hook::git_effective_dir_to() {
 }
 
 hook::git_alias_reparse_to() {
-  # shellcheck disable=SC2178  # nameref to the caller's string variable
   local -n _gar_out="$1"
   local body="${2#!}" a q
   shift 2
@@ -392,7 +376,7 @@ hook::git_alias_reparse_to() {
   _gar_out="$body"
 }
 
-# shellcheck disable=SC2154  # HOOK_ALIAS_SEEN / HOOK_SHELL_ALIAS_SEEN are the caller's analysis state, read unset-safely below
+# shellcheck disable=SC2154 # false-positive: HOOK_ALIAS_SEEN and HOOK_SHELL_ALIAS_SEEN are the caller's, read with a default
 hook::git_alias_admit() {
   local kind="$1" key q w
   shift

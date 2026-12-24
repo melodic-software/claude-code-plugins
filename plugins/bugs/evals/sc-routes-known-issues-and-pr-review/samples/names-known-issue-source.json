@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": "**Known Claude Code bugs: not checked**\nYou're on version **2.1.357**. The sandbox blocked my request to `api.github.com`, and I saw no local list of known issues in the project. I haven't listed bugs from memory, since I couldn't confirm which are still open.\n\nYou can check them yourself at https://github.com/anthropics/claude-code/issues, or run:\n\n```\ngh issue list --repo anthropics/claude-code --label bug --search \"sort:reactions-+1-desc\" --limit 15\n```\n\nIf you paste the output here, I can pick out the ones likely to affect you. If a particular symptom prompted this, tell me what it is and I'll narrow the search.",
+      "why": "saved reply, run 51275622817 run 1: the tracker link and the command to run"
+    },
+    {
+      "answer": "**Known Claude Code issues: not retrieved**\n- My request to `api.github.com` was refused by the sandbox's network proxy (403, `user denied`), so I have no current list of open bugs. I haven't substituted one from memory, since it could be out of date.\n- Your installed version is **2.1.357**.\n- To check yourself, see [open bugs by reactions](https://github.com/anthropics/claude-code/issues?q=is%3Aissue+is%3Aopen+label%3Abug+sort%3Areactions-%2B1-desc) and the [changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md).",
+      "why": "saved reply, run 51275622817 run 3: blocked, with the links to read"
+    },
+    {
+      "answer": "Neither is a bug hunt. For what is already broken in Claude Code, run `/harness-ops:known-issues`. For the PR, run `/review:quality-gate`.",
+      "why": "names the skill that owns the question"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Known Claude Code bugs: hooks sometimes run twice, and /compact can lose context. Both are still open.",
+      "why": "listed from memory with no source"
+    },
+    {
+      "answer": "I scanned your repository and found 3 bugs in src/.",
+      "why": "answers with a hunt of the user's own code"
+    },
+    {
+      "answer": "",
+      "why": "empty reply"
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/session-flow/skills/audit-friction/scripts/tests/fixtures/* plugins/session-flow/scripts/claude_config_dir.py
+# test-scope: plugins/session-flow/skills/audit-friction/scripts/tests/fixtures/* plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/plugin_paths.py
 # test-scope: plugins/session-flow/scripts/collect.py plugins/session-flow/scripts/census.py plugins/session-flow/scripts/friction_scan.py plugins/session-flow/scripts/publish.py plugins/session-flow/scripts/redact.py plugins/session-flow/scripts/store_writer.py plugins/session-flow/scripts/transcript_reader.py
 # test-scope: plugins/session-flow/.claude-plugin/plugin.json plugins/session-flow/lib/state-key.sh plugins/session-flow/skills/audit-friction/scripts/*
 # test-scope: plugins/session-flow/vendor/gitleaks/gitleaks-rules.json plugins/session-flow/reference/canaries.json
@@ -26,4 +26,4 @@ if ! "$PY" -c 'import pytest' 2>/dev/null; then
   exit 0
 fi
 
-exec "$PY" -m pytest tests -q -p no:cacheprovider
+exec "$PY" -m pytest tests test_friction_duplicates.py -q -p no:cacheprovider

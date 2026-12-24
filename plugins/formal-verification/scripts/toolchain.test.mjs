@@ -41,6 +41,12 @@ const fakeJava = (banner) => {
 };
 
 const JAR = Buffer.from("not a real jar, a stand-in for this test\n");
+const fakeJar = () => {
+  const jar = join(fresh("jar"), "tla2tools.jar");
+  writeFileSync(jar, JAR);
+  return jar;
+};
+const JAVA_25 = 'openjdk version "25" 2025-09-16';
 const JAR_SHA = createHash("sha256").update(JAR).digest("hex");
 const URL_ = "https://example.invalid/tla2tools.jar";
 const releases = (sha256 = JAR_SHA, url = URL_) => ({ model_checker: { "9.9.9": { url, sha256 } }, renderer: {} });
@@ -90,8 +96,7 @@ test("an unrendered user_config token counts as unset", () => {
 });
 
 test("resolve prints the named jar, java, the bounds and the allowed modules", () => {
-  const jar = join(fresh("jar"), "tla2tools.jar");
-  writeFileSync(jar, JAR);
+  const jar = fakeJar();
   const java = fakeJava('openjdk version "11.0.2" 2019-01-15');
   const r = run(toolchain, ["resolve", "--data-dir", fresh("data"), "--jar", jar, "--java", java, "--project-dir", project("bounds:\n  rerun_states: 7\n")]);
   assert.equal(r.status, 0, r.stderr);
@@ -103,8 +108,7 @@ test("resolve prints the named jar, java, the bounds and the allowed modules", (
 });
 
 test("check fails a Java below the floor and passes the jar it is given", () => {
-  const jar = join(fresh("jar"), "tla2tools.jar");
-  writeFileSync(jar, JAR);
+  const jar = fakeJar();
   const r = run(toolchain, ["check", "--data-dir", fresh("data"), "--jar", jar, "--java", fakeJava('java version "1.8.0_402"'), "--project-dir", project()]);
   assert.equal(r.status, 1);
   assert.match(r.stdout, /^FAIL\tjava\t.* is Java 8; Java 11 or later is needed\.$/m);
@@ -112,17 +116,15 @@ test("check fails a Java below the floor and passes the jar it is given", () => 
 });
 
 test("a java.min_version that is not a whole number is refused", () => {
-  const jar = join(fresh("jar"), "tla2tools.jar");
-  writeFileSync(jar, JAR);
-  const r = run(toolchain, ["check", "--jar", jar, "--java", fakeJava('openjdk version "25" 2025-09-16'), "--project-dir", project("java:\n  min_version: eleven\n")]);
+  const jar = fakeJar();
+  const r = run(toolchain, ["check", "--jar", jar, "--java", fakeJava(JAVA_25), "--project-dir", project("java:\n  min_version: eleven\n")]);
   assert.equal(r.status, 1);
   assert.equal(r.stderr.trim(), 'java.min_version "eleven" is not a Java major version.');
 });
 
 const resolveWith = (yaml) => {
-  const jar = join(fresh("jar"), "tla2tools.jar");
-  writeFileSync(jar, JAR);
-  return run(toolchain, ["resolve", "--jar", jar, "--java", fakeJava('openjdk version "25" 2025-09-16'), "--project-dir", project(yaml)]);
+  const jar = fakeJar();
+  return run(toolchain, ["resolve", "--jar", jar, "--java", fakeJava(JAVA_25), "--project-dir", project(yaml)]);
 };
 
 test("resolve refuses a convention heap that a shell would read as more than a value", () => {
@@ -150,7 +152,7 @@ test("resolve refuses a jar or java path with a quote or $", () => {
   const dir = fresh("jar");
   const jar = join(dir, "it's.jar");
   writeFileSync(jar, JAR);
-  const r = run(toolchain, ["resolve", "--jar", jar, "--java", fakeJava('openjdk version "25" 2025-09-16'), "--project-dir", project()]);
+  const r = run(toolchain, ["resolve", "--jar", jar, "--java", fakeJava(JAVA_25), "--project-dir", project()]);
   assert.equal(r.status, 1);
   assert.equal(r.stdout, "");
   assert.match(r.stderr, /^jar ".*it's\.jar" has a quote, \$, backquote or control character/);
@@ -181,14 +183,23 @@ for (const [name, version, blocked] of [
   ["deno", "deno 2.0.0 (stable, release, x86_64-unknown-linux-gnu)", false],
 ]) {
   test(`resolve ${blocked ? "blocks" : "takes"} a --runtime ${name} that prints ${version}`, () => {
-    const jar = join(fresh("jar"), "tla2tools.jar");
-    writeFileSync(jar, JAR);
-    const java = fakeJava('openjdk version "25" 2025-09-16');
+    const jar = fakeJar();
+    const java = fakeJava(JAVA_25);
     const r = run(toolchain, ["resolve", "--jar", jar, "--java", java, "--runtime", fakeRuntime(name, version), "--project-dir", project()]);
     assert.equal(r.status, blocked ? 3 : 0, r.stderr);
     if (blocked) assert.equal(r.stderr.trim(), "blocked: toolchain missing: script-runtime");
   });
 }
+
+test("resolve blocks a --runtime node without TypeScript support", () => {
+  const file = join(fresh("bin"), "node");
+  writeFileSync(file, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} --no-experimental-strip-types "$@"\n`);
+  chmodSync(file, 0o755);
+  const jar = fakeJar();
+  const r = run(toolchain, ["check", "--jar", jar, "--java", fakeJava(JAVA_25), "--runtime", file, "--project-dir", project()]);
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stdout, /^FAIL\tscript-runtime\t.*\/node is v[0-9.]+ without TypeScript support; /m);
+});
 
 test("both scripts run when reached through a symlink", () => {
   const links = fresh("links");
@@ -200,6 +211,14 @@ test("both scripts run when reached through a symlink", () => {
   const t = run(join(links, "toolchain.mjs"), []);
   assert.equal(t.status, 2);
   assert.match(t.stderr, /^usage: toolchain\.mjs/);
+});
+
+test("an unknown option and an option without its value both exit 2", () => {
+  for (const args of [["--bogus"], ["--jar"]]) {
+    const r = run(toolchain, ["check", ...args]);
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, new RegExp(args[0]));
+  }
 });
 
 test("javaMajor reads both version schemes", () => {
@@ -288,8 +307,7 @@ test("check-jar checks only the model checker jar from --jar or --data-dir", () 
   assert.equal(missing.status, 1);
   assert.match(missing.stdout, /^FAIL\tmodel-checker\t/);
 
-  const jar = join(fresh("jar"), "tla2tools.jar");
-  writeFileSync(jar, JAR);
+  const jar = fakeJar();
   const viaJar = run(toolchain, ["check-jar", "--data-dir", "", "--jar", jar, "--project-dir", ""]);
   assert.equal(viaJar.status, 0, viaJar.stderr);
   assert.equal(viaJar.stdout.trim(), `PASS\tmodel-checker\t${jar}`);

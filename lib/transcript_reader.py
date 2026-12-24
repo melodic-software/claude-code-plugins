@@ -1,75 +1,3 @@
-"""The one reader of Claude Code transcript JSONL for the session-flow scripts.
-
-Public interface:
-
-- `iter_records(path, stats=None)` streams the JSON object on each line of a transcript file, read
-  as UTF-8 with undecodable bytes replaced, CRLF or LF. It never raises on content. It adds to the
-  integer counters in `stats`: `records` (objects yielded), `bad_lines` (lines that are not a JSON
-  object), `incomplete` (an unterminated final line that does not parse: a session still being
-  written, not a bad line) and `unknown` (records whose `record_kind` is `unknown`).
-  A gzipped file, or one whose text starts with `[`, is a lane leg instead: one JSON array of
-  `claude -p --output-format stream-json` messages (the sealed transcript a lane uploads). Each
-  object in it is yielded through `stream_record`; an item that is not an object, a top-level value
-  that is not an array, or a file that does not decompress or parse counts one `bad_lines` each.
-- `stream_record(message)` is a stream-json message with the transcript's names for the fields the
-  readers use, added beside the originals: `sessionId` from `session_id`, `toolUseResult` from
-  `tool_use_result`, `version` from the init message's `claude_code_version`, `compactMetadata`
-  (`trigger`, `preTokens`) from `compact_metadata` (`trigger`, `pre_tokens`), and for a user or
-  assistant message `isSidechain`, true when `parent_tool_use_id` is set: a subagent's messages
-  arrive inline in the array rather than in a file of their own. A field the message lacks (an
-  older CLI writes no `timestamp`) stays absent.
-- `decode_line(line, stats=None)` is the record on one transcript line already read as text, else
-  None for a blank line or one that is not a JSON object, updating the same `stats` counters as
-  `iter_records`, which is built on it. A tailer that reads appended bytes calls it per line; an
-  unparsed line without its trailing newline counts as `incomplete`, not `bad_lines`.
-- `record_kind(record)` is the record's `type` when it is one of `RECORD_TYPES`, else `unknown`.
-  `IGNORED_RECORD_TYPES`, a subset, is known only so drift checks stop reporting it: a caller
-  skips such a record before counting anything from it. `STREAM_RECORD_TYPES`, another subset,
-  holds the stream-json message types only a lane leg carries; none feeds a metric.
-- `UsageLedger` holds one usage per assistant message: streaming writes one message as several
-  records, so usage is keyed by `message.id` (fallback: record `uuid`) and the last record wins.
-  Summing per record double-counts tokens. `add(record)`, then `totals()` gives `TOKEN_FIELDS`
-  plus `unique_messages`. Non-integer counts read as 0.
-- `user_text(record)` is a user record's text, stripped, with text blocks joined by newlines; None
-  for a tool result or a content shape that carries no text. Injected text is returned as is.
-- `typed_text(record)` is the text of a user record the human typed, else None: not a tool
-  result, not meta, compact-summary or transcript-only, `origin.kind` absent or `human`,
-  `promptSource` absent or in `TYPED_PROMPT_SOURCES` unless `origin.kind` is `human`, not an
-  interrupt, and not starting with an `INJECTED_PREFIXES` entry. For an `origin.kind: human` record,
-  one leading `<system-reminder>` block is dropped first: Claude Desktop writes the person's prompts
-  that way, with `promptSource: sdk`. Injected records outnumber typed turns.
-- `is_typed_turn(record)` is `typed_text(record) is not None`.
-- `tool_result_id(record)` is the `tool_use_id` of a user record's first tool result, else None;
-  `tool_result_text(record)` is that result's text (`toolUseResult` when it is a string, else the
-  result block's text), `""` when there is none.
-- `permission_event(record)` is the permission outcome a user record carries for one tool call, else
-  None: `tool_use_id`, `outcome` (`denied` or `allowed`), the decision's `source` and `reason_type`,
-  `denial_kind` (`toolDenialKind`) and, for a denial, `cause` (`classifier`, `hook`, `rule`,
-  `user-rejected`, or `cancelled` for a `cancelled` kind), `reason` (the classifier's bracketed
-  category, `unexplained` when it gave none, the first line of a hook's message, or a rule's
-  `reasonType`, else its `reasonCode`) and `hook` (the plugin a hook message names, else the
-  leading label of the message, else `unattributed`). A
-  `user-rejected` kind whose decision source is `config` was refused with no prompt shown, so its
-  cause is `rule`, or `hook` for a `hook:` reason code, never `user-rejected`. A hook message's
-  leading `[<command line>]` is dropped.
-- `permission_denials(record)` is the `permission_denials` list of a stream-json `result` record
-  (headless output, not a session transcript): one dict per denial with `tool_name`, `tool_use_id`,
-  `tool_input` (an object, `{}` when absent) and `reason_type` (`decision_reason_type`, or None);
-  `[]` for any other record.
-- `iter_subagents(main_path)` yields a `Subagent(path, meta)` for each
-  `<session>/subagents/agent-*.jsonl` beside `<session>.jsonl`, in name order; `meta` is the
-  parsed `agent-*.meta.json` object, or None when it is missing, unreadable or not an object.
-  Stream each `path` through `iter_records`.
-- `iter_workflow_agents(main_path)` yields a `WorkflowAgent(workflow, path)` for each agent the
-  Workflow tool started, `<session>/subagents/workflows/wf_*/agent-*.jsonl`, in path order;
-  `workflow` is the `wf_*` directory name. Each workflow directory also holds a `journal.jsonl`,
-  whose records carry no timestamps. `iter_subagents` never yields these agents.
-- `first_cwd(path)` is the `cwd` of the first record that carries a non-empty string one, else None.
-  It stops reading at that record, so a long transcript costs one or two lines.
-
-Callers put this directory on `sys.path` and `import transcript_reader`. Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import gzip
@@ -182,6 +110,12 @@ def _init_stats(stats: dict[str, int] | None) -> dict[str, int]:
     return counts
 
 
+def _count_record(record: dict[str, object], counts: dict[str, int]) -> None:
+    counts["records"] += 1
+    if record_kind(record) == "unknown":
+        counts["unknown"] += 1
+
+
 def decode_line(line: str, stats: dict[str, int] | None = None) -> dict | None:
     counts = _init_stats(stats)
     if not line.strip():
@@ -193,9 +127,7 @@ def decode_line(line: str, stats: dict[str, int] | None = None) -> dict | None:
     if not isinstance(record, dict):
         counts["bad_lines" if line.endswith("\n") else "incomplete"] += 1
         return None
-    counts["records"] += 1
-    if record_kind(record) == "unknown":
-        counts["unknown"] += 1
+    _count_record(record, counts)
     return record
 
 
@@ -220,9 +152,7 @@ def _stream_array(path: Path, gzipped: bool, counts: dict[str, int]) -> Iterator
         if not isinstance(message, dict):
             counts["bad_lines"] += 1
             continue
-        counts["records"] += 1
-        if record_kind(message) == "unknown":
-            counts["unknown"] += 1
+        _count_record(message, counts)
         yield stream_record(message)
 
 
@@ -401,34 +331,30 @@ def is_typed_turn(record: dict) -> bool:
     return typed_text(record) is not None
 
 
+def _tool_results(record: dict[str, object]) -> Iterator[dict[str, object]]:
+    content = _obj(record.get("message")).get("content")
+    for block in content if isinstance(content, list) else ():
+        if isinstance(block, dict) and block.get("type") == "tool_result":
+            yield block
+
+
 def tool_result_text(record: dict) -> str:
     result = record.get("toolUseResult")
     if isinstance(result, str):
         return result
-    content = _obj(record.get("message")).get("content")
-    for block in content if isinstance(content, list) else ():
-        if isinstance(block, dict) and block.get("type") == "tool_result":
-            inner = block.get("content")
-            if isinstance(inner, list):
-                inner = "\n".join(
-                    b.get("text", "")
-                    for b in inner
-                    if isinstance(b, dict) and isinstance(b.get("text"), str)
-                )
-            return inner if isinstance(inner, str) else ""
-    return ""
+    inner = next(_tool_results(record), {}).get("content")
+    if isinstance(inner, list):
+        inner = "\n".join(
+            b.get("text", "")
+            for b in inner
+            if isinstance(b, dict) and isinstance(b.get("text"), str)
+        )
+    return inner if isinstance(inner, str) else ""
 
 
 def tool_result_id(record: dict) -> str | None:
-    content = _obj(record.get("message")).get("content")
-    for block in content if isinstance(content, list) else ():
-        if (
-            isinstance(block, dict)
-            and block.get("type") == "tool_result"
-            and isinstance(block.get("tool_use_id"), str)
-        ):
-            return block["tool_use_id"]
-    return None
+    ids = (block.get("tool_use_id") for block in _tool_results(record))
+    return next((i for i in ids if isinstance(i, str)), None)
 
 
 def _hook_cause(text: str) -> tuple[str, str]:

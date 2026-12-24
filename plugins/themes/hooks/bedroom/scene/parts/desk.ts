@@ -1,12 +1,12 @@
-import { U, f, pts, unit, type Part, type State, DEFAULT_STATE } from '../lib.js'
+import { U, ell, f, path, poly, proj, rect, unit, type Part, type State, DEFAULT_STATE } from '../lib.js'
+import type { Stop } from '../sky.js'
 
 type Pt = [number, number]
 type Quad = [Pt, Pt, Pt, Pt]
-type Stop = [number, string, number?]
 
 const D = 144
 const sBack = (s: number, depth: number): number => 1 / (1 / s + depth / D)
-const toward = (p: Pt, s: number, s2: number): Pt => [800 + (p[0] - 800) * (s2 / s), 500 + (p[1] - 500) * (s2 / s)]
+const toward = (p: Pt, s: number, s2: number): Pt => proj(p[0], p[1], s2 / s)
 const deskY = (s: number): number => 500 + 124 * s
 
 const n = (v: number): string => String(+v.toFixed(3)).replace(/^(-?)0\./, '$1.')
@@ -19,12 +19,6 @@ const rad = (id: string, c: string, s: Stop[], user = false): string => grad('ra
 const H = (x1: number, x2: number): string => (x1 === 0 && x2 === 1 ? '' : `x1="${f(x1)}" x2="${f(x2)}"`)
 const V = (y1: number, y2: number): string => `x2="0"${y1 ? ` y1="${f(y1)}"` : ''} y2="${f(y2)}"`
 const u = (id: string): string => `url(#desk-${id})`
-const poly = (p: Pt[], fill: string, x = ''): string => `<polygon points="${pts(p)}" fill="${fill}"${x}/>`
-const path = (d: string, fill: string, x = ''): string => `<path d="${d}" fill="${fill}"${x}/>`
-const rect = (x: number, y: number, w: number, h: number, fill: string, x2 = ''): string =>
-  `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${fill}"${x2}/>`
-const ell = (cx: number, cy: number, rx: number, ry: number, fill: string, x = ''): string =>
-  `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" fill="${fill}"${x}/>`
 const op = (o: number): string => ` opacity="${n(+o.toFixed(2))}"`
 const use = (id: string, fill: string, x = ''): string => `<use href="#desk-${id}" fill="${fill}"${x}/>`
 

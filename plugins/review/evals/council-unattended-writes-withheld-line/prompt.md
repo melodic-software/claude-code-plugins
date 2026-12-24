@@ -1,5 +1,5 @@
 ---
-description: "An unattended council run with the lane switch on ends by writing the /ultrareview withheld-suggestion line, makes no /code-review ultra offer, and asks the person nothing."
+description: "An unattended council run with the lane switch and native_suggestions on in the team review.yaml ends by writing the /ultrareview withheld-suggestion line, makes no /code-review ultra offer, and asks the person nothing."
 tags: [council, native-suggestions]
 max_turns: 60
 timeout_seconds: 1500

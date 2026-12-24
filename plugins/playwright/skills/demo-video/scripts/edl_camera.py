@@ -1,57 +1,22 @@
-"""Camera track assembly, stillness-drift synthesis, caption placement, and EDL rule checks."""
-
 from __future__ import annotations
 
 import itertools
 import math
-from dataclasses import dataclass
+from collections.abc import Iterator
 from typing import Any
 
-
-@dataclass(frozen=True)
-class CameraHelpers:
-    """Injected geometry and analysis callables from build_edl/demo_common."""
-
-    focus_rect: Any
-    focus_page: Any
-    focus_request: Any
-    move_duration: Any
-    in_shot: Any
-    edge_ink: Any
-    ink_cls: Any
-    union_ink: Any
-    pill_width: Any
-    anchor_box: Any
-    smooth: Any
-    cursor_point: Any
-    source_rules: Any
-    camera_rules: Any
-
-
-def rect_at(cam: list[dict[str, Any]], t: float, smooth_fn: Any) -> list[float]:
-    for p, q in itertools.pairwise(cam):
-        if p["t"] <= t <= q["t"]:
-            u = 0 if q["t"] == p["t"] else smooth_fn((t - p["t"]) / (q["t"] - p["t"]))
-            return [p["rect"][j] + (q["rect"][j] - p["rect"][j]) * u for j in range(4)]
-    return cam[-1]["rect"]
-
-
-def cursor_at(
-    moves: list[dict[str, Any]], st: float, cursor_point_fn: Any
-) -> tuple[float, ...]:
-    pos: tuple[float, ...] = (moves[0]["from"]["x"], moves[0]["from"]["y"])
-    for m in moves:
-        if st < m["t"]:
-            break
-        if st <= m["t1"]:
-            return cursor_point_fn(
-                m["from"],
-                m["to"],
-                m.get("bow"),
-                (st - m["t"]) / max(m["t1"] - m["t"], 1e-9),
-            )
-        pos = (m["to"]["x"], m["to"]["y"])
-    return pos
+from demo_common import (
+    anchor_box,
+    cursor_at,
+    edge_ink,
+    move_duration,
+    pill_width,
+    rect_at,
+    smooth,
+    union_ink,
+)
+from edl_focus import in_shot
+from edl_rules import camera_moves, camera_rules, source_rules
 
 
 def build_base_camera(
@@ -59,14 +24,13 @@ def build_base_camera(
     segments: list[dict[str, Any]],
     line: Any,
     state_cuts: list[float],
-    helpers: CameraHelpers,
 ) -> list[dict[str, Any]]:
     p_cfg, mot_cfg = ctx.cfg["pacing"], ctx.cfg["motion"]
-    plan: list[tuple[float, list[float], str]] = []
+    plan: list[tuple[float, list[float]]] = []
     for k, stp in enumerate(ctx.steps):
-        t_move = line.step_start(k) if k else segments[0]["out0"]
+        t_move = line.step_start(k)
         if not stp["click_held"]:
-            plan.append((t_move, stp["click_shot"] or ctx.full, "click"))
+            plan.append((t_move, stp["click_shot"] or ctx.full))
         if stp.get("type_rect"):
             md: list[int] = line.seg_idx(stp["id"], "modal")
             open_idx: list[int] = line.seg_idx(stp["id"], "open")
@@ -75,25 +39,24 @@ def build_base_camera(
                 if md
                 else segments[open_idx[0]]["out0"]
             )
-            plan.append((t_type, stp["type_rect"], "type"))
+            plan.append((t_type, stp["type_rect"]))
         if stp["navigates"]:
             ex: list[int] = line.seg_idx(stp["id"], "exit")
             if ex and (stp["type_rect"] or stp["click_shot"]):
-                plan.append((segments[ex[0]]["out0"], ctx.full, "exit"))
+                plan.append((segments[ex[0]]["out0"], ctx.full))
             if stp.get("land_rect"):
                 plan.append(
                     (
                         line.hold_seg(k)["out0"] + p_cfg["after_cut"],
                         stp["land_rect"],
-                        "land",
                     )
                 )
     cam: list[dict[str, Any]] = [{"t": 0.0, "rect": ctx.full}]
     cur, t_free = ctx.full, 0.0
-    for t0, rect, _kind in plan:
+    for t0, rect in plan:
         if rect == cur:
             continue
-        d = helpers.move_duration(cur, rect, 0.0, ctx.width, mot_cfg)
+        d = move_duration(cur, rect, 0.0, ctx.width, mot_cfg)
         t0 = max(t0, t_free + (ctx.still if t_free > 0 else 0.0))
         for s in state_cuts:
             if t0 - ctx.still < s < t0 + d + ctx.still:
@@ -103,15 +66,14 @@ def build_base_camera(
     return cam
 
 
-def _ink_over(ctx: Any, line: Any, a0: float, a1: float, helpers: CameraHelpers) -> Any:
-    """Union of the content ink of every capture shown in output span [a0, a1]."""
+def _ink_over(ctx: Any, line: Any, a0: float, a1: float) -> Any:
     keys: list[tuple[Any, Any]] = []
     t = a0
     while t <= a1 + 1e-9:
         s_t = line.src_of(t)
-        keys.append((ctx.capture_at(s_t), ctx.mask_at(s_t)))
+        keys.append((ctx.shown_at(s_t), ctx.mask_at(s_t)))
         t += 0.1
-    return helpers.union_ink(keys, ctx.width, ctx.height, ctx.cfg["camera"]["word_gap"])
+    return union_ink(keys, ctx.width, ctx.height, ctx.cfg["camera"]["word_gap"])
 
 
 def _anchor_clear(
@@ -119,26 +81,18 @@ def _anchor_clear(
     line: Any,
     spans: tuple[tuple[Any, Any], tuple[float, float], tuple[float, float]],
     pw: int,
-    helpers: CameraHelpers,
 ) -> bool:
-    """Whether one caption anchor stays on empty page across [a0, a1]."""
     (r0, r1), (m0, m1), (a0, a1) = spans
     cam_cfg, cap_cfg = ctx.cfg["camera"], ctx.cfg["captions"]
     occ: dict[str, float] = dict.fromkeys(cap_cfg["anchors"], 0.0)
     t = a0
     while t <= a1 + 1e-9:
-        u = helpers.smooth((t - m0) / (m1 - m0))
+        u = smooth((t - m0) / (m1 - m0))
         r = [p + (q - p) * u for p, q in zip(r0, r1, strict=True)]
         s_t = line.src_of(t)
-        key = (ctx.capture_at(s_t), tuple(ctx.mask_at(s_t) or ()) or None)
-        if key not in ctx.inks:
-            ctx.inks[key] = helpers.ink_cls(
-                key[0], ctx.width, ctx.height, cam_cfg["word_gap"], key[1]
-            )
+        ink = ctx.ink_shown(s_t, ctx.mask_at(s_t))
         for name in occ:
-            occ[name] = max(
-                occ[name], ctx.inks[key].count(*ctx.anchor_area(r, name, pw))
-            )
+            occ[name] = max(occ[name], ink.count(*ctx.anchor_area(r, name, pw)))
         t += 0.1
     return min(occ.values()) <= cam_cfg["edge_ink"]
 
@@ -153,8 +107,6 @@ def _try_move_span(line: Any, m: dict[str, Any]) -> tuple[float, float] | None:
 
 
 def _keeps_direction(rb: list[float], r: list[float], cand: list[float]) -> bool:
-    """A drift continues the move that brought the camera to r (rb -> r)."""
-
     def center(q: list[float]) -> tuple[float, float]:
         return q[0] + q[2] / 2, q[1] + q[3] / 2
 
@@ -190,68 +142,65 @@ def _longest_still(travel: list[tuple[float, float]], a0: float, a1: float) -> f
     return max(best, a1 - t)
 
 
+def _widest_pill(ctx: Any, captions: list[dict[str, Any]], t0: float, t1: float) -> int:
+    return max(
+        (
+            pill_width(c["text"], ctx.cfg, ctx.args.font)
+            for c in captions
+            if c["span"][0] < t1 and c["span"][1] > t0
+        ),
+        default=0,
+    )
+
+
+def _shots_near(
+    ctx: Any,
+    line: Any,
+    hold: tuple[list[float], float, float, float],
+    ranges: list[tuple[float, float]],
+    pw: int,
+) -> Iterator[list[float]]:
+    r, a0, a1, t_end = hold
+    ink = _ink_over(ctx, line, a0, a1)
+    z = ctx.width / r[2]
+    center = (r[0] + r[2] / 2, r[1] + r[3] / 2)
+    targets = [
+        s["ck"]["box"] for s in ctx.steps if a0 <= line.out_of(s["ck"]["t"]) <= t_end
+    ]
+    for zr in ranges:
+        cand = ctx.shot_near(ink, pw, zr, center)
+        if not cand or abs(ctx.width / cand[2] - z) < 0.02:
+            continue
+        margin = ctx.cfg["camera"]["safe_margin"] * cand[2] / ctx.width
+        if all(in_shot(cand, tb, ctx.width, ctx.height, margin) for tb in targets):
+            yield cand
+
+
 def _breathe(
     ctx: Any,
     cam: list[dict[str, Any]],
     timeline_data: tuple[Any, list[dict[str, Any]]],
-    spec: tuple[
-        list[float], float, float, list[tuple[float, float]], tuple[float, float]
-    ],
-    helpers: CameraHelpers,
+    spec: tuple[list[float], float, float, list[tuple[float, float]]],
 ) -> None:
-    """Push in and ease back before the next caption starts on a cut-anchored hold."""
     line, captions = timeline_data
-    r, a0, a1, ranges, center = spec
-    cam_cfg, mot_cfg = ctx.cfg["camera"], ctx.cfg["motion"]
+    r, a0, a1, ranges = spec
+    mot_cfg = ctx.cfg["motion"]
     b = min(
         [c["span"][0] for c in captions if a0 + ctx.still < c["span"][0] < a1] or [a1]
     )
-    pw = max(
-        [
-            helpers.pill_width(c["text"], ctx.cfg, ctx.args.font)
-            for c in captions
-            if c["span"][0] < b and c["span"][1] > a0
-        ]
-        or [0]
-    )
-    ink = _ink_over(ctx, line, a0, b, helpers)
-    z = ctx.width / r[2]
-    targets = [
-        s["ck"]["box"] for s in ctx.steps if a0 <= line.out_of(s["ck"]["t"]) <= b
-    ]
-    for zr in ranges:
-        cand = helpers.focus_rect(
-            helpers.focus_page(
-                ink=ink, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=pw
-            ),
-            helpers.focus_request(zrange=zr, prefer=center),
-        )[0]
-        if (
-            not cand
-            or abs(ctx.width / cand[2] - z) < 0.02
-            or not all(
-                helpers.in_shot(
-                    cand,
-                    tb,
-                    ctx.width,
-                    ctx.height,
-                    cam_cfg["safe_margin"] * cand[2] / ctx.width,
-                )
-                for tb in targets
-            )
-        ):
-            continue
+    pw = _widest_pill(ctx, captions, a0, b)
+    for cand in _shots_near(ctx, line, (r, a0, b, b), ranges, pw):
         d_in, d_out = (
-            helpers.move_duration(r, cand, 0.0, ctx.width, mot_cfg),
-            helpers.move_duration(cand, r, 0.0, ctx.width, mot_cfg),
+            move_duration(r, cand, 0.0, ctx.width, mot_cfg),
+            move_duration(cand, r, 0.0, ctx.width, mot_cfg),
         )
         t_in, t_out = a0 + ctx.still, b - ctx.still - d_out
         if t_out - (t_in + d_in) < ctx.still:
             continue
         if _anchor_clear(
-            ctx, line, ((r, cand), (t_in, t_in + d_in), (a0, t_out)), pw, helpers
+            ctx, line, ((r, cand), (t_in, t_in + d_in), (a0, t_out)), pw
         ) and _anchor_clear(
-            ctx, line, ((cand, r), (t_out, t_out + d_out), (t_out, b)), pw, helpers
+            ctx, line, ((cand, r), (t_out, t_out + d_out), (t_out, b)), pw
         ):
             cam.extend(
                 {"t": round(t, 4), "rect": q}
@@ -270,50 +219,22 @@ def _drift_candidates(
     line: Any,
     span_info: tuple[list[float], float, float, Any, int],
     ranges: list[tuple[float, float]],
-    helpers: CameraHelpers,
 ) -> list[list[float]]:
     r, a0, a1, nxt, pw = span_info
-    cam_cfg, mot_cfg = ctx.cfg["camera"], ctx.cfg["motion"]
-    ink = _ink_over(ctx, line, a0, a1, helpers)
-    z = ctx.width / r[2]
-    center = (r[0] + r[2] / 2, r[1] + r[3] / 2)
+    mot_cfg = ctx.cfg["motion"]
     t_s, t_e = a0 + ctx.still, a1 - ctx.still
     hold_end = nxt[0] if nxt else line.total
-    targets = [
-        s["ck"]["box"] for s in ctx.steps if a0 <= line.out_of(s["ck"]["t"]) <= hold_end
-    ]
     cands: list[list[float]] = []
-    for zr in ranges:
-        cand, _, _ = helpers.focus_rect(
-            helpers.focus_page(
-                ink=ink, size=(ctx.width, ctx.height), cfg=ctx.cfg, pill_w=pw
-            ),
-            helpers.focus_request(zrange=zr, prefer=center),
-        )
-        if (
-            not cand
-            or abs(ctx.width / cand[2] - z) < 0.02
-            or t_e - t_s < helpers.move_duration(r, cand, 0.0, ctx.width, mot_cfg)
-        ):
-            continue
-        if not all(
-            helpers.in_shot(
-                cand,
-                tb,
-                ctx.width,
-                ctx.height,
-                cam_cfg["safe_margin"] * cand[2] / ctx.width,
-            )
-            for tb in targets
-        ):
+    for cand in _shots_near(ctx, line, (r, a0, a1, hold_end), ranges, pw):
+        if t_e - t_s < move_duration(r, cand, 0.0, ctx.width, mot_cfg):
             continue
         if (
             nxt
-            and helpers.move_duration(cand, nxt[2], 0.0, ctx.width, mot_cfg)
+            and move_duration(cand, nxt[2], 0.0, ctx.width, mot_cfg)
             > nxt[1] - nxt[0] + 1e-3
         ):
             continue
-        if _anchor_clear(ctx, line, ((r, cand), (t_s, t_e), (a0, a1)), pw, helpers):
+        if _anchor_clear(ctx, line, ((r, cand), (t_s, t_e), (a0, a1)), pw):
             cands.append(cand)
     return cands
 
@@ -325,7 +246,6 @@ def _apply_drift_span(
     timeline_data: tuple[
         Any, list[dict[str, Any]], list[tuple[float, float, list[float]]]
     ],
-    helpers: CameraHelpers,
 ) -> list[float]:
     g0, a0, a1, r, rb = span_state
     line, captions, moves_t_short = timeline_data
@@ -334,26 +254,18 @@ def _apply_drift_span(
     if t_e - t_s < mot_cfg["min_move_duration"]:
         return r
     z = ctx.width / r[2]
-    center = (r[0] + r[2] / 2, r[1] + r[3] / 2)
-    pw = max(
-        [
-            helpers.pill_width(c["text"], ctx.cfg, ctx.args.font)
-            for c in captions
-            if c["span"][0] < a1 and c["span"][1] > a0
-        ]
-        or [0]
-    )
+    pw = _widest_pill(ctx, captions, a0, a1)
     nxt = next(
         ((m0, m1, r1) for m0, m1, r1 in moves_t_short if m0 >= a1 - 1e-6),
         None,
     )
     ranges = _drift_ranges(z, cam_cfg)
-    cands = _drift_candidates(ctx, line, (r, a0, a1, nxt, pw), ranges, helpers)
+    cands = _drift_candidates(ctx, line, (r, a0, a1, nxt, pw), ranges)
     onward = [c for c in cands if rb is None or a0 != g0 or _keeps_direction(rb, r, c)]
     tgt = (onward or cands or [None])[0]
     if not tgt:
         if rb is None or a0 != g0:
-            _breathe(ctx, cam, (line, captions), (r, a0, a1, ranges, center), helpers)
+            _breathe(ctx, cam, (line, captions), (r, a0, a1, ranges))
         return r
     cam += [{"t": round(t_s, 4), "rect": r}, {"t": round(t_e, 4), "rect": tgt}]
     for c in cam:
@@ -372,17 +284,12 @@ def add_stillness_drifts(
     cut_and_moves: tuple[
         tuple[list[float], list[float], list[float]], list[dict[str, Any]]
     ],
-    helpers: CameraHelpers,
 ) -> None:
     segments, line, captions = timeline_data
     (cuts, nav_cuts, state_cuts), moves = cut_and_moves
     still_max = ctx.cfg["quality_control"]["still_max"]
     keys = sorted(cam, key=lambda c: c["t"])
-    moves_t = [
-        (p["t"], q["t"], p["rect"], q["rect"])
-        for p, q in itertools.pairwise(keys)
-        if p["rect"] != q["rect"]
-    ]
+    moves_t = camera_moves(keys)
     gaps: list[tuple[float, float, list[float], Any]] = []
     prev_end, prev_rect, before = 0.0, ctx.full, None
     for m0, m1, r0, r in [*moves_t, (line.total, line.total, None, None)]:
@@ -410,7 +317,6 @@ def add_stillness_drifts(
                 cam,
                 (g0, a0, a1, r, rb),
                 (line, captions, moves_t_short),
-                helpers,
             )
     cam.sort(key=lambda c: c["t"])
 
@@ -431,26 +337,19 @@ def place_captions(
     captions_and_cursor: tuple[
         list[dict[str, Any]], list[dict[str, Any]], float | None
     ],
-    helpers: CameraHelpers,
 ) -> list[str]:
     captions, moves, hidden_from = captions_and_cursor
     cam_cfg, cap_cfg = ctx.cfg["camera"], ctx.cfg["captions"]
     errs: list[str] = []
     for c in captions:
-        w = helpers.pill_width(c["text"], ctx.cfg, ctx.args.font)
+        w = pill_width(c["text"], ctx.cfg, ctx.args.font)
         stp = next(s for s in ctx.steps if s["id"] == c["step"])
         occ: dict[str, float] = dict.fromkeys(cap_cfg["anchors"], 0.0)
         t = c["span"][0]
         while t <= c["span"][1]:
-            r = rect_at(cam, t, helpers.smooth)
+            r = rect_at(cam, t)
             s_t = line.src_of(t)
-            ink = helpers.ink_cls(
-                ctx.capture_at(s_t),
-                ctx.width,
-                ctx.height,
-                cam_cfg["word_gap"],
-                _caption_mask(ctx, stp, s_t),
-            )
+            ink = ctx.ink_shown(s_t, _caption_mask(ctx, stp, s_t))
             for name in cap_cfg["anchors"]:
                 x0, y0, x1, y1 = ctx.anchor_area(r, name, w)
                 hit = ink.count(x0, y0, x1, y1)
@@ -464,7 +363,7 @@ def place_captions(
                     ):
                         hit += 1e3
                 if hidden_from is None or t < hidden_from:
-                    cx, cy = cursor_at(moves, s_t, helpers.cursor_point)
+                    cx, cy = cursor_at(moves[0]["from"], moves, s_t)
                     if x0 - 20 <= cx <= x1 + 4 and y0 - 30 <= cy <= y1 + 4:
                         hit += 1e3
                 occ[name] = max(occ[name], hit)
@@ -475,7 +374,7 @@ def place_captions(
         )
         c["slot"], c["box"], c["anchor_occupancy"] = (
             name,
-            list(helpers.anchor_box(name, w, ctx.width, ctx.height, ctx.cfg)),
+            list(anchor_box(name, w, ctx.width, ctx.height, ctx.cfg)),
             {k: round(v, 1) for k, v in occ.items()},
         )
         if ctx.layers["captions"] and occ[name] > cam_cfg["edge_ink"]:
@@ -490,23 +389,22 @@ def check_edl_rules(
     cam: list[dict[str, Any]],
     seg_data: tuple[list[dict[str, Any]], list[tuple[float, float]]],
     timing: tuple[Any, list[float], list[float], list[float]],
-    helpers: CameraHelpers,
 ) -> list[str]:
     segments, forbidden = seg_data
     line, cuts, nav_cuts, state_cuts = timing
     cam_cfg = ctx.cfg["camera"]
-    errs: list[str] = helpers.source_rules(segments, forbidden) + helpers.camera_rules(
+    errs: list[str] = source_rules(segments, forbidden) + camera_rules(
         cam, cuts, state_cuts, ctx.cfg, ctx.width
     )
     for c in nav_cuts:
-        r = rect_at(cam, c - 1e-3, helpers.smooth)
+        r = rect_at(cam, c - 1e-3)
         if ctx.layers["camera"] and abs(ctx.width / r[2] - 1.0) > 1e-3:
             errs.append(
                 f"navigation cut at {c:.2f}s taken at {ctx.width / r[2]:.2f}x, not 1.0x"
             )
     for stp in ctx.steps:
-        r = rect_at(cam, line.out_of(stp["ck"]["t"]), helpers.smooth)
-        if ctx.layers["camera"] and not helpers.in_shot(
+        r = rect_at(cam, line.out_of(stp["ck"]["t"]))
+        if ctx.layers["camera"] and not in_shot(
             r,
             stp["target_box"],
             ctx.width,
@@ -522,27 +420,13 @@ def check_edl_rules(
             if not r:
                 continue
             if key == "click_shot":
-                mask = ctx.mask_at(stp["ck"]["t"])
-            elif key == "type_rect":
-                mask = (
-                    stp["typ"].get("modal")
-                    if stp["navigates"]
-                    else stp["st"].get("modal")
-                )
+                click_t = stp["ck"]["t"]
+                ink = ctx.ink_at(click_t, ctx.mask_at(click_t))
             else:
-                mask = None
-            ink = helpers.ink_cls(
-                ctx.capture_at(
-                    stp["st"]["t"] if key == "land_rect" else stp["ck"]["t"]
-                ),
-                ctx.width,
-                ctx.height,
-                cam_cfg["word_gap"],
-                mask,
-            )
+                ink = stp["type_ink" if key == "type_rect" else "land_ink"]
             bad = {
                 e: v
-                for e, v in helpers.edge_ink(
+                for e, v in edge_ink(
                     ink, r, cam_cfg["gutter_band"], (ctx.width, ctx.height)
                 ).items()
                 if v > cam_cfg["edge_ink"]

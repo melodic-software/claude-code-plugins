@@ -74,9 +74,16 @@
         "any": [
           "python3",
           "python"
-        ]
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "Python ([0-9.]+)",
+          "min": "3.10"
+        }
       },
-      "degrade": "Without Python 3, the triage board cannot reach the session and closes the loop with a copied reply; the attention view and its table are unaffected.",
+      "degrade": "Without Python 3.10 or later, the triage board cannot reach the session and closes the loop with a copied reply; the attention view and its table are unaffected.",
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",

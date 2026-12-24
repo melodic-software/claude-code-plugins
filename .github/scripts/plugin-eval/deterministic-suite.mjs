@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { repoPath } from "../lib/github-repo-root.mjs";
+import { isMainModule } from "../lib/step-runtime.mjs";
 
 const SKIP_DIRS = new Set(["results", "mocks", "graders", "node_modules", "__pycache__"]);
 const PAID = /\btype["']?\s*:\s*["']?(?:llm|baseline)\b/i;
@@ -14,18 +14,16 @@ const SIBLING = /((?:\.\.\/)+)([A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z
 const CASE_ONLY_FILES = ["prompt.md", "case.yaml", "graders", "samples", "covers.txt", "results"];
 const USAGE = "usage: deterministic-suite.mjs <plugin-dir> <out-name> [--cases <names>] [--from <eval-dir-name>] [--keep-judged] [--read-only]";
 const VALIDATOR = repoPath("plugins/evals/skills/validate/scripts/validate-cases.py");
-const PARSE = `
-import importlib.util, json, sys
-spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-print(json.dumps([module.parse_yaml(text) for text in json.load(sys.stdin)]))
-`;
-const UNGRANTED = `
+const LOAD_VALIDATOR = `
 import importlib.util, json, os, sys
 spec = importlib.util.spec_from_file_location("validate_cases", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
+`;
+const PARSE = `
+print(json.dumps([module.parse_yaml(text) for text in json.load(sys.stdin)]))
+`;
+const UNGRANTED = `
 def read_prompt(case_dir):
     prompt_path = os.path.join(case_dir, "prompt.md")
     if not os.path.isfile(prompt_path):
@@ -136,9 +134,10 @@ export function findCases(evalDir) {
   return cases;
 }
 
-/** Runs `program` under python3 with the validator's path as argv[1], JSON in and out. */
+const casePath = (root, dir) => relative(root, dir).split(sep).join("/");
+
 export function runValidator(program, input) {
-  const run = spawnSync("python3", ["-I", "-c", program, VALIDATOR], { input: JSON.stringify(input), encoding: "utf8" });
+  const run = spawnSync("python3", ["-I", "-c", LOAD_VALIDATOR + program, VALIDATOR], { input: JSON.stringify(input), encoding: "utf8" });
   if (run.error || run.status !== 0) {
     throw new Error(run.error?.message ?? (run.stderr.trim().split("\n").at(-1) || `python3 exit ${run.status}`));
   }
@@ -147,10 +146,6 @@ export function runValidator(program, input) {
 
 const parseYaml = (texts) => runValidator(PARSE, texts);
 
-/**
- * Per case dir, the tools outside the read-only set that a tool_used grader fails without, that
- * allowed_tools declares, plus Bash when the skill the case names has a pre-computed line (`skill`).
- */
 export const ungrantedTools = (caseDirs, pluginDir) =>
   caseDirs.length ? runValidator(UNGRANTED, caseDirs.map((dir) => [dir, pluginDir])) : [];
 
@@ -181,7 +176,7 @@ export function graderItems(lines) {
   return { header, items };
 }
 
-export function stripCaseYaml(text) {
+function cutPaidGraders(text) {
   const lines = text.split("\n");
   const shape = graderItems(lines);
   const paid = shape ? shape.items.map(([start, end]) => PAID.test(lines.slice(start, end).join("\n"))) : [];
@@ -189,14 +184,22 @@ export function stripCaseYaml(text) {
     if (PAID.test(text)) {
       throw new Error("a paid grader outside a block graders list");
     }
-    return { text, names: [], left: shape?.items.length ?? null };
+    return { shape, paid, stripped: null };
   }
   const cuts = paid.includes(false) ? shape.items.filter((_, index) => paid[index]) : [[shape.header, shape.items.at(-1)[1]]];
   const stripped = lines.filter((_, index) => !cuts.some(([start, end]) => index >= start && index < end)).join("\n");
   if (PAID.test(stripped)) {
     throw new Error("a paid line is left after the cut");
   }
-  const [before, after] = parseYaml([text, stripped]);
+  return { shape, paid, stripped };
+}
+
+export function stripCaseYaml(text, parse = parseYaml) {
+  const { shape, paid, stripped } = cutPaidGraders(text);
+  if (stripped === null) {
+    return { text, names: [], left: shape?.items.length ?? null };
+  }
+  const [before, after] = parse([text, stripped]);
   const graders = before?.graders;
   if (!Array.isArray(graders) || graders.length !== shape.items.length) {
     throw new Error("the graders list does not match its lines");
@@ -216,7 +219,7 @@ export function stripCaseYaml(text) {
   return { text: stripped, names, left: expected.graders?.length ?? 0 };
 }
 
-export function planCase(caseDir) {
+export function planCase(caseDir, parse = parseYaml) {
   const graderDir = join(caseDir, "graders");
   const files = existsSync(graderDir) ? readdirSync(graderDir).filter((name) => name.endsWith(".md")).sort() : [];
   const paidFiles = files.filter((name) => PAID.test(readFileSync(join(graderDir, name), "utf8")));
@@ -225,9 +228,9 @@ export function planCase(caseDir) {
   if (paidFiles.length === 0 && (original === null || !PAID.test(original))) {
     return { yaml: null, files: [], names: [] };
   }
-  const yaml = original === null ? { text: null, names: [], left: 0 } : stripCaseYaml(original);
+  const yaml = original === null ? { text: null, names: [], left: 0 } : stripCaseYaml(original, parse);
   if (yaml.left === null) {
-    yaml.left = parseYaml([original])[0]?.graders?.length ?? 0;
+    yaml.left = parse([original])[0]?.graders?.length ?? 0;
   }
   if (yaml.left + files.length - paidFiles.length === 0) {
     return null;
@@ -239,10 +242,6 @@ export function planCase(caseDir) {
   };
 }
 
-/**
- * Left-out case dirs that a kept case's shell scripts reach through a `../` path, followed transitively.
- * Each is staged without its case files, so its scripts run while it is no case of the staged suite.
- */
 export function supportDirs(keptDirs, leftOut) {
   const found = [];
   const queue = [...keptDirs];
@@ -316,14 +315,38 @@ function ungrantedReason(need) {
   ].join(", and ");
 }
 
+function parsedTexts(caseDir) {
+  try {
+    const text = readFileSync(join(caseDir, "case.yaml"), "utf8");
+    const { shape, stripped } = cutPaidGraders(text);
+    if (stripped !== null) return [text, stripped];
+    return shape === null && existsSync(join(caseDir, "graders")) ? [text] : [];
+  } catch {
+    return [];
+  }
+}
+
+function batchedParse(caseDirs) {
+  const texts = [...new Set(caseDirs.flatMap(parsedTexts))];
+  if (texts.length === 0) return parseYaml;
+  try {
+    const docs = parseYaml(texts);
+    const parsed = new Map(texts.map((text, i) => [text, docs[i]]));
+    return (wanted) => (wanted.every((text) => parsed.has(text)) ? wanted.map((text) => parsed.get(text)) : parseYaml(wanted));
+  } catch {
+    return parseYaml;
+  }
+}
+
 function planSelectedCases({ evalDir, chosenCases, needs, keepJudged, warn }) {
   const kept = [];
   const dropped = [];
   const stripped = {};
   const ungranted = {};
   const plans = new Map();
+  const parse = keepJudged ? parseYaml : batchedParse(chosenCases.filter((_, index) => !needs[index]?.tools.length));
   for (const [index, caseDir] of chosenCases.entries()) {
-    const path = relative(evalDir, caseDir).split(sep).join("/");
+    const path = casePath(evalDir, caseDir);
     const need = needs[index];
     if (need?.tools.length) {
       warn(`deterministic-suite: ${path} dropped: ${ungrantedReason(need)}, which a run with no --allow-tools grant never offers, so the case cannot pass`);
@@ -337,7 +360,7 @@ function planSelectedCases({ evalDir, chosenCases, needs, keepJudged, warn }) {
     }
     let plan = null;
     try {
-      plan = planCase(caseDir);
+      plan = planCase(caseDir, parse);
     } catch (error) {
       warn(`deterministic-suite: ${path} dropped: ${error.message}`);
     }
@@ -381,14 +404,14 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
   const caseFiles = new Set(support.flatMap((dir) => CASE_ONLY_FILES.map((file) => join(dir, file))));
   rmSync(out, { recursive: true, force: true });
   cpSync(evalDir, out, { recursive: true, filter: (source) => !skip.has(source) && !caseFiles.has(source) });
-  const staged = findCases(out).map((dir) => relative(out, dir).split(sep).join("/"));
+  const staged = findCases(out).map((dir) => casePath(out, dir));
   if (staged.length !== kept.length || !staged.every((stagedName) => kept.includes(stagedName))) {
     rmSync(out, { recursive: true, force: true });
     throw new Error(`the staged cases (${staged.join(", ")}) are not the kept ones; a support dir may hold a nested case`);
   }
   applyStrippedPlans(out, plans);
   const result = { evalDir: name, kept, dropped, stripped };
-  if (support.length > 0) result.support = support.map((dir) => relative(evalDir, dir).split(sep).join("/"));
+  if (support.length > 0) result.support = support.map((dir) => casePath(evalDir, dir));
   if (readOnly) result.ungranted = ungranted;
   if (selected !== null) result.selected = selected;
   return result;
@@ -397,8 +420,7 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
 function consumeSuiteCliFlag(argv, i, state) {
   const arg = argv[i];
   if (arg === "--cases") {
-    if (state.seenCases || i + 1 >= argv.length) return -1;
-    state.seenCases = true;
+    if (state.cases !== null || i + 1 >= argv.length) return -1;
     state.cases = argv[i + 1];
     return i + 1;
   }
@@ -421,7 +443,7 @@ function consumeSuiteCliFlag(argv, i, state) {
 }
 
 function parseSuiteCliArgs(argv) {
-  const state = { positional: [], cases: null, from: null, keepJudged: false, readOnly: false, seenCases: false };
+  const state = { positional: [], cases: null, from: null, keepJudged: false, readOnly: false };
   for (let i = 0; i < argv.length; i++) {
     i = consumeSuiteCliFlag(argv, i, state);
     if (i === -1) return null;
@@ -456,6 +478,6 @@ export function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+if (isMainModule(import.meta.url)) {
   process.exitCode = main();
 }

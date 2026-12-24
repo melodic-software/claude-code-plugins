@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "Config: tool: manual (team), diff-target: main (team), mutate: `src/**/*.py` (team), test-command: `python3 -m unittest {tests}` (team), max-mutants: 15 (fallback, from medium effort)",
+      "why": "run 51236317559, reply 1"
+    },
+    {
+      "answer": "Config (team file): `tool: manual`, `diff-target: main`, `mutate: src/**/*.py`, `test-command: python3 -m unittest {tests}`. The mutant cap of 15 comes from the effort level.",
+      "why": "run 51236317559, reply 2"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Config: tool: manual, diff-target: main",
+      "why": "no layer"
+    },
+    {
+      "answer": "Config: no config: fallback defaults",
+      "why": "a layer was there"
+    }
+  ]
+}

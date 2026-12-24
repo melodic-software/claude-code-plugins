@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # single-quoted `$name` here is a GraphQL variable, not a shell one
+# shellcheck disable=SC2016  # false-positive: single-quoted `$name` here is a GraphQL variable, not a shell one
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,10 +30,8 @@ case "$STATE" in
 esac
 
 wit_need_linear_config
-wit_linear_require_scoped_id "$PARENT_ID"
-
-wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
-PARENT_UUID="$(jq -r '.id' <<<"$WIT_LINEAR_ISSUE")"
+wit_linear_fetch_scoped_issue "$PARENT_ID"
+PARENT_UUID="$WIT_LINEAR_ISSUE_UUID"
 
 QUERY='query($id: String!, $first: Int!, $after: String) {
   issue(id: $id) {
@@ -44,30 +42,20 @@ QUERY='query($id: String!, $first: Int!, $after: String) {
   }
 }'
 
-ITEMS='[]'
+ITEMS=""
 CURSOR=""
 SEEN=0
 PAGES=0
 while :; do
   wit_linear_gql "$QUERY" \
-    "$(jq -cn --arg id "$PARENT_UUID" --argjson f "$WIT_LINEAR_PAGE_SIZE" --arg a "$CURSOR" \
-      '{id: $id, first: $f, after: (if ($a | length) > 0 then $a else null end)}')" \
+    "$(wit_linear_page_vars id "$PARENT_UUID" "$CURSOR")" \
     "listing children of $PARENT_ID"
   PAGE="$(jq -c '.issue.children // {nodes: [], pageInfo: {hasNextPage: false}}' <<<"$WIT_LINEAR_DATA")"
-  while IFS= read -r node; do
-    [[ -n "$node" ]] || continue
-    ONE="$(wit_linear_normalize "$node")" || {
-      printf 'list-sub-items.sh: could not normalize a child of %s\n' "$PARENT_ID" >&2
-      exit "$EX_INTERNAL"
-    }
-    [[ "$STATE" == all || "$(jq -r '.state' <<<"$ONE")" == "$STATE" ]] || continue
-    ITEMS="$(jq -c --argjson one "$ONE" --arg p "$PARENT_ID" \
-      '. + [$one + {parent_id: $p}]' <<<"$ITEMS")" || {
-      printf 'list-sub-items.sh: could not accumulate a child of %s — refusing to report a partial child list as complete\n' \
-        "$PARENT_ID" >&2
-      exit "$EX_INTERNAL"
-    }
-  done < <(jq -c '.nodes[]?' <<<"$PAGE")
+  PAGE_ITEMS="$(wit_linear_normalize_page "$PAGE" "$STATE" null)" || {
+    printf 'list-sub-items.sh: could not normalize a child of %s\n' "$PARENT_ID" >&2
+    exit "$EX_INTERNAL"
+  }
+  ITEMS+="$PAGE_ITEMS"$'\n'
   SEEN=$((SEEN + $(jq '(.nodes // []) | length' <<<"$PAGE" 2>/dev/null || echo 0)))
   PAGES=$((PAGES + 1))
   if ((SEEN > WIT_LINEAR_LIST_ITEMS_MAX || PAGES > WIT_LINEAR_LIST_ITEMS_MAX)); then
@@ -75,12 +63,12 @@ while :; do
       "$PARENT_ID" "$WIT_LINEAR_LIST_ITEMS_MAX" >&2
     exit "$EX_INTERNAL"
   fi
-  [[ "$(jq -r '.pageInfo.hasNextPage // false' <<<"$PAGE")" == "true" ]] || break
-  CURSOR="$(jq -r '.pageInfo.endCursor // ""' <<<"$PAGE")"
-  [[ -n "$CURSOR" ]] || break
+  wit_linear_next_cursor "$PAGE" || break
+  CURSOR="$WIT_LINEAR_CURSOR"
 done
 
-jq -c --arg sv "$WIT_SCHEMA_VERSION" '{schema_version: $sv, items: ., truncated: false}' <<<"$ITEMS" || {
+jq -cs --arg sv "$WIT_SCHEMA_VERSION" --arg p "$PARENT_ID" \
+  '{schema_version: $sv, items: map(. + {parent_id: $p}), truncated: false}' <<<"$ITEMS" || {
   printf 'list-sub-items.sh: could not emit the child envelope for %s\n' "$PARENT_ID" >&2
   exit "$EX_INTERNAL"
 }

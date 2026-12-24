@@ -17,7 +17,7 @@ Retarget this to the consuming project's actual documentation layout with a proj
 
 ## Merge semantics
 
-This focus area is layered per the [config-cascade contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/config-cascade/README.md) ("Merge semantics"). A project focus area at `.claude/tidy-areas/docs-prose.md` is **not** meant to replace this file wholesale. It merges with the bundled focus area **per section**, so bundled improvements to sections the project does not touch keep reaching the repo. This is the declaration a project focus area adopts (by reference or by restating it); it is the recommended shape for this focus area:
+This focus area is layered per the [config-cascade contract](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/config-cascade.md) ("Merge semantics"). A project focus area at `.claude/tidy-areas/docs-prose.md` is **not** meant to replace this file wholesale. It merges with the bundled focus area **per section**, so bundled improvements to sections the project does not touch keep reaching the repo. This is the declaration a project focus area adopts (by reference or by restating it); it is the recommended shape for this focus area:
 
 - **`Scope`**: **per-section override.** A project `Scope` block replaces the bundled globs entirely; retargeting doc layout is the whole reason a project writes a focus area, and two glob sets do not meaningfully concatenate. A project focus area that omits `Scope` keeps the bundled globs.
 - **`Watch-for patterns`**: **additive (concatenate).** A project's watch-for entries are **appended** to the bundled P-1..P-6; the generic patterns are never frozen out, and new bundled patterns flow to the project on upgrade. A project adds repo-specific patterns here; it does not restate or replace the bundled ones.
@@ -50,6 +50,8 @@ Beyond the global HARD/SOFT lists:
 ## Verification commands
 
 The consuming project's own markdown lint command for the changed files, read from its ecosystem record (`docs/conventions/ecosystems/<ecosystem>.yaml`), its project instructions, or its CI config. When none names one, report the lint check as unresolved and skip it; the focus area ships no command to run in its place.
+
+The organization's record is part of that record: each key the project's own file leaves out comes from it. Find it with `bash "<plugin-root>/reference/ecosystem-org-record.sh" <ecosystem>`, which prints its path as the second tab-separated column.
 
 Plus relative-link integrity on changed files: for each `](<relative>.md)` reference, confirm the target exists.
 

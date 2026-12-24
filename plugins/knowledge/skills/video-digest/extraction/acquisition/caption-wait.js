@@ -1,27 +1,15 @@
-/**
- * Caption wait for a live-derived YouTube video: auto-captions on a just-ended
- * stream appear only after the platform's post-stream processing, so an
- * exhausted caption ladder on such a video waits for them, within a bounded
- * window, instead of digesting caption-less. The yt-dlp `live_status` values
- * and the decision behind this module are cited in `reference/sources/youtube.md`.
- */
-
-/** How long a held video waits between caption re-checks. */
 export const CAPTION_WAIT_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 
-/** Longest wait, counted from the stream's end (or from the first hold when the end is unknown). */
 export const CAPTION_WAIT_MAX_MS = 12 * 60 * 60 * 1000;
 
-/** Exit code a CLI returns while captions are pending. */
 export const CAPTIONS_PENDING_EXIT = 3;
 
-/** `live_status` values whose captions may still be in processing. */
 const LIVE_DERIVED_STATUSES = new Set(["is_live", "post_live", "was_live"]);
 
 /**
  * @typedef {Object} LiveStreamInfo
- * @property {string|null} liveStatus - yt-dlp `live_status`; null when absent
- * @property {number|null} endedAtMs - stream start (`release_timestamp`) plus `duration`; null when either is absent
+ * @property {string|null} liveStatus
+ * @property {number|null} endedAtMs
  */
 
 /**
@@ -39,7 +27,7 @@ function finiteNumber(value) {
 }
 
 /**
- * @param {unknown} info - parsed yt-dlp info.json
+ * @param {unknown} info
  * @returns {LiveStreamInfo}
  */
 export function liveStreamInfo(info) {
@@ -53,14 +41,6 @@ export function liveStreamInfo(info) {
 }
 
 /**
- * Decide whether a video with no captions waits for them.
- *
- * `deadline` is the one a queue row recorded at its first hold; it makes the
- * wait bounded across runs. Without it the deadline is the stream end plus the
- * maximum wait, or now plus the maximum wait for a stream whose end is unknown.
- * A `was_live` video with no known end, or one whose wait passed without a
- * recorded hold, is not waited on: nothing shows its captions are still coming.
- *
  * @param {LiveStreamInfo} stream
  * @param {{ deadline?: string|null, nowMs?: number }} [options]
  * @returns {CaptionWaitDecision}
@@ -98,8 +78,6 @@ export function captionsPendingMessage({ liveStatus, nextCheckAt, deadline }) {
 }
 
 /**
- * The stdout payload of a run the caption wait held.
- *
  * @param {{ liveStatus: string, nextCheckAt: string, deadline: string }} wait
  */
 export function captionsPendingReport(wait) {
@@ -116,7 +94,7 @@ export function captionWaitEndedNote({ liveStatus, deadline }) {
 }
 
 /**
- * @param {{ liveStatus: string, deadline: string }} wait - the wait a ranged run skipped
+ * @param {{ liveStatus: string, deadline: string }} wait
  * @returns {string}
  */
 export function captionWaitSkippedNote({ liveStatus, deadline }) {
@@ -124,8 +102,6 @@ export function captionWaitSkippedNote({ liveStatus, deadline }) {
 }
 
 /**
- * The value of a `--caption-wait-deadline <iso>` flag, normalized to UTC ISO form; null when absent.
- *
  * @param {string[]} argv
  * @returns {{ ok: true, deadline: string|null } | { ok: false, error: string }}
  */
@@ -139,8 +115,6 @@ export function parseCaptionWaitDeadline(argv) {
 }
 
 /**
- * A time normalized to the UTC ISO form the queue's `notes` record; null when unparsable.
- *
  * @param {string|undefined} value
  * @returns {string|null}
  */

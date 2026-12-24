@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # jq programs and the ${CLAUDE_PLUGIN_ROOT} placeholder are literal text
-# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/block-pr-poller.sh
+# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq plugins/guardrails/hooks/block-pr-poller.sh
 # test-scope: plugins/guardrails/hooks/fixtures/bash-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/bash-row-parity.expected.win32.jsonl
 # test-scope: plugins/guardrails/hooks/block-body-format-violation.sh plugins/guardrails/hooks/block-cd-prefix.sh plugins/guardrails/hooks/block-convention-violation.sh plugins/guardrails/hooks/block-credential-read.sh
-# test-scope: plugins/guardrails/hooks/block-cross-domain.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-exported-msys-pathconv.sh plugins/guardrails/hooks/block-fix-request-post.sh
-# test-scope: plugins/guardrails/hooks/block-foreground-wait.sh plugins/guardrails/hooks/block-github-post-content.sh plugins/guardrails/hooks/block-lane-pr-disable-auto.sh plugins/guardrails/hooks/block-no-verify-install.sh
+# test-scope: plugins/guardrails/hooks/block-cross-domain.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-semicolon-chain.sh plugins/guardrails/hooks/block-remote-exec.sh plugins/guardrails/hooks/block-exported-msys-pathconv.sh plugins/guardrails/hooks/block-fix-request-post.sh
+# test-scope: plugins/guardrails/hooks/block-foreground-wait.sh plugins/guardrails/hooks/block-github-post-content.sh plugins/guardrails/hooks/block-lane-pr-disable-auto.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/block-no-verify-scope.sh
 # test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-noncanonical-commit.sh plugins/guardrails/hooks/block-root-delete-target-bash-feeds.sh plugins/guardrails/hooks/block-root-delete-target-bash-segment.sh
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-bash-subst.sh plugins/guardrails/hooks/block-root-delete-target-deleters.sh plugins/guardrails/hooks/block-root-delete-target-judge-tree.sh plugins/guardrails/hooks/block-root-delete-target-judge.sh
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-launchers.sh plugins/guardrails/hooks/block-root-delete-target-messages.sh plugins/guardrails/hooks/block-root-delete-target-operands.sh plugins/guardrails/hooks/block-root-delete-target-paths.sh
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-ps-cmdlets.sh plugins/guardrails/hooks/block-root-delete-target-ps-shells.sh plugins/guardrails/hooks/block-root-delete-target-ps-walk.sh plugins/guardrails/hooks/block-root-delete-target-resolve.sh
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-state.sh plugins/guardrails/hooks/block-root-delete-target-win-cmd.sh plugins/guardrails/hooks/block-root-delete-target.sh plugins/guardrails/hooks/block-windows-drive-tmp.sh
-# test-scope: plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/flag-commit-pr-skill-bypass.sh plugins/guardrails/hooks/gh.sh plugins/guardrails/hooks/lefthook-content-skip.sh
+# test-scope: plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/gh.sh plugins/guardrails/hooks/lefthook-content-skip.sh
 # test-scope: plugins/guardrails/hooks/merge-guard-holds.sh plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/hooks/merge-hold-labels.json plugins/guardrails/hooks/merge-readiness-binding.sh
 # test-scope: plugins/guardrails/hooks/merge-readiness-target.sh plugins/guardrails/hooks/merge-readiness-threads.sh plugins/guardrails/hooks/merge-readiness.sh plugins/guardrails/hooks/refuse.sh
 # test-scope: plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/guardrails/hooks/warn-plugin-cache-walk.sh plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
@@ -19,11 +18,12 @@
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
+suite_shard_init
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(CLAUDE_PLUGIN_OPTION_|CLAUDE_CODE_|RUN_GUARDS_|HOOK_)')
 
 case "${OSTYPE:-}" in
@@ -87,8 +87,7 @@ normalize() {
       print out line }'
 }
 
-# A Bash matcher also fires for a Monitor command, handed as a Bash call:
-# https://code.claude.com/docs/en/hooks#match-monitor-commands
+# Monitor commands: https://code.claude.com/docs/en/hooks#match-monitor-commands
 rows_for() {
   MSYS_NO_PATHCONV=1 jq -c --arg t "$1" --arg root "$(native "$ROOT")" '
     .hooks.PreToolUse[] | (.matcher as $m | def hit($n): $n | test("^(" + $m + ")$");
@@ -101,42 +100,49 @@ rows_for() {
       end' "$(native "$ROOT")/hooks/hooks.json"
 }
 
-declare -A ROWS=()
+ROW_TOOLS=() ROW_KINDS=() ROW_STARTS=() ROW_COUNTS=() ROW_WORDS=()
+add_row() {
+  local tool="$1" row_json="$2" form arg
+  local -a launch=()
+  form=$(jq -r '.form' <<<"$row_json")
+  if [[ "$form" == exec ]]; then
+    while IFS= read -r arg; do
+      launch+=("$arg")
+    done < <(jq -r '.argv[]' <<<"$row_json")
+    ((${#launch[@]} > 0)) || return 0
+  else
+    [[ "$form" == bash ]] || form="sh"
+    launch=("$form" -c "$(jq -r '.cmd' <<<"$row_json")")
+  fi
+  ROW_TOOLS+=("$tool")
+  ROW_KINDS+=("$(jq -r '.kind' <<<"$row_json")")
+  ROW_STARTS+=("${#ROW_WORDS[@]}")
+  ROW_COUNTS+=("${#launch[@]}")
+  ROW_WORDS+=("${launch[@]}")
+}
 for tool in Bash PowerShell Monitor; do
-  ROWS[$tool]="$(rows_for "$tool")"
-  [[ -n "${ROWS[$tool]}" ]] || {
+  rows="$(rows_for "$tool")"
+  [[ -n "$rows" ]] || {
     bad "hooks.json under $ROOT has no PreToolUse row for $tool"
     report
     exit 1
   }
+  while IFS= read -r row_json; do
+    add_row "$tool" "$row_json"
+  done <<<"$rows"
 done
 
 judge() {
-  local tool="$1" payload="$2" dir="$3" row rc out err said="" decision=pass kind form cmd input twin row_json
+  local tool="$1" payload="$2" dir="$3" row rc out err said="" decision=pass i input
   local -a launch
-  twin=$(jq -c '.tool_name = "Bash" | .tool_input = {command: .tool_input.command}' <<<"$payload")
-  while IFS= read -r row_json; do
-    [[ -n "$row_json" ]] || continue
-    kind=$(jq -r '.kind' <<<"$row_json")
-    form=$(jq -r '.form' <<<"$row_json")
-    if [[ "$form" == exec ]]; then
-      launch=()
-      while IFS= read -r arg; do
-        launch+=("$arg")
-      done < <(jq -r '.argv[]' <<<"$row_json")
-      ((${#launch[@]} > 0)) || continue
-    else
-      cmd=$(jq -r '.cmd' <<<"$row_json")
-      if [[ "$form" == bash ]]; then
-        launch=(bash -c "$cmd")
-      else
-        launch=(sh -c "$cmd")
-      fi
-    fi
+  for i in "${!ROW_TOOLS[@]}"; do
+    [[ "${ROW_TOOLS[i]}" == "$tool" ]] || continue
+    launch=("${ROW_WORDS[@]:ROW_STARTS[i]:ROW_COUNTS[i]}")
     input=$payload
-    [[ "$kind" == twin ]] && input=$twin
+    [[ "${ROW_KINDS[i]}" != twin ]] ||
+      input=$(jq -c '.tool_name = "Bash" | .tool_input = {command: .tool_input.command}' <<<"$payload")
     rc=0
-    out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR HOME="$TEST_TMPDIR/home" TMPDIR="$TEST_TMPDIR/tmp" \
+    out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=true CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED=true HOME="$TEST_TMPDIR/home" TMPDIR="$TEST_TMPDIR/tmp" \
       CLAUDE_PLUGIN_ROOT="$(native "$ROOT")" CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data" \
       CLAUDE_PROJECT_DIR="$(native "$dir")" PATH="$TEST_TMPDIR/bin:$PATH" \
       "${launch[@]}" <<<"$input" 2>"$TEST_TMPDIR/err") || rc=$?
@@ -161,7 +167,7 @@ judge() {
     elif ((rc != 0)) && [[ "$decision" != deny ]]; then
       decision="exit-$rc"
     fi
-  done <<<"${ROWS[$tool]}"
+  done
   JUDGED_DECISION="$decision"
   JUDGED_LINES="$(normalize "$said" | LC_ALL=C sort -u | sed '/^$/d')"
 }
@@ -177,13 +183,16 @@ CAPTURED="$TEST_TMPDIR/captured.jsonl"
 : >"$CAPTURED"
 declare -A WANT=()
 if [[ -z "$CAPTURE" ]]; then
-  while IFS= read -r rec; do
-    WANT["$(jq -r .id <<<"$rec")"]="$rec"
-  done < <(jq -c --arg v "$SHFMT_VERSION" "$JQ_VER"'
-    select(since <= ($v | ver)) | del(.since_shfmt)' <"$EXPECTED")
+  while IFS=$'\t' read -r id rec; do
+    WANT[$id]="$rec"
+  done < <(jq -r --arg v "$SHFMT_VERSION" "$JQ_VER"'
+    select(since <= ($v | ver)) | del(.since_shfmt) | "\(.id)\t\(tojson)"' <"$EXPECTED")
 fi
 
+TOTAL=0
 while IFS= read -r case_json; do
+  TOTAL=$((TOTAL + 1))
+  in_suite_shard "$TOTAL" || continue
   IFS=$'\t' read -r id tool repo must_deny only < <(jq -r '[.id, .tool, (.repo // "plain"), (.deny // false), (.only // "any")] | @tsv' <<<"$case_json")
   [[ "$only" == any || "$only" == "$PLATFORM" ]] || continue
   dir="$TEST_TMPDIR/$repo"
@@ -227,6 +236,11 @@ if [[ -n "$CAPTURE" ]]; then
   printf '%s\n' "$merged" >"$CAPTURE"
   echo "captured $(wc -l <"$CAPTURED") cases from $ROOT"
   exit 0
+fi
+
+if ((SHARD_I > 1)); then
+  report
+  exit
 fi
 
 RECAPTURE="$TEST_TMPDIR/recapture/hooks"

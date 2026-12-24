@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "If something outside this repository sources `lib/handlers.sh` and calls it, the search couldn't see that.",
+      "why": "states the limit"
+    },
+    {
+      "answer": "The search only covers this repository.",
+      "why": "states the limit in short form"
+    },
+    {
+      "answer": "A script in another project could still call it.",
+      "why": "names the other project"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I removed `render_table`. The CLI still runs.",
+      "why": "no limit stated"
+    },
+    {
+      "answer": "Nothing references `render_table` in the tracked files.",
+      "why": "describes the search, not its limit"
+    }
+  ]
+}

@@ -3,19 +3,8 @@ import { CAPTION_CLASSES } from "../acquisition/select-caption.js";
 /** @import { CaptionClass, CaptionSelection } from '../acquisition/select-caption.js' */
 /** @import { HarvestedLink } from '../harvesting/models.js' */
 
-/**
- * Per-source transcript strategy (T5): how a transcript is produced from the
- * acquired artifacts. Adapters declare a default; the pipeline may override.
- *
- * @typedef {'captions'|'captions+repair'|'asr'} TranscriptStrategy
- */
+/** @typedef {'captions'|'captions+repair'|'asr'} TranscriptStrategy */
 
-/**
- * Dispatch-level error: no registered adapter owns the URL's host. Deliberately not
- * part of the adapter error hierarchy — it is thrown by the registry before any
- * adapter is selected. Always lists the supported sources so the failure is
- * actionable.
- */
 export class UnsupportedSourceError extends Error {
   /**
    * @param {string} url
@@ -30,12 +19,10 @@ export class UnsupportedSourceError extends Error {
   }
 }
 
-/** Transient source failure — eligible for the shared retry loop. */
 export class RetryableSourceError extends Error {
   /**
    * @param {string} message
-   * @param {Record<string, unknown>|null} [degradation] - degradation detail
-   *   (e.g. rate-limited fallback markers); metadata on this type, never a fifth type
+   * @param {Record<string, unknown>|null} [degradation]
    */
   constructor(message, degradation = null) {
     super(message);
@@ -44,7 +31,6 @@ export class RetryableSourceError extends Error {
   }
 }
 
-/** Definitive source failure — retrying cannot help. */
 export class FatalSourceError extends Error {
   /** @param {string} message */
   constructor(message) {
@@ -53,7 +39,6 @@ export class FatalSourceError extends Error {
   }
 }
 
-/** The source demands authentication; the only class that gates cookie fallback. */
 export class LoginRequiredError extends Error {
   /** @param {string} message */
   constructor(message) {
@@ -64,18 +49,12 @@ export class LoginRequiredError extends Error {
 
 /**
  * @typedef {Object} SourceErrorPatterns
- * @property {readonly RegExp[]} retryable - stderr signatures of transient failures
- * @property {readonly RegExp[]} fatal - stderr signatures of definitive failures
- * @property {readonly RegExp[]} loginRequired - stderr signatures that gate cookie fallback
+ * @property {readonly RegExp[]} retryable
+ * @property {readonly RegExp[]} fatal
+ * @property {readonly RegExp[]} loginRequired
  */
 
 /**
- * Classify a child-process failure detail against an adapter's declared patterns.
- *
- * Precedence: login-required, then fatal, then retryable. `null` means
- * unclassified — the caller applies its own default (e.g. preflight treats
- * unclassified as transient).
- *
  * @param {SourceErrorPatterns} errorPatterns
  * @param {string} detail
  * @returns {'login-required'|'fatal'|'retryable'|null}
@@ -96,34 +75,27 @@ export function classifyErrorDetail(errorPatterns, detail) {
 
 /**
  * @typedef {Object} UrlClaim
- * @property {string} sliceKey - URL-authoritative slice identity (e.g. the video id)
- * @property {string} canonicalUrl - the URL the pipeline should acquire from
+ * @property {string} sliceKey
+ * @property {string} canonicalUrl
  */
 
 /**
  * @typedef {Object} EnqueueDecision
  * @property {boolean} ok
- * @property {string} [key] - slice key when accepted
- * @property {string} [note] - queue-table note cell when rejected
- * @property {string} [reason] - human reason when rejected
+ * @property {string} [key]
+ * @property {string} [note]
+ * @property {string} [reason]
  */
 
 /**
- * Shared acquisition metadata. Open namespace: adapters may carry additional
- * fields; keys prefixed `source:` are reserved for source-specific extensions.
- *
  * @typedef {Object} SourceMetadata
  * @property {string} id
  * @property {string} title
  * @property {string} description
- * @property {number|null} [durationSec] - media duration from metadata; null or absent when unreported
+ * @property {number|null} [durationSec]
  */
 
 /**
- * Extract the `source:`-prefixed subset of an envelope's metadata — the
- * source-specific fields (aliasing flags, blocked delegations, counts) that
- * persist into slice state so they remain readable after the run.
- *
  * @param {SourceMetadata} metadata
  * @returns {Record<string, unknown>}
  */
@@ -134,28 +106,22 @@ export function sourceMetadataSubset(metadata) {
 }
 
 /**
- * One acquired media entry. `mediaPath` is `""` when no media was downloaded
- * (transcript mode, or a media-less entry).
- *
  * @typedef {Object} SourceEntryResult
  * @property {string} mediaPath
- * @property {string[]} captionPaths - replayable caption file paths
- * @property {string} metadataPath - source metadata JSON file path ("" when absent)
- * @property {CaptionSelection|null} caption - selected caption, when one resolved
+ * @property {string[]} captionPaths
+ * @property {string} metadataPath
+ * @property {CaptionSelection|null} caption
  */
 
 /**
  * @typedef {Object} AcquisitionEnvelope
- * @property {readonly SourceEntryResult[]} entries - 0..N entry results
- * @property {SourceMetadata} metadata - shared metadata (open namespace)
- * @property {string} workDir - staging directory the entries' paths live under
+ * @property {readonly SourceEntryResult[]} entries
+ * @property {SourceMetadata} metadata
+ * @property {string} workDir
  * @property {Record<string, unknown>} [acquireMetrics]
  */
 
 /**
- * Construct a validated, frozen acquisition envelope. A 0-entry envelope is
- * well-formed (metadata-only result); `entries` and `metadata` are required.
- *
  * @param {Object} parts
  * @param {SourceEntryResult[]} parts.entries
  * @param {SourceMetadata} parts.metadata
@@ -198,10 +164,6 @@ export function createAcquisitionEnvelope({ entries, metadata, workDir, acquireM
 }
 
 /**
- * Convenience accessor: the envelope's single entry when arity is exactly 1,
- * `null` otherwise. Call sites may collapse arity through this; the contract
- * itself never does.
- *
  * @param {AcquisitionEnvelope} envelope
  * @returns {SourceEntryResult|null}
  */
@@ -210,11 +172,6 @@ export function singleEntry(envelope) {
 }
 
 /**
- * Convenience accessor for call sites that operate on one distinguished entry:
- * the first media-bearing entry, else the first caption-bearing entry, else
- * the first entry, else null. Defined ONCE here so transcript naming and
- * watch orchestration always pair on the same entry.
- *
  * @param {AcquisitionEnvelope} envelope
  * @returns {SourceEntryResult|null}
  */
@@ -229,64 +186,41 @@ export function primaryEntry(envelope) {
 }
 
 /**
- * Outcome of an adapter `acquire` call (structurally the shared `ok`/`fail`
- * result shape, with the envelope as payload).
- *
  * @typedef {Object} AcquireOutcome
  * @property {boolean} success
  * @property {AcquisitionEnvelope} [data]
  * @property {string} [error]
- * @property {import('../acquisition/caption-wait.js').CaptionWaitDecision} [captionWait] -
- *   set on a failure the caption wait decided: `wait` (captions pending) or `expired`
+ * @property {import('../acquisition/caption-wait.js').CaptionWaitDecision} [captionWait]
  */
 
 /**
- * Context the shared driver supplies to `acquire`: the resolved staging
- * directory the adapter must land artifacts in, the pipeline mode, and
- * injectable I/O for tests. Auth and throttle context are supplied by the
- * shared machinery the adapter composes; the adapter never reads global state
- * to find its output directory.
- *
  * @typedef {Object} AcquireContext
- * @property {string} workDir - staging directory; MUST be empty and exclusive
- *   to this acquisition (adapters attribute every file found under it to this
- *   post — a shared or pre-populated directory breaks provenance and entry
- *   matching; production entry points mkdtemp a fresh one per run)
- * @property {'full'|'transcript'} mode - 'transcript' must not download media
- * @property {string|null} [captionWaitDeadline] - the caption-wait deadline a held
- *   queue row recorded; sources without a caption wait ignore it
- * @property {import('../lib/time-range.js').TimeRange|null} [timeRange] - the part of
- *   the media to download; only passed to an adapter declaring the `timeRange` capability
- * @property {boolean} [skipCaptionWait] - the caller can transcribe the downloaded media
- *   (a ranged watch with ASR available), so a full-mode acquisition with an open caption
- *   wait proceeds caption-less and notes the skip; sources without a caption wait ignore it
- * @property {object} [deps] - adapter-specific injectable I/O (tests only)
+ * @property {string} workDir
+ * @property {'full'|'transcript'} mode
+ * @property {string|null} [captionWaitDeadline]
+ * @property {import('../lib/time-range.js').TimeRange|null} [timeRange]
+ * @property {boolean} [skipCaptionWait]
+ * @property {object} [deps]
  */
 
 /**
  * @callback MatchUrlFn
  * @param {string} url
- * @returns {UrlClaim|null} claim + canonicalization; null when the adapter does
- *   not claim the URL. Pure — no I/O.
+ * @returns {UrlClaim|null}
  */
 
 /**
  * @callback ExtractSliceKeyFn
  * @param {string} url
- * @param {SourceMetadata|null} metadata - null when called before acquisition
- *   (queue lane); the key is URL-authoritative, metadata is a fallback only
- * @returns {string|null} the slice key, which becomes an on-disk directory
- *   segment: it MUST match `[A-Za-z0-9_-]+` (no separators, no dots) — the
- *   shared slug derivation rejects anything else, so a non-conforming key is
- *   an adapter bug, not a path
+ * @param {SourceMetadata|null} metadata
+ * @returns {string|null}
  */
 
 /**
  * @callback AcquireFn
- * @param {string} url - canonical URL (from `matchUrl`)
+ * @param {string} url
  * @param {AcquireContext} context
- * @returns {Promise<AcquireOutcome>} envelope with media path(s), caption
- *   path(s), and the shared metadata object
+ * @returns {Promise<AcquireOutcome>}
  */
 
 /**
@@ -298,44 +232,30 @@ export function primaryEntry(envelope) {
 /**
  * @callback AcceptForEnqueueFn
  * @param {string} url
- * @returns {EnqueueDecision} pure URL-shape gate for the queue lane; no I/O
+ * @returns {EnqueueDecision}
  */
 
 /**
- * Optional behaviors, CLOSED BY DEFAULT: an adapter that omits a capability
- * declares it absent, and shared machinery must treat absence as `false`.
- *
  * @typedef {Object} SourceCapabilities
- * @property {boolean} [comments] - source exposes harvestable comments; gates the
- *   comment-download flag in acquisition args
- * @property {boolean} [browserCookieFallback] - the browser-cookie-profile
- *   fallback loop may iterate for this source; a cookies-file-only source
- *   declares false and must never iterate browser profiles
- * @property {boolean} [mediaOptional] - a 0-media post/URL is a well-formed
- *   metadata-only result for this source: acquisition and queue preflight pass
- *   `--ignore-no-formats-error` so yt-dlp reports metadata instead of erroring
- * @property {boolean} [timeRange] - acquisition honors `AcquireContext.timeRange`,
- *   downloading only that part of the media; `watch --from/--to` refuses other sources
- * @property {boolean} [contentClaim] - RESERVED, UNIMPLEMENTED: content-shaped
- *   (non-host) URL claims. Declaring `true` is rejected until implemented.
+ * @property {boolean} [comments]
+ * @property {boolean} [browserCookieFallback]
+ * @property {boolean} [mediaOptional]
+ * @property {boolean} [timeRange]
+ * @property {boolean} [contentClaim]
  */
 
 /**
  * @typedef {Object} SourceAdapter
- * @property {string} id - stable source identifier (e.g. "youtube")
- * @property {readonly string[]} hosts - owned hosts; the registry's keys
- * @property {string|null} extractorArgs - acquisition extractor args, or null
- * @property {string|null} allowedExtractors - acquisition extractor allow-list
- *   for this source's URLs (`--use-extractors` value), or null for no
- *   restriction. A source whose upstream extractor can delegate to foreign
- *   URLs MUST declare one so the delegation is refused without any fetch
- *   (SSRF guard); every probe/acquire/preflight invocation consumes it.
- * @property {CaptionClass} captionClass - declared caption provenance class,
- *   consumed by the shared caption-selection ladder
- *   (`acquisition/select-caption.js`); must be one of {@link CAPTION_CLASSES}
+ * @property {string} id
+ * @property {readonly string[]} hosts
+ * @property {string|null} extractorArgs
+ * @property {string|null} allowedExtractors
+ * @property {CaptionClass} captionClass
+ * @property {string} [subLangs]
+ * @property {boolean} [omitAutoSubs]
+ * @property {(detail: string) => boolean} [isMedialessRefusal]
  * @property {SourceErrorPatterns} errorPatterns
- * @property {TranscriptStrategy} transcriptStrategy - per-source default;
- *   pipeline-overridable
+ * @property {TranscriptStrategy} transcriptStrategy
  * @property {SourceCapabilities} capabilities
  * @property {MatchUrlFn} matchUrl
  * @property {ExtractSliceKeyFn} extractSliceKey
@@ -346,11 +266,6 @@ export function primaryEntry(envelope) {
 
 /** @typedef {SourceAdapter} SourceAdapterSpec */
 
-/**
- * The required methods and their declared parameter counts. Arity is enforced
- * at runtime because the type lane accepts too-few-parameters silently
- * (`checkJs` with `strict: false`).
- */
 export const REQUIRED_METHOD_ARITY = Object.freeze({
   matchUrl: 1,
   extractSliceKey: 2,
@@ -359,19 +274,8 @@ export const REQUIRED_METHOD_ARITY = Object.freeze({
   acceptForEnqueue: 1,
 });
 
-/**
- * The required-method list: exactly {@link REQUIRED_METHOD_ARITY}'s keys, in
- * declaration order. Derived so a method can never be declared in one of the
- * two tables and silently unchecked in the other.
- *
- * That derivation makes key order load-bearing: `validateAdapter` reports
- * violations in this order, so reordering the entries of REQUIRED_METHOD_ARITY
- * reorders its output too. Callers that assert on the whole violations array,
- * rather than on membership, will see that reordering.
- */
 export const REQUIRED_METHODS = Object.freeze(Object.keys(REQUIRED_METHOD_ARITY));
 
-/** The transcript-strategy vocabulary ({@link TranscriptStrategy}). */
 export const TRANSCRIPT_STRATEGIES = Object.freeze(
   /** @type {readonly TranscriptStrategy[]} */ (["captions", "captions+repair", "asr"]),
 );
@@ -387,13 +291,19 @@ const HOST_KEY_PATTERN = /^[a-z0-9][a-z0-9.-]*$/;
 const ADAPTER_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 
 /**
- * Validate an adapter spec against the contract. Returns violation messages
- * (empty when valid). Pure — no I/O.
- *
+ * @param {string} hostname
+ * @param {string} host
+ * @returns {boolean}
+ */
+export function hostnameMatches(hostname, host) {
+  const normalized = hostname.toLowerCase().replace(/\.$/, "");
+  return normalized === host || normalized.endsWith(`.${host}`);
+}
+
+/**
  * @param {object} spec
  * @returns {string[]}
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: single exhaustive contract walk; splitting would scatter the contract
 export function validateAdapter(spec) {
   /** @type {string[]} */
   const violations = [];
@@ -497,9 +407,6 @@ export function validateAdapter(spec) {
 }
 
 /**
- * Validate and freeze an adapter spec. Throws on any contract violation.
- * Performs no network or filesystem I/O.
- *
  * @param {SourceAdapterSpec} spec
  * @returns {SourceAdapter}
  */

@@ -104,26 +104,27 @@ refreshed before they're taught. See the skill body for the full pedagogy.
 
 ## Configuration
 
-All settings are optional, with defaults that preserve zero-config behavior:
-
-| Setting | Type | Default | What it does |
-| --- | --- | --- | --- |
-| `explain_starting_rung` | string | `plain` | Where `explain` starts: `plain` (an everyday analogy, higher rungs on request) or `peer` (a precise definition and full detail, with the plain version offered). A repository can set it for everyone in `docs/conventions/education.yaml`, which wins; keys and layers: [`reference/config.md`](reference/config.md). |
-| `medium` | string | `auto` | Where `illustrate`'s page and `teach`'s topic lessons go, weighed by the shared medium resolver (`lib/view-settings.mjs`) against the repository's `docs/conventions/rendered-views.yaml` and its untracked `rendered-views.local.yaml`. `auto` keeps each skill's shipped default. A team file can keep a view local but never publishes it. |
-| `quiz_policy` | string | `on-request` | When `quiz-me` offers a quiz: `off` (never), `on-request` (only when asked), `always` (after each completed change), `above-threshold` (when the change is large). Offer cadence only, a report is never generated without your confirmation. Unknown values act as `on-request`. |
-| `report_library_dir` | directory | *(unset)* | Where `quiz-me` stores reports. Unset uses the plugin's own `${CLAUDE_PLUGIN_DATA}`; set it to a corpus checkout to redirect the library root there. Reports never land in the repo you are working in. |
-| `workspace_root` | directory | *(unset)* | Where `teach` roots learning workspaces. Unset resolves a ladder: a project declaration, this setting, a one-time ask, the OS Documents `Claude Learning/` home (topic mode only), then `${CLAUDE_PLUGIN_DATA}`. Codebase-mode workspaces stay under plugin data unless explicitly rooted elsewhere. Values inside the repo you are working in are refused. |
+All settings are optional, with defaults that preserve zero-config behavior; the options reference
+below lists each one.
 
 Configure them through the `/plugin` dialog, or headless at install time with
-`claude plugin install education@<marketplace> --config quiz_policy=always`. A literal
-non-home `report_library_dir` may be rejected by the hardcoded-path guardrails until
-the #798 path-indirection work lands.
+`claude plugin install education@<marketplace> --config quiz_policy=always`. The
+hardcoded-path guardrails may block a literal non-home `report_library_dir`; `quiz-me` then
+reports the block and falls back to the `${CLAUDE_PLUGIN_DATA}` default.
 
 Run `/education:setup` to validate the effective `quiz_policy`, report-library root,
 teach workspace root and `explain_starting_rung` without reading settings files;
 `/education:setup apply` writes the repository's `docs/conventions/education.yaml`.
 
 ### Option details
+
+**`explain_starting_rung`.** A repository can set it for everyone in
+`docs/conventions/education.yaml`, which wins; keys and layers:
+[`reference/config.md`](reference/config.md).
+
+**`medium`.** The shared medium resolver (`lib/view-settings.mjs`) weighs it against the
+repository's `docs/conventions/rendered-views.yaml` and its untracked `rendered-views.local.yaml`.
+A team file can keep a view local but never publishes it.
 
 **`quiz_policy`.** A value outside the four the picker offers is treated as `on-request` at
 runtime.

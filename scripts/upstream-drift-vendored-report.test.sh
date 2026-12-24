@@ -35,15 +35,19 @@ REPORT=""
 BROKEN=""
 SUMMARY=""
 
+capture() {
+  OUT="$("$@" 2>&1)"
+  CODE=$?
+}
+
 run_sut() {
   local table="$1" dir
   shift
   dir="$(mktemp -d "$TMP/run.XXXXXX")" || exit 2
   REPORT="$dir/vendored.txt" BROKEN="$dir/broken-contract.txt" SUMMARY="$dir/summary.md"
   : >"$SUMMARY"
-  OUT="$(env GITHUB_STEP_SUMMARY="$SUMMARY" GH_TOKEN=secret-a GITHUB_TOKEN=secret-b \
-    bash "$SUT" --table "$table" --output "$REPORT" --broken-contract "$BROKEN" "$@" 2>&1)"
-  CODE=$?
+  capture env GITHUB_STEP_SUMMARY="$SUMMARY" GH_TOKEN=secret-a GITHUB_TOKEN=secret-b \
+    bash "$SUT" --table "$table" --output "$REPORT" --broken-contract "$BROKEN" "$@"
 }
 
 table() {
@@ -135,15 +139,13 @@ expect_eq "files-only: the mark never reaches the script's arguments" "$(cat "$T
 table "$TMP/t-bad" "acme/clean|$S/clean.sh|" "not an id|$S/drift.sh|"
 dir="$(mktemp -d "$TMP/stale.XXXXXX")"
 printf 'page repo=old/report pin=unknown head=unknown status=clean path=x\n' >"$dir/vendored.txt"
-OUT="$(bash "$SUT" --table "$TMP/t-bad" --output "$dir/vendored.txt" --broken-contract "$dir/broken.txt" 2>&1)"
-CODE=$?
+capture bash "$SUT" --table "$TMP/t-bad" --output "$dir/vendored.txt" --broken-contract "$dir/broken.txt"
 expect_code "unfinished: exit 2" 2
 if [[ ! -e "$dir/vendored.txt" ]]; then pass "unfinished: no output file, a stale one removed"; else bad "unfinished: no output file, a stale one removed" "$(cat "$dir/vendored.txt")"; fi
 mkdir -p "$TMP/bin" "$TMP/ghlog"
 printf '%s\n' '#!/usr/bin/env bash' "printf '%s\n' \"\$*\" >>\"$TMP/ghlog/calls\"" 'exit 0' >"$TMP/bin/gh"
 chmod +x "$TMP/bin/gh"
-OUT="$(env PATH="$TMP/bin:$PATH" RUNNER_TEMP='' bash "$FILER" "$dir/vendored.txt" 2>&1)"
-CODE=$?
+capture env PATH="$TMP/bin:$PATH" RUNNER_TEMP='' bash "$FILER" "$dir/vendored.txt"
 expect_code "unfinished: the filer exits 2 on the absent report" 2
 expect_eq "unfinished: the filer made no gh call" "$(cat "$TMP/ghlog/calls" 2>/dev/null)" ""
 
@@ -159,8 +161,7 @@ table "$TMP/t-flag" "acme/x|-rf|"
 run_sut "$TMP/t-flag"
 expect_code "path starting with a dash: exit 2" 2
 
-OUT="$(bash "$SUT" --list 2>&1)"
-CODE=$?
+capture bash "$SUT" --list
 expect_code "--list: exit 0" 0
 expect_eq "--list: the six rows of D6" "$(cut -d' ' -f1 <<<"$OUT")" \
   "playwright/playwright
@@ -177,15 +178,12 @@ expect_eq "--list: every row's check script exists" "$missing" ""
 expect_has "--list: good-css row names its check script" "$OUT" \
   "vojtaholik/good-css plugins/user-interface/scripts/check-good-css-drift.sh"
 
-OUT="$(bash "$SUT" --help 2>&1)"
-CODE=$?
+capture bash "$SUT" --help
 expect_code "--help: exit 0" 0
 expect_has "--help: prints usage" "$OUT" "usage:"
-OUT="$(bash "$SUT" --broken-contract "$TMP/b" 2>&1)"
-CODE=$?
+capture bash "$SUT" --broken-contract "$TMP/b"
 expect_code "no --output: exit 2" 2
-OUT="$(bash "$SUT" --output "$TMP/o" 2>&1)"
-CODE=$?
+capture bash "$SUT" --output "$TMP/o"
 expect_code "no --broken-contract: exit 2" 2
 run_sut "$TMP/t-basic" --row-timeout 0
 expect_code "--row-timeout 0: exit 2" 2

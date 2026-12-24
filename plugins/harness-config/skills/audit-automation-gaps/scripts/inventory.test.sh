@@ -10,15 +10,6 @@ INVENTORY="$SCRIPT_DIR/inventory.sh"
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi
-}
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "expected NOT to contain: $3" ;;
-    *) pass "$1" ;;
-  esac
-}
 assert_line() {
   if grep -Fxq -- "$3" <<<"$2"; then
     pass "$1"
@@ -34,8 +25,13 @@ row6() {
     awk -v want="$1" '$1 == want { printf "%s %s %s %s %s %s", $1, $2, $3, $4, $5, $6; exit }'
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
+
+inv() {
+  INVENTORY_PROJECT_DIR="$1" INVENTORY_USER_SETTINGS="${2:-$WORK/none.json}" \
+    INVENTORY_MANAGED_PATH="${3:-$WORK/managed-absent/managed-settings.json}" bash "$INVENTORY" 2>/dev/null
+}
 
 rc=0
 help_out="$(bash "$INVENTORY" --help 2>/dev/null)" || rc=$?
@@ -105,11 +101,9 @@ printf '%s\n' '{"mcpServers":{"alpha":{},"beta":{}}}' >"$GOLD/.mcp.json"
 printf '%s\n' '{"plugins":[{"name":"a"},{"name":"b","defaultEnabled":false},{"name":"c"}]}' \
   >"$GOLD/.claude-plugin/marketplace.json"
 
-gold_out="$(INVENTORY_PROJECT_DIR="$GOLD" INVENTORY_USER_SETTINGS="$GOLD/user-settings.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+gold_out="$(inv "$GOLD" "$GOLD/user-settings.json")"
 rc=0
-gold_out2="$(INVENTORY_PROJECT_DIR="$GOLD" INVENTORY_USER_SETTINGS="$GOLD/user-settings.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)" || rc=$?
+gold_out2="$(inv "$GOLD" "$GOLD/user-settings.json")" || rc=$?
 assert_exit "golden fixture run exits 0" 0 "$rc"
 assert_eq "golden output is deterministic across runs" "$gold_out" "$gold_out2"
 
@@ -153,13 +147,11 @@ assert_not_contains "project settings are not conditional" \
 gold_lines="$(printf '%s\n' "$gold_out" | wc -l | tr -d ' ')"
 assert_eq "golden output is exactly the count table" 35 "$gold_lines"
 
-managed_present_out="$(INVENTORY_PROJECT_DIR="$GOLD" INVENTORY_USER_SETTINGS="$GOLD/user-settings.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-present/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+managed_present_out="$(inv "$GOLD" "$GOLD/user-settings.json" "$WORK/managed-present/managed-settings.json")"
 assert_eq "a managed policy that exists is present, with its counts" \
   "managed-policy present standing 1 0 0" "$(row6 managed-policy "$managed_present_out")"
 
-managed_dir_out="$(INVENTORY_PROJECT_DIR="$GOLD" INVENTORY_USER_SETTINGS="$GOLD/user-settings.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-present" bash "$INVENTORY" 2>/dev/null)"
+managed_dir_out="$(inv "$GOLD" "$GOLD/user-settings.json" "$WORK/managed-present")"
 assert_eq "a managed path that is a directory is unreadable, not absent" \
   "managed-policy unreadable standing 1 - -" "$(row6 managed-policy "$managed_dir_out")"
 
@@ -177,8 +169,7 @@ printf '#!/bin/sh\n' >"$LINKED/real/hooks/h.sh"
 ln -s "$LINKED/real/skills" "$LINKED/.claude/skills"
 ln -s "$LINKED/real/agents" "$LINKED/.claude/agents"
 ln -s "$LINKED/real/hooks" "$LINKED/.claude/hooks"
-linked_out="$(INVENTORY_PROJECT_DIR="$LINKED" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+linked_out="$(inv "$LINKED")"
 assert_eq "a symlinked .claude/skills is walked" \
   "skill-frontmatter present conditional 1 1 -" "$(row6 skill-frontmatter "$linked_out")"
 assert_eq "a symlinked .claude/agents is walked" \
@@ -203,8 +194,7 @@ for shape in dangling file; do
       file) printf 'not a directory\n' >"$U/.claude/$scope" ;;
       *) ;;
     esac
-    u_out="$(INVENTORY_PROJECT_DIR="$U" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-      INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+    u_out="$(inv "$U")"
     if [[ "$rowlabel" != "-" ]]; then
       assert_eq "an unreadable .claude/$scope ($shape) row is not absent with a 0" \
         "$want_row" "$(row6 "$rowlabel" "$u_out")"
@@ -222,12 +212,19 @@ mkdir -p "$PLAINROOT" "$MD/managed-settings.d"
 printf '%s\n' '{"hooks":{}}' >"$MD/managed-settings.json"
 printf '%s\n' '{"hooks":{}}' >"$MD/managed-settings.d/10-a.json"
 printf '%s\n' '{"hooks":{}}' >"$MD/managed-settings.d/20-b.json"
-md_ok_out="$(INVENTORY_PROJECT_DIR="$PLAINROOT" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$MD/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+md_ok_out="$(inv "$PLAINROOT" "" "$MD/managed-settings.json")"
 assert_contains "a readable managed-settings.d reports its exact file count" "$md_ok_out" \
   "managed-settings.d exists at $MD/managed-settings.d with 2 drop-in file(s)"
 assert_eq "readable drop-ins are probed by the managed-policy row" \
   "managed-policy present standing 3 0 0" "$(row6 managed-policy "$md_ok_out")"
+
+MDU="$WORK/managed-dropin-unparsed"
+mkdir -p "$MDU/managed-settings.d"
+printf '{bad\n' >"$MDU/managed-settings.d/10-a.json"
+mdu_out="$(INVENTORY_PROJECT_DIR="$PLAINROOT" INVENTORY_USER_SETTINGS="$GOLD/user-settings.json" \
+  INVENTORY_MANAGED_PATH="$MDU/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+assert_eq "an unparsable drop-in without a base file is not reported absent" \
+  "managed-policy invalid-json standing 2 - -" "$(row6 managed-policy "$mdu_out")"
 
 MDH="$WORK/managed-dropin-hooks"
 mkdir -p "$MDH/managed-settings.d"
@@ -237,8 +234,7 @@ printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"comma
   >"$MDH/managed-settings.d/10-a.json"
 printf '%s\n' '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"c"}]}]}}' \
   >"$MDH/managed-settings.d/20-b.json"
-mdh_out="$(INVENTORY_PROJECT_DIR="$PLAINROOT" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$MDH/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+mdh_out="$(inv "$PLAINROOT" "" "$MDH/managed-settings.json")"
 assert_eq "drop-in handlers reach the managed-policy row" \
   "managed-policy present standing 3 3 4" "$(row6 managed-policy "$mdh_out")"
 assert_contains "the drop-in note says the row counts them" "$mdh_out" \
@@ -248,8 +244,7 @@ MDNB="$WORK/managed-dropin-nobase"
 mkdir -p "$MDNB/managed-settings.d"
 printf '%s\n' '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"a"},{"type":"command","command":"b"}]}]}}' \
   >"$MDNB/managed-settings.d/10-a.json"
-mdnb_out="$(INVENTORY_PROJECT_DIR="$PLAINROOT" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$MDNB/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+mdnb_out="$(inv "$PLAINROOT" "" "$MDNB/managed-settings.json")"
 assert_eq "drop-ins without a base file are still counted" \
   "managed-policy present standing 2 1 2" "$(row6 managed-policy "$mdnb_out")"
 
@@ -258,8 +253,7 @@ mkdir -p "$MDMAL/managed-settings.d"
 printf '%s\n' '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"base"}]}]}}' \
   >"$MDMAL/managed-settings.json"
 printf '%s\n' '{"hooks":"oops"}' >"$MDMAL/managed-settings.d/10-a.json"
-mdmal_out="$(INVENTORY_PROJECT_DIR="$PLAINROOT" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$MDMAL/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+mdmal_out="$(inv "$PLAINROOT" "" "$MDMAL/managed-settings.json")"
 assert_eq "a malformed drop-in makes the managed counts floors" \
   "managed-policy present standing 2 1+invalid-json 1+invalid-json" \
   "$(row6 managed-policy "$mdmal_out")"
@@ -270,8 +264,7 @@ MDBAD="$WORK/managed-dropin-bad"
 mkdir -p "$MDBAD"
 printf '%s\n' '{"hooks":{}}' >"$MDBAD/managed-settings.json"
 ln -s "$MDBAD/gone" "$MDBAD/managed-settings.d"
-md_bad_out="$(INVENTORY_PROJECT_DIR="$PLAINROOT" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$MDBAD/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+md_bad_out="$(inv "$PLAINROOT" "" "$MDBAD/managed-settings.json")"
 assert_contains "an unreadable managed-settings.d is named, not passed over" "$md_bad_out" \
   "managed-settings.d exists at $MDBAD/managed-settings.d but could not be traversed (unreadable)"
 assert_not_contains "an unreadable managed-settings.d publishes no file count" "$md_bad_out" \
@@ -291,8 +284,7 @@ done
 printf '#!/bin/sh\n' >"$SELFPLUG/node_modules/dep/hooks/vendored.sh"
 mkdir -p "$SELFPLUG/node_modules/dep/.claude-plugin"
 printf '%s\n' '{"name":"dep"}' >"$SELFPLUG/node_modules/dep/.claude-plugin/plugin.json"
-selfplug_out="$(INVENTORY_PROJECT_DIR="$SELFPLUG" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+selfplug_out="$(inv "$SELFPLUG")"
 assert_line "a vendored plugin manifest is not a plugin root" "$selfplug_out" \
   "  plugin roots         1"
 assert_line ".git/hooks samples are not this repository's hook scripts" "$selfplug_out" \
@@ -305,8 +297,7 @@ for badhooks in '"oops"' '5' 'true' '[1,2]' 'null'; do
   rm -rf "$BAD"
   mkdir -p "$BAD/.claude"
   printf '{"hooks":%s}\n' "$badhooks" >"$BAD/.claude/settings.json"
-  bad_hooks_out="$(INVENTORY_PROJECT_DIR="$BAD" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-    INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+  bad_hooks_out="$(inv "$BAD")"
   case "$badhooks" in
     'null')
       assert_eq "a null hooks key is an empty hook block: $badhooks" \
@@ -325,8 +316,7 @@ BADMAN="$WORK/badmanifest"
 mkdir -p "$BADMAN/p/.claude-plugin" "$BADMAN/p/hooks"
 printf '%s\n' '{"name":"p"}' >"$BADMAN/p/.claude-plugin/plugin.json"
 printf '%s\n' '{"hooks":"oops"}' >"$BADMAN/p/hooks/hooks.json"
-badman_out="$(INVENTORY_PROJECT_DIR="$BADMAN" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+badman_out="$(inv "$BADMAN")"
 assert_eq "a wrong-shaped plugin manifest is still probed" \
   "plugin-hooks-json present standing 1 0 0" "$(row6 plugin-hooks-json "$badman_out")"
 assert_contains "a wrong-shaped plugin manifest is named" "$badman_out" \
@@ -346,8 +336,7 @@ printf '%s\n' '{"description":"d","hooks":{"Stop":[{"hooks":[{"type":"command","
 printf '%s\n' '{"description":"d","modules":["./register.tsx"]}' >"$MODS/v2only/hooks/hooks.json"
 printf '%s\n' '{"description":"d","modules":["./register.tsx"],"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"e"}]}]}}' \
   >"$MODS/v2mixed/hooks/hooks.json"
-mods_out="$(INVENTORY_PROJECT_DIR="$MODS" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+mods_out="$(inv "$MODS")"
 assert_eq "v1 and v2 module-format manifests are all read" \
   "plugin-hooks-json present standing 4 3 4" "$(row6 plugin-hooks-json "$mods_out")"
 assert_not_contains "a v2 module-format manifest is not a parse error" "$mods_out" \
@@ -360,8 +349,7 @@ assert_contains "module-loading manifests are counted in the notes" "$mods_out" 
 BADCAT="$WORK/badcatalog"
 mkdir -p "$BADCAT/.claude-plugin"
 printf '%s\n' '{"plugins":"seventeen"}' >"$BADCAT/.claude-plugin/marketplace.json"
-badcat_out="$(INVENTORY_PROJECT_DIR="$BADCAT" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+badcat_out="$(inv "$BADCAT")"
 assert_line "a wrong-typed catalog is invalid-json, not an entry count" "$badcat_out" \
   "  catalog    invalid-json .claude-plugin/marketplace.json (plugins is not an array)"
 assert_not_contains "a wrong-typed catalog publishes no entry count" "$badcat_out" "entries, "
@@ -369,8 +357,7 @@ assert_not_contains "a wrong-typed catalog publishes no entry count" "$badcat_ou
 BADEP="$WORK/badenabled"
 mkdir -p "$BADEP/.claude"
 printf '%s\n' '{"enabledPlugins":"all"}' >"$BADEP/.claude/settings.json"
-bad_ep_out="$(INVENTORY_PROJECT_DIR="$BADEP" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+bad_ep_out="$(inv "$BADEP")"
 assert_contains "a wrong-typed enabledPlugins is invalid-json" "$bad_ep_out" \
   "enabledPlugins holds string, not an object"
 assert_not_contains "a wrong-typed enabledPlugins is not 0 true, 0 false" "$bad_ep_out" \
@@ -379,8 +366,7 @@ assert_not_contains "a wrong-typed enabledPlugins is not 0 true, 0 false" "$bad_
 MCPBAD="$WORK/mcp-badtype"
 mkdir -p "$MCPBAD"
 printf '%s\n' '{"mcpServers":"oops"}' >"$MCPBAD/.mcp.json"
-mcp_bad_out="$(INVENTORY_PROJECT_DIR="$MCPBAD" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+mcp_bad_out="$(inv "$MCPBAD")"
 assert_line "a wrong-typed mcpServers key is a floor, not a zero" "$mcp_bad_out" \
   "  mcp servers          0+invalid-json across 1 .mcp.json file(s)"
 assert_not_contains "a wrong-typed mcpServers key never reports 0 across 0" "$mcp_bad_out" \
@@ -388,8 +374,7 @@ assert_not_contains "a wrong-typed mcpServers key never reports 0 across 0" "$mc
 
 MCPDIR="$WORK/mcp-notafile"
 mkdir -p "$MCPDIR/.mcp.json"
-mcp_dir_out="$(INVENTORY_PROJECT_DIR="$MCPDIR" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+mcp_dir_out="$(inv "$MCPDIR")"
 assert_line "an unreadable .mcp.json is examined and reported unreadable" "$mcp_dir_out" \
   "  mcp servers          0+unreadable across 1 .mcp.json file(s)"
 assert_contains "an unreadable .mcp.json is explained" "$mcp_dir_out" \
@@ -400,8 +385,7 @@ mkdir -p "$MCPMIX/p/.claude-plugin"
 printf '%s\n' '{"name":"p"}' >"$MCPMIX/p/.claude-plugin/plugin.json"
 printf '%s\n' 'not json at all' >"$MCPMIX/p/.mcp.json"
 printf '%s\n' '{"mcpServers":{"alpha":{},"beta":{}}}' >"$MCPMIX/.mcp.json"
-mcp_mix_out="$(INVENTORY_PROJECT_DIR="$MCPMIX" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+mcp_mix_out="$(inv "$MCPMIX")"
 assert_line "a broken plugin .mcp.json floors the total without losing the read one" \
   "$mcp_mix_out" "  mcp servers          2+invalid-json across 2 .mcp.json file(s)"
 assert_contains "the broken plugin .mcp.json is named" "$mcp_mix_out" \
@@ -412,8 +396,7 @@ nl_dir="$NL/.claude/skills/we
 ird"
 mkdir -p "$nl_dir"
 printf -- '---\nname: n\nhooks:\n  PreToolUse:\n    - q\n---\nbody\n' >"$nl_dir/SKILL.md"
-nl_out="$(INVENTORY_PROJECT_DIR="$NL" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+nl_out="$(inv "$NL")"
 assert_eq "a newline in a path is one skill, and its hooks block is seen" \
   "skill-frontmatter present conditional 1 1 -" "$(row6 skill-frontmatter "$nl_out")"
 assert_line "a newline in a path does not double the components count" "$nl_out" \
@@ -439,9 +422,7 @@ absent_out="$(INVENTORY_PROJECT_DIR="$FIX" INVENTORY_USER_SETTINGS="$WORK/nope.j
 assert_eq "missing settings report absent" \
   "user-settings absent standing 1 - -" "$(row6 user-settings "$absent_out")"
 
-nojq_out="$(INVENTORY_PROJECT_DIR="$GOLD" INVENTORY_JQ="jq-that-does-not-exist" \
-  INVENTORY_USER_SETTINGS="$GOLD/user-settings.json" \
-  INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+nojq_out="$(INVENTORY_JQ="jq-that-does-not-exist" inv "$GOLD" "$GOLD/user-settings.json")"
 assert_eq "missing jq reports skipped, and no handler count" \
   "project-settings skipped standing 1 - -" "$(row6 project-settings "$nojq_out")"
 assert_eq "missing jq skips the plugin manifests too" \
@@ -515,8 +496,7 @@ if command -v git >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
     printf '#!/bin/sh\n' >"$CLONE/hooks/run.test.sh"
     printf '%s\n' '{"mcpServers":{"one":{}}}' >"$CLONE/.mcp.json"
   done
-  gign_out="$(INVENTORY_PROJECT_DIR="$GIGN" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-    INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+  gign_out="$(inv "$GIGN")"
   assert_line "gitignored nested clone: its manifest is not a plugin root" "$gign_out" \
     "  plugin roots         1"
   assert_line "gitignored nested clone: its skill is not counted; ignored .claude/ still is" "$gign_out" \
@@ -534,8 +514,7 @@ if command -v git >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   assert_contains "gitignored nested clone: the skip is stated in the notes" "$gign_out" \
     "git-ignored path(s) outside .claude/ skipped"
   assert_not_contains "a non-git root states no git-ignored skip" "$gold_out" "git-ignored"
-  gign_md_out="$(INVENTORY_PROJECT_DIR="$GIGN" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-    INVENTORY_MANAGED_PATH="$MDH/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+  gign_md_out="$(inv "$GIGN" "" "$MDH/managed-settings.json")"
   assert_eq "git top level: managed drop-ins outside the repository are still read" \
     "managed-policy present standing 3 3 4" "$(row6 managed-policy "$gign_md_out")"
 
@@ -550,8 +529,7 @@ if command -v git >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
   git -C "$GSUB/plug/vendor/sub" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false \
     commit -q -m init
   git -C "$GSUB" add -A 2>/dev/null
-  gsub_out="$(INVENTORY_PROJECT_DIR="$GSUB" INVENTORY_USER_SETTINGS="$WORK/none.json" \
-    INVENTORY_MANAGED_PATH="$WORK/managed-absent/managed-settings.json" bash "$INVENTORY" 2>/dev/null)"
+  gsub_out="$(inv "$GSUB")"
   assert_line "embedded repository: a failed git-ignore check drops no path" "$gsub_out" \
     "  skills               2 SKILL.md"
   assert_contains "embedded repository: the failed git-ignore check is stated" "$gsub_out" \

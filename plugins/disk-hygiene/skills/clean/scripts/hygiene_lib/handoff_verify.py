@@ -1,5 +1,3 @@
-"""Read-only manual-handoff revalidation and emptied-container verification."""
-
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -17,8 +15,10 @@ from hygiene_lib.constants import (
 )
 from hygiene_lib.handles import handle_state_contest_reason
 from hygiene_lib.plan_preview import (
+    candidate_handle_state_or_unverified,
     resolve_snapshot_target,
     snapshot_truncated_paths,
+    tracked_blocker_or_unverified,
 )
 from hygiene_lib.platform_fs import IO_AND_SUBPROCESS_ERRORS
 from hygiene_lib.policy_rules import snapshot_protected_exact_names
@@ -92,6 +92,17 @@ def lstat_failure_verdict(relative: str, exc: OSError) -> dict[str, Any]:
     return {"path": relative, "verdict": "contested", "reasons": [reason]}
 
 
+def _verdict_item(
+    relative: str, drifted: set[str], contested: set[str]
+) -> dict[str, Any]:
+    verdict = "drifted" if drifted else "contested" if contested else "clear"
+    return {
+        "path": relative,
+        "verdict": verdict,
+        "reasons": sorted(drifted) + sorted(contested),
+    }
+
+
 @dataclass(frozen=True)
 class _VerifyContext:
     target: Path
@@ -110,31 +121,12 @@ def _probe_container_live_state(
     drifted: set[str],
     contested: set[str],
 ) -> None:
-    current_paths: set[str] | None = None
-    try:
-        found_paths = engine.current_descendants(target, path)
-    except PermissionError:
-        contested.add("needs-elevation")
-    except (OSError, HygieneError):
-        contested.add("filesystem-state-unverified")
-    else:
-        current_paths = found_paths
-        if found_paths - expected_paths:
-            drifted.add("changed-since-scan")
-    try:
-        vcs = engine.tracked_blocker(path, target)
-    except IO_AND_SUBPROCESS_ERRORS:
-        vcs = "vcs-state-unverified"
-    if vcs:
-        contested.add(vcs)
-    handle_paths = current_paths if current_paths is not None else expected_paths
-    try:
-        state, detail = engine.candidate_handle_state(target, path, handle_paths)
-    except IO_AND_SUBPROCESS_ERRORS:
-        state, detail = "unverified", "handle-probe-failed"
-    handle_reason = handle_state_contest_reason(state, detail)
-    if handle_reason is not None:
-        contested.add(handle_reason)
+    current_paths = _current_handoff_paths(
+        target, path, expected_paths, False, contested
+    )
+    if current_paths - expected_paths:
+        drifted.add("changed-since-scan")
+    _probe_handoff_vcs_and_handles(target, path, current_paths, False, contested)
 
 
 def verify_emptied_container(ctx: _VerifyContext, relative: str) -> dict[str, Any]:
@@ -160,11 +152,8 @@ def verify_emptied_container(ctx: _VerifyContext, relative: str) -> dict[str, An
         _probe_container_live_state(
             ctx.target, path, expected_paths, drifted, contested
         )
-    verdict = "drifted" if drifted else "contested" if contested else "clear"
     return {
-        "path": relative,
-        "verdict": verdict,
-        "reasons": sorted(drifted) + sorted(contested),
+        **_verdict_item(relative, drifted, contested),
         **protection_matches_field(consumer_matches),
     }
 
@@ -258,16 +247,10 @@ def _probe_handoff_vcs_and_handles(
     evidence_verified: bool,
     contested: set[str],
 ) -> None:
-    try:
-        vcs = engine.tracked_blocker(path, target)
-    except IO_AND_SUBPROCESS_ERRORS:
-        vcs = "vcs-state-unverified"
+    vcs = tracked_blocker_or_unverified(path, target)
     if vcs and not (evidence_verified and vcs == "vcs-tracked-content"):
         contested.add(vcs)
-    try:
-        state, detail = engine.candidate_handle_state(target, path, expected_paths)
-    except IO_AND_SUBPROCESS_ERRORS:
-        state, detail = "unverified", "handle-probe-failed"
+    state, detail = candidate_handle_state_or_unverified(target, path, expected_paths)
     handle_reason = handle_state_contest_reason(state, detail)
     if handle_reason is not None:
         contested.add(handle_reason)
@@ -321,14 +304,10 @@ def _verify_single_handoff_path(
         known_system_roots=ctx.known_system_roots,
         node_cache=node_cache,
     )
-    truncated = overlaps_truncated(relative, ctx.truncated_paths)
     overlapping_truncations = {
-        name
-        for name in ctx.truncated_paths
-        if name == relative
-        or name.startswith(relative + "/")
-        or relative.startswith(name + "/")
+        name for name in ctx.truncated_paths if overlaps_truncated(relative, {name})
     }
+    truncated = bool(overlapping_truncations)
     configured_git_truncations = {
         (PurePosixPath(repository) / GIT_METADATA_NAME).as_posix()
         for repository in candidate_evidence
@@ -386,11 +365,8 @@ def _verify_single_handoff_path(
         _probe_handoff_vcs_and_handles(
             ctx.target, path, expected_paths, evidence_verified, contested
         )
-    verdict = "drifted" if drifted else "contested" if contested else "clear"
     item: dict[str, Any] = {
-        "path": relative,
-        "verdict": verdict,
-        "reasons": sorted(drifted) + sorted(contested),
+        **_verdict_item(relative, drifted, contested),
         **protection_matches_field(consumer_matches),
     }
     if evidence_result is not None:
@@ -452,7 +428,6 @@ def handoff_verify_blocks(result: dict[str, Any]) -> bool:
 
 
 def removal_sort_key(relative: str) -> tuple[int, str]:
-    """Bottom-up ordering key: deeper paths sort later."""
     return (len(PurePosixPath(relative).parts), relative)
 
 
@@ -461,7 +436,6 @@ def removal_entries(relative: str, entries: dict[str, dict[str, Any]]) -> list[s
 
 
 def handoff_removal() -> tuple[str, list[str]]:
-    """How this host removes a handoff-apply path, and what blocks that."""
     if engine.os_key() == "windows":
         return HANDOFF_REMOVAL_RECYCLE, []
     return HANDOFF_REMOVAL_UNLINK, engine.execution_blockers()
@@ -470,7 +444,6 @@ def handoff_removal() -> tuple[str, list[str]]:
 def handoff_tier_refusals(
     entries: dict[str, dict[str, Any]], approved: list[str], tier: str
 ) -> list[str]:
-    """Each approved path ``tier`` cannot cover, with why; empty when all can."""
     refusals = []
     for relative in approved:
         hints = entries[relative].get("hints")

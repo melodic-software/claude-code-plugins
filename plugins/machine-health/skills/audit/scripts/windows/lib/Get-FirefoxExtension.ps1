@@ -1,23 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Reads the extensions installed in every Firefox profile and returns
-ExtensionRecords plus a ReadState per profile, in the same shape
-Get-ChromiumExtension returns.
-
-.DESCRIPTION
-Profiles come from profiles.ini; each profile's extensions.json addons[] holds
-the installed add-ons. Only type 'extension' is returned (themes, language
-packs and dictionaries are not extensions). Each profile is read inside its
-own guard, so one malformed or oversized file sets that profile's ReadState
-to 'error' and the others still read. A profile that never started has no
-extensions.json: nothing is installed there.
-
-The extensions.json keys, the location names and the signedState integers
-stay inside this file. Read-only, unelevated.
-#>
-
 . (Join-Path $PSScriptRoot 'New-ExtensionRecord.ps1')
 
 $script:FirefoxLocationKind = @{
@@ -39,10 +21,6 @@ $script:FirefoxLocationKind = @{
 $script:FirefoxSignedFloor = 2
 
 function Read-FirefoxProfileList {
-    <#
-    .SYNOPSIS
-    Parses profiles.ini text into { DirName, Path } per [Profile*] section.
-    #>
     [CmdletBinding()]
     [OutputType([object[]])]
     param(
@@ -86,7 +64,11 @@ function ConvertTo-FirefoxRecord {
     $locale = if ($Addon['defaultLocale'] -is [hashtable]) { $Addon['defaultLocale'] } else { @{} }
     $perms = if ($Addon['userPermissions'] -is [hashtable]) { $Addon['userPermissions'] } else { @{} }
     $signedState = 0
-    $signed = if ([int]::TryParse([string]$Addon['signedState'], [ref]$signedState)) { $signedState -ge $script:FirefoxSignedFloor } else { $false }
+    $signed = if ([int]::TryParse([string]$Addon['signedState'], [ref]$signedState)) {
+        $signedState -ge $script:FirefoxSignedFloor
+    } else {
+        $false
+    }
 
     $recordArgs = @{
         Browser        = 'firefox'

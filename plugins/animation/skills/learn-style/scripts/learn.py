@@ -1,29 +1,6 @@
 #!/usr/bin/env python3
-"""Measure a rotoscope work dir (traces plus source drawings) into a style pack's style.json.
-
-usage: learn.py <work> <pack dir> [--cuts T,T,.. | --seg S] [--credit TEXT] [--negative SUMMARY.json ...]
-                [--base-fps N]
-Reads <work>/d/dNNN.json (palette, tone levels, fitted brush) and <work>/src/dNNN.png timed by d/index.json
-(inkstats.py statistics), and writes <pack dir>/style.json. Keys it does not measure (`credit`, `brush`, and the
-judgment knobs `movement`, `camera`, `backgrounds`) are kept from an existing style.json, so a re-run refreshes the
-numbers without losing the author's work.
-
-The check judges a whole film, so bands are learned from film-sized excerpts of the source. The source is cut into
-parts at --cuts (its shots; without --cuts, --seg second segments). An excerpt is a set of parts holding FLOOR to
-1 - FLOOR of the duration, paired with its complement (the rest of the source): every split by shot, both directions.
-The pairs alternate between a calibration half, which sets the bands, and an evaluation half, which only tests them.
-For each statistic the raw band spans the calibration excerpts' values (the median over their drawings; drawings per
-second and offstep over their durations). Its widening, in the statistic's own units, is the largest miss of a
-calibration pair against the band of the other calibration pairs, capped at CLEAR x the smallest distance by which a
---negative film (another style or a near miss) lies outside the raw band, counting each control only at the checked
-row that rejects it most: coverage gives way to discrimination where they conflict. style.json records, per statistic, the widening, the control margins and the calibration and
-evaluation pass rates, and `ref`, the whole source's value, which the distance is measured from. The palette tolerance
-is the encode shift (the largest channel change in the clip's median ink or paper color when its drawings are encoded
-as render.py encodes a scene and decoded again) plus the largest channel difference between an excerpt's median
-color and the clip's, rounded up. Statistics only: no geometry, no per-drawing rows, no frames.
-"""
-
 import argparse
+import functools
 import itertools
 import json
 import math
@@ -31,6 +8,8 @@ import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
+from statistics import mode
+from typing import Any
 
 import numpy as np
 
@@ -58,18 +37,9 @@ FLOOR = 1 / 3
 MAX_SUBSETS = 4096
 
 
-def mode(xs):
-    return Counter(xs).most_common(1)[0][0]
-
-
 def traces(work):
     fs = (
-        [
-            workdir.trace(work, k)
-            for k, *_ in json.loads(workdir.index(work).read_text(encoding="utf-8"))[
-                "drawings"
-            ]
-        ]
+        [workdir.trace(work, k) for k, *_ in workdir.drawings(work)]
         if workdir.index(work).exists()
         else []
     )
@@ -94,21 +64,17 @@ def traces(work):
     }
 
 
-def duration(p):
-    return p[-1]["t"] + p[-1]["hold"] - p[0]["t"]
-
-
 def value(parts, s, base_fps=inkstats.BASE_FPS):
     rows = [r for p in parts for r in p]
     if s == "per_second":
-        return len(rows) / sum(map(duration, parts))
+        return len(rows) / sum(map(inkstats.duration, parts))
     if s == "offstep":
         return inkstats.offstep(rows, base_fps)
     return inkstats.median(rows, s)
 
 
 def pairs(parts):
-    d, n = [duration(p) for p in parts], len(parts)
+    d, n = [inkstats.duration(p) for p in parts], len(parts)
     rest = range(1, n)
     if 2 ** (n - 1) <= MAX_SUBSETS:
         combos = [(0, *c) for k in range(n) for c in itertools.combinations(rest, k)]
@@ -128,6 +94,20 @@ def pairs(parts):
 
 def outside(v, lo, hi):
     return lo - v if v < lo else v - hi if v > hi else 0.0
+
+
+def heldout_miss(cv: list[tuple[int, float]], alone: float) -> float:
+    spans: dict[int, tuple[float, float]] = {}
+    for i, v in cv:
+        lo, hi = spans.get(i, (v, v))
+        spans[i] = min(lo, v), max(hi, v)
+    lows = sorted((lo, i) for i, (lo, _) in spans.items())[:2]
+    highs = sorted(((hi, i) for i, (_, hi) in spans.items()), reverse=True)[:2]
+
+    def other(ends: Any, i: int) -> float:
+        return next((x for x, j in ends if j != i), alone)
+
+    return max(0.0, *(outside(v, other(lows, i), other(highs, i)) for i, v in cv))
 
 
 def main(argv=None):
@@ -173,37 +153,31 @@ def main(argv=None):
     calib, evals = ps[0::2], ps[1::2]
     negs = {n.stem: json.loads(n.read_text(encoding="utf-8")) for n in a.negative}
 
+    @functools.cache
+    def side_value(side, s):
+        return value([parts[j] for j in side], s, a.base_fps)
+
     def vals(group, s):
         return [
             (i, v)
             for i, pair in enumerate(group)
             for side in pair
-            if (v := value([parts[j] for j in side], s, a.base_fps)) is not None
+            if (v := side_value(side, s)) is not None
         ]
 
-    rule, bands, ref, raw = {}, {}, {}, {}
+    rule, bands, ref, raw, controls_at = {}, {}, {}, {}, {}
     for s in [*inkstats.STATS, "per_second", "offstep"]:
         cv = vals(calib, s)
         ref[s] = value(parts, s, a.base_fps)
         if not cv or ref[s] is None:
             continue
         lo, hi = min(min(v for _, v in cv), ref[s]), max(max(v for _, v in cv), ref[s])
-        need = 0.0
-        for i in {i for i, _ in cv}:
-            others = [v for j, v in cv if j != i] or [ref[s]]
-            need = max(
-                need, *(outside(v, min(others), max(others)) for j, v in cv if j == i)
-            )
-        raw[s] = (
-            lo,
-            hi,
-            need,
-            {
-                n: v
-                for n, nm in negs.items()
-                if (v := inkstats.film_value(nm, s)) is not None
-            },
-        )
+        raw[s] = lo, hi, heldout_miss(cv, ref[s])
+        controls_at[s] = {
+            n: v
+            for n, nm in negs.items()
+            if (v := inkstats.film_value(nm, s)) is not None
+        }
     check = [
         s
         for s in CHECK
@@ -211,14 +185,14 @@ def main(argv=None):
     ]
     best = {
         n: max(
-            (s for s in check if n in raw[s][3]),
-            key=lambda s: inkstats.distance(raw[s][3][n], ref[s], *raw[s][:2]),
+            (s for s in check if n in controls_at[s]),
+            key=lambda s: inkstats.distance(controls_at[s][n], ref[s], *raw[s][:2]),
             default=None,
         )
         for n in negs
     }
-    for s, (lo, hi, need, nv) in raw.items():
-        margins = {n: outside(v, lo, hi) for n, v in nv.items()}
+    for s, (lo, hi, need) in raw.items():
+        margins = {n: outside(v, lo, hi) for n, v in controls_at[s].items()}
         clear = [x for n, x in margins.items() if x > 0 and best[n] == s]
         w = min(need, CLEAR * min(clear)) if clear else need
         bands[s] = [round(max(0.0, lo - w), 4), round(hi + w, 4)]
@@ -242,9 +216,8 @@ def main(argv=None):
         sides = [side for pair in group for side in pair]
         ok = sum(
             all(
-                v is None or bands[s][0] <= v <= bands[s][1]
+                (v := side_value(side, s)) is None or bands[s][0] <= v <= bands[s][1]
                 for s in check
-                for v in [value([parts[j] for j in side], s, a.base_fps)]
             )
             for side in sides
         )
@@ -256,16 +229,17 @@ def main(argv=None):
         return np.median([r[k] for r in rs if r[k]], 0)
 
     with tempfile.TemporaryDirectory() as tmp:
-        enc = inkstats.measure(
-            str(
-                render.encode(
-                    controls.held(a.work, workdir.src(a.work)),
-                    "mp4",
-                    inkstats.BASE_FPS,
-                    Path(tmp) / "source.mp4",
-                )
-            )
+        film = render.encode(
+            controls.held(a.work, workdir.src(a.work)),
+            "mp4",
+            inkstats.BASE_FPS,
+            Path(tmp) / "source.mp4",
         )
+        enc = [
+            inkstats.core_colors(rgb)
+            for rgb, _ in inkstats.drawings(film, inkstats.BASE_FPS)
+            if rgb is not None
+        ]
     shift = max(
         float(np.abs(color(enc, k) - m[k]).max()) for k in ("ink_rgb", "paper_rgb")
     )

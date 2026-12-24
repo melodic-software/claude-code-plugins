@@ -2,15 +2,8 @@ import type { EngineInterface } from 'claude-code'
 
 import { DEFAULT_STATE, type State, type Titles } from '../scene/lib.js'
 
-/** The key the bedroom's settings are stored under in the themes plugin's store, named for the theme so another theme's cannot collide. */
 export const STORE_KEY = 'bedroom:saved'
 
-/**
- * What is kept across sessions: the switches, how far back the room sits, the window's shape for clicks, the panels,
- * the titles, the sound's volume and recordings, and the overrides a command stores. A value 0.2 stored, without the
- * newer keys, loads as it was. `shader` is held for the session only: shader off is for diagnosis, so a new session
- * starts with the shader on.
- */
 export type Saved = {
   state: State
   dim: number
@@ -26,19 +19,15 @@ export type Saved = {
   signal?: boolean
   hall?: boolean
   shader?: boolean
-  /** The sound's volume, 0 to 100. */
   volume?: number
-  /** The sound bank's entry each kind plays, by kind (pieces/sound-bank.ts); the kind's default when absent. */
   bank?: Partial<Record<string, string>>
-  /** Whether the room's things (lamp, light, monitor, console, tape, cat) make their sounds; on when absent. */
   objects?: boolean
 }
 
-/** The sound's volume when none is saved, 0 to 100. */
 export const DEFAULT_VOLUME = 70
 export const volumeOf = (kept: Saved): number => kept.volume ?? DEFAULT_VOLUME
+export const objectsOn = (kept: Saved): boolean => kept.objects ?? true
 
-/** The window's width over its height. The backdrop fills the whole app window, so a click is mapped with it. */
 export const DEFAULT_ASPECT = 2000 / 1062
 export const defaults = (): Saved => ({ state: { ...DEFAULT_STATE }, dim: 0, aspect: DEFAULT_ASPECT, glass: 0, blur: 0, titles: {} })
 
@@ -49,7 +38,7 @@ export function current(): Saved {
 }
 
 const number = (value: unknown, fallback: number): number => (typeof value === 'number' && Number.isFinite(value) ? value : fallback)
-const TITLE_KEYS = ['console', 'tape', 'pennant', 'pennant-top'] as const
+export const TITLE_KEYS = ['console', 'tape', 'pennant', 'pennant-top'] as const
 
 function titlesOf(value: unknown): Titles {
   if (typeof value !== 'object' || value === null) return {}
@@ -64,7 +53,6 @@ function bankOf(value: unknown, picks: unknown): Saved['bank'] {
   return (picks as Record<string, unknown>).cicadas === 2 ? { cicadas: 'river' } : undefined
 }
 
-/** The saved value a stored one reads as: each known key checked, a missing or wrong one at its default, `shader` dropped. */
 export function savedOf(stored: unknown): Saved {
   const base = defaults()
   if (typeof stored !== 'object' || stored === null) return base
@@ -86,13 +74,11 @@ export function savedOf(stored: unknown): Saved {
   return loaded
 }
 
-/** Reads the store. */
 export async function load($: EngineInterface): Promise<Saved> {
   saved = savedOf(await $.store.get(STORE_KEY))
   return saved
 }
 
-/** Changes what is kept at once and writes the store, without `shader`; a key given as undefined is cleared. */
 export function save($: EngineInterface, patch: Partial<Saved>): Promise<void> {
   const next: Saved = { ...saved, ...patch }
   for (const key of Object.keys(patch) as (keyof Saved)[]) if (patch[key] === undefined) delete next[key]

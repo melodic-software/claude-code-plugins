@@ -1,27 +1,8 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Render one check result's detail as the compact key/value table each finding
-block carries (reference/shared/report-template.md, the detail slot).
-
-.DESCRIPTION
-The finding block is where a reader decides whether to trust a WARN or CRIT,
-so the evidence has to be in the report, not only in latest.json. Scalars
-render first so counts and markers survive truncation; collections render as
-a count plus a short preview, and full inventories stay in the appendix
-(ConvertTo-AppendixMarkdown). Past -MaxRows the table stops and names how
-many fields remain in latest.json.
-
-Neutrally named: cross-OS algorithm, no Windows-specific logic.
-#>
+. (Join-Path $PSScriptRoot 'ConvertTo-TopMetrics.ps1')
 
 function Format-MarkdownCell {
-    <#
-    .SYNOPSIS
-    One value made safe for a markdown table cell:     pipes escaped, line breaks
-    collapsed, long text cut to -MaxLength with a trailing "...".
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
@@ -45,18 +26,9 @@ function ConvertTo-DetailMarkdown {
 
     if ($null -eq $Detail) { return $null }
 
-    $pairs = [System.Collections.Generic.List[object]]::new()
-    if ($Detail -is [System.Collections.IDictionary]) {
-        foreach ($key in $Detail.Keys) { $pairs.Add([pscustomobject]@{ Key = "$key"; Value = $Detail[$key] }) }
-    } else {
-        foreach ($prop in $Detail.PSObject.Properties) {
-            $pairs.Add([pscustomobject]@{ Key = $prop.Name; Value = $prop.Value })
-        }
-    }
-
     $scalarRows = [System.Collections.Generic.List[string]]::new()
     $collectionRows = [System.Collections.Generic.List[string]]::new()
-    foreach ($p in $pairs) {
+    foreach ($p in (Get-DetailPair -Detail $Detail)) {
         $value = $p.Value
         if ($null -eq $value) { continue }
         $keyCell = '`' + $p.Key + '`'
@@ -65,7 +37,11 @@ function ConvertTo-DetailMarkdown {
             continue
         }
         if ($value -is [System.Collections.IDictionary] -or $value -is [System.Management.Automation.PSCustomObject]) {
-            $names = if ($value -is [System.Collections.IDictionary]) { @($value.Keys) } else { @($value.PSObject.Properties.Name) }
+            $names = if ($value -is [System.Collections.IDictionary]) {
+                @($value.Keys)
+            } else {
+                @($value.PSObject.Properties | ForEach-Object Name)
+            }
             $collectionRows.Add("| $keyCell | $(Format-MarkdownCell -Value ('{' + ($names -join ', ') + '}')) |")
             continue
         }

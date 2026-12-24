@@ -180,7 +180,8 @@ verbatim when coverage is what it lacks.
 
 Common fields: `file`, `function` (`null` for a per-file row), `language`, `values` (measure name to
 number or `null`), `collector`, `labels` (strings such as `comment-agnostic`, `start-line-only`,
-`file-level`, `replicated`, `language-total`, `partial`), `over_reference` (the measures whose
+`file-level`, `replicated`, `language-total`, `partial`, and `clustered` for clone pairs merged into
+one class), `over_reference` (the measures whose
 reference the row is at or beyond), and `replicas` on a collapsed row only (see "Sanctioned
 replication"). Granularity by skill:
 
@@ -219,7 +220,7 @@ function's range.
 |---|---|
 | 0 | The document was produced, including an `empty` run |
 | 1 | `audit-size.sh --check` only: a changed file failed the resolved `size.check` rule |
-| 2 | Usage error, including an explicitly named path, artifact, or registry that does not exist, or a missing Python 3.9 |
+| 2 | Usage error, including an explicitly named path, artifact, or registry that does not exist, or no Python at or above the floor in the README |
 | 3 | A resolved collector ran and produced no parseable output; the document is still produced and the failure is in `run[]` (under `audit-size.sh --check` with a rule other than `report`, exit 2 instead) |
 
 An adapter's own `collect` exits 4 when its tool resolved but cannot run in this repository at

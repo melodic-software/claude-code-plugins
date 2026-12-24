@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/check-gate-lines.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
@@ -51,12 +51,14 @@ run() {
   code=$?
 }
 
-propose "- Parses dates with the standard library." "- Parses dates and times with the standard library."
-run
-assert_exit "rewriting What changed passes" 0 "$code"
-propose "- Left out: nothing" "- Left out: the timezone table"
-run
-assert_exit "rewriting the Left out: line passes" 0 "$code"
+passes() {
+  propose "$2" "$3"
+  run
+  assert_exit "$1 passes" 0 "$code"
+}
+
+passes "rewriting What changed" "- Parses dates with the standard library." "- Parses dates and times with the standard library."
+passes "rewriting the Left out: line" "- Left out: nothing" "- Left out: the timezone table"
 
 fails() {
   local label="$1" from="$2" to="$3" want="$4"
@@ -64,12 +66,6 @@ fails() {
   run
   assert_exit "$label fails" 1 "$code"
   assert_contains "$label names the line" "$out" "$want"
-}
-
-passes() {
-  propose "$2" "$3"
-  run
-  assert_exit "$1 passes" 0 "$code"
 }
 
 passes "a removed Hold: line" "Hold: waiting on vendor" ""

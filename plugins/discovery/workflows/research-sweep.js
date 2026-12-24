@@ -19,7 +19,10 @@ if (typeof input === 'string') {
 }
 if (!input || typeof input !== 'object' || Array.isArray(input)) input = {}
 
-const QUESTION = typeof input.question === 'string' ? input.question.trim() : ''
+const trimmed = v => (typeof v === 'string' ? v.trim() : '')
+const list = v => (Array.isArray(v) ? v : [])
+
+const QUESTION = trimmed(input.question)
 if (!QUESTION) {
   log('no question in args: nothing was dispatched')
   return {
@@ -28,7 +31,7 @@ if (!QUESTION) {
   }
 }
 
-const strings = v => (Array.isArray(v) ? v : [])
+const strings = v => list(v)
   .filter(s => typeof s === 'string' && s.trim() !== '')
   .map(s => s.trim())
 
@@ -71,7 +74,7 @@ if (askedAngles.length > ANGLE_CAP) log('angles: ' + (askedAngles.length - ANGLE
 const askedSeeds = strings(input.sources)
 const SEEDS = askedSeeds.filter(isPublicUrl).slice(0, READ_CAP)
 if (askedSeeds.length > SEEDS.length) log('sources: ' + (askedSeeds.length - SEEDS.length) + ' seed URLs dropped (not a public http(s) URL, or past the cap of ' + READ_CAP + ')')
-const ARTIFACT_PATH = typeof input.artifactPath === 'string' && input.artifactPath.trim() ? input.artifactPath.trim() : null
+const ARTIFACT_PATH = trimmed(input.artifactPath) || null
 const MAX_CONCURRENT = Number.isInteger(input.maxConcurrent)
   ? Math.min(16, Math.max(1, input.maxConcurrent))
   : 4
@@ -198,7 +201,7 @@ const SLICE_RULE =
   'WebFetch only for a page the slices do not cover (not listed, unread or omitted).'
 const SERVE_TIME = /^(?:http[ _-]*)?(?:last[ _-]*modified|date|headers?|etag)(?:[ _-]*headers?)?$|last[ _-]*modified|\betag\b|^http[ _-]|\bdate[ _-]*headers?\b|\b(?:response|http)[ _-]+date\b|\bdate\s*:/i
 const datingOf = r => {
-  const by = typeof r.dated_by === 'string' ? r.dated_by.trim() : ''
+  const by = trimmed(r.dated_by)
   if (!by) return { published: r.published || 'undated' }
   if (SERVE_TIME.test(by)) return { published: 'undated' }
   return { published: r.published || 'undated', dated_by: by }
@@ -213,7 +216,7 @@ const sitemapsOf = u => {
   } catch { return [] }
 }
 const rawable = u => isPublicUrl(u) && /^https:/.test(u) && !/['"\\]/.test(u)
-const idsOf = v => [...new Set((Array.isArray(v) ? v : []).filter(n => Number.isInteger(n) && n >= 1 && n <= 999999))]
+const idsOf = v => [...new Set(list(v).filter(n => Number.isInteger(n) && n >= 1 && n <= 999999))]
   .sort((a, b) => a - b).slice(0, 20)
 const sliceKey = (url, ids) => url + ' ' + ids.join(' ')
 const slices = new Map()
@@ -295,7 +298,7 @@ function slicesFor(urls) {
 
 async function judged(build, o, urls, allowed) {
   const first = await agentRetry(build(fence('slices', slicesFor(urls)) + SLICE_RULE, ''), o)
-  const asked = (first && Array.isArray(first.requests) ? first.requests : [])
+  const asked = list(first?.requests)
     .filter(q => q && typeof q.url === 'string')
     .map(q => ({ url: pageOf(q.url.trim()), sections: idsOf(q.sections) }))
     .filter(q => rawable(q.url) && allowed(q.url))
@@ -473,7 +476,7 @@ searchers.forEach((s, i) => { if (swept[i] == null) nulls.push(s.label) })
 const byUrl = new Map()
 for (const url of SEEDS) byUrl.set(url, { url, tier: 1, seed: true, angles: ['seed'] })
 swept.forEach((r, i) => {
-  for (const src of (r && Array.isArray(r.sources) ? r.sources : [])) {
+  for (const src of list(r?.sources)) {
     if (!src || !isPublicUrl(src.url)) continue
     const have = byUrl.get(src.url)
     if (have) have.angles.push(searchers[i].label)
@@ -483,9 +486,8 @@ swept.forEach((r, i) => {
 const sweepGaps = searchers.flatMap((s, i) => {
   const r = swept[i]
   if (r == null) return []
-  const problems = (Array.isArray(r.problems) ? r.problems : []).filter(p => typeof p === 'string' && p.trim())
-    .slice(0, 5).map(p => p.trim().slice(0, 300))
-  const none = !(Array.isArray(r.sources) && r.sources.some(x => x && isPublicUrl(x.url)))
+  const problems = strings(r.problems).slice(0, 5).map(p => p.slice(0, 300))
+  const none = !list(r.sources).some(x => x && isPublicUrl(x.url))
   if (!none && !problems.length) return []
   return [{
     gap: s.label + (none ? ' returned no usable source' : ' reported a failed search') + ' for the angle: ' + s.angle,
@@ -494,7 +496,7 @@ const sweepGaps = searchers.flatMap((s, i) => {
 })
 const ranked = [...byUrl.values()].sort((a, b) =>
   (b.seed - a.seed) || ((a.tier ?? 3) - (b.tier ?? 3)) || (b.angles.length - a.angles.length))
-const selected = ranked.slice(0, Math.max(READ_CAP, SEEDS.length))
+const selected = ranked.slice(0, READ_CAP)
 const unread = ranked.slice(selected.length).map(s => s.url)
 log('Sweep: ' + ranked.length + ' distinct sources; reading ' + selected.length +
   (unread.length ? ', not reading ' + unread.length + ' past the cap of ' + READ_CAP : ''))
@@ -538,7 +540,7 @@ const fetchLog = readers.map((r, i) => {
 const readOk = reads
   .map((x, i) => (x ? { ...x, url: readers[i].src.url } : x))
   .filter(x => x && x.fetched && Array.isArray(x.claims) && x.claims.length)
-const readUrls = new Set(readOk.map(r => r.url))
+const readIndex = new Map(readOk.map(r => [r.url, r]))
 log('Read: ' + readOk.length + '/' + readers.length + ' sources yielded claims')
 
 phase('Consolidate')
@@ -559,19 +561,19 @@ if (readOk.length) {
     { label: 'consolidate', phase: 'Consolidate', schema: CONSOLIDATE_SCHEMA, ...opts(R.worker.single) }
   )
   if (merged == null) nulls.push('consolidate')
-  claims = merged && Array.isArray(merged.claims) ? merged.claims.filter(c => c && c.claim) : []
+  claims = list(merged?.claims).filter(c => c && c.claim)
 }
 const loadBearing = claims
   .filter(c => c.loadBearing)
-  .map((c, i) => ({ ...c, urls: (Array.isArray(c.urls) ? c.urls : []).filter(u => readUrls.has(u)), id: 'c' + (i + 1) }))
+  .map((c, i) => ({ ...c, urls: list(c.urls).filter(u => readIndex.has(u)), id: 'c' + (i + 1) }))
 const toVerify = loadBearing.slice(0, CLAIM_CAP)
 const overCap = loadBearing.slice(CLAIM_CAP)
 if (overCap.length) log('Consolidate: ' + overCap.length + ' load-bearing claims past the cap of ' + CLAIM_CAP + ' are reported unverified')
 
 phase('Verify')
 
-const panel = toVerify.flatMap(c => Array.from({ length: SKEPTICS }, (_, k) => ({ c, k })))
-const votes = await inWaves(panel.map(({ c, k }) => () => judged((data, tail) => data +
+const panel = toVerify.flatMap(c => Array.from({ length: SKEPTICS }, (_, k) => ({ c, k, label: 'skeptic:' + c.id + ':' + (k + 1) })))
+const votes = await inWaves(panel.map(({ c, k, label }) => () => judged((data, tail) => data +
   '\n\nStage: skeptic. You are skeptic ' + (k + 1) + ' of ' + SKEPTICS + ', working independently. Try to ' +
   'refute the claim below. Re-read its cited URLs from the slices and search for counter-evidence; a ' +
   'counter-evidence page you find can go in requests to be read raw. Look for a newer release, a ' +
@@ -581,7 +583,7 @@ const votes = await inWaves(panel.map(({ c, k }) => () => judged((data, tail) =>
   'no access). Never return "refuted" only because you could not check. List what you checked.' +
   fence('claim', { claim: c.claim, applies_to: c.applies_to || 'unstated', cited_urls: c.urls }) +
   fence('question', QUESTION) + tail,
-  { label: 'skeptic:' + c.id + ':' + (k + 1), phase: 'Verify', schema: VERDICT_SCHEMA, ...opts(R.verifier.fanout) },
+  { label, phase: 'Verify', schema: VERDICT_SCHEMA, ...opts(R.verifier.fanout) },
   c.urls, () => true,
 )), MAX_CONCURRENT)
 
@@ -631,15 +633,15 @@ const critique = await agentRetry(
   { label: 'critic', phase: 'Critique', schema: CRITIC_SCHEMA, ...opts(R.verifier.single) }
 )
 if (critique == null) nulls.push('critic')
-const gaps = sweepGaps.concat(critique && Array.isArray(critique.gaps) ? critique.gaps : [])
+const gaps = sweepGaps.concat(list(critique?.gaps))
 
 phase('Synthesize')
 
-const offGrammar = s => (s && Array.isArray(s.findings) ? s.findings : [])
-  .filter(f => f && tallyById.has(f.id))
+const survivingFindings = s => list(s?.findings).filter(f => f && tallyById.has(f.id))
+const offGrammar = s => survivingFindings(s)
   .flatMap(f => [
     ...(appliesToOk(f.applies_to) ? [] : [{ id: f.id, applies_to: f.applies_to ?? null }]),
-    ...(Array.isArray(f.sources) ? f.sources : [])
+    ...list(f.sources)
       .filter(c => c && typeof c === 'object' && !appliesToOk(c.applies_to))
       .map(c => ({ id: f.id, url: c.url ?? null, applies_to: c.applies_to ?? null })),
   ])
@@ -654,13 +656,12 @@ function settled(f) {
   if (Array.isArray(f.sources)) {
     out.sources = f.sources.map(s => (s && typeof s === 'object' ? { ...s, applies_to: fix(s.applies_to, (s.url || 'a source') + ' ') } : s))
   }
-  if (kept.length) out.qualifiers = (Array.isArray(f.qualifiers) ? f.qualifiers : []).concat(kept)
+  if (kept.length) out.qualifiers = list(f.qualifiers).concat(kept)
   return out
 }
 
 let synthesis = null
-if (survived.length || refuted.length || unverified.length) {
-  const readIndex = new Map(readOk.map(r => [r.url, r]))
+if (loadBearing.length) {
   const brief = survived.map(t => ({
     id: t.c.id,
     claim: t.c.claim,
@@ -707,12 +708,12 @@ if (survived.length || refuted.length || unverified.length) {
     ).catch(() => null)
     if (again == null) nulls.push(label)
     else {
-      const first = new Map(synthesis.findings.filter(f => f && tallyById.has(f.id)).map(f => [f.id, f]))
+      const first = new Map(survivingFindings(synthesis).map(f => [f.id, f]))
       const conforming = (v, was) => (appliesToOk(v) || !appliesToOk(was) ? v : was)
-      const redone = (Array.isArray(again.findings) ? again.findings.filter(f => f && tallyById.has(f.id)) : []).map(f => {
+      const redone = survivingFindings(again).map(f => {
         const was = first.get(f.id)
         if (!was) return f
-        const wasAt = new Map((Array.isArray(was.sources) ? was.sources : [])
+        const wasAt = new Map(list(was.sources)
           .filter(s => s && typeof s === 'object' && typeof s.url === 'string').map(s => [s.url, s.applies_to]))
         const out = { ...f, applies_to: conforming(f.applies_to, was.applies_to) }
         if (Array.isArray(f.sources)) {
@@ -721,7 +722,7 @@ if (survived.length || refuted.length || unverified.length) {
         return out
       })
       const ids = new Set(redone.map(f => f.id))
-      synthesis = { ...synthesis, ...again, findings: redone.concat(synthesis.findings.filter(f => f && !ids.has(f.id))) }
+      synthesis = { ...synthesis, ...again, findings: redone.concat(survivingFindings(synthesis).filter(f => !ids.has(f.id))) }
     }
   }
 } else {
@@ -729,12 +730,11 @@ if (survived.length || refuted.length || unverified.length) {
 }
 
 const fetchByUrl = new Map(fetchLog.map(f => [f.url, f]))
-const findings = (synthesis && Array.isArray(synthesis.findings) ? synthesis.findings : [])
-  .filter(f => f && tallyById.has(f.id))
+const findings = survivingFindings(synthesis)
   .map(f => ({
     ...settled(f),
     consensus: tallyById.get(f.id).count,
-    fetches: (Array.isArray(f.sources) ? f.sources : []).map(s => ({
+    fetches: list(f.sources).map(s => ({
       claim: f.id,
       ...(fetchByUrl.get(s && s.url) || { url: s && s.url, fetched: false, tool: null, outcome: 'not fetched by this run' }),
     })),
@@ -749,7 +749,7 @@ return {
   artifactPath: ARTIFACT_PATH,
   summary: synthesis && typeof synthesis.summary === 'string' ? synthesis.summary : null,
   findings,
-  dissent: synthesis && Array.isArray(synthesis.dissent) ? synthesis.dissent : [],
+  dissent: list(synthesis?.dissent),
   refuted,
   unverified,
   gaps,
@@ -759,8 +759,8 @@ return {
   angles: ANGLES,
   nulls,
   ran: searchers.map(x => x.label).concat(fetchLabels, readers.map(x => x.label),
-    readOk.length ? ['consolidate'] : [], panel.map(p => 'skeptic:' + p.c.id + ':' + (p.k + 1)), ['critic'],
-    survived.length || refuted.length || unverified.length ? ['synthesize'] : [], secondRounds),
+    readOk.length ? ['consolidate'] : [], panel.map(p => p.label), ['critic'],
+    loadBearing.length ? ['synthesize'] : [], secondRounds),
   roles: {
     search: R.worker.fanout, fetch: R.retrieval.fanout, read: R.worker.fanout, consolidate: R.worker.single,
     skeptic: R.verifier.fanout, critic: R.verifier.single, synthesize: R.orchestrator.single,

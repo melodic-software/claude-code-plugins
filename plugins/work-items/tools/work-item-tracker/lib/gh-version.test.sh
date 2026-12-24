@@ -10,11 +10,18 @@ STUB_BIN="$(mktemp -d)"
 NOGH="$(mktemp -d)"
 trap 'rm -rf "$STUB_BIN" "$NOGH"' EXIT
 
-cat >"$STUB_BIN/gh" <<'EOF'
-#!/usr/bin/env bash
+write_gh_stub() {
+  mkdir -p "$1"
+  {
+    printf '#!/usr/bin/env bash\n'
+    cat
+  } >"$1/gh"
+  chmod +x "$1/gh"
+}
+
+write_gh_stub "$STUB_BIN" <<'EOF'
 printf 'gh version %s (test)\n' "${GH_STUB_VERSION:?}"
 EOF
-chmod +x "$STUB_BIN/gh"
 
 run_at() {
   local ver="$1"
@@ -34,12 +41,9 @@ assert_eq "raw version from 2.94 stub" "2.94" \
   "$(GH_STUB_VERSION=2.94.0 PATH="$STUB_BIN:$PATH" wit_gh_version_raw)"
 
 UNPARSABLE="$STUB_BIN/unparsable"
-mkdir -p "$UNPARSABLE"
-cat >"$UNPARSABLE/gh" <<'EOF'
-#!/usr/bin/env bash
+write_gh_stub "$UNPARSABLE" <<'EOF'
 printf 'not a version string\n'
 EOF
-chmod +x "$UNPARSABLE/gh"
 PATH="$UNPARSABLE:$PATH" wit_gh_has_native_surface
 assert_eq "unparsable gh --version fails closed" "1" "$?"
 
@@ -56,33 +60,24 @@ PATH="$NOGH" wit_gh_has_native_surface
 assert_eq "missing gh fails closed" "1" "$?"
 
 ART_OK="$STUB_BIN/art-ok"
-mkdir -p "$ART_OK"
-cat >"$ART_OK/gh" <<'EOF'
-#!/usr/bin/env bash
+write_gh_stub "$ART_OK" <<'EOF'
 printf 'USAGE\n  gh issue artifact <command> [flags]\n'
 EOF
-chmod +x "$ART_OK/gh"
 PATH="$ART_OK:$PATH" wit_gh_has_issue_artifact
 assert_eq "gh with issue artifact subcommand → 0" "0" "$?"
 
 ART_COBRA="$STUB_BIN/art-cobra"
-mkdir -p "$ART_COBRA"
-cat >"$ART_COBRA/gh" <<'EOF'
-#!/usr/bin/env bash
+write_gh_stub "$ART_COBRA" <<'EOF'
 printf 'Work with GitHub issues.\nUSAGE\n  gh issue <command> [flags]\n'
 EOF
-chmod +x "$ART_COBRA/gh"
 PATH="$ART_COBRA:$PATH" wit_gh_has_issue_artifact
 assert_eq "old gh cobra fallback help for unknown subcommand → 1" "1" "$?"
 
 ART_FAIL="$STUB_BIN/art-fail"
-mkdir -p "$ART_FAIL"
-cat >"$ART_FAIL/gh" <<'EOF'
-#!/usr/bin/env bash
+write_gh_stub "$ART_FAIL" <<'EOF'
 echo 'unknown command "artifact" for "gh issue"' >&2
 exit 1
 EOF
-chmod +x "$ART_FAIL/gh"
 PATH="$ART_FAIL:$PATH" wit_gh_has_issue_artifact
 assert_eq "gh exiting non-zero on artifact --help → 1" "1" "$?"
 

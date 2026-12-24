@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154  # GHPOST_* results are read by the sourcing guard; HOOK_* globals come from hook-bash-parse.sh / hook-shell-words.sh
+# shellcheck disable=SC2034,SC2154 # false-positive: GHPOST_* results are read by the sourcing guard; HOOK_* globals come from hook-bash-parse.sh / hook-shell-words.sh
 
 [[ -n "${_GUARDRAILS_GHPOST_LOADED:-}" ]] && return 0
 _GUARDRAILS_GHPOST_LOADED=1
@@ -36,7 +36,6 @@ ghpost::reset() {
   GHPOST_BODY=()
   GHPOST_BODY_SRC=()
   GHPOST_BODY_KIND=()
-  GHPOST_PATHS=()
   GHPOST_SEG_FORM=()
   GHPOST_SEG_START=()
   GHPOST_SEG_LEN=()
@@ -344,8 +343,6 @@ ghpost::_literal_operand() {
   [[ "$1" != *[\$\`\{*?[]* ]]
 }
 
-# hook::bash_parse_segments callback: one segment's argv words.
-# shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
 ghpost::segment() {
   local j cmd form="" seg_repo=""
   ghpost::_heredoc_tie "$@"
@@ -464,7 +461,6 @@ ghpost::segment() {
   [[ -n "$form" ]] || return 0
   [[ -n "$GHPOST_POST" ]] || GHPOST_POST="$form"
   local w rest skip=0 attach=0 prev="" before cap=0 seg_start=${#GHPOST_TEXTS[@]}
-  # shellcheck disable=SC2016  # a regex: `$(` is matched, not expanded
   local re_sub='(\$\(|`)(cat[[:space:]]+|<[[:space:]]*)([^)`]*)'
   [[ "$GHPOST_TOOL" != PowerShell ]] && [[ "$form" == gh-pr-* || "$form" == gh-issue-* || "$form" == gh-discussion-* ]] && cap=1
   for w in "$@"; do
@@ -545,7 +541,6 @@ ghpost::bodies() {
   GHPOST_BODY=()
   GHPOST_BODY_SRC=()
   GHPOST_BODY_KIND=()
-  GHPOST_PATHS=(${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"} ${GHPOST_AUX_FILES[@]+"${GHPOST_AUX_FILES[@]}"})
   ((${#GHPOST_FILES[@]} && ${#GHPOST_WTARGETS[@]})) && GHPOST_WRITES=1
   for f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
     if ghpost::read_to c "$f"; then
@@ -559,14 +554,14 @@ ghpost::bodies() {
   if ((GHPOST_STDIN || GHPOST_SUBST || GHPOST_WRITES)) || [[ "$GHPOST_TOOL" == PowerShell ]]; then
     GHPOST_WHOLE=1
     ghpost::_add command "" "$GHPOST_COMMAND"
-    for c in ${GHPOST_TEXTS[@]+"${GHPOST_TEXTS[@]}"}; do ghpost::_add word "" "$c"; done
-    for c in ${GHPOST_ATTACH[@]+"${GHPOST_ATTACH[@]}"}; do ghpost::_add attach "" "$c"; done
+  fi
+  for c in ${GHPOST_TEXTS[@]+"${GHPOST_TEXTS[@]}"}; do ghpost::_add word "" "$c"; done
+  for c in ${GHPOST_ATTACH[@]+"${GHPOST_ATTACH[@]}"}; do ghpost::_add attach "" "$c"; done
+  if ((GHPOST_WHOLE)); then
     for c in ${GHPOST_AUX_TEXTS[@]+"${GHPOST_AUX_TEXTS[@]}"}; do ghpost::_add aux "" "$c"; done
+  fi
+  if ((GHPOST_WHOLE)) || [[ "$GHPOST_COMMAND" == *'`'* ]]; then
     files=(${GHPOST_AUX_FILES[@]+"${GHPOST_AUX_FILES[@]}"})
-  else
-    for c in ${GHPOST_TEXTS[@]+"${GHPOST_TEXTS[@]}"}; do ghpost::_add word "" "$c"; done
-    for c in ${GHPOST_ATTACH[@]+"${GHPOST_ATTACH[@]}"}; do ghpost::_add attach "" "$c"; done
-    [[ "$GHPOST_COMMAND" == *'`'* ]] && files=(${GHPOST_AUX_FILES[@]+"${GHPOST_AUX_FILES[@]}"})
   fi
   for f in ${files[@]+"${files[@]}"}; do
     ghpost::read_to c "$f" && ghpost::_add aux "$f" "$c"
@@ -579,7 +574,6 @@ ghpost::heredocs() {
   ((${GHPOST_WHOLE:-0})) || return 0
   hook::_c_locale ghpost::_heredocs_c
 }
-# shellcheck disable=SC2329  # invoked through hook::_c_locale
 ghpost::_heredocs_c() {
   local e s t
   for e in ${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}; do

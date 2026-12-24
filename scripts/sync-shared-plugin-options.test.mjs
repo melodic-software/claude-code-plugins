@@ -1,4 +1,4 @@
-// test-scope: docs/contracts/plugin-option-naming/shared-options.json
+// test-scope: schemas/plugin-option-naming/shared-options.json
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { tempDir } from "../lib/test-tmp.mjs";
 import { main } from "./sync-shared-plugin-options.mjs";
 
-const SOURCE = "docs/contracts/plugin-option-naming/shared-options.json";
+const SOURCE = "schemas/plugin-option-naming/shared-options.json";
 
 const ALPHA = `{
   "name": "alpha",
@@ -183,8 +183,7 @@ test("a malformed entry reports one failure line", () => {
 test("a source that is not a JSON object reports one failure line", () => {
   for (const text of ["[1, 2]\n", "{not json\n"]) {
     const root = fixture({ extra: { [SOURCE]: text } });
-    const lines = [];
-    const code = main(["--check"], root, (line) => lines.push(line));
+    const { code, lines } = run(root, "--check");
     assert.equal(code, 1);
     assert.equal(lines.length, 1);
     assert.match(lines[0], new RegExp(`^${SOURCE}: must be a JSON object of entries`));

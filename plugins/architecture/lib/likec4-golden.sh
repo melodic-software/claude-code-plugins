@@ -32,7 +32,7 @@ assert_likec4_golden() {
 
 validate_likec4_golden() {
   local name="$1" work rc
-  work="$(mktemp -d)"
+  work="$(mktemp -d)" || exit 2
   cp "$LIKEC4_GOLDEN_DIR/$name" "$work/model.c4"
   npx --yes "likec4@$LIKEC4_VERSION" validate "$work" >"$work/out" 2>&1
   rc=$?

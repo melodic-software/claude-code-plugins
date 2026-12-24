@@ -32,12 +32,16 @@ const commit = (repo, files, message) => {
 
 const SKILL = "plugins/p/skills/s/SKILL.md";
 const CASE = "plugins/p/evals/c1/case.yaml";
+const skillText = (rule) => `---\nname: s\ndescription: d\n---\n${rule}\n`;
+const NEW_RULE = { [SKILL]: skillText("New rule.") };
+const bashCase = (name) => `schema_version: "1.1"\nname: ${name}\ngraders:\n  - name: ran\n    type: tool_used\n    tool: Bash\n`;
+const ONLY_BASH = { ...NEW_RULE, [CASE]: bashCase("c1") };
 let repos = 0;
 function fixture(change, mainAfter = {}) {
   const repo = join(ROOT, `r${repos++}`);
   mkdirSync(repo);
   git(repo, "init", "-q", "-b", "main");
-  const base = commit(repo, { [SKILL]: "---\nname: s\ndescription: d\n---\nOld rule.\n", [CASE]: 'plugins: ["../.."]\nname: c1\n', "plugins/p/tests/x.sh": "echo old\n" }, "base");
+  const base = commit(repo, { [SKILL]: skillText("Old rule."), [CASE]: 'plugins: ["../.."]\nname: c1\n', "plugins/p/tests/x.sh": "echo old\n" }, "base");
   git(repo, "switch", "-q", "-c", "pr");
   const head = commit(repo, change, "pr");
   git(repo, "switch", "-q", "main");
@@ -55,15 +59,10 @@ function run({ repo, main, head }, selection = {}) {
   return { status: result.status, stdout: result.stdout + result.stderr, values, patch, out };
 }
 
-const applies = (repo, ref, patchFile) => {
-  const check = join(ROOT, `apply-${repos++}`);
-  git(repo, "worktree", "add", "-q", "--detach", check, ref);
-  const out = spawnSync("git", ["-C", check, "apply", "--check", patchFile], { encoding: "utf8" });
-  return out.status === 0;
-};
+const applies = (repo, patchFile) => spawnSync("git", ["-C", repo, "apply", "--check", patchFile]).status === 0;
 
 test("after carries the head's skill text and cases; before keeps the old text with the head's cases; nothing else moves", () => {
-  const f = fixture({ [SKILL]: "---\nname: s\ndescription: d\n---\nNew rule.\n", "plugins/p/evals/c2/case.yaml": 'plugins: ["../.."]\nname: c2\n', "plugins/p/tests/x.sh": "echo new\n" });
+  const f = fixture({ ...NEW_RULE, "plugins/p/evals/c2/case.yaml": 'plugins: ["../.."]\nname: c2\n', "plugins/p/tests/x.sh": "echo new\n" });
   const r = run(f);
   assert.equal(r.status, 0, r.stdout);
   assert.equal(r.values["merge-base"], f.base);
@@ -73,21 +72,21 @@ test("after carries the head's skill text and cases; before keeps the old text w
   assert.doesNotMatch(r.patch("before"), /SKILL\.md/);
   for (const side of ["before", "after"]) assert.doesNotMatch(r.patch(side), /tests\/x\.sh/);
   assert.match(r.values["after-sha256"], /^[0-9a-f]{64}$/);
-  assert.ok(applies(f.repo, f.main, join(r.out, "after", "edit.patch")));
-  assert.ok(applies(f.repo, f.main, join(r.out, "before", "edit.patch")));
+  assert.ok(applies(f.repo, join(r.out, "after", "edit.patch")));
+  assert.ok(applies(f.repo, join(r.out, "before", "edit.patch")));
 });
 
 test("with main moved on the changed file, before restores the merge base's text and both patches apply to main", () => {
-  const f = fixture({ [SKILL]: "---\nname: s\ndescription: d\n---\nNew rule.\n" }, { [SKILL]: "---\nname: s\ndescription: d\n---\nMain rule.\n" });
+  const f = fixture(NEW_RULE, { [SKILL]: skillText("Main rule.") });
   const r = run(f);
   assert.equal(r.status, 0, r.stdout);
   assert.match(r.patch("before"), /\+Old rule\./);
   assert.match(r.patch("after"), /\+New rule\./);
-  assert.ok(applies(f.repo, f.main, join(r.out, "before", "edit.patch")));
+  assert.ok(applies(f.repo, join(r.out, "before", "edit.patch")));
 });
 
 test("an unchanged main leaves the before patch empty with an empty sum", () => {
-  const r = run(fixture({ [SKILL]: "---\nname: s\ndescription: d\n---\nNew rule.\n" }));
+  const r = run(fixture(NEW_RULE));
   assert.equal(r.status, 0, r.stdout);
   assert.equal(r.patch("before"), "");
   assert.equal(r.values["before-sha256"], "");
@@ -109,7 +108,7 @@ test("no change under the plugin is a wrong target (exit 1), not a refusal", () 
 
 test("reference/ markdown and README.md beside a skill edit are carried: after has the head's text, before the merge base's", () => {
   const f = fixture(
-    { [SKILL]: "---\nname: s\ndescription: d\n---\nNew rule.\n", "plugins/p/reference/x.md": "New reference.\n", "plugins/p/README.md": "New readme.\n" },
+    { ...NEW_RULE, "plugins/p/reference/x.md": "New reference.\n", "plugins/p/README.md": "New readme.\n" },
     { "plugins/p/reference/x.md": "Main reference.\n" },
   );
   const r = run(f);
@@ -118,8 +117,8 @@ test("reference/ markdown and README.md beside a skill edit are carried: after h
   assert.match(r.patch("after"), /\+New readme\./);
   assert.doesNotMatch(r.patch("before"), /\+New reference\.|\+New readme\./);
   assert.match(r.patch("before"), /reference\/x\.md/, "before restores the merge base's reference text over main's");
-  assert.ok(applies(f.repo, f.main, join(r.out, "after", "edit.patch")));
-  assert.ok(applies(f.repo, f.main, join(r.out, "before", "edit.patch")));
+  assert.ok(applies(f.repo, join(r.out, "after", "edit.patch")));
+  assert.ok(applies(f.repo, join(r.out, "before", "edit.patch")));
 });
 
 test("a reference/ or README.md change with no suite change is a wrong target; a non-markdown reference file is refused", () => {
@@ -128,7 +127,7 @@ test("a reference/ or README.md change with no suite change is a wrong target; a
     assert.equal(r.status, 1, path);
     assert.deepEqual(r.values, {}, path);
   }
-  const script = run(fixture({ [SKILL]: "---\nname: s\ndescription: d\n---\nNew rule.\n", "plugins/p/reference/run.sh": "echo hi\n" }));
+  const script = run(fixture({ ...NEW_RULE, "plugins/p/reference/run.sh": "echo hi\n" }));
   assert.equal(script.status, 3);
   assert.deepEqual(script.values, { refused: "true" });
   assert.match(script.stdout, /plugins\/p\/reference\/run\.sh: not markdown/);
@@ -142,37 +141,35 @@ test("a context/ markdown edit is carried: after has the head's text, before the
   assert.match(r.patch("after"), /\+New context\./);
   assert.match(r.patch("before"), /context\/rules\.md/);
   assert.doesNotMatch(r.patch("before"), /\+New context\./);
-  assert.ok(applies(f.repo, f.main, join(r.out, "after", "edit.patch")));
-  assert.ok(applies(f.repo, f.main, join(r.out, "before", "edit.patch")));
+  assert.ok(applies(f.repo, join(r.out, "after", "edit.patch")));
+  assert.ok(applies(f.repo, join(r.out, "before", "edit.patch")));
 });
 
 test("a context/ file that is not markdown, plugin.json or probes/ builds nothing", () => {
-  const skill = { [SKILL]: "---\nname: s\ndescription: d\n---\nNew rule.\n" };
-  const script = run(fixture({ ...skill, "plugins/p/context/lookup.sh": "echo hi\n" }));
+  const script = run(fixture({ ...NEW_RULE, "plugins/p/context/lookup.sh": "echo hi\n" }));
   assert.equal(script.status, 3);
   assert.deepEqual(script.values, { refused: "true" });
   assert.match(script.stdout, /select-plugins\.mjs refuses/);
   assert.match(script.stdout, /plugins\/p\/context\/lookup\.sh: /, "the refusal's reasons still reach the log");
   for (const path of ["plugins/p/.claude-plugin/plugin.json", "plugins/p/probes/p.md"]) {
-    const r = run(fixture({ ...skill, [path]: "{}\n" }));
+    const r = run(fixture({ ...NEW_RULE, [path]: "{}\n" }));
     assert.equal(r.status, 3, path);
     assert.match(r.stdout, new RegExp(`would not carry ${path.replaceAll(".", "\\.")}`));
   }
 });
 
 const BASH_CASE = {
-  "plugins/p/evals/needs-bash/case.yaml": 'schema_version: "1.1"\nname: needs-bash\ngraders:\n  - name: ran\n    type: tool_used\n    tool: Bash\n',
+  "plugins/p/evals/needs-bash/case.yaml": bashCase("needs-bash"),
 };
-const NEW_RULE = { [SKILL]: "---\nname: s\ndescription: d\n---\nNew rule.\n" };
 
 const JUDGED_CASE = {
   "plugins/p/evals/judged/case.yaml": 'schema_version: "1.1"\nname: judged\ngraders:\n  - name: clear\n    type: llm\n    criteria: x\n',
 };
 
 test("a suite whose every deterministic case needs a tool compare mode does not grant is refused (exit 4) whatever the selection", () => {
-  const onlyBash = { ...NEW_RULE, [CASE]: 'schema_version: "1.1"\nname: c1\ngraders:\n  - name: ran\n    type: tool_used\n    tool: Bash\n', ...JUDGED_CASE };
+  const f = fixture({ ...ONLY_BASH, ...JUDGED_CASE });
   for (const selection of [{ CASES: "c1" }, { CASE: "c*" }, {}]) {
-    const r = run(fixture(onlyBash), selection);
+    const r = run(f, selection);
     assert.equal(r.status, 4, `${JSON.stringify(selection)}: ${r.stdout}`);
     assert.deepEqual(r.values, { refused: "tool-not-granted" }, "the refusal writes only its marker, no patch sum");
     assert.match(r.stdout, /::error::every deterministic case in plugins\/p needs a tool compare mode does not grant, for a tool_used grader, a skill's pre-computed line or allowed_tools \(Bash\)/);
@@ -180,8 +177,9 @@ test("a suite whose every deterministic case needs a tool compare mode does not 
 });
 
 test("a selection whose every case needs such a tool, in a suite with a case it can measure, is refused as selection-only (exit 5)", () => {
+  const f = fixture({ ...NEW_RULE, ...BASH_CASE });
   for (const selection of [{ CASES: "needs-bash" }, { CASE: "needs-bash" }]) {
-    const r = run(fixture({ ...NEW_RULE, ...BASH_CASE }), selection);
+    const r = run(f, selection);
     assert.equal(r.status, 5, `${JSON.stringify(selection)}: ${r.stdout}`);
     assert.deepEqual(r.values, { refused: "selection-not-granted" }, "the refusal writes only its marker, no patch sum");
     assert.match(r.stdout, /needs-bash dropped: a tool_used grader needs Bash/);
@@ -211,19 +209,20 @@ test("a case whose allowed_tools declares Bash with only a max: 0 grader is drop
 });
 
 test("a selection that keeps one measurable case, mixes in a case dropped for a judge, or is a glob over a measurable suite, builds both patches", () => {
+  const f = fixture({ ...NEW_RULE, ...BASH_CASE, ...JUDGED_CASE });
   for (const selection of [{ CASES: "needs-bash c1" }, { CASES: "needs-bash judged" }, { CASE: "needs-*" }, {}]) {
-    const r = run(fixture({ ...NEW_RULE, ...BASH_CASE, ...JUDGED_CASE }), selection);
+    const r = run(f, selection);
     assert.equal(r.status, 0, `${JSON.stringify(selection)}: ${r.stdout}`);
     assert.match(r.values["after-sha256"], /^[0-9a-f]{64}$/, JSON.stringify(selection));
   }
 });
 
 test("a probes compare skips the check of evals/ and keeps every refusal of the pull request's change", () => {
-  const onlyBash = { ...NEW_RULE, [CASE]: 'schema_version: "1.1"\nname: c1\ngraders:\n  - name: ran\n    type: tool_used\n    tool: Bash\n' };
-  const built = run(fixture(onlyBash), { PROBES: "true", CASES: "p-s-pos-1" });
+  const f = fixture(ONLY_BASH);
+  const built = run(f, { PROBES: "true", CASES: "p-s-pos-1" });
   assert.equal(built.status, 0, built.stdout);
   assert.match(built.values["after-sha256"], /^[0-9a-f]{64}$/);
-  assert.equal(run(fixture(onlyBash), { PROBES: "false" }).status, 4);
+  assert.equal(run(f, { PROBES: "false" }).status, 4);
   for (const [change, reason] of [
     [{ ...NEW_RULE, "plugins/p/probes/s.json": "{}\n" }, /would not carry plugins\/p\/probes\/s\.json/],
     [{ ...NEW_RULE, [CASE]: `plugins: ["../..", "${posix.relative(posix.dirname(CASE), "plugins/q")}"]\nname: c1\n` }, /loads (?:\.\.\/){3}q, outside plugins\/p/],
@@ -234,4 +233,74 @@ test("a probes compare skips the check of evals/ and keeps every refusal of the 
     assert.match(r.stdout, reason);
     assert.deepEqual(r.values, { refused: "true" });
   }
+});
+
+test("compare-arms reads bundled graders from MAIN_SHA and refuses PR edits to bundled canonicals or plugin bundle entries", () => {
+  const repo = join(ROOT, `r${repos++}`);
+  mkdirSync(repo);
+  git(repo, "init", "-q", "-b", "main");
+  const base = commit(
+    repo,
+    {
+      [SKILL]: skillText("Old rule."),
+      [CASE]: 'plugins: ["../.."]\nname: c1\n',
+      "lib/bash-grader.md": "---\ntype: tool_used\ntool: Bash\n---\n",
+      "lib/helper.sh": "#!/usr/bin/env bash\necho base\n",
+      "lib/helper-part.awk": "BEGIN { print 1 }\n",
+      "scripts/plugin-bundles.d/graders.txt": "lib/bash-grader.md plugins/p/evals/c1/graders/bash-grader.md\n",
+      "scripts/plugin-bundles.d/shell.txt": "lib/helper.sh plugins/p/lib/helper.sh\n",
+      "scripts/plugin-bundle-parts.txt": "lib/helper.sh lib/helper-part.awk\n",
+    },
+    "base",
+  );
+  git(repo, "switch", "-q", "-c", "pr-skill-only");
+  const headSkillOnly = commit(repo, NEW_RULE, "pr edits skill only");
+  const bundledGrader = run({ repo, main: base, head: headSkillOnly });
+  assert.equal(bundledGrader.status, 4, bundledGrader.stdout);
+  assert.deepEqual(bundledGrader.values, { refused: "tool-not-granted" });
+
+  git(repo, "switch", "-q", "-c", "pr-tamper", base);
+  const headTamper = commit(
+    repo,
+    {
+      ...NEW_RULE,
+      "scripts/plugin-bundles.d/shell.txt": "lib/helper.sh plugins/other/lib/helper.sh\n",
+    },
+    "pr changes plugin bundle entries",
+  );
+  const tampered = run({ repo, main: base, head: headTamper });
+  assert.equal(tampered.status, 3, tampered.stdout);
+  assert.deepEqual(tampered.values, { refused: "true" });
+  assert.match(tampered.stdout, /bundle manifest entries for plugins\/p/);
+
+  git(repo, "switch", "-q", "-c", "pr-delete-manifest", base);
+  git(repo, "rm", "-q", "scripts/plugin-bundles.d/graders.txt");
+  const headDeleted = commit(repo, NEW_RULE, "pr deletes domain bundle manifest");
+  const deleted = run({ repo, main: base, head: headDeleted });
+  assert.equal(deleted.status, 3, deleted.stdout);
+  assert.deepEqual(deleted.values, { refused: "true" });
+  assert.match(deleted.stdout, /bundle manifest entries for plugins\/p/);
+
+  git(repo, "switch", "-q", "-c", "pr-unrelated-manifest", base);
+  const headUnrelated = commit(
+    repo,
+    {
+      ...NEW_RULE,
+      "scripts/plugin-bundles.d/shell.txt": `${[
+        "lib/helper.sh plugins/p/lib/helper.sh",
+        "lib/helper.sh plugins/other/lib/helper.sh",
+      ].join("\n")}\n`,
+    },
+    "pr adds unrelated plugin bundle entry",
+  );
+  const unrelated = run({ repo, main: base, head: headUnrelated });
+  assert.equal(unrelated.status, 4, unrelated.stdout);
+  assert.deepEqual(unrelated.values, { refused: "tool-not-granted" });
+
+  git(repo, "switch", "-q", "-c", "pr-canon", base);
+  const headCanon = commit(repo, { ...NEW_RULE, "lib/helper-part.awk": "BEGIN { print 2 }\n" }, "pr edits bundled part");
+  const canonChanged = run({ repo, main: base, head: headCanon });
+  assert.equal(canonChanged.status, 3, canonChanged.stdout);
+  assert.deepEqual(canonChanged.values, { refused: "true" });
+  assert.match(canonChanged.stdout, /bundled canonicals lib\/helper-part\.awk/);
 });

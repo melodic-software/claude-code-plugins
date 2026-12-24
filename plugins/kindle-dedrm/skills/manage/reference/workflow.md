@@ -27,7 +27,7 @@ Land in `~/Downloads/` for predictability + retention. SHA256 verify against `re
 ```bash
 mkdir -p ~/Downloads && cd ~/Downloads
 
-curl -L -o KindleForPC-installer-2.8.70980.exe \
+curl -f -L -o KindleForPC-installer-2.8.70980.exe \
   "https://kindleforpc.s3.amazonaws.com/70980/KindleForPC-installer-2.8.70980.exe"
 
 # Resolve the latest Satsuoni pre-release tag dynamically. Requires the
@@ -46,7 +46,7 @@ if [[ -z "${LATEST_TAG}" || "${LATEST_TAG}" == "null" ]]; then
   fi
   echo "gh unavailable — using pinned DeDRM tag ${LATEST_TAG} from reference/versions.md"
 fi
-curl -L -o "DeDRM_tools-${LATEST_TAG}.zip" \
+curl -f -L -o "DeDRM_tools-${LATEST_TAG}.zip" \
   "https://github.com/Satsuoni/DeDRM_tools/releases/download/${LATEST_TAG}/DeDRM_tools.zip"
 
 # Kindle_Key_Finder zip: use the pinned direct URL from reference/versions.md.
@@ -68,7 +68,7 @@ if [[ -z "${ZIP_URL}" ]]; then
   echo "Key_Finder URL not found in reference/versions.md — repair the pin, then rerun from this step." >&2
   exit 1
 fi
-curl -L -o "$(basename "$ZIP_URL")" "$ZIP_URL"
+curl -f -L -o "$(basename "$ZIP_URL")" "$ZIP_URL"
 
 sha256sum KindleForPC-installer-2.8.70980.exe DeDRM_tools-*.zip Kindle_Key_Finder_*.JH.zip
 ```

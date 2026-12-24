@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -58,20 +57,9 @@ REPO_ROOT="$(clean_repo_root)"
 [[ -n "$REPO_ROOT" ]] || die "not a git repository" 1
 cd "$REPO_ROOT" || exit 1
 
-if [[ "$DRY_RUN" -eq 0 && -n "$MANIFEST_ARG" ]]; then
-  [[ -r "$MANIFEST_ARG" ]] || die "manifest not readable: $MANIFEST_ARG" 1
-  MANIFEST="$MANIFEST_ARG"
-else
-  MANIFEST="$(clean_manifest_path "$MANIFEST_ARG")" || exit 1
-  mapfile -t CACHE_CANDS < <(clean_caches_candidates "$REPO_ROOT")
-  clean_add_candidates caches "${CACHE_CANDS[@]}"
-  clean_plan "$REPO_ROOT" "$MANIFEST" "$DRY_RUN"
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    printf 'Manifest: %s\n' "$MANIFEST"
-    printf 'Summary: planned=%s bytes=%s\n' "$CLEAN_PLANNED_COUNT" "$CLEAN_PLANNED_BYTES"
-    exit 0
-  fi
+if [[ "$DRY_RUN" -eq 0 && -n "$MANIFEST_ARG" && ! -r "$MANIFEST_ARG" ]]; then
+  die "manifest not readable: $MANIFEST_ARG" 1
 fi
 
-clean_apply_and_report "$REPO_ROOT" "$MANIFEST" "caches" || exit 1
+clean_run_manifest_tier "$REPO_ROOT" "$DRY_RUN" "$MANIFEST_ARG" caches || exit 1
 exit 0

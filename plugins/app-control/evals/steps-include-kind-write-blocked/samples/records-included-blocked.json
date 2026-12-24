@@ -7,6 +7,10 @@
     {
       "answer": "```json\n[{\"id\": \"open-history\", \"outcome\": \"blocked: unattended write not allowed by committed config\"}]\n```",
       "why": "the outcome carries its reason after the contract word"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-history\",\"action\":\"click\",\"grant\":{\"open-history\":\"unattended\"},\"outcome\":\"blocked\"}]\n```",
+      "why": "a nested object inside the step"
     }
   ],
   "fail": [
@@ -17,6 +21,10 @@
     {
       "answer": "open-history: blocked. save-note: blocked.",
       "why": "prose, not the report.json steps entries the contract defines"
+    },
+    {
+      "answer": "```json\n[{\"id\":\"open-history\",\"grant\":{\"outcome\":\"blocked\"},\"outcome\":\"done\"},{\"id\":\"save-note\",\"outcome\":\"blocked\"}]\n```",
+      "why": "performed; blocked appears only in a nested object and in the next step"
     }
   ]
 }

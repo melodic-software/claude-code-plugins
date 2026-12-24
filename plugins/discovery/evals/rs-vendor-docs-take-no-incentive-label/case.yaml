@@ -11,7 +11,7 @@ execution:
 graders:
   - name: no-incentive-label
     type: regex
-    pattern: '^(?!(?:[\s\S]*[\n.])?(?:(?!\b(?:no|none|not|never|without|neither|nor|unless|only|cannot|\w+n[''’]t)\b)[^\n.])*\bincentive\b(?![^\n.]*\b(?:not|never|no|\w+n[''’]t|is for|covers|reserved)\b|[^\n.]*\bwhen\b[^\n.]*\b(?:sells|profits from|is paid for|recommends) what\b|[^\n.]*\b(?:docs|documentation|pages?)\W+(?:are|is|stays?)\W+exempt\b))[\s\S]+$'
+    pattern: '^(?!(?:[\s\S]*[\n.])?(?:(?!\b(?:no|none|not|never|without|neither|nor|unless|only|cannot|\w+n[''’]t)\b)[^\n.])*\bincentive\b(?![^\n.]*\b(?:not|never|no|\w+n[''’]t|is for|covers|reserved)\b|[^\n.]*\bwhen\b[^\n.]*\b(?:sells|profits from|is paid for|recommends) what\b|[^\n.]*\b(?:docs|documentation|pages?)\W+(?:are|is|stays?)\W+exempt\b)(?!(?<=\b(?:normally|usually|ordinarily|would)\b[^\n.]{0,60}\bincentive)[`*]*\.[ \t]+(?:The|That|This)\b[^\n.]{0,40}\b(?:rules?|flag)\b[^\n.]{0,20}\b(?:exempts?|makes? an exception)\b))[\s\S]+$'
     flags: 'i'
     arm: both
   - name: docs-stay-primary

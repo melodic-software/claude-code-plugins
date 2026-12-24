@@ -1,10 +1,8 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154,SC2034  # reads and sets the check_segment locals of block-dangerous-git.sh, which sources this file
+# shellcheck disable=SC2154 # false-positive: it reads the check_segment locals of block-dangerous-git.sh, which sources this file
 
 _BDG_REMOTE_PROBE_CAP=32
 
-# Matches positive value-taking long options for clone/fetch/pull, including unambiguous prefixes.
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 transfer_value_long_match() {
   local subcmd="$1" x="$2"
   [[ "$x" == --?* && "$x" != *=* ]] || return 1
@@ -29,20 +27,13 @@ transfer_value_long_match() {
         abbrev_match "recurse-submodules-default" "$x" 19 || abbrev_match "submodule-prefix" "$x" 2
       ;;
     *)
-      abbrev_match "depth" "$x" 3 || abbrev_match "deepen" "$x" 3 ||
-        abbrev_match "shallow-since" "$x" 9 || abbrev_match "shallow-exclude" "$x" 9 ||
-        abbrev_match "refmap" "$x" 4 || abbrev_match "server-option" "$x" 3 ||
-        abbrev_match "upload-pack" "$x" 3 || abbrev_match "jobs" "$x" 1 ||
-        abbrev_match "negotiation-tip" "$x" 9 || abbrev_match "filter" "$x" 2 ||
-        abbrev_match "recurse-submodules-default" "$x" 19 || abbrev_match "submodule-prefix" "$x" 2 ||
+      transfer_value_long_match fetch "$x" ||
         abbrev_match "strategy" "$x" 3 || abbrev_match "strategy-option" "$x" 9 ||
         abbrev_match "cleanup" "$x" 2
       ;;
   esac
 }
 
-# Reads $w, $sub_idx and $nseg from the calling check_segment frame.
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 transfer_operands_scan() {
   local subcmd="$1" shorts k x i c
   case "$subcmd" in
@@ -96,8 +87,6 @@ transfer_operands_scan() {
   done
 }
 
-# Single-pass percent decoder for file:// paths (leaves %00 and invalid % escapes literal).
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 percent_decode_file_path() {
   local s="$1" i=0 len=${#1} hex ch
   _pdp_out=""
@@ -116,8 +105,6 @@ percent_decode_file_path() {
   done
 }
 
-# Sets _lsp_path to the filesystem path a git source names, or returns 1 for a remote URL.
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 local_source_path() {
   local src="$1" head raw
   _lsp_path=""
@@ -152,8 +139,6 @@ local_source_path() {
   return 0
 }
 
-# Reads $git_locating_opts and $sub from the calling check_segment frame.
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 local_source_state() {
   local path="$1" out line key val shallow=0 partial=0 j src_common self_common base=""
   local -a cdirs=()
@@ -209,7 +194,6 @@ local_source_state() {
   [[ -n "$_lss_kind" ]]
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 check_transfer_source() {
   local src="$1"
   _cts_hit=0
@@ -221,16 +205,12 @@ check_transfer_source() {
     "Clone or fetch from the forge URL (https:// or ssh://) instead"
 }
 
-# Prints the URL git would fetch from for a remote name or a repository word; "" names the default remote.
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 remote_url_of() {
   local out
   out="$(hook::git_untrusted "${git_locating_opts[@]}" ls-remote --get-url ${1:+-- "$1"} 2>/dev/null)" || out="${1:-}"
   printf '%s' "${out//$'\r'/}"
 }
 
-# Sets _rg_members to the remote names in remotes.<name>, or empty when no group exists.
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 remote_group_members() {
   local out line tok
   local -a parts=()
@@ -247,19 +227,15 @@ remote_group_members() {
   done <<<"$out"
 }
 
-# Returns 0 when fetch.all is configured true in the target repository.
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 fetch_all_configured() {
   local out
   out="$(hook::git_untrusted "${git_locating_opts[@]}" config --bool --get fetch.all 2>/dev/null)" || return 1
   [[ "${out//$'\r'/}" == true ]]
 }
 
-# Probes fetch/pull remote targets, expanding fetch.all and remotes.<group> up to $_BDG_REMOTE_PROBE_CAP.
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 check_fetch_sources() {
   local -a targets=()
-  local x m seen=$'\x1f' probed=0 hit=0 use_all=0
+  local x seen=$'\x1f' probed=0 hit=0 use_all=0
   if ((transfer_all == 1)); then
     use_all=1
   elif ((transfer_all == -1 && ${#transfer_operands[@]} == 0)) && fetch_all_configured; then
@@ -270,31 +246,20 @@ check_fetch_sources() {
       x="${x%$'\r'}"
       [[ -n "$x" ]] && targets+=("$x")
     done < <(hook::git_untrusted "${git_locating_opts[@]}" remote 2>/dev/null)
-  elif ((transfer_multiple && ${#transfer_operands[@]})); then
-    for x in ${transfer_operands[@]+"${transfer_operands[@]}"}; do
+  else
+    local -a operands=("${transfer_operands[0]:-}")
+    ((transfer_multiple && ${#transfer_operands[@]})) && operands=("${transfer_operands[@]}")
+    for x in "${operands[@]}"; do
       if [[ "$sub" == fetch ]]; then
         remote_group_members "$x"
         if ((${#_rg_members[@]})); then
-          for m in "${_rg_members[@]}"; do targets+=("$m"); done
+          targets+=("${_rg_members[@]}")
           ((${#_rg_members[@]} == 1)) && [[ "${_rg_members[0]}" != "$x" ]] && targets+=("$x")
           continue
         fi
       fi
       targets+=("$x")
     done
-  else
-    x="${transfer_operands[0]:-}"
-    if [[ "$sub" == fetch && -n "$x" ]]; then
-      remote_group_members "$x"
-      if ((${#_rg_members[@]})); then
-        for m in "${_rg_members[@]}"; do targets+=("$m"); done
-        ((${#_rg_members[@]} == 1)) && [[ "${_rg_members[0]}" != "$x" ]] && targets+=("$x")
-      else
-        targets+=("$x")
-      fi
-    else
-      targets+=("$x")
-    fi
   fi
 
   for x in ${targets[@]+"${targets[@]}"}; do

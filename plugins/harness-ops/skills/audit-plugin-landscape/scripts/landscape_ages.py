@@ -1,21 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only age and flag report for installed plugins and known marketplaces.
-
-For every installed plugin and every known marketplace this engine reports the
-date of the last upstream commit touching the plugin's source path (the
-marketplace's own manifest for a marketplace) and the flags below. It writes
-nothing, files nothing and changes no installed state; its only side effect is
-read-only ``gh api`` GET calls, which it issues concurrently and de-duplicated
-per endpoint.
-
-Flags: ``stale`` (no upstream commit in STALE_DAYS or more), ``archived``,
-``moved`` (the repository now answers under a different name),
-``repo-missing`` (the repository returns 404) and ``path-missing`` (the source
-path no longer exists upstream). A call that fails for any other reason leaves
-the row ``unknown`` with the error; it is never read as a flag.
-
-Python 3.11+.
-"""
+"""Read-only age and flag report for installed plugins and known marketplaces."""
 
 from __future__ import annotations
 
@@ -40,10 +24,9 @@ Api = Callable[[str], tuple[int, object]]
 
 
 def gh_api(endpoint: str) -> tuple[int, object]:
-    """One read-only ``gh api`` GET. Status 0 means the call could not be made."""
     gh_exe = shutil.which("gh") or "gh"
     try:
-        proc = subprocess.run(  # noqa: S603  # trusted gh executable resolved via shutil.which
+        proc = subprocess.run(  # noqa: S603  # false-positive: gh from PATH, no shell
             [gh_exe, "api", endpoint], capture_output=True, text=True, timeout=60
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -213,7 +196,7 @@ def run(
 def _load(path: Path) -> dict:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {}
 
 

@@ -79,13 +79,14 @@ check(
   ).ok,
 );
 
-const cli = spawnSync(process.execPath, [builderPath], { input: JSON.stringify(model), encoding: "utf8" });
+const runBuilder = (args, options = {}) => spawnSync(process.execPath, [builderPath, ...args], { encoding: "utf8", ...options });
+const cli = runBuilder([], { input: JSON.stringify(model) });
 check("the CLI emits the same page as the function", cli.status === 0 && cli.stdout === page, cli.stderr);
-check("invalid JSON exits 2", spawnSync(process.execPath, [builderPath], { input: "{", encoding: "utf8" }).status === 2);
+check("invalid JSON exits 2", runBuilder([], { input: "{" }).status === 2);
 writeFileSync(`${work}/page.html`, page);
-check("--check accepts a builder page", spawnSync(process.execPath, [builderPath, "--check", `${work}/page.html`]).status === 0);
+check("--check accepts a builder page", runBuilder(["--check", `${work}/page.html`]).status === 0);
 writeFileSync(`${work}/hand.html`, `<!doctype html><html><head></head><body><h1>${hostile[0]}</h1></body></html>`);
-check("--check flags a hand-written page", spawnSync(process.execPath, [builderPath, "--check", `${work}/hand.html`]).status === 1);
+check("--check flags a hand-written page", runBuilder(["--check", `${work}/hand.html`]).status === 1);
 
 const source = readFileSync(builderPath, "utf8");
 const pageFn = source.slice(source.indexOf("export function buildBoundedContextPage"), source.indexOf("function fail"));
@@ -114,8 +115,8 @@ writeFileSync(`${brandRepo}/docs/conventions/rendered-views.yaml`, [
   '    file: "assets/logo.png"',
   '    label: "Acme Storming"',
 ].join("\n") + "\n");
-const brandEnv = { ...process.env, CLAUDE_PROJECT_DIR: brandRepo, HOME: emptyHome, USERPROFILE: emptyHome, CLAUDE_PLUGIN_OPTION_BRANDING: "" };
-const brandedCli = spawnSync(process.execPath, [builderPath], { input: JSON.stringify(model), encoding: "utf8", env: brandEnv });
+const brandingEnv = (projectDir) => ({ ...process.env, CLAUDE_PROJECT_DIR: projectDir, HOME: emptyHome, USERPROFILE: emptyHome, CLAUDE_PLUGIN_OPTION_BRANDING: "" });
+const brandedCli = runBuilder([], { input: JSON.stringify(model), env: brandingEnv(brandRepo) });
 const brandedPage = brandedCli.stdout;
 check("branded bc-view builds and validates", brandedCli.status === 0 && validateRenderedPage(brandedPage).ok, brandedCli.stderr);
 check("branded bc-view emits contrast-floor notice on stderr", brandedCli.stderr.includes("notice:") && brandedCli.stderr.includes("fg"));
@@ -129,8 +130,7 @@ check("branded bc-view applies tokens, overrides, raster logo slot and enforces 
   brandedPage.includes('class="rv-brand-mark rv-logo"') &&
   brandedPage.includes("Acme Storming") &&
   brandedPage.includes("outline: 3px solid var(--focus)"));
-const optEnv = { ...process.env, CLAUDE_PROJECT_DIR: emptyHome, HOME: emptyHome, USERPROFILE: emptyHome, CLAUDE_PLUGIN_OPTION_BRANDING: "" };
-const optCli = spawnSync(process.execPath, [builderPath, "--branding-option", '{"logo":{"label":"CLI Storming","svg":"<svg viewBox=\\"0 0 16 16\\" xmlns=\\"http://www.w3.org/2000/svg\\"><circle cx=\\"8\\" cy=\\"8\\" r=\\"6\\"/></svg>"}}'], { input: JSON.stringify(model), encoding: "utf8", env: optEnv });
+const optCli = runBuilder(["--branding-option", '{"logo":{"label":"CLI Storming","svg":"<svg viewBox=\\"0 0 16 16\\" xmlns=\\"http://www.w3.org/2000/svg\\"><circle cx=\\"8\\" cy=\\"8\\" r=\\"6\\"/></svg>"}}'], { input: JSON.stringify(model), env: brandingEnv(emptyHome) });
 check("--branding-option applies label and emits SVG omission notice on stderr",
   optCli.status === 0 && validateRenderedPage(optCli.stdout).ok && optCli.stdout.includes("CLI Storming") && optCli.stderr.includes("notice:") && optCli.stderr.includes("PNG or JPEG"), optCli.stderr);
 

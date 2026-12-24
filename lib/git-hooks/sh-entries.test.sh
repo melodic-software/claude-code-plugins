@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
+# test-scope: plugins/*/lib/check-lib.sh plugins/*/lib/git-hooks/standards-check-lib.sh plugins/*/lib/git-hooks/missing-tool.sh plugins/code-tidying/lib/automation-conventions.sh plugins/code-tidying/lib/standards-checkout.sh plugins/*/reference/ecosystem-org-record.sh scripts/plugin-bundles.d/*.txt
 # test-scope: plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh
 # test-scope: plugins/*/git-hooks/* plugins/*/lib/git-hooks/check-lib.sh lib/git-hooks/install.mjs lib/git-hooks/common.mjs lib/git-hooks/manifest.mjs lib/git-hooks/retirement.mjs lib/git-hooks/detection.mjs lib/git-hooks/dispatcher.mjs lib/git-hooks/remote.mjs lib/git-hooks/machine.mjs lib/git-hooks/refresh.mjs lib/git-hooks/check-lib.sh lib/resolve-convention-pattern.sh plugins/guardrails/hooks/resolve-convention-pattern.sh .lefthook/* plugins/guardrails/hooks/*.sh plugins/guardrails/lib/*/*.sh plugins/code-tidying/scripts/comment-settings.sh plugins/code-tidying/lib/parse-concern-value.sh plugins/code-tidying/lib/resolve-convention-home.sh
-# shellcheck disable=SC2016 # single-quoted $ text is shell source written to files or matched literally
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOP="$(cd "$HERE/../.." && pwd)"
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -24,18 +24,11 @@ expect() {
 }
 
 CMD_BASH='(^|[;&|(){!`]|\$\()[[:space:]]*((then|do|else|if|elif|while|until|exec|env|time|xargs|nohup|command|feed|[[:alnum:]_]+=[^[:space:]]*)[[:space:]]+)*bash([[:space:]]|;|\)|$)'
-COMMENT='^[[:space:]]*#'
 
-bash_commands() {
-  local n=0 line
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    n=$((n + 1))
-    ((n > 1)) || continue
-    [[ "$line" =~ $COMMENT ]] && continue
-    [[ "$line" =~ $CMD_BASH ]] && printf '%s: %s\n' "$n" "$line"
-  done <"$1"
-  return 0
+matching_lines() {
+  grep -naE -- "$1" "$2" | sed -E '/^1:/d; /^[0-9]+:[[:space:]]*#/d; s/^([0-9]+):/\1: /'
 }
+bash_commands() { matching_lines "$CMD_BASH" "$1"; }
 
 printf '%s\n' '#!/bin/sh' 'x=$(bash y)' '  feed bash "$f"' 'exec bash z' '  ROOT="$r" bash "$g" |' \
   '*) bash w ;;' 'if bash v; then :; fi' '# bash in a comment' 'echo "run: bash y"' \
@@ -64,27 +57,28 @@ done
 expect "every plugin's entries were read" yes "$( ((entries >= 12)) && echo yes)"
 
 sh_only "check lib" "$HERE/check-lib.sh"
-for lib in "$TOP"/plugins/*/lib/git-hooks/check-lib.sh; do
-  sh_only "check lib copy ${lib#"$TOP"/}" "$lib"
+ASSEMBLED_TOP="$TOP"
+if [[ -f "$TOP/scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$TOP/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$TOP/scripts/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
+  ASSEMBLED_TOP="$TOP/$(bash "$TOP/scripts/ensure-assembled-plugins.sh" --print-root)"
+fi
+for lib in "$ASSEMBLED_TOP"/plugins/*/lib/git-hooks/check-lib.sh; do
+  sh_only "check lib copy ${lib#"$ASSEMBLED_TOP"/}" "$lib"
+done
+lib_parts=("$HERE"/{standards-check-lib,missing-tool}.sh "$ASSEMBLED_TOP"/plugins/*/lib/git-hooks/{standards-check-lib,missing-tool}.sh)
+for lib in "${lib_parts[@]}"; do
+  expect "${lib#"$ASSEMBLED_TOP"/}: names bash as no command" "" "$(bash_commands "$lib")"
 done
 sh_only "convention resolver" "$TOP/lib/resolve-convention-pattern.sh"
-sh_only "convention resolver copy" "$TOP/plugins/guardrails/hooks/resolve-convention-pattern.sh"
+sh_only "convention resolver copy" "$ASSEMBLED_TOP/plugins/guardrails/hooks/resolve-convention-pattern.sh"
 for wrapper in "$TOP"/.lefthook/*/*.sh; do
   sh_only "lefthook remote wrapper ${wrapper#"$TOP"/}" "$wrapper"
 done
 
 NEWER_THAN_BASH_3_2='(declare|local|typeset)[[:space:]]+-[[:alpha:]]*[An]|(^|[^[:alnum:]_])(mapfile|readarray|coproc)([[:space:]]|$)|\$\{[!#]?[[:alpha:]_][[:alnum:]_]*(\[[^]]*\])?(\^|,)|\$\{[[:alpha:]_][[:alnum:]_]*(\[[^]]*\])?@[QEPAaKkUuL]\}|\|&|&>>|;;&|;&[[:space:]]*$|\[\[[[:space:]]+-v[[:space:]]|wait[[:space:]]+-n|\$\{[[:alpha:]_][[:alnum:]_]*\[-[0-9]+\]\}|shopt[[:space:]]+-s[[:space:]]+(globstar|lastpipe|autocd|dirspell|checkjobs|direxpand|globasciiranges)|\$\{?(EPOCHSECONDS|EPOCHREALTIME|BASHPID)|%\([^)]*\)T|\{-?[0-9]+\.\.-?[0-9]+\.\.-?[0-9]+\}'
 
-bash4_syntax() {
-  local n=0 line
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    n=$((n + 1))
-    ((n > 1)) || continue
-    [[ "$line" =~ $COMMENT ]] && continue
-    [[ "$line" =~ $NEWER_THAN_BASH_3_2 ]] && printf '%s: %s\n' "$n" "$line"
-  done <"$1"
-  return 0
-}
+bash4_syntax() { matching_lines "$NEWER_THAN_BASH_3_2" "$1"; }
 
 printf '%s\n' '#!/bin/sh' 'declare -A m' 'local -n ref=x' 'mapfile -t a <f' 'echo "${x,,}"' 'echo "${x^}"' \
   'echo "${x@Q}"' 'cmd |& tee' 'cmd &>>log' '  a) x ;;&' '[[ -v name ]]' 'wait -n' 'echo "${a[-1]}"' \
@@ -98,7 +92,7 @@ expect "the bash 4 pattern catches syntax newer than bash 3.2, and only that" \
   "$(bash4_syntax "$WORK/sample4")"
 
 entry_shell_assets() {
-  TOP_DIR="$TOP" node --input-type=module -e '
+  TOP_DIR="$ASSEMBLED_TOP" node --input-type=module -e '
     import { readdirSync, readFileSync, existsSync } from "node:fs";
     const top = process.env.TOP_DIR;
     for (const p of readdirSync(`${top}/plugins`).sort()) {
@@ -132,8 +126,8 @@ while IFS=$'\t' read -r label path; do
   scan "$label" bash4 "$(bash4_syntax "$path")" "uses syntax newer than bash 3.2"
 done < <(entry_shell_assets)
 expect "every entry's shell assets were read" yes "$( ((shell_files > entries)) && echo yes)"
-for lib in "$HERE/check-lib.sh" "$TOP"/plugins/*/lib/git-hooks/check-lib.sh; do
-  expect "${lib#"$TOP"/}: no syntax newer than bash 3.2" "" "$(bash4_syntax "$lib")"
+for lib in "$HERE/check-lib.sh" "$ASSEMBLED_TOP"/plugins/*/lib/git-hooks/check-lib.sh "${lib_parts[@]}"; do
+  expect "${lib#"$ASSEMBLED_TOP"/}: no syntax newer than bash 3.2" "" "$(bash4_syntax "$lib")"
 done
 
 remotes=0
@@ -158,11 +152,12 @@ expect "the dispatcher runs each entry with sh" yes "$(grep -qF 'feed sh "$base/
 mkdir -p "$WORK/outside" "$WORK/probe" "$WORK/Windows/System32" "$WORK/c/WINDOWS/system32" \
   "$WORK/good" "$WORK/tools" "$WORK/as-sh"
 export GIT_CEILING_DIRECTORIES="$WORK"
-cp "$HERE/check-lib.sh" "$WORK/probe/check-lib.sh"
+cp "$HERE"/{check-lib,standards-check-lib,missing-tool}.sh "$WORK/probe/"
 cat >"$WORK/probe/probe.sh" <<'EOF'
 #!/bin/sh
 case "$0" in */*) here="${0%/*}" ;; *) here=. ;; esac
-. "$here/check-lib.sh" || exit 1
+lib="$here/check-lib.sh"
+. "$lib" || exit 1
 case ":$SHELLOPTS:" in *:posix:*) mode=posix ;; *) mode=bash ;; esac
 printf '%s|%s|%s|%s\n' "$BASH" "$*" "$mode" "$CHECKS_CHILD_BASH"
 EOF
@@ -177,6 +172,7 @@ done
 ln -s "$BASH" "$WORK/good/bash"
 ln -s "$BASH" "$WORK/as-sh/sh"
 ln -s "$(command -v git)" "$WORK/tools/git"
+ln -s "$(command -v tr)" "$WORK/tools/tr"
 SYS32="$WORK/c/WINDOWS/system32:$WORK/Windows/System32"
 AS_SH="$WORK/as-sh/sh"
 
@@ -190,7 +186,7 @@ expect "bash started as sh, no bash outside System32: it goes on with POSIX mode
   "0:$AS_SH|a b|bash|" "$?:$out"
 
 run_child() {
-  (cd "$WORK/outside" && PATH="$1" "$AS_SH" -c '. "$1" && checks_bash_run "$2" c d' x \
+  (cd "$WORK/outside" && PATH="$1" "$AS_SH" -c 'lib="$1" && . "$lib" && checks_bash_run "$2" c d' x \
     "$WORK/probe/check-lib.sh" "$WORK/child.sh" 2>&1)
 }
 expect "checks_bash_run starts the child under the bash on PATH outside System32" \
@@ -205,13 +201,76 @@ if ! DASH="$(command -v dash)"; then
   exit
 fi
 
-for manifest in "$TOP"/plugins/*/git-hooks/entries.json; do
+for manifest in "$ASSEMBLED_TOP"/plugins/*/git-hooks/entries.json; do
   dir="${manifest%/entries.json}"
   while IFS= read -r script; do
     out="$(cd "$WORK/outside" && "$DASH" "$dir/$script" --worktree 2>&1)"
-    expect "dash runs ${dir#"$TOP"/}/$script outside a repository" "0:" "$?:$out"
+    expect "dash runs ${dir#"$ASSEMBLED_TOP"/}/$script outside a repository" "0:" "$?:$out"
   done < <(entry_scripts "$manifest")
 done
+
+if [[ -f "$TOP/.lefthook/remote-entry.sh" ]]; then
+  RF="$WORK/remote-fixture"
+  mkdir -p "$RF/.lefthook" "$RF/scripts/plugin-bundles.d" "$RF/lib/git-hooks" "$RF/plugins/demo/git-hooks"
+  cp "$TOP/.lefthook/remote-entry.sh" "$RF/.lefthook/remote-entry.sh"
+  cp "$HERE/check-lib.sh" "$HERE/standards-check-lib.sh" "$HERE/missing-tool.sh" "$RF/lib/git-hooks/"
+  printf 'lib/git-hooks/check-lib.sh plugins/other/lib/git-hooks/check-lib.sh\n' >"$RF/scripts/plugin-bundles.d/a-other.txt"
+  printf 'lib/git-hooks/check-lib.sh plugins/demo/lib/git-hooks/check-lib.sh\n' >"$RF/scripts/plugin-bundles.d/b-demo.txt"
+  printf 'lib/git-hooks/check-lib.sh lib/git-hooks/missing-tool.sh\nlib/git-hooks/check-lib.sh lib/git-hooks/standards-check-lib.sh\n' >"$RF/scripts/plugin-bundle-parts.txt"
+  cat >"$RF/plugins/demo/git-hooks/a.sh" <<'EOF'
+#!/bin/sh
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+lib="$here/../lib/git-hooks/check-lib.sh"
+. "$lib"
+printf 'ok-a:%s\n' "$(basename -- "$(dirname -- "$(dirname -- "$here")")")"
+EOF
+  cat >"$RF/plugins/demo/git-hooks/b.sh" <<'EOF'
+#!/bin/sh
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+lib="$here/../lib/git-hooks/check-lib.sh"
+. "$lib"
+printf 'ok-b\n'
+EOF
+  chmod +x "$RF/plugins/demo/git-hooks/a.sh" "$RF/plugins/demo/git-hooks/b.sh"
+  git init -q -b main "$RF"
+  git -C "$RF" add -A
+  git -C "$RF" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init --no-verify
+  rf_sha1="$(git -C "$RF" rev-parse HEAD)"
+
+  out="$(cd "$WORK/outside" && "$DASH" "$RF/.lefthook/remote-entry.sh" pre-commit demo-remote-a "$RF/plugins/demo/git-hooks/a.sh" 2>&1)"
+  expect "remote-entry.sh assembles zero-copy plugin under dash into HEAD-keyed cache" "0:ok-a:plugins" "$?:$out"
+  expect "remote-entry.sh caches assembled plugin under .dist/remote-hooks/<sha>" "yes" \
+    "$([[ -f "$RF/.dist/remote-hooks/$rf_sha1/plugins/demo/lib/git-hooks/check-lib.sh" && -f "$RF/.dist/remote-hooks/$rf_sha1/plugins/demo/lib/git-hooks/missing-tool.sh" ]] && echo yes)"
+
+  out="$(cd "$WORK/outside" && GIT_DIR="$WORK/outside/.git" "$DASH" "$RF/.lefthook/remote-entry.sh" pre-commit demo-remote-a "$RF/plugins/demo/git-hooks/a.sh" 2>&1)"
+  expect "remote-entry.sh ignores inherited GIT_DIR and reuses HEAD-keyed cache" "0:ok-a:plugins" "$?:$out"
+
+  printf '# v2\n' >>"$RF/plugins/demo/git-hooks/a.sh"
+  git -C "$RF" add plugins/demo/git-hooks/a.sh
+  git -C "$RF" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m v2 --no-verify
+  rf_sha2="$(git -C "$RF" rev-parse HEAD)"
+  (cd "$WORK/outside" && "$DASH" "$RF/.lefthook/remote-entry.sh" pre-commit demo-remote-a "$RF/plugins/demo/git-hooks/a.sh") >"$WORK/par-a.out" 2>&1 &
+  pid_a=$!
+  (cd "$WORK/outside" && "$DASH" "$RF/.lefthook/remote-entry.sh" pre-commit demo-remote-b "$RF/plugins/demo/git-hooks/b.sh") >"$WORK/par-b.out" 2>&1 &
+  pid_b=$!
+  wait "$pid_a"
+  rc_a=$?
+  wait "$pid_b"
+  rc_b=$?
+  expect "remote-entry.sh rebuilds on new HEAD and handles parallel jobs cleanly" "0:ok-a:plugins|0:ok-b|yes" \
+    "$rc_a:$(cat "$WORK/par-a.out")|$rc_b:$(cat "$WORK/par-b.out")|$([[ -f "$RF/.dist/remote-hooks/$rf_sha2/plugins/demo/lib/git-hooks/check-lib.sh" ]] && echo yes)"
+
+  mkdir -p "$WORK/outside/.git/info/lefthook-remotes" "$WORK/nogit-bin"
+  ln -s "$RF" "$WORK/outside/.git/info/lefthook-remotes/plugins"
+  cat >"$WORK/nogit-bin/git" <<'EOF'
+#!/bin/sh
+echo "UNEXPECTED_GIT_CALL" >&2
+exit 99
+EOF
+  chmod +x "$WORK/nogit-bin/git"
+  out="$(cd "$WORK/outside" && PATH="$WORK/nogit-bin:$PATH" "$DASH" "$WORK/outside/.git/info/lefthook-remotes/plugins/.lefthook/remote-entry.sh" pre-commit demo-remote-a "$WORK/outside/.git/info/lefthook-remotes/plugins/plugins/demo/git-hooks/a.sh" 2>&1)"
+  expect "remote-entry.sh lefthook-remotes cache hit runs with zero git spawns" "0:ok-a:plugins" "$?:$out"
+fi
 
 out="$(cd "$WORK/outside" && PATH="$SYS32:$WORK/good" "$DASH" "$WORK/probe/probe.sh" a b 2>&1)"
 expect "under dash, the probe reruns under the first bash on PATH outside System32" \
@@ -238,9 +297,7 @@ expect "checks.skipmissing names bash: SKIPPED, exit 0" "0||yes" \
 if TIMEOUT="$(command -v timeout)"; then
   mkdir -p "$WORK/notbash"
   ln -s "$DASH" "$WORK/notbash/bash"
-  RUN_OUT="$(cd "$WORK/outside" && env "PATH=$WORK/notbash:$WORK/tools" "$TIMEOUT" 20 "$DASH" "$WORK/probe/probe.sh" 2>"$WORK/err")"
-  RUN_EXIT=$?
-  RUN_ERR="$(cat "$WORK/err")"
+  probe_run "$WORK/notbash:$WORK/tools" "$TIMEOUT" 20
   expect "a bash that is not bash is rerun once, then bash counts as missing" "0||yes" \
     "$RUN_EXIT|$RUN_OUT|$(has_err '^NOTICE: bash missing')"
 else

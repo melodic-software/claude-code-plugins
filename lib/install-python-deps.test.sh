@@ -90,6 +90,10 @@ run_hook() {
   run_hook_raw "$root" "$links" CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=true "$@"
 }
 
+line_count() {
+  if [[ -f "$1" ]]; then wc -l <"$1" | tr -d '[:space:]'; else printf 0; fi
+}
+
 installs() { find "$1/python" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d '[:space:]'; }
 
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]] && command -v cygpath >/dev/null 2>&1; then
@@ -101,8 +105,7 @@ if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]] && command -v cygpat
   win_run() {
     rm -f "$WORK/py-starts.log"
     run_hook "$root" "$1" CLAUDE_PLUGIN_DATA="$(native "$data")" PYTHONPATH="$(native "$WORK/site")"
-    STARTS=0
-    [[ -f "$WORK/py-starts.log" ]] && STARTS="$(wc -l <"$WORK/py-starts.log" | tr -d '[:space:]')"
+    STARTS="$(line_count "$WORK/py-starts.log")"
   }
   win_run "$WHEELS"
   stamp_root=""
@@ -139,31 +142,28 @@ echo "SKIP: the real Git Bash ready-stamp case needs Git Bash or Cygwin with cyg
 root="$(new_plugin first "$digest")"
 data="$WORK/data-first"
 run_hook "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")"
-out="$OUT"
-if [[ "$RC" -eq 0 && -z "$out" && "$(installs "$data")" == 1 ]]; then
+if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 1 ]]; then
   ok "first session installs the locked set into CLAUDE_PLUGIN_DATA silently"
 else
-  fail "first session: rc=$RC installs=$(installs "$data") output=[$out]"
+  fail "first session: rc=$RC installs=$(installs "$data") output=[$OUT]"
 fi
 
 run_hook "$root" "$EMPTY" CLAUDE_PLUGIN_DATA="$(native "$data")"
-out="$OUT"
-if [[ "$RC" -eq 0 && -z "$out" && "$(installs "$data")" == 1 ]]; then
+if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 1 ]]; then
   ok "second session is a silent no-op"
 else
-  fail "second session: rc=$RC installs=$(installs "$data") output=[$out]"
+  fail "second session: rc=$RC installs=$(installs "$data") output=[$OUT]"
 fi
 
 root="$(new_plugin bad "$(printf '0%.0s' {1..64})")"
 data="$WORK/data-bad"
 run_hook "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")"
-out="$OUT"
-if [[ "$RC" -eq 0 && "$out" == *'"systemMessage"'* && "$out" != *'"additionalContext"'* &&
-  "$out" == *'not installed; '* && "$out" == *'pip install --require-hashes failed'* &&
-  "$out" == *'Repair with:'* && "$(installs "$data")" == 0 ]]; then
+if [[ "$RC" -eq 0 && "$OUT" == *'"systemMessage"'* && "$OUT" != *'"additionalContext"'* &&
+  "$OUT" == *'not installed; '* && "$OUT" == *'pip install --require-hashes failed'* &&
+  "$OUT" == *'Repair with:'* && "$(installs "$data")" == 0 ]]; then
   ok "a failed install surfaces a user notice with the repair line and installs nothing"
 else
-  fail "failed install: rc=$RC installs=$(installs "$data") output=[$out]"
+  fail "failed install: rc=$RC installs=$(installs "$data") output=[$OUT]"
 fi
 
 root="$(new_plugin crash "$digest")"
@@ -175,13 +175,12 @@ sys.exit(1)
 EOF
 data="$WORK/data-crash"
 run_hook "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")"
-out="$OUT"
-if [[ "$RC" -eq 0 && "$out" == *'"systemMessage"'* && "$out" != *'"additionalContext"'* &&
-  "$out" == *"the Python handover failed: AttributeError: 'sys.flags' object has no attribute 'context_aware_warnings'; repair with: "*"pydeps.py"*"install"*"--data-dir"* &&
-  "$out" != *Traceback* ]]; then
+if [[ "$RC" -eq 0 && "$OUT" == *'"systemMessage"'* && "$OUT" != *'"additionalContext"'* &&
+  "$OUT" == *"the Python handover failed: AttributeError: 'sys.flags' object has no attribute 'context_aware_warnings'; repair with: "*"pydeps.py"*"install"*"--data-dir"* &&
+  "$OUT" != *Traceback* ]]; then
   ok "a crashed handover surfaces the traceback's last line and a repair line, not the traceback"
 else
-  fail "crashed handover: rc=$RC output=[$out]"
+  fail "crashed handover: rc=$RC output=[$OUT]"
 fi
 
 case "${OSTYPE:-}" in
@@ -189,8 +188,7 @@ case "${OSTYPE:-}" in
   *)
     data="$WORK/data o'brien/x y"
     run_hook "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$data"
-    out="$OUT"
-    repair="$("$py" -c 'import json, sys; print(json.loads(sys.stdin.read())["systemMessage"].split("repair with: ", 1)[1], end="")' <<<"$out")"
+    repair="$("$py" -c 'import json, sys; print(json.loads(sys.stdin.read())["systemMessage"].split("repair with: ", 1)[1], end="")' <<<"$OUT")"
     got="$(eval "set -- $repair" && printf '%s|%s|%s|%s|%s|%s' "$#" "$([[ -x "$1" ]] && echo exec)" "$2" "$3" "$4" "$5")"
     if [[ "$got" == "5|exec|$root/scripts/pydeps.py|install|--data-dir|$data" ]]; then
       ok "the repair line re-parses to the interpreter and a data directory holding a space and a single quote"
@@ -202,11 +200,10 @@ esac
 
 root="$(new_plugin nodata "$digest")"
 run_hook "$root" "$WHEELS" CLAUDE_PLUGIN_DATA=
-out="$OUT"
-if [[ "$RC" -eq 0 && -z "$out" ]]; then
+if [[ "$RC" -eq 0 && -z "$OUT" ]]; then
   ok "no CLAUDE_PLUGIN_DATA is a silent no-op"
 else
-  fail "no data dir: rc=$RC output=[$out]"
+  fail "no data dir: rc=$RC output=[$OUT]"
 fi
 
 shim="$WORK/shim"
@@ -216,11 +213,10 @@ chmod +x "$shim/python3.13"
 root="$(new_plugin shim "$digest")"
 data="$WORK/data-shim"
 run_hook "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" PATH="$shim:$PATH"
-out="$OUT"
-if [[ "$RC" -eq 0 && -z "$out" && "$(installs "$data")" == 1 ]]; then
+if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 1 ]]; then
   ok "a candidate that cannot run is skipped for the next one on PATH"
 else
-  fail "unrunnable candidate: rc=$RC installs=$(installs "$data") output=[$out]"
+  fail "unrunnable candidate: rc=$RC installs=$(installs "$data") output=[$OUT]"
 fi
 
 tools="$WORK/tools"
@@ -230,16 +226,20 @@ for t in bash cat dirname basename env printf mktemp mkdir find tr awk grep sed 
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real" >"$tools/$t"
   chmod +x "$tools/$t"
 done
+run_hook_on_path() {
+  local path="$1" data="$2"
+  shift 2
+  OUT="$(env PATH="$path" CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=true CLAUDE_PLUGIN_DATA="$data" "$@" "$tools/bash" "$root/hooks/install-python-deps.sh" <<<'{}')"
+  RC=$?
+}
 root="$(new_plugin nopython "$digest")"
-out="$(env PATH="$tools" CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=true CLAUDE_PLUGIN_DATA="$(native "$WORK/data-nopython")" "$tools/bash" "$root/hooks/install-python-deps.sh" <<<'{}')"
-rc=$?
-if [[ "$rc" -eq 0 && "$out" == *'"systemMessage"'* && "$out" != *'"additionalContext"'* && "$out" == *'fixture: Python 3.12 or later was not found'* ]]; then
+run_hook_on_path "$tools" "$(native "$WORK/data-nopython")"
+if [[ "$RC" -eq 0 && "$OUT" == *'"systemMessage"'* && "$OUT" != *'"additionalContext"'* && "$OUT" == *'fixture: Python 3.12 or later was not found'* ]]; then
   ok "no Python on PATH surfaces a notice naming the plugin and the Pythons its conf supports"
 else
-  fail "no python: rc=$rc output=[$out]"
+  fail "no python: rc=$RC output=[$OUT]"
 fi
 
-# shellcheck disable=SC2016  # the stub bodies expand when the stubs run, not here
 native_hook() {
   local stubs="$WORK/stubs-$1"
   mkdir -p "$stubs"
@@ -247,11 +247,9 @@ native_hook() {
   printf '#!/bin/sh\n%s\n' "$2" >"$stubs/cygpath"
   chmod +x "$stubs/python3" "$stubs/cygpath"
   rm -f "$WORK/argv.log"
-  OUT="$(env PATH="$stubs:$tools" OSTYPE="$1" MSYS_NO_PATHCONV=1 CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=true CLAUDE_PLUGIN_DATA="$WORK/data-native" "$tools/bash" "$root/hooks/install-python-deps.sh" <<<'{}')"
-  RC=$?
+  run_hook_on_path "$stubs:$tools" "$WORK/data-native" OSTYPE="$1" MSYS_NO_PATHCONV=1
   ARGV="$(cat "$WORK/argv.log" 2>/dev/null)"
 }
-# shellcheck disable=SC2016  # the stub body expands when the stub runs, not here
 for ostype in msys cygwin; do
   native_hook "$ostype" '[ "$1" = -m ] && printf "C:%s\n" "$2"'
   if [[ "$RC" -eq 0 && -z "$OUT" && "$ARGV" == "C:$root/scripts/pydeps.py|install|--data-dir|C:$WORK/data-native|" ]]; then
@@ -299,8 +297,7 @@ root="$(new_plugin launcher "$digest")"
 launcher_hook() {
   cat >"$WORK/listing"
   rm -f "$WORK/py.log" "$WORK/started.log"
-  OUT="$(env PATH="$launcher:$tools" OSTYPE=msys CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=true CLAUDE_PLUGIN_DATA="$(native "$WORK/data-launcher")" "$tools/bash" "$root/hooks/install-python-deps.sh" <<<'{}')"
-  RC=$?
+  run_hook_on_path "$launcher:$tools" "$(native "$WORK/data-launcher")" OSTYPE=msys
   PYLOG="$(tr '\n' '|' <"$WORK/py.log" 2>/dev/null)"
   STARTED="$(cat "$WORK/started.log" 2>/dev/null)"
 }
@@ -330,12 +327,11 @@ else
   fail "py launcher, only 3.14 listed: rc=$RC py=[$PYLOG] started=[$STARTED] output=[$OUT]"
 fi
 rm -f "$WORK/py.log"
-out="$(env PATH="$tools:$launcher" OSTYPE=linux-gnu CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=true CLAUDE_PLUGIN_DATA="$(native "$WORK/data-launcher")" "$tools/bash" "$root/hooks/install-python-deps.sh" <<<'{}')"
-rc=$?
-if [[ "$rc" -eq 0 && "$out" == *'Python 3.12 or later was not found'* && ! -e "$WORK/py.log" ]]; then
+run_hook_on_path "$tools:$launcher" "$(native "$WORK/data-launcher")" OSTYPE=linux-gnu
+if [[ "$RC" -eq 0 && "$OUT" == *'Python 3.12 or later was not found'* && ! -e "$WORK/py.log" ]]; then
   ok "outside Git Bash and Cygwin a py on PATH is not used"
 else
-  fail "py outside Windows: rc=$rc output=[$out]"
+  fail "py outside Windows: rc=$RC output=[$OUT]"
 fi
 
 logged="$WORK/logged"
@@ -353,8 +349,7 @@ stamp="$data/python/.hook-ready"
 stamp_run() {
   rm -f "$WORK/starts.log"
   run_hook "$1" "$2" CLAUDE_PLUGIN_DATA="$(native "$data")" PATH="${3:-}$logged:$PATH"
-  STARTS=0
-  [[ -f "$WORK/starts.log" ]] && STARTS="$(wc -l <"$WORK/starts.log" | tr -d '[:space:]')"
+  STARTS="$(line_count "$WORK/starts.log")"
 }
 stamp_run "$root" "$WHEELS"
 if [[ "$RC" -eq 0 && -z "$OUT" && -f "$stamp" ]]; then
@@ -428,8 +423,7 @@ for ostype in msys linux-gnu; do
   touch "$stamp"
   rm -f "$WORK/starts.log"
   run_hook "$root" "$WHEELS" OSTYPE="$ostype" CLAUDE_PLUGIN_DATA="$data" PATH="$logged:$PATH"
-  STARTS=0
-  [[ -f "$WORK/starts.log" ]] && STARTS="$(wc -l <"$WORK/starts.log" | tr -d '[:space:]')"
+  STARTS="$(line_count "$WORK/starts.log")"
   starts_under+="$ostype=$STARTS "
 done
 if [[ "$starts_under" == "msys=0 linux-gnu="[1-9]* ]]; then
@@ -472,14 +466,11 @@ touch -t 202001010000 "$WORK/drive/plugin/requirements.txt" "$WORK/drive/plugin/
 drive_starts=""
 for ostype in cygwin msys; do
   rm -f "$WORK/drive/starts.log"
-  # shellcheck disable=SC2016  # expands inside the namespace
   if ! unshare -rm bash -c "$(declare -f drive_case); WORK='$WORK'; drive_case 'OSTYPE=$ostype CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=true CLAUDE_PLUGIN_DATA=/c/data PATH=/c/bin:/usr/bin:/bin bash /c/plugin/hooks/install-python-deps.sh </dev/null >/dev/null 2>&1'" 2>/dev/null; then
     drive_starts="unavailable"
     break
   fi
-  n=0
-  [[ -f "$WORK/drive/starts.log" ]] && n="$(wc -l <"$WORK/drive/starts.log" | tr -d '[:space:]')"
-  drive_starts+="$ostype=$n "
+  drive_starts+="$ostype=$(line_count "$WORK/drive/starts.log") "
 done
 if [[ "$drive_starts" == unavailable ]]; then
   echo "SKIP: no unprivileged user and mount namespace here -- the /c/ drive-mount case is skipped"
@@ -496,37 +487,22 @@ mkdir -p "$proj_true/docs/conventions" "$proj_false/docs/conventions"
 printf 'install_python_deps_enabled: true\n' >"$proj_true/docs/conventions/fixture.yaml"
 printf 'install_python_deps_enabled: false\n' >"$proj_false/docs/conventions/fixture.yaml"
 
-data="$WORK/data-default-off"
-run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")"
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 0 ]]; then
-  ok "plugin default off installs nothing and exits quietly"
-else
-  fail "default off: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
-
-data="$WORK/data-user-false-repo-true"
-run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" CLAUDE_PROJECT_DIR="$proj_true" CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=false
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 0 ]]; then
-  ok "user layer false beats repository layer true and exits quietly"
-else
-  fail "user false over repo true: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
-
-data="$WORK/data-user-unset-repo-false"
-run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" CLAUDE_PROJECT_DIR="$proj_false"
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 0 ]]; then
-  ok "user layer unset with repository layer false exits quietly"
-else
-  fail "user unset with repo false: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
-
-data="$WORK/data-user-unset-repo-true"
-run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" CLAUDE_PROJECT_DIR="$proj_true"
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 1 ]]; then
-  ok "user layer unset with repository layer true installs the locked set"
-else
-  fail "user unset with repo true: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
+enablement_case() {
+  local data="$WORK/data-$1" want="$2" ok_label="$3" fail_label="$4"
+  run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" "${@:5}"
+  if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == "$want" ]]; then
+    ok "$ok_label"
+  else
+    fail "$fail_label: rc=$RC installs=$(installs "$data") output=[$OUT]"
+  fi
+}
+enablement_case default-off 0 "plugin default off installs nothing and exits quietly" "default off"
+enablement_case user-false-repo-true 0 "user layer false beats repository layer true and exits quietly" "user false over repo true" \
+  CLAUDE_PROJECT_DIR="$proj_true" CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=false
+enablement_case user-unset-repo-false 0 "user layer unset with repository layer false exits quietly" "user unset with repo false" \
+  CLAUDE_PROJECT_DIR="$proj_false"
+enablement_case user-unset-repo-true 1 "user layer unset with repository layer true installs the locked set" "user unset with repo true" \
+  CLAUDE_PROJECT_DIR="$proj_true"
 
 echo "---"
 echo "passed: $PASS, failed: $FAIL"

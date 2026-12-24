@@ -1,14 +1,4 @@
 # test-scope: plugins/source-control/.claude-plugin/plugin.json
-"""The lift block a canary or revert demotion record carries, and the close of
-a record that lifted (#11022's decision of 2026-11-02: a record lifts once the
-content whose deletion filed it is on main again, or a referencing pull
-request merges with its own condition holding).
-
-Expected values come from the decision, from git fixtures built here (the
-lines a commit deletes are the lines the fixture wrote), and from SHA-256's
-published empty-input digest. GitHub is stubbed at the policy module's gh
-seam.
-"""
 
 from __future__ import annotations
 
@@ -21,8 +11,18 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from typing import Any
+from collections.abc import Callable
+from typing import Any, ClassVar
 from unittest import mock
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
+import babysit_lift as lift
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_gh as policy_gh
+from babysit_merge_policy_fixtures import http_error
 
 for _leaked_git_var in (
     "GIT_DIR",
@@ -38,21 +38,12 @@ os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
-
-import babysit_lift as lift  # noqa: E402
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 REPO = "owner/repo"
 IDENTITY = "agent-lanes[bot]"
 
 
 class Fixture:
-    """A throwaway git repository with a pinned identity."""
-
     def __init__(self, case: unittest.TestCase) -> None:
         tmp = tempfile.TemporaryDirectory()
         case.addCleanup(tmp.cleanup)
@@ -65,7 +56,7 @@ class Fixture:
     def git(self, *args: str) -> str:
         git_bin = shutil.which("git")
         assert git_bin is not None
-        return subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
+        return subprocess.run(
             [git_bin, "-C", self.dir, *args], check=True, capture_output=True, text=True
         ).stdout.strip()
 
@@ -156,36 +147,44 @@ class DeletedLines(unittest.TestCase):
 
     @staticmethod
     def with_canary(repo: Fixture) -> None:
-        """This tree's canary in the fixture, untracked, as main's checkout
-        carries its own: the script scans the repository it sits in."""
         for part in (
             "scripts/check-silent-revert.sh",
             "scripts/lib/changed-files.sh",
             "scripts/lib/changelog-fragments.sh",
+            "scripts/lib/silent-revert-attributed-lines.awk",
+            "scripts/lib/silent-revert-block-units.awk",
+            "scripts/lib/silent-revert-moved-lines.awk",
         ):
             target = pathlib.Path(repo.dir, part)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes((ROOT / part).read_bytes())
 
-    def test_the_canary_yields_the_lines_its_finding_counts(self) -> None:
+    SILENT_LINES: ClassVar[list[tuple[str, bytes]]] = [
+        ("f.txt", b"two"),
+        ("f.txt", b"three"),
+        ("f.txt", b"four"),
+    ]
+
+    def silent_revert(self) -> tuple[Fixture, str]:
         repo = Fixture(self)
         repo.commit("base", {"keep.txt": "k\n"})
         repo.commit("feat: add (#5)", {"f.txt": "one\ntwo\nthree\nfour\n"})
         silent = repo.commit("feat: other (#6)", {"f.txt": "one\n"})
+        return repo, silent
+
+    def test_the_canary_yields_the_lines_its_finding_counts(self) -> None:
+        repo, silent = self.silent_revert()
         clean = repo.commit("docs: touch (#7)", {"keep.txt": "k\nl\n"})
         self.with_canary(repo)
         with mock.patch.dict(os.environ, {"SILENT_REVERT_THRESHOLD": "3"}):
             self.assertEqual(
                 lift.canary_lines(repo.dir, [silent]),
-                [("f.txt", b"two"), ("f.txt", b"three"), ("f.txt", b"four")],
+                self.SILENT_LINES,
             )
             self.assertEqual(lift.canary_lines(repo.dir, [clean]), [])
 
     def test_the_canary_scans_from_a_relative_repo_dir(self) -> None:
-        repo = Fixture(self)
-        repo.commit("base", {"keep.txt": "k\n"})
-        repo.commit("feat: add (#5)", {"f.txt": "one\ntwo\nthree\nfour\n"})
-        silent = repo.commit("feat: other (#6)", {"f.txt": "one\n"})
+        repo, silent = self.silent_revert()
         self.with_canary(repo)
         repo_path = pathlib.Path(repo.dir)
         parent, base = str(repo_path.parent), repo_path.name
@@ -195,7 +194,7 @@ class DeletedLines(unittest.TestCase):
         ):
             self.assertEqual(
                 lift.canary_lines(base, [silent]),
-                [("f.txt", b"two"), ("f.txt", b"three"), ("f.txt", b"four")],
+                self.SILENT_LINES,
             )
 
     def test_a_deleted_line_holding_tabs_is_kept_whole(self) -> None:
@@ -223,36 +222,22 @@ class DeletedLines(unittest.TestCase):
         repo = Fixture(self)
         repo.commit("base", {"f.py": "a\nb\n"})
         revert = repo.commit("revert: drop b", {"f.py": "a\n"})
-        out = subprocess.run(  # noqa: S603 -- test fixture runs trusted babysit_lift script
-            [
-                sys.executable,
-                str(pathlib.Path(lift.__file__)),
-                "revert-block",
-                "--repo-dir",
-                repo.dir,
-                revert,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+
+        def revert_block(sha: str) -> subprocess.CompletedProcess[str]:
+            script = str(pathlib.Path(lift.__file__))
+            return subprocess.run(
+                [sys.executable, script, "revert-block", "--repo-dir", repo.dir, sha],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        out = revert_block(revert)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(
             policy.read_lift_block(out.stdout), {"f.py": {policy.line_hash(b"b"): 1}}
         )
-        bad = subprocess.run(  # noqa: S603 -- test fixture runs trusted babysit_lift script
-            [
-                sys.executable,
-                str(pathlib.Path(lift.__file__)),
-                "revert-block",
-                "--repo-dir",
-                repo.dir,
-                "0" * 40,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        bad = revert_block("0" * 40)
         self.assertEqual((bad.returncode, bad.stdout), (1, ""))
 
 
@@ -261,18 +246,11 @@ def ok(payload: Any) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess([], 0, text, "")
 
 
-def fail(status: int) -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess([], 1, "", f"gh: request failed (HTTP {status})")
-
-
 REVERT = "<!-- babysit-merge-demotion sha=" + "b" * 40 + " signal=revert -->\n- x"
 FIX_MERGE = "e" * 40
 
 
 class Gh:
-    """The policy module's gh seam: the open-record listing, the record and
-    lift queries, main's tip, and every write, logged."""
-
     def __init__(
         self,
         records: dict[int, str],
@@ -331,7 +309,7 @@ class Gh:
         if endpoint in self.files:
             return ok(self.files[endpoint])
         if "/contents/" in endpoint:
-            return fail(404)
+            return http_error(404)
         raise AssertionError(f"unexpected gh call: {args}")
 
 
@@ -350,12 +328,11 @@ def merged_pull() -> dict[str, Any]:
 
 
 class CloseLifted(unittest.TestCase):
-    def run_close(self, gh: Gh, status: object = None) -> int:
+    def run_close(self, gh: Callable[..., subprocess.CompletedProcess[str]]) -> int:
         with (
             mock.patch.object(policy, "gh_capture", gh),
             mock.patch.object(policy_gh, "gh_capture", gh),
             mock.patch.object(lift.postmerge, "_role_label", lambda *_: "needs-human"),
-            mock.patch.object(lift.postmerge, "_issue_status", lambda *_: status),
             mock.patch("sys.stdout"),
         ):
             return lift.close_lifted(REPO, IDENTITY)
@@ -392,18 +369,6 @@ class CloseLifted(unittest.TestCase):
             gh = Gh({9: REVERT}, [merged_pull() | other])
             self.assertEqual((self.run_close(gh), gh.writes), (0, []), other)
 
-    def test_a_field_repository_close_removes_a_legacy_label(self) -> None:
-        gh = Gh({9: REVERT}, [merged_pull()])
-        self.assertEqual(self.run_close(gh, status=object()), 1)
-        self.assertEqual(
-            [(w[w.index("-X") + 1], w[w.index("-X") + 2]) for w in gh.writes],
-            [
-                ("POST", f"repos/{REPO}/issues/9/comments"),
-                ("DELETE", f"repos/{REPO}/issues/9/labels/needs-human"),
-                ("PATCH", f"repos/{REPO}/issues/9"),
-            ],
-        )
-
     def test_a_content_lift_pins_the_commit_it_was_found_at(self) -> None:
         body = REVERT + "\n" + policy.lift_block([("f.py", b"gone")])
         gh = Gh(
@@ -434,16 +399,10 @@ class CloseLifted(unittest.TestCase):
         ) -> subprocess.CompletedProcess[str]:
             if "POST" in args:
                 gh.writes.append(args)
-                return fail(502)
+                return http_error(502)
             return gh(args, **kw)
 
-        with (
-            mock.patch.object(policy, "gh_capture", comment_fails),
-            mock.patch.object(policy_gh, "gh_capture", comment_fails),
-            mock.patch.object(lift.postmerge, "_role_label", lambda *_: "needs-human"),
-            mock.patch("sys.stdout"),
-        ):
-            self.assertEqual(lift.close_lifted(REPO, IDENTITY), 0)
+        self.assertEqual(self.run_close(comment_fails), 0)
         self.assertEqual([(w[w.index("-X") + 1]) for w in gh.writes], ["POST"])
 
     def test_the_read_back_lift_follows_the_pin_hold(self) -> None:
@@ -482,16 +441,10 @@ class CloseLifted(unittest.TestCase):
 
         def broken(args: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
             if args[:2] == ["api", "graphql"]:
-                return fail(502)
+                return http_error(502)
             return gh(args, **kw)
 
-        with (
-            mock.patch.object(policy, "gh_capture", broken),
-            mock.patch.object(policy_gh, "gh_capture", broken),
-            mock.patch.object(lift.postmerge, "_role_label", lambda *_: "needs-human"),
-            mock.patch("sys.stdout"),
-        ):
-            self.assertEqual(lift.close_lifted(REPO, IDENTITY), 0)
+        self.assertEqual(self.run_close(broken), 0)
         self.assertEqual(gh.writes, [])
 
 

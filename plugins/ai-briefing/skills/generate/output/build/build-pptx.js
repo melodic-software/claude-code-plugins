@@ -1,7 +1,10 @@
 import PptxGenJS from "pptxgenjs";
 import path from "node:path";
-import fs from "node:fs";
+import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { brand as DEFAULT_BRAND } from "./brand.js";
+import { LEVEL_COLORS } from "./lib/level-colors.js";
+import { logoDataUri } from "./lib/logo-data.js";
 import { deckPath, loadSlidesData, meetingsDir } from "./lib/paths.js";
 import { isAllowedUrlScheme } from "./lib/url-policy.js";
 
@@ -9,9 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { meta, theme, slides } = await loadSlidesData();
 const OUTPUT = deckPath(meta.meetingNumber, "pptx");
 
-const logoWhiteData = meta.logoWhite
-  ? `data:image/png;base64,${fs.readFileSync(path.resolve(__dirname, meta.logoWhite)).toString("base64")}`
-  : "";
+const logoWhiteData = logoDataUri(__dirname, meta.logoWhite);
 
 const pres = new PptxGenJS();
 pres.layout = "LAYOUT_WIDE";
@@ -38,6 +39,40 @@ function addHeading(slide, text, fontSize = 44) {
   });
 }
 
+function addTitleBlock(slide, s, { w, title, subtitle }) {
+  slide.addText(s.title, {
+    x: 0.5, y: 0.65, w, h: title.h,
+    fontFace: FONT_HEAD, fontSize: title.fontSize, bold: true,
+    color: theme.text,
+  });
+
+  if (s.subtitle) {
+    slide.addText(s.subtitle, {
+      x: 0.5, y: subtitle.y, w, h: subtitle.h,
+      fontFace: FONT_BODY, fontSize: subtitle.fontSize, italic: true,
+      color: theme.accent2,
+    });
+  }
+}
+
+function addOrb(slide, { x, y, size, color, transparency }) {
+  slide.addShape(pres.ShapeType.ellipse, {
+    x, y, w: size, h: size,
+    fill: { color, transparency }, line: { type: "none" },
+  });
+}
+
+function footerRuns() {
+  const values = { org: meta.org, meeting_n: meta.meetingNumber, date: meta.date };
+  return (meta.footerTemplate ?? DEFAULT_BRAND.footerTemplate).split(/\s*·\s*/).flatMap((part, i) => [
+    ...(i > 0 ? [{ text: "  ·  ", options: { color: theme.divider, fontSize: 9 } }] : []),
+    {
+      text: part.replace(/\{(org|meeting_n|date)\}/g, (_, key) => values[key]),
+      options: { color: theme.textMuted, fontSize: 9 },
+    },
+  ]);
+}
+
 function decorate(slide, { eyebrow = null } = {}) {
   slide.background = { color: theme.bg };
 
@@ -61,13 +96,7 @@ function decorate(slide, { eyebrow = null } = {}) {
 
   addLogo(slide, W - 1.65, 0.2, 1.3, 0.36);
 
-  slide.addText([
-    { text: meta.org, options: { color: theme.textMuted, fontSize: 9 } },
-    { text: "  ·  ", options: { color: theme.divider, fontSize: 9 } },
-    { text: `AI Meeting #${meta.meetingNumber}`, options: { color: theme.textMuted, fontSize: 9 } },
-    { text: "  ·  ", options: { color: theme.divider, fontSize: 9 } },
-    { text: meta.date, options: { color: theme.textMuted, fontSize: 9 } },
-  ], {
+  slide.addText(footerRuns(), {
     x: 0.5, y: H - 0.4, w: W - 1, h: 0.3,
     fontFace: FONT_BODY, align: "left",
   });
@@ -100,18 +129,9 @@ function buildTitle(s, slide) {
     fill: { color: theme.accent2 }, line: { type: "none" },
   });
 
-  slide.addShape(pres.ShapeType.ellipse, {
-    x: W - 5, y: -2, w: 7, h: 7,
-    fill: { color: theme.bgCard, transparency: 25 }, line: { type: "none" },
-  });
-  slide.addShape(pres.ShapeType.ellipse, {
-    x: -1.5, y: H - 4, w: 5, h: 5,
-    fill: { color: theme.accent, transparency: 70 }, line: { type: "none" },
-  });
-  slide.addShape(pres.ShapeType.ellipse, {
-    x: W / 2, y: H - 2.5, w: 3.5, h: 3.5,
-    fill: { color: theme.accent2, transparency: 85 }, line: { type: "none" },
-  });
+  addOrb(slide, { x: W - 5, y: -2, size: 7, color: theme.bgCard, transparency: 25 });
+  addOrb(slide, { x: -1.5, y: H - 4, size: 5, color: theme.accent, transparency: 70 });
+  addOrb(slide, { x: W / 2, y: H - 2.5, size: 3.5, color: theme.accent2, transparency: 85 });
 
   addLogo(slide, 0.8, 0.7, 3.5, 0.95);
 
@@ -217,13 +237,11 @@ function buildLevels(s, slide) {
   const rowH = 0.7;
   const numW = 1.0;
 
-  const palette = ["3F3E87", "5D5CB0", "8080FF", "80BEFF", "FFD466", "FFB901"];
-
   s.levels.forEach((lvl, i) => {
     const y = startY + i * (rowH + 0.1);
     slide.addShape(pres.ShapeType.roundRect, {
       x: startX, y, w: numW, h: rowH,
-      fill: { color: palette[i] }, line: { type: "none" },
+      fill: { color: LEVEL_COLORS[i] }, line: { type: "none" },
       rectRadius: 0.08,
     });
     slide.addText(`L${lvl.n}`, {
@@ -247,19 +265,11 @@ function buildNews(s, slide) {
   const eyebrowSuffix = s.tier && s.tier !== "high" ? ` · ${s.tier} signal` : "";
   decorate(slide, { eyebrow: "AI LATEST NEWS" + eyebrowSuffix });
 
-  slide.addText(s.title, {
-    x: 0.5, y: 0.65, w: 9.5, h: 0.7,
-    fontFace: FONT_HEAD, fontSize: 28, bold: true,
-    color: theme.text,
+  addTitleBlock(slide, s, {
+    w: 9.5,
+    title: { h: 0.7, fontSize: 28 },
+    subtitle: { y: 1.2, h: 0.4, fontSize: 13 },
   });
-
-  if (s.subtitle) {
-    slide.addText(s.subtitle, {
-      x: 0.5, y: 1.2, w: 9.5, h: 0.4,
-      fontFace: FONT_BODY, fontSize: 13, italic: true,
-      color: theme.accent2,
-    });
-  }
 
   const startY = 1.75;
   const totalH = H - startY - 0.5;
@@ -303,19 +313,11 @@ function buildNews(s, slide) {
 function buildCondensed(s, slide) {
   decorate(slide, { eyebrow: `AI LATEST NEWS · ${s.tier} signal` });
 
-  slide.addText(s.title, {
-    x: 0.5, y: 0.65, w: 9.5, h: 0.6,
-    fontFace: FONT_HEAD, fontSize: 24, bold: true,
-    color: theme.text,
+  addTitleBlock(slide, s, {
+    w: 9.5,
+    title: { h: 0.6, fontSize: 24 },
+    subtitle: { y: 1.15, h: 0.35, fontSize: 12 },
   });
-
-  if (s.subtitle) {
-    slide.addText(s.subtitle, {
-      x: 0.5, y: 1.15, w: 9.5, h: 0.35,
-      fontFace: FONT_BODY, fontSize: 12, italic: true,
-      color: theme.accent2,
-    });
-  }
 
   const startY = 1.6;
   const totalH = H - startY - 0.5;
@@ -361,19 +363,11 @@ function buildCondensed(s, slide) {
 function buildPatterns(s, slide) {
   decorate(slide, { eyebrow: "SYNTHESIS" });
 
-  slide.addText(s.title, {
-    x: 0.5, y: 0.65, w: 12, h: 0.6,
-    fontFace: FONT_HEAD, fontSize: 28, bold: true,
-    color: theme.text,
+  addTitleBlock(slide, s, {
+    w: 12,
+    title: { h: 0.6, fontSize: 28 },
+    subtitle: { y: 1.2, h: 0.35, fontSize: 13 },
   });
-
-  if (s.subtitle) {
-    slide.addText(s.subtitle, {
-      x: 0.5, y: 1.2, w: 12, h: 0.35,
-      fontFace: FONT_BODY, fontSize: 13, italic: true,
-      color: theme.accent2,
-    });
-  }
 
   const startY = 1.7;
   const totalH = H - startY - 0.5;
@@ -401,14 +395,8 @@ function buildPatterns(s, slide) {
 function buildOpen(s, slide) {
   slide.background = { color: theme.bg };
 
-  slide.addShape(pres.ShapeType.ellipse, {
-    x: -2, y: -2, w: 8, h: 8,
-    fill: { color: theme.brandRed, transparency: 78 }, line: { type: "none" },
-  });
-  slide.addShape(pres.ShapeType.ellipse, {
-    x: W - 4, y: H - 5, w: 7, h: 7,
-    fill: { color: theme.accent2, transparency: 80 }, line: { type: "none" },
-  });
+  addOrb(slide, { x: -2, y: -2, size: 8, color: theme.brandRed, transparency: 78 });
+  addOrb(slide, { x: W - 4, y: H - 5, size: 7, color: theme.accent2, transparency: 80 });
 
   addLogo(slide, W / 2 - 1.4, 0.9, 2.8, 0.75);
 
@@ -484,18 +472,9 @@ function buildBlank(s, slide) {
 function buildQA(s, slide) {
   slide.background = { color: theme.bg };
 
-  slide.addShape(pres.ShapeType.ellipse, {
-    x: -2, y: -2, w: 8, h: 8,
-    fill: { color: theme.accent, transparency: 80 }, line: { type: "none" },
-  });
-  slide.addShape(pres.ShapeType.ellipse, {
-    x: W - 4, y: H - 5, w: 7, h: 7,
-    fill: { color: theme.accent2, transparency: 85 }, line: { type: "none" },
-  });
-  slide.addShape(pres.ShapeType.ellipse, {
-    x: W / 2 - 3, y: 1.5, w: 6, h: 6,
-    fill: { color: theme.bgCard, transparency: 75 }, line: { type: "none" },
-  });
+  addOrb(slide, { x: -2, y: -2, size: 8, color: theme.accent, transparency: 80 });
+  addOrb(slide, { x: W - 4, y: H - 5, size: 7, color: theme.accent2, transparency: 85 });
+  addOrb(slide, { x: W / 2 - 3, y: 1.5, size: 6, color: theme.bgCard, transparency: 75 });
 
   addLogo(slide, W / 2 - 1.4, 0.7, 2.8, 0.75);
 
@@ -542,7 +521,7 @@ slides.forEach((s, i) => {
   }
 });
 
-await fs.promises.mkdir(meetingsDir(), { recursive: true });
+await fs.mkdir(meetingsDir(), { recursive: true });
 await pres.writeFile({ fileName: OUTPUT });
 console.log(`PPTX written: ${OUTPUT}`);
 console.log(`Slide count: ${total}`);

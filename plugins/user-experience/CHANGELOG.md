@@ -3,6 +3,38 @@
 All notable changes to the `user-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.5.12] - 2026-12-24
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The README now says that a path key in the team file is also dropped when it names the repository root or holds a segment that starts with a dot. The detect script shares its plugin and MCP list reader with `user-interface`; its output is the same.
+- `/user-experience:setup` now reports a FAIL, and `apply` writes nothing, when the repository declined a convention home or no home applies. Before, `apply` could write a team file that every skill then ignored.
+- `/user-experience:setup apply` refuses the repository root and a path with a segment that starts with a dot, because every read drops such a value.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- The deliverable length rule that applied only on Opus 5 is gone. The rule never to cut the header block, a source, a `Basis:` line or the closing list stays.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.5.11] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.5.10] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- `detect.mjs` checks each configured path in one place instead of two. Output is unchanged.
+
 ## [0.5.9] - 2026-12-21
 
 ### Changed

@@ -105,7 +105,8 @@ personas:
 
 check("a handWrittenBoard board renders byte for byte", renderBoard(parseBoard(handWrittenBoard)) === handWrittenBoard);
 writeFileSync(`${work}/bp.md`, handWrittenBoard);
-check("check passes a handWrittenBoard board", run("check", `${work}/bp.md`).status === 0, run("check", `${work}/bp.md`).stdout);
+const cleanCheck = run("check", `${work}/bp.md`);
+check("check passes a handWrittenBoard board", cleanCheck.status === 0, cleanCheck.stdout);
 
 const parsed = JSON.parse(run("parse", `${work}/bp.md`).stdout);
 const s2 = parsed.stickies.find((s) => s.id === "s2");
@@ -144,6 +145,18 @@ check("the old zone keeps only what stayed", moved.includes("### Onboarding {#z1
 result = apply(`${work}/m.md`, [{ op: "move", id: "s2", section: "Problems" }]);
 check("a nested sticky can be moved out to a section", result.status === 0 && readFileSync(`${work}/m.md`, "utf8").includes("## Problems\n\n- [hot-spot] Refund disputes take 6+ days {#s6 by=Finance}\n- [hot-spot] Who approves a course? {#s2 by=\"Support Agent\"}\n"));
 
+writeFileSync(`${work}/p.md`, handWrittenBoard);
+result = apply(`${work}/p.md`, [
+  { op: "add", section: "Timeline", kind: "event", text: "Course Drafted" },
+  { op: "move", id: "s4", parent: "s3" },
+]);
+const placed = readFileSync(`${work}/p.md`, "utf8");
+check("a sticky added with no zone lands before the first zone", result.status === 0 && placed.includes("- [event] Course Drafted {#s10}\n\n### Onboarding {#z1}\n"), result.stderr);
+check("a sticky moved under a parent is written nested", placed.includes("- [pivotal] Course Published {#s3}\n  - [event] Payment Captured {#s4 by=Finance phase=chaotic-exploration}\n"));
+writeFileSync(`${work}/orphan.md`, handWrittenBoard.replace("## Problems\n\n- [hot-spot]", "## Problems\n\n  - [hot-spot]"));
+result = run("check", `${work}/orphan.md`);
+check("check fails a nested sticky with no parent", result.status === 1 && result.stdout.includes("error: nested sticky with no parent:   - [hot-spot] Refund disputes"), result.stdout);
+
 writeFileSync(`${work}/g.md`, handWrittenBoard);
 result = apply(`${work}/g.md`, [{ op: "group", section: "Bounded contexts", name: "Refunds", members: ["s4", "s6"] }]);
 const grouped = readFileSync(`${work}/g.md`, "utf8");
@@ -169,14 +182,17 @@ check("every hostile sticky was added", result.status === 0 && added.length === 
 check("hostile text reads back as typed, line breaks as spaces", JSON.stringify(added.map((s) => s.text)) === JSON.stringify(hostile.map((t) => t.replace(/\s+/g, " "))));
 check("hostile persona text reads back as typed", added.every((s) => s.by === "A \"quoted\" } persona"));
 check("no section or id was injected", hostileBoard.stickies.length === 9 + 6 && run("check", `${work}/h.md`).status === 0);
-check("the injected heading is escaped on disk", readFileSync(`${work}/h.md`, "utf8").includes("- [hot-spot] \\#\\# Injected section {#s10"));
-check("raw HTML is escaped on disk", readFileSync(`${work}/h.md`, "utf8").includes("\\<script\\>"));
+const hostileText = readFileSync(`${work}/h.md`, "utf8");
+check("the injected heading is escaped on disk", hostileText.includes("- [hot-spot] \\#\\# Injected section {#s10"));
+check("raw HTML is escaped on disk", hostileText.includes("\\<script\\>"));
 
 writeFileSync(`${work}/r.md`, handWrittenBoard);
 check("an unknown kind is refused", apply(`${work}/r.md`, [{ op: "add", section: "Problems", kind: "rumor", text: "x" }]).status === 1);
 check("empty text is refused", apply(`${work}/r.md`, [{ op: "add", section: "Problems", kind: "event", text: " \n " }]).status === 1);
 check("the generated legend is not writable", apply(`${work}/r.md`, [{ op: "add", section: "Legend", kind: "event", text: "x" }]).status === 1);
 check("a vote on a missing target is refused", apply(`${work}/r.md`, [{ op: "add", section: "Votes", kind: "vote", text: "x", on: "s99" }]).status === 1);
+check("a kind named after an Object member is refused", apply(`${work}/r.md`, [{ op: "add", section: "Problems", kind: "constructor", text: "x" }]).stderr.includes("unknown kind constructor"));
+check("an op named after an Object member is refused", apply(`${work}/r.md`, [{ op: "constructor" }]).stderr.includes("unknown op"));
 check("a failed batch leaves the file unchanged", readFileSync(`${work}/r.md`, "utf8") === handWrittenBoard);
 check("a malformed ops file exits 2", (writeFileSync(`${work}/bad.json`, "{"), run("apply", `${work}/r.md`, `${work}/bad.json`).status) === 2);
 
@@ -273,6 +289,10 @@ const scan = run("check", `${work}/c.md`).stdout;
 check("the content scan flags long, prefixed and emoji text", scan.includes("warn: over 5 words: s20") && scan.includes("warn: type prefix: s21") && scan.includes("warn: emoji: s22"));
 check("a five-word sticky is not flagged", !scan.includes("over 5 words: s6"));
 check("a duplicate id fails check", run("check", (writeFileSync(`${work}/d.md`, handWrittenBoard.replace("{#s9}", "{#s1}")), `${work}/d.md`)).stdout.includes("error: duplicate id: s1"));
+writeFileSync(`${work}/member.md`, handWrittenBoard.replace("[event] Lesson Started", "[constructor] Lesson Started").replace("- #s4\n", "- #z1\n"));
+const memberFindings = run("check", `${work}/member.md`).stdout;
+check("check fails a kind named after an Object member", memberFindings.includes("error: unknown kind [constructor]: s7"), memberFindings);
+check("a reference to a zone is reported as pointing at a zone", memberFindings.includes("points at zone z1") && !memberFindings.includes("missing z1"), memberFindings);
 check("check exits 2 on a missing file", run("check", `${work}/none.md`).status === 2 && !existsSync(`${work}/none.md`));
 
 const tree = () => JSON.stringify(readdirSync(base, { recursive: true }).filter((p) => !p.startsWith("repo/.git")).sort());
@@ -340,23 +360,21 @@ check("check still reads a board outside the root", runIn(outside, {}, "check", 
 check("parse still reads a board outside the root", JSON.parse(runIn(outside, {}, "parse", `${outside}/board.md`).stdout).meta.format === "big-picture");
 
 const tempFilesOf = (name) => readdirSync(work).filter((entry) => entry.startsWith(`${name}.tmp-`));
+const writeError = (path, text) => {
+  try {
+    writeAtomic(path, text);
+    return null;
+  } catch (error) {
+    return error;
+  }
+};
 mkdirSync(`${work}/dir-target.md`);
-let renameError = null;
-try {
-  writeAtomic(`${work}/dir-target.md`, "text\n");
-} catch (error) {
-  renameError = error;
-}
+const renameError = writeError(`${work}/dir-target.md`, "text\n");
 check("a failed rename reports its error and leaves no temp file", renameError !== null && tempFilesOf("dir-target.md").length === 0, tempFilesOf("dir-target.md").join(", "));
 
 writeFileSync(`${work}/stale.md`, "before\n");
 writeFileSync(`${work}/stale.md.tmp-${process.pid}`, "left by a killed run\n");
-let staleError = null;
-try {
-  writeAtomic(`${work}/stale.md`, "after\n");
-} catch (error) {
-  staleError = error;
-}
+const staleError = writeError(`${work}/stale.md`, "after\n");
 check("a temp file a killed run left under this pid does not block the write", staleError === null && readFileSync(`${work}/stale.md`, "utf8") === "after\n", staleError?.code);
 check("the write leaves another run's temp file alone", readFileSync(`${work}/stale.md.tmp-${process.pid}`, "utf8") === "left by a killed run\n");
 

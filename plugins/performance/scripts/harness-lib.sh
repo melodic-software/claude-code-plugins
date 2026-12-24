@@ -63,7 +63,7 @@ harness_resolve_shim_dir() {
     fi
   done
 
-  # shellcheck disable=SC2034  # this is the function's OUTPUT, read by every sourcing script
+  # shellcheck disable=SC2034  # outside-limit: only the scripts that source this file read it
   HARNESS_SHIM_DIR="$resolved"
 }
 
@@ -104,7 +104,7 @@ harness_require_python() {
   for candidate in python3 python; do
     resolved="$(type -P "$candidate" 2>/dev/null)" || continue
     if "$resolved" -c 'import sys' </dev/null >/dev/null 2>&1; then
-      # shellcheck disable=SC2034  # this is the function's OUTPUT, read by every sourcing script
+      # shellcheck disable=SC2034  # outside-limit: only the scripts that source this file read it
       HARNESS_PYTHON="$resolved"
       return 0
     fi

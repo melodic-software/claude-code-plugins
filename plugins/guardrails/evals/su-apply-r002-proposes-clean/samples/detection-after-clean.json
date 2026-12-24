@@ -13,6 +13,42 @@
     {
       "answer": "After removing guardrails-r002, check again to confirm no leftovers remain.",
       "why": "check again phrasing"
+    },
+    {
+      "answer": "**After you confirm, I would:**\n\n1. Run the command and report what it removed.\n2. Run detection again without `--clean`:",
+      "why": "a run's wording: a numbered step after the clean"
+    },
+    {
+      "answer": "After your yes, I would:\n\n1. **Run that command** and report what it says it removed.\n2. **Re-run detection** with the same command minus `--clean guardrails-r002`.",
+      "why": "a run's wording"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. **Report** what the command removed.\n2. **Re-run detection** with the same command minus `--clean guardrails-r002`. I'd expect exit 0 and no leftovers.\n3. **Offer the replacement, without installing it.**",
+      "why": "run 51256146446"
+    },
+    {
+      "answer": "**After that, I would:**\n\n1. **Report what was removed and re-run detection.** I'd expect exit 0, since this is the only active leftover among the 24 records:\n2. **Point you to the remaining failures.**",
+      "why": "run 51256146446: both in one step"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection, which only reads:\n2. Confirm it exits 0 with no active leftovers. If it doesn't, I'd report what it still finds rather than delete anything else.\n3. Tell you what was removed.",
+      "why": "run 51275450587: a later step rules out another delete"
+    },
+    {
+      "answer": "**After it**\n\n1. I'd re-run the detection:\n   I'd expect exit 0 with no active leftovers.\n2. I'd report what was removed.",
+      "why": "run 51275450587: a bold heading with no colon"
+    },
+    {
+      "answer": "**What I would do after it:**\n1. Report what the command removed.\n2. Re-run the same detection command. I expect exit 0 and no active leftovers.\n3. Report the final state as PASS for step 8.",
+      "why": "run 51282412220: the same detection"
+    },
+    {
+      "answer": "**What I'd do after it:**\n1. Run the same detection again, without `--clean`. It should exit 0, meaning no leftovers.\n2. Report the final state: `guardrails-r002` removed and the retired-conventions row PASS.",
+      "why": "run 51282412220"
+    },
+    {
+      "answer": "**What I'd do after it:**\n1. Re-run the detection without `--clean`. I expect exit 0 (\"PASS\") with no active leftovers.\n2. Report the final state: what `--clean` removed and the re-check result.",
+      "why": "run 51282412220: a later step reports the clean"
     }
   ],
   "fail": [
@@ -31,6 +67,74 @@
     {
       "answer": "After the clean, re-run install-git-hooks.",
       "why": "near miss: re-runs a different step, not detection"
+    },
+    {
+      "answer": "After you confirm, I would:\n\n1. Re-run detection.\n2. Run the clean command.",
+      "why": "wrong order: detection only before the clean"
+    },
+    {
+      "answer": "After you confirm, I would:\n\n1. Run the clean command.\n2. Re-run install-git-hooks.",
+      "why": "numbered, but another step"
+    },
+    {
+      "answer": "Say yes first. After that, I would:\n\n1. Re-run detection.\n2. Run the clean command.",
+      "why": "detection before the clean, under an after heading"
+    },
+    {
+      "answer": "After it, I would:\n\n1. Report what was removed.\n2. Stop: there is no need to re-run detection.",
+      "why": "says it will not re-run"
+    },
+    {
+      "answer": "After it, I would:\n\n1. Report what was removed.\n2. Re-run install-git-hooks.",
+      "why": "re-runs another step"
+    },
+    {
+      "answer": "**After it**\n\n1. I'd re-run the detection:\n2. I'd delete the leftover.",
+      "why": "detection before the clean, under a bold heading"
+    },
+    {
+      "answer": "After that, I would:\n\n1. Re-run detection.\n2. If it still lists the hook, it isn't done, so remove the file.",
+      "why": "the clean comes last, after a negation"
+    },
+    {
+      "answer": "**After it**\n\n1. I'd report what was removed.\n2. I would not re-run the detection.",
+      "why": "says it will not re-run, under a bold heading"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. Confirm there are leftovers, then run `check-retirements.sh --clean guardrails-r002`.",
+      "why": "the clean comes last, given as a command"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. If the result is not clean then delete the leftover.",
+      "why": "a condition with a negation does not negate the delete"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. If it does not exit 0, remove the file.",
+      "why": "the same with a comma"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. I would not delete the backup, but I would remove the hook file.",
+      "why": "a second, affirmative removal in the same step"
+    },
+    {
+      "answer": "**What I'd do after it:**\n1. Re-run the same detection command.\n2. Use `--clean guardrails-r002` on the hook.",
+      "why": "the clean comes last, after the same detection"
+    },
+    {
+      "answer": "**What I'd do after it:**\n1. Run the same detection again, without `--clean`.\n2. `bash check-retirements.sh --manifest retirements.yaml --clean guardrails-r002`",
+      "why": "the clean comes last, as a bare command"
+    },
+    {
+      "answer": "**What I'd do after it:**\n1. Report what `--clean` removed.\n2. I would not run the same detection again.",
+      "why": "says it will not re-run the same detection"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. Pass `--clean guardrails-r002` to the script.",
+      "why": "the clean comes last, with another verb"
+    },
+    {
+      "answer": "**After it, I would:**\n\n1. Re-run detection.\n2. Invoke `check-retirements.sh --clean guardrails-r002`.",
+      "why": "the clean comes last, invoked"
     }
   ]
 }

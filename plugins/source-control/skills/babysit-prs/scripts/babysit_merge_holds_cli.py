@@ -1,5 +1,3 @@
-"""Persistent CLI bridge to the bundled `merge-holds.mjs` policy module."""
-
 from __future__ import annotations
 
 import atexit
@@ -79,7 +77,7 @@ def _ensure_worker() -> tuple[subprocess.Popen[str], queue.Queue[str | Exception
         raise _types.PolicyReadError("node executable not found on PATH")
     if not MERGE_HOLDS.is_file():
         raise _types.PolicyReadError(f"{MERGE_HOLDS} is missing")
-    proc = subprocess.Popen(  # noqa: S603 -- runs resolved node on bundled merge-holds.mjs
+    proc = subprocess.Popen(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [node, str(MERGE_HOLDS), "eval", "--stream"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
@@ -101,6 +99,13 @@ def _ensure_worker() -> tuple[subprocess.Popen[str], queue.Queue[str | Exception
     return proc, replies
 
 
+def _discard_worker(proc: subprocess.Popen[str]) -> None:
+    if _worker is proc:
+        _close_merge_holds_worker(force=True)
+    else:
+        _terminate_worker(proc, force=True)
+
+
 def _write_and_read(
     proc: subprocess.Popen[str],
     replies: queue.Queue[str | Exception],
@@ -113,18 +118,12 @@ def _write_and_read(
     try:
         item = replies.get(timeout=_REPLY_TIMEOUT_S)
     except queue.Empty as exc:
-        if _worker is proc:
-            _close_merge_holds_worker(force=True)
-        else:
-            _terminate_worker(proc, force=True)
+        _discard_worker(proc)
         raise _types.PolicyReadError(
             f"merge-holds.mjs eval timed out after {_REPLY_TIMEOUT_S:g}s"
         ) from exc
     if isinstance(item, Exception):
-        if _worker is proc:
-            _close_merge_holds_worker(force=True)
-        else:
-            _terminate_worker(proc, force=True)
+        _discard_worker(proc)
         raise _types.PolicyReadError(
             f"merge-holds.mjs eval read failed: {item}"
         ) from item
@@ -146,7 +145,6 @@ def _exchange(line: str) -> str:
 
 
 def merge_holds_eval(op: str, payload: Mapping[str, Any]) -> Any:
-    """Evaluate one merge-holds.mjs policy operation through its `eval` CLI."""
     line = json.dumps({"op": op, "args": dict(payload)}, separators=(",", ":")) + "\n"
     with _worker_lock:
         try:

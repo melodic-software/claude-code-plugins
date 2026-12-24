@@ -14,6 +14,11 @@ Thumbs.db
 .claude/lane-problems/
 .claude/**/*.local.*
 CLAUDE.local.md
+.env
+.env.*
+.npmrc
+!/.npmrc
+!/plugins/knowledge/skills/*/extraction/.npmrc
 docs/conventions/**/*.local.*
 
 artifacts/
@@ -27,6 +32,7 @@ plugins/*/evals/*/????????-????-????-????-????????????/
 plugins/code-metrics/coverage.json
 
 .work/
+.dist
 
 probe-evals/
 

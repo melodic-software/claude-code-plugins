@@ -1,11 +1,3 @@
-"""Explicit-input install-layout and launch-disclosure authority for disk-hygiene.
-
-Derives the authorized data root, user settings path, plugin identifier, and
-launch-disclosure values from explicit inputs (never reading ambient
-``sys.argv`` or trusting ``CLAUDE_PLUGIN_DATA``, ``CLAUDE_CONFIG_DIR``,
-``HOME``, or ``USERPROFILE``).
-"""
-
 from __future__ import annotations
 
 import json
@@ -14,7 +6,7 @@ import re
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 import killswitch_config
 
@@ -50,15 +42,11 @@ _UNSET: object = object()
 
 
 class DirectoryInstall(NamedTuple):
-    """What the directory-marketplace channel proves about an install."""
-
     config_dir: Path
     data_root: str
 
 
 class InstallAuthority(NamedTuple):
-    """Resolved authority facts for one invocation."""
-
     data_root: str | None
     channel: str | None
     user_settings_path: Path | None
@@ -75,14 +63,19 @@ def argv_flag_value(argv: Sequence[str], flag: str) -> str | None:
     return None
 
 
+def _expanded(value: str | None, placeholder: str) -> str | None:
+    return value if value and value != placeholder else None
+
+
 def parse_plugin_root_arg(argv: Sequence[str]) -> str | None:
-    value = argv_flag_value(argv, PLUGIN_ROOT_FLAG)
-    return value if value and value != PLUGIN_ROOT_PLACEHOLDER else None
+    return _expanded(argv_flag_value(argv, PLUGIN_ROOT_FLAG), PLUGIN_ROOT_PLACEHOLDER)
 
 
 def parse_authorized_data_root_arg(argv: Sequence[str]) -> str | None:
-    value = argv_flag_value(argv, AUTHORIZED_DATA_ROOT_FLAG)
-    return value if value and value != AUTHORIZED_DATA_ROOT_PLACEHOLDER else None
+    return _expanded(
+        argv_flag_value(argv, AUTHORIZED_DATA_ROOT_FLAG),
+        AUTHORIZED_DATA_ROOT_PLACEHOLDER,
+    )
 
 
 def plugins_cache_index(parts: tuple[str, ...]) -> int | None:
@@ -148,7 +141,6 @@ def plugin_cache_family_root(code_anchor: str | Path) -> str | None:
 
 
 def account_home() -> Path:
-    """Resolve the OS account home directory without trusting environment vars."""
     if os.name != "nt":
         import pwd
 
@@ -205,10 +197,6 @@ def _strict_resolve(path: Path) -> Path | None:
         return None
 
 
-def _same_or_within(path: Path, directory: Path) -> bool:
-    return path.is_relative_to(directory)
-
-
 def _marketplace_entry_root(
     source: object, location: Path, plugin_base: object
 ) -> Path | None:
@@ -221,7 +209,7 @@ def _marketplace_entry_root(
     else:
         return None
     resolved = _strict_resolve(candidate)
-    if resolved is None or not _same_or_within(resolved, location):
+    if resolved is None or not resolved.is_relative_to(location):
         return None
     return resolved
 
@@ -243,7 +231,7 @@ def _matching_directory_marketplaces(
         ):
             continue
         resolved = _strict_resolve(Path(location))
-        if resolved is not None and _same_or_within(root, resolved):
+        if resolved is not None and root.is_relative_to(resolved):
             candidates.append((key, resolved))
     return candidates
 
@@ -251,7 +239,6 @@ def _matching_directory_marketplaces(
 def directory_marketplace_install(
     plugin_root: str, *, config_dir: Path | None
 ) -> DirectoryInstall | None:
-    """Prove ``plugin_root`` is loaded in place from a local-directory marketplace."""
     root = _strict_resolve(Path(plugin_root))
     if config_dir is None or root is None:
         return None
@@ -299,7 +286,9 @@ def _resolve_directory_install(
     if directory_install_fn is not None:
         return directory_install_fn(plugin_root)
     resolved_config = (
-        trusted_config_dir() if config_dir is _UNSET else config_dir  # type: ignore[assignment]
+        trusted_config_dir()
+        if config_dir is _UNSET
+        else cast("Path | None", config_dir)
     )
     return directory_marketplace_install(plugin_root, config_dir=resolved_config)
 
@@ -311,16 +300,8 @@ def resolve_install_authority(
     config_dir: object = _UNSET,
     directory_install_fn: Callable[[str], DirectoryInstall | None] | None = None,
 ) -> InstallAuthority:
-    """Resolve data root, channel, user settings path, and plugin ID explicitly."""
-    clean_root = (
-        plugin_root if plugin_root and plugin_root != PLUGIN_ROOT_PLACEHOLDER else None
-    )
-    clean_direct = (
-        authorized_data_root
-        if authorized_data_root
-        and authorized_data_root != AUTHORIZED_DATA_ROOT_PLACEHOLDER
-        else None
-    )
+    clean_root = _expanded(plugin_root, PLUGIN_ROOT_PLACEHOLDER)
+    clean_direct = _expanded(authorized_data_root, AUTHORIZED_DATA_ROOT_PLACEHOLDER)
 
     plugin_id = plugin_id_from_root(clean_root) if clean_root else None
     cache_data_root = plugin_data_root_from_root(clean_root) if clean_root else None
@@ -392,7 +373,6 @@ def launch_disclosure(
     python_executable: str | None = None,
     directory_install_fn: Callable[[str], DirectoryInstall | None] | None = None,
 ) -> dict[str, str | None]:
-    """Return ``hook_python`` and ``data_root`` as explicit data."""
     auth = resolve_install_authority(
         plugin_root=plugin_root,
         authorized_data_root=authorized_data_root,

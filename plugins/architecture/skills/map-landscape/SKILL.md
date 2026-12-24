@@ -216,8 +216,8 @@ hand-written; the shared medium resolver decides the destination, with this plug
 - The rungs below this one. Modules inside one deployable are `/architecture:map-components`.
   Deployables are `/architecture:map-containers`. Configured neighbors are
   `/architecture:map-context`. Build edges are `/architecture:map-dependencies`. A traced entry
-  point is `/architecture:map-flow`. Messages are `/architecture:map-events`. A declared schema
-  is `/architecture:map-data`. Infrastructure is `/architecture:map-deployment`.
+  point is `/architecture:map-flow`. A declared schema is `/architecture:map-data`. Infrastructure is
+  `/architecture:map-deployment`.
   This skill is the landscape altitude only.
 - Transitive hops beyond one. A repository named by a repository this one names is not charted.
 - Modify any repository other than the consumer, or write outside `<architecture_dir>` within it.
@@ -245,7 +245,7 @@ hand-written; the shared medium resolver decides the destination, with this plug
 - **The two dialects are not symmetric, and mermaid is the loose one.** The mermaid output is a
   `C4Context` diagram used without a focal system. The mermaid default, this output shape and
   their recheck trigger live in the authoring-formats convention's
-  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/authoring-formats/README.md#why-mermaid-is-not-offered-for-the-system-key).
+  [record](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/authoring-formats.md#why-mermaid-is-not-offered-for-the-system-key).
   - **Pointer**: for the landscape view Structurizr offers, see
     [Structurizr DSL: systemLandscape view](https://docs.structurizr.com/dsl/language#systemlandscape-view).
 - **A referenced repository is not a checked-out one, and the portfolio says so.** Under the default

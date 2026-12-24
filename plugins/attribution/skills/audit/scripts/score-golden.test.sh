@@ -6,11 +6,15 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCORE="$SCRIPT_DIR/score-golden.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed (this suite reads the script's JSON product)" >&2
+  exit 0
+fi
+if ! command -v git >/dev/null 2>&1; then
+  echo "SKIP: git not installed (this suite builds real repositories)" >&2
   exit 0
 fi
 
@@ -59,6 +63,10 @@ printf '%s\n' '{
 }' >"$ACTUAL"
 
 run() { bash "$SCORE" "$@"; }
+assert_verdict() {
+  assert_eq "$1" \
+    "$(jq -r --arg case "$2" '.by_case[] | select(.case == $case) | .verdict' <<<"$OUT")" "$3"
+}
 
 OUT="$(run --help 2>&1)"
 assert_exit "--help exits 0" "$?" "0"
@@ -89,47 +97,32 @@ assert_exit "a clean run exits 0" "$?" "0"
 echo "$OUT" | jq -e . >/dev/null 2>&1
 assert_exit "stdout is valid JSON" "$?" "0"
 
-assert_eq "every golden case is accounted for" \
-  "$(echo "$OUT" | jq -r '.cases')" "7"
-assert_eq "a matching finding is a true positive" \
-  "$(echo "$OUT" | jq -r '.overall.tp')" "1"
-assert_eq "a positive case with no matching finding is a false negative" \
-  "$(echo "$OUT" | jq -r '.overall.fn')" "3"
-assert_eq "a finding matching nothing expected is a false positive" \
-  "$(echo "$OUT" | jq -r '.overall.fp')" "3"
-assert_eq "a clean hard negative is a true negative" \
-  "$(echo "$OUT" | jq -r '.overall.tn')" "1"
+assert_json "every golden case is accounted for" "$OUT" '.cases' "7"
+assert_json "a matching finding is a true positive" "$OUT" '.overall.tp' "1"
+assert_json "a positive case with no matching finding is a false negative" "$OUT" '.overall.fn' "3"
+assert_json "a finding matching nothing expected is a false positive" "$OUT" '.overall.fp' "3"
+assert_json "a clean hard negative is a true negative" "$OUT" '.overall.tn' "1"
 
-assert_eq "precision is tp over tp plus fp" \
-  "$(echo "$OUT" | jq -r '.overall.precision')" "0.25"
-assert_eq "recall is tp over tp plus fn" \
-  "$(echo "$OUT" | jq -r '.overall.recall')" "0.25"
-assert_eq "the scored total excludes the unscored case" \
-  "$(echo "$OUT" | jq -r '.overall.scored')" "6"
+assert_json "precision is tp over tp plus fp" "$OUT" '.overall.precision' "0.25"
+assert_json "recall is tp over tp plus fn" "$OUT" '.overall.recall' "0.25"
+assert_json "the scored total excludes the unscored case" "$OUT" '.overall.scored' "6"
 
-assert_eq "an overlapping span on the right class matches" \
-  "$(echo "$OUT" | jq -r '.by_case[] | select(.case == "c1-hit") | .verdict')" "tp"
-assert_eq "a class mismatch does not match" \
-  "$(echo "$OUT" | jq -r '.by_case[] | select(.case == "c5-wrong-class") | .verdict')" "fn+fp"
-assert_eq "a disjoint span does not match" \
-  "$(echo "$OUT" | jq -r '.by_case[] | select(.case == "c6-disjoint-span") | .verdict')" "fn+fp"
-assert_eq "a flagged hard negative is a false positive" \
-  "$(echo "$OUT" | jq -r '.by_case[] | select(.case == "c4-negative-flagged") | .verdict')" "fp"
+assert_verdict "an overlapping span on the right class matches" c1-hit "tp"
+assert_verdict "a class mismatch does not match" c5-wrong-class "fn+fp"
+assert_verdict "a disjoint span does not match" c6-disjoint-span "fn+fp"
+assert_verdict "a flagged hard negative is a false positive" c4-negative-flagged "fp"
 
 assert_eq "a case the run never scored is declined" \
   "$(echo "$OUT" | jq -r '[.declined[] | select(.cases[] == "c7-not-run")] | length')" "1"
 assert_contains "the decline states why" \
   "$(echo "$OUT" | jq -r '.declined[].reason')" "not scored"
-assert_eq "a declined case is not counted as a miss" \
-  "$(echo "$OUT" | jq -r '.overall.tp + .overall.fn + .overall.tn')" "5"
+assert_json "a declined case is not counted as a miss" "$OUT" '.overall.tp + .overall.fn + .overall.tn' "5"
 
 NOCOV="$TEST_TMPDIR/nocov.json"
 jq 'del(.cases_run)' "$ACTUAL" >"$NOCOV"
 NC="$(run --golden "$GOLDEN" --actual "$NOCOV" 2>/dev/null)"
-assert_eq "an undeclared coverage list is reported, not assumed away" \
-  "$(echo "$NC" | jq -r '.coverage_declared')" "false"
-assert_eq "without a coverage list every case is scored" \
-  "$(echo "$NC" | jq -r '.overall.scored')" "7"
+assert_json "an undeclared coverage list is reported, not assumed away" "$NC" '.coverage_declared' "false"
+assert_json "without a coverage list every case is scored" "$NC" '.overall.scored' "7"
 
 STRAY="$TEST_TMPDIR/stray.json"
 printf '%s\n' '{"cases_run": ["ghost"], "findings": [{"case": "ghost", "class": "verbatim"}]}' >"$STRAY"
@@ -137,12 +130,17 @@ ST="$(run --golden "$GOLDEN" --actual "$STRAY" 2>/dev/null)"
 assert_contains "a finding for an unknown case is declined with a reason" \
   "$(echo "$ST" | jq -r '.declined[].reason')" "not in the golden set"
 
-assert_eq "cases stratify by their expected class" \
-  "$(echo "$OUT" | jq -r '.by_class[] | select(.class == "verbatim") | .n')" "3"
-assert_eq "hard negatives stratify as their own class" \
-  "$(echo "$OUT" | jq -r '.by_class[] | select(.class == "negative") | .n')" "2"
-assert_eq "a class carries its own tally" \
-  "$(echo "$OUT" | jq -r '.by_class[] | select(.class == "verbatim") | .tp')" "1"
+STREAM_GOLDEN="$TEST_TMPDIR/streamgolden"
+mkdir -p "$STREAM_GOLDEN"/{a,b}
+printf '%s\n' '{"findings": []}' >"$STREAM_GOLDEN/a/expected.json"
+printf '%s\n' 'false' '{"findings": []}' >"$STREAM_GOLDEN/b/expected.json"
+SG="$(run --golden "$STREAM_GOLDEN" --actual "$STRAY" 2>/dev/null)"
+assert_exit "an expected.json holding false before its object exits 0" "$?" "0"
+assert_json "and its case is counted" "$SG" '.cases' "2"
+
+assert_json "cases stratify by their expected class" "$OUT" '.by_class[] | select(.class == "verbatim") | .n' "3"
+assert_json "hard negatives stratify as their own class" "$OUT" '.by_class[] | select(.class == "negative") | .n' "2"
+assert_json "a class carries its own tally" "$OUT" '.by_class[] | select(.class == "verbatim") | .tp' "1"
 
 assert_eq "the gate defaults are the plan's values" \
   "$(echo "$OUT" | jq -r '"\(.gates.fix_precision_bar)/\(.gates.report_recall_floor)/\(.gates.min_n_per_class)"')" \
@@ -150,29 +148,28 @@ assert_eq "the gate defaults are the plan's values" \
 assert_contains "a class below min n ships report-only" \
   "$(echo "$OUT" | jq -r '.by_class[] | select(.class == "verbatim") | .gate')" "report-only"
 
-mkdir -p "$CLAUDE_PROJECT_DIR/docs/conventions"
+CONV="$CLAUDE_PROJECT_DIR/docs/conventions"
+mkdir -p "$CONV"
 git init -q "$CLAUDE_PROJECT_DIR" >/dev/null 2>&1
 printf '%s\n' 'gates:' '  min_n_per_class: 2' '  fix_precision_bar: 0.1' '  report_recall_floor: 0.1' \
-  >"$CLAUDE_PROJECT_DIR/docs/conventions/attribution.yaml"
+  >"$CONV/attribution.yaml"
 CFG="$(run --golden "$GOLDEN" --actual "$ACTUAL" 2>/dev/null)"
-assert_eq "config lowers the minimum n" \
-  "$(echo "$CFG" | jq -r '.gates.min_n_per_class')" "2"
+assert_json "config lowers the minimum n" "$CFG" '.gates.min_n_per_class' "2"
 assert_contains "a class at or above min n binds" \
   "$(echo "$CFG" | jq -r '.by_class[] | select(.class == "verbatim") | .gate')" "binding"
 assert_eq "a class is measured against the configured bar" \
   "$(echo "$CFG" | jq -r '.by_class[] | select(.class == "verbatim") | .meets_precision_bar')" "true"
-rm -f "$CLAUDE_PROJECT_DIR/docs/conventions/attribution.yaml"
+rm -f "$CONV/attribution.yaml"
 
 OUT_SC="$(run --show-config 2>&1)"
 assert_exit "--show-config exits 0" "$?" "0"
 assert_contains "--show-config prints the gates" "$OUT_SC" "fix_precision_bar"
 assert_contains "an unset gate is attributed to the defaults" "$OUT_SC" "gates.min_n_per_class=10 (bundled default)"
 
-mkdir -p "$CLAUDE_PROJECT_DIR/docs/conventions"
-printf '%s\n' 'gates:' '  min_n_per_class: 3' >"$CLAUDE_PROJECT_DIR/docs/conventions/attribution.yaml"
+printf '%s\n' 'gates:' '  min_n_per_class: 3' >"$CONV/attribution.yaml"
 OUT_SC="$(run --show-config 2>&1)"
 assert_contains "a YAML gate names its layer" "$OUT_SC" \
-  "gates.min_n_per_class=3 (from $CLAUDE_PROJECT_DIR/docs/conventions/attribution.yaml)"
+  "gates.min_n_per_class=3 (from $CONV/attribution.yaml)"
 rm -rf "$CLAUDE_PROJECT_DIR/docs"
 
 NOFIND="$TEST_TMPDIR/nofind.json"
@@ -180,12 +177,15 @@ printf '%s\n' '{"cases_run": ["c3-negative-clean"], "findings": []}' >"$NOFIND"
 NF_OUT="$(run --golden "$GOLDEN" --actual "$NOFIND" 2>/dev/null)"
 echo "$NF_OUT" | jq -e . >/dev/null 2>&1
 assert_exit "a run with no findings at all stays valid JSON" "$?" "0"
-assert_eq "precision is null rather than a divide by zero" \
-  "$(echo "$NF_OUT" | jq -r '.overall.precision')" "null"
+assert_json "precision is null rather than a divide by zero" "$NF_OUT" '.overall.precision' "null"
 
-RUN_A="$(run --golden "$GOLDEN" --actual "$ACTUAL" 2>/dev/null)"
-RUN_B="$(run --golden "$GOLDEN" --actual "$ACTUAL" 2>/dev/null)"
-assert_eq "repeat runs produce identical output" "$RUN_A" "$RUN_B"
+assert_eq "repeat runs produce identical output" "$OUT" \
+  "$(run --golden "$GOLDEN" --actual "$ACTUAL" 2>/dev/null)"
 
-printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+LARGE_GOLDEN="$TEST_TMPDIR/large-golden"
+mkdir -p "$LARGE_GOLDEN"/{a,b}
+jq -n '{findings: [], negatives: true, notes: ("x" * 100000)}' | tee "$LARGE_GOLDEN/a/expected.json" >"$LARGE_GOLDEN/b/expected.json"
+assert_eq "a golden set longer than one command-line argument may be is scored" \
+  "$(run --golden "$LARGE_GOLDEN" --actual "$NOFIND" 2>/dev/null | jq -r '.cases')" "2"
+
+finish

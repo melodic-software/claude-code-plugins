@@ -1,0 +1,41 @@
+# Alias binding: tier bindings
+
+[`levels.json`](https://github.com/melodic-software/standards/blob/main/components/model-routing/levels.json)
+binds each [capability tier](capability-tiers.md) to an alias, never to a model version, so a release that
+moves an alias needs no edit in this convention. Which model an alias resolves to, on each provider, is read live
+from the model page whenever it matters, and never restated in this convention.
+
+- **Pointer:** for what each alias resolves to on each provider, see
+  [Model aliases](https://code.claude.com/docs/en/model-config#model-aliases); for each model's
+  position and capabilities, see
+  [models overview: compare models](https://platform.claude.com/docs/en/about-claude/models/overview#latest-models-comparison).
+
+What each binding means for a lane:
+
+- **frontier.** Why it is not bound to `fable` is in standards
+  [ADR 0011](https://github.com/melodic-software/standards/blob/main/docs/adr/0011-choose-models-by-level-and-store-no-version.md);
+  what its alias resolves to today is in the 2026-11-09 note below. For Fable's access, version and billing
+  requirements, see
+  [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable).
+
+  *Note, 2026-11-01:* `best` is a launch alias, not a value the Agent tool's per-invocation
+  `model` takes
+  ([subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)). A
+  lane's frontier-tier Agent dispatch, the security-surface rule's included, therefore names `opus`
+  while the Fable rung waits on an owner decision and a per-week Fable allowance, and `fable` once
+  both are set. The lane prompts follow this note.
+  One exception: the explicit-`autopilot` pre-escalation resolver (babysit-loop's
+  `reference/pre-escalation-dispatch.md`) does not take `opus`, because `opus` is also the strong
+  tier's alias and adds no capability over the review-work model that reference rules out; while
+  the Fable rung is off, that run escalates instead of dispatching.
+
+  *Note, 2026-11-09:* from Claude Code v2.1.321, `best` resolves to the same model as `opus`, so
+  a frontier launch on `best` runs Opus. The binding stays `best` by owner decision (2026-11-09): lane dispatch already
+  names `opus` while the Fable rung waits on the owner, so nothing a lane runs changes. Pointer:
+  [Model aliases](https://code.claude.com/docs/en/model-config#model-aliases). As of: 2026-11-09.
+  Recheck trigger: that table changing what `best` resolves to.
+- **strong.** The models overview names the model its alias resolves to as the general starting
+  point; raw capability order (Fable above Opus) does
+  not decide the binding alone.
+- **balanced.** Lanes use it for mechanical items whose output an objective check decides, where
+  its speed and cost against the tiers above (see the models overview) pay.

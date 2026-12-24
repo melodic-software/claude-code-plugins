@@ -1,7 +1,6 @@
 # shellcheck shell=bash
 
-# Read by both sourcing scripts, which is why shellcheck sees no use here.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # false-positive: read by the script that sources this file
 CFV_CACHE_WINDOW_MIN=1440
 
 cfv_cache_dir_to() {

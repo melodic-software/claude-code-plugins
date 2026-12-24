@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -191,7 +192,6 @@ describe("awaiting_captions rows", () => {
   const due = { nextCheckAt: "2026-11-11T11:30:00.000Z", deadline: "2026-11-12T00:00:00.000Z" };
   const notDue = { nextCheckAt: "2026-11-11T12:30:00.000Z", deadline: "2026-11-12T00:00:00.000Z" };
 
-  /** @param {string} epicDir */
   function writeQueue(epicDir) {
     const queue = [
       "| # | URL | video-id | title | channel | slug | status | notes |",
@@ -205,7 +205,6 @@ describe("awaiting_captions rows", () => {
     fs.writeFileSync(path.join(epicDir, "QUEUE.md"), queue, "utf8");
   }
 
-  /** @param {string} epicDir @param {number} row */
   function notesOf(epicDir, row) {
     const line = fs
       .readFileSync(path.join(epicDir, "QUEUE.md"), "utf8")
@@ -336,5 +335,62 @@ describe("awaiting_captions rows", () => {
     expect(result.captionRecheckDue).toEqual([3]);
     expect(readQueueRows(epicDir)?.[0]).toEqual({ row: 1, status: AWAITING_CAPTIONS });
     expect(readQueueRows(epicDir)?.[2]).toEqual({ row: 3, status: AWAITING_CAPTIONS });
+  });
+});
+
+describe("queue-claim CLI flags", () => {
+  function runCli(epicDir, args, options = {}) {
+    const script = path.join(import.meta.dirname, "queue-claim.js");
+    return spawnSync(process.execPath, [script, ...args], {
+      encoding: "utf8",
+      env: { ...process.env, VIDEO_DIGEST_WORK_ROOT: epicDir, YOUTUBE_WORK_ROOT: "", CLAUDE_PLUGIN_DATA: "" },
+      ...options,
+    });
+  }
+
+  it("keeps the first --video-id and the last --claimed-by", () => {
+    const epicDir = makeEpicDir();
+    fs.writeFileSync(
+      path.join(epicDir, "QUEUE.md"),
+      "| # | status | video-id | notes |\n| --- | --- | --- | --- |\n| 3 | pending | a | |\n",
+    );
+    const flags = ["--video-id", "a", "--video-id", "b", "--claimed-by", "x", "--claimed-by", "y"];
+    const result = runCli(epicDir, ["claim", "--epic-dir", epicDir, ...flags, "3"]);
+
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout).claim).toMatchObject({ row: 3, videoId: "a", claimedBy: "y" });
+  });
+
+  it("reads a flag with no value as the row", () => {
+    const epicDir = makeEpicDir();
+    const result = runCli(epicDir, ["release", "--notes"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("Invalid row: --notes\n");
+  });
+
+  it("rejects a --max-age-days that is not a number", () => {
+    const epicDir = makeEpicDir();
+    const result = runCli(epicDir, ["stale-check", "--epic-dir", epicDir, "--max-age-days", "week"]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("--max-age-days must be a number\n");
+  });
+
+  it("lists claims in --epic-dir from outside a git repository", () => {
+    const epicDir = makeEpicDir();
+    const result = runCli("", ["list", "--epic-dir", epicDir], { cwd: epicDir });
+
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toEqual({ epicDir, claims: [] });
+  });
+
+  it("rejects a hold whose times do not parse", () => {
+    const epicDir = makeEpicDir();
+    const flags = ["--epic-dir", epicDir, "--next-check", "soon", "--deadline", "later"];
+    const result = runCli(epicDir, ["hold", "3", ...flags]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe("hold requires --next-check <iso> and --deadline <iso>\n");
   });
 });

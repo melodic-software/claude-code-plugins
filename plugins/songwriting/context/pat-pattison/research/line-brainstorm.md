@@ -77,8 +77,8 @@ The writer points at a specific line. Generate across five columns:
 
 ### Scope B: one section
 
-The writer points at a verse / chorus / bridge / refrain / transitional
-bridge. Run Scope A for each line. Then add:
+The writer points at a verse / chorus / bridge / transitional bridge, or a
+verse's refrain. Run Scope A for each line. Then add:
 
 1. **Stability profile audit**: name the section's lyric stability
    pattern (stable / unstable / mixed); note which line carries which

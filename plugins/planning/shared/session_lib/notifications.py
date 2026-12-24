@@ -1,5 +1,3 @@
-"""Inbox items, notifications, mention tokenization, and event logging."""
-
 from __future__ import annotations
 
 from typing import Any
@@ -13,19 +11,16 @@ from session_lib.constants import (
     DomainError,
 )
 from session_lib.runtime import facade
-from session_lib.text import _where, clip, iso, one_line, tokenize
+from session_lib.text import _flat, _where, clip, iso, one_line, tokenize
 
 
 class NotificationsMixin:
-    """Inbox generation, notification rollups, mentions, and event log emission."""
-
     def _seen_now(self, pid, key):
         item = next((i for i in self._inbox(pid) if i["key"] == key), None)
         if item:
             self.state["inboxSeen"].setdefault(pid, {})[key] = item["status"]
 
     def _unseen(self, pid, key):
-        """Clear pid's read mark for key so a returning inbox item reads as unread."""
         seen = self.state["inboxSeen"].get(pid)
         if seen and seen.pop(key, None) is not None and not seen:
             self.state["inboxSeen"].pop(pid)
@@ -57,8 +52,7 @@ class NotificationsMixin:
                     **({"by": x["by"]["pid"]} if "pid" in x["by"] else {}),
                     "at": x["at"],
                 }
-                for lst in st["results"].values()
-                for x in lst
+                for x in _flat(st["results"])
                 if self._held(x) and self._from_active(x)
             ),
             *(
@@ -123,9 +117,8 @@ class NotificationsMixin:
         ]
 
     def _inbox(self, pid):
-        """Build pid's Inbox: own requests plus owner waiting queues, with unread flags."""
         st = self.state
-        results = {r["id"]: r for lst in st["results"].values() for r in lst}
+        results = {r["id"]: r for r in _flat(st["results"])}
         seen = st["inboxSeen"].get(pid, {})
         out = []
         for r in st["requests"]:
@@ -168,10 +161,10 @@ class NotificationsMixin:
         return out
 
     def _reopen_items(self):
-        """Return owner reopen inbox items for locked decisions with active late disagreements."""
         out = []
+        reopened = self._reopened_by_question()
         for qid in self.state["locks"]:
-            acts = self._reopened(qid)
+            acts = reopened.get(qid)
             if acts:
                 card = self._locked_card(qid)
                 holding = {
@@ -196,7 +189,6 @@ class NotificationsMixin:
 
     @staticmethod
     def _claude_failed(r):
-        """Return True for a host request that Claude failed (not cancelled by owner)."""
         return r["status"]["kind"] == "failed" and not r["status"]["cancelled"]
 
     def _moderator_pids(self):
@@ -207,7 +199,6 @@ class NotificationsMixin:
         ]
 
     def _notify(self, pid, kind, title, **options):
-        """Add or update a rolled-up notification for pid unless actor, inactive, or muted."""
         actor = options.pop("actor", None)
         rollup = options.pop("rollup", None)
         window = options.pop("window", None)
@@ -247,18 +238,20 @@ class NotificationsMixin:
         del lst[: -facade.NOTIFY_CAP]
         return note
 
+    def _next_rollup_count(self, pid, key):
+        old = next(
+            (
+                n
+                for n in reversed(self.state["notifications"].get(pid, []))
+                if n.get("rollup", {}).get("key") == key and not n["read"]
+            ),
+            None,
+        )
+        return old["rollup"]["n"] + 1 if old else 1
+
     def _queue_note(self, pids, actor):
-        """Update each moderator's rolled-up unread queue notification."""
         for p in pids:
-            old = next(
-                (
-                    n
-                    for n in reversed(self.state["notifications"].get(p, []))
-                    if n.get("rollup", {}).get("key") == "queue" and not n["read"]
-                ),
-                None,
-            )
-            k = old["rollup"]["n"] + 1 if old else 1
+            k = self._next_rollup_count(p, "queue")
             self._notify(
                 p,
                 "queue",
@@ -268,7 +261,6 @@ class NotificationsMixin:
             )
 
     def _tokenize(self, by, text, field="text", limit=MAX_TEXT):
-        """Convert @Name mentions by `by` into <@pid> tokens unless names are hidden."""
         if not text:
             return text
         names = (
@@ -292,7 +284,6 @@ class NotificationsMixin:
         return out
 
     def _plain(self, text, full):
-        """Render <@pid> tokens as @Name or @someone."""
         people = self.state["people"]
         return MENTION.sub(
             lambda m: (
@@ -316,7 +307,6 @@ class NotificationsMixin:
         return obj
 
     def _mentioned(self, text, actor):
-        """Return up to MAX_MENTIONS active pids mentioned in text, excluding actor."""
         out = []
         for p in MENTION.findall(str(text or "")):
             if p != actor and self._active(p) and p not in out:

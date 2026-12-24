@@ -1,11 +1,3 @@
-"""`collect_lane_runs` uses the fresh run read as the run's latest attempt.
-
-The fixture is a recorded live pair: `GET actions/runs/{id}` and
-`GET actions/runs/{id}/attempts/{run_attempt}` for one completed
-pr-review-hosted run, with the actor, commit and repository objects (equal in
-both) left out. Those two responses differ only in `jobs_url` and `logs_url`.
-"""
-
 from __future__ import annotations
 
 import json
@@ -16,9 +8,11 @@ from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_gh as gh
 import babysit_gh_transport as gh_transport
+from lane_runs_fake import answering, lane_listing
 
 FIXTURE = (
     pathlib.Path(__file__).resolve().parent
@@ -60,11 +54,7 @@ class LaneAttemptReuseTests(unittest.TestCase):
     ) -> Any:
         run_id = run["id"]
         base = f"repos/{self.REPO}/actions/runs/{run_id}"
-        listing = (
-            f"repos/{self.REPO}/actions/workflows/pr-review-hosted.yml/runs"
-            f"?branch={run['head_branch'].replace('/', '%2F')}"
-            "&event=pull_request&per_page=100"
-        )
+        listing = lane_listing(self.REPO, run["head_branch"])
         number = run["pull_requests"][0]["number"]
         answers: dict[str, Any] = {listing: [{"workflow_runs": [run]}], base: run}
         for n in range(1, run["run_attempt"] + 1):
@@ -79,13 +69,9 @@ class LaneAttemptReuseTests(unittest.TestCase):
             ] = [notes]
         self.reads: list[str] = []
 
-        def fake(args: list[str]) -> Any:
-            self.reads.append(args[1])
-            if args[1] not in answers:
-                raise RuntimeError(f"gh: Not Found (HTTP 404) {args[1]}")
-            return answers[args[1]]
-
-        with mock.patch.object(gh_transport, "gh_json", side_effect=fake):
+        with mock.patch.object(
+            gh_transport, "gh_json", side_effect=answering(answers, self.reads)
+        ):
             return gh.collect_lane_runs(
                 self.REPO, number, run["head_branch"], self.LANES
             )

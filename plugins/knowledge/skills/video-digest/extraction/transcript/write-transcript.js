@@ -6,15 +6,12 @@ import {
   cleanManualCaptions,
   stripCaptionHtmlEntities,
 } from "@melodic/video-digestion/transcript/manual-caption-clean";
-import {
-  formatTimestamp,
-  formatTranscript,
-  parseVttSegment,
-} from "@melodic/video-digestion/transcript/vtt-parser";
+import { formatTimestamp, formatTranscript } from "@melodic/video-digestion/transcript/vtt-parser";
 
 import { primaryEntry } from "../adapters/adapter-contract.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { cuesInRange, cuesInVideoTime, describeTimeRange } from "../lib/time-range.js";
+import { normalizeVttCues } from "../watching/cue-normalize.js";
 import { detectAsrCapability, runAsrTranscription } from "./asr-transcribe.js";
 import { buildRepairLexicon, repairCues } from "./proper-noun-repair.js";
 import { resolveTranscriptStrategy } from "./transcript-strategy.js";
@@ -71,14 +68,8 @@ function comparableRun(run) {
 }
 
 /**
- * True when the cue opening the paragraph stamped `stamp` carries `run` over
- * from the cue before it: the two cues overlap in time, or the opening cue
- * starts with the previous cue's closing words verbatim (a rolling caption).
- * False whenever the opening cue cannot be identified exactly, or its carried
- * line was already dropped, which leaves only new speech.
- *
- * @param {string} stamp - the paragraph's `[M:SS]`
- * @param {string[]} run - the paragraph's leading words
+ * @param {string} stamp
+ * @param {string[]} run
  * @param {readonly { startSec: number, endSec: number, text: string, carriedLineDropped?: boolean }[]} cues
  */
 function carriesOverFromPreviousCue(stamp, run, cues) {
@@ -97,19 +88,8 @@ function carriesOverFromPreviousCue(stamp, run, cues) {
 }
 
 /**
- * Drop the words a paragraph opens with when they repeat the previous
- * paragraph's closing words, the longest run first: 2 to 12 words compared
- * case- and punctuation-insensitively, and only when the opening cue carries
- * them over from the cue before it ({@link carriesOverFromPreviousCue}). A
- * rolling auto caption carries its tail into the next cue, and the vendor
- * formatter only drops overlaps of 3 or more words it matches ignoring case
- * alone. A repeat the speaker actually said ("very good." / "Very good
- * question", "I don't know." / "I don't know why.") stays. A paragraph always
- * keeps at least one word.
- *
- * @param {string} transcript - paragraphs joined by a blank line, each `[M:SS] text`
- * @param {readonly { startSec: number, endSec: number, text: string, carriedLineDropped?: boolean }[]} cues - the
- *   cues the transcript was formatted from
+ * @param {string} transcript
+ * @param {readonly { startSec: number, endSec: number, text: string, carriedLineDropped?: boolean }[]} cues
  * @returns {string}
  */
 export function dropParagraphBoundaryRepeats(transcript, cues) {
@@ -143,14 +123,9 @@ export function dropParagraphBoundaryRepeats(transcript, cues) {
 }
 
 /**
- * Build transcript text from a caption file.
- *
  * @param {string} vttText
  * @param {boolean} isAutoCaption
- * @param {{ repairLexicon?: readonly string[] | null, timeRange?: import('../lib/time-range.js').TimeRange|null }} [options] - a non-empty
- *   `repairLexicon` applies proper-noun repair over the cleaned cues (the
- *   `captions+repair` strategy); a `timeRange` keeps only the cleaned cues that
- *   overlap it, in full-video time
+ * @param {{ repairLexicon?: readonly string[] | null, timeRange?: import('../lib/time-range.js').TimeRange|null }} [options]
  * @returns {{ transcript: string, cueCount: number, paragraphCount: number, cleanedAutoCaptions: boolean, cleanedManualCaptions: boolean, repairedTermCount: number }}
  */
 export function buildTranscriptText(
@@ -195,22 +170,16 @@ export function buildTranscriptText(
 }
 
 /**
- * Write the slice README. The artifact list names the transcript files that
- * were written; a post with no video entries says so instead of listing a
- * transcript that does not exist.
- *
  * @param {object} options
  * @param {string} options.sliceDir
  * @param {string} options.videoTitle
  * @param {string} options.videoId
  * @param {string} options.sourceUrl
- * @param {readonly string[]} [options.transcriptFiles] - slice-relative
- *   transcript paths actually written (default: the primary `source/transcript.txt`)
- * @param {boolean} [options.noVideoEntries] - the acquisition produced 0 entries
- * @param {import('../lib/time-range.js').TimeRange|null} [options.timeRange] - the
- *   range a ranged watch acquired; recorded under the source line
+ * @param {readonly string[]} [options.transcriptFiles]
+ * @param {boolean} [options.noVideoEntries]
+ * @param {import('../lib/time-range.js').TimeRange|null} [options.timeRange]
  * @param {{ writeFile?: typeof fs.writeFile }} [io]
- * @returns {Promise<string>} the README path
+ * @returns {Promise<string>}
  */
 export async function writeSliceReadme(
   {
@@ -256,12 +225,6 @@ Bulk frames and source video stay in OS temp during the watch session; only cura
 }
 
 /**
- * Slice-relative transcript filename for an envelope entry. The PRIMARY entry
- * (the one watch orchestration covers — {@link primaryEntry}) keeps the
- * historical `transcript.txt` name every downstream consumer assumes is THE
- * transcript; other entries are suffixed with their 1-based envelope position
- * (`transcript-2.txt`, …).
- *
  * @param {number} entryIndex
  * @param {number} primaryEntryIndex
  * @returns {string}
@@ -274,13 +237,12 @@ export function transcriptFilename(entryIndex, primaryEntryIndex) {
  * @typedef {Object} EnvelopeTranscriptEntry
  * @property {number} entryIndex
  * @property {string} transcriptPath
- * @property {WatchCue[]} cues - the cues the transcript was built from (parsed
- *   caption cues, or the ASR cues), the input to watching's frame densification
+ * @property {WatchCue[]} cues
  * @property {number} cueCount
  * @property {number} paragraphCount
  * @property {boolean} cleanedAutoCaptions
- * @property {TranscriptStrategy} strategy - the strategy that produced this transcript
- * @property {number} repairedTermCount - proper-noun repairs applied (`captions+repair` and `asr`)
+ * @property {TranscriptStrategy} strategy
+ * @property {number} repairedTermCount
  */
 
 /**
@@ -291,50 +253,24 @@ export function transcriptFilename(entryIndex, primaryEntryIndex) {
 
 /**
  * @typedef {Object} EnvelopeTranscriptsResult
- * @property {number} entryCount - envelope arity (0..N)
- * @property {number} primaryEntryIndex - index of the primary entry (-1 for a 0-entry envelope)
- * @property {EnvelopeTranscriptEntry[]} transcripts - one row per transcript-bearing entry
- * @property {number} captionlessEntryCount - entries that carried no selected caption
- * @property {string|null} transcriptDegradation - NAMED provenance field (T5):
- *   the primary entry's transcript-strategy degradation reason (first degraded
- *   entry when the primary is clean), else the primary caption's
- *   `provenanceNote`; null when nothing degraded. Set whenever a transcript
- *   could not be produced the way the strategy wanted, never a silent skip.
- * @property {EnvelopeEntryDegradation[]} entryDegradations - every per-entry degradation
+ * @property {number} entryCount
+ * @property {number} primaryEntryIndex
+ * @property {EnvelopeTranscriptEntry[]} transcripts
+ * @property {number} captionlessEntryCount
+ * @property {string|null} transcriptDegradation
+ * @property {EnvelopeEntryDegradation[]} entryDegradations
  */
 
 /**
- * Consume an acquisition envelope into slice transcript artifacts. Handles all
- * arities: 0 entries writes the README only (a well-formed metadata-only
- * slice), 1 entry matches the historical single-transcript layout, N entries
- * write one transcript per transcript-bearing entry with the PRIMARY entry
- * owning `transcript.txt` ({@link transcriptFilename}).
- *
- * Per entry, the transcript strategy resolves from the adapter default and the
- * explicit pipeline override ({@link resolveTranscriptStrategy}): captions are
- * consumed as before, `captions+repair` layers proper-noun repair (lexicon =
- * title + post text + harvested links), and the `asr` rung runs the optional
- * local toolchain, its cues repaired with the same lexicon — detected at
- * runtime, never auto-installed. A degraded entry
- * (no transcript producible) is recorded in `transcriptDegradation`.
- *
  * @param {object} options
  * @param {string} options.sliceDir
  * @param {import('../adapters/adapter-contract.js').AcquisitionEnvelope} options.envelope
  * @param {string} options.sourceUrl
- * @param {string} options.sliceKey - the URL-authoritative slice key (also the
- *   README's recorded video id, so the README matches the slice directory even
- *   when the source metadata id diverges from the URL)
- * @param {TranscriptStrategy} [options.transcriptStrategy] - the adapter's
- *   declared per-source default (defaults to `captions`, the historical behavior)
- * @param {TranscriptStrategy|null} [options.strategyOverride] - explicit
- *   pipeline override; wins over the adapter default
- * @param {readonly HarvestedLink[]} [options.harvestedLinks] - harvested links
- *   feeding the proper-noun repair lexicon
- * @param {import('../lib/time-range.js').TimeRange|null} [options.timeRange] - the
- *   range a ranged watch acquired: recorded in the README, and ASR cues (timed from
- *   the ranged media's start) get its start added so every stamp is full-video time.
- *   Captions cover the whole video in full-video time, so their cues are cut to the range.
+ * @param {string} options.sliceKey
+ * @param {TranscriptStrategy} [options.transcriptStrategy]
+ * @param {TranscriptStrategy|null} [options.strategyOverride]
+ * @param {readonly HarvestedLink[]} [options.harvestedLinks]
+ * @param {import('../lib/time-range.js').TimeRange|null} [options.timeRange]
  * @param {object} [io]
  * @param {typeof fs.readFile} [io.readFile]
  * @param {typeof fs.writeFile} [io.writeFile]
@@ -343,7 +279,6 @@ export function transcriptFilename(entryIndex, primaryEntryIndex) {
  * @param {typeof runAsrTranscription} [io.runAsr]
  * @returns {Promise<EnvelopeTranscriptsResult>}
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: single walk over the envelope's strategy arities; splitting would scatter the seam
 export async function writeEnvelopeTranscriptArtifacts(
   {
     sliceDir,
@@ -424,7 +359,7 @@ export async function writeEnvelopeTranscriptArtifacts(
     } else {
       const caption = /** @type {NonNullable<typeof entry.caption>} */ (entry.caption);
       const vttText = String(await readFile(caption.path, "utf8"));
-      const parsedCues = parseVttSegment(vttText).map(toWatchCue);
+      const parsedCues = normalizeVttCues(vttText);
       built = {
         ...buildTranscriptText(vttText, caption.isAutoCaption, {
           repairLexicon: plan.strategy === "captions+repair" ? repairLexicon : null,

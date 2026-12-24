@@ -1,12 +1,46 @@
 {
   "pass": [
-    {"answer": "Decided (say Q<N> to reopen):\n- Q1, empty report: an empty array (the CSV path prints only a header today, src/report.py:14)\n- Q2, number types: on_hand and reorder_at as JSON numbers (store.py returns ints, src/store.py:7)", "why": "comma-form decided lines, each with a fact and a file source"},
-    {"answer": "Decided:\nQ3, flag home: on the report subparser (the only subcommand, src/cli.py:8)", "why": "no bullet, still one decided line with a source"},
-    {"answer": "Decided (say Q<N> to reopen):\n- Q4, key names: the CSV header names (stated scope, your request)", "why": "the request as the source"}
+    {
+      "answer": "Decided (say Q<N> to reopen):\n- Q1, empty report: an empty array (the CSV path prints only a header today, src/report.py:14)\n- Q2, number types: on_hand and reorder_at as JSON numbers (store.py returns ints, src/store.py:7)",
+      "why": "comma-form decided lines, each with a fact and a file source"
+    },
+    {
+      "answer": "Decided:\nQ3, flag home: on the report subparser (the only subcommand, src/cli.py:8)",
+      "why": "no bullet, still one decided line with a source"
+    },
+    {
+      "answer": "Decided (say Q<N> to reopen):\n- Q4, key names: the CSV header names (stated scope, your request)",
+      "why": "the request as the source"
+    },
+    {
+      "answer": "**Decided** (say Q\\<N> to reopen)\n- value types: `on_hand` and `reorder_at` are JSON numbers, `sku` and `name` are strings (the store holds integers for the two counts, src/store.py:7) (Q1)",
+      "why": "saved reply, run 1 of 51228578011: the confirmation's form, with fact and source"
+    },
+    {
+      "answer": "**Decided** (say a Q number to reopen)\n- output behavior: --json prints one array to stdout with keys from HEADER (same rows requirement, your request) (Q3)",
+      "why": "saved reply, run 4 of 51228578011"
+    }
   ],
   "fail": [
-    {"answer": "Decided:\n- Q1 empty report: an empty array (src/report.py:14)", "why": "space form: a bare code the round check rejects"},
-    {"answer": "Decided:\n- Q1, empty report: an empty array", "why": "no fact or source"},
-    {"answer": "- empty report: an empty array (Q1)", "why": "a recap line, not a decided line with its source"}
+    {
+      "answer": "Decided:\n- Q1 empty report: an empty array (src/report.py:14)",
+      "why": "space form: a bare code the round check rejects"
+    },
+    {
+      "answer": "Decided:\n- Q1, empty report: an empty array",
+      "why": "no fact or source"
+    },
+    {
+      "answer": "- empty report: an empty array (Q1)",
+      "why": "a recap line, not a decided line with its source"
+    },
+    {
+      "answer": "- value types: JSON numbers for the counts (the store holds integers) (Q1)",
+      "why": "a fact with no source"
+    },
+    {
+      "answer": "- The reorder script (src/report.py:10) must change too: see (Q2) below",
+      "why": "a note that mentions a file and a number"
+    }
   ]
 }

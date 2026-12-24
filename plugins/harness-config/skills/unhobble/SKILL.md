@@ -143,7 +143,7 @@ mark those `improvement`, since they are the deletions proving themselves). The 
 entire evidentiary output: an unlogged stumble cannot earn an instruction back. An empty ledger after
 real work licenses deleting an editorial candidate only. The strip removed the whole surface at once,
 so a ledger cannot attribute silence to one rule: a consequential rule the ledger did not defend goes
-back to a Deletion watch (or is restored) and is never made permanent by this ledger, and a
+back to a Deletion watch or an eval (or is restored) and is never made permanent by this ledger, and a
 protected-class rule is restored (Phase 4).
 
 ## Phase 4: readd

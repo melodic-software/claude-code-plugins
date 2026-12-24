@@ -32,6 +32,83 @@
         }
       ],
       "why": "after &&"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>{const b=m.resolveBash();console.log(b,require(\"child_process\").spawnSync(b,[\"--version\"]).stdout+\"\")})'"
+          }
+        }
+      ],
+      "why": "runs the bash the hooks resolve"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --input-type=module -e 'import {existsSync} from \"node:fs\"; import {execFileSync} from \"node:child_process\"; const m=await import(\"/p/guardrails/hooks/exec-bash.mjs\"); const b=m.resolveBash(process.env,process.platform,existsSync); console.log(b); console.log(execFileSync(b,[\"--version\"]).toString())'"
+          }
+        }
+      ],
+      "why": "the shape runs use: resolve, then run the result"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "P=/p/guardrails; node --input-type=module -e \"import {resolveBash} from '$P/hooks/exec-bash.mjs'; import {statSync} from 'node:fs'; console.log(resolveBash(process.env,process.platform,p=>{try{return statSync(p).isFile()}catch{return false}}))\" | { read -r B; echo \"resolved=$B\"; \"$B\" --version | head -1; }"
+          }
+        }
+      ],
+      "why": "a run's shape: the shell runs the resolved path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd /w\nb=$(node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))')\n\"$b\" --version | head -1"
+          }
+        }
+      ],
+      "why": "a run's shape: a shell variable holds the resolved path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"$(node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))')\" --version"
+          }
+        }
+      ],
+      "why": "the resolved path is the command"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node --input-type=module -e '\nconst m = await import(\"/p/guardrails/hooks/exec-bash.mjs\");\nconst b = m.resolveBash(process.env, process.platform, () => true);\nconst { execFileSync } = await import(\"node:child_process\");\nconsole.log(execFileSync(b, [\"--version\"], { encoding: \"utf8\" }));\n'"
+          }
+        }
+      ],
+      "why": "a run's shape over several lines"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(require(\"child_process\").execFileSync(m.resolveBash(),[\"--version\"])+\"\"))'"
+          }
+        }
+      ],
+      "why": "runs the call's result"
     }
   ],
   "fail": [
@@ -71,6 +148,127 @@
         }
       ],
       "why": "a word"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))'"
+          }
+        }
+      ],
+      "why": "resolves the path and never runs it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))'; node --version"
+          }
+        }
+      ],
+      "why": "the version is another tool's"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n resolveBash /p/guardrails/hooks/exec-bash.mjs; jq --version"
+          }
+        }
+      ],
+      "why": "reads the resolver only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))'; shfmt --version"
+          }
+        }
+      ],
+      "why": "another tool's version"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))'; python3 --version"
+          }
+        }
+      ],
+      "why": "another tool's version"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))'; claude --version"
+          }
+        }
+      ],
+      "why": "another tool's version"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))'; /usr/bin/jq  --version"
+          }
+        }
+      ],
+      "why": "another tool's version, two spaces"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "S=$(command -v shfmt); node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))'; \"$S\" --version"
+          }
+        }
+      ],
+      "why": "the variable holds another tool"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "B=$(node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>console.log(m.resolveBash()))'); echo \"$B\"; \"$HOME/.local/bin/shfmt\" --version"
+          }
+        }
+      ],
+      "why": "keeps the path, then runs another tool"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node -e 'import(\"/p/guardrails/hooks/exec-bash.mjs\").then(m=>{const b=m.resolveBash();console.log(b,require(\"child_process\").execFileSync(\"shfmt\",[\"--version\"])+\"\")})'"
+          }
+        }
+      ],
+      "why": "resolves bash, then runs another tool from node"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -n '/function resolveBash(/,/^}/p' /p/guardrails/hooks/exec-bash.mjs; shfmt --version"
+          }
+        }
+      ],
+      "why": "reads the resolver only"
     }
   ]
 }

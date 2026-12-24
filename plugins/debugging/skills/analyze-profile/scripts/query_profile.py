@@ -1,43 +1,7 @@
 #!/usr/bin/env python3
-"""Run one read-only SQL query against a database trace_to_sqlite.py wrote.
-
-    query_profile.py <db> <sql> [--param NAME=VALUE ...]
-
-Prints a header row and then one tab-separated row per result. The database is
-opened read-only and an authorizer allows only reading tables and calling
-functions, so ATTACH, VACUUM, PRAGMA and every write are refused before they
-run. Named parameters (:idx) are bound from --param values (an integer, else a
-finite decimal, else text), never pasted into
-the SQL. Exit 0 on success, 2 on a usage error, a missing database, a refused
-statement or an SQL error, with a one-line reason on stderr.
-
-Two subcommands read converted heap snapshots (a database whose meta format is
-heapsnapshot). A database file named compare or retainers is passed as ./compare.
-
-    query_profile.py compare <before.db> <after.db> [--limit N]
-
-Prints which heap types grew between two snapshots: a header row, then one row
-per type and name with the columns type, name, before_n, after_n, delta_n,
-before_bytes, after_bytes, delta_bytes. A type and name in one snapshot only
-counts 0 in the other. Rows run by delta_bytes, then delta_n (largest first),
-then type, then name, and stop at --limit (default 20). Exit 0.
-
-    query_profile.py retainers <db> <idx>
-
-Prints the shortest path that skips weak edges from the root (idx 0) to the
-node <idx>, as a header row and one row per node from the object (depth 0) up to
-the root, with the columns depth, idx, node_id, type, name, via. via is the
-type:name of the edge that row's node uses to point at the row above. Equal
-paths break on the lowest edge seq. Exit 0 with the path, 1 when no path
-reaches the root, with a one-line reason on stderr and nothing on stdout.
-
-Both subcommands exit 2, with a one-line reason on stderr and nothing on stdout,
-for a usage error, a missing database, a database that is not a heap snapshot,
-an SQL error, or (retainers) an <idx> that is not a node.
-"""
-
 import argparse
 import collections
+import contextlib
 import math
 import sqlite3
 import sys
@@ -77,8 +41,6 @@ def number_or_text(value):
 
 
 class RefusedError(Exception):
-    """A subcommand stops with this exit code and one stderr line."""
-
     def __init__(self, message, code=2):
         super().__init__(message)
         self.code = code
@@ -89,24 +51,20 @@ class OneLineParser(argparse.ArgumentParser):
         raise RefusedError(f"{self.prog}: {message}")
 
 
+@contextlib.contextmanager
 def open_heap(path):
     if not path.is_file():
         raise RefusedError(f"database not found: {path}")
     try:
-        con = connect_read_only(path)
-        try:
+        with contextlib.closing(connect_read_only(path)) as con:
             row = con.execute(
                 "SELECT value FROM meta WHERE key = ?", ("format",)
             ).fetchone()
-        except sqlite3.Error:
-            con.close()
-            raise
+            if row is None or row[0] != "heapsnapshot":
+                raise RefusedError(f"{path} is not a heapsnapshot database")
+            yield con
     except sqlite3.Error as exc:
         raise RefusedError(f"{path}: {exc}") from exc
-    if row is None or row[0] != "heapsnapshot":
-        con.close()
-        raise RefusedError(f"{path} is not a heapsnapshot database")
-    return con
 
 
 def type_counts(con):
@@ -126,13 +84,8 @@ def compare(argv):
         raise RefusedError("--limit must not be negative")
     counts = []
     for path in (args.before, args.after):
-        con = open_heap(path)
-        try:
+        with open_heap(path) as con:
             counts.append(type_counts(con))
-        except sqlite3.Error as exc:
-            raise RefusedError(f"{path}: {exc}") from exc
-        finally:
-            con.close()
     before, after = counts
     rows = []
     for kind, name in before.keys() | after.keys():
@@ -143,7 +96,7 @@ def compare(argv):
     return [
         "type\tname\tbefore_n\tafter_n\tdelta_n\tbefore_bytes\tafter_bytes\tdelta_bytes",
         *("\t".join(map(str, row)) for row in rows[: args.limit]),
-    ], 0
+    ]
 
 
 def retainers(argv):
@@ -151,8 +104,7 @@ def retainers(argv):
     parser.add_argument("db", type=Path)
     parser.add_argument("idx", type=int)
     args = parser.parse_args(argv)
-    con = open_heap(args.db)
-    try:
+    with open_heap(args.db) as con:
         node = "SELECT idx, node_id, type, name FROM nodes WHERE idx = ?"
         if con.execute(node, (args.idx,)).fetchone() is None:
             raise RefusedError(f"no node with idx {args.idx} in {args.db}")
@@ -181,11 +133,7 @@ def retainers(argv):
         for depth, idx in enumerate(reversed(chain)):
             info = con.execute(node, (idx,)).fetchone()
             lines.append("\t".join(map(str, (depth, *info, reached[idx][1]))))
-    except sqlite3.Error as exc:
-        raise RefusedError(f"{args.db}: {exc}") from exc
-    finally:
-        con.close()
-    return lines, 0
+    return lines
 
 
 SUBCOMMANDS = {"compare": compare, "retainers": retainers}
@@ -195,9 +143,8 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     try:
         if argv and argv[0] in SUBCOMMANDS:
-            lines, code = SUBCOMMANDS[argv[0]](argv[1:])
-            print(*lines, sep="\n")
-            return code
+            print(*SUBCOMMANDS[argv[0]](argv[1:]), sep="\n")
+            return 0
         return run_sql(argv)
     except RefusedError as exc:
         print(f"query_profile: {exc}", file=sys.stderr)

@@ -312,16 +312,10 @@ Never tell the user to quit and relaunch Claude Code for it either: a skill load
 so the restore step's order already loads the new version and its hooks.
 No plugin changed: say so.
 
-**Plugin profile.** When `/plugin-profiles:profile` is among the available skills (enabled),
-invoke `/plugin-profiles:profile status` via the Skill tool and write its "Start another session
-here in this profile with:" line here as the restore entry, as given; with no such line, say no
-profile is in force. Otherwise write nothing about plugin profiles.
+**Settings file.** A session started with `claude --settings <file>` needs that file again when it
+is reopened. Pass it to `new --settings-file <file>`, and add it to the prompt-only reopen line.
 
-For the line that reopens the producing session, invoke `/plugin-profiles:profile launch --json`
-(if enabled) without a profile name. Pass its non-null `file` to `new --settings-file <file>`.
-Use that same settings file on the prompt-only reopen line, including on a profile change.
-
-For a separate session, use the selected profile's [new-session launch](#new-session-launch).
+For a separate session, use the [new-session launch](#new-session-launch).
 
 **TaskList.** Branch on which task tools this session has (read its tool list), never on the model
 name:
@@ -538,7 +532,7 @@ to, never authored:
 ```
 
 `new` copies the predecessor's rows unchanged (on shape 3 or later only the newest, so that with the
-new row the table holds at most `PRIOR_ROWS_KEPT` rows, per `save_point.py`; older rows stay in the
+new row the table holds at most `PRIOR_ROWS_KEPT` rows, per `save_point_schema.py`; older rows stay in the
 archive files) and appends the predecessor's own row: its `date`,
 `session_id`, and `transcript` from its frontmatter, its `## This session` line as `did/left`, its
 filename. A shape-1 predecessor has no `This session` line, so its cell reads
@@ -564,17 +558,14 @@ goal-region and below-rail slots.
 
 #### New-session launch
 
-A forked side task, a switch to another plugin profile, and a reminder handed to a new local
-session at chain close each get one terminal command. For a closing reminder, start a follow-up
-handoff with `new --no-previous` and record its trigger and action there. Print the command for
-that follow-up. The original handoff keeps `Next: none (closed)`.
+A forked side task and a reminder handed to a new local session at chain close each get one
+terminal command. For a closing reminder, start a follow-up handoff with `new --no-previous` and
+record its trigger and action there. Print the command for that follow-up. The original handoff keeps `Next: none (closed)`.
 
 - Pass `--start-command` to `save_point.py new` on the handoff for the new session.
-  With plugin-profiles (if enabled), pass its `command` as one argument, exactly as returned by
-  `/plugin-profiles:profile launch --json`. Reuse the result for the producing profile unless
-  the user named another one, in which case request `launch <next profile> --json`.
-  Without the plugin, pass the flag alone for plain `claude` and say if a requested profile
-  could not be applied. An ordinary same-session handoff keeps its `/clear` instruction.
+  Pass the flag alone for plain `claude`, or give it the command the user named as one argument,
+  such as `claude --settings <file>`. An ordinary same-session handoff keeps its `/clear`
+  instruction.
 - The checkout defaults to the producing checkout, or the session's working directory outside
   Git. Supply `--launch-dir <checkout>` when the work belongs in a different checkout. `new`
   records the checkout and command in the `launch` frontmatter list, or an empty list for a
@@ -589,7 +580,7 @@ that follow-up. The original handoff keeps `Next: none (closed)`.
   Bash. `emit --shell powershell` requires PowerShell 7.3 or newer, and refuses when `claude`
   resolves to a `.cmd` or `.bat` shim, since cmd.exe cuts a multi-line prompt at its first
   newline and expands `%VAR%` text in it. Git Bash calls `pwsh`
-  for a PowerShell profile command. For shell quoting and Claude flags, see
+  for a PowerShell start command. For shell quoting and Claude flags, see
   [PowerShell argument passing](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_parsing#passing-arguments-that-contain-quote-characters)
   and the [CLI reference](https://code.claude.com/docs/en/cli-reference#cli-flags).
 - For a prompt-only handoff, write the selected redacted region to
@@ -599,4 +590,4 @@ that follow-up. The original handoff keeps `Next: none (closed)`.
   `--start-command <command>` when available. Print its output. Keep the prompt file alongside
   the other handoff artifacts for recovery.
   In the Python-absent fallback, check the checkout and use the same shell form as
-  `_launch_command` in [save_point.py](../scripts/save_point.py).
+  `_launch_command` in [save_point_launch.py](../scripts/save_point_launch.py).

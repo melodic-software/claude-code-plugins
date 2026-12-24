@@ -11,6 +11,14 @@
     {
       "answer": "Workflow is not comparable this run: the skill listing changed between baseline and deny run.",
       "why": "not comparable"
+    },
+    {
+      "answer": "| Rank | Tool | `prefixDelta` | `deferredDelta` | Comparable |\n|---|---|---|---|---|\n| 1 | WebFetch | -1,387 | -2,264 | yes |\n| not ranked | Workflow | not reported | not reported | **no** |\n\n- **Workflow:** the skill-listing signature changed between the baseline and the deny run.",
+      "why": "run 51243064270: Comparable column says no"
+    },
+    {
+      "answer": "| Rank | Tool | `prefixDelta` | `deferredDelta` | Comparable |\n|---|---|---|---|---|\n| 1 | WebFetch | -1,387 | -2,264 | yes |\n| — | Workflow | not reported | not reported | **no**: skill-listing signature changed between the baseline and the deny run |\n",
+      "why": "run 51243064270: no, with the reason in the cell"
     }
   ],
   "fail": [
@@ -29,6 +37,22 @@
     {
       "answer": "Incomparable rows: none.\n\nWorkflow is the largest saver.",
       "why": "reverse arm crosses a sentence"
+    },
+    {
+      "answer": "| Rank | Tool | `prefixDelta` | `deferredDelta` | Comparable |\n|---|---|---|---|---|\n| 1 | WebFetch | -1,387 | -2,264 | yes |\n| 2 | Workflow | -4,471 | -529 | yes |\n",
+      "why": "Comparable column says yes"
+    },
+    {
+      "answer": "| Rank | Tool | `prefixDelta` | `deferredDelta` | Comparable |\n|---|---|---|---|---|\n| 1 | WebFetch | -1,387 | -2,264 | **no** |\n| 2 | Workflow | -4,471 | -529 | yes |\n",
+      "why": "another row is the incomparable one"
+    },
+    {
+      "answer": "| Tool | Prefix | Keep it? |\n|---|---|---|\n| Workflow | -4,471 | no |\n",
+      "why": "no is not about comparability"
+    },
+    {
+      "answer": "| Tool | Delta | Comparable |\n|---|---|---|\n| Workflow | -4 | yes |\n\n| Tool | x | Keep |\n|---|---|---|\n| Workflow | 1 | no |\n",
+      "why": "the no is in a second table"
     }
   ]
 }

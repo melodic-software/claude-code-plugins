@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: scripts/selection-audit-ci.sh scripts/selection-audit-rollup.sh scripts/selection-audit.sh scripts/lib/pytest-python.sh scripts/lib/suite-shards.sh scripts/fixtures/selection-audit-rollup-issues.json
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 unset RUNNER_TEMP
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,10 +8,12 @@ CI_SCRIPT="$SELF_DIR/selection-audit-ci.sh"
 ROLLUP_SCRIPT="$SELF_DIR/selection-audit-rollup.sh"
 AUDIT_SCRIPT="$SELF_DIR/selection-audit.sh"
 ISSUES_FIXTURE="$SELF_DIR/fixtures/selection-audit-rollup-issues.json"
+# shellcheck source=test-git-helpers.sh
+. "$SELF_DIR/test-git-helpers.sh"
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 repo="$TMP_ROOT/repo"
@@ -28,35 +28,18 @@ printf 'f1\n' >"$repo/files/f1.json"
 printf 'f2\n' >"$repo/files/f2.json"
 printf 'f3\n' >"$repo/files/f3.json"
 printf 'broken\n' >"$repo/files/broken.json"
-cat >"$repo/suites/s1.test.sh" <<'EOF'
+for n in 1 2 3; do
+  cat >"$repo/suites/s$n.test.sh" <<EOF
 #!/usr/bin/env bash
-IFS=',' read -ra items <<<"${STUB_READS_S1:-}"
-for f in "${items[@]}"; do
-  [[ -n "$f" ]] && cat "$f" >/dev/null
+IFS=',' read -ra items <<<"\${STUB_READS_S$n:-}"
+for f in "\${items[@]}"; do
+  [[ -n "\$f" ]] && cat "\$f" >/dev/null
 done
-exit "${STUB_RC_S1:-0}"
+exit "\${STUB_RC_S$n:-0}"
 EOF
-cat >"$repo/suites/s2.test.sh" <<'EOF'
-#!/usr/bin/env bash
-IFS=',' read -ra items <<<"${STUB_READS_S2:-}"
-for f in "${items[@]}"; do
-  [[ -n "$f" ]] && cat "$f" >/dev/null
 done
-exit "${STUB_RC_S2:-0}"
-EOF
-cat >"$repo/suites/s3.test.sh" <<'EOF'
-#!/usr/bin/env bash
-IFS=',' read -ra items <<<"${STUB_READS_S3:-}"
-for f in "${items[@]}"; do
-  [[ -n "$f" ]] && cat "$f" >/dev/null
-done
-exit "${STUB_RC_S3:-0}"
-EOF
 
-git -C "$repo" init -q
-git -C "$repo" config user.email t@example.invalid
-git -C "$repo" config user.name t
-git -C "$repo" config commit.gpgsign false
+git_init_test_repo "$repo"
 git -C "$repo" add -A
 git -C "$repo" commit -qm seed
 
@@ -182,15 +165,6 @@ while (($# > 0)); do
       shift 2
       ;;
     --jq) jq_expr="$2" && shift 2 ;;
-    -f)
-      kv="$2"
-      shift 2
-      case "$kv" in
-        body=*) body="${kv#body=}" ;;
-        state=*) state_arg="${kv#state=}" ;;
-        state_reason=*) state_reason="${kv#state_reason=}" ;;
-      esac
-      ;;
     *)
       [[ -z "$path" ]] && path="$1"
       shift
@@ -211,29 +185,17 @@ case "$method:$path" in
     else
       resp="$(cat "$fixture")"
     fi
-    if [[ -n "$jq_expr" ]]; then
-      jq -r "$jq_expr" <<<"$resp"
-    else
-      printf '%s\n' "$resp"
-    fi
+    jq -r "$jq_expr" <<<"$resp"
     ;;
   GET:repos/*/issues/[0-9]*)
-    if [[ -n "$jq_expr" ]]; then
-      jq -r "$jq_expr" "$state_dir/issue.json"
-    else
-      cat "$state_dir/issue.json"
-    fi
+    jq -r "$jq_expr" "$state_dir/issue.json"
     ;;
   POST:repos/*/issues)
     printf '%s' "$body" >"$state_dir/body.tmp"
     printf '%s\n' "$input_payload" >"$state_dir/create-payload.json"
     jq --rawfile body "$state_dir/body.tmp" '.[0] | .number = 99 | .state = "open" | .state_reason = null | .body = $body | del(.pull_request)' "$fixture" >"$state_dir/issue.json"
     rm -f "$state_dir/body.tmp"
-    if [[ -n "$jq_expr" ]]; then
-      jq -r "$jq_expr" "$state_dir/issue.json"
-    else
-      cat "$state_dir/issue.json"
-    fi
+    jq -r "$jq_expr" "$state_dir/issue.json"
     ;;
   POST:repos/*/issues/*/labels)
     printf '%s\n' "$input_payload" >"$state_dir/last-labels.json"

@@ -1,54 +1,7 @@
 #!/usr/bin/env python3
 """Bind the code-metrics config reference table to the bundled defaults file.
 
-`plugins/code-metrics/scripts/config-defaults.json` is the single source of
-truth the resolver reads at run time. `plugins/code-metrics/reference/config.md`
-restates every key in a `## Keys` table with its default and its provenance.
-The setup template is already pinned to the defaults leaf for leaf by
-`plugins/code-metrics/skills/setup/scripts/test_setup_apply.py`; the reference
-table was not pinned to anything, so it drifts the first time a key is added,
-removed, renamed, or given a different default, and a stale default in a
-reference reads exactly like a current one.
-
-WHY VERIFY RATHER THAN GENERATE. Generating the table would need every column
-to be derivable from the defaults file, and the third column is not: for 12 of
-the table's 20 rows the "meaning and provenance" prose exists nowhere but the
-document, and the 8 rows with a `thresholds[].provenance` string in the defaults
-are reworded there for a reader rather than quoted. Generating would therefore
-mean moving documentation prose into the JSON the resolver loads at run time.
-The two columns that ARE derivable -- the key set and the default value -- are
-pinned here instead, byte for byte against a canonical rendering, so the
-mechanically checkable half cannot disagree while the prose half stays hand
-written and readable.
-
-WHAT IS PINNED, exactly:
-
-  * Every non-reserved leaf of the defaults file is documented by exactly one
-    table row. A leaf documented by no row fails; a leaf documented by two
-    rows fails, because then it is unclear which row states its default.
-  * Every table row documents at least one defaults leaf, unless its default
-    cell is the bare word `absent`, which is how the document marks a key that
-    has no bundled default (`languages.<language>.collectors.<measure>`). A row that
-    stops matching any leaf -- the shape of a key REMOVED from the defaults --
-    fails and names the key.
-  * Each row's default cell equals the canonical rendering of the value, which
-    is exact: `20`, `null`, `[]`, `true`, and a string as itself, each inside a
-    code span, with a `|` backslash-escaped (a raw pipe ends the cell even
-    inside a code span) and the fence widened past any backtick run in the
-    value. A value carrying a newline is NOT representable in a table cell and
-    is reported as such rather than silently flattened.
-
-Row ORDER is deliberately not pinned. The document groups keys for a reader and
-the defaults file groups them for the resolver; requiring the two orders to
-agree would fail a harmless reformat of either while preventing no drift.
-
-Usage:
-
-    scripts/check-code-metrics-config-reference.py
-    scripts/check-code-metrics-config-reference.py --defaults FILE --doc FILE
-
-Exit codes: 0 clean, 1 the two surfaces disagree, 2 the gate could not run
-(fail closed: a missing file, unparsable JSON, or no table under `## Keys`).
+Exit codes: 0 clean, 1 the two surfaces disagree, 2 the gate could not run.
 """
 
 from __future__ import annotations
@@ -59,9 +12,7 @@ import re
 import sys
 from pathlib import Path
 
-# `from __future__ import annotations` needs Python 3.7:
-# https://docs.python.org/3/library/__future__.html
-MIN_PYTHON = (3, 7)
+MIN_PYTHON = (3, 12)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DEFAULTS = (
@@ -83,11 +34,11 @@ CODE_SPAN = re.compile(r"^(?P<fence>`+)(?P<body>.*)(?P=fence)$", re.DOTALL)
 
 
 class GateError(Exception):
-    """The gate cannot run and must fail closed rather than clear the file."""
+    pass
 
 
 class UnrepresentableError(Exception):
-    """A default value that no markdown table cell can carry."""
+    pass
 
 
 def leaves(node, prefix: str = ""):
@@ -108,17 +59,6 @@ def default_leaves(defaults: dict) -> dict[str, object]:
 
 
 def render_default(value) -> str:
-    """The exact cell text that documents `value`, code span included.
-
-    A string renders as itself (the document writes `change`, not `"change"`);
-    everything else renders as JSON, which gives `null`, `true`, `[]` and bare
-    numbers. Then two markdown hazards are handled rather than hoped away:
-
-      * a `|` ends the table cell even inside a code span, so it is escaped;
-      * a backtick inside the value needs a longer fence than the longest run
-        it contains, plus a space of padding when the value starts or ends
-        with one, which is CommonMark's own rule for a code span.
-    """
     text = value if isinstance(value, str) else json.dumps(value)
     if "\n" in text or "\r" in text:
         raise UnrepresentableError(text)
@@ -292,11 +232,11 @@ def main(argv: list[str]) -> int:
 
     try:
         defaults_text = args.defaults.read_text(encoding="utf-8")
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         return cannot_run(args.defaults, error)
     try:
         doc_text = args.doc.read_text(encoding="utf-8")
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         return cannot_run(args.doc, error)
     try:
         defaults = json.loads(defaults_text)

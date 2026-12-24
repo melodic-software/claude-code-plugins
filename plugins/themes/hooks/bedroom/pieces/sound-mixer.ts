@@ -1,50 +1,14 @@
-/**
- * The Windows sound mixer: one PowerShell process for as long as sound is on, playing through WPF's MediaPlayer, one
- * player per sound, mixed by Windows. It loops a bed, crossfades one bed into the next, fades the bed's level, and plays
- * one-shots from players opened ahead, so a one-shot only seeks and plays.
- *
- * `$.process.open` holds the mixer's standard input and output open, so commands reach it over stdin directly, one line
- * `<seq> <verb> <words>\n` at a time via `$.process.send`. The mixer reads stdin asynchronously through a UTF-8
- * `StreamReader` (`ReadLineAsync`), waking immediately when a command arrives instead of polling a temporary file. It
- * runs each line whose seq is above the last it ran (one-shots first within a drained batch), and answers `ok <seq>`,
- * then `sounding <seq>` once a one-shot's position has moved. It says `ready` and `pid <id>` at start, for
- * /bedroom sound. `voices` is answered by one line, `voices <seq>` and each voice as MixerVoice reads it. A player
- * that cannot open its file says `failed <name> <message>`; answering `voices` first runs the thread's dispatcher, so a
- * failure WPF has queued there is said before the answer. It writes a dot every BEAT_MS: once its output is closed the
- * write fails and it stops. It also stops, fading everything out over STOP_FADE_MS, on standard input EOF, when no
- * command has come for QUIET_MS (the mod pings every PING_MS while it runs, so a mod that has gone, or a session left
- * running with no window, is heard for at most that long), and when the process that started it has gone, looked for
- * every PARENT_MS. It stops with exit code 0 after `quit`, EOF, the quiet limit or its parent going, and with 4, after
- * an `error` line, when anything else fails.
- */
-
-/** How often the mixer steps active fades, near-end seeks, one-shot waits, or quit fades, in ms. */
 export const STEP_MS = 10
-/** Maximum time the mixer waits on stdin when steady (no active fade, wait, or quit), in ms. */
 export const IDLE_WAIT_MS = 50
-/**
- * A bed that is not fading is looked at this often, in ms, and every poll once it is within NEAR_END_MS of its end,
- * where it is sought back to its start.
- */
 export const STEADY_MS = 100
 export const NEAR_END_MS = 150
-/** How often the mixer readies its one-shots' players that have played, in ms: a one-shot played again sooner opens another. */
 export const ARM_MS = 50
-/** How often the mixer writes a dot, in ms. */
 export const BEAT_MS = 250
-/** The mixer stops when no command has come for this long; the mod pings every PING_MS while it runs, beds or none. */
 export const QUIET_MS = 9000
 export const PING_MS = 3000
-/** How fast the mixer fades everything out when it stops by itself, in ms, and how often it looks for its parent. */
 export const STOP_FADE_MS = 500
 export const PARENT_MS = 1000
 
-/**
- * One command to the mixer. Gains are 0 to 1, times in ms, names relative to the sounds folder. A bed's `from` is the
- * level its voice starts at in place of silence, for a cross-fade picked up partway. `to` brings the bed voice playing
- * `name` (another of that name fades out; with none, one starts from silence) to `gain` over `fadeMs`, then to `then`
- * over `thenMs`, beside the other beds: two beds held across a long cross-fade. A bed voice brought to 0 ends.
- */
 export type MixerCommand =
   | { verb: 'bed'; name: string | undefined; gain: number; fadeMs: number; from?: number }
   | { verb: 'level'; gain: number; fadeMs: number }
@@ -58,7 +22,6 @@ export type MixerCommand =
 const ms = (value: number): string => String(Math.max(0, Math.round(value)))
 const gain = (value: number): string => Math.min(1, Math.max(0, value)).toFixed(4)
 
-/** One command as its line on standard input, without its seq. A name holds no space: the bank's names are words and dashes. */
 export function wordsOf(command: MixerCommand): string {
   if (command.verb === 'bed') return `bed ${command.name ?? '-'} ${gain(command.gain)} ${ms(command.fadeMs)}${command.from === undefined ? '' : ` ${gain(command.from)}`}`
   if (command.verb === 'level') return `level ${gain(command.gain)} ${ms(command.fadeMs)}`
@@ -70,18 +33,12 @@ export function wordsOf(command: MixerCommand): string {
   return 'ping'
 }
 
-/** One command line written to the mixer's standard input, ending with a newline. */
 export function lineOf(seq: number, command: MixerCommand): string {
   return `${seq} ${wordsOf(command)}\n`
 }
 
-/** One of the mixer's voices as it reports it: the volume it last set on the player, its position, whether its length is known, whether it is to end. */
 export type MixerVoice = { name: string; volume: number; atMs: number; lengthKnown: boolean; drop: boolean }
 
-/**
- * One line of the mixer's output, read. `failed` is a player that could not open its file; `voices` answers the verb
- * of that name, each voice `<name>,<volume>,<position ms>,<length known 1|0>,<drop 1|0>`, space-separated.
- */
 export type MixerLine =
   | { kind: 'ready' }
   | { kind: 'ok' | 'sounding'; seq: number }
@@ -96,10 +53,6 @@ const voiceOf = (word: string): MixerVoice | undefined => {
   return { name, volume: Number(volume), atMs: Number(atMs), lengthKnown: known === '1', drop: drop === '1' }
 }
 
-/**
- * The lines in a piece of the mixer's output; `rest` is a line not yet ended. Dots are its heartbeat and say nothing:
- * the mixer writes each line whole, so a dot only ever comes before a line, never inside one.
- */
 export function linesOf(text: string): { lines: MixerLine[]; rest: string } {
   const parts = text.split(/\r?\n/)
   const rest = (parts.pop() ?? '').replace(/^\.+/, '')
@@ -120,7 +73,6 @@ export function linesOf(text: string): { lines: MixerLine[]; rest: string } {
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 
-/** A script as `-EncodedCommand` takes it: its UTF-16LE bytes in base64. */
 export function encodedOf(script: string): string {
   const bytes: number[] = []
   for (let i = 0; i < script.length; i++) bytes.push(script.charCodeAt(i) & 255, script.charCodeAt(i) >> 8)
@@ -133,17 +85,10 @@ export function encodedOf(script: string): string {
   return text
 }
 
-/** How the mod starts PowerShell: the script encoded, so no quote in it meets the command line. */
 export function powershellArgv(script: string): string[] {
   return ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', encodedOf(script)]
 }
 
-/**
- * The mixer's script for `powershellArgv`, reading the sounds under `root` (a Windows path). A voice is one
- * player with a fade: its level moves from `a` to `b` over `n` ms from `t`, on a quarter sine, so two voices crossing
- * keep the same power. A bed loops by seeking to its start just before its end; its files are cut so the end runs
- * into the start.
- */
 export function mixerScript(root: string): string {
   return [
     "$ErrorActionPreference='Stop'",

@@ -1,10 +1,8 @@
-"""Evaluation sub-checks: scope, labels, mergeability, reviews, CI rules, and stacks."""
-
 from __future__ import annotations
 
 import importlib
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import ModuleType
 from typing import Any, cast
 
@@ -108,28 +106,20 @@ def check_scope_and_labels(st: EvalState) -> None:
 
 
 def check_mergeability_and_reviews(st: EvalState) -> None:
-    if st.pr.get("mergeable") != "MERGEABLE":
-        st.blockers.append(
-            f"mergeable={st.pr.get('mergeable')} (conflict or still computing)"
-        )
+    mergeable = st.pr.get("mergeable")
+    merge_state = st.pr.get("mergeStateStatus")
+    if mergeable != "MERGEABLE":
+        st.blockers.append(f"mergeable={mergeable} (conflict or still computing)")
     unstable_from_unarmed_only = (
-        st.pr.get("mergeStateStatus") == "UNSTABLE"
-        and st.unarmed_failing
-        and not st.failing
+        merge_state == "UNSTABLE" and st.unarmed_failing and not st.failing
     )
-    if (
-        st.pr.get("mergeStateStatus") not in READY_MERGE_STATES
-        and not unstable_from_unarmed_only
-    ):
+    if merge_state not in READY_MERGE_STATES and not unstable_from_unarmed_only:
         st.blockers.append(
-            f"mergeStateStatus={st.pr.get('mergeStateStatus')} "
+            f"mergeStateStatus={merge_state} "
             + "(need CLEAN/HAS_HOOKS: integrates required checks, up-to-date, "
             + "approvals, conversation resolution, signatures)"
         )
-        if st.unmet_only_running and st.pr.get("mergeStateStatus") in (
-            "BLOCKED",
-            "UNSTABLE",
-        ):
+        if st.unmet_only_running and merge_state in ("BLOCKED", "UNSTABLE"):
             st.waiting.append(st.blockers[-1])
     if st.review_decision == "CHANGES_REQUESTED":
         st.blockers.append(
@@ -319,20 +309,14 @@ def check_unprotected_freshness_and_stack(
     if st.stack_mode and st.stack is not None and not st.blockers:
 
         def evaluate_layer(layer_number: int, layer_head: str) -> dict[str, Any]:
-            return bm.evaluate(
-                st.req.repo,
-                layer_number,
-                layer_head,
-                st.req.allowed,
-                st.req.self_logins,
-                st.req.allow_dependency,
-                st.req.allow_unprotected,
-                st.req.tier,
-                st.req.extra_dependency_manager_logins,
-                st.req.settle,
+            layer = replace(
+                st.req,
+                number=layer_number,
+                expected_head=layer_head,
+                stacked=False,
                 rules_base=st.trunk,
-                unattended=st.req.unattended,
             )
+            return bm.evaluate(**vars(layer))
 
         layer_blockers, stack_result = bm.evaluate_stack_layers(
             st.req.repo, st.req.number, st.base_ref, st.stack, evaluate_layer

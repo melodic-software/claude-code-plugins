@@ -1,5 +1,5 @@
-import { proj, unit, f, DEFAULT_STATE, type Part, type State } from '../lib.js'
-import { outside } from '../sky.js'
+import { proj, stops, unit, fShort as g, DEFAULT_STATE, type Part, type State } from '../lib.js'
+import { outside, type Stop } from '../sky.js'
 
 type V = [number, number]
 
@@ -8,14 +8,10 @@ const SU = 0.976
 const SS = 0.964
 const MX = 387
 
-const g = (v: number): string => f(v).replace(/^(-?)0\./, '$1.')
 const pt = ([x, y]: readonly [number, number]): string => `${g(x)},${g(y)}`
 const pts = (list: readonly (readonly [number, number])[]): string => list.map(pt).join(' ')
 
-type Stop = [number, string, number?]
 const d2 = (v: number): string => String(Math.round(v * 100) / 100).replace(/^(-?)0\./, '$1.')
-const stops = (list: Stop[]): string =>
-  list.map(([o, c, op]) => `<stop offset="${d2(o)}" stop-color="${c}"${op === undefined ? '' : ` stop-opacity="${d2(op)}"`}/>`).join('')
 const lin = (id: string, x1: number, y1: number, x2: number, y2: number, list: Stop[], user = true): string =>
   `<linearGradient id="window-${id}"${user ? ' gradientUnits="userSpaceOnUse"' : ''} x1="${g(x1)}" y1="${g(y1)}" x2="${g(x2)}" y2="${g(y2)}">${stops(list)}</linearGradient>`
 const rad = (id: string, cx: number, cy: number, r: number, list: Stop[], extra = ''): string =>
@@ -111,7 +107,7 @@ function sash({ y0, y1, s, tr, br, gop }: SashSpec): [string, string] {
   }
   const rails = sub(270 + st, y0, 504 - st, y0 + tr, s) + sub(270 + st, y1 - br, 504 - st, y1, s)
   const stiles = sub(270, y0, 270 + st, y1, s) + sub(504 - st, y0, 504, y1, s) + sub(MX - m, y0 + tr, MX + m, y1 - br, s)
-  return [`<path d="${d}" fill-rule="evenodd"/>`, `<path d="${rails}" fill="url(#window-gr)" opacity="${gop}"/><path d="${stiles}" fill="url(#window-gv)" opacity="${gop}"/>${lips}`]
+  return [d, `<path d="${rails}" fill="url(#window-gr)" opacity="${gop}"/><path d="${stiles}" fill="url(#window-gv)" opacity="${gop}"/>${lips}`]
 }
 
 export function part(state: State = DEFAULT_STATE): Part {
@@ -183,19 +179,9 @@ export function part(state: State = DEFAULT_STATE): Part {
     `<g id="window-cd"><ellipse cx="466.9" cy="592.9" rx="2.2" ry=".6" fill="#05060b" stroke="none" opacity=".4"/><path d="M466.2 244.6V586.6M467.2 244.6V586.6" fill="none"/><path d="M466.7 586c-1.3 0-1.6 2.6-1.4 4.6.2 1.6.7 2.4 1.4 2.4s1.2-.8 1.4-2.4c.2-2-.1-4.6-1.4-4.6z"/></g>` +
     `<path id="window-wd" d="M276.6 245.6V401" stroke-linecap="round" fill="none"/>` +
     `<path id="window-ld" d="M300 244.6V328.6M388 244.6V329.5M474 244.6V330.4" fill="none"/>` +
-    `<path id="window-s1" ${sU.slice(6)}` +
-    `<path id="window-s2" ${sL.slice(6)}`
+    `<path id="window-s1" d="${sU}" fill-rule="evenodd"/>` +
+    `<path id="window-s2" d="${sL}" fill-rule="evenodd"/>`
 
-  if (!L6) {
-    defs +=
-      lin('ap', 0, 606, 0, 625, [[0, '#05060b', 0], [1, '#05060b', 0.4]]) +
-      lin('jb', 270, 0, 289, 0, [[0, '#141220'], [1, '#262236']]) +
-      lin('st', 0, 589, 0, 593, [[0, '#2a2638'], [1, '#1c1a28']]) +
-      lin('cs', 243, 207, 531, 600, [[0, '#120e10'], [1, '#0e0b0d']]) +
-      lin('sf', 270, 0, 510, 0, [[0, '#0f0c10'], [1, '#130f13']]) +
-      lin('bb', 0, 0, 0, 1, [[0, '#2b2944'], [0.35, '#1c1b2e'], [1, '#0c0c15']], false) +
-      lin('hr', 0, 237, 0, 245, [[0, '#17161f'], [0.8, '#1d1c28'], [1, '#09090f']])
-  }
   if (L6) {
     defs +=
       lin('cL', 470, 207, 290, 620, [[0, '#4c3320'], [0.5, '#3c281a'], [1, '#2c1d12']]) +
@@ -211,6 +197,15 @@ export function part(state: State = DEFAULT_STATE): Part {
       lin('rg', 0, 0, 1, 1, [[0.25, '#9a8a78', 0], [0.42, '#9a8a78', 0.08], [0.58, '#9a8a78', 0.02], [0.7, '#9a8a78', 0]], false) +
       rad('sh', 0, 0, 1, [[0, '#0c1226', 0.55], [0.6, '#0c1226', 0.3], [1, '#0c1226', 0]], ' gradientTransform="matrix(20 0 0 225 243 418)"') +
       rad('sv', 0, 0, 1, [[0, '#0c1226', 0.5], [1, '#0c1226', 0]], ' gradientTransform="matrix(170 0 0 15 387 601)"')
+  } else {
+    defs +=
+      lin('ap', 0, 606, 0, 625, [[0, '#05060b', 0], [1, '#05060b', 0.4]]) +
+      lin('jb', 270, 0, 289, 0, [[0, '#141220'], [1, '#262236']]) +
+      lin('st', 0, 589, 0, 593, [[0, '#2a2638'], [1, '#1c1a28']]) +
+      lin('cs', 243, 207, 531, 600, [[0, '#120e10'], [1, '#0e0b0d']]) +
+      lin('sf', 270, 0, 510, 0, [[0, '#0f0c10'], [1, '#130f13']]) +
+      lin('bb', 0, 0, 0, 1, [[0, '#2b2944'], [0.35, '#1c1b2e'], [1, '#0c0c15']], false) +
+      lin('hr', 0, 237, 0, 245, [[0, '#17161f'], [0.8, '#1d1c28'], [1, '#09090f']])
   }
   if (L1) {
     defs +=

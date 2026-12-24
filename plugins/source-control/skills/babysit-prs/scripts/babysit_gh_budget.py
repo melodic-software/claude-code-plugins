@@ -1,5 +1,3 @@
-"""GitHub CLI call counting, API budget logging, and REST route normalization."""
-
 from __future__ import annotations
 
 import atexit
@@ -82,18 +80,6 @@ _summary_emitted = False
 
 
 def _gh_call_kind(args: list[str], *, has_override: bool) -> str:
-    """The counter key for one gh invocation: scope, then endpoint kind.
-
-    The scope is `override` when the call carries its own `GH_TOKEN`, else
-    `default`. An `api` call is `graphql` or its HTTP method and route template:
-    `gh api` sends GET, or POST once a body flag is given, unless `-X` names one.
-    Every segment that is not one of `_ROUTE_WORDS`, the owner and repository
-    after `repos/`, the segment after a `_VALUE_AFTER_WORDS` word, and
-    everything after `contents` or `heads` become `{}`, and
-    the query string is dropped, so no identifier, branch name, path,
-    or other value reaches the log. `+paginate` marks a key whose invocations
-    each make one HTTP request per page. Any other subcommand is `gh <sub> <verb>`.
-    """
     scope = "override" if has_override else "default"
     if not args or args[0] != "api":
         safe_cmd = [_GH_SUBCOMMAND_WORDS.get(token, "{}") for token in args[:2]]
@@ -133,14 +119,12 @@ def _gh_call_kind(args: list[str], *, has_override: bool) -> str:
 
 
 def gh_call_kind(args: list[str], env_overrides: Mapping[str, str] | None) -> str:
-    """The counter key for one gh invocation: scope, then endpoint kind."""
     return _gh_call_kind(
         args, has_override=bool(env_overrides and "GH_TOKEN" in env_overrides)
     )
 
 
 def gh_call_counts() -> dict[str, int]:
-    """This process's gh invocations so far, by `gh_call_kind`."""
     return dict(_gh_call_counts)
 
 
@@ -151,7 +135,6 @@ def reset_gh_call_counts() -> None:
 
 
 def gh_call_summary() -> str | None:
-    """One line for the job log, or None when this process made no gh call."""
     if not _gh_call_counts:
         return None
     payload = {
@@ -217,9 +200,6 @@ def _api_budget_token(env_overrides: Mapping[str, str] | None) -> str | None:
 
 
 def _split_headers(stdout: str) -> tuple[int | None, dict[str, str], str]:
-    """`gh api -i` output split into its status, its lowercase headers and the
-    body after them. Only the block at the very start is headers: body text
-    that looks like a status line stays body."""
     lines = stdout.splitlines(keepends=True)
     match = _API_BUDGET_STATUS.match(lines[0].rstrip("\r\n")) if lines else None
     if match is None:
@@ -248,8 +228,6 @@ def _api_budget_write(
 
 
 def _api_budget_append(bucket: str, lines: Iterable[str]) -> None:
-    """Append lines to the bucket's file under $RUNNER_TEMP/api-budget. Never
-    raises: lines that cannot be written are dropped."""
     match = _API_BUDGET_NAME.fullmatch(bucket)
     if match is None:
         return
@@ -283,8 +261,6 @@ _TRACE_DROP = re.compile(r"\* (Using proxy|Skipping TLS verification): |\[git[] 
 
 
 def _api_budget_trace(bucket: str, stderr: str) -> str:
-    """stderr without what GH_DEBUG=1 adds, after appending one `request`
-    line per API request to the bucket's file. Never raises on the write."""
     kept: list[str] = []
     routes: list[str] = []
     open_requests = 0
@@ -414,10 +390,6 @@ def _route_placeholder(seg: str) -> str:
 
 
 def api_route(url: str) -> str:
-    """A request's URL or `gh api` path as a route that holds no query, name
-    or token. Twin of rate-guard.mjs `routeOf` and api-budget.bash
-    `API_BUDGET_ROUTE`: change all of them together; rate-guard.vectors.json
-    holds the rules, and test_babysit_gh_api_budget.py checks this against it."""
     url = str(url)
     host = _ROUTE_URL.match(url)
     if host:

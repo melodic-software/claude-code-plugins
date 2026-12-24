@@ -28,7 +28,7 @@ if [[ -n "$default_branch" ]] &&
   exit 0
 fi
 
-# portability-ok: last rung of a detection-first ladder — reached only after the
+# portability-ok: last fallback, reached only when no diff against origin's own default branch worked
 git diff --shortstat origin/main...HEAD 2>/dev/null && exit 0
 
 echo "unavailable"

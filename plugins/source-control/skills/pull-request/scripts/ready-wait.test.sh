@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/ready-wait.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
@@ -87,18 +87,24 @@ STUB_EOF
 chmod +x "$STUB_DIR/gh" "$STUB_DIR/sleep"
 
 RUN=0
-run_wait() {
+new_state() {
   RUN=$((RUN + 1))
   STATE="$TEST_TMPDIR/state-$RUN"
   mkdir -p "$STATE"
+}
+wait_in_state() {
+  OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" XDG_STATE_HOME="$STATE/xdg" \
+    timeout 30 bash "$SCRIPT" "$@" 2>&1)
+  RC=$?
+}
+run_wait() {
+  new_state
   printf '%s\n' "$1" >"$STATE/heads"
   printf '%s\n' "$2" >"$STATE/runs"
   printf '%s\n' "$3" >"$STATE/queue"
   [[ "$4" == - ]] || printf '%s\n' "$4" >"$STATE/events"
   shift 4
-  OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" XDG_STATE_HOME="$STATE/xdg" \
-    timeout 30 bash "$SCRIPT" "$@" 2>&1)
-  RC=$?
+  wait_in_state "$@"
 }
 count() { [[ -e "$STATE/$1" ]] && cat "$STATE/$1" || echo 0; }
 slept() { [[ -e "$STATE/slept" ]] && paste -sd, "$STATE/slept" || echo none; }
@@ -151,19 +157,18 @@ assert_contains "head: the limit refusal is reported on one EVENTS-LIMIT line" "
   "ready-wait: EVENTS-LIMIT — gh rejected the event stream, possibly for the account's subscription limit"
 assert_eq "head: the EVENTS-LIMIT line prints once" 1 "$(grep -c EVENTS-LIMIT <<<"$OUT")"
 
-STUB_SUBS_LIST='[{"id":"sub_old_9","resourceUrl":"https://github.com/acme/app/pull/9"}]' \
-  STUB_SUBS_GQL='{"data":{"s0":{"state":"CLOSED"}}}' \
-  run_wait "$OTHER$NL$SHA" 0 "" "LIMIT422${NL}EXIT 1" head --pr 5 --sha "$SHA"
+export STUB_SUBS_LIST='[{"id":"sub_old_9","resourceUrl":"https://github.com/acme/app/pull/9"}]'
+export STUB_SUBS_GQL='{"data":{"s0":{"state":"CLOSED"}}}'
+run_wait "$OTHER$NL$SHA" 0 "" "LIMIT422${NL}EXIT 1" head --pr 5 --sha "$SHA"
 assert_exit "head: bare HTTP 422 Subscription limit exceeded falls back cleanly" 0 "$RC"
 assert_contains "head: bare HTTP 422 reports EVENTS-LIMIT" "$OUT" "ready-wait: EVENTS-LIMIT"
 assert_eq "head: bare HTTP 422 auto-prunes terminal subscriptions" "sub_old_9" "$(cat "$STATE/subs-deleted" 2>/dev/null || true)"
 
-STUB_SUBS_LIST='[{"id":"sub_old_9","resourceUrl":"https://github.com/acme/app/pull/9"}]' \
-  STUB_SUBS_GQL='{"data":{"s0":{"state":"CLOSED"}}}' \
-  run_wait "$OTHER$NL$SHA" 0 "" "ERR422${NL}EXIT 1" head --pr 5 --sha "$SHA"
+run_wait "$OTHER$NL$SHA" 0 "" "ERR422${NL}EXIT 1" head --pr 5 --sha "$SHA"
 assert_exit "head: unrelated HTTP 422 Validation Failed falls back cleanly" 0 "$RC"
 assert_not_contains "head: unrelated HTTP 422 does not report EVENTS-LIMIT" "$OUT" "EVENTS-LIMIT"
 assert_eq "head: unrelated HTTP 422 does not prune subscriptions" "" "$(cat "$STATE/subs-deleted" 2>/dev/null || true)"
+unset STUB_SUBS_LIST STUB_SUBS_GQL
 
 run_wait "$OTHER$NL$SHA" 0 "" "EXIT 1" head --pr 5 --sha "$SHA"
 assert_not_contains "head: a stream that fails for another reason is not reported as the limit" "$OUT" "EVENTS-LIMIT"
@@ -206,8 +211,7 @@ assert_eq "ready-run: 12 reads over 120 s" 12 "$(count runs.n)"
 
 run_wait "" "1" "" - ready-run --sha "$SHA" --before '.[] | halt'
 assert_exit "ready-run: --before that is not an id array is refused" 1 "$RC"
-[[ -e "$STATE/calls" ]] && called=yes || called=no
-assert_eq "ready-run: a refused --before makes no gh call" no "$called"
+assert_file_absent "ready-run: a refused --before makes no gh call" "$STATE/calls"
 
 run_wait "" 0 "OPEN true${NL}OPEN true${NL}MERGED false" "ATTACH${NL}EVENT${NL}HANG" queue --pr 5
 assert_exit "queue: the read an event wakes sees the merge" 0 "$RC"
@@ -218,14 +222,11 @@ assert_contains "queue: the stream listens for the full event set" "$(cat "$STAT
 assert_contains "queue: each stream lasts the 600 s safety interval" "$(cat "$STATE/listen-args")" "--timeout 600s"
 assert_eq "queue: the stream is stopped once the wait ends" gone "$(listener_gone)"
 
-RUN=$((RUN + 1))
-STATE="$TEST_TMPDIR/state-$RUN"
-mkdir -p "$STATE"
+new_state
 printf '%s\n' "OPEN true" "OPEN true" "OPEN false" >"$STATE/queue"
 printf '%s\n' ATTACH "EXIT 8" >"$STATE/events.1"
 printf '%s\n' ATTACH HANG >"$STATE/events.2"
-OUT=$(PATH="$STUB_DIR:$PATH" STUB_STATE="$STATE" XDG_STATE_HOME="$STATE/xdg" timeout 30 bash "$SCRIPT" queue --pr 5 2>&1)
-RC=$?
+wait_in_state queue --pr 5
 assert_exit "queue: leaving the queue unmerged, which sends no event, is seen by the read after the stream re-attaches" 1 "$RC"
 assert_contains "queue: leaving the queue is reported with the state read" "$OUT" "left the merge queue unmerged (OPEN false)"
 assert_eq "queue: a timed-out stream re-attaches" 2 "$(count listen.n)"

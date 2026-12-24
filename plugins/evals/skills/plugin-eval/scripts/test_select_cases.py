@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py plugins/evals/scripts/case_skills.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_covers.py
-"""Unit tests for plugins/evals/skills/plugin-eval/scripts/select-cases.py.
-
-Builds throwaway two-plugin git repositories in temporary directories so every
-change class, file mapping, grader rule and CLI path is tested offline.
-"""
-
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -25,11 +18,6 @@ from select_test_helpers import (
     _write,
 )
 
-for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
-    os.environ.pop(_leaked_git_var, None)
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-
 
 class SelectCasesTest(unittest.TestCase):
     def setUp(self):
@@ -40,15 +28,21 @@ class SelectCasesTest(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_reworded_skill_body_is_cut_and_runs(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace("carefully", "strictly")
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "reword skill body")
-
-        res = _run_select(self.repo)
+    def _blocks(self, diff_base: str = "base") -> dict[str, dict[str, str]]:
+        res = _run_select(self.repo, diff_base)
         self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        return _parse_blocks(res.stdout)
+
+    def _edit(self, rel_path: str, old: str, new: str) -> None:
+        path = self.repo / rel_path
+        text = path.read_text(encoding="utf-8").replace(old, new)
+        path.write_text(text, encoding="utf-8")
+        _commit_all(self.repo, f"edit {rel_path}")
+
+    def test_reworded_skill_body_is_cut_and_runs(self):
+        self._edit("plugins/alpha/skills/one/SKILL.md", "carefully", "strictly")
+
+        blocks = self._blocks()
         self.assertEqual(["plugins/alpha"], list(blocks))
         self.assertEqual(
             "control-no-fire one-basic one-trigger",
@@ -63,9 +57,7 @@ class SelectCasesTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         _commit_all(self.repo, "add skill body line")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(["plugins/alpha"], list(blocks))
         self.assertNotIn("cases", blocks["plugins/alpha"])
         self.assertEqual(
@@ -75,16 +67,13 @@ class SelectCasesTest(unittest.TestCase):
         self.assertEqual("0", blocks["plugins/alpha"]["agent-runs"])
 
     def test_skill_reference_file_cut_runs(self):
-        path = self.repo / "plugins/alpha/skills/one/reference/details.md"
-        text = path.read_text(encoding="utf-8").replace(
-            "input schema", "request payload"
+        self._edit(
+            "plugins/alpha/skills/one/reference/details.md",
+            "input schema",
+            "request payload",
         )
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "cut skill reference")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(
             "control-no-fire one-basic one-trigger",
             blocks["plugins/alpha"]["cases"],
@@ -98,9 +87,7 @@ class SelectCasesTest(unittest.TestCase):
         _add_compare_arms(self.repo)
         _commit_all(self.repo, "cut plugin reference")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("cases", blocks["plugins/alpha"])
         self.assertTrue(
             blocks["plugins/alpha"]["suite-only"].startswith(
@@ -124,9 +111,7 @@ class SelectCasesTest(unittest.TestCase):
         )
         _commit_all(self.repo, "cut agents")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(["plugins/alpha", "plugins/beta"], list(blocks))
         self.assertEqual(
             "control-no-fire one-basic one-trigger",
@@ -140,9 +125,7 @@ class SelectCasesTest(unittest.TestCase):
         path.write_text("/alpha:one check this updated item\n", encoding="utf-8")
         _commit_all(self.repo, "edit case prompt")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual("one-basic", blocks["plugins/alpha"]["cases"])
         self.assertEqual("6", blocks["plugins/alpha"]["agent-runs"])
 
@@ -155,9 +138,7 @@ class SelectCasesTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         _commit_all(self.repo, "description-only case edit")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("cases", blocks["plugins/alpha"])
         self.assertEqual("one-basic", blocks["plugins/alpha"]["affected-no-run"])
         self.assertEqual("0", blocks["plugins/alpha"]["agent-runs"])
@@ -167,9 +148,7 @@ class SelectCasesTest(unittest.TestCase):
         path.write_text("#!/usr/bin/env bash\necho updated\n", encoding="utf-8")
         _commit_all(self.repo, "edit suite fixture")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual("one-basic", blocks["plugins/alpha"]["cases"])
         self.assertEqual("6", blocks["plugins/alpha"]["agent-runs"])
 
@@ -181,9 +160,7 @@ class SelectCasesTest(unittest.TestCase):
         )
         _commit_all(self.repo, "edit samples")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("cases", blocks["plugins/alpha"])
         self.assertEqual("one-basic", blocks["plugins/alpha"]["affected-no-run"])
         self.assertEqual("0", blocks["plugins/alpha"]["agent-runs"])
@@ -193,9 +170,7 @@ class SelectCasesTest(unittest.TestCase):
         path.write_text("def run():\n    return 2\n", encoding="utf-8")
         _commit_all(self.repo, "edit skill script")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("cases", blocks["plugins/alpha"])
         self.assertEqual(
             "control-no-fire one-basic one-trigger",
@@ -204,40 +179,29 @@ class SelectCasesTest(unittest.TestCase):
         self.assertEqual("0", blocks["plugins/alpha"]["agent-runs"])
 
     def test_judged_only_case(self):
-        path = self.repo / "plugins/alpha/skills/judged-skill/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace("clearly", "thoroughly")
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "cut judged skill")
+        self._edit(
+            "plugins/alpha/skills/judged-skill/SKILL.md", "clearly", "thoroughly"
+        )
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("cases", blocks["plugins/alpha"])
         self.assertEqual("judged-case", blocks["plugins/alpha"]["judged"])
         self.assertEqual("6", blocks["plugins/alpha"]["agent-runs"])
 
     def test_mixed_case_and_custom_runs(self):
-        path = self.repo / "plugins/alpha/skills/mixed-skill/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace("summary line", "headline")
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "cut mixed skill")
+        self._edit(
+            "plugins/alpha/skills/mixed-skill/SKILL.md", "summary line", "headline"
+        )
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual("mixed-case", blocks["plugins/alpha"]["cases"])
         self.assertNotIn("judged", blocks["plugins/alpha"])
         self.assertEqual("10", blocks["plugins/alpha"]["agent-runs"])
 
     def test_optional_prefix_skill_grader(self):
-        path = self.repo / "plugins/alpha/skills/opt-skill/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace("flow", "pipeline")
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "cut opt skill")
+        self._edit("plugins/alpha/skills/opt-skill/SKILL.md", "flow", "pipeline")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual("opt-case", blocks["plugins/alpha"]["cases"])
         self.assertEqual("6", blocks["plugins/alpha"]["agent-runs"])
 
@@ -267,28 +231,37 @@ class SelectCasesTest(unittest.TestCase):
         _commit_all(self.repo, "add weird grader")
         _git(self.repo, "branch", "-f", "base")
 
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace("carefully", "promptly")
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "cut alpha one")
+        self._edit("plugins/alpha/skills/one/SKILL.md", "carefully", "promptly")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(
             "weird-case/ambiguous",
             blocks["plugins/alpha"]["unread-graders"],
         )
 
-    def test_changed_skill_with_no_case_is_uncovered(self):
-        path = self.repo / "plugins/alpha/skills/uncovered-skill/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace("behavior", "actions")
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "cut uncovered skill")
+    def test_case_file_that_is_not_utf8_stops_the_selection(self):
+        case_dir = self.repo / "plugins/alpha/evals/one-basic"
+        case_file = next(
+            path
+            for name in ("case.yaml", "prompt.md")
+            if (path := case_dir / name).is_file()
+        )
+        case_file.write_bytes(b"\xff\xfe")
+        _commit_all(self.repo, "break case encoding")
+        _git(self.repo, "branch", "-f", "base")
+        self._edit("plugins/alpha/skills/one/SKILL.md", "carefully", "promptly")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        res = _run_select(self.repo, "base")
+        self.assertEqual(1, res.returncode)
+        self.assertIn(f"{case_file.name} is not UTF-8", res.stderr)
+        self.assertNotIn("Traceback", res.stderr)
+
+    def test_changed_skill_with_no_case_is_uncovered(self):
+        self._edit(
+            "plugins/alpha/skills/uncovered-skill/SKILL.md", "behavior", "actions"
+        )
+
+        blocks = self._blocks()
         self.assertEqual("alpha:uncovered-skill", blocks["plugins/alpha"]["uncovered"])
         self.assertEqual("0", blocks["plugins/alpha"]["agent-runs"])
 
@@ -302,9 +275,7 @@ class SelectCasesTest(unittest.TestCase):
         )
         _commit_all(self.repo, "add unmapped file")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(
             "plugins/alpha/mystery/notes.md",
             blocks["plugins/alpha"]["unmapped"],
@@ -325,30 +296,23 @@ class SelectCasesTest(unittest.TestCase):
         self.assertEqual({}, json.loads(res_json.stdout))
 
     def test_nested_case_file_change(self):
-        path = self.repo / "plugins/beta/evals/group/sub/nested-dir/graders/ok.md"
-        text = path.read_text(encoding="utf-8").replace("done", "complete")
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "edit nested case grader")
+        self._edit(
+            "plugins/beta/evals/group/sub/nested-dir/graders/ok.md", "done", "complete"
+        )
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(["plugins/beta"], list(blocks))
         self.assertEqual("runner-nested", blocks["plugins/beta"]["cases"])
         self.assertEqual("8", blocks["plugins/beta"]["agent-runs"])
 
     def test_additive_only_description_edit_runs_after_merge(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace(
+        self._edit(
+            "plugins/alpha/skills/one/SKILL.md",
             'description: "Run alpha one checks. Use when checking alpha items."',
             'description: "Run alpha one checks. Use when checking alpha items. Also use for alpha audits."',
         )
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "additive description edit")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("cases", blocks["plugins/alpha"])
         self.assertEqual(
             "control-no-fire one-trigger opt-case",
@@ -364,33 +328,25 @@ class SelectCasesTest(unittest.TestCase):
         )
         _commit_all(self.repo, "slash-invoked case with a Skill grader")
         base = _git(self.repo, "rev-parse", "HEAD").strip()
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace(
+        self._edit(
+            "plugins/alpha/skills/one/SKILL.md",
             'description: "Run alpha one checks. Use when checking alpha items."',
             'description: "Run alpha one checks. Use when checking alpha items. Also use for alpha audits."',
         )
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "additive description edit")
 
-        res = _run_select(self.repo, base)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks(base)
         self.assertNotIn(
             "one-basic", blocks["plugins/alpha"]["run-after-merge"].split()
         )
 
     def test_reworded_description_is_cut_and_runs_before_merge(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace(
+        self._edit(
+            "plugins/alpha/skills/one/SKILL.md",
             'description: "Run alpha one checks. Use when checking alpha items."',
             'description: "Run alpha one audits. Use when reviewing alpha items."',
         )
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "reword description")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("run-after-merge", blocks["plugins/alpha"])
         self.assertEqual(
             "control-no-fire one-basic one-trigger opt-case",
@@ -416,9 +372,7 @@ class SelectCasesTest(unittest.TestCase):
         )
         _commit_all(self.repo, "plugin-wide edits")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(
             "plugins/alpha/.mcp.json plugins/alpha/hooks/guard.sh",
             blocks["plugins/alpha"]["plugin-wide"],
@@ -508,9 +462,7 @@ class SelectCasesTest(unittest.TestCase):
         self._add_beta_grader_reading_alpha()
         _commit_all(self.repo, "cut alpha one")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        beta = _parse_blocks(res.stdout)["plugins/beta"]
+        beta = self._blocks()["plugins/beta"]
         self.assertNotIn("cases", beta)
         self.assertEqual(
             "reads-alpha; no file of this plugin under skills/, agents/, context/ or evals/"
@@ -547,7 +499,7 @@ class SelectCasesTest(unittest.TestCase):
         self.assertTrue(res.stderr.strip())
 
     def test_missing_args_exits_2(self):
-        res = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        res = subprocess.run(
             [sys.executable, str(SCRIPT)],
             capture_output=True,
             text=True,
@@ -564,9 +516,7 @@ class SelectCasesTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         _commit_all(self.repo, "rewrap and add line")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("cases", blocks["plugins/alpha"])
         self.assertEqual(
             "control-no-fire one-basic one-trigger",
@@ -583,26 +533,20 @@ class SelectCasesTest(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         _commit_all(self.repo, "rewrap with an inserted word")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(
             "control-no-fire one-basic one-trigger",
             blocks["plugins/alpha"]["cases"],
         )
 
     def test_when_to_use_additive_and_cut(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace(
+        self._edit(
+            "plugins/alpha/skills/one/SKILL.md",
             'description: "Run alpha one checks. Use when checking alpha items."',
             'description: "Run alpha one checks. Use when checking alpha items."\nwhen_to_use: "Use on alpha checks."',
         )
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "add when_to_use")
 
-        res_add = _run_select(self.repo)
-        self.assertEqual(0, res_add.returncode, res_add.stderr)
-        blocks_add = _parse_blocks(res_add.stdout)
+        blocks_add = self._blocks()
         self.assertNotIn("cases", blocks_add["plugins/alpha"])
         self.assertEqual(
             "control-no-fire one-trigger opt-case",
@@ -610,18 +554,13 @@ class SelectCasesTest(unittest.TestCase):
         )
 
         _git(self.repo, "branch", "-f", "base")
-        path.write_text(
-            path.read_text(encoding="utf-8").replace(
-                'when_to_use: "Use on alpha checks."',
-                'when_to_use: "Use on alpha audits."',
-            ),
-            encoding="utf-8",
+        self._edit(
+            "plugins/alpha/skills/one/SKILL.md",
+            'when_to_use: "Use on alpha checks."',
+            'when_to_use: "Use on alpha audits."',
         )
-        _commit_all(self.repo, "reword when_to_use")
 
-        res_cut = _run_select(self.repo)
-        self.assertEqual(0, res_cut.returncode, res_cut.stderr)
-        blocks_cut = _parse_blocks(res_cut.stdout)
+        blocks_cut = self._blocks()
         self.assertNotIn("run-after-merge", blocks_cut["plugins/alpha"])
         self.assertEqual(
             "control-no-fire one-basic one-trigger opt-case",
@@ -642,9 +581,7 @@ class SelectCasesTest(unittest.TestCase):
         )
         _commit_all(self.repo, "add lone agent")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual("alpha:lone", blocks["plugins/alpha"]["uncovered"])
         self.assertEqual("0", blocks["plugins/alpha"]["agent-runs"])
 
@@ -660,9 +597,7 @@ class SelectCasesTest(unittest.TestCase):
         )
         _commit_all(self.repo, "add uncited reference")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertEqual(
             "plugins/alpha/reference/orphan.md",
             blocks["plugins/alpha"]["unmapped"],
@@ -740,24 +675,18 @@ class SelectCasesTest(unittest.TestCase):
                 )
                 _commit_all(self.repo, f"insert {word}")
 
-                res = _run_select(self.repo)
-                self.assertEqual(0, res.returncode, res.stderr)
-                blocks = _parse_blocks(res.stdout)
+                blocks = self._blocks()
                 self.assertEqual("check", blocks["plugins/alpha"].get(expected))
                 _git(self.repo, "reset", "-q", "--hard", "base")
 
     def test_flip_word_on_a_wholly_new_line_stays_additive(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace(
+        self._edit(
+            "plugins/alpha/skills/one/SKILL.md",
             "Follow these steps carefully.",
             "Follow these steps very carefully.\nNever write to the source file.",
         )
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "edit a line and add a new one beside it")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        blocks = self._blocks()
         self.assertNotIn("cases", blocks["plugins/alpha"])
 
 

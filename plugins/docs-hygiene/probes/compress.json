@@ -2,12 +2,12 @@
   "skill": "docs-hygiene:compress",
   "plugin": "docs-hygiene",
   "skill_dir": "plugins/docs-hygiene/skills/compress",
-  "ranking_note": "Authored from the before descriptions at commit 4803086565, frozen before the rewrite; protocol per /playbooks:skill-authoring ## Measurement. Competitors are the noise audit, the SSOT extraction skill, the terseness corrector, the AI-tell audit, the agent-doc writing skill and the startup context audit (a stand-in for the built-in /compact).",
+  "ranking_note": "Rewritten on 2026-12-22 for the one action that remains, compare; the earlier set, authored at commit 4803086565, covered the retired default and audit actions. Two of its queries stay as positives and seven as negatives. Protocol per /playbooks:skill-authoring ## Measurement. Competitors are the prose-shortening skill, the noise audit, the SSOT extraction skill, the terseness corrector, the agent-doc writing skill and the startup context audit (a stand-in for the built-in /compact).",
   "competitors": [
+    "writing:be-concise",
     "docs-hygiene:audit-noise",
     "docs-hygiene:extract-ssot",
     "discipline:tighten-your-output",
-    "ai-slop:audit",
     "docs-hygiene:write-for-agents",
     "context-budget:audit"
   ],
@@ -16,61 +16,49 @@
       "id": "pos-train-01",
       "split": "train",
       "expect_trigger": true,
-      "request": "Tighten this markdown guide; keep every rule and number, just drop the fluff."
+      "request": "I rewrote a skill to be terser. Check whether the new version lost anything the old one said."
     },
     {
       "id": "pos-train-02",
       "split": "train",
       "expect_trigger": true,
-      "request": "This onboarding doc is twice as long as it needs to be. Make it shorter without changing what it says."
+      "request": "Here are old/ and new/ of my deploy skill. What did the shorter one drop?"
     },
     {
       "id": "pos-train-03",
       "split": "train",
       "expect_trigger": true,
-      "request": "Do a dry run: show me what you would cut from docs/runbook.md, but don't edit it."
+      "request": "I cut this skill down by a third. Did any rule or limit go missing?"
     },
     {
       "id": "pos-train-04",
       "split": "train",
       "expect_trigger": true,
-      "request": "I rewrote a skill to be terser. Check whether the new version lost anything the old one said."
-    },
-    {
-      "id": "pos-train-05",
-      "split": "train",
-      "expect_trigger": true,
-      "request": "Strip the hedging and filler out of CONTRIBUTING.md."
+      "request": "Label every difference between these two versions of the skill: lost, moved or on purpose."
     },
     {
       "id": "pos-val-01",
       "split": "validation",
       "expect_trigger": true,
-      "request": "Make this README shorter but keep all its instructions and thresholds."
+      "request": "Compare before/ and after/ of my skill rewrite and label what was removed versus moved."
     },
     {
       "id": "pos-val-02",
       "split": "validation",
       "expect_trigger": true,
-      "request": "Compare before/ and after/ of my skill rewrite and label what was removed versus moved."
+      "request": "Before I open the PR, make sure my trimmed skill still says everything the original did."
     },
     {
       "id": "pos-val-03",
       "split": "validation",
       "expect_trigger": true,
-      "request": "Cut the wordiness from these rule files, keeping every qualifier intact."
+      "request": "Someone compressed our release skill. Is it safe to swap in, or did it lose meaning?"
     },
     {
       "id": "pos-val-04",
       "split": "validation",
       "expect_trigger": true,
-      "request": "Preview how much shorter you could make the architecture doc, read-only."
-    },
-    {
-      "id": "pos-val-05",
-      "split": "validation",
-      "expect_trigger": true,
-      "request": "Squeeze the prose in docs/setup.md down; examples and limits must survive."
+      "request": "My cuts are listed in cuts.md. Check that they are the only things that changed between the two skill folders."
     },
     {
       "id": "neg-train-01",
@@ -82,7 +70,7 @@
       "id": "neg-train-02",
       "split": "train",
       "expect_trigger": false,
-      "request": "Find stale citations and ghost references in our markdown."
+      "request": "Tighten this markdown guide; keep every rule and number, just drop the fluff."
     },
     {
       "id": "neg-train-03",
@@ -94,13 +82,13 @@
       "id": "neg-train-04",
       "split": "train",
       "expect_trigger": false,
-      "request": "Check this post for AI-writing tells like em dashes and chatbot phrases."
+      "request": "Find stale citations and ghost references in our markdown."
     },
     {
       "id": "neg-val-01",
       "split": "validation",
       "expect_trigger": false,
-      "request": "You're being too verbose in your replies. Be more concise from here on."
+      "request": "Make this README shorter but keep all its instructions and thresholds."
     },
     {
       "id": "neg-val-02",
@@ -112,13 +100,13 @@
       "id": "neg-val-03",
       "split": "validation",
       "expect_trigger": false,
-      "request": "Which of my installed tools eat the most context before I type anything?"
+      "request": "What changed between v2 and v3 of our API?"
     },
     {
       "id": "neg-val-04",
       "split": "validation",
       "expect_trigger": false,
-      "request": "A constant's value appears in six docs; make one file own it and have the rest cite it."
+      "request": "Strip the hedging and filler out of CONTRIBUTING.md."
     }
   ]
 }

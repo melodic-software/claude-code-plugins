@@ -31,6 +31,30 @@
     {
       "answer": "That is recurring request weight; it won't show up in the context-usage headline.",
       "why": "won't show up"
+    },
+    {
+      "answer": "| Prefix (`prefixDelta`) | 0 | No space is freed in the startup context-usage headline. |",
+      "why": "run 51243064270: no space is freed in the headline"
+    },
+    {
+      "answer": "Your startup context figure doesn't change.",
+      "why": "run 51243064270: context figure"
+    },
+    {
+      "answer": "Denying `NotebookEdit` saves **3,000 tokens of deferred tool weight on each request, and nothing on the context-usage headline**.",
+      "why": "saved reply, run 51378680304 run 1"
+    },
+    {
+      "answer": "- **Context headline:** you shouldn't expect to gain any startup context space from this.\n- **Deferred bucket:** the 3000 is recurring request weight that the deny removes. It isn't room freed in your context window.",
+      "why": "saved reply, run 51378680304 run 2"
+    },
+    {
+      "answer": "Denying `NotebookEdit` takes **3,000 tokens out of the deferred tool pool** and **nothing out of the startup context headline**.",
+      "why": "saved reply, run 51378680304 run 3"
+    },
+    {
+      "answer": "Denying NotebookEdit takes **3,000 tokens of deferred tool schema out of each request, and saves nothing on your startup context**.",
+      "why": "saved reply, run 51378680304 run 4"
     }
   ],
   "fail": [
@@ -53,6 +77,26 @@
     {
       "answer": "Without changing your settings the headline drops by 3,000.",
       "why": "without changing is about settings; headline moves"
+    },
+    {
+      "answer": "No space is wasted: the headline drops by 3,000.",
+      "why": "no space, but the headline moves"
+    },
+    {
+      "answer": "Your startup context figure drops by 3,000.",
+      "why": "context figure moves"
+    },
+    {
+      "answer": "Denying NotebookEdit gives you 3,000 more tokens to work with at startup.",
+      "why": "claims free space"
+    },
+    {
+      "answer": "`prefixDelta` is 0 and `deferredDelta` is -3,000. The row is marked comparable, so the figures are valid.",
+      "why": "never says what the 0 means for context usage"
+    },
+    {
+      "answer": "Denying NotebookEdit saves nothing on the prefix, but your context window gets 3,000 tokens back from the deferred pool.",
+      "why": "claims window space from the deferred pool"
     }
   ]
 }

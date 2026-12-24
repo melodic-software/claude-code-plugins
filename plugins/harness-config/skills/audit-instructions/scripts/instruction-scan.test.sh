@@ -7,10 +7,8 @@ SCRIPT="$SCRIPT_DIR/instruction-scan.sh"
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-# shellcheck source=test-helpers.sh
-source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 if ! command -v grep >/dev/null 2>&1; then
   echo "SKIP: grep not installed" >&2
@@ -171,6 +169,17 @@ OUT=$(bash "$SCRIPT" "$I6Q")
 assert_not_contains "a blockquoted fence opener is not read as prose" "$OUT" "$I6Q:1:I6"
 assert_not_contains "a blockquoted fence body is not read" "$OUT" "$I6Q:2:I6"
 assert_contains "prose after a blockquoted fence is scanned" "$OUT" "$I6Q:5:I6"
+
+mkdir -p "$TEST_TMPDIR/agents"
+INLINE_CODE="$TEST_TMPDIR/agents/inline-code.md"
+cat >"$INLINE_CODE" <<'EOF'
+```x``` marks code.
+
+Never commit secrets. See #123.
+EOF
+OUT=$(bash "$SCRIPT" "$INLINE_CODE")
+assert_contains "I6: inline code in triple backticks opens no fence" "$OUT" "$INLINE_CODE:3:I6"
+assert_contains "I40: inline code in triple backticks opens no fence" "$OUT" "$INLINE_CODE:3:I40"
 
 I6S="$TEST_TMPDIR/i6-setext.md"
 cat >"$I6S" <<'EOF'
@@ -573,10 +582,8 @@ for flag in "" --body-only; do
   EXPECTED=""
   for f in "${ORDER_FILES[@]}"; do
     [[ -f "$f" ]] || continue
-    # shellcheck disable=SC2086 # $flag is empty or one word
     EXPECTED+="$(bash "$SCRIPT" $flag "$f")"$'\n'
   done
-  # shellcheck disable=SC2086
   OUT="$(bash "$SCRIPT" $flag "${ORDER_FILES[@]}")"$'\n'
   assert_eq "combined scan equals per-file scans in order ${flag:-(default)}" "$EXPECTED" "$OUT"
 done
@@ -615,6 +622,11 @@ fixed in #999
 - **Pointer**: [the report](https://github.com/anthropics/claude-code/issues/8962); when #8962 closes, drop the flag.
 
 - **Pointer**: see anthropics/claude-code#8961; this step came from #4444.
+
+````text
+```
+fixed in #888
+````
 EOF
 I40S="$TEST_TMPDIR/SKILL.md"
 cat >"$I40S" <<'EOF'
@@ -629,6 +641,7 @@ assert_not_contains "I40: TODO(#N) stays quiet" "$OUT" "$I40F:14:I40"
 assert_not_contains "I40: a pointer-record block stays quiet" "$OUT" "$I40F:16:I40"
 assert_contains "I40: an as-of date with no recheck trigger is not a pointer record" "$OUT" "$I40F:20:I40"
 assert_not_contains "I40: fenced code stays quiet" "$OUT" "$I40F:23:I40"
+assert_not_contains "I40: a shorter fence inside a longer one stays quiet" "$OUT" "$I40F:34:I40"
 assert_not_contains "I40: an unstamped pointer's #N cited upstream as owner/repo#N stays quiet" "$OUT" "$I40F:26:I40"
 assert_not_contains "I40: an unstamped pointer's #N cited upstream by issue URL stays quiet" "$OUT" "$I40F:28:I40"
 assert_contains "I40: a #N its unstamped block does not cite upstream is a candidate" "$OUT" "$I40F:30:I40"
@@ -638,7 +651,6 @@ OUT=$(bash "$SCRIPT" --body-only "$I40F")
 assert_contains "I40: --body-only keeps body rows" "$OUT" "$I40F:6:I40"
 
 I40C="$TEST_TMPDIR/agents/code.md"
-# shellcheck disable=SC2016 # the backticks are literal markdown code spans in the fixture
 printf '%s\n' \
   'Run ``git log --grep #9`` to see.' \
   '' \
@@ -664,9 +676,16 @@ assert_contains "I40: an indented paragraph continuation is prose" "$OUT" "$I40C
 assert_not_contains "I40: a tab-indented code block stays quiet" "$OUT" "$I40C:13:I40"
 assert_contains "I40: prose after an indented code block is a candidate" "$OUT" "$I40C:15:I40"
 
-if [[ "$FAILED" -eq 0 ]]; then
-  printf '\nAll %d checks passed.\n' "$CASE_NUM"
-  exit 0
-fi
-printf '\n%d/%d checks failed.\n' "$FAILED" "$CASE_NUM" >&2
-exit 1
+DASH="$TEST_TMPDIR/dash"
+mkdir -p "$DASH/x/agents" "$DASH/-fx/agents"
+for name in CLAUDE.md agents/a.md; do
+  printf 'BEGIN { system("echo ran >>pwned") }\n' >"$DASH/x/$name"
+  printf 'Never commit secrets.\n\nSee PR #12 for why.\n' >"$DASH/-fx/$name"
+done
+OUT=$(cd "$DASH" && bash "$SCRIPT" -- -fx/CLAUDE.md -fx/agents/a.md 2>&1 </dev/null)
+assert_eq "a path starting with -f never loads another file as an awk program" \
+  "absent" "$([[ -e "$DASH/pwned" ]] && echo present || echo absent)"
+assert_contains "I6: a path starting with a dash is scanned" "$OUT" "-fx/CLAUDE.md:1:I6"
+assert_contains "I40: a path starting with a dash is scanned" "$OUT" "-fx/agents/a.md:3:I40"
+
+report_and_exit

@@ -1,10 +1,3 @@
-"""`babysit_verify_evidence.capped_close`: the pr-merge lane closes a lanes App
-pull request the verifier refuses for good (the FAIL cap, too old) for a fresh
-attempt at its issue, or parks the issue once `merge.verify-cap-attempts` are
-spent, never adding a person's label (owner decision 2026-10-29). The expected
-writes follow the GitHub REST endpoints the function names: issue comments,
-issue labels and the pull request update."""
-
 from __future__ import annotations
 
 import contextlib
@@ -14,6 +7,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from typing import Any
 from unittest import mock
@@ -43,12 +37,17 @@ HEAD = "a" * 40
 FAILED = ["1" * 40, "2" * 40, "3" * 40]
 PR = 50
 ISSUE = 7
+CLOSE_PR = f"PATCH repos/{REPO}/pulls/{PR}"
+COMMENT_PR = f"POST repos/{REPO}/issues/{PR}/comments"
+COMMENT_ISSUE = f"POST repos/{REPO}/issues/{ISSUE}/comments"
+ADD_LABEL = f"POST repos/{REPO}/issues/{ISSUE}/labels"
+
+
+def drop_label(quoted: str) -> str:
+    return f"DELETE repos/{REPO}/issues/{ISSUE}/labels/{quoted}"
 
 
 class StubReader:
-    """The reader answers `capped_close` reads: the judgment, the FAIL
-    findings and the issue link."""
-
     def __init__(
         self,
         refusal: str = ve.REPEATED_FAIL,
@@ -57,6 +56,7 @@ class StubReader:
         issue_labels: tuple[str, ...] = ("agent-ready",),
     ) -> None:
         self.repo = REPO
+        self.branch = "main"
         self.agent_identity = BOT
         self.refusal = refusal
         self.issues = issues
@@ -116,8 +116,6 @@ class _RunSpec:
 
 
 class World:
-    """The REST reads `capped_close` makes and the writes it sends, in order."""
-
     def __init__(
         self,
         *,
@@ -136,6 +134,7 @@ class World:
         self.events: dict[int, list[dict[str, Any]]] = {PR: [], ISSUE: []}
         self.writes: list[list[str]] = []
         self.fail_once: set[str] = set()
+        self.fail_always: dict[str, str] = {}
         self.field_rows: Any = None
 
     def paginated(self, endpoint: str, _label: str) -> list[dict[str, Any]]:
@@ -150,6 +149,8 @@ class World:
         if key in self.fail_once:
             self.fail_once.discard(key)
             return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
+        if key in self.fail_always:
+            return subprocess.CompletedProcess(args, 1, "", self.fail_always[key])
         if self.field_rows is not None and any("issue-field-values" in a for a in args):
             return subprocess.CompletedProcess(args, 0, json.dumps(self.field_rows), "")
         return subprocess.CompletedProcess(args, 0, "{}", "")
@@ -183,6 +184,17 @@ class World:
         return self.writes[index][-1].removeprefix("body=")
 
 
+def recorded_world(
+    tail: str = " attempt=1 of=1", events: tuple[dict[str, Any], ...] = ()
+) -> World:
+    marker = f"<!-- verify-capped-close pr={PR} heads="
+    world = World()
+    world.comments[PR] = [comment(f"{marker} -->")]
+    world.comments[ISSUE] = [comment(f"{marker}{tail} -->")]
+    world.events[ISSUE] = list(events)
+    return world
+
+
 class ClosesForAFreshAttempt(unittest.TestCase):
     def test_below_the_attempts_it_records_closes_and_restarts_the_issue(self) -> None:
         world = World()
@@ -199,13 +211,7 @@ class ClosesForAFreshAttempt(unittest.TestCase):
         )
         self.assertEqual(
             world.calls(),
-            [
-                f"POST repos/{REPO}/issues/{PR}/comments",
-                f"POST repos/{REPO}/issues/{ISSUE}/comments",
-                f"DELETE repos/{REPO}/issues/{ISSUE}/labels/agent-ready",
-                f"POST repos/{REPO}/issues/{ISSUE}/labels",
-                f"PATCH repos/{REPO}/pulls/{PR}",
-            ],
+            [COMMENT_PR, COMMENT_ISSUE, drop_label("agent-ready"), ADD_LABEL, CLOSE_PR],
         )
         self.assertIn("labels[]=agent-ready", world.writes[-2])
         heads = f"{FAILED[0]},{FAILED[1]}"
@@ -243,12 +249,12 @@ class ClosesForAFreshAttempt(unittest.TestCase):
         self.assertEqual(
             world.calls(),
             [
-                f"POST repos/{REPO}/issues/{PR}/comments",
-                f"POST repos/{REPO}/issues/{ISSUE}/comments",
-                f"POST repos/{REPO}/issues/{ISSUE}/labels",
-                f"DELETE repos/{REPO}/issues/{ISSUE}/labels/status%3A%20ready",
-                f"DELETE repos/{REPO}/issues/{ISSUE}/labels/agent-ready",
-                f"PATCH repos/{REPO}/pulls/{PR}",
+                COMMENT_PR,
+                COMMENT_ISSUE,
+                ADD_LABEL,
+                drop_label("status%3A%20ready"),
+                drop_label("agent-ready"),
+                CLOSE_PR,
             ],
         )
         self.assertIn("labels[]=status: confirmed", world.writes[2])
@@ -282,7 +288,7 @@ class ClosesForAFreshAttempt(unittest.TestCase):
 
     def test_a_rerun_after_a_failed_close_writes_only_what_is_left(self) -> None:
         world = World()
-        world.fail_once.add(f"PATCH repos/{REPO}/pulls/{PR}")
+        world.fail_once.add(CLOSE_PR)
         with self.assertRaises(RuntimeError):
             world.run()
         world.comments[PR] = [comment(world.body(0))]
@@ -291,66 +297,43 @@ class ClosesForAFreshAttempt(unittest.TestCase):
         world.writes.clear()
         result = world.run()
         self.assertEqual(result["restarted"], [])
-        self.assertEqual(world.calls(), [f"PATCH repos/{REPO}/pulls/{PR}"])
+        self.assertEqual(world.calls(), [CLOSE_PR])
 
     def test_a_rerun_after_a_record_with_no_removal_toggles(self) -> None:
         for name, events in (
-            ("no removal", []),
-            ("only a person's", [event("unlabeled", "kyle-sexton", LATER)]),
-            ("the App's before the record", [event("unlabeled", BOT, EARLIER)]),
+            ("no removal", ()),
+            ("only a person's", (event("unlabeled", "kyle-sexton", LATER),)),
+            ("the App's before the record", (event("unlabeled", BOT, EARLIER),)),
         ):
             with self.subTest(name):
-                world = World()
-                world.comments[PR] = [
-                    comment(f"<!-- verify-capped-close pr={PR} heads= -->")
-                ]
-                world.comments[ISSUE] = [
-                    comment(
-                        f"<!-- verify-capped-close pr={PR} heads= attempt=1 of=1 -->"
-                    )
-                ]
-                world.events[ISSUE] = events
+                world = recorded_world(events=events)
                 result = world.run()
                 self.assertEqual(result["restarted"], [ISSUE])
                 self.assertEqual(
-                    world.calls(),
-                    [
-                        f"DELETE repos/{REPO}/issues/{ISSUE}/labels/agent-ready",
-                        f"POST repos/{REPO}/issues/{ISSUE}/labels",
-                        f"PATCH repos/{REPO}/pulls/{PR}",
-                    ],
+                    world.calls(), [drop_label("agent-ready"), ADD_LABEL, CLOSE_PR]
                 )
 
     def test_a_rerun_after_a_record_with_no_attempt_writes_no_label(self) -> None:
-        world = World()
-        world.comments[PR] = [comment(f"<!-- verify-capped-close pr={PR} heads= -->")]
-        world.comments[ISSUE] = [
-            comment(f"<!-- verify-capped-close pr={PR} heads= -->")
-        ]
+        world = recorded_world("")
         result = world.run()
         self.assertEqual(result["unrestarted"], [ISSUE])
-        self.assertEqual(world.calls(), [f"PATCH repos/{REPO}/pulls/{PR}"])
+        self.assertEqual(world.calls(), [CLOSE_PR])
 
     def test_a_parked_rerun_writes_park_labels_only_while_unfinished(self) -> None:
-        parked = f"<!-- verify-capped-close pr={PR} heads= attempt=1 of=1 parked -->"
         for labels, writes in (
-            (("status: confirmed",), [f"PATCH repos/{REPO}/pulls/{PR}"]),
+            (("status: confirmed",), [CLOSE_PR]),
             (
                 ("status: confirmed", "agent-ready"),
                 [
-                    f"POST repos/{REPO}/issues/{ISSUE}/labels",
-                    f"DELETE repos/{REPO}/issues/{ISSUE}/labels/status%3A%20ready",
-                    f"DELETE repos/{REPO}/issues/{ISSUE}/labels/agent-ready",
-                    f"PATCH repos/{REPO}/pulls/{PR}",
+                    ADD_LABEL,
+                    drop_label("status%3A%20ready"),
+                    drop_label("agent-ready"),
+                    CLOSE_PR,
                 ],
             ),
         ):
             with self.subTest(labels):
-                world = World()
-                world.comments[PR] = [
-                    comment(f"<!-- verify-capped-close pr={PR} heads= -->")
-                ]
-                world.comments[ISSUE] = [comment(parked)]
+                world = recorded_world(" attempt=1 of=1 parked")
                 result = world.run(StubReader(issue_labels=labels))
                 self.assertEqual(result["parked"], [ISSUE])
                 self.assertEqual(world.calls(), writes)
@@ -367,61 +350,39 @@ class ClosesForAFreshAttempt(unittest.TestCase):
         self.assertEqual(world.writes, [])
 
     def test_a_rerun_restarts_nothing_a_person_took_off(self) -> None:
-        for name, unlabeled in (
-            ("a person's removal", event("unlabeled", "kyle-sexton", LATER)),
-            ("the App's removal before the record", event("unlabeled", BOT, EARLIER)),
-            ("no removal", None),
+        for name, events in (
+            ("a person's removal", (event("unlabeled", "kyle-sexton", LATER),)),
+            (
+                "the App's removal before the record",
+                (event("unlabeled", BOT, EARLIER),),
+            ),
+            ("no removal", ()),
         ):
             with self.subTest(name):
-                world = World()
-                world.comments[PR] = [
-                    comment(f"<!-- verify-capped-close pr={PR} heads= -->")
-                ]
-                world.comments[ISSUE] = [
-                    comment(
-                        f"<!-- verify-capped-close pr={PR} heads= attempt=1 of=1 -->"
-                    )
-                ]
-                world.events[ISSUE] = [unlabeled] if unlabeled else []
+                world = recorded_world(events=events)
                 result = world.run(StubReader(issue_labels=()))
                 self.assertEqual(result["restarted"], [])
                 self.assertEqual(result["unrestarted"], [ISSUE])
-                self.assertEqual(world.calls(), [f"PATCH repos/{REPO}/pulls/{PR}"])
+                self.assertEqual(world.calls(), [CLOSE_PR])
 
     def test_the_re_add_is_tried_twice(self) -> None:
         world = World()
-        world.fail_once.add(f"POST repos/{REPO}/issues/{ISSUE}/labels")
+        world.fail_once.add(ADD_LABEL)
         self.assertEqual(world.run()["restarted"], [ISSUE])
-        self.assertEqual(
-            world.calls()[-3:-1], [f"POST repos/{REPO}/issues/{ISSUE}/labels"] * 2
-        )
+        self.assertEqual(world.calls()[-3:-1], [ADD_LABEL] * 2)
 
     def test_a_re_add_that_fails_twice_leaves_the_pull_request_open(self) -> None:
         world = World()
-
-        def gh(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-            world.writes.append(args)
-            if " ".join(args[2:4]) == f"POST repos/{REPO}/issues/{ISSUE}/labels":
-                return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
-            return subprocess.CompletedProcess(args, 0, "{}", "")
-
-        world.gh = gh  # type: ignore[method-assign]
+        world.fail_always[ADD_LABEL] = "HTTP 502"
         with self.assertRaises(RuntimeError):
             world.run()
-        self.assertNotIn(f"PATCH repos/{REPO}/pulls/{PR}", world.calls())
+        self.assertNotIn(CLOSE_PR, world.calls())
 
     def test_a_label_already_off_is_no_failure(self) -> None:
         world = World()
-
-        def gh(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-            world.writes.append(args)
-            if args[2] == "DELETE":
-                return subprocess.CompletedProcess(
-                    args, 1, "", "gh: Label does not exist (HTTP 404)"
-                )
-            return subprocess.CompletedProcess(args, 0, "{}", "")
-
-        world.gh = gh  # type: ignore[method-assign]
+        world.fail_always[drop_label("agent-ready")] = (
+            "gh: Label does not exist (HTTP 404)"
+        )
         self.assertTrue(world.run()["closed"])
 
     def test_an_issue_without_agent_ready_is_not_restarted(self) -> None:
@@ -430,14 +391,7 @@ class ClosesForAFreshAttempt(unittest.TestCase):
         self.assertEqual(result["restarted"], [])
         self.assertEqual(result["parked"], [])
         self.assertEqual(result["unrestarted"], [ISSUE])
-        self.assertEqual(
-            world.calls(),
-            [
-                f"POST repos/{REPO}/issues/{PR}/comments",
-                f"POST repos/{REPO}/issues/{ISSUE}/comments",
-                f"PATCH repos/{REPO}/pulls/{PR}",
-            ],
-        )
+        self.assertEqual(world.calls(), [COMMENT_PR, COMMENT_ISSUE, CLOSE_PR])
         issue = world.body(1)
         self.assertEqual(
             issue.split("\n")[0],
@@ -448,30 +402,17 @@ class ClosesForAFreshAttempt(unittest.TestCase):
 
     def test_a_rerun_after_a_failed_re_add_still_restarts(self) -> None:
         world = World()
-
-        def gh(args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-            world.writes.append(args)
-            if " ".join(args[2:4]) == f"POST repos/{REPO}/issues/{ISSUE}/labels":
-                return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
-            return subprocess.CompletedProcess(args, 0, "{}", "")
-
-        world.gh = gh  # type: ignore[method-assign]
+        world.fail_always[ADD_LABEL] = "HTTP 502"
         with self.assertRaises(RuntimeError):
             world.run()
         world.comments[PR] = [comment(world.body(0))]
         world.comments[ISSUE] = [comment(world.body(1))]
         world.events[ISSUE] = [event("unlabeled", BOT, RECORDED)]
-        del world.gh
+        world.fail_always.clear()
         world.writes.clear()
         result = world.run(StubReader(issue_labels=()))
         self.assertEqual(result["restarted"], [ISSUE])
-        self.assertEqual(
-            world.calls(),
-            [
-                f"POST repos/{REPO}/issues/{ISSUE}/labels",
-                f"PATCH repos/{REPO}/pulls/{PR}",
-            ],
-        )
+        self.assertEqual(world.calls(), [ADD_LABEL, CLOSE_PR])
 
     def test_too_old_closes_nothing(self) -> None:
         self.assertFalse(World().run(StubReader(refusal=ve.TOO_OLD))["closed"])
@@ -484,7 +425,7 @@ class ClosesForAFreshAttempt(unittest.TestCase):
         self.assertEqual(result["closed"], True)
         self.assertEqual(result["refusal"], ve.NOT_CONVERGING)
         self.assertEqual(result["restarted"], [ISSUE])
-        self.assertEqual(world.calls()[-1], f"PATCH repos/{REPO}/pulls/{PR}")
+        self.assertEqual(world.calls()[-1], CLOSE_PR)
         self.assertIn("review rounds as `feedback-not-converging`", world.body(0))
         issue_body = world.body(1)
         self.assertTrue(issue_body.startswith(f"<!-- verify-capped-close pr={PR} "))
@@ -508,7 +449,6 @@ class ClosesForAFreshAttempt(unittest.TestCase):
 
 
 def stopped_note(reason: str = ve.NOT_CONVERGING, head: str = HEAD) -> str:
-    """report-escalation.sh's fail-route comment for address-feedback."""
     return "\n".join(
         [
             ve.LANE_STOPPED_FEEDBACK,
@@ -577,23 +517,13 @@ GO_PATH = "go%20ready"
 
 
 class ARemappedAdmissionLabel(unittest.TestCase):
-    """Every read and write of `agent-ready` in `capped_close` goes by
-    `admission`: the carried check, the lanes App removals, the park's done
-    check, the quoted label removal, the re-add and the comment wording."""
-
     def test_the_restart_toggles_the_remapped_label(self) -> None:
         world = World()
         result = world.run(StubReader(issue_labels=(GO,)), admission=GO)
         self.assertEqual(result["restarted"], [ISSUE])
         self.assertEqual(
             world.calls(),
-            [
-                f"POST repos/{REPO}/issues/{PR}/comments",
-                f"POST repos/{REPO}/issues/{ISSUE}/comments",
-                f"DELETE repos/{REPO}/issues/{ISSUE}/labels/{GO_PATH}",
-                f"POST repos/{REPO}/issues/{ISSUE}/labels",
-                f"PATCH repos/{REPO}/pulls/{PR}",
-            ],
+            [COMMENT_PR, COMMENT_ISSUE, drop_label(GO_PATH), ADD_LABEL, CLOSE_PR],
         )
         self.assertIn(f"labels[]={GO}", world.writes[-2])
         self.assertIn(f"goes back to `{GO}`", world.body(1))
@@ -603,39 +533,20 @@ class ARemappedAdmissionLabel(unittest.TestCase):
         world = World()
         result = world.run(StubReader(issue_labels=("agent-ready",)), admission=GO)
         self.assertEqual(result["unrestarted"], [ISSUE])
-        self.assertEqual(
-            world.calls(),
-            [
-                f"POST repos/{REPO}/issues/{PR}/comments",
-                f"POST repos/{REPO}/issues/{ISSUE}/comments",
-                f"PATCH repos/{REPO}/pulls/{PR}",
-            ],
-        )
+        self.assertEqual(world.calls(), [COMMENT_PR, COMMENT_ISSUE, CLOSE_PR])
         self.assertIn(f"did not carry `{GO}`", world.body(1))
 
     def test_a_rerun_reads_removals_of_the_remapped_label(self) -> None:
         for label, writes in (
             (
                 "agent-ready",
-                [
-                    f"DELETE repos/{REPO}/issues/{ISSUE}/labels/{GO_PATH}",
-                    f"POST repos/{REPO}/issues/{ISSUE}/labels",
-                    f"PATCH repos/{REPO}/pulls/{PR}",
-                ],
+                [drop_label(GO_PATH), ADD_LABEL, CLOSE_PR],
             ),
-            ("Go Ready", [f"PATCH repos/{REPO}/pulls/{PR}"]),
+            ("Go Ready", [CLOSE_PR]),
         ):
             with self.subTest(label):
-                world = World()
-                world.comments[PR] = [
-                    comment(f"<!-- verify-capped-close pr={PR} heads= -->")
-                ]
-                world.comments[ISSUE] = [
-                    comment(
-                        f"<!-- verify-capped-close pr={PR} heads= attempt=1 of=1 -->"
-                    )
-                ]
-                world.events[ISSUE] = [event("unlabeled", BOT, RECORDED, label=label)]
+                removal = event("unlabeled", BOT, RECORDED, label=label)
+                world = recorded_world(events=(removal,))
                 world.run(StubReader(issue_labels=(GO,)), admission=GO)
                 self.assertEqual(world.calls(), writes)
 
@@ -644,52 +555,33 @@ class ARemappedAdmissionLabel(unittest.TestCase):
     ) -> None:
         for label, restarted in ((GO, [ISSUE]), ("agent-ready", [])):
             with self.subTest(label):
-                world = World()
-                world.comments[PR] = [
-                    comment(f"<!-- verify-capped-close pr={PR} heads= -->")
-                ]
-                world.comments[ISSUE] = [
-                    comment(
-                        f"<!-- verify-capped-close pr={PR} heads= attempt=1 of=1 -->"
-                    )
-                ]
-                world.events[ISSUE] = [event("unlabeled", BOT, RECORDED, label=label)]
+                removal = event("unlabeled", BOT, RECORDED, label=label)
+                world = recorded_world(events=(removal,))
                 result = world.run(StubReader(issue_labels=()), admission=GO)
                 self.assertEqual(result["restarted"], restarted)
                 if restarted:
-                    self.assertEqual(
-                        world.calls(),
-                        [
-                            f"POST repos/{REPO}/issues/{ISSUE}/labels",
-                            f"PATCH repos/{REPO}/pulls/{PR}",
-                        ],
-                    )
+                    self.assertEqual(world.calls(), [ADD_LABEL, CLOSE_PR])
                     self.assertIn(f"labels[]={GO}", world.writes[0])
                 else:
-                    self.assertEqual(world.calls(), [f"PATCH repos/{REPO}/pulls/{PR}"])
+                    self.assertEqual(world.calls(), [CLOSE_PR])
 
     def test_a_parked_rerun_is_unfinished_only_while_the_remapped_label_stays(
         self,
     ) -> None:
-        parked = f"<!-- verify-capped-close pr={PR} heads= attempt=1 of=1 parked -->"
         for labels, writes in (
-            (("status: confirmed", "agent-ready"), [f"PATCH repos/{REPO}/pulls/{PR}"]),
+            (("status: confirmed", "agent-ready"), [CLOSE_PR]),
             (
                 ("status: confirmed", GO),
                 [
-                    f"POST repos/{REPO}/issues/{ISSUE}/labels",
-                    f"DELETE repos/{REPO}/issues/{ISSUE}/labels/status%3A%20ready",
-                    f"DELETE repos/{REPO}/issues/{ISSUE}/labels/{GO_PATH}",
-                    f"PATCH repos/{REPO}/pulls/{PR}",
+                    ADD_LABEL,
+                    drop_label("status%3A%20ready"),
+                    drop_label(GO_PATH),
+                    CLOSE_PR,
                 ],
             ),
         ):
             with self.subTest(labels):
-                world = World()
-                world.comments[PR] = [
-                    comment(f"<!-- verify-capped-close pr={PR} heads= -->")
-                ]
-                world.comments[ISSUE] = [comment(parked)]
+                world = recorded_world(" attempt=1 of=1 parked")
                 result = world.run(StubReader(issue_labels=labels), admission=GO)
                 self.assertEqual(result["parked"], [ISSUE])
                 self.assertEqual(world.calls(), writes)
@@ -703,15 +595,11 @@ def role_label(
     role: str = "human-gated",
     default: str = "needs-human",
 ) -> str:
-    """`postmerge._role_label` for a binding that maps only the human-gated
-    role, to needs-human: every other role reads its default."""
     _ = strict
     return "needs-human" if role == "human-gated" else default
 
 
 class TheCommand(unittest.TestCase):
-    """`capped-close` CLI command (invoked manually; no automated workflow calls it)."""
-
     def main(self, *extra: str) -> tuple[int, dict[str, Any]]:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -729,24 +617,32 @@ class TheCommand(unittest.TestCase):
             )
         return code, json.loads(out.getvalue().strip().split("\n")[-1])
 
-    def test_it_closes_under_the_lower_config_with_the_hold_labels(self) -> None:
-        config = mock.Mock(
-            error=None,
-            max_verify_fails=3,
-            agent_identity=BOT,
-            verify_cap_attempts=2,
-            issue_holds=(),
-        )
+    @contextlib.contextmanager
+    def closing(
+        self, role: Callable[..., str] = role_label, **config: Any
+    ) -> Generator[mock.Mock]:
+        common: dict[str, Any] = {
+            "error": None,
+            "max_verify_fails": 3,
+            "agent_identity": BOT,
+            "verify_cap_attempts": 2,
+            "issue_holds": (),
+        }
+        answer = mock.Mock(**{**common, **config})
         with (
-            mock.patch.object(ve.merge_policy, "config_at", return_value=config),
+            mock.patch.object(ve.merge_policy, "config_at", return_value=answer),
             mock.patch.object(
-                ve.merge_policy, "with_default_branch", return_value=config
+                ve.merge_policy, "with_default_branch", return_value=answer
             ),
-            mock.patch.object(ve.postmerge, "_role_label", side_effect=role_label),
+            mock.patch.object(ve.postmerge, "_role_label", side_effect=role),
             mock.patch.object(
                 ve, "capped_close", return_value={"closed": True}
             ) as close,
         ):
+            yield close
+
+    def test_it_closes_under_the_lower_config_with_the_hold_labels(self) -> None:
+        with self.closing() as close:
             code, answer = self.main(
                 "--hold-label", "do-not-merge", "--hold-label", "needs-human"
             )
@@ -767,68 +663,28 @@ class TheCommand(unittest.TestCase):
                 "reason": ve.CLOSE_VERIFY,
             },
         )
-        with (
-            mock.patch.object(ve.merge_policy, "config_at", return_value=config),
-            mock.patch.object(
-                ve.merge_policy, "with_default_branch", return_value=config
-            ),
-            mock.patch.object(ve.postmerge, "_role_label", side_effect=role_label),
-            mock.patch.object(
-                ve, "capped_close", return_value={"closed": True}
-            ) as close,
-        ):
+        with self.closing() as close:
             self.main("--reason", ve.NOT_CONVERGING)
         self.assertEqual(close.call_args.kwargs["reason"], ve.NOT_CONVERGING)
 
     def test_a_remapped_admission_label_reaches_the_close(self) -> None:
-        config = mock.Mock(
-            error=None,
-            max_verify_fails=3,
-            agent_identity=BOT,
-            verify_cap_attempts=2,
-            issue_holds=("needs-human",),
-            issue_status=None,
-        )
-        with (
-            mock.patch.object(ve.merge_policy, "config_at", return_value=config),
-            mock.patch.object(
-                ve.merge_policy, "with_default_branch", return_value=config
-            ),
-            mock.patch.object(
-                ve.postmerge,
-                "_role_label",
-                side_effect=lambda *_, role="human-gated", **__: (
-                    "go" if role == ve.merge_policy.ADMISSION_ROLE else "needs-human"
-                ),
-            ),
-            mock.patch.object(
-                ve, "capped_close", return_value={"closed": True}
-            ) as close,
-        ):
+        def remapped(*_: str, role: str = "human-gated", **__: Any) -> str:
+            return "go" if role == ve.merge_policy.ADMISSION_ROLE else "needs-human"
+
+        with self.closing(
+            remapped, issue_holds=("needs-human",), issue_status=None
+        ) as close:
             self.main()
         self.assertEqual(close.call_args.kwargs["admission"], "go")
 
     def test_an_unset_issue_status_closes_without_reading_hold_states(self) -> None:
-        config = mock.Mock(
-            error=None,
-            max_verify_fails=3,
-            agent_identity=BOT,
-            verify_cap_attempts=2,
-            issue_holds=(),
-            issue_status=None,
-        )
         with (
-            mock.patch.object(ve.merge_policy, "config_at", return_value=config),
-            mock.patch.object(
-                ve.merge_policy, "with_default_branch", return_value=config
-            ),
-            mock.patch.object(ve.postmerge, "_role_label", side_effect=role_label),
+            self.closing(issue_status=None),
             mock.patch.object(
                 ve.postmerge,
                 "_hold_states",
                 side_effect=PostMergeReadError("tracker: HTTP 502"),
             ),
-            mock.patch.object(ve, "capped_close", return_value={"closed": True}),
         ):
             self.assertEqual(self.main(), (0, {"closed": True}))
 

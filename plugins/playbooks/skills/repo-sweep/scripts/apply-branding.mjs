@@ -16,18 +16,16 @@ const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 const { OptionsError, managedSettingsFiles, readOperatorOptions, resolveInstall } = await import(_pluginUrl("lib/plugin-options.mjs").href);
 const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const PLUGIN_ROOT = resolve(HERE, "../../..");
-const TOKENS_PATH = join(PLUGIN_ROOT, "reference/html-tokens.css");
+const TOKENS_PATH = _pluginPath("reference/html-tokens.css");
 
 const isConfiguredOption = (value) => typeof value === "string" && value.trim() !== "" && !/^\$\{user_config\.[^}]+\}$/.test(value.trim());
 
-export function readConfiguredBranding({ pluginRoot = PLUGIN_ROOT, env = process.env, managedFiles = managedSettingsFiles() } = {}) {
+export function readConfiguredBranding({ pluginRoot = _PLUGIN_ROOT, env = process.env, managedFiles = managedSettingsFiles() } = {}) {
   if (isConfiguredOption(env.CLAUDE_PLUGIN_OPTION_BRANDING)) {
     return { value: env.CLAUDE_PLUGIN_OPTION_BRANDING, notices: [] };
   }

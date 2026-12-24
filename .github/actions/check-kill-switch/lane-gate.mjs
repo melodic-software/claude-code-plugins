@@ -1,4 +1,4 @@
-import { clean } from "./budget-policy.mjs";
+import { firstLine } from "./budget-policy.mjs";
 
 export const DEFAULT_EVERY_DAYS = 1;
 export const RUNS_PAGE = 100;
@@ -34,10 +34,8 @@ export function laneSettings(doc, lane) {
   }
   const openKind = section["open-kind"] ?? "issues";
   if (!OPEN_KINDS.includes(openKind)) throw new Error(`lanes.${lane}.open-kind must be one of ${OPEN_KINDS.join(", ")}`);
-  const offBlock = (section.enabled ?? true) ? null : lane;
   return {
-    enabled: offBlock === null,
-    offBlock,
+    enabled: section.enabled ?? true,
     everyDays: section["every-days"] ?? DEFAULT_EVERY_DAYS,
     maxOpen,
     openLabel: maxOpen === null ? null : section["open-label"],
@@ -85,7 +83,6 @@ export async function lastRun(call, repository, { workflow, doneJob, perPage = R
 }
 
 async function hasFailedHead(call, repository, lane, sha) {
-  if (!call || !repository || !lane || !SHA40.test(sha ?? "")) return false;
   const listing = await call("GET", `/repos/${repository}/actions/artifacts?per_page=100&name=${encodeURIComponent(failedHeadArtifact(lane, sha))}`);
   return (listing?.artifacts ?? []).some(
     (a) =>
@@ -106,7 +103,7 @@ function notDueReason(lane, settings, lastRun, failedSha) {
 
 export function stopNotice(cause, lane, settings, { open, lastRun, failedSha = null }) {
   const why = {
-    "lane-off": settings ? `lanes.${settings.offBlock ?? lane}.enabled is false` : `lanes.${lane} could not be read`,
+    "lane-off": settings ? `lanes.${lane}.enabled is false` : `lanes.${lane} could not be read`,
     "at-cap": `${open ?? "an uncounted number of"} open \`${settings?.openLabel}\` ${KIND_NOUNS[settings?.openKind] ?? KIND_NOUNS.issues} reach lanes.${lane}.max-open ${settings?.maxOpen}`,
     "not-due": notDueReason(lane, settings, lastRun, failedSha),
   }[cause];
@@ -119,7 +116,7 @@ async function checkFailedHead({ force, doneJob, failedHeadSha, workflow, call, 
   try {
     return (await hasFailedHead(call, repository, lane, failedHeadSha)) ? failedHeadSha : null;
   } catch (error) {
-    log(`::warning title=lane-gate::the failure checkpoint for ${lane} on ${failedHeadSha} was not read (${clean(String(error instanceof Error ? error.message : error).split("\n")[0])}); proceeding`);
+    log(`::warning title=lane-gate::the failure checkpoint for ${lane} on ${failedHeadSha} was not read (${firstLine(error)}); proceeding`);
     return null;
   }
 }
@@ -132,7 +129,7 @@ export async function laneGate({ settings, force, call, repository, workflow, do
     try {
       state.open = await countOpen(call, repository, settings.openLabel, settings.maxOpen, settings.openKind);
     } catch (error) {
-      log(`::warning title=lane-gate::the open \`${settings.openLabel}\` ${KIND_NOUNS[settings.openKind]} were not counted (${clean(String(error?.message ?? error).split("\n")[0])}); the lane stops at-cap`);
+      log(`::warning title=lane-gate::the open \`${settings.openLabel}\` ${KIND_NOUNS[settings.openKind]} were not counted (${firstLine(error)}); the lane stops at-cap`);
       return stop("at-cap");
     }
     if (decide({ ...settings, open: state.open, lastRun: null, now, force }) === "at-cap") return stop("at-cap");
@@ -141,7 +138,7 @@ export async function laneGate({ settings, force, call, repository, workflow, do
     try {
       state.lastRun = await lastRun(call, repository, { workflow, doneJob });
     } catch (error) {
-      log(`::warning title=lane-gate::the last run whose ${doneJob} job succeeded was not read (${clean(String(error?.message ?? error).split("\n")[0])}); the lane stops not-due`);
+      log(`::warning title=lane-gate::the last run whose ${doneJob} job succeeded was not read (${firstLine(error)}); the lane stops not-due`);
       return stop("not-due");
     }
   }

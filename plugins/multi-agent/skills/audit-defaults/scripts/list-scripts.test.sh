@@ -4,7 +4,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 
 # shellcheck source=plugins/multi-agent/lib/test-helpers.sh
@@ -15,14 +15,14 @@ mkdir -p "$R/plugins/p/skills/s" "$R/docs/upstream" "$R/docs/x" "$R/plugins/p/sk
 git -C "$R" init -q
 printf 'Run workers on opus at medium effort.\n' >"$R/plugins/p/skills/s/SKILL.md"
 printf -- '---\nmodel: sonnet\n---\n' >"$R/plugins/q/agent.md"
-QUOTE_PATH=0
+IS_WINDOWS=0
 case "$(uname -s)" in
-  MINGW* | MSYS* | CYGWIN*) printf 'The Workflow tool caps concurrency.\n' >"$R/docs/x/a_q.md" ;;
-  *)
-    QUOTE_PATH=1
-    printf 'The Workflow tool caps concurrency.\n' >"$R/docs/x/a \"q\".md"
-    ;;
+  MINGW* | MSYS* | CYGWIN*) IS_WINDOWS=1 ;;
+  *) ;;
 esac
+quoted_name='a "q".md'
+if ((IS_WINDOWS)); then quoted_name=a_q.md; fi
+printf 'The Workflow tool caps concurrency.\n' >"$R/docs/x/$quoted_name"
 printf 'Use opus.\n' >"$R/README.md"
 printf 'Nothing relevant here.\n' >"$R/docs/x/plain.md"
 printf 'Use opus.\n' >"$R/docs/upstream/snapshot.md"
@@ -32,17 +32,12 @@ printf 'Use opus.\n' >"$R/.changes/p/fragment.md"
 printf 'Use opus.\n' >"$R/plugins/p/skills/s/evals/case.md"
 printf 'Use opus.\n' >"$R/untracked.md"
 printf 'Use opus.\n' >"$T/outside.md"
-IS_WINDOWS=0
-case "$(uname -s)" in
-  MINGW* | MSYS* | CYGWIN*) IS_WINDOWS=1 ;;
-  *) ;;
-esac
 if ! ((IS_WINDOWS)); then ln -s "$T/outside.md" "$R/docs/x/link.md"; fi
 git -C "$R" add plugins docs README.md .changes
 out="$("$SCRIPT_DIR/list-targets.sh" --root "$R")"
 assert_contains 'groups a plugin by plugins/<name>' "$out" '{"area":"plugins/p","files":["plugins/p/skills/s/SKILL.md"]}'
 assert_contains 'a model: frontmatter line is a claim' "$out" '"plugins/q/agent.md"'
-if ((QUOTE_PATH)); then
+if ! ((IS_WINDOWS)); then
   assert_contains 'escapes a quote in a path' "$out" '"docs/x/a \"q\".md"'
 else
   printf 'SKIP: escapes a quote in a path (a Windows path cannot hold a quote)\n'
@@ -55,6 +50,10 @@ for skip in plain.md upstream/snapshot.md CHANGELOG.md .changes/ evals/case.md u
   fi
   assert_lacks "leaves out $skip" "$out" "$skip"
 done
+printf 'Nothing relevant here.\n' >"$R/z.md"
+git -C "$R" add z.md
+"$SCRIPT_DIR/list-targets.sh" --root "$R" >/dev/null
+assert_eq 'exits 0 when the last file holds no claim' 0 "$?"
 for i in $(seq 1 12); do printf 'Use haiku.\n' >"$R/docs/x/f$i.md"; done
 git -C "$R" add docs
 out="$("$SCRIPT_DIR/list-targets.sh" --root "$R")"

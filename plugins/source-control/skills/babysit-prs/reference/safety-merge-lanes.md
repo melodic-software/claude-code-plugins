@@ -133,7 +133,7 @@ its verdict covers that head only, so a worker push that moves the head off the 
 re-pin. It is the end of this invocation's merge authority. The pinned gate's
 head-match refusal enforces the boundary deterministically; the invocation reports the new head and
 stops, and the lane reruns its partition on the post-push diff before any merge-capable
-re-invocation (`babysit-loop/SKILL.md`, Cycle shape step 3, "The verdict authorizes a head SHA, not
+re-invocation (`babysit-loop/reference/cycle-shape.md`, Cycle shape step 3, "The verdict authorizes a head SHA, not
 the PR"). Every other invocation of this skill re-pins to the vetted post-push head exactly as
 Autopilot step 3 describes.
 
@@ -306,7 +306,7 @@ that path is this narrow:
 
 Reachable only while `babysit_autopilot_merge_tier` is enabled; absent that flag none of this
 section applies and autopilot merges through the base path. This is the single home for the
-enabled-path merge command that autopilot's step 3 in `SKILL.md` points at, so the base and
+enabled-path merge command that autopilot's step 3 in [autopilot.md](autopilot.md) points at, so the base and
 enabled-tier merge paths never drift apart. The tier is off by default; enabling it is a separate
 announced operator step.
 

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # check-open-questions.sh sets fence_awk, ledger, seen_ids and trimmed
+# shellcheck disable=SC2154 # false-positive: check-open-questions.sh sets fence_program, programs, ledger, seen_ids and trimmed
 
 quote_matches_file() {
   local basis="$1" outside="$1" has_url="" readable="" windows="" path line root rest span
@@ -44,34 +44,19 @@ quote_matches_file() {
 
 check_sweep() {
   local quote_error=""
-  local text lno sweep_ran sweep_matches sweep_line facts_matches facts="" body
+  local kind text lno sweep_ran="" sweep_matches sweep_line facts_matches facts="" body
   local s_lo=0 s_hi=0 sweep_keys=$'\n' sweep_rows=0 sweep_none=0 row seps key
   local sweep_marks=$'\n' sweep_no high_water
-  local category class src disposition hedged user_owned owned_kind qnum qid fid basis found gaps src_rest src_max
+  local category class src disposition hedged owned_kind qnum qid fid basis found gaps src_rest src_max
   local quote_re='"[^"]+"' loc_re='(https?://[^[:space:]]+|[^[:space:]:]+:[0-9]+)'
 
-  while IFS=$'\t' read -r lno text; do
-    [[ -n "$lno" ]] && proc_problem "line $lno: Step-exit checkbox is unchecked: $text (tick it when the step is done; a skipped step is ticked with 'SKIPPED: <reason>')"
-  done <<<"$(awk "$fence_awk"'
-    fence_line($0) { next }
-    fenced { next }
-    {
-      l = tolower($0)
-      if (l ~ /^[[:space:]]*[-*+][[:space:]]+\[ \][[:space:]]+step[[:space:]]+[0-9.]+[[:space:]]+exit/) {
-        match(l, /step[[:space:]]+[0-9.]+[[:space:]]+exit/)
-        print NR "\t" substr($0, RSTART, RLENGTH)
-      }
-    }
-  ' "$ledger")"
-
-  sweep_ran="$(awk "$fence_awk"'
-    fence_line($0) { next }
-    fenced { next }
-    {
-      l = tolower($0)
-      if (l ~ /^[[:space:]]*[-*+][[:space:]]+\[x\][[:space:]]+step[[:space:]]+2[[:space:]]+exit/ && l !~ /skipped:/) { print NR; exit }
-    }
-  ' "$ledger")"
+  while IFS=$'\t' read -r kind lno text; do
+    case "$kind" in
+      open) proc_problem "line $lno: Step-exit checkbox is unchecked: $text (tick it when the step is done; a skipped step is ticked with 'SKIPPED: <reason>')" ;;
+      ran) sweep_ran="$lno" ;;
+      *) ;;
+    esac
+  done <<<"$(awk -f "$fence_program" -f "$programs/step-exits.awk" -- "$ledger")"
 
   sweep_matches="$(heading_matches '^#+[[:space:]]+assumption sweep[[:space:]]*$' "$ledger")"
   if [[ -z "$sweep_matches" ]]; then
@@ -157,9 +142,8 @@ check_sweep() {
       esac
       hedged=0
       [[ "$category" != hedged ]] || hedged=1
-      user_owned=0
-      [[ "$class" != decision && "$class" != person && "$category" != unstated-value ]] || user_owned=1
-      owned_kind="$class"
+      owned_kind=""
+      [[ "$class" != decision && "$class" != person ]] || owned_kind="$class"
       [[ "$category" != unstated-value ]] || owned_kind="$category"
       shopt -u nocasematch
 
@@ -195,7 +179,7 @@ check_sweep() {
         fi
       elif [[ "$disposition" =~ ^[Ff]([1-9][0-9]*)$ ]]; then
         fid="F${BASH_REMATCH[1]}"
-        if [[ "$user_owned" -eq 1 ]]; then
+        if [[ -n "$owned_kind" ]]; then
           proc_problem "line $lno: $key is a $owned_kind item settled by $fid; a $owned_kind item becomes an open register row asked with a recommendation, never a fact"
           continue
         fi
@@ -215,7 +199,7 @@ check_sweep() {
           proc_problem "line $lno: $key is settled by $fid, whose basis $quote_error: '$basis'"
         fi
       elif [[ "$disposition" =~ ^[Dd]eferred:[[:space:]]*[^[:space:]] ]]; then
-        [[ "$user_owned" -eq 0 || "$hedged" -eq 1 ]] ||
+        [[ -z "$owned_kind" || "$hedged" -eq 1 ]] ||
           proc_problem "line $lno: $key is a $owned_kind item deferred outside the register; it becomes a register row (deferred there with arbiter /planning:design when it sits below the interview's level or a quoted owner ruling routed it, blocked when it cannot be asked)"
       else
         proc_problem "line $lno: $key has no disposition (Q<N>, F<N> or 'deferred: <where>'): '$disposition'"
@@ -226,24 +210,7 @@ check_sweep() {
     if [[ "$sweep_rows" -eq 0 && "$sweep_none" -eq 0 ]]; then
       proc_problem "the '## Assumption sweep' section at line $sweep_line records no item; write '- none' when the sweep returned nothing"
     fi
-    gaps="$(printf '%s' "$sweep_keys" | awk '
-      NF < 3 { next }
-      {
-        m = $2 + 0; n = substr($3, 2) + 0; seen[m " " n] = 1
-        if (!(m in lo) || n < lo[m]) lo[m] = n
-        if (n > hi[m]) hi[m] = n
-        if (m > top) top = m
-      }
-      END {
-        prev = 0
-        for (m = 1; m <= top; m++) {
-          if (!(m in lo)) continue
-          if (lo[m] != 1 && lo[m] != prev + 1) print "sweep " m " starts at S" lo[m] ", not S1" (prev ? " or S" prev + 1 : "")
-          for (n = lo[m]; n <= hi[m]; n++) if (!((m " " n) in seen)) print "sweep " m " has no row for S" n
-          prev = hi[m]
-        }
-      }
-    ')"
+    gaps="$(printf '%s' "$sweep_keys" | awk -f "$programs/sweep-row-gaps.awk")"
     while IFS= read -r text; do
       [[ -n "$text" ]] && proc_problem "$text (S ids run contiguously within a sweep, from S1 or on from the last sweep's highest S id)"
     done <<<"$gaps"
@@ -251,10 +218,5 @@ check_sweep() {
 
   while IFS= read -r lno; do
     [[ -n "$lno" ]] && proc_problem "line $lno: sweep row outside the '## Assumption sweep' section; move it into the section, above its next heading"
-  done <<<"$(awk -v lo="$s_lo" -v hi="$s_hi" "$fence_awk"'
-    fence_line($0) { next }
-    fenced { next }
-    NR >= lo && NR <= hi { next }
-    /^[[:space:]]*-[[:space:]]+[Ss][0-9]+[[:space:]]*[|]/ { print NR }
-  ' "$ledger")"
+  done <<<"$(awk -v lo="$s_lo" -v hi="$s_hi" -f "$fence_program" -f "$programs/sweep-rows-outside.awk" -- "$ledger")"
 }

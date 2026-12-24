@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -23,6 +24,13 @@ const makeWriter = () => {
   let buf = "";
   return { write: (s) => { buf += s; }, text: () => buf };
 };
+
+const runMain = (args, opts = {}) => {
+  const out = makeWriter();
+  const rc = main(args, { stdout: out, stderr: makeWriter(), ...opts });
+  return { rc, text: out.text() };
+};
+const windowArgs = (dir) => ["--repo", dir, "--since", "2026-01-05", "--until", "2026-01-18"];
 
 test("pr-cycle-time.mjs routes every gh call through lib/gh-run.mjs and checks timeline pageInfo.hasPreviousPage", () => {
   const src = readFileSync(new URL("./pr-cycle-time.mjs", import.meta.url), "utf8");
@@ -166,24 +174,20 @@ test("offline --snapshot CLI emits JSON, Markdown, and candidate-handoff/v1 with
       throw new Error("gh must not be called in --snapshot mode");
     };
 
-    const outJson = makeWriter();
-    const errJson = makeWriter();
-    const rcJson = main(["--repo", dir, "--snapshot", snapPath, "--format", "json"], { ghRunner: failGh, stdout: outJson, stderr: errJson });
-    assert.equal(rcJson, 0);
-    const parsed = JSON.parse(outJson.text());
+    const json = runMain(["--repo", dir, "--snapshot", snapPath, "--format", "json"], { ghRunner: failGh });
+    assert.equal(json.rc, 0);
+    const parsed = JSON.parse(json.text);
     assert.equal(parsed.repo, "example-org/example-repo");
     assert.equal(parsed.totals.open_to_merged_hours_median, 5.5);
 
-    const outMd = makeWriter();
-    const rcMd = main(["--repo", dir, "--snapshot", snapPath, "--format", "md"], { ghRunner: failGh, stdout: outMd, stderr: makeWriter() });
-    assert.equal(rcMd, 0);
-    assert.match(outMd.text(), /\| 2026-01-05 \| 3 \| 2 \| 2\.8 \| 1 \| 1\.4 \| 0 \| 0% \|/);
-    assert.match(outMd.text(), /\| Window \| 6 \| 5\.5 \| 18 \| 2\.75 \| 9 \| 1 \| 16\.7% \|/);
+    const md = runMain(["--repo", dir, "--snapshot", snapPath, "--format", "md"], { ghRunner: failGh });
+    assert.equal(md.rc, 0);
+    assert.match(md.text, /\| 2026-01-05 \| 3 \| 2 \| 2\.8 \| 1 \| 1\.4 \| 0 \| 0% \|/);
+    assert.match(md.text, /\| Window \| 6 \| 5\.5 \| 18 \| 2\.75 \| 9 \| 1 \| 16\.7% \|/);
 
-    const outHandoff = makeWriter();
-    const rcHandoff = main(["--repo", dir, "--snapshot", snapPath, "--json", "--unattended"], { ghRunner: failGh, stdout: outHandoff, stderr: makeWriter() });
-    assert.equal(rcHandoff, 0);
-    const env = JSON.parse(outHandoff.text());
+    const handoff = runMain(["--repo", dir, "--snapshot", snapPath, "--json", "--unattended"], { ghRunner: failGh });
+    assert.equal(handoff.rc, 0);
+    const env = JSON.parse(handoff.text);
     assert.equal(env.schema_version, "candidate-handoff/v1");
     assert.equal(env.status, "ok");
     assert.deepEqual(env.producer, {
@@ -207,7 +211,7 @@ test("offline --snapshot CLI emits JSON, Markdown, and candidate-handoff/v1 with
       assert.equal(c.metrics.revert_pr_rate, 0.1667);
       assert.match(c.evidence, /revert PRs/);
     }
-    assert.equal(/author|committer|reviewer|login/i.test(`${outJson.text()}\n${outMd.text()}\n${outHandoff.text()}`), false);
+    assert.equal(/author|committer|reviewer|login/i.test(`${json.text}\n${md.text}\n${handoff.text}`), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -266,26 +270,18 @@ test("fetchSnapshot adaptively splits overflowing slices, respects CALL_BUDGET, 
   limited.ghCall(["api", "graphql"]);
   assert.throws(() => limited.ghCall(["api", "graphql"]), BudgetExhausted);
 
-  const attendedBudget = fetchSnapshot({
-    repo: "example-org/example-repo",
-    since,
-    until,
-    budget: 2,
-    ghRunner: () => JSON.stringify({ data: { search: { issueCount: 1500, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }),
-  });
-  assert.ok(attendedBudget.gaps.some((g) => g.code === "call-budget-exhausted"));
-  assert.ok(attendedBudget.gaps.some((g) => g.code === "ready-to-merge-budget-skipped"));
-
-  const unattendedBudget = fetchSnapshot({
-    repo: "example-org/example-repo",
-    since,
-    until,
-    budget: 2,
-    unattended: true,
-    ghRunner: () => JSON.stringify({ data: { search: { issueCount: 1500, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }),
-  });
-  assert.ok(unattendedBudget.gaps.some((g) => g.code === "call-budget-exhausted"));
-  assert.ok(unattendedBudget.gaps.some((g) => g.code === "ready-to-merge-budget-skipped"));
+  for (const unattended of [false, true]) {
+    const { gaps } = fetchSnapshot({
+      repo: "example-org/example-repo",
+      since,
+      until,
+      budget: 2,
+      unattended,
+      ghRunner: () => JSON.stringify({ data: { search: { issueCount: 1500, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }),
+    });
+    assert.ok(gaps.some((g) => g.code === "call-budget-exhausted"), `unattended: ${unattended}`);
+    assert.ok(gaps.some((g) => g.code === "ready-to-merge-budget-skipped"), `unattended: ${unattended}`);
+  }
 });
 
 test("attended BudgetExhausted returns partial PRs as a Markdown table with PARTIAL notice and exits 0", () => {
@@ -323,18 +319,11 @@ test("attended BudgetExhausted returns partial PRs as a Markdown table with PART
       }
       throw new Error("should not run after budget is exhausted");
     };
-    const out = makeWriter();
-    const err = makeWriter();
-    const rc = main(["--repo", dir, "--since", "2026-01-05", "--until", "2026-01-18", "--format", "md"], {
-      budget: 1,
-      ghRunner: partialGh,
-      stdout: out,
-      stderr: err,
-    });
+    const { rc, text } = runMain([...windowArgs(dir), "--format", "md"], { budget: 1, ghRunner: partialGh });
     assert.equal(rc, 0);
-    assert.match(out.text(), /PARTIAL \(call-budget-exhausted\):/);
-    assert.match(out.text(), /\| 2026-01-05 \| 2 \| 5 \| 5\.8 \| 5 \| 5\.8 \| 0 \| 0% \|/);
-    assert.match(out.text(), /\| Window \| 2 \| 5 \| 5\.8 \| 5 \| 5\.8 \| 0 \| 0% \|/);
+    assert.match(text, /PARTIAL \(call-budget-exhausted\):/);
+    assert.match(text, /\| 2026-01-05 \| 2 \| 5 \| 5\.8 \| 5 \| 5\.8 \| 0 \| 0% \|/);
+    assert.match(text, /\| Window \| 2 \| 5 \| 5\.8 \| 5 \| 5\.8 \| 0 \| 0% \|/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -350,26 +339,26 @@ test("RateLimited and missing forge access exit non-zero interactively and emit 
       throw new Error("gh auth required");
     };
 
-    assert.equal(main(["--repo", dir, "--since", "2026-01-05", "--until", "2026-01-18"], { ghRunner: rateLimitedGh, stdout: makeWriter(), stderr: makeWriter() }), 3);
-    assert.equal(main(["--repo", dir, "--since", "2026-01-05", "--until", "2026-01-18"], { ghRunner: missingForgeGh, stdout: makeWriter(), stderr: makeWriter() }), 1);
+    assert.equal(runMain(windowArgs(dir), { ghRunner: rateLimitedGh }).rc, 3);
+    assert.equal(runMain(windowArgs(dir), { ghRunner: missingForgeGh }).rc, 1);
 
-    const outRl = makeWriter();
-    assert.equal(main(["--repo", dir, "--since", "2026-01-05", "--until", "2026-01-18", "--unattended", "--json"], { ghRunner: rateLimitedGh, stdout: outRl, stderr: makeWriter() }), 0);
-    const envRl = JSON.parse(outRl.text());
+    const rateLimited = runMain([...windowArgs(dir), "--unattended", "--json"], { ghRunner: rateLimitedGh });
+    assert.equal(rateLimited.rc, 0);
+    const envRl = JSON.parse(rateLimited.text);
     assert.equal(envRl.schema_version, "candidate-handoff/v1");
     assert.equal(envRl.status, "gap");
     assert.deepEqual(envRl.candidates, []);
     assert.equal(envRl.gaps[0].code, "rate-limited");
 
-    const outMf = makeWriter();
-    assert.equal(main(["--repo", dir, "--since", "2026-01-05", "--until", "2026-01-18", "--unattended", "--handoff-json"], { ghRunner: missingForgeGh, stdout: outMf, stderr: makeWriter() }), 0);
-    const envMf = JSON.parse(outMf.text());
+    const missingForge = runMain([...windowArgs(dir), "--unattended", "--handoff-json"], { ghRunner: missingForgeGh });
+    assert.equal(missingForge.rc, 0);
+    const envMf = JSON.parse(missingForge.text);
     assert.equal(envMf.status, "gap");
     assert.equal(envMf.gaps[0].code, "forge-unavailable");
 
-    const outPlain = makeWriter();
-    assert.equal(main(["--repo", dir, "--since", "2026-01-05", "--until", "2026-01-18", "--unattended", "--format", "json"], { ghRunner: missingForgeGh, stdout: outPlain, stderr: makeWriter() }), 0);
-    const plain = JSON.parse(outPlain.text());
+    const plainRun = runMain([...windowArgs(dir), "--unattended", "--format", "json"], { ghRunner: missingForgeGh });
+    assert.equal(plainRun.rc, 0);
+    const plain = JSON.parse(plainRun.text);
     assert.equal(plain.gaps[0].code, "forge-unavailable");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -391,17 +380,30 @@ test("searchMergedSlices records truncation at minimum slice width and usage err
 
   const dir = mkdtempSync(join(tmpdir(), "prct-use-"));
   try {
-    const checkUsage = (args) => assert.equal(main(args, { stdout: makeWriter(), stderr: makeWriter() }), 2, args.join(" "));
+    const checkUsage = (args) => assert.equal(runMain(args).rc, 2, args.join(" "));
     checkUsage(["--unknown"]);
     checkUsage(["--repo", join(dir, "nope")]);
     checkUsage(["--repo", dir, "--bucket", "day"]);
     checkUsage(["--repo", dir, "--format", "csv"]);
     checkUsage(["--repo", dir, "--json", "--format", "md"]);
     checkUsage(["--repo", dir, "--since", "2026/01/05"]);
+    checkUsage(["--repo", dir, "--since", "2026-02-31", "--until", "2026-04-01"]);
     checkUsage(["--repo", dir, "--since", "2026-02-01", "--until", "2026-01-01"]);
     checkUsage(["--repo", dir, "--json", "--handoff-json"]);
     checkUsage(["--repo", dir, "--unattended", "--unattended"]);
     checkUsage(["fetch", "--repo", dir]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("both report scripts run through a symlinked path", () => {
+  const dir = mkdtempSync(join(tmpdir(), "prct-link-"));
+  try {
+    const link = join(dir, "scripts");
+    symlinkSync(import.meta.dirname, link, "junction");
+    assert.match(execFileSync(process.execPath, [join(link, "pr-cycle-time.mjs"), "--help"], { encoding: "utf8" }), /pr-cycle-time/);
+    assert.throws(() => execFileSync(process.execPath, [join(link, "merge-risk-failures.mjs"), "--unknown"], { stdio: "pipe" }), { status: 2 });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

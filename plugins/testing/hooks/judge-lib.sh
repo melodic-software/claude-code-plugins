@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # globals shared with the sourcing script
+# shellcheck disable=SC2034,SC2154 # outside-limit: the sourcing script sets DATA and reads the JUDGE_* values
 
 judge::num() {
   if [[ "$2" =~ ^[0-9]{1,6}$ ]]; then printf -v "$1" '%d' "$((10#$2))"; else printf -v "$1" '%d' "$3"; fi
@@ -86,7 +86,9 @@ judge::derive() {
   fi
   judge::file_repo "$file"
   root="${FREPO:-${CLAUDE_PROJECT_DIR:-}}"
-  for cfg in "$root/docs/conventions/testing.yaml" "$root/docs/conventions/testing.md" \
+  for cfg in "$root/config/testing.yaml" "$root/config/testing.md" \
+    "$root/config/testing.local.yaml" \
+    "$root/docs/conventions/testing.yaml" "$root/docs/conventions/testing.md" \
     "$root/docs/conventions/testing.local.yaml"; do
     [[ -f "$cfg" ]] && cfgs+=("$cfg")
   done
@@ -221,37 +223,7 @@ judge::harvest() {
   JUDGE_MUTED=0
   [[ -f "$raw.keys" ]] || return 1
   [[ -n "${2:-}" || -s "$raw" ]] || return 1
-  out="$(jq -rn --slurpfile meta "$raw.keys" --rawfile raw "$raw" --arg forced "${2:-}" --arg fkind "${3:-}" '
-    $meta[0] as $m
-    | (if $forced != "" then {reason: $forced, kind: $fkind}
-       else ($raw | fromjson? // {}) as $e
-       | if ($e | type) != "object" then null
-         elif $e.subtype == "error_max_budget_usd" then {reason: "the judge hit its $\($m.budget) malfunction budget", kind: "budget"}
-         elif ($e.result | type) == "string" then
-           ($e.result | (index("{") // -1) as $i | (rindex("}") // -1) as $j
-             | if $i < 0 or $j < $i then null else .[$i:$j + 1] | fromjson? end) as $v
-           | if ($v | type) == "object" then {verdicts: [$v.verdicts[]? | objects],
-               denied: (($e.permission_denials | arrays | length > 0) // false)} else null end
-         else null end end) as $r
-    | if $r == null then empty else
-      [$m.keys[] as $k
-       | (if $r.reason then {verdict: "UNKNOWN", reason: $r.reason}
-          else [$r.verdicts[] | select(.name == $k.name and ((.ordinal // $k.ordinal) | tostring) == ($k.ordinal | tostring))][0] end)
-       | select(. != null) | {k: $k, v: .}] as $kv
-      | if $r.denied == true and all($kv[]; .v.verdict | IN("FLAG", "PASS") | not) then "! muted" else
-      $kv[] | .k as $k | .v as $v
-      | ($v.verdict | IN("FLAG", "PASS", "UNKNOWN")) as $ok
-      | (if $ok then $v.verdict else "UNKNOWN" end) as $verdict
-      | "\($k.kh) \({file: $m.file, repo: $m.repo, name: $k.name, ordinal: $k.ordinal, start: $k.start, end: $k.end,
-          verdict: $verdict,
-          evidence: [$v.evidence[]? | strings], source: ($v.source // "" | tostring), diff: ($v.diff // "" | tostring),
-          reason: (if $ok then ($v.reason // "" | tostring) else "the judge returned no valid verdict" end),
-          model: $m.model, effort: $m.effort, blob: ($m.blob // ""), judged_at: (now | todate)}
-        + (if $verdict != "UNKNOWN" then {}
-           elif $r.reason then {reason_kind: $r.kind, origin: ""}
-           elif $ok then {reason_kind: "judge", origin: "UNKNOWN"}
-           else {reason_kind: "invalid", origin: ""} end) | tojson)"
-      end end' 2>/dev/null)" || return 1
+  out="$(jq -rn --slurpfile meta "$raw.keys" --rawfile raw "$raw" --arg forced "${2:-}" --arg fkind "${3:-}" -f "$HOOK_DIR/judge-verdicts.jq" 2>/dev/null)" || return 1
   [[ -n "$out" ]] || return 1
   while read -r kh json; do
     [[ "$kh" == '!' ]] && JUDGE_MUTED=1 && continue
@@ -364,6 +336,8 @@ judge::run() {
   [[ -z "$hint" ]] || prompt+=$'\n'"Changed lines in this file, a hint to where the new tests are: $hint"
   if [[ "$sys" != *"## 1. "* ]]; then
     rc="the judge prompt or test-value section 1 is missing"
+  elif [[ ! -r "$HOOK_DIR/judge-verdicts.jq" ]]; then
+    rc="cannot read $HOOK_DIR/judge-verdicts.jq, so the judge did not run; reinstall the testing plugin"
   else
     here="$PWD"
     cd "$repo" || {
@@ -406,23 +380,18 @@ judge::run() {
 }
 
 judge::quoted_in_repo() {
-  local dir="$1" q
-  shift
-  for q in "$@"; do
-    [[ -n "$dir" && "$q" != *$'\n'* ]] || return 1
-    git -C "$dir" grep --untracked -F -q -e "$q" -- . 2>/dev/null || return 1
-  done
+  [[ -n "$1" && "$2" != *$'\n'* ]] && git -C "$1" grep --untracked -F -q -e "$2" -- . 2>/dev/null
 }
 
 judge::relay_reset() { RELAY=""; }
 judge::relay_reset
 
 judge::comment_only() {
-  local style line body rest hunk=0 open=0 comment new
+  local lead opener="" closer="" line body rest hunk=0 open=0 comment new
   case "${1,,}" in
-    *.js | *.jsx | *.ts | *.tsx | *.mjs | *.cjs | *.mts | *.cts | *.cs | *.go) style=slash ;;
-    *.sh | *.bash | *.bats | *.py) style=pound ;;
-    *.ps1 | *.psm1) style=powershell ;;
+    *.js | *.jsx | *.ts | *.tsx | *.mjs | *.cjs | *.mts | *.cts | *.cs | *.go) lead='//' opener='/*' closer='*/' ;;
+    *.sh | *.bash | *.bats | *.py) lead='#' ;;
+    *.ps1 | *.psm1) lead='#' opener='<#' closer='#>' ;;
     *) return 1 ;;
   esac
   while IFS= read -r line; do
@@ -435,48 +404,21 @@ judge::comment_only() {
         body="${body#"${body%%[![:space:]]*}"}"
         comment=0 new=1
         [[ "${line:0:1}" == - ]] && new=0
-        if [[ -z "$body" ]]; then
+        if [[ -z "$body" || (open -eq 0 && "$body" == "$lead"*) ]]; then
           comment=1
-        elif [[ "$style" == slash ]]; then
-          if ((open)) && [[ "$body" == *\*/* ]]; then
-            rest="${body#*\*/}"
+        elif ((open)) && [[ "$body" != *"$closer"* ]]; then
+          if [[ "$lead" == '#' ]]; then comment=$new; elif [[ "$body" =~ ^\*([[:space:]]|$) ]]; then comment=1; fi
+        elif ((open)) || [[ -n "$opener" && "$body" == "$opener"* ]]; then
+          rest="$body"
+          ((open)) || rest="${body#"$opener"}"
+          if [[ "$rest" == *"$closer"* ]]; then
+            rest="${rest#*"$closer"}"
             [[ -z "${rest//[[:space:]]/}" ]] && comment=1
             ((new)) && open=0
-          elif ((open)); then
-            [[ "$body" =~ ^\*([[:space:]]|$) ]] && comment=1
-          elif [[ "$body" == //* ]]; then
+          else
             comment=1
-          elif [[ "$body" == /\** ]]; then
-            rest="${body#/\*}"
-            if [[ "$rest" == *\*/* ]]; then
-              rest="${rest#*\*/}"
-              [[ -z "${rest//[[:space:]]/}" ]] && comment=1
-            else
-              comment=1
-              ((new)) && open=1
-            fi
+            ((new)) && open=1
           fi
-        elif [[ "$style" == powershell ]]; then
-          if ((open)) && [[ "$body" == *'#>'* ]]; then
-            rest="${body#*'#>'}"
-            [[ -z "${rest//[[:space:]]/}" ]] && comment=1
-            ((new)) && open=0
-          elif ((open)); then
-            ((new)) && comment=1
-          elif [[ "$body" == '<#'* ]]; then
-            rest="${body#'<#'}"
-            if [[ "$rest" == *'#>'* ]]; then
-              rest="${rest#*'#>'}"
-              [[ -z "${rest//[[:space:]]/}" ]] && comment=1
-            else
-              comment=1
-              ((new)) && open=1
-            fi
-          elif [[ "$body" == \#* ]]; then
-            comment=1
-          fi
-        else
-          [[ "$body" == \#* ]] && comment=1
         fi
         [[ "${line:0:1}" == " " ]] || ((comment)) || return 1
         ;;

@@ -1,18 +1,3 @@
-"""Ruleset composition in `babysit_merge.branch_rules`.
-
-`repos/{repo}/rules/branches/{branch}` returns one rule of a given type PER
-RULESET governing the branch, not one rule overall -- the shape classic branch
-protection never produced. These tests pin the fold: every ruleset's contexts
-survive, a context required by two rulesets is reported once, and a rule
-carrying an empty context list cannot erase the contexts an earlier rule
-established (which would flip `baseUnprotected` and silently drop the
-unprotected-base hold on a non-self-authored PR). `pull_request` rules compose
-the same way, folded max/OR so the summary can only ever over-report.
-
-Network is stubbed by monkeypatching `babysit_merge`'s gh seams; no real gh
-process is spawned.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -22,6 +7,7 @@ import pathlib
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar, cast
 from unittest import mock
@@ -46,10 +32,11 @@ def _status_checks_rule(contexts: list[str]) -> dict[str, Any]:
     }
 
 
-NO_REQUIRED_REVIEWS = {
-    "type": "pull_request",
-    "parameters": {"required_approving_review_count": 0},
-}
+def _pull_request_rule(**parameters: Any) -> dict[str, Any]:
+    return {"type": "pull_request", "parameters": parameters}
+
+
+NO_REQUIRED_REVIEWS = _pull_request_rule(required_approving_review_count=0)
 
 
 def _branch_rules(*rules: dict[str, Any]) -> dict[str, object]:
@@ -75,6 +62,21 @@ def _pr(**overrides: Any) -> dict[str, Any]:
     }
     pr.update(overrides)
     return pr
+
+
+def _gate_gh_json(rules: Iterable[dict[str, Any]]) -> Any:
+    def gh_json(args: list[str]) -> Any:
+        if args[0] == "api" and "/compare/" in args[1]:
+            return UP_TO_DATE
+        if args[:2] == ["pr", "view"]:
+            return _pr()
+        if args[0] == "api" and "/rules/branches/" in args[1]:
+            return list(rules)
+        if args[0] == "api":
+            return {"name": "main"}
+        raise AssertionError(f"unexpected gh_json call: {args}")
+
+    return gh_json
 
 
 class BranchRulesUnionsEveryRulesetsContexts(unittest.TestCase):
@@ -106,85 +108,44 @@ class BranchRulesUnionsEveryRulesetsContexts(unittest.TestCase):
 
 
 class PullRequestRulesFoldFailClosed(unittest.TestCase):
-    """`pull_request` composes too; max/OR can only ever hold more, never less."""
-
     def test_the_strictest_approval_count_wins(self) -> None:
         summary = _branch_rules(
-            {
-                "type": "pull_request",
-                "parameters": {"required_approving_review_count": 2},
-            },
+            _pull_request_rule(required_approving_review_count=2),
             NO_REQUIRED_REVIEWS,
         )
         self.assertEqual(summary["requiredApprovingReviews"], 2)
 
     def test_thread_resolution_required_by_any_ruleset_survives(self) -> None:
         summary = _branch_rules(
-            {
-                "type": "pull_request",
-                "parameters": {"required_review_thread_resolution": True},
-            },
+            _pull_request_rule(required_review_thread_resolution=True),
             NO_REQUIRED_REVIEWS,
         )
         self.assertTrue(summary["requireThreadResolution"])
 
     def test_an_unreadable_count_counts_as_one_not_zero(self) -> None:
-        """Every FALSY non-int too -- the shape that keeps re-opening this hole.
-
-        `None` is the realistic one: a ruleset payload carrying the key with a
-        null value. A truthiness test reads all of these as zero, which is the
-        fail-open this fold exists to prevent.
-        """
         for raw in (None, "", 0.0, [], {}, "two", object()):
             with self.subTest(raw=raw):
                 summary = _branch_rules(
-                    {
-                        "type": "pull_request",
-                        "parameters": {"required_approving_review_count": raw},
-                    }
+                    _pull_request_rule(required_approving_review_count=raw)
                 )
                 self.assertEqual(summary["requiredApprovingReviews"], 1)
 
     def test_an_absent_count_is_zero_not_one(self) -> None:
-        """Absence is readable: the rule states no review requirement."""
-        summary = _branch_rules({"type": "pull_request", "parameters": {}})
+        summary = _branch_rules(_pull_request_rule())
         self.assertEqual(summary["requiredApprovingReviews"], 0)
 
     def test_a_readable_count_is_reported_as_an_int(self) -> None:
-        """`bool` is an `int` subclass; it must not leak into the summary."""
         summary = _branch_rules(
-            {
-                "type": "pull_request",
-                "parameters": {"required_approving_review_count": True},
-            }
+            _pull_request_rule(required_approving_review_count=True)
         )
         self.assertIs(type(summary["requiredApprovingReviews"]), int)
         self.assertEqual(summary["requiredApprovingReviews"], 1)
 
 
 class AnEmptyLaterRuleCannotUnprotectTheBase(unittest.TestCase):
-    """The union keeps `baseUnprotected` honest, and with it the merge hold.
-
-    Only the first case regresses. `test_no_context_anywhere_...` passes against
-    the unfixed code too, by design: it is the over-correction guard, pinning
-    that a genuinely context-less base still reports unprotected. Do not count
-    it among the regression tests.
-    """
-
     def _evaluate(self, *rules: dict[str, Any]) -> dict[str, Any]:
-        def gh_json(args: list[str]) -> Any:
-            if args[0] == "api" and "/compare/" in args[1]:
-                return UP_TO_DATE
-            if args[:2] == ["pr", "view"]:
-                return _pr()
-            if args[0] == "api" and "/rules/branches/" in args[1]:
-                return list(rules)
-            if args[0] == "api":
-                return {"name": "main"}
-            raise AssertionError(f"unexpected gh_json call: {args}")
-
         with (
-            mock.patch.object(merge, "gh_json", side_effect=gh_json),
+            mock.patch.object(merge, "gh_json", side_effect=_gate_gh_json(rules)),
             mock.patch.object(merge, "fetch_review_threads", return_value=[]),
         ):
             return merge.evaluate(
@@ -230,10 +191,6 @@ class SlashedBranchNamesAreOnePathSegment(unittest.TestCase):
 
 
 class OneRunSharesTheBaseReads(unittest.TestCase):
-    """With `BABYSIT_RUN_CACHE` named, the base's rules and the default
-    branch are read once per run within `run_cache.MAX_AGE`; a failed read
-    is never shared, and `shared=False` reads the rules fresh."""
-
     RULES: ClassVar[list[Any]] = [_status_checks_rule(CI_GATE)]
 
     def setUp(self) -> None:
@@ -286,9 +243,6 @@ class OneRunSharesTheBaseReads(unittest.TestCase):
 
 
 class AnAttendedGateReadsTheBaseFresh(unittest.TestCase):
-    """Without `--unattended`, a gate run never takes the base's rules or the
-    default branch from the run cache, whatever the cache holds."""
-
     QUEUE: ClassVar[dict[str, Any]] = {"type": "merge_queue", "parameters": {}}
 
     def test_the_rules_and_the_default_branch_are_read_fresh(self) -> None:
@@ -302,22 +256,11 @@ class AnAttendedGateReadsTheBaseFresh(unittest.TestCase):
             merge.run_cache.put(merge.RULES_SECTION, "owner/repo|main", stale)
             merge.run_cache.put("default-branch", "owner/repo", "stale-default")
 
-            def gh_json(args: list[str]) -> Any:
-                if args[0] == "api" and "/compare/" in args[1]:
-                    return UP_TO_DATE
-                if args[:2] == ["pr", "view"]:
-                    return _pr()
-                if args[0] == "api" and "/rules/branches/" in args[1]:
-                    return list(fresh)
-                if args[0] == "api":
-                    return {"name": "main"}
-                raise AssertionError(f"unexpected gh_json call: {args}")
-
             argv = ["babysit_merge.py", f"owner/repo#{PR_NUMBER}"]
             out = io.StringIO()
             with (
                 mock.patch.object(sys, "argv", [*argv, "--allowed-owners", "owner"]),
-                mock.patch.object(merge, "gh_json", side_effect=gh_json),
+                mock.patch.object(merge, "gh_json", side_effect=_gate_gh_json(fresh)),
                 mock.patch.object(merge, "resolve_authors", return_value=[]),
                 mock.patch.object(merge, "fetch_review_threads", return_value=[]),
                 mock.patch.object(merge, "fetch_pull_request_reviews", return_value=[]),

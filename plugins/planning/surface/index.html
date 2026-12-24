@@ -109,16 +109,14 @@ header.top{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;border-botto
 .cline.old #clText{color:var(--faint)}
 .wline{flex:0 1 auto;white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip}
 .notice{display:flex;gap:8px;align-items:center;margin-left:auto;border:1px solid var(--chg);background:var(--chg-soft);border-radius:6px;padding:3px 8px;max-width:55%;white-space:nowrap}
-.notice[hidden]{display:none}
 .notice span{overflow:hidden;text-overflow:ellipsis}
 #reBanner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}
-#reBanner[hidden],#oldServer[hidden],.ntoast[hidden],.ctx[hidden],.handoff[hidden]{display:none}
+.notice[hidden],.cons[hidden],.nfull[hidden],#reBanner[hidden],#oldServer[hidden],.ntoast[hidden],.ctx[hidden],.handoff[hidden]{display:none}
 #ledgerLine.synced{border-color:var(--line-strong);color:var(--muted);background:var(--panel)}
 .ctx{font:500 12.5px/1 var(--mono);font-variant-numeric:tabular-nums;padding:6px 10px;border-radius:999px;border:1px solid var(--accent);color:var(--link);background:var(--accent-soft);white-space:nowrap}
 abbr.term{text-decoration:underline dotted;text-underline-offset:2px;cursor:help}
 dl.terms{margin:8px 0}dl.terms dt{font-weight:600;margin-top:8px}dl.terms dd{margin:2px 0 0}
 .cons{margin-top:6px;font-size:13.5px;overflow-wrap:anywhere}
-.cons[hidden]{display:none}
 .cons summary{cursor:pointer;font-weight:600;color:var(--muted)}
 .cons ul,.cons ol{margin:4px 0 0;padding-left:20px}
 .cons li > b{font:600 12.5px var(--mono);margin-right:6px}
@@ -648,13 +646,16 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   const serverOld = data => BUILD.includes("%%") || BUILD !== (data.pluginVersion || "") + " " + (data.sourceHash || "");
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  const byIdCmp = (a, b) => String(a.id).localeCompare(String(b.id), undefined, {numeric: true});
-  const idCmp = (a, b) => String(a).localeCompare(String(b), undefined, {numeric: true});
+  const reEsc = k => String(k).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const ID_ORDER = new Intl.Collator(undefined, {numeric: true});
+  const idCmp = (a, b) => ID_ORDER.compare(String(a), String(b));
+  const byIdCmp = (a, b) => idCmp(a.id, b.id);
   const fmt = iso => { const d = new Date(iso); return isNaN(d) ? String(iso || "") : d.toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}); };
   const fmtT = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}); };
   const NOTE_FOLD_AT = 5;
   const trunc = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "..." : s; };
   const LABEL = {open: "Open", accept: "Accepted", hedged: "Hedged", alt: "Alternative", own: "Own answer", defer: "Deferred", wait: "Pending research", need: "Needs your answer", sup: "Superseded", arch: "Archived", prop: "Proposed"};
+  const decisionLabel = d => (LABEL[d.decision] || "") + (d.decision === "alt" ? " (" + d.alt + ")" : "");
   const DEC = new Set(["accept", "alt", "own", "defer", "hedged", "reopen"]);
   const SUMMARY = "__summary";
   const DEFAULTS = {shortcuts: true, undoSeconds: 5, checkpoint: 0, density: "compact", minText: 14, displayName: "You", waitTimeout: 90, staleDepth: "direct", port: 0, openBrowser: true, leaseTimeout: 600, settleQuiet: 10, settleBurst: 30, readingWindow: 180, frontierLock: "confirm", requireDepends: false, orderThreshold: 25};
@@ -688,26 +689,33 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     ["u", "Undo, during the undo window"], ["/", "Search the questions: Enter jumps to a number (100 opens Q100), words filter the list"], ["s", "Filter: the Show list"], ["?", "This sheet"]];
   const LOADED_AT = Date.now();
 
-  const S = {doc: {meta: {}, groups: [], questions: [], visuals: [], notes: []}, resp: {seq: 0, responses: {}, history: {}, events: []},
-    listener: {state: "idle"}, online: false, session: "", sel: null, pick: new Set(), busy: false, toast: "", toastBad: false, toastUndo: false,
+  const S = {doc: {meta: {}, groups: [], questions: [], visuals: [], notes: []}, resp: {seq: 0, responses: {}, history: {}, events: []}, eventBySeq: new Map(), handled: new Set(),
+    listener: {state: "idle"}, online: false, session: "", sel: null, pick: new Set(), busy: false, toast: "", toastBad: false,
     view: "groups", filter: "all", search: "", fly: null, pinned: null, railHidden: false, vtab: null, api: 1, settings: {}, watchSeq: 0, stateAt: 0,
     instance: "", restarted: false, finished: null, need: null, actKeys: null,
-    armed: null, snap: {}, conflict: null, undo: null, propEdit: null, propDraft: null, propMsg: null, revs: null, loaded: false, replies: {}, noteSeen: 0, noteToast: "", noteQueued: [], noteOpen: new Set(), moreShut: new Set(), liteOpen: new Set(), hiddenBase: null, vfiles: {}, gal: {a: null, b: null, on: false}};
+    armed: null, snap: {}, conflict: null, undo: null, propEdit: null, propDraft: null, propMsg: null, revs: null, loaded: false, replies: {}, noteSeen: 0, noteToast: "", noteQueued: [], actNew: new Set(), noteOpen: new Set(), moreShut: new Set(), liteOpen: new Set(), hiddenBase: null, vfiles: {}, gal: {a: null, b: null, on: false}};
   let Q = {};
 
-  const lsGet = (k, d) => { try { const v = localStorage.getItem("iv2:" + S.session + ":" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
-  const lsSet = (k, v) => { try { if (v === undefined || v === null) localStorage.removeItem("iv2:" + S.session + ":" + k); else localStorage.setItem("iv2:" + S.session + ":" + k, JSON.stringify(v)); } catch (e) {} };
-  const finLoad = () => { try { return JSON.parse(localStorage.getItem("iv2:finish") || "null"); } catch (e) { return null; } };
-  const hoLoad = () => { try { return JSON.parse(localStorage.getItem("iv2:handoff") || "null"); } catch (e) { return null; } };
-  const hoSave = v => { try { if (v) localStorage.setItem("iv2:handoff", JSON.stringify(v)); else localStorage.removeItem("iv2:handoff"); } catch (e) {} };
-  const finSave = v => { try { if (v) localStorage.setItem("iv2:finish", JSON.stringify(v)); else localStorage.removeItem("iv2:finish"); } catch (e) {} };
-  function localSettings(){ try { return JSON.parse(localStorage.getItem("iv2:settings") || "{}") || {}; } catch (e) { return {}; } }
-  function setLocal(k, v){ const o = localSettings(); if (v === undefined) delete o[k]; else o[k] = v; try { localStorage.setItem("iv2:settings", JSON.stringify(o)); } catch (e) {} applySettings(); }
+  const storeGet = (name, d) => { try { const v = localStorage.getItem("iv2:" + name); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const storeSet = (name, v) => { try { if (v === undefined || v === null) localStorage.removeItem("iv2:" + name); else localStorage.setItem("iv2:" + name, JSON.stringify(v)); } catch (e) {} };
+  const lsGet = (k, d) => storeGet(S.session + ":" + k, d);
+  const lsSet = (k, v) => storeSet(S.session + ":" + k, v);
+  function keepLatest(name, field, value){
+    const kept = storeGet(name, null);
+    if (!value) { if (kept) storeSet(name, null); return; }
+    if (!kept || kept.session !== S.session || (kept[field] || {}).at !== value.at) storeSet(name, {session: S.session, [field]: value});
+  }
+  const setFilter = v => { S.filter = v; lsSet("filter", v); };
+  const setRailHidden = v => { S.railHidden = v; lsSet("railHidden", v); };
+  const toggleRail = () => { setRailHidden(!S.railHidden); renderFly(); };
+  const localSettings = () => storeGet("settings", {}) || {};
+  function setLocal(k, v){ const o = localSettings(); if (v === undefined) delete o[k]; else o[k] = v; storeSet("settings", o); applySettings(); }
   function setting(k){ const l = localSettings(); return k in l ? l[k] : S.settings[k] ? S.settings[k].value : DEFAULTS[k]; }
   function settingSrc(k){ return k in localSettings() ? "this browser" : (S.settings[k] || {}).layer || "default"; }
   const who = () => setting("displayName") || "You";
 
   const roundOf = q => (S.doc.rounds || []).find(x => (x.stage || "") === (q.stage || "") && x.round === (q.round || 1));
+  const roundKey = q => (q.stage || "") + ":" + (q.round || 1);
   const SWEEP = "Sweep: reconciling earlier answers";
   const sweepChip = q => (roundOf(q) || {}).kind === "sweep" ? '<span class="chip plain" title="' + SWEEP + '">Sweep</span>' : "";
   const roundQs = q => S.doc.questions.filter(x => (x.stage || "") === (q.stage || "") && (x.round || 1) === (q.round || 1)).sort(byIdCmp);
@@ -733,14 +741,15 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     }).join("") + "</section>";
   }
   function refHtml(id){ const q = Q[id]; return '<button type="button" class="ref" data-q="' + esc(id) + '"><b>' + esc(id) + '</b>' + esc(q ? (q.short || q.title) : "unknown") + '</button>'; }
+  const NO_TERMS = [];
   let termMemo = {key: null, re: null, defs: {}};
   const QID = /^[A-Z]{1,3}\d{1,4}$/;
   function termMemoOf(){
-    const g = (S.doc && S.doc.glossary) || [], key = JSON.stringify(g);
-    if (termMemo.key !== key) {
+    const g = (S.doc && S.doc.glossary) || NO_TERMS;
+    if (termMemo.key !== g) {
       const defs = {}; g.forEach(t => { defs[t.term] = t.definition; });
-      const names = Object.keys(defs).sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-      termMemo = {key, defs, re: new RegExp((names.length ? "(?<![\\w-])(?:" + names.join("|") + ")(?![\\w-])|" : "") + "\\b([A-Z]{1,3}\\d{1,4})\\b", "g")};
+      const names = Object.keys(defs).sort((a, b) => b.length - a.length).map(reEsc);
+      termMemo = {key: g, defs, re: new RegExp((names.length ? "(?<![\\w-])(?:" + names.join("|") + ")(?![\\w-])|" : "") + "\\b([A-Z]{1,3}\\d{1,4})\\b", "g")};
     }
     return termMemo;
   }
@@ -831,7 +840,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   }
   const waitText = q => (stateOf(q) === "need" ? "Needs your answer: " : "Pending research: ") + (q.waitsOn || "");
   function parents(q){ return [...new Set([...(q.dependsOn || []), ...(q.followUpOf ? [q.followUpOf] : [])])].filter(id => Q[id] && id !== q.id); }
-  const isHandled = seq => seq <= (S.doc.handledSeq || 0) || (S.doc.handled || []).includes(seq) || !!(events().find(e => e.seq === seq) || {}).autoHandled;
+  const isHandled = seq => seq <= (S.doc.handledSeq || 0) || S.handled.has(seq) || !!(S.eventBySeq.get(seq) || {}).autoHandled;
   const queued = () => S.online && !stalled() && pending().some(delivered) ? " Queued, Claude is busy." : "";
   const delivered = e => !!e.deliveredAt || (S.watchSeq > 0 && e.seq <= S.watchSeq) || isHandled(e.seq);
   const events = () => S.resp.events || [];
@@ -840,9 +849,13 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   function pending(){ return events().filter(e => !isHandled(e.seq) && !e.withdrawn); }
   function lastEventSeq(id){ let s = 0; for (const e of events()) if (e.id === id && e.seq > s) s = e.seq; return s; }
   const answered = (q, seq) => isHandled(seq) || (q.history || []).some(h => h.by === "claude" && h.replyTo >= seq);
-  function lastDecisionSeq(id){ let s = 0; for (const e of events()) if (e.id === id && DEC.has(e.kind) && !e.withdrawn && e.seq > s) s = e.seq; return s; }
+  function lastDecision(id){
+    let ev = null; for (const e of events()) if (e.id === id && DEC.has(e.kind) && !e.withdrawn && (!ev || e.seq > ev.seq)) ev = e;
+    return ev;
+  }
+  const lastDecisionSeq = id => (lastDecision(id) || {}).seq || 0;
   function aheadOf(q){
-    let ev = null; for (const e of events()) if (e.id === q.id && DEC.has(e.kind) && !e.withdrawn && (!ev || e.seq > ev.seq)) ev = e;
+    const ev = lastDecision(q.id);
     return ev && ev.kind !== "reopen" ? ev.outOfOrder || [] : [];
   }
   const isCons = id => /^C[0-9]+$/.test(id);
@@ -875,7 +888,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     return {all, acc: all.filter(q => stateOf(q) === "accept")};
   }
   const noteOf = q => String((decisionOf(q) || {}).text || "").trim();
-  const auditSent = q => { let ev = null; for (const e of events()) if (e.id === q.id && DEC.has(e.kind) && !e.withdrawn && (!ev || e.seq > ev.seq)) ev = e; return !!(ev && ev.auditSeq); };
+  const auditSent = q => !!(lastDecision(q.id) || {}).auditSeq;
   function auditSplit(acc){
     const why = q => noteOf(q) ? "it carries a note, which the check does not send" : afterAnswer(q) ? "Claude changed it after your answer" : auditSent(q) ? "already sent for checking" : "";
     return [acc.filter(q => !why(q)), acc.filter(why).map(q => q.id + " (" + why(q) + ")")];
@@ -891,18 +904,18 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const h = historyOf(q).find(x => x.by !== "claude" || talks(x));
     if (!h || h.by !== "claude") return false;
     if (!h.replyTo) return h.kind !== "revise";
-    return !!events().find(e => e.seq === h.replyTo && (e.kind === "ask" || e.kind === "rephrase"));
+    return ["ask", "rephrase"].includes((S.eventBySeq.get(h.replyTo) || {}).kind);
   }
   const WORDING = new Set(["title", "short"]);
   const wordingOnly = h => h.kind === "revise" && (Array.isArray(h.changed) ? h.changed.length > 0 && h.changed.every(f => WORDING.has(f)) : /^Revised (?:title|short)(?:, (?:title|short))*\.$/.test(String(h.text || "")));
   function afterAnswer(q){
-    const d = counted(q), recorded = x => x.kind !== "revise" && events().some(e => e.seq === x.replyTo && DEC.has(e.kind));
+    const d = counted(q), recorded = x => x.kind !== "revise" && DEC.has((S.eventBySeq.get(x.replyTo) || {}).kind);
     const h = d && historyOf(q).find(x => talks(x) && !recorded(x) && !wordingOnly(x));
     return h && String(h.at) > String(d.updatedAt) ? h : null;
   }
   const waitingReply = q => events().some(e => e.id === q.id && (e.kind === "ask" || e.kind === "rephrase") && !e.withdrawn && !answered(q, e.seq));
   const afterText = h => h.kind === "revise" ? "Revised after your answer - review" : "Replied after your answer " + fmtT(h.at);
-  const answerLine = q => { const d = counted(q); return d ? "You answered " + LABEL[d.decision] + (d.decision === "alt" ? " (" + d.alt + ")" : "") + " at " + fmtT(d.updatedAt) : ""; };
+  const answerLine = q => { const d = counted(q); return d ? "You answered " + decisionLabel(d) + " at " + fmtT(d.updatedAt) : ""; };
   const needsYou = q => (isOpen(stateOf(q)) && !upLock(q).length) || isStale(q) || (live(q) && (unansweredReply(q) || !!afterAnswer(q)));
   const parentMet = p => { const st = stateOf(Q[p]); return isAnswered(st) || st === "arch"; };
   const blocked = q => stateOf(q) === "need" || upOf(q).some(p => !parentMet(p));
@@ -935,7 +948,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   const basisLabel = q => { const m = String(q.basis || "").match(/^\s*(?:basis\s*:\s*)?\**(verified|judgment)\b|(?:^|[.!?;(\n]|\s-)\s*\**(?:basis\s*:\s*)?(verified|judgment)\**(?:\s*:[^\n]*)?[.)]*\s*$/i); return m ? (m[1] || m[2]).toLowerCase() : ""; };
   const withheld = q => Object.is(q.withheld, true);
   const lightningOn = () => (S.doc.meta || {}).style === "lightning";
-  /** The lightning card's summary: the answer in a few words, its basis, the other options' letters and the labeled lines. */
   function liteHtml(q){
     const L = QuestionShape.lightning(q);
     let line = (L.major ? '<span class="lite-major">(major)</span> ' : "") + "<b>" + esc(L.status === "rec" ? L.rec : L.status === "withheld" ? "Withheld" : "No recommendation") + "</b>";
@@ -998,11 +1010,11 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
       if (un.length) secs[un.includes(qs[0]) ? "unshift" : "push"]({key: "g:-", title: "Ungrouped", items: un, lock: []});
     } else if (S.view === "rounds") {
       const stages = Object.keys((S.doc.meta || {}).stages || {}), keys = [];
-      rest.forEach(q => { const k = (q.stage || "") + ":" + (q.round || 1); if (!keys.includes(k)) keys.push(k); });
+      rest.forEach(q => { const k = roundKey(q); if (!keys.includes(k)) keys.push(k); });
       const seen = [], rank = st => stages.includes(st) ? stages.indexOf(st) : stages.length + seen.indexOf(st);
       keys.forEach(k => { const st = k.split(":")[0]; if (!stages.includes(st) && !seen.includes(st)) seen.push(st); });
       keys.sort((a, b) => { const [sa, ra] = a.split(":"), [sb, rb] = b.split(":"); return (rank(sa) - rank(sb)) || (ra - rb); });
-      keys.forEach(k => { const items = rest.filter(q => (q.stage || "") + ":" + (q.round || 1) === k); secs.push({key: "r:" + k, round: k, title: roundLabel(items[0]), items, lock: []}); });
+      keys.forEach(k => { const items = rest.filter(q => roundKey(q) === k); secs.push({key: "r:" + k, round: k, title: roundLabel(items[0]), items, lock: []}); });
     }
     if (carried.length) secs.unshift({key: "carry", title: "Still open from earlier rounds", hint: S.view === "rounds" ? "Pinned." : "Pinned. Each also stays in its place below.", items: carried, pin: true, copy: S.view !== "rounds", lock: []});
     const landed = landedIds();
@@ -1033,7 +1045,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (Q[id]) { on.add(id); up(id); down(id); }
     return on;
   }
-  function railItem(q, sec, carry, fresh){
+  function railItem(q, {sec = null, carry = {}, fresh, idPrefix = "qd-", onPath = false}){
     const st = stateOf(q), d = decisionOf(q), chips = [], up = q.state === "upstream-pending" && st !== "arch";
     if (st === "wait" || st === "need") {
       chips.push('<span class="chip s-' + esc(st) + '" title="' + esc(waitText(q)) + '">' + esc(trunc(waitText(q), 60)) + "</span>");
@@ -1052,7 +1064,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (aa) chips.push('<span class="chip hot">' + esc(afterText(aa)) + "</span>");
     if (waitingReply(q)) chips.push('<span class="chip hot">Waiting for Claude\'s reply</span>');
     const sent = lastEventSeq(q.id);
-    if (sent && !answered(q, sent)) chips.push('<span class="chip plain">' + (unheard() && !delivered(events().find(e => e.seq === sent)) ? NOT_LISTENING : "Sent to Claude") + "</span>");
+    if (sent && !answered(q, sent)) chips.push('<span class="chip plain">' + (unheard() && !delivered(S.eventBySeq.get(sent)) ? NOT_LISTENING : "Sent to Claude") + "</span>");
     if (sec && sec.pin && q.group) chips.push('<span class="chip plain">' + esc(groupTitle(q.group)) + "</span>");
     chips.push(addedChip(q));
     const gone = p => Q[p].supersededBy ? " (superseded by " + Q[p].supersededBy + ")" : stateOf(Q[p]) === "arch" ? " (archived)" : "";
@@ -1060,21 +1072,18 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const needs = upOf(q).length ? '<span class="needsrow">' + upOf(q).map(p => '<span class="needs' + (parentMet(p) ? " met" : " unmet") + '">needs ' + esc(p + gone(p)) + (parentMet(p) ? met(p) : "") + "</span>").join("") + "</span>" : "";
     const lc = latestClaude(q), dot = fresh && fresh.has(q.id) && S.sel !== q.id;
     const ttl = String(q.short || q.title).replace(/\[([^\]]+)\]\(https?:\/\/[^\s)]+\)/g, "$1"), name = q.id + ", " + ttl + ", " + (st === "open" && blocked(q) ? (lockMode() === "off" ? "open, blocked" : "open, locked") : stateLabel(q)) + (dot ? ", updated" : "");
-    return '<button class="qbtn st-' + esc(st) + (st === "sup" || q.offPath ? " dim" : up ? " waiting" : "") + (st === "arch" ? " archived" : "") + '" data-q="' + esc(q.id) + '" aria-current="' + (S.sel === q.id) + '" aria-label="' + esc(name) + '" aria-describedby="qd-' + esc(q.id) + '">' +
-      '<span class="qid" title="' + esc(q.id) + '">' + esc(q.id) + '</span><span class="qbody"><span class="qtitle">' + esc(ttl) + '</span><span class="qmore" id="qd-' + esc(q.id) + '">' + needs +
+    return '<button class="qbtn' + (onPath ? " onpath" : "") + " st-" + esc(st) + (st === "sup" || q.offPath ? " dim" : up ? " waiting" : "") + (st === "arch" ? " archived" : "") + '" data-q="' + esc(q.id) + '" aria-current="' + (S.sel === q.id) + '" aria-label="' + esc(name) + '" aria-describedby="' + idPrefix + esc(q.id) + '">' +
+      '<span class="qid" title="' + esc(q.id) + '">' + esc(q.id) + '</span><span class="qbody"><span class="qtitle">' + esc(ttl) + '</span><span class="qmore" id="' + idPrefix + esc(q.id) + '">' + needs +
       '<span class="qmeta">' + chips.join("") + "</span>" + (lc ? '<span class="qprev">Claude: ' + esc(trunc(firstLine(lc.text), 100)) + "</span>" : "") + "</span></span>" +
       (dot ? '<span class="newdot" title="Changed by Claude"></span><span class="vh">, updated</span>' : "") + "</button>";
   }
-  function treeHtml(clickable, fly){
+  function treeHtml(fly){
     const t = treeData(), on = pathOf(t, S.sel), seen = new Set(), fresh = unseenIds();
     const node = id => {
       if (seen.has(id)) return ""; seen.add(id);
       const q = Q[id], kids = (t.kids[id] || []).map(node).join("");
       if (!passes(q) && filtering()) return kids;
-      let h = railItem(q, null, {}, fresh);
-      h = h.replace('class="qbtn', 'class="qbtn' + (on.has(id) && S.sel && S.sel !== SUMMARY ? " onpath" : ""));
-      if (!clickable) h = h.replace("<button", '<button tabindex="-1"');
-      if (fly) h = h.replace(/(id|aria-describedby)="qd-/g, '$1="fqd-');
+      const h = railItem(q, {fresh, idPrefix: fly ? "fqd-" : "qd-", onPath: on.has(id) && S.sel && S.sel !== SUMMARY});
       const also = (t.extra[id] || []).length ? '<div class="also">also after ' + t.extra[id].map(esc).join(", ") + "</div>" : "";
       return "<li>" + h + also + (kids ? '<ul class="tree">' + kids + "</ul>" : "") + "</li>";
     };
@@ -1088,30 +1097,30 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const done = allDone();
     S.pick.forEach(id => { if (!Q[id] || !eligible(Q[id])) S.pick.delete(id); });
     let html = '<button class="sumbtn' + (done ? " done" : "") + '" data-sum="1" aria-current="' + (S.sel === SUMMARY) + '">' + (done ? "All answered: summary and wrap-up" : "Summary and wrap-up") + "</button>";
-    {
-      const {secs, carry} = sections(), op = opened(), fresh = unseenIds(), tree = S.view === "tree";
-      for (const s of secs) {
-        const items = s.items.filter(passes);
-        if (!items.length && filtering()) continue;
-        const {live: liveItems, arch, open: archOpen} = archSplit(s, items);
-        const card = q => { const h = railItem(q, s, carry, fresh); return s.copy ? h.replace(/(id|aria-describedby)="qd-/g, '$1="pqd-') : h; };
-        const li = q => { const pk = s.gid && eligible(q); return "<li" + (pk ? ' class="pickable"' : "") + ">" + (pk ? '<input type="checkbox" class="pick" data-pick="' + esc(q.id) + '" aria-label="Select ' + esc(q.id) + ' to accept"' + (S.pick.has(q.id) ? " checked" : "") + ">" : "") + card(q) + "</li>"; };
-        const o = lsGet("col:" + s.key, null), coll = s.collapsed && !(filtering() && !(o && o.d === s.done));
-        const elig = s.items.filter(q => s.gid ? eligible(q) : op.has(q.id) && eligible(q)), picked = s.gid ? elig.filter(q => S.pick.has(q.id)) : [], aa = s.gid ? 'data-acceptall="' + esc(s.gid) + '"' : s.round ? 'data-acceptround="' + esc(s.round) + '"' : "";
-        html += '<div class="sec' + (s.pin ? " pin" : "") + (s.lock.length ? " locked" : "") + (s.fresh ? " fresh" : "") + '" data-key="' + esc(s.key) + '" data-collapsed="' + coll + '" data-dflt="' + s.done + '">' +
-          '<div class="sec-top"><button class="sec-h" aria-expanded="' + !coll + '"><span class="caret">&#9662;</span><h2>' + esc(s.title) + '</h2><span class="cnt">' + s.open + " open / " + s.items.length + (s.review ? ", " + s.review + " to review" : "") + "</span></button>" +
-          (picked.length ? '<button class="tbtn small" data-acceptsel="' + esc(s.gid) + '" data-submit="1" title="Accept the recommendation on the selected questions">Accept selected (' + picked.length + ")</button>" + '<button class="tbtn small" data-clearpick="1">Clear</button>' : "") +
-          (elig.length && aa && !picked.length ? '<button class="tbtn small" ' + aa + ' data-submit="1" title="' + (s.gid ? "Accept the recommendation on every open question in this group" : "Accept the recommendation on the open questions you have opened here") + '">Accept all (' + elig.length + ")</button>" : "") +
-          (elig.length && s.round && !s.gid ? '<button class="tbtn small" data-auditround="' + esc(s.round) + '" data-submit="1" title="Accept the recommendation on the open questions you have opened here and have agents check the answers">Accept all and have agents check them</button>' : "") + "</div>" +
-          (s.lock.length ? '<div class="lock">Locked: opens after ' + s.lock.map(g => esc(groupTitle(g))).join(", ") + "</div>" : "") +
-          (s.hint ? '<div class="sec-hint">' + (s.hintStale ? '<span class="chip hot" title="This summary was written before questions were added to the group">Stale</span> ' : "") + esc(s.hint) + "</div>" : "") +
-          '<ul class="qlist">' + (items.length ? liveItems.map(li).join("") + (arch.length ? '<li class="archrow"><button class="archtoggle" data-archtoggle="' + esc(s.key) + '" aria-expanded="' + archOpen + '">' + arch.length + " archived</button></li>" + (archOpen ? arch.map(li).join("") : "") : "") : '<li class="empty">None.</li>') + "</ul></div>";
-      }
-      if (tree) html += treeHtml(true);
+    const {secs, carry} = sections(), op = opened(), fresh = unseenIds();
+    let shown = false;
+    for (const s of secs) {
+      const items = s.items.filter(passes);
+      if (!items.length && filtering()) continue;
+      const {live: liveItems, arch, open: archOpen} = archSplit(s, items);
+      shown ||= liveItems.length > 0 || archOpen;
+      const card = q => railItem(q, {sec: s, carry, fresh, idPrefix: s.copy ? "pqd-" : "qd-"});
+      const li = q => { const pk = s.gid && eligible(q); return "<li" + (pk ? ' class="pickable"' : "") + ">" + (pk ? '<input type="checkbox" class="pick" data-pick="' + esc(q.id) + '" aria-label="Select ' + esc(q.id) + ' to accept"' + (S.pick.has(q.id) ? " checked" : "") + ">" : "") + card(q) + "</li>"; };
+      const o = lsGet("col:" + s.key, null), coll = s.collapsed && !(filtering() && !(o && o.d === s.done));
+      const elig = s.items.filter(q => s.gid ? eligible(q) : op.has(q.id) && eligible(q)), picked = s.gid ? elig.filter(q => S.pick.has(q.id)) : [], aa = s.gid ? 'data-acceptall="' + esc(s.gid) + '"' : s.round ? 'data-acceptround="' + esc(s.round) + '"' : "";
+      html += '<div class="sec' + (s.pin ? " pin" : "") + (s.lock.length ? " locked" : "") + (s.fresh ? " fresh" : "") + '" data-key="' + esc(s.key) + '" data-collapsed="' + coll + '" data-dflt="' + s.done + '">' +
+        '<div class="sec-top"><button class="sec-h" aria-expanded="' + !coll + '"><span class="caret">&#9662;</span><h2>' + esc(s.title) + '</h2><span class="cnt">' + s.open + " open / " + s.items.length + (s.review ? ", " + s.review + " to review" : "") + "</span></button>" +
+        (picked.length ? '<button class="tbtn small" data-acceptsel="' + esc(s.gid) + '" data-submit="1" title="Accept the recommendation on the selected questions">Accept selected (' + picked.length + ")</button>" + '<button class="tbtn small" data-clearpick="1">Clear</button>' : "") +
+        (elig.length && aa && !picked.length ? '<button class="tbtn small" ' + aa + ' data-submit="1" title="' + (s.gid ? "Accept the recommendation on every open question in this group" : "Accept the recommendation on the open questions you have opened here") + '">Accept all (' + elig.length + ")</button>" : "") +
+        (elig.length && s.round && !s.gid ? '<button class="tbtn small" data-auditround="' + esc(s.round) + '" data-submit="1" title="Accept the recommendation on the open questions you have opened here and have agents check the answers">Accept all and have agents check them</button>' : "") + "</div>" +
+        (s.lock.length ? '<div class="lock">Locked: opens after ' + s.lock.map(g => esc(groupTitle(g))).join(", ") + "</div>" : "") +
+        (s.hint ? '<div class="sec-hint">' + (s.hintStale ? '<span class="chip hot" title="This summary was written before questions were added to the group">Stale</span> ' : "") + esc(s.hint) + "</div>" : "") +
+        '<ul class="qlist">' + (items.length ? liveItems.map(li).join("") + (arch.length ? '<li class="archrow"><button class="archtoggle" data-archtoggle="' + esc(s.key) + '" aria-expanded="' + archOpen + '">' + arch.length + " archived</button></li>" + (archOpen ? arch.map(li).join("") : "") : "") : '<li class="empty">None.</li>') + "</ul></div>";
     }
+    if (S.view === "tree") html += treeHtml();
     const hiddenByShow = searchTerm() && S.filter !== "all" ? S.doc.questions.filter(q => matchesSearch(q) && !passesShow(q)).length : 0;
     $("searchNote").textContent = hiddenByShow ? hiddenByShow + (hiddenByShow === 1 ? " match is" : " matches are") + " hidden by Show: " + $("filter").selectedOptions[0].textContent + "." : "";
-    if (filtering() && !railOrder().length) html += '<p class="empty">' + (searchTerm() ? "No questions match " + esc('"' + S.search.trim() + '"') + (S.filter !== "all" ? " with this filter" : "") : "No questions match this filter") + "." + (S.filter === "pending" ? " Pending means waiting on research, on another person's answer, on an earlier question, or on Claude's reply." : "") + "</p>";
+    if (filtering() && !(S.view === "tree" ? railOrder().length : shown)) html += '<p class="empty">' + (searchTerm() ? "No questions match " + esc('"' + S.search.trim() + '"') + (S.filter !== "all" ? " with this filter" : "") : "No questions match this filter") + "." + (S.filter === "pending" ? " Pending means waiting on research, on another person's answer, on an earlier question, or on Claude's reply." : "") + "</p>";
     list.innerHTML = html;
     list.scrollTop = top;
     (flashIds || []).forEach(id => list.querySelectorAll('.qbtn[data-q="' + CSS.escape(id) + '"]').forEach(el => el.classList.add("flash")));
@@ -1124,7 +1133,12 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   }
   function railOrder(all){
     const keep = id => all || passes(Q[id]);
-    if (S.view === "tree") { const t = treeData(), pinned = sections().secs.flatMap(s => s.items.map(q => q.id)), out = [], walk = id => { if (out.includes(id)) return; out.push(id); t.kids[id].forEach(walk); }; t.roots.forEach(walk); return pinned.concat(out.filter(id => !pinned.includes(id))).filter(keep); }
+    if (S.view === "tree") {
+      const t = treeData(), out = new Set(sections().secs.flatMap(s => s.items.map(q => q.id))), seen = new Set();
+      const walk = id => { if (seen.has(id)) return; seen.add(id); out.add(id); t.kids[id].forEach(walk); };
+      t.roots.forEach(walk);
+      return [...out].filter(keep);
+    }
 
     return [...new Set(sections().secs.flatMap(s => { const r = archSplit(s, s.items.filter(q => keep(q.id))); return r.live.concat(all || r.open ? r.arch : []).map(q => q.id); }))];
   }
@@ -1158,18 +1172,14 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (!S.online && !S.finished && !S.connFailed) return ["connecting", "Connecting"];
     if (!S.online) return S.finished ? ["rest", "Interview finished: server stopped"] : ["offline", "Connection lost: check the terminal"];
     if (S.finished) return ["rest", "Finished"];
-    const l = S.listener || {}, d = pending().find(delivered);
-    if (!(l.waiters > 0) && (l.lease || l.state === "reading") && !stalled()) {
-      return ["working", d ? "Claude is working on " + subject(d) : "Claude is working"];
-    }
-    if (!(l.waiters > 0)) {
-      const p = pending();
-      if (!p.length) return ["rest", "Idle"];
-      const d = p.find(delivered), ids = [...new Set((d ? [d, ...p.filter(e => e !== d)] : p).map(subject))];
-      const who = ids.length > 3 ? ids.slice(0, 3).join(", ") + " and " + (ids.length - 3) + " more" : ids.join(", ");
-      return ["idle", "Not listening for " + who + ": " + (neverPolled() ? FIRST_WAKE : "type next")];
-    }
-    return ["listening", "Live"];
+    const l = S.listener || {};
+    if (l.waiters > 0) return ["listening", "Live"];
+    const p = pending(), d = p.find(delivered);
+    if ((l.lease || l.state === "reading") && !stalled()) return ["working", d ? "Claude is working on " + subject(d) : "Claude is working"];
+    if (!p.length) return ["rest", "Idle"];
+    const ids = [...new Set((d ? [d, ...p.filter(e => e !== d)] : p).map(subject))];
+    const who = ids.length > 3 ? ids.slice(0, 3).join(", ") + " and " + (ids.length - 3) + " more" : ids.join(", ");
+    return ["idle", "Not listening for " + who + ": " + (neverPolled() ? FIRST_WAKE : "type next")];
   }
   function working(){
     if (!S.online) return "";
@@ -1193,6 +1203,11 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   }
   const workLine = () => S.finished ? "" : working();
   const setHtml = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };
+  function badge(id, panel, label, n, suffix){
+    const b = $(id);
+    b.hidden = !n || S.fly === panel; b.textContent = n;
+    b.parentNode.setAttribute("aria-label", label + (b.hidden ? "" : ", " + n + suffix));
+  }
   function renderHeader(){
     const m = S.doc.meta || {};
     $("eyebrow").textContent = m.eyebrow || (headRound() ? "" : "Interview");
@@ -1218,7 +1233,8 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const cx = S.doc.context, cb = $("ctxBadge"), cl = cx ? cx.percent + "% " + cx.zone : "";
     cb.hidden = !cx; cb.textContent = cl; cb.setAttribute("aria-label", cx ? "Context used: " + cl : "Context used");
     setHtml($("hoBanner"), S.handoff ? "<b>The interview continues:</b> " + esc(S.handoff.text) : ""); $("hoBanner").hidden = !S.handoff;
-    renderNotice(); renderReBanner(); renderNeedToast();
+    const un = unseenActs().filter(needsAct);
+    renderNotice(un); renderReBanner(); renderNeedToast();
     const cons = S.doc.constraints || [];
     const qs = S.doc.questions || [], unchecked = qs.filter(q => (q.changedBy || []).some(isCons)).length;
     $("consPanel").hidden = !cons.length; $("consSum").textContent = "Constraints (" + cons.length + ")" + (unchecked ? ": " + unchecked + (unchecked === 1 ? " recommendation" : " recommendations") + " not re-checked" : qs.some(q => q.checkedAgainst) ? ": recommendations current" : "");
@@ -1226,7 +1242,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const order = (S.doc.answerOrder || []).filter(id => Q[id]);
     $("orderPanel").hidden = !order.length; $("orderSum").textContent = "Answering order (" + order.length + " open): prerequisites first, then the most dependents";
     setHtml($("orderList"), order.map(id => "<li>" + refHtml(id) + "</li>").join(""));
-    const na = openAssumptions(), ac = $("assumeCount"), u = uState(), sure = !!(u && u.alt === "confirm"), unticked = na + (na === 1 ? " commitment" : " commitments");
+    const na = openAssumptions(), ac = $("assumeCount"), sure = uConfirmed(), unticked = na + (na === 1 ? " commitment" : " commitments");
     ac.hidden = !na; ac.classList.toggle("long", sure);
     ac.textContent = sure ? "Understanding confirmed · " + unticked + " unticked; they become named risks unless ticked" : na + " to confirm";
     const owed = S.doc.questions.filter(q => stateOf(q) === "accept" && toConfirm(q)).map(q => q.id + " " + stateLabel(q).toLowerCase());
@@ -1238,26 +1254,21 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const wo = outstanding().length, wc = $("wrapChip");
     wc.hidden = !wo || wrapSent(); wc.textContent = wo + " before wrap-up";
     $("sumBtn").setAttribute("aria-pressed", String(S.sel === SUMMARY));
-    const notes = noteThread(), unread = notes.filter(n => n.by === "claude" && Date.parse(n.at) > S.noteSeen).length, nb = $("noteBadge");
-    nb.hidden = !unread || S.fly === "notes"; nb.textContent = unread;
-    nb.parentNode.setAttribute("aria-label", "Notes to Claude" + (nb.hidden ? "" : ", " + unread + " unread"));
-    const un = unseenActs().filter(needsAct).length, ab = $("actBadge");
-    ab.hidden = !un || S.fly === "activity"; ab.textContent = un;
-    ab.parentNode.setAttribute("aria-label", "Activity" + (ab.hidden ? "" : ", " + un + " new"));
+    badge("noteBadge", "notes", "Notes to Claude", noteThread().filter(n => n.by === "claude" && Date.parse(n.at) > S.noteSeen).length, " unread");
+    badge("actBadge", "activity", "Activity", un.length, " new");
     const away = document.hidden && S.hiddenBase ? acts().filter(e => needsAct(e) && !S.hiddenBase.has(actKey(e))).length : 0;
     document.title = (away > 0 ? "(" + away + ") " : "") + (m.title || "Interview");
-    const vb = $("visBadge"), vn = S.sel && S.sel !== SUMMARY && Q[S.sel] ? visualsFor(Q[S.sel]).length : 0;
-    vb.hidden = !vn || S.fly === "visuals"; vb.textContent = vn;
-    vb.parentNode.setAttribute("aria-label", "Visuals" + (vb.hidden ? "" : ", " + vn));
+    badge("visBadge", "visuals", "Visuals", S.sel && S.sel !== SUMMARY && Q[S.sel] ? visualsFor(Q[S.sel]).length : 0, "");
   }
   const noteLabel = e => /(^|; )note posted/i.test(e.text) ? "Claude posted in Notes" : "Claude replied in Notes";
-  function renderNotice(){
-    const un = unseenActs().filter(needsAct), e = un.filter(x => isRestate(x) && !uState()).pop() || un[un.length - 1], box = $("notice");
+  const goLabel = (notes, tgt) => notes ? "Open Notes" : tgt === SUMMARY ? "Go to the summary" : "Go to " + esc(tgt);
+  function renderNotice(un){
+    const e = un.filter(x => isRestate(x) && !uState()).pop() || un[un.length - 1], box = $("notice");
     box.hidden = !e;
     if (!e) { setHtml(box, ""); return; }
     const more = un.length > 1 ? " (+" + (un.length - 1) + " more)" : "", tgt = actTarget(e);
     setHtml(box, "<span>" + esc(e.notes ? noteLabel(e) : e.text) + esc(more) + "</span>" +
-      (tgt ? '<button class="tbtn small" data-go="' + esc(tgt) + '">' + (e.notes ? "Open Notes" : tgt === SUMMARY ? "Go to the summary" : "Go to " + esc(tgt)) + "</button>" : "") +
+      (tgt ? '<button class="tbtn small" data-go="' + esc(tgt) + '">' + goLabel(e.notes, tgt) + "</button>" : "") +
       '<button class="tbtn small" data-allact="1">All activity</button>');
   }
   function renderReBanner(){
@@ -1274,7 +1285,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   function renderNeedToast(){
     const n = S.need;
     setHtml($("needToast"), n ? "<span>" + esc(n.text) + esc(n.more ? " (+" + n.more + " more)" : "") + "</span>" +
-      (n.tgt ? '<button class="tbtn small" data-ntgo="' + esc(n.tgt) + '">' + (n.notes ? "Open Notes" : n.tgt === SUMMARY ? "Go to the summary" : "Go to " + esc(n.tgt)) + "</button>" : "") +
+      (n.tgt ? '<button class="tbtn small" data-ntgo="' + esc(n.tgt) + '">' + goLabel(n.notes, n.tgt) + "</button>" : "") +
       (canNotify() ? '<button class="tbtn small" data-notify="1">Notify me when this tab is hidden</button>' : "") + '<button class="tbtn small" data-ntdismiss="1">Dismiss</button>' : "");
     $("needToast").hidden = !n;
   }
@@ -1301,7 +1312,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     return base + (h.by === "user-terminal" ? " in the terminal" : "");
   }
   function receipts(seq){
-    const e = events().find(x => x.seq === seq); if (!e) return "";
+    const e = S.eventBySeq.get(seq); if (!e) return "";
     const r = S.replies[seq], out = ['<span class="on">Saved ' + esc(fmtT(e.at)) + "</span>"];
     if (e.withdrawn) out.push("<span>Undone</span>");
     else if (delivered(e)) out.push('<span class="on">Delivered' + (e.deliveredAt ? " " + esc(fmtT(e.deliveredAt)) : "") + "</span>");
@@ -1320,11 +1331,15 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const r = Math.max(0, ...(q.history || []).filter(h => h.by === "claude" && h.pageSeq != null).map(h => h.rev || 0));
     return r || q.contentRev || 0;
   }
+  const histMemo = new WeakMap();
   function historyOf(q){
+    if (histMemo.has(q)) return histMemo.get(q);
     const a = (q.history || []).map(h => Object.assign({}, h));
     const b = (S.resp.history[q.id] || []).map(h => Object.assign({by: "user"}, h));
     const k = h => h.seq || (h.replyTo != null ? h.replyTo + 0.5 : 0);
-    return a.concat(b).sort((x, y) => String(y.at).localeCompare(String(x.at)) || k(y) - k(x));
+    const all = a.concat(b).sort((x, y) => String(y.at).localeCompare(String(x.at)) || k(y) - k(x));
+    histMemo.set(q, all);
+    return all;
   }
   const asked = h => h.by === "claude" && String(h.text).trim() === "Asked.";
   function threadHtml(q){
@@ -1335,7 +1350,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   function visualsFor(q){
     const live = (S.doc.visuals || []).filter(v => !v.archived), byOrder = (a, b) => (a.order || 0) - (b.order || 0);
     if (!q) return live.filter(v => v.scope === "all").sort(byOrder);
-    const scopes = ["all", "question:" + q.id, "group:" + q.group, "round:" + (q.stage || "") + ":" + (q.round || 1)];
+    const scopes = ["all", "question:" + q.id, "group:" + q.group, "round:" + roundKey(q)];
     const own = (q.visuals || []).map(v => typeof v === "string" ? live.find(x => x.id === v) : v).filter(v => v && !v.archived);
     return [...own.map(v => Object.assign({where: "this question"}, v)),
       ...live.filter(v => scopes.includes(v.scope) && !own.includes(v)).map(v => Object.assign({where: v.scope.startsWith("group:") ? "this group" : v.scope === "all" ? "all questions" : v.scope.startsWith("question:") ? "this question" : "this round"}, v))].sort(byOrder);
@@ -1375,6 +1390,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const [a, b] = galPick(imgs), fig = v => { const vb = visualBody(v); return '<figure class="gfig"><figcaption>' + esc(v.title || v.id) + "</figcaption>" + (vb.html || vb.md) + "</figure>"; };
     return '<div class="gpair">' + fig(a) + (S.gal.on ? fig(b) : "") + "</div>";
   }
+  const visualButtons = id => '<button class="tbtn small" data-full="1" aria-keyshortcuts="f">Full screen' + (setting("shortcuts") ? " (f)" : "") + '</button><button class="tbtn small" data-vopen="' + esc(id) + '">Open in new tab</button>';
   function galBody(imgs){
     const [a, b] = galPick(imgs), on = S.gal.on;
     const thumb = v => { const vb = visualBody(v), cur = v.id === a.id, cmp = on && v.id === b.id;
@@ -1383,7 +1399,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
       '<div class="arow"><button class="tbtn small" data-gflip="-1" aria-keyshortcuts="ArrowLeft">Previous</button><button class="tbtn small" data-gflip="1" aria-keyshortcuts="ArrowRight">Next</button>' +
       '<button class="tbtn small" data-gcompare="1" aria-pressed="' + on + '">Compare</button>' +
       (on ? '<label class="kbd">with <select data-gcmp="1">' + imgs.filter(v => v.id !== a.id).map(v => '<option value="' + esc(v.id) + '"' + (v.id === b.id ? " selected" : "") + ">" + esc(v.title || v.id) + "</option>").join("") + "</select></label>" : "") +
-      '<button class="tbtn small" data-full="1" aria-keyshortcuts="f">Full screen' + (setting("shortcuts") ? " (f)" : "") + '</button><button class="tbtn small" data-vopen="' + esc(a.id) + '">Open in new tab</button><span class="kbd">Left and Right flip</span></div>';
+      visualButtons(a.id) + '<span class="kbd">Left and Right flip</span></div>';
   }
   function galRefresh(){
     const inFly = $("fly").contains(document.activeElement);
@@ -1433,7 +1449,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const a = S.armed;
     return a ? cs.find(c => c.kind === a.kind && (c.alt ?? null) === a.alt && !!c.re === a.re && !!c.wn === !!a.wn && !!c.who === !!a.who) : undefined;
   }
-  /** A proposed question's detail: head, card and thread; key is the card without its edit box's text. */
   function proposalParts(q){
     const g = groupById(q.group), from = (q.proposed || {}).fromSeq, edit = S.propEdit === q.id, msg = S.propMsg && S.propMsg.id === q.id ? S.propMsg.text : "";
     const head = '<div class="dhead"><div class="dids"><b>' + esc(q.id) + "</b><span>" + esc(roundLabel(q)) + "</span>" + groupSpan(q, g) + '<span class="chip s-prop">' + LABEL.prop + "</span></div></div>";
@@ -1506,7 +1521,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     else if (upChanged(q)) h += '<div class="lockban" id="upstreamChanged">' + (upLock(q).length ? LOCK_SVG : "") + "<b>Upstream changed, not handled yet:</b> " + upCause(q, ids => ids.map(refHtml).join(" ")) + ", and Claude has not revised or reconfirmed " + esc(q.id) + " yet. " + (upLock(q).length ? "Save stays locked until it does; Ask, Rephrase and Research this still work." : "You can still answer.") + "</div>";
     else if (q.state === "upstream-pending" && st !== "arch") h += '<div class="lockban"><b>Waiting on ' + waitOn(q).map(refHtml).join(" ") + ":</b> an earlier answer on this path changed. Reconfirm " + esc(waitOn(q).join(", ")) + " (under Review), or answer this one anyway.</div>";
     const planned = planChange(q);
-    if (planned && !(d && d.decision && !d.aside)) h += '<div class="banner" id="planban"><b>/planning:plan changed your answer.</b> Was: ' + lineHtml(planned.was) + ". Plan proposes: " + lineHtml(planned.proposes) + ". Reconfirm the proposal or keep yours.</div>";
+    if (planned && !counted(q)) h += '<div class="banner" id="planban"><b>/planning:plan changed your answer.</b> Was: ' + lineHtml(planned.was) + ". Plan proposes: " + lineHtml(planned.proposes) + ". Reconfirm the proposal or keep yours.</div>";
     if (st === "wait") h += '<div class="waitban"><b>Pending research:</b> ' + lineHtml(q.waitsOn) + ". Research in progress" + (fmtT(q.waitingSince) ? ", started " + esc(fmtT(q.waitingSince)) : "") + ". You can answer anyway; it counts once the research returns.</div>";
     if (st === "need") h += '<div class="waitban need"><b>Needs your answer:</b> ' + lineHtml(q.waitsOn) + ".</div>";
     if (q.revising && st !== "arch") h += '<div class="banner"><b>Answer not handled yet.</b> Claude has not handled your answer to this question yet, so it may be revised. You can still answer.</div>';
@@ -1577,21 +1592,22 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const last = lastEventSeq(q.id);
     const st = stateOf(q), off = !live(q), end = q.supersededBy ? chainEnd(q) : "";
     const was = asideRec(q, d);
-    $("cur").innerHTML = was
+    let curHtml = was
       ? '<span class="aside-why" id="reconfirm">Needs your reconfirmation: Claude revised the recommendation after you chose ' + LABEL[d.decision] + ". You accepted: <q>" + esc(trunc(was, 120)) + "</q>" + (d.text ? ", with the note <q>" + esc(trunc(d.text, 80)) + "</q>" : "") + ". It no longer counts until you accept again.</span>" + (off ? "" : '<button class="act primary" data-again="1">Answer again</button>')
       : d && d.decision && d.aside
-      ? '<span class="aside-why">Claude set your earlier answer (' + LABEL[d.decision] + (d.decision === "alt" ? " (" + esc(d.alt) + ")" : "") + (d.text ? ": <q>" + esc(trunc(d.text, 80)) + "</q>" : "") + ") aside" +
+      ? '<span class="aside-why">Claude set your earlier answer (' + esc(decisionLabel(d)) + (d.text ? ": <q>" + esc(trunc(d.text, 80)) + "</q>" : "") + ") aside" +
         (st === "need" ? " because it needs your decision." : ". It no longer counts.") + "</span>" + (off ? "" : '<button class="act primary" data-again="1">Answer again</button>')
       : d && d.decision
-      ? '<span class="chip s-' + esc(d.decision) + '">' + LABEL[d.decision] + (d.decision === "alt" ? " (" + esc(d.alt) + ")" : "") + "</span>" +
+      ? '<span class="chip s-' + esc(d.decision) + '">' + esc(decisionLabel(d)) + "</span>" +
         '<span class="when">' + esc(fmt(d.updatedAt)) + (d.src === "terminal" ? ", in the terminal" : "") + "</span>" + (d.src === "page" && d.seq ? receipts(d.seq) : "") +
         (st === "wait" ? '<span class="kbd">Counts once Claude\'s research on ' + esc(q.id) + " returns.</span>" : "")
       : '<span class="kbd">No decision yet.' + (setting("shortcuts") ? " Number keys pick; Ctrl+Enter saves." : " Ctrl+Enter saves.") + "</span>" + (last ? receipts(last) : "");
-    if (d && !d.aside && d.text) $("cur").innerHTML += '<div class="earlier" id="earlier"><span class="kbd">Your earlier answer</span><q>' + esc(d.text) + "</q></div>";
+    if (d && !d.aside && d.text) curHtml += '<div class="earlier" id="earlier"><span class="kbd">Your earlier answer</span><q>' + esc(d.text) + "</q></div>";
     const rb = d && !d.aside ? readBack(q, d) : null;
-    if (rb) $("cur").innerHTML += '<div class="readback" id="readback"><span class="kbd">Claude read your answer as</span> ' + mdHtml(rb.text) +
+    if (rb) curHtml += '<div class="readback" id="readback"><span class="kbd">Claude read your answer as</span> ' + mdHtml(rb.text) +
       (rb.confirmed ? '<span class="chip s-accept" id="readOk">You confirmed this reading</span>' : '<div class="arow"><button type="button" class="act" data-confirmreading="' + esc(q.id) + '" data-answerseq="' + rb.seq + '" data-readrev="' + rb.rev + '" data-submit="1"' + (can && !off ? "" : " disabled") + ">Confirm reading</button><span class=\"kbd\">Or answer again to correct it.</span></div>") + "</div>";
-    const cs = choicesOf(q), cur = d && d.decision && !d.aside ? cs.find(c => !c.re && c.kind === d.decision && (c.kind !== "alt" || c.alt === d.alt) && !!c.who === personOf(d)) : null;
+    $("cur").innerHTML = curHtml;
+    const kept = counted(q), cs = choicesOf(q), cur = kept ? cs.find(c => !c.re && c.kind === d.decision && (c.kind !== "alt" || c.alt === d.alt) && !!c.who === personOf(d)) : null;
     const letter = c => c.re ? " a" : c.kind === "accept" ? (cs[0].re || c.wn ? "" : " a") : c.kind === "own" ? " o" : c.kind === "defer" && !c.who ? " d" : c.kind === "hedged" ? " h" : "";
     const armed = armedOf(cs);
     const other = c => !c.re && ["own", "defer", "hedged"].includes(c.kind);
@@ -1608,7 +1624,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
       '<button class="act' + (off ? "" : " primary") + '" data-save="1" data-submit="1" aria-keyshortcuts="Control+Enter Meta+Enter"' + (can && !off && armed && !needText && !frozen && !hardLock.length && !ul.length ? "" : " disabled") + ">" + esc(label) + '</button><span class="kbd" id="saveHint">' + (off ? esc(offWhy(q)) : shut ? closedWhy() : frozen ? "Wrapping up" : hardLock.length ? "Locked: answer " + esc(joinIds(hardLock)) + " first" : ul.length ? "Locked: Claude reviews it after " + esc(joinIds(ul)) + " changed" : needText ? (armed.kind === "hedged" ? "Hedged needs a condition" : armed.wn ? "Accept with note needs a note" : armed.who ? "Name who decides in the note" : "Own answer needs a note") : QuestionShape.keyHint("save")) + "</span>" +
       (asks ? '<span class="nudge-q" id="askNudge">This reads as a question. Ask Claude instead?<button class="act soft" data-act="ask" data-submit="1"' + (can ? "" : " disabled") + ">Ask Claude</button></span>" : "") +
       (cut ? '<span class="nudge-q" id="cutNudge">This note looks cut off. Finish it before saving?</span>' : "") +
-      (d && d.decision && !d.aside && !off ? '<span style="flex:1"></span><button class="act" data-act="reopen" data-submit="1" aria-keyshortcuts="r"' + (can && !frozen ? "" : " disabled") + ' title="Keeps your note (r)">Reopen</button>' : "");
+      (kept && !off ? '<span style="flex:1"></span><button class="act" data-act="reopen" data-submit="1" aria-keyshortcuts="r"' + (can && !frozen ? "" : " disabled") + ' title="Keeps your note (r)">Reopen</button>' : "");
     $("talkRow").innerHTML = '<button class="act soft" data-act="ask" data-submit="1" aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"' + (can && text ? "" : " disabled") + ' title="Sends your note as a question (Ctrl+Shift+Enter)">Ask Claude</button>' +
       '<button class="act soft" data-act="rephrase" data-submit="1"' + (can ? "" : " disabled") + ' title="Asks Claude to restate this plainly">Rephrase</button>' +
       (st === "wait"
@@ -1635,7 +1651,8 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     lsSet("draft:" + q.id, ""); $("note").value = ""; Kit.grow($("note")); renderAnswer(); $("note").focus();
   }
 
-  function snapOf(q){ return {rev: crev(q), content: q.contentRev || 0, title: q.title, recommendation: q.recommendation || "", alternatives: (q.alternatives || []).map(a => "(" + a.key + ") " + a.text).join("\n")}; }
+  const altsText = alts => (alts || []).map(a => "(" + a.key + ") " + a.text).join("\n");
+  function snapOf(q){ return {rev: crev(q), content: q.contentRev || 0, title: q.title, recommendation: q.recommendation || "", alternatives: altsText(q.alternatives)}; }
   function wordDiff(a, b, sep){
     const x = String(a || "").split(sep || /(\s+)/), y = String(b || "").split(sep || /(\s+)/);
     if (x.length * y.length > 250000) return "<del>" + esc(a) + "</del> <ins>" + esc(b) + "</ins>";
@@ -1654,17 +1671,21 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   function renderConflict(){
     const c = S.conflict, box = $("conflict");
     if (!c || c.id !== S.sel) { box.hidden = true; box.innerHTML = ""; return; }
+    c.html ??= conflictHtml(c);
+    box.innerHTML = c.html;
+    box.hidden = false;
+  }
+  function conflictHtml(c){
     const old = c.saw || {}, cur = c.data.current || {}, rows = [];
-    const alts = (cur.alternatives || []).map(a => "(" + a.key + ") " + a.text).join("\n");
+    const alts = altsText(cur.alternatives);
     if ((old.title || "") !== (cur.title || "")) rows.push("<div><b>Question</b><div class=\"diff\">" + wordDiff(old.title, cur.title) + "</div></div>");
     if ((old.recommendation || "") !== (cur.recommendation || "")) rows.push("<div><b>Recommendation</b><div class=\"diff\">" + wordDiff(old.recommendation, cur.recommendation) + "</div></div>");
     if ((old.alternatives || "") !== alts) rows.push("<div><b>Alternatives</b><div class=\"diff\">" + wordDiff(old.alternatives, alts) + "</div></div>");
     const dec = c.data.decision;
     if (!rows.length && c.early) rows.push("<div>Claude revised the details below the question.</div>");
     if (!rows.length) rows.push("<div>The decision changed elsewhere" + (dec && dec.decision ? ": now " + esc(LABEL[dec.decision] || dec.decision) : "") + ".</div>");
-    box.innerHTML = "<div><b>" + esc(c.id) + (c.early ? " just changed: review.</b> Your note and choice are kept." : " changed while you were answering.</b> Your note and choice are kept.") + "</div>" + rows.join("") +
+    return "<div><b>" + esc(c.id) + (c.early ? " just changed: review.</b> Your note and choice are kept." : " changed while you were answering.</b> Your note and choice are kept.") + "</div>" + rows.join("") +
       '<div class="arow"><button class="act" data-conflict="new" data-submit="1">Accept new</button><button class="act primary" data-conflict="mine" data-submit="1">Keep mine</button></div>';
-    box.hidden = false;
   }
 
   function noteThread(){
@@ -1706,7 +1727,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   }
   function outstanding(){
     const out = [], u = uState(), by = new Map(), nt = noteThread();
-    if (S.doc.restatement && !(u && u.alt === "confirm")) out.push(u ? "The understanding is not confirmed: you flagged something off" : "The understanding is not confirmed");
+    if (S.doc.restatement && !uConfirmed()) out.push(u ? "The understanding is not confirmed: you flagged something off" : "The understanding is not confirmed");
     commitRows().filter(r => !r.on).forEach(r => by.set(r.q.id, (by.get(r.q.id) || 0) + 1));
     by.forEach((n, id) => out.push(id + ": " + n + (n === 1 ? " commitment" : " commitments") + " not ticked"));
     const asks = openAsks(nt).length;
@@ -1715,14 +1736,13 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (open.length) out.push(open.length + (open.length === 1 ? " question is" : " questions are") + " still open: " + open.join(", "));
     return out;
   }
-  function uState(){
-    const r = S.doc.restatement;
-    return r ? events().filter(e => e.kind === "confirm-understanding" && !e.withdrawn && e.contentRev === r.rev).pop() || null : null;
-  }
+  const understandingOf = rev => events().filter(e => e.kind === "confirm-understanding" && !e.withdrawn && e.contentRev === rev).pop() || null;
+  const uState = () => S.doc.restatement ? understandingOf(S.doc.restatement.rev) : null;
+  const uConfirmed = () => (uState() || {}).alt === "confirm";
   const USECT = [["tldr", "Scope (TLDR)"], ["problem", "Problem"], ["intent", "Your goal, in your words"], ["goal", "Goal"], ["workSize", "Work size"], ["constraints", "Constraints"], ["decisions", "Decisions"], ["acceptance", "Acceptance criteria"], ["outOfScope", "Out of scope"], ["deferred", "Deferred"], ["planningOwned", "Left to the plan stage"], ["adrVerdicts", "ADR verdicts"]];
   function confirmedRev(){
-    const cur = S.doc.restatement, vs = events().filter(e => e.kind === "confirm-understanding" && !e.withdrawn);
-    return cur && (S.doc.restatements || []).filter(r => r.rev < cur.rev).reverse().find(r => (vs.filter(e => e.contentRev === r.rev).pop() || {}).alt === "confirm") || null;
+    const cur = S.doc.restatement;
+    return cur && (S.doc.restatements || []).filter(r => r.rev < cur.rev).reverse().find(r => (understandingOf(r.rev) || {}).alt === "confirm") || null;
   }
   function reDiffHtml(){
     const r = S.doc.restatement, old = confirmedRev(); if (!r || !old) return "";
@@ -1742,7 +1762,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const r = S.doc.restatement;
     if (!r) return '<section class="blk"><h4>Shared understanding</h4><p class="empty">Claude has not restated the shared understanding yet.</p></section>';
     const u = uState(), body = USECT.filter(([k]) => String((r.sections || {})[k] || "").trim()).map(([k, t]) => "<h5>" + t + "</h5>" + mdHtml(r.sections[k])).join("");
-    const na = openAssumptions(), foot = u && u.alt === "confirm" ? '<p id="uDone"><b>Confirmed</b> ' + esc(fmt(u.at)) + "</p>" +
+    const na = openAssumptions(), foot = uConfirmed() ? '<p id="uDone"><b>Confirmed</b> ' + esc(fmt(u.at)) + "</p>" +
         (na ? '<p class="kbd" id="uCommit">Confirming the understanding does not tick commitments. ' + ("The " + na + (na === 1 ? " unticked commitment becomes a named risk" : " unticked commitments become named risks")) + " in the Brief unless you tick " + (na === 1 ? "it" : "them") + '. <button type="button" class="tbtn small" data-toconfirm="">Open the commitment list</button></p>' : "")
       : u ? '<div class="banner" id="uDone"><b>You flagged:</b> ' + lineHtml(u.text) + " (" + esc(fmt(u.at)) + "). Claude fixes the understanding and restates it.</div>"
       : reDiffHtml() + (wrapSent() ? '<p class="kbd" id="uDone">Not confirmed; wrap-up already sent.</p>'
@@ -1783,13 +1803,13 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const ta = $("offText"); if (ta && document.activeElement !== ta && ta.value !== (S.offDraft || "")) ta.value = S.offDraft || "";
     const answered = l.filter(q => isAnswered(stateOf(q)));
     h = !answered.length ? "" : '<section class="blk"><h4>Decisions</h4><div class="sumwrap"><table class="sum"><thead><tr><th>Question</th><th>Decision</th><th>Decided</th></tr></thead><tbody>' +
-      answered.map(q => { const d = decisionOf(q) || {}, [what, note] = decidedText(q, d); return "<tr><td>" + refHtml(q.id) + '</td><td class="dec">' + esc(LABEL[d.decision] || "") + (d.decision === "alt" ? " (" + esc(d.alt) + ")" : "") + (d.src === "terminal" ? ", terminal" : "") + "</td><td>" + esc(trunc(what, 200)) + (note ? '<span class="kbd">Note: ' + esc(trunc(note, 160)) + "</span>" : "") + "</td></tr>"; }).join("") +
+      answered.map(q => { const d = decisionOf(q) || {}, [what, note] = decidedText(q, d); return "<tr><td>" + refHtml(q.id) + '</td><td class="dec">' + esc(decisionLabel(d)) + (d.src === "terminal" ? ", terminal" : "") + "</td><td>" + esc(trunc(what, 200)) + (note ? '<span class="kbd">Note: ' + esc(trunc(note, 160)) + "</span>" : "") + "</td></tr>"; }).join("") +
       "</tbody></table></div></section>";
     const le = looseEnds();
     h += '<section class="blk"><h4>Loose ends</h4>' + (le.length ? '<ul class="loose">' + le.map(x => "<li>" + x + "</li>").join("") + "</ul>" : '<p class="empty">None.</p>') + "</section>";
     const next = (S.doc.meta || {}).next || "Claude records your decisions in the ledger and answers any loose ends. Wrap-up then exports the decisions, and this session can be discarded.";
     h += '<section class="blk"><h4>What Claude does next</h4>' + (p.length ? "<p>" + esc(st) + ".</p>" : "") + mdHtml(next) + "</section>";
-    const u = uState(), unconf = S.doc.restatement && !(u && u.alt === "confirm"), nOpen = openAssumptions();
+    const unconf = S.doc.restatement && !uConfirmed(), nOpen = openAssumptions();
     if (S.finished) h += finishedHtml(S.finished);
     else h += '<section class="blk"><div class="arow"><button class="act' + (outstanding().length ? "" : " primary") + '" data-wrapup="1" data-submit="1"' + (S.api >= 2 && !S.busy ? "" : " disabled") + ">Finish: export and end the session</button>" +
       (unconf ? '<span class="kbd" id="unconfWarn" style="color:var(--chg)">Understanding not confirmed yet.</span>' : "") +
@@ -1877,6 +1897,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (f === "chart") return {md: chartTable(v.content)};
     return {frame: typeof v.content === "string" ? v.content : "", scripts: f === "html"};
   }
+  const PANELS = [["visuals", "Visuals"], ["notes", "Notes to Claude", renderNotes], ["activity", "Activity", renderActivity], ["terms", "Terms", renderTerms], ["settings", "Settings", renderSettings]];
   function renderFly(){
     const fly = $("fly"), open = !!S.fly;
     fly.classList.toggle("open", open);
@@ -1889,36 +1910,35 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     $("pinBtn").setAttribute("aria-pressed", String(pin)); $("pinBtn").title = pin ? "Pinned beside the question: press to overlay it instead" : "Split the screen instead of overlaying";
     if (!open) return;
     const q = S.sel !== SUMMARY ? Q[S.sel] : null, body = $("fbody");
-    $("tabs").innerHTML = [["visuals", "Visuals"], ["notes", "Notes to Claude"], ["activity", "Activity"], ["terms", "Terms"], ["settings", "Settings"]].map(([k, t]) => '<button role="tab" data-panel="' + k + '" aria-selected="' + (S.fly === k) + '" tabindex="' + (S.fly === k ? 0 : -1) + '">'+ t + "</button>").join("");
-    if (S.fly === "notes") { $("flyTitle").textContent = "Notes to Claude"; renderNotes(body); return; }
-    if (S.fly === "activity") { $("flyTitle").textContent = "Activity"; renderActivity(body); return; }
-    if (S.fly === "terms") { $("flyTitle").textContent = "Terms"; renderTerms(body); return; }
-    if (S.fly === "settings") { $("flyTitle").textContent = "Settings"; renderSettings(body); return; }
-    const vgs = vtabGroups(visualsFor(q)), flat = vgs.flatMap(g => g.tabs), tail = galleries(visualsFor(q)).concat([{id: "map", title: "Map"}]), subs = flat.concat(tail);
+    $("tabs").innerHTML = PANELS.map(([k, t]) => '<button role="tab" data-panel="' + k + '" aria-selected="' + (S.fly === k) + '" tabindex="' + (S.fly === k ? 0 : -1) + '">'+ t + "</button>").join("");
+    const [, title, render] = PANELS.find(([k]) => k === S.fly);
+    if (render) { $("flyTitle").textContent = title; render(body); return; }
+    const vis = visualsFor(q), vgs = vtabGroups(vis), flat = vgs.flatMap(g => g.tabs), tail = galleries(vis).concat([{id: "map", title: "Map"}]), subs = flat.concat(tail);
     if (!subs.some(t => t.id === S.vtab)) S.vtab = (flat.find(x => x.v.primary) || subs[0]).id;
     $("flyTitle").textContent = q ? "Visuals for " + q.id : "Visuals";
     const t = subs.find(x => x.id === S.vtab);
     const tabBtn = x => '<button data-vtab="' + esc(x.id) + '" aria-selected="' + (x.id === S.vtab) + '"' + (x.tip ? ' title="' + esc(x.tip) + '"' : "") + ">" + esc(x.title) + "</button>";
     let h = vgs.map(g => '<div class="tgroup"' + (g.group ? ' role="group" aria-label="' + esc(g.group) + '"' : "") + ">" + (g.group ? '<div class="tgh">' + esc(g.group) + "</div>" : "") + '<div class="tabs">' + g.tabs.map(tabBtn).join("") + "</div></div>").join("") +
       '<div class="tgroup"><div class="tabs">' + tail.map(tabBtn).join("") + "</div></div>";
-    if (t.id === "map") { body.innerHTML = h + '<div class="fscope">Questions by depends and follow-up links. The current path is outlined.</div>' + treeHtml(true, true); return; }
+    if (t.id === "map") { body.innerHTML = h + '<div class="fscope">Questions by depends and follow-up links. The current path is outlined.</div>' + treeHtml(true); return; }
     if (t.imgs) { body.innerHTML = h + galBody(t.imgs); return; }
     const vb = visualBody(t.v);
     h += '<div class="fscope">From ' + esc(t.v.where) + "</div>" + (vb.cap || "") + (vb.md || vb.html || frameTag(vb, t.v.title || t.v.id)) +
-      '<div class="arow"><button class="tbtn small" data-full="1" aria-keyshortcuts="f">Full screen' + (setting("shortcuts") ? " (f)" : "") + '</button><button class="tbtn small" data-vopen="' + esc(t.v.id) + '">Open in new tab</button>' + (vb.frame !== undefined ? '<button class="tbtn small" data-replay="1">Replay</button>' : "") + "</div>";
+      '<div class="arow">' + visualButtons(t.v.id) + (vb.frame !== undefined ? '<button class="tbtn small" data-replay="1">Replay</button>' : "") + "</div>";
     body.innerHTML = h;
     const fr = body.querySelector("iframe"); if (fr) fr.srcdoc = frameDoc(vb.frame);
   }
   const linkIds = e => { const w = new Set(String(e.text).split(/\W+/)); return (e.ids || []).filter(id => Q[id] && !w.has(id)); };
   function renderActivity(body){
-    const un = new Set(unseenActs().map(actKey)), list = acts().slice().reverse(), need = list.filter(needsAct), log = list.filter(e => !needsAct(e));
+    const fresh = unseenActs(); if (fresh.length) S.actNew = new Set(fresh.map(actKey));
+    const un = S.actNew, list = acts().slice().reverse(), need = list.filter(needsAct), log = list.filter(e => !needsAct(e));
     const rows = es => '<ol class="act-list">' + es.map(e => '<li class="' + (un.has(actKey(e)) ? "unseen" : "") + '"><div class="hl"><time>' + esc(fmt(e.at)) + "</time>" + (un.has(actKey(e)) ? '<span class="kbd">new</span>' : "") + "</div><div>" + lineHtml(e.text) + "</div>" +
       (linkIds(e).length ? '<div class="links">' + linkIds(e).map(refHtml).join(" ") + "</div>" : "") + (e.notes ? '<div><button type="button" class="ref" data-panel="notes">Notes</button></div>' : "") + "</li>").join("") + "</ol>";
     const open = body.querySelector("#actLog") ? body.querySelector("#actLog").open : false;
     body.innerHTML = '<div class="fscope">What Claude did, newest first. Question ids open the question.</div>' +
       '<h4 class="act-h" id="actNeeds">Needs you (' + need.length + ")</h4>" + (need.length ? rows(need) : '<p class="empty">Nothing needs you.</p>') +
       (log.length ? '<details id="actLog"' + (open ? " open" : "") + '><summary>Log (' + log.length + ")</summary>" + rows(log) + "</details>" : "");
-    if (un.size) { markSeen(); renderHeader(); renderRail(); }
+    if (fresh.length) { markSeen(); renderHeader(); renderRail(); }
   }
   const noteToastText = () => S.noteToast + (S.noteQueued.some(s => !isHandled(s)) ? queued() : "");
   function renderNotes(body){
@@ -1980,7 +2000,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     $("keysBody").innerHTML = KEYS.map(([k, t]) => "<kbd>" + esc(k) + "</kbd><span>" + esc(t) + "</span>").join("");
     $("keysDlg").showModal();
   }
-  function showFly(p){ if (p !== "notes") { S.noteToast = ""; S.noteQueued = []; } S.fly = p; lsSet("fly", p); renderFly(); renderHeader(); }
+  function showFly(p){ if (p !== "activity") S.actNew = new Set(); if (p !== "notes") { S.noteToast = ""; S.noteQueued = []; } S.fly = p; lsSet("fly", p); renderFly(); renderHeader(); }
   const openPanel = p => showFly(S.fly === p ? null : p);
   function focusHead(){ const h = $("qhead"); if (h) { h.tabIndex = -1; h.focus(); } }
 
@@ -1991,20 +2011,20 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const nz = Math.min(8, Math.max(0.25, FS.z * f));
     FS.x = cx - (cx - FS.x) * nz / FS.z; FS.y = cy - (cy - FS.y) * nz / FS.z; FS.z = nz; fsApply();
   }
+  function fsFit(){ FS.z = 1; FS.x = 0; FS.y = 0; fsApply(); }
   function fsOpen(){
     const q = Q[S.sel], g = curGallery(), t = g || visualsFor(q).find(v => "v:" + v.id === S.vtab); if (!t) return;
     $("fsCmp").hidden = !g; $("fsCmp").setAttribute("aria-pressed", String(S.gal.on));
     $("fsTab").dataset.vopen = g ? galPick(g.imgs)[0].id : t.id;
-    if (g) {
-      $("fsTitle").textContent = g.title + (q ? " (" + q.id + ")" : "");
-      $("fsStage").innerHTML = galFigs(g.imgs); FS.z = 1; FS.x = 0; FS.y = 0; fsApply();
-      $("fs").hidden = false; $("fsClose").focus(); return;
-    }
-    const vb = visualBody(t), st = $("fsStage");
+    const st = $("fsStage");
     $("fsTitle").textContent = (t.title || t.id) + (q ? " (" + q.id + ")" : "");
-    st.innerHTML = (vb.cap || "") + (vb.md || vb.html || frameTag(vb, t.title || t.id));
-    const fr = st.querySelector("iframe"); if (fr) fr.srcdoc = frameDoc(vb.frame, true);
-    FS.z = 1; FS.x = 0; FS.y = 0; fsApply();
+    if (g) st.innerHTML = galFigs(g.imgs);
+    else {
+      const vb = visualBody(t);
+      st.innerHTML = (vb.cap || "") + (vb.md || vb.html || frameTag(vb, t.title || t.id));
+      const fr = st.querySelector("iframe"); if (fr) fr.srcdoc = frameDoc(vb.frame, true);
+    }
+    fsFit();
     $("fs").hidden = false; $("fsClose").focus();
   }
   function fsClose(){ $("fs").hidden = true; $("fsStage").innerHTML = ""; }
@@ -2013,7 +2033,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   $("fsView").addEventListener("pointermove", e => { if (!FS.drag) return; FS.x = e.clientX - FS.drag.x; FS.y = e.clientY - FS.drag.y; fsApply(); });
   $("fsView").addEventListener("pointerup", () => { FS.drag = null; $("fsView").classList.remove("drag"); });
 
-  /** The header's System, Light and Dark toggle is the page's only theme choice. Nothing stores it, so a reload opens on System. */
   function setTheme(choice){
     if (choice === "system") document.documentElement.removeAttribute("data-theme");
     else if (choice === "light" || choice === "dark") document.documentElement.setAttribute("data-theme", choice);
@@ -2026,11 +2045,13 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     document.documentElement.style.setProperty("--min-text", (+setting("minText") || 14) + "px");
   }
 
+  const sectionOf = id => S.view === "tree" ? null : sections().secs.find(s => s.items.some(q => q.id === id));
+  function expandSection(id){ const s = sectionOf(id); if (s) lsSet("col:" + s.key, {c: false, d: s.done}); }
   function select(id, opts){
     if (id !== SUMMARY && !Q[id]) return;
     if (S.sel !== id) { S.armed = null; S.vtab = null; if (S.conflict && S.conflict.early) S.conflict = null; S.revSeen = lsGet("revSeen", {})[id]; if (!S.undo) { S.toast = ""; S.toastBad = false; renderToast(); } }
     S.sel = id; lsSet("sel", id);
-    if (S.view === "groups" && id !== SUMMARY && stateOf(Q[id]) === "arch") { const sec = sections().secs.find(x => x.items.some(q => q.id === id)); if (sec) lsSet("arch:" + sec.key, true); }
+    if (S.view === "groups" && id !== SUMMARY && stateOf(Q[id]) === "arch") { const sec = sectionOf(id); if (sec) lsSet("arch:" + sec.key, true); }
     try { history.replaceState(null, "", location.pathname + location.search + (id === SUMMARY ? "" : "#" + encodeURIComponent(id))); } catch (e) {}
     if (id !== SUMMARY) {
       markSeen(e => (e.ids || []).includes(id));
@@ -2045,10 +2066,9 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (t === SUMMARY) { markSeen(isRestate); select(SUMMARY, {animate: true}); const r = $("restate"); if (r) r.scrollIntoView({block: "start"}); focusHead(); return; }
     if (!Q[t]) return;
     const hidden = !passes(Q[t]) || S.railHidden;
-    if (!passes(Q[t])) { S.filter = "all"; lsSet("filter", "all"); clearSearch(); }
-    if (S.railHidden) { S.railHidden = false; lsSet("railHidden", false); }
-    const s = S.view === "tree" ? null : sections().secs.find(x => x.items.some(q => q.id === t));
-    if (s) lsSet("col:" + s.key, {c: false, d: s.done});
+    if (!passes(Q[t])) { setFilter("all"); clearSearch(); }
+    if (S.railHidden) setRailHidden(false);
+    expandSection(t);
     select(t, {animate: true}); renderFly();
     if (hidden) toast("Showing all to reveal " + t + ".");
     focusHead();
@@ -2069,9 +2089,8 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (!id) { if (S.search.trim()) toast("No question matches " + JSON.stringify(S.search.trim()) + ".", true); return; }
     const hidden = !passesShow(Q[id]);
     if (!matchesSearch(Q[id])) clearSearch();
-    if (hidden) { S.filter = "all"; lsSet("filter", "all"); }
-    const sec = S.view === "tree" ? null : sections().secs.find(x => x.items.some(q => q.id === id));
-    if (sec) { lsSet("col:" + sec.key, {c: false, d: sec.done}); if (S.view === "groups" && stateOf(Q[id]) === "arch") lsSet("arch:" + sec.key, true); }
+    if (hidden) setFilter("all");
+    expandSection(id);
     select(id, {animate: true});
     if (hidden) toast("Showing all to reveal " + id + ".");
   }
@@ -2151,7 +2170,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (!secs || S.api < 2) { S.undo = null; return; }
     S.undo = {seq, id, note}; undoTimer = setTimeout(() => { S.undo = null; renderToast(); }, secs * 1000);
   }
-  const reEsc = k => String(k).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   function refOf(q, text){
     const alts = altsOf(q), hits = new Map(), t = String(text || "");
     if (/(?:^|[\s,;(])(?:#|option\s+)1\b/i.test(t) || /(?:^|\W)Rec\b/.test(t)) hits.set("", {label: "Accept with note", kind: "accept", alt: null});
@@ -2159,22 +2177,26 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     alts.forEach(a => { if (new RegExp("(?:^|[\\s,;])\\(" + reEsc(a.key) + "\\)", "i").test(t)) hits.set(a.key, {label: "(" + a.key + ")", kind: "alt", alt: a.key}); });
     return hits.size === 1 ? [...hits.values()][0] : null;
   }
-  function askRef(ref, own){
-    const dlg = $("dlg"), alt = $("dlgAlt");
-    $("dlgTitle").textContent = "Did you mean " + ref.label + "?";
-    $("dlgBody").innerHTML = "<p>Your note names " + esc(ref.label) + ", a label on this card. " + (ref.kind === "accept" ? "Accept with note records the recommendation with your note." : "Choosing it records " + esc(ref.label) + " with your note.") + "</p>";
-    $("dlgOk").textContent = ref.kind === "accept" ? "Accept with note" : "Choose " + ref.label; $("dlgOk").disabled = false;
-    alt.textContent = own; alt.hidden = false; dlg.returnValue = "";
+  function askDlg({title, body, ok, alt, focus = "dlgCancel"}){
+    const dlg = $("dlg"), other = $("dlgAlt");
+    $("dlgTitle").textContent = title; $("dlgBody").innerHTML = body;
+    $("dlgOk").textContent = ok; $("dlgOk").disabled = false;
+    other.textContent = alt || ""; other.hidden = !alt; dlg.returnValue = "";
     return new Promise(res => {
-      dlg.onclose = () => { alt.hidden = true; res(dlg.returnValue); };
-      $("dlgOk").onclick = () => dlg.close("ok"); alt.onclick = () => dlg.close("own"); $("dlgCancel").onclick = () => dlg.close("cancel");
-      dlg.showModal(); $("dlgOk").focus();
+      dlg.onclose = () => { other.hidden = true; res(dlg.returnValue); };
+      $("dlgOk").onclick = () => dlg.close("ok"); other.onclick = () => dlg.close("alt"); $("dlgCancel").onclick = () => dlg.close("cancel");
+      dlg.showModal(); $(focus).focus();
     });
   }
+  const askRef = (ref, own) => askDlg({
+    title: "Did you mean " + ref.label + "?",
+    body: "<p>Your note names " + esc(ref.label) + ", a label on this card. " + (ref.kind === "accept" ? "Accept with note records the recommendation with your note." : "Choosing it records " + esc(ref.label) + " with your note.") + "</p>",
+    ok: ref.kind === "accept" ? "Accept with note" : "Choose " + ref.label, alt: own, focus: "dlgOk",
+  });
   async function resolveRef(q, text, own){
     const ref = refOf(q, text); if (!ref) return null;
     const a = await askRef(ref, own);
-    return a === "ok" ? ref : a === "own" ? null : false;
+    return a === "ok" ? ref : a === "alt" ? null : false;
   }
   async function submitArmed(){
     const q = Q[S.sel]; if (!q) return;
@@ -2193,30 +2215,16 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     }
     await send(c.kind, c.alt, undefined, c.who ? PERSON + named(note) : keep, withNote(q, c));
   }
-  function confirmAccept(){
-    const dlg = $("dlg");
-    $("dlgTitle").textContent = "Accept current recommendation anyway?";
-    $("dlgBody").innerHTML = "<p>Claude has not replied to your question yet. Its reply may change the recommendation.</p>";
-    $("dlgOk").textContent = "Accept anyway"; $("dlgOk").disabled = false; dlg.returnValue = "";
-    return new Promise(res => {
-      dlg.onclose = () => res(dlg.returnValue === "ok");
-      $("dlgOk").onclick = () => dlg.close("ok");
-      $("dlgCancel").onclick = () => dlg.close("cancel");
-      dlg.showModal(); $("dlgCancel").focus();
-    });
-  }
-  function confirmWrapUp(out){
-    const dlg = $("dlg");
-    $("dlgTitle").textContent = "Wrap up with " + out.length + (out.length === 1 ? " item" : " items") + " outstanding?";
-    $("dlgBody").innerHTML = "<p>Claude exports the decisions as they stand. Still undone:</p><ul>" + out.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>";
-    $("dlgOk").textContent = "Wrap up anyway"; $("dlgOk").disabled = false; dlg.returnValue = "";
-    return new Promise(res => {
-      dlg.onclose = () => res(dlg.returnValue === "ok");
-      $("dlgOk").onclick = () => dlg.close("ok");
-      $("dlgCancel").onclick = () => dlg.close("cancel");
-      dlg.showModal(); $("dlgCancel").focus();
-    });
-  }
+  const confirmAccept = async () => await askDlg({
+    title: "Accept current recommendation anyway?",
+    body: "<p>Claude has not replied to your question yet. Its reply may change the recommendation.</p>",
+    ok: "Accept anyway",
+  }) === "ok";
+  const confirmWrapUp = async out => await askDlg({
+    title: "Wrap up with " + out.length + (out.length === 1 ? " item" : " items") + " outstanding?",
+    body: "<p>Claude exports the decisions as they stand. Still undone:</p><ul>" + out.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>",
+    ok: "Wrap up anyway",
+  }) === "ok";
   async function wrapUp(){
     if (S.api < 2 || S.busy) return;
     const out = outstanding();
@@ -2224,16 +2232,16 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (await sendFree("wrapup", out.length ? "Skipped before wrap-up:\n" + out.map(x => "- " + x).join("\n") : "")) { toast("Wrapping up. Claude exports the decisions; saves pause until it handles the wrap-up."); renderDetail(); }
   }
   function askLock(q, waits){
-    const dlg = $("dlg"), alt = $("dlgAlt"), hard = lockMode() === "hard";
-    $("dlgTitle").textContent = q.id + " depends on " + joinIds(waits) + ", which " + (waits.length > 1 ? "are" : "is") + " still open.";
-    $("dlgBody").innerHTML = "<p>" + (hard ? "Answer " + esc(joinIds(waits)) + " first. Ask, Rephrase and Research this still work on " + esc(q.id) + "." : "Answer anyway saves " + esc(q.id) + " out of order: it is marked stale for review once " + esc(joinIds(waits)) + (waits.length > 1 ? " are" : " is") + " decided.") + "</p>";
-    $("dlgOk").textContent = "Go to " + waits[0]; $("dlgOk").disabled = false;
-    alt.textContent = "Answer anyway"; alt.hidden = hard; dlg.returnValue = "";
-    return new Promise(res => {
-      dlg.onclose = () => { alt.hidden = true; res(dlg.returnValue); };
-      $("dlgOk").onclick = () => dlg.close("go"); alt.onclick = () => dlg.close("ok"); $("dlgCancel").onclick = () => dlg.close("cancel");
-      dlg.showModal(); $("dlgOk").focus();
+    const hard = lockMode() === "hard";
+    return askDlg({
+      title: q.id + " depends on " + joinIds(waits) + ", which " + (waits.length > 1 ? "are" : "is") + " still open.",
+      body: "<p>" + (hard ? "Answer " + esc(joinIds(waits)) + " first. Ask, Rephrase and Research this still work on " + esc(q.id) + "." : "Answer anyway saves " + esc(q.id) + " out of order: it is marked stale for review once " + esc(joinIds(waits)) + (waits.length > 1 ? " are" : " is") + " decided.") + "</p>",
+      ok: "Go to " + waits[0], alt: hard ? "" : "Answer anyway", focus: "dlgOk",
     });
+  }
+  function refuseFrozen(){
+    if (!(wrapFreeze() > 0)) return false;
+    toast("Wrapping up. Saves resume once Claude handles the wrap-up.", true); return true;
   }
   async function send(kind, alt, force, keep, noted, ahead){
     const q = Q[S.sel]; if (!q || S.busy) return;
@@ -2243,13 +2251,13 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (kind === "ask" && live(q)) { const r = await resolveRef(q, text, "Send as a question"); if (Object.is(r, false)) return; if (r) { await send(r.kind, r.alt, undefined, undefined, r.kind === "accept"); return; } }
     if (isDec && stateOf(q) === "prop") return;
     if (isDec && !live(q)) { toast("Not saved. " + offWhy(q), true); return; }
-    if (isDec && wrapFreeze() > 0) { toast("Wrapping up. Saves resume once Claude handles the wrap-up.", true); return; }
+    if (isDec && refuseFrozen()) return;
     if (isDec && kind !== "reopen" && upLock(q).length) { toast("Not saved: " + upText(q), true); return; }
     const waits = isDec && kind !== "reopen" && lockMode() !== "off" ? openPrereqs(q) : [];
     if (waits.length && !(ahead && waits.every(p => ahead.includes(p)))) {
       const a = await askLock(q, waits);
-      if (a === "go") { select(waits[0], {animate: true}); return; }
-      if (a !== "ok") return;
+      if (a === "ok") { select(waits[0], {animate: true}); return; }
+      if (a !== "alt") return;
       ahead = waits;
     }
     const snap = S.snap[q.id] || snapOf(q), typed = $("note").value, was = staleNow();
@@ -2287,7 +2295,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
       }
       const now = staleNow(), fresh = now.stale.filter(id => !was.stale.includes(id)), more = now.up.filter(id => !was.up.includes(id)).length, onClaude = now.changed.filter(id => !was.changed.includes(id));
       const dm = {}; fresh.sort((a, b) => depthOf(a, dm) - depthOf(b, dm) || byIdCmp(Q[a], Q[b]));
-      const sm = (fresh.length ? " " + (fresh.length > 1 ? fresh.slice(0, -1).join(", ") + " and " + fresh[fresh.length - 1] + " need" : fresh[0] + " needs") + " review" + (more ? "; " + more + " more wait on " + (fresh.length > 1 ? "them" : "it") : "") + "." : "") +
+      const sm = (fresh.length ? " " + joinIds(fresh) + (fresh.length > 1 ? " need" : " needs") + " review" + (more ? "; " + more + " more wait on " + (fresh.length > 1 ? "them" : "it") : "") + "." : "") +
         (onClaude.length ? " " + joinIds(onClaude) + (onClaude.length > 1 ? " wait" : " waits") + " on Claude to revise or reconfirm " + (onClaude.length > 1 ? "them" : "it") + "." : "");
       if (S.sel !== q.id) {
         if (kind !== "reopen") offerUndo(data.seq, q.id, typed);
@@ -2302,7 +2310,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
       }
       if (fresh.length && !typing) {
         S.staleQ = fresh.slice(1);
-        if (!passes(Q[fresh[0]])) { S.filter = "review"; lsSet("filter", S.filter); clearSearch(); }
+        if (!passes(Q[fresh[0]])) { setFilter("review"); clearSearch(); }
         select(fresh[0], {animate: true}); toast("Saved " + q.id + "." + sm + " Now " + fresh[0] + "." + queued(), false, true); return;
       }
       const nxt = nextNeeding(1), done = allDone();
@@ -2328,13 +2336,14 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
       select(u.id, {animate: true}); toast("Undone. " + u.id + " is back as it was.");
     } catch (e) { S.busy = false; if (!e.quiet) toast("Undo failed (" + e.message + ").", true); }
   }
-  async function sendFree(kind, text, extra){
+  async function sendFree(kind, text, extra, conflict){
     if (S.api < 2 || S.busy) return false;
     if (closed()) { toast(closedWhy(), true); return false; }
     S.busy = true;
     try {
       const {res, data} = await post(Object.assign({kind, text: text || ""}, extra));
       S.busy = false;
+      if (conflict && res.status === 409) { await refresh(); toast(conflict, true); return false; }
       if (!res.ok) throw new Error(data.error || res.status);
       await refresh(); return true;
     } catch (e) { S.busy = false; if (!e.quiet) toast("Not sent (" + e.message + ").", true); return false; }
@@ -2345,16 +2354,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
   }
   async function confirmReading(ds){
     const id = ds.confirmreading;
-    if (S.api < 2 || S.busy) return;
-    if (closed()) { toast(closedWhy(), true); return; }
-    S.busy = true;
-    try {
-      const {res, data} = await post({kind: "confirm-reading", text: "", id, answerSeq: Number(ds.answerseq), readRev: Number(ds.readrev)});
-      S.busy = false;
-      if (res.status === 409) { await refresh(); toast("Claude changed its reading of " + id + " while you read it. Review the new one.", true); return; }
-      if (!res.ok) throw new Error(data.error || res.status);
-      await refresh(); toast("Sent. Claude records " + id + " as read back."); renderAll();
-    } catch (e) { S.busy = false; if (!e.quiet) toast("Not sent (" + e.message + ").", true); }
+    if (await sendFree("confirm-reading", "", {id, answerSeq: Number(ds.answerseq), readRev: Number(ds.readrev)}, "Claude changed its reading of " + id + " while you read it. Review the new one.")) { toast("Sent. Claude records " + id + " as read back."); renderAll(); }
   }
   async function confirmCommit(id, i){
     const q = Q[id]; if (!q || S.busy || !accepted(q) || confirmed(q).has(String(i))) return false;
@@ -2393,15 +2393,19 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const [qs] = auditSplit(acceptTally().acc);
     if (!qs.length || S.api < 2 || S.busy) return;
     if (closed()) { toast(closedWhy(), true); return; }
-    if (wrapFreeze() > 0) { toast("Wrapping up. Saves resume once Claude handles the wrap-up.", true); return; }
-    const last = qs[qs.length - 1];
+    if (refuseFrozen()) return;
+    await postAudit({alt: roundKey(qs[qs.length - 1]), items: qs.map(q => ({id: q.id, contentRev: crev(q)})),
+      done: n => "Sent " + n + " answers for agents to check.", failed: "Not sent"});
+  }
+  async function postAudit({alt, items, done, failed, onOk}){
     S.busy = true;
     try {
-      const {res, data} = await post({kind: "accept-audit", alt: (last.stage || "") + ":" + (last.round || 1), items: qs.map(q => ({id: q.id, contentRev: crev(q)}))});
+      const {res, data} = await post({kind: "accept-audit", alt, items});
       S.busy = false;
-      const sk = (data.skipped || []).map(x => x.id);
+      const sk = (data.skipped || []).map(x => x.id), skipped = sk.length ? " Skipped " + sk.join(", ") : "";
+      if (res.ok && onOk) onOk(sk);
       await refresh().catch(() => {});
-      toast(res.ok ? "Sent " + (data.accepted || []).length + " answers for agents to check." + (sk.length ? " Skipped " + sk.join(", ") + ": changed or not eligible." : "") : "Not sent (" + (data.error || res.status) + ")." + (sk.length ? " Skipped " + sk.join(", ") + "." : ""), !res.ok || sk.length > 0);
+      toast(res.ok ? done((data.accepted || []).length) + (skipped && skipped + ": changed or not eligible.") : failed + " (" + (data.error || res.status) + ")." + (skipped && skipped + "."), !res.ok || sk.length > 0);
       renderAll();
     } catch (e) { S.busy = false; if (!e.quiet) toast("Not sent (" + e.message + ").", true); }
   }
@@ -2447,20 +2451,13 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const dlg = $("dlg"); dlg.onclose = null;
     $("dlgOk").onclick = async () => {
       dlg.close(); if (S.busy) return;
-      if (wrapFreeze() > 0) { toast("Wrapping up. Saves resume once Claude handles the wrap-up.", true); return; }
-      S.busy = true; let ok = 0; const skipped = [];
+      if (refuseFrozen()) return;
       if (audit) {
-        try {
-          const {res, data} = await post({kind: "accept-audit", alt: audit, items: snaps.map(s => ({id: s.id, contentRev: s.rev}))});
-          S.busy = false;
-          const sk = (data.skipped || []).map(x => x.id);
-          if (res.ok) snaps.forEach(s => { if (!sk.includes(s.id)) lsSet("draft:" + s.id, null); });
-          await refresh().catch(() => {});
-          toast(res.ok ? "Accepted " + (data.accepted || []).length + "." + (sk.length ? " Skipped " + sk.join(", ") + ": changed or not eligible." : "") : "Not accepted (" + (data.error || res.status) + ")." + (sk.length ? " Skipped " + sk.join(", ") + "." : ""), !res.ok || sk.length > 0);
-          renderAll();
-        } catch (e) { S.busy = false; if (!e.quiet) toast("Not sent (" + e.message + ").", true); }
+        await postAudit({alt: audit, items: snaps.map(s => ({id: s.id, contentRev: s.rev})), done: n => "Accepted " + n + ".", failed: "Not accepted",
+          onOk: sk => snaps.forEach(s => { if (!sk.includes(s.id)) lsSet("draft:" + s.id, null); })});
         return;
       }
+      S.busy = true; let ok = 0; const skipped = [];
       for (const s of snaps) {
         try { const {res} = await post({id: s.id, kind: "accept", alt: null, text: s.text, contentRev: s.rev}); if (res.ok) { ok++; lsSet("draft:" + s.id, null); } else skipped.push(s.id); }
         catch (e) { if (e.quiet) return; skipped.push(s.id); }
@@ -2483,18 +2480,16 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     S.stateAt = Date.now();
     S.doc = Object.assign({meta: {}, groups: [], questions: [], visuals: [], notes: []}, data.questions || {});
     S.resp = Object.assign({seq: 0, responses: {}, history: {}, events: []}, data.responses || {});
+    S.eventBySeq = new Map(events().map(e => [e.seq, e]));
+    S.handled = new Set(S.doc.handled || []);
     S.listener = data.listener || S.listener;
     if (S.instance && data.instance && data.instance !== S.instance) S.restarted = true;
     S.instance = data.instance || S.instance;
     $("oldServer").hidden = S.restarted || !serverOld(data);
     S.finished = S.doc.finished || null;
-    const kept = finLoad();
-    if (S.finished) { if (!kept || kept.session !== S.session || (kept.finished || {}).at !== S.finished.at) finSave({session: S.session, finished: S.finished}); }
-    else if (kept) finSave(null);
+    keepLatest("finish", "finished", S.finished);
     S.handoff = S.doc.handoff || null;
-    const keptHo = hoLoad();
-    if (S.handoff) { if (!keptHo || keptHo.session !== S.session || (keptHo.handoff || {}).at !== S.handoff.at) hoSave({session: S.session, handoff: S.handoff}); }
-    else if (keptHo) hoSave(null);
+    keepLatest("handoff", "handoff", S.handoff);
     Q = {}; S.doc.questions.forEach(q => Q[q.id] = q);
     const fresh = S.actKeys ? acts().filter(e => !S.actKeys.has(actKey(e)) && needsAct(e)) : [];
     S.actKeys = new Set(acts().map(actKey));
@@ -2510,13 +2505,12 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
       S.loaded = true;
       S.view = lsGet("view", "groups"); if (!["groups", "rounds", "tree"].includes(S.view)) S.view = "groups";
       S.filter = lsGet("filter", "all"); if (!["all", "open", "review", "pending", "answered"].includes(S.filter)) S.filter = "all";
-      S.fly = lsGet("fly", null); if (!["visuals", "notes", "activity", "terms", "settings"].includes(S.fly)) S.fly = null;
+      S.fly = lsGet("fly", null); if (!PANELS.some(([k]) => k === S.fly)) S.fly = null;
       const pc = lsGet("pinned", null); S.pinned = typeof pc === "boolean" ? pc : null; S.railHidden = lsGet("railHidden", false); S.noteSeen = lsGet("noteSeen", 0);
       if (lsGet("actSeen", null) === null) markSeen();
       const saved = lsGet("sel", null), hid = hashId();
-      if (hid && !passes(Q[hid])) { S.filter = "all"; lsSet("filter", "all"); }
-      const hsec = hid && S.view !== "tree" ? sections().secs.find(x => x.items.some(q => q.id === hid)) : null;
-      if (hsec) lsSet("col:" + hsec.key, {c: false, d: hsec.done});
+      if (hid && !passes(Q[hid])) setFilter("all");
+      if (hid) expandSection(hid);
       const pick = hid || (saved === SUMMARY || (saved && Q[saved]) ? saved : allDone() ? SUMMARY : firstNeeding());
       if (pick) select(pick); else { renderRail(); renderDetail(); }
       if (document.hidden) S.hiddenBase = arrivalKeys();
@@ -2542,8 +2536,8 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (fresh.length) needToast(fresh);
   }
   function restoreFinish(){
-    const h = hoLoad(); if (!S.loaded && h && h.handoff) { S.handoff = h.handoff; renderHeader(); }
-    const k = finLoad(); if (S.loaded || !k || !k.finished) return;
+    const h = storeGet("handoff", null); if (!S.loaded && h && h.handoff) { S.handoff = h.handoff; renderHeader(); }
+    const k = storeGet("finish", null); if (S.loaded || !k || !k.finished) return;
     S.session = k.session || ""; S.finished = k.finished;
     $("answer").hidden = true; $("dscroll").innerHTML = finishedHtml(S.finished);
     renderHeader(); showFinish();
@@ -2606,24 +2600,22 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (nt) { if (nt.dataset.notify) { enableNotify(); return; } S.need = null; renderNeedToast(); if (nt.dataset.ntgo) goTo(nt.dataset.ntgo); return; }
     const go = t.closest("[data-go]"); if (go) { goTo(go.dataset.go); return; }
     if (t.closest("[data-allact], #claudeLine, #workLine")) { showFly("activity"); return; }
-    if (t.closest("#meterText")) { const n = nextNeeding(1); if (n) select(n, {animate: true}); else select(SUMMARY, {animate: true}); return; }
-    if (t.closest("#pendBtn, #revBtn")) { S.filter = t.closest("#revBtn") ? "review" : "pending"; lsSet("filter", S.filter); clearSearch(); S.railHidden = false; lsSet("railHidden", false); renderFly(); renderRail(); return; }
+    if (t.closest("#meterText")) { select(nextNeeding(1) || SUMMARY, {animate: true}); return; }
+    if (t.closest("#pendBtn, #revBtn")) { setFilter(t.closest("#revBtn") ? "review" : "pending"); clearSearch(); setRailHidden(false); renderFly(); renderRail(); return; }
     const tc = t.closest("#assumeCount, [data-toconfirm]");
     if (tc) { select(SUMMARY, {animate: true}); const c = $("tc-" + (tc.dataset.toconfirm || "")) || $("toConfirm"); if (c) c.scrollIntoView({block: "start"}); return; }
     if (t.closest("[data-again]")) { const r = document.querySelector('#choices input[type="radio"]'); if (r) r.focus(); return; }
     const ar = t.closest("[data-acceptround]"); if (ar) { const s = sections().secs.find(x => x.round === ar.dataset.acceptround); if (s) acceptAllDialog(s.items, s.title); return; }
     const ch = t.closest("[data-challenge]"); if (ch) { challenge(+ch.dataset.challenge); return; }
     if (t.closest("[data-sheet]")) { openSheet(); return; }
-    if (t.closest("#keysClose")) { $("keysDlg").close(); return; }
+    const dc = t.closest("#keysClose, #recClose, #finClose"); if (dc) { dc.closest("dialog").close(); return; }
     if (t.closest("#recAll")) { openRec(); return; }
-    if (t.closest("#recClose")) { $("recDlg").close(); return; }
-    if (t.closest("#finClose")) { $("finDlg").close(); return; }
     if (t.closest("[data-sum]")) { select(SUMMARY, {animate: true}); return; }
     const pk = t.closest("[data-pick]"); if (pk) { togglePick(pk.dataset.pick, pk.checked); return; }
     if (t.closest("[data-clearpick]")) { S.pick.clear(); renderRail(); return; }
     const mq = (e.ctrlKey || e.metaKey) && t.closest(".qbtn");
     if (mq && mq.closest("li.pickable")) { togglePick(mq.dataset.q, !S.pick.has(mq.dataset.q)); return; }
-    const ref = t.closest(".ref[data-q], .qbtn"); if (ref) { const inRail = !!ref.closest("nav.rail"); select(ref.dataset.q, {animate: true}); if (inRail && matchMedia("(max-width:820px)").matches) document.querySelector("main.detail").scrollIntoView({block: "start"}); return; }
+    const ref = t.closest(".ref[data-q], .qbtn"); if (ref) { const inRail = !!ref.closest("nav.rail"); select(ref.dataset.q, {animate: true}); if (inRail && PHONE.matches) document.querySelector("main.detail").scrollIntoView({block: "start"}); return; }
     const au = t.closest("[data-auditround]"); if (au) { const s = sections().secs.find(x => x.round === au.dataset.auditround); if (s) acceptAllDialog(s.items, s.title, s.round); return; }
     const aa = t.closest("[data-acceptall]"); if (aa) { acceptAllDialog(S.doc.questions.filter(q => q.group === aa.dataset.acceptall), groupTitle(aa.dataset.acceptall), null, "all"); return; }
     const as = t.closest("[data-acceptsel]"); if (as) { acceptAllDialog(S.doc.questions.filter(q => q.group === as.dataset.acceptsel && S.pick.has(q.id)), groupTitle(as.dataset.acceptsel), null, "sel"); return; }
@@ -2667,7 +2659,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     }
     if (t.closest("[data-looseans]")) { const v = (($("looseReply") || {}).value || "").trim(); if (v) sendFree("note", v).then(ok => { if (ok) { S.looseDraft = ""; renderSummary(); } }); return; }
     const p = t.closest("[data-panel]"); if (p) { if (p.closest("#tabs") || p.closest(".loose")) showFly(p.dataset.panel); else openPanel(p.dataset.panel); return; }
-    if (t.closest("#railBtn")) { S.railHidden = !S.railHidden; lsSet("railHidden", S.railHidden); renderFly(); return; }
+    if (t.closest("#railBtn")) { toggleRail(); return; }
     if (t.closest("#sumBtn")) { select(SUMMARY, {animate: true}); return; }
     if (t.closest("#flyClose")) { showFly(null); return; }
     if (t.closest("#pinBtn")) { S.pinned = !pinned(); lsSet("pinned", S.pinned); renderFly(); return; }
@@ -2678,19 +2670,19 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     if (t.closest("[data-gcompare]")) { S.gal.on = !S.gal.on; galRefresh(); return; }
     if (t.closest("[data-full]")) { fsOpen(); return; }
     const vo = t.closest("[data-vopen]"); if (vo) { openTab(vo.dataset.vopen); return; }
-    const z =t.closest("[data-z]"); if (z) { if (z.dataset.z === "fit") { FS.z = 1; FS.x = 0; FS.y = 0; fsApply(); } else fsZoom(z.dataset.z === "in" ? 1.25 : 0.8); return; }
+    const z =t.closest("[data-z]"); if (z) { if (z.dataset.z === "fit") fsFit(); else fsZoom(z.dataset.z === "in" ? 1.25 : 0.8); return; }
     if (t.closest("#fsClose")) { fsClose(); return; }
-    const rs = t.closest("[data-reset]"); if (rs) { setLocal(rs.dataset.reset, undefined); renderFly(); renderAll(); return; }
+    const rs = t.closest("[data-reset]"); if (rs) { setLocal(rs.dataset.reset, undefined); renderAll(); return; }
     const cp = t.closest("[data-cpdismiss]"); if (cp) { lsSet("cpDismissed", +cp.dataset.cpdismiss); renderDetail(); return; }
   });
   document.addEventListener("change", e => {
     const t = e.target;
     if (t.dataset && t.dataset.gcmp) { S.gal.b = t.value; galRefresh(); return; }
-    if (t.id === "filter") { S.filter = t.value; lsSet("filter", S.filter); renderRail(); return; }
+    if (t.id === "filter") { setFilter(t.value); renderRail(); return; }
     if (t.dataset && t.dataset.set) {
       const k = t.dataset.set; let v = t.value;
       if (k === "shortcuts") v = v === "true"; else if (t.type === "number") v = Math.max(+t.min, Math.min(+t.max, +v || 0));
-      setLocal(k, v); renderFly(); renderAll();
+      setLocal(k, v); renderAll();
     }
   });
   document.addEventListener("toggle", e => { if (e.target.id === "src") lsSet("srcOpen", e.target.open); }, true);
@@ -2721,8 +2713,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     e.preventDefault(); e.stopPropagation(); showFly(all[j].dataset.panel);
     const sel = document.querySelector('#tabs [role="tab"][aria-selected="true"]'); if (sel) sel.focus();
   }, true);
-  /** Ctrl or Cmd + Enter: send the Notes panel's note from there, else save the armed choice (with Shift, ask Claude);
-   *  never behind a dialog or a full-screen visual. */
   function ctrlEnter(target, shift){
     if (dialogOpen() || !$("fs").hidden) return;
     if (target.id === "rv-comment-text") sendNote();
@@ -2731,7 +2721,6 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     else if (shift) { if ($("note").value.trim()) send("ask"); else toast("Write your question in the note first.", true); }
     else submitArmed();
   }
-  /** Escape in a note box: close a full-screen visual first, else leave the box and keep its draft. */
   const dialogOpen = () => !!document.querySelector("dialog[open]");
   function escText(ta){ if (!$("fs").hidden) fsClose(); else ta.blur(); }
   document.addEventListener("keydown", e => {
@@ -2752,7 +2741,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const flip = (e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey ? (e.key === "ArrowRight" ? 1 : -1) : 0;
     if (flip && (fullScreen || (S.fly === "visuals" && $("fly").contains(document.activeElement))) && !(e.target.closest && e.target.closest("select")) && curGallery()) { e.preventDefault(); galFlip(flip); return; }
     if (fullScreen) {
-      if (e.key === "+" || e.key === "=") fsZoom(1.25); else if (e.key === "-") fsZoom(0.8); else if (e.key === "0") { FS.z = 1; FS.x = 0; FS.y = 0; fsApply(); }
+      if (e.key === "+" || e.key === "=") fsZoom(1.25); else if (e.key === "-") fsZoom(0.8); else if (e.key === "0") fsFit();
       return;
     }
     if (modal || inText) return;
@@ -2761,7 +2750,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     const k = e.key, q = Q[S.sel];
     if (/^[1-9]$/.test(k)) arm(+k);
     else if (k === "a") armKind("accept"); else if (k === "d") armKind("defer"); else if (k === "o") armKind("own"); else if (k === "h") armKind("hedged");
-    else if (k === "r") { const d = q && decisionOf(q); if (d && d.decision && !d.aside) send("reopen"); }
+    else if (k === "r") { if (q && counted(q)) send("reopen"); }
     else if (k === "j") step(1); else if (k === "k") step(-1);
     else if (k === "n" || k === "N") { const n = nextNeeding(k === "N" ? -1 : 1); if (n) select(n, {animate: true}); else if (k === "n" && allDone()) select(SUMMARY, {animate: true}); }
     else if (k === "i") $("note").focus();
@@ -2770,7 +2759,7 @@ dialog ul{max-height:40vh;overflow:auto;padding-left:20px;font-size:13.5px}
     else if (k === "?") openSheet();
     else if (k === "u") doUndo();
     else if (k === "w") select(SUMMARY, {animate: true});
-    else if (k === "[") { S.railHidden = !S.railHidden; lsSet("railHidden", S.railHidden); renderFly(); }
+    else if (k === "[") toggleRail();
     else if (k === "v") openPanel("visuals"); else if (k === "m") openPanel("notes"); else if (k === "l") openPanel("activity"); else if (k === ",") openPanel("settings");
     else if (k === "f" && S.fly === "visuals") fsOpen();
     else return;

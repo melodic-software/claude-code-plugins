@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/permission-rule-check.sh"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
@@ -24,7 +24,7 @@ run() { run_with_home "$1" "$ISOLATED_HOME" "${2:-}"; }
 run_with_config_dir() { env -u PERMISSION_HYGIENE_SCAN_ROOT CLAUDE_CONFIG_DIR="$2" HOME="$3" PERMISSION_HYGIENE_FIXTURE_DIR="$1" bash "$SCRIPT" "${4:-}"; }
 
 SL='/'
-# shellcheck disable=SC1003  # BS is a literal single backslash, not a quote escape
+# shellcheck disable=SC1003 # false-positive: BS is a literal single backslash, not a quote escape
 BS='\'
 POSIX_MP="${SL}c${SL}Users${SL}alice${SL}.agents${SL}skills${SL}merge${SL}x.sh"
 WIN_MP="C:${BS}Users${BS}bob${BS}x.sh"
@@ -469,7 +469,6 @@ assert_contains "reconciliation names each bucket" "$OUT" \
 assert_not_contains "no candidate escaped a bucket" "$OUT" "DENOMINATOR BUG"
 
 BROKEN="$TEST_TMPDIR/broken-check.sh"
-# shellcheck disable=SC2016  # literal source text matched by sed, not an expansion
 sed 's/^    fm_no_block=$((fm_no_block + 1))$/    : # bucket increment deliberately removed/' \
   "$SCRIPT" >"$BROKEN"
 if grep -q 'bucket increment deliberately removed' "$BROKEN"; then
@@ -510,6 +509,8 @@ printf '{ "permissions": { "allow": [ "Bash(python*)"\n' >"$D10C/.claude/setting
 OUT=$(run "$D10C")
 assert_contains "unparsable settings file is named, not skipped in silence" "$OUT" "project: NOT VALID JSON"
 assert_contains "a user or project parse failure names /status" "$OUT" "/status"
+assert_contains "unparsable file is counted under NOT read" "$OUT" "; 1 settings file(s) and 0 plugin settings.json present but not valid JSON"
+assert_not_contains "a run whose only rules file will not parse is not a clean bill" "$OUT" "No fragile permission grants found."
 
 D10C2="$TEST_TMPDIR/malformed-rule"
 mkdir -p "$D10C2/.claude"
@@ -518,8 +519,6 @@ OUT=$(run "$D10C2")
 assert_contains "trailing text is a malformed rule" "$OUT" "malformed Tool(content) rule"
 assert_contains "the finding names Bash(ls) x" "$OUT" "Bash(ls) x"
 assert_not_contains "a path parenthesis is not malformed" "$OUT" "Finance"
-assert_contains "unparsable file is counted under NOT read" "$OUT" "NOT read:"
-assert_not_contains "a run whose only rules file will not parse is not a clean bill" "$OUT" "No fragile permission grants found."
 
 assert_eq "--count stdout is still the bare integer" "0" "$(run "$D10B" --count)"
 count_cov=$(run "$D10B" --count 2>&1 >/dev/null)
@@ -703,7 +702,6 @@ finding_for() {
 }
 
 remedy_frontmatter() {
-  # shellcheck disable=SC2016  # tokens are deliberately unexpanded fixture text
   {
     printf -- '---\nname: %s\nallowed-tools:\n' "$2"
     printf -- '  - Bash(python*)\n'
@@ -972,7 +970,7 @@ assert_exit "a typo'd gate flag exits 2, never 0" 2 "$(gate_args_rc "$D15_ERR" -
 OUT_16A=$(run_args "$D15_ERR" --chek)                                                   # spellchecker:disable-line
 assert_contains "the refusal names the offending argument" "$OUT_16A" "unrecognized argument"
 assert_contains "the refusal prints usage" "$OUT_16A" "Usage:"
-assert_not_contains "a refused argument produces no findings" "$OUT_16A" "[P2b]"
+assert_not_contains "a refused argument produces no findings" "$OUT_16A" "[P2]"
 assert_not_contains "a refused argument produces no coverage block" "$OUT_16A" "Scan coverage"
 assert_exit "an unrecognized flag on a CLEAN tree also exits 2" 2 \
   "$(gate_args_rc "$D15_CLEAN" --not-a-flag)"

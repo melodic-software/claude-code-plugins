@@ -36,22 +36,11 @@ assert_not_contains() {
   esac
 }
 
-FIXTURE_LIST="$(mktemp)"
-# shellcheck disable=SC2329  # invoked indirectly via the EXIT trap below
-cleanup_fixtures() {
-  local d
-  while IFS= read -r -d '' d; do
-    [[ -n "$d" ]] && rm -rf "$d"
-  done <"$FIXTURE_LIST"
-  rm -f "$FIXTURE_LIST"
-}
-trap cleanup_fixtures EXIT
+TEST_TMPDIR="$(mktemp -d)"
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 fixture_dir() {
-  local d
-  d="$(mktemp -d)"
-  printf '%s\0' "$d" >>"$FIXTURE_LIST"
-  printf '%s' "$d"
+  mktemp -d "$TEST_TMPDIR/dir.XXXXXX"
 }
 
 out="$(bash "$SCRIPT" --help 2>&1)"
@@ -102,8 +91,7 @@ out_sf="$( (cd "$d" && bash "$SCRIPT" CLAUDE.md) 2>&1)"
 assert_contains "single-file bare CLAUDE.md is always" "$(printf '%s\n' "$out_sf" | grep '^file')" "tier=always"
 out_sf="$( (cd "$d" && bash "$SCRIPT" packages/api/CLAUDE.md) 2>&1)"
 assert_contains "single-file nested CLAUDE.md is invocation" "$(printf '%s\n' "$out_sf" | grep '^file')" "tier=invocation"
-assert_contains "unscoped rule is always" "$out" "style.md"
-assert_contains "unscoped rule tier" "$(printf '%s\n' "$out" | grep 'style.md')" "tier=always"
+assert_contains "unscoped rule is always" "$(printf '%s\n' "$out" | grep 'style.md')" "tier=always"
 assert_contains "paths-scoped rule is invocation" "$(printf '%s\n' "$out" | grep 'scoped.md')" "tier=invocation"
 assert_contains "SKILL.md is invocation" "$(printf '%s\n' "$out" | grep 'SKILL.md	')" "tier=invocation"
 assert_contains "context spoke is on-demand" "$(printf '%s\n' "$out" | grep 'spec.md	')" "tier=on-demand"
@@ -112,7 +100,6 @@ assert_contains "unplaceable file is unknown" "$(printf '%s\n' "$out" | grep 'no
 assert_contains "pointer emitted with ctx" "$out" "pointer	$d/skill/SKILL.md	7	context/spec.md	resolved=yes"
 
 d2="$(fixture_dir)"
-mkdir -p "$d2"
 {
   printf '# Hub\n\n[missing](gone.md) and [site](https://example.com/x.md) and [anchor](#local)\n'
 } >"$d2/hub.md"
@@ -124,7 +111,6 @@ assert_contains "unresolved counted" "$out" "unresolved=1"
 d3="$(fixture_dir)"
 mkdir -p "$d3/skill/context"
 {
-  # shellcheck disable=SC2016  # literal backticks belong in the fixture text
   printf -- '---\ndescription: x\n---\n\n## Hub\n\nSee [context/linked.md](context/linked.md) for detail.\n\nAlso see `context/ticked.md` when calibrating.\n'
 } >"$d3/skill/SKILL.md"
 {
@@ -159,7 +145,6 @@ d3b="$(fixture_dir)"
 mkdir -p "$d3b/skill/context"
 {
   printf -- '---\ndescription: "b"\n---\n\n# Hub\n\n'
-  # shellcheck disable=SC2016  # literal backticks are the citation form under test
   printf 'Detail lives in `context/ticked-only.md`, cited in backticks alone.\n'
 } >"$d3b/skill/SKILL.md"
 printf '# Ticked only\n\nBody.\n' >"$d3b/skill/context/ticked-only.md"
@@ -251,7 +236,6 @@ assert_contains "absolute repository-root MEMORY.md is not always-loaded" \
 dptr="$(fixture_dir)"
 mkdir -p "$dptr/docs"
 printf '# Testing\n\nRun the suite.\n' >"$dptr/docs/testing.md"
-# shellcheck disable=SC2016  # literal backticks are the pointer form under test
 cat >"$dptr/AGENTS.md" <<'EOF'
 # Instructions
 
@@ -282,7 +266,6 @@ assert_not_contains "short-token backtick is not a pointer" "$out" "SKILL.md"
 dhub="$(fixture_dir)"
 mkdir -p "$dhub/context"
 printf '# Detail\n' >"$dhub/context/detail.md"
-# shellcheck disable=SC2016  # literal backticks are the pointer form under test
 printf '# Hub\n\nSee `context/detail.md#section`.\n' >"$dhub/SKILL.md"
 out="$(cd /tmp && bash "$SCRIPT" "$dhub")"
 assert_not_contains "anchored backtick spoke is not an orphan" "$out" $'orphan\t'"$dhub/context/detail.md"
@@ -295,7 +278,6 @@ printf '# Shared\n' >"$drepo/plugins/p/reference/shared.md"
 printf '# Guide\n' >"$drepo/docs/guide.md"
 printf '# Rooted\n' >"$sk/reference/rooted.md"
 printf '# Skilled\n' >"$sk/context/skilled.md"
-# shellcheck disable=SC2016  # literal tokens and backticks are the pointer forms under test
 cat >"$sk/SKILL.md" <<'EOF'
 # Hub
 
@@ -309,9 +291,7 @@ Plugin-relative: `reference/shared.md` and `skills/s/context/plug.md`.
 EOF
 printf '# Plug\n' >"$sk/context/plug.md"
 mkdir -p "$sk/templates"
-# shellcheck disable=SC2016  # literal backticks are the pointer form under test
 printf '# Template\n\nFill per `context/skilled.md`.\n' >"$sk/templates/t.md"
-# shellcheck disable=SC2016  # literal backticks are the pointer form under test
 printf '# Changelog\n\n- moved `context/never-there.md`\n' >"$drepo/plugins/p/CHANGELOG.md"
 for scan in "$drepo/plugins" "$sk"; do
   out="$(cd /tmp && bash "$SCRIPT" "$scan")"
@@ -340,7 +320,6 @@ out="$(cd /tmp && bash "$SCRIPT" "$sk/context/back.md")"
 assert_contains "markdown link resolves only from its own folder" "$out" $'\t3\tSKILL.md\tresolved=no'
 
 dloose="$(fixture_dir)"
-# shellcheck disable=SC2016  # literal tokens are the pointer forms under test
 printf '# Loose\n\nSee [x](${CLAUDE_SKILL_DIR}/context/x.md) and `${CLAUDE_PLUGIN_ROOT}/reference/y.md`.\n' >"$dloose/CLAUDE.md"
 out="$(cd /tmp && bash "$SCRIPT" "$dloose/CLAUDE.md")"
 assert_contains "skill-dir token with no skill root is unresolved" "$out" \

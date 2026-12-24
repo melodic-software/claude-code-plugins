@@ -18,6 +18,8 @@ on:
         value: ${{ jobs.run-eval.outputs.artifact-id }}
       manifest-sha256:
         value: ${{ jobs.run-eval.outputs.manifest-sha256 }}
+      decides:
+        value: ${{ jobs.run-eval.outputs.decides }}
       allow-subscription:
         value: ${{ jobs.run-eval.outputs.allow-subscription }}
       next-leg:
@@ -28,13 +30,14 @@ on:
 permissions: {}
 
 env:
-  EVAL_MODEL: claude-sonnet-5-6
-  EVAL_JUDGE_MODEL: claude-sonnet-5-6
+  EVAL_MODEL: sonnet
+  EVAL_JUDGE_MODEL: opus
+  CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK: "1"
 
 jobs:
   run-eval:
     name: Run Eval
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 60
     cache-mode: read
     permissions:
@@ -42,17 +45,17 @@ jobs:
     outputs:
       artifact-id: ${{ steps.finalize.outputs.artifact-id }}
       manifest-sha256: ${{ steps.finalize.outputs.manifest-sha256 }}
+      decides: ${{ steps.finalize.outputs.decides }}
       allow-subscription: ${{ steps.opts.outputs.allow-subscription }}
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
     env:
       npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
       npm_config_fund: "false"
       npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
     steps:
       - name: Check out the default branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.base-sha }}
           path: .base
@@ -165,7 +168,7 @@ jobs:
 
       - name: Download the edit
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'pass' && steps.opts.outputs.edit-artifact-id != ''
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ steps.opts.outputs.edit-artifact-id }}
           path: ${{ runner.temp }}/edit
@@ -196,7 +199,7 @@ jobs:
 
       - name: Check out the pull request head
         if: steps.credential.outputs.present == 'true' && inputs.mode == 'suite' && steps.opts.outputs.event-name == 'workflow_run'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.opts.outputs.pr-head-sha }}
           path: .head
@@ -264,10 +267,22 @@ jobs:
       - name: Install the locked root toolchain
         timeout-minutes: 5
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        run: bash .base/.github/scripts/plugin-eval/install-root-tools.sh /opt/tools
+
+      - name: Install Claude Code
+        id: claude
+        timeout-minutes: 5
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
+
+      - name: Move Claude Code out of the folder that the policy denies
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        env:
+          CLI_PATH: ${{ steps.claude.outputs.cli-path }}
         run: |
-          cp .base/package.json .base/package-lock.json /opt/tools/
-          npm ci --prefix /opt/tools
-          echo "/opt/tools/node_modules/.bin" >> "$GITHUB_PATH"
+          mkdir -p /opt/tools/bin
+          mv "$CLI_PATH" /opt/tools/bin/
+          echo /opt/tools/bin >>"$GITHUB_PATH"
 
       - name: Install eval plugin tools
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true'
@@ -275,10 +290,20 @@ jobs:
         with:
           plugins-list: ${{ steps.plugins.outputs.list }}
 
+      - name: Resolve the eval models
+        id: models
+        timeout-minutes: 2
+        if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true')
+        env:
+          MODEL: ${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.model || env.EVAL_MODEL }}
+          JUDGE_MODEL: ${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.judge-model || '' }}
+        run: bash .base/.github/scripts/plugin-eval/resolve-models.sh
+
       - name: Probe that the policy denies those reads
         id: probe
         if: steps.credential.outputs.present == 'true' && (inputs.mode == 'pass' || steps.stage.outputs.go == 'true' && steps.opts.outputs.event-name == 'workflow_run')
         env:
+          EVAL_MODEL: ${{ steps.models.outputs.model }}
           LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
@@ -303,6 +328,8 @@ jobs:
         id: eval-pass
         if: inputs.mode == 'pass' && steps.probe.outcome == 'success' && steps.probe.outputs.handoff != 'true'
         env:
+          EVAL_MODEL: ${{ steps.models.outputs.model }}
+          EVAL_JUDGE_MODEL: ${{ steps.models.outputs.judge-model }}
           LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
@@ -310,6 +337,7 @@ jobs:
           TAGS: ${{ steps.opts.outputs.tags }}
           CASE: ${{ steps.opts.outputs.case }}
           MAX_COST: ${{ steps.opts.outputs.max-cost-usd }}
+          RUNS: ${{ steps.opts.outputs.runs }}
           ABLATION: ${{ steps.opts.outputs.ablation }}
           PROBES: ${{ steps.opts.outputs.probes }}
           OUT: ${{ runner.temp }}/pass
@@ -319,6 +347,8 @@ jobs:
         id: eval
         if: inputs.mode == 'suite' && steps.stage.outputs.go == 'true' && steps.probe.outputs.handoff != 'true'
         env:
+          EVAL_MODEL: ${{ steps.models.outputs.model }}
+          EVAL_JUDGE_MODEL: ${{ steps.models.outputs.judge-model }}
           LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: ${{ steps.opts.outputs.env-scrub-flag }}
@@ -331,9 +361,8 @@ jobs:
           MAX_COST: ${{ steps.opts.outputs.max-cost-usd }}
           ALLOW_TOOLS: ${{ steps.grant.outputs.tools }}
           REAL_SERVERS: ${{ steps.opts.outputs.allow-real-servers }}
-          MODEL: ${{ steps.opts.outputs.model }}
           EFFORT: ${{ steps.opts.outputs.effort }}
-          JUDGE_MODEL: ${{ steps.opts.outputs.judge-model }}
+          JUDGE_MODEL: ${{ steps.opts.outputs.judge-model && steps.models.outputs.judge-model }}
           CALIBRATE: ${{ steps.opts.outputs.effective-calibrate }}
           ABLATION: ${{ steps.opts.outputs.ablation }}
           PROBES: ${{ steps.opts.outputs.effective-probes }}
@@ -357,7 +386,7 @@ jobs:
 
       - name: Finalize eval leg results
         id: finalize
-        if: always() && !cancelled()
+        if: ${{ !cancelled() }}
         uses: $/.github/actions/collect-eval-leg-results
         with:
           mode: ${{ inputs.mode }}
@@ -370,6 +399,9 @@ jobs:
       - name: Publish eval leg telemetry
         if: always()
         continue-on-error: true
+        env:
+          EVAL_MODEL: ${{ steps.models.outputs.model || steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.model || env.EVAL_MODEL }}
+          EVAL_JUDGE_MODEL: ${{ steps.models.outputs.judge-model || steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.judge-model || env.EVAL_JUDGE_MODEL }}
         uses: $/.github/actions/publish-eval-leg-telemetry
         with:
           mode: ${{ inputs.mode }}

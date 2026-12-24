@@ -94,7 +94,6 @@ def _parse_note(
         "wave": wave,
         "duty": duty,
         "volume": max(0.0, min(15.0, state["volume"])) / 15 * 0.8,
-        "noise": char == "n",
     }
     return note, index
 
@@ -152,7 +151,7 @@ def _parse_channel(text: str, chip: dict[str, Any]) -> list[dict[str, Any]]:
     return notes
 
 
-def render_mml(score, chip_name, rate=22050):
+def render_mml(score: str, chip_name: str, rate: int = 22050) -> list[float]:
     if chip_name not in presets.CHIPS:
         known = ", ".join(sorted(presets.CHIPS))
         raise ValueError(f"unknown chip {chip_name!r}; choose {known}")
@@ -166,7 +165,9 @@ def render_mml(score, chip_name, rate=22050):
             f"{chip_name} allows {chip['channels']} channels, score has {len(parts)}"
         )
     channels = [_parse_channel(part, chip) for part in parts]
-    noise_parts = sum(1 for notes in channels if any(note["noise"] for note in notes))
+    noise_parts = sum(
+        1 for notes in channels if any(note["wave"] == "noise" for note in notes)
+    )
     if noise_parts > chip["noise_channels"]:
         raise ValueError(f"{chip_name} allows {chip['noise_channels']} noise channel")
     rendered = [_render_notes(notes, rate) for notes in channels]
@@ -182,29 +183,41 @@ def render_mml(score, chip_name, rate=22050):
     return mixed
 
 
-def _render_notes(notes, rate):
-    samples = []
+def _render_note(note: dict[str, Any], rate: int, noise: tone.Noise) -> list[float]:
+    count = round(note["seconds"] * rate)
+    if note["hz"] is None:
+        return [0.0] * count
+    samples: list[float] = []
+    phase = 0.0
+    held = 0.0
+    hold_for = 0
+    for index in range(count):
+        env = 1 - 0.55 * (index / max(1, count - 1))
+        if note["wave"] == "noise":
+            hold_for -= 1
+            if hold_for <= 0:
+                held = noise.sample()
+                hold_for = max(1, int(rate / note["hz"]))
+            sample = held
+        else:
+            phase = (phase + note["hz"] / rate) % 1
+            sample = tone.oscillate(note["wave"], phase, note["duty"])
+        samples.append(sample * env * note["volume"])
+    return samples
+
+
+def _render_notes(notes: list[dict[str, Any]], rate: int) -> list[float]:
+    samples: list[float] = []
     noise = tone.Noise(seed=len(notes) + 3)
+    tones: dict[tuple[Any, ...], list[float]] = {}
     for note in notes:
-        count = round(note["seconds"] * rate)
-        if note["hz"] is None:
-            samples.extend([0.0] * count)
+        if note["wave"] == "noise":
+            samples.extend(_render_note(note, rate, noise))
             continue
-        phase = 0.0
-        held = 0.0
-        hold_for = 0
-        for index in range(count):
-            env = 1 - 0.55 * (index / max(1, count - 1))
-            if note["wave"] == "noise":
-                hold_for -= 1
-                if hold_for <= 0:
-                    held = noise.sample()
-                    hold_for = max(1, int(rate / note["hz"]))
-                sample = held
-            else:
-                phase = (phase + note["hz"] / rate) % 1
-                sample = tone.oscillate(note["wave"], phase, note["duty"])
-            samples.append(sample * env * note["volume"])
+        key = tuple(note.values())
+        if key not in tones:
+            tones[key] = _render_note(note, rate, noise)
+        samples.extend(tones[key])
     return samples
 
 
@@ -220,6 +233,9 @@ def main(argv=None):
         print(
             "mml.py: pass a score file or one quoted score, not both", file=sys.stderr
         )
+        return 2
+    if args.rate < 1:
+        print("mml.py: --rate must be at least 1", file=sys.stderr)
         return 2
     try:
         score = (

@@ -43,7 +43,7 @@ The rule is unchanged and does not depend on which way the CLI resolves: **alway
 fully-qualified `<name>@<marketplace>` id**, exactly as `fleet-state.sh`'s `installed[]` and
 `catalog`-joined ids already are. A bare name is ambiguous the moment two marketplaces carry the
 same plugin name, and a form that happens to resolve on one CLI version is not a contract.
-`sync-update-sweep.md`'s Step 3 and `converge.md`'s CLI examples already use the fully-qualified form for this
+`sync-update-sweep.md`'s Step 3 and `converge-rules.md`'s CLI examples already use the fully-qualified form for this
 reason. Never shorten an id to the bare name when constructing an actual
 `claude plugin update|install|uninstall|enable` command, even for readability in a report.
 

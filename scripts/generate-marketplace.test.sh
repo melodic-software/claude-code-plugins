@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/generate-marketplace.mjs .github/capabilities/plugin-release/marketplace-projector.ts .github/capabilities/package.json scripts/lib/marker-block.mjs scripts/lib/fixture-tree.sh scripts/lib/test-harness.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -92,5 +93,43 @@ assert_fails "missing keywords names the plugin" "$tree" "alpha: plugin.json has
 mk_tree tree
 write_manifest "$tree" alpha '{ "name": "gamma", "keywords": ["a1"], "metadata": { "category": "testing" } }'
 assert_fails "plugin.json name must match the entry" "$tree" 'alpha: plugin.json at ./plugins/alpha names "gamma"'
+
+DIST_SHA="0123456789abcdef0123456789abcdef01234567"
+mk_tree tree
+write_manifest "$tree" alpha '{ "name": "alpha", "description": "Alpha desc", "version": "1.2.3", "keywords": ["a1", "a2"], "metadata": { "category": "testing" } }'
+write_manifest "$tree" beta '{ "name": "beta", "description": "Beta desc", "version": "2.0.0", "keywords": ["b1"], "metadata": { "category": "quality" } }'
+run_gen "$tree" --mode git-subdir --dist-sha "$DIST_SHA"
+if [[ "$CODE" -eq 0 ]] &&
+  jq -e --arg sha "$DIST_SHA" '
+    .plugins[0].name == "beta" and
+    .plugins[0].source.source == "git-subdir" and
+    .plugins[0].source.url == "https://github.com/melodic-software/claude-code-plugins.git" and
+    .plugins[0].source.path == "plugins/beta" and
+    .plugins[0].source.ref == "dist" and
+    .plugins[0].source.sha == $sha and
+    .plugins[0].defaultEnabled == false and
+    .plugins[0].description == "Beta desc" and
+    .plugins[0].version == "2.0.0" and
+    .plugins[1].source.sha == $sha
+  ' "$tree/.claude-plugin/marketplace.json" >/dev/null; then
+  ok "--mode git-subdir --dist-sha projects canonical git-subdir entries and preserves defaultEnabled"
+else
+  fail "--mode git-subdir failed (exit=$CODE): $OUT"
+fi
+
+run_gen "$tree" --check
+if [[ "$CODE" -eq 0 ]]; then
+  ok "default --check preserves pinned git-subdir SHAs and metadata in sync"
+else
+  fail "default --check on git-subdir catalog failed (exit=$CODE): $OUT"
+fi
+
+run_gen "$tree" --mode git-subdir --dist-sha not-a-sha
+if [[ "$CODE" -ne 0 && "$OUT" == *"40 lowercase hex"* ]]; then
+  ok "invalid --dist-sha exits non-zero"
+else
+  fail "invalid --dist-sha should fail (exit=$CODE): $OUT"
+fi
+rm -rf "$tree"
 
 test_harness::report

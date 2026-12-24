@@ -3,6 +3,56 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.56] - 2026-12-24
+
+### Changed
+
+- The NES palette has its red and blue channels in the right order, Aseprite export draws non-ASCII palette keys, kit legs follow the body bob, and a damaged `sheet.json` no longer stops a render.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- **`capture.py --record`** records a scene whose only canvas has no `screen` id, and when a scene has several it says to give the visible one `id="screen"`.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.7.55] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.7.54] - 2026-12-23
+
+### Changed
+
+- The Pyxel entry in the engine layouts reference links the v2.9.9 user guide instead of saying it is gone.
+
+## [0.7.53] - 2026-12-23
+
+### Fixed
+
+- **`sprite`**: every review round writes a pass or fail line with a reason for each done criterion into `brief.md` before the next edit, instead of ticking the boxes at the end.
+
+## [0.7.52] - 2026-12-23
+
+### Changed
+
+- `/pixel-art:sprite` writes out the pass or fail mark of each done criterion before the next edit or render, in the first review round too.
+
+- Sprite, GIF, and palette-snap rendering is much faster, with identical output files.
+
+- README: the Options reference is the only option table.
+
+## [0.7.51] - 2026-12-23
+
+### Changed
+
+- Simplified the shared ffmpeg helper `media_encode.py`. Its arguments, output and error messages are unchanged.
+
 ## [0.7.50] - 2026-12-23
 
 ### Fixed

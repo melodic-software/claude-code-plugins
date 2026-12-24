@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ QUEUED = {
     "mergeAction": "merge_queue",
     "requestedAt": "2026-10-12T10:00:00Z",
 }
+UNCONFIRMED = {**QUEUED, "unconfirmed": True, "unseenReads": 0}
 
 _role_label = fixtures.role_label_stub()
 
@@ -49,8 +50,6 @@ def _seed(state: str, entry: dict[str, Any]) -> pathlib.Path:
 
 
 class MergedQueueEntryUnderTheLane(harness.Unattended):
-    """`--authority pr-merge` reading back a queue entry that has merged."""
-
     def setUp(self) -> None:
         super().setUp()
         self.config = policy.PipelineConfig(
@@ -108,8 +107,6 @@ class MergedQueueEntryUnderTheLane(harness.Unattended):
 
 
 class EveryRecordWriteIsGated(unittest.TestCase):
-    """Each record `check_pending_request` would rewrite, read with write off."""
-
     def check(self, entry: dict[str, Any], *, write: bool) -> tuple[bytes, bytes]:
         with tempfile.TemporaryDirectory() as state:
             path = _seed(state, entry)
@@ -117,43 +114,39 @@ class EveryRecordWriteIsGated(unittest.TestCase):
             merge.check_pending_request("owner/repo", PR, path, write=write)
             return before, path.read_bytes()
 
+    def live_requests(self, entry: dict[str, Any]) -> dict[str, Any]:
+        before, after = self.check(entry, write=False)
+        self.assertEqual(after, before)
+        _, live = self.check(entry, write=True)
+        return json.loads(live)["requests"]
+
     def test_an_unconfirmed_entry_still_unseen(self) -> None:
-        unconfirmed = {**QUEUED, "unconfirmed": True, "unseenReads": 0}
         with mock.patch.object(
             merge, "read_merge_queue", return_value=fixtures._queue_read()
         ):
-            before, after = self.check(unconfirmed, write=False)
-            self.assertEqual(after, before)
-            _, live = self.check(unconfirmed, write=True)
-        self.assertEqual(json.loads(live)["requests"][KEY]["unseenReads"], 1)
+            requests = self.live_requests(UNCONFIRMED)
+        self.assertEqual(requests[KEY]["unseenReads"], 1)
 
     def test_an_unconfirmed_entry_now_queued(self) -> None:
-        unconfirmed = {**QUEUED, "unconfirmed": True, "unseenReads": 0}
         with mock.patch.object(
             merge, "read_merge_queue", return_value=fixtures._queue_read(in_queue=True)
         ):
-            before, after = self.check(unconfirmed, write=False)
-            self.assertEqual(after, before)
-            _, live = self.check(unconfirmed, write=True)
-        self.assertNotIn("unconfirmed", json.loads(live)["requests"][KEY])
+            requests = self.live_requests(UNCONFIRMED)
+        self.assertNotIn("unconfirmed", requests[KEY])
 
     def test_a_dequeued_entry(self) -> None:
         with mock.patch.object(
             merge, "read_merge_queue", return_value=fixtures._queue_read()
         ):
-            before, after = self.check(QUEUED, write=False)
-            self.assertEqual(after, before)
-            _, live = self.check(QUEUED, write=True)
-        self.assertEqual(json.loads(live)["requests"], {})
+            requests = self.live_requests(QUEUED)
+        self.assertEqual(requests, {})
 
     def test_a_failed_async_request(self) -> None:
         request = {"uuid": "req-1", "head": HEAD, "mergeAction": "merge"}
         failed = {"status": "failed", "message": "", "expired": False}
         with mock.patch.object(merge, "read_async_merge", return_value=failed):
-            before, after = self.check(request, write=False)
-            self.assertEqual(after, before)
-            _, live = self.check(request, write=True)
-        self.assertEqual(json.loads(live)["requests"], {})
+            requests = self.live_requests(request)
+        self.assertEqual(requests, {})
 
 
 if __name__ == "__main__":

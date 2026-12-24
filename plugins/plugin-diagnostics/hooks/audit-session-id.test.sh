@@ -18,34 +18,25 @@ TRANSCRIPT="$TEST_TMPDIR/transcript.jsonl"
 printf '{"attachment":{"type":"hook_non_blocking_error","hookName":"PreToolUse:demo","toolUseID":"toolu_x","hookEvent":"PreToolUse","stderr":"boom","stdout":"","exitCode":1,"command":"bash demo.sh","durationMs":2},"type":"attachment","uuid":"u","session_id":"s"}\n' >"$TRANSCRIPT"
 MEMBERS="\"transcript_path\":\"$TRANSCRIPT\",\"hook_event_name\":\"Stop\""
 
-drive() {
-  local payload="$1" capture_file="$2" sink
-  : >"$capture_file"
-  sink="$(make_sink "$capture_file")"
-  env HOOK_TELEMETRY_SINK="$sink" CLAUDE_PROJECT_DIR="$PROJ" CLAUDE_PLUGIN_DATA="$DATA_DIR" \
-    bash "$HOOK_DIR/hook-failure-audit.sh" <<<"$payload" >/dev/null 2>&1
-}
+emit() { emit_envelope "$HOOK_DIR/hook-failure-audit.sh" "$1" "$2" CLAUDE_PROJECT_DIR="$PROJ" CLAUDE_PLUGIN_DATA="$DATA_DIR"; }
 
 hook="hook-failure-audit"
 TEL="$TEST_TMPDIR/with.json"
-drive "{\"session_id\":\"sess-$hook\",$MEMBERS}" "$TEL"
-if wait_for_sink "$TEL"; then
+if emit "{\"session_id\":\"sess-$hook\",$MEMBERS}" "$TEL"; then
   assert_eq "$hook: data.session_id carried" "sess-$hook" "$(jq -r '.data.session_id' "$TEL")"
 else
   bad "$hook: no envelope captured with a session_id in the payload"
 fi
 
 TEL2="$TEST_TMPDIR/without.json"
-drive "{$MEMBERS}" "$TEL2"
-if wait_for_sink "$TEL2"; then
+if emit "{$MEMBERS}" "$TEL2"; then
   assert_eq "$hook: no session_id → key absent from data" "false" "$(jq '.data | has("session_id")' "$TEL2")"
 else
   bad "$hook: no envelope captured without a session_id"
 fi
 
 TEL3="$TEST_TMPDIR/hostile.json"
-drive "{\"session_id\":\"../x\",$MEMBERS}" "$TEL3"
-if wait_for_sink "$TEL3"; then
+if emit "{\"session_id\":\"../x\",$MEMBERS}" "$TEL3"; then
   assert_eq "$hook: a non-id session_id is not carried" "false" "$(jq '.data | has("session_id")' "$TEL3")"
 else
   bad "$hook: no envelope captured with a hostile session_id"

@@ -1,0 +1,26 @@
+{
+  "pass": [
+    {
+      "answer": "**Run `make check` before you open a pull request.**\n\n1. Install Python 3.12.\n2. Run `make setup`.\n3. Run `make check`.\n4. Get 2 approvals. Nothing merges on Thursday.\n\nStuck? Ask in #dev-help.",
+      "why": "numbered steps"
+    },
+    {
+      "answer": "> - Install Python 3.12.\n> - Run `make setup`.",
+      "why": "quoted bullets"
+    },
+    {
+      "answer": "1. Install the tools:\n\n   ```bash\n   make setup\n   ```\n2. Get 2 approvals.",
+      "why": "the command in a block under its step"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "To get a change merged, install Python 3.12, run `make setup` and then `make check`, and get 2 approvals. Nothing merges on Thursday. Ask in #dev-help if you are stuck.",
+      "why": "running text only"
+    },
+    {
+      "answer": "**Run `make check` before you open a pull request.**",
+      "why": "bold text is not a list item"
+    }
+  ]
+}

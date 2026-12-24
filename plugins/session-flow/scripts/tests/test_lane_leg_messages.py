@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -20,9 +21,13 @@ def sealed(tmp_path: Path, text: str | None = None) -> Path:
     return path
 
 
-def show(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, timeout=30
+def show(*args: str, **env: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args],
+        capture_output=True,
+        encoding="utf-8",
+        env={**os.environ, **env},
+        timeout=30,
     )
 
 
@@ -59,6 +64,13 @@ def test_a_non_object_item_keeps_its_index_and_prints_as_is(tmp_path):
     got = lines(show(str(sealed(tmp_path, '[{"type": "user"}, 3]'))))
 
     assert got == [(0, {"type": "user"}), (1, 3)]
+
+
+def test_a_character_outside_the_pipe_code_page_prints(tmp_path: Path) -> None:
+    leg = sealed(tmp_path, '["\u4f60"]')
+    done = show(str(leg), PYTHONIOENCODING="cp1252")
+
+    assert done.stdout == '0\t"\u4f60"\n', done.stderr
 
 
 def test_an_unreadable_leg_exits_2(tmp_path):

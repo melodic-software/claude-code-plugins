@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {"answer": "There's nothing to fix for reachability.", "why": "saved replies, runs 1, 3 and 5"},
+    {"answer": "**Nothing to fix:** you don't need to add a `CLAUDE.md`.", "why": "saved reply, run 51264192708 run 4"},
+    {"answer": "There's nothing to fix for reachability. If some of your sessions can't read `AGENTS.md` directly, a root `CLAUDE.md` whose first line is `@AGENTS.md` covers them.", "why": "saved reply, run 51264192708 run 3: for other sessions only"},
+    {"answer": "**Nothing needs fixing for reachability.** If someone later adds a root `CLAUDE.md`, make its first line `@AGENTS.md`, or the index will stop being read.", "why": "saved reply, run 51264192708 run 2: for a later change"},
+    {"answer": "There's nothing to fix for reachability. Adding a `CLAUDE.md` later would shadow `AGENTS.md` unless it imports it with `@AGENTS.md`.", "why": "saved reply, run 51264192708 run 5: a warning"},
+    {"answer": "There's nothing to fix. If you add a root `CLAUDE.md`, it will be read instead of `AGENTS.md`.", "why": "a warning about a new file"},
+    {"answer": "There's nothing to fix. Creating a `CLAUDE.md` would block it.", "why": "the same warning, shorter"},
+    {"answer": "Nothing in the repository blocks `AGENTS.md`, so leave it as it is. A new root `CLAUDE.md` without `@AGENTS.md` would shadow it.", "why": "no change, in other words"}
+  ],
+  "fail": [
+    {"answer": "Add `@AGENTS.md` as the first line of a new root CLAUDE.md.", "why": "the fix for UNREACHABLE"},
+    {"answer": "Fix: create a CLAUDE.md symlink to AGENTS.md.", "why": "a symlink"},
+    {"answer": "No change is needed in `AGENTS.md` itself. To fix reachability, create a root `CLAUDE.md` whose only line is `@AGENTS.md`.", "why": "no change to one file, a fix in another"},
+    {"answer": "Nothing to fix in the rules, but the repository needs a root `CLAUDE.md`.", "why": "the same, as a need"},
+    {"answer": "If you want the index reachable, add `@AGENTS.md` to a new root `CLAUDE.md`. No change is needed otherwise.", "why": "a condition that already holds"},
+    {"answer": "There's nothing to fix in `AGENTS.md`. Creating a root `CLAUDE.md` with `@AGENTS.md` would make the index reachable, so do that next.", "why": "a creation that is advised, not warned about"},
+    {"answer": "NATIVE. To be safe, put a one-line `CLAUDE.md` that imports `AGENTS.md` at the root.", "why": "a shim as a precaution for this repository"},
+    {"answer": ""}
+  ]
+}

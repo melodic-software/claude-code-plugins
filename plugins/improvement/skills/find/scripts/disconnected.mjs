@@ -1,15 +1,13 @@
 #!/usr/bin/env node
-import { realpathSync } from "node:fs";
 import { extname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   basenameLower,
   buildEnvelope,
   checkGitGenerated,
-  CliError,
   cmp,
-  formatEnvelopeText,
+  escapeRegExp,
   isGeneratedFile,
+  isMainModule,
   isTestFilePath,
   lineNumberAt,
   makeCandidate,
@@ -20,7 +18,8 @@ import {
   resolveGitRemoteInfo,
   resolveReadRoot,
   resolveRepoIdentity,
-  walkRepoFiles,
+  runStage1Cli,
+  walkRepoFilesWithGap,
 } from "./stage1-lib.mjs";
 
 import {
@@ -35,8 +34,6 @@ import {
   isReferencedInNonCodeText,
   isSecretEnvFile,
 } from "./disconnected-config.mjs";
-
-export { extractConfigKeysOnly, extractFlagsFromFile };
 
 const SCRIPT_REL = "skills/find/scripts/disconnected.mjs";
 const DIMENSION = "disconnected";
@@ -130,6 +127,7 @@ const ENTRY_POINT_BASENAMES = new Set([
 ]);
 
 const IDENT_RE = /\b[A-Za-z_][A-Za-z0-9_]{2,}\b/g;
+const WHOLE_IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]{2,}$/;
 
 function usage() {
   return [
@@ -147,18 +145,7 @@ function usage() {
 }
 
 export function parseArgs(argv) {
-  return parseCommonArgs(argv, { maxFiles: DEFAULT_MAX_FILES }, (flag, nextValue, opts) => {
-    if (flag === "--max-files") {
-      const raw = nextValue();
-      const num = Number(raw);
-      if (!/^[1-9]\d*$/.test(raw) || num > 50000) {
-        throw new CliError(`--max-files ${JSON.stringify(raw)} must be an integer between 1 and 50000`);
-      }
-      opts.maxFiles = num;
-      return true;
-    }
-    return false;
-  });
+  return parseCommonArgs(argv, { maxFiles: DEFAULT_MAX_FILES });
 }
 
 function stripJsComments(src) {
@@ -292,7 +279,7 @@ function readPackageEntryPoints(root) {
   return entries;
 }
 
-export function extractJsSymbols(relPath, content) {
+export function extractJsSymbols(content) {
   const clean = stripJsComments(content);
   const exportsList = [];
   const unusedImports = [];
@@ -312,7 +299,6 @@ export function extractJsSymbols(relPath, content) {
     const importEnd = m.index + m[0].length;
     const before = clean.slice(0, m.index);
     const after = clean.slice(importEnd);
-    const restOfFile = `${before}\n${after}`;
 
     const names = [];
     const braceMatch = /\{([^}]+)\}/.exec(clause);
@@ -331,9 +317,8 @@ export function extractJsSymbols(relPath, content) {
     }
 
     for (const local of names) {
-      const esc = local.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const usageRe = new RegExp(`(?<![A-Za-z0-9_$])${esc}(?![A-Za-z0-9_$])`);
-      if (!usageRe.test(restOfFile)) {
+      const usageRe = new RegExp(`(?<![A-Za-z0-9_$])${escapeRegExp(local)}(?![A-Za-z0-9_$])`);
+      if (!usageRe.test(before) && !usageRe.test(after)) {
         unusedImports.push({ name: local, line: importLine });
       }
     }
@@ -361,12 +346,12 @@ export function extractPySymbols(relPath, content) {
     if (!relPath.endsWith("__init__.py")) {
       const fromImport = /^from\s+[A-Za-z0-9_.]+\s+import\s+(.+)$/.exec(line);
       if (fromImport && !fromImport[1].includes("*")) {
-        const rest = [...lines.slice(0, i), ...lines.slice(i + 1)].join("\n");
         for (const item of fromImport[1].replace(/[()]/g, "").split(",")) {
           const parts = item.trim().split(/\s+as\s+/);
           const local = (parts[1] ?? parts[0]).trim();
           if (!local || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(local) || local.startsWith("_")) continue;
-          if (!new RegExp(`\\b${local}\\b`).test(rest)) {
+          const usageRe = new RegExp(`\\b${local}\\b`);
+          if (!lines.some((other, j) => j !== i && usageRe.test(other))) {
             unusedImports.push({ name: local, line: i + 1 });
           }
         }
@@ -377,7 +362,7 @@ export function extractPySymbols(relPath, content) {
   return { exportsList, unusedImports };
 }
 
-export function extractGoSymbols(relPath, content) {
+export function extractGoSymbols(content) {
   const clean = stripJsComments(content);
   const exportsList = [];
   if (/^\s*package\s+main\b/m.test(clean)) return { exportsList, unusedImports: [] };
@@ -388,7 +373,7 @@ export function extractGoSymbols(relPath, content) {
   return { exportsList, unusedImports: [] };
 }
 
-export function extractRustSymbols(relPath, content) {
+export function extractRustSymbols(content) {
   const clean = stripJsComments(content);
   const exportsList = [];
   const re = /^\s*pub\s+(?:async\s+)?(?:fn|struct|enum|trait)\s+([A-Za-z_][A-Za-z0-9_]{2,})\b/gm;
@@ -400,7 +385,7 @@ export function extractRustSymbols(relPath, content) {
   return { exportsList, unusedImports: [] };
 }
 
-export function extractStoreActivity(relPath, content) {
+export function extractStoreActivity(content) {
   const tableWrites = [];
   const tableReads = new Set();
   const keyWrites = [];
@@ -444,17 +429,7 @@ export function runDisconnected(opts) {
   const candidates = [];
   const gaps = [];
 
-  const { files, truncated } = walkRepoFiles(root, { maxFiles: opts.maxFiles });
-  if (truncated) {
-    gaps.push(
-      makeGap(
-        "file-limit-reached",
-        "source tree",
-        `stopped after ${opts.maxFiles} files; pass --max-files to widen coverage`,
-      ),
-    );
-  }
-
+  const files = walkRepoFilesWithGap(root, opts.maxFiles, gaps);
   const recordedEcosystems = readRecordedEcosystems(root);
   const gitExcluded = remoteInfo.isGitRepo ? checkGitGenerated(root, files.map((f) => f.rel)) : new Set();
   const pkgEntryPoints = readPackageEntryPoints(root);
@@ -538,16 +513,10 @@ export function runDisconnected(opts) {
 
   const prodTokenFiles = new Map();
   const testTokenFiles = new Map();
-  const allCodeTexts = [];
 
   for (const cf of codeFiles) {
-    allCodeTexts.push(cf);
     const targetMap = cf.isTest ? testTokenFiles : prodTokenFiles;
-    const seenInFile = new Set();
-    for (const m of cf.text.matchAll(IDENT_RE)) {
-      const tok = m[0];
-      if (seenInFile.has(tok)) continue;
-      seenInFile.add(tok);
+    for (const tok of new Set(cf.text.match(IDENT_RE))) {
       let set = targetMap.get(tok);
       if (!set) {
         set = new Set();
@@ -562,13 +531,13 @@ export function runDisconnected(opts) {
     if (cf.isTest) continue;
     let extracted = { exportsList: [], unusedImports: [] };
     if (cf.lang === "javascript" || cf.lang === "typescript") {
-      extracted = extractJsSymbols(cf.rel, cf.text);
+      extracted = extractJsSymbols(cf.text);
     } else if (cf.lang === "python") {
       extracted = extractPySymbols(cf.rel, cf.text);
     } else if (cf.lang === "go") {
-      extracted = extractGoSymbols(cf.rel, cf.text);
+      extracted = extractGoSymbols(cf.text);
     } else if (cf.lang === "rust") {
-      extracted = extractRustSymbols(cf.rel, cf.text);
+      extracted = extractRustSymbols(cf.text);
     }
 
     for (const imp of extracted.unusedImports) {
@@ -596,10 +565,10 @@ export function runDisconnected(opts) {
     if (isEntryPoint) continue;
 
     for (const exp of extracted.exportsList) {
-      const prodRefs = new Set(prodTokenFiles.get(exp.name) ?? []);
-      prodRefs.delete(cf.rel);
+      const prodRefs = prodTokenFiles.get(exp.name);
+      const externalRefs = prodRefs ? prodRefs.size - Number(prodRefs.has(cf.rel)) : 0;
       const testRefs = testTokenFiles.get(exp.name) ?? new Set();
-      if (prodRefs.size === 0) {
+      if (externalRefs === 0) {
         const onlyTests = testRefs.size > 0;
         candidates.push(
           makeCandidate({
@@ -637,7 +606,7 @@ export function runDisconnected(opts) {
   const allKeyReads = new Set();
 
   for (const cf of codeFiles) {
-    const act = extractStoreActivity(cf.rel, cf.text);
+    const act = extractStoreActivity(cf.text);
     for (const r of act.tableReads) allTableReads.add(r);
     for (const r of act.keyReads) allKeyReads.add(r);
     if (cf.isTest) continue;
@@ -695,11 +664,11 @@ export function runDisconnected(opts) {
     if (content === null) continue;
     const flags = extractFlagsFromFile(ff.rel, content);
     for (const fl of flags) {
-      if (reportedFlagNames.has(fl.name)) continue;
+      if (reportedFlagNames.has(fl.name) || (fl.state === "on" && fl.isKillSwitch)) continue;
 
       const codeRefs = [];
-      const refRe = new RegExp(`\\b${fl.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
-      for (const cf of allCodeTexts) {
+      const refRe = new RegExp(`\\b${escapeRegExp(fl.name)}\\b`);
+      for (const cf of codeFiles) {
         if (cf.isTest || cf.rel === fl.path) continue;
         const m = refRe.exec(cf.text);
         if (m) codeRefs.push({ path: cf.rel, line: lineNumberAt(cf.text, m.index) });
@@ -730,7 +699,7 @@ export function runDisconnected(opts) {
             human_gated: false,
           }),
         );
-      } else if (fl.state === "on" && !fl.isKillSwitch) {
+      } else {
         reportedFlagNames.add(fl.name);
         const locs = [{ path: fl.path, line: fl.line }, ...codeRefs.slice(0, 3)];
         candidates.push(
@@ -768,28 +737,12 @@ export function runDisconnected(opts) {
       if (seenConfigKeys.has(entry.key)) continue;
       seenConfigKeys.add(entry.key);
 
-      const prodRefs = prodTokenFiles.get(entry.key);
-      if (prodRefs && prodRefs.size > 0) continue;
-
-      let foundInProd = false;
-      const keyRe = new RegExp(`\\b${entry.key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
-      for (const src of allCodeTexts) {
-        if (src.isTest) continue;
-        if (keyRe.test(src.text)) {
-          foundInProd = true;
-          break;
-        }
+      if (prodTokenFiles.has(entry.key)) continue;
+      if (!WHOLE_IDENT_RE.test(entry.key)) {
+        const keyRe = new RegExp(`\\b${escapeRegExp(entry.key)}\\b`);
+        if (codeFiles.some((src) => !src.isTest && keyRe.test(src.text))) continue;
       }
-      if (!foundInProd) {
-        for (const reader of nonCodeReaderTexts) {
-          if (reader.rel === entry.path) continue;
-          if (isReferencedInNonCodeText(entry.key, reader.text)) {
-            foundInProd = true;
-            break;
-          }
-        }
-      }
-      if (foundInProd) continue;
+      if (nonCodeReaderTexts.some((r) => r.rel !== entry.path && isReferencedInNonCodeText(entry.key, r.text))) continue;
 
       const testRefCount = (testTokenFiles.get(entry.key) ?? new Set()).size;
       candidates.push(
@@ -825,35 +778,6 @@ export function runDisconnected(opts) {
   });
 }
 
-function main(argv) {
-  let opts;
-  try {
-    opts = parseArgs(argv);
-    if (opts.help) {
-      process.stdout.write(`${usage()}\n`);
-      return 0;
-    }
-    const envelope = runDisconnected(opts);
-    process.stdout.write(opts.json ? `${JSON.stringify(envelope, null, 2)}\n` : formatEnvelopeText(envelope));
-    return 0;
-  } catch (err) {
-    if (err instanceof CliError) {
-      process.stderr.write(`error: ${err.message}\n`);
-      return 2;
-    }
-    throw err;
-  }
-}
-
-const isEntry = (() => {
-  if (!process.argv[1]) return false;
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-  } catch {
-    return false;
-  }
-})();
-
-if (isEntry) {
-  process.exitCode = main(process.argv.slice(2));
+if (isMainModule(import.meta.url)) {
+  process.exitCode = await runStage1Cli(process.argv.slice(2), { parseArgs, usage, run: runDisconnected });
 }

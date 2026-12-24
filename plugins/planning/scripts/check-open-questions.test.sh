@@ -22,26 +22,36 @@ mkledger() {
   printf '%s' "$path"
 }
 
+graded=''
+grade() {
+  local key
+  printf -v key '%q ' "$@"
+  [[ "$key" != "$graded" ]] || return 0
+  graded="$key"
+  got_out="$(bash "$SUT" "$@" 2>"$TMP/stderr")"
+  got_exit=$?
+  got_err="$(<"$TMP/stderr")"
+}
+
 expect_exit() {
   local label="$1" want="$2"
   shift 2
-  local got
-  bash "$SUT" "$@" >/dev/null 2>&1
-  got=$?
-  if [[ "$got" -eq "$want" ]]; then pass "$label"; else fail "$label (want exit $want, got $got)"; fi
+  grade "$@"
+  if [[ "$got_exit" -eq "$want" ]]; then pass "$label"; else fail "$label (want exit $want, got $got_exit)"; fi
 }
 
 expect_stdout() {
   local label="$1" want="$2"
   shift 2
-  local out
-  out="$(bash "$SUT" "$@" 2>/dev/null)"
-  if [[ "$out" == *"$want"* ]]; then pass "$label"; else fail "$label (stdout: '$out')"; fi
+  grade "$@"
+  if [[ "$got_out" == *"$want"* ]]; then pass "$label"; else fail "$label (stdout: '$got_out')"; fi
 }
 
-stderr_of() {
-  # shellcheck disable=SC2069 # deliberate: stderr to the capture, stdout dropped
-  bash "$SUT" "$@" 2>&1 >/dev/null
+expect_stderr() {
+  local label="$1" want="$2"
+  shift 2
+  grade "$@"
+  if [[ "$got_err" == *"$want"* ]]; then pass "$label"; else fail "$label (stderr: '$got_err')"; fi
 }
 
 expect_exit "--help exits 0" 0 --help
@@ -69,6 +79,7 @@ one_open="$(
 EOF
 )"
 expect_exit "one open row -> 1" 1 --ledger "$one_open"
+expect_stdout "open verdict counts the open row" "open=1" --ledger "$one_open"
 
 stale_row="$(
   mkledger <<'EOF'
@@ -90,7 +101,6 @@ stale_backslash="$(
 EOF
 )"
 expect_exit "a mark after an escaped backslash still blocks -> 1" 1 --ledger "$stale_backslash"
-expect_stdout "open verdict counts the open row" "open=1" --ledger "$one_open"
 
 tagged="$(
   mkledger <<'EOF'
@@ -120,11 +130,11 @@ reopened_row="$(
 EOF
 )"
 expect_exit "a register row under Reopened answers is still outside the register -> 2" 2 --ledger "$reopened_row"
-if [[ "$(stderr_of --ledger "$reopened_row")" == *"line 14: question row outside the register section"* &&
-"$(stderr_of --ledger "$reopened_row")" != *"line 13:"* ]]; then
+grade --ledger "$reopened_row"
+if [[ "$got_err" == *"line 14: question row outside the register section"* && "$got_err" != *"line 13:"* ]]; then
   pass "only the entry-shaped line under Reopened answers is skipped"
 else
-  fail "only the entry-shaped line under Reopened answers is skipped (stderr: '$(stderr_of --ledger "$reopened_row")')"
+  fail "only the entry-shaped line under Reopened answers is skipped (stderr: '$got_err')"
 fi
 recheck_row="$(
   mkledger <<'EOF'
@@ -164,13 +174,13 @@ tags_only="$(
 - Q3 | answered | round 1 | c | yes; kind:: discovery
 EOF
 )"
-tags_only_err="$(stderr_of --ledger "$tags_only" --procedure)"
-if [[ "$tags_only_err" == *"Q1: answered row has an empty resolution"* &&
-  "$tags_only_err" == *"Q2: answered row has an empty resolution"* &&
-  "$tags_only_err" != *"Q3: answered"* ]]; then
+grade --ledger "$tags_only" --procedure
+if [[ "$got_err" == *"Q1: answered row has an empty resolution"* &&
+  "$got_err" == *"Q2: answered row has an empty resolution"* &&
+  "$got_err" != *"Q3: answered"* ]]; then
   pass "a resolution of tags alone is empty under --procedure"
 else
-  fail "a resolution of tags alone is empty under --procedure ($tags_only_err)"
+  fail "a resolution of tags alone is empty under --procedure ($got_err)"
 fi
 
 mixed="$(
@@ -195,9 +205,9 @@ _No questions asked yet._
 EOF
 )"
 expect_exit "empty register -> 2" 2 --ledger "$empty"
-empty_err="$(stderr_of --ledger "$empty" || true)"
-if [[ "$empty_err" == *"rows inside a fenced block are ignored by design"* ]]; then
-  fail "empty register without a fence keeps the generic zero-rows message (stderr: '$empty_err')"
+grade --ledger "$empty"
+if [[ "$got_err" == *"rows inside a fenced block are ignored by design"* ]]; then
+  fail "empty register without a fence keeps the generic zero-rows message (stderr: '$got_err')"
 else
   pass "empty register without a fence keeps the generic zero-rows message"
 fi
@@ -210,11 +220,11 @@ fence_only="$(
 EOF
 )"
 expect_exit "fence-only register -> 2" 2 --ledger "$fence_only"
-fence_only_err="$(stderr_of --ledger "$fence_only" || true)"
-if [[ "$fence_only_err" == *"rows inside a fenced block are ignored by design"* && "$fence_only_err" == *"register rows must be unfenced"* ]]; then
+grade --ledger "$fence_only"
+if [[ "$got_err" == *"rows inside a fenced block are ignored by design"* && "$got_err" == *"register rows must be unfenced"* ]]; then
   pass "zero-rows error names fenced-block cause"
 else
-  fail "zero-rows error names fenced-block cause (stderr: '$fence_only_err')"
+  fail "zero-rows error names fenced-block cause (stderr: '$got_err')"
 fi
 
 template="$SCRIPT_DIR/../skills/interview/templates/checklist.md"
@@ -273,8 +283,8 @@ part_gap="$(
 EOF
 )"
 expect_exit "a gap declared only in part -> 2" 2 --ledger "$part_gap"
-part_err="$(stderr_of --ledger "$part_gap")"
-if [[ "$part_err" == *"no row for Q4 to Q5"* && "$part_err" == *"- gap | Q4-Q5 |"* && "$part_err" != *"no row for Q2"* ]]; then pass "only the undeclared part of a gap is reported"; else fail "only the undeclared part of a gap is reported (stderr: '$part_err')"; fi
+grade --ledger "$part_gap"
+if [[ "$got_err" == *"no row for Q4 to Q5"* && "$got_err" == *"- gap | Q4-Q5 |"* && "$got_err" != *"no row for Q2"* ]]; then pass "only the undeclared part of a gap is reported"; else fail "only the undeclared part of a gap is reported (stderr: '$got_err')"; fi
 fenced_gap="$(
   mkledger <<'EOF'
 - Q1 | answered | round 1 | Who writes? | admin
@@ -288,7 +298,7 @@ expect_exit "a fenced gap line declares nothing -> 2" 2 --ledger "$fenced_gap"
 for bad_gap in '- gap | Q2 | no range' '- gap | Q3-Q2 | reversed' '- gap | Q2-Q2 |'; do
   bad_gap_ledger="$(printf -- '- Q1 | answered | round 1 | Who writes? | admin\n%s\n- Q3 | answered | round 1 | What format? | markdown\n' "$bad_gap" | mkledger)"
   expect_exit "malformed gap line '$bad_gap' -> 2" 2 --ledger "$bad_gap_ledger"
-  if [[ "$(stderr_of --ledger "$bad_gap_ledger")" == *"malformed gap line"* ]]; then pass "'$bad_gap' is named malformed"; else fail "'$bad_gap' is named malformed"; fi
+  expect_stderr "'$bad_gap' is named malformed" "malformed gap line" --ledger "$bad_gap_ledger"
 done
 covering_gap="$(
   mkledger <<'EOF'
@@ -298,7 +308,7 @@ covering_gap="$(
 EOF
 )"
 expect_exit "a declared gap covering a row -> 2" 2 --ledger "$covering_gap"
-if [[ "$(stderr_of --ledger "$covering_gap")" == *"line 10: declared gap Q2-Q3 covers the row Q3"* ]]; then pass "a gap covering a row is named with its line"; else fail "a gap covering a row is named with its line (stderr: '$(stderr_of --ledger "$covering_gap")')"; fi
+expect_stderr "a gap covering a row is named with its line" "line 10: declared gap Q2-Q3 covers the row Q3" --ledger "$covering_gap"
 trailing_gap="$(
   mkledger <<'EOF'
 - Q1 | answered | round 1 | Who writes? | admin
@@ -307,7 +317,8 @@ trailing_gap="$(
 EOF
 )"
 expect_exit "a declared gap past the highest row reserves those ids -> 0" 0 --ledger "$trailing_gap"
-if [[ -z "$(stderr_of --ledger "$trailing_gap")" ]]; then pass "a gap past the highest row is not an error"; else fail "a gap past the highest row is not an error (stderr: '$(stderr_of --ledger "$trailing_gap")')"; fi
+grade --ledger "$trailing_gap"
+if [[ -z "$got_err" ]]; then pass "a gap past the highest row is not an error"; else fail "a gap past the highest row is not an error (stderr: '$got_err')"; fi
 prose_gap="$(
   mkledger <<'EOF'
 - Q1 | answered | round 1 | Who writes? | admin
@@ -375,8 +386,7 @@ EOF
 )"
 printf -- '- Q9 | open | round 3 | leaked row |\n' >>"$bleed"
 expect_exit "a row after the section -> 2" 2 --ledger "$bleed"
-bleed_err="$(stderr_of --ledger "$bleed")"
-if [[ "$bleed_err" == *"line 14: question row outside the register section"* ]]; then pass "a row after the section is named by line"; else fail "a row after the section is named by line (stderr: '$bleed_err')"; fi
+expect_stderr "a row after the section is named by line" "line 14: question row outside the register section" --ledger "$bleed"
 deferred_list="$(
   mkledger <<'EOF'
 - Q1 | deferred | round 1 | Who writes? | post-V1
@@ -467,19 +477,14 @@ EOF
 printf '\n## Open-question register\n\n- Q1 | answered | round 1 | Live question? | yes\n' >>"$dup"
 expect_exit "duplicate register headings -> 2" 2 --ledger "$dup"
 expect_stdout "duplicate register headings report ungradeable" "status=ungradeable" --ledger "$dup"
-dup_out="$(bash "$SUT" --ledger "$dup" 2>/dev/null)"
-if [[ "$dup_out" != *"status=open"* && "$dup_out" != *"status=clean"* ]]; then
+grade --ledger "$dup"
+if [[ "$got_out" != *"status=open"* && "$got_out" != *"status=clean"* ]]; then
   pass "duplicate register headings never grade a verdict"
 else
-  fail "duplicate register headings never grade a verdict (stdout: '$dup_out')"
+  fail "duplicate register headings never grade a verdict (stdout: '$got_out')"
 fi
-dup_err="$(stderr_of --ledger "$dup")"
 dup_want="lines $(heading_lines "$dup" 'open-question register')"
-if [[ "$dup_err" == *"$dup_want"* ]]; then
-  pass "duplicate register headings name both lines"
-else
-  fail "duplicate register headings name both lines (want '$dup_want', stderr: '$dup_err')"
-fi
+expect_stderr "duplicate register headings name both lines" "$dup_want" --ledger "$dup"
 
 dup_level="$(
   mkledger <<'EOF'
@@ -491,11 +496,11 @@ expect_exit "duplicate heading at another level -> 2" 2 --ledger "$dup_level"
 
 empty_named="$(mkledger </dev/null)"
 empty_named_line="$(heading_lines "$empty_named" 'open-question register')"
-empty_named_err="$(stderr_of --ledger "$empty_named")"
-if [[ "$empty_named_err" == *"at line $empty_named_line"* && "$empty_named_err" == *"## Open-question register"* ]]; then
+grade --ledger "$empty_named"
+if [[ "$got_err" == *"at line $empty_named_line"* && "$got_err" == *"## Open-question register"* ]]; then
   pass "zero-rows error names the heading and its line"
 else
-  fail "zero-rows error names the heading and its line (want line $empty_named_line, stderr: '$empty_named_err')"
+  fail "zero-rows error names the heading and its line (want line $empty_named_line, stderr: '$got_err')"
 fi
 
 malformed_named="$(
@@ -504,12 +509,7 @@ malformed_named="$(
 EOF
 )"
 malformed_named_line="$(heading_lines "$malformed_named" 'open-question register')"
-malformed_named_err="$(stderr_of --ledger "$malformed_named")"
-if [[ "$malformed_named_err" == *"at line $malformed_named_line"* ]]; then
-  pass "malformed-row error names the register line"
-else
-  fail "malformed-row error names the register line (want line $malformed_named_line, stderr: '$malformed_named_err')"
-fi
+expect_stderr "malformed-row error names the register line" "at line $malformed_named_line" --ledger "$malformed_named"
 
 brief_dup="$TMP/plan-dup.md"
 cat >"$brief_dup" <<'EOF'
@@ -527,21 +527,11 @@ cat >"$brief_dup" <<'EOF'
 ## Plan
 EOF
 expect_exit "duplicate deferred-questions headings -> 2" 2 --ledger "$mixed" --brief "$brief_dup"
-brief_dup_err="$(stderr_of --ledger "$mixed" --brief "$brief_dup")"
 brief_dup_want="lines $(heading_lines "$brief_dup" 'deferred questions')"
-if [[ "$brief_dup_err" == *"$brief_dup_want"* ]]; then
-  pass "duplicate deferred-questions headings name both lines"
-else
-  fail "duplicate deferred-questions headings name both lines (want '$brief_dup_want', stderr: '$brief_dup_err')"
-fi
+expect_stderr "duplicate deferred-questions headings name both lines" "$brief_dup_want" --ledger "$mixed" --brief "$brief_dup"
 
 brief_missing_line="$(heading_lines "$brief_missing" 'deferred questions')"
-brief_missing_err="$(stderr_of --ledger "$mixed" --brief "$brief_missing")"
-if [[ "$brief_missing_err" == *"at line $brief_missing_line"* ]]; then
-  pass "missing-id error names the deferred-questions line"
-else
-  fail "missing-id error names the deferred-questions line (want line $brief_missing_line, stderr: '$brief_missing_err')"
-fi
+expect_stderr "missing-id error names the deferred-questions line" "at line $brief_missing_line" --ledger "$mixed" --brief "$brief_missing"
 
 fenced_comment="$(
   mkledger <<'EOF'
@@ -556,7 +546,6 @@ EOF
 expect_exit "row after a fenced heading-shaped comment is graded -> 1" 1 --ledger "$fenced_comment"
 
 fenced_head="$TMP/fenced-head.md"
-# shellcheck disable=SC2016 # the backticks are literal fence markers, not expansion
 printf '# Checklist\n\n```bash\n# open-question register helper\n```\n\n## Open-question register\n\n- Q1 | answered | round 1 | a | x\n' >"$fenced_head"
 expect_exit "fenced heading-shaped line is not a register heading -> 0" 0 --ledger "$fenced_head"
 
@@ -570,23 +559,12 @@ accidentally unterminated example fence
 EOF
 )"
 expect_exit "unterminated fence in the register -> 2" 2 --ledger "$unterminated"
-unterminated_err="$(stderr_of --ledger "$unterminated")"
-if [[ "$unterminated_err" == *"unterminated fenced block"* ]]; then
-  pass "unterminated fence error names the cause"
-else
-  fail "unterminated fence error names the cause (stderr: '$unterminated_err')"
-fi
+expect_stderr "unterminated fence error names the cause" "unterminated fenced block" --ledger "$unterminated"
 
 unterminated_before="$TMP/unterminated-before.md"
-# shellcheck disable=SC2016 # literal fence markers
 printf '# Checklist\n\n```bash\nnever closed\n\n## Open-question register\n\n- Q1 | answered | round 1 | a | x\n' >"$unterminated_before"
 expect_exit "unterminated fence before the register -> 2" 2 --ledger "$unterminated_before"
-unterminated_before_err="$(stderr_of --ledger "$unterminated_before")"
-if [[ "$unterminated_before_err" == *"unterminated fenced block"* ]]; then
-  pass "unterminated fence before the register names the cause"
-else
-  fail "unterminated fence before the register names the cause (stderr: '$unterminated_before_err')"
-fi
+expect_stderr "unterminated fence before the register names the cause" "unterminated fenced block" --ledger "$unterminated_before"
 
 brief_unterminated="$TMP/plan-unterminated.md"
 cat >"$brief_unterminated" <<'EOF'
@@ -731,7 +709,7 @@ EOT
 )"
 expect_exit "--procedure round gap -> 1" 1 --ledger "$proc_gap" --procedure
 expect_stdout "--procedure round gap reports procedure=fail" "status=incomplete procedure=fail" --ledger "$proc_gap" --procedure
-if [[ "$(stderr_of --ledger "$proc_gap" --procedure)" == *"round 2 has no register row"* ]]; then pass "--procedure names the missing round"; else fail "--procedure names the missing round"; fi
+expect_stderr "--procedure names the missing round" "round 2 has no register row" --ledger "$proc_gap" --procedure
 expect_exit "round gap without --procedure -> 0" 0 --ledger "$proc_gap"
 
 proc_start="$(
@@ -765,7 +743,7 @@ for cell in 'round 1 (added in round 2) extra' 'round 1 (sweep) (added in round 
 EOT
   )"
   expect_exit "--procedure round field '$cell' -> 1" 1 --ledger "$proc_extra" --procedure
-  if [[ "$(stderr_of --ledger "$proc_extra" --procedure)" == *"Q2: round field is not 'round <N>'"* ]]; then pass "--procedure names the round field '$cell'"; else fail "--procedure names the round field '$cell'"; fi
+  expect_stderr "--procedure names the round field '$cell'" "Q2: round field is not 'round <N>'" --ledger "$proc_extra" --procedure
 done
 
 proc_reask="$(
@@ -784,7 +762,7 @@ proc_reask_numbered="$(
 EOT
 )"
 expect_exit "--procedure re-ask-only round that took a round number -> 1" 1 --ledger "$proc_reask_numbered" --procedure
-if [[ "$(stderr_of --ledger "$proc_reask_numbered" --procedure)" == *"round 2 has no register row"* ]]; then pass "--procedure names the round a re-ask-only round left empty"; else fail "--procedure names the round a re-ask-only round left empty"; fi
+expect_stderr "--procedure names the round a re-ask-only round left empty" "round 2 has no register row" --ledger "$proc_reask_numbered" --procedure
 
 for retired in answered deferred withdrawn blocked; do
   proc_empty="$(
@@ -871,16 +849,16 @@ EOT
 printf '\n## Glossary lookup\n\nnone found: searched docs/glossary.md\n' >>"$proc_retired"
 expect_exit "--procedure --brief with every section -> 0" 0 --ledger "$proc_retired" --brief "$proc_brief_full" --procedure
 expect_exit "--procedure --brief missing Out-of-scope -> 1" 1 --ledger "$proc_retired" --brief "$proc_brief_short" --procedure
-if [[ "$(stderr_of --ledger "$proc_retired" --brief "$proc_brief_short" --procedure)" == *"out[- ]of[- ]scope"* ]]; then pass "--procedure names the missing Brief section"; else fail "--procedure names the missing Brief section"; fi
+expect_stderr "--procedure names the missing Brief section" "out[- ]of[- ]scope" --ledger "$proc_retired" --brief "$proc_brief_short" --procedure
 expect_exit "Brief missing a section without --procedure -> 0" 0 --ledger "$proc_retired" --brief "$proc_brief_short"
 proc_brief_noproblem="$TMP/proc-brief-noproblem.md"
 grep -v -e '^### Problem' "$proc_brief_full" >"$proc_brief_noproblem"
 expect_exit "--procedure --brief missing Problem -> 1" 1 --ledger "$proc_retired" --brief "$proc_brief_noproblem" --procedure
-if [[ "$(stderr_of --ledger "$proc_retired" --brief "$proc_brief_noproblem" --procedure)" == *"'problem'"* ]]; then pass "--procedure names the missing Problem section"; else fail "--procedure names the missing Problem section"; fi
+expect_stderr "--procedure names the missing Problem section" "'problem'" --ledger "$proc_retired" --brief "$proc_brief_noproblem" --procedure
 proc_brief_nosize="$TMP/proc-brief-nosize.md"
 grep -v -e '^### Work size' "$proc_brief_full" >"$proc_brief_nosize"
 expect_exit "--procedure --brief missing Work size -> 1" 1 --ledger "$proc_retired" --brief "$proc_brief_nosize" --procedure
-if [[ "$(stderr_of --ledger "$proc_retired" --brief "$proc_brief_nosize" --procedure)" == *"work[- ]size"* ]]; then pass "--procedure names the missing Work size section"; else fail "--procedure names the missing Work size section"; fi
+expect_stderr "--procedure names the missing Work size section" "work[- ]size" --ledger "$proc_retired" --brief "$proc_brief_nosize" --procedure
 proc_brief_plan="$TMP/proc-brief-plan.md"
 {
   cat "$proc_brief_short"
@@ -891,7 +869,7 @@ expect_exit "--procedure --brief section only under ## Plan -> 1" 1 --ledger "$p
 proc_brief_nofinish="$TMP/proc-brief-nofinish.md"
 grep -v -e '^- Finish line:' "$proc_brief_full" >"$proc_brief_nofinish"
 expect_exit "--procedure --brief with no Finish line -> 1" 1 --ledger "$proc_retired" --brief "$proc_brief_nofinish" --procedure
-if [[ "$(stderr_of --ledger "$proc_retired" --brief "$proc_brief_nofinish" --procedure)" == *"Finish line"* ]]; then pass "--procedure names the missing Finish line"; else fail "--procedure names the missing Finish line"; fi
+expect_stderr "--procedure names the missing Finish line" "Finish line" --ledger "$proc_retired" --brief "$proc_brief_nofinish" --procedure
 proc_brief_emptyfinish="$TMP/proc-brief-emptyfinish.md"
 sed 's/^- Finish line:.*/- Finish line:/' "$proc_brief_full" >"$proc_brief_emptyfinish"
 expect_exit "--procedure --brief with an empty Finish line -> 1" 1 --ledger "$proc_retired" --brief "$proc_brief_emptyfinish" --procedure
@@ -917,24 +895,23 @@ many_bad="$(
 - Q4 | open | round 2 | Retention? |
 EOF
 )"
-many_bad_err="$(stderr_of --ledger "$many_bad")"
 for want in "line 10: unknown status 'donee'" "line 11: question id out of order: Q2 follows Q3" "line 11: unknown status 'answered (restated after Q3)'"; do
-  if [[ "$many_bad_err" == *"$want"* ]]; then pass "row errors name '$want'"; else fail "row errors name '$want' (stderr: '$many_bad_err')"; fi
+  expect_stderr "row errors name '$want'" "$want" --ledger "$many_bad"
 done
 expect_exit "row errors still exit 2" 2 --ledger "$many_bad"
 expect_stdout "row errors keep the counts of the valid rows" "registered=2 open=1 deferred=0 blocked=0 withdrawn=0 answered=1 superseded=0 brief=unchecked status=ungradeable" --ledger "$many_bad"
 
-gap_err="$(stderr_of --ledger "$gap")"
-if [[ "$gap_err" == *"gap in question ids: no row for Q2"* && "$gap_err" != *"out of order"* ]]; then pass "a missing id reads as a gap"; else fail "a missing id reads as a gap (stderr: '$gap_err')"; fi
-if [[ "$gap_err" == *"- gap | Q2-Q2 | <why>"* ]]; then pass "an undeclared gap names the line that declares it"; else fail "an undeclared gap names the line that declares it (stderr: '$gap_err')"; fi
+grade --ledger "$gap"
+if [[ "$got_err" == *"gap in question ids: no row for Q2"* && "$got_err" != *"out of order"* ]]; then pass "a missing id reads as a gap"; else fail "a missing id reads as a gap (stderr: '$got_err')"; fi
+expect_stderr "an undeclared gap names the line that declares it" "- gap | Q2-Q2 | <why>" --ledger "$gap"
 swapped="$(
   mkledger <<'EOF'
 - Q2 | answered | round 1 | Format? | markdown
 - Q1 | answered | round 1 | Who writes? | admin
 EOF
 )"
-swapped_err="$(stderr_of --ledger "$swapped")"
-if [[ "$swapped_err" == *"line 10: question id out of order: Q1 follows Q2"* && "$swapped_err" != *"gap"* ]]; then pass "a misplaced id reads as out of order"; else fail "a misplaced id reads as out of order (stderr: '$swapped_err')"; fi
+grade --ledger "$swapped"
+if [[ "$got_err" == *"line 10: question id out of order: Q1 follows Q2"* && "$got_err" != *"gap"* ]]; then pass "a misplaced id reads as out of order"; else fail "a misplaced id reads as out of order (stderr: '$got_err')"; fi
 expect_exit "an out-of-order register -> 2" 2 --ledger "$swapped"
 
 stamped_brief() {
@@ -955,14 +932,13 @@ EOF
 )"
 expect_exit "an UNCONFIRMED Brief -> 1" 1 --ledger "$stamp_ledger" --brief "$unconfirmed_brief"
 expect_stdout "an UNCONFIRMED Brief reports brief=unconfirmed status=incomplete" "brief=unconfirmed status=incomplete" --ledger "$stamp_ledger" --brief "$unconfirmed_brief"
+expect_stderr "the unconfirmed Brief is named on stderr" "the restatement is unconfirmed (UNCONFIRMED (latest rev 3)" --ledger "$stamp_ledger" --brief "$unconfirmed_brief"
 expect_exit "an UNCONFIRMED Brief with nothing retired -> 1" 1 --ledger "$clean" --brief "$unconfirmed_brief"
 expect_exit "an UNCONFIRMED Brief with --procedure -> 1" 1 --ledger "$stamp_ledger" --brief "$unconfirmed_brief" --procedure
 expect_exit "a confirmed Brief -> 0" 0 --ledger "$stamp_ledger" --brief "$confirmed_brief"
 expect_stdout "a confirmed Brief reports brief=ok" "brief=ok" --ledger "$stamp_ledger" --brief "$confirmed_brief"
 expect_exit "a Brief with no stamp -> 0" 0 --ledger "$stamp_ledger" --brief "$unstamped_brief"
 expect_exit "a stamp inside a fence is documentation -> 0" 0 --ledger "$stamp_ledger" --brief "$fenced_brief"
-unconfirmed_err="$(stderr_of --ledger "$stamp_ledger" --brief "$unconfirmed_brief")"
-if [[ "$unconfirmed_err" == *"the restatement is unconfirmed (UNCONFIRMED (latest rev 3)"* ]]; then pass "the unconfirmed Brief is named on stderr"; else fail "the unconfirmed Brief is named on stderr (stderr: '$unconfirmed_err')"; fi
 open_ledger="$(
   mkledger <<'EOF'
 - Q1 | open | round 1 | Who writes? |
@@ -973,9 +949,8 @@ expect_stdout "an open row outranks an UNCONFIRMED Brief" "status=open" --ledger
 no_restatement_brief="$(stamped_brief '- Restatement: UNCONFIRMED (no restatement posted)')"
 expect_exit "a page export with no restatement -> 1" 1 --ledger "$stamp_ledger" --brief "$no_restatement_brief"
 expect_stdout "a page export with no restatement reports brief=unconfirmed" "brief=unconfirmed status=incomplete" --ledger "$stamp_ledger" --brief "$no_restatement_brief"
+expect_stderr "the unrestated export is named on stderr" "(UNCONFIRMED (no restatement posted) in" --ledger "$stamp_ledger" --brief "$no_restatement_brief"
 expect_exit "a page export with no restatement and nothing retired -> 1" 1 --ledger "$clean" --brief "$no_restatement_brief"
-no_restatement_err="$(stderr_of --ledger "$stamp_ledger" --brief "$no_restatement_brief")"
-if [[ "$no_restatement_err" == *"(UNCONFIRMED (no restatement posted) in"* ]]; then pass "the unrestated export is named on stderr"; else fail "the unrestated export is named on stderr (stderr: '$no_restatement_err')"; fi
 
 page_brief() {
   local path
@@ -990,12 +965,11 @@ restated_brief="$(page_brief "$confirmed_stamp" 'Cut CI build time.' '- p75 buil
 hand_brief="$(page_brief '' 'Cache builds' '- none recorded in the interview surface')"
 expect_exit "a stamped Brief whose Goal is the page title -> 1" 1 --ledger "$stamp_ledger" --brief "$title_goal"
 expect_stdout "a title Goal reports brief=placeholder status=incomplete" "brief=placeholder status=incomplete" --ledger "$stamp_ledger" --brief "$title_goal"
-title_goal_err="$(stderr_of --ledger "$stamp_ledger" --brief "$title_goal")"
-if [[ "$title_goal_err" == *"the Goal is the page title ('Cache builds'"* ]]; then pass "the title Goal is named on stderr"; else fail "the title Goal is named on stderr (stderr: '$title_goal_err')"; fi
+expect_stderr "the title Goal is named on stderr" "the Goal is the page title ('Cache builds'" --ledger "$stamp_ledger" --brief "$title_goal"
 expect_exit "a stamped Brief with the placeholder criteria -> 1" 1 --ledger "$stamp_ledger" --brief "$placeholder_criteria"
 expect_stdout "placeholder criteria report brief=placeholder" "brief=placeholder status=incomplete" --ledger "$stamp_ledger" --brief "$placeholder_criteria"
-placeholder_err="$(stderr_of --ledger "$stamp_ledger" --brief "$placeholder_criteria")"
-if [[ "$placeholder_err" == *"the acceptance criteria are the placeholder"* && "$placeholder_err" != *"page title"* ]]; then pass "the placeholder criteria are named on stderr"; else fail "the placeholder criteria are named on stderr (stderr: '$placeholder_err')"; fi
+grade --ledger "$stamp_ledger" --brief "$placeholder_criteria"
+if [[ "$got_err" == *"the acceptance criteria are the placeholder"* && "$got_err" != *"page title"* ]]; then pass "the placeholder criteria are named on stderr"; else fail "the placeholder criteria are named on stderr (stderr: '$got_err')"; fi
 expect_exit "a stamped Brief with a restated Goal and criteria -> 0" 0 --ledger "$stamp_ledger" --brief "$restated_brief"
 open_fence_plan="$TMP/open-fence-plan.md"
 {
@@ -1028,18 +1002,15 @@ EOF
 )"
 expect_exit "a row below a sub-heading in the register -> 2" 2 --ledger "$sub_heading"
 expect_stdout "a row below a sub-heading is ungradeable" "status=ungradeable" --ledger "$sub_heading"
-sub_heading_err="$(stderr_of --ledger "$sub_heading")"
-if [[ "$sub_heading_err" == *"line 12: question row outside the register section"* ]]; then pass "a row below a sub-heading is named by line"; else fail "a row below a sub-heading is named by line (stderr: '$sub_heading_err')"; fi
+expect_stderr "a row below a sub-heading is named by line" "line 12: question row outside the register section" --ledger "$sub_heading"
 above_register="$TMP/above-register.md"
 printf '# Checklist\n\n- Q2 | open | round 1 | stray |\n\n## Open-question register\n\n- Q1 | answered | round 1 | a | x\n' >"$above_register"
-above_err="$(stderr_of --ledger "$above_register")"
-if [[ "$above_err" == *"line 3: question row outside the register section"* ]]; then pass "a row above the register is named by line"; else fail "a row above the register is named by line (stderr: '$above_err')"; fi
+expect_stderr "a row above the register is named by line" "line 3: question row outside the register section" --ledger "$above_register"
 fenced_outside="$(
   mkledger <<'EOF'
 - Q1 | answered | round 1 | Who writes? | admin
 EOF
 )"
-# shellcheck disable=SC2016 # the backticks are literal fence markers, not expansion
 printf '\n```text\n- Q2 | open | round 1 | example only |\n```\n' >>"$fenced_outside"
 expect_exit "a fenced row outside the register is documentation -> 0" 0 --ledger "$fenced_outside"
 
@@ -1086,15 +1057,14 @@ grep -v -e '^- Q1 asked: ' -e '^- note: ' -e '^- Q1 own answer: ' "$page_export"
 expect_exit "--procedure on the whole page export -> 0" 0 --ledger "$surface_ledger" --brief "$page_export" --procedure
 expect_exit "--procedure --surface on the whole page export -> 0" 0 --ledger "$surface_ledger" --brief "$page_export" --procedure --surface "$surface_dir"
 expect_exit "--procedure on a stamped Brief without Intent -> 1" 1 --ledger "$surface_ledger" --brief "$no_intent" --procedure
-if [[ "$(stderr_of --ledger "$surface_ledger" --brief "$no_intent" --procedure)" == *"section matching 'intent'"* ]]; then pass "--procedure names the missing Intent section"; else fail "--procedure names the missing Intent section"; fi
+expect_stderr "--procedure names the missing Intent section" "section matching 'intent'" --ledger "$surface_ledger" --brief "$no_intent" --procedure
 expect_exit "--procedure on a hand-written Brief without Intent -> 0" 0 --ledger "$proc_retired" --brief "$proc_brief_full" --procedure
 expect_exit "--surface on a Brief without the restated Decisions -> 1" 1 --ledger "$surface_ledger" --brief "$no_decisions" --procedure --surface "$surface_dir"
 expect_stdout "a dropped section reports procedure=fail" "status=incomplete procedure=fail" --ledger "$surface_ledger" --brief "$no_decisions" --procedure --surface "$surface_dir"
-if [[ "$(stderr_of --ledger "$surface_ledger" --brief "$no_decisions" --procedure --surface "$surface_dir")" == *"missing the section 'decisions' that the page export writes"* ]]; then pass "--surface names the missing Decisions section"; else fail "--surface names the missing Decisions section"; fi
+expect_stderr "--surface names the missing Decisions section" "missing the section 'decisions' that the page export writes" --ledger "$surface_ledger" --brief "$no_decisions" --procedure --surface "$surface_dir"
 expect_exit "--surface on a Brief without the user's words -> 1" 1 --ledger "$surface_ledger" --brief "$no_words" --procedure --surface "$surface_dir"
-no_words_err="$(stderr_of --ledger "$surface_ledger" --brief "$no_words" --procedure --surface "$surface_dir")"
 for want in "- Q1 asked: Does this cover forks?" "- note: Remote cache is fine by me." "- Q1 own answer: Only the admin writes."; do
-  if [[ "$no_words_err" == *"Intent is missing a line the page export writes: $want"* ]]; then pass "--surface names the missing '$want'"; else fail "--surface names the missing '$want' (stderr: '$no_words_err')"; fi
+  expect_stderr "--surface names the missing '$want'" "Intent is missing a line the page export writes: $want" --ledger "$surface_ledger" --brief "$no_words" --procedure --surface "$surface_dir"
 done
 expect_exit "--surface without --procedure -> 2" 2 --ledger "$surface_ledger" --brief "$page_export" --surface "$surface_dir"
 expect_exit "--surface without --brief -> 2" 2 --ledger "$surface_ledger" --procedure --surface "$surface_dir"
@@ -1108,12 +1078,9 @@ page_variant() {
   printf '%s' "$TMP/page-export-$1.md"
 }
 expect_surface_defect() {
-  local err
   expect_exit "--surface on $1 -> 1" 1 --ledger "$surface_ledger" --brief "$2" --procedure --surface "$surface_dir"
-  err="$(stderr_of --ledger "$surface_ledger" --brief "$2" --procedure --surface "$surface_dir")"
-  if [[ "$err" == *"$3"* ]]; then pass "--surface names $1"; else fail "--surface names $1 (stderr: '$err')"; fi
+  expect_stderr "--surface names $1" "$3" --ledger "$surface_ledger" --brief "$2" --procedure --surface "$surface_dir"
 }
-# shellcheck disable=SC2016 # the $0 in each program is awk's, not the shell's
 {
   intent_para='$0 == "Cut CI time so merges stop queuing."'
   admin_line='$0 == "- Q1 only the admin writes"'
@@ -1174,19 +1141,18 @@ expect_stdout "a dispositioned sweep reports procedure=ok" "status=clean procedu
 unticked="$(sweep_ledger '- [ ] Step 2 exit: Assumption sweep' '')"
 expect_exit "an unchecked Step-exit box under --procedure -> 1" 1 --ledger "$unticked" --procedure
 expect_stdout "an unchecked Step-exit box reports procedure=fail" "status=incomplete procedure=fail" --ledger "$unticked" --procedure
-if [[ "$(stderr_of --ledger "$unticked" --procedure)" == *"line 6: Step-exit checkbox is unchecked: Step 2 exit"* ]]; then pass "the unchecked Step-exit box is named by line"; else fail "the unchecked Step-exit box is named by line"; fi
+expect_stderr "the unchecked Step-exit box is named by line" "line 6: Step-exit checkbox is unchecked: Step 2 exit" --ledger "$unticked" --procedure
 expect_exit "an unchecked Step-exit box without --procedure -> 0" 0 --ledger "$unticked"
 expect_exit "a Step 2 exit ticked SKIPPED with no sweep section -> 0" 0 --ledger "$(sweep_ledger '- [x] Step 2 exit: Assumption sweep SKIPPED: lock' '')" --procedure
 no_section="$(sweep_ledger "$ticked" '')"
 expect_exit "a ticked Step 2 exit with no sweep section -> 1" 1 --ledger "$no_section" --procedure
-if [[ "$(stderr_of --ledger "$no_section" --procedure)" == *"no '## Assumption sweep' section"* ]]; then pass "the missing sweep section is named"; else fail "the missing sweep section is named"; fi
+expect_stderr "the missing sweep section is named" "no '## Assumption sweep' section" --ledger "$no_section" --procedure
 
 expect_sweep_defect() {
-  local path err
+  local path
   path="$(sweep_ledger "$ticked" "$2")"
   expect_exit "$1 -> 1" 1 --ledger "$path" --procedure
-  err="$(stderr_of --ledger "$path" --procedure)"
-  if [[ "$err" == *"$3"* ]]; then pass "$1 is named on stderr"; else fail "$1 is named on stderr (stderr: '$err')"; fi
+  expect_stderr "$1 is named on stderr" "$3" --ledger "$path" --procedure
 }
 expect_sweep_defect "a decision item settled by a fact" '- S1 | sweep 1 | undecided | decision | Q2, size carrier | F2' "sweep 1 S1 is a decision item settled by F2"
 expect_sweep_defect "a fact item settled by an unquoted F-line" '- S1 | sweep 1 | undecided | fact | Q2, size carrier | F2' "whose basis does not quote its source"
@@ -1223,7 +1189,7 @@ expect_exit "a sweep that returned nothing says '- none' -> 0" 0 --ledger "$(swe
 stray_sweep_row="$(sweep_ledger '- [x] Step 2 exit: Assumption sweep SKIPPED: lock' '')"
 printf '%s\n' '- S1 | sweep 1 | undecided | decision | Q2 | Q2' >>"$stray_sweep_row"
 expect_exit "a sweep row outside the sweep section -> 1" 1 --ledger "$stray_sweep_row" --procedure
-if [[ "$(stderr_of --ledger "$stray_sweep_row" --procedure)" == *"sweep row outside the '## Assumption sweep' section"* ]]; then pass "the stray sweep row is named"; else fail "the stray sweep row is named"; fi
+expect_stderr "the stray sweep row is named" "sweep row outside the '## Assumption sweep' section" --ledger "$stray_sweep_row" --procedure
 
 design_deferred="$TMP/design-deferred.md"
 cat >"$design_deferred" <<'EOF'
@@ -1270,7 +1236,7 @@ cat >"$design_brief_missing" <<'EOF'
 ## Plan
 EOF
 expect_exit "a /planning:design row absent from the Brief -> 2" 2 --ledger "$design_deferred" --brief "$design_brief_missing"
-if [[ "$(stderr_of --ledger "$design_deferred" --brief "$design_brief_missing")" == *"absent from the Brief's deferred questions: Q3"* ]]; then pass "the /planning:design row absent from the Brief is named"; else fail "the /planning:design row absent from the Brief is named"; fi
+expect_stderr "the /planning:design row absent from the Brief is named" "absent from the Brief's deferred questions: Q3" --ledger "$design_deferred" --brief "$design_brief_missing"
 
 topic_rows="$(
   mkledger <<'EOF'
@@ -1280,7 +1246,7 @@ topic_rows="$(
 EOF
 )"
 expect_stdout "a topic tag sits in the tag tail, so recheck still blocks" "answered=3 superseded=0 brief=unchecked recheck=1 status=open" --ledger "$topic_rows"
-if [[ "$(stderr_of --ledger "$topic_rows" --procedure)" == *"Q3: answered row has an empty resolution"* ]]; then pass "a resolution of a topic tag alone is empty under --procedure"; else fail "a resolution of a topic tag alone is empty under --procedure"; fi
+expect_stderr "a resolution of a topic tag alone is empty under --procedure" "Q3: answered row has an empty resolution" --ledger "$topic_rows" --procedure
 
 record_brief="$TMP/record-brief.md"
 sed 's/^- Q1: x$/- Q2: x/' "$proc_brief_full" >"$record_brief"
@@ -1302,28 +1268,28 @@ all_outcomes=$'\n## ADR outcomes\n\n- Q1 (who writes) | declined: easy to revers
 expect_exit "a glossary record and an outcome per answered row -> 0" 0 --ledger "$(records_ledger "$glossary$all_outcomes")" --brief "$record_brief" --procedure
 no_glossary="$(records_ledger "$all_outcomes")"
 expect_exit "no '## Glossary lookup' section under --procedure --brief -> 1" 1 --ledger "$no_glossary" --brief "$record_brief" --procedure
-if [[ "$(stderr_of --ledger "$no_glossary" --brief "$record_brief" --procedure)" == *"missing=glossary-lookup"* ]]; then pass "the missing glossary record is named"; else fail "the missing glossary record is named"; fi
+expect_stderr "the missing glossary record is named" "missing=glossary-lookup" --ledger "$no_glossary" --brief "$record_brief" --procedure
 expect_exit "no glossary record without --brief -> 0" 0 --ledger "$no_glossary" --procedure
 empty_glossary="$(records_ledger $'\n## Glossary lookup\n\n'"$all_outcomes")"
-if [[ "$(stderr_of --ledger "$empty_glossary" --brief "$record_brief" --procedure)" == *"missing=glossary-lookup"* ]]; then pass "an empty '## Glossary lookup' section is no record"; else fail "an empty '## Glossary lookup' section is no record"; fi
+expect_stderr "an empty '## Glossary lookup' section is no record" "missing=glossary-lookup" --ledger "$empty_glossary" --brief "$record_brief" --procedure
 expect_exit "a glossary record of 'off (domain_docs)' -> 0" 0 --ledger "$(records_ledger $'\n## Glossary lookup\n\noff (domain_docs)\n'"$all_outcomes")" --brief "$record_brief" --procedure
 one_outcome="$(records_ledger "$glossary"$'\n## ADR outcomes\n\n- Q3 (format) | record: other tools read it\n')"
-one_outcome_err="$(stderr_of --ledger "$one_outcome" --brief "$record_brief" --procedure)"
 expect_exit "an answered row with no ADR outcome -> 1" 1 --ledger "$one_outcome" --brief "$record_brief" --procedure
-if [[ "$one_outcome_err" == *"missing=adr-outcome:Q1"* && "$one_outcome_err" != *"missing=adr-outcome:Q3"* && "$one_outcome_err" != *"missing=adr-outcome:Q2"* && "$one_outcome_err" != *"missing=adr-outcome:Q4"* ]]; then pass "only the answered row no outcome names is reported"; else fail "only the answered row no outcome names is reported (stderr: '$one_outcome_err')"; fi
-no_outcomes_err="$(stderr_of --ledger "$(records_ledger "$glossary")" --brief "$record_brief" --procedure)"
-if [[ "$no_outcomes_err" == *"missing=adr-outcome:Q1"* && "$no_outcomes_err" == *"missing=adr-outcome:Q3"* ]]; then pass "no '## ADR outcomes' section names every answered row"; else fail "no '## ADR outcomes' section names every answered row (stderr: '$no_outcomes_err')"; fi
+grade --ledger "$one_outcome" --brief "$record_brief" --procedure
+if [[ "$got_err" == *"missing=adr-outcome:Q1"* && "$got_err" != *"missing=adr-outcome:Q3"* && "$got_err" != *"missing=adr-outcome:Q2"* && "$got_err" != *"missing=adr-outcome:Q4"* ]]; then pass "only the answered row no outcome names is reported"; else fail "only the answered row no outcome names is reported (stderr: '$got_err')"; fi
+grade --ledger "$(records_ledger "$glossary")" --brief "$record_brief" --procedure
+if [[ "$got_err" == *"missing=adr-outcome:Q1"* && "$got_err" == *"missing=adr-outcome:Q3"* ]]; then pass "no '## ADR outcomes' section names every answered row"; else fail "no '## ADR outcomes' section names every answered row (stderr: '$got_err')"; fi
 expect_exit "a closing 'every other decision' line covers the rest -> 0" 0 --ledger "$(records_ledger "$glossary"$'\n## ADR outcomes\n\n- Q3 (format) | record: other tools read it\n- every other decision | declined: easy to reverse\n')" --brief "$record_brief" --procedure
 right_of_bar="$(records_ledger "$glossary"$'\n## ADR outcomes\n\nQ1 was weighed against Q3.\n- Q3 (format) | record: replaces the Q1 draft\n')"
-if [[ "$(stderr_of --ledger "$right_of_bar" --brief "$record_brief" --procedure)" == *"missing=adr-outcome:Q1"* ]]; then pass "a Q id right of '|' or on a line with no '|' is no outcome"; else fail "a Q id right of '|' or on a line with no '|' is no outcome"; fi
+expect_stderr "a Q id right of '|' or on a line with no '|' is no outcome" "missing=adr-outcome:Q1" --ledger "$right_of_bar" --brief "$record_brief" --procedure
 expect_exit "a Q id inside a longer one is no outcome for it -> 1" 1 --ledger "$(records_ledger "$glossary"$'\n## ADR outcomes\n\n- Q13 (other) | declined: x\n- Q3 (format) | record: y\n')" --brief "$record_brief" --procedure
 
 no_outcomes="$(records_ledger "$glossary")"
 expect_exit "no ADR outcomes under --procedure without --brief or --engineering -> 0" 0 --ledger "$no_outcomes" --procedure
 expect_exit "no ADR outcomes under --procedure --engineering before the Brief exists -> 1" 1 --ledger "$no_outcomes" --procedure --engineering
 expect_stdout "a missing ADR outcome before the Brief reports procedure=fail" "status=incomplete procedure=fail" --ledger "$no_outcomes" --procedure --engineering
-pre_brief_err="$(stderr_of --ledger "$no_outcomes" --procedure --engineering)"
-if [[ "$pre_brief_err" == *"missing=adr-outcome:Q1"* && "$pre_brief_err" == *"missing=adr-outcome:Q3"* && "$pre_brief_err" == *"/architecture:adr"* ]]; then pass "--engineering names every answered row with no ADR outcome before the Brief"; else fail "--engineering names every answered row with no ADR outcome before the Brief (stderr: '$pre_brief_err')"; fi
+grade --ledger "$no_outcomes" --procedure --engineering
+if [[ "$got_err" == *"missing=adr-outcome:Q1"* && "$got_err" == *"missing=adr-outcome:Q3"* && "$got_err" == *"/architecture:adr"* ]]; then pass "--engineering names every answered row with no ADR outcome before the Brief"; else fail "--engineering names every answered row with no ADR outcome before the Brief (stderr: '$got_err')"; fi
 expect_exit "--procedure --engineering with an outcome per answered row -> 0" 0 --ledger "$(records_ledger "$glossary$all_outcomes")" --procedure --engineering
 expect_exit "--engineering before the Brief leaves the glossary record to the Step 4 check -> 0" 0 --ledger "$no_glossary" --procedure --engineering
 expect_exit "--engineering without --procedure -> 2" 2 --ledger "$no_outcomes" --engineering
@@ -1335,8 +1301,8 @@ expect_exit "a real interview ledger with its glossary line under '## Glossary l
 unmoved="$TMP/session-ledger-unmoved.md"
 grep -v -x -e '## Glossary lookup' "$session_ledger" >"$unmoved"
 expect_exit "the same ledger with its glossary line left under the terminology matrix -> 1" 1 --ledger "$unmoved" --brief "$session_brief" --procedure
-unmoved_err="$(stderr_of --ledger "$unmoved" --brief "$session_brief" --procedure)"
-if [[ "$unmoved_err" == *"missing=glossary-lookup"* && "$unmoved_err" != *"missing=adr-outcome"* ]]; then pass "the unmoved ledger fails only on its glossary record"; else fail "the unmoved ledger fails only on its glossary record (stderr: '$unmoved_err')"; fi
+grade --ledger "$unmoved" --brief "$session_brief" --procedure
+if [[ "$got_err" == *"missing=glossary-lookup"* && "$got_err" != *"missing=adr-outcome"* ]]; then pass "the unmoved ledger fails only on its glossary record"; else fail "the unmoved ledger fails only on its glossary record (stderr: '$got_err')"; fi
 
 expect_exit "S ids that run on into the next sweep -> 0" 0 --ledger "$(sweep_ledger "$ticked" '- sweep 1 | register through Q1
 - S1 | sweep 1 | undecided | decision | Q1 recommendation, size carrier | Q2

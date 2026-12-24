@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/fixtures/standards-ref-heads-main.json plugins/guardrails/hooks/fixtures/standards-trusted-actors.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json lib/check-rollup.jq lib/fixtures/gh-reads-checks/rerun/check-runs-1.json lib/fixtures/gh-reads-checks/rerun/status-1.json lib/fixtures/gh-reads-checks/rerun/check-runs-1.edit-conclusion-null.json lib/fixtures/gh-reads-checks/rerun/status-1.edit-context-pr-verify-state-failure.json lib/fixtures/gh-reads-checks/startup-failure/check-runs-1.edit-app-gitguardian.json
 
-# shellcheck disable=SC2016
 set -uo pipefail
 
 TEST_TMPDIR="$(mktemp -d)"
@@ -18,8 +17,8 @@ pv_scenario() {
 }
 pv_artifact() {
   [[ -f "$FIX/artifacts.json" ]] || echo '{"artifacts":[]}' >"$FIX/artifacts.json"
-  jq --arg n "$1" --argjson id "$2" --arg b "${3:-main}" '.artifacts += [{name: $n, expired: false, workflow_run: {id: $id, head_branch: $b}}]' \
-    "$FIX/artifacts.json" >"$FIX/artifacts.next" && mv "$FIX/artifacts.next" "$FIX/artifacts.json"
+  fix_edit artifacts.json --arg n "$1" --argjson id "$2" --arg b "${3:-main}" \
+    '.artifacts += [{name: $n, expired: false, workflow_run: {id: $id, head_branch: $b}}]'
 }
 pv_pass() {
   pv_artifact "pr-verify-42-abc123-$1" "$2"
@@ -62,14 +61,17 @@ pv_scenario
 CAP="$HOOK_DIR/fixtures"
 real_sha="$(jq -r '.artifacts[0].name | ltrimstr("pr-verify-index-sha-")' "$CAP/pr-verify-index-sha-artifacts.json")"
 fail_run="$(jq -r .id "$CAP/pr-verify-fail-run.json")"
-jq --arg sha "$real_sha" '.head.sha = $sha' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
-cp "$CAP/pr-verify-index-sha-artifacts.json" "$FIX/artifacts.json"
-cp "$CAP/pr-verify-fail-run-artifacts.json" "$FIX/run_artifacts_$fail_run.json"
-jq '.repository.full_name = "acme/widgets" | .head_repository.full_name = "acme/widgets"' "$CAP/pr-verify-fail-run.json" >"$FIX/run_$fail_run.json"
+pv_captured_fail() {
+  fix_edit pr.json --arg sha "$real_sha" '.head.sha = $sha'
+  cp "$CAP/pr-verify-index-sha-artifacts.json" "$FIX/artifacts.json"
+  cp "$CAP/pr-verify-fail-run-artifacts.json" "$FIX/run_artifacts_$fail_run.json"
+  jq '.repository.full_name = "acme/widgets" | .head_repository.full_name = "acme/widgets"' "$CAP/pr-verify-fail-run.json" >"$FIX/run_$fail_run.json"
+}
+pv_captured_fail
 run "pr-verify: #19599's captured FAIL at the head, label already removed" 'gh pr merge 42 --auto' 2
 assert_contains "indexed FAIL at head -> refused as a FAIL, with no wait" "$ERR" "pr-verify FAIL at its head $real_sha"
 pv_scenario
-jq '.labels = [{name: "pr-verify-failed"}]' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
+fix_edit pr.json '.labels = [{name: "pr-verify-failed"}]'
 run "pr-verify: FAIL label on the PR" 'gh pr merge 42 --auto' 2
 assert_contains "FAIL label -> the hold label refuses" "$ERR" "Hold labels: pr-verify-failed"
 assert_absent "FAIL label -> no verdict read" "$(calls)" "actions/artifacts"
@@ -102,12 +104,12 @@ run "pr-verify: a failed artifact read fails open" 'gh pr merge 42 --auto' 0
 assert_contains "failed verdict read -> says it runs unchecked" "$OUT" "for its pr-verify verdict"
 assert_contains "failed verdict read -> names the error" "$OUT" "HTTP 502"
 pv_scenario
-jq '.user = {id: 77, login: "dependabot[bot]", type: "Bot"}' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
+fix_edit pr.json '.user = {id: 77, login: "dependabot[bot]", type: "Bot"}'
 run "pr-verify: a dependency-manager PR is outside its scope" 'gh pr merge 42 --auto' 0
 assert_eq "dependabot -> no scope read, only the threads read" 1 "$(grep -cx graphql "$FIX/calls")"
 assert_absent "dependabot -> no verdict read" "$(calls)" "actions/artifacts"
 pv_scenario
-jq '.head.repo.full_name = "fork/widgets"' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
+fix_edit pr.json '.head.repo.full_name = "fork/widgets"'
 run "pr-verify: a fork PR is outside its scope" 'gh pr merge 42 --auto' 0
 assert_absent "fork -> no verdict read" "$(calls)" "actions/artifacts"
 pv_scenario
@@ -115,21 +117,21 @@ echo '{"data":{"repository":{"w":null,"c":null,"t":null}}}' >"$FIX/graphql_scope
 run "pr-verify: a repository without pr-verify" 'gh pr merge 42 --auto' 0
 assert_absent "no pr-verify -> no verdict read" "$(calls)" "actions/artifacts"
 pv_scenario
-jq '.user = {id: 5, login: "someone", type: "User"}' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
+fix_edit pr.json '.user = {id: 5, login: "someone", type: "User"}'
 run "pr-verify: an author lane-or-owner does not judge" 'gh pr merge 42 --auto' 0
 assert_absent "untrusted author -> no verdict read" "$(calls)" "actions/artifacts"
 pv_scenario
-jq '.user = {id: 5, login: "lanes-app[bot]", type: "Bot"}' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
+fix_edit pr.json '.user = {id: 5, login: "lanes-app[bot]", type: "Bot"}'
 run "pr-verify: the lanes App's PR is judged" 'gh pr merge 42 --auto' 2
 
 for mode in '\"any\"' "'any'"; do
   pv_scenario
-  jq '.user = {id: 5, login: "someone", type: "User"}' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
+  fix_edit pr.json '.user = {id: 5, login: "someone", type: "User"}'
   printf '{"data":{"repository":{"w":{"oid":"f00"},"c":{"text":"merge:\\n  verify-authors: %s\\n"},"t":null}}}\n' "$mode" >"$FIX/graphql_scope.json"
   run "pr-verify: quoted verify-authors $mode judges every author" 'gh pr merge 42 --auto' 2
 done
 pv_scenario
-jq '.user = {id: 5, login: "Lanes-App[bot]", type: "Bot"}' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
+fix_edit pr.json '.user = {id: 5, login: "Lanes-App[bot]", type: "Bot"}'
 printf '{"data":{"repository":{"w":{"oid":"f00"},"c":{"text":"merge:\\n  agent-identity: lanes-app\\n"},"t":null}}}\n' >"$FIX/graphql_scope.json"
 run "pr-verify: the lanes App matched without [bot] or case" 'gh pr merge 42 --auto' 2
 
@@ -162,18 +164,16 @@ touch "$FIX/contents_error"
 run "pr-verify: a scope read that fails with an error other than 404 fails open" 'gh pr merge 42 --auto' 0
 assert_contains "failed scope read -> runs unchecked" "$OUT" "for its pr-verify verdict"
 
-STD_FIX="$(dirname "${BASH_SOURCE[0]}")/fixtures"
-STD_SHA="$(jq -r .object.sha "$STD_FIX/standards-ref-heads-main.json")"
-STD_HUMAN="$(jq -r '[.actors[] | select(.kind == "human")][0].id' "$STD_FIX/standards-trusted-actors.json")"
+STD_SHA="$(jq -r .object.sha "$CAP/standards-ref-heads-main.json")"
+STD_HUMAN="$(jq -r '[.actors[] | select(.kind == "human")][0].id' "$CAP/standards-trusted-actors.json")"
 pv_std() {
   pv_scenario
-  jq --argjson u "$STD_HUMAN" '.user.id = $u' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
-  jq --arg s "$1" --arg t "$(jq -c --argjson u "$STD_HUMAN" '.actors |= map(select(.id != $u))' "$STD_FIX/standards-trusted-actors.json")" \
-    '.data.repository.s = {text: $s} | .data.repository.t.text = $t' \
-    "$FIX/graphql_scope.json" >"$FIX/scope.next" && mv "$FIX/scope.next" "$FIX/graphql_scope.json"
-  cp "$STD_FIX/standards-ref-heads-main.json" "$FIX/ref_heads_main.json"
+  fix_edit pr.json --argjson u "$STD_HUMAN" '.user.id = $u'
+  fix_edit graphql_scope.json --arg s "$1" --arg t "$(jq -c --argjson u "$STD_HUMAN" '.actors |= map(select(.id != $u))' "$CAP/standards-trusted-actors.json")" \
+    '.data.repository.s = {text: $s} | .data.repository.t.text = $t'
+  cp "$CAP/standards-ref-heads-main.json" "$FIX/ref_heads_main.json"
   printf '{"sha":"%s"}' "$(printf 'f%.0s' {1..40})" >"$FIX/commits_main.json"
-  cp "$STD_FIX/standards-trusted-actors.json" "$FIX/contents_trusted-actors.json"
+  cp "$CAP/standards-trusted-actors.json" "$FIX/contents_trusted-actors.json"
 }
 pv_std $'pr_open_state: ready\ntrusted_actors_source: standards # opt in\nstandards_repository: acme/standards\n'
 run "pr-verify: opted in, the standards list judges the author" 'gh pr merge 42 --auto' 2
@@ -197,7 +197,7 @@ pv_std $'trusted_actors_source: standards\nstandards_repository: not a repo\n'
 run "pr-verify: a malformed standards_repository fails open" 'gh pr merge 42 --auto' 0
 assert_contains "malformed standards_repository -> runs unchecked" "$OUT" "needs standards_repository as <owner>/<repo>"
 pv_std $'trusted_actors_source: elsewhere\n'
-jq '.data.repository.w = null' "$FIX/graphql_scope.json" >"$FIX/scope.next" && mv "$FIX/scope.next" "$FIX/graphql_scope.json"
+fix_edit graphql_scope.json '.data.repository.w = null'
 run "pr-verify: a base with no pr-verify never reads the trust source" 'gh pr merge 42 --auto' 0
 assert_absent "no pr-verify -> no unchecked notice" "$OUT" "for its pr-verify verdict"
 assert_absent "no pr-verify -> no standards read" "$(calls)" "/git/ref/heads/main"
@@ -215,30 +215,28 @@ assert_contains "REST opt-in -> the base branch's source-control.yaml" "$(calls)
 assert_contains "REST opt-in -> the standards list at one commit" "$(calls)" "trusted-actors.json?ref=$STD_SHA"
 
 pv_std $'trusted_actors_source: standards\nstandards_repository: acme/standards\n'
-jq '.data.repository.c.text = "merge:\n  verify-authors: any\n"' "$FIX/graphql_scope.json" >"$FIX/scope.next" && mv "$FIX/scope.next" "$FIX/graphql_scope.json"
+fix_edit graphql_scope.json '.data.repository.c.text = "merge:\n  verify-authors: any\n"'
 run "pr-verify: verify-authors any with standards and no verdict blocks without reading standards" 'gh pr merge 42 --auto' 2
 assert_absent "verify-authors any + no verdict -> no standards read" "$(calls)" "/git/ref/heads/main"
 
 pv_std $'trusted_actors_source: standards\nstandards_repository: acme/standards\n'
-jq '.data.repository.c.text = "merge:\n  verify-authors: lane\n  agent-identity: lane-bot\n"' "$FIX/graphql_scope.json" >"$FIX/scope.next" && mv "$FIX/scope.next" "$FIX/graphql_scope.json"
-jq '.user.login = "alice"' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
+fix_edit graphql_scope.json '.data.repository.c.text = "merge:\n  verify-authors: lane\n  agent-identity: lane-bot\n"'
+fix_edit pr.json '.user.login = "alice"'
 run "pr-verify: lane mode with standards and a human author skips without reading standards or artifacts" 'gh pr merge 42 --auto' 0
 assert_absent "lane mode + human -> no standards read" "$(calls)" "/git/ref/heads/main"
 assert_absent "lane mode + human -> no verdict read" "$(calls)" "actions/artifacts"
 
-STD_HUMAN_LOGIN="$(jq -r '[.actors[] | select(.kind == "human")][0].login' "$STD_FIX/standards-trusted-actors.json")"
+STD_HUMAN_LOGIN="$(jq -r '[.actors[] | select(.kind == "human")][0].login' "$CAP/standards-trusted-actors.json")"
 pv_std $'trusted_actors_source: standards\nstandards_repository: acme/standards\n'
-jq '.data.repository.c.text = "merge:\n  verify-authors: lane-or-owner\n  agent-identity: lane-bot\n"' "$FIX/graphql_scope.json" >"$FIX/scope.next" && mv "$FIX/scope.next" "$FIX/graphql_scope.json"
-jq --arg sha "$real_sha" '.head.sha = $sha | .user = {id: 999, login: "lane-bot[bot]", type: "Bot"}' "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
-cp "$CAP/pr-verify-index-sha-artifacts.json" "$FIX/artifacts.json"
-cp "$CAP/pr-verify-fail-run-artifacts.json" "$FIX/run_artifacts_$fail_run.json"
-jq '.repository.full_name = "acme/widgets" | .head_repository.full_name = "acme/widgets"' "$CAP/pr-verify-fail-run.json" >"$FIX/run_$fail_run.json"
+fix_edit graphql_scope.json '.data.repository.c.text = "merge:\n  verify-authors: lane-or-owner\n  agent-identity: lane-bot\n"'
+pv_captured_fail
+fix_edit pr.json '.user = {id: 999, login: "lane-bot[bot]", type: "Bot"}'
 jq -n --argjson id "$STD_HUMAN" --arg login "$STD_HUMAN_LOGIN" --arg c "$real_sha" \
   '[{user: {login: $login, id: $id, type: "User"}, state: "APPROVED", commit_id: $c, submitted_at: "2026-11-28T11:00:00Z"}]' >"$FIX/reviews.json"
 run "pr-verify: lane author FAIL with standards, merge.verify-approval-lift absent, holds despite a human approval" 'gh pr merge 42 --auto' 2
 assert_contains "lane author FAIL + standards -> reads trusted-actors at commit" "$(calls)" "trusted-actors.json?ref=$STD_SHA"
 assert_contains "lane author FAIL + human approval, lift off -> says it lifts nothing" "$ERR" "$STD_HUMAN_LOGIN approved this head from the trusted-actor list, which lifts nothing while merge.verify-approval-lift is off."
-jq '.data.repository.c.text = "merge:\n  verify-authors: lane-or-owner\n  agent-identity: lane-bot\n  verify-approval-lift: true\n"' "$FIX/graphql_scope.json" >"$FIX/scope.next" && mv "$FIX/scope.next" "$FIX/graphql_scope.json"
+fix_edit graphql_scope.json '.data.repository.c.text = "merge:\n  verify-authors: lane-or-owner\n  agent-identity: lane-bot\n  verify-approval-lift: true\n"'
 run "pr-verify: lane author FAIL with standards fetches trusted actors on demand and, with merge.verify-approval-lift true, lifts on human approval" 'gh pr merge 42 --auto' 0
 assert_contains "lane author FAIL + standards, lift on -> reads trusted-actors at commit" "$(calls)" "trusted-actors.json?ref=$STD_SHA"
 assert_contains "lane author FAIL + human approval, lift on -> notice names approver" "$OUT" "$STD_HUMAN_LOGIN approved this head from the trusted-actor list"
@@ -303,7 +301,7 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
 }
 ROLLUP_FIX="$_repo_root/lib/fixtures/gh-reads-checks"
 checks() { jq -c '{total_count: length, check_runs: .}' <<<"$1" >"$FIX/checks.json"; }
-run_ga() { jq -c "map(. + {app: {id: 15368, slug: \"github-actions\"}, status: \"completed\"})" <<<"$1"; }
+run_ga() { jq -c "map({app: {id: 15368, slug: \"github-actions\"}, status: \"completed\"} + .)" <<<"$1"; }
 
 scenario none none green green
 cp "$ROLLUP_FIX/rerun/check-runs-1.json" "$FIX/checks.json"
@@ -343,14 +341,13 @@ assert_contains "highest-id failure -> names it" "$ERR" "Failing checks: build"
 
 scenario none none green green
 checks "$(run_ga '[{"id":902,"name":"build","status":"queued","conclusion":null,"started_at":null,"completed_at":null},
-  {"id":901,"name":"build","conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:05:00Z"}]' |
-  jq -c '.[0].status = "queued"')"
+  {"id":901,"name":"build","conclusion":"success","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:05:00Z"}]')"
 run "rollup: a queued re-run holds over an older success" 'gh pr merge 42 --squash' 2
 assert_contains "queued re-run -> pending" "$ERR" "Pending checks (use --auto to merge once they pass): build"
 for order in '.' 'reverse'; do
   scenario none none green green
   checks "$(run_ga '[{"id":101,"name":"build","conclusion":"failure","started_at":"2026-10-14T10:00:00Z","completed_at":"2026-10-14T10:05:00Z"},
-    {"id":100,"name":"build","conclusion":null,"started_at":null,"completed_at":null}]' | jq -c ".[1].status = \"queued\" | $order")"
+    {"id":100,"name":"build","status":"queued","conclusion":null,"started_at":null,"completed_at":null}]' | jq -c "$order")"
   run "rollup: --auto still refuses a failure beside a lower-id queued run ($order)" 'gh pr merge 42 --auto --squash' 2
   assert_contains "lower-id queued run, --auto ($order) -> the failure stands" "$ERR" "Failing checks: build"
 done
@@ -396,15 +393,15 @@ superseded_cancel completed
 run "rollup: --auto still refuses a cancelled run once the newer run has finished" 'gh pr merge 42 --auto --squash' 2
 assert_contains "finished newer run -> cancelled checks named" "$ERR" "Cancelled checks (no newer run of their workflow is in flight on this head, so re-run each one; a cancelled check holds until a run of it passes): CI Status, lint"
 superseded_cancel in_progress
-jq '.workflow_runs[1].workflow_id = 56' "$FIX/runs_list.json" >"$FIX/runs_list.tmp" && mv "$FIX/runs_list.tmp" "$FIX/runs_list.json"
+fix_edit runs_list.json '.workflow_runs[1].workflow_id = 56'
 run "rollup: --auto refuses a cancelled run when only another workflow is in flight" 'gh pr merge 42 --auto --squash' 2
 superseded_cancel in_progress
-jq '.workflow_runs[1].id = 6999' "$FIX/runs_list.json" >"$FIX/runs_list.tmp" && mv "$FIX/runs_list.tmp" "$FIX/runs_list.json"
+fix_edit runs_list.json '.workflow_runs[1].id = 6999'
 run "rollup: --auto refuses a cancelled run when only an older run of its workflow is in flight" 'gh pr merge 42 --auto --squash' 2
 superseded_cancel in_progress
-jq '.workflow_runs = [.workflow_runs[0] | .status = "in_progress" | .run_started_at = "2026-12-13T08:44:00Z"]' "$FIX/runs_list.json" >"$FIX/runs_list.tmp" && mv "$FIX/runs_list.tmp" "$FIX/runs_list.json"
+fix_edit runs_list.json '.workflow_runs = [.workflow_runs[0] | .status = "in_progress" | .run_started_at = "2026-12-13T08:44:00Z"]'
 run "rollup: --auto refuses a cancelled job inside a run attempt still in flight" 'gh pr merge 42 --auto --squash' 2
-jq '.workflow_runs[0].run_started_at = "2026-12-13T08:46:00Z"' "$FIX/runs_list.json" >"$FIX/runs_list.tmp" && mv "$FIX/runs_list.tmp" "$FIX/runs_list.json"
+fix_edit runs_list.json '.workflow_runs[0].run_started_at = "2026-12-13T08:46:00Z"'
 run "rollup: --auto arms over a cancelled run whose re-run attempt started after it" 'gh pr merge 42 --auto --squash' 0
 superseded_cancel in_progress
 rm -f "$FIX/runs_list.json"
@@ -444,10 +441,7 @@ run "rollup: an ignored check never reaches the rule" 'gh pr merge 42 --squash' 
 assert_eq "ignored check -> only build fails" "Failing checks: build" "$(grep 'Failing checks:' <<<"$ERR")"
 
 NO_RULE="$TEST_TMPDIR/no-rule"
-mkdir -p "$NO_RULE"
-ln -sf "$HOOK_DIR/abort-boundary.sh" "$HOOK_DIR"/hook-*.sh "$HOOK_DIR/merge-hold-labels.json" "$HOOK_DIR/yaml-subset.awk" \
-  "$HOOK_DIR/pr-verify-run.jq" "$HOOK_DIR/merge-readiness-checks.jq" "$HOOK_DIR/merge-readiness.sh" "$HOOK_DIR/merge-readiness-target.sh" "$HOOK_DIR/merge-readiness-threads.sh" "$HOOK_DIR/merge-readiness-binding.sh" "$HOOK_DIR/merge-guard-holds.sh" "$HOOK_DIR/gh.sh" \
-  "$HOOK_DIR/gh-reads.sh" "$HOOK_DIR/resolve-convention-home.sh" "$HOOK" "$NO_RULE/"
+link_merge_guard "$NO_RULE" check-rollup.jq
 scenario none none green green
 OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$NO_RULE/merge-readiness.sh" acme/widgets 42 2>&1)
 RC=$?

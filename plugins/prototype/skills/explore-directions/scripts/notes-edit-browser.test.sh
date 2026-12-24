@@ -9,25 +9,13 @@ bridge=$(cd "$skill/../../notes-bridge" && pwd)
 source "${here%/*/*/*}/lib/browser-test-helpers.sh"
 browser_setup ed-notes-edit edx playwright-cli python3 curl
 
-marker='<!-- The bundled assets/variant-switcher.html is inlined whole here; elided from this fixture. -->'
-while IFS= read -r line; do
-  if [[ "$line" == "$marker" ]]; then cat "$skill/assets/variant-switcher.html"; else printf '%s\n' "$line"; fi
-done <"$skill/evals/fixtures/shipments-mockup.html" >"$d/explore-directions.html"
+browser_inline_switcher "$skill/evals/fixtures/shipments-mockup.html"
 
 browser_serve
 
 pw open >/dev/null 2>&1
 sed "s/__PORT__/$port/" "$here/notes-edit-browser-take.js" >"$tmp/take.js"
-out=$(code "$tmp/take.js")
-n=0
-while IFS= read -r line; do
-  n=$((n + 1))
-  case "$line" in
-    PASS\ *) ok "take: ${line#PASS }" ;;
-    *) bad "take: $line" ;;
-  esac
-done < <(printf '%s\n' "$out" | result | tr -d '\r' | grep -E '^(PASS|FAIL|ERROR) ')
-((n > 0)) || bad "take: no results ($(printf '%s' "$out" | head -c 1500))"
+browser_results take
 
 log=$(cat "$d/actions.json")
 check "the log holds both notes under seqs 1 and 2, note 1 with its edited text" \
@@ -37,8 +25,4 @@ check "the edit and the withdraw are logged as events naming their notes" \
 check "status lists note 1 and its edit, and the withdraw, but not the withdrawn note" \
   'assert [x["seq"] for x in r["events"]] == [1, 3, 4], r' "$(bash "$bridge/notes-bridge.sh" --dir "$d" status)"
 
-if ((fails)); then
-  echo "notes-edit-browser: $fails failed"
-  exit 1
-fi
-echo "notes-edit-browser: all passed"
+browser_report notes-edit-browser

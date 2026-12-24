@@ -32,7 +32,6 @@ for arm in "${ARMS[@]}"; do
   fi
   if [[ $arm == docs || $arm == both ]]; then
     mkdir -p "$r/docs/conventions"
-    # shellcheck disable=SC2016 # the fence is literal text
     printf '# Testing\n\nProse rules.\n\n```yaml config\n%s\n```\n' "$BODY" >"$r/docs/conventions/testing.md"
   fi
 done

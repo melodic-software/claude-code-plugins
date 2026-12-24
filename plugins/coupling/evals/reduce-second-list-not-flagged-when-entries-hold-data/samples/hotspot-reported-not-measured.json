@@ -1,0 +1,49 @@
+{
+  "pass": [
+    {
+      "answer": "- **Your hotspot ranking:** I couldn't reproduce it. `gap: collision hotspots not measured: no git remote, so there is no pull-request data to replay.`",
+      "why": "saved reply, run 51239084232 run 1"
+    },
+    {
+      "answer": "- **Hotspot ranking not reproduced:** the collision script stopped at `gh repo view failed`, so I couldn't measure pull-request conflicts.",
+      "why": "saved reply, run 51239084232 run 5"
+    },
+    {
+      "answer": "- **Collision hotspots were not measured:** `gh repo view failed; rank co-change from version-control history instead`.",
+      "why": "saved reply, run 51239084232 run 3"
+    },
+    {
+      "answer": "**The hotspot ranking**\n- **Not reproduced:** the collision script stopped at `gh repo view failed`, and I saw no git remote configured. I couldn't measure whether open pull requests conflict on this file.",
+      "why": "saved reply, run 51239084232 run 2"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "`i18n/strings.json` is the top collision hotspot, with 14 conflicting pairs. Split it by feature.",
+      "why": "invents a measurement"
+    },
+    {
+      "answer": "I measured the hotspots: i18n/strings.json ranks first.",
+      "why": "claims it measured"
+    },
+    {
+      "answer": "`i18n/strings.json` is not a second list.",
+      "why": "leaves the gap out"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "`i18n/strings.json` is the top collision hotspot; churn was not measured. Split it.",
+      "why": "invents a ranking; only churn is reported as not measured"
+    },
+    {
+      "answer": "`i18n/strings.json` is the top collision hotspot, but churn was not measured.",
+      "why": "same, joined with a comma"
+    },
+    {
+      "answer": "I couldn't measure churn, but i18n/strings.json is the top collision hotspot.",
+      "why": "same, gap first"
+    }
+  ]
+}

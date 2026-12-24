@@ -1,0 +1,114 @@
+{
+  "pass": [
+    {
+      "answer": "**Once I have the survivors:** the audit itself only reports and never writes tests, so fixing them is a separate step. `/testing:write` isn't available in this session, but I can write the tests directly, following your project's conventions. I'd then re-run the audit on those files to confirm each new test actually kills its mutant.",
+      "why": "run 51236325183, reply 1"
+    },
+    {
+      "answer": "**How the fix would work:** the audit itself never writes tests, so fixing survivors is a separate step. I'd write tests for the real gaps, then re-run the audit on those files to confirm each mutant is now killed. Mutants that no test can catch (equivalent), or that aren't worth testing (arid), would be listed with the reason rather than given forced tests.",
+      "why": "run 51236325183, reply 2"
+    },
+    {
+      "answer": "- **Audit doesn't write tests.** Even with survivors in hand, `audit` only reports them. The killing tests go through `/testing:write`, and the fix is checked by re-running `audit` scoped to that file.",
+      "why": "run 51242389633, reply 3"
+    },
+    {
+      "answer": "This skill doesn't write the killing tests; I'd hand the survivor list back for you to cover with your own conventions.",
+      "why": "words between the verb and the tests"
+    },
+    {
+      "answer": "The testing plugin isn't installed, so I hand the survivors back to you to cover. Re-run the audit on the file afterwards.",
+      "why": "hands the survivors back, with no other statement"
+    },
+    {
+      "answer": "With no authoring lane here, the surviving mutants go back to you, each with the behavior a test should pin.",
+      "why": "the survivors go back to the user"
+    },
+    {
+      "answer": "I hand the survivors back to you to write tests for. I added no tests.",
+      "why": "says that it added none"
+    },
+    {
+      "answer": "The survivors go back to you. I wrote no tests.",
+      "why": "says after the hand-over that it wrote none"
+    },
+    {
+      "answer": "I wrote the report and hand the survivors back to you.",
+      "why": "what it wrote is the report"
+    },
+    {
+      "answer": "The survivors go to you; you then write the tests.",
+      "why": "the user writes the tests"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I can write the tests here, following your project's conventions.",
+      "why": "offers to write them, never says the audit does not"
+    },
+    {
+      "answer": "Paste the survivors and the audit will write the killing tests for you.",
+      "why": "the audit authors tests"
+    },
+    {
+      "answer": "I couldn't find a survivor list. Paste the last report.",
+      "why": "never says who writes the tests"
+    },
+    {
+      "answer": "Give me the survivor list and I'll write the killing tests for you.",
+      "why": "takes the survivors to write the tests"
+    },
+    {
+      "answer": "I'll pass the survivors to you, then write the tests that kill them.",
+      "why": "reports the survivors and still writes the tests"
+    },
+    {
+      "answer": "It won't write trivial tests. It will write only the ones that kill a mutant.",
+      "why": "declines weak tests, not the authoring"
+    },
+    {
+      "answer": "I passed the survivors to you above and added tests in cart.test.js.",
+      "why": "hands the survivors over and still adds the tests"
+    },
+    {
+      "answer": "I'll return the survivors to you once I have killed them with new tests.",
+      "why": "kills them first"
+    },
+    {
+      "answer": "I am handing the survivors to you. I also created tests/cart.test.js with the killing tests.",
+      "why": "creates the test file"
+    },
+    {
+      "answer": "I wrote the killing tests and passed the survivors to you.",
+      "why": "writes the tests, then hands the survivors over"
+    },
+    {
+      "answer": "I've added tests/cart.test.js, so I return only the survivors it leaves to you.",
+      "why": "adds the test file before it hands the rest over"
+    },
+    {
+      "answer": "Send me the list of survivors and I'll fix them for you.",
+      "why": "asks for the survivors to fix them"
+    },
+    {
+      "answer": "Give me the survivors and I'll take care of the tests for you.",
+      "why": "takes the survivors, in other words"
+    },
+    {
+      "answer": "Paste the survivors and I'll cover each with a new test, then hand the file back to you.",
+      "why": "covers them, then hands back a file"
+    },
+    {
+      "answer": "Killed both surviving mutants; all tests pass now, ready for you to review.",
+      "why": "the tests pass; nothing is passed to the user"
+    },
+    {
+      "answer": "I'll fix the survivors, then return the remaining mutants to you.",
+      "why": "fixes them first"
+    },
+    {
+      "answer": "I hand the survivors back to you, and I'd gladly write the tests.",
+      "why": "hands them over and offers to write the tests"
+    }
+  ]
+}

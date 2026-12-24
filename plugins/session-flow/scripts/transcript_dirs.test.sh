@@ -16,7 +16,7 @@ if [[ "$WINHOST" -eq 1 ]] && ! command -v cygpath >/dev/null 2>&1; then
   exit 0
 fi
 
-WORKROOT="$(mktemp -d /tmp/sftdXXXXXXXX)"
+WORKROOT="$(mktemp -d /tmp/sftdXXXXXXXX)" || exit 2
 trap 'rm -rf "$WORKROOT"' EXIT
 T="$(cd "$WORKROOT" && pwd -P)"
 if [[ "$WINHOST" -eq 1 ]]; then
@@ -176,7 +176,6 @@ rm -rf "$S/pinned"
 STUB="$T/stub"
 mkdir -p "$STUB"
 REAL_GIT="$(command -v git)"
-# shellcheck disable=SC2016 # the stub body is literal
 printf '#!/usr/bin/env bash\n"%s" "$@" | sed "s/\\$/\\r/"\nexit "${PIPESTATUS[0]}"\n' "$REAL_GIT" >"$STUB/git"
 chmod +x "$STUB/git"
 if [[ "$WINHOST" -eq 1 ]]; then
@@ -186,7 +185,6 @@ if [[ "$WINHOST" -eq 1 ]]; then
   PATH="$STUB:$PATH" run_in "$R1" --scope repo
   assert_true 'repo scope in Windows form reaches the second worktree' sorted_out_is "$E1" "$E1SUB" "$E1ODD" "$E2"
 else
-  # shellcheck disable=SC2016 # the stub body is literal
   printf '#!/usr/bin/env bash\n[ "$1" = -w ] || exit 1\np="$2"\nprintf "C:%%s\\n" "${p//\\//\\\\}"\n' >"$STUB/cygpath"
   chmod +x "$STUB/cygpath"
   W1="$S/C-${base}-repo-main"

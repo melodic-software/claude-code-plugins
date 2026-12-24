@@ -5,21 +5,20 @@ import { fileURLToPath } from "node:url";
 import { buildSections, escape } from "./build-sections.js";
 import { buildCss } from "./build-css.js";
 import { buildClientJs } from "./build-client-js.js";
+import { logoDataUri } from "./lib/logo-data.js";
 import { deckPath, loadSlidesData, meetingsDir } from "./lib/paths.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const { meta, theme, slides, providerLogos } = await loadSlidesData();
 
-function loadEmbeddedAssets(buildDir) {
-  const logoWhiteData = meta.logoWhite
-    ? `data:image/png;base64,${fsSync.readFileSync(path.resolve(buildDir, meta.logoWhite)).toString("base64")}`
-    : "";
+function loadEmbeddedAssets() {
+  const logoWhiteData = logoDataUri(__dirname, meta.logoWhite);
 
   const providerLogoSvg = {};
   for (const [slug, logoPath] of Object.entries(providerLogos)) {
     if (!logoPath) continue;
     try {
-      const raw = fsSync.readFileSync(path.resolve(buildDir, logoPath), "utf-8");
+      const raw = fsSync.readFileSync(path.resolve(__dirname, logoPath), "utf-8");
       providerLogoSvg[slug] = raw.replace(/<title>[^<]*<\/title>/, "");
     } catch {
     }
@@ -28,7 +27,7 @@ function loadEmbeddedAssets(buildDir) {
   return { logoWhiteData, providerLogoSvg };
 }
 
-function assembleDocument({ meta, theme, slides, logoWhiteData, providerLogoSvg }) {
+function assembleDocument({ logoWhiteData, providerLogoSvg }) {
   const { sectionsHtml, topnavHtml, groups } = buildSections({ slides, meta, logoWhiteData, providerLogoSvg });
   const css = buildCss(theme);
   const js = buildClientJs(groups);
@@ -59,8 +58,8 @@ ${sectionsHtml}
 
 export async function assembleHtml() {
   const output = deckPath(meta.meetingNumber, "html");
-  const { logoWhiteData, providerLogoSvg } = loadEmbeddedAssets(__dirname);
-  const { html, groups } = assembleDocument({ meta, theme, slides, logoWhiteData, providerLogoSvg });
+  const { logoWhiteData, providerLogoSvg } = loadEmbeddedAssets();
+  const { html, groups } = assembleDocument({ logoWhiteData, providerLogoSvg });
 
   await fs.mkdir(meetingsDir(), { recursive: true });
   await fs.writeFile(output, html, "utf-8");

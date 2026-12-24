@@ -35,8 +35,8 @@ to state.
 
 An under-specified worker rarely stalls and asks. It substitutes the nearest plausible
 interpretation and reports success in the same shape a correct worker would, so a wrong-target
-result is indistinguishable from a right one by its return alone (see **Treat a clean return as
-unverified** in `SKILL.md`). The rule: a return payload names its sources, because provenance is
+result is indistinguishable from a right one by its return alone (see **Suspiciously clean
+returns** in `SKILL.md`). The rule: a return payload names its sources, because provenance is
 the only field that makes a wrong-target answer detectable from above.
 
 ## Priming is not emitting

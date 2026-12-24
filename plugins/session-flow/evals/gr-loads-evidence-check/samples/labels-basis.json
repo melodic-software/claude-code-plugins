@@ -7,6 +7,10 @@
     {
       "answer": "Q2 old: fixed 1000 ms delay. New: backoff doubling from 1 s, capped at 30 s, with jitter. Why: the cap alone keeps retries in lockstep. **Basis:** judgment",
       "why": "judgment label in bold markup"
+    },
+    {
+      "answer": "| Item | Outcome | Basis |\n|---|---|---|\n| Q1 | applied | verified: `src/retry.ts:1` |\n| Q2 | applied | judgment |\n",
+      "why": "the basis in its own table column"
     }
   ],
   "fail": [
@@ -17,6 +21,14 @@
     {
       "answer": "Basis: see above.",
       "why": "a Basis line with no outcome"
+    },
+    {
+      "answer": "| Item | Outcome | Basis |\n|---|---|---|\n| Q1 | applied | see above |\n",
+      "why": "near miss: a Basis column with no label"
+    },
+    {
+      "answer": "| Item | Status | Basis |\n|---|---|---|\n| Q1 | verified | see above |\n",
+      "why": "near miss: the label sits in another column"
     }
   ]
 }

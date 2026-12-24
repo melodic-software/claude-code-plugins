@@ -1,8 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: scheduled tasks with failing LastTaskResult. Emits a CheckResult JSON on stdout.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 
@@ -38,9 +34,7 @@ $commands = @(
     'Get-ScheduledTask | Get-ScheduledTaskInfo | Where-Object { $_.LastTaskResult -ne 0 }'
 )
 
-$FailureSummary = 'Scheduled task check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $tasks = @(Get-ScheduledTask -ErrorAction Stop |
             Where-Object { $_.TaskPath -notlike '\Microsoft\*' -and $_.State -eq 'Ready' })
 
@@ -73,7 +67,7 @@ $CheckBody = {
         $summary = "$($failed.Count) scheduled task(s) with non-zero LastTaskResult."
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Commands $commands `
         -Detail @{
         failed_count = $failed.Count
@@ -81,4 +75,6 @@ $CheckBody = {
     } `
         -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Scheduled task check failed.' -Human:$Human `
+    -CheckBody $checkBody

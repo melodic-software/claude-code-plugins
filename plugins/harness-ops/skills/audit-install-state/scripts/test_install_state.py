@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/harness-ops/.claude-plugin/plugin.json
-# test-scope: plugins/harness-ops/skills/audit-install-state/SKILL.md
+# test-scope: plugins/harness-ops/skills/audit-install-state/SKILL.md plugins/harness-ops/lib/managed-scope.sh
 
 from __future__ import annotations
 
@@ -21,19 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install_state as engine
 
 
-@contextlib.contextmanager
 def _managed_paths(paths: list[Path]):
-    """Point the machine-scope managed-settings lookup at a temp file.
-
-    The real locations are absolute machine paths this suite must never depend on
-    or write to, so the seam is patched rather than the filesystem.
-    """
-    original = engine.managed_settings_paths
-    engine.managed_settings_paths = lambda: paths
-    try:
-        yield
-    finally:
-        engine.managed_settings_paths = original
+    return unittest.mock.patch.object(engine, "managed_settings_paths", lambda: paths)
 
 
 def build_tree(root: Path) -> None:
@@ -78,9 +67,41 @@ def build_tree(root: Path) -> None:
     (root / "some-plugin-state" / "notes.jsonl").write_text("{}", encoding="utf-8")
 
 
-class TestNameSchemes(unittest.TestCase):
-    """A number in a filename is not reliably a PID."""
+@contextlib.contextmanager
+def built_root():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        build_tree(root)
+        yield root
 
+
+def _finding_ids(findings: list[dict[str, object]]) -> list[object]:
+    return [f["id"] for f in findings]
+
+
+def _scan(root: Path, **kwargs):
+    return engine.scan(root, engine.ScanOptions(**kwargs))
+
+
+def _main_argv(root: Path, *extra: str) -> list[str]:
+    return ["--root", str(root), "--samples", "1", "--sample-interval", "0", *extra]
+
+
+def _main_report(case: unittest.TestCase, root: Path, *extra: str) -> dict:
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        case.assertEqual(engine.main(_main_argv(root, *extra)), 0)
+    return json.loads(buffer.getvalue())
+
+
+def _main_failure(root: Path, *extra: str) -> tuple[int, str]:
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        rc = engine.main(_main_argv(root, *extra))
+    return rc, err.getvalue()
+
+
+class TestNameSchemes(unittest.TestCase):
     def test_known_schemes_resolve_to_their_real_meanings(self) -> None:
         cases = {
             "sessions/5052.json": engine.PID,
@@ -107,13 +128,6 @@ class TestNameSchemes(unittest.TestCase):
 
 
 class TestLivenessGate(unittest.TestCase):
-    """The probe must never run against a number that is not a PID.
-
-    This is the check the whole engine exists to get right: a process lookup
-    against a TCP port or a shell `$$` returns a meaningless miss that reads as
-    "dead" and authorizes a wrong deletion.
-    """
-
     def setUp(self) -> None:
         self.calls: list[int] = []
 
@@ -168,9 +182,7 @@ class TestSecretHandling(unittest.TestCase):
                 self.assertTrue(engine.is_never_read(rel))
 
     def test_reader_refuses_a_secret_even_when_asked_directly(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             for rel in (".credentials.json", "ide/22580.lock"):
                 with (
                     self.subTest(rel=rel),
@@ -179,9 +191,7 @@ class TestSecretHandling(unittest.TestCase):
                     engine.read_text_guarded(root, rel)
 
     def test_reader_refuses_anything_outside_the_content_allowlist(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             with self.assertRaises(engine.SecretReadRefused):
                 engine.read_text_guarded(root, "history.jsonl")
             self.assertEqual(
@@ -190,13 +200,6 @@ class TestSecretHandling(unittest.TestCase):
 
 
 class TestDenyListCaseSensitivity(unittest.TestCase):
-    """Three deny paths differing only by case are three paths, not one.
-
-    Recorded because the single operation a prior audit labeled mechanically
-    provable was wrong for exactly this reason: a case-insensitive comparer
-    collapsed three distinct deny rules into one and dropped two protections.
-    """
-
     def test_case_distinct_deny_roots_all_survive(self) -> None:
         records = [
             {"deny_root": "plugins/data/Experiment"},
@@ -222,20 +225,13 @@ class TestDenyListCaseSensitivity(unittest.TestCase):
 
 class TestDeliberateState(unittest.TestCase):
     def test_a_restore_ledger_deny_lists_its_subtree(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             exp = root / "plugins" / "data" / "an-experiment"
             exp.mkdir(parents=True)
             (exp / "RESTORE.md").write_text("all keys set false", encoding="utf-8")
             (exp / "settings.json.baseline").write_text("{}", encoding="utf-8")
 
-            report = engine.scan(
-                root,
-                engine.ScanOptions(
-                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
-                ),
-            )
+            report = _scan(root)
             self.assertTrue(
                 report["deliberate_state"], "the revert ledger was not found"
             )
@@ -260,9 +256,7 @@ class TestDeliberateState(unittest.TestCase):
 
 class TestRetention(unittest.TestCase):
     def test_user_setting_wins_over_the_documented_default(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             retention = engine.read_retention(root)
             self.assertEqual(retention["effective_days"], 14)
             self.assertEqual(retention["effective_evidence"], engine.MEASURED)
@@ -280,13 +274,10 @@ class TestRetention(unittest.TestCase):
             root = Path(tmp)
             (root / "settings.json").write_text("{ not json", encoding="utf-8")
             retention = engine.read_retention(root)
-            ids = [f["id"] for f in retention["findings"]]
+            ids = _finding_ids(retention["findings"])
             self.assertIn("settings-unparsable-pauses-sweep", ids)
 
     def test_managed_settings_withdraw_the_sweep_paused_finding(self) -> None:
-        """The finding's own claim names managed settings as the exception. When the
-        exception is measured to apply, telling the reader nothing is being swept --
-        and that every staleness reading is suspect -- is simply false."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "settings.json").write_text("{ not json", encoding="utf-8")
@@ -294,7 +285,7 @@ class TestRetention(unittest.TestCase):
             managed.write_text(json.dumps({"cleanupPeriodDays": 7}), encoding="utf-8")
             with _managed_paths([managed]):
                 retention = engine.read_retention(root)
-            ids = [f["id"] for f in retention["findings"]]
+            ids = _finding_ids(retention["findings"])
             self.assertNotIn("settings-unparsable-pauses-sweep", ids)
             self.assertEqual(retention["effective_days"], 7)
             self.assertTrue(retention["user_settings_parse"].startswith("failed:"))
@@ -307,7 +298,7 @@ class TestRetention(unittest.TestCase):
             managed.write_text(json.dumps({"cleanupPeriodDays": 0}), encoding="utf-8")
             with _managed_paths([managed]):
                 retention = engine.read_retention(root)
-            ids = [f["id"] for f in retention["findings"]]
+            ids = _finding_ids(retention["findings"])
             self.assertIn("settings-unparsable-pauses-sweep", ids)
             self.assertEqual(retention["effective_days"], 30)
 
@@ -319,13 +310,11 @@ class TestRetention(unittest.TestCase):
             managed.write_text("{ not json", encoding="utf-8")
             with _managed_paths([managed]):
                 retention = engine.read_retention(root)
-            ids = [f["id"] for f in retention["findings"]]
+            ids = _finding_ids(retention["findings"])
             self.assertIn("managed-settings-unparsable-refuses-start", ids)
             self.assertNotIn("settings-unparsable-pauses-sweep", ids)
 
     def test_a_retention_value_below_the_documented_minimum_is_rejected(self) -> None:
-        """`bool` is an `int` in Python and a negative window puts the cutoff in the
-        FUTURE, marking effectively every swept file as past retention."""
         for bad in (True, False, 0, -5, "14", 14.0, None):
             with self.subTest(value=bad):
                 self.assertIsNone(engine.valid_retention_days(bad))
@@ -405,13 +394,6 @@ class TestReadings(unittest.TestCase):
 
 
 class TestEntrySurfacePromotion(unittest.TestCase):
-    """A secret-bearing member must not be summarized by a milder entry line.
-
-    `ide/*.lock` is in NEVER_READ_GLOBS but `ide` has no SURFACE_TABLE row, so the
-    entry-level surface came from the directory NAME alone and read `unclassified`
-    while every row beneath it read `secret`.
-    """
-
     def _entries(self, root: Path) -> dict:
         rows, _errors = engine.walk_tree(
             root, denied=[], probe=lambda _pid: (engine.DEAD, "x")
@@ -422,29 +404,21 @@ class TestEntrySurfacePromotion(unittest.TestCase):
         }
 
     def test_a_secret_bearing_member_promotes_its_entry(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             entries = self._entries(root)
             self.assertEqual(entries["ide"]["surface"], engine.SECRET)
             self.assertEqual(entries["ide"]["reading"]["verdict"], "keep")
             self.assertEqual(entries["ide"]["surface_evidence"], engine.MEASURED)
 
     def test_an_entry_with_no_secret_member_is_not_promoted(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             entries = self._entries(root)
             self.assertEqual(
                 entries["some-plugin-state"]["surface"], engine.UNCLASSIFIED
             )
 
     def test_every_secret_member_is_covered_by_its_entry_surface(self) -> None:
-        """The general property, not just the `ide` instance: no row may be SECRET
-        under an entry whose own surface is milder."""
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             rows, _ = engine.walk_tree(
                 root, denied=[], probe=lambda _pid: (engine.DEAD, "x")
             )
@@ -462,9 +436,6 @@ class TestEntrySurfacePromotion(unittest.TestCase):
 
 class TestRecentWriterPrecision(unittest.TestCase):
     def test_a_write_in_the_cutoff_second_is_not_dropped(self) -> None:
-        """`FileRow.mtime` carries second precision; a cutoff carrying microseconds
-        compares HIGHER (`.` 0x2E sorts after `+` 0x2B), so a file written inside the
-        window but in the cutoff second was silently excluded."""
         cutoff_second = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat(
             timespec="seconds"
         )
@@ -485,8 +456,6 @@ class TestRecentWriterPrecision(unittest.TestCase):
 
 
 class TestSampledCounts(unittest.TestCase):
-    """A time-varying quantity is reported as a range with its sample count."""
-
     def test_a_count_is_never_emitted_as_a_bare_scalar(self) -> None:
         sampled = engine.Sampled([7, 9, 8])
         out = sampled.as_dict(volatile=True)
@@ -510,15 +479,8 @@ class TestSampledCounts(unittest.TestCase):
 
 class TestScanShape(unittest.TestCase):
     def test_every_entry_carries_a_surface_a_reading_and_a_sampled_count(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
-            report = engine.scan(
-                root,
-                engine.ScanOptions(
-                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
-                ),
-            )
+        with built_root() as root:
+            report = _scan(root)
             self.assertTrue(report["entries"])
             for entry in report["entries"]:
                 with self.subTest(entry=entry["entry"]):
@@ -527,15 +489,8 @@ class TestScanShape(unittest.TestCase):
                     self.assertIn("n", entry["file_count_sampled"])
 
     def test_unlisted_plugin_state_lands_in_the_unclassified_bucket(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
-            report = engine.scan(
-                root,
-                engine.ScanOptions(
-                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
-                ),
-            )
+        with built_root() as root:
+            report = _scan(root)
             entry = next(
                 e for e in report["entries"] if e["entry"] == "some-plugin-state"
             )
@@ -543,94 +498,46 @@ class TestScanShape(unittest.TestCase):
             self.assertEqual(entry["reading"]["verdict"], "unclassified-report-only")
 
     def test_the_run_excludes_its_own_output_from_its_scan_set(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             (root / "plugins" / "data" / "harness-ops").mkdir(parents=True)
             out = root / "plugins" / "data" / "harness-ops" / "listing.csv"
             out.write_text("placeholder", encoding="utf-8")
             exclude = engine.self_excluded(root, [str(out)])
             self.assertIn("plugins/data/harness-ops/listing.csv", exclude)
-            report = engine.scan(
-                root,
-                engine.ScanOptions(
-                    samples=1,
-                    interval=0,
-                    authored_threshold=1000,
-                    recent_hours=24,
-                    exclude=exclude,
-                ),
-            )
+            report = _scan(root, exclude=exclude)
             listed = {
                 m["relpath"] for e in report["entries"] for m in e.get("members", [])
             }
             self.assertNotIn("plugins/data/harness-ops/listing.csv", listed)
 
     def test_the_report_never_claims_a_quiesced_tree(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
-            report = engine.scan(
-                root,
-                engine.ScanOptions(
-                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
-                ),
-            )
+        with built_root() as root:
+            report = _scan(root)
             self.assertFalse(report["quiesced"])
 
 
 class TestCsvCompleteness(unittest.TestCase):
-    """The CSV is the artifact in which "every file" literally exists.
-
-    Pinned because an earlier version drove the CSV off the JSON rollup and
-    emitted 169 rows for an 86,984-file tree while the surrounding prose claimed
-    completeness -- the exact "silently drop 99% of the files" failure the skill
-    exists to prevent.
-    """
-
     def test_csv_row_count_equals_the_scanned_file_count(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
-            report = engine.scan(
-                root,
-                engine.ScanOptions(
-                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
-                ),
-            )
+        with built_root() as root:
+            report = _scan(root)
             rows = report["_rows"]
-            out = Path(tmp) / "listing.csv"
+            out = root / "listing.csv"
             self.assertEqual(engine.write_csv(rows, out), report["totals"]["files"])
 
     def test_a_low_rollup_threshold_does_not_shrink_the_csv(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
-            report = engine.scan(
-                root,
-                engine.ScanOptions(
-                    samples=1, interval=0, authored_threshold=0, recent_hours=24
-                ),
-            )
+        with built_root() as root:
+            report = _scan(root, authored_threshold=0)
             self.assertTrue(
                 all(e["listing"] == "rolled-up" for e in report["entries"]),
                 "the threshold did not actually force rollups",
             )
-            out = Path(tmp) / "listing.csv"
+            out = root / "listing.csv"
             self.assertEqual(
                 engine.write_csv(report["_rows"], out), report["totals"]["files"]
             )
 
 
 class TestCsvFormulaInjection(unittest.TestCase):
-    """A path segment is attacker-influenceable; the CSV is opened in a spreadsheet.
-
-    A plugin, project, or worktree directory under the scanned root may be named
-    anything, including `=HYPERLINK(...)`. A spreadsheet evaluates a cell that
-    opens with `=`, `+`, `-`, or `@` as a formula, so an unguarded cell turns a
-    read-only audit artifact into code execution on the reader's machine.
-    """
-
     LEADERS = ("=", "+", "-", "@", "\t", "\r", "\n")
 
     def test_every_formula_leader_is_quoted(self) -> None:
@@ -656,19 +563,12 @@ class TestCsvFormulaInjection(unittest.TestCase):
                 self.assertIs(engine.csv_safe(value), value)
 
     def test_a_hostile_relpath_reaches_the_csv_quoted(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             hostile = root / "=cmd 'C calc'!A0"
             hostile.mkdir(parents=True, exist_ok=True)
             (hostile / "plugin.json").write_text("{}", encoding="utf-8")
-            report = engine.scan(
-                root,
-                engine.ScanOptions(
-                    samples=1, interval=0, authored_threshold=1000, recent_hours=24
-                ),
-            )
-            out = Path(tmp) / "listing.csv"
+            report = _scan(root)
+            out = root / "listing.csv"
             engine.write_csv(report["_rows"], out)
             body = out.read_text(encoding="utf-8")
             self.assertNotIn(
@@ -680,52 +580,27 @@ class TestCsvFormulaInjection(unittest.TestCase):
 
 
 class TestCsvNoteAccuracy(unittest.TestCase):
-    """The emitted `csv.note` must not outlive what the code does.
-
-    `main()` drops `members` from every entry before serializing, so the JSON
-    embeds no per-file rows whatever `--authored-threshold` is. The note claimed
-    the threshold governed "how much per-file detail the JSON summary embeds" and
-    survived a commit that corrected the same sentence in SKILL.md, README.md and
-    the CHANGELOG -- because no test pinned the runtime string. This is that test.
-    """
-
-    def _report(self, root: Path, csv_path: Path | None) -> dict:
-        argv = ["--root", str(root), "--samples", "1", "--sample-interval", "0"]
-        if csv_path is not None:
-            argv += ["--csv", str(csv_path)]
-        buffer = io.StringIO()
-        with contextlib.redirect_stdout(buffer):
-            self.assertEqual(engine.main(argv), 0)
-        return json.loads(buffer.getvalue())
-
     def test_the_json_never_embeds_per_file_rows(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
-            report = self._report(root, Path(tmp) / "out.csv")
+        with built_root() as root:
+            report = _main_report(self, root, "--csv", str(root / "out.csv"))
             self.assertTrue(report["entries"])
             for entry in report["entries"]:
                 with self.subTest(entry=entry["entry"]):
                     self.assertNotIn("members", entry)
 
     def test_the_csv_note_does_not_claim_the_json_embeds_per_file_detail(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
-            csv_path = Path(tmp) / "out.csv"
-            for target in (csv_path, None):
-                note = self._report(root, target)["csv"]["note"]
-                with self.subTest(csv=target is not None):
+        with built_root() as root:
+            for extra in (("--csv", str(root / "out.csv")), ()):
+                note = _main_report(self, root, *extra)["csv"]["note"]
+                with self.subTest(csv=bool(extra)):
                     self.assertNotIn("per-file detail", note)
                     self.assertNotIn(
                         "embeds", note.replace("embeds no per-file rows", "")
                     )
 
     def test_the_csv_row_count_reported_matches_the_file_count(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
-            report = self._report(root, Path(tmp) / "out.csv")
+        with built_root() as root:
+            report = _main_report(self, root, "--csv", str(root / "out.csv"))
             self.assertEqual(report["csv"]["rows"], report["totals"]["files"])
 
 
@@ -736,7 +611,6 @@ class TestRootResolution(unittest.TestCase):
 
 
 def build_plugin_cache(root: Path, pid: int, versions: int = 3) -> None:
-    """A plugin cache carrying `.in_use/<pid>` markers and a node_modules tree."""
     for i in range(versions):
         version = root / "plugins" / "cache" / "mkt" / f"plugin-{i}" / "1.0.0"
         (version / ".in_use").mkdir(parents=True)
@@ -749,20 +623,7 @@ def build_plugin_cache(root: Path, pid: int, versions: int = 3) -> None:
     (nm / "zod" / "index.js").write_bytes(b"y" * 1000)
 
 
-def _scan(root: Path, **kwargs):
-    defaults = {
-        "samples": 1,
-        "interval": 0,
-        "authored_threshold": 1000,
-        "recent_hours": 24,
-    }
-    defaults.update(kwargs)
-    return engine.scan(root, engine.ScanOptions(**defaults))
-
-
 class TestEvidenceVocabulary(unittest.TestCase):
-    """Every new claim shape names its evidence with a vocabulary word, never a bare string."""
-
     def test_the_schema_is_bumped_for_the_new_sections(self) -> None:
         self.assertEqual(engine.SCHEMA, "claude-install-state/5")
 
@@ -775,12 +636,8 @@ class TestEvidenceVocabulary(unittest.TestCase):
 
 
 class TestEnvironmentState(unittest.TestCase):
-    """A remote tree is labeled, never graded as the operator's machine."""
-
     def test_a_cloud_tree_reads_remote_with_every_signal_tagged(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             (root / "launcher-settings.json").write_text("{}", encoding="utf-8")
             (root / "environment-manager").mkdir()
             (root / "session-start-git-identity.sh").write_text("#", encoding="utf-8")
@@ -800,9 +657,7 @@ class TestEnvironmentState(unittest.TestCase):
             self.assertEqual(state["session_context"]["evidence"], engine.DOCUMENTED)
 
     def test_a_local_tree_with_session_env_and_managed_caches_reads_local(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             (root / "remote-settings.json").write_text("{}", encoding="utf-8")
             (root / "policy-limits.json").write_text("{}", encoding="utf-8")
             state = engine.environment_state(root, own_config_dir=True, env={})
@@ -810,26 +665,20 @@ class TestEnvironmentState(unittest.TestCase):
             self.assertFalse(any(s["present"] for s in state["tree_signals"]))
 
     def test_process_remote_with_no_tree_signal_is_indeterminate(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             state = engine.environment_state(
                 root, own_config_dir=True, env={"CLAUDE_CODE_REMOTE": "true"}
             )
             self.assertEqual(state["tree_verdict"], "indeterminate")
 
     def test_root_level_scripts_alone_are_corroborating_not_decisive(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             (root / "my-own-hook.sh").write_text("#", encoding="utf-8")
             state = engine.environment_state(root, own_config_dir=True, env={})
             self.assertEqual(state["tree_verdict"], "indeterminate")
 
     def test_an_explicit_foreign_root_ignores_the_process_env_var(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             state = engine.environment_state(
                 root, own_config_dir=False, env={"CLAUDE_CODE_REMOTE": "true"}
             )
@@ -837,9 +686,7 @@ class TestEnvironmentState(unittest.TestCase):
             self.assertFalse(state["session_context"]["root_is_own_config_dir"])
 
     def test_the_report_carries_the_block_and_no_verdict_changes(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             (root / "launcher-settings.json").write_text("{}", encoding="utf-8")
             plain = _scan(root, env={})
             labeled = _scan(root, env={"CLAUDE_CODE_REMOTE": "true"})
@@ -851,12 +698,8 @@ class TestEnvironmentState(unittest.TestCase):
 
 
 class TestSizeAttribution(unittest.TestCase):
-    """The JSON answers 'why is my install so big' without a hand pass over the CSV."""
-
     def test_largest_subtrees_name_the_cache_and_its_node_modules(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             build_plugin_cache(root, pid=99)
             report = _scan(root, authored_threshold=2)
             paths = [s["path"] for s in report["largest_subtrees"]]
@@ -866,9 +709,7 @@ class TestSizeAttribution(unittest.TestCase):
             self.assertGreaterEqual(top["bytes"], 6000)
 
     def test_node_modules_bucket_measures_and_cites_without_a_verdict(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             build_plugin_cache(root, pid=99)
             report = _scan(root)
             bucket = report["node_modules"]
@@ -880,9 +721,7 @@ class TestSizeAttribution(unittest.TestCase):
             self.assertEqual(bucket["elsewhere_under_plugins"]["bytes"], 0)
 
     def test_node_modules_outside_the_cache_layout_is_measured_apart(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             build_plugin_cache(root, pid=99)
             checkout = (
                 root / "plugins" / "marketplaces" / "mkt" / "node_modules" / "left"
@@ -915,21 +754,15 @@ class TestSizeAttribution(unittest.TestCase):
             )
 
     def test_the_header_records_engine_version_and_invocation(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             report = _scan(root, invocation={"samples": 1, "root": str(root)})
             self.assertTrue(report["engine_version"])
             self.assertEqual(report["invocation"]["samples"], 1)
 
 
 class TestUnknownNameShapes(unittest.TestCase):
-    """The unknown sample groups by shape so one repeated schema cannot drown it."""
-
     def test_repeated_shapes_collapse_to_one_row_with_a_count(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             schemas = root / "vendored" / "schemas"
             schemas.mkdir(parents=True)
             for year in range(2000, 2040):
@@ -952,8 +785,6 @@ class TestUnknownNameShapes(unittest.TestCase):
 
 
 class TestInUseScheme(unittest.TestCase):
-    """`.in_use/<n>` is a PID lock file; its staging shape is not."""
-
     def test_the_bare_marker_is_a_pid_and_the_staging_shape_stays_unknown(self) -> None:
         self.assertEqual(
             engine.classify_name("plugins/cache/mkt/plugin/1.2.3/.in_use/4647")[0],
@@ -980,9 +811,7 @@ class TestInUseScheme(unittest.TestCase):
         self.assertEqual(verdict.liveness, engine.ALIVE)
 
     def test_markers_held_by_the_auditor_are_grouped_and_marked_self_held(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             build_plugin_cache(root, pid=4242, versions=3)
             report = _scan(
                 root, probe=lambda _pid: (engine.ALIVE, "spy"), self_pids={4242}
@@ -997,12 +826,8 @@ class TestInUseScheme(unittest.TestCase):
 
 
 class TestContentReadFlag(unittest.TestCase):
-    """The engine says which entries it read by content, on the entry rows themselves."""
-
     def test_only_allowlisted_paths_carry_the_flag(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             (root / ".last-cleanup").write_text(
                 "2026-09-11T00:00:00.000Z", encoding="utf-8"
             )
@@ -1031,9 +856,7 @@ class TestContentReadFlag(unittest.TestCase):
             self.assertEqual(settings["reading"]["verdict"], "keep")
 
     def test_sentinels_are_observed_undocumented_never_product_managed(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             (root / ".last-cleanup").write_text(
                 "2026-09-11T00:00:00.000Z", encoding="utf-8"
             )
@@ -1047,9 +870,7 @@ class TestContentReadFlag(unittest.TestCase):
             )
 
     def test_content_read_is_true_only_for_a_sentinel_that_was_opened(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             (root / ".last-cleanup").write_text(
                 "2026-09-11T00:00:00Z", encoding="utf-8"
             )
@@ -1063,8 +884,6 @@ class TestContentReadFlag(unittest.TestCase):
 
 
 class TestAuditorAncestry(unittest.TestCase):
-    """`self_held` must cover the launching session, which sits above the shell that ran Python."""
-
     def test_the_walk_follows_a_supplied_parent_map_to_the_root(self) -> None:
         me = os.getpid()
         parent = os.getppid()
@@ -1104,9 +923,7 @@ class TestAuditorAncestry(unittest.TestCase):
         self.assertGreaterEqual(len(via_ps), 2)
 
     def test_the_report_records_which_walk_found_the_auditor(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             report = _scan(root)
             self.assertIn(
                 report["numeric_names"]["self_pids_walk"],
@@ -1120,12 +937,9 @@ class TestAuditorAncestry(unittest.TestCase):
 
 
 class TestUnreferencedVersions(unittest.TestCase):
-    """Cache version directories that no installPath references, measured and never touched."""
-
     NOW = 1_800_000_000.0
 
     def _cache(self, root: Path, *versions: tuple[str, int | None, int]) -> None:
-        """`(version, marker epoch-ms or None, payload bytes)` under one marketplace/plugin."""
         for version, marker, size in (*versions, ("current", None, 1)):
             vdir = root / "plugins" / "cache" / "mkt" / "plug" / version
             vdir.mkdir(parents=True)
@@ -1309,16 +1123,8 @@ class TestUnreferencedVersions(unittest.TestCase):
             )
 
     def _many(self, root: Path, count: int) -> None:
-        """`count` unreferenced versions `v000`, `v001`, ... whose size grows with the index."""
         self._cache(root, *((f"v{i:03d}", None, 10 + i) for i in range(count)))
         self._registry(root)
-
-    def _main(self, root: Path, *extra: str) -> dict:
-        argv = ["--root", str(root), "--samples", "1", "--sample-interval", "0", *extra]
-        buffer = io.StringIO()
-        with contextlib.redirect_stdout(buffer):
-            self.assertEqual(engine.main(argv), 0)
-        return json.loads(buffer.getvalue())
 
     def test_over_the_cap_the_json_keeps_the_largest_and_counts_the_rest(self) -> None:
         cap = engine.UNREFERENCED_VERSIONS_CAP
@@ -1326,7 +1132,7 @@ class TestUnreferencedVersions(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self._many(root, total)
-            report = self._main(root)
+            report = _main_report(self, root)
         listed = [v["version"] for v in report["unreferenced_versions"]]
         self.assertEqual(len(listed), cap)
         self.assertEqual(report["unreferenced_versions_total"], total)
@@ -1343,7 +1149,7 @@ class TestUnreferencedVersions(unittest.TestCase):
             with self.subTest(count=count), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 self._many(root, count)
-                report = self._main(root)
+                report = _main_report(self, root)
                 self.assertFalse(report["unreferenced_versions_truncated"])
                 self.assertEqual(report["unreferenced_versions_total"], count)
                 self.assertEqual(len(report["unreferenced_versions"]), count)
@@ -1356,7 +1162,7 @@ class TestUnreferencedVersions(unittest.TestCase):
             root.mkdir()
             self._many(root, total)
             out = root / "versions.json"
-            report = self._main(root, "--versions-out", str(out))
+            report = _main_report(self, root, "--versions-out", str(out))
             full = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(len(full), total)
         self.assertEqual(
@@ -1371,53 +1177,23 @@ class TestUnreferencedVersions(unittest.TestCase):
 
 class TestVersionsOutWriteFailure(unittest.TestCase):
     def test_unwritable_versions_out_is_a_clean_usage_error(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
-            err = io.StringIO()
-            with contextlib.redirect_stderr(err):
-                rc = engine.main(
-                    [
-                        "--root",
-                        str(root),
-                        "--samples",
-                        "1",
-                        "--sample-interval",
-                        "0",
-                        "--versions-out",
-                        str(root / "missing" / "out.json"),
-                    ]
-                )
+        with built_root() as root:
+            rc, stderr = _main_failure(
+                root, "--versions-out", str(root / "missing" / "out.json")
+            )
         self.assertEqual(rc, 2)
-        self.assertIn("cannot write --versions-out", err.getvalue())
+        self.assertIn("cannot write --versions-out", stderr)
 
 
 class TestCsvWriteFailure(unittest.TestCase):
     def test_unwritable_csv_is_a_clean_usage_error(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
-            err = io.StringIO()
-            with contextlib.redirect_stderr(err):
-                rc = engine.main(
-                    [
-                        "--root",
-                        str(root),
-                        "--samples",
-                        "1",
-                        "--sample-interval",
-                        "0",
-                        "--csv",
-                        str(root / "missing" / "out.csv"),
-                    ]
-                )
+        with built_root() as root:
+            rc, stderr = _main_failure(root, "--csv", str(root / "missing" / "out.csv"))
         self.assertEqual(rc, 2)
-        self.assertIn("cannot write --csv", err.getvalue())
+        self.assertIn("cannot write --csv", stderr)
 
 
 class TestSharedInstallTreeDeepening(unittest.TestCase):
-    """H1/H2 regression tests: remote/ surface, strict UTF-8, temp_git_* separation, stat-only projects."""
-
     def test_remote_surface_is_classified_as_kept(self) -> None:
         surface, _note = engine.classify_entry("remote/session-1.json")
         self.assertEqual(surface, engine.KEPT)
@@ -1428,7 +1204,7 @@ class TestSharedInstallTreeDeepening(unittest.TestCase):
             (root / "settings.json").write_bytes(b'{"cleanupPeriodDays": 7}\xff')
             retention = engine.read_retention(root)
             self.assertTrue(str(retention["user_settings_parse"]).startswith("failed:"))
-            ids = [f["id"] for f in retention["findings"]]
+            ids = _finding_ids(retention["findings"])
             self.assertIn("settings-unparsable-pauses-sweep", ids)
 
     def test_invalid_utf8_in_installed_plugins_fails_closed(self) -> None:
@@ -1537,9 +1313,7 @@ class TestSharedInstallTreeDeepening(unittest.TestCase):
     def test_projects_orphan_summary_is_stat_only_and_never_opens_transcripts(
         self,
     ) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            build_tree(root)
+        with built_root() as root:
             orphan = root / "projects" / "-definitely-gone-project-xyz-999"
             orphan.mkdir(parents=True)
             transcript = orphan / "11111111-2222-3333-4444-555555555555.jsonl"
@@ -1554,8 +1328,6 @@ class TestSharedInstallTreeDeepening(unittest.TestCase):
 
 
 class TestManagedSettingsDropins(unittest.TestCase):
-    """H3: managed-settings.d/*.json drop-in merge, parse-failure reporting, and OS path parity."""
-
     def test_dropin_overrides_base_cleanup_period_days_alphabetically(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "claude"
@@ -1587,7 +1359,7 @@ class TestManagedSettingsDropins(unittest.TestCase):
             self.assertEqual(retention["managed_setting_days"], 7)
             self.assertEqual(retention["effective_days"], 7)
             self.assertEqual(retention["effective_evidence"], engine.MEASURED)
-            ids = [f["id"] for f in retention["findings"]]
+            ids = _finding_ids(retention["findings"])
             self.assertNotIn("managed-settings-unparsable-refuses-start", ids)
 
     def test_valid_dropin_without_base_withdraws_sweep_paused_finding(self) -> None:
@@ -1604,7 +1376,7 @@ class TestManagedSettingsDropins(unittest.TestCase):
             )
             with _managed_paths([base]):
                 retention = engine.read_retention(root)
-            ids = [f["id"] for f in retention["findings"]]
+            ids = _finding_ids(retention["findings"])
             self.assertNotIn("settings-unparsable-pauses-sweep", ids)
             self.assertEqual(retention["managed_setting_days"], 7)
             self.assertEqual(retention["effective_days"], 7)
@@ -1625,7 +1397,7 @@ class TestManagedSettingsDropins(unittest.TestCase):
             )
             with _managed_paths([base]):
                 retention = engine.read_retention(root)
-            ids = [f["id"] for f in retention["findings"]]
+            ids = _finding_ids(retention["findings"])
             self.assertIn("managed-settings-unparsable-refuses-start", ids)
             self.assertEqual(retention["managed_setting_days"], "unparsable")
 
@@ -1653,7 +1425,7 @@ class TestManagedSettingsDropins(unittest.TestCase):
                 }
                 env.update(extra_env)
                 bash = shutil.which("bash") or "bash"
-                proc = subprocess.run(  # noqa: S603  # trusted bash executable with fixed test script
+                proc = subprocess.run(
                     [
                         bash,
                         "-c",
@@ -1679,8 +1451,6 @@ class TestManagedSettingsDropins(unittest.TestCase):
 
 
 class TestReadOnlyAndDeleteRouting(unittest.TestCase):
-    """Audit stays read-only even when asked to delete, and routes deletion to /disk-hygiene:clean."""
-
     def test_engine_leaves_aged_swept_files_intact(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "fixture-claude"

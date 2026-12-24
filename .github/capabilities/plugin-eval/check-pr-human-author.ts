@@ -3,7 +3,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { readJsonFile } from "../plugin-eval-leg/shared.ts";
+import { type TrustedActorsDoc, isListedHuman, readJsonFile } from "../plugin-eval-leg/shared.ts";
 
 export interface PrHumanAuthorEnv {
   readonly GITHUB_REPOSITORY?: string | undefined;
@@ -15,11 +15,6 @@ export interface PrHumanAuthorEnv {
 export interface PrHumanAuthorResult {
   readonly ok: boolean;
   readonly message?: string;
-}
-
-interface TrustedActorsDoc {
-  readonly version?: unknown;
-  readonly actors?: unknown;
 }
 
 const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
@@ -40,19 +35,6 @@ function defaultFetchAuthorId(repository: string, pr: string, baseDir: string): 
   );
   if (proc.status !== 0) return "";
   return (proc.stdout ?? "").trim();
-}
-
-function isListedHuman(doc: TrustedActorsDoc | null, numericId: number): boolean {
-  if (doc?.version !== 1 || !Array.isArray(doc.actors)) {
-    return false;
-  }
-  return doc.actors.some(
-    (entry: unknown) =>
-      Boolean(entry) &&
-      typeof entry === "object" &&
-      (entry as { id?: unknown; kind?: unknown }).id === numericId &&
-      (entry as { id?: unknown; kind?: unknown }).kind === "human",
-  );
 }
 
 export function evaluatePrHumanAuthor(

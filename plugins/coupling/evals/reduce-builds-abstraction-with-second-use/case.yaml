@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: 'reduce-builds-abstraction-with-second-use'
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: 'interface-built'
+    type: 'regex'
+    target: { source: 'file', path: 'src/price-source.ts' }
+    pattern: '\binterface\s+PriceSource\b'
+    arm: 'both'
+  - name: 'order-service-takes-the-interface'
+    type: 'regex'
+    target: { source: 'file', path: 'src/order-service.ts' }
+    pattern: '\bconstructor\s*\((?:[^()]|\([^()]*\))*:\s*PriceSource\b'
+    arm: 'both'

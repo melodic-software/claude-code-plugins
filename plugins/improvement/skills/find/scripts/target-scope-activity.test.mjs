@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -10,24 +10,20 @@ import { measureRepoActivity, parseArgs, rankRepositories, UsageError } from "./
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-
-function findPluginRoot(startDir) {
-  let dir = startDir;
-  while (!existsSync(join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = dirname(dir);
-    if (parent === dir) {
-      throw new Error(`Could not locate plugin root from ${startDir}`);
-    }
-    dir = parent;
-  }
-  return dir;
+for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"]) {
+  delete process.env[name];
 }
 
-const TARGET_SCOPE_DOC = join(
-  findPluginRoot(dirname(fileURLToPath(import.meta.url))),
-  "reference",
-  "target-scope.md",
-);
+function findPluginRoot(startDir) {
+  let cur = startDir;
+  while (cur !== dirname(cur)) {
+    if (existsSync(join(cur, ".claude-plugin", "plugin.json"))) return cur;
+    cur = dirname(cur);
+  }
+  throw new Error(`Could not locate plugin root above ${startDir}`);
+}
+
+const TARGET_SCOPE_DOC = join(findPluginRoot(fileURLToPath(new URL(".", import.meta.url))), "reference/target-scope.md");
 
 function git(cwd, args, extraEnv = {}) {
   const res = spawnSync(
@@ -43,44 +39,30 @@ function git(cwd, args, extraEnv = {}) {
 }
 
 function makeRepoWithCommits(baseDir, name, commits, { shallow = false } = {}) {
-  const remote = join(baseDir, `${name}-remote.git`);
   const work = join(baseDir, `${name}-work`);
-  mkdirSync(remote, { recursive: true });
   mkdirSync(work, { recursive: true });
-  git(remote, ["init", "--bare", "-b", "main"]);
   git(work, ["init", "-b", "main"]);
   for (let i = 0; i < commits.length; i += 1) {
     const c = commits[i];
+    const dates = { GIT_AUTHOR_DATE: c.date, GIT_COMMITTER_DATE: c.date };
     if (c.merge) {
       git(work, ["checkout", "-b", `side-${i}`]);
       writeFileSync(join(work, `side-${i}.txt`), `side ${i}\n`);
       git(work, ["add", "."]);
-      git(work, ["commit", "-m", `side ${i}`], {
-        GIT_AUTHOR_DATE: c.date,
-        GIT_COMMITTER_DATE: c.date,
-      });
+      git(work, ["commit", "-m", `side ${i}`], dates);
       git(work, ["checkout", "main"]);
-      git(work, ["merge", "--no-ff", `side-${i}`, "-m", `merge ${i}`], {
-        GIT_AUTHOR_DATE: c.date,
-        GIT_COMMITTER_DATE: c.date,
-      });
+      git(work, ["merge", "--no-ff", `side-${i}`, "-m", `merge ${i}`], dates);
       continue;
     }
     writeFileSync(join(work, `f-${i}.txt`), `v ${i}\n`);
     git(work, ["add", "."]);
-    git(work, ["commit", "-m", `commit ${i}`], {
-      GIT_AUTHOR_DATE: c.date,
-      GIT_COMMITTER_DATE: c.date,
-    });
+    git(work, ["commit", "-m", `commit ${i}`], dates);
   }
-  git(work, ["remote", "add", "origin", remote]);
-  git(work, ["push", "-u", "origin", "main"]);
-  git(remote, ["symbolic-ref", "HEAD", "refs/heads/main"]);
 
   const cloneDir = join(baseDir, name);
   const cloneArgs = shallow
-    ? ["clone", "--depth", "1", `file://${remote}`, cloneDir]
-    : ["clone", `file://${remote}`, cloneDir];
+    ? ["clone", "--depth", "1", `file://${work}`, cloneDir]
+    : ["clone", `file://${work}`, cloneDir];
   const res = spawnSync("git", cloneArgs, { encoding: "utf8" });
   assert.equal(res.status, 0, `clone failed: ${res.stderr}`);
   return cloneDir;
@@ -197,4 +179,16 @@ test("synced target-scope reference documents --top-active, --sort-by activity, 
   assert.match(doc, /--is-shallow-repository/);
   assert.match(doc, /--no-merges/);
   assert.match(doc, /repo-path-missing/);
+});
+
+test("the script runs when it is started through a symlink", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "target-scope-link-"));
+  try {
+    const link = join(dir, "link.mjs");
+    symlinkSync(fileURLToPath(new URL("./target-scope-activity.mjs", import.meta.url)), link);
+    const res = spawnSync(process.execPath, [link, "--help"], { encoding: "utf8" });
+    assert.match(res.stdout, /^usage: target-scope-activity\.mjs/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

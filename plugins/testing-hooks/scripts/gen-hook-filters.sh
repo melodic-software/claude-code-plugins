@@ -5,6 +5,13 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AUDIT="$ROOT/skills/audit"
 OUT="$ROOT/hooks/hooks.json"
+REPO_ROOT="$(cd "$ROOT/../.." && pwd)"
+
+if [[ ! -f "$AUDIT/scripts/adapter-load.awk" && -f "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --should-use >/dev/null 2>&1; then
+  resolved_awk="$(bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/testing-hooks/skills/audit/scripts/adapter-load.awk)" || exit 2
+  AUDIT="${resolved_awk%/scripts/adapter-load.awk}"
+fi
 
 globs="$(awk -f "$AUDIT/scripts/adapter-load.awk" "$AUDIT"/adapters/*.yaml |
   awk -F'\t' '$2 == "files" { print $3 }' | LC_ALL=C sort -u)" || exit 2
@@ -14,21 +21,20 @@ globs="$(awk -f "$AUDIT/scripts/adapter-load.awk" "$AUDIT"/adapters/*.yaml |
 }
 
 json="$(jq -nR '[inputs] as $globs |
-  def cmd($gates; $script): {
-    type: "command",
-    command: "node",
-    args: (["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs"] + ($gates | map("--require-true", .))
-      + ["${CLAUDE_PLUGIN_ROOT}/hooks/\($script)"])
-  };
-  def rows($script; $extra): [{
-    matcher: "Write|Edit",
-    hooks: [$globs[] as $g | ("Write", "Edit") | {if: "\(.)(\($g))"} as $if
-      | cmd(["TEST_GUARDS_ENABLED"]; $script) + $if + $extra]
-  }];
   {
     description: "Names what a Write or Edit to a test file removes: test blocks, assertions, a changed expected value or an added skip (opt-in: test_guards_enabled).",
     hooks: {
-      PreToolUse: rows("test-weaken.sh"; {timeout: 10, statusMessage: "Checking the edit for removed assertions or skipped tests..."})
+      PreToolUse: [{
+        matcher: "Write|Edit",
+        hooks: [$globs[] as $g | ("Write", "Edit") | {
+          type: "command",
+          command: "node",
+          args: ["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs", "--require-true", "TEST_GUARDS_ENABLED", "${CLAUDE_PLUGIN_ROOT}/hooks/test-weaken.sh"],
+          if: "\(.)(\($g))",
+          timeout: 10,
+          statusMessage: "Checking the edit for removed assertions or skipped tests..."
+        }]
+      }]
     }
   }' <<<"$globs")" || exit 2
 

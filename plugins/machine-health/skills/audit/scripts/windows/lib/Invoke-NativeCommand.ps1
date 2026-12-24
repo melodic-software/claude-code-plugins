@@ -1,34 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Invoke an external tool by name with an argument array.
-
-.DESCRIPTION
-The only Windows lib seam that starts a native binary. Callers pass the tool
-name and one string per argv entry. A comma inside a string stays inside that
-entry; argument-mode parsing is what split `--query-gpu=name,driver_version`
-into four entries.
-
-The result is always a record, never a throw for a missing tool or a non-zero
-exit:
-
-  status     Ok | Absent | NonZero | Failed
-  source     the tool name when it was started; the literal `absent` when it
-             is not on PATH. `absent` is this record's field. Callers that
-             already stamp a data source on their own records (nvidia-smi
-             versus Win32_VideoController) keep those values and do not copy
-             `absent` onto a CheckResult.
-  exit_code  the process exit code, or $null when the process did not start
-  output     merged stdout (and stderr unless -DiscardStdErr), trailing
-             newline removed
-  error      the exception message when status is Failed; otherwise $null
-
-Any status other than Ok is the signal to take the caller's existing
-fallback (empty inventory, WMI, the winget module path). CheckResult's
-schema is unchanged.
-#>
-
 function Invoke-NativeCommand {
     [CmdletBinding()]
     [OutputType([pscustomobject])]

@@ -22,6 +22,17 @@ mk_repo() {
   git_test_config "$dir" commit -qm base
 }
 
+seed_paths() {
+  local repo="$1" p
+  shift
+  for p in "$@"; do
+    mkdir -p "$repo/$(dirname "$p")"
+    printf 'seed\n' >"$repo/$p"
+  done
+  git_test_config "$repo" add -A >/dev/null
+  git_test_config "$repo" commit -qm seed >/dev/null
+}
+
 run_case() {
   local label="$1" expected="$2"
   shift 2
@@ -30,13 +41,8 @@ run_case() {
     fail "$label: fixture build failed"
     return
   }
-  for p in "$@"; do
-    mkdir -p "$repo/$(dirname "$p")"
-    printf 'seed\n' >"$repo/$p"
-  done
   if (($# > 0)); then
-    git_test_config "$repo" add -A >/dev/null
-    git_test_config "$repo" commit -qm case >/dev/null
+    seed_paths "$repo" "$@"
   fi
   out="$(bash "$repo/scripts/check-docs-naming.sh" --check 2>&1)"
   rc=$?
@@ -77,11 +83,7 @@ repo=""
 if mk_repo repo && [[ -n "$repo" ]]; then
   lower="docs/x/caf"$'\303\251'".py"
   upper="docs/x/Caf"$'\303\251'".py"
-  mkdir -p "$repo/docs/x"
-  printf 'seed\n' >"$repo/$lower"
-  printf 'seed\n' >"$repo/$upper"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm case >/dev/null
+  seed_paths "$repo" "$lower" "$upper"
   quoted="$(git_test_config "$repo" -c core.quotePath=true ls-files -- "$lower")"
   out="$(bash "$repo/scripts/check-docs-naming.sh" --check 2>&1)"
   rc=$?
@@ -98,11 +100,7 @@ fi
 
 repo=""
 if mk_repo repo && [[ -n "$repo" ]]; then
-  mkdir -p "$repo/docs/New"$'\n'"line" "$repo/docs/new"$'\n'"line"
-  printf 'seed\n' >"$repo/docs/New"$'\n'"line/foo.md"
-  printf 'seed\n' >"$repo/docs/new"$'\n'"line/foo.md"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm case >/dev/null
+  seed_paths "$repo" "docs/New"$'\n'"line/foo.md" "docs/new"$'\n'"line/foo.md"
   out="$(bash "$repo/scripts/check-docs-naming.sh" --check 2>&1)"
   rc=$?
   if [[ $rc -eq 1 ]] && [[ "$(grep -c '' <<<"$out")" -eq 3 ]] && grep -qF "\$'docs/New\\nline/foo.md'" <<<"$out"; then
@@ -116,9 +114,7 @@ fi
 
 repo=""
 if mk_repo repo && [[ -n "$repo" ]]; then
-  printf 'seed\n' >"$repo/docs/Bad-Name.md"
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm case >/dev/null
+  seed_paths "$repo" docs/Bad-Name.md
   out="$(bash "$repo/scripts/check-docs-naming.sh" 2>&1)"
   rc=$?
   if [[ $rc -eq 1 ]] && grep -qF 'docs/Bad-Name.md' <<<"$out"; then
@@ -134,6 +130,13 @@ test_harness::assert_unknown_mode "$SUT_SRC"
 
 EMITTER="$SCRIPT_DIR/../plugins/docs-naming/skills/generate-file-name-gate/scripts/emit-gate.sh"
 ROOT_SCOPES="$SCRIPT_DIR/../plugins/docs-naming/scripts/root-scopes.jq"
+LAYER_YAML="$SCRIPT_DIR/../plugins/docs-naming/lib/layer-yaml.sh"
+if [[ -f "$SCRIPT_DIR/ensure-assembled-plugins.sh" ]] &&
+  bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  EMITTER="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --resolve plugins/docs-naming/skills/generate-file-name-gate/scripts/emit-gate.sh)" || exit 2
+  ROOT_SCOPES="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --resolve plugins/docs-naming/scripts/root-scopes.jq)" || exit 2
+  LAYER_YAML="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --resolve plugins/docs-naming/lib/layer-yaml.sh)" || exit 2
+fi
 
 script_exempt_names() {
   sed -n "s/^EXEMPT_NAMES=' \(.*\) '\$/\1/p" "$1" | tr ' ' '\n' | sed '/^$/d'
@@ -146,11 +149,10 @@ exempt_name_seeds() {
   } | sort -u | awk 'NF {print "docs/x/" $0; print "plugins/x/" $0}'
 }
 # shellcheck source=../plugins/docs-naming/lib/layer-yaml.sh
-. "$SCRIPT_DIR/../plugins/docs-naming/lib/layer-yaml.sh"
+. "$LAYER_YAML"
 REPO_YAML="$SCRIPT_DIR/../docs/conventions/docs-naming.yaml"
 fixture_tree::build CONFIG_DIR --no-lib --label docs-naming-config
-# The builder assigns CONFIG_DIR through a nameref, which shellcheck cannot follow.
-# shellcheck disable=SC2154
+# shellcheck disable=SC2154 # false-positive: fixture_tree::build assigns CONFIG_DIR through a nameref
 REPO_CONFIG="$CONFIG_DIR/docs-naming.json"
 if command -v jq >/dev/null 2>&1; then
   layer_yaml_to_json "$REPO_YAML" >"$REPO_CONFIG"
@@ -177,18 +179,21 @@ drift_norm() {
   printf '%s' "$s"
 }
 
-drift_compare() {
-  local repo="$1" emitted="$2" tmp rc_a rc_b side a b
-  shift 2
-  tmp="$repo/.git/drift"
+drift_run_here() {
+  local repo="$1" tmp="$1/.git/drift"
+  shift
   mkdir -p "$tmp"
   bash "$repo/scripts/check-docs-naming.sh" "$@" >"$tmp/a.out" 2>"$tmp/a.err"
-  rc_a=$?
+  DRIFT_RC=$?
+}
+
+drift_against() {
+  local repo="$1" emitted="$2" tmp="$1/.git/drift" rc_b side a b
+  shift 2
   bash "$repo/$emitted" "$@" >"$tmp/b.out" 2>"$tmp/b.err"
   rc_b=$?
-  DRIFT_RC=$rc_a
   DRIFT_REPORT=""
-  ((rc_a == rc_b)) || DRIFT_REPORT+="exit $rc_a here, $rc_b emitted; "
+  ((DRIFT_RC == rc_b)) || DRIFT_REPORT+="exit $DRIFT_RC here, $rc_b emitted; "
   for side in out err; do
     a="$(drift_norm scripts/check-docs-naming.sh lower-kebab-case docs/ "$tmp/a.$side")"
     b="$(drift_norm "$emitted" "$EMITTED_RULE" "$EMITTED_ROOTS" "$tmp/b.$side")"
@@ -197,15 +202,11 @@ drift_compare() {
   done
 }
 
-drift_seed() {
-  local repo="$1" p
-  shift
-  for p in "$@"; do
-    mkdir -p "$repo/$(dirname "$p")"
-    printf 'seed\n' >"$repo/$p"
-  done
-  git_test_config "$repo" add -A >/dev/null
-  git_test_config "$repo" commit -qm seed >/dev/null
+drift_compare() {
+  local repo="$1" emitted="$2"
+  shift 2
+  drift_run_here "$repo" "$@"
+  drift_against "$repo" "$emitted" "$@"
 }
 
 drift_ready=1
@@ -264,7 +265,7 @@ drift_emit() {
 
 repo=""
 if [[ -n "$drift_ready" ]] && mk_repo repo && [[ -n "$repo" ]]; then
-  drift_seed "$repo" "${exempt_seeds[@]}"
+  seed_paths "$repo" "${exempt_seeds[@]}"
   if drift_emit "$repo" "$REPO_CONFIG" scripts; then
     drift_compare "$repo" scripts/check-file-names.sh --check
     if [[ -z "$DRIFT_REPORT" && "$DRIFT_RC" -eq 0 ]]; then
@@ -281,7 +282,7 @@ fi
 
 repo=""
 if [[ -n "$drift_ready" ]] && mk_repo repo && [[ -n "$repo" ]]; then
-  drift_seed "$repo" "${exempt_seeds[@]}" "${offender_seeds[@]}"
+  seed_paths "$repo" "${exempt_seeds[@]}" "${offender_seeds[@]}"
   if drift_emit "$repo" "$REPO_CONFIG" scripts; then
     for mode in --check "" --bogus; do
       want=1
@@ -298,6 +299,7 @@ if [[ -n "$drift_ready" ]] && mk_repo repo && [[ -n "$repo" ]]; then
       fi
     done
 
+    drift_run_here "$repo" --check
     n=0
     for filter in \
       '.file_names.exempt_basenames |= .[1:]' \
@@ -310,7 +312,7 @@ if [[ -n "$drift_ready" ]] && mk_repo repo && [[ -n "$repo" ]]; then
       n=$((n + 1))
       jq "$filter" "$REPO_CONFIG" >"$repo/.git/mutant-$n.json"
       if drift_emit "$repo" "$repo/.git/mutant-$n.json" "scripts/mutant-$n"; then
-        drift_compare "$repo" "scripts/mutant-$n/check-file-names.sh" --check
+        drift_against "$repo" "scripts/mutant-$n/check-file-names.sh" --check
         if [[ -n "$DRIFT_REPORT" ]]; then
           ok "template drift: mutant config ($filter) is caught"
         else
@@ -331,7 +333,7 @@ if [[ -n "$drift_ready" ]] && mk_repo repo && [[ -n "$repo" ]]; then
       while IFS= read -r one; do
         seeds+=("$one")
       done < <(exempt_name_seeds "$repo/scripts/check-docs-naming.sh")
-      drift_seed "$repo" "${seeds[@]}"
+      seed_paths "$repo" "${seeds[@]}"
       drift_compare "$repo" scripts/check-file-names.sh --check
       if [[ -n "$DRIFT_REPORT" ]]; then
         ok "template drift: a name exempt here but not in the config is caught"

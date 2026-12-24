@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Map a diff to the features of an app's control skill and write affected.json.
-
-    python3 -I affected_features.py --repo <dir> --base <ref> [--head <ref>] --out <dir> --app <app>
-        [--hub <file> --control-skill <name> --source project|plugin [--skill-dir <dir>]]
-        [--project-dir <dir>] [--trusted-root <dir>]
-
-The changed files are `git diff --name-only --no-renames <base>...<head>` in <repo>, so a rename
-counts its old and new path. The index is the hub's, read as reference/control-skill.md "Hub" says;
-that section is the rule. --skill-dir is the control skill's base directory (default: the hub's
-folder). A `sources` glob resolves against --project-dir (default: the top of <repo>): `**` matches
-across `/`, `*` and `?` match within one path segment, and every other character matches itself.
-Without --hub, features is empty and the note says so. --trusted-root refuses a hub or base
-directory outside it. Exit 0: <out>/affected.json written. Exit 1: refused, reason on stderr.
-Exit 2: usage.
-"""
-
 import argparse
 import json
 import os
@@ -37,7 +21,7 @@ def git(top: str | Path, *args: str) -> bytes:
     git_bin = shutil.which("git")
     if git_bin is None:
         raise RefusedError("git executable not found on PATH")
-    res = subprocess.run(  # noqa: S603  # resolved git binary with literal flags
+    res = subprocess.run(  # noqa: S603  # false-positive: git from PATH; the refs follow --end-of-options
         [
             git_bin,
             "--no-replace-objects",
@@ -98,7 +82,6 @@ def section(lines, name):
 
 
 def index_lines(lines):
-    """Yield (title, path, globs) for each index line."""
     for line in lines:
         if not INDEX.match(line):
             continue
@@ -113,23 +96,17 @@ def index_lines(lines):
 
 def entry_point(line):
     s = re.sub(r"^[-*]\s+", "", line)
-    m = re.fullmatch(r"(.*?)(?::\s*|\s+)not driven:\s*(.*)", s)
-    if m:
-        return {"text": m[1], "driven": False, "reason": m[2] or None}
-    m = re.fullmatch(r"(.*?)(?::\s*|\s+)not driven", s)
-    if m:
-        return {"text": m[1], "driven": False, "reason": None}
-    m = re.fullmatch(r"(.*?)(?::\s*|\s+)driven", s)
-    if m:
-        return {"text": m[1], "driven": True, "reason": None}
-    return {"text": s, "driven": False, "reason": None}
+    m = re.fullmatch(
+        r"(?!not driven\b)(.*?)(?::\s*|\s+)(?:(driven)|not driven(?::\s*(.*))?)", s
+    )
+    if not m:
+        return {"text": s, "driven": False, "reason": None}
+    return {"text": m[1], "driven": bool(m[2]), "reason": m[3] or None}
 
 
 def feature_id(path):
     fid = path[len("features/") :]
-    return (
-        fid[: -len("/README.md")] if fid.endswith("/README.md") else fid[: -len(".md")]
-    )
+    return fid.removesuffix("/README.md" if fid.endswith("/README.md") else ".md")
 
 
 def inside(path: str | Path, root: str | Path) -> bool:
@@ -158,7 +135,7 @@ class Mapper:
         try:
             with full.open(encoding="utf-8") as f:
                 return list(unfenced(f.read()))
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             self.notes.append(f"{path} could not be read")
             return None
 
@@ -243,7 +220,7 @@ def run(a):
         try:
             with hub.open(encoding="utf-8") as f:
                 hub_lines = list(unfenced(f.read()))
-        except OSError:
+        except (OSError, UnicodeDecodeError):
             raise RefusedError(f"control skill {a.hub} could not be read") from None
         m = Mapper(skill_dir, rel)
         m.visit(hub_lines, files, frozenset())
@@ -257,8 +234,7 @@ def run(a):
     out_dir = Path(a.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "affected.json"
-    if path.exists() or path.is_symlink():
-        path.unlink()
+    path.unlink(missing_ok=True)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)

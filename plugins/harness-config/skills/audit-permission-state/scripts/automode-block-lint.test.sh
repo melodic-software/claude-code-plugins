@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/automode-block-lint.sh"
 FIXTURES="$SCRIPT_DIR/../evals/fixtures"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
@@ -19,9 +19,12 @@ fi
 CONFIG="$FIXTURES/automode-config-rawctl.json"
 DEFAULTS="$FIXTURES/automode-defaults.json"
 
-run() {
-  env AUTOMODE_CONFIG_FIXTURE="$CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$DEFAULTS" bash "$SCRIPT"
+block_lint() {
+  local config="$1" defaults="$2"
+  shift 2
+  AUTOMODE_CONFIG_FIXTURE="$config" AUTOMODE_DEFAULTS_FIXTURE="$defaults" bash "$SCRIPT" "$@"
 }
+critique_with() { AUTOMODE_CRITIQUE_FIXTURE="$1" block_lint "$CONFIG" "$DEFAULTS" --critique; }
 
 if command -v jq >/dev/null 2>&1; then
   jq_rc=0
@@ -36,12 +39,12 @@ else
   pass "strict-parser rejection (skipped — jq not installed)"
 fi
 
-OUT=$(run)
+OUT=$(block_lint "$CONFIG" "$DEFAULTS")
 assert_contains "the non-strict reader parses what jq cannot" "$OUT" "status=read"
 assert_contains "all four sections are seen" "$OUT" "sections=4"
 mkdir -p "$TEST_TMPDIR/planted"
 printf 'raise SystemExit(9)\n' >"$TEST_TMPDIR/planted/json.py"
-assert_contains "a json.py in the current directory is not run" "$(cd "$TEST_TMPDIR/planted" && run)" "status=read"
+assert_contains "a json.py in the current directory is not run" "$(cd "$TEST_TMPDIR/planted" && block_lint "$CONFIG" "$DEFAULTS")" "status=read"
 
 assert_contains "a bracketed label is cut at the bracket" "$OUT" "First missing: Git Destructive"
 assert_not_contains "the annotation is not carried into the label" "$OUT" "named+specifics"
@@ -67,7 +70,7 @@ PROV_CONFIG="$TEST_TMPDIR/config-provenance.json"
 PROV_DEFAULTS="$TEST_TMPDIR/defaults-provenance.json"
 printf '%s\n' '{"allow": ["Dated Rule: allowed since 2026-10-30 by the owner.", "Ticket Rule: see acme/repo#123.", "Bare Rule: per #45.", "Url Rule: per https://github.com/acme/repo/issues/7.", "Lang Rule: C#3 builds and https://example.com/page#4 docs.", "Clean Rule: reads in this repository."], "soft_deny": ["Built In: shipped entry dated 2025-01-01."]}' >"$PROV_CONFIG"
 printf '%s\n' '{"allow": [], "soft_deny": ["Built In: shipped entry dated 2025-01-01."]}' >"$PROV_DEFAULTS"
-OUT_PROV=$(env AUTOMODE_CONFIG_FIXTURE="$PROV_CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$PROV_DEFAULTS" bash "$SCRIPT")
+OUT_PROV=$(block_lint "$PROV_CONFIG" "$PROV_DEFAULTS")
 assert_eq "each operator entry with provenance text fires once" 4 "$(count_matching "$OUT_PROV" '\[C5-provenance\]')"
 assert_contains "a date is named" "$OUT_PROV" '"Dated Rule" carries provenance text (2026-10-30)'
 assert_contains "an issue reference is named" "$OUT_PROV" '"Ticket Rule" carries provenance text (acme/repo#123)'
@@ -79,7 +82,7 @@ assert_not_contains "a built-in entry is not the operator's to edit" "$OUT_PROV"
 
 MISSING_KEY="$TEST_TMPDIR/defaults-missing-key.json"
 printf '{"allow": ["Only Section: one entry."]}\n' >"$MISSING_KEY"
-OUT_MISSING=$(env AUTOMODE_CONFIG_FIXTURE="$CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$MISSING_KEY" bash "$SCRIPT")
+OUT_MISSING=$(block_lint "$CONFIG" "$MISSING_KEY")
 rc=$?
 assert_exit "a defaults payload missing three keys does not crash the reader" 0 "$rc"
 assert_contains "and the run still reports its status" "$OUT_MISSING" "status=read"
@@ -87,13 +90,13 @@ assert_not_contains "a missing key raises no defaults finding for that section" 
 
 EMPTY_CONFIG="$TEST_TMPDIR/config-empty.json"
 printf '{}\n' >"$EMPTY_CONFIG"
-OUT_EMPTY=$(env AUTOMODE_CONFIG_FIXTURE="$EMPTY_CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$DEFAULTS" bash "$SCRIPT")
+OUT_EMPTY=$(block_lint "$EMPTY_CONFIG" "$DEFAULTS")
 assert_contains "a config with no sections is read, not crashed on" "$OUT_EMPTY" "sections=0"
 assert_contains "and reports no findings rather than failing" "$OUT_EMPTY" "findings=0"
 
 EMPTY_OUT="$TEST_TMPDIR/empty.json"
 : >"$EMPTY_OUT"
-OUT_NOUSE=$(env AUTOMODE_CONFIG_FIXTURE="$EMPTY_OUT" AUTOMODE_DEFAULTS_FIXTURE="$DEFAULTS" bash "$SCRIPT")
+OUT_NOUSE=$(block_lint "$EMPTY_OUT" "$DEFAULTS")
 rc=$?
 assert_exit "an empty capture still exits 0" 0 "$rc"
 assert_contains "an empty capture is reported unavailable, not clean" "$OUT_NOUSE" "status=unavailable"
@@ -102,7 +105,7 @@ assert_eq "no findings are invented from an unread block" 0 "$(count_matching "$
 
 GARBAGE="$TEST_TMPDIR/garbage.json"
 printf 'this is not json at all\n' >"$GARBAGE"
-OUT_GARBAGE=$(env AUTOMODE_CONFIG_FIXTURE="$GARBAGE" AUTOMODE_DEFAULTS_FIXTURE="$DEFAULTS" bash "$SCRIPT")
+OUT_GARBAGE=$(block_lint "$GARBAGE" "$DEFAULTS")
 assert_contains "unparsable output is reported unparsable" "$OUT_GARBAGE" "status=unparsable"
 assert_eq "and yields no findings" 0 "$(count_matching "$OUT_GARBAGE" '^finding ')"
 
@@ -113,28 +116,25 @@ OUT_NOPY=$(env AUTOMODE_CONFIG_FIXTURE="$CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$DEF
   PATH="$STUB" "$real_bash" "$SCRIPT" 2>&1) || rc=$?
 assert_exit "a missing python does not fail the run" 0 "$rc"
 assert_contains "the skip notice names the lane" "$OUT_NOPY" "autoMode block lane SKIPPED"
-assert_contains "and says why a POSIX fallback is not possible" "$OUT_NOPY" "non-strict JSON parser"
+assert_contains "and says why python3 is needed" "$OUT_NOPY" "written in Python"
 assert_contains "and states the blast radius" "$OUT_NOPY" "Every other stage of this skill is unaffected"
 assert_contains "the summary records the skip rather than reporting zero findings" "$OUT_NOPY" "status=skipped"
 
 TRUNCATED="$TEST_TMPDIR/critique-truncated.txt"
 printf 'Your rules are mostly fine, but entry four is covered only when the resolving output is visible earlier' >"$TRUNCATED"
-OUT_TRUNC=$(env AUTOMODE_CONFIG_FIXTURE="$CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$DEFAULTS" \
-  AUTOMODE_CRITIQUE_FIXTURE="$TRUNCATED" bash "$SCRIPT" --critique)
+OUT_TRUNC=$(critique_with "$TRUNCATED")
 assert_contains "the critique text is surfaced verbatim" "$OUT_TRUNC" "entry four is covered only when"
 assert_contains "a mid-sentence cut is called out as truncated" "$OUT_TRUNC" "appears TRUNCATED"
 assert_contains "and says truncation is undetectable from exit status" "$OUT_TRUNC" "not detectable from exit status"
 
 COMPLETE="$TEST_TMPDIR/critique-complete.txt"
 printf 'Your rules look consistent and every entry states a checkable condition.\n' >"$COMPLETE"
-OUT_COMPLETE=$(env AUTOMODE_CONFIG_FIXTURE="$CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$DEFAULTS" \
-  AUTOMODE_CRITIQUE_FIXTURE="$COMPLETE" bash "$SCRIPT" --critique)
+OUT_COMPLETE=$(critique_with "$COMPLETE")
 assert_not_contains "a complete critique is not called truncated" "$OUT_COMPLETE" "appears TRUNCATED"
 
 EMPTY_CRIT="$TEST_TMPDIR/critique-empty.txt"
 : >"$EMPTY_CRIT"
-OUT_NOCRIT=$(env AUTOMODE_CONFIG_FIXTURE="$CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$DEFAULTS" \
-  AUTOMODE_CRITIQUE_FIXTURE="$EMPTY_CRIT" bash "$SCRIPT" --critique)
+OUT_NOCRIT=$(critique_with "$EMPTY_CRIT")
 assert_contains "an empty critique says so plainly" "$OUT_NOCRIT" "critique returned nothing; run it yourself"
 assert_contains "and prices the claim with the measurement behind it" "$OUT_NOCRIT" "three consecutive runs"
 
@@ -144,7 +144,7 @@ for shape in '[1, 2, 3]' '"hello"' '42' 'null'; do
   SHAPE_FILE="$TEST_TMPDIR/shape.json"
   printf '%s\n' "$shape" >"$SHAPE_FILE"
   rc=0
-  OUT_SHAPE=$(env AUTOMODE_CONFIG_FIXTURE="$SHAPE_FILE" AUTOMODE_DEFAULTS_FIXTURE="$DEFAULTS" bash "$SCRIPT" 2>&1) || rc=$?
+  OUT_SHAPE=$(block_lint "$SHAPE_FILE" "$DEFAULTS" 2>&1) || rc=$?
   assert_exit "a $shape payload does not crash the lane" 0 "$rc"
   assert_eq "and always emits exactly one summary line" 1 "$(count_matching "$OUT_SHAPE" '^automode summary ')"
   assert_eq "and never reports findings from a payload it could not use" 0 "$(count_matching "$OUT_SHAPE" '^finding ')"
@@ -157,7 +157,7 @@ printf '#!%s
 printf "stub critique output.\n"
 ' "$real_bash" >"$NOTICE_STUB/claude"
 chmod +x "$NOTICE_STUB/claude"
-OUT_NOTICE=$(env AUTOMODE_CONFIG_FIXTURE="$CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$DEFAULTS" PATH="$NOTICE_STUB:$PATH" bash "$SCRIPT" --critique 2>&1)
+OUT_NOTICE=$(PATH="$NOTICE_STUB:$PATH" block_lint "$CONFIG" "$DEFAULTS" --critique 2>&1)
 assert_contains "the critique spawn prints a cost notice" "$OUT_NOTICE" "CRITIQUE COST NOTICE"
 assert_contains "the notice says nothing has been spawned yet" "$OUT_NOTICE" "nothing has been spawned yet"
 
@@ -175,14 +175,12 @@ runs 'claude auto-mode reset'"
 
 SUBSET_CONFIG="$TEST_TMPDIR/subset-config.json"
 jq '.allow = [.allow[0]]' "$DEFAULTS" >"$SUBSET_CONFIG"
-OUT_SUBSET=$(env AUTOMODE_CONFIG_FIXTURE="$SUBSET_CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$DEFAULTS" bash "$SCRIPT")
+OUT_SUBSET=$(block_lint "$SUBSET_CONFIG" "$DEFAULTS")
 assert_contains "a removal-only section is reported customized" "$OUT_SUBSET" "customized section(s): allow"
 assert_not_contains "and is not called unmodified" "$OUT_SUBSET" "are the built-in lists, unmodified"
 assert_contains "C4 still reports the discarded entries" "$OUT_SUBSET" "C4-defaults"
 
-IDENTICAL_CONFIG="$TEST_TMPDIR/identical-config.json"
-cp "$DEFAULTS" "$IDENTICAL_CONFIG"
-OUT_IDENTICAL=$(env AUTOMODE_CONFIG_FIXTURE="$IDENTICAL_CONFIG" AUTOMODE_DEFAULTS_FIXTURE="$DEFAULTS" bash "$SCRIPT")
+OUT_IDENTICAL=$(block_lint "$DEFAULTS" "$DEFAULTS")
 assert_contains "an identical block is reported unmodified" "$OUT_IDENTICAL" "are the built-in lists, unmodified"
 assert_contains "and finds nothing" "$OUT_IDENTICAL" "findings=0"
 

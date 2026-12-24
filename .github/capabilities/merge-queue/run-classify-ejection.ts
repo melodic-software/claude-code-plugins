@@ -1,17 +1,16 @@
 import { readFileSync } from "node:fs";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
+import { runCli } from "../../scripts/lib/step-runtime.mjs";
 import type {
   MergeQueueEjectionDecision,
   MergeQueueEjectionSnapshot,
 } from "./classify-ejection.ts";
-import { classifyMergeQueueEjection } from "./classify-ejection.ts";
+import { checkMergeGroupRun, classifyMergeQueueEjection } from "./classify-ejection.ts";
 import type { MergeQueuePolicy } from "./config.ts";
-import { DEFAULT_MERGE_QUEUE_POLICY, loadMergeQueuePolicyFile } from "./config.ts";
+import { resolvePipelineMergeQueueConfig } from "./config.ts";
 import type { MergeQueueSnapshotReader } from "./github-queue-reader.ts";
-import { createGitHubQueueReader } from "./github-queue-reader.ts";
-import { parseMergeQueueBranch } from "./queue-ref.ts";
+import { createGitHubQueueReader, isForeignPullRequest } from "./github-queue-reader.ts";
 
 interface ClassifyEjectionCliEnv {
   readonly GITHUB_REPOSITORY?: string | undefined;
@@ -37,13 +36,6 @@ interface ClassifyEjectionCliOutput {
   readonly decision: MergeQueueEjectionDecision;
   readonly optionsJson: string;
 }
-
-const FAILURE_CONCLUSIONS = new Set([
-  "failure",
-  "timed_out",
-  "action_required",
-  "startup_failure",
-]);
 
 function parsePositiveInt(raw: string | undefined): number | null {
   const trimmed = String(raw ?? "").trim();
@@ -122,14 +114,6 @@ function buildIgnoreOutput(
   });
 }
 
-function resolvePolicy(env: ClassifyEjectionCliEnv, override?: MergeQueuePolicy): MergeQueuePolicy {
-  if (override) {
-    return override;
-  }
-  const configFile = env.PIPELINE_CONFIG_FILE?.trim();
-  return configFile ? loadMergeQueuePolicyFile(configFile) : DEFAULT_MERGE_QUEUE_POLICY;
-}
-
 interface ValidatedMergeGroupInput {
   readonly repository: string;
   readonly wrEvent: string;
@@ -153,27 +137,13 @@ function validateMergeGroupEnv(
   const wrHeadSha = (env.WR_HEAD_SHA ?? "").trim();
   const runId = parsePositiveInt(env.WR_RUN_ID);
 
-  if (wrEvent !== "merge_group") {
-    return { ignore: buildIgnoreOutput(0, "not-merge-group", `workflow run event is "${wrEvent}"`) };
-  }
-  if (!FAILURE_CONCLUSIONS.has(wrConclusion.toLowerCase())) {
-    return {
-      ignore: buildIgnoreOutput(
-        0,
-        "non-failure-conclusion",
-        `workflow run conclusion is "${wrConclusion}"`,
-      ),
-    };
-  }
-  const parsedRef = parseMergeQueueBranch(wrHeadBranch);
-  if (!parsedRef) {
-    return {
-      ignore: buildIgnoreOutput(
-        0,
-        "invalid-queue-ref",
-        `head branch "${wrHeadBranch}" is not a valid gh-readonly-queue ref`,
-      ),
-    };
+  const run = checkMergeGroupRun({
+    event: wrEvent,
+    conclusion: wrConclusion,
+    headBranch: wrHeadBranch,
+  });
+  if (run.ignore !== null) {
+    return { ignore: buildIgnoreOutput(0, run.ignore.reason, run.ignore.detail) };
   }
   if (runId === null) {
     throw new Error("Missing or invalid WR_RUN_ID for merge_group classification");
@@ -187,8 +157,8 @@ function validateMergeGroupEnv(
       wrHeadBranch,
       wrHeadSha,
       runId,
-      prNumber: parsedRef.prNumber,
-      baseSha: parsedRef.baseSha,
+      prNumber: run.ref.prNumber,
+      baseSha: run.ref.baseSha,
     },
   };
 }
@@ -200,11 +170,6 @@ function buildEjectionSnapshot(
   trustedActorIds: ReadonlySet<number>,
 ): MergeQueueEjectionSnapshot {
   const authorId = pr.author?.databaseId ?? null;
-  const isCrossRepository =
-    pr.isCrossRepository ||
-    (input.repository.length > 0 &&
-      (pr.headRepositoryFullName !== input.repository ||
-        pr.baseRepositoryFullName !== input.repository));
 
   return Object.freeze({
     workflowRun: Object.freeze({
@@ -221,7 +186,7 @@ function buildEjectionSnapshot(
       number: pr.number,
       state: pr.state,
       isDraft: pr.isDraft,
-      isCrossRepository,
+      isCrossRepository: isForeignPullRequest(pr, input.repository),
       isInMergeQueue: pr.isInMergeQueue,
       headRefName: pr.headRefName,
       headRefOid: pr.headRefOid,
@@ -246,7 +211,7 @@ async function evaluateMergeGroupEjectionCli(
   }
   const { input } = validated;
 
-  const policy = resolvePolicy(env, deps.policy);
+  const policy = deps.policy ?? resolvePipelineMergeQueueConfig(env.PIPELINE_CONFIG_FILE).policy;
   if (!policy.unblock.enabled && !policy.releaseCircuitBreaker.enabled) {
     return buildIgnoreOutput(
       input.prNumber,
@@ -281,21 +246,10 @@ async function evaluateMergeGroupEjectionCli(
 async function runClassifyEjectionCli(
   env: ClassifyEjectionCliEnv = process.env,
   deps: ClassifyEjectionCliDeps = {},
-): Promise<number> {
+): Promise<void> {
   const writeStdout = deps.writeStdout ?? ((text) => process.stdout.write(text));
   const output = await evaluateMergeGroupEjectionCli(env, deps);
   writeStdout(`${JSON.stringify(output)}\n`);
-  return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runClassifyEjectionCli()
-    .then((code) => {
-      process.exitCode = code;
-    })
-    .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`run-classify-ejection: ${message}\n`);
-      process.exitCode = 1;
-    });
-}
+runCli(import.meta.url, "run-classify-ejection", runClassifyEjectionCli);

@@ -15,10 +15,9 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import elevenlabs  # noqa: E402
-import key_wrapper  # noqa: E402
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
+import elevenlabs
+import key_wrapper
 
 KEY = "sk-test-key-0123456789"
 TEXT = "Hello, world. Two words!\n"
@@ -29,7 +28,6 @@ DEFAULT_TEXT = TEXT.strip()
 
 
 def reply(text=DEFAULT_TEXT, seconds=0.5):
-    """What the with-timestamps endpoint returns: audio plus a start and end for every character, 0.1 s each."""
     chars = list(text)
     return {
         "audio_base64": base64.b64encode(
@@ -51,8 +49,6 @@ META = {"request_id": "req-1", "character_cost": "24"}
 
 
 class Recorder:
-    """A transport that logs when it ran, against the statement the user was shown."""
-
     def __init__(self, events, body=None):
         self.events, self.body = events, body
 
@@ -63,6 +59,7 @@ class Recorder:
 
 def run(out, proceed=True, env=None, quota=None, **kw):
     events = []
+    kw.setdefault("send", Recorder(events))
     env = {elevenlabs.KEY_VAR: KEY} if env is None else env
     record = elevenlabs.narrate(
         TEXT,
@@ -70,13 +67,17 @@ def run(out, proceed=True, env=None, quota=None, **kw):
         elevenlabs.NarrateOptions(
             proceed=proceed,
             env=env,
-            send=Recorder(events),
             quota=quota or (lambda _key: QUOTA),
             say=lambda s: events.append(("say", s)),
             **kw,
         ),
     )
     return record, events
+
+
+def request_hi(model=elevenlabs.DEFAULT_MODEL, settings=None):
+    spec = elevenlabs.VoiceSpec(elevenlabs.DEFAULT_VOICE, model, settings or {})
+    return elevenlabs.request("hi", spec, KEY)
 
 
 def cli(env_extra=None, *args, resolved_wrapper=None, run_child=None):
@@ -223,6 +224,27 @@ class CliGates(unittest.TestCase):
 
 class WrapperDelivery(unittest.TestCase):
     WRAPPER = '["secret-wrap", "--env", "{env}={secret}", "--"]'
+    RESOLVED = "/usr/local/bin/secret-wrap"
+
+    def wrapped(self, child, *args, env=None, wrapper=WRAPPER):
+        return cli(
+            env,
+            "--key-wrapper",
+            wrapper,
+            *args,
+            resolved_wrapper=self.RESOLVED,
+            run_child=child,
+        )
+
+    def check_key(self, env, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = elevenlabs.main(["--check-key", *args])
+        return code, out.getvalue(), err.getvalue()
 
     def test_without_the_key_the_script_reruns_itself_under_key_wrapper(self) -> None:
         calls: list[tuple[list[str], dict[str, str]]] = []
@@ -233,20 +255,13 @@ class WrapperDelivery(unittest.TestCase):
             calls.append((cmd, env))
             return subprocess.CompletedProcess(cmd, 3, stderr="")
 
-        code, _, _ = cli(
-            None,
-            "--proceed",
-            "--key-wrapper",
-            self.WRAPPER,
-            resolved_wrapper="/usr/local/bin/secret-wrap",
-            run_child=child,
-        )
+        code, _, _ = self.wrapped(child, "--proceed")
         self.assertEqual(code, 3)
         ((cmd, env),) = calls
         self.assertEqual(
             cmd[:5],
             [
-                "/usr/local/bin/secret-wrap",
+                self.RESOLVED,
                 "--env",
                 "ELEVENLABS_API_KEY=elevenlabs-api-key",
                 "--",
@@ -259,26 +274,18 @@ class WrapperDelivery(unittest.TestCase):
         self.assertNotIn(elevenlabs.KEY_VAR, env)
 
     def test_a_set_key_is_used_directly_without_key_wrapper(self) -> None:
-        code, _, _ = cli(
-            {elevenlabs.KEY_VAR: KEY},
-            "--key-wrapper",
-            self.WRAPPER,
-            resolved_wrapper="/usr/local/bin/secret-wrap",
-            run_child=lambda *_a, **_k: self.fail(
-                "key_wrapper ran although the key was set"
-            ),
+        code, _, _ = self.wrapped(
+            lambda *_a, **_k: self.fail("key_wrapper ran although the key was set"),
+            env={elevenlabs.KEY_VAR: KEY},
         )
         self.assertEqual(code, 3)
 
     def test_shell_metacharacters_in_key_wrapper_are_rejected_without_spawning(
         self,
     ) -> None:
-        code, _, err = cli(
-            None,
-            "--key-wrapper",
-            "secret-wrap; id",
-            resolved_wrapper="/usr/local/bin/secret-wrap",
-            run_child=lambda *_a, **_k: self.fail("wrapper should not have run"),
+        code, _, err = self.wrapped(
+            lambda *_a, **_k: self.fail("wrapper should not have run"),
+            wrapper="secret-wrap; id",
         )
         self.assertEqual(code, 2)
         self.assertIn("key_wrapper", err)
@@ -289,13 +296,7 @@ class WrapperDelivery(unittest.TestCase):
                 cmd, 1, stderr="secret-wrap: unknown secret elevenlabs-api-key\n"
             )
 
-        code, _, err = cli(
-            None,
-            "--key-wrapper",
-            self.WRAPPER,
-            resolved_wrapper="/usr/local/bin/secret-wrap",
-            run_child=child,
-        )
+        code, _, err = self.wrapped(child)
         self.assertEqual(code, 2)
         self.assertIn("could not supply ELEVENLABS_API_KEY", err)
         self.assertNotIn("Traceback", err)
@@ -306,13 +307,7 @@ class WrapperDelivery(unittest.TestCase):
         def child(_cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
             raise PermissionError(13, "Permission denied")
 
-        code, _, err = cli(
-            None,
-            "--key-wrapper",
-            self.WRAPPER,
-            resolved_wrapper="/usr/local/bin/secret-wrap",
-            run_child=child,
-        )
+        code, _, err = self.wrapped(child)
         self.assertEqual(code, 2)
         self.assertIn("could not be started", err)
         self.assertIn("Permission denied", err)
@@ -325,24 +320,15 @@ class WrapperDelivery(unittest.TestCase):
                 cmd, 1, stderr="speech: ElevenLabs answered HTTP 422: bad\n"
             )
 
-        code, _, err = cli(
-            None,
-            "--key-wrapper",
-            self.WRAPPER,
-            resolved_wrapper="/usr/local/bin/secret-wrap",
-            run_child=child,
-        )
+        code, _, err = self.wrapped(child)
         self.assertEqual(code, 1)
         self.assertIn("HTTP 422", err)
         self.assertNotIn("could not supply", err)
 
     def test_the_wrapper_child_never_relaunches_itself(self) -> None:
-        code, _, err = cli(
-            {elevenlabs.CHILD_VAR: "1"},
-            "--key-wrapper",
-            self.WRAPPER,
-            resolved_wrapper="/usr/local/bin/secret-wrap",
-            run_child=lambda *_a, **_k: self.fail("the child relaunched"),
+        code, _, err = self.wrapped(
+            lambda *_a, **_k: self.fail("the child relaunched"),
+            env={elevenlabs.CHILD_VAR: "1"},
         )
         self.assertEqual(code, 2)
         self.assertIn(elevenlabs.KEY_VAR, err)
@@ -350,40 +336,22 @@ class WrapperDelivery(unittest.TestCase):
     def test_check_key_reports_present_or_missing_without_printing_the_key(
         self,
     ) -> None:
-        out, err = io.StringIO(), io.StringIO()
-        with (
-            mock.patch.dict(os.environ, {elevenlabs.KEY_VAR: KEY}, clear=True),
-            contextlib.redirect_stdout(out),
-            contextlib.redirect_stderr(err),
-        ):
-            code = elevenlabs.main(["--check-key"])
+        code, out, err = self.check_key({elevenlabs.KEY_VAR: KEY})
         self.assertEqual(code, 0)
-        self.assertEqual(out.getvalue().strip(), "present")
-        self.assertNotIn(KEY, out.getvalue() + err.getvalue())
+        self.assertEqual(out.strip(), "present")
+        self.assertNotIn(KEY, out + err)
 
-        out, err = io.StringIO(), io.StringIO()
-        with (
-            mock.patch.dict(os.environ, {}, clear=True),
-            contextlib.redirect_stdout(out),
-            contextlib.redirect_stderr(err),
-        ):
-            code = elevenlabs.main(["--check-key"])
+        code, out, err = self.check_key({})
         self.assertEqual(code, 2)
-        self.assertEqual(out.getvalue().strip(), "missing")
+        self.assertEqual(out.strip(), "missing")
 
     def test_check_key_rejects_shell_command_string_key_wrapper(self) -> None:
-        out, err = io.StringIO(), io.StringIO()
-        with (
-            mock.patch.dict(os.environ, {}, clear=True),
-            contextlib.redirect_stdout(out),
-            contextlib.redirect_stderr(err),
-        ):
-            code = elevenlabs.main(
-                ["--check-key", "--key-wrapper", "sh -c 'export ELEVENLABS_API_KEY=x'"]
-            )
+        code, out, err = self.check_key(
+            {}, "--key-wrapper", "sh -c 'export ELEVENLABS_API_KEY=x'"
+        )
         self.assertEqual(code, 2)
-        self.assertEqual(out.getvalue().strip(), "missing")
-        self.assertIn("key_wrapper", err.getvalue())
+        self.assertEqual(out.strip(), "missing")
+        self.assertIn("key_wrapper", err)
 
 
 class Cache(unittest.TestCase):
@@ -483,24 +451,14 @@ class Cache(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cache = Path(tmp) / "cache"
             with self.assertRaises(elevenlabs.Failed):
-                elevenlabs.narrate(
-                    TEXT,
-                    Path(tmp),
-                    elevenlabs.NarrateOptions(
-                        proceed=True,
-                        env={elevenlabs.KEY_VAR: KEY},
-                        cache=cache,
-                        send=Recorder([], {**reply(), "audio_base64": ""}),
-                        quota=lambda _k: QUOTA,
-                        say=lambda _s: None,
-                    ),
+                run(
+                    tmp, cache=cache, send=Recorder([], {**reply(), "audio_base64": ""})
                 )
             self.assertFalse(cache.exists() and any(cache.iterdir()))
 
 
 class Retries(unittest.TestCase):
     def call(self, outcomes):
-        """Run request() against a sequence of urlopen outcomes; return (result or exception, opens, sleeps)."""
         opens, sleeps = [], []
         for outcome in outcomes:
             if isinstance(outcome, urllib.error.HTTPError):
@@ -518,13 +476,7 @@ class Retries(unittest.TestCase):
             mock.patch.object(elevenlabs.time, "sleep", sleeps.append),
         ):
             try:
-                result = elevenlabs.request(
-                    "hi",
-                    elevenlabs.VoiceSpec(
-                        elevenlabs.DEFAULT_VOICE, elevenlabs.DEFAULT_MODEL, {}
-                    ),
-                    KEY,
-                )
+                result = request_hi()
             except elevenlabs.Failed as e:
                 result = e
         return result, opens, sleeps
@@ -618,18 +570,13 @@ class Headers(unittest.TestCase):
         self.assertEqual(
             (on_disk["request_id"], on_disk["character_cost"]), ("abc123", 24)
         )
+        self.assertEqual(on_disk["timing"], "measured")
 
     def test_absent_headers_are_recorded_as_null(self):
         with mock.patch(
             "urllib.request.urlopen", lambda _req, **_kw: Response(reply("hi"))
         ):
-            _, meta = elevenlabs.request(
-                "hi",
-                elevenlabs.VoiceSpec(
-                    elevenlabs.DEFAULT_VOICE, elevenlabs.DEFAULT_MODEL, {}
-                ),
-                KEY,
-            )
+            _, meta = request_hi()
         self.assertEqual(meta, {"request_id": None, "character_cost": None})
 
 
@@ -769,17 +716,7 @@ class Outputs(unittest.TestCase):
         for audio in ("", None):
             with self.subTest(audio=audio), tempfile.TemporaryDirectory() as tmp:
                 with self.assertRaisesRegex(elevenlabs.Failed, "empty audio payload"):
-                    elevenlabs.narrate(
-                        TEXT,
-                        Path(tmp),
-                        elevenlabs.NarrateOptions(
-                            proceed=True,
-                            env={elevenlabs.KEY_VAR: KEY},
-                            send=Recorder([], {**reply(), "audio_base64": audio}),
-                            quota=lambda _k: QUOTA,
-                            say=lambda _s: None,
-                        ),
-                    )
+                    run(tmp, send=Recorder([], {**reply(), "audio_base64": audio}))
                 self.assertEqual(list(Path(tmp).iterdir()), [])
 
     def test_malformed_audio_writes_nothing(self):
@@ -787,17 +724,7 @@ class Outputs(unittest.TestCase):
         for name, audio in bad.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
                 with self.assertRaises(elevenlabs.Failed):
-                    elevenlabs.narrate(
-                        TEXT,
-                        Path(tmp),
-                        elevenlabs.NarrateOptions(
-                            proceed=True,
-                            env={elevenlabs.KEY_VAR: KEY},
-                            send=Recorder([], {**reply(), "audio_base64": audio}),
-                            quota=lambda _k: QUOTA,
-                            say=lambda _s: None,
-                        ),
-                    )
+                    run(tmp, send=Recorder([], {**reply(), "audio_base64": audio}))
                 self.assertEqual(list(Path(tmp).iterdir()), [])
 
     def test_a_failed_second_write_leaves_the_previous_pair_untouched(self):
@@ -839,17 +766,7 @@ class Outputs(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             self.assertRaises(elevenlabs.Failed),
         ):
-            elevenlabs.narrate(
-                TEXT,
-                Path(tmp),
-                elevenlabs.NarrateOptions(
-                    proceed=True,
-                    env={elevenlabs.KEY_VAR: KEY},
-                    send=lambda *_a: ({"oops": 1}, {}),
-                    quota=lambda _k: QUOTA,
-                    say=lambda _s: None,
-                ),
-            )
+            run(tmp, send=lambda *_a: ({"oops": 1}, {}))
 
     def test_voice_settings_reach_the_request_body(self):
         seen = []
@@ -859,13 +776,7 @@ class Outputs(unittest.TestCase):
             return Response(reply("hi"))
 
         with mock.patch("urllib.request.urlopen", fake):
-            elevenlabs.request(
-                "hi",
-                elevenlabs.VoiceSpec(
-                    elevenlabs.DEFAULT_VOICE, "eleven_v3", {"stability": 0.5}
-                ),
-                KEY,
-            )
+            request_hi("eleven_v3", {"stability": 0.5})
         self.assertEqual(seen[0]["voice_settings"], {"stability": 0.5})
 
     def test_an_unknown_or_non_numeric_setting_is_refused(self):
@@ -892,13 +803,7 @@ class KeyHandling(unittest.TestCase):
             return Response(reply())
 
         with mock.patch("urllib.request.urlopen", fake):
-            elevenlabs.request(
-                "hi",
-                elevenlabs.VoiceSpec(
-                    elevenlabs.DEFAULT_VOICE, elevenlabs.DEFAULT_MODEL, {}
-                ),
-                KEY,
-            )
+            request_hi()
         (req,) = seen
         self.assertEqual(req.get_header("Xi-api-key"), KEY)
         self.assertNotIn(KEY, req.full_url)

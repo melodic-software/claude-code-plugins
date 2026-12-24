@@ -43,9 +43,7 @@ vi.mock("../watching/write-watching-manifest.js", () => ({
 const URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const ENV_KEYS = ["TMPDIR", "TEMP", "TMP"];
 
-/** @type {string} */
 let sandbox;
-/** @type {Record<string, string|undefined>} */
 let savedEnv;
 
 describe("run-watch interrupted during frame extraction", () => {
@@ -55,11 +53,11 @@ describe("run-watch interrupted during frame extraction", () => {
     await fs.mkdir(fakeTmp);
     savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
     for (const key of ENV_KEYS) process.env[key] = fakeTmp;
-    process.env.YOUTUBE_WORK_ROOT = path.join(sandbox, "work");
+    vi.stubEnv("VIDEO_DIGEST_WORK_ROOT", path.join(sandbox, "work"));
     vi.mocked(acquireMedia).mockReset();
     vi.mocked(orchestrateWatching).mockReset();
     vi.mocked(writeWatchingManifest).mockClear();
-    vi.spyOn(process, "exit").mockImplementation(/** @type {any} */ (() => undefined));
+    vi.spyOn(process, "exit").mockImplementation(() => undefined);
   });
 
   afterEach(async () => {
@@ -68,7 +66,7 @@ describe("run-watch interrupted during frame extraction", () => {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    delete process.env.YOUTUBE_WORK_ROOT;
+    vi.unstubAllEnvs();
     await fs.rm(sandbox, { recursive: true, force: true });
   });
 
@@ -88,16 +86,16 @@ describe("run-watch interrupted during frame extraction", () => {
       };
     });
     vi.mocked(orchestrateWatching).mockImplementation(async () => {
-      const handler = /** @type {() => void} */ (process.listeners("SIGTERM").at(-1));
+      const handler = process.listeners("SIGTERM").at(-1);
       handler();
-      return /** @type {any} */ ({
+      return {
         selectedFrames: [],
         targetMinFrames: 0,
         highVolume: false,
         candidateCount: 0,
         probedDurationSec: null,
         densificationWindows: [],
-      });
+      };
     });
 
     expect(await runWatchCli(["node", "run-watch.js", URL])).toBe(1);

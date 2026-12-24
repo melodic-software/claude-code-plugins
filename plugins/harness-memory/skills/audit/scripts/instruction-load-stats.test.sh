@@ -7,23 +7,11 @@ SCRIPT="$SCRIPT_DIR/instruction-load-stats.sh"
 # shellcheck source=plugins/harness-memory/scripts/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3 in: $2" ;;
-  esac
-}
-
 mkdir -p "$TEST_TMPDIR/conf"
 export CLAUDE_CONFIG_DIR="$TEST_TMPDIR/conf"
 
-rc=0
-OUT=$(bash "$SCRIPT" --help) || rc=$?
-assert_eq "--help exits 0" 0 "$rc"
-assert_contains "--help prints usage" "$OUT" "Usage:"
-rc=0
-bash "$SCRIPT" --bogus >/dev/null 2>&1 || rc=$?
-assert_eq "a bad mode exits 2" 2 "$rc"
+assert_help "$SCRIPT"
+assert_cmd_exit "a bad mode exits 2" 2 bash "$SCRIPT" --bogus
 
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"
@@ -32,7 +20,7 @@ printf '@AGENTS.md\n' >"$REPO/CLAUDE.md"
   printf '# Project\n\n'
   for i in $(seq 1 201); do printf 'line %s\n' "$i"; done
 } >"$REPO/AGENTS.md"
-(cd "$REPO" && git add -A && git commit -q -m "fixture")
+commit_all "$REPO"
 
 OUT=$(cd "$REPO" && bash "$SCRIPT" --lines)
 assert_eq "--lines counts the root plus its import (1 + 202 non-blank)" "203" "$OUT"
@@ -87,6 +75,40 @@ assert_contains "the fourth hop loads" "$OUT" "import	2	8	d.md"
 assert_contains "the fifth hop is reported as past the depth cap" "$OUT" "depth	0	0	e.md"
 OUT=$(cd "$DEEP" && bash "$SCRIPT" --lines)
 assert_eq "--lines stops at four hops (root + a..d = 1 + 2*4)" "9" "$OUT"
+printf '@a.md\n@d.md\n' >"$DEEP/CLAUDE.md"
+OUT=$(cd "$DEEP" && bash "$SCRIPT" --breakdown)
+assert_contains "a file loaded at the fourth hop is not expanded again on a shorter route" "$OUT" "depth	0	0	e.md"
+OUT=$(cd "$DEEP" && bash "$SCRIPT" --lines)
+assert_eq "--lines leaves out an import only a repeated route reaches (2 + 2*4)" "10" "$OUT"
+printf '@a.md\n@e.md\n' >"$DEEP/CLAUDE.md"
+OUT=$(cd "$DEEP" && bash "$SCRIPT" --breakdown)
+assert_contains "a file past the cap on one route loads through a shorter one" "$OUT" "import	2	13	e.md"
+assert_not_contains "a loaded file is not also reported as past the cap" "$OUT" "depth	"
+OUT=$(cd "$DEEP" && bash "$SCRIPT" --lines)
+assert_eq "--lines counts each file once over both routes (2 + 2*5)" "12" "$OUT"
+
+mkdir -p "$DEEP/.claude/rules"
+deep_total() {
+  rm -f "$DEEP/AGENTS.md" "$DEEP/CLAUDE.md" "$DEEP/CLAUDE.local.md" "$DEEP/.claude/CLAUDE.md" "$DEEP/.claude/rules/"*.md
+  while (($# > 0)); do
+    printf '%b' "$2" >"$DEEP/$1"
+    shift 2
+  done
+  OUT=$(cd "$DEEP" && bash "$SCRIPT" --breakdown)
+  printf '%s\n' "$OUT" | awk -F '\t' '$1 == "TOTAL" { print $2 "/" $3 }'
+}
+assert_eq "CLAUDE.local.md does not expand a file CLAUDE.md loaded at the fourth hop" "10/44" \
+  "$(deep_total CLAUDE.md '@a.md\n' CLAUDE.local.md '@d.md\n')"
+assert_eq ".claude/CLAUDE.md does not expand it either" "10/47" \
+  "$(deep_total CLAUDE.md '@a.md\n' .claude/CLAUDE.md '@../d.md\n')"
+assert_eq "a rule does not expand it either" "10/50" \
+  "$(deep_total CLAUDE.md '@a.md\n' .claude/rules/r.md '@../../d.md\n')"
+assert_eq "a rule loads before CLAUDE.local.md, so its short route expands the file" "12/63" \
+  "$(deep_total CLAUDE.local.md '@a.md\n' .claude/rules/r.md '@../../d.md\n')"
+assert_eq "AGENTS.md expands a file a rule loaded at the fourth hop" "12/63" \
+  "$(deep_total .claude/rules/r.md '@../../a.md\n' AGENTS.md '@d.md\n')"
+assert_eq "a root file already loaded at the fourth hop is not expanded as a root" "7/48" \
+  "$(deep_total CLAUDE.md '@h1.md\n' h1.md '@h2.md\n' h2.md '@h3.md\n' h3.md 'h\n@CLAUDE.local.md\n' CLAUDE.local.md 'l\n@x.md\n' x.md 'x\n')"
 
 CYC="$TEST_TMPDIR/cycle"
 make_repo "$CYC"
@@ -129,6 +151,8 @@ assert_not_contains "a path-scoped rule is not in the always-loaded set" "$OUT" 
 assert_contains "TOTAL row carries the estimate label" "$OUT" "tokens (bytes/4, estimate)"
 OUT=$(cd "$SET" && bash "$SCRIPT" --tokens)
 assert_eq "--tokens is bytes/4 over the expanded set" "25" "$OUT"
+OUT=$(cd "$SET/docs" && bash "$SCRIPT" --bytes --file shared.md)
+assert_eq "--file is read from the caller's directory" "11" "$OUT"
 
 USR="$TEST_TMPDIR/usr"
 make_repo "$USR"
@@ -154,6 +178,8 @@ OUT=$(cd "$USR" && HOME="$TEST_TMPDIR/home2" CLAUDE_CONFIG_DIR='' bash "$SCRIPT"
 assert_eq "--tokens falls back to HOME/.claude (10 + 12 bytes)" "5" "$OUT"
 OUT=$(cd "$USR" && CLAUDE_CONFIG_DIR="$UCFG" bash "$SCRIPT" --lines)
 assert_eq "--lines is unaffected by the user layer" "1" "$OUT"
+OUT=$(cd "$USR" && CLAUDE_CONFIG_DIR="$UCFG" bash "$SCRIPT" --lines --file "$UCFG/CLAUDE.md")
+assert_eq "--file on the user CLAUDE.md counts its imports" "3" "$OUT"
 
 CRLF="$TEST_TMPDIR/crlf"
 make_repo "$CRLF"
@@ -223,5 +249,51 @@ assert_eq "a rule whose large frontmatter declares paths is path-scoped" "0" "$r
 rc=0
 rule_frontmatter_declares "$BIGFM" description 2>/dev/null || rc=$?
 assert_eq "a key the large frontmatter lacks is not declared" "1" "$rc"
+
+FMCASE="$TEST_TMPDIR/fmcase.md"
+declares_rc() {
+  printf '%b' "$1" >"$FMCASE"
+  rc=0
+  rule_frontmatter_declares "$FMCASE" paths || rc=$?
+  printf '%s' "$rc"
+}
+assert_eq "CRLF frontmatter is read" "0" "$(declares_rc '---\r\npaths:\r\n---\r\n')"
+assert_eq "a key below the frontmatter is not declared" "1" "$(declares_rc '---\na: b\n---\npaths:\n')"
+assert_eq "a key with no frontmatter is not declared" "1" "$(declares_rc 'paths:\n')"
+assert_eq "an indented key is not declared" "1" "$(declares_rc '---\n  paths:\n---\n')"
+assert_eq "unterminated frontmatter is read to a last line with no newline" "0" "$(declares_rc '---\na: b\npaths:')"
+assert_eq "an empty file declares nothing" "1" "$(declares_rc '')"
+
+MARKUP="$TEST_TMPDIR/markup"
+make_repo "$MARKUP"
+printf 'a <!-- x --> b <!-- y --> c\n\140\140\140\n<!-- kept -->\n\140\140\140\n<!-- one\ntwo --> d\n<!-- open\nend\n' >"$MARKUP/CLAUDE.md"
+OUT=$(cd "$MARKUP" && bash "$SCRIPT" --bytes)
+assert_eq "--bytes keeps mid-line and fenced comments, strips multi-line ones, keeps an unterminated one" "69" "$OUT"
+
+LINKS="$TEST_TMPDIR/links"
+make_repo "$LINKS"
+mkdir -p "$LINKS/.claude" "$LINKS/shared"
+printf 'dash\n' >"$LINKS/-root.md"
+printf 'rule\n' >"$LINKS/shared/in.md"
+ln -s -- -root.md "$LINKS/CLAUDE.md"
+ln -s ../shared "$LINKS/.claude/rules"
+if [[ -L "$LINKS/CLAUDE.md" && -L "$LINKS/.claude/rules" ]]; then
+  printf 'outside\n' >"$TEST_TMPDIR/shared-rule.md"
+  ln -s "$TEST_TMPDIR/shared-rule.md" "$LINKS/shared/out.md"
+  OUT=$(cd "$LINKS" && bash "$SCRIPT" --breakdown)
+  assert_contains "a root file linked to a name with a leading dash is counted" "$OUT" "root	1	5	-root.md"
+  assert_contains "a rule in a linked rules directory is a root" "$OUT" "root	1	5	shared/in.md"
+  assert_contains "a rule linked from outside the repository is external" "$OUT" "external	0	0	"
+fi
+
+SAME="$TEST_TMPDIR/same-config"
+make_repo "$SAME"
+mkdir -p "$SAME/.claude/rules" "$SAME/docs"
+printf 'a\nb\n' >"$SAME/AGENTS.md"
+printf '@../AGENTS.md\n' >"$SAME/.claude/CLAUDE.md"
+printf '@../../docs/style.md\n' >"$SAME/.claude/rules/r.md"
+printf 'style\n' >"$SAME/docs/style.md"
+OUT=$(cd "$SAME" && CLAUDE_CONFIG_DIR=.claude bash "$SCRIPT" --breakdown)
+assert_contains "a relative configuration folder that is the project's own keeps the project imports" "$OUT" "import	1	6	docs/style.md"
 
 report_and_exit

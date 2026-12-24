@@ -1,5 +1,3 @@
-"""GitHub REST/GraphQL transport, merged PR walks, native auto-merge, and tracker labels."""
-
 from __future__ import annotations
 
 import importlib
@@ -42,11 +40,10 @@ def _call(
     args: list[str],
     label: str,
     error: type[RuntimeError],
-    env: Mapping[str, str] | None = None,
 ) -> Any:
     pm = _pm()
     try:
-        proc = pm.gh_capture(args, env_overrides=env) if env else pm.gh_capture(args)
+        proc = pm.gh_capture(args)
     except (RuntimeError, ValueError, OSError) as exc:
         raise error(f"{label}: {exc}") from exc
     if proc.returncode != 0:
@@ -57,8 +54,8 @@ def _call(
         raise error(f"{label}: {exc}") from exc
 
 
-def _read(args: list[str], label: str, env: Mapping[str, str] | None = None) -> Any:
-    return _pm()._call(args, label, PostMergeReadError, env)
+def _read(args: list[str], label: str) -> Any:
+    return _pm()._call(args, label, PostMergeReadError)
 
 
 def _write(args: list[str], label: str) -> Any:
@@ -68,11 +65,6 @@ def _write(args: list[str], label: str) -> Any:
 def _paginated(
     endpoint: str, label: str, items_key: str | None = None
 ) -> list[dict[str, Any]]:
-    """Every item of a paginated listing. An object listing whose
-    `total_count` exceeds the items its pages carried answered short (a
-    degraded API can), so it raises rather than read as complete. A run
-    listing that reached RUN_SEARCH_CAP may be missing runs, so it raises
-    too."""
     pm = _pm()
     return pm._listed(
         pm._read(["api", endpoint, "--paginate", "--slurp"], label), label, items_key
@@ -130,43 +122,6 @@ def native_auto_merge(
     identity: str,
     lane_prs_at: Callable[[str], str | None] | None = None,
 ) -> bool:
-    """Whether the identity's merge landed through GitHub's native auto-merge
-    (the merge lane arms it), which posts no pin. The identity opened
-    the pull request from a branch of this repository, as that script
-    requires, and either:
-
-    - the newest auto-merge enable or disable event is the identity's enable,
-      made no later than the merge-queue enqueue; or
-    - there is no auto-merge event, every enqueue on the pull request is the
-      identity's (`actor` the identity, `enqueuer` null or the identity), and
-      `merge.lane-prs` was `native` at the merge commit's first parent
-      (`lane_prs_at`). Arming a pull request that is already mergeable in a
-      merge-queue repository enqueues it at once, and GitHub records only the
-      `AddedToMergeQueueEvent`. Under native the gate neither lists nor
-      enqueues the identity's pull requests, so its pin is not missing.
-
-    An arm under the identity token on anyone else's pull request keeps the
-    pin read-back. The gate disarms an armed auto-merge before it pins and
-    enqueues, and an arm after its enqueue is not what queued the head, so
-    either keeps the pin read-back. Any human enqueue, a longer enqueue
-    history than the read returns, an unknown merge parent (read as "",
-    which `read_config_at` refuses), and a config that
-    cannot be read keep it too.
-
-    Residuals: nothing compares a native merge's head with any vetted head.
-    `expectedHeadOid` binds only the head at arm time, and a writer's push
-    after the arm (address-feedback, apply-patch) leaves auto-merge armed, so
-    the later head merges natively. An arm that lands between the gate's
-    disarm check and its enqueue also reads as native and skips that merge's
-    read-back, and so does an arm in the same second as the enqueue: event
-    times have one-second resolution, so the comparison is at or before.
-    In the case with no auto-merge event, `check` still reads an unedited
-    identity pin back when one stands (the merge lane pins the head
-    before it arms): a match verifies and a mismatch is a read-back failure.
-    Only a merge with no unedited pin skips the read-back, which pin-before-
-    arm leaves to merges armed before it shipped, such as #9554, and to a
-    pin edited or deleted after the enqueue. Such a merge still verifies only
-    on a green dispatch run and a green canary run."""
     if not merge.by_identity:
         return False
     if (
@@ -178,7 +133,7 @@ def native_auto_merge(
     if not is_json_object(connection) or not is_json_array(connection.get("nodes")):
         raise PostMergeReadError(f"#{merge.number}: no auto-merge events")
     if not connection["nodes"]:
-        return _pm()._immediate_enqueue(pr, merge, identity, lane_prs_at)
+        return _pm()._immediate_enqueue(pr, identity, lane_prs_at)
     event = json_object(connection["nodes"][-1])
     if event.get("__typename") != "AutoMergeEnabledEvent":
         return False
@@ -194,13 +149,9 @@ def native_auto_merge(
 
 def _immediate_enqueue(
     pr: dict[str, Any],
-    _merge: AutoMerge,
     identity: str,
     lane_prs_at: Callable[[str], str | None] | None,
 ) -> bool:
-    """`native_auto_merge`'s case with no auto-merge event: at least one
-    enqueue, every one the identity's, the read holds all of them, and
-    `merge.lane-prs` was native at the merge commit's first parent."""
     if lane_prs_at is None:
         return False
     timeline = json_object(pr.get("timelineItems"))
@@ -243,12 +194,6 @@ def _default_branch(owner: str, name: str) -> str:
 def _merged_since(
     owner: str, name: str, branch: str, since: datetime
 ) -> list[dict[str, Any]]:
-    """Pull requests merged into `branch` at or after `since`. A merge updates
-    the PR, so reading newest-updated first can stop at the first PR last
-    updated before the floor. A PR updated mid-read jumps to page 1 and can
-    slip past the walk, so page 1 is read again afterwards and any merge
-    there the walk missed is added: pages follow the update time, so a PR
-    the walk skipped can only have moved to the front."""
     pm = _pm()
     found = pm._walk_merged(owner, name, branch, since)
     numbers = {pr.get("number") for pr in found}
@@ -308,11 +253,6 @@ def _role_label(
     role: str = HUMAN_GATED_ROLE,
     default: str = DEFAULT_ROLE_LABEL,
 ) -> str:
-    """The tracker binding's label for `role` (human-gated unless named) on
-    the default branch, or `default` when no binding file is present (404)
-    or none maps it (`babysit_tracker_binding`). Any other failed read is the
-    default too, unless `strict`: then it raises `PostMergeReadError`, so a
-    gate never acts on a label the tracker may have remapped."""
     pm = _pm()
     try:
         return pm.tracker_binding.role_label(
@@ -334,11 +274,6 @@ def _role_label(
 def _hold_roles(
     owner: str, name: str, human_gated: str | None = None
 ) -> tuple[str, ...]:
-    """The hold role names on the default branch, as the tracker seam holds
-    them: the human-gated and owner-decision role labels the tracker binding
-    maps (`_role_label`, strict), each with its role's default name.
-    `human_gated` stands in for a human-gated label already read. A failed
-    read other than a 404 raises `PostMergeReadError`."""
     pm = _pm()
     if human_gated is None:
         human_gated = pm._role_label(owner, name, strict=True)
@@ -356,31 +291,17 @@ def _hold_roles(
 
 
 def _merge_hold_labels(owner: str, name: str) -> tuple[str, ...]:
-    """`policy.MERGE_HOLD_LABELS` joined to the tracker binding's
-    `config.merge_hold_labels` on the default branch (`_role_label`'s read).
-    A failed read other than a 404 raises `PostMergeReadError`."""
     pm = _pm()
-    try:
-        extra = pm.tracker_binding.merge_hold_labels(
-            lambda path: pm._default_branch_text(owner, name, path),
-            pm.policy.yaml_records,
-        )
-    except (pm.policy.PolicyReadError, pm.tracker_binding.BindingError) as exc:
-        raise PostMergeReadError(f"tracker binding: {exc}") from exc
-    return pm.policy.merge_hold_labels(extra)
+    return pm.policy.merge_hold_labels(
+        _binding_list(owner, name, pm.tracker_binding.merge_hold_labels)
+    )
 
 
 def _hold_states(owner: str, name: str) -> tuple[str, ...]:
-    """The tracker binding's `config.hold_states` on the default branch
-    (`_role_label`'s read), or () when it lists none. A failed read other
-    than a 404 raises `PostMergeReadError`."""
     return _binding_list(owner, name, _pm().tracker_binding.hold_states)
 
 
 def _hold_labels(owner: str, name: str) -> tuple[str, ...]:
-    """The tracker binding's `config.hold_labels` on the default branch
-    (`_role_label`'s read), or () when it lists none. A failed read other
-    than a 404 raises `PostMergeReadError`."""
     return _binding_list(owner, name, _pm().tracker_binding.hold_labels)
 
 
@@ -404,12 +325,6 @@ def _binding_list(
 
 
 def _default_branch_text(owner: str, name: str, path: str) -> str | None:
-    """`path`'s text on the default branch, or None when it is absent (404).
-    The read names no ref, so main's tip the step resolved
-    (`policy.passed_main_tip`) stands for it: a `policy.CONFIG_CHECKOUT_ENV`
-    checkout at that commit answers with no API call
-    (`policy.checkout_file_at`). Any other failed read raises
-    `PostMergeReadError`."""
     pm = _pm()
     tip = pm.policy.passed_main_tip(owner, name)
     local = pm.policy.checkout_file_at(path, tip) if tip else None
@@ -435,10 +350,6 @@ def _default_branch_text(owner: str, name: str, path: str) -> str | None:
 
 
 def standards_sync_label(owner: str, name: str) -> str:
-    """The tracker's standards-sync role label (`standards-sync` unless the
-    tracker binding maps it). No branch refresh updates a pull
-    request carrying it: the sync App is its only writer. A failed read other
-    than a 404 raises `PostMergeReadError`."""
     return _pm()._role_label(
         owner,
         name,
@@ -449,10 +360,6 @@ def standards_sync_label(owner: str, name: str) -> str:
 
 
 def standards_sync_skip(owner: str, name: str, labels: Any) -> str | None:
-    """Why no branch refresh may update a pull request carrying the REST
-    `labels`, or None: it carries the standards-sync role label (matched
-    case-insensitively), whose only writer is the sync App. An unreadable
-    label raises `PostMergeReadError`."""
     label = _pm().standards_sync_label(owner, name)
     if is_json_array(labels) and any(
         str(json_object(item).get("name") or "").casefold() == label.casefold()

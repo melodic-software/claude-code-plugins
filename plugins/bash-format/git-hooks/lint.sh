@@ -5,7 +5,7 @@ case "$0" in
   *) here=. ;;
 esac
 lib="$here/check-lib.sh"
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
 # shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
@@ -20,10 +20,7 @@ rt="$here/resolve-tool.sh"
 resolve=()
 if [[ "${1:-}" == --resolve ]]; then
   shift
-  for f in "$@"; do
-    [[ "$f" == /* ]] || f="$PWD/$f"
-    resolve+=("$f")
-  done
+  bf_resolve_paths "$@"
   set -- --resolve
 fi
 checks_init pre-commit "$@" || exit 0
@@ -78,23 +75,13 @@ if ((${#files[@]})); then
 fi
 for f in ${indexed[@]+"${indexed[@]}"}; do
   opts=()
-  bf_large "$(git show ":$f" 2>/dev/null | bf_lines)" && opts=(--extended-analysis=false)
-  git show ":$f" 2>/dev/null | "$RT_BIN" "${BF_SC_ARGS[@]}" ${opts[@]+"${opts[@]}"} ${BF_SC_RC:+--rcfile "$BF_SC_RC"} - >"$CHECKS_TMP/one" 2>&1
-  one=${PIPESTATUS[1]}
+  git show ":$f" >"$CHECKS_TMP/blob" 2>/dev/null
+  bf_large "$(bf_lines <"$CHECKS_TMP/blob")" && opts=(--extended-analysis=false)
+  "$RT_BIN" "${BF_SC_ARGS[@]}" ${opts[@]+"${opts[@]}"} ${BF_SC_RC:+--rcfile "$BF_SC_RC"} - <"$CHECKS_TMP/blob" >"$CHECKS_TMP/one" 2>&1
+  one=$?
   ((one > rc)) && rc=$one
   escaped="$(printf '%s' "$f" | sed 's/[#&\\]/\\&/g')"
   sed "s#^-:#$escaped:#" "$CHECKS_TMP/one" >>"$out"
 done
-rt_normalize "$out" "$((rc == 1))" >"$CHECKS_TMP/contract" || exit 1
-checks_filter_findings <"$CHECKS_TMP/contract" >"$CHECKS_TMP/blocking"
-if [[ -s "$CHECKS_TMP/blocking" ]]; then
-  cat "$CHECKS_TMP/blocking" >&2
-  printf 'bash-format: fix the findings above, or adjust the repository .shellcheckrc.\n' >&2
-  exit 1
-fi
-if ((rc > 1)); then
-  printf 'bash-format: shellcheck failed:\n' >&2
-  cat "$out" >&2
-  exit 1
-fi
+bf_report "$out" "$rc" || exit 1
 exit 0

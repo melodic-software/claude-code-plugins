@@ -12,7 +12,7 @@ concern: turning approved plans into verified code.
 | `/implementation:implement-dispatch` | Orchestrated execution variant. Composes scope-fenced worker briefs, dispatches subagents, verifies returns against direct evidence, builds main-side, and handles divergence in autonomous runs via a conservative-option deviations log. Existing test files are read-only to workers outside a test-authoring phase, and an opt-in holdout step has the phase-verifier run acceptance tests the workers never see. |
 
 Three plugin agents are the dispatch surface `implement-dispatch` routes through; their `model`
-frontmatter structurally binds the capability tier, so workers never silently inherit a fast
+frontmatter structurally binds the capability tier, so workers never silently inherit a weaker
 orchestrator root's model:
 
 | Agent | What it does |
@@ -68,8 +68,8 @@ plugins. Install the plugins you relied on:
 
 ```shell
 /plugin install toolchain@melodic-software      # check (was build), lint, setup
-/plugin install testing@melodic-software        # test-plan, test-write, test-e2e, test-diagnose
-/plugin install verification@melodic-software   # verify-changes, verify-improvement
+/plugin install testing@melodic-software        # plan, write, run-e2e, fix-failing (were test-plan, test-write, test-e2e, test-diagnose)
+/plugin install verification@melodic-software   # confirm, measure (were verify-changes, verify-improvement)
 ```
 
 `/implementation:implement` and `/implementation:implement-dispatch` still run without them.
@@ -78,7 +78,7 @@ run, but installing the companion plugins restores the full former surface.
 
 ## Configuration
 
-Artifact placement is fixed by the artifact protocol (see above), so nothing needs configuring.
+Artifact placement is fixed by the artifact protocol (see above) and has no option.
 
 `implement_dispatch_wave_cap` sets how many worker rows
 `/implementation:implement-dispatch` runs at once. Unset, the skill keeps its internal 3–5
@@ -87,13 +87,13 @@ they come from; phases the approved plan marks independent share a wave by defau
 share a worktree under the default worker authority are further serialized to one at a time,
 whatever the cap allows. A `--wave-cap` argument from a chaining caller, such as `/work-items:work`
 threading its own `work_dispatch_concurrency_cap`, takes precedence for that invocation. The
-Options reference lists the key.
+key declares no default, so an unset value stays distinguishable from a configured one.
 
-`native_suggestions` (`on` or `off`, default `on`) sets whether
+`native_suggestions` (`off` or `on`, default `off`) sets whether
 `/implementation:implement-dispatch` offers `/batch`, a Claude Code command only you can run. A
 repository's `native_suggestions` in `docs/conventions/implementation.yaml` beats the option. A run
-called with `--unattended` never offers it and writes `Withheld suggestion (unattended): /batch`
-instead.
+called with `--unattended` never offers it and, with the value `on`, writes
+`Withheld suggestion (unattended): /batch` instead; with `off` it writes neither.
 
 Testing cadence is project policy. TDD remains the fallback when the consuming project's
 `CLAUDE.md` or rules do not declare another cadence. To opt out, add an explicit project
@@ -142,14 +142,6 @@ subagents) and the permissions page ("What a Bash rule doesn't match"), at
 
 ### Option details
 
-**`implement_dispatch_wave_cap`.** The cap is the size of one dispatch wave. Give a whole number of
-rows; a fractional value is floored since a row is discrete. The cap bounds all worker rows in
-flight in a wave, whichever plan phases and worktrees they come from. Rows that share a worktree under the default
-worker authority are further serialized to one at a time, whatever the cap allows. A chaining
-caller that passes `--wave-cap` is, for example, `/work-items:work` threading its
-`work_dispatch_concurrency_cap`. This key declares no default, so an unset value stays
-distinguishable from a configured one.
-
 **`verify_mechanical_phases`.** Each phase passes the build/test gate. At `verification: light`,
 the default, no verifier runs. At `standard` one fresh-context verifier checks the whole run at
 completion; a plan line `Verify: per-phase` (on a phase or the whole plan) or `verification: strict`
@@ -191,7 +183,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `refactor_compat` | string | `"same-wave"` | What an /implementation:implement refactor does with the old shape. same-wave (default): update all call sites and remove it in that same change, unless code outside the repository relies on it. deprecate: keep an adapter with a removal condition. A repository's implementation.yaml overrides it. |
 | `competing_attempts` | string | `"suggest"` | What /implementation:implement-dispatch does with a plan phase marked multi-shape. suggest (default): offer several attempts with a cost line. auto: run them without asking. off: one attempt, as for any phase. A repository's docs/conventions/implementation.yaml key overrides it. |
 | `competing_attempt_count` | number, *min 2, max 5* | `3` | How many attempts /implementation:implement-dispatch runs for a multi-shape phase when competing attempts run: a whole number from 2 to 5, default 3. A repository's docs/conventions/implementation.yaml key overrides it. |
-| `native_suggestions` | string | `"on"` | Whether skills suggest Claude Code commands only you can run, such as /batch. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in implementation.yaml beats this option. |
+| `native_suggestions` | string | `"off"` | Whether skills suggest Claude Code commands only you can run, such as /batch. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in implementation.yaml beats this option. |
 
 ### How to set these
 

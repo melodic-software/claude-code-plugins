@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# SC2016 is disabled file-wide: the single-quoted backticks are literal Markdown fences written into fixtures.
-# shellcheck disable=SC2016
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/setup.sh"
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 
 # shellcheck source=plugins/multi-agent/lib/test-helpers.sh
@@ -22,14 +20,17 @@ run() {
   shift 2
   "$SUT" "$a" --root "$T/$c/repo" --home "$T/$c/home" "$@" 2>"$T/$c.err"
 }
+assert_absent() {
+  local state=absent
+  [[ -e "$2" ]] && state=present
+  assert_eq "$1" absent "$state"
+}
 
 fixture dry
 out="$(run dry apply --layer local roles.worker.effort=high)"
 assert_contains "dry run names the personal override path" "$out" "would write: $T/dry/repo/docs/conventions/multi-agent.local.yaml"
 assert_contains "dry run shows the new key in a diff" "$out" '+    effort: high'
-state=absent
-[[ -e "$T/dry/repo/docs/conventions/multi-agent.local.yaml" ]] && state=present
-assert_eq "dry run writes nothing" absent "$state"
+assert_absent "dry run writes nothing" "$T/dry/repo/docs/conventions/multi-agent.local.yaml"
 
 fixture local
 out="$(run local apply --layer local --write roles.worker.effort=high fanout.frontier_guard=false)"
@@ -50,9 +51,7 @@ fixture reject
 run reject apply --layer local --write roles.worker.model=claude-opus-5-5 >/dev/null
 assert_eq "a value the resolver rejects exits 1" 1 "$?"
 assert_contains "the rejection is relayed" "$(cat "$T/reject.err")" "roles.worker.model rejected"
-state=absent
-[[ -e "$T/reject/repo/docs/conventions/multi-agent.local.yaml" ]] && state=present
-assert_eq "a rejected candidate writes nothing" absent "$state"
+assert_absent "a rejected candidate writes nothing" "$T/reject/repo/docs/conventions/multi-agent.local.yaml"
 run reject apply --layer local --write roles.judge.model=opus >/dev/null
 assert_eq "an unknown role exits 1" 1 "$?"
 
@@ -81,9 +80,7 @@ mkdir -p "$T/bound/repo/team-docs"
 printf '<!-- BEGIN GENERATED: convention-home -->\nConventions live in `team-docs`.\n<!-- END GENERATED: convention-home -->\n' >"$T/bound/repo/AGENTS.md"
 out="$(run bound apply --layer team --write roles.verifier.effort=xhigh)"
 assert_contains "bound home: team writes the YAML under the home" "$out" "wrote: $T/bound/repo/team-docs/multi-agent.yaml"
-state=absent
-[[ -e "$T/bound/repo/docs/conventions/multi-agent.yaml" ]] && state=present
-assert_eq "bound home: nothing is written under docs/conventions" absent "$state"
+assert_absent "bound home: nothing is written under docs/conventions" "$T/bound/repo/docs/conventions/multi-agent.yaml"
 out="$(run bound check session=opus)"
 assert_contains "bound home: the written YAML is the team layer" "$out" '"layer":"team","path":"'"$T/bound/repo/team-docs/multi-agent.yaml"'","state":"read"'
 
@@ -186,14 +183,28 @@ run user apply --layer user --write --user-file '${user_config.role_map_file}' f
 assert_eq "an unsubstituted option is unset" 2 "$?"
 out="$(run user apply --layer user --write --user-file "$T/user/role-map.yaml" fanout.model=sonnet)"
 assert_contains "user layer goes to the option's file" "$out" "wrote: $T/user/role-map.yaml (user layer)"
-state=absent
-[[ -e "$T/user/home/.claude/multi-agent.yaml" ]] && state=present
-assert_eq "nothing is written under ~/.claude" absent "$state"
+assert_absent "nothing is written under ~/.claude" "$T/user/home/.claude/multi-agent.yaml"
 out="$(run user apply --layer user --write --user-file \~/role-map.yaml fanout.model=sonnet)"
 assert_contains "a leading ~/ expands against the home" "$out" "wrote: $T/user/home/role-map.yaml (user layer)"
 run user apply --layer user --write --user-file role-map.yaml fanout.model=sonnet >/dev/null
 assert_eq "a relative option is refused" 2 "$?"
 assert_contains "the refusal asks for an absolute path in /config" "$(cat "$T/user.err")" 'set an absolute path in /config'
+
+fixture drive
+case "$OSTYPE" in
+  msys* | cygwin*) drive_file="$(cygpath -m "$T/drive/user.yaml")" ;;
+  *)
+    drive_file='C:/user.yaml'
+    mkdir "$T/drive/C:"
+    (cd "$T/drive" && run drive apply --layer user --write --user-file "$drive_file" fanout.model=sonnet) >/dev/null
+    assert_eq "drive path: refused outside Windows" 2 "$?"
+    assert_absent "drive path: nothing is written outside Windows" "$T/drive/C:/user.yaml"
+    ;;
+esac
+out="$(cd "$T/drive" && OSTYPE=msys run drive apply --layer user --write --user-file "$drive_file" fanout.model=sonnet)"
+assert_contains "drive path: written on Windows" "$out" "wrote: $drive_file (user layer)"
+out="$(cd "$T/drive" && OSTYPE=msys run drive check --user-file "$drive_file" session=opus)"
+assert_contains "drive path: check reads it on Windows" "$out" '"layer":"user-config","path":"'"$drive_file"'","state":"read"'
 
 fixture oldignored
 mkdir -p "$T/oldignored/home/.claude" "$T/oldignored/repo/.claude"
@@ -225,9 +236,7 @@ fixture vendors
 run vendors apply --layer local --write vendors.trials_fail=1 >/dev/null
 assert_eq "vendors.trials_fail=1 is refused" 1 "$?"
 assert_contains "vendors.trials_fail=1 refusal names the key" "$(cat "$T/vendors.err")" "vendors.trials_fail rejected: '1'"
-state=absent
-[[ -e "$T/vendors/repo/docs/conventions/multi-agent.local.yaml" ]] && state=present
-assert_eq "refused vendors.trials_fail=1 writes nothing" absent "$state"
+assert_absent "refused vendors.trials_fail=1 writes nothing" "$T/vendors/repo/docs/conventions/multi-agent.local.yaml"
 
 out="$(run vendors apply --layer local --write vendors.routing=false vendors.trials_prove=3 vendors.trials_fail=2 vendors.codex.in_use=true vendors.codex.rank=1 vendors.sources.terminal-bench.enabled=false)"
 assert_eq "valid vendors keys write cleanly" 0 "$?"

@@ -1,5 +1,3 @@
-"""Idle tick refusals, shared post-merge answer I/O, and unreadable recompute reuse."""
-
 from __future__ import annotations
 
 import importlib
@@ -59,31 +57,6 @@ def idle_refusal(
     confirm_wait_minutes: int,
     now: datetime | None = None,
 ) -> str | None:
-    """Why a post-merge report an earlier tick kept, which
-    `policy.settle_shared` already keeps (the same merges, floor and
-    demotion), may not stand for this tick's check, or None. It covers the
-    rest of what `check` reads that can move with no new lane merge:
-
-    - the report: passing (exit 0 or 5), with no hold, no full run or
-      re-run to start, no red run charged to no merge, no quarantine excuse
-      (`quarantines`, `excusesExpireAt`), no `lane-rerun-unreadable` warning,
-      and its pins recorded;
-    - its age: `IDLE_HEADROOM` short of `SHARED_MAX_AGE`, from the
-      `computedAt` of the check that made it, never re-stamped;
-    - an unverified merge past `DISPATCH_DEADLINE`;
-    - verifying runs: none completed since `computedAt` (less
-      `SINCE_CLOCK_MARGIN`), other than one the check read finished at the
-      same `updated_at` (`judgedRuns`), among those created since the earliest unverified
-      merge, the earliest canary still running in a merge's window
-      (`outstandingSince`), or the confirm lookback
-      (`red-main.confirm-wait-minutes` plus `2 * FULL_RUN_ALLOWANCE`);
-    - quarantine issues: none carrying the marker changed since;
-    - pins: each recorded one reads the same again, so an edited, new or
-      deleted pin refuses.
-
-    Any read that fails refuses (`unreadable`). The parts in reading order:
-    `idle_report_refusal` (no read), `idle_runs_refusal` (two),
-    `idle_marks_refusal` (quarantine issues and pins)."""
     pm = _pm()
     return (
         pm.idle_report_refusal(shared, now=now)
@@ -97,8 +70,6 @@ def idle_refusal(
 def idle_report_refusal(
     shared: policy.SharedPostMerge, *, now: datetime | None = None
 ) -> str | None:
-    """`idle_refusal`'s parts that read nothing: the report itself, its age
-    and an unverified merge past `DISPATCH_DEADLINE`."""
     pm = _pm()
     report = shared.gate.report
     now = now or pm.datetime.now(UTC)
@@ -146,8 +117,6 @@ def idle_runs_refusal(
     *,
     confirm_wait_minutes: int,
 ) -> str | None:
-    """`idle_refusal`'s verifying runs, in two one-page listings
-    (`_verifying_runs_unchanged`), for a report `idle_report_refusal` passed."""
     pm = _pm()
     report = shared.gate.report
     try:
@@ -174,8 +143,6 @@ def idle_runs_refusal(
 
 
 def idle_marks_refusal(repo: str, shared: policy.SharedPostMerge) -> str | None:
-    """`idle_refusal`'s quarantine issues (one listing) and pins
-    (`read_pins`), for a report `idle_report_refusal` passed."""
     pm = _pm()
     report = shared.gate.report
     try:
@@ -193,9 +160,6 @@ def idle_marks_refusal(repo: str, shared: policy.SharedPostMerge) -> str | None:
 
 
 def read_shared(path: str) -> policy.SharedPostMerge | None:
-    """The run's shared answer from this script's own report at `path`, or
-    None when it is missing, malformed, unreadable as a verdict, or has no
-    `shared` binding (a `--since` or `--branch` run)."""
     pm = _pm()
     pol = pm.policy
     try:
@@ -206,33 +170,29 @@ def read_shared(path: str) -> policy.SharedPostMerge | None:
         newest, cleared = (None if t is None else pol._time(t) for t in times)
         records = json_array(record.get("records"))
         selves = json_array(shared.get("selfLogins"))
-        fields = (
-            shared.get("mainSha"),
-            shared.get("configSha"),
-            shared.get("identity"),
-            record.get("reason"),
-        )
+        main_sha, config_sha = shared.get("mainSha"), shared.get("configSha")
+        identity, reason = shared.get("identity"), record.get("reason")
         if not (
             payload.get("readable") is True
             and all(isinstance(r, int) for r in records)
             and all(isinstance(s, str) for s in selves)
             and isinstance(record.get("active"), bool)
             and isinstance(shared.get("laneMergesOnly"), bool)
-            and pol.SHA_RE.fullmatch(str(fields[0]))
-            and pol.SHA_RE.fullmatch(str(fields[1]))
-            and isinstance(fields[2], str)
-            and fields[2]
-            and (fields[3] is None or isinstance(fields[3], str))
+            and pol.SHA_RE.fullmatch(str(main_sha))
+            and pol.SHA_RE.fullmatch(str(config_sha))
+            and isinstance(identity, str)
+            and identity
+            and (reason is None or isinstance(reason, str))
         ):
             return None
         demotion = pol.Demotion(
-            record["active"], fields[3], tuple(records), newest, cleared
+            record["active"], reason, tuple(records), newest, cleared
         )
         report = _report_fields(payload)
         return pol.SharedPostMerge(
-            main_sha=fields[0],
-            config_sha=fields[1],
-            identity=fields[2],
+            main_sha=main_sha,
+            config_sha=config_sha,
+            identity=identity,
             self_logins=frozenset(selves),
             lane_merges_only=shared["laneMergesOnly"],
             computed_at=pol._time(shared.get("computedAt")),
@@ -248,12 +208,6 @@ def read_shared(path: str) -> policy.SharedPostMerge | None:
 
 
 def write_shared(path: str, shared: policy.SharedPostMerge) -> bool:
-    """Replace the report at `path` with `shared` in this script's schema, so
-    the next candidate's `read_shared` reuses a gate's recompute. A temp file
-    in the same directory, then `os.replace`: a reader sees the old file or
-    the new one, never part of one. The pr-merge job runs its candidates one
-    after another, so there is no concurrent writer. Best effort: a failure is
-    logged, the old file stays, and the caller's verdict stands."""
     pm = _pm()
     payload = {
         **shared.gate.report,
@@ -336,14 +290,6 @@ def reuse_unreadable(
     *,
     lane_merges_only: bool,
 ) -> Callable[[datetime, str], policy.PostMergeGate]:
-    """`post_merge` for one gate candidate of a run whose report is at
-    `path`. A check this run already made at main's head now (`head()`),
-    from the same floor, identity and lane, that came back unreadable is
-    refused again with its reason and not run again: the same reads at the
-    same head answer the same, and each run costs minutes of the gate's
-    budget. A head that cannot be read runs the check. A check that comes
-    back unreadable is recorded in the file for the next candidate."""
-
     def gate(floor: datetime, identity: str) -> policy.PostMergeGate:
         pm = _pm()
         sha = head()

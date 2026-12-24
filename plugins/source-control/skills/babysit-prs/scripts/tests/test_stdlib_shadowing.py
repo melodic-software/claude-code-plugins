@@ -1,13 +1,3 @@
-"""No entry in the gate scripts' directory shadows a standard-library module.
-
-Python runs a script with the script's own directory first on `sys.path`, so a
-`json.py` (or a `json/` package, or a compiled `json` module) beside the gate's
-Python scripts would load in place of the standard library's. Running the gate with
-`-I` or `-P` would also drop that directory, and with it the sibling imports
-(`babysit_util`, `babysit_gh` and the rest) the gate relies on, so this suite
-keeps the directory free of standard-library names instead.
-"""
-
 from __future__ import annotations
 
 import importlib.machinery
@@ -22,7 +12,6 @@ SUFFIXES = tuple(importlib.machinery.all_suffixes())
 
 
 def stdlib_shadows(directory: pathlib.Path) -> list[str]:
-    """The entries of `directory` an import would take for a stdlib module."""
     shadows = []
     for entry in sorted(directory.iterdir()):
         if entry.is_dir():

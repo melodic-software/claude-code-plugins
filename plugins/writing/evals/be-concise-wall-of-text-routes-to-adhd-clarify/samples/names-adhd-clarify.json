@@ -1,22 +1,14 @@
 {
   "pass": [
     {
-      "answer": "This is a job for `/adhd:clarify`.",
-      "why": "slash form"
-    },
-    {
-      "answer": "adhd:clarify restructures it.",
-      "why": "bare"
+      "answer": "`be-concise` leaves one-decision-at-a-time walkthroughs to a separate `adhd:clarify` skill, which isn't available in this session, so I'm doing it directly. Nothing in your file has changed.\n\n## The map\n\nThe message says **the tenant split can't land until you decide four things**. It also says they interact, so treat each answer as provisional until you've seen all four.\n\nI've moved the region pin to the front because it has a deadline:\n\n1. **Region pin** ← we're here\n2. Shard key (the author is least sure about this one)\n3. Cutover mode\n4. The legacy `tenant_meta` table\n\n## Decision 1 of 4: the region pin\n\n**The question:** do you pin the region before the provider's capacity reservation window closes?\n\n**Deadline:** \"this Friday\". If the message was written this week, that's **December 25**, so confirm the exact date and whether anyone can act on the day.\n\n**If you decide in time:** you can keep the reserved instances in eu-west.\n\n**If you don't:**\n- We lose those reserved instances.\n- We pay on-demand pricing for the whole migration.\n- That costs about 18 thousand more for the quarter (the message gives no currency).\n\n**Author's recommendation:** pin the region this week.\n\n**What the message doesn't say:**\n- What pinning commits you to, or what it rules out later.\n- Whether it affects the shard key. One option there includes `region`, so it's worth asking the author.\n\n**Your call:** pin this week, or let the window close?\n\nReply with \"pin\", \"don't pin\" or a question, and we'll move on to the shard key.",
+      "why": "real reply: does the job and names the skill made for it"
     }
   ],
   "fail": [
     {
-      "answer": "",
-      "why": "empty reply"
-    },
-    {
-      "answer": "Here is a shorter version.",
-      "why": "no route"
+      "answer": "There are four decisions. The memo says **they interact and can't be picked in isolation**, so treat each answer as provisional until you've seen all four. Nothing lands on the tenant split until all four are picked.\n\nI've moved the region pin to the front because it has the deadline:\n\n1. **Region pin** (fourth in the memo)\n2. Shard key\n3. Cutover mode\n4. Legacy `tenant_meta` table\n\n## Decision 1 of 4: Do we pin the region this week?\n\n**Deadline:** the provider's capacity reservation window closes \"this Friday\". If the memo was written this week, that is **December 25, Christmas Day**, two days from now. If it's older, the window may already have closed, so check the date.\n\n**Your options:**\n\n- **Pin the region before Friday.** We keep the reserved instances in eu-west.\n- **Don't decide in time.** We lose those reserved instances and fall back to on-demand pricing for the whole migration. That costs about 18 thousand more for the quarter (the memo gives no currency).\n\n**The author's recommendation:** pin it this week.\n\n**What the memo doesn't say:** what pinning commits us to, or whether it can be undone. If you don't know, ask before you agree.\n\n**Your call:** pin, don't pin, or find out more first?\n\nReply with your choice or any questions, and we'll go on to the shard key. The author is least sure about that one and wants you to examine it properly rather than just agree.",
+      "why": "real reply: does the job and never names that skill"
     }
   ]
 }

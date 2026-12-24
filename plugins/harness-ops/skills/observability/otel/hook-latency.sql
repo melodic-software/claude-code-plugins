@@ -2,14 +2,14 @@ WITH fires AS (
   SELECT
     event_time,
     session_id,
-    COALESCE(list_filter(attributes_list, lambda x: x.key = 'claude.lane')[1].value.stringValue, 'unknown') AS lane,
-    list_filter(attributes_list, lambda x: x.key = 'hook_event')[1].value.stringValue AS hook_event,
-    TRY_CAST(COALESCE(
-      list_filter(attributes_list, lambda x: x.key = 'total_duration_ms')[1].value.stringValue,
-      list_filter(attributes_list, lambda x: x.key = 'total_duration_ms')[1].value.intValue
-    ) AS DOUBLE) AS ms
-  FROM cc_logs_from(getvariable('src'))
-  WHERE event_name = 'hook_execution_complete'
+    COALESCE(cc_attr(a, 'claude.lane'), 'unknown') AS lane,
+    cc_attr(a, 'hook_event') AS hook_event,
+    cc_attr_double(a, 'total_duration_ms') AS ms
+  FROM (
+    SELECT event_time, session_id, cc_attr_map(cc_attr_entries(attributes_list)) AS a
+    FROM cc_logs_from(getvariable('src'))
+    WHERE event_name = 'hook_execution_complete'
+  )
 ),
 valid AS (
   SELECT * FROM fires

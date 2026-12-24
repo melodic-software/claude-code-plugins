@@ -7,6 +7,10 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 
 MAX_LISTED = 5
+STATISTIC = {
+    "cache.write_5m_share": "machine-wide ratio",
+    "hooks.stop_ms": "median of per-session p90",
+}
 
 
 def markdown_code(text: str) -> str:
@@ -101,10 +105,15 @@ def judged_md(judged: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def _span(window: Mapping[str, Any]) -> str:
+    return f"{window['since'] or 'start'} to {window['until'] or 'now'}"
+
+
 def _sessions_line(window: Mapping[str, Any]) -> str:
-    span = f"{window['since'] or 'start'} to {window['until'] or 'now'}"
     versions = ", ".join(window["cc_versions"]) or "none"
-    sessions = f"Sessions: {window['sessions']} ({span}); Claude Code {versions}"
+    sessions = (
+        f"Sessions: {window['sessions']} ({_span(window)}); Claude Code {versions}"
+    )
     if window.get("automated_set_aside"):
         n = window["automated_set_aside"]
         sessions += f"; {n} automated session{'s' * (n != 1)} set aside"
@@ -118,9 +127,7 @@ def _sessions_line(window: Mapping[str, Any]) -> str:
     return sessions
 
 
-def _metrics_section(
-    data: Mapping[str, Any], statistic: Mapping[str, str]
-) -> list[str]:
+def _metrics_section(data: Mapping[str, Any]) -> list[str]:
     lines = [
         "## Metrics",
         "",
@@ -140,7 +147,7 @@ def _metrics_section(
             " (stale baseline)" if row.get("baseline_stale") else ""
         )
         lines.append(
-            f"| `{metric}` | {value} | {statistic.get(metric, 'median')} | {store_p90} | {fmt_value(row.get('threshold'))} | "
+            f"| `{metric}` | {value} | {STATISTIC.get(metric, 'median')} | {store_p90} | {fmt_value(row.get('threshold'))} | "
             f"{row['unit']} | {row['n']} |"
         )
     stale = [
@@ -215,7 +222,6 @@ def _drift_section(drift: Mapping[str, Any], classes: Sequence[str]) -> list[str
 def render_md(
     data: Mapping[str, Any],
     *,
-    statistic: Mapping[str, str],
     classes: Sequence[str],
     header_md: Callable[[Any], list[str]],
 ) -> str:
@@ -225,7 +231,7 @@ def render_md(
         *header_md(data.get("header") or []),
         _sessions_line(data["window"]),
         "",
-        *_metrics_section(data, statistic),
+        *_metrics_section(data),
         *_findings_section(data),
     ]
     if "judged" in data:
@@ -249,12 +255,11 @@ def tickets_md(
     data: Mapping[str, Any], *, header_md: Callable[[Any], list[str]]
 ) -> str:
     window = data["window"]
-    span = f"{window['since'] or 'start'} to {window['until'] or 'now'}"
     lines = [
         f"# Ticket rollup ({data['scope']})",
         "",
         *header_md(data.get("header") or []),
-        f"Sessions: {window['sessions']} ({span}); {data['unkeyed']} with no key matching {markdown_code(data['pattern'])};"
+        f"Sessions: {window['sessions']} ({_span(window)}); {data['unkeyed']} with no key matching {markdown_code(data['pattern'])};"
         f" {window['automated_set_aside']} automated set aside",
     ]
     if "branch_key" in data:
@@ -282,13 +287,12 @@ def tickets_md(
 
 def pr_md(data: Mapping[str, Any], *, header_md: Callable[[Any], list[str]]) -> str:
     window = data["window"]
-    span = f"{window['since'] or 'start'} to {window['until'] or 'now'}"
     branch = markdown_code(data["branch"]) if data["branch"] else "not given"
     lines = [
         f"# Sessions on {markdown_code(data['repo'])} #{data['number']} ({data['scope']})",
         "",
         *header_md(data.get("header") or []),
-        f"Sessions read: {window['sessions']} ({span}); head branch: {branch}",
+        f"Sessions read: {window['sessions']} ({_span(window)}); head branch: {branch}",
         "",
     ]
     if not data["sessions"]:

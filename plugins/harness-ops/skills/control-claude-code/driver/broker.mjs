@@ -64,18 +64,12 @@ const KINDS = {
 const verb = (options, { prompt = false, required = [] } = {}) => ({ options, prompt, required });
 const COMMON = { 'plugin-dir': 'dir', session: 'session', unattended: 'flag' };
 
-/** Each verb the broker runs, with the kind of each option it accepts. */
 export const VERBS = {
   launch: verb({ ...COMMON, ttl: 'count' }, { required: ['plugin-dir'] }),
   ready: verb({ ...COMMON, out: 'file', timeout: 'count' }, { required: ['plugin-dir', 'out'] }),
   log: verb({ ...COMMON, out: 'file', timeout: 'count' }, { prompt: true, required: ['plugin-dir', 'out'] }),
 };
 
-/**
- * The driver arguments a request maps to, after the verb's validator passes every option, or Refused.
- * `roots` are real paths. The result starts with the verb and always carries --unattended, and
- * --in-sandbox when the broker was started with it.
- */
 export function driverArgs(request, roots, depsDir, inSandbox = false) {
   if (!request || typeof request !== 'object') throw new Refused('a request is one JSON object {verb, args}');
   const { verb: name, args } = request;
@@ -110,7 +104,6 @@ export function driverArgs(request, roots, depsDir, inSandbox = false) {
   return out;
 }
 
-/** The driver child's environment: the broker's, less every credential and the broker socket, plus the key. */
 export function childEnv(env, key) {
   const child = { ...env };
   for (const name of [...CREDENTIALS, 'CCD_BROKER_SOCK']) delete child[name];
@@ -194,7 +187,6 @@ const writable = (dir) => {
   }
 };
 
-/** Checks the start options and returns what the server needs; `selfDir` is the broker's own real directory. */
 export function startConfig(values, key, selfDir = SELF_DIR) {
   const { socket, driver, root = [], 'deps-dir': depsDir, 'in-sandbox': inSandbox = false } = values;
   if (!socket || !isAbsolute(socket)) throw new Usage('--socket takes an absolute path');

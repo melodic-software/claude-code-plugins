@@ -16,7 +16,6 @@ jobs:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/check-links-online.yml@main
     with:
-      runner: ubuntu-24.04
       extra-args: >-
         --exclude-path '(^|/)plugins/[^/]+/(skills/[^/]+/)?evals/[^/]+/'
         --exclude-path '(^|/)scripts/fixtures/hooks-lifecycle-table\.md$'

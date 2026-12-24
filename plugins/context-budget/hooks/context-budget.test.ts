@@ -89,8 +89,13 @@ const world = (on: any, usage: Usage = 'breakdown', held?: { call: number; until
 const submit = ($: any) => $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'user' } })
 const run = ($: any, args: string) => $.command.run({ command: 'context-budget', args })
 const live = ($: any) => run($, 'live')
+const start = ($: any) => $.session.start({ cwd: '/work' })
 const measure = ($: any, changed: string[] = ['context']) =>
   $.session.measure({ context: { window: 1_000_000, tokens: 88_000, percent: 9 }, rateLimits: [], changed })
+const showBand = async ($: any) => {
+  await run($, 'live band')
+  await measure($)
+}
 
 type Found = { type: string; text: string; props: Record<string, unknown>; children: unknown[] }
 
@@ -111,11 +116,12 @@ const mountBand = ($: any, { bodyColumns = 60, hasSurvey = false, surface = 'ter
     props: { hasSurvey, isWorking: false, maxRows: 12, bodyColumns, scroll: { offset: 0, bodyRows: 12 }, view: {} },
   })
 
-const texts = async (ui: any): Promise<string[]> => {
+const textNodes = async (ui: any): Promise<Found[]> => {
   const found: Found[] = await ui.findAll({ type: 'Text' })
   await ui.unmount()
-  return found.map(t => t.text)
+  return found
 }
+const texts = async (ui: any): Promise<string[]> => (await textNodes(ui)).map(t => t.text)
 
 const segments = (found: Found[]) => found.filter(t => /^[█░]+$/.test(t.text))
 
@@ -131,9 +137,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 test('pane: the legend lists every category with tokens and percent, each swatch in its row theme key', async ($, on) => {
   world(on)
   await live($)
-  const ui = await mountPane($)
-  const found: Found[] = await ui.findAll({ type: 'Text' })
-  await ui.unmount()
+  const found = await textNodes(await mountPane($))
   const shown = found.map(t => t.text)
   expect(shown).toContain('System prompt 10k 1%')
   expect(shown).toContain('Messages 80k 8%')
@@ -147,9 +151,7 @@ test('pane: the legend lists every category with tokens and percent, each swatch
 test('pane: the bar leaves out the deferred row, fills the body width and dims the free space', async ($, on) => {
   world(on)
   await live($)
-  const ui = await mountPane($)
-  const bar = segments(await ui.findAll({ type: 'Text' }))
-  await ui.unmount()
+  const bar = segments(await textNodes(await mountPane($)))
   expect(bar.map(s => s.props.color)).toEqual(['promptBorder', 'permission', 'warning', 'inactive'])
   expect(bar.map(s => s.text).join('')).toHaveLength(60)
   expect(bar[3]?.props.dimColor).toBe(true)
@@ -214,8 +216,7 @@ test('pane: a rejected usage call shows a one-line error', async ($, on) => {
 
 test('band: bare /context-budget live toggles the detail pane and leaves the band on', async ($, on) => {
   const w = world(on)
-  await run($, 'live band')
-  await measure($)
+  await showBand($)
   await live($)
   expect(w.open).toEqual([PANE])
   expect(await texts(await mountBand($))).toContain(HEADER)
@@ -273,8 +274,7 @@ test('pane: a measurement refreshes only while the pane is open and only when th
 
 test("band: a bordered band of header, bar and legend, five rows, above other plugins' rows", async ($, on) => {
   world(on)
-  await run($, 'live band')
-  await measure($)
+  await showBand($)
   const ui = await mountBand($)
   const boxes: Found[] = await ui.findAll({ type: 'Box' })
   const found: Found[] = await ui.findAll({ type: 'Text' })
@@ -293,8 +293,7 @@ test("band: a bordered band of header, bar and legend, five rows, above other pl
 })
 
 const desktopBand = async ($: any) => {
-  await run($, 'live band')
-  await measure($)
+  await showBand($)
   const ui = await mountBand($, { surface: 'desktop' })
   const boxes: Found[] = await ui.findAll({ type: 'Box' })
   const found: Found[] = await ui.findAll({ type: 'Text' })
@@ -359,11 +358,8 @@ test('band (desktop): a Skills row at 1% names itself in the warning color on ho
 
 test('band: a narrow band shrinks the bar to the body and truncates header and legend', async ($, on) => {
   world(on)
-  await run($, 'live band')
-  await measure($)
-  const ui = await mountBand($, { bodyColumns: 20 })
-  const found: Found[] = await ui.findAll({ type: 'Text' })
-  await ui.unmount()
+  await showBand($)
+  const found = await textNodes(await mountBand($, { bodyColumns: 20 }))
   expect(segments(found).map(s => s.text).join('')).toHaveLength(18)
   const header = found.find(t => t.text === HEADER)
   const legend = found.find(t => t.text.startsWith('System prompt'))
@@ -373,8 +369,7 @@ test('band: a narrow band shrinks the bar to the body and truncates header and l
 
 test('band: yields to a survey, leaving the other rows', async ($, on) => {
   world(on)
-  await run($, 'live band')
-  await measure($)
+  await showBand($)
   const shown = await texts(await mountBand($, { hasSurvey: true }))
   expect(shown).toEqual(['other plugin row'])
 })
@@ -386,15 +381,13 @@ test('band: draws nothing before any measurement', BAND_OPT, async ($, on) => {
 
 test('band: draws nothing when the usage call is rejected', async ($, on) => {
   world(on, 'rejected')
-  await run($, 'live band')
-  await measure($)
+  await showBand($)
   expect(await texts(await mountBand($))).toEqual(['other plugin row'])
 })
 
 test('band: draws nothing when usage carries no breakdown', async ($, on) => {
   world(on, 'no-breakdown')
-  await run($, 'live band')
-  await measure($)
+  await showBand($)
   expect(await texts(await mountBand($))).toEqual(['other plugin row'])
 })
 
@@ -406,7 +399,7 @@ test('band: the live_display option band draws the band from the first measureme
 
 test('off: the live_display option off draws nothing and makes no usage call', OFF_OPT, async ($, on) => {
   const w = world(on)
-  await $.session.start({ cwd: '/work' } as any)
+  await start($)
   await measure($)
   expect(w.usageCalls).toBe(0)
   expect(await texts(await mountBand($))).toEqual(['other plugin row'])
@@ -424,9 +417,9 @@ test('off: /context-budget live off closes the pane and stops refreshing', async
 
 test('mode: a later session.start does not reset a mode chosen with /context-budget live', PANE_OPT, async ($, on) => {
   world(on)
-  await $.session.start({ cwd: '/work' } as any)
+  await start($)
   await run($, 'live band')
-  await $.session.start({ cwd: '/work' } as any)
+  await start($)
   await measure($)
   expect(await texts(await mountBand($))).toContain(HEADER)
 })
@@ -434,8 +427,7 @@ test('mode: a later session.start does not reset a mode chosen with /context-bud
 for (const reason of ['clear', 'resume'] as const) {
   test(`band: a session.end (${reason}) clears the old figures until the next measurement`, async ($, on) => {
     world(on)
-    await run($, 'live band')
-    await measure($)
+    await showBand($)
     await $.session.end({ reason, sessionId: 's1', resume: { id: 's1' } } as any)
     expect(await texts(await mountBand($))).toEqual(['other plugin row'])
     await measure($)
@@ -462,9 +454,7 @@ const FIX = `  ${SKILLS_FIX}`
 test('warning: a Skills row at 1% of the window is amber in the pane and names the fix under it', async ($, on) => {
   world(on, 'skills-over')
   await live($)
-  const ui = await mountPane($)
-  const found: Found[] = await ui.findAll({ type: 'Text' })
-  await ui.unmount()
+  const found = await textNodes(await mountPane($))
   const shown = found.map(t => t.text)
   expect(found.find(t => t.text === SKILLS_ROW)?.props.color).toBe('warning')
   expect(shown.indexOf(FIX)).toBe(shown.indexOf(SKILLS_ROW) + 1)
@@ -477,9 +467,7 @@ test('warning: a Skills row at 1% of the window is amber in the pane and names t
 test('warning: a Skills row below 1% renders as any other row, with no color and no fix', async ($, on) => {
   world(on, 'skills-under')
   await live($)
-  const ui = await mountPane($)
-  const found: Found[] = await ui.findAll({ type: 'Text' })
-  await ui.unmount()
+  const found = await textNodes(await mountPane($))
   expect(found.find(t => t.text === 'Skills 9k 1%')?.props.color).toBeUndefined()
   expect(found.map(t => t.text).join('\n')).not.toContain('/skill-doctor')
 })
@@ -487,9 +475,7 @@ test('warning: a Skills row below 1% renders as any other row, with no color and
 test('warning: the band legend draws a Skills entry at 1% in the warning color, the rest plain', BAND_OPT, async ($, on) => {
   world(on, 'skills-over')
   await measure($)
-  const ui = await mountBand($)
-  const found: Found[] = await ui.findAll({ type: 'Text' })
-  await ui.unmount()
+  const found = await textNodes(await mountBand($))
   const legend = found.filter(t => /^(System prompt|Skills|  Messages)/.test(t.text))
   expect(legend.map(t => [t.text, t.props.color])).toEqual([
     ['System prompt 10k 1%  ', undefined],
@@ -512,7 +498,7 @@ test('tokens: a value that rounds up to the next unit reads in that unit', () =>
 
 test('command: session.start registers /context-budget to run mid-turn', async ($, on) => {
   const w = world(on)
-  await $.session.start({ cwd: '/work' } as any)
+  await start($)
   expect(w.registered).toEqual([expect.objectContaining({ name: 'context-budget', immediate: true })])
 })
 
@@ -564,7 +550,7 @@ const ENABLED_OFF_OPT = { options: { context_budget_enabled: true, live_display:
 test('enablement: user false does nothing whatever docs/conventions/context-budget.yaml says', DISABLED_BAND_OPT, async ($, on) => {
   const w = world(on)
   stubEnablementLayers(on, { repoYaml: 'context_budget_enabled: true\n' })
-  await $.session.start({ cwd: '/work' } as any)
+  await start($)
   await measure($)
   expect(w.registered).toEqual([])
   expect(w.usageCalls).toBe(0)
@@ -574,7 +560,7 @@ test('enablement: user false does nothing whatever docs/conventions/context-budg
 test('enablement: user unset and repository false does nothing', BAND_OPT, async ($, on) => {
   const w = world(on)
   stubEnablementLayers(on, { repoYaml: 'context_budget_enabled: false\n' })
-  await $.session.start({ cwd: '/work' } as any)
+  await start($)
   await measure($)
   expect(w.registered).toEqual([])
   expect(w.usageCalls).toBe(0)
@@ -584,7 +570,7 @@ test('enablement: user unset and repository false does nothing', BAND_OPT, async
 test('enablement: user unset and repository true runs normally', BAND_OPT, async ($, on) => {
   const w = world(on)
   stubEnablementLayers(on, { repoYaml: 'context_budget_enabled: true\n' })
-  await $.session.start({ cwd: '/work' } as any)
+  await start($)
   await measure($)
   expect(w.registered).toEqual([expect.objectContaining({ name: 'context-budget' })])
   expect(await texts(await mountBand($))).toContain(HEADER)
@@ -596,7 +582,7 @@ test('enablement: explicit user true overrides repository false', ENABLED_BAND_O
     repoYaml: 'context_budget_enabled: false\n',
     userConfig: { context_budget_enabled: true },
   })
-  await $.session.start({ cwd: '/work' } as any)
+  await start($)
   await measure($)
   expect(w.registered).toEqual([expect.objectContaining({ name: 'context-budget' })])
   expect(await texts(await mountBand($))).toContain(HEADER)
@@ -605,7 +591,7 @@ test('enablement: explicit user true overrides repository false', ENABLED_BAND_O
 test('enablement: live_display off keeps /context-budget registered while context_budget_enabled is true', ENABLED_OFF_OPT, async ($, on) => {
   const w = world(on)
   stubEnablementLayers(on)
-  await $.session.start({ cwd: '/work' } as any)
+  await start($)
   expect(w.registered).toEqual([expect.objectContaining({ name: 'context-budget' })])
   expect(w.usageCalls).toBe(0)
 })

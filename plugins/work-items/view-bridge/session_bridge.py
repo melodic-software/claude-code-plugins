@@ -1,32 +1,5 @@
 # GENERATED from lib/session-bridge/session_bridge.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-"""session-bridge: carry a local page's events to a live Claude Code session. Python 3 stdlib.
-
-The port is `Transport`. An app keeps its own append-only event log; a transport wakes the session
-when the log holds events the session has not handled, and tells the page whether the session is
-listening. The app fills in the log hooks (`read_log`, `write_log`, `unhandled`, and optionally
-`lease_timeout` and `settle_window`); the adapter owns delivery.
-
-`LoopbackWatcher` is the first adapter. A 127.0.0.1 server (`LoopbackHandler`, started by `serve`)
-holds a per-run token, pushes the app's state to the page over server-sent events, and answers a
-long-poll (`GET /api/wait`) that the session's background `watch.sh` holds open. One watcher id
-holds an in-memory lease at a time. `wake.sh` applies the session's reply and re-arms the watcher.
-The client half (`ping`, `spawn`, `wait_started`, `end_watcher`, `release_lease`, ...) is what the
-app's control script runs for `ensure-running`, `stop` and `lease`.
-
-`ChannelRelay` is the second adapter, on Claude Code's native channels (research preview). It runs
-inside `ChannelServer`, a stdio MCP channel server the session spawns (`session_bridge.py relay`).
-The relay holds the data dir's lease in place of `watch.sh` and rings the session with a channel
-event that carries no page text; the session reads the events through the server's `events` tool.
-`select_transport` picks channels only when the session opted the server in and its auth and
-organization policy allow channels; otherwise it keeps the loopback watcher and says why.
-
-A log is a dict with an integer `seq` (the newest event's seq) and an `events` list; each event
-carries `seq` and may carry `withdrawn` and `deliveredAt`. Naming follows the app's `name`: the
-session files are `.<name>-session.json` and `.<name>-session.env` in the data dir, and the token
-rides in the `X-<Name>-Token` header. The contract is lib/session-bridge/README.md.
-"""
-
 import abc
 import contextlib
 import ctypes
@@ -104,7 +77,6 @@ def now_iso(t=None):
 
 
 def session_files(name):
-    """(session json, session env) file names for an app named `name`."""
     return f".{name}-session.json", f".{name}-session.env"
 
 
@@ -113,11 +85,7 @@ def token_header(name):
 
 
 def dumps_line(value):
-    """json.dumps for a line a reader splits on line separators: U+2028 and U+2029 stay escaped.
-
-    ensure_ascii=False keeps other non-ASCII text readable; those two are valid raw in JSON
-    (RFC 8259 section 7) but end a line in some readers.
-    """
+    # JSON allows both raw in a string: https://www.rfc-editor.org/rfc/rfc8259#section-7
     return (
         json.dumps(value, ensure_ascii=False)
         .replace("\u2028", "\\u2028")
@@ -134,7 +102,6 @@ def _try_replace(src: Path, dst: Path) -> bool:
 
 
 def replace_into(tmp, path):
-    """Path.replace with retry: Windows refuses while a reader holds the target open."""
     src, dst = Path(tmp), Path(path)
     for _ in range(20):
         if _try_replace(src, dst):
@@ -145,7 +112,6 @@ def replace_into(tmp, path):
 
 
 def write_private(path, text):
-    """Atomic write of a file only its owner may read: created 0600 (advisory on Windows)."""
     path = Path(path)
     tmp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -179,10 +145,6 @@ def _build_sources(root: Path, seen: set[Path] | None = None) -> list[Path]:
 
 
 def plugin_build(here: str | Path | None = None) -> dict[str, str | None]:
-    """{pluginVersion, sourceHash} of the plugin copy in `here` (default: this file's folder): the
-    version in the plugin manifest beside `here`, and a SHA-256 of the non-test .py files in `here`
-    and its Python subpackages. Either is None when unreadable. A server records its own at start;
-    a control script compares."""
     here = Path(here or Path(__file__).resolve().parent)
     try:
         manifest = json.loads(
@@ -208,8 +170,6 @@ def plugin_build(here: str | Path | None = None) -> dict[str, str | None]:
 
 
 class ConflictError(Exception):
-    """A 409; the payload goes back to the client as-is."""
-
     def __init__(self, payload):
         super().__init__(payload.get("error", "conflict"))
         self.payload = payload
@@ -219,54 +179,43 @@ Conflict = ConflictError
 
 
 class Transport(abc.ABC):
-    """The port: delivers an app's unhandled log events to the session.
-
-    An adapter implements `wait`, `release` and `listener`. The app implements the log hooks.
-    """
-
     last_wait: Any = 0.0
     last_deliver: Any = 0.0
 
     @abc.abstractmethod
     def wait(self, after: Any, timeout: float, options: WaitOptions | None = None):
-        """Block for events; returns (seq, events, replay), or None when the client went away."""
+        pass
 
     @abc.abstractmethod
     def release(self):
-        """Clear the watcher lease, so the next event reaches the next holder only."""
+        pass
 
     @abc.abstractmethod
     def listener(self):
-        """Whether the session listens: {state, waiters, idleFor, lastWaitAt, lastDeliverAt, lease}."""
+        pass
 
     @abc.abstractmethod
     def read_log(self):
-        """The app's event log, freshly read."""
+        pass
 
     @abc.abstractmethod
     def write_log(self, log):
-        """Persist the log after the transport stamped `deliveredAt` on newly delivered events."""
+        pass
 
     @abc.abstractmethod
     def unhandled(self, log):
-        """The log's events the session has not handled yet."""
+        pass
 
     def lease_timeout(self):
-        """Seconds a watcher with no wait in flight keeps its lease."""
         return LEASE_TIMEOUT
 
     def settle_window(self):
-        """(quiet, burst): how long a found event waits for more, and the cap on that wait."""
         return QUIET_SECONDS, BURST_SECONDS
 
     def reading_window(self):
-        """Seconds after a delivery the session is shown as reading, once no watcher listens."""
         return READING_WINDOW
 
     def _listener_view(self, waiters, lease):
-        """listener()'s answer from `waiters` in flight, `lease` and the adapter's last_wait and
-        last_deliver. idleFor: seconds since a watcher last polled (0 while one waits, None before
-        any)."""
         now = time.time()
         if waiters > 0 or now - self.last_wait < LISTEN_GRACE:
             state = "listening"
@@ -289,11 +238,6 @@ class Transport(abc.ABC):
 
 
 class LoopbackWatcher(Transport):
-    """The loopback adapter's shared state: token, watcher lease, liveness, long-poll delivery.
-
-    `name` (a class attribute) names the session files and the token header.
-    """
-
     name = "session-bridge"
 
     def __init__(self, port, data_dir):
@@ -323,11 +267,9 @@ class LoopbackWatcher(Transport):
 
     @staticmethod
     def lease_live(lease, now, timeout):
-        """A lease holds while its watcher has a wait in flight or its last wait ended within timeout."""
         return bool(lease["inflight"]) or now - lease["last"] <= timeout
 
     def lease_view(self):
-        """The lease as the page sees it, or None when none is held or it has expired."""
         lease = self.lease
         if lease is None or not self.lease_live(
             lease, time.time(), self.lease_timeout()
@@ -342,12 +284,6 @@ class LoopbackWatcher(Transport):
         }
 
     def claim(self, watcher, pid=None):
-        """Take or refresh the lease for watcher and count its wait in flight; call under cond.
-
-        Granted when no lease is held, when watcher holds it, or when the holder has no wait in
-        flight and its last wait ended more than lease_timeout() seconds ago. Otherwise raises
-        Conflict naming the holder.
-        """
         now = time.time()
         timeout = self.lease_timeout()
         lease = self.lease
@@ -386,9 +322,6 @@ class LoopbackWatcher(Transport):
         return self._listener_view(self.waiters, self.lease_view())
 
     def settle(self, r, deadline=float("inf")):
-        """Hold found events until the quiet window passes with no new one, at most the burst cap
-        in all and never past `deadline`, so a burst of saves wakes the watcher once and the reply
-        still lands inside the watcher's transfer timeout. Holds self.cond; returns the newest log."""
         quiet, burst = self.settle_window()
         cap = min(time.time() + burst, deadline)
         while True:
@@ -443,14 +376,6 @@ class LoopbackWatcher(Transport):
             self.write_log(r)
 
     def wait(self, after: Any, timeout: float, options: WaitOptions | None = None):
-        """Block for events; returns (seq, events, replay) or None when the client went away.
-
-        after=<int>: events with seq > after. after="handled": the unhandled set U, at once when
-        any seq in U exceeds `replayed` (then `replay` is the highest seq returned), else once a
-        new event arrives. Timeout returns no events. `gone` is checked on every 1 s tick.
-        A `watcher` id must hold the lease (see claim), else Conflict; without one the wait
-        takes no part in leasing; `pid` is the watcher's process id, kept in the lease.
-        """
         opts = options or WaitOptions()
         gone, replayed, watcher, pid = opts.gone, opts.replayed, opts.watcher, opts.pid
         deadline = time.time() + timeout
@@ -499,22 +424,16 @@ class LoopbackWatcher(Transport):
                     lease["last"] = self.last_wait
 
     def read_state(self):
-        """(state, stale) for an event-stream frame; stale means the last good state was reused."""
         raise NotImplementedError
 
     def signature(self):
-        """A value that changes whenever read_state() would; the stream sends a frame on a change."""
         raise NotImplementedError
 
     def identity(self):
-        """Fields /api/ping reports ahead of pid, dataDir and consoleWindow."""
         return {}
 
 
 class LoopbackHandler(BaseHTTPRequestHandler):
-    """The 127.0.0.1 server. Serves /events, /api/wait, /api/lease and /api/ping; an app
-    subclass adds its routes in route_get and route_post, which answer 404 by default."""
-
     hub: LoopbackWatcher
     protocol_version = "HTTP/1.1"
     max_body = MAX_BODY
@@ -543,7 +462,6 @@ class LoopbackHandler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
 
     def origin_ok(self):
-        """Host must name this server's port (blocks DNS rebinding); Origin, when sent, must match."""
         hub = self.hub
         if self.headers.get("Host", "") not in hub.hosts:
             return False
@@ -551,7 +469,6 @@ class LoopbackHandler(BaseHTTPRequestHandler):
         return origin is None or origin in hub.origins
 
     def client_gone(self):
-        """True once the client closed or reset its socket; peeks without changing blocking mode."""
         sock = self.connection
         try:
             readable, _, _ = select.select([sock], [], [], 0)
@@ -566,11 +483,9 @@ class LoopbackHandler(BaseHTTPRequestHandler):
         return secrets.compare_digest(given, token)
 
     def token_ok(self):
-        """The token rides only in the X-<Name>-Token header, never in a URL."""
         return self._header_token_is(self.hub.token)
 
     def watch_token_ok(self):
-        """The watcher's token, which gates /api/wait and the lease release."""
         return self._header_token_is(self.hub.watch_token)
 
     def do_GET(self):
@@ -660,7 +575,6 @@ class LoopbackHandler(BaseHTTPRequestHandler):
                 hub.streams -= 1
 
     def stream(self):
-        """State frames on every change and a ping when idle, until the client goes."""
         hub = self.hub
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -695,7 +609,6 @@ class LoopbackHandler(BaseHTTPRequestHandler):
         self.close_connection = True
 
     def do_POST(self):
-        """Every POST: matching Host and Origin, the token, a JSON object body of 1 to max_body bytes."""
         if not self.origin_ok():
             return self.send(403, {"error": "bad host or origin"})
         url = urlparse(self.path)
@@ -733,7 +646,6 @@ class LoopbackHandler(BaseHTTPRequestHandler):
 
 
 def serve(handler, make_hub, port, nonce="", banner=None):
-    """start(), print the URL, token, pid and any banner lines, then serve until interrupted."""
     httpd, hub = start(handler, make_hub, port, nonce)
     lines = [hub.url, f"token: {hub.token}", f"pid: {os.getpid()}"]
     lines += [f"{k}: {v}" for k, v in (banner or {}).items()]
@@ -743,12 +655,7 @@ def serve(handler, make_hub, port, nonce="", banner=None):
 
 
 class ControlServer(ThreadingHTTPServer):
-    """ThreadingHTTPServer that no other local process can share the port with.
-
-    On Windows SO_REUSEADDR lets a second process bind the same loopback port and receive
-    requests that carry the token, so reuse is off there and the bind is exclusive.
-    """
-
+    # https://learn.microsoft.com/en-us/windows/win32/winsock/using-so-reuseaddr-and-so-exclusiveaddruse
     allow_reuse_address = os.name != "nt"
 
     def server_bind(self):
@@ -758,19 +665,11 @@ class ControlServer(ThreadingHTTPServer):
 
 
 def bind_without_lookup(server):
-    """HTTPServer.server_bind without its socket.getfqdn of the address: nothing reads the
-    name, and that reverse lookup of 127.0.0.1 can take half a minute on macOS."""
     socketserver.TCPServer.server_bind(server)
     server.server_name, server.server_port = server.server_address[:2]
 
 
 def start(handler, make_hub, port, nonce=""):
-    """Bind 127.0.0.1:port (0 picks a free one), build the hub, record its plugin_build(), write
-    the session files.
-
-    make_hub(port) returns the LoopbackWatcher; the session files go to its data dir, mode 0600,
-    because they hold the token. Returns (httpd, hub); the caller runs httpd.serve_forever().
-    """
     httpd = ControlServer(("127.0.0.1", port), handler)
     httpd.daemon_threads = True
     port = httpd.server_address[1]
@@ -801,7 +700,6 @@ def start(handler, make_hub, port, nonce=""):
 
 
 def ping(port, timeout=1.0):
-    """GET /api/ping on 127.0.0.1 (no proxy); the parsed body on 200, else None."""
     conn = http.client.HTTPConnection("127.0.0.1", int(port), timeout=timeout)
     try:
         conn.request("GET", "/api/ping")
@@ -814,7 +712,6 @@ def ping(port, timeout=1.0):
 
 
 def read_session(d, name):
-    """The data dir's session file when it records a port and a pid, else None."""
     s = read_json(d / session_files(name)[0])
     return s if s and s.get("port") and s.get("pid") else None
 
@@ -824,15 +721,11 @@ def same_dir(a, b):
 
 
 def running(d, s):
-    """True only when the recorded port answers with the recorded PID for this data dir."""
     p = ping(s["port"])
     return bool(p) and p.get("pid") == s["pid"] and same_dir(p.get("dataDir") or "", d)
 
 
 def stale_build(s, here=None):
-    """Why the server session file `s` records started from another build than the plugin copy in
-    `here` (plugin_build), or None when its version and source hash match. A session file from
-    before builds were recorded holds neither, so it reads as stale."""
     want = plugin_build(here)
     got = {k: s.get(k) for k in want}
     if got == want:
@@ -857,7 +750,6 @@ def port_free(port):
 
 
 def interpreter():
-    """The real interpreter: on Windows outside a venv, the base one behind a launcher such as a uv trampoline."""
     base = getattr(sys, "_base_executable", "")
     if (
         os.name == "nt"
@@ -870,14 +762,7 @@ def interpreter():
 
 
 def spawn(cmd, stderr=None):
-    """Start cmd apart from this process: no inherited stdio, own session or process group.
-
-    `stderr` is an open binary file the child writes its stderr to (default: discarded). The
-    caller keeps its own handle.
-
-    On Windows the child gets a console with no window (CREATE_NO_WINDOW), never
-    DETACHED_PROCESS: a detached launcher's console child would allocate a new, visible one.
-    """
+    # https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags
     kw: dict[str, Any] = {
         "stdin": subprocess.DEVNULL,
         "stdout": subprocess.DEVNULL,
@@ -885,33 +770,30 @@ def spawn(cmd, stderr=None):
         "close_fds": True,
     }
     if os.name != "nt":
-        return subprocess.Popen(  # noqa: S603  # spawns caller-assembled plugin server argv
+        return subprocess.Popen(  # noqa: S603  # false-positive: argument list, no shell; spawns caller-assembled plugin server argv
             cmd, start_new_session=True, **kw
         )
     flags = NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     try:
-        return subprocess.Popen(  # noqa: S603  # spawns caller-assembled plugin server argv
+        return subprocess.Popen(  # noqa: S603  # false-positive: argument list, no shell; spawns caller-assembled plugin server argv
             cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kw
         )
     except OSError:
-        return subprocess.Popen(  # noqa: S603  # spawns caller-assembled plugin server argv
+        return subprocess.Popen(  # noqa: S603  # false-positive: argument list, no shell; spawns caller-assembled plugin server argv
             cmd, creationflags=flags, **kw
         )
 
 
 def server_log(d, name):
-    """The file a spawned server's stderr goes to, in the data dir."""
     return d / f".{name}-server.log"
 
 
 def open_server_log(d, name):
-    """The server log, emptied and open for the child's stderr (created 0600 on POSIX)."""
     fd = os.open(server_log(d, name), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     return os.fdopen(fd, "wb")
 
 
 def log_tail(path, lines=20, limit=4096):
-    """The last `lines` lines (at most `limit` bytes) of a log file, or "" when unreadable."""
     try:
         with Path(path).open("rb") as f:
             f.seek(0, os.SEEK_END)
@@ -923,7 +805,6 @@ def log_tail(path, lines=20, limit=4096):
 
 
 def wait_started(d, name, nonce, proc, seconds):
-    """The session carrying our nonce once its /api/ping answers 200, or None."""
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline and proc.poll() is None:
         s = read_session(d, name)
@@ -934,14 +815,12 @@ def wait_started(d, name, nonce, proc, seconds):
 
 
 def kept_port(d, name):
-    """The port the session file records, running or not, else None."""
     port = (read_json(d / session_files(name)[0]) or {}).get("port")
     ok = isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536
     return port if ok else None
 
 
 def clear_session(d, name):
-    """Remove the session files but leave the port, so the next start keeps the page's origin."""
     port = kept_port(d, name)
     for f in session_files(name):
         (d / f).unlink(missing_ok=True)
@@ -950,7 +829,6 @@ def clear_session(d, name):
 
 
 def set_wait_timeout(d, name, seconds):
-    """The long-poll timeout into the session env file, where watch.sh reads it."""
     env = d / session_files(name)[1]
     lines = [
         x
@@ -962,11 +840,6 @@ def set_wait_timeout(d, name, seconds):
 
 
 def end_watcher(d, pid):
-    """TERM the lease's watcher PID, only when its command line is this data dir's watch.sh.
-
-    Where the OS shows no command line (Windows), nothing is signaled: a recorded PID there is
-    not a native PID, so it could name any process.
-    """
     if not isinstance(pid, int) or pid <= 1 or os.name != "posix":
         return
     try:
@@ -977,7 +850,7 @@ def end_watcher(d, pid):
         if not ps:
             return
         try:
-            text = subprocess.run(  # noqa: S603  # fixed ps argv querying one integer PID
+            text = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; fixed ps argv querying one integer PID
                 [ps, "-o", "args=", "-p", str(pid)], capture_output=True, text=True
             ).stdout
         except OSError:
@@ -996,7 +869,6 @@ def end_watcher(d, pid):
 
 
 def watcher_lease(d, name):
-    """The lease the data dir's running server shows, or None when the server is down or none is held."""
     s = read_session(d, name)
     if not (s and running(d, s)):
         return None
@@ -1004,16 +876,15 @@ def watcher_lease(d, name):
     try:
         conn.request("GET", "/api/lease")
         return json.loads(conn.getresponse().read()).get("lease")
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
         return None
     finally:
         conn.close()
 
 
 def release_lease(s, name):
-    """POST /api/lease release to the server session s records; the HTTP status."""
     conn = http.client.HTTPConnection("127.0.0.1", int(s["port"]), timeout=10)
-    try:
+    with contextlib.closing(conn):
         conn.request(
             "POST",
             "/api/lease",
@@ -1024,10 +895,9 @@ def release_lease(s, name):
             },
         )
         resp = conn.getresponse()
-        resp.read()
+        with contextlib.suppress(OSError, http.client.HTTPException):
+            resp.read()
         return resp.status
-    finally:
-        conn.close()
 
 
 CHANNELS_FLAG = "--channels"
@@ -1049,8 +919,6 @@ AUTH_STATUS = ["claude", "auth", "status", "--json"]  # prereq-ok: absent keeps 
 
 
 def flag_entries(argv):
-    """{flag: [entries]} for the channels flags in one argv. Entries are `plugin:` or `server:`
-    words; they run to the next word that is not one."""
     found, current = {}, None
     for word in argv:
         key, eq, value = word.partition("=")
@@ -1069,7 +937,6 @@ def flag_entries(argv):
 
 
 def process_info(pid):
-    """(argv, parent pid) of a process, or (None, 0) when it cannot be read."""
     try:
         argv = (Path("/proc") / str(pid) / "cmdline").read_bytes().split(b"\0")
         stat = (Path("/proc") / str(pid) / "stat").read_text(encoding="utf-8")
@@ -1081,7 +948,7 @@ def process_info(pid):
     if not ps:
         return None, 0
     try:
-        out = subprocess.run(  # noqa: S603  # fixed ps argv querying one integer PID
+        out = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; fixed ps argv querying one integer PID
             [ps, "-o", "ppid=", "-o", "args=", "-p", str(pid)],
             capture_output=True,
             text=True,
@@ -1093,9 +960,6 @@ def process_info(pid):
 
 
 def session_flags(argvs=None):
-    """The channels flags of the nearest ancestor naming one, which is the claude process running
-    this session: {flag: [entries]}, {} when no ancestor names one, None when the ancestors cannot
-    be read (Windows shows no command line here). `argvs` stands in for the ancestors in tests."""
     if argvs is None:
         if os.name != "posix":
             return None
@@ -1115,9 +979,8 @@ def session_flags(argvs=None):
 
 
 def auth_status(timeout=15):
-    """`claude auth status --json` as a dict, or None when it cannot be read."""
     try:
-        r = subprocess.run(  # noqa: S603  # constant AUTH_STATUS argv
+        r = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; constant AUTH_STATUS argv
             AUTH_STATUS,
             capture_output=True,
             text=True,
@@ -1140,7 +1003,6 @@ def read_json(path):
 
 
 def has_policy(d):
-    """A managed source counts once it sets a key other than the two control keys."""
     return bool(d) and any(v is not None for k, v in d.items() if k not in CONTROL_KEYS)
 
 
@@ -1164,8 +1026,6 @@ def on_wsl(env=None):
 
 
 def read_plist():
-    """The macOS managed-preferences policy: None when absent, UNREADABLE when present and not a
-    readable dict, else the dict."""
     if sys.platform != "darwin" or not PLIST_PATH.exists():
         return None
     try:
@@ -1196,14 +1056,14 @@ def _read_registry_winreg() -> object:
     except OSError:
         return UNREADABLE
     if kind == winreg.REG_EXPAND_SZ and isinstance(raw, str):
-        return os.path.expandvars(raw)  # noqa: TID251  # pathlib has no expandvars for REG_EXPAND_SZ
+        return os.path.expandvars(raw)  # noqa: TID251  # outside-limit: pathlib has no expandvars for REG_EXPAND_SZ
     return raw
 
 
 def _read_registry_wsl(hive: str) -> object:
     try:
-        r = subprocess.run(  # noqa: S603  # fixed reg.exe query; WSL tests stub subprocess.run
-            ["reg.exe", "query", f"{hive}\\{REGISTRY_KEY}", "/v", "Settings"],  # noqa: S607  # Windows interop binary; WSL tests stub subprocess.run directly
+        r = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; fixed reg.exe query; WSL tests stub subprocess.run
+            ["reg.exe", "query", f"{hive}\\{REGISTRY_KEY}", "/v", "Settings"],  # noqa: S607  # outside-limit: only the PATH that WSL builds knows the Windows folder
             capture_output=True,
             text=True,
             errors="replace",
@@ -1227,9 +1087,6 @@ def _read_registry_wsl(hive: str) -> object:
 
 
 def read_registry(hive):
-    """The `Settings` value under <hive>\\SOFTWARE\\Policies\\ClaudeCode, read only for HKLM
-    (managed_policy never asks for another hive), on Windows through winreg and on WSL through
-    reg.exe: None when absent, UNREADABLE when present and not a JSON object, else the dict."""
     if os.name == "nt":
         raw = _read_registry_winreg()
     elif on_wsl():
@@ -1248,7 +1105,6 @@ def read_registry(hive):
 
 
 def merge_files(base, over):
-    """`over` merged onto `base` by the file-tier rules above."""
     for key, value in over.items():
         have = base.get(key)
         if key in WHOLE_KEYS or key not in base:
@@ -1265,9 +1121,6 @@ def merge_files(base, over):
 
 
 def mdm_policy(plist, registry, env):
-    """(source, settings) of the MDM tier, or (None, None). A source that exists but cannot be
-    read is present, with settings None. The user-writable HKCU registry is never read; HKLM
-    counts on WSL only when its value sets wslInheritsWindowsSettings; cloud sessions skip MDM."""
     if env.get("CLAUDE_CODE_REMOTE") == "true":
         return None, None
     found = [("macOS managed preferences", plist())]
@@ -1290,20 +1143,7 @@ def mdm_policy(plist, registry, env):
 def managed_policy(
     config_dir=None, system_dir=None, plist=read_plist, registry=read_registry, env=None
 ):
-    """(source, settings): the first managed source that sets a policy key and that this process
-    can read, ranked as Claude Code ranks them: the server-managed cache, MDM policy (macOS
-    managed preferences, then the HKLM registry), then the managed settings files, or (None,
-    None). A source that cannot be read counts as present: (name, None). `plist` and `registry`
-    stand in for the MDM readers in tests; `registry` is only ever called with "HKLM".
-
-    Basis, as of 2026-10-18: https://code.claude.com/docs/en/managed-settings#how-claude-code-combines-managed-sources
-    (the ranking and the default first-wins, which takes a restriction allowlist such as
-    allowedChannelPlugins whole from the selected source),
-    #where-each-mechanism-stores-the-policy (the plist domain and registry value),
-    #present-admin-documents (an unreadable HKLM value is present) and
-    #split-a-file-based-policy-across-teams (the file-tier merge). Recheck when the ranking, a
-    storage location, the present rule or the file-tier merge rules change. managedSourcesBehavior
-    "merge" is not supported."""
+    # https://code.claude.com/docs/en/managed-settings#how-claude-code-combines-managed-sources
     env = os.environ if env is None else env
     config = resolve_claude_config_dir(config_dir, env=env)
     remote = read_json(config / "remote-settings.json")
@@ -1320,7 +1160,6 @@ def managed_policy(
 
 
 def plugin_allowed(entry, allowed):
-    """Whether `plugin:<plugin>@<marketplace>` is on an allowedChannelPlugins list."""
     plugin, _, market = entry.removeprefix("plugin:").partition("@")
     return entry.startswith("plugin:") and any(
         isinstance(a, dict)
@@ -1337,13 +1176,6 @@ def select_transport(
     policy: Any = READ,
     env: Any = None,
 ):
-    """{"transport": "channels" or "loopback", "reason": why}. Channels only when the session was
-    started naming one of `entries` (the relay's `plugin:<p>@<m>` or `server:<name>` forms), auth
-    is claude.ai or a Console API key, and no organization policy readable here blocks channels.
-    Any other case, an unreadable one included, keeps the loopback watcher. `flags`, `auth`,
-    `policy` and `env` stand in for session_flags(), auth_status(), managed_policy() and the
-    environment in tests."""
-
     def loopback(why):
         return {"transport": "loopback", "reason": why}
 
@@ -1406,7 +1238,6 @@ def select_transport(
 
 
 def read_conf(here):
-    """(NAME, CONTROL) from session-bridge.conf beside the scripts, as watch.sh reads them."""
     try:
         text = (Path(here) / "session-bridge.conf").read_text(encoding="utf-8")
     except OSError:
@@ -1425,12 +1256,6 @@ def read_conf(here):
 
 
 class ChannelRelay(Transport):
-    """The channels adapter. Inside the session's channel server it holds one data dir's lease on
-    the page server, long-polling /api/wait as watch.sh does, and rings the session when the page
-    has new events. Its log is the batch the page server delivered that the session has not read
-    yet; the server's `events` tool reads it. A Conflict, the page server stopping, or WAIT_FAILS
-    unreachable polls end it, and it rings the session once more to say why."""
-
     def __init__(self, data_dir, name, control_cmd, ring, watcher):
         self.dir = Path(data_dir).resolve()
         self.name = name
@@ -1446,7 +1271,6 @@ class ChannelRelay(Transport):
         self.last_deliver = 0.0
 
     def session(self):
-        """(port, watcher token) from the data dir's session env file, or None."""
         try:
             text = (self.dir / session_files(self.name)[1]).read_text(encoding="utf-8")
             env = dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
@@ -1455,8 +1279,6 @@ class ChannelRelay(Transport):
             return None
 
     def wait(self, after: Any, timeout: float, options: WaitOptions | None = None):
-        """One long-poll on the page server: (seq, events, replay), or None when it does not answer.
-        A 409 raises its Conflict; a 403 (the server restarted with a new token) raises one too."""
         opts = options or WaitOptions()
         replayed, watcher, pid = opts.replayed, opts.watcher, opts.pid
         s = self.session()
@@ -1495,7 +1317,6 @@ class ChannelRelay(Transport):
         return body["seq"], body["events"], replay if type(replay) is int else None
 
     def release(self):
-        """Stop watching and clear the page server's lease."""
         self.stopped.set()
         s = self.session()
         if s is not None:
@@ -1518,7 +1339,6 @@ class ChannelRelay(Transport):
         return log.get("events", [])
 
     def take(self):
-        """The unread batch in watch.sh's line shape, `next` being the apply command; clears it."""
         with self.lock:
             log, self.batch = self.batch, {"seq": self.batch["seq"], "events": []}
         events = self.unhandled(log)
@@ -1534,8 +1354,6 @@ class ChannelRelay(Transport):
         return line
 
     def stop(self, reason, release=False):
-        """End watching and ring why. `reason` is fixed text: nothing the page server sent may
-        reach the session through a ring."""
         if self.stopped.is_set():
             return
         self.reason = reason
@@ -1545,8 +1363,6 @@ class ChannelRelay(Transport):
         self.ring(self, f"stopped watching: {reason}", stopped=1)
 
     def run(self):
-        """Poll until stopped. A bad answer or any unexpected error releases the lease and rings a
-        fixed stopped notice, so `watch` can start again."""
         try:
             return self.poll()
         except Exception as e:
@@ -1649,11 +1465,6 @@ class ToolError(Exception):
 
 
 class ChannelServer:
-    """The stdio MCP server Claude Code spawns as a channel (`session_bridge.py relay`): newline
-    JSON-RPC, the claude/channel capability, the watch, events and unwatch tools, and one
-    notifications/claude/channel per ring. Its NAME and CONTROL come from session-bridge.conf
-    beside it, as for watch.sh."""
-
     def __init__(self, here, out):
         self.here = Path(here)
         self.out = out
@@ -1671,7 +1482,6 @@ class ChannelServer:
             self.out.flush()
 
     def ring(self, relay, text, **meta):
-        """A channel event naming the data dir and counts only, never page text."""
         params = {
             "content": f"session-bridge: {text} in {relay.dir}",
             "meta": {
@@ -1769,8 +1579,6 @@ class ChannelServer:
         return self.send({"jsonrpc": "2.0", "id": mid, "result": result})
 
     def serve(self, lines):
-        """Answer each JSON-RPC line until the input closes, then release the lease of every relay
-        still watching; a stopped relay holds none, and its page may have a new holder."""
         try:
             for line in lines:
                 try:
@@ -1786,7 +1594,6 @@ class ChannelServer:
 
 
 def main(argv):
-    """`relay` serves the channel on stdio; `select <entry>...` prints select_transport's answer."""
     if argv[:1] == ["relay"]:
         for stream, opts in (
             (sys.stdin, {"encoding": "utf-8"}),

@@ -31,6 +31,12 @@ import measure
 import numpy as np
 from measure import render
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "learn-style/scripts"))
+import controls
+import decode
+import inkstats
+import workdir
+
 HERE = Path(__file__).resolve().parent
 PLUGIN = HERE.parents[2]
 FIXTURE = HERE.parent / "fixtures/shfred0.overrides.json"
@@ -38,12 +44,6 @@ SYNTHETIC = HERE.parent / "fixtures/synthetic.js"
 SYN_HOLDS = [2, 3] * 12
 PACK = PLUGIN / "styles/woodcut-ink"
 EXPECTED = 239
-
-sys.path.insert(0, str(PLUGIN / "skills/learn-style/scripts"))
-import controls  # noqa: E402
-import decode  # noqa: E402
-import inkstats  # noqa: E402
-import workdir  # noqa: E402
 
 
 def empty(work):
@@ -55,7 +55,7 @@ def empty(work):
 
 
 def render_cli(scene, out, *args):
-    return subprocess.run(  # noqa: S603  # invokes sibling render.py with sys.executable
+    return subprocess.run(  # noqa: S603  # false-positive: this Python runs the plugin's own render.py
         [
             sys.executable,
             str(PLUGIN / "scripts/render.py"),
@@ -69,7 +69,6 @@ def render_cli(scene, out, *args):
 
 
 def numeric_order(d):
-    """A frame folder holding f9998-f10000 decodes in frame order, and d998-d1000 traces list in drawing order."""
     folder = d / "frames"
     folder.mkdir(parents=True)
     for i in (9998, 9999, 10000):
@@ -97,7 +96,6 @@ window.renderFrame = async () => {
 
 
 def one_drawing(d):
-    """A 1 s scene holding one drawing, rendered to mp4 at 24 fps and decoded, lasts 1 s, not a guessed hold."""
     (d / "scene").mkdir(parents=True)
     (d / "scene/scene.js").write_text(ONE_DRAWING, encoding="utf-8")
     if render_cli(d / "scene/scene.js", d / "frames", "--encode", "mp4"):
@@ -113,8 +111,6 @@ exit 1
 
 
 def dying_ffmpeg(d, mp4):
-    """With an ffmpeg that dies on every decode and encode, decode.frames and render.encode each exit non-zero with
-    their one-line message: no silent short read, no BrokenPipeError traceback."""
     d.mkdir(parents=True)
     fake = d / "ffmpeg"
     fake.write_text(DYING_FFMPEG.format(real=shutil.which("ffmpeg")), encoding="utf-8")
@@ -131,7 +127,7 @@ def dying_ffmpeg(d, mp4):
     }
     ok = True
     for prefix, code in runs.items():
-        r = subprocess.run(  # noqa: S603  # invokes sys.executable with fixed regression probe snippet
+        r = subprocess.run(  # noqa: S603  # false-positive: this Python runs a probe written in this file
             [sys.executable, "-c", code], cwd=d, env=env, capture_output=True, text=True
         )
         ok &= (
@@ -143,8 +139,6 @@ def dying_ffmpeg(d, mp4):
 
 
 def forwards_playwright_core(work):
-    """measure.py and fit.py hand --playwright-core to every render (a missing directory still falls back to
-    capture.mjs's other lookups, so the renders themselves succeed)."""
     real = render.render
     seen: list[Any] = []
     pw = "/nonexistent/playwright-core"
@@ -207,9 +201,7 @@ def synthetic(work):
     if not mp4.is_file():
         return 1
     extract.main([str(work / "work"), "--video", str(mp4)])
-    ds = json.loads(workdir.index(work / "work").read_text(encoding="utf-8"))[
-        "drawings"
-    ]
+    ds: list[Any] = workdir.drawings(work / "work")
     starts = [sum(SYN_HOLDS[:k]) / 24 for k in range(len(SYN_HOLDS))]
     case(
         f"decode: {len(SYN_HOLDS)} drawings at their first frames",
@@ -254,7 +246,7 @@ def main(video, work):
     work = empty(work)
     shutil.copy(FIXTURE, workdir.overrides(work))
     extract.main([str(work), "--video", str(video)])
-    n = len(json.loads(workdir.index(work).read_text(encoding="utf-8"))["drawings"])
+    n = len(workdir.drawings(work))
     if n != EXPECTED:
         sys.exit(f"decoded {n} drawings, expected {EXPECTED}")
     rc = measure.main([str(work), "--tag", "regress"])

@@ -78,13 +78,17 @@ function change(c, v) {
   else if (c.content) toFrame({ type: "press", step: { op: "content", name: v } });
   else { values[c.id] = v; toFrame({ type: "set", values: { [c.id]: v } }); }
 }
+function copyFrom(field, box, content, done, manual) {
+  $(field).value = content;
+  $(box).hidden = false;
+  $(field).select();
+  if (navigator.clipboard) navigator.clipboard.writeText(content).then(done, manual);
+  else manual();
+}
 function copyConfig() {
-  $("config").value = C.config(controls, values);
-  $("config-out").hidden = false;
-  $("config").select();
-  const done = () => sayControls("Copied the config. Paste it to Claude.");
-  if (navigator.clipboard) navigator.clipboard.writeText($("config").value).then(done, () => sayControls("Select the config below and copy it."));
-  else sayControls("Select the config below and copy it.");
+  copyFrom("config", "config-out", C.config(controls, values),
+    () => sayControls("Copied the config. Paste it to Claude."),
+    () => sayControls("Select the config below and copy it."));
 }
 function resetControls() {
   values = C.defaults(controls);
@@ -94,7 +98,6 @@ function resetControls() {
 }
 
 const tabs = [$("tab-notes"), $("tab-controls")];
-/** Show one tab's panel, as the WAI-ARIA tabs pattern does: only the selected tab is in the tab order. */
 function selectTab(tab, focus = true) {
   for (const t of tabs) {
     t.setAttribute("aria-selected", String(t === tab));
@@ -105,8 +108,11 @@ function selectTab(tab, focus = true) {
   if (tab !== tabs[0] && picking) setPick(null);
   if (focus) tab.focus();
 }
+function openTab(tab) {
+  if ($("panel").hidden) setPanel(true);
+  selectTab(tab, false);
+}
 
-/** The bar's menus, each a disclosure: its button and the group it shows. */
 const MENUS = [[$("view"), $("view-menu")], [$("data"), $("data-menu")], [$("copy-button"), $("copy-menu")]];
 const openMenu = () => MENUS.find(([, m]) => !m.hidden);
 function closeMenus() {
@@ -121,8 +127,11 @@ function toggleMenu(button) {
   button.setAttribute("aria-expanded", "true");
   menu.querySelector("button:not(:disabled)")?.focus();
 }
+function leaveCopyMenu() {
+  closeMenus();
+  $("copy-button").focus();
+}
 
-/** The bar's view: the shown variant's key, name and screen state, and a menu of the page's variants and states. */
 const labelOf = (list, key) => list.find((x) => x.key === key)?.label || "";
 function renderView() {
   const has = view.variants.length > 0;
@@ -156,7 +165,6 @@ function stepVariant(d) {
   if (n > 1) toFrame({ type: "view", variant: view.variants[(i + d + n) % n].key });
 }
 
-/** Turn pick mode on for one kind ("element", "region" or "move"), or off; a region starts at `rect` when given. */
 function setPick(kind, rect = null) {
   picking = kind && live() ? kind : null;
   reshaping = null;
@@ -178,7 +186,6 @@ function askText() {
   toFrame({ type: "text", exact: q.exact.maxLength, context: q.prefix.maxLength });
 }
 
-/** An anchor's fields the contract admits; null when what is left is not an anchor. */
 function anchorFrom(a) {
   if (!a || typeof a !== "object") return null;
   const A = schema.$defs.anchor.properties, out = {};
@@ -219,7 +226,6 @@ function applyKindFields(note, m, kind, P) {
   if (kind === "move") return applyMoveKind(note, m, P);
   return true;
 }
-/** The note a message becomes: only the fields note.schema.json admits, never the helper's label. */
 function noteFrom(m, kind) {
   const anchor = anchorFrom(m.anchor);
   if (!anchor) return null;
@@ -246,18 +252,15 @@ function where(n) {
   } else parts.push(nameOf(a));
   return parts.join(" · ");
 }
-/** The view a note was made on, in the page's own variant and state names when the frame has reported them. */
 function viewWords(n) {
   if (!n.variant) return "";
   const v = labelOf(view.variants, n.variant.key), s = n.state ? labelOf(view.states, n.state.key) || n.state.key : "";
   return `On ${v ? `${n.variant.key} ${v}` : `variant ${n.variant.key}`}${s ? `, ${s.toLowerCase()}` : ""}`;
 }
 
-/** Whether a sent note was withdrawn, here or, after a reload, as the bridge reports. */
 const gone = (m) => Boolean(m && (m.withdrawn || last.notes.some((n) => n.seq === m.seq && n.withdrawn)));
-/** A row's number, as its marker shows it: the seq once sent, D1, D2... for drafts, null for a note no marker shows. */
+const copyable = () => mine.filter((m) => !m.draft && !gone(m));
 const numberOf = (m) => m.seq ?? (m.draft ? `D${mine.filter((x) => x.draft).indexOf(m) + 1}` : null);
-/** What the frame needs to find a note's box and restore its view: contract keys, a path and a box, never its text. */
 function noteTarget(m) {
   const n = m.note, t = { n: numberOf(m), kind: n.kind, cssPath: n.anchor.cssPath };
   if (n.rect) t.rect = { x: n.rect.x, y: n.rect.y, w: n.rect.w, h: n.rect.h };
@@ -266,14 +269,12 @@ function noteTarget(m) {
   if (n.content) t.content = n.content;
   return t;
 }
-/** Ask the frame for the visible text of each listed note's element that it has not named yet. */
 function askNames() {
   const want = mine.filter((m) => !m.parts && !m.asked);
   if (!want.length || !live()) return;
   for (const m of want) m.asked = true;
   toFrame({ type: "name", targets: want.map((m) => ({ k: m.id, ...noteTarget(m), toPath: m.note.to?.anchor?.cssPath })) });
 }
-/** Select a row: the frame restores the note's view, scrolls to it and keeps its box drawn. */
 function choose(m) {
   if (picking) setPick(null);
   chosen = m;
@@ -286,7 +287,6 @@ function unchoose(tellFrame) {
   if (tellFrame) toFrame({ type: "select", target: null });
   markChosen();
 }
-/** The rows stay in place: a click still bubbling from a row must find it in the list. */
 function markChosen() {
   for (const li of $("notes").children) {
     if (chosen && li.dataset.key === `row-${chosen.id}`) li.setAttribute("aria-current", "true");
@@ -294,7 +294,6 @@ function markChosen() {
   }
 }
 
-/** The run's sent notes from the bridge, so a reload lists them again. A note the contract refuses is left out. */
 async function loadHistory() {
   try {
     const r = await fetch("/api/notes", { headers: { "X-Notes-Token": token } });
@@ -304,31 +303,27 @@ async function loadHistory() {
       if (!e || typeof e !== "object") continue;
       const { seq, at: _at, ...note } = e;
       if (!Number.isInteger(seq) || problems(note, schema).length || mine.some((m) => m.seq === seq)) continue;
-      mine.push({ id: ++ids, note, where: where(note), seq, draft: false });
+      mine.push({ id: ++ids, note, seq, draft: false });
     }
   } catch (err) {
     console.warn("ui-feedback: the run's earlier notes were not listed", err);
   }
 }
 
-/** This tab's drafts for this run, kept in sessionStorage under the run's token so a reload lists them again. */
 let draftsKept = null;
 function restoreDrafts() {
   let tab;
   try { tab = sessionStorage; } catch (err) { console.warn("ui-feedback: no tab storage, so drafts last this load only", err); return; }
   draftsKept = draftStore(tab, token, schema);
-  for (const note of draftsKept.load()) mine.push({ id: ++ids, note, where: where(note), seq: null, draft: true });
+  for (const note of draftsKept.load()) mine.push({ id: ++ids, note, seq: null, draft: true });
 }
 
-/** Open the editor on a new note (`entry` null) or on a draft; `from` gives back the control
- *  that opened it, which gets the focus when the editor closes. */
 function openComposer(note, from, entry = null) {
   draft = note;
   editing = entry;
   opener = from;
   setPick(null);
-  if ($("panel").hidden) setPanel(true);
-  selectTab(tabs[0], false);
+  openTab(tabs[0]);
   const sent = entry?.seq != null;
   $("composer-label").textContent = entry ? `Edit ${sent ? "note" : "draft"} ${numberOf(entry)}` : "New note";
   $("picked").textContent = `${{ element: "Picked", text: "Selected", region: "Marked", move: "Arrow" }[note.kind]}: ${where(note)}`;
@@ -348,7 +343,6 @@ function closeComposer() {
 }
 const control = (key) => () => document.querySelector(`[data-key="${key}"]`);
 
-/** The composer's note with its text, or null after saying why the contract refuses it. */
 function written(verb) {
   const note = { ...draft, text: text.value.trim() };
   const found = problems(note, schema);
@@ -356,31 +350,36 @@ function written(verb) {
   return note;
 }
 
-/** Post one entry's note. "sent" gives it its seq; "offline" keeps it here for Copy all notes;
- *  "busy" posts nothing, because one post at a time keeps a second click from sending a copy. */
 async function deliver(entry) {
-  if (sending) return "busy";
+  const { got, seq, why } = await post("/api/note", entry.note);
+  if (got === "refused") say(`Not sent: ${why}.`);
+  else if (got === "offline") {
+    entry.draft = false;
+    noSession = true;
+  } else if (got === "sent") {
+    entry.seq = seq;
+    entry.draft = false;
+    shown.set(seq, "Sent");
+  }
+  return got;
+}
+async function post(path, msg) {
+  if (sending) return { got: "busy" };
   sending = true;
   let r, body;
   try {
-    r = await fetch("/api/note", {
+    r = await fetch(path, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Notes-Token": token },
-      body: JSON.stringify(entry.note),
+      body: JSON.stringify(msg),
     });
     body = await r.json();
   } catch {
-    entry.draft = false;
-    noSession = true;
-    return "offline";
+    return { got: "offline" };
   } finally {
     sending = false;
   }
-  if (!r.ok) { say(`Not sent: ${body.error || r.status}.`); return "refused"; }
-  entry.seq = body.seq;
-  entry.draft = false;
-  shown.set(body.seq, "Sent");
-  return "sent";
+  return r.ok ? { got: "sent", seq: body.seq } : { got: "refused", why: body.error || r.status };
 }
 const OFFLINE = "Not sent: no session is answering. The note is kept on this page; Copy all notes makes a block to paste to Claude.";
 
@@ -390,7 +389,7 @@ async function send() {
   if (!note) return;
   if (editing?.seq != null) return edited(editing, note.text);
   const entry = editing || { id: ++ids };
-  Object.assign(entry, { note, where: where(note), seq: null, parts: null, asked: null });
+  Object.assign(entry, { note, seq: null, parts: null, asked: null });
   const got = await deliver(entry);
   if (got === "refused" || got === "busy") return;
   if (!mine.includes(entry)) mine.push(entry);
@@ -403,7 +402,7 @@ function save() {
   const note = written("saved");
   if (!note) return;
   const entry = editing || { id: ++ids };
-  Object.assign(entry, { note, where: where(note), seq: null, draft: true, parts: null, asked: null });
+  Object.assign(entry, { note, seq: null, draft: true, parts: null, asked: null });
   if (!mine.includes(entry)) mine.push(entry);
   if (!editing) opener = control(`edit-${entry.id}`);
   filter = "all";
@@ -438,8 +437,6 @@ function remove(entry) {
   say("Draft deleted.");
 }
 
-/** Move or resize a region: the composer's draft ("draft") or a listed note's, in region mode from its box, once
- *  the frame shows the note's own view. */
 function reshape(target) {
   const m = target === "draft" ? { note: draft } : target;
   toFrame({ type: "select", target: noteTarget(m) });
@@ -448,7 +445,6 @@ function reshape(target) {
   reshaping = target;
   say("Drag the box to move it, or its edges and corners to resize it; or move it with the arrow keys (Shift+arrows resize) and press Enter. Esc keeps it where it was.");
 }
-/** A reshaped region's anchor, rect and elements replace the note's; a sent note's change goes to the session. */
 async function reshaped(note) {
   const target = reshaping;
   setPick(null);
@@ -464,36 +460,18 @@ async function reshaped(note) {
   toFrame({ type: "release" });
   if (target.seq !== null && (await deliverNaming("change", { change: target.seq, ...moved }, "moved", "keeps its region")) !== "sent") return;
   target.note = { ...target.note, ...moved };
-  target.where = where(target.note);
   target.parts = target.asked = null;
   render();
   choose(target);
   document.querySelector(`[data-key="reshape-${target.id}"]`)?.focus();
-  say(target.seq !== null ? `Note ${target.seq}'s region moved; Claude is told.` : "The region moved.");
+  say(target.seq === null ? "The region moved." : `Note ${target.seq}'s region moved; Claude is told.`);
 }
-/** Post an event naming a sent note to /api/note/<path>: a region's change, an edit or a withdraw;
- *  "sent" once the session's log has it. */
 async function deliverNaming(path, msg, verb, kept) {
-  if (sending) return "busy";
-  sending = true;
-  let r, body;
-  try {
-    r = await fetch(`/api/note/${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Notes-Token": token },
-      body: JSON.stringify(msg),
-    });
-    body = await r.json();
-  } catch {
-    say(`Not ${verb}: no session is answering, so note ${msg[path]} ${kept}.`);
-    return "offline";
-  } finally {
-    sending = false;
-  }
-  if (!r.ok) { say(`Not ${verb}: ${body.error || r.status}.`); return "refused"; }
-  return "sent";
+  const { got, why } = await post(`/api/note/${path}`, msg);
+  if (got === "offline") say(`Not ${verb}: no session is answering, so note ${msg[path]} ${kept}.`);
+  else if (got === "refused") say(`Not ${verb}: ${why}.`);
+  return got;
 }
-/** A sent note's new text replaces its own here and in the session's log, under the same seq. */
 async function edited(entry, words) {
   if ((await deliverNaming("edit", { edit: entry.seq, text: words }, "edited", "keeps its text")) !== "sent") return;
   entry.note = { ...entry.note, text: words };
@@ -501,7 +479,6 @@ async function edited(entry, words) {
   closeComposer();
   say(`Note ${entry.seq} edited; Claude is told.`);
 }
-/** Take a sent note back: the session is told, and the list shows it withdrawn, not pending. */
 async function withdraw(entry) {
   if ((await deliverNaming("withdraw", { withdraw: entry.seq }, "withdrawn", "stays sent")) !== "sent") return;
   entry.withdrawn = true;
@@ -512,7 +489,6 @@ async function withdraw(entry) {
   say(`Note ${entry.seq} withdrawn; Claude is told.`);
 }
 
-/** Show or hide the notes popover over the mockup; the frame keeps its size. The Notes button stays, and gets the focus back when the popover closes. */
 function setPanel(open) {
   $("panel").hidden = !open;
   $("dock").setAttribute("aria-expanded", String(open));
@@ -520,7 +496,6 @@ function setPanel(open) {
   if (open) { placePanel(); tabs.find((t) => t.getAttribute("aria-selected") === "true").focus(); }
   else $("dock").focus();
 }
-/** The popover opens above the bar, at its end, or at its start when the person moves it there. */
 function placePanel() {
   const r = $("bar").getBoundingClientRect(), s = document.documentElement.style;
   s.setProperty("--bar-top", `${Math.round(innerHeight - r.top + 10)}px`);
@@ -540,7 +515,6 @@ placePanel();
 addEventListener("resize", placePanel);
 if (window.ResizeObserver) new ResizeObserver(placePanel).observe($("bar"));
 const bar = $("bar"), cues = bar.querySelectorAll("[data-edge]");
-/** Show a chevron at each end of the bar that hides tools; a tap on one scrolls the bar a screen that way. */
 function showEdges() {
   const hides = edges(bar.scrollLeft, bar.scrollWidth, bar.clientWidth);
   for (const c of cues) c.hidden = !hides[c.dataset.edge];
@@ -575,51 +549,35 @@ function setMarkers(on) {
 }
 setMarkers(markersShown);
 
-/** One prototype-notes block holding every note written on this page; a backtick is escaped, so no
- *  note can end the fence. The session imports it with notes-bridge.sh import. */
 function copyAll() {
-  closeMenus();
-  $("copy-button").focus();
-  if ($("panel").hidden) setPanel(true);
-  selectTab(tabs[0], false);
-  const notes = mine.filter((m) => !m.draft && !gone(m));
+  leaveCopyMenu();
+  openTab(tabs[0]);
+  const notes = copyable();
   if (!notes.length) return say("No notes on this page yet; a draft goes in once it is sent.");
   const body = JSON.stringify({ notes: notes.map((m) => m.note) }, null, 1).replace(/`/g, "\\u0060");
   const block = "```prototype-notes\n" + body + "\n```\n";
-  $("block").value = block;
-  $("copyout").hidden = false;
-  $("block").select();
-  const done = () => say(`Copied ${notes.length} note(s). Paste the block to Claude.`);
-  const manual = () => say("Select the block below and copy it, then paste it to Claude.");
-  if (navigator.clipboard) navigator.clipboard.writeText(block).then(done, manual);
-  else manual();
+  copyFrom("block", "copyout", block,
+    () => say(`Copied ${notes.length} note(s). Paste the block to Claude.`),
+    () => say("Select the block below and copy it, then paste it to Claude."));
 }
 
-/** The mockup's copy-out terminator text, asked of the frame; only the one reply to an ask is copied, as text. */
 let wantChosen = false;
 function askChosen() {
-  closeMenus();
-  $("copy-button").focus();
+  leaveCopyMenu();
   wantChosen = true;
   toFrame({ type: "copy-out" });
 }
 function copyChosen(m) {
   wantChosen = false;
-  if ($("panel").hidden) setPanel(true);
-  selectTab(tabs[0], false);
+  openTab(tabs[0]);
   if (typeof m.text !== "string") return say("The mockup's copy-out function gave nothing, so nothing was copied; see the mockup's console.");
   const text = chosenFrom(m);
   if (text === null) return say("The mockup's chosen design is not plain text of at most 8000 characters, so nothing was copied.");
-  $("block").value = text;
-  $("copyout").hidden = false;
-  $("block").select();
-  const done = () => say("Copied the chosen design. Paste it to Claude.");
-  const manual = () => say("Select the text below and copy it, then paste it to Claude.");
-  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, manual);
-  else manual();
+  copyFrom("block", "copyout", text,
+    () => say("Copied the chosen design. Paste it to Claude."),
+    () => say("Select the text below and copy it, then paste it to Claude."));
 }
 
-/** A row rebuilt between a press and its release gets no click, so a render during a press in the list waits for the click. */
 let pressed = false, stale = false;
 const release = () => {
   pressed = false;
@@ -701,19 +659,16 @@ function buildSentRow(seq, ours, byseq) {
   return li;
 }
 function buildUnsentRow(m) {
+  const actions = reshapeActions(m);
   if (m.draft) {
-    return buildNoteItem({
-      num: numberOf(m), name: readerName(m.note, m.parts), words: m.note.text, status: ["Draft, not sent", "s-draft"], on: viewWords(m.note), reply: null,
-      actions: [
-        makeButton("Edit", `edit-${m.id}`, () => openComposer(m.note, control(`edit-${m.id}`), m)),
-        makeButton("Delete", `delete-${m.id}`, () => remove(m)),
-        makeButton("Send", `send-${m.id}`, () => sendDrafts([m]), "primary"),
-        ...reshapeActions(m),
-      ],
-      entry: m,
-    });
+    actions.unshift(
+      makeButton("Edit", `edit-${m.id}`, () => openComposer(m.note, control(`edit-${m.id}`), m)),
+      makeButton("Delete", `delete-${m.id}`, () => remove(m)),
+      makeButton("Send", `send-${m.id}`, () => sendDrafts([m]), "primary"),
+    );
   }
-  return buildNoteItem({ num: null, name: readerName(m.note, m.parts), words: m.note.text, status: ["Not sent: use Copy all notes", "s-draft"], on: viewWords(m.note), reply: null, actions: reshapeActions(m), entry: m });
+  const status = [m.draft ? "Draft, not sent" : "Not sent: use Copy all notes", "s-draft"];
+  return buildNoteItem({ num: numberOf(m), name: readerName(m.note, m.parts), words: m.note.text, status, on: viewWords(m.note), reply: null, actions, entry: m });
 }
 function render() {
   if (pressed) { stale = true; return; }
@@ -742,7 +697,7 @@ function render() {
   $("notes").replaceChildren(...(filter === "draft" ? draftRows : filter === "sent" ? sentRows : [...sentRows, ...unsent]));
   $("empty").hidden = counts.all > 0;
   $("count").textContent = String(counts.all);
-  $("copy-count").textContent = String(counts.sent + unsent.length - drafts.length - mine.filter((m) => m.seq !== null && gone(m)).length);
+  $("copy-count").textContent = String(copyable().length);
   $("dock").setAttribute("aria-label", `Notes, ${counts.all}`);
   $("drafts").textContent = drafts.length ? `${drafts.length} draft${drafts.length > 1 ? "s" : ""} not sent.` : "";
   $("sendall").hidden = !drafts.length;
@@ -761,8 +716,7 @@ function handleReadyMessage(m) {
 function handleMarkerMessage(m) {
   const entry = mine.find((x) => (x.seq !== null || x.draft) && numberOf(x) === m.n);
   if (!entry) return;
-  if ($("panel").hidden) setPanel(true);
-  selectTab(tabs[0], false);
+  openTab(tabs[0]);
   filter = "all";
   render();
   choose(entry);
@@ -770,31 +724,29 @@ function handleMarkerMessage(m) {
   row?.scrollIntoView({ block: "nearest" });
   row?.focus();
 }
+function openOrRefuse(note, button, clear, refusal) {
+  if (note) return openComposer(note, () => button);
+  toFrame({ type: clear });
+  say(refusal);
+}
 function handleRegionMessage(m) {
   if (picking !== "region") return;
   const note = noteFrom(m, "region");
   if (reshaping) reshaped(note);
-  else if (note) openComposer(note, () => buttons.region);
-  else { toFrame({ type: "release" }); say("That region cannot carry a note: the element around it is outside the note contract."); }
+  else openOrRefuse(note, buttons.region, "release", "That region cannot carry a note: the element around it is outside the note contract.");
 }
 function handlePinnedMessage(m) {
   if (picking !== "element") return;
-  const note = noteFrom(m, "element");
-  if (note) openComposer(note, () => buttons.element);
-  else { toFrame({ type: "release" }); say("That element cannot carry a note: its tag or path is outside the note contract. Pick its parent."); }
+  openOrRefuse(noteFrom(m, "element"), buttons.element, "release", "That element cannot carry a note: its tag or path is outside the note contract. Pick its parent.");
 }
 function handleMoveMessage(m) {
   if (picking !== "move") return;
-  const note = noteFrom(m, "move");
-  if (note) openComposer(note, () => buttons.move);
-  else { toFrame({ type: "clear-arrow" }); say("That arrow cannot carry a note: the element to move is outside the note contract. Pick its parent."); }
+  openOrRefuse(noteFrom(m, "move"), buttons.move, "clear-arrow", "That arrow cannot carry a note: the element to move is outside the note contract. Pick its parent.");
 }
 function handleSelectedMessage(m) {
   if (!wantText) return;
   wantText = false;
-  const note = m.none ? null : noteFrom(m, "text");
-  if (note) openComposer(note, () => $("quote"));
-  else { toFrame({ type: "release" }); say("Select some text in the mockup first, then press Text (T)."); }
+  openOrRefuse(m.none ? null : noteFrom(m, "text"), $("quote"), "release", "Select some text in the mockup first, then press Text (T).");
 }
 const FRAME_HANDLERS = {
   escape: () => setPick(null),
@@ -827,9 +779,10 @@ addEventListener("message", (e) => {
   else if (Object.hasOwn(FRAME_HANDLERS, m.type)) FRAME_HANDLERS[m.type](m);
 });
 
-buttons.element.addEventListener("click", () => setPick(picking === "element" ? null : "element"));
-buttons.region.addEventListener("click", () => setPick(picking === "region" ? null : "region"));
-buttons.move.addEventListener("click", () => setPick(picking === "move" ? null : "move"));
+const togglePick = (kind) => setPick(picking === kind ? null : kind);
+buttons.element.addEventListener("click", () => togglePick("element"));
+buttons.region.addEventListener("click", () => togglePick("region"));
+buttons.move.addEventListener("click", () => togglePick("move"));
 $("quote").addEventListener("click", askText);
 $("send").addEventListener("click", send);
 $("save").addEventListener("click", save);
@@ -841,7 +794,7 @@ $("cancel").addEventListener("click", closeComposer);
 $("copy").addEventListener("click", copyAll);
 $("copy-chosen").addEventListener("click", askChosen);
 $("copy-config").addEventListener("click", copyConfig);
-$("copy-values").addEventListener("click", () => { closeMenus(); $("copy-button").focus(); if ($("panel").hidden) setPanel(true); selectTab(tabs[1], false); copyConfig(); });
+$("copy-values").addEventListener("click", () => { leaveCopyMenu(); openTab(tabs[1]); copyConfig(); });
 $("side").addEventListener("click", () => setSide($("panel").dataset.side === "start" ? "end" : "start"));
 $("vprev").addEventListener("click", () => stepVariant(-1));
 $("vnext").addEventListener("click", () => stepVariant(1));
@@ -870,9 +823,9 @@ function shortcut(key) {
   if (key === "n") setPanel($("panel").hidden);
   else if (key === "m") setMarkers(!markersShown);
   else if (!ready) return false;
-  else if (key === "p") setPick(picking === "element" ? null : "element");
-  else if (key === "r") setPick(picking === "region" ? null : "region");
-  else if (key === "a") setPick(picking === "move" ? null : "move");
+  else if (key === "p") togglePick("element");
+  else if (key === "r") togglePick("region");
+  else if (key === "a") togglePick("move");
   else if (key === "t") askText();
   else return false;
   return true;

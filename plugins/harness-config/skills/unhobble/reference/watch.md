@@ -7,7 +7,9 @@ would not change behavior, the content is derivable, or it restates the obvious)
 a watch; `audit-instructions` clears that tier on its normal criteria. A protected-class rule
 never enters a watch. Name the class and stop.
 
-A watch is the only route to a permanent consequential deletion, whether the rule came from an
+A watch is this skill's route to a permanent consequential deletion; the other is a before/after eval
+of the governed behavior that shows no loss. Prefer the eval where one can exercise the situation. A
+watch applies whether the rule came from an
 audit or from a strip's undefended surface. It runs inside an experiment. When none is open, start
 one for the single rule: mint an experiment id, create the dedicated experiment branch, and write `manifest.json` and an empty
 `stumbles.md` under `.claude/unhobble/<experiment-id>/` as Phase 1 does ([snapshot.md](snapshot.md) steps 1 and 4; see State), with
@@ -38,5 +40,5 @@ The deletion is warranted when the qualifying-session count is met and the attri
 after same-cause aggregation, is zero. The commit that makes the removal permanent cites the watch
 the way a restoring commit cites its ledger rows. Present the closed watch and wait for
 confirmation before the removal is kept. A closed watch with
-zero attributed rows is what clears the consequential tier. Until that citation exists, the tier
-is not clear, and silence is not a warrant.
+zero attributed rows clears the consequential tier, as does the eval. Until one of them is cited, the
+tier is not clear, and silence is not a warrant.

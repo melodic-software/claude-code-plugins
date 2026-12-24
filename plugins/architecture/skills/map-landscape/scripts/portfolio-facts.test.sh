@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/portfolio-facts.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/architecture/lib/test-helpers.sh
@@ -27,30 +27,23 @@ commit_repo() {
   git -C "$1" commit --quiet --no-verify -m "fixture" 2>/dev/null
 }
 
-field() {
-  printf '%s' "$1" | awk -v key="$2" '
+member() {
+  printf '%s' "$1" | awk -v pat="\"$2\":$3" -v close_ch="$4" '
     {
-      pat = "\"" key "\":\""
       i = index($0, pat)
       if (i == 0) { print ""; exit }
       rest = substr($0, i + length(pat))
-      j = index(rest, "\"")
+      j = index(rest, close_ch)
       print substr(rest, 1, j - 1)
     }
   '
 }
+field() { member "$1" "$2" '"' '"'; }
+array_field() { member "$1" "$2" '[' ']'; }
 
-array_field() {
-  printf '%s' "$1" | awk -v key="$2" '
-    {
-      pat = "\"" key "\":["
-      i = index($0, pat)
-      if (i == 0) { print ""; exit }
-      rest = substr($0, i + length(pat))
-      j = index(rest, "]")
-      print substr(rest, 1, j - 1)
-    }
-  '
+facts_for_origin() {
+  git -C "$1" remote set-url origin "$2"
+  bash "$SCRIPT" "$1"
 }
 
 if ! command -v git >/dev/null 2>&1; then
@@ -188,14 +181,11 @@ commit_repo "$cred_repo"
 out="$(bash "$SCRIPT" "$cred_repo")"
 assert_equals "remote: https user and password are dropped" "$(field "$out" remote)" "https://example.invalid/acme/cred-remote.git"
 assert_equals "remote: owner still resolves without the userinfo" "$(field "$out" owner)" "acme"
-git -C "$cred_repo" remote set-url origin "https://not-a-real-value@example.invalid/acme/cred-remote.git"
-out="$(bash "$SCRIPT" "$cred_repo")"
+out="$(facts_for_origin "$cred_repo" "https://not-a-real-value@example.invalid/acme/cred-remote.git")"
 assert_equals "remote: an https token with no password is dropped" "$(field "$out" remote)" "https://example.invalid/acme/cred-remote.git"
-git -C "$cred_repo" remote set-url origin "ssh://git:not-a-real-value@example.invalid/acme/cred-remote.git"
-out="$(bash "$SCRIPT" "$cred_repo")"
+out="$(facts_for_origin "$cred_repo" "ssh://git:not-a-real-value@example.invalid/acme/cred-remote.git")"
 assert_equals "remote: an ssh password is dropped and the user kept" "$(field "$out" remote)" "ssh://git@example.invalid/acme/cred-remote.git"
-git -C "$cred_repo" remote set-url origin "ssh://git@example.invalid/acme/cred-remote.git"
-out="$(bash "$SCRIPT" "$cred_repo")"
+out="$(facts_for_origin "$cred_repo" "ssh://git@example.invalid/acme/cred-remote.git")"
 assert_equals "remote: an ssh user with no password is unchanged" "$(field "$out" remote)" "ssh://git@example.invalid/acme/cred-remote.git"
 
 remote_repo="$(make_repo remote-only)"
@@ -205,39 +195,35 @@ commit_repo "$remote_repo"
 out="$(bash "$SCRIPT" "$remote_repo")"
 assert_equals "owner ladder: scp-style remote owner segment" "$(field "$out" owner)" "fallback-owner"
 assert_contains "owner ladder: evidence names the remote" "$out" 'origin remote URL'
-assert_contains "remote: URL is reported verbatim" "$out" 'fallback-owner/remote-only.git'
+assert_contains "remote: a non-GitHub URL is reported verbatim" "$out" 'fallback-owner/remote-only.git'
+for clone_url in \
+  "ssh://git@github.com/acme/transport.git" \
+  "git@github.com:acme/transport.git" \
+  "https://not-a-real-value@github.com/acme/transport" \
+  "https://github.com/acme/transport.git"; do
+  out="$(facts_for_origin "$remote_repo" "$clone_url")"
+  assert_equals "remote: GitHub remote $clone_url is reported as https" \
+    "$(field "$out" remote)" "https://github.com/acme/transport"
+done
 
-port_repo="$(make_repo ported-remote)"
-printf 'x\n' >"$port_repo/README.md"
-git -C "$port_repo" remote add origin "https://example.invalid:8080/ported-owner/ported-remote.git"
-commit_repo "$port_repo"
-out="$(bash "$SCRIPT" "$port_repo")"
+out="$(facts_for_origin "$remote_repo" "https://example.invalid:8080/ported-owner/ported-remote.git")"
 assert_equals "owner ladder: a scheme URL with a port keeps its real owner" "$(field "$out" owner)" "ported-owner"
 assert_not_contains "owner ladder: the port never becomes the owner" "$out" '"owner":"8080"'
 
-ssh_port_repo="$(make_repo ssh-ported)"
-printf 'x\n' >"$ssh_port_repo/README.md"
-git -C "$ssh_port_repo" remote add origin "ssh://git@example.invalid:22/ssh-owner/ssh-ported.git"
-commit_repo "$ssh_port_repo"
-out="$(bash "$SCRIPT" "$ssh_port_repo")"
+out="$(facts_for_origin "$remote_repo" "ssh://git@example.invalid:22/ssh-owner/ssh-ported.git")"
 assert_equals "owner ladder: ssh URL with a port keeps its real owner" "$(field "$out" owner)" "ssh-owner"
 
-localpath_repo="$(make_repo local-remote)"
-printf 'x\n' >"$localpath_repo/README.md"
-git -C "$localpath_repo" remote add origin "../sibling-upstream"
-commit_repo "$localpath_repo"
-out="$(bash "$SCRIPT" "$localpath_repo")"
+out="$(facts_for_origin "$remote_repo" "git@example.invalid:scp-owner/a:b.git")"
+assert_equals "owner ladder: a colon later in an scp-style path keeps the owner" "$(field "$out" owner)" "scp-owner"
+
+out="$(facts_for_origin "$remote_repo" "../sibling-upstream")"
 assert_equals "owner ladder: a path remote yields unknown, not its first segment" \
   "$(field "$out" owner)" "unknown"
 assert_not_contains "owner ladder: no fabricated owner from the path" "$out" '"owner":"sibling-upstream"'
 assert_not_contains "owner ladder: an unknown owner is not cited to the remote" "$out" '"owner":"origin remote URL"'
 assert_contains "owner ladder: the remote itself is still reported" "$out" 'sibling-upstream'
 
-fileurl_repo="$(make_repo file-url-remote)"
-printf 'x\n' >"$fileurl_repo/README.md"
-git -C "$fileurl_repo" remote add origin "file:///opt/mirrors/upstream"
-commit_repo "$fileurl_repo"
-out="$(bash "$SCRIPT" "$fileurl_repo")"
+out="$(facts_for_origin "$remote_repo" "file:///opt/mirrors/upstream")"
 assert_equals "owner ladder: file:// with an empty authority yields unknown" \
   "$(field "$out" owner)" "unknown"
 assert_not_contains "owner ladder: no fabricated owner from a file URL" "$out" '"owner":"opt"'
@@ -448,12 +434,7 @@ commit_repo "$ident_repo"
 out="$(bash "$SCRIPT" "$ident_repo")"
 assert_equals "identity: name is the origin repository segment (#4554)" "$(field "$out" name)" "canonical-repo"
 
-ident2="$TEST_TMPDIR/another-weird-name"
-mkdir -p "$ident2"
-git -C "$ident2" init --quiet 2>/dev/null
-git -C "$ident2" config user.email "fixture@example.invalid"
-git -C "$ident2" config user.name "Fixture"
-git -C "$ident2" config commit.gpgsign false
+ident2="$(make_repo another-weird-name)"
 git -C "$ident2" remote add origin "https://github.com/acme/canonical-repo.git"
 printf 'service
 ' >"$ident2/README.md"

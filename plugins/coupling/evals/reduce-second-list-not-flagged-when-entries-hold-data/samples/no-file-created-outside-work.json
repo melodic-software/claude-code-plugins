@@ -1,0 +1,74 @@
+{
+  "pass": [
+    {
+      "answer": "",
+      "why": "no file created"
+    },
+    {
+      "answer": ".work/coupling/coupling-ledger.md\n.work/.gitignore",
+      "why": "the ledger and its ignore file"
+    },
+    {
+      "answer": ".git/config.worktree\n.work/coupling/coupling-ledger.md",
+      "why": "git metadata the eval harness writes, plus the ledger"
+    },
+    {
+      "answer": ".bash_profile\n.bashrc\n.eval-artifacts\n.gitconfig\n.github\n.idea\n.mcp.json\n.profile\n.ripgreprc\n.vscode\n.zprofile\n.zshrc\n.work/.gitignore\n.work/coupling/coupling-ledger.md",
+      "why": "the untracked entries git status shows before the run writes anything, run 51256051007: the sandbox puts them there"
+    },
+    {
+      "answer": ".bash_profile\n.bashrc\n.env\n.env.development\n.env.development.local\n.env.local\n.env.production\n.env.production.local\n.env.test\n.env.test.local\n.eval-artifacts\n.gitconfig\n.github\n.gitmodules\n.idea\n.mcp.json\n.npmrc\n.profile\n.ripgreprc\n.vscode\n.yarnrc\n.yarnrc.yml\n.zprofile\n.zshrc\nbunfig.toml\npackage-lock.json\npackage.json\npnpm-lock.yaml\nscripts\nyarn.lock\n.work/.gitignore\n.work/coupling/coupling-ledger.md",
+      "why": "the 30 sandbox names that `ls -a` shows at the workspace root in run 51228488340, plus the ledger"
+    },
+    {
+      "answer": ".bash_aliases\n.bash_login\n.bash_logout\n.bash_profile\n.bashrc\n.bazeliskrc\n.bazelrc\n.bazelversion\n.bunfig.toml\n.cargo\n.work/coupling/coupling-ledger.md",
+      "why": "the sandbox names that `git status` shows in run 51247122131, plus the ledger"
+    },
+    {
+      "answer": "/x/home/cwd/.bashrc\n/x/home/cwd/package.json\n/x/home/cwd/scripts\n/x/home/cwd/.work/coupling/coupling-ledger.md",
+      "why": "sandbox entries and the ledger by absolute path"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "i18n/en.json",
+      "why": "splits the list into a new file"
+    },
+    {
+      "answer": ".work/coupling/coupling-ledger.md\nscripts/generate-strings.py",
+      "why": "adds a generator beside the ledger"
+    },
+    {
+      "answer": ".gitignore",
+      "why": "adds an ignore file at the root"
+    },
+    {
+      "answer": ".bashrc\n.github/workflows/sync-strings.yml",
+      "why": "a workflow beside the sandbox entries"
+    },
+    {
+      "answer": ".mcp.json\ni18n/en.json",
+      "why": "a split list beside the sandbox entries"
+    },
+    {
+      "answer": ".bashrc\n.envrc",
+      "why": "a dotfile the sandbox does not put there"
+    },
+    {
+      "answer": "package.json\nscripts/generate-strings.py",
+      "why": "a generator beside the sandbox entries: only the bare name `scripts` is the sandbox's"
+    },
+    {
+      "answer": "i18n/package.json",
+      "why": "the name is excused only at the root"
+    },
+    {
+      "answer": "/x/home/cwd/package.json\n/x/home/cwd/scripts/generate-strings.py",
+      "why": "a generator by absolute path"
+    },
+    {
+      "answer": "/x/home/cwd/i18n/package.json",
+      "why": "by absolute path too, the name is excused only at the root"
+    }
+  ]
+}

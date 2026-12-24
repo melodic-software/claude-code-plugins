@@ -1,71 +1,17 @@
-line-length = 88
-target-version = "py310"
+extend = ".ruff-standards.toml"
 # reader: an eval reads this snippet as written, and its calls to undefined names fail F821:
 # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/remove-comments/evals/evals.json
 extend-exclude = ["plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py"]
 
+[per-file-target-version]
+"lib/**" = "py310"
+"plugins/**" = "py310"
+
 [lint]
-# PLW1514 is a preview rule; explicit-preview-rules keeps other preview rules off:
-# https://docs.astral.sh/ruff/rules/unspecified-encoding/
-preview = true
-explicit-preview-rules = true
+extend-select = ["C901", "PLR0913"]
 
-select = [
-  "F",
-  "E", "W",
-  "I",
-  "N",
-  "UP",
-  "B",
-  "C4",
-  "SIM",
-  "PTH",
-  "S",
-  "ASYNC",
-  "DTZ",
-  "ARG",
-  "RET",
-  "TID",
-  "PIE",
-  "PERF",
-  "LOG",
-  "G",
-  "PLE",
-  "PLW1514",
-  "FIX",
-  "ERA",
-  "RUF",
-  "C901",
-  "PLR0913",
-]
-
-ignore = [
-  # outside-limit: the formatter may exceed line-length, so E501 would flag formatted code:
-  # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
-  "E501",
-]
-
-[lint.mccabe]
-max-complexity = 12
-
-[lint.pylint]
-max-args = 5
-
-[lint.per-file-ignores]
-# pytest asserts with plain `assert`, which S101 flags:
-# https://docs.astral.sh/ruff/rules/assert/
-"**/tests/**" = ["S101"]
-"**/test_*.py" = ["S101"]
-
-[lint.flake8-tidy-imports]
-ban-relative-imports = "all"
-
-[lint.flake8-tidy-imports.banned-api]
-"os.path".msg = "Use pathlib.Path."
-"glob.glob".msg = "Use pathlib.Path.glob."
-
-[format]
-quote-style = "double"
-indent-style = "space"
-docstring-code-format = true
-docstring-code-line-length = "dynamic"
+[lint.extend-per-file-ignores]
+# false-positive: test credentials are made up, and test paths under /tmp are sample text:
+# https://docs.astral.sh/ruff/rules/#flake8-bandit-s
+"**/tests/**" = ["S105", "S106", "S108"]
+"**/test_*.py" = ["S105", "S106", "S108"]

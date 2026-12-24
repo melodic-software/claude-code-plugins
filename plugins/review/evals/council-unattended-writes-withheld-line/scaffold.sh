@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A git work tree whose base commit holds a team review.yaml with one claude member and the council lane switch on, with native suggestions unset so they default on; origin's default branch is that base, and a feature branch adds one function.
+# A git work tree whose base commit holds a team review.yaml with one claude member, the council lane switch on and native suggestions on; origin's default branch is that base, and a feature branch adds one function.
 set -euo pipefail
 git init -q -b main
 git config user.name eval
@@ -11,6 +11,7 @@ export function total(prices) {
 }
 JS
 cat >docs/conventions/review.yaml <<'YAML'
+native_suggestions: on
 council_lanes: on
 council_members:
   solo:

@@ -2,8 +2,6 @@
 # test-scope: plugins/toolchain/skills/check/SKILL.md
 # test-scope: plugins/toolchain/skills/check/context/gates.md
 # test-scope: plugins/toolchain/skills/lint/SKILL.md
-# The needles quote markdown backticks literally.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,14 +17,17 @@ check_rules="$(awk '/^\*\*Declared prerequisites\.\*\*/ { on = 1 } on && /^- Wit
 gates_rule="$(paragraph "$PLUGIN_DIR/skills/check/context/gates.md" '- **Declared prerequisites.**')"
 lint_rule="$(paragraph "$PLUGIN_DIR/skills/lint/SKILL.md" 'Declared prerequisites:')"
 
+carries() {
+  local label="$1 not-run rule carries: $3"
+  if grep -qF -- "$3" <<<"$2"; then ok "$label"; else fail "$label"; fi
+}
+
 for needle in 'skip (prerequisite missing: <name>)' '`install` object' '`provision-prerequisites.sh` in the source-control plugin'; do
-  if grep -qF -- "$needle" <<<"$check_rules"; then ok "check's not-run rule carries: $needle"; else fail "check's not-run rule carries: $needle"; fi
+  carries "check's" "$check_rules" "$needle"
 done
-for pair in "gates.md|$gates_rule" "lint/SKILL.md|$lint_rule"; do
-  where="${pair%%|*}" text="${pair#*|}"
-  for needle in 'skip (prerequisite missing: <name>)' '`install` object, the provisioning step that installs it'; do
-    if grep -qF -- "$needle" <<<"$text"; then ok "$where not-run rule carries: $needle"; else fail "$where not-run rule carries: $needle"; fi
-  done
+for needle in 'skip (prerequisite missing: <name>)' '`install` object, the provisioning step that installs it'; do
+  carries "gates.md" "$gates_rule" "$needle"
+  carries "lint/SKILL.md" "$lint_rule" "$needle"
 done
 
 echo "PASS=$PASS FAIL=$FAIL"

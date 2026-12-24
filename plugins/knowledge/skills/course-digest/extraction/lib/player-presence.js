@@ -1,36 +1,21 @@
 /**
- * Check whether an element matching `selector` exists on the page.
- *
- * `selector` is handed to `page.evaluate` as an argument rather than closed
- * over: the callback is serialized into the browser context, where this
- * module's bindings do not exist.
- *
  * @param {import('playwright').Page} page
  * @param {string} selector
- * @returns {Promise<boolean>} false when the page evaluation rejects
+ * @returns {Promise<boolean>}
  */
 export async function hasPlayerElement(page, selector) {
   return page.evaluate((sel) => !!document.querySelector(sel), selector).catch(() => false);
 }
 
 /**
- * The configured video-player selector, falling back to an adapter default.
- *
- * @param {import('./types.js').PlatformConfig} platformCfg
- * @param {string} defaultSelector
- * @param {{ optionalConfig?: boolean }} [options] `optionalConfig: true` reads
- *   the config optionally, so a nullish `platformCfg` yields `defaultSelector`;
- *   the default reads it directly, so a nullish `platformCfg` raises a
- *   TypeError.
- * @returns {string}
+ * @param {import('playwright').Page} page
+ * @param {string} url
+ * @param {string} selector
+ * @returns {Promise<boolean>}
  */
-export function resolvePlayerSelector(
-  platformCfg,
-  defaultSelector,
-  { optionalConfig = false } = {},
-) {
-  const configured = optionalConfig
-    ? platformCfg?.videoPlayerSelector
-    : platformCfg.videoPlayerSelector;
-  return configured ?? defaultSelector;
+export async function openAndCheckPlayer(page, url, selector) {
+  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 15000 }).catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(2000);
+  return hasPlayerElement(page, selector);
 }

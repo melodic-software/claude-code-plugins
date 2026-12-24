@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,44 +8,8 @@ SCRIPT="$SCRIPT_DIR/nested-agents-check.sh"
 # shellcheck source=plugins/harness-memory/scripts/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3 in: $2" ;;
-  esac
-}
-
-make_repo() {
-  unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR GIT_CONFIG
-  mkdir -p "$1"
-  (
-    cd "$1" && git init -q &&
-      git config user.email "test@example.com" &&
-      git config user.name "test" &&
-      git config commit.gpgsign false &&
-      git config tag.gpgsign false &&
-      git config core.hooksPath /dev/null &&
-      git commit -q --allow-empty -m init
-  ) || {
-    printf 'FAIL: fixture repo setup failed: %s\n' "$1" >&2
-    exit 1
-  }
-}
-
-commit_all() {
-  (cd "$1" && git add -A && git commit -q -m "${2:-fixture}") || {
-    printf 'FAIL: fixture commit failed in %s\n' "$1" >&2
-    exit 1
-  }
-}
-
-rc=0
-OUT=$(bash "$SCRIPT" --help) || rc=$?
-assert_eq "--help exits 0" 0 "$rc"
-assert_contains "--help prints usage" "$OUT" "Usage:"
-rc=0
-bash "$SCRIPT" --bogus >/dev/null 2>&1 || rc=$?
-assert_eq "a bad argument exits 2" 2 "$rc"
+assert_help "$SCRIPT"
+assert_cmd_exit "a bad argument exits 2" 2 bash "$SCRIPT" --bogus
 NOREPO="$TEST_TMPDIR/norepo"
 mkdir -p "$NOREPO"
 rc=0
@@ -246,6 +210,15 @@ assert_contains "only an exact fixtures segment is excluded" "$OUT" "FAIL [N1]: 
 OUT=$(cd "$FIX" && bash "$SCRIPT" --count)
 assert_eq "--count excludes the fixture trees" "2" "$OUT"
 
+ABOVE="$TEST_TMPDIR/above/repo"
+make_repo "$ABOVE"
+mkdir -p "$ABOVE/pkg"
+printf 'nested\n' >"$ABOVE/pkg/AGENTS.md"
+commit_all "$ABOVE"
+printf '# Notes, no import\n' >"$TEST_TMPDIR/above/CLAUDE.md"
+OUT=$(cd "$ABOVE" && bash "$SCRIPT")
+assert_contains "a non-importing CLAUDE.md above the repository blocks a nested AGENTS.md" "$OUT" "FAIL [N1]: pkg/AGENTS.md"
+
 rc=0
 OUT=$(cd "$TEST_TMPDIR" && bash "$SCRIPT" --repo "$FIX" --json --unattended) || rc=$?
 assert_eq "--repo --json --unattended exits 0" 0 "$rc"
@@ -276,20 +249,10 @@ assert_eq "--json with an unreadable index still exits 0" 0 "$rc"
 assert_handoff_valid "--json with an unreadable index is a valid gap envelope" "$OUT"
 assert_eq "--json with an unreadable index reports status gap" "gap index-unreadable 0" \
   "$(jq -r '"\(.status) \(.gaps[0].code) \(.candidates | length)"' <<<"$OUT")"
-rc=0
-bash "$SCRIPT" --repo "$CORRUPT" >/dev/null 2>&1 || rc=$?
-assert_eq "an unreadable index exits 1 rather than reporting clean" 1 "$rc"
-rc=0
-bash "$SCRIPT" --repo "$CORRUPT" --count >/dev/null 2>&1 || rc=$?
-assert_eq "--count with an unreadable index exits 1" 1 "$rc"
-rc=0
-bash "$SCRIPT" --repo "$TEST_TMPDIR/missing" --json >/dev/null 2>&1 || rc=$?
-assert_eq "--repo on a missing directory exits 2" 2 "$rc"
-rc=0
-bash "$SCRIPT" --repo >/dev/null 2>&1 || rc=$?
-assert_eq "--repo without a value exits 2" 2 "$rc"
-rc=0
-bash "$SCRIPT" --json --count >/dev/null 2>&1 || rc=$?
-assert_eq "--json with --count exits 2" 2 "$rc"
+assert_cmd_exit "an unreadable index exits 1 rather than reporting clean" 1 bash "$SCRIPT" --repo "$CORRUPT"
+assert_cmd_exit "--count with an unreadable index exits 1" 1 bash "$SCRIPT" --repo "$CORRUPT" --count
+assert_cmd_exit "--repo on a missing directory exits 2" 2 bash "$SCRIPT" --repo "$TEST_TMPDIR/missing" --json
+assert_cmd_exit "--repo without a value exits 2" 2 bash "$SCRIPT" --repo
+assert_cmd_exit "--json with --count exits 2" 2 bash "$SCRIPT" --json --count
 
 report_and_exit

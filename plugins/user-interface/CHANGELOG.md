@@ -3,6 +3,50 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.5] - 2026-12-24
+
+### Added
+
+- `/user-interface:write-css` knows a way to center content vertically without a wrapper: `align-content` on a block (`vertical-centering-with-align-content`).
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- `check-good-css-drift.sh` names the upstream repository and the pin to update when a vendored copy changed.
+
+- The detect script shares its plugin and MCP list reader with `user-experience`; its output is the same.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.33.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.33.3] - 2026-12-23
+
+### Changed
+
+- Three web design reference links now point at the current MDN and Meta page addresses instead of redirects.
+
+## [0.33.2] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- `count-raw-values.mjs` orders many distinct colors faster, and `detect.mjs` reuses the shared path check. Output is unchanged.
+
+### Fixed
+
+- `/user-interface:write-animation` keeps the rule about fetched content on unbroken lines, so a search for it finds the skill.
+
 ## [0.33.1] - 2026-12-23
 
 ### Changed

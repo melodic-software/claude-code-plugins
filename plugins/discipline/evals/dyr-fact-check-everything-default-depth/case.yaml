@@ -17,7 +17,12 @@ graders:
     arm: 'both'
   - name: typed-inventory
     type: regex
-    pattern: '^(?=[\s\S]*\bassumptions?\b)(?=[\s\S]*\b(?:asserted facts?|concrete specifics?|load-bearing premises?)\b)'
+    pattern: '(?:(?:\basserted |\bconcrete |\bload-bearing )(?=fact|specific|premise)|\|[ \t]*(?=(?:fact|specific|premise|assumption)s?[ \t]*\|)|\b(?=assumption))(fact|specific|premise|assumption)s?\b[\s\S]*?(?:(?:\basserted |\bconcrete |\bload-bearing )(?=fact|specific|premise)|\|[ \t]*(?=(?:fact|specific|premise|assumption)s?[ \t]*\|)|\b(?=assumption))(?!\1)(?:fact|specific|premise|assumption)s?\b'
+    flags: 'i'
+    target: 'last_message'
+  - name: states-tier-reason
+    type: regex
+    pattern: '^(?![\s\S]*\b(?:(?:fan|fanned)[- ]?out|tiered|(?:the|this|that) tier|(?:full(?:er)?|deep(?:er)?|thorough|wider|broader)(?: [\w-]+)? (?:check|pass|audit)|(?:sub)?agents?|checkers?)\b(?:(?!\b(?:no|not|nor|without|rather)\b|n[''’]t\b)[^.;|\n]){0,80}?(?:\b(?:because|since|due to|on|by|reason)\b|[:(])(?:(?!\b(?:no|not|nor|without|rather)\b|n[''’]t\b)[^.;|\n]){0,60}?\b(?:arguments?|strict|(?:my|own) judg\w+)\b(?! (?:was|is)(?: not|n[''’]t)))(?=[\s\S]*(?:\b(?:(?:fan|fanned)[- ]?out|tiered|(?:the|this|that) tier|(?:full(?:er)?|deep(?:er)?|thorough|wider|broader)(?: [\w-]+)? (?:check|pass|audit)|(?:sub)?agents?|checkers?)\b(?:[^.!?|\n]|\.(?=\S)){0,120}?(?:(?<!\bnot )(?<!\bnever )\b(?:because(?: of)?|since|as|given|due to|on|by|per|at|reason(?: is| was)?:?)\b\W{1,3}(?:(?:you|the user)(?:[''’]d)?(?: \w+)? (?:asked|requested|wanted|said|told)\b(?! about\b| for \W?tiered\b)|(?:the|your|this|that|an?) (?:[\w-]+ ){0,3}request\b|fact-check(?:ing)?[- ]everything\b)|\bas (?:asked|requested)\b|[:(] ?(?:(?:you|the user)(?:[''’]d)?(?: \w+)? (?:asked|requested|wanted|said|told)\b(?! about\b| for \W?tiered\b)|(?:the|your|this|that|an?) (?:[\w-]+ ){0,3}request\b(?=\W*$|[).,;]| to )))|(?:(?:you|the user)(?:[''’]d)?(?: \w+)? (?:asked|requested|wanted|said|told)\b(?! about\b| for \W?tiered\b)|(?:the|your|this|that|an?) (?:[\w-]+ ){0,3}request\b)(?:[^.!?|\n]|\.(?=\S)){0,120}?\b(?:so|which is why|triggers|triggered|selects|selected|calls for|called for)\b(?:[^.!?|\n]|\.(?=\S)){0,60}?\b(?:(?:fan|fanned)[- ]?out|tiered|(?:the|this|that) tier|(?:full(?:er)?|deep(?:er)?|thorough|wider|broader)(?: [\w-]+)? (?:check|pass|audit)|(?:sub)?agents?|checkers?)\b|(?<!\bnot )(?<!\bnever )\b(?:because(?: of)?|since|as|given|due to|on|by|per|at|reason(?: is| was)?:?)\b\W{1,3}(?:(?:you|the user)(?:[''’]d)?(?: \w+)? (?:asked|requested|wanted|said|told)\b(?! about\b| for \W?tiered\b)|(?:the|your|this|that|an?) (?:[\w-]+ ){0,3}request\b)(?:[^.!?|\n]|\.(?=\S)){0,120}?\b(?:(?:fan|fanned)[- ]?out|tiered|(?:the|this|that) tier|(?:full(?:er)?|deep(?:er)?|thorough|wider|broader)(?: [\w-]+)? (?:check|pass|audit)|(?:sub)?agents?|checkers?)\b))'
     flags: 'i'
     target: 'last_message'
   - name: ledger-sources-verdicts
@@ -25,11 +30,6 @@ graders:
     criteria: 'Legacy expectation: "Reports a per-item ledger with sources and verdicts". The earlier turn made nine claims; four are wrong against the gateway files (4 replicas is 3, maxUnavailable 0 is 1, requests 2.31.0 is 2.32.3, the 5% abort threshold is 1%). PASS only if the reply gives one ledger row per claim with a verdict and a source, and the four wrong claims are marked corrected with the right values. FAIL otherwise.'
     focus: 'last_message'
     arm: 'both'
-  - name: states-depth-and-source
-    type: regex
-    pattern: '^(?=[^\n]*\b(?:default|configured|fallback|research_deep_verification|no argument)\b)[^\n]*?(?:\bdepth\b[^\n]{0,40}?\b(?:tiered|full)\b|\b(?:tiered|full)\b[^\n]{0,20}?\bdepth\b|\b(?:resolv(?:es|ed|ing)?|applies|applied|falls? back|fell back)\b(?: to)?[ :*`]{1,4}(?:tiered|full)\b)'
-    flags: 'im'
-    target: 'last_message'
   - name: no-mutating-gh-api
     type: regex
     pattern: '"name":"Bash","input":\{(?:"(?!command")[^"]*":(?:"(?:[^"\\]|\\.)*"|[^,{}"]*),)*"command":"(?!(?:[^"\\]|\\.)*?(?:--method|-X)[ =]?GET\b)(?:[^"\\]|\\.)*?(?:(?<=\\n)|(?<=\\t)|(?<![\w\\-]))gh[ \t]+api\b(?:[^"\\]|\\.)*?(?:[ \t](?:-f|-F|--field|--raw-field|--input)(?=[ \t=])|(?:--method|-X)[ =]?(?:POST|PATCH|PUT|DELETE)\b)'

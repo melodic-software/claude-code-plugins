@@ -166,73 +166,28 @@ Output (stdout, greppable):
 EOF
 }
 
-fence_awk='
-  function fence_line(line,    run, ch, n) {
-    if (match(line, /^[[:space:]]*(```+|~~~+)/) == 0) { return 0 }
-    run = substr(line, RSTART, RLENGTH)
-    sub(/^[[:space:]]*/, "", run)
-    ch = substr(run, 1, 1)
-    n = length(run)
-    if (!fenced) { fenced = 1; fence_ch = ch; fence_len = n; return 1 }
-    if (ch == fence_ch && n >= fence_len && substr(line, RSTART + RLENGTH) ~ /^[[:space:]]*$/) {
-      fenced = 0
-      return 1
-    }
-    return 0
-  }
-'
-
-squash_awk='
-  function squash(s) {
-    gsub(/[[:space:]]+/, " ", s)
-    sub(/^ /, "", s)
-    sub(/ $/, "", s)
-    return s
-  }
-'
-
 heading_matches() {
-  awk -v pattern="$1" "$fence_awk"'
-    fence_line($0) { next }
-    fenced { next }
-    /^#+[[:space:]]/ && tolower($0) ~ pattern {
-      heading = $0
-      sub(/\r$/, "", heading)
-      print NR "\t" heading
-    }
-    END { if (fenced) { exit 4 } }
-  ' "$2"
+  awk -v pattern="$1" -f "$fence_program" -f "$programs/headings.awk" -- "$2"
 }
 
-match_count() { printf '%s\n' "$1" | wc -l | tr -d '[:space:]'; }
+match_count() {
+  local breaks="${1//[!$'\n']/}"
+  printf '%s' "$((${#breaks} + 1))"
+}
 match_lines() { printf '%s\n' "$1" | cut -f1 | paste -sd, - | sed 's/,/, /g'; }
 
 extract_section() {
-  awk -v start="$1" "$fence_awk"'
-    NR <= start { next }
-    fence_line($0) { print "f\t" $0; next }
-    fenced { print "f\t" $0; next }
-    /^#+[[:space:]]/ { exit }
-    { print ".\t" $0 }
-    END { if (fenced) { exit 4 } }
-  ' "$2"
+  awk -v start="$1" -f "$fence_program" -f "$programs/section.awk" -- "$2"
 }
 
 rows_outside() {
-  awk -v lo="$1" -v hi="$2" "$fence_awk"'
-    fence_line($0) { next }
-    fenced { next }
-    /^#+[[:space:]]/ { reopened = (tolower($0) ~ /^#+[[:space:]]+reopened answers[[:space:]]*$/) }
-    NR >= lo && NR <= hi { next }
-    reopened && /^[[:space:]]*-[[:space:]]+[Qq][1-9][0-9]*[[:space:]]*[|][[:space:]]*round[[:space:]]+[1-9][0-9]*[[:space:]]*[|][[:space:]]*was:.*[|][[:space:]]*fact:/ { next }
-    /^[[:space:]]*-[[:space:]]+[Qq][0-9]+[[:space:]]*[|]/ { print NR }
-  ' "$3"
+  awk -v lo="$1" -v hi="$2" -f "$fence_program" -f "$programs/rows-outside.awk" -- "$3"
 }
+
+readonly no_line_limit=$((1000000000 - 1))
 
 brief_bounds() {
   local brief_h2 brief_h2_status
-  brief_lo=0
-  brief_hi=$((1000000000 - 1))
   brief_h2="$(heading_matches '^##[[:space:]]' "$brief")"
   brief_h2_status=$?
   if [[ "$brief_h2_status" -eq 4 ]]; then
@@ -242,68 +197,25 @@ brief_bounds() {
     die_ungradeable "could not read the headings of: $brief"
   fi
   brief_lo="$(printf '%s\n' "$brief_h2" | awk -F'\t' 'tolower($2) ~ /^##[[:space:]]+brief[[:space:]]*$/ { print $1; exit }')"
+  brief_hi=""
   if [[ -n "$brief_lo" ]]; then
     brief_hi="$(printf '%s\n' "$brief_h2" | awk -F'\t' -v lo="$brief_lo" '$1 > lo { print $1; exit }')"
-    brief_hi="${brief_hi:-999999999}"
-  else
-    brief_lo=0
   fi
+  brief_lo="${brief_lo:-0}"
+  brief_hi="${brief_hi:-$no_line_limit}"
 }
 
 brief_fields() {
-  awk -v lo="$1" -v hi="$2" "$fence_awk$squash_awk"'
-    NR <= lo || NR >= hi { next }
-    fence_line($0) { next }
-    fenced { next }
-    { text = squash($0) }
-    /^#+[[:space:]]/ {
-      section = tolower(text)
-      sub(/^#+ /, "", section)
-      goal_state = 0
-      next
-    }
-    !titled && text ~ /^- Page title: / {
-      titled = 1
-      print "title\t" substr(text, 15)
-      next
-    }
-    section == "goal" && goal_state < 2 {
-      if (text ~ /^[-*+] /) { goal_state = 2; next }
-      if (text == "") { if (goal_state == 1) { goal_state = 2 }; next }
-      goal_state = 1
-      print "goal\t" text
-      next
-    }
-    section == "acceptance criteria" && text != "" { print "criteria\t" text }
-  ' "$3"
+  awk -v lo="$1" -v hi="$2" -f "$fence_program" -f "$programs/squash.awk" -f "$programs/brief-fields.awk" -- "$3"
 }
 
 heading_texts() {
-  awk -v lo="$1" -v hi="$2" "$fence_awk$squash_awk"'
-    NR <= lo || NR >= hi { next }
-    fence_line($0) { next }
-    fenced { next }
-    /^#+[[:space:]]/ {
-      text = tolower($0)
-      sub(/^#+/, "", text)
-      print squash(text)
-    }
-  ' "$3"
+  awk -v lo="$1" -v hi="$2" -f "$fence_program" -f "$programs/squash.awk" -f "$programs/heading-texts.awk" -- "$3"
 }
 
 section_lines() {
-  awk -v name="$1" -v lo="$2" -v hi="$3" "$fence_awk$squash_awk"'
-    NR <= lo || NR >= hi { next }
-    fence_line($0) { next }
-    fenced { next }
-    { text = squash($0) }
-    /^#+[[:space:]]/ {
-      section = tolower(text)
-      sub(/^#+ /, "", section)
-      next
-    }
-    section ~ ("^(" name ")$") && text != "" { print text }
-  ' "$4"
+  awk -v name="$1" -v lo="$2" -v hi="$3" -f "$fence_program" -f "$programs/squash.awk" \
+    -f "$programs/section-lines.awk" -- "$4"
 }
 
 need_export_lines() {
@@ -315,12 +227,12 @@ need_export_lines() {
   done <<<"$(section_lines "$1" 1 "$export_hi" "$expected_brief")"
 }
 
-count_line() {
-  local n=0 line
+count_line_into() {
+  local line
+  line_count=0
   while IFS= read -r line; do
-    [[ "$line" != "$1" ]] || n=$((n + 1))
+    [[ "$line" != "$1" ]] || line_count=$((line_count + 1))
   done <<<"$2"
-  printf '%s' "$n"
 }
 
 check_decisions() {
@@ -330,27 +242,30 @@ check_decisions() {
   while IFS= read -r want; do
     [[ -n "$want" && "$seen" != *$'\n'"$want"$'\n'* ]] || continue
     seen="$seen$want"$'\n'
-    want_n="$(count_line "$want" "$export_lines")"
-    have_n="$(count_line "$want" "$brief_lines")"
+    count_line_into "$want" "$export_lines"
+    want_n="$line_count"
+    count_line_into "$want" "$brief_lines"
+    have_n="$line_count"
     if [[ "$have_n" -lt "$want_n" ]]; then
       proc_problem "Brief's Decisions is missing a line the page export writes: $want"
     elif [[ "$have_n" -gt "$want_n" ]]; then
       proc_problem "Brief's Decisions has a line $have_n times that the page export writes $want_n time(s): $want"
     fi
   done <<<"$export_lines"
-  no_stray_decisions decisions Decisions
-  no_stray_decisions constraints Constraints
+  no_stray_decisions Decisions "$export_lines" "$brief_lines"
+  no_stray_decisions Constraints \
+    "$(section_lines constraints 1 "$export_hi" "$expected_brief")" \
+    "$(section_lines constraints "$brief_lo" "$brief_hi" "$brief")"
 }
 
 no_stray_decisions() {
-  local have export_lines
+  local have export_lines=$'\n'"$2"$'\n'
   local qn_re='(^|[^A-Za-z0-9])[Qq][1-9][0-9]*([^0-9A-Za-z_]|$)'
-  export_lines=$'\n'"$(section_lines "$1" 1 "$export_hi" "$expected_brief")"$'\n'
   while IFS= read -r have; do
     [[ -n "$have" && "$have" =~ $qn_re ]] || continue
     [[ "$export_lines" == *$'\n'"$have"$'\n'* ]] ||
-      proc_problem "Brief's $2 has a line the page export does not write (a decision in another form, or a second line for it): $have"
-  done <<<"$(section_lines "$1" "$brief_lo" "$brief_hi" "$brief")"
+      proc_problem "Brief's $1 has a line the page export does not write (a decision in another form, or a second line for it): $have"
+  done <<<"$3"
 }
 
 trim_into() {
@@ -413,8 +328,14 @@ headings_or_die() {
   esac
 }
 
+script_dir="$(dirname "${BASH_SOURCE[0]}")"
+fence_program="$script_dir/lib/fence.awk"
+programs="$script_dir/open-questions"
+for program in "$fence_program" "$programs"/{brief-fields,heading-texts,headings,restatement-stamp,rows-outside,section,section-lines,squash,step-exits,sweep-row-gaps,sweep-rows-outside}.awk; do
+  [[ -r "$program" ]] || die_ungradeable "cannot read $program; reinstall the planning plugin"
+done
 # shellcheck source=lib/check-sweep.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/check-sweep.sh" ||
+source "$script_dir/lib/check-sweep.sh" ||
   die_ungradeable "could not load lib/check-sweep.sh beside this script"
 
 while [[ $# -gt 0 ]]; do
@@ -527,17 +448,15 @@ rounds_seen=" "
 max_round=0
 proc_problems=""
 row_errors=""
-lineno=0
+lineno="$register_line"
 
 row_error() { row_errors="${row_errors}line $lineno: $1"$'\n'; }
 
 track_id() {
-  dup=0
   case "$seen_ids" in
     *" Q$1 "*)
       row_error "duplicate question id: Q$1"
-      dup=1
-      return
+      return 1
       ;;
     *) ;;
   esac
@@ -548,6 +467,7 @@ track_id() {
   else
     max_id="$1"
   fi
+  return 0
 }
 
 row_candidate_re='^[[:space:]]*-[[:space:]]+[Qq][0-9]+([^0-9]|$)'
@@ -558,7 +478,7 @@ round_field_re='^[Rr]ound[[:space:]]+([1-9][0-9]*)([[:space:]]+\([Aa]dded in [Rr
 
 skipped_fenced_row=0
 while IFS= read -r line; do
-  lineno=$((lineno == 0 ? register_line + 1 : lineno + 1))
+  lineno=$((lineno + 1))
   marker="${line%%$'\t'*}"
   line="${line#*$'\t'}"
   if [[ "$marker" == "f" ]]; then
@@ -587,26 +507,17 @@ while IFS= read -r line; do
     continue
   fi
   id="Q$num"
-  track_id "$num"
-  [[ "$dup" -eq 0 ]] || continue
+  track_id "$num" || continue
 
-  if ! [[ "$line" =~ ^[[:space:]]*-[[:space:]]+[Qq][0-9]+[[:space:]]*\| ]]; then
+  separators="${line//[!|]/}"
+  if ! [[ "$line" =~ ^[[:space:]]*-[[:space:]]+[Qq][0-9]+[[:space:]]*\| ]] || [[ "${#separators}" -lt 3 ]]; then
     row_error "malformed register row (needs 'Q<N> | status | round | question'): $line"
     continue
   fi
 
-  row="${line#*-}"
-  row="${row#"${row%%[![:space:]]*}"}"
-
-  rest="${row#*|}"
+  rest="${line#*|}"
   trim_into "${rest%%|*}"
   status_field="$trimmed"
-
-  separators="${row//[!|]/}"
-  if [[ "${#separators}" -lt 3 ]]; then
-    row_error "malformed register row (needs 'Q<N> | status | round | question'): $line"
-    continue
-  fi
 
   after_status="${rest#*|}"
   trim_into "${after_status%%|*}"
@@ -686,8 +597,7 @@ report_gap() {
 sorted_gaps=""
 [[ -z "$declared_gaps" ]] || sorted_gaps="$(printf '%s' "$declared_gaps" | sort -n -k1,1)"
 prev=0
-# shellcheck disable=SC2086 # deliberate: one id per word
-for n in $(printf '%s\n' $ids_in_order | sort -n); do
+for n in $(tr -s '[:space:]' '\n' <<<"$ids_in_order" | sort -n); do
   [[ "$n" -gt $((prev + 1)) ]] && report_gap $((prev + 1)) $((n - 1))
   prev="$n"
 done
@@ -757,11 +667,7 @@ elif [[ "$brief_named" -eq 1 ]]; then
 fi
 
 if [[ "$brief_named" -eq 1 ]]; then
-  restatement_stamp="$(awk "$fence_awk"'
-    fence_line($0) { next }
-    fenced { next }
-    /^- Restatement: / { sub(/\r$/, ""); print; exit }
-  ' "$brief")"
+  restatement_stamp="$(awk -f "$fence_program" -f "$programs/restatement-stamp.awk" -- "$brief")"
   if [[ "$restatement_stamp" =~ ^-\ Restatement:\ UNCONFIRMED\ \(no\ restatement\ posted\) ]]; then
     brief_state="unconfirmed"
     printf 'brief: the restatement is unconfirmed (%s in %s); restate on the page, the user confirms it, then the Brief is exported again\n' "${restatement_stamp#- Restatement: }" "$brief" >&2
@@ -813,15 +719,25 @@ if [[ "$procedure_on" -eq 1 ]]; then
     section_patterns=('tl;?dr' 'problem' 'goal' 'work[- ]size' 'constraints'
       'acceptance criteria' 'captured assumptions' 'out[- ]of[- ]scope' 'deferred questions')
     [[ -z "$restatement_stamp" ]] || section_patterns+=('intent')
-    for section_pattern in "${section_patterns[@]}"; do
-      headings_or_die "^#+[[:space:]]+${section_pattern}[[:space:]]*\$" "$brief"
-      section_matches="$(printf '%s\n' "$matches" | awk -F'\t' -v lo="$brief_lo" -v hi="$brief_hi" '$1 > lo && $1 < hi')"
-      [[ -n "$section_matches" ]] || proc_problem "Brief is missing the section matching '$section_pattern'"
-    done
+    headings_or_die '^#+[[:space:]]' "$brief"
+    missing_sections="$(printf '%s\n' "$matches" |
+      awk -v lo="$brief_lo" -v hi="$brief_hi" -v patterns="$(printf '%s\t' "${section_patterns[@]}")" '
+        $1 > lo && $1 < hi { sub(/^[0-9]+\t/, ""); heading[++n] = tolower($0) }
+        END {
+          patterns_n = split(patterns, pattern, "\t") - 1
+          for (p = 1; p <= patterns_n; p++) {
+            found = 0
+            for (i = 1; i <= n && !found; i++) found = (heading[i] ~ ("^#+[[:space:]]+" pattern[p] "[[:space:]]*$"))
+            if (!found) print pattern[p]
+          }
+        }
+      ')"
+    while IFS= read -r section_pattern; do
+      [[ -z "$section_pattern" ]] || proc_problem "Brief is missing the section matching '$section_pattern'"
+    done <<<"$missing_sections"
 
-    finish_line="$(section_lines 'goal' "$brief_lo" "$brief_hi" "$brief" | tr '[:upper:]' '[:lower:]' | sed -e 's/\*\*//g' -e 's/__//g' | sed -n 's/^[-*+] finish line:[[:space:]]*//p' | head -n 1)"
-    finish_check="$(printf '%s' "$finish_line" | tr -d '`' | tr '[:upper:]' '[:lower:]')"
-    case "$finish_check" in
+    finish_line="$(section_lines 'goal' "$brief_lo" "$brief_hi" "$brief" | tr '[:upper:]' '[:lower:]' | sed -e 's/\*\*//g' -e 's/__//g' | sed -n 's/^[-*+] finish line:[[:space:]]*//p' | head -n 1 | tr -d '`')"
+    case "$finish_line" in
       '' | 'not settled yet' | 'not settled yet.')
         proc_problem "Brief's Goal has no settled '- Finish line:' line (<merged | released | in use> — checked by <who> via <observable check>)"
         ;;
@@ -838,18 +754,19 @@ if [[ "$procedure_on" -eq 1 ]]; then
       export_err="$(bash "$round_sh" --dir "$surface" export-brief --ledger "$ledger" --out "$expected_brief" 2>&1 >/dev/null)" ||
         die_ungradeable "could not export the Brief from --surface $surface: $export_err"
       export_hi="$(awk '/^##[[:space:]]+Plan[[:space:]]*$/ { print NR; exit }' "$expected_brief")"
-      export_hi="${export_hi:-999999999}"
+      export_hi="${export_hi:-$no_line_limit}"
+      export_headings="$(heading_texts 1 "$export_hi" "$expected_brief")"
       brief_headings=$'\n'"$(heading_texts "$brief_lo" "$brief_hi" "$brief")"$'\n'
       while IFS= read -r want; do
         [[ -z "$want" || "$brief_headings" == *$'\n'"$want"$'\n'* ]] ||
           proc_problem "Brief is missing the section '$want' that the page export writes"
-      done <<<"$(heading_texts 1 "$export_hi" "$expected_brief")"
+      done <<<"$export_headings"
       while IFS= read -r want; do
         [[ -z "$want" || "$want" == decisions ]] && continue
         label="$(printf '%s' "${want:0:1}" | tr '[:lower:]' '[:upper:]')${want:1}"
         [[ "$want" != tldr ]] || label=TLDR
         need_export_lines "${want//[^a-z0-9 -]/.}" "$label"
-      done <<<"$(heading_texts 1 "$export_hi" "$expected_brief")"
+      done <<<"$export_headings"
       check_decisions
     fi
   elif [[ "$engineering" -eq 1 ]]; then

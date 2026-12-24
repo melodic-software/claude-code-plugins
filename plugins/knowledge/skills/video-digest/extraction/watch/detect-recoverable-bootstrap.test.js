@@ -22,12 +22,6 @@ function mkTmp(prefix) {
   return dir;
 }
 
-/**
- * A fresh temp workDir holding the mp4/vtt/info.json trio recovery requires.
- *
- * @param {string} vttName
- * @returns {string}
- */
 function makeWorkDir(vttName) {
   const workDir = mkTmp("video-extraction-");
   fs.writeFileSync(path.join(workDir, "video.mp4"), "x");
@@ -44,17 +38,20 @@ function makeFrameAndSheetDirs() {
   return { framesDir, sheetsDir };
 }
 
-/**
- * A fresh temp slice dir whose run-state/watch.json carries the given state.
- *
- * @param {object} watchState
- * @returns {string}
- */
 function makeSliceDir(watchState) {
   const tmp = mkTmp("detect-recover-");
   fs.mkdirSync(path.join(tmp, "run-state"));
   fs.writeFileSync(path.join(tmp, "run-state", "watch.json"), JSON.stringify(watchState));
   return tmp;
+}
+
+function makeRecoverableSlice({ workDir = makeWorkDir("captions.vtt"), ...state } = {}) {
+  const { framesDir, sheetsDir } = makeFrameAndSheetDirs();
+  return makeSliceDir({
+    phases: {},
+    ...state,
+    tempSession: { workDir, framesDir, contactSheetsDir: sheetsDir },
+  });
 }
 
 describe("detectRecoverableBootstrap", () => {
@@ -71,11 +68,7 @@ describe("detectRecoverableBootstrap", () => {
   });
 
   it("detects recoverable temp artifacts", () => {
-    const { framesDir, sheetsDir } = makeFrameAndSheetDirs();
-    const tmp = makeSliceDir({
-      phases: {},
-      tempSession: { workDir: makeWorkDir("captions.vtt"), framesDir, contactSheetsDir: sheetsDir },
-    });
+    const tmp = makeRecoverableSlice();
 
     const result = detectRecoverableBootstrap(tmp);
     expect(result.recoverable).toBe(true);
@@ -85,11 +78,7 @@ describe("detectRecoverableBootstrap", () => {
   });
 
   it("names the launcher by absolute path and passes the plugin's own data dir", () => {
-    const { framesDir, sheetsDir } = makeFrameAndSheetDirs();
-    const tmp = makeSliceDir({
-      phases: {},
-      tempSession: { workDir: makeWorkDir("captions.vtt"), framesDir, contactSheetsDir: sheetsDir },
-    });
+    const tmp = makeRecoverableSlice();
     const knowledgeData = "/var/fixture/claude/plugins/data/knowledge-melodic-software";
 
     vi.stubEnv("CLAUDE_PLUGIN_DATA", knowledgeData);
@@ -98,7 +87,7 @@ describe("detectRecoverableBootstrap", () => {
         formatRecoverCommand(tmp),
       );
       expect(match).not.toBeNull();
-      const [, launcher, dataDir] = /** @type {RegExpExecArray} */ (match);
+      const [, launcher, dataDir] = match;
       expect(path.isAbsolute(launcher)).toBe(true);
       expect(launcher.endsWith("/skills/video-digest/extraction/run.mjs")).toBe(true);
       expect(fs.existsSync(launcher)).toBe(true);
@@ -112,25 +101,14 @@ describe("detectRecoverableBootstrap", () => {
   });
 
   it("accepts an auto-caption-only workDir (*-orig.vtt)", () => {
-    const { framesDir, sheetsDir } = makeFrameAndSheetDirs();
-    const tmp = makeSliceDir({
-      phases: {},
-      tempSession: {
-        workDir: makeWorkDir("captions.en-orig.vtt"),
-        framesDir,
-        contactSheetsDir: sheetsDir,
-      },
-    });
+    const tmp = makeRecoverableSlice({ workDir: makeWorkDir("captions.en-orig.vtt") });
 
     expect(detectRecoverableBootstrap(tmp).recoverable).toBe(true);
   });
 
   it("offers recovery for a ranged slice, which re-applies the recorded offset", () => {
-    const { framesDir, sheetsDir } = makeFrameAndSheetDirs();
-    const tmp = makeSliceDir({
-      phases: {},
+    const tmp = makeRecoverableSlice({
       timeRange: { fromSec: 3600, toSec: 4800, offsetSec: 3600, cut: "keyframe" },
-      tempSession: { workDir: makeWorkDir("captions.vtt"), framesDir, contactSheetsDir: sheetsDir },
     });
 
     expect(detectRecoverableBootstrap(tmp).recoverable).toBe(true);
@@ -138,14 +116,8 @@ describe("detectRecoverableBootstrap", () => {
   });
 
   it("is not recoverable when workDir is gone even if frames+sheets survive", () => {
-    const { framesDir, sheetsDir } = makeFrameAndSheetDirs();
-    const tmp = makeSliceDir({
-      phases: {},
-      tempSession: {
-        workDir: path.join(os.tmpdir(), "video-extraction-gone-9999"),
-        framesDir,
-        contactSheetsDir: sheetsDir,
-      },
+    const tmp = makeRecoverableSlice({
+      workDir: path.join(os.tmpdir(), "video-extraction-gone-9999"),
     });
 
     const result = detectRecoverableBootstrap(tmp);
@@ -159,11 +131,7 @@ describe("run.mjs hands its child only the resolved data dir", () => {
   const codex = "/var/fixture/claude/plugins/data/codex-openai-codex";
 
   function recoverCommandVia(launcherArgs) {
-    const { framesDir, sheetsDir } = makeFrameAndSheetDirs();
-    const slice = makeSliceDir({
-      phases: {},
-      tempSession: { workDir: makeWorkDir("captions.vtt"), framesDir, contactSheetsDir: sheetsDir },
-    });
+    const slice = makeRecoverableSlice();
     const result = spawnSync(
       process.execPath,
       [launcher, ...launcherArgs, "watch/detect-recoverable-bootstrap.js", slice, "--json"],

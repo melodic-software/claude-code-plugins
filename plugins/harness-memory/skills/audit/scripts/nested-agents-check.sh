@@ -4,6 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/imports.sh
 source "$SCRIPT_DIR/lib/imports.sh"
+# shellcheck source=lib/agents-md.sh
+source "$SCRIPT_DIR/lib/agents-md.sh"
 # shellcheck source=lib/handoff.sh
 source "$SCRIPT_DIR/lib/handoff.sh"
 HANDOFF_SCRIPT="skills/audit/scripts/nested-agents-check.sh"
@@ -95,13 +97,8 @@ nested_agents() {
       if (n < 2) next
       if (seg[n] != "AGENTS.md") next
       for (i = 1; i < n; i++) {
-        if (seg[i] == ".claude" || seg[i] == ".codex" || seg[i] == ".cursor" ||
-            seg[i] == ".gemini" ||
-            seg[i] ~ /^((exact|external|private|readonly|remove)_)*dot_(claude|codex|cursor|gemini)$/ ||
-            seg[i] == ".github" || seg[i] == "node_modules" ||
-            seg[i] == "vendor" || seg[i] == ".git" ||
-            seg[i] == "fixtures" || seg[i] == "__fixtures__" ||
-            seg[i] == "evals" || seg[i] == "testdata") next
+        if (seg[i] ~ /^(\.(claude|codex|cursor|gemini|github|git)|node_modules|vendor|fixtures|__fixtures__|evals|testdata)$/ ||
+            seg[i] ~ /^((exact|external|private|readonly|remove)_)*dot_(claude|codex|cursor|gemini)$/) next
       }
       print
     }
@@ -109,19 +106,21 @@ nested_agents() {
 }
 
 is_unwired() {
-  local agents="$1" dir want entry blocked=1
-  dir="$(dirname "$agents")"
+  local agents="$1" dir parent want entry blocked=0
+  dir="$PWD/$(dirname "$agents")"
   want="$(il_realpath "$agents")"
   while :; do
     for entry in "$dir/CLAUDE.md" "$dir/.claude/CLAUDE.md" "$dir/CLAUDE.local.md"; do
       [[ -f "$entry" ]] || continue
-      blocked=0
       il_reaches "$entry" "$want" && return 1
+      [[ "$entry" == "$dir/.claude/CLAUDE.md" ]] && agents_md_is_user_root "$dir/.claude" && continue
+      blocked=1
     done
-    [[ "$dir" == "." ]] && break
-    dir="$(dirname "$dir")"
+    parent="$(dirname "$dir")"
+    [[ "$parent" == "$dir" ]] && break
+    dir="$parent"
   done
-  return "$blocked"
+  ((blocked))
 }
 
 finding_line() {
@@ -151,7 +150,7 @@ fi
 
 if [[ "$mode" == "json" ]]; then
   candidates=""
-  for agents in "${findings[@]}"; do
+  for agents in ${findings[@]+"${findings[@]}"}; do
     candidates+="${candidates:+,}$(handoff_from_line "$(finding_line "$agents")")"
   done
   handoff_envelope "$HANDOFF_SCRIPT" "$(handoff_repo_identity "$repo_root")" "$candidates" "" 1

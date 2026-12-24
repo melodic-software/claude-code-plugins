@@ -86,16 +86,17 @@ async function main() {
 
     await go(ann, TEXT);
     await go(bo, TEXT);
+    const requestId = async text => {
+      await until(owner, t => (window.Core.state.requests || []).some(r => r.text === t), text, 4000);
+      return owner.evaluate(t => (window.Core.state.requests || []).find(r => r.text === t)?.id, text);
+    };
     await ann.evaluate(t => window.Core.request("Q2", "ask", t), ASK);
     const state = page => page.evaluate(() => ({ open: document.querySelector(".vf-cltoggle").getAttribute("aria-expanded"), body: !document.querySelector(".vf-clbody").hidden,
       fresh: document.querySelector(".vf-clnew").hidden ? "" : document.querySelector(".vf-clnew").textContent, counts: document.querySelector(".vf-clcounts").textContent }));
     await until(ann, () => /1 waiting/.test(document.querySelector(".vf-clcounts")?.textContent));
     const s1 = await state(ann);
     ok("with a request waiting, the Claude section is folded to its head by default", s1.open === "false" && !s1.body && /1 waiting/.test(s1.counts), JSON.stringify(s1));
-    const reqId = await owner.evaluate(async t => {
-      for (let i = 0; i < 40 && !(window.Core.state.requests || []).some(r => r.text === t); i++) await new Promise(r => setTimeout(r, 100));
-      return (window.Core.state.requests || []).find(r => r.text === t)?.id;
-    }, ASK);
+    const reqId = await requestId(ASK);
     await owner.evaluate(id => window.Core.requestAct(id, "run"), reqId);
     await until(owner, id => window.Core.snapshot().requests.find(r => r.id === id)?.status.kind === "running", reqId);
     s.apply(A.dir, [{ op: "result", qid: "Q2", request: reqId, kind: "ask", summary: ANSWER, sources: [], report: "", used: [{ name: "discovery:research", type: "skill" }], why: "Outside comparison." }]);
@@ -123,10 +124,7 @@ async function main() {
     ok("the card reads \"You asked\", the ask, a 1px line, then \"Claude\" and the answer", card.askLbl === "You asked" && card.ansLbl === "Claude" && card.rule === "1px" && card.order, JSON.stringify(card));
     ok("ask and answer text have the same computed font-size", card.askFs === card.ansFs, JSON.stringify(card));
     await ann.evaluate(t => window.Core.request("Q2", "ask", t), ASK2);
-    const req2 = await owner.evaluate(async t => {
-      for (let i = 0; i < 40 && !(window.Core.state.requests || []).some(r => r.text === t); i++) await new Promise(r => setTimeout(r, 100));
-      return (window.Core.state.requests || []).find(r => r.text === t)?.id;
-    }, ASK2);
+    const req2 = await requestId(ASK2);
     await owner.evaluate(id => window.Core.requestAct(id, "run"), req2);
     ok("a running request shows its progress line under \"Claude\"", await until(ann, t => {
       const li = [...document.querySelectorAll(".vf-threq")].find(x => x.textContent.includes(t));
@@ -173,10 +171,8 @@ async function main() {
     await until(ann, () => !document.querySelector(".vf-lock").hidden, null, 10000);
     await bo.evaluate(() => window.Core.suggest("Q3", "Put it on the left."));
     ok("Bo's only suggestion on the locked question shows on Ann's page", await until(ann, () => document.querySelectorAll(".vf-slist > li").length === 1, null, 10000));
-    const sugId = await owner.evaluate(async () => {
-      for (let i = 0; i < 40 && !(window.Core.snapshot().suggestions?.Q3 || []).length; i++) await new Promise(r => setTimeout(r, 100));
-      return window.Core.snapshot().suggestions.Q3[0]?.id;
-    });
+    await until(owner, () => (window.Core.snapshot().suggestions?.Q3 || []).length > 0, null, 4000);
+    const sugId = await owner.evaluate(() => window.Core.snapshot().suggestions.Q3[0]?.id);
     await owner.evaluate(id => window.Core.dismissSuggestion("Q3", id), sugId);
     ok("once the owner dismisses it, Ann's page no longer lists it, without a reload", await until(ann, () => document.querySelectorAll(".vf-slist > li").length === 0 && !(window.Core.snapshot().suggestions?.Q3 || []).some(x => x.status === "open"), null, 10000),
       await ann.evaluate(() => JSON.stringify(window.Core.snapshot().suggestions?.Q3)));

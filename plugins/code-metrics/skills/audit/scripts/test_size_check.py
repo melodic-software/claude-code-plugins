@@ -32,7 +32,7 @@ class CheckSpec(NamedTuple):
 
 def git(root: Path, *args: str) -> str:
     git_exe = shutil.which("git") or "git"
-    return subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
+    return subprocess.run(
         [
             git_exe,
             "-C",
@@ -56,7 +56,9 @@ def lines(n: int) -> str:
 class SizeCheckTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self._tmp.name)
+        self.work = Path(self._tmp.name)
+        self.root = self.work / "repo"
+        self.root.mkdir()
         git(self.root, "init", "-q")
         (self.root / "grows.txt").write_text(lines(3), encoding="utf-8")
         (self.root / "over.txt").write_text(lines(6), encoding="utf-8")
@@ -68,11 +70,17 @@ class SizeCheckTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def run_check(self, rows, spec: CheckSpec | None = None):
+    def run_check(
+        self,
+        rows: Sequence[tuple[str, int | None, str | None]],
+        spec: CheckSpec | None = None,
+    ):
         opts = spec or CheckSpec()
         for f, n, fn in rows:
             if n is not None and fn is None:
-                (self.root / f).write_text(lines(n), encoding="utf-8")
+                path = self.root / f
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(lines(n), encoding="utf-8")
         document = {
             "root": {"kind": "repository", "path": str(self.root)},
             "scope": {
@@ -94,46 +102,40 @@ class SizeCheckTests(unittest.TestCase):
             ],
         }
         config = {"size": {"check": opts.rule}, "_layers": {"size.check": "team"}}
-        report = self.root.parent / f"{self.root.name}-report.json"
-        conf = self.root.parent / f"{self.root.name}-config.json"
+        report = self.work / "report.json"
+        conf = self.work / "config.json"
         report.write_text(json.dumps(document), encoding="utf-8")
         conf.write_text(json.dumps(config), encoding="utf-8")
         registry_args = []
         if opts.registry is not None:
-            listed = self.root.parent / f"{self.root.name}-registry.txt"
+            listed = self.work / "registry.txt"
             listed.write_text(opts.registry, encoding="utf-8")
-            self.addCleanup(listed.unlink)
             registry_args = ["--registry", str(listed)]
         if opts.manifest is not None:
-            pairs = self.root.parent / f"{self.root.name}-manifest.txt"
+            pairs = self.work / "manifest.txt"
             pairs.write_text(opts.manifest, encoding="utf-8")
-            self.addCleanup(pairs.unlink)
             registry_args += ["--manifest", str(pairs)]
-        try:
-            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-                [
-                    sys.executable,
-                    str(SCRIPT),
-                    "add",
-                    "--config",
-                    str(conf),
-                    *registry_args,
-                    str(report),
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            block = json.loads(report.read_text(encoding="utf-8"))["size_check"]
-            rendered = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-                [sys.executable, str(SCRIPT), "render", str(report)],
-                capture_output=True,
-                text=True,
-                check=False,
-            ).stdout
-        finally:
-            report.unlink()
-            conf.unlink()
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "add",
+                "--config",
+                str(conf),
+                *registry_args,
+                str(report),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        block = json.loads(report.read_text(encoding="utf-8"))["size_check"]
+        rendered = subprocess.run(
+            [sys.executable, str(SCRIPT), "render", str(report)],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
         return result, block, rendered
 
     def test_a_crossing_fails_with_the_guidance(self) -> None:
@@ -179,7 +181,6 @@ class SizeCheckTests(unittest.TestCase):
         self.assertEqual(block["failed"], 1)
 
     def test_a_new_file_at_the_reference_crosses_from_zero(self) -> None:
-        (self.root / "new.txt").write_text(lines(5), encoding="utf-8")
         result, block, _ = self.run_check([("new.txt", 5, None)])
         self.assertEqual(result.returncode, 1)
         self.assertEqual(block["rows"][0]["base_lines"], 0)
@@ -257,8 +258,6 @@ class SizeCheckTests(unittest.TestCase):
     def test_a_copy_in_registry_and_manifest_is_measured_at_its_canonical(
         self,
     ) -> None:
-        (self.root / "lib").mkdir()
-        (self.root / "plugins" / "p" / "scripts").mkdir(parents=True)
         registry = "# shared copies\nlib/tool.sh -> plugins/*/scripts/tool.sh\n"
         result, block, text = self.run_check(
             [("lib/tool.sh", 4, None), ("plugins/p/scripts/tool.sh", 7, None)],
@@ -276,8 +275,6 @@ class SizeCheckTests(unittest.TestCase):
         self.assertIn("PASS", text)
 
     def test_the_canonical_of_a_registered_copy_still_fails_a_crossing(self) -> None:
-        (self.root / "lib").mkdir()
-        (self.root / "plugins" / "p" / "scripts").mkdir(parents=True)
         registry = "lib/tool.sh -> plugins/*/scripts/tool.sh\n"
         result, block, _ = self.run_check(
             [("lib/tool.sh", 7, None), ("plugins/p/scripts/tool.sh", 7, None)],
@@ -296,8 +293,6 @@ class SizeCheckTests(unittest.TestCase):
         )
 
     def test_a_copy_the_manifest_does_not_list_still_fails(self) -> None:
-        (self.root / "plugins" / "p" / "scripts").mkdir(parents=True)
-        (self.root / "plugins" / "q" / "scripts").mkdir(parents=True)
         registry = "lib/tool.sh -> plugins/*/scripts/tool.sh\n"
         result, block, _ = self.run_check(
             [
@@ -319,7 +314,6 @@ class SizeCheckTests(unittest.TestCase):
         )
 
     def test_a_registry_line_without_a_manifest_exempts_nothing(self) -> None:
-        (self.root / "plugins" / "p" / "scripts").mkdir(parents=True)
         result, block, _ = self.run_check(
             [("plugins/p/scripts/tool.sh", 7, None)],
             CheckSpec(registry="lib/tool.sh -> plugins/*/scripts/tool.sh\n"),
@@ -328,7 +322,6 @@ class SizeCheckTests(unittest.TestCase):
         self.assertEqual(block["failed"], 1)
 
     def test_a_manifest_pair_without_a_cluster_line_exempts_nothing(self) -> None:
-        (self.root / "plugins" / "p" / "scripts").mkdir(parents=True)
         result, block, _ = self.run_check(
             [("plugins/p/scripts/tool.sh", 7, None)],
             CheckSpec(
@@ -340,7 +333,6 @@ class SizeCheckTests(unittest.TestCase):
         self.assertEqual(block["failed"], 1)
 
     def test_a_plain_registry_line_does_not_exempt_a_crossing(self) -> None:
-        (self.root / "plugins" / "p" / "scripts").mkdir(parents=True)
         result, block, _ = self.run_check(
             [("plugins/p/scripts/tool.sh", 7, None)],
             CheckSpec(registry="scripts/tool.sh\n"),

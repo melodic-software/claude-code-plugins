@@ -12,9 +12,7 @@ import { generate } from "./keygen.mjs";
 import { tempDir } from "../../lib/test-tmp.mjs";
 import { ENTRY, PAYLOAD, REPO, RUN_WORKFLOWS, TELEMETRY_ENTRY, TELEMETRY_PAYLOAD, TRANSCRIPT_JOB_IDS, TRANSCRIPT_NAMES } from "./pull.mjs";
 import { artifact, fakeDeps, FOREVER, iso, MARKER, MESSAGES, NOW, run, sealed, seedState, sinkDir, stateOf, workflowLines } from "./pull-fixtures.mjs";
-import { CAP_BYTES, parseArtifactName, paths, prune, query, readOutcomes, readRows, telemetrySpans, traceIdOf, transcriptMetrics, writeRows } from "./store.mjs";
-process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
-process.env.GIT_CONFIG_NOSYSTEM = "1";
+import { appendRow, CAP_BYTES, parseArtifactName, paths, prune, query, readOutcomes, readRows, telemetrySpans, traceIdOf, transcriptMetrics, writeRows } from "./store.mjs";
 
 test("a pull opens each sealed transcript into the sink, gzipped, with a metrics row and no plaintext on stdout or stderr", () => {
   const { publicLine, privateText } = generate();
@@ -72,7 +70,7 @@ test("a pull skips fork runs, records bound to another run, a wrong key, odd zip
     artifact(11, { record: sealed(publicLine, { runId: 99 }) }),
     artifact(12, { record: sealed(other.publicLine) }),
     artifact(13, { entries: { [ENTRY]: "x", "extra.txt": "y" } }),
-    artifact(14, { jobId: "generate-edit", record: sealed(publicLine, { jobId: "generate-edit" }) }),
+    artifact(14, { jobId: "verify-env-scrub", record: sealed(publicLine, { jobId: "verify-env-scrub" }) }),
   ];
   let deps = fakeDeps(page);
   const first = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
@@ -152,7 +150,7 @@ test("a fresh pull exits 0 while pull-outcomes is stale, so a timer that chains 
 
 test("a failed pull still logs its gh call count", () => {
   const { privateText } = generate();
-  const deps = fakeDeps([], { failures: { "lane-transcript-generate-edit-key-1&per_page=100&page=1": 99 } });
+  const deps = fakeDeps([], { failures: { "lane-transcript-verify-env-scrub-1&per_page=100&page=1": 99 } });
   const result = run(["pull", "--sink", sinkDir()], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps: { ...deps, ghAttempts: 2 } });
   assert.equal(result.code, 1);
   assert.match(result.out, new RegExp(`gh calls: ${RUN_WORKFLOWS.length + 2} of `));
@@ -171,15 +169,22 @@ function parseCallerJobId(lines, index) {
   return withLines.map((l) => /^ {6}caller-job-id:\s*(\S+)/.exec(l)?.[1]).find(Boolean) ?? null;
 }
 
-function collectFileChildCallers(callerFile, lines, childCallers) {
+function jobsByLine(lines) {
   let inJobs = false;
   let job = null;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
+  return lines.map((line) => {
     if (/^jobs:/.test(line)) inJobs = true;
     const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(line);
     if (key) job = key[1];
-    const match = /^\s+uses:\s*(?:\.|\$)\/\.github\/workflows\/([^@\s]+)/.exec(line);
+    return job;
+  });
+}
+
+function collectFileChildCallers(callerFile, lines, childCallers) {
+  const jobs = jobsByLine(lines);
+  for (let i = 0; i < lines.length; i += 1) {
+    const job = jobs[i];
+    const match = /^\s+uses:\s*(?:\.|\$)\/\.github\/workflows\/([^@\s]+)/.exec(lines[i]);
     if (!match || !job) continue;
     const callerJobId = parseCallerJobId(lines, i);
     if (callerJobId) assert.equal(callerJobId, job, `${callerFile}:${i + 1}: caller-job-id ${callerJobId} != ${job}`);
@@ -231,14 +236,10 @@ function uploadJobIds() {
   const childCallers = collectChildCallers(allWorkflows);
   const found = {};
   for (const [file, lines] of allWorkflows) {
-    let inJobs = false;
-    let job = null;
+    const jobs = jobsByLine(lines);
     for (let i = 0; i < lines.length; i += 1) {
-      if (/^jobs:/.test(lines[i])) inJobs = true;
-      const key = inJobs && /^ {2}([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(lines[i]);
-      if (key) job = key[1];
       const id = extractUploadJobId(file, lines, i);
-      if (id) recordUploadIds(found, file, job, id, childCallers.get(file));
+      if (id) recordUploadIds(found, file, jobs[i], id, childCallers.get(file));
     }
   }
   return found;
@@ -293,11 +294,6 @@ test("the puller lists exactly the ci-workflows reusables this repository passes
   assert.deepEqual(listed.sort(), [...credentialed].sort(), "a reusable in TRANSCRIPT_JOB_IDS is passed no agent credential by any workflow: delete its rows in pull.mjs");
 });
 
-/**
- * Artifact names as the artifacts API listed them for two runs whose agent
- * legs ran through ci-workflows `_execute-agent.yml` (`execute-agent-artifacts.fixture.json`):
- * an on-pull-request-review.yml run and an on-issue-triage.yml run.
- */
 const producerArtifacts = JSON.parse(readFileSync(path.join(import.meta.dirname, "execute-agent-artifacts.fixture.json"), "utf8"));
 const producerNames = (runId) => producerArtifacts[`actions/runs/${runId}/artifacts?per_page=100`].artifacts.map((a) => a.name);
 
@@ -323,11 +319,11 @@ test("a pull where every transcript fails to open for the key fails, so the stal
   const { privateText } = generate();
   const other = generate();
   const sink = sinkDir();
-  const deps = fakeDeps([artifact(21, { record: sealed(other.publicLine) }), artifact(22, { jobId: "generate-edit", record: sealed(other.publicLine, { jobId: "generate-edit" }) })]);
+  const deps = fakeDeps([artifact(21, { record: sealed(other.publicLine) }), artifact(22, { jobId: "verify-env-scrub", record: sealed(other.publicLine, { jobId: "verify-env-scrub" }) })]);
   const result = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
   assert.equal(result.code, 1);
   assert.match(result.err, /pull failed: key-mismatch: 2 transcript/);
-  assert.equal(JSON.parse(readFileSync(paths(sink).state, "utf8")).last_success_at, undefined);
+  assert.equal(stateOf(sink).last_success_at, undefined);
 });
 
 test("a metrics append cut short leaves a tail the next pull drops and replaces", () => {
@@ -338,7 +334,7 @@ test("a metrics append cut short leaves a tail the next pull drops and replaces"
   writeFileSync(paths(sink).metrics, '{"artifact_id":32,"run_id":4', { flag: "a" });
   assert.equal(run(["status", "--sink", sink], { deps: fakeDeps([]) }).code, 0);
   assert.deepEqual(readRows(sink).map((r) => r.artifact_id), [31]);
-  const page = [artifact(32, { jobId: "generate-edit", record: sealed(publicLine, { jobId: "generate-edit" }) }), artifact(31, { record: sealed(publicLine) })];
+  const page = [artifact(32, { jobId: "verify-env-scrub", record: sealed(publicLine, { jobId: "verify-env-scrub" }) }), artifact(31, { record: sealed(publicLine) })];
   const again = run(["pull", "--sink", sink], { env: env(), deps: fakeDeps(page) });
   assert.equal(again.code, 0, again.err);
   assert.deepEqual(readRows(sink).map((r) => r.artifact_id), [31, 32]);
@@ -409,7 +405,7 @@ for (const [kind, failures] of [["artifact-zip", { "artifacts/51/zip": FOREVER }
     seedState(sink, { last_success_at: previous, cursors: { "lane-transcript-apply-changelog-1": cursor } });
     const env = () => ({ LANE_TRANSCRIPT_PRIVATE_KEY: privateText });
     const failing = artifact(51, { runId: 51, createdAt: NOW - 10 * 3600_000, record: sealed(publicLine, { runId: 51 }) });
-    const healthy = artifact(52, { jobId: "generate-edit", runId: 52, record: sealed(publicLine, { runId: 52, jobId: "generate-edit" }) });
+    const healthy = artifact(52, { jobId: "verify-env-scrub", runId: 52, record: sealed(publicLine, { runId: 52, jobId: "verify-env-scrub" }) });
 
     const partial = run(["pull", "--sink", sink], { env: env(), deps: fakeDeps([failing, healthy], { failures }) });
     assert.equal(partial.code, 0, partial.err);
@@ -421,7 +417,7 @@ for (const [kind, failures] of [["artifact-zip", { "artifacts/51/zip": FOREVER }
     assert.equal(state.last_tally.fetch_failed, 1);
     assert.equal(state.last_attempt_at, new Date(NOW).toISOString());
     assert.equal(state.cursors["lane-transcript-apply-changelog-1"], cursor, "the failed artifact's name keeps its cursor");
-    assert.equal(state.cursors["lane-transcript-generate-edit-1"], new Date(NOW).toISOString(), "a name listed through moves its cursor");
+    assert.equal(state.cursors["lane-transcript-verify-env-scrub-1"], new Date(NOW).toISOString(), "a name listed through moves its cursor");
     for (const text of [partial.out, partial.err, JSON.stringify(state)]) assert.ok(!text.includes(MARKER), "no call's error text is stored or printed");
 
     const later = NOW + 3600_000;
@@ -469,7 +465,8 @@ test("a listing page that fails past its retries fails the pull and keeps the la
   const sink = sinkDir();
   const last = iso(NOW - 3 * 86400_000);
   seedState(sink, { last_success_at: last });
-  const full = Array.from({ length: 100 }, (_, i) => artifact(6000 - i, { fork: true, record: sealed(publicLine) }));
+  const record = sealed(publicLine);
+  const full = Array.from({ length: 100 }, (_, i) => artifact(6000 - i, { fork: true, record }));
   const second = "name=lane-transcript-apply-changelog-1&per_page=100&page=2";
   const deps = fakeDeps(full, { failures: { [second]: FOREVER } });
   const result = run(["pull", "--sink", sink], { env: { LANE_TRANSCRIPT_PRIVATE_KEY: privateText }, deps });
@@ -800,10 +797,7 @@ test("a pulled row carries its run attempt's trace id, and no failure class whil
 
 test("the puller starts from an export of only its own directory", () => {
   const root = tempDir("lane-transcripts-export-");
-  const repoRoot = path.join(import.meta.dirname, "..", "..");
-  for (const dir of ["scripts/lane-transcripts"]) {
-    cpSync(path.join(repoRoot, dir), path.join(root, dir), { recursive: true });
-  }
+  cpSync(import.meta.dirname, path.join(root, "scripts/lane-transcripts"), { recursive: true });
   const out = execFileSync(process.execPath, [path.join(root, "scripts/lane-transcripts/pull.mjs"), "query", "--sink", path.join(root, "sink")], { encoding: "utf8" });
   assert.equal(out, "");
 });
@@ -838,4 +832,19 @@ test("prune drops lane-outcome records over a year old with the metrics rows", (
   writeFileSync(paths(sink).outcomes, [364, 366].map((days) => `${JSON.stringify({ check_run_id: days, created_at: iso(NOW - days * 86400_000) })}\n`).join(""));
   assert.equal(prune(sink, NOW).outcomes, 1);
   assert.deepEqual(readOutcomes(sink).map((o) => o.check_run_id), [364]);
+});
+
+test("an append starts a missing or empty file, follows a whole last line, and drops a tail cut inside a multi-byte character", () => {
+  const sink = sinkDir();
+  mkdirSync(sink, { recursive: true });
+  const file = paths(sink).metrics;
+  appendRow(sink, { id: 1 });
+  assert.equal(readFileSync(file, "utf8"), '{"id":1}\n');
+  writeFileSync(file, "");
+  appendRow(sink, { id: "é" });
+  appendRow(sink, { id: 2 });
+  assert.equal(readFileSync(file, "utf8"), '{"id":"é"}\n{"id":2}\n');
+  writeFileSync(file, Buffer.from('{"id":"é').subarray(0, -1), { flag: "a" });
+  appendRow(sink, { id: 3 });
+  assert.equal(readFileSync(file, "utf8"), '{"id":"é"}\n{"id":2}\n{"id":3}\n');
 });

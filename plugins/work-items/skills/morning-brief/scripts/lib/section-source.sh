@@ -16,7 +16,6 @@ declare -A SECTION_PARSE_ERR=()
 declare -A SECTION_REST_MSG=()
 declare -A SECTION_DISABLED=()
 
-# shellcheck disable=SC2034  # output variable read by callers of resolve_source/resolve_section
 RESOLVED_SOURCE=""
 
 register_section_source() {
@@ -65,8 +64,8 @@ any_section_needs_live() {
 _validate_source_json() {
   local section="$1" src="$2" expected_type="$3" parse_err="$4"
   case "$expected_type" in
-    array)
-      jq -e 'type == "array"' "$src" >/dev/null 2>&1 || {
+    array | object)
+      jq -e --arg t "$expected_type" 'type == $t' "$src" >/dev/null 2>&1 || {
         unreadable "$section" "$parse_err"
         return 1
       }
@@ -78,12 +77,6 @@ _validate_source_json() {
         return 2
       fi
       jq -e 'type == "array"' <<<"$raw" >/dev/null 2>&1 || {
-        unreadable "$section" "$parse_err"
-        return 1
-      }
-      ;;
-    object)
-      jq -e 'type == "object"' "$src" >/dev/null 2>&1 || {
         unreadable "$section" "$parse_err"
         return 1
       }
@@ -104,15 +97,17 @@ _validate_source_json() {
   return 0
 }
 
-resolve_source() {
-  local section="$1" override="$2" gql_fn="$3" rest_fn="$4" out="$5"
+resolve_section() {
+  local section="$1" out="$2"
+  local override="${SECTION_OVERRIDE[$section]:-}"
+  local gql_fn="${SECTION_GQL_FN[$section]:-}"
+  local rest_fn="${SECTION_REST_FN[$section]:-}"
   local expected_type="${SECTION_TYPE[$section]:-array}"
   local parse_err="${SECTION_PARSE_ERR[$section]:-could not parse the $section data}"
   local rest_msg="${SECTION_REST_MSG[$section]:-$section needs GraphQL, which this session does not serve}"
   local no_repo_flag="${SECTION_NO_REPO_FLAG[$section]:-}"
   local repo_only="${SECTION_REPO_ONLY[$section]:-0}"
   local src="" err="" rc=0
-  # shellcheck disable=SC2034  # output variable read by callers of resolve_source/resolve_section
   RESOLVED_SOURCE=""
 
   if [[ -n "$override" ]]; then
@@ -136,33 +131,23 @@ resolve_source() {
         return 1
       }
       src="$out"
-    elif [[ -n "$gql_fn" ]]; then
-      if [[ "${TRANSPORT:-gh}" == "rest" ]]; then
+    elif [[ -n "$gql_fn$rest_fn" ]]; then
+      if [[ -n "$gql_fn" && "${TRANSPORT:-gh}" == "rest" ]]; then
         unreadable "$section" "$rest_msg"
         return 1
       fi
-      "$gql_fn" "$out"
+      "${gql_fn:-$rest_fn}" "$out"
       rc=$?
       if ((rc == 2)); then
         return 2
       elif ((rc != 0)); then
-        graphql_blocked "${LAST_ERR:-}" && TRANSPORT="rest"
-        unreadable "$section" "${LAST_ERR:-}"
-        return 1
-      fi
-      src="$out"
-    elif [[ -n "$rest_fn" ]]; then
-      "$rest_fn" "$out"
-      rc=$?
-      if ((rc == 2)); then
-        return 2
-      elif ((rc != 0)); then
+        [[ -n "$gql_fn" ]] && graphql_blocked "${LAST_ERR:-}" && TRANSPORT="rest"
         unreadable "$section" "${LAST_ERR:-}"
         return 1
       fi
       src="$out"
     else
-      if [[ "${TRANSPORT:-gh}" == "rest" && -n "$rest_msg" ]]; then
+      if [[ "${TRANSPORT:-gh}" == "rest" ]]; then
         unreadable "$section" "$rest_msg"
         return 1
       fi
@@ -175,16 +160,7 @@ resolve_source() {
     rc=$?
     ((rc == 0)) || return "$rc"
   fi
-  # shellcheck disable=SC2034  # output variable read by callers of resolve_source/resolve_section
+  # shellcheck disable=SC2034 # outside-limit: only the callers of resolve_section read RESOLVED_SOURCE
   RESOLVED_SOURCE="$src"
   return 0
-}
-
-resolve_section() {
-  local section="$1" out="$2"
-  resolve_source "$section" \
-    "${SECTION_OVERRIDE[$section]:-}" \
-    "${SECTION_GQL_FN[$section]:-}" \
-    "${SECTION_REST_FN[$section]:-}" \
-    "$out"
 }

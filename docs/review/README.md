@@ -5,6 +5,7 @@ Repository review rules CI does not enforce, one concern per row:
 | File / Target | Applies when the change touches |
 |---|---|
 | [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md) | anything (org-wide criteria) |
+| [root `REVIEW.md`](../../REVIEW.md) | a plugin manifest, or a call that fetches many items; CI appends it to the org-wide criteria |
 | [`findings.md`](findings.md) | anything: Suggestion-severity cap per review |
 | [`skills-and-agents.md`](skills-and-agents.md) | skill or agent text, or a standing instruction |
 | [`comments.md`](comments.md) | code comments |

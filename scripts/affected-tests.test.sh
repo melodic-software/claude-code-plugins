@@ -2,7 +2,7 @@
 # test-scope: scripts/affected-tests* .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/test-bash/action.yml .github/capabilities/pr-checks/run-bash-partition.ts
 set -uo pipefail
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,6 +29,9 @@ if [[ "\${1:-}" == "--print-manifest" ]]; then
 fi
 EOF
 }
+write_raw_manifest() {
+  printf '#!/usr/bin/env bash\nif [[ "${1:-}" == "--print-manifest" ]]; then\n  printf "%s"\n  exit 0\nfi\n' "$2" >"$1"
+}
 NO_SUITE="$SELF_DIR/affected-tests-no-suite.txt"
 # shellcheck source=test-git-helpers.sh
 . "$SELF_DIR/test-git-helpers.sh"
@@ -36,13 +39,10 @@ NO_SUITE="$SELF_DIR/affected-tests-no-suite.txt"
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
 
-# A stand-in suite that is cheap to run and records that it ran.
-# shellcheck disable=SC2016 # deliberate: the emitted file must expand these, not this shell
 suite_body() {
   printf '#!/usr/bin/env bash\nprintf %%s "%s" >>"${MARKER_FILE:-/dev/null}"\nexit %s\n' "$1" "${2:-0}"
 }
 
-# shellcheck disable=SC2016 # deliberate: the emitted file must expand these, not this shell
 mk_widget_consumer() {
   printf 'source "$(dirname "${BASH_SOURCE[0]}")/widget.sh"\n' >"$1"
 }
@@ -86,6 +86,13 @@ run_sel() {
   RC=$?
 }
 
+run_sel_all() {
+  local repo="$1"
+  shift
+  OUT="$(cd "$repo" && bash scripts/affected-tests.sh "$@" 2>&1)"
+  RC=$?
+}
+
 has_line() { [[ $'\n'$1$'\n' == *$'\n'"$2"$'\n'* ]]; }
 
 contains() { [[ $1 == *"$2"* ]]; }
@@ -120,32 +127,29 @@ esac
 
 mk_repo repo
 run_sel "$repo" plugins/alpha/hooks/alpha-hook.sh
-out="$OUT"
 if [[ "$RC" -eq 0 ]] &&
-  has_line "$out" plugins/alpha/hooks/alpha-hook.test.sh &&
-  ! has_line "$out" plugins/beta/hooks/beta-hook.test.sh; then
+  has_line "$OUT" plugins/alpha/hooks/alpha-hook.test.sh &&
+  ! has_line "$OUT" plugins/beta/hooks/beta-hook.test.sh; then
   ok "co-located: a hook selects its own suite and not a sibling plugin's"
 else
-  fail "co-located mapping (rc=$RC): $out"
+  fail "co-located mapping (rc=$RC): $OUT"
 fi
 
 run_sel "$repo" plugins/beta/hooks/beta-hook.test.sh
-out="$OUT"
-if [[ "$RC" -eq 0 ]] && has_line "$out" plugins/beta/hooks/beta-hook.test.sh; then
+if [[ "$RC" -eq 0 ]] && has_line "$OUT" plugins/beta/hooks/beta-hook.test.sh; then
   ok "a changed *.test.sh selects itself"
 else
-  fail "self-selection (rc=$RC): $out"
+  fail "self-selection (rc=$RC): $OUT"
 fi
 
 run_sel "$repo" lib/widget.sh
-out="$OUT"
 if [[ "$RC" -eq 0 ]] &&
-  has_line "$out" lib/widget.test.sh &&
-  has_line "$out" plugins/alpha/hooks/alpha-hook.test.sh &&
-  has_line "$out" plugins/beta/hooks/beta-hook.test.sh; then
+  has_line "$OUT" lib/widget.test.sh &&
+  has_line "$OUT" plugins/alpha/hooks/alpha-hook.test.sh &&
+  has_line "$OUT" plugins/beta/hooks/beta-hook.test.sh; then
   ok "shared lib fans out to every carrying plugin's suite"
 else
-  fail "shared-lib fan-out (rc=$RC): $out"
+  fail "shared-lib fan-out (rc=$RC): $OUT"
 fi
 
 mkdir -p "$repo/plugins/gamma/hooks"
@@ -155,39 +159,27 @@ suite_body gamma-hook >"$repo/plugins/gamma/hooks/gamma-hook.test.sh"
 git_test_config "$repo" add plugins/gamma >/dev/null
 git_test_config "$repo" commit -qm gamma >/dev/null
 run_sel "$repo" lib/widget.sh
-out="$OUT"
-if [[ "$RC" -eq 0 ]] && has_line "$out" plugins/gamma/hooks/gamma-hook.test.sh; then
+if [[ "$RC" -eq 0 ]] && has_line "$OUT" plugins/gamma/hooks/gamma-hook.test.sh; then
   ok "a newly carrying plugin is picked up with no selector or manifest edit"
 else
-  fail "derived fan-out missed a new carrying plugin (rc=$RC): $out"
+  fail "derived fan-out missed a new carrying plugin (rc=$RC): $OUT"
 fi
 
-sedless="$repo/scripts/sync-widget.sh"
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'if [[ "${1:-}" == "--print-manifest" ]]; then\n'
-  printf '  printf "src\\tlib/widget.sh\\n"\n'
-  printf '  printf "copy\\tplugins/alpha/hooks/nothing-matches-this.sh\\n"\n'
-  printf '  exit 0\n'
-  printf 'fi\n'
-} >"$sedless"
-out="$(cd "$repo" && bash scripts/affected-tests.sh lib/widget.sh 2>&1)"
-RC=$?
-if [[ "$RC" -eq 2 ]] && contains "$out" 'ZERO copy paths'; then
+write_raw_manifest "$repo/scripts/sync-widget.sh" 'src\tlib/widget.sh\ncopy\tplugins/alpha/hooks/nothing-matches-this.sh\n'
+run_sel_all "$repo" lib/widget.sh
+if [[ "$RC" -eq 2 ]] && contains "$OUT" 'ZERO copy paths'; then
   ok "a sync manifest that yields no copies fails loudly"
 else
-  fail "empty derivation should exit 2 (rc=$RC): $out"
+  fail "empty derivation should exit 2 (rc=$RC): $OUT"
 fi
 rm -rf "$repo"
 
 mk_repo repo
-out="$(cd "$repo" && bash scripts/affected-tests.sh scripts/zzorphan-tool.sh 2>&1)"
-RC=$?
-if [[ "$RC" -eq 1 ]] && contains "$out" 'UNMAPPED'; then
+run_sel_all "$repo" scripts/zzorphan-tool.sh
+if [[ "$RC" -eq 1 ]] && contains "$OUT" 'UNMAPPED'; then
   ok "a file covered by nothing exits non-zero and says so"
 else
-  fail "unmapped file should exit 1 with an UNMAPPED report (rc=$RC): $out"
+  fail "unmapped file should exit 1 with an UNMAPPED report (rc=$RC): $OUT"
 fi
 
 out="$(cd "$repo" && bash scripts/affected-tests.sh --allow-unmapped scripts/zzorphan-tool.sh 2>/dev/null)"
@@ -200,16 +192,14 @@ fi
 
 fixture_tree::build shimdir --label affected-tests-shim
 REAL_GIT="$(command -v git)"
-# shellcheck disable=SC2016 # deliberate: the emitted shim must expand these, not this shell
 printf '#!/usr/bin/env bash\nif [[ "${1:-}" == "grep" ]]; then\n  echo "fatal: simulated git grep failure" >&2\n  exit 128\nfi\nexec "%s" "$@"\n' "$REAL_GIT" >"$shimdir/git"
 chmod +x "$shimdir/git"
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh lib/widget.sh 2>&1)"
-RC=$?
+run_sel_all "$repo" lib/widget.sh
 if [[ "$RC" -eq 0 ]]; then
   ok "vacuity: the shared-lib selection succeeds when git grep works"
 else
-  fail "vacuity check failed — the shim case below would prove nothing (rc=$RC): $out"
+  fail "vacuity check failed — the shim case below would prove nothing (rc=$RC): $OUT"
 fi
 
 out="$(cd "$repo" && PATH="$shimdir:$PATH" bash scripts/affected-tests.sh lib/widget.sh 2>&1)"
@@ -222,93 +212,64 @@ fi
 rm -rf "$shimdir"
 
 for flag in --base --print-fanout; do
-  out="$(cd "$repo" && bash scripts/affected-tests.sh "$flag" 2>&1)"
-  RC=$?
-  if [[ "$RC" -eq 2 ]] && contains "$out" "needs a"; then
+  run_sel_all "$repo" "$flag"
+  if [[ "$RC" -eq 2 ]] && contains "$OUT" "needs a"; then
     ok "$flag with no value exits 2 (usage), not 1"
   else
-    fail "$flag with no value should exit 2 (rc=$RC): $out"
+    fail "$flag with no value should exit 2 (rc=$RC): $OUT"
   fi
 done
 
 printf '#!/usr/bin/env bash\necho "a helper, not a copy manifest"\n' >"$repo/scripts/sync-helper.sh"
-out="$(cd "$repo" && bash scripts/affected-tests.sh lib/widget.sh 2>&1)"
-RC=$?
-if [[ "$RC" -eq 0 ]] && has_line "$out" plugins/alpha/hooks/alpha-hook.test.sh; then
+run_sel_all "$repo" lib/widget.sh
+if [[ "$RC" -eq 0 ]] && has_line "$OUT" plugins/alpha/hooks/alpha-hook.test.sh; then
   ok "a sync-*.sh publishing neither src nor copy is skipped, not fatal"
 else
-  fail "non-manifest sync-*.sh should be skipped (rc=$RC): $out"
+  fail "non-manifest sync-*.sh should be skipped (rc=$RC): $OUT"
 fi
 
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'if [[ "${1:-}" == "--print-manifest" ]]; then\n'
-  printf '  printf "copy\\tplugins/alpha/hooks/widget.sh\\n"\n'
-  printf '  exit 0\n'
-  printf 'fi\n'
-} >"$repo/scripts/sync-helper.sh"
-out="$(cd "$repo" && bash scripts/affected-tests.sh lib/widget.sh 2>&1)"
-RC=$?
-if [[ "$RC" -eq 2 ]] && contains "$out" 'no src='; then
+write_raw_manifest "$repo/scripts/sync-helper.sh" 'copy\tplugins/alpha/hooks/widget.sh\n'
+run_sel_all "$repo" lib/widget.sh
+if [[ "$RC" -eq 2 ]] && contains "$OUT" 'no src='; then
   ok "a sync-*.sh that publishes copies but no src is still fatal"
 else
-  fail "half a manifest should exit 2 (rc=$RC): $out"
+  fail "half a manifest should exit 2 (rc=$RC): $OUT"
 fi
 
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'if [[ "${1:-}" == "--print-manifest" ]]; then\n'
-  printf '  printf "src\\t\\n"\n'
-  printf '  exit 0\n'
-  printf 'fi\n'
-} >"$repo/scripts/sync-helper.sh"
-out="$(cd "$repo" && bash scripts/affected-tests.sh lib/widget.sh 2>&1)"
-RC=$?
-if [[ "$RC" -eq 2 ]] && contains "$out" 'no src='; then
+write_raw_manifest "$repo/scripts/sync-helper.sh" 'src\t\n'
+run_sel_all "$repo" lib/widget.sh
+if [[ "$RC" -eq 2 ]] && contains "$OUT" 'no src='; then
   ok "an empty published src with no copies is a half-manifest, not a helper"
 else
-  fail "empty src with no copies should exit 2 (rc=$RC): $out"
+  fail "empty src with no copies should exit 2 (rc=$RC): $OUT"
 fi
 rm -f "$repo/scripts/sync-helper.sh"
 
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'if [[ "${1:-}" == "--print-manifest" ]]; then\n'
-  printf '  printf "src\\tlib/solo.sh\\n"\n'
-  printf '  exit 0\n'
-  printf 'fi\n'
-} >"$repo/scripts/sync-solo.sh"
+write_raw_manifest "$repo/scripts/sync-solo.sh" 'src\tlib/solo.sh\n'
 printf 'solo_helper() { echo solo; }\n' >"$repo/lib/solo.sh"
-out="$(cd "$repo" && bash scripts/affected-tests.sh lib/widget.sh 2>&1)"
-RC=$?
-if [[ "$RC" -eq 0 ]] && has_line "$out" plugins/alpha/hooks/alpha-hook.test.sh; then
+run_sel_all "$repo" lib/widget.sh
+if [[ "$RC" -eq 0 ]] && has_line "$OUT" plugins/alpha/hooks/alpha-hook.test.sh; then
   ok "a src-only manifest registers as a canonical-only cluster, not fatal"
 else
-  fail "src-only manifest should not be fatal (rc=$RC): $out"
+  fail "src-only manifest should not be fatal (rc=$RC): $OUT"
 fi
-out="$(cd "$repo" && bash scripts/affected-tests.sh --print-fanout lib/solo.sh 2>&1)"
-RC=$?
-if [[ "$RC" -eq 0 && -z "$out" ]]; then
+run_sel_all "$repo" --print-fanout lib/solo.sh
+if [[ "$RC" -eq 0 && -z "$OUT" ]]; then
   ok "--print-fanout on a canonical-only src prints an empty copy set and exits 0"
 else
-  fail "--print-fanout on a canonical-only src should be empty and exit 0 (rc=$RC): $out"
+  fail "--print-fanout on a canonical-only src should be empty and exit 0 (rc=$RC): $OUT"
 fi
 rm -f "$repo/scripts/sync-solo.sh" "$repo/lib/solo.sh"
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh lib/widget.sh plugins/alpha/hooks/alpha-hook.sh 2>&1)"
-RC=$?
-if [[ "$RC" -eq 0 ]] && ! contains "$out" 'UNMAPPED'; then
+run_sel_all "$repo" lib/widget.sh plugins/alpha/hooks/alpha-hook.sh
+if [[ "$RC" -eq 0 ]] && ! contains "$OUT" 'UNMAPPED'; then
   ok "a changed file reached by an earlier file's walk is not reported unmapped"
 else
-  fail "shared-walk file falsely unmapped (rc=$RC): $out"
+  fail "shared-walk file falsely unmapped (rc=$RC): $OUT"
 fi
 
 for p in alpha beta; do
   printf 'u() { :; }\n' >"$repo/plugins/$p/hooks/util.sh"
-  # shellcheck disable=SC2016 # deliberate: the emitted file must expand these
   printf 'source "$(dirname "${BASH_SOURCE[0]}")/util.sh"\n' >"$repo/plugins/$p/hooks/$p-tool.sh"
   suite_body "$p-tool" >"$repo/plugins/$p/hooks/$p-tool.test.sh"
 done
@@ -317,69 +278,63 @@ alone="$OUT"
 run_sel "$repo" plugins/beta/hooks/util.sh
 alone+=$'\n'"$OUT"
 run_sel "$repo" plugins/alpha/hooks/util.sh plugins/beta/hooks/util.sh
-out="$OUT"
 if [[ "$RC" -eq 0 ]] &&
-  has_line "$out" plugins/alpha/hooks/alpha-tool.test.sh &&
-  has_line "$out" plugins/beta/hooks/beta-tool.test.sh &&
-  [[ "$(sort -u <<<"$out")" == "$(sort -u <<<"$alone")" ]]; then
+  has_line "$OUT" plugins/alpha/hooks/alpha-tool.test.sh &&
+  has_line "$OUT" plugins/beta/hooks/beta-tool.test.sh &&
+  [[ "$(sort -u <<<"$OUT")" == "$(sort -u <<<"$alone")" ]]; then
   ok "two seeds sharing a basename select the union of what each selects alone"
 else
-  fail "shared-basename seeds (rc=$RC): got [$out], alone [$alone]"
+  fail "shared-basename seeds (rc=$RC): got [$OUT], alone [$alone]"
 fi
 for p in alpha beta; do
   rm -f "$repo/plugins/$p/hooks/util.sh" "$repo/plugins/$p/hooks/$p-tool.sh" "$repo/plugins/$p/hooks/$p-tool.test.sh"
 done
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh plugins/alpha/README.md 2>&1)"
-RC=$?
-if [[ "$RC" -eq 0 ]] && ! contains "$out" 'UNMAPPED'; then
+run_sel_all "$repo" plugins/alpha/README.md
+if [[ "$RC" -eq 0 ]] && ! contains "$OUT" 'UNMAPPED'; then
   ok "a recorded no-suite path class exits 0 without an unmapped report"
 else
-  fail "no-suite class should exit 0 quietly (rc=$RC): $out"
+  fail "no-suite class should exit 0 quietly (rc=$RC): $OUT"
 fi
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh plugins/alpha/hooks/removed-helper.sh 2>&1)"
-RC=$?
+run_sel_all "$repo" plugins/alpha/hooks/removed-helper.sh
 if [[ "$RC" -eq 0 ]] &&
-  contains "$out" 'deleted: plugins/alpha/hooks/removed-helper.sh' &&
-  ! contains "$out" 'UNMAPPED'; then
+  contains "$OUT" 'deleted: plugins/alpha/hooks/removed-helper.sh' &&
+  ! contains "$OUT" 'UNMAPPED'; then
   ok "a deleted unmapped path exits 0 with a visible deleted note"
 else
-  fail "deleted unmapped path should be a note, not an error (rc=$RC): $out"
+  fail "deleted unmapped path should be a note, not an error (rc=$RC): $OUT"
 fi
 
 mk_widget_consumer "$repo/plugins/alpha/hooks/gone.sh"
 suite_body gone >"$repo/plugins/alpha/hooks/gone.test.sh"
 rm "$repo/plugins/alpha/hooks/gone.sh"
 run_sel "$repo" plugins/alpha/hooks/gone.sh
-out="$OUT"
-if [[ "$RC" -eq 0 ]] && has_line "$out" plugins/alpha/hooks/gone.test.sh; then
+if [[ "$RC" -eq 0 ]] && has_line "$OUT" plugins/alpha/hooks/gone.test.sh; then
   ok "a deletion with a surviving co-located suite still selects it"
 else
-  fail "deletion should select its surviving suite (rc=$RC): $out"
+  fail "deletion should select its surviving suite (rc=$RC): $OUT"
 fi
 rm -f "$repo/plugins/alpha/hooks/gone.test.sh"
 
 base="$(git -C "$repo" rev-parse HEAD)"
 printf '# edited\n' >>"$repo/plugins/beta/hooks/beta-hook.sh"
 run_sel "$repo" --base "$base"
-out="$OUT"
 if [[ "$RC" -eq 0 ]] &&
-  has_line "$out" plugins/beta/hooks/beta-hook.test.sh &&
-  ! has_line "$out" plugins/alpha/hooks/alpha-hook.test.sh; then
+  has_line "$OUT" plugins/beta/hooks/beta-hook.test.sh &&
+  ! has_line "$OUT" plugins/alpha/hooks/alpha-hook.test.sh; then
   ok "default mode selects from the working-tree diff against the base ref"
 else
-  fail "diff mode (rc=$RC): $out"
+  fail "diff mode (rc=$RC): $OUT"
 fi
 
 mk_widget_consumer "$repo/plugins/alpha/hooks/alpha-extra.sh"
 suite_body alpha-extra >"$repo/plugins/alpha/hooks/alpha-extra.test.sh"
 run_sel "$repo" --base "$base"
-out="$OUT"
-if [[ "$RC" -eq 0 ]] && has_line "$out" plugins/alpha/hooks/alpha-extra.test.sh; then
+if [[ "$RC" -eq 0 ]] && has_line "$OUT" plugins/alpha/hooks/alpha-extra.test.sh; then
   ok "diff mode includes untracked files"
 else
-  fail "untracked file missed by diff mode (rc=$RC): $out"
+  fail "untracked file missed by diff mode (rc=$RC): $OUT"
 fi
 
 shim="$repo.bin"
@@ -418,39 +373,35 @@ if [[ ! -f "$repo_merge/.git/MERGE_HEAD" ]]; then
   fail "fixture: the conflicting merge did not leave MERGE_HEAD behind"
 else
   run_sel "$repo_merge" --base incoming
-  out="$OUT"
   if [[ "$RC" -eq 0 ]] &&
-    has_line "$out" plugins/alpha/hooks/alpha-hook.test.sh &&
-    ! has_line "$out" plugins/beta/hooks/beta-hook.test.sh; then
+    has_line "$OUT" plugins/alpha/hooks/alpha-hook.test.sh &&
+    ! has_line "$OUT" plugins/beta/hooks/beta-hook.test.sh; then
     ok "mid-merge, a file changed only on the incoming side is not selected"
   else
-    fail "mid-merge selection charged the incoming side's files (rc=$RC): $out"
+    fail "mid-merge selection charged the incoming side's files (rc=$RC): $OUT"
   fi
 fi
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh --base definitely-not-a-ref 2>&1)"
-RC=$?
-if [[ "$RC" -eq 2 ]] && ! contains "$out" 'nothing to select'; then
+run_sel_all "$repo" --base definitely-not-a-ref
+if [[ "$RC" -eq 2 ]] && ! contains "$OUT" 'nothing to select'; then
   ok "an unresolvable base ref exits 2 instead of reporting an empty selection"
 else
-  fail "broken diff should be fatal (rc=$RC): $out"
+  fail "broken diff should be fatal (rc=$RC): $OUT"
 fi
 
 abs="$repo/plugins/beta/hooks/beta-hook.sh"
 run_sel "$repo" "$abs"
-out="$OUT"
-if [[ "$RC" -eq 0 ]] && has_line "$out" plugins/beta/hooks/beta-hook.test.sh; then
+if [[ "$RC" -eq 0 ]] && has_line "$OUT" plugins/beta/hooks/beta-hook.test.sh; then
   ok "an absolute path under the repo root resolves to the same selection"
 else
-  fail "absolute path not normalized (rc=$RC): $out"
+  fail "absolute path not normalized (rc=$RC): $OUT"
 fi
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh /elsewhere/lib/widget.sh 2>&1)"
-RC=$?
-if [[ "$RC" -eq 2 ]] && contains "$out" 'absolute'; then
+run_sel_all "$repo" /elsewhere/lib/widget.sh
+if [[ "$RC" -eq 2 ]] && contains "$OUT" 'absolute'; then
   ok "an absolute path outside the repo is refused out loud"
 else
-  fail "foreign absolute path should exit 2 (rc=$RC): $out"
+  fail "foreign absolute path should exit 2 (rc=$RC): $OUT"
 fi
 
 marker="$(mktemp "$TMP_ROOT/affected-tests-marker.XXXXXX")"
@@ -504,11 +455,11 @@ else
   fail "--run --jobs 3 did not execute the selection (rc=$RC): $(cat "$marker")"
 fi
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh --run --jobs 3 lib/widget.sh 2>&1)"
-if contains "$out" 'across up to 3 job(s)'; then
+run_sel_all "$repo" --run --jobs 3 lib/widget.sh
+if contains "$OUT" 'across up to 3 job(s)'; then
   ok "--jobs 3 announces the concurrency rather than claiming sequential"
 else
-  fail "--jobs 3 did not report running across jobs: $out"
+  fail "--jobs 3 did not report running across jobs: $OUT"
 fi
 
 for bad in 0 x '' -1; do
@@ -561,6 +512,7 @@ shard_union=""
 shard_sum=0
 for legix in 0 1 2; do
   leg_out="$(select_shard "$legix/3")" || shard_rc=$?
+  ((legix == 0)) && leg0="$leg_out"
   shard_sum=$((shard_sum + $(printf '%s\n' "$leg_out" | grep -c . || true)))
   shard_union+="$leg_out"$'\n'
 done
@@ -579,14 +531,14 @@ else
   fail "--shard 0/1 changed the selection"
 fi
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh --shard 999/1000 -- "${shard_paths[@]}" 2>&1 >/dev/null)"
+out="$(cd "$repo" && bash scripts/affected-tests.sh --shard 999/1000 -- "${shard_paths[@]}" 2>&1 >"$TMP_ROOT/empty-leg")"
 RC=$?
 if [[ "$RC" -eq 2 ]] && [[ "$out" == *"leg 999 of 1000 draws none of the"* ]]; then
   ok "a leg that draws no suite exits 2 and says why"
 else
   fail "empty leg should exit 2 naming the leg (rc=$RC): $out"
 fi
-if [[ -z "$(select_shard 999/1000 | grep . || true)" ]]; then
+if [[ -z "$(grep . "$TMP_ROOT/empty-leg" || true)" ]]; then
   ok "an empty leg prints no selection"
 else
   fail "an empty leg printed a selection"
@@ -612,7 +564,7 @@ fi
 
 out="$(select_shard_eq 0/3)"
 if [[ -n "$(printf '%s' "$out" | grep . || true)" ]] &&
-  [[ "$(printf '%s\n' "$out" | grep . | sort)" == "$(select_shard 0/3 | grep . | sort)" ]]; then
+  [[ "$(printf '%s\n' "$out" | grep . | sort)" == "$(printf '%s\n' "$leg0" | grep . | sort)" ]]; then
   ok "--shard=<spec> and --shard <spec> select the same leg"
 else
   fail "the equals form of --shard does not match the space form"
@@ -645,7 +597,6 @@ fi
 rm -rf "$repo" "$marker"
 
 mk_repo repo_renamed
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 {
   printf '#!/usr/bin/env bash\n'
   printf 'set -euo pipefail\n'
@@ -694,21 +645,20 @@ else
 fi
 
 eco_yaml=(plugins/toolchain/reference/ecosystems/zz-probe.yaml
-  docs/contracts/ecosystem-commands/examples/zz-probe.yaml)
+  schemas/ecosystem-commands/examples/zz-probe.yaml)
 mk_repo repo
 for y in "${eco_yaml[@]}"; do
   mkdir -p "$repo/${y%/*}"
   printf 'name: probe\n' >"$repo/$y"
 done
-git_test_config "$repo" add plugins docs >/dev/null
+git_test_config "$repo" add plugins schemas >/dev/null
 git_test_config "$repo" commit -qm eco-yaml >/dev/null
-out="$(cd "$repo" && bash scripts/affected-tests.sh "${eco_yaml[@]}" 2>&1)"
-RC=$?
+run_sel_all "$repo" "${eco_yaml[@]}"
 for y in "${eco_yaml[@]}"; do
-  if [[ "$RC" -eq 1 ]] && has_line "$out" "  - $y"; then
+  if [[ "$RC" -eq 1 ]] && has_line "$OUT" "  - $y"; then
     ok "reference YAML with no covering lane is UNMAPPED: $y"
   else
-    fail "$y should be UNMAPPED, not silently covered (rc=$RC): $out"
+    fail "$y should be UNMAPPED, not silently covered (rc=$RC): $OUT"
   fi
 done
 rm -rf "$repo"
@@ -771,7 +721,6 @@ fi
 
 printf 'export const w = 3;\n' >"$repo/eco/wrapped.mjs"
 printf 'import { w } from "./wrapped.mjs";\n' >"$repo/eco/wrapped-cases.test.mjs"
-# shellcheck disable=SC2016 # deliberate: the emitted file must expand these, not this shell
 printf 'node "$(dirname "$0")/wrapped-cases.test.mjs"\n' >"$repo/eco/wrapped-cases.test.sh"
 
 run_sel "$repo" eco/wrapped.mjs
@@ -922,9 +871,7 @@ fi
 mkdir -p "$repo/eco/hop" "$repo/eco/elsewhere"
 printf 'export const c = 3;\n' >"$repo/eco/hop/origin.js"
 printf 'echo "origin.js is the entry point"\n' >"$repo/eco/elsewhere/mention.test.sh"
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 printf 'node "$ROOT/eco/hop/origin.js"\n' >"$repo/eco/elsewhere/node-runs.test.sh"
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 printf 'cp "$SRC/eco/hop/origin.js" "$DEST"\n' >"$repo/eco/elsewhere/path-loads.test.sh"
 printf 'run_suite origin.js\n' >"$repo/eco/hop/wrapper.test.sh"
 printf 'node origin.js\n' >"$repo/eco/hop/node-wrapper.test.sh"
@@ -949,16 +896,15 @@ if has_line "$OUT" eco/hop/Far.Tests.ps1 && ! has_line "$OUT" eco/hop/far-runner
 else
   fail "R4: the transition budget was not applied (rc=$RC): $OUT"
 fi
-run_sel "$repo" eco/hop/hop-tool.sh
-if ! has_line "$OUT" eco/hop/test_hop_listing.py; then
+run_sel "$repo" --allow-unmapped eco/hop/hop-tool.sh
+if [[ "$RC" -eq 0 ]] && ! has_line "$OUT" eco/hop/test_hop_listing.py; then
   ok "R4: a bare shell-script name in another language is not a dependency"
 else
   fail "R4: a bare .sh name selected a Python suite (rc=$RC): $OUT"
 fi
 
 printf 'stale\n' >"$TMP_ROOT/not-run"
-OUT="$(cd "$repo" && bash scripts/affected-tests.sh --run --write-not-run "$TMP_ROOT/not-run" eco/gadget.js 2>&1)"
-RC=$?
+run_sel_all "$repo" --run --write-not-run "$TMP_ROOT/not-run" eco/gadget.js
 if [[ "$RC" -eq 3 ]] && contains "$OUT" 'NOT RUN'; then
   ok "--run reports a non-shell suite as NOT RUN and exits 3"
 else
@@ -970,8 +916,7 @@ if has_line "$NOT_RUN" eco/gadget.test.js && ! has_line "$NOT_RUN" stale; then
 else
   fail "--write-not-run should list eco/gadget.test.js and drop the old content: $NOT_RUN"
 fi
-OUT="$(cd "$repo" && bash scripts/affected-tests.sh --run --write-not-run "$TMP_ROOT/not-run" eco/hop/far-runner.test.sh 2>&1)"
-RC=$?
+run_sel_all "$repo" --run --write-not-run "$TMP_ROOT/not-run" eco/hop/far-runner.test.sh
 if [[ "$RC" -eq 0 && ! -s "$TMP_ROOT/not-run" ]]; then
   ok "--write-not-run empties the file when every selected suite ran"
 else
@@ -1020,8 +965,7 @@ if [[ "$RC" -eq 2 ]]; then
 else
   fail "--each-from alone should exit 2, got $RC"
 fi
-OUT="$(cd "$repo" && bash scripts/affected-tests.sh --write-not-run "$TMP_ROOT/not-run" eco/gadget.js 2>&1)"
-RC=$?
+run_sel_all "$repo" --write-not-run "$TMP_ROOT/not-run" eco/gadget.js
 if [[ "$RC" -eq 2 ]] && contains "$OUT" 'only applies to --run'; then
   ok "--write-not-run without --run is a usage error"
 else
@@ -1031,11 +975,7 @@ fi
 mk_repo repo
 mkdir -p "$repo/eco/chain"
 printf 'def helper():\n    return 1\n' >"$repo/eco/chain/helper.py"
-# The shell wrapper that drives the Python helper: one crossing, py -> sh.
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these, not this shell
 printf 'python3 "$(dirname "$0")/helper.py"\n' >"$repo/eco/chain/runner.sh"
-# A shell dependent of the wrapper: the SECOND edge, shell -> shell.
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these, not this shell
 printf 'source "$(dirname "$0")/runner.sh"\n' >"$repo/eco/chain/command.sh"
 suite_body command >"$repo/eco/chain/command.test.sh"
 
@@ -1069,7 +1009,6 @@ mkdir -p "$repo3/eco/name"
 printf 'echo get\n' >"$repo3/plugins/alpha/hooks/get.sh"
 
 printf 'echo target\n' >"$repo3/eco/name/deep-target.sh"
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 {
   printf '#!/usr/bin/env bash\n'
   printf 'bash "$REPO_ROOT/eco/name/deep-target.sh"\n'
@@ -1095,7 +1034,6 @@ printf 'echo plus\n' >"$repo3/eco/name/plus+tool.sh"
 
 printf 'echo defaulted\n' >"$repo3/eco/name/defaulted-target.sh"
 suite_body defaulted-target >"$repo3/eco/name/defaulted-target.test.sh"
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 {
   printf '#!/usr/bin/env bash\n'
   printf 'TARGET="${TARGET:-defaulted-target.sh}"\n'
@@ -1109,12 +1047,11 @@ suite_body defaulted-target >"$repo3/eco/name/defaulted-target.test.sh"
 git_test_config "$repo3" add plugins eco >/dev/null
 git_test_config "$repo3" commit -qm names >/dev/null
 
-out="$(cd "$repo3" && bash scripts/affected-tests.sh plugins/alpha/hooks/get.sh 2>&1)"
-RC=$?
-if [[ "$RC" -eq 1 ]] && contains "$out" 'UNMAPPED'; then
+run_sel_all "$repo3" plugins/alpha/hooks/get.sh
+if [[ "$RC" -eq 1 ]] && contains "$OUT" 'UNMAPPED'; then
   ok "a basename buried in a longer token is UNMAPPED, not falsely covered"
 else
-  fail "get.sh should be UNMAPPED, not covered by widget.sh's suites (rc=$RC): $out"
+  fail "get.sh should be UNMAPPED, not covered by widget.sh's suites (rc=$RC): $OUT"
 fi
 
 run_sel "$repo3" --allow-unmapped plugins/alpha/hooks/get.sh
@@ -1182,17 +1119,14 @@ mk_cmt_dependent() {
 }
 mk_cmt_dependent sh-comment sh '#!/usr/bin/env bash\n# see hub-target.sh\n  # also hub-target.sh\necho hub\n'
 mk_cmt_dependent js-comment js '// see hub-target.sh\n/* hub-target.sh */\n/**\n * hub-target.sh\n */\nexport const x = 1;\n'
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 mk_cmt_dependent sh-code sh 'source "$(dirname "$0")/hub-target.sh"\n'
 mk_cmt_dependent sh-trailing sh 'echo ok # runs after hub-target.sh\n'
 mk_cmt_dependent sh-quoted-hash sh 'echo "# hub-target.sh"\n'
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 mk_cmt_dependent sh-redirect sh 'printf x >"$T/hub-target.sh"\necho y >>$T/hub-target.sh\n'
 printf 'X = 2  # see hubmod.py\n' >"$repo3/eco/cmt/pytrail.py"
 printf 'import pytrail\n' >"$repo3/eco/cmt/test_pytrail.py"
 printf 'import hubmod  # eco/cmt/hubmod.py\n' >"$repo3/eco/cmt/pyimport.py"
 printf 'import pyimport\n' >"$repo3/eco/cmt/test_pyimport.py"
-# shellcheck disable=SC2016 # deliberate: the emitted fixture must expand these
 mk_cmt_dependent sh-directive sh '# shellcheck source=hub-target.sh\n. "$HUB"\n'
 mk_cmt_dependent js-code js 'spawnSync("bash", ["hub-target.sh"]);\n'
 mk_cmt_dependent js-typeimport js '/** @import { T } from "./hub-target.sh" */\n/** @param {import("./hub-target.sh").T} t */\nexport const y = 2;\n'
@@ -1249,7 +1183,6 @@ test_bash_block="$(awk '
   }
   job == "test-bash"
 ' "$REPO_ROOT/.github/workflows/pr-require-checks.yml")"
-# shellcheck disable=SC2016 # deliberate: these are workflow literals to match, not shell expansions.
 if grep -q 'node .github/capabilities/pr-checks/run-bash-partition\.ts' "$live_ci" &&
   grep -q 'run-plugin-tests\.sh' "$bash_partition_script" &&
   grep -q '"--jobs"' "$bash_partition_script" &&
@@ -1288,12 +1221,11 @@ for p in plugins/autonomy/reference/top-doc.md plugins/autonomy/reference/sub/ne
   fi
 done
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh --explain plugins/autonomy/reference/top-doc.md 2>&1)"
-RC=$?
-if [[ "$RC" -eq 0 ]] && contains "$out" "select: $contract_suite  (path class:"; then
+run_sel_all "$repo" --explain plugins/autonomy/reference/top-doc.md
+if [[ "$RC" -eq 0 ]] && contains "$OUT" "select: $contract_suite  (path class:"; then
   ok "R7: --explain reports the path-class reason"
 else
-  fail "R7: --explain lacks the path-class reason (rc=$RC): $out"
+  fail "R7: --explain lacks the path-class reason (rc=$RC): $OUT"
 fi
 
 for p in plugins/beta/reference/other-doc.md plugins/autonomy/README.md; do
@@ -1340,12 +1272,12 @@ else
   fail "R8: declared-scope selection wrong for a SKILL.md edit (rc=$RC): $OUT"
 fi
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh --explain plugins/alpha/skills/one/SKILL.md 2>&1)"
-if contains "$out" "select: plugins/alpha/tests/scan.test.sh  (test-scope plugins/alpha/skills/*.md)" &&
-  ! contains "$out" "and the probes"; then
+run_sel_all "$repo" --explain plugins/alpha/skills/one/SKILL.md
+if contains "$OUT" "select: plugins/alpha/tests/scan.test.sh  (test-scope plugins/alpha/skills/*.md)" &&
+  ! contains "$OUT" "and the probes"; then
   ok "R8: --explain reports the declared glob"
 else
-  fail "R8: --explain lacks the declared glob: $out"
+  fail "R8: --explain lacks the declared glob: $OUT"
 fi
 
 run_sel "$repo" plugins/alpha/skills/one/probe.yaml
@@ -1362,20 +1294,18 @@ else
   fail "R8: a plugin file nothing names or declares was mapped (rc=$RC): $OUT"
 fi
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh plugins/beta/hooks/beta-hook.sh 2>&1)"
-RC=$?
+run_sel_all "$repo" plugins/beta/hooks/beta-hook.sh
 if [[ "$RC" -eq 0 ]]; then
   ok "R8: a glob matching nothing is not checked while its suite is unchanged"
 else
-  fail "R8: an unchanged suite's stale glob failed the run (rc=$RC): $out"
+  fail "R8: an unchanged suite's stale glob failed the run (rc=$RC): $OUT"
 fi
-out="$(cd "$repo" && bash scripts/affected-tests.sh plugins/alpha/tests/stale.test.sh 2>&1)"
-RC=$?
-if [[ "$RC" -eq 2 ]] && contains "$out" "plugins/alpha/tests/stale.test.sh declares test-scope globs" &&
-  contains "$out" '  - plugins/nowhere/*'; then
+run_sel_all "$repo" plugins/alpha/tests/stale.test.sh
+if [[ "$RC" -eq 2 ]] && contains "$OUT" "plugins/alpha/tests/stale.test.sh declares test-scope globs" &&
+  contains "$OUT" '  - plugins/nowhere/*'; then
   ok "R8: a changed suite declaring a glob that matches nothing fails loud"
 else
-  fail "R8: a stale glob in a changed suite was not refused (rc=$RC): $out"
+  fail "R8: a stale glob in a changed suite was not refused (rc=$RC): $OUT"
 fi
 rm -rf "$TMP_ROOT/each-stale" && mkdir -p "$TMP_ROOT/each-stale"
 printf '%s\n' 000000:plugins/alpha/tests/stale.test.sh 000001:plugins/alpha/tests/scan.test.sh >"$TMP_ROOT/each-stale.list"
@@ -1386,12 +1316,11 @@ if [[ "$RC" -eq 0 && ! -e "$TMP_ROOT/each-stale/000000.out" && -e "$TMP_ROOT/eac
 else
   fail "R8: --each-from should skip only the stale-glob suite (rc=$RC): $(ls "$TMP_ROOT/each-stale")"
 fi
-out="$(cd "$repo" && bash scripts/affected-tests.sh plugins/alpha/tests/scan.test.sh 2>&1)"
-RC=$?
+run_sel_all "$repo" plugins/alpha/tests/scan.test.sh
 if [[ "$RC" -eq 0 ]]; then
   ok "R8: a changed suite whose globs all match passes the check"
 else
-  fail "R8: a valid declaration was refused (rc=$RC): $out"
+  fail "R8: a valid declaration was refused (rc=$RC): $OUT"
 fi
 
 run_sel "$repo" --unmapped-corpus plugins/alpha/zzorphan-plugin.sh
@@ -1460,7 +1389,6 @@ mkdir -p "$repo/$own_a/reference" "$repo/$own_a/scripts" "$repo/$own_b/reference
 for d in "$own_a" "$own_b" plugins/gamma/skills/sa; do
   printf '# probe\n' >"$repo/$d/reference/probe-doc.md"
 done
-# shellcheck disable=SC2016 # deliberate: the emitted fixtures must expand these
 {
   printf 'grep -q wording "$SKILL_DIR/reference/probe-doc.md"\n' >"$repo/$own_a/scripts/sa.test.sh"
   printf 'grep -q wording "$SKILL_DIR/reference/probe-doc.md"\n' >"$repo/$own_b/scripts/sb.test.sh"
@@ -1494,6 +1422,11 @@ if [[ "$RC" -eq 0 ]] && has_line "$OUT" "$own_a/scripts/sa.test.sh" &&
 else
   fail "ambiguous: skill A's probe-doc.md selection wrong (rc=$RC): $OUT"
 fi
+if ! has_line "$OUT" plugins/alpha/skills/above-both.test.sh; then
+  ok "ambiguous: a bare name from above does not resolve when two such files sit below"
+else
+  fail "ambiguous: a bare name with two files below its namer resolved (rc=$RC): $OUT"
+fi
 
 run_sel "$repo" "$own_b/reference/probe-doc.md"
 if [[ "$RC" -eq 0 ]] && has_line "$OUT" "$own_b/scripts/sb.test.sh" &&
@@ -1516,12 +1449,6 @@ if has_line "$OUT" plugins/gamma/skills/sa/above.test.sh; then
 else
   fail "ambiguous: a bare name unique below its namer did not resolve (rc=$RC): $OUT"
 fi
-run_sel "$repo" "$own_a/reference/probe-doc.md"
-if ! has_line "$OUT" plugins/alpha/skills/above-both.test.sh; then
-  ok "ambiguous: a bare name from above does not resolve when two such files sit below"
-else
-  fail "ambiguous: a bare name with two files below its namer resolved (rc=$RC): $OUT"
-fi
 
 run_sel "$repo" plugins/alpha/skills/one/SKILL.md
 alpha_out="$OUT" alpha_rc="$RC"
@@ -1541,7 +1468,6 @@ else
 fi
 
 printf '# root\n' >"$repo/README.md"
-# shellcheck disable=SC2016 # deliberate: the emitted fixtures must expand these
 {
   printf 'grep -q x "$PLUGIN_DIR/README.md"\n' >"$repo/plugins/alpha/tests/readme.test.sh"
   printf 'grep -q x "$REPO_ROOT/README.md"\n' >"$repo/scripts/zz-root-readme.test.sh"
@@ -1554,11 +1480,11 @@ printf '# guide\n' >"$repo/plugins/alpha/fixtures/docs/guide.md"
 run_sel "$repo" README.md
 root_out="$OUT"
 run_sel "$repo" plugins/alpha/README.md
-if has_line "$root_out" zz-root-local.test.sh && ! has_line "$root_out" scripts/zz-root-readme.test.sh &&
+if [[ "$RC" -eq 0 ]] && has_line "$root_out" zz-root-local.test.sh && ! has_line "$root_out" scripts/zz-root-readme.test.sh &&
   ! has_line "$root_out" plugins/alpha/tests/readme.test.sh && ! has_line "$OUT" plugins/alpha/tests/readme.test.sh; then
   ok "ambiguous: a path spelling only the name does not resolve; the file's own directory does"
 else
-  fail "ambiguous: name-only path resolution wrong: [$root_out] [$OUT]"
+  fail "ambiguous: name-only path resolution wrong (rc=$RC): [$root_out] [$OUT]"
 fi
 run_sel "$repo" docs/guide.md
 if [[ "$RC" -eq 0 ]] && ! has_line "$OUT" scripts/zz-root-path.test.sh; then
@@ -1627,15 +1553,14 @@ else
   fail "--replay output wrong (rc=$RC): $out"
 fi
 
-out="$(cd "$repo" && bash scripts/affected-tests.sh --replay HEAD~1..HEAD --against HEAD 2>&1)"
-RC=$?
-if [[ "$RC" -eq 0 ]] && has_line "$out" "commit $alpha_commit 2 2 0 0  edit alpha hook" &&
-  has_line "$out" "  + scripts/zz-new-scan.test.sh  (test-scope plugins/alpha/*)" &&
-  has_line "$out" "  - scripts/zz-old-scan.test.sh  (test-scope plugins/alpha/*)" &&
-  ! contains "$out" "alpha-hook.test.sh" && contains "$out" "replay: 1 commit(s)"; then
+run_sel_all "$repo" --replay HEAD~1..HEAD --against HEAD
+if [[ "$RC" -eq 0 ]] && has_line "$OUT" "commit $alpha_commit 2 2 0 0  edit alpha hook" &&
+  has_line "$OUT" "  + scripts/zz-new-scan.test.sh  (test-scope plugins/alpha/*)" &&
+  has_line "$OUT" "  - scripts/zz-old-scan.test.sh  (test-scope plugins/alpha/*)" &&
+  ! contains "$OUT" "alpha-hook.test.sh" && contains "$OUT" "replay: 1 commit(s)"; then
   ok "--replay --against prints only the suites the two selectors disagree on, and a summary"
 else
-  fail "--replay --against output wrong (rc=$RC): $out"
+  fail "--replay --against output wrong (rc=$RC): $OUT"
 fi
 
 scan_suite old 'plugins/beta/*'
@@ -1657,8 +1582,8 @@ else
 fi
 
 for args in "--replay HEAD~1..HEAD plugins/alpha/hooks/alpha-hook.sh" "--against HEAD" "--replay HEAD~1..HEAD --run"; do
-  # shellcheck disable=SC2086 # deliberate: each case is a word list
-  (cd "$repo" && bash scripts/affected-tests.sh $args >/dev/null 2>&1)
+  read -ra words <<<"$args"
+  (cd "$repo" && bash scripts/affected-tests.sh "${words[@]}" >/dev/null 2>&1)
   RC=$?
   if [[ "$RC" -eq 2 ]]; then
     ok "usage: '$args' exits 2"
@@ -1803,7 +1728,7 @@ else
 fi
 rm -rf "$repo"
 
-help_out="$(bash scripts/affected-tests.sh --help)"
+help_out="$(bash "$SCRIPT" --help)"
 if contains "$help_out" '--each-from' && contains "$help_out" 'Exit: 0'; then
   ok "--help lists the flags and the exit codes"
 else

@@ -5,7 +5,7 @@
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
   },
-  "version": "21.5.6",
+  "version": "21.7.0",
   "license": "MIT",
   "keywords": [
     "git",
@@ -77,8 +77,8 @@
     "native_suggestions": {
       "type": "string",
       "title": "Native command suggestions",
-      "description": "Whether skills suggest Claude Code commands only you can run, such as /autofix-pr. on (default) shows them in attended runs; off hides them. A repository's native_suggestions in docs/conventions/source-control.yaml wins over this value.",
-      "default": "on",
+      "description": "Whether skills suggest Claude Code commands only you can run, such as /autofix-pr. off (default) hides them; on shows them in attended runs. A repository's native_suggestions in docs/conventions/source-control.yaml wins over this value.",
+      "default": "off",
       "options": ["on", "off"]
     },
     "fetch_logs_max_bytes": {
@@ -245,7 +245,7 @@
     "babysit_lane_logins": {
       "type": "string",
       "title": "Babysit pipeline lane logins",
-      "description": "Logins recognized as pipeline lanes: the autopilot merge tier's lane-authored criterion, and the worker tier's resolve of outdated bot threads a lane already answered on your own PRs. Absent: the tier (when on) refuses fail-closed, and the worker resolves nothing on your own PRs.",
+      "description": "Pipeline-lane logins, for the autopilot merge tier's lane-authored criterion and for resolving outdated bot threads a lane answered on your own PRs. Absent: the merge tier refuses; the thread step uses merge.agent-identity if the PR base commit and default branch agree on it, else resolves nothing.",
       "multiple": true
     },
     "babysit_approver_bot_logins": {

@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: Services. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#4-services for rubric.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 
@@ -20,9 +14,7 @@ $commands = @(
     "Get-CimInstance Win32_Service | Where-Object { `$_.StartMode -eq 'Auto' }"
 )
 
-$FailureSummary = 'Services check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $uptime = $null
     try {
         $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
@@ -103,8 +95,10 @@ $CheckBody = {
         uptime_minutes        = $uptimeMinutes
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
         -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Services check failed.' -Human:$Human `
+    -CheckBody $checkBody

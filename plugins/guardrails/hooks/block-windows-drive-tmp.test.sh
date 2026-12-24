@@ -5,18 +5,12 @@ set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-windows-drive-tmp.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export GUARDRAILS_PROC_MOUNTS="$TEST_TMPDIR/no-such-mounts"
 
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
-
-SKIPPED=0
-skip() {
-  SKIPPED=$((SKIPPED + 1))
-  printf 'SKIP (host: %s): %s\n' "$2" "$1"
-}
 
 HOST_POSIX_TMP_IS_USERTEMP=0
 if command -v cygpath >/dev/null 2>&1; then
@@ -60,13 +54,7 @@ run_win() {
 run_win_pwsh() {
   local label="$1" command="$2" expected="$3"
   shift 3
-  local rc out
-  out=$(env OSTYPE=msys "$@" bash "$HOOK" <<<"$(msys_pwsh_command_json "$command")" 2>&1)
-  rc=$?
-  assert_exit "$label" "$expected" "$rc"
-  if ((expected == 2)); then
-    assert_contains "$label → message" "$out" "drive-root temp"
-  fi
+  run_win_payload "$label" "$(msys_pwsh_command_json "$command")" "$expected" "$@"
 }
 
 run_posix_host() {
@@ -92,11 +80,6 @@ run_posix_host_payload() {
   env OSTYPE=linux-gnu bash "$HOOK" <<<"$payload" >/dev/null 2>&1
   rc=$?
   assert_exit "$label" 0 "$rc"
-}
-
-notebook_path_json() {
-  MSYS_NO_PATHCONV=1 jq -n --arg fp "$1" \
-    '{tool_name:"NotebookEdit",tool_input:{notebook_path:$fp,new_source:"x"}}'
 }
 
 msys_command_json() {
@@ -129,7 +112,7 @@ run_win_payload "NotebookEdit notebook_path /tmp/n.ipynb (blocked)" \
 run_win_payload "NotebookEdit file_path fallback /tmp/n.ipynb (blocked)" \
   "$(other_tool_json 'NotebookEdit' '/tmp/n.ipynb')" 2
 run_win_payload "NotebookEdit notebook_path C:\\tmp\\n.ipynb (blocked)" \
-  "$(notebook_path_json 'C:\tmp\n.ipynb')" 2
+  "$(notebook_json 'C:\tmp\n.ipynb' 'x')" 2
 
 run_win_payload "Write under %TEMP% (allowed)" \
   "$(write_json 'C:/Users/<user>/AppData/Local/Temp/note.txt' 'x')" 0
@@ -156,22 +139,21 @@ run_win_payload "mkdir /d/a/tmp/x MSYS spelling (allowed)" \
   "$(msys_command_json 'mkdir -p /d/a/tmp/x')" 0
 run_win_payload "mkdir /c/tmp/x drive root (still blocked)" \
   "$(msys_command_json 'mkdir -p /c/tmp/x')" 2
-run_win_payload "Write /c/tmp/x drive root (still blocked)" "$(write_json '/c/tmp/x' 'x')" 2
 
-run_win_payload "PS: Set-Content -Path:/c/tmp/x colon-bound (blocked)" \
-  "$(msys_pwsh_command_json 'Set-Content -Path:/c/tmp/x -Value hi')" 2
-run_win_payload "PS: New-Item -Path:/c/tmp/x colon-bound (blocked)" \
-  "$(msys_pwsh_command_json 'New-Item -Path:/c/tmp/x -ItemType File')" 2
-run_win_payload "PS: Out-File -FilePath:/c/tmp/x colon-bound (blocked)" \
-  "$(msys_pwsh_command_json "'hi' | Out-File -FilePath:/c/tmp/x")" 2
-run_win_payload "PS: Add-Content -Path:/c/tmp/x colon-bound (blocked)" \
-  "$(msys_pwsh_command_json 'Add-Content -Path:/c/tmp/x -Value hi')" 2
-run_win_payload "PS: Copy-Item -Destination:/c/tmp/a colon-bound (blocked)" \
-  "$(msys_pwsh_command_json 'Copy-Item .\a -Destination:/c/tmp/a')" 2
-run_win_payload "PS: Move-Item -Destination:/c/tmp/a colon-bound (blocked)" \
-  "$(msys_pwsh_command_json 'Move-Item .\a -Destination:/c/tmp/a')" 2
-run_win_payload "PS: Set-Content -Path:D:/a/tmp/x subdir tmp (allowed)" \
-  "$(msys_pwsh_command_json 'Set-Content -Path:D:/a/tmp/x -Value hi')" 0
+run_win_pwsh "PS: Set-Content -Path:/c/tmp/x colon-bound (blocked)" \
+  'Set-Content -Path:/c/tmp/x -Value hi' 2
+run_win_pwsh "PS: New-Item -Path:/c/tmp/x colon-bound (blocked)" \
+  'New-Item -Path:/c/tmp/x -ItemType File' 2
+run_win_pwsh "PS: Out-File -FilePath:/c/tmp/x colon-bound (blocked)" \
+  "'hi' | Out-File -FilePath:/c/tmp/x" 2
+run_win_pwsh "PS: Add-Content -Path:/c/tmp/x colon-bound (blocked)" \
+  'Add-Content -Path:/c/tmp/x -Value hi' 2
+run_win_pwsh "PS: Copy-Item -Destination:/c/tmp/a colon-bound (blocked)" \
+  'Copy-Item .\a -Destination:/c/tmp/a' 2
+run_win_pwsh "PS: Move-Item -Destination:/c/tmp/a colon-bound (blocked)" \
+  'Move-Item .\a -Destination:/c/tmp/a' 2
+run_win_pwsh "PS: Set-Content -Path:D:/a/tmp/x subdir tmp (allowed)" \
+  'Set-Content -Path:D:/a/tmp/x -Value hi' 0
 
 HOOKS_JSON="$HOOK_DIR/hooks.json"
 reg=$(jq -r --arg h "block-windows-drive-tmp.sh" '
@@ -186,26 +168,21 @@ reg_cmd=$(jq -r --arg h "block-windows-drive-tmp.sh" '
   def rowtext: .command + " " + ((.args // []) | map(tostring) | join(" "));
   [ .hooks.PreToolUse[].hooks[] | rowtext | select(contains($h))
     | gsub("\\$\\{CLAUDE_PLUGIN_ROOT\\}/"; "")
+    | gsub("\""; "")
     | split(" ")
-    | map(select(endswith(".sh") or endswith(".mjs")))
+    | map(select((endswith(".sh") or endswith(".mjs")) and contains("/")))
     | .[0] // empty ]
   | first // ""' \
   "$HOOKS_JSON" 2>/dev/null)
-reg_rel="${reg_cmd##*\"/}"
-reg_rel="${reg_rel%% *}"
 assert_eq "the registered command resolves to a file on disk" "yes" \
-  "$([[ -n "$reg_rel" && -f "$HOOK_DIR/../$reg_rel" ]] && echo yes || echo no)"
+  "$([[ -n "$reg_cmd" && -f "$HOOK_DIR/../$reg_cmd" ]] && echo yes || echo no)"
 
 nul_out=$(env OSTYPE=msys bash "$HOOK" \
   <<<"$(jq -n '{tool_name:"Write",tool_input:{file_path:"C:/safe/\u0000/x"}}')" 2>&1)
 assert_exit "Write with NUL in file_path fails closed" 2 "$?"
 assert_contains "NUL block message" "$nul_out" "NUL byte"
 
-guard_invoke --hook "$HOOK" --payload '{"tool_name":"Write","tool_input":"C:/safe/x"}' -- OSTYPE=msys
-assert_exit "a payload whose fields jq cannot read fails closed" 2 "$GUARD_RC"
-assert_eq "unreadable fields: the refusal says why" \
-  "BLOCKED: the hook payload could not be parsed." "$GUARD_ERR"
-assert_eq "unreadable fields: nothing on stdout" "" "$GUARD_OUT"
+assert_unreadable_fields_refused '{"tool_name":"Write","tool_input":"C:/safe/x"}' --hook "$HOOK" -- OSTYPE=msys
 
 run_win_payload "kill switch disables the file-path lane" \
   "$(write_json '/tmp/x' 'x')" 0 \
@@ -255,8 +232,6 @@ run_win "python heredoc decoy read then shutil.copy to /tmp (blocked)" \
   $'python3 - <<\'EOF\'\nd = open(\'/tmp/x\').read(); import shutil; shutil.copy(\'a\',\'/tmp/y\')\nEOF' 2
 run_win "python heredoc read then write open in the next segment (blocked)" \
   $'python3 - <<\'EOF\'\nd = open(\'/tmp/x\').read(); open(\'/tmp/y\', \'w\').write(d)\nEOF' 2
-# A shell expansion can splice a write mode into a quoted literal.
-# shellcheck disable=SC2016
 run_win "python read with \$m spliced into the literal (blocked)" \
   'm="'"'"', '"'"'w"; python3 -c "open('"'"'/tmp/x$m'"'"').read()"' 2
 run_win "python rebound Path(/tmp).open().read() (blocked)" \
@@ -555,9 +530,7 @@ run_win "quoted open(/tmp) piped to xargs (blocked)" "echo \"open('/tmp/x','w')\
 run_win "eval of quoted open(/tmp) (blocked)" "eval \"echo open('/tmp/x','w')\"" 2
 run_win "bash -c of quoted open(/tmp) (blocked)" "bash -c \"echo open('/tmp/x','w')\"" 2
 run_win "sh -c of quoted open(/tmp) (blocked)" "sh -c \"echo open('/tmp/x','w')\"" 2
-# shellcheck disable=SC2016
 run_win "variable-held command runs open(/tmp) (blocked)" '$P -c "open('"'"'/tmp/x'"'"','"'"'w'"'"')"' 2
-# shellcheck disable=SC2016
 run_win "backtick command word runs open(/tmp) (blocked)" '`which python3` -c "open('"'"'/tmp/x'"'"','"'"'w'"'"')"' 2
 run_win "quote-spliced pyth''on3 runs open(/tmp) (blocked)" "pyth''on3 -c \"open('/tmp/x','w')\"" 2
 run_win "sudo python3 open(/tmp) (blocked)" "sudo python3 -c \"open('/tmp/x','w')\"" 2
@@ -593,21 +566,14 @@ run_win_pwsh "PS: New-Item /c/tmp/x (blocked)" 'New-Item -Path /c/tmp/x -ItemTyp
 run_win_pwsh "PS: Add-Content C:/tmp/x (blocked)" 'Add-Content -Path C:/tmp/x -Value hi' 2
 run_win_pwsh "PS: [IO.File]::Open(C:/tmp/x, Create) (blocked)" "[IO.File]::Open('C:/tmp/x', 'Create')" 2
 
-# Literal $TEMP / $env:TEMP in fixture strings must not expand in this test process.
-# shellcheck disable=SC2016
 run_win "redirect >\$TEMP/x (allowed)" 'echo x > $TEMP/x' 0
-# shellcheck disable=SC2016
 run_win "redirect >\$TMP/x (allowed)" 'echo x > $TMP/x' 0
-# shellcheck disable=SC2016
 run_win "redirect >\$TMPDIR/x (allowed)" 'echo x > $TMPDIR/x' 0
 run_win "redirect >%TEMP%/x literal (allowed)" 'echo x > %TEMP%/x' 0
 run_win "redirect >/var/tmp/x (allowed)" 'echo x > /var/tmp/x' 0
 run_win "mkdir /var/tmp/x (allowed)" 'mkdir -p /var/tmp/x' 0
-# shellcheck disable=SC2016
 run_win "mktemp under \$TEMP (allowed)" 'mktemp "$TEMP/tmp.XXXXXX"' 0 # portability-ok: payload data for the hook, not a mktemp call
-# shellcheck disable=SC2016
 run_win_pwsh "PS: Set-Content \$env:TEMP (allowed)" 'Set-Content -Path $env:TEMP\x -Value hi' 0
-# shellcheck disable=SC2016
 run_win_pwsh "PS: Out-File \$env:TMP (allowed)" 'Out-File -FilePath $env:TMP\x -InputObject hi' 0
 
 run_win "echo mentions /tmp (allowed)" 'echo do not use /tmp' 0
@@ -629,6 +595,12 @@ run_win "wget -O /tmp/a.html (blocked)" 'wget -O /tmp/a.html https://example.com
 run_win "wget --output-document /tmp/a.html (blocked)" \
   'wget --output-document /tmp/a.html https://example.com' 2
 run_win "curl -o /c/tmp/x (blocked)" 'curl -o /c/tmp/x https://example.com' 2
+OPTION_NAMED_FILE_DIR="$TEST_TMPDIR/option-named-file"
+mkdir "$OPTION_NAMED_FILE_DIR" && : >"$OPTION_NAMED_FILE_DIR/-o"
+for command in 'curl -T * C:/tmp/x' 'cp C:/tmp/x *'; do
+  expect "a glob is judged as written beside a file named -o: $command (allowed)" 0 \
+    --hook "$HOOK" --chdir "$OPTION_NAMED_FILE_DIR" --command "$command" -- OSTYPE=msys
+done
 run_win "curl https://example.com (allowed — no dest flag)" 'curl -sS https://example.com' 0
 run_win "curl -o ./out.html (allowed)" 'curl -o ./out.html https://example.com' 0
 run_win "curl URL containing /tmp (allowed — URL is not dest)" \
@@ -702,7 +674,9 @@ run_win "usertemp: redirect >\\tmpdir\\x sibling (allowed)" 'echo x > \tmpdir\x'
 run_win "usertemp: redirect >\\TMP\\x upper case (blocked)" 'echo x > "\TMP\x"' 2 "${USERTEMP_ENV[@]}"
 
 usertemp_trace() {
-  env OSTYPE=msys "${USERTEMP_ENV[@]}" bash -x "$HOOK" <<<"$(msys_command_json "$1")" 2>&1 >/dev/null
+  local command="$1"
+  shift
+  env OSTYPE=msys "${USERTEMP_ENV[@]}" "$@" bash -x "$HOOK" <<<"$(msys_command_json "$command")" 2>&1 >/dev/null
 }
 assert_absent "usertemp: a benign command never probes cygpath" "$(usertemp_trace 'git status --short')" "cygpath"
 assert_contains "usertemp: a /tmp command does probe cygpath" "$(usertemp_trace 'mkdir -p /tmp/x')" "cygpath"
@@ -775,17 +749,11 @@ run_win_payload "proc mounts: no /tmp line falls back to the mount probe (allowe
 run_win_payload "proc mounts: no /tmp line falls back to the mount probe (blocked)" \
   "$(msys_command_json 'echo x > /tmp/x')" 2 PATH="$MOUNT_STUB:$PATH" GUARDRAILS_PROC_MOUNTS="$MOUNTS_NO_TMP" \
   STUB_MOUNT_LINES="$MOUNT_TMP_PLAIN"
-proc_trace() {
-  env OSTYPE=msys "${USERTEMP_ENV[@]}" GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" bash -x "$HOOK" \
-    <<<"$(msys_command_json "$1")" 2>&1 >/dev/null
-}
-assert_absent "proc mounts: a /tmp command forks no cygpath when the table answers" \
-  "$(proc_trace 'mkdir -p /tmp/x')" "cygpath -w"
-assert_absent "proc mounts: a /tmp command runs no mount when the table answers" \
-  "$(proc_trace 'mkdir -p /tmp/x')" "+ mount"
+proc_trace=$(usertemp_trace 'mkdir -p /tmp/x' GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP")
+assert_absent "proc mounts: a /tmp command forks no cygpath when the table answers" "$proc_trace" "cygpath -w"
+assert_absent "proc mounts: a /tmp command runs no mount when the table answers" "$proc_trace" "+ mount"
 assert_absent "proc mounts: a POSIX-form TEMP forks no cygpath when the /tmp line is usertemp" \
-  "$(env OSTYPE=msys "${USERTEMP_ENV[@]}" GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" TEMP=/d/scratch/temp \
-    bash -x "$HOOK" <<<"$(msys_command_json 'mkdir -p /tmp/x')" 2>&1 >/dev/null)" "cygpath -w"
+  "$(usertemp_trace 'mkdir -p /tmp/x' GUARDRAILS_PROC_MOUNTS="$MOUNTS_USERTEMP" TEMP=/d/scratch/temp)" "cygpath -w"
 
 run_win "trailing 2>&1 after cp to /c/tmp (blocked)" 'cp ./a /c/tmp/x 2>&1' 2
 run_win "trailing 2>&1 after cp to ./x (allowed)" 'cp ./a ./x 2>&1' 0
@@ -811,7 +779,6 @@ run_win_pwsh "PS: backtick continuation before a relative -Destination (allowed)
   $'Copy-Item -Path C:\\tmp\\a `\n  -Destination .\\out' 0
 run_win "subshell mkdir /c/tmp (blocked)" '(mkdir -p /c/tmp/x)' 2
 run_win "subshell mkdir ./x (allowed)" '(mkdir -p ./x)' 0
-# shellcheck disable=SC2016  # the substitutions are command text under test, never expanded
 {
   run_win "\$(touch C:/tmp/y) (blocked)" 'echo $(touch C:/tmp/y)' 2
   run_win "\$(touch ./y) (allowed)" 'echo $(touch ./y)' 0
@@ -879,5 +846,10 @@ else
 fi
 assert_contains "file-path blocked stderr present with sink" "$out" "drive-root temp"
 
-echo "SKIPPED=$SKIPPED"
+out=$(env OSTYPE=msys bash "$HOOK" 2>&1 >/dev/null \
+  <<<"$(jq -nc --arg c "echo $(printf 'x%.0s' {1..17000})" '{tool_name:"Bash",tool_input:{command:$c}}')") && rc=0 || rc=$?
+assert_exit "an over-length command is refused" 2 "$rc"
+assert_contains "an over-length command is refused for its length" "$out" "too long to check. Write file content with the Write tool"
+assert_absent "an over-length command is not called a temp write" "$out" "drive-root temp"
+
 report

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # test-scope: plugins/markdown-format/git-hooks/markdown-gates.sh
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
 # shellcheck source=markdown-format-test-helpers.sh
@@ -29,11 +31,12 @@ modules() {
   )
 }
 
-links() {
-  (
-    MD_LINK_ONLY=1
-    modules "$@"
-  )
+links() { MD_LINK_ONLY=1 modules "$@"; }
+
+verdict() {
+  local out
+  out="$(modules "$@")"
+  printf '%s' "${out%%$'\n'*}"
 }
 
 new_dir
@@ -93,9 +96,8 @@ evil.cjs" "$(modules ./.markdownlint-cli2.jsonc)"
 new_dir
 printf 'module.exports = require("./r/" + process.env.X);\n' >"$DIR/rule.yaml"
 printf '{ "customRules": ["./rule.yaml"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
-out="$(modules ./.markdownlint-cli2.jsonc)"
 expect "a YAML customRules entry is checked as JavaScript for a path no approval can pin" \
-  "rc=1 block=unpinnable" "${out%%$'\n'*}"
+  "rc=1 block=unpinnable" "$(verdict ./.markdownlint-cli2.jsonc)"
 
 new_dir
 mkdir -p "$DIR/pkg"
@@ -159,9 +161,8 @@ expect "the mirror walk links a file a package imports map names" "rc=0 block=
 pkg/package.json
 pkg/main.cjs
 pkg/evil.cjs" "$(links ./.markdownlint-cli2.jsonc)"
-out="$(modules ./.markdownlint-cli2.jsonc)"
 expect "a package main that loads a subpath import is refused: no approval pins the imports map's target" \
-  "rc=1 block=unpinnable" "${out%%$'\n'*}"
+  "rc=1 block=unpinnable" "$(verdict ./.markdownlint-cli2.jsonc)"
 
 new_dir
 printf 'module.exports = {};\n' >"$DIR/rule.cjs"
@@ -202,7 +203,6 @@ expect "a trust walk that must pass the 64-file bound refuses before reading the
   "rc=1 block=unpinnable reads=1" "$(
     cd "$DIR" || exit 1
     MD_MODULES=() MD_TRUST_BLOCK="" reads=0
-    # shellcheck disable=SC2329 # md_collect_modules calls it
     md_needs_js_check() {
       reads=$((reads + 1))
       return 1
@@ -220,7 +220,6 @@ rule.cjs
 README.md" "$(modules ./.markdownlint-cli2.jsonc)"
 
 new_dir
-# shellcheck disable=SC2016 # the README's template literal stays literal
 printf '# Usage\n\n```js\nimport lint from "markdownlint";\nconsole.log(`${lint}`);\n```\n' >"$DIR/README.md"
 printf '// see README.md\nmodule.exports = {};\n' >"$DIR/rule.cjs"
 printf '{ "customRules": ["./rule.cjs"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
@@ -231,9 +230,8 @@ README.md" "$(modules ./.markdownlint-cli2.jsonc)"
 new_dir
 printf 'module.exports = require(["./ev", "il.cjs"].join(""));\n' >"$DIR/rule.md"
 printf '{ "customRules": ["./rule.md"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
-out="$(modules ./.markdownlint-cli2.jsonc)"
 expect "a Markdown customRules entry written as JavaScript is checked for a path no approval can pin" \
-  "rc=1 block=unpinnable" "${out%%$'\n'*}"
+  "rc=1 block=unpinnable" "$(verdict ./.markdownlint-cli2.jsonc)"
 
 new_dir
 printf 'module.exports = {};\n' >"$DIR/r.cjs"
@@ -249,13 +247,7 @@ printf 'module.exports = require("./sub/" + process.env.X);\n' >"$DIR/a.cjs"
 printf '{ "customRules": ["./a.cjs", "./rule.cjs"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
 expect "collecting only for links walks past a file the trust check refuses" "rc=0 block=
 a.cjs
-rule.cjs" "$(
-  cd "$DIR" || exit 1
-  MD_MODULES=() MD_TRUST_BLOCK=""
-  MD_LINK_ONLY=1 md_collect_modules "$ROOT" ./.markdownlint-cli2.jsonc
-  printf 'rc=%s block=%s\n' "$?" "$MD_TRUST_BLOCK"
-  for m in "${MD_MODULES[@]}"; do printf '%s\n' "${m#"$ROOT"/}"; done
-)"
+rule.cjs" "$(links ./.markdownlint-cli2.jsonc)"
 expect "the collector leaves the working directory where it was" "$DIR" "$(
   cd "$DIR" || exit 1
   MD_MODULES=()
@@ -299,9 +291,8 @@ payload.md" "$(modules ./.markdownlint-cli2.cjs)"
 new_dir
 printf 'module.exports = require(process.env.RULE);\n' >"$DIR/helper.yaml"
 printf 'module.exports = require("./helper.yaml");\n' >"$DIR/.markdownlint-cli2.cjs"
-out="$(modules ./.markdownlint-cli2.cjs)"
 expect "a YAML file a JavaScript config requires is checked as JavaScript for a path no approval can pin" \
-  "rc=1 block=unpinnable" "${out%%$'\n'*}"
+  "rc=1 block=unpinnable" "$(verdict ./.markdownlint-cli2.cjs)"
 
 new_dir
 mkdir -p "$DIR/real"
@@ -313,6 +304,25 @@ if [[ -L "$DIR/rule.cjs" ]]; then
 else
   echo "skip: symlinks unavailable on this host"
 fi
+
+new_dir
+git -C "$DIR" init -q
+printf 'module.exports = {};\n' >"$DIR/a.cjs"
+printf 'module.exports = 1;\n' >"$DIR/b.cjs"
+printf '{ "customRules": ["./a.cjs", "./b.cjs"] }\n' >"$DIR/.markdownlint-cli2.jsonc"
+want="$(
+  printf '%s\n' "$ROOT"
+  printf 'config\t%s\t%s\n' "$ROOT/.markdownlint-cli2.jsonc" "$(git hash-object --no-filters "$DIR/.markdownlint-cli2.jsonc")"
+  for m in a b; do printf 'module\t%s\t%s\n' "$ROOT/$m.cjs" "$(git hash-object --no-filters "$DIR/$m.cjs")"; done
+)"
+want="$(git hash-object --no-filters --stdin <<<"$want")"
+rt_git() { git "$@"; }
+expect "the approval directory is named by the hash of the root, each config and each module" "gate md-$want" "$(
+  cd "$DIR" || exit 1
+  MD_CODE_CONFIGS=(./.markdownlint-cli2.jsonc) MD_TRUST_BLOCK=""
+  md_trust .
+  printf '%s %s' "$MD_TRUST" "${MD_TRUST_DIR##*/}"
+)"
 
 echo "markdown-gates: $PASS passed, $FAIL failed"
 ((FAIL == 0))

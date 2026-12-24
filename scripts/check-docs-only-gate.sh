@@ -5,6 +5,7 @@ if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "check-docs-only-gate: not inside a git work tree" >&2
   exit 2
 fi
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
 usage() {
@@ -63,8 +64,6 @@ AGGREGATE_JOB="ci-status"
 LANE_OPT_OUT="lane-coverage-ok:"
 JOB_GATE_DRAFT="\${{ github.event.pull_request.draft != true }}"
 job_gate_skip() { printf '%s' "\${{ github.event.pull_request.draft != true && needs.${RESOLVER_JOB}.outputs.run_$1 == 'true' }}"; }
-REUSABLE_LANES=""
-reusable_row() { awk -F '\t' -v j="$1" '$1 == j { print $2 }' <<<"$REUSABLE_LANES"; }
 SKIP_CHECK_STEP_ID="lanes"
 SKIP_CHECKED_RESULTS="\${{ steps.${SKIP_CHECK_STEP_ID}.outputs.results }}"
 REFERENCE_PREFIX="needs.${RESOLVER_JOB}.outputs."
@@ -92,203 +91,7 @@ EXPANDED_TMP=""
 trap '[[ -z "$EXPANDED_TMP" ]] || rm -f "$EXPANDED_TMP"' EXIT
 if grep -qE '^    uses:[[:space:]]*(\$/|\./)\.github/workflows/_[A-Za-z0-9_.-]+\.ya?ml[[:space:]]*$|^      (- |  )uses:[[:space:]]*(\$/|\./)\.github/actions/pr-require-checks/[A-Za-z0-9_.-]+[[:space:]]*$' "$WORKFLOW"; then
   EXPANDED_TMP="$(mktemp)" || exit 2
-  node - "$WORKFLOW" "$EXPANDED_TMP" <<'JS' || {
-const fs = require("node:fs");
-const path = require("node:path");
-const [wfPath, outPath] = process.argv.slice(2);
-const wfDir = path.dirname(wfPath);
-const repoRoot = path.resolve(wfDir, "..", "..");
-const lines = fs.readFileSync(wfPath, "utf8").split(/\r?\n/);
-const out = [];
-let inJobs = false;
-let i = 0;
-
-function expandCompositeSteps(jobLines) {
-  const result = [];
-  let inOutputs = false;
-  const actionOutputs = new Map();
-  // First pass: collect composite actions called inside this job to map `steps.<id>.outputs.<k>` in job outputs
-  for (let j = 0; j < jobLines.length; j += 1) {
-    if (!/^      - /.test(jobLines[j])) continue;
-    let end = j + 1;
-    while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) end += 1;
-    const block = jobLines.slice(j, end);
-    let stepId = null, actionRel = null;
-    for (const bl of block) {
-      const idm = /^      (?:- |  )id:[ \t]*([A-Za-z0-9_-]+)[ \t]*$/.exec(bl);
-      if (idm) stepId = idm[1];
-      const um = /^      (?:- |  )uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
-      if (um) actionRel = um[1];
-    }
-    const actionPath = actionRel && stepId ? path.join(repoRoot, actionRel, "action.yml") : null;
-    if (actionPath && fs.existsSync(actionPath)) {
-      let inActOut = false, curOut = null;
-      for (const al of fs.readFileSync(actionPath, "utf8").split(/\r?\n/)) {
-        if (/^outputs:[ \t]*$/.test(al)) { inActOut = true; continue; }
-        if (inActOut && /^[^ \t#]/.test(al)) { inActOut = false; curOut = null; }
-        if (!inActOut) continue;
-        const om = /^  ([A-Za-z0-9_-]+):[ \t]*$/.exec(al);
-        if (om) { curOut = om[1]; continue; }
-        const vm = /^    value:[ \t]*(.+)$/.exec(al);
-        if (vm && curOut) actionOutputs.set(`${stepId}:${curOut}`, vm[1].trim());
-      }
-    }
-    j = end - 1;
-  }
-  for (let j = 0; j < jobLines.length; j += 1) {
-    const jl = jobLines[j];
-    const flowOut = /^    outputs:[ \t]*\{(.*)\}[ \t]*$/.exec(jl);
-    if (flowOut) {
-      result.push("    outputs:");
-      for (const fm of flowOut[1].matchAll(/([A-Za-z0-9_-]+):[ \t]*['"]?(\$\{\{[^}]+\}\})['"]?/g)) {
-        const sm = /^\$\{\{[ \t]*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)[ \t]*\}\}$/.exec(fm[2]);
-        result.push(`      ${fm[1]}: ${sm && actionOutputs.has(`${sm[1]}:${sm[2]}`) ? actionOutputs.get(`${sm[1]}:${sm[2]}`) : fm[2]}`);
-      }
-      continue;
-    }
-    if (/^    outputs:[ \t]*$/.test(jl)) { inOutputs = true; result.push(jl); continue; }
-    if (inOutputs && /^    [^ \t]/.test(jl)) inOutputs = false;
-    if (inOutputs) {
-      const om = /^(      ([A-Za-z0-9_-]+):[ \t]*)\$\{\{[ \t]*steps\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)[ \t]*\}\}[ \t]*$/.exec(jl);
-      result.push(om && actionOutputs.has(`${om[3]}:${om[4]}`) ? `${om[1]}${actionOutputs.get(`${om[3]}:${om[4]}`)}` : jl);
-      continue;
-    }
-    if (/^      - /.test(jl)) {
-      let end = j + 1;
-      while (end < jobLines.length && !/^      - /.test(jobLines[end]) && !/^    [A-Za-z_][A-Za-z0-9_-]*:/.test(jobLines[end])) end += 1;
-      const block = jobLines.slice(j, end);
-      let actionRel = null;
-      for (const bl of block) {
-        const um = /^      (?:- |  )uses:[ \t]*(?:\$\/|\.\/)(\.github\/actions\/pr-require-checks\/[A-Za-z0-9_.-]+)[ \t]*$/.exec(bl);
-        if (um) actionRel = um[1];
-      }
-      const actionPath = actionRel ? path.join(repoRoot, actionRel, "action.yml") : null;
-      if (actionPath && fs.existsSync(actionPath)) {
-        const inputMap = new Map();
-        let inWith = false;
-        for (const bl of block) {
-          const flowWith = /^        with:[ \t]*\{(.*)\}[ \t]*$/.exec(bl);
-          if (flowWith) {
-            for (const fm of flowWith[1].matchAll(/([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?/g)) inputMap.set(fm[1], fm[2]);
-            continue;
-          }
-          if (/^        with:[ \t]*$/.test(bl)) { inWith = true; continue; }
-          if (inWith) {
-            if (/^        [^ \t]/.test(bl)) { inWith = false; continue; }
-            const wm = /^          ([A-Za-z0-9_-]+):[ \t]*['"]?\$\{\{[ \t]*([^}]+?)[ \t]*\}\}['"]?[ \t]*$/.exec(bl);
-            if (wm) inputMap.set(wm[1], wm[2]);
-          }
-        }
-        let inSteps = false;
-        for (const al of fs.readFileSync(actionPath, "utf8").split(/\r?\n/)) {
-          if (!inSteps) { if (/^  steps:[ \t]*$/.test(al)) inSteps = true; continue; }
-          if (/^[^ \t#]/.test(al)) break;
-          let rewritten = al === "" ? "" : `    ${al}`;
-          for (const [k, expr] of inputMap.entries()) rewritten = rewritten.replaceAll(`inputs.${k}`, expr);
-          result.push(rewritten);
-        }
-        j = end - 1;
-        continue;
-      }
-    }
-    result.push(jl);
-  }
-  return result;
-}
-
-while (i < lines.length) {
-  const line = lines[i];
-  if (!inJobs) {
-    out.push(line);
-    if (/^jobs:[ \t]*$/.test(line)) inJobs = true;
-    i += 1;
-    continue;
-  }
-  if (/^[^ \t#]/.test(line)) {
-    inJobs = false;
-    out.push(line);
-    i += 1;
-    continue;
-  }
-  const jobMatch = /^  ([A-Za-z_][A-Za-z0-9_-]*):[ \t]*(#.*)?$/.exec(line);
-  if (!jobMatch) {
-    out.push(line);
-    i += 1;
-    continue;
-  }
-  const jobLines = [line];
-  i += 1;
-  while (i < lines.length && !/^  [A-Za-z_][A-Za-z0-9_-]*:/.test(lines[i]) && !/^[^ \t#]/.test(lines[i])) {
-    jobLines.push(lines[i]);
-    i += 1;
-  }
-  let localChild = null;
-  for (const jl of jobLines) {
-    const m = /^    uses:[ \t]*(?:\$\/|\.\/)\.github\/workflows\/(_[A-Za-z0-9_.-]+\.ya?ml)[ \t]*$/.exec(jl);
-    if (m) {
-      const candidate = path.join(wfDir, m[1]);
-      if (fs.existsSync(candidate)) localChild = candidate;
-    }
-  }
-  if (!localChild) {
-    out.push(...expandCompositeSteps(jobLines));
-    continue;
-  }
-  const inputMap = new Map();
-  let inWith = false;
-  for (const jl of jobLines) {
-    if (/^    with:[ \t]*$/.test(jl)) {
-      inWith = true;
-      continue;
-    }
-    if (inWith) {
-      if (/^    [^ \t]/.test(jl)) {
-        inWith = false;
-      } else {
-        const wm = /^      ([A-Za-z0-9_-]+):[ \t]*\$\{\{[ \t]*([^}]+?)[ \t]*\}\}[ \t]*$/.exec(jl);
-        if (wm) inputMap.set(wm[1], wm[2]);
-      }
-    }
-  }
-  let skipWith = false;
-  for (const jl of jobLines) {
-    if (/^    uses:/.test(jl)) continue;
-    if (/^    with:[ \t]*$/.test(jl)) {
-      skipWith = true;
-      continue;
-    }
-    if (skipWith) {
-      if (/^    [^ \t]/.test(jl) || /^$/.test(jl)) skipWith = false;
-      else continue;
-    }
-    out.push(jl);
-  }
-  const childLines = fs.readFileSync(localChild, "utf8").split(/\r?\n/);
-  let childInJobs = false;
-  let childJobStarted = false;
-  for (const cl of childLines) {
-    if (!childInJobs) {
-      if (/^jobs:[ \t]*$/.test(cl)) childInJobs = true;
-      continue;
-    }
-    if (/^[^ \t#]/.test(cl)) break;
-    if (/^  [A-Za-z_][A-Za-z0-9_-]*:[ \t]*$/.test(cl)) {
-      if (childJobStarted) break;
-      childJobStarted = true;
-      continue;
-    }
-    if (!childJobStarted) continue;
-    if (/^    (name|permissions):/.test(cl)) continue;
-    if (/^      (contents|checks|pull-requests|statuses|actions):/.test(cl)) continue;
-    let rewritten = cl;
-    for (const [k, expr] of inputMap.entries()) {
-      rewritten = rewritten.replaceAll(`inputs.${k}`, expr);
-    }
-    out.push(rewritten);
-  }
-}
-fs.writeFileSync(outPath, `${out.join("\n")}\n`);
-JS
+  node "$SCRIPT_DIR/lib/expand-local-workflow-calls.mjs" "$WORKFLOW" "$EXPANDED_TMP" || {
     echo "check-docs-only-gate: failed to expand local reusable calls in $WORKFLOW" >&2
     exit 2
   }
@@ -296,265 +99,7 @@ JS
 fi
 
 parsed="$(
-  awk -v resolver="$RESOLVER_JOB" -v output_names="$(table_names ' ') $(data_names ' ')" -v lane_opt_out="$LANE_OPT_OUT" '
-    function trim(s) { sub(/^[[:blank:]]+/, "", s); sub(/[[:blank:]]+$/, "", s); return s }
-    function indent_of(s,   t) { t = s; sub(/[^[:blank:]].*$/, "", t); return length(t) }
-
-    # Everything a line asserts once its comment is removed. A comment is prose
-    # ABOUT the contract and satisfies no part of it: a commented-out detector
-    # call is not an invocation, and a sentence naming the detector is not a
-    # second resolution.
-    function uncommented(line,   l) {
-      l = trim(line)
-      if (substr(l, 1, 1) == "#") { return "" }
-      sub(/[[:blank:]]+#.*$/, "", l)
-      return l
-    }
-
-    # A line MENTIONS the resolved output if it names the output, or reaches the
-    # resolver`s outputs at all, in any spelling and any case. Actions context
-    # accessors are case-insensitive and may be written with dots or brackets,
-    # so this deliberately over-matches: the point is that every mention lands in
-    # front of the exact-shape check below rather than being invisible to it. A
-    # spelling this file does not model must read as UNSANCTIONED, never as
-    # absent — a whitelist that only fires on what it recognizes silently ignores
-    # everything else, which is the opposite of rejecting it.
-    function mentions_output(line,   l, i) {
-      l = tolower(line)
-      for (i = 1; i <= n_outnames; i++) {
-        if (index(l, outnames[i]) > 0) { return 1 }
-      }
-      if (index(l, "needs") > 0 && index(l, resolver_lc) > 0 && index(l, "outputs") > 0) { return 1 }
-      return 0
-    }
-
-    # Facts readable from a line WITHOUT interpreting it as workflow structure.
-    # Block-scalar bodies get exactly these: a `run:` script that re-resolves the
-    # scope is still a second resolution, and the aggregator feed lives inside an
-    # env block scalar, so both must still be seen — but neither may be read as a
-    # job key or a step boundary.
-    function scan_content(   live) {
-      live = uncommented($0)
-      if (live == "") { return }
-      if (live ~ /check-docs-only\.test\.sh/) { print "SELFTEST\t" job "\t" step }
-      else if (live ~ /check-docs-only\.sh/) { print "INVOKE\t" job "\t" step }
-      if (live ~ /steps\.[A-Za-z_][A-Za-z0-9_-]*\.outputs\.docs_only/) { print "STEPOUT\t" job }
-      if (mentions_output(live)) { print "REF\t" job "\t" step "\tother\t" live }
-    }
-
-    BEGIN {
-      injobs = 0; seen_jobs = 0; job = ""; step = 0
-      needs_state = 0; outputs_state = 0; scalar = -1
-      pending_laneok = 0; carried_laneok = 0
-      # A reason after the colon is mandatory, exactly as check-lane-coverage.sh
-      # requires: a bare marker names no lane and excuses nothing.
-      laneok_re = "#[[:blank:]]*" lane_opt_out "[[:blank:]]*[^[:blank:]]"
-      resolver_lc = tolower(resolver)
-      # Every table name, so a BARE mention of any output — in an env value, an
-      # echo, a run script — reaches the exact-shape check rather than being
-      # invisible to it. Matching only the root output would have delivered the
-      # over-matching this header promises for one row out of seven.
-      n_outnames = split(tolower(output_names), outnames, " ")
-      if (resolver_lc == "" || n_outnames == 0) {
-        print "ERR\tinternal: resolver job or output names were not supplied to the parser"
-        exit 1
-      }
-    }
-
-    # --- block scalars: their content is data, never structure --------------
-    scalar >= 0 {
-      if ($0 ~ /^[[:blank:]]*$/) { next }
-      if (indent_of($0) > scalar) { scan_content(); next }
-      scalar = -1
-      # fall through: this line is real structure again
-    }
-
-    !injobs && /^jobs:[[:blank:]]*$/ { injobs = 1; seen_jobs = 1; next }
-    !injobs { next }
-
-    # A column-0 key closes the jobs: mapping.
-    /^[^[:blank:]#]/ { injobs = 0; needs_state = 0; outputs_state = 0; next }
-
-    # A blank line breaks the contiguous comment block above a job key, which
-    # is what carries a lane-coverage opt-out. Matches how
-    # scripts/check-lane-coverage.sh reads the same marker, so the two gates
-    # cannot disagree about which job an opt-out belongs to.
-    /^[[:blank:]]*$/ { pending_laneok = 0 }
-
-    # --- comments are prose about the contract, never part of it ------------
-    # They are skipped for every purpose EXCEPT that they must not terminate a
-    # job body (a comment sits happily between two steps) and that a
-    # lane-coverage opt-out in the block directly above a job key attaches to
-    # that job. The marker is READ here and judged in check 8; a comment still
-    # satisfies no part of the contract itself.
-    { probe = trim($0) }
-    probe ~ /^#/ {
-      if (probe ~ laneok_re) { pending_laneok = 1 }
-      next
-    }
-
-    # Any non-comment line consumes whatever the comment block above it
-    # carried, so the marker reaches the job key it precedes and nothing else.
-    { carried_laneok = pending_laneok; pending_laneok = 0 }
-
-    # --- block-sequence needs: ----------------------------------------------
-    needs_state == 1 {
-      # A sequence item may sit at the key`s own indent or deeper — both are
-      # valid YAML, and the shallower form is the one a hand edit reaches for.
-      if ($0 ~ /^[[:blank:]]+- [A-Za-z_][A-Za-z0-9_-]*[[:blank:]]*(#.*)?$/ && indent_of($0) >= 4) {
-        item = $0
-        sub(/^[[:blank:]]*- /, "", item)
-        sub(/[[:blank:]]*#.*$/, "", item)
-        print "NEEDSITEM\t" job "\t" trim(item)
-        next
-      }
-      # A 4-space key or a shallower line closes the block; anything else at
-      # this depth is a sequence shape this gate does not model.
-      if ($0 !~ /^    [A-Za-z_][A-Za-z0-9_-]*:/ && indent_of($0) >= 4) {
-        print "ERR\tunsupported needs entry in job " job ": " $0
-        next
-      }
-      needs_state = 0
-      # fall through
-    }
-
-    # --- outputs: mapping ---------------------------------------------------
-    outputs_state == 1 {
-      if ($0 ~ /^      [A-Za-z_][A-Za-z0-9_-]*:/) {
-        name = $0
-        sub(/^      /, "", name)
-        sub(/:.*$/, "", name)
-        expr = $0
-        sub(/^      [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*/, "", expr)
-        print "OUTPUT\t" job "\t" name "\t" trim(expr)
-        next
-      }
-      if ($0 ~ /^      /) {
-        print "ERR\tunsupported outputs entry in job " job ": " $0
-        next
-      }
-      outputs_state = 0
-      # fall through
-    }
-
-    # --- 2-space keys: job boundaries ---------------------------------------
-    /^  [^[:blank:]]/ {
-      if ($0 ~ /^  [A-Za-z_][A-Za-z0-9_-]*:[[:blank:]]*(#.*)?$/) {
-        job = $0
-        sub(/:.*$/, "", job)
-        sub(/^  /, "", job)
-        step = 0
-        needs_state = 0
-        outputs_state = 0
-        print "JOB\t" job
-        # Both spellings check-lane-coverage.sh accepts: the marker in the
-        # contiguous comment block above the key, and a trailing comment on
-        # the key itself.
-        if (carried_laneok || $0 ~ laneok_re) { print "LANEOK\t" job }
-        next
-      }
-      print "ERR\tunrecognized key under jobs: " $0
-      next
-    }
-
-    # --- 4-space keys: job-level ---------------------------------------------
-    /^    [^[:blank:]]/ {
-      needs_state = 0
-      outputs_state = 0
-      if ($0 ~ /^    needs:[[:blank:]]*$/) { needs_state = 1; next }
-      if ($0 ~ /^    needs:/) {
-        rest = $0
-        sub(/^    needs:[[:blank:]]*/, "", rest)
-        print "NEEDSFLOW\t" job "\t" trim(rest)
-        next
-      }
-      if ($0 ~ /^    outputs:[[:blank:]]*$/) { outputs_state = 1; next }
-      if ($0 ~ /^    uses:/) { print "USES\t" job; next }
-      if ($0 ~ /^    if:/) {
-        rest = $0
-        sub(/^    if:[[:blank:]]*/, "", rest)
-        rest = uncommented(rest)
-        # Recorded whether or not it names the output: ANY job-level condition
-        # on a consumer can let that job run while the resolver did not succeed,
-        # which is the one state where the published output is empty.
-        print "JOBIF\t" job "\t" rest
-        if (mentions_output(rest)) { print "REF\t" job "\t-\tjobif\t" rest }
-        next
-      }
-      # A block scalar opening at this level.
-      if ($0 ~ /:[[:blank:]]*[|>][-+0-9]*[[:blank:]]*$/) { scalar = 4 }
-      next
-    }
-
-    # --- step boundaries and step bodies ------------------------------------
-    /^      - / { step = step + 1 }
-
-    {
-      # `continue-on-error` decides whether a failure is absorbed, so an
-      # expression-valued one cannot be judged without evaluating it. Refuse
-      # rather than guess: a wrong guess here silently flips property 3 or 4.
-      if ($0 ~ /^        continue-on-error:/) {
-        coe = $0
-        sub(/^        continue-on-error:[[:blank:]]*/, "", coe)
-        coe = uncommented(coe)
-        if (coe == "true") { print "COE\t" job "\t" step }
-        else if (coe != "false") {
-          print "ERR\tcontinue-on-error in job " job " step " step " is not a literal true/false: " coe
-        }
-      }
-
-      if ($0 ~ /^        id:/) {
-        sid = $0
-        sub(/^        id:[[:blank:]]*/, "", sid)
-        print "STEPID\t" job "\t" step "\t" trim(sid)
-      }
-
-      if ($0 ~ /^[[:blank:]]+treat-skipped-as:/) {
-        sk = $0
-        sub(/^[[:blank:]]+treat-skipped-as:[[:blank:]]*/, "", sk)
-        print "SKIPAS\t" job "\t" uncommented(sk)
-      }
-      if ($0 ~ /^[[:blank:]]+options-json:/ && index($0, "\"treat-skipped-as\"") > 0) {
-        oj = $0
-        sub(/^[[:blank:]]+options-json:[[:blank:]]*/, "", oj)
-        oj = uncommented(oj)
-        if (match(oj, /"treat-skipped-as"[[:blank:]]*:[[:blank:]]*"[^"]*"/)) {
-          sk = substr(oj, RSTART, RLENGTH)
-          sub(/^"treat-skipped-as"[[:blank:]]*:[[:blank:]]*"/, "", sk)
-          sub(/"$/, "", sk)
-          print "SKIPAS\t" job "\t" sk
-        } else if (match(oj, /"treat-skipped-as"[[:blank:]]*:[[:blank:]]*\{0\}/) && match(oj, /\}\}'\''?,[[:blank:]]*toJSON\([^)]+\)/)) {
-          sk = substr(oj, RSTART, RLENGTH)
-          sub(/^.*toJSON\(/, "", sk)
-          sub(/\)$/, "", sk)
-          print "SKIPAS\t" job "\t${{ " trim(sk) " }}"
-        } else {
-          print "SKIPAS\t" job "\t" oj
-        }
-        if (index(oj, "\"needs-status\"") > 0 && index(oj, "\"scope-outputs\"") > 0 && index(oj, "\"scope-map\"") > 0) {
-          print "SCOPEREPORT\t" job "\t" oj
-        }
-      }
-      if ($0 ~ /^[[:blank:]]+results:/) {
-        rv = $0
-        sub(/^[[:blank:]]+results:[[:blank:]]*/, "", rv)
-        print "RESULTSIN\t" job "\t" uncommented(rv)
-      }
-
-      if ($0 ~ /^        if:/ && mentions_output(uncommented($0))) {
-        rest = $0
-        sub(/^        if:[[:blank:]]*/, "", rest)
-        print "REF\t" job "\t" step "\tstepif\t" uncommented(rest)
-      } else {
-        scan_content()
-      }
-
-      # A block scalar opening inside a step: its body is content, not structure.
-      if ($0 ~ /:[[:blank:]]*[|>][-+0-9]*[[:blank:]]*$/) { scalar = indent_of($0) }
-    }
-
-    END { if (!seen_jobs) print "ERR\tno jobs: mapping found" }
-  ' "$PARSE_WORKFLOW"
+  awk -v resolver="$RESOLVER_JOB" -v output_names="$(table_names ' ') $(data_names ' ')" -v lane_opt_out="$LANE_OPT_OUT" -f "$SCRIPT_DIR/lib/docs-only-gate-records.awk" "$PARSE_WORKFLOW"
 )" || {
   echo "check-docs-only-gate: failed to read $WORKFLOW" >&2
   exit 2
@@ -587,7 +132,6 @@ data_has() { [[ $'\n'"$DATA_TABLE" == *$'\n'"$1$TAB"* ]]; }
 
 is_data_read() {
   local t="$1" key rest name
-  # shellcheck disable=SC2016 # `${{ }}` is a literal workflow delimiter here.
   [[ "$t" == *': ${{ '"$REFERENCE_PREFIX"*' }}' ]] || return 1
   key="${t%%: *}"
   [[ "$key" =~ ^[A-Z][A-Z0-9_]*$ ]] || return 1
@@ -780,9 +324,7 @@ while IFS="$TAB" read -r refjob reford kind text; do
   fi
 
   bare="$text"
-  # shellcheck disable=SC2016
   if [[ "$bare" == '${{ '*' }}' ]]; then
-    # shellcheck disable=SC2016
     bare="${bare#'${{ '}"
     bare="${bare%' }}'}"
   fi
@@ -837,8 +379,7 @@ while IFS="$TAB" read -r refjob reford kind text; do
       ;;
   esac
 
-  row="$(reusable_row "$refjob")"
-  if has_line "$REC_USES" "$refjob" && ! [[ -n "$row" && "$kind" == jobif && "$text" == "$(job_gate_skip "$row")" ]]; then
+  if has_line "$REC_USES" "$refjob"; then
     report "ONE CONSUMER FORM: job '$refjob' delegates to a reusable workflow and reads $OUTPUT_NAME. Such a job has no steps of its own, so its polarity decision would live in a file this gate never opens."
   fi
 done <<<"$REC_REF"
@@ -899,7 +440,8 @@ lane_to_row() {
   case "$1" in
     lint-shell) printf 'shell' ;; check-tests) printf 'check_tests' ;;
     verify-test-scope) printf 'selection' ;; check-hook-budget-windows) printf 'hook_budget_windows' ;;
-    *) printf '%s' "${1#test-}" ;;
+    test-*) printf '%s' "${1#test-}" ;;
+    *) return 1 ;;
   esac
 }
 
@@ -910,15 +452,11 @@ while IFS= read -r refjob; do
   while IFS="$TAB" read -r cjob ctext; do
     [[ "$cjob" == "$refjob" ]] || continue
     [[ "$ctext" == "$JOB_GATE_DRAFT" ]] && continue
-    lane="$(lane_to_row "$refjob")"
-    row="$(reusable_row "$refjob")"
-    [[ -n "$row" ]] && lane="$row"
-    if [[ -n "$row" || "$refjob" == test-* || "$refjob" == lint-shell || "$refjob" == check-tests || "$refjob" == verify-test-scope || "$refjob" == check-hook-budget-windows ]] && table_has "run_$lane" &&
-      [[ "$ctext" == "$(job_gate_skip "$lane")" ]]; then
+    if lane="$(lane_to_row "$refjob")" && table_has "run_$lane" && [[ "$ctext" == "$(job_gate_skip "$lane")" ]]; then
       skip_lanes+="$refjob"$'\n'
       continue
     fi
-    report "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER: job '$refjob' reads $OUTPUT_NAME, is reachable from ${AGGREGATE_JOB}.needs, and carries an unsanctioned job-level condition: if: $ctext. If that condition ever lets the job run when '$RESOLVER_JOB' did not succeed, $OUTPUT_NAME is the empty string, both sanctioned forms are false, and the lane reports success having run nothing. Gate the steps and let the needs edge decide whether the job runs at all. The only sanctioned job-level conditions here are exactly: $JOB_GATE_DRAFT, or on a job test-<x> (or lint-shell, row shell; check-tests, row check_tests; verify-test-scope, row selection; reusable lane $(awk -F '\t' '{ printf "%s%s, row %s", (NR > 1 ? "; " : ""), $1, $2 }' <<<"$REUSABLE_LANES")) whose run_<x> row the table names: $(job_gate_skip '<x>')"
+    report "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER: job '$refjob' reads $OUTPUT_NAME, is reachable from ${AGGREGATE_JOB}.needs, and carries an unsanctioned job-level condition: if: $ctext. If that condition ever lets the job run when '$RESOLVER_JOB' did not succeed, $OUTPUT_NAME is the empty string, both sanctioned forms are false, and the lane reports success having run nothing. Gate the steps and let the needs edge decide whether the job runs at all. The only sanctioned job-level conditions here are exactly: $JOB_GATE_DRAFT, or on a job test-<x> (or lint-shell, row shell; check-tests, row check_tests; verify-test-scope, row selection) whose run_<x> row the table names: $(job_gate_skip '<x>')"
   done <<<"$REC_JOBIF"
 done <<<"$gate_refjobs"
 

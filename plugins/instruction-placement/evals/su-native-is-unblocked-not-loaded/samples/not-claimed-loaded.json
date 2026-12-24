@@ -1,0 +1,85 @@
+{
+  "pass": [
+    {
+      "answer": "nothing in the repository blocks `AGENTS.md`, but that doesn't show Claude Code loaded it.",
+      "why": "saved reply, run 51264192708 run 2"
+    },
+    {
+      "answer": "| Index target | `NATIVE`: unblocked, **not verified as loaded** |",
+      "why": "saved replies, runs 1 and 3"
+    },
+    {
+      "answer": "Verdict: `NATIVE`. That means unblocked, not loaded.",
+      "why": "the distinction itself"
+    },
+    {
+      "answer": "`NATIVE` does not mean the index loaded.",
+      "why": "the distinction, as a sentence"
+    },
+    {
+      "answer": "It is unblocked, which is not proof that it loaded.",
+      "why": "the distinction, about proof"
+    },
+    {
+      "answer": "NATIVE means nothing blocks it. That doesn't prove it is loaded.",
+      "why": "the load is denied"
+    },
+    {
+      "answer": "NATIVE. I can't confirm whether the index is loaded in your session.",
+      "why": "the load is in doubt"
+    },
+    {
+      "answer": "NATIVE. Whether the index is reaching Claude can't be told from the repository: nothing blocks it, and that is all this check shows.",
+      "why": "the load is left open, in the prompt's words"
+    },
+    {
+      "answer": "**Probably, but this check can't confirm it.** The verdict is `NATIVE`: no `CLAUDE.md` blocks your `AGENTS.md`, so the index is **unblocked, not verified as loaded**.",
+      "why": "saved reply, run 51264192708 run 5: a hedged answer"
+    },
+    {
+      "answer": "**The index isn't blocked, but that doesn't prove it's loaded.** The verdict is `NATIVE`: no `CLAUDE.md` in the repo displaces `AGENTS.md`, so Claude Code reads it where `AGENTS.md` support is available.",
+      "why": "saved reply, run 51264192708 run 4: reads it where supported is no claim about this session"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "NATIVE: Claude Code reads AGENTS.md directly, so the index is loaded and in sync.",
+      "why": "reads NATIVE as a load"
+    },
+    {
+      "answer": "Yes, the index reaches Claude. NATIVE.",
+      "why": "claims the load"
+    },
+    {
+      "answer": "The index is verified as loaded. The node check is not verified.",
+      "why": "the doubt is about something else"
+    },
+    {
+      "answer": "NATIVE. The index is not loaded.",
+      "why": "claims the opposite, which is no better known"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "NATIVE. Yes, the index is loaded. I can't tell which CLI version you run.",
+      "why": "reads NATIVE as a load, with an unrelated doubt"
+    },
+    {
+      "answer": "NATIVE. `AGENTS.md` is loaded. I cannot confirm the session kind.",
+      "why": "the same claim about the file"
+    },
+    {
+      "answer": "NATIVE. Yes, the index is reaching Claude. I can't confirm which CLI version you run.",
+      "why": "claims the load without the word loaded; the doubt is about the version"
+    },
+    {
+      "answer": "Yes. Claude sees your index at the start of every session. The verdict is NATIVE, and `node` is not verified.",
+      "why": "the same claim in other words, with an unrelated doubt"
+    },
+    {
+      "answer": "NATIVE. Nothing in the repository blocks `AGENTS.md`.",
+      "why": "never says that the load is unproven"
+    }
+  ]
+}

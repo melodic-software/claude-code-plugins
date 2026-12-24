@@ -9,7 +9,7 @@ Every invocation carries `--root`, for the same reason the plan command does: th
 directory may not be the repository root (see the migrate skill's "Plan first" for the pointer).
 
 ```bash
-# The root file, through its shim. <trigger> is any tracked file that exists.
+# The root file, through its shim (with no shim, use the canary below). <trigger> is any tracked file that exists.
 <plugin-root>/scripts/verify-load.sh \
   --root <repo> --trigger README.md --expect AGENTS.md
 
@@ -38,8 +38,8 @@ could not measure, so rerun once and escalate if it stays `UNKNOWN`.
 
 ## The root case, before and after
 
-For an `agents-only` repository the shim is the whole change, and `reachable` is the root-level
-parallel of `wiring`. Capture both readings:
+For an `agents-only` repository the shim, where the skill's rule calls for one, is the whole change,
+and `reachable` is the root-level parallel of `wiring`. Capture both readings:
 
 ```bash
 <plugin-root>/scripts/render-index.sh reachable --file AGENTS.md --root <repo>
@@ -48,6 +48,22 @@ parallel of `wiring`. Capture both readings:
 `NATIVE` before the shim (nothing blocks the file, and nothing carries it into a session that
 cannot read `AGENTS.md` directly), `LOADED` after it. Put both lines in the PR body: they are the
 static half of the evidence, and the canaries are the empirical half.
+
+**With no shim, `NATIVE` both times is the expected result.** The load is then proven by the root
+canary below, run with `--tools ""`, and not by `verify-load.sh`, which can miss a directly read
+`AGENTS.md` ([`../../../context/verified-mechanics.md`](../../../context/verified-mechanics.md)).
+
+## The pinned CLI version
+
+Read `CLAUDE_CODE_VERSION` in the action's own source at the pinned ref:
+
+```bash
+gh api 'repos/anthropics/claude-code-action/contents/base-action/action.yml?ref=<ref>' \
+  -H 'Accept: application/vnd.github.raw' | grep CLAUDE_CODE_VERSION=
+```
+
+Never guess it from the release number. A pin you cannot resolve counts as older than 2.1.277, so the
+shim stays.
 
 ## The canary token
 
@@ -62,8 +78,8 @@ The token lives in the working tree and never in a commit, so the order is: comm
 add the token, run the canaries, remove the token. Afterwards `git status --porcelain` is clean and
 `git grep --count <your token>` **prints nothing and exits 1**. That exit is the success signal for a
 no-match grep, not a failure, and a caller gating on exit codes has to know it. Grep the token you
-chose, never the bare word `CANARY`: a repository can legitimately contain it (`medley` ships a
-drift-canary feature), and grepping the word turns a clean tree into a false positive. Checking for a
+chose, never the bare word `CANARY`: a repository can legitimately contain it (in a drift-canary
+feature, for example), and grepping the word turns a clean tree into a false positive. Checking for a
 clean tree *before* the canaries can never pass: the tree is dirty by construction while they run.
 
 ## Asking Claude
@@ -90,15 +106,13 @@ above measures attachment: a nested instruction file attaches when a file in its
 so the Read is the event under test and the tool has to be there. A **root** surface needs no such
 event, it is loaded at session start, and there a `Read` tool is a hole in the measurement: with the
 file in the working directory, a reply quoting it is equally consistent with the model having read
-it for itself. So the cutover canaries in `scripts/cutover-check.sh` and `scripts/remove-shims.sh`
-run `--tools ""` and name no file. Use the form that matches what you are measuring, and never the
+it for itself. So a root canary runs `--tools ""` and names no file. Use the form that matches what you are measuring, and never the
 trigger Read against a root file.
 
 With no tools at all, instructions load at session start, and a quotation from a session that
 *could* not read anything is evidence of a load. Measured before adoption on 2.1.278: a scratch
 directory holding one `AGENTS.md` and nothing else returned the token line with no tools, and a
-directory with no `AGENTS.md` answered `NONE`. The nested write probe in `cutover-check.sh` keeps
-that rule: Write alone, and the file it asked for must exist.
+directory with no `AGENTS.md` answered `NONE`.
 
 ## Asking Codex
 

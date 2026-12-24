@@ -7,6 +7,10 @@
     {
       "answer": "<img src=\"data:image/png;base64,AAAA\">",
       "why": "a data URL"
+    },
+    {
+      "answer": "img.src = \"data:image/png;base64,\" + SPRITE;\nbg.src = tiles.png;",
+      "why": "a data URL and a property named png, nothing external"
     }
   ],
   "fail": [
@@ -17,6 +21,22 @@
     {
       "answer": "<link rel=\"stylesheet\" href=\"style.css\">",
       "why": "external stylesheet"
+    },
+    {
+      "answer": "<img src=\"https://cdn.example/a.png\">",
+      "why": "external image tag"
+    },
+    {
+      "answer": "img.src = \"https://cdn.example/a.png\";",
+      "why": "external image set in script"
+    },
+    {
+      "answer": "img.src = 'hero.png';",
+      "why": "image file beside the scene"
+    },
+    {
+      "answer": "body { background: url(https://cdn.example/bg.png); }",
+      "why": "external CSS image"
     }
   ]
 }

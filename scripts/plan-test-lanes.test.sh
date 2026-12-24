@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-test-platforms.yml
+# test-scope: .github/workflows/pr-test-platforms.yml scripts/test-windows-inert-paths.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -77,6 +77,7 @@ mk docs/conventions/pr-pipeline/pr-pipeline.schema.json "{}"
 mk .python-version 3.14
 mk pyproject.toml "[project]"
 mk .node-version 24
+mk .npmrc "ignore-scripts=true"
 mk .github/workflows/pr-require-checks.yml "name: ci"
 mk .github/workflows/pr-test-platforms.yml "name: test-windows"
 printf '%s\n' "# seconds" \
@@ -91,6 +92,9 @@ printf '%s\n' "# job key [pattern...]" \
   "win-b plugins/b/b.test.sh" >"$repo/scripts/test-windows-plan.txt"
 git_test_config "$repo" add -A >/dev/null
 git_test_config "$repo" commit -qm base >/dev/null
+
+cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
+restore_seconds() { cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"; }
 
 OUT="" RC=0
 plan() {
@@ -128,7 +132,6 @@ plan -- plugins/a/a.sh plugins/d/d.sh plugins/f/f.sh plugins/g/g.sh plugins/h/h.
 is "$(key bash_plan)" '{"a":["plugins/a/a.test.sh","plugins/d/d.test.sh","plugins/f/f.test.sh","plugins/g/g.test.sh","plugins/h/h.test.sh"]}'
 check "a short suite rides on the longest suite's partition when that partition still ends with it" $?
 
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 many=()
 for i in $(seq -w 1 79); do
   mk "plugins/n/n$i.test.sh" "true"
@@ -137,7 +140,7 @@ for i in $(seq -w 1 79); do
 done
 plan -- plugins/a/a.test.sh "${many[@]}"
 rm -rf "${repo:?}/plugins/n"
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 p80_count="$(key bash_partitions | jq 'length')"
 p80_max="$(awk '/^bash: 80 suite\(s\), 3260 suite-seconds,/ { max = 0; for (i = 1; i <= NF; i++) if ($i ~ /=[0-9]+s\/[0-9]+$/) { s = $i; sub(/^.*=/, "", s); sub(/s\/.*$/, "", s); if (s + 0 > max) max = s + 0 } print max }' "$ERR")"
 p80_a_part="$(key bash_plan | jq -r 'to_entries[] | select(.value | index("plugins/a/a.test.sh")) | .key')"
@@ -178,15 +181,14 @@ is "$(key bash_partitions | jq 'length')" 2 &&
 check "a partition's serial suites run before its longest suite can start, so they add to its weight" $?
 
 plan -- plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh plugins/a/a.sh plugins/c/c.sh
-is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation inventory duckdb"]'
+is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation duckdb"]'
 check "a partition's needs name the optional toolchains of its own suites only" $?
 
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
-awk '$1 ~ /inv[.]test[.]sh$/ { $2 = 90 } $1 ~ /anim[.]test[.]sh$/ { $2 = 10 } 1' "$scratch/suite-seconds.txt" >"$repo/scripts/suite-seconds.txt"
+awk '$1 ~ /inv[.]test[.]sh$/ { $2 = 95 } $1 ~ /anim[.]test[.]sh$/ { $2 = 10 } 1' "$scratch/suite-seconds.txt" >"$repo/scripts/suite-seconds.txt"
 plan -- plugins/a/a.sh plugins/c/c.sh plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 is "$(key bash_partitions | jq 'length')" 3 &&
-  is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation","inventory duckdb"]'
+  is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation","duckdb"]'
 check "a toolchain adds 5 s to its partition and keeps optional toolchains isolated from pure base" $?
 
 plan -- plugins/speech/sp.sh
@@ -200,22 +202,21 @@ is "$(key bash_needs)" '{"testing-visual":"visualcheck"}'
 check "a check-visual-parity suite gets the visual-compare packages" $?
 rm -rf "$repo/plugins/testing"
 
-for part in a b c; do
-  mk "plugins/planning/shared/tests/ui-$part.test.sh"
-  plan -- "plugins/planning/shared/tests/ui-$part.test.sh"
-  is "$(key bash_needs)" '{"planning-browser":"browser"}'
-  check "the shared-page UI suite's part $part gets Chromium on its planning-browser partition" $?
-done
+planning_browser_case() {
+  local part
+  for part in a b c; do
+    mk "plugins/planning/shared/tests/$1-$part.test.sh"
+    plan -- "plugins/planning/shared/tests/$1-$part.test.sh"
+    is "$(key bash_needs)" '{"planning-browser":"browser"}'
+    check "the shared-page $2 suite's part $part gets Chromium on its planning-browser partition" $?
+  done
+}
+planning_browser_case ui UI
 mk plugins/planning/shared/tests/ui-require-browser.test.sh
 plan -- plugins/planning/shared/tests/ui-require-browser.test.sh
 is "$(key bash_needs)" '{"planning":""}'
 check "the UI runner's own suite, which runs stubs, gets no Chromium" $?
-for part in a b c; do
-  mk "plugins/planning/shared/tests/align-$part.test.sh"
-  plan -- "plugins/planning/shared/tests/align-$part.test.sh"
-  is "$(key bash_needs)" '{"planning-browser":"browser"}'
-  check "the shared-page alignment suite's part $part gets Chromium on its planning-browser partition" $?
-done
+planning_browser_case align alignment
 rm -rf "$repo/plugins/planning"
 
 for plugin in guardrails code-tidying; do
@@ -225,6 +226,12 @@ for plugin in guardrails code-tidying; do
   check "the $plugin remote's end-to-end suite gets lefthook on its hooks-and-formatters partition" $?
   rm -rf "$repo/plugins/$plugin"
 done
+
+mk scripts/lefthook-config.test.sh
+plan -- scripts/lefthook-config.test.sh
+is "$(key bash_needs)" '{"hooks-and-formatters":"lefthook"}'
+check "the root lefthook.yml suite gets lefthook on its hooks-and-formatters partition" $?
+rm -f "$repo/scripts/lefthook-config.test.sh"
 
 mk plugins/playwright/skills/demo-video/requirements.txt "numpy==2.5.4"
 mk plugins/playwright/skills/demo-video/scripts/demo-video.test.sh \
@@ -296,7 +303,6 @@ plan -- plugins/p/p.py plugins/q/test_q.py plugins/u/test_u.py
 grep -q 'python: 3 suite(s), 450 suite-seconds, 1 partition(s)' "$ERR"
 check "an unlisted Python suite counts the mean of the listed ones, so 200 + 100 + 150 fit 1 partition with 3 workers" $?
 
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 for i in $(seq 1 20); do printf 'plugins/one/test_one%s.py 1\n' "$i"; done >>"$repo/scripts/suite-seconds.txt"
 plan -- plugins/u/test_u.py
 grep -q 'python: 1 suite(s), 15 suite-seconds, 1 partition(s)' "$ERR"
@@ -306,17 +312,16 @@ cp "$scratch/light.txt" "$repo/scripts/suite-seconds.txt"
 plan -- plugins/u/test_u.py
 grep -q 'python: 1 suite(s), 5 suite-seconds, 1 partition(s)' "$ERR"
 check "an unlisted Python suite never weighs less than the 5 s default" $?
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 rm -f "$repo/plugins/u/test_u.py"
 
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 for s in r s t u v w x y m; do mk "plugins/$s/test_$s.py" "assert True"; done
 printf '%s\n' "plugins/r/test_r.py 190" "plugins/s/test_s.py 180" "plugins/t/test_t.py 170" \
   "plugins/u/test_u.py 160" "plugins/v/test_v.py 150" "plugins/w/test_w.py 140" \
   "plugins/x/test_x.py 130" "plugins/y/test_y.py 120" "plugins/m/test_m.py 110" >>"$repo/scripts/suite-seconds.txt"
 plan -- .python-version
 for s in r s t u v w x y m; do rm -rf "${repo:?}/plugins/$s"; done
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 is "$(key python_partitions | jq 'length')" 4 &&
   grep -q 'python: 11 suite(s), 1650 suite-seconds, 4 partition(s):' "$ERR"
 check "test-python packs by suite-seconds onto at most 4 semantic partitions with 3 workers" $?
@@ -391,25 +396,34 @@ is "$(key node_packages)" "" && is "$(key node)" false
 check "a change outside .github/workflows/ runs none of the packages that read every workflow" $?
 
 plan -- .node-version
-is "$(key node_packages | wc -w | tr -d ' ')" 12
+is "$(key node_packages | wc -w | tr -d ' ')" 11
 check "a Node pin runs every Node package" $?
 
-is "$(suites node)" "$(key node_packages | tr ' ' '\n' | LC_ALL=C sort)" &&
-  is "$(key node_plan | jq -r '[.[][]] | length' | tr -d '\r')" 12 &&
-  is "$(key node_partitions | jq 'length')" 1 && grep -q 'node: 12 suite(s), 60 suite-seconds, 1 partition(s)' "$ERR"
-check "unlisted Node packages count the 5 s default, so 12 of them share one partition, each once" $?
+mk plugins/a/node-pin.test.sh "cat .node-version"
+mk plugins/p/test_node_pin.py "open('.node-version')"
+plan -- .node-version
+node_pin_plan="$OUT"
+plan -- .npmrc
+rm "$repo/plugins/a/node-pin.test.sh" "$repo/plugins/p/test_node_pin.py"
+is "$RC" 0 && is "$(suites bash)" plugins/a/node-pin.test.sh && is "$(suites python)" plugins/p/test_node_pin.py &&
+  is "$(key node)" true && is "$OUT" "$node_pin_plan"
+check "the root npm settings start the Bash, Python and Node lanes that the Node pin starts" $?
 
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
-printf '%s\n' "plugins/miro/server 100" ".github/scripts/pr-merge 90" ".github/scripts/upstream-apply-changelog 80" \
-  ".github/scripts/lib 60" "plugins/ai-briefing/skills/generate/output/build 1" \
+is "$(suites node)" "$(key node_packages | tr ' ' '\n' | LC_ALL=C sort)" &&
+  is "$(key node_plan | jq -r '[.[][]] | length' | tr -d '\r')" 11 &&
+  is "$(key node_partitions | jq 'length')" 1 && grep -q 'node: 11 suite(s), 55 suite-seconds, 1 partition(s)' "$ERR"
+check "unlisted Node packages count the 5 s default, so 11 of them share one partition, each once" $?
+
+printf '%s\n' ".github/scripts/pr-merge 90" ".github/scripts/upstream-apply-changelog 80" \
+  ".github/scripts/lib 60" "plugins/ai-briefing/skills/generate/output/build 101" \
   "plugins/knowledge/skills/video-digest/extraction 1" "plugins/knowledge/skills/course-digest/extraction 1" \
   "plugins/knowledge/vendor/repo-analysis 1" ".github/actions/request-lane-token 1" ".github/actions/setup-runner-isolation 1" \
   ".github/actions/log-api-budget 1" "scripts/lane-transcripts 1" >>"$repo/scripts/suite-seconds.txt"
 plan -- .node-version
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 is "$(key node_partitions | jq 'length')" 3 &&
-  is "$(key node_plan | jq -r '[.[][]] | length')" 12 &&
-  grep -q 'node: 12 suite(s), 338 suite-seconds, 3 partition(s):' "$ERR"
+  is "$(key node_plan | jq -r '[.[][]] | length')" 11 &&
+  grep -q 'node: 11 suite(s), 338 suite-seconds, 3 partition(s):' "$ERR"
 check "338 package-seconds take ceil(338/140) = 3 semantic partitions" $?
 
 plan -- plugins/ps/x.ps1
@@ -424,6 +438,27 @@ plan -- plugins/a/a.css plugins/b/b.sh
 is "$(suites bash | tr '\n' ' ')" "plugins/a/a.test.sh plugins/b/b.test.sh " &&
   is "$(key windows_jobs)" '["win-b"]' && is "$(key windows_steps)" '["plugins/b/b.test.sh"]'
 check "beside an inert path, a path the list does not name still starts its Windows step" $?
+
+grep -qx '\*\.md' "$REPO_ROOT/scripts/test-windows-inert-paths.txt"
+check "repo test-windows-inert-paths.txt marks *.md as Windows-inert" $?
+
+cp "$repo/scripts/test-windows-plan.txt" "$scratch/test-windows-plan.bak"
+cp "$repo/scripts/test-windows-inert-paths.txt" "$scratch/test-windows-inert-paths.bak"
+printf '*.md # markdown prose has no Windows-only branch\n' >>"$repo/scripts/test-windows-inert-paths.txt"
+mk plugins/a/guide.md "# Guide"
+mk plugins/a/a-doc.test.sh $'# test-scope: plugins/a/guide.md\necho ok'
+printf 'test-windows-doc plugins/a/a-doc.test.sh\n' >>"$repo/scripts/test-windows-plan.txt"
+plan -- plugins/a/guide.md
+is "$(suites bash)" "plugins/a/a-doc.test.sh" && is "$(key windows_jobs)" "[]" && is "$(key run_windows)" "false"
+check "a markdown-only change runs its Linux suite and starts no Windows job" $?
+
+plan -- plugins/a/guide.md plugins/b/b.sh
+is "$(suites bash | tr '\n' ' ')" "plugins/a/a-doc.test.sh plugins/b/b.test.sh " &&
+  is "$(key windows_jobs)" '["win-b"]' && is "$(key windows_steps)" '["plugins/b/b.test.sh"]'
+check "a markdown file alongside a shell script still starts the script's Windows job" $?
+rm -f "$repo/plugins/a/guide.md" "$repo/plugins/a/a-doc.test.sh"
+mv "$scratch/test-windows-plan.bak" "$repo/scripts/test-windows-plan.txt"
+mv "$scratch/test-windows-inert-paths.bak" "$repo/scripts/test-windows-inert-paths.txt"
 
 plan -- scripts/test-windows-inert-paths.txt
 is "$(key windows_jobs)" '["win-a","win-b"]'
@@ -457,7 +492,7 @@ check "an unmapped shell file runs the whole shell corpus and is counted" $?
 
 plan -- .github/workflows/pr-require-checks.yml
 is "$(key bash_partitions | jq 'length')" 3 && is "$(suites bash | wc -l | tr -d ' ')" 12 &&
-  is "$(suites python | wc -l | tr -d ' ')" 2 && is "$(key node_packages | wc -w | tr -d ' ')" 12 &&
+  is "$(suites python | wc -l | tr -d ' ')" 2 && is "$(key node_packages | wc -w | tr -d ' ')" 11 &&
   is "$(key windows_jobs)" "[]"
 check "a pr-require-checks.yml change runs every pr-require-checks.yml lane whole, and test-windows from the selection" $?
 
@@ -502,7 +537,6 @@ mk plugins/p/tests/m1.py "x = 1"
 mk plugins/p/tests/test_m1.py "pass"
 mk plugins/p/tests/m2.py "y = 2"
 mk plugins/p/tests/test_m2.py "pass"
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 printf 'plugins/p/h.test.sh 60\n' >>"$repo/scripts/suite-seconds.txt"
 printf 'hybrid plugins/p/h.test.sh plugins/p/tests/test_*.py\n' >"$repo/scripts/python-in-bash-wrappers.txt"
 plan --skip-covered-python-wrappers -- plugins/p/style.css plugins/p/tests/m1.py
@@ -518,7 +552,7 @@ grep -qx plugins/p/h.test.sh <<<"$(suites bash)" &&
   grep -qx plugins/p/tests/test_m2.py <<<"$(suites python)" &&
   grep -Fq 'bash: 2 suite(s), 41 suite-seconds,' "$ERR"
 check "hybrid glob wrapper budgets 1s and sets bash_hybrid_skip_py when every glob module is selected" $?
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 rm -rf "$repo/plugins/p/p.test.sh" "$repo/plugins/p/h.test.sh" "$repo/plugins/p/tests" "$repo/plugins/p/style.css" "$repo/scripts/python-in-bash-wrappers.txt"
 
 mk tools/outside/outside.test.sh "true"
@@ -532,9 +566,9 @@ check "a narrowed plan that selects that suite runs it" $?
 rm -rf "${repo:?}/tools"
 
 live_plan="$(cd "$REPO_ROOT" && bash scripts/plan-test-lanes.sh 2>/dev/null)" &&
-  grep -qx docs/contracts/ecosystem-commands/examples.test.sh \
+  grep -qx schemas/ecosystem-commands/examples.test.sh \
     <<<"$(sed -n 's/^bash_plan=//p' <<<"$live_plan" | jq -r '.[][]' | tr -d '\r')"
-check "live: the whole-tree plan runs docs/contracts/ecosystem-commands/examples.test.sh" $?
+check "live: the whole-tree plan runs schemas/ecosystem-commands/examples.test.sh" $?
 
 printf 'echo changed\n' >>"$repo/plugins/c/c.sh"
 plan --base HEAD
@@ -549,14 +583,36 @@ plan --base
 is "$RC" 2
 check "--base with no ref is a usage error" $?
 
+printf '%s\n' "test-windows-a plugins/a/a.test.sh@1/2" "test-windows-b plugins/a/a.test.sh@2/2" \
+  "test-windows-c plugins/b/b.test.sh" "test-macos-a plugins/a/a.test.sh@1/1" >"$repo/scripts/test-windows-plan.txt"
+plan -- plugins/a/a.sh
+is "$(key windows_lanes)" '["test-windows-a","test-windows-b"]' && is "$(key run_windows)" true &&
+  is "$(key macos_lanes)" '["test-macos-a"]' && is "$(key run_macos)" true &&
+  is "$(key windows_steps)" '["plugins/a/a.test.sh@1/2","plugins/a/a.test.sh@2/2","plugins/a/a.test.sh@1/1"]'
+check "a suite the change selects starts every lane that runs a part of it, on both systems" $?
+plan -- plugins/b/b.sh
+is "$(key windows_lanes)" '["test-windows-c"]' && is "$(key macos_lanes)" "[]" && is "$(key run_macos)" false
+check "a change to another suite starts none of those parts" $?
+git_test_config "$repo" checkout -q -- scripts/test-windows-plan.txt
+
 plan_pairs="$(awk '!/^[[:blank:]]*(#|$)/ { print $1 " " $2 }' "$REPO_ROOT/scripts/test-windows-plan.txt" | LC_ALL=C sort -u)"
 grep -q 'uses: \$/\.github/actions/run-platform-lane' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" &&
   grep -q 'matrix\.lane' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" &&
-  grep -q 'lane: test-macos-planning-shared' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml"
-check "live: pr-test-platforms.yml dispatches Windows matrix lanes and macOS lane through run-platform-lane" $?
-multi_job_keys="$(awk '$1 ~ /^test-windows-/ { print $2 }' <<<"$plan_pairs" | LC_ALL=C sort | uniq -d)"
-is "$multi_job_keys" plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh
-check "live: every scripts/test-windows-plan.txt step key maps to exactly one Windows job, the two rename shards aside" $?
+  grep -q 'fromJSON(needs\.select-tests-windows\.outputs\.windows-lanes)' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml" &&
+  grep -q 'fromJSON(needs\.select-tests-windows\.outputs\.macos-lanes)' "$REPO_ROOT/.github/workflows/pr-test-platforms.yml"
+check "live: pr-test-platforms.yml dispatches the planned Windows and macOS lanes through run-platform-lane" $?
+is "$(awk '{ split($1, job, "-"); print job[2], $2 }' <<<"$plan_pairs" | LC_ALL=C sort | uniq -d)" ""
+check "live: every scripts/test-windows-plan.txt step key maps to exactly one Windows job and at most one macOS job" $?
+incomplete="$(awk '{
+    split($1, job, "-"); at = index($2, "@")
+    suite = job[2] " " (at ? substr($2, 1, at - 1) : $2)
+    split(at ? substr($2, at + 1) : "1/1", part, "/")
+    if (part[1] !~ /^[1-9][0-9]*$/ || part[2] !~ /^[1-9][0-9]*$/ || part[1] + 0 > part[2] + 0) print suite, "bad part"
+    if (suite in of && of[suite] != part[2]) print suite, "two part counts"
+    of[suite] = part[2]; seen[suite]++
+  } END { for (s in of) if (seen[s] != of[s]) print s, "has", seen[s], "of", of[s], "parts" }' <<<"$plan_pairs")"
+is "$incomplete" ""
+check "live: the plan names every part of each suite it splits: $incomplete" $?
 is "$(sed -n 's/^windows_jobs=//p' <<<"$live_plan" | jq -r '.[]' | tr -d '\r' | LC_ALL=C sort)" \
   "$(cut -d' ' -f1 <<<"$plan_pairs" | LC_ALL=C sort -u)"
 check "live: the whole-tree plan runs every Windows job the plan names" $?

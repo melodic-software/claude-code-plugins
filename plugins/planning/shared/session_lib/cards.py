@@ -1,8 +1,7 @@
-"""Answer card storage, moderation, edit history, clearing, and attachments."""
-
 from __future__ import annotations
 
 import copy
+from typing import Any
 
 from session_lib.constants import (
     DEVICES,
@@ -26,17 +25,30 @@ from session_lib.text import (
 
 
 class CardsMixin:
-    """Card lookup, moderation, version history, tombstones, and upload attachments."""
-
     def _cards(self, qid):
         return self.state["cards"].setdefault(qid, [])
 
+    def _card_of(self, qid: str, pid: str, device: str | None) -> dict[str, Any] | None:
+        cards: list[dict[str, Any]] = self._cards(qid)
+        return next(
+            (
+                c
+                for c in cards
+                if c["kind"] == "person"
+                and c["pid"] == pid
+                and c.get("device") == device
+            ),
+            None,
+        )
+
+    def _shown_people_cards(self, qid: str) -> list[dict[str, Any]]:
+        cards: list[dict[str, Any]] = self.state["cards"].get(qid, [])
+        return [c for c in cards if c["kind"] == "person" and self._shown(c)]
+
     def _shown(self, c):
-        """Return True when everyone sees card c (non-person, or active and not hidden)."""
         return c["kind"] != "person" or (self._active(c["pid"]) and "hidden" not in c)
 
     def _card(self, qid, ref):
-        """Return the publicly shown card matching ref on qid, else 404."""
         for c in self.state["cards"].get(qid, []):
             if card_ref(c) == ref:
                 if not self._shown(c):
@@ -44,21 +56,29 @@ class CardsMixin:
                 return c
         raise DomainError(404, "no-such-card", "No such answer on this question.")
 
-    def _person_card(self, body):
-        """Return (question, card) for owner hide/edit on an active author's card."""
-        q = self._question(_body(body).get("qid"))
-        ref = _ident(body, "card")
-        card = next(
-            (c for c in self.state["cards"].get(q["id"], []) if card_ref(c) == ref),
+    def _find_person_card(self, qid: str, ref: str) -> dict[str, Any] | None:
+        cards: list[dict[str, Any]] = self.state["cards"].get(qid, [])
+        return next(
+            (
+                c
+                for c in cards
+                if c["kind"] == "person"
+                and card_ref(c) == ref
+                and self._active(c["pid"])
+            ),
             None,
         )
-        if card is None or card["kind"] != "person" or not self._active(card["pid"]):
+
+    def _person_card(self, body):
+        q = self._question(_body(body).get("qid"))
+        ref = _ident(body, "card")
+        card = self._find_person_card(q["id"], ref)
+        if card is None:
             raise DomainError(404, "no-such-card", "No such answer on this question.")
         return q, card
 
     @staticmethod
     def _keep_version(card, new_text):
-        """Append the replaced text to card history, retaining original plus latest versions."""
         if card["text"] == new_text or not card["text"]:
             return
         by = (
@@ -71,7 +91,6 @@ class CardsMixin:
         del history[1 : max(1, len(history) - MAX_HISTORY + 1)]
 
     def hide_card(self, pid, body):
-        """POST /api/card/hide: owner hides or restores a person card."""
         on = _bool(body, "on")
         reason = _text(body, "reason", limit=MAX_NOTE, optional=True)
         with self._tx():
@@ -96,7 +115,6 @@ class CardsMixin:
             return {"card": card_ref(card), "hidden": on}
 
     def edit_card(self, pid, body):
-        """POST /api/card/edit: owner replaces card text and preserves prior text in history."""
         text = _text(body, "text")
         with self._tx():
             self._owner(pid)
@@ -116,7 +134,6 @@ class CardsMixin:
             return {"card": card_ref(card), "text": card["text"]}
 
     def _drop_excerpts(self, qid, author):
-        """Strip body text from mention notifications triggered by author's answers on qid."""
         title = f"mentioned you {_answer_where(qid)}."
         for lst in self.state["notifications"].values():
             for n in lst:
@@ -129,21 +146,11 @@ class CardsMixin:
                     n.pop("body", None)
 
     def card_history(self, pid, body):
-        """GET /api/card/history: owner inspects prior versions or cleared tombstone."""
         with self._lock:
             self._owner(pid)
             q = self._question(_body(body).get("qid"))
             ref = _ident(body, "card")
-            card = next(
-                (
-                    c
-                    for c in self.state["cards"].get(q["id"], [])
-                    if c["kind"] == "person"
-                    and card_ref(c) == ref
-                    and self._active(c["pid"])
-                ),
-                None,
-            )
+            card = self._find_person_card(q["id"], ref)
             if card is not None:
                 return {"card": ref, "history": copy.deepcopy(card.get("history", []))}
             t = next(
@@ -171,7 +178,6 @@ class CardsMixin:
         return card_ref({"kind": "person", **t})
 
     def _carry(self, prior, card):
-        """Carry moderation marks and edit history forward onto a reposted card."""
         if prior is None:
             return
         if _moderated(prior):
@@ -188,7 +194,6 @@ class CardsMixin:
             card["edited"] = copy.deepcopy(prior["edited"])
 
     def _clear_card(self, qid, card):
-        """Remove a person's card, leaving a moderation tombstone if hidden or edited."""
         if _moderated(card):
             t = {
                 k: copy.deepcopy(card[k])
@@ -201,7 +206,6 @@ class CardsMixin:
         self._drop_card(qid, card)
 
     def _keep_hidden_across_devices(self, qid, pid, card):
-        """Propagate hidden status across device slots for the same author on qid."""
         if "hidden" in card:
             return
         held = [
@@ -215,7 +219,6 @@ class CardsMixin:
             card["hidden"] = copy.deepcopy(sib["hidden"])
 
     def _take_cleared(self, qid, pid, device):
-        """Pop and return the cleared tombstone for (qid, pid, device), or None."""
         by_q = self.state.get("cleared", {})
         lst = by_q.get(qid, [])
         t = next(
@@ -252,7 +255,6 @@ class CardsMixin:
         return None
 
     def _votes_on(self, qid, ref):
-        """Return active voters backing card ref on qid, excluding hidden option pickers."""
         voters = [v for v, r in self.state["votes"].get(qid, {}).items() if r == ref]
         voters += [
             v
@@ -269,7 +271,6 @@ class CardsMixin:
         return [v for v in voters if self._active(v)]
 
     def _acts(self, qid, pid):
-        """Return the set of participation acts pid has performed on qid."""
         st = self.state
         held = {
             "card": any(
@@ -287,14 +288,12 @@ class CardsMixin:
         return {k for k, v in held.items() if v}
 
     def _took_part(self, q, pid):
-        """Return True if pid took part on q (targeted people must answer, vote, back, or pass)."""
         acts = self._acts(q["id"], pid)
         return bool(
             acts - {"reaction", "disagree"} if pid in q.get("for", ()) else acts
         )
 
     def _owes(self, q, pid):
-        """Return True when q still expects an answer from pid."""
         if self._took_part(q, pid):
             return False
         return pid in q.get("for", ()) or not any(
@@ -303,7 +302,6 @@ class CardsMixin:
         )
 
     def _mark_late(self, qid, pid, late):
-        """Record a closed-round interaction so the next digest includes it."""
         if late:
             self.state.setdefault("lateActs", {}).setdefault(qid, {})[pid] = {
                 **late,
@@ -311,7 +309,6 @@ class CardsMixin:
             }
 
     def _attach(self, card, pid, body, mine):
-        """Attach validated upload ids to an answer or pick card."""
         ids = _body(body).get("attachments")
         ids = (
             (list(mine.get("attachments", [])) if mine else [])
@@ -322,7 +319,6 @@ class CardsMixin:
             card["attachments"] = ids
 
     def _attachment_ids(self, pid, ids):
-        """Validate up to MAX_ATTACHMENTS accepted non-avatar upload ids owned by pid."""
         if (
             not isinstance(ids, list)
             or not all(isinstance(i, str) for i in ids)
@@ -362,7 +358,6 @@ class CardsMixin:
         return list(ids)
 
     def _attachments(self, pid, body):
-        """Validate attachments on non-card posts when uploads are enabled."""
         ids = _body(body).get("attachments")
         if ids is None or ids == []:
             return []
@@ -373,7 +368,6 @@ class CardsMixin:
         return self._attachment_ids(pid, ids)
 
     def _unback(self, qid, ref):
-        """Drop votes and backs referencing a removed or modified Something else card."""
         votes = self.state["votes"].get(qid, {})
         for voter in [v for v, r in votes.items() if r == ref]:
             votes.pop(voter)

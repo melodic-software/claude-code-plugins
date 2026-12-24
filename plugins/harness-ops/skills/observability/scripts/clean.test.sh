@@ -35,6 +35,9 @@ assert_eq "dry run exits 0" 0 "$?"
 assert_contains "the default store is the project's .claude/observability/otel" "$OUT" "cc-logs.json: kept=1 dropped=1"
 assert_eq "dry run leaves the store unchanged" 2 "$(wc -l <"$STORE/cc-logs.json" | tr -d ' ')"
 
+OUT=$(env CLAUDE_PROJECT_DIR="$PROJECT" CC_OTEL_RETENTION_DAYS=010 CC_OTEL_BODY_RETENTION_DAYS=08 bash "$SCRIPT" --dry-run 2>&1)
+assert_contains "a retention value with a leading zero is decimal" "$OUT" "body_retention_days=8"
+
 OUT=$(env CLAUDE_PROJECT_DIR="$PROJECT" CC_OTEL_STORE="$TEST_TMPDIR/elsewhere" bash "$SCRIPT" --dry-run 2>&1)
 assert_not_contains "CC_OTEL_STORE overrides the project default" "$OUT" "kept=1 dropped=1"
 

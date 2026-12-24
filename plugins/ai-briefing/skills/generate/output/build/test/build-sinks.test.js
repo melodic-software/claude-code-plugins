@@ -53,7 +53,7 @@ test("HTML news sink drops a javascript: href and keeps a safe https href", () =
   );
 });
 
-test("PPTX news/condensed sinks drop file:// hyperlinks and keep safe ones", async () => {
+test("PPTX news/condensed sinks drop file:// hyperlinks, keep safe ones and print the footer template", async () => {
   const safeNews = "https://safe.example/keep-news";
   const safeCondensed = "https://safe.example/keep-condensed";
   const evilNews = "file:///etc/passwd";
@@ -79,7 +79,7 @@ test("PPTX news/condensed sinks drop file:// hyperlinks and keep safe ones", asy
       },
     ];
     const fixture =
-      `export const meta = ${JSON.stringify({ meetingNumber: 99, org: "T", tagline: "t", date: "2026-01-01", window: "w", logoColor: "", logoWhite: "" })};\n` +
+      `export const meta = ${JSON.stringify({ meetingNumber: 99, org: "T", tagline: "t", date: "2026-01-01", window: "w", logoColor: "", logoWhite: "", footerTemplate: "{org} · Session {meeting_n} of {date}" })};\n` +
       `export const theme = ${JSON.stringify(theme)};\n` +
       `export const providerLogos = {};\n` +
       `export const slides = ${JSON.stringify(slides)};\n`;
@@ -97,6 +97,10 @@ test("PPTX news/condensed sinks drop file:// hyperlinks and keep safe ones", asy
     const relNames = Object.keys(zip.files).filter((n) =>
       /ppt\/slides\/_rels\/slide\d+\.xml\.rels$/.test(n),
     );
+    const newsXml = await zip.file("ppt/slides/slide1.xml").async("string");
+    const newsText = [...newsXml.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join("");
+    assert.ok(newsText.includes("T  ·  Session 99 of 2026-01-01"), "the footer must follow the template");
+
     const targets = [];
     for (const n of relNames) {
       const xml = await zip.file(n).async("string");

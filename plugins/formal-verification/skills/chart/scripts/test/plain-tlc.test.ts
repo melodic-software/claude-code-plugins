@@ -4,8 +4,10 @@ import { agrees, skip } from "./tlc.ts";
 
 const skipOpt = { skip };
 
+const agreesAlone = (name: string, body: string[], cfg: string) =>
+  agrees(name, { [name]: [`---- MODULE ${name} ----`, ...body, "===="] }, cfg);
+
 const late = [
-  "---- MODULE Late ----",
   "EXTENDS Naturals, TLC",
   "CONSTANT Mode",
   "VARIABLES x",
@@ -18,17 +20,16 @@ const late = [
   "Small == x < 1",
   "Below == x < 2",
   "InDomain == f[x] = 0",
-  "====",
 ];
 const lateCfg = (mode: string, rules: string) =>
   `CONSTANT Mode = "${mode}"\nINIT Init\nNEXT Next\nINVARIANTS ${rules}\n`;
 
 test(
   "a rule that breaks before another rule fails to evaluate breaks in either order",
-  { skip },
+  skipOpt,
   () => {
-    const first = agrees("Late", { Late: late }, lateCfg("none", "Below InDomain"));
-    const last = agrees("Late", { Late: late }, lateCfg("none", "InDomain Below"));
+    const first = agreesAlone("Late", late, lateCfg("none", "Below InDomain"));
+    const last = agreesAlone("Late", late, lateCfg("none", "InDomain Below"));
     assert.equal(first.status, 1);
     assert.deepEqual(first.breaks, new Map([["Below", 2]]));
     assert.deepEqual(first.holds, []);
@@ -39,7 +40,7 @@ test(
 
 test("a rule that breaks before a step fails to evaluate breaks", skipOpt, () => {
   for (const mode of ["div", "assert"]) {
-    const v = agrees("Late", { Late: late }, lateCfg(mode, "Small"));
+    const v = agreesAlone("Late", late, lateCfg(mode, "Small"));
     assert.equal(v.status, 1);
     assert.deepEqual(v.breaks, new Map([["Small", 1]]));
     assert.deepEqual(v.unchecked, ["NoDeadlock"]);
@@ -47,7 +48,6 @@ test("a rule that breaks before a step fails to evaluate breaks", skipOpt, () =>
 });
 
 const warnPath = (next: string) => [
-  "---- MODULE WarnPath ----",
   "EXTENDS Naturals",
   "VARIABLES x",
   "f == [i \\in 0..1 |-> i]",
@@ -56,13 +56,12 @@ const warnPath = (next: string) => [
   "Two == x < 3 /\\ x' = x + 2",
   `Next == ${next}`,
   "Zero == f[x] = 0",
-  "====",
 ];
 
 test("a rule that breaks before it fails to evaluate breaks", skipOpt, () => {
-  const v = agrees(
+  const v = agreesAlone(
     "WarnPath",
-    { WarnPath: warnPath("One \\/ Two") },
+    warnPath("One \\/ Two"),
     "INIT Init\nNEXT Next\nINVARIANT Zero\n",
   );
   assert.equal(v.status, 1);
@@ -71,9 +70,9 @@ test("a rule that breaks before it fails to evaluate breaks", skipOpt, () => {
 
 test("a rule that fails to evaluate before TLC reaches a break exits 2", skipOpt, () => {
   for (const deadlock of ["", "CHECK_DEADLOCK FALSE\n"]) {
-    const v = agrees(
+    const v = agreesAlone(
       "WarnPath",
-      { WarnPath: warnPath("Two \\/ One") },
+      warnPath("Two \\/ One"),
       `INIT Init\nNEXT Next\nINVARIANT Zero\n${deadlock}`,
     );
     assert.equal(v.status, 2);
@@ -82,23 +81,19 @@ test("a rule that fails to evaluate before TLC reaches a break exits 2", skipOpt
 });
 
 test("a rule that no verdict run checks stays not checked under a SYMMETRY", skipOpt, () => {
-  const v = agrees(
+  const v = agreesAlone(
     "Hide",
-    {
-      Hide: [
-        "---- MODULE Hide ----",
-        "EXTENDS Naturals, TLC",
-        "CONSTANTS a, b, S",
-        "VARIABLES x, n",
-        "Perms == Permutations(S)",
-        "Init == x \\in S /\\ n = 0",
-        "Next == n < 4 /\\ n' = n + 1 /\\ UNCHANGED x",
-        "Early == n # 1",
-        "Bad == x = a",
-        'Boom == n < 3 \\/ Assert(FALSE, "boom")',
-        "====",
-      ],
-    },
+    [
+      "EXTENDS Naturals, TLC",
+      "CONSTANTS a, b, S",
+      "VARIABLES x, n",
+      "Perms == Permutations(S)",
+      "Init == x \\in S /\\ n = 0",
+      "Next == n < 4 /\\ n' = n + 1 /\\ UNCHANGED x",
+      "Early == n # 1",
+      "Bad == x = a",
+      'Boom == n < 3 \\/ Assert(FALSE, "boom")',
+    ],
     "CONSTANTS a = a b = b S = {a, b}\nSYMMETRY Perms\nINIT Init\nNEXT Next\nINVARIANTS Early Boom Bad\n",
   );
   assert.equal(v.status, 1);
@@ -108,42 +103,34 @@ test("a rule that no verdict run checks stays not checked under a SYMMETRY", ski
 });
 
 test("a deadlock breaks whatever shape the SPECIFICATION has", skipOpt, () => {
-  const live = agrees(
+  const live = agreesAlone(
     "Live",
-    {
-      Live: [
-        "---- MODULE Live ----",
-        "EXTENDS Naturals",
-        "VARIABLE x",
-        "Init == x = 0",
-        "Next == x < 2 /\\ x' = x + 1",
-        "Spec == Init /\\ [][Next]_x",
-        "LiveSpec == Spec /\\ WF_x(Next)",
-        "TypeOK == x \\in 0..2",
-        "====",
-      ],
-    },
+    [
+      "EXTENDS Naturals",
+      "VARIABLE x",
+      "Init == x = 0",
+      "Next == x < 2 /\\ x' = x + 1",
+      "Spec == Init /\\ [][Next]_x",
+      "LiveSpec == Spec /\\ WF_x(Next)",
+      "TypeOK == x \\in 0..2",
+    ],
     "SPECIFICATION LiveSpec\nINVARIANT TypeOK\n",
   );
   assert.deepEqual(live.breaks, new Map([["NoDeadlock", 2]]));
   assert.deepEqual(live.holds, ["TypeOK"]);
   for (const next of ["[][Next \\/ Tick]_vars", "[][\\E i \\in 1..2 : Step(i)]_vars"]) {
-    const v = agrees(
+    const v = agreesAlone(
       "Shape",
-      {
-        Shape: [
-          "---- MODULE Shape ----",
-          "EXTENDS Naturals",
-          "VARIABLES x, t",
-          "vars == <<x, t>>",
-          "Init == x = 0 /\\ t = 0",
-          "Step(i) == x < 2 /\\ x' = x + i /\\ UNCHANGED t",
-          "Next == Step(1)",
-          "Tick == t < 1 /\\ t' = 1 /\\ UNCHANGED x",
-          `Spec == Init /\\ ${next}`,
-          "====",
-        ],
-      },
+      [
+        "EXTENDS Naturals",
+        "VARIABLES x, t",
+        "vars == <<x, t>>",
+        "Init == x = 0 /\\ t = 0",
+        "Step(i) == x < 2 /\\ x' = x + i /\\ UNCHANGED t",
+        "Next == Step(1)",
+        "Tick == t < 1 /\\ t' = 1 /\\ UNCHANGED x",
+        `Spec == Init /\\ ${next}`,
+      ],
       "SPECIFICATION Spec\n",
     );
     assert.equal(v.status, 1);
@@ -177,19 +164,15 @@ test("a SPECIFICATION from an INSTANCE checks deadlock and finds none", skipOpt,
 });
 
 test("a state at a CONSTRAINT bound is no deadlock", skipOpt, () => {
-  const v = agrees(
+  const v = agreesAlone(
     "Bound",
-    {
-      Bound: [
-        "---- MODULE Bound ----",
-        "EXTENDS Naturals",
-        "VARIABLE x",
-        "Init == x = 0",
-        "Next == x' = x + 1",
-        "Small == x < 3",
-        "====",
-      ],
-    },
+    [
+      "EXTENDS Naturals",
+      "VARIABLE x",
+      "Init == x = 0",
+      "Next == x' = x + 1",
+      "Small == x < 3",
+    ],
     "INIT Init\nNEXT Next\nCONSTRAINT Small\n",
   );
   assert.equal(v.status, 0);
@@ -199,21 +182,17 @@ test("a state at a CONSTRAINT bound is no deadlock", skipOpt, () => {
 
 test(
   "a model with no initial state passes as it does in TLC, and the report says why",
-  { skip },
+  skipOpt,
   () => {
-    const v = agrees(
+    const v = agreesAlone(
       "NoInit",
-      {
-        NoInit: [
-          "---- MODULE NoInit ----",
-          "EXTENDS Naturals",
-          "VARIABLE x",
-          "Init == x = 0 /\\ x > 0",
-          "Next == x' = x + 1",
-          "Small == x < 3",
-          "====",
-        ],
-      },
+      [
+        "EXTENDS Naturals",
+        "VARIABLE x",
+        "Init == x = 0 /\\ x > 0",
+        "Next == x' = x + 1",
+        "Small == x < 3",
+      ],
       "INIT Init\nNEXT Next\nINVARIANT Small\n",
     );
     assert.equal(v.status, 0);
@@ -227,22 +206,18 @@ test(
 
 test(
   "a run after a break stops at the state bound and leaves its rules not checked",
-  { skip },
+  skipOpt,
   () => {
-    const v = agrees(
+    const v = agreesAlone(
       "Cycle",
-      {
-        Cycle: [
-          "---- MODULE Cycle ----",
-          "EXTENDS Naturals",
-          "VARIABLE x",
-          "Next == x' = (x + 1) % 100005",
-          "Spec == x = 0 /\\ [][Next]_x /\\ WF_x(Next)",
-          "Early == x # 3",
-          "Back == []<>(x = 0)",
-          "====",
-        ],
-      },
+      [
+        "EXTENDS Naturals",
+        "VARIABLE x",
+        "Next == x' = (x + 1) % 100005",
+        "Spec == x = 0 /\\ [][Next]_x /\\ WF_x(Next)",
+        "Early == x # 3",
+        "Back == []<>(x = 0)",
+      ],
       "SPECIFICATION Spec\nINVARIANT Early\nPROPERTY Back\n",
     );
     assert.equal(v.status, 1);

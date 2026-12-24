@@ -23,7 +23,7 @@ fi
 url="${1%%#*}"
 shift
 [[ "$url" =~ ^https://([A-Za-z0-9.-]+)(:[0-9]{1,5})?([/?].*)?$ ]] || die "not an https URL: $url"
-host="${BASH_REMATCH[1],,}"
+host="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')"
 [[ "$url" =~ [[:space:][:cntrl:]] ]] && die "the URL carries whitespace or a control character"
 [[ $# -le 20 ]] || die "at most 20 section ids"
 for id in "$@"; do
@@ -51,7 +51,7 @@ trap 'rm -rf "$tmp"' EXIT
 store=()
 [[ "$profile" != generic ]] || store=(--cache-dir "$tmp/cache")
 
-bash "$HERE/fetch-docs.sh" --cache --max-age 0 --public-only --max-retry-wait "$MAX_RETRY_WAIT" ${store[@]+"${store[@]}"} ${extra[@]+"${extra[@]}"} --profile "$profile" --out "$tmp/out" "$url" >/dev/null ||
+FETCH_DOCS_CLAUDE_BIN='' bash "$HERE/fetch-docs.sh" --cache --max-age 0 --public-only --max-retry-wait "$MAX_RETRY_WAIT" ${store[@]+"${store[@]}"} ${extra[@]+"${extra[@]}"} --profile "$profile" --out "$tmp/out" "$url" >/dev/null ||
   die "fetch-docs.sh failed"
 IFS=$'\x1f' read -r state reason key sha format validated bytes file < <(
   jq -r '.pages[0] | [.state, (.reason // "-"), (.cache_key // ""), (.sha256 // ""), (.format // ""),
@@ -65,21 +65,23 @@ if [[ "$state" != read ]]; then
 fi
 
 cache=(bash "$HERE/docs-cache.sh" ${store[@]+"${store[@]}"} --escalate-percent 100 --escalate-bytes "$MAX_BODY")
-whole="$("${cache[@]}" config | sed -n 's/^whole_page_bytes=\([0-9]*\) .*/\1/p')"
-[[ "$whole" =~ ^[0-9]+$ ]] || die "cannot read whole_page_bytes from docs-cache.sh config"
-[[ "$whole" -le "$MAX_BODY" ]] || whole="$MAX_BODY"
 if [[ -n "$key" ]]; then src=("$key-$sha"); else src=(--file "$file"); fi
 
 if [[ $# -gt 0 ]]; then
   kind=sections
   body="$("${cache[@]}" slice "${src[@]}" "$@" 2>"$tmp/slice.err")" || die "slice failed: $(head -c 300 "$tmp/slice.err")"
   grep -q 'whole page' "$tmp/slice.err" && kind=too-large
-elif [[ "$bytes" -le "$whole" ]]; then
-  kind=page
-  if [[ -n "$key" ]]; then body="$("${cache[@]}" read --raw "${src[@]}")"; else body="$(cat "$file")"; fi || die "read failed"
 else
-  kind=map
-  body="$("${cache[@]}" map "${src[@]}")" || die "map failed"
+  whole="$("${cache[@]}" config | sed -n 's/^whole_page_bytes=\([0-9]*\) .*/\1/p')"
+  [[ "$whole" =~ ^[0-9]+$ ]] || die "cannot read whole_page_bytes from docs-cache.sh config"
+  [[ "$whole" -le "$MAX_BODY" ]] || whole="$MAX_BODY"
+  if [[ "$bytes" -le "$whole" ]]; then
+    kind=page
+    if [[ -n "$key" ]]; then body="$("${cache[@]}" read --raw "${src[@]}")"; else body="$(cat "$file")"; fi || die "read failed"
+  else
+    kind=map
+    body="$("${cache[@]}" map "${src[@]}")" || die "map failed"
+  fi
 fi
 
 body="${body//$'\r\n'/$'\n'}"

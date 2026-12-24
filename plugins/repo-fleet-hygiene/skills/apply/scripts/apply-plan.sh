@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # Exit: 0 success (including dry-run / confirmation-stop); 2 usage/plan error; 3 apply aborted
 # by confirmation gate; 4 one or more mutations failed after the gate.
-# shellcheck disable=SC2310 # git_probe, git_mutate and status predicates return status in if/||/!; every false path is handled
+# shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 PROG=${0##*/}
+SELF="${BASH_SOURCE[0]}"
+[[ ! -L "$SELF" ]] || SELF="$(realpath -- "$SELF" 2>/dev/null || readlink -f -- "$SELF")"
+SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$SELF")" && pwd)"
+# shellcheck source=plugins/repo-fleet-hygiene/scripts/github-url.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/github-url.sh"
 
 fail() {
   printf 'Error: %s\n' "$*" >&2
@@ -88,221 +94,7 @@ if ! command -v git >/dev/null 2>&1; then
   fail "git is required"
 fi
 
-PLAN_TSV="$(
-  PLAN_FILE_PATH="$PLAN_FILE" python3 - <<'PY'
-import json, os, re, sys
-
-path = os.environ["PLAN_FILE_PATH"]
-try:
-    with open(path, encoding="utf-8") as f:
-        plan = json.load(f)
-except (OSError, json.JSONDecodeError) as e:
-    print(f"Error: invalid action plan JSON: {e}", file=sys.stderr)
-    sys.exit(2)
-if not isinstance(plan, dict) or plan.get("schema_version") != 1:
-    print("Error: action plan schema_version must be 1", file=sys.stderr)
-    sys.exit(2)
-# Accept only audit-produced plan artifacts (not hand-built action lists).
-if plan.get("generated_by") != "repo-fleet-hygiene/audit":
-    print(
-        "Error: action plan must set generated_by to repo-fleet-hygiene/audit",
-        file=sys.stderr,
-    )
-    sys.exit(2)
-if plan.get("mode") != "read-only":
-    print("Error: action plan mode must be read-only", file=sys.stderr)
-    sys.exit(2)
-actions = plan.get("actions")
-if not isinstance(actions, list):
-    print("Error: action plan missing actions list", file=sys.stderr)
-    sys.exit(2)
-
-BRANCH_KINDS = {"merged-local-branch"}
-WORKTREE_KINDS = {
-    "merged-worktree",
-    "prunable-worktree",
-    "missing-worktree",
-    "reclaimable-worktree",
-}
-REMOTE_KINDS = {"unmerged-remote-branch"}
-# merged-remote-branch is indexed so a forged delete-remote-branches action naming one is
-# rejected on kind; no operation allows it.
-INDEXED_KINDS = BRANCH_KINDS | WORKTREE_KINDS | REMOTE_KINDS | {"merged-remote-branch"}
-CLASSES = {"never-pr", "closed-unmerged"}
-full_oid_re = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
-remote_name_re = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-github_repo_re = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
-def valid_branch(b: str) -> bool:
-    # git-check-ref-format rules, plus no leading "-", without a git subprocess.
-    return (
-        bool(b)
-        and not re.search(r"[\x00-\x20\x7f~^:?*\[\\]", b)
-        and ".." not in b
-        and "@{" not in b
-        and "//" not in b
-        and b != "@"
-        and not b.startswith(("/", "-"))
-        and not b.endswith(("/", "."))
-        and not any(c.startswith(".") or c.endswith(".lock") for c in b.split("/"))
-    )
-
-oid_re = re.compile(r"headRefOid[ \t]+([0-9a-fA-F]{7,40})")
-# Map (canonical, target) -> first actionable finding kind, oid and evidence.
-finding_index = {}
-audited_canonicals = set()
-for repo in plan.get("repositories") or []:
-    if not isinstance(repo, dict):
-        continue
-    canonical = str(repo.get("canonical") or "")
-    if repo.get("audited") is True and canonical:
-        audited_canonicals.add(canonical)
-    for block in repo.get("targets") or []:
-        if not isinstance(block, dict):
-            continue
-        target = str(block.get("target") or "")
-        for finding in block.get("findings") or []:
-            if not isinstance(finding, dict):
-                continue
-            kind = str(finding.get("kind") or "")
-            if kind not in INDEXED_KINDS:
-                continue
-            evidence = str(finding.get("evidence") or "")
-            m = oid_re.search(evidence)
-            oid = m.group(1).lower() if m else ""
-            key = (canonical, target)
-            if key not in finding_index or (oid and not finding_index[key][1]):
-                finding_index[key] = (kind, oid, evidence)
-
-PHASES = {
-    "delete-merged-local-branches": 1,
-    "cleanup-worktrees": 2,
-    "delete-remote-branches": 3,
-}
-ALLOWED_KINDS = {
-    "delete-merged-local-branches": BRANCH_KINDS,
-    "cleanup-worktrees": WORKTREE_KINDS,
-    "delete-remote-branches": REMOTE_KINDS,
-}
-
-def phase(op: str) -> int:
-    return PHASES.get(op, 9)
-
-def split_target(target: str) -> str:
-    # Targets are "canonical :: branch" or a worktree path. Prefer the branch form.
-    sep = " :: "
-    if sep in target:
-        return target.split(sep, 1)[1].strip()
-    return ""
-
-def clean(s: str) -> str:
-    # Keep Unit Separator out of fields; flatten other control whitespace.
-    return (
-        s.replace("\x1f", " ")
-        .replace("\t", " ")
-        .replace("\n", " ")
-        .replace("\r", "")
-    )
-
-FS = "\x1f"
-ordered = sorted(
-    enumerate(actions),
-    key=lambda it: (
-        phase(str(it[1].get("operation", "")) if isinstance(it[1], dict) else ""),
-        str(it[1].get("canonical", "")) if isinstance(it[1], dict) else "",
-        it[0],
-    ),
-)
-
-for _idx, action in ordered:
-    if not isinstance(action, dict):
-        continue
-    op = str(action.get("operation") or "")
-    canonical = str(action.get("canonical") or "")
-    if not canonical or canonical not in audited_canonicals:
-        print(
-            f"Error: action canonical is not an audited repository in the plan: {canonical or '(empty)'}",
-            file=sys.stderr,
-        )
-        sys.exit(2)
-    allowed_kinds = ALLOWED_KINDS.get(op)
-    if allowed_kinds is None:
-        print(f"Error: unsupported action operation: {op or '(empty)'}", file=sys.stderr)
-        sys.exit(2)
-    targets = action.get("targets") or []
-    if not isinstance(targets, list) or not targets:
-        print("Error: action missing targets list", file=sys.stderr)
-        sys.exit(2)
-    remote_rows = {}
-    for rb in action.get("remote_branches") or []:
-        if isinstance(rb, dict):
-            remote_rows.setdefault(str(rb.get("target") or ""), []).append(rb)
-    for target in targets:
-        target_s = str(target)
-        key = (canonical, target_s)
-        if key not in finding_index:
-            print(
-                "Error: action target has no matching actionable audit finding: "
-                f"{target_s}",
-                file=sys.stderr,
-            )
-            sys.exit(2)
-        kind, oid, evidence = finding_index[key]
-        if kind not in allowed_kinds:
-            print(
-                f"Error: finding kind {kind} is not valid for operation {op}",
-                file=sys.stderr,
-            )
-            sys.exit(2)
-        remote, rclass, rkey, rrepo = "", "", "", ""
-        if op == "delete-remote-branches":
-            rows = remote_rows.get(target_s, [])
-            if len(rows) != 1:
-                print(
-                    "Error: remote branch target needs exactly one remote_branches row: "
-                    f"{target_s}",
-                    file=sys.stderr,
-                )
-                sys.exit(2)
-            rb = rows[0]
-            ref_name = str(rb.get("branch") or "")
-            remote = str(rb.get("remote") or "")
-            rclass = str(rb.get("class") or "")
-            rkey = str(rb.get("remote_key") or "")
-            rrepo = str(rb.get("github_repo") or "")
-            oid = str(rb.get("expected_oid") or "")
-            problem = ""
-            if str(rb.get("canonical") or "") != canonical:
-                problem = "canonical does not match its action"
-            elif not remote_name_re.fullmatch(remote):
-                problem = "remote is not a plain remote name"
-            elif not ref_name or target_s != f"{canonical} :: {remote}/{ref_name}":
-                problem = "target is not canonical :: remote/branch"
-            elif not valid_branch(ref_name):
-                problem = "branch is not a valid ref name"
-            elif rclass not in CLASSES:
-                problem = "class is not never-pr or closed-unmerged"
-            elif not rkey or re.search(r"[\x00-\x20\x7f]", rkey):
-                problem = "remote_key is missing"
-            elif not github_repo_re.fullmatch(rrepo):
-                problem = "github_repo is not owner/repository"
-            elif not full_oid_re.fullmatch(oid):
-                problem = "expected_oid is not a full lowercase object id"
-            elif f"refs/heads/{ref_name} at {oid}" not in evidence:
-                problem = "expected_oid does not match the audit finding evidence"
-            elif f"class {rclass}:" not in evidence:
-                problem = "class does not match the audit finding evidence"
-            if problem:
-                print(
-                    f"Error: remote branch row for {target_s} rejected: {problem}",
-                    file=sys.stderr,
-                )
-                sys.exit(2)
-        else:
-            ref_name = split_target(target_s)
-        fields = [op, canonical, ref_name, oid, kind, target_s, remote, rclass, rkey, rrepo]
-        print(FS.join([str(phase(op))] + [clean(f) for f in fields]))
-PY
-)" || exit 2
+PLAN_TSV="$(python3 -I "$SCRIPT_DIR/read_action_plan.py" "$PLAN_FILE")" || exit 2
 
 UNITS=()
 while IFS= read -r line || [[ -n "$line" ]]; do
@@ -376,29 +168,21 @@ worktree_path_for_branch() {
 
 worktree_locked() {
   local canonical=$1 wt_path=$2
-  local line cur_path="" locked=0
+  local line cur_path=""
   while IFS= read -r line; do
     case "$line" in
       worktree\ *)
         cur_path="${line#worktree }"
-        locked=0
         ;;
       locked*)
         if [[ "$cur_path" == "$wt_path" ]]; then
-          locked=1
-        fi
-        ;;
-      "")
-        if [[ "$cur_path" == "$wt_path" && "$locked" -eq 1 ]]; then
           return 0
         fi
-        cur_path=""
-        locked=0
         ;;
       *) ;;
     esac
   done < <(git_probe -C "$canonical" worktree list --porcelain 2>/dev/null || true)
-  [[ "$cur_path" == "$wt_path" && "$locked" -eq 1 ]]
+  return 1
 }
 
 worktree_head() {
@@ -422,22 +206,12 @@ worktree_is_unsafe_to_remove() {
 oids_match() {
   local a=$1 b=$2
   [[ -n "$a" && -n "$b" ]] || return 1
-  local al=${#a} bl=${#b}
+  [[ "$a" != "$b" ]] || return 0
   a="$(printf '%s' "$a" | tr '[:upper:]' '[:lower:]')"
   b="$(printf '%s' "$b" | tr '[:upper:]' '[:lower:]')"
-  if [[ "$a" == "$b" ]]; then
-    return 0
-  fi
-  if [[ "$al" -lt "$bl" && "$b" == "$a"* ]]; then
-    return 0
-  fi
-  if [[ "$bl" -lt "$al" && "$a" == "$b"* ]]; then
-    return 0
-  fi
-  return 1
+  [[ "$a" == "$b"* || "$b" == "$a"* ]]
 }
 
-D_PHASE=()
 D_OP=()
 D_CANONICAL=()
 D_REF=()
@@ -453,47 +227,48 @@ D_CLASS=()
 D_KEY=()
 D_REPO=()
 
-append_decision() {
-  D_PHASE+=("$1")
-  D_OP+=("$2")
-  D_CANONICAL+=("$3")
-  D_REF+=("$4")
-  D_KIND+=("$5")
-  D_TARGET+=("$6")
-  D_EXPECTED+=("$7")
-  D_ACTUAL+=("$8")
-  D_ACTION+=("$9")
-  D_REASON+=("${10}")
-  D_WT_PATH+=("${11}")
-  D_REMOTE+=("${12:-}")
-  D_CLASS+=("${13:-}")
-  D_KEY+=("${14:-}")
-  D_REPO+=("${15:-}")
+decide() {
+  D_ACTION+=("$1")
+  D_REASON+=("$2")
+  D_ACTUAL+=("${3:-}")
+  D_WT_PATH+=("${4:-}")
+  D_OP+=("$op")
+  D_CANONICAL+=("$canonical")
+  D_REF+=("$ref")
+  D_KIND+=("$kind")
+  D_TARGET+=("$target")
+  D_EXPECTED+=("$expected")
+  D_REMOTE+=("$remote")
+  D_CLASS+=("$class")
+  D_KEY+=("$key")
+  D_REPO+=("$repo")
 }
 
-decide() {
-  append_decision "$phase" "$op" "$canonical" "$ref" "$kind" "$target" "$expected" "${3:-}" \
-    "$1" "$2" "${4:-}"
+canonical_usable() {
+  gap=""
+  if [[ ! -d "$canonical" ]]; then
+    gap="canonical path missing"
+  elif ! git_probe -C "$canonical" rev-parse --git-dir >/dev/null 2>&1; then
+    gap="not a git repository"
+  fi
+  [[ -z "$gap" ]]
+}
+
+branch_row_complete() {
+  gap=""
+  if [[ -z "$ref" ]]; then
+    gap="target has no branch name"
+  elif [[ -z "$expected" ]]; then
+    gap="plan evidence missing headRefOid (fail-closed)"
+  fi
+  [[ -z "$gap" ]]
 }
 
 refresh_branch_delete() {
-  local phase=$1 op=$2 canonical=$3 ref=$4 expected=$5 kind=$6 target=$7
   local tip default current wt_path
 
-  if [[ ! -d "$canonical" ]]; then
-    decide skip "canonical path missing"
-    return 0
-  fi
-  if ! git_probe -C "$canonical" rev-parse --git-dir >/dev/null 2>&1; then
-    decide skip "not a git repository"
-    return 0
-  fi
-  if [[ -z "$ref" ]]; then
-    decide skip "target has no branch name"
-    return 0
-  fi
-  if [[ -z "$expected" ]]; then
-    decide skip "plan evidence missing headRefOid (fail-closed)"
+  if ! canonical_usable || ! branch_row_complete; then
+    decide skip "$gap"
     return 0
   fi
 
@@ -528,15 +303,10 @@ refresh_branch_delete() {
 }
 
 refresh_worktree_cleanup() {
-  local phase=$1 op=$2 canonical=$3 ref=$4 expected=$5 kind=$6 target=$7
   local tip wt_path head
 
-  if [[ ! -d "$canonical" ]]; then
-    decide skip "canonical path missing"
-    return 0
-  fi
-  if ! git_probe -C "$canonical" rev-parse --git-dir >/dev/null 2>&1; then
-    decide skip "not a git repository"
+  if ! canonical_usable; then
+    decide skip "$gap"
     return 0
   fi
 
@@ -552,12 +322,8 @@ refresh_worktree_cleanup() {
     *) ;;
   esac
 
-  if [[ -z "$ref" ]]; then
-    decide skip "target has no branch name"
-    return 0
-  fi
-  if [[ -z "$expected" ]]; then
-    decide skip "plan evidence missing headRefOid (fail-closed)"
+  if ! branch_row_complete; then
+    decide skip "$gap"
     return 0
   fi
 
@@ -603,29 +369,7 @@ remote_delete_cmdline() {
 }
 
 remote_identity() {
-  local url=$1 rest authority path host
-  if [[ "$url" == *://* ]]; then
-    rest="${url#*://}"
-    authority="${rest%%/*}"
-    path="${rest#*/}"
-    host="${authority##*@}"
-    host="${host%%:*}"
-  elif [[ "$url" =~ ^[^@]+@([^:]+):(.+)$ ]]; then
-    host="${BASH_REMATCH[1]}"
-    path="${BASH_REMATCH[2]}"
-  else
-    printf '%s' "$url"
-    return 0
-  fi
-  path="${path#/}"
-  path="${path%/}"
-  path="${path%.git}"
-  host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
-  if [[ "$host" == "github.com" && "$path" =~ ^[^/]+/[^/]+$ ]]; then
-    printf 'github.com/%s' "$(printf '%s' "$path" | tr '[:upper:]' '[:lower:]')"
-  else
-    printf '%s' "$url"
-  fi
+  if parse_github_url "$1"; then printf '%s' "$PARSED_KEY"; else printf '%s' "$1"; fi
 }
 
 remote_names_audited_repo() {
@@ -673,16 +417,12 @@ remote_pr_state_ok() {
 }
 
 refresh_remote_delete() {
-  local phase=$1 op=$2 canonical=$3 ref=$4 expected=$5 kind=$6 target=$7 remote=$8 class=$9
-  local key=${10} repo=${11}
   local action=skip reason live="" out sym default="" l_oid l_ref
 
   if [[ "$REMOTE_BRANCHES" -eq 0 ]]; then
     reason="remote deletion requires --remote-branches"
-  elif [[ ! -d "$canonical" ]]; then
-    reason="canonical path missing"
-  elif ! git_probe -C "$canonical" rev-parse --git-dir >/dev/null 2>&1; then
-    reason="not a git repository"
+  elif ! canonical_usable; then
+    reason="$gap"
   elif ! git_probe -C "$canonical" remote get-url "$remote" >/dev/null 2>&1; then
     reason="remote not configured"
   elif ! remote_names_audited_repo "$canonical" "$remote" "$key"; then
@@ -714,8 +454,7 @@ refresh_remote_delete() {
       reason="remote head still at plan OID; GitHub PR state matches class $class"
     fi
   fi
-  append_decision "$phase" "$op" "$canonical" "$ref" "$kind" "$target" "$expected" "$live" \
-    "$action" "$reason" "" "$remote" "$class" "$key" "$repo"
+  decide "$action" "$reason" "$live"
 }
 
 record_tip() {
@@ -728,17 +467,16 @@ record_tip() {
 
 for line in "${UNITS[@]:-}"; do
   [[ -n "$line" ]] || continue
-  IFS=$'\037' read -r phase op canonical ref expected kind target remote rclass rkey rrepo _ <<<"$line"
+  IFS=$'\037' read -r op canonical ref expected kind target remote class key repo _ <<<"$line"
   case "$op" in
     delete-remote-branches)
-      refresh_remote_delete "$phase" "$op" "$canonical" "$ref" "$expected" "$kind" "$target" \
-        "$remote" "$rclass" "$rkey" "$rrepo"
+      refresh_remote_delete
       ;;
     delete-merged-local-branches)
-      refresh_branch_delete "$phase" "$op" "$canonical" "$ref" "$expected" "$kind" "$target"
+      refresh_branch_delete
       ;;
     cleanup-worktrees)
-      refresh_worktree_cleanup "$phase" "$op" "$canonical" "$ref" "$expected" "$kind" "$target"
+      refresh_worktree_cleanup
       ;;
     *)
       decide skip "unknown operation"
@@ -841,6 +579,17 @@ fi
 
 failures=0
 applied=0
+delete_local_branch() {
+  local applied_note=$1 failed_note=${2:-}
+  if git_mutate -C "$canonical" branch -D "$ref"; then
+    printf 'APPLIED: deleted branch %s in %s%s\n' "$ref" "$canonical" "$applied_note"
+    applied=$((applied + 1))
+  else
+    printf 'FAIL: delete branch %s%s in %s\n' "$ref" "$failed_note" "$canonical" >&2
+    failures=$((failures + 1))
+  fi
+}
+
 for ((i = 0; i < ${#D_ACTION[@]}; i++)); do
   action="${D_ACTION[$i]}"
   canonical="${D_CANONICAL[$i]}"
@@ -875,25 +624,13 @@ for ((i = 0; i < ${#D_ACTION[@]}; i++)); do
         printf 'SKIP: %s (became worktree-attached before delete)\n' "$ref"
         continue
       fi
-      if git_mutate -C "$canonical" branch -D "$ref"; then
-        printf 'APPLIED: deleted branch %s in %s (was %s)\n' "$ref" "$canonical" "$tip"
-        applied=$((applied + 1))
-      else
-        printf 'FAIL: delete branch %s in %s\n' "$ref" "$canonical" >&2
-        failures=$((failures + 1))
-      fi
+      delete_local_branch " (was $tip)"
       ;;
     remove-worktree-then-branch)
       if [[ -z "$wt_path" || ! -d "$wt_path" ]]; then
         tip="$(branch_tip "$canonical" "$ref")"
         if [[ -n "$tip" ]] && oids_match "$expected" "$tip"; then
-          if git_mutate -C "$canonical" branch -D "$ref"; then
-            printf 'APPLIED: deleted branch %s in %s (worktree already gone)\n' "$ref" "$canonical"
-            applied=$((applied + 1))
-          else
-            printf 'FAIL: delete branch %s in %s\n' "$ref" "$canonical" >&2
-            failures=$((failures + 1))
-          fi
+          delete_local_branch " (worktree already gone)"
         else
           printf 'SKIP: %s (worktree gone; branch tip missing or drifted)\n' "$ref"
         fi
@@ -919,19 +656,10 @@ for ((i = 0; i < ${#D_ACTION[@]}; i++)); do
       fi
       printf 'APPLIED: removed worktree %s\n' "$wt_path"
       tip="$(branch_tip "$canonical" "$ref")"
-      if [[ -n "$tip" ]]; then
-        if oids_match "$expected" "$tip"; then
-          if git_mutate -C "$canonical" branch -D "$ref"; then
-            printf 'APPLIED: deleted branch %s in %s after worktree remove\n' "$ref" "$canonical"
-            applied=$((applied + 1))
-          else
-            printf 'FAIL: delete branch %s after worktree remove in %s\n' "$ref" "$canonical" >&2
-            failures=$((failures + 1))
-          fi
-        else
-          printf 'SKIP: %s (branch tip drifted after worktree remove)\n' "$ref"
-        fi
+      if oids_match "$expected" "$tip"; then
+        delete_local_branch " after worktree remove" " after worktree remove"
       else
+        [[ -z "$tip" ]] || printf 'SKIP: %s (branch tip drifted after worktree remove)\n' "$ref"
         applied=$((applied + 1))
       fi
       ;;

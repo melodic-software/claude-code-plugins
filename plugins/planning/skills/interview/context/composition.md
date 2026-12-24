@@ -9,7 +9,7 @@ otherwise do the step inline or name it to the user.
 | Pre-task fuzzy intent or lock-the-brief | **`/planning:interview`** (this) | Produces PLAN.md Brief |
 | Idea stage: a half-formed idea, no settled problem or direction | `/planning:brainstorm` | Upstream entry; explores approaches and writes a `## Handoff` block to `<memory_dir>/<topic-slug>/brainstorm.md` that seeds the Brief ([`question-shape.md`](question-shape.md) "Intake the starting point") |
 | A product or feature idea to stress-test before building it ("should I build this") | `/planning:interview product` (this skill's `product` action) | Recommend, never auto-switch; [`product.md`](product.md) runs one question per turn from the twenty principles and ends in a verdict, not a Brief |
-| Product intent fuzzy (whose problem, what success) | `/planning:prd` | When it runs: [`lookups.md`](lookups.md) "Passes around the interview"; PRD answers *what for whom and why*; its Problem and Assumptions seed the Brief ([`loop.md`](loop.md) "Constraint ledger") |
+| Product intent fuzzy (whose problem, what success) | `/planning:prd` | When it runs: [`lookups.md`](lookups.md) "Passes around the interview"; PRD answers *what for whom and why*; its Problem and Assumptions seed the Brief ([`loop-decision-tree.md`](loop-decision-tree.md) "Constraint ledger") |
 | Territory unfamiliar to the user | `/discovery:blindspot` (if enabled) | Surfaces the user's unknowns so they can assess options; when it runs: [`lookups.md`](lookups.md) "Passes around the interview" |
 | A question rests on why something was built this way | `/discovery:trace-intent` (if enabled) | Recovers the original rationale from evidence outside the code before a recommendation leans on it |
 | The topic has been attempted before | `/session-flow:recall` (if enabled) | At the survey: what past sessions tried, kept and reverted, so rounds do not re-litigate it |
@@ -28,7 +28,7 @@ otherwise do the step inline or name it to the user.
 | Plan the implementation | `/planning:plan` | Reads PLAN.md Brief + `## Design` + explore + research findings |
 | Stress-test the plan | `/planning:devils-advocate` | Adversarial pass on `/planning:plan` output |
 | Validate the interview's answers via agents | `/planning:audit-answers` | Fresh validators challenge each answer in the filled ledger (hand-answered or auto-accepted); only the doubtful ones return as human questions. The Step 3 recap and `--procedure` check show the Q&A and that the procedure ran; this re-validates the answers, and neither duplicates the other |
-| A round resolves a decision about the system over a weighed alternative | `/architecture:adr` (if enabled) | Round step 8, "Decision record" ([`loop.md`](loop.md)); that skill owns the admission test, convention discovery, the no-convention offer and the write; without it the decision is recorded as an ADR candidate in its register row |
+| A round resolves a decision about the system over a weighed alternative | `/architecture:adr` (if enabled) | Round step 8, "Decision record" ([`loop-decision-tree.md`](loop-decision-tree.md)); that skill owns the admission test, convention discovery, the no-convention offer and the write; without it the decision is recorded as an ADR candidate in its register row |
 | Pause and resume later | `/session-flow:workflow` (if enabled) | Routes the continuation; the ledger and Brief carry the state (SKILL.md Step 5) |
 
 ## Scope cut before wayfind

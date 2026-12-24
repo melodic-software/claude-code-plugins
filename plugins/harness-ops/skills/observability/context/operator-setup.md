@@ -1,9 +1,9 @@
 # Local Claude Code observability
 
 Index for local Claude Code (CLI) OpenTelemetry capture into a per-developer store, plus the
-optional Aspire dashboard live tail. Machine provisioning owns Collector and dashboard
-lifecycle; this file provides the **Naming** section and topic dispatch table below, and detail
-lives in the linked concern docs.
+optional Aspire dashboard live tail. This plugin installs neither the Collector nor the dashboard:
+your own machine provisioning does. This file provides the **Naming** section and topic dispatch
+table below, and detail lives in the linked concern docs.
 
 **Agents:** read routing is [`read-routing.md`](read-routing.md). Scope reports come from `/harness-ops:observability`.
 
@@ -11,9 +11,7 @@ lives in the linked concern docs.
 
 **CC** = Claude Code CLI (the `claude` binary's telemetry). Shorthand in env vars (`CC_OTEL_*`), store
 files (`cc-logs.json`, `cc-metrics.json`, `cc-traces.json`), and DuckDB views (`cc_logs`, `cc_metrics`,
-`cc_spans`). Docker stack labels use the full slug
-`claude-code-observability` (no `cc` in label values). **Not** your application's own OTEL or
-Aspire app-host traces.
+`cc_spans`). **Not** your application's own OTEL or Aspire app-host traces.
 
 ## Pipeline (summary)
 
@@ -25,15 +23,15 @@ Claude Code → OTLP `http://127.0.0.1:4318` → OTel Collector → fan-out:
 - `otlp_grpc/cc_dashboard` → Aspire standalone dashboard (**all three signals**, optional live UI;
   in-memory, bounded by the dashboard's built-in telemetry caps; restart resets it)
 
-The machine-owned receiver/exporter configuration and the dashboard stack are provisioning's
-files, named by the `otel_collector_config_ref` and `otel_dashboards_compose_ref` options
-(`SKILL.md` shows their values).
+The receiver/exporter configuration and the dashboard stack are your machine provisioning's files,
+named by the `otel_collector_config_ref` and `otel_dashboards_compose_ref` options (`SKILL.md`
+shows their values).
 
 ## Detail (by concern)
 
 | Topic | Doc |
 | --- | --- |
 | Always-on Collector service + optional Aspire dashboard ownership | [`operator-setup-collector-daemon.md`](operator-setup-collector-daemon.md) |
-| Hot/cold retention, prune script, scheduled prune task | [`operator-setup-retention.md`](operator-setup-retention.md) |
+| Hot/cold retention, prune script, optional scheduled prune task | [`operator-setup-retention.md`](operator-setup-retention.md) |
 | Emission tiers, content-capture keys, privacy, revert to structure-only | [`operator-setup-emission-privacy.md`](operator-setup-emission-privacy.md) |
 | DuckDB queries, Aspire live API | [`otel-queries.md`](otel-queries.md) |

@@ -1,10 +1,3 @@
-/**
- * A watch killed by SIGHUP, SIGINT or SIGTERM during acquisition removes the temp dirs it
- * made and exits with the conventional signal code. A real child run is used: a
- * fake `yt-dlp` on PATH blocks the acquisition so the signal lands mid-download.
- * POSIX only (the fake yt-dlp is a shell script).
- */
-
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -19,11 +12,8 @@ const URL_UNDER_TEST = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const TEMP_PREFIXES = ["video-extraction-", "video-frames-", "video-sheets-"];
 const ANSWER_FREE_SPACE_PROBE_WITH_SMALL_SIZE = `case " $* " in *" --print "*) printf '1000\\037 60\\n'; exit 0;; esac\n`;
 
-/** @type {string} */
 let sandbox;
-/** @type {string} */
 let fakeTmp;
-/** @type {string} */
 let started;
 
 async function watchTempDirs() {

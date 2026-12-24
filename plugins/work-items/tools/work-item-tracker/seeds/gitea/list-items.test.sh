@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 # test-scope: plugins/work-items/tools/work-item-tracker/seeds/gitea/*
 set -uo pipefail
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/list-items.sh"
 D="$(dirname "$S")"
+# shellcheck source=../../lib/verb-test-helpers.sh
 source "$D/../../lib/verb-test-helpers.sh"
 # shellcheck source=mock.sh
 source "$D/mock.sh"
@@ -82,11 +82,7 @@ assert_eq "paged listing → exit 0" "0" "$rc"
 assert_eq "all three items collected across pages" "3" "$(jq -r '.items | length' <<<"$(gitea_out)")"
 assert_contains "a second page was requested" "$(gitea_requests)" "page=2"
 assert_contains "the configured page size is honored" "$(gitea_requests)" "limit=2"
-if [[ "$(gitea_requests)" == *"page=3"* ]]; then
-  fail "pagination stops on a short page" "no page=3" "page=3 requested"
-else
-  pass "pagination stops on a short page"
-fi
+assert_not_contains "pagination stops on a short page" "$(gitea_requests)" "page=3"
 gitea_write_binding
 
 gitea_reset_routes
@@ -109,11 +105,7 @@ rc="$(gitea_run "$S")"
 assert_eq "an issue with number: null → exit 1" "1" "$rc"
 assert_eq "and no envelope is emitted for the null number" "" "$(gitea_out)"
 assert_contains "and the refusal says why" "$(gitea_err)" "without a numeric number"
-if [[ "$(gitea_requests)" == *"/issues/null/"* ]]; then
-  fail "no request carried the non-numeric number" "no /issues/null/ request" "$(gitea_requests)"
-else
-  pass "no request carried the non-numeric number"
-fi
+assert_not_contains "no request carried the non-numeric number" "$(gitea_requests)" "/issues/null/"
 
 # A leading-zero digit string is all digits but an invalid JSON number literal (RFC 8259
 # §6), so it is refused the same way as null.
@@ -124,11 +116,7 @@ rc="$(gitea_run "$S")"
 assert_eq "an issue with number: \"007\" → exit 1" "1" "$rc"
 assert_eq "and no envelope is emitted for the padded number" "" "$(gitea_out)"
 assert_contains "and the padded-number refusal says why" "$(gitea_err)" "without a numeric number"
-if [[ "$(gitea_requests)" == *"/issues/007/"* ]]; then
-  fail "no request carried the padded number" "no /issues/007/ request" "$(gitea_requests)"
-else
-  pass "no request carried the padded number"
-fi
+assert_not_contains "no request carried the padded number" "$(gitea_requests)" "/issues/007/"
 
 gitea_reset_routes
 gitea_seed "/issues?" 404 '{"message":"repo not found"}'
@@ -163,11 +151,7 @@ gitea_seed "/dependencies" 200 '[]'
 rc="$(gitea_run "$S")"
 assert_eq "no header → short page still ends the walk" "0" "$rc"
 assert_eq "exactly one item" "1" "$(jq -r '.items | length' <<<"$(gitea_out)")"
-if [[ "$(gitea_requests)" == *"page=2"* ]]; then
-  fail "and no extra page was requested" "no page=2" "page=2 requested"
-else
-  pass "and no extra page was requested"
-fi
+assert_not_contains "and no extra page was requested" "$(gitea_requests)" "page=2"
 
 gitea_write_binding '{"page_size":4}'
 gitea_reset_routes
@@ -187,6 +171,10 @@ assert_eq "each item carries its own open-blocker count" "3 2 1 0 1" \
   "$(jq -r '[.items[].blocked_by_count | tostring] | join(" ")' <<<"$(gitea_out)")"
 gitea_write_binding
 
+issue_rows() {
+  jq -cn --argjson n "$1" '[range($n)] | map({number: (. + 1), title: "i", state: "open", assignees: [], labels: [], html_url: "https://gitea.example/acme/webapp/issues/1", repository: {full_name: "acme/webapp"}})'
+}
+
 JQ_SHIM="$GITEA_FIX/jq-shim"
 REAL_JQ="$(command -v jq)"
 mkdir -p "$JQ_SHIM"
@@ -205,7 +193,7 @@ FIXED_SPAWNS="$(grep -c . "$GITEA_FIX/jq-spawns")"
 N=40
 gitea_reset_routes
 gitea_seed "/dependencies" 200 '[]'
-gitea_seed "/issues?" 200 "$(jq -cn --argjson n "$N" '[range($n)] | map({number: (. + 1), title: "i", state: "open", assignees: [], labels: [], html_url: "https://gitea.example/acme/webapp/issues/1", repository: {full_name: "acme/webapp"}})')"
+gitea_seed "/issues?" 200 "$(issue_rows "$N")"
 : >"$GITEA_FIX/jq-spawns"
 rc="$(PATH="$JQ_SHIM:$PATH" gitea_run "$S")"
 assert_eq "$N items under the jq shim → exit 0" "0" "$rc"
@@ -222,7 +210,7 @@ gitea_fixture_adapter 40
 CEILING="$(jq -r '.limits.list_items_max' "$GITEA_FIX_ADAPTER/capabilities.json")"
 assert_eq "the fixture manifest declares the lowered ceiling" "40" "$CEILING"
 gitea_write_binding '{"page_size":100}'
-CLAMPED_PAGE="$(jq -cn '[range(25)] | map({number: (. + 1), title: "i", state: "open", assignees: [], labels: [], html_url: "https://gitea.example/acme/webapp/issues/1", repository: {full_name: "acme/webapp"}})')"
+CLAMPED_PAGE="$(issue_rows 25)"
 gitea_seed "/dependencies" 200 '[]'
 gitea_seed_total "/issues?state=open&type=issues" 200 "$CLAMPED_PAGE" 9999
 rc="$(WIT_SEAM_LIB_DIR="$GITEA_SEAM_LIB" gitea_run "$GITEA_FIX_ADAPTER/list-items.sh")"
@@ -236,11 +224,7 @@ fi
 assert_contains "and the truncation is announced" "$(gitea_err)" "truncated"
 assert_eq "and the envelope carries truncated:true" "true" "$(jq -c '.truncated' <<<"$(gitea_out)")"
 assert_contains "naming the manifest's ceiling, not a built-in one" "$(gitea_err)" "ceiling of $CEILING items"
-if [[ "$(gitea_requests)" == *"page=3"* ]]; then
-  fail "the fixture ceiling governed the walk" "no page=3" "page=3 requested"
-else
-  pass "the fixture ceiling governed the walk"
-fi
+assert_not_contains "the fixture ceiling governed the walk" "$(gitea_requests)" "page=3"
 
 gitea_reset_routes
 gitea_seed "/dependencies" 200 '[]'

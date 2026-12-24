@@ -11,6 +11,8 @@ self="$(basename "$0")"
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
 # shellcheck source=lib/changelog-fragments.sh
 . "$SCRIPT_DIR/lib/changelog-fragments.sh" || exit 2
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SCRIPT_DIR/lib/plugin-bundle-manifests.sh" || exit 2
 
 if ! jq --version >/dev/null 2>&1; then
   echo "$self: jq is required to read manifest versions; refusing to pass without it" >&2
@@ -19,7 +21,6 @@ fi
 
 GE_FLAGS=("--check-bump:ref")
 GE_BAD_REF_MSG="$self: cannot resolve base ref: ${2-}"
-# shellcheck disable=SC2310  # the non-zero return IS the handled case
 if ! gate_entry::classify "$@"; then
   echo "usage: $self --check-bump <base-ref>" >&2
   exit 2
@@ -36,24 +37,26 @@ if ! changed_files::into changed_paths "$mb" --include-deleted --no-renames -- p
   exit 2
 fi
 
+declare -A bundle_dests=()
+if plugin_bundle_manifests::exists .; then
+  while read -r _src _dest _; do
+    [[ -n "$_src" && "$_src" != \#* && -n "${_dest:-}" ]] || continue
+    bundle_dests["$_dest"]=1
+  done < <(plugin_bundle_manifests::cat .)
+fi
+
 changed_plugins=()
 declare -A seen_plugins=()
+vendor_re='^plugins/([^/]+)/(skills/[^/]+/)?vendor/'
 for path in ${changed_paths[@]+"${changed_paths[@]}"}; do
-  case "$path" in
-    plugins/*/vendor/*)
-      name="${path#plugins/}"
-      name="${name%%/*}"
-      skill_rest="${path#"plugins/$name/skills/"}"
-      if [[ "$path" != "plugins/$name/vendor/"* ]] &&
-        { [[ "$skill_rest" == "$path" ]] || [[ "$skill_rest" != "${skill_rest%%/*}/vendor/"* ]]; }; then
-        continue
-      fi
-      [[ -z "${seen_plugins[$name]:-}" ]] || continue
-      seen_plugins["$name"]=1
-      changed_plugins+=("$name")
-      ;;
-    *) ;;
-  esac
+  [[ "$path" =~ $vendor_re ]] || continue
+  if [[ -n "${bundle_dests[$path]:-}" && ! -e "$path" ]]; then
+    continue
+  fi
+  name="${BASH_REMATCH[1]}"
+  [[ -z "${seen_plugins[$name]:-}" ]] || continue
+  seen_plugins["$name"]=1
+  changed_plugins+=("$name")
 done
 
 if [[ ${#changed_plugins[@]} -eq 0 ]]; then
@@ -99,18 +102,16 @@ for plugin in "${changed_plugins[@]}"; do
     rc=0
     changelog_fragments::bump_delivered "$mb" "$plugin" "$base_version" "$head_version" || rc=$?
   fi
-  # shellcheck disable=SC2310  # the non-zero return IS the answer; bump_delivered already read the list
   if ((rc == 1)) && [[ -n "$head_version" ]] && changelog_fragments::in_mode "$plugin"; then
     if [[ -z "$dependabot" ]]; then
       dependabot=no
-      # shellcheck disable=SC2310  # the non-zero return IS the answer
       changelog_fragments::dependabot_only "$base" && dependabot=yes
     fi
     if [[ "$dependabot" == yes ]]; then
       echo "Dependabot-only change to a vendor/ tree of plugins/$plugin/: scripts/dependabot-fragments.sh writes its fragment after the merge."
       continue
     fi
-    echo "STALE VERSION: a vendor/ tree of plugins/$plugin/ changed vs $base but $plugin, in fragment mode, has no fragment for it" >&2
+    echo "STALE VERSION: a vendor/ tree of plugins/$plugin/ changed vs $base but $plugin, in fragment mode, has no major, minor or patch fragment for it" >&2
     echo "  Run scripts/new-changelog-fragment.sh $plugin patch and describe the vendored change." >&2
     stale_fragment=1
   elif ((rc == 1)); then
@@ -122,7 +123,7 @@ for plugin in "${changed_plugins[@]}"; do
 done
 
 if [[ "$stale" -ne 0 ]]; then
-  echo "Bump the version of every plugin whose vendor/ source changed — the version is the update cache key, so an unbumped plugin never delivers the change to consumers (ADR 0148 Decision 6, formerly ADR 0019, intra-plugin sharing)." >&2
+  echo "Bump the version of every plugin whose vendor/ source changed — the version is the update cache key, so an unbumped plugin never delivers the change to consumers." >&2
 fi
 if [[ "$stale_fragment" -ne 0 ]]; then
   echo "Add a patch fragment for every plugin in fragment mode whose vendor/ source changed; the release pull request bumps its version, which delivers the change to consumers (ADR 0048)." >&2

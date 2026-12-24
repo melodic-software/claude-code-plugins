@@ -26,6 +26,23 @@ run_child() {
   out="$(bash -c "$1" 2>&1)" && rc=0 || rc=$?
 }
 
+expect_child() {
+  local label="$1" want_rc="$2" needle
+  run_child "$3"
+  shift 3
+  if [[ "$rc" -ne "$want_rc" ]]; then
+    self_fail "$label: expected rc=$want_rc, got rc=$rc out='$out'"
+    return
+  fi
+  for needle in "$@"; do
+    if [[ "$out" != *"$needle"* ]]; then
+      self_fail "$label: output lacks '$needle': '$out'"
+      return
+    fi
+  done
+  self_ok "$label"
+}
+
 if bash "$HARNESS" >/dev/null 2>&1; then
   self_fail "executing the library exited 0"
 else
@@ -37,120 +54,67 @@ else
   fi
 fi
 
-run_child "
-  # shellcheck source=test-harness.sh
+expect_child "a recorded failure plus report exits non-zero" 1 "
   . \"$HARNESS\"
   fail \"recorded failure\"
   test_harness::report
-"
-if [[ "$rc" -ne 0 && "$out" == *"FAIL: recorded failure"* && "$out" == *"PASS=0 FAIL=1"* ]]; then
-  self_ok "a recorded failure plus report exits non-zero"
-else
-  self_fail "fail+report should exit non-zero with FAIL=1, got rc=$rc out='$out'"
-fi
+" "FAIL: recorded failure" "PASS=0 FAIL=1"
 
-run_child "
+expect_child "an all-pass suite exits 0 with PASS=1 FAIL=0" 0 "
   . \"$HARNESS\"
   ok \"one pass\"
   test_harness::report
-"
-if [[ "$rc" -eq 0 && "$out" == *"ok: one pass"* && "$out" == *"PASS=1 FAIL=0"* ]]; then
-  self_ok "an all-pass suite exits 0 with PASS=1 FAIL=0"
-else
-  self_fail "ok+report should exit 0 with PASS=1 FAIL=0, got rc=$rc out='$out'"
-fi
+" "ok: one pass" "PASS=1 FAIL=0"
 
-run_child "
+expect_child "mixed pass/fail reports PASS=2 FAIL=1 and exits non-zero" 1 "
   . \"$HARNESS\"
   ok \"a\"
   fail \"b\"
   ok \"c\"
   test_harness::report
-"
-if [[ "$rc" -ne 0 && "$out" == *"PASS=2 FAIL=1"* ]]; then
-  self_ok "mixed pass/fail reports PASS=2 FAIL=1 and exits non-zero"
-else
-  self_fail "mixed run should be PASS=2 FAIL=1 non-zero, got rc=$rc out='$out'"
-fi
+" "PASS=2 FAIL=1"
 
-run_child "
+expect_child "a pre-source cleanup trap still runs and does not let a recorded failure exit 0" 1 "
   trap 'echo CLEANUP_BEFORE' EXIT
   . \"$HARNESS\"
   fail \"recorded failure\"
   test_harness::report
-"
-if [[ "$rc" -ne 0 && "$out" == *"FAIL: recorded failure"* && "$out" == *"PASS=0 FAIL=1"* && "$out" == *"CLEANUP_BEFORE"* ]]; then
-  self_ok "a pre-source cleanup trap still runs and does not let a recorded failure exit 0"
-else
-  self_fail "pre-source trap + fail should be non-zero with cleanup, got rc=$rc out='$out'"
-fi
+" "FAIL: recorded failure" "PASS=0 FAIL=1" "CLEANUP_BEFORE"
 
-run_child "
+expect_child "a post-source cleanup trap still runs and does not defeat the exit contract" 1 "
   . \"$HARNESS\"
   trap 'echo CLEANUP_AFTER' EXIT
   fail \"recorded failure\"
   test_harness::report
-"
-if [[ "$rc" -ne 0 && "$out" == *"FAIL: recorded failure"* && "$out" == *"PASS=0 FAIL=1"* && "$out" == *"CLEANUP_AFTER"* ]]; then
-  self_ok "a post-source cleanup trap still runs and does not defeat the exit contract"
-else
-  self_fail "post-source trap + fail should be non-zero with cleanup, got rc=$rc out='$out'"
-fi
+" "FAIL: recorded failure" "PASS=0 FAIL=1" "CLEANUP_AFTER"
 
-run_child "
+expect_child "a failing cleanup trap does not turn a clean suite red" 0 "
   . \"$HARNESS\"
   ok \"clean\"
   trap 'echo CLEANUP_FAILS; false' EXIT
   test_harness::report
-"
-if [[ "$rc" -eq 0 && "$out" == *"PASS=1 FAIL=0"* && "$out" == *"CLEANUP_FAILS"* ]]; then
-  self_ok "a failing cleanup trap does not turn a clean suite red"
-else
-  self_fail "failing cleanup + clean suite should exit 0, got rc=$rc out='$out'"
-fi
+" "PASS=1 FAIL=0" "CLEANUP_FAILS"
 
-run_child "
+expect_child "a succeeding cleanup trap does not mask a recorded failure" 1 "
   . \"$HARNESS\"
   fail \"recorded failure\"
   trap 'echo CLEANUP_OK' EXIT
   test_harness::report
-"
-if [[ "$rc" -ne 0 && "$out" == *"PASS=0 FAIL=1"* && "$out" == *"CLEANUP_OK"* ]]; then
-  self_ok "a succeeding cleanup trap does not mask a recorded failure"
-else
-  self_fail "succeeding cleanup + fail should stay non-zero, got rc=$rc out='$out'"
-fi
+" "PASS=0 FAIL=1" "CLEANUP_OK"
 
-run_child "
+expect_child "the summary prints before the caller's EXIT trap" 0 "
   . \"$HARNESS\"
   ok \"one\"
   trap 'echo CALLER_TRAP' EXIT
   test_harness::report
-"
-case "$out" in
-  *'PASS=1 FAIL=0'*CALLER_TRAP*)
-    if [[ "$rc" -eq 0 ]]; then
-      self_ok "the summary prints before the caller's EXIT trap"
-    else
-      self_fail "summary-before-trap order was right but rc=$rc out='$out'"
-    fi
-    ;;
-  *)
-    self_fail "summary should precede CALLER_TRAP, got rc=$rc out='$out'"
-    ;;
-esac
+" $'PASS=1 FAIL=0\nCALLER_TRAP'
 
-run_child "
+expect_child "a message containing printf format specifiers is printed verbatim" 1 "
   . \"$HARNESS\"
   ok \"%s %d %q\"
   fail \"%s %d %q\"
   test_harness::report
-"
-if [[ "$rc" -ne 0 && "$out" == *'ok: %s %d %q'* && "$out" == *'FAIL: %s %d %q'* && "$out" == *"PASS=1 FAIL=1"* ]]; then
-  self_ok "a message containing printf format specifiers is printed verbatim"
-else
-  self_fail "format specifiers should print verbatim, got rc=$rc out='$out'"
-fi
+" 'ok: %s %d %q' 'FAIL: %s %d %q' "PASS=1 FAIL=1"
 
 run_child "
   . \"$HARNESS\"
@@ -178,7 +142,7 @@ else
   self_fail "parent fail + subshell pass should be PASS=0 FAIL=1 non-zero once, got rc=$rc count=$summary_count out='$out'"
 fi
 
-run_child "
+expect_child "counters accumulate correctly across repeated calls" 1 "
   . \"$HARNESS\"
   ok \"a\"
   ok \"b\"
@@ -188,34 +152,19 @@ run_child "
   ok \"e\"
   fail \"f\"
   test_harness::report
-"
-if [[ "$rc" -ne 0 && "$out" == *"PASS=3 FAIL=1"* && "$out" == *"PASS=4 FAIL=2"* ]]; then
-  self_ok "counters accumulate correctly across repeated calls"
-else
-  self_fail "repeated ok/fail/report should accumulate, got rc=$rc out='$out'"
-fi
+" "PASS=3 FAIL=1" "PASS=4 FAIL=2"
 
-run_child "
+expect_child "a suite with no assertions at all exits 0" 0 "
   . \"$HARNESS\"
   test_harness::report
-"
-if [[ "$rc" -eq 0 && "$out" == *"PASS=0 FAIL=0"* ]]; then
-  self_ok "a suite with no assertions at all exits 0"
-else
-  self_fail "empty suite should exit 0 with PASS=0 FAIL=0, got rc=$rc out='$out'"
-fi
+" "PASS=0 FAIL=0"
 
-run_child "
+expect_child "re-sourcing preserves a previously recorded failure and exits non-zero" 1 "
   . \"$HARNESS\"
   fail \"recorded failure\"
   . \"$HARNESS\"
   test_harness::report
-"
-if [[ "$rc" -ne 0 && "$out" == *"FAIL: recorded failure"* && "$out" == *"PASS=0 FAIL=1"* ]]; then
-  self_ok "re-sourcing preserves a previously recorded failure and exits non-zero"
-else
-  self_fail "re-source after fail should stay PASS=0 FAIL=1 non-zero, got rc=$rc out='$out'"
-fi
+" "FAIL: recorded failure" "PASS=0 FAIL=1"
 
 last_code_line() {
   local f="$1"
@@ -272,8 +221,6 @@ run_mutated_self_test() {
       grep -v '^[[:space:]]*return 1$' "$HARNESS" >"$copied_h"
       ;;
     drop-fail-increment)
-      # Literal increment text from fail(); $(( must not expand here.
-      # shellcheck disable=SC2016
       grep -Fv '_test_harness_fail=$((_test_harness_fail + 1))' "$HARNESS" >"$copied_h"
       ;;
     *)

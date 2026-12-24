@@ -28,7 +28,7 @@ song from nothing". Route to the right chain of craft passes.
 
 Pat's craft tools are concept-organized; a songwriter at a desk works
 scenario-first. This file collapses the right sequence of passes per scenario,
-naming which `context/*.md` files to load and in what order.
+naming which `context/pat-pattison/research/*.md` files to load and in what order.
 
 > "There are no rules, only tools."
 >
@@ -64,16 +64,16 @@ Default chain:
    Nashville stressed-vowel method.
 5. **Test the title for rhyme stability**: quick worksheet pass to see what
    the title's stressed vowel can connect to. Use
-   [rhyme worksheets](rhyme-worksheets.md) "three-step algorithm".
+   [rhyme worksheets](rhyme-worksheets.md) "core idea".
 6. **Choose a form**: pick a song form that fits the title's emotional shape
    and the kind of motion you want. See [song forms](song-forms.md) and
    [form](form.md) "form follows function".
 7. **Set the central section first**: chorus or refrain. The central section
    is the home base everything else points to. See [form](form.md) "central
-   vs developmental sections".
+   and developmental sections".
 8. **Build outer sections**: verse 1 sets up the central section; verse 2
    develops. See [verse development](verse-development.md) "power positions"
-   and "travelogues".
+   and "travelogue warning".
 9. **Prosody pass**: does the structure support the meaning? See
    [prosody](prosody.md) and [stable / unstable](stable-unstable-meta.md).
 10. **Rhyme pass**: pick rhyme types per section by emotional intent. See
@@ -81,8 +81,9 @@ Default chain:
 11. **Hook polish**: spotlight the title via the five strategies. See
     [hook](hook.md).
 12. **Review**: read aloud, check for cliches, abstract telling, weak
-    second verse, pronoun bouncing, greedy spots. See [cliche](cliche.md),
-    [point of view](point-of-view.md), [prosody](prosody.md) "greedy spots".
+    second verse, pronoun bouncing, greedy spots, reverse faults. See
+    [cliche](cliche.md), [point of view](point-of-view.md),
+    [prosody](prosody.md) "greedy spots".
 
 Coach posture: protect the object-writing material from premature polish. For
 a song from scratch, run the first three steps even when later steps are
@@ -134,7 +135,7 @@ Default chain:
    Should tense/POV/perspective change on later visits? See
    [repetition](repetition.md).
 7. **Prosody pass**: does motion match emotion at the section boundary?
-   See [prosody](prosody.md) "understanding motion".
+   See [prosody](prosody.md) "motion tools".
 8. **Rhyme stability adjustment**: full resolution vs family vs cousin per
    moment. See [rhyme strategy](rhyme-strategy.md).
 9. **Hook check**: is the title in a hot spot? Has hook rhythm been
@@ -195,9 +196,10 @@ Default chain:
 1. **Map the melodic phrases**: where do they breathe? Where do phrases
    start and end? Front-heavy or back-heavy? See
    [phrasing](phrasing.md) "front-heavy / back-heavy".
-2. **Scan greedy spots**: stressed syllables that would land on weak beats,
-   or unstressed syllables forced onto downbeats, distort natural speech.
-   Identify them before drafting. See [prosody](prosody.md) "greedy spots".
+2. **Scan both stress faults**: greedy spots, stressed syllables that would
+   land on weak beats, and the reverse fault, unstressed syllables forced onto
+   downbeats, distort natural speech. Identify them before drafting. See
+   [prosody](prosody.md) "greedy spots".
 3. **Identify melodic resolution points**: where the melody settles vs
    stays open. These are the places where rhyme should resolve or refuse
    to resolve. See [stable / unstable](stable-unstable-meta.md).

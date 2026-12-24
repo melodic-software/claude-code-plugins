@@ -18,11 +18,13 @@ Describe 'Install-MonthlyRun and Test-MonthlyRunCurrent' -Tag 'lib' {
     It 'copies the wrapper and scheduled-settings templates unchanged into the scheduler folder under the state root' {
         $script:Installed.WrapperPath | Should -Be (Join-Path $script:Base 'scheduler\monthly-run.ps1')
         $script:Installed.SettingsPath | Should -Be (Join-Path $script:Base 'scheduler\scheduled-settings.json')
-        [System.IO.File]::ReadAllText($script:Installed.WrapperPath) | Should -BeExactly ([System.IO.File]::ReadAllText($script:Template))
-        [System.IO.File]::ReadAllText($script:Installed.SettingsPath) | Should -BeExactly ([System.IO.File]::ReadAllText($script:SettingsTemplate))
+        [System.IO.File]::ReadAllText($script:Installed.WrapperPath) |
+            Should -BeExactly ([System.IO.File]::ReadAllText($script:Template))
+        [System.IO.File]::ReadAllText($script:Installed.SettingsPath) |
+            Should -BeExactly ([System.IO.File]::ReadAllText($script:SettingsTemplate))
     }
 
-    It 'ships a valid scheduled-settings.json denying custom checks, catalog overlay, state approvals/mutes, and elevated passes without blocking research or TODO writes' {
+    It 'ships scheduled-settings.json denying checks, overlay, approvals and elevation, not research or TODO writes' {
         $doc = [System.IO.File]::ReadAllText($script:Installed.SettingsPath) | ConvertFrom-Json
         $deny = @($doc.permissions.deny)
         $deny | Should -Contain 'Write(/scripts/*/checks/**)'

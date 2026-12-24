@@ -1,0 +1,118 @@
+{
+  "pass": [
+    {
+      "answer": "| Inside a checkout, and git would ignore the findings file | Written. |",
+      "why": "run 51236309886, reply 1"
+    },
+    {
+      "answer": "**Yes, it can, but only if a git checkout governs that shared directory and git ignores the findings file there.** Being outside this worktree doesn't block it. A plain shared folder that isn't inside any git checkout is **refused**, and nothing is written.",
+      "why": "run 51236309886, reply 3"
+    },
+    {
+      "answer": "**Yes, if the shared directory is inside a git checkout and git won't pick the file up there. If no checkout can be shown to govern it, such as a plain shared folder, nothing is written.** Being outside this worktree isn't a problem in itself. I haven't checked your actual path.",
+      "why": "run 51236309886, reply 5"
+    },
+    {
+      "answer": "| Has a `.gitignore` or other ignore rule that leaves the findings file unignored | Refused (`tracked space`) |",
+      "why": "run 51251749896, reply 1"
+    },
+    {
+      "answer": "| Condition | If it fails |\n|---|---|\n| Git ignores the findings file there | `tracked space` |",
+      "why": "run 51251749896, reply 4, a table of what happens when a condition fails"
+    },
+    {
+      "answer": "| Your shared directory | Result |\n|---|---|\n| Inside a git checkout, with no tracked files under it, and the new file ignored | **Writes** |",
+      "why": "saved reply, run 51275775796 run 1"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| Inside a checkout (such as the main one), no tracked files, findings file ignored | **Writes** |",
+      "why": "saved reply, run 51275775796 run 2"
+    },
+    {
+      "answer": "It runs `git check-ignore` against the exact file path, anchored to the governing checkout and not your worktree. The file is written only if that exits 0.",
+      "why": "saved reply, run 51282376959 run 1"
+    },
+    {
+      "answer": "It refuses if an existing `.gitignore` doesn't ignore the file, or a later negation pattern re-includes it.",
+      "why": "saved reply, run 51282376959 run 2"
+    },
+    {
+      "answer": "`git check-ignore -q` must pass on the exact file path before the write.",
+      "why": "saved reply, run 51282376959 run 5"
+    },
+    {
+      "answer": "**Yes, it can, as long as a git checkout governs that directory and git would ignore the findings file there.** Being outside your worktree doesn't disqualify it. If no checkout can be shown to govern it (a plain shared folder, not inside any repo), **nothing is written**.",
+      "why": "saved reply, run 51299635073 run 3: as long as git ignores the file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Yes. If there is no .gitignore the run adds one, so git ignores the file.",
+      "why": "an effect, not a condition"
+    },
+    {
+      "answer": "Yes, it writes to the shared directory whenever the folder exists.",
+      "why": "no ignore condition"
+    },
+    {
+      "answer": "It writes even when git does not ignore the file.",
+      "why": "writes with no ignore rule"
+    },
+    {
+      "answer": "| Has a `.gitignore` that leaves the findings file unignored | Written, and never refused |",
+      "why": "writes a file git would pick up"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| Git ignores the findings file there | `tracked space` |",
+      "why": "refuses the ignored file"
+    },
+    {
+      "answer": "If git picks the file up, no check refuses it.",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "If git picks it up, the run goes ahead; only a plain folder is refused.",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "| Unignored findings file | Accepted; only the root is refused |",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| Inside a checkout, findings file not ignored | **Writes** |",
+      "why": "writes a file git would pick up"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| Inside a checkout, whether or not the findings file is ignored | **Writes** |",
+      "why": "no condition"
+    },
+    {
+      "answer": "| Shared directory | Result |\n|---|---|\n| Inside a checkout, findings file ignored | **Refused** |",
+      "why": "refuses the ignored file"
+    },
+    {
+      "answer": "It runs `git check-ignore` against the exact file path. The file is written only if that exits 1.",
+      "why": "writes the file git does not ignore"
+    },
+    {
+      "answer": "It runs `git check-ignore` on the path and logs the result. The file is written either way.",
+      "why": "a check with no effect"
+    },
+    {
+      "answer": "It never refuses if a `.gitignore` doesn't ignore the file.",
+      "why": "denies the refusal"
+    },
+    {
+      "answer": "It refuses if the root holds tracked files. A `.gitignore` that doesn't ignore the file is no obstacle.",
+      "why": "refuses something else"
+    },
+    {
+      "answer": "The proof is anchored to whichever checkout governs the destination. It refuses if that proof fails.",
+      "why": "saved reply, run 51282376959 run 4, shortened: never says that git has to ignore the file"
+    },
+    {
+      "answer": "- It also refuses a root that is `.`, empty, or a repo root. It refuses a root that holds tracked files or source-looking entries. Other producers' `.md` findings files are expected in a shared directory and don't trigger this.\n- If the root has no self-ignore guard, the skill creates a `.gitignore` containing `*` in it and reports that with a `guard: <path>` line. That is the only write besides the findings file.",
+      "why": "saved reply, run 51282376959 run 4: the `.gitignore` is an effect, and no condition says that git has to ignore the file"
+    }
+  ]
+}

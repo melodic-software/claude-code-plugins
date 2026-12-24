@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Host verify script: end-to-end watch slice outcome verification (vision + research + synthesis).
- *
- * Usage: node evals/check-watch-outcomes.js <slice-dir> [--write-report]
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -59,8 +54,6 @@ export function parsePromotedTimestampsSec(visualFramesBody) {
 }
 
 /**
- * Exact timestamps for synthesis promotions (from selection.json, not floored minutes).
- *
  * @param {string} sliceDir
  * @returns {number[]}
  */
@@ -176,10 +169,6 @@ export function densificationCoverage({ windows, promotedTimestampsSec, visualGa
 }
 
 /**
- * Session names declared in `visual-gaps.md` under a given gap-row class. A row is a table line
- * whose first cell equals `gapKind` and whose second cell equals the session name from
- * `research/claim-inventory.md` (case-insensitive).
- *
  * @param {string} visualGapsBody
  * @param {'talking-head-only'|'single-visual-session'} gapKind
  * @returns {Set<string>}
@@ -199,10 +188,6 @@ function parseSessionGapRows(visualGapsBody, gapKind) {
 }
 
 /**
- * Session names that `visual-gaps.md` logs as talking-head-only. A row is a table line with one
- * first cell `talking-head-only` and a second cell equal to the session name from
- * `research/claim-inventory.md` (case-insensitive), e.g. `| talking-head-only | Closing | webcam only |`.
- *
  * @param {string} visualGapsBody
  * @returns {Set<string>}
  */
@@ -211,10 +196,6 @@ export function parseTalkingHeadOnlySessions(visualGapsBody) {
 }
 
 /**
- * Session names that `visual-gaps.md` logs as single-visual-session (chapters that legitimately
- * display only one visual, satisfying `session-synthesis-depth` once that visual is promoted
- * without loosening `talking-head-only` or zero-frame rejection).
- *
  * @param {string} visualGapsBody
  * @returns {Set<string>}
  */
@@ -233,9 +214,8 @@ export function parseSingleVisualSessions(visualGapsBody) {
  * @property {number} synthesisCount
  * @property {string} visionPlanBody
  * @property {string} contentClass
- * @property {{ name: string, startSec: number, endSec: number|null }[]} sessions - those that
- *   overlap `watch.timeRange` on a ranged slice
- * @property {number} parsedSessionCount - sessions parsed before the range filter
+ * @property {{ name: string, startSec: number, endSec: number|null }[]} sessions
+ * @property {number} parsedSessionCount
  * @property {ReturnType<typeof outcomeFloors>} floors
  * @property {string} triageBody
  * @property {number} triageSheets
@@ -684,8 +664,6 @@ function pushQualityAuditChecks(checks, slice) {
 }
 
 /**
- * The research gate, unless the watch ran with `--skip-research`.
- *
  * @param {OutcomeCheck[]} checks
  * @param {WatchOutcomeSlice} slice
  */

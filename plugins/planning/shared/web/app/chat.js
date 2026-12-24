@@ -6,7 +6,7 @@ const EARLIER_PX = 300;
 export function initChat(ctx) {
   const {
     Core, E, root, ui, on, btn, ibtn, lbtn, dots, claudeAv, Kit, guarded, flash, fail, announce,
-    st, disp, isMe, youOr, since, nameOf, av, names, notes, clampBox, fillClamp, attRowEl, fillAtts,
+    st, closedToMe, disp, isMe, youOr, since, nameOf, av, names, notes, clampBox, fillClamp, attRowEl, fillAtts,
     paintSlot, attWaits, attExtra, copyOut, genReq, CHAT_EMOJI, QUICK_EMOJI,
   } = ctx;
 
@@ -64,7 +64,7 @@ export function initChat(ctx) {
     requestAnimationFrame(() => { const li = mList._map?.get(id); if (li) { li.scrollIntoView({ block: "center" }); mStick = false; ring(li); } });
   }
   const mPin = new ResizeObserver(() => { if (ui.chatOpen && mStick && mGap() > 0) mScroll.scrollTop = mScroll.scrollHeight; });
-  mPin.observe(mScroll); mPin.observe(mList); ctx.offs.push(() => mPin.disconnect());
+  mPin.observe(mScroll); mPin.observe(mList);
 
   const mTyping = E("div", "vf-mtyping"), mTypingTxt = E("span");
   mTyping.append(dots(), mTypingTxt);
@@ -81,7 +81,7 @@ export function initChat(ctx) {
   chat.append(chatHead, mScroll, mNew, mTyping, mCount, mReply, mHint, mForm);
 
   const msgMenu = E("div", "vf-pop vf-menu vf-msgmenu"); msgMenu.setAttribute("role", "menu"); msgMenu.setAttribute("aria-label", "Message actions"); msgMenu.hidden = true;
-  msgMenu.dataset.kind = "pop"; msgMenu.dataset.phone = "sheet";
+  msgMenu.dataset.kind = "pop"; msgMenu.dataset.phone = "sheet"; msgMenu._onClose = () => { ui.menuHeld = false; };
   for (const ev of ["pointerdown", "keydown"]) msgMenu.addEventListener(ev, () => { ui.menuHeld = false; }, true);
   msgMenu.addEventListener("click", e => { if (ui.menuHeld) { ui.menuHeld = false; e.preventDefault(); e.stopPropagation(); } }, true);
   const mmPropose = lbtn("vf-menu-item vf-menu-plain", "forward", "Propose as question");
@@ -113,7 +113,6 @@ export function initChat(ctx) {
   reactPop.append(rpQuick, rpGrid);
   root.append(reactPop);
 
-  const cantReact = () => (!!Core.state.ended && !Core.me.isOwner) || !!Core.state.youRemoved;
   function openReactPop(m, anchor, react = null) {
     if (!m) return;
     ui.reactMsg = m; ui.reactFn = react; rpGrid.hidden = true; rpMore.setAttribute("aria-expanded", "false");
@@ -123,7 +122,7 @@ export function initChat(ctx) {
   function fillReactChips(k, m, react = Core.chatReact) {
     const entries = Object.entries(m.reactions || {});
     const sig = JSON.stringify(entries) + Core.me.cid + st().showNames;
-    k.reactAdd.hidden = cantReact();
+    k.reactAdd.hidden = closedToMe();
     k.reactRow.hidden = !entries.length;
     if (k.reactRow._sig === sig) return;
     k.reactRow._sig = sig;
@@ -141,9 +140,9 @@ export function initChat(ctx) {
   function openMsgMenu(m, anchor, cmt) {
     if (!m) return;
     ui.msgMenu = m; ui.msgCmt = cmt || null;
-    const S = Core.state, ro = (!!S.ended && !Core.me.isOwner) || !!S.youRemoved, mine = isMe(m.cid);
+    const ro = closedToMe(), mine = isMe(m.cid);
     mmPropose.hidden = !!m.forwarded || !!m.claude || ro;
-    mmReact.hidden = cantReact() || !!m.hidden;
+    mmReact.hidden = ro || !!m.hidden;
     mmReply.hidden = mmAsk.hidden = ro;
     mmEdit.hidden = !cmt || !mine || ro || !!m.request;
     mmDelete.hidden = !cmt || !mine || ro;
@@ -158,30 +157,30 @@ export function initChat(ctx) {
     bubble.addEventListener("contextmenu", e => { if (pressT === -1) { e.preventDefault(); pressT = 0; } });
   }
   const mmWho = m => (isMe(m.cid) ? "me" : disp(m.name));
-  mmReact.onclick = () => { const m = ui.msgMenu, c = ui.msgCmt, at = msgMenu._anchor; ctx.fn.closePop(); if (!m || !at) return; openReactPop(m, at, c ? (id, e, v) => Core.reactComment(c.qid, id, e, v) : null); };
-  mmPropose.onclick = () => { const m = ui.msgMenu; ctx.fn.closePop(); if (!m) return; if (ui.msgCmt || !Core.canModerate()) return ctx.fn.openPropose(m.text); Core.forward(m.id).then(() => flash("Added to Proposed.")).catch(fail); };
-  mmAsk.onclick = () => { const m = ui.msgMenu, c = ui.msgCmt; ctx.fn.closePop(); if (!m) return; ctx.fn.openAskPanel("ask", c ? c.qid : ui.cur, `About this ${c ? "comment" : "chat message"} from ${mmWho(m)}: "${m.text}"\n\n`); };
-  mmCopy.onclick = () => { const m = ui.msgMenu; ctx.fn.closePop(); if (!m) return; copyOut(m.text, "Copied.", ui.msgCmt ? "Comment" : "Message", ui.msgCmt ? ctx.dom.discTa : mInput); };
-  mmReply.onclick = () => {
-    const m = ui.msgMenu, c = ui.msgCmt; ctx.fn.closePop(); if (!m) return;
+  const mmRun = (run, needCmt = false) => () => {
+    const m = ui.msgMenu, c = ui.msgCmt; ctx.fn.closePop();
+    if (m && (c || !needCmt)) run(m, c);
+  };
+  mmReact.onclick = mmRun((m, c) => { const at = msgMenu._anchor; if (at) openReactPop(m, at, c ? (id, e, v) => Core.reactComment(c.qid, id, e, v) : null); });
+  mmPropose.onclick = mmRun((m, c) => { if (c || !Core.canModerate()) return ctx.fn.openPropose(m.text); Core.forward(m.id).then(() => flash("Added to Proposed.")).catch(fail); });
+  mmAsk.onclick = mmRun((m, c) => ctx.fn.openAskPanel("ask", c ? c.qid : ui.cur, `About this ${c ? "comment" : "chat message"} from ${mmWho(m)}: "${m.text}"\n\n`));
+  mmCopy.onclick = mmRun((m, c) => copyOut(m.text, "Copied.", c ? "Comment" : "Message", c ? ctx.dom.discTa : mInput));
+  mmReply.onclick = mmRun((m, c) => {
     if (!c) { ui.replyTo = m; paintReply(); mInput.focus(); return; }
     const { discTa } = ctx.dom, at = isMe(m.cid) ? "" : `@${m.name} `;
     if (at && !discTa.value.includes(at)) discTa.value = at + discTa.value;
     discTa.focus(); discTa.setSelectionRange(discTa.value.length, discTa.value.length);
-  };
-  mmEdit.onclick = () => {
-    const m = ui.msgMenu, c = ui.msgCmt; ctx.fn.closePop(); if (!m || !c) return;
+  });
+  mmEdit.onclick = mmRun((m, c) => {
     ui.discEdit = m.id; c.li._k.edTa.value = m.text; ctx.fn.render();
     requestAnimationFrame(() => { Kit.grow(c.li._k.edTa); c.li._k.edTa.focus(); });
-  };
-  mmDelete.onclick = guarded({ title: "Delete your comment?", ok: "Delete", body: "It leaves the Discussion for everyone. A request it sent to Claude stays as it is." }, () => {
-    const m = ui.msgMenu, c = ui.msgCmt; ctx.fn.closePop(); if (!m || !c) return;
+  }, true);
+  mmDelete.onclick = guarded({ title: "Delete your comment?", ok: "Delete", body: "It leaves the Discussion for everyone. A request it sent to Claude stays as it is." }, mmRun((m, c) => {
     Core.deleteComment(c.qid, m.id).then(() => flash("Comment deleted.")).catch(fail);
-  });
-  mmHide.onclick = () => {
-    const m = ui.msgMenu, c = ui.msgCmt; ctx.fn.closePop(); if (!m || !c) return;
+  }, true));
+  mmHide.onclick = mmRun((m, c) => {
     const hide = !m.hidden; Core.hideComment(c.qid, m.id, hide).then(() => flash(hide ? "Hidden. Only you and its author see it." : "Shown to everyone again.")).catch(fail);
-  };
+  }, true);
   function paintReply() {
     const m = ui.replyTo; mReply.hidden = !m;
     if (m) mReplyTxt.textContent = `Replying to ${isMe(m.cid) ? "yourself" : disp(m.name)}: ${m.text.replace(/\s+/g, " ").slice(0, 120)}`;
@@ -234,7 +233,7 @@ export function initChat(ctx) {
     ui.lastUnread = unread;
     fab.setAttribute("aria-label", ui.chatOpen ? "Close chat" : unread ? `Open chat, ${unread} unread` : "Open chat");
     chatMeta.textContent = `${here.length} here`;
-    mForm.hidden = (!!S.ended && !me.isOwner) || !!S.youRemoved;
+    mForm.hidden = closedToMe();
     mHint.hidden = mForm.hidden;
     paintSlot(ctx.slots.chatSlot, mForm.hidden);
     if (!ui.chatOpen) return;
@@ -242,6 +241,7 @@ export function initChat(ctx) {
     const rows = msgs.flatMap((m, i) => (m.gapAbove ? [{ id: i ? "gap:" + m.id : "gap-top", gap: m.id }, m] : [m]));
     const added = rows.filter(r => !mList._map?.has(r.id)).length;
     if (added > 1) { mList.setAttribute("aria-busy", "true"); requestAnimationFrame(() => mList.removeAttribute("aria-busy")); }
+    let prev = null;
     sync(mList, rows, m => m.id, m => {
       if (m.gap) {
         const li = E("li", "vf-mgap"), b = btn("vf-btn vf-btn-ghost vf-btn-sm", "Load earlier messages");
@@ -272,7 +272,7 @@ export function initChat(ctx) {
       return li;
     }, (li, m) => {
       if (m.gap) { li._below = m.gap; return; }
-      const i = msgs.indexOf(m), prev = msgs[i - 1], k = li._k;
+      const k = li._k;
       const cont = prev && !m.gapAbove && prev.cid === m.cid && m.ts - prev.ts < 120 && !m.replyTo;
       li.classList.toggle("vf-msg-mine", isMe(m.cid));
       li.classList.toggle("vf-msg-cont", !!cont);
@@ -296,6 +296,7 @@ export function initChat(ctx) {
       k.done.hidden = !m.forwarded; k.tools2.hidden = k.done.hidden;
       fillReactChips(k, m);
       k.more.setAttribute("aria-label", `Actions for the message from ${isMe(m.cid) ? "you" : disp(m.name)}`);
+      prev = m;
     });
     mEmpty.hidden = msgs.length > 0;
     if (atBottom) { mScroll.scrollTop = mScroll.scrollHeight; ui.mNewFrom = null; }
@@ -310,7 +311,6 @@ export function initChat(ctx) {
     mTypingTxt.textContent = typers.length ? `${names(typers)} ${typers.length > 1 ? "are" : "is"} typing` : "";
   }
 
-  Object.assign(ctx, { openReactPop, fillReactChips, openMsgMenu, msgMenuOpeners, goMsg, renderChat });
   Object.assign(ctx.dom, { fab, chat, chatClose, mScroll, mTyping, mCount, mReply, mForm, mInput, msgMenu, reactPop });
-  Object.assign(ctx.fn, { goMsg, openReactPop, fillReactChips, openMsgMenu, msgMenuOpeners, renderChat });
+  Object.assign(ctx.fn, { goMsg, openReactPop, fillReactChips, msgMenuOpeners, renderChat });
 }

@@ -1,5 +1,3 @@
-"""Assessment state model and precheck/post-merge phase helpers."""
-
 from __future__ import annotations
 
 import contextlib
@@ -27,12 +25,6 @@ from babysit_merge_policy_types import UnattendedPolicy
 from babysit_util import json_object
 
 
-def _default_hold_labels() -> tuple[str, ...]:
-    import babysit_merge_policy as _policy
-
-    return _policy.MERGE_HOLD_LABELS
-
-
 @dataclass(frozen=True)
 class _AssessOptions:
     acting_login: str | None = None
@@ -50,7 +42,7 @@ class _AssessOptions:
     seam_hold_labels: Collection[str] | None = None
     stop_when_closed: bool = False
     runs_unchanged: Callable[[SharedPostMerge, str], bool] | None = None
-    hold_labels: Sequence[str] | None = field(default_factory=_default_hold_labels)
+    hold_labels: Sequence[str] | None = field(default_factory=_types.merge_hold_labels)
 
 
 @dataclass
@@ -92,16 +84,20 @@ def _resolve_acting_login(acting_login: str | None, held: str) -> str | None:
         return None
 
 
+def _report_only(config: _models.PipelineConfig, dependabot_pr: bool) -> bool:
+    return config.dependabot_mode != "enforce" if dependabot_pr else config.report_only
+
+
 def _init_assess_state(repo: str, number: int, opts: _AssessOptions) -> _AssessState:
     pr = _gh.pull_request(repo, number)
     base_ref = str(json_object(pr.get("base")).get("ref"))
     base_sha = str(json_object(pr.get("base")).get("sha"))
     config = _config_read.read_config_at(repo, base_sha)
     fallback = None
-    if config.error == "config-parse-error":
+    if (config.error or "").startswith(_types.CONFIG_PARSE_ERROR):
         config = _config._default_branch_config(repo)
         fallback = (
-            f"{_types.CONFIG_PATH} at {base_sha}: config-parse-error; "
+            f"{_types.CONFIG_PATH} at {base_sha}: {_types.CONFIG_PARSE_ERROR}; "
             f"read at the default branch head {config.base_sha}"
         )
     if config.error:
@@ -111,10 +107,10 @@ def _init_assess_state(repo: str, number: int, opts: _AssessOptions) -> _AssessS
     identity = config.agent_identity
     lane = opts.authority == _models.PR_MERGE
     dependabot_pr = lane and _dependabot_files.is_dependabot_pull_request(pr)
-    report_only = (
-        config.dependabot_mode != "enforce" if dependabot_pr else config.report_only
-    )
-    details: dict[str, Any] = {"baseSha": base_sha, "reportOnly": report_only}
+    details: dict[str, Any] = {
+        "baseSha": base_sha,
+        "reportOnly": _report_only(config, dependabot_pr),
+    }
     if fallback:
         details["baseConfigFallback"] = fallback
     inputs: dict[str, Any] = {
@@ -196,11 +192,7 @@ def _check_default_branch_config(state: _AssessState) -> UnattendedPolicy | None
     except _types.StopReadError as exc:
         state.details["defaultBranchConfig"] = str(exc)
         return replace(state.stopped, reason=exc.reason)
-    state.details["reportOnly"] = (
-        state.config.dependabot_mode != "enforce"
-        if state.dependabot_pr
-        else state.config.report_only
-    )
+    state.details["reportOnly"] = _report_only(state.config, state.dependabot_pr)
     if state.config.notes:
         state.details["configNotes"] = list(state.config.notes)
     if _models.enabled_authority(state.config) != opts.authority:
@@ -239,12 +231,14 @@ def _resolve_shared_reuse(
         authority=opts.authority,
     )
     if _room._kept_unverified(
-        state.repo,
-        state.default,
-        state.login,
-        opts.shared,
-        unusable,
-        opts.runs_unchanged,
+        _room._KeptUnverifiedRequest(
+            state.repo,
+            state.default,
+            state.login,
+            opts.shared,
+            unusable,
+            opts.runs_unchanged,
+        )
     ):
         unusable = None
         state.details["postMergeShared"] = "kept:unverified-stale"

@@ -12,7 +12,6 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 2
 fi
 
-# shellcheck disable=SC2016  # single quotes are deliberate: the token is matched literally, never expanded
 TOKEN='${user_config.'
 
 errors=0
@@ -40,12 +39,12 @@ scan_file() {
   elif grep -qF "$TOKEN" < <(jq -c . "$file" 2>/dev/null); then
     flag "$file" "escaped token in decoded JSON"
   fi
-  check_require_true "$file" "$file" .
+  check_require_true "$file" .
 }
 
 check_require_true() {
-  local shown="$1" src="$2" filter="$3" plugin manifest name type
-  plugin="${shown#plugins/}"
+  local file="$1" filter="$2" plugin manifest name type
+  plugin="${file#plugins/}"
   plugin="plugins/${plugin%%/*}"
   manifest="$plugin/.claude-plugin/plugin.json"
   while IFS= read -r name; do
@@ -53,10 +52,10 @@ check_require_true() {
     [[ -n "$name" ]] || continue
     type="$(jq -r --arg k "$name" '[(.userConfig // {}) | to_entries[] | select(.key | ascii_downcase == ($k | ascii_downcase))] | if length == 0 then "" else (.[0].value.type // "none") end' "$manifest" 2>/dev/null | tr -d '\r' || true)"
     if [[ -z "$type" ]]; then
-      echo "REQUIRE-TRUE: ${shown}: --require-true ${name} but ${manifest} declares no userConfig key ${name,,} — no user can enable the hook" >&2
+      echo "REQUIRE-TRUE: ${file}: --require-true ${name} but ${manifest} declares no userConfig key ${name,,} — no user can enable the hook" >&2
       errors=$((errors + 1))
     elif [[ "$type" != boolean ]]; then
-      echo "REQUIRE-TRUE: ${shown}: --require-true ${name} but userConfig key ${name,,} in ${manifest} has type ${type}, not boolean — the gate opens only on the string true" >&2
+      echo "REQUIRE-TRUE: ${file}: --require-true ${name} but userConfig key ${name,,} in ${manifest} has type ${type}, not boolean — the gate opens only on the string true" >&2
       errors=$((errors + 1))
     fi
   done < <(jq -r "${filter} | "'
@@ -65,7 +64,7 @@ check_require_true() {
     def after: (map(test("exec-bash\\.mjs[\"\\x27]?$")) | index(true)) as $i | if $i == null then empty else .[$i + 1:] end;
     ((.. | arrays | select(all(type == "string")) | after | lead),
      (.. | strings | select(test("exec-bash\\.mjs")) | split("[ \t]+"; null) | map(gsub("^[\"\\x27]|[\"\\x27]$"; "")) | after | lead))
-    | strings' "$src" 2>/dev/null | sort -u || true)
+    | strings' "$file" 2>/dev/null | sort -u || true)
 }
 
 for plugin in plugins/*/; do
@@ -75,23 +74,19 @@ for plugin in plugins/*/; do
   scan_file "$plugin/hooks/hooks.json"
 
   [[ -f "$manifest" ]] || continue
-  hooks_type="$(jq -r '.hooks | type' "$manifest" 2>/dev/null | tr -d '\r' || echo invalid)"
-  case "$hooks_type" in
-    string)
-      rel="$(jq -r '.hooks' "$manifest" | tr -d '\r')"
-      scan_manifest_path "$plugin" "$manifest" "$rel"
-      ;;
-    array)
+  hooks_type="$(jq -r '.hooks | type' "$manifest" 2>/dev/null || echo invalid)"
+  case "${hooks_type//$'\r'/}" in
+    string | array)
       while IFS= read -r rel; do
         rel="${rel%$'\r'}"
         scan_manifest_path "$plugin" "$manifest" "$rel"
-      done < <(jq -r '.hooks[] | select(type == "string")' "$manifest" 2>/dev/null || true)
-      ;;
-    object)
-      if grep -qF "$TOKEN" < <(jq -c '.hooks' "$manifest" 2>/dev/null); then
+      done < <(jq -r '[.hooks] | flatten(1)[] | strings' "$manifest" 2>/dev/null || true)
+      ;;&
+    array | object)
+      if grep -qF "$TOKEN" < <(jq -c '[.hooks] | flatten(1)[] | objects' "$manifest" 2>/dev/null); then
         flag "$manifest" "inline hooks object"
       fi
-      check_require_true "$manifest" "$manifest" .hooks
+      check_require_true "$manifest" '[.hooks] | flatten(1)[] | objects'
       ;;
     *) ;;
   esac
@@ -103,7 +98,7 @@ if ((errors > 0)); then
 A ${user_config.*} token in a plugin hook config silently drops the
 whole hook entry whenever the key is unset (declared defaults are not
 implemented upstream). Deliver the value per the channel decision
-matrix instead: docs/contracts/hook-config-delivery/README.md.
+matrix instead: lib/references/hook-config-delivery.md.
 REMEDY
   exit 1
 fi

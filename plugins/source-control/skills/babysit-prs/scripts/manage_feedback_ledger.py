@@ -10,7 +10,7 @@ import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import babysit_delta as delta
 from babysit_checks import RERUN_ID_LENGTH, check_identity_key, check_rerun_id
@@ -27,6 +27,7 @@ from guarded_mutation import (
     add_head_pin_arguments,
     add_worker_arguments,
     begin_guarded_mutation,
+    ledger_entry_for,
     run_under_state_lock,
 )
 
@@ -195,9 +196,7 @@ def run_locked(
         opened.pr_state,
         opened.head_sha,
     )
-    ledger_entry = cast(
-        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
-    )
+    ledger_entry = ledger_entry_for(state, key)
     if args.action == "dispose":
         result = dispose(args, key, pr_state, ledger_entry, head_sha)
     elif args.action == "record-advisory-round":

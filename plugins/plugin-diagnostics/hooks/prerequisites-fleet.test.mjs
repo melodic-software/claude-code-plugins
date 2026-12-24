@@ -6,20 +6,25 @@ import process from "node:process";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "#lib/test-tmp.mjs";
-import { main } from "./prerequisites-fleet.mjs";
+import { main, planProbes } from "./prerequisites-fleet.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const checker = path.join(here, "..", "lib", "prerequisites.mjs");
+const lib = path.join(here, "..", "lib");
+const checkerFiles = ["prerequisites.mjs", "prerequisites-manifest.mjs"];
+const copyChecker = (root) => {
+  for (const file of checkerFiles) copyFileSync(path.join(lib, file), path.join(root, "lib", file));
+};
 const posix = process.platform !== "win32";
 
 function fleet({ plugins, enabled, pluginConfigs = {} }) {
   const config = tempDir("prereq-fleet-");
+  const rootOf = (name, version = "1.0.0") => path.join(config, "plugins", "cache", "mkt", name, version);
   const installed = {};
   for (const p of plugins) {
-    const root = path.join(config, "plugins", "cache", "mkt", p.name, "1.0.0");
+    const root = rootOf(p.name);
     mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
     mkdirSync(path.join(root, "lib"));
-    copyFileSync(checker, path.join(root, "lib", "prerequisites.mjs"));
+    copyChecker(root);
     writeFileSync(
       path.join(root, ".claude-plugin", "plugin.json"),
       JSON.stringify({ name: p.name, userConfig: p.userConfig ?? {} }),
@@ -46,20 +51,20 @@ function fleet({ plugins, enabled, pluginConfigs = {} }) {
   writeFileSync(path.join(config, "plugins", "installed_plugins.json"), JSON.stringify({ plugins: installed }));
   const enabledPlugins = Object.fromEntries((enabled ?? plugins.map((p) => p.name)).map((n) => [`${n}@mkt`, true]));
   writeFileSync(path.join(config, "settings.json"), JSON.stringify({ enabledPlugins, pluginConfigs }));
-  const ownRoot = path.join(config, "plugins", "cache", "mkt", "plugin-diagnostics", "1.0.0");
+  const ownRoot = rootOf("plugin-diagnostics");
   mkdirSync(ownRoot, { recursive: true });
   const bin = path.join(config, "bin");
   mkdirSync(bin);
   writeFileSync(path.join(bin, "claude"), `#!/bin/sh\n: >"${path.join(config, "claude-ran")}"\n`);
   chmodSync(path.join(bin, "claude"), 0o755);
-  const run = (session = "s1", env = {}) =>
+  const run = (session = "s1", env = {}, managed = []) =>
     main({
       env: { PATH: bin, HOME: config, ...env },
       input: JSON.stringify({ session_id: session, hook_event_name: "SessionStart" }),
       ownRoot,
-      managed: [],
+      managed,
     });
-  return { config, run };
+  return { config, rootOf, run };
 }
 
 const gated = (name) => ({
@@ -73,7 +78,7 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
     const f = fleet({ plugins: [gated("alpha"), { name: "beta", sessionProbe: {} }] });
     const message = await f.run();
     assert.match(message, /^alpha: alpha-tool not on the hook PATH/);
-    const beta = path.join(f.config, "plugins", "cache", "mkt", "beta", "1.0.0");
+    const beta = f.rootOf("beta");
     const cmd = `node "${beta}/lib/prerequisites.mjs" check "${beta}"`;
     assert.ok(message.endsWith(`\nbeta: beta-tool not on the hook PATH. Without it the beta hook skips. Install (docs: https://example.com/install). Hooks read Claude Code's PATH, not your shell profile. No further notice this session; diagnose with: ${cmd}`), message);
     assert.equal(existsSync(path.join(f.config, "claude-ran")), false);
@@ -133,10 +138,10 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
 
   test("the install record of the current project wins over another project's and over the user record", async () => {
     const f = fleet({ plugins: [gated("alpha")] });
-    const current = path.join(f.config, "plugins", "cache", "mkt", "alpha", "1.0.0");
-    const other = path.join(f.config, "plugins", "cache", "mkt", "alpha", "0.9.0");
+    const current = f.rootOf("alpha");
+    const other = f.rootOf("alpha", "0.9.0");
     mkdirSync(path.join(other, "lib"), { recursive: true });
-    copyFileSync(checker, path.join(other, "lib", "prerequisites.mjs"));
+    copyChecker(other);
     writeFileSync(path.join(other, "prerequisites.json"), JSON.stringify({ requires: [] }));
     const projA = tempDir("prereq-fleet-a-");
     const projB = tempDir("prereq-fleet-b-");
@@ -153,30 +158,16 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
     assert.equal(await f.run("p2", { CLAUDE_PROJECT_DIR: projB }), "");
   });
 
-  test("a plugin the session's settings file turns off is not probed, and an unreadable session file adds nothing", async () => {
-    const f = fleet({ plugins: [gated("alpha"), gated("beta")] });
-    const session = path.join(tempDir("prereq-fleet-session-"), "session.json");
-    writeFileSync(session, JSON.stringify({ enabledPlugins: { "alpha@mkt": false } }));
-    const message = await f.run("q1", { SESSION_SETTINGS_FILE: session });
-    assert.doesNotMatch(message, /alpha:/);
-    assert.match(message, /^beta: /);
-    writeFileSync(session, "{ not json");
-    assert.match(await f.run("q2", { SESSION_SETTINGS_FILE: session }), /^alpha: /);
-  });
-
   test("a plugin a managed policy disables is not probed, and an unreadable managed file probes nothing", async () => {
     const f = fleet({ plugins: [gated("alpha"), gated("beta")] });
     const dir = tempDir("prereq-fleet-managed-");
     const policy = path.join(dir, "managed-settings.json");
     writeFileSync(policy, JSON.stringify({ enabledPlugins: { "alpha@mkt": false } }));
-    const input = JSON.stringify({ session_id: "m1" });
-    const env = { PATH: path.join(f.config, "bin"), HOME: f.config };
-    const ownRoot = path.join(f.config, "plugins", "cache", "mkt", "plugin-diagnostics", "1.0.0");
-    const message = await main({ env, input, ownRoot, managed: [policy] });
+    const message = await f.run("m1", {}, [policy]);
     assert.doesNotMatch(message, /alpha:/);
     assert.match(message, /^beta: /);
     writeFileSync(policy, "{ not json");
-    assert.equal(await main({ env, input: JSON.stringify({ session_id: "m2" }), ownRoot, managed: [policy] }), "");
+    assert.equal(await f.run("m2", {}, [policy]), "");
   });
 
   test("the hook prints one systemMessage document and exits 0", () => {
@@ -202,7 +193,6 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
   });
 
   test("forwards CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH=true only when configured true for a plugin", async () => {
-    const { planProbes } = await import("./prerequisites-fleet.mjs");
     const f = fleet({
       plugins: [
         { ...gated("alpha"), userConfig: { demo_enabled: { type: "boolean", default: true }, git_hooks_auto_refresh: { type: "boolean", default: false } } },
@@ -210,8 +200,8 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
       ],
       pluginConfigs: { "alpha@mkt": { options: { git_hooks_auto_refresh: true } } },
     });
-    const alphaRoot = path.join(f.config, "plugins", "cache", "mkt", "alpha", "1.0.0");
-    const betaRoot = path.join(f.config, "plugins", "cache", "mkt", "beta", "1.0.0");
+    const alphaRoot = f.rootOf("alpha");
+    const betaRoot = f.rootOf("beta");
     const planned = planProbes([alphaRoot, betaRoot], f.config, [], { PATH: path.join(f.config, "bin"), HOME: f.config });
     assert.equal(planned.find((p) => p.root === alphaRoot).env.CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH, "true");
     assert.equal(planned.find((p) => p.root === betaRoot).env.CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH, undefined);

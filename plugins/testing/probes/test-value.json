@@ -7,8 +7,7 @@
     "testing:audit",
     "testing:write",
     "testing:cleanup",
-    "tdd:principles",
-    "review:code-review"
+    "tdd:principles"
   ],
   "queries": [
     {"id": "pos-train-01", "split": "train", "expect_trigger": true, "request": "This test asserts that emailService.send was called once. Is that a meaningful check or just mirroring the implementation?"},

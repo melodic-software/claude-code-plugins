@@ -18,6 +18,17 @@ agents_md_displaced() {
   done
 }
 
+agents_md_root_file() {
+  local f
+  for f in CLAUDE.md .claude/CLAUDE.md; do
+    [[ -f "$f" ]] && {
+      printf '%s\n' "$f"
+      return 0
+    }
+  done
+  agents_md_native_files | head -1
+}
+
 agents_md_native_files() {
   agents_md_displaced && return 0
   local f

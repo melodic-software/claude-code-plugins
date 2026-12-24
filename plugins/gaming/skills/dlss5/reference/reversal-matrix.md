@@ -1,7 +1,7 @@
 # Reversal matrix
 
 What `remove` deletes, what it keeps, and why the forks' own removal script is not used. This file
-is the single source for byproduct classification: `IsByproduct` in `scripts/Invoke-Dlss5Mod.ps1`
+is the single source for byproduct classification: `IsByproduct` in `scripts/Dlss5.Paths.ps1`
 matches the byproduct rows below exactly, and the selftest carries one case per row. A row changes
 together with the function and its selftest case.
 

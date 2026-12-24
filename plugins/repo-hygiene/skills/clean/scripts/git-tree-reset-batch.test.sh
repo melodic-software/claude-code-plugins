@@ -8,7 +8,7 @@ source "$SCRIPT_DIR/lib/test-helpers.sh"
 source "$SCRIPT_DIR/lib/clean-common.sh"
 
 BATCH="$SCRIPT_DIR/git-tree-reset-batch.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
 
@@ -28,60 +28,24 @@ assert_exit "no repos exits 2" 2 "$rc"
 
 REPO_KEY="$(clean_path_key '/fleet/acme/keepme')"
 
-if clean_skip_matches "$REPO_KEY" 'acme\keepme'; then
-  pass "backslash skip entry matches forward-slash repo key (the incident bug, now fixed)"
-else
-  fail "backslash skip entry matches forward-slash repo key" "match" "no-match"
-fi
-
-if clean_skip_matches "$REPO_KEY" 'acme/keepme'; then
-  pass "forward-slash owner/repo skip matches"
-else
-  fail "forward-slash owner/repo skip matches" "match" "no-match"
-fi
-if clean_skip_matches "$REPO_KEY" 'keepme'; then
-  pass "bare repo-name skip matches on segment boundary"
-else
-  fail "bare repo-name skip matches" "match" "no-match"
-fi
-if clean_skip_matches "$REPO_KEY" '/fleet/acme/keepme'; then
-  pass "absolute-path skip matches exact toplevel"
-else
-  fail "absolute-path skip matches exact toplevel" "match" "no-match"
-fi
-
-if clean_skip_matches "$REPO_KEY" 'eepme'; then
-  fail "partial trailing segment must NOT match" "no-match" "match"
-else
-  pass "partial trailing segment 'eepme' does not match 'keepme'"
-fi
-OTHER_KEY="$(clean_path_key '/fleet/acme/other-keepme')"
-if clean_skip_matches "$OTHER_KEY" 'keepme'; then
-  fail "sibling 'other-keepme' must NOT be skipped by 'keepme'" "no-match" "match"
-else
-  pass "sibling 'other-keepme' is not matched by bare 'keepme'"
-fi
-if clean_skip_matches "$REPO_KEY" 'other/keepme'; then
-  fail "wrong owner path must NOT match" "no-match" "match"
-else
-  pass "wrong-owner 'other/keepme' does not match"
-fi
+assert_skip_match() {
+  local got=no-match
+  clean_skip_matches "$3" "$4" && got=match
+  assert_eq "$1" "$2" "$got"
+}
+assert_skip_match "backslash skip entry matches forward-slash repo key" match "$REPO_KEY" 'acme\keepme'
+assert_skip_match "forward-slash owner/repo skip matches" match "$REPO_KEY" 'acme/keepme'
+assert_skip_match "bare repo-name skip matches on segment boundary" match "$REPO_KEY" 'keepme'
+assert_skip_match "absolute-path skip matches exact toplevel" match "$REPO_KEY" '/fleet/acme/keepme'
+assert_skip_match "partial trailing segment 'eepme' does not match 'keepme'" no-match "$REPO_KEY" 'eepme'
+assert_skip_match "sibling 'other-keepme' is not matched by bare 'keepme'" no-match "$(clean_path_key '/fleet/acme/other-keepme')" 'keepme'
+assert_skip_match "wrong-owner 'other/keepme' does not match" no-match "$REPO_KEY" 'other/keepme'
 
 if [[ "$is_windows" == "true" ]]; then
-  if clean_skip_matches "$(clean_path_key '<drive>:/Repos/Acme/KeepMe')" 'acme\keepme'; then
-    pass "Windows: skip match is case-insensitive"
-  else
-    fail "Windows: skip match is case-insensitive" "match" "no-match"
-  fi
+  assert_skip_match "Windows: skip match is case-insensitive" match "$(clean_path_key '<drive>:/Repos/Acme/KeepMe')" 'acme\keepme'
 else
   skip_case "case-fold assertion is Windows-only"
 fi
-
-mk_git_shim() {
-  mkdir -p "$1"
-  cat >"$1/git"
-  chmod +x "$1/git"
-}
 
 make_repo() {
   local name="$1"
@@ -97,6 +61,17 @@ make_repo() {
   git -C "$dir" config branch.feat/x.remote .
   git -C "$dir" config branch.feat/x.merge refs/heads/main
   printf '%s' "$dir"
+}
+
+REAL_GIT="$(command -v git)"
+apply_with_shim() {
+  local shim="$TEST_TMPDIR/shim-$1" repo
+  repo="$(make_repo "$1")"
+  mkdir -p "$shim"
+  { echo '#!/usr/bin/env bash' && cat && printf 'exec "%s" "$@"\n' "$REAL_GIT"; } >"$shim/git"
+  chmod +x "$shim/git"
+  rc=0
+  out="$(PATH="$shim:$PATH" bash "$BATCH" --apply --repo "$repo" 2>&1)" || rc=$?
 }
 
 CLEAN_REPO="$(make_repo clean-repo)"
@@ -171,93 +146,57 @@ out="$(bash "$BATCH" --dry-run --repo "$CLEAN_REPO" --repo "$SKIP_REPO" --skip-f
 assert_contains "skip-from file skips the listed repo" "$out" "skip-list"
 assert_not_contains "skip-from matched entry not reported unmatched" "$out" "UnmatchedSkip:"
 
-FAIL_REPO="$(make_repo reset-fail-repo)"
-REAL_GIT="$(command -v git)"
-SHIM="$TEST_TMPDIR/git-shim"
-mk_git_shim "$SHIM" <<SHIMEOF
-#!/usr/bin/env bash
+apply_with_shim reset-fail-repo <<SHIMEOF
 if [[ "\$1" == "reset" ]]; then
   echo "fatal: simulated reset --hard failure" >&2
   exit 1
 fi
-exec "$REAL_GIT" "\$@"
 SHIMEOF
-rc=0
-out="$(PATH="$SHIM:$PATH" bash "$BATCH" --apply --repo "$FAIL_REPO" 2>&1)" || rc=$?
 assert_exit "child reset failure makes the batch exit 1" 1 "$rc"
 assert_contains "failed repo reported as failed" "$out" "failed"
 assert_contains "summary counts the failure" "$out" "failed=1"
 
-CLEAN_FAIL_REPO="$(make_repo clean-fail-repo)"
-CLEAN_SHIM="$TEST_TMPDIR/git-clean-fail-shim"
-mk_git_shim "$CLEAN_SHIM" <<SHIMEOF
-#!/usr/bin/env bash
+apply_with_shim clean-fail-repo <<SHIMEOF
 if [[ "\$1" == "clean" ]]; then
   echo "fatal: simulated clean failure (non-locked cause)" >&2
   exit 1
 fi
-exec "$REAL_GIT" "\$@"
 SHIMEOF
-rc=0
-out="$(PATH="$CLEAN_SHIM:$PATH" bash "$BATCH" --apply --repo "$CLEAN_FAIL_REPO" 2>&1)" || rc=$?
 assert_exit "child clean failure (exit 7) makes the batch exit 1" 1 "$rc"
 assert_contains "exit-7 repo reported as failed" "$out" "failed"
 assert_contains "exit-7 reason names the partial apply" "$out" "clean failed after a successful reset"
 assert_contains "summary counts the exit-7 failure" "$out" "failed=1"
 
-UNREMOVABLE_REPO="$(make_repo unremovable-repo)"
-UNREMOVABLE_SHIM="$TEST_TMPDIR/git-unremovable-shim"
-mk_git_shim "$UNREMOVABLE_SHIM" <<SHIMEOF
-#!/usr/bin/env bash
+apply_with_shim unremovable-repo <<SHIMEOF
 if [[ "\$1" == "clean" ]]; then
   echo "warning: failed to remove obj/locked.bin: Device or resource busy" >&2
   exit 1
 fi
-exec "$REAL_GIT" "\$@"
 SHIMEOF
-rc=0
-out="$(PATH="$UNREMOVABLE_SHIM:$PATH" bash "$BATCH" --apply --repo "$UNREMOVABLE_REPO" 2>&1)" || rc=$?
 assert_exit "incomplete clean still exits 0 (locked files are non-fatal)" 0 "$rc"
 assert_contains "incomplete-clean repo still reported done" "$out" "done"
 assert_contains "incomplete clean named in the reason" "$out" "incomplete clean: 1 path(s) unremovable"
 assert_contains "incomplete clean stays in the reset bucket" "$out" "reset=1"
 assert_contains "incomplete clean is not a failure" "$out" "failed=0"
 
-FETCH_FAIL_REPO="$(make_repo fetch-fail-repo)"
-FETCH_SHIM="$TEST_TMPDIR/git-fetch-fail-shim"
-mk_git_shim "$FETCH_SHIM" <<SHIMEOF
-#!/usr/bin/env bash
+apply_with_shim fetch-fail-repo <<SHIMEOF
 if [[ "\$1 \$2" == "remote get-url" ]]; then echo "$TEST_TMPDIR/unreachable-remote"; exit 0; fi
 if [[ "\$1" == "fetch" || "\$*" == *" fetch "* ]]; then echo "fatal: simulated unreachable remote" >&2; exit 1; fi
-exec "$REAL_GIT" "\$@"
 SHIMEOF
-rc=0
-out="$(PATH="$FETCH_SHIM:$PATH" bash "$BATCH" --apply --repo "$FETCH_FAIL_REPO" 2>&1)" || rc=$?
 assert_exit "a failed fetch still exits 0" 0 "$rc"
 assert_contains "failed-fetch repo still reported done" "$out" "Outcome: done"
 assert_contains "failed fetch named in the done reason" "$out" "fetch failed, reset to the last-fetched upstream"
 
-RESTORED_REPO="$(make_repo restored-repo)"
-RESTORED_SHIM="$TEST_TMPDIR/git-restored-shim"
-mk_git_shim "$RESTORED_SHIM" <<SHIMEOF
-#!/usr/bin/env bash
-if [[ "\$1" == "clean" && "\$*" != *-n* ]]; then rm -f "$RESTORED_REPO/tracked.txt"; fi
-exec "$REAL_GIT" "\$@"
+apply_with_shim restored-repo <<SHIMEOF
+if [[ "\$1" == "clean" && "\$*" != *-n* ]]; then rm -f "$TEST_TMPDIR/acme/restored-repo/tracked.txt"; fi
 SHIMEOF
-rc=0
-out="$(PATH="$RESTORED_SHIM:$PATH" bash "$BATCH" --apply --repo "$RESTORED_REPO" 2>&1)" || rc=$?
 assert_exit "a restored tracked file still exits 0" 0 "$rc"
 assert_contains "restored tracked files named in the done reason" "$out" "1 tracked file(s) restored"
 
-UNMAPPED_REPO="$(make_repo unmapped-exit-repo)"
-UNMAPPED_SHIM="$TEST_TMPDIR/git-unmapped-exit-shim"
-mk_git_shim "$UNMAPPED_SHIM" <<SHIMEOF
-#!/usr/bin/env bash
+apply_with_shim unmapped-exit-repo <<SHIMEOF
 if [[ "\$1 \$2" == "rev-parse --show-toplevel" ]]; then echo "simulated child toplevel failure" >&2; exit 1; fi
-exec "$REAL_GIT" "\$@"
 SHIMEOF
-rc=0
-out="$(PATH="$UNMAPPED_SHIM:$PATH" bash "$BATCH" --apply --repo "$UNMAPPED_REPO" 2>&1)" || rc=$?
+assert_exit "an unmapped child exit still exits 0" 0 "$rc"
 assert_contains "unmapped child exit recorded blocked" "$out" "Outcome: blocked"
 assert_contains "unmapped child exit says the tree state is unverified" "$out" "tree state unverified"
 assert_contains "unmapped child exit prints the child output" "$out" "not a git repository"
@@ -361,6 +300,18 @@ assert_exit "--repo immediately followed by a flag exits 2" 2 "$rc"
 rc=0
 bash "$BATCH" --dry-run --repo >/dev/null 2>&1 || rc=$?
 assert_exit "trailing --repo with no path exits 2" 2 "$rc"
+
+while IFS='|' read -r flag want; do
+  rc=0
+  out="$(bash "$BATCH" --dry-run "$flag" 2>&1)" || rc=$?
+  assert_exit "trailing $flag exits 2" 2 "$rc"
+  assert_exit "trailing $flag names what it needs" "git-tree-reset-batch.sh: $flag requires $want" "$out"
+done <<'CASES'
+--repo|a directory
+--repos-from|a file or -
+--skip|an entry
+--skip-from|a file
+CASES
 
 if [[ $FAILED -ne 0 ]]; then
   echo "FAILED: $FAILED test(s)"

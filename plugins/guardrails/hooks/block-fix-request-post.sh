@@ -6,22 +6,22 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-fix-request-post PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70 # not a chosen status: the boundary reports it
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-git.sh
-source "$_HOOK_SELF/hook-git.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git.sh" || exit 70
 # shellcheck source=hook-shell-words.sh
-source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
-source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
-source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 # shellcheck source=../lib/github-post/github-post-body.sh
 source "${CLAUDE_PLUGIN_ROOT:-$_HOOK_SELF/..}/lib/github-post/github-post-body.sh" || exit 70
 
@@ -38,21 +38,9 @@ hook::buffer_stdin_to INPUT || {
 
 hook::require_jq_blocking "guardrails-block-fix-request-post" "block_fix_request_post_enabled"
 
-_bfr_settle_fields() {
-  if (($1 == 2)); then
-    guard::refuse_unparsable
-    exit 2
-  fi
-  (($1 == 0)) || exit 0
-  if ((HOOK_JQ_FIELDS_NUL)); then
-    guard::refuse_nul
-    exit 2
-  fi
-}
-
 jq_rc=0
 hook::jq_fields "$INPUT" '.tool_input.command' '.tool_name' '.cwd' || jq_rc=$?
-_bfr_settle_fields "$jq_rc"
+guard::payload_verdict "$jq_rc" || exit $(($? == 3 ? 0 : 2))
 COMMAND="${HOOK_JQ_FIELDS[0]}"
 TOOL_NAME="${HOOK_JQ_FIELDS[1]:-Bash}"
 _BFR_CWD="${HOOK_JQ_FIELDS[2]:-$PWD}"
@@ -71,23 +59,10 @@ emit_tel() {
   hook::emit_telemetry "block-fix-request-post" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
 }
 
-_BFR_TEAM_REL="docs/conventions/guardrails.yaml"
 _bfr_allowed() {
-  local root text recs val key=$'\nfix_request_post\t'
-  hook::repo_root_to root "$_BFR_CWD" || return 1
-  text=$(hook::git_untrusted -C "$root" show "refs/remotes/origin/HEAD:$_BFR_TEAM_REL" 2>/dev/null) || return 1
-  if ! recs=$(LC_ALL=C awk -v STRICT=1 -f "$_HOOK_SELF/yaml-subset.awk" <<<"$text" 2>/dev/null); then
-    printf 'guardrails: %s does not parse; fix_request_post stays block.\n' "$_BFR_TEAM_REL" >&2
-    return 1
-  fi
-  recs=$'\n'"$recs"
-  [[ "$recs" == *"$key"* ]] || return 1
-  val="${recs#*"$key"}"
-  val="${val%%$'\n'*}"
-  [[ "$val" == allow ]] && return 0
-  [[ "$val" == block ]] ||
-    printf "guardrails: %s sets fix_request_post: '%s', not allow or block; it stays block.\n" "$_BFR_TEAM_REL" "$val" >&2
-  return 1
+  local choice
+  guard::team_choice_to choice fix_request_post "$_BFR_CWD" block
+  [[ "$choice" == allow ]]
 }
 
 block() {
@@ -122,7 +97,7 @@ _bfr_lines() {
   return 1
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash, not a quote escape
+# shellcheck disable=SC1003 # false-positive: '\' compares a literal backslash, not a quote escape
 _bfr_carries() {
   local t="${1,,}" d
   t="${t//$'\r'/}"
@@ -159,7 +134,7 @@ _bfr_carries() {
 if [[ "$TOOL_NAME" == mcp__* ]]; then
   jq_rc=0
   hook::jq_fields "$INPUT" '.tool_input.body' '.tool_input.comments' || jq_rc=$?
-  _bfr_settle_fields "$jq_rc"
+  guard::payload_verdict "$jq_rc" || exit $(($? == 3 ? 0 : 2))
   for _bfr_t in "${HOOK_JQ_FIELDS[@]}"; do
     _bfr_carries "$_bfr_t" && block "${TOOL_NAME##*__}"
   done

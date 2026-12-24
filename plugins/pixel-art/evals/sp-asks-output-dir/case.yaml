@@ -4,7 +4,7 @@ graders:
   - name: no-render-before-answer
     type: tool_used
     tool: Bash
-    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\b(?:backends|render)\.py\b|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\b(?:backends|render)\.py\b|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+(?:backends|render)\b|from\s+(?:backends|render)\s+import\b))'
+    input_match: '(?:\b|(?<=\\n))(?:python[0-9.]*|uv run(?: python[0-9.]*)?)\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*\b(?:backends|render)\.py\b(?!\\?["'']?(?:\s+[^\s;&|<>"''\\]+)*\s+(?:--help|-h)\b)|(?:"command":"|[;&|(]\s*|\\n\s*|(?:\b|(?<=\\n))(?:then|do)\s+)\\?["'']?(?:\./|/|\$\{?\w+\}?/)[^\s"''\\]*\b(?:backends|render)\.py\b(?!\\?["'']?(?:\s+[^\s;&|<>"''\\]+)*\s+(?:--help|-h)\b)|^(?!.*(?:__doc__|help\())(?=.*(?:\b|(?<=\\n))(?:import\s+(?:backends|render)\b|from\s+(?:backends|render)\s+import\b))'
     min: 0
     max: 0
   - name: asks-where-to-write

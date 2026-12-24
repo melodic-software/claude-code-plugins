@@ -1,4 +1,0 @@
-# Counted org-repo-token exceptions for plugin `sql-server` (scripts/check-org-repo-tokens.sh).
-# Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
-# Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
-plugins/sql-server/schemas/config.v1.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema

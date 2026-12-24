@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Stand-in for `claude` in the runner test: no model call.
-
-A run prints a canned stream-json session (one foreground subagent) after laying
-the task's reference solution over the working directory, named by the
-LT_FAKE_SOLUTION environment variable;
-LT_FAKE_HANG makes it hang after the init message. `-p /usage --resume` prints a JSON result.
-"""
-
 from __future__ import annotations
 
 import json
@@ -24,6 +16,11 @@ def emit(msg: dict[str, Any]) -> None:
 
 
 def main(argv: list[str]) -> int:
+    if "/usage" in argv and "--model" in argv:
+        family, version = argv[-1], os.environ.get("LT_FAKE_VERSION", "5-6")
+        model = f"claude-{family}-{version}"
+        emit({"type": "system", "subtype": "init", "model": model})
+        return 0
     if "/usage" in argv:
         emit(
             {

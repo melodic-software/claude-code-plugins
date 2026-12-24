@@ -33,6 +33,10 @@ instead of this runbook.
    `--intended-write-identity <intended-write-identity>` so a wrong-self-login write surfaces as
    attribution drift; append review-trigger flags only when configured; `--pr owner/repo#N` (single PR)
    or `--repo <owner/repo-csv>` (sharded); drop `--author` only to widen, since self-suppression does not depend on it).
+   Exit `0` is a clean snapshot. Exit `1` is a snapshot with gaps: a PR could not be classified, or
+   discovery failed or hit its limit, so PRs can be missing; read its `errors`. Exit `3` is a valid
+   snapshot whose only error is the advisory head-ref cross-check, so use it. Exit `2` is a fatal run
+   with no snapshot and no state written.
    Capture the prior cycle's `generated_at` per [cadence.md](cadence.md) before writing new state.
 
 4. Decide per PR from the snapshot's `classification`, `needs_worker`, `recommended_cadence`, and

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { plainText } from "../backends/plain-text.ts";
 import { readMessages } from "../frontends/messages.ts";
-import { copyCase, corpus, here, read, run, writeView } from "./cli-helpers.ts";
+import { copyCase, corpus, read, run, writeView } from "./cli-helpers.ts";
 import { drawn } from "./drawn.ts";
 
 test("a broken property is named in the report, and its TLC trace is in tlc-NAME.out", () => {
@@ -150,9 +149,7 @@ test("a step hidden by the view is not drawn, and the report counts it", () => {
   const dir = path.join(corpus, "MediaPlayer");
   const hidden = new Set(read(path.join(dir, "graph.dot")).match(/^.* -> .*label="ACallComesIn"/gm))
     .size;
-  const view = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-view-")), "view.mjs");
-  fs.writeFileSync(
-    view,
+  const view = writeView(
     `export * from ${JSON.stringify(path.join(dir, "view.mjs"))};\n` +
       `import { step as words } from ${JSON.stringify(path.join(dir, "view.mjs"))};\n` +
       `export const step = (action, from, to) => action === "ACallComesIn" ? null : words(action, from, to);\n`,
@@ -169,9 +166,7 @@ test("a step hidden by the view is not drawn, and the report counts it", () => {
 
 test("a view that hides a step of a bug path stops the command with exit 2", () => {
   const dir = path.join(corpus, "MediaPlayer");
-  const view = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-view-")), "view.mjs");
-  fs.writeFileSync(
-    view,
+  const view = writeView(
     `export * from ${JSON.stringify(path.join(dir, "view.mjs"))};\n` +
       `export const step = (action) => (action === "YouTurnItUp" ? null : action);\n`,
   );
@@ -192,9 +187,7 @@ for (const [what, body, words] of [
   ],
 ] satisfies [string, string, RegExp][]) {
   test(`a view whose ${what} stops the command with exit 2`, () => {
-    const view = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-view-")), "view.mjs");
-    fs.writeFileSync(view, body);
-    const r = run(path.join(corpus, "Login"), { view });
+    const r = run(path.join(corpus, "Login"), { view: writeView(body) });
     assert.equal(r.status, 2);
     assert.match(r.stderr, words);
   });
@@ -240,33 +233,31 @@ for (const [what, body, words] of [
   });
 }
 
-test("a view module that throws null stops the command with exit 2 and no stack trace", () => {
-  const r = run(path.join(corpus, "Login"), { view: writeView("throw null;\n") });
-  assert.equal(r.status, 2);
-  assert.equal(r.stderr, "null\n");
-  assert.deepEqual(r.files, []);
-  assert.deepEqual(r.configs, {});
-});
-
-test("a view module that throws an object with no prototype stops the command with exit 2", () => {
-  const r = run(path.join(corpus, "Login"), {
-    view: writeView("throw Object.create(null);\n"),
+for (const [title, body, stderr] of [
+  [
+    "a view module that throws null stops the command with exit 2 and no stack trace",
+    "throw null;\n",
+    "null\n",
+  ],
+  [
+    "a view module that throws an object with no prototype stops the command with exit 2",
+    "throw Object.create(null);\n",
+    "[Object: null prototype] {}\n",
+  ],
+  [
+    "a view module that throws a plain object with a message prints the message",
+    'throw { message: "The view has no states." };\n',
+    "The view has no states.\n",
+  ],
+]) {
+  test(title, () => {
+    const r = run(path.join(corpus, "Login"), { view: writeView(body) });
+    assert.equal(r.status, 2);
+    assert.equal(r.stderr, stderr);
+    assert.deepEqual(r.files, []);
+    assert.deepEqual(r.configs, {});
   });
-  assert.equal(r.status, 2);
-  assert.equal(r.stderr, "[Object: null prototype] {}\n");
-  assert.deepEqual(r.files, []);
-  assert.deepEqual(r.configs, {});
-});
-
-test("a view module that throws a plain object with a message prints the message", () => {
-  const r = run(path.join(corpus, "Login"), {
-    view: writeView('throw { message: "The view has no states." };\n'),
-  });
-  assert.equal(r.status, 2);
-  assert.equal(r.stderr, "The view has no states.\n");
-  assert.deepEqual(r.files, []);
-  assert.deepEqual(r.configs, {});
-});
+}
 
 
 test("a group that only a mixed chart state gets still needs a color", () => {

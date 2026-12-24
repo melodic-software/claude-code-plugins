@@ -1,28 +1,9 @@
-/**
- * The directories of one .github/dependabot.yml entry that a `group-by:
- * dependency-name` group names pin each of its packages at one version.
- * Dependabot can open such a group's pull request with one directory bumped
- * and another left behind (its pip-compile could not relock that one). The
- * pr-unblock lane relocks the lagging directory to the bumped directory's pin
- * across three jobs, so uv, which may build a package's metadata and so run
- * its code, never runs beside a token: review-dependency.mjs select writes the
- * request (relockRequest), review-dependency-relock runs
- * relock-requirements.sh on it with no permissions, and
- * review-dependency-relock-patch, base code alone, checks the result and
- * writes the patch (`patch`) that relocks the lagging directory. `check` exits 1 while a group's
- * directories disagree, a group directory's requirements.in cannot be read, or
- * no pip group reads at all, for pr-require-checks.yml.
- *
- *   node dependency-relock.mjs check [root]
- *   node dependency-relock.mjs patch <request.json> <relocked requirements.txt> <patch.diff>
- */
-
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 
+import { runAsScript } from "../lib/run-main.mjs";
 import { fixContentRefusal } from "../pr-unblock/dependency-classify.mjs";
-import { unifiedDiff } from "./install-script-pin.mjs";
+import { unifiedDiff } from "./unified-diff.mjs";
 
 const ENTRY = /^(\s*)-\s+package-ecosystem:\s*["']?([A-Za-z0-9_-]+)/;
 const KEY = /^\s*([A-Za-z0-9_-]+):\s*(.*)$/;
@@ -63,7 +44,6 @@ function applyEntryLine(state, line, indent) {
   }
 }
 
-/** Each `group-by: dependency-name` group of a dependabot.yml, its entry's directories without their slashes. */
 export function parseGroups(text) {
   const entries = [];
   const state = { entry: null, section: null, group: null, field: null };
@@ -128,11 +108,6 @@ async function firstLaggingPin(behind, wanted, readText) {
   return null;
 }
 
-/**
- * The first directory of a pip group the pull request left alone whose
- * requirements.in pins a group package at another version than the one every
- * directory it bumped agrees on, or null when none lags.
- */
 export async function relockTarget({ files, groups, readText }) {
   const paths = new Set(files.flatMap((file) => [file.filename, file.previous_filename]).filter(Boolean).map(String));
   const touched = new Set([...paths].map(parentOf));
@@ -163,12 +138,6 @@ export function movePipPin(text, { name, from, to }) {
 
 export const COMPILE_COMMAND = "uv pip compile requirements.in --universal --generate-hashes --python-version 3.12 -o requirements.txt";
 
-/**
- * What review-dependency-relock runs uv on, read from the head as data: the
- * moved requirements.in and the head's requirements.txt. Refused here, before
- * any job runs uv, when a file is missing, the pin does not move or the lock
- * was not compiled by COMPILE_COMMAND, so the model reviews such a pull request.
- */
 export async function relockRequest(target, { readText }) {
   const inBefore = await readText(fileIn(target.directory, "requirements.in"));
   const txtBefore = await readText(fileIn(target.directory, "requirements.txt"));
@@ -179,7 +148,6 @@ export async function relockRequest(target, { readText }) {
   return { ...target, in_before: inBefore, in_after: movePipPin(inBefore, target), txt_before: txtBefore };
 }
 
-/** Held to the push job's own rule (fixContentRefusal), so a relock that would be refused never leaves the patch job. */
 export function relockPatch(request, txtAfter) {
   const inPath = fileIn(request.directory, "requirements.in");
   const txtPath = fileIn(request.directory, "requirements.txt");
@@ -246,11 +214,4 @@ export function main(argv, { log = (line) => console.log(line) } = {}) {
   return code;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try {
-    process.exitCode = main(process.argv.slice(2));
-  } catch (error) {
-    console.log(`::error::dependency-relock failed: ${error.message}`);
-    process.exitCode = 1;
-  }
-}
+runAsScript(import.meta.url, "dependency-relock", async () => main(process.argv.slice(2)));

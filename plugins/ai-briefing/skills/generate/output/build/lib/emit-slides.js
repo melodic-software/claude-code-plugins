@@ -1,21 +1,21 @@
 const BUCKET_ORDER = [
   { key: "anthropic",   label: "Anthropic",                provider: "anthropic" },
   { key: "openai",      label: "OpenAI",                   provider: "openai" },
-  { key: "legal",       label: "Legal & regulatory",       provider: null },
+  { key: "legal",       label: "Legal & regulatory",       provider: null, alias: /legal|lawsuit|regulatory|trial/ },
   { key: "google",      label: "Google",                   provider: "google" },
   { key: "cursor",      label: "Cursor",                   provider: "cursor" },
-  { key: "xai",         label: "xAI / Grok",               provider: "xai" },
-  { key: "meta",        label: "Meta / Llama",             provider: "meta" },
+  { key: "xai",         label: "xAI / Grok",               provider: "xai", alias: /grok/ },
+  { key: "meta",        label: "Meta / Llama",             provider: "meta", alias: /llama/ },
   { key: "deepseek",    label: "DeepSeek",                 provider: "deepseek" },
   { key: "microsoft",   label: "Microsoft",                provider: "microsoft" },
   { key: "other",       label: "Other",                    provider: null },
-  { key: "compute",     label: "Compute & Infrastructure", provider: "nvidia" },
-  { key: "real-world",  label: "Real-world AI",            provider: "tesla" },
+  { key: "compute",     label: "Compute & Infrastructure", provider: "nvidia", alias: /compute|infrastructure|nvidia|chip|gpu|datacenter/ },
+  { key: "real-world",  label: "Real-world AI",            provider: "tesla", alias: /real.world|robotics|autonomous/ },
   { key: "extras",      label: "EXTRAS",                   provider: null },
 ];
 
 const SPECIAL_BUCKETS = {
-  "dev-tools": /^dev tools|^dev-tools|^dev tools — release walk/i,
+  "dev-tools": /^dev tools|^dev-tools/i,
   "patterns": /^patterns|^notable patterns/i,
   "breaking":  /^breaking & deprecated|^breaking and deprecated|^breaking\/deprecated/i,
   "pace":     /^pace|^velocity|^cadence/i,
@@ -43,13 +43,9 @@ function bucketKey(heading) {
   for (const [key, re] of Object.entries(SPECIAL_BUCKETS)) {
     if (re.test(h)) return key;
   }
+  if (h.startsWith("extras")) return "extras";
   for (const b of BUCKET_ORDER) {
-    if (h.startsWith(b.key)) return b.key;
-    if (b.key === "xai" && /grok/.test(h)) return b.key;
-    if (b.key === "meta" && /llama/.test(h)) return b.key;
-    if (b.key === "real-world" && /(real.world|robotics|autonomous)/.test(h)) return b.key;
-    if (b.key === "compute" && /(compute|infrastructure|nvidia|chip|gpu|datacenter)/.test(h)) return b.key;
-    if (b.key === "legal" && /(legal|lawsuit|regulatory|trial)/.test(h)) return b.key;
+    if (h.startsWith(b.key) || b.alias?.test(h)) return b.key;
   }
   return null;
 }
@@ -84,23 +80,19 @@ function tierSlides({ items, tier, providerKey, label }) {
   }));
 }
 
-const NON_PROVIDER_BUCKETS = new Set(["patterns", "breaking", "dev-tools", "pace", "trends"]);
+function patternsSlide(title, subtitle, items) {
+  return { type: "patterns", title, subtitle, items };
+}
 
-function buildPatternsSlide(buckets) {
-  const authored = buckets.patterns?._items;
-  if (authored && authored.length > 0) {
-    return {
-      type: "patterns",
-      title: "Notable patterns this window",
-      subtitle: "Synthesis & themes",
-      items: authored.map(toPatternItem),
-    };
-  }
+function authoredPatternItems(bucket) {
+  return (bucket?._items ?? []).map(toPatternItem);
+}
 
+function synthesizedPatternItems(buckets) {
   const bucketKeys = Object.keys(buckets).filter(
-    (k) => !NON_PROVIDER_BUCKETS.has(k) && Object.values(buckets[k] || {}).some((arr) => arr.length > 0),
+    (k) => !Object.hasOwn(SPECIAL_BUCKETS, k) && Object.values(buckets[k]).some((arr) => arr.length > 0),
   );
-  if (bucketKeys.length < 3) return null;
+  if (bucketKeys.length < 3) return [];
 
   const items = [
     { title: "Multi-bucket activity", body: `${bucketKeys.length} buckets had notable items this window — broad coverage cycle.` },
@@ -109,14 +101,13 @@ function buildPatternsSlide(buckets) {
   if (buckets.legal) items.push({ title: "Legal pressure", body: "Legal & regulatory items in window — lawsuits / rulings / AGs reshape access + cost." });
   if (buckets["real-world"]) items.push({ title: "Real-world deployment", body: "Real-world AI items — autonomous vehicles, humanoid robotics moving from research to production." });
   if (buckets.microsoft && buckets.openai) items.push({ title: "Enterprise AI vertical", body: "Microsoft + OpenAI both shipping enterprise-vertical productization." });
-  if (items.length < 3) return null;
+  return items.length < 3 ? [] : items;
+}
 
-  return {
-    type: "patterns",
-    title: "Notable patterns this window",
-    subtitle: "Synthesis & themes",
-    items,
-  };
+function buildPatternsSlide(buckets) {
+  const authored = authoredPatternItems(buckets.patterns);
+  const items = authored.length > 0 ? authored : synthesizedPatternItems(buckets);
+  return items.length > 0 ? patternsSlide("Notable patterns this window", "Synthesis & themes", items) : null;
 }
 
 function buildBreakingSlide(buckets) {
@@ -133,16 +124,8 @@ function buildBreakingSlide(buckets) {
 }
 
 function buildPaceSlide(buckets) {
-  const authored = buckets.pace?._items;
-  if (authored && authored.length > 0) {
-    return {
-      type: "patterns",
-      title: "Pace this window",
-      subtitle: "Vendor cadence at a glance",
-      items: authored.map(toPatternItem),
-    };
-  }
-  return null;
+  const items = authoredPatternItems(buckets.pace);
+  return items.length > 0 ? patternsSlide("Pace this window", "Vendor cadence at a glance", items) : null;
 }
 
 const DEV_TOOL_PRIORITY = [
@@ -158,7 +141,6 @@ function buildDevToolSlides(buckets) {
   const slides = [];
   const matched = {};
   for (const [tier, items] of Object.entries(dt)) {
-    if (tier === "_items") continue;
     for (const tool of DEV_TOOL_PRIORITY) {
       if (tool.re.test(tier) && !matched[tool.key]) {
         matched[tool.key] = { items, heading: tier };
@@ -168,7 +150,7 @@ function buildDevToolSlides(buckets) {
   }
   for (const tool of DEV_TOOL_PRIORITY) {
     const m = matched[tool.key];
-    if (!m || !m.items || m.items.length === 0) continue;
+    if (!m || m.items.length === 0) continue;
     slides.push({
       type: "news",
       provider: tool.provider,
@@ -188,20 +170,14 @@ function sortItemsByDate(items) {
   });
 }
 
-const SORTED_TIERS = ["high", "med", "low", "_items"];
-
 function sortTiersByDate(normalized) {
-  for (const [bucket, data] of Object.entries(normalized)) {
-    const keys = bucket === "dev-tools" ? Object.keys(data) : SORTED_TIERS;
-    for (const k of keys) {
-      if (data[k]) data[k] = sortItemsByDate(data[k]);
-    }
+  for (const data of Object.values(normalized)) {
+    for (const k of Object.keys(data)) data[k] = sortItemsByDate(data[k]);
   }
 }
 
 function balanceTiers(normalized) {
   for (const data of Object.values(normalized)) {
-    if (!data) continue;
     const high = data.high || [];
     const med = data.med || [];
     while (high.length > 7) med.unshift(high.pop());
@@ -228,10 +204,9 @@ export function emitSlides(briefing, ctx) {
     for (const [tier, items] of Object.entries(tiers)) {
       const append = (k) => { bucket[k] = (bucket[k] || []).concat(items); };
       const t = tier.toLowerCase();
+      const rank = t.match(/^(?:robotics\W+)?(high|med|low)/)?.[1];
       if (t === "_items") append("_items");
-      else if (t.startsWith("high")) append("high");
-      else if (t.startsWith("med")) append("med");
-      else if (t.startsWith("low")) append("low");
+      else if (rank) append(rank);
       else if (key === "dev-tools") append(tier);
       else if (t.startsWith("rob") || t.startsWith("pattern")) append(t);
     }

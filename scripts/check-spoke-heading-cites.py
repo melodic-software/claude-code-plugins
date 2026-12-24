@@ -1,30 +1,26 @@
 #!/usr/bin/env python3
-"""Verify that skill spoke citations to SKILL.md headings and anchors resolve.
-
-Usage:
-    python3 -I scripts/check-spoke-heading-cites.py [--check [--strict-stale] | --write-baseline | --tighten-baseline]
-
-Scans plugins/<plugin>/skills/<skill>/{context,actions,reference,references}/*.md
-for `../SKILL.md#<anchor>` and `(?:../)?SKILL.md "<heading>"` citations and
-enforces a per-plugin shrink-only baseline under
-scripts/spoke-heading-cites-baselines/<plugin>.txt.
-
-New broken cites or count increases fail strictly (exit 1). Stale baseline rows
-(where a spoke now has fewer or zero broken cites, e.g. fixed by a sibling PR)
-emit non-blocking warnings during default `--check` so parallel PRs do not break
-each other; pass `--strict-stale` to fail on stale rows or `--tighten-baseline`
-to shrink/prune them.
-"""
-
 from __future__ import annotations
 
 import argparse
 import os
 import re
 import sys
-from collections import Counter, defaultdict
 from pathlib import Path
 from typing import NoReturn
+
+if str(REPO_ROOT := Path(__file__).resolve().parent.parent) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.lib.sharded_baseline import (
+    ShardedBaselineError,
+    ShardFormat,
+    display_path,
+    format_write_summary,
+    guard_legacy_flat_baseline,
+    is_single_file_mode,
+    shard_name_for_path,
+    write_sharded_baseline,
+)
 
 DEFAULT_BASELINE_DIR = "scripts/spoke-heading-cites-baselines"
 LEGACY_BASELINE_FILE = "scripts/spoke-heading-cites-baseline.txt"
@@ -44,17 +40,6 @@ SPOKE_SUBDIRS = ("context", "actions", "reference", "references")
 def die(msg: str) -> NoReturn:
     print(f"check-spoke-heading-cites: {msg}", file=sys.stderr)
     raise SystemExit(2)
-
-
-def plugin_of(rel: str) -> str:
-    parts = rel.split("/")
-    if len(parts) < 3 or parts[0] != "plugins" or not parts[1]:
-        die(f"cannot determine plugin name for baseline path {rel!r}")
-    return parts[1]
-
-
-def is_single_file_mode(path: Path) -> bool:
-    return path.is_file() or (not path.exists() and path.suffix == ".txt")
 
 
 def strip_fenced_blocks(text: str) -> str:
@@ -104,7 +89,7 @@ def load_baseline_file(
             )
         rel, count = m.group(1), int(m.group(2))
         if expected_plugin is not None:
-            actual_plugin = plugin_of(rel)
+            actual_plugin = shard_name_for_path(rel)
             if actual_plugin != expected_plugin:
                 die(
                     f"{path}:{lineno}: row for {rel} belongs in "
@@ -156,36 +141,15 @@ def format_plugin_baseline(plugin: str, entries: dict[str, int]) -> str:
 
 
 def write_baseline(baseline_path: Path, entries: dict[str, int]) -> int | None:
-    if is_single_file_mode(baseline_path):
-        baseline_path.parent.mkdir(parents=True, exist_ok=True)
-        content = format_single_baseline(entries)
-        if (
-            not baseline_path.exists()
-            or baseline_path.read_text(encoding="utf-8") != content
-        ):
-            baseline_path.write_text(content, encoding="utf-8")
-        return None
-
-    baseline_path.mkdir(parents=True, exist_ok=True)
-    grouped: dict[str, dict[str, int]] = defaultdict(dict)
-    for rel, count in entries.items():
-        grouped[plugin_of(rel)][rel] = count
-
-    for plugin, plugin_entries in sorted(grouped.items()):
-        target = baseline_path / f"{plugin}.txt"
-        content = format_plugin_baseline(plugin, plugin_entries)
-        if not target.exists() or target.read_text(encoding="utf-8") != content:
-            target.write_text(content, encoding="utf-8")
-
-    for existing in sorted(baseline_path.glob("*.txt")):
-        if existing.stem not in grouped:
-            existing.unlink()
-
-    return len(grouped)
+    fmt: ShardFormat[str, int] = ShardFormat(
+        key_path=lambda rel: rel,
+        format_single=format_single_baseline,
+        format_shard=format_plugin_baseline,
+    )
+    return write_sharded_baseline(baseline_path, entries, fmt)
 
 
-def scan_repo(root: Path) -> tuple[Counter[str], dict[str, list[str]]]:
-    counts: Counter[str] = Counter()
+def scan_repo(root: Path) -> dict[str, list[str]]:
     details: dict[str, list[str]] = {}
     for skill_md in sorted(root.glob("plugins/*/skills/*/SKILL.md")):
         sdir = skill_md.parent
@@ -210,13 +174,11 @@ def scan_repo(root: Path) -> tuple[Counter[str], dict[str, list[str]]]:
                     if hd.lower() not in hlower and slug(hd) not in slugs:
                         misses.append(f'"{hd}"')
                 if misses:
-                    counts[rel] = len(misses)
                     details[rel] = misses
-    return counts, details
+    return details
 
 
 def find_findings(
-    counts: Counter[str],
     details: dict[str, list[str]],
     listed: dict[str, int],
     baseline_name: str,
@@ -224,8 +186,9 @@ def find_findings(
     regressions: list[str] = []
     stale: list[str] = []
 
-    for rel, n in sorted(counts.items()):
-        sample = ", ".join(details[rel][:3])
+    for rel, misses in sorted(details.items()):
+        n = len(misses)
+        sample = ", ".join(misses[:3])
         if rel not in listed:
             regressions.append(
                 f"{rel}: {n} broken SKILL.md cite(s) ({sample}); restore the heading/anchor in SKILL.md or update the spoke cite"
@@ -242,7 +205,7 @@ def find_findings(
     stale.extend(
         f"{rel}: listed in {baseline_name} but has 0 broken SKILL.md cites; run --tighten-baseline to remove the stale entry"
         for rel in sorted(listed)
-        if rel not in counts
+        if rel not in details
     )
     return regressions, stale
 
@@ -250,49 +213,21 @@ def find_findings(
 def format_empty_file_warnings(empty_files: list[Path], root: Path) -> list[str]:
     warnings: list[str] = []
     for file_path in empty_files:
-        try:
-            display = file_path.relative_to(root).as_posix()
-        except ValueError:
-            display = str(file_path)
+        display = display_path(file_path, root)
         warnings.append(
             f"{display}: empty baseline file (0 rows); run --tighten-baseline to remove it"
         )
     return warnings
 
 
-def guard_legacy_flat_baseline(root: Path) -> None:
-    if os.environ.get("SPOKE_HEADING_CITES_BASELINE"):
-        return
-    legacy = root / LEGACY_BASELINE_FILE
-    if legacy.exists():
-        die(
-            f"legacy flat baseline {LEGACY_BASELINE_FILE} exists alongside per-plugin "
-            f"{DEFAULT_BASELINE_DIR}/; remove {LEGACY_BASELINE_FILE}"
-        )
-
-
-def _format_write_summary(
-    verb: str, row_count: int, plugin_count: int | None, baseline_path: Path
-) -> str:
-    if plugin_count is None:
-        return (
-            f"check-spoke-heading-cites: {verb} {row_count} row(s) in {baseline_path}"
-        )
-    return (
-        f"check-spoke-heading-cites: {verb} {row_count} row(s) "
-        f"across {plugin_count} plugin file(s) in {baseline_path}"
-    )
-
-
 def _run_check(
-    counts: Counter[str],
     details: dict[str, list[str]],
     baseline_path: Path,
     root: Path,
     strict_stale: bool,
 ) -> int:
     listed, empty_files = load_baseline(baseline_path)
-    regressions, stale = find_findings(counts, details, listed, baseline_path.name)
+    regressions, stale = find_findings(details, listed, baseline_path.name)
     stale.extend(format_empty_file_warnings(empty_files, root))
 
     if strict_stale:
@@ -305,22 +240,17 @@ def _run_check(
                 file=sys.stderr,
             )
             return 1
-        print(
-            f"check-spoke-heading-cites: 0 unbaselined broken spoke SKILL.md heading/anchor cites ({len(listed)} baselined)."
-        )
-        return 0
-
-    for msg in stale:
-        print(f"warning: {msg}", file=sys.stderr)
-
-    if regressions:
-        for msg in regressions:
-            print(msg, file=sys.stderr)
-        print(
-            f"check-spoke-heading-cites: {len(regressions)} regression(s); fix the broken heading/anchor cite(s).",
-            file=sys.stderr,
-        )
-        return 1
+    else:
+        for msg in stale:
+            print(f"warning: {msg}", file=sys.stderr)
+        if regressions:
+            for msg in regressions:
+                print(msg, file=sys.stderr)
+            print(
+                f"check-spoke-heading-cites: {len(regressions)} regression(s); fix the broken heading/anchor cite(s).",
+                file=sys.stderr,
+            )
+            return 1
 
     stale_suffix = f", {len(stale)} stale warning(s)" if stale else ""
     print(
@@ -354,22 +284,30 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    script_root = Path(__file__).resolve().parent.parent
-    root = Path(os.environ.get("CHECK_DATA_ROOT") or script_root).resolve()
-    guard_legacy_flat_baseline(root)
+    root = Path(os.environ.get("CHECK_DATA_ROOT") or REPO_ROOT).resolve()
     baseline_env = os.environ.get("SPOKE_HEADING_CITES_BASELINE")
+    try:
+        guard_legacy_flat_baseline(
+            root, LEGACY_BASELINE_FILE, DEFAULT_BASELINE_DIR, baseline_env
+        )
+    except ShardedBaselineError as err:
+        die(str(err))
     baseline_path = Path(baseline_env) if baseline_env else root / DEFAULT_BASELINE_DIR
     if not baseline_path.is_absolute():
         baseline_path = root / baseline_path
 
-    counts, details = scan_repo(root)
+    details = scan_repo(root)
 
     if args.write_baseline:
-        entries = dict(counts)
+        entries = {rel: len(misses) for rel, misses in details.items()}
         plugin_count = write_baseline(baseline_path, entries)
         print(
-            _format_write_summary(
-                "wrote baseline", len(entries), plugin_count, baseline_path
+            format_write_summary(
+                "check-spoke-heading-cites",
+                "wrote baseline",
+                len(entries),
+                plugin_count,
+                baseline_path,
             )
         )
         return 0
@@ -377,19 +315,23 @@ def main() -> int:
     if args.tighten_baseline:
         listed, _ = load_baseline(baseline_path)
         tightened = {
-            rel: min(ceiling, counts[rel])
+            rel: min(ceiling, len(details[rel]))
             for rel, ceiling in listed.items()
-            if counts.get(rel, 0) > 0
+            if rel in details
         }
         plugin_count = write_baseline(baseline_path, tightened)
         print(
-            _format_write_summary(
-                "tightened baseline to", len(tightened), plugin_count, baseline_path
+            format_write_summary(
+                "check-spoke-heading-cites",
+                "tightened baseline to",
+                len(tightened),
+                plugin_count,
+                baseline_path,
             )
         )
         return 0
 
-    return _run_check(counts, details, baseline_path, root, args.strict_stale)
+    return _run_check(details, baseline_path, root, args.strict_stale)
 
 
 if __name__ == "__main__":

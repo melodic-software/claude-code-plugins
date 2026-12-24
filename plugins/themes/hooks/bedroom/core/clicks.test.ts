@@ -11,10 +11,6 @@ const middle = (name: string): [number, number] => {
   return [left + width / 2, top + height / 2]
 }
 
-/**
- * A stand-in for a hook's `$`, with the calls a click can make. The kit cannot raise ui.pointer, and the `$` of a
- * test is the engine's (its calls take the event's whole input), so handleClick is run on this.
- */
 function standIn(stored: Partial<Saved>): { $: EngineInterface; store: Map<string, unknown>; toasts: string[]; redraws: number[]; sent: number[] } {
   const store = new Map<string, unknown>([[STORE_KEY, stored]])
   const record = { toasts: [] as string[], redraws: [] as number[], sent: [] as number[] }

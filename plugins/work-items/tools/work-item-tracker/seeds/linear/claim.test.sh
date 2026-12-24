@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/claim.sh"
 D="$(dirname "$S")"
+# shellcheck source=../../lib/verb-test-helpers.sh
 source "$D/../../lib/verb-test-helpers.sh"
 # shellcheck source=mock.sh
 source "$D/mock.sh"
@@ -28,8 +28,12 @@ seed_claim_ok() {
   lin_data 'commentUpdate' '{"commentUpdate":{"success":true}}'
   lin_data 'commentCreate' '{"commentCreate":{"success":true,"comment":{"id":"uuid-comment-mine","createdAt":"2026-08-20T12:00:00.500Z"}}}'
   lin_data 'issueUpdate' '{"issueUpdate":{"success":true}}'
-  lin_data 'comments(' "$(jq -cn --argjson n "$1" '{issue: {comments: {nodes: $n, pageInfo: {hasNextPage: false}}}}')"
+  lin_comments "$@"
   lin_seed_issue 12 started
+}
+
+foreign_node() {
+  jq -cn --arg id "$1" --arg b "$2" --arg c "$3" '[{id: $id, body: $b, createdAt: $c}]'
 }
 
 seed_claim_ok '[]'
@@ -45,101 +49,72 @@ assert_eq "lease_comment_id is a numeric handle" "true" \
 assert_contains "the lease marker was posted" "$(lin_bodies)" "work-item-lease v1"
 assert_contains "the assignee was set" "$(lin_requests)" "issueUpdate"
 
-LIVE_FOREIGN="$(jq -cn --arg b "$(lin_lease_body 1000 "someone-else" "$NOW" 24)" \
-  '[{id: "uuid-comment-theirs", body: $b, createdAt: "2026-08-20T11:00:00.000Z"}]')"
+LIVE_FOREIGN="$(foreign_node "uuid-comment-theirs" "$(lin_lease_body 1000 "someone-else" "$NOW" 24)" "2026-08-20T11:00:00.000Z")"
 seed_claim_ok "$LIVE_FOREIGN"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "live foreign lease → exit 7" "7" "$rc"
 assert_contains "and names the holder" "$(lin_err)" "someone-else"
-if [[ "$(lin_requests)" == *"issueUpdate"* ]]; then
-  fail "a refused claim writes nothing" "no issueUpdate" "issueUpdate issued"
-else
-  pass "a refused claim writes nothing"
-fi
+assert_not_contains "a refused claim writes nothing" "$(lin_requests)" "issueUpdate"
 
-EXPIRED="$(jq -cn --arg b "$(lin_lease_body 1000 "someone-else" "$LONG_AGO" 24)" \
-  '[{id: "uuid-comment-old", body: $b, createdAt: "1999-01-01T00:00:00.000Z"}]')"
+EXPIRED="$(foreign_node "uuid-comment-old" "$(lin_lease_body 1000 "someone-else" "$LONG_AGO" 24)" "1999-01-01T00:00:00.000Z")"
 seed_claim_ok "$EXPIRED"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "expired foreign lease does not block" "0" "$rc"
 
-SUPERSEDED="$(jq -cn --arg b "$(lin_lease_body 1000 "someone-else" "$NOW" 24 "$NOW")" \
-  '[{id: "uuid-comment-sup", body: $b, createdAt: "2026-08-20T11:00:00.000Z"}]')"
+SUPERSEDED="$(foreign_node "uuid-comment-sup" "$(lin_lease_body 1000 "someone-else" "$NOW" 24 "$NOW")" "2026-08-20T11:00:00.000Z")"
 seed_claim_ok "$SUPERSEDED"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "superseded lease does not block" "0" "$rc"
 
-TTL_ZERO="$(jq -cn --arg b "$(lin_lease_body 1000 "someone-else" "$NOW" 0)" \
-  '[{id: "uuid-comment-zero", body: $b, createdAt: "2026-08-20T11:00:00.000Z"}]')"
+TTL_ZERO="$(foreign_node "uuid-comment-zero" "$(lin_lease_body 1000 "someone-else" "$NOW" 0)" "2026-08-20T11:00:00.000Z")"
 seed_claim_ok "$TTL_ZERO"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "ttl-0 lease is not live" "0" "$rc"
 
-# portability-ok: GNU-first rung of a dual-dialect ladder; the BSD `-j -f` spelling is the `||` fallback
-MINE_S="$(date -u -d '2026-08-20T12:00:00Z' +%s 2>/dev/null || date -u -j -f '%Y-%m-%dT%H:%M:%SZ' '2026-08-20T12:00:00Z' +%s)"
-MINE_HANDLE="$((MINE_S * 1000 + 500))"
+MINE_HANDLE=1787227200500
+MINE_NODES="$(lin_lease_node "$MINE_HANDLE" kyle "$NOW" 24)"
 
-seed_race() {
-  lin_reset
-  lin_data 'viewer' '{"viewer":{"id":"uuid-user-kyle","displayName":"kyle","email":"kyle@example.invalid"}}'
-  lin_data 'commentUpdate' '{"commentUpdate":{"success":true}}'
-  lin_data 'commentCreate' '{"commentCreate":{"success":true,"comment":{"id":"uuid-comment-mine","createdAt":"2026-08-20T12:00:00.500Z"}}}'
-  lin_data 'issueUpdate' '{"issueUpdate":{"success":true}}'
-  lin_comments '[]' "$1"
-  lin_seed_issue 12 started
+race_against() {
+  local rival
+  rival="$(foreign_node "$1" "$(lin_lease_body "$2" "$3" "$NOW" 24)" "$4")"
+  seed_claim_ok '[]' "$(jq -cn --argjson mine "$MINE_NODES" --argjson rival "$rival" '$mine + $rival')"
 }
 
-MINE_NODE="$(jq -cn --arg b "$(lin_lease_body "$MINE_HANDLE" "kyle" "$NOW" 24)" \
-  '{id: "uuid-comment-mine", body: $b, createdAt: "2026-08-20T12:00:00.500Z"}')"
-
-seed_race "$(jq -cn --argjson mine "$MINE_NODE" \
-  --arg theirs "$(lin_lease_body "$((MINE_HANDLE - 1500))" "rival" "$NOW" 24)" \
-  '[$mine, {id: "uuid-comment-rival", body: $theirs, createdAt: "2026-08-20T11:59:59.000Z"}]')"
+race_against "uuid-comment-rival" "$((MINE_HANDLE - 1500))" "rival" "2026-08-20T11:59:59.000Z"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "an earlier live lease wins the race → exit 7" "7" "$rc"
 assert_contains "and the rival is named" "$(lin_err)" "rival"
 assert_contains "our own lease is superseded on back-off" "$(lin_bodies)" "superseded_at"
 
-seed_race "$(jq -cn --argjson mine "$MINE_NODE" \
-  --arg theirs "$(lin_lease_body "$((MINE_HANDLE + 5000))" "latecomer" "$NOW" 24)" \
-  '[$mine, {id: "uuid-comment-late", body: $theirs, createdAt: "2026-08-20T12:00:05.500Z"}]')"
+race_against "uuid-comment-late" "$((MINE_HANDLE + 5000))" "latecomer" "2026-08-20T12:00:05.500Z"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "a later live lease does not beat ours" "0" "$rc"
 
-seed_race "$(jq -cn --argjson mine "$MINE_NODE" \
-  --arg theirs "$(lin_lease_body "$MINE_HANDLE" "tie-rival" "$NOW" 24)" \
-  '[$mine, {id: "uuid-comment-aaa", body: $theirs, createdAt: "2026-08-20T12:00:00.500Z"}]')"
+race_against "uuid-comment-aaa" "$MINE_HANDLE" "tie-rival" "2026-08-20T12:00:00.500Z"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "same-handle tie is broken on comment id → exit 7" "7" "$rc"
 assert_contains "the tie winner is named" "$(lin_err)" "tie-rival"
 
-seed_race "$(jq -cn --argjson mine "$MINE_NODE" \
-  --arg theirs "$(lin_lease_body "$MINE_HANDLE" "tie-loser" "$NOW" 24)" \
-  '[$mine, {id: "uuid-comment-zzz", body: $theirs, createdAt: "2026-08-20T12:00:00.500Z"}]')"
+race_against "uuid-comment-zzz" "$MINE_HANDLE" "tie-loser" "2026-08-20T12:00:00.500Z"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "the same tie decided from the other side → exit 0" "0" "$rc"
 
 MALFORMED_MARKER="$(jq -cn --arg t "$NOW" \
   '{schema_version: "1.0", holder: "someone-else", acquired_at: $t, renewed_at: $t,
     ttl_hours: 24, ttl_minutes: 0, lease_comment_id: "abc"}')"
-MALFORMED="$(jq -cn --arg b "<!-- work-item-lease v1 $MALFORMED_MARKER -->" \
-  '[{id: "uuid-comment-theirs", body: $b, createdAt: "2026-08-20T11:00:00.000Z"}]')"
+MALFORMED="$(foreign_node "uuid-comment-theirs" "<!-- work-item-lease v1 $MALFORMED_MARKER -->" "2026-08-20T11:00:00.000Z")"
 seed_claim_ok "$MALFORMED"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "a malformed lease handle does not hide a live foreign lease" "7" "$rc"
 assert_contains "…and still names the holder" "$(lin_err)" "someone-else"
-if [[ "$(lin_requests)" == *"issueUpdate"* ]]; then
-  fail "a claim refused on a malformed handle writes nothing" "no issueUpdate" "issueUpdate issued"
-else
-  pass "a claim refused on a malformed handle writes nothing"
-fi
+assert_not_contains "a claim refused on a malformed handle writes nothing" "$(lin_requests)" "issueUpdate"
 
 lin_reset
 lin_data 'viewer' '{"viewer":{"id":"uuid-user-kyle","displayName":"kyle","email":"kyle@example.invalid"}}'
 lin_seed 'commentCreate' 200 '{"errors":[{"message":"upstream exploded"}]}'
 lin_data 'commentUpdate' '{"commentUpdate":{"success":true}}'
 lin_data 'issueUpdate' '{"issueUpdate":{"success":true}}'
-lin_data 'comments(' '{"issue":{"comments":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}'
+lin_comments '[]'
 lin_seed_issue 12 started
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "a failed lease write reports the failure" "1" "$rc"
@@ -151,7 +126,7 @@ lin_data 'viewer' '{"viewer":{"id":"uuid-user-kyle","displayName":"kyle","email"
 lin_seed 'commentUpdate' 200 '{"errors":[{"message":"rate limited"}]}'
 lin_data 'commentCreate' '{"commentCreate":{"success":true,"comment":{"id":"uuid-comment-mine","createdAt":"2026-08-20T12:00:00.500Z"}}}'
 lin_data 'issueUpdate' '{"issueUpdate":{"success":true}}'
-lin_data 'comments(' '{"issue":{"comments":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}'
+lin_comments '[]'
 lin_data 'issues(filter:' "$(jq -cn --argjson i \
   "$(jq -c '.assignee = {displayName: "other-session", email: "other@example.invalid"}' <<<"$(lin_issue_json 12 started)")" \
   '{issues: {nodes: [$i]}}')"
@@ -160,25 +135,19 @@ assert_eq "a failure after the lease post still reports the failure" "1" "$rc"
 assert_eq "…and the rollback leaves a concurrent winner's assignment alone" \
   "0" "$(lin_bodies | grep -c '"assigneeId":null')"
 
-seed_race "$(jq -cn --argjson mine "$MINE_NODE" \
-  --arg theirs "$(lin_lease_body "$((MINE_HANDLE - 1000))" "earlier-rival" "$NOW" 24)" \
-  '[$mine, {id: "uuid-comment-aaa", body: $theirs, createdAt: "2026-08-20T11:59:59.500Z"}]')"
+race_against "uuid-comment-aaa" "$((MINE_HANDLE - 1000))" "earlier-rival" "2026-08-20T11:59:59.500Z"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "losing the race still exits 7" "7" "$rc"
 assert_eq "…leaving the live winner's assignment untouched" \
   "0" "$(lin_bodies | grep -c '"assigneeId":null')"
 
-seed_race "$(jq -cn --argjson mine "$MINE_NODE" \
-  --arg theirs "$(lin_lease_body "$((MINE_HANDLE - 1000))" "kyle" "$NOW" 24)" \
-  '[$mine, {id: "uuid-comment-aaa", body: $theirs, createdAt: "2026-08-20T11:59:59.500Z"}]')"
+race_against "uuid-comment-aaa" "$((MINE_HANDLE - 1000))" "kyle" "2026-08-20T11:59:59.500Z"
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "a same-login rival still wins the race" "7" "$rc"
 assert_eq "…and their live assignment is not stripped by the loser" \
   "0" "$(lin_bodies | grep -c '"assigneeId":null')"
 
-seed_race "$(jq -cn --argjson mine "$MINE_NODE" \
-  --arg theirs "$(lin_lease_body "$((MINE_HANDLE - 1000))" "earlier-rival" "$NOW" 24)" \
-  '[$mine, {id: "uuid-comment-aaa", body: $theirs, createdAt: "2026-08-20T11:59:59.500Z"}]')"
+race_against "uuid-comment-aaa" "$((MINE_HANDLE - 1000))" "earlier-rival" "2026-08-20T11:59:59.500Z"
 lin_seed 'comments(' 500 '{"errors":[{"message":"upstream exploded"}]}'
 rc="$(lin_run "$S" "linear:acme/ENG#12")"
 assert_eq "…and an unreadable lease set never clears the assignee" \

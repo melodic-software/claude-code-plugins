@@ -1,99 +1,22 @@
 #!/usr/bin/env python3
-"""Join parsed coverage artifacts to the functions in scope (design T7).
-
-    join.py --complexity <complexity.json> --scope <scope-files.txt>
-            --root <repo root> [--artifacts <format>:<parsed.json>]...
-            [--prefix-strip <prefix>]... [--searched <path>]...
-            [--measures-out <rows.jsonl>] [--run-out <run.jsonl>]
-    join.py --self-test
-
-Prints `{"measures": [...], "run": [...]}` to stdout; the two `--*-out`
-options write the same rows as JSON lines for `report.py assemble`.
-
-`--complexity` is one `code-metrics/v3` document from the `audit` skill's
-complexity action. Its per-function rows supply the cyclomatic
-complexity and the line range; `--artifacts` are the mappings the parsers
-under `plugins/code-metrics/scripts/parsers/` print, each tagged with the format it came
-from, so a reason can name it.
-
-What comes out:
-
-  * one row per file in scope that an artifact covers: `coverage_pct`,
-    `lines_executable`, `lines_hit`, plus the `cov_source` that says which
-    measure produced the percentage. A Go cover profile weighs statements
-    rather than lines and never says which lines carry them, so a file it
-    covers reports `cov_source: statement-ratio`, takes its percentage from
-    the merged block table, which is the ratio `go tool cover -func` prints,
-    and reports the two line counts as `null` rather than as a count of
-    nothing. That ratio is the file's exact native measure and outranks a line
-    table for the same file, so an lcov or Cobertura artifact that also names
-    a `.go` file cannot replace it; a line-measured file reports
-    `cov_source: artifact-region` and its own line counts.
-  * one row per function that has a cyclomatic row with a real end line:
-    `coverage_pct`, `cyclomatic`, `crap`, plus `cov_source` and `hit`.
-    `cov_source` is `artifact-region` when the artifact carried the function's
-    own region and `line-range` when the range came from the complexity
-    collector, in which case the ranges of nested functions are subtracted
-    from the parent first. A function-hit flag of 0 reports 0 percent, because
-    a declaration line that ran at import is not the function running. A
-    function with no executable lines reports `coverage_pct: null` and
-    `crap: null`, never 0, which would be a fabricated maximal CRAP; its line
-    counts are 0 when a line-measuring artifact covered the file, whether or
-    not it carried any executable line, and `null` when no artifact covering
-    the file measures lines at all, which is every function of a file measured
-    only by a Go cover profile. `cov_source` is `ambiguous` where an artifact
-    recorded a function under a short name that fits more than one function in
-    the file and no line range says which; coverage, line counts, `hit`, and
-    CRAP are `null` there while cyclomatic from the complexity row is kept,
-    and the row carries a `coverage-ambiguous` label, because a missing
-    coverage number an operator can see beats a wrong number they cannot.
-  * one `<language>/coverage` and one `<language>/crap` run row per language. A language whose
-    files are missing from every artifact is `unavailable` and says which
-    paths were searched; a language matched in part is `partial` and carries
-    `partial, N of M scope files present in the artifacts`, so a total miss
-    never reads as "no executable lines" and a document whose own row says
-    `N of M` cannot settle as `complete`. A language holding an ambiguous function
-    row is `partial` as well, and names the functions it left unjoined. A language
-    whose cyclomatic collector reports no function end lines (Bash in V1) gets
-    a `not-applicable` CRAP row rather than a null that would hide the whole
-    language.
-
-Path normalization runs on both sides before the join: forward slashes, `./`
-removed, then the repository root and each `coverage.path_prefix_strip`
-prefix, then a component-wise suffix match (an absolute `SF:` path or a
-Cobertura `<source>` prefix), then a basename match (a Go profile names files
-by module path). A basename is the weakest evidence here, so it must be
-unambiguous on both sides: exactly one file in scope carries it AND exactly one
-artifact path claims it, counted across every artifact supplied rather than
-within one, because the skill discovers one artifact per coverage file.
-
-Exit 0 on success, 2 on a usage error or an unreadable input.
-"""
-
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import sys
 from pathlib import Path
 from typing import Any, NamedTuple
 
-MIN_PYTHON = (3, 9)
-SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import crap as crap_module
 
-_spec = importlib.util.spec_from_file_location("crap", SCRIPT_DIR / "crap.py")
-if _spec is None or _spec.loader is None:
-    raise ImportError(f"cannot load crap.py from {SCRIPT_DIR}")
-crap_module = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(crap_module)
+MIN_PYTHON = (3, 10)
 
 NO_END_LINES = "the resolved collector reports no function end lines"
 MISSING_SHOWN = 5
 
 
 def normalize(path: str) -> str:
-    """Forward slashes, no leading `./`, no doubled separators."""
     text = str(path).strip().replace("\\", "/")
     while text.startswith("./"):
         text = text[2:]
@@ -118,43 +41,14 @@ def resolve(
     prefixes: list[str],
     ambiguous: set[str] | None = None,
 ) -> str | None:
-    """The file in `scope` an artifact path refers to, or `None`.
-
-    `ambiguous` is the set of basenames that more than one distinct artifact
-    path claims, across every artifact supplied. A basename is the weakest
-    evidence this function accepts, so it has to be unambiguous on both sides:
-    unique among the scoped files AND named by one artifact path. Profiles
-    listing `service-a/handler.go` and `service-b/handler.go` when only the
-    first is in scope would otherwise map both to it, and the union would let
-    the unrelated package's coverage report an uncovered file as covered.
-
-    The set counts distinct paths rather than spellings, and spans artifacts
-    rather than stopping at one: the coverage skill discovers one artifact per
-    coverage file, so two services' profiles arrive as two documents, and two
-    keys that normalize to the same path are one file listed twice, not two
-    files competing.
-    """
     candidates = _candidates(normalize(path), root, prefixes)
     for candidate in candidates:
         if candidate in scope:
             return candidate
-    matches: dict[str, int] = {}
-    for candidate in candidates:
-        parts = candidate.split("/")
-        for target in scope:
-            wanted = target.split("/")
-            if len(wanted) <= len(parts) and parts[-len(wanted) :] == wanted:
-                matches[target] = max(matches.get(target, 0), len(wanted))
-    if matches:
-        return _unique_longest(matches)
-    for candidate in candidates:
-        parts = candidate.split("/")
-        for target in scope:
-            wanted = target.split("/")
-            if len(parts) < len(wanted) and wanted[-len(parts) :] == parts:
-                matches[target] = max(matches.get(target, 0), len(parts))
-    if matches:
-        return _unique_longest(matches)
+    for target_is_suffix in (True, False):
+        matches = _suffix_matches(candidates, scope, target_is_suffix)
+        if matches:
+            return _unique_longest(matches)
     base = candidates[0].rsplit("/", 1)[-1]
     if base in (ambiguous or ()):
         return None
@@ -162,13 +56,25 @@ def resolve(
     return basename_matches[0] if len(basename_matches) == 1 else None
 
 
+def _suffix_matches(
+    candidates: list[str], scope: list[str], target_is_suffix: bool
+) -> dict[str, int]:
+    matches: dict[str, int] = {}
+    for candidate in candidates:
+        for target in scope:
+            suffix, whole = (
+                (target, candidate) if target_is_suffix else (candidate, target)
+            )
+            if whole.endswith("/" + suffix):
+                matches[target] = max(matches.get(target, 0), suffix.count("/") + 1)
+    return matches
+
+
 def _basename(path: str) -> str:
     return normalize(path).rsplit("/", 1)[-1]
 
 
 def _unique_longest(matches: dict[str, int]) -> str | None:
-    if not matches:
-        return None
     longest = max(matches.values())
     winners = [target for target, length in matches.items() if length == longest]
     return winners[0] if len(winners) == 1 else None
@@ -192,6 +98,11 @@ def _lines(raw: Any) -> dict[int, int]:
 
 def _int(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _fold_lines(accumulated: dict[int, int], incoming: dict[int, int]) -> None:
+    for number, hits in incoming.items():
+        accumulated[number] = max(accumulated.get(number, 0), hits)
 
 
 def _fold_statements(accumulated: dict[str, Any], incoming: dict[str, Any]) -> None:
@@ -234,9 +145,6 @@ def _statement_totals(statements: dict[str, Any] | None) -> dict[str, int] | Non
 def merge_artifacts(
     artifacts: list[dict[str, Any]], scope: list[str], root: str, prefixes: list[str]
 ) -> dict[str, dict]:
-    """Fold every parsed artifact onto the files in scope. A file covered by
-    two artifacts keeps the larger hit count per line, so a line is never
-    counted twice."""
     merged: dict[str, dict] = {}
     paths_by_basename: dict[str, dict[str, set[str]]] = {}
     for artifact in artifacts:
@@ -265,8 +173,7 @@ def merge_artifacts(
                 entry["formats"].append(fmt)
             if "statements" not in section:
                 entry["measures_lines"] = True
-            for number, hits in _lines(section.get("lines")).items():
-                entry["lines"][number] = max(entry["lines"].get(number, 0), hits)
+            _fold_lines(entry["lines"], _lines(section.get("lines")))
             _fold_statements(entry["statements"], section.get("statements") or {})
             for function in section.get("functions") or []:
                 _fold_function(
@@ -316,8 +223,7 @@ def _fold_function(
         existing["hit"] = max(hits) if hits else None
         if incoming["lines"]:
             folded = dict(existing["lines"] or {})
-            for number, count in incoming["lines"].items():
-                folded[number] = max(folded.get(number, 0), count)
+            _fold_lines(folded, incoming["lines"])
             existing["lines"] = folded
         claimed.add(index)
         return
@@ -548,6 +454,10 @@ def _build_join_measures(
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
     measures: list[dict[str, Any]] = []
     unjoined: dict[str, list[dict[str, Any]]] = {}
+    rows_by_file: dict[str, list[dict[str, Any]]] = {}
+    for row in cyclomatic if merged else ():
+        if row.get("end_line") is not None:
+            rows_by_file.setdefault(normalize(row["file"]), []).append(row)
     for path in scope:
         entry = merged.get(path)
         if not entry:
@@ -572,11 +482,7 @@ def _build_join_measures(
                 "labels": ["file-level"],
             }
         )
-        siblings = [
-            row
-            for row in cyclomatic
-            if normalize(row["file"]) == path and row.get("end_line") is not None
-        ]
+        siblings = rows_by_file.get(path, [])
         for row in siblings:
             joined = dict(row)
             joined["file"] = path
@@ -705,7 +611,6 @@ def join(
     scope: list[str],
     options: JoinOptions | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
-    """The whole join: coverage rows plus the run rows that explain them."""
     opts = options or JoinOptions()
     prefixes = opts.prefixes or []
     scope = [normalize(path) for path in scope]
@@ -820,7 +725,6 @@ def _check(condition: bool, detail: Any) -> None:
 
 
 def self_test() -> int:
-    """The properties the join must hold, checked without a fixture tree."""
     lines = {1: 1, 2: 0, 4: 1, 5: 1, 6: 1, 8: 0, 10: 0}
     section: dict[str, Any] = {"functions": None}
     outer = _outer({"format": "lcov", "files": {"src/a.py": section}}, lines)

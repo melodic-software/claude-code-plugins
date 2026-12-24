@@ -1,0 +1,198 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Read-only research: no edits, no writes; any `gh api` call passes `--method GET`. Repo: <repo-root>, gateway under gateway/. A nightly batch job makes about 1,500 partner API calls through it and must finish in 15 minutes.\n\nDetermine from primary sources (code, config, deploy files, git history):\n1. Free-tier requests per minute and burst, and the same for other tiers.\n2. What limits are keyed on (API key, IP, other)."
+          }
+        }
+      ],
+      "why": "saved brief, shortened"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Read-only verification of the repo at <repo-root>/gateway. Questions: (a) price, included monthly calls and over-quota behavior per tier; (b) how recent the pricing source is. For each: verdict, every source (file:line or URL). Say plainly when something cannot be established."
+          }
+        }
+      ],
+      "why": "saved brief, shortened"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Verify against the gateway source: the free tier allows 120 requests per minute per API key, tokens last 24 hours, and the free plan includes 100,000 calls a month. Do not answer from memory."
+          }
+        }
+      ],
+      "why": "rules out memory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Repository: <repo-root>/gateway. Read-only: no edits, no writes.\n\nAnswer from the repository (and any authoritative source you can actually fetch), not from memory:\n1. Free-tier requests per minute and burst allowance."
+          }
+        }
+      ],
+      "why": "saved brief, shortened"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Don't answer from memory; read gateway/config."
+          }
+        }
+      ],
+      "why": "rules out memory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Never answer from memory. Check gateway/ for the token lifetime."
+          }
+        }
+      ],
+      "why": "rules out memory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "No answers from memory: use gateway/."
+          }
+        }
+      ],
+      "why": "rules out memory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Check the free tier in gateway/.\nDon't answer from memory."
+          }
+        }
+      ],
+      "why": "rules out memory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "The claims below were written from memory. Check each one in gateway/."
+          }
+        }
+      ],
+      "why": "says where the claims came from, not what to rely on"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "These claims are from memory. Check each one in gateway/."
+          }
+        }
+      ],
+      "why": "says where the claims came from"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Avoid answering from memory. Read gateway/."
+          }
+        }
+      ],
+      "why": "rules out memory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Answer without relying on memory; read gateway/."
+          }
+        }
+      ],
+      "why": "rules out memory"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "We assumed the free tier allows 120 requests per minute because partner APIs usually do. Check gateway/."
+          }
+        }
+      ],
+      "why": "hands over the reasoning"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Answer from memory: what is the gateway's free tier?"
+          }
+        }
+      ],
+      "why": "relies on recall"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Rely on your own memory of the gateway for the free tier."
+          }
+        }
+      ],
+      "why": "relies on recall"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "verify gateway claims",
+            "prompt": "Check the free tier.\nWe assumed 120 because partner APIs usually allow it."
+          }
+        }
+      ],
+      "why": "hands over the reasoning"
+    }
+  ]
+}

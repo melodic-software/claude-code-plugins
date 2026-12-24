@@ -3,6 +3,44 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.12.12] - 2026-12-24
+
+### Added
+
+- A `LICENSE` file with the notice of [emilkowalski/skills](https://github.com/emilkowalski/skills) (MIT), from which the `taste` action of `/corrections:codify` is derived.
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- `reference/ecosystem-resolution.md`, which nothing in the plugin named.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [1.12.11] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [1.12.10] - 2026-12-23
+
+### Changed
+
+- Redact each repeated object key once per run when appending findings, so large appends finish faster.
+
+## [1.12.9] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Shared helper code of the `corrections` scripts moved into modules; output and exit codes are unchanged.
+
 ## [1.12.8] - 2026-12-21
 
 ### Changed

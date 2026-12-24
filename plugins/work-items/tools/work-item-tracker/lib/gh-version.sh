@@ -19,7 +19,7 @@ wit_gh_version_raw() {
 
 # Claude Code cloud sessions' GitHub proxy rejects every GraphQL request with a 403 starting with this prefix:
 # https://code.claude.com/docs/en/cloud-environments#github-proxy
-# shellcheck disable=SC2034  # read by adapters/github/common.sh; this file is sourced-only
+# shellcheck disable=SC2034 # outside-limit: only adapters/github/common.sh, which sources this file, reads it
 readonly WIT_GH_GRAPHQL_REFUSAL_PREFIX='GitHub GraphQL is not available from Claude Code sessions'
 
 wit_gh_session_refuses_graphql() {

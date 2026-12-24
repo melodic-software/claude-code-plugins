@@ -24,47 +24,45 @@ jobs:
   audit-test-selection:
     name: Audit Test Selection
     if: github.event_name != 'workflow_run'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 35
     permissions:
       contents: read
     outputs:
-      outcome: ${{ steps.trace.outputs.outcome }}
-      shard: ${{ steps.trace.outputs.shard }}
-      gaps-count: ${{ steps.trace.outputs.gaps-count }}
       explicit-suites: ${{ steps.trace.outputs.explicit-suites }}
     concurrency:
       group: selection-audit-trace
       cancel-in-progress: false
     env:
       npm_config_audit: "false"
-      npm_config_fetch_timeout: "60000"
       npm_config_fund: "false"
       npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
       - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: package-lock.json
       - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
           cache: pip
           cache-dependency-path: |
             .github/requirements-ci.txt
             plugins/animation/requirements.txt
-      - name: Install and verify ShellCheck toolchain
+      - name: Install pinned ShellCheck
         uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
         with:
-          options-json: '{"paths":"plugins/bash-format","rcfile":".shellcheckrc"}'
+          install-only: 'true'
       - name: Install pinned shfmt
         uses: melodic-software/ci-workflows/.github/actions/shfmt@main
         with:
@@ -73,11 +71,14 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
           install-only: 'true'
+      - name: Install Claude Code
+        timeout-minutes: 5
+        uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
       - name: Install locked test toolchains
         timeout-minutes: 5
         run: node .github/capabilities/selection-audit/run-selection-audit.ts install-toolchains
       - name: Install DuckDB CLI
-        run: node .github/capabilities/selection-audit/run-selection-audit.ts install-duckdb
+        run: GITHUB_PATH='' bash .github/scripts/lib/install-pinned-duckdb.sh "$RUNNER_TEMP/duckdb" "$HOME/.cache/ci-tools"
       - name: Test the selection audit
         run: |
           bash scripts/selection-audit.test.sh
@@ -88,15 +89,15 @@ jobs:
           SHARD_INPUT: ${{ inputs.shard }}
           SUITES_INPUT: ${{ inputs.suites }}
           ANIMATION_REQUIRE_DEPS: '1'
-          INVENTORY_REQUIRE_ACORN: '1'
           CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
           PLUGIN_TEST_REQUIRE_NODE: '1'
+          UI_DEFECTS_REQUIRE: '1'
         run: |
           export PATH="$GITHUB_WORKSPACE/node_modules/.bin:$HOME/.local/bin:$RUNNER_TEMP/duckdb:$PATH"
           bash scripts/selection-audit-ci.sh
       - name: Upload the trace report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: selection-audit-${{ github.run_id }}
           path: |
@@ -113,7 +114,7 @@ jobs:
       ${{ !cancelled() && github.event_name != 'workflow_run'
       && needs.audit-test-selection.result == 'success'
       && needs.audit-test-selection.outputs.explicit-suites == 'false' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -124,12 +125,14 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Download the trace report
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8
         with:
           name: selection-audit-${{ github.run_id }}
           path: ${{ runner.temp }}/selection-audit
@@ -150,7 +153,7 @@ jobs:
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'failure' &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 16
     permissions:
       contents: read
@@ -158,13 +161,15 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
       - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
       - name: Replay the selection for each failing suite
@@ -174,7 +179,7 @@ jobs:
         run: node .github/capabilities/selection-audit/run-selection-audit.ts red-replay
       - name: Upload the replay report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: selection-red-replay-${{ github.event.workflow_run.id }}.md
           path: ${{ runner.temp }}/red-replay/selection-red-replay-${{ github.event.workflow_run.id }}.md

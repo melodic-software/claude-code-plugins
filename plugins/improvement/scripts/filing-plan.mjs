@@ -7,7 +7,9 @@ export const DEFAULT_OPEN_CAP = 5;
 
 const isCap = (value) => Number.isSafeInteger(value) && value >= 0;
 
-export function openCap({ team, user, personal, names = { team: "team layer", user: "userConfig", personal: "personal layer" } }) {
+const LAYER_NAMES = { team: "team layer", user: "userConfig", personal: "personal layer" };
+
+export function openCap({ team, user, personal }) {
   const warnings = [];
   let cap = DEFAULT_OPEN_CAP;
   let source = "default";
@@ -17,13 +19,13 @@ export function openCap({ team, user, personal, names = { team: "team layer", us
     warnings.push(`${name} find_open_item_cap ${JSON.stringify(value)} is not a non-negative integer, so that layer is ignored`);
     return undefined;
   };
-  const t = valid(team, names.team);
+  const t = valid(team, LAYER_NAMES.team);
   if (t !== undefined) [cap, source] = [t, "team"];
   for (const [layer, value] of [["user", user], ["personal", personal]]) {
-    const v = valid(value, names[layer] ?? layer);
+    const v = valid(value, LAYER_NAMES[layer]);
     if (v === undefined) continue;
     if (v < cap) [cap, source] = [v, layer];
-    else if (v > cap) warnings.push(`${names[layer] ?? layer} find_open_item_cap ${v} is above the ${source} cap ${cap}; that layer only lowers it`);
+    else if (v > cap) warnings.push(`${LAYER_NAMES[layer]} find_open_item_cap ${v} is above the ${source} cap ${cap}; that layer only lowers it`);
   }
   return { cap, source, warnings };
 }
@@ -41,7 +43,7 @@ export function planFiling({ label, labelExists, cap, open, existingTitles, cand
     return { file: [], skipped: candidates.map((title) => ({ title, why: `label \`${label}\` does not exist and is never created` })), room: 0, stop: "label-missing" };
   }
   let room = Math.max(0, cap - open);
-  let budget = runCap === undefined ? Infinity : runCap;
+  let budget = runCap ?? Infinity;
   const seen = new Set(existingTitles.map(titleKey));
   const file = [];
   const skipped = [];

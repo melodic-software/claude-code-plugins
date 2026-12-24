@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/plugin-eval/copy-plugin.sh plugins/evals/skills/validate/scripts/validate-cases.py
+# test-scope: .github/scripts/plugin-eval/copy-plugin.sh plugins/evals/skills/validate/scripts/validate-cases.py scripts/assemble-plugins.sh scripts/plugin-bundles/*
 set -uo pipefail
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SCRIPT="$ROOT/.github/scripts/plugin-eval/copy-plugin.sh"
@@ -8,7 +10,7 @@ SCRIPT="$ROOT/.github/scripts/plugin-eval/copy-plugin.sh"
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 PLUGINS="$TMP_ROOT/src/plugins"
@@ -81,6 +83,25 @@ else
   fail "stale siblings: rc=$rc out='$out'"
 fi
 
+mkdir -p "$PLUGINS/evals/.claude-plugin" "$PLUGINS/evals/evals/pair"
+printf '{"name":"evals"}\n' >"$PLUGINS/evals/.claude-plugin/plugin.json"
+printf 'schema_version: "1.1"\nname: pair\nplugins: ["../..", "%s"]\n' "${_up3}partner" >"$PLUGINS/evals/evals/pair/case.yaml"
+copy "$PLUGINS/evals" evals
+if [[ $rc -eq 0 && "$out" == "$COPIES/evals-plugin" && -f "$COPIES/evals-plugin/evals/pair/case.yaml" && ! -e "$COPIES/evals" &&
+  "$(cat "$COPIES/evals-plugin.name")" == evals && "$(cat "$COPIES/evals-plugin.siblings")" == partner && -d "$COPIES/partner" ]]; then
+  ok "a plugin directory named evals is copied under a name an eval run can read, with its own name and siblings beside the copy"
+else
+  fail "plugin named evals: rc=$rc out='$out' copies='$(copies)'"
+fi
+
+pair '["../..", "'"${_up3}"'evals"]'
+copy "$PLUGINS/demo" evals
+if [[ $rc -eq 0 && "$(copies)" == "demo demo.siblings evals" && "$(cat "$COPIES/demo.siblings")" == evals ]]; then
+  ok "a sibling named evals keeps its directory name, which the case's plugins entry names"
+else
+  fail "sibling named evals: rc=$rc out='$out' copies='$(copies)'"
+fi
+
 ln -s partner "$PLUGINS/alias"
 mkdir -p "$PLUGINS/bad name/.claude-plugin" "$PLUGINS/demo.checkout/.claude-plugin" "$PLUGINS/linked-file/.claude-plugin" \
   "$PLUGINS/linked-dir" "$TMP_ROOT/outside/.claude-plugin"
@@ -145,6 +166,40 @@ if [[ $rc -ne 0 && "$out" == *"::error::PLUGIN_COPY_ROOT must be an absolute pat
   ok "refuses a relative copy root"
 else
   fail "relative root: rc=$rc out='$out'"
+fi
+
+BREPO="$TMP_ROOT/bundle-repo"
+mkdir -p "$BREPO/scripts" "$BREPO/lib" "$BREPO/plugins/demo/.claude-plugin" "$BREPO/plugins/demo/evals"
+printf '{"name":"demo","version":"1.0.0"}\n' >"$BREPO/plugins/demo/.claude-plugin/plugin.json"
+printf 'canonical-helper-v1\n' >"$BREPO/lib/helper.sh"
+printf 'lib/helper.sh plugins/demo/lib/helper.sh\n' >"$BREPO/scripts/plugin-bundles.txt"
+git init -q -b main "$BREPO"
+git -C "$BREPO" add -A
+git -C "$BREPO" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init --no-verify
+printf 'untracked-suite-marker\n' >"$BREPO/plugins/demo/evals/staged.txt"
+
+rm -rf "$COPIES"
+out="$(PLUGIN_COPY_ROOT="$COPIES" bash "$SCRIPT" "$BREPO/plugins/demo" 2>&1)"
+rc=$?
+leftovers="$(find "$BREPO/.dist" -maxdepth 1 -name 'eval-copy.*' 2>/dev/null || true)"
+if [[ $rc -eq 0 && "$out" == "$COPIES/demo" &&
+  "$(cat "$COPIES/demo/lib/helper.sh" 2>/dev/null)" == "canonical-helper-v1" &&
+  "$(cat "$COPIES/demo/evals/staged.txt" 2>/dev/null)" == "untracked-suite-marker" &&
+  -z "$leftovers" ]]; then
+  ok "assembles bundled canonicals into copy, preserves untracked staged files, and cleans up .dist/eval-copy.*"
+else
+  fail "bundle assembly copy: rc=$rc out='$out' helper='$(cat "$COPIES/demo/lib/helper.sh" 2>/dev/null)' staged='$(cat "$COPIES/demo/evals/staged.txt" 2>/dev/null)' leftovers='$leftovers'"
+fi
+
+printf 'lib/missing.sh plugins/demo/lib/missing.sh\n' >"$BREPO/scripts/plugin-bundles.txt"
+rm -rf "$COPIES"
+out="$(PLUGIN_COPY_ROOT="$COPIES" bash "$SCRIPT" "$BREPO/plugins/demo" 2>&1)"
+rc=$?
+leftovers="$(find "$BREPO/.dist" -maxdepth 1 -name 'eval-copy.*' 2>/dev/null || true)"
+if [[ $rc -ne 0 && "$out" == *"::error::assemble-plugins.sh failed for demo:"* && -z "$leftovers" ]]; then
+  ok "fails loudly with ::error:: and cleans up when a bundled canonical is missing"
+else
+  fail "missing canonical copy: rc=$rc out='$out' leftovers='$leftovers'"
 fi
 
 test_harness::report

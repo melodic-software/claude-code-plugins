@@ -1,5 +1,3 @@
-"""Claude apply dispatcher, asset/live/result ops, owner token sync, and event delivery."""
-
 from __future__ import annotations
 
 import contextlib
@@ -33,10 +31,7 @@ from session_lib.validation import _live_folder, ops_error
 
 
 class OpsMixin:
-    """Atomic apply dispatcher, content/live ops, owner token sync, and event log delivery."""
-
     def apply(self, doc):
-        """Apply Claude's ops atomically after validating against ops.schema.json."""
         err = ops_error(doc)
         if err:
             m = re.match(r"\$\.ops\[(\d+)\]", err)
@@ -87,7 +82,6 @@ class OpsMixin:
         return {"goal": self.state["session"]["goal"]}
 
     def _op_set_repo(self, op):
-        """Update or clear GitHub repo and optional 40-char commit SHA together."""
         repo, commit, sess = op["repo"], op.get("commit"), self.state["session"]
         if repo and not REPO.fullmatch(repo):
             raise _bad("repo", "repo must be a GitHub owner/name.")
@@ -105,27 +99,18 @@ class OpsMixin:
         return {"repo": repo, **({"commit": commit} if commit else {})}
 
     def _op_set_intro(self, op):
-        """Set or clear session intro text."""
         return self._put_intro(_text(op, "intro", limit=MAX_INTRO, empty_ok=True))
 
     def _op_set_style(self, op):
-        """Set session round presentation style."""
         _settings_patch(self.state["session"]["settings"], {"style": op["style"]})
         return {"style": op["style"]}
 
     def _op_result(self, op):
-        """Store a Claude result on a question or for a session-wide request."""
         q = None if op.get("qid") is None else self._question(op["qid"])
         req = None
         if op.get("request") is not None:
             req = self._request(op["request"], runner="host")
-            if req["status"]["kind"] != "running":
-                raise DomainError(
-                    409,
-                    "wrong-status",
-                    f"Request {req['id']} is {req['status']['kind']}.",
-                    status=req["status"]["kind"],
-                )
+            self._request_in(req, ("running",))
             if req.get("qid") != (q and q["id"]):
                 raise _bad("qid", f"Request {req['id']} is {_on(req)}.")
         elif q is None:
@@ -156,13 +141,7 @@ class OpsMixin:
 
     def _op_fail_request(self, op):
         req = self._request(op["request"], runner="host")
-        if req["status"]["kind"] not in ("pending", "running"):
-            raise DomainError(
-                409,
-                "wrong-status",
-                f"Request {req['id']} is {req['status']['kind']}.",
-                status=req["status"]["kind"],
-            )
+        self._request_in(req, ("pending", "running"))
         reason = _text(op, "reason", limit=MAX_NOTE)
         req["status"] = {
             "kind": "failed",
@@ -192,7 +171,6 @@ class OpsMixin:
         return self._set_for(op)
 
     def _op_add_asset(self, op):
-        """Copy a local image or HTML file into assets/ under its content hash id."""
         src = _asset_source(op["path"], self.path.parent)
         data = src.read_bytes()
         if len(data) > ASSET_MAX:
@@ -227,7 +205,6 @@ class OpsMixin:
         return meta
 
     def _op_add_live(self, op):
-        """Register a pending live prototype backed by a staging folder or localhost port."""
         if not self._live_on():
             raise DomainError(
                 403,
@@ -274,7 +251,6 @@ class OpsMixin:
         return {"id": lid, "status": "pending"}
 
     def _live_port(self, port):
-        """Reject ports matching the session's own guest or control listeners."""
         try:
             ports = json.loads(
                 (self.path.parent / PORTS_FILE).read_text(encoding="utf-8")
@@ -311,7 +287,6 @@ class OpsMixin:
         return {"handled": list(op["seqs"])}
 
     def reset_owner_token(self, token, issued_at):
-        """Sync owner token from secrets file unless predating the last rotation."""
         with self._lock:
             owner = self.state["credentials"]["owner"]
             if self.is_owner_token(token):
@@ -337,11 +312,9 @@ class OpsMixin:
         )
 
     def owner_rotated_at(self):
-        """Return timestamp of the last owner link rotation."""
         return self.state["credentials"]["owner"]["rotatedAt"]
 
     def clamp_owner_rotation(self):
-        """Clamp a future owner rotation timestamp back to now after clock rollback."""
         with self._lock:
             at, now = self.owner_rotated_at(), self.now()
             if at <= now:
@@ -351,7 +324,6 @@ class OpsMixin:
             return at
 
     def set_share(self, url):
-        """Record the active guest share URL, updating changedAt when replacing a prior URL."""
         with self._lock:
             old = self.state["session"]["share"]
             if old["url"] == url:
@@ -366,12 +338,10 @@ class OpsMixin:
             return True
 
     def log_copy(self):
-        """Return a deep copy of the event log for session-bridge delivery."""
         with self._lock:
             return copy.deepcopy(self.state["log"])
 
     def mark_delivered(self, log):
-        """Persist deliveredAt stamps applied by the transport to a copy of the event log."""
         stamps = {
             e["seq"]: e["deliveredAt"]
             for e in log.get("events", [])

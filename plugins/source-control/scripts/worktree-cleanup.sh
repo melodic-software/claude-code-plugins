@@ -42,7 +42,7 @@ Remotes:
 
 Exit status:
   0  finished with no failed removal, or another cleanup/reap run holds the host lock
-  1  a removal, discovery self-check, or plugin-record verification failed
+  1  a removal, discovery self-check, plugin-record verification or the final summary failed
   2  bad arguments or a missing helper script
   3  refused because the 4-source in-use check (claude_code, codex, antigravity, processes) was incomplete
 EOF
@@ -53,6 +53,8 @@ lib_missing() {
   exit 2
 }
 
+# shellcheck source=lib/worktree-plugin.sh
+. "$SCRIPT_DIR/lib/worktree-plugin.sh" 2>/dev/null || lib_missing worktree-plugin.sh
 # shellcheck source=lib/worktree-verdicts.sh
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || lib_missing worktree-verdicts.sh
 # shellcheck source=lib/worktree-facts.sh
@@ -61,8 +63,6 @@ lib_missing() {
 . "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || lib_missing worktree-holders.sh
 # shellcheck source=lib/worktree-reap-decide.sh
 . "$SCRIPT_DIR/lib/worktree-reap-decide.sh" 2>/dev/null || lib_missing worktree-reap-decide.sh
-# shellcheck source=lib/worktree-reap-facts.sh
-. "$SCRIPT_DIR/lib/worktree-reap-facts.sh" 2>/dev/null || lib_missing worktree-reap-facts.sh
 # shellcheck source=lib/worktree-recovery.sh
 . "$SCRIPT_DIR/lib/worktree-recovery.sh" 2>/dev/null || lib_missing worktree-recovery.sh
 # shellcheck source=lib/worktree-recovery-unregistered.sh
@@ -94,6 +94,13 @@ clean_unregistered=true
 log="${XDG_STATE_HOME:-$HOME/.local/state}/worktree-reap/reap.log"
 manifest_file=""
 
+need_value() {
+  if [[ $# -lt 2 ]]; then
+    printf '%s: %s requires a value\n' "$PROG" "$1" >&2
+    exit 2
+  fi
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run)
@@ -101,26 +108,17 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --root)
-      [[ $# -ge 2 ]] || {
-        printf '%s: --root requires a value\n' "$PROG" >&2
-        exit 2
-      }
+      need_value "$@"
       cli_roots+=("$2")
       shift 2
       ;;
     --repo-dir)
-      [[ $# -ge 2 ]] || {
-        printf '%s: --repo-dir requires a value\n' "$PROG" >&2
-        exit 2
-      }
+      need_value "$@"
       cli_repos+=("$2")
       shift 2
       ;;
     --extra-scan-root)
-      [[ $# -ge 2 ]] || {
-        printf '%s: --extra-scan-root requires a value\n' "$PROG" >&2
-        exit 2
-      }
+      need_value "$@"
       extra_scan_roots+=("$2")
       shift 2
       ;;
@@ -157,18 +155,12 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --caller-session-id)
-      [[ $# -ge 2 ]] || {
-        printf '%s: --caller-session-id requires a value\n' "$PROG" >&2
-        exit 2
-      }
+      need_value "$@"
       caller_sid="$2"
       shift 2
       ;;
     --log)
-      [[ $# -ge 2 ]] || {
-        printf '%s: --log requires a value\n' "$PROG" >&2
-        exit 2
-      }
+      need_value "$@"
       log="$2"
       default_log=false
       use_log=true
@@ -195,10 +187,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --manifest)
-      [[ $# -ge 2 ]] || {
-        printf '%s: --manifest requires a value\n' "$PROG" >&2
-        exit 2
-      }
+      need_value "$@"
       manifest_file="$2"
       shift 2
       ;;
@@ -215,11 +204,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 stale_days="${stale_days_cli:-$(resolve_stale_days)}"
-if [[ -n "$stale_days_cli" ]]; then
-  release_days="$(resolve_option worktree_held_release_days "$stale_days")"
-else
-  release_days="$(resolve_held_release_days)"
-fi
+release_days="$(resolve_option worktree_held_release_days "$stale_days")"
 hours="${hours_cli:-$(resolve_option worktree_reap_after_hours 48)}"
 max_archive_mib="$(resolve_option worktree_recovery_max_archive_mib 1024)"
 min_free_percent="$(resolve_option worktree_recovery_min_free_percent 10)"
@@ -305,7 +290,7 @@ elif $use_log; then
 fi
 
 scripts="${WORKTREE_REAP_SCRIPTS:-$SCRIPT_DIR}"
-for s in lib/worktree-facts.sh ../lib/gh.sh landed-work.sh worktree-claim.sh worktree-root-resolve.sh worktree-include.sh worktree-held-files.sh; do
+for s in lib/worktree-facts.sh lib/gh.sh landed-work.sh worktree-claim.sh worktree-root-resolve.sh worktree-include.sh worktree-held-files.sh; do
   [[ -f "$scripts/$s" ]] || {
     printf '%s: source-control script %s not found under %s; refusing\n' "$PROG" "$s" "$scripts" >&2
     exit 2
@@ -431,27 +416,22 @@ for r in "${initial_repos[@]}"; do
   done < <(discover_registrations_under "$r/.work")
 done
 
-path_under_any_root() {
+path_under_any() {
   local p="$1" r
-  for r in "${roots[@]}"; do
+  shift
+  for r; do
     [[ "$p" == "$r"/* ]] && return 0
   done
   return 1
 }
 
-path_under_any_extra_scan_root() {
-  local p="$1" er
-  for er in "${extra_scan_roots_canon[@]}"; do
-    [[ "$p" == "$er"/* ]] && return 0
-  done
-  return 1
-}
+path_under_any_root() { path_under_any "$1" "${roots[@]}"; }
 
 worktree_in_scope() {
   local target_repo="$1" p="$2" parent_repo=""
   [[ -n "${explicit_repos[$target_repo]+x}" ]] && return 0
   path_under_any_root "$p" && return 0
-  path_under_any_extra_scan_root "$p" && return 0
+  path_under_any "$p" "${extra_scan_roots_canon[@]}" && return 0
   parent_repo="${nested_work_parent[$target_repo]:-}"
   [[ -n "$parent_repo" && "$p" == "$parent_repo/.work/"* ]] && return 0
   return 1
@@ -476,7 +456,7 @@ else
   plugin_records_unreadable=true
 fi
 
-# shellcheck disable=SC2034 # DETAIL and held are populated/read by sourced lib/worktree-reap-facts.sh
+# shellcheck disable=SC2034 # outside-limit: only lib/worktree-reap-decide.sh, which this script sources, uses DETAIL
 declare -A FACT=() REGISTERED_PATHS=() DETAIL=() held=()
 set_fact() { FACT["$1|$3"]="$4"; }
 
@@ -487,7 +467,46 @@ removed_paths=()
 deleted_branches_log="$TMP_WORK/deleted-branches.tsv"
 : >"$deleted_branches_log"
 
+emit_kept() {
+  local p="$1" branch="$2" head="$3" age="$4" src="${5:-}"
+  local verdict="${DECISION%% *}" reason="${DECISION#* }"
+  manifest_emit "$p" "$repo" "$branch" "$head" 0 0 "$age" "$verdict" "$reason" "$src"
+  outcome_emit "$p" "$repo" "$branch" "$head" "$verdict" "$reason" kept
+}
+
+keep_repo_worktrees() {
+  local fact="$1" wp wh wb wl cp _b _lk _lr _pr
+  while IFS=$'\t' read -r wp wh wb _b wl _lk _lr _pr; do
+    [[ "$wp" == path || "$wl" != yes ]] && continue
+    cp="$(canon_dir "$wp")" || cp="$wp"
+    REGISTERED_PATHS["$cp"]=1
+    worktree_in_scope "$repo" "$cp" || continue
+    worktree_set_repo_fact "$cp" "$fact"
+    decide "$cp" 1
+    emit_kept "$cp" "${wb#refs/heads/}" "$wh" 0
+  done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
+}
+
+apply_stale_batch() {
+  local out s_rc s_path _s_note
+  out="$(printf '%s\0' "$@" |
+    bash "$scripts/worktree-claim.sh" stale --batch --repo-dir "$repo" --idle-minutes "$idle_minutes" ${caller_sid:+--caller-session-id "$caller_sid"} 2>/dev/null || true)"
+  while IFS=$'\t' read -r s_rc s_path _s_note; do
+    [[ -n "$s_path" && -n "${cand_branch[$s_path]+x}" ]] && worktree_apply_stale_fact "$s_path" "$s_rc"
+  done <<<"$out"
+  for s_path; do
+    [[ -n "${FACT["$s_path|stale_rc"]+x}" ]] || worktree_apply_stale_fact "$s_path" unread
+  done
+}
+
+relock_candidate() {
+  [[ "${cand_locked[$1]:-no}" == yes ]] || return 0
+  git -C "$repo" worktree lock ${cand_reason[$1]:+--reason "${cand_reason[$1]}"} "$1" >/dev/null 2>&1 || true
+}
+
 mapfile -t repo_list < <(printf '%s\n' "${!repos[@]}" | sort)
+mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-archive-excluded)
+mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
 for repo in "${repo_list[@]}"; do
   [[ -n "$repo" ]] || continue
@@ -499,7 +518,6 @@ for repo in "${repo_list[@]}"; do
     git_repo_cmd+=(--git-dir="$repo")
   fi
   has_origin=false
-  origin_url=""
   if origin_url="$("${git_repo_cmd[@]}" remote get-url origin 2>/dev/null)"; then
     has_origin=true
   fi
@@ -514,40 +532,21 @@ for repo in "${repo_list[@]}"; do
     fi
     if ((origin_rc != 0)); then
       worktree_report_fetch_failure "$origin_url"
-      while IFS=$'\t' read -r wp wh wb _b wl _lk _lr _pr; do
-        [[ "$wp" == path || "$wl" != yes ]] && continue
-        cp="$(canon_dir "$wp")" || cp="$wp"
-        REGISTERED_PATHS["$cp"]=1
-        worktree_in_scope "$repo" "$cp" || continue
-        worktree_set_repo_fact "$cp" fetch-failed
-        decide "$cp" 1
-        manifest_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" 0 0 0 "${DECISION%% *}" "${DECISION#* }" ""
-        outcome_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" "${DECISION%% *}" "${DECISION#* }" kept
-      done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
+      keep_repo_worktrees fetch-failed
       continue
     fi
   fi
 
   base="$(lane_repo_base "$repo")" || base=""
-  if [[ -n "$base" ]] && grep -qw down < <("${git_repo_cmd[@]}" show "$base:docs/conventions/workspace-environment.md" 2>/dev/null); then
-    while IFS=$'\t' read -r wp wh wb _b wl _lk _lr _pr; do
-      [[ "$wp" == path || "$wl" != yes ]] && continue
-      cp="$(canon_dir "$wp")" || cp="$wp"
-      REGISTERED_PATHS["$cp"]=1
-      worktree_in_scope "$repo" "$cp" || continue
-      worktree_set_repo_fact "$cp" workspace-down
-      decide "$cp" 1
-      manifest_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" 0 0 0 "${DECISION%% *}" "${DECISION#* }" ""
-      outcome_emit "$cp" "$repo" "${wb#refs/heads/}" "$wh" "${DECISION%% *}" "${DECISION#* }" kept
-    done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
+  if [[ -n "$base" ]] && lane_workspace_environment_down "$repo" "$base"; then
+    printf '  skip repo: %s\n' "$LANE_DOWN_WHY"
+    keep_repo_worktrees workspace-down
     continue
   fi
 
   recovery_dir="$(recovery_dir "$repo" "$state_dir")"
   $dry_run || recovery_expire "$repo" "$recovery_dir" "$now"
-  lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
-  mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-archive-excluded)
-  ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
+  lane_regen_args "$repo" "$base" "$SCRIPT_DIR/lib/yaml-subset.awk"
 
   declare -A gone=() own=() open_prs=()
   if $has_origin; then
@@ -642,8 +641,7 @@ for repo in "${repo_list[@]}"; do
         missing_locked+=("$path")
       else
         decide "$path" 1
-        manifest_emit "$path" "$repo" "$branch" "$head" 0 0 0 "${DECISION%% *}" "${DECISION#* }" ""
-        outcome_emit "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
+        emit_kept "$path" "$branch" "$head" 0
       fi
       continue
     fi
@@ -659,21 +657,15 @@ for repo in "${repo_list[@]}"; do
 
     decide "$path" 0
     if [[ "$DECISION" != pending ]]; then
-      manifest_emit "$path" "$repo" "$branch" "$head" 0 0 "$WT_GATHER_AGE_DAYS" "${DECISION%% *}" "${DECISION#* }" "$WT_GATHER_IN_USE_SRC"
-      outcome_emit "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
+      emit_kept "$path" "$branch" "$head" "$WT_GATHER_AGE_DAYS" "$WT_GATHER_IN_USE_SRC"
       continue
     fi
     cand+=("$path")
   done <"$wt_rows_file"
 
   if ((${#missing_locked[@]} > 0)); then
-    miss_out="$(printf '%s\0' "${missing_locked[@]}" |
-      bash "$scripts/worktree-claim.sh" stale --batch --repo-dir "$repo" --idle-minutes "$idle_minutes" ${caller_sid:+--caller-session-id "$caller_sid"} 2>/dev/null || true)"
-    while IFS=$'\t' read -r s_rc s_path _s_note; do
-      [[ -n "$s_path" ]] && worktree_apply_stale_fact "$s_path" "$s_rc"
-    done <<<"$miss_out"
+    apply_stale_batch "${missing_locked[@]}"
     for mp in "${missing_locked[@]}"; do
-      [[ -n "${FACT["$mp|stale_rc"]+x}" ]] || worktree_apply_stale_fact "$mp" unread
       decide "$mp" 1
       manifest_emit "$mp" "$repo" "${cand_branch[$mp]}" "${cand_head[$mp]}" 0 0 0 "${DECISION%% *}" "${DECISION#* }" ""
       if [[ "$DECISION" == "prune stale-lock" ]]; then
@@ -705,8 +697,7 @@ for repo in "${repo_list[@]}"; do
       for p in "${cand[@]}"; do
         worktree_set_landed_work_failed "$p"
         decide "$p" 1
-        manifest_emit "$p" "$repo" "${cand_branch[$p]}" "${cand_head[$p]}" 0 0 "${cand_age[$p]}" "${DECISION%% *}" "${DECISION#* }" ""
-        outcome_emit "$p" "$repo" "${cand_branch[$p]}" "${cand_head[$p]}" "${DECISION%% *}" "${DECISION#* }" kept
+        emit_kept "$p" "${cand_branch[$p]}" "${cand_head[$p]}" "${cand_age[$p]}"
       done
     else
       if grep -q '^rate_limited=yes$' "$TMP_WORK/lw.stats" 2>/dev/null; then
@@ -727,10 +718,7 @@ for repo in "${repo_list[@]}"; do
         local idx="$1" p="${cand[$1]}" br="${cand_branch[${cand[$1]}]}"
         local gfile="$guard_dir/g.$idx"
         local inc_rc=0 inc_status="" h_rc=0 h_newest="" aged=no
-        if worktree_skip_guard_checks "$p" "$br"; then
-          printf 'skip\n' >"$gfile"
-          return 0
-        fi
+        worktree_skip_guard_checks "$p" "$br" && return 0
         local inc_out=""
         inc_out="$(bash "$scripts/worktree-include.sh" diff "$p" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
         if ((inc_rc == 1)); then
@@ -745,24 +733,20 @@ for repo in "${repo_list[@]}"; do
         printf '%s|%s|%s|%s|%s\n' "$inc_rc" "${inc_status:--}" "$h_rc" "${h_newest:--}" "$aged" >"$gfile"
       }
 
-      cand_idxs=()
-      for ((ci = 0; ci < ${#cand[@]}; ci++)); do cand_idxs+=("$ci"); done
-      run_bounded_pool "$jobs" check_guards_worker "${cand_idxs[@]}"
+      run_bounded_pool "$jobs" check_guards_worker "${!cand[@]}"
 
       locked_cands=()
-      for ((ci = 0; ci < ${#cand[@]}; ci++)); do
+      for ci in "${!cand[@]}"; do
         p="${cand[$ci]}"
         br="${cand_branch[$p]}"
         worktree_set_landed_work_missing "$p"
         if [[ -f "$guard_dir/g.$ci" ]] && ! worktree_skip_guard_checks "$p" "$br"; then
           IFS='|' read -r inc_rc inc_st h_rc h_new h_aged <"$guard_dir/g.$ci"
-          if [[ "$inc_rc" != skip ]]; then
-            [[ "$inc_st" == "-" ]] && inc_st=""
-            [[ "$h_new" == "-" ]] && h_new=""
-            worktree_apply_carried_facts "$p" "$inc_rc" "$inc_st"
-            if ((inc_rc == 0 || inc_rc == 1)); then
-              worktree_apply_held_facts "$p" "$h_rc" "$h_new" "$h_aged"
-            fi
+          [[ "$inc_st" == "-" ]] && inc_st=""
+          [[ "$h_new" == "-" ]] && h_new=""
+          worktree_apply_carried_facts "$p" "$inc_rc" "$inc_st"
+          if ((inc_rc == 0 || inc_rc == 1)); then
+            worktree_apply_held_facts "$p" "$h_rc" "$h_new" "$h_aged"
           fi
         fi
         worktree_apply_branch_and_lock_facts "$p" "$br" "${cand_locked[$p]:-no}"
@@ -773,14 +757,7 @@ for repo in "${repo_list[@]}"; do
       done
 
       if ((${#locked_cands[@]} > 0)); then
-        batch_out="$(printf '%s\0' "${locked_cands[@]}" |
-          bash "$scripts/worktree-claim.sh" stale --batch --repo-dir "$repo" --idle-minutes "$idle_minutes" ${caller_sid:+--caller-session-id "$caller_sid"} 2>/dev/null || true)"
-        while IFS=$'\t' read -r s_rc s_path _s_note; do
-          [[ -n "$s_path" && -n "${cand_branch[$s_path]+x}" ]] && worktree_apply_stale_fact "$s_path" "$s_rc"
-        done <<<"$batch_out"
-        for p in "${locked_cands[@]}"; do
-          [[ -n "${FACT["$p|stale_rc"]+x}" ]] || worktree_apply_stale_fact "$p" unread
-        done
+        apply_stale_batch "${locked_cands[@]}"
       fi
 
       to_remove=()
@@ -828,19 +805,21 @@ for repo in "${repo_list[@]}"; do
         rm -rf -- "$rm_res_dir"
         mkdir -p "$rm_res_dir"
 
+        rm_result() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >"$res_file"; }
+
         prep_recovery_worker() {
           local idx="$1" p="${to_remove[$1]}"
           local br="${cand_branch[$p]}" hd="${cand_head[$p]}"
           local res_file="$rm_res_dir/r.$idx"
           local rec_slug="" guard_reason="" pre_fp=""
-          if ! cleanup_removal_guard "$p" "$br" "$hd"; then
-            printf 'keep\t%s\tkept\t0\n' "${guard_reason:-process-scan}" >"$res_file"
+          if ! worktree_removal_guard "$p" "$br" "$hd"; then
+            rm_result keep "${guard_reason:-process-scan}" kept
             return 0
           fi
           pre_fp="$(worktree_content_fingerprint "$p")"
           rec_slug="$(recovery_branch_slug "$br" "$hd" "$p")"
           if ! recovery_write "$repo" "$p" "$rec_slug" "$hd" "$recovery_dir" "$now" "$max_archive_mib" "$min_free_percent" "${regen_names[@]}"; then
-            printf 'keep\t%s\tkept\t0\n' "${RECOVERY_REASON:-recovery-failed}" >"$res_file"
+            rm_result keep "${RECOVERY_REASON:-recovery-failed}" kept
             return 0
           fi
           {
@@ -857,112 +836,97 @@ for repo in "${repo_list[@]}"; do
           local idx="$1" p="${to_remove[$1]}"
           local br="${cand_branch[$p]}" hd="${cand_head[$p]}" v="${rm_verdict[$p]}"
           local res_file="$rm_res_dir/r.$idx"
-          local force_flag=no rec_slug="" pre_fp="" guard_reason="" cur_touch=""
-          [[ "$v" == "remove aged-force" ]] && force_flag=yes
+          local rec_slug="" pre_fp="" guard_reason="" cur_touch=""
           [[ -f "$res_file" ]] && return 0
-          # shellcheck disable=SC1090
+          # shellcheck source=/dev/null
           if [[ ! -s "$rm_res_dir/rec.$idx.env" ]] || ! source "$rm_res_dir/rec.$idx.env" 2>/dev/null; then
-            printf 'keep\trecovery-failed\tkept\t0\n' >"$res_file"
+            rm_result keep recovery-failed kept
             return 0
           fi
           if ! worktree_claim_guard "$repo"; then
-            printf 'keep\tclaim-busy\tkept\t0\n' >"$res_file"
+            rm_result keep claim-busy kept
             return 0
           fi
           if ! cleanup_recheck_before_remove "$p" "$br" "$v"; then
-            printf 'keep\t%s\tkept\t0\n' "${guard_reason:-changed}" >"$res_file"
+            rm_result keep "${guard_reason:-changed}" kept
             return 0
           fi
           if [[ "${cand_locked[$p]:-no}" == yes ]] &&
             ! bash "$scripts/worktree-claim.sh" stale "$p" --repo-dir "$repo" --idle-minutes "$idle_minutes" ${caller_sid:+--caller-session-id "$caller_sid"} >/dev/null 2>&1; then
-            printf 'keep\tlock-went-live\tkept\t0\n' >"$res_file"
+            rm_result keep lock-went-live kept
             return 0
           fi
-          if ! cleanup_removal_guard "$p" "$br" "$hd"; then
-            printf 'keep\t%s\tkept\t0\n' "${guard_reason:-process-scan}" >"$res_file"
+          if ! worktree_removal_guard "$p" "$br" "$hd"; then
+            rm_result keep "${guard_reason:-process-scan}" kept
             return 0
           fi
           if ! recovery_valid "$repo" "$rec_slug" "$hd" "$now"; then
-            printf 'keep\trecovery-changed\tkept\t0\n' >"$res_file"
+            rm_result keep recovery-changed kept
             return 0
           fi
           if [[ "${FACT["$p|stale_aged"]:-no}" == yes ]]; then
             cur_touch="$(worktree_last_touch_epoch "$p" 2>/dev/null || true)"
-            if [[ ! "$cur_touch" =~ ^[0-9]+$ ]] || ((now < cur_touch || (now - cur_touch) / 86400 < stale_days)); then
-              printf 'keep\ttree-touched-after-scan\tkept\t0\n' >"$res_file"
+            if ! worktree_epoch_is_stale "$cur_touch" "$now" "$stale_days"; then
+              rm_result keep tree-touched-after-scan kept
               return 0
             fi
           fi
           if [[ "$(worktree_content_fingerprint "$p")" != "$pre_fp" ]]; then
-            printf 'keep\ttree-changed-after-archive\tkept\t0\n' >"$res_file"
+            rm_result keep tree-changed-after-archive kept
             return 0
           fi
           if [[ "${cand_locked[$p]:-no}" == yes ]]; then
             if ! git -C "$repo" worktree unlock "$p" >/dev/null 2>&1; then
-              printf 'remove\tunlock-failed\tkept\t0\n' >"$res_file"
+              rm_result remove unlock-failed kept
               return 0
             fi
           fi
           if $on_windows; then
-            if [[ "$force_flag" != yes && -n "$(git -C "$p" status --porcelain 2>/dev/null)" ]]; then
-              if [[ "${cand_locked[$p]:-no}" == yes ]]; then
-                git -C "$repo" worktree lock ${cand_reason[$p]:+--reason "${cand_reason[$p]}"} "$p" >/dev/null 2>&1 || true
-              fi
-              printf 'keep\tdirty-before-remove\tkept\t0\n' >"$res_file"
+            if [[ "$v" != "remove aged-force" && -n "$(git -C "$p" status --porcelain 2>/dev/null)" ]]; then
+              relock_candidate "$p"
+              rm_result keep dirty-before-remove kept
               return 0
             fi
             local trash_dest="$p.cleanup-trash-$$"
             if ! mv -- "$p" "$trash_dest" 2>/dev/null; then
-              if [[ "${cand_locked[$p]:-no}" == yes ]]; then
-                git -C "$repo" worktree lock ${cand_reason[$p]:+--reason "${cand_reason[$p]}"} "$p" >/dev/null 2>&1 || true
-              fi
-              printf 'remove\trename-refused\tkept\t0\n' >"$res_file"
+              relock_candidate "$p"
+              rm_result remove rename-refused kept
               return 0
             fi
             printf '%s\n' "$trash_dest" >"$rm_res_dir/trash.$idx"
-            printf 'remove\t%s\tremoved\t1\n' "${v#* }" >"$res_file"
+            rm_result remove "${v#* }" removed
             return 0
           fi
           local rm_rc=0
-          if [[ "$force_flag" == yes ]]; then
-            git -C "$repo" worktree remove --force "$p" >/dev/null 2>&1 || rm_rc=$?
-          else
-            git -C "$repo" worktree remove "$p" >/dev/null 2>&1 || rm_rc=$?
-          fi
+          local -a rm_cmd=(git -C "$repo" worktree remove)
+          [[ "$v" == "remove aged-force" ]] && rm_cmd+=(--force)
+          "${rm_cmd[@]}" "$p" >/dev/null 2>&1 || rm_rc=$?
           if ((rm_rc != 0)); then
             chmod -R u+w -- "$p" 2>/dev/null || true
             rm_rc=0
-            if [[ "$force_flag" == yes ]]; then
-              git -C "$repo" worktree remove --force "$p" >/dev/null 2>&1 || rm_rc=$?
-            else
-              git -C "$repo" worktree remove "$p" >/dev/null 2>&1 || rm_rc=$?
-            fi
+            "${rm_cmd[@]}" "$p" >/dev/null 2>&1 || rm_rc=$?
           fi
           if ((rm_rc != 0)); then
-            if [[ "${cand_locked[$p]:-no}" == yes ]]; then
-              git -C "$repo" worktree lock ${cand_reason[$p]:+--reason "${cand_reason[$p]}"} "$p" >/dev/null 2>&1 || true
-            fi
-            printf 'remove\t%s\tremove-failed\t0\n' "${v#* }" >"$res_file"
+            relock_candidate "$p"
+            rm_result remove "${v#* }" remove-failed
             return 0
           fi
           if [[ -e "$p" ]]; then
-            printf 'remove\t%s\thusk\t0\n' "${v#* }" >"$res_file"
+            rm_result remove "${v#* }" husk
           else
-            printf 'remove\t%s\tremoved\t1\n' "${v#* }" >"$res_file"
+            rm_result remove "${v#* }" removed
           fi
         } 8>&-
 
-        rm_idxs=()
-        for ((ri = 0; ri < ${#to_remove[@]}; ri++)); do rm_idxs+=("$ri"); done
-        run_bounded_pool "$jobs" prep_recovery_worker "${rm_idxs[@]}"
-        for ri in "${rm_idxs[@]}"; do
+        run_bounded_pool "$jobs" prep_recovery_worker "${!to_remove[@]}"
+        for ri in "${!to_remove[@]}"; do
           remove_under_claim_guard "$ri"
         done
 
         if $on_windows; then
           git -C "$repo" worktree prune >/dev/null 2>&1 || true
           trash_items=()
-          for ((ri = 0; ri < ${#to_remove[@]}; ri++)); do
+          for ri in "${!to_remove[@]}"; do
             [[ -f "$rm_res_dir/trash.$ri" ]] && trash_items+=("$(<"$rm_res_dir/trash.$ri")")
           done
           if ((${#trash_items[@]} > 0)); then
@@ -972,35 +936,35 @@ for repo in "${repo_list[@]}"; do
             }
             run_bounded_pool "$jobs" rm_trash_item "${trash_items[@]}"
           fi
-          for ((ri = 0; ri < ${#to_remove[@]}; ri++)); do
+          for ri in "${!to_remove[@]}"; do
             [[ -f "$rm_res_dir/trash.$ri" ]] || continue
             trash_path="$(<"$rm_res_dir/trash.$ri")"
             if [[ -e "$trash_path" ]]; then
               if [[ -f "$rm_res_dir/r.$ri" ]]; then
-                IFS=$'\t' read -r rv rr _rout _del_br <"$rm_res_dir/r.$ri"
+                IFS=$'\t' read -r rv rr _rout <"$rm_res_dir/r.$ri"
               else
                 rv=remove rr=aged
               fi
-              printf '%s\t%s\thusk\t0\n' "$rv" "$rr" >"$rm_res_dir/r.$ri"
+              printf '%s\t%s\thusk\n' "$rv" "$rr" >"$rm_res_dir/r.$ri"
             fi
           done
         fi
 
-        for ((ri = 0; ri < ${#to_remove[@]}; ri++)); do
+        for ri in "${!to_remove[@]}"; do
           p="${to_remove[$ri]}"
           br="${cand_branch[$p]}"
           hd="${cand_head[$p]}"
           if [[ -f "$rm_res_dir/r.$ri" ]]; then
-            IFS=$'\t' read -r rv rr rout del_br <"$rm_res_dir/r.$ri"
+            IFS=$'\t' read -r rv rr rout <"$rm_res_dir/r.$ri"
           else
-            rv=remove rr=remove-failed rout=remove-failed del_br=0
+            rv=remove rr=remove-failed rout=remove-failed
           fi
           outcome_emit "$p" "$repo" "$br" "$hd" "$rv" "$rr" "$rout"
           if [[ "$rout" == remove-failed || "$rout" == husk ]]; then
             failed=$((failed + 1))
           elif [[ "$rout" == removed ]]; then
             removed_paths+=("$p")
-            if [[ "$del_br" == 1 && "$br" != "(detached)" && "$br" != "-" ]]; then
+            if ! worktree_is_detached_branch "$br"; then
               cur_tip="$(git -C "$repo" rev-parse -q --verify "refs/heads/$br" 2>/dev/null || true)"
               if [[ "$cur_tip" == "$hd" ]]; then
                 if [[ "$rv $rr" == "remove aged" || "$rv $rr" == "remove aged-force" ]]; then

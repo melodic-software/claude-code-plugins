@@ -12,12 +12,14 @@ inputs:
 runs:
   using: composite
   steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Fetch base
     if: inputs.run-tests == 'true'
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Set up Python
     if: inputs.run-tests == 'true'
-    uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
   - name: Set up Node
@@ -28,25 +30,24 @@ runs:
   - name: Restore the npm cache
     id: npm_cache
     if: inputs.run-tests == 'true'
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.npm
       key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
+  - name: Install Claude Code
+    if: inputs.run-tests == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
   - name: Install the locked root toolchain
     if: inputs.run-tests == 'true'
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --loglevel-http
   - name: Save the npm cache
     if: github.ref == 'refs/heads/main' && steps.npm_cache.outcome == 'success' && steps.npm_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.npm
       key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-  - name: Check the claude-code install-script pin matches the lockfile
-    if: inputs.run-tests == 'true'
-    shell: bash
-    run: node .github/scripts/pr-require-checks/install-script-pin.mjs check
   - name: Check rendered-view HTML assets
     if: inputs.run-tests == 'true'
     shell: bash
@@ -61,6 +62,10 @@ runs:
     if: inputs.run-tests == 'true'
     shell: bash
     run: scripts/sync-shared-copies.sh --check
+  - name: Verify plugin bundle manifest and zero committed bundle copies
+    if: inputs.run-tests == 'true'
+    shell: bash
+    run: scripts/assemble-plugins.sh --check --strict-no-committed-copies
   - name: Check page sources take palette and type tokens from the token layer
     if: inputs.run-tests == 'true'
     env:
@@ -71,12 +76,6 @@ runs:
     if: inputs.run-tests == 'true'
     shell: bash
     run: node scripts/check-declared-prerequisites.mjs
-  - name: Check the shipped plugin profiles against the catalog
-    if: inputs.run-tests == 'true'
-    env:
-      DIFF_BASE: ${{ inputs.lane-base }}
-    shell: bash
-    run: scripts/check-plugin-profiles.sh
   - name: Report skill links against the accepted table
     if: inputs.run-tests == 'true'
     shell: bash
@@ -84,4 +83,4 @@ runs:
   - name: Report not applicable to a docs-only diff
     if: inputs.run-tests == 'false'
     shell: bash
-    run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the plugin validation, the rendered-view HTML assets, the shared-library copies, the page token literals, the declared prerequisites and the plugin profiles cannot be affected — reporting success."
+    run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the plugin validation, the rendered-view HTML assets, the shared-library copies, the page token literals and the declared prerequisites cannot be affected — reporting success."

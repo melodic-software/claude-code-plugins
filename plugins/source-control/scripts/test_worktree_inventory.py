@@ -1,6 +1,5 @@
 # test-scope: plugins/source-control/scripts/worktree-root-legacy.sh
 # test-scope: plugins/source-control/scripts/worktree-root-resolve.sh
-"""Private repository fixtures for report-only worktree inventory."""
 
 import hashlib
 import json
@@ -74,9 +73,7 @@ class Fixture(unittest.TestCase):
 
     def git(self, *args: str | Path) -> bytes:
         git_bin = shutil.which("git") or "git"
-        return subprocess.check_output(  # noqa: S603 -- test fixture runs git with controlled args
-            [git_bin, *args], cwd=self.home, env=self.env
-        )
+        return subprocess.check_output([git_bin, *args], cwd=self.home, env=self.env)
 
     def add_link(self, path: Path) -> None:
         self.git("-C", self.main, "worktree", "add", "-q", "--detach", path)
@@ -154,7 +151,7 @@ class WindowsInventoryTest(Fixture):
     def preview(
         self, status: int = 0, args: list[str] | None = None
     ) -> dict[str, str | int | bool]:
-        proc = subprocess.run(  # noqa: S603 -- test fixture runs PROGRAM with controlled args
+        proc = subprocess.run(
             [
                 sys.executable,
                 "-I",
@@ -263,7 +260,7 @@ class WindowsInventoryTest(Fixture):
         self.preview(4)
 
     def make_junction(self, junction: Path, target: Path) -> None:
-        subprocess.run(  # noqa: S603 -- test fixture invokes COMSPEC mklink with temp Paths
+        subprocess.run(
             [os.environ["COMSPEC"], "/d", "/c", "mklink", "/j", junction, target],
             check=True,
             capture_output=True,
@@ -308,7 +305,7 @@ class InventoryTest(Fixture):
     def invoke(
         self, status: int = 0, args: tuple[str, ...] = ("--report-only",)
     ) -> None:
-        result = subprocess.run(  # noqa: S603 -- test fixture runs PROGRAM with controlled args
+        result = subprocess.run(
             [sys.executable, "-I", "-B", PROGRAM, *args],
             env=self.env,
             cwd=self.home,

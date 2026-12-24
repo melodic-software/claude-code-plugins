@@ -8,7 +8,8 @@ lines the commit adds. No finding reaches Claude on each edit, and nothing fixes
 
 The hooks run only the plugin's two shipped adapters: the **shfmt adapter**, where an `.editorconfig`
 section names shell files, and the **ShellCheck adapter**, for every staged `.sh` and `.bash`
-file, with your `.shellcheckrc` when you have one and ShellCheck's own defaults when you do not. A
+file, with your `.shellcheckrc` when you have one, else your standards repository's (see
+[Configuration](#configuration)), else ShellCheck's own defaults. A
 repository with no shell section gets no formatting, and `/bash-format:setup check` reports that
 concern unresolved.
 
@@ -28,7 +29,7 @@ The plugin ships no rules of its own.
     matching edit. The `//**/` prefix matches the file at any path, inside or outside the working
     directory.
   - Parallel edits to one file in a single batch can see a rewrite between them; see
-    [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
+    [check placement, alternatives rejected](../../lib/references/check-placement.md#alternatives-rejected).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **Format is opt-in.** shfmt runs **only when an `.editorconfig` section names shell files**: a
@@ -154,7 +155,7 @@ to see which binaries resolve; it is read-only and installs nothing.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
 `.sh` or `.bash` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu
 (bash 5.3.9, shfmt v3.14.1, node 24) on 2026-10-15, ten fires, spawns from
@@ -181,9 +182,12 @@ Then verify prerequisites with `/bash-format:setup check`.
 
 ## Configuration
 
-A repository whose `docs/conventions/source-control.yaml` names a `standards_repository`
-(`<owner>/<repo>`) uses that repository's `.shellcheckrc`, read from a local checkout: `STANDARDS_DIR`
+A repository whose root `automation.json` (`conventions.standardsRepository`), or else
+`docs/conventions/source-control.yaml` (`standards_repository`), names a standards repository
+(`<owner>/<repo>`) uses that repository's `.shellcheckrc`, read from origin's default branch in a
+local clone, never from the files checked out there: `STANDARDS_DIR`
 when set, else `<ghq root>/github.com/<owner>/<repo>` (`git config ghq.root`, default `~/ghq`).
+Nothing is fetched. A `STANDARDS_DIR` with no such branch, as CI downloads it, is read as it is.
 It is passed with `--rcfile` when the repository has no `.shellcheckrc` of its own;
 ShellCheck reads one rc file and has no include, so any repository `.shellcheckrc` replaces it
 whole. Suppress a single finding with a `# shellcheck disable=` directive. With no such checkout or file, ShellCheck's own defaults apply.
@@ -203,15 +207,8 @@ The linting and formatting rules come from the `.shellcheckrc` and
 `.editorconfig` already in your repository, which the plugin reads automatically.
 To change the rules, edit those files.
 
-Two `userConfig` options tune the hooks themselves:
-
-| Option | Default | Effect |
-|--------|---------|--------|
-| `bash_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
-| `bash_format_lint_gitignored` | `false` | Set `true` to format files the repository gitignores; by default the session hook skips them. |
-
-Set them interactively with `/plugin configure bash-format@<marketplace>`, or headless on the
-install command:
+Set the [plugin options](#options-reference) interactively with
+`/plugin configure bash-format@<marketplace>`, or headless on the install command:
 
 ```shell
 claude plugin install bash-format@<marketplace> --config bash_format_enabled=false

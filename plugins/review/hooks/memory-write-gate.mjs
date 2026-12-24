@@ -12,7 +12,6 @@ export const MEMORY_AGENTS = [
   'ci-log-auditor',
   'code-reviewer',
   'doc-drift-detector',
-  'ecosystem-specialist',
   'security-reviewer',
 ]
 const FINDINGS_WRITERS = ['code-reviewer', 'security-reviewer']
@@ -96,7 +95,7 @@ export function resolveRepoId(startDir, { pathApi = nativePath, env = process.en
   if (cleanEnv.PATH === undefined && process.env.PATH !== undefined) cleanEnv.PATH = process.env.PATH
   if (cleanEnv.SystemRoot === undefined && process.env.SystemRoot !== undefined) cleanEnv.SystemRoot = process.env.SystemRoot
   for (const key of GIT_OVERRIDE_ENV_VARS) delete cleanEnv[key]
-  let commonDir = ''
+  let commonDir
   try {
     commonDir = execFileSync(
       'git',
@@ -106,7 +105,6 @@ export function resolveRepoId(startDir, { pathApi = nativePath, env = process.en
   } catch {
     return null
   }
-  if (!commonDir) return null
   return repoIdFromCommonDir(commonDir, pathApi)
 }
 

@@ -1,5 +1,3 @@
-"""Text normalization, mention tokenization, card refs, and field validators."""
-
 from __future__ import annotations
 
 import collections
@@ -44,7 +42,6 @@ def _flat(by_qid):
 
 
 def tokenize(text, names):
-    """Replace each standalone @Name with <@pid>, longest name first, skipping ambiguous names."""
     if "@" not in text or not names:
         return text
     holders = collections.defaultdict(set)
@@ -69,7 +66,6 @@ def tokenize(text, names):
 
 
 def mention_texts(doc):
-    """(holder, key) of every text a person wrote that can hold a mention, as state.json keeps it."""
     out = []
     for c in [*_answers(doc["cards"]), *_flat(doc.get("cleared", {}))]:
         out += [
@@ -123,7 +119,6 @@ def one_line(text):
 
 
 def clip(text, n):
-    """Cut text to at most n characters without splitting a mention token."""
     if len(text) <= n:
         return text
     cut = next(
@@ -182,7 +177,6 @@ def _answer_where(qid):
 
 
 def ref_author(ref):
-    """Return the pid that wrote a person card, or None for Claude and option cards."""
     return ref.split(":")[1] if ref.startswith("p:") else None
 
 

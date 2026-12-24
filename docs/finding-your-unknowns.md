@@ -6,7 +6,7 @@ artifacts (explainers, brainstorms, interviews, mockups, plans) whose job is to 
 what you don't yet know while it is still cheap to find out. This doc owns the house
 posture for the opt-in deviation-log convention. The reply-affordance and export-button
 rules the methodology produced live in the
-[rendered-views contract](contracts/rendered-views/README.md#loop-closure-and-the-export-obligation). It also owns the
+[rendered-views contract](../lib/references/rendered-views.md#loop-closure-and-the-export-obligation). It also owns the
 pattern catalog and the boundaries (when HTML, when not; what deliberately stays
 un-codified). Sibling docs: `plugin-philosophy.md` (governance),
 `glossary.md` (vocabulary), `migration-playbook.md` (delivery).
@@ -69,7 +69,7 @@ Two diagnostics ride the taxonomy:
 
 We run the method as a loop: what an artifact teaches becomes the starting map for the next
 round. The author's own framing of this loop (S1, section "Matching map and territory") is a
-metaphor, not adopted as house vocabulary (see `glossary.md` rejected terms).
+metaphor, not adopted as house vocabulary.
 
 ## The pre-implementation workflow
 
@@ -192,8 +192,7 @@ they graduate into a skill body only on observed, repeated stumble evidence:
 
 Two more from Addy Osmani's "Critical thinking when agents do the work"
 (`https://x.com/addyosmani/status/2117512471930167377`, published 2026-11-03), both
-BEHAVIORAL (a human habit, landed as a doc line with an eval candidate); the dispositions are in
-[the upstream record](upstream/x-com-addyosmani-status-2117512471930167377.md). The page
+BEHAVIORAL (a human habit, landed as a doc line with an eval candidate). The page
 returned HTTP 402 to an unattended fetch on 2026-11-03, so no snapshot or hash is recorded.
 Recheck trigger: a raw retrieval, which records its date and hash here.
 
@@ -207,6 +206,22 @@ Recheck trigger: a raw retrieval, which records its date and hash here.
   losing. Evidence: the article's argument only; no test of the practice is on record.
   Candidate home, only if stumble evidence appears: `education:teach`. Eval candidate:
   [#12938](https://github.com/melodic-software/claude-code-plugins/issues/12938).
+
+Seven more wait for a recorded miss (owner decision, 2026-11-03), from reading
+[addyosmani/agent-skills](https://github.com/addyosmani/agent-skills):
+
+- `bugs:scan`: check a retry key for one value per intent, one atomic claim, a match against the
+  request body, an answer for a duplicate still running, and retention past any redelivery.
+- `discipline:scrutinize-dont-coast` and `planning:devils-advocate`: put contrary evidence the
+  producer already holds in the brief, by location and not by interpretation.
+- `planning:interview`: when an answer sounds like best practice, ask what the person wants with
+  nobody to justify it to; a reply that hands the choice back is not a decision.
+- `verification:confirm`: for changed logs, metrics or alerts, induce the failure and find it through
+  the telemetry alone.
+- `testing:test-value`: a double cannot be the oracle for a crash or a rollback.
+- `playbooks:skill-authoring`: probe a description with prompts that paste the content in.
+- `evals:design`: add a pressure case, whose prompt pushes against the procedure by urgency, sunk
+  cost or rank.
 
 A related experiment is Shaw and Nave's "cognitive surrender" working paper (SSRN 6097646;
 full text on PsyArXiv, `https://doi.org/10.31234/osf.io/yk25n_v1`, read 2026-11-09). Three
@@ -227,7 +242,7 @@ No Claude docs page covers this methodology, so the author's posts stay the
 sources, each read at its link.
 
 - **S1**: "A field guide to Claude Fable 5: Finding your unknowns", Thariq Shihipar,
-  Anthropic blog, published 2026-07-06. No docs page covers it:
+  Anthropic blog, published 2026-07-06
   (correlate with `https://claude.com/blog/a-field-guide-to-claude-fable-finding-your-unknowns`)
   (retrieved 2026-09-01,
   `sha256:ac8229699555d38eb0dfe6c80dd2e85353f30471a7abff0894d342b5107aad26`).

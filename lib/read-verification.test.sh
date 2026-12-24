@@ -3,7 +3,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/read-verification.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 export GIT_CONFIG_GLOBAL=/dev/null
@@ -44,9 +44,14 @@ fixture() {
   printf '%s\n' "$dir/work"
 }
 
-run() { CLAUDE_PROJECT_DIR="$1" bash "$SCRIPT" --plugin verification --skill confirm; }
+run() {
+  local root=$1
+  shift
+  CLAUDE_PROJECT_DIR="$root" bash "$SCRIPT" --plugin verification --skill confirm "$@"
+}
 at() { printf 'at origin/main, commit %s' "$(git -C "$1" rev-parse HEAD)"; }
 F=docs/conventions/verification.yaml
+floor() { printf 'verification: standard (floor for an invalid or unparsable value; %s %s %s)' "$F" "$1" "$(at "$repo")"; }
 
 repo=$(fixture absent -)
 assert_eq "an absent file resolves light" \
@@ -63,7 +68,6 @@ assert_eq "an explicit standard raises the level above the light default" \
 repo=$(fixture home-pointer $'verification: off\n')
 mkdir -p "$repo/team/conv"
 printf 'verification: strict\n' >"$repo/team/conv/verification.yaml"
-# shellcheck disable=SC2016 # the backticks are the pointer line's literal markup.
 printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `team/conv`.\n<!-- END GENERATED: convention-home -->\n' >"$repo/AGENTS.md"
 g -C "$repo" add -A
 g -C "$repo" commit -q -m home
@@ -73,11 +77,11 @@ assert_eq "a non-default convention home is read from its pointer line" \
 
 assert_eq "--file reads the fixed path and ignores the convention home" \
   "verification: off ($F verification $(at "$repo"))" \
-  "$(CLAUDE_PROJECT_DIR="$repo" bash "$SCRIPT" --plugin verification --skill confirm --file "$F")"
+  "$(run "$repo" --file "$F")"
 
 assert_eq "--file outside the repository is refused" \
   "verification: light (default; --file '../x.yaml' is not a repository-relative .yaml path)" \
-  "$(CLAUDE_PROJECT_DIR="$repo" bash "$SCRIPT" --plugin verification --skill confirm --file ../x.yaml)"
+  "$(run "$repo" --file ../x.yaml)"
 
 repo=$(fixture skill $'verification: light\nverification_skills:\n  confirm: strict\n  measure: off\n')
 assert_eq "a skill entry beats the plugin value" \
@@ -89,15 +93,15 @@ assert_eq "another skill's entry leaves the plugin value" \
 
 repo=$(fixture invalid $'verification: Strict\n')
 assert_eq "an invalid value is named and keeps the standard floor" \
-  "verification: standard (floor for an invalid or unparsable value; $F verification=Strict is not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
+  "$(floor "verification=Strict is not off, light, standard or strict")" "$(run "$repo")"
 
 repo=$(fixture invalid-skill $'verification: strict\nverification_skills:\n  confirm: lite\n')
 assert_eq "an invalid skill entry keeps the standard floor, not the plugin value" \
-  "verification: standard (floor for an invalid or unparsable value; $F verification_skills.confirm=lite is not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
+  "$(floor "verification_skills.confirm=lite is not off, light, standard or strict")" "$(run "$repo")"
 
 repo=$(fixture unparsable $'verification: |\n  strict\n')
 assert_eq "a file that does not parse is named and keeps the standard floor" \
-  "verification: standard (floor for an invalid or unparsable value; $F does not parse or repeats a key $(at "$repo"))" "$(run "$repo")"
+  "$(floor "does not parse or repeats a key")" "$(run "$repo")"
 
 repo=$(fixture no-key $'proof_level: live\n')
 assert_eq "a file that sets no level resolves light" \
@@ -105,15 +109,15 @@ assert_eq "a file that sets no level resolves light" \
 
 repo=$(fixture repeated $'verification: strict\nverification: off\n')
 assert_eq "a repeated key is named and keeps the standard floor" \
-  "verification: standard (floor for an invalid or unparsable value; $F does not parse or repeats a key $(at "$repo"))" "$(run "$repo")"
+  "$(floor "does not parse or repeats a key")" "$(run "$repo")"
 
 repo=$(fixture slash $'verification: off/\n')
 assert_eq "a value with a trailing slash is named, never read as off" \
-  "verification: standard (floor for an invalid or unparsable value; $F verification=off/ is not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
+  "$(floor "verification=off/ is not off, light, standard or strict")" "$(run "$repo")"
 
 repo=$(fixture list-skill $'verification: strict\nverification_skills:\n  confirm: [strict]\n')
 assert_eq "a list-valued skill entry is named and keeps the standard floor" \
-  "verification: standard (floor for an invalid or unparsable value; $F verification_skills.confirm is a list or map, not off, light, standard or strict $(at "$repo"))" "$(run "$repo")"
+  "$(floor "verification_skills.confirm is a list or map, not off, light, standard or strict")" "$(run "$repo")"
 
 # gitrevisions resolves refs/tags/<name> before refs/remotes/<name>:
 # https://git-scm.com/docs/gitrevisions
@@ -147,7 +151,7 @@ verification: the working tree's copy gives off ($F verification); the origin/ma
 repo=$(fixture home $'verification: off\n')
 assert_eq "a \$HOME root skips the layer" \
   "verification: light (default; team layer skipped: the root is \$HOME or an ancestor of it)" \
-  "$(HOME="$repo" CLAUDE_PROJECT_DIR="$repo" bash "$SCRIPT" --plugin verification --skill confirm)"
+  "$(HOME="$repo" run "$repo")"
 
 mkdir -p "$TEST_TMPDIR/loose"
 assert_eq "a non-repo root skips the layer" \
@@ -178,7 +182,7 @@ assert_eq "a usage error still exits 0" 0 "$rc"
 repo=$(fixture selector $'--worktree\n')
 printf 'verification: off\n' >"$repo/$F"
 assert_eq "team file text cannot select the working-tree copy" \
-  "verification: standard (floor for an invalid or unparsable value; $F does not parse or repeats a key $(at "$repo"))" "$(run "$repo" | head -n 1)"
+  "$(floor "does not parse or repeats a key")" "$(run "$repo" | head -n 1)"
 
 repo=$(fixture stale $'verification: strict\n')
 origin="$TEST_TMPDIR/stale/origin.git"

@@ -139,7 +139,6 @@ cat >"$SETTINGS" <<JSON
 }
 JSON
 
-# Default --effort low (calibrated in docs/conventions/effort-calibration.md).
 if [[ -n "$EFFORT" ]]; then
   EFFORT_ARGS=(--effort "$EFFORT")
   RESOLVED_EFFORT="$EFFORT"
@@ -206,39 +205,30 @@ jq -r '[
     ((.globs // ["-"]) | join(","))
   ] | @tsv' "$LOG" 2>/dev/null | tr -d '\r' | LC_ALL=C sort -u | sed 's|^|LOADED\t|'
 
+path_listed() {
+  local want="${1#./}" candidate
+  want="${want//\\//}"
+  while IFS= read -r candidate; do
+    candidate="${candidate//\\//}"
+    [[ -n "$candidate" ]] || continue
+    [[ "$candidate" == "$want" || "$candidate" == */"$want" ]] && return 0
+  done
+  return 1
+}
+
 MISSING=0
 if ((${#EXPECT[@]} > 0)); then
   loaded_files="$(jq -r '.file_path // empty' "$LOG" 2>/dev/null | tr -d '\r')"
   for want in "${EXPECT[@]}"; do
-    want_norm="${want#./}"
-    want_norm="${want_norm//\\//}"
     state=MISSING
-    while IFS= read -r loaded; do
-      [[ -n "$loaded" ]] || continue
-      loaded="${loaded//\\//}"
-      if [[ "$loaded" == "$want_norm" || "$loaded" == */"$want_norm" ]]; then
-        state=MET
-        break
-      fi
-    done <<<"$loaded_files"
+    path_listed "$want" <<<"$loaded_files" && state=MET
     printf 'EXPECTED\t%s\t%s\n' "$want" "$state"
     [[ "$state" == MET ]] || MISSING=$((MISSING + 1))
   done
 fi
 
 if ((MISSING > 0)); then
-  trigger_norm="${TRIGGER#./}"
-  trigger_norm="${trigger_norm//\\//}"
-  read_ok=0
-  while IFS= read -r read_path; do
-    [[ -n "$read_path" ]] || continue
-    read_path="${read_path//\\//}"
-    if [[ "$read_path" == "$trigger_norm" || "$read_path" == */"$trigger_norm" ]]; then
-      read_ok=1
-      break
-    fi
-  done < <(cat "$RECORDS"/read-*.json 2>/dev/null | jq -r '.file_path // empty' 2>/dev/null | tr -d '\r')
-  ((read_ok)) ||
+  path_listed "$TRIGGER" < <(cat "$RECORDS"/read-*.json 2>/dev/null | jq -r '.file_path // empty' 2>/dev/null | tr -d '\r') ||
     unknown "the probe session never called Read on $TRIGGER, so $MISSING unmet expectation(s) were not measured"
   printf 'VERDICT\tFAIL\t%d expected surface(s) did not load on reading %s\n' "$MISSING" "$TRIGGER"
   exit 1

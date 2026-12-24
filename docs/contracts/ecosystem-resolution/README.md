@@ -5,20 +5,19 @@ framework, tool, library and command choices. A generic skill reads those choice
 repository it works in; it ships none of its own.
 
 This directory is the source of truth: this README (run kinds, recording, the record table,
-carriers, versioning), [`generic-resolution.md`](generic-resolution.md) (the seven-step text a
-carrier plugin holds as a synced copy) and [`CHANGELOG.md`](CHANGELOG.md) (version history).
+carriers, versioning) and [`generic-resolution.md`](generic-resolution.md) (the seven-step text a
+carrier plugin holds as a generated copy).
 
 ## Scope
 
 The contract owns the procedure: the order a skill reads, infers and asks in, and what it may do
 when nothing resolves. It does not own the records it reads:
 
-- [`ecosystem-commands`](../ecosystem-commands/README.md) owns the schema and examples of the
-  per-ecosystem command file. That contract is not widened by this one. Where its resolution list
-  ends in the plugin's bundled portable defaults, a generic skill takes step 7 of the generic text
-  (an unresolved report) instead. A record's commands run only when a person asks a skill such as
+- [`ecosystem-commands`](../../../lib/references/ecosystem-commands.md) owns the schema and examples of the
+  per-ecosystem command file. That contract is not widened by this one. Where nothing resolves, a
+  generic skill takes step 7 of the generic text (an unresolved report). A record's commands run only when a person asks a skill such as
   `/toolchain:lint` or `/toolchain:check`; no hook runs them (the
-  [check-placement convention](../check-placement/README.md), "Hooks run the shipped adapter").
+  [check-placement convention](../../../lib/references/check-placement.md), "Hooks run the shipped adapter").
 - [`standards`](../standards/README.md) owns the standards index and its paved-path row. Where its
   resolution ladder ends in safe ecosystem defaults, a generic skill resolving a language,
   framework, tool or library choice takes step 7 instead.
@@ -72,13 +71,6 @@ only), record (attended only), and report what stays unresolved. A skill that fo
 plugin's copy and never restates the steps: separate copies written per skill drift apart, as the
 command tables in `/toolchain:check` and `/toolchain:lint` once did.
 
-Two guarantees hold across every step:
-
-- **Repeatable.** A recorded choice is read before any inference, so the same repository run twice
-  gets the same choice.
-- **No bundled choice.** When nothing resolves, the skill skips the step and says so. It never
-  falls back to a language, framework, tool, library or command it ships.
-
 ## Recording rule
 
 - A choice is written to its record only by offer and acceptance. In an attended run, acceptance
@@ -94,7 +86,7 @@ Two guarantees hold across every step:
 
 | Choice | Record | Owner | Writer |
 |---|---|---|---|
-| A build, test, lint or format command for one ecosystem | `docs/conventions/ecosystems/<ecosystem>.yaml` | [`ecosystem-commands`](../ecosystem-commands/README.md) | `/toolchain:setup apply <ecosystem>`, the one writer of `fix-cmd` and `lint-cmd` (a format or lint plugin's setup drafts them for it); a lane's record pull request, once merged |
+| A build, test, lint or format command for one ecosystem | `automation.json#conventions.ecosystems.<ecosystem>`, else `docs/conventions/ecosystems/<ecosystem>.yaml`, over the organization's record when it has one (its [Org layer](../../../lib/references/ecosystem-commands.md#org-layer)) | [`ecosystem-commands`](../../../lib/references/ecosystem-commands.md) | `/toolchain:setup apply <ecosystem>`, the one writer of `fix-cmd` and `lint-cmd` (a format or lint plugin's setup drafts them for it); a lane's record pull request, once merged. No plugin writes the organization's record |
 | A language, framework or library convention, or a review criterion | the standards index and the files its rows route to | [`standards`](../standards/README.md) | the standards setup, on acceptance |
 | The chosen way for a repeated task | the file the index's `paved-path` row routes to | [`standards`](../standards/README.md#paved-paths) | `/discipline:reuse-or-replace`, after a yes |
 | The order of enforcement mechanisms | the project instructions | [`enforcement-ladder`](../enforcement-ladder/README.md#reordering) | the person |
@@ -105,18 +97,18 @@ request.
 
 ## Carrier rule
 
-A carrier is a plugin holding a synced copy of a contract text; here, of `generic-resolution.md`.
+A carrier is a plugin holding a generated copy of a contract text; here, of `generic-resolution.md`.
 
 - A plugin is a carrier only while one of its skills still takes a language-specific step after
   its cut. It joins or leaves in the pull request that changes that fact.
-- `scripts/sync-shared-copies.sh` generates each copy and `scripts/shared-copies.txt` lists it,
-  the same as the other contract texts with plugin copies.
+- `scripts/plugin-bundles.txt` lists each copy, and `scripts/assemble-plugins.sh` writes it into the
+  assembled plugin. No copy is committed.
 - A carrier's skill cites its own copy. It never cites this README or the canonical file by path.
 
 ## Versioning
 
 The contract version is the `ecosystem-resolution` key in `generic-resolution.md`'s frontmatter,
-so every copy states which version it carries. [`CHANGELOG.md`](CHANGELOG.md) records each change.
+so every copy states which version it carries. Git history records each change.
 
 - A wording change: patch.
 - A new record row, or a new signal in the detector: minor.
@@ -124,5 +116,5 @@ so every copy states which version it carries. [`CHANGELOG.md`](CHANGELOG.md) re
   counts as unattended, reading the record before any inference, writing a record only on
   acceptance, and shipping no bundled choice.
 
-Every change to `generic-resolution.md` regenerates the copies, and each carrier takes a version
-bump.
+A change to `generic-resolution.md` reaches each carrier at the next release, which assembles the
+copies and raises the version of every carrier whose files changed.

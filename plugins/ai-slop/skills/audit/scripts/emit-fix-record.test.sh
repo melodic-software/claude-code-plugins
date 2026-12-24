@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REC="$SCRIPT_DIR/emit-fix-record.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=lib/test-helpers.sh
@@ -73,7 +73,6 @@ done
 assert_eq "one entry per consumed file" "2" "$(grep -c '^  - name: ' "$R2")"
 assert_contains "Not applied table carries the row" "$(cat "$R2")" "| Location | Finding | Why not applied | Source file |"
 assert_contains "Not applied row is copied through" "$(cat "$R2")" "reverted: meaning loss"
-# shellcheck disable=SC2016
 assert_contains "Producer-owned line carries rows and outcome" "$(cat "$R2")" '- Producer-owned (7): `/ai-slop:audit fix` → 6 fixed, 1 reverted'
 if subtracted "$FA" "$R2" && subtracted "$FB" "$R2"; then pass "both consumed files match their entries"; else fail "two-file subtraction" "both" "not both"; fi
 
@@ -82,6 +81,26 @@ R3="$(cd "$REPO" && bash "$REC" --out-dir "$HOME_DIR" --consumed "$FA")"
 if [[ -f "$R1" && "$(sha12 "$R1")" == "$sum1" ]]; then pass "first record is untouched by a second run"; else fail "first record intact" "$sum1" "changed or gone"; fi
 if [[ -f "$R3" ]]; then pass "second run wrote its own record"; else fail "second record exists" "file" "$R3"; fi
 assert_eq "no stray staging file in the findings home" "0" "$(find "$HOME_DIR" -name 'tmp.*' | wc -l | tr -d ' ')"
+
+if [[ "$(uname -s)" != MINGW* && "$(uname -s)" != MSYS* ]]; then
+  FS="$HOME_DIR/back\\-name.md"
+  cp "$FA" "$FS"
+  RS="$(cd "$REPO" && bash "$REC" --out-dir "$HOME_DIR" --consumed "$FS")"
+  assert_contains "a file name with a backslash keeps its digest" "$(cat "$RS")" "sha256: $(sha12 "$FA")"
+fi
+mkdir -p "$TEST_TMPDIR/no-digest"
+for tool in sha256sum shasum; do
+  cat >"$TEST_TMPDIR/no-digest/$tool" <<'EOF'
+#!/usr/bin/env bash
+[[ "${!#}" != *-ai-slop.md ]] || exit 127
+printf '0123456789abcdef  %s\n' "${!#}"
+EOF
+  chmod +x "$TEST_TMPDIR/no-digest/$tool"
+done
+no_digest_err="$(cd "$REPO" && PATH="$TEST_TMPDIR/no-digest:$PATH" bash "$REC" --out-dir "$TEST_TMPDIR/no-digest/home" --consumed "$FA" 2>&1 >/dev/null)"
+assert_eq "a consumed file without a digest fails the run" "1" "$?"
+assert_contains "the failure names the script and the file" "$no_digest_err" "emit-fix-record.sh: cannot hash $FA"
+if [[ -e "$TEST_TMPDIR/no-digest/home" ]]; then fail "no record without a digest" "no findings home" "created"; else pass "no record without a digest"; fi
 
 (cd "$REPO" && bash "$REC" --out-dir "$HOME_DIR" >/dev/null 2>&1)
 assert_eq "no --consumed is a usage error" "2" "$?"

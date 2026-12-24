@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-bundles/package.json scripts/plugin-bundles/manifest-files.ts scripts/lib/plugin-bundle-manifests.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -157,7 +158,7 @@ rm -rf "$f"
 
 multi_fixture() {
   local dir
-  fixture_tree::build "$1" --sut "$SCRIPT" --sut sync-shared-copies.sh --git --plugins --label new-fragment || return 1
+  fixture_tree::build "$1" --sut "$SCRIPT" --sut assemble-plugins.sh --git --plugins --label new-fragment || return 1
   dir="${!1}"
   for name in alpha beta gamma; do
     mkdir -p "$dir/plugins/$name/.claude-plugin"
@@ -168,7 +169,7 @@ multi_fixture() {
   printf 'echo other\n' >"$dir/lib/other.sh"
   printf '%s\n' "lib/esc.mjs plugins/alpha/lib/esc.mjs" "lib/esc.mjs plugins/alpha/scripts/esc.mjs" \
     "lib/esc.mjs plugins/beta/lib/esc.mjs" "lib/esc.mjs plugins/gamma/lib/esc.mjs" \
-    "lib/other.sh plugins/gamma/scripts/other.sh" >"$dir/scripts/shared-copies.txt"
+    "lib/other.sh plugins/gamma/scripts/other.sh" >"$dir/scripts/plugin-bundles.txt"
   printf 'alpha\ngamma\n' >"$dir/scripts/fragment-plugins.txt"
   git_test_config "$dir" add -A
   git_test_config "$dir" commit -qm base
@@ -216,7 +217,7 @@ else
   fail "expected one gamma and one alpha fragment: $out"
 fi
 out="$(run_new "$f" --carriers-of lib/missing.mjs patch 2>&1)"
-if [[ $? -eq 2 && "$out" == *"not a canonical in scripts/shared-copies.txt"* ]]; then
+if [[ $? -eq 2 && "$out" == *"not a canonical in the plugin bundle manifests"* ]]; then
   ok "refuses a path that is not a registered canonical"
 else
   fail "expected exit 2 for an unregistered canonical, got: $out"
@@ -256,7 +257,7 @@ fixture_tree::build tools --label new-fragment-tools || exit 2
 cp -R "$f/scripts/." "$tools/scripts/"
 chmod -R a-w "$tools"
 tools_before="$(find "$tools" | sort)"
-printf 'touch "%s/ran-checkout-code"\n' "$f" >"$f/scripts/sync-shared-copies.sh"
+printf 'touch "%s/ran-checkout-code"\n' "$f" >"$f/scripts/assemble-plugins.sh"
 ext() { (cd "$1" && shift && bash "$tools/scripts/new-changelog-fragment.sh" "$@"); }
 out="$(ext "$f" alpha patch)"
 if [[ $? -eq 0 && "$out" =~ ^\.changes/alpha/sync-esc-[0-9a-f]{8}\.md$ && -f "$f/$out" ]]; then
@@ -271,9 +272,9 @@ else
   fail "expected one alpha and one gamma fragment from the outside copy, got: $out"
 fi
 if [[ ! -e "$f/ran-checkout-code" ]]; then
-  ok "an outside copy runs its own sync-shared-copies.sh for --carriers-of, never the checkout's"
+  ok "an outside copy runs its own assemble-plugins.sh for --carriers-of, never the checkout's"
 else
-  fail "--carriers-of ran the checkout's scripts/sync-shared-copies.sh"
+  fail "--carriers-of ran the checkout's scripts/assemble-plugins.sh"
 fi
 if [[ "$(find "$tools" | sort)" == "$tools_before" ]]; then
   ok "an outside copy writes nothing beside itself"

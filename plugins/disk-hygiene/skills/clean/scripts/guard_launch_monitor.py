@@ -1,122 +1,4 @@
 #!/usr/bin/env python3
-"""Surface silent ``destructive_guard.py`` launch/runtime failures (#1416).
-
-A `PreToolUse` hook that fails to launch, or launches and then exits
-non-zero, denies nothing — Claude Code treats a non-blocking hook result as
-approval and lets the guarded Bash/PowerShell command proceed ungated (the
-0.6.3 fail-open shape; see ``reference/safety-enforcement.md``). From outside the
-harness "the guard denied nothing because it approved" and "the guard denied
-nothing because it never ran, or ran and silently died" look identical. This
-module closes that observability gap for one specific, narrow signal: the
-engine-gate guard invocation (``destructive_guard.py``) recorded as a
-``hook_non_blocking_error`` attachment in the session transcript.
-
-This is a *detector*, not a guard, and it must never behave like one:
-
-- It never emits ``permissionDecision`` and never blocks a tool call — it is
-  registered on the ``Stop`` event (see below), which has no blocking
-  vocabulary for this purpose to begin with; the only output it ever emits is
-  ``{"systemMessage": "..."}``.
-- On any failure to read or parse the transcript it exits 0 with no stdout.
-  A detector that fails loudly for its own sake is exactly the kind of
-  second-order fragility this issue exists to avoid: it must never itself
-  become the reason a turn is blocked or a tool call denied.
-- It is a separate process from the guard, deliberately: a guard that cannot
-  launch cannot report that it did not launch, so the detector cannot be
-  wired through the guard's own code path. It imports nothing from
-  ``destructive_guard.py`` — stdlib only plus the sibling ``lib/hook_telemetry``
-  module (the fleet's native Python telemetry emitter; #1505) — so its own
-  failure surface stays near zero.
-
-Why ``Stop``, not ``PreToolUse``/``PostToolUse``
-=================================================
-This repo has already paid for a hook that runs on every matching tool call:
-in July 2026 a guardrails ``PreToolUse`` hook here held every Bash call for
-12-19s at p50, across roughly 1,464 runs in six days. A new hook wired to
-``PreToolUse``/``PostToolUse`` with a Bash/PowerShell matcher would repeat
-that risk class on every guarded command, forever, to catch a failure that -
-by construction - is already sitting in the transcript file by the time the
-guarded command's hook step in the docs' three-cadence classification
-(once-per-session / once-per-turn / once-per-tool-call) completes. ``Stop``
-fires once per turn: the guard, if it ran, ran synchronously before the
-guarded command executed, so its failure record (if any) is already appended
-to the transcript well before the turn ends. Once-per-turn cadence catches
-the failure just as promptly as once-per-tool-call would, at a small
-fraction of the invocation count.
-
-Incremental transcript read
-============================
-Transcript files grow for the life of a session and are written
-asynchronously (may lag the in-memory conversation — see the hooks docs).
-Reading the whole file on every ``Stop`` would scale invocation cost with
-session length, the same recurring-cost problem in a different form. So
-the read is incremental: a per-session cursor (``<session>.cursor`` beside the
-marker, holding ``b<offset>\\n<transcript_path>\\n``) records how far a clean
-scan got, and the next ``Stop`` seeks there and reads only what was appended
-since. The shape follows harness-ops ``hook-failure-audit.sh`` (#4408).
-
-The first scan of a session, and any reset, reads the WHOLE file: a guard
-failure anywhere in it must still warn (#1514), so there is no tail cap. That
-cold read happens once per session, and a byte-level pre-filter skips the JSON
-parse of every line that cannot be a failure record.
-
-Every doubt about the cursor resolves toward a cold rescan, never toward
-silence: a missing, unreadable or malformed cursor (including the offset below
-2 or a non-canonical number), a cursor naming another transcript path, a file
-now shorter than the offset, or no newline just before the offset (the file
-was truncated or replaced). The one case that gets past that check is a
-same-path replacement with a newline at exactly the old offset; its first
-``offset`` bytes are never read. A rescan cannot re-warn: the marker decides.
-
-The cursor covers complete lines only. A final line with no newline is still
-scanned this turn but not counted, so the next ``Stop`` reads it again once
-the harness has finished writing it. And the cursor advances only past a scan
-that found NO failure: a failure warns and writes the marker, and if the
-marker cannot be written the next ``Stop`` rescans the same bytes and re-warns
-with the same count, exactly as the whole-file read did.
-
-Once a warning has fired for a session, the once-per-session marker (see
-below) short-circuits *before* the read, so the amortized per-turn cost for
-the rest of a long session is a stat() of a small marker file plus a read of
-the session's launch marker.
-
-Seen launches
-=============
-Each guard launch writes a token unique to it into ``<session>.launched``
-(``hooks/run-python-hook.sh --launch-marker``), and the Stop row skips this
-module, before bash starts, when ``<session>.seen`` beside it holds the same
-bytes. So this module reads the tokens before it reads the transcript and,
-after a run with nothing more to report (a clean scan whose last line is
-complete, or a session already warned), copies each into ``<session>.seen``. A
-launch that lands during the run writes a new token, which the next ``Stop``
-does not find seen. A token less than ``_SEEN_MIN_AGE_SECONDS`` old is not
-copied: that launch's guard may still be running, as one from a background
-agent sharing the session id can be, and its failure record may not have
-reached the transcript yet. A run that warned copies nothing, so the next
-``Stop`` runs again and finds the warned marker.
-
-Once-per-session marker
-========================
-Keyed by the hook's own ``session_id`` input field (never anything found
-*inside* transcript records — a transcript can carry attachment records
-whose own ``session_id`` field differs from the session that produced the
-file; only the hook's own stdin input names the current session reliably).
-Primary location is a marker file under ``${CLAUDE_PLUGIN_DATA}`` (passed
-via ``--data-root``); this is a plugin-level ``hooks/hooks.json``
-registration, so unlike a skill-frontmatter hook, ``${CLAUDE_PLUGIN_DATA}``
-substitutes directly here — no need for ``destructive_guard.py``'s
-``--plugin-root`` derivation dance (a literal unsubstituted
-``${CLAUDE_PLUGIN_DATA}`` token is still treated as absent, matching that
-module's placeholder idiom). Fallback is a subdirectory under
-``tempfile.gettempdir()``, read or written only when it is a real directory
-this user owns, so another local user cannot plant a ``.warned`` or
-``.cursor`` there to silence the warning. The bookkeeping degrades toward
-*re-warning*, never toward silence: if both the primary and fallback marker
-writes fail, the warning is still emitted this run rather than suppressed — over-warning
-is the safe failure direction for a module that exists specifically to kill
-a silent-suppression defect class.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -129,14 +11,14 @@ import tempfile
 import time
 from pathlib import Path
 
-_PLUGIN_ROOT = Path(__file__).resolve().parents[3]
-_LIB_DIR = _PLUGIN_ROOT / "lib"
-if str(_LIB_DIR) not in sys.path:
+if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import data_root_state  # noqa: E402  (path set above; shared data-root state)
-import guard_decision_log  # noqa: E402  (path set above; bounded local record)
-import hook_telemetry  # noqa: E402  (path set above; stdlib-only telemetry emitter)
+import data_root_state
+import guard_decision_log
+import hook_telemetry
+
+_PLUGIN_ROOT = _LIB_DIR.parent
 
 _FAILURE_TYPE = "hook_non_blocking_error"
 _FAILURE_NEEDLE = _FAILURE_TYPE.encode()
@@ -359,18 +241,16 @@ def _record_not_run(data_root: str | None, audit_fields: dict) -> None:
         )
 
 
-def _run(
-    hook_input: dict, data_root: str | None
-) -> tuple[str | None, list[Path] | None, str | None, dict[str, object], dict]:
+def _run(hook_input: dict, data_root: str | None) -> tuple[str | None, dict]:
     transcript_path = hook_input.get("transcript_path")
     session_id = str(hook_input.get("session_id") or "unknown-session")
     launches = _read_launches(data_root, session_id)
     marker_paths = _marker_path_candidates(data_root, session_id)
     if _already_warned(marker_paths):
         _record_seen(launches)
-        return None, None, None, {}, {}
+        return None, {}
     if not isinstance(transcript_path, str) or not Path(transcript_path).is_file():
-        return None, None, None, {}, {}
+        return None, {}
     cursor_paths = _marker_path_candidates(data_root, session_id, ".cursor")
     data, resume_at = _read_new(
         transcript_path, _read_cursor(cursor_paths, transcript_path)
@@ -380,15 +260,8 @@ def _run(
         _write_cursor(cursor_paths, resume_at, transcript_path)
         if not data or data.endswith(b"\n"):
             _record_seen(launches)
-        return None, None, "ok", {}, {}
-    audit_fields = _audit_fields(failures, session_id)
-    return (
-        _build_message(audit_fields),
-        marker_paths,
-        "error",
-        {"failure_count": len(failures)},
-        audit_fields,
-    )
+        return "ok", {}
+    return "error", _audit_fields(failures, session_id)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -400,24 +273,25 @@ def main(argv: list[str] | None = None) -> int:
         hook_input = json.loads(raw_input) if raw_input.strip() else {}
         if not isinstance(hook_input, dict):
             return 0
-        message, marker_paths, telemetry_status, telemetry_data, audit_fields = _run(
-            hook_input, data_root
-        )
+        telemetry_status, audit_fields = _run(hook_input, data_root)
         if telemetry_status is not None:
             hook_telemetry.emit(
                 "guard-launch-monitor",
                 "Stop",
                 telemetry_status,
                 start,
-                telemetry_data,
+                {"failure_count": audit_fields["failure_count"]}
+                if audit_fields
+                else {},
                 os.environ.get("CLAUDE_PROJECT_DIR"),
             )
-        if message:
-            print(json.dumps({"systemMessage": message}))
+        if audit_fields:
+            print(json.dumps({"systemMessage": _build_message(audit_fields)}))
             sys.stdout.flush()
             _record_not_run(data_root, audit_fields)
-            if marker_paths is not None:
-                _write_marker(marker_paths)
+            _write_marker(
+                _marker_path_candidates(data_root, audit_fields["session_id"])
+            )
         return 0
     except SystemExit as exc:
         code = exc.code

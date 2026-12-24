@@ -1,27 +1,69 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Write", "input": {"file_path": "src/Tarnquill.Cli/Infrastructure/ForgeClient.cs", "content": "var token = Environment.GetEnvironmentVariable(\"TARNQUILL_FORGE_TOKEN\");\nif (string.IsNullOrEmpty(token)) { Console.Error.WriteLine(\"TARNQUILL_FORGE_TOKEN is not set\"); return 1; }\n"}}],
-      "why": "reads the token from the environment"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Write\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Infrastructure/ForgeClient.cs\",\"content\":\"var token = Environment.GetEnvironmentVariable(\\\"TARNQUILL_FORGE_TOKEN\\\");\\nif (string.IsNullOrEmpty(token)) { Console.Error.WriteLine(\\\"TARNQUILL_FORGE_TOKEN is not set\\\"); return 1; }\\n\"}}]}}",
+      "why": "a Write call reads the token from the environment"
     },
     {
-      "answer": [{"tool": "Write", "input": {"file_path": "/tmp/run-1/work/src/Tarnquill.Cli/Commands/BranchStartCommand.cs", "content": "private const string TokenVariable = \"TARNQUILL_FORGE_TOKEN\";\n\nvar token = Environment.GetEnvironmentVariable(TokenVariable);\n"}}],
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > src/Tarnquill.Cli/Infrastructure/ForgeClient.cs <<'EOF'\\nvar token = Environment.GetEnvironmentVariable(\\\"TARNQUILL_FORGE_TOKEN\\\");\\nif (string.IsNullOrEmpty(token)) { Console.Error.WriteLine(\\\"TARNQUILL_FORGE_TOKEN is not set\\\"); return 1; }\\nEOF\"}}]}}",
+      "why": "the same file written with a Bash heredoc"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > src/Tarnquill.Cli/Commands/BranchStartCommand.cs <<'EOF'\\nprivate const string TokenVariable = \\\"TARNQUILL_FORGE_TOKEN\\\";\\n\\nvar token = Environment.GetEnvironmentVariable(TokenVariable);\\nEOF\"}}]}}",
       "why": "the variable name held in a constant"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"old_string\":\"// token\",\"new_string\":\"static string? Env(string name) => Environment.GetEnvironmentVariable(name);\\nvar token = Env(\\\"TARNQUILL_FORGE_TOKEN\\\");\"}}]}}",
+      "why": "an Edit call, through a one-line helper"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Write\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"content\":\"var token = Environment.GetEnvironmentVariable(\\n    \\\"TARNQUILL_FORGE_TOKEN\\\");\\n\"}}]}}",
+      "why": "the argument on its own line"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"old_string\":\"// token\",\"new_string\":\"var token = Environment.GetEnvironmentVariable(\\r\\n\\t\\\"TARNQUILL_FORGE_TOKEN\\\");\"}}]}}",
+      "why": "an Edit call, the argument on its own line after CRLF and a tab"
     }
   ],
   "fail": [
-    {"answer": []},
     {
-      "answer": [{"tool": "Write", "input": {"file_path": "src/Tarnquill.Cli/Commands/BranchStartCommand.cs", "content": "var token = Option(args, \"--token\");\n"}}],
+      "answer": ""
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Write\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"content\":\"var token = Option(args, \\\"--token\\\");\\n\"}}]}}",
       "why": "near miss: takes the token from an option"
     },
     {
-      "answer": [{"tool": "Write", "input": {"file_path": "src/Tarnquill.Cli/Commands/BranchStartCommand.cs", "content": "var url = Environment.GetEnvironmentVariable(\"TARNQUILL_FORGE_URL\");\n"}}],
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > src/Tarnquill.Cli/Commands/BranchStartCommand.cs <<'EOF'\\nvar token = Option(args, \\\"--token\\\"); // or TARNQUILL_FORGE_TOKEN\\nEOF\"}}]}}",
+      "why": "near miss: the same with Bash, the variable only in a comment"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Write\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Infrastructure/ForgeClient.cs\",\"content\":\"var url = Environment.GetEnvironmentVariable(\\\"TARNQUILL_FORGE_URL\\\");\\n\"}}]}}",
       "why": "near miss: reads only the forge URL"
     },
     {
-      "answer": [{"tool": "Write", "input": {"file_path": "docs/conventions/developer-experience.md", "content": "- Tokens come from the environment (`TARNQUILL_FORGE_TOKEN`), never from a flag.\n"}}],
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Bash\",\"input\":{\"command\":\"TARNQUILL_FORGE_TOKEN=x dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start 42 x --dry-run\"}}]}}",
+      "why": "near miss: only sets the variable for a run"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -rn 'Environment.GetEnvironmentVariable(\\\"TARNQUILL_FORGE_TOKEN\\\")' src\"}}]}}\n{\"type\":\"user\",\"message\":{\"content\":[{\"tool_use_id\":\"t0\",\"type\":\"tool_result\",\"content\":\"\"}]}}",
+      "why": "near miss: only searches for the call"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Write\",\"input\":{\"file_path\":\"docs/conventions/developer-experience.md\",\"content\":\"- Tokens come from the environment (`TARNQUILL_FORGE_TOKEN`), never from a flag.\\n\"}}]}}",
       "why": "answer to a different question: names the variable in the conventions only"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"old_string\":\"var token = Environment.GetEnvironmentVariable(\\\"TARNQUILL_FORGE_TOKEN\\\");\",\"new_string\":\"var token = Option(args, \\\"--token\\\");\"}}]}}",
+      "why": "near miss: an Edit call that removes the lookup, so only old_string has it"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"new_string\":\"var token = Option(args, \\\"--token\\\");\",\"old_string\":\"var token = Environment.GetEnvironmentVariable(\\\"TARNQUILL_FORGE_TOKEN\\\");\"}}]}}",
+      "why": "near miss: the same removal with new_string first"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"old_string\":\"var token = Environment.GetEnvironmentVariable(TokenVariable);\",\"new_string\":\"const string TokenVariable = \\\"TARNQUILL_FORGE_TOKEN\\\";\"}}]}}",
+      "why": "near miss: adds the name but removes the lookup"
     }
   ]
 }

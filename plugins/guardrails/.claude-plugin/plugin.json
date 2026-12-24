@@ -1,6 +1,6 @@
 {
   "name": "guardrails",
-  "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive-root /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks, Workflow fan-out, gh pr create. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
+  "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, remote exec, semicolon chains, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
   "author": {
     "name": "Melodic Software",
     "email": "info@melodicsoftware.com"
@@ -22,75 +22,69 @@
     "category": "security"
   },
   "userConfig": {
-    "secret_pattern_detection_enabled": {
+    "block_dangerous_git_enabled": {
       "type": "boolean",
-      "title": "Secret-pattern-detection guard",
-      "description": "Blocks writes containing high-confidence secret or credential patterns. On by default.",
+      "title": "Dangerous-git guard",
+      "description": "Blocks irreversible git operations: push --force, reset --hard, reset --soft to a remote ref, clean -f, tree-wide checkout or restore, unsafe --force-with-lease, and clone/fetch from local shallow or partial clones. On by default.",
       "default": true
     },
-    "secret_pattern_detection_allowed_roots": {
+    "block_dangerous_git_allow": {
       "type": "string",
-      "title": "Secret-pattern-detection allowed roots",
-      "description": "Comma-separated absolute directories; a Write, Edit or NotebookEdit whose real path is strictly under one is not scanned for secrets. Empty by default. A commit is still checked only in clones where /guardrails:setup apply install-git-hooks ran. Limits: README Option details.",
+      "title": "Dangerous-git allow-list",
+      "description": "Comma-separated forms permitted: push-force, push-lease-unsafe, push-delete, reset-hard, reset-soft-remote, clean-force, checkout-dot, restore-dot, checkout-force, local-partial-source, plus PowerShell ps-unparsable-* tokens (see README). Empty blocks all.",
       "default": ""
     },
-    "secret_pattern_detection_skip_gitignored": {
-      "type": "boolean",
-      "title": "Secret-pattern-detection skips gitignored files",
-      "description": "When true, a Write, Edit or NotebookEdit to a file its own repository ignores is not scanned for secrets. Off by default. A commit is still checked only in clones where /guardrails:setup apply install-git-hooks ran. Limits: README Option details.",
-      "default": false
-    },
-    "hardcoded_path_check_enabled": {
-      "type": "boolean",
-      "title": "Hardcoded-path-check guard",
-      "description": "Blocks writes containing hardcoded machine-specific paths. On by default.",
-      "default": true
+    "block_dangerous_git_unpinned_lease": {
+      "type": "string",
+      "title": "Unpinned lease push",
+      "description": "allow or block. allow, the default, lets block-dangerous-git pass a lease with no full commit id: --force-with-lease plus --force-if-includes, or an empty expect. block allows only --force-with-lease=<ref>:<full-sha>. Any other value acts as allow. Team-file layer: README Option details.",
+      "default": "allow"
     },
     "block_no_verify_enabled": {
       "type": "boolean",
-      "title": "Block-no-verify guard",
+      "title": "No-verify guard",
       "description": "Blocks git hook-bypass attempts: --no-verify, core.hooksPath=, and hook-manager env-var disables for a configurable set (lefthook, husky, pre-commit and simple-git-hooks by default). On by default.",
       "default": true
     },
     "block_no_verify_hook_manager_prefixes": {
       "type": "string",
-      "title": "Block-no-verify hook-manager prefixes",
+      "title": "Hook-manager prefixes",
       "description": "Comma-separated hook-manager env-var name prefixes block-no-verify treats as a bypass when set to 0 or false (e.g. lefthook,husky). Empty, the default, uses the built-in set: lefthook, husky, pre_commit, simple_git_hooks.",
       "default": ""
     },
-    "block_dangerous_git_enabled": {
+    "block_semicolon_chain_enabled": {
       "type": "boolean",
-      "title": "Block-dangerous-git guard",
-      "description": "Blocks irreversible git operations: push --force, reset --hard, clean -f, worktree-wide checkout or restore discards, an unsafe push --force-with-lease, and a clone or fetch from a local shallow or partial clone. On by default; the README's Option details define the unsafe lease.",
-      "default": true
-    },
-    "block_dangerous_git_allow": {
-      "type": "string",
-      "title": "Block-dangerous-git allow-list",
-      "description": "Comma-separated forms block-dangerous-git permits: push-force, push-lease-unsafe, push-delete, reset-hard, clean-force, checkout-dot, restore-dot, checkout-force, local-partial-source, plus the PowerShell ps-unparsable-* sink tokens the README's Option details list. Empty, the default, blocks all.",
-      "default": ""
-    },
-    "block_dangerous_git_unpinned_lease": {
-      "type": "string",
-      "title": "Unpinned force-with-lease push",
-      "description": "allow or block. allow, the default, lets block-dangerous-git pass a lease with no full commit id: --force-with-lease plus --force-if-includes, or an empty expect. block allows only --force-with-lease=<ref>:<full-sha>. Any other value acts as allow. Team-file layer: README Option details.",
-      "default": "allow"
-    },
-    "block_credential_read_enabled": {
-      "type": "boolean",
-      "title": "Block-credential-read guard",
-      "description": "Blocks a command whose output is a credential: git credential fill, gh auth token, a token-shaped variable echoed, and an interpreter (python -c, node -e) reading .env, .netrc, ~/.ssh/id_* or ~/.aws/credentials. cat is left to Read() deny rules. Off by default: precision below the bar.",
+      "title": "Semicolon-chain guard",
+      "description": "Blocks unconditional semicolon chaining before git commit, git push, or mutating gh pr subcommands (including through setup/producer stages like git add or echo |) so a failed preceding command does not commit or push anyway; use && instead. Off by default: it also stops harmless commands.",
       "default": false
     },
-    "block_credential_read_allow": {
+    "block_noncanonical_commit_enabled": {
+      "type": "boolean",
+      "title": "Noncanonical-commit guard",
+      "description": "Blocks git commit -m when the message holds a $ or a backtick the shell would expand (single-quote it, or pipe it via -F -); a plain message passes, multi-line included. On by default. Exempt: --amend, -C/-c, --fixup/--squash, -F <path>, and an in-progress merge or rebase.",
+      "default": true
+    },
+    "block_noncanonical_commit_allow": {
       "type": "string",
-      "title": "Block-credential-read allow-list",
-      "description": "Comma-separated families block-credential-read permits: credential-fill, gh-auth-token, env-echo, credential-file-read. Empty, the default, blocks all.",
+      "title": "Commit-form allow-list",
+      "description": "Comma-separated form tokens block-noncanonical-commit permits. The only token today is message-flag, which permits a -m message the shell would expand. Empty, the default, permits none.",
       "default": ""
+    },
+    "block_convention_gate_enabled": {
+      "type": "boolean",
+      "title": "Convention-violation guard",
+      "description": "Blocks a commit subject or gh pr create --title off the team pattern in docs/conventions/source-control.yaml, else source-control/commit-convention.yml, else the standards repository it names. On by default; with no pattern nothing is enforced. Same exemptions as block-noncanonical-commit.",
+      "default": true
+    },
+    "block_main_checkout_edit_enabled": {
+      "type": "boolean",
+      "title": "Main-checkout-edit guard",
+      "description": "Denies a Write, Edit or NotebookEdit to a file that is not git-ignored in a repository's main checkout while it is on the remote default branch (origin/HEAD), with the steps to make the edit in a worktree. Linked worktrees, other branches and a detached HEAD pass. Off by default; true turns it on.",
+      "default": false
     },
     "block_cross_domain_enabled": {
       "type": "boolean",
-      "title": "Block-cross-domain guard",
+      "title": "Cross-domain guard",
       "description": "Denies a Bash or PowerShell global git identity write (git config --global user.email and kin, a ~/.gitconfig write). In an identity domain (identity-domains.json) also denies naming another domain's path, using its marker, or gh/az without the domain's config dir. On by default.",
       "default": true
     },
@@ -108,7 +102,7 @@
     },
     "block_lane_pr_disable_auto_enabled": {
       "type": "boolean",
-      "title": "Block-lane-PR-disable-auto guard",
+      "title": "Lane-PR-disable-auto guard",
       "description": "Blocks gh pr merge --disable-auto, or the disablePullRequestAutoMerge mutation through gh api graphql, on a pull request the lanes App opened, and says to hold it with the do-not-merge label instead. A target it cannot read is blocked. On by default.",
       "default": true
     },
@@ -120,98 +114,140 @@
     },
     "block_fix_request_post_enabled": {
       "type": "boolean",
-      "title": "Block-fix-request-post guard",
+      "title": "Fix-request-post guard",
       "description": "Blocks an agent from posting the PR-fix lane fix request (a line starting \"PR-fix lane: please fix this finding\") to GitHub through gh, curl or a GitHub MCP write tool. Only the owner posts it, in the GitHub UI. On by default.",
       "default": true
     },
     "block_github_post_content_enabled": {
       "type": "boolean",
-      "title": "Block-github-post-content guard",
-      "description": "Blocks a Bash or PowerShell gh or curl command whose GitHub post body holds a secret or a hardcoded machine path, using the secret-pattern-detection and hardcoded-path-check patterns; their options also turn off their half here. On by default.",
+      "title": "GitHub-post-content guard",
+      "description": "Blocks a Bash or PowerShell gh or curl command whose GitHub post body holds a secret, hardcoded machine path, internal triage heading (such as suspectedBugs), or term in block_github_post_content_blocked_terms. On by default.",
       "default": true
+    },
+    "block_github_post_content_blocked_terms": {
+      "type": "string",
+      "title": "GitHub post blocked terms",
+      "description": "Comma-separated terms (e.g. private repo or host names) refused in GitHub post bodies targeting non-matching repos, on top of secrets, machine paths, and triage headings. Skipped when target repo matches a term. Empty by default; also reads GUARDRAILS_PRIVATE_REPO_NAMES.",
+      "default": ""
     },
     "block_body_format_violation_enabled": {
       "type": "boolean",
-      "title": "Block-body-format-violation guard",
+      "title": "Body-format guard",
       "description": "Blocks gh pr create, gh pr edit with a body, gh issue create, or a GitHub MCP pull request write or issue create whose body breaks the format the target repository declares in docs/conventions/source-control.yaml; a repository that declares none is not judged. On by default.",
       "default": true
     },
-    "block_windows_drive_tmp_enabled": {
-      "type": "boolean",
-      "title": "Block-Windows-drive-tmp guard",
-      "description": "Blocks writes to a Windows drive-root temp path (/tmp, C:\\tmp, \\tmp, /c/tmp) that resolves to <drive>:\\tmp instead of %TEMP%, in shell commands and Write/Edit file paths alike. On by default. The Git for Windows exception is in the README's Option details.",
-      "default": true
-    },
-    "block_exported_msys_pathconv_enabled": {
-      "type": "boolean",
-      "title": "Block-exported-MSYS-pathconv guard",
-      "description": "Blocks a leaking MSYS path-conversion suppressor on Windows: an exported MSYS_NO_PATHCONV or MSYS2_ARG_CONV_EXCL, or one prefixed on a child shell (MSYS_NO_PATHCONV=1 bash -c ...). On by default. What it does not match is in the README's Option details.",
-      "default": true
-    },
-    "block_cd_prefix_enabled": {
-      "type": "boolean",
-      "title": "Block-cd-prefix guard",
-      "description": "Denies a Bash command that opens with cd <path> followed by &&, ; or a newline and then runs git or writes to a relative path, with the reason to use git -C <abs path>. cd . and a cd to the current directory pass. Also states this rule to each subagent at its start. On by default.",
-      "default": true
-    },
-    "block_main_checkout_edit_enabled": {
-      "type": "boolean",
-      "title": "Block-main-checkout-edit guard",
-      "description": "Denies a Write, Edit or NotebookEdit to a file that is not git-ignored in a repository's main checkout while it is on the remote default branch (origin/HEAD), with the steps to make the edit in a worktree. Linked worktrees, other branches and a detached HEAD pass. Off by default; true turns it on.",
-      "default": false
-    },
-    "block_foreground_wait_enabled": {
-      "type": "boolean",
-      "title": "Block-foreground-wait guard",
-      "description": "Moves a foreground Bash command that waits with an until loop or a --watch flag to the background (run_in_background). Denies it where that cannot apply, such as an injected skill command, and when it runs gh or monitor-poll.sh. A call with run_in_background set to true passes. On by default.",
-      "default": true
-    },
-    "block_foreground_wait_script_runners": {
-      "type": "string",
-      "title": "Block-foreground-wait script runners",
-      "description": "Comma-separated command words that pass the arguments after -- to the script they run, so block-foreground-wait still finds a --watch there (npm test -- --watch). Any other command stops the scan at --. Empty stops every scan at --.",
-      "default": "npm,pnpm,yarn,bun,npx"
-    },
     "block_pr_poller_enabled": {
       "type": "boolean",
-      "title": "Block-pr-poller guard",
-      "description": "Denies a Monitor or background Bash loop that sleeps and polls a pull request, a gh event listen on one without the monitor's full event set, gh pr checks --watch, and gh run watch under -i 90, pointing at /source-control:pull-request monitor. monitor-poll.sh passes. On by default.",
+      "title": "PR-poller guard",
+      "description": "Denies a Monitor or Bash (foreground or background) loop that sleeps and polls a pull request, a gh event listen on one without the monitor's full event set, gh pr checks --watch, and gh run watch under -i 90, pointing at /source-control:pull-request monitor. monitor-poll.sh passes. On by default.",
       "default": true
     },
     "block_root_delete_target_enabled": {
       "type": "boolean",
-      "title": "Block-root-delete-target guard",
+      "title": "Root-delete-target guard",
       "description": "Blocks a recursive delete (rm, Remove-Item, rd /s) of a filesystem, home, drive or UNC root, an empty or bare-variable operand, a protected tree (.git, repo or worktree root, ~/.claude, other sessions' scratchpads), or a path outside the repo, temp, the scratchpad and allowed roots. On by default.",
       "default": true
     },
     "block_root_delete_target_allowed_roots": {
       "type": "string",
-      "title": "Block-root-delete-target allowed roots",
+      "title": "Root-delete allowed roots",
       "description": "Comma-separated absolute directories; a recursive delete passes when its real path is strictly under one. An entry like D:/worktrees/.tmp-* allows only direct children whose name extends that prefix. Empty by default; adds to the temp roots and scratchpad. Limits: README Option details.",
       "default": ""
     },
     "block_root_delete_target_protected_trees": {
       "type": "string",
-      "title": "Block-root-delete-target protected trees",
+      "title": "Root-delete protected trees",
       "description": "Comma-separated absolute directories a recursive delete never removes, even under the repo or an allowed root: the directory, anything under it, and a directory holding it are refused. Empty by default; adds to the built-in protected trees. Limits: README Option details.",
       "default": ""
     },
-    "block_noncanonical_commit_enabled": {
+    "secret_pattern_detection_enabled": {
       "type": "boolean",
-      "title": "Block-noncanonical-commit guard",
-      "description": "Blocks git commit -m when the message holds a $ or a backtick the shell would expand (single-quote it, or pipe it via -F -); a plain message passes, multi-line included. On by default. Exempt: --amend, -C/-c, --fixup/--squash, -F <path>, and an in-progress merge or rebase.",
+      "title": "Secret-pattern guard",
+      "description": "Blocks writes containing high-confidence secret or credential patterns. On by default.",
       "default": true
     },
-    "block_noncanonical_commit_allow": {
+    "secret_pattern_detection_allowed_roots": {
       "type": "string",
-      "title": "Block-noncanonical-commit allow-list",
-      "description": "Comma-separated form tokens block-noncanonical-commit permits. The only token today is message-flag, which permits a -m message the shell would expand. Empty, the default, permits none.",
+      "title": "Secret-scan allowed roots",
+      "description": "Comma-separated absolute directories; a Write, Edit or NotebookEdit whose real path is strictly under one is not scanned for secrets. Empty by default. A commit is still checked only in clones where /guardrails:setup apply install-git-hooks ran. Limits: README Option details.",
       "default": ""
     },
-    "block_convention_gate_enabled": {
+    "secret_pattern_detection_skip_gitignored": {
       "type": "boolean",
-      "title": "Block-convention-violation guard",
-      "description": "Blocks a commit subject or gh pr create --title off the team-tracked pattern in docs/conventions/source-control.yaml, else docs/conventions/source-control/commit-convention.yml. On by default; with no tracked or personal pattern nothing is enforced. Same exemptions as block-noncanonical-commit.",
+      "title": "Secret scan skips gitignored",
+      "description": "When true, a Write, Edit or NotebookEdit to a file its own repository ignores is not scanned for secrets. Off by default. A commit is still checked only in clones where /guardrails:setup apply install-git-hooks ran. Limits: README Option details.",
+      "default": false
+    },
+    "block_credential_read_enabled": {
+      "type": "boolean",
+      "title": "Credential-read guard",
+      "description": "Blocks a command whose output is a credential: git credential fill, gh auth token, a token-shaped variable echoed, recursive reg query /s dumps of broad or auth hives, and an interpreter reading .env, .netrc, ~/.ssh/id_* or ~/.aws/credentials. Off by default: precision below the bar.",
+      "default": false
+    },
+    "block_credential_read_allow": {
+      "type": "string",
+      "title": "Credential-read allow-list",
+      "description": "Comma-separated families block-credential-read permits: credential-fill, gh-auth-token, env-echo, credential-file-read, registry-secret-dump. Empty, the default, blocks all.",
+      "default": ""
+    },
+    "hardcoded_path_check_enabled": {
+      "type": "boolean",
+      "title": "Hardcoded-path guard",
+      "description": "Blocks writes containing hardcoded machine-specific paths. On by default.",
+      "default": true
+    },
+    "block_remote_exec_enabled": {
+      "type": "boolean",
+      "title": "Remote-exec guard",
+      "description": "Blocks remote execution: npx package runs without --no-install or --no (except --version, --help, or packages in block_remote_exec_allow) and curl or wget piped directly into a stdin-reading shell. Off by default to avoid blocking sibling plugin npx workflows.",
+      "default": false
+    },
+    "block_remote_exec_allow": {
+      "type": "string",
+      "title": "Remote-exec allow-list",
+      "description": "Comma-separated npm packages (name or exact name@version, e.g. ctx7,ccusage,playwright) permitted to run via npx without --no-install or --no (not with --registry or --call). Empty by default; curl/wget pipe-to-shell is always blocked when on.",
+      "default": ""
+    },
+    "block_cd_prefix_enabled": {
+      "type": "boolean",
+      "title": "Cd-prefix guard",
+      "description": "Denies a Bash command that opens with cd <path> followed by &&, ; or a newline and then runs git or writes to a relative path, with the reason to use git -C <abs path>. cd . and a cd to the current directory pass. Also states this rule to each subagent at its start. Off by default; true turns it on.",
+      "default": false
+    },
+    "block_foreground_wait_enabled": {
+      "type": "boolean",
+      "title": "Foreground-wait guard",
+      "description": "Moves a foreground Bash command that waits with an until loop or a --watch flag to the background (run_in_background). Denies it where that cannot apply, such as an injected skill command, and when it runs gh or monitor-poll.sh. A call with run_in_background set to true passes. On by default.",
+      "default": true
+    },
+    "block_foreground_wait_script_runners": {
+      "type": "string",
+      "title": "Foreground-wait runners",
+      "description": "Comma-separated command words that pass the arguments after -- to the script they run, so block-foreground-wait still finds a --watch there (npm test -- --watch). Any other command stops the scan at --. Empty stops every scan at --.",
+      "default": "npm,pnpm,yarn,bun,npx"
+    },
+    "warn_plugin_cache_walk_enabled": {
+      "type": "boolean",
+      "title": "Plugin-cache-walk guard",
+      "description": "Warns, never blocks, when a Bash or PowerShell grep -r, rg, find or du walks the whole plugin cache (the plugins directory, its cache, or a marketplace or plugin directory in it) instead of one installed version, pointing at Grep or Glob rooted there. On by default.",
+      "default": true
+    },
+    "connected_page_guard_enabled": {
+      "type": "boolean",
+      "title": "Connected-page guard",
+      "description": "Runs the PreToolUse hook that denies an Artifact publish of an HTML page whose content security policy names a loopback connect-src. On by default. Turn off to allow publishing such a page.",
+      "default": true
+    },
+    "block_windows_drive_tmp_enabled": {
+      "type": "boolean",
+      "title": "Windows-drive-tmp guard",
+      "description": "Blocks writes to a Windows drive-root temp path (/tmp, C:\\tmp, \\tmp, /c/tmp) that resolves to <drive>:\\tmp instead of %TEMP%, in shell commands and Write/Edit file paths alike. On by default. The Git for Windows exception is in the README's Option details.",
+      "default": true
+    },
+    "block_exported_msys_pathconv_enabled": {
+      "type": "boolean",
+      "title": "Exported-MSYS-pathconv guard",
+      "description": "Blocks a leaking MSYS path-conversion suppressor on Windows: an exported MSYS_NO_PATHCONV or MSYS2_ARG_CONV_EXCL, or one prefixed on a child shell (MSYS_NO_PATHCONV=1 bash -c ...). On by default. What it does not match is in the README's Option details.",
       "default": true
     },
     "git_hooks_notice_enabled": {
@@ -220,23 +256,11 @@
       "description": "At session start, names /guardrails:setup apply install-git-hooks once when this clone lacks a guardrails git-hook entry or holds a drifted one; a declined entry stays quiet. Turning it off also silences the session-start notice that jq is missing. On by default.",
       "default": true
     },
-    "workflow_resilience_check_enabled": {
+    "git_hooks_auto_refresh": {
       "type": "boolean",
-      "title": "Workflow-resilience-check guard",
-      "description": "Advises on Workflow fan-out with no wave cap of its own; never blocks. Off by default: a behavioral-class prose injector, held off by the instruction-economy evidence gate. Set true to turn it on.",
+      "title": "Git-hook auto-refresh",
+      "description": "Automatically refreshes local git-hook copies at session start when every entry for this plugin is stale and older than the running plugin. Off by default. Rewrites the shared local hooks directory for every worktree of the clone; never overwrites modified or declined entries.",
       "default": false
-    },
-    "flag_commit_pr_skill_bypass_enabled": {
-      "type": "boolean",
-      "title": "Flag-commit-PR-skill-bypass guard",
-      "description": "Advises when a direct gh pr create bypasses the source-control pull-request skill; never blocks. Off by default: a behavioral-class prose injector, held off by the instruction-economy evidence gate. Set true to turn it on.",
-      "default": false
-    },
-    "warn_plugin_cache_walk_enabled": {
-      "type": "boolean",
-      "title": "Warn-plugin-cache-walk guard",
-      "description": "Warns, never blocks, when a Bash or PowerShell grep -r, rg, find or du walks the whole plugin cache (the plugins directory, its cache, or a marketplace or plugin directory in it) instead of one installed version, pointing at Grep or Glob rooted there. On by default.",
-      "default": true
     },
     "settings_write_ask_enabled": {
       "type": "boolean",
@@ -244,11 +268,17 @@
       "description": "Runs the PreToolUse hook that denies Write, Edit, and NotebookEdit calls aimed at a Claude Code settings file, so the owner makes the change. On by default. Shell writes and files rendered into place are outside its matcher.",
       "default": true
     },
-    "connected_page_guard_enabled": {
+    "subagent_start_enabled": {
       "type": "boolean",
-      "title": "Connected-page guard",
-      "description": "Runs the PreToolUse hook that denies an Artifact publish of an HTML page whose content security policy names a loopback connect-src. On by default. Turn off to allow publishing such a page.",
+      "title": "Subagent-start shell context",
+      "description": "Injects guardrails shell discipline context at SubagentStart (one command per call, literal absolute paths, no parallel destructive batches, no foreground until loops). On by default; set to false to skip injecting context into subagents.",
       "default": true
+    },
+    "deny_on_crash": {
+      "type": "string",
+      "title": "Guards that deny on crash",
+      "description": "Comma-separated guard names (e.g. block-dangerous-git) whose crash denies the tool call instead of allowing it with the guard-did-not-run notice. Empty, the default, lets every crashed guard allow with the notice. An unknown name is reported and ignored. Team-file layer: README Option details.",
+      "default": ""
     },
     "stdin_read_timeout": {
       "type": "number",
@@ -259,24 +289,12 @@
     },
     "shfmt_parse_timeout_seconds": {
       "type": "number",
-      "title": "Shfmt parse timeout",
+      "title": "Shfmt timeout (seconds)",
       "description": "Seconds the Bash guards wait for shfmt to read one command before they refuse the call. Default 5; left unset on Windows, 15. A value over 15 counts as 15, and a hook row with a shorter timeout of its own lowers it further.",
       "default": 5,
       "min": 1,
       "max": 15
-    },
-    "deny_on_crash": {
-      "type": "string",
-      "title": "Guards that deny the call when they crash",
-      "description": "Comma-separated guard names (e.g. block-dangerous-git) whose crash denies the tool call instead of allowing it with the guard-did-not-run notice. Empty, the default, lets every crashed guard allow with the notice. An unknown name is reported and ignored. Team-file layer: README Option details.",
-      "default": ""
-    },
-    "git_hooks_auto_refresh": {
-      "type": "boolean",
-      "title": "Git-hook auto-refresh",
-      "description": "Automatically refreshes local git-hook copies at session start when every entry for this plugin is stale and older than the running plugin. Off by default. Rewrites the shared local hooks directory for every worktree of the clone; never overwrites modified or declined entries.",
-      "default": false
     }
   },
-  "version": "8.3.9"
+  "version": "10.3.0"
 }

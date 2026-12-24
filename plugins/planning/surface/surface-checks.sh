@@ -15,7 +15,7 @@ bad() {
 }
 
 declare -A PARTS=([main]="ab e live" [page]="page" ["ui-c"]="c" ["ui-c-listen"]="c_listen" ["ui-c-ledger"]="c_ledger" [journey]="journey")
-declare -A CHECKS=([ab]=98 [c]=176 [c_listen]=21 [c_ledger]=10 [e]=30 [journey]=237 [live]=18 [page]=135)
+declare -A CHECKS=([ab]=98 [c]=176 [c_listen]=21 [c_ledger]=10 [e]=30 [journey]=237 [live]=18 [page]=138)
 part=main
 case "$#:${1:-}" in
   0:) ;;
@@ -38,7 +38,7 @@ fi
 cd "$here" || exit 1
 if [[ "$part" == main || "$part" == all ]]; then
   files=()
-  for f in interview_server.py round.py round.sh watch.sh wake.sh index.html exporters.py schema.py schema/*.schema.json tests/*.js; do
+  for f in interview_server.py interview_store.py interview_responses.py interview_state.py file_replace.py round.py round.sh watch.sh wake.sh index.html exporters.py schema.py schema/*.schema.json tests/*.js; do
     [[ -f "$f" ]] && files+=("$f")
   done
 
@@ -108,9 +108,9 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
   pw() { (cd "$tmp" && TMPDIR="$tmp/b" playwright-cli -s="$session" "$@"); } # prereq-ok: test-only, run by the surface-*.test.sh suites
   finish() {
     pw close >/dev/null 2>&1
-    for xd in "$d" "$c" "$e" "$j" "$g"; do bash "$here/round.sh" --dir "$xd" stop >/dev/null 2>&1; done
-    for xd in "${pg:-}" "${sd:-}"; do [[ -z "$xd" ]] || bash "$here/round.sh" --dir "$xd" stop >/dev/null 2>&1; done
-    for xd in "$tmp/x9" "$tmp/x10"; do [[ ! -d "$xd" ]] || bash "$here/round.sh" --dir "$xd" stop >/dev/null 2>&1; done
+    for xd in "$d" "$c" "$e" "$j" "$g" "${pg:-}" "${sd:-}" "$tmp/x9" "$tmp/x10"; do
+      [[ ! -d "$xd" ]] || bash "$here/round.sh" --dir "$xd" stop >/dev/null 2>&1
+    done
     case "$tmp" in
       */iv-surface.*) rm -rf -- "$tmp" ;;
       *) ;;
@@ -124,7 +124,17 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     printf '%s' "$3" >"$2"
     bash "$here/round.sh" --dir "$1" apply --file "$2"
   }
+  apply_op() { rapply "$1" "$1/ops/$2.json" "$3" >/dev/null || bad "$4"; }
+  drain() {
+    local s
+    read -r -a s <<<"$(unhandled "$1")"
+    [[ "${#s[@]}" -eq 0 ]] || bash "$here/round.sh" --dir "$1" handle --seq "${s[@]}" >/dev/null
+  }
   port_of() { sed -n 's/^PORT=//p' "$1/.interview-session.env" | tr -d '\r'; }
+  serve() {
+    bash "$here/round.sh" --dir "$1" ensure-running --port 0 >/dev/null
+    port_of "$1"
+  }
   leave_and_stop() {
     pw goto about:blank >/dev/null 2>&1
     bash "$here/round.sh" --dir "$1" stop >/dev/null 2>&1
@@ -133,6 +143,18 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     local start=$SECONDS
     pw run-code --filename "$(script_path "$1")" >"$2" 2>&1
     echo "$((SECONDS - start))" >"$2.secs"
+  }
+  page_script() {
+    printf 'async page => { const prelude =\n'
+    cat tests/prelude.js
+    printf '; return (\n'
+    cat "tests/$1.js"
+    printf ')(page); }\n'
+  }
+  run_ui() {
+    local test=$1 ui_port=$2 stem=$3 phase=${4:-}
+    page_script "$test" | sed "s/__PORT__/$ui_port/; s/__PHASE__/$phase/" >"$tmp/$stem.js"
+    run_code "$tmp/$stem.js" "$tmp/$stem.out"
   }
   if [[ "$part" == journey || "$part" == main || "$part" == page ]]; then
     PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0 pw open >/dev/null 2>&1
@@ -144,14 +166,10 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     mkdir -p "$d"
     cp tests/fixtures/questions.json tests/fixtures/responses.json "$d/"
     bash "$here/round.sh" --dir "$d" add-round --file tests/round-d3.json --round 4 >/dev/null
-    bash "$here/round.sh" --dir "$d" ensure-running --port 0 >/dev/null
-    port=$(port_of "$d")
-    for s in ui_a ui_b; do
-      sed "s/__PORT__/$port/" "tests/$s.js" >"$tmp/$s.js"
-    done
-    run_code "$tmp/ui_a.js" "$tmp/ui_a.out"
+    port=$(serve "$d")
+    run_ui ui_a "$port" ui_a
     rapply "$d" "$tmp/ab-n2.json" '{"ops": [{"op": "revise", "id": "N2", "rec": "Yes. Changed by Claude after you started.", "affects": "none", "keepAlternatives": true, "force": true}]}' >/dev/null
-    run_code "$tmp/ui_b.js" "$tmp/ui_b.out"
+    run_ui ui_b "$port" ui_b
     grade ui_a "$tmp/ui_a.out"
     grade ui_b "$tmp/ui_b.out"
   }
@@ -172,19 +190,15 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     CLAUDE_PROJECT_DIR="$repo" bash "$here/round.sh" --dir "$c" ensure-running --port 0 --emoji-markers true \
       --user-settings tests/fixtures/ui_c/user-settings.json >/dev/null
     cport=$(port_of "$c")
-    for n in 1 2 3; do
-      sed "s/__PORT__/$cport/; s/__PHASE__/$n/" tests/ui_c.js >"$tmp/ui_c$n.js"
-    done
-    run_code "$tmp/ui_c1.js" "$tmp/ui_c1.out"
+    run_ui ui_c "$cport" ui_c1 1
     rapply "$c" "$tmp/c-revise-a2.json" '{"ops": [{"op": "revise", "id": "A2", "rec": "Yes, batch two, changed by Claude.", "affects": "none", "keepAlternatives": true, "force": true}]}' >/dev/null
     rapply "$c" "$tmp/c-revise-q1.json" '{"ops": [{"op": "revise", "id": "Q1", "commits": ["Uses a private cache", "Runs on every commit"], "force": true}]}' >/dev/null
     rapply "$c" "$tmp/c-revise-p2.json" '{"ops": [{"op": "revise", "id": "P2", "alternatives": ["a:No", "c:Never"], "force": true}]}' >/dev/null
     rapply "$c" "$tmp/c-revise-p1.json" '{"ops": [{"op": "revise", "id": "P1", "rec": "Yes, the upstream step, revised.", "affects": "none", "keepAlternatives": true, "force": true}]}' >/dev/null
     rapply "$c" "$tmp/revising.json" '{"ops": [{"op": "revising-by-claude", "ids": ["Q3"], "why": "auditing the cache choice"}]}' >/dev/null 2>&1
     bash "$here/round.sh" --dir "$c" ensure-running --emoji-markers false >/dev/null
-    run_code "$tmp/ui_c2.js" "$tmp/ui_c2.out"
-    read -r -a seqs <<<"$(unhandled)"
-    [[ "${#seqs[@]}" -gt 0 ]] && bash "$here/round.sh" --dir "$c" handle --seq "${seqs[@]}" >/dev/null
+    run_ui ui_c "$cport" ui_c2 2
+    drain "$c"
     (
       for _ in $(seq 1 40); do
         read -r -a late <<<"$(unhandled)"
@@ -197,7 +211,7 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
       done
     ) >/dev/null 2>&1 &
     handler=$!
-    run_code "$tmp/ui_c3.js" "$tmp/ui_c3.out"
+    run_ui ui_c "$cport" ui_c3 3
     wait "$handler" 2>/dev/null
     for n in 1 2 3; do grade "ui_c.$n" "$tmp/ui_c$n.out"; done
   }
@@ -205,23 +219,18 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
   group_c_listen() {
     mkdir -p "$e"
     cp tests/fixtures/ui_d/questions.json tests/fixtures/ui_d/responses.json "$e/"
-    bash "$here/round.sh" --dir "$e" ensure-running --port 0 >/dev/null
-    eport=$(port_of "$e")
-    sed "s/__PORT__/$eport/; s/__PHASE__/4/" tests/ui_c.js >"$tmp/ui_c4.js"
-    run_code "$tmp/ui_c4.js" "$tmp/ui_c4.out"
+    eport=$(serve "$e")
+    run_ui ui_c "$eport" ui_c4 4
     for r in interview-3:3 design-1:1; do
       bash "$here/round.sh" --dir "$e" add-round --file "tests/fixtures/ui_d/round-${r%:*}.json" --round "${r#*:}" >/dev/null ||
         bad "ui_c.5: add-round ${r%:*} refused"
     done
-    sed "s/__PORT__/$eport/; s/__PHASE__/5/" tests/ui_c.js >"$tmp/ui_c5.js"
-    run_code "$tmp/ui_c5.js" "$tmp/ui_c5.out"
+    run_ui ui_c "$eport" ui_c5 5
 
     f="$tmp/f3"
     mkdir -p "$f"
     cp tests/fixtures/ui_d/questions.json "$f/"
-    bash "$here/round.sh" --dir "$f" ensure-running --port 0 >/dev/null
-    fport=$(port_of "$f")
-    sed "s/__PORT__/$fport/; s/__PHASE__/6/" tests/ui_c.js >"$tmp/ui_c6.js"
+    fport=$(serve "$f")
     (
       for _ in $(seq 1 120); do
         if grep -q '"watcher": *"w1"' <<<"$(curl -fs "http://127.0.0.1:$fport/api/state")"; then
@@ -234,7 +243,7 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
       done
     ) >/dev/null 2>&1 &
     handler=$!
-    run_code "$tmp/ui_c6.js" "$tmp/ui_c6.out"
+    run_ui ui_c "$fport" ui_c6 6
     wait "$handler" 2>/dev/null
     leave_and_stop "$f"
     for n in 4 5 6; do grade "ui_c.$n" "$tmp/ui_c$n.out"; done
@@ -244,12 +253,9 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     sd="$tmp/s3"
     mkdir -p "$sd"
     cp tests/fixtures/ui_d/questions.json "$sd/"
-    bash "$here/round.sh" --dir "$sd" ensure-running --port 0 >/dev/null
-    sport=$(port_of "$sd")
-    sed "s/__PORT__/$sport/; s/__PHASE__/7/" tests/ui_c.js >"$tmp/ui_c7.js"
-    run_code "$tmp/ui_c7.js" "$tmp/ui_c7.out"
-    read -r -a seqs <<<"$(unhandled "$sd")"
-    [[ "${#seqs[@]}" -gt 0 ]] && bash "$here/round.sh" --dir "$sd" handle --seq "${seqs[@]}" >/dev/null
+    sport=$(serve "$sd")
+    run_ui ui_c "$sport" ui_c7 7
+    drain "$sd"
     printf '%s' '{"id": "D2", "group": "base", "stage": "interview", "short": "Again", "title": "Should the step run now?", "recommendation": "Yes.", "dependsOn": [], "commits": [], "alternatives": [{"key": "a", "text": "No"}, {"key": "b", "text": "Later"}]}' >"$tmp/s3-d2.json"
     bash "$here/round.sh" --dir "$sd" add --file "$tmp/s3-d2.json" --supersedes D1 >/dev/null || bad "ui_c.8: add --supersedes D1 refused"
     bash "$here/round.sh" --dir "$sd" export-ledger --out "$tmp/s3-ledger.md" >/dev/null || bad "ui_c.8: export-ledger refused"
@@ -257,7 +263,7 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
 rows = [l.split(" | ") for l in open(sys.argv[1], encoding="utf-8") if l.startswith("- Q") and " | " in l]
 live = [r for r in rows if r[1] != "withdrawn"]
 print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in live), **{r[4].split("]")[0].lstrip("["): r[1] for r in rows}}))' "$tmp/s3-ledger.md")
-    sed "s/__PORT__/$sport/; s/__PHASE__/8/; s/__LEDGER__/$ledger/" tests/ui_c.js >"$tmp/ui_c8.js"
+    page_script ui_c | sed "s/__PORT__/$sport/; s/__PHASE__/8/; s/__LEDGER__/$ledger/" >"$tmp/ui_c8.js"
     run_code "$tmp/ui_c8.js" "$tmp/ui_c8.out"
     leave_and_stop "$sd"
 
@@ -265,11 +271,9 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
       x="$tmp/x$n"
       mkdir -p "$x"
       cp "tests/fixtures/ui_f/questions-$n.json" "$x/questions.json"
-      bash "$here/round.sh" --dir "$x" ensure-running --port 0 >/dev/null
+      xport=$(serve "$x")
       rapply "$x" "$tmp/restate$n.json" '{"ops": [{"op": "restate", "sections": {"goal": "Ship the build step."}}]}' >/dev/null || bad "ui_c.$n: restate refused"
-      xport=$(port_of "$x")
-      sed "s/__PORT__/$xport/; s/__PHASE__/$n/" tests/ui_c.js >"$tmp/ui_c$n.js"
-      run_code "$tmp/ui_c$n.js" "$tmp/ui_c$n.out"
+      run_ui ui_c "$xport" "ui_c$n" "$n"
       leave_and_stop "$x"
     done
     for n in 7 8 9 10; do grade "ui_c.$n" "$tmp/ui_c$n.out"; done
@@ -278,10 +282,8 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
   group_e() {
     mkdir -p "$g"
     cp tests/fixtures/ui_e/questions.json "$g/"
-    bash "$here/round.sh" --dir "$g" ensure-running --port 0 >/dev/null
-    gport=$(port_of "$g")
-    sed "s/__PORT__/$gport/" tests/ui_e.js >"$tmp/ui_e.js"
-    run_code "$tmp/ui_e.js" "$tmp/ui_e.out"
+    gport=$(serve "$g")
+    run_ui ui_e "$gport" ui_e
     leave_and_stop "$g"
     grade ui_e "$tmp/ui_e.out"
   }
@@ -305,9 +307,6 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
     jtime setup bash "$here/round.sh" --dir "$j" add-round --file tests/fixtures/journey/round1.json --round 1 >/dev/null
     jtime setup bash "$here/round.sh" --dir "$j" ensure-running --port 0 >/dev/null
     jport=$(port_of "$j")
-    for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-      sed "s/__PORT__/$jport/; s/__PHASE__/$n/" tests/ui_journey.js >"$tmp/uj$n.js"
-    done
     jhandle() {
       local s
       read -r -a s <<<"$(unhandled "$j")"
@@ -317,7 +316,7 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
       printf '%s' "$2" >"$j/ops/$1.json"
       jtime apply "$py" -m round --dir "$j" apply --file "$j/ops/$1.json" >/dev/null || bad "journey: ops $1 refused"
     }
-    jrun() { run_code "$tmp/uj$1.js" "$tmp/uj$1.out"; }
+    jrun() { run_ui ui_journey "$jport" "uj$1" "$1"; }
     jrun 1
     jhandle
     japply a '{"ops": [{"op": "reply", "id": "Q4", "text": "Slow means over five minutes per run."}, {"op": "context", "percent": 78, "zone": "amber"}]}'
@@ -411,7 +410,7 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
     [[ "$(port_of "$j")" == "$jport" ]] || bad "journey: stop then ensure-running changed the port"
     jrun 20
     leave_and_stop "$j"
-    for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do grade "ui_journey.$n" "$tmp/uj$n.out"; done
+    for n in $(seq 1 20); do grade "ui_journey.$n" "$tmp/uj$n.out"; done
     local k line=""
     for k in setup apply handle sleep restart; do
       line+=" $k ${jms[$k]:-?}ms/${jcount[$k]:-0}"
@@ -424,24 +423,20 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
     mkdir -p "$l/ops"
     cp tests/fixtures/journey/questions.json tests/fixtures/journey/responses.json "$l/"
     bash "$here/round.sh" --dir "$l" add-round --file tests/fixtures/journey/round1.json --round 1 >/dev/null
-    bash "$here/round.sh" --dir "$l" ensure-running --port 0 >/dev/null
-    lport=$(port_of "$l")
-    for n in 1 2 3 4 5 6; do
-      sed "s/__PORT__/$lport/; s/__PHASE__/$n/" tests/ui_live.js >"$tmp/ul$n.js"
-    done
-    lrun() { run_code "$tmp/ul$1.js" "$tmp/ul$1.out"; }
+    lport=$(serve "$l")
+    lrun() { run_ui ui_live "$lport" "ul$1" "$1"; }
     lrun 1
-    rapply "$l" "$l/ops/a.json" '{"ops": [{"op": "reply", "id": "Q1", "text": "Narrowed.", "rec": "Yes, but only for tagged releases.", "why": "Pushes are too noisy.", "affects": "none", "keepAlternatives": true}]}' >/dev/null || bad "live: reply op refused"
+    apply_op "$l" a '{"ops": [{"op": "reply", "id": "Q1", "text": "Narrowed.", "rec": "Yes, but only for tagged releases.", "why": "Pushes are too noisy.", "affects": "none", "keepAlternatives": true}]}' "live: reply op refused"
     lrun 2
-    rapply "$l" "$l/ops/r1.json" '{"ops": [{"op": "revise", "id": "Q1", "rec": "Yes, every push on main and every tag.", "alternatives": ["a:Only on tags", "b:Only by hand"], "affects": "none", "force": true}]}' >/dev/null || bad "live: revise refused"
+    apply_op "$l" r1 '{"ops": [{"op": "revise", "id": "Q1", "rec": "Yes, every push on main and every tag.", "alternatives": ["a:Only on tags", "b:Only by hand"], "affects": "none", "force": true}]}' "live: revise refused"
     lrun 3
-    rapply "$l" "$l/ops/b.json" '{"ops": [{"op": "record-terminal", "id": "Q2", "decision": "accept"}]}' >/dev/null || bad "live: record-terminal op refused"
+    apply_op "$l" b '{"ops": [{"op": "record-terminal", "id": "Q2", "decision": "accept"}]}' "live: record-terminal op refused"
     read -r -a ls <<<"$(unhandled "$l")"
     [[ "${#ls[@]}" -gt 0 ]] || bad "live: the page's accept left no event to handle"
-    rapply "$l" "$l/ops/c.json" '{"ops": [{"op": "handle", "seqs": ['"${ls[*]// /, }"']}]}' >/dev/null || bad "live: handle op refused"
+    apply_op "$l" c '{"ops": [{"op": "handle", "seqs": ['"${ls[*]// /, }"']}]}' "live: handle op refused"
     lrun 4
     lrun 5
-    rapply "$l" "$l/ops/r3.json" '{"ops": [{"op": "revise", "id": "Q3", "title": "Should the build cache its dependencies between runs?", "short": "Dependency cache", "force": true}]}' >/dev/null || bad "live: title and short revise refused"
+    apply_op "$l" r3 '{"ops": [{"op": "revise", "id": "Q3", "title": "Should the build cache its dependencies between runs?", "short": "Dependency cache", "force": true}]}' "live: title and short revise refused"
     grep -qE 'open: .*Q3 |Q3 .*to confirm' <<<"$(bash "$here/round.sh" --dir "$l" status)" && bad "live: status lists Q3 open or to confirm after the title and short revise"
     lrun 6
     leave_and_stop "$l"
@@ -453,17 +448,12 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
     mkdir -p "$pg/ops"
     cp tests/fixtures/journey/questions.json tests/fixtures/journey/responses.json "$pg/"
     bash "$here/round.sh" --dir "$pg" add-round --file tests/fixtures/ui_page/round.json --round 1 >/dev/null || bad "page: add-round refused"
-    bash "$here/round.sh" --dir "$pg" ensure-running --port 0 >/dev/null
-    gport=$(port_of "$pg")
-    gphases=27
-    for n in $(seq 1 "$gphases"); do
-      sed "s/__PORT__/$gport/; s/__PHASE__/$n/" tests/ui_page.js >"$tmp/up$n.js"
-    done
-    grun() { run_code "$tmp/up$1.js" "$tmp/up$1.out"; }
+    gport=$(serve "$pg")
+    grun() { run_ui ui_page "$gport" "up$1" "$1"; }
     grevn=0
     grev() {
       grevn=$((grevn + 1))
-      rapply "$pg" "$pg/ops/rev$grevn.json" '{"ops": [{"op": "revise", "id": "'"$1"'", '"$2"', "affects": "none", "keepAlternatives": true, "force": true}]}' >/dev/null || bad "page: revise $1 refused"
+      apply_op "$pg" "rev$grevn" '{"ops": [{"op": "revise", "id": "'"$1"'", '"$2"', "affects": "none", "keepAlternatives": true, "force": true}]}' "page: revise $1 refused"
     }
     grun 1
     grev Q1 '"rec": "Ship it on Tuesday. Watch the error logs for a week after."'
@@ -475,63 +465,63 @@ print(json.dumps({"live": len(live), "answered": sum(r[1] == "answered" for r in
     grun 5
     grun 6
     read -r -a gs <<<"$(unhandled "$pg")"
-    rapply "$pg" "$pg/ops/reply-q8.json" '{"ops": [{"op": "reply", "id": "Q8", "text": "The support team reads them first.", "seq": '"${gs[${#gs[@]} - 1]}"'}]}' >/dev/null || bad "page: reply refused"
+    apply_op "$pg" reply-q8 '{"ops": [{"op": "reply", "id": "Q8", "text": "The support team reads them first.", "seq": '"${gs[${#gs[@]} - 1]}"'}]}' "page: reply refused"
     grun 7
     grun 8
     grun 9
-    rapply "$pg" "$pg/ops/t.json" '{"ops": [{"op": "add", "question": {"id": "Q9", "group": "g1", "stage": "interview", "short": "Notes owner", "title": "Who writes the release notes?", "recommendation": "The release owner.", "dependsOn": ["Q8"], "commits": [], "alternatives": [{"key": "a", "text": "Each author"}, {"key": "b", "text": "Nobody"}]}},
-    {"op": "record-terminal", "id": "Q9", "decision": "accept"}]}' >/dev/null || bad "page: add and record-terminal refused"
+    apply_op "$pg" t '{"ops": [{"op": "add", "question": {"id": "Q9", "group": "g1", "stage": "interview", "short": "Notes owner", "title": "Who writes the release notes?", "recommendation": "The release owner.", "dependsOn": ["Q8"], "commits": [], "alternatives": [{"key": "a", "text": "Each author"}, {"key": "b", "text": "Nobody"}]}},
+    {"op": "record-terminal", "id": "Q9", "decision": "accept"}]}' "page: add and record-terminal refused"
     "$py" -c 'import json, sys; p = sys.argv[1]; d = json.load(open(p)); [q["terminal"].pop("rev", None) for q in d["questions"] if q["id"] == "Q9"]; json.dump(d, open(p, "w"))' "$pg/questions.json"
     grev Q9 '"rec": "The release owner, with the support lead."'
-    rapply "$pg" "$pg/ops/note-plain.json" '{"ops": [{"op": "note-reply", "text": "Plain note: the owner is settled."}]}' >/dev/null || bad "page: note-reply refused"
-    rapply "$pg" "$pg/ops/note-ask.json" '{"ops": [{"op": "note-reply", "text": "Asking note: should support sign off?", "needsAnswer": true}]}' >/dev/null || bad "page: note-reply --needs-answer refused"
+    apply_op "$pg" note-plain '{"ops": [{"op": "note-reply", "text": "Plain note: the owner is settled."}]}' "page: note-reply refused"
+    apply_op "$pg" note-ask '{"ops": [{"op": "note-reply", "text": "Asking note: should support sign off?", "needsAnswer": true}]}' "page: note-reply --needs-answer refused"
     grun 10
     grun 11
-    rapply "$pg" "$pg/ops/k.json" '{"ops": [{"op": "constraint", "text": "Builds stop at ten minutes."}, {"op": "constraint", "text": "Stdlib only."}]}' >/dev/null || bad "page: constraint ops refused"
-    rapply "$pg" "$pg/ops/k1.json" '{"ops": [{"op": "revise", "id": "Q1", "checkedAgainst": ["C1"], "force": true}]}' >/dev/null || bad "page: checkedAgainst revise refused"
+    apply_op "$pg" k '{"ops": [{"op": "constraint", "text": "Builds stop at ten minutes."}, {"op": "constraint", "text": "Stdlib only."}]}' "page: constraint ops refused"
+    apply_op "$pg" k1 '{"ops": [{"op": "revise", "id": "Q1", "checkedAgainst": ["C1"], "force": true}]}' "page: checkedAgainst revise refused"
     grun 12
-    rapply "$pg" "$pg/ops/k2.json" '{"ops": [{"op": "revise", "id": "Q1", "checkedAgainst": ["C1", "C2"], "force": true}]}' >/dev/null || bad "page: checkedAgainst revise refused"
-    rapply "$pg" "$pg/ops/lock.json" '{"ops": [{"op": "add", "question": {"id": "Q11", "group": "g1", "stage": "interview", "round": 2, "short": "Rollout", "title": "How wide is the first rollout?", "recommendation": "One region.", "dependsOn": [], "commits": [], "alternatives": [{"key": "a", "text": "Every region"}, {"key": "b", "text": "Staff only"}]}},
-    {"op": "add", "question": {"id": "Q12", "group": "g1", "stage": "interview", "round": 3, "short": "Rollout gate", "title": "What gates the second region?", "recommendation": "A clean week of error logs.", "dependsOn": ["Q11"], "commits": [], "alternatives": [{"key": "a", "text": "A fixed date"}, {"key": "b", "text": "Nothing"}]}}]}' >/dev/null || bad "page: the frontier-lock questions were refused"
+    apply_op "$pg" k2 '{"ops": [{"op": "revise", "id": "Q1", "checkedAgainst": ["C1", "C2"], "force": true}]}' "page: checkedAgainst revise refused"
+    apply_op "$pg" lock '{"ops": [{"op": "add", "question": {"id": "Q11", "group": "g1", "stage": "interview", "round": 2, "short": "Rollout", "title": "How wide is the first rollout?", "recommendation": "One region.", "dependsOn": [], "commits": [], "alternatives": [{"key": "a", "text": "Every region"}, {"key": "b", "text": "Staff only"}]}},
+    {"op": "add", "question": {"id": "Q12", "group": "g1", "stage": "interview", "round": 3, "short": "Rollout gate", "title": "What gates the second region?", "recommendation": "A clean week of error logs.", "dependsOn": ["Q11"], "commits": [], "alternatives": [{"key": "a", "text": "A fixed date"}, {"key": "b", "text": "Nothing"}]}}]}' "page: the frontier-lock questions were refused"
     grun 13
     printf '%s' '{"frontierLock": "hard"}' >"$pg/settings.json"
     grun 14
     printf '%s' '{"frontierLock": "confirm"}' >"$pg/settings.json"
-    rapply "$pg" "$pg/ops/up.json" '{"ops": [{"op": "add", "question": {"id": "Q13", "group": "g1", "stage": "interview", "round": 3, "short": "Rollback owner", "title": "Who can roll the first region back?", "recommendation": "The on-call engineer.", "dependsOn": ["Q11"], "commits": [], "alternatives": [{"key": "a", "text": "The release owner"}, {"key": "b", "text": "Anyone on the team"}]}}]}' >/dev/null || bad "page: the upstream-changed question was refused"
+    apply_op "$pg" up '{"ops": [{"op": "add", "question": {"id": "Q13", "group": "g1", "stage": "interview", "round": 3, "short": "Rollback owner", "title": "Who can roll the first region back?", "recommendation": "The on-call engineer.", "dependsOn": ["Q11"], "commits": [], "alternatives": [{"key": "a", "text": "The release owner"}, {"key": "b", "text": "Anyone on the team"}]}}]}' "page: the upstream-changed question was refused"
     grun 15
-    rapply "$pg" "$pg/ops/reconfirm.json" '{"ops": [{"op": "reconfirm", "ids": ["Q13"], "why": "The rollback owner does not turn on the rollout width."}]}' >/dev/null || bad "page: reconfirm refused"
+    apply_op "$pg" reconfirm '{"ops": [{"op": "reconfirm", "ids": ["Q13"], "why": "The rollback owner does not turn on the rollout width."}]}' "page: reconfirm refused"
     grun 16
-    rapply "$pg" "$pg/ops/propose.json" '{"ops": [{"op": "propose", "id": "Q14", "group": "g1", "short": "Health-check pause", "title": "Should the rollout pause on a failed health check?"},
+    apply_op "$pg" propose '{"ops": [{"op": "propose", "id": "Q14", "group": "g1", "short": "Health-check pause", "title": "Should the rollout pause on a failed health check?"},
     {"op": "propose", "id": "Q15", "group": "g1", "short": "Pause scope", "title": "Should a pause stop one region?"},
-    {"op": "propose", "id": "Q16", "group": "g1", "short": "Pager", "title": "Should a pause page the on-call engineer?"}]}' >/dev/null || bad "page: the propose ops were refused"
+    {"op": "propose", "id": "Q16", "group": "g1", "short": "Pager", "title": "Should a pause page the on-call engineer?"}]}' "page: the propose ops were refused"
     grun 17
     grun 18
-    rapply "$pg" "$pg/ops/chain.json" '{"ops": [{"op": "add", "question": {"id": "Q17", "group": "g1", "stage": "interview", "round": 1, "short": "Canary size", "title": "How big is the canary?", "recommendation": "One percent of traffic.", "dependsOn": [], "commits": [], "alternatives": [{"key": "a", "text": "Ten percent"}, {"key": "b", "text": "No canary"}]}},
+    apply_op "$pg" chain '{"ops": [{"op": "add", "question": {"id": "Q17", "group": "g1", "stage": "interview", "round": 1, "short": "Canary size", "title": "How big is the canary?", "recommendation": "One percent of traffic.", "dependsOn": [], "commits": [], "alternatives": [{"key": "a", "text": "Ten percent"}, {"key": "b", "text": "No canary"}]}},
     {"op": "add", "question": {"id": "Q18", "group": "g1", "stage": "interview", "round": 2, "short": "Canary share", "title": "What share of traffic does the canary take?", "recommendation": "One percent.", "dependsOn": [], "supersedes": "Q17", "commits": [], "alternatives": [{"key": "a", "text": "Ten percent"}, {"key": "b", "text": "Half"}]}},
-    {"op": "add", "question": {"id": "Q19", "group": "g1", "stage": "interview", "round": 3, "short": "Canary traffic", "title": "How much traffic goes to the canary first?", "recommendation": "One percent for an hour.", "dependsOn": [], "supersedes": "Q18", "commits": [], "alternatives": [{"key": "a", "text": "Ten percent for a day"}, {"key": "b", "text": "Everything at once"}]}}]}' >/dev/null || bad "page: the supersede chain was refused"
+    {"op": "add", "question": {"id": "Q19", "group": "g1", "stage": "interview", "round": 3, "short": "Canary traffic", "title": "How much traffic goes to the canary first?", "recommendation": "One percent for an hour.", "dependsOn": [], "supersedes": "Q18", "commits": [], "alternatives": [{"key": "a", "text": "Ten percent for a day"}, {"key": "b", "text": "Everything at once"}]}}]}' "page: the supersede chain was refused"
     grun 19
-    rapply "$pg" "$pg/ops/sweep.json" '{"ops": [{"op": "record-terminal", "id": "Q1", "decision": "own", "text": "Ship on Wednesday after the code freeze."},
+    apply_op "$pg" sweep '{"ops": [{"op": "record-terminal", "id": "Q1", "decision": "own", "text": "Ship on Wednesday after the code freeze."},
     {"op": "add-round", "round": 4, "meta": {"kind": "sweep"}, "restate": {"text": "Q1 is settled. Q20 reconciles it with the rollout window.", "decided": ["Q1"], "open": ["Q20"]},
-    "questions": [{"id": "Q20", "group": "g1", "stage": "interview", "short": "Freeze conflict", "title": "Q1 ships inside the rollout window: which answer holds?", "recommendation": "Keep the Wednesday ship.", "basis": "Judgment", "dependsOn": [], "reconciles": ["Q1"], "commits": [], "alternatives": [{"key": "a", "text": "Move the rollout window"}, {"key": "b", "text": "Ship on Thursday"}]}]}]}' >/dev/null || bad "page: the sweep round was refused"
+    "questions": [{"id": "Q20", "group": "g1", "stage": "interview", "short": "Freeze conflict", "title": "Q1 ships inside the rollout window: which answer holds?", "recommendation": "Keep the Wednesday ship.", "basis": "Judgment", "dependsOn": [], "reconciles": ["Q1"], "commits": [], "alternatives": [{"key": "a", "text": "Move the rollout window"}, {"key": "b", "text": "Ship on Thursday"}]}]}]}' "page: the sweep round was refused"
     grun 20
     grun 21
-    rapply "$pg" "$pg/ops/hold.json" '{"ops": [{"op": "wait", "id": "Q20", "waitsOn": "the freeze calendar"}]}' >/dev/null || bad "page: the wait op was refused"
+    apply_op "$pg" hold '{"ops": [{"op": "wait", "id": "Q20", "waitsOn": "the freeze calendar"}]}' "page: the wait op was refused"
     grun 22
-    rapply "$pg" "$pg/ops/unhold.json" '{"ops": [{"op": "wait", "id": "Q20", "clear": true}]}' >/dev/null || bad "page: the wait clear was refused"
+    apply_op "$pg" unhold '{"ops": [{"op": "wait", "id": "Q20", "clear": true}]}' "page: the wait clear was refused"
     bash "$here/round.sh" --dir "$pg" ensure-running --pacing single >/dev/null || bad "page: ensure-running --pacing refused"
     grun 23
-    rapply "$pg" "$pg/ops/later.json" '{"ops": [{"op": "add", "question": {"id": "Q21", "group": "g1", "stage": "interview", "round": 4, "short": "Freeze notice", "title": "Who tells the team about the freeze?", "recommendation": "The release owner.", "basis": "Basis: verified, the release calendar\nInference: the owner already sends the calendar\nFlips if: the team moves release talk to a chat channel", "dependsOn": [], "commits": [], "alternatives": [{"key": "a", "text": "Each author"}, {"key": "b", "text": "Nobody"}]}}]}' >/dev/null || bad "page: the later round-4 question was refused"
-    rapply "$pg" "$pg/ops/hold2.json" '{"ops": [{"op": "wait", "id": "Q12", "waitsOn": "the error-log baseline"}, {"op": "wait", "id": "Q20", "waitsOn": "the freeze calendar"}]}' >/dev/null || bad "page: the second wait ops were refused"
+    apply_op "$pg" later '{"ops": [{"op": "add", "question": {"id": "Q21", "group": "g1", "stage": "interview", "round": 4, "short": "Freeze notice", "title": "Who tells the team about the freeze?", "recommendation": "The release owner.", "basis": "Basis: verified, the release calendar\nInference: the owner already sends the calendar\nFlips if: the team moves release talk to a chat channel", "dependsOn": [], "commits": [], "alternatives": [{"key": "a", "text": "Each author"}, {"key": "b", "text": "Nobody"}]}}]}' "page: the later round-4 question was refused"
+    apply_op "$pg" hold2 '{"ops": [{"op": "wait", "id": "Q12", "waitsOn": "the error-log baseline"}, {"op": "wait", "id": "Q20", "waitsOn": "the freeze calendar"}]}' "page: the second wait ops were refused"
     grun 24
     grun 25
     read -r -a gs <<<"$(unhandled "$pg")"
-    rapply "$pg" "$pg/ops/readback.json" '{"ops": [{"op": "reply", "id": "Q21", "text": "Understood as: the release owner emails the team the day before the freeze.", "seq": '"${gs[${#gs[@]} - 1]}"'},
-    {"op": "restate", "sections": {"goal": "Ship the release on Wednesday after the freeze."}}]}' >/dev/null || bad "page: the read-back and restate were refused"
+    apply_op "$pg" readback '{"ops": [{"op": "reply", "id": "Q21", "text": "Understood as: the release owner emails the team the day before the freeze.", "seq": '"${gs[${#gs[@]} - 1]}"'},
+    {"op": "restate", "sections": {"goal": "Ship the release on Wednesday after the freeze."}}]}' "page: the read-back and restate were refused"
     grun 26
-    rapply "$pg" "$pg/ops/restate2.json" '{"ops": [{"op": "restate", "sections": {"goal": "Ship the release on Wednesday, with the release owner telling the team."}}]}' >/dev/null || bad "page: the second restate was refused"
+    apply_op "$pg" restate2 '{"ops": [{"op": "restate", "sections": {"goal": "Ship the release on Wednesday, with the release owner telling the team."}}]}' "page: the second restate was refused"
     grun 27
     leave_and_stop "$pg"
-    for n in $(seq 1 "$gphases"); do grade "ui_page.$n" "$tmp/up$n.out"; done
+    for n in $(seq 1 27); do grade "ui_page.$n" "$tmp/up$n.out"; done
   }
 
   for grp in $groups; do "group_$grp"; done

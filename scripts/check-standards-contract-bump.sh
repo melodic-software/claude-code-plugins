@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$script_dir/.."
@@ -7,12 +8,12 @@ cd "$script_dir/.."
 . "$script_dir/lib/gate-entry.sh" || exit 2
 # shellcheck source=lib/changelog-fragments.sh
 . "$script_dir/lib/changelog-fragments.sh" || exit 2
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$script_dir/lib/plugin-bundle-manifests.sh" || exit 2
 
 home="docs/contracts/standards"
-[[ -f "$home/README.md" ]] || home="docs/conventions/standards"
 src="$home/README.md"
-schema="$home/standards.schema.json"
-changelog="$home/CHANGELOG.md"
+schema="schemas/standards/standards.schema.json"
 
 base="${1:-}"
 if [[ -z "$base" ]]; then
@@ -46,19 +47,21 @@ if [[ -n "$base_contract" && "$head_contract" == "$base_contract" ]]; then
   stale=1
 fi
 
-head_contract_re=${head_contract//./\\.}
-if ! grep -Eq "^## ${head_contract_re}( |$)" "$changelog" 2>/dev/null; then
-  echo "STALE CHANGELOG: $src changed vs $base but $changelog has no '## $head_contract' entry" >&2
-  stale=1
-fi
-
-manifest_dump="$(bash "$script_dir/sync-shared-copies.sh" --print-manifest)"
+manifest_dump="$({
+  if [[ -f "$script_dir/sync-shared-copies.sh" && -f "scripts/shared-copies.txt" ]]; then
+    bash "$script_dir/sync-shared-copies.sh" --print-manifest
+  fi
+  plugin_bundle_manifests::check .
+  if [[ -f "$script_dir/assemble-plugins.sh" ]] && ((PLUGIN_BUNDLE_MANIFESTS_PRESENT)); then
+    bash "$script_dir/assemble-plugins.sh" --print-manifest
+  fi
+})"
 carriers=()
 while IFS= read -r copy; do
   [[ -n "$copy" ]] && carriers+=("$copy")
-done < <(awk -F'\t' -v s="$src" '$1 == "src" { on = ($2 == s) } on && $1 == "copy" { print $2 }' <<<"$manifest_dump")
+done < <(awk -F'\t' -v s="$src" '$1 == "src" { on = ($2 == s) } on && $1 == "copy" { print $2 }' <<<"$manifest_dump" | LC_ALL=C sort -u)
 if ((${#carriers[@]} == 0)); then
-  echo "error: scripts/shared-copies.txt registers no copy of $src." >&2
+  echo "error: neither scripts/shared-copies.txt nor scripts/plugin-bundles.d/*.txt registers a copy of $src." >&2
   exit 2
 fi
 for copy in "${carriers[@]}"; do
@@ -69,12 +72,12 @@ for copy in "${carriers[@]}"; do
   [[ -n "$base_version" ]] || continue
   head_version=$(jq -r '.version // empty' "$manifest")
   rc=0
-  # shellcheck disable=SC2310  # the non-zero return IS the answer; rc 2 exits below
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer; rc 2 exits below
   changelog_fragments::bump_delivered "$mb" "$plugin" "$base_version" "$head_version" || rc=$?
   ((rc < 2)) || exit 2
-  # shellcheck disable=SC2310  # the non-zero return IS the answer; bump_delivered already read the list
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer; bump_delivered already read the list
   if ((rc == 1)) && changelog_fragments::in_mode "$plugin"; then
-    echo "STALE VERSION: $src changed vs $base but $plugin, in fragment mode, has no fragment for it" >&2
+    echo "STALE VERSION: $src changed vs $base but $plugin, in fragment mode, has no major, minor or patch fragment for it" >&2
     echo "  Run scripts/new-changelog-fragment.sh $plugin patch." >&2
     stale=1
     stale_fragment=1
@@ -85,11 +88,11 @@ for copy in "${carriers[@]}"; do
 done
 
 if ((stale)); then
-  echo "Bump the standards-contract frontmatter, add a changelog entry, and bump every carrying plugin${stale_fragment:+ not in fragment mode}." >&2
+  echo "Bump the standards-contract frontmatter and bump every carrying plugin${stale_fragment:+ not in fragment mode}." >&2
   echo "For a bump that only carries the sync, the CHANGELOG entry is: Shared \`$(basename "$src")\` synced (<link to the change>); no change to this plugin's reference." >&2
   if [[ -n "$stale_fragment" ]]; then
     echo "A carrying plugin in fragment mode takes a patch fragment instead (the command above), with that line under ### Changed; the release pull request bumps its version (ADR 0048)." >&2
   fi
   exit 1
 fi
-echo "Contract changed vs $base with frontmatter, changelog, and every carrying plugin bumped."
+echo "Contract changed vs $base with frontmatter and every carrying plugin bumped."

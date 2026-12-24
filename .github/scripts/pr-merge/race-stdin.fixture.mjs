@@ -20,7 +20,11 @@ export function runWithLateNonBlockingStdin(script, args, dir, { delayMs = 500 }
   child.stdout.on("data", (chunk) => (stdout += chunk));
   child.stderr.on("data", (chunk) => (stderr += chunk));
   const timer = setTimeout(() => {
-    if (child.exitCode === null) writeSync(write, "{}");
+    try {
+      writeSync(write, "{}");
+    } catch (error) {
+      if (error.code !== "EPIPE") throw error;
+    }
     closeWriter();
   }, delayMs);
   return new Promise((resolve) => {

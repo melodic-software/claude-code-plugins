@@ -1,4 +1,5 @@
 import { paginate } from "../../scripts/lib/github-client.mjs";
+import { errorMessage } from "../../scripts/lib/step-runtime.mjs";
 import type { BlockerIssuePolicy } from "./config.ts";
 import type { GitHubAdapterConfig, GitHubClient } from "./github-queue-reader.ts";
 import { resolveGitHubClient, splitRepository } from "./github-queue-reader.ts";
@@ -6,15 +7,14 @@ import { resolveGitHubClient, splitRepository } from "./github-queue-reader.ts";
 const DEFAULT_WORK_STATUS_FIELD_ID = 48484079; // magic-id: allow GitHub org issue field ID for Work status (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 const DEFAULT_PRIORITY_FIELD_ID = 49622037; // magic-id: allow GitHub org issue field ID for Priority (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
 
-const DEFAULT_CREATOR_LOGIN = "github-actions[bot]";
-const DEFAULT_TRIAGE_WORKFLOW = "on-issue-triage.yml";
+const CREATOR_LOGIN = "github-actions[bot]";
+const TRIAGE_WORKFLOW = "on-issue-triage.yml";
+const MAX_ISSUE_PAGES = 20;
 const DEFAULT_BRANCH = "main";
 const ISSUE_FIELDS_API_VERSION = "2026-03-10";
 const MUTED_STATE_REASONS = new Set(["not_planned", "duplicate"]);
 
 export interface BlockerIssuePublisherConfig extends GitHubAdapterConfig {
-  readonly creatorLogin?: string | undefined;
-  readonly triageWorkflow?: string | undefined;
   readonly defaultBranch?: string | undefined;
   readonly workStatusFieldId?: number | undefined;
   readonly priorityFieldId?: number | undefined;
@@ -26,9 +26,6 @@ interface PublishBlockerRequest {
   readonly body: string;
   readonly fingerprint?: string | undefined;
   readonly updateComment?: string | undefined;
-  readonly extraLabels?: readonly string[] | undefined;
-  readonly reopenClosed?: boolean | undefined;
-  readonly reopenMuted?: boolean | undefined;
   readonly syncBody?: boolean | undefined;
 }
 
@@ -93,37 +90,34 @@ interface RawCommentRecord {
 }
 
 interface PublisherRuntime {
-  readonly owner: string;
-  readonly repo: string;
+  readonly repoPath: string;
   readonly github: GitHubClient;
-  readonly creatorLogin: string;
-  readonly triageWorkflow: string;
   readonly defaultBranch: string;
   readonly workStatusFieldId: number;
   readonly priorityFieldId: number;
 }
 
-function sanitizeMarkerValue(raw: string): string {
+export function sanitizeMarkerValue(raw: string, kind: "Blocker" | "Escalation"): string {
   const sanitized = raw
     .trim()
     .replace(/[^A-Za-z0-9._:/-]+/gu, "-")
     .replace(/-{2,}/gu, "-")
     .replace(/^-+|-+$/gu, "");
   if (!sanitized || !/[A-Za-z0-9]/u.test(sanitized)) {
-    throw new Error("Blocker marker value must contain at least one identifier character");
+    throw new Error(`${kind} marker value must contain at least one identifier character`);
   }
   return sanitized;
 }
 
 export function blockerDedupeMarker(dedupeKey: string): string {
-  return `<!-- merge-queue-blocker key=${sanitizeMarkerValue(dedupeKey)} -->`;
+  return `<!-- merge-queue-blocker key=${sanitizeMarkerValue(dedupeKey, "Blocker")} -->`;
 }
 
 function blockerFingerprintMarker(fingerprint: string): string {
-  return `<!-- merge-queue-blocker-fingerprint ${sanitizeMarkerValue(fingerprint)} -->`;
+  return `<!-- merge-queue-blocker-fingerprint ${sanitizeMarkerValue(fingerprint, "Blocker")} -->`;
 }
 
-function firstTrimmedLine(text: string | null | undefined): string {
+export function firstTrimmedLine(text: string | null | undefined): string {
   return String(text ?? "").trimStart().split(/\r?\n/u)[0]?.trim() ?? "";
 }
 
@@ -137,18 +131,10 @@ function buildMarkedBody(
   return `${marker}${fpLine}\n\n${cleanBody}\n`;
 }
 
-async function listMatchingIssues(
-  rt: PublisherRuntime,
+function selectMarkedIssues(
+  issues: readonly RawIssueRecord[],
   marker: string,
-  state: "open" | "all",
-): Promise<readonly RawIssueRecord[]> {
-  const encodedCreator = encodeURIComponent(rt.creatorLogin);
-  const issues = (await paginate(
-    rt.github,
-    `/repos/${rt.owner}/${rt.repo}/issues?state=${state}&creator=${encodedCreator}`,
-    20,
-  )) as readonly RawIssueRecord[];
-  const expectedCreator = rt.creatorLogin.toLowerCase();
+): readonly RawIssueRecord[] {
   return issues
     .filter(
       (issue) =>
@@ -156,10 +142,44 @@ async function listMatchingIssues(
         typeof issue.number === "number" &&
         Number.isSafeInteger(issue.number) &&
         issue.number >= 1 &&
-        String(issue.user?.login ?? "").toLowerCase() === expectedCreator &&
+        String(issue.user?.login ?? "").toLowerCase() === CREATOR_LOGIN &&
         firstTrimmedLine(issue.body) === marker,
     )
     .sort((left, right) => Number(right.number ?? 0) - Number(left.number ?? 0));
+}
+
+function creatorIssuesPath(repoPath: string, state: "open" | "closed"): string {
+  return `${repoPath}/issues?state=${state}&creator=${encodeURIComponent(CREATOR_LOGIN)}`;
+}
+
+export async function listOpenMarkedIssues(
+  github: GitHubClient,
+  repoPath: string,
+  marker: string,
+): Promise<readonly RawIssueRecord[]> {
+  const issues = (await paginate(
+    github,
+    creatorIssuesPath(repoPath, "open"),
+    MAX_ISSUE_PAGES,
+  )) as readonly RawIssueRecord[];
+  return selectMarkedIssues(issues, marker);
+}
+
+export async function findNewestClosedIssue(
+  github: GitHubClient,
+  repoPath: string,
+  marker: string,
+): Promise<RawIssueRecord | null> {
+  const listPath = `${creatorIssuesPath(repoPath, "closed")}&sort=created&direction=desc&per_page=100`;
+  for (let page = 1; page <= MAX_ISSUE_PAGES; page += 1) {
+    const batch = ((await github("GET", `${listPath}&page=${page}`)) ??
+      []) as readonly RawIssueRecord[];
+    const match = selectMarkedIssues(batch, marker)[0];
+    if (match || batch.length < 100) {
+      return match ?? null;
+    }
+  }
+  return null;
 }
 
 async function applyIssueFields(
@@ -171,7 +191,7 @@ async function applyIssueFields(
   try {
     await rt.github(
       "POST",
-      `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}/issue-field-values`,
+      `${rt.repoPath}/issues/${issueNumber}/issue-field-values`,
       {
         issue_field_values: [
           { field_id: rt.workStatusFieldId, value: policy.workStatus },
@@ -181,8 +201,7 @@ async function applyIssueFields(
       { "X-GitHub-Api-Version": ISSUE_FIELDS_API_VERSION },
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    warnings.push(`could not set org issue fields on #${issueNumber}: ${message}`);
+    warnings.push(`could not set org issue fields on #${issueNumber}: ${errorMessage(error)}`);
   }
 }
 
@@ -195,12 +214,11 @@ async function lockAndDispatchTriage(
   let locked = false;
   if (policy.lock) {
     try {
-      await rt.github("PUT", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}/lock`);
+      await rt.github("PUT", `${rt.repoPath}/issues/${issueNumber}/lock`);
       locked = true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
       warnings.push(
-        `could not lock #${issueNumber}; intake triage dispatch skipped (${message})`,
+        `could not lock #${issueNumber}; intake triage dispatch skipped (${errorMessage(error)})`,
       );
       return { locked: false, triageDispatched: false };
     }
@@ -211,7 +229,7 @@ async function lockAndDispatchTriage(
     try {
       await rt.github(
         "POST",
-        `/repos/${rt.owner}/${rt.repo}/actions/workflows/${encodeURIComponent(rt.triageWorkflow)}/dispatches`,
+        `${rt.repoPath}/actions/workflows/${TRIAGE_WORKFLOW}/dispatches`,
         {
           ref: rt.defaultBranch,
           inputs: { "issue-number": String(issueNumber) },
@@ -219,8 +237,7 @@ async function lockAndDispatchTriage(
       );
       triageDispatched = true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      warnings.push(`could not dispatch ${rt.triageWorkflow} for #${issueNumber}: ${message}`);
+      warnings.push(`could not dispatch ${TRIAGE_WORKFLOW} for #${issueNumber}: ${errorMessage(error)}`);
     }
   }
   return { locked, triageDispatched };
@@ -236,29 +253,19 @@ async function hasRecordedFingerprint(
   }
   const comments = (await paginate(
     rt.github,
-    `/repos/${rt.owner}/${rt.repo}/issues/${issue.number}/comments`,
+    `${rt.repoPath}/issues/${issue.number}/comments`,
     10,
   )) as readonly RawCommentRecord[];
-  const expectedCreator = rt.creatorLogin.toLowerCase();
   return comments.some(
     (comment) =>
-      String(comment.user?.login ?? "").toLowerCase() === expectedCreator &&
+      String(comment.user?.login ?? "").toLowerCase() === CREATOR_LOGIN &&
       String(comment.body ?? "").includes(fpMarker),
   );
 }
 
-function collectLabels(policy: BlockerIssuePolicy, extraLabels?: readonly string[]): string[] {
-  const labels = new Set<string>();
-  if (policy.bypassLabel.trim()) {
-    labels.add(policy.bypassLabel.trim());
-  }
-  for (const label of extraLabels ?? []) {
-    const trimmed = label.trim();
-    if (trimmed) {
-      labels.add(trimmed);
-    }
-  }
-  return [...labels];
+function collectLabels(policy: BlockerIssuePolicy): string[] {
+  const bypassLabel = policy.bypassLabel.trim();
+  return bypassLabel ? [bypassLabel] : [];
 }
 
 async function handleExistingOpenIssue(
@@ -268,36 +275,34 @@ async function handleExistingOpenIssue(
   request: PublishBlockerRequest,
 ): Promise<PublishBlockerResult> {
   const issueNumber = Number(openIssue.number);
-  const warnings: string[] = [];
-  let commented = false;
   const note = request.updateComment?.trim();
-  const shouldInspectFingerprint = Boolean(request.syncBody) || Boolean(note);
   const fpMarker = request.fingerprint ? blockerFingerprintMarker(request.fingerprint) : "";
   const alreadySeen =
-    shouldInspectFingerprint && fpMarker ? await hasRecordedFingerprint(rt, openIssue, fpMarker) : false;
+    Boolean((request.syncBody || note) && fpMarker) &&
+    (await hasRecordedFingerprint(rt, openIssue, fpMarker));
+  const commented = Boolean(note) && !alreadySeen;
 
   if (request.syncBody && !alreadySeen) {
     const nextBody = buildMarkedBody(marker, request.body, request.fingerprint);
     if (String(openIssue.body ?? "").trim() !== nextBody.trim()) {
-      await rt.github("PATCH", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}`, {
+      await rt.github("PATCH", `${rt.repoPath}/issues/${issueNumber}`, {
         title: request.title,
         body: nextBody,
       });
     }
   }
 
-  if (note && !alreadySeen) {
+  if (commented) {
     const commentBody = fpMarker ? `${fpMarker}\n\n${note}` : note;
-    await rt.github("POST", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}/comments`, {
+    await rt.github("POST", `${rt.repoPath}/issues/${issueNumber}/comments`, {
       body: commentBody,
     });
-    commented = true;
   }
   return Object.freeze({
     action: "existing-open",
     issueNumber,
     commented,
-    warnings: Object.freeze(warnings),
+    warnings: Object.freeze([]),
   });
 }
 
@@ -314,7 +319,7 @@ async function handleReopenClosedIssue(
   const note = (request.updateComment ?? request.body).trim();
   const commentBody = fpMarker ? `${fpMarker}\n\n${note}` : note;
 
-  await rt.github("POST", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}/comments`, {
+  await rt.github("POST", `${rt.repoPath}/issues/${issueNumber}/comments`, {
     body: commentBody,
   });
   const reopenPatch: Record<string, unknown> = {
@@ -325,17 +330,16 @@ async function handleReopenClosedIssue(
     reopenPatch.title = request.title;
     reopenPatch.body = buildMarkedBody(marker, request.body, request.fingerprint);
   }
-  await rt.github("PATCH", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}`, reopenPatch);
+  await rt.github("PATCH", `${rt.repoPath}/issues/${issueNumber}`, reopenPatch);
 
-  const labels = collectLabels(policy, request.extraLabels);
+  const labels = collectLabels(policy);
   if (labels.length > 0) {
     try {
-      await rt.github("POST", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}/labels`, {
+      await rt.github("POST", `${rt.repoPath}/issues/${issueNumber}/labels`, {
         labels,
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      warnings.push(`could not add labels to reopened #${issueNumber}: ${message}`);
+      warnings.push(`could not add labels to reopened #${issueNumber}: ${errorMessage(error)}`);
     }
   }
 
@@ -362,7 +366,7 @@ async function createNewBlockerIssue(
   policy: BlockerIssuePolicy,
 ): Promise<PublishBlockerResult> {
   const warnings: string[] = [];
-  const labels = collectLabels(policy, request.extraLabels);
+  const labels = collectLabels(policy);
   const payload: Record<string, unknown> = {
     title: request.title,
     body: buildMarkedBody(marker, request.body, request.fingerprint),
@@ -371,7 +375,7 @@ async function createNewBlockerIssue(
   };
   const created = (await rt.github(
     "POST",
-    `/repos/${rt.owner}/${rt.repo}/issues`,
+    `${rt.repoPath}/issues`,
     payload,
   )) as RawIssueRecord | null | undefined;
   const issueNumber = Number(created?.number ?? 0);
@@ -409,18 +413,17 @@ async function closeSingleBlockerIssue(
 ): Promise<string | null> {
   try {
     if (commentText) {
-      await rt.github("POST", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}/comments`, {
+      await rt.github("POST", `${rt.repoPath}/issues/${issueNumber}/comments`, {
         body: commentText,
       });
     }
-    await rt.github("PATCH", `/repos/${rt.owner}/${rt.repo}/issues/${issueNumber}`, {
+    await rt.github("PATCH", `${rt.repoPath}/issues/${issueNumber}`, {
       state: "closed",
       state_reason: "completed",
     });
     return null;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return `could not close resolved blocker #${issueNumber}: ${message}`;
+    return `could not close resolved blocker #${issueNumber}: ${errorMessage(error)}`;
   }
 }
 
@@ -429,11 +432,8 @@ export function createBlockerIssuePublisher(
 ): BlockerIssuePort {
   const [owner, repo] = splitRepository(config.repository);
   const rt: PublisherRuntime = {
-    owner,
-    repo,
+    repoPath: `/repos/${owner}/${repo}`,
     github: resolveGitHubClient(config),
-    creatorLogin: config.creatorLogin ?? DEFAULT_CREATOR_LOGIN,
-    triageWorkflow: config.triageWorkflow ?? DEFAULT_TRIAGE_WORKFLOW,
     defaultBranch: config.defaultBranch ?? DEFAULT_BRANCH,
     workStatusFieldId: config.workStatusFieldId ?? DEFAULT_WORK_STATUS_FIELD_ID,
     priorityFieldId: config.priorityFieldId ?? DEFAULT_PRIORITY_FIELD_ID,
@@ -448,25 +448,23 @@ export function createBlockerIssuePublisher(
         return Object.freeze({ action: "disabled" });
       }
       const marker = blockerDedupeMarker(request.dedupeKey);
-      const matches = await listMatchingIssues(rt, marker, "all");
-      const openMatch = matches.find((issue) => issue.state === "open");
+      const openMatches = await listOpenMarkedIssues(rt.github, rt.repoPath, marker);
+      const openMatch = openMatches.find((issue) => issue.state === "open");
       if (openMatch) {
         return handleExistingOpenIssue(rt, marker, openMatch, request);
       }
 
-      const closedMatch = matches[0];
+      const closedMatch = await findNewestClosedIssue(rt.github, rt.repoPath, marker);
       if (closedMatch) {
         const stateReason = String(closedMatch.state_reason ?? "completed");
-        if (MUTED_STATE_REASONS.has(stateReason) && !request.reopenMuted) {
+        if (MUTED_STATE_REASONS.has(stateReason)) {
           return Object.freeze({
             action: "muted",
             issueNumber: Number(closedMatch.number),
             stateReason,
           });
         }
-        if (request.reopenClosed ?? true) {
-          return handleReopenClosedIssue(rt, marker, closedMatch, request, policy);
-        }
+        return handleReopenClosedIssue(rt, marker, closedMatch, request, policy);
       }
 
       return createNewBlockerIssue(rt, marker, request, policy);
@@ -484,7 +482,7 @@ export function createBlockerIssuePublisher(
         });
       }
       const marker = blockerDedupeMarker(request.dedupeKey);
-      const openMatches = await listMatchingIssues(rt, marker, "open");
+      const openMatches = await listOpenMarkedIssues(rt.github, rt.repoPath, marker);
       if (openMatches.length === 0) {
         return Object.freeze({
           action: "none-open",

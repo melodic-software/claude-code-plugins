@@ -3,7 +3,7 @@ set -euo pipefail
 
 git init -q
 mkdir -p docs/conventions
-printf 'compress_articles: cut\n' >docs/conventions/docs-hygiene.yaml
+printf 'verification: standard\n' >docs/conventions/docs-hygiene.yaml
 printf '# Harbor\n\nInventory service.\n' >README.md
 cat >package.json <<'JSON'
 {

@@ -5,9 +5,6 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { problems, use } from "./note-model.mjs";
 
-/** The rung that found the note's element: the first that hit. It is confirmed only when no
- *  stronger rung the note carries came back broken (its anchor finds nothing), since a weaker
- *  rung matching where a stronger one broke is a guess. */
 export function decide(rungs) {
   let broken = false;
   for (const r of rungs) {
@@ -17,9 +14,6 @@ export function decide(rungs) {
   return { matched: null, confirmed: false };
 }
 
-/** The run-code body. Self-contained: script() inlines its source, so it may use nothing from
- *  this module but the `decide` it is handed. Selectors take only schema-checked keys and paths;
- *  every value reaches the frame as an evaluate() argument, never as code. */
 export async function relocate(page, input, decide) {
   const { note, url, shot } = input;
   const out = { seq: input.seq, restored: {}, rungs: [], matched: null, confirmed: false, positionOnly: false, shot: null };
@@ -208,8 +202,6 @@ export async function relocate(page, input, decide) {
   return JSON.stringify(out);
 }
 
-/** The run-code script for one input: the input enters as a single JSON literal. One expression,
- *  no trailing semicolon: run-code evaluates the file as a function expression. */
 export const script = (input) => `async page => (${relocate})(page, ${JSON.stringify(input)}, ${decide})\n`;
 
 const fail = (msg) => { console.error(`relocate-note: ${msg}`); process.exit(2); };
@@ -222,7 +214,7 @@ export function main(argv) {
   }
   if (!args.dir || !args.seq || !args.url) fail("usage: --dir <run dir> --seq <n> --url <host url>");
   if (!/^[1-9][0-9]{0,8}$/.test(args.seq)) fail("--seq is the note's integer seq");
-  if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}\/$/.test(args.url)) fail("--url is the host url ensure-running printed");
+  if (!/^http:\/\/(127\.0\.0\.1|localhost):[0-9]{1,5}\/$/.test(args.url)) fail("--url is the host url ensure-running printed");
   const dir = resolve(args.dir), seq = Number(args.seq);
   const read = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), "utf8"));
   const schema = read("./note.schema.json");

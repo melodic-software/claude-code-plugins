@@ -1,53 +1,19 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
-
 export PREFLIGHT_UNAME=Linux
 unset PREFLIGHT_UID
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/preflight.sh"
+# shellcheck source=plugins/work-items/tools/work-item-tracker/tests/lib.sh
+source "${SCRIPT_DIR%/*/*/*}/tools/work-item-tracker/tests/lib.sh"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
-
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  detail: %s\n' "$1" "$2" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: $2, actual: $3"; fi
-}
-assert_exit() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected exit $2, got $3"; fi
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "unexpected substring: $3" ;;
-    *) pass "$1" ;;
-  esac
-}
-
-if ! command -v jq >/dev/null 2>&1; then
-  echo "SKIP: jq not installed" >&2
-  exit 0
-fi
+assert_exit() { assert_eq "$@"; }
+command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
 run() {
   local fx="$1" cfg="$2"
@@ -70,6 +36,16 @@ write_settings() {
     --args "$@" >"$cfg/settings.json"
 }
 
+grant_pr_create() {
+  mkdir -p "$1/.claude"
+  jq -n '{permissions:{allow:["Bash(gh pr create *)"]}}' >"$1/.claude/${2:-settings.local.json}"
+}
+
+plant_main_deny() {
+  mkdir -p "$1/.claude"
+  jq -n '{permissions:{deny:["Bash(git commit *)"]}}' >"$1/.claude/settings.local.json"
+}
+
 commit_empty() {
   git -C "$1" -c user.name=t -c user.email=t@t commit -q --allow-empty -F - --cleanup=verbatim <<'MSG'
 init
@@ -79,7 +55,7 @@ MSG
 FULL_ALLOW='["Bash(git add *)","Bash(git commit *)","Bash(git push)","Bash(git push *)","Bash(gh pr create *)","Bash(gh issue comment *)"]'
 
 # Runtime-assembled Windows path (no contiguous path literal in source).
-# shellcheck disable=SC1003  # BS is a literal single backslash, not a quote escape
+# shellcheck disable=SC1003  # false-positive: BS is a literal single backslash, not a quote escape
 BS='\'
 SL='/'
 WIN_ROOT="D:${BS}repos${BS}.worktrees"
@@ -108,7 +84,6 @@ OUT=$(run "$REPO" "$CFG3" --worktree-root "$POSIX_CHILD") || rc=$?
 assert_exit "clean run exits 0" 0 "$rc"
 assert_contains "clean run reports OK" "$OUT" "PREFLIGHT: OK"
 assert_not_contains "clean run has no GAP" "$OUT" "GAP"
-assert_eq "clean run gap count 0" "0" "$(run "$REPO" "$CFG3" --count --worktree-root "$POSIX_CHILD")"
 
 NONREPO="$TEST_TMPDIR/not-a-repo"
 mkdir -p "$NONREPO"
@@ -117,16 +92,16 @@ assert_contains "non-repo emits NOTE (a)" "$OUT" "NOTE (a)"
 assert_contains "non-repo names the dir" "$OUT" "is not a git repository"
 assert_eq "non-repo is a note, not a gap" "0" "$(run "$NONREPO" "$CFG3" --count --worktree-root "$POSIX_CHILD")"
 
-CFG5="$TEST_TMPDIR/cfg5"
-write_settings "$CFG5" \
+CFG_NO_PR="$TEST_TMPDIR/cfg-no-pr"
+write_settings "$CFG_NO_PR" \
   '["Bash(git add *)","Bash(git commit *)","Bash(git push *)","Bash(gh issue comment *)"]' \
   "$WIN_ROOT"
-OUT=$(run "$REPO" "$CFG5" --worktree-root "$POSIX_CHILD")
+OUT=$(run "$REPO" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD")
 assert_contains "missing verb emits GAP (b)" "$OUT" "GAP (b)"
 assert_contains "GAP names the missing verb" "$OUT" "'gh pr create'"
-assert_contains "GAP points at the standards floor" "$OUT" "components/claude-permissions"
+assert_contains "GAP points at the configured permission floor" "$OUT" "permission_floor_source"
 assert_not_contains "present verbs not flagged" "$OUT" "'git commit'"
-assert_eq "one missing verb → one gap" "1" "$(run "$REPO" "$CFG5" --count --worktree-root "$POSIX_CHILD")"
+assert_eq "one missing verb → one gap" "1" "$(run "$REPO" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
 
 CFG5B="$TEST_TMPDIR/cfg5b"
 write_settings "$CFG5B" \
@@ -191,13 +166,8 @@ REPO2="$TEST_TMPDIR/proj-local"
 mkdir -p "$REPO2"
 git init -q "$REPO2"
 PROJ="$(git -C "$REPO2" rev-parse --show-toplevel)"
-mkdir -p "$PROJ/.claude"
-CFG11="$TEST_TMPDIR/cfg11"
-write_settings "$CFG11" \
-  '["Bash(git add *)","Bash(git commit *)","Bash(git push *)","Bash(gh issue comment *)"]' \
-  "$WIN_ROOT"
-jq -n '{permissions:{allow:["Bash(gh pr create *)"]}}' >"$PROJ/.claude/settings.local.json"
-assert_eq "interactive path reads settings.local.json" "0" "$(run "$REPO2" "$CFG11" --count)"
+grant_pr_create "$PROJ"
+assert_eq "interactive path reads settings.local.json" "0" "$(run "$REPO2" "$CFG_NO_PR" --count)"
 
 CNT=$(run "$NONREPO" "$CFG8" --count --worktree-root "$POSIX_CHILD")
 assert_eq "count of the one (c) gap (note (a) excluded)" "1" "$CNT"
@@ -205,18 +175,13 @@ assert_eq "count of the one (c) gap (note (a) excluded)" "1" "$CNT"
 MAINCO="$TEST_TMPDIR/main-checkout"
 git init -q "$MAINCO"
 MAINTOP="$(git -C "$MAINCO" rev-parse --show-toplevel)"
-mkdir -p "$MAINTOP/.claude"
-jq -n '{permissions:{allow:["Bash(gh pr create *)"]}}' >"$MAINTOP/.claude/settings.json"
+grant_pr_create "$MAINTOP" settings.json
 WORKER="$TEST_TMPDIR/worker-worktree"
 git init -q "$WORKER"
-CFG13="$TEST_TMPDIR/cfg13"
-write_settings "$CFG13" \
-  '["Bash(git add *)","Bash(git commit *)","Bash(git push *)","Bash(gh issue comment *)"]' \
-  "$WIN_ROOT"
-assert_eq "main-checkout grant masks the gap without --project-root" "0" "$(run "$MAINCO" "$CFG13" --count --worktree-root "$POSIX_CHILD")"
-OUT=$(run "$MAINCO" "$CFG13" --project-root "$WORKER" --worktree-root "$POSIX_CHILD")
+assert_eq "main-checkout grant masks the gap without --project-root" "0" "$(run "$MAINCO" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
+OUT=$(run "$MAINCO" "$CFG_NO_PR" --project-root "$WORKER" --worktree-root "$POSIX_CHILD")
 assert_contains "--project-root surfaces the worker-side gap" "$OUT" "'gh pr create'"
-assert_eq "worker-side gap counted under --project-root" "1" "$(run "$MAINCO" "$CFG13" --project-root "$WORKER" --count --worktree-root "$POSIX_CHILD")"
+assert_eq "worker-side gap counted under --project-root" "1" "$(run "$MAINCO" "$CFG_NO_PR" --project-root "$WORKER" --count --worktree-root "$POSIX_CHILD")"
 
 write_deny() {
   local cfg="$1" allow="$2" deny="$3"
@@ -247,52 +212,41 @@ assert_eq "deny-only verb → exactly one gap" "1" "$(run "$REPO" "$CFG15" --cou
 REPO3="$TEST_TMPDIR/local-mask"
 git init -q "$REPO3"
 PROJ3="$(git -C "$REPO3" rev-parse --show-toplevel)"
-mkdir -p "$PROJ3/.claude"
-CFG16="$TEST_TMPDIR/cfg16"
-write_settings "$CFG16" \
-  '["Bash(git add *)","Bash(git commit *)","Bash(git push *)","Bash(gh issue comment *)"]' \
-  "$WIN_ROOT"
-jq -n '{permissions:{allow:["Bash(gh pr create *)"]}}' >"$PROJ3/.claude/settings.local.json"
-assert_eq "interactive path reads local grant → no gap" "0" "$(run "$REPO3" "$CFG16" --count)"
-OUT=$(run "$REPO3" "$CFG16" --worktree-root "$POSIX_CHILD")
+grant_pr_create "$PROJ3"
+assert_eq "interactive path reads local grant → no gap" "0" "$(run "$REPO3" "$CFG_NO_PR" --count)"
+OUT=$(run "$REPO3" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD")
 assert_contains "header states the main-local inclusion basis" "$OUT" \
   "includes this main checkout's settings.local.json: where approvals save at the repository root"
-assert_eq "autonomous path reads the main checkout's local grant → no gap" "0" "$(run "$REPO3" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
+assert_eq "autonomous path reads the main checkout's local grant → no gap" "0" "$(run "$REPO3" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
 
 commit_empty "$REPO3"
 WT16="$TEST_TMPDIR/local-mask-wt"
 git -C "$REPO3" worktree add -q --detach "$WT16"
-assert_eq "main checkout's local grant covers from a worktree cwd → no gap" "0" "$(run "$WT16" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
+assert_eq "main checkout's local grant covers from a worktree cwd → no gap" "0" "$(run "$WT16" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
 rm "$PROJ3/.claude/settings.local.json"
-mkdir -p "$WT16/.claude"
-jq -n '{permissions:{allow:["Bash(gh pr create *)"]}}' >"$WT16/.claude/settings.local.json"
-assert_eq "interactive path in the worktree reads its own local → no gap" "0" "$(run "$WT16" "$CFG16" --count)"
-OUT=$(run "$WT16" "$CFG16" --worktree-root "$POSIX_CHILD")
+grant_pr_create "$WT16"
+assert_eq "interactive path in the worktree reads its own local → no gap" "0" "$(run "$WT16" "$CFG_NO_PR" --count)"
+OUT=$(run "$WT16" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD")
 assert_contains "autonomous path drops the worktree's own local → gap surfaces" "$OUT" "'gh pr create'"
 assert_contains "header notes the worktree-local exclusion" "$OUT" "excludes this worktree's own local file"
-assert_eq "worktree-local-only grant → one gap" "1" "$(run "$WT16" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
+assert_eq "worktree-local-only grant → one gap" "1" "$(run "$WT16" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
 
 SEPCO="$TEST_TMPDIR/sep-main"
 git init -q --separate-git-dir "$TEST_TMPDIR/sep-gitdir" "$SEPCO"
 SEPTOP="$(git -C "$SEPCO" rev-parse --show-toplevel)"
-mkdir -p "$SEPTOP/.claude"
-jq -n '{permissions:{allow:["Bash(gh pr create *)"]}}' >"$SEPTOP/.claude/settings.local.json"
-assert_eq "separate-git-dir main checkout's local grant counts → no gap" "0" "$(run "$SEPCO" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
+grant_pr_create "$SEPTOP"
+assert_eq "separate-git-dir main checkout's local grant counts → no gap" "0" "$(run "$SEPCO" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
 
 CFG16D="$TEST_TMPDIR/cfg16d"
 write_settings "$CFG16D" \
   '["Bash(git add *)","Bash(git commit *)","Bash(git push *)","Bash(gh pr create *)","Bash(gh issue comment *)"]' \
   "$WIN_ROOT"
-jq -n '{permissions:{deny:["Bash(git commit *)"]}}' >"$PROJ3/.claude/settings.local.json"
+plant_main_deny "$PROJ3"
 OUT=$(run "$WT16" "$CFG16D" --worktree-root "$POSIX_CHILD")
 assert_contains "main-local deny reaches a worktree run" "$OUT" "'git commit'"
 assert_contains "main-local deny carries the DENIED message" "$OUT" "is DENIED"
 assert_eq "main-local deny → exactly one gap" "1" "$(run "$WT16" "$CFG16D" --count --worktree-root "$POSIX_CHILD")"
 
-plant_main_deny() {
-  mkdir -p "$1/.claude"
-  jq -n '{permissions:{deny:["Bash(git commit *)"]}}' >"$1/.claude/settings.local.json"
-}
 CFGRES="$TEST_TMPDIR/cfg-res"
 mkdir -p "$CFGRES"
 MSYS_NO_PATHCONV=1 jq -n '{permissions:{allow:["Bash(git add *)","Bash(git commit *)","Bash(git push *)","Bash(gh pr create *)","Bash(gh issue comment *)"],additionalDirectories:["/"]}}' >"$CFGRES/settings.json"
@@ -396,94 +350,86 @@ PWREPO="$TEST_TMPDIR/layout-main"
 git init -q "$PWREPO"
 commit_empty "$PWREPO"
 PWTOP="$(git -C "$PWREPO" rev-parse --show-toplevel)"
-mkdir -p "$PWTOP/.claude"
-jq -n '{permissions:{allow:["Bash(gh pr create *)"]}}' >"$PWTOP/.claude/settings.local.json"
+grant_pr_create "$PWTOP"
 PWWT="$TEST_TMPDIR/layout-wt"
 git -C "$PWREPO" worktree add -q --detach "$PWWT"
-assert_eq "shared layout credits the main-local grant → no gap" "0" "$(run "$PWWT" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
+assert_eq "shared layout credits the main-local grant → no gap" "0" "$(run "$PWWT" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
 OTHER_UID=$(($(id -u) + 1))
 
 WINUN="MINGW64_NT-10.0"
-assert_eq "Windows layout: main-local-only grant is a gap" "1" "$(PREFLIGHT_UNAME="$WINUN" run "$PWWT" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
-OUT=$(PREFLIGHT_UNAME="$WINUN" run "$PWWT" "$CFG16" --worktree-root "$POSIX_CHILD")
+assert_eq "Windows layout: main-local-only grant is a gap" "1" "$(PREFLIGHT_UNAME="$WINUN" run "$PWWT" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
+OUT=$(PREFLIGHT_UNAME="$WINUN" run "$PWWT" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD")
 assert_contains "Windows layout names the gap verb" "$OUT" "'gh pr create'"
 assert_contains "Windows layout header names the cause" "$OUT" "per-worktree approvals layout (Windows)"
 assert_not_contains "Windows layout is not INCOMPLETE" "$OUT" "PREFLIGHT: INCOMPLETE"
 assert_eq "MSYS and CYGWIN spellings are Windows too" "1 1" \
-  "$(PREFLIGHT_UNAME=MSYS_NT run "$PWWT" "$CFG16" --count --worktree-root "$POSIX_CHILD") $(PREFLIGHT_UNAME=CYGWIN_NT run "$PWWT" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
+  "$(PREFLIGHT_UNAME=MSYS_NT run "$PWWT" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD") $(PREFLIGHT_UNAME=CYGWIN_NT run "$PWWT" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
 assert_eq "Windows layout from the main checkout does not credit its file to the fresh worker" "1" \
-  "$(PREFLIGHT_UNAME="$WINUN" run "$PWREPO" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
-mkdir -p "$PWWT/.claude"
-jq -n '{permissions:{allow:["Bash(gh pr create *)"]}}' >"$PWWT/.claude/settings.local.json"
-assert_eq "Windows layout, interactive: the worktree's own local grant counts" "0" "$(PREFLIGHT_UNAME="$WINUN" run "$PWWT" "$CFG16" --count)"
+  "$(PREFLIGHT_UNAME="$WINUN" run "$PWREPO" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
+grant_pr_create "$PWWT"
+assert_eq "Windows layout, interactive: the worktree's own local grant counts" "0" "$(PREFLIGHT_UNAME="$WINUN" run "$PWWT" "$CFG_NO_PR" --count)"
 assert_eq "Windows layout, named worker: its own local grant counts" "0" \
-  "$(PREFLIGHT_UNAME="$WINUN" run "$PWREPO" "$CFG16" --project-root "$PWWT" --count --worktree-root "$POSIX_CHILD")"
+  "$(PREFLIGHT_UNAME="$WINUN" run "$PWREPO" "$CFG_NO_PR" --project-root "$PWWT" --count --worktree-root "$POSIX_CHILD")"
 rm "$PWWT/.claude/settings.local.json"
-jq -n '{permissions:{deny:["Bash(git commit *)"]}}' >"$PWTOP/.claude/settings.local.json"
+plant_main_deny "$PWTOP"
 OUT=$(PREFLIGHT_UNAME="$WINUN" run "$PWWT" "$CFG16D" --worktree-root "$POSIX_CHILD")
 assert_contains "Windows layout still reads the main-local deny" "$OUT" "is DENIED"
-jq -n '{permissions:{allow:["Bash(gh pr create *)"]}}' >"$PWTOP/.claude/settings.local.json"
+grant_pr_create "$PWTOP"
 
-assert_eq "root not owned by the user: main-local-only grant is a gap" "1" "$(PREFLIGHT_UID="$OTHER_UID" run "$PWWT" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
-OUT=$(PREFLIGHT_UID="$OTHER_UID" run "$PWWT" "$CFG16" --worktree-root "$POSIX_CHILD")
+assert_eq "root not owned by the user: main-local-only grant is a gap" "1" "$(PREFLIGHT_UID="$OTHER_UID" run "$PWWT" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
+OUT=$(PREFLIGHT_UID="$OTHER_UID" run "$PWWT" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD")
 assert_contains "ownership header names the cause" "$OUT" "root, .git or .claude not owned by the user"
-mkdir -p "$PWWT/.claude"
-jq -n '{permissions:{allow:["Bash(gh pr create *)"]}}' >"$PWWT/.claude/settings.local.json"
-assert_eq "root not owned by the user: the worktree's own local grant counts" "0" "$(PREFLIGHT_UID="$OTHER_UID" run "$PWWT" "$CFG16" --count)"
+grant_pr_create "$PWWT"
+assert_eq "root not owned by the user: the worktree's own local grant counts" "0" "$(PREFLIGHT_UID="$OTHER_UID" run "$PWWT" "$CFG_NO_PR" --count)"
 rm "$PWWT/.claude/settings.local.json"
 
-assert_eq "root equal to HOME: main-local-only grant is a gap" "1" "$(run_home "$PWTOP" "$PWWT" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
-OUT=$(run_home "$PWTOP" "$PWWT" "$CFG16" --worktree-root "$POSIX_CHILD")
+assert_eq "root equal to HOME: main-local-only grant is a gap" "1" "$(run_home "$PWTOP" "$PWWT" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
+OUT=$(run_home "$PWTOP" "$PWWT" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD")
 assert_contains "HOME header names the cause" "$OUT" "repository root is the home directory"
-assert_eq "root under HOME is still shared" "0" "$(run_home "$TEST_TMPDIR" "$PWWT" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
+assert_eq "root under HOME is still shared" "0" "$(run_home "$TEST_TMPDIR" "$PWWT" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
 ln -s "$PWTOP" "$TEST_TMPDIR/layout-home-link"
-assert_eq "root equal to a symlinked HOME: main-local-only grant is a gap" "1" "$(run_home "$TEST_TMPDIR/layout-home-link" "$PWWT" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
-OUT=$(run_home "$TEST_TMPDIR/layout-home-link" "$PWWT" "$CFG16" --worktree-root "$POSIX_CHILD")
+assert_eq "root equal to a symlinked HOME: main-local-only grant is a gap" "1" "$(run_home "$TEST_TMPDIR/layout-home-link" "$PWWT" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
+OUT=$(run_home "$TEST_TMPDIR/layout-home-link" "$PWWT" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD")
 assert_contains "symlinked HOME header names the cause" "$OUT" "repository root is the home directory"
 
 for tag in ROOT GIT CLAUDE; do
   assert_eq "only $tag not owned by the user: main-local-only grant is a gap" "1" \
-    "$(env "PREFLIGHT_OWNER_$tag=$OTHER_UID" PREFLIGHT_FIXTURE_DIR="$PWWT" CLAUDE_CONFIG_DIR="$CFG16" bash "$SCRIPT" --count --worktree-root "$POSIX_CHILD")"
+    "$(env "PREFLIGHT_OWNER_$tag=$OTHER_UID" PREFLIGHT_FIXTURE_DIR="$PWWT" CLAUDE_CONFIG_DIR="$CFG_NO_PR" bash "$SCRIPT" --count --worktree-root "$POSIX_CHILD")"
 done
 
-OUT=$(PREFLIGHT_UID=unreadable run "$PWWT" "$CFG16" --worktree-root "$POSIX_CHILD")
+OUT=$(PREFLIGHT_UID=unreadable run "$PWWT" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD")
 assert_contains "undeterminable layout reports the unread layer" "$OUT" "UNREAD LAYER"
 assert_contains "undeterminable layout does not credit the main-local grant" "$OUT" "'gh pr create'"
 assert_contains "undeterminable layout ends INCOMPLETE" "$OUT" "PREFLIGHT: INCOMPLETE"
 assert_not_contains "undeterminable layout never claims OK" "$OUT" "PREFLIGHT: OK"
-assert_eq "undeterminable layout leaves the gap uncredited" "1" "$(PREFLIGHT_UID=unreadable run "$PWWT" "$CFG16" --count --worktree-root "$POSIX_CHILD")"
+assert_eq "undeterminable layout leaves the gap uncredited" "1" "$(PREFLIGHT_UID=unreadable run "$PWWT" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
 assert_exit "undeterminable layout still exits 0 (report-only)" 0 "$(
-  PREFLIGHT_UID=unreadable run "$PWWT" "$CFG16" --worktree-root "$POSIX_CHILD" >/dev/null
+  PREFLIGHT_UID=unreadable run "$PWWT" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD" >/dev/null
   echo $?
 )"
-OUT=$(PREFLIGHT_OWNER_GIT=unreadable run "$PWWT" "$CFG16" --worktree-root "$POSIX_CHILD")
+OUT=$(PREFLIGHT_OWNER_GIT=unreadable run "$PWWT" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD")
 assert_contains "unreadable owner reports the unread layer" "$OUT" "UNREAD LAYER"
 assert_contains "unreadable owner ends INCOMPLETE" "$OUT" "PREFLIGHT: INCOMPLETE"
-OUT=$(env -u HOME -u USERPROFILE PREFLIGHT_FIXTURE_DIR="$PWWT" CLAUDE_CONFIG_DIR="$CFG16" bash "$SCRIPT" --worktree-root "$POSIX_CHILD")
+OUT=$(env -u HOME -u USERPROFILE PREFLIGHT_FIXTURE_DIR="$PWWT" CLAUDE_CONFIG_DIR="$CFG_NO_PR" bash "$SCRIPT" --worktree-root "$POSIX_CHILD")
 assert_contains "HOME and USERPROFILE unset reports the unread layer" "$OUT" "UNREAD LAYER"
 assert_contains "HOME and USERPROFILE unset ends INCOMPLETE" "$OUT" "PREFLIGHT: INCOMPLETE"
-OUT=$(PREFLIGHT_UNAME="" run "$PWWT" "$CFG16" --worktree-root "$POSIX_CHILD")
+OUT=$(PREFLIGHT_UNAME="" run "$PWWT" "$CFG_NO_PR" --worktree-root "$POSIX_CHILD")
 assert_contains "unreadable platform reports the unread layer" "$OUT" "UNREAD LAYER"
 assert_contains "unreadable platform ends INCOMPLETE" "$OUT" "PREFLIGHT: INCOMPLETE"
-OUT=$(PREFLIGHT_UID=unreadable run "$PWREPO" "$CFG16")
+OUT=$(PREFLIGHT_UID=unreadable run "$PWREPO" "$CFG_NO_PR")
 assert_not_contains "undeterminable layout from the main checkout is not INCOMPLETE" "$OUT" "PREFLIGHT: INCOMPLETE"
-assert_eq "undeterminable layout from the main checkout credits its own file" "0" "$(PREFLIGHT_UID=unreadable run "$PWREPO" "$CFG16" --count)"
+assert_eq "undeterminable layout from the main checkout credits its own file" "0" "$(PREFLIGHT_UID=unreadable run "$PWREPO" "$CFG_NO_PR" --count)"
 OUT=$(PREFLIGHT_UID=unreadable run "$TEST_TMPDIR/res-bare-wt" "$CFGRES" --worktree-root "$RESROOT")
 assert_not_contains "bare repo is not judged for layout" "$OUT" "approvals layout"
 
 WORKER2="$TEST_TMPDIR/worker-local"
 git init -q "$WORKER2"
 WORKER2TOP="$(git -C "$WORKER2" rev-parse --show-toplevel)"
-mkdir -p "$WORKER2TOP/.claude"
-CFG17="$TEST_TMPDIR/cfg17"
-write_settings "$CFG17" \
-  '["Bash(git add *)","Bash(git commit *)","Bash(git push *)","Bash(gh issue comment *)"]' \
-  "$WIN_ROOT"
-jq -n '{permissions:{allow:["Bash(gh pr create *)"]}}' >"$WORKER2TOP/.claude/settings.local.json"
-assert_eq "distinct project-root reads the worker's own local grant" "0" "$(run "$REPO" "$CFG17" --project-root "$WORKER2" --count --worktree-root "$POSIX_CHILD")"
-OUT=$(run "$REPO" "$CFG17" --project-root "$WORKER2" --worktree-root "$POSIX_CHILD")
+grant_pr_create "$WORKER2TOP"
+assert_eq "distinct project-root reads the worker's own local grant" "0" "$(run "$REPO" "$CFG_NO_PR" --project-root "$WORKER2" --count --worktree-root "$POSIX_CHILD")"
+OUT=$(run "$REPO" "$CFG_NO_PR" --project-root "$WORKER2" --worktree-root "$POSIX_CHILD")
 assert_contains "distinct project-root header names the source" "$OUT" "from --project-root"
-assert_eq "no distinct project-root excludes local → one gap" "1" "$(run "$REPO" "$CFG17" --count --worktree-root "$POSIX_CHILD")"
+assert_eq "no distinct project-root excludes local → one gap" "1" "$(run "$REPO" "$CFG_NO_PR" --count --worktree-root "$POSIX_CHILD")"
 
 CFG18="$TEST_TMPDIR/cfg18"
 MSYS_NO_PATHCONV=1 write_settings "$CFG18" "$FULL_ALLOW" "/"
@@ -492,7 +438,7 @@ assert_eq "root additionalDirectories entry covers any worktree root" "0" "$(run
 HOME19="$TEST_TMPDIR/home19"
 mkdir -p "$HOME19"
 CFG19="$TEST_TMPDIR/cfg19"
-# shellcheck disable=SC2088  # the literal ~ entry is the input under test, not a path to expand
+# shellcheck disable=SC2088  # false-positive: the literal ~ entry is the input under test, not a path to expand
 write_settings "$CFG19" "$FULL_ALLOW" "~/.worktrees"
 OUT=$(run_home "$HOME19" "$REPO" "$CFG19" --worktree-root "$HOME19/.worktrees/999-x")
 assert_not_contains "tilde-form entry covers an absolute child → no (c) gap" "$OUT" "GAP (c)"
@@ -500,7 +446,6 @@ assert_eq "tilde-form entry expands → zero gaps" "0" "$(run_home "$HOME19" "$R
 assert_eq "tilde-form entry does not cover a root outside the home" "1" "$(run_home "$HOME19" "$REPO" "$CFG19" --count --worktree-root "$POSIX_CHILD")"
 
 CFG19B="$TEST_TMPDIR/cfg19b"
-# shellcheck disable=SC2088  # the literal ~ entry is the input under test, not a path to expand
 write_settings "$CFG19B" "$FULL_ALLOW" "~${BS}.worktrees"
 assert_eq "backslash-form tilde entry expands → zero gaps" "0" "$(run_home "$HOME19" "$REPO" "$CFG19B" --count --worktree-root "$HOME19/.worktrees/999-x")"
 

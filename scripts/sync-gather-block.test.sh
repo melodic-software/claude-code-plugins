@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture skill bodies are literal markdown with backticks, never expanded
 # test-scope: plugins/*/skills/*/SKILL.md
 set -uo pipefail
 
@@ -12,16 +11,15 @@ REAL_ROOT="$SCRIPT_DIR/.."
 # shellcheck source=lib/fixture-tree.sh
 . "$SCRIPT_DIR/lib/fixture-tree.sh"
 
-BEGIN='<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->'
+BEGIN='<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->'
 END='<!-- END GENERATED: gather-block -->'
 
 root=""
 fixture_tree::build root --no-lib --label gather-block || exit 1
-source_md="$root/docs/conventions/gather-block/block.md"
 skill_a="$root/plugins/p/skills/a/SKILL.md"
 skill_b="$root/plugins/q/skills/b/SKILL.md"
 plain="$root/plugins/q/skills/plain/SKILL.md"
-mkdir -p "${source_md%/*}" "${skill_a%/*}" "${skill_b%/*}" "${plain%/*}"
+mkdir -p "${skill_a%/*}" "${skill_b%/*}" "${plain%/*}"
 
 write_skill() {
   printf '# S\n\n## Repository context. Gather first\n\n%s\n\nplaceholder\n\n%s\n\n%s\n\n## Next\n' \
@@ -29,7 +27,6 @@ write_skill() {
 }
 
 reset_tree() {
-  printf 'Rule text one.\n' >"$source_md"
   write_skill "$skill_a" '- Current branch, `git branch --show-current`'
   write_skill "$skill_b" '- Recent commits, `git log --oneline -5`'
   printf '# Plain\n\nNo gather section.\n' >"$plain"
@@ -52,8 +49,8 @@ out="$(run)"
 expect "default mode rewrites the blocks" 0 $? "$out"
 out="$(run --check)"
 expect "a freshly generated tree passes --check" 0 $? "$out"
-has "the source text reaches the first skill" "$skill_a" 'Rule text one.'
-has "the source text reaches the second skill" "$skill_b" 'Rule text one.'
+has "the source text reaches the first skill" "$skill_a" 'Run each command below as its own Bash call'
+has "the source text reaches the second skill" "$skill_b" 'lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation'
 has "a command bullet outside the markers survives" "$skill_b" '- Recent commits, `git log --oneline -5`'
 if grep -qF placeholder "$skill_a"; then
   fail "the placeholder inside the markers is replaced"
@@ -66,19 +63,12 @@ else
   fail "a skill without markers is left byte for byte"
 fi
 
-sed 's/^Rule text one\.$/Rule text hand edit./' "$skill_a" >"$skill_a.tmp" && mv "$skill_a.tmp" "$skill_a"
+sed 's/^Run each command below.*/Rule text hand edit./' "$skill_a" >"$skill_a.tmp" && mv "$skill_a.tmp" "$skill_a"
 out="$(run --check)"
 expect "hand-editing a generated block fails --check" 1 $? "$out"
 run >/dev/null
-
-printf 'Rule text two.\n' >"$source_md"
 out="$(run --check)"
-expect "a source change makes --check fail" 1 $? "$out"
-run >/dev/null
-out="$(run --check)"
-expect "default mode then --check passes" 0 $? "$out"
-has "the new source text reaches the first skill" "$skill_a" 'Rule text two.'
-has "the new source text reaches the second skill" "$skill_b" 'Rule text two.'
+expect "default mode restores the block and --check passes" 0 $? "$out"
 
 reset_tree
 run >/dev/null
@@ -96,16 +86,6 @@ reset_tree
 printf '%s\n%s\n' "$BEGIN" "$END" >>"$skill_a"
 out="$(run --check)"
 expect "a second marker pair exits 2" 2 $? "$out"
-
-reset_tree
-rm "$source_md"
-out="$(run --check)"
-expect "a missing block.md exits 2" 2 $? "$out"
-
-reset_tree
-: >"$source_md"
-out="$(run --check)"
-expect "an empty block.md exits 2" 2 $? "$out"
 
 reset_tree
 printf '# A\n' >"$skill_a"

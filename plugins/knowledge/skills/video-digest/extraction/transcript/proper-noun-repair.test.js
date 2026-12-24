@@ -65,7 +65,7 @@ describe("osaDistance", () => {
   it("counts adjacent transposition as one edit (the mishearing shape)", () => {
     expect(osaDistance("clawed", "claude")).toBe(2);
     expect(osaDistance("abc", "abc")).toBe(0);
-    expect(osaDistance("ab", "ba")).toBe(1); // spellchecker:disable-line
+    expect(osaDistance("xy", "yx")).toBe(1);
   });
 });
 
@@ -112,7 +112,36 @@ describe("repairProperNouns", () => {
   });
 });
 
+describe("lexicon matching order", () => {
+  it("takes an exact match listed after two fuzzy ones", () => {
+    const result = repairProperNouns("we use claten here", ["Clatex", "Clatey", "Claten"]);
+    expect(result).toEqual({ text: "we use Claten here", replacementCount: 1 });
+  });
+
+  it("takes the first of two terms that share a key", () => {
+    const result = repairProperNouns("open codex now", ["Codex", "CODEX"]);
+    expect(result.text).toBe("open Codex now");
+  });
+
+  it("applies the length-scaled bound at both edges", () => {
+    const lexicon = ["Kubernetes"];
+    expect(repairProperNouns("kubernotas", lexicon).text).toBe("Kubernetes");
+    expect(repairProperNouns("kubarnotas", lexicon).text).toBe("kubarnotas");
+    expect(repairProperNouns("ukbernetse", lexicon).text).toBe("Kubernetes");
+  });
+});
+
 describe("repairCues", () => {
+  it("resolves a window the same way each time it recurs", () => {
+    const text = "ask clawde about clate";
+    const { cues, replacementCount } = repairCues(
+      [{ text }, { text }],
+      ["Claude", "clatex", "clatey"],
+    );
+    expect(cues.map((cue) => cue.text)).toEqual(Array(2).fill("ask Claude about clate"));
+    expect(replacementCount).toBe(2);
+  });
+
   it("repairs cue text and leaves timestamps untouched", () => {
     const { cues, replacementCount } = repairCues(
       [

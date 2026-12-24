@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)"
@@ -8,6 +7,7 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 S="$DIR/set-labels.sh"
 CREATE="$DIR/create-item.sh"
 GET="$DIR/get-item.sh"
+# shellcheck source=../../lib/verb-test-helpers.sh
 source "$DIR/../../lib/verb-test-helpers.sh"
 
 assert_help "$S"

@@ -1,46 +1,15 @@
 #!/usr/bin/env node
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
-
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
-    dir = parent;
-  }
-  return dir;
-}
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
-const { publishGate } = await import(_pluginUrl("lib/publish-gate.mjs").href);
-const { validateView } = await import(_pluginUrl("lib/view-builder.mjs").href);
+import { pluginUrl } from "./plugin-root.mjs";
+import { isPublishablePage, scanTextOf } from "./publishable-page.mjs";
 import { effectiveVisibility, lookupVisibility, prFromFacts } from "./repo-visibility.mjs";
+const { publishGate } = await import(pluginUrl("lib/publish-gate.mjs").href);
 
 const ID = /^[A-Za-z0-9_-]{22}$/;
 const VISIBILITIES = ["public", "private"];
-
-/** The data block's strings, one per line, so a credential the JSON escaping split is still read whole. */
-function dataStrings(html) {
-  const block = /<script type="application\/json" id="rv-data">([\s\S]*?)<\/script>/.exec(html);
-  const out = [];
-  const walk = (value) => {
-    if (typeof value === "string") out.push(value);
-    else if (value && typeof value === "object") Object.values(value).forEach(walk);
-  };
-  try {
-    walk(JSON.parse(block?.[1] ?? "null"));
-  } catch {
-  }
-  return out;
-}
 
 const valid = (e) => ID.test(e?.id) && VISIBILITIES.includes(e?.visibility);
 const entry = ({ id, visibility, url }) => ({ id, visibility, url });
@@ -64,15 +33,13 @@ function writeSidecar(path, current, stale) {
 
 const pagesPublish = (args) => spawnSync("pages-publish", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 
-/** @returns {{exit: number, result: object}} */
 export function publishHosted({ page, host, repo, pr, dataDir, factsPath = null, extraRepos = [], lookup = lookupVisibility }) {
   const html = readFileSync(page, "utf8");
-  if (!validateView(html).ok || /connect-src http:\/\/127\.0\.0\.1:\d{1,5}"/.test(html)) {
+  if (!isPublishablePage(html)) {
     return { exit: 2, result: { medium: "file", reason: "not a page the builder made for publishing" } };
   }
-  const visibility = factsPath || extraRepos.length ? effectiveVisibility({ host, repo, pr }, factsPath, { extraRepos, lookup }) : lookup(host, repo);
-  const text = [html, ...dataStrings(html)].join("\n");
-  const gate = publishGate({ explicit: false, visibility, text, subject: "page", medium: "hosted" });
+  const visibility = effectiveVisibility({ host, repo, pr }, factsPath, { extraRepos, lookup });
+  const gate = publishGate({ explicit: false, visibility, text: scanTextOf(html), subject: "page", medium: "hosted" });
   if (gate.medium !== "hosted") return { exit: 4, result: gate };
 
   const [owner, name] = repo.split("/");

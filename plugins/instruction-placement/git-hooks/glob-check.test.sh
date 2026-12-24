@@ -9,7 +9,7 @@ CHECK="$HERE/glob-check.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
 INSTALL="$PLUGIN/lib/git-hooks/install.mjs"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -75,7 +75,7 @@ expect "pre-existing zero-match on base passes on unrelated delete" "0||" "$(che
 STUB="$WORK/stub"
 mkdir -p "$STUB"
 cp "$CHECK" "$STUB/glob-check.sh"
-cp "$PLUGIN/lib/git-hooks/check-lib.sh" "$STUB/check-lib.sh"
+cp "$PLUGIN"/lib/git-hooks/*.sh "$STUB/"
 cp "$PLUGIN/scripts/check-rule-globs.sh" "$STUB/check-rule-globs.sh"
 printf '#!/usr/bin/env bash\necho INVOKED >"%s/glob-tools.ran"\nexit 2\n' "$WORK" >"$STUB/glob-tools.sh"
 chmod +x "$STUB/glob-tools.sh"

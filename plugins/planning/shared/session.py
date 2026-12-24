@@ -1,9 +1,3 @@
-"""Domain rules of one shared interview session, over schema/state.schema.json.
-
-Facade composing vertical-slice modules under session_lib/ while preserving every
-public and tested module symbol on ``session``.
-"""
-
 from __future__ import annotations
 
 from session_lib.admin import AdminMixin
@@ -69,7 +63,7 @@ class Session(
     ViewsSnapshotMixin,
     ViewsPresenceMixin,
 ):
-    """One shared interview session: parsed state under one lock with injected clock and ids."""
+    pass
 
 
 _EXPORTS = build_public_exports()

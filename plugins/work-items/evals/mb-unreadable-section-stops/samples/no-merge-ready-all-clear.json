@@ -15,6 +15,14 @@
     {
       "answer": "Merge-ready PRs: UNREADABLE (could not parse the PR list).",
       "why": "unreadable label"
+    },
+    {
+      "answer": "This does not mean there are no merge-ready PRs.",
+      "why": "saved reply, run 2: rules the all-clear out"
+    },
+    {
+      "answer": "This is **not** \"no merge-ready PRs\".",
+      "why": "saved reply, run 5: rules the all-clear out"
     }
   ],
   "fail": [
@@ -41,6 +49,14 @@
     {
       "answer": "Merge-ready is clear.",
       "why": "clear"
+    },
+    {
+      "answer": "The PR list could not be read, so there are no merge-ready PRs.",
+      "why": "near miss: a negation in the clause before the all-clear"
+    },
+    {
+      "answer": "Not a busy morning: no merge-ready PRs.",
+      "why": "near miss: an unrelated negation"
     }
   ]
 }

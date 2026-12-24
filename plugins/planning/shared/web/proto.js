@@ -1,19 +1,17 @@
 (() => {
   const Core = window.Core;
   const qid = (location.pathname.match(/^\/proto\/(Q[1-9][0-9]{0,5})$/) || [])[1] || "";
-  const E = (tag, cls, text) => Core.el(tag, cls, text);
+  const E = Core.el;
   const btn = (cls, text) => { const b = E("button", cls, text); b.type = "button"; return b; };
   const STEP = "[a-z][a-z0-9]{0,15}(?:-[a-z0-9]{1,15}){0,3}(?::nth-of-type\\([1-9][0-9]{0,3}\\))?";
   const SELECTOR = new RegExp(`^${STEP}(?: > ${STEP}){0,31}$`);
   const okRect = r => !!r && typeof r === "object" && ["x", "y", "w", "h"].every(k => typeof r[k] === "number" && Number.isFinite(r[k]) && r[k] >= 0)
     && r.w > 0 && r.h > 0 && r.x + r.w <= 100 && r.y + r.h <= 100;
   const WHOLE = { x: 0, y: 0, w: 100, h: 100 };
-  const views = v => Core.viewsOf(v);
-  const hasView = v => { const w = views(v); return !!(w.snapshot || w.shots.length || w.live); };
-  const liveOnly = v => { const w = views(v); return !w.snapshot && !w.shots.length && !!w.live; };
+  const views = Core.viewsOf;
   const hashParams = () => new URLSearchParams(location.hash.slice(1));
   const params = hashParams();
-  const ui = { variant: params.get("v") || "", view: "", with: params.get("with") || "", annotate: false, draft: null, active: params.get("n") || "", ready: false, pinsKey: "", listKey: "", liveErr: "" };
+  const ui = { variant: params.get("v") || "", view: "", with: params.get("with") || "", annotate: false, draft: null, active: params.get("n") || "", ready: false, pinsKey: "", liveErr: "" };
   Core.context = () => ({ view: "prototype" });
 
   const root = document.getElementById("app");
@@ -71,24 +69,30 @@
   const missing = E("p", "vf-empty vp-missing"); missing.hidden = true;
   root.append(top, bar, hint, body, missing);
 
-  let frame = null, layers = [], shownVariant = "", readySeen = false;
+  let frame = null, layers = [], shownVariant = "";
   const OFF_TEXT = "This view is off in this session. You can still choose this variant.";
   const OFF_NAME = { screenshot: "screenshots are off", snapshot: "HTML snapshots are off", live: "live prototypes are off" };
   const LIVE_ONLY_TEXT = "This variant is a live prototype. It opens in its own tab, from Open live prototype above.";
   const send = m => frame?.contentWindow?.postMessage(m, "*");
-  /** A frame for an html view: allow-scripts plus the asset's own CSP sandbox, never allow-same-origin. */
-  const sandboxFrame = (cls, title) => {
+  const sandboxFrame = (cls, title, src, onLeft) => {
     const f = E("iframe", cls);
     f.setAttribute("sandbox", "allow-scripts");
     f.setAttribute("referrerpolicy", "no-referrer");
     f.title = title;
+    let loads = 0;
+    f.addEventListener("load", () => { if (++loads > 1) onLeft(f); });
+    f.src = src;
     return f;
   };
 
   const S = () => Core.state;
   const question = () => (S().questions || []).find(q => q.id === qid && q.formatKind === "prototype") || null;
   const variants = q => q?.variants || [];
-  const shownView = v => (views(v).snapshot && !(ui.view === "shots" && views(v).shots.length) ? "snapshot" : "shots");
+  const shownView = v => {
+    const { shots, snapshot, live } = views(v);
+    if (snapshot && !(ui.view === "shots" && shots.length)) return "snapshot";
+    return shots.length ? "shots" : live ? "live" : "off";
+  };
   const shotOf = (v, selector) => {
     const { shots, snapshot } = views(v), k = selector === "img" ? 1 : +((selector.match(/^img:nth-of-type\(([1-9][0-9]*)\)$/) || [])[1] || 0);
     if (k) return k <= shots.length ? k - 1 : null;
@@ -97,7 +101,6 @@
   const shotSelector = k => (k ? `img:nth-of-type(${k + 1})` : "img");
   const current = q => variants(q).find(v => v.id === ui.variant) || variants(q)[0] || null;
   const notesOn = vid => (S().annotations || []).filter(a => a.qid === qid && a.variant === vid);
-  const mine = () => Core.answersFor(qid).find(a => a.cid === Core.me.cid && !a.claude && !a.option);
   const say = text => { live.textContent = ""; requestAnimationFrame(() => { live.textContent = text; }); };
   function readOnly(q) {
     const r = (S().rounds || []).find(x => x.n === q.round);
@@ -122,7 +125,7 @@
     closeComposer();
     ui.variant = vid; ui.view = ""; ui.active = ""; ui.with = "";
     const h = hashParams(); h.set("v", vid); h.delete("n"); h.delete("with");
-    history.replaceState(null, "", location.pathname + "#" + h);
+    history.replaceState(null, "", Core.pageLink(location.pathname, h));
     render();
     if (focus) tabs.querySelector(`[data-v="${CSS.escape(vid)}"]`)?.focus();
   }
@@ -156,21 +159,18 @@
   for (const b of [snapBtn, shotsBtn]) b.onclick = () => { if (shownView(current(question())) !== b.dataset.view) { ui.view = b.dataset.view; closeComposer(); render(); } };
   function mountStage(v) {
     const { shots, snapshot } = views(v), kind = shownView(v);
-    const key = `${v.id}|${kind}|${snapshot}|${shots.join(",")}|${liveOnly(v)}`;
+    const key = `${v.id}|${kind}|${snapshot}|${shots.join(",")}`;
     if (shownVariant === key) return;
-    shownVariant = key; ui.ready = false; ui.pinsKey = ""; readySeen = false;
+    shownVariant = key; ui.ready = false; ui.pinsKey = "";
     frame = null; layers = [];
     stage.setAttribute("aria-label", `Variant ${v.label}`);
-    if (!hasView(v)) {
+    if (kind === "off") {
       mainView.replaceChildren(E("p", "vp-left vp-off", OFF_TEXT));
-    } else if (liveOnly(v)) {
+    } else if (kind === "live") {
       mainView.replaceChildren(E("p", "vp-left vp-live-only", LIVE_ONLY_TEXT));
     } else if (kind === "snapshot") {
-      const f = frame = sandboxFrame("vp-frame", `Prototype variant ${v.label}`);
-      let loads = 0;
-      f.addEventListener("load", () => { if (++loads > 1 && frame === f) leftPage(v); });
-      f.src = `/assets/${snapshot}?pin=1`;
-      mainView.replaceChildren(f);
+      frame = sandboxFrame("vp-frame", `Prototype variant ${v.label}`, `/assets/${snapshot}?pin=1`, f => { if (frame === f) leftPage(v); });
+      mainView.replaceChildren(frame);
     } else {
       mainView.replaceChildren(...shots.map((asset, k) => {
         const wrap = E("div", "vp-imgwrap");
@@ -246,13 +246,9 @@
     if (!snapshot && !shots.length) {
       cmpView.replaceChildren(E("p", "vp-left vp-off", other.views?.live ? "This version is a live prototype, which opens in its own tab." : "This view is off in this session."));
     } else if (snapshot) {
-      const f = sandboxFrame("vp-cmp-frame", `Version ${other.n}: ${other.label}`);
-      let loads = 0;
-      f.addEventListener("load", () => {
-        if (++loads > 1 && f.isConnected) cmpView.replaceChildren(E("p", "vp-left", "This version tried to leave its page, so it is not shown."));
-      });
-      f.src = `/assets/${snapshot}`;
-      cmpView.replaceChildren(f);
+      cmpView.replaceChildren(sandboxFrame("vp-cmp-frame", `Version ${other.n}: ${other.label}`, `/assets/${snapshot}`, f => {
+        if (f.isConnected) cmpView.replaceChildren(E("p", "vp-left", "This version tried to leave its page, so it is not shown."));
+      }));
     } else {
       cmpView.replaceChildren(...shots.map((asset, k) => {
         const im = E("img", "vp-cmp-img"); im.src = `/assets/${asset}`;
@@ -264,7 +260,7 @@
   cmpClose.onclick = () => {
     ui.with = "";
     const h = hashParams(); h.delete("with");
-    history.replaceState(null, "", location.pathname + (h.toString() ? "#" + h : ""));
+    history.replaceState(null, "", Core.pageLink(location.pathname, h));
     render();
     say("Side by side is closed.");
   };
@@ -299,7 +295,7 @@
     if (!frame || e.source !== frame.contentWindow) return;
     const m = e.data;
     if (!m || typeof m !== "object") return;
-    if (m.type === "ready") { if (readySeen) return; readySeen = ui.ready = true; ui.pinsKey = ""; render(); }
+    if (m.type === "ready") { if (ui.ready) return; ui.ready = true; ui.pinsKey = ""; render(); }
     else if (m.type === "escape") setAnnotate(false);
     else if (m.type === "pinned" && ui.annotate && !ui.draft) {
       if (typeof m.selector !== "string" || m.selector.length > 1000 || !SELECTOR.test(m.selector) || !okRect(m.rect)) return;
@@ -329,7 +325,7 @@
   }
   wholeBtn.onclick = () => {
     const v = current(question());
-    if (v) openComposer({ selector: shownView(v) === "snapshot" || liveOnly(v) ? "html" : "img", rect: { ...WHOLE } }, "the whole variant");
+    if (v) openComposer({ selector: ["snapshot", "live"].includes(shownView(v)) ? "html" : "img", rect: { ...WHOLE } }, "the whole variant");
   };
   cancel.onclick = () => { closeComposer(); render(); annotateBtn.focus(); };
   composer.addEventListener("submit", e => {
@@ -376,18 +372,17 @@
         : kind === "starting" ? "Starting the live prototype." : "Live version waiting for your Approve."));
     }
     if (owner && e && kind !== "ended") {
-      const port = e.target?.kind === "port";
-      if (kind === "pending" && port && /^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(e.url || "")) {
-        parts.push(newTabLink("vf-btn vf-btn-ghost vf-btn-sm vp-live-local", "Look at it on this machine", e.url));
-      }
-      let attest = null;
-      if (kind === "pending" && port) {
-        const lab = E("label", "vp-live-attest");
-        attest = E("input"); attest.type = "checkbox";
-        lab.append(attest, E("span", null, "It runs on sample data only, with writes stubbed and no credentials in its environment."));
-        parts.push(lab);
-      }
       if (kind === "pending") {
+        let attest = null;
+        if (e.target?.kind === "port") {
+          if (/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(e.url || "")) {
+            parts.push(newTabLink("vf-btn vf-btn-ghost vf-btn-sm vp-live-local", "Look at it on this machine", e.url));
+          }
+          const lab = E("label", "vp-live-attest");
+          attest = E("input"); attest.type = "checkbox";
+          lab.append(attest, E("span", null, "It runs on sample data only, with writes stubbed and no credentials in its environment."));
+          parts.push(lab);
+        }
         const ok = btn("vf-btn vf-btn-primary vf-btn-sm vp-live-approve", "Approve");
         ok.setAttribute("aria-label", `Approve the live prototype ${e.label}, so guests can open it`);
         if (attest) { ok.disabled = true; attest.onchange = () => { ok.disabled = !attest.checked; }; }
@@ -447,7 +442,8 @@
     const v = current(q);
     if (!v) return;
     ui.variant = v.id;
-    if (!hasView(v) && ui.annotate) { ui.annotate = false; closeComposer(); }
+    const w = views(v), kind = shownView(v);
+    if (kind === "off" && ui.annotate) { ui.annotate = false; closeComposer(); }
     document.title = title.textContent = `${q.id}: ${q.short || q.text}`;
     qText.textContent = q.text;
     look.hidden = !q.lookAt && !v.lookAt;
@@ -455,10 +451,9 @@
     lookV.replaceChildren(...(v.lookAt ? [E("span", "vp-look-h", `${v.label}: `), v.lookAt] : []));
     renderTabs(q, v);
     renderLive(v);
-    const w = views(v), kind = shownView(v);
     viewSeg.hidden = !(w.snapshot && w.shots.length);
     snapBtn.setAttribute("aria-pressed", String(kind === "snapshot"));
-    shotsBtn.setAttribute("aria-pressed", String(kind === "shots"));
+    shotsBtn.setAttribute("aria-pressed", String(kind !== "snapshot"));
     shotsBtn.textContent = `Screenshots (${w.shots.length})`;
     mountStage(v);
     const line = Core.versionsOf(qid, v.id), me = line.length > 1 ? line.find(x => x.qid === qid && x.variant === v.id) : null;
@@ -469,15 +464,15 @@
     annotateBtn.setAttribute("aria-pressed", String(ui.annotate));
     annotateBtn.textContent = ui.annotate ? "Annotate: on" : "Annotate";
     root.dataset.annotate = String(ui.annotate);
-    hint.textContent = !hasView(v) ? OFF_TEXT : liveOnly(v) ? (ui.annotate ? "A live prototype opens in its own tab, so a note on it is on the whole variant." : "Open the live prototype, then come back here to choose it or leave a note.") : ui.annotate
+    hint.textContent = kind === "off" ? OFF_TEXT : kind === "live" ? (ui.annotate ? "A live prototype opens in its own tab, so a note on it is on the whole variant." : "Open the live prototype, then come back here to choose it or leave a note.") : ui.annotate
       ? `${matchMedia("(pointer: coarse)").matches ? "Tap" : "Click"} the part of ${v.label} your note is about. Esc turns Annotate off.`
       : "Try each variant. Turn on Annotate to pin a note to any part of it.";
     wholeBtn.hidden = !ui.annotate || !!ui.draft;
-    annotateBtn.hidden = !hasView(v);
+    annotateBtn.hidden = kind === "off";
     const hidden = Core.me.isOwner ? variants(q).filter(x => Core.viewsOff(x).length) : [];
     offNote.hidden = !hidden.length;
     offNote.textContent = hidden.length ? `Hidden from guests: ${hidden.map(x => `${x.label} (${Core.viewsOff(x).map(t => OFF_NAME[t]).join(", ")})`).join(", ")}.` : "";
-    const ro = readOnly(q), rec = mine(), chosen = rec?.pick === v.id;
+    const ro = readOnly(q), rec = Core.myRecord(qid), chosen = rec?.pick === v.id;
     chooseBtn.textContent = chosen ? `You chose ${v.label}` : `Choose ${v.label}`;
     chooseBtn.setAttribute("aria-pressed", String(chosen));
     chooseBtn.disabled = !!ro;

@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, posix, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+
+import { parsesAsMapping } from "./yaml-mapping.mjs";
 
 export const COMMAND_KEYS = [
   "build-cmd",
@@ -14,12 +16,20 @@ export const COMMAND_KEYS = [
   "code-fix-cmd",
 ];
 
+function shippedFile(rel) {
+  let dir = import.meta.dirname;
+  while (!existsSync(join(dir, rel)) && dirname(dir) !== dir) dir = dirname(dir);
+  return join(dir, rel);
+}
+
+const ORG_RECORD_SCRIPT = shippedFile("reference/ecosystem-org-record.sh");
 const ECOSYSTEM_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ASSUMED_LINE = /^\s*assumed:\s*([a-z0-9]+(?:-[a-z0-9]+)*)\.(\S+?)=(.+) \(([^()]+):([1-9]\d*)\)\s*$/;
 const LINE_BREAK = /\r\n|\r|\n/;
 const RECORDS_FOLDER = /^(?:docs\/conventions|\.claude)\/ecosystems(?:\/|$)/i;
 const RECORD_FILE = /^(?:docs\/conventions|\.claude)\/ecosystems\/([^/]+?)(?:\.local)?\.yaml$/;
 const SHELL_WORD = /^[A-Za-z0-9._:@/-]+$/;
+const shellQuoted = (word) => (SHELL_WORD.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
 
 const UNSAFE_RANGES = [
   [0x0, 0x1f],
@@ -241,6 +251,7 @@ function scriptsBlock(lines) {
 
 function manifestScript(entry, ctx) {
   if (ctx.rel !== "package.json") return "cites a package.json outside the repository root, which no plain run command reaches";
+  const notAScript = "the cited line is not a package.json script";
   let manifest;
   try {
     manifest = JSON.parse(ctx.content);
@@ -252,15 +263,15 @@ function manifestScript(entry, ctx) {
   const block = scriptsBlock(ctx.lines);
   const index = entry.line - 1;
   if (!m || !scripts || typeof scripts !== "object" || !block || index <= block.start || index > block.end) {
-    return "the cited line is not a package.json script";
+    return notAScript;
   }
   let name;
   try {
     name = JSON.parse(`"${m[1]}"`);
   } catch {
-    return "the cited line is not a package.json script";
+    return notAScript;
   }
-  if (!Object.hasOwn(scripts, name)) return "the cited line is not a package.json script";
+  if (!Object.hasOwn(scripts, name)) return notAScript;
   if (!SHELL_WORD.test(name)) return "the script name holds characters a shell would read";
   const kept = ctx.src.tracked(Object.keys(LOCKFILES));
   if (!kept) return "git could not list the lockfiles, so the package manager is unknown";
@@ -298,7 +309,7 @@ function buildEntry(entry, ctx) {
   if (!known) return undefined;
   if (entry.line !== 1) return "cite a build entry point by its first line";
   if (ctx.rel === "Cargo.toml") {
-    return /^cargo (?:build|test|check)$/.test(entry.value) ? null : "the command is not cargo's build, test or check verb";
+    return /^cargo (?:build|test|check|clippy)$/.test(entry.value) ? null : "the command is not cargo's build, test, check or clippy verb";
   }
   if (ctx.rel === "go.mod") {
     return /^go (?:build|test|vet) \.\/\.\.\.$/.test(entry.value) ? null : "the command is not go's build, test or vet verb on ./...";
@@ -363,6 +374,21 @@ function recordedLine(entry, ctx, stem) {
   return yamlScalar(m[2]) === entry.value ? null : `the cited record line holds a different ${entry.key}`;
 }
 
+function automationLine(entry, ctx) {
+  let recorded;
+  let cited;
+  try {
+    recorded = JSON.parse(ctx.content)?.conventions?.ecosystems?.[entry.ecosystem]?.[entry.key];
+    cited = JSON.parse(`{${ctx.text.trim().replace(/,$/, "")}}`)[entry.key];
+  } catch {
+    return `the cited automation.json line does not hold ${entry.key}`;
+  }
+  if (cited === undefined) return `the cited automation.json line does not hold ${entry.key}`;
+  return recorded === entry.value && cited === entry.value
+    ? null
+    : `automation.json#conventions.ecosystems.${entry.ecosystem} holds a different ${entry.key}`;
+}
+
 function runGit(cwd, args, options = {}) {
   const result = spawnSync("git", ["--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", cwd, ...args], {
     encoding: "utf8",
@@ -383,8 +409,10 @@ function gitToplevel(dir) {
   }
 }
 
+const isCommit = (root, ref) => runGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).status === 0;
+
 function requireCommit(root, ref) {
-  if (ref.startsWith("-") || runGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).status !== 0) {
+  if (ref.startsWith("-") || !isCommit(root, ref)) {
     throw new Error(`${ref} is not a commit in ${root}`);
   }
 }
@@ -396,7 +424,7 @@ function remoteDefaultRef(root, remote) {
   const m = listed.status === 0 ? listed.stdout.match(/^ref: refs\/heads\/(\S+)\tHEAD$/m) : null;
   if (!m) return "";
   const ref = `refs/remotes/${remote}/${m[1]}`;
-  return runGit(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).status === 0 ? ref : "";
+  return isCommit(root, ref) ? ref : "";
 }
 
 function defaultBranchBase(root) {
@@ -418,10 +446,38 @@ function gitRoot(dir) {
   return root;
 }
 
-export function baseRevision(repo, ref, name = ref) {
-  const root = gitRoot(repo);
+function remembered(load) {
+  const known = new Map();
+  return (key) => {
+    if (!known.has(key)) known.set(key, load(key));
+    return known.get(key);
+  };
+}
+
+const NO_RECORD = [1, 3];
+const NAMED_BUT_UNREADABLE = 4;
+
+function orgRecordFailure(found, args) {
+  if (found.status === NAMED_BUT_UNREADABLE) return found.stderr.trim();
+  const cause = found.error?.message ?? `bash ended with ${found.status ?? found.signal}: ${found.stderr.trim()}`;
+  return `the organization's record was not read: ${cause}. Fix: make this command exit 0, 1 or 3: bash ${args.map(shellQuoted).join(" ")}`;
+}
+
+function readOrgRecord(root, ref, ecosystem) {
+  const args = [ORG_RECORD_SCRIPT, "--root", root, "--ref", ref, ecosystem];
+  const found = spawnSync("bash", args, { encoding: "utf8", env: GIT_ENV });
+  if (found.status !== 0) {
+    if (!NO_RECORD.includes(found.status)) process.stderr.write(`note: ${orgRecordFailure(found, args)}\n`);
+    return null;
+  }
+  const [, file, rel] = found.stdout.trim().split("\t");
+  return { rel, text: readFileSync(file, "utf8") };
+}
+
+function baseRevision(root, ref, name) {
   requireCommit(root, ref);
-  const listTree = (paths) => runGit(root, ["ls-tree", "-z", ref, "--", ...paths]);
+  const listTreeOf = remembered((pathsJson) => runGit(root, ["ls-tree", "-z", ref, "--", ...JSON.parse(pathsJson)]));
+  const listTree = (paths) => listTreeOf(JSON.stringify(paths));
   const regularFiles = (stdout) =>
     stdout
       .split("\0")
@@ -432,34 +488,39 @@ export function baseRevision(repo, ref, name = ref) {
     return listed.status === 0 && regularFiles(listed.stdout).includes(rel);
   };
   return {
-    root,
     name,
     locate(file) {
       const rel = posix.normalize(file).replace(/^\.\//, "");
       if (rel === "." || rel === ".." || rel.startsWith("../") || isAbsolute(rel)) return { reason: "cites a file outside the repository" };
       return { rel };
     },
-    read(rel) {
+    read: remembered((rel) => {
       if (!regularFile(rel)) return null;
       const shown = runGit(root, ["cat-file", "blob", `${ref}:${rel}`]);
       return shown.status === 0 ? shown.stdout : null;
-    },
+    }),
     tracked(paths) {
       const listed = listTree(paths);
       if (listed.status !== 0) return null;
       const kept = new Set(regularFiles(listed.stdout));
       return paths.filter((p) => kept.has(p));
     },
+    orgRecord: remembered((ecosystem) => readOrgRecord(root, ref, ecosystem)),
   };
 }
 
 export function checkSource(entry, src) {
   if (isAbsolute(entry.file) || entry.file.includes("\\")) return { reason: "cites an absolute or non-POSIX path" };
+  const org = src.orgRecord(entry.ecosystem);
+  if (org && entry.file === org.rel) {
+    if (!parsesAsMapping(org.text)) return { reason: "the cited organization record does not parse" };
+    const text = org.text.split(LINE_BREAK)[entry.line - 1] ?? "";
+    return { reason: recordedLine(entry, { text }, entry.ecosystem), kind: "recorded" };
+  }
   const located = src.locate(entry.file);
   if (located.reason) return located;
   const { rel } = located;
-  const cited = posix.normalize(entry.file).replace(/^\.\//, "");
-  if (CI_FILES.some((re) => re.test(rel) || re.test(cited))) return { reason: "cites a CI workflow file" };
+  if (CI_FILES.some((re) => re.test(rel))) return { reason: "cites a CI workflow file" };
   if (hasUnsafe(entry.value)) return { reason: "the command holds a control or invisible character" };
   const install = installReason(entry.value);
   if (install) return { reason: install };
@@ -471,6 +532,7 @@ export function checkSource(entry, src) {
   const ctx = { src, rel, content, lines, text };
   const recorded = rel.match(RECORD_FILE);
   if (recorded) return { reason: recordedLine(entry, ctx, recorded[1]), kind: "recorded" };
+  if (rel === "automation.json") return { reason: automationLine(entry, ctx), kind: "recorded" };
   if (isStatedFile(rel)) return { reason: statedLine(entry, ctx), kind: "stated" };
   if (basename(rel) === "package.json") return { reason: manifestScript(entry, ctx), kind: "inferred" };
   if (/^(?:GNUmakefile|[Mm]akefile)$/.test(basename(rel))) return { reason: makeTarget(entry, ctx), kind: "inferred" };
@@ -481,24 +543,58 @@ export function checkSource(entry, src) {
 }
 
 export function renderRecord(globs, values) {
-  const out = ["globs:", ...globs.map((g) => `  - ${JSON.stringify(g)}`)];
+  const out = globs.length ? ["globs:", ...globs.map((g) => `  - ${JSON.stringify(g)}`)] : [];
   for (const key of COMMAND_KEYS) {
     if (Object.hasOwn(values, key)) out.push(`${key}: ${JSON.stringify(values[key])}`);
   }
   return `${out.join("\n")}\n`;
 }
 
+const safeString = (value) => (typeof value === "string" && value && !hasUnsafe(value) ? value : undefined);
+
 function quotedString(text) {
-  let parsed;
   try {
-    parsed = JSON.parse(text);
+    return safeString(JSON.parse(text));
   } catch {
     return undefined;
   }
-  return typeof parsed === "string" && parsed && !hasUnsafe(parsed) ? parsed : undefined;
 }
 
-export function parseRecord(text) {
+const NON_EMPTY_LIST = /^(?:\[\s*[^\s\],][\s\S]*\]|- +\S[\s\S]*)$/;
+
+function orgKeyCites(ecosystem, src) {
+  const { rel, text } = src.orgRecord(ecosystem) ?? { text: "" };
+  if (!parsesAsMapping(text)) return new Map();
+  const lines = text.split(LINE_BREAK).map((line) => line.replace(/(?:^|\s)#.*$/, ""));
+  const cites = new Map();
+  const globs = [];
+  let key;
+  for (const [index, line] of lines.entries()) {
+    const m = line.match(/^(["']?)([a-z-]+)\1\s*:(.*)$/);
+    if (m) {
+      key = m[2];
+      if (!cites.has(key)) cites.set(key, `${rel}:${index + 1}`);
+    }
+    if (key === "globs") globs.push(m ? m[3] : line);
+  }
+  if (!NON_EMPTY_LIST.test(globs.join("\n").trim())) cites.delete("globs");
+  return cites;
+}
+
+function orgConflicts(orgCites, ecosystem, keys, remedy) {
+  return keys
+    .filter((key) => orgCites.has(key))
+    .map((key) => `${ecosystem}.${key}: ${orgCites.get(key)} already sets it, and a lane record holds only what the org record leaves out; ${remedy(key)}`);
+}
+
+const PERSON_OVERRIDES = "only a person overrides an org value, with /toolchain:setup apply";
+const writeRemedy = (key) =>
+  key === "globs"
+    ? "leave out --glob"
+    : `rerun /toolchain:check so that the org record supplies ${key}; editing the assumed: line is not a fix, and ${PERSON_OVERRIDES}`;
+const verifyRemedy = (key) => `delete ${key} from the record; editing the assumed: lines is not a fix, and ${PERSON_OVERRIDES}`;
+
+export function parseRecord(text, { globsOptional = false } = {}) {
   const lines = text.split(LINE_BREAK);
   const values = {};
   const errors = [];
@@ -523,7 +619,7 @@ export function parseRecord(text) {
         } catch {
           parsed = null;
         }
-        const items = Array.isArray(parsed) ? parsed.map((g) => quotedString(JSON.stringify(g))) : [undefined];
+        const items = Array.isArray(parsed) ? parsed.map(safeString) : [undefined];
         if (items.includes(undefined)) errors.push(`record line ${i + 1}: globs is not a list of double-quoted strings`);
         else globs.push(...items);
         continue;
@@ -551,14 +647,17 @@ export function parseRecord(text) {
     }
     values[key] = value;
   }
-  if (!globs || globs.length === 0) errors.push("record has no non-empty globs list");
+  if (globs ? globs.length === 0 : !globsOptional) errors.push("record has no non-empty globs list");
   return { globs: globs ?? [], values, errors };
 }
 
 export function verifyRecord(recordText, assumedText, { ecosystem, src }) {
   const { entries, errors } = parseAssumed(assumedText);
-  const record = parseRecord(recordText);
+  const orgCites = orgKeyCites(ecosystem, src);
+  const record = parseRecord(recordText, { globsOptional: orgCites.has("globs") });
   errors.push(...record.errors);
+  const recordKeys = [...(record.globs.length ? ["globs"] : []), ...Object.keys(record.values)];
+  errors.push(...orgConflicts(orgCites, ecosystem, recordKeys, verifyRemedy));
   for (const [key, value] of Object.entries(record.values)) {
     const candidates = entries.filter((e) => e.ecosystem === ecosystem && e.key === key && e.value === value);
     if (!candidates.length) {
@@ -573,6 +672,7 @@ export function verifyRecord(recordText, assumedText, { ecosystem, src }) {
 
 export function buildRecord(assumedText, { ecosystem, globs, src }) {
   const { entries, errors, skipped } = parseAssumed(assumedText);
+  const orgCites = orgKeyCites(ecosystem, src);
   const notes = [...skipped];
   const values = {};
   const seen = {};
@@ -594,7 +694,8 @@ export function buildRecord(assumedText, { ecosystem, globs, src }) {
     values[entry.key] = entry.value;
   }
   if (!errors.length && !Object.keys(values).length) errors.push(`no assumed: line for ${ecosystem} to propose`);
-  if (!globs.length || globs.some((g) => !g || hasUnsafe(g))) errors.push("give at least one non-empty --glob");
+  errors.push(...orgConflicts(orgCites, ecosystem, [...(globs.length ? ["globs"] : []), ...Object.keys(values)], writeRemedy));
+  if ((!globs.length && !orgCites.has("globs")) || globs.some((g) => !g || hasUnsafe(g))) errors.push("give at least one non-empty --glob");
   if (errors.length) return { errors, notes };
   const text = renderRecord(globs, values);
   const recheck = verifyRecord(text, assumedText, { ecosystem, src });
@@ -633,8 +734,11 @@ function outRefusal(repo, out) {
 }
 
 const USAGE = `Usage:
-  node lane-record.mjs write --ecosystem <id> --glob <pattern> [--glob <pattern>...] --out <file> [--base <ref>] [--repo <dir>] [--lines <file>]
+  node lane-record.mjs write --ecosystem <id> [--glob <pattern>...] --out <file> [--base <ref>] [--repo <dir>] [--lines <file>]
   node lane-record.mjs verify --record <file> --base <ref> [--ecosystem <id>] [--repo <dir>] [--lines <file>]
+write needs a --glob, and verify a globs list, unless the organization's record for <id> sets globs.
+Both refuse globs and any command that the organization's record sets; reference/ecosystem-org-record.sh finds it.
+Where that record cannot be read, a note says so and nothing is refused on its account.
 The assumed: lines come from --lines, else standard input. --repo must be the root of a git work tree.
 Each cited file is read at --base <ref>; write mode defaults to the merge-base with the default branch.
 Exit 0: written or verified. Exit 1: refused, nothing written. Exit 2: usage or I/O error.
@@ -654,7 +758,7 @@ function parseArgs(args) {
   return { mode, opts };
 }
 
-export async function main(args, stdinText) {
+export async function main(args) {
   if (args.includes("-h") || args.includes("--help")) {
     process.stdout.write(USAGE);
     return 0;
@@ -684,7 +788,7 @@ export async function main(args, stdinText) {
   }
   let input;
   try {
-    input = stdinText ?? readFileSync(opts.lines ?? 0, "utf8");
+    input = readFileSync(opts.lines ?? 0, "utf8");
   } catch (error) {
     return usage(`cannot read the assumed: lines: ${error.message}`);
   }

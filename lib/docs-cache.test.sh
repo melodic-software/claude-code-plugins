@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Markdown with backticks must reach the files unexpanded, so single quotes are the correct spelling.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -534,8 +532,7 @@ assert_eq "edge: page removed or redirected: read withholds notes and summaries 
 rc=0
 printf 'plain\n' | dc "$S" note put "$KEY" --model m --session s --question q --sections 1 >/dev/null 2>&1 || rc=$?
 assert_eq "edge: page removed or redirected: a note on a quarantined key is refused" 2 "$rc"
-mk_big "$TEST_TMPDIR/big-s2.md" 's/^body 2$/body 2 changed/'
-DOCS_CACHE_NOW=$T3 dc "$S" put "$URL" markdown "$TEST_TMPDIR/big-s2.md" >/dev/null
+DOCS_CACHE_NOW=$T3 dc "$S" put "$URL" markdown "$TEST_TMPDIR/big-cited.md" >/dev/null
 assert_eq "quarantine cleared: a later read under the recorded title clears a removal quarantine" null \
   "$(info "$S" $T3 "$KEY" | jq -c .quarantine)"
 assert_eq "quarantine cleared: a note whose cited section changed while quarantined stays withheld (expired)" expired \
@@ -642,15 +639,27 @@ mk_prune_store() {
   KB="$(DOCS_CACHE_NOW=$T2 dc "$S" put "$URL_B" markdown "$other")"
   DOCS_CACHE_NOW=$T2 dc "$S" summary put "$KB" 1 'B top.'
 }
+info_rc() {
+  local rc=0
+  if [[ $# -gt 2 ]]; then info "$1" "$3" "$2"; else dc "$1" info "$2"; fi >/dev/null 2>&1 || rc=$?
+  echo "$rc"
+}
+TAKE_LOCK='rm -rf "$DC_DIR/prune.lock"
+    mkdir "$DC_DIR/prune.lock"
+    printf "%s\n" "$DC_NOW" >"$DC_DIR/prune.lock/at"
+    printf "other\n" >"$DC_DIR/prune.lock/owner"'
+prune_with_rename() {
+  lib_run "$S" "$1" 'eval "orig_$(declare -f dc_rename_dir)"
+  dc_rename_dir() {'"$2"'
+  }
+  DC_CFG_size_cap_bytes=0 DC_CFG_prune_grace_seconds=0
+  dc_prune >/dev/null'
+}
 mk_prune_store "$TEST_TMPDIR/s-prune"
 order="$(DOCS_CACHE_NOW=$T3 dc "$S" --max-bytes 0 --grace 0 prune | awk -F'\t' '$1 == "evicted" { split($3, p, "/"); printf "%s:%s ", $2, (p[1] == "entries" ? substr(p[2], 1, 16) : p[2]) }')"
 assert_eq "edge: size-cap eviction order: raw bytes first (least recently used key first, superseded entry first), then summaries, then notes" \
   "entry:${KA:0:16} entry:${KA:0:16} entry:${KB:0:16} summary:${KA:0:16} summary:${KB:0:16} note:${KA:0:16} " "$order"
-assert_eq "edge: size-cap eviction: an evicted key reads as a miss" 1 "$(
-  rc=0
-  dc "$S" info "$KA" >/dev/null || rc=$?
-  echo "$rc"
-)"
+assert_eq "edge: size-cap eviction: an evicted key reads as a miss" 1 "$(info_rc "$S" "$KA")"
 assert_eq "edge: size-cap eviction leaves no temp directory" 0 "$(leftovers "$S")"
 
 mk_prune_store "$TEST_TMPDIR/s-prune-part"
@@ -674,11 +683,7 @@ got="$(DOCS_CACHE_NOW=$T3 bash -c '. "$1"; dc_set_dir "$2"; dc_lookup "$3" || ex
   DOCS_CACHE_NOW=$(($4 + 10)) bash "$1" --cache-dir "$2" --max-bytes 0 prune >/dev/null
   cat "$DC_ENTRY/body"' _ "$SCRIPT" "$S" "$KB" "$T3")"
 assert_eq "edge: prune racing a hit: a reader holding a resolved pointer still reads the whole entry" "$(cat "$other")" "$got"
-assert_eq "edge: prune racing a hit: prune still evicted the keys no one read" 1 "$(
-  rc=0
-  dc "$S" info "$KA" >/dev/null || rc=$?
-  echo "$rc"
-)"
+assert_eq "edge: prune racing a hit: prune still evicted the keys no one read" 1 "$(info_rc "$S" "$KA")"
 
 mk_prune_store "$TEST_TMPDIR/s-lock"
 mkdir "$S/prune.lock" && printf '%s\n' "$T3" >"$S/prune.lock/at"
@@ -694,66 +699,36 @@ err="$(DOCS_CACHE_NOW=$((T3 + 400)) dc "$S" --max-bytes 0 --grace 300 prune 2>&1
 assert_eq "prune: a lock with no start time recorded, younger than the grace window, is held" "1 1 1" \
   "$(info "$S" $((T3 + 400)) "$KA" >/dev/null && echo 1 || echo 0) $([[ "$err" == *busy* ]] && echo 1 || echo 0) $([[ -d "$S/prune.lock" ]] && echo 1 || echo 0)"
 mk_prune_store "$TEST_TMPDIR/s-lock3"
-lib_run "$S" $((T3 + 400)) 'eval "orig_$(declare -f dc_rename_dir)"
-  dc_rename_dir() {
-    if [[ "$1" == */entries/* && -z "${swapped:-}" ]]; then
-      swapped=1
-      rm -rf "$DC_DIR/prune.lock"
-      mkdir "$DC_DIR/prune.lock"
-      printf "%s\n" "$DC_NOW" >"$DC_DIR/prune.lock/at"
-      printf "other\n" >"$DC_DIR/prune.lock/owner"
-    fi
-    orig_dc_rename_dir "$@"
-  }
-  DC_CFG_size_cap_bytes=0 DC_CFG_prune_grace_seconds=0
-  dc_prune >/dev/null'
+prune_with_rename $((T3 + 400)) '
+  if [[ "$1" == */entries/* && -z "${swapped:-}" ]]; then
+    swapped=1
+    '"$TAKE_LOCK"'
+  fi
+  orig_dc_rename_dir "$@"'
 assert_eq "prune: a prune releases only a lock it owns" other "$(cat "$S/prune.lock/owner" 2>/dev/null)"
 mk_prune_store "$TEST_TMPDIR/s-repoint"
 old="$KA-$(sha <"$PAGE")"
-lib_run "$S" $T3 'eval "orig_$(declare -f dc_rename_dir)"
-  dc_rename_dir() {
-    if [[ "$1" == */entries/'"${old:0:16}-${old:65:16}"' && -z "${hit:-}" ]]; then
-      hit=1
-      dc_write_pointer '"$KA $old"'
-    fi
-    orig_dc_rename_dir "$@"
-  }
-  DC_CFG_size_cap_bytes=0 DC_CFG_prune_grace_seconds=0
-  dc_prune >/dev/null'
-assert_eq "edge: prune racing a writer that re-points a key at the entry being evicted: the pointer never dangles" 0 "$(
-  rc=0
-  DOCS_CACHE_NOW=$T3 dc "$S" info "$KA" >/dev/null 2>&1 || rc=$?
-  echo "$rc"
-)"
+prune_with_rename $T3 '
+  if [[ "$1" == */entries/'"${old:0:16}-${old:65:16}"' && -z "${hit:-}" ]]; then
+    hit=1
+    dc_write_pointer '"$KA $old"'
+  fi
+  orig_dc_rename_dir "$@"'
+assert_eq "edge: prune racing a writer that re-points a key at the entry being evicted: the pointer never dangles" 0 "$(info_rc "$S" "$KA" $T3)"
 mk_prune_store "$TEST_TMPDIR/s-restore"
 cur_b="$(sha <"$other")"
-lib_run "$S" $T3 'eval "orig_$(declare -f dc_rename_dir)"
-  dc_rename_dir() {
-    orig_dc_rename_dir "$@" || return 1
-    if [[ "$1" == */entries/'"${KB:0:16}-${cur_b:0:16}"' && "$2" == */.tmp-evict-* ]]; then
-      DOCS_CACHE_NOW=$((DC_NOW + 1)) bash "'"$SCRIPT"'" --cache-dir "$DC_DIR" put '"$URL_B"' markdown "'"$other"'" >/dev/null
-    fi
-  }
-  DC_CFG_size_cap_bytes=0 DC_CFG_prune_grace_seconds=0
-  dc_prune >/dev/null'
-assert_eq "edge: prune racing a writer that stores the evicted entry's bytes again: the key still reads them" "0 0" "$(
-  rc=0
-  DOCS_CACHE_NOW=$((T3 + 1)) dc "$S" info "$KB" >/dev/null 2>&1 || rc=$?
-  echo "$rc $(leftovers "$S")"
-)"
+prune_with_rename $T3 '
+  orig_dc_rename_dir "$@" || return 1
+  if [[ "$1" == */entries/'"${KB:0:16}-${cur_b:0:16}"' && "$2" == */.tmp-evict-* ]]; then
+    DOCS_CACHE_NOW=$((DC_NOW + 1)) bash "'"$SCRIPT"'" --cache-dir "$DC_DIR" put '"$URL_B"' markdown "'"$other"'" >/dev/null
+  fi'
+assert_eq "edge: prune racing a writer that stores the evicted entry's bytes again: the key still reads them" "0 0" "$(info_rc "$S" "$KB" $((T3 + 1))) $(leftovers "$S")"
 mk_prune_store "$TEST_TMPDIR/s-lock5"
-lib_run "$S" $((T3 + 400)) 'eval "orig_$(declare -f dc_rename_dir)"
-  dc_rename_dir() {
-    if [[ "$1" == */prune.lock && "$2" == */.tmp-unlock-* ]]; then
-      rm -rf "$DC_DIR/prune.lock"
-      mkdir "$DC_DIR/prune.lock"
-      printf "%s\n" "$DC_NOW" >"$DC_DIR/prune.lock/at"
-      printf "other\n" >"$DC_DIR/prune.lock/owner"
-    fi
-    orig_dc_rename_dir "$@"
-  }
-  DC_CFG_size_cap_bytes=0 DC_CFG_prune_grace_seconds=0
-  dc_prune >/dev/null'
+prune_with_rename $((T3 + 400)) '
+  if [[ "$1" == */prune.lock && "$2" == */.tmp-unlock-* ]]; then
+    '"$TAKE_LOCK"'
+  fi
+  orig_dc_rename_dir "$@"'
 assert_eq "prune: a lock another prune took over during the release is put back, not deleted" other \
   "$(cat "$S/prune.lock/owner" 2>/dev/null)"
 mk_prune_store "$TEST_TMPDIR/s-lock4"
@@ -763,18 +738,10 @@ assert_eq "prune: a lock with no start time older than the grace window is taken
   "$(dc "$S" info "$KA" >/dev/null 2>&1 && echo 0 || echo 1) $([[ -e "$S/prune.lock" ]] && echo 1 || echo 0)"
 mk_prune_store "$TEST_TMPDIR/s-pinned"
 cur_b="$(sha <"$other")"
-lib_run "$S" $T3 'eval "orig_$(declare -f dc_rename_dir)"
-  dc_rename_dir() {
-    [[ "$1" != */entries/'"${KB:0:16}-${cur_b:0:16}"' ]] || return 1
-    orig_dc_rename_dir "$@"
-  }
-  DC_CFG_size_cap_bytes=0 DC_CFG_prune_grace_seconds=0
-  dc_prune >/dev/null'
-assert_eq "edge: prune failing to rename an entry away: its key still reads it" 0 "$(
-  rc=0
-  DOCS_CACHE_NOW=$T3 dc "$S" info "$KB" >/dev/null 2>&1 || rc=$?
-  echo "$rc"
-)"
+prune_with_rename $T3 '
+  [[ "$1" != */entries/'"${KB:0:16}-${cur_b:0:16}"' ]] || return 1
+  orig_dc_rename_dir "$@"'
+assert_eq "edge: prune failing to rename an entry away: its key still reads it" 0 "$(info_rc "$S" "$KB" $T3)"
 mk_prune_store "$TEST_TMPDIR/s-temp"
 cap="$(bytes_of "$S/entries" "$S/summaries" "$S/notes")"
 mkdir "$S/entries/.tmp-evict-1-2" && cp "$PAGE" "$S/entries/.tmp-evict-1-2/body" && touch -d "@$T1" "$S/entries/.tmp-evict-1-2"
@@ -820,15 +787,7 @@ S="$TEST_TMPDIR/s-autoprune"
 KA="$(DOCS_CACHE_NOW=$T1 dc "$S" put "$URL_A" markdown "$PAGE")"
 KB="$(DOCS_CACHE_NOW=$T3 dc "$S" --max-bytes 1 put "$URL_B" markdown "$other")"
 assert_eq "prune: a write prunes the store: the old key goes, the one just written stays" "1 0" \
-  "$(
-    rc=0
-    dc "$S" info "$KA" >/dev/null || rc=$?
-    echo "$rc"
-  ) $(
-    rc=0
-    dc "$S" info "$KB" >/dev/null || rc=$?
-    echo "$rc"
-  )"
+  "$(info_rc "$S" "$KA") $(info_rc "$S" "$KB")"
 
 CFG_HOME="$TEST_TMPDIR/cfg-home"
 CFG_XDG="$TEST_TMPDIR/cfg-xdg"
@@ -900,8 +859,9 @@ max_page_bytes=37 layer=file
 cache_enabled=false layer=file
 renderer=firecrawl layer=file
 max_notes_per_key=38 layer=file"
-assert_eq "config: the file sets every key" "$want" "$(cfg bash "$SCRIPT" config | grep 'layer=')"
-assert_eq "config: the file was read" "file: $CFG_FILE (read)" "$(cfg bash "$SCRIPT" config | grep '^file: ')"
+out="$(cfg bash "$SCRIPT" config)"
+assert_eq "config: the file sets every key" "$want" "$(grep 'layer=' <<<"$out")"
+assert_eq "config: the file was read" "file: $CFG_FILE (read)" "$(grep '^file: ' <<<"$out")"
 
 S="$TEST_TMPDIR/s-cfg"
 KEY="$(DOCS_CACHE_NOW=$T1 dc "$S" put "$URL" markdown "$BIG")"

@@ -42,9 +42,7 @@ acting on it (`/discovery:read-docs` caches the page). The upstream pages:
   handles project setup and runs in local and cloud sessions alike.
 - [What carries over from your setup](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup)
   is the key reference for which repo-committed and user-level config reaches a cloud session.
-  User-level `~/.claude` config does not, which is why the fleet `claude-permissions` floor, composed
-  locally by chezmoi into `~/.claude/settings.json`, never reaches a cloud session
-  ([#3172](https://github.com/melodic-software/claude-code-plugins/issues/3172)).
+  User-level `~/.claude` config does not.
 
 ## Set up your own (any account, machine, or repo)
 
@@ -120,12 +118,6 @@ plus the cost model of
 - **Neither is for processes**: the cache keeps files, not running services
   ([Environment caching](https://code.claude.com/docs/en/cloud-environments#environment-caching)).
   Start databases or `docker compose` stacks per session (ask Claude, or start them from the hook).
-- **The setup script is strictly toolchain-only and cached in the snapshot**: the setup script
-  runs before the session starts and installs static dev toolchains (`gh`, `shfmt`, `pwsh`, `.NET`,
-  `Node`, `vault-exec`, `pages-publish`) into the cached snapshot within the cache-build limit in
-  [script requirements](https://code.claude.com/docs/en/cloud-environments#script-requirements).
-  It writes no `~/.claude/settings.json`, installs no marketplace plugins, and invokes no repo
-  bootstrap script.
 
 ### One environment or several?
 
@@ -161,7 +153,7 @@ The repo side:
 - Cloud environments run the shared toolchain-only setup script in
   `melodic-software/standards` (`components/cloud-environment/setup.sh`); this repository ships no
   repo-level `.claude/cloud-bootstrap.sh` or `.claude/settings.json` hook wiring.
-- On-demand plugin packages (`plugins/miro/server`, `scripts/ci-deps`, and the extraction/build
+- On-demand plugin packages (`scripts/ci-deps`, and the extraction/build
   suites under `plugins/knowledge/` and `plugins/ai-briefing/`) are installed only when working in
   those areas.
 
@@ -215,7 +207,7 @@ Agents do not add them.
 - **Untrusted input.** Stages that read untrusted input do not run on a cloud host: the lanes
   launcher refuses every cloud host for them, because the no-connector check has no deterministic
   form yet
-  ([Untrusted-input stages](contracts/execution-target/README.md#untrusted-input-stages)).
+  ([Untrusted-input stages](../lib/references/execution-target.md#untrusted-input-stages)).
 - **Local sessions.** The connectors also load in local CLI sessions. A local Context7 server at
   another URL appears beside the connector; the
   [Disable claude.ai connectors](https://code.claude.com/docs/en/mcp#disable-claude-ai-connectors)
@@ -249,11 +241,6 @@ Both exist in cloud sessions and don't conflict, because they serve different ca
 ### Known gap: Ubuntu-archive `gh` 2.45 vs the seam's 2.94 floor (#3169)
 
 [#3169](https://github.com/melodic-software/claude-code-plugins/issues/3169) closed not planned by the
-owner's 2026-10-21 decision (no cloud sessions planned); reopen it when cloud sessions are in use.
-
-### Known gap: no fleet permission floor (#3172)
-
-[#3172](https://github.com/melodic-software/claude-code-plugins/issues/3172) closed not planned by the
 owner's 2026-10-21 decision (no cloud sessions planned); reopen it when cloud sessions are in use.
 
 ### Maintenance caveats

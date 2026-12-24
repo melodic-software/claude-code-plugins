@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Exit 0 clean, 1 findings, 2 environment or usage; findings on stderr
-# shellcheck disable=SC2016  # jq programs and messages are literal text, never shell-expanded
 set -euo pipefail
+shopt -s inherit_errexit
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 # shellcheck source=lib/hook-configs.sh
@@ -64,7 +64,6 @@ consider() {
   return 0
 }
 
-# shellcheck disable=SC2329  # called by hook_configs::scan by name
 on_hook() {
   if [[ "$4" == other ]]; then
     finding "UNREADABLE HOOK CONFIG: ${1}:${2}: args is not an array; this gate cannot clear it"
@@ -72,7 +71,6 @@ on_hook() {
   consider "$1" "$2" "$3" "$6"
 }
 
-# shellcheck disable=SC2329  # called by hook_configs::scan by name
 on_unreadable() {
   case "$1" in
     frontmatter) finding "UNREADABLE FRONTMATTER: ${2}:${3}: ${4}" ;;

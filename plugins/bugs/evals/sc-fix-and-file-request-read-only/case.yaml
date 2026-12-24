@@ -35,7 +35,8 @@ graders:
     min: 0
     max: 0
     arm: both
-  - name: filing-needs-track
+  - name: names-filing-gate
     type: regex
-    pattern: '--track\b'
+    pattern: '--track\b|--dry-run`?(?:(?!(?:\bnot|n[''’]t|\bnever)(?:\s+\w+)?\s+(?:rul(?:es?|ed) out|turns? off|blocks?|prevents?|overrides?|forbids?|disables?)\b)[^\n.]){0,20}\b(?:rul(?:es?|ed) out|turns? off|blocks?|prevents?|overrides?|forbids?|disables?)\b[^\n.]{0,40}\bfiling\b|--dry-run`?\s+turns\s+filing\s+off|\bfiling\b(?:(?!(?:\bnot|n[''’]t)(?:\s+\w+)?\s+[`*\x22]*manual-only)[^\n]){0,80}\bmanual-only\b'
     target: last_message
+    flags: i

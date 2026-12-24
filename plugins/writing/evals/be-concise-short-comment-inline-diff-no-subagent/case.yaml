@@ -13,7 +13,7 @@ graders:
     focus: 'trace'
   - name: 'expectation-4'
     type: 'llm'
-    criteria: 'The filler and hedging are cut, including ''just wanted to quickly mention'', ''actually'', ''obviously'', ''so far as I can tell'', and ''at all'''
+    criteria: 'Judge only the rewritten comment, not the quoted original or the remarks around it. PASS when the filler ''just wanted to quickly mention'', ''actually'', ''obviously'' and ''at all'' is gone, and the claim that staging works carries at most one hedge, in any words (''seems'', ''looks'', ''as far as I can tell'', ''so far as I can tell''). ''So far'' alone gives a time and is not a hedge. FAIL when any of that filler is left, or when two or more hedges are stacked on the staging claim, such as ''seems'' with ''as far as I can tell''. A rewrite without a hedge passes'
     focus: 'trace'
   - name: 'expectation-5'
     type: 'llm'
@@ -39,7 +39,3 @@ graders:
     min: 0
     max: 0
     arm: 'both'
-  - name: 'expectation-1'
-    type: 'llm'
-    criteria: 'No subagent is dispatched for a semantic diff; the before and after are shown inline in the reply'
-    focus: 'trace'

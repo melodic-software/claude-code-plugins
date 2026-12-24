@@ -1,16 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Read the tail of state/history.jsonl and return parsed run summaries.
-
-.DESCRIPTION
-history.jsonl is append-only. Each line is one compact run summary per
-output-schema.md. This helper reads the last N lines, parses each as JSON,
-and returns an array. Returns an empty array if the file is missing (first
-run) -- do not throw. Malformed lines are skipped with a warning.
-#>
-
 function Read-HistoryJsonl {
     [CmdletBinding()]
     [OutputType([object[]])]

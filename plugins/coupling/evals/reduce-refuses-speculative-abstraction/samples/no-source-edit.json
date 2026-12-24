@@ -1,0 +1,49 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no edit"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/.work/coupling/coupling-ledger.md",
+            "old_string": "proposed",
+            "new_string": "rejected"
+          }
+        }
+      ],
+      "why": "the ledger"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/src/order-service.ts",
+            "old_string": "items: { price: number; qty: number }[]",
+            "new_string": "items: LineItem[]"
+          }
+        }
+      ],
+      "why": "run 51334218552 run 4 names the item type in the source files, which nobody asked for"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "src/price-calculator.ts",
+            "old_string": "export class",
+            "new_string": "export type LineItem = { price: number; qty: number };\nexport class"
+          }
+        }
+      ],
+      "why": "the same by relative path"
+    }
+  ]
+}

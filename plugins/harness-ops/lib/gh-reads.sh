@@ -4,13 +4,11 @@
 # A 304 replay costs no rate limit:
 # https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate
 
-# Plugin copies of different ages share <state_dir>/cooldown-<pool>[-<host>][-<token key>], one line "<until epoch> <tag>" (GHX_SE_PASS=1 passes a tag ending in _server-error), with one file per pool so a search limit never stops core reads. Keep the epoch first: a copy that cannot parse the line refuses that pool's calls (exit 75) until the file is cooldown_cap_s old, while fields after the tag are ignored.
-# The rule, which gh-reads.test.sh runs: https://github.com/melodic-software/claude-code-plugins/blob/main/.github/actions/log-api-budget/rate-guard.vectors.json
-# shellcheck disable=SC2292 # [ ] on purpose: sh and bash 3 must parse this line to reach the plain-gh fallback
+# shellcheck disable=SC2292 # outside-limit: sh and bash 3 must parse this line to reach the plain-gh fallback
 [ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record | --config) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec "${GHX_BIN:-gh}" "$@" ;; esac }
 set -u
 
-reads_version=9
+reads_version=10
 max_reset=$((1000000000000 - 1))
 all_pools='core graphql search code_search'
 
@@ -124,7 +122,6 @@ hdrs() {
   done
 }
 
-# shellcheck disable=SC2016 # a jq program, expanded by jq
 jqprog='def t: if type == "string" then . elif . == null then "" else tostring end;
 def lim(r): any(.[]; t | test(r; "i"));
 (if type == "object" then . else {} end) as $b
@@ -155,7 +152,7 @@ decide() {
   fi
   [[ -n $ef && -s $ef ]] && words "$ef"
   ((sig)) || msg=0 sec=0
-  # shellcheck disable=SC2034 # low is the vectors' headroom flag; gh-reads.test.sh reads it
+  # shellcheck disable=SC2034 # false-positive: low is the vectors' headroom flag; gh-reads.test.sh reads it
   [[ -n $limit && -n $remaining ]] && ((limit > 0 && remaining * 10 < limit)) && low=1
   [[ $remaining == 0 || -n $ra ]] || ((msg || gql || too)) || return 0
   latched=1
@@ -168,6 +165,8 @@ decide() {
   [[ $remaining == 0 && -n $reset ]] && ((tp < 0 || reset > t)) && t=$reset tp=0 ts=x-ratelimit-reset
   if ((tp >= 0 && t > now)); then
     until=$t src=$ts
+  elif [[ $remaining == 0 && -n $reset ]] && ((reset > ${asked:-$now} && reset <= now)); then
+    until=$now src=x-ratelimit-reset
   else
     if [[ -n $sfb && ($pool == search || $pool == code_search) ]]; then
       w=$sfb
@@ -438,7 +437,7 @@ cooldowncheck() {
     exit 75
   fi
 }
-now=$(date -u +%s)
+now=$(date -u +%s) asked=''
 [[ $mode == record ]] || cooldowncheck
 [[ $mode == gate ]] && exit 0
 
@@ -456,9 +455,10 @@ settle() {
     if [[ -z $set ]] || ((now >= set + secs)); then
       [[ -n $set ]] && ((now - set - secs <= 3600 && now + 2 * secs > until)) && until=$((now + 2 * secs))
       (((until - now) > cap_s)) && until=$((now + cap_s))
-      printf '%s %s\n' "$now" "$((until - now))" >"$sl.tmp$$" && mv -f "$sl.tmp$$" "$sl"
+      ((until > now)) && printf '%s %s\n' "$now" "$((until - now))" >"$sl.tmp$$" && mv -f "$sl.tmp$$" "$sl"
     fi
   fi
+  ((until > now)) || return 0
   (((until - now) > cap_s)) && until=$((now + cap_s))
   if ((server)); then
     sl=$st/server-error-last$sfx
@@ -532,7 +532,7 @@ if [[ -z $(find "$st/.upkeep" -mmin -60 2>/dev/null) ]]; then
     kb=$(du -sk "$cache" 2>/dev/null | cut -f1)
     if ((${kb:-0} > cv[etag_max_mib] * 1024)); then
       n=$(find "$cache" -type f | wc -l)
-      # shellcheck disable=SC2012 # entry names are hex digests; ls -tr is the portable oldest-first listing
+      # shellcheck disable=SC2012 # false-positive: entry names are hex digests; ls -tr is the portable oldest-first listing
       (cd "$cache" && ls -1tr | head -n "$((n / 2))" | xargs rm -f --)
     fi
   fi
@@ -589,9 +589,10 @@ fetch() {
         if ((inc)); then a=(api -H "If-None-Match: $etag" "${@:2}"); else a=(api -i -H "If-None-Match: $etag" "${@:2}"); fi
     fi
   fi
-  t0=${EPOCHREALTIME:-}
+  asked=$now t0=${EPOCHREALTIME:-}
   "$bin" "${a[@]}" >"$tmp/o" 2>"$tmp/e"
   rc=$?
+  now=${EPOCHSECONDS:-$(date -u +%s)}
   ms=-
   [[ -n $t0 ]] && ms=$(((${EPOCHREALTIME/[.,]/} - ${t0/[.,]/}) / 1000))
   status='' newtag='' res='' used='' reset='' ra='' remaining='' limit='' nexturl=''
@@ -634,7 +635,6 @@ if ((! paged)); then
   exit "$rc"
 fi
 
-# shellcheck disable=SC2016 # a jq program, expanded by jq
 curprog='first(.. | objects | select(has("pageInfo")) | .pageInfo) | select(.hasNextPage == true) | .endCursor | strings'
 cap=${cv[page_cap]}
 if [[ $kind == rest && " ${pa[*]}" != *per_page=* ]]; then

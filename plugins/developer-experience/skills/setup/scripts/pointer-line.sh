@@ -106,9 +106,7 @@ ROOT="$(cd "$ROOT" && pwd)" || exit 6
 STAGED=""
 DIR_TMP=""
 RES_ERR=""
-# shellcheck disable=SC2329 # invoked by the EXIT trap
-cleanup() { rm -f "$STAGED" "$DIR_TMP" "$RES_ERR"; }
-trap cleanup EXIT
+trap 'rm -f "$STAGED" "$DIR_TMP" "$RES_ERR"' EXIT
 
 valid_path() {
   [[ "$1" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ ]] || return 1
@@ -280,7 +278,8 @@ if [[ -L "$AGENTS" ]]; then
 fi
 
 if [[ -e "$AGENTS" ]]; then
-  read -r STATE DX_NO END_NO CRLF <<<"$(analyze "$AGENTS")" || exit 6
+  ANALYSIS="$(analyze "$AGENTS")" || exit 6
+  read -r STATE DX_NO END_NO CRLF <<<"$ANALYSIS"
 else
   STATE=missing-file DX_NO=0 END_NO=0 CRLF=0
 fi

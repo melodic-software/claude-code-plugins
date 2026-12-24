@@ -16,6 +16,7 @@ and print one code-metrics/v3 document.
   --scope-file <file>        read the file list from a file, one path per line
   --print-scope              print the scope as language<TAB>path rows and stop
   --scope-json <file>        write scope metadata JSON alongside --print-scope
+  --scope-list <file>        write the --print-scope rows to <file> and keep measuring
   --repo <dir>               anchor the scan inside <dir>
   --no-collapse              keep sanctioned replicas as separate rows
   --no-anchor                leave paths cwd-relative
@@ -36,7 +37,7 @@ SCOPE_FILTER="$PLUGIN_ROOT/scripts/scope-filter.py"
 CONFIG=""
 
 usage() {
-  cm_usage_banner --usage "$USAGE"
+  cm_usage_banner "$USAGE"
 }
 
 die_usage() {
@@ -57,6 +58,7 @@ MODE_SET=0
 BASE_SET=0
 PRINT_SCOPE=0
 SCOPE_JSON_OUT=""
+SCOPE_LIST_OUT=""
 REPO_DIR=""
 NO_COLLAPSE=0
 NO_ANCHOR=0
@@ -88,6 +90,11 @@ while [[ $# -gt 0 ]]; do
     --scope-json)
       [[ $# -ge 2 ]] || die_usage "--scope-json needs a value"
       SCOPE_JSON_OUT="$2"
+      shift 2
+      ;;
+    --scope-list)
+      [[ $# -ge 2 ]] || die_usage "--scope-list needs a value"
+      SCOPE_LIST_OUT="$2"
       shift 2
       ;;
     --repo)
@@ -164,23 +171,18 @@ if [[ -n "$REPO_DIR" ]]; then
   [[ -z "$CONFIG" ]] || CONFIG="$(cm_abs_path "$CONFIG")"
   [[ -z "$SCOPE_FILE" ]] || SCOPE_FILE="$(cm_abs_path "$SCOPE_FILE")"
   [[ -z "$SCOPE_JSON_OUT" ]] || SCOPE_JSON_OUT="$(cm_abs_path "$SCOPE_JSON_OUT")"
+  [[ -z "$SCOPE_LIST_OUT" ]] || SCOPE_LIST_OUT="$(cm_abs_path "$SCOPE_LIST_OUT")"
   cm_enter_repo "$REPO_DIR"
 fi
 [[ ${#PATHS[@]} -gt 0 && "$MODE" == "change" ]] && MODE="paths"
 [[ "$MODE" == "paths" ]] && MODE_SET=1
 
-if ! cm_resolve_python; then
-  die_usage "Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); it is a required prerequisite"
-fi
+cm_require_python dispatch.sh
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 FILES_LIST="$WORK/files"
 : >"$FILES_LIST"
-
-json_str() {
-  "${PY[@]}" -I -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"
-}
 
 count_lines() {
   wc -l <"$1" | tr -d ' '
@@ -230,7 +232,7 @@ resolver_format excludes "$WORK/excludes"
 mapfile -t EXCLUDE_GLOBS <"$WORK/excludes"
 # shellcheck source=replica-collapse.sh
 source "$PLUGIN_ROOT/scripts/replica-collapse.sh"
-cm_registry_paths "$CONFIG" >/dev/null || exit 2
+REGISTRY_PATHS="$(cm_registry_paths "$CONFIG")" || exit 2
 
 in_git="$(git rev-parse --is-inside-work-tree 2>/dev/null || true)"
 
@@ -246,8 +248,7 @@ inside_repo() {
 git_listing() {
   local out="$1"
   shift
-  # core.quotePath=false stops git quoting bytes above 0x80 in output paths.
-  # https://git-scm.com/docs/git-config
+  # core.quotePath: https://git-scm.com/docs/git-config#Documentation/git-config.txt-corequotePath
   if ! git -c core.quotePath=false "$@" >"$out"; then
     die_usage "the repository file listing failed: git $1 (see the message above)"
   fi
@@ -336,15 +337,7 @@ case "$MODE" in
   change)
     [[ "$in_git" == "true" ]] || die_usage "change scope needs a git repository; pass paths or --all"
     if [[ "$BASE" == "auto" ]]; then
-      default_ref="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
-      if [[ -z "$default_ref" ]]; then
-        for candidate in origin/main origin/master main master; do
-          if git rev-parse --verify --quiet "$candidate" >/dev/null; then
-            default_ref="$candidate"
-            break
-          fi
-        done
-      fi
+      default_ref="$(cm_default_branch)"
       [[ -n "$default_ref" ]] || die_usage "cannot find a default branch for the merge-base; pass --base <ref>"
       BASE_SHA="$(git merge-base HEAD "$default_ref" 2>/dev/null || true)"
       [[ -n "$BASE_SHA" ]] || die_usage "no merge-base between HEAD and $default_ref; pass --base <ref>"
@@ -439,13 +432,14 @@ if [[ "$FILE_COUNT" -gt 0 ]]; then
 else
   : >"$LANGUAGES_TSV"
 fi
+[[ -z "$SCOPE_LIST_OUT" ]] || cp "$LANGUAGES_TSV" "$SCOPE_LIST_OUT" || exit 2
 
 write_scope_json() {
   local target="$1" base_json=null classified
-  [[ -n "$BASE_SHA" ]] && base_json="$(json_str "${BASE_SHA:0:12}")"
+  [[ -n "$BASE_SHA" ]] && base_json="\"${BASE_SHA:0:12}\""
   classified="$(cut -f2 "$LANGUAGES_TSV" | awk 'NF && !seen[$0]++' | wc -l | tr -d ' ')"
-  printf '{"mode": %s, "base": %s, "files": %s, "unclassified": %s, "excluded": %s, "exclusions": %s}\n' \
-    "$(json_str "$MODE")" "$base_json" "$FILE_COUNT" "$((FILE_COUNT - classified))" "$EXCLUDED" "$EXCLUSIONS_JSON" >"$target"
+  printf '{"mode": "%s", "base": %s, "files": %s, "unclassified": %s, "excluded": %s, "exclusions": %s}\n' \
+    "$MODE" "$base_json" "$FILE_COUNT" "$((FILE_COUNT - classified))" "$EXCLUDED" "$EXCLUSIONS_JSON" >"$target"
 }
 
 if [[ "$PRINT_SCOPE" -eq 1 ]]; then
@@ -472,17 +466,15 @@ language_shipped() {
 
 RUN="$WORK/run.jsonl"
 ROWS="$WORK/measures.jsonl"
-: >"$RUN"
 : >"$ROWS"
 COLLECT_FAILED=0
 
+RUN_FIELDS=()
 run_row() {
-  "${PY[@]}" -I -c '
-import json, sys
-language, measure, collector, status, reason, hint = sys.argv[1:7]
-print(json.dumps({"language": language, "measure": measure, "collector": collector or None,
-                  "status": status, "reason": reason or None, "hint": hint or None}))
-' "$2" "$3" "$4" "$5" "$6" "${7:-}" >"$WORK/run.$1"
+  local at=$(($1 * 6)) field
+  for field in "$2" "$3" "$4" "$5" "$6" "${7:-}"; do
+    RUN_FIELDS[at++]="$field"
+  done
 }
 
 IFS=',' read -r -a MEASURE_LIST <<<"$MEASURES"
@@ -502,7 +494,6 @@ fi
 
 JOBS="${CODE_METRICS_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 [[ "$JOBS" =~ ^[0-9]+$ && "$JOBS" -ge 1 ]] || JOBS=4
-RUNNING=0
 PIDS=()
 COLLECT_SLOTS=()
 S_LANGUAGE=()
@@ -512,14 +503,12 @@ S_VERSION=()
 
 reap_one() {
   if ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3))); then
-    # wait -n needs bash 4.3.
-    # https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
+    # wait -n: https://cgit.git.savannah.gnu.org/cgit/bash.git/plain/NEWS
     wait -n
   else
     wait "${PIDS[0]}"
   fi
   PIDS=("${PIDS[@]:1}")
-  RUNNING=$((RUNNING - 1))
 }
 
 launch_collect() {
@@ -534,10 +523,26 @@ launch_collect() {
     printf '%s %s\n' "$rc" "$(($(date +%s) - started))" >"$WORK/rc.$slot"
   ) &
   PIDS+=("$!")
-  RUNNING=$((RUNNING + 1))
-  if [[ "$RUNNING" -ge "$JOBS" ]]; then
+  if [[ "${#PIDS[@]}" -ge "$JOBS" ]]; then
     reap_one
   fi
+}
+
+declare -A PROBE_VERSION=() PROBE_REASON=() PROBE_HINT=()
+probe_tool() {
+  local tool="$1" adapter="$2" probe_err="$WORK/probe.$1" hint why version
+  [[ -z "${PROBE_VERSION[$tool]+set}" ]] || return 0
+  [[ -z "${PROBE_REASON[$tool]+set}" ]] || return 1
+  if version="$("${PY[@]}" "$adapter" probe 2>"$probe_err")"; then
+    PROBE_VERSION[$tool]="$version"
+    return 0
+  fi
+  hint="$("${PY[@]}" "$adapter" install_hint 2>/dev/null || true)"
+  why="$(capped_line "$probe_err" 200)"
+  why="${why% }"
+  PROBE_REASON[$tool]="$tool: ${why:-not found}${hint:+ ($hint)}"
+  PROBE_HINT[$tool]="$hint"
+  return 1
 }
 
 for language in "${LANGUAGES[@]}"; do
@@ -577,15 +582,12 @@ for language in "${LANGUAGES[@]}"; do
         reasons+="${reasons:+; }$tool: adapter not shipped"
         continue
       fi
-      probe_err="$WORK/probe.$language.$measure.$tool"
-      if ! version="$("${PY[@]}" "$adapter" probe 2>"$probe_err")"; then
-        hint="$("${PY[@]}" "$adapter" install_hint 2>/dev/null || true)"
-        why="$(capped_line "$probe_err" 200)"
-        why="${why% }"
-        reasons+="${reasons:+; }$tool: ${why:-not found}${hint:+ ($hint)}"
-        [[ -n "$first_hint" || -z "$hint" ]] || first_hint="$hint"
+      if ! probe_tool "$tool" "$adapter"; then
+        reasons+="${reasons:+; }${PROBE_REASON[$tool]}"
+        [[ -n "$first_hint" ]] || first_hint="${PROBE_HINT[$tool]}"
         continue
       fi
+      version="${PROBE_VERSION[$tool]}"
       S_LANGUAGE[slot]="$language"
       S_MEASURE[slot]="$measure"
       S_TOOL[slot]="$tool"
@@ -604,14 +606,13 @@ done
 wait
 
 for slot in "${COLLECT_SLOTS[@]}"; do
-  rc=1
   elapsed=""
   read -r rc elapsed <"$WORK/rc.$slot" || rc=1
   language="${S_LANGUAGE[slot]}"
   measure="${S_MEASURE[slot]}"
   tool="${S_TOOL[slot]}"
   version="${S_VERSION[slot]}"
-  if [[ "${rc:-1}" -eq 0 ]]; then
+  if [[ "$rc" -eq 0 ]]; then
     cat "$WORK/out.$slot" >>"$ROWS"
     if [[ -s "$WORK/partial.$slot" ]]; then
       run_row "$slot" "$language" "$measure" "$tool $version" partial "$(head -n 1 "$WORK/partial.$slot")"
@@ -620,7 +621,7 @@ for slot in "${COLLECT_SLOTS[@]}"; do
       run_row "$slot" "$language" "$measure" "$tool $version" ok "${note% }"
     fi
     progress "$language/$measure: $tool finished in ${elapsed:-?}s, $(count_lines "$WORK/out.$slot") row(s)"
-  elif [[ "${rc:-1}" -eq 4 ]]; then
+  elif [[ "$rc" -eq 4 ]]; then
     run_row "$slot" "$language" "$measure" "$tool $version" unavailable "$(capped_line "$WORK/err.$slot" 500)"
     progress "$language/$measure: $tool cannot run here (see the run table)"
   else
@@ -629,9 +630,14 @@ for slot in "${COLLECT_SLOTS[@]}"; do
     progress "$language/$measure: $tool failed (exit $rc) after ${elapsed:-?}s"
   fi
 done
-for ((i = 0; i < SLOT; i++)); do
-  [[ -f "$WORK/run.$i" ]] && cat "$WORK/run.$i" >>"$RUN"
-done
+printf '%s\0' "${RUN_FIELDS[@]}" | "${PY[@]}" -I -c '
+import json, sys
+text = sys.stdin.buffer.read().decode(sys.getfilesystemencoding(), "surrogateescape")
+fields = iter(text.split("\0")[:-1])
+for language, measure, collector, status, reason, hint in zip(*[fields] * 6):
+    print(json.dumps({"language": language, "measure": measure, "collector": collector or None,
+                      "status": status, "reason": reason or None, "hint": hint or None}))
+' >"$RUN" || exit 2
 
 SCOPE_JSON="$WORK/scope.json"
 write_scope_json "$SCOPE_JSON"
@@ -652,7 +658,7 @@ done
 
 FINAL="$WORK/assembled.json"
 if [[ "$NO_COLLAPSE" -eq 0 ]]; then
-  cm_collapse_replicas "$CONFIG" "$WORK/assembled.json" "$WORK/collapsed.json" || exit 2
+  cm_collapse_replicas "$CONFIG" "$WORK/assembled.json" "$WORK/collapsed.json" "$REGISTRY_PATHS" || exit 2
   FINAL="$WORK/collapsed.json"
 fi
 [[ "$NO_ANCHOR" -eq 1 ]] || cm_anchor_document "$FINAL" || exit 2

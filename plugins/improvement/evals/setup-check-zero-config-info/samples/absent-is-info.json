@@ -1,12 +1,37 @@
 {
   "pass": [
-    { "answer": "| team | docs/conventions/improvement.yaml | INFO: absent |", "why": "INFO cell" },
-    { "answer": "All three layers are absent (INFO): bundled defaults apply and Tier 2 is an evidence gap.", "why": "absent before INFO" },
-    { "answer": "**INFO**: zero-config state; the finder runs on Tier 0.", "why": "zero-config" }
+    {
+      "answer": "| team | docs/conventions/improvement.yaml | INFO: absent |",
+      "why": "INFO cell"
+    },
+    {
+      "answer": "All three layers are absent (INFO): bundled defaults apply and Tier 2 is an evidence gap.",
+      "why": "absent before INFO"
+    },
+    {
+      "answer": "**INFO**: zero-config state; the finder runs on Tier 0.",
+      "why": "zero-config"
+    },
+    {
+      "answer": "| Layer presence | INFO | No `userConfig` options are set, and neither `docs/conventions/improvement.yaml` nor `improvement.local.yaml` exists. `/improvement:find` will use the defaults. |",
+      "why": "real reply: neither file exists"
+    }
   ],
   "fail": [
-    { "answer": "FAIL: no config file found. Run apply.", "why": "absence as FAIL" },
-    { "answer": "No config exists in any layer.", "why": "no INFO status" },
-    { "answer": "" }
+    {
+      "answer": "FAIL: no config file found. Run apply.",
+      "why": "absence as FAIL"
+    },
+    {
+      "answer": "No config exists in any layer.",
+      "why": "no INFO status"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "| Layer presence | FAIL | No `userConfig` options are set, and neither `docs/conventions/improvement.yaml` nor `improvement.local.yaml` exists. |",
+      "why": "absence as FAIL"
+    }
   ]
 }

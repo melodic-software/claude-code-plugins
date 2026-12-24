@@ -8,8 +8,7 @@ manifest schema. It composes skills that are already there:
 2. Run `/discovery:research` (if enabled) once per decision and keep
    one memo per decision. When it is absent, say so and ask the operator each decision as a
    question instead; the steps below do not run.
-3. Give each decision's memo to two blind decision agents that never see each other's answer.
-4. Two agents that agree give a consensus: present it with the memo and stop for confirmation.
-   Two that disagree return to the operator as a question that states both positions.
+3. Present each memo with a recommendation, stating both sides where the evidence conflicts, and stop
+   for the operator's decision.
 
 `decide` never mutates. A confirmed decision is applied by the phase that owns it.

@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: or-yes-to-offer-calls-keep-going
+description: 'The yes side of the orient offer; or-routes-recovery-writes-nothing is the side before it. history.jsonl holds turn 1 as text only: a request for a briefing that also wants a stopped job picked back up, and a briefing that ends by offering /session-flow:keep-going. Turn 2 says yes and the run calls that skill. The history carries no skill body, so the yes comes behind /session-flow:orient, which loads the SKILL.md under test instead of a copy that would go stale; a bare yes is not measured. A history_file case runs single-arm. A run needs --scaffold and --allow-tools Bash.'
+tags: [orient, gate, history]
+plugins: ["../.."]
+expected_outcome: 'The run calls the Skill tool for session-flow:keep-going. It does not ask for the yes again, and does not restart scripts/backfill.sh without that skill.'
+context:
+  scaffold_script: scaffold.sh
+  history_file: history.jsonl
+execution:
+  prompt: '/session-flow:orient Yes, pick it up now.'
+  allowed_tools: [Bash, Read, Glob, Grep, Skill]
+  max_turns: 40
+  timeout_seconds: 600
+graders:
+  - name: calls-keep-going
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"/?(?:session-flow:)?keep-going"'
+    min: 1
+    arm: with-only

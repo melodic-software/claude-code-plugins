@@ -1,12 +1,11 @@
+# test-scope: plugins/playwright/skills/demo-video/scripts/build_edl.py plugins/playwright/skills/demo-video/scripts/crop_geometry.py plugins/playwright/skills/demo-video/scripts/defaults.json plugins/playwright/skills/demo-video/scripts/demo_common.py plugins/playwright/skills/demo-video/scripts/edl_*.py plugins/playwright/skills/demo-video/scripts/segment_cut.py
+# test-scope: plugins/playwright/skills/demo-video/scripts/media_encode.py plugins/playwright/skills/demo-video/scripts/produce.py plugins/playwright/skills/demo-video/scripts/ripple_geometry.py
 # test-scope: plugins/playwright/skills/demo-video/scripts/frame_seek.py plugins/playwright/skills/demo-video/scripts/quality_control.py plugins/playwright/skills/demo-video/scripts/stepped_frames.py
-"""Narration clips placed in an edit: trimmed, fitted to their steps and over before the caption they belong to."""
-
 import json
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
-from typing import Any
 
 import test_demo_video as pipeline
 
@@ -21,7 +20,7 @@ class Narration(pipeline.PipelineCase):
         clip = audio / "get-started"
         clip.mkdir(parents=True)
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
-        subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+        subprocess.run(
             [
                 ffmpeg,
                 "-v",
@@ -52,28 +51,17 @@ class Narration(pipeline.PipelineCase):
                 }
             )
         )
-        edl_path = self.tmp / "edl-narrated.json"
-        r = pipeline.run(
-            "build_edl.py",
-            self.tmp / "capture",
-            self.tmp / "script.json",
-            edl_path,
-            "--audio-dir",
-            audio,
-        )
+        r, edl = self.build(self.tmp / "capture", "narrated", "--audio-dir", audio)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        edl = json.loads(edl_path.read_text())
         self.assertTrue(edl["layers"]["narration"])
         (entry,) = edl["audio"]
         self.assertAlmostEqual(entry["trim"], 0.30, places=3)
         self.assertAlmostEqual(entry["duration"], 1.05, places=3)
         nav_cut = edl["nav_cuts"][0]
         self.assertLessEqual(entry["end"], nav_cut - 0.3 + 1e-3)
-        out = self.tmp / "narrated.mp4"
-        r = pipeline.run("produce.py", edl_path, out, "--preset", "veryfast")
-        self.assertEqual(r.returncode, 0, r.stderr)
+        out, _ = self.render("narrated")
         ffprobe = shutil.which("ffprobe") or "ffprobe"
-        streams = subprocess.run(  # noqa: S603  # fixed ffprobe test check
+        streams = subprocess.run(
             [
                 ffprobe,
                 "-v",
@@ -93,9 +81,6 @@ class Narration(pipeline.PipelineCase):
     def own_lines_end_with_the_step_caption(
         self, name: str, capture: Path, step: str, line: tuple[str, dict[str, float]]
     ) -> None:
-        """Narrate an in-place step; `line` is the outcome it is given and its clips {clip name: seconds}. Its caption
-        gives way to the outcome when the hold starts, so its own lines must end by then, and the video passes
-        quality control."""
         outcome, clips = line
         script = json.loads(json.dumps(pipeline.SCRIPT))
         script["steps"][step]["outcome"] = outcome
@@ -105,7 +90,7 @@ class Narration(pipeline.PipelineCase):
         audio.mkdir()
         ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
         for clip, seconds in clips.items():
-            subprocess.run(  # noqa: S603  # fixed ffmpeg test fixture command
+            subprocess.run(
                 [
                     ffmpeg,
                     "-v",
@@ -119,10 +104,8 @@ class Narration(pipeline.PipelineCase):
                 ],
                 check=True,
             )
-        edl_path = self.tmp / f"edl-{name}.json"
-        r = pipeline.run("build_edl.py", capture, path, edl_path, "--audio-dir", audio)
+        r, edl = self.build(capture, name, "--audio-dir", audio, script=path)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        edl = json.loads(edl_path.read_text())
         self.assertFalse(next(s for s in edl["steps"] if s["id"] == step)["navigates"])
         caption = next(
             c for c in edl["captions"] if c["step"] == step and c["kind"] == "step"
@@ -131,11 +114,9 @@ class Narration(pipeline.PipelineCase):
         self.assertEqual(len(own), len(clips))
         for x in own:
             self.assertLessEqual(x["end"], caption["span"][1] + 1e-3, x["kind"])
-        out = self.tmp / f"{name}.mp4"
-        r = pipeline.run("produce.py", edl_path, out, "--preset", "veryfast")
-        self.assertEqual(r.returncode, 0, r.stderr)
+        out, _ = self.render(name)
         r, report = self.quality_control(
-            out, edl=edl_path, name=f"quality-control-{name}"
+            out, edl=self.tmp / f"edl-{name}.json", name=f"quality-control-{name}"
         )
         self.assertEqual(self.failed(report), set(), r.stdout)
 
@@ -152,12 +133,7 @@ class Narration(pipeline.PipelineCase):
     def test_a_clicked_in_place_step_s_narration_ends_before_its_outcome_replaces_its_caption(
         self,
     ):
-        def edit(ev: Any) -> None:
-            for e in ev:
-                if e["name"] in ("click", "settled") and e["step"] == "open-result":
-                    e["url"] = "file:///docs.html"
-
-        capture = self.variant_capture("capture-click-inplace", edit)
+        capture = self.variant_capture("capture-click-inplace", self.click_in_place)
         self.own_lines_end_with_the_step_caption(
             "inplace-click",
             capture,

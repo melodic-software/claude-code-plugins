@@ -1,5 +1,3 @@
-"""Cuts forbidden stretches of source out of one segment. Standard library only, so its tests run without numpy."""
-
 from collections.abc import Iterable
 
 SHORTEST_PART = 1e-3
@@ -12,8 +10,6 @@ def cut_segment(
     slow: float | None = None,
     floor: float = 0.0,
 ) -> list[tuple[float, float, float]]:
-    """(source start, source end, output seconds) of what is left of `src` outside every cut. The parts share
-    `dur`; a segment slowed `slow` times for capture plays at real speed instead, for at least `floor` in all."""
     parts = [src]
     for cut0, cut1 in cuts:
         kept: list[tuple[float, float]] = []

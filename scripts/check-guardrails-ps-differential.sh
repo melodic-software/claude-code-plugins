@@ -16,6 +16,8 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 # shellcheck source=lib/gate-entry.sh
 . "$SCRIPT_DIR/lib/gate-entry.sh" || exit 2
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SCRIPT_DIR/lib/plugin-bundle-manifests.sh" || exit 2
 if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "$PROG: not inside a git work tree" >&2
   exit 2
@@ -64,6 +66,11 @@ else
 fi
 
 BRANCH_ROOT="$TOP/plugins/guardrails"
+if [[ -f "$TOP/scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$TOP/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  bash "$TOP/scripts/ensure-assembled-plugins.sh" --from-args plugins/guardrails/hooks/run-guards.sh >/dev/null || exit 2
+  BRANCH_ROOT="$TOP/$(bash "$TOP/scripts/ensure-assembled-plugins.sh" --print-root)/plugins/guardrails"
+fi
 if [[ ! -f "$BRANCH_ROOT/lib/powershell/ps-command.sh" ]]; then
   echo "$PROG: $BRANCH_ROOT/lib/powershell/ps-command.sh not found" >&2
   exit 2
@@ -91,19 +98,17 @@ if ((HARVEST)); then
   mkdir -p "$WORK/harvest/plugins" || exit 2
   cp -R "$BRANCH_ROOT" "$WORK/harvest/plugins/" || exit 2
   hu="$WORK/harvest/plugins/guardrails/hooks/hook-stdin.sh"
-  # shellcheck disable=SC2016  # the anchor is source text, matched literally
   anchor='  printf -v "$__hu_dest" '"'%s'"' "$__hu_input"'
   if [[ "$(grep -cxF -- "$anchor" "$hu")" != 1 ]]; then
     echo "$PROG: --harvest: the payload anchor in hook-stdin.sh moved; update it here" >&2
     exit 2
   fi
-  # shellcheck disable=SC2016  # written into the copy verbatim
   record='  [[ -n "${PS_DIFF_HARVEST_LOG:-}" ]] && printf '"'\\036%s\\n'"' "$__hu_input" >>"$PS_DIFF_HARVEST_LOG"'
   PS_DIFF_ANCHOR=$anchor PS_DIFF_RECORD=$record \
     awk '$0 == ENVIRON["PS_DIFF_ANCHOR"] { print ENVIRON["PS_DIFF_RECORD"] } { print }' "$hu" >"$hu.new" &&
     mv "$hu.new" "$hu" || exit 2
   pids=()
-  for suite in "${CONSUMERS[@]}" flag-commit-pr-skill-bypass block-windows-drive-tmp block-exported-msys-pathconv run-guards; do
+  for suite in "${CONSUMERS[@]}" block-windows-drive-tmp block-exported-msys-pathconv run-guards; do
     PS_DIFF_HARVEST_LOG="$WORK/harvest-$suite.seq" \
       bash "$WORK/harvest/plugins/guardrails/hooks/$suite.test.sh" >/dev/null 2>&1 &
     pids+=($!)
@@ -122,6 +127,13 @@ if ! git archive --format=tar "$BASE_REF" plugins/guardrails | tar -xf - -C "$WO
   exit 2
 fi
 BASE_ROOT="$WORK/base/plugins/guardrails"
+if [[ ! -f "$BASE_ROOT/hooks/hook-stdin.sh" ]]; then
+  if git archive --format=tar "$BASE_REF" lib scripts docs/contracts | tar -xf - -C "$WORK/base" 2>/dev/null &&
+    [[ -f "$WORK/base/scripts/assemble-plugins.sh" ]] && plugin_bundle_manifests::exists "$WORK/base"; then
+    bash "$WORK/base/scripts/assemble-plugins.sh" --plugin guardrails --out-dir .dist --root "$WORK/base" >/dev/null || exit 2
+    BASE_ROOT="$WORK/base/.dist/plugins/guardrails"
+  fi
+fi
 
 for t in "${TOKENS[@]}"; do
   if ! grep -qF -- "PS_SINK_TRIGGER=\"$t\"" "$BASE_ROOT/lib/powershell/ps-command.sh"; then
@@ -231,9 +243,10 @@ run_cells() {
   wait
 }
 
-result() {
-  local f="$WORK/res/${1}_${2}_${3}_${4}"
-  if [[ -f "$f" ]]; then cat "$f"; else printf 'missing'; fi
+result_to() {
+  local f="$WORK/res/${2}_${3}_${4}_${5}" value=missing
+  if [[ -f "$f" ]]; then IFS= read -r value <"$f" || true; fi
+  printf -v "$1" '%s' "$value"
 }
 
 : >"$WORK/cells1"
@@ -246,9 +259,15 @@ run_cells "$WORK/cells1"
 
 NMASK=$(((1 << ${#TOKENS[@]}) - 1))
 REFUSED=()
+base_rc=""
 for ((i = 0; i < N; i++)); do
-  [[ "$(result base block-dangerous-git "$i" 0)" == 2 ]] && REFUSED+=("$i")
+  result_to base_rc base block-dangerous-git "$i" 0
+  [[ "$base_rc" == 2 ]] && REFUSED+=("$i")
 done
+if ((${#REFUSED[@]} == 0)); then
+  echo "$PROG: $BASE_REF refused 0 of $N corpus commands; base guard failed to load or corpus has no blocked command" >&2
+  exit 2
+fi
 : >"$WORK/cells2"
 for i in ${REFUSED[@]+"${REFUSED[@]}"}; do
   for ((m = 1; m <= NMASK; m++)); do
@@ -263,19 +282,20 @@ declare -A T_CELLS=() T_BASE2=() T_BRANCH2=() T_LOST=() T_GAINED=()
 LOST=0
 report_cell() {
   local label=$1 b r tokens
-  b=$(result base "$2" "$3" "$4")
-  r=$(result branch "$2" "$3" "$4")
+  result_to b base "$2" "$3" "$4"
+  result_to r branch "$2" "$3" "$4"
   T_CELLS[$label]=$((${T_CELLS[$label]:-0} + 1))
   [[ "$b" == 2 ]] && T_BASE2[$label]=$((${T_BASE2[$label]:-0} + 1))
   [[ "$r" == 2 ]] && T_BRANCH2[$label]=$((${T_BRANCH2[$label]:-0} + 1))
-  tokens=$(mask_tokens "$4")
   if [[ "$b" == 2 && "$r" != 2 ]]; then
     T_LOST[$label]=$((${T_LOST[$label]:-0} + 1))
     LOST=$((LOST + 1))
+    tokens=$(mask_tokens "$4")
     printf '%s: %s%s: base exits 2, branch exits %s: %q\n' \
       "$PROG" "$2" "${tokens:+ with $tokens}" "$r" "$(command_of "$3")" >&2
   elif [[ "$r" == 2 && "$b" != 2 ]]; then
     T_GAINED[$label]=$((${T_GAINED[$label]:-0} + 1))
+    tokens=$(mask_tokens "$4")
     printf 'new refusal: %s%s: base exits %s, branch exits 2: %q\n' \
       "$2" "${tokens:+ with $tokens}" "$b" "$(command_of "$3")"
   fi

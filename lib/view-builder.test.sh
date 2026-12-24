@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/shared-copies.txt scripts/plugin-bundles.d/*.txt lib/view-builder-stage.mjs lib/view-builder.mjs lib/view-runtime.js lib/html-escape.mjs lib/view-registry.mjs scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/package.json
 # Exit 0 clean, 1 findings, 2 environment (node missing).
 set -euo pipefail
 
@@ -29,16 +30,18 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
 node --input-type=module - "$REPO_ROOT" "$work" "$chrome" <<'NODE'
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [root, work, chrome] = process.argv.slice(2);
 const lib = (name) => pathToFileURL(`${root}/lib/${name}`).href;
+const vb = await import(lib("view-builder.mjs"));
 const {
-  buildView, validateView, validateInteractivePage, loadRuntime, ViewBuildError, INTERACTIVE_MARKER,
-} = await import(lib("view-builder.mjs"));
+  buildView, validateView, validateInteractivePage, loadRuntime, render, ViewBuildError, INTERACTIVE_MARKER, VIEW_KINDS,
+} = vb;
 const { validateRenderedPage } = await import(lib("html-escape.mjs"));
 
 let failed = 0;
@@ -63,10 +66,11 @@ const sha = (text) => createHash("sha256").update(text, "utf8").digest("base64")
 const template = readFileSync(`${root}/lib/view-builder-sample/template.html`, "utf8");
 const sample = JSON.parse(readFileSync(`${root}/lib/view-builder-sample/data.json`, "utf8"));
 const runtime = loadRuntime();
+const interactive = (overrides = {}) => buildView({ profile: "interactive", template, data: sample, ...overrides });
+const interactiveFailures = (overrides) => failuresOf(() => interactive(overrides));
 
 // ------------------------------------------------------- view-kind registry
 {
-  const { render } = await import(lib("view-builder.mjs"));
   const kinds = {
     triage: { id: "triage", parse: (record) => JSON.parse(record), template: "view-builder-sample/template.html", tier: "client-interactive" },
   };
@@ -76,21 +80,13 @@ const runtime = loadRuntime();
   check("render builds a registered kind through its entry and the page passes", validateView(rendered).ok, validateView(rendered).failures);
   check("render refuses a kind its producer does not register", failuresOf(() => render("fixture:other", "triage", "{}", opts))?.[0]?.includes("does not register"));
   check("render refuses an unknown producer", failuresOf(() => render("fixture:none", "triage", "{}", opts))?.[0]?.includes("unknown producer"));
-  const copies = readFileSync(`${root}/scripts/shared-copies.txt`, "utf8").match(/^lib\/view-builder\.mjs \S+$/gm).map((line) => line.split(" ")[1]); // portability-ok: embedded node JavaScript regex, not a shell tool pattern
-  const failedImports = [];
-  for (const copy of copies) {
-    try {
-      await import(pathToFileURL(`${root}/${copy}`).href);
-    } catch (err) {
-      failedImports.push(`${copy}: ${err.message}`);
-    }
-  }
+  const { stageAndVerifyViewBuilderCopies } = await import(pathToFileURL(`${root}/lib/view-builder-stage.mjs`).href);
+  const failedImports = await stageAndVerifyViewBuilderCopies(root, join(work, "bundle-stage"));
   check("every view-builder copy imports beside its registry", failedImports.length === 0, failedImports.join("; "));
 }
 
 // --------------------------------------------- design record code fences
 {
-  const { VIEW_KINDS } = await import(lib("view-builder.mjs"));
   const record = [
     "# Fenced plan",
     "## Design",
@@ -137,12 +133,12 @@ const hostileData = {
     what: text,
     evidence: [text, hostile[(i + 1) % hostile.length]],
   })),
-  __proto__: { polluted: "<b>yes</b>" },
+  __proto__: { polluted: "polluted" },
   constructor: "<script>alert(1)</script>",
 };
 
 // ------------------------------------------------------- interactive profile
-const page = buildView({ profile: "interactive", template, data: sample });
+const page = interactive();
 check("the sample template builds an interactive page", page.includes(INTERACTIVE_MARKER));
 check("validateView selects the interactive profile and passes", validateView(page).ok, validateView(page).failures);
 
@@ -175,7 +171,7 @@ check(
   /<head><!--[^>]*-->\s*<meta charset="utf-8"><meta http-equiv="Content-Security-Policy"/.test(page), // portability-ok: embedded node JavaScript regex, not a shell tool pattern
 );
 
-const evil = buildView({ profile: "interactive", template, data: hostileData });
+const evil = interactive({ data: hostileData });
 const dataBody = /<script type="application\/json" id="rv-data">([\s\S]*?)<\/script>/.exec(evil)[1]; // portability-ok: embedded node JavaScript regex, not a shell tool pattern
 check("hostile data builds and the page still validates", validateView(evil).ok, validateView(evil).failures);
 check("the data block holds no raw <", !dataBody.includes("<"));
@@ -255,52 +251,49 @@ const rejects = {
   "no charset first in head": swap('<meta charset="utf-8">\n', ""),
 };
 for (const [name, bad] of Object.entries(rejects)) {
-  check(`rejects a template with: ${name}`, failuresOf(() => buildView({ profile: "interactive", template: bad, data: sample })) !== null);
+  check(`rejects a template with: ${name}`, interactiveFailures({ template: bad }) !== null);
 }
 const branded = swap(
   "* { box-sizing",
   ":root { --mono: ui-monospace, 'SF Mono', Menlo, monospace; } :root[data-theme=\"dark\"] { color-scheme: dark; } main > header { margin: 0; } .rv-logo { background-image: url(data:image/png;base64,iVBORw0KGgo=) } @font-face { font-family: 'Brand Serif'; src: url(data:font/woff2;base64,d09GMgABAAA=) } * { box-sizing",
 );
+const brandedFailures = interactiveFailures({ template: branded });
 check(
   "accepts a data URL in the logo slot, quoted fonts, attribute selectors and child combinators in style",
-  failuresOf(() => buildView({ profile: "interactive", template: branded, data: sample })) === null,
-  failuresOf(() => buildView({ profile: "interactive", template: branded, data: sample })),
+  brandedFailures === null,
+  brandedFailures,
 );
 check(
   "rejects raw < inside a style body",
-  (failuresOf(() => buildView({ profile: "interactive", template: swap("* { box-sizing", "/* <img src=x> */ * { box-sizing"), data: sample })) ?? []).includes("style"),
+  (interactiveFailures({ template: swap("* { box-sizing", "/* <img src=x> */ * { box-sizing") }) ?? []).includes("style"),
 );
 const smuggledStyleTemplate =
   '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>t</title><!-- <style> -->unescaped "payload" & \'quotes\'</style> --></head><body><p data-rv-text="title">x</p></body></html>';
 check(
   "rejects a comment-smuggled <style> hiding unescaped text",
-  (failuresOf(() => buildView({ profile: "interactive", template: smuggledStyleTemplate, data: sample })) ?? []).includes("unescaped"),
+  (interactiveFailures({ template: smuggledStyleTemplate }) ?? []).includes("unescaped"),
 );
 check(
   "accepts an in-page link as a fragment reference",
-  failuresOf(() => buildView({ profile: "interactive", template: swap(bodyOpen, `${bodyOpen}<a href="#note">Jump to the reply</a>`), data: sample })) === null,
+  interactiveFailures({ template: swap(bodyOpen, `${bodyOpen}<a href="#note">Jump to the reply</a>`) }) === null,
 );
 check(
   "accepts builder-generated SVG with fragment references",
-  failuresOf(() =>
-    buildView({
-      profile: "interactive",
-      template: swap(
-        bodyOpen,
-        `${bodyOpen}<svg viewBox="0 0 10 10" role="img"><defs><linearGradient id="g"><stop offset="0" stop-color="#000"></stop></linearGradient></defs><rect width="10" height="10" fill="url(#g)"></rect></svg>`,
-      ),
-      data: sample,
-    }),
-  ) === null,
+  interactiveFailures({
+    template: swap(
+      bodyOpen,
+      `${bodyOpen}<svg viewBox="0 0 10 10" role="img"><defs><linearGradient id="g"><stop offset="0" stop-color="#000"></stop></linearGradient></defs><rect width="10" height="10" fill="url(#g)"></rect></svg>`,
+    ),
+  }) === null,
 );
 const cssTemplate =
   '<!doctype html><html><head><meta charset="utf-8"><style data-rv-text="css"></style></head><body><p data-rv-text="name">x</p></body></html>';
 const cssData = { name: "hi", css: "body{background:url(http://127.0.0.1:8765/beacon)}" };
 check(
   "refuses data bound into a style element",
-  (failuresOf(() => buildView({ profile: "interactive", template: cssTemplate, data: cssData })) ?? []).includes("binding-on:style"),
+  (interactiveFailures({ template: cssTemplate, data: cssData }) ?? []).includes("binding-on:style"),
 );
-check("rejects data that is not an object", failuresOf(() => buildView({ profile: "interactive", template, data: "x" })) !== null);
+check("rejects data that is not an object", interactiveFailures({ data: "x" }) !== null);
 check("rejects an unknown profile", failuresOf(() => buildView({ profile: "full", template, data: sample })) !== null);
 
 // Pages tampered after the build.
@@ -320,7 +313,7 @@ for (const [name, bad] of Object.entries(tampered)) {
 }
 // ------------------------------------------- Claude-interactive (rule 9)
 const policyOf = (html) => /<meta http-equiv="Content-Security-Policy" content="[^"]*">/.exec(html)[0];
-const bridged = buildView({ profile: "interactive", template, data: sample, connect: "http://127.0.0.1:8765" });
+const bridged = interactive({ connect: "http://127.0.0.1:8765" });
 check("a page built with connect validates", validateView(bridged).ok, validateView(bridged).failures);
 check(
   "connect adds one connect-src naming the bridge origin, last",
@@ -328,7 +321,7 @@ check(
 );
 check("a page built without connect carries no connect-src", !policyOf(page).includes("connect-src"));
 for (const bad of ["http://localhost:8765", "https://127.0.0.1:8765", "http://127.0.0.1:99999", "http://127.0.0.1:0", "http://127.0.0.1:8765 https://evil.example", "http://127.0.0.1"]) {
-  check(`rejects connect ${bad}`, (failuresOf(() => buildView({ profile: "interactive", template, data: sample, connect: bad })) ?? []).includes("connect"));
+  check(`rejects connect ${bad}`, (interactiveFailures({ connect: bad }) ?? []).includes("connect"));
 }
 check("rejects connect on a report", failuresOf(() => buildView({ profile: "report", template: "<p>x</p>", data: {}, connect: "http://127.0.0.1:8765" })) !== null);
 const connectTampered = {
@@ -343,35 +336,35 @@ for (const [name, bad] of Object.entries(connectTampered)) {
 }
 check(
   "data naming a bridge origin never reaches the policy the runtime reads",
-  policyOf(buildView({ profile: "interactive", template, data: { ...sample, title: "x; connect-src http://127.0.0.1:1" } })) === policyOf(page),
+  policyOf(interactive({ data: { ...sample, title: "x; connect-src http://127.0.0.1:1" } })) === policyOf(page),
 );
 
 // ---------------------------------------------------- page title (rule 5)
 const titleOf = (html) => /<title>([^<]*)<\/title>/.exec(html)?.[1];
 const hostileTitle = "Fix </title><script>alert(1)</script> & <b>it</b>";
 const escapedTitle = "Fix &lt;/title&gt;&lt;script&gt;alert(1)&lt;/script&gt; &amp; &lt;b&gt;it&lt;/b&gt;";
-const titled = buildView({ profile: "interactive", template, data: sample, title: hostileTitle });
+const titled = interactive({ title: hostileTitle });
 check("a page built with a hostile title validates", validateView(titled).ok, validateView(titled).failures);
 check("the title element holds the title as escaped text", titleOf(titled) === escapedTitle, titleOf(titled));
 check("a hostile title adds no script element", (titled.match(/<script/gi) ?? []).length === 2);
 check("a hostile title adds no title element", (titled.match(/<title/gi) ?? []).length === 1 && (titled.match(/<\/title/gi) ?? []).length === 1);
 check("a page built without a title keeps the template's", titleOf(page) === titleOf(template) && titleOf(page) !== undefined);
-check("a blank title keeps the template's", titleOf(buildView({ profile: "interactive", template, data: sample, title: " \n\t " })) === titleOf(template));
-const longTitle = titleOf(buildView({ profile: "interactive", template, data: sample, title: `  a\n\tb  ${"x".repeat(200)}` }));
+check("a blank title keeps the template's", titleOf(interactive({ title: " \n\t " })) === titleOf(template));
+const longTitle = titleOf(interactive({ title: `  a\n\tb  ${"x".repeat(200)}` }));
 check(
   "a title's whitespace collapses and a long title is cut to 80 characters",
   [...longTitle].length === 80 && longTitle.startsWith("a b xxx") && longTitle.endsWith("…"),
   longTitle,
 );
-check("a title drops bidi overrides and zero-width marks", titleOf(buildView({ profile: "interactive", template, data: sample, title: "a\u202eb\u200bc" })) === "abc");
-check("a title that is not a string is refused", (failuresOf(() => buildView({ profile: "interactive", template, data: sample, title: 7 })) ?? []).includes("title"));
+check("a title drops bidi overrides and zero-width marks", titleOf(interactive({ title: "a\u202eb\u200bc" })) === "abc");
+check("a title that is not a string is refused", (interactiveFailures({ title: 7 }) ?? []).includes("title"));
 const untitled = template.replace(/<title>[^<]*<\/title>/, "");
 check(
   "a title for a template with no title element is refused",
-  (failuresOf(() => buildView({ profile: "interactive", template: untitled, data: sample, title: "t" })) ?? []).includes("title-element"),
+  (interactiveFailures({ template: untitled, title: "t" }) ?? []).includes("title-element"),
 );
-check("a template with no title element still builds without a title", failuresOf(() => buildView({ profile: "interactive", template: untitled, data: sample })) === null);
-check("a template with no title element builds with a blank title", failuresOf(() => buildView({ profile: "interactive", template: untitled, data: sample, title: " " })) === null);
+check("a template with no title element still builds without a title", interactiveFailures({ template: untitled }) === null);
+check("a template with no title element builds with a blank title", interactiveFailures({ template: untitled, title: " " }) === null);
 
 const unmarked = page.replace(/<!-- rv-gen:view-builder-interactive sha256:[0-9a-f]{64} -->/, "");
 check("a page without the interactive marker falls back to the report profile and fails", !validateView(unmarked).ok);
@@ -379,7 +372,7 @@ check("a page without the interactive marker falls back to the report profile an
 // ------------------------------------------------------------ report profile
 const reportTemplate = [
   "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{{title}}</title>",
-  "<style>body { margin: 0 }</style></head><body><section><h1>{{title}}</h1>",
+  "<style>body { margin: 0 }</style></head><body><section><h1>{{title}}{{polluted}}</h1>",
   "<ol>{{#each findings}}<li><code>{{file}}</code> {{what}}<ol>{{#each evidence}}<li>{{.}}</li>{{/each}}</ol></li>{{/each}}</ol>",
   "</section></body></html>",
 ].join("");
@@ -471,11 +464,11 @@ if (formControls && unbindable && unbound) {
   );
 }
 
-// ---------------------------------------------------- generated plugin copy
-const copy = await import(pathToFileURL(`${root}/plugins/review/lib/view-builder.mjs`).href);
+// ---------------------------------------------------- assembled plugin copy
+const copy = await import(pathToFileURL(join(work, "bundle-stage", "plugins/review/lib/view-builder.mjs")).href);
 const copyPage = copy.buildView({ profile: "interactive", template, data: sample });
 check("the review plugin's copy builds a page that passes its own validator", copy.validateView(copyPage).ok, copy.validateView(copyPage).failures);
-check("the copy inlines its own runtime copy", copyPage.includes("GENERATED from lib/view-runtime.js"));
+check("the copy inlines its own runtime copy", copyPage.includes(runtime));
 
 // ----------------------------------------------------------- browser check
 if (!chrome) {
@@ -541,9 +534,6 @@ if (!chrome) {
 
 // ------------------------------------------------------- artifact protocol v5 view retention (#22559)
 {
-  const { existsSync, mkdirSync, readdirSync, utimesSync } = await import("node:fs");
-  const { join } = await import("node:path");
-  const vb = await import(lib("view-builder.mjs"));
   check("VIEW_RETENTION_LIMIT is 10", vb.VIEW_RETENTION_LIMIT === 10);
   check(
     "resolveViewDir prefers CLAUDE_PLUGIN_DATA/views when set",
@@ -559,15 +549,26 @@ if (!chrome) {
     "pruneViews and writeViewArtifact are exported",
     typeof vb.pruneViews === "function" && typeof vb.writeViewArtifact === "function",
   );
-  const vdir = join(work, "prune-test-views");
-  mkdirSync(vdir, { recursive: true });
   const baseSec = 1_700_000_000;
-  for (let i = 1; i <= 15; i += 1) {
-    const f = join(vdir, `view-${String(i).padStart(2, "0")}.html`);
-    writeFileSync(f, `<html>${i}</html>`);
-    const t = new Date((baseSec + i * 10) * 1000);
-    utimesSync(f, t, t);
-  }
+  const seedAged = (dir, count, prefix, writeEntry) => {
+    mkdirSync(dir, { recursive: true });
+    for (let i = 1; i <= count; i += 1) {
+      const entry = writeEntry(join(dir, `${prefix}-${String(i).padStart(2, "0")}`), `<html>${i}</html>`);
+      const t = new Date((baseSec + i * 10) * 1000);
+      utimesSync(entry, t, t);
+    }
+  };
+  const asPage = (path, html) => {
+    writeFileSync(`${path}.html`, html);
+    return `${path}.html`;
+  };
+  const asRunDir = (path, html) => {
+    mkdirSync(path);
+    writeFileSync(join(path, "digest.html"), html);
+    return path;
+  };
+  const vdir = join(work, "prune-test-views");
+  seedAged(vdir, 15, "view", asPage);
   const current = join(vdir, "current-run.html");
   writeFileSync(current, "<html>current</html>");
   const oldTime = new Date((baseSec - 1000) * 1000);
@@ -581,14 +582,7 @@ if (!chrome) {
   check("pruneViews reports removed count", res.removed.length === 6, `removed=${res.removed.length}`);
 
   const rdir = join(work, "prune-test-run-dirs");
-  mkdirSync(rdir, { recursive: true });
-  for (let i = 1; i <= 12; i += 1) {
-    const sub = join(rdir, `run-${String(i).padStart(2, "0")}`);
-    mkdirSync(sub, { recursive: true });
-    writeFileSync(join(sub, "digest.html"), `<html>${i}</html>`);
-    const t = new Date((baseSec + i * 10) * 1000);
-    utimesSync(sub, t, t);
-  }
+  seedAged(rdir, 12, "run", asRunDir);
   const currentRun = join(rdir, "run-current");
   mkdirSync(currentRun, { recursive: true });
   writeFileSync(join(currentRun, "digest.html"), "<html>current</html>");
@@ -606,13 +600,7 @@ if (!chrome) {
   check("pruneViews removed exactly 3 oldest run subdirectories", dirRes.removed.length === 3 && remainingDirs.length === 11, `removed=${dirRes.removed.length} remaining=${remainingDirs.join(",")}`);
 
   const wdir = join(work, "write-artifact-views");
-  mkdirSync(wdir, { recursive: true });
-  for (let i = 1; i <= 12; i += 1) {
-    const f = join(wdir, `prior-${String(i).padStart(2, "0")}.html`);
-    writeFileSync(f, `<html>${i}</html>`);
-    const t = new Date((baseSec + i * 10) * 1000);
-    utimesSync(f, t, t);
-  }
+  seedAged(wdir, 12, "prior", asPage);
   const written = vb.writeViewArtifact({ dir: wdir, filename: "latest.html", content: "<html>new</html>" });
   const afterWrite = readdirSync(wdir).sort();
   check("writeViewArtifact keeps 10 and preserves newly written file", afterWrite.length === 10 && existsSync(written), afterWrite.join(","));

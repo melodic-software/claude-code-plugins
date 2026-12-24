@@ -1,5 +1,3 @@
-"""Session lifecycle, transactional persistence, auth resolution, and throttling."""
-
 from __future__ import annotations
 
 import collections
@@ -48,9 +46,6 @@ _CREATE_OPTION_KEYS = frozenset(
         "owner_token",
     }
 )
-_LOAD_OPTION_KEYS = frozenset(
-    {"plugin_version", "clock", "ids", "validate_writes", "assets_dir"}
-)
 
 
 def _check_options(caller: str, options: dict, allowed: frozenset[str]) -> None:
@@ -61,25 +56,18 @@ def _check_options(caller: str, options: dict, allowed: frozenset[str]) -> None:
 
 
 class SessionCoreMixin:
-    """Lifecycle, atomic persistence, identity checks, throttling, and presence helpers."""
-
     def __init__(self, path, state, **options):
         _check_options("Session.__init__", options, _INIT_OPTION_KEYS)
-        clock = options.get("clock", time.time)
-        ids = options.get("ids")
-        validate_writes = options.get("validate_writes", False)
         assets_dir = options.get("assets_dir")
-        plugin_version = options.get("plugin_version", "")
-
         self.path = Path(path)
         self.state = state
-        self.clock = clock
-        self.ids = ids or Ids()
-        self.validate_writes = validate_writes
+        self.clock = options.get("clock", time.time)
+        self.ids = options.get("ids") or Ids()
+        self.validate_writes = options.get("validate_writes", False)
         self.assets_dir = (
             Path(assets_dir) if assets_dir else self.path.parent / "assets"
         )
-        self.plugin_version = plugin_version
+        self.plugin_version = options.get("plugin_version", "")
         self._lock = threading.RLock()
         self._saved = json.dumps(state, ensure_ascii=False)
         self._presence = {}
@@ -101,7 +89,6 @@ class SessionCoreMixin:
 
     @classmethod
     def create(cls, path, *, title, **options):
-        """Create a new session file at path (refused if it exists) -> (Session, owner token)."""
         _check_options("Session.create", options, _CREATE_OPTION_KEYS)
         goal = options.get("goal", "")
         settings = options.get("settings")
@@ -132,8 +119,6 @@ class SessionCoreMixin:
                 "phase": {"kind": "live"},
                 "share": {"url": ""},
                 "guestKey": ids.token(9),
-                # Off so a guest's ask and research answers are shared on arrival: waiting for the host's Share,
-                # two of three people never found them (https://github.com/melodic-software/claude-code-plugins/pull/8412).
                 "settings": _settings_patch(
                     {**copy.deepcopy(DEFAULT_SETTINGS), "reviewAnswers": False},
                     settings or {},
@@ -193,14 +178,7 @@ class SessionCoreMixin:
 
     @classmethod
     def load(cls, path, **options):
-        """Parse and validate state.json, refusing files older than LAST_SCHEMA_VERSION."""
-        _check_options("Session.load", options, _LOAD_OPTION_KEYS)
-        plugin_version = options.get("plugin_version", "")
-        clock = options.get("clock", time.time)
-        ids = options.get("ids")
-        validate_writes = options.get("validate_writes", False)
-        assets_dir = options.get("assets_dir")
-
+        _check_options("Session.load", options, _INIT_OPTION_KEYS)
         path = Path(path)
         raw = path.read_text(encoding="utf-8")
         try:
@@ -224,15 +202,7 @@ class SessionCoreMixin:
         err = document_error(doc)
         if err:
             raise DomainError(500, "state-invalid", f"{path.name}: {err}")
-        return cls(
-            path,
-            doc,
-            clock=clock,
-            ids=ids,
-            validate_writes=validate_writes,
-            assets_dir=assets_dir,
-            plugin_version=plugin_version,
-        )
+        return cls(path, doc, **options)
 
     def _write_current(self):
         text = json.dumps(self.state, ensure_ascii=False, allow_nan=False)
@@ -241,7 +211,6 @@ class SessionCoreMixin:
 
     @contextlib.contextmanager
     def _tx(self):
-        """Commit state on success or restore the last saved snapshot on any exception."""
         with self._lock:
             try:
                 yield self.state
@@ -251,7 +220,6 @@ class SessionCoreMixin:
                 raise
 
     def _mutate(self, change):
-        """Apply change(state) as one transactional write."""
         with self._tx() as st:
             change(st)
 
@@ -288,7 +256,6 @@ class SessionCoreMixin:
         return f"{key}{seq[key]}"
 
     def resolve(self, *, secret=None, owner_token=None, watcher=None):
-        """Resolve acting pid from X-Watcher-Key, X-Owner-Token, or X-Session-Secret."""
         with self._lock:
             creds = self.state["credentials"]
             if watcher:
@@ -321,7 +288,6 @@ class SessionCoreMixin:
             raise DomainError(401, "unknown-session", "Join the session again.")
 
     def check(self, pid):
-        """Return pid while active and readable, else raise DomainError."""
         with self._lock:
             self._person(pid)
         return pid
@@ -351,7 +317,6 @@ class SessionCoreMixin:
         return self.state["session"]["phase"]["kind"] == "ended"
 
     def _writer(self, pid):
-        """Return active person allowed to write (only owner may write while ended)."""
         person = self._person(pid)
         if self._ended() and pid != HOST:
             raise DomainError(403, "ended", "This session has ended.")
@@ -377,12 +342,6 @@ class SessionCoreMixin:
 
     @staticmethod
     def _resolve_write_interval():
-        """Read the test-only SHARED_TEST_WRITE_INTERVAL once, at construction.
-
-        A value that is not a finite, non-negative number falls back to
-        facade.WRITE_INTERVAL, so a stray or malformed variable cannot turn
-        writes into errors.
-        """
         raw = os.environ.get("SHARED_TEST_WRITE_INTERVAL", "")
         if raw == "":
             return None
@@ -405,7 +364,6 @@ class SessionCoreMixin:
             raise DomainError(429, "slow-down", "Wait a moment before sending again.")
 
     def _wrote(self, pid, route, now):
-        """Record an accepted write and evict entries older than throttle windows."""
         key = (pid, route)
         keep = max(facade.WRITE_INTERVAL, facade.HEARTBEAT_INTERVAL)
         with self._lock:
@@ -419,7 +377,6 @@ class SessionCoreMixin:
 
     @contextlib.contextmanager
     def _write_as(self, pid, route, *, check=None):
-        """Run one throttled transactional write for pid on route."""
         now = self.now()
         with self._tx() as st:
             (check or self._writer)(pid)
@@ -429,7 +386,6 @@ class SessionCoreMixin:
 
     @staticmethod
     def _seen(v):
-        """Return the latest heartbeat timestamp across tabs, or join time if none."""
         return next(reversed(v["tabs"].values()))["seen"] if v["tabs"] else v["at"]
 
     def _present(self):
@@ -443,7 +399,6 @@ class SessionCoreMixin:
 
     @staticmethod
     def _away_since(v, now):
-        """Return timestamp when a present person went away, or None while active."""
         since = []
         if v.get("awayAt") is not None:
             since.append(v["awayAt"])

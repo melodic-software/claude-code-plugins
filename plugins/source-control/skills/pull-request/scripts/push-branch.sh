@@ -11,6 +11,11 @@ source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
 # shellcheck source=plugins/source-control/lib/gh.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/gh.sh"
 
+die() {
+  printf 'push-branch.sh: %s\n' "$1" >&2
+  exit 1
+}
+
 DIR=""
 BRANCH=""
 PR=""
@@ -31,8 +36,7 @@ while (($#)); do
       ;;
     --sync-stale-base | --no-sync-stale-base)
       if [[ -n "$SYNC" ]]; then
-        echo "push-branch.sh: --sync-stale-base and --no-sync-stale-base are given once, one of them; not pushing" >&2
-        exit 1
+        die "--sync-stale-base and --no-sync-stale-base are given once, one of them; not pushing"
       fi
       SYNC=true
       [[ "$1" == --sync-stale-base ]] || SYNC=false
@@ -40,8 +44,7 @@ while (($#)); do
       ;;
     --dir | --pr)
       if [[ $# -lt 2 || ("$1" == --dir && -n "$HAS_DIR") || ("$1" == --pr && -n "$HAS_PR") ]]; then
-        echo "push-branch.sh: $1 needs one value and is given once; not pushing" >&2
-        exit 1
+        die "$1 needs one value and is given once; not pushing"
       fi
       if [[ "$1" == --dir ]]; then
         HAS_DIR=1 DIR="$2"
@@ -51,13 +54,11 @@ while (($#)); do
       shift 2
       ;;
     -*)
-      echo "push-branch.sh: unexpected argument '$1'; not pushing" >&2
-      exit 1
+      die "unexpected argument '$1'; not pushing"
       ;;
     *)
       if [[ -n "$BRANCH" ]]; then
-        echo "push-branch.sh: unexpected argument '$1'; not pushing" >&2
-        exit 1
+        die "unexpected argument '$1'; not pushing"
       fi
       BRANCH="$1"
       shift
@@ -65,33 +66,27 @@ while (($#)); do
   esac
 done
 if [[ -n "$CHECK" && -n "$PRE_PUSH" ]]; then
-  echo "push-branch.sh: --check and --preflight are given one at a time; not pushing" >&2
-  exit 1
+  die "--check and --preflight are given one at a time; not pushing"
 fi
 if [[ -n "$HAS_PR" && -n "$BRANCH" ]]; then
-  echo "push-branch.sh: unexpected argument '$BRANCH' beside --pr; not pushing" >&2
-  exit 1
+  die "unexpected argument '$BRANCH' beside --pr; not pushing"
 fi
 
 if [[ -n "$HAS_DIR" ]] && { [[ -z "$DIR" ]] || ! cd -- "$DIR" 2>/dev/null; }; then
-  echo "push-branch.sh: --dir needs a checkout directory, got '$DIR'; not pushing" >&2
-  exit 1
+  die "--dir needs a checkout directory, got '$DIR'; not pushing"
 fi
 
 if [[ -n "$HAS_PR" ]]; then
   if [[ ! "$PR" =~ ^[0-9]+$ ]]; then
-    echo "push-branch.sh: --pr needs a pull request number, got '$PR'; not pushing" >&2
-    exit 1
+    die "--pr needs a pull request number, got '$PR'; not pushing"
   fi
   read -r BRANCH HEAD_REPO PR_BASE_REPO PR_BASE_REF < <(gh pr view "$PR" --json headRefName,headRepository,headRepositoryOwner,url,baseRefName \
     -q '.headRefName + " " + .headRepositoryOwner.login + "/" + .headRepository.name + " " + (.url | split("/")[3:5] | join("/")) + " " + .baseRefName' 2>/dev/null | tr -d '\r')
   if [[ "${BRANCH:-}" == -* ]]; then
-    echo "push-branch.sh: PR '$PR' head branch '$BRANCH' starts with '-'; not pushing" >&2
-    exit 1
+    die "PR '$PR' head branch '$BRANCH' starts with '-'; not pushing"
   fi
   if [[ -z "${BRANCH:-}" ]] || { [[ -z "$DIR" ]] && ! git show-ref --verify --quiet "refs/heads/$BRANCH"; }; then
-    echo "push-branch.sh: no local branch for the head of PR '$PR' ('${BRANCH:-}'); not pushing" >&2
-    exit 1
+    die "no local branch for the head of PR '$PR' ('${BRANCH:-}'); not pushing"
   fi
 elif [[ -z "$BRANCH" ]]; then
   BRANCH="$(git branch --show-current 2>/dev/null | tr -d '\r')"
@@ -117,33 +112,30 @@ worktree_of() {
   done < <(git worktree list --porcelain 2>/dev/null)
 }
 
+CHECKED_REMOTE="" CHECKED_DEFAULT=""
 refuse_default() {
-  local default="" what="'$2'"
+  local what="'$2'"
   if [[ -n "$PR" ]]; then
     if [[ -n "${PR_BASE_REPO:-}" && "${HEAD_REPO,,}" != "${PR_BASE_REPO,,}" ]]; then
       return 0
     fi
     what="PR '$PR' head '$2'"
   fi
-  default=$(remote_default "$1")
-  if [[ -z "$default" ]]; then
-    echo "push-branch.sh: the default branch of $1 could not be read (git ls-remote failed or named no HEAD branch); not pushing" >&2
-    exit 1
+  CHECKED_REMOTE="$1" CHECKED_DEFAULT=$(remote_default "$1")
+  if [[ -z "$CHECKED_DEFAULT" ]]; then
+    die "the default branch of $1 could not be read (git ls-remote failed or named no HEAD branch); not pushing"
   fi
-  if [[ "$2" == "$default" ]]; then
-    echo "push-branch.sh: $what is the default branch of $1; not pushing" >&2
-    exit 1
+  if [[ "$2" == "$CHECKED_DEFAULT" ]]; then
+    die "$what is the default branch of $1; not pushing"
   fi
   if [[ "$2" == main || "$2" == master ]]; then
-    echo "push-branch.sh: $what is refused (main and master are always refused); not pushing" >&2
-    exit 1
+    die "$what is refused (main and master are always refused); not pushing"
   fi
 }
 
 if [[ -n "$CHECK" ]]; then
   if [[ -z "$BRANCH" ]]; then
-    echo "push-branch.sh: no branch to check (detached HEAD?); not pushing" >&2
-    exit 1
+    die "no branch to check (detached HEAD?); not pushing"
   fi
   CHECK_REMOTE=$(bash "$RESOLVER" --push "$BRANCH") || exit 1
   refuse_default "$CHECK_REMOTE" "$BRANCH"
@@ -154,23 +146,19 @@ ACTING=$(gh api --hostname github.com graphql -f 'query=query{viewer{login}}' \
   --jq .data.viewer.login 2>/dev/null | tr -d '\r')
 if [[ -n "$PRE_PUSH" ]]; then
   if [[ "$ACTING" == *"[bot]" ]]; then
-    echo "push-branch.sh: --preflight is refused in a lane: lane-push.sh is the only way a lane pushes, and it never rewrites a branch" >&2
-    exit 1
+    die "--preflight is refused in a lane: lane-push.sh is the only way a lane pushes, and it never rewrites a branch"
   fi
   if [[ ! "$ACTING" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then
-    echo "push-branch.sh: --preflight is refused: the acting login could not be read; not pushing" >&2
-    exit 1
+    die "--preflight is refused: the acting login could not be read; not pushing"
   fi
   if [[ -n "$PR" && (-z "${PR_BASE_REPO:-}" || "${HEAD_REPO,,}" != "${PR_BASE_REPO,,}") ]]; then
-    echo "push-branch.sh: --preflight is refused: PR '$PR' head is in a fork or its base repository could not be read; not pushing" >&2
-    exit 1
+    die "--preflight is refused: PR '$PR' head is in a fork or its base repository could not be read; not pushing"
   fi
 fi
 if [[ "$ACTING" == *"[bot]" ]]; then
   BASE_REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null | tr -d '\r')
   if [[ -z "$BASE_REPO" ]]; then
-    echo "push-branch.sh: the lane's base repository could not be read; not pushing" >&2
-    exit 1
+    die "the lane's base repository could not be read; not pushing"
   fi
   PREFLIGHT=$(bash "${SCRIPT_DIR}/../../babysit-prs/scripts/babysit-postmerge.sh" \
     --repo "$BASE_REPO" --preflight)
@@ -182,8 +170,7 @@ if [[ "$ACTING" == *"[bot]" ]]; then
     exit 1
   fi
   if [[ -n "$PR" && -z "$DIR" && "${HEAD_REPO,,}" != "${BASE_REPO,,}" ]]; then
-    echo "push-branch.sh: PR '$PR' head repository '$HEAD_REPO' is not '$BASE_REPO'; a lane pushes a fork head only with --dir; not pushing" >&2
-    exit 1
+    die "PR '$PR' head repository '$HEAD_REPO' is not '$BASE_REPO'; a lane pushes a fork head only with --dir; not pushing"
   fi
   if [[ -n "$DIR" ]]; then
     SRC_DIR=$(pwd -P)
@@ -191,8 +178,7 @@ if [[ "$ACTING" == *"[bot]" ]]; then
     SRC_DIR=$(worktree_of "$BRANCH")
   fi
   if [[ -z "$SRC_DIR" ]]; then
-    echo "push-branch.sh: '$BRANCH' is checked out in no worktree, so lane-push.sh has no HEAD to push; not pushing" >&2
-    exit 1
+    die "'$BRANCH' is checked out in no worktree, so lane-push.sh has no HEAD to push; not pushing"
   fi
   TARGET=(--branch "$BRANCH")
   [[ -z "$PR" ]] || TARGET=(--pr "$PR")
@@ -200,8 +186,7 @@ if [[ "$ACTING" == *"[bot]" ]]; then
 fi
 
 if [[ -n "$PRE_PUSH" && -z "$BRANCH" ]]; then
-  echo "push-branch.sh: --preflight needs a branch name or --pr (detached HEAD?); not pushing" >&2
-  exit 1
+  die "--preflight needs a branch name or --pr (detached HEAD?); not pushing"
 fi
 PUSH_REMOTE=$(bash "$RESOLVER" --push "$BRANCH") || exit 1
 [[ -z "$BRANCH" ]] || refuse_default "$PUSH_REMOTE" "$BRANCH"
@@ -209,8 +194,7 @@ URL_TARGET="PR '$PR' head repository '${HEAD_REPO:-}'"
 if [[ -n "$PRE_PUSH" && -z "$PR" ]]; then
   HEAD_REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null | tr -d '\r')
   if [[ -z "$HEAD_REPO" ]]; then
-    echo "push-branch.sh: --preflight is refused: the repository could not be read; not pushing" >&2
-    exit 1
+    die "--preflight is refused: the repository could not be read; not pushing"
   fi
   URL_TARGET="repository '$HEAD_REPO'"
 fi
@@ -219,8 +203,7 @@ if [[ -n "${HEAD_REPO:-}" ]]; then
   while IFS= read -r URL; do
     URL_REPO=$(github_repo_of "$URL")
     if [[ -z "$URL_REPO" || "${URL_REPO,,}" != "${HEAD_REPO,,}" ]]; then
-      echo "push-branch.sh: '$BRANCH' pushes to '$PUSH_REMOTE' ($URL), not $URL_TARGET on github.com (https://github.com/, ssh://git@github.com/ or git@github.com:); not pushing" >&2
-      exit 1
+      die "'$BRANCH' pushes to '$PUSH_REMOTE' ($URL), not $URL_TARGET on github.com (https://github.com/, ssh://git@github.com/ or git@github.com:); not pushing"
     fi
   done <<<"$URLS"
 fi
@@ -263,7 +246,7 @@ setting_at() {
 
 sync_stale_base() {
   local wd="$1" on="$SYNC" base="${PR_BASE_REF:-}" base_repo="${PR_BASE_REPO:-}" remote="$FETCH_REMOTE"
-  local out err ref r sign=() flags=(--paths-only)
+  local out err ref r default sign=() flags=(--paths-only)
   [[ "$on" != false ]] || return 0
   [[ -z "$base_repo" ]] || remote=$(cd "${wd:-.}" && remote_of_repo "$base_repo")
   if [[ -z "$on" && -z "$PR" ]]; then
@@ -314,7 +297,9 @@ sync_stale_base() {
     sync_skip "a merge is in progress in $wd"
     return 0
   }
-  [[ "$base" != "$(cd "$wd" && remote_default "$remote")" ]] || flags=()
+  default="$CHECKED_DEFAULT"
+  [[ "$remote" == "$CHECKED_REMOTE" ]] || default=$(cd "$wd" && remote_default "$remote")
+  [[ "$base" != "$default" ]] || flags=()
   out=$(bash "${SCRIPT_DIR%/*/*/*}/scripts/stale-base-overlap.sh" ${flags[@]+"${flags[@]}"} "$wd" "$ref")
   case "$out" in
     yes) ;;
@@ -338,8 +323,7 @@ sync_stale_base() {
     echo "push-branch.sh: merging $ref into '$BRANCH' conflicted; merge aborted; not pushing. Merge it by hand and resolve the conflicts per /source-control:pull-request's base-merge step (ready-for-review.md §2.5.2), then push again" >&2
     exit 4
   fi
-  echo "push-branch.sh: merging $ref into '$BRANCH' failed; not pushing" >&2
-  exit 1
+  die "merging $ref into '$BRANCH' failed; not pushing"
 }
 
 stale_media_note() {

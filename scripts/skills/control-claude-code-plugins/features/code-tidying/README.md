@@ -5,11 +5,11 @@ The skills of `plugins/code-tidying`. Each one is driven with `<plugin-dir>` set
 ## Parts
 
 - `audit-comment-residue`: Classify code comments for history narration and session-reference residue.
-- `audit-dead-code`: Whole-repo dead-code hunt across four labeled lanes with adjudicated candidates.
+- `audit-dead-code`: Whole-repo dead-code hunt across four labeled analyzers with adjudicated candidates.
 - `batch-simplify`: Batch-run simplification across changed files, or a whole repository, by ecosystem.
 - `remove-comments`: Remove comments that do not earn their keep, under a posture; audit comment residue read-only.
-- `setup`: Checks or scaffolds this repository's code-tidying configuration: tracked project tidy lanes, the optional HARD-exclusion overrides file, and the comment-lint git pre-commit entry. No plain-words entry.
-- `tidy`: Proactively hunt one lane for safe structural tidyings and ship a structure-only PR.
+- `setup`: Checks or scaffolds this repository's code-tidying configuration: tracked project tidy focus areas, the optional HARD-exclusion overrides file, and the comment-lint git pre-commit entry. No plain-words entry.
+- `tidy`: Proactively hunt one focus area for safe structural tidyings and ship a structure-only PR.
 - `tidy-diff`: Tidy one change's own lines before its commit, scoped by a file-and-line list.
 
 ## Sub-features

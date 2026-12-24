@@ -1,11 +1,9 @@
-import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import {
   type EvalLegOptions,
-  OPTIONS_FILE_NAME,
-  readJsonFile,
+  readLegOptions,
   writeGithubOutputs,
 } from "./shared.ts";
 
@@ -66,24 +64,22 @@ export function buildFinalizationPlan(
 export function runPlanFinalization(
   env: PlanFinalizationEnv = process.env,
 ): FinalizationPlan {
-  const options = env.RUNNER_TEMP
-    ? readJsonFile<EvalLegOptions>(path.join(env.RUNNER_TEMP, OPTIONS_FILE_NAME))
-    : null;
+  const options = readLegOptions(env.RUNNER_TEMP);
   const plan = buildFinalizationPlan(env, options);
   writeGithubOutputs(
     {
       pass: plan.pass,
       "job-id": plan.jobId,
       plugin: plan.plugin,
-      advisory: plan.advisory ? "true" : "false",
+      advisory: plan.advisory,
       runs: plan.runs,
-      dispatched: plan.dispatched ? "true" : "false",
+      dispatched: plan.dispatched,
       "redact-flag": plan.redactFlag,
-      "suite-not-handed-off": plan.suiteNotHandedOff ? "true" : "false",
-      "suite-dispatch-ready": plan.suiteDispatchReady ? "true" : "false",
-      "score-calibration": plan.scoreCalibration ? "true" : "false",
-      "print-bash-errors": plan.printBashErrors ? "true" : "false",
-      "print-bash-commands": plan.printBashCommands ? "true" : "false",
+      "suite-not-handed-off": plan.suiteNotHandedOff,
+      "suite-dispatch-ready": plan.suiteDispatchReady,
+      "score-calibration": plan.scoreCalibration,
+      "print-bash-errors": plan.printBashErrors,
+      "print-bash-commands": plan.printBashCommands,
     },
     env.GITHUB_OUTPUT,
   );

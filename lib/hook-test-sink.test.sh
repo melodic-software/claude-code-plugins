@@ -15,7 +15,7 @@ ok() {
   PASS=$((PASS + 1))
 }
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
 # shellcheck source=hook-test-sink.sh
@@ -52,7 +52,6 @@ emit_with_sink() {
 
 BOUND_MS=5000
 
-# shellcheck disable=SC2016  # $1 expands in the child shell, not here
 funcs=$(env -i "$BASH" -c 'source "$1" && declare -F' _ "$LIB_DIR/hook-test-sink.sh" 2>&1 | sed 's/^declare -f //')
 if [[ "$funcs" == $'check_envelope\nmake_sink\nwait_for_sink' ]]; then
   ok "source: defines check_envelope, make_sink and wait_for_sink and prints nothing"
@@ -65,8 +64,8 @@ errf="$WORK/guard.err"
 for guard_case in "unset|-u WORK" "a file|WORK=$WORK/plain-file" "a missing path|WORK=$WORK/missing-dir"; do
   guard_label=${guard_case%%|*}
   guard_env=${guard_case#*|}
-  # shellcheck disable=SC2016,SC2086  # $1 expands in the child; the env args are split on purpose
-  out=$(env $guard_env "$BASH" -c 'source "$1" && make_sink :' _ "$LIB_DIR/hook-test-sink.sh" 2>"$errf")
+  read -ra guard_args <<<"$guard_env"
+  out=$(env "${guard_args[@]}" "$BASH" -c 'source "$1" && make_sink :' _ "$LIB_DIR/hook-test-sink.sh" 2>"$errf")
   rc=$?
   if [[ $rc -eq 2 && -z "$out" ]] && grep -q 'WORK' "$errf"; then
     ok "make_sink: WORK $guard_label -> status 2, message on stderr, no path"
@@ -74,7 +73,7 @@ for guard_case in "unset|-u WORK" "a file|WORK=$WORK/plain-file" "a missing path
     fail "make_sink: WORK $guard_label: expected status 2, a message and no path; got status $rc, out [$out], err [$(<"$errf")]"
   fi
 done
-unset guard_case guard_label guard_env out rc
+unset guard_case guard_label guard_env guard_args out rc
 
 CAP_A="$WORK/cap-a"
 sink_a=$(make_sink "cat >\"$CAP_A\"")
@@ -202,7 +201,7 @@ else
   fail "wait_for_sink tries=1: status $WAIT_RC after $WAIT_MS ms for a written file"
 fi
 
-SCHEMA="$LIB_DIR/../docs/contracts/hook-telemetry/envelope.schema.json"
+SCHEMA="$LIB_DIR/../schemas/hook-telemetry/envelope.schema.json"
 [[ -s "$SCHEMA" ]] || SCHEMA="$LIB_DIR/../docs/conventions/hook-telemetry/envelope.schema.json"
 CAP_E="$WORK/cap-e"
 sink_e=$(make_sink "cat >\"$CAP_E\"")
@@ -230,6 +229,10 @@ mutate() {
   jq -c "$2" "$ENV_GOOD" >"$WORK/$1.json"
   printf '%s' "$WORK/$1.json"
 }
+schema_with() {
+  jq "$2" "$SCHEMA" >"$WORK/$1.schema.json"
+  printf '%s' "$WORK/$1.schema.json"
+}
 
 expect_envelope pass "the real hook::emit_telemetry envelope against the real schema" "$ENV_GOOD"
 expect_envelope pass "an explicit schema-file argument" "$ENV_GOOD" "$SCHEMA"
@@ -241,15 +244,14 @@ home_case() {
   mkdir -p "$repo/lib"
   cp "$LIB_DIR/hook-test-sink.sh" "$repo/lib/"
   for home in "$@"; do
-    mkdir -p "$repo/docs/$home/hook-telemetry"
-    cp "$SCHEMA" "$repo/docs/$home/hook-telemetry/envelope.schema.json"
+    if [[ "$home" == schemas ]]; then
+      mkdir -p "$repo/schemas/hook-telemetry"
+      cp "$SCHEMA" "$repo/schemas/hook-telemetry/envelope.schema.json"
+    else
+      mkdir -p "$repo/docs/$home/hook-telemetry"
+      cp "$SCHEMA" "$repo/docs/$home/hook-telemetry/envelope.schema.json"
+    fi
   done
-  if [[ " $* " == *" contracts "* ]]; then
-    mkdir -p "$repo/docs/conventions/hook-telemetry"
-    # shellcheck disable=SC2016  # $ref is a JSON key, not a shell expansion
-    printf '{"$ref": "../../contracts/hook-telemetry/envelope.schema.json"}\n' \
-      >"$repo/docs/conventions/hook-telemetry/envelope.schema.json"
-  fi
   if (
     unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
     git init -q "$repo" &&
@@ -261,8 +263,7 @@ home_case() {
     fail "check_envelope: the default schema should resolve $label: $(<"$WORK/home.err")"
   fi
 }
-home_case "under docs/conventions/ alone (before the move)" conventions
-home_case "under docs/contracts/ past the stub at docs/conventions/ (after the move)" contracts
+home_case "under schemas/" schemas
 
 mapfile -t REQUIRED < <(jq -r '.required[]' "$SCHEMA")
 if ((${#REQUIRED[@]} > 0)); then
@@ -293,19 +294,13 @@ expect_envelope fail "no envelope argument"
 expect_envelope fail "a missing schema path" "$ENV_GOOD" "$WORK/no-such.schema.json"
 : >"$WORK/empty.schema.json"
 expect_envelope fail "an empty schema file" "$ENV_GOOD" "$WORK/empty.schema.json"
-jq '.required = []' "$SCHEMA" >"$WORK/norequired.schema.json"
-expect_envelope fail "a schema with an empty required list" "$ENV_GOOD" "$WORK/norequired.schema.json"
-jq 'del(.required)' "$SCHEMA" >"$WORK/nokey.schema.json"
-expect_envelope fail "a schema with no required list" "$ENV_GOOD" "$WORK/nokey.schema.json"
+expect_envelope fail "a schema with an empty required list" "$ENV_GOOD" "$(schema_with norequired '.required = []')"
+expect_envelope fail "a schema with no required list" "$ENV_GOOD" "$(schema_with nokey 'del(.required)')"
 
-jq '.required += ["added_field"] | .properties.added_field = {type: "string"}' "$SCHEMA" >"$WORK/added.schema.json"
-expect_envelope fail "the good envelope against a schema copy that requires a new field" "$ENV_GOOD" "$WORK/added.schema.json"
-jq '.properties.hook.type = "integer"' "$SCHEMA" >"$WORK/retyped.schema.json"
-expect_envelope fail "the good envelope against a schema copy that retypes hook" "$ENV_GOOD" "$WORK/retyped.schema.json"
-jq '.properties.duration_ms.minimum = 1000000' "$SCHEMA" >"$WORK/minimum.schema.json"
-expect_envelope fail "the good envelope against a schema copy that raises the duration_ms minimum" "$ENV_GOOD" "$WORK/minimum.schema.json"
-jq 'del(.required[] | select(. == "data"))' "$SCHEMA" >"$WORK/relaxed.schema.json"
-expect_envelope pass "an envelope without data against a schema copy that no longer requires it" "$(mutate no-data-relaxed 'del(.data)')" "$WORK/relaxed.schema.json"
+expect_envelope fail "the good envelope against a schema copy that requires a new field" "$ENV_GOOD" "$(schema_with added '.required += ["added_field"] | .properties.added_field = {type: "string"}')"
+expect_envelope fail "the good envelope against a schema copy that retypes hook" "$ENV_GOOD" "$(schema_with retyped '.properties.hook.type = "integer"')"
+expect_envelope fail "the good envelope against a schema copy that raises the duration_ms minimum" "$ENV_GOOD" "$(schema_with minimum '.properties.duration_ms.minimum = 1000000')"
+expect_envelope pass "an envelope without data against a schema copy that no longer requires it" "$(mutate no-data-relaxed 'del(.data)')" "$(schema_with relaxed 'del(.required[] | select(. == "data"))')"
 
 echo
 echo "PASS=$PASS FAIL=$FAIL"

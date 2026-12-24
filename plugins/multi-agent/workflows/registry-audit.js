@@ -15,7 +15,6 @@ if (typeof input === 'string') {
 if (!input || typeof input !== 'object' || Array.isArray(input)) input = {}
 
 const ROW_CAP = 40
-// Defensive cap sized against docs-raw.sh slice limits (docs/conventions/effort-calibration.md).
 const DEFAULT_SLICE_CAP = 120000
 const SLICE_CAP = Number.isInteger(input.sliceCap) && input.sliceCap >= 1
   ? Math.min(DEFAULT_SLICE_CAP, input.sliceCap)
@@ -71,7 +70,7 @@ function parseDayNumber(s) {
   const dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
   if (d > dim[mo - 1]) return null
   const yr = y - (mo <= 2 ? 1 : 0)
-  const era = Math.floor((yr >= 0 ? yr : yr - 399) / 400)
+  const era = Math.floor(yr / 400)
   const yoe = yr - era * 400
   const doy = Math.floor((153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5) + d - 1
   const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy
@@ -246,12 +245,8 @@ const slices = new Map()
 
 phase('Fetch')
 const uniqueUrls = []
-const seenUrl = new Set()
 const renderUrls = new Set(rows.filter(r => r.source === 'shipped').map(r => pageOf(r.link)))
-for (const r of rows) {
-  const u = pageOf(r.link)
-  if (seenUrl.has(u)) continue
-  seenUrl.add(u)
+for (const u of new Set(rows.map(r => pageOf(r.link)))) {
   if (!isFetchable(u)) {
     slices.set(u, { url: u, state: 'unread', reason: 'host not in the registry-fetcher allowlist' })
     continue
@@ -372,32 +367,36 @@ const UNREAD_FIX = {
 }
 const unreadFix = reason => UNREAD_FIX[reason] || (/^http-5\d\d$/.test(reason || '') ? 'the host failed: rerun later' : 'recheck the row link')
 
+const rowFields = row => ({
+  source_id: row.id,
+  source: row.source,
+  link: row.link,
+  status: row.status,
+  workloads: row.workloads,
+  freshness_seconds: row.freshness_seconds ?? DEFAULT_FRESHNESS,
+})
+const unjudged = (row, partial, notes) => ({
+  ...rowFields(row),
+  reachable: false,
+  partial,
+  page_date: null,
+  age_days: null,
+  covers_work_types: [],
+  tests_current_models: 'unclear',
+  notes,
+})
+
 const judged = await inWaves(rows.map(row => async () => {
   const slice = slices.get(pageOf(row.link)) || { url: pageOf(row.link), state: 'unread', unchecked: true, reason: 'missing fetch result' }
   const gone = slice.state === 'unread' && !slice.unchecked && /^http-(404|410)$/.test(slice.reason || '')
-  const partial = Boolean(slice.unchecked) || (slice.state === 'read' && (slice.kind === 'map' || slice.kind === 'too-large')) ||
-    (slice.state === 'unread' && !gone)
+  const partial = slice.state === 'read' ? slice.kind === 'map' || slice.kind === 'too-large' : !gone
   if (slice.state !== 'read' || partial) {
-    return {
-      source_id: row.id,
-      source: row.source,
-      link: row.link,
-      status: row.status,
-      workloads: row.workloads,
-      freshness_seconds: row.freshness_seconds ?? DEFAULT_FRESHNESS,
-      reachable: false,
-      partial,
-      page_date: null,
-      age_days: null,
-      covers_work_types: [],
-      tests_current_models: 'unclear',
-      notes: cleanNotes([
-        slice.unchecked ? slice.reason + '; no change proposed'
-          : slice.state === 'read' ? 'page returned kind=' + slice.kind + ' and no sections could be read; no change proposed'
-            : gone ? slice.reason
-              : (slice.reason || 'unread') + '; ' + unreadFix(slice.reason) + '; no change proposed',
-      ]),
-    }
+    return unjudged(row, partial, cleanNotes([
+      slice.unchecked ? slice.reason + '; no change proposed'
+        : slice.state === 'read' ? 'page returned kind=' + slice.kind + ' and no sections could be read; no change proposed'
+          : gone ? slice.reason
+            : (slice.reason || 'unread') + '; ' + unreadFix(slice.reason) + '; no change proposed',
+    ]))
   }
   const label = 'judge:' + row.id
   judgeLabels.push(label)
@@ -409,21 +408,7 @@ const judged = await inWaves(rows.map(row => async () => {
   }).catch(() => null)
   if (v == null) {
     nulls.push(label)
-    return {
-      source_id: row.id,
-      source: row.source,
-      link: row.link,
-      status: row.status,
-      workloads: row.workloads,
-      freshness_seconds: row.freshness_seconds ?? DEFAULT_FRESHNESS,
-      reachable: false,
-      partial: true,
-      page_date: null,
-      age_days: null,
-      covers_work_types: [],
-      tests_current_models: 'unclear',
-      notes: ['no result from the judge stage; no change proposed'],
-    }
+    return unjudged(row, true, ['no result from the judge stage; no change proposed'])
   }
   const reachable = Boolean(v.reachable)
   const rawDay = parseDayNumber(v.page_date)
@@ -434,12 +419,7 @@ const judged = await inWaves(rows.map(row => async () => {
     : []
   const testsCurrent = reachable && MODEL_CHECKS.includes(v.tests_current_models) ? v.tests_current_models : 'unclear'
   return {
-    source_id: row.id,
-    source: row.source,
-    link: row.link,
-    status: row.status,
-    workloads: row.workloads,
-    freshness_seconds: row.freshness_seconds ?? DEFAULT_FRESHNESS,
+    ...rowFields(row),
     reachable,
     page_date: validDate,
     age_days: ageDays,
@@ -457,7 +437,6 @@ const proposedChanges = []
 for (const r of results) {
   if (r.source !== 'shipped' || r.partial) continue
   const orig = rowById.get(r.source_id)
-  if (!orig) continue
   const dropReasons = []
   if (!r.reachable) dropReasons.push('unreachable')
   else {
@@ -476,7 +455,7 @@ for (const r of results) {
   }
   if (r.reachable && r.covers_work_types.length) {
     const prev = [...orig.workloads].sort()
-    const next = [...r.covers_work_types].sort()
+    const next = r.covers_work_types
     if (prev.join(',') !== next.join(',')) {
       proposedChanges.push({
         source_id: r.source_id,

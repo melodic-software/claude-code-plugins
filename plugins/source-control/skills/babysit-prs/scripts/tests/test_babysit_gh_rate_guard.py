@@ -1,13 +1,4 @@
 # test-scope: plugins/source-control/.claude-plugin/plugin.json
-"""The GitHub API rate guard in `babysit_gh._run_gh`.
-
-Expected values come from two sources the code does not compute: the shared
-decision vectors (.github/actions/log-api-budget/rate-guard.vectors.json, run
-by the JavaScript client too) and the `limits.api` shares in
-docs/conventions/pr-pipeline.yaml with their defaults in
-.github/actions/log-api-budget/rate-limits.json. Canned gh output
-follows GitHub's documented signals and `gh api -i`'s observed shape.
-"""
 
 from __future__ import annotations
 
@@ -26,11 +17,12 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_gh as gh
 import babysit_gh_rate_stops as gh_rate_stops
-import babysit_gh_transport as gh_transport
 import babysit_verify_evidence as verify_evidence
+from gh_transport_fake import GhTransportCase, head
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
 REPO_ROOT = SCRIPTS.parents[4]
@@ -42,12 +34,6 @@ RATE_LIMITS = REPO_ROOT / ".github" / "actions" / "log-api-budget" / "rate-limit
 
 def file_default(field: str, pool: str = "lanes-app") -> float:
     return json.loads(RATE_LIMITS.read_text(encoding="utf-8"))[pool][field]
-
-
-def head(status: int, **headers: str) -> str:
-    lines = [f"HTTP/2.0 {status} X", "Content-Type: application/json"]
-    lines += [f"{name.replace('_', '-')}: {value}" for name, value in headers.items()]
-    return "\r\n".join(lines) + "\r\n\r\n"
 
 
 def core(remaining: int, limit: int = 5000, **extra: str) -> dict[str, str]:
@@ -104,9 +90,6 @@ class SharedServerErrorVectors(unittest.TestCase):
 
 
 class SharedStopCauses(unittest.TestCase):
-    """The cause file beside the job's stop file, read by the shared
-    `stop_causes` vectors at `vector_now`."""
-
     def test_every_stop_causes_vector(self) -> None:
         table = json.loads(VECTORS.read_text(encoding="utf-8"))
         for vector in table["stop_causes"]:
@@ -126,41 +109,31 @@ class SharedStopCauses(unittest.TestCase):
                 self.assertEqual(got, vector["server"])
 
 
-class GuardCase(unittest.TestCase):
-    """gh is faked at `babysit_gh.run_command`; each answer is consumed in
-    order, and `sent` is every argv that reached it."""
-
+class GuardCase(GhTransportCase):
     def setUp(self) -> None:
+        super().setUp()
+        self.stop_file = pathlib.Path(os.environ["RUNNER_TEMP"], "api-budget", "stop")
+
+    def answer_primary_403(self) -> None:
+        message = "API rate limit exceeded for user ID 1."
+        self.answer(
+            1,
+            head(403, **core(0)) + json.dumps({"message": message}),
+            f"gh: {message} (HTTP 403)",
+        )
+
+    def answer_secondary(self, status: int, **headers: str) -> None:
+        message = "You have exceeded a secondary rate limit."
+        self.answer(
+            1,
+            head(status, **core(4000), **headers) + json.dumps({"message": message}),
+            f"gh: {message} (HTTP {status})",
+        )
+
+    def start_fresh(self) -> None:
         gh.reset_rate_guard()
-        self.addCleanup(gh.reset_rate_guard)
-        self.sent: list[list[str]] = []
-        self.answers: list[tuple[int, str, str]] = []
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.runner_temp = temp.name
-        self.stop_file = pathlib.Path(temp.name, "api-budget", "stop")
-
-        def fake(argv: list[str], _options: Any) -> subprocess.CompletedProcess[str]:
-            self.sent.append(argv)
-            code, stdout, stderr = self.answers.pop(0)
-            return subprocess.CompletedProcess(argv, code, stdout, stderr)
-
-        for patcher in (
-            mock.patch.object(gh_transport, "run_command", fake),
-            mock.patch.dict(
-                os.environ,
-                {
-                    "API_BUDGET_TOKEN": "",
-                    "GITHUB_ACTIONS": "true",
-                    "RUNNER_TEMP": self.runner_temp,
-                },
-            ),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
-    def answer(self, code: int, stdout: str, stderr: str = "") -> None:
-        self.answers.append((code, stdout, stderr))
+        self.sent.clear()
+        self.stop_file.unlink(missing_ok=True)
 
 
 class TheLatchTripsOnEachSignal(GuardCase):
@@ -184,21 +157,11 @@ class TheLatchTripsOnEachSignal(GuardCase):
         self.assertEqual(len(self.sent), 1)
 
     def test_a_primary_403(self) -> None:
-        self.answer(
-            1,
-            head(403, **core(0))
-            + '{"message":"API rate limit exceeded for user ID 1."}',
-            "gh: API rate limit exceeded for user ID 1. (HTTP 403)",
-        )
+        self.answer_primary_403()
         self.assert_tripped_then_silent(["api", "repos/o/r/pulls/1"], raised=True)
 
     def test_a_secondary_429(self) -> None:
-        self.answer(
-            1,
-            head(429, **core(4000))
-            + '{"message":"You have exceeded a secondary rate limit."}',
-            "gh: You have exceeded a secondary rate limit. (HTTP 429)",
-        )
+        self.answer_secondary(429)
         self.assert_tripped_then_silent(["api", "repos/o/r/pulls/1"], raised=True)
 
     def test_retry_after(self) -> None:
@@ -221,12 +184,7 @@ class TheLatchTripsOnEachSignal(GuardCase):
         )
 
     def test_a_secondary_limit_stops_every_pool(self) -> None:
-        self.answer(
-            1,
-            head(403, **core(4000, Retry_After="60"))
-            + '{"message":"You have exceeded a secondary rate limit."}',
-            "gh: You have exceeded a secondary rate limit. (HTTP 403)",
-        )
+        self.answer_secondary(403, Retry_After="60")
         with self.assertRaises(gh.RateLimitExhausted):
             gh.gh_capture(["api", "repos/o/r/pulls/1"])
         with self.assertRaises(gh.RateLimitExhausted):
@@ -258,10 +216,6 @@ RATE_LIMIT_LINE = re.compile(
 
 
 class AServerErrorWithRetryAfterIsHeldButNotARateLimit(GuardCase):
-    """GitHub documents its rate limits as 403 or 429 answers (REST) and 200
-    or 403 (GraphQL); a 5xx whose only signal is Retry-After is held for that
-    long all the same, under a server-error title."""
-
     def trip(self, args: list[str]) -> gh.RateLimitExhausted:
         with self.assertRaises(gh.RateLimitExhausted) as raised:
             gh.gh_capture(args)
@@ -272,9 +226,7 @@ class AServerErrorWithRetryAfterIsHeldButNotARateLimit(GuardCase):
     ) -> None:
         for status in (502, 503, 504):
             with self.subTest(status=status):
-                gh.reset_rate_guard()
-                self.sent.clear()
-                self.stop_file.unlink(missing_ok=True)
+                self.start_fresh()
                 self.answer(
                     1,
                     head(status, **core(4000, Retry_After="120")) + "",
@@ -316,8 +268,7 @@ class AServerErrorWithRetryAfterIsHeldButNotARateLimit(GuardCase):
             "API rate limit exceeded for installation ID 1.",
         ):
             with self.subTest(message=message):
-                gh.reset_rate_guard()
-                self.stop_file.unlink(missing_ok=True)
+                self.start_fresh()
                 self.assert_rate_limit(
                     ["api", "repos/o/r/pulls/1"],
                     1,
@@ -336,8 +287,7 @@ class AServerErrorWithRetryAfterIsHeldButNotARateLimit(GuardCase):
     def test_a_403_or_429_with_retry_after_stays_a_rate_limit(self) -> None:
         for status in (403, 429):
             with self.subTest(status=status):
-                gh.reset_rate_guard()
-                self.stop_file.unlink(missing_ok=True)
+                self.start_fresh()
                 self.answer(1, head(status, Retry_After="60") + "{}", "gh: failed")
                 line = self.trip(["api", "repos/o/r/pulls/1"]).error_line()
                 self.assertRegex(line, RATE_LIMIT_LINE)
@@ -379,9 +329,6 @@ class AServerErrorWithRetryAfterIsHeldButNotARateLimit(GuardCase):
 
 
 class PaginatedReads(GuardCase):
-    """`gh api --paginate --slurp` reads go one guarded page at a time, so
-    each page's headers can stop the next page and every later call."""
-
     NEXT = (
         '<https://api.github.com/repositories/1/pulls?per_page=100&page=2>; rel="next"'
     )
@@ -478,7 +425,7 @@ class HeadroomShares(GuardCase):
         self.assertTrue(gh.low_headroom())
 
     def test_at_the_read_floor_the_read_runs(self) -> None:
-        os.environ["API_BUDGET_TOKEN"] = "lanes-app"  # noqa: S105 -- dummy test token env value
+        os.environ["API_BUDGET_TOKEN"] = "lanes-app"
         floor = self.shares("lanes-app")["read-floor"]
         self.answer(0, head(200, **core(int(floor * 5000))) + "{}")
         gh.gh_capture(["api", "repos/o/r/pulls/1"])
@@ -508,11 +455,11 @@ class HeadroomShares(GuardCase):
         self.answer(0, head(200, **core(1000)) + "{}")
         gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertTrue(gh.writes_paused("github-token"))
-        with self.assertRaises(gh.WritesPaused):
+        with self.assertRaises(gh.WritesPausedError):
             gh.gh_capture(
                 ["api", "-X", "POST", "repos/o/r/issues/1/labels", "-f", "labels[]=x"]
             )
-        with self.assertRaises(gh.WritesPaused):
+        with self.assertRaises(gh.WritesPausedError):
             gh.gh_capture(["pr", "comment", "1", "--body", "x"])
         gh.gh_capture(["api", "repos/o/r/pulls/2"])
         self.assertEqual(len(self.sent), 2)
@@ -523,9 +470,9 @@ class HeadroomShares(GuardCase):
         gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertTrue(gh.low_headroom("github-token"))
         with mock.patch.dict(os.environ, {gh.READ_FLOOR_STOP_ENV: "1"}):
-            with self.assertRaises(gh.ReadsFloored):
+            with self.assertRaises(gh.ReadsFlooredError):
                 gh.gh_capture(["api", "repos/o/r/pulls/2"])
-            with self.assertRaises(gh.ReadsFloored):
+            with self.assertRaises(gh.ReadsFlooredError):
                 gh.gh_capture(
                     ["api", "repos/o/r/actions/artifacts", "--paginate", "--slurp"]
                 )
@@ -540,7 +487,7 @@ class HeadroomShares(GuardCase):
         self.answer(0, head(200, **core(4990)) + "{}")
         gh.gh_capture(["api", "repos/o/r/pulls/1"])
         with mock.patch.dict(os.environ, {gh.READ_FLOOR_STOP_ENV: "1"}):
-            with self.assertRaises(gh.ReadsFloored):
+            with self.assertRaises(gh.ReadsFlooredError):
                 gh.gh_capture(["api", "repos/o/r/pulls/2"])
             self.assertEqual(gh.read_floor_refusals(), {"github-token": 4102444800})
             gh.forget_read_floor(gh.read_floor_refusals())
@@ -564,9 +511,6 @@ class HeadroomShares(GuardCase):
 
 
 class AShallowInstallPath(unittest.TestCase):
-    """A copy of the scripts too shallow for the repository root (fewer than
-    six parents) still imports, and has no margins."""
-
     def test_the_module_imports_with_no_repo_root_and_no_margins(self) -> None:
         source = SCRIPTS / "babysit_gh_rate_stops.py"
         code = textwrap.dedent(
@@ -584,7 +528,7 @@ class AShallowInstallPath(unittest.TestCase):
             print(module.pool_limits("core") == module.NO_MARGINS)
             """
         )
-        proc = subprocess.run(  # noqa: S603 -- test runs trusted local python script
+        proc = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
@@ -596,17 +540,12 @@ class AShallowInstallPath(unittest.TestCase):
 
 
 class NoRepoConfig(GuardCase):
-    """The installed-plugin layout: no pr-pipeline.yaml or rate-limits.json
-    beside it."""
-
     def setUp(self) -> None:
         super().setUp()
         for name in ("LIMITS_CONFIG", "LIMITS_DEFAULTS"):
-            patcher = mock.patch.object(
-                gh_rate_stops, name, REPO_ROOT / f"no-such-{name}"
+            self.start(
+                mock.patch.object(gh_rate_stops, name, REPO_ROOT / f"no-such-{name}")
             )
-            patcher.start()
-            self.addCleanup(patcher.stop)
 
     def test_calls_go_through_with_no_margins(self) -> None:
         self.answer(0, head(200, **core(1)) + "{}")
@@ -622,9 +561,7 @@ class NoRepoConfig(GuardCase):
             (403, "API rate limit exceeded for user ID 1."),
             (429, "You have exceeded a secondary rate limit."),
         ):
-            gh.reset_rate_guard()
-            self.stop_file.unlink(missing_ok=True)
-            self.sent.clear()
+            self.start_fresh()
             self.answer(
                 1,
                 head(status, **core(0)) + json.dumps({"message": message}),
@@ -645,42 +582,39 @@ class FailClosed(GuardCase):
         config.write_text(text, encoding="utf-8")
         return config
 
-    def test_a_present_limits_block_that_is_not_a_share_sends_nothing(self) -> None:
-        config = self.present_config(
-            "limits:\n  api:\n    github-token:\n      writer-pause: lots\n"
-        )
+    def assert_fails_closed(self, **patches: Any) -> str:
         with (
-            mock.patch.object(gh_rate_stops, "LIMITS_CONFIG", config),
+            mock.patch.multiple(gh_rate_stops, **patches),
             self.assertRaises(gh.RateLimitExhausted) as raised,
         ):
             gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertIn("fail closed", str(raised.exception))
         self.assertEqual(self.sent, [])
+        return str(raised.exception)
+
+    def test_a_config_outside_the_yaml_subset_names_the_line_and_the_fix(self) -> None:
+        config = self.present_config("limits:\n  api: {}\n")
+        self.assertRegex(
+            self.assert_fails_closed(LIMITS_CONFIG=config),
+            rf"{re.escape(str(config))} .*\(line 2: \S.*\)\. "
+            r"To fix it, write .* in that file\. Not a fix: ",
+        )
+
+    def test_a_present_limits_block_that_is_not_a_share_sends_nothing(self) -> None:
+        config = self.present_config(
+            "limits:\n  api:\n    github-token:\n      writer-pause: lots\n"
+        )
+        self.assert_fails_closed(LIMITS_CONFIG=config)
 
     def test_a_present_config_its_reader_cannot_run_sends_nothing(self) -> None:
         def no_bash(argv: list[str], _options: Any) -> subprocess.CompletedProcess[str]:
             raise FileNotFoundError(argv[0])
 
         config = self.present_config("limits:\n  api: {}\n")
-        with (
-            mock.patch.object(gh_rate_stops, "LIMITS_CONFIG", config),
-            mock.patch.object(gh_rate_stops, "_reader_run", no_bash),
-            self.assertRaises(gh.RateLimitExhausted) as raised,
-        ):
-            gh.gh_capture(["api", "repos/o/r/pulls/1"])
-        self.assertIn("fail closed", str(raised.exception))
-        self.assertEqual(self.sent, [])
+        self.assert_fails_closed(LIMITS_CONFIG=config, _reader_run=no_bash)
 
     def test_missing_rate_limit_defaults_send_nothing(self) -> None:
-        with (
-            mock.patch.object(
-                gh_rate_stops, "LIMITS_DEFAULTS", REPO_ROOT / "no-such-rate-limits.json"
-            ),
-            self.assertRaises(gh.RateLimitExhausted) as raised,
-        ):
-            gh.gh_capture(["api", "repos/o/r/pulls/1"])
-        self.assertIn("fail closed", str(raised.exception))
-        self.assertEqual(self.sent, [])
+        self.assert_fails_closed(LIMITS_DEFAULTS=REPO_ROOT / "no-such-rate-limits.json")
 
     def test_invalid_rate_limit_defaults_send_nothing(self) -> None:
         valid = json.loads(RATE_LIMITS.read_text(encoding="utf-8"))
@@ -701,13 +635,7 @@ class FailClosed(GuardCase):
                 gh.reset_rate_guard()
                 path = pathlib.Path(tmp, "rate-limits.json")
                 path.write_text(text, encoding="utf-8")
-                with (
-                    mock.patch.object(gh_rate_stops, "LIMITS_DEFAULTS", path),
-                    self.assertRaises(gh.RateLimitExhausted) as raised,
-                ):
-                    gh.gh_capture(["api", "repos/o/r/pulls/1"])
-                self.assertIn("fail closed", str(raised.exception))
-        self.assertEqual(self.sent, [])
+                self.assert_fails_closed(LIMITS_DEFAULTS=path)
 
 
 class TheProcessExitsRed(unittest.TestCase):
@@ -718,7 +646,7 @@ class TheProcessExitsRed(unittest.TestCase):
             body
         )
         env = {**os.environ, "RUNNER_TEMP": runner_temp}
-        return subprocess.run(  # noqa: S603 -- test runs trusted local python script
+        return subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,
@@ -786,9 +714,6 @@ class TheProcessExitsRed(unittest.TestCase):
 
 
 class TheJobStopFile(GuardCase):
-    """The stop file rate-guard.mjs and api-budget.bash share: lines
-    `<pool> <reset epoch>` in $RUNNER_TEMP/api-budget/stop."""
-
     def write_stops(self, text: str) -> None:
         self.stop_file.parent.mkdir(parents=True, exist_ok=True)
         self.stop_file.write_bytes(text.encode("utf-8"))
@@ -807,12 +732,7 @@ class TheJobStopFile(GuardCase):
                 self.assertEqual(got, vector["until"])
 
     def assert_unrecorded_stop_reported_and_latched(self) -> None:
-        self.answer(
-            1,
-            head(403, **core(0))
-            + '{"message":"API rate limit exceeded for user ID 1."}',
-            "gh: API rate limit exceeded for user ID 1. (HTTP 403)",
-        )
+        self.answer_primary_403()
         with (
             mock.patch("sys.stderr", new_callable=io.StringIO) as err,
             self.assertRaises(gh.RateLimitExhausted),
@@ -877,8 +797,6 @@ class TheJobStopFile(GuardCase):
         self.assertEqual(len(self.sent), 1)
 
     def make_stop_error(self, layout: str) -> None:
-        """Build a shared `stop_file_errors` vector's `layout`, as
-        rate-guard.test.mjs `makeStopFileError` builds it."""
         budget = self.stop_file.parent
         if layout == "api-budget-is-file":
             budget.parent.mkdir(parents=True, exist_ok=True)
@@ -959,12 +877,7 @@ class TheJobStopFile(GuardCase):
         self.assertEqual(self.sent, [])
 
     def test_a_latch_appends_its_stop_as_the_js_guard_writes_it(self) -> None:
-        self.answer(
-            1,
-            head(403, **core(0))
-            + '{"message":"API rate limit exceeded for user ID 1."}',
-            "gh: API rate limit exceeded for user ID 1. (HTTP 403)",
-        )
+        self.answer_primary_403()
         with self.assertRaises(gh.RateLimitExhausted):
             gh.gh_capture(["api", "repos/o/r/pulls/1"])
         self.assertEqual(
@@ -972,10 +885,12 @@ class TheJobStopFile(GuardCase):
         )
 
     def test_the_stop_and_cause_lines_end_in_lf_alone(self) -> None:
-        def crlf_open(*args: Any, **kwargs: Any) -> Any:
-            return pathlib.Path(args[0]).open(
-                *args[1:], **({"newline": "\r\n"} | kwargs)
-            )
+        real_open: Any = pathlib.Path.open
+
+        def crlf_open(path: pathlib.Path, mode: str = "r", **kwargs: Any) -> Any:
+            if mode == "a":
+                kwargs.setdefault("newline", "\r\n")
+            return real_open(path, mode, **kwargs)
 
         self.answer(
             1,
@@ -983,7 +898,7 @@ class TheJobStopFile(GuardCase):
             "gh: (HTTP 503)",
         )
         with (
-            mock.patch.object(gh, "open", crlf_open, create=True),
+            mock.patch.object(gh_rate_stops.Path, "open", crlf_open),
             mock.patch("sys.stderr", new_callable=io.StringIO),
             self.assertRaises(gh.RateLimitExhausted) as raised,
         ):
@@ -997,12 +912,7 @@ class TheJobStopFile(GuardCase):
 
     def test_a_secondary_latch_appends_a_stop_for_every_pool(self) -> None:
         self.write_stops("graphql 4102444800\n")
-        self.answer(
-            1,
-            head(429, **core(4000, Retry_After="60"))
-            + '{"message":"You have exceeded a secondary rate limit."}',
-            "gh: You have exceeded a secondary rate limit. (HTTP 429)",
-        )
+        self.answer_secondary(429, Retry_After="60")
         with (
             mock.patch.object(gh_rate_stops.time, "time", return_value=1792748000.5),
             self.assertRaises(gh.RateLimitExhausted),

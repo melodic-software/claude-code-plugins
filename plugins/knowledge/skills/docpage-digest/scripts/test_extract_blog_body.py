@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Fixture suite for extract_blog_body.py.
-
-Runs the extractor as a subprocess over fixtures/blog-body.html, a hand-made
-page in the claude.dev blog layout, and checks the markdown it writes.
-
-Run: python test_extract_blog_body.py
-"""
 
 from __future__ import annotations
 
@@ -29,7 +22,7 @@ SEPARATOR = re.compile(r"^\|( *:?-{3,}:? *\|)+$")
 def extract() -> str:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "source.md"
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+        proc = subprocess.run(
             [sys.executable, EXTRACTOR, FIXTURE, str(out)],
             capture_output=True,
             check=False,
@@ -118,6 +111,26 @@ class TestExtractBlogBody(unittest.TestCase):
         self.assertTrue(
             any(line.startswith("[VIDEO src='/media/valve.mp4'") for line in self.lines)
         )
+
+    def test_media_inside_text_keeps_its_place(self):
+        self.assertIn(
+            "Compare the [IMG alt='north bed' src='/media/north.png'] with the rest.",
+            self.lines,
+        )
+
+    def test_media_in_a_table_caption_is_kept(self):
+        self.assertIn("[IMG alt='growth chart' src='/media/growth.png']", self.lines)
+        self.assertIn("| West |", self.lines)
+
+    def test_figures_after_label_text_get_their_own_line(self):
+        for marker in (
+            "[SVG role='img' aria-label='wide chart']",
+            "[SVG role='img' aria-label='narrow chart']",
+            "[SVG aria-label='first chart']",
+            "[SVG aria-label='second chart']",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, self.lines)
 
     def test_import_runs_nothing(self):
         spec = importlib.util.spec_from_file_location("extract_blog_body", EXTRACTOR)

@@ -1,20 +1,5 @@
 # GENERATED from lib/media-render/media_encode.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-"""ffmpeg by subprocess, through named encode profiles (ADR 0103). Standard library only.
-
-PROFILES   one named argument set per caller: a moved plugin keeps its own arguments under its own name.
-run(args, cwd=None, report=False, text=True, timeout=None)
-                                                 ffmpeg -v error -y ARGS (report: -hide_banner -nostats, for
-                                                 filters that print to stderr); EncodeError carries stderr;
-                                                 a timeout raises subprocess.TimeoutExpired.
-probe(args)                                      ffprobe -v error ARGS -> stdout; EncodeError as run.
-assemble_audio(wav, segments, out)               narration slices and silences, in order, as one WAV.
-stills(frames, out, options=None)                held frames -> one video, keyframe per frame, captions burned
-                                                 from ass and kept soft from srt; encoded once.
-stitcher(command, inputs, out)                   a custom stitcher: the command template with {inputs} and {out}.
-mix(video, clips, out, seconds, profile)         narration clips placed at their start times over a copied video.
-"""
-
 import shlex
 import subprocess
 from dataclasses import dataclass
@@ -120,8 +105,8 @@ def _check(r, tool):
 def run(args, cwd=None, report=False, text=True, timeout=None):
     level = ["-hide_banner", "-nostats"] if report else ["-v", "error"]
     return _check(
-        subprocess.run(  # noqa: S603  # invokes ffmpeg with caller-supplied encode args
-            ["ffmpeg", *level, "-y", *map(str, args)],  # noqa: S607  # ffmpeg on PATH; tests assert argv[0]
+        subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; invokes ffmpeg with caller-supplied encode args
+            ["ffmpeg", *level, "-y", *map(str, args)],  # noqa: S607  # outside-limit: only the user's PATH knows the folder of ffmpeg
             cwd=cwd,
             capture_output=True,
             text=text,
@@ -133,8 +118,8 @@ def run(args, cwd=None, report=False, text=True, timeout=None):
 
 def probe(args):
     return _check(
-        subprocess.run(  # noqa: S603  # invokes ffprobe with caller-supplied probe args
-            ["ffprobe", "-v", "error", *map(str, args)],  # noqa: S607  # ffprobe on PATH; tests assert argv[0]
+        subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; invokes ffprobe with caller-supplied probe args
+            ["ffprobe", "-v", "error", *map(str, args)],  # noqa: S607  # outside-limit: only the user's PATH knows the folder of ffprobe
             capture_output=True,
             text=True,
         ),
@@ -143,7 +128,6 @@ def probe(args):
 
 
 def assemble_audio(wav, segments, out):
-    """segments: ('narration', from_s, to_s) slices of wav and ('silence', seconds), in order (media_timeline)."""
     parts, chains = [], []
     for i, seg in enumerate(segments):
         if seg[0] == "narration":
@@ -161,12 +145,10 @@ def assemble_audio(wav, segments, out):
 
 
 def concat_file(path):
-    """One ffconcat `file` line, its quote escaped the way the concat demuxer reads it."""
     return "file '" + str(path).replace("'", "'\\''") + "'"
 
 
 def concat_list(frames):
-    """ffconcat text for [(png, seconds)]; the last frame is listed twice so its duration holds."""
     lines = ["ffconcat version 1.0"]
     for png, seconds in frames:
         lines += [concat_file(Path(png).name), f"duration {seconds:.3f}"]
@@ -177,17 +159,10 @@ def concat_list(frames):
 def stills(
     frames: Any, out: Any, options: StillsOptions | None = None
 ) -> subprocess.CompletedProcess[Any]:
-    """frames: [(png, seconds)], all in cwd (relative names keep the filter arguments free of escaping)."""
     opts = options or StillsOptions()
-    profile, audio, srt, ass, cwd = (
-        opts.profile,
-        opts.audio,
-        opts.srt,
-        opts.ass,
-        opts.cwd,
-    )
-    p = PROFILES[profile]
-    cwd = Path(cwd or Path(frames[0][0]).parent)
+    audio, srt = opts.audio, opts.srt
+    p = PROFILES[opts.profile]
+    cwd = Path(opts.cwd or Path(frames[0][0]).parent)
     (cwd / "frames.ffconcat").write_text(concat_list(frames), encoding="utf-8")
     total, t, keys = sum(s for _, s in frames), 0.0, []
     for _, s in frames:
@@ -195,7 +170,7 @@ def stills(
         t += s
     vf = (
         f"fps={p['fps']}"
-        + (f",ass={Path(ass).name}" if ass else "")
+        + (f",ass={Path(opts.ass).name}" if opts.ass else "")
         + ",format=yuv420p"
     )
     args: list[Any] = ["-f", "concat", "-safe", "0", "-i", "frames.ffconcat"]
@@ -216,26 +191,17 @@ def stills(
 
 
 def stitcher(command, inputs, out):
-    """A consumer's stitcher command (config `stitcher: {command}`), split with shlex: {inputs} becomes one
-    argument per input path and {out} the output path, each substituted after the split, so no path is re-parsed;
-    the command runs without a shell, in out's folder, so a relative path never reaches the checkout's files."""
     argv = [part.replace("{out}", str(out)) for part in shlex.split(command)]
     if "{inputs}" in argv:
         k = argv.index("{inputs}")
         argv[k : k + 1] = [str(i) for i in inputs]
-    r = subprocess.run(  # noqa: S603  # user-configured stitcher command split via shlex
+    r = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; user-configured stitcher command split via shlex
         argv, cwd=Path(out).parent, capture_output=True, text=True
     )
-    if r.returncode:
-        raise EncodeError(
-            f"stitcher {argv[0]} exited {r.returncode}: {r.stderr.strip()[-2000:]}"
-        )
-    return r
+    return _check(r, f"stitcher {argv[0]}")
 
 
 def mix(video, clips, out, seconds, profile="demo-video"):
-    """clips: [{'file', 'start', 'duration', 'trim' (default 0)}] in seconds. Overlapping clips sum unscaled
-    (normalize=0), and the mix is padded with silence and cut to `seconds`, so audio and video end together."""
     p = PROFILES[profile]
     inputs, chains = ["-i", video], []
     for i, clip in enumerate(clips):

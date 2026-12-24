@@ -1,9 +1,12 @@
 // test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh scripts/ci-deps/package.json
-// test-scope: .github/workflows/*.yml .github/actions/*.mjs
-// test-scope: scripts/*.sh scripts/*.mjs
-// test-scope: .github/scripts/*.sh .github/scripts/*.bash .github/scripts/*.mjs
+// test-scope: .github/workflows/*.yml .github/actions/*.yml .github/actions/*.sh .github/actions/*.mjs .github/actions/*.py
+// test-scope: .github/capabilities/*.ts
+// test-scope: scripts/*.sh scripts/*.mjs scripts/*.py scripts/*.ts
+// test-scope: .github/scripts/*.sh .github/scripts/*.bash .github/scripts/*.mjs .github/scripts/*.ts
 // test-scope: plugins/work-items/tools/work-item-tracker/work-item-tracker.sh
-// test-scope: plugins/formal-verification/scripts/check.mjs
+// test-scope: plugins/formal-verification/scripts/check.mjs .github/scripts/plugin-bundles.ts
+// test-scope: scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts
+// test-scope: scripts/plugin-bundles/cli.ts scripts/plugin-bundles/ports.ts scripts/plugin-bundles/tree-digest.ts
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path/posix";
@@ -58,6 +61,27 @@ const LIB_SOURCE =
   /(?:^|[\s;{(])(?:\.|source) +(?:["']?([\w./-]*api-budget\.bash)\b|"\$\{?([A-Z_][A-Z0-9_]*)\}?")/gm;
 const SELF_WRAP =
   /\.\s+"\$\{BASH_SOURCE\[0\]%\/\*\}\/([\w./-]*api-budget\.bash)"[^\n]*\bapi_budget_wrap_gh [a-z]/;
+const LOADER = ".github/actions/log-api-budget/api-budget.bash";
+const CALLERS_IN_PLUGINS = [
+  "plugins/code-tidying/skills/tidy/scripts/open-pr-count.sh",
+  "plugins/work-items/tools/work-item-tracker/work-item-tracker.sh",
+];
+const LOADERS = new Set([LOADER, ...CALLERS_IN_PLUGINS]);
+const WALKED_TREES = /^(?:\.github|scripts)\//;
+const LOADS_LIBRARY = /^[ \t]*\. "\$API_BUDGET_SCRIPT"$/m;
+const LOCAL_ACTION = /^(?:\$\/|\.\/(?:\.base\/)?)(\.github\/actions\/[\w./-]+)$/;
+const COMMENT_OR_VARIABLE = /^\s*(?:#|\/\/).*$|\$\w+|\$\{[^}]*\}/gm;
+const PYTHON_DOCSTRING = /^[ \t]*(?:"""[\s\S]*?"""|'''[\s\S]*?''')/gm;
+const FILE_REFERENCE = /[\w./-]*\w\.(?:sh|bash|mjs|ts|py)\b/g;
+const TEST_FILE = /\.test\.|(?:^|\/)test_[^/]*\.py$/;
+const CHECKOUT_PREFIX = /^(?:\/|\.\/|\.base\/)+/;
+const ACTION_PATH = /\$GITHUB_ACTION_PATH\b/g;
+const RUNS_SHELL_SUITES = /\brun-bash-partition\.ts\b/;
+const SOURCES_LIBRARY = /(?:^|[\s;&|({])(?:\.|source) +"?\$\{?API_BUDGET_SCRIPT\b/m;
+const ALWAYS_TRUE = new Set(["", "true", "always()", "!cancelled()", "success()"]);
+const RUNS_AFTER_FAILURE = /\b(?:always|cancelled|failure)\(\)/;
+const CHECKOUT = /^actions\/checkout@/;
+const GUARDED_PATH_LIST = /(?:^|\/)merge-holds\.mjs$/;
 
 const repoFs = {
   read: (path) => {
@@ -87,7 +111,7 @@ const detector = ({ read, exists }) => {
     const rel = read(path).match(SELF_WRAP)?.[1];
     if (!rel) return false;
     const wrapper = join(dirname(path), rel);
-    return exists(wrapper) && /\bapi_budget_wrap_gh\(\)/.test(read(wrapper));
+    return exists(wrapper) && LOADS_LIBRARY.test(read(wrapper));
   };
   const nodeGh = (path) => {
     const text = read(path);
@@ -198,23 +222,91 @@ const detector = ({ read, exists }) => {
         .filter(([, missing]) => missing.length)
         .map(([key, missing]) => `${key}: ${missing.join("; ")}`),
     );
-  return { stepCallsGitHub, covered, gaps };
+
+  const referencesIn = (text, dir) =>
+    [...text.replace(COMMENT_OR_VARIABLE, "").matchAll(FILE_REFERENCE)]
+      .flatMap(([path]) => [path.replace(CHECKOUT_PREFIX, ""), join(dir, path)])
+      .filter((path) => (LOADERS.has(path) || WALKED_TREES.test(path)) && !TEST_FILE.test(path) && exists(path));
+  const codeOf = (path) => (path.endsWith(".py") ? read(path).replace(PYTHON_DOCSTRING, "") : read(path));
+  const loaders = new Map();
+  const loaderFrom = (text, dir) => {
+    const seen = new Set();
+    const queue = referencesIn(text, dir);
+    for (const path of queue) {
+      if (LOADERS.has(path)) return true;
+      if (seen.has(path) || GUARDED_PATH_LIST.test(path)) continue;
+      seen.add(path);
+      if (!loaders.has(path)) loaders.set(path, referencesIn(codeOf(path), dirname(path)));
+      queue.push(...loaders.get(path));
+    }
+    return false;
+  };
+  const conditionsOf = (step) => {
+    const condition = String(step.if ?? "").replace(/^\s*\$\{\{|\}\}\s*$/g, "");
+    return (condition.includes("||") ? [condition] : condition.split("&&"))
+      .map((part) => part.trim())
+      .filter((part) => !ALWAYS_TRUE.has(part));
+  };
+  const expanded = (steps, inherited = [], outerNeedsSuccess = false, actionPath = "") =>
+    steps.flatMap((step) => {
+      const conditions = [...inherited, ...conditionsOf(step)];
+      const needsSuccess = outerNeedsSuccess || !RUNS_AFTER_FAILURE.test(step.if ?? "");
+      const action = step.uses?.split(" ")[0].match(LOCAL_ACTION)?.[1];
+      const file = `${action}/action.yml`;
+      const inner = action && exists(file) && parse(read(file)).runs.steps;
+      return inner ? expanded(inner, conditions, needsSuccess, action) : [{ ...step, conditions, needsSuccess, actionPath }];
+    });
+  const setsUpLibrary = ({ uses = "", with: inputs }) =>
+    /\/setup-api-budget@/.test(uses) && (inputs?.mode ?? "setup") === "setup";
+  const loadsLibrary = ({ run = "", env = {}, actionPath, "working-directory": dir = "." }) =>
+    RUNS_SHELL_SUITES.test(run) ||
+    SOURCES_LIBRARY.test(run) ||
+    loaderFrom(
+      [run.replace(ACTION_PATH, actionPath), ...Object.values(env)].join("\n"),
+      dir.replace(CHECKOUT_PREFIX, "") || ".",
+    );
+  const runsBeforeLibrary = (job) => {
+    const steps = expanded(job.steps ?? []);
+    const firstThatCanFail = steps.findIndex(({ uses = "" }) => !CHECKOUT.test(uses) && !setsUpLibrary({ uses }));
+    const setups = steps.map((step, at) => ({ ...step, at })).filter(setsUpLibrary);
+    const guards = (setup, step, at) =>
+      setup.at < at &&
+      setup.conditions.every((part) => step.conditions.includes(part)) &&
+      (step.needsSuccess || !setup.needsSuccess || setup.at < firstThatCanFail);
+    return steps
+      .filter((step, at) => loadsLibrary(step) && !setups.some((setup) => guards(setup, step, at)))
+      .map((step) => step.name ?? step.run.split("\n")[0]);
+  };
+  const missingSetup = (workflows) =>
+    Object.entries(workflows).flatMap(([file, wf]) =>
+      Object.entries(wf?.jobs ?? {}).flatMap(([id, job]) =>
+        runsBeforeLibrary(job).map((name) => `${file}:${id}: "${name}"`),
+      ),
+    );
+  return { stepCallsGitHub, covered, gaps, missingSetup };
 };
 
 const repo = detector(repoFs);
-const repoWorkflows = () =>
-  Object.fromEntries(
-    readdirSync(WORKFLOWS)
-      .filter((f) => /\.ya?ml$/.test(f))
-      .sort()
-      .map((f) => [f, parse(readFileSync(new URL(f, WORKFLOWS), "utf8"))]),
-  );
+const repoWorkflows = Object.fromEntries(
+  readdirSync(WORKFLOWS)
+    .filter((f) => /\.ya?ml$/.test(f))
+    .sort()
+    .map((f) => [f, parse(readFileSync(new URL(f, WORKFLOWS), "utf8"))]),
+);
 
 test("every job that calls the GitHub API logs its api budget", () => {
   const byLex = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   assert.deepEqual(
-    repo.gaps(repoWorkflows()).sort(byLex),
+    repo.gaps(repoWorkflows).sort(byLex),
     [...ALLOWED].map(([key, missing]) => `${key}: ${missing}`).sort(byLex),
+  );
+});
+
+test("every job runs setup-api-budget before a step that loads the API budget library", () => {
+  assert.deepEqual(
+    repo.missingSetup(repoWorkflows),
+    [],
+    "these steps run with the API rate guard off. Fix: run melodic-software/ci-workflows/.github/actions/setup-api-budget@main in the same job, before the step named here. Not a fix: a copy of the library, or a caller that skips it",
   );
 });
 
@@ -245,7 +337,7 @@ test("the detector sees each kind of GitHub call", () => {
     true,
   );
   assert.equal(
-    stepCallsGitHub({ run: "bash scripts/check-upstream-drift.sh" }),
+    stepCallsGitHub({ run: "bash scripts/upstream-drift-issues.sh" }),
     true,
   );
   assert.equal(stepCallsGitHub({ run: "gh auth status" }), false);
@@ -253,9 +345,9 @@ test("the detector sees each kind of GitHub call", () => {
   assert.equal(stepCallsGitHub({ uses: "actions/checkout@v7" }), false);
 });
 
-const WRAPPER = ".github/actions/log-api-budget/api-budget.bash";
+const WRAPPER = LOADER;
 const files = {
-  [WRAPPER]: "api_budget_wrap_gh() {\n  :\n}\n",
+  [WRAPPER]: '. "$API_BUDGET_SCRIPT"\n',
   "scripts/wraps.sh": `[[ -z "\${RUNNER_TEMP:-}" ]] || ! . "\${BASH_SOURCE[0]%/*}/../${WRAPPER}" 2>/dev/null || api_budget_wrap_gh github-token\ngh api x\n`,
   "scripts/wrong-path.sh": `[[ -z "\${RUNNER_TEMP:-}" ]] || ! . "\${BASH_SOURCE[0]%/*}/../../${WRAPPER}" 2>/dev/null || api_budget_wrap_gh github-token\ngh api x\n`,
   "scripts/bare.sh": "gh issue list\n",
@@ -266,10 +358,10 @@ const files = {
   "scripts/no-child.mjs": `const name = "gh";\nconsole.log(name, ["gh", 1]);\n`,
   "scripts/comment-only.mjs": `import { execFileSync } from "node:child_process";\nfunction gh(args) {\n  // api_budget_wrap_gh is not called here\n  return execFileSync("gh", args);\n}\n`,
 };
-const fixture = detector({
-  read: (path) => files[path] ?? "",
-  exists: (path) => path in files,
-});
+const detectorOf = (tree) => detector({ read: (path) => tree[path] ?? "", exists: (path) => path in tree });
+const fixture = detectorOf(files);
+const SETUP = { uses: "melodic-software/ci-workflows/.github/actions/setup-api-budget@main" };
+const lateLoads = ({ missingSetup }) => (steps) => missingSetup({ "a.yml": { jobs: { j: { steps } } } });
 const LOG = { uses: "./.base/.github/actions/log-api-budget", if: "always()" };
 const env = { API_BUDGET_TOKEN: "github-token" };
 const WRAPPED = {
@@ -458,4 +550,84 @@ test("gaps() reports each uncovered job by file and id", () => {
     "a.yml:nolog: no job-end log-api-budget step",
     "b.yml:script: scripts/bare.sh does not wrap its gh calls",
   ]);
+});
+
+test("missingSetup() names each step that loads the library before setup-api-budget runs", () => {
+  const REPORT = { ...SETUP, if: "always()", with: { mode: "report" } };
+  const nested = {
+    ...files,
+    "scripts/outer.sh": 'bash "$SCRIPT_DIR/wraps.sh"\n',
+    "scripts/mentions.sh": `# reads ${WRAPPER}\necho x\n`,
+    ".github/capabilities/runner.ts": 'runner("scripts/outer.sh", []);\n',
+    ".github/scripts/pr-merge/merge-holds.mjs": `export const PATHS = ["${WRAPPER}"];\n`,
+    ".github/actions/bare/action.yml": "runs:\n  steps:\n    - name: Inner\n      run: bash scripts/outer.sh\n",
+    ".github/actions/ready/action.yml": `runs:\n  steps:\n    - uses: ${SETUP.uses}\n    - name: Inner\n      run: bash scripts/outer.sh\n`,
+    ".github/actions/own-script/action.yml": 'runs:\n  steps:\n    - name: Own\n      run: bash "$GITHUB_ACTION_PATH/run.sh"\n',
+    ".github/actions/own-script/run.sh": "bash scripts/outer.sh\n",
+    "scripts/calls.py": '"""Runs a script."""\nsubprocess.run(["bash", "scripts/wraps.sh"])\n',
+    ...Object.fromEntries(CALLERS_IN_PLUGINS.map((path) => [path, ""])),
+    "scripts/describes.py": 'def f():\n    """Does what\n    scripts/wraps.sh does."""\n',
+  };
+  const jobs = lateLoads(detectorOf(nested));
+  const loading = { name: "Load", run: "node .base/.github/capabilities/runner.ts" };
+  assert.deepEqual(jobs([loading]), ['a.yml:j: "Load"']);
+  assert.deepEqual(jobs([loading, SETUP]), ['a.yml:j: "Load"']);
+  assert.deepEqual(jobs([loading, REPORT]), ['a.yml:j: "Load"']);
+  assert.deepEqual(jobs([SETUP, loading, REPORT]), []);
+  assert.deepEqual(jobs([{ name: "Inline", run: `. .base/${WRAPPER} && gh api x` }]), ['a.yml:j: "Inline"']);
+  assert.deepEqual(jobs([{ name: "Env", env: { S: ".base/scripts/wraps.sh" }, run: 'bash "$S"' }]), ['a.yml:j: "Env"']);
+  assert.deepEqual(jobs([{ uses: "$/.github/actions/bare" }]), ['a.yml:j: "Inner"']);
+  assert.deepEqual(jobs([{ uses: "$/.github/actions/ready" }, loading]), []);
+  assert.deepEqual(jobs([{ run: "bash scripts/mentions.sh" }, { run: "node .github/scripts/pr-merge/merge-holds.mjs" }]), []);
+  assert.deepEqual(jobs([{ uses: "$/.github/actions/own-script" }]), ['a.yml:j: "Own"']);
+  assert.deepEqual(jobs([{ name: "Python", run: "python3 scripts/calls.py" }]), ['a.yml:j: "Python"']);
+  assert.deepEqual(jobs([{ name: "Moved", "working-directory": "scripts", run: "bash ./wraps.sh" }]), ['a.yml:j: "Moved"']);
+  assert.deepEqual(jobs([{ name: "Moved", "working-directory": ".base/scripts", run: "bash wraps.sh" }]), ['a.yml:j: "Moved"']);
+  assert.deepEqual(jobs([{ run: "python3 scripts/describes.py" }]), []);
+  for (const caller of CALLERS_IN_PLUGINS) {
+    assert.deepEqual(jobs([{ name: "Plugin", run: `bash .base/${caller} x` }]), ['a.yml:j: "Plugin"']);
+  }
+  assert.deepEqual(jobs([{ name: "Direct", run: '. "${API_BUDGET_SCRIPT%/*}/api-budget.bash" && gh api x' }]), ['a.yml:j: "Direct"']);
+  const suites = { name: "Suites", run: "node .github/capabilities/pr-checks/run-bash-partition.ts" };
+  assert.deepEqual(jobs([suites]), ['a.yml:j: "Suites"']);
+  assert.deepEqual(jobs([SETUP, suites]), []);
+});
+
+test("missingSetup() counts a conditional setup only for a step under the same conditions", () => {
+  const nested = {
+    ...files,
+    ".github/actions/ready/action.yml": `runs:\n  steps:\n    - uses: ${SETUP.uses}\n    - name: Inner\n      run: bash scripts/wraps.sh\n`,
+  };
+  const jobs = lateLoads(detectorOf(nested));
+  const loading = { name: "Load", run: "bash scripts/wraps.sh" };
+  const ready = { uses: "$/.github/actions/ready" };
+  const scheduled = "github.event_name == 'schedule'";
+  const unguarded = ['a.yml:j: "Load"'];
+  assert.deepEqual(jobs([{ ...SETUP, if: "false" }, loading]), unguarded);
+  assert.deepEqual(jobs([{ ...SETUP, if: false }, loading]), unguarded);
+  assert.deepEqual(jobs([{ ...SETUP, if: scheduled }, loading]), unguarded);
+  assert.deepEqual(jobs([{ ...ready, if: scheduled }, loading]), unguarded);
+  assert.deepEqual(jobs([{ ...ready, if: scheduled }]), []);
+  assert.deepEqual(jobs([{ ...SETUP, if: scheduled }, { ...loading, if: `\${{ ${scheduled} }}` }]), []);
+  assert.deepEqual(jobs([{ ...SETUP, if: scheduled }, { ...loading, if: `${scheduled} && !cancelled()` }]), []);
+  assert.deepEqual(jobs([{ ...SETUP, if: scheduled }, { ...loading, if: `${scheduled} || failure()` }]), unguarded);
+  for (const always of ["always()", "!cancelled()", "${{ !cancelled() }}", true]) {
+    assert.deepEqual(jobs([{ ...SETUP, if: always }, loading]), [], String(always));
+  }
+});
+
+test("missingSetup() counts a setup that a failed step skips only for a step that is skipped too", () => {
+  const { uses } = SETUP;
+  const jobs = lateLoads(fixture);
+  const checkout = { uses: "actions/checkout@v7" };
+  const mayFail = { run: "npm test" };
+  const loading = { name: "Load", run: "bash scripts/wraps.sh" };
+  for (const condition of ["always()", "!cancelled()", "failure()", "${{ failure() }}"]) {
+    const afterFailure = { ...loading, if: condition };
+    assert.deepEqual(jobs([mayFail, { uses }, afterFailure]), ['a.yml:j: "Load"'], condition);
+    assert.deepEqual(jobs([mayFail, { uses, if: "success()" }, afterFailure]), ['a.yml:j: "Load"'], condition);
+    assert.deepEqual(jobs([checkout, { uses }, mayFail, afterFailure]), [], condition);
+    assert.deepEqual(jobs([mayFail, { uses, if: "!cancelled()" }, afterFailure]), [], condition);
+  }
+  assert.deepEqual(jobs([mayFail, { uses }, loading]), []);
 });

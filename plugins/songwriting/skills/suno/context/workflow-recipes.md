@@ -29,7 +29,7 @@ You have a generated song or an uploaded demo. Now what?
 | Start over from the same text inputs | **Reuse Prompt** | [2417409](https://help.suno.com/en/articles/2417409) for what it prefills; [2551041](https://help.suno.com/en/articles/2551041) when the source song is someone else's |
 
 - **Check what Edit Lyrics created before keeping a take**: read [15021953](https://help.suno.com/en/articles/15021953) live for what it creates and keeps, and listen, since the music can shift with the words.
-- **Song length.** Get the full length from one generation first. Use Extend only for a new ending or to go past the single-generation maximum ([13924929](https://help.suno.com/en/articles/13924929) "How long will my song be?").
+- **Song length.** Get the full length from one generation first. Use Extend only for a new ending or to go past the single-generation maximum ([13924929](https://help.suno.com/en/articles/13924929) "How long can a song be on Suno?").
 - **Max Mode** for a cover that must stay close or vocals that must stay steady through a long song, weighed against credits: per [the hub](../SKILL.md#generation-settings).
 - **Plan gates.** Several of these tools are plan-gated. Read the plan live through the MCP, or check the pricing "Compare Suno plans" table.
 
@@ -76,7 +76,7 @@ Sources: sunoaiwiki, ["How to Specify Chord Progressions in Suno AI"](https://su
 3. **Choose a path:**
    - Full re-imagining: **Cover** in the target style (decision tree, Cover row).
    - Vocals over your instrumental: **Add Vocals**. Describe the whole finished song in the style box, the existing instrumental included ([6882817](https://help.suno.com/en/articles/6882817) "Tips & Tricks").
-   - Melodic seed: Cover the upload, Sample part of it, or attach it to a Simple-mode prompt. Pointers: [6050497](https://help.suno.com/en/articles/6050497); [13924481](https://help.suno.com/en/articles/13924481) "Can I give v6 multiple directions at once?". Correlate with the [suno.com/v6](https://suno.com/v6) card "Start from one sonic element".
+   - Melodic seed: Cover the upload, Sample part of it, or attach it to a Simple-mode prompt. Pointers: [6050497](https://help.suno.com/en/articles/6050497); [13924481](https://help.suno.com/en/articles/13924481) "Can I give v6 multiple directions at once?". Correlate with the [suno.com/v6.1](https://suno.com/v6.1) card "Go from soundbite to full composition."
    - The demo exists as MIDI (a DAW sketch or a score): upload the MIDI in Create and describe the instrumentation ([14594177](https://help.suno.com/en/articles/14594177#who_this_is_for) "Who this is for" and [How to upload a MIDI file](https://help.suno.com/en/articles/14594177#how_to_upload_a_midi_file)).
    - Not sure which tool fits: attach the demo, plus any images or text, to a Simple-mode prompt and describe the result you want instead of picking a tool ([13924481](https://help.suno.com/en/articles/13924481) "Can I give v6 multiple directions at once?" and "What's different about creating with v6 models?").
 4. **Audio Influence.** When the upload shows the slider, read its current value rather than assuming one, and set it by the trade-off in [advanced.md](advanced.md#creative-sliders) ([6141377](https://help.suno.com/en/articles/6141377)).
@@ -197,7 +197,7 @@ Sources: sunoaiwiki, ["How to Specify Chord Progressions in Suno AI"](https://su
 
 1. Upload the hum, or send it through Voice Memos ([6141569](https://help.suno.com/en/articles/6141569); [14467329](https://help.suno.com/en/articles/14467329)). With the MCP, the agent uploads a local file itself (the [suno.com/mcp](https://suno.com/mcp) card "Upload your own audio").
 2. When the tool list has song analysis, read the hum's tempo and key and write them into the style prompt.
-3. Route: Cover the hum, or attach it to a Simple-mode prompt. Set Audio Influence by the trade-off in [advanced.md](advanced.md#creative-sliders). Pointers: the [release notes](https://suno.com/release-notes) entry "Covers - Reimagine the music you love"; [13924481](https://help.suno.com/en/articles/13924481) "Can I give v6 multiple directions at once?". Correlate with the [suno.com/v6](https://suno.com/v6) card "Start from one sonic element".
+3. Route: Cover the hum, or attach it to a Simple-mode prompt. Set Audio Influence by the trade-off in [advanced.md](advanced.md#creative-sliders). Pointers: the [release notes](https://suno.com/release-notes) entry "Covers - Reimagine the music you love"; [13924481](https://help.suno.com/en/articles/13924481) "Can I give v6 multiple directions at once?". Correlate with the [suno.com/v6.1](https://suno.com/v6.1) card "Go from soundbite to full composition."
 4. The style prompt describes the target arrangement (full band, instrumentation, mood, BPM).
 5. Lyrics field with section structure and the actual lyrics.
 6. Generate per [Generation count](#before-any-recipe).

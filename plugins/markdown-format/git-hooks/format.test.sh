@@ -2,7 +2,6 @@
 # test-scope: plugins/markdown-format/git-hooks/entries.json plugins/markdown-format/git-hooks/adapters.sh plugins/markdown-format/git-hooks/markdown-gates.sh
 # test-scope: plugins/markdown-format/lib/git-hooks/check-lib.sh plugins/markdown-format/lib/git-hooks/install.mjs plugins/markdown-format/lib/git-hooks/resolve-tool.sh
 # test-scope: plugins/markdown-format/.claude-plugin/plugin.json
-# shellcheck disable=SC2016 # record commands are literal text
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT CLAUDE_PLUGIN_DATA
 
@@ -21,27 +20,12 @@ fi
 PATH="${REAL_MD%/*}:$PATH"
 export PATH
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
 # shellcheck source=markdown-format-test-helpers.sh
 source "$HERE/markdown-format-test-helpers.sh"
-
-n=0
-new_repo() {
-  n=$((n + 1))
-  REPO="$WORK/r$n"
-  git init -q -b main "$REPO"
-  git -C "$REPO" config user.name t
-  git -C "$REPO" config user.email t@example.invalid
-  if [[ "${1:-}" != NONE ]]; then
-    printf '{ "config": { "default": true, "MD013": false } }\n' >"$REPO/.markdownlint-cli2.jsonc"
-  fi
-  printf '# Seed\n' >"$REPO/seed.md"
-  git -C "$REPO" add -A
-  git -C "$REPO" commit -q -m seed --no-verify
-}
 
 FIXED=$'# T\n\ntext\n'
 RAW="$(printf '# T\n\ntext')"
@@ -51,14 +35,8 @@ new_repo
 printf '# T\n\ntext' >"$REPO/a.md"
 git -C "$REPO" add a.md
 expect "a staged file with no final newline is rewritten, listed on stdout, and exits 0" "0|a.md|" "$(check "$REPO")"
-expect "the rewrite is in the work tree" "${FIXED}x" "$(
-  cat "$REPO/a.md"
-  printf x
-)"
-expect "the rewrite is re-staged: the index holds the fixed bytes" "${FIXED}x" "$(
-  git -C "$REPO" show :a.md
-  printf x
-)"
+expect_file "the rewrite is in the work tree" "$FIXED" "$REPO/a.md"
+expect_blob "the rewrite is re-staged: the index holds the fixed bytes" "$FIXED" :a.md
 expect "re-staged: no unstaged change remains" "" "$(git -C "$REPO" diff --name-only)"
 
 new_repo
@@ -220,10 +198,7 @@ printf '# T\n\ntext' >"$REPO/a.md"
 printf '# B\n\ntext' >"$REPO/b.md"
 git -C "$REPO" add a.md
 expect "a config with globs: only the staged file is rewritten" "0|a.md|" "$(check "$REPO")"
-expect "a config with globs: the unstaged file it names keeps its bytes" "$(printf '# B\n\ntextx')" "$(
-  cat "$REPO/b.md"
-  printf x
-)"
+expect_file "a config with globs: the unstaged file it names keeps its bytes" $'# B\n\ntext' "$REPO/b.md"
 
 new_repo
 mkdir -p "$WORK/stub$n"
@@ -276,13 +251,9 @@ git -C "$REPO" add a.md
 GATE_AGENT="markdown-format trust gate: markdownlint-cli2 skipped for files under .markdownlint-cli2.cjs; it can run repository code and is not approved. Approval is the user's."
 expect "unapproved executable config, agent commit: told the verdict, exit 0" "0||$GATE_AGENT" "$(CLAUDECODE=1 check "$REPO")"
 expect "an unapproved config never runs: the file keeps its bytes" "$RAW" "$(cat "$REPO/a.md")"
-marker="$(cd "$REPO" && bash "$LINT" 2>&1 >/dev/null | sed -n "s/.*mkdir -p '\([^']*\)'.*/\1/p")"
-mkdir -p "$marker"
+approve_config "$LINT"
 expect "an approved state is rewritten" "0|a.md|" "$(check "$REPO")"
-expect "the approved rewrite landed" "${FIXED}x" "$(
-  cat "$REPO/a.md"
-  printf x
-)"
+expect_file "the approved rewrite landed" "$FIXED" "$REPO/a.md"
 printf '// unreviewed revision\n' >>"$REPO/helper.cjs"
 printf '# T\n\ntext' >"$REPO/b.md"
 git -C "$REPO" add b.md
@@ -304,11 +275,7 @@ expect "--worktree: the format entry rewrites nothing and passes" "0||" "$(check
 expect "--worktree: the file keeps its bytes" "$RAW" "$(cat "$REPO/a.md")"
 
 NOMD="$WORK/nomd"
-mkdir -p "$NOMD"
-for t in git bash sed awk cat mktemp rm dirname grep tr readlink env sh node; do
-  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(real_tool::path "$t")" >"$NOMD/$t"
-  chmod +x "$NOMD/$t"
-done
+tool_path_dir "$NOMD" git bash sed awk cat mktemp rm dirname grep tr readlink env sh node
 MDHELP='npm i -D markdownlint-cli2, or another method at https://github.com/DavidAnson/markdownlint-cli2'
 new_repo
 printf '# T\n\ntext' >"$REPO/a.md"
@@ -316,6 +283,7 @@ git -C "$REPO" add a.md
 out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOMD" bash "$CHECK" 2>&1)"
 expect "missing markdownlint-cli2: an agent fails with the install command and the skip key" \
   "1|FAIL: markdownlint-cli2 missing. Install: $MDHELP
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while markdownlint-cli2 is missing: git -c checks.skipmissing=markdownlint-cli2 commit ..." "$?|$out"
 out="$(cd "$REPO" && PATH="$NOMD" bash "$CHECK" 2>&1)"
 expect "missing markdownlint-cli2: a person gets a notice and exit 0" "0|NOTICE: markdownlint-cli2 missing, so this check did not run. Install: $MDHELP" "$?|$out"
@@ -329,8 +297,7 @@ expect "no Markdown staged: a missing markdownlint-cli2 does not fail the commit
 
 new_repo
 mkdir -p "$REPO/node_modules/.bin"
-printf '#!/bin/sh\nexec "%s" "$@"\n' "$REAL_MD" >"$REPO/node_modules/.bin/markdownlint-cli2"
-chmod +x "$REPO/node_modules/.bin/markdownlint-cli2"
+exec_shim "$REAL_MD" "$REPO/node_modules/.bin/markdownlint-cli2"
 printf '# T\n\ntext' >"$REPO/a.md"
 git -C "$REPO" add a.md
 out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOMD" bash "$CHECK" 2>&1)"
@@ -341,8 +308,7 @@ expect "--resolve names the repo-local binary" \
 
 new_repo
 mkdir -p "$REPO/node_modules/.bin" "$WORK/outside$n"
-printf '#!/bin/sh\nexec "%s" "$@"\n' "$REAL_MD" >"$WORK/outside$n/markdownlint-cli2"
-chmod +x "$WORK/outside$n/markdownlint-cli2"
+exec_shim "$REAL_MD" "$WORK/outside$n/markdownlint-cli2"
 ln -s "$WORK/outside$n/markdownlint-cli2" "$REPO/node_modules/.bin/markdownlint-cli2"
 printf '# T\n\ntext' >"$REPO/a.md"
 git -C "$REPO" add a.md
@@ -362,10 +328,7 @@ printf '# T\n\ntext' >"$REPO/a.md"
 git -C "$REPO" add a.md
 git -C "$REPO" commit -q -m format >/dev/null 2>&1
 expect "git commit runs the entries and succeeds" "0" "$?"
-expect "the commit holds the fixed bytes" "${FIXED}x" "$(
-  git -C "$REPO" show HEAD:a.md
-  printf x
-)"
+expect_blob "the commit holds the fixed bytes" "$FIXED" HEAD:a.md
 expect "the work tree matches the commit" "" "$(git -C "$REPO" status --porcelain)"
 printf '# T\n\n<b>x</b>\n' >"$REPO/a.md"
 git -C "$REPO" add a.md
@@ -390,14 +353,8 @@ git -C "$REPO" add a.md
 WANT_A=$'# T\n\nAllow Bash(git *) and Bash(npm *) here.\n\nMiddle paragraph.\n\n\n\nExisting paragraph.\n\nAppended clean line.\n'
 expect "appending to a file with untouched pre-existing drift skips untouched hunks, notes drift on stderr, and exits 0" \
   "0||markdown-format: a.md: skipped formatting drift on untouched lines (2 hunks)" "$(check "$REPO")"
-expect "untouched pre-existing drift stays byte-identical in the work tree" "${WANT_A}x" "$(
-  cat "$REPO/a.md"
-  printf x
-)"
-expect "untouched pre-existing drift stays byte-identical in the index" "${WANT_A}x" "$(
-  git -C "$REPO" show :a.md
-  printf x
-)"
+expect_file "untouched pre-existing drift stays byte-identical in the work tree" "$WANT_A" "$REPO/a.md"
+expect_blob "untouched pre-existing drift stays byte-identical in the index" "$WANT_A" :a.md
 expect "subsequent lint passes when untouched drift was left alone" "0||" "$(CHECK="$LINT" check "$REPO")"
 
 new_repo
@@ -409,14 +366,8 @@ git -C "$REPO" add a.md
 WANT_B=$'# T\n\nAllow Bash(git *) and Bash(npm *) here.\n\nMiddle paragraph.\n\n\n\nExisting paragraph.\n\nNew line with spaces\n'
 expect "fixable issue on a new line is fixed and restaged while untouched drift is skipped and noted on stderr" \
   "0|a.md|markdown-format: a.md: skipped formatting drift on untouched lines (2 hunks)" "$(check "$REPO")"
-expect "mixed case: work tree fixes only the new line and keeps untouched lines byte-identical" "${WANT_B}x" "$(
-  cat "$REPO/a.md"
-  printf x
-)"
-expect "mixed case: index holds the hunk-scoped rewrite" "${WANT_B}x" "$(
-  git -C "$REPO" show :a.md
-  printf x
-)"
+expect_file "mixed case: work tree fixes only the new line and keeps untouched lines byte-identical" "$WANT_B" "$REPO/a.md"
+expect_blob "mixed case: index holds the hunk-scoped rewrite" "$WANT_B" :a.md
 expect "mixed case: no unstaged change remains" "" "$(git -C "$REPO" diff --name-only)"
 expect "mixed case: subsequent lint passes" "0||" "$(CHECK="$LINT" check "$REPO")"
 
@@ -429,14 +380,8 @@ git -C "$REPO" add a.md
 WANT_C=$'# T\n\nAllow Bash(git *) and Bash(npm *) here.\n\nKeep me.\n'
 expect "a staged file with no changed-line hunks and untouched drift is not rewritten or restaged" \
   "0||markdown-format: a.md: skipped formatting drift on untouched lines (1 hunk)" "$(check "$REPO")"
-expect "no changed-line hunks: untouched drift stays byte-identical in the work tree" "${WANT_C}x" "$(
-  cat "$REPO/a.md"
-  printf x
-)"
-expect "no changed-line hunks: untouched drift stays byte-identical in the index" "${WANT_C}x" "$(
-  git -C "$REPO" show :a.md
-  printf x
-)"
+expect_file "no changed-line hunks: untouched drift stays byte-identical in the work tree" "$WANT_C" "$REPO/a.md"
+expect_blob "no changed-line hunks: untouched drift stays byte-identical in the index" "$WANT_C" :a.md
 expect "no changed-line hunks: subsequent lint passes" "0||" "$(CHECK="$LINT" check "$REPO")"
 
 new_repo
@@ -448,10 +393,7 @@ git -C "$REPO" add a.md
 WANT_D=$'# T\nUntouched paragraph without blank line.\n\n## Added Heading\n\nBody.\n'
 expect "pure insertion hunk adjacent to an added heading is applied while untouched heading drift is skipped" \
   "0|a.md|markdown-format: a.md: skipped formatting drift on untouched lines (1 hunk)" "$(check "$REPO")"
-expect "pure insertion case: only the blank line before the added heading is inserted" "${WANT_D}x" "$(
-  git -C "$REPO" show :a.md
-  printf x
-)"
+expect_blob "pure insertion case: only the blank line before the added heading is inserted" "$WANT_D" :a.md
 expect "pure insertion case: subsequent lint passes" "0||" "$(CHECK="$LINT" check "$REPO")"
 
 new_repo
@@ -463,10 +405,7 @@ git -C "$REPO" add a.md
 WANT_E=$'# T\n\nUpdated line\n\nLast line no eol'
 expect "editing an earlier line fixes that line without adding a missing EOF newline to an untouched last line" \
   "0|a.md|markdown-format: a.md: skipped formatting drift on untouched lines (1 hunk)" "$(check "$REPO")"
-expect "EOF newline case: untouched last line keeps its exact bytes without trailing newline" "${WANT_E}x" "$(
-  git -C "$REPO" show :a.md
-  printf x
-)"
+expect_blob "EOF newline case: untouched last line keeps its exact bytes without trailing newline" "$WANT_E" :a.md
 expect "EOF newline case: subsequent lint passes" "0||" "$(CHECK="$LINT" check "$REPO")"
 
 new_repo
@@ -478,10 +417,7 @@ git -C "$REPO" add a.md
 WANT_ADJ=$'# T\n\n- Allow Bash(git *) and Bash(npm *) here.\n- New item\n'
 expect "adjacent fixable added row fixes only the added row and leaves the untouched row above byte-identical" \
   "0|a.md|markdown-format: a.md: skipped formatting drift on untouched lines (1 hunk)" "$(check "$REPO")"
-expect "adjacent case: untouched row above stays byte-identical while added row is fixed" "${WANT_ADJ}x" "$(
-  git -C "$REPO" show :a.md
-  printf x
-)"
+expect_blob "adjacent case: untouched row above stays byte-identical while added row is fixed" "$WANT_ADJ" :a.md
 expect "adjacent case: subsequent lint passes" "0||" "$(CHECK="$LINT" check "$REPO")"
 
 new_repo
@@ -494,10 +430,7 @@ git -C "$REPO" add a.md
 WANT_IHC=$'# T\n\nAllow Bash(git *) and Bash(npm *) here.\n\nMiddle paragraph.\n\nExisting paragraph.\n\nNew trailing spaces\n'
 expect "nonzero diff.interHunkContext cannot widen formatting to untouched lines" \
   "0|a.md|markdown-format: a.md: skipped formatting drift on untouched lines (1 hunk)" "$(check "$REPO")"
-expect "interHunkContext case: untouched drift stays byte-identical" "${WANT_IHC}x" "$(
-  git -C "$REPO" show :a.md
-  printf x
-)"
+expect_blob "interHunkContext case: untouched drift stays byte-identical" "$WANT_IHC" :a.md
 expect "interHunkContext case: subsequent lint passes" "0||" "$(CHECK="$LINT" check "$REPO")"
 
 new_repo
@@ -509,13 +442,33 @@ git -C "$REPO" add a.md
 WANT_MOVE=$'# T\n\n\n## H   \ntext\n'
 expect "paired move-and-delete hunk does not delete a staged heading when its insertion half is skipped" \
   "0||markdown-format: a.md: skipped formatting drift on untouched lines (2 hunks)" "$(check "$REPO")"
-expect "paired move-and-delete case: staged heading and untouched duplicate blank stay intact in the index" "${WANT_MOVE}x" "$(
-  git -C "$REPO" show :a.md
-  printf x
+expect_blob "paired move-and-delete case: staged heading and untouched duplicate blank stay intact in the index" "$WANT_MOVE" :a.md
+expect_file "paired move-and-delete case: work tree keeps the staged heading intact" "$WANT_MOVE" "$REPO/a.md"
+
+new_repo
+printf '# T\n\ntext' >"$REPO/a.md"
+git -C "$REPO" add a.md
+mkdir -p "$REPO/docs"
+ln -s "$HERE/.." "$REPO/plugin"
+expect "started by a relative path from a subfolder, it still finds its merge program" "a.md" \
+  "$(cd "$REPO/docs" && bash ../plugin/git-hooks/format.sh 2>/dev/null)"
+expect_blob "started from a subfolder: the fix is staged" "$FIXED" :a.md
+
+LONG="$WORK/long"
+mkdir -p "$LONG/fixed"
+awk 'BEGIN { for (i = 1; i <= 200000; i++) print "line " i }' >"$LONG/a.md"
+sed '1s/$/ fixed/' "$LONG/a.md" >"$LONG/fixed/a.md"
+cp "$LONG/fixed/a.md" "$LONG/want.md"
+printf 'a.md\t1\t1\n' >"$LONG/ranges"
+printf '0\0a.md\0' >"$LONG/pairs"
+printf 'a.md:200000: last\n' >"$LONG/findings"
+expect "a 200,000-line file merges" "0|a.md:200000: last" "$(
+  cd "$LONG" && node "$HERE/merge-hunks.mjs" ranges pairs findings mapped fixed 2>&1
+  echo "$?|$(cat mapped)"
 )"
-expect "paired move-and-delete case: work tree keeps the staged heading intact" "${WANT_MOVE}x" "$(
-  cat "$REPO/a.md"
-  printf x
+expect "the merged long file holds the fix and every other line" 0 "$(
+  cmp -s "$LONG/a.md" "$LONG/want.md"
+  echo $?
 )"
 
 echo "format: $PASS passed, $FAIL failed"

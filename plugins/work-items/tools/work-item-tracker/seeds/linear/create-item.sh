@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # single-quoted `$name` here is a GraphQL variable, not a shell one
+# shellcheck disable=SC2016  # false-positive: single-quoted `$name` here is a GraphQL variable, not a shell one
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -53,18 +53,16 @@ TARGET_TEAM="$WIT_LINEAR_TEAM"
 
 PARENT_UUID=""
 if [[ -n "$PARENT" ]]; then
-  wit_linear_require_scoped_id "$PARENT"
-  wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
-  PARENT_UUID="$(jq -r '.id' <<<"$WIT_LINEAR_ISSUE")"
+  wit_linear_fetch_scoped_issue "$PARENT"
+  PARENT_UUID="$WIT_LINEAR_ISSUE_UUID"
 fi
 
 BLOCKER_UUIDS=()
 if [[ -n "$BLOCKED_BY" ]]; then
   IFS=',' read -r -a BLOCKERS <<<"$BLOCKED_BY"
   for b in "${BLOCKERS[@]}"; do
-    wit_linear_require_scoped_id "$b"
-    wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
-    BLOCKER_UUIDS+=("$(jq -r '.id' <<<"$WIT_LINEAR_ISSUE")")
+    wit_linear_fetch_scoped_issue "$b"
+    BLOCKER_UUIDS+=("$WIT_LINEAR_ISSUE_UUID")
   done
 fi
 
@@ -83,8 +81,7 @@ if [[ -n "$PARENT_UUID" ]]; then
   CHILD_PAGES=0
   while :; do
     wit_linear_gql "$CHILD_QUERY" \
-      "$(jq -cn --arg id "$PARENT_UUID" --argjson f "$WIT_LINEAR_PAGE_SIZE" --arg a "$CHILD_CURSOR" \
-        '{id: $id, first: $f, after: (if ($a | length) > 0 then $a else null end)}')" \
+      "$(wit_linear_page_vars id "$PARENT_UUID" "$CHILD_CURSOR")" \
       "listing children of $PARENT"
     CHILD_PAGE="$(jq -c '.issue.children // {nodes: [], pageInfo: {hasNextPage: false}}' <<<"$WIT_LINEAR_DATA")"
     CHILDREN="$(printf '%s\n%s\n' "$CHILDREN" "$CHILD_PAGE" | jq -cs '.[0] + (.[1].nodes // [])')" || {
@@ -98,9 +95,8 @@ if [[ -n "$PARENT_UUID" ]]; then
         "$PARENT" "$WIT_LINEAR_LIST_ITEMS_MAX" >&2
       exit "$EX_INTERNAL"
     fi
-    [[ "$(jq -r '.pageInfo.hasNextPage // false' <<<"$CHILD_PAGE")" == "true" ]] || break
-    CHILD_CURSOR="$(jq -r '.pageInfo.endCursor // ""' <<<"$CHILD_PAGE")"
-    [[ -n "$CHILD_CURSOR" ]] || break
+    wit_linear_next_cursor "$CHILD_PAGE" || break
+    CHILD_CURSOR="$WIT_LINEAR_CURSOR"
   done
   SIBLING="$(jq -c --arg title "$TITLE" --argjson dt "$WIT_LINEAR_DONE_TYPES" '
     def trimmed: gsub("^[[:space:]]+|[[:space:]]+$"; "");
@@ -149,8 +145,7 @@ if [[ -n "$LABELS" ]]; then
   LABEL_TRUNCATED=0
   while :; do
     wit_linear_gql "$LABEL_QUERY" \
-      "$(jq -cn --arg t "$TEAM_UUID" --argjson f "$WIT_LINEAR_PAGE_SIZE" --arg a "$LABEL_CURSOR" \
-        '{team: $t, first: $f, after: (if ($a | length) > 0 then $a else null end)}')" \
+      "$(wit_linear_page_vars team "$TEAM_UUID" "$LABEL_CURSOR")" \
       "resolving labels for team $TARGET_TEAM"
     LABEL_PAGE="$(jq -c '.issueLabels // {nodes: [], pageInfo: {hasNextPage: false}}' <<<"$WIT_LINEAR_DATA")"
     ALL_LABELS="$(jq -c --argjson page "$LABEL_PAGE" '. + ($page.nodes // [])' <<<"$ALL_LABELS")" || {
@@ -158,9 +153,8 @@ if [[ -n "$LABELS" ]]; then
       exit "$EX_INTERNAL"
     }
     LABEL_SEEN=$((LABEL_SEEN + $(jq '(.nodes // []) | length' <<<"$LABEL_PAGE" 2>/dev/null || echo 0)))
-    [[ "$(jq -r '.pageInfo.hasNextPage // false' <<<"$LABEL_PAGE")" == "true" ]] || break
-    LABEL_CURSOR="$(jq -r '.pageInfo.endCursor // ""' <<<"$LABEL_PAGE")"
-    [[ -n "$LABEL_CURSOR" ]] || break
+    wit_linear_next_cursor "$LABEL_PAGE" || break
+    LABEL_CURSOR="$WIT_LINEAR_CURSOR"
     if ((LABEL_SEEN > WIT_LINEAR_LIST_ITEMS_MAX)); then
       LABEL_TRUNCATED=1
       break

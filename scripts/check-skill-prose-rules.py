@@ -1,11 +1,3 @@
-"""Check shipped SKILL.md files against enforceable prose rules.
-
-Exit codes:
-  0  Clean within scripts/skill-prose-rules-baseline.txt
-  1  Findings or stale/over-counted baseline entries (reported on stderr)
-  2  Environment or usage error (reported on stderr)
-"""
-
 from __future__ import annotations
 
 import json
@@ -15,10 +7,16 @@ import sys
 from pathlib import Path
 from typing import NoReturn, cast
 
-TARGET_RE = re.compile(r"(?<![\w/.-])/([a-z0-9-]+):([a-z0-9-]+)")
-SECTION_RE = re.compile(r"^## (.+?)[ \t]*$")
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
-IF_ENABLED_RE = re.compile(r"\s*\(if enabled\)")
+if str(REPO_ROOT := Path(__file__).resolve().parent.parent) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.lib.skill_markdown import (
+    SECTION_RE,
+    body_lines,
+    open_fence,
+    unguarded_mentions,
+)
+
 BANNED_H2_RE = re.compile(
     r"^##[ \t]+(Boundaries|Siblings|Routing|Handoff|Composition|Integration)[ \t]*$"
 )
@@ -78,39 +76,6 @@ def load_dependencies(manifest: Path) -> set[str]:
     return deps
 
 
-def body_lines(text: str) -> list[tuple[int, str]]:
-    lines = text.splitlines()
-    start = 0
-    if lines and lines[0].strip() == "---":
-        for idx in range(1, len(lines)):
-            if lines[idx].strip() == "---":
-                start = idx + 1
-                break
-    return [(n + 1, lines[n]) for n in range(start, len(lines))]
-
-
-def _scan_optional_mentions(
-    lineno: int,
-    line: str,
-    own: str,
-    plugins: set[str],
-    declared: set[str],
-) -> list[tuple[int, str]]:
-    hits: list[tuple[int, str]] = []
-    for match in TARGET_RE.finditer(line):
-        plugin = match.group(1)
-        if plugin == own or plugin in declared or plugin not in plugins:
-            continue
-        end = match.end()
-        if match.start() > 0 and line[match.start() - 1] == "`":
-            close = line.find("`", end)
-            end = close + 1 if close != -1 else end
-        if not IF_ENABLED_RE.match(line, end):
-            msg = f'optional-plugin mention {match.group(0)} lacks "(if enabled)"'
-            hits.append((lineno, msg))
-    return hits
-
-
 def scan_skill(
     skill_md: Path,
     own: str,
@@ -123,13 +88,11 @@ def scan_skill(
         die(f"cannot read {skill_md}: {err}")
 
     findings: list[tuple[int, str]] = []
-    fenced = False
+    fence = ""
     section: str | None = None
     for lineno, line in body_lines(text):
-        if FENCE_RE.match(line):
-            fenced = not fenced
-            continue
-        if fenced:
+        was_open, fence = fence, open_fence(line, fence)
+        if was_open or fence:
             continue
         sec_match = SECTION_RE.match(line)
         if sec_match is not None:
@@ -159,7 +122,8 @@ def scan_skill(
             findings.append((lineno, msg))
         if section not in ("Next", "Related"):
             findings.extend(
-                _scan_optional_mentions(lineno, line, own, plugins, declared)
+                (lineno, f'optional-plugin mention {target} lacks "(if enabled)"')
+                for target in unguarded_mentions(line, own, plugins, declared)
             )
     return findings
 

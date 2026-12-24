@@ -1,15 +1,14 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { isRemoteVideoInput } from "@melodic/video-digestion/frames/scene-detect";
 import {
   normalizeSpawnPath,
   resolveSpawnInputPath,
   spawnAsync,
 } from "@melodic/video-digestion/shared/process";
 
-const REMOTE_VIDEO_INPUT = /^https?:\/\//i;
-
-/** @typedef {import('@melodic/video-digestion/frames/models').FrameCandidate} FrameCandidate */
+/** @typedef {import('./models.js').FrameCandidate} FrameCandidate */
 
 const DEFAULT_SCALE_FILTER = "1280:-1";
 
@@ -37,8 +36,6 @@ export function formatElapsedMinutes(sec) {
 }
 
 /**
- * Extract PNG frames at explicit timestamps.
- *
  * @param {string} videoPath
  * @param {string} outputDir
  * @param {number[]} timestampsSec
@@ -70,7 +67,7 @@ export async function extractAnchorFrames(
     "-loglevel",
     "error",
     "-y",
-    ...(REMOTE_VIDEO_INPUT.test(inputPath) ? ["-user_agent", "Mozilla/5.0"] : []),
+    ...(isRemoteVideoInput(inputPath) ? ["-user_agent", "Mozilla/5.0"] : []),
   ];
   /** @type {FrameCandidate[]} */
   const frames = [];
@@ -125,7 +122,7 @@ export async function extractAnchorFrames(
       file,
       timestampSec,
       sceneScore: null,
-      isInterval: true,
+      isInterval: false,
     });
   }
 

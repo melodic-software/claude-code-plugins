@@ -16,7 +16,7 @@ const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const { RateLimited, runGh, seamBash } = await import(_pluginUrl("lib/gh-run.mjs").href);
@@ -32,7 +32,7 @@ const DEMOTION_SIGNALS = new Set(["schedule", "dispatch", "read-back"]);
 const DEFAULT_CONVENTION_HOME = "docs/conventions";
 const HELPER_NO_HOME = new Set([1, 4, 5]);
 const HELPER_FAIL = 3;
-const RESOLVER_SCRIPT = fileURLToPath(_pluginUrl("lib/resolve-convention-home.sh"));
+const RESOLVER_SCRIPT = _pluginPath("lib/resolve-convention-home.sh");
 
 const SHA = /^[0-9a-f]{40}$/;
 const MARKER = /^<!-- merge-risk-line head=([0-9a-f]{40})(?: lane=([a-z][a-z0-9-]{0,63}) run=([1-9][0-9]{0,19}))? -->$/;
@@ -114,7 +114,9 @@ export function readRecord(body) {
 }
 
 const ratio = (part, whole) => (whole === 0 ? null : Math.round((part / whole) * 10000) / 10000);
-const empty = () => ({ rated: 0, demotion: 0, demotion_in_range: 0, canary: 0, canary_in_range: 0, revert: 0, any: 0 });
+const COLUMNS = ["rated", "demotion", "demotion_in_range", "canary", "canary_in_range", "revert", "any"];
+const empty = () => Object.fromEntries(COLUMNS.map((k) => [k, 0]));
+const emptyPair = () => ({ true: empty(), false: empty() });
 
 export function compute({ since, until, commits, markers, records }) {
   const markerOf = new Map(markers.map((m) => [m.merge, m]));
@@ -130,29 +132,28 @@ export function compute({ since, until, commits, markers, records }) {
     }
     rated.push({ ...c, demote, lane: marker?.lane ?? null });
   }
-  const hit = (merge, signals) => {
-    const named = records.filter((r) => signals(r.signal));
-    return {
-      alone: named.some((r) => r.range.length === 0 && (r.sha === merge.sha || r.prs.includes(merge.pr))),
-      inRange: named.some((r) => r.range.includes(merge.sha)),
-    };
-  };
+  const demotions = records.filter((r) => DEMOTION_SIGNALS.has(r.signal));
+  const canaries = records.filter((r) => r.signal === "canary");
+  const hit = (merge, named) => ({
+    alone: named.some((r) => r.range.length === 0 && (r.sha === merge.sha || r.prs.includes(merge.pr))),
+    inRange: named.some((r) => r.range.includes(merge.sha)),
+  });
+  const reverts = commits.filter((k) => k.reverts);
   const reverted = (merge) =>
-    commits.some(
+    reverts.some(
       (k) =>
-        k.reverts &&
         k.sha !== merge.sha &&
         k.ct >= merge.ct &&
         (k.reverts.shas.includes(merge.sha) || k.reverts.prs.includes(merge.pr) || k.reverts.subjects.some((s) => s === merge.subject || s === stripOwnRef(merge.subject))),
     );
-  const groups = { true: empty(), false: empty() };
+  const groups = emptyPair();
   const byLane = {};
   for (const merge of rated) {
-    const demotion = hit(merge, (s) => DEMOTION_SIGNALS.has(s));
-    const canary = hit(merge, (s) => s === "canary");
+    const demotion = hit(merge, demotions);
+    const canary = hit(merge, canaries);
     const revert = reverted(merge);
     const targets = [groups[merge.demote]];
-    if (merge.lane) targets.push(((byLane[merge.lane] ??= { true: empty(), false: empty() }))[merge.demote]);
+    if (merge.lane) targets.push((byLane[merge.lane] ??= emptyPair())[merge.demote]);
     for (const g of targets) {
       g.rated += 1;
       g.demotion += demotion.alone;
@@ -174,7 +175,6 @@ export function compute({ since, until, commits, markers, records }) {
   return { min_failures: MIN_FAILURES, rated: rated.length, unrated, groups, compare, by_lane: byLane, without_lane: rated.filter((m) => !m.lane).length };
 }
 
-const COLUMNS = ["rated", "demotion", "demotion_in_range", "canary", "canary_in_range", "revert", "any"];
 const table = (rows) => [`| group | ${COLUMNS.join(" | ")} |`, `|${" --- |".repeat(COLUMNS.length + 1)}`, ...rows.map(([name, g]) => `| ${name} | ${COLUMNS.map((k) => g[k]).join(" | ")} |`)];
 
 export function renderMarkdown(result) {
@@ -211,6 +211,10 @@ const SEARCH = `query($q: String!, $after: String) {
 }`;
 
 const day = (epoch) => new Date(epoch * 1000).toISOString().slice(0, 10);
+export function dayEpoch(text) {
+  const ms = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : NaN;
+  return Number.isFinite(ms) && day(ms / 1000) === text ? ms / 1000 : null;
+}
 const iso = (epoch) => new Date(epoch * 1000).toISOString().replace(".000Z", "Z");
 
 export function searchMergedSlices({
@@ -329,8 +333,9 @@ function parseArgs(argv, now) {
   if (!["json", "md"].includes(opts.format)) throw new UsageError("--format is json or md");
   if (opts.action === "fetch" && !opts.out) throw new UsageError("fetch needs --out FILE");
   const epoch = (d, flag) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new UsageError(`${flag} must be a YYYY-MM-DD date`);
-    return Date.parse(`${d}T00:00:00Z`) / 1000;
+    const seconds = dayEpoch(d);
+    if (seconds === null) throw new UsageError(`${flag} must be a YYYY-MM-DD date`);
+    return seconds;
   };
   opts.until = opts.until ? epoch(opts.until, "--until") + 86400 : Math.floor(now / 1000);
   opts.since = opts.since ? epoch(opts.since, "--since") : Math.floor((opts.until - 84 * 86400) / 86400) * 86400;
@@ -368,4 +373,4 @@ export function main(argv, now = Date.now()) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main(process.argv.slice(2));
+if (existsSync(process.argv[1] ?? "") && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exitCode = main(process.argv.slice(2));

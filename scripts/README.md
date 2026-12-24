@@ -3,10 +3,21 @@
 `scripts/` holds this repository's CI checks, sync scripts, and catalog generators, with their tests
 beside them. This page covers running them before you push.
 
+- [Set up a clone](#set-up-a-clone)
 - [Validate a change](#validate-a-change)
 - [Per-suite time budget in CI](#per-suite-time-budget-in-ci)
 - [Local pre-flight for hygiene gates](#local-pre-flight-for-hygiene-gates)
 - [The check-script contract](#the-check-script-contract)
+- [Artifact retention](#artifact-retention)
+
+## Set up a clone
+
+```shell
+bash scripts/setup-env.sh
+```
+
+It installs the test dependencies, and the git hooks when one is missing
+([shared hooks: setup on a fresh clone](https://github.com/melodic-software/standards/blob/main/components/lefthook/README.md#setup-on-a-fresh-clone)).
 
 ## Validate a change
 
@@ -62,10 +73,11 @@ surviving suite still names (a co-located test left behind, a suite that
 references the dead path) keeps selecting those suites, which are exactly what
 fails loudly if the deletion broke something.
 
-The runner is sequential: parallelizing it measured sublinear (the suites are
-spawn-bound), and several guardrails suites assert wall-clock ceilings that fail
-spuriously under concurrency. Selection is what shortens a run. CI still runs
-everything.
+`--run` alone is sequential. `--jobs N` runs N shell suites at a time, except
+those in [`run-plugin-tests-serial.txt`](run-plugin-tests-serial.txt), which
+assert wall-clock ceilings or probe concurrency and still run one at a time.
+Selection is what shortens a run. On a pull request, CI runs the suites
+[`plan-test-lanes.sh`](plan-test-lanes.sh) selects for the change.
 
 ## Per-suite time budget in CI
 
@@ -82,9 +94,8 @@ Basis, from the shell medians in [`suite-seconds.txt`](suite-seconds.txt) (measu
 
 - 120 s is the work the planner packs into one `test-bash` leg, so a suite
   over it fills a leg on its own.
-- 300 s is a third of the 15 minutes a leg has for its suites: the `test-bash`
-  job's 30-minute `timeout-minutes` in `pr-require-checks.yml`, less the
-  selection trace step's 15-minute limit.
+- 300 s is a sixth of the `test-bash` job's 30-minute `timeout-minutes` in
+  `pr-require-checks.yml`.
 
 A suite that needs more gets a row with its own ceiling in
 [`suite-budget-exceptions.txt`](suite-budget-exceptions.txt),
@@ -104,28 +115,28 @@ Every gate below has a local form.
 |---|---|---|
 | `plugin-options-docs` | `python3 scripts/sync-plugin-options-docs.py --check` | Regenerates from `plugin.json` `userConfig`. Do not hand-edit the README block. |
 | `config-cascade-semantics` | `python3 scripts/sync-config-cascade-semantics.py --check` | Regenerates the glance table from the Implementers rows; run it without `--check` after editing a row. Do not hand-edit the generated block. |
-| `gather-block` | `python3 scripts/sync-gather-block.py --check` | Regenerates each skill's gather-block rule text from `docs/conventions/gather-block/block.md`; run it without `--check` after editing that file. Do not hand-edit a generated block. |
+| `gather-block` | `python3 scripts/sync-gather-block.py --check` | Regenerates each skill's gather-block rule text from `BLOCK_TEXT` in `scripts/sync-gather-block.py`; run it without `--check` after editing `BLOCK_TEXT`. Do not hand-edit a generated block. |
 | `typos` | `typos --config <standards>/_typos.toml` | As the CI composite runs it: the standards org layer's `_typos.toml` is the `--config`, and typos merges in this repository's root `_typos.toml`. |
 | `markdown` | `markdownlint-cli2` | Config: the standards org layer's `.markdownlint-cli2.jsonc`. |
 | `purged-em-dashes` | `scripts/check-purged-em-dashes.sh` | In-repo. |
 | `changelog-parity` | `scripts/check-changelog-parity.sh --check` | In-repo; add `--check-bump origin/main` for the version-bump check. A bare run exits 2 with a usage message. |
 | `shell-portability` | `scripts/check-shell-portability.sh origin/main` | In-repo; `--all` scans the whole tree. A bare run exits 2 with a usage message. |
-| `comment-hygiene` | `bash scripts/check-comment-hygiene.sh origin/main <files>` | In-repo wrapper; fetches the pinned `check-comment-markers` action's own patterns library at the SHA `origin/main`'s workflow pins, so it needs network. File paths are relative to the repository root. |
-| `vocabulary` | `python3 -I scripts/check-vocabulary.py [<files>]` | In-repo; with no files it scans every tracked file, as CI does. Senses and allowlists: `scripts/vocabulary-senses.json`. |
+| `comment-hygiene` | `bash scripts/check-comment-hygiene.sh origin/main <files>` | In-repo wrapper; fetches the `check-comment-markers` action's own patterns library at the `run-checks.yml` ref in `origin/main`'s `.github/workflows/_pr-run-checks.yml`, so it needs network. File paths are relative to the repository root. |
+| `vocabulary` | `python3 -I scripts/check-vocabulary.py [<files>]` | In-repo; with no files it scans every tracked file, as the daily CI run does; on a pull request CI passes the changed files. Senses and allowlists: `scripts/vocabulary-senses.json`. |
 | `machine-specific-paths` | `EXTENSIONS='<extensions>' EXCLUDE='<excludes>' bash <ci-workflows-checkout>/.github/actions/check-machine-paths/check-machine-specific-paths.sh` | Run from the repository root. See [Running `machine-specific-paths` locally](#running-machine-specific-paths-locally). `scripts/check-affected.sh` runs the same scan on the changed files without a `ci-workflows` checkout. |
 | `policy-ratchets` | `node <standards>/components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref origin/main --files <paths>` | Zero-dep CLI from cached `standards`; wired automatically into `scripts/pre-pr-check.sh` and `scripts/check-affected.sh`. |
 | `PR Check Contract` | `scripts/check-pr-contract-local.sh --title "<title>" --body-file <path>` | Runs cached `pr-convention-policy.mjs`, `check-body-sections.sh --contract`, `ci-squash-header-lines.sh` and `ci-follow-ups-marker.sh`. |
 
-`scripts/check-affected.sh` runs the rows that apply to a diff, `typos`, `machine-specific-paths`, `plugin-options-docs`, `changelog-parity`, `comment-hygiene`, `vocabulary` and `markdown` among them, and prints `CI only: <gate>` for every hygiene gate it leaves to CI, the whole-repo scanners included. Its `machine-specific-paths` check repeats the composite's scan and exemptions over `plugins/guardrails/lib/path-detection/machine-path-patterns.sh`, the copy of the patterns file the composite sources, with the `exclude:` pathspecs and any `extensions:` of the workflow step, read from the workflow on each run. `scripts/check-affected-gates.txt` lists each gate and how it is covered.
+`scripts/check-affected.sh` runs the rows that apply to a diff, `typos`, `machine-specific-paths`, `plugin-options-docs`, `changelog-parity`, `comment-hygiene`, `vocabulary` and `markdown` among them, and prints `CI only: <gate>` for every hygiene gate it leaves to CI, the whole-repo scanners included. Its `machine-specific-paths` check repeats the composite's scan and exemptions over `plugins/guardrails/lib/path-detection/machine-path-patterns.sh`, the copy of the patterns file the composite sources, with the `machineSpecificPathsExclude` pathspecs of the branch's `automation.json` that leave out nothing `origin/main` scans. `scripts/check-affected-gates.txt` lists each gate and how it is covered.
 `scripts/aggregate-hygiene-results.sh` consumes CI step outcomes; it does not run the gates.
 
 - **Claim:** every row of the mapping table is a local command; `machine-specific-paths` runs the
-  pinned composite's own entry script.
+  composite's own entry script.
 - **Basis:** the #3522 owner decision (document running the composite's script from a
   `ci-workflows` checkout). Verified: the script runs standalone and needs only `EXTENSIONS` and
   `EXCLUDE`.
-- **Check:** `scripts/check-affected.test.sh` fetches the composite at the pin in
-  `.github/workflows/pr-require-checks.yml` and fails when its `extensions` default or its patterns
+- **Check:** `scripts/check-affected.test.sh` fetches the composite at the `run-checks.yml` ref in
+  `.github/workflows/_pr-run-checks.yml` and fails when its `extensions` default or its patterns
   file differs from what `scripts/check-affected.sh` uses, or when its entry script and
   `scripts/check-affected.sh` disagree on a case.
 
@@ -135,13 +146,13 @@ The gate is a composite in `melodic-software/ci-workflows`. Its entry script run
 sources `machine-path-patterns.sh` from its own directory, so run it in place from a `ci-workflows`
 checkout.
 
-1. In the `Check for machine-specific paths` step of `.github/workflows/pr-require-checks.yml`, read the pinned SHA
-   from the `uses:` line and the `:(exclude)...` pathspecs from the `exclude:` input.
-2. Check out `ci-workflows` at that SHA:
-   `git -C <ci-workflows-checkout> switch --detach <sha>` (or add a worktree at the SHA).
+1. Read the ref from the `run-checks.yml` line of `.github/workflows/_pr-run-checks.yml`, and the
+   `:(exclude)...` pathspecs from `checks.runChecks.machineSpecificPathsExclude` in `automation.json`.
+2. Fetch `ci-workflows` and check it out at that ref:
+   `git -C <ci-workflows-checkout> switch --detach origin/<ref>` (or add a worktree at it).
 3. From the repository root, run the row's command with `EXTENSIONS` set to the action's default,
    `*.cs *.csproj *.json *.jsonc *.js *.jsx *.md *.props *.ps1 *.psm1 *.py *.sh *.slnx *.targets *.tmpl *.toml *.ts *.tsx *.yaml *.yml`,
-   and `EXCLUDE` set to the `exclude:` pathspecs joined by spaces.
+   and `EXCLUDE` set to those pathspecs.
 
 The script uses `git grep` in the current directory: it scans tracked files only, so `git add -N`
 or commit a new file before running. Exit 0 is clean, exit 1 means findings.
@@ -166,7 +177,7 @@ Exits `1` and `2` stay apart because "your tree is wrong" and "I could not
 look" are different answers, and a lane that reads only success or failure
 collapses them into one. This is the mechanical form, for this family, of the
 fail-loud rule in
-[`docs/contracts/liveness-assertion/`](../docs/contracts/liveness-assertion/README.md).
+[`lib/references/liveness-assertion.md`](../lib/references/liveness-assertion.md).
 An environment failure is spelled out rather than left to `set -e`: resolving the
 repo root and sourcing a shared library each end in `|| exit 2`, because `set -e`
 would exit with the failing command's own status and hand the caller a `1` that
@@ -209,7 +220,7 @@ touch.
 
 [`check-artifact-retention.sh`](check-artifact-retention.sh) holds every
 `actions/upload-artifact@` step in `.github/workflows/*.yml`/`*.yaml` and
-`.github/actions/*/action.yml`/`action.yaml` to the days
+every `action.yml`/`action.yaml` under `.github/actions/` to the days
 [`.github/artifact-retention.json`](../.github/artifact-retention.json) names for
 the artifact's family. An upload with no `retention-days` keeps its artifact for
 the repository default, 90 days, and every kept artifact lengthens the listing the
@@ -235,8 +246,8 @@ value records the longest that script returns.
 
 A row's `scan` says whether its uploads are lane or eval artifacts
 `lib/publish-gate.mjs` `scanLeak` clears first. `upload`: each upload follows a
-`.github/actions/scan-upload` step (or ci-workflows' at a full commit SHA) over
-the same path and its `if:` requires that step's clean output, or it reads from
+`melodic-software/ci-workflows/.github/actions/scan-upload@main` step over the
+same path and its `if:` requires that step's clean output, or it reads from
 the read runner's leak-scan output directory and requires leak-scan's clean
 output. `plaintext`: an earlier scan step in the same steps clears the plaintext
 the upload seals. `none`: no scan. A scanned upload without that step is a

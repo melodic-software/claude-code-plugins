@@ -254,7 +254,7 @@ Step 4.5 loads this section. For plans with ≥2 phases. Single-phase plans and 
 
 **Analysis steps:**
 
-1. **File-overlap matrix**. For each phase pair (i, j), check whether their ALLOWED file lists intersect. Zero overlap = parallel-safe candidate
+1. **File-overlap matrix**. For each phase pair (i, j), check whether their ALLOWED file lists intersect. Zero overlap = parallel-safe candidate. Split shared state before serializing: when two phases would write the same file, table or config key, hand each its own file, key range or module, and make them wait on each other only for a rule that has to hold across both writes
 2. **Dependency graph**. Explicit (Phase A produces output Phase B consumes; Phase A's contract change is cited by Phase B's Sanity Check) + implicit (semantic-source-before-mechanical-execution; sweep-before-detector-activation)
 3. **Identify Wave A (parallel-safe set)**. Largest subset with zero file overlap and no inter-phase dependencies
 4. **Identify Wave B+ (sequential)**. Phases blocked by Wave A outputs
@@ -264,7 +264,7 @@ Step 4.5 loads this section. For plans with ≥2 phases. Single-phase plans and 
 8. **Document sequential fallback**. An explicit path back to sequential ordering if parallel orchestration fails (scope-fence violation, concurrent-edit race, an agent reports it cannot complete)
 9. **Assign per-phase execution surface and model**. Give each phase a routing row (`Phase | Surface | Model | Attempts | Basis`), with `Attempts` blank (one attempt) or `multi-shape` per "Per-phase routing table" below: main-session for judgment-heavy or tightly-coupled work, sub-agent worker for mechanical or file-disjoint volume work, agent team for parallel-safe workers that must message each other. Set `Model` per "Per-phase routing table" below: `sonnet` only when every eligibility condition holds, otherwise `opus`, and `frontier` for security-surface work. Route to agent team only when the environment has agent teams enabled (how it is enabled: the pointer in "Composition risks" below); otherwise fall back to sub-agent workers or sequential
 
-**Output:** PLAN.md's `## Execution shape` section, the one place the shape is written: the four-dimension table, the parallelism shape, the per-phase routing table, the scope-fencing tables and the sequential fallback. The user approves the shape at Step 5.
+**Output:** PLAN.md's `## Execution shape` section, the one place the shape is written: the parallelism shape, the per-phase routing table, the scope-fencing tables and the sequential fallback. The user approves the shape at Step 5.
 
 ### Phase file-overlap matrix
 

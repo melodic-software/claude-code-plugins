@@ -11,7 +11,7 @@ const argv = process.argv.slice(2);
 const check = argv.includes("--check");
 const rootFlag = argv.indexOf("--root");
 const root =
-  rootFlag !== -1 ? argv[rootFlag + 1] : join(import.meta.dirname, "..");
+  rootFlag === -1 ? join(import.meta.dirname, "..") : argv[rootFlag + 1];
 if (rootFlag !== -1 && (!root || root.startsWith("--"))) {
   fail(["--root requires a directory argument"]);
 }
@@ -29,7 +29,7 @@ const {
 } = config;
 const {
   REVIEW_PR_MAP = [], REVIEW_PR_MAP_HEADING = "", REVIEW_PR_AUDIENCES = [], REVIEW_PR_POSTS = [],
-  UPSTREAM_RECORDS = [], STAGE_COMMANDS = [],
+  STAGE_COMMANDS = [],
 } = config;
 const stageSlugs = new Set(STAGES.map((s) => s.slug));
 
@@ -51,7 +51,7 @@ for (const plugin of listDirs(join(root, "plugins"))) {
   for (const skill of listDirs(join(root, "plugins", plugin, "skills"))) {
     const path = join(root, "plugins", plugin, "skills", skill, "SKILL.md");
     if (!existsSync(path)) continue;
-    skills.push({ plugin, skill, path, meta: readCheatsheetMeta(path) });
+    skills.push({ key: `${plugin}/${skill}`, plugin, skill, path, meta: readCheatsheetMeta(path) });
   }
 }
 
@@ -146,18 +146,22 @@ function actionWords(hint) {
   return [...new Set(words)];
 }
 
+function sectionLines(lines, heading, nextHeading = /^## /) {
+  const start = lines.findIndex((l) => l.trim() === heading);
+  if (start === -1) return undefined;
+  const end = lines.findIndex((l, j) => j > start && nextHeading.test(l));
+  return lines.slice(start + 1, end === -1 ? undefined : end);
+}
+
 function successorTokens(bodyLines) {
-  const start = bodyLines.findIndex((l) => l.trim() === "## Next");
-  if (start === -1) return [];
-  const end = bodyLines.findIndex((l, j) => j > start && /^#{1,2} /.test(l));
-  const text = bodyLines.slice(start + 1, end === -1 ? undefined : end).join("\n");
+  const text = (sectionLines(bodyLines, "## Next", /^#{1,2} /) ?? []).join("\n");
   const tokens = [...text.matchAll(/(?<![\w./:-])\/([a-z0-9][a-z0-9-]*):([a-z0-9][a-z0-9-]*)/g)]
     .map((m) => `${m[1]}/${m[2]}`);
   return [...new Set(tokens)];
 }
 
 const errors = [];
-const bySkillKey = new Set(skills.map((s) => `${s.plugin}/${s.skill}`));
+const bySkillKey = new Set(skills.map((s) => s.key));
 const pluginDirs = new Set(skills.map((s) => s.plugin));
 
 for (const name of EXCLUDED_PLUGINS.keys()) {
@@ -173,7 +177,7 @@ for (const key of EXCLUDED_SKILLS.keys()) {
 
 const mapped = [];
 for (const s of skills) {
-  const key = `${s.plugin}/${s.skill}`;
+  const { key } = s;
   if (s.meta.values === undefined) {
     errors.push(`${key}: ${s.path} has no YAML frontmatter (line 1 is not ---)`);
     continue;
@@ -221,11 +225,11 @@ for (const s of skills) {
   mapped.push({ ...s, stage, summary, cadence });
 }
 
-const mappedKeys = new Set(mapped.map((s) => `${s.plugin}/${s.skill}`));
+const mappedByKey = new Map(mapped.map((s) => [s.key, s]));
 const mapRows = [];
 for (const row of REVIEW_PR_MAP) {
-  const skill = skills.find((s) => `${s.plugin}/${s.skill}` === row.skill);
-  if (!skill || !mappedKeys.has(row.skill)) {
+  const skill = mappedByKey.get(row.skill);
+  if (!skill) {
     errors.push(`review map: "${row.skill}" is not a listed skill`);
     continue;
   }
@@ -244,16 +248,14 @@ for (const row of REVIEW_PR_MAP) {
 const stageCommands = new Map();
 for (const entry of STAGE_COMMANDS) {
   const id = `stage commands: ${entry.stage}`;
-  const skill = mapped.find((s) => `${s.plugin}/${s.skill}` === entry.skill);
+  const skill = mappedByKey.get(entry.skill);
   if (!stageSlugs.has(entry.stage)) {
     errors.push(`${id} is not a stage in STAGES`);
   } else if (stageCommands.has(entry.stage)) {
     errors.push(`${id} has more than one entry`);
   } else if (!skill) {
     errors.push(`${id} names "${entry.skill}", which is not a listed skill`);
-  } else if (skill.stage !== entry.stage) {
-    errors.push(`${id} names "${entry.skill}", whose workflow-stage is "${skill.stage}"`);
-  } else {
+  } else if (skill.stage === entry.stage) {
     const lines = readFileSync(skill.path, "utf8").split(/\r?\n/);
     const rel = `plugins/${skill.plugin}/skills/${skill.skill}/SKILL.md`;
     const command = `\`/${skill.plugin}:${skill.skill}\``;
@@ -263,7 +265,7 @@ for (const entry of STAGE_COMMANDS) {
       return `${command}: ${claim} ([\`${rel}:${at + 1}\`](../${rel}))`;
     });
     const also = (entry.also ?? []).flatMap(({ when, skill: key }) => {
-      const other = mapped.find((s) => `${s.plugin}/${s.skill}` === key);
+      const other = mappedByKey.get(key);
       if (!other) {
         errors.push(`${id} also names "${key}", which is not a listed skill`);
         return [];
@@ -275,6 +277,8 @@ for (const entry of STAGE_COMMANDS) {
       return [`(${when} \`/${other.plugin}:${other.skill}\`)`];
     });
     stageCommands.set(entry.stage, { command: [command, ...also].join(" "), runs });
+  } else {
+    errors.push(`${id} names "${entry.skill}", whose workflow-stage is "${skill.stage}"`);
   }
 }
 
@@ -291,12 +295,7 @@ const stepHeadings = stepsLines
   .map((l) => l.slice(3).trim());
 const workflowStages = STAGES.filter((s) => s.workflow);
 const spineErrors = [];
-if (stepHeadings.length !== workflowStages.length) {
-  spineErrors.push(
-    `spine drift: ${workflowStages.length} workflow stages in config, ` +
-      `${stepHeadings.length} H2 headings in steps.md`,
-  );
-} else {
+if (stepHeadings.length === workflowStages.length) {
   workflowStages.forEach((s, i) => {
     if (!stepHeadings[i].startsWith(s.heading)) {
       spineErrors.push(
@@ -305,6 +304,11 @@ if (stepHeadings.length !== workflowStages.length) {
       );
     }
   });
+} else {
+  spineErrors.push(
+    `spine drift: ${workflowStages.length} workflow stages in config, ` +
+      `${stepHeadings.length} H2 headings in steps.md`,
+  );
 }
 if (spineErrors.length > 0) fail(spineErrors);
 
@@ -329,11 +333,9 @@ const leadIn = [
   if (!sentence) fail([`${stepsPath} has no sentence starting "${prefix}"`]);
   return sentence;
 });
-const kindsStart = stepsLines.findIndex((l) => l.trim() === `## ${TASK_KINDS_HEADING}`);
-if (kindsStart === -1) fail([`${stepsPath} has no Task kinds table (## ${TASK_KINDS_HEADING})`]);
-const kindsEnd = stepsLines.findIndex((l, j) => j > kindsStart && l.startsWith("## "));
-const kindRows = stepsLines
-  .slice(kindsStart + 1, kindsEnd === -1 ? undefined : kindsEnd)
+const kindsLines = sectionLines(stepsLines, `## ${TASK_KINDS_HEADING}`);
+if (!kindsLines) fail([`${stepsPath} has no Task kinds table (## ${TASK_KINDS_HEADING})`]);
+const kindRows = kindsLines
   .filter((l) => l.trim().startsWith("|"))
   .slice(2)
   .map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
@@ -352,37 +354,13 @@ const kinds = kindRows.map(([kind, enters = "", skips = "", why = ""]) => {
 });
 if (kindErrors.length > 0) fail(kindErrors);
 
-const upstreamBySkill = new Map();
-for (const record of UPSTREAM_RECORDS) {
-  const recordPath = join(root, record.path);
-  const lines = existsSync(recordPath) ? readFileSync(recordPath, "utf8").split(/\r?\n/) : [];
-  const start = lines.findIndex((l) => l.trim() === "## Attribution table");
-  if (start === -1) fail([`upstream record ${record.path} has no ## Attribution table`]);
-  const end = lines.findIndex((l, j) => j > start && l.startsWith("## "));
-  const href = `${record.path.replace(/^docs\//, "")}#attribution-table`;
-  const rows = lines
-    .slice(start + 1, end === -1 ? undefined : end)
-    .filter((l) => l.startsWith("|"))
-    .slice(2);
-  for (const row of rows) {
-    const [upstream = "", ours = ""] = row.replace(/^\|/, "").split(" | ");
-    const name = upstream.match(/`([^`]+)`/)?.[1] ?? upstream.match(/\[([^\]]+)\]/)?.[1];
-    if (!name) continue;
-    for (const m of ours.matchAll(/`([a-z0-9-]+):([a-z0-9-]+)[` ]/g)) {
-      const key = `${m[1]}/${m[2]}`;
-      if (!mappedKeys.has(key)) continue;
-      const link = `[${record.label} \`${name}\`](${href})`;
-      const links = upstreamBySkill.get(key) ?? [];
-      if (!links.includes(link)) links.push(link);
-      upstreamBySkill.set(key, links);
-    }
-  }
-}
-
 const marketplacePath = join(root, ".claude-plugin", "marketplace.json");
 const marketplace = JSON.parse(readFileSync(marketplacePath, "utf8"));
 const installName = new Map(
-  marketplace.plugins.map((p) => [p.source.replace(/^\.\//, "").replace(/^plugins\//, ""), p.name]),
+  marketplace.plugins.map((p) => {
+    const src = typeof p.source === "string" ? p.source : p.source.path;
+    return [src.replace(/^\.\//, "").replace(/^plugins\//, ""), p.name];
+  }),
 );
 for (const s of mapped) {
   if (!installName.has(s.plugin)) {
@@ -406,6 +384,10 @@ function codeCell(text) {
   return text ? `\`${text.split("|").join("\\|")}\`` : "";
 }
 
+function skillLink(plugin, skill) {
+  return `[\`/${plugin}:${skill}\`](../plugins/${plugin}/skills/${skill}/SKILL.md)`;
+}
+
 const sections = [];
 const toc = [];
 const renderedStages = new Set();
@@ -418,19 +400,18 @@ for (const stage of STAGES) {
   toc.push(`- [${stage.heading}](#${slugify(stage.heading)})`);
   const operator = stage.slug === "operator";
   const header = operator
-    ? "| Skill | Plugin | Cadence | What it does | Actions | Arguments | Upstream | Next |\n" +
-      "| --- | --- | --- | --- | --- | --- | --- | --- |"
-    : "| Skill | Plugin | What it does | Actions | Arguments | Upstream | Next |\n" +
-      "| --- | --- | --- | --- | --- | --- | --- |";
+    ? "| Skill | Plugin | Cadence | What it does | Actions | Arguments | Next |\n" +
+      "| --- | --- | --- | --- | --- | --- | --- |"
+    : "| Skill | Plugin | What it does | Actions | Arguments | Next |\n" +
+      "| --- | --- | --- | --- | --- | --- |";
   const body = rows
     .map((s) => {
-      const link = `[\`/${s.plugin}:${s.skill}\`](../plugins/${s.plugin}/skills/${s.skill}/SKILL.md)`;
+      const link = skillLink(s.plugin, s.skill);
       const id = `\`${installName.get(s.plugin)}\``;
       const actions = s.meta.actions.map((a) => `\`${a}\``).join(", ");
       const args = codeCell(s.meta.argumentHint ?? "");
-      const upstream = (upstreamBySkill.get(`${s.plugin}/${s.skill}`) ?? []).join(", ");
       const next = s.meta.successors.map((t) => `\`/${t.replace("/", ":")}\``).join(", ");
-      const tail = `${actions} | ${args} | ${upstream} | ${next} |`;
+      const tail = `${actions} | ${args} | ${next} |`;
       return operator
         ? `| ${link} | ${id} | ${s.cadence} | ${cell(s.summary)} | ${tail}`
         : `| ${link} | ${id} | ${cell(s.summary)} | ${tail}`;
@@ -467,7 +448,7 @@ if (mapRows.length > 0) {
   toc.push(`- [${REVIEW_PR_MAP_HEADING}](#${slugify(REVIEW_PR_MAP_HEADING)})`);
   const rows = mapRows
     .map((r) => {
-      const link = `[\`/${r.plugin}:${r.name}\`](../plugins/${r.plugin}/skills/${r.name}/SKILL.md)`;
+      const link = skillLink(r.plugin, r.name);
       return `| ${link} | ${cell(r.job)} | ${r.audience.join(", ")} | ${r.posts} |`;
     })
     .join("\n");

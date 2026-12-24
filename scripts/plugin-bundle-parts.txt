@@ -1,0 +1,14 @@
+# Companion parts bundled alongside canonical entries in scripts/plugin-bundles.d/*.txt (ADR 0156).
+# Format: <canonical> <part>
+
+lib/git-hooks/install.mjs lib/git-hooks/common.mjs
+lib/git-hooks/install.mjs lib/git-hooks/detection.mjs
+lib/git-hooks/install.mjs lib/git-hooks/dispatcher.mjs
+lib/git-hooks/install.mjs lib/git-hooks/machine.mjs
+lib/git-hooks/install.mjs lib/git-hooks/manifest.mjs
+lib/git-hooks/install.mjs lib/git-hooks/refresh.mjs
+lib/git-hooks/install.mjs lib/git-hooks/remote.mjs
+lib/git-hooks/install.mjs lib/git-hooks/retirement.mjs
+docs/contracts/ecosystem-resolution/generic-resolution.md docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+lib/docs-cache.sh lib/docs-cache-sections.awk
+plugins/testing/skills/audit/scripts/cant-fail-scan.sh plugins/testing/skills/audit/scripts/findings-json.awk

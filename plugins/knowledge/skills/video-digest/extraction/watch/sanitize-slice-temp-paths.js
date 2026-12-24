@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Replace absolute temp paths in slice artifacts with {tmp} placeholders.
- *
- * Usage: node watch/sanitize-slice-temp-paths.js <slice-dir>
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -17,8 +12,6 @@ import { readJsonFile, writeJsonFile } from "../lib/watch-frame-index.js";
 import { watchStatePath } from "./watch-state.js";
 
 /**
- * Drop the absolute `path` field from a frame/sheet record.
- *
  * @param {Record<string, unknown>} record
  * @returns {Record<string, unknown>}
  */

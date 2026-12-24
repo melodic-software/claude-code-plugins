@@ -1,0 +1,3 @@
+{
+  "exemptPathsPattern": "^(?:\\.github/workflows/actions\\.lock|\\.github/workflows/maintenance-scan-codeql\\.yml|\\.github/workflows/pr-automerge-dependabot(?:-hosted)?\\.yml|\\.github/standards/.+|docs/(?:adr|contracts|conventions)/.+|\\.(?:editorconfig|gitattributes|node-version|shellcheckrc|golangci\\.yml|markdownlint-cli2\\.jsonc)|ruff\\.toml)$"
+}

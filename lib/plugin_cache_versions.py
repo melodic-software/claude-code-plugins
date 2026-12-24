@@ -1,19 +1,3 @@
-"""Shared Claude Code install-tree layout, guarded reads, and plugin cache inspection.
-
-Claude Code records every installed plugin in ``plugins/installed_plugins.json``,
-keeps each cached version under ``plugins/cache/<marketplace>/<plugin>/<version>``,
-and stages git clones under ``plugins/cache/temp_git_*``. A version no
-``installPath`` names is orphaned: Claude Code stamps it with a ``.orphaned_at``
-marker (epoch milliseconds) and removes it after a window.
-
-This module is pure and read-only. Callers may pass either a ``GuardedTextReader``
-or any ``Reader`` callable ``(relpath) -> str`` so each caller keeps its own read
-policy. Zero cross-imports with ``lib/claude_projects.py``.
-
-Python 3.11+, standard library only. The plugin copies are generated from
-lib/plugin_cache_versions.py (scripts/shared-copies.txt).
-"""
-
 from __future__ import annotations
 
 import datetime as dt
@@ -48,7 +32,7 @@ SWEPT = "product-managed-swept"
 KEPT = "product-managed-kept"
 SESSION_SCOPED = "product-managed-session-scoped"
 AUTHORED = "authored"
-SECRET = "secret"  # noqa: S105  # surface classification label, not a credential
+SECRET = "secret"  # noqa: S105  # false-positive: surface classification label, not a credential
 UNCLASSIFIED = "unclassified"
 
 NEVER_READ_GLOBS: tuple[str, ...] = (
@@ -73,6 +57,7 @@ SURFACE_TABLE: dict[str, tuple[str, str]] = {
     "uploads": (SWEPT, "Uploads; see claude-directory#cleaned-up-automatically"),
     "dev-mods": (SWEPT, "Mods; see claude-directory#cleaned-up-automatically"),
     "usage-data": (SWEPT, "Usage data; see claude-directory#cleaned-up-automatically"),
+    "child-logs": (SWEPT, "Per-session logs from claude remote-control"),
     "session-env": (SWEPT, "Per-session environment metadata"),
     "tasks": (SWEPT, "Per-session task lists"),
     "shell-snapshots": (
@@ -102,6 +87,10 @@ SURFACE_TABLE: dict[str, tuple[str, str]] = {
         KEPT,
         "Cached server-managed settings for your organization",
     ),
+    "remote-settings-consent.json": (
+        KEPT,
+        "Server-managed settings consent; see claude-directory#kept-until-you-delete-them",
+    ),
     "policy-limits.json": (
         KEPT,
         "Cached feature policy settings for your organization",
@@ -113,7 +102,7 @@ SURFACE_TABLE: dict[str, tuple[str, str]] = {
     ),
     "remote": (
         KEPT,
-        "Remote session state; see claude-directory#state-files-to-keep",
+        "Claude Desktop's SSH-session install; see desktop-ssh-admin#what-claude-desktop-puts-on-a-remote-machine",
     ),
     "sessions": (
         SESSION_SCOPED,
@@ -145,7 +134,7 @@ SURFACE_TABLE: dict[str, tuple[str, str]] = {
 
 
 class SecretReadRefusedError(RuntimeError):
-    """Raised when a guarded reader is asked to read a secret or unallowlisted file."""
+    pass
 
 
 SecretReadRefused = SecretReadRefusedError
@@ -159,7 +148,6 @@ def _normalize_relpath(relpath: str) -> str:
 
 
 def is_never_read(relpath: str) -> bool:
-    """True when ``relpath`` (POSIX-style, relative to the Claude root) is secret-bearing."""
     rel = _normalize_relpath(relpath)
     return any(fnmatch.fnmatchcase(rel, pat) for pat in NEVER_READ_GLOBS) or any(
         fnmatch.fnmatchcase(PurePosixPath(rel).name, pat) for pat in NEVER_READ_GLOBS
@@ -172,14 +160,11 @@ def resolve_claude_dir(
     env: Mapping[str, str] | None = None,
     home: Path | None = None,
 ) -> Path:
-    """Resolve the Claude Code config directory: explicit > CLAUDE_CONFIG_DIR > ~/.claude."""
     return resolve_claude_config_dir(explicit, env=env, home=home)
 
 
 @runtime_checkable
 class GuardedTextReader(Protocol):
-    """Strict UTF-8, bounded, secret-refusing text reader over a Claude config tree."""
-
     def read_text(self, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str: ...
 
     def __call__(self, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str: ...
@@ -192,9 +177,22 @@ def _validate_safe_relpath(relpath: str) -> str:
     return rel
 
 
-class FsGuardedTextReader:
-    """Strict UTF-8 filesystem reader enforcing NEVER_READ_GLOBS, symlink refusal, and a size cap."""
+def _allowed(rel: str, allowlist: frozenset[str], globs: tuple[str, ...]) -> bool:
+    return rel in allowlist or any(fnmatch.fnmatchcase(rel, pat) for pat in globs)
 
+
+def _read_regular_text(
+    root: Path, relpath: str, symlink_ok: frozenset[str], cap: int
+) -> str:
+    rel = _validate_safe_relpath(_normalize_relpath(relpath))
+    path = root / rel
+    if rel not in symlink_ok and (path.is_symlink() or not path.is_file()):
+        raise OSError(f"{relpath} is not a regular file")
+    with path.open(encoding="utf-8", errors="strict") as fh:
+        return fh.read(cap)
+
+
+class FsGuardedTextReader:
     def __init__(
         self,
         root: Path,
@@ -209,26 +207,17 @@ class FsGuardedTextReader:
         self.limit = limit
 
     def read_text(self, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str:
-        rel = _normalize_relpath(relpath)
-        if is_never_read(rel):
+        if is_never_read(relpath):
             raise SecretReadRefused(relpath)
-        rel = _validate_safe_relpath(rel)
-        path = self.root / rel
-        if rel not in self.allow_symlink_paths and (
-            path.is_symlink() or not path.is_file()
-        ):
-            raise OSError(f"{relpath} is not a regular file")
-        cap = min(limit, self.limit)
-        with path.open(encoding="utf-8", errors="strict") as fh:
-            return fh.read(cap)
+        return _read_regular_text(
+            self.root, relpath, self.allow_symlink_paths, min(limit, self.limit)
+        )
 
     def __call__(self, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str:
         return self.read_text(relpath, limit=limit)
 
 
 class AllowlistGuardedReader:
-    """Strict UTF-8 reader enforcing NEVER_READ_GLOBS, an explicit allowlist+globs, symlink refusal, and cap."""
-
     def __init__(
         self,
         root: Path,
@@ -245,22 +234,15 @@ class AllowlistGuardedReader:
         self.on_open = on_open
 
     def may_read(self, relpath: str) -> bool:
-        rel = _normalize_relpath(relpath)
-        return rel in self.allowlist or any(
-            fnmatch.fnmatchcase(rel, pat) for pat in self.globs
-        )
+        return _allowed(_normalize_relpath(relpath), self.allowlist, self.globs)
 
     def read_text(self, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str:
         rel = _normalize_relpath(relpath)
         if is_never_read(rel) or not self.may_read(rel):
             raise SecretReadRefused(relpath)
-        rel = _validate_safe_relpath(rel)
-        path = self.root / rel
-        if rel not in self.allowlist and (path.is_symlink() or not path.is_file()):
-            raise OSError(f"{relpath} is not a regular file")
-        cap = min(limit, self.limit)
-        with path.open(encoding="utf-8", errors="strict") as fh:
-            text = fh.read(cap)
+        text = _read_regular_text(
+            self.root, relpath, self.allowlist, min(limit, self.limit)
+        )
         if self.on_open is not None:
             self.on_open(rel)
         return text
@@ -270,8 +252,6 @@ class AllowlistGuardedReader:
 
 
 class InMemoryTextReader:
-    """Hermetic strict UTF-8 in-memory reader enforcing NEVER_READ_GLOBS and optional allowlist."""
-
     def __init__(
         self,
         files: Mapping[str, str | bytes],
@@ -290,11 +270,7 @@ class InMemoryTextReader:
         self.limit = limit
 
     def _may_read(self, rel: str) -> bool:
-        if self._allowlist is None:
-            return True
-        return rel in self._allowlist or any(
-            fnmatch.fnmatchcase(rel, pat) for pat in self._globs
-        )
+        return self._allowlist is None or _allowed(rel, self._allowlist, self._globs)
 
     def read_text(self, relpath: str, limit: int = DEFAULT_READ_LIMIT) -> str:
         rel = _normalize_relpath(relpath)
@@ -311,21 +287,7 @@ class InMemoryTextReader:
         return self.read_text(relpath, limit=limit)
 
 
-def _as_reader(read: Reader | GuardedTextReader) -> Reader:
-    if isinstance(read, GuardedTextReader):
-        return read.read_text
-    return read
-
-
 class Registry(NamedTuple):
-    """What the registry says about this cache.
-
-    ``doubt`` is empty when the registry can vouch for the cache. Otherwise it
-    says why not, and no version may be called unreferenced: a missing registry
-    is not evidence that every directory is orphaned. ``foreign`` marks the case
-    where the registry parsed but none of its paths lies under this cache.
-    """
-
     referenced: frozenset[Path]
     installs: bool
     doubt: str
@@ -333,8 +295,6 @@ class Registry(NamedTuple):
 
 
 class CachePathKind(NamedTuple):
-    """Structural classification of a path inside ``plugins/cache/``."""
-
     kind: str
     temp_dir: str | None = None
     marketplace: str | None = None
@@ -343,8 +303,6 @@ class CachePathKind(NamedTuple):
 
 
 class CacheVersionEntry(NamedTuple):
-    """One depth-3 ``plugins/cache/<marketplace>/<plugin>/<version>`` directory."""
-
     marketplace: str
     plugin: str
     version: str
@@ -355,40 +313,25 @@ class CacheVersionEntry(NamedTuple):
 
 
 class TempGitEntry(NamedTuple):
-    """One depth-1 ``plugins/cache/temp_git_*`` staging clone directory."""
-
     name: str
     path: Path
     relpath: str
 
 
 class PluginCacheInspection(NamedTuple):
-    """Complete read-only inspection of ``<claude_dir>/plugins/cache/``."""
-
     registry: Registry
     versions: tuple[CacheVersionEntry, ...]
     temp_git_dirs: tuple[TempGitEntry, ...]
 
 
 def classify_cache_relpath(relpath: str) -> CachePathKind:
-    """Classify a root-relative or cache-relative path under ``plugins/cache/``.
-
-    Separates depth-1 ``plugins/cache/temp_git_*`` staging directories (and all
-    nested paths beneath them, such as ``.git/objects/pack``) from depth-3
-    ``plugins/cache/<marketplace>/<plugin>/<version>`` entries.
-    """
-    rel = _normalize_relpath(relpath).strip("/")
-    if not rel:
-        return CachePathKind("other")
-    parts = rel.split("/")
+    parts = _normalize_relpath(relpath).strip("/").split("/")
     if parts[0] == "plugins":
         if len(parts) < 3 or parts[1] != "cache":
             return CachePathKind("other")
         sub = parts[2:]
     else:
         sub = parts
-    if not sub:
-        return CachePathKind("other")
     if sub[0].startswith(TEMP_GIT_PREFIX):
         return CachePathKind("temp-git", temp_dir=sub[0])
     if len(sub) >= 3:
@@ -402,7 +345,6 @@ def classify_cache_relpath(relpath: str) -> CachePathKind:
 
 
 def install_paths(data: object) -> list[str]:
-    """Every ``installPath`` in the parsed registry, whatever scope or project entry holds it."""
     if isinstance(data, dict):
         own = data.get("installPath")
         found = [own] if isinstance(own, str) else []
@@ -424,14 +366,9 @@ def load_registry(
     root: Path,
     label: str = INSTALLED_PLUGINS,
 ) -> Registry:
-    """Read the registry under ``root`` and resolve the paths it references.
-
-    ``label`` names the registry in ``doubt``.
-    """
-    read_fn = _as_reader(read)
     cache = root / "plugins" / "cache"
     try:
-        data: Any = json.loads(read_fn(INSTALLED_PLUGINS))
+        data: Any = json.loads(read(INSTALLED_PLUGINS))
     except (OSError, ValueError) as exc:
         return Registry(
             frozenset(), False, f"{label} unreadable ({type(exc).__name__})", False
@@ -454,10 +391,8 @@ def orphan_marker(
     version_rel: str,
     now: float,
 ) -> dict[str, Any] | None:
-    """The age of a version's ``.orphaned_at`` marker, or None when it is missing or unparsable."""
-    read_fn = _as_reader(read)
     try:
-        epoch = int(read_fn(f"{version_rel}/.orphaned_at").strip()) / 1000
+        epoch = int(read(f"{version_rel}/.orphaned_at").strip()) / 1000
         age = (now - epoch) / _DAY
         return {
             "orphaned_at": dt.datetime.fromtimestamp(epoch, dt.timezone.utc).isoformat(
@@ -487,7 +422,6 @@ def inspect_plugin_cache(
     *,
     label: str = INSTALLED_PLUGINS,
 ) -> PluginCacheInspection:
-    """Inspect ``plugins/cache/``, separating depth-1 ``temp_git_*`` dirs from depth-3 versions."""
     cache = claude_dir / "plugins" / "cache"
     temp_git_dirs: list[TempGitEntry] = []
     version_dirs: list[tuple[str, str, str, Path]] = []
@@ -511,8 +445,7 @@ def inspect_plugin_cache(
     if not version_dirs:
         return PluginCacheInspection(empty_registry, (), tuple(temp_git_dirs))
 
-    read_fn = _as_reader(read)
-    registry = load_registry(read_fn, claude_dir, label=label)
+    registry = load_registry(read, claude_dir, label=label)
     entries: list[CacheVersionEntry] = []
     for marketplace, plugin, version, path in version_dirs:
         rel = f"plugins/cache/{marketplace}/{plugin}/{version}"
@@ -524,7 +457,7 @@ def inspect_plugin_cache(
             marker = None
         else:
             status = "unreferenced"
-            marker = orphan_marker(read_fn, rel, now)
+            marker = orphan_marker(read, rel, now)
         entries.append(
             CacheVersionEntry(
                 marketplace=marketplace,

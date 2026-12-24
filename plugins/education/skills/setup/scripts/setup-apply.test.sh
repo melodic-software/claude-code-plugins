@@ -13,7 +13,7 @@ SUT="$HERE/setup-apply.mjs"
 READER="$HERE/../../explain/scripts/parse-concern-value.sh"
 REL="docs/conventions/education.yaml"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 fails=0
@@ -30,7 +30,7 @@ expect() {
 
 repo_new() {
   local d
-  d="$(mktemp -d "$TMP/repo.XXXXXX")"
+  d="$(mktemp -d "$TMP/repo.XXXXXX")" || exit 2
   git -C "$d" init -q
   printf '%s\n' "$d"
 }
@@ -43,9 +43,13 @@ run() {
   OUT="$(node "$SUT" --root "$r" "$@" 2>&1)"
   CODE=$?
 }
+out_has() {
+  local want
+  for want; do [[ "$OUT" == *"$want"* ]] || return 1; done
+}
 one_line() { [[ "$(printf '%s\n' "$OUT" | wc -l)" -eq 1 && "$OUT" != *"    at "* ]]; }
 
-repo="$(repo_new)"
+repo="$(repo_new)" || exit 2
 f="$repo/$REL"
 run "$repo" explain_starting_rung=peer
 expect 'a fresh write exits 0' test "$CODE" -eq 0
@@ -59,21 +63,21 @@ run "$repo" explain_starting_rung=peer
 expect 'an unchanged value reports already configured' test "$CODE" -eq 0 -a "$(cat "$f")" = "$before"
 [[ "$OUT" == *"already configured"* ]] || bad 'already configured message'
 
-repo="$(repo_new)"
+repo="$(repo_new)" || exit 2
 f="$repo/$REL"
 mkdir -p "$repo/docs/conventions"
 printf '# chosen by the team\nexplain_starting_rung: plain\n' >"$f"
 run "$repo" explain_starting_rung=peer
 expect 'a change to an existing file exits 3 without --yes' test "$CODE" -eq 3
-if [[ "$OUT" == *"-explain_starting_rung: plain"* && "$OUT" == *"+explain_starting_rung: peer"* ]]; then ok 'the refusal prints the diff'; else bad 'the refusal prints the diff'; fi
+expect 'the refusal prints the diff' out_has '-explain_starting_rung: plain' '+explain_starting_rung: peer'
 expect 'the file is untouched without --yes' test "$(cat "$f")" = $'# chosen by the team\nexplain_starting_rung: plain'
 run "$repo" --yes explain_starting_rung=peer
 expect 'with --yes the change is written and the comment kept' test "$CODE" -eq 0 -a "$(settings "$f")" = $'# chosen by the team\nexplain_starting_rung: peer'
 
-repo="$(repo_new)"
+repo="$(repo_new)" || exit 2
 run "$repo" explain_starting_rung=expert
 expect 'a value outside plain and peer exits 1' test "$CODE" -eq 1
-if [[ "$OUT" == *"explain_starting_rung=expert"* ]]; then ok 'the refusal names the key and value'; else bad 'the refusal names the key and value'; fi
+expect 'the refusal names the key and value' out_has 'explain_starting_rung=expert'
 run "$repo" explain_starting_rung=
 expect 'an empty value on the command line exits 1' test "$CODE" -eq 1
 run "$repo" quiz_policy=always
@@ -84,7 +88,7 @@ expect 'none of the refusals created docs/' test ! -e "$repo/docs"
 
 shape() {
   local label="$1" want="$2" content="$3" r file before
-  r="$(repo_new)"
+  r="$(repo_new)" || exit 2
   file="$r/$REL"
   mkdir -p "$r/docs/conventions"
   printf '%s' "$content" >"$file"
@@ -116,67 +120,67 @@ shape 'a value outside the list' replace $'explain_starting_rung: expert\n'
 shape 'an unknown key set twice' refuse $'explain_starting_rung: plain\nverbosity: high\nverbosity: low\n'
 shape 'an unknown key holding a map' refuse $'explain_starting_rung: plain\nverbosity: {a: b}\n'
 
-repo="$(repo_new)"
+repo="$(repo_new)" || exit 2
 mkdir -p "$repo/docs/conventions"
 printf 'explain_starting_rung: plain\nverbosity: high\n' >"$repo/$REL"
 run "$repo" --check
 expect '--check on an unknown key exits 1' test "$CODE" -eq 1
 expect '--check names the unknown key in one WARN' test "$(grep -c 'WARN.*key verbosity is not in the schema' <<<"$OUT")" -eq 1
-if [[ "$OUT" == *"PASS explain_starting_rung: plain"* ]]; then ok '--check keeps the valid key beside an unknown one'; else bad '--check keeps the valid key beside an unknown one'; fi
+expect '--check keeps the valid key beside an unknown one' out_has 'PASS explain_starting_rung: plain'
 run "$repo" --yes explain_starting_rung=peer
 expect 'apply beside an unknown key exits 0 and keeps its line' test "$CODE" -eq 0 -a "$(settings "$repo/$REL")" = $'explain_starting_rung: peer\nverbosity: high'
 expect 'apply names the unknown key in one warning' test "$(grep -c 'WARN.*key verbosity is not in the schema' <<<"$OUT")" -eq 1
 
-repo="$(repo_new)"
-outside="$(mktemp -d "$TMP/outside.XXXXXX")"
+repo="$(repo_new)" || exit 2
+outside="$(mktemp -d "$TMP/outside.XXXXXX")" || exit 2
 mkdir -p "$repo/docs"
 ln -s "$outside" "$repo/docs/conventions"
 run "$repo" explain_starting_rung=peer
 expect 'a symlinked docs/conventions is refused and nothing lands outside' test "$CODE" -eq 1 -a -z "$(ls -A "$outside")"
 
-repo="$(repo_new)"
-outside="$(mktemp -d "$TMP/outside.XXXXXX")"
+repo="$(repo_new)" || exit 2
+outside="$(mktemp -d "$TMP/outside.XXXXXX")" || exit 2
 printf 'explain_starting_rung: plain\n' >"$outside/education.yaml"
 mkdir -p "$repo/docs/conventions"
 ln -s "$outside/education.yaml" "$repo/$REL"
 run "$repo" --yes explain_starting_rung=peer
 expect 'a symlinked target is refused and its referent is untouched' test "$CODE" -eq 1 -a "$(cat "$outside/education.yaml")" = 'explain_starting_rung: plain'
 
-repo="$(repo_new)"
-outside="$(mktemp -d "$TMP/outside.XXXXXX")"
+repo="$(repo_new)" || exit 2
+outside="$(mktemp -d "$TMP/outside.XXXXXX")" || exit 2
 printf 'explain_starting_rung: plain\n' >"$outside/shared.yaml"
 mkdir -p "$repo/docs/conventions"
 ln "$outside/shared.yaml" "$repo/$REL"
 run "$repo" --yes explain_starting_rung=peer
 expect 'a hard-linked target is refused and the other link is untouched' test "$CODE" -eq 1 -a "$(cat "$outside/shared.yaml")" = 'explain_starting_rung: plain'
-if [[ "$OUT" == *"hard link"* ]]; then ok 'the hard-link refusal says so'; else bad 'the hard-link refusal says so'; fi
+expect 'the hard-link refusal says so' out_has 'hard link'
 
-repo="$(repo_new)"
-outside="$(mktemp -d "$TMP/outside.XXXXXX")"
+repo="$(repo_new)" || exit 2
+outside="$(mktemp -d "$TMP/outside.XXXXXX")" || exit 2
 mkdir -p "$repo/docs/conventions"
 ln -s "$outside/landed.yaml" "$repo/docs/conventions/.education.yaml.tmp"
 run "$repo" explain_starting_rung=peer
 expect 'a link at the temp path is refused' test "$CODE" -eq 1
-if one_line; then ok 'the temp-path refusal is one line'; else bad 'the temp-path refusal is one line'; fi
+expect 'the temp-path refusal is one line' one_line
 expect 'nothing lands through the temp-path link' test ! -e "$outside/landed.yaml" -a ! -e "$repo/$REL"
 expect 'the planted link is left in place' test -L "$repo/docs/conventions/.education.yaml.tmp"
 
-repo="$(repo_new)"
+repo="$(repo_new)" || exit 2
 mkdir -p "$repo/$REL"
 run "$repo" --yes explain_starting_rung=peer
 expect 'a directory at the target path is refused' test "$CODE" -eq 1
-if one_line; then ok 'that refusal is one line with no stack trace'; else bad 'that refusal is one line with no stack trace'; fi
+expect 'that refusal is one line with no stack trace' one_line
 run "$repo" --check
 expect '--check on a directory at the target path is refused' test "$CODE" -eq 1
-if one_line; then ok 'the --check refusal is one line'; else bad 'the --check refusal is one line'; fi
+expect 'the --check refusal is one line' one_line
 
-repo="$(repo_new)"
+repo="$(repo_new)" || exit 2
 printf 'a file\n' >"$repo/docs"
 run "$repo" explain_starting_rung=peer
 expect 'docs as a file is refused and left as it was' test "$CODE" -eq 1 -a "$(cat "$repo/docs")" = 'a file'
-if one_line; then ok 'the docs-as-file refusal is one line'; else bad 'the docs-as-file refusal is one line'; fi
+expect 'the docs-as-file refusal is one line' one_line
 
-repo="$(repo_new)"
+repo="$(repo_new)" || exit 2
 run "$repo" --check
 expect '--check on a missing file exits 0' test "$CODE" -eq 0
 if [[ "$OUT" == INFO*absent* ]]; then ok '--check reports the file absent'; else bad '--check reports the file absent'; fi
@@ -196,12 +200,12 @@ CODE=$?
 expect 'outside a git working tree without --root exits 2' test "$CODE" -eq 2
 
 VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${HERE%/*/*/*}/.claude-plugin/plugin.json")"
-repo="$(repo_new)"
+repo="$(repo_new)" || exit 2
 run "$repo" explain_starting_rung=peer
 record="$(grep -v '^# ' "$repo/docs/conventions/education.yaml")"
 record_ok=0
 [[ "$CODE" -eq 0 && "$record" == $'written_against: education@'"$VERSION"$'\nexplain_starting_rung: peer\nprovenance:\n  explain_starting_rung: chosen'* ]] && record_ok=1
-repo="$(repo_new)"
+repo="$(repo_new)" || exit 2
 run "$repo" --default explain_starting_rung
 default_ok=0
 [[ "$CODE" -eq 0 && "$(grep -c '^  explain_starting_rung: default$' "$repo/docs/conventions/education.yaml")" -eq 1 ]] && default_ok=1

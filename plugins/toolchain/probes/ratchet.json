@@ -10,7 +10,6 @@
     "review:explain-change",
     "review:fanout",
     "review:quality-gate",
-    "review:code-review",
     "review:security-review"
   ],
   "queries": [

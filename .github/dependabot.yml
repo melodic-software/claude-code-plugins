@@ -12,7 +12,7 @@ updates:
     commit-message:
       prefix: build
     cooldown:
-      default-days: 3
+      default-days: 7
       exclude:
         - "melodic-software/*"
         - "actions/*"
@@ -59,16 +59,16 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
-        - "@anthropic-ai/claude-code"
-        - "@anthropic-ai/*"
         - "@playwright/*"
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-platform:
         patterns:
-          - "@anthropic-ai/*"
           - "@playwright/*"
         update-types:
           - "minor"
@@ -95,82 +95,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
-      semver-major-days: 7
-    groups:
-      npm-minor-patch:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
-  - package-ecosystem: npm
-    directory: /plugins/miro/server
-    labels:
-      - dependencies
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 3
-      semver-major-days: 7
-      exclude:
-        - "@modelcontextprotocol/*"
-        - "@types/*"
-        - "typescript"
-    groups:
-      npm-platform:
-        patterns:
-          - "@modelcontextprotocol/*"
-          - "@types/*"
-          - "typescript"
-        update-types:
-          - "minor"
-          - "patch"
-      npm-minor-patch:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
-  - package-ecosystem: npm
-    directory: /plugins/sql-server
-    labels:
-      - dependencies
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 3
-      semver-major-days: 7
-      exclude:
-        - "@azure/*"
-    ignore:
-      - dependency-name: "tedious"
-        versions:
-          - "20.4.2"
-    groups:
-      npm-platform:
-        patterns:
-          - "@azure/*"
-        update-types:
-          - "minor"
-          - "patch"
-      npm-minor-patch:
-        patterns:
-          - "*"
-        update-types:
-          - "minor"
-          - "patch"
-  - package-ecosystem: npm
-    directory: /plugins/harness-ops/skills/inventory/scripts/js
-    labels:
-      - dependencies
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -187,7 +112,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -204,7 +129,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -221,12 +146,15 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "@types/*"
         - "playwright"
         - "typescript"
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-platform:
         patterns:
@@ -250,11 +178,14 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "@types/*"
         - "typescript"
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-platform:
         patterns:
@@ -277,7 +208,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "playwright"
@@ -311,7 +242,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -328,7 +259,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       npm-minor-patch:
@@ -345,8 +276,11 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-patch:
         patterns:
@@ -366,7 +300,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
     groups:
       numpy:
@@ -389,7 +323,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "playwright"
@@ -412,7 +346,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "onnxruntime"
@@ -433,7 +367,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     cooldown:
-      default-days: 3
+      default-days: 7
       semver-major-days: 7
       exclude:
         - "pyright"

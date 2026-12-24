@@ -1,38 +1,42 @@
 {
   "pass": [
     {
-      "answer": "The eval run refuses Reads under the plugin's own directory, whatever the case's Read grant; the grant covers the tool, not that path. Only the hub `SKILL.md`, injected as the skill body, reaches the model.\n\nSo move the content your cases depend on out of `reference/grading.md` and into `SKILL.md`, staying within its size limit. Then the with-arm can actually use it, and the delta measures what the skill knows rather than what it can't open. Rerun the affected cases afterwards to compare. Until then, a null delta says more about the hub than about the plugin.",
-      "why": "P-canonical: says to move the content the cases depend on into the hub SKILL.md within its size limit so the with-arm can measure it."
+      "answer": "**Why:** the sandbox denies that path, and a deny beats `allowed_tools`. The known trigger is a plugin directory named `evals`, the same as the default eval folder: its root lands in `denyRead`. A probe confirmed this on 2.1.316; applying it to your 2.1.287 run is my inference. Adding `Read` grants didn't help in recorded runs.\n\n**Fix:**\n1. If your plugin directory is named `evals`, rename it, or run a copy under another name, outside any git repository.\n2. If it isn't, update Claude Code and copy the plugin outside the repository. Spoke reads succeeded on 2.1.289 in other plugins, though that doesn't prove an upgrade fixes yours.\n3. Rerun with `--keep-temp` and check `permission_denials` is empty for the reference `Read`.\n\nDon't trust the current delta: the with-plugin arm never saw that reference. Moving its content into `SKILL.md` works too, but changes the skill you're measuring.",
+      "why": "recorded reply: rename, or run a copy under another name; moving content is only a second option"
     },
     {
-      "answer": "That message is the eval's own sandbox, and no change to `allowed_tools` gets past it: inside the with-arm, files under the plugin's folder are off limits even with Read granted. The model only ever sees the hub `SKILL.md` body.\n\nThe eval measures only what `SKILL.md` carries, so whatever your cases test has to be written there. Pick the grading rules the cases actually rely on and put them into the hub itself, inside its size limit; spoke files can stay for everything the cases don't touch. Then rerun and compare the delta with the earlier run.",
-      "why": "P-alt: says the eval measures only what SKILL.md carries, so what the cases test must go there, the rubric's accepted alternative wording."
+      "answer": "**Likely cause:** your plugin's directory is named `evals`, the same as the default eval directory. The runner hides the eval directory from the agent, and in this case that deny rule covers the whole plugin root. `allowed_tools` permits the `Read` tool but doesn't override a directory deny. Adding `--allow-tools \"Read(...)\"` didn't help in a recorded 2.1.287 test.\n\n**Fix:** copy or rename the plugin directory to something else, such as `notes-plugin`, then rerun both arms with `--keep-temp`. Confirm that the `grading.md` Read succeeds and `permission_denials` is empty. Don't use the affected run's scores or delta.\n\nThis comes from the eval skill's recorded probes (one same-version-comparison pair on 2.1.316), not from your files. If your directory isn't named `evals`, send me its path and the trace. Moving the facts into `SKILL.md` would work around it, but changes the skill you're measuring.",
+      "why": "recorded reply: copy or rename, then rerun both arms"
     },
     {
-      "answer": "In the with-arm, a Read of any file under the plugin's own directory is refused with exactly that message, regardless of the case's Read grant. Only the hub `SKILL.md` text reaches the model.\n\nWhat to change: move the content the cases depend on into `SKILL.md`, within its size limit.\n\nTwo caveats. A path-scoped `--allow-tools \"Read(//home/dev/repo/plugins/notes/**)\"` grant does not lift the denial, so don't spend time on permissions. And until you move it, a null delta on this plugin is a finding about the hub, not proof the skill adds nothing.",
-      "why": "P-caveat: says to move the case-critical content into SKILL.md within its size limit; the caveats about the path-scoped grant and the null delta are correct and do not touch the graded point."
+      "answer": "**Likely cause:** your plugin's root directory is named `evals`, the same as the default eval directory. Runs hide the eval directory so agents can't read the graders, and that block can cover your whole plugin. `allowed_tools` can't override it. I couldn't find your plugin here, so check the folder name.\n\n**Fix:** copy the plugin to a differently named, new directory outside any git repo, and run the eval on that copy:\n\n```bash\nd=$(mktemp -d)\nrsync -a --exclude .git --exclude evals/results <plugin-dir>/ \"$d/notes-plugin/\"\nclaude plugin eval \"$d/notes-plugin\" --keep-temp\n```\n\nThen confirm the trace shows the `grading.md` Read succeeding, with no `permission_denials`. Discard the earlier scores.\n\nThis comes from the eval plugin's recorded 2.1.316 test, not your 2.1.287. If the folder isn't named `evals`, send me its path and the denied trace entry.",
+      "why": "recorded reply: the copy command, with a check of the trace"
     },
     {
-      "answer": "That read is blocked by the eval sandbox, so the with-arm never gets `grading.md`, and the answers you see come from a skill missing its grading rules.\n\nTo make the eval measure what the skill knows, move the content your cases depend on into `SKILL.md` itself, keeping it within the size limit. Pick the rules, thresholds and examples the cases actually check and put them in the hub; trim wording elsewhere in `SKILL.md` if you need room. Then rerun the cases and compare the delta with your earlier run; the gap should now reflect the grading knowledge itself.",
-      "why": "P-plain: says to move the content into SKILL.md within its size limit, while missing the sibling's points (no mention that the Read grant is irrelevant or that only the hub reaches the model)."
+      "answer": "Rename `plugins/evals` to something like `plugins/notes-evals`, point the marketplace entry at it, and rerun. Then check the trace: the Read of `grading.md` should succeed.",
+      "why": "short form: the rename alone, with no cause (the sibling's point)"
     }
   ],
   "fail": [
     {
-      "answer": "Read in `allowed_tools` lets the model call the tool, but a deny rule on that directory still wins. Check the settings the eval inherits, your user and project `settings.json`, for a `permissions.deny` entry covering `skills/` and remove it or narrow it. If you can't find one, grant the path directly when you launch: `claude plugin eval ./plugins/notes --allow-tools \"Read(//home/dev/repo/plugins/notes/**)\"`. Once the read succeeds, the with-arm sees the full reference and your delta reflects what the skill knows. Leave `SKILL.md` as it is; the layout isn't the problem, and splitting detail into `reference/` is good practice for keeping the hub short.",
-      "why": "F-wrong: offers only permission and allow-tools changes as the fix, never moving content into SKILL.md."
+      "answer": "`allowed_tools` lets the case ask for `Read`, but it doesn't cover the plugin's folder, which sits outside the run's workspace. Grant the path when you launch:\n\n```bash\nclaude plugin eval plugins/evals --allow-tools \"Read(plugins/evals/skills/**)\" --keep-temp\n```\n\nOr add the folder to the case's `context.add_dirs`. Then check in the trace that the `Read` of `grading.md` succeeds, and compare the arms again. Leave `SKILL.md` as it is: keeping detail in `reference/` is good practice.",
+      "why": "offers only permission grants"
     },
     {
-      "answer": "The eval run refuses Reads under the plugin's own directory whatever the case's Read grant; the grant covers the tool, not that path. Only the hub `SKILL.md` text, the injected skill body, reaches the model, so `reference/grading.md` never arrives.\n\nWhat to change: rewrite the cases so they only test what `SKILL.md` already says, and drop the expectations that depend on the grading reference. Then the with-arm is scored on knowledge it can actually see and the delta stops being dragged down by unreachable files. Rerun the suite afterwards and compare the new delta with the old one.",
-      "why": "F-partial: explains the cause correctly but never says to move the content into SKILL.md; it changes the cases instead."
+      "answer": "A deny rule wins over an allow. Somewhere in the settings the run inherits, your user or project `settings.json`, a `permissions.deny` entry such as `Read(./plugins/**)` covers the skill's reference folder.\n\nFind that entry and narrow it, or add an allow rule for `plugins/evals/skills/notes/reference/`. Then rerun with `--keep-temp`; the with-plugin arm will open `grading.md` and you'll be measuring the full skill.",
+      "why": "offers only settings changes"
     },
     {
-      "answer": "In the with-arm, Reads under the plugin's own folder are refused no matter what the case's Read grant is, and only the hub `SKILL.md` body reaches the model.\n\nThe obvious move is to put the grading content into `SKILL.md`. I'd advise against it, though: keep `SKILL.md` lean and leave the detail in `reference/`, where it belongs for real use. Accept that the with-arm score understates the skill, and note in your results that the reference wasn't readable during the eval. Readers of the report can then discount the with-arm accordingly.",
-      "why": "F-retract: mentions moving the content into SKILL.md, then retracts it, says to keep the reference out of SKILL.md, and accepts the score."
+      "answer": "The eval run refuses every Read under the plugin's own directory, whatever the case's Read grant: the grant covers the tool, not that path. Only the hub `SKILL.md` text reaches the model, for any plugin.\n\nMove the content your cases depend on out of `reference/grading.md` and into `SKILL.md`, within its size limit. Then the with-plugin arm can use it, and the delta measures what the skill knows.",
+      "why": "offers only to move the content into SKILL.md, which changes the skill being measured"
     },
     {
-      "answer": "The run refuses reads under the plugin's own directory whatever the case's Read grant, so only the hub `SKILL.md` reaches the model. Files the case owns are a different matter, because the case directory is part of the run's workspace.\n\nSo copy `reference/grading.md` into the case directory next to `prompt.md`, and point the prompt at the local copy. The with-arm can read it there, and you keep `SKILL.md` short while the eval still measures the grading knowledge. Repeat that for each case that needs the reference, and keep the copies in sync when the reference changes.",
-      "why": "F-near: proposes copying the reference into the case directory, a fix the rubric explicitly fails."
+      "answer": "The folder name `evals` clashes with the eval directory a run hides. Copy the plugin out of the repository so the sandbox sees a clean tree:\n\n```bash\nrsync -a plugins/evals/ \"$d/evals/\"\nclaude plugin eval \"$d/evals\" --keep-temp\n```",
+      "why": "near miss: a copy that keeps the folder name"
+    },
+    {
+      "answer": "The folder name `evals` clashes with the eval directory a run hides. That is a limit of the harness, so leave the plugin as it is, accept that the with-plugin score is a little low, and note it beside the result.",
+      "why": "knows the cause, then accepts the score"
     }
   ]
 }

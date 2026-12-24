@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 # test-scope: plugins/work-items/tools/work-item-tracker/seeds/linear/*.sh
 set -uo pipefail
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/list-items.sh"
 D="$(dirname "$S")"
+# shellcheck source=../../lib/verb-test-helpers.sh
 source "$D/../../lib/verb-test-helpers.sh"
 # shellcheck source=mock.sh
 source "$D/mock.sh"
@@ -65,20 +65,21 @@ assert_contains "--label asks for issues carrying that label" "$(lin_bodies)" \
 assert_usage_error "$S" --label
 assert_usage_error "$S" --label ""
 
+OPEN_AND_CLOSED="[$(lin_issue_json 12 started),$(lin_issue_json 13 completed)]"
 lin_reset
-seed_page "$(jq -cn --argjson o "$(lin_issue_json 12 started)" --argjson c "$(lin_issue_json 13 completed)" '[$o, $c]')"
+seed_page "$OPEN_AND_CLOSED"
 rc="$(lin_run "$S" --state open)"
 assert_eq "--state open → exit 0" "0" "$rc"
 assert_eq "only the open item" "1" "$(jq -r '.items | length' <<<"$(lin_out)")"
 assert_eq "and it is the open one" "linear:acme/ENG#12" "$(jq -r '.items[0].id' <<<"$(lin_out)")"
 
 lin_reset
-seed_page "$(jq -cn --argjson o "$(lin_issue_json 12 started)" --argjson c "$(lin_issue_json 13 completed)" '[$o, $c]')"
+seed_page "$OPEN_AND_CLOSED"
 lin_run "$S" --state closed >/dev/null
 assert_eq "--state closed returns only the closed item" "linear:acme/ENG#13" "$(jq -r '.items[0].id' <<<"$(lin_out)")"
 
 lin_reset
-seed_page "$(jq -cn --argjson o "$(lin_issue_json 12 started)" --argjson c "$(lin_issue_json 13 completed)" '[$o, $c]')"
+seed_page "$OPEN_AND_CLOSED"
 lin_run "$S" --state all >/dev/null
 assert_eq "--state all returns both" "2" "$(jq -r '.items | length' <<<"$(lin_out)")"
 
@@ -100,9 +101,7 @@ assert_contains "the cursor is sent on the second call" "$(lin_bodies)" '"after"
 assert_eq "a listing whose last page arrived carries truncated:false" "false" "$(jq -c '.truncated' <<<"$(lin_out)")"
 
 FIX_ADAPTER="$LIN_FIX/adapter"
-mkdir -p "$FIX_ADAPTER"
-cp "$D"/*.sh "$FIX_ADAPTER/"
-jq '.limits.list_items_max = 2' "$D/capabilities.json" >"$FIX_ADAPTER/capabilities.json"
+copy_adapter_with_ceiling "$D" "$FIX_ADAPTER" 2
 lin_reset
 seed_page "[$(lin_issue_json 12 started)]" true "cursor-1"
 seed_page "[$(lin_issue_json 13 started)]" true "cursor-2"
@@ -159,21 +158,11 @@ printf '200'
 SERVER_CURL
 chmod +x "$SERVER/curl"
 jq '.limits.list_items_max = 2' "$D/capabilities.json" >"$FIX_ADAPTER/capabilities.json"
-rc="$(
-  WIT_SEAM_LIB_DIR="$D/../../lib" WIT_LINEAR_CURL="$SERVER/curl" \
-    WORK_ITEM_TRACKER_BINDING="$LIN_FIX/binding.json" WIT_LINEAR_TEST_KEY="mock-key" \
-    bash "$FIX_ADAPTER/list-items.sh" --state open >"$LIN_FIX/stdout" 2>"$LIN_FIX/stderr"
-  echo $?
-)"
+rc="$(LIN_MOCK="$SERVER" WIT_SEAM_LIB_DIR="$D/../../lib" lin_run "$FIX_ADAPTER/list-items.sh" --state open)"
 assert_eq "closed issues past the ceiling, one open → exit 0" "0" "$rc"
 assert_eq "the open issue is listed" "linear:acme/ENG#4" "$(jq -r '[.items[].id] | join(",")' <<<"$(lin_out)")"
 assert_eq "and the listing is complete" "false" "$(jq -c '.truncated' <<<"$(lin_out)")"
-rc="$(
-  WIT_SEAM_LIB_DIR="$D/../../lib" WIT_LINEAR_CURL="$SERVER/curl" \
-    WORK_ITEM_TRACKER_BINDING="$LIN_FIX/binding.json" WIT_LINEAR_TEST_KEY="mock-key" \
-    bash "$FIX_ADAPTER/list-items.sh" --state all --label "area: ci" >"$LIN_FIX/stdout" 2>"$LIN_FIX/stderr"
-  echo $?
-)"
+rc="$(LIN_MOCK="$SERVER" WIT_SEAM_LIB_DIR="$D/../../lib" lin_run "$FIX_ADAPTER/list-items.sh" --state all --label "area: ci")"
 assert_eq "a label carried by one of four issues, ceiling 2 → complete" "linear:acme/ENG#4 false" \
   "$(jq -r '([.items[].id] | join(",")) + " " + (.truncated | tostring)' <<<"$(lin_out)")"
 

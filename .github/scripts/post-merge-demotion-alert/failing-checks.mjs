@@ -1,8 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
 import process from "node:process";
-import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { isMainModule } from "../lib/step-runtime.mjs";
 import { ALERT_FAILED, failingChecks } from "./red-main.mjs";
 
 const ghLines = (args) =>
@@ -32,8 +31,7 @@ function main(argv = process.argv.slice(2), env = process.env) {
   if (checks.length > 0) process.stdout.write(`${checks.join("\n")}\n`);
 }
 
-const invoked = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : "";
-if (pathToFileURL(realpathSync(fileURLToPath(import.meta.url))).href === invoked) {
+if (isMainModule(import.meta.url)) {
   try {
     main();
   } catch (error) {

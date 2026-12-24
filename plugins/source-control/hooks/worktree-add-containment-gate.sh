@@ -20,8 +20,8 @@ source "$HOOK_DIR/hook-stdin.sh"
 source "$HOOK_DIR/hook-output.sh"
 # shellcheck source=hook-git-parse.sh
 source "$HOOK_DIR/hook-git-parse.sh"
-# shellcheck source=worktree-path-lib.sh
-source "$HOOK_DIR/worktree-path-lib.sh"
+# shellcheck source=../scripts/lib/worktree-path-lib.sh
+source "$HOOK_DIR/../scripts/lib/worktree-path-lib.sh"
 # shellcheck source=../scripts/worktree-root-resolve.sh
 source "$HOOK_DIR/../scripts/worktree-root-resolve.sh"
 hook::buffer_stdin_to INPUT || exit 0
@@ -38,16 +38,16 @@ COMMAND="${COMMAND//$'\r'/}"
 HOOK_CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
 HOOK_CWD="${HOOK_CWD//$'\r'/}"
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 git_unlocated() {
   (
     unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES \
       GIT_DISCOVERY_ACROSS_FILESYSTEM
-    git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null "$@"
+    hook::git_untrusted_exec "$@"
   ) 2>/dev/null
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 repo_enclosing() {
   local target="$1" probe parent top inside gitdir
   probe="${target%/*}"
@@ -73,7 +73,7 @@ repo_enclosing() {
   return 1
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 configured_root() {
   local hint="$1" r=""
   if [[ -n "$hint" ]]; then
@@ -82,7 +82,6 @@ configured_root() {
   fi
   if [[ -z "$r" ]]; then
     r="${CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT:-}"
-    # shellcheck disable=SC2016  # the single-quoted token is matched literally
     [[ "$r" == *'${user_config'* ]] && r=""
   fi
   if [[ -z "$r" && -n "${CLAUDE_PLUGIN_DATA:-}" ]]; then
@@ -91,7 +90,7 @@ configured_root() {
   printf '%s' "$r"
 }
 
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 block() {
   local target="$1" kind="$2" detail="$3" hint="$4" root
   root=$(configured_root "$hint")
@@ -105,13 +104,11 @@ block() {
   exit 2
 }
 
-# shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls this by name
 check_segment() {
   local abs verdict kind detail
-  # shellcheck disable=SC2310  # the return status IS the verdict; abs is read only on 0
   worktree_add_target_to abs check_segment "$HOOK_CWD" "$@" || return 0
 
-  # shellcheck disable=SC2310  # the return status IS the verdict; output is read only on 0
   if verdict=$(repo_enclosing "$abs"); then
     kind="${verdict%%$'\n'*}"
     detail="${verdict#*$'\n'}"
@@ -120,6 +117,7 @@ check_segment() {
   return 0
 }
 
+hook::bps_user_shell_runs "$COMMAND"
 hook::bash_parse_segments "$COMMAND" check_segment
 
 exit 0

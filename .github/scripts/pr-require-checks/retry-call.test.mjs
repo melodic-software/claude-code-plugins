@@ -3,11 +3,13 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { apiBudgetEnv } from "../lib/api-budget-library.mjs";
 import { tempDir } from "../lib/github-test-helpers.mjs";
 import { REPO_ROOT } from "../lib/github-repo-root.mjs";
 
 const root = REPO_ROOT;
 const NOW = 2000000000;
+const API_BUDGET = await apiBudgetEnv();
 
 const run = ({ args, failures, failure = "HTTP 502: Bad Gateway", stop, unreadableStop, jumpAt }) => {
   const dir = tempDir("retry-call-");
@@ -44,7 +46,7 @@ const run = ({ args, failures, failure = "HTTP 502: Bad Gateway", stop, unreadab
       `set -euo pipefail\nrc=0\nretry_call ${args} call || rc=$?\necho "rc=$rc"\necho "unknown=\${retry_call_unknown:-}"\necho "waited=\${retry_call_waited-unset}"\n`;
     const result = spawnSync("bash", ["-c", script], {
       encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir },
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, ...API_BUDGET },
     });
     const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
     return {

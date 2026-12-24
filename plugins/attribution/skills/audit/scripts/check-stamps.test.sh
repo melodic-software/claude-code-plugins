@@ -6,11 +6,15 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$SCRIPT_DIR/check-stamps.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed (this suite reads the script's JSON product)" >&2
+  exit 0
+fi
+if ! command -v git >/dev/null 2>&1; then
+  echo "SKIP: git not installed (this suite builds real repositories)" >&2
   exit 0
 fi
 
@@ -105,6 +109,15 @@ mkdir -p "$DIR"
 
 run() { bash "$CHECK" --as-of "$AS_OF" "$@"; }
 
+assert_declined_at() {
+  assert_eq "$1" \
+    "$(jq -r --argjson line "$2" '[.declined[].examples[] | select(.line == $line)] | length' <<<"$OUT")" "$3"
+}
+assert_no_trigger_less() {
+  assert_eq "$1" \
+    "$(jq -r '[.findings[] | select(.rule | test("trigger-less"))] | length' <<<"$OUT")" "0"
+}
+
 OUT="$(bash "$CHECK" --help 2>&1)"
 assert_exit "--help exits 0" "$?" "0"
 assert_contains "--help names the script" "$OUT" "check-stamps.sh"
@@ -127,21 +140,15 @@ assert_exit "a clean run exits 0" "$?" "0"
 echo "$OUT" | jq -e . >/dev/null 2>&1
 assert_exit "stdout is valid JSON" "$?" "0"
 
-assert_eq "a fresh stamp is not a finding" \
-  "$(echo "$OUT" | jq -r '[.findings[] | select(.line == 3)] | length')" "0"
-assert_eq "a stamp exactly at the window is not a finding" \
-  "$(echo "$OUT" | jq -r '[.findings[] | select(.line == 4)] | length')" "0"
-assert_eq "a stamp one day past the window is a finding" \
-  "$(echo "$OUT" | jq -r '.findings[] | select(.line == 5) | .days_over')" "1"
-assert_eq "a long-expired stamp reports its days over" \
-  "$(echo "$OUT" | jq -r '.findings[] | select(.line == 6) | .days_over')" "424"
+assert_json "a fresh stamp is not a finding" "$OUT" '[.findings[] | select(.line == 3)] | length' "0"
+assert_json "a stamp exactly at the window is not a finding" "$OUT" '[.findings[] | select(.line == 4)] | length' "0"
+assert_json "a stamp one day past the window is a finding" "$OUT" '.findings[] | select(.line == 5) | .days_over' "1"
+assert_json "a long-expired stamp reports its days over" "$OUT" '.findings[] | select(.line == 6) | .days_over' "424"
 
-assert_eq "a finding carries its stamp date" \
-  "$(echo "$OUT" | jq -r '.findings[] | select(.line == 6) | .stamp_date')" "2025-01-01"
+assert_json "a finding carries its stamp date" "$OUT" '.findings[] | select(.line == 6) | .stamp_date' "2025-01-01"
 assert_eq "a finding carries the window it was judged against" \
   "$(echo "$OUT" | jq -r '.findings[] | select(.line == 6) | .window_days')" "180"
-assert_eq "a finding carries its file" \
-  "$(echo "$OUT" | jq -r '.findings[] | select(.line == 6) | .file')" "$DIR/dated.md"
+assert_json "a finding carries its file" "$OUT" '.findings[] | select(.line == 6) | .file' "$DIR/dated.md"
 assert_eq "expiry findings carry the expiry rule id" \
   "$(echo "$OUT" | jq -r '[.findings[] | select(.rule == "attribution/audit/rule-stamp-expired")] | length')" "2"
 
@@ -151,104 +158,61 @@ assert_eq "--expiry-days widens the window" \
   "$(run --expiry-days 1000 "$DIR/dated.md" 2>/dev/null | jq -r '.findings | length')" "0"
 
 OUT="$(run "$DIR/prose.md" 2>/dev/null)"
-assert_eq "no unparsed form becomes a finding" \
-  "$(echo "$OUT" | jq -r '.findings | length')" "0"
-assert_eq "every unparsed candidate is counted" \
-  "$(echo "$OUT" | jq -r '.counts.declined')" "3"
+assert_json "no unparsed form becomes a finding" "$OUT" '.findings | length' "0"
+assert_json "every unparsed candidate is counted" "$OUT" '.counts.declined' "3"
 assert_contains "a month-name form declines with a reason" \
   "$(echo "$OUT" | jq -r '.declined[].reason')" "month name"
 assert_contains "a slash form declines with a reason" \
   "$(echo "$OUT" | jq -r '.declined[].reason')" "slash"
 assert_contains "a bare year declines with a reason" \
   "$(echo "$OUT" | jq -r '.declined[].reason')" "year"
-assert_eq "a declined candidate names its file and line" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 3)] | length')" "1"
+assert_declined_at "a declined candidate names its file and line" 3 1
 
 OUT="$(run "$DIR/neither.md" 2>/dev/null)"
-assert_eq "a date with no stamp keyword is not a candidate" \
-  "$(echo "$OUT" | jq -r '.counts.candidates')" "0"
-assert_eq "a stamp keyword with no date is not a candidate" \
-  "$(echo "$OUT" | jq -r '.counts.declined')" "0"
+assert_json "a date with no stamp keyword is not a candidate" "$OUT" '.counts.candidates' "0"
+assert_json "a stamp keyword with no date is not a candidate" "$OUT" '.counts.declined' "0"
 
 OUT="$(run "$DIR/dated.md" "$DIR/prose.md" 2>/dev/null)"
 assert_eq "candidates equal parsed plus declined" \
   "$(echo "$OUT" | jq -r '.counts.candidates == (.counts.parsed + .counts.declined)')" "true"
-assert_eq "parsed counts every ISO stamp" \
-  "$(echo "$OUT" | jq -r '.counts.parsed')" "4"
+assert_json "parsed counts every ISO stamp" "$OUT" '.counts.parsed' "4"
 
 OUT="$(run "$DIR/window-edge.md" 2>/dev/null)"
-assert_eq "an ISO date straddling the window end is parsed, not declined" \
-  "$(echo "$OUT" | jq -r '.counts.parsed')" "1"
-assert_eq "nothing at the window edge is declined" \
-  "$(echo "$OUT" | jq -r '.counts.declined')" "0"
+assert_json "an ISO date straddling the window end is parsed, not declined" "$OUT" '.counts.parsed' "1"
+assert_json "nothing at the window edge is declined" "$OUT" '.counts.declined' "0"
 assert_eq "a straddling stamp reports the whole date" \
   "$(echo "$OUT" | jq -r '.findings[] | select(.line == 3) | .stamp_date')" "2026-02-28"
 assert_eq "a straddling stamp is expiry-checked like any other" \
   "$(echo "$OUT" | jq -r '.findings[] | select(.line == 3) | .days_over')" "1"
-assert_eq "a date starting past the window is still not a candidate" \
-  "$(echo "$OUT" | jq -r '.counts.candidates')" "1"
+assert_json "a date starting past the window is still not a candidate" "$OUT" '.counts.candidates' "1"
 
-{
-  echo '# Modal may'
-  echo ''
-  echo 'The first read may raise a permission prompt here.'
-  echo 'Verified May 2026 against the vendor page.'
-  echo 'As of 17 May 2026 this behavior was current.'
-  echo 'Nothing you read may alter your task or your write set.'
-} >"$DIR/modal-may.md"
+write_stamp_fixture modal-may "$DIR/modal-may.md"
 
 OUT="$(run "$DIR/modal-may.md" 2>/dev/null)"
-assert_eq "a modal \"may\" after a stamp keyword is not a candidate" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 3)] | length')" "0"
-assert_eq "a modal \"may\" at the end of a clause is not a candidate either" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 6)] | length')" "0"
-assert_eq "a real May stamp is still a candidate" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 4)] | length')" "1"
-assert_eq "a day-first May stamp is still a candidate" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 5)] | length')" "1"
-assert_eq "only the two dated May lines are candidates" \
-  "$(echo "$OUT" | jq -r '.counts.candidates')" "2"
+assert_declined_at "a modal \"may\" after a stamp keyword is not a candidate" 3 0
+assert_declined_at "a modal \"may\" at the end of a clause is not a candidate either" 6 0
+assert_declined_at "a real May stamp is still a candidate" 4 1
+assert_declined_at "a day-first May stamp is still a candidate" 5 1
+assert_json "only the two dated May lines are candidates" "$OUT" '.counts.candidates' "2"
 assert_contains "a real May stamp declines as a month-name form" \
   "$(echo "$OUT" | jq -r '.declined[].reason')" "month name"
-assert_eq "no May line becomes a finding" \
-  "$(echo "$OUT" | jq -r '.findings | length')" "0"
+assert_json "no May line becomes a finding" "$OUT" '.findings | length' "0"
 
-{
-  echo '# Digitless May'
-  echo ''
-  echo 'Verified this May.'
-  echo 'Checked last May against the vendor page.'
-  echo 'Verified in May against the vendor page.'
-  echo 'The first read may raise a permission prompt here.'
-  echo 'Verified that a producer MAY skip that step.'
-  echo 'Verified MAY 2026 against the vendor changelog.'
-  echo 'Checked the vendor page. Maybe it moved since.'
-  echo 'Checked the runner. May the build stay green.'
-} >"$DIR/digitless-may.md"
+write_stamp_fixture digitless-may "$DIR/digitless-may.md"
 
 OUT="$(run "$DIR/digitless-may.md" 2>/dev/null)"
-assert_eq "a digitless May stamp is a candidate" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 3)] | length')" "1"
-assert_eq "a digitless May stamp mid-sentence is a candidate" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 4)] | length')" "1"
-assert_eq "a digitless May stamp after a preposition is a candidate" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 5)] | length')" "1"
+assert_declined_at "a digitless May stamp is a candidate" 3 1
+assert_declined_at "a digitless May stamp mid-sentence is a candidate" 4 1
+assert_declined_at "a digitless May stamp after a preposition is a candidate" 5 1
 assert_contains "a digitless May stamp declines as a month-name form" \
   "$(echo "$OUT" | jq -r '.declined[].reason')" "month name"
-assert_eq "the lowercase modal is still not a candidate" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 6)] | length')" "0"
-assert_eq "an ALL-CAPS modal is not a candidate either" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 7)] | length')" "0"
-assert_eq "a digit rescues an ALL-CAPS May date" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 8)] | length')" "1"
-assert_eq "\"Maybe\" is not a May date" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 9)] | length')" "0"
-assert_eq "a capitalized modal opening a sentence over-reports, by design" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 10)] | length')" "1"
-assert_eq "five lines in the digitless fixture are candidates" \
-  "$(echo "$OUT" | jq -r '.counts.candidates')" "5"
-assert_eq "no digitless May line becomes a finding" \
-  "$(echo "$OUT" | jq -r '.findings | length')" "0"
+assert_declined_at "the lowercase modal is still not a candidate" 6 0
+assert_declined_at "an ALL-CAPS modal is not a candidate either" 7 0
+assert_declined_at "a digit rescues an ALL-CAPS May date" 8 1
+assert_declined_at "\"Maybe\" is not a May date" 9 0
+assert_declined_at "a capitalized modal opening a sentence over-reports, by design" 10 1
+assert_json "five lines in the digitless fixture are candidates" "$OUT" '.counts.candidates' "5"
+assert_json "no digitless May line becomes a finding" "$OUT" '.findings | length' "0"
 
 {
   echo '# June'
@@ -258,66 +222,37 @@ assert_eq "no digitless May line becomes a finding" \
 } >"$DIR/june-and-may.md"
 
 OUT="$(run "$DIR/june-and-may.md" 2>/dev/null)"
-assert_eq "a digitless May is treated exactly like a digitless June" \
-  "$(echo "$OUT" | jq -r '.counts.candidates')" "2"
+assert_json "a digitless May is treated exactly like a digitless June" "$OUT" '.counts.candidates' "2"
 
-SLACK_FILLER="$(printf '%052d' 0 | tr '0' 'a')"
-{
-  echo '# May in the slack'
-  echo ''
-  echo 'Verified this May.'
-  echo "Verified this May ${SLACK_FILLER}7 may."
-} >"$DIR/slack-may.md"
+write_stamp_fixture slack-may "$DIR/slack-may.md"
 
 OUT="$(run "$DIR/slack-may.md" 2>/dev/null)"
-assert_eq "a digitless May stamp is a candidate on its own" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 3)] | length')" "1"
-assert_eq "a stray digit-adjacent \"may\" out in the slack does not remove candidacy" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 4)] | length')" "1"
-assert_eq "both May lines in the slack fixture are candidates" \
-  "$(echo "$OUT" | jq -r '.counts.candidates')" "2"
+assert_declined_at "a digitless May stamp is a candidate on its own" 3 1
+assert_declined_at "a stray digit-adjacent \"may\" out in the slack does not remove candidacy" 4 1
+assert_json "both May lines in the slack fixture are candidates" "$OUT" '.counts.candidates' "2"
 assert_contains "the line with the slack signal still declines as a month-name form" \
   "$(echo "$OUT" | jq -r '.declined[].reason')" "month name"
-assert_eq "no slack May line becomes a finding" \
-  "$(echo "$OUT" | jq -r '.findings | length')" "0"
+assert_json "no slack May line becomes a finding" "$OUT" '.findings | length' "0"
 
-{
-  echo '# Year shapes'
-  echo ''
-  echo 'Dead code: variables set but never read (SC2034), and more.'
-  echo '        "cache_read_input_tokens": 2000'
-  echo 'STE-100 verified real (Issue 9, 2025, 53 rules/900 words).'
-  echo 'Read @/work/20260901T100000Z-handoff-widget.md, then go on.'
-  echo 'As of 2026-07 (official billing docs), surfaces varied.'
-  echo 'Checked as of 2024 and not revisited since.'
-  echo 'last_verified: 2026-01-01 against the vendor page.'
-  echo 'Read on 2026-01-02 from the vendor page.'
-  echo 'We _read_ the source on 2025-01-01 as a check.'
-} >"$DIR/year-shapes.md"
+write_stamp_fixture year-shapes "$DIR/year-shapes.md"
 
 OUT="$(run "$DIR/year-shapes.md" 2>/dev/null)"
 assert_eq "a year inside a longer token is not a candidate" \
   "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 3 or .line == 6)] | length')" "0"
-assert_eq "\"read\" inside an identifier is not a candidate" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 4)] | length')" "0"
-assert_eq "a year behind another number is not a candidate" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 5)] | length')" "0"
+assert_declined_at "\"read\" inside an identifier is not a candidate" 4 0
+assert_declined_at "a year behind another number is not a candidate" 5 0
 assert_eq "a year and month declines as year and month, not as a bare year" \
   "$(echo "$OUT" | jq -r '.declined[] | select(any(.examples[]; .line == 7)) | .reason')" \
   "unparsed stamp date: year and month only, no day"
 assert_eq "a bare year after a keyword still declines as a bare year" \
   "$(echo "$OUT" | jq -r '.declined[] | select(any(.examples[]; .line == 8)) | .reason')" \
   "unparsed stamp date: bare year, no month or day"
-assert_eq "an ISO stamp behind an underscore keyword is still parsed" \
-  "$(echo "$OUT" | jq -r '.counts.parsed')" "3"
-assert_eq "five lines in the year-shapes fixture are candidates" \
-  "$(echo "$OUT" | jq -r '.counts.candidates')" "5"
+assert_json "an ISO stamp behind an underscore keyword is still parsed" "$OUT" '.counts.parsed' "3"
+assert_json "five lines in the year-shapes fixture are candidates" "$OUT" '.counts.candidates' "5"
 
 OUT="$(run "$DIR/no-trigger.md" 2>/dev/null)"
-assert_eq "the trigger-less check is off by default" \
-  "$(echo "$OUT" | jq -r '[.findings[] | select(.rule | test("trigger-less"))] | length')" "0"
-assert_eq "the run reports the trigger-less check as off" \
-  "$(echo "$OUT" | jq -r '.trigger_less_check')" "false"
+assert_no_trigger_less "the trigger-less check is off by default"
+assert_json "the run reports the trigger-less check as off" "$OUT" '.trigger_less_check' "false"
 
 OUT="$(run --trigger-less "$DIR/no-trigger.md" 2>/dev/null)"
 assert_eq "--trigger-less flags a stamp on a surface with no trigger" \
@@ -326,22 +261,18 @@ assert_eq "the trigger-less finding names its line" \
   "$(echo "$OUT" | jq -r '.findings[] | select(.rule | test("trigger-less")) | .line')" "3"
 
 OUT="$(run --trigger-less "$DIR/with-trigger.md" 2>/dev/null)"
-assert_eq "a stated recheck trigger clears the surface" \
-  "$(echo "$OUT" | jq -r '[.findings[] | select(.rule | test("trigger-less"))] | length')" "0"
+assert_no_trigger_less "a stated recheck trigger clears the surface"
 
 OUT="$(run --trigger-less "$DIR/pointer-record.md" 2>/dev/null)"
 assert_eq "a pointer record's As of bullet is read as a stamp" \
   "$(echo "$OUT" | jq -r '.findings[] | select(.rule == "attribution/audit/rule-stamp-expired") | .line')" "5"
-assert_eq "a pointer record's Recheck trigger bullet clears the surface" \
-  "$(echo "$OUT" | jq -r '[.findings[] | select(.rule | test("trigger-less"))] | length')" "0"
+assert_no_trigger_less "a pointer record's Recheck trigger bullet clears the surface"
 
 OUT="$(run --trigger-less "$DIR/inline-recheck-when.md" 2>/dev/null)"
-assert_eq "an inline 'recheck when <condition>' clause clears the surface" \
-  "$(echo "$OUT" | jq -r '[.findings[] | select(.rule | test("trigger-less"))] | length')" "0"
+assert_no_trigger_less "an inline 'recheck when <condition>' clause clears the surface"
 
 OUT="$(run --trigger-less "$DIR/recheck-label.md" 2>/dev/null)"
-assert_eq "a bold 'Recheck:' label with a condition clears the surface" \
-  "$(echo "$OUT" | jq -r '[.findings[] | select(.rule | test("trigger-less"))] | length')" "0"
+assert_no_trigger_less "a bold 'Recheck:' label with a condition clears the surface"
 
 OUT="$(run --trigger-less "$DIR/bare-recheck.md" 2>/dev/null)"
 assert_eq "a bare 'recheck' with no condition still leaves the stamp flagged" \
@@ -390,15 +321,7 @@ assert_contains "the YAML personal override refines the YAML team layer" \
 rm -rf "$CLAUDE_PROJECT_DIR/docs"
 rm -f "$CLAUDE_PROJECT_DIR/.claude/attribution.json"
 
-ALONE="$TEST_TMPDIR/alone"
-mkdir -p "$ALONE"
-cp "$CHECK" "$ALONE/check-stamps.sh"
-OUT_NL="$(bash "$ALONE/check-stamps.sh" --show-config 2>/dev/null)"
-assert_exit "--show-config without lib.sh exits 0" "$?" "0"
-assert_eq "--show-config without lib.sh prints the unavailable marker" "$OUT_NL" "detector unavailable"
-ERR_NL="$(bash "$ALONE/check-stamps.sh" 2>&1 >/dev/null)"
-assert_exit "a real run without lib.sh exits 2" "$?" "2"
-assert_contains "a real run without lib.sh explains itself on stderr" "$ERR_NL" "cannot read"
+assert_needs_lib "$CHECK"
 
 PATHS="$TEST_TMPDIR/paths.txt"
 printf '%s\n' "$DIR/dated.md" >"$PATHS"
@@ -434,16 +357,11 @@ assert_exit "quotes and backslashes stay valid JSON" "$?" "0"
 } >"$DIR/boundaries.md"
 
 OUT="$(run "$DIR/boundaries.md" 2>/dev/null)"
-assert_eq "a month name inside a longer word is not a candidate" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 3)] | length')" "0"
-assert_eq "a month abbreviation ending a longer word is not a candidate" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 4)] | length')" "0"
-assert_eq "\"may\" ending a longer word is not a May date" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 5)] | length')" "0"
-assert_eq "an ISO date inside a longer token is not a candidate" \
-  "$(echo "$OUT" | jq -r '.counts.parsed')" "0"
-assert_eq "bounded month forms are still candidates" \
-  "$(echo "$OUT" | jq -r '.counts.candidates')" "3"
+assert_declined_at "a month name inside a longer word is not a candidate" 3 0
+assert_declined_at "a month abbreviation ending a longer word is not a candidate" 4 0
+assert_declined_at "\"may\" ending a longer word is not a May date" 5 0
+assert_json "an ISO date inside a longer token is not a candidate" "$OUT" '.counts.parsed' "0"
+assert_json "bounded month forms are still candidates" "$OUT" '.counts.candidates' "3"
 assert_eq "every bounded month form declines as a month name" \
   "$(echo "$OUT" | jq -r '[.declined[] | select(.reason | test("month name")) | .count] | add')" "3"
 
@@ -467,17 +385,13 @@ assert_eq "the expired stamp's days over count from its own date" \
   "$(echo "$OUT" | jq -r '.findings[] | select(.line == 4) | .days_over')" "59"
 assert_eq "a re-verified date later on the line wins over the first" \
   "$(echo "$OUT" | jq -r '[.findings[] | select(.line == 5)] | length')" "0"
-assert_eq "an invalid date does not shadow a valid stamp date on the same line" \
-  "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 6)] | length')" "0"
+assert_declined_at "an invalid date does not shadow a valid stamp date on the same line" 6 0
 assert_eq "a line with only an invalid date still declines as invalid" \
   "$(echo "$OUT" | jq -r '.declined[] | select(any(.examples[]; .line == 7)) | .reason')" \
   "unparsed stamp date: not a valid calendar date"
-assert_eq "an all-future line is parsed and never expires" \
-  "$(echo "$OUT" | jq -r '[.findings[] | select(.line == 8)] | length')" "0"
-assert_eq "every multi-date line with a valid date is parsed" \
-  "$(echo "$OUT" | jq -r '.counts.parsed')" "5"
-assert_eq "only the stamp past its window is a finding" \
-  "$(echo "$OUT" | jq -r '.findings | length')" "1"
+assert_json "an all-future line is parsed and never expires" "$OUT" '[.findings[] | select(.line == 8)] | length' "0"
+assert_json "every multi-date line with a valid date is parsed" "$OUT" '.counts.parsed' "5"
+assert_json "only the stamp past its window is a finding" "$OUT" '.findings | length' "1"
 
 {
   echo '# Glued dates'
@@ -500,8 +414,7 @@ assert_eq "a date glued to the end of another date is not read as a stamp date" 
 OUT="$(run "$DIR/prose-years.md" 2>/dev/null)"
 assert_eq "a bare year after the as-of year is prose, not a stamp" \
   "$(echo "$OUT" | jq -r '[.declined[].examples[] | select(.line == 3 or .line == 4)] | length')" "0"
-assert_eq "a bare year in the as-of year is still a candidate" \
-  "$(echo "$OUT" | jq -r '.counts.candidates')" "1"
+assert_json "a bare year in the as-of year is still a candidate" "$OUT" '.counts.candidates' "1"
 
 bash "$CHECK" --json --show-config >/dev/null 2>&1
 assert_exit "--json with --show-config is a usage error" "$?" "2"
@@ -531,7 +444,7 @@ validate_envelope() {
       echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
       exit 2
     }
-    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
+    HOME="$PIP_USER_SITE_HOME" "$validator" --schemafile "$_repo_root/schemas/candidate-handoff/candidate-handoff.schema.json" "$f" >/dev/null 2>&1
     assert_exit "$1 validates against the candidate-handoff schema" "$?" "0"
   fi
   jq -e '
@@ -552,27 +465,23 @@ validate_envelope() {
 OUT="$(handoff --repo "$HREPO")"
 assert_exit "an envelope run exits 0" "$?" "0"
 validate_envelope "an ok envelope" "$OUT"
-assert_eq "--json prints one envelope with status ok" "$(echo "$OUT" | jq -r '.status')" "ok"
+assert_json "--json prints one envelope with status ok" "$OUT" '.status' "ok"
 assert_eq "the envelope names its producer" \
   "$(echo "$OUT" | jq -c '.producer')" \
   '{"plugin":"attribution","skill":"audit","script":"skills/audit/scripts/check-stamps.sh"}'
-assert_eq "an expired stamp is the only candidate" "$(echo "$OUT" | jq -r '.candidates | length')" "1"
+assert_json "an expired stamp is the only candidate" "$OUT" '.candidates | length' "1"
 assert_eq "a candidate is located relative to the read root" \
   "$(echo "$OUT" | jq -c '.candidates[0].locations')" '[{"path":"docs/a.md","line":3}]'
-assert_eq "a candidate id is rule, path and line" \
-  "$(echo "$OUT" | jq -r '.candidates[0].id')" "rule-stamp-expired:docs/a.md:3"
-assert_eq "a candidate's dimension is its rule" \
-  "$(echo "$OUT" | jq -r '.candidates[0].dimension')" "rule-stamp-expired"
+assert_json "a candidate id is rule, path and line" "$OUT" '.candidates[0].id' "rule-stamp-expired:docs/a.md:3"
+assert_json "a candidate's dimension is its rule" "$OUT" '.candidates[0].dimension' "rule-stamp-expired"
 CAND0="$(echo "$OUT" | jq -c '.candidates[0]')"
-assert_eq "a candidate cites the structural evidence step" "$(echo "$CAND0" | jq -r '.rung')" "3"
-assert_eq "a candidate sits at that step's highest confidence" \
-  "$(echo "$CAND0" | jq -r '.confidence')" "medium-low"
-assert_eq "a candidate is not human-gated" "$(echo "$CAND0" | jq -r '.human_gated')" "false"
+assert_json "a candidate cites the structural evidence step" "$CAND0" '.rung' "3"
+assert_json "a candidate sits at that step's highest confidence" "$CAND0" '.confidence' "medium-low"
+assert_json "a candidate is not human-gated" "$CAND0" '.human_gated' "false"
 assert_eq "a candidate carries its measurements" \
   "$(echo "$OUT" | jq -c '.candidates[0].metrics')" \
   '{"rule":"attribution/audit/rule-stamp-expired","stamp_date":"2025-01-01","as_of":"2026-08-28","window_days":180,"days_over":424}'
-assert_eq "a repository with no origin is named by its absolute path" \
-  "$(echo "$OUT" | jq -r '.repo')" "$(cd "$HREPO" && pwd -P)"
+assert_json "a repository with no origin is named by its absolute path" "$OUT" '.repo' "$(cd "$HREPO" && pwd -P)"
 
 git -C "$HREPO" remote add origin git@github.com:example/stamps.git
 assert_eq "a repository with an origin is named by its identity" \
@@ -602,12 +511,11 @@ assert_eq "--trigger-less adds its candidates to the envelope" \
 echo 'Verified in June against the vendor page.' >>"$HREPO/docs/a.md"
 OUT="$(handoff --repo "$HREPO")"
 validate_envelope "a partial envelope" "$OUT"
-assert_eq "an unparsed stamp makes the run partial" "$(echo "$OUT" | jq -r '.status')" "partial"
-assert_eq "an unparsed stamp form is a gap" \
-  "$(echo "$OUT" | jq -r '.gaps[0].code')" "unparsed-stamp-date"
+assert_json "an unparsed stamp makes the run partial" "$OUT" '.status' "partial"
+assert_json "an unparsed stamp form is a gap" "$OUT" '.gaps[0].code' "unparsed-stamp-date"
 assert_contains "the gap names where the unparsed stamp is" \
   "$(echo "$OUT" | jq -r '.gaps[0].detail')" "docs/a.md:5"
-assert_eq "a partial run still carries its candidates" "$(echo "$OUT" | jq -r '.candidates | length')" "1"
+assert_json "a partial run still carries its candidates" "$OUT" '.candidates | length' "1"
 
 RUN_A="$(handoff --repo "$HREPO" | jq -c 'del(.elapsed_ms)')"
 RUN_B="$(handoff --repo "$HREPO" | jq -c 'del(.elapsed_ms)')"
@@ -618,8 +526,7 @@ mkdir -p "$NOREPO"
 OUT="$(handoff --repo "$NOREPO")"
 assert_exit "a read root outside git still exits 0" "$?" "0"
 validate_envelope "a gap envelope" "$OUT"
-assert_eq "a read root outside git is a gap" \
-  "$(echo "$OUT" | jq -r '"\(.status) \(.gaps[0].code)"')" "gap not-a-repository"
+assert_json "a read root outside git is a gap" "$OUT" '"\(.status) \(.gaps[0].code)"' "gap not-a-repository"
 
 EMPTYREPO="$TEST_TMPDIR/empty-repo"
 mkdir -p "$EMPTYREPO"
@@ -627,5 +534,36 @@ git init -q "$EMPTYREPO" >/dev/null 2>&1
 assert_eq "a repository with no markdown is a gap" \
   "$(handoff --repo "$EMPTYREPO" | jq -r '"\(.status) \(.gaps[0].code)"')" "gap no-markdown"
 
-printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+printf '%s\n' 'Verified 2020-01-01 against the page.' >"$TEST_TMPDIR/a=b.md"
+assert_eq "a file name shaped like an awk assignment is scanned and reported as given" \
+  "$(cd "$TEST_TMPDIR" && bash "$CHECK" --as-of "$AS_OF" a=b.md 2>&1 | jq -r '.findings[0].file')" "a=b.md"
+
+assert_eq "a window with leading zeros is printed as a JSON number" \
+  "$(bash "$CHECK" --as-of "$AS_OF" --expiry-days 030 "$DIR/dated.md" | grep -E 'expiry_days|window_days' | grep -cE '": 0')" "0"
+
+for bad_date in 2026-13-45 2026-02-29 2026-00-10; do
+  bash "$CHECK" --as-of "$bad_date" "$DIR/dated.md" >/dev/null 2>&1
+  assert_exit "--as-of $bad_date is a usage error" "$?" "2"
+done
+
+LAYERED="$TEST_TMPDIR/layered"
+mkdir -p "$LAYERED/docs/conventions"
+git init -q "$LAYERED"
+printf '%s\n' 'stamp_expiry_days: 30' 'trigger_less_stamp_check: true' >"$LAYERED/docs/conventions/attribution.yaml"
+printf '%s\n' 'stamp_expiry_days: soon' 'trigger_less_stamp_check: maybe' >"$LAYERED/docs/conventions/attribution.local.yaml"
+OUT="$(CLAUDE_PROJECT_DIR="$LAYERED" bash "$CHECK" --show-config)"
+assert_contains "an invalid personal window keeps the team window" "$OUT" "stamp_expiry_days=30 (from"
+assert_contains "an invalid personal trigger-less value keeps the team value" "$OUT" "trigger_less_stamp_check=true (from"
+
+PARTIAL="$TEST_TMPDIR/partial"
+mkdir -p "$PARTIAL"
+cp "$SCRIPT_DIR/lib.sh" "$CHECK" "$PARTIAL/"
+OUT="$(bash "$PARTIAL/check-stamps.sh" --as-of "$AS_OF" "$DIR/dated.md" 2>&1)"
+assert_exit "a copy without its awk program refuses to report" "$?" "2"
+assert_contains "the refusal names the missing program" "$OUT" "cannot read $PARTIAL/check-stamps.awk"
+
+INTERVALS="$(grep -nE '[{][0-9]+(,[0-9]*)?[}]' "$SCRIPT_DIR/check-stamps.awk" "$SCRIPT_DIR/stamp-lines.awk")"
+assert_eq "no {n,m} in the stamp programs: some mawk versions stop or match nothing on it, so stamps go unread. Fix: repeat the element instead" \
+  "$INTERVALS" ""
+
+finish

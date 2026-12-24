@@ -35,6 +35,9 @@ const atRest = page => page.evaluate(() => new Promise(res => {
   };
   requestAnimationFrame(f);
 }));
+const ROWS = { fn: () => { window.__row = text => [...document.querySelectorAll(".vf-mlist .vf-msg")].find(m => m.textContent.includes(text)); } };
+const phone = (width, height) => ({ context: { viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, init: ROWS });
+const stubClipboard = page => page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }; });
 
 async function main() {
   const pw = loadPlaywright();
@@ -45,7 +48,7 @@ async function main() {
   try {
     const A = await s.start("chat");
     s.apply(A.dir, [{ op: "set-title", title: "Chat checks" }, { op: "open-round", questions: [{ id: "Q1", text: "Anything?", alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } }] }]);
-    const owner = await rec.open(A.ownerUrl);
+    const owner = await rec.open(A.ownerUrl, { init: ROWS });
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     const gus = await rec.open(A.localUrl);
     await joinAs(gus, "Gus");
@@ -84,7 +87,7 @@ async function main() {
 
     const addOf = (page, text) => page.locator(".vf-msg", { hasText: text }).locator(".vf-mreact-add");
     const shown = el => !!el && getComputedStyle(el).opacity !== "0" && el.getBoundingClientRect().height > 0;
-    const rowH = (text) => { const li = [...document.querySelectorAll(".vf-mlist .vf-msg")].find(m => m.textContent.includes(text)); const r = li?.querySelector(".vf-mreacts"); return r ? r.getBoundingClientRect().height : 0; };
+    const rowH = (text) => { const li = window.__row(text); const r = li?.querySelector(".vf-mreacts"); return r ? r.getBoundingClientRect().height : 0; };
     ok("a message with no reactions has no reaction row", await owner.evaluate(rowH, "New B") === 0, `row height ${await owner.evaluate(rowH, "New B")}`);
     await owner.mouse.move(1, 1);
     await owner.evaluate(() => document.activeElement?.blur());
@@ -99,7 +102,7 @@ async function main() {
     while (tabs < 8 && !(await addB.evaluate(el => document.activeElement === el))) { await owner.keyboard.press("Tab"); tabs++; }
     ok("Tab reaches the add control and focus shows it", hiddenBeforeTab && await addB.evaluate(el => document.activeElement === el) && await addB.evaluate(shown), `hidden before ${hiddenBeforeTab}, ${tabs} tabs`);
 
-    const pia = await rec.open(A.localUrl, { context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } });
+    const pia = await rec.open(A.localUrl, phone(390, 844));
     await joinAs(pia, "Pia");
     await pia.evaluate(() => { document.querySelector(".vf-fab").click(); });
     await until(pia, () => [...document.querySelectorAll(".vf-mlist .vf-msg")].some(m => m.textContent.includes("New C")));
@@ -120,18 +123,18 @@ async function main() {
       await until(pia, () => !document.querySelector(".vf-reactpop").hidden);
       await pia.locator(".vf-rp-quick .vf-rp-e", { hasText: "👍" }).tap();
     }
-    const chipOn = page => until(page, () => { const li = [...document.querySelectorAll(".vf-mlist .vf-msg")].find(m => m.textContent.includes("New C")); const c = li?.querySelector(".vf-mreact"); return !!c && c.textContent === "👍1" && c.getBoundingClientRect().height > 0; });
+    const chipOn = page => until(page, () => { const li = window.__row("New C"); const c = li?.querySelector(".vf-mreact"); return !!c && c.textContent === "👍1" && c.getBoundingClientRect().height > 0; });
     ok("React's quick row adds 👍, and the chip appears for the reactor and the host", await chipOn(pia) && await chipOn(owner));
-    const chipA11y = page => page.evaluate(() => { const li = [...document.querySelectorAll(".vf-mlist .vf-msg")].find(m => m.textContent.includes("New C")); const c = li?.querySelector(".vf-mreact"); return c && [c.getAttribute("aria-pressed"), c.getAttribute("aria-label")]; });
+    const chipA11y = page => page.evaluate(() => { const li = window.__row("New C"); const c = li?.querySelector(".vf-mreact"); return c && [c.getAttribute("aria-pressed"), c.getAttribute("aria-label")]; });
     const [onP, onL] = (await chipA11y(pia)) || [], [offP, offL] = (await chipA11y(owner)) || [];
     ok("  the chip is a toggle: pressed for the reactor, not for the host, and its label names no action (APG)", onP === "true" && offP === "false"
       && ![onL, offL].some(l => !l || /take|add|back/i.test(l)), JSON.stringify({ onP, onL, offP, offL }));
     if (await pia.locator(".vf-msg", { hasText: "New C" }).locator(".vf-mreact").count()) await pia.locator(".vf-msg", { hasText: "New C" }).locator(".vf-mreact").tap();
-    const rowGone = page => until(page, () => { const li = [...document.querySelectorAll(".vf-mlist .vf-msg")].find(m => m.textContent.includes("New C")); const r = li?.querySelector(".vf-mreacts"); return !!li && !li.querySelector(".vf-mreact") && (!r || r.getBoundingClientRect().height === 0); });
+    const rowGone = page => until(page, () => { const li = window.__row("New C"); const r = li?.querySelector(".vf-mreacts"); return !!li && !li.querySelector(".vf-mreact") && (!r || r.getBoundingClientRect().height === 0); });
     ok("tapping the chip takes the reaction back and the row goes away", await rowGone(pia) && await rowGone(owner));
 
     for (let i = 0; i < 3; i++) await gus.evaluate(x => window.Core.chat(x), `More ${i} ${"so the chat scrolls ".repeat(3)}`);
-    const kia = await rec.open(A.localUrl, { context: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } });
+    const kia = await rec.open(A.localUrl, phone(390, 844));
     await joinAs(kia, "Kia");
     await kia.evaluate(() => { document.querySelector(".vf-fab").click(); });
     const n20 = await until(kia, () => document.querySelectorAll(".vf-mlist .vf-msg").length >= 20 && [...document.querySelectorAll(".vf-mlist .vf-msg")].pop().textContent.includes("More 2"));
@@ -165,7 +168,7 @@ async function main() {
 
     for (let i = 0; i < 10; i++) await gus.evaluate(x => window.Core.chat(x), `Later ${i} ${"to give the chat more to scroll ".repeat(2)}`);
     const chatPhone = async (w, h, name) => {
-      const p = await rec.open(A.localUrl, { context: { viewport: { width: w, height: h }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } });
+      const p = await rec.open(A.localUrl, phone(w, h));
       const c = await p.context().newCDPSession(p);
       await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34 } }).catch(() => null);
       await joinAs(p, name);
@@ -225,12 +228,12 @@ async function main() {
     await joinAs(mau, "Maude");
     await until(gus, () => Object.values(window.Core.state.people).some(p => p.name === "Maude"));
     await gus.evaluate(() => window.Core.chat("@Maude can you check the card field?"));
-    const chipIs = want => until(owner, w => { const li = [...document.querySelectorAll(".vf-mlist .vf-msg")].find(m => m.textContent.includes("can you check the card field?"));
+    const chipIs = want => until(owner, w => { const li = window.__row("can you check the card field?");
       return !!li && li.querySelector(".vf-mention")?.textContent === w; }, want);
     ok("a mention shows as a chip with the person's name", await chipIs("@Maude"));
     await mau.evaluate(() => window.Core.rename("Courtney"));
     ok("after Maude renames herself Courtney, the chip in the message she was mentioned in shows @Courtney", await chipIs("@Courtney"));
-    await owner.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }; });
+    await stubClipboard(owner);
     await owner.locator(".vf-msg", { hasText: "can you check the card field?" }).locator(".vf-msgmore").click();
     await owner.locator(".vf-msgmenu [role=menuitem]", { hasText: "Copy" }).click();
     const copied = await until(owner, () => window.__copied) && await owner.evaluate(() => window.__copied);
@@ -239,7 +242,7 @@ async function main() {
     ok("no raw mention token anywhere on the page, its attributes or its fields", raw === "", raw);
 
     await gus.evaluate(() => window.Core.chat(`Unbroken ${"x".repeat(300)}`));
-    const dock = await rec.open(A.localUrl);
+    const dock = await rec.open(A.localUrl, { init: ROWS });
     await joinAs(dock, "Dee");
     await dock.click(".vf-fab");
     await until(dock, () => [...document.querySelectorAll(".vf-mlist .vf-msg")].some(li => li.textContent.includes("Unbroken")));
@@ -298,8 +301,8 @@ async function main() {
     await msg.locator(".vf-mreact-add").click();
     await until(dock, () => !document.querySelector(".vf-reactpop").hidden);
     await dock.locator('.vf-rp-quick .vf-rp-e[data-e="👍"]').click();
-    ok("1024, modal: a reaction picked from the picker shows on the message", await until(dock, () => [...document.querySelectorAll(".vf-mlist .vf-msg")].find(m => m.textContent.includes("New C"))?.querySelector(".vf-mreact")?.textContent.startsWith("👍")));
-    await dock.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = t => { window.__copied = t; return Promise.resolve(); }; });
+    ok("1024, modal: a reaction picked from the picker shows on the message", await until(dock, () => window.__row("New C")?.querySelector(".vf-mreact")?.textContent.startsWith("👍")));
+    await stubClipboard(dock);
     await menu("Copy");
     ok("1024, modal: Copy in the message menu gives its text", await until(dock, () => window.__copied === "New C"), await dock.evaluate(() => window.__copied));
     await dock.evaluate(() => { document.querySelector(".vf-mscroll").scrollTop = 0; });
@@ -358,7 +361,8 @@ async function main() {
     await owner.evaluate(() => window.Core.saveSettings({ chat: true }));
 
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);
-    ok("no page error", rec.errors.filter(m => !/Failed to load resource/.test(m)).length === 0, rec.errors.slice(0, 3).join(" | "));
+    const errs = rec.errors.filter(m => !/Failed to load resource/.test(m));
+    ok("no page error", errs.length === 0, errs.slice(0, 3).join(" | "));
   } catch (e) {
     ok("the suite ran to the end", false, String(e.stack || e).split("\n").slice(0, 3).join(" "));
   } finally { await browser.close(); }

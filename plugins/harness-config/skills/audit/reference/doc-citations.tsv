@@ -24,7 +24,7 @@ settings-reference	### `availableModelsMatch`
 settings-reference	### `deniedModels`
 settings-reference	### `enableAllProjectMcpServers`
 settings-reference	### `disabledMcpjsonServers`
-settings-reference	Overrides don't apply to plugin skills
+settings-reference	Overrides don't apply to skills from plugins installed from a marketplace
 settings	"$schema"
 settings	You, in this one project only
 permissions	are fragile
@@ -36,17 +36,17 @@ hooks	Seconds before canceling
 hooks	exec form requires
 env-vars	`SLASH_COMMAND_TOOL_CHAR_BUDGET`
 env-vars	`CLAUDE_CODE_DEBUG_LOGS_DIR`
-env-vars	Despite the name, this is a file path, not a directory
+env-vars	Override the debug log file path
 env-vars	`CLAUDE_CODE_DISABLE_AUTO_MEMORY`
 skills	Skill descriptions are cut short
 skills	skillOverrides
-skills	Plugin skills are not affected by
+skills	Skills from plugins installed from a marketplace aren't affected by
 model-config	ultracode
 cli-reference	`--debug-file
 deep-links	disableDeepLinkRegistration
 plugins/install	Claude Code refuses and prints a chained command
 plugins/dependencies	your plugin is disabled at the next plugin load
-hooks	Defaults: 600 for
+hooks	**Command, HTTP, and MCP tool hooks**: 600 seconds
 hooks	wrap each placeholder in double quotes
 settings-reference	at most three distinct allowed models
 settings-reference	### `bashOutputMaxChars`

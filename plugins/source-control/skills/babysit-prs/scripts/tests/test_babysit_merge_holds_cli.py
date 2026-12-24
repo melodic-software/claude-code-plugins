@@ -1,5 +1,4 @@
-# test-scope: docs/conventions/pr-pipeline.yaml .github/scripts/pr-merge/merge-holds.mjs plugins/source-control/lib/merge-holds.mjs lib/carry-refuses.json plugins/source-control/skills/babysit-prs/scripts/babysit_merge_holds_cli.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py
-"""CLI boundary, worker lifecycle, and floor/carry-refuses coverage for `babysit_merge_holds_cli`."""
+# test-scope: docs/conventions/pr-pipeline.yaml .github/scripts/pr-merge/merge-holds.mjs plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json lib/carry-refuses.json plugins/source-control/skills/babysit-prs/scripts/babysit_merge_holds_cli.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py
 
 from __future__ import annotations
 
@@ -33,7 +32,7 @@ ROWS = policy.floor_paths_in(
     (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
 )
 FLOOR = risk.floor_for(ROWS)
-MODULE = ROOT / ".github/scripts/pr-merge/merge-holds.mjs"
+MODULE = (ROOT / ".github/scripts/pr-merge/merge-holds.mjs").resolve()
 _NODE = shutil.which("node") or "node"
 _HEAD = "a" * 40
 _OLD = "c" * 40
@@ -43,7 +42,7 @@ _MAIN = "5" * 40
 def _run_cli(
     *args: str, stdin: str | None = None, check: bool = True
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [_NODE, str(MODULE), *args],
         input=stdin,
         capture_output=True,
@@ -81,9 +80,6 @@ class BundledMergeHoldsFloorCoverage(unittest.TestCase):
 
 @_needs_node
 class TheCliBoundaryDelegatesToMergeHolds(unittest.TestCase):
-    """Contract and worker-lifecycle tests at the `merge-holds.mjs eval` CLI
-    boundary."""
-
     def test_cli_eval_rejects_bad_usage_unknown_op_and_bad_json(self) -> None:
         for argv, stdin in (
             (("eval",), None),
@@ -223,37 +219,35 @@ class TheCliBoundaryDelegatesToMergeHolds(unittest.TestCase):
             policy.refs_issue("Refs: o/r#42\n"), (None, policy.REFS_NOT_PLAIN)
         )
 
-    def test_missing_node_fails_closed_with_policy_read_error(self) -> None:
+    def fresh_worker(self) -> None:
         merge_holds_cli._close_merge_holds_worker()
-        try:
-            with (
-                mock.patch.object(merge_holds_cli.shutil, "which", return_value=None),
-                self.assertRaisesRegex(policy.PolicyReadError, "node executable"),
-            ):
-                policy.names_pull("for #7", 7)
-        finally:
-            merge_holds_cli._close_merge_holds_worker()
+        self.addCleanup(merge_holds_cli._close_merge_holds_worker)
+
+    def test_missing_node_fails_closed_with_policy_read_error(self) -> None:
+        self.fresh_worker()
+        with (
+            mock.patch.object(merge_holds_cli.shutil, "which", return_value=None),
+            self.assertRaisesRegex(policy.PolicyReadError, "node executable"),
+        ):
+            policy.names_pull("for #7", 7)
 
     def test_worker_spawns_with_stderr_devnull(self) -> None:
-        merge_holds_cli._close_merge_holds_worker()
-        try:
-            with (
-                mock.patch.object(
-                    merge_holds_cli.subprocess, "Popen", wraps=subprocess.Popen
-                ) as popen,
-                mock.patch.object(
-                    merge_holds_cli.threading,
-                    "Thread",
-                    wraps=merge_holds_cli.threading.Thread,
-                ) as thread_cls,
-            ):
-                self.assertTrue(policy.names_pull("for #7", 7))
-                self.assertFalse(policy.names_pull("for #70", 7))
-            self.assertEqual(popen.call_count, 1)
-            self.assertEqual(thread_cls.call_count, 1)
-            self.assertEqual(popen.call_args.kwargs.get("stderr"), subprocess.DEVNULL)
-        finally:
-            merge_holds_cli._close_merge_holds_worker()
+        self.fresh_worker()
+        with (
+            mock.patch.object(
+                merge_holds_cli.subprocess, "Popen", wraps=subprocess.Popen
+            ) as popen,
+            mock.patch.object(
+                merge_holds_cli.threading,
+                "Thread",
+                wraps=merge_holds_cli.threading.Thread,
+            ) as thread_cls,
+        ):
+            self.assertTrue(policy.names_pull("for #7", 7))
+            self.assertFalse(policy.names_pull("for #70", 7))
+        self.assertEqual(popen.call_count, 1)
+        self.assertEqual(thread_cls.call_count, 1)
+        self.assertEqual(popen.call_args.kwargs.get("stderr"), subprocess.DEVNULL)
 
     def test_worker_read_timeout_fails_closed_and_kills_hung_worker(self) -> None:
         merge_holds_cli._close_merge_holds_worker()

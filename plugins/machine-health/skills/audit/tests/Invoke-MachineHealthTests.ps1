@@ -19,6 +19,10 @@ Enable code coverage collection. Adds ~2x to runtime.
 Include integration tests under tests/<os>/integration/. Slower -- invokes the
 orchestrator through real Start-Job. Excluded by default.
 
+.PARAMETER Part
+Run one part of the selected files, given as I/N: every N-th file by name, starting
+at the I-th. The N parts together run each file exactly once.
+
 .PARAMETER ListOnly
 Discover tests and print the file list without executing.
 
@@ -39,13 +43,15 @@ param(
     [string] $Filter,
     [switch] $Coverage,
     [switch] $Integration,
+    [ValidatePattern('^[1-9][0-9]*/[1-9][0-9]*$')]
+    [string] $Part,
     [switch] $ListOnly
 )
 
 Set-StrictMode -Version 3.0
 $ErrorActionPreference = 'Stop'
 
-function New-DirectoryIfMissing {
+function Initialize-ParentDirectory {
     param([Parameter(Mandatory)] [string] $Path)
     $dir = Split-Path -Parent $Path
     if (-not (Test-Path -LiteralPath $dir)) {
@@ -119,6 +125,15 @@ if (-not $testFiles) {
 if ($Filter) {
     $testFiles = $testFiles | Where-Object { $_.BaseName -like "*$Filter*" }
 }
+if ($Part) {
+    [int] $partIndex, [int] $partCount = $Part -split '/'
+    if ($partIndex -gt $partCount) {
+        Write-Error "Part must be I/N with I no greater than N; got $Part"
+        exit 1
+    }
+    $ordered = @($testFiles | Sort-Object -Property FullName -Culture '')
+    $testFiles = for ($i = $partIndex - 1; $i -lt $ordered.Count; $i += $partCount) { $ordered[$i] }
+}
 
 if ($ListOnly) {
     $testFiles | ForEach-Object { $_.FullName }
@@ -144,7 +159,7 @@ if (-not $repoRoot) {
 
 $testResultPath = Join-Path $repoRoot $configHash.TestResult.OutputPath
 $config.TestResult.OutputPath = $testResultPath
-New-DirectoryIfMissing -Path $testResultPath
+Initialize-ParentDirectory -Path $testResultPath
 
 if ($Coverage) {
     $config.CodeCoverage.Enabled = $true
@@ -156,16 +171,17 @@ if ($Coverage) {
     )
     $covPath = Join-Path $repoRoot $configHash.CodeCoverage.OutputPath
     $config.CodeCoverage.OutputPath = $covPath
-    New-DirectoryIfMissing -Path $covPath
+    Initialize-ParentDirectory -Path $covPath
 }
 
 $result = Invoke-Pester -Configuration $config
+$failedTotal = $result.FailedCount + $result.FailedBlocksCount + $result.FailedContainersCount
 
-if ($env:GITHUB_ACTIONS -eq 'true' -and $result.FailedCount -gt 0) {
+if ($env:GITHUB_ACTIONS -eq 'true' -and $failedTotal -gt 0) {
     Write-Output('')
-    Write-Output("::group::Pester failure summary ($($result.FailedCount) failed)")
-    foreach ($t in $result.Failed) {
-        $info = Get-FailedTestInfo -Test $t
+    Write-Output("::group::Pester failure summary ($failedTotal failed)")
+    $failures = @($result.Failed | ForEach-Object { Get-FailedTestInfo -Test $_ })
+    foreach ($info in $failures) {
         Write-WorkflowError -Title ('Pester: ' + $info.Path) -Message $info.Message
     }
     Write-Output('::endgroup::')
@@ -191,8 +207,7 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $result.FailedCount -gt 0) {
         if ($result.Failed.Count -gt 0) {
             $lines.Add('### Failed tests')
             $lines.Add('')
-            foreach ($t in $result.Failed) {
-                $info = Get-FailedTestInfo -Test $t
+            foreach ($info in $failures) {
                 $lines.Add("- **$($info.Path)**")
                 Add-FencedBlock -Lines $lines -Text $info.Message
             }
@@ -211,4 +226,4 @@ if ($env:GITHUB_ACTIONS -eq 'true' -and $result.FailedCount -gt 0) {
     }
 }
 
-exit $result.FailedCount
+exit $failedTotal

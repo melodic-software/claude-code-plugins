@@ -1,33 +1,4 @@
 #!/usr/bin/env python3
-"""Enforce shrink-only size ratchets for SKILL.md routers and spoke/reference files.
-
-Usage:
-    python3 -I scripts/check-skill-size-ratchets.py [--check [--strict-stale] | --write-baseline | --tighten-baseline]
-
-Two caps are enforced:
-  1. Router cap (tracked plugins/*/skills/*/SKILL.md): 5,000 tokens measured at 4 chars/token
-     rounded up, matching plugins/skill-quality/scripts/check-skill.sh.
-  2. Single-Read-page spoke cap (tracked .md under plugins/*/skills/** excluding
-     SKILL.md, and plugins/*/reference/**): 20,000 estimated tokens at 2.64 bytes/token
-     (calibrated from plugins/source-control/skills/pull-request/reference/create.md:
-     77,975 B / 29,567 measured tokens = 2.64 B/tok; 20,000 est tokens = 52,800 B,
-     leaving headroom below one Read page).
-     - Pointer: https://code.claude.com/docs/en/tools-reference#large-files
-     - As of: 2026-12-13
-     - Recheck trigger: when Claude Code changes the Read tool per-call token or line
-       limit on the linked Large files section.
-
-Pre-existing offenders sit in per-plugin files under
-scripts/skill-size-ratchet-baselines/<plugin>.txt and may only shrink.
-Default `--check` enforces `actual <= baseline` strictly (failing exit 1 on any
-unbaselined over-cap file or ceiling increase) while emitting non-blocking
-warnings on stale/improved rows so refactors are not forced to synchronously
-edit baseline files. Pass `--strict-stale` to fail on stale rows, or
-`--tighten-baseline` to lower ceilings and prune cleared entries.
-Explicit spoke lookup-catalog / vendored exemptions sit in
-scripts/spoke-size-exemptions.txt, each with a required reason.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -39,13 +10,15 @@ import sys
 from pathlib import Path
 from typing import Literal, NoReturn
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(REPO_ROOT) not in sys.path:
+if str(REPO_ROOT := Path(__file__).resolve().parent.parent) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.lib.sharded_baseline import (  # noqa: E402
+from scripts.lib.plugin_bundle_manifests import iter_primary_bundle_pairs
+from scripts.lib.sharded_baseline import (
     ShardedBaselineError,
     ShardFormat,
+    display_path,
+    format_write_summary,
     guard_legacy_flat_baseline,
     load_sharded_baseline,
     shard_name_for_path,
@@ -106,7 +79,7 @@ def _list_plugin_markdown(root: Path) -> list[Path]:
     if git_bin is None:
         die(f"cannot run git ls-files under {root}: git is not on PATH")
     try:
-        listed = subprocess.run(  # noqa: S603 - fixed git ls-files argv, no shell
+        listed = subprocess.run(  # noqa: S603  # false-positive: fixed git ls-files argv, no shell
             [git_bin, "-C", str(root), "ls-files", "-z", "--", "plugins/"],
             capture_output=True,
             check=False,
@@ -120,32 +93,31 @@ def _list_plugin_markdown(root: Path) -> list[Path]:
     return [root / rel for rel in sorted(raw.split("\0")) if rel.endswith(".md")]
 
 
+def _record_measured(measured: dict[BaselineKey, int], rel: str, md_path: Path) -> None:
+    parts = rel.split("/")
+    if len(parts) == 5 and parts[2] == "skills" and parts[4] == "SKILL.md":
+        measured.setdefault(("router", rel), measure_router_tokens(md_path))
+    elif (len(parts) >= 5 and parts[2] == "skills" and parts[-1] != "SKILL.md") or (
+        len(parts) >= 4 and parts[2] == "reference"
+    ):
+        measured.setdefault(("spoke", rel), measure_spoke_tokens(md_path))
+
+
+def _scan_bundled_markdown(root: Path, measured: dict[BaselineKey, int]) -> None:
+    for src, dst in iter_primary_bundle_pairs(root):
+        if not dst.endswith(".md") or not dst.startswith("plugins/"):
+            continue
+        src_path = root / src
+        if src_path.is_file():
+            _record_measured(measured, dst, src_path)
+
+
 def scan_repo(root: Path) -> dict[BaselineKey, int]:
     measured: dict[BaselineKey, int] = {}
     for md_path in _list_plugin_markdown(root):
-        if not md_path.is_file():
-            continue
-        rel = md_path.relative_to(root).as_posix()
-        parts = rel.split("/")
-        if (
-            len(parts) == 5
-            and parts[0] == "plugins"
-            and parts[2] == "skills"
-            and parts[4] == "SKILL.md"
-        ):
-            measured[("router", rel)] = measure_router_tokens(md_path)
-            continue
-        in_skills = (
-            len(parts) >= 5
-            and parts[0] == "plugins"
-            and parts[2] == "skills"
-            and parts[-1] != "SKILL.md"
-        )
-        in_ref = len(parts) >= 4 and parts[0] == "plugins" and parts[2] == "reference"
-        if not (in_skills or in_ref):
-            continue
-        measured[("spoke", rel)] = measure_spoke_tokens(md_path)
-
+        if md_path.is_file():
+            _record_measured(measured, md_path.relative_to(root).as_posix(), md_path)
+    _scan_bundled_markdown(root, measured)
     return measured
 
 
@@ -204,6 +176,13 @@ def load_exemptions(path: Path) -> dict[str, str]:
     return exemptions
 
 
+def _render_baseline(header: str, entries: dict[BaselineKey, int]) -> str:
+    rows = [
+        f"{kind} {rel} {ceiling}" for (kind, rel), ceiling in sorted(entries.items())
+    ]
+    return header + ("\n".join(rows) + "\n" if rows else "")
+
+
 def format_baseline(entries: dict[BaselineKey, int]) -> str:
     header = (
         "# Shrink-only baseline of pre-existing skill routers (> 5,000 tokens at 4 chars/tok)\n"
@@ -214,10 +193,7 @@ def format_baseline(entries: dict[BaselineKey, int]) -> str:
         "# Format: <router|spoke> <repo-relative-path> <ceiling-tokens>\n"
         "# Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.\n"
     )
-    rows = [
-        f"{kind} {rel} {ceiling}" for (kind, rel), ceiling in sorted(entries.items())
-    ]
-    return header + ("\n".join(rows) + "\n" if rows else "")
+    return _render_baseline(header, entries)
 
 
 def format_plugin_baseline(plugin: str, entries: dict[BaselineKey, int]) -> str:
@@ -226,10 +202,7 @@ def format_plugin_baseline(plugin: str, entries: dict[BaselineKey, int]) -> str:
         "# Format: <router|spoke> <repo-relative-path> <ceiling-tokens>\n"
         "# Regenerate only to shrink (--tighten-baseline); never add rows or raise ceilings.\n"
     )
-    rows = [
-        f"{kind} {rel} {ceiling}" for (kind, rel), ceiling in sorted(entries.items())
-    ]
-    return header + ("\n".join(rows) + "\n" if rows else "")
+    return _render_baseline(header, entries)
 
 
 def write_baseline(
@@ -311,10 +284,7 @@ def _evaluate_stale_baseline(
 def _evaluate_empty_baseline_files(empty_files: list[Path], root: Path) -> list[str]:
     stale: list[str] = []
     for file_path in empty_files:
-        try:
-            display = file_path.relative_to(root).as_posix()
-        except ValueError:
-            display = str(file_path)
+        display = display_path(file_path, root)
         stale.append(
             f"{display}: remove empty baseline file (0 rows); run --tighten-baseline"
         )
@@ -359,19 +329,6 @@ def resolve_path(root: Path, env_var: str, default_rel: str) -> Path:
         return root / default_rel
     candidate = Path(env_val)
     return candidate if candidate.is_absolute() else root / candidate
-
-
-def _format_write_summary(
-    verb: str, row_count: int, plugin_count: int | None, baseline_path: Path
-) -> str:
-    if plugin_count is None:
-        return (
-            f"check-skill-size-ratchets: {verb} {row_count} row(s) in {baseline_path}"
-        )
-    return (
-        f"check-skill-size-ratchets: {verb} {row_count} row(s) "
-        f"across {plugin_count} plugin file(s) in {baseline_path}"
-    )
 
 
 def _run_check(
@@ -446,8 +403,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    script_root = Path(__file__).resolve().parent.parent
-    root = Path(os.environ.get("CHECK_DATA_ROOT") or script_root).resolve()
+    root = Path(os.environ.get("CHECK_DATA_ROOT") or REPO_ROOT).resolve()
     try:
         guard_legacy_flat_baseline(
             root,
@@ -473,8 +429,12 @@ def main() -> int:
         }
         plugin_count = write_baseline(baseline_path, next_entries)
         print(
-            _format_write_summary(
-                "wrote baseline", len(next_entries), plugin_count, baseline_path
+            format_write_summary(
+                "check-skill-size-ratchets",
+                "wrote baseline",
+                len(next_entries),
+                plugin_count,
+                baseline_path,
             )
         )
         return 0
@@ -500,8 +460,12 @@ def main() -> int:
             baseline_path, tightened, changed_shards=changed_shards
         )
         print(
-            _format_write_summary(
-                "tightened baseline to", len(tightened), plugin_count, baseline_path
+            format_write_summary(
+                "check-skill-size-ratchets",
+                "tightened baseline to",
+                len(tightened),
+                plugin_count,
+                baseline_path,
             )
         )
         return 0

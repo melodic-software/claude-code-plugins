@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: .github/workflows/pr-require-checks.yml .github/scripts/pr-require-checks/ci-gh-read.sh scripts/lib/ci-gh-read.sh
-# shellcheck disable=SC2016 # the step snippets are literal
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -8,11 +7,14 @@ WORKFLOW="$ROOT/.github/workflows/pr-require-checks.yml"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=lib/api-budget-library.sh
+. "$ROOT/scripts/lib/api-budget-library.sh"
 # shellcheck source=lib/ci-gh-read.sh
 . "$ROOT/scripts/lib/ci-gh-read.sh"
 
 TMP_ROOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_ROOT"' EXIT
+api_budget_library::export "$TMP_ROOT" || exit 1
 export TMPDIR="$TMP_ROOT"
 
 if ! ci_gh_read::install "$WORKFLOW" "$TMP_ROOT" budget; then
@@ -47,12 +49,12 @@ if [[ "$(grep -c 'rate-limit-wait-seconds:' <<<"$job")" == 0 && "$(grep -c 'pr-r
 else
   fail "ci-status passes a rate-limit-wait-seconds the composite does not take, or does not call report-ci-status exactly once"
 fi
-first_three="$(grep -m3 '^      - name: ' <<<"$job")"
-want_first_three=$'      - name: Resolve main\'s tip\n      - name: Check out main\'s Node pin and verdict reader\n      - name: Write the rate-limit-aware read helper'
-if [[ "$first_three" == "$want_first_three" ]]; then
+first_steps="$(grep -m4 '^      - name: ' <<<"$job")"
+want_first_steps=$'      - name: Resolve main\'s tip\n      - name: Check out main\'s Node pin and verdict reader\n      - name: Load the API budget library\n      - name: Write the rate-limit-aware read helper'
+if [[ "$first_steps" == "$want_first_steps" ]]; then
   ok "ci-status checks out main's base helpers and installs gh_read before any other step runs"
 else
-  fail "ci-status's first three steps are '$first_three', not base tip, base checkout, and helper"
+  fail "ci-status's first steps are '$first_steps', not base tip, base checkout, API budget library and helper"
 fi
 while IFS= read -r name; do
   body="$(awk -v name="      - name: $name" '$0 == name { on = 1; next } on && /^      - / { exit } on { print }' <<<"$job")"
@@ -141,15 +143,22 @@ run() {
   sleeps=$(paste -sd' ' "$TMP_ROOT/sleeps")
 }
 fresh() { ci_gh_read::reset "$TMP_ROOT" $((NOW + 600)); }
-check() {
+run_matches() {
   if [[ "$rc" -ne "$2" ]]; then
     fail "$1: expected rc=$2 got rc=$rc out='$out'"
   elif [[ "$calls" -ne "$3" ]]; then
     fail "$1: expected $3 call(s) got $calls: '$(cat "$TMP_ROOT/log")'"
-  elif [[ "$sleeps" != "$4" ]]; then
+  elif [[ -n "${4:-}" && "$out" != *"$4"* ]]; then
+    fail "$1: output lacks '$4': '$out'"
+  else
+    return 0
+  fi
+  return 1
+}
+check() {
+  run_matches "$1" "$2" "$3" "${5:-}" || return 0
+  if [[ "$sleeps" != "$4" ]]; then
     fail "$1: expected sleeps '$4' got '$sleeps'"
-  elif [[ -n "${5:-}" && "$out" != *"$5"* ]]; then
-    fail "$1: output lacks '$5': '$out'"
   elif [[ -n "${6:-}" && "$out" == *"$6"* ]]; then
     fail "$1: output has '$6': '$out'"
   else
@@ -282,17 +291,9 @@ jitter() {
   done
   [[ "${1:-}" != -- ]] || want_out="$2"
   read -ra got <<<"$sleeps"
-  if [[ "$rc" -ne "$want_rc" ]]; then
-    fail "$label: expected rc=$want_rc got rc=$rc out='$out'"
-    return
-  elif [[ "$calls" -ne "$want_calls" ]]; then
-    fail "$label: expected $want_calls call(s) got $calls: '$(cat "$TMP_ROOT/log")'"
-    return
-  elif [[ "${#got[@]}" -ne "${#ceilings[@]}" ]]; then
+  run_matches "$label" "$want_rc" "$want_calls" "$want_out" || return 0
+  if [[ "${#got[@]}" -ne "${#ceilings[@]}" ]]; then
     fail "$label: expected ${#ceilings[@]} sleep(s) got '$sleeps'"
-    return
-  elif [[ -n "$want_out" && "$out" != *"$want_out"* ]]; then
-    fail "$label: output lacks '$want_out': '$out'"
     return
   fi
   for i in "${!ceilings[@]}"; do

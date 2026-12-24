@@ -3,12 +3,10 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_ROOT="$SCRIPT_DIR"
-while [[ "$PLUGIN_ROOT" != "/" && ! -f "$PLUGIN_ROOT/.claude-plugin/plugin.json" && ! -f "$PLUGIN_ROOT/lib/exclude-paths.sh" ]]; do
-  PLUGIN_ROOT="$(dirname "$PLUGIN_ROOT")"
-done
 # shellcheck source=plugins/docs-hygiene/lib/exclude-paths.sh
-source "$PLUGIN_ROOT/lib/exclude-paths.sh"
+source "${SCRIPT_DIR%/*/*/*}/lib/exclude-paths.sh"
+# shellcheck source=plugins/docs-hygiene/lib/lexical-path.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/lexical-path.sh"
 
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r' || pwd)"
 cd "$REPO_ROOT"
@@ -126,7 +124,7 @@ while IFS= read -r -d '' f; do
     *) ;;
   esac
   RAW_IN_SCOPE=$((RAW_IN_SCOPE + 1))
-  # shellcheck disable=SC2310  # pure predicate; both branches handled
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   exclude_paths_is_excluded "$f" && continue
   SCOPE_FILES+=("$f")
 done < <(list_candidate_files)
@@ -149,25 +147,11 @@ PATTERN='\.claude/skills/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/|\.claude/skills/[A-Za-
 
 SCRIPTS_RE='^(\.claude/skills/[A-Za-z0-9_.-]+/scripts/|plugins/[A-Za-z0-9_.-]+/skills/[A-Za-z0-9_.-]+/scripts/|skills/[A-Za-z0-9_.-]+/scripts/)'
 
-lex_resolve() {
-  local raw="$1" seg
-  [[ "$raw" == /* ]] && return 1
-  local -a out=()
-  while IFS= read -r seg; do
-    case "$seg" in
-      '' | '.') continue ;;
-      '..')
-        ((${#out[@]})) || return 1
-        out=("${out[@]:0:${#out[@]}-1}")
-        ;;
-      *) out+=("$seg") ;;
-    esac
-  done < <(printf '%s\n' "${raw//\//$'\n'}")
-  local joined="" part
-  for part in ${out[@]+"${out[@]}"}; do
-    joined="${joined:+$joined/}$part"
-  done
-  printf '%s' "$joined"
+RESOLVED=""
+resolve_from() {
+  local dir="."
+  [[ "$1" == */* ]] && dir="${1%/*}"
+  lexical_resolve_to RESOLVED "$dir/$2"
 }
 
 is_private_skill_path() {
@@ -179,76 +163,50 @@ is_private_skill_path() {
   return 1
 }
 
+RECOVERED=""
 recover_dotdot_prefix() {
   local file="$1" line_no="$2" text="$3" src before
+  RECOVERED="$text"
+  [[ "$text" == ../* ]] && return 0
   src="$(sed -n "${line_no}p" "$file" 2>/dev/null || true)"
   [[ -n "$src" && "$src" == *"$text"* ]] || return 1
   before="${src%%"$text"*}"
   if [[ "$before" =~ ((\.\./)+([A-Za-z0-9_.-]+/)*)$ ]]; then
-    printf '%s%s' "${BASH_REMATCH[1]}" "$text"
+    RECOVERED="${BASH_REMATCH[1]}$text"
     return 0
   fi
   return 1
 }
 
 resolves_into_self() {
-  local file="$1" line_no="$2" text="$3" self_root="$4"
-  local full resolved
-  if [[ "$text" == ../* ]]; then
-    full="$text"
-  else
-    # shellcheck disable=SC2310  # recover miss → bare same-root short cite
-    full="$(recover_dotdot_prefix "$file" "$line_no" "$text")" || return 0
-  fi
-  # shellcheck disable=SC2310  # lex_resolve miss → leave as candidate
-  resolved="$(lex_resolve "$(dirname "$file")/$full")" || return 1
-  [[ -n "$resolved" && "$resolved" == "$self_root"* ]]
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
+  recover_dotdot_prefix "$1" "$2" "$3" || return 0
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
+  resolve_from "$1" "$RECOVERED" || return 1
+  [[ "$RESOLVED" == "$4"* ]]
 }
 
-plugin_of() {
-  [[ "$1" =~ ^plugins/([^/]+)/ ]] || return 1
-  printf '%s' "${BASH_REMATCH[1]}"
-}
-
-cite_target() {
-  local file="$1" line_no="$2" text="$3" full
-  if [[ "$text" == plugins/* ]]; then
-    printf '%s' "$text"
-    return 0
+CROSS_TARGET=""
+is_cross_plugin_cite() {
+  local file="$1" line_no="$2" text="$3" own
+  [[ "$file" =~ ^plugins/([^/]+)/ ]] || return 1
+  own="${BASH_REMATCH[1]}"
+  CROSS_TARGET="$text"
+  if [[ "$text" != plugins/* ]]; then
+    # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
+    recover_dotdot_prefix "$file" "$line_no" "$text" || return 1
+    # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
+    resolve_from "$file" "$RECOVERED" || return 1
+    CROSS_TARGET="$RESOLVED"
   fi
-  if [[ "$text" == ../* ]]; then
-    full="$text"
-  else
-    # shellcheck disable=SC2310  # recover miss → no target
-    full="$(recover_dotdot_prefix "$file" "$line_no" "$text")" || return 1
-  fi
-  # shellcheck disable=SC2310  # lex_resolve miss → no target
-  lex_resolve "$(dirname "$file")/$full" || return 1
-}
-
-is_cross_plugin_scripts() {
-  local file="$1" line_no="$2" text="$3" q p target
-  # shellcheck disable=SC2310  # status 1 = file outside plugins/
-  q="$(plugin_of "$file")" || return 1
-  # shellcheck disable=SC2310  # status 1 = unplaceable cite
-  target="$(cite_target "$file" "$line_no" "$text")" || return 1
-  [[ "$target" =~ ^plugins/([^/]+)/skills/ ]] || return 1
-  p="${BASH_REMATCH[1]}"
-  [[ "$p" != "$q" ]]
+  [[ "$CROSS_TARGET" =~ ^plugins/([^/]+)/skills/ && "${BASH_REMATCH[1]}" != "$own" ]]
 }
 
 is_cross_plugin_surface() {
-  local file="$1" line_no="$2" text="$3" q p rest target
-  [[ "$text" == *'#' ]] && return 1
-  # shellcheck disable=SC2310  # status 1 = file outside plugins/
-  q="$(plugin_of "$file")" || return 1
-  # shellcheck disable=SC2310  # status 1 = unplaceable cite
-  target="$(cite_target "$file" "$line_no" "$text")" || return 1
-  [[ "$target" =~ ^plugins/([^/]+)/skills/[^/]+(/.*)?$ ]] || return 1
-  p="${BASH_REMATCH[1]}"
-  rest="${BASH_REMATCH[2]}"
-  [[ "$p" != "$q" ]] || return 1
-  [[ -z "$rest" || "$rest" == "/SKILL.md" ]]
+  [[ "$3" == *'#' ]] && return 1
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
+  is_cross_plugin_cite "$@" || return 1
+  [[ "$CROSS_TARGET" =~ ^plugins/[^/]+/skills/[^/]+(/SKILL\.md)?$ ]]
 }
 
 is_mechanically_legal() {
@@ -272,37 +230,43 @@ is_mechanically_legal() {
 }
 
 split_hit() {
-  file="${1%%:*}"
-  local rest="${1#*:}"
-  line_no="${rest%%:*}"
-  text="${rest#*:}"
+  line_no="${1%%:*}"
+  text="${1#*:}"
 }
 
-HITS_FILE="$(mktemp)"
-trap 'rm -f "$HITS_FILE" "$SCOPE_LIST"' EXIT
+HIT_FILES=()
+HIT_LINES=()
+HIT_TEXTS=()
+HIT_KEYS=$'\n'
+record_hit() {
+  HIT_FILES+=("$file")
+  HIT_LINES+=("$line_no")
+  HIT_TEXTS+=("$text")
+  HIT_KEYS+="$file:$line_no"$'\n'
+}
+
+trap 'rm -f "$SCOPE_LIST"' EXIT
 
 scan_scope() {
-  xargs -0 grep -EHnoI -e "$1" -- <"$SCOPE_LIST" 2>/dev/null || true
+  xargs -0 grep -EHnoI --null -e "$1" -- <"$SCOPE_LIST" 2>/dev/null || true
 }
 
-while IFS= read -r line; do
-  [[ -z "$line" ]] && continue
-  split_hit "$line"
-  # shellcheck disable=SC2310  # pure predicate; both branches handled
-  if [[ "$text" =~ $SCRIPTS_RE ]] && ! is_cross_plugin_scripts "$file" "$line_no" "$text"; then
+while IFS= read -r -d '' file && IFS= read -r hit; do
+  split_hit "$hit"
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
+  if [[ "$text" =~ $SCRIPTS_RE ]] && ! is_cross_plugin_cite "$file" "$line_no" "$text"; then
     continue
   fi
-  printf '%s\n' "$line" >>"$HITS_FILE"
+  record_hit
 done < <(scan_scope "$PATTERN")
 
 CROSS_PATTERN='plugins/[A-Za-z0-9_.-]+/skills/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*#?|(\.\./)+([A-Za-z0-9_.-]+/)*skills/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*#?'
-while IFS= read -r line; do
-  [[ -z "$line" ]] && continue
-  split_hit "$line"
+while IFS= read -r -d '' file && IFS= read -r hit; do
+  split_hit "$hit"
   text="${text%"${text##*[!.]}"}"
-  # shellcheck disable=SC2310  # pure predicate; both branches handled
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   is_cross_plugin_surface "$file" "$line_no" "$text" || continue
-  printf '%s:%s:%s\n' "$file" "$line_no" "$text" >>"$HITS_FILE"
+  record_hit
 done < <(scan_scope "$CROSS_PATTERN")
 
 MARKETPLACE_ID=""
@@ -314,59 +278,56 @@ fi
 if [[ -n "$MARKETPLACE_ID" ]]; then
   ID_ESCAPED="${MARKETPLACE_ID//./\\.}"
   RECIPE_RE='plugin[[:space:]]+(install|uninstall|update|enable|disable)'
-  while IFS= read -r line; do
-    [[ -z "$line" ]] && continue
-    split_hit "$line"
+  while IFS= read -r -d '' file && IFS= read -r hit; do
+    split_hit "$hit"
     [[ "$text" =~ [^A-Za-z0-9_.-]$ ]] && text="${text%?}"
     text="${text%"${text##*[!.]}"}"
     src="$(sed -n "${line_no}p" "$file" 2>/dev/null || true)"
     [[ "$src" =~ $RECIPE_RE ]] && continue
-    printf '%s:%s:%s\n' "$file" "$line_no" "$text" >>"$HITS_FILE"
+    record_hit
   done < <(scan_scope "[A-Za-z0-9_.-]+@${ID_ESCAPED}\\.?([^A-Za-z0-9_.-]|\$)")
 fi
 
 DOTDOT_PATTERN='(\.\./)+([A-Za-z0-9_.-]+/)+([A-Za-z0-9_.-]+/|SKILL\.md#|[A-Za-z0-9_.-]+\.schema\.json)'
-while IFS= read -r line; do
-  [[ -z "$line" ]] && continue
-  split_hit "$line"
-  [[ "$text" == *"/skills/"* || "$text" == skills/* ]] && continue
-  # shellcheck disable=SC2310  # lex_resolve returns status; continue is the handled miss
-  resolved="$(lex_resolve "$(dirname "$file")/$text")" || continue
-  # shellcheck disable=SC2310  # is_private_skill_path is a pure predicate; both branches handled
-  is_private_skill_path "$resolved" || continue
-  printf '%s:%s:%s\n' "$file" "$line_no" "$text" >>"$HITS_FILE"
+while IFS= read -r -d '' file && IFS= read -r hit; do
+  split_hit "$hit"
+  [[ "$text" == *"/skills/"* ]] && continue
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
+  resolve_from "$file" "$text" || continue
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
+  is_private_skill_path "$RESOLVED" || continue
+  record_hit
 done < <(scan_scope "$DOTDOT_PATTERN")
 
 ANCHOR_PATTERN='((\.\./)+|plugins/[A-Za-z0-9_.-]+/|\.claude/)?([A-Za-z0-9_.-]+/)*skills/[A-Za-z0-9_.-]+/([A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.md#[A-Za-z0-9_-]+'
-while IFS= read -r line; do
-  [[ -z "$line" ]] && continue
-  split_hit "$line"
-  awk -v p="${file}:${line_no}:" 'index($0, p) == 1 { found = 1; exit } END { exit !found }' "$HITS_FILE" && continue
+while IFS= read -r -d '' file && IFS= read -r hit; do
+  split_hit "$hit"
+  [[ "$HIT_KEYS" == *$'\n'"$file:$line_no"$'\n'* ]] && continue
   target="${text%%#*}"
   if [[ "$target" != plugins/* && "$target" != .claude/* ]]; then
-    # shellcheck disable=SC2310  # lex_resolve miss → unplaceable, skip
-    target="$(lex_resolve "$(dirname "$file")/$target")" || continue
+    # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
+    resolve_from "$file" "$target" || continue
+    target="$RESOLVED"
   fi
   [[ "$target" =~ ^((\.claude/skills/|plugins/[^/]+/skills/)[A-Za-z0-9_.-]+/) ]] || continue
   [[ "$file" == "${BASH_REMATCH[1]}"* ]] && continue
-  printf '%s:%s:%s\n' "$file" "$line_no" "$text" >>"$HITS_FILE"
+  record_hit
 done < <(scan_scope "$ANCHOR_PATTERN")
 
 raw=0
 candidates=0
-while IFS= read -r line; do
-  [[ -z "$line" ]] && continue
-  split_hit "$line"
-  # shellcheck disable=SC2310  # pure predicate; both branches handled
+for ((i = 0; i < ${#HIT_FILES[@]}; i++)); do
+  file="${HIT_FILES[i]}" line_no="${HIT_LINES[i]}" text="${HIT_TEXTS[i]}"
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   is_allowlisted "$file" && continue
   raw=$((raw + 1))
-  # shellcheck disable=SC2310  # pure predicate; both branches handled
+  # shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
   if [[ "$APPLY_FILTERS" -eq 1 ]] && is_mechanically_legal "$file" "$line_no" "$text"; then
     continue
   fi
   candidates=$((candidates + 1))
   printf '%s\t%s\t%s\n' "$file" "$line_no" "$text"
-done <"$HITS_FILE"
+done
 
 if [[ "$APPLY_FILTERS" -eq 1 ]]; then
   printf 'Summary: raw=%s mech-filtered=%s candidates=%s\n' \

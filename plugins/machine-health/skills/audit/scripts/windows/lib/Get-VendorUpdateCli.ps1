@@ -1,20 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Detect presence of known OEM driver/firmware update CLIs. Inventory-only;
-never invokes them.
-
-.DESCRIPTION
-Returns an array of { vendor, cli_name, path, rationale } records. Used by
-Test-Drivers to surface "vendor has a richer tool available -- run it
-manually" in the INFO section. Per SKILL.md "No update installation" rule,
-this helper never runs the tools.
-
-Known vendors: Dell, Intel, ASUS, HP, Lenovo, MSI.
-Windows-specific.
-#>
-
 function Get-VendorUpdateCli {
     [CmdletBinding()]
     [OutputType([object[]])]

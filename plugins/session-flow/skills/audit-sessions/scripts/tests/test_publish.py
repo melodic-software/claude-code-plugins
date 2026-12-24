@@ -1,5 +1,3 @@
-"""Tests for publish.py, the fail-closed loader of the publish redactor, over invented hosts."""
-
 from __future__ import annotations
 
 import json
@@ -97,7 +95,7 @@ def test_an_invalid_hosts_block_names_no_host(tmp_path: Path) -> None:
 
 
 def run_cli(*args: str, text: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test invokes local publish.py with sys.executable
+    return subprocess.run(
         [sys.executable, str(PLUGIN_SCRIPTS / "publish.py"), *args],
         input=text,
         capture_output=True,

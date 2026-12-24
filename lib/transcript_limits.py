@@ -1,9 +1,3 @@
-"""The per-host reader locks and the resource limits a reading child enforces on itself.
-
-`transcript_run` re-exports every name here and documents them; the reading child loads this
-module before it (`transcript_run.MODULES`). Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -48,11 +42,6 @@ ENFORCEMENT: dict[str, dict[str, str]] = {
 
 @dataclass
 class HostLock:
-    """One lock a reader holds: `mechanism` is `abstract-socket`, `data-dir-flock` or `missing`.
-
-    A lock not acquired names the gap it means in `gap` (None for `busy`) and why in `detail`.
-    """
-
     mechanism: str
     acquired: bool
     holder_pid: int | None = None
@@ -74,11 +63,6 @@ class HostLock:
 
 
 def local_lock(name: str = LOCK_NAME, platform: str = sys.platform) -> HostLock:
-    """Linux holds an abstract-namespace socket (no file, gone when the process exits).
-
-    Elsewhere the lock is `missing`, declared in diagnostics: no file is created, so a remote read
-    writes nothing, and a local read still holds `data_dir_lock`.
-    """
     if platform.startswith("linux"):
         name = f"{name}.{os.getuid()}"
         holder = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -129,7 +113,6 @@ def _data_lock_refused(exc: OSError) -> HostLock:
 
 
 def _answer_probes(holder: socket.socket) -> None:
-    """Accept and close each probe, so a queue of waiting readers never fills the backlog."""
     while True:
         try:
             conn, _ = holder.accept()
@@ -168,11 +151,7 @@ def _holder_pid(name: str) -> int | None:
 
 
 def peak_rss_bytes() -> int | None:
-    """This process's peak resident memory.
-
-    Linux's `VmHWM` comes first: `ru_maxrss` survives `execve`, so a child spawned from a large
-    parent reports the parent's peak.
-    """
+    # ru_maxrss survives execve: https://man7.org/linux/man-pages/man2/getrusage.2.html
     peak = _proc_bytes("/proc/self/status", "VmHWM")
     if peak is not None:
         return peak
@@ -183,7 +162,6 @@ def peak_rss_bytes() -> int | None:
 
 
 def _proc_bytes(path: str, field_name: str) -> int | None:
-    """A `<field>: <n> kB` line of a /proc file, in bytes."""
     try:
         text = Path(path).read_text(encoding="ascii", errors="replace")
     except OSError:
@@ -197,7 +175,6 @@ def _proc_bytes(path: str, field_name: str) -> int | None:
 
 
 def current_rss() -> int | None:
-    """This process's resident memory; where only the peak is reported (macOS), the peak."""
     rss = _proc_bytes("/proc/self/status", "VmRSS")
     if rss is not None:
         return rss
@@ -216,10 +193,7 @@ def physical_memory() -> int | None:
 
 
 def _win_process_memory() -> tuple[int | None, int | None]:
-    """The (peak, current) working set of this process, from `K32GetProcessMemoryInfo`.
-
-    Layout: https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters
-    """
+    # https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters
     if sys.platform != "win32":
         return None, None
     import ctypes
@@ -260,10 +234,7 @@ def _win_process_memory() -> tuple[int | None, int | None]:
 
 
 def _win_physical_memory() -> int | None:
-    """Total physical memory, from `GlobalMemoryStatusEx`.
-
-    Layout: https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/ns-sysinfoapi-memorystatusex
-    """
+    # https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/ns-sysinfoapi-memorystatusex
     if sys.platform != "win32":
         return None
     import ctypes
@@ -300,11 +271,6 @@ def _win_physical_memory() -> int | None:
 def memory_ceiling(
     platform: str, limits: HostLimits, prior_peak: int | None
 ) -> tuple[int | None, str]:
-    """The resident-memory ceiling for one read and its basis.
-
-    The configured ceiling is `memory_bytes`, else `memory_fraction` of `MemAvailable` on Linux and
-    of physical memory elsewhere; a prior peak times `peak_headroom` replaces it when lower.
-    """
     if limits.memory_bytes is not None:
         configured, basis = limits.memory_bytes, "configured"
     elif limits.memory_fraction is None:
@@ -337,7 +303,7 @@ class AppliedLimits:
 
 
 class _UnavailableError(Exception):
-    """A limit this process cannot enforce; the message says why."""
+    pass
 
 
 def _rss_check(limits: HostLimits, ceiling: int | None, basis: str) -> dict:
@@ -386,7 +352,7 @@ def _ionice(_limits: HostLimits, _ceiling: int | None, _basis: str) -> dict:
     if exe is None:
         raise _UnavailableError("ionice is not installed")
     try:
-        done = subprocess.run(  # noqa: S603  # fixed ionice argv with resolved executable
+        done = subprocess.run(  # noqa: S603  # false-positive: argument list, no shell; fixed ionice argv with resolved executable
             [exe, "-c", "2", "-n", "7", "-p", str(os.getpid())],
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -410,7 +376,6 @@ ENFORCERS: dict[str, Callable[[HostLimits, int | None, str], dict]] = {
 def apply_limits(
     platform: str, limits: HostLimits, *, prior_peak: int | None = None
 ) -> AppliedLimits:
-    """Process-wide and irreversible, so only the reading child calls it."""
     ceiling, basis = memory_ceiling(platform, limits, prior_peak)
     applied: dict[str, object] = {
         "read_timeout_s": limits.read_timeout_s,
@@ -448,8 +413,6 @@ DeadlineReached = DeadlineReachedError
 
 
 class _Meter:
-    """Checks the deadline, then resident memory against the ceiling, at each file's start and every `every` records."""
-
     def __init__(
         self, ceiling: int | None, every: int, deadline: float | None = None
     ) -> None:

@@ -1,20 +1,6 @@
-"""Stage 3 of the demo-video pipeline: render edl.json (plus the capture frames it points at) to an
-H.264 MP4. Every editing decision lives in the EDL; this file draws it.
-
-Layers (edl["layers"], each switchable with --off NAME[,NAME]):
-  title     title card, dipping through ink to the first page frame (the only blend)
-  camera    zoom/pan keyframes (off: full frame throughout)
-  cursor    drawn pointer          ripple   click ring
-  captions  step and outcome pills  narration  the EDL's scheduled clips
-
-usage: produce.py EDL.json OUT.mp4 [--off LAYERS] [--jobs N]
-Writes OUT.render.json beside the video: per frame, the capture shown and the overlays drawn. quality_control.py
-uses it only to know which capture a frame samples; it measures everything else from the frames.
-"""
+"""Stage 3 of the demo-video pipeline: render edl.json, with the capture frames it names, to an H.264 MP4."""
 
 import argparse
-import bisect
-import itertools
 import json
 import os
 import shutil
@@ -26,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 import media_encode
-from demo_common import cursor_point, font, smooth
+from demo_common import capture_index, cursor_at, first_captures, font, rect_at, smooth
+from edl_timeline import source_in
 from PIL import Image, ImageDraw
 from ripple_geometry import HALO, ring
 
@@ -63,9 +50,9 @@ class Renderer:
         self.page = (0.0, 0.0, float(tl["width"]), float(tl["height"]))
         self.base = tuple(edl.get("crop") or self.page)
         self.ui = edl.get("output_scale", 1)
-        self.frames = [(f["t"], str(cap / f["file"])) for f in tl["frames"]]
+        self.captures = first_captures(cap, tl["frames"])
         self.digests = [f.get("digest", f["file"]) for f in tl["frames"]]
-        self.ftimes = [t for t, _ in self.frames]
+        self.ftimes = [f["t"] for f in tl["frames"]]
         self.segs = edl["segments"]
         self.forbidden = edl.get("forbidden_source", [])
         self.cam = edl["camera"]
@@ -94,14 +81,7 @@ class Renderer:
                 return k
         return len(self.segs) - 1
 
-    def src_in(self, k: int, t_out: float) -> float:
-        s = self.segs[k]
-        u = min(max((t_out - s["out0"]) / max(s["out1"] - s["out0"], 1e-9), 0.0), 1.0)
-        return s["src0"] + (s["src1"] - s["src0"]) * u
-
     def sources(self, t_out):
-        """[(source, weight)]: 'title', 'ink' (flat color) or a source time. Cuts between page
-        states are hard; the only blends are the title dipping to ink and ink fading up."""
         body_start = self.segs[0]["out0"]
         tr = self.segs[0]["transition_in"] or {}
         d = tr.get("duration", 0.0) if tr.get("from") == "title" else 0.0
@@ -112,47 +92,20 @@ class Renderer:
             return [("title", 1 - w), ("ink", w)]
         if d and t_out < body_start:
             w = smooth((t_out - (body_start - d / 2)) / (d / 2))
-            return [("ink", 1 - w), (self.src_in(0, body_start), w)]
+            return [("ink", 1 - w), (source_in(self.segs[0], body_start), w)]
         if t_out < body_start:
             return [("title", 1.0)]
-        return [(self.src_in(self.seg_index(t_out), t_out), 1.0)]
+        return [(source_in(self.segs[self.seg_index(t_out)], t_out), 1.0)]
 
     def rect_at(self, t_out):
         if not self.layers.get("camera"):
             return self.base
-        cam = self.cam
-        for p, q in itertools.pairwise(cam):
-            if p["t"] <= t_out <= q["t"]:
-                u = (
-                    0.0
-                    if q["t"] == p["t"]
-                    else smooth((t_out - p["t"]) / (q["t"] - p["t"]))
-                )
-                return tuple(
-                    p["rect"][j] + (q["rect"][j] - p["rect"][j]) * u for j in range(4)
-                )
-        return tuple(cam[-1]["rect"])
+        return tuple(rect_at(self.cam, t_out))
 
     def capture_index(self, st):
-        i = max(0, bisect.bisect_right(self.ftimes, st) - 1)
-        for a0, a1 in self.forbidden:
-            if a0 < self.ftimes[i] < a1:
-                i = min(bisect.bisect_left(self.ftimes, a1), len(self.frames) - 1)
-        return i
-
-    def cursor_at(self, st):
-        pos = (self.cur["start"]["x"], self.cur["start"]["y"])
-        for m in self.cur["moves"]:
-            if st < m["t"]:
-                break
-            if st <= m["t1"]:
-                u = (st - m["t"]) / max(m["t1"] - m["t"], 1e-9)
-                return cursor_point(m["from"], m["to"], m.get("bow"), u)
-            pos = (m["to"]["x"], m["to"]["y"])
-        return pos
+        return capture_index(self.ftimes, self.forbidden, st)
 
     def sprite_at(self, st):
-        """The sprite for the cursor the page itself showed under the pointer at source time `st`."""
         kind = None
         for k in self.cur.get("kinds", []):
             if k["t"] > st:
@@ -197,7 +150,6 @@ class Renderer:
     @staticmethod
     @lru_cache(maxsize=64)
     def cursor_sprite(q, kind="arrow"):
-        """(image, (x, y) of its hotspot in the image) for a sprite of size q."""
         scale = 4
         k = q / 20.0 * scale
         img = Image.new("RGBA", (int(SPRITE_W * k), int(SPRITE_H * k)), (0, 0, 0, 0))
@@ -243,8 +195,6 @@ class Renderer:
         )
 
     def ripple(self, img: Any, box: Any, age: float, z: float) -> Any:
-        """A rounded ring growing outward from the clicked element's box, never over its label,
-        clipped to the frame (geometry in ripple_geometry.ring). Returns its outer box in output px, or None."""
         if not (0 <= age <= RIPPLE):
             return None
         u = age / RIPPLE
@@ -279,7 +229,6 @@ class Renderer:
         return g.bbox
 
     def caption_layer(self, ci):
-        """Solid ink pill with a step badge (number) or outcome badge (check) and white text (~18:1)."""
         if ci in self.cap_layers:
             return self.cap_layers[ci]
         c = self.e["captions"][ci]
@@ -328,7 +277,6 @@ class Renderer:
         return layer
 
     def caption_alpha(self, t_out, c):
-        """Fade in, and fade out to exactly 0 one frame before the span end, so nothing lingers."""
         a, b = c["span"]
         f = self.e["caption_style"]["fade"]
         k = smooth((t_out - a) / f) if t_out >= a else 0.0
@@ -339,13 +287,12 @@ class Renderer:
     def _draw_ripples(
         self, img: Any, log: dict[str, Any], state: tuple[Any, ...]
     ) -> None:
-        t_out, st, rect, used, z = state
+        t_out, st, rect, z = state
         for c, oc in zip(self.cur["clicks"], self.click_out, strict=True):
             if oc is None or not (0 <= t_out - oc <= RIPPLE):
                 continue
             if (
-                used
-                and self.digests[self.capture_index(c["t"])]
+                self.digests[self.capture_index(c["t"])]
                 != self.digests[self.capture_index(st)]
             ):
                 continue
@@ -368,7 +315,7 @@ class Renderer:
         self, img: Any, log: dict[str, Any], state: tuple[Any, ...]
     ) -> None:
         t_out, st, rect, z = state
-        cx, cy = self.cursor_at(st)
+        cx, cy = cursor_at(self.cur["start"], self.cur["moves"], st)
         px, py = (cx - rect[0]) * z, (cy - rect[1]) * z
         press = any(oc is not None and 0 <= t_out - oc <= 0.1 for oc in self.click_out)
         kind = self.sprite_at(st)
@@ -403,7 +350,7 @@ class Renderer:
             self.sources(t_out)
             if self.layers.get("title")
             else [
-                (self.src_in(0, t_out) if s in ("title", "ink") else s, w)
+                (source_in(self.segs[0], t_out) if s in ("title", "ink") else s, w)
                 for s, w in self.sources(t_out)
             ]
         )
@@ -415,8 +362,8 @@ class Renderer:
                 part = Image.new("RGB", (self.W, self.H), INK)
             else:
                 i = self.capture_index(s)
-                part = self.view(self.frames[i][1], rect_key).copy()
-                used.append(round(self.frames[i][0], 4))
+                part = self.view(self.captures[i], rect_key).copy()
+                used.append(round(self.ftimes[i], 4))
             img = part if img is None else Image.blend(img, part, w)
         log: dict[str, Any] = {
             "t_out": round(t_out, 4),
@@ -431,7 +378,7 @@ class Renderer:
         if page_srcs and title_w < 0.5:
             st = page_srcs[-1]
             if self.layers.get("ripple"):
-                self._draw_ripples(img, log, (t_out, st, rect, used, z))
+                self._draw_ripples(img, log, (t_out, st, rect, z))
             hidden = (
                 self.cur.get("hidden_from") is not None
                 and t_out >= self.cur["hidden_from"]
@@ -460,8 +407,6 @@ DRAW_CHUNK = 6
 
 
 def draw_in_windows(pool: Any, nframes: int, jobs: int) -> Iterator[tuple[bytes, Any]]:
-    """Each frame's (pixels, log) in order, one window of frames at a time. A single imap over every frame would
-    keep all the finished ones in memory while the encoder catches up; a window bounds how many can wait."""
     window = DRAW_CHUNK * jobs
     for first in range(0, nframes, window):
         batch = range(first, min(first + window, nframes))
@@ -469,7 +414,7 @@ def draw_in_windows(pool: Any, nframes: int, jobs: int) -> Iterator[tuple[bytes,
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("edl")
     ap.add_argument("out")
     ap.add_argument("--off", default="", help="comma-separated layers to switch off")
@@ -510,7 +455,7 @@ def main(argv=None):
         *video_args,
         str(video_only),
     ]
-    proc = subprocess.Popen(  # noqa: S603  # resolved ffmpeg binary with demo-video encode profile
+    proc = subprocess.Popen(  # noqa: S603  # false-positive: ffmpeg from PATH with the built-in demo-video profile
         cmd, stdin=subprocess.PIPE
     )
     logs = []

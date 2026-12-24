@@ -1,5 +1,3 @@
-"""User preferences, inbox/notification reads, session settings, links, and pairing."""
-
 from __future__ import annotations
 
 import copy
@@ -35,10 +33,7 @@ from session_lib.text import (
 
 
 class AdminMixin:
-    """Preferences, read state, session settings/metadata, link rotation, and pairing."""
-
     def set_prefs(self, pid, body):
-        """POST /api/prefs: set or clear validated user preferences (allowed while ended)."""
         patch = _body(body).get("set")
         if not isinstance(patch, dict) or not patch:
             raise _bad("set", "Send set: {key: value}.")
@@ -65,7 +60,6 @@ class AdminMixin:
             }
 
     def read_notifications(self, pid, body):
-        """POST /api/notifications/read: mark specific or all notifications read."""
         body = _body(body)
         everything = body.get("all") is True
         ids = body.get("ids")
@@ -83,7 +77,6 @@ class AdminMixin:
             return {"read": n}
 
     def read_inbox(self, pid, body):
-        """POST /api/inbox/read: record seen statuses for pid's inbox items."""
         keys, saw = _body(body).get("keys"), body.get("saw", {})
         if not (
             isinstance(keys, list)
@@ -121,7 +114,6 @@ class AdminMixin:
             return {"read": n}
 
     def update_settings(self, pid, body):
-        """POST /api/session/settings: apply partial settings patch and stop lives if tier turns off."""
         _body(body)
         with self._tx() as st:
             self._owner(pid)
@@ -146,7 +138,6 @@ class AdminMixin:
             return {"goal": goal}
 
     def set_intro(self, pid, body):
-        """POST /api/session/intro: owner edits or clears session intro text."""
         intro = _text(body, "intro", limit=MAX_INTRO, empty_ok=True)
         with self._tx():
             self._owner(pid)
@@ -160,7 +151,6 @@ class AdminMixin:
         return {"intro": intro}
 
     def end_session(self, pid, body):
-        """POST /api/session/end: end or reopen the session."""
         on = _bool(body, "on")
         with self._tx() as st:
             self._owner(pid)
@@ -187,7 +177,6 @@ class AdminMixin:
             return {"later": len(later)}
 
     def rotate_guest_link(self, pid, body):
-        """POST /api/link/guest: rotate guest invite key."""
         _body(body)
         with self._tx() as st:
             self._owner(pid)
@@ -195,7 +184,6 @@ class AdminMixin:
             return {"guestKey": st["session"]["guestKey"]}
 
     def rotate_owner_link(self, pid, body):
-        """POST /api/link/owner: rotate owner token and sign out paired devices."""
         _body(body)
         with self._tx() as st:
             self._owner(pid)
@@ -209,7 +197,6 @@ class AdminMixin:
             return {"token": token}
 
     def pair_device(self, pid, body):
-        """POST /api/owner/pair: generate a short-lived one-time pairing code."""
         _body(body)
         now = self.now()
         with self._lock:
@@ -233,7 +220,6 @@ class AdminMixin:
         return {"code": code, "expiresIn": PAIR_SECONDS}
 
     def redeem_pairing(self, _pid, body, *, address=""):
-        """POST /api/owner/pair/redeem: exchange pairing code for a paired owner device token."""
         body = _body(body)
         code = (
             re.sub(r"[^0-9A-Z]", "", body["code"].upper())
@@ -279,7 +265,6 @@ class AdminMixin:
             return {"token": token, "id": did}
 
     def revoke_device(self, pid, body):
-        """POST /api/owner/devices/revoke: sign out one paired owner device."""
         did = _body(body).get("id")
         with self._write_as(pid, "device-revoke", check=self._owner) as st:
             devices = st["credentials"].get("devices", {})

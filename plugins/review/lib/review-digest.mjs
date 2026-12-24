@@ -13,8 +13,11 @@ export const DEFAULTS = Object.freeze({
   risk_paths: [".github/workflows/**", "**/hooks/**", "**/migrations/**"],
   opt_in_label: "explain-change",
 });
-/** The config files themselves: a change to one always fires risk-path, whatever risk_paths says. */
 export const CONFIG_PATHS = Object.freeze([
+  "config/review-digest.yaml",
+  "config/review-digest.local.yaml",
+  "config/rendered-views.yaml",
+  "config/rendered-views.local.yaml",
   "docs/conventions/review-digest.yaml",
   "docs/conventions/review-digest.local.yaml",
   "docs/conventions/rendered-views.yaml",
@@ -22,7 +25,9 @@ export const CONFIG_PATHS = Object.freeze([
   ".gitmodules",
 ]);
 const TEAM_YAML = "docs/conventions/review-digest.yaml";
+const TEAM_YAMLS = Object.freeze(["config/review-digest.yaml", TEAM_YAML]);
 export const PERSONAL_YAML = "docs/conventions/review-digest.local.yaml";
+const PERSONAL_YAMLS = Object.freeze(["config/review-digest.local.yaml", PERSONAL_YAML]);
 export const OPTION_NAMES = Object.freeze({
   digest_policy: "digest_policy",
   max_files: "digest_max_files",
@@ -37,7 +42,6 @@ export const LEVELS = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
 const isCount = (v) => Number.isInteger(v) && v >= 0;
 const isStrings = (v) => Array.isArray(v) && v.every((s) => typeof s === "string" && s !== "");
-/** risk_paths caps: a layer past either bound is ignored whole, so matching cost stays small. */
 export const MAX_RISK_PATHS = 64;
 export const MAX_GLOB_LENGTH = 256;
 const isGlobs = (v) => isStrings(v) && v.length <= MAX_RISK_PATHS && v.every((s) => s.length <= MAX_GLOB_LENGTH);
@@ -49,7 +53,6 @@ const VALID = {
   risk_paths: isGlobs,
   opt_in_label: (v) => typeof v === "string",
 };
-export const isValidSetting = (key, value) => Object.hasOwn(VALID, key) && VALID[key](value);
 
 const real = (p) => {
   try {
@@ -58,12 +61,12 @@ const real = (p) => {
     return resolve(p);
   }
 };
-const within = (child, parent) => {
+export const within = (child, parent) => {
   const rel = relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 };
 
-function gitOut(root, args) {
+export function gitOut(root, args) {
   try {
     return execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   } catch {
@@ -73,11 +76,6 @@ function gitOut(root, args) {
 const git = (root, args) => gitOut(root, args) !== null;
 export const isSha = (v) => typeof v === "string" && /^[0-9a-f]{40}$/.test(v);
 
-/**
- * A reader of team files at the pull request's base commit (`baseRefOid`), which
- * names the base repository's commit even for a fork. Without that commit
- * locally, the reader finds nothing and warns, so defaults apply.
- */
 export function baseReader(root, baseOid, warnings) {
   if (!isSha(baseOid)) {
     warnings.push("team: no baseRefOid in the facts; team layer ignored");
@@ -90,24 +88,10 @@ export function baseReader(root, baseOid, warnings) {
   return { ref: baseOid, root, read: (rel) => gitOut(root, ["show", `${baseOid}:${rel}`]) };
 }
 
-/** Team and personal override apply only inside a working tree that is not home or above it. */
-/** The root a team or personal override layer may come from, or null: never home, above it, or outside a working tree. */
 export function projectRootOf(root) {
   return root && !within(real(homedir()), real(root)) && git(root, ["rev-parse", "--is-inside-work-tree"]) ? root : null;
 }
 
-function layerPaths(root) {
-  if (!projectRootOf(root)) {
-    return { root: null, personal: null };
-  }
-  return { root, personal: join(root, PERSONAL_YAML) };
-}
-
-/**
- * The digest options as the skill passed them, keyed by convention key: an empty value or an
- * unrendered `${user_config.` placeholder is unset. A count reads as a whole number and a list as
- * JSON; anything else stays a string for the key check to name.
- */
 export function userConfigLayer(options) {
   const value = Object.create(null);
   for (const [key, name] of Object.entries(OPTION_NAMES)) {
@@ -125,7 +109,6 @@ export function userConfigLayer(options) {
   return value;
 }
 
-/** One `--setting <option>=<value>` argument into `options`; false when it names no digest option. */
 export function addSetting(options, arg) {
   const eq = typeof arg === "string" ? arg.indexOf("=") : -1;
   const name = eq > 0 ? arg.slice(0, eq) : "";
@@ -136,13 +119,6 @@ export function addSetting(options, arg) {
 
 const COUNT_KEYS = ["max_files", "max_changed_lines"];
 
-/**
- * The team YAML file as a layer object: the records of the shared YAML-subset
- * parser (`lib/yaml-subset.awk`) folded back to keys, lists and, for the count
- * keys, whole numbers. A quoted count reads as a number; the schema, not this
- * reader, is strict about that. A key holding a map reads as an empty object,
- * which no key accepts.
- */
 export function parseYamlLayer(text, label, path, warnings) {
   const parsed = spawnSync("awk", ["-f", YAML_PARSER], { input: text, encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
   if (parsed.error) {
@@ -170,32 +146,39 @@ export function parseYamlLayer(text, label, path, warnings) {
   return value;
 }
 
-function readTeamDigest(base, yamlPath, warnings) {
-  const yaml = base.read(yamlPath);
-  if (yaml === null) {
-    if (base.ref && existsSync(join(base.root, yamlPath))) warnings.push(`team ${yamlPath}: not on the base commit ${base.ref}; layer ignored`);
-    return null;
+function readTeamDigest(base, warnings) {
+  for (const rel of TEAM_YAMLS) {
+    const yaml = base.read(rel);
+    if (yaml !== null) return { rel, value: parseYamlLayer(yaml, "team", rel, warnings) };
   }
-  const value = parseYamlLayer(yaml, "team", yamlPath, warnings);
-  return value ? { value, path: yamlPath } : null;
+  for (const rel of TEAM_YAMLS) {
+    if (base.ref && existsSync(join(base.root, rel))) {
+      warnings.push(`team ${rel}: not on the base commit ${base.ref}; layer ignored`);
+      break;
+    }
+  }
+  return null;
 }
 
-/** The review-digest surface, per-key over the shipped defaults. */
 export function resolveDigestConfig(baseOid, options = {}) {
   const warnings = [];
   const config = {};
   for (const [key, value] of Object.entries(DEFAULTS)) config[key] = { value, source: "default" };
-  const paths = layerPaths(findRoot());
+  const root = projectRootOf(findRoot());
   const layers = [];
   const user = userConfigLayer(options);
   if (Object.keys(user).length) layers.push({ label: "userConfig", path: "", value: user });
-  if (paths.root) {
-    const base = baseReader(paths.root, baseOid, warnings);
-    const team = readTeamDigest(base, TEAM_YAML, warnings);
-    if (team) layers.push({ label: "team", path: `${base.ref}:${team.path}`, value: team.value });
-    if (existsSync(paths.personal) && personalOverrideApplies(paths.root, paths.personal, warnings)) {
-      const value = parseYamlLayer(readFileSync(paths.personal, "utf8"), "personal-override", paths.personal, warnings);
-      if (value) layers.push({ label: "personal-override", path: paths.personal, value });
+  if (root) {
+    const base = baseReader(root, baseOid, warnings);
+    const team = readTeamDigest(base, warnings);
+    if (team?.value) layers.push({ label: "team", path: `${base.ref}:${team.rel}`, value: team.value });
+    for (const personalRel of PERSONAL_YAMLS) {
+      const personal = join(root, personalRel);
+      if (!existsSync(personal)) continue;
+      if (!personalOverrideApplies(root, personal, warnings)) continue;
+      const value = parseYamlLayer(readFileSync(personal, "utf8"), "personal-override", personal, warnings);
+      if (value) layers.push({ label: "personal-override", path: personal, value });
+      break;
     }
   }
   for (const layer of layers) {
@@ -204,29 +187,18 @@ export function resolveDigestConfig(baseOid, options = {}) {
       if (key === "$schema") continue;
       if (!Object.hasOwn(VALID, key)) {
         warnings.push(`${where}: unknown key ${key} is inert`);
-      } else if (!VALID[key](value)) {
-        warnings.push(`${where}: invalid ${key}; key ignored`);
-      } else {
+      } else if (VALID[key](value)) {
         config[key] = { value, source: where };
+      } else {
+        warnings.push(`${where}: invalid ${key}; key ignored`);
       }
     }
   }
   return { config, warnings };
 }
 
-/**
- * Glob matcher: `**` spans directories (`**` + `/` also matches no directory),
- * `*` and `?` stay inside one segment, every other character is literal.
- * It runs the glob as a set of positions over the path, one step per character,
- * so a pattern of many stars costs time linear in the path (times the pattern
- * length), never a regex's backtracking.
- * @param {string} glob
- * @param {{nocase?: boolean}} [options]
- * @returns {{test: (path: string) => boolean}}
- */
 export function globMatcher(glob, { nocase = false } = {}) {
   const fold = (s) => (nocase ? s.toLowerCase() : s);
-  /** @type {{kind: "lit" | "one" | "seg" | "any" | "dirs", ch?: string}[]} */
   const tokens = [];
   const chars = [...glob];
   for (let i = 0; i < chars.length; i += 1) {
@@ -294,15 +266,23 @@ export function globMatcher(glob, { nocase = false } = {}) {
   };
 }
 
-/** A changed path as the triggers compare it: forward slashes, no doubled slash, no leading `./`. */
 export const normPath = (p) => String(p).replace(/\\/g, "/").replace(/\/{2,}/g, "/").replace(/^(\.\/)+/, "");
 
-/**
- * The review-digest triggers that fire for a set of facts, and the counts they read.
- * @param {{files?: {path?: string, additions?: number, deletions?: number}[], additions?: number, deletions?: number, labels?: ({name?: string}|string)[]}} facts
- * @param {string} blastRadius LOW to CRITICAL, or "" when none was assessed
- * @param {Record<string, {value: unknown}>} config
- */
+export const labelNames = (facts) => (Array.isArray(facts.labels) ? facts.labels : []).map((l) => (typeof l === "string" ? l : l?.name));
+
+export function readFacts(name) {
+  let facts;
+  try {
+    facts = JSON.parse(readFileSync(0, "utf8"));
+  } catch (error) {
+    process.stderr.write(`${name}: facts are not JSON (${error.message})\n`);
+    return null;
+  }
+  if (facts && typeof facts === "object" && !Array.isArray(facts)) return facts;
+  process.stderr.write(`${name}: facts must be a JSON object\n`);
+  return null;
+}
+
 export function triggers(facts, blastRadius, config) {
   const value = (key) => config[key].value;
   const files = Array.isArray(facts.files) ? facts.files : [];
@@ -312,7 +292,6 @@ export function triggers(facts, blastRadius, config) {
     facts.additions !== undefined || facts.deletions !== undefined
       ? num(facts.additions) + num(facts.deletions)
       : files.reduce((sum, f) => sum + num(f?.additions) + num(f?.deletions), 0);
-  const labels = (Array.isArray(facts.labels) ? facts.labels : []).map((l) => (typeof l === "string" ? l : l?.name));
   const patterns = [...CONFIG_PATHS.map((p) => globMatcher(p, { nocase: true })), ...value("risk_paths").map((p) => globMatcher(p))];
 
   const fired = [];
@@ -320,16 +299,10 @@ export function triggers(facts, blastRadius, config) {
   if (changed > value("max_changed_lines")) fired.push("changed-lines");
   if (value("blast_radius").includes(blastRadius)) fired.push("blast-radius");
   if (paths.some((p) => patterns.some((re) => re.test(p)))) fired.push("risk-path");
-  if (value("opt_in_label") !== "" && labels.includes(value("opt_in_label"))) fired.push("label");
+  if (value("opt_in_label") !== "" && labelNames(facts).includes(value("opt_in_label"))) fired.push("label");
   return { triggers: fired, facts: { files: paths.length, changed_lines: changed } };
 }
 
-/**
- * The digest decision: skip, offer or build.
- * @param {Parameters<typeof triggers>[0]} facts
- * @param {{policy: string, event: string, blastRadius: string, requested: boolean}} options
- * @param {Record<string, {value: unknown}>} config
- */
 export function decide(facts, options, config) {
   const { triggers: fired, facts: counts } = triggers(facts, options.blastRadius, config);
   let action;

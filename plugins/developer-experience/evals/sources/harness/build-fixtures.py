@@ -619,13 +619,13 @@ def write_tree(root, files):
 
 def make_sln(root):
     dotnet_bin = shutil.which("dotnet") or "dotnet"
-    subprocess.run(  # noqa: S603
+    subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [dotnet_bin, "new", "sln", "-n", "Tarnquill", "--format", "sln"],
         cwd=root,
         check=True,
         capture_output=True,
     )
-    subprocess.run(  # noqa: S603
+    subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [
             dotnet_bin,
             "sln",
@@ -643,7 +643,7 @@ def make_sln(root):
 
 def pointer(root, conv_path):
     bash_bin = shutil.which("bash") or "bash"
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [
             bash_bin,
             str(HELPER),

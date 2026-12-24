@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Exit: 0 ok; 1 catalog error; 2 usage.
-# shellcheck disable=SC2310,SC2311 # gh is the one-command wrapper from lib/gh.sh, so its status still reaches set -e
 set -euo pipefail
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=plugins/playbooks/lib/gh.sh
-. "${_sd%/*/*/*}/lib/gh.sh"
-unset _sd
-
+shopt -s inherit_errexit 2>/dev/null || true
 dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=plugins/playbooks/lib/gh.sh
+. "${dir%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/playbooks/skills/repo-sweep/scripts/step-outcomes.sh
+. "$dir/step-outcomes.sh"
+
 if [[ $# -ne 1 || ! -f $1 ]]; then
   printf 'usage: history.sh <catalog-file>\n' >&2
   exit 2
@@ -18,6 +18,7 @@ trap 'rm -rf "$tmp"' EXIT
 bash "$dir/catalog.sh" "$1" >"$tmp/rows"
 
 : >"$tmp/partial"
+# shellcheck disable=SC2310 # false-positive: the condition handles a failed gh
 if prs=$(gh pr list --state merged --search "head:chore/repo-sweep-" --limit 1000 \
   --json headRefName,body,mergedAt,isCrossRepository 2>/dev/null); then
   jq -r '[.[] | select((.isCrossRepository | not) and (.headRefName | startswith("chore/repo-sweep-")))]
@@ -31,7 +32,7 @@ if prs=$(gh pr list --state merged --search "head:chore/repo-sweep-" --limit 100
       rest = substr($0, 7); i = index(rest, ": ")
       if (i) {
         eid = substr(rest, 1, i - 1)
-        if (!(eid in seen) && $0 ~ /(, committed [0-9a-f]+|, no findings|, no fix-eligible findings \([0-9]+ report-only\)|, findings declined \([0-9]+\)|, filed [^ ,]+)(, partial coverage: .+)?$/) {
+        if (!(eid in seen) && $0 ~ ENVIRON["REPO_SWEEP_RAN_RE"]) {
           seen[eid] = 1
           if ($0 ~ /partial coverage:/) print eid > partialf
         }

@@ -3,7 +3,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$SCRIPT_DIR/python-references.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
@@ -12,9 +12,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 # shellcheck source=python-references.sh
 source "$LIB"
 
-ran="$(bash "$LIB" 2>&1)"
-assert_equals "the shared reader is not a command" "$?" "2"
-assert_contains "the shared reader says it is sourced" "$ran" "sourced"
+assert_sourced_only "$LIB"
 
 T=$'\t'
 toml="$TEST_TMPDIR/pyproject.toml"
@@ -144,5 +142,4 @@ assert_contains "a uv workspace members value that is not an array is unread" "$
 
 assert_equals "a missing file gives nothing" "$(py_project_records "$TEST_TMPDIR/absent")$(py_requirements_records "$TEST_TMPDIR/absent")" ""
 
-printf '\n%d passed, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish_cases

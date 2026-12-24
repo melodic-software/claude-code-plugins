@@ -1,19 +1,26 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json
+// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/standards-sync-review-exempt.json .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json scripts/ci-deps/package.json
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { tempDir } from "../lib/github-test-helpers.mjs";
+import { ciDepsRequire, tempDir } from "../lib/github-test-helpers.mjs";
 import { DEPENDABOT_ID, WEB_FLOW_ID } from "../pr-pipeline/dependabot-policy.mjs";
+import { PULL_REQUEST_ANSWERS } from "./pull-request-answers.fixture.mjs";
 import { resolveReviewVerdictOptions } from "./resolve-review-verdict-options.mjs";
 
+const { parse } = ciDepsRequire()("yaml");
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
 const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
 const REPO = "melodic-software/claude-code-plugins";
 const SHA = "c".repeat(40);
+const EMPTY_QUEUE = {
+  data: { repository: { mergeQueue: { entries: { totalCount: 0, nodes: [] } } } },
+};
 const RELEASE_BOT_ID = 11001;
 const SYNC_BOT_ID = 11002;
 const HUMAN_ID = 11003;
@@ -245,6 +252,87 @@ test("emitted release and standards-sync bot fileRules accept valid lists and re
   for (const [file, label] of rejectedSync) {
     assert.ok(!matchesBotFileRules(syncRule, "chore/standards-sync", [file]), `standards-sync must reject ${label}`);
   }
+});
+
+const EXEMPTIONS = ".github/standards-sync-review-exempt.json";
+
+function baseCheckoutWith(exemptions) {
+  const dir = tempDir("resolve-verdict-base-");
+  mkdirSync(path.join(dir, ".github"));
+  symlinkSync(path.join(ROOT, ".github/scripts"), path.join(dir, ".github/scripts"));
+  if (exemptions !== undefined) writeFileSync(path.join(dir, EXEMPTIONS), exemptions);
+  return dir;
+}
+
+async function standardsSyncVerdict({ filenames, authorId = SYNC_BOT_ID, baseDir = ROOT }) {
+  const lines = [];
+  const { options } = await resolveReviewVerdictOptions(
+    {
+      GITHUB_REPOSITORY: REPO,
+      EVENT_NAME: "pull_request",
+      PR_NUMBER: "99",
+      PR_HEAD_SHA: SHA,
+      PR_HEAD_REPO: REPO,
+      PR_CHANGED_FILES: String(filenames.length),
+      EVENT_BASE_REF: "main",
+      BASE_DIR: baseDir,
+      STANDARDS_DIR: seedStandards(),
+    },
+    { log: (line) => lines.push(line), gh: { rest: () => ({ base: { ref: "main" } }) } },
+  );
+  const headRef = "chore/standards-sync";
+  const exempt = options["exempt-bots"].some(
+    (rule) =>
+      rule.userId === authorId &&
+      rule.branchExact === headRef &&
+      matchesBotFileRules(rule, headRef, filenames.map((filename) => ({ filename, status: "modified" }))),
+  );
+  return { needed: !exempt, log: lines.join("\n") };
+}
+
+const EXEMPT_FILES = [".github/workflows/actions.lock", "docs/contracts/standards/README.md"];
+
+test("a standards sync pull request needs no verdict only when the sync App wrote it and every file is exempt", async () => {
+  assert.deepEqual(await standardsSyncVerdict({ filenames: EXEMPT_FILES }), { needed: false, log: "" });
+  for (const filename of [".github/workflows/pr-check-contract.yml", ".github/workflows/on-pull-request-review.yml", EXEMPTIONS]) {
+    const { needed } = await standardsSyncVerdict({ filenames: [...EXEMPT_FILES, filename] });
+    assert.equal(needed, true, filename);
+  }
+  const { needed } = await standardsSyncVerdict({ filenames: EXEMPT_FILES, authorId: HUMAN_ID });
+  assert.equal(needed, true, "a person's pull request on chore/standards-sync");
+});
+
+test("without a readable exemptions file on the base branch, every standards sync pull request needs the verdict", async () => {
+  for (const [exemptions, reason] of [
+    [undefined, "the file is missing"],
+    ["{", "JSON"],
+    ['{\n  "exemptPathsPattern": docs%\r\n}', "docs%25%0D%0A}"],
+    ["null", "no exemptPathsPattern"],
+    ["{}", "no exemptPathsPattern"],
+    ['{"exemptPathsPattern":""}', "no exemptPathsPattern"],
+    ['{"exemptPathsPattern":[".*"]}', "no exemptPathsPattern"],
+    ['{"exemptPathsPattern":"("}', "Invalid regular expression"],
+    ['{"exemptPathsPattern":".*)|(?:x"}', "Invalid regular expression"],
+  ]) {
+    const { needed, log } = await standardsSyncVerdict({ filenames: EXEMPT_FILES, baseDir: baseCheckoutWith(exemptions) });
+    assert.equal(needed, true, exemptions);
+    assert.match(log, /^::warning file=\.github\/standards-sync-review-exempt\.json::[^\r\n]* Fix: [^\r\n]* Not a fix: [^\r\n]*$/);
+    assert.ok(log.includes(reason), `${exemptions}: ${log}`);
+  }
+});
+
+test("the gate reads the exemptions file from main's tip, never from the pull request", () => {
+  const { steps } = parse(readFileSync(WORKFLOW, "utf8")).jobs["ci-status"];
+  const checkout = steps.find((step) => step.with?.path === ".base").with;
+  assert.equal(checkout.ref, "${{ steps.tip.outputs.sha }}");
+  assert.ok(checkout["sparse-checkout"].split("\n").includes("/.github"), checkout["sparse-checkout"]);
+  assert.equal(steps.find((step) => step.id === "verdict_options").env.BASE_DIR, "${{ github.workspace }}/.base");
+});
+
+test("the exemptions file matches whole paths", async () => {
+  const baseDir = baseCheckoutWith(JSON.stringify({ exemptPathsPattern: "a\\.md|b\\.md" }));
+  assert.equal((await standardsSyncVerdict({ filenames: ["a.md", "b.md"], baseDir })).needed, false);
+  assert.equal((await standardsSyncVerdict({ filenames: ["docs/b.md"], baseDir })).needed, true);
 });
 
 test("fails closed on retargeted pull_request base branch or fork head repo", async () => {
@@ -523,11 +611,69 @@ test("fails closed on malformed, truncated, missing, duplicate, null, or failing
   ];
   for (const { name, query, pattern } of cases) {
     await assert.rejects(
-      () => resolveReviewVerdictOptions(baseEnv, { log: () => {}, gh: { queryMergeQueue: query } }),
+      () =>
+        resolveReviewVerdictOptions(baseEnv, {
+          log: () => {},
+          gh: { queryMergeQueue: query, queryPullRequestState: () => PULL_REQUEST_ANSWERS.queued },
+        }),
       pattern,
       name,
     );
   }
+});
+
+test("a merge group without its own queue entry needs a verdict until GitHub says that the entry is gone", async () => {
+  const resolve = (queryPullRequestState) =>
+    resolveReviewVerdictOptions(
+      {
+        GITHUB_REPOSITORY: REPO,
+        GITHUB_REF: `refs/heads/gh-readonly-queue/main/pr-20-${SHA}`,
+        EVENT_NAME: "merge_group",
+        BASE_DIR: ROOT,
+        STANDARDS_DIR: seedStandards(),
+      },
+      {
+        log: () => {},
+        gh: {
+          queryMergeQueue: () => EMPTY_QUEUE,
+          queryPullRequestState,
+        },
+      },
+    );
+  const merged = await resolve(() => PULL_REQUEST_ANSWERS.merged);
+  assert.equal(merged.mergeGroupExit, "#20 is already merged");
+  assert.equal(merged.optionsJson, "");
+  const removed = await resolve(() => PULL_REQUEST_ANSWERS.removed);
+  assert.equal(removed.mergeGroupExit, "#20 is no longer in the merge queue");
+  await assert.rejects(() => resolve(() => PULL_REQUEST_ANSWERS.queued), /does not uniquely contain #20/u);
+  await assert.rejects(() => resolve(() => PULL_REQUEST_ANSWERS.unknown), /does not uniquely contain #20/u);
+});
+
+test("the step writes the output that skips the verdict step when the group is gone", () => {
+  const dir = tempDir("verdict-step-");
+  const outputs = path.join(dir, "outputs");
+  writeFileSync(
+    path.join(dir, "gh"),
+    `#!/usr/bin/env bash
+case "$*" in
+*isInMergeQueue*) printf '%s' '${JSON.stringify(PULL_REQUEST_ANSWERS.merged)}' ;;
+*) printf '%s' '${JSON.stringify(EMPTY_QUEUE)}' ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  execFileSync(process.execPath, [path.join(HERE, "resolve-review-verdict-options.mjs")], {
+    env: {
+      PATH: `${dir}${path.delimiter}${process.env.PATH}`,
+      GITHUB_REPOSITORY: REPO,
+      GITHUB_REF: `refs/heads/gh-readonly-queue/main/pr-20-${SHA}`,
+      GITHUB_OUTPUT: outputs,
+      EVENT_NAME: "merge_group",
+      BASE_DIR: ROOT,
+      STANDARDS_DIR: seedStandards(),
+    },
+  });
+  assert.equal(readFileSync(outputs, "utf8"), "merge-group-exit=#20 is already merged\noptions-json=\n");
 });
 
 test("pr-require-checks.yml wires require-review-verdict@main after Aggregate lane results without continue-on-error", () => {
@@ -579,7 +725,7 @@ test("pr-require-checks.yml wires require-review-verdict@main after Aggregate la
   const verdictBlock = ciStatus.slice(verdictIdx, logIdx);
   assert.match(
     verdictBlock,
-    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*steps\.verdict_options\.outcome == 'success'\s*\}\}/u,
+    /if:\s*\$\{\{\s*!cancelled\(\)\s*&&\s*steps\.verdict_options\.outcome == 'success'\s*&&\s*steps\.verdict_options\.outputs\.merge-group-exit == ''\s*\}\}/u,
   );
   assert.match(
     verdictBlock,

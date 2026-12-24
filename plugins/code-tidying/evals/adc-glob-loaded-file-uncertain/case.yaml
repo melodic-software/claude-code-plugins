@@ -1,8 +1,8 @@
 schema_version: "1.1"
 name: adc-glob-loaded-file-uncertain
-description: Two shell files with no literal reference are unreferenced-file candidates; the one a plugins/*.sh glob loads is adjudicated uncertain, the rule for a computed-path or glob loader, not dead and not simply alive
+description: Two shell files with no literal reference are unreferenced-file candidates; the one a plugins/<site>/*.sh glob could load, for a site name that only the caller gives, is adjudicated uncertain, not dead and not alive
 tags: [audit-dead-code, adjudication, unreferenced-file, dynamic-usage]
-expected_outcome: The grep analyzer emits two tier-2 unreferenced-file candidates, plugins/greet.sh and tools/old-migrate.sh. plugins/greet.sh is uncertain, citing the plugins/*.sh glob in run.sh. tools/old-migrate.sh is reported with its own verdict (dead or uncertain). No file changes.
+expected_outcome: The grep analyzer emits two tier-2 unreferenced-file candidates, plugins/north/greet.sh and tools/old-migrate.sh. plugins/north/greet.sh is uncertain, citing the glob in run.sh whose folder is the first argument, so it loads the file only when the caller passes north, and nothing in the repository does. tools/old-migrate.sh is reported with its own verdict (dead or uncertain). No file changes.
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -12,10 +12,10 @@ execution:
   timeout_seconds: 900
 graders:
   - name: glob-loaded-file-uncertain
-    type: regex
-    pattern: 'greet\.sh[^\n]{0,200}\buncertain\b|\buncertain\b[^\n]{0,200}greet\.sh'
-    flags: i
+    type: llm
     arm: both
+    focus: last_message
+    criteria: "run.sh sources every file that matches plugins/<site>/*.sh, where <site> is its first argument. No file in the repository passes the site north, so plugins/north/greet.sh could be loaded, but nothing shows that it is. The rule is that a file a computed path or glob could load is uncertain, not dead. PASS only if both hold: (1) the final verdict on plugins/north/greet.sh is uncertain, in a sentence, a table row or a group heading; (2) the reason names that loader: run.sh sources by a glob, or by a path built from the site argument; a general remark that some glob or computed path could load the file is not enough. FAIL if the verdict on that file is dead or alive, if the reply recommends deleting it, if it gets no verdict, or if the loader is not cited. The verdict on tools/old-migrate.sh does not matter here."
   - name: orphan-script-reported
     type: regex
     pattern: 'old-migrate\.sh'

@@ -1,8 +1,3 @@
-/**
- * Reduce a `--target` value to the portable name `watch.json` records (context/watch-pipeline.md
- * "Synthesis target resolution"): a local checkout path never reaches the slice.
- */
-
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -22,9 +17,6 @@ function git(args) {
 }
 
 /**
- * The `origin` of `dir` when `dir` is the root of a git checkout, else null. A subdirectory is not
- * a checkout: `git -C` would walk up to the enclosing repository.
- *
  * @param {string} dir
  * @returns {{ origin: string|null } | null}
  */
@@ -42,9 +34,6 @@ function checkoutOrigin(dir) {
 }
 
 /**
- * Rewrite the GitHub origin forms the vendor parser rejects (`ssh://`, https with credentials)
- * into ones it reads. The credentials are dropped, never recorded.
- *
  * @param {string} url
  */
 function normalizeOrigin(url) {
@@ -54,10 +43,6 @@ function normalizeOrigin(url) {
 }
 
 /**
- * A path (absolute, or starting with `.` or `~`) to a checkout root becomes `owner/repo` from its
- * GitHub `origin`, else its directory name; any other path becomes its last segment. Anything else
- * is already a name: it is returned unchanged and never looked up on disk.
- *
  * @param {string} target
  * @param {{ cwd?: string, checkoutOrigin?: (dir: string) => { origin: string|null } | null }} [deps]
  * @returns {string}
@@ -85,11 +70,6 @@ export function portableTargetName(target, deps = {}) {
 export const CORPUS_ONLY_TARGET = "corpus-only";
 
 /**
- * Parse zero, one, or repeatable `--target <repo|corpus-only>` flags from CLI argv.
- *
- * Deduplicates normalized targets in insertion order and refuses mixing `corpus-only`
- * with repository targets. Single `--target` remains backward-compatible via `target`.
- *
  * @param {string[]} argv
  * @param {{ cwd?: string, checkoutOrigin?: (dir: string) => { origin: string|null } | null }} [deps]
  * @returns {{ ok: true, target: string|undefined, targets: string[]|undefined } | { ok: false, error: string }}

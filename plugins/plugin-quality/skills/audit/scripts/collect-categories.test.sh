@@ -10,142 +10,37 @@ trap 'rm -rf "$WORK"' EXIT
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 test_helpers::contract_lane
 
-notes() {
-  local name="$1"
-  cat >"$WORK/$name"
+graded_notes() {
+  local name="$1" errors="$2" standards="$3" emitted="$4" improvements="${5:-none}"
+  printf '## Errors\n%s\n\n## Improvements\n%s\n\n## Quality of life\nnone\n\n## Standards alignment\n%s\n\n## Emitted findings\n%s\n' \
+    "$errors" "$improvements" "$standards" "$emitted" >"$WORK/$name"
   printf '%s' "$WORK/$name"
 }
 
-COMPLETE="$(
-  notes complete.md <<'EOF'
-## Errors
-none
-
-## Improvements
-none
-
-## Quality of life
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-not-applicable
-EOF
-)"
+COMPLETE="$(graded_notes complete.md none none not-applicable)"
 
 run 0 "a ledger with every section closed is complete" --notes "$COMPLETE"
 has "status: complete" "complete ledger says so"
 
-MISSING="$(
-  notes missing.md <<'EOF'
-## Errors
-none
-
-## Improvements
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-not-applicable
-EOF
-)"
+MISSING="$WORK/missing.md"
+sed '/^## Quality of life$/,/^$/d' "$COMPLETE" >"$MISSING"
 run 1 "a missing quality-of-life section is incomplete" --notes "$MISSING"
 has "missing-section name=Quality of life" "the skipped category is named"
 
-EMPTY="$(
-  notes empty.md <<'EOF'
-## Errors
-
-## Improvements
-none
-
-## Quality of life
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-not-applicable
-EOF
-)"
+EMPTY="$WORK/empty.md"
+sed '2d' "$COMPLETE" >"$EMPTY"
 run 1 "a heading with no body is an empty section" --notes "$EMPTY"
 has "section-empty section=Errors" "an empty errors section is named"
 
-NO_EVIDENCE="$(
-  notes no-evidence.md <<'EOF'
-## Errors
-### bare
-remediation: do the thing
-research: open-question
-
-## Improvements
-none
-
-## Quality of life
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-not-applicable
-EOF
-)"
+NO_EVIDENCE="$(graded_notes no-evidence.md $'### bare\nremediation: do the thing\nresearch: open-question' none not-applicable)"
 run 1 "a finding without evidence is incomplete" --notes "$NO_EVIDENCE"
 has "finding-missing-evidence" "missing evidence is named"
 
-NO_RESEARCH="$(
-  notes no-research.md <<'EOF'
-## Errors
-### bare
-evidence: packet
-remediation: do the thing
-
-## Improvements
-none
-
-## Quality of life
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-not-applicable
-EOF
-)"
+NO_RESEARCH="$(graded_notes no-research.md $'### bare\nevidence: packet\nremediation: do the thing' none not-applicable)"
 run 1 "a remediation without research is not a recommendation" --notes "$NO_RESEARCH"
 has "finding-without-research section=Errors title=bare" "the missing research line is named"
 
-OPENQ="$(
-  notes openq.md <<'EOF'
-## Errors
-### bare
-evidence: packet
-remediation: do the thing
-research: open-question
-
-## Improvements
-### nicer report
-evidence: the report omitted detail
-research: open-question
-
-## Quality of life
-none
-
-## Standards alignment
-unresolved
-fallback: convention home unresolved
-
-## Emitted findings
-not-applicable
-EOF
-)"
+OPENQ="$(graded_notes openq.md $'### bare\nevidence: packet\nremediation: do the thing\nresearch: open-question' $'unresolved\nfallback: convention home unresolved' not-applicable $'### nicer report\nevidence: the report omitted detail\nresearch: open-question')"
 run 0 "an open question and an unresolved home are complete" --notes "$OPENQ"
 has "status: complete" "open-question ledger completes"
 
@@ -261,95 +156,21 @@ has "status: complete" "a batched ledger completes"
 
 run 1 "a batched finding whose corroborator repeats its own primary is rejected" --notes "$(batch_ledger b-dup.md "https://code.claude.com/docs/en/hooks#x saved=$WORK/research/post.md span=Hooks run in parallel")"
 has "research-corroborators section=Errors title=second claim distinct-checked=1" "the batched finding short of corroborators is named"
-if [[ "$last_out" == *"title=first claim"* ]]; then
-  fail "the other batched finding is not named — output was: $last_out"
-else
-  pass "the other batched finding is not named"
-fi
+lacks "title=first claim" "the other batched finding is not named"
 
 run 1 "a first batched finding whose corroborator repeats its own primary is rejected" --notes "$(batch_ledger b-dup-first.md "$B_C" "https://code.claude.com/docs/en/skills#x saved=$SAVED_C span=\"a default of 1.\"")"
 has "research-corroborators section=Errors title=first claim distinct-checked=1" "the first batched finding short of corroborators is named"
-if [[ "$last_out" == *"title=second claim"* ]]; then
-  fail "the valid second batched finding is not named — output was: $last_out"
-else
-  pass "the valid second batched finding is not named"
-fi
+lacks "title=second claim" "the valid second batched finding is not named"
 
-CLAIM_ONLY="$(
-  notes claim-only.md <<'EOF'
-## Errors
-### the skill asserts a default
-evidence: packet reproduction
-
-## Improvements
-none
-
-## Quality of life
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-not-applicable
-EOF
-)"
+CLAIM_ONLY="$(graded_notes claim-only.md $'### the skill asserts a default\nevidence: packet reproduction' none not-applicable)"
 run 1 "a claim with no remediation still needs a research line" --notes "$CLAIM_ONLY"
 has "finding-without-research section=Errors title=the skill asserts a default" "the unresearched claim is named"
 
-TIER="$(
-  notes tier.md <<'EOF'
-## Errors
-none
-
-## Improvements
-### cite the page
-evidence: the skill asserts a default
-remediation: restate the default from the skills page
-research: open-question
-
-## Quality of life
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-### sample
-plugin-said: count was 1
-verdict: false
-basis: https://example.invalid/source
-EOF
-)"
+TIER="$(graded_notes tier.md none none $'### sample\nplugin-said: count was 1\nverdict: false\nbasis: https://example.invalid/source' $'### cite the page\nevidence: the skill asserts a default\nremediation: restate the default from the skills page\nresearch: open-question')"
 run 0 "a false emitted sample with a basis completes" --notes "$TIER"
 has "status: complete" "tier ledger completes"
 
-DISC="$(
-  notes discipline.md <<'EOF'
-## Errors
-none
-
-## Improvements
-none
-
-## Quality of life
-none
-
-## Standards alignment
-### copies the source instead of pointing
-evidence: the body restates the table
-convention: discipline:point-dont-copy
-component: plugins/example/skills/run/SKILL.md:12
-
-### standards policy disagrees
-evidence: the hook pins a version the policy forbids
-convention: components/example/policy.json:4
-component: plugins/example/hooks/hooks.json:9
-
-## Emitted findings
-not-applicable
-EOF
-)"
+DISC="$(graded_notes discipline.md none $'### copies the source instead of pointing\nevidence: the body restates the table\nconvention: discipline:point-dont-copy\ncomponent: plugins/example/skills/run/SKILL.md:12\n\n### standards policy disagrees\nevidence: the hook pins a version the policy forbids\nconvention: components/example/policy.json:4\ncomponent: plugins/example/hooks/hooks.json:9' not-applicable)"
 run 0 "a discipline and a standards-path citation are accepted" --notes "$DISC"
 has "status: complete" "cited standards ledger completes"
 
@@ -358,130 +179,24 @@ sed '/^component:/d' "$DISC" >"$UNCITED"
 run 1 "a standards finding without its component line is rejected" --notes "$UNCITED"
 has "standards-finding-uncited" "the uncited finding is named"
 
-FALSE_BARE="$(
-  notes false-bare.md <<'EOF'
-## Errors
-none
-
-## Improvements
-none
-
-## Quality of life
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-### sample
-plugin-said: count was 1
-verdict: false
-EOF
-)"
+FALSE_BARE="$(graded_notes false-bare.md none none $'### sample\nplugin-said: count was 1\nverdict: false')"
 run 1 "a false emitted finding without a basis is incomplete" --notes "$FALSE_BARE"
 has "emitted-false-without-basis" "the missing basis is named"
 
-CONFIRMED_BARE="$(
-  notes confirmed-bare.md <<'EOF'
-## Errors
-none
-
-## Improvements
-none
-
-## Quality of life
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-### sample
-plugin-said: count was 1
-verdict: confirmed
-EOF
-)"
+CONFIRMED_BARE="$(graded_notes confirmed-bare.md none none $'### sample\nplugin-said: count was 1\nverdict: confirmed')"
 run 1 "a confirmed emitted finding without a basis is incomplete" --notes "$CONFIRMED_BARE"
 has "emitted-confirmed-without-basis" "the missing basis is named"
 
-EMPTY_FIELDS="$(
-  notes empty-fields.md <<'EOF'
-## Errors
-### hollow
-evidence:
-remediation:
-research: open-question
-
-## Improvements
-none
-
-## Quality of life
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-not-applicable
-EOF
-)"
+EMPTY_FIELDS="$(graded_notes empty-fields.md $'### hollow\nevidence:\nremediation:\nresearch: open-question' none not-applicable)"
 run 1 "empty evidence and remediation values do not satisfy the grader" --notes "$EMPTY_FIELDS"
 has "finding-missing-evidence section=Errors title=hollow" "an empty evidence field is named"
 has "remediation-empty section=Errors title=hollow" "an empty remediation field is named"
 
-EXTRAS="$(
-  notes extras.md <<'EOF'
-## Errors
-none
-
-## Improvements
-none
-
-## Quality of life
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-not-applicable
-
-## Blindspots
-### adjacent hooks share the failure mode
-The sibling hook was not exercised.
-
-## Doc-worthy gotchas
-none
-
-## Unverified claims
-### the page was truncated
-No channel produced the bytes.
-EOF
-)"
+EXTRAS="$(graded_notes extras.md none none $'not-applicable\n\n## Blindspots\n### adjacent hooks share the failure mode\nThe sibling hook was not exercised.\n\n## Doc-worthy gotchas\nnone\n\n## Unverified claims\n### the page was truncated\nNo channel produced the bytes.')"
 run 0 "blindspots, gotchas and unverified claims ride in the ledger" --notes "$EXTRAS"
 has "status: complete" "the ungraded headings do not make the ledger malformed"
 
-STRAY="$(
-  notes stray.md <<'EOF'
-## Errors
-none
-
-## Improvements
-none
-
-## Quality of life
-none
-
-## Standards alignment
-none
-
-## Emitted findings
-not-applicable
-
-## Notes
-anything
-EOF
-)"
+STRAY="$(graded_notes stray.md none none $'not-applicable\n\n## Notes\nanything')"
 run 1 "a heading outside the closed set is malformed" --notes "$STRAY"
 has "unknown-section name=Notes" "the stray heading is named"
 
@@ -492,5 +207,26 @@ has "status: complete" "CRLF ledger completes"
 
 run 2 "missing --notes is usage"
 has "ERROR: --notes is required" "usage names the missing flag"
+
+run 1 "a marker outside its own section is rejected" --notes "$(graded_notes markers.md not-applicable none unresolved)"
+has "problem: marker-not-allowed section=Errors marker=not-applicable" "a misplaced not-applicable is named"
+has "problem: marker-not-allowed section=Emitted findings marker=unresolved" "a misplaced unresolved is named"
+if [[ "$last_out" == *"section-mixed"* || "$last_out" == *"section-empty"* ]]; then
+  fail "a misplaced marker still closes its section — output was: $last_out"
+else
+  pass "a misplaced marker still closes its section"
+fi
+
+run 1 "a bad research value and a missing primary are rejected" --notes "$(graded_notes research.md $'### odd tier\nevidence: e\nresearch: tier-9\n### no primary\nevidence: e\nresearch: tier-0' none not-applicable)"
+has "problem: research-bad-value section=Errors title=odd tier value=tier-9" "the bad research value is named"
+has "problem: research-missing-primary section=Errors title=no primary" "the missing primary is named"
+has "problem: research-corroborators section=Errors title=no primary distinct-checked=0" "the corroborator count is reported"
+
+run 1 "a finding does not inherit the fields of the one before it" --notes "$(graded_notes carry.md $'### full\nevidence: e\nremediation: r\nresearch: open-question\n### bare\nnote: n' $'### cited\nevidence: e\nconvention: c\ncomponent: d\n### uncited\nevidence: e' $'### judged\nplugin-said: p\nverdict: confirmed\nbasis: b\n### unjudged\nnote: n')"
+has "problem: finding-missing-evidence section=Errors title=bare" "evidence does not carry over"
+has "problem: finding-without-research section=Errors title=bare" "research does not carry over"
+has "problem: standards-finding-uncited section=Standards alignment title=uncited" "citations do not carry over"
+has "problem: emitted-missing-plugin-said title=unjudged" "the plugin's claim does not carry over"
+has "problem: emitted-bad-verdict title=unjudged value=" "the verdict does not carry over"
 
 contract_report collect-categories

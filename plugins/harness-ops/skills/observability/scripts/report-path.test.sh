@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/report-path.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 DATA="$TEST_TMPDIR/harness-ops-test"
@@ -91,6 +91,7 @@ if [[ ! -e "$OUT_M" ]]; then pass "--mkdir does not create the report file itsel
 FAKE="$TEST_TMPDIR/fake-plugin"
 mkdir -p "$FAKE/lib" "$FAKE/skills/observability/scripts"
 cp "$SCRIPT" "$FAKE/skills/observability/scripts/report-path.sh"
+cp "${SCRIPT_DIR%/*/*/*}/lib/plugin-data.sh" "$FAKE/lib/"
 printf '#!/usr/bin/env bash\necho "ERROR: no hash tool" >&2\nexit 2\n' >"$FAKE/lib/state-key.sh"
 OUT_F=$( (cd "$TEST_TMPDIR/repo-a" && CLAUDE_PLUGIN_DATA="$DATA" bash "$FAKE/skills/observability/scripts/report-path.sh" --date "$DATE") 2>&1)
 RC=$?

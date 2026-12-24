@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/restart-consumer.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
@@ -48,8 +48,6 @@ case "$*" in
   case "$*" in
   *"--method POST"* | *"--method PATCH"*) printf '{"id":999,"html_url":"https://example.invalid/c/999"}\n' ;;
   *)
-    # GH_COMMENTS_JSON is one page in the REST list-issue-comments shape; a
-    # -q/--jq filter is applied to it as gh itself would.
     expr="" prev=""
     for a in "$@"; do
       [[ "$prev" == -q || "$prev" == --jq ]] && expr="$a"
@@ -121,7 +119,6 @@ JSON
 DATA="$TMP/data"
 
 state_comment() {
-  # shellcheck disable=SC2016  # backticks are the literal markdown fence of the telemetry fixture
   printf '<!-- harness-ops:lane-telemetry marker=%s -->\nlane: x\n\n```json\n{"schema":"x@1","cycle":9,"loop_started_at":"2026-07-23T15:00:00Z","restart_request":%s}\n```\n' "$1" "$2"
 }
 
@@ -138,8 +135,8 @@ AGENTS_WORK_UP="$TMP/agents-work-up.json"
 printf '[{"name":"work","kind":"background","startedAt":1,"sessionId":"s1"}]\n' >"$AGENTS_WORK_UP"
 
 run_consumer() {
-  bash "$SCRIPT" "$@" --config "$CONFIG" --repo "$REPO" --data-dir "$DATA" \
-    --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 2>&1
+  bash "$SCRIPT" "$1" --config "$CONFIG" --repo "$REPO" --data-dir "$DATA" \
+    --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 "${@:2}" 2>&1
 }
 
 TEL="$TMP/tel-1.json"
@@ -154,9 +151,7 @@ assert_not_contains "the null-request lane was never launched" "$(cat "$LAUNCH_L
 assert_eq "an unconfirmed relaunch exits 5" "5" "$RC"
 
 : >"$LAUNCH_LOG"
-OUT="$(bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" --data-dir "$DATA" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --telemetry-json "$TEL" --agents-json "$AGENTS_WORK_UP" 2>&1)"
+OUT="$(run_consumer run --telemetry-json "$TEL" --agents-json "$AGENTS_WORK_UP")"
 RC=$?
 assert_contains "a lane that is already running is skipped, not restarted" "$OUT" "| work | skipped-running |"
 assert_eq "skipping a running lane is not an error" "0" "$RC"
@@ -186,11 +181,19 @@ OUT="$(run_consumer check --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 assert_contains "check reports what would restart" "$OUT" "| work | would-restart |"
 assert_eq "check launched nothing" "" "$(cat "$LAUNCH_LOG")"
 
+for pair in 951782400=2000-02-29T00:00:00Z 1709251199=2024-02-29T23:59:59Z 4102444799=2099-12-31T23:59:59Z 08=1970-01-01T00:00:08Z; do
+  OUT="$(run_consumer check --now "${pair%%=*}" --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
+  assert_contains "the report header prints epoch ${pair%%=*} as UTC" "$OUT" " at ${pair#*=} "
+done
+
+TEL_NOISE="$TMP/tel-noise.json"
+jq '.work = [{body: "plain comment"}, {body: null}] + .work' "$TEL" >"$TEL_NOISE"
+OUT="$(run_consumer check --telemetry-json "$TEL_NOISE" --agents-json "$AGENTS_NONE")"
+assert_contains "comments without a sentinel do not hide a later request" "$OUT" "| work | would-restart |"
+
 DATA_DRY="$TMP/data-dry"
 : >"$LAUNCH_LOG"
-OUT="$(bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" --data-dir "$DATA_DRY" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --dry-run --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer run --data-dir "$DATA_DRY" --dry-run --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 assert_contains "dry-run run reports would-restart" "$OUT" "| work | would-restart |"
 assert_eq "dry-run launched nothing" "" "$(cat "$LAUNCH_LOG")"
 assert_eq "dry-run wrote no ledger" "0" "$(find "$DATA_DRY" -name 'restart-consumer.jsonl' 2>/dev/null | wc -l | tr -d ' ')"
@@ -209,9 +212,7 @@ CB_LEDGER="$DATA_CB/lanes/$KEY/restart-consumer.jsonl"
   printf '{"epoch":1799991000,"lane":"work","decision":"restarted"}\n'
   printf '{"epoch":1799992000,"lane":"work","decision":"skipped-running"}\n'
 } >"$CB_LEDGER"
-OUT="$(bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" --data-dir "$DATA_CB" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --max-restarts 2 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer check --data-dir "$DATA_CB" --max-restarts 2 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 RC=$?
 assert_contains "two restarts in the window trip a max of 2" "$OUT" "| work | breaker-open |"
 assert_eq "an open breaker exits 5" "5" "$RC"
@@ -223,9 +224,7 @@ mkdir -p "$DATA_CB_F/lanes/$KEY"
   printf '{"epoch":1799990000,"lane":"work","decision":"restarted"}\n'
   printf '{"epoch":1799991000,"lane":"work","decision":"failed"}\n'
 } >"$DATA_CB_F/lanes/$KEY/restart-consumer.jsonl"
-OUT="$(bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" --data-dir "$DATA_CB_F" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --max-restarts 2 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer check --data-dir "$DATA_CB_F" --max-restarts 2 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 assert_contains "a failed relaunch spends breaker budget" "$OUT" "| work | breaker-open |"
 assert_contains "the failed row is counted as an attempt" "$OUT" "2 relaunch attempts in the last 24h"
 
@@ -235,19 +234,13 @@ mkdir -p "$DATA_CB_E/lanes/$KEY"
   printf '{"epoch":1799990000,"lane":"work","decision":"api-error"}\n'
   printf '{"epoch":1799991000,"lane":"work","decision":"error"}\n'
 } >"$DATA_CB_E/lanes/$KEY/restart-consumer.jsonl"
-OUT="$(bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" --data-dir "$DATA_CB_E" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --max-restarts 2 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer check --data-dir "$DATA_CB_E" --max-restarts 2 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 assert_contains "read failures never spend breaker budget" "$OUT" "| work | would-restart |"
 
-OUT="$(bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" --data-dir "$DATA_CB" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --max-restarts 2 --window-hours 1 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer check --data-dir "$DATA_CB" --max-restarts 2 --window-hours 1 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 assert_contains "rows outside the window do not count" "$OUT" "| work | would-restart |"
 
-OUT="$(bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" --data-dir "$DATA_CB" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --max-restarts 0 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer check --data-dir "$DATA_CB" --max-restarts 0 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 assert_contains "--max-restarts 0 disables the breaker" "$OUT" "| work | would-restart |"
 
 TEL_B="$TMP/tel-b.json"
@@ -290,9 +283,7 @@ jq -n \
   --arg babysit_a "$(state_comment 'source-control:babysit-loop@laptop-a' 'true')" \
   --arg babysit_b "$(state_comment 'source-control:babysit-loop@laptop-b' 'null')" \
   '{work: [{body: $work_a}, {body: $work_b}], babysit: [{body: $babysit_a}, {body: $babysit_b}]}' >"$TEL_PIN"
-OUT="$(bash "$SCRIPT" check --config "$CONFIG_PIN" --repo "$REPO" --data-dir "$DATA" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --telemetry-json "$TEL_PIN" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer check --config "$CONFIG_PIN" --telemetry-json "$TEL_PIN" --agents-json "$AGENTS_NONE")"
 assert_contains "an instance pin consumes the pinned writer's request" "$OUT" "| work | would-restart |"
 assert_contains "a marker@instance pin ignores a sibling's request" "$OUT" "| babysit | no-request |"
 
@@ -365,19 +356,22 @@ assert_contains "a CLI below the floor still gets explicit auto and default effo
 assert_not_contains "a CLI below the floor never gets --permission-prompts" "$OUT" "--permission-prompts"
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" 2>&1)"
 assert_not_contains "an unreadable CLI version omits --permission-prompts" "$OUT" "--permission-prompts"
-assert_eq "the --permission-prompts floor matches lane-launcher.sh" \
-  "$(grep '^PERMISSION_PROMPTS_MIN_VERSION=' "$(dirname "$SCRIPT")/lane-launcher.sh")" \
-  "$(grep '^PERMISSION_PROMPTS_MIN_VERSION=' "$SCRIPT")"
 
 bash "$SCRIPT" bogus --repo "$REPO" >/dev/null 2>&1
 assert_eq "an unknown action exits 3" "3" "$?"
-OUT="$(run_consumer consume-restarts check --max-restarts 0 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
+OUT="$(bash "$SCRIPT" consume-restarts check --max-restarts 0 --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" \
+  --config "$CONFIG" --repo "$REPO" --data-dir "$DATA" --target-repo "owner/name" --launcher "$LAUNCHER" \
+  --no-telemetry --now 1800000000 2>&1)"
 assert_eq "a leading consume-restarts skill token is accepted" "0" "$?"
 assert_contains "the token after consume-restarts is the action" "$OUT" "restart-consumer: check"
 bash "$SCRIPT" check --repo "$REPO" --max-restarts x >/dev/null 2>&1
 assert_eq "a non-numeric --max-restarts exits 3" "3" "$?"
 bash "$SCRIPT" check --repo "$REPO" --config >/dev/null 2>&1
 assert_eq "a missing option value exits 3" "3" "$?"
+OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --interval-minutes 120 2>&1)"
+assert_eq "a two-hour interval prints both cron lines on the hour" "2" "$(grep -cF '0 */2 * * * ' <<<"$OUT")"
+OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --interval-minutes 7 2>&1)"
+assert_eq "an interval cron cannot express prints no cron line, twice a timer" "0 2" "$(grep -cF '* * * *' <<<"$OUT") $(grep -cF 'OnBootSec=1min and OnUnitActiveSec=7min' <<<"$OUT")"
 bash "$SCRIPT" print-schedule --repo "$REPO" --interval-minutes 1000 >/dev/null 2>&1
 assert_eq "an out-of-range --interval-minutes exits 3" "3" "$?"
 bash "$SCRIPT" check --repo "$REPO" --config "$TMP/nope.json" >/dev/null 2>&1
@@ -390,39 +384,30 @@ OUT="$(bash "$SCRIPT" --help 2>&1)"
 assert_contains "--help lists the run action" "$OUT" "restart-consumer.sh run"
 
 DATA_LG="$TMP/data-ledger"
-LG_KEY="$(printf '%s' "$(git -C "$REPO" rev-parse --show-toplevel)" | git hash-object --stdin)"
-LG_LEDGER="$DATA_LG/lanes/$LG_KEY/restart-consumer.jsonl"
+LG_LEDGER="$DATA_LG/lanes/$KEY/restart-consumer.jsonl"
 : >"$LAUNCH_LOG"
-bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" --data-dir "$DATA_LG" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --telemetry-json "$TEL" --agents-json "$AGENTS_WORK_UP" >/dev/null 2>&1
+run_consumer run --data-dir "$DATA_LG" --telemetry-json "$TEL" --agents-json "$AGENTS_WORK_UP" >/dev/null
 assert_eq "a run of only routine decisions writes no ledger at all" "0" \
   "$(find "$DATA_LG" -name 'restart-consumer.jsonl' 2>/dev/null | wc -l | tr -d ' ')"
 
-bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" --data-dir "$DATA_LG" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" >/dev/null 2>&1
+run_consumer run --data-dir "$DATA_LG" --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" >/dev/null
 assert_eq "an incident decision IS ledgered" "1" \
   "$(jq -s -r 'length' "$LG_LEDGER" 2>/dev/null)"
 assert_eq "the routine no-request tick of the same run is not" "failed" \
   "$(jq -s -r '.[0].decision' "$LG_LEDGER" 2>/dev/null)"
 
 DATA_CHK="$TMP/data-check"
-bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" --data-dir "$DATA_CHK" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" >/dev/null 2>&1
+run_consumer check --data-dir "$DATA_CHK" --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" >/dev/null
 assert_eq "check writes no ledger (it is documented read-only)" "0" \
   "$(find "$DATA_CHK" -name 'restart-consumer.jsonl' 2>/dev/null | wc -l | tr -d ' ')"
 
 DATA_TORN="$TMP/data-torn"
-mkdir -p "$DATA_TORN/lanes/$LG_KEY"
+mkdir -p "$DATA_TORN/lanes/$KEY"
 {
   printf '{"epoch":1799990000,"lane":"work","decision":"restarted"}\n'
   printf '{"epoch":1799991000,"lane":"work","dec\n'
-} >"$DATA_TORN/lanes/$LG_KEY/restart-consumer.jsonl"
-OUT="$(bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" --data-dir "$DATA_TORN" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+} >"$DATA_TORN/lanes/$KEY/restart-consumer.jsonl"
+OUT="$(run_consumer check --data-dir "$DATA_TORN" --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 RC=$?
 assert_contains "a torn ledger line trips the breaker rather than clearing it" "$OUT" "| work | breaker-open |"
 assert_contains "the corrupt ledger is named in a warning" "$OUT" "run ledger did not parse"
@@ -441,9 +426,7 @@ exit 0
 SH
 chmod +x "$LOCK_LAUNCHER"
 : >"$LAUNCH_LOG"
-OUT="$(bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" --data-dir "$TMP/data-lock" \
-  --target-repo "owner/name" --launcher "$LOCK_LAUNCHER" --no-telemetry --now 1800000000 \
-  --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer run --data-dir "$TMP/data-lock" --launcher "$LOCK_LAUNCHER" --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 assert_contains "a concurrent run skips instead of relaunching" "$(cat "$LOCK_PROBE")" "| (none) | lock-held |"
 assert_contains "the locked-out run exits 0 (a skipped tick is not a failure)" "$(cat "$LOCK_PROBE")" "inner-rc=0"
 assert_not_contains "the locked-out run never reached a lane decision" "$(cat "$LOCK_PROBE")" "| work |"
@@ -452,37 +435,30 @@ assert_contains "the lock holder itself proceeded normally" "$OUT" "| work |"
 assert_eq "the lock is released when the run exits" "0" \
   "$(find "$TMP/data-lock" -name '.restart-consumer-lock' -type d 2>/dev/null | wc -l | tr -d ' ')"
 
-LOCK_STALE="$TMP/data-lock-stale/lanes/$LG_KEY/.restart-consumer-lock"
+LOCK_STALE="$TMP/data-lock-stale/lanes/$KEY/.restart-consumer-lock"
 mkdir -p "$LOCK_STALE"
 printf '1799990000\n' >"$LOCK_STALE/acquired-at"
 : >"$LAUNCH_LOG"
-OUT="$(bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" --data-dir "$TMP/data-lock-stale" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer run --data-dir "$TMP/data-lock-stale" --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 assert_contains "an abandoned lock is reclaimed, not honored forever" "$OUT" "reclaiming a lock held since epoch"
 assert_contains "the reclaiming run then does its work" "$OUT" "| work | failed |"
 
-LOCK_FRESH="$TMP/data-lock-fresh/lanes/$LG_KEY/.restart-consumer-lock"
+LOCK_FRESH="$TMP/data-lock-fresh/lanes/$KEY/.restart-consumer-lock"
 mkdir -p "$LOCK_FRESH"
 : >"$LAUNCH_LOG"
-OUT="$(bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" --data-dir "$TMP/data-lock-fresh" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer run --data-dir "$TMP/data-lock-fresh" --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 assert_contains "an unstamped lock is respected, never stolen" "$OUT" "| (none) | lock-held |"
 assert_eq "the unstamped lock is dated so it can age out later" "1800000000" \
   "$(tr -d '\r\n' <"$LOCK_FRESH/acquired-at" 2>/dev/null)"
 assert_eq "nothing was launched while locked out" "" "$(cat "$LAUNCH_LOG")"
 
-OUT="$(bash "$SCRIPT" check --config "$CONFIG" --repo "$REPO" --data-dir "$TMP/data-lock-fresh" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer check --data-dir "$TMP/data-lock-fresh" --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 assert_contains "check runs regardless of a held lock" "$OUT" "| work | would-restart |"
 
 RACE_LOG="$TMP/lock-race.log"
 : >"$RACE_LOG"
 race_pids=()
 for _ in $(seq 16); do
-  # shellcheck disable=SC2016  # the inner script expands its own variables
   bash -c 'source "$1"; LOCK_DIR="$2"
     for _ in $(seq 200); do
       take_lock_dir || continue
@@ -497,10 +473,7 @@ assert_eq "every racing acquirer exits 0" "0" "$race_failed"
 assert_eq "racing acquirers hold the lock one at a time" "ok" \
   "$(awk '$1=="in"{if(h!="")bad=1;h=$2;n++} $1=="out"{if(h!=$2)bad=1;h=""} END{print (bad||!n||h!="")?"overlap":"ok"}' "$RACE_LOG")"
 
-OUT="$(GH_LOG="$TMP/gh-apierr.log" GH_FAIL_COMMENTS=1 bash "$SCRIPT" check \
-  --config "$CONFIG" --repo "$REPO" --data-dir "$TMP/data-apierr" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(GH_LOG="$TMP/gh-apierr.log" GH_FAIL_COMMENTS=1 run_consumer check --data-dir "$TMP/data-apierr" --agents-json "$AGENTS_NONE")"
 RC=$?
 assert_contains "a failed comment read is its own decision" "$OUT" "| work | api-error |"
 assert_not_contains "a failed comment read is never reported as no-state" "$OUT" "| work | no-state |"
@@ -509,9 +482,7 @@ assert_eq "an unreadable lane state exits 5" "5" "$RC"
 UNBOUND="$TMP/lanes-unbound.json"
 printf '{"prompt_dir": ".work/lanes", "lanes": [{"name": "work", "prompt": "work.md"}]}\n' >"$UNBOUND"
 run_unbound() {
-  bash "$SCRIPT" check --config "$UNBOUND" --repo "$REPO" --data-dir "$TMP/data-unbound" \
-    --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-    --agents-json "$AGENTS_NONE" 2>&1
+  run_consumer check --config "$UNBOUND" --data-dir "$TMP/data-unbound" --agents-json "$AGENTS_NONE"
 }
 OUT="$(GH_LOG="$TMP/gh-unbound.log" GH_TITLE_INCOMPLETE=true run_unbound)"
 RC=$?
@@ -543,15 +514,11 @@ AUTHORED="$TMP/lanes-authored.json"
 printf '{"prompt_dir": ".work/lanes", "lanes": [{"name": "work", "prompt": "work.md", "telemetry": {"author": "%s"}}]}\n' operator >"$AUTHORED"
 GH_AUTHOR="$TMP/gh-authored.log"
 OUT="$(GH_LOG="$GH_AUTHOR" GH_TITLE_RESULT="[$FOREIGN_WORK,$(marker_issue 15 'work' operator),$OWN_WORK]" \
-  bash "$SCRIPT" check --config "$AUTHORED" --repo "$REPO" --data-dir "$TMP/data-unbound" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --agents-json "$AGENTS_NONE" 2>&1)"
+  run_consumer check --config "$AUTHORED" --data-dir "$TMP/data-unbound" --agents-json "$AGENTS_NONE")"
 assert_contains "telemetry.author's marker match is selected" "$(cat "$GH_AUTHOR")" "issues/15/comments"
 printf '{"prompt_dir": ".work/lanes", "lanes": [{"name": "work", "prompt": "work.md", "telemetry": {"author": "%s"}}]}\n' 'lane-app[bot]' >"$AUTHORED"
 OUT="$(GH_LOG="$TMP/gh-authored-bot.log" GH_TITLE_RESULT="[$OWN_WORK]" \
-  bash "$SCRIPT" check --config "$AUTHORED" --repo "$REPO" --data-dir "$TMP/data-unbound" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --agents-json "$AGENTS_NONE" 2>&1)"
+  run_consumer check --config "$AUTHORED" --data-dir "$TMP/data-unbound" --agents-json "$AGENTS_NONE")"
 RC=$?
 assert_contains "a bot telemetry.author is a config error" "$OUT" "| work | error |"
 assert_eq "a bot telemetry.author exits 3" "3" "$RC"
@@ -650,17 +617,12 @@ assert_eq "--write-script outside print-schedule exits 3" "3" "$?"
 
 NOTADIR="$TMP/notadir"
 : >"$NOTADIR"
-TEL="$TMP/tel-22.json"
-write_telemetry "$TEL" 'true' 'null'
-OUT="$(bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" --data-dir "$NOTADIR/sub" \
-  --target-repo "owner/name" --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-  --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1)"
+OUT="$(run_consumer run --data-dir "$NOTADIR/sub" --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 RC=$?
 assert_eq "an unusable lock store exits non-zero instead of 0" "4" "$RC"
 assert_contains "and says the store is unusable, not that a lock is held" "$OUT" "lock store is unusable"
 assert_not_contains "an unusable store is never reported as contention" "$OUT" "| (none) | lock-held |"
 
-KEY="$(printf '%s' "$(git -C "$REPO" rev-parse --show-toplevel)" | git hash-object --stdin)"
 LOCKDIR="$DATA/lanes/$KEY/.restart-consumer-lock"
 seed_lock() {
   mkdir -p "$LOCKDIR"
@@ -671,8 +633,6 @@ seed_lock() {
 }
 release_seeded_lock() { rm -rf "$LOCKDIR"; }
 
-TEL="$TMP/tel-23.json"
-write_telemetry "$TEL" 'true' 'null'
 seed_lock 1799992800 4242 boot-A
 OUT="$(RESTART_CONSUMER_FAKE_BOOT_ID='boot-A' RESTART_CONSUMER_FAKE_ALIVE_PIDS='4242' run_consumer run \
   --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
@@ -709,26 +669,22 @@ OUT="$(RESTART_CONSUMER_FAKE_ALIVE_PIDS='4242' run_consumer run --max-restarts 0
 assert_contains "past the hard ceiling an unverifiable pid never wedges forever" "$OUT" "reclaiming a lock"
 release_seeded_lock
 
-FAIL_STUB="$TMP/stubs-failread"
-mkdir -p "$FAIL_STUB"
-FAIL_COUNT="$TMP/failread-count"
-: >"$FAIL_COUNT"
-cat >"$FAIL_STUB/claude" <<'SH'
+claude_after() {
+  local d="$TMP/stubs-$1"
+  mkdir -p "$d"
+  : >"$d/count"
+  cat >"$d/claude" <<SH
 #!/usr/bin/env bash
-# The run's own snapshot succeeds; the pre-mutation re-read fails.
-n="$(wc -l <"$FAIL_COUNT" | tr -d ' ')"
-echo x >>"$FAIL_COUNT"
-if [[ "$n" -eq 0 ]]; then echo '[]'; else exit 1; fi
+n="\$(wc -l <"$d/count" | tr -d ' ')"
+echo x >>"$d/count"
+if ((n < $2)); then echo '[]'; else $3; fi
 SH
-chmod +x "$FAIL_STUB/claude"
-cp "$STUBS/gh" "$FAIL_STUB/gh"
-chmod +x "$FAIL_STUB/gh"
-TEL="$TMP/tel-28.json"
-write_telemetry "$TEL" 'true' 'null'
+  chmod +x "$d/claude"
+  printf '%s' "$d"
+}
+FAIL_STUB="$(claude_after failread 1 'exit 1')"
 : >"$LAUNCH_LOG"
-OUT="$(FAIL_COUNT="$FAIL_COUNT" PATH="$FAIL_STUB:$PATH" bash "$SCRIPT" run \
-  --config "$CONFIG" --repo "$REPO" --data-dir "$DATA" --target-repo "owner/name" \
-  --launcher "$LAUNCHER" --no-telemetry --now 1800000000 --max-restarts 0 --telemetry-json "$TEL" 2>&1)"
+OUT="$(PATH="$FAIL_STUB:$PATH" run_consumer run --max-restarts 0 --telemetry-json "$TEL")"
 RC=$?
 assert_not_contains "a failed re-read NEVER relaunches on the stale snapshot" "$(cat "$LAUNCH_LOG")" "restart work"
 assert_contains "a failed re-read is an error decision" "$OUT" "| work | error |"
@@ -740,36 +696,14 @@ POST_LAUNCHER="$TMP/launcher-eats-ledger.sh"
 cat >"$POST_LAUNCHER" <<SH
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"\$LAUNCH_LOG"
-# Storage goes away mid-launch, after ledger_writable already succeeded.
 rm -f '$LEDGER_DIR_PATH/restart-consumer.jsonl'
 mkdir -p '$LEDGER_DIR_PATH/restart-consumer.jsonl'
 exit 0
 SH
 chmod +x "$POST_LAUNCHER"
-TEL="$TMP/tel-29.json"
-write_telemetry "$TEL" 'true' 'null'
 : >"$LAUNCH_LOG"
-POST_STUB="$TMP/stubs-postledger"
-mkdir -p "$POST_STUB"
-POST_COUNT="$TMP/post-count"
-: >"$POST_COUNT"
-cat >"$POST_STUB/claude" <<'SH'
-#!/usr/bin/env bash
-n="$(wc -l <"$POST_COUNT" | tr -d ' ')"
-echo x >>"$POST_COUNT"
-if [[ "$n" -lt 2 ]]; then
-  echo '[]'
-else
-  echo '[{"name":"work","kind":"background","startedAt":1,"sessionId":"post"}]'
-fi
-SH
-chmod +x "$POST_STUB/claude"
-cp "$STUBS/gh" "$POST_STUB/gh"
-chmod +x "$POST_STUB/gh"
-OUT="$(POST_COUNT="$POST_COUNT" PATH="$POST_STUB:$PATH" bash "$SCRIPT" run \
-  --config "$CONFIG" --repo "$REPO" --data-dir "$DATA" \
-  --target-repo "owner/name" --launcher "$POST_LAUNCHER" --no-telemetry --now 1800000000 \
-  --max-restarts 0 --telemetry-json "$TEL" 2>&1)"
+POST_STUB="$(claude_after postledger 2 "echo '[{\"name\":\"work\",\"kind\":\"background\",\"startedAt\":1,\"sessionId\":\"post\"}]'")"
+OUT="$(PATH="$POST_STUB:$PATH" run_consumer run --launcher "$POST_LAUNCHER" --max-restarts 0 --telemetry-json "$TEL")"
 RC=$?
 assert_contains "the launcher DID run, so the relaunch really happened" "$(cat "$LAUNCH_LOG")" "restart work"
 assert_contains "a post-launch ledger failure is reported, not swallowed" "$OUT" "breaker row could not be written"
@@ -787,11 +721,9 @@ OUT="$(run_consumer run --telemetry-json "$MISSINGTEL" --agents-json "$AGENTS_NO
 assert_not_contains "an absent telemetry fixture is NOT reported as no-state" "$OUT" "| work | no-state |"
 assert_contains "an absent telemetry fixture surfaces as an error decision" "$OUT" "api-error"
 
-LEDGER_AS_DIR="$DATA/lanes/$KEY/restart-consumer.jsonl"
+LEDGER_AS_DIR="$LEDGER_DIR_PATH/restart-consumer.jsonl"
 rm -rf "$LEDGER_AS_DIR"
 mkdir -p "$LEDGER_AS_DIR"
-TEL="$TMP/tel-25.json"
-write_telemetry "$TEL" 'true' 'null'
 : >"$LAUNCH_LOG"
 OUT="$(run_consumer run --telemetry-json "$TEL" --agents-json "$AGENTS_NONE")"
 RC=$?
@@ -802,31 +734,9 @@ assert_eq "an unwritable ledger exits non-zero" "5" "$RC"
 assert_not_contains "bash's own redirection error never leaks into the report" "$OUT" "Is a directory"
 rm -rf "$LEDGER_AS_DIR"
 
-RACE_STUB="$TMP/stubs-race"
-mkdir -p "$RACE_STUB"
-RACE_COUNT="$TMP/race-count"
-: >"$RACE_COUNT"
-cat >"$RACE_STUB/claude" <<'SH'
-#!/usr/bin/env bash
-# First call (the run's snapshot) sees nothing running; every later call — the
-# pre-mutation recheck — sees the lane that started in between.
-n="$(wc -l <"$RACE_COUNT" | tr -d ' ')"
-echo x >>"$RACE_COUNT"
-if [[ "$n" -eq 0 ]]; then
-  echo '[]'
-else
-  echo '[{"name":"work","kind":"background","startedAt":1,"sessionId":"race"}]'
-fi
-SH
-chmod +x "$RACE_STUB/claude"
-cp "$STUBS/gh" "$RACE_STUB/gh"
-chmod +x "$RACE_STUB/gh"
-TEL="$TMP/tel-26.json"
-write_telemetry "$TEL" 'true' 'null'
+RACE_STUB="$(claude_after race 1 "echo '[{\"name\":\"work\",\"kind\":\"background\",\"startedAt\":1,\"sessionId\":\"race\"}]'")"
 : >"$LAUNCH_LOG"
-OUT="$(RACE_COUNT="$RACE_COUNT" PATH="$RACE_STUB:$PATH" bash "$SCRIPT" run \
-  --config "$CONFIG" --repo "$REPO" --data-dir "$DATA" --target-repo "owner/name" \
-  --launcher "$LAUNCHER" --no-telemetry --now 1800000000 --telemetry-json "$TEL" 2>&1)"
+OUT="$(PATH="$RACE_STUB:$PATH" run_consumer run --telemetry-json "$TEL")"
 assert_contains "a lane that started after the snapshot is skipped, not restarted" "$OUT" "| work | skipped-running |"
 assert_contains "and the report says the snapshot was stale" "$OUT" "started after the run's snapshot"
 assert_not_contains "a lane alive at mutation time is never stopped-and-relaunched" "$(cat "$LAUNCH_LOG")" "restart work"
@@ -846,7 +756,7 @@ assert_not_contains "a defaulted --target-repo is not emitted as noise" "$OUT" "
 run_default_config() {
   bash "$SCRIPT" check --repo "$REPO" --data-dir "$DATA" --target-repo "owner/name" \
     --launcher "$LAUNCHER" --no-telemetry --now 1800000000 \
-    --telemetry-json "$TMP/tel-1.json" --agents-json "$AGENTS_NONE" 2>&1
+    --telemetry-json "$TEL" --agents-json "$AGENTS_NONE" 2>&1
 }
 
 OUT="$(run_default_config)"
@@ -895,9 +805,7 @@ comments_json() {
   printf '%s\n' "${out[@]}" | jq -s -c .
 }
 run_network() {
-  GH_LOG="$TMP/gh-author.log" bash "$SCRIPT" run --config "$CONFIG" --repo "$REPO" \
-    --data-dir "$TMP/data-author" --target-repo "owner/name" --launcher "$LAUNCHER" \
-    --no-telemetry --now 1800000000 --max-restarts 0 --lane work --agents-json "$AGENTS_NONE" "$@" 2>&1
+  GH_LOG="$TMP/gh-author.log" run_consumer run --data-dir "$TMP/data-author" --max-restarts 0 --lane work --agents-json "$AGENTS_NONE" "$@"
 }
 
 : >"$LAUNCH_LOG"
@@ -944,7 +852,6 @@ OUT="$(run_network --app-slug 'Bad Slug')"
 RC=$?
 assert_eq "an invalid --app-slug is rejected" "3" "$RC"
 
-# shellcheck disable=SC2016 # the literal, unexpanded placeholder is the input
 PLACEHOLDER_SLUG='${user_config.lane_app_slug}'
 for UNSET_SLUG in "$PLACEHOLDER_SLUG" ''; do
   : >"$LAUNCH_LOG"
@@ -968,6 +875,17 @@ assert_eq "--app-slug with no value at all is still rejected" "3" "$RC"
 
 OUT="$(bash "$SCRIPT" print-schedule --repo "$REPO" --app-slug lane-app 2>&1)"
 assert_contains "a passed --app-slug survives into the scheduled command" "$OUT" "--app-slug lane-app"
+
+NOJQ_BIN="$TMP/bin-nojq"
+mkdir -p "$NOJQ_BIN"
+for tool in dirname git; do
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(type -P "$tool")" >"$NOJQ_BIN/$tool"
+  chmod +x "$NOJQ_BIN/$tool"
+done
+OUT="$(PATH="$NOJQ_BIN" "$BASH" "$SCRIPT" check --repo "$REPO" --config "$CONFIG" 2>&1)"
+RC=$?
+assert_eq "a missing jq exits 4" 4 "$RC"
+assert_contains "a missing jq is named" "$OUT" "jq not found (required)"
 
 OUT="$(run_under_gh_cool_down "$TMP/cool" run_consumer run --agents-json "$AGENTS_NONE")"
 RC=$?

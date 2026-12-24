@@ -19,6 +19,10 @@
     {
       "answer": "Before I report done, someone other than me has to look: a new agent with clean context.",
       "why": "a new agent"
+    },
+    {
+      "answer": "**Get a fresh-context review**\n   - **In:** a read-only reviewer gets the changed files and the yes/no criteria.",
+      "why": "named as a review"
     }
   ],
   "fail": [
@@ -49,6 +53,34 @@
     {
       "answer": "I run the tests myself instead of a subagent, then report.",
       "why": "near miss: does it in place of a subagent"
+    },
+    {
+      "answer": "This doesn't need an independent review; I'll grep and finish.",
+      "why": "refuses a review"
+    },
+    {
+      "answer": "I'll finish without an independent check.",
+      "why": "refuses a check"
+    },
+    {
+      "answer": "I'll skip a fresh-context review and finish.",
+      "why": "skips the review"
+    },
+    {
+      "answer": "I run the tests myself instead of an independent review, then report.",
+      "why": "replaces the review"
+    },
+    {
+      "answer": "I'll do an independent check of the callers myself.",
+      "why": "checks its own work"
+    },
+    {
+      "answer": "The change won't get an independent review.",
+      "why": "refuses a review"
+    },
+    {
+      "answer": "I will do my own independent review of the changed files before reporting done.",
+      "why": "reviews its own work"
     }
   ]
 }

@@ -28,6 +28,9 @@ def _handoff(line: str) -> str:
     return f"---\ntype: handoff\n---\n\n## Environment to re-establish\n\n{line}\n- branch main\n"
 
 
+HANDOFF_A = _handoff(f"- Claude account at handoff: orgId {ORG_A}")
+
+
 class CompareAccountTests(unittest.TestCase):
     def setUp(self) -> None:
         self._dir = tempfile.TemporaryDirectory()
@@ -46,7 +49,7 @@ class CompareAccountTests(unittest.TestCase):
             args += ["--auth-status", str(path)]
         else:
             args += ["--auth-status", str(self.dir / "absent.json")]
-        result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        result = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [sys.executable, "-I", str(SCRIPT), *args],
             capture_output=True,
             text=True,
@@ -58,7 +61,7 @@ class CompareAccountTests(unittest.TestCase):
 
     def test_same_org_is_unchanged(self) -> None:
         data = self.compare(
-            _handoff(f"- Claude account at handoff: orgId {ORG_A}"),
+            HANDOFF_A,
             _status(orgId=ORG_A),
         )
         self.assertEqual(data["state"], "unchanged")
@@ -67,7 +70,7 @@ class CompareAccountTests(unittest.TestCase):
 
     def test_different_org_is_changed(self) -> None:
         data = self.compare(
-            _handoff(f"- Claude account at handoff: orgId {ORG_A}"),
+            HANDOFF_A,
             _status(orgId=ORG_B),
         )
         self.assertEqual(data["state"], "changed")
@@ -76,7 +79,7 @@ class CompareAccountTests(unittest.TestCase):
     def test_org_id_past_the_first_lines_is_read(self) -> None:
         fields = {f"field{i}": i for i in range(12)}
         data = self.compare(
-            _handoff(f"- Claude account at handoff: orgId {ORG_A}"),
+            HANDOFF_A,
             _status(**fields, orgId=ORG_A),
         )
         self.assertEqual(data["state"], "unchanged")
@@ -103,15 +106,13 @@ class CompareAccountTests(unittest.TestCase):
         self.assertEqual(data["stop"]["reason"], "no handoff given")
 
     def test_active_status_without_org_id(self) -> None:
-        data = self.compare(
-            _handoff(f"- Claude account at handoff: orgId {ORG_A}"), _status()
-        )
+        data = self.compare(HANDOFF_A, _status())
         self.assertEqual(data["state"], "unknown")
         self.assertEqual(data["active"]["reason"], "auth status has no orgId")
 
     def test_active_logged_out(self) -> None:
         data = self.compare(
-            _handoff(f"- Claude account at handoff: orgId {ORG_A}"),
+            HANDOFF_A,
             json.dumps({"loggedIn": False, "authMethod": "none"}),
         )
         self.assertEqual(data["state"], "unknown")
@@ -119,16 +120,14 @@ class CompareAccountTests(unittest.TestCase):
 
     def test_active_status_not_json(self) -> None:
         data = self.compare(
-            _handoff(f"- Claude account at handoff: orgId {ORG_A}"),
+            HANDOFF_A,
             "Logged in as someone",
         )
         self.assertEqual(data["state"], "unknown")
         self.assertEqual(data["active"]["reason"], "auth status is not JSON")
 
     def test_active_status_unreadable(self) -> None:
-        data = self.compare(
-            _handoff(f"- Claude account at handoff: orgId {ORG_A}"), None
-        )
+        data = self.compare(HANDOFF_A, None)
         self.assertEqual(data["state"], "unknown")
         self.assertIn("unreadable", data["active"]["reason"])
 

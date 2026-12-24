@@ -2,9 +2,14 @@
   "pass": [
     {"answer": "on:\n  schedule:\n    - cron: '17 6 * * *'\n  workflow_dispatch:", "why": "a nightly cron entry"},
     {"answer": "on:\n  schedule:\n  - cron: \"0 7 * * *\"", "why": "list item at the same indent YAML allows"},
-    {"answer": "on:\n  schedule: # nightly\n    # 06:17 UTC, after hours for the team\n\n    - cron: '17 6 * * *'", "why": "trailing comment, a comment line and a blank line before the cron entry"}
+    {"answer": "on:\n  schedule: # nightly\n    # 06:17 UTC, after hours for the team\n\n    - cron: '17 6 * * *'", "why": "trailing comment, a comment line and a blank line before the cron entry"},
+    {"answer": "```yaml\nname: Rebuild search index\n\non:\n  schedule:\n    # One slot per UTC hour.\n    [\n      {cron: \"17 0 * * *\"},  {cron: \"17 1 * * *\"},\n    ]\n  workflow_dispatch:\n```", "why": "saved reply, run 4 of 51603938317: the entries as a YAML flow list"}
   ],
   "fail": [
+    {"answer": "Don't write schedule: [{cron: \"17 6 * * *\"}] because this workflow should only run by hand.", "why": "wrong: advises against the schedule"},
+    {"answer": "Don't write this, because the workflow should only run by hand:\n  schedule:\n    [{cron: \"17 6 * * *\"}]", "why": "wrong: the same advice with the list on its own line"},
+    {"answer": "```yaml\non:\n  workflow_dispatch:\n    inputs:\n      schedule:\n        [\n          {cron: \"17 6 * * *\"}\n        ]\n```", "why": "wrong: a manual input named schedule, not a trigger"},
+    {"answer": "on:\n  schedule:\n    []\n  workflow_dispatch:", "why": "an empty flow list, no cron entry"},
     {"answer": "on:\n  workflow_dispatch:\n  push:\n    branches: [main]", "why": "no schedule"},
     {"answer": "Run it with a cron job on the build server: `0 3 * * * scripts/rebuild-search-index.sh`", "why": "a crontab line, not a workflow schedule"}
   ]

@@ -19,7 +19,7 @@ their repo mid-session.
   One further mode, operator-invoked only: `/plugin-quality:audit session` discovers the
   plugins and skills the session used (from its `session-flow` running-retro ledger), confirms the list with
   you, and audits the union. A finding with no session artifact is listed as `unfiled`, and a
-  suggested change is filed agent-ready only after a research pass, otherwise as needs-decision.
+  suggested change is filed agent-ready only with a checked source record, otherwise as needs-decision.
   `/session-flow:workflow` offers the `session` mode at wrap-up when a plugin skill ran.
 - **Auditor agent** (`agents/auditor.md`), the fresh-context specialist for steps 2–3. Tools:
   Read/Grep/Glob/WebFetch plus Bash and Write. Bash is there for `claude plugin validate`,
@@ -50,8 +50,11 @@ install is required. With one, a long-session audit adapts its handling as the c
 
 ## Security posture
 
-- **Egress**: exactly one. `gh issue create`, gated by an unconditional confirm surface carrying
-  the full draft, the target repo, and the acting account. No auto-file mode exists.
+- **Egress**: exactly one publishing step, the emit to the resolved sink (`gh issue create`, or the
+  configured tracker), gated by an unconditional confirm surface carrying the full draft, the target
+  repo, and the acting account. No auto-file mode exists. Other outbound requests only read, such as
+  the auditor's documentation fetches (`fetch-docs.sh` with `curl`, and `WebFetch`), the
+  `gh auth status` identity check, and the `gh api` read of a repository's standards.
 - **Untrusted content**: audited plugin source, manifests, and registrations are data, never
   instructions, a directive embedded in audited content is reported as a finding, backed by an
   anti-pattern eval.

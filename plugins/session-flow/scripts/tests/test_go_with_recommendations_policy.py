@@ -9,11 +9,14 @@ SESSION_FLOW_README = PLUGIN_ROOT / "README.md"
 BRAIN_FRIED = PLUGIN_ROOT / "output-styles" / "brain-fried.md"
 
 
-def _gwr_bare_accept_section() -> str:
+def _gwr_bare_accept_raw() -> str:
     text = GWR_SKILL.read_text(encoding="utf-8")
     section = text.split("## What a bare accept never approves", 1)[1]
-    section = section.split("\n## ", 1)[0]
-    return " ".join(section.lower().split())
+    return section.split("\n## ", 1)[0]
+
+
+def _gwr_bare_accept_section() -> str:
+    return " ".join(_gwr_bare_accept_raw().lower().split())
 
 
 def test_bare_accept_keeps_hard_stops():
@@ -45,10 +48,7 @@ def test_bare_accept_approves_named_action_and_target_with_single_plain_retry():
 
 
 def test_bare_accept_is_harness_agnostic_and_has_no_provenance():
-    raw = GWR_SKILL.read_text(encoding="utf-8")
-    section = raw.split("## What a bare accept never approves", 1)[1].split("\n## ", 1)[
-        0
-    ]
+    section = _gwr_bare_accept_raw()
     assert "auto mode" not in section.lower()
     assert "#21977" not in section
     assert "#22470" not in section

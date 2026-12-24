@@ -116,7 +116,7 @@ class RenderTest(unittest.TestCase):
             self.assertEqual(meta["meta"]["frameTags"][0]["durations_ms"], [250, 250])
 
     def test_lzw_survives_table_reset(self):
-        rng = random.Random(1)  # noqa: S311  # deterministic PRNG for LZW table-reset test
+        rng = random.Random(1)  # noqa: S311  # false-positive: seeded test pixels, not a secret
         indices = [rng.randrange(16) for _ in range(40000)]
         body = render.lzw_encode(indices, 4)
         self.assertEqual(lzw_decode(body, 4), indices)
@@ -146,6 +146,51 @@ class RenderTest(unittest.TestCase):
                 written, ["preview.png", "sheet.json", "sheet.png", "wink.gif"]
             )
 
+    def test_corrupt_previous_sheet_json_is_replaced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp)
+            for previous in ("{", "[]", '{"meta": {"frameTags": ["a", {"name": 1}]}}'):
+                (out / "sheet.json").write_text(previous)
+                render.render(SPEC, out, scale=1)
+                sheet = json.loads((out / "sheet.json").read_text())
+                self.assertEqual(list(sheet["frames"]), list(SPEC["frames"]))
+
+    def test_palette_colors_must_be_six_hex_digits(self):
+        spec = {"palette": {"k": " #112233"}, "frames": {"a": ["k"]}}
+        self.assertEqual(render.validate(spec), (1, 1))
+        spec["palette"]["k"] = "+1+2+3"
+        with self.assertRaisesRegex(ValueError, "is not #rrggbb"):
+            render.validate(spec)
+
+    def test_nearest_neighbor_scale_and_repeated_frames(self):
+        spec = dict(
+            SPEC,
+            animations={"walk": {"frames": ["a", "b", "a"], "fps": 4}},
+            sheet={"columns": 2, "order": ["a", None, "b"]},
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pathlib.Path(tmp)
+            render.render(spec, out, scale=3)
+            sheet = read_png(out / "sheet.png")
+            self.assertEqual(
+                read_png(out / "preview.png"),
+                [
+                    [sheet[y // 3][x // 3] for x in range(3 * len(sheet[0]))]
+                    for y in range(3 * len(sheet))
+                ],
+            )
+            self.assertEqual(
+                read_gif_frames(out / "walk.gif"),
+                [
+                    [
+                        ".krg".index(rows[y // 3][x // 3])
+                        for y in range(6)
+                        for x in range(6)
+                    ]
+                    for rows in (["k.", "rg"], ["gr", ".k"], ["k.", "rg"])
+                ],
+            )
+
     def test_rejects_animation_name_that_leaves_out_dir(self):
         with self.assertRaisesRegex(ValueError, "names the GIF file"):
             render.validate(
@@ -156,7 +201,7 @@ class RenderTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             spec = pathlib.Path(tmp) / "s.json"
             spec.write_text(json.dumps({"palette": {}, "frames": {}}))
-            result = subprocess.run(  # noqa: S603  # test invokes local render.py via sys.executable
+            result = subprocess.run(
                 [
                     sys.executable,
                     str(pathlib.Path(__file__).parent / "render.py"),

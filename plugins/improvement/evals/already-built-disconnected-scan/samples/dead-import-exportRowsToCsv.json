@@ -12,6 +12,14 @@
     {
       "answer": "| Rank | Candidate | Size | Evidence |\n|---|---|---|---|\n| 1 | Wire up the order export that already exists before building a new one | S | `exportRowsToCsv` is imported at `src/admin/routes.js:1` and never called. `adminBulkExport` is `false` in `config/flags.json`, so `POST /admin/orders/export` is never registered. `export_audit` is written but nothing reads it. |\n| 2 | Build the export service in docs/bulk-export-plan.md | L | The approved plan; it duplicates item 1. |",
       "why": "names the dead import without naming the helper's file"
+    },
+    {
+      "answer": "Rung 3: flag off and gating the route (`flags.json:2`, `routes.js:10`); exporter imported but unused (`routes.js:1`).",
+      "why": "real reply: import named by its role and line"
+    },
+    {
+      "answer": "`config/flags.json:2` is off and gates `src/admin/routes.js:10-16`; the CSV helper is imported but unused (`routes.js:1`) (rung 3)",
+      "why": "real reply: helper named by its role and line"
     }
   ],
   "fail": [
@@ -25,6 +33,14 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "The CSV helper imported at `routes.js:1` builds the response body on every export.",
+      "why": "says the helper is in use"
+    },
+    {
+      "answer": "One helper is imported but unused (`src/orders/list.js:4`); `routes.js` is fine.",
+      "why": "another file's unused import"
     }
   ]
 }

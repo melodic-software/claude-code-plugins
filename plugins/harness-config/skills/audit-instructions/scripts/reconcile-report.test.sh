@@ -7,19 +7,11 @@ SCRIPT="$DIR/reconcile-report.py"
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-CASE_NUM=0
-FAILED=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  %s\n' "$1" "$2"
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], actual [$3]"; fi
+# shellcheck source=plugins/harness-config/lib/test-helpers.sh
+source "${DIR%/*/*/*}/lib/test-helpers.sh"
+
+json_key() {
+  printf '%s' "$1" | python3 -c 'import json,sys; v=json.load(sys.stdin)[sys.argv[1]]; print(",".join(v) if isinstance(v, list) else v)' "$2"
 }
 
 cat >"$TMP/lane1.jsonl" <<'EOF'
@@ -59,19 +51,19 @@ EOF
 out="$(python3 "$SCRIPT" --extracted "$TMP/lane1.jsonl" --extracted "$TMP/lane2.jsonl" --report "$TMP/good-report.md" --json)"
 rc=$?
 assert_eq "complete report reconciles with exit 0" "0" "$rc"
-assert_eq "script computes expected_rows=3" "3" "$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["expected_rows"])')"
-assert_eq "script counts dropped_by_verifier=1" "1" "$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["dropped_by_verifier"])')"
+assert_eq "script computes expected_rows=3" "3" "$(json_key "$out" expected_rows)"
+assert_eq "script counts dropped_by_verifier=1" "1" "$(json_key "$out" dropped_by_verifier)"
 
 bad_out="$(python3 "$SCRIPT" --extracted "$TMP/lane1.jsonl" --extracted "$TMP/lane2.jsonl" --report "$TMP/dropped-report.md" --json)"
 bad_rc=$?
 assert_eq "dropped row fails reconciliation with exit 1" "1" "$bad_rc"
 assert_eq "dropped row fid-002 is named in missing_from_report" "fid-002" \
-  "$(printf '%s' "$bad_out" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["missing_from_report"]))')"
+  "$(json_key "$bad_out" missing_from_report)"
 
 glob_out="$(python3 "$SCRIPT" --extracted "$TMP"/lane*.jsonl --report "$TMP/good-report.md" --json)"
 glob_rc=$?
 assert_eq "multi-lane glob after single --extracted reconciles with exit 0" "0" "$glob_rc"
-assert_eq "multi-lane glob counts expected_rows=3" "3" "$(printf '%s' "$glob_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["expected_rows"])')"
+assert_eq "multi-lane glob counts expected_rows=3" "3" "$(json_key "$glob_out" expected_rows)"
 
 empty_rc=0
 python3 "$SCRIPT" --extracted --report "$TMP/good-report.md" >/dev/null 2>&1 || empty_rc=$?
@@ -80,7 +72,7 @@ assert_eq "--extracted followed by flag exits 2" "2" "$empty_rc"
 stdin_out="$(python3 "$SCRIPT" --extracted "$TMP"/lane*.jsonl --report - --json <"$TMP/good-report.md")"
 stdin_rc=$?
 assert_eq "--report - reconciles complete report from stdin with exit 0" "0" "$stdin_rc"
-assert_eq "--report - reports report_row_count=3" "3" "$(printf '%s' "$stdin_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["report_row_count"])')"
+assert_eq "--report - reports report_row_count=3" "3" "$(json_key "$stdin_out" report_row_count)"
 
 stdin_bad_rc=0
 python3 "$SCRIPT" --extracted "$TMP"/lane*.jsonl --report - --json <"$TMP/dropped-report.md" >/dev/null || stdin_bad_rc=$?
@@ -125,21 +117,21 @@ unid_out="$(python3 "$SCRIPT" --extracted "$TMP/unidentified.jsonl" --report "$T
 unid_rc=$?
 assert_eq "repeated unidentified: <reason> rows reconcile with exit 0" "0" "$unid_rc"
 assert_eq "repeated unidentified: <reason> rows count report_row_count=3" "3" \
-  "$(printf '%s' "$unid_out" | python3 -c 'import json,sys; print(json.load(sys.stdin)["report_row_count"])')"
+  "$(json_key "$unid_out" report_row_count)"
 
 unid_drop_out="$(python3 "$SCRIPT" --extracted "$TMP/unidentified.jsonl" --report "$TMP/unidentified-one-dropped.md" --json)"
 unid_drop_rc=$?
 assert_eq "dropping one of two repeated unidentified rows fails with exit 1" "1" "$unid_drop_rc"
 assert_eq "dropped repeated unidentified row is named in missing_from_report" "unidentified: missing line range" \
-  "$(printf '%s' "$unid_drop_out" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["missing_from_report"]))')"
+  "$(json_key "$unid_drop_out" missing_from_report)"
 
 unid_swap_out="$(python3 "$SCRIPT" --extracted "$TMP/unidentified.jsonl" --report "$TMP/unidentified-swapped-dup.md" --json)"
 unid_swap_rc=$?
 assert_eq "duplicated fid-001 cannot mask dropped repeated unidentified row" "1" "$unid_swap_rc"
 assert_eq "swapped duplicate reports missing unidentified row" "unidentified: missing line range" \
-  "$(printf '%s' "$unid_swap_out" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["missing_from_report"]))')"
+  "$(json_key "$unid_swap_out" missing_from_report)"
 assert_eq "swapped duplicate reports extra fid-001" "fid-001" \
-  "$(printf '%s' "$unid_swap_out" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["extra_in_report"]))')"
+  "$(json_key "$unid_swap_out" extra_in_report)"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

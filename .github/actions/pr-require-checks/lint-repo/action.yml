@@ -20,10 +20,14 @@ inputs:
 runs:
   using: composite
   steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Fetch base
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
+    with:
+      full-blobs: ${{ contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name)) }}
   - name: Set up Python
-    uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
   - name: Set up Node
@@ -32,26 +36,26 @@ runs:
       node-version-file: .node-version
   - name: Restore the npm cache
     id: npm_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.npm
       key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Restore the pip and pyright cache
     id: pip_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: |
         ~/.cache/pip
         ~/.cache/pyright-python
-      key: pip-pyright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'scripts/lint-ratchet.py') }}
+      key: pip-pyright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', '.github/requirements-pyright.txt') }}
       restore-keys: pip-pyright-${{ runner.os }}-${{ runner.arch }}-
   - name: Install pinned Python tools and Pyright
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh --with-pyright
   - name: Save the pip and pyright cache
     if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: |
         ~/.cache/pip
@@ -63,60 +67,24 @@ runs:
     uses: melodic-software/ci-workflows/.github/actions/download-standards@main
     with:
       ref: ${{ env.STANDARDS_COMMIT || 'main' }}
-  - name: Resolve spell-check paths
-    id: typos_paths
-    shell: bash
-    run: if [[ -d .changes ]]; then echo 'paths=. .changes'; else echo 'paths=.'; fi >>"$GITHUB_OUTPUT"
-  - name: Spell-check
-    id: typos
-    continue-on-error: true
-    uses: melodic-software/ci-workflows/.github/actions/typos@main
-    with:
-      options-json: ${{ format('{{"standards-ref":{0},"paths":{1},"exclude":"vendor/gitleaks/gitleaks-rules.json plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/** .github/verify-legacy-fails.json plugins/review/evals/revert-*/fixtures/**"}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main'), toJSON(steps.typos_paths.outputs.paths)) }}
   - name: Scan for secrets
     id: gitleaks
     continue-on-error: true
     uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
     with:
       options-json: ${{ format('{{"config":".gitleaks.toml","standards-ref":{0},"scan-mode":"git","log-opts":{1}}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main'), toJSON(contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name)) && 'HEAD' || '')) }}
-  - name: Check local links and anchors
-    id: lychee
-    continue-on-error: true
-    uses: melodic-software/ci-workflows/.github/actions/lychee-offline@main
-    with:
-      config: lychee.toml
-      standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
-      exclude: (^|/)plugins/attribution/skills/audit/evals/fixtures/golden/ (^|/)scripts/fixtures/hooks-lifecycle-table\.md$
-  - name: Check editorconfig conformance
-    id: editorconfig
-    continue-on-error: true
-    uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
-    with:
-      config: .editorconfig-checker.json
-      standards-ref: ${{ steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main' }}
-      exclude: (^|/)plugins/review/evals/revert-[^/]+/fixtures/|(^|/)plugins/formal-verification/skills/chart/scripts/test/corpus/[^/]+/graph\.dot$
+  - name: Install lychee
+    uses: melodic-software/ci-workflows/.github/actions/install-lychee@main
   - name: Validate workflows
     id: workflow_schema
     if: inputs.run-workflows == 'true'
     continue-on-error: true
     shell: bash scripts/run-hygiene-gate.sh workflow-schema {0}
     run: check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/*.yml && check-jsonschema --builtin-schema vendor.github-actions .github/actions/*/action.yml .github/actions/*/*/action.yml
-  - name: Check for machine-specific paths
-    id: machine_paths
-    continue-on-error: true
-    uses: melodic-software/ci-workflows/.github/actions/check-machine-paths@main
-    with:
-      exclude: :(exclude)plugins/autonomy/skills/setup/evals/fixtures/security-binding/** :(exclude)plugins/autonomy/skills/setup/scripts/check-security-binding.fixtures.test.manifest.json :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.sh :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.test.sh :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/automode-entry-diff.test.sh :(exclude)plugins/source-control/scripts/worktree-create.test.sh
-  - name: Scan comment hygiene
-    id: comment_hygiene
-    continue-on-error: true
-    uses: melodic-software/ci-workflows/.github/actions/check-comment-markers@main
-    with:
-      exclude: :(exclude)plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh :(exclude)plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py :(exclude)plugins/implementation/evals/completion-open-decisions/scaffold.sh :(exclude)plugins/implementation/evals/id-invalid-attempt-count-takes-default/scaffold.sh :(exclude)plugins/implementation/evals/im-observability-runtime-code/scaffold.sh :(exclude)plugins/implementation/evals/im-repo-dispatch-chains-dispatch/scaffold.sh :(exclude)plugins/implementation/evals/implement-light-skips-verifier/scaffold.sh :(exclude)plugins/implementation/evals/verification-strict-verifies-mechanical/scaffold.sh :(exclude)plugins/implementation/evals/verify-mechanical-phases-on/scaffold.sh
   - name: Report docs-irrelevant checks not applicable to a docs-only diff
     if: inputs.run-full == 'false'
     shell: bash
-    run: echo "Diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the path-scoped linters (actionlint, the dependabot and workflow schemas, zizmor, the runner policy) cannot be affected — reporting success for them. Exec-bit, purged-em-dashes, next-graph and vocabulary scan the whole repo and stay unconditional."
+    run: echo "Diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the path-scoped linters (actionlint, the dependabot and workflow schemas, zizmor, the runner policy) cannot be affected — reporting success for them. Exec-bit and next-graph scan the whole repo and stay unconditional."
   - name: Report ai-slop findings on changed markdown
     id: ai_slop_report
     env:
@@ -134,7 +102,7 @@ runs:
     run: bash .github/scripts/pr-require-checks/install-standards-workflow-deps.sh
   - name: Save the npm cache
     if: github.ref == 'refs/heads/main' && steps.npm_cache.outcome == 'success' && steps.npm_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.npm
       key: ${{ steps.npm_cache.outputs.cache-primary-key }}
@@ -157,12 +125,15 @@ runs:
       STANDARDS_DIR: ${{ steps.standards.outputs.path }}
     shell: bash scripts/run-hygiene-gate.sh workflow-hygiene {0}
     run: bash scripts/run-lint-repo-hygiene.sh --workflows
+  - name: Remove temporary assembled tree before whole-workspace workflow scans
+    shell: bash
+    run: rm -rf .dist
   - name: Check committed GraphQL operations against GitHub's schema
     id: graphql_operations
     continue-on-error: true
     uses: melodic-software/ci-workflows/.github/actions/check-graphql-operations@main
     with:
-      paths: .github plugins
+      paths: .github plugins lib
       allowlist: .github/scripts/graphql-operations/unextractable.txt
   - name: Check workflow and action naming
     id: workflow_naming
@@ -178,18 +149,13 @@ runs:
       CHECK_RUN_ID: ${{ job.check_run_id }}
       GH_TOKEN: ${{ github.token }}
       JOB_STATUS: ${{ job.status }}
-      STEP_LOG_CHECKS: typos gitleaks lychee-offline editorconfig machine-specific-paths comment-hygiene workflow-naming graphql-operations
+      STEP_LOG_CHECKS: gitleaks workflow-naming graphql-operations
       CHECK_RESULTS: |
         repo-hygiene=${{ steps.repo_hygiene.outcome }}
         workflow-hygiene=${{ inputs.run-workflows == 'false' && 'success' || steps.workflow_hygiene.outcome }}
-        typos=${{ steps.typos.outcome }}
         gitleaks=${{ steps.gitleaks.outcome }}
-        lychee-offline=${{ steps.lychee.outcome }}
-        editorconfig=${{ steps.editorconfig.outcome }}
         workflow-naming=${{ inputs.run-workflows == 'false' && 'success' || steps.workflow_naming.outcome }}
         graphql-operations=${{ steps.graphql_operations.outcome }}
         workflow-schema=${{ inputs.run-workflows == 'false' && 'success' || steps.workflow_schema.outcome }}
-        machine-specific-paths=${{ steps.machine_paths.outcome }}
-        comment-hygiene=${{ steps.comment_hygiene.outcome }}
     shell: bash
     run: scripts/aggregate-hygiene-results.sh

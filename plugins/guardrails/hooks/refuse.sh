@@ -35,14 +35,14 @@ hook::refuse() {
   printf '%s\n' "$1" >&2
   if hook::display_unsafe "${HOOK_REFUSE_COMMAND-}"; then
     printf '%s\n' \
-      'Do not retry it another way. The command holds characters that cannot be shown safely, so it is not repeated for the owner to run.' >&2
+      'Do not retry it another way. A fix this message names is allowed. The command holds characters that cannot be shown safely, so it is not repeated for the owner to run.' >&2
   elif [[ "${TOOL_NAME-}" == PowerShell ]]; then
     printf '%s\n' \
-      'Do not retry it another way. If it is still needed, ask the owner to run it themselves in PowerShell:' \
+      'Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves in PowerShell:' \
       "${HOOK_REFUSE_COMMAND-}" >&2
   else
     printf '%s\n' \
-      'Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:' \
+      'Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:' \
       "! ${HOOK_REFUSE_COMMAND-}" >&2
   fi
   exit 2
@@ -54,7 +54,6 @@ hook::refuse_queue() {
     [[ "$__rf_r" == "$1" ]] && return 0
   done
   HOOK_REFUSE_PENDING+=("$1")
-  # shellcheck disable=SC2034  # read by abort-boundary.sh's settle
   _GAB_POSTURE=closed
 }
 

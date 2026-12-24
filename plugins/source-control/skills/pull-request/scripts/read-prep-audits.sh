@@ -10,8 +10,8 @@ unset _sd
 CLASSES=(markdown renames skills rules tests)
 REPLACEABLE=" markdown renames skills rules "
 SKILL_RE='^/[a-z0-9]+(-[a-z0-9]+)*(:[a-z0-9]+(-[a-z0-9]+)*)?$'
-unset AUDIT ITEM
-declare -A AUDIT=() ITEM=()
+unset AUDIT
+declare -A AUDIT=()
 
 usage() {
   echo "read-prep-audits: usage: read-prep-audits.sh --base <b> --default-branch <d> -" >&2
@@ -53,50 +53,17 @@ done
 
 base_file_load -
 [[ "$BASE_FILE_STATE" == ok ]] || fail_closed "$BASE_FILE_REASON"
-doc="$BASE_FILE_DOC"
+
+base_file_items prep_audits class skill || fail_closed "$BASE_FILE_REASON"
+((BASE_FILE_MAX >= 0)) || emit default
 
 q="[\"']?"
-(($(grep -cE "^[[:space:]]*${q}prep_audits${q}[[:space:]]*:" <<<"$doc") <= 1)) ||
-  fail_closed "prep_audits appears more than once"
-
-base_file_records || fail_closed "$BASE_FILE_REASON"
-
-seen=$'\n' max=-1
-while IFS=$'\t' read -r key val; do
-  case "$key" in prep_audits | prep_audits.*) ;; *) continue ;; esac
-  [[ "$key" != prep_audits ]] || fail_closed "prep_audits is not a list"
-  rest="${key#prep_audits.}"
-  idx="${rest%%.*}"
-  [[ "$idx" =~ ^[0-9]+$ ]] || fail_closed "prep_audits is a mapping, not a list"
-  [[ "$rest" != "$idx" ]] || fail_closed "prep_audits item $idx is not a {class, enabled} mapping"
-  sub="${rest#"$idx".}"
-  top="${sub%%.*}"
-  [[ ! "$top" =~ ^[0-9]+$ ]] || fail_closed "prep_audits item $idx is not a {class, enabled} mapping"
-  case "$sub" in
-    class | enabled | skill) ;;
-    *)
-      case "$top" in
-        class | enabled | skill) fail_closed "prep_audits item $idx's $top is not a single value" ;;
-        *) fail_closed "prep_audits item $idx has an unknown key '$top'" ;;
-      esac
-      ;;
-  esac
-  [[ "$seen" != *$'\n'"$key"$'\n'* ]] || fail_closed "prep_audits item $idx repeats a key"
-  seen+="$key"$'\n'
-  ITEM["$idx.$sub"]="$val"
-  ((idx <= max)) || max=$idx
-done <<<"$BASE_FILE_RECORDS"
-
-base_file_list_check prep_audits || fail_closed "$BASE_FILE_REASON"
-
-((max >= 0)) || emit default
-
 grep -qE "(^|[[:space:]{,-])${q}enabled${q}[[:space:]]*:[[:space:]]*[\"']" <<<"$BASE_FILE_BLOCK" &&
   fail_closed "an enabled value in prep_audits is quoted, not a boolean"
 
 classes_seen=" "
-for ((i = 0; i <= max; i++)); do
-  class="${ITEM["$i.class"]:-}" enabled="${ITEM["$i.enabled"]:-}"
+for ((i = 0; i <= BASE_FILE_MAX; i++)); do
+  class="${BASE_FILE_ITEM["$i.class"]:-}" enabled="${BASE_FILE_ITEM["$i.enabled"]:-}"
   [[ -n "$class" ]] || fail_closed "prep_audits item $i has no class"
   [[ " ${CLASSES[*]} " == *" $class "* ]] || fail_closed "unknown class '$class' in prep_audits"
   [[ "$classes_seen" != *" $class "* ]] || fail_closed "class '$class' is listed twice in prep_audits"
@@ -106,8 +73,8 @@ for ((i = 0; i <= max; i++)); do
     '') fail_closed "class '$class' has no enabled value in prep_audits" ;;
     *) fail_closed "class '$class' has enabled '$enabled', not true or false" ;;
   esac
-  if [[ -n "${ITEM["$i.skill"]+set}" ]]; then
-    skill="${ITEM["$i.skill"]}"
+  if [[ -n "${BASE_FILE_ITEM["$i.skill"]+set}" ]]; then
+    skill="${BASE_FILE_ITEM["$i.skill"]}"
     [[ "$REPLACEABLE" == *" $class "* ]] || fail_closed "class '$class' cannot be replaced, only turned off"
     [[ "$enabled" == true ]] || fail_closed "class '$class' is off and also names a skill"
     [[ "$skill" =~ $SKILL_RE ]] || fail_closed "class '$class' has skill '$skill', not /<plugin>:<skill> or /<skill>"

@@ -15,17 +15,6 @@ afterEach(() => {
   tempDirs.length = 0;
 });
 
-/**
- * Seed a slice with the two inputs expandVisualGaps reads.
- *
- * `promotedMinutes` are written in the `| ~Nm |` row shape that
- * parsePromotedTimestampsSec parses. With no promoted PNG files under
- * key-frames/frames/, these minute rows are the only promoted times.
- *
- * @param {{startSec: number, endSec: number, reason: string}[]} densificationWindows
- * @param {number[]} promotedMinutes
- * @returns {string} slice dir
- */
 function seedSlice(densificationWindows, promotedMinutes) {
   const sliceDir = fs.mkdtempSync(path.join(os.tmpdir(), "visual-gaps-"));
   tempDirs.push(sliceDir);
@@ -48,14 +37,6 @@ function seedSlice(densificationWindows, promotedMinutes) {
   return sliceDir;
 }
 
-/**
- * Add the inputs the exact promoted-timestamp loader reads: a promoted PNG under
- * key-frames/frames/, its promotion-map entry, and the selected frame carrying
- * the measured time.
- *
- * @param {string} sliceDir
- * @param {{ promotedFile: string, sourceFile: string, timestampSec: number }[]} promotions
- */
 function seedExactPromotions(sliceDir, promotions) {
   const keyFrames = path.join(sliceDir, "key-frames");
   const framesDir = path.join(keyFrames, "frames");
@@ -76,7 +57,6 @@ function seedExactPromotions(sliceDir, promotions) {
   fs.writeFileSync(path.join(keyFrames, "promotion-map.json"), JSON.stringify(promotionMap));
 }
 
-/** @param {string} outPath */
 function gapRows(outPath) {
   return fs
     .readFileSync(outPath, "utf8")

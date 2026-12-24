@@ -6,10 +6,10 @@ makes it worth checking again. Nothing here asserts the command is present in an
 
 | Claim | Basis | As of | Recheck when |
 |---|---|---|---|
-| `/context` is a built-in command and gated; its description and argument hint are held in the probe record, not here | Probe: the `/context` records in `docs/native-surfaces/records.json` (the `/harness-ops:inventory` extraction of the 2.1.285 binary our probe read, not the one the audit measures, 2026-09-29, `builtin_commands` lane) | 2026-09-29 | A release renames or removes the command, or changes its description or gate |
+| `/context` is a built-in command and gated | Probe: `/harness-ops:inventory`, `builtin_commands` lane, on a 2.1.285 binary, not the one the audit measures | 2026-09-29 | A release renames or removes the command, or changes its gate |
 | It is user-invocable only; model invocation is disabled (command type `local-jsx`) | The same extraction (`user_invocable` true, `model_invocable` false) | 2026-09-29 | A release makes it model-invocable |
 | We read what it shows and what its argument does live, never from a copy here | The `/context [all]` row in [commands § All commands](https://code.claude.com/docs/en/commands#all-commands) |  |  |
-| We treat it as current-session only: nothing in its description measures a fresh session's startup payload or compares two configurations | The description and docs row above | 2026-10-11 | A release widens it to startup cost or a before/after comparison |
+| We treat it as current-session only: nothing in its description measures a fresh session's startup payload or compares two configurations | The docs row above | 2026-10-11 | A release widens it to startup cost or a before/after comparison |
 
 ## Why the verdict is complementary
 

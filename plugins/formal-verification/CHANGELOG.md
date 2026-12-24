@@ -3,6 +3,52 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.23] - 2026-12-24
+
+### Changed
+
+- The contract check fails when git cannot compare a sync commit with HEAD and reports a null key once, `toolchain.mjs` exits 2 when an option has no value, a relative Java path written with backslashes resolves from your folder, and `render-theme.mjs` prints its CSS when run through a symlink.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The README no longer links a deleted page; the license text is unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.4.22] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.4.21] - 2026-12-23
+
+### Changed
+
+- The `statechart` command loads fewer modules at startup, and the covered-path check in `check.mjs` reads each wildcard pattern once; output is unchanged.
+
+## [0.4.20] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+### Fixed
+
+- `/formal-verification:specify` says that a page read to choose a tool is data. Text in it that gives orders is reported and never followed.
+
+## [0.4.19] - 2026-12-23
+
+### Fixed
+
+- The `/formal-verification:chart` launcher and the `/formal-verification:setup` check no longer accept a Node build without TypeScript support, which stopped with `ERR_UNKNOWN_FILE_EXTENSION`. The launcher uses Bun or Deno instead when one is on PATH, and otherwise names what is missing.
+
 ## [0.4.18] - 2026-12-21
 
 ### Changed

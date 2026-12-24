@@ -1,4 +1,4 @@
-import { AV, answerLine, assetUrl, ctxBadge, ring, smooth, sync } from "./dom-utils.js";
+import { AV, answerLine, assetUrl, ctxBadge, plural, ring, smooth, sync } from "./dom-utils.js";
 import { icon } from "./icons.js";
 
 export function initCardsComposer(ctx) {
@@ -6,7 +6,7 @@ export function initCardsComposer(ctx) {
     Core, E, root, ui, phone, on, btn, ibtn, lbtn, claudeAv, Kit, dictBtn, flash, fail, announce,
     st, disp, isMe, since, nameOf, av, avStack, names, qById, myRec, optionsOf, pickedText,
     readOnly, notOpenYet, curRound, roundOf, roundStatus, isChoice, isFormat, commentFirst, savedPick,
-    claudeHidden, claudeChosen, agreeing, v8, setRich, clampBox, fillClamp, fillAtts,
+    claudeHidden, claudeChosen, agreeing, setRich, clampBox, fillClamp, attRowEl, fillAtts,
     attWaits, attExtra, sameAtt, kindLabel,
   } = ctx;
 
@@ -61,25 +61,26 @@ export function initCardsComposer(ctx) {
   }
   const earlyWaits = (qid, early) => !!early?.attachments && qid === ui.cur && attWaits(ctx.slots.cSlot);
 
+  const takesPick = q => q?.format === "choice" || isFormat(q) || q?.purpose === "poll";
   async function submit() {
     const text = ta.value.trim(), qid = ui.cur, q = qById(qid), rec = myRec(qid), cSlot = ctx.slots.cSlot;
     if (!qid || Core.lockOf(qid) || readOnly(q) || (text === Core.myAnswer(qid) && sameCites(qid) && sameAtt(qid)) || attWaits(cSlot)) return;
     sendBtn.disabled = true;
     const extra = attExtra(cSlot);
     try {
-      const fields = savedPick(q, rec), takesPick = q?.format === "choice" || isFormat(q) || q?.purpose === "poll";
-      if (!fields && commentFirst(q) && takesPick) {
+      const fields = savedPick(q, rec), picks = takesPick(q);
+      if (!fields && commentFirst(q) && picks) {
         ui.drafts[qid] = ta.value; closeSheet();
         if (phone.matches) ta.blur();
         if (q.format === "multi" && ctx.dom.fmtSave.getAttribute("aria-disabled") !== "true") ctx.dom.fmtSave.click();
         else flash("Pick first. Your comment goes in with your pick.");
         return;
       }
-      if (fields && takesPick) await Core.pickWith(qid, fields, { comment: text, ...extra });
+      if (fields && picks) await Core.pickWith(qid, fields, { comment: text, ...extra });
       else await Core.answerCiting(qid, text, ui.cites[qid] || [], extra);
       delete ui.drafts[qid]; delete ui.attDraft[qid]; ui.dirty = false; ta.value = Core.myAnswer(qid); Kit.grow(ta);
       closeSheet();
-      announce(fields && takesPick ? "Your comment is saved." : "Your answer is saved.");
+      announce(fields && picks ? "Your comment is saved." : "Your answer is saved.");
       if (phone.matches) ta.blur();
     } catch (e) {
       if (e?.status) fail(e);
@@ -114,25 +115,29 @@ export function initCardsComposer(ctx) {
     if (e.key === "Tab") { e.stopPropagation(); ctx.fn.trapTab(e, cForm); }
   });
 
+  function composerHint(q, { picked, early, lockedQ, ro, ownOpt }) {
+    const S = Core.state, say = (short, long) => (phone.matches ? short : long), comment = "Add a comment (optional)…";
+    if (S.youRemoved) return say("The host removed you", "The host removed you from this session.");
+    if (S.ended && !Core.me.isOwner) return "This session has ended.";
+    if (q && notOpenYet(q)) return say(`Opens after round ${curRound().current}`, `Round ${roundOf(q)} opens after round ${curRound().current}. You can answer then.`);
+    if (ro) return say("Read-only: sent to Claude", `Round ${roundOf(q)} went to Claude, so this question is read-only.${lockedQ && !Core.canModerate() ? " Use Suggest a change." : ""}`);
+    if (lockedQ) return say("Locked", Core.canModerate() ? "This question is locked. Use Edit or Unlock." : "This question is locked. Use Suggest a change.");
+    if (ownOpt) return say("Your own option is your answer", "Your own option is your answer here. Change it above.");
+    if (early) return say(comment, `${comment} It goes in with your pick.`);
+    if (q?.format === "choice") return picked ? comment : say("Or answer in your own words…", "Pick an option, or answer in your own words…");
+    if (isFormat(q)) return comment;
+    if (q?.format !== "confirm") return "Write your answer…";
+    return picked && q.purpose === "poll" ? comment : say("Not exactly? What did you mean…", "Not exactly? Say what you meant…");
+  }
   function renderComposer() {
-    const qid = ui.cur, q = qById(qid), mine = Core.myAnswer(qid), S = Core.state;
+    const qid = ui.cur, q = qById(qid), mine = Core.myAnswer(qid);
     const rec = myRec(qid), picked = !!savedPick(q, rec), lockedQ = !!Core.lockOf(qid), ro = readOnly(q), ownOpt = !!rec?.other;
     const early = commentFirst(q) && !picked, locked = lockedQ || ro || ownOpt;
     ta.disabled = !qid || locked;
     if (ta.disabled) closeSheet();
-    ta.placeholder = S.youRemoved ? (phone.matches ? "The host removed you" : "The host removed you from this session.")
-      : S.ended && !Core.me.isOwner ? "This session has ended."
-      : q && notOpenYet(q) ? (phone.matches ? `Opens after round ${curRound().current}` : `Round ${roundOf(q)} opens after round ${curRound().current}. You can answer then.`)
-      : ro ? (phone.matches ? "Read-only: sent to Claude" : `Round ${roundOf(q)} went to Claude, so this question is read-only.${lockedQ && !Core.canModerate() ? " Use Suggest a change." : ""}`)
-      : lockedQ ? (phone.matches ? "Locked" : Core.canModerate() ? "This question is locked. Use Edit or Unlock." : "This question is locked. Use Suggest a change.")
-      : ownOpt ? (phone.matches ? "Your own option is your answer" : "Your own option is your answer here. Change it above.")
-      : early ? "Add a comment (optional)…" + (phone.matches ? "" : " It goes in with your pick.")
-      : q?.format === "choice" ? (picked ? "Add a comment (optional)…" : phone.matches ? "Or answer in your own words…" : "Pick an option, or answer in your own words…")
-      : isFormat(q) ? "Add a comment (optional)…"
-      : q?.format === "confirm" ? (picked && q.purpose === "poll" ? "Add a comment (optional)…" : phone.matches ? "Not exactly? What did you mean…" : "Not exactly? Say what you meant…")
-      : "Write your answer…";
+    ta.placeholder = composerHint(q, { picked, early, lockedQ, ro, ownOpt });
     cForm.classList.toggle("vf-composer-locked", locked);
-    const commenting = (q?.format === "choice" || isFormat(q) || q?.purpose === "poll") && (picked || early);
+    const commenting = takesPick(q) && (picked || early);
     if (!sendBtn.disabled) { sendLbl.textContent = commenting ? (mine ? "Update comment" : "Comment") : answerLine(rec) ? "Update" : "Answer"; sendBtn.setAttribute("aria-label", sendLbl.textContent); }
     ta.setAttribute("aria-label", commenting ? "Comment on your pick" : q?.format === "confirm" ? "Not exactly: what you meant" : "Your answer");
     sendBtn.setAttribute("aria-disabled", String(locked || (ta.value.trim() === mine && sameCites(qid) && sameAtt(qid)) || !qid));
@@ -153,7 +158,7 @@ export function initCardsComposer(ctx) {
   function renderCite(S, q) {
     const res = (S.research?.[q.id] || []).filter(x => x.published ?? true), picked = ui.cites[q.id] || [];
     const ro = readOnly(q) || !!Core.lockOf(q.id);
-    citeBtn.hidden = !v8() || !res.length || ro;
+    citeBtn.hidden = !res.length || ro;
     if (citeBtn.hidden && ui.pop === citePop) ctx.fn.closePop();
     citeBtn.lastChild.textContent = picked.length ? `Cite (${picked.length})` : "Cite";
     sync(citeList, res, x => x.id, () => {
@@ -188,7 +193,7 @@ export function initCardsComposer(ctx) {
     const pickChip = E("div", "vf-pickchip"), pickThumb = btn("vf-imgbtn vf-pickthumb"), pickImg = E("img"), pickTxt = E("span", "vf-pickchip-t");
     pickImg.alt = ""; pickImg.loading = "lazy"; pickThumb.append(pickImg); pickChip.append(pickThumb, pickTxt);
     pickThumb.onclick = () => { const q = qById(k.qid); ctx.fn.openLb("choice", k.qid, optionsOf(q).filter(o => o.image).findIndex(o => o.id === k.pick), pickThumb); };
-    const why = E("p", "vf-why vf-shownwhy"), basis = E("details", "vf-basis"), basisBody = E("div", "vf-rich vf-basis-body");
+    const tradeoff = E("p", "vf-tradeoff"), why = E("p", "vf-why vf-shownwhy"), basis = E("details", "vf-basis"), basisBody = E("div", "vf-rich vf-basis-body");
     basis.append(E("summary", "vf-basis-sum", "Why"), basisBody);
     const edited = E("p", "vf-edited"), citeRow = E("ul", "vf-citechips vf-card-cites"); citeRow.setAttribute("aria-label", "Cites");
     const foot = E("div", "vf-card-foot"), voters = E("span", "vf-avrow vf-voters"); voters.setAttribute("aria-hidden", "true");
@@ -201,9 +206,9 @@ export function initCardsComposer(ctx) {
     });
     foot.append(vote, reacts);
     const modNote = E("p", "vf-modnote");
-    li.append(head, pickChip, text, why, basis, edited, modNote, citeRow, foot);
-    const attRow = E("ul", "vf-reflist vf-attlist"); attRow.setAttribute("aria-label", "Attachments"); li.insertBefore(attRow, citeRow);
-    const k = { li, head, ctxB, text, basis, basisBody, edited, modNote, voters, vote, reacts, reactBtns, pickChip, pickThumb, pickImg, pickTxt, why, citeRow, attRow, avKey: "", vKey: "", cKey: "" };
+    li.append(head, pickChip, text, tradeoff, why, basis, edited, modNote, citeRow, foot);
+    const attRow = attRowEl(); li.insertBefore(attRow, citeRow);
+    const k = { li, head, ctxB, text, tradeoff, basis, basisBody, edited, modNote, voters, vote, reacts, reactBtns, pickChip, pickThumb, pickImg, pickTxt, why, citeRow, attRow, avKey: "", vKey: "", cKey: "" };
     if (!compact) {
       k.modHide = btn("vf-btn vf-btn-ghost vf-btn-sm vf-mod-hide"); k.modEdit = btn("vf-btn vf-btn-ghost vf-btn-sm vf-mod-edit", "Edit");
       k.modHide.onclick = () => ctx.fn.toggleHidden(k.qid, k.a); k.modEdit.onclick = () => ctx.fn.openEdit(k.qid, k.a, k.modEdit);
@@ -220,7 +225,7 @@ export function initCardsComposer(ctx) {
       const disK = Kit.composer(disIn, { escape: () => { closeDis(); k.disBtn.focus(); } }); disK.count.classList.add("vf-dis-count");
       const disRow = E("div", "vf-crow"); disRow.append(disK.count, E("span", "vf-spacer"), disCancel, disSend); disForm.append(disIn, disRow);
       const disList = E("ul", "vf-dislist"); disList.setAttribute("aria-label", "Disagreements"); li.append(disForm, disList);
-      Object.assign(k, { disForm, disIn, disList, disCount: disRow.firstChild });
+      Object.assign(k, { disForm, disIn, disList });
       k.disBtn.onclick = () => { const open = disForm.hidden; disForm.hidden = !open; k.disBtn.setAttribute("aria-expanded", String(open)); if (open) { disIn.value = k.myDis?.reason || ""; disIn.focus(); } };
       disCancel.onclick = () => { closeDis(); k.disBtn.focus(); };
       disForm.onsubmit = e => {
@@ -266,6 +271,7 @@ export function initCardsComposer(ctx) {
     tm.textContent = since(a.ts);
     const q = qById(qid);
     fillClamp(k.text, (compact ? "c:" : "a:") + qid + ":" + a.cid, a.text, `Answer from ${who}`, q ? `${q.id}: ${q.text}` : "");
+    k.tradeoff.textContent = a.tradeoff || ""; k.tradeoff.hidden = !a.tradeoff || compact;
     k.basis.hidden = !a.basis || compact; if (!k.basis.hidden) setRich(k.basisBody, a.basis);
     k.edited.textContent = a.editedAfter ? `Edited after ${a.editedAfter} vote${a.editedAfter > 1 ? "s" : ""}` : ""; k.edited.hidden = !a.editedAfter;
     const opt = a.pick && optionsOf(q).find(o => o.id === a.pick && !o.other);
@@ -307,8 +313,8 @@ export function initCardsComposer(ctx) {
     k.vote.setAttribute("aria-pressed", String(k.mine)); k.vote.disabled = isMe(a.cid) || locked || ro;
     k.vote.title = isMe(a.cid) ? "Your answer" : ro ? "This round went to Claude" : k.other ? (k.mine ? "Stop backing this option" : q?.format === "choice" ? "Back this option: it becomes your pick" : "Back this option") : k.mine ? "Remove your vote" : "Vote for this answer";
     const voterNames = named.length ? `: ${names(named.map(c => ({ name: nameOf(c) })))}` : "", noun = k.other ? "backer" : "vote";
-    k.vote.setAttribute("aria-label", `${k.other && !isMe(a.cid) ? (k.mine ? "Backing this option. " : "Back this option. ") : ""}${votes.length} ${noun}${votes.length === 1 ? "" : "s"}${k.mine ? ", including you" : ""}${voterNames}`);
-    li.setAttribute("aria-label", `${who}${tagTxt ? ", " + tagTxt.toLowerCase() : ""}, ${votes.length} ${noun}s`);
+    k.vote.setAttribute("aria-label", `${k.other && !isMe(a.cid) ? (k.mine ? "Backing this option. " : "Back this option. ") : ""}${plural(votes.length, noun)}${k.mine ? ", including you" : ""}${voterNames}`);
+    li.setAttribute("aria-label", `${who}${tagTxt ? ", " + tagTxt.toLowerCase() : ""}, ${plural(votes.length, noun)}`);
     if (k.goWith) {
       k.goWith.hidden = !s.voting || locked || ro || isMe(a.cid) || !answerLine(myRec(qid)) || isChoice(q) || gather;
       k.lockThis.hidden = locked || !Core.canModerate() || (isChoice(q) && q.format !== "confirm" && !k.other) || gather || q?.purpose === "poll";
@@ -338,7 +344,6 @@ export function initCardsComposer(ctx) {
     }
   }
 
-  Object.assign(ctx, { closeSheet, keptComment, answerDraft, earlyOf, sentEarly, earlyWaits, submit, renderComposer, focusAnswer, renderCite, buildCard, fillCard });
   Object.assign(ctx.dom, { cForm, ta, attachBtn, upStrip, citePop, citeList });
   Object.assign(ctx.fn, { closeSheet, focusAnswer, renderComposer, renderCite, buildCard, fillCard, keptComment, earlyOf, sentEarly, earlyWaits });
 }

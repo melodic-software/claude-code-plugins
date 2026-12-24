@@ -1,4 +1,4 @@
-import { bareGif, dataBytes, gifWalk, makeThumb, pieceSha, redrawn, sha256, sizeTxt } from "./crypto.js";
+import { bareGif, dataBytes, failObj, gifWalk, makeThumb, pieceSha, redrawn, sha256, sizeTxt } from "./crypto.js";
 import { icon } from "./icons.js";
 
 export const CHUNK_MAX = 8 * 1024 * 1024;
@@ -16,7 +16,8 @@ export function initUploads(ctx) {
   const isMyUpload = id => (Core.state.myUploads || []).some(u => u.id === id);
   const fileOf = a => {
     if (!a?.upload) return null;
-    const f = Core.state.files?.[a.upload], own = [...(Core.state.myUploads || []), ...(Core.state.uploads || [])].find(u => u.id === a.upload);
+    const has = u => u.id === a.upload;
+    const f = Core.state.files?.[a.upload], own = (Core.state.myUploads || []).find(has) || (Core.state.uploads || []).find(has);
     return f ? (own?.image ? { ...f, image: true } : f) : own || null;
   };
   const attAsset = a => (a?.kind === "image" ? a.asset || fileOf(a)?.asset || "" : a?.kind === "diagram" ? a.asset || "" : "");
@@ -54,7 +55,10 @@ export function initUploads(ctx) {
   const picItems = pics => Promise.all(pics.map(async p => (attAsset(p) ? { asset: attAsset(p), title: attTitle(p), rect: p.rect || null }
     : { src: await upPic(p.upload), id: p.upload, title: attTitle(p) })));
   const upShown = a => !!(Core.state.uploads || []).find(u => u.id === a.upload)?.shown;
-  const attKey = list => JSON.stringify((list || []).map(a => [a, fileOf(a)?.status || "", attAsset(a), !!fileOf(a)?.image, !!fileOf(a)?.awaitsHost, localPics.has(a.upload), upShown(a)]));
+  const attKey = list => JSON.stringify((list || []).map(a => {
+    const f = fileOf(a);
+    return [a, f?.status || "", attAsset(a), !!f?.image, !!f?.awaitsHost, localPics.has(a.upload), upShown(a)];
+  }));
 
   const up = { files: new Map(), running: new Set(), sent: {}, retryAt: {}, memOnly: new Set(), loaded: false, noIdb: false };
   const idb = (() => {
@@ -73,10 +77,9 @@ export function initUploads(ctx) {
     try { for (const k of await idb.keys()) { const f = await idb.get(k); if (f) up.files.set(k, f); } }
     catch { up.noIdb = true; }
     up.loaded = true;
-    if (!ctx.dead) ctx.fn.render?.();
+    ctx.fn.render?.();
   })();
 
-  const failObj = msg => Object.assign(new Error(msg), { error: msg });
   async function offerFile(file, qid, avatar = false) {
     const ext = (file.name.split(".").pop() || "").toLowerCase(), owner = Core.me.isOwner, trusted = owner || Core.me.isTrusted;
     if (!trusted && !GUEST_EXT.has(ext)) throw failObj("Guests can send pictures, PDF, text, CSV and Office files. Ask the host to trust you for other kinds.");
@@ -106,13 +109,13 @@ export function initUploads(ctx) {
   }
   async function runUpload(u, file) {
     up.running.add(u.id);
-    const hasher = sha256(), CHUNK = u.chunkSize || CHUNK_MAX;
+    const hasher = u.total > 1 ? sha256() : null, CHUNK = u.chunkSize || CHUNK_MAX;
     try {
       for (let i = 0; i < u.total; i++) {
         const buf = new Uint8Array(await file.slice(i * CHUNK, Math.min(file.size, (i + 1) * CHUNK)).arrayBuffer());
-        hasher.update(buf);
+        hasher?.update(buf);
         if (i < u.received) continue;
-        const sha = await pieceSha(buf), last = i === u.total - 1, whole = last ? hasher.hex() : "";
+        const sha = await pieceSha(buf), last = i === u.total - 1, whole = !last ? "" : hasher ? hasher.hex() : sha;
         for (let attempt = 0; ; attempt++) {
           try { await Core.uploadChunk(u.id, i, u.total, buf, sha, whole); break; }
           catch (e) {
@@ -122,7 +125,6 @@ export function initUploads(ctx) {
         }
         up.sent[u.id] = Math.min(file.size, (i + 1) * CHUNK);
         paintUploads();
-        if (ctx.dead) return;
       }
     } catch (e) {
       up.retryAt[u.id] = Date.now() + 4000;
@@ -202,7 +204,7 @@ export function initUploads(ctx) {
   }
 
   Object.assign(ctx, {
-    GUEST_EXT, up, isMyUpload, fileOf, attAsset, upPic, localPics, prunePics, gifStill, picWaits, isPic,
-    attTitle, picItems, upShown, attKey, offerFile, forget, pumpUploads, makeUpRow, fillUpRow, paintUploads,
+    GUEST_EXT, isMyUpload, fileOf, attAsset, upPic, localPics, prunePics, gifStill, picWaits, isPic,
+    attTitle, picItems, upShown, attKey, offerFile, forget, pumpUploads, makeUpRow, fillUpRow,
   });
 }

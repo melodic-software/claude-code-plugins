@@ -1,7 +1,7 @@
 # Capability-tier labels
 
 Canonical `capability-tier:` axis members for the work-loop frontier-tier quota guard and
-triage stamping. Dispatch model selection (frontier / strong / fast) is owned by the loop-lane
+triage stamping. Dispatch model selection (frontier / strong / balanced) is owned by the loop-lane
 convention and agent frontmatter bindings; this leaf owns the **label strings** triage stamps
 when an item needs the frontier tier's throughput bound.
 
@@ -21,7 +21,7 @@ the general adaptive cap ceiling. A body or brief that mentions frontier tier is
 operator; it does not select the quota guard.
 
 **Security-surface dispatch is separate.** Security-surface work still routes to the frontier
-capability tier for model selection, per the [capability tiers](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/capability-tiers.md). That path does not
+capability tier for model selection, per the [capability tiers](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/capability-tiers.md). That path does not
 substitute for the label when the quota guard needs to bind.
 
 ## Escalation

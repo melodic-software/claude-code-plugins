@@ -94,7 +94,7 @@ negation_trigger_to() {
   [[ "$tail" =~ $_PLV_DELIM_TAIL_ERE ]] && tail="${tail:${#tail}-${#BASH_REMATCH[0]}+1}"
   tail="${tail//$'\xe2\x80\x99'/\'}"
   tail="${tail//[!A-Za-z\']/ }"
-  # shellcheck disable=SC2206  # split on blanks is the point; the text holds no glob characters
+  # shellcheck disable=SC2206  # false-positive: the split is the point, and the text holds no glob characters
   toks=($tail)
   for ((i = ${#toks[@]} - 1; i >= 0 && ${#words[@]} < 5; i--)); do
     tok="${toks[i]}"
@@ -221,7 +221,7 @@ mask_markdown_code_to() {
       continue
     fi
     IFS='`'
-    # shellcheck disable=SC2206  # the split is the point; set -f above stops globbing
+    # shellcheck disable=SC2206  # false-positive: the split is the point, and set -f above stops globbing
     fields=($rest)
     [[ "$rest" == *'`' ]] && fields+=("")
     nf=${#fields[@]}
@@ -265,7 +265,6 @@ linkage::section_problems() {
   local _plv_content="" _plv_masked="$1" heading
   shift
   for heading in "$@"; do
-    # shellcheck disable=SC2310  # the two exits ARE the verdict: absent vs present
     if section_content_to _plv_content "$_plv_masked" "$heading"; then
       [[ -n "$_plv_content" ]] || LINKAGE_PROBLEMS+=("The \"## ${heading}\" section is empty.")
     else
@@ -283,7 +282,6 @@ linkage::scan_body() {
   strip_html_comments_to _plv_stripped "$1"
   mask_markdown_code_to LINKAGE_BODY "$_plv_stripped"
   LINKAGE_PROBLEMS=()
-  # shellcheck disable=SC2310  # the exit IS the verdict: linkage present or not
   scan_linkage "$LINKAGE_BODY" || _plv_linked=1
   ((${#LINKAGE_NEGATED[@]} == 0)) || {
     printf -v _plv_negated '%s, ' "${LINKAGE_NEGATED[@]}"
@@ -294,7 +292,6 @@ linkage::scan_body() {
 
 linkage::problems() {
   local _plv_linked=0
-  # shellcheck disable=SC2310  # the exit IS the verdict: linkage present or not
   linkage::scan_body "$1" || _plv_linked=1
   linkage::section_problems "$LINKAGE_BODY" "${REQUIRED_SECTIONS[@]}"
   ((_plv_linked == 0)) ||
@@ -303,7 +300,6 @@ linkage::problems() {
 }
 
 linkage::blocking_problems() {
-  # shellcheck disable=SC2310  # only LINKAGE_NEGATED decides; missing linkage is advisory
   linkage::scan_body "$1" || :
   ((${#LINKAGE_PROBLEMS[@]} == 0))
 }

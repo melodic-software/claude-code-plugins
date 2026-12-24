@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
-"""Output-based tests for the gocyclo adapter at its command line.
-
-The tool is an unmanaged out-of-process dependency, so it is stubbed: each
-test generates a fake `gocyclo` in a temporary directory prepended to PATH
-that replays the committed capture fixtures/tool-output/gocyclo.txt (design
-T13; no executable is committed).
-"""
-
 from __future__ import annotations
 
-import json
 import subprocess
 import tempfile
 import unittest
@@ -20,6 +11,7 @@ from harness.stub_harness import (
     TOOL_OUTPUT,
     RunEnv,
     dash_version_gate,
+    rows_of,
     run_adapter,
     write_stub,
 )
@@ -40,9 +32,21 @@ def make_stub(
     )
 
 
-def run(*args: str, path_prefix: Path | None = None) -> subprocess.CompletedProcess:
+def run(
+    *args: str, path_prefix: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     return run_adapter(
         SCRIPT, "gocyclo", *args, env_opts=RunEnv(path_prefix=path_prefix)
+    )
+
+
+def collect(tmp: str) -> subprocess.CompletedProcess[str]:
+    return run(
+        "collect",
+        "go",
+        "cyclomatic",
+        f"{SOURCES}/cm-sample.go",
+        path_prefix=Path(tmp),
     )
 
 
@@ -75,15 +79,9 @@ class GocycloAdapterTests(unittest.TestCase):
     def test_collect_reports_a_start_line_only_row(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp))
-            result = run(
-                "collect",
-                "go",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.go",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 0, result.stderr)
-            rows = [json.loads(line) for line in result.stdout.splitlines()]
+            rows = rows_of(result)
             self.assertEqual(len(rows), 1)
             row = rows[0]
             self.assertEqual(row["file"], f"{SOURCES}/cm-sample.go")
@@ -99,26 +97,14 @@ class GocycloAdapterTests(unittest.TestCase):
             broken = Path(tmp) / "broken.txt"
             broken.write_text("gocyclo said nothing useful\n", encoding="utf-8")
             make_stub(Path(tmp), capture=broken)
-            result = run(
-                "collect",
-                "go",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.go",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 3)
             self.assertIn("no parseable", result.stderr)
 
     def test_collect_reports_empty_output_as_exit_3(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             make_stub(Path(tmp), capture=None)
-            result = run(
-                "collect",
-                "go",
-                "cyclomatic",
-                f"{SOURCES}/cm-sample.go",
-                path_prefix=Path(tmp),
-            )
+            result = collect(tmp)
             self.assertEqual(result.returncode, 3)
 
     def test_usage_errors_exit_2(self) -> None:

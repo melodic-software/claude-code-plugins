@@ -26,9 +26,7 @@ class SkillStackFencesTest(unittest.TestCase):
         self.repo = Path(self._tmp.name) / "repo"
         self.repo.mkdir()
         git_bin = shutil.which("git") or "git"
-        subprocess.run(  # noqa: S603  # test invokes git init on temp repo
-            [git_bin, "init", "-q", str(self.repo)], check=True
-        )
+        subprocess.run([git_bin, "init", "-q", str(self.repo)], check=True)
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
@@ -40,12 +38,10 @@ class SkillStackFencesTest(unittest.TestCase):
 
     def stage(self) -> None:
         git_bin = shutil.which("git") or "git"
-        subprocess.run(  # noqa: S603  # test invokes git add on temp repo
-            [git_bin, "-C", str(self.repo), "add", "-A"], check=True
-        )
+        subprocess.run([git_bin, "-C", str(self.repo), "add", "-A"], check=True)
 
     def run_counter(self, cwd: Path | None = None) -> subprocess.CompletedProcess:
-        return subprocess.run(  # noqa: S603  # test invokes local skill-stack-fences.py
+        return subprocess.run(
             [sys.executable, str(SCRIPT)],
             cwd=cwd or self.repo,
             capture_output=True,
@@ -64,9 +60,13 @@ class SkillStackFencesTest(unittest.TestCase):
             out[path] = int(value)
         return out
 
+    def assert_fences(self, text: str, want: int) -> None:
+        self.write(SKILL, text)
+        self.stage()
+        self.assertEqual(self.counts(), {SKILL: want})
+
     def test_counts_stack_tags_and_skips_shell_data_and_untagged(self) -> None:
-        self.write(
-            SKILL,
+        self.assert_fences(
             "```csharp\nvar x = 1;\n```\n"
             "```ts\nconst x = 1;\n```\n"
             "```rust\nlet x = 1;\n```\n"
@@ -80,101 +80,80 @@ class SkillStackFencesTest(unittest.TestCase):
             "```regex\na+\n```\n"
             "```!\ngit status\n```\n"
             "```\nuntagged\n```\n",
+            3,
         )
-        self.stage()
-        self.assertEqual(self.counts(), {SKILL: 3})
 
     def test_tag_is_first_word_case_insensitive_with_attributes(self) -> None:
-        self.write(
-            SKILL,
+        self.assert_fences(
             "```Python title=x.py\nx = 1\n```\n"
             "``` js\nx\n```\n"
             "```{.go}\nx\n```\n"
             "```Bash\nls\n```\n",
+            3,
         )
-        self.stage()
-        self.assertEqual(self.counts(), {SKILL: 3})
 
     def test_list_indented_and_tilde_fences_count(self) -> None:
-        self.write(
-            SKILL,
+        self.assert_fences(
             "1. Step\n\n      ```java\n      class A {}\n      ```\n\n"
             "~~~kotlin\nval a = 1\n~~~\n",
+            2,
         )
-        self.stage()
-        self.assertEqual(self.counts(), {SKILL: 2})
 
     def test_blockquote_fences_count(self) -> None:
-        self.write(
-            SKILL,
+        self.assert_fences(
             "> ```python\n> x = 1\n> ```\n"
             ">> ```ts\n>> x\n>> ```\n"
             "> - ```go\n>   x\n>   ```\n",
+            3,
         )
-        self.stage()
-        self.assertEqual(self.counts(), {SKILL: 3})
 
     def test_fences_right_after_a_list_marker_count(self) -> None:
-        self.write(
-            SKILL,
+        self.assert_fences(
             "- ```python\n  x = 1\n  ```\n"
             "* ```java\n  x\n  ```\n"
             "1. ```csharp\n   x\n   ```\n"
             "2) ```ruby\n   x\n   ```\n"
             "- ```bash\n  ls\n  ```\n",
+            4,
         )
-        self.stage()
-        self.assertEqual(self.counts(), {SKILL: 4})
 
     def test_list_item_opener_does_not_hide_the_next_block(self) -> None:
-        self.write(
-            SKILL,
+        self.assert_fences(
             "- ```python\n  x = 1\n  ```\n\n```csharp\nvar x;\n```\n",
+            2,
         )
-        self.stage()
-        self.assertEqual(self.counts(), {SKILL: 2})
 
     def test_blockquote_closer_does_not_close_a_top_level_fence(self) -> None:
-        self.write(
-            SKILL,
+        self.assert_fences(
             "```markdown\n> ```python\n> x = 1\n> ```\n```\n\n```python\nx = 1\n```\n",
+            1,
         )
-        self.stage()
-        self.assertEqual(self.counts(), {SKILL: 1})
 
     def test_blockquote_fence_ends_with_its_blockquote(self) -> None:
-        self.write(
-            SKILL,
+        self.assert_fences(
             "> ```python\n> x = 1\n```\n> ```\n\n```go\nx\n```\n",
+            1,
         )
-        self.stage()
-        self.assertEqual(self.counts(), {SKILL: 1})
 
     def test_unclosed_blockquote_fence_does_not_swallow_a_later_fence(self) -> None:
-        self.write(
-            SKILL,
+        self.assert_fences(
             "> ```python\n> x = 1\n\n```python\ny = 2\n```\n",
+            2,
         )
-        self.stage()
-        self.assertEqual(self.counts(), {SKILL: 2})
 
     def test_fences_inside_another_fence_are_content(self) -> None:
-        self.write(
-            SKILL,
+        self.assert_fences(
             "````markdown\n```python\nx = 1\n```\n````\n"
             "~~~text\n```csharp\nvar x;\n```\n~~~\n"
             "```python\nprint()\n```\n",
+            1,
         )
-        self.stage()
-        self.assertEqual(self.counts(), {SKILL: 1})
 
     def test_closing_fence_needs_same_char_and_at_least_opening_length(self) -> None:
-        self.write(
-            SKILL,
+        self.assert_fences(
             "````text\n```\n~~~~\n```csharp\n````\n```python\nx\n```\n",
+            1,
         )
-        self.stage()
-        self.assertEqual(self.counts(), {SKILL: 1})
 
     def test_scope_is_tracked_skill_and_agent_markdown_outside_test_and_vendor_dirs(
         self,

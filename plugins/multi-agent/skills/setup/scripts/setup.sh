@@ -83,7 +83,7 @@ done
 CLASS="$(HOME="$HOME_DIR" config_root_classify "$ROOT")"
 [[ "$USER_FILE" == "\${user_config."* ]] && USER_FILE=""
 [[ -n "$HOME_DIR" && "$USER_FILE" == \~/* ]] && USER_FILE="$HOME_DIR/${USER_FILE#\~/}"
-[[ -z "$USER_FILE" || "$USER_FILE" == /* ]] ||
+[[ -z "$USER_FILE" || "$USER_FILE" == /* || ("$OSTYPE" =~ ^(msys|cygwin) && "$USER_FILE" =~ ^[A-Za-z]:[/\\]) ]] ||
   die "the role_map_file option '$USER_FILE' is not an absolute path; set an absolute path in /config"
 LOCATE=(--root "$ROOT" --home "$HOME_DIR")
 [[ -n "$USER_FILE" ]] && LOCATE+=(--user-file "$USER_FILE")
@@ -101,14 +101,14 @@ check() {
     else
       printf 'WARN personal-override: %s/multi-agent.local.yaml is not gitignored; the recommended line is %s/**/*.local.*\n' "$home" "$home"
     fi
+    retired_rows "$home"
   fi
-  if [[ "$CLASS" == repo ]]; then retired_rows; fi
 }
 
 retired_rows() {
   local md="$ROOT/docs/conventions/multi-agent.md" yaml="$ROOT/.claude/multi-agent.yaml"
   local target seeds=0 manual link
-  target="$ROOT/$(convention_home)/multi-agent.yaml"
+  target="$ROOT/$1/multi-agent.yaml"
   [[ -f "$target" ]] || seeds=1
   manual="copy any key still wanted into $target, then delete it"
   if [[ -f "$md" ]] && link="$(symlink_in "$md")"; then
@@ -229,11 +229,7 @@ apply() {
   local source_file="$target"
   [[ -f "$target" ]] || source_file="$seed"
   if [[ -n "$source_file" && -f "$source_file" ]]; then
-    if [[ "$source_file" == "$seed" && "$seed_block" == 1 ]]; then
-      records="$(awk -v BLOCK=1 -f "$PARSER" "$source_file")"
-    else
-      records="$(awk -f "$PARSER" "$source_file")"
-    fi || {
+    records="$(awk -v BLOCK="$seed_block" -f "$PARSER" "$source_file")" || {
       printf 'setup: %s does not parse (%s); fix or remove it before apply\n' \
         "$source_file" "$(awk -F '\t' '$1=="error"{print "line " $2 ": " $3}' <<<"$records")" >&2
       exit 1

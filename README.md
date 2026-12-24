@@ -55,7 +55,9 @@ The rules for this block are in
 
 This repository is the only authoritative listing of what this marketplace publishes: the plugins in
 `plugins/` on the default branch, listed machine-readably in
-[`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json).
+[`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json). No plugin here ships an MCP
+server; first-party custom MCP servers (`miro`, `sql-server`) live in
+[`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers).
 
 Some third-party directory sites credit this publisher with skills that have never existed here. If
 a skill credited to this marketplace is not in `plugins/` on the default branch, it is not ours.
@@ -70,11 +72,10 @@ to add them.
 |---|---|
 | [`docs/migration-playbook.md`](docs/migration-playbook.md) | Design charter, extensibility model, the per-plugin migration gate, and the local development loop |
 | [`scripts/README.md`](scripts/README.md) | Validating a change before you push: affected tests, local forms of CI gates, the check-script contract |
-| [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md) (the organization's) and [`docs/review/`](docs/review/README.md) | Review criteria |
+| [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md) (the organization's), [`REVIEW.md`](REVIEW.md) (what this repository adds, read by CI reviews) and [`docs/review/`](docs/review/README.md) | Review criteria |
 | [`docs/official-docs.md`](docs/official-docs.md) | Where to find the official Claude Code docs, and how to cite them |
-| `lib/` | The shared shell helpers. `scripts/sync-<helper>.sh` copies each into the plugins that use it, and CI rejects a copy that differs, so edit `lib/`, never a copy |
+| `lib/` | The shared helper files. `scripts/sync-shared-copies.sh` copies each one listed in `scripts/shared-copies.txt` into the plugins that use it, with the modules `scripts/shared-copy-parts.txt` lists for it, and CI rejects a copy that differs, so edit `lib/`, never a copy |
 | `prompts/` | Launch-prompt templates to fill in and paste into a session |
-| `.claude/` | This repository's own Claude Code configuration; it ships to no one |
 | `.github/` | Workflows and the policy files they read |
 
 ## License

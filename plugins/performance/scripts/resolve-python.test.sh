@@ -36,12 +36,10 @@ for PREAMBLE_SHELL in sh zsh; do
     echo "SKIP: $PREAMBLE_SHELL not installed"
     continue
   fi
-  # shellcheck disable=SC2016  # the single-quoted text is the expansion to evaluate in that shell
   [[ -z "$("$PREAMBLE_SHELL_BIN" -c 'echo "${BASH_VERSION:-}"')" ]] && NON_BASH_RUNS=$((NON_BASH_RUNS + 1))
   capture env CLAUDE_PLUGIN_ROOT="$PLUGIN_ROOT" "$PREAMBLE_SHELL_BIN" -c "$PY_LINE"
   assert_contains "the preamble prints an absolute interpreter path under $PREAMBLE_SHELL" "PY=/" "$RUN_OUT"
   for ROOT in "$PLUGIN_ROOT" "$ODD_ROOT"; do
-    # shellcheck disable=SC2016  # the single-quoted text is the literal placeholder to replace
     RENDERED="${PY_LINE//'${CLAUDE_PLUGIN_ROOT}'/"$ROOT"}"
     capture env -u CLAUDE_PLUGIN_ROOT "$PREAMBLE_SHELL_BIN" -c "$RENDERED"
     assert_contains "the rendered preamble prints an absolute interpreter path under $PREAMBLE_SHELL from $ROOT" "PY=/" "$RUN_OUT"

@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * CLI: run deterministic watching pipeline (scene-detect → dedup → selection).
- *
- * Usage: node watching/run-watching-pipeline.js <video-path> <transcript-vtt-path>
- *
- * Outputs JSON selection state to stdout. Contact sheets land in OS temp dir.
- */
 
 import fs from "node:fs/promises";
 import os from "node:os";

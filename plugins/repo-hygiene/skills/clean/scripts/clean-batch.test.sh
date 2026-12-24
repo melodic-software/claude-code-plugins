@@ -8,7 +8,7 @@ source "$SCRIPT_DIR/lib/test-helpers.sh"
 source "$SCRIPT_DIR/lib/real-tool.sh"
 
 BATCH="$SCRIPT_DIR/clean-batch.sh"
-PATH_TMPDIR="$(mktemp -d)"
+PATH_TMPDIR="$(mktemp -d)" || exit 2
 TEST_TMPDIR="$(test_native_path "$PATH_TMPDIR")"
 export CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/repo-hygiene-test"
 export HOME="$TEST_TMPDIR/home"
@@ -17,15 +17,32 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
 cd "$TEST_TMPDIR" || exit 1
 
+mkclean() {
+  git init "$1" >/dev/null 2>&1
+  git -C "$1" config user.email t@example.com
+  git -C "$1" config user.name Test
+  git -C "$1" commit --allow-empty -m init >/dev/null 2>&1
+}
+
 mkrepo() {
   local d="$TEST_TMPDIR/$1"
-  git init "$d" >/dev/null 2>&1
-  git -C "$d" config user.email t@example.com
-  git -C "$d" config user.name Test
+  mkclean "$d"
   mkdir -p "$d/.pytest_cache" && echo x >"$d/.pytest_cache/x"
   mkdir -p "$d/bin" && echo b >"$d/bin/b"
-  git -C "$d" commit --allow-empty -m init >/dev/null 2>&1
   printf '%s' "$d"
+}
+
+plan_of() { sed -n 's/^BatchPlan: //p' <<<"$1"; }
+
+plan_for() {
+  local tier="$1"
+  shift
+  plan_of "$(bash "$BATCH" --tier "$tier" --repo "$@")"
+}
+
+apply_plan() {
+  rc=0
+  out="$(bash "$BATCH" --tier "$1" --apply --batch-plan "$2" 2>&1)" || rc=$?
 }
 
 rc=0
@@ -84,7 +101,7 @@ assert_contains "dry-run announces fleet" "$out" "Fleet Clean (dry-run)"
 assert_contains "dry-run counts 2 repos" "$out" "Repos: 2"
 assert_contains "per-repo outcome would-clean" "$out" "Outcome: would-clean"
 assert_contains "aggregate planned summary" "$out" "Summary: repos=2 planned=2"
-PLAN="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+PLAN="$(plan_of "$out")"
 assert_file_exists "batch plan written" "$PLAN"
 if grep -q '^REPO	' "$PLAN"; then
   pass "plan has REPO lines"
@@ -102,8 +119,7 @@ assert_file_absent "cache removed after apply r2" "$R2/.pytest_cache/x"
 
 R3="$(mkrepo r3)"
 R4="$(mkrepo r4)"
-out="$(bash "$BATCH" --tier caches --repo "$R3" "$R4")"
-PLAN2="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+PLAN2="$(plan_for caches "$R3" "$R4")"
 mv "$R4" "${R4}.gone"
 rc=0
 out="$(bash "$BATCH" --tier caches --apply --batch-plan "$PLAN2")" || rc=$?
@@ -112,11 +128,9 @@ assert_contains "vanished repo reported skipped" "$out" "vanished after dry-run"
 assert_contains "surviving repo still cleaned" "$out" "removed=1"
 
 R6="$(mkrepo r6)"
-out="$(bash "$BATCH" --tier caches --repo "$R6")"
-PLAN_R6="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+PLAN_R6="$(plan_for caches "$R6")"
 mv "$R6/.git" "$R6/.gitgone"
-rc=0
-out="$(bash "$BATCH" --tier caches --apply --batch-plan "$PLAN_R6" 2>&1)" || rc=$?
+apply_plan caches "$PLAN_R6"
 assert_exit "de-gitted repo fails the batch closed (exit 1)" 1 "$rc"
 assert_contains "de-gitted repo reported failed" "$out" "Outcome: failed"
 assert_contains "aggregate summary counts the failure" "$out" "failed=1"
@@ -124,17 +138,14 @@ assert_contains "aggregate summary counts the failure" "$out" "failed=1"
 R7="$(mkrepo r7)"
 BADPLANFILE="$TEST_TMPDIR/badplan"
 printf 'REPO\t%s\tcaches\t\n' "$(git -C "$R7" rev-parse --show-toplevel)" >"$BADPLANFILE"
-rc=0
-out="$(bash "$BATCH" --tier caches --apply --batch-plan "$BADPLANFILE" 2>&1)" || rc=$?
+apply_plan caches "$BADPLANFILE"
 assert_exit "malformed REPO record (empty manifest) fails closed (exit 1)" 1 "$rc"
 assert_contains "malformed record reported" "$out" "malformed plan record"
 assert_file_exists "live repo cache NOT re-walked/removed" "$R7/.pytest_cache/x"
 
 R8="$(mkrepo r8)"
-out="$(bash "$BATCH" --tier build --repo "$R8")"
-PLAN_R8="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
-rc=0
-out="$(bash "$BATCH" --tier caches --apply --batch-plan "$PLAN_R8" 2>&1)" || rc=$?
+PLAN_R8="$(plan_for build "$R8")"
+apply_plan caches "$PLAN_R8"
 assert_exit "build plan under --tier caches is refused (exit 2)" 2 "$rc"
 assert_contains "tier-mismatch refusal reported" "$out" "does not match --tier caches"
 assert_not_contains "no apply banner printed on tier mismatch" "$out" "Fleet Clean (apply)"
@@ -142,18 +153,14 @@ assert_file_exists "build dir NOT removed by mismatched apply" "$R8/bin/b"
 assert_file_exists "cache NOT removed by mismatched apply" "$R8/.pytest_cache/x"
 
 GR2="$(mkrepo gitrepo2)"
-out="$(bash "$BATCH" --tier git --repo "$GR2")"
-GPLAN2="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
-rc=0
-out="$(bash "$BATCH" --tier caches --apply --batch-plan "$GPLAN2" 2>&1)" || rc=$?
+GPLAN2="$(plan_for git "$GR2")"
+apply_plan caches "$GPLAN2"
 assert_exit "git plan under --tier caches is refused (exit 2)" 2 "$rc"
 assert_contains "GITDIR-under-non-git refusal reported" "$out" "GITDIR record requires --tier git or all"
 
 AR2="$(mkrepo allrepo2)"
-out="$(bash "$BATCH" --tier all --repo "$AR2")"
-APLAN2="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
-rc=0
-out="$(bash "$BATCH" --tier all --apply --batch-plan "$APLAN2" 2>&1)" || rc=$?
+APLAN2="$(plan_for all "$AR2")"
+apply_plan all "$APLAN2"
 assert_exit "all plan under --tier all applies (exit 0)" 0 "$rc"
 assert_contains "all apply cleans the build/caches manifest" "$out" "Outcome: cleaned"
 assert_contains "all apply prunes the shared object store" "$out" "Outcome: pruned"
@@ -161,48 +168,39 @@ assert_file_absent "all apply removed build dir" "$AR2/bin/b"
 assert_file_absent "all apply removed cache" "$AR2/.pytest_cache/x"
 
 AR3="$(mkrepo allrepo3)"
-out="$(bash "$BATCH" --tier build --repo "$AR3")"
-BPLAN3="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
-rc=0
-out="$(bash "$BATCH" --tier all --apply --batch-plan "$BPLAN3" 2>&1)" || rc=$?
+BPLAN3="$(plan_for build "$AR3")"
+apply_plan all "$BPLAN3"
 assert_exit "build plan under --tier all is refused (exit 2)" 2 "$rc"
 assert_contains "missing-GITDIR refusal reported" "$out" "carries no well-formed GITDIR record"
 assert_not_contains "no apply banner on missing-GITDIR refusal" "$out" "Fleet Clean (apply)"
 assert_file_exists "build dir NOT removed by under-scoped all apply" "$AR3/bin/b"
 
 AR4="$(mkrepo allrepo4)"
-out="$(bash "$BATCH" --tier git --repo "$AR4")"
-GPLAN4="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
-rc=0
-out="$(bash "$BATCH" --tier all --apply --batch-plan "$GPLAN4" 2>&1)" || rc=$?
+GPLAN4="$(plan_for git "$AR4")"
+apply_plan all "$GPLAN4"
 assert_exit "git plan under --tier all is refused (exit 2)" 2 "$rc"
 assert_contains "missing-REPO refusal reported" "$out" "carries no well-formed REPO record"
 assert_not_contains "no apply banner on missing-REPO refusal" "$out" "Fleet Clean (apply)"
 
 EMPTYPLAN="$TEST_TMPDIR/empty-all.plan"
 : >"$EMPTYPLAN"
-rc=0
-out="$(bash "$BATCH" --tier all --apply --batch-plan "$EMPTYPLAN" 2>&1)" || rc=$?
+apply_plan all "$EMPTYPLAN"
 assert_exit "empty plan under --tier all applies as a no-op (exit 0)" 0 "$rc"
 assert_contains "empty all apply reports gitdirs=0" "$out" "gitdirs=0"
 
 AR5="$(mkrepo allrepo5)"
-out="$(bash "$BATCH" --tier build --repo "$AR5")"
-BPLAN5="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+BPLAN5="$(plan_for build "$AR5")"
 printf 'GITDIR\t\t\n' >>"$BPLAN5"
-rc=0
-out="$(bash "$BATCH" --tier all --apply --batch-plan "$BPLAN5" 2>&1)" || rc=$?
+apply_plan all "$BPLAN5"
 assert_exit "truncated GITDIR does not satisfy --tier all (exit 2)" 2 "$rc"
 assert_contains "truncated GITDIR still reported as missing" "$out" "carries no well-formed GITDIR record"
 assert_not_contains "no apply banner on truncated-GITDIR refusal" "$out" "Fleet Clean (apply)"
 assert_file_exists "build dir NOT removed by truncated-GITDIR all apply" "$AR5/bin/b"
 
 AR6="$(mkrepo allrepo6)"
-out="$(bash "$BATCH" --tier git --repo "$AR6")"
-GPLAN6="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+GPLAN6="$(plan_for git "$AR6")"
 printf 'REPO\t%s\tbuild\t\n' "$AR6" >>"$GPLAN6"
-rc=0
-out="$(bash "$BATCH" --tier all --apply --batch-plan "$GPLAN6" 2>&1)" || rc=$?
+apply_plan all "$GPLAN6"
 assert_exit "truncated REPO does not satisfy --tier all (exit 2)" 2 "$rc"
 assert_contains "truncated REPO still reported as missing" "$out" "carries no well-formed REPO record"
 assert_not_contains "no apply banner on truncated-REPO refusal" "$out" "Fleet Clean (apply)"
@@ -210,18 +208,15 @@ assert_file_exists "nothing pruned/removed by truncated-REPO all apply" "$AR6/bi
 
 TRUNCPLAN="$TEST_TMPDIR/trunc-gitdir.plan"
 printf 'GITDIR\t\t\n' >"$TRUNCPLAN"
-rc=0
-out="$(bash "$BATCH" --tier git --apply --batch-plan "$TRUNCPLAN" 2>&1)" || rc=$?
+apply_plan git "$TRUNCPLAN"
 assert_exit "truncated GITDIR fails closed under --tier git (exit 1)" 1 "$rc"
 assert_contains "truncated GITDIR reported malformed" "$out" "malformed plan record"
 assert_contains "truncated GITDIR counted as a failure, not a gitdir" "$out" "failed=1 bytes=0 gitdirs=0"
 
 AR7="$(mkrepo allrepo7)"
-out="$(bash "$BATCH" --tier all --repo "$AR7")"
-APLAN7="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+APLAN7="$(plan_for all "$AR7")"
 printf 'GITDIR\t\t\n' >>"$APLAN7"
-rc=0
-out="$(bash "$BATCH" --tier all --apply --batch-plan "$APLAN7" 2>&1)" || rc=$?
+apply_plan all "$APLAN7"
 assert_exit "valid GITDIR + malformed sibling applies then fails closed (exit 1)" 1 "$rc"
 assert_contains "presence satisfied by the valid record (apply ran)" "$out" "Fleet Clean (apply)"
 assert_contains "valid store still pruned" "$out" "Outcome: pruned"
@@ -236,8 +231,7 @@ assert_contains "unmatched skip surfaced" "$out" "UnmatchedSkip: nosuchrepo"
 
 RA="$(mkrepo 'repo-x')"
 RB="$(mkrepo 'repo_x')"
-out="$(bash "$BATCH" --tier caches --repo "$RA" "$RB")"
-CPLAN="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+CPLAN="$(plan_for caches "$RA" "$RB")"
 n_manifests="$(awk -F'\t' '$1=="REPO"{print $4}' "$CPLAN" | sort -u | wc -l)"
 if [[ "$n_manifests" -eq 2 ]]; then
   pass "punctuation-colliding repo keys get distinct manifests"
@@ -246,8 +240,7 @@ else
 fi
 
 R5="$(mkrepo r5)"
-out="$(bash "$BATCH" --tier build --repo "$R5")"
-PLAN3="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+PLAN3="$(plan_for build "$R5")"
 if grep -q '^REPO	.*	build	' "$PLAN3"; then
   pass "build tier writes a build child token"
 else
@@ -258,31 +251,34 @@ assert_file_absent "build dir removed" "$R5/bin/b"
 assert_file_absent "cache removed by build tier (folds caches)" "$R5/.pytest_cache/x"
 
 git_totals() { sed -n 's/.*planned=\([0-9]*\) bytes=\([0-9]*\).*/\1 \2/p' <<<"$1" | tail -1; }
+assert_git_plans_none() {
+  local totals
+  totals="$(git_totals "$(bash "$BATCH" --tier git --repo "$LR")")"
+  if [[ "$totals" == "0 0" ]]; then pass "$1"; else fail "$1" "0 0" "$totals"; fi
+}
+assert_git_plans_some() {
+  out="$(bash "$BATCH" --tier git --repo "$LR")"
+  read -r gp gb <<<"$(git_totals "$out")"
+  if [[ "${gp:-0}" -gt 0 && "${gb:-0}" -gt 0 ]]; then pass "$1"; else fail "$1" ">0" "planned=$gp bytes=$gb"; fi
+}
 LR="$(mkrepo looserepo)"
 for n in 1 2 3; do echo "blob $n" | git -C "$LR" hash-object -w --stdin >/dev/null; done
 loose_before="$(git -C "$LR" count-objects -v)"
 git -C "$LR" gc --auto --quiet
 if [[ "$(git -C "$LR" count-objects -v)" == "$loose_before" ]]; then pass "git gc --auto removes nothing below its limits"; else fail "git gc --auto removes nothing below its limits" "$loose_before" "$(git -C "$LR" count-objects -v)"; fi
-out="$(bash "$BATCH" --tier git --repo "$LR")"
-if [[ "$(git_totals "$out")" == "0 0" ]]; then pass "--tier git dry-run plans no loose objects below gc.auto"; else fail "--tier git plans no loose objects below gc.auto" "0 0" "$(git_totals "$out")"; fi
+assert_git_plans_none "--tier git dry-run plans no loose objects below gc.auto"
 git -C "$LR" config gc.auto 2
-out="$(bash "$BATCH" --tier git --repo "$LR")"
-read -r gp gb <<<"$(git_totals "$out")"
-if [[ "${gp:-0}" -gt 0 && "${gb:-0}" -gt 0 ]]; then pass "--tier git dry-run plans loose objects above gc.auto"; else fail "--tier git plans loose objects above gc.auto" ">0" "planned=$gp bytes=$gb"; fi
+assert_git_plans_some "--tier git dry-run plans loose objects above gc.auto"
 assert_contains "git_bytes equals the git tier bytes" "$out" "bytes=$gb skipped=0 blocked=0 gitdirs=1 git_bytes=$gb"
 git -C "$LR" config gc.auto 0
-out="$(bash "$BATCH" --tier git --repo "$LR")"
-if [[ "$(git_totals "$out")" == "0 0" ]]; then pass "gc.auto 0 turns auto gc off, so nothing is planned"; else fail "gc.auto 0 plans nothing" "0 0" "$(git_totals "$out")"; fi
+assert_git_plans_none "gc.auto 0 turns auto gc off, so nothing is planned"
 git -C "$LR" config --unset gc.auto
 git -C "$LR" repack -q -d
 git -C "$LR" commit --allow-empty -qm second
 git -C "$LR" repack -q -d
-out="$(bash "$BATCH" --tier git --repo "$LR")"
-if [[ "$(git_totals "$out")" == "0 0" ]]; then pass "two packs are below the default gc.autoPackLimit"; else fail "two packs are below gc.autoPackLimit" "0 0" "$(git_totals "$out")"; fi
+assert_git_plans_none "two packs are below the default gc.autoPackLimit"
 git -C "$LR" config gc.autoPackLimit 1
-out="$(bash "$BATCH" --tier git --repo "$LR")"
-read -r gp gb <<<"$(git_totals "$out")"
-if [[ "${gp:-0}" -gt 0 && "${gb:-0}" -gt 0 ]]; then pass "--tier git dry-run plans loose objects above gc.autoPackLimit"; else fail "--tier git plans loose objects above gc.autoPackLimit" ">0" "planned=$gp bytes=$gb"; fi
+assert_git_plans_some "--tier git dry-run plans loose objects above gc.autoPackLimit"
 out="$(bash "$BATCH" --tier all --repo "$LR")"
 assert_contains "--tier all prints caches_bytes" "$out" "caches_bytes="
 assert_contains "--tier all prints build_bytes" "$out" "build_bytes="
@@ -292,7 +288,7 @@ GR="$(mkrepo gitrepo)"
 git -C "$GR" worktree add "$TEST_TMPDIR/gitrepo-wt" -b wt >/dev/null 2>&1
 out="$(bash "$BATCH" --tier git --repo "$GR" "$TEST_TMPDIR/gitrepo-wt")"
 assert_contains "git tier reports gitdirs=1 (worktree deduped)" "$out" "gitdirs=1"
-GPLAN="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+GPLAN="$(plan_of "$out")"
 if [[ "$(grep -c '^GITDIR	' "$GPLAN")" -eq 1 ]]; then
   pass "plan has exactly one GITDIR line"
 else
@@ -305,8 +301,7 @@ assert_contains "git apply prunes the store once" "$out" "Outcome: pruned"
 assert_contains "pruned row carries the child's unreachable-remote label" "$out" "RemoteUnreachable: remote unreachable (git remote prune origin)"
 
 OR="$(mkrepo opfailrepo)"
-out="$(bash "$BATCH" --tier git --repo "$OR")"
-OPLAN="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+OPLAN="$(plan_for git "$OR")"
 REAL_GIT="$(command -v git)"
 GC_SHIM="$TEST_TMPDIR/gc-shim"
 mkdir -p "$GC_SHIM"
@@ -322,8 +317,7 @@ assert_exit "git apply with a failed gc still exits 0" 0 "$rc"
 assert_contains "pruned row carries the child's failed-op label" "$out" "OpFailed: git gc --auto --quiet"
 
 AR="$(mkrepo allrepo)"
-out="$(bash "$BATCH" --tier all --repo "$AR")"
-APLAN="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+APLAN="$(plan_for all "$AR")"
 if grep -q '^REPO	' "$APLAN" && grep -q '^GITDIR	' "$APLAN"; then
   pass "all tier plan carries both REPO and GITDIR lines"
 else
@@ -582,12 +576,6 @@ rc=0
 bash "$BATCH" --tier caches --owner >/dev/null 2>&1 || rc=$?
 assert_exit "--owner with no value exits 2" 2 "$rc"
 
-mkclean() {
-  git init "$1" >/dev/null 2>&1
-  git -C "$1" config user.email t@example.com
-  git -C "$1" config user.name Test
-  git -C "$1" commit --allow-empty -m init >/dev/null 2>&1
-}
 CLEAN="$TEST_TMPDIR/cleanrepo"
 mkclean "$CLEAN"
 out="$(bash "$BATCH" --tier caches --repo "$CLEAN" 2>/dev/null)"
@@ -623,18 +611,18 @@ assert_contains "git tier counts a prunable worktree" "$out" "$GW | would-clean 
 PD_REPO="$(mkrepo pdrepo)"
 PD_OTHER="$(mkrepo pdother)"
 out1="$(bash "$BATCH" --tier caches --repo "$PD_REPO")"
-PD_PLAN="$(sed -n 's/^BatchPlan: //p' <<<"$out1")"
+PD_PLAN="$(plan_of "$out1")"
 assert_contains "default plan lands under CLAUDE_PLUGIN_DATA" "$PD_PLAN" "$CLAUDE_PLUGIN_DATA/"
 assert_file_exists "default plan file written under CLAUDE_PLUGIN_DATA" "$PD_PLAN"
 out2="$(bash "$BATCH" --tier caches --repo "$PD_REPO")"
-PD_PLAN2="$(sed -n 's/^BatchPlan: //p' <<<"$out2")"
+PD_PLAN2="$(plan_of "$out2")"
 assert_contains "same repo set shares its plan directory" "$PD_PLAN2" "$(dirname "$(dirname "$PD_PLAN")")/"
 assert_not_contains "a repeat dry-run gets a new plan path" "$out2" "BatchPlan: $PD_PLAN"
 assert_file_exists "a repeat dry-run leaves the first plan intact" "$PD_PLAN"
 out3="$(bash "$BATCH" --tier caches --repo "$PD_OTHER")"
 assert_not_contains "different repo set gives a different plan path" "$out3" "BatchPlan: $PD_PLAN"
 out3="$(bash "$BATCH" --tier caches --repo "$PD_REPO" "$PD_OTHER" --skip pdother)"
-PD_SKIP_PLAN="$(sed -n 's/^BatchPlan: //p' <<<"$out3")"
+PD_SKIP_PLAN="$(plan_of "$out3")"
 out3="$(bash "$BATCH" --tier caches --repo "$PD_REPO" "$PD_OTHER")"
 assert_not_contains "different skip list gives a different plan directory" "$out3" "BatchPlan: $(dirname "$(dirname "$PD_SKIP_PLAN")")/"
 out3="$(bash "$BATCH" --tier caches --repo "$PD_REPO" --list-paths-max 08 2>&1)"
@@ -668,11 +656,11 @@ assert_contains "dry run lists the repo's planned paths" "$out" "Paths: $LR"
 assert_contains "listing names a planned cache" "$out" ".pytest_cache"
 assert_contains "listing names another planned cache" "$out" ".mypy_cache"
 assert_not_contains "under the cap there is no tail" "$out" "more, see plan file"
-LR_PLAN="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+LR_PLAN="$(plan_of "$out")"
 total="$(grep -c . "$(sed -n 's/^REPO\t[^\t]*\t[^\t]*\t//p' "$LR_PLAN")")"
 
 out="$(bash "$BATCH" --tier caches --repo "$LR" --list-paths-max 1)"
-LR_PLAN="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+LR_PLAN="$(plan_of "$out")"
 assert_contains "over the cap the tail counts the rest" "$out" "$((total - 1)) more, see plan file: $LR_PLAN"
 entries="$(grep -c '^  [^ ].* | ' <<<"$out")"
 if [[ "$entries" -eq 1 ]]; then
@@ -685,7 +673,7 @@ FOREIGN="$TEST_TMPDIR/codex-openai-codex"
 OWN="$TEST_TMPDIR/repo-hygiene-melodic-software"
 FR_REPO="$(mkrepo foreignrepo)"
 out="$(CLAUDE_PLUGIN_DATA="$OWN" bash "$BATCH" --tier caches --repo "$FR_REPO")"
-OWN_PLAN="$(sed -n 's/^BatchPlan: //p' <<<"$out")"
+OWN_PLAN="$(plan_of "$out")"
 assert_contains "an inherited value naming repo-hygiene places the default plan" "$OWN_PLAN" "$OWN/clean-batch/"
 SET_REL="$(dirname "$(dirname "${OWN_PLAN#"$OWN"/}")")"
 mkdir -p "$FOREIGN/$SET_REL/run.stale" "$FOREIGN/keep"
@@ -708,12 +696,23 @@ touch -d "15 days ago" "$OWN/$SET_REL/run.stale"
 out="$(CLAUDE_PLUGIN_DATA="$FOREIGN" bash "$BATCH" --tier caches --repo "$FR_REPO" --data-dir "$OWN")"
 assert_contains "--data-dir wins over a foreign value" "$out" "BatchPlan: $OWN/$SET_REL/run."
 assert_file_absent "--data-dir prunes a stale run dir in the plugin's own dir" "$OWN/$SET_REL/run.stale/plan"
-# shellcheck disable=SC2016 # the literal, unexpanded token is the input under test
 for placeholder in '${CLAUDE_PLUGIN_DATA}' '<plugin-data>'; do
   rc=0
   bash "$BATCH" --tier caches --repo "$FR_REPO" --data-dir "$placeholder" >/dev/null 2>&1 || rc=$?
   assert_exit "an unsubstituted --data-dir ($placeholder) exits 2" 2 "$rc"
 done
+
+while IFS='|' read -r flag want; do
+  rc=0
+  out="$(bash "$BATCH" --tier caches "$flag" 2>&1)" || rc=$?
+  assert_exit "trailing $flag exits 2" 2 "$rc"
+  assert_exit "trailing $flag names what it needs" "clean-batch.sh: $flag requires $want" "$out"
+done <<'CASES'
+--repo|a directory
+--repos-from|a file or -
+--skip|an entry
+--skip-from|a file
+CASES
 
 help_out="$(bash "$BATCH" --help)"
 assert_contains "--help says --batch-plan works with --dry-run" "$help_out" "--batch-plan FILE  with --dry-run"

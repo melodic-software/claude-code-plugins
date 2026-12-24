@@ -1,37 +1,32 @@
-# Vendored upstream snapshots: their relative links may target upstream files that are not vendored.
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+# Vendored upstream snapshots: their relative links may target upstream files that are not vendored (verified 2026-12-23).
 /plugins/[^/]+/skills/[^/]+/vendor/
 
-# Eval-only review stand-ins carry a verbatim copy of the findings contract; its relative links target fanout files the stand-ins do not hold.
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+# Eval-only review stand-ins copy the findings contract, whose relative links target fanout files they do not hold (verified 2026-12-23).
 /plugins/attribution/evals/[^/]+/review-stub/skills/fanout/context/
 
-# Claude Code runtime variables, expanded after a plugin installs: not filesystem paths in source.
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+# Claude Code runtime variables, expanded after a plugin installs: not filesystem paths in source (verified 2026-12-23).
 CLAUDE_(PLUGIN_ROOT|PLUGIN_DATA|PROJECT_DIR|SKILL_DIR)
 
-# Fictional URLs in eval fixtures and prompts (release feed, forge, repositories): test data, not dependencies.
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+# Fictional URLs in eval fixtures and prompts (release feed, forge, repositories): test data (verified 2026-12-23).
 github\.com/meridian-labs/agent-cli/releases/tag/
 ^https://(github\.com|raw\.githubusercontent\.com)/acme/fixture/
 ^https://github\.com/acme-example/widgets$
 
-# Fictional Suno song, file and upgrade URLs in the suno eval mocks (invented ids): test data, not dependencies.
+# Fictional Suno song, file and upgrade URLs in the songwriting Suno eval mocks, with invented ids: test data (verified 2026-12-23).
 # https://github.com/melodic-software/claude-code-plugins/pull/21942
 ^https://suno\.com/song/00000000-0000-4000-8000-[0-9a-f]{12}$
 ^https://cdn1\.suno\.ai/x\.mp3$
 ^https://suno\.com/account/upgrade$
 
-# Suno's remote MCP endpoint: answers 401 until an OAuth sign-in, by design; the suno plugin's .mcp.json points at it.
+# Suno's remote MCP endpoint, in the songwriting plugin's setup skill: answers 401 until an OAuth sign-in, by design (verified 2026-12-23).
 # https://github.com/melodic-software/claude-code-plugins/pull/21942
 ^https://api\.suno\.com/mcp$
 
-# Fictional repositories in the session-flow handoff fixtures: test data, not dependencies.
+# Fictional repositories in the session-flow handoff fixtures: test data (verified 2026-12-23).
 # https://github.com/melodic-software/claude-code-plugins/pull/17677
 ^https://github\.com/example/(exports|billing|scheduler|search)\.git$
 
-# Publisher and standards-body bot blocks: 403 to the runner, the cited page alive (verified 2026-10-11).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+# Publisher and standards-body bot blocks: 403 to the runner; iso.org answers 200 to a browser User-Agent, and Crossref gives the cited title for each paper (verified 2026-10-11).
 ^https://www\.iso\.org/standard/77520\.html$
 ^https://www\.iso\.org/standard/63500\.html$
 ^https://doi\.org/10\.1145/3133876$
@@ -40,66 +35,55 @@ github\.com/meridian-labs/agent-cli/releases/tag/
 ^https://journals\.sagepub\.com/doi/10\.1509/jmkg\.71\.3\.039$
 
 # Cloudflare challenge: 403 to the runner and a browser User-Agent; a rendering fetch returns the page (2026-10-11).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
 ^https://queue\.acm\.org/detail\.cfm\?id=3595878$
 ^https://www\.nesdev\.org/wiki/APU_Pulse$
 ^https://medium\.com/jobs-to-be-done/know-the-two-very-different-interpretations-of-jobs-to-be-done-5a18b748bd89$
 ^https://dba\.stackexchange\.com/questions/tagged/join$
 
 # claude.ai sign-in UI: answers 200 to a made-up path, so a passing check proves nothing (verified 2026-10-11).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
 ^https://claude\.ai/code$
 ^https://claude\.ai/code/routines$
 ^https://claude\.ai/code/artifact/bfdfaef9-bc62-4dfe-ba9e-c58a26c9accf$
 
 # ACM Digital Library and Reddit bot blocks: 403 to lychee and to a browser User-Agent (verified 2026-10-11).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
 ^https://dl\.acm\.org/doi/10\.1145/3183519\.3183521$
 ^https://dl\.acm\.org/doi/10\.1109/TSE\.2010\.62$
 ^https://dl\.acm\.org/doi/10\.1145/2470654\.2481287$
 ^https://www\.reddit\.com/r/ClaudeCode/search\.json\?q=function\+hooks\+OR\+mods$
 
-# Reddit bot block: 403 on the runner; a workstation gets the same 200 page for a made-up post id (verified 2026-10-11).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+# Reddit bot block: 403 on the runner, and 200 on a workstation even for a made-up post id; the Arctic Shift archive lists all three posts (verified 2026-10-11).
 ^https://www\.reddit\.com/r/SunoAI/comments/1h4zc7e/expanded_insight_and_guidance_on_suno_style/$
 ^https://www\.reddit\.com/r/SunoAI/comments/1g5qzes/style_order/$
 ^https://www\.reddit\.com/r/SunoAI/comments/1ujzbqj/another_useful_trick_to_use_your_own_voice_in/$
 
-# Runner-IP throttling: 429 or timeouts on GitHub runners despite per-host pacing; each page is live (2026-10-11).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
-^https://jackrighteous\.com/en-us/blogs/guides-using-suno-ai-music-creation/suno-duration-slider-song-length-guide$
+# Runner-IP throttling: 429 or timeouts in online runs 38155110861, 38161413154, 38163276512, 38164871102, 38170376310 and 38392690745 despite per-host pacing; each page is live (verified 2026-10-11).
 ^https://jackrighteous\.com/en-us/blogs/guides-using-suno-ai-music-creation/suno-prompt-too-complicated-clean-workflow$
 ^https://testing\.googleblog\.com/2017/07/code-health-to-comment-or-not-to-comment\.html$
 ^https://testing\.googleblog\.com/2016/05/flaky-tests-at-google-and-how-we\.html$
 ^https://www\.gnu\.org/prep/standards/html_node/Command_002dLine-Interfaces\.html$
 
 # Fictional course, video and repository in knowledge eval prompts: 404 or 403 by design (verified 2026-10-21).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
 ^https://www\.udemy\.com/course/clean-architecture-in-dotnet/$
 ^https://www\.youtube\.com/watch\?v=Ab3dE5fGh7I$
 ^https://raw\.githubusercontent\.com/example-org/retry-spec/main/README\.md$
 ^https://raw\.githubusercontent\.com/example-org/retry-spec/main/SPEC\.md$
 
-# Publisher bot blocks: 403 to the runner; each cited page is the stable canonical source (verified 2026-10-21).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+# Publisher bot blocks: 403 to the runner; oreilly.com answers 200 to a browser User-Agent, and each cited page is the stable canonical source (verified 2026-10-21).
 ^https://www\.oreilly\.com/library/view/learning-domain-driven-design/9781098100124/$
 ^https://www\.sec\.gov/Archives/edgar/data/1018724/000119312516530910/d168744dex991\.htm$
 ^https://www\.iso\.org/standard/78176\.html$
 
-# x.com status in a vendored snapshot we cannot edit: 503 on the runner, 200 to a browser (verified 2026-10-21).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+# x.com status in a vendored snapshot we cannot edit: 503 in online run 39417117475, 200 to a browser User-Agent (verified 2026-10-21).
 ^https://x\.com/bcherny/status/2063792263067754658$
 
-# Hosts unreachable from the runner (503, 522 or timeout) in both online runs of 2026-10-21.
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+# Hosts unreachable from the runner (503, 522 or timeout) in both online runs of 2026-10-21, 39616513990 and 39618097885; rosenfeldmedia.com answers 200 on a workstation.
 ^https://wstomv\.win\.tue\.nl/edu/2ip30/references/criteria_for_modularization\.pdf$
 ^https://rosenfeldmedia\.com/books/search-analytics-for-your-site-frequently-asked-questions/$
 ^https://archive\.org/details/practiceofprogra0000kern$
 ^https://archive\.org/stream/pixel-logic-a-guide-to-pixel-art-michael-azzi/Pixel%20logic%20a%20guide%20to%20pixel%20art%20-%20Michael%20Azzi_djvu\.txt$
 ^https://mycourses\.aalto\.fi/pluginfile\.php/2272345/mod_folder/content/0/Bitner%20et%20al\.%202008\.pdf\?forcedownload=1$
 
-# GitHub REST endpoints cited as how a fact was fetched: 403 on the runner, 200 from a workstation (2026-10-21).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+# GitHub REST endpoints cited as how a fact was fetched: 403 in online run 39616513990, 200 from a workstation (verified 2026-10-21).
 ^https://api\.github\.com/repos/anthropics/claude-code/commits\?path=mods$
 ^https://api\.github\.com/repos/anthropics/claude-code/commits\?path=mods&per_page=100&sha=main$
 ^https://api\.github\.com/repos/anthropics/claude-code/issues/91870/comments$
@@ -108,43 +92,28 @@ github\.com/meridian-labs/agent-cli/releases/tag/
 ^https://api\.github\.com/repos/anthropics/claude-code/tags$
 
 # Publisher bot block after the doi.org redirect; each DOI's metadata names the cited paper (verified 2026-11-15).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
 ^https://doi\.org/10\.1093/jcr/ucaf037$
 ^https://doi\.org/10\.1145/3232078\.3232092$
 
-# dl.acm.org answers 403 to the checker after the doi.org redirect; the DOI's Crossref metadata names
-# McDonald, Schoenebeck and Forte 2019 (verified 2026-12-13).
+# dl.acm.org answers 403 to the checker after the doi.org redirect; Crossref names McDonald, Schoenebeck and Forte 2019 (verified 2026-12-13).
 # https://github.com/melodic-software/claude-code-plugins/pull/21881
 ^https://doi\.org/10\.1145/3359174$
 
-# journals.sagepub.com answers 403 to the checker after the doi.org redirect; the DOI's Crossref metadata
-# names Diels and Howarth 2012, Human Factors (verified 2026-12-14).
+# journals.sagepub.com answers 403 to the checker after the doi.org redirect; Crossref names Diels and Howarth 2012, Human Factors (verified 2026-12-14).
 # https://github.com/melodic-software/claude-code-plugins/pull/22003
 ^https://doi\.org/10\.1177/0018720812469046$
 
-# Cloudflare challenge: 403 to the runner and a browser User-Agent; the Wayback Machine's 2026-08-21
-# capture holds the article, by Michael Villar (verified 2026-12-14).
+# Cloudflare challenge: 403 to the runner and a browser User-Agent; the Wayback Machine's 2026-08-21 capture holds the article, by Michael Villar (verified 2026-12-14).
 # https://github.com/melodic-software/claude-code-plugins/pull/22003
 ^https://medium\.com/bridge-collection/improve-the-payment-experience-with-animations-3d1b0a9b810e$
 
-# claude.ai connectors settings page behind sign-in: 403 on the runner and signed out (verified 2026-11-11).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
+# claude.ai connectors settings page behind sign-in: 403 in online run 42809150911 and to a signed-out browser User-Agent (verified 2026-11-11).
 ^https://claude\.ai/customize/connectors$
 
 # Section anchors only the page's JavaScript renders; skill pointers must name their section (verified 2026-11-11).
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
-^https://staticcheck\.dev/docs/configuration/#ignoring-problems-with-linter-directives$
 ^https://chromedevtools\.github\.io/devtools-protocol/tot/Page/#method-startScreencast$
 ^https://developer\.apple\.com/design/human-interface-guidelines/color#iOS-iPadOS$
 ^https://developer\.apple\.com/design/human-interface-guidelines/dark-mode#iOS-iPadOS$
-
-# prnewswire answers 403 to the checker and 200 to a browser User-Agent (run 44617609207, 2026-11-19).
-# https://github.com/melodic-software/claude-code-plugins/pull/17545
-^https://www\.prnewswire\.com/news-releases/warner-music-group-and-suno-forge-groundbreaking-partnership-302626017\.html$
-
-# Unfilled placeholder link in the absorb-upstream record template: filled per record, never a real URL.
-# https://github.com/melodic-software/claude-code-plugins/blob/d4656b05d8424880c820f0740182e9536939a965/.lycheeignore
-^https://github\.com/(%3C|<)owner(%3E|>)/(%3C|<)repo(%3E|>)$
 
 # Wayback snapshot of the plugin manifest reference: alive, but intermittently 404 to lychee (2026-11-27).
 # https://github.com/melodic-software/claude-code-plugins/pull/19486

@@ -142,7 +142,11 @@ test("own rows have a bare detect, no pointer, a repo skill and matching entry a
     assert.ok(repoSkillExists(plugin, skill), `${r.id} not found`);
     const manifest = readRepo(`plugins/${plugin}/.claude-plugin/plugin.json`);
     assert.equal(manifest.name, plugin, `${r.id} manifest name`);
-    assert.equal(entries.find((e) => e.source === `./plugins/${plugin}`)?.name, manifest.name, `${r.id} marketplace entry name`);
+    assert.equal(
+      entries.find((e) => (typeof e.source === "string" ? e.source.replace(/^\.\//, "") : e.source?.path) === `plugins/${plugin}`)?.name,
+      manifest.name,
+      `${r.id} marketplace entry name`,
+    );
   }
 });
 

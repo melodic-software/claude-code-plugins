@@ -6,30 +6,33 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { copyCase, corpus, here, read, run, writeView } from "./cli-helpers.ts";
+import {
+  copyCase,
+  corpus,
+  here,
+  read,
+  replayArgs,
+  run,
+  tempDir,
+  writeView,
+} from "./cli-helpers.ts";
+
+const signalFolders = () => ({
+  fakes: tempDir("fakes"),
+  parent: tempDir("parent"),
+  tmpdir: tempDir("tmpdir"),
+});
 
 function startCommand(
   dir: string,
   parent: string,
-  {
-    java = path.join(here, "java.ts"),
-    tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-")),
-  }: { java?: string; tmpdir?: string } = {},
+  { java, tmpdir = tempDir("tmpdir") }: { java?: string; tmpdir?: string } = {},
 ) {
-  const name = path.basename(dir);
-  const view = path.join(dir, "view.mjs");
   return spawn(
     process.execPath,
     [
       path.join(here, "../statechart.ts"),
-      path.join(dir, `${name}.tla`),
-      ...(fs.existsSync(view) ? ["--view", view] : []),
-      "--out",
-      path.join(parent, "out"),
-      "--jar",
-      "tla2tools.jar",
-      "--java",
-      java,
+      ...replayArgs(dir, { out: path.join(parent, "out"), java }),
     ],
     {
       env: {
@@ -46,9 +49,7 @@ async function signalWhile<T extends { dir: string; reached: (parent: string) =>
   signal: NodeJS.Signals,
   setup: (fakes: string) => T & { java?: string },
 ) {
-  const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
-  const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-"));
+  const { fakes, parent, tmpdir } = signalFolders();
   const phase = setup(fakes);
   const child = startCommand(phase.dir, parent, { java: phase.java, tmpdir });
   let stderr = "";
@@ -91,7 +92,7 @@ async function assertEmpty(dir: string) {
 }
 
 function gridCase(n: number) {
-  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-case-")), "Grid");
+  const dir = path.join(tempDir("case"), "Grid");
   fs.cpSync(path.join(here, "grid"), dir, { recursive: true });
   for (const run of ["ChartRun.out", "verdict-1.out"])
     fs.copyFileSync(path.join(corpus, "Login", run), path.join(dir, run));
@@ -108,6 +109,26 @@ function gridCase(n: number) {
   lines.push("}");
   fs.writeFileSync(path.join(dir, "graph.dot"), lines.join("\n"));
   return dir;
+}
+
+function blockingView(
+  drawing: string,
+  { milliseconds, release }: { milliseconds: number; release?: string },
+) {
+  const held = release ? ` && !fs.existsSync(${JSON.stringify(release)})` : "";
+  return copyCase("Login", (d) =>
+    fs.writeFileSync(
+      path.join(d, "view.mjs"),
+      `import fs from "node:fs";\n` +
+        `export const state = (v) => {\n` +
+        `  if (!fs.existsSync(${JSON.stringify(drawing)})) {\n` +
+        `    fs.writeFileSync(${JSON.stringify(drawing)}, String(process.pid));\n` +
+        `    for (const end = Date.now() + ${milliseconds}; Date.now() < end${held}; );\n` +
+        `  }\n` +
+        `  return JSON.stringify(v);\n` +
+        `};\n`,
+    ),
+  );
 }
 
 function sleepyJava(fakes: string) {
@@ -129,9 +150,7 @@ test(
   "a SIGKILL of the command stops TLC, removes the temporary folder, and writes nothing",
   { timeout: 30_000 },
   async () => {
-    const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
-    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
-    const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-"));
+    const { fakes, parent, tmpdir } = signalFolders();
     const { java, pidFile } = sleepyJava(fakes);
     const child = startCommand(path.join(corpus, "DieHard"), parent, { java, tmpdir });
     const exited = once(child, "exit");
@@ -148,24 +167,10 @@ test(
   "a SIGKILL of the command while the view draws the chart leaves no folder behind",
   { timeout: 30_000 },
   async () => {
-    const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
-    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
-    const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-"));
+    const { fakes, parent, tmpdir } = signalFolders();
     const drawing = path.join(fakes, "drawing");
     const release = path.join(fakes, "release");
-    const dir = copyCase("Login", (d) =>
-      fs.writeFileSync(
-        path.join(d, "view.mjs"),
-        `import fs from "node:fs";\n` +
-          `export const state = (v) => {\n` +
-          `  if (!fs.existsSync(${JSON.stringify(drawing)})) {\n` +
-          `    fs.writeFileSync(${JSON.stringify(drawing)}, String(process.pid));\n` +
-          `    for (const end = Date.now() + 20_000; Date.now() < end && !fs.existsSync(${JSON.stringify(release)}); );\n` +
-          `  }\n` +
-          `  return JSON.stringify(v);\n` +
-          `};\n`,
-      ),
-    );
+    const dir = blockingView(drawing, { milliseconds: 20_000, release });
     const child = startCommand(dir, parent, { tmpdir });
     const exited = once(child, "exit");
     while (!fs.existsSync(drawing) || !read(drawing)) await sleep(20);
@@ -182,10 +187,9 @@ test(
   "a check killed by a signal stops the command with exit 2, and it writes nothing",
   { timeout: 30_000 },
   async () => {
-    const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
-    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
+    const { fakes, parent, tmpdir } = signalFolders();
     const { java, pidFile } = sleepyJava(fakes);
-    const child = startCommand(path.join(corpus, "DieHard"), parent, { java });
+    const child = startCommand(path.join(corpus, "DieHard"), parent, { java, tmpdir });
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
     const closed = once(child, "close");
@@ -228,19 +232,7 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
     async () => {
       const { status } = await signalWhile(signal, (fakes) => {
         const drawing = path.join(fakes, "drawing");
-        const dir = copyCase("Login", (d) =>
-          fs.writeFileSync(
-            path.join(d, "view.mjs"),
-            `import fs from "node:fs";\n` +
-              `export const state = (v) => {\n` +
-              `  if (!fs.existsSync(${JSON.stringify(drawing)})) {\n` +
-              `    fs.writeFileSync(${JSON.stringify(drawing)}, "");\n` +
-              `    for (const end = Date.now() + 30_000; Date.now() < end; );\n` +
-              `  }\n` +
-              `  return JSON.stringify(v);\n` +
-              `};\n`,
-          ),
-        );
+        const dir = blockingView(drawing, { milliseconds: 30_000 });
         return { dir, reached: () => fs.existsSync(drawing) };
       });
       assert.equal(status, 128 + os.constants.signals[signal]);
@@ -277,7 +269,7 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
 
 for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
   test(`${signal} while the command reads TLC's last output stops the check and writes nothing`, () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-late-"));
+    const tmp = tempDir("late");
     const java = path.join(tmp, "java.mjs");
     const tmpdir = path.join(tmp, "tmpdir");
     fs.mkdirSync(tmpdir);
@@ -315,7 +307,7 @@ spawn(process.execPath, ["-e", ${JSON.stringify(sendWhileRead)}, dot, command, $
 
 
 test("a view that ends the check while TLC runs stops TLC, and the command exits 2 and writes nothing", async () => {
-  const { java, pidFile } = sleepyJava(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-")));
+  const { java, pidFile } = sleepyJava(tempDir("fakes"));
   const r = run(path.join(corpus, "Login"), {
     java,
     view: writeView(
@@ -360,7 +352,7 @@ const contents = (p: string) => {
   for (const f of fs.readdirSync(p)) files[f] = read(path.join(p, f));
   return files;
 };
-const newPath = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-out-")), "out");
+const newPath = () => path.join(tempDir("out"), "out");
 
 for (const [what, make, words] of [
   [

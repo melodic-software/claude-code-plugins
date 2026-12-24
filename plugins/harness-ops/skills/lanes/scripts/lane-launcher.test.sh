@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh
+# test-scope: plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh plugins/harness-ops/skills/lanes/scripts/lib/lane-config.sh plugins/harness-ops/lib/plugin-data.sh
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/lane-launcher.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 export CLAUDE_PLUGIN_DATA="$TMP/harness-ops-test-data"
 
@@ -18,7 +18,10 @@ fail() {
   printf 'FAIL: [%d] %s\n      expected: %q\n      got:      %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
   FAILED=$((FAILED + 1))
 }
-assert_not_eq() { if [[ "$3" != "$2" ]]; then pass "$1"; else fail "$1" "anything but: $2" "$3"; fi; }
+path_state() { if [[ -e "$1" ]]; then echo present; else echo absent; fi; }
+
+DRY_CLAUDE="DRY-RUN: claude"
+STUB_SHA=deadbeefcafefeedfacefeeddeadbeefcafefeed
 
 REPO="$TMP/repo"
 mkdir -p "$REPO/.work/lanes"
@@ -65,37 +68,19 @@ CLAUDE_LOG="$TMP/claude.log"
 cat >"$STUB_BIN/claude" <<STUB
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$CLAUDE_LOG"
-# A test can drive the live \`claude agents --json\` path (no --agents-json):
-# STUB_CLAUDE_AGENTS_RC forces a non-zero exit (transient-failure simulation);
-# STUB_CLAUDE_AGENTS_JSON supplies the emitted array (default []).
 if [[ "\$1" == "agents" ]]; then
   [[ "\${STUB_CLAUDE_AGENTS_RC:-0}" != 0 ]] && exit "\$STUB_CLAUDE_AGENTS_RC"
   printf '%s\n' "\${STUB_CLAUDE_AGENTS_JSON:-[]}"
   exit 0
 fi
-# A test can force a failed \`claude stop\` via STUB_CLAUDE_STOP_RC to exercise
-# the stop-failure paths (no relaunch, non-zero exit).
 if [[ "\$1" == "stop" ]]; then exit "\${STUB_CLAUDE_STOP_RC:-0}"; fi
-# \`claude plugin test <dir>\` prints STUB_CLAUDE_PLUGIN_TEST_OUT (default: the
-# can-load message) and logs the directory it ran from and whether <dir> is empty.
 if [[ "\$1" == "plugin" && "\$2" == "test" ]]; then
   printf 'plugin-test cwd=%s dir-empty=%s\n' "\$PWD" "\$([[ -d "\$3" && -z "\$(ls -A "\$3")" ]] && echo yes || echo no)" >>"$CLAUDE_LOG"
-  # STUB_CLAUDE_PLUGIN_TEST_HANG=1 never answers, to prove the probe is bounded.
   [[ "\${STUB_CLAUDE_PLUGIN_TEST_HANG:-0}" == 1 ]] && exec sleep 60
   printf 'claude plugin test: %s\n' "\${STUB_CLAUDE_PLUGIN_TEST_OUT:-\$3: no hooks module to load; there is no hooks/hooks.json naming one in \"modules\"}"
   exit 1
 fi
-# \`claude plugin list --json\` prints STUB_CLAUDE_PLUGIN_LIST (default: none installed).
-if [[ "\$1" == "plugin" && "\$2" == "list" ]]; then
-  printf '%s\n' "\${STUB_CLAUDE_PLUGIN_LIST:-[]}"
-  exit 0
-fi
-# STUB_LOG_MARKER=1 logs the PLUGIN_PROFILES_SESSION each call inherits.
-[[ "\${STUB_LOG_MARKER:-0}" == 1 ]] && printf 'marker=%s for %s\n' "\${PLUGIN_PROFILES_SESSION-unset}" "\$*" >>"$CLAUDE_LOG"
-# A test can force a failed \`claude plugin marketplace update\` via
-# STUB_CLAUDE_UPDATE_RC to exercise the refresh-failure abort path.
 if [[ "\$1" == "plugin" ]]; then exit "\${STUB_CLAUDE_UPDATE_RC:-0}"; fi
-# STUB_CLAUDE_VERSION drives the ultracode version gate; the default clears it.
 if [[ "\$1" == "--version" ]]; then
   [[ "\${STUB_CLAUDE_VERSION_HANG:-0}" == 1 ]] && exec sleep 60
   printf '%s (Claude Code)\n' "\${STUB_CLAUDE_VERSION:-2.1.220}"
@@ -106,18 +91,6 @@ REAL_GIT="$(command -v git)"
 cat >"$STUB_BIN/git" <<STUB
 #!/usr/bin/env bash
 printf 'git %s\n' "\$*" >>"$CLAUDE_LOG"
-# A test can force a failed \`git pull\` via STUB_GIT_PULL_RC to exercise the
-# refresh-failure abort path. git is invoked for pull, rev-parse, and
-# hash-object here (repos are passed via --repo), so matching on those
-# subcommands is sufficient.
-#
-# hash-object delegates to the real git: the marker's repo key is a genuine
-# digest, and stubbing it would let a broken keying scheme pass. --show-toplevel
-# stands in for a real checkout (the fixture repos are plain directories, not
-# git repos) by echoing the -C directory; STUB_GIT_TOPLEVEL overrides it with a
-# different path, standing in for the canonicalization real git performs when
-# --repo names a symlink. STUB_GIT_REVPARSE_RC deliberately does NOT apply here:
-# an unresolvable HEAD says nothing about the working tree's location.
 case "\$*" in
 *pull*) exit "\${STUB_GIT_PULL_RC:-0}" ;;
 *hash-object*) exec "$REAL_GIT" "\$@" ;;
@@ -129,7 +102,7 @@ case "\$*" in
   ;;
 *rev-parse*)
   [[ "\${STUB_GIT_REVPARSE_RC:-0}" != 0 ]] && exit "\${STUB_GIT_REVPARSE_RC}"
-  printf '%s\n' "\${STUB_GIT_REVPARSE_SHA:-deadbeefcafefeedfacefeeddeadbeefcafefeed}"
+  printf '%s\n' "\${STUB_GIT_REVPARSE_SHA:-$STUB_SHA}"
   exit 0
   ;;
 esac
@@ -151,6 +124,8 @@ unset CLAUDE_CODE_EFFORT_LEVEL
 
 marker_repo_key() { printf '%s' "$1" | git -C "${2:-$REPO}" hash-object --stdin; }
 REPO_KEY="$(marker_repo_key "$REPO")"
+marker_file() { printf '%s/lanes/%s/%s-launch-commit' "$1" "${3:-$REPO_KEY}" "${2:-work}"; }
+read_marker() { cat "$(marker_file "$@")" 2>/dev/null; }
 
 run_launcher() { bash "$SCRIPT" --gate-arm-script "$ARM_STUB" "$@"; }
 
@@ -225,23 +200,16 @@ EOF
   chmod +x "$TMP/jqbin/jq"
 }
 
-install_jq_fail_stub 'group_by'
-out="$(PATH="$TMP/jqbin:$PATH" run_launcher status --repo "$REPO" --config "$TMP/valid-for-jq-fail.json" --agents-json "$AGENTS_EMPTY" 2>&1)"
-rc=$?
-assert_eq "a failed duplicate-names validation query exits 3" 3 "$rc"
-assert_contains "a failed duplicate-names validation query is named in the message" "$out" "validation query failed (duplicate lane names)"
-
-install_jq_fail_stub 'test("[/'
-out="$(PATH="$TMP/jqbin:$PATH" run_launcher status --repo "$REPO" --config "$TMP/valid-for-jq-fail.json" --agents-json "$AGENTS_EMPTY" 2>&1)"
-rc=$?
-assert_eq "a failed lane-name path-safety validation query exits 3" 3 "$rc"
-assert_contains "a failed lane-name path-safety validation query is named in the message" "$out" "validation query failed (lane name path safety)"
-
-install_jq_fail_stub '.key == "effort"'
-out="$(PATH="$TMP/jqbin:$PATH" run_launcher status --repo "$REPO" --config "$TMP/valid-for-jq-fail.json" --agents-json "$AGENTS_EMPTY" 2>&1)"
-rc=$?
-assert_eq "a failed lane field typing validation query exits 3" 3 "$rc"
-assert_contains "a failed lane field typing validation query is named in the message" "$out" "validation query failed (lane field typing)"
+for spec in 'group_by|duplicate-names|duplicate lane names' \
+  'test("[/|lane-name path-safety|lane name path safety' \
+  '.key == "effort"|lane field typing|lane field typing'; do
+  IFS='|' read -r needle label query <<<"$spec"
+  install_jq_fail_stub "$needle"
+  out="$(PATH="$TMP/jqbin:$PATH" run_launcher status --repo "$REPO" --config "$TMP/valid-for-jq-fail.json" --agents-json "$AGENTS_EMPTY" 2>&1)"
+  rc=$?
+  assert_eq "a failed $label validation query exits 3" 3 "$rc"
+  assert_contains "a failed $label validation query is named in the message" "$out" "validation query failed ($query)"
+done
 
 jq -n '{lanes: [{name: "work", prompt: "work.md", model: null, effort: "high"}]}' >"$TMP/nullmodel.json"
 out="$(run_launcher start --repo "$REPO" --config "$TMP/nullmodel.json" --agents-json "$AGENTS_EMPTY" --dry-run 2>&1)"
@@ -253,6 +221,15 @@ out="$(run_launcher status --repo "$REPO" --config "$CONFIG" --agents-json "$AGE
 assert_contains "status: work is running" "$out" "work"
 assert_contains "status: work shows sessionId" "$out" "sid-work-1"
 assert_contains "status: work state running" "$out" "running"
+mkdir -p "$TMP/crlf"
+cat >"$TMP/crlf/jq" <<STUB
+#!/usr/bin/env bash
+set -o pipefail
+"$(type -P jq)" "\$@" | awk '{ print \$0 "\\r" }'
+STUB
+chmod +x "$TMP/crlf/jq"
+crlf_out="$(PATH="$TMP/crlf:$PATH" run_launcher status --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_RUNNING" 2>&1)"
+assert_eq "status reads the same when jq ends each line with a carriage return" "$out" "$crlf_out"
 assert_contains "status: decide present" "$out" "decide"
 assert_contains "status: decide stopped" "$out" "stopped"
 assert_not_contains "status ignores non-lane sessions" "$out" "sid-other"
@@ -318,6 +295,7 @@ out2="$(run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGE
 assert_contains "--no-pull skips pull" "$out2" "skip git pull"
 assert_contains "--no-update skips update" "$out2" "skip plugin marketplace update"
 assert_contains "empty agents → all lanes start" "$out2" "claude --bg -n work"
+assert_not_contains "CLAUDE_CODE_EFFORT_LEVEL: no warning when the variable is unset" "$out2" "CLAUDE_CODE_EFFORT_LEVEL"
 
 out="$(run_launcher restart work --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_RUNNING" --dry-run 2>&1)"
 assert_contains "restart stops running work" "$out" "stop work (sid-work-1)"
@@ -333,7 +311,9 @@ assert_not_contains "stop never targets a non-lane session" "$log" "sid-other"
 
 : >"$CLAUDE_LOG"
 out="$(run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_EMPTY" 2>&1)"
+rc=$?
 log="$(cat "$CLAUDE_LOG")"
+assert_eq "all-lanes-ok start exits 0" 0 "$rc"
 assert_contains "start really pulls the repo" "$log" "git -C $REPO pull --ff-only"
 assert_contains "start really updates the marketplace" "$log" "plugin marketplace update"
 assert_contains "start really launches work with model+effort" "$log" "--bg -n work --permission-mode auto --model opus --effort high"
@@ -397,8 +377,6 @@ assert_contains "CLAUDE_CODE_EFFORT_LEVEL: the warning says lane levels and agen
 assert_contains "CLAUDE_CODE_EFFORT_LEVEL: the lanes still launch" "$out" "claude --bg -n decide --permission-mode auto --effort high"
 out="$(CLAUDE_CODE_EFFORT_LEVEL=low run_launcher restart --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_RUNNING" --dry-run --no-pull --no-update 2>&1)"
 assert_eq "CLAUDE_CODE_EFFORT_LEVEL: restart warns once" 1 "$(grep -c 'CLAUDE_CODE_EFFORT_LEVEL=low is set' <<<"$out")"
-out="$(run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_EMPTY" --dry-run --no-pull --no-update 2>&1)"
-assert_not_contains "CLAUDE_CODE_EFFORT_LEVEL: no warning when the variable is unset" "$out" "CLAUDE_CODE_EFFORT_LEVEL"
 
 cat >"$TMP/ultra.json" <<'JSON'
 { "prompt_dir": ".work/lanes",
@@ -462,9 +440,6 @@ assert_eq "--agents-json followed by a flag rejected (exit 3)" 3 "$rc"
 out="$(run_launcher start --repo "$REPO" --config "$TMP/badprompt.json" --agents-json "$AGENTS_EMPTY" 2>&1)"
 rc=$?
 assert_eq "partial launch failure exits non-zero" 1 "$rc"
-out="$(run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_EMPTY" 2>&1)"
-rc=$?
-assert_eq "all-lanes-ok start exits 0" 0 "$rc"
 
 : >"$CLAUDE_LOG"
 out="$(STUB_CLAUDE_STOP_RC=1 run_launcher restart work --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_RUNNING" 2>&1)"
@@ -574,47 +549,44 @@ DATA_DIR="$TMP/data"
 out="$(run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_EMPTY" --data-dir "$DATA_DIR" 2>&1)"
 rc=$?
 assert_eq "marker: start with all lanes launching exits 0" 0 "$rc"
-marker="$(cat "$DATA_DIR/lanes/$REPO_KEY/work-launch-commit" 2>/dev/null)"
-assert_eq "marker: work marker holds the stubbed HEAD sha" "deadbeefcafefeedfacefeeddeadbeefcafefeed" "$marker"
-marker="$(cat "$DATA_DIR/lanes/$REPO_KEY/babysit-launch-commit" 2>/dev/null)"
-assert_eq "marker: babysit marker holds the stubbed HEAD sha" "deadbeefcafefeedfacefeeddeadbeefcafefeed" "$marker"
+marker="$(read_marker "$DATA_DIR")"
+assert_eq "marker: work marker holds the stubbed HEAD sha" "$STUB_SHA" "$marker"
+marker="$(read_marker "$DATA_DIR" babysit)"
+assert_eq "marker: babysit marker holds the stubbed HEAD sha" "$STUB_SHA" "$marker"
 
 DATA_DIR2="$TMP/data2"
 mkdir -p "$DATA_DIR2/lanes/$REPO_KEY"
-printf 'pre-existing-sha\n' >"$DATA_DIR2/lanes/$REPO_KEY/work-launch-commit"
+printf 'pre-existing-sha\n' >"$(marker_file "$DATA_DIR2")"
 out="$(run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_RUNNING" --data-dir "$DATA_DIR2" 2>&1)"
-marker="$(cat "$DATA_DIR2/lanes/$REPO_KEY/work-launch-commit" 2>/dev/null)"
+marker="$(read_marker "$DATA_DIR2")"
 assert_eq "marker: skipped (already-running) lane keeps its existing marker" "pre-existing-sha" "$marker"
-marker="$(cat "$DATA_DIR2/lanes/$REPO_KEY/babysit-launch-commit" 2>/dev/null)"
-assert_eq "marker: a lane that DID launch this run still gets one" "deadbeefcafefeedfacefeeddeadbeefcafefeed" "$marker"
+marker="$(read_marker "$DATA_DIR2" babysit)"
+assert_eq "marker: a lane that DID launch this run still gets one" "$STUB_SHA" "$marker"
 
 DATA_DIR3="$TMP/data3"
 out="$(run_launcher restart work --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_RUNNING" --data-dir "$DATA_DIR3" 2>&1)"
-marker="$(cat "$DATA_DIR3/lanes/$REPO_KEY/work-launch-commit" 2>/dev/null)"
-assert_eq "marker: restart records the marker for the relaunched lane" "deadbeefcafefeedfacefeeddeadbeefcafefeed" "$marker"
+marker="$(read_marker "$DATA_DIR3")"
+assert_eq "marker: restart records the marker for the relaunched lane" "$STUB_SHA" "$marker"
 
 DATA_DIR4="$TMP/data4"
 out="$(run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_EMPTY" --data-dir "$DATA_DIR4" --dry-run 2>&1)"
-assert_contains "marker: dry-run previews the marker write" "$out" "DRY-RUN: write launch-commit marker $DATA_DIR4/lanes/$REPO_KEY/work-launch-commit <- deadbeefcafefeedfacefeeddeadbeefcafefeed"
-if [[ -e "$DATA_DIR4/lanes/$REPO_KEY/work-launch-commit" ]]; then notwritten=1; else notwritten=0; fi
-assert_eq "marker: dry-run writes no file" 0 "$notwritten"
+assert_contains "marker: dry-run previews the marker write" "$out" "DRY-RUN: write launch-commit marker $DATA_DIR4/lanes/$REPO_KEY/work-launch-commit <- $STUB_SHA"
+assert_eq "marker: dry-run writes no file" absent "$(path_state "$(marker_file "$DATA_DIR4")")"
 
 DATA_DIR5="$TMP/data5"
 out="$(STUB_GIT_REVPARSE_RC=1 run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_EMPTY" --data-dir "$DATA_DIR5" 2>&1)"
 rc=$?
 assert_eq "marker: unresolvable HEAD still exits 0 (best-effort)" 0 "$rc"
 assert_contains "marker: unresolvable HEAD warns on skip" "$out" "launch-commit marker skipped"
-if [[ -e "$DATA_DIR5/lanes/$REPO_KEY/work-launch-commit" ]]; then notwritten=1; else notwritten=0; fi
-assert_eq "marker: unresolvable HEAD writes no file" 0 "$notwritten"
+assert_eq "marker: unresolvable HEAD writes no file" absent "$(path_state "$(marker_file "$DATA_DIR5")")"
 
 DATA_DIR5B="$TMP/data5b"
 mkdir -p "$DATA_DIR5B/lanes/$REPO_KEY"
-printf 'previouslaunchsha\n' >"$DATA_DIR5B/lanes/$REPO_KEY/work-launch-commit"
+printf 'previouslaunchsha\n' >"$(marker_file "$DATA_DIR5B")"
 out="$(STUB_GIT_REVPARSE_RC=1 run_launcher restart work --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_RUNNING" --data-dir "$DATA_DIR5B" 2>&1)"
 rc=$?
 assert_eq "marker: unrecordable relaunch still exits 0 (best-effort)" 0 "$rc"
-if [[ -e "$DATA_DIR5B/lanes/$REPO_KEY/work-launch-commit" ]]; then stale=1; else stale=0; fi
-assert_eq "marker: unrecordable relaunch invalidates the previous launch's marker" 0 "$stale"
+assert_eq "marker: unrecordable relaunch invalidates the previous launch's marker" absent "$(path_state "$(marker_file "$DATA_DIR5B")")"
 assert_contains "marker: invalidation is announced on stderr" "$out" "removed the previous launch's marker"
 
 DATA_DIR5C="$TMP/data5c"
@@ -626,21 +598,21 @@ assert_contains "marker: failed write warns" "$out" "launch-commit marker write 
 
 DATA_DIR5D="$TMP/data5d"
 mkdir -p "$DATA_DIR5D/lanes/$REPO_KEY"
-printf 'previouslaunchsha\n' >"$DATA_DIR5D/lanes/$REPO_KEY/work-launch-commit"
+printf 'previouslaunchsha\n' >"$(marker_file "$DATA_DIR5D")"
 out="$(STUB_GIT_REVPARSE_RC=1 run_launcher restart work --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_RUNNING" --data-dir "$DATA_DIR5D" --dry-run 2>&1)"
-marker="$(cat "$DATA_DIR5D/lanes/$REPO_KEY/work-launch-commit" 2>/dev/null)"
+marker="$(read_marker "$DATA_DIR5D")"
 assert_eq "marker: dry-run leaves an existing marker untouched" "previouslaunchsha" "$marker"
 
 DATA_DIR6="$TMP/harness-ops-data6"
 out="$(CLAUDE_PLUGIN_DATA="$DATA_DIR6" run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_EMPTY" 2>&1)"
-marker="$(cat "$DATA_DIR6/lanes/$REPO_KEY/work-launch-commit" 2>/dev/null)"
-assert_eq "marker: falls back to \$CLAUDE_PLUGIN_DATA when --data-dir is unset" "deadbeefcafefeedfacefeeddeadbeefcafefeed" "$marker"
+marker="$(read_marker "$DATA_DIR6")"
+assert_eq "marker: falls back to \$CLAUDE_PLUGIN_DATA when --data-dir is unset" "$STUB_SHA" "$marker"
 
 FOREIGN7="$TMP/codex-openai-codex"
 out="$(HOME="$TMP/home7" CLAUDE_PLUGIN_DATA="$FOREIGN7" run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "marker: a foreign CLAUDE_PLUGIN_DATA gets no marker" "absent" "$([[ -e "$FOREIGN7" ]] && echo present || echo absent)"
-marker="$(cat "$TMP/home7/.claude/plugins/data/harness-ops/lanes/$REPO_KEY/work-launch-commit" 2>/dev/null)"
-assert_eq "marker: a foreign CLAUDE_PLUGIN_DATA falls back to the home data dir" "deadbeefcafefeedfacefeeddeadbeefcafefeed" "$marker"
+assert_eq "marker: a foreign CLAUDE_PLUGIN_DATA gets no marker" "absent" "$(path_state "$FOREIGN7")"
+marker="$(read_marker "$TMP/home7/.claude/plugins/data/harness-ops")"
+assert_eq "marker: a foreign CLAUDE_PLUGIN_DATA falls back to the home data dir" "$STUB_SHA" "$marker"
 
 REPO_B="$TMP/repo-b"
 mkdir -p "$REPO_B/.work/lanes"
@@ -649,25 +621,24 @@ cp "$REPO/.work/lanes/work.md" "$REPO/.work/lanes/babysit.md" "$REPO/.work/lanes
 REPO_B_KEY="$(marker_repo_key "$REPO_B")"
 DATA_DIR7="$TMP/data7"
 mkdir -p "$DATA_DIR7/lanes/$REPO_KEY"
-printf 'repo-a-sha\n' >"$DATA_DIR7/lanes/$REPO_KEY/work-launch-commit"
+printf 'repo-a-sha\n' >"$(marker_file "$DATA_DIR7")"
 out="$(run_launcher start --repo "$REPO_B" --config "$REPO_B/.work/lanes/lanes.json" --agents-json "$AGENTS_EMPTY" --data-dir "$DATA_DIR7" 2>&1)"
-marker="$(cat "$DATA_DIR7/lanes/$REPO_KEY/work-launch-commit" 2>/dev/null)"
+marker="$(read_marker "$DATA_DIR7")"
 assert_eq "marker: launching 'work' in another repo leaves repo A's marker intact" "repo-a-sha" "$marker"
-marker="$(cat "$DATA_DIR7/lanes/$REPO_B_KEY/work-launch-commit" 2>/dev/null)"
-assert_eq "marker: the other repo gets its own namespaced marker" "deadbeefcafefeedfacefeeddeadbeefcafefeed" "$marker"
+marker="$(read_marker "$DATA_DIR7" work "$REPO_B_KEY")"
+assert_eq "marker: the other repo gets its own namespaced marker" "$STUB_SHA" "$marker"
 
-fold_key_a="$(printf '%s' "$TMP/repos/foo-bar" | git hash-object --stdin)"
-fold_key_b="$(printf '%s' "$TMP/repos/foo/bar" | git hash-object --stdin)"
-assert_not_eq "marker: repo key does not collide across fold-equivalent paths" \
-  "$fold_key_a" "$fold_key_b"
+for top in foo-bar foo/bar; do
+  STUB_GIT_TOPLEVEL="$TMP/repos/$top" run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_EMPTY" --data-dir "$TMP/data-fold" >/dev/null 2>&1
+done
+assert_eq "marker: repo key does not collide across fold-equivalent paths" 2 "$(find "$TMP/data-fold/lanes" -name work-launch-commit | grep -c '')"
 
 DATA_DIR8="$TMP/data8"
 CANONICAL="$TMP/canonical-repo"
 out="$(STUB_GIT_TOPLEVEL="$CANONICAL" run_launcher start --repo "$REPO" --config "$CONFIG" --agents-json "$AGENTS_EMPTY" --data-dir "$DATA_DIR8" 2>&1)"
-marker="$(cat "$DATA_DIR8/lanes/$(marker_repo_key "$CANONICAL")/work-launch-commit" 2>/dev/null)"
-assert_eq "marker: keys on git's canonical toplevel, not the --repo argument" "deadbeefcafefeedfacefeeddeadbeefcafefeed" "$marker"
-if [[ -e "$DATA_DIR8/lanes/$REPO_KEY/work-launch-commit" ]]; then usedarg=1; else usedarg=0; fi
-assert_eq "marker: nothing is written under the un-canonicalized --repo key" 0 "$usedarg"
+marker="$(read_marker "$DATA_DIR8" work "$(marker_repo_key "$CANONICAL")")"
+assert_eq "marker: keys on git's canonical toplevel, not the --repo argument" "$STUB_SHA" "$marker"
+assert_eq "marker: nothing is written under the un-canonicalized --repo key" absent "$(path_state "$(marker_file "$DATA_DIR8")")"
 
 SHA256_REPO="$TMP/sha256-repo"
 if "$REAL_GIT" init --object-format=sha256 -q "$SHA256_REPO" 2>/dev/null; then
@@ -681,11 +652,10 @@ JSON
     --agents-json "$AGENTS_EMPTY" --data-dir "$DATA_DIR9" --no-pull --no-update 2>&1)"
   sha256_key="$(marker_repo_key "$SHA256_REPO" "$SHA256_REPO")"
   assert_eq "marker: a SHA-256 repo yields a 64-character key" 64 "${#sha256_key}"
-  marker="$(cat "$DATA_DIR9/lanes/$sha256_key/work-launch-commit" 2>/dev/null)"
-  assert_eq "marker: written under the TARGET repo's object-format key" "deadbeefcafefeedfacefeeddeadbeefcafefeed" "$marker"
-  sha1_key="$(printf '%s' "$SHA256_REPO" | git -C "$REPO" hash-object --stdin)"
-  if [[ -e "$DATA_DIR9/lanes/$sha1_key/work-launch-commit" ]]; then wrongfmt=1; else wrongfmt=0; fi
-  assert_eq "marker: nothing is written under the caller-format key" 0 "$wrongfmt"
+  marker="$(read_marker "$DATA_DIR9" work "$sha256_key")"
+  assert_eq "marker: written under the TARGET repo's object-format key" "$STUB_SHA" "$marker"
+  sha1_key="$(marker_repo_key "$SHA256_REPO")"
+  assert_eq "marker: nothing is written under the caller-format key" absent "$(path_state "$(marker_file "$DATA_DIR9" work "$sha1_key")")"
 else
   printf 'SKIP: git cannot create a SHA-256 repository here — object-format keying unverified\n' >&2
 fi
@@ -703,7 +673,7 @@ assert_contains "arm: launched settings carry lane_stop_gate_arm_id" "$log" "lan
 armed_id="$(printf '%s' "$armlog" | sed -n 's/.*--id \([A-Za-z0-9_-]*\).*/\1/p' | head -n 1)"
 settings_id="$(printf '%s\n' "$log" | grep -o 'lane_stop_gate_arm_id[^,}]*' | sed 's/.*://; s/"//g' | head -n 1)"
 assert_eq "arm: the id the helper armed is the id the session receives" "$armed_id" "$settings_id"
-assert_not_eq "arm: the id is non-empty" "" "$armed_id"
+assert_ne "arm: the id is non-empty" "" "$armed_id"
 
 gate_calls="$(grep -c -- '--id' "$ARM_LOG" 2>/dev/null || true)"
 assert_eq "arm: only the gate-requesting lane arms (one helper call)" 1 "$gate_calls"
@@ -829,8 +799,8 @@ assert_not_contains "arm: restart does not stop the healthy lane over a missing 
 STAGE="$TMP/stage"
 LAUNCHER_STAGED="$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/skills/lanes/scripts/lane-launcher.sh"
 mkdir -p "$(dirname "$LAUNCHER_STAGED")" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib"
-cp "$SCRIPT" "$LAUNCHER_STAGED"
-cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib/"
+cp -R "$SCRIPT" "$SCRIPT_DIR/lib" "$(dirname "$LAUNCHER_STAGED")/"
+cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "${SCRIPT_DIR%/*/*/*}/lib/plugin-data.sh" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib/"
 MULTI_ARM_LOG="$TMP/arm-multi.log"
 for mkt in mkt-a mkt-b; do
   helper="$STAGE/plugins/cache/$mkt/autonomy/1.0.0/hooks/lane-stop-gate-arm.sh"
@@ -862,7 +832,7 @@ JSON
 printf 'You are the work lane.\n' >"$HOME_REPO/.work/lanes/work.md"
 : >"$CLAUDE_LOG"
 out="$(run_launcher start --repo "$HOME_REPO" --agents-json "$AGENTS_EMPTY" --data-dir "$TMP/data-home" --dry-run 2>&1)"
-assert_contains "default config resolves to .work/lanes/lanes.json" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work"
+assert_contains "default config resolves to .work/lanes/lanes.json" "$out" "$DRY_CLAUDE --bg -n work"
 assert_contains "default prompt_dir resolves to .work/lanes" "$out" "$HOME_REPO/.work/lanes/work.md"
 assert_not_contains "the lanes/ home emits no deprecation warning" "$out" "pre-move lane config"
 
@@ -873,7 +843,7 @@ cat >"$OLD_REPO/.work/lanes.json" <<'JSON'
 JSON
 printf 'You are the work lane.\n' >"$OLD_REPO/.work/work.md"
 out="$(run_launcher start --repo "$OLD_REPO" --agents-json "$AGENTS_EMPTY" --data-dir "$TMP/data-old" --dry-run 2>&1)"
-assert_contains "pre-move config is read rather than failing the run" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work"
+assert_contains "pre-move config is read rather than failing the run" "$out" "$DRY_CLAUDE --bg -n work"
 assert_contains "pre-move config warns about the move" "$out" "reading the pre-move lane config"
 assert_contains "the warning names the destination" "$out" "$OLD_REPO/.work/lanes/"
 assert_contains "a pre-move config keeps the pre-move prompt_dir default" "$out" "$OLD_REPO/.work/work.md"
@@ -889,7 +859,7 @@ JSON
 printf 'You are the work lane.\n' >"$BOTH_REPO/.work/lanes/work.md"
 printf 'stale\n' >"$BOTH_REPO/.work/stale.md"
 out="$(run_launcher start --repo "$BOTH_REPO" --agents-json "$AGENTS_EMPTY" --data-dir "$TMP/data-both" --dry-run 2>&1)"
-assert_contains "with both present the lanes/ home wins" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work"
+assert_contains "with both present the lanes/ home wins" "$out" "$DRY_CLAUDE --bg -n work"
 assert_not_contains "the leftover pre-move config is not read" "$out" "-n stale"
 assert_not_contains "no warning when the lanes/ home exists" "$out" "pre-move lane config"
 
@@ -1028,7 +998,7 @@ printf '{}\n' >"$ET_TELEMETRY_NONE"
 
 TRUSTED_DIR="$TMP/trusted-launcher/skills/lanes/scripts"
 mkdir -p "$TRUSTED_DIR" "$TMP/trusted-launcher/lib"
-cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "$TMP/trusted-launcher/lib/"
+cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "${SCRIPT_DIR%/*/*/*}/lib/plugin-data.sh" "$TMP/trusted-launcher/lib/"
 cp -R "$SCRIPT_DIR/lib" "$TRUSTED_DIR/lib"
 sed -e 's/^ET_TRUSTED_STAGES=""$/ET_TRUSTED_STAGES="fixture:trusted"/' \
   -e 's/^origin_url_rewritten() {$/origin_url_rewritten() { return 1; }\
@@ -1072,7 +1042,7 @@ et_run_trusted() {
 }
 et_origin_local
 ET_DATA="$TMP/et-data"
-ET_KEY="$(printf '%s' "$(git -C "$ET_REPO" rev-parse --show-toplevel)" | git -C "$ET_REPO" hash-object --stdin)"
+ET_KEY="$(marker_repo_key "$(git -C "$ET_REPO" rev-parse --show-toplevel)" "$ET_REPO")"
 ET_WT="$ET_DATA/lanes/$ET_KEY/worktrees/work"
 
 et_publish $'default: local-worktree\nskill:\n  fixture:\n    trusted: cloud-session'
@@ -1084,7 +1054,7 @@ assert_contains "the default branch is fetched first" "$out" "DRY-RUN: git -C $(
 assert_contains "the commit the file was read at is printed" "$out" "read docs/conventions/execution-target.yaml at origin/main $ET_SHA_NOW"
 assert_contains "skill.fixture.trusted supplies the value" "$out" "execution target cloud-session (skill.fixture.trusted)"
 assert_contains "the cloud launch runs from a linked worktree at the fetched SHA" "$out" "worktree add --quiet --detach $(printf '%q' "$ET_WT") $ET_SHA_NOW"
-assert_contains "a cloud-session lane prints a claude --cloud line" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --cloud"
+assert_contains "a cloud-session lane prints a claude --cloud line" "$out" "$DRY_CLAUDE --cloud"
 assert_contains "the cloud prompt opens with the stage-start probe" "$out" 'stage-start\ probe\ preamble'
 assert_not_contains "a cloud-session lane does not also launch locally" "$out" "claude --bg"
 
@@ -1097,21 +1067,20 @@ et_publish 'default: local-background'
 out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "default supplies local-background" "$out" "execution target local-background (default)"
 assert_contains "local-background launches from the linked worktree" "$out" "DRY-RUN: cd $(printf '%q' "$ET_WT")"
-assert_contains "local-background is claude --bg -n <name> --permission-mode auto" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work --permission-mode auto"
+assert_contains "local-background is claude --bg -n <name> --permission-mode auto" "$out" "$DRY_CLAUDE --bg -n work --permission-mode auto"
 assert_contains "a local-background lane reads mods unknown, naming its host" "$out" "mods: unknown (the launcher probes the repo checkout on this machine; this lane runs on local-background)"
 out="$(et_run status 2>&1)"
 assert_contains "status names a local-background lane's host in its mods line" "$out" "mods: unknown (the launcher probes the repo checkout on this machine; this lane runs on local-background)"
 assert_not_contains "status does not fetch the policy" "$out" "git fetch origin"
-cat >"$TMP/et-agents-work-running.json" <<'JSON'
+ET_AGENTS_RUNNING="$TMP/et-agents-running.json"
+cat >"$ET_AGENTS_RUNNING" <<'JSON'
 [ { "pid": 1, "cwd": "/r", "kind": "background", "startedAt": 1, "sessionId": "sid-et", "name": "work", "status": "idle" } ]
 JSON
-out="$(et_run start --agents-json "$TMP/et-agents-work-running.json" --data-dir "$ET_DATA" --dry-run 2>&1)"
+out="$(et_run start --agents-json "$ET_AGENTS_RUNNING" --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "a running local-background lane skipped by start names its host" "$out" "mods: unknown (the launcher probes the repo checkout on this machine; this lane runs on local-background)"
 et_lanes work-items:work-loop '{"settings":{"disableAllHooks":true}}'
 out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "an overlay disableAllHooks reads off on a non-local host" "$out" "mods: off (disableAllHooks in the lane's --settings)"
-et_lanes work-items:work-loop
-
 et_cloud_lane
 for v in cloud-routine cloud-project; do
   et_publish "default: $v"
@@ -1123,15 +1092,14 @@ for v in cloud-routine cloud-project; do
   assert_not_contains "$v launches no cloud session" "$out" "claude --cloud"
   assert_contains "$v prints a mods line naming its host" "$out" "mods: unknown (the launcher probes the repo checkout on this machine; this lane runs on $v)"
 done
-cat >"$TMP/et-agents-running.json" <<'JSON'
-[ { "pid": 1, "cwd": "/r", "kind": "background", "startedAt": 1, "sessionId": "sid-et", "name": "work", "status": "idle" } ]
-JSON
-out="$(et_run_trusted restart --agents-json "$TMP/et-agents-running.json" --data-dir "$ET_DATA" --dry-run 2>&1)"
+out="$(et_run_trusted restart --agents-json "$ET_AGENTS_RUNNING" --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "restart to cloud-project prints its setup steps" "$out" "cloud-project is set by default"
 assert_not_contains "restart to cloud-project does not stop the running lane" "$out" "claude stop"
 
 et_publish $'default: cloud-project\nclass:\n  untrusted-provenance: cloud-routine'
-for lane in work-items:triage ""; do
+for spec in 'work-items:triage|cloud-routine|[N1] the triage lane resolved a routine first' \
+  '|cloud-project|[N1] a lane with no stage resolved a project first'; do
+  IFS='|' read -r lane refused refusal_label <<<"$spec"
   et_lanes "$lane"
   out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
   rc=$?
@@ -1139,18 +1107,13 @@ for lane in work-items:triage ""; do
   assert_eq "[N1] $label placed on a routine or project exits 1" 1 "$rc"
   assert_not_contains "[N1] $label gets no setup steps" "$out" "the launcher starts nothing for it"
   assert_contains "[N1] $label is skipped with the attend-queue message" "$out" "Nothing was filed; escalate it through /work-items:attend-queue"
+  assert_contains "$refusal_label" "$out" "$refused refused"
 done
-et_lanes work-items:triage
-out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
-assert_contains "[N1] the triage lane resolved a routine first" "$out" "cloud-routine refused"
-et_lanes ""
-out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
-assert_contains "[N1] a lane with no stage resolved a project first" "$out" "cloud-project refused"
-out="$(et_run restart --agents-json "$TMP/et-agents-running.json" --data-dir "$ET_DATA" --dry-run 2>&1)"
+out="$(et_run restart --agents-json "$ET_AGENTS_RUNNING" --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_not_contains "[N1] restart of a skipped lane does not stop the running session" "$out" "claude stop"
 et_publish 'default: cloud-session'
 et_lanes work-items:triage
-out="$(et_run restart --agents-json "$TMP/et-agents-running.json" --data-dir "$ET_DATA" --dry-run 2>&1)"
+out="$(et_run restart --agents-json "$ET_AGENTS_RUNNING" --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "[P4] restart of an untrusted cloud-session lane is skipped" "$out" "cloud-session refused"
 assert_not_contains "[P4] restart of an untrusted cloud-session lane does not stop the running session" "$out" "claude stop"
 et_lanes work-items:work-loop
@@ -1158,18 +1121,17 @@ et_lanes work-items:work-loop
 et_publish ""
 out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "an absent file is reported with the SHA read" "$out" "docs/conventions/execution-target.yaml absent at origin/main $ET_SHA_NOW"
-assert_contains "an absent file keeps today's launch" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work --permission-mode auto"
-# shellcheck disable=SC2016 # the literal $(...) is the fixture.
+assert_contains "an absent file keeps today's launch" "$out" "$DRY_CLAUDE --bg -n work --permission-mode auto"
 et_publish 'default: "$(touch PWNED_VALUE)"'
 out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "an unknown value names the file and the SHA it was read at" "$out" "at default in docs/conventions/execution-target.yaml at origin/main $ET_SHA_NOW; local-worktree"
-assert_contains "an unknown value keeps today's launch" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work --permission-mode auto"
+assert_contains "an unknown value keeps today's launch" "$out" "$DRY_CLAUDE --bg -n work --permission-mode auto"
 out="$(et_run status 2>&1)"
 assert_contains "status reports an unknown value with the ref and SHA it read" "$out" "at default in docs/conventions/execution-target.yaml at origin/HEAD $ET_SHA_NOW; local-worktree"
 et_publish $'default: [unclosed'
 out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "a file the parser rejects is reported" "$out" "does not parse"
-assert_contains "a file the parser rejects keeps today's launch" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work --permission-mode auto"
+assert_contains "a file the parser rejects keeps today's launch" "$out" "$DRY_CLAUDE --bg -n work --permission-mode auto"
 
 et_publish 'default: local-worktree'
 printf 'default: cloud-session\n' >"$ET_REPO/docs/conventions/execution-target.yaml"
@@ -1217,7 +1179,6 @@ assert_not_contains "[fix 2] the foreign telemetry.repo lane gets no claude --cl
 
 ET_TELEMETRY_FB="$TMP/et-telemetry-fallback.json"
 ET_TELEMETRY_SPOOF="$TMP/et-telemetry-spoof.json"
-# shellcheck disable=SC2016 # the literal $(...) is the fixture.
 fb_body='<!-- harness-ops:lane-telemetry marker=fixture:trusted -->
 ```json
 {"restart_request": null, "execution_target_fallback": {"reason": "$(touch PWNED_BODY)", "at": "2026-10-04T00:00:00Z"}}
@@ -1228,7 +1189,7 @@ jq -n --arg b "$fb_body" '{work: [{body: $b, user: {login: "intruder"}}]}' >"$ET
 et_cloud_lane
 out="$(et_run_trusted start --data-dir "$ET_DATA" --dry-run --telemetry-json "$ET_TELEMETRY_SPOOF" 2>&1)"
 assert_not_contains "[fix 3] a fallback from another author changes nothing" "$out" "telemetry carries an execution-target fallback"
-assert_contains "[fix 3] the lane still goes to the cloud" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --cloud"
+assert_contains "[fix 3] the lane still goes to the cloud" "$out" "$DRY_CLAUDE --cloud"
 et_lanes fixture:trusted
 out="$(et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "[fix 3] a cloud lane without telemetry.issue is refused" "$out" "the lane has no numeric telemetry.issue"
@@ -1253,7 +1214,7 @@ assert_eq "[fix 4] a triage lane is skipped when the policy read is refused" 1 "
 assert_not_contains "[fix 4] the skipped triage lane launches nothing" "$out" "claude --"
 et_lanes work-items:work-loop
 out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
-assert_contains "[fix 4] other lanes launch local-worktree when the policy read is refused" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work --permission-mode auto"
+assert_contains "[fix 4] other lanes launch local-worktree when the policy read is refused" "$out" "$DRY_CLAUDE --bg -n work --permission-mode auto"
 git -C "$ET_REPO" remote set-head origin main >/dev/null 2>&1
 
 et_publish 'default: cloud-session'
@@ -1270,7 +1231,7 @@ et_origin_github
 out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "[N2] an insteadOf rule rewriting origin refuses the policy read" "$out" "origin's URL is rewritten by a url.*.insteadOf rule"
 assert_not_contains "[N2] the rewritten origin's policy is not read" "$out" "read docs/conventions/execution-target.yaml"
-assert_contains "[N2] the lane launches local-worktree" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work --permission-mode auto"
+assert_contains "[N2] the lane launches local-worktree" "$out" "$DRY_CLAUDE --bg -n work --permission-mode auto"
 et_origin_local
 git -C "$ET_REPO" config --add remote.origin.url https://github.com/acme/elsewhere.git
 out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
@@ -1297,24 +1258,19 @@ assert_contains "[N5] --telemetry-json warns that the read is a local file" "$ou
 out="$(STUB_GH_INSTALLATIONS='{"installations":[{"id":9,"app_slug":"other-app","repository_selection":"all","account":{"login":"acme"}}]}' \
   et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "no Claude GitHub App refuses the cloud launch" "$out" "cloud-session refused (no Claude GitHub App installation"
-assert_contains "the refused trusted lane launches local-worktree" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work --permission-mode auto"
+assert_contains "the refused trusted lane launches local-worktree" "$out" "$DRY_CLAUDE --bg -n work --permission-mode auto"
 assert_not_contains "the refused lane prints no claude --cloud line" "$out" "claude --cloud"
 out="$(STUB_GH_INSTALLATIONS='{"installations":[{"id":9,"app_slug":"claude","repository_selection":"selected","account":{"login":"acme"}}]}' \
   STUB_GH_REPOS='{"repositories":[{"full_name":"acme/other"}]}' et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "an installation selecting other repositories does not cover this one" "$out" "cloud-session refused (no Claude GitHub App"
 out="$(STUB_GH_INSTALLATIONS='{"installations":[{"id":9,"app_slug":"claude","repository_selection":"selected","account":{"login":"acme"}}]}' \
   STUB_GH_REPOS='{"repositories":[{"full_name":"Acme/Widgets"}]}' et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
-assert_contains "an installation selecting this repository covers it" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --cloud"
-et_lanes fixture:trusted '{"telemetry":{"issue":5},"profile":"focus"}'
-out="$(et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
-assert_contains "a cloud-session lane says its profile is not applied" "$out" "cannot carry a settings file, so profile 'focus' was not applied"
-assert_contains "the profiled cloud lane still goes to the cloud" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --cloud"
-et_cloud_lane
+assert_contains "an installation selecting this repository covers it" "$out" "$DRY_CLAUDE --cloud"
 out="$(STUB_GH_INSTALL_RC=1 et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "a failed installations read refuses the cloud launch" "$out" "cloud-session refused (no Claude GitHub App"
 out="$(ET_PATH="$TMP/cool/bin:$ET_PATH" run_under_gh_cool_down "$TMP/cool" et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "a live GitHub cool-down refuses the cloud launch" "$out" "cloud-session refused (lane telemetry could not be read: the gh-authenticated login could not be read"
-assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent "$([[ -e "$TMP/cool/gh-called" ]] && echo present || echo absent)"
+assert_eq "a live GitHub cool-down: gh goes through lib/gh.sh and is not called" absent "$(path_state "$TMP/cool/gh-called")"
 
 et_lanes fixture:trusted '{"telemetry":{"issue":5},"settings":{"pluginConfigs":{"autonomy@m":{"options":{"lane_stop_gate_enabled":true}}}}}'
 out="$(et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
@@ -1326,19 +1282,19 @@ git -C "$ET_REPO" worktree add -q --detach "$ET_WT" HEAD
 printf 'scratch\n' >"$ET_WT/untracked.txt"
 out="$(et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "a dirty linked worktree refuses the cloud launch" "$out" "cloud-session refused (no clean linked worktree"
-assert_contains "the dirty-worktree refusal launches local-worktree" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work"
+assert_contains "the dirty-worktree refusal launches local-worktree" "$out" "$DRY_CLAUDE --bg -n work"
 rm -f "$ET_WT/untracked.txt"
 out="$(et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "a clean existing linked worktree is moved to the fetched SHA" "$out" "checkout --quiet --detach $ET_SHA_NOW"
 
 out="$(et_run_trusted start --data-dir "$ET_DATA" --dry-run --telemetry-json "$ET_TELEMETRY_FB" 2>&1)"
 assert_contains "a telemetry fallback marker launches local-worktree" "$out" "telemetry carries an execution-target fallback; this launch runs local-worktree"
-assert_contains "the fallback launch is today's local launch" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --bg -n work --permission-mode auto"
+assert_contains "the fallback launch is today's local launch" "$out" "$DRY_CLAUDE --bg -n work --permission-mode auto"
 : >"$CLAUDE_LOG"
 out="$(et_run_trusted start --data-dir "$ET_DATA" --telemetry-json "$ET_TELEMETRY_FB" 2>&1)"
 assert_contains "a real fallback launch runs claude --bg" "$(cat "$CLAUDE_LOG")" "--bg -n work --permission-mode auto"
 out="$(et_run_trusted start --data-dir "$ET_DATA" --dry-run --telemetry-json "$ET_TELEMETRY_FB" 2>&1)"
-assert_contains "the next launch after an honored fallback probes the cloud again" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --cloud"
+assert_contains "the next launch after an honored fallback probes the cloud again" "$out" "$DRY_CLAUDE --cloud"
 out="$(et_run_trusted start --data-dir "$ET_DATA" --dry-run --telemetry-json "$TMP/missing-telemetry.json" 2>&1)"
 assert_contains "unreadable telemetry refuses the cloud launch" "$out" "lane telemetry could not be read"
 
@@ -1352,7 +1308,7 @@ assert_not_contains "[P5] the launch record prints without control characters" "
 assert_contains "[P5] the record's printable text still prints" "$out" "already sent to the cloud (]0;x[31mred)"
 printf '2026-10-04T00:00:00Z at %s\n' "$ET_SHA_NOW" >"$ET_DATA/lanes/$ET_KEY/work-cloud-launch"
 out="$(et_run_trusted restart --data-dir "$ET_DATA" --dry-run 2>&1)"
-assert_contains "restart sends a new cloud session" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --cloud"
+assert_contains "restart sends a new cloud session" "$out" "$DRY_CLAUDE --cloud"
 : >"$CLAUDE_LOG"
 out="$(et_run_trusted restart --data-dir "$ET_DATA" 2>&1)"
 rc=$?
@@ -1377,7 +1333,6 @@ et_publish 'default: cloud-session'
 et_lanes "" '{"stage":5,"telemetry":{"issue":5}}'
 out="$(et_run start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "a dropped stage reaches the cloud skip as unset" "$out" "stage unset may read untrusted input"
-et_publish $'default: local-worktree\nskill:\n  work-items:\n    work-loop: local-background'
 et_lanes work-items:work-loop
 
 et_publish ''
@@ -1397,7 +1352,7 @@ rc=$?
 assert_eq "run-once exits 0" 0 "$rc"
 assert_contains "run-once runs one print-mode pass in auto mode with the lane's effort and prompt" "$(cat "$CLAUDE_LOG")" "-p --permission-mode auto --permission-prompts none --effort high You are the work lane."
 assert_not_contains "run-once starts no background session" "$(cat "$CLAUDE_LOG")" "--bg"
-assert_eq "run-once releases its lock" "absent" "$([[ -e "$RO_LOCK" ]] && echo present || echo absent)"
+assert_eq "run-once releases its lock" "absent" "$(path_state "$RO_LOCK")"
 
 : >"$CLAUDE_LOG"
 out="$(STUB_CLAUDE_VERSION=2.1.258 et_run run-once work --data-dir "$ET_DATA" 2>&1)"
@@ -1412,8 +1367,7 @@ assert_contains "run-once passes the lane's model" "$(cat "$CLAUDE_LOG")" "--mod
 jq -n '{lanes: [{name: "work", prompt: "work.md", stage: "work-items:work-loop"}]}' >"$ET_REPO/.work/lanes/lanes.json"
 : >"$CLAUDE_LOG"
 out="$(et_run run-once work --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "run-once of a lane with no effort exits 1" 1 "$rc"
+assert_eq "run-once of a lane with no effort exits 1" 1 "$?"
 assert_contains "the refusal names lanes[].effort" "$out" "add lanes[].effort"
 assert_eq "a lane with no effort runs no pass" 0 "$(claude_runs)"
 et_lanes work-items:work-loop
@@ -1422,8 +1376,7 @@ mkdir -p "$RO_LOCK"
 printf '%s\n' "$$" >"$RO_LOCK/pid"
 : >"$CLAUDE_LOG"
 out="$(et_run run-once work --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "run-once with the lock held exits 0" 0 "$rc"
+assert_eq "run-once with the lock held exits 0" 0 "$?"
 assert_contains "run-once with the lock held says so" "$out" "another run-once holds"
 assert_eq "run-once with the lock held runs no pass" 0 "$(claude_runs)"
 assert_eq "the loser leaves the holder's lock in place" "$$" "$(cat "$RO_LOCK/pid" 2>/dev/null)"
@@ -1434,10 +1387,9 @@ wait "$dead_pid"
 printf '%s\n' "$dead_pid" >"$RO_LOCK/pid"
 : >"$CLAUDE_LOG"
 out="$(et_run run-once work --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "run-once reclaims a lock whose owner exited" 0 "$rc"
+assert_eq "run-once reclaims a lock whose owner exited" 0 "$?"
 assert_eq "the reclaiming run runs its pass" 1 "$(claude_runs)"
-assert_eq "the reclaiming run releases the lock" "absent" "$([[ -e "$RO_LOCK" ]] && echo present || echo absent)"
+assert_eq "the reclaiming run releases the lock" "absent" "$(path_state "$RO_LOCK")"
 
 mkdir -p "$RO_LOCK"
 printf 'boot-before\n' >"$RO_LOCK/boot-id"
@@ -1445,7 +1397,7 @@ printf '%s\n' "$$" >"$RO_LOCK/pid"
 : >"$CLAUDE_LOG"
 out="$(LANE_LAUNCHER_FAKE_BOOT_ID=boot-after et_run run-once work --data-dir "$ET_DATA" 2>&1)"
 assert_eq "a lock from an earlier boot is reclaimed despite a live pid" 1 "$(claude_runs)"
-assert_eq "the reclaiming run releases the earlier boot's lock" "absent" "$([[ -e "$RO_LOCK" ]] && echo present || echo absent)"
+assert_eq "the reclaiming run releases the earlier boot's lock" "absent" "$(path_state "$RO_LOCK")"
 mkdir -p "$RO_LOCK"
 printf 'boot-now\n' >"$RO_LOCK/boot-id"
 printf '%s\n' "$$" >"$RO_LOCK/pid"
@@ -1464,7 +1416,7 @@ printf '%s\n' "$(($(date +%s) - 3600))" >"$RO_LOCK/acquired-at"
 : >"$CLAUDE_LOG"
 out="$(et_run run-once work --data-dir "$ET_DATA" 2>&1)"
 assert_eq "an empty-pid lock older than the grace period is reclaimed" 1 "$(claude_runs)"
-assert_eq "the run that reclaimed the empty-pid lock releases it" "absent" "$([[ -e "$RO_LOCK" ]] && echo present || echo absent)"
+assert_eq "the run that reclaimed the empty-pid lock releases it" "absent" "$(path_state "$RO_LOCK")"
 mkdir -p "$RO_LOCK"
 printf '%s\n' "$(($(date +%s) - 3600))" >"$RO_LOCK/acquired-at"
 : >"$CLAUDE_LOG"
@@ -1490,20 +1442,17 @@ assert_eq "a live lock with no claim file (an earlier launcher's) is not taken u
 assert_eq "the earlier launcher's lock keeps its pid" "$$" "$(cat "$RO_LOCK/pid" 2>/dev/null)"
 rm -rf "$RO_LOCK"
 
-AGENTS_WORK_BG="$TMP/agents-work-bg.json"
-printf '%s\n' '[{"pid":1,"cwd":"/r","kind":"background","startedAt":1,"sessionId":"sid-bg","name":"work","status":"idle"}]' >"$AGENTS_WORK_BG"
 : >"$CLAUDE_LOG"
-out="$(et_run run-once work --data-dir "$ET_DATA" --agents-json "$AGENTS_WORK_BG" 2>&1)"
-rc=$?
-assert_eq "run-once of a running lane exits 0" 0 "$rc"
-assert_contains "run-once of a running lane names the session" "$out" "sid-bg"
+out="$(et_run run-once work --data-dir "$ET_DATA" --agents-json "$ET_AGENTS_RUNNING" 2>&1)"
+assert_eq "run-once of a running lane exits 0" 0 "$?"
+assert_contains "run-once of a running lane names the session" "$out" "sid-et"
 assert_eq "run-once of a running lane runs no pass" 0 "$(claude_runs)"
 
 et_publish 'default: local-background'
 out="$(et_run run-once work --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "run-once reads the execution target" "$out" "execution target local-background (default)"
 assert_contains "run-once on local-background runs from the linked worktree" "$out" "DRY-RUN: cd $(printf '%q' "$ET_WT")"
-assert_contains "the dry run previews the print-mode pass" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude -p --permission-mode auto"
+assert_contains "the dry run previews the print-mode pass" "$out" "$DRY_CLAUDE -p --permission-mode auto"
 et_publish 'default: cloud-routine'
 : >"$CLAUDE_LOG"
 out="$(et_run run-once work --data-dir "$ET_DATA" 2>&1)"
@@ -1516,28 +1465,25 @@ SCHED_SCRIPT="$SCHED_DIR/work.sh"
 SCHED_SNAPSHOT="$SCHED_DIR/work.lanes.json"
 : >"$CLAUDE_LOG"
 out="$(et_run print-schedule --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "print-schedule exits 0" 0 "$rc"
+assert_eq "print-schedule exits 0" 0 "$?"
 assert_contains "print-schedule emits a schtasks entry on the lane's interval" "$out" 'schtasks /Create /TN "HarnessOps Lane work" /SC MINUTE /MO 15 '
 assert_contains "print-schedule emits the cron form" "$out" "*/15 * * * * "
 assert_contains "print-schedule emits the removal" "$out" 'schtasks /Delete /TN "HarnessOps Lane work" /F'
-assert_eq "print-schedule without --write-script writes no script" "absent" "$([[ -e "$SCHED_SCRIPT" ]] && echo present || echo absent)"
+assert_eq "print-schedule without --write-script writes no script" "absent" "$(path_state "$SCHED_SCRIPT")"
 assert_eq "print-schedule calls no claude" "" "$(cat "$CLAUDE_LOG")"
 
 out="$(et_run print-schedule --write-script --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "print-schedule --write-script exits 0" 0 "$rc"
+assert_eq "print-schedule --write-script exits 0" 0 "$?"
 assert_eq "the generated script is executable" "yes" "$([[ -x "$SCHED_SCRIPT" ]] && echo yes || echo no)"
 bash -n "$SCHED_SCRIPT" 2>/dev/null
 assert_eq "the generated script parses" 0 "$?"
 assert_contains "the generated script calls run-once for the lane" "$(cat "$SCHED_SCRIPT")" "run-once work"
 : >"$CLAUDE_LOG"
 PATH="$ET_PATH" BASH_COMPAT=51 bash "$SCHED_SCRIPT" >/dev/null 2>&1
-rc=$?
-assert_eq "the generated script exits 0" 0 "$rc"
+assert_eq "the generated script exits 0" 0 "$?"
 assert_eq "the generated script runs one pass" 1 "$(claude_runs)"
 
-assert_eq "nothing is written under the checkout's .work/lanes/scheduled" "absent" "$([[ -e "$ET_REPO/.work/lanes/scheduled" ]] && echo present || echo absent)"
+assert_eq "nothing is written under the checkout's .work/lanes/scheduled" "absent" "$(path_state "$ET_REPO/.work/lanes/scheduled")"
 assert_eq "a config snapshot is written beside the script" "yes" "$([[ -f "$SCHED_SNAPSHOT" ]] && echo yes || echo no)"
 jq -n '{lanes: [{name: "other", prompt: "work.md", effort: "high"}]}' >"$ET_REPO/.work/lanes/lanes.json"
 : >"$CLAUDE_LOG"
@@ -1571,7 +1517,7 @@ assert_contains "120 minutes is the cron form every second hour" "$out" "0 */2 *
 et_lanes work-items:work-loop '{"schedule":{"every_minutes":7}}'
 out="$(et_run print-schedule --data-dir "$ET_DATA" 2>&1)"
 assert_not_contains "7 minutes has no cron line" "$out" "*/7 "
-assert_contains "7 minutes points at a systemd timer instead" "$out" "OnUnitActiveSec=7min"
+assert_contains "7 minutes points at a systemd timer instead" "$out" "OnBootSec=1min and OnUnitActiveSec=7min"
 
 ET_CONFIG="$ET_REPO/.work/lanes/lanes.json"
 for bad in '{"every_minutes":0}' '{"every_minutes":1000}' '{"every_minutes":"15"}' '{"every_minutes":1.5}' '{}' '5'; do
@@ -1593,7 +1539,7 @@ assert_contains "the good lane keeps its schtasks entry" "$out" 'schtasks /Creat
 et_lanes work-items:work-loop '{"schedule":{"every_minutes":0}}'
 out="$(et_run run-once work --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_eq "run-once proceeds past a bad schedule" 0 "$?"
-assert_contains "run-once previews its pass despite a bad schedule" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude -p"
+assert_contains "run-once previews its pass despite a bad schedule" "$out" "$DRY_CLAUDE -p"
 
 et_lanes work-items:work-loop '{"schedule":{"every_minutes":20.0}}'
 out="$(et_run print-schedule --data-dir "$ET_DATA" 2>&1)"
@@ -1603,8 +1549,7 @@ assert_contains "every_minutes 20.0 gets the 20-minute cron form" "$out" "*/20 *
 
 jq -n '{lanes: [{name: "w$(touch PWNED_SCHED)", prompt: "work.md", effort: "high", schedule: {every_minutes: 15}}]}' >"$ET_REPO/.work/lanes/lanes.json"
 out="$(et_run print-schedule --write-script --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_eq "a scheduled lane with an unsafe name exits 1" 1 "$rc"
+assert_eq "a scheduled lane with an unsafe name exits 1" 1 "$?"
 assert_contains "the refusal names the allowed characters" "$out" "letters, digits"
 assert_eq "no script is written for an unsafe name" "" "$(find "$SCHED_DIR" -name 'w*PWNED*' -print 2>/dev/null)"
 et_lanes work-items:work-loop
@@ -1637,8 +1582,7 @@ printf 'You are the work lane.\n' >"$LR/.work/lanes/work.md"
 jq -n '{lanes: [{name: "work", prompt: "work.md", effort: "high", schedule: {every_minutes: 15}}]}' >"$LR/.work/lanes/lanes.json"
 LD="$(long_path "$TMP/ld" 120)"
 out="$(PATH="$WIN_BIN:$ET_PATH" bash "$SCRIPT" print-schedule --repo "$LR" --data-dir "$LD" 2>&1)"
-rc=$?
-assert_eq "print-schedule with a 120-character data directory exits 0" 0 "$rc"
+assert_eq "print-schedule with a 120-character data directory exits 0" 0 "$?"
 payload="$(tr_payload "$out")"
 assert_contains "the /TR payload calls bash" "$payload" "\"C:\\Program Files\\Git\\usr\\bin\\bash.exe\" \"C:${LD//\//\\}\\lanes\\" # portability-ok: Windows path text, not a regex
 assert_contains "the /TR payload names the lane's script under the data directory" "$payload" "\\scheduled\\work.sh\""             # portability-ok: Windows path text, not a regex
@@ -1649,194 +1593,12 @@ assert_eq "the /TR payload is at most 262 characters" "yes" "$within_limit"
 
 LD2="$(long_path "$TMP/ld" 200)"
 out="$(PATH="$WIN_BIN:$ET_PATH" bash "$SCRIPT" print-schedule --repo "$LR" --data-dir "$LD2" 2>&1)"
-rc=$?
-assert_eq "a /TR payload over 262 characters exits 1" 1 "$rc"
+assert_eq "a /TR payload over 262 characters exits 1" 1 "$?"
 assert_contains "the refusal names the limit" "$out" "262"
 assert_not_contains "no schtasks entry is printed over the limit" "$out" "schtasks /Create"
 
 pwned="$(find "$TMP" "$PWD" -maxdepth 3 -name 'PWNED*' -print 2>/dev/null | head -n 1)"
 assert_eq "no fixture string was evaluated by the shell" "" "$pwned"
-
-PP_ROOT="$TMP/pp"
-PP_LOG="$TMP/pp.log"
-PP_FILE="$TMP/pp-session.json"
-mkdir -p "$PP_ROOT/scripts"
-cat >"$PP_ROOT/scripts/profiles.mjs" <<STUB
-import { appendFileSync, writeFileSync } from "node:fs";
-const args = process.argv.slice(2);
-appendFileSync("$PP_LOG", args.join(" ") + "\n");
-if (process.env.STUB_PROFILES_RC === "1") {
-  console.error("not launched: profile " + args[1] + " switches on a plugin missing a required prerequisite, and nobody is there to decide.");
-  process.exit(1);
-}
-const w = args.indexOf("--with");
-if (!args.includes("--dry-run")) writeFileSync("$PP_FILE", w > 0 ? args[w + 1] : "{}");
-const mode = process.env.STUB_PROFILES_AUTONOMY || "on";
-const result = { profile: args[1], argv: ["env", "-u", "PLUGIN_PROFILES_SESSION", "-u", "PLUGIN_PROFILES_SESSION_FILE", "-u", "SESSION_SETTINGS_FILE", "claude", "--settings", "$PP_FILE"] };
-if (mode === "othermarket") result.enabledPlugins = { "other@m": true, "autonomy@m": false, "autonomy@other": true };
-else if (mode === "bare") result.enabledPlugins = { "other@m": true, "autonomy": true };
-else if (mode !== "nofield") result.enabledPlugins = { "other@m": true, "autonomy@m": mode !== "off" };
-console.log(JSON.stringify(result));
-STUB
-PP_LIST="[{\"id\":\"other@m\",\"enabled\":true,\"installPath\":\"/nowhere\"},{\"id\":\"plugin-profiles@m\",\"enabled\":true,\"installPath\":\"$PP_ROOT\"}]"
-PP_CONFIG="$REPO/.work/lanes/profile-lanes.json"
-cat >"$PP_CONFIG" <<'JSON'
-{ "prompt_dir": ".work/lanes",
-  "lanes": [
-    { "name": "work",   "prompt": "work.md",   "effort": "high", "profile": "focus",
-      "settings": { "env": { "LANE_X": "1" } } },
-    { "name": "decide", "prompt": "decide.md", "effort": "high" } ] }
-JSON
-pp_run() { run_launcher "$@" --repo "$REPO" --config "$PP_CONFIG" --agents-json "$AGENTS_EMPTY" --no-pull --no-update --data-dir "$TMP/pp-data"; }
-
-: >"$CLAUDE_LOG"
-: >"$PP_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_LOG_MARKER=1 PLUGIN_PROFILES_SESSION=outer pp_run start 2>&1)"
-rc=$?
-log="$(cat "$CLAUDE_LOG")"
-assert_eq "profile: start exits 0" 0 "$rc"
-assert_contains "profile: launch runs unattended for the lane's folder with its settings" "$(cat "$PP_LOG")" \
-  "launch focus --folder $REPO --unattended --json --with {\"env\":{\"LANE_X\":\"1\"}}"
-assert_contains "profile: the merged session file holds the lane's settings" "$(cat "$PP_FILE")" '"LANE_X":"1"'
-assert_contains "profile: the lane starts with the session file" "$log" "--settings $PP_FILE --bg -n work --permission-mode auto --effort high You are the work lane."
-assert_not_contains "profile: the lane's inline settings are dropped" "$(grep -- '--bg -n work' "$CLAUDE_LOG")" "LANE_X"
-assert_contains "profile: the profiled lane does not inherit the marker" "$log" "marker=unset for --settings $PP_FILE --bg -n work"
-assert_contains "no-profile lane clears an inherited marker" "$log" "marker=unset for --bg -n decide"
-assert_not_contains "no-profile lane is not passed to profiles.mjs" "$(cat "$PP_LOG")" "decide"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_RC=1 pp_run start 2>&1)"
-rc=$?
-log="$(cat "$CLAUDE_LOG")"
-assert_eq "missing prerequisite: start exits 1" 1 "$rc"
-assert_contains "missing prerequisite: the error names the lane and profile" "$out" "ERROR: lane 'work': profile 'focus' could not be applied, so the lane is not launched"
-assert_contains "missing prerequisite: the error carries the reason" "$out" "missing a required prerequisite"
-assert_not_contains "missing prerequisite: the lane is not launched" "$log" "--bg -n work"
-assert_contains "missing prerequisite: other lanes still launch" "$log" "--bg -n decide"
-
-for list in '[]' "[{\"id\":\"plugin-profiles@m\",\"enabled\":false,\"installPath\":\"$PP_ROOT\"}]"; do
-  : >"$CLAUDE_LOG"
-  : >"$PP_LOG"
-  out="$(STUB_CLAUDE_PLUGIN_LIST="$list" pp_run start 2>&1)"
-  rc=$?
-  log="$(cat "$CLAUDE_LOG")"
-  assert_eq "plugin-profiles absent ($list): start exits 0" 0 "$rc"
-  assert_contains "plugin-profiles absent: a warning names the lane and profile" "$out" \
-    "WARNING: lane 'work': plugin-profiles is not installed and enabled, so profile 'focus' was not applied"
-  assert_contains "plugin-profiles absent: the lane launches as today" "$log" "--bg -n work --permission-mode auto --effort high --settings {\"env\":{\"LANE_X\":\"1\"}}"
-  assert_eq "plugin-profiles absent: profiles.mjs is not run" "" "$(cat "$PP_LOG")"
-done
-
-: >"$PP_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" pp_run run-once work --dry-run 2>&1)"
-assert_contains "profile dry run: previews the launch call" "$out" "DRY-RUN: node $PP_ROOT/scripts/profiles.mjs launch focus --folder $REPO --unattended --json --with"
-assert_contains "profile dry run: run-once starts with the session file" "$out" "DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --settings "
-assert_contains "profile dry run: a placeholder stands for the session file" "$out" "focus\\ session\\ file"
-assert_contains "profile dry run: run-once flags follow the placeholder" "$out" " -p --permission-mode auto"
-assert_eq "profile dry run: writes no session file" "" "$(cat "$PP_LOG")"
-
-: >"$CLAUDE_LOG"
-: >"$PP_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" pp_run restart work 2>&1)"
-assert_contains "profile: restart relaunches with the session file" "$(cat "$CLAUDE_LOG")" "--settings $PP_FILE --bg -n work"
-assert_eq "profile: restart checks once with --dry-run, then launches once" \
-  "launch focus --folder $REPO --unattended --json --with {\"env\":{\"LANE_X\":\"1\"}} --dry-run|launch focus --folder $REPO --unattended --json --with {\"env\":{\"LANE_X\":\"1\"}}" \
-  "$(paste -sd'|' "$PP_LOG")"
-
-out="$(STUB_CLAUDE_PLUGIN_LIST='[]' pp_run restart work 2>&1)"
-assert_eq "plugin-profiles absent: restart warns once" 1 "$(grep -c "plugin-profiles is not installed and enabled, so profile 'focus' was not applied" <<<"$out")"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_RC=1 run_launcher restart work --repo "$REPO" --config "$PP_CONFIG" --agents-json "$AGENTS_RUNNING" --no-pull --no-update --data-dir "$TMP/pp-data" 2>&1)"
-assert_eq "missing prerequisite: restart exits 1" 1 "$?"
-assert_not_contains "missing prerequisite: restart leaves the running lane up" "$(cat "$CLAUDE_LOG")" "stop sid-work-1"
-
-et_publish $'default: local-worktree\nskill:\n  fixture:\n    trusted: cloud-session'
-et_lanes fixture:trusted '{"telemetry":{"issue":5},"profile":"focus"}'
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_RC=1 et_run_trusted restart --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_contains "cloud lane: restart resolves the cloud target" "$out" "cloud-session"
-assert_eq "cloud lane: a profile the local launch would refuse does not stop its restart" 0 "$rc"
-assert_contains "cloud lane: restart sends a new cloud session" "$(cat "$CLAUDE_LOG")" "--cloud"
-
-PP_GATE_CONFIG="$REPO/.work/lanes/profile-gate-lanes.json"
-cat >"$PP_GATE_CONFIG" <<'JSON'
-{ "prompt_dir": ".work/lanes",
-  "lanes": [
-    { "name": "work",   "prompt": "work.md",   "effort": "high", "profile": "focus",
-      "settings": { "pluginConfigs": { "autonomy@m": { "options": { "lane_stop_gate_enabled": true } } } } },
-    { "name": "decide", "prompt": "decide.md", "effort": "high", "profile": "focus" } ] }
-JSON
-ppg_run() { run_launcher "$@" --config "$PP_GATE_CONFIG" --repo "$REPO" --no-pull --no-update --data-dir "$TMP/pp-data"; }
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" ppg_run start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "gate under a profile with autonomy: start exits 0" 0 "$?"
-assert_contains "gate under a profile with autonomy: the lane launches" "$(cat "$CLAUDE_LOG")" "--settings $PP_FILE --bg -n work"
-
-: >"$CLAUDE_LOG"
-: >"$ARM_LOG"
-: >"$PP_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=off ppg_run start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "gate under a profile without autonomy: start exits 1" 1 "$?"
-assert_contains "gate under a profile without autonomy: the error names the lane, the gate's plugin, the profile and the fix" "$out" \
-  "ERROR: lane 'work': the lane arms the lane-stop gate under autonomy@m but profile 'focus' leaves it off and no settings layer enables it for the session, so the lane is not launched; give the lane a profile that includes autonomy"
-assert_not_contains "gate under a profile without autonomy: the lane is not launched" "$(cat "$CLAUDE_LOG")" "--bg -n work"
-assert_contains "no gate under a profile without autonomy: the lane launches" "$(cat "$CLAUDE_LOG")" "--bg -n decide"
-assert_eq "gate under a profile without autonomy: a refused start arms no gate" "" "$(cat "$ARM_LOG")"
-assert_eq "gate under a profile without autonomy: a refused start writes no session file (only a --dry-run launch ran for it)" "" \
-  "$(grep -- 'lane_stop_gate_enabled' "$PP_LOG" | grep -v -- '--dry-run')"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=othermarket ppg_run start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "gate keyed under autonomy@m with only autonomy@other on: start exits 1" 1 "$?"
-assert_contains "gate keyed under autonomy@m with only autonomy@other on: the error names the gate's plugin" "$out" \
-  "the lane arms the lane-stop gate under autonomy@m but profile 'focus' leaves it off"
-assert_not_contains "gate keyed under autonomy@m with only autonomy@other on: the lane is not launched" "$(cat "$CLAUDE_LOG")" "--bg -n work"
-
-PP_BARE_CONFIG="$REPO/.work/lanes/profile-bare-gate-lanes.json"
-cat >"$PP_BARE_CONFIG" <<'JSON'
-{ "prompt_dir": ".work/lanes",
-  "lanes": [
-    { "name": "work", "prompt": "work.md", "effort": "high", "profile": "focus",
-      "settings": { "pluginConfigs": { "autonomy": { "options": { "lane_stop_gate_enabled": true } } } } } ] }
-JSON
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=bare run_launcher start --config "$PP_BARE_CONFIG" --repo "$REPO" --no-pull --no-update --data-dir "$TMP/pp-data" --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "bare gate request with a bare autonomy entry on: start exits 0" 0 "$?"
-assert_contains "bare gate request with a bare autonomy entry on: the lane launches" "$(cat "$CLAUDE_LOG")" "--settings $PP_FILE --bg -n work"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" run_launcher start --config "$PP_BARE_CONFIG" --repo "$REPO" --no-pull --no-update --data-dir "$TMP/pp-data" --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "bare gate request with only autonomy@m on: start exits 1" 1 "$?"
-assert_contains "bare gate request with only autonomy@m on: the error names the bare id" "$out" \
-  "the lane arms the lane-stop gate under autonomy but profile 'focus' leaves it off"
-assert_not_contains "bare gate request with only autonomy@m on: the lane is not launched" "$(cat "$CLAUDE_LOG")" "--bg -n work"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=project ppg_run start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "gate with autonomy enabled only at project level: start exits 0" 0 "$?"
-assert_contains "gate with autonomy enabled only at project level: the lane launches" "$(cat "$CLAUDE_LOG")" "--settings $PP_FILE --bg -n work"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=nofield ppg_run start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "gate with a profiles.mjs reporting no enabledPlugins: start exits 1" 1 "$?"
-assert_contains "gate with a profiles.mjs reporting no enabledPlugins: the error says to update plugin-profiles" "$out" \
-  "ERROR: lane 'work': profiles.mjs launch reported no enabledPlugins to check the lane-stop gate's autonomy against, so the lane is not launched; update plugin-profiles"
-assert_not_contains "gate with a profiles.mjs reporting no enabledPlugins: the error does not blame the profile" "$out" "leaves it off"
-assert_not_contains "gate with a profiles.mjs reporting no enabledPlugins: the lane is not launched" "$(cat "$CLAUDE_LOG")" "--bg -n work"
-assert_contains "no gate with a profiles.mjs reporting no enabledPlugins: the lane launches" "$(cat "$CLAUDE_LOG")" "--bg -n decide"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=off ppg_run restart work --agents-json "$AGENTS_RUNNING" 2>&1)"
-assert_eq "gate under a profile without autonomy: restart exits 1" 1 "$?"
-assert_contains "gate under a profile without autonomy: restart names the refusal" "$out" "leaves it off"
-assert_not_contains "gate under a profile without autonomy: restart leaves the running lane up" "$(cat "$CLAUDE_LOG")" "stop sid-work-1"
-
-printf '{"lanes":[{"name":"work","prompt":"work.md","effort":"high","profile":5}]}\n' >"$TMP/pp-bad.json"
-out="$(run_launcher status --repo "$REPO" --config "$TMP/pp-bad.json" --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "a non-string profile is a config error (exit 3)" 3 "$?"
 
 echo
 if ((FAILED)); then

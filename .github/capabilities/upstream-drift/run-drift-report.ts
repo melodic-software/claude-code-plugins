@@ -10,45 +10,18 @@ export interface DriftReportEnv {
   readonly GITHUB_STEP_SUMMARY?: string | undefined;
 }
 
+export function driftDirectory(env: DriftReportEnv): string {
+  return path.join(env.RUNNER_TEMP || "/tmp", "drift");
+}
+
 function runShellScript(scriptPath: string, args: readonly string[]): {
   readonly status: number;
   readonly stdout: string;
 } {
-  const result = runScript(scriptPath, args, {
+  return runScript(scriptPath, [...args], {
     stdio: ["ignore", "pipe", "inherit"],
     fallbackStatus: 2,
   });
-  return {
-    status: result.status,
-    stdout: result.stdout,
-  };
-}
-
-export function runPinnedDriftReport(
-  env: DriftReportEnv = process.env,
-  runner: typeof runShellScript = runShellScript,
-): number {
-  const driftDir = path.join(env.RUNNER_TEMP || "/tmp", "drift");
-  fs.mkdirSync(driftDir, { recursive: true });
-  const recordsFile = path.join(driftDir, "records.txt");
-  const { status, stdout } = runner("scripts/check-upstream-drift.sh", [
-    "--report",
-  ]);
-  fs.writeFileSync(recordsFile, stdout, "utf8");
-  appendSummary(
-    [
-      "### Pinned upstream drift report",
-      "",
-      `check-upstream-drift.sh exit code ${String(status)} (0 clean, 1 drift, 2 error).`,
-      "",
-      "```text",
-      stdout.trimEnd(),
-      "```",
-      "",
-    ].join("\n"),
-    env.GITHUB_STEP_SUMMARY,
-  );
-  return status >= 2 ? status : 0;
 }
 
 export function runVendoredDriftReport(
@@ -58,7 +31,7 @@ export function runVendoredDriftReport(
     process.stdout.write(chunk);
   },
 ): number {
-  const driftDir = path.join(env.RUNNER_TEMP || "/tmp", "drift");
+  const driftDir = driftDirectory(env);
   fs.mkdirSync(driftDir, { recursive: true });
   const vendoredFile = path.join(driftDir, "vendored.txt");
   const brokenFile = path.join(driftDir, "broken-contract.txt");
@@ -93,9 +66,9 @@ export function runVendoredDriftReport(
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
-  if (mode === "pinned") {
-    process.exitCode = runPinnedDriftReport();
-  } else if (mode === "vendored") {
+  if (mode === "vendored") {
     process.exitCode = runVendoredDriftReport();
+  } else {
+    throw new Error(`Unknown drift-report mode '${mode ?? ""}'`);
   }
 }

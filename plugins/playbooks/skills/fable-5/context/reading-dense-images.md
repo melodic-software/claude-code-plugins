@@ -1,12 +1,13 @@
 # Reading dense images
 
-A dense chart, a technical drawing, a small-print screenshot, or a scanned table can be misread with full confidence: the answer comes back fluent whether or not the detail it depends on was legible. This note applies on every model; a model-adaptation chapter may add a per-model delta on top of it.
+A dense chart, a technical drawing, a small-print screenshot, or a scanned table can be misread with full confidence: the answer comes back fluent whether or not the detail it depends on was legible. This note applies on every model.
 
 ## A value you could not read is not a reading
 
 - TRIGGER: your answer depends on fine detail in an image, such as a value read off an axis, a label in a crowded legend, a dimension on a drawing, or a cell in a scanned table; or you are building a harness or prompt that feeds such images to a model.
 - RULE: a value you could not read reliably is recall-grade under the calibration chapter's "Two grades of knowledge". Say which regions you could not read and grade the value accordingly, rather than reporting a guess as a reading.
 - RULE: before acting on the trigger, read your model's section at the pointers below.
+- RULE: when you need a crop or a zoom, crop with ImageMagick through Bash before you build a crop tool, and name the input format (`png:in.png`), so an untrusted image cannot pick its own decoder.
 
 > Weak: "The chart shows revenue peaking at 4.2M in Q3."
 > Strong: "The Q3 bar looks highest, but its axis labels were too small to read at this resolution, so the value is unverified."

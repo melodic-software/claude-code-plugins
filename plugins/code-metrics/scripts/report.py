@@ -1,67 +1,20 @@
 #!/usr/bin/env python3
-"""Assemble and render `code-metrics/v3` report documents (design thread T5).
-
-Four subcommands, all standard library:
-
-  report.py thresholds --config <resolved.json> --measures m1,m2
-      Print the `thresholds[]` entries for the named measures: the reference
-      value read from the resolved config, its provenance, and the layer that
-      supplied it (`_layers` in the config, else "bundled default").
-
-  report.py assemble --skill <name> --scope <scope.json> --run <run.jsonl>
-                     --measures <measures.jsonl> --thresholds <thresholds.json>
-                     [--excluded <excluded.jsonl>] [--root <dir>]
-      Print the report document: `run[]` is the coverage-of-this-run table,
-      `measures[]` gains `over_reference`, `summary` counts, `unavailable[]`
-      lists every non-ok language/measure, and `status` is complete, partial, or
-      empty. A value that was not measured is `null`, never zero. A `partial`
-      run row counts as measured, so a language that skipped every file is
-      `partial`, not `empty`.
-
-  report.py render [--document <path>] [--rollup-depth <n>] [< report.json]
-      Print the markdown rendering of a report document read from stdin. The
-      table joins the rows every collector produced for one function into one
-      line (the JSON keeps one row per collector), lists rows over a reference
-      first by how far past it they sit, then the next EXTRA_RENDERED_ROWS,
-      and never passes MAX_RENDERED_ROWS;
-      `--document` names the file the caller persisted the whole document to,
-      so the cap line and the summary can point at it. A duplication document
-      (clone-group rows, or `skill` audit-duplication) lists groups largest
-      first, adds a `## Rollup` section with per-language and per-directory tables
-      (directories to `--rollup-depth`, default 2), and summarizes as
-      `Files with clones`; every other document renders as it always has.
-
-  report.py anchor --root <dir> --kind repository|directory [< report.json]
-      Make every measured path (`measures[].file`, `instances[].file`,
-      `replicas.files`, `excluded[].instances[].file`, `run[].missing` and the
-      `; missing:` note in `run[].reason`) relative to `--root`, record that
-      root as `root.kind` and `root.path`, record the directory the audit ran
-      from as `scan_root` (relative to the root, `.` when equal), and
-      recompute `summary`. A document that already carries `root` is printed
-      unchanged.
-
-  report.py resummarize [--root <dir>] [< report.json]
-      Recompute `summary` from `measures[]` and print the document; for a
-      skill that drops rows after assembly (a duplication registry moving
-      clone groups into `excluded[]`). Clone-group rows (`instances[]`) add
-      `summary.duplicated_lines`, `summary.clone_groups`, `summary.by_language`,
-      and `summary.by_directory` (paths made relative to `--root`).
-
-Exit 0 on success, 2 on a usage error or unreadable input.
-"""
-
 from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import functools
 import json
 import sys
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from pathglob import root_relative
+from python_floor import require_python
 
-MIN_PYTHON = (3, 9)
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 SCHEMA = "code-metrics/v3"
 ROOT_KINDS = ("repository", "directory")
 RUN_STATUSES = ("ok", "partial", "unavailable", "not-applicable", "deferred")
@@ -166,19 +119,6 @@ def _record_clone_group(
 
 
 def summarize(measures: list[dict[str, Any]], root: str = "") -> dict[str, Any]:
-    """The `summary` block, derived from `measures[]` alone so a skill that
-    drops rows after assembly (a duplication registry exclusion) can recompute
-    it through the `resummarize` verb. Counts use each row's `over_reference`
-    list as assembled; clone-group rows (those carrying `instances[]`) add
-    `duplicated_lines` (sum of `values.lines`, each group counted once) and
-    `clone_groups`, and their instance files count toward `files`.
-
-    Clone-group rows also add `by_language` (language to `{groups, duplicated_lines}`)
-    and `by_directory` (the same shape for `.` and every ancestor directory of
-    each group's first instance, made relative to `root`). A group counts once
-    per ancestor, so a parent includes its children and the rows cannot be
-    summed, while `by_directory["."]` and the per-language sum both restate the
-    totals."""
     files: set[str] = set()
     by_language: dict[str, dict[str, int]] = {}
     by_directory: dict[str, dict[str, int]] = {}
@@ -222,13 +162,6 @@ def summarize(measures: list[dict[str, Any]], root: str = "") -> dict[str, Any]:
 def files_excluded_only(
     measures: list[dict[str, Any]], excluded: list[dict[str, Any]]
 ) -> int:
-    """Files that appear only inside sanctioned-replication exclusions.
-
-    ``summary.files`` counts surviving rows. A total exclusion therefore reports
-    zero files with clones while the scope header still counts every scanned
-    file. This count is the files in excluded groups that no surviving clone
-    row still names, so the summary states that population instead of dropping it.
-    """
     surviving = {
         instance.get("file")
         for row in measures
@@ -258,12 +191,6 @@ _MISSING_SHOWN = 5
 
 
 def _missing_note(paths: list[str]) -> str:
-    """The `; missing:` suffix a coverage run row carries.
-
-    The first few paths ride on the reason and the count of the rest follows;
-    the row's `missing` list carries every one. `MISSING_SHOWN` in the
-    coverage join is the same cap.
-    """
     if not paths:
         return ""
     shown = ", ".join(paths[:_MISSING_SHOWN])
@@ -272,36 +199,38 @@ def _missing_note(paths: list[str]) -> str:
     return f"; missing: {shown}"
 
 
-def _anchor_path(path: Any, root_text: str) -> Any:
-    return root_relative(path, root_text) if isinstance(path, str) and path else path
+def _anchor_path(path: Any, rebase: Callable[[str], str]) -> Any:
+    return rebase(path) if isinstance(path, str) and path else path
 
 
-def _rebase_instances(rows: Any, root_text: str) -> None:
+def _rebase_instances(rows: Any, rebase: Callable[[str], str]) -> None:
     for instance in rows or []:
         if isinstance(instance, dict):
-            instance["file"] = _anchor_path(instance.get("file"), root_text)
+            instance["file"] = _anchor_path(instance.get("file"), rebase)
 
 
-def _anchor_measures_and_excluded(doc: dict[str, Any], root_text: str) -> None:
+def _anchor_measures_and_excluded(
+    doc: dict[str, Any], rebase: Callable[[str], str]
+) -> None:
     for row in doc.get("measures") or []:
         if "file" in row:
-            row["file"] = _anchor_path(row["file"], root_text)
-        _rebase_instances(row.get("instances"), root_text)
+            row["file"] = _anchor_path(row["file"], rebase)
+        _rebase_instances(row.get("instances"), rebase)
         replicas = row.get("replicas")
         if isinstance(replicas, dict):
             replicas["files"] = [
-                _anchor_path(item, root_text) for item in replicas.get("files") or []
+                _anchor_path(item, rebase) for item in replicas.get("files") or []
             ]
     for group in doc.get("excluded") or []:
-        _rebase_instances(group.get("instances"), root_text)
+        _rebase_instances(group.get("instances"), rebase)
 
 
-def _anchor_run_rows(doc: dict[str, Any], root_text: str) -> None:
+def _anchor_run_rows(doc: dict[str, Any], rebase: Callable[[str], str]) -> None:
     notes: list[tuple[str, str]] = []
     for row in doc.get("run") or []:
         missing = row.get("missing")
         if isinstance(missing, list):
-            anchored = sorted(_anchor_path(item, root_text) for item in missing)
+            anchored = sorted(_anchor_path(item, rebase) for item in missing)
             notes.append((_missing_note(missing), _missing_note(anchored)))
             row["missing"] = anchored
     for row in doc.get("run") or []:
@@ -315,15 +244,6 @@ def _anchor_run_rows(doc: dict[str, Any], root_text: str) -> None:
 
 
 def anchor_document(doc: dict[str, Any], root: str, kind: str) -> dict[str, Any]:
-    """Make measured paths relative to `root` and record that root.
-
-    A cwd-relative path is joined onto the working directory first
-    (`root_relative`), so a run from a subdirectory and a run from the root
-    name a file the same way; `scan_root` alone says where the run started.
-    A second call is a no-op once `root` is recorded, so a dispatcher and the
-    entry point that emits its output can both call this without joining an
-    already-relative path onto the working directory again.
-    """
     existing = doc.get("root")
     if isinstance(existing, dict) and existing.get("kind") and existing.get("path"):
         return doc
@@ -336,8 +256,9 @@ def anchor_document(doc: dict[str, Any], root: str, kind: str) -> dict[str, Any]
     if not root_text or root_text.endswith(":"):
         root_text += "/"
 
-    _anchor_measures_and_excluded(doc, root_text)
-    _anchor_run_rows(doc, root_text)
+    rebase = functools.cache(functools.partial(root_relative, root=root_text))
+    _anchor_measures_and_excluded(doc, rebase)
+    _anchor_run_rows(doc, rebase)
     doc["root"] = {"kind": kind, "path": root_text}
     doc["scan_root"] = root_relative(str(Path.cwd()), root_text)
     previous = doc.get("summary") or {}
@@ -516,16 +437,6 @@ def _merge_into(target: dict[str, Any], row: dict[str, Any]) -> bool:
 
 
 def join_rows(measures: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One rendered row per function, whatever number of collectors measured it.
-
-    The JSON document keeps one row per collector because each row names the
-    tool that produced it; a reader of the table wants the function once with
-    every number beside it. Rows join on file, function, and start line. A row
-    that reports no start line (radon's Halstead rows) joins the one function
-    of that name in the file when there is exactly one, and stays its own row
-    when the name is ambiguous, which mirrors how `summarize` counts. Clone
-    groups (`instances[]`) are never joined.
-    """
     starts: dict[tuple[str, str], set[int]] = {}
     for row in measures:
         if row.get("function") and row.get("instances") is None:
@@ -965,12 +876,7 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    if sys.version_info < MIN_PYTHON:
-        print(
-            f"report.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or later",
-            file=sys.stderr,
-        )
-        sys.exit(2)
+    require_python("report.py")
     try:
         sys.exit(main(sys.argv[1:]))
     except (OSError, json.JSONDecodeError) as exc:

@@ -40,9 +40,9 @@ export function resolvePaths(paths) {
 }
 
 const actorKey = (actor) =>
-  !actor?.login
-    ? ""
-    : actor.login.toLowerCase() + (actor.__typename === "Bot" && !actor.login.endsWith("[bot]") ? "[bot]" : "");
+  actor?.login
+    ? actor.login.toLowerCase() + (actor.__typename === "Bot" && !actor.login.endsWith("[bot]") ? "[bot]" : "")
+    : "";
 
 export function pathOf(pr, { identity, paths }) {
   const keys = [actorKey(pr.queue?.actor), actorKey(pr.queue?.enqueuer)].filter(Boolean);
@@ -263,14 +263,10 @@ function option(argv, name) {
   return i >= 0 ? argv[i + 1] : undefined;
 }
 
-function loadConfig(basePath) {
-  return readPostMerge(basePath);
-}
-
 async function main(argv = process.argv.slice(2), env = process.env) {
   const [command] = argv;
   if (command === "label") {
-    const config = loadConfig(env.BASE_PATH || ".base");
+    const config = readPostMerge(env.BASE_PATH || ".base");
     const { failed } = label({
       repo: env.GITHUB_REPOSITORY,
       merged: numbersOf(option(argv, "--merged")),
@@ -287,7 +283,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
       throw new Error("rollup needs --since and --until as YYYY-MM-DD, since no later than until");
     }
     const root = env.BASE_PATH || REPO_ROOT;
-    const config = loadConfig(root);
+    const config = readPostMerge(root);
     const repo = option(argv, "--repo") || defaultGh(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).trim();
     const result = readRollup({ repo, since, until, identity: config.agentIdentity });
     console.log(argv.includes("--json") ? JSON.stringify(result, null, 2) : formatRollup(result));

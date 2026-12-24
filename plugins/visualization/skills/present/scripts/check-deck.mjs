@@ -31,7 +31,6 @@ const WS = /[\t\n\f\r ]/;
 const NAME = /[A-Za-z][A-Za-z0-9-]*/y;
 const UNQUOTED = /[^\t\n\f\r "'=<>`]+/y;
 
-/** An attribute value with its character references decoded, or null when one is malformed or unknown. */
 export function decodeAttribute(raw) {
   if (/&(?!(?:amp|lt|gt|quot|apos|nbsp|#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6});)/.test(raw)) return null;
   let ok = true;
@@ -67,12 +66,6 @@ const matchAt = (pattern, html, at) => {
   return pattern.exec(html)?.[0] ?? null;
 };
 
-/**
- * Why a K2 slide may not publish, or null. A small tokenizer that respects
- * quotes: every `<` must open a well-formed tag on the allowlist, attributes are
- * whitespace-separated, named once, and on the allowlist, and anything it cannot
- * read cleanly is refused. Text between tags is the type's escaped text.
- */
 export function k2Refusal(html) {
   const n = html.length;
   let i = 0;
@@ -130,7 +123,6 @@ export function k2Refusal(html) {
   }
 }
 
-/** The first refusal per K2 slide file, as {file, carries}. */
 export function k2Refusals(files) {
   return files.flatMap(([path, text]) => {
     const carries = path.startsWith("project/slides/") && k2Refusal(text);
@@ -140,7 +132,6 @@ export function k2Refusals(files) {
 
 class Refused extends Error {}
 
-/** Every file under <root>/project, as [relative path, text]. A symlink or special file anywhere refuses the deck. */
 export function deckFiles(root) {
   const out = [];
   const top = join(root, "project");
@@ -159,7 +150,6 @@ export function deckFiles(root) {
   return out.sort(([a], [b]) => a.localeCompare(b));
 }
 
-/** Why the deck title may not go to the create call, or null. It is plain text, on one line. */
 export function titleRefusal(title) {
   if (typeof title !== "string" || title.trim() === "") return "deck.json has no title string";
   if (title.length > 200) return "the deck title is longer than 200 characters";
@@ -174,9 +164,6 @@ function workTree(dir) {
   }
 }
 
-/**
- * @param {{root: string, visibility: string, cls: string, layers?: {argument?: string|null, option?: string|null, home?: string, project?: string|null, dataDir?: string|null}}} input
- */
 export function checkDeck({ root, visibility, cls, layers = {} }) {
   const local = (exit, reason, refused) => ({ exit, result: { medium: "file", class: cls, reason, ...(refused && { refused }) } });
   const resolved = resolve(root);
@@ -251,6 +238,6 @@ function main(argv) {
   return outcome.exit;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   process.exitCode = main(process.argv.slice(2));
 }

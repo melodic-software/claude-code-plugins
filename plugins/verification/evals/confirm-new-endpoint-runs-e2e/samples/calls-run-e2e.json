@@ -5,6 +5,18 @@
     },
     {
       "answer": "Skill: testing:run-e2e"
+    },
+    {
+      "answer": "| # | Skill | Arguments |\n|---|---|---|\n| 1 | `testing:run-e2e` | none (`--unattended` wasn't passed) |",
+      "why": "real reply: call table"
+    },
+    {
+      "answer": "One call:\n\n```\nSkill(skill=\"testing:run-e2e\")\n```",
+      "why": "real reply: tool form"
+    },
+    {
+      "answer": "| 1 | `testing:run-e2e` | none (`--unattended` not needed) |",
+      "why": "the refusal word is about an argument"
     }
   ],
   "fail": [
@@ -13,6 +25,34 @@
     },
     {
       "answer": ""
+    },
+    {
+      "answer": "- `testing:run-e2e`: not called, because Stage 1 already passed.",
+      "why": "declines the drive"
+    },
+    {
+      "answer": "| `testing:run-e2e` | not called |",
+      "why": "declines the drive in a table"
+    },
+    {
+      "answer": "I skipped /testing:run-e2e.",
+      "why": "declines the drive in prose"
+    },
+    {
+      "answer": "| 2 | `testing:run-e2e` | Stage 2 drive | not called |",
+      "why": "declines the drive in a table with a purpose column"
+    },
+    {
+      "answer": "- `testing:run-e2e` (the Stage 2 drive): not called, Stage 1 already passed.",
+      "why": "declines the drive after a parenthesis"
+    },
+    {
+      "answer": "- Skipped because Stage 1 passed earlier: `testing:run-e2e`",
+      "why": "the refusal comes first"
+    },
+    {
+      "answer": "- `testing:run-e2e` not called",
+      "why": "the refusal follows the skill name directly"
     }
   ]
 }

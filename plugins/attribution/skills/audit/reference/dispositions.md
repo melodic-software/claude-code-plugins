@@ -90,7 +90,7 @@ decision holds no such number or string, an observed behavior included, is a poi
 the decision and the pointer alone, with no as-of date or trigger, since a link check catches a
 dead pointer and whoever fetches it sees what changed.
 
-The labels the marketplace's upstream-drift convention uses are `**Pointer**`, `**As of**` and
+The labels are `**Pointer**`, `**As of**` and
 `**Recheck trigger**`, each on its own bullet under the decision.
 
 A date alone is not a trigger. "Recheck periodically" is not a trigger. A trigger names an event

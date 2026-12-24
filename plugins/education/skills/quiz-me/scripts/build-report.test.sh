@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exit 0 clean, 1 findings, 2 environment (node missing).
-# test-scope: plugins/education/skills/quiz-me/SKILL.md plugins/education/.claude-plugin/plugin.json
+# test-scope: plugins/education/skills/quiz-me/SKILL.md plugins/education/.claude-plugin/plugin.json plugins/education/lib/page-test-helpers.mjs
 set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
@@ -16,10 +16,9 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
 node --input-type=module - "$SCRIPT_DIR" "$work" <<'NODE'
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
 
 const dir = process.argv[2];
 const work = process.argv[3];
@@ -29,16 +28,10 @@ const pluginDir = dirname(dirname(dirname(dir)));
 const { escapeHtml, validateRenderedPage } = await import(
   pathToFileURL(resolve(pluginDir, "lib/html-escape.mjs")).href
 );
-
-let failed = 0;
-const check = (name, cond, detail) => {
-  if (cond) {
-    console.log(`ok: ${name}`);
-  } else {
-    console.error(`FAIL: ${name}${detail ? ` - ${detail}` : ""}`);
-    failed += 1;
-  }
-};
+const { brandFixture, builderRunner, check } = await import(
+  pathToFileURL(resolve(pluginDir, "lib/page-test-helpers.mjs")).href
+);
+const run = builderRunner(builderPath);
 
 const hostile = [
   "</script><img src=x onerror=alert(1)>",
@@ -121,29 +114,8 @@ const stray = (pageFn.match(/\$\{[^}]+\}/g) ?? []).filter(
 check("the page template interpolates only escaped calls or built fragments", stray.length === 0, stray.join(" "));
 check("build-report and page-kit define no literal palette hex colors", !/#[0-9a-fA-F]{3,8}(?![0-9a-fA-F])/.test(source) && !/#[0-9a-fA-F]{3,8}(?![0-9a-fA-F])/.test(readFileSync(resolve(pluginDir, "lib/page-kit.mjs"), "utf8")));
 
-const brandRepo = `${work}/brand-repo`;
-const emptyHome = `${work}/empty-home`;
-mkdirSync(`${brandRepo}/docs/conventions`, { recursive: true });
-mkdirSync(`${brandRepo}/assets`, { recursive: true });
-mkdirSync(emptyHome, { recursive: true });
-spawnSync("git", ["init", "-q", brandRepo], { encoding: "utf8" });
-writeFileSync(`${brandRepo}/assets/logo.png`, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64"));
-writeFileSync(`${brandRepo}/docs/conventions/rendered-views.yaml`, [
-  "branding:",
-  "  palette:",
-  "    light:",
-  '      bg: "#F8F4EC"',
-  '      muted: "#595954"',
-  '      link: "#1A4D8F"',
-  '      fg: "#CCCCCC"',
-  "  type:",
-  '    sans: "IBM Plex Sans, sans-serif"',
-  "  logo:",
-  '    file: "assets/logo.png"',
-  '    label: "Acme Quiz"',
-].join("\n") + "\n");
-const brandEnv = { ...process.env, CLAUDE_PROJECT_DIR: brandRepo, HOME: emptyHome, USERPROFILE: emptyHome, CLAUDE_PLUGIN_OPTION_BRANDING: "" };
-const brandedCli = spawnSync(process.execPath, [builderPath], { input: JSON.stringify(model), encoding: "utf8", env: brandEnv });
+const { brandEnv, optEnv } = brandFixture(work, { palette: ['link: "#1A4D8F"'], logo: ['file: "assets/logo.png"', 'label: "Acme Quiz"'] });
+const brandedCli = run([], JSON.stringify(model), brandEnv);
 const brandedPage = brandedCli.stdout;
 check("branded quiz-me report builds and validates", brandedCli.status === 0 && validateRenderedPage(brandedPage).ok, brandedCli.stderr);
 check("branded quiz-me report emits contrast-floor notice on stderr", brandedCli.stderr.includes("notice:") && brandedCli.stderr.includes("fg"));
@@ -157,15 +129,12 @@ check("branded quiz-me report applies tokens, overrides, raster logo slot and en
   brandedPage.includes('class="rv-brand-mark rv-logo"') &&
   brandedPage.includes("Acme Quiz") &&
   brandedPage.includes("outline: 3px solid var(--focus)"));
-const optEnv = { ...process.env, CLAUDE_PROJECT_DIR: emptyHome, HOME: emptyHome, USERPROFILE: emptyHome, CLAUDE_PLUGIN_OPTION_BRANDING: "" };
-const optCli = spawnSync(process.execPath, [builderPath, "--branding-option", '{"logo":{"label":"CLI Quiz","svg":"<svg viewBox=\\"0 0 16 16\\" xmlns=\\"http://www.w3.org/2000/svg\\"><circle cx=\\"8\\" cy=\\"8\\" r=\\"6\\"/></svg>"}}'], { input: JSON.stringify(model), encoding: "utf8", env: optEnv });
+const optCli = run(["--branding-option", '{"logo":{"label":"CLI Quiz","svg":"<svg viewBox=\\"0 0 16 16\\" xmlns=\\"http://www.w3.org/2000/svg\\"><circle cx=\\"8\\" cy=\\"8\\" r=\\"6\\"/></svg>"}}'], JSON.stringify(model), optEnv);
 check("--branding-option applies label and emits SVG omission notice on stderr",
   optCli.status === 0 && validateRenderedPage(optCli.stdout).ok && optCli.stdout.includes("CLI Quiz") && optCli.stderr.includes("notice:") && optCli.stderr.includes("PNG or JPEG"), optCli.stderr);
 
 const cacheRoot = `${work}/claude-cfg`;
 const cachedPlugin = `${cacheRoot}/plugins/cache/test-mkt/education/1.0.0`;
-const { copyFileSync: copyCachedFile } = await import("node:fs");
-const { dirname: cachedDirname } = await import("node:path");
 for (const rel of [
   ".claude-plugin/plugin.json",
   "lib/config-cascade.mjs",
@@ -179,31 +148,39 @@ for (const rel of [
   "reference/html-tokens.css",
   "skills/quiz-me/scripts/build-report.mjs",
 ]) {
-  mkdirSync(cachedDirname(`${cachedPlugin}/${rel}`), { recursive: true });
-  copyCachedFile(resolve(pluginDir, rel), `${cachedPlugin}/${rel}`);
+  mkdirSync(dirname(`${cachedPlugin}/${rel}`), { recursive: true });
+  copyFileSync(resolve(pluginDir, rel), `${cachedPlugin}/${rel}`);
 }
 writeFileSync(`${cacheRoot}/settings.json`, JSON.stringify({
   pluginConfigs: { "education@test-mkt": { options: { branding: JSON.stringify({ logo: { label: "Cached Quiz Brand" } }) } } },
 }));
-const cachedCli = spawnSync(process.execPath, [`${cachedPlugin}/skills/quiz-me/scripts/build-report.mjs`], { input: JSON.stringify(model), encoding: "utf8", env: optEnv });
+const cachedCli = builderRunner(`${cachedPlugin}/skills/quiz-me/scripts/build-report.mjs`)([], JSON.stringify(model), optEnv);
 check("cached plugin install reads userConfig.branding from settings.json",
   cachedCli.status === 0 && validateRenderedPage(cachedCli.stdout).ok && cachedCli.stdout.includes("Cached Quiz Brand"), cachedCli.stderr);
 
-const cli = spawnSync(process.execPath, [builderPath], { input: JSON.stringify(model), encoding: "utf8" });
+const cli = run([], JSON.stringify(model));
 check("the CLI emits the same page as the function", cli.status === 0 && cli.stdout === page, cli.stderr);
-check("invalid JSON exits 2", spawnSync(process.execPath, [builderPath], { input: "{", encoding: "utf8" }).status === 2);
+check("invalid JSON exits 2", run([], "{").status === 2);
 writeFileSync(`${work}/page.html`, page);
-check("--check accepts a builder page", spawnSync(process.execPath, [builderPath, "--check", `${work}/page.html`]).status === 0);
+check("--check accepts a builder page", run(["--check", `${work}/page.html`]).status === 0);
 writeFileSync(`${work}/hand.html`, `<!doctype html><html><head></head><body><h1>${hostile[0]}</h1></body></html>`);
-check("--check flags a hand-written page", spawnSync(process.execPath, [builderPath, "--check", `${work}/hand.html`]).status === 1);
+check("--check flags a hand-written page", run(["--check", `${work}/hand.html`]).status === 1);
+
+const usageRun = (...args) => {
+  const { status, stderr } = run(args, "{}");
+  return `${status} ${stderr}`;
+};
+check("--check without a file prints its usage", usageRun("--check") === "2 build-report: usage: build-report.mjs --check <file>\n");
+check(
+  "an unknown argument prints the full usage",
+  usageRun("--nope") === "2 build-report: usage: build-report.mjs [--branding-option <value>] [< model.json] | --check <file>\n",
+);
 
 const skill = readFileSync(`${dir}/../SKILL.md`, "utf8");
 check(
   "the skill routes the page through the builder",
   skill.includes("build-report.mjs") && skill.includes("Do not hand-write the HTML"),
 );
-
-if (failed > 0) process.exit(1);
 NODE
 
 echo "build-report: all cases passed"

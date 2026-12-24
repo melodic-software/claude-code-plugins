@@ -23,6 +23,8 @@ const strip = page => page.evaluate(() => {
 const readBack = (page, id) => page.evaluate(x => window.Core.uploadImage(x).then(() => 200, e => e.status || 0), id);
 const pasted = async (page, before) => (await until(page, n => (window.Core.snapshot().myUploads || []).length > n, before, 10000))
   && (await snap(page)).myUploads.at(-1).id;
+const arrived = (page, id) => until(page, x => window.Core.snapshot().myUploads.some(u => u.id === x && u.status.kind === "done"), id, 20000);
+const lockHtml = page => page.evaluate(() => document.querySelector(".vf-lock")?.outerHTML.slice(0, 300));
 
 async function main() {
   const pw = loadPlaywright();
@@ -43,7 +45,7 @@ async function main() {
     await paste(ann, "#vf-answer");
     const old = await pasted(ann, 0);
     await owner.evaluate(id => window.Core.uploadAct(id, "accept"), old);
-    await until(ann, id => window.Core.snapshot().myUploads.some(u => u.id === id && u.status.kind === "done"), old, 20000);
+    await arrived(ann, old);
     const port = new URL(A.localUrl).port;
     s.share(A.dir, "stop");
     const file = path.join(A.dir, "state.json"), st = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -77,11 +79,11 @@ async function main() {
     ok("  and shows once: no file row repeats it under the answer (sweep S17)", await ann.evaluate(() => ![...document.querySelectorAll(".vf-upstrip .vf-uprow")].some(r => /Waiting for the host/.test(r.textContent))),
       await ann.evaluate(() => JSON.stringify({ rows: [...document.querySelectorAll(".vf-upstrip .vf-uprow")].map(r => r.textContent), draft: window.Core.snapshot().myUploads?.map(u => [u.id, u.status?.kind, u.file]) })));
     await owner.evaluate(id => window.Core.uploadAct(id, "accept"), uid);
-    ok("accepted, it arrives", await until(ann, id => window.Core.snapshot().myUploads.some(u => u.id === id && u.status.kind === "done"), uid, 20000));
+    ok("accepted, it arrives", await arrived(ann, uid));
 
     await paste(owner, "#vf-answer");
     const own = await pasted(owner, 0);
-    await until(owner, id => window.Core.snapshot().myUploads.some(u => u.id === id && u.status.kind === "done"), own, 20000);
+    await arrived(owner, own);
     await bo.waitForTimeout(2500);
     ok("the owner's unsent picture shows under no question for another guest", !((await snap(bo)).questionPics?.Q1 || []).includes(own) && !(own in ((await snap(bo)).files || {})),
       JSON.stringify((await snap(bo)).questionPics));
@@ -136,7 +138,7 @@ async function main() {
     await paste(bo, "#vf-answer");
     const boPic = await pasted(bo, 0);
     await owner.evaluate(id => window.Core.uploadAct(id, "accept"), boPic);
-    ok("Bo's pasted picture arrives with his answer box still empty", await until(bo, id => window.Core.snapshot().myUploads.some(u => u.id === id && u.status.kind === "done"), boPic, 20000)
+    ok("Bo's pasted picture arrives with his answer box still empty", await arrived(bo, boPic)
       && (await bo.inputValue("#vf-answer")) === "");
     await bo.locator(".vf-composer .vf-sendbtn").click();
     ok("Send saves his card holding the picture and no text", await until(bo, id => window.Core.snapshot().cards.Q1?.some(c => c.kind === "person" && c.pid === window.Core.snapshot().me.pid
@@ -148,12 +150,12 @@ async function main() {
     const lockPic = page => until(page, () => !!document.querySelector(".vf-lock:not([hidden]) .vf-attlist .vf-uppic img")?.getAttribute("src")?.startsWith("data:image/"), null, 10000);
     for (const page of [owner, ann]) { await page.keyboard.press("Escape"); await page.locator(".vf-q", { hasText: "Which box art" }).first().click(); }
     ok("the owner sees the locked picture-only answer's picture in the locked view", await lockPic(owner),
-      await owner.evaluate(() => document.querySelector(".vf-lock")?.outerHTML.slice(0, 300)));
+      await lockHtml(owner));
     ok("  a guest sees no picture there before the owner approves it", await until(ann, () => !!document.querySelector(".vf-lock:not([hidden]) .vf-attlist .vf-uppic-wait"), null, 10000)
       && (await ann.evaluate(() => !document.querySelector(".vf-lock .vf-attlist .vf-uppic:not(.vf-uppic-wait), .vf-lock .vf-attlist img[src]")))
-      && (await readBack(ann, boPic)) === 404, await ann.evaluate(() => document.querySelector(".vf-lock")?.outerHTML.slice(0, 300)));
+      && (await readBack(ann, boPic)) === 404, await lockHtml(ann));
     await owner.evaluate(id => window.Core.uploadAct(id, "approve"), boPic);
-    ok("  and once approved, the guest sees it in the locked view", await lockPic(ann), await ann.evaluate(() => document.querySelector(".vf-lock")?.outerHTML.slice(0, 300)));
+    ok("  and once approved, the guest sees it in the locked view", await lockPic(ann), await lockHtml(ann));
 
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);
     const errs = rec.errors.filter(m => !/Failed to load resource|Failed to fetch|ERR_CONNECTION/.test(m));

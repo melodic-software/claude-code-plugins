@@ -1,13 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.DESCRIPTION
-signedState values come from Mozilla's AddonManager.sys.mjs SIGNEDSTATE_*
-constants (0 missing, 2 signed), and location names from XPIProvider.sys.mjs
-KEY_APP_* constants, both pinned in check-catalog.md section 23. Which kind
-each location maps to is our judgment, recorded there. profiles.ini and
-extensions.json are synthetic shapes with made-up ids.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-FirefoxExtension.ps1'
@@ -63,10 +55,13 @@ Describe 'Get-FirefoxExtension' -Tag 'lib' {
         Register-FxFile 'Profiles\ab12.default-release\extensions.json' (@{ addons = @(
                     (Get-TestAddon -Id 'one@example.test' -Origins @('<all_urls>'))
                     (Get-TestAddon -Id 'theme@example.test' -Type 'theme')
-                ) } | ConvertTo-Json -Depth 6)
+                )
+            } | ConvertTo-Json -Depth 6)
         $script:Fake[(Join-Path $abs 'extensions.json')] = (@{ addons = @(
-                    (Get-TestAddon -Id 'two@example.test' -Location 'app-system-share' -SignedState 0 -Foreign $true -Active $false)
-                ) } | ConvertTo-Json -Depth 6)
+                    (Get-TestAddon -Id 'two@example.test' -Location 'app-system-share' -SignedState 0 -Foreign $true `
+                        -Active $false)
+                )
+            } | ConvertTo-Json -Depth 6)
 
         $r = Get-FirefoxExtension -FirefoxRoot $script:Root
         $r.ReadState | Should -Be 'ok'
@@ -100,9 +95,11 @@ Describe 'Get-FirefoxExtension' -Tag 'lib' {
     }
 
     It 'sets only the bad profile to error, and maps an unknown location to unknown in the good one' {
-        Register-FxFile 'profiles.ini' "[Profile0]`nName=a`nIsRelative=1`nPath=Profiles/a`n[Profile1]`nName=b`nIsRelative=1`nPath=Profiles/b"
+        Register-FxFile 'profiles.ini' `
+            "[Profile0]`nName=a`nIsRelative=1`nPath=Profiles/a`n[Profile1]`nName=b`nIsRelative=1`nPath=Profiles/b"
         Register-FxFile 'Profiles\a\extensions.json' '"just a string"'
-        Register-FxFile 'Profiles\b\extensions.json' (@{ addons = @((Get-TestAddon -Id 'x@example.test' -Location 'somewhere-new')) } | ConvertTo-Json -Depth 6)
+        Register-FxFile 'Profiles\b\extensions.json' `
+        (@{ addons = @((Get-TestAddon -Id 'x@example.test' -Location 'somewhere-new')) } | ConvertTo-Json -Depth 6)
         $r = Get-FirefoxExtension -FirefoxRoot $script:Root
         $r.ReadState | Should -Be 'error'
         ($r.Profiles | Where-Object ProfileDir -eq 'a').ReadState | Should -Be 'error'
@@ -112,7 +109,9 @@ Describe 'Get-FirefoxExtension' -Tag 'lib' {
 
     It 'reads a malformed signedState as unsigned and a malformed active flag as unknown' {
         Register-FxFile 'profiles.ini' "[Profile0]`nIsRelative=1`nPath=Profiles/a"
-        Register-FxFile 'Profiles\a\extensions.json' (@{ addons = @((Get-TestAddon -Id 'x@example.test' -SignedState 'signed' -Active 'yes')) } | ConvertTo-Json -Depth 6)
+        Register-FxFile 'Profiles\a\extensions.json' `
+        (@{ addons = @((Get-TestAddon -Id 'x@example.test' -SignedState 'signed' -Active 'yes')) } |
+                ConvertTo-Json -Depth 6)
         $e = (Get-FirefoxExtension -FirefoxRoot $script:Root).Extensions[0]
         $e.Signed | Should -BeFalse
         $e.Enabled | Should -BeNullOrEmpty

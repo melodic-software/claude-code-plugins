@@ -1,15 +1,6 @@
 #!/usr/bin/env node
-/**
- * Recover run-watch bootstrap from an interrupted session when temp dirs still exist.
- * A ranged slice (watch.json `timeRange`) is recovered in the range's media time and
- * written in full-video time, with the recorded range kept.
- *
- * Usage:
- *   node watch/recover-watch-bootstrap.js <slice-dir> <workDir> <framesDir> <contactSheetsDir>
- */
 
 import fs from "node:fs";
-import fsPromises from "node:fs/promises";
 import path from "node:path";
 
 import { readFrameTimes } from "@melodic/video-digestion/frames/scene-detect";
@@ -19,13 +10,14 @@ import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/termin
 import { resolveSourceAdapter } from "../adapters/registry.js";
 import { selectCaptionFile } from "../acquisition/select-caption.js";
 import { parseVideoMetadata } from "../acquisition/video-metadata.js";
+import { listContactSheetFiles } from "../lib/contact-sheets.js";
 import { runMain } from "../lib/run-main.js";
-import { LANES, lanePath } from "../lib/slice-lanes.js";
 import {
   cuesInMediaTime,
   keyframeOffsetErrorSec,
   watchingInVideoTime,
 } from "../lib/time-range.js";
+import { readJsonFile } from "../lib/watch-frame-index.js";
 import { planFrameCoverage } from "../watching/compute-coverage-plan.js";
 import { normalizeVttCues } from "../watching/cue-normalize.js";
 import { isHighVolume, selectFramesForCoverage } from "../watching/frame-budget.js";
@@ -34,8 +26,7 @@ import {
   batchFramesForContactSheets,
   interleaveTranscriptAndFrames,
 } from "../watching/timestamp-interleave.js";
-import { writeWatchingManifest } from "../watching/write-watching-manifest.js";
-import { recordDurationMismatch } from "./duration-mismatch.js";
+import { recordHarvestPhase, recordWatchingPhase } from "./record-watching.js";
 import {
   createWatchState,
   markPhaseComplete,
@@ -45,11 +36,6 @@ import {
 } from "./watch-state.js";
 
 /**
- * Recovery's source of truth for the slice's origin URL: the `sourceUrl` the
- * original watch run persisted in `watch.json`. Never synthesized from
- * metadata — a synthesized URL would stamp the wrong source (and route harvest
- * to the wrong adapter) for any non-YouTube slice.
- *
  * @param {string} sliceDir
  * @returns {Promise<string|null>}
  */
@@ -60,28 +46,20 @@ export async function resolveRecoverySourceUrl(sliceDir) {
 }
 
 /**
- * The maximum frame gap the original run recorded in `watch.json`, or
- * `undefined` so the coverage plan derives the duration default, as the
- * original run did when it was interrupted before recording one.
- *
- * @param {string} sliceDir
- * @returns {Promise<number|undefined>}
+ * @param {import('./watch-state.js').WatchState|null} state
+ * @returns {number|undefined}
  */
-async function resolveRecoveryMaxFrameGapSec(sliceDir) {
-  const recorded = (await readWatchState(sliceDir))?.maxFrameGapSec;
+function recoveryMaxFrameGapSec(state) {
+  const recorded = state?.maxFrameGapSec;
   return typeof recorded === "number" && recorded > 0 ? recorded : undefined;
 }
 
 /**
- * The range a ranged run recorded in `watch.json`, or null for a whole-video slice.
- * The work dir holds that run's ranged media, so recovery plans in media time and
- * adds the range's start back before writing, as `run-watch.js` does.
- *
- * @param {string} sliceDir
- * @returns {Promise<import('../lib/time-range.js').TimeRange & { offsetErrorSec: number|null } | null>}
+ * @param {import('./watch-state.js').WatchState|null} state
+ * @returns {import('../lib/time-range.js').TimeRange & { offsetErrorSec: number|null } | null}
  */
-async function resolveRecoveryTimeRange(sliceDir) {
-  const recorded = (await readWatchState(sliceDir))?.timeRange;
+function recoveryTimeRange(state) {
+  const recorded = state?.timeRange;
   if (!recorded || typeof recorded.fromSec !== "number") return null;
   return {
     fromSec: recorded.fromSec,
@@ -91,12 +69,8 @@ async function resolveRecoveryTimeRange(sliceDir) {
 }
 
 /**
- * Frames on disk with the times they were captured at: an anchor's exact seek
- * time from its file name, a scene or interval frame's from `frame-times.json`.
- * A frame with neither stays untimed; no time is invented.
- *
  * @param {string} framesDir
- * @returns {import('@melodic/video-digestion/frames/models').FrameCandidate[]}
+ * @returns {import('../watching/models.js').FrameCandidate[]}
  */
 function loadFramesFromDir(framesDir) {
   const frameTimes = readFrameTimes(framesDir);
@@ -121,20 +95,9 @@ function loadFramesFromDir(framesDir) {
 
 /**
  * @param {string} contactSheetsDir
- * @returns {string[]} sorted `sheet_NNN.jpg` names already on disk
- */
-function listExistingSheetFiles(contactSheetsDir) {
-  return fs
-    .readdirSync(contactSheetsDir)
-    .filter((name) => /^sheet_\d+\.jpg$/i.test(name))
-    .sort();
-}
-
-/**
- * @param {string} contactSheetsDir
  * @param {string[]} sheetFiles
  * @param {import('../watching/models.js').SelectedFrame[][]} batches
- * @returns {import('@melodic/video-digestion/frames/models').ContactSheet[]}
+ * @returns {import('../watching/models.js').ContactSheet[]}
  */
 function loadExistingContactSheets(contactSheetsDir, sheetFiles, batches) {
   return sheetFiles.map((file, index) => {
@@ -148,10 +111,6 @@ function loadExistingContactSheets(contactSheetsDir, sheetFiles, batches) {
 }
 
 /**
- * The manual caption languages info.json lists, the signal acquisition feeds
- * `selectCaptionFile`. `undefined` when the file is unreadable or carries no
- * `subtitles` object, which leaves the filename classification in force.
- *
  * @param {string} infoPath
  * @returns {string[] | undefined}
  */
@@ -165,12 +124,6 @@ function readManualLanguages(infoPath) {
 }
 
 /**
- * Resolve the caption through the selector acquisition uses, so recovery
- * rebuilds the transcript from the track the original run chose: a bare
- * `.en.vtt` that info.json does not list as manual may be YouTube's machine
- * translation and ranks below `.en-orig.vtt`. A `.vtt` the ladder does not
- * classify (another language) is still taken, as before.
- *
  * @param {string[]} vttNames
  * @param {string} infoPath
  * @param {import('../acquisition/select-caption.js').CaptionClass} captionClass
@@ -185,13 +138,6 @@ function pickCaptionName(vttNames, infoPath, captionClass) {
 }
 
 /**
- * The names belonging to the media entry `videoName` (`<id>.mp4`) heads, by
- * yt-dlp's `%(id)s.%(ext)s` template, so a multi-video work dir (an X post)
- * never pairs one entry's video with another entry's caption or info.json.
- * All `names` only when the work dir is not entry-named (no info.json stem
- * prefixes another file), so an entry whose own files are missing gets none
- * rather than a sibling's.
- *
  * @param {string[]} names
  * @param {string} videoName
  * @param {boolean} entryNamed
@@ -205,7 +151,7 @@ function scopeToEntry(names, videoName, entryNamed) {
 
 /**
  * @param {string} workDir
- * @param {import('../acquisition/select-caption.js').CaptionClass} [captionClass] the source adapter's declared class
+ * @param {import('../acquisition/select-caption.js').CaptionClass} [captionClass]
  * @returns {{ videoPath: string, vttPath: string, infoPath: string }}
  */
 export function resolveWorkArtifacts(workDir, captionClass = "manual-and-auto") {
@@ -239,12 +185,6 @@ export const RECOVER_USAGE =
 const FRAMES_PER_CONTACT_SHEET = 16;
 
 /**
- * Stratified downsample of a frame selection to the frame count the contact
- * sheets already on disk can hold.
- *
- * Split out so the WARN can report the count it downsampled FROM: the caller
- * reassigns `selection` only after this has returned both counts.
- *
  * @param {import('../watching/models.js').SelectedFrame[]} selected
  * @param {number} targetFrameCount
  * @returns {{ selected: import('../watching/models.js').SelectedFrame[], droppedCount: number, warning: string|null }}
@@ -292,9 +232,10 @@ export async function recoverWatchBootstrapCli(argv) {
   const adapter = resolveSourceAdapter(sourceUrl);
 
   const { videoPath, vttPath, infoPath } = resolveWorkArtifacts(workDir, adapter.captionClass);
-  const metadata = parseVideoMetadata(JSON.parse(fs.readFileSync(infoPath, "utf8")));
+  const metadata = parseVideoMetadata(readJsonFile(infoPath));
   const vttText = fs.readFileSync(vttPath, "utf8");
-  const timeRange = await resolveRecoveryTimeRange(sliceDir);
+  const recordedState = await readWatchState(sliceDir);
+  const timeRange = recoveryTimeRange(recordedState);
   const videoCues = normalizeVttCues(vttText);
   const cues = timeRange ? cuesInMediaTime(videoCues, timeRange) : videoCues;
 
@@ -307,7 +248,7 @@ export async function recoverWatchBootstrapCli(argv) {
   const { windows, coveragePlan } = planFrameCoverage(cues, {
     durationSec,
     sceneCandidateCount: merged.length,
-    maxFrameGapSec: await resolveRecoveryMaxFrameGapSec(sliceDir),
+    maxFrameGapSec: recoveryMaxFrameGapSec(recordedState),
   });
 
   let selection = selectFramesForCoverage(merged, {
@@ -316,24 +257,17 @@ export async function recoverWatchBootstrapCli(argv) {
     durationSec,
   });
 
-  const sheetFiles = listExistingSheetFiles(contactSheetsDir);
-  const expectedSheetCount = sheetFiles.length;
-  const expectedFrameCount = expectedSheetCount * FRAMES_PER_CONTACT_SHEET;
+  const sheetFiles = listContactSheetFiles(contactSheetsDir);
+  const expectedFrameCount = sheetFiles.length * FRAMES_PER_CONTACT_SHEET;
 
   const downsample = downsampleSelectedFrames(selection.selected, expectedFrameCount);
   if (downsample.warning) {
-    selection = {
-      ...selection,
-      selected: downsample.selected,
-      candidateCount: merged.length,
-    };
-    writeStderr(`${downsample.warning} to match ${expectedSheetCount} contact sheets`);
+    selection = { ...selection, selected: downsample.selected };
+    writeStderr(`${downsample.warning} to match ${sheetFiles.length} contact sheets`);
   }
 
   const batches = batchFramesForContactSheets(selection.selected, FRAMES_PER_CONTACT_SHEET);
   const contactSheets = loadExistingContactSheets(contactSheetsDir, sheetFiles, batches);
-  const selectedCount = selection.selected.length;
-  const targetMinFrames = selection.targetMinFrames ?? 0;
 
   const highVolume = isHighVolume({
     candidateCount: selection.candidateCount,
@@ -351,7 +285,7 @@ export async function recoverWatchBootstrapCli(argv) {
     selectedFrames: selection.selected,
     contactSheets,
     interleavedTimeline: interleaveTranscriptAndFrames(cues, selection.selected),
-    targetMinFrames: selection.targetMinFrames,
+    targetMinFrames: coveragePlan.targetMinFrames,
     highVolume,
     durationSec,
     overCap: false,
@@ -379,54 +313,35 @@ export async function recoverWatchBootstrapCli(argv) {
     videoSlug: path.basename(sliceDir),
     sourceUrl,
     title: metadata.title,
+    target: recordedState?.target,
+    targets: recordedState?.targets,
+    sourceMetadata: recordedState?.sourceMetadata,
     maxFrameGapSec: coveragePlan.maxFrameGapSec,
     timeRange,
   });
   if (state.timeRange) state.timeRange = { ...state.timeRange, offsetErrorSec };
   state.tempSession = tempSession;
   state.status = "vision";
+  if (recordedState?.skipResearch !== undefined) state.skipResearch = recordedState.skipResearch;
   state = markPhaseComplete(state, "acquire", { videoDownloaded: true, recovered: true });
   state = markPhaseComplete(state, "transcript", { recovered: true });
-  state.frameSelection = {
-    selectedCount,
-    targetMinFrames,
-    highVolume,
-    overCap: false,
-    candidateCount: watching.candidateCount,
-  };
-
-  if (!timeRange) {
-    state = await recordDurationMismatch(state, sliceDir, {
+  const recorded = await recordWatchingPhase(state, sliceDir, {
+    watching,
+    tempSession,
+    durations: {
       metadataDurationSec: metadata.durationSec,
       probedDurationSec: probe?.durationSec,
-    });
-  }
-
-  const manifest = await writeWatchingManifest(sliceDir, watching, tempSession);
-  state.artifactPaths = {
-    selectionPath: manifest.selectionPath,
-    coveragePlanPath: manifest.coveragePlanPath,
-    frameCount: manifest.frameCount,
-    contactSheetCount: manifest.contactSheetCount,
-  };
-  state = markPhaseComplete(state, "watching", {
-    selectedCount,
-    highVolume,
-    densificationWindows: windows.length,
-    frameCount: manifest.frameCount,
-    contactSheetCount: manifest.contactSheetCount,
-    targetMinFrames,
-    recovered: true,
+    },
+    extraMetrics: { recovered: true },
   });
-
-  const harvestedLinks = adapter.harvestLinks(metadata);
-  await fsPromises.mkdir(lanePath(sliceDir, LANES.source), { recursive: true });
-  const harvestPath = lanePath(sliceDir, LANES.source, "harvested-links.json");
-  await fsPromises.writeFile(harvestPath, `${JSON.stringify(harvestedLinks, null, 2)}\n`, "utf8");
-  state = markPhaseComplete(state, "harvest", {
-    linkCount: harvestedLinks.length,
-    recovered: true,
-  });
+  const harvest = await recordHarvestPhase(
+    recorded.state,
+    sliceDir,
+    adapter.harvestLinks(metadata),
+    { recovered: true },
+  );
+  state = harvest.state;
+  if (state.skipResearch) state = markPhaseComplete(state, "research", { skipped: true });
 
   await writeWatchState(sliceDir, state);
   await writeContinuationPrompt(sliceDir, state);
@@ -436,11 +351,11 @@ export async function recoverWatchBootstrapCli(argv) {
       {
         recovered: true,
         sliceDir,
-        selectedCount,
+        selectedCount: recorded.selectedCount,
         contactSheetCount: contactSheets.length,
         highVolume,
         durationSec,
-        harvestPath,
+        harvestPath: harvest.harvestPath,
       },
       null,
       2,

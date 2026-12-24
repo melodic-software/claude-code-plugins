@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh
-"""Shared concern values, file/history readers, checkout config/standards, and cache tests."""
 
 from __future__ import annotations
 
@@ -13,16 +12,37 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, ClassVar
 from unittest import mock
 
-_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
-_SCRIPTS_DIR = str(pathlib.Path(__file__).resolve().parent.parent)
-for _path in (_SCRIPTS_DIR, _TESTS_DIR):
-    if _path not in sys.path:
-        sys.path.insert(0, _path)
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_fixtures as fixtures  # noqa: E402
+import babysit_merge_policy as policy
+import babysit_merge_policy_config as policy_config
+import babysit_merge_policy_config_read as policy_config_read
+import babysit_merge_policy_fixtures as fixtures
+import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_standards as policy_standards
+import babysit_merge_policy_yaml as policy_yaml
+from babysit_merge_policy_fixtures import (
+    IDENTITY,
+    MAIN_SHA,
+    PIPELINE,
+    REPO,
+    SHA,
+    SOURCE_CONTROL,
+    STANDARDS_REPO,
+    STANDARDS_SHA,
+    TEAM_YAML,
+    GhFake,
+    config_fake,
+    file_payload,
+    standards_cleared,
+)
+from babysit_util import CommandOptions
 
 for _leaked_git_var in (
     "GIT_DIR",
@@ -38,35 +58,29 @@ del _leaked_git_var
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
-import babysit_merge_policy as policy  # noqa: E402
-import babysit_merge_policy_config as policy_config  # noqa: E402
-import babysit_merge_policy_config_read as policy_config_read  # noqa: E402
-import babysit_merge_policy_gh as policy_gh  # noqa: E402
-import babysit_merge_policy_standards as policy_standards  # noqa: E402
-import babysit_merge_policy_yaml as policy_yaml  # noqa: E402
-from babysit_merge_policy_fixtures import (  # noqa: E402
-    IDENTITY,
-    MAIN_SHA,
-    PIPELINE,
-    REPO,
-    SHA,
-    SOURCE_CONTROL,
-    STANDARDS_REPO,
-    STANDARDS_SHA,
-    TEAM_YAML,
-    GhFake,
-    config_fake,
-    file_payload,
-    standards_cleared,
-)
-from babysit_util import CommandOptions  # noqa: E402
+
+def git(root: pathlib.Path, *args: str) -> str:
+    options = (
+        "user.name=t",
+        "user.email=t@t",
+        "commit.gpgsign=false",
+        "core.hooksPath=/dev/null",
+    )
+    config = [part for option in options for part in ("-c", option)]
+    return subprocess.run(
+        [shutil.which("git") or "git", "-C", str(root), *config, *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env={
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+        },
+    ).stdout.strip()
 
 
 class ConcernValuesAnswers(unittest.TestCase):
-    """The shared YAML reader runs once per document and key list in a
-    process: `read_config_at` reads the same few config texts at hundreds of
-    commits per gate run."""
-
     def setUp(self) -> None:
         self.argvs: list[list[str]] = []
         self.fail = False
@@ -121,6 +135,10 @@ class ConcernValuesAnswers(unittest.TestCase):
         )
         self.assertEqual(len(self.argvs), 2)
 
+    def test_a_failed_parse_names_the_line(self) -> None:
+        with self.assertRaisesRegex(policy.PolicyReadError, "line 2: tab indentation"):
+            policy.yaml_records("a:\n\tb: 1\n")
+
     def test_a_given_runner_reads_every_time(self) -> None:
         keys = [("merge.rung", False)]
         text = "merge:\n  rung: given\n"
@@ -130,11 +148,6 @@ class ConcernValuesAnswers(unittest.TestCase):
 
 
 class ConcernValuesMatchTheSharedReader(unittest.TestCase):
-    """A pin: `_read_concern_values` parses a document once and selects every
-    key, and must answer as `parse-concern-value.sh --strict [--list]` run per
-    key does, each run's output read as text: exit 3 or a separator
-    character in any value is a rejection (None), any other failure raises."""
-
     KEYS: ClassVar[list[Any]] = [
         ("a", False),
         ("a.b", False),
@@ -172,7 +185,7 @@ class ConcernValuesMatchTheSharedReader(unittest.TestCase):
             document = pathlib.Path(tmp) / "concern.yaml"
             document.write_text(text, encoding="utf-8")
             for key, as_list in keys:
-                proc = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+                proc = subprocess.run(
                     [bash, str(policy.PARSER), "--strict"]
                     + (["--list"] if as_list else [])
                     + [str(document), key],
@@ -208,9 +221,11 @@ class ConcernValuesMatchTheSharedReader(unittest.TestCase):
             )
         )
         outcomes = set()
-        for name, text, keys in cases:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            answers = [pool.submit(self.per_key, text, keys) for _, text, keys in cases]
+        for (name, text, keys), answer in zip(cases, answers, strict=True):
             with self.subTest(name):
-                expected = self.per_key(text, keys)
+                expected = answer.result()
                 self.assertNotIsInstance(expected, str, "the reader itself failed")
                 outcomes.add("rejected" if expected is None else "read")
                 self.assertEqual(
@@ -221,9 +236,6 @@ class ConcernValuesMatchTheSharedReader(unittest.TestCase):
 
 
 class FileContents(unittest.TestCase):
-    """The manifest review and the cost hold read each changed manifest or
-    workflow once per side, at the pull request's base and head SHAs."""
-
     PR: ClassVar[dict[str, Any]] = {
         "base": {"sha": "b" * 40},
         "head": {"sha": "c" * 40},
@@ -240,16 +252,23 @@ class FileContents(unittest.TestCase):
         }  # fmt: skip
         return policy.ChangedFile(path=path, **fields)
 
-    def read(self, files, texts):
-        calls = []
+    @staticmethod
+    def file_at(
+        texts: dict[tuple[str, str], Any],
+    ) -> tuple[Callable[..., str], list[tuple[str, str]]]:
+        calls: list[tuple[str, str]] = []
 
-        def file_at(_owner, _name, path, sha):
+        def stub(_owner: str, _name: str, path: str, sha: str) -> str:
             calls.append((path, sha))
             found = texts[(path, sha)]
             if isinstance(found, Exception):
                 raise found
             return found
 
+        return stub, calls
+
+    def read(self, files, texts):
+        file_at, calls = self.file_at(texts)
         with mock.patch.object(policy_config_read, "_file_at", side_effect=file_at):
             out = policy.with_contents("o/r", self.PR, tuple(files))
         return out, calls
@@ -319,15 +338,7 @@ class FileContents(unittest.TestCase):
             (".github/workflows/leg.yml", "b" * 40): "leg",
             (".github/workflows/gone.yml", "b" * 40): TypeError("bad payload"),
         }
-        calls: list[tuple[str, str]] = []
-
-        def file_at(_owner: str, _name: str, path: str, sha: str) -> str:
-            calls.append((path, sha))
-            found = texts[(path, sha)]
-            if isinstance(found, Exception):
-                raise found
-            return found
-
+        file_at, calls = self.file_at(texts)
         policy_mod: Any = policy
         with mock.patch.object(policy_config_read, "_file_at", side_effect=file_at):
             out: Any = policy_mod.called_texts("o/r", self.PR, (caller,))
@@ -369,27 +380,21 @@ class FileContents(unittest.TestCase):
 
 
 class HistoryReads(unittest.TestCase):
-    def git(self, root: pathlib.Path, *args: str) -> str:
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [shutil.which("git") or "git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
-            check=True, capture_output=True, text=True,
-        ).stdout.strip()  # fmt: skip
-
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.src = pathlib.Path(tmp.name) / "src"
-        self.git(pathlib.Path(tmp.name), "init", "-q", "-b", "main", str(self.src))
-        self.git(self.src, "config", "uploadpack.allowFilter", "true")
+        git(pathlib.Path(tmp.name), "init", "-q", "-b", "main", str(self.src))
+        git(self.src, "config", "uploadpack.allowFilter", "true")
         (self.src / "f").write_text("one\n", encoding="utf-8")
-        self.git(self.src, "add", "f")
-        self.git(self.src, "commit", "-q", "-m", "one")
-        self.first = self.git(self.src, "rev-parse", "HEAD")
+        git(self.src, "add", "f")
+        git(self.src, "commit", "-q", "-m", "one")
+        self.first = git(self.src, "rev-parse", "HEAD")
         (self.src / "f").write_text("two\n", encoding="utf-8")
-        self.git(self.src, "commit", "-q", "-am", "two")
-        self.head = self.git(self.src, "rev-parse", "HEAD")
+        git(self.src, "commit", "-q", "-am", "two")
+        self.head = git(self.src, "rev-parse", "HEAD")
         self.partial = pathlib.Path(tmp.name) / "partial"
-        self.git(
+        git(
             pathlib.Path(tmp.name), "clone", "-q", "--no-local", "--no-checkout",
             "--filter=blob:none", self.src.as_uri(), str(self.partial),
         )  # fmt: skip
@@ -412,9 +417,6 @@ class HistoryReads(unittest.TestCase):
 
 
 class LaneIdentity(unittest.TestCase):
-    """`lane_identity` names the lane only when the base and the default branch
-    head agree, and never reads the pull request's head (#10763)."""
-
     def _run(self, base_id, main_id, *, base_error=None, main_raises=False):
         base = policy.PipelineConfig(
             SHA, "C2", None, base_id, None, (), None, base_error
@@ -454,36 +456,40 @@ class LaneIdentity(unittest.TestCase):
 
 
 class ConfigFromTheBaseCheckout(unittest.TestCase):
-    """`read_config_at` takes the config files from the checkout
-    `CONFIG_CHECKOUT_ENV` names when its HEAD is the commit read, as
-    ci-status's hold config checkout is in the merge queue; any other commit,
-    and a file the checkout cannot answer, read through the contents API."""
-
     def setUp(self) -> None:
         tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.checkout = tmp / "base-config"
-        self.git(tmp, "init", "-q", str(self.checkout))
+        git(tmp, "init", "-q", str(self.checkout))
         self.enterContext(
             mock.patch.dict(
                 os.environ, {policy.CONFIG_CHECKOUT_ENV: str(self.checkout)}
             )
         )
 
-    def git(self, root: pathlib.Path, *args: str) -> str:
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [shutil.which("git") or "git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t",
-             "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
-            check=True, capture_output=True, text=True,
-            env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"},
-        ).stdout.strip()  # fmt: skip
-
     def commit(self, files: dict[str, str]) -> str:
         for path, text in files.items():
             (self.checkout / path).parent.mkdir(parents=True, exist_ok=True)
             (self.checkout / path).write_text(text)
-        self.git(self.checkout, "add", "-A")
-        self.git(self.checkout, "commit", "-q", "-m", "config")
-        return self.git(self.checkout, "rev-parse", "HEAD")
+        git(self.checkout, "add", "-A")
+        git(self.checkout, "commit", "-q", "-m", "config")
+        return git(self.checkout, "rev-parse", "HEAD")
+
+    def sparse_clone(self) -> pathlib.Path:
+        git(self.checkout, "config", "uploadpack.allowFilter", "true")
+        clone = self.checkout.parent / "sparse"
+        git(
+            self.checkout.parent,
+            "clone",
+            "-q",
+            "--depth",
+            "1",
+            "--filter=blob:none",
+            "--sparse",
+            f"file://{self.checkout}",
+            str(clone),
+        )
+        git(clone, "sparse-checkout", "set", "--no-cone", f"/{policy.CONFIG_PATH}")
+        return clone
 
     def test_the_config_reads_from_the_checkout_with_no_contents_read(self) -> None:
         sha = self.commit({policy.CONFIG_PATH: PIPELINE, TEAM_YAML: SOURCE_CONTROL})
@@ -510,9 +516,9 @@ class ConfigFromTheBaseCheckout(unittest.TestCase):
         link = self.checkout / TEAM_YAML
         link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to("../../elsewhere.yaml")
-        self.git(self.checkout, "add", "-A")
-        self.git(self.checkout, "commit", "-q", "-m", "link")
-        sha = self.git(self.checkout, "rev-parse", "HEAD")
+        git(self.checkout, "add", "-A")
+        git(self.checkout, "commit", "-q", "-m", "link")
+        sha = git(self.checkout, "rev-parse", "HEAD")
         gh = GhFake().install(self)
         endpoint = f"repos/{REPO}/contents/{TEAM_YAML}?ref={sha}"
         gh.rest[endpoint] = file_payload(SOURCE_CONTROL)
@@ -522,13 +528,7 @@ class ConfigFromTheBaseCheckout(unittest.TestCase):
 
     def test_a_shallow_sparse_partial_clone_reads_only_its_sparse_files(self) -> None:
         sha = self.commit({policy.CONFIG_PATH: PIPELINE, TEAM_YAML: SOURCE_CONTROL})
-        self.git(self.checkout, "config", "uploadpack.allowFilter", "true")
-        clone = self.checkout.parent / "sparse"
-        self.git(
-            self.checkout.parent, "clone", "-q", "--depth", "1", "--filter=blob:none",
-            "--sparse", f"file://{self.checkout}", str(clone),
-        )  # fmt: skip
-        self.git(clone, "sparse-checkout", "set", "--no-cone", f"/{policy.CONFIG_PATH}")
+        clone = self.sparse_clone()
         gh = GhFake().install(self)
         endpoint = f"repos/{REPO}/contents/{TEAM_YAML}?ref={sha}"
         gh.rest[endpoint] = file_payload(SOURCE_CONTROL)
@@ -547,13 +547,11 @@ class ConfigFromTheBaseCheckout(unittest.TestCase):
     def test_the_listed_checkout_whose_head_is_the_commit_answers(self) -> None:
         older = self.commit({policy.CONFIG_PATH: "merge:\n  rung: C1\n"})
         other = self.checkout.parent / "tip"
-        self.git(
-            self.checkout.parent, "clone", "-q", f"file://{self.checkout}", str(other)
-        )
+        git(self.checkout.parent, "clone", "-q", f"file://{self.checkout}", str(other))
         tip = self.commit({policy.CONFIG_PATH: PIPELINE})
-        self.git(other, "fetch", "-q", "origin")
-        self.git(other, "checkout", "-q", "--detach", tip)
-        self.git(self.checkout, "checkout", "-q", "--detach", older)
+        git(other, "fetch", "-q", "origin")
+        git(other, "checkout", "-q", "--detach", tip)
+        git(self.checkout, "checkout", "-q", "--detach", older)
         listed = os.pathsep.join(["", str(self.checkout), str(other)])
         with mock.patch.dict(os.environ, {policy.CONFIG_CHECKOUT_ENV: listed}):
             self.assertEqual(policy._config_checkout(older), self.checkout.resolve())
@@ -579,53 +577,33 @@ class ConfigFromTheBaseCheckout(unittest.TestCase):
 
     def test_a_sparse_partial_clone_lacks_only_what_its_tree_lacks(self) -> None:
         sha = self.commit({policy.CONFIG_PATH: PIPELINE, TEAM_YAML: SOURCE_CONTROL})
-        self.git(self.checkout, "config", "uploadpack.allowFilter", "true")
-        clone = self.checkout.parent / "sparse"
-        self.git(
-            self.checkout.parent, "clone", "-q", "--depth", "1", "--filter=blob:none",
-            "--sparse", f"file://{self.checkout}", str(clone),
-        )  # fmt: skip
-        self.git(clone, "sparse-checkout", "set", "--no-cone", f"/{policy.CONFIG_PATH}")
+        clone = self.sparse_clone()
         with mock.patch.dict(os.environ, {policy.CONFIG_CHECKOUT_ENV: str(clone)}):
             self.assertFalse(policy.checkout_lacks(TEAM_YAML, sha))
             self.assertTrue(policy.checkout_lacks(policy.TRUSTED_ACTORS_PATH, sha))
 
 
 class StandardsFromTheJobCheckout(unittest.TestCase):
-    """`standards_file` reads the standards file from the job's standards
-    checkout (`STANDARDS_CHECKOUT_ENV`) only when its HEAD is the commit the
-    API read would use (`standards_sha`); a file the checkout lacks, another
-    commit or no checkout reads through the contents API as before."""
-
     LISTED = '{"version": 1, "actors": [{"id": 7, "login": "octo", "kind": "user"}]}\n'
     CRLF_PATH = "crlf.json"
     CRLF = '{"version": 1,\r\n "actors": []}\r\n'
 
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.checkout = pathlib.Path(tmp.name) / "standards"
+        listed = cls.checkout / policy.STANDARDS_TRUSTED_ACTORS
+        listed.parent.mkdir(parents=True)
+        listed.write_text(cls.LISTED)
+        (cls.checkout / cls.CRLF_PATH).write_bytes(cls.CRLF.encode())
+        git(cls.checkout, "init", "-q")
+        git(cls.checkout, "add", "-A")
+        git(cls.checkout, "commit", "-q", "-m", "standards")
+        cls.sha = git(cls.checkout, "rev-parse", "HEAD")
+
     def setUp(self) -> None:
         standards_cleared(self)
-        tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.checkout = tmp / "standards"
-        listed = self.checkout / policy.STANDARDS_TRUSTED_ACTORS
-        listed.parent.mkdir(parents=True)
-        listed.write_text(self.LISTED)
-        (self.checkout / self.CRLF_PATH).write_bytes(self.CRLF.encode())
-        env = {
-            **os.environ,
-            "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_CONFIG_NOSYSTEM": "1",
-        }
-        for args in (["init", "-q"], ["add", "-A"],
-                     ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
-                      "commit", "-q", "-m", "standards"]):  # fmt: skip
-            subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-                [shutil.which("git") or "git", "-C", str(self.checkout), *args],
-                check=True,
-                env=env,
-            )
-        self.sha = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [shutil.which("git") or "git", "-C", str(self.checkout), "rev-parse", "HEAD"],
-            check=True, capture_output=True, text=True, env=env,
-        ).stdout.strip()  # fmt: skip
         self.enterContext(
             mock.patch.dict(
                 os.environ,
@@ -654,14 +632,11 @@ class StandardsFromTheJobCheckout(unittest.TestCase):
         self.gh.rest[endpoint] = file_payload(self.CRLF)
         api = policy._file_at(*STANDARDS_REPO.split("/"), self.CRLF_PATH, self.sha)
         self.assertEqual((local, api), (self.CRLF, self.CRLF))
-        blob = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        blob = subprocess.run(
             [shutil.which("git") or "git", "-C", str(self.checkout), "hash-object", "--stdin"],
             input=local.encode(), check=True, capture_output=True,
         ).stdout.decode().strip()  # fmt: skip
-        committed = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [shutil.which("git") or "git", "-C", str(self.checkout), "rev-parse", f"HEAD:{self.CRLF_PATH}"],
-            check=True, capture_output=True, text=True,
-        ).stdout.strip()  # fmt: skip
+        committed = git(self.checkout, "rev-parse", f"HEAD:{self.CRLF_PATH}")
         self.assertEqual(blob, committed)
 
     def test_a_file_the_checkout_lacks_reads_the_contents_api(self) -> None:
@@ -694,10 +669,6 @@ class StandardsFromTheJobCheckout(unittest.TestCase):
 
 
 class DefaultBranchFromTheEvent(unittest.TestCase):
-    """`DEFAULT_BRANCH_ENV` answers `_default_branch` for the run's own
-    repository with no read; any other repository, or a name that is not a
-    plain branch name, reads `repos/{repo}`."""
-
     def read(self, env: dict[str, str]) -> tuple[str, list[list[str]]]:
         gh = GhFake().install(self)
         gh.rest[f"repos/{REPO}"] = {"default_branch": "trunk"}
@@ -721,9 +692,6 @@ class DefaultBranchFromTheEvent(unittest.TestCase):
 
 
 class BaseTipsRemembered(unittest.TestCase):
-    """Inside `base_tips_remembered` a branch's tip is read once; outside it
-    `remembered_base_tip` reads every time, as `base_tip` does."""
-
     def setUp(self) -> None:
         self.gh = GhFake().install(self)
         self.endpoint = f"repos/{REPO}/git/ref/heads/main"
@@ -748,52 +716,30 @@ class BaseTipsRemembered(unittest.TestCase):
 
 
 class ListedBaseTip(unittest.TestCase):
-    """`base_tip` lists the branch with one unauthenticated `git ls-remote`
-    of github.com first, by pr-require-checks.yml's ls-remote rule (one
-    refs/heads/<base> line of 40 hex, no tag of the same name); anything else
-    reads `git/ref/heads/<base>` over REST as before."""
-
     OTHER = "b" * 40
 
     @classmethod
     def setUpClass(cls) -> None:
-        """Real `git ls-remote` listings of a throwaway repository: main
-        alone, then beside a branch whose name ends in refs/heads/main and an
-        annotated tag named main."""
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         src = pathlib.Path(tmp.name) / "src"
-        cls.git(pathlib.Path(tmp.name), "init", "-q", "-b", "main", str(src))
-        cls.git(src, "commit", "-q", "--allow-empty", "-m", "one")
-        cls.sha = cls.git(src, "rev-parse", "HEAD")
+        git(pathlib.Path(tmp.name), "init", "-q", "-b", "main", str(src))
+        git(src, "commit", "-q", "--allow-empty", "-m", "one")
+        cls.sha = git(src, "rev-parse", "HEAD")
         cls.only_main = cls.listing(src, "refs/heads/main", "refs/tags/main")
         cls.none_listed = cls.listing(src, "refs/heads/trunk", "refs/tags/trunk")
-        cls.git(src, "branch", "main-next")
+        git(src, "branch", "main-next")
         cls.near_name = cls.listing(src, "refs/heads/main-next")
-        cls.git(src, "branch", "x/refs/heads/main")
+        git(src, "branch", "x/refs/heads/main")
         cls.tail_match = cls.listing(src, "refs/heads/main", "refs/tags/main")
-        cls.git(src, "branch", "-D", "x/refs/heads/main")
-        cls.git(src, "tag", "-a", "main", "-m", "tag")
+        git(src, "branch", "-D", "x/refs/heads/main")
+        git(src, "tag", "-a", "main", "-m", "tag")
         cls.tagged = cls.listing(src, "refs/heads/main", "refs/tags/main")
-        cls.peeled = cls.only_main + "".join(
-            f"{line}\n"
-            for line in subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-                [shutil.which("git") or "git", "ls-remote", "--tags", str(src)],
-                check=True, capture_output=True, text=True,
-            ).stdout.splitlines()
-            if line.endswith("^{}")
-        )  # fmt: skip
-
-    @staticmethod
-    def git(root: pathlib.Path, *args: str) -> str:
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [shutil.which("git") or "git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
-            check=True, capture_output=True, text=True,
-        ).stdout.strip()  # fmt: skip
+        cls.peeled = cls.only_main + cls.listing(src, "refs/tags/main^{}")
 
     @staticmethod
     def listing(src: pathlib.Path, *patterns: str) -> str:
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        return subprocess.run(
             [shutil.which("git") or "git", "ls-remote", str(src), *patterns],
             check=True, capture_output=True, text=True,
         ).stdout  # fmt: skip
@@ -925,11 +871,6 @@ class ListedBaseTip(unittest.TestCase):
 
 
 class PassedMainTip(unittest.TestCase):
-    """main's tip the workflow step resolved with git ls-remote (MAIN_TIP_SHA)
-    answers `_GreenMain.main_tip` and the approval and decision carries'
-    tip with no REST read, for its own repository (GITHUB_REPOSITORY) and
-    main only; anything else reads `git/ref/heads/<branch>` as before."""
-
     OTHER = "b" * 40
 
     def setUp(self) -> None:
@@ -987,10 +928,6 @@ class PassedMainTip(unittest.TestCase):
 
 
 class CachedPullRequest(unittest.TestCase):
-    """`cached_pull_request` serves a record the caller already read only for
-    the same repository, number and head; anything else is None, so the
-    caller reads it live."""
-
     def setUp(self) -> None:
         self.path = pathlib.Path(
             self.enterContext(tempfile.TemporaryDirectory()), "pull.json"

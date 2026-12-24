@@ -12,7 +12,7 @@ skills cover it.
 | `/testing:run-e2e` | Live app verification. Start the app via the project's orchestrator, drive UI/API flows with token-efficient browser automation, capture evidence; includes a non-UI smoke-test playbook (MCP stdio handshake, shell and other script surfaces). |
 | `/testing:check-visual-parity` | Model-invocable; implement's refactor mode calls it for a plan phase with a `**Parity contract:**` line. `baseline` captures PNG screenshots of the listed states before the first edit and records their sha256, OS, browser, viewport and scale in a manifest; `compare` captures them again at each green checkpoint and counts differing pixels per image with pixelmatch against `pixel_tolerance`. It captures only through a driver that writes PNG files, launches through `/testing:run-e2e`'s launch path, runs the repository's own visual suite first, and never edits or re-captures a baseline. pixelmatch and pngjs install on first use from the committed lockfile (`npm` required). |
 | `/testing:fix-failing` | Failing-test diagnosis. Failure classification, root-cause analysis (never retry blindly), then the reproduce → isolate → fix → retest → regression loop. |
-| `/testing:audit` | Can't-fail test detection: a deterministic script runs thirteen rules across JS/TS, Python, C#, Bash, PowerShell and Go, from assertion-free bodies and self-identical (recomputed-expectation) assertions to unawaited assertions, conditional assertions and Playwright retry or `test.only` configs. `--check` fails on the first two (Bash-harness findings only with `--strict`); `--strict` adds mock-only oracles and the two Playwright config rules; the other eight only report. It reports with a coverage denominator and opt-in persists findings for a review fix pass. `--repo` and the other target forms of the shipped `reference/target-scope.md` scan several repositories, one scan each. |
+| `/testing:audit` | Can't-fail test detection: a deterministic script runs thirteen rules across JS/TS, Python, C#, Bash, PowerShell and Go, from assertion-free bodies and self-identical (recomputed-expectation) assertions to unawaited assertions, conditional assertions, runner retry settings and a Playwright config that allows `test.only`. `--check` fails on zero-assertion, recomputed-expectation, conditional-assertion and inert-assertion (Bash-harness findings only with `--strict`); `--strict` adds mock-only oracles and the two runner-config rules; the other six only report. It reports with a coverage denominator and opt-in persists findings for a review fix pass. `--repo` and the other target forms of the shipped `reference/target-scope.md` scan several repositories, one scan each. |
 | `/testing:cleanup` | Clean up low-value tests in one folder. Given the repository root, it plans one batch per test project, ordered by finding count, skips live and operational projects unless you name one, and runs each batch on its own. Reads `/testing:audit` findings, its judge pass's FLAG verdicts and the tests you name as flaky; a fresh-context classifier picks quarantine, rewrite, delete, merge or keep per test. It rewrites by default and deletes or merges only with a stated no-contract reason and your yes on each item. `/mutation-testing:audit --record-mutants` records the mutants the tests kill before any edit, and `--replay-mutants` blocks the batch when a kill is lost. An attended run commits the batch once it is shown and every item has your answer, with no batch-level approval; an unattended run stops before the commit. Needs the `mutation-testing` plugin set up with a `test-command`; without one, or when the mutation run maps or kills nothing, it offers `--cannot-fail-only`, which deletes only tests that cannot fail, each cleared by a fresh-context skeptic and your yes. With `--repo` or another target form, it plans each repository in its own worktree and names the command that runs that repository's batches in a session opened there. |
 | `/testing:setup` | Configure the can't-fail checks: `check` prints the resolved testing config, the test-lint rules missing per language, an optional instruction line to paste, and the test globs the `testing-hooks` plugin's `test-weaken` hook skips; `apply` writes `docs/conventions/testing.yaml` (or the config block of `docs/conventions/testing.md` when that file holds one). |
 | `testing:test-value` | Model-invoked guidance, loaded by the review and implementation agents and the `/testing:audit` judge pass: where each expected value must come from, when call-count and database checks are legitimate, and the can't-fail taxonomy keyed to `/testing:audit` rule ids. |
@@ -63,10 +63,10 @@ Test structure and conventions come from your own project's `CLAUDE.md` and rule
 
 This plugin ships no hooks. The `test-weaken` edit guard, which tells Claude which tests,
 assertions or expected values an edit removes, skips or changes, is the separate
-[`testing-hooks`](../testing-hooks/README.md) plugin, so it can stay on while these skills are off.
+[`testing-hooks`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing-hooks/README.md) plugin, so it can stay on while these skills are off.
 If you turned `test_guards_enabled` on here, install `testing-hooks@melodic-software` and set the
 option there. Can't-fail findings are report-only, so they come from `/testing:audit` on demand,
-not from a per-edit hook ([check placement](../../docs/contracts/check-placement/README.md)).
+not from a per-edit hook ([check placement](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement.md)).
 
 ### Judge pass
 
@@ -83,8 +83,8 @@ installed and enabled, and otherwise reports
 
 `/testing:run-e2e` reads these optional keys only when it drives the app itself; a run through `/app-control:drive` takes its tools from the control skill. `recording` (`video | gif | off`, default `off`) and
 `browser_mode` (`headed | headless`, default `headless`) live in `<home>/testing/e2e.md`, with a
-personal override at `<home>/testing/e2e.local.md`; the worst-case catalog extension is
-`<home>/testing/worst-case.md`. `<home>` is your convention home, `docs/conventions` by default
+personal override at `<home>/testing/e2e.local.md`. `<home>` is your convention home,
+`docs/conventions` by default
 ([the run-e2e config page](skills/run-e2e/context/e2e-config.md), "Convention home").
 `e2e_driver` (`auto | harness | run | playwright | chrome`) and `reuse_running_instance`
 (`auto | true | false`), both default `auto`, live in `docs/conventions/testing.yaml`, its personal
@@ -96,6 +96,12 @@ with no entry, unattended `auto` reuses the app with labeled evidence and `false
 before. Under `auto` a run now drives through the repository's own
 harness when a spec covers the changed flow, and otherwise through the path it used before. Keys,
 defaults and precedence are in the skill's bundled `run-e2e/context/e2e-config.md`.
+
+`/testing:run-e2e`'s `worst-case` action also reads an optional `<home>/testing/worst-case.md`,
+after the bundled catalog in `run-e2e/context/worst-case.md`: the project's own worst-case values,
+field limits and data formats, read as data. The action renders a target with that data, reverts
+what it injected (proven with `cmp` snapshots), and reports what breaks without editing component
+code.
 
 `browser_driver` names the one browser tool a `playwright` drive uses: set it to the browser tool
 your project uses. It sits in the same layers as `e2e_driver`, plus the `userConfig` option of the
@@ -135,7 +141,7 @@ final verifier: under `light` and `off` neither runs, and cleanup deletes nothin
 Both keys
 are read from `docs/conventions/testing.yaml` on the default branch only, through
 `lib/read-verification.sh`; levels are in the marketplace's
-[verification level contract](../../docs/contracts/verification-level/README.md).
+[verification level contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md).
 
 `/testing:write` reads two keys, `tdd_refactor_step` (`on | off`, default `on`) and `first_test`
 (`user-flow | unit`, default `user-flow`), resolved by `scripts/resolve-config.sh write`. They are
@@ -145,19 +151,6 @@ begins `Refactor checkpoint:`, naming what it tidied or why nothing needed it, a
 lines in its final summary. With `unit`, the first test is a unit test and the user-flow test is
 still written before the task is done. A testing release without these keys stops its test scan on
 them in `testing.yaml`, so add them once every member runs this release.
-
-**Upgrade note.** A testing release older than these keys never reads
-`docs/conventions/testing.yaml`, and refuses an unknown key in the files it does read, which stops
-its test scan. Keep the team's scan config in the `docs/conventions/testing.md` block, the legacy
-layer, until every member has upgraded. This release reads that block only while
-`docs/conventions/testing.yaml` is absent, so until then put `e2e_driver` and
-`reuse_running_instance` in a personal layer on a machine that runs this release. Once every
-member has upgraded, move the scan config and those keys to `docs/conventions/testing.yaml`.
-
-Its `worst-case` action also reads an optional `<home>/testing/worst-case.md`, after the bundled
-catalog in `run-e2e/context/worst-case.md`: the project's own worst-case values, field limits and
-data formats, read as data. The action renders a target with that data, reverts what it injected
-(proven with `cmp` snapshots), and reports what breaks without editing component code.
 
 `/testing:audit` and the `testing-hooks` `test-weaken` hook read the testing config through the same cascade
 (the team layer, then `<home>/testing.local.yaml`): adapters to turn off or
@@ -175,6 +168,11 @@ convention home, the resolver reads all three files from that folder. Retired `.
 and `~/.claude/testing*` paths are not read.
 
 #### Move the team layer to `docs/conventions/testing.yaml`
+
+A testing release older than `e2e_driver` and `reuse_running_instance` never reads
+`docs/conventions/testing.yaml`, and refuses an unknown key in the files it does read, which stops
+its test scan. Until every member has upgraded, keep the team's scan config in the docs block and
+put those two keys in a personal layer on a machine that runs this release. Then move both:
 
 1. Create `docs/conventions/testing.yaml` with the content of the docs block (the lines between the
    fences). The keys do not change; use plain or single-quoted values.

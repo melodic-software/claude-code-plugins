@@ -8,20 +8,33 @@ COLLECT="$SCRIPT_DIR/collect-containers.sh"
 RENDER="$SCRIPT_DIR/render-containers.sh"
 # shellcheck source=plugins/architecture/lib/likec4-golden.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/likec4-golden.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/architecture/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 commit_repo() {
-  local dir="$1"
-  git -C "$dir" init -q
-  git -C "$dir" config user.email "fixture@example.invalid"
-  git -C "$dir" config user.name "Fixture"
-  git -C "$dir" config commit.gpgsign false
-  git -C "$dir" add -A
-  git -C "$dir" commit -q -m fixture
+  init_repo "$1"
+  commit_all "$1"
+}
+
+web_project() {
+  mkdir -p "$1"
+  printf '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>\n' >"$1/$2.csproj"
+}
+config_json() {
+  printf '{ "%s": { "%s": "%s" } }\n' "$2" "$3" "$4" >"$1/appsettings.json"
+}
+collect_render() {
+  mkdir -p "$2"
+  bash "$COLLECT" --repo "$1" --out "$2/containers.json" --generated-on 2026-09-28 >"$2/collect.out" 2>"$2/collect.err"
+  bash "$RENDER" --record "$2/containers.json" --out "$2" --dialect c4-plantuml >"$2/render.out" 2>"$2/render.err"
+}
+
+class_library() {
+  mkdir -p "$(dirname "$1")"
+  printf '%s\n' '<Project Sdk="Microsoft.NET.Sdk">' '  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>' '</Project>' >"$1"
 }
 
 node_line() {
@@ -55,6 +68,10 @@ field() {
     }
   }
   ' <<<"$1"
+}
+
+node_field() {
+  field "$(node_line "$1" "$2")" "$3"
 }
 
 help_out="$(bash "$COLLECT" --help)"
@@ -128,26 +145,21 @@ web_line="$(node_line "$REC" 'src/Worker/WebHost.csproj')"
 assert_equals "web sdk in a Worker directory is kind web" "$(field "$web_line" kind)" "web"
 assert_equals "web sdk name is the project file" "$(field "$web_line" name)" "WebHost"
 assert_contains "web sdk technology cites the framework" "$(field "$web_line" technology)" "net8.0"
-worker_line="$(node_line "$REC" 'src/Api/JobWorker.csproj')"
-assert_equals "worker sdk in an Api directory is kind worker" "$(field "$worker_line" kind)" "worker"
-cli_line="$(node_line "$REC" 'src/Web/Tool.csproj')"
-assert_equals "exe in a Web directory is kind cli" "$(field "$cli_line" kind)" "cli"
-fn_line="$(node_line "$REC" 'src/WebJobs/Jobs.csproj')"
-assert_equals "AzureFunctionsVersion is kind function" "$(field "$fn_line" kind)" "function"
+assert_equals "worker sdk in an Api directory is kind worker" "$(node_field "$REC" 'src/Api/JobWorker.csproj' kind)" "worker"
+assert_equals "exe in a Web directory is kind cli" "$(node_field "$REC" 'src/Web/Tool.csproj' kind)" "cli"
+assert_equals "AzureFunctionsVersion is kind function" "$(node_field "$REC" 'src/WebJobs/Jobs.csproj' kind)" "function"
 host_line="$(node_line "$REC" 'src/HostExe/HostExe.csproj')"
 assert_equals "host builder on an exe is kind api" "$(field "$host_line" kind)" "api"
 assert_contains "host builder is cited" "$(field "$host_line" evidence)" "WebApplication.CreateBuilder"
 lib_hit="$(node_line "$REC" 'src/Services/Library.csproj' || true)"
 assert_equals "library in a Services directory is not a container" "$lib_hit" ""
-docker_line="$(node_line "$REC" 'deploy/Worker/Dockerfile')"
-assert_equals "aspnet image in a Worker directory is api" "$(field "$docker_line" kind)" "api"
-tick_line="$(node_line "$REC" 'deploy/tick.Dockerfile')"
-assert_equals "dockerfile with no FROM is technology unknown" "$(field "$tick_line" technology)" "unknown"
+assert_equals "aspnet image in a Worker directory is api" "$(node_field "$REC" 'deploy/Worker/Dockerfile' kind)" "api"
+assert_equals "dockerfile with no FROM is technology unknown" "$(node_field "$REC" 'deploy/tick.Dockerfile' technology)" "unknown"
 roles_shared="$(grep -c 'shared-infrastructure' "$REC" || true)"
 assert_equals "same repository is not an edge" "$roles_shared" "0"
 
 MONO="$TEST_TMPDIR/mono"
-mkdir -p "$MONO/src/Host" "$MONO/src/Billing" "$MONO/src/Domain"
+mkdir -p "$MONO/src/Host" "$MONO/src/Billing"
 cat >"$MONO/src/Host/Host.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -164,11 +176,7 @@ cat >"$MONO/src/Billing/Billing.csproj" <<'EOF'
   </ItemGroup>
 </Project>
 EOF
-cat >"$MONO/src/Domain/Domain.csproj" <<'EOF'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
-</Project>
-EOF
+class_library "$MONO/src/Domain/Domain.csproj"
 cat >"$MONO/src/Billing/Program.cs" <<'EOF'
 var builder = WebApplication.CreateBuilder(args);
 var leak = "SOURCE_ONLY_SECRET";
@@ -199,7 +207,7 @@ assert_likec4_golden "containers.c4" "$MOUT/containers.md"
 assert_contains "module evidence cites the whole reference tag" "$mono_text" 'Include=\"..\\Billing\\Billing.csproj\" />'
 
 SHARED="$TEST_TMPDIR/shared-reader"
-mkdir -p "$SHARED/src/Host" "$SHARED/src/Lib" "$SHARED/src/Ghost"
+mkdir -p "$SHARED/src/Host"
 cat >"$SHARED/src/Host/Host.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -210,16 +218,8 @@ cat >"$SHARED/src/Host/Host.csproj" <<'EOF'
   </ItemGroup>
 </Project>
 EOF
-cat >"$SHARED/src/Lib/Lib.csproj" <<'EOF'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
-</Project>
-EOF
-cat >"$SHARED/src/Ghost/Ghost.csproj" <<'EOF'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
-</Project>
-EOF
+class_library "$SHARED/src/Lib/Lib.csproj"
+class_library "$SHARED/src/Ghost/Ghost.csproj"
 commit_repo "$SHARED"
 bash "$COLLECT" --repo "$SHARED" --out "$TEST_TMPDIR/shared-reader.json" --generated-on 2026-09-28 >/dev/null
 assert_equals "shared reader: collect exits 0" "$?" "0"
@@ -228,6 +228,20 @@ assert_contains "shared reader: a multi-line single-quoted reference is a module
 assert_contains "shared reader: the citation runs through the closing bracket" "$shared_text" "Include='..\\\\Lib\\\\Lib.csproj' />"
 assert_not_contains "shared reader: a commented-out reference is not a module" "$(charted_text "$TEST_TMPDIR/shared-reader.json")" 'src/Ghost/Ghost.csproj'
 assert_contains "shared reader: the unreferenced project is named uncharted" "$(grep '"kind":"uncharted-projects"' "$TEST_TMPDIR/shared-reader.json")" 'src/Ghost/Ghost.csproj'
+
+GLOB="$TEST_TMPDIR/bracket-path"
+mkdir -p "$GLOB/src/Api" "$TEST_TMPDIR/bracket-cwd/Lib"
+cat >"$GLOB/src/Api/Api.csproj" <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\[L]ib\Lib.csproj" />
+  </ItemGroup>
+</Project>
+EOF
+class_library "$GLOB/src/[L]ib/Lib.csproj"
+commit_repo "$GLOB"
+(cd "$TEST_TMPDIR/bracket-cwd" && bash "$COLLECT" --repo "$GLOB" --out "$TEST_TMPDIR/bracket-path.json" --generated-on 2026-09-28 >/dev/null)
+assert_contains "bracket path: a folder name is not matched against the current directory" "$(charted_text "$TEST_TMPDIR/bracket-path.json")" '"path":"src/[L]ib/Lib.csproj"'
 
 BUS="$TEST_TMPDIR/bus"
 mkdir -p "$BUS/src/Api" "$BUS/src/Worker"
@@ -303,21 +317,16 @@ cat >"$TEST_TMPDIR/bad-record.json" <<'EOF'
 }
 EOF
 mkdir -p "$TEST_TMPDIR/bad-render"
-set +e
 bash "$RENDER" --record "$TEST_TMPDIR/bad-record.json" --out "$TEST_TMPDIR/bad-render" >"$TEST_TMPDIR/bad-render.out" 2>"$TEST_TMPDIR/bad-render.err"
-rend_rc=$?
-set +e
-assert_equals "renderer rejects a reformatted record" "$rend_rc" "1"
+assert_equals "renderer rejects a reformatted record" "$?" "1"
 if [[ -e "$TEST_TMPDIR/bad-render/containers.md" ]]; then
   fail "renderer writes nothing on a bad record" "containers.md exists"
 else
   pass "renderer writes nothing on a bad record"
 fi
 
-set +e
 bash "$RENDER" --record "$MOUT/containers.json" --out "$MOUT" --dialect mermaid >"$MOUT/like.out" 2>"$MOUT/like.err"
-like_rc=$?
-assert_equals "mermaid is refused" "$like_rc" "2"
+assert_equals "mermaid is refused" "$?" "2"
 assert_contains "refusal names diagram_dialect.system" "$(cat "$MOUT/like.err")" "diagram_dialect.system"
 bash "$RENDER" --record "$MOUT/containers.json" --out "$MOUT" --dialect structurizr >/dev/null 2>&1
 assert_equals "structurizr is refused" "$?" "2"
@@ -334,12 +343,8 @@ assert_equals "hostile: two fence lines" "$(grep -c '^```' "$TEST_TMPDIR/hostile
 assert_contains "hostile: the name is drawn, sanitized" "$(cat "$TEST_TMPDIR/hostile-render/containers.md")" "evil') @enduml'''x"
 
 GRAPH="$TEST_TMPDIR/graph-repo"
-mkdir -p "$GRAPH/src/Host" "$GRAPH/src/OnlyGraph" "$GRAPH/src/FromFile" "$GRAPH/src/Phantom"
-cat >"$GRAPH/src/Phantom/Phantom.csproj" <<'EOF'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
-</Project>
-EOF
+mkdir -p "$GRAPH/src/Host"
+class_library "$GRAPH/src/Phantom/Phantom.csproj"
 cat >"$GRAPH/src/Host/Host.csproj" <<'EOF'
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
@@ -348,16 +353,8 @@ cat >"$GRAPH/src/Host/Host.csproj" <<'EOF'
   </ItemGroup>
 </Project>
 EOF
-cat >"$GRAPH/src/OnlyGraph/OnlyGraph.csproj" <<'EOF'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
-</Project>
-EOF
-cat >"$GRAPH/src/FromFile/FromFile.csproj" <<'EOF'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
-</Project>
-EOF
+class_library "$GRAPH/src/OnlyGraph/OnlyGraph.csproj"
+class_library "$GRAPH/src/FromFile/FromFile.csproj"
 commit_repo "$GRAPH"
 cat >"$TEST_TMPDIR/graph.json" <<'EOF'
 {
@@ -387,8 +384,7 @@ assert_contains "containment source is the graph" "$gtext" '"containment": "depe
 assert_not_contains "an unresolved graph edge is not a module even when its text is a project path" "$(charted_text "$GOUT/containers.json")" "src/Phantom/Phantom.csproj"
 
 LINK="$TEST_TMPDIR/link-repo"
-mkdir -p "$LINK/src/Api"
-printf '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>\n' >"$LINK/src/Api/Api.csproj"
+web_project "$LINK/src/Api" Api
 printf 'outside.json\n' >"$LINK/.gitignore"
 printf '{ "ConnectionStrings": { "Orders": "Server=leak.db.example;Database=o" } }\n' >"$LINK/outside.json"
 ln -s ../../outside.json "$LINK/src/Api/appsettings.json"
@@ -397,9 +393,9 @@ bash "$COLLECT" --repo "$LINK" --out "$TEST_TMPDIR/link.json" --generated-on 202
 assert_not_contains "symlink: a tracked link to an untracked file is not a source" "$(cat "$TEST_TMPDIR/link.json")" "leak.db.example"
 
 REC="$TEST_TMPDIR/records-repo"
-mkdir -p "$REC/src/Api" "$REC/docs/architecture"
-printf '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>\n' >"$REC/src/Api/Api.csproj"
-printf '{ "ConnectionStrings": { "Orders": "Server=real.db.example;Database=o" } }\n' >"$REC/src/Api/appsettings.json"
+web_project "$REC/src/Api" Api
+mkdir -p "$REC/docs/architecture"
+config_json "$REC/src/Api" ConnectionStrings Orders "Server=real.db.example;Database=o"
 for rec in deployment containers events; do
   printf '{ "ConnectionStrings": { "Orders": "Server=%s.record.example;Database=o" } }\n' "$rec" >"$REC/docs/architecture/$rec.json"
 done
@@ -408,19 +404,6 @@ bash "$COLLECT" --repo "$REC" --out "$TEST_TMPDIR/records.json" --generated-on 2
 rec_text="$(cat "$TEST_TMPDIR/records.json")"
 assert_contains "family records: a real config file still yields a row" "$rec_text" "real.db.example"
 assert_not_contains "family records: tracked deployment, containers and events records are not sources" "$rec_text" "record.example"
-
-web_project() {
-  mkdir -p "$1"
-  printf '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>\n' >"$1/$2.csproj"
-}
-config_json() {
-  printf '{ "%s": { "%s": "%s" } }\n' "$2" "$3" "$4" >"$1/appsettings.json"
-}
-collect_render() {
-  mkdir -p "$2"
-  bash "$COLLECT" --repo "$1" --out "$2/containers.json" --generated-on 2026-09-28 >"$2/collect.out" 2>"$2/collect.err"
-  bash "$RENDER" --record "$2/containers.json" --out "$2" --dialect c4-plantuml >"$2/render.out" 2>"$2/render.err"
-}
 
 DOCK="$TEST_TMPDIR/docker-repo"
 web_project "$DOCK/src/Api" Api
@@ -460,16 +443,16 @@ digest_line="$(node_line "$DREC" 'images/digest/Dockerfile')"
 assert_equals "FROM digest: technology is the image without the digest" "$(field "$digest_line" technology)" "mcr.microsoft.com/dotnet/aspnet:8.0"
 assert_equals "FROM digest: the aspnet image is still kind api" "$(field "$digest_line" kind)" "api"
 assert_not_contains "FROM digest: the hash is not cited anywhere" "$dtext" "sha256:"
-assert_contains "FROM digest: an attached Dockerfile cites the image" "$(field "$(node_line "$DREC" 'src/Api/Api.csproj')" evidence)" "Dockerfile FROM mcr.microsoft.com/dotnet/aspnet:8.0"
-assert_equals "FROM --platform: the option is not the image" "$(field "$(node_line "$DREC" 'images/platform/Dockerfile')" technology)" "mcr.microsoft.com/dotnet/sdk:8.0"
-assert_equals "FROM as: the stage name is not the image" "$(field "$(node_line "$DREC" 'images/alias/Dockerfile')" technology)" "alpine:3.20"
-assert_equals "FROM \$ARG: a variable stores unknown" "$(field "$(node_line "$DREC" 'images/arg/Dockerfile')" technology)" "unknown"
-assert_equals "FROM \${VAR}: a braced variable stores unknown" "$(field "$(node_line "$DREC" 'images/brace/Dockerfile')" technology)" "unknown"
+assert_contains "FROM digest: an attached Dockerfile cites the image" "$(node_field "$DREC" 'src/Api/Api.csproj' evidence)" "Dockerfile FROM mcr.microsoft.com/dotnet/aspnet:8.0"
+assert_equals "FROM --platform: the option is not the image" "$(node_field "$DREC" 'images/platform/Dockerfile' technology)" "mcr.microsoft.com/dotnet/sdk:8.0"
+assert_equals "FROM as: the stage name is not the image" "$(node_field "$DREC" 'images/alias/Dockerfile' technology)" "alpine:3.20"
+assert_equals "FROM \$ARG: a variable stores unknown" "$(node_field "$DREC" 'images/arg/Dockerfile' technology)" "unknown"
+assert_equals "FROM \${VAR}: a braced variable stores unknown" "$(node_field "$DREC" 'images/brace/Dockerfile' technology)" "unknown"
 assert_not_contains "FROM variable: the variable text is not stored" "$dtext" 'BUILDPLATFORM'
 stage_line="$(node_line "$DREC" 'images/stage/Dockerfile')"
 assert_equals "FROM stage: a last stage that names an earlier stage resolves to its image" "$(field "$stage_line" technology)" "mcr.microsoft.com/dotnet/aspnet:8.0"
 assert_equals "FROM stage: the resolved aspnet image is kind api" "$(field "$stage_line" kind)" "api"
-assert_equals "FROM stage: a stage built on a variable stays unknown" "$(field "$(node_line "$DREC" 'images/argstage/Dockerfile')" technology)" "unknown"
+assert_equals "FROM stage: a stage built on a variable stays unknown" "$(node_field "$DREC" 'images/argstage/Dockerfile' technology)" "unknown"
 
 TESTS="$TEST_TMPDIR/tests-repo"
 web_project "$TESTS/src/Api" Api
@@ -509,8 +492,8 @@ ttext="$(cat "$TREC")"
 assert_equals "tests: an Exe test project on the xunit package is not a deployable" "$(node_line "$TREC" 'tests/Api.Tests/Api.Tests.csproj' || true)" ""
 assert_equals "tests: an Exe project on the test SDK is not a deployable" "$(node_line "$TREC" 'tests/Api.Bench/Api.Bench.csproj' || true)" ""
 assert_equals "tests: IsTestProject=true is not a deployable" "$(node_line "$TREC" 'tests/Api.Perf/Api.Perf.csproj' || true)" ""
-assert_equals "tests: a plain Exe is still a cli" "$(field "$(node_line "$TREC" 'tools/Tool/Tool.csproj')" kind)" "cli"
-assert_equals "tests: the host is still a deployable" "$(field "$(node_line "$TREC" 'src/Api/Api.csproj')" kind)" "web"
+assert_equals "tests: a plain Exe is still a cli" "$(node_field "$TREC" 'tools/Tool/Tool.csproj' kind)" "cli"
+assert_equals "tests: the host is still a deployable" "$(node_field "$TREC" 'src/Api/Api.csproj' kind)" "web"
 assert_contains "tests: the excluded count is a finding" "$ttext" '"kind":"excluded-test-projects","count":3,'
 assert_contains "tests: the finding names an excluded project" "$ttext" "tests/Api.Bench/Api.Bench.csproj"
 assert_not_contains "tests: a library test project that was never a candidate is not counted" "$(grep '"kind":"excluded-test-projects"' "$TREC")" "Lib.Tests"
@@ -535,7 +518,7 @@ bash "$RENDER" --record "$SREC" --out "$TEST_TMPDIR/dbs-likec4" --dialect likec4
 assert_likec4_golden "containers-stores.c4" "$TEST_TMPDIR/dbs-likec4/containers.md"
 assert_equals "database: two databases on one server and one server with none are three stores" "$(grep -c '"kind":"store"' "$SREC" || true)" "3"
 assert_contains "database: the store id carries the database" "$stext" '"id":"store:sql:sql.example.com:1433:orders"'
-assert_contains "database: the store name carries the database" "$(field "$(node_line "$SREC" 'store:sql:sql.example.com:1433:billing')" name)" "sql.example.com/billing"
+assert_contains "database: the store name carries the database" "$(node_field "$SREC" 'store:sql:sql.example.com:1433:billing' name)" "sql.example.com/billing"
 assert_contains "database: two owners of one database share it" "$stext" '{"from":"src/Orders/Orders.csproj","to":"src/Reports/Reports.csproj","kind":"shared-infrastructure","via":"store:sql:sql.example.com:1433:orders"'
 assert_equals "database: a different database on the same server is not shared" "$(grep 'shared-infrastructure' "$SREC" | grep -c 'Billing' || true)" "0"
 assert_equals "database: same database shared, and same unknown-database server shared" "$(grep -c '"kind":"shared-infrastructure"' "$SREC" || true)" "2"
@@ -565,14 +548,14 @@ commit_repo "$TECH"
 collect_render "$TECH" "$TEST_TMPDIR/tech-out"
 XREC="$TEST_TMPDIR/tech-out/containers.json"
 xtext="$(cat "$XREC")"
-assert_equals "technology: a mongodb URL is mongodb" "$(field "$(node_line "$XREC" 'store:sql:mongo.example.com::catalog')" technology)" "mongodb"
-assert_equals "technology: a postgresql URL is postgres" "$(field "$(node_line "$XREC" 'store:sql:pg.example.com:5432:orders')" technology)" "postgres"
-assert_equals "technology: a mysql URL is mysql" "$(field "$(node_line "$XREC" 'store:sql:my.example.com:3306:shop')" technology)" "mysql"
-assert_equals "technology: a connection string on a plain host is unknown" "$(field "$(node_line "$XREC" 'store:sql:plain.example.com::misc')" technology)" "unknown"
-assert_equals "technology: an Azure SQL host is Azure SQL" "$(field "$(node_line "$XREC" 'store:sql:az.database.windows.net:1433:x')" technology)" "Azure SQL"
+assert_equals "technology: a mongodb URL is mongodb" "$(node_field "$XREC" 'store:sql:mongo.example.com::catalog' technology)" "mongodb"
+assert_equals "technology: a postgresql URL is postgres" "$(node_field "$XREC" 'store:sql:pg.example.com:5432:orders' technology)" "postgres"
+assert_equals "technology: a mysql URL is mysql" "$(node_field "$XREC" 'store:sql:my.example.com:3306:shop' technology)" "mysql"
+assert_equals "technology: a connection string on a plain host is unknown" "$(node_field "$XREC" 'store:sql:plain.example.com::misc' technology)" "unknown"
+assert_equals "technology: an Azure SQL host is Azure SQL" "$(node_field "$XREC" 'store:sql:az.database.windows.net:1433:x' technology)" "Azure SQL"
 assert_equals "technology: every one of those stays kind sql" "$(grep -c '"store_kind":"sql"' "$XREC" || true)" "5"
 assert_not_contains "technology: nothing is labeled SQL" "$xtext" '"technology":"SQL"'
-assert_equals "technology: an Azure AI Search host is Azure AI Search" "$(field "$(node_line "$XREC" 'store:search:acct.search.windows.net:')" technology)" "Azure AI Search"
+assert_equals "technology: an Azure AI Search host is Azure AI Search" "$(node_field "$XREC" 'store:search:acct.search.windows.net:' technology)" "Azure AI Search"
 assert_not_contains "technology: a SQLite Data Source file is not a store" "$xtext" "embedded-app.db"
 assert_not_contains "technology: the password is redacted" "$xtext" "$leak_sql"
 
@@ -595,9 +578,9 @@ az_line="$(node_line "$SREC2" 'store:search:acct.search.windows.net:')"
 assert_equals "search: an Azure AI Search endpoint is a search store" "$(field "$az_line" store_kind)" "search"
 assert_equals "search: its technology is Azure AI Search" "$(field "$az_line" technology)" "Azure AI Search"
 assert_contains "search: it cites the file and key" "$(field "$az_line" evidence)" "src/Api/appsettings.json: Search.Endpoint"
-assert_equals "search: a key named for elasticsearch is a search store" "$(field "$(node_line "$SREC2" 'store:search:es.internal.example.com:9200')" technology)" "unknown"
-assert_equals "search: an es.amazonaws.com host is OpenSearch" "$(field "$(node_line "$SREC2" 'store:search:vpc-logs.us-east-1.es.amazonaws.com:')" technology)" "OpenSearch"
-assert_equals "search: a compose elasticsearch image is a search store" "$(field "$(node_line "$SREC2" 'store:image:deploy/compose.yml:index')" store_kind)" "search"
+assert_equals "search: a key named for elasticsearch is a search store" "$(node_field "$SREC2" 'store:search:es.internal.example.com:9200' technology)" "unknown"
+assert_equals "search: an es.amazonaws.com host is OpenSearch" "$(node_field "$SREC2" 'store:search:vpc-logs.us-east-1.es.amazonaws.com:' technology)" "OpenSearch"
+assert_equals "search: a compose elasticsearch image is a search store" "$(node_field "$SREC2" 'store:image:deploy/compose.yml:index' store_kind)" "search"
 assert_equals "search: three config stores and one image store" "$(grep -c '"store_kind":"search"' "$SREC2" || true)" "4"
 assert_not_contains "search: the api key is in no record" "$(cat "$SREC2")" "$leak_search"
 assert_not_contains "search: the api key is in no table" "$(cat "$TEST_TMPDIR/search-out/containers.md")" "$leak_search"
@@ -865,17 +848,8 @@ assert_not_contains "bus: untracked files are not dirty tracked files" "$bus_tex
 
 UNCH="$TEST_TMPDIR/uncharted-repo"
 web_project "$UNCH/src/Api" Api
-mkdir -p "$UNCH/src/Legacy" "$UNCH/src/Orphan"
-cat >"$UNCH/src/Legacy/Legacy.vbproj" <<'EOF'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
-</Project>
-EOF
-cat >"$UNCH/src/Orphan/Orphan.csproj" <<'EOF'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
-</Project>
-EOF
+class_library "$UNCH/src/Legacy/Legacy.vbproj"
+class_library "$UNCH/src/Orphan/Orphan.csproj"
 commit_repo "$UNCH"
 collect_render "$UNCH" "$TEST_TMPDIR/uncharted-out"
 uline="$(grep '"kind":"uncharted-projects"' "$TEST_TMPDIR/uncharted-out/containers.json")"

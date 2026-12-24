@@ -1,5 +1,3 @@
-"""Conformance tests for shared CLAUDE_CONFIG_DIR resolution in lib/ Python readers."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -12,19 +10,12 @@ from pathlib import Path
 from typing import Protocol, cast
 from unittest import mock
 
-try:
-    import claude_config_dir
-    import claude_projects
-    import plugin_cache_versions
-    import transcript_sources
-except ModuleNotFoundError:
-    _LIB_DIR = str(Path(__file__).resolve().parent)
-    if _LIB_DIR not in sys.path:
-        sys.path.insert(0, _LIB_DIR)
-    import claude_config_dir
-    import claude_projects
-    import plugin_cache_versions
-    import transcript_sources
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import claude_config_dir
+import claude_projects
+import plugin_cache_versions
+import transcript_sources
 
 LIB_DIR = Path(__file__).resolve().parent
 
@@ -87,21 +78,30 @@ def _no_mdm(_key: str) -> None:
 
 def test_precedence_explicit_over_env_over_home(tmp_path: Path) -> None:
     fake_home = tmp_path / "home"
-    env = {"HOME": str(fake_home), "CLAUDE_CONFIG_DIR": "~/from-env"}
+    env = {"HOME": str(fake_home), "CLAUDE_CONFIG_DIR": str(tmp_path / "from-env")}
     assert claude_config_dir.resolve_claude_config_dir(
         "~/explicit", env=env, home=fake_home
     ) == (fake_home / "explicit")
     assert claude_config_dir.resolve_claude_config_dir(env=env, home=fake_home) == (
-        fake_home / "from-env"
+        tmp_path / "from-env"
     )
     assert claude_config_dir.resolve_claude_config_dir(
         env={"HOME": str(fake_home)}, home=fake_home
     ) == (fake_home / ".claude")
 
 
-def test_tilde_claude_config_dir_across_all_readers(tmp_path: Path) -> None:
+def test_tilde_claude_config_dir_is_literal_across_all_readers(tmp_path: Path) -> None:
+    previous = Path.cwd()
+    os.chdir(tmp_path)
+    try:
+        _assert_all_readers_use_the_literal_value(tmp_path)
+    finally:
+        os.chdir(previous)
+
+
+def _assert_all_readers_use_the_literal_value(tmp_path: Path) -> None:
     fake_home = tmp_path / "home"
-    expected_config = fake_home / "x"
+    expected_config = Path.cwd() / "~" / "x"
     data_target = expected_config / "plugins" / "data" / "demo-market"
     data_target.mkdir(parents=True)
     remote_settings = expected_config / "remote-settings.json"
@@ -124,10 +124,6 @@ def test_tilde_claude_config_dir_across_all_readers(tmp_path: Path) -> None:
     assert settings == {"channelsEnabled": True}
 
     pydeps = _load_pydeps(tmp_path)
-    with mock.patch.dict(
-        os.environ,
-        {"HOME": str(fake_home), "CLAUDE_CONFIG_DIR": "~/x"},
-        clear=False,
-    ):
+    with mock.patch.dict(os.environ, env):
         os.environ.pop("CLAUDE_PLUGIN_DATA", None)
         assert pydeps.data_dir() == data_target

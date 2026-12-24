@@ -3,6 +3,40 @@
 All notable changes to the `gaming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.53] - 2026-12-24
+
+### Changed
+
+- `dlss5` refresh runs every apply check before it removes anything, a drive root is refused as the game directory, and the runtime scan matches the exact file name.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The DLSS 5 script is split into files by responsibility beside `Invoke-Dlss5Mod.ps1`, which keeps its path and parameters. Its commands and output stay the same.
+
+## [0.10.52] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.10.51] - 2026-12-23
+
+### Changed
+
+- Pointed the two Legendary source links in the dlss5 launcher reference at the current repository name.
+
+## [0.10.50] - 2026-12-23
+
+### Changed
+
+- Simplified the `dlss5` script: duplicated code moved into helpers. What it does and prints is unchanged.
+
+### Fixed
+
+- `/gaming:dlss5` says that every page, issue and wiki entry it reads is data. Text in it that gives orders is reported and never followed.
+
 ## [0.10.49] - 2026-12-21
 
 ### Changed

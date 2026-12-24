@@ -1,23 +1,19 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { chmodSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { toRelPosixPath } from "./stage1-lib.mjs";
-import { assertValidCandidateHandoff, createFixtureDir, makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
+import { readRecordedEcosystems, toRelPosixPath } from "./stage1-lib.mjs";
+import { assertValidCandidateHandoff, createFixtureDir, scriptRunner, snapshotTree } from "./stage1-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const SCRIPT = fileURLToPath(new URL("./disconnected.mjs", import.meta.url));
 
-function runCli(args) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], {
-    encoding: "utf8",
-    env: makeCleanEnv(),
-  });
-}
+const runCli = scriptRunner(SCRIPT);
 
 test("disconnected exits 0 with status=gap on empty directory or unrecognized language files", () => {
   const fx = createFixtureDir("disconnected-gap-");
@@ -422,5 +418,104 @@ test("disconnected ignores ASP.NET framework appsettings sections, supports $ im
     assert.ok(!ids.has("disconnected:unused-import:pkg/use_util.py:py_helper"));
   } finally {
     fx.cleanup();
+  }
+});
+
+test("disconnected resolves non-identifier config keys and imports used on either side, and skips a kill switch", () => {
+  const fx = createFixtureDir("disconnected-reads-");
+  try {
+    fx.write("config.example.json", '{\n  "read-key": 1,\n  "dead-key": 2,\n  "test-key": 3,\n  "plainDead": 4\n}\n');
+    fx.write("src/index.js", 'const early = before;\nimport { before, after, never } from "./x.js";\nuse(after, cfg["read-key"]);\n');
+    fx.write("src/index.test.js", 'cfg["test-key"];\n');
+    fx.write("tool.py", "early = first\nfrom m import first, second, unused\nprint(second)\n");
+    fx.write("flags.json", '{\n  "opsKillSwitch": true,\n  "oldFlag": true\n}\n');
+    const res = runCli(["--repo", fx.dir, "--json"]);
+    assert.equal(res.status, 0, res.stderr);
+    const ids = JSON.parse(res.stdout).candidates.map((c) => c.id);
+    assert.deepEqual(ids, [
+      "disconnected:dead-config-key:dead-key",
+      "disconnected:dead-config-key:plainDead",
+      "disconnected:dead-config-key:test-key",
+      "disconnected:stale-on-flag:oldFlag",
+      "disconnected:unused-import:src/index.js:never",
+      "disconnected:unused-import:tool.py:unused",
+    ]);
+  } finally {
+    fx.cleanup();
+  }
+
+  const badMax = runCli(["--max-files", "0"]);
+  assert.deepEqual([badMax.status, badMax.stderr], [2, 'error: --max-files "0" must be an integer between 1 and 50000\n']);
+  const noNow = runCli(["--now", "2026-01-01"]);
+  assert.deepEqual([noNow.status, noNow.stderr], [2, 'error: unknown argument "--now"\n']);
+});
+
+test("readRecordedEcosystems names each ecosystem once, whichever layers record it", () => {
+  const fx = createFixtureDir("recorded-ecosystems-");
+  const standards = createFixtureDir("standards-");
+  try {
+    for (const name of ["python.yaml", "python.local.yaml", "bash.yaml", "copied.org.yaml"]) {
+      fx.write(`docs/conventions/ecosystems/${name}`, 'globs: ["*"]\n');
+    }
+    for (const [name, glob] of [["python", "*.py"], ["go", "*.go"], ["rust", "*.rs"]]) {
+      standards.write(`docs/conventions/ecosystems/${name}.org.yaml`, `globs: ["${glob}"]\n`);
+    }
+    fx.write("docs/conventions/source-control.yaml", "standards_repository: acme/standards\n");
+    fx.write("main.go", "package main\n");
+    const git = (dir, ...args) => {
+      const done = spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8" });
+      assert.equal(done.status, 0, done.stderr);
+    };
+    for (const dir of [fx.dir, standards.dir]) {
+      git(dir, "init", "-q");
+      git(dir, "add", "-A");
+      git(dir, "commit", "-q", "--no-gpg-sign", "-m", "base");
+      git(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
+    }
+    process.env.STANDARDS_DIR = standards.dir;
+    assert.deepEqual(readRecordedEcosystems(fx.dir), [
+      { ecosystem: "bash", rel: "docs/conventions/ecosystems/bash.yaml" },
+      { ecosystem: "go", rel: "acme/standards:docs/conventions/ecosystems/go.org.yaml" },
+      { ecosystem: "python", rel: "docs/conventions/ecosystems/python.yaml" },
+    ]);
+    fx.write(
+      "automation.json",
+      JSON.stringify({ conventions: { ecosystems: { python: { "check-cmd": "ruff check" }, rust: { "check-cmd": "cargo clippy" } } } }),
+    );
+    assert.deepEqual(readRecordedEcosystems(fx.dir), [
+      { ecosystem: "bash", rel: "docs/conventions/ecosystems/bash.yaml" },
+      { ecosystem: "go", rel: "acme/standards:docs/conventions/ecosystems/go.org.yaml" },
+      { ecosystem: "python", rel: "automation.json#conventions.ecosystems.python" },
+      { ecosystem: "rust", rel: "automation.json#conventions.ecosystems.rust" },
+    ]);
+  } finally {
+    delete process.env.STANDARDS_DIR;
+    fx.cleanup();
+    standards.cleanup();
+  }
+});
+
+test("each ending of the organization record reader but 0 and 3 is named, with the fix", { skip: process.platform === "win32" && "a stub needs a POSIX PATH" }, () => {
+  const fx = createFixtureDir("reader's endings-");
+  const stub = createFixtureDir("stub-bash-");
+  const { PATH } = process.env;
+  try {
+    stub.write("bash", '#!/bin/sh\necho stub >&2\neval "$STUB_ENDING"\n');
+    chmodSync(join(stub.dir, "bash"), 0o755);
+    process.env.PATH = `${stub.dir}:${PATH}`;
+    const cause = (name) => `note: the organization's records were not read, so this report lacks them: bash ended with ${name}: stub. Fix: make this command exit 0 or 3: bash `;
+    const endings = { "exit 0": "", "exit 3": "", "exit 4": "note: stub\n", "exit 1": cause(1), "exit 2": cause(2), "exit 127": cause(127), "kill -9 $$": cause("SIGKILL") };
+    for (const [ending, note] of Object.entries(endings)) {
+      process.env.STUB_ENDING = ending;
+      const { status, stderr } = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+      assert.equal(status, 0, stderr);
+      assert.ok(note ? stderr.includes(note) : stderr === "", `${ending}: ${stderr}`);
+      if (note.includes("make this command")) assert.ok(stderr.includes(` --root '${realpathSync(fx.dir).replaceAll("'", "'\\''")}'`), stderr);
+    }
+  } finally {
+    process.env.PATH = PATH;
+    delete process.env.STUB_ENDING;
+    fx.cleanup();
+    stub.cleanup();
   }
 });

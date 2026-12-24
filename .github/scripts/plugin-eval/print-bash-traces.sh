@@ -3,6 +3,10 @@ set -euo pipefail
 
 mode="${1:?usage: print-bash-traces.sh <errors|commands>}"
 out="${OUT:?OUT must be set}"
+if [[ "$mode" != errors && "$mode" != commands ]]; then
+  echo "unknown mode: $mode" >&2
+  exit 2
+fi
 
 token=$(openssl rand -hex 16)
 echo "::stop-commands::$token"
@@ -44,16 +48,13 @@ for results in "$out"/*/results.json; do
           | "   \(length) Bash error(s), showing up to 20",
             (.[:20][] | "   $ \(.cmd[:300] | tojson)\n     -> \(.out | tail_cut | tojson)\(.out | key_lines | if . == "" then "" else "\n     key: \(tojson)" end)")
         ' "$trace" || echo "   could not read the trace"
-      elif [[ "$mode" == commands ]]; then
+      else
         jq -nrR '
           [inputs | fromjson? | objects | select(.type == "assistant") | .message.content[]? | objects
             | select(.type == "tool_use" and .name == "Bash") | (.input.command // "" | tostring)]
           | "   \(length) Bash command(s), showing up to 40",
             (.[:40][] | "   $ \(.[:300] | tojson)")
         ' "$trace" || echo "   could not read the trace"
-      else
-        echo "unknown mode: $mode" >&2
-        exit 2
       fi
     done || echo "could not read $results"
 done

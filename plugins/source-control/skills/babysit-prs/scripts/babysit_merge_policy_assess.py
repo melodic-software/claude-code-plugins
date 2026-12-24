@@ -1,5 +1,3 @@
-"""End-to-end unattended merge policy assessment orchestrator."""
-
 from __future__ import annotations
 
 import contextlib
@@ -34,7 +32,7 @@ def _read_lane_eligibility(state: _AssessState) -> Any:
     opts = state.opts
     trusted: tuple[tuple[int, ...], tuple[int, ...]] = ((), ())
     if state.config.adoption_idle_hours is not None:
-        with contextlib.suppress(_types.PolicyReadError, _types.StopReadError):
+        with contextlib.suppress(_types.PolicyReadError):
             head = _config._default_branch_config(state.repo, state.default).base_sha
             skip = {_gh._login_key(state.inputs["identity"]), "dependabot"}
             trusted = _standards.trusted_actors(state.repo, head, exclude=skip)
@@ -119,7 +117,6 @@ def _read_promotion_and_eligibility(
 
 
 def assess(repo: str, number: int, **kwargs: Any) -> UnattendedPolicy:
-    """The policy readers for one pull request, in the wiring order."""
     opts = _AssessOptions(**kwargs)
     state = _init_assess_state(repo, number, opts)
     for step in (

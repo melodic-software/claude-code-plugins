@@ -99,7 +99,6 @@ if [[ -n "$HOOK_CWD" ]] && common_dir_of "$HOOK_CWD"; then
   add_common "$common"
 fi
 data_root="${CLAUDE_PLUGIN_DATA:-}"
-# shellcheck disable=SC2016
 [[ "$data_root" == *'${CLAUDE_PLUGIN_DATA'* ]] && data_root=""
 
 ROOTS_CACHE=""
@@ -198,7 +197,6 @@ if ! roots_cache_load; then
 fi
 ((WARM_ONLY)) && exit 0
 option_root="${CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT:-}"
-# shellcheck disable=SC2016  # the unexpanded placeholder is matched literally
 [[ "$option_root" == *'${user_config'* ]] && option_root=""
 worktree_root_expand_tilde_to option_root "$option_root"
 [[ -n "$option_root" ]] && ROOTS+=("$option_root")

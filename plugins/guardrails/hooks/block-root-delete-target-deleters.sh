@@ -20,7 +20,18 @@ rdt_find_check() {
   return 0
 }
 
-# shellcheck disable=SC2034,SC2154  # words and n come from rdt_check_segment; RDT_FIND_OUT is read by rdt_feed_class
+# shellcheck disable=SC2154 # false-positive: words and n come from rdt_check_segment
+rdt_find_roots() {
+  while ((k < n)); do
+    w="${words[k]}"
+    [[ "$w" == -* || "$w" == '(' || "$w" == '!' ]] && break
+    sw+=("$w")
+    sq+=("${HOOK_SEG_WORD_QUOTED[k]:-0}")
+    k=$((k + 1))
+  done
+}
+
+# shellcheck disable=SC2034 # false-positive: RDT_FIND_OUT is read by rdt_feed_class
 rdt_find_scan() {
   local k w c key del=0 files0=0 follow=0
   local -a sw=() sq=()
@@ -64,13 +75,7 @@ rdt_find_scan() {
       *) break ;;
     esac
   done
-  while ((k < n)); do
-    w="${words[k]}"
-    [[ "$w" == -* || "$w" == '(' || "$w" == '!' ]] && break
-    sw+=("$w")
-    sq+=("${HOOK_SEG_WORD_QUOTED[k]:-0}")
-    k=$((k + 1))
-  done
+  rdt_find_roots
   if ((${#sw[@]} == 0 && files0 == 0)); then
     sw+=(.)
     sq+=(0)
@@ -100,13 +105,7 @@ rdt_find_scan() {
       break
     fi
   done
-  while ((k < n)); do
-    w="${words[k]}"
-    [[ "$w" == -* || "$w" == '(' || "$w" == '!' ]] && break
-    sw+=("$w")
-    sq+=("${HOOK_SEG_WORD_QUOTED[k]:-0}")
-    k=$((k + 1))
-  done
+  rdt_find_roots
 
   RDT_FIND_SW=()
   RDT_FIND_SQ=()
@@ -213,7 +212,7 @@ rdt_may_split() {
     { ((${HOOK_SEG_WORD_QUOTED[$1]:-0} != 2)) && [[ "${words[$1]}" == *['{*?[$`']* ]]; }
 }
 
-# shellcheck disable=SC2034  # RDT_WTRM is read by rdt_check_reading in operands.sh
+# shellcheck disable=SC2034 # false-positive: RDT_WTRM is read by rdt_check_reading in operands.sh
 rdt_git_worktree_check() {
   local k w force=0 eoo=0 rel=0
   local -a op=()
@@ -262,7 +261,7 @@ rdt_git_worktree_check() {
   for k in ${op[@]+"${op[@]}"}; do
     w="${words[k]//\\//}"
     if ((rel && RDT_ARM)); then
-      # shellcheck disable=SC2016,SC2088  # matching the literal text of the operand
+      # shellcheck disable=SC2088 # false-positive: matching the literal text of the operand
       case "$w" in
         '~' | '~/'* | '$HOME' | '$HOME/'* | '${HOME}' | '${HOME}/'*) ;;
         *) rdt_is_abs "$w" || rdt_block "unplaceable" "'${words[k]}' (a worktree named relative to a repository the command selects)" ;;
@@ -325,7 +324,6 @@ rdt_gnu_scan() {
   return 0
 }
 
-# shellcheck disable=SC2016  # literal `$` patterns; invoked from rdt_content_check
 rdt_mv_dest_known() {
   local w="$1" b="$RDT_LIT_NAME"
   if [[ -n "$b" ]] && ((rdt_depth == 1 && rdt_in_subst == 0)); then
@@ -343,7 +341,7 @@ rdt_mv_dest_known() {
   [[ "$w" != *['$`']* ]]
 }
 
-# shellcheck disable=SC2034  # rdt_deleter is read by rdt_segment; RDT_MVSRC is read by rdt_check_reading
+# shellcheck disable=SC2034 # false-positive: rdt_deleter is read by rdt_segment; RDT_MVSRC is read by rdt_check_reading
 rdt_content_check() {
   local k w of=0 src=0
   local -a tg=()
@@ -361,7 +359,7 @@ rdt_content_check() {
         *) ;;
       esac
       rdt_deleter=1
-      rdt_delete_operand "${w#of=}" "${HOOK_SEG_WORD_QUOTED[k]:-0}"
+      rdt_delete_operand "${w#of=}" "${HOOK_SEG_WORD_QUOTED[k]:-0}" of=
     done
     ((of)) || rdt_deleter=1
     return 0

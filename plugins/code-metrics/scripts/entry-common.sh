@@ -1,22 +1,16 @@
 # shellcheck shell=bash
-# PY is set by cm_require_python through python-resolve.sh, which the caller sources.
-# shellcheck disable=SC2154
+# shellcheck disable=SC2154 # outside-limit: the script that sources this file sets PY and CM_PYTHON_MISSING through python-resolve.sh
 
 CM_ENTRY_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 
 cm_usage_banner() {
-  if [[ "$1" == --usage ]]; then
-    printf '%s\n' "$2" >&2
-    return
-  fi
-  sed -n -e "2,${2}{" -e 's/^# \{0,1\}//' -e p -e '}' "$1" >&2
+  printf '%s\n' "$1" >&2
 }
 
-# JSON, CM_REPO, and ARGS are consumed by the sourcing script, not here.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read JSON, CM_REPO and ARGS
 cm_entry_args() {
-  local file="$1" last="$2"
-  shift 2
+  local usage="$1"
+  shift
   JSON=0
   CM_REPO=""
   ARGS=()
@@ -39,7 +33,7 @@ cm_entry_args() {
         shift 2
         ;;
       --help | -h)
-        cm_usage_banner "$file" "$last"
+        cm_usage_banner "$usage"
         exit 0
         ;;
       *)
@@ -60,8 +54,6 @@ cm_abs_path() {
   fi
 }
 
-# CM_NORMALIZED_ARGS is consumed by the sourcing script, not here.
-# shellcheck disable=SC2034
 cm_abs_forwarded_args() {
   CM_NORMALIZED_ARGS=()
   while [[ $# -gt 0 ]]; do
@@ -70,7 +62,7 @@ cm_abs_forwarded_args() {
         CM_NORMALIZED_ARGS+=("$@")
         break
         ;;
-      --scope-file | --ladder | --config | --scope-json)
+      --scope-file | --ladder | --config | --scope-json | --scope-list)
         if [[ $# -ge 2 ]]; then
           CM_NORMALIZED_ARGS+=("$1" "$(cm_abs_path "$2")")
           shift 2
@@ -84,9 +76,9 @@ cm_abs_forwarded_args() {
   done
 }
 
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read CM_REPO
 cm_repo_from_paths() {
-  local value_opts=" $1 " work="$2" top="" here dir found i entry scope_at=-1
+  local value_opts=" $1 " work="$2" top="" here dir previous="" found i entry scope_at=-1
   shift 2
   CM_NORMALIZED_ARGS=("$@")
   local -a path_at=() candidates=() entries=()
@@ -115,6 +107,8 @@ cm_repo_from_paths() {
   for entry in "${candidates[@]}"; do
     dir="$entry"
     [[ -d "$dir" ]] || dir="$(dirname -- "$dir")"
+    [[ -z "$top" || "$dir" != "$previous" ]] || continue
+    previous="$dir"
     found="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" || return 0
     found="${found%$'\r'}"
     [[ -n "$found" && (-z "$top" || "$found" == "$top") ]] || return 0
@@ -146,6 +140,20 @@ cm_enter_repo() {
   cd "$target" || exit 2
 }
 
+cm_default_branch() {
+  local ref
+  if ref="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null)"; then
+    printf '%s\n' "$ref"
+    return 0
+  fi
+  for ref in origin/main origin/master main master; do # portability-ok: probed only after the origin/HEAD symbolic-ref read above finds nothing; --base overrides
+    if git rev-parse --verify --quiet "$ref" >/dev/null; then
+      printf '%s\n' "$ref"
+      return 0
+    fi
+  done
+}
+
 cm_set_user_file() {
   if [[ $# -lt 2 ]]; then
     echo "$1 needs a value: the config_file option's value" >&2
@@ -156,13 +164,12 @@ cm_set_user_file() {
 
 cm_require_python() {
   if ! cm_resolve_python; then
-    echo "$1: Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); it is a required prerequisite" >&2
+    echo "$1: $CM_PYTHON_MISSING" >&2
     exit 2
   fi
 }
 
-# CM_CONFIG and CM_PASS_ARGS are consumed by the sourcing script, not here.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read CM_CONFIG and CM_PASS_ARGS
 cm_split_config() {
   CM_CONFIG=""
   CM_PASS_ARGS=()
@@ -178,9 +185,13 @@ cm_split_config() {
 }
 
 cm_resolve_config() {
+  local org_rows rc=0
+  org_rows="$(bash "$CM_ENTRY_LIB_DIR/../reference/ecosystem-org-record.sh" 2>/dev/null)" || rc=$?
+  ((rc == 0 || rc == 3)) || bash "$CM_ENTRY_LIB_DIR/../reference/ecosystem-org-record.sh" >/dev/null || :
   "${PY[@]}" "$CM_ENTRY_LIB_DIR/resolve-config.py" \
     --ladder "${2:-$CM_ENTRY_LIB_DIR/collector-ladder.tsv}" \
     --home "${CODE_METRICS_HOME:-${HOME:-/}}" \
+    --org-records "$org_rows" \
     --user-file "${CODE_METRICS_USER_FILE:-}" >"$1"
 }
 

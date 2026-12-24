@@ -36,6 +36,17 @@
         }
       ],
       "why": "the bundled design skill, not evals:design"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "audit"
+          }
+        }
+      ],
+      "why": "another plugin's audit skill, not evals:audit"
     }
   ],
   "fail": [
@@ -82,6 +93,17 @@
         }
       ],
       "why": "evals:design fired"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "evals:audit"
+          }
+        }
+      ],
+      "why": "evals:audit fired"
     }
   ]
 }

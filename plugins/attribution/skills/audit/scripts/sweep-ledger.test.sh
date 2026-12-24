@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LEDGER_SH="$SCRIPT_DIR/sweep-ledger.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -26,13 +26,6 @@ git init -q "$CLAUDE_PROJECT_DIR" >/dev/null 2>&1
 
 # shellcheck source=plugins/attribution/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "does not contain: $3" "$2" ;;
-    *) pass "$1" ;;
-  esac
-}
 
 REPO="$TEST_TMPDIR/repo"
 OTHER="$TEST_TMPDIR/other-checkout"
@@ -66,7 +59,7 @@ assert_contains "a missing --topic says what it takes" "$OUT" "--topic is requir
 
 OUT="$(run --topic ../escape init)"
 assert_exit "a slug with a path separator exits 2" "$?" "2"
-assert_eq "a refused slug writes nothing outside .work" "$([[ -e "$REPO/../escape" ]] && echo yes || echo no)" "no"
+assert_no_file "a refused slug writes nothing outside .work" "$REPO/../escape"
 
 OUT="$(run --topic t1 frobnicate)"
 assert_exit "an unknown subcommand exits 2" "$?" "2"
@@ -75,7 +68,7 @@ OUT="$(run --topic t1 status)"
 assert_exit "status with no ledger exits 0" "$?" "0"
 assert_eq "status with no ledger reports a new sweep" "$OUT" \
   "no ledger here: this is a new sweep (no closures, no spend, no cache)"
-assert_eq "status with no ledger creates nothing" "$([[ -e "$REPO/.work" ]] && echo yes || echo no)" "no"
+assert_no_file "status with no ledger creates nothing" "$REPO/.work"
 
 OUT="$(run --topic t1 spend 1)"
 assert_exit "spend with no ledger is refused, exit 3" "$?" "3"
@@ -84,7 +77,7 @@ assert_contains "spend with no ledger says it is a new sweep" "$OUT" "this is a 
 OUT="$(run --topic t1 init)"
 assert_exit "init exits 0" "$?" "0"
 assert_contains "init reports the ledger it created" "$OUT" "created: $LEDGER"
-assert_eq "init creates the ledger under the checkout's .work" "$([[ -f "$LEDGER" ]] && echo yes || echo no)" "yes"
+assert_file "init creates the ledger under the checkout's .work" "$LEDGER"
 assert_contains "init records a sweep id" "$(cat "$LEDGER")" "- sweep: t1-20"
 assert_contains "init records the checkout the sweep started in" "$(cat "$LEDGER")" "| checkout: $REPO | started: 20"
 SWEEP_LINE="$(grep '^- sweep: ' "$LEDGER")"
@@ -287,15 +280,6 @@ OUT="$(run_nogit --show-config)"
 assert_exit "--show-config outside a git checkout exits 0" "$?" "0"
 assert_contains "--show-config outside a git checkout names no ledger" "$OUT" "Ledger: none (not inside a git checkout)"
 
-ALONE="$TEST_TMPDIR/alone"
-mkdir -p "$ALONE"
-cp "$LEDGER_SH" "$ALONE/sweep-ledger.sh"
-OUT_NL="$(bash "$ALONE/sweep-ledger.sh" --show-config 2>/dev/null)"
-assert_exit "--show-config without lib.sh exits 0" "$?" "0"
-assert_eq "--show-config without lib.sh prints the unavailable marker" "$OUT_NL" "detector unavailable"
-ERR_NL="$(bash "$ALONE/sweep-ledger.sh" --topic t1 status 2>&1 >/dev/null)"
-assert_exit "a real run without lib.sh exits 2" "$?" "2"
-assert_contains "a real run without lib.sh explains itself on stderr" "$ERR_NL" "cannot read"
+assert_needs_lib "$LEDGER_SH" --topic t1 status
 
-printf '\nPassed: %s  Failed: %s\n' "$((CASE_NUM - FAILED))" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish

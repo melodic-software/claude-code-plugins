@@ -22,6 +22,8 @@ function load_regex_file(path, arr,    line, n) {
   return n
 }
 
+function add_alt(arr, id, re) { arr[id] = (arr[id] != "" ? arr[id] "|" : "") re }
+
 BEGIN {
   N_ADAPT = 0
   while ((getline line < ADAPTER_TABLE) > 0) {
@@ -32,17 +34,10 @@ BEGIN {
       SEEN_ID[id] = 1
       ADAPT_ID[++N_ADAPT] = id
     }
-    if (key == "files") {
-      re = glob_to_ere(val)
-      A_GLOB[id] = (A_GLOB[id] != "" ? A_GLOB[id] "|" : "") re
-    } else if (key == "claim_by_content.files") {
-      re = glob_to_ere(val)
-      A_CGLOB[id] = (A_CGLOB[id] != "" ? A_CGLOB[id] "|" : "") re
-    } else if (key == "claim_by_content.any_regex") {
-      A_CRE[id] = (A_CRE[id] != "" ? A_CRE[id] "|" : "") "(" val ")"
-    } else if (key == "detect.any_regex") {
-      A_DRE[id] = (A_DRE[id] != "" ? A_DRE[id] "|" : "") "(" val ")"
-    }
+    if (key == "files") add_alt(A_GLOB, id, glob_to_ere(val))
+    else if (key == "claim_by_content.files") add_alt(A_CGLOB, id, glob_to_ere(val))
+    else if (key == "claim_by_content.any_regex") add_alt(A_CRE, id, "(" val ")")
+    else if (key == "detect.any_regex") add_alt(A_DRE, id, "(" val ")")
   }
   close(ADAPTER_TABLE)
 
@@ -52,21 +47,12 @@ BEGIN {
   ROOT_PFX_LEN = length(ROOT_PFX)
 }
 
-function is_excluded(rel,    i) {
-  for (i = 1; i <= N_EXCL; i++) {
-    if (rel ~ EXCL_RE[i]) return 1
-  }
+function matches_any(rel, res, n,    i) {
+  for (i = 1; i <= n; i++) if (rel ~ res[i]) return 1
   return 0
 }
 
-function is_included(rel,    i) {
-  for (i = 1; i <= N_INCL; i++) {
-    if (rel ~ INCL_RE[i]) return 1
-  }
-  return 0
-}
-
-function classify_with_content(path, cand_n, cand_id, cand_kind,    i, id, ln, rc, hit_c, hit_d, first, first_detects, picked, need_more) {
+function classify_with_content(path, cand_n, cand_id, cand_kind,    i, id, ln, rc, hit_c, hit_d, first, need_more) {
   for (i = 1; i <= cand_n; i++) {
     hit_c[i] = (cand_kind[i] == "g") ? 1 : 0
     hit_d[i] = 0
@@ -88,21 +74,13 @@ function classify_with_content(path, cand_n, cand_id, cand_kind,    i, id, ln, r
   close(path)
 
   first = ""
-  first_detects = ""
-  picked = ""
   for (i = 1; i <= cand_n; i++) {
     if (!hit_c[i]) continue
     id = cand_id[i]
-    if (first == "" || (first_detects != "" && A_DRE[id] == "")) {
-      first = id
-      first_detects = A_DRE[id]
-    }
-    if (hit_d[i]) {
-      picked = id
-      break
-    }
+    if (hit_d[i]) return id
+    if (first == "" || (A_DRE[first] != "" && A_DRE[id] == "")) first = id
   }
-  return picked != "" ? picked : first
+  return first
 }
 
 {
@@ -129,31 +107,29 @@ function classify_with_content(path, cand_n, cand_id, cand_kind,    i, id, ln, r
       print "RCVT\t" path
     }
     if (base ~ /\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$/) {
-      if (N_EXCL == 0 || !is_excluded(rel)) print "JSCHECK\t" path
+      if (!matches_any(rel, EXCL_RE, N_EXCL)) print "JSCHECK\t" path
     }
   }
 
   cand_n = 0
-  n_gmatch = 0
-  n_cmatch = 0
   for (i = 1; i <= N_ADAPT; i++) {
     id = ADAPT_ID[i]
     if (A_GLOB[id] != "" && base ~ A_GLOB[id]) {
-      cand_n++; cand_id[cand_n] = id; cand_kind[cand_n] = "g"; n_gmatch++
+      cand_n++; cand_id[cand_n] = id; cand_kind[cand_n] = "g"
     } else if (A_CGLOB[id] != "" && base ~ A_CGLOB[id]) {
-      cand_n++; cand_id[cand_n] = id; cand_kind[cand_n] = "c"; n_cmatch++
+      cand_n++; cand_id[cand_n] = id; cand_kind[cand_n] = "c"
     }
   }
 
-  forced = (N_INCL > 0 && is_included(rel))
+  forced = matches_any(rel, INCL_RE, N_INCL)
   if (cand_n == 0 && !forced) next
 
-  if (N_EXCL > 0 && is_excluded(rel)) {
+  if (matches_any(rel, EXCL_RE, N_EXCL)) {
     print "EXCL\t" path
     next
   }
 
-  if (n_gmatch == 1 && n_cmatch == 0) {
+  if (cand_n == 1 && cand_kind[1] == "g") {
     print "TEST\t" cand_id[1] "\t" path
     next
   }

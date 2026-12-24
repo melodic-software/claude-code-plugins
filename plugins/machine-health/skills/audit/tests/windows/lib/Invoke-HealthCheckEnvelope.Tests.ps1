@@ -7,17 +7,24 @@ BeforeAll {
 }
 
 Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
-    It 'emits one JSON result and stamps the duration' {
+    BeforeEach {
         $id = 'envelope-probe'
         $category = 'network'
         $commands = @('noop')
-        $FailureSummary = 'probe failed.'
-        $PassThru = $false
-        $CheckBody = {
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
-                -Severity 'OK' -Summary 'ok' -Commands $commands
+        $script:Splat = @{
+            Id             = $id
+            Category       = $category
+            Commands       = $commands
+            FailureSummary = 'probe failed.'
+            CheckBody      = {
+                New-HealthResult -Id $id -Category $category -Os 'windows' `
+                    -Severity 'OK' -Summary 'ok' -Commands $commands
+            }
         }
-        $json = . $script:Envelope
+    }
+
+    It 'emits one JSON result and stamps the duration' {
+        $json = . $script:Envelope @script:Splat
         $parsed = $json | ConvertFrom-Json
         $parsed.id | Should -Be 'envelope-probe'
         $parsed.severity | Should -Be 'OK'
@@ -27,29 +34,13 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
 
     It 'keeps the body result when the suite mocks Test-Path' {
         Mock Test-Path { $false }
-        $id = 'envelope-probe'
-        $category = 'network'
-        $commands = @('noop')
-        $FailureSummary = 'probe failed.'
-        $PassThru = $false
-        $CheckBody = {
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
-                -Severity 'OK' -Summary 'ok' -Commands $commands
-        }
-        $parsed = (. $script:Envelope) | ConvertFrom-Json
+        $parsed = (. $script:Envelope @script:Splat) | ConvertFrom-Json
         $parsed.severity | Should -Be 'OK'
     }
 
     It 'turns a thrown body into the UNKNOWN fallback' {
-        $id = 'envelope-probe'
-        $category = 'network'
-        $commands = @('noop')
-        $FailureSummary = 'probe failed.'
-        $PassThru = $false
-        $FailureNeedsAdmin = $true
-        $FailureAdminFields = @('secret')
-        $CheckBody = { throw 'boom' }
-        $json = . $script:Envelope
+        $script:Splat.CheckBody = { throw 'boom' }
+        $json = . $script:Envelope @script:Splat -FailureNeedsAdmin -FailureAdminFields 'secret'
         $parsed = $json | ConvertFrom-Json
         $parsed.severity | Should -Be 'UNKNOWN'
         $parsed.ran_successfully | Should -BeFalse
@@ -59,52 +50,97 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
         $parsed.detail.admin_fields | Should -Be @('secret')
     }
 
+    It 'reports a body that returns <Case> as UNKNOWN and says what to return' -ForEach @(
+        @{ Case = 'nothing'; Body = { } }
+        @{ Case = 'two values'; Body = { 'stray output'; 'result' } }
+        @{ Case = 'one value that is no health result'; Body = { 'only stray' } }
+        @{ Case = 'a false value'; Body = { $false } }
+    ) {
+        $script:Splat.CheckBody = $Body
+        $parsed = (. $script:Envelope @script:Splat) | ConvertFrom-Json
+        $parsed.severity | Should -Be 'UNKNOWN'
+        $parsed.error | Should -Match ('check envelope-probe must return one New-HealthResult ' +
+            'and send all other output to \$null')
+    }
+
     It 'resolves a mock through the check scope' {
         function Get-EnvelopeProbe { 'real' }
         Mock Get-EnvelopeProbe { 'mocked' }
-        $id = 'envelope-probe'
-        $category = 'network'
-        $commands = @('noop')
-        $FailureSummary = 'probe failed.'
-        $PassThru = $false
-        $CheckBody = {
-            $seen = Get-EnvelopeProbe
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
-                -Severity 'OK' -Summary $seen -Commands $commands
+        $script:Splat.CheckBody = {
+            New-HealthResult -Id $id -Category $category -Os 'windows' `
+                -Severity 'OK' -Summary (Get-EnvelopeProbe) -Commands $commands
         }
-        $json = . $script:Envelope
+        $json = . $script:Envelope @script:Splat
         ($json | ConvertFrom-Json).summary | Should -Be 'mocked'
     }
 
-    It 'lets the body read the running stopwatch' {
-        $id = 'envelope-probe'
-        $category = 'network'
-        $commands = @('noop')
-        $FailureSummary = 'probe failed.'
-        $PassThru = $false
-        $CheckBody = {
-            $running = $sw.IsRunning
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
-                -Severity 'OK' -Summary "$running" -Commands $commands
+    It 'passes -BodyArgument to the body, which can read the running stopwatch' {
+        $script:Splat.CheckBody = {
+            param([string[]] $MutedKeys)
+            New-HealthResult -Id $id -Category $category -Os 'windows' `
+                -Severity 'OK' -Summary "$($MutedKeys.Count) $($sw.IsRunning)" -Commands $commands
         }
-        $json = . $script:Envelope
-        ($json | ConvertFrom-Json).summary | Should -Be 'True'
+        $json = . $script:Envelope @script:Splat -BodyArgument @{ MutedKeys = 'a', 'b' }
+        ($json | ConvertFrom-Json).summary | Should -Be '2 True'
     }
 
-    It 'stamps the object and does not write it when PassThru is set' {
-        $id = 'envelope-probe'
-        $category = 'network'
-        $commands = @('noop')
-        $FailureSummary = 'probe failed.'
-        $PassThru = $true
-        $CheckBody = {
-            $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
-                -Severity 'INFO' -Summary 'passthru' -Commands $commands
-        }
-        $written = . $script:Envelope
-        $written | Should -BeNullOrEmpty
-        $result.summary | Should -Be 'passthru'
-        $result.duration_ms | Should -BeOfType [int]
+    It 'returns the stamped object and does not write JSON when PassThru is set' {
+        $returned = . $script:Envelope @script:Splat -PassThru
+        $returned.summary | Should -Be 'ok'
+        $returned.duration_ms | Should -BeOfType [int]
+    }
+
+    It 'runs a custom check that sets variables and <Case>' -ForEach @(
+        @{ Case = 'has no other output'; Extra = '' }
+        @{ Case = 'leaks a falsy value'; Extra = '[Collections.Generic.HashSet[int]]::new().Remove(1)' }
+        @{ Case = 'leaks two values'; Extra = "'stray'; 1" }
+    ) {
+        $custom = Join-Path $TestDrive 'Test-Custom.ps1'
+        @"
+param([switch] `$Human)
+Set-StrictMode -Version 3.0
+. '$(Join-Path $script:LibRoot 'Write-HealthResult.ps1')'
+`$id = 'custom-check'
+`$category = 'config'
+`$commands = @('noop')
+`$CheckBody = {
+    $Extra
+    `$result = New-HealthResult -Id `$id -Category `$category -Os 'windows' -Severity 'WARN' ``
+        -Summary 'custom finding' -Commands `$commands
+}
+. '$script:Envelope'
+"@ | Set-Content -LiteralPath $custom -Encoding utf8
+        $parsed = (& $custom) | ConvertFrom-Json
+        $parsed.id | Should -Be 'custom-check'
+        $parsed.summary | Should -Be 'custom finding'
+        & $custom -Human | Should -Be '[WARN] custom-check - custom finding'
+    }
+
+    It 'reports a failed custom check that never set a failure summary' {
+        $script:Splat.Remove('FailureSummary')
+        $script:Splat.CheckBody = { throw 'boom' }
+        $parsed = (. $script:Envelope @script:Splat) | ConvertFrom-Json
+        $parsed.summary | Should -Be 'Check envelope-probe failed.'
+        $parsed.error | Should -Be 'boom'
+    }
+
+    It 'keeps the error of a custom check whose own catch calls New-HealthFailureResult' {
+        $custom = Join-Path $TestDrive 'Test-OwnCatch.ps1'
+        @"
+Set-StrictMode -Version 3.0
+. '$(Join-Path $script:LibRoot 'Write-HealthResult.ps1')'
+`$sw = [System.Diagnostics.Stopwatch]::StartNew()
+try {
+    throw 'store unreadable'
+} catch {
+    `$result = New-HealthFailureResult -Id 'custom-check' -Category 'config' ``
+        -Summary 'custom failed.' -ErrorRecord `$_
+}
+Complete-HealthCheck -Result `$result -Stopwatch `$sw
+"@ | Set-Content -LiteralPath $custom -Encoding utf8
+        $parsed = (& $custom) | ConvertFrom-Json
+        $parsed.severity | Should -Be 'UNKNOWN'
+        $parsed.error | Should -Be 'store unreadable'
     }
 
     It 'is the only envelope in the check family' {
@@ -114,12 +150,13 @@ Describe 'Invoke-HealthCheckEnvelope' -Tag 'lib' {
         foreach ($check in $checks) {
             $text = Get-Content -LiteralPath $check.FullName -Raw
             $text | Should -Not -Match 'Stopwatch\]::StartNew' -Because $check.Name
-            $text | Should -Not -Match 'New-HealthFailureResult' -Because $check.Name
+            $text | Should -Not -Match 'HealthFailureResult' -Because $check.Name
             $text | Should -Not -Match 'Complete-HealthCheck' -Because $check.Name
             $text | Should -Not -Match 'Write-HealthResult -Human' -Because $check.Name
             $dotSource = "\. \(Join-Path \`$PSScriptRoot '\.\.\\lib\\Invoke-HealthCheckEnvelope\.ps1'\)"
-            $tail = $check.Name -eq 'Test-Drivers.ps1' ? '\s*\r?\n\s*if \(\$PassThru\) \{ return \$result \}' : '\s*\z'
-            $text | Should -Match "(?m)^\s*$dotSource$tail" -Because $check.Name
+            $tail = $check.Name -eq 'Test-Drivers.ps1' ? '\}' : '\z'
+            $arguments = "-Id [^{}]+-CheckBody \`$checkBody( -BodyArgument (\`$\w+|@\{[^{}]+\}))?"
+            $text | Should -Match "(?m)^\s*$dotSource $arguments\s*$tail" -Because $check.Name
         }
     }
 }

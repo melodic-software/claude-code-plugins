@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
@@ -134,7 +135,7 @@ for tool in "${TOOLS[@]}"; do
   if [[ -z "$real" || "$real" != /* ]]; then
     harness_die "requested tool '$tool' does not resolve to an executable on PATH (got '${real:-<nothing>}'). Skipping an unresolvable tool silently undercounts every run and reports a confident wrong number; harness-integrity.md rule 2 requires a failure instead. Drop it from --tool, or install it."
   fi
-  desired="$(printf '#!/usr/bin/env bash\nprintf "%%s\\n" %q >>%q\nexec %q "$@"\n' "$tool" "$LOG" "$real")"
+  printf -v desired '#!/usr/bin/env bash\nprintf "%%s\\n" %q >>%q\nexec %q "$@"' "$tool" "$LOG" "$real"
   shim="$HARNESS_SHIM_DIR/$tool"
   if [[ -x "$shim" && "$(<"$shim")" == "$desired" ]]; then
     continue

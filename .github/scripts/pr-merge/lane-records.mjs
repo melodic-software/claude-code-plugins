@@ -3,18 +3,15 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { createGitHub } from "../lib/github-client.mjs";
-import { onMain, writeAtomic } from "./head-ref-map.mjs";
-import { escapeCommand, ghDownload, newestTrustedRun, sharedReads } from "./rotation.mjs";
+import { carriedReader, isObject, readCarried, readListing, REPO, writeAtomic } from "./head-ref-map.mjs";
+import { escapeCommand } from "./rotation.mjs";
 
 export const RECORDS_ARTIFACT = "pr-merge-lane-records";
 export const RECORDS_FILE = "lane-records.json";
 const VERSION = 1;
-const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const NAME = /^pr-merge-(?:dispatched-[1-9][0-9]{0,15}|rerun-[1-9][0-9]{0,15}-attempt-2)$/;
 const ZONED = /(Z|[+-]\d\d:\d\d)$/;
 
-const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const dated = (value) => typeof value === "string" && ZONED.test(value) && !Number.isNaN(Date.parse(value));
 
 export function parseRecords(text, repo) {
@@ -42,11 +39,9 @@ export function parseRecords(text, repo) {
 
 const serialize = (repo, records) => JSON.stringify({ version: VERSION, repo, records });
 
-export async function readRecords({ repo, runId, actions: client, download, shared, workflow = "" }) {
-  const actions = sharedReads(client, shared);
-  const accept = (run) => onMain({ repo, actions, sha: run.head_sha });
-  const id = await newestTrustedRun({ repo, runId, actions, name: RECORDS_ARTIFACT, accept, workflow });
-  return id === undefined ? undefined : { run: id, records: parseRecords(download(id), repo) };
+export async function readRecords(reader) {
+  const found = await readCarried(reader, RECORDS_ARTIFACT, parseRecords);
+  return found && { run: found.run, records: found.value };
 }
 
 export function nextRecords({ records, listing, now }) {
@@ -68,34 +63,13 @@ export function nextRecords({ records, listing, now }) {
 }
 
 async function runReadMode({ repo, env, actions, download }) {
-  const client = actions ?? createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
-  const fetcher =
-    download ??
-    ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, name: RECORDS_ARTIFACT, file: RECORDS_FILE, shared: env.PR_MERGE_READS_PATH });
-  const found = await readRecords({
-    repo,
-    runId: String(env.GITHUB_RUN_ID),
-    actions: client,
-    download: fetcher,
-    shared: env.PR_MERGE_READS_PATH,
-    workflow: env.CARRY_WORKFLOW_PATH ?? "",
-  });
+  const found = await readRecords(carriedReader({ repo, env, actions, download, name: RECORDS_ARTIFACT, file: RECORDS_FILE }));
   if (found === undefined) {
     console.log("no earlier lane records; the post-merge check reads each record");
     return;
   }
   writeAtomic(env.LANE_RECORDS_PATH, serialize(repo, found.records));
   console.log(`lane records of run ${found.run}: ${Object.keys(found.records).length}`);
-}
-
-function readListing(path) {
-  if (!existsSync(path ?? "")) {
-    console.log("no saved artifact listing; lane records are kept by expiry alone");
-    return undefined;
-  }
-  const listing = JSON.parse(readFileSync(path, "utf8"));
-  if (!Array.isArray(listing?.artifacts)) throw new Error("the saved artifact listing has an unexpected shape");
-  return listing;
 }
 
 function runWriteMode({ repo, env, now }) {
@@ -105,6 +79,7 @@ function runWriteMode({ repo, env, now }) {
   }
   const records = parseRecords(readFileSync(env.LANE_RECORDS_PATH, "utf8"), repo);
   const listing = readListing(env.BABYSIT_VERIFY_LISTING);
+  if (listing === undefined) console.log("no saved artifact listing; lane records are kept by expiry alone");
   const kept = nextRecords({ records, listing, now });
   writeAtomic(env.LANE_RECORDS_OUT, serialize(repo, kept));
   console.log(`lane records for the next run: ${Object.keys(kept).length}`);

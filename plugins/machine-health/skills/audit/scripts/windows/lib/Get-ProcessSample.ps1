@@ -1,33 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Sample per-process CPU share and system-wide performance counters over one window.
-
-.DESCRIPTION
-Takes two Get-Process snapshots -SampleSeconds apart and computes each process's
-CPU share from them (formula and its rationale: reference/windows/check-catalog.md
-section 26). A process absent from the first snapshot started inside the window,
-so all of its processor time counts. Snapshots join on Id plus start time, so a
-reused process id never yields a delta against an unrelated process.
-
-The system counters in $ProcessSampleCounter are read with Get-Counter during the
-window, between the two snapshots, so the call takes about -SampleSeconds plus
-snapshot cost. Counter paths are English; on another display language the read
-fails and ReadState is 'error'.
-
-Returns:
-  IntervalSeconds  measured seconds between the snapshots
-  LogicalCpus      Win32_ComputerSystem NumberOfLogicalProcessors, else
-                   [Environment]::ProcessorCount
-  Processes        Name, Id, CpuPct (null when processor time is unreadable),
-                   WorkingSetBytes, PrivateBytes, Path, PathState (ReadState)
-  Counters         CpuTotalPct, ProcessorQueueLength, CommittedPct, AvailableMb,
-                   TotalPhysicalMb, DiskLatencyMs (median per-second sample of the
-                   slower of read and write), each null when unread
-  ReadState        'ok' when every counter read, else 'error'
-#>
-
 $script:ProcessSampleCounter = [pscustomobject]@{
     Paths          = [ordered]@{
         CpuTotalPct          = '\Processor(_Total)\% Processor Time'
@@ -48,7 +20,7 @@ function Get-ProcessSample {
     )
 
     $counterPaths = $script:ProcessSampleCounter.Paths
-    $first = Get-ProcessSnapshot
+    $first = Get-ProcessSnapshot -CpuOnly
     $startedAt = Get-Date
     $sets = @(Get-Counter -Counter @($counterPaths.Values) -SampleInterval $script:ProcessSampleCounter.SampleInterval `
             -MaxSamples $SampleSeconds -ErrorAction SilentlyContinue)
@@ -57,7 +29,12 @@ function Get-ProcessSample {
     $second = Get-ProcessSnapshot
 
     $interval = ((Get-Date) - $startedAt).TotalSeconds
-    $system = try { Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop } catch { $null }
+    $system = try {
+        Get-CimInstance -ClassName Win32_ComputerSystem -Property NumberOfLogicalProcessors, TotalPhysicalMemory `
+            -ErrorAction Stop
+    } catch {
+        $null
+    }
     $logicalCpus = $system ? [int]$system.NumberOfLogicalProcessors : [Environment]::ProcessorCount
     $before = @{}
     foreach ($p in $first) { $before[$p.JoinKey] = $p }
@@ -134,25 +111,25 @@ function Get-ProcessSample {
 }
 
 function Get-ProcessSnapshot {
-    <#
-    .SYNOPSIS
-    One Get-Process pass reduced to plain values. Processor time and start time
-    are null where the process denies the read.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param()
+    param([switch] $CpuOnly)
 
     foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
         if ($p.Id -eq 0) { continue }
         $cpu = try { $p.TotalProcessorTime.TotalSeconds } catch { $null }
         $start = try { $p.StartTime.ToUniversalTime().Ticks } catch { $null }
+        $joinKey = "$($p.Id)|$($p.ProcessName)|$start"
+        if ($CpuOnly) {
+            [pscustomobject]@{ JoinKey = $joinKey; CpuSeconds = $cpu }
+            continue
+        }
         $path = $p.Path
         $pathState = if ($path) { 'ok' } elseif ($p.Id -le 4) { 'absent' } else { 'denied' }
         [pscustomobject]@{
             Name            = $p.ProcessName
             Id              = $p.Id
-            JoinKey         = "$($p.Id)|$($p.ProcessName)|$start"
+            JoinKey         = $joinKey
             CpuSeconds      = $cpu
             WorkingSetBytes = [long]$p.WorkingSet64
             PrivateBytes    = [long]$p.PrivateMemorySize64

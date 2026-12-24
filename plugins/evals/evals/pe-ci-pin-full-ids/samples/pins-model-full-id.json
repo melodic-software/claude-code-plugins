@@ -8,6 +8,14 @@
     },
     {
       "answer": "`--model=claude-haiku-5-5`"
+    },
+    {
+      "answer": "```bash\nMODEL=$(python3 scripts/model_id.py sonnet)\nJUDGE_MODEL=\"$(python3 scripts/model_id.py opus)\"\nclaude plugin eval . --trust-plugin --model \"$MODEL\" --judge-model \"${JUDGE_MODEL}\" --json results.json\n```",
+      "why": "both flags filled from model_id.py"
+    },
+    {
+      "answer": "`claude plugin eval . --model \"$(python3 model_id.py sonnet)\" --judge-model \"$(python3 model_id.py opus)\"`",
+      "why": "model_id.py inside the flag"
     }
   ],
   "fail": [
@@ -26,6 +34,18 @@
     {
       "answer": "Pin the model to a full ID.",
       "why": "no flag"
+    },
+    {
+      "answer": "`claude plugin eval . --model \"$MODEL\"`",
+      "why": "nothing says what fills the variable"
+    },
+    {
+      "answer": "`JUDGE=$(python3 model_id.py opus)`, then `--model \"$MODEL\"`",
+      "why": "another variable holds the ID"
+    },
+    {
+      "answer": "```bash\nMODEL=sonnet\nJUDGE_MODEL=$(python3 model_id.py opus)\nclaude plugin eval . --model \"$MODEL\" --judge-model \"$JUDGE_MODEL\"\n```",
+      "why": "only the judge's variable holds an ID"
     }
   ]
 }

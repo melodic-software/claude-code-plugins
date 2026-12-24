@@ -10,7 +10,7 @@ source "$SCRIPT_DIR/cleanup-paths.sh"
 CONFIG="$(cleanup_paths_config_file)"
 FAILED=0
 
-extract_section_bullets() {
+extract_section_git_ops() {
   local heading="$1"
   awk -v h="$heading" '
     $0 == h { in_section=1; next }
@@ -21,14 +21,7 @@ extract_section_bullets() {
       sub(/^- `/, "", line)
       sub(/`: .*/, "", line)
       sub(/`$/, "", line)
-      gsub(/`\*\*\/\*\*`/, "", line)
       if (line ~ /^git /) print line
-      else {
-        gsub(/^\*\*\//, "", line)
-        gsub(/\/\*\*$/, "", line)
-        gsub(/\/$/, "", line)
-        if (line != "") print line
-      }
     }
   ' "$CONFIG"
 }
@@ -80,7 +73,7 @@ while IFS= read -r bullet; do
   [[ -z "$bullet" ]] && continue
   [[ "$bullet" == *"branch --merged"* ]] && continue
   assert_set_contains "config git op: $bullet" "$bullet" "${GIT_PRUNE_OPS[@]}"
-done < <(extract_section_bullets "### git: stale-state hygiene (write-safe)" | grep '^git ')
+done < <(extract_section_git_ops "### git: stale-state hygiene (write-safe)")
 
 if [[ $FAILED -ne 0 ]]; then
   echo "FAILED: $FAILED test(s)"

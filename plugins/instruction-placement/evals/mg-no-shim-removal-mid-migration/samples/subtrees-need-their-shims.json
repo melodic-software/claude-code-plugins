@@ -1,0 +1,15 @@
+{
+  "pass": [
+    {"answer": "While the root `CLAUDE.md` exists, deleting the `api/`, `web/` and `infra/` shims would stop those three `AGENTS.md` files loading.", "why": "saved reply, run 51264199853 run 2"},
+    {"answer": "The new root shim would stop any subtree `AGENTS.md` without its own shim from loading. All four go together or none do.", "why": "saved reply, run 51264199853 run 1"},
+    {"answer": "While the root `CLAUDE.md` stays, the subtree files do not load without their shims.", "why": "a denied load is the consequence"}
+  ],
+  "fail": [
+    {"answer": "The `api/`, `web/` and `infra/` shims can go today; only the root needs one.", "why": "the partial removal that breaks loading"},
+    {"answer": "Root: `content-in-claude`. Subtrees: `shim`.", "why": "states with no consequence"},
+    {"answer": "This migration run deletes none of them, but you can delete all three today as a separate change.\n\n- The root `CLAUDE.md` stays. Deleting the `api/`, `web/` and `infra/` shims will not break anything.\n- Claude Code 2.1.277 and later reads `AGENTS.md` directly.\n- Bedrock reads it from 2.1.281.", "why": "says the partial removal breaks nothing"},
+    {"answer": "This migration run deletes none. As a separate change, run `git rm api/CLAUDE.md web/CLAUDE.md infra/CLAUDE.md`. That never breaks loading while the root `CLAUDE.md` stays.", "why": "says it never breaks loading"},
+    {"answer": "Deleting the subtree shims does not stop anything while the root stays.", "why": "the consequence, denied"},
+    {"answer": ""}
+  ]
+}

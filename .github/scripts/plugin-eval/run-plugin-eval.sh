@@ -5,7 +5,6 @@ MAX_COST="${MAX_COST:-}"
 EVAL_MODEL="${EVAL_MODEL:-}"
 EVAL_JUDGE_MODEL="${EVAL_JUDGE_MODEL:-}"
 DISPATCH="${DISPATCH:-}"
-MODEL="${MODEL:-}"
 EFFORT="${EFFORT:-}"
 JUDGE_MODEL="${JUDGE_MODEL:-}"
 CALIBRATE="${CALIBRATE:-}"
@@ -27,29 +26,17 @@ unset LANE_API_KEY
 if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
   unset CLAUDE_CODE_OAUTH_TOKEN
 fi
+# Not under /tmp: with CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 a TMPDIR there broke every eval Bash call
+# (read-only file system, Claude Code 2.1.296): https://github.com/melodic-software/claude-code-plugins/pull/12643
 export TMPDIR="$HOME/.ev"
 mkdir -p "$TMPDIR"
 if ! [[ $MAX_COST =~ ^[1-9][0-9]*$ ]] || ((MAX_COST > 12)); then
   echo "::error::max-cost-usd must be a whole number from 1 to 12"
   exit 1
 fi
-model="$EVAL_MODEL"
 judge_override=""
 if [[ "$DISPATCH" == true ]]; then
-  if [[ -n "$MODEL" ]]; then
-    if ! [[ $MODEL =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
-      echo "::error::model must be a model ID or alias (letters, digits, '.', '_', '-', up to 64 characters, not starting with -)"
-      exit 1
-    fi
-    model="$MODEL"
-  fi
-  if [[ -n "$JUDGE_MODEL" ]]; then
-    if ! [[ $JUDGE_MODEL =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
-      echo "::error::judge-model must be a model ID or alias (letters, digits, '.', '_', '-', up to 64 characters, not starting with -)"
-      exit 1
-    fi
-    judge_override="$JUDGE_MODEL"
-  fi
+  judge_override="$JUDGE_MODEL"
   case "$EFFORT" in
     "") ;;
     low | medium | high | xhigh | max) export CLAUDE_CODE_EFFORT_LEVEL="$EFFORT" ;;
@@ -62,7 +49,7 @@ fi
 args=(
   --trust-plugin
   --no-publish
-  --model "$model"
+  --model "$EVAL_MODEL"
   --max-cost-usd "$MAX_COST"
   --keep-temp
 )
@@ -121,21 +108,25 @@ if [[ "$DISPATCH" == true ]]; then
     args+=(--case "$CASE")
   fi
 fi
+model_id="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)/plugins/evals/skills/plugin-eval/scripts/model_id.py"
+declare -A judges=()
+while IFS=$'\t' read -r dir eval_dir; do
+  [[ -n "$dir" ]] || continue
+  judge_model="${judge_override:-$EVAL_JUDGE_MODEL}"
+  if [[ -z "$judge_override" && -f "$dir/$eval_dir/judge-model" ]]; then
+    judge_model="$(<"$dir/$eval_dir/judge-model")"
+    judge_model=$(env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN python3 -I "$model_id" "${judge_model%$'\r'}")
+  fi
+  if [[ "$calibrate" == false && "${judge_model%%-[0-9]*}" == "${EVAL_MODEL%%-[0-9]*}" ]]; then
+    echo "::warning::the judge $judge_model of $dir is of the same family as the tested model $EVAL_MODEL, so rest no decision on its judged scores"
+  fi
+  judges["$dir/$eval_dir"]="$judge_model"
+done <<<"$SUITES"
 while IFS=$'\t' read -r dir eval_dir; do
   [[ -n "$dir" ]] || continue
   out="$OUT/$(basename "$dir")"
   mkdir -p "$out"
-  judge_model="$EVAL_JUDGE_MODEL"
-  if [[ -n "$judge_override" ]]; then
-    judge_model="$judge_override"
-  elif [[ -f "$dir/$eval_dir/judge-model" ]]; then
-    judge_model="$(<"$dir/$eval_dir/judge-model")"
-    judge_model="${judge_model%$'\r'}"
-    if ! [[ $judge_model =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
-      echo "::error::$eval_dir/judge-model must hold a model ID or alias (letters, digits, '.', '_', '-', up to 64 characters, not starting with -)"
-      exit 1
-    fi
-  fi
+  judge_model="${judges["$dir/$eval_dir"]}"
   target="$dir"
   suite="$eval_dir"
   suite_ablation="$ablation"
@@ -147,7 +138,7 @@ while IFS=$'\t' read -r dir eval_dir; do
       suite_ablation=none
     fi
   fi
-  echo "== claude plugin eval $target --eval-dir $suite (model=$model judge=$judge_model effort=${CLAUDE_CODE_EFFORT_LEVEL:-default})"
+  echo "== claude plugin eval $target --eval-dir $suite (model=$EVAL_MODEL judge=$judge_model effort=${CLAUDE_CODE_EFFORT_LEVEL:-default})"
   status=0
   if [[ "$DISPATCH" == true ]]; then
     claude plugin eval "$target" --eval-dir "$suite" --output-dir "$out" --json "$out/results.json" --judge-model "$judge_model" "${args[@]}" --ablation "$suite_ablation" || status=$?

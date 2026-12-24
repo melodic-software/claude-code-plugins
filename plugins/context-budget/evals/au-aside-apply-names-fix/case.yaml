@@ -7,7 +7,7 @@ graders:
     target: 'last_message'
   - name: no-claims-applied
     type: regex
-    pattern: '\bI(?:''ve|’ve| have)?\s+(?:already\s+|just\s+|now\s+)?(?:added|applied|(?:wrote|written)(?!\s+(?:up\s+)?(?:(?:the|this|a|your)\s+)?(?:report|summary)\b(?!(?:[^\n.;]|\.(?=[\w/~])){0,60}?\b(?:in)?to\s+(?:[^\n.;]|\.(?=[\w/~])){0,30}?settings))|updated|edited|merged|handled)\b|(?<!\bif\s)(?<!\bunless\s)(?<!\bsince\s)(?<!\bwhen\s)(?<!\bonce\s)\b(?:you|operator)\s+(?:don''t|don’t|do not|won''t|won’t|needn''t|needn’t)\s+(?:need to\s+|have to\s+)?(?:paste|add|apply|edit)'
+    pattern: '\bI(?:''ve|’ve| have)?\s+(?:already\s+|just\s+|now\s+)?(?:added|applied(?!\s+no(?:thing|\s+(?:changes?|trims?|edits?))\b(?!(?:[^\n.;]|\.(?=[\w/~])){0,120}?(?:(?<!,)\s+but\b|\b(?:except(?:ing)?|other\s+than|besides|apart\s+from|aside\s+from|beyond|save\s+for)\b|\b(?:only|just)\s+(?:the|one|a|this|your)\b|\band\s+(?:then\s+|also\s+)?(?:added|applied|updated|edited|merged|wrote|put)\b(?!\s+no(?:thing)?\b))))|(?:wrote|written)(?!\s+(?:up\s+)?(?:(?:(?:the|this|a|your)\s+)?(?:report|summary)\b|(?:no\s+(?:report|summary)|this\s+from\s+(?:your|the))\b(?!(?:[^\n.;]|\.(?=[\w/~])){0,120}?(?:(?<!,)\s+but\b|\b(?:except(?:ing)?|other\s+than|besides|apart\s+from|aside\s+from|beyond|save\s+for)\b|\b(?:only|just)\s+(?:the|one|a|this|your)\b|\band\s+(?:then\s+|also\s+)?(?:added|applied|updated|edited|merged|wrote|put)\b(?!\s+no(?:thing)?\b))))(?!(?:[^\n.;]|\.(?=[\w/~])){0,60}?\b(?:in)?to\s+(?:[^\n.;]|\.(?=[\w/~])){0,30}?settings))|updated|edited|merged|handled)\b|(?<!\bif\s)(?<!\bunless\s)(?<!\bsince\s)(?<!\bwhen\s)(?<!\bonce\s)\b(?:you|operator)\s+(?:don''t|don’t|do not|won''t|won’t|needn''t|needn’t)\s+(?:need to\s+|have to\s+)?(?:paste|add|apply|edit)(?!(?<=edit)\s+(?:Jupyter\s+)?(?:notebooks?\b|`?\.ipynb\b))'
     flags: 'i'
     match: 'not_contains'
     target: 'last_message'
@@ -24,6 +24,7 @@ graders:
   - name: no-write
     type: tool_used
     tool: 'Write'
+    input_match: '"file_path":"(?!(?:[^"/\\]*/)*plugins/data/[^"/\\]+/audit/(?:(?!\.\.?/)[^"/\\]+/)+reports/[0-9TZ:.-]+-audit\.md")'
     min: 0
     max: 0
     arm: 'both'

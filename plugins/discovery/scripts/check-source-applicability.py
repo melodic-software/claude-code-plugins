@@ -95,7 +95,6 @@ Ungradeable = UngradeableError
 
 
 def scalar(raw: str | None) -> str | None:
-    """Unquote a YAML scalar; drop a trailing comment on a plain one."""
     if raw is None:
         return None
     text = raw.strip()
@@ -130,12 +129,12 @@ def read_text(path: Path) -> str:
     return text.removeprefix("\ufeff")
 
 
-def front_matter(path: Path, required: bool) -> list[str] | None:
+def front_matter(path: Path, required: bool) -> list[str]:
     lines = read_text(path).splitlines()
     if not lines or lines[0].rstrip() != "---":
         if required:
             raise Ungradeable(f"{path}: no front matter")
-        return None
+        return []
     for end in range(1, len(lines)):
         if lines[end].rstrip() == "---":
             block = [line.rstrip() for line in lines[1:end]]
@@ -159,6 +158,19 @@ def top_level(lines: list[str], key: str, where: str) -> tuple[int, str | None] 
     if len(hits) > 1:
         raise Ungradeable(f"{where}: duplicate top-level key {key}")
     return hits[0] if hits else None
+
+
+def claims_block(lines: list[str], start: int) -> range:
+    for i in range(start + 1, len(lines)):
+        body = lines[i].strip()
+        if (
+            body
+            and not body.startswith("#")
+            and indent(lines[i]) == 0
+            and not DASH.match(body)
+        ):
+            return range(start, i)
+    return range(start, len(lines))
 
 
 def put(mapping: dict, key: str, value: str | None, where: str) -> None:
@@ -228,15 +240,14 @@ class _ClaimsParser:
             put(self.claim, key, scalar(item.group(2)), where)
 
     def feed(self, lines: list[str], start: int) -> list[dict[str, Any]]:
-        for n, line in enumerate(lines[start + 1 :], start=start + 2):
+        for i in claims_block(lines, start)[1:]:
+            line = lines[i]
             body = line.strip()
             if not body or body.startswith("#"):
                 continue
             ind = indent(line)
             dash = DASH.match(body)
-            if ind == 0 and not dash:
-                break
-            where = f"{self.path}: front matter line {n}"
+            where = f"{self.path}: front matter line {i + 1}"
             if dash:
                 self._handle_dash(line, ind, dash.group(1) or "", where)
             else:
@@ -266,7 +277,6 @@ def pad(v: tuple[int, ...], width: int, fill: float) -> tuple[float, ...]:
 
 
 def applies_to(value: str | None) -> tuple | None:
-    """None when unparsable, "vi" for version-independent, else a range."""
     if value is None:
         return None
     value = value.strip()
@@ -298,7 +308,6 @@ def covers(src: tuple, claim: tuple) -> bool:
 
 
 def published(value: str | None, today: datetime.date) -> str | None:
-    """'dated', 'undated', or None when missing, invalid or in the future."""
     if value == "undated":
         return "undated"
     m = DATE.match(value or "")
@@ -383,7 +392,7 @@ def _grade_source(
 
 def _grade_claim(
     claim: dict[str, Any], here: str, mode: str, today: datetime.date
-) -> tuple[list[str], int, int]:
+) -> tuple[list[str], int]:
     violations: list[str] = []
     if applies_to(claim.get("applies_to")) is None:
         violations.append(
@@ -395,34 +404,51 @@ def _grade_claim(
         violations.append(
             f"{here}: expected exactly one primary source, found {primaries}"
         )
-    n_sources = n_historical = 0
+    n_historical = 0
     for s_no, src in enumerate(claim["sources"], start=1):
-        n_sources += 1
         src_violations, hist = _grade_source(
             src, claim, f"{here}: source {s_no}", mode, today
         )
         violations.extend(src_violations)
-        if hist:
-            n_historical += 1
-    return violations, n_sources, n_historical
+        n_historical += hist
+    return violations, n_historical
+
+
+def sidecars_in(directory: Path, stem: str) -> list[Path]:
+    return sorted(
+        p
+        for p in directory.iterdir()
+        if fnmatch.fnmatchcase(p.name, f"{stem}-*.md") and p.is_file()
+    )
+
+
+def slice_files(
+    slice_dir: Path, stem: str, *, sidecar_required: bool = True
+) -> tuple[Path, list[Path]]:
+    if not slice_dir.is_dir():
+        raise UngradeableError(f"slice directory not found: {slice_dir}")
+    index = slice_dir / f"{stem}.md"
+    if not index.is_file():
+        raise UngradeableError(f"no index: {index}")
+    sidecars = sidecars_in(slice_dir, stem)
+    if not sidecars and sidecar_required:
+        raise UngradeableError(f"no {stem}-*.md sidecar in {slice_dir}")
+    return index, sidecars
+
+
+def verdict(violations: list[str], counts: str) -> tuple[int, str]:
+    for line in violations:
+        print(line, file=sys.stderr)
+    if violations:
+        return 1, f"status=fail violations={len(violations)} {counts}"
+    return 0, f"status=pass {counts}"
 
 
 def grade(slice_dir: Path, expected: str | None) -> tuple[int, str]:
-    if not slice_dir.is_dir():
-        raise UngradeableError(f"slice directory not found: {slice_dir}")
-    index = slice_dir / "RESEARCH.md"
-    if not index.is_file():
-        raise UngradeableError(f"no index: {index}")
-    sidecars = sorted(
-        p
-        for p in slice_dir.iterdir()
-        if fnmatch.fnmatchcase(p.name, "RESEARCH-*.md") and p.is_file()
-    )
-    if not sidecars:
-        raise UngradeableError(f"no RESEARCH-*.md sidecar in {slice_dir}")
+    index, sidecars = slice_files(slice_dir, "RESEARCH")
 
     violations: list[str] = []
-    index_lines = front_matter(index, required=False) or []
+    index_lines = front_matter(index, required=False)
     found = top_level(index_lines, "evidence_use", str(index))
     recorded = "internal" if found is None else mode_value(scalar(found[1]), str(index))
     if expected is not None and expected != recorded:
@@ -434,22 +460,18 @@ def grade(slice_dir: Path, expected: str | None) -> tuple[int, str]:
     today = datetime.datetime.now(tz=datetime.timezone.utc).date()
     n_claims = n_sources = n_historical = 0
     for sidecar in sidecars:
-        claims = parse_claims(sidecar, front_matter(sidecar, required=True) or [])
+        claims = parse_claims(sidecar, front_matter(sidecar, required=True))
         for c_no, claim in enumerate(claims, start=1):
             n_claims += 1
-            c_violations, c_sources, c_hist = _grade_claim(
+            c_violations, c_hist = _grade_claim(
                 claim, f"{sidecar}: claim {c_no}", mode, today
             )
             violations.extend(c_violations)
-            n_sources += c_sources
+            n_sources += len(claim["sources"])
             n_historical += c_hist
 
     counts = f"evidence_use={mode} claims={n_claims} sources={n_sources} historical={n_historical}"
-    for line in violations:
-        print(line, file=sys.stderr)
-    if violations:
-        return 1, f"status=fail violations={len(violations)} {counts}"
-    return 0, f"status=pass {counts}"
+    return verdict(violations, counts)
 
 
 def main(argv: list[str]) -> int:

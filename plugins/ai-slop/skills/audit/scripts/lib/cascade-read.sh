@@ -7,18 +7,21 @@ _CASCADE_PCV="$_CASCADE_LIB/parse-concern-value.sh"
 _CASCADE_AWK="$_CASCADE_LIB/yaml-subset.awk"
 
 declare -gA cascade_slug_layer=()
+declare -gA _cascade_yaml_verdict=()
 cascade_scalar_layer=""
 cascade_list_layer=""
 
 _cascade_is_yaml() { [[ "$1" == *.yaml || "$1" == *.yml ]]; }
 _cascade_has_jq() { command -v jq >/dev/null 2>&1; }
 
-_cascade_usable() {
-  if _cascade_is_yaml "$1"; then
+_cascade_yaml_usable() {
+  local verdict="${_cascade_yaml_verdict["$1"]:-}"
+  if [[ -z "$verdict" ]]; then
     [[ -f "$_CASCADE_PCV" ]] && bash "$_CASCADE_PCV" --strict "$1" __probe__ >/dev/null 2>&1
-  else
-    _cascade_has_jq && jq -e . "$1" >/dev/null 2>&1
+    verdict=$?
+    _cascade_yaml_verdict["$1"]="$verdict"
   fi
+  return "$verdict"
 }
 
 cascade::scalar() {
@@ -28,7 +31,7 @@ cascade::scalar() {
   local layer value out="" out_layer=""
   for layer in "$@"; do
     if _cascade_is_yaml "$layer"; then
-      _cascade_usable "$layer" || continue
+      _cascade_yaml_usable "$layer" || continue
       value="$(bash "$_CASCADE_PCV" "$layer" "${filter#.}" 2>/dev/null)" || continue
     else
       _cascade_has_jq || continue
@@ -40,9 +43,8 @@ cascade::scalar() {
       out_layer="$layer"
     fi
   done
-  # shellcheck disable=SC2034  # caller reads the winning layer after return
+  # shellcheck disable=SC2034 # outside-limit: only the sourcing script reads it
   cascade_scalar_layer="$out_layer"
-  # shellcheck disable=SC2034  # nameref: writes the caller's variable
   dest_ref="$out"
 }
 
@@ -58,7 +60,7 @@ cascade::list() {
   cascade_list_layer=""
   for layer in "$@"; do
     if _cascade_is_yaml "$layer"; then
-      _cascade_usable "$layer" || continue
+      _cascade_yaml_usable "$layer" || continue
       _cascade_yaml_key_present "$layer" "$key" || continue
       v="$(bash "$_CASCADE_PCV" --list "$layer" "$key" 2>/dev/null)" || continue
     else
@@ -67,12 +69,12 @@ cascade::list() {
       v="$(jq -r --arg k "$key" '.[$k][]' "$layer" 2>/dev/null)" || continue
     fi
     v="${v//$'\r'/}"
-    # shellcheck disable=SC2034  # caller reads the winning layer after return
+    # shellcheck disable=SC2034 # outside-limit: only the sourcing script reads it
     cascade_list_layer="$layer"
     if [[ -n "${v//[[:space:]]/}" ]]; then
       mapfile -t dest_ref <<<"$v"
     else
-      # shellcheck disable=SC2034  # nameref: clears the caller's array
+      # shellcheck disable=SC2034 # false-positive: a nameref writes the variable of the caller
       dest_ref=()
     fi
   done
@@ -110,7 +112,7 @@ cascade::slug_map() {
   cascade_slug_layer=()
   for layer in "$@"; do
     if _cascade_is_yaml "$layer"; then
-      _cascade_usable "$layer" || continue
+      _cascade_yaml_usable "$layer" || continue
       raw="$(_cascade_yaml_slug_rows "$layer" "$key")" || continue
     else
       _cascade_has_jq || continue
@@ -130,9 +132,9 @@ cascade::slug_map() {
         unset 'map_ref[$slug]'
         unset 'cascade_slug_layer[$slug]'
       else
-        # shellcheck disable=SC2034  # nameref: writes the caller's associative array
+        # shellcheck disable=SC2034 # false-positive: a nameref writes the variable of the caller
         map_ref["$slug"]="$globs"
-        # shellcheck disable=SC2034  # caller reads the supplying layer after return
+        # shellcheck disable=SC2034 # outside-limit: only the sourcing script reads it
         cascade_slug_layer["$slug"]="$layer"
       fi
     done <<<"$raw"

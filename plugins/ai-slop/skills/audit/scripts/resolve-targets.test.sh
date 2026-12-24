@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154,SC2034
+# shellcheck disable=SC2034 # false-positive: resolve_targets and the assertions reach these arrays through namerefs
 set -uo pipefail
 export LC_ALL=C
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -9,12 +9,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/resolve-targets.sh
 source "$SCRIPT_DIR/lib/resolve-targets.sh"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=lib/test-helpers.sh
 source "$SCRIPT_DIR/lib/test-helpers.sh"
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
+link_tools() {
+  local dir="$1" cmd
+  shift
+  mkdir -p "$dir"
+  for cmd in "$@"; do ln -s "$(command -v "$cmd")" "$dir/$cmd"; done
 }
 
 join_lines() {
@@ -87,19 +90,7 @@ assert_eq "offset/limit windows the bare list and a directory the same way" "$(j
 assert_eq "the window is the second sorted path" "$(join_lines win_bare)" "$REPO/nested/notes-é.md"
 
 BADLS_BIN="$TEST_TMPDIR/bin-badls"
-mkdir -p "$BADLS_BIN"
-REAL_GIT="$(command -v git)"
-cat >"$BADLS_BIN/git" <<STUB
-#!/usr/bin/env bash
-for a in "\$@"; do
-  if [[ "\$a" == "ls-files" ]]; then
-    echo "fatal: stubbed ls-files failure" >&2
-    exit 128
-  fi
-done
-exec "$REAL_GIT" "\$@"
-STUB
-chmod +x "$BADLS_BIN/git"
+make_failing_ls_files_git "$BADLS_BIN"
 declare -a badls_bare=() badls_dir=()
 PATH="$BADLS_BIN:$PATH" resolve_targets badls_bare "$REPO" "" 0 0 0 2>"$TEST_TMPDIR/badls-bare.err"
 assert_eq "a failing listing on a bare invocation names the status and keeps git's stderr" \
@@ -155,12 +146,11 @@ assert_eq "a bare invocation outside a checkout says so" "$(cat "$TEST_TMPDIR/ou
   "detect.sh: git could not confirm a work tree at $OUTSIDE; a bare invocation has no tracked markdown to list (pass paths explicitly)"
 assert_eq "a bare invocation outside a checkout is an empty list" "$(join_lines outside_bare)" ""
 
-if ln -s /dev/null "$TEST_TMPDIR/link-probe" 2>/dev/null && [[ -L "$TEST_TMPDIR/link-probe" ]]; then
+have_symlinks=0
+if ln -s /dev/null "$TEST_TMPDIR/link-probe" 2>/dev/null && [[ -L "$TEST_TMPDIR/link-probe" ]]; then have_symlinks=1; fi
+if ((have_symlinks)); then
   NOGIT="$TEST_TMPDIR/nogit"
-  mkdir -p "$NOGIT"
-  for cmd in find sort awk; do
-    ln -s "$(command -v "$cmd")" "$NOGIT/$cmd"
-  done
+  link_tools "$NOGIT" find sort awk
   declare -a absent_bare=() absent_dir=()
   PATH="$NOGIT" resolve_targets absent_bare "$REPO" "" 0 0 0 2>"$TEST_TMPDIR/absent-bare.err"
   err="$(cat "$TEST_TMPDIR/absent-bare.err")"
@@ -198,8 +188,7 @@ LINK_CASES=(
   "a link above the audited repository does not bound the files inside it"
   "a link outside the repository is read by a relative path through .."
 )
-if ln -s /dev/null "$TEST_TMPDIR/link-probe2" 2>/dev/null && [[ -L "$TEST_TMPDIR/link-probe2" ]] &&
-  command -v realpath >/dev/null 2>&1; then
+if ((have_symlinks)) && command -v realpath >/dev/null 2>&1; then
   LREPO="$TEST_TMPDIR/link-repo"
   LOUT="$TEST_TMPDIR/link-outside"
   LOTHER="$TEST_TMPDIR/link-other"
@@ -243,10 +232,7 @@ detect.sh: skipped a symlinked path that does not resolve to a file its reposito
   resolve_targets link_plain "$LREPO" "" 0 0 0 "$LOUT/plain-link.md" 2>/dev/null
   assert_eq "${LINK_CASES[4]}" "$(join_lines link_plain)" "$LOUT/plain-link.md"
   NORT="$TEST_TMPDIR/no-realpath"
-  mkdir -p "$NORT"
-  for cmd in git sort awk dirname; do
-    ln -s "$(command -v "$cmd")" "$NORT/$cmd"
-  done
+  link_tools "$NORT" git sort awk dirname
   PATH="$NORT" resolve_targets link_nort "$LREPO" "" 0 0 0 "$LREPO/docs/a.md" "$LREPO/docs/in.md" 2>"$TEST_TMPDIR/link-nort.err"
   assert_eq "${LINK_CASES[5]}" "$(join_lines link_nort)|$(cat "$TEST_TMPDIR/link-nort.err")" \
     "$LREPO/docs/a.md|detect.sh: realpath is not on PATH; skipped a symlinked path inside a repository: $LREPO/docs/in.md"
@@ -264,10 +250,7 @@ detect.sh: skipped a symlinked path that does not resolve to a file its reposito
   resolve_targets link_entry "$LREPO" "" 0 0 0 "$TEST_TMPDIR/link-entry/docs/a.md" "$TEST_TMPDIR/link-entry/docs/abs-out.md" 2>/dev/null
   assert_eq "${LINK_CASES[10]}" "$(join_lines link_entry)" "$TEST_TMPDIR/link-entry/docs/a.md"
   NOGIT="$TEST_TMPDIR/no-git"
-  mkdir -p "$NOGIT"
-  for cmd in realpath sort awk dirname; do
-    ln -s "$(command -v "$cmd")" "$NOGIT/$cmd"
-  done
+  link_tools "$NOGIT" realpath sort awk dirname
   PATH="$NOGIT" resolve_targets link_nogit "$LREPO" "" 0 0 0 "$LREPO/docs/a.md" "$LREPO/docs/in.md" 2>"$TEST_TMPDIR/link-nogit.err"
   assert_eq "${LINK_CASES[11]}" "$(join_lines link_nogit)|$(cat "$TEST_TMPDIR/link-nogit.err")" \
     "$LREPO/docs/a.md|detect.sh: git is not on PATH; skipped a symlinked path inside a repository: $LREPO/docs/in.md"

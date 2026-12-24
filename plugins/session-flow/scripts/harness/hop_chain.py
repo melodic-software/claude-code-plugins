@@ -1,32 +1,4 @@
 #!/usr/bin/env python3
-"""Headless hop-chain harness for /session-flow:handoff (PLAN.md Phase 5).
-
-Drives a chain of headless `claude -p` sessions through a throwaway fixture
-repository, asserting that each hop reached the handoff skill, produced exactly
-one shape-2 save-point file, and carried a resume prompt whose between-rails
-bytes match what `save_point.py emit` prints. One TSV row per hop, an `N/N`
-summary, non-zero exit on any miss.
-
-Three modes, only one of which spends money:
-
-    hop_chain.py --model <id> [--runs N] [--hops N] ...   live run (spends)
-    hop_chain.py --dry-run                                self-test (no spend)
-    hop_chain.py --budget [--live-hop1 <file>]            projection (no spend)
-
-`--dry-run` exercises the SAME assertion, TSV, and cleanup code the live mode
-uses, against a fake runner that writes a synthetic transcript and result JSON
-while calling the real `save_point.py new` / `emit` / `validate`. `--budget`
-generates a 20-hop chain through `new` with deterministic filler sized from the
-shape-1 corpus median, cumulative entries sized to the audited per-hop growth,
-and reports the size at hops 1, 5, and 20 and the median growth per hop; its
-shape-3 and shape-4 projections run to the longest audited chain's 56 hops,
-the shape-4 one through `save_point.py fill`, reporting per hop the size and the
-sections `fill` moved, or its OVER-CAP line.
-
-Stdlib only; Python 3.10+. Every file is opened UTF-8 and every subprocess runs
-with `text=True, encoding="utf-8"`.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -52,20 +24,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
-SAVE_POINT = HERE.parent / "save_point.py"
-DEFAULT_PLUGIN_DIR = HERE.parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-for _path in (HERE, HERE.parent):
-    if str(_path) not in sys.path:
-        sys.path.insert(0, str(_path))
-
-from claude_cli import (  # noqa: E402,F401  (claude_cli.py in the parent dir; re-exported)
-    claude_version_at_least,
-    parse_claude_version,
-    permission_prompts_args,
+from claude_cli import claude_version_at_least, permission_prompts_args
+from handoff_chain import (
+    HOP_FILE_SHAPES,
+    fitted,
 )
-from harness_telemetry import (  # noqa: E402
+from harness_telemetry import (
     CLI_VERSION_UNKNOWN,
     EFFORT_ENV_VAR,
     EFFORT_LEVELS,
@@ -77,19 +44,18 @@ from harness_telemetry import (  # noqa: E402
     probe_claude_version,
     validate_effort,
 )
-from io_streams import utf8_streams  # noqa: E402  (io_streams.py in the parent dir)
-from transcript_reader import iter_records  # noqa: E402  (transcript_reader.py in the parent dir)
+from io_streams import utf8_streams
+from transcript_reader import iter_records
 
-# Default hop effort: medium (calibrated in docs/conventions/effort-calibration.md).
+HERE = Path(__file__).resolve().parent
+SAVE_POINT = HERE.parent / "save_point.py"
+DEFAULT_PLUGIN_DIR = HERE.parents[1]
 DEFAULT_HOP_EFFORT = "medium"
 
 
 def resolve_hop_effort(
     explicit: str | None, env: Mapping[str, str] | None = None
 ) -> str:
-    """Resolve effective hop effort: explicit `--effort`, then
-    `CLAUDE_CODE_EFFORT_LEVEL`, else `DEFAULT_HOP_EFFORT` (`medium`).
-    """
     validated = validate_effort(explicit)
     if validated is not None:
         return validated
@@ -130,13 +96,6 @@ COMMAND_SEPARATOR_RE = re.compile(r"[;|&\n]+")
 
 
 def shell_command_text(tool_input: dict, serialized: str) -> str:
-    """The command a shell tool_use will run.
-
-    Classifying the `command` field rather than the whole serialized input
-    keeps a `>` inside a prose `description` from reading as a redirect. An
-    unexpected input shape falls back to the full serialization, which errs
-    toward calling something a write.
-    """
     command = tool_input.get("command")
     return command if isinstance(command, str) else serialized
 
@@ -204,9 +163,8 @@ CREDENTIAL_FILES = (
 )
 
 
+# https://code.claude.com/docs/en/permissions#read-and-edit
 def rule_path(path: Path) -> str:
-    """`path` as an absolute Read/Edit rule path: `//` plus its POSIX form, a Windows
-    drive written `/c/...`. https://code.claude.com/docs/en/permissions#read-and-edit"""
     posix = path.resolve().as_posix()
     if re.match(r"^[A-Za-z]:/", posix):
         posix = "/" + posix[0].lower() + posix[2:]
@@ -214,7 +172,6 @@ def rule_path(path: Path) -> str:
 
 
 def credential_paths() -> tuple[list[str], list[str]]:
-    """Credential directories and files a hop may not read, as `~/` or absolute paths."""
     dirs = list(CREDENTIAL_DIRS)
     files = list(CREDENTIAL_FILES)
     config_dir = os.environ.get("CLAUDE_CONFIG_DIR")
@@ -232,18 +189,13 @@ def _read_rule(path: str, tree: bool) -> str:
 
 
 def hop_settings(sandbox_required: bool, plugin_dir: Path) -> dict:
-    """`--settings` for a live hop: every Bash and PowerShell command in the OS sandbox
-    with no network host allowed and no unsandboxed retry. Where the sandbox ships
-    (macOS, Linux, WSL2), a hop refuses to start without it; native Windows has no
-    sandbox, so there the hop runs its commands unsandboxed under auto mode's review.
-    Neither the sandbox nor the file tools may write the plugin under test or read
-    stored credentials. https://code.claude.com/docs/en/sandboxing"""
     dirs, files = credential_paths()
     return {
         "sandbox": {
             "enabled": True,
             "autoAllowBashIfSandboxed": True,
             "allowUnsandboxedCommands": False,
+            # https://code.claude.com/docs/en/sandboxing
             "failIfUnavailable": sandbox_required,
             "network": {"allowedDomains": [], "strictAllowlist": True},
             "filesystem": {
@@ -296,13 +248,6 @@ DISK_ORDER_GRACE_SECONDS = 2.0
 
 
 def _clear_readonly(func, path, _error):
-    """Retry a removal that failed because Windows marked the file read-only.
-
-    Git writes its object store read-only, so a plain rmtree over a fixture
-    repository fails on Windows. The third argument is an exc_info triple under
-    `onerror` and a bare exception under `onexc`; neither is read, so one
-    handler serves both.
-    """
     try:
         Path(path).chmod(stat.S_IWRITE)
         func(path)
@@ -325,9 +270,6 @@ def rail_lines(text: str) -> list[int]:
 
 
 def between_rails(text: str) -> str | None:
-    """The resume region's bytes, CRLF-normalized: the rail pair headed by the
-    copy-instruction line. None unless the text carries two rails, or four with
-    a COPY_LINE-headed pair."""
     rails = rail_lines(text)
     if len(rails) not in (2, 4):
         return None
@@ -348,7 +290,6 @@ _PYCACHE_PREFIX: list[str] = []
 
 
 def _pycache_prefix() -> str:
-    """An empty directory only this harness process knows, removed at exit."""
     if not _PYCACHE_PREFIX:
         prefix = tempfile.mkdtemp(prefix="hop-chain-pycache-")
         atexit.register(rmtree, Path(prefix))
@@ -359,9 +300,6 @@ def _pycache_prefix() -> str:
 def run_save_point(
     args: list[str], cwd: Path | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """save_point.py in a fresh interpreter with the hop allowlist env. Bytecode caches
-    are neither written nor read from the plugin tree, so a `.pyc` a hop planted under
-    `__pycache__` never runs: https://docs.python.org/3/library/sys.html#sys.pycache_prefix"""
     cmd = [
         sys.executable,
         "-B",
@@ -369,11 +307,12 @@ def run_save_point(
         "-X",
         "utf8",
         "-X",
+        # https://docs.python.org/3/library/sys.html#sys.pycache_prefix
         f"pycache_prefix={_pycache_prefix()}",
         str(SAVE_POINT),
         *args,
     ]
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         cmd,
         cwd=str(cwd) if cwd else None,
         env=child_env(),
@@ -385,11 +324,6 @@ def run_save_point(
 
 
 def save_point_in_process(args: list[str]) -> subprocess.CompletedProcess[str]:
-    """`run_save_point` without the interpreter: the same `save_point.main`,
-    with its stdout and stderr captured. Spawning a fresh interpreter and
-    re-importing save_point per call was most of `--budget`'s wall time across
-    its hundreds of calls. Single-threaded callers only: the capture swaps the
-    process's sys.stdout and sys.stderr."""
     import traceback
 
     import save_point
@@ -427,13 +361,6 @@ def handoff_files(handoff_dir: Path) -> set[str]:
 
 
 def created_at(path: Path) -> float:
-    """The file's creation time, for the ordering claim against the Skill call.
-
-    `st_birthtime` is the real thing where the platform exposes it. Windows
-    reports creation time in `st_ctime` (the documented behavior there), so
-    that is the fallback; on Linux `st_ctime` is the inode-change time, which
-    for a file this harness watches being created is the same moment.
-    """
     info = path.stat()
     birthtime = getattr(info, "st_birthtime", None)
     return float(birthtime) if birthtime is not None else float(info.st_ctime)
@@ -453,6 +380,7 @@ DELETED_SLOTS = (
     "goal-new",
     "rules-new",
     "preferences-new",
+    "reminders-new",
 )
 SHAPE3_RULES = CUMULATIVE_ENTRIES_PER_HOP
 CUMULATIVE_SLOTS = ("constraints", "side-effects", "decisions", "abandoned", "findings")
@@ -486,10 +414,6 @@ def filler_line(slot: str, index: int, width: int) -> str:
 
 @dataclass
 class FillerSize:
-    """How much filler each section carries. `pad_lines` is the per-section body
-    line count for the rewritten sections; `width` the character width of every
-    filler line."""
-
     pad_lines: int = 2
     width: int = 88
 
@@ -500,7 +424,7 @@ def fill_skeleton(
     lines = path.read_text(encoding="utf-8").split("\n")
     ids = (
         {"open-questions": "Q", "decisions": "D"}
-        if frontmatter_value(path, "handoff_shape") in ("3", "4", "5")
+        if frontmatter_value(path, "handoff_shape") in map(str, HOP_FILE_SHAPES)
         else {}
     )
     out: list[str] = []
@@ -514,10 +438,8 @@ def fill_skeleton(
         slot = match.group(1)
         prefix = line[: match.start()]
         counter += 1
-        if (
-            slot in DELETED_SLOTS
-            or slot == "reminders-new"
-            or (slot.removesuffix("-new") in ids and slot.endswith("-new"))
+        if slot in DELETED_SLOTS or (
+            slot.removesuffix("-new") in ids and slot.endswith("-new")
         ):
             continue
         if slot == "did":
@@ -682,17 +604,15 @@ class Transcript:
         return self.path is not None
 
 
-def transcript_paths(session_id: str, projects_root: Path) -> list[str]:
-    """Every transcript file for a session id, by the same glob
-    `save_point.py new` uses, never a cwd slug computed here."""
-    return sorted(str(path) for path in projects_root.glob(f"*/{session_id}.jsonl"))
+def transcript_paths(session_id: str, projects_root: Path) -> list[Path]:
+    return sorted(projects_root.glob(f"*/{session_id}.jsonl"), key=str)
 
 
 def load_transcript(session_id: str, projects_root: Path) -> Transcript:
     hits = transcript_paths(session_id, projects_root)
     if not hits:
         return Transcript(None, [])
-    return Transcript(Path(hits[0]), list(iter_records(Path(hits[0]))))
+    return Transcript(hits[0], list(iter_records(hits[0])))
 
 
 def _assistant_blocks(record: dict) -> list:
@@ -703,13 +623,6 @@ def _assistant_blocks(record: dict) -> list:
 
 
 def _tool_uses(records: list[dict]):
-    """Yield ((record index, block ordinal), record, block) per tool_use.
-
-    The key is a tuple, not the record index alone: one assistant record can
-    carry several tool_use blocks, and a Write earlier in the SAME message than
-    the Skill call is still a write before the skill. On a bare record index
-    the two compared equal and the ordering check passed.
-    """
     for index, record in enumerate(records):
         ordinal = 0
         for block in _assistant_blocks(record):
@@ -824,21 +737,23 @@ def _assess_skill_order(
         )
 
 
+def _strict_validate_args(path: Path, projects_root: Path) -> list[str]:
+    return [
+        "validate",
+        str(path),
+        "--projects-root",
+        str(projects_root),
+        "--strict-transcript",
+    ]
+
+
 def _assess_save_point_file(
     row: HopRow,
     context: HopAssessmentInput,
     new_file: Path,
     transcript_records: list[dict[str, Any]],
 ) -> str | None:
-    validated = run_save_point(
-        [
-            "validate",
-            str(new_file),
-            "--projects-root",
-            str(context.projects_root),
-            "--strict-transcript",
-        ]
-    )
+    validated = run_save_point(_strict_validate_args(new_file, context.projects_root))
     if validated.returncode == 0:
         row.checks["validate"] = "PASS"
     else:
@@ -897,7 +812,7 @@ def _assess_save_point_file(
     return emitted_between
 
 
-def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
+def _result_row(context: HopAssessmentInput) -> HopRow:
     result = context.result
     row = HopRow(
         run=context.run,
@@ -912,10 +827,16 @@ def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
     duration = result.get("duration_ms")
     row.duration_ms = str(round(duration)) if isinstance(duration, (int, float)) else ""
     row.sandbox = str(result.get("hop_sandbox", ""))
+    row.checks = dict.fromkeys(CHECKS, "FAIL")
+    return row
+
+
+def assess_hop(context: HopAssessmentInput) -> tuple[HopRow, str | None]:
+    result = context.result
+    row = _result_row(context)
     row.num_turns = str(result.get("num_turns", ""))
     cost = result.get("total_cost_usd")
     row.cost_usd = f"{cost:.4f}" if isinstance(cost, (int, float)) else ""
-    row.checks = dict.fromkeys(CHECKS, "FAIL")
 
     if row.subtype and row.subtype != "success":
         row.reasons.append(f"result subtype {row.subtype}")
@@ -1035,7 +956,7 @@ def make_fixture(work_dir: Path, run: int, pad_tokens: int) -> Path:
         [git, "add", "-A"],
         [git, "commit", "-qm", "fixture: initial"],
     ):
-        subprocess.run(  # noqa: S603
+        subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             command,
             cwd=str(fixture),
             capture_output=True,
@@ -1070,7 +991,6 @@ def child_env() -> dict[str, str]:
 
 
 def hop_side_files(fixture: Path) -> tuple[Path, Path]:
-    """The hop's settings file and empty global git config, beside its fixture."""
     return (
         fixture.parent / f"{fixture.name}-settings.json",
         fixture.parent / f"{fixture.name}-gitconfig",
@@ -1080,9 +1000,6 @@ def hop_side_files(fixture: Path) -> tuple[Path, Path]:
 def prepare_hop(
     fixture: Path, plugin_dir: Path, sandbox_required: bool
 ) -> tuple[Path, dict[str, str]]:
-    """Write a hop's settings and empty git and gh configs, rewritten before every hop,
-    and return the settings path and the hop's env. The allowlist forwards HOME and the
-    config dirs, so stored logins stay on disk: gh and git are pointed away from them."""
     settings, gitconfig = hop_side_files(fixture)
     settings.write_text(
         json.dumps(hop_settings(sandbox_required, plugin_dir)) + "\n",
@@ -1100,8 +1017,6 @@ def prepare_hop(
 
 
 def fixture_config_files(fixture: Path) -> list[str]:
-    """Files in the fixture that Claude Code would load as project config. The CLI's own
-    `.claude/.cc-writes` tree is not config."""
     mcp_json = fixture / ".mcp.json"
     found = [".mcp.json"] if mcp_json.is_symlink() or mcp_json.exists() else []
     config_root = fixture / ".claude"
@@ -1115,7 +1030,6 @@ def fixture_config_files(fixture: Path) -> list[str]:
 
 
 def plugin_digest(root: Path) -> str:
-    """SHA-256 over the plugin tree's paths and bytes, `__pycache__` left out."""
     digest = hashlib.sha256()
     for dirpath, dirnames, filenames in os.walk(root):
         base = Path(dirpath)
@@ -1128,7 +1042,7 @@ def plugin_digest(root: Path) -> str:
             if path.is_symlink():
                 digest.update(
                     b"link:"
-                    + os.readlink(path).encode(  # noqa: PTH115  # Path.readlink normalizes trailing '/' and '/.'
+                    + os.readlink(path).encode(  # noqa: PTH115  # outside-limit: Path.readlink drops a trailing slash
                         "utf-8"
                     )
                 )
@@ -1142,17 +1056,11 @@ TERM_GRACE_SECONDS = 10
 
 
 def kill_tree(*processes: subprocess.Popen[Any]) -> None:
-    """End each process not yet waited for and what it started. Each must lead its own process
-    group; one that has exited still holds its group's id until it is waited for.
-
-    A group SIGKILL misses Bash commands, which run in process groups of their own. Claude Code
-    ends them itself on SIGTERM (https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm),
-    so SIGKILL follows only after one shared grace period."""
     running = [process for process in processes if process.returncode is None]
     if os.name == "nt":
         taskkill = shutil.which("taskkill") or "taskkill"
         for process in running:
-            subprocess.run(  # noqa: S603
+            subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 [taskkill, "/T", "/F", "/PID", str(process.pid)],
                 capture_output=True,
                 text=True,
@@ -1162,6 +1070,7 @@ def kill_tree(*processes: subprocess.Popen[Any]) -> None:
         return
     for process in running:
         with contextlib.suppress(OSError):
+            # https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm
             os.killpg(process.pid, signal.SIGTERM)
     deadline = time.monotonic() + TERM_GRACE_SECONDS
     try:
@@ -1177,10 +1086,6 @@ def kill_tree(*processes: subprocess.Popen[Any]) -> None:
 
 
 def _await_exit(process: subprocess.Popen[Any], deadline: float) -> None:
-    """Wait until `process` exits or `deadline` passes, without reaping it: an unreaped
-    leader keeps its process group's id, so the SIGKILL that follows cannot reach a group a
-    new process took that id for. Python before 3.13 on macOS has no `os.waitid`, so there
-    it waits by reaping, as `Popen.wait` does."""
     waitid = getattr(os, "waitid", None)
     if waitid is None:
         with contextlib.suppress(subprocess.TimeoutExpired):
@@ -1196,7 +1101,6 @@ def _await_exit(process: subprocess.Popen[Any], deadline: float) -> None:
 
 
 def live_runner(cfg: argparse.Namespace):
-    """Build the runner that spends money. Never called from --dry-run."""
     claude = shutil.which("claude")
     if not claude:
         raise SystemExit("error: `claude` not found on PATH")
@@ -1257,7 +1161,7 @@ def live_runner(cfg: argparse.Namespace):
         else:
             popen_extra["start_new_session"] = True
         started = time.monotonic()
-        process = subprocess.Popen(  # noqa: S603 - argv list, no shell
+        process = subprocess.Popen(  # noqa: S603  # false-positive: an argument list, no shell
             command,
             cwd=str(call.fixture),
             env=env,
@@ -1288,19 +1192,19 @@ def live_runner(cfg: argparse.Namespace):
             kill_tree(process)
             raise
         elapsed_ms = round((time.monotonic() - started) * 1000)
-        try:
+        parsed = None
+        with contextlib.suppress(json.JSONDecodeError):
             parsed = json.loads(stdout)
-            if isinstance(parsed, dict):
-                parsed.setdefault("duration_ms", elapsed_ms)
+        if isinstance(parsed, dict):
+            parsed.setdefault("duration_ms", elapsed_ms)
             return parsed
-        except json.JSONDecodeError:
-            return {
-                "subtype": "error_unparsable_output",
-                "result": "",
-                "session_id": call.session_id,
-                "stderr": stderr[-400:],
-                "duration_ms": elapsed_ms,
-            }
+        return {
+            "subtype": "error_unparsable_output",
+            "result": "",
+            "session_id": call.session_id,
+            "stderr": stderr[-400:],
+            "duration_ms": elapsed_ms,
+        }
 
     def run(call: HopCall) -> dict:
         result = launch(call)
@@ -1369,70 +1273,34 @@ def execute_chain(
                 )
                 result.setdefault("hop_effort", effort)
                 result.setdefault("hop_cli_version", CLI_VERSION_UNKNOWN)
+                context = HopAssessmentInput(
+                    run=run,
+                    hop=hop,
+                    session_id=session_id,
+                    model=model,
+                    result=result,
+                    fixture=fixture,
+                    before=before,
+                    projects_root=projects_root,
+                )
                 if plugin_digest(plugin_dir) != baseline:
                     tampered = True
                     rails_text = None
-                    duration = result.get("duration_ms")
-                    row = HopRow(
-                        run=run,
-                        hop=hop,
-                        session_id=session_id,
-                        model=model,
-                        effort=str(result.get("hop_effort") or effort),
-                        cli_version=str(
-                            result.get("hop_cli_version") or CLI_VERSION_UNKNOWN
-                        ),
-                        subtype=str(result.get("subtype", "")),
-                        capped=classify_hop_cap(result),
-                        duration_ms=(
-                            str(round(duration))
-                            if isinstance(duration, (int, float))
-                            else ""
-                        ),
-                        sandbox=str(result.get("hop_sandbox", "")),
-                    )
-                    row.checks = dict.fromkeys(CHECKS, "FAIL")
-                    row.checks["fixture_config_absent"] = "PASS"
+                    row = _result_row(context)
                     row.reasons.append(
                         f"the plugin tree at {plugin_dir.as_posix()} changed during the hop;"
                         " its checks did not run"
                     )
                 else:
-                    row, rails_text = assess_hop(
-                        HopAssessmentInput(
-                            run=run,
-                            hop=hop,
-                            session_id=session_id,
-                            model=model,
-                            result=result,
-                            fixture=fixture,
-                            before=before,
-                            projects_root=projects_root,
-                        )
-                    )
-                    row.checks["fixture_config_absent"] = "PASS"
+                    row, rails_text = assess_hop(context)
                     row.checks["plugin_unchanged"] = "PASS"
+                row.checks["fixture_config_absent"] = "PASS"
                 rows.append(row)
                 _keep_produced_files(fixture, before, work_dir, run, hop)
                 if not row.passed:
                     _keep_failed_transcript(
                         session_id, projects_root, work_dir, run, hop
                     )
-                if tampered:
-                    rows.extend(
-                        _skipped_rows(
-                            _SkippedRowsSpec(
-                                run=run,
-                                after_hop=hop,
-                                sessions=sessions_per_run,
-                                model=model,
-                                reason="the plugin tree changed; the run stopped",
-                                effort=row.effort,
-                                cli_version=row.cli_version,
-                            )
-                        )
-                    )
-                    break
                 if rails_text is None:
                     rows.extend(
                         _skipped_rows(
@@ -1441,6 +1309,11 @@ def execute_chain(
                                 after_hop=hop,
                                 sessions=sessions_per_run,
                                 model=model,
+                                reason=(
+                                    "the plugin tree changed; the run stopped"
+                                    if tampered
+                                    else ""
+                                ),
                                 effort=row.effort,
                                 cli_version=row.cli_version,
                             )
@@ -1530,16 +1403,12 @@ def write_tsv(rows: list[HopRow], cfg: argparse.Namespace, work_dir: Path) -> Pa
 
 
 def cleanup(session_ids: list[str], projects_root: Path, fixtures: list[Path]) -> None:
-    """Delete exactly the transcripts whose session ids this harness created,
-    plus the fixture repositories. The install-tree directory the CLI creates
-    for a --plugin-dir plugin (~/.claude/plugins/data/session-flow-inline/) is
-    left alone, and ~/.claude/settings.json is never touched."""
     for session_id in session_ids:
         if not session_id:
             continue
         for hit in transcript_paths(session_id, projects_root):
             with contextlib.suppress(OSError):
-                Path(hit).unlink()
+                hit.unlink()
         for path in projects_root.glob(f"*/{session_id}"):
             if path.is_dir():
                 rmtree(path)
@@ -1547,7 +1416,7 @@ def cleanup(session_ids: list[str], projects_root: Path, fixtures: list[Path]) -
         rmtree(fixture)
         for side_file in hop_side_files(fixture):
             with contextlib.suppress(OSError):
-                Path(side_file).unlink()
+                side_file.unlink()
 
 
 def report(outcome: ChainOutcome) -> int:
@@ -1581,11 +1450,6 @@ def report(outcome: ChainOutcome) -> int:
 def generate_chain(
     root: Path, hops: int, shape: int = 2, over_caps: dict[int, str] | None = None
 ) -> list[Path]:
-    """Generate `hops` handoff files of `shape` through the real
-    `save_point.py new`, each filled with deterministic filler, each validated
-    strictly. Shapes 4 and later fill through `save_point.py fill`, which fits the handoff file;
-    a hop whose only FAILs are OVER-CAP is kept, its first OVER-CAP line recorded
-    in `over_caps`."""
     over_caps = {} if over_caps is None else over_caps
     repo = root / "repo"
     memory = repo / ".work"
@@ -1630,28 +1494,24 @@ def generate_chain(
         if hop == 1:
             lines, chars, slots = measure_skeleton(path)
             size = size_filler(lines, chars, slots)
-        if shape >= 4:
-            over_cap = _fill_4(path, hop, size, projects=root / "projects")
-            if over_cap:
-                over_caps[hop] = over_cap
-                files.append(path)
-                previous = path
-                continue
+        if fitted(shape):
+            _fill_fitted(path, hop, size)
         else:
             fill_skeleton(path, hop, size)
-        checked = save_point_in_process(
-            [
-                "validate",
-                str(path),
-                "--projects-root",
-                str(root / "projects"),
-                "--strict-transcript",
-            ]
-        )
+        checked = save_point_in_process(_strict_validate_args(path, root / "projects"))
         if checked.returncode != 0:
-            raise SystemExit(
-                f"budget: generated hop {hop} does not validate:\n{checked.stdout}"
-            )
+            fails = [
+                ln for ln in checked.stdout.splitlines() if ln.startswith("FAIL: ")
+            ]
+            if not (
+                fitted(shape)
+                and fails
+                and all(ln.startswith("FAIL: OVER-CAP:") for ln in fails)
+            ):
+                raise SystemExit(
+                    f"budget: generated hop {hop} does not validate:\n{checked.stdout}"
+                )
+            over_caps[hop] = fails[0].removeprefix("FAIL: ")
         files.append(path)
         previous = path
     if hops >= ATTESTATION_CHECK_HOPS:
@@ -1663,7 +1523,7 @@ def generate_chain(
     return files
 
 
-def _fill_4(path: Path, hop: int, size: FillerSize, projects: Path) -> str | None:
+def _fill_fitted(path: Path, hop: int, size: FillerSize) -> None:
     values = fill_skeleton(path, hop, size, write=False)
     slots = path.with_suffix(".slots.json")
     slots.write_text(json.dumps(values), encoding="utf-8", newline="\n")
@@ -1675,17 +1535,6 @@ def _fill_4(path: Path, hop: int, size: FillerSize, projects: Path) -> str | Non
         raise SystemExit(
             f"budget: `fill` failed at hop {hop}: {filled.stdout}{filled.stderr}"
         )
-    checked = save_point_in_process(
-        ["validate", str(path), "--projects-root", str(projects), "--strict-transcript"]
-    )
-    if checked.returncode == 0:
-        return None
-    fails = [ln for ln in checked.stdout.splitlines() if ln.startswith("FAIL: ")]
-    if fails and all(ln.startswith("FAIL: OVER-CAP:") for ln in fails):
-        return fails[0].removeprefix("FAIL: ")
-    raise SystemExit(
-        f"budget: generated hop {hop} does not validate:\n{checked.stdout}"
-    )
 
 
 def moved_sections(path: Path) -> list[str]:
@@ -2216,10 +2065,6 @@ def _case_config(
 
 
 def check_hop_env() -> tuple[bool, str]:
-    """`prepare_hop`, which the live runner calls, gives a hop only the allowlist plus
-    its own gh and git config, so no launching-session variable (its id, its effort, its
-    plugin-data dir) and no stored login reaches it; its settings keep the plugin
-    unwritable and the credential files unreadable; cleanup removes its side files."""
     root = Path(tempfile.mkdtemp(prefix="hop-chain-env-"))
     try:
         fixture = root / "fixture"

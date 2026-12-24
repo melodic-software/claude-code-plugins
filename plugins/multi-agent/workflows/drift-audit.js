@@ -21,7 +21,6 @@ if (MODE !== 'defaults' && MODE !== 'repo') {
   return { error: 'bad-mode', next: 'Pass args.mode as "defaults" or "repo".' }
 }
 
-// Raised 40 -> 60 based on repo-area census in docs/conventions/effort-calibration.md; CLAIM_CAP/VERIFY_CAP unchanged.
 const AREA_CAP = 60
 const FILE_CAP = 15
 const VERIFY_CAP = 60
@@ -92,7 +91,6 @@ let units = []
 let sources = []
 const unreadSources = []
 const ownerValues = new Map()
-const ownerAsOf = new Map()
 const ownerBasis = new Map()
 const skippedAreas = []
 const judgment = []
@@ -135,7 +133,6 @@ if (MODE === 'repo') {
     const o = owners.get(r.owner)
     if (/^(pointer[A-Za-z0-9_]*|basis_[A-Za-z0-9_]+|claim_[A-Za-z0-9_]+|reason_[A-Za-z0-9_]+|as_of|recheck)$/.test(r.key)) {
       o.pointers.push({ key: r.key, value: r.value })
-      if (r.key === 'as_of') ownerAsOf.set(r.owner, r.value)
       if (/^pointer/.test(r.key)) {
         if (isFetchable(r.value)) urls.add(r.value)
         else unreadSources.push({ owner: r.owner, key: r.key, value: r.value, reason: 'not an https URL on a first-party docs host, so no workflow stage can read it' })
@@ -633,7 +630,7 @@ for (const f of candidates) {
   else if (f.area && !have.areas.includes(f.area)) have.areas.push(f.area)
 }
 const deduped = [...byKey.values()].map((f, i) => ({ id: 'f' + (i + 1), ...f }))
-log('Find: ' + candidates.length + ' findings, ' + deduped.length + ' after dedup, from ' + (units.length - nulls.length) + '/' + units.length + ' finders')
+log('Find: ' + candidates.length + ' findings, ' + deduped.length + ' after dedup, from ' + found.filter(r => r != null).length + '/' + units.length + ' finders')
 
 const verifiable = []
 for (const f of deduped) {
@@ -706,7 +703,7 @@ for (const f of toVerify) {
 log('Verify: ' + confirmed.length + ' confirmed, ' + refuted.length + ' refuted, ' + unverified.length + ' unverified')
 
 const proposedDiffs = MODE === 'defaults'
-  ? confirmed.map(f => ({ owner: f.owner, key: f.key, verdict: f.verdict, from: f.value, to: f.proposed, asOf: { from: ownerAsOf.get(f.owner) || null, to: AS_OF }, evidenceUrl: f.evidenceUrl }))
+  ? confirmed.map(f => ({ owner: f.owner, key: f.key, verdict: f.verdict, from: f.value, to: f.proposed, asOf: { from: ownerBasis.get(f.owner)?.get('as_of') || null, to: AS_OF }, evidenceUrl: f.evidenceUrl }))
   : []
 let diff = null
 if (proposedDiffs.length) {
@@ -721,7 +718,7 @@ if (proposedDiffs.length) {
           '+' + at + 'reason_' + field + ': (why this value, or repoint pointer_' + field + ' at a section that states it)')
       }
     }
-    const was = ownerAsOf.get(owner)
+    const was = ownerBasis.get(owner)?.get('as_of')
     if (was !== AS_OF) lines.push('-as_of: ' + (was || '(none)'), '+as_of: ' + AS_OF)
   }
   diff = lines.join('\n')

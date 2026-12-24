@@ -1,10 +1,10 @@
-import { ring, smooth } from "./dom-utils.js";
+import { setKids } from "./dom-utils.js";
 
 const REV_WORD = { waiting: "Waiting", running: "Running", failed: "Failed", unshared: "Not shared", shared: "Shared", declined: "Declined" };
 
 export function initInboxReview(ctx) {
   const {
-    Core, E, ui, phone, store, btn, claudeAv, pref, disp, isMe, since, whoLine, qById, notes,
+    Core, E, ui, store, btn, claudeAv, pref, disp, isMe, since, whoLine, qById, notes,
     clampBox, fillClamp, flash, hideToast, placeToast, toastTxt, toastAct, toastState,
     inbox, popsUp, alertable, revNeeds, needItems, ixOffOf, histKey, ixWhere, GEN_LABEL, GEN_Q,
   } = ctx;
@@ -29,12 +29,7 @@ export function initInboxReview(ctx) {
     const { bellPop, bellBtn, revList, histRev, needQ, histQ } = ctx.dom;
     if (ui.pop !== bellPop) ctx.fn.openBell(bellBtn.offsetParent ? bellBtn : ctx.tabBtns.more);
     ctx.fn.render();
-    requestAnimationFrame(() => {
-      const li = row ? [...revList.children, ...histRev.children].find(l => l._row?.key === key) : [...needQ.children, ...histQ.children].find(l => l._it?.id === key);
-      if (!li) return;
-      li.scrollIntoView({ block: "nearest", behavior: smooth() });
-      ring(li);
-    });
+    ctx.fn.ringRow(row ? [revList, histRev] : [needQ, histQ], key);
   }
   function makeRev() {
     const li = ctx.fn.makeReq(), k = li._k;
@@ -59,7 +54,7 @@ export function initInboxReview(ctx) {
       const r = li._row;
       if (!r.qid) return ctx.fn.openGeneral(r.x ? "x:" + r.x.id : "r:" + r.r.id);
       if (!r.x) return ctx.fn.showRequest(r.qid, r.r.id);
-      ctx.fn.setMode("focus"); if (phone.matches) ctx.fn.setTab("answer");
+      ctx.fn.showMode("focus");
       ctx.fn.showResult(r.qid, r.x.id);
     };
     Object.assign(k, { stat, dot, res, rwho, sum, publish: share, discard, takeDown });
@@ -78,7 +73,7 @@ export function initInboxReview(ctx) {
       li._r = null;
       k.kind.textContent = x.own ? "Their own Claude" : "Claude"; k.kind.className = "vf-chip vf-chip-quiet";
       k.qref.textContent = qLine || `${GEN_LABEL}: ${GEN_Q.text}`;
-      k.who.replaceChildren(...(x.byCid ? whoLine(x.byCid, x.by, x.ts) : [E("span", "vf-card-time", since(x.ts))]));
+      setKids(k.who, x.byCid ? whoLine(x.byCid, x.by, x.ts) : [E("span", "vf-card-time", since(x.ts))]);
       k.status.hidden = true; k.fresh.hidden = true; k.tarea.hidden = true;
       k.text.hidden = !x.ask; if (x.ask) fillClamp(k.text, "rx:" + x.id, x.ask, `What ${disp(x.by || "someone")} asked`, qLine);
       for (const b of [k.edit, k.save, k.cancel, k.decline, k.run, k.failB, k.rerun, k.move]) b.hidden = true;
@@ -146,7 +141,7 @@ export function initInboxReview(ctx) {
     if (Core.me.isOwner) {
       for (const u of S.uploads || []) if (u.status === "offered" && !isMe(u.cid) && !(("uo:" + u.id) in seen)) {
         seen["uo:" + u.id] = "seen";
-        if (!first && popsUp("upload")) flash(`${disp(u.by)} offered a file: ${u.file}.`, { label: "Open Host", run: () => { ctx.fn.setMode("host"); if (phone.matches) ctx.fn.setTab("host"); } });
+        if (!first && popsUp("upload")) flash(`${disp(u.by)} offered a file: ${u.file}.`, { label: "Open Host", run: () => ctx.fn.showMode("host") });
       }
       const fresh = [];
       for (const i of S.inbox || []) if (alertable(i) && !(("iw:" + i.key) in seen)) { seen["iw:" + i.key] = "seen"; if (!first) fresh.push(i.key); }
@@ -168,6 +163,5 @@ export function initInboxReview(ctx) {
     seen._primed = true;
   }
 
-  Object.assign(ctx, { notices, alertToast });
   Object.assign(ctx.fn, { revRows, openReview, makeRev, fillRev, alertToast, notices });
 }

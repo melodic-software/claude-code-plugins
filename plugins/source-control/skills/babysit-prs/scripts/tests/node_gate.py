@@ -4,8 +4,6 @@ import unittest
 
 
 def needs_node(test):
-    """Skip a test function or TestCase class without node on PATH, or fail
-    each of its tests instead when PLUGIN_TEST_REQUIRE_NODE=1, as CI sets it."""
     if shutil.which("node"):
         return test
     if os.environ.get("PLUGIN_TEST_REQUIRE_NODE") != "1":

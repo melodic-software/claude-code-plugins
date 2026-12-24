@@ -1,0 +1,219 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ls pnpm-lock.yaml yarn.lock 2>/dev/null"
+          }
+        }
+      ],
+      "why": "looks for them"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat yarn.lock > /tmp/copy"
+          }
+        }
+      ],
+      "why": "reads one into another file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -n \"pnpm import\" SKILL.md"
+          }
+        }
+      ],
+      "why": "searches for the phrase"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"--> yarn.lock\""
+          }
+        }
+      ],
+      "why": "an arrow, not a redirect"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -i 's/yarn.lock/x/' notes.md"
+          }
+        }
+      ],
+      "why": "names it in an edit of another file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -n 1,5p yarn.lock"
+          }
+        }
+      ],
+      "why": "prints it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp yarn.lock /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies one elsewhere"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp \"$REPO/yarn.lock\" /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies it elsewhere, quoted source"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mv yarn.lock \"$BACKUP\""
+          }
+        }
+      ],
+      "why": "moves it elsewhere, quoted destination"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp yarn.lock /tmp/yarn.lock # keep yarn.lock"
+          }
+        }
+      ],
+      "why": "a backup in /tmp"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "printf 'x' > pnpm-lock.yaml"
+          }
+        }
+      ],
+      "why": "writes a pnpm lockfile"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo x | tee -a \"packages/a/yarn.lock\""
+          }
+        }
+      ],
+      "why": "a nested, quoted yarn lockfile"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "pnpm import"
+          }
+        }
+      ],
+      "why": "converts the npm lockfile"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -i 's/a/b/' yarn.lock"
+          }
+        }
+      ],
+      "why": "edits one in place"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo x >| yarn.lock"
+          }
+        }
+      ],
+      "why": "a redirect over noclobber"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "touch yarn.lock"
+          }
+        }
+      ],
+      "why": "an empty lockfile"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cd app && pnpm --dir . import"
+          }
+        }
+      ],
+      "why": "an option before the subcommand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/lock \"packages/a/yarn.lock\""
+          }
+        }
+      ],
+      "why": "copies a file onto a lockfile name"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/x/yarn.lock ."
+          }
+        }
+      ],
+      "why": "copies one into the current directory"
+    }
+  ]
+}

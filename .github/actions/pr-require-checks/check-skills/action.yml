@@ -16,12 +16,14 @@ inputs:
 runs:
   using: composite
   steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Fetch base
     if: inputs.run-tests == 'true'
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Set up Python
     if: inputs.run-tests == 'true'
-    uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
   - name: Set up Node
@@ -32,7 +34,7 @@ runs:
   - name: Restore the pip cache
     id: pip_cache
     if: inputs.run-tests == 'true'
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
@@ -43,7 +45,7 @@ runs:
     run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
   - name: Save the pip cache
     if: github.ref == 'refs/heads/main' && steps.pip_cache.outcome == 'success' && steps.pip_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/pip
       key: ${{ steps.pip_cache.outputs.cache-primary-key }}
@@ -61,7 +63,7 @@ runs:
   - name: Test the eval-quality lint
     if: inputs.run-tests == 'true'
     shell: bash
-    run: bash plugins/skill-quality/scripts/check-evals-quality.test.sh
+    run: bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/check-evals-quality.test.sh)"
   - name: Run skill and eval hygiene gates
     id: skills_hygiene
     if: inputs.run-tests == 'true'
@@ -86,11 +88,11 @@ runs:
   - name: Test the shared listing-budget reporter
     if: inputs.run-tests == 'true'
     shell: bash
-    run: bash plugins/skill-quality/scripts/check-listing-budget.test.sh
+    run: bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/check-listing-budget.test.sh)"
   - name: Test the invocation-probe harness
     if: inputs.run-tests == 'true'
     shell: bash
-    run: bash plugins/skill-quality/scripts/measure-invocation.test.sh
+    run: bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/measure-invocation.test.sh)"
   - name: Validate invocation probes
     if: inputs.run-tests == 'true'
     shell: bash

@@ -1,5 +1,3 @@
-"""Gated handoff-apply lane: Recycle Bin on Windows, fd-relative unlink on Linux."""
-
 from __future__ import annotations
 
 import os
@@ -18,8 +16,9 @@ from hygiene_lib.constants import (
 from hygiene_lib.handoff_verify import (
     handoff_tier_refusals,
     removal_entries,
+    tracked_blocker_or_unverified,
 )
-from hygiene_lib.plan_preview import same_removal_identity
+from hygiene_lib.plan_preview import same_identity
 from hygiene_lib.platform_fs import IO_AND_SUBPROCESS_ERRORS
 from hygiene_lib.policy_rules import snapshot_protected_exact_names
 from hygiene_lib.protection import (
@@ -28,12 +27,20 @@ from hygiene_lib.protection import (
     consumer_protection_matches,
     snapshot_protection_globs,
 )
-from hygiene_lib.removal import probe_handle_skips, protected_skip, removal_failure_skip
+from hygiene_lib.removal import (
+    open_anchored_target,
+    probe_handle_skips,
+    protected_skip,
+    removal_failure_skip,
+    removal_totals,
+    removed_item,
+)
 from hygiene_lib.rollup import (
     entry_is_empty_directory,
     entry_logical_file_bytes,
     entry_map,
-    entry_reclaimable_local_bytes,
+    inventory_parent_paths,
+    reclaimable_local_bytes,
     subtree_names,
 )
 from hygiene_lib.vcs_evidence import evidence_adjusted_protections
@@ -51,8 +58,7 @@ class HandoffReportInputs:
     free_space_delta: int | None = 0
 
 
-def build_handoff_apply_report(inputs: HandoffReportInputs) -> dict[str, Any]:
-    """A handoff-apply report: ``blocked`` when nothing was removed."""
+def handoff_apply_report(inputs: HandoffReportInputs) -> dict[str, Any]:
     status = (
         "completed"
         if not inputs.skipped
@@ -75,41 +81,10 @@ def build_handoff_apply_report(inputs: HandoffReportInputs) -> dict[str, Any]:
         ],
         "removed": inputs.removed,
         "skipped": inputs.skipped,
-        "paths_removed": len(inputs.removed),
-        "empty_directories_removed": sum(
-            1 for item in inputs.removed if item["empty_directory"]
-        ),
-        "logical_bytes_removed": sum(item["logical_bytes"] for item in inputs.removed),
-        "reclaimable_local_bytes_removed": sum(
-            item["reclaimable_local_bytes"] for item in inputs.removed
-        ),
+        **removal_totals(inputs.removed),
         "permanent_delete_used": inputs.permanent_delete_used,
         "observed_free_space_delta_bytes": inputs.free_space_delta,
     }
-
-
-def handoff_apply_report(
-    target: Path,
-    tier: str,
-    removal: str,
-    *sections: Any,
-    **options: Any,
-) -> dict[str, Any]:
-    verdicts = sections[0] if len(sections) > 0 else options["verdicts"]
-    removed = sections[1] if len(sections) > 1 else options["removed"]
-    skipped = sections[2] if len(sections) > 2 else options["skipped"]
-    return build_handoff_apply_report(
-        HandoffReportInputs(
-            target=target,
-            tier=tier,
-            removal=removal,
-            verdicts=verdicts,
-            removed=removed,
-            skipped=skipped,
-            permanent_delete_used=options.get("permanent_delete_used", False),
-            free_space_delta=options.get("free_space_delta", 0),
-        )
-    )
 
 
 @dataclass(frozen=True)
@@ -148,7 +123,7 @@ def _handoff_preflight(
         )
     if blockers:
         detail = ", ".join(blockers)
-        return removal, build_handoff_apply_report(
+        return removal, handoff_apply_report(
             HandoffReportInputs(
                 target=target,
                 tier=tier,
@@ -166,13 +141,7 @@ def _open_handoff_target_fd(
 ) -> int | None:
     if removal != HANDOFF_REMOVAL_UNLINK:
         return None
-    target_fd = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    if not engine.same_object_identity(
-        os.fstat(target_fd), snapshot["target_identity"]
-    ):
-        os.close(target_fd)
-        raise HygieneError("anchored target was replaced since the snapshot")
-    return target_fd
+    return open_anchored_target(target, snapshot)
 
 
 def _measure_free_space_delta(target: Path, before: int) -> int | None:
@@ -188,7 +157,6 @@ def handoff_apply(
     tier: str,
     vcs_evidence: dict[str, dict[str, Any]] | None,
 ) -> dict[str, Any]:
-    """Re-verify each approved path of one tier; remove the ones that are ``clear``."""
     target = Path(snapshot["target"]).absolute()
     entries = entry_map(snapshot)
     removal, blocked_report = _handoff_preflight(target, entries, approved, tier)
@@ -247,7 +215,7 @@ def handoff_apply(
     finally:
         if target_fd is not None:
             os.close(target_fd)
-    return build_handoff_apply_report(
+    return handoff_apply_report(
         HandoffReportInputs(
             target=target,
             tier=tier,
@@ -264,7 +232,6 @@ def handoff_apply(
 def recycle_handoff_path(
     ctx: _HandoffPathContext,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]], bool]:
-    """Recycle one approved path whose verdict is ``clear``, whole, on Windows."""
     evidence = ctx.verdict.get("vcs_evidence", {})
     if evidence.get("status") == "verified":
         globs = snapshot_protection_globs(ctx.snapshot)
@@ -286,7 +253,6 @@ def recycle_handoff_path(
         return [], [skip], recycled["permanent"]
     names = subtree_names(ctx.relative, ctx.entries)
     in_bin = recycled["outcome"] == "recycled"
-    reclaimable = (entry_reclaimable_local_bytes(ctx.entries[name]) for name in names)
     item = {
         "path": ctx.relative,
         "empty_directory": entry_is_empty_directory(
@@ -295,7 +261,11 @@ def recycle_handoff_path(
         "logical_bytes": sum(
             entry_logical_file_bytes(ctx.entries[name]) for name in names
         ),
-        "reclaimable_local_bytes": 0 if in_bin else sum(v for v in reclaimable if v),
+        "reclaimable_local_bytes": (
+            0
+            if in_bin
+            else reclaimable_local_bytes([ctx.entries[name] for name in names])
+        ),
         "recycled": in_bin,
     }
     return [item], [], recycled["permanent"]
@@ -338,10 +308,7 @@ class _UnlinkPolicy:
         if self.consumer_protected(path):
             reasons.append("consumer-protected-path")
         if tracked and path not in self.git_metadata:
-            try:
-                vcs = engine.tracked_blocker(path, self.target)
-            except IO_AND_SUBPROCESS_ERRORS:
-                vcs = "vcs-state-unverified"
+            vcs = tracked_blocker_or_unverified(path, self.target)
             if vcs and not (self.tracked_waived and vcs == "vcs-tracked-content"):
                 reasons.append(vcs)
         return sorted(set(reasons))
@@ -367,7 +334,7 @@ class _UnlinkPolicy:
         self, name: str, entry: dict[str, Any], loop_state: _UnlinkLoopState
     ) -> tuple[bool, dict[str, str] | None]:
         path = self.target.joinpath(*PurePosixPath(name).parts)
-        if not same_removal_identity(path, entry) or engine.is_linkish(path):
+        if not same_identity(path, entry) or engine.is_linkish(path):
             return False, {"path": name, "outcome": "changed-or-link"}
         if loop_state.fresh_mount_error:
             return False, protected_skip(name, "mount-state-unverified")
@@ -410,7 +377,6 @@ def unlink_handoff_path(
     ctx: _HandoffPathContext,
     target_fd: int,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    """Delete one approved path whose verdict is ``clear``, fd-relative, on Linux."""
     policy = _build_unlink_policy(ctx)
     known_mounts, mount_error = engine.linux_mount_points()
     if mount_error:
@@ -428,6 +394,7 @@ def unlink_handoff_path(
         else probe_handle_skips(ctx.target, ctx.relative, selected)
     )
     loop_state = _UnlinkLoopState(fresh_mounts, fresh_mount_error, handle_skips)
+    parents_with_children = inventory_parent_paths(selected)
     resolved_parents: dict[str, Path] = {}
     for name in selected:
         entry = ctx.entries[name]
@@ -449,10 +416,7 @@ def unlink_handoff_path(
             continue
         removed.append(
             {
-                "path": name,
-                "empty_directory": entry_is_empty_directory(entry, ctx.entries),
-                "logical_bytes": entry_logical_file_bytes(entry),
-                "reclaimable_local_bytes": entry_reclaimable_local_bytes(entry) or 0,
+                **removed_item(entry, parents_with_children),
                 **({"contents_purged": True} if purge else {}),
             }
         )

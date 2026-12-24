@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016,SC2088  # command strings are literal test input, never expanded here
+# shellcheck disable=SC2088 # false-positive: command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/.claude-plugin/plugin.json
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD_UNDER_TEST="$HOOK_DIR/warn-plugin-cache-walk.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -99,9 +99,7 @@ real "one installed version" quiet "grep -rl foo $VERSION_DIR"
 real "a cwd under the config directory" quiet 'grep -r foo .' '/home/<user>/.claude/plugins/cache'
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-printf '%s\n' \
-  'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
-  'jq() { return 127; }' >"$HIDE_JQ"
+write_hide_jq "$HIDE_JQ"
 fast_exit() {
   local label="$1" expect="$2" payload="$3" out
   out=$(env BASH_ENV="$HIDE_JQ" bash "$GUARD_UNDER_TEST" <<<"$payload" 2>&1)
@@ -129,17 +127,11 @@ for hex in 63 6f 6d 6d 61 6e 64; do KEY+="${BS}u00$hex"; done
 fast_exit "a unicode-escaped key falls back to the whole payload" reaches-jq \
   "{\"transcript_path\":\"$TRANSCRIPT\",\"tool_input\":{\"$KEY\":\"git status\"}}"
 
-expect_both "kill switch off: silent" 0 --command 'grep -rl foo ~/.claude/plugins/cache' \
+quiet "kill switch off" 'grep -rl foo ~/.claude/plugins/cache' \
   -- CLAUDE_PLUGIN_OPTION_WARN_PLUGIN_CACHE_WALK_ENABLED=false
-guard_invoke --command 'grep -rl foo ~/.claude/plugins/cache' -- CLAUDE_PLUGIN_OPTION_WARN_PLUGIN_CACHE_WALK_ENABLED=false
-assert_silent "kill switch off: no output" "$GUARD_OUT"
 
 for event in PreToolUse PreSkillShellCommand; do
-  if [[ "$event" == PreToolUse ]]; then
-    row=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[] | ([.command // ""] + (.args // [])) | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
-  else
-    row=$(jq -r '.hooks.PreSkillShellCommand[] | .hooks[] | ([.command // ""] + (.args // [])) | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
-  fi
+  row=$(jq -r --arg e "$event" '.hooks[$e][] | select(.matcher == "Bash|PowerShell") | .hooks[] | ([.command // ""] + (.args // [])) | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
   assert_contains "hooks.json runs the guard on the $event Bash|PowerShell row" "$row" " warn-plugin-cache-walk.sh"
 done
 assert_eq "hooks.json adds no row for the guard" 2 \

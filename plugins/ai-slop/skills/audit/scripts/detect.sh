@@ -21,6 +21,8 @@ DEFAULT_VOCAB="delve tapestry testament pivotal crucial underscores boasts intri
 
 MODEL_PHRASES=("the part most people skip" "(the|my) honest take" "that.s the unlock")
 
+CITATION_DAGGER_ERE=$'\xe3\x80\x90[0-9]+\xe2\x80\xa0'
+
 PATTERN_RULES=(
   "rule-em-dash|zero-tolerance|0|0|typography|${EM_DASH}"
   "rule-emoji-formatting|formatting emoji|0|0|typography|^[ ]?[ ]?[ ]?(>[ ]?)*(#+[[:space:]]+|[-*+][[:space:]]+)?${EMOJI_ERE}"
@@ -29,7 +31,7 @@ PATTERN_RULES=(
   "rule-negative-parallelism|construction match|1|0|wording|(not (just|only|simply|merely) [^.]{0,80}but|not (just|only|simply|merely) [^.;]{0,80}[,;] it's|isn.t [^.;]{0,60}[;,] it's)"
   "rule-challenges-conclusion|formula match|1|0|wording|(despite [^.]{0,80}(challenge|hurdle)|challenges (remain|ahead|persist)|faces (several|numerous|significant|ongoing) challenges)"
   "rule-knowledge-cutoff-disclaimer|assistant-frame residue|1|1|wording|(knowledge cutoff|as of my last (knowledge )?(update|training)|up to my last training( update)?|i cannot browse|i do not have access to real|as an ai( language)? model|while specific details are (limited|scarce)|not widely (available|documented|disclosed)|(in|from) the (provided|available) (sources|search results)|based on (the )?available information)"
-  "rule-llm-citation-artifacts|citation residue|0|0|typography|(oaicite|\[cite:|grok_card|attached_file|contentReference|filecite)"
+  "rule-llm-citation-artifacts|citation residue|0|0|typography|(oaicite|\[cite:|grok_card|attached_file|contentReference|filecite|${CITATION_DAGGER_ERE})"
   "rule-utm-params|tracking parameter|0|0|typography|utm_[a-z]+="
   "rule-chatbot-artifacts|chat-turn residue|1|1|wording|(i hope this helps|let me know if you|feel free to (ask|reach out)|i.d be happy to|happy to help|great question|you.re absolutely right|found the smoking gun)"
   "rule-filler-phrases|filler phrase|1|1|wording|(in order to|due to the fact that|it( is|.s) (important to note|worth noting)|it should be noted)"
@@ -64,7 +66,7 @@ Usage:
   detect.sh --list-targets [...]   # print <key><TAB><path> per file a scan would read, then exit
   detect.sh --show-config          # print effective config per layer, then exit
   detect.sh --help
-  Read-only flags (docs/contracts/candidate-handoff/README.md), combinable with a scan:
+  Read-only flags (lib/references/candidate-handoff.md), combinable with a scan:
   --repo <dir>   read root: scan its tracked markdown; relative targets resolve against it
   --json         print one candidate-handoff/v1 envelope instead of the text rows
   --unattended   strictly read-only, never prompts (git optional locks and prompts off)
@@ -193,12 +195,11 @@ gap_json() {
 }
 
 scan_fails() {
+  echo "detect.sh: $3" >&2
   if [[ "$JSON" -eq 1 ]]; then
-    echo "detect.sh: $3" >&2
     print_envelope gap "" "$(gap_json "$1" "$2" "$3")"
     exit 0
   fi
-  echo "detect.sh: $3" >&2
   exit 2
 }
 
@@ -215,14 +216,14 @@ if [[ -n "$REPO_ARG" ]]; then
 else
   REPO_ROOT="${CLAUDE_PROJECT_DIR:-}"
   if [[ -z "$REPO_ROOT" ]]; then
-    REPO_ROOT="$(git -c core.fsmonitor= -c core.hooksPath=/dev/null rev-parse --show-toplevel 2>/dev/null || pwd)"
+    REPO_ROOT="$(git_safe rev-parse --show-toplevel 2>/dev/null || pwd)"
   fi
 fi
 
 if [[ "$JSON" -eq 1 && -z "$PATHS_FILE" && "${#TARGETS[@]}" -eq 0 ]]; then
   command -v git >/dev/null 2>&1 ||
     scan_fails tool-missing git "git is not on PATH, so the tracked markdown under $REPO_ROOT cannot be listed"
-  [[ "$(git -c core.fsmonitor= -c core.hooksPath=/dev/null -C "$REPO_ROOT" rev-parse --is-inside-work-tree 2>/dev/null)" == true ]] ||
+  [[ "$(git_safe -C "$REPO_ROOT" rev-parse --is-inside-work-tree 2>/dev/null)" == true ]] ||
     scan_fails not-a-repository git "$REPO_ROOT is not inside a git work tree, so no tracked markdown can be listed"
 fi
 
@@ -234,6 +235,10 @@ PHRASE_REMOVE=()
 PHRASE_ADD_LAYER=""
 PHRASE_REMOVE_LAYER=""
 PROSE_EXTENSIONS_LAYER=""
+VOCAB_ADD_LAYER=""
+VOCAB_REMOVE_LAYER=""
+EM_DASH_LAYER=""
+DISABLED_RULES_LAYER=""
 DEFAULT_EXCLUDED_GLOBS=("**/evals/**" "**/fixtures/**")
 EXCLUDED_GLOBS=("${DEFAULT_EXCLUDED_GLOBS[@]}")
 EXCLUDED_PATHS_LAYER=""
@@ -241,13 +246,12 @@ EM_DASH_ALLOWED_GLOBS=()
 DISABLED_RULES=""
 declare -A RULE_ALLOWED_GLOBS
 
+NUMBER_RE='^[0-9]+([.][0-9]+)?$'
 threshold_for() {
   local key="$1" default="$2" v
   cascade::scalar v ".thresholds.${key}" ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}
   v="${v:-$default}"
-  if [[ ! "$v" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
-    v="$default"
-  fi
+  [[ "$v" =~ $NUMBER_RE ]] || v="$default"
   printf '%s' "$v"
 }
 
@@ -255,14 +259,18 @@ if [[ "${#CFG_LAYERS[@]}" -gt 0 ]]; then
   cascade::list EXCLUDED_GLOBS excluded_paths "${CFG_LAYERS[@]}"
   EXCLUDED_PATHS_LAYER="$cascade_list_layer"
   cascade::list EM_DASH_ALLOWED_GLOBS em_dash_allowed_paths "${CFG_LAYERS[@]}"
+  EM_DASH_LAYER="$cascade_list_layer"
   _disabled=()
   cascade::list _disabled disabled_rules "${CFG_LAYERS[@]}"
+  DISABLED_RULES_LAYER="$cascade_list_layer"
   DISABLED_RULES="${_disabled[*]-}"
   cascade::slug_map RULE_ALLOWED_GLOBS rule_allowed_paths "${CFG_LAYERS[@]}"
   _add=()
   _remove=()
   cascade::list _add vocab_add "${CFG_LAYERS[@]}"
+  VOCAB_ADD_LAYER="$cascade_list_layer"
   cascade::list _remove vocab_remove "${CFG_LAYERS[@]}"
+  VOCAB_REMOVE_LAYER="$cascade_list_layer"
   add="${_add[*]-}"
   remove="${_remove[*]-}"
   [[ -n "${add// /}" ]] && VOCAB="$VOCAB $add"
@@ -340,32 +348,22 @@ if [[ "$SHOW_CONFIG" -eq 1 ]]; then
     IFS='|' read -r slug key default _ <<<"$entry"
     _val=""
     cascade::scalar _val ".thresholds.${key}" ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}
+    [[ "$_val" =~ $NUMBER_RE ]] || _val="" cascade_scalar_layer=""
     echo "Effective: threshold_${key}=${_val:-$default} (rule $slug) [layer: ${cascade_scalar_layer:-default}]"
   done
-  _scratch=()
-  cascade::list _scratch vocab_add ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}
-  _vocab_add_layer="$cascade_list_layer"
-  cascade::list _scratch vocab_remove ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}
-  _vocab_remove_layer="$cascade_list_layer"
-  echo "Effective: vocab=$VOCAB [layer: add ${_vocab_add_layer:-default}, remove ${_vocab_remove_layer:-default}]"
+  echo "Effective: vocab=$VOCAB [layer: add ${VOCAB_ADD_LAYER:-default}, remove ${VOCAB_REMOVE_LAYER:-default}]"
   echo "Effective: model_phrases=${PHRASES_ERE:-"(empty roster; rule inert)"} [layer: add ${PHRASE_ADD_LAYER:-default}, remove ${PHRASE_REMOVE_LAYER:-default}]"
   echo "Effective: excluded_paths=${EXCLUDED_GLOBS[*]:-} [layer: ${EXCLUDED_PATHS_LAYER:-default}]"
   echo "Effective: prose_extensions=${PROSE_EXTENSIONS[*]} [layer: ${PROSE_EXTENSIONS_LAYER:-default}]"
-  cascade::list _scratch em_dash_allowed_paths ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}
-  _em_dash_layer="${cascade_list_layer:-default}"
-  echo "Effective: em_dash_allowed_paths=${EM_DASH_ALLOWED_GLOBS[*]:-} [layer: $_em_dash_layer]"
-  declare -A _slug_scratch=()
-  cascade::slug_map _slug_scratch rule_allowed_paths ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}
+  echo "Effective: em_dash_allowed_paths=${EM_DASH_ALLOWED_GLOBS[*]:-} [layer: ${EM_DASH_LAYER:-default}]"
   for slug in "${!RULE_ALLOWED_GLOBS[@]}"; do
     _slug_layer="${cascade_slug_layer[$slug]:-}"
     if [[ "$slug" == rule-em-dash ]]; then
-      _slug_layer="${_slug_layer:+$_slug_layer, }$_em_dash_layer"
-      _slug_layer="${_slug_layer%, default}"
+      _slug_layer="${_slug_layer:+$_slug_layer${EM_DASH_LAYER:+, }}$EM_DASH_LAYER"
     fi
     echo "Effective: rule_allowed_paths[$slug]=${RULE_ALLOWED_GLOBS[$slug]# } [layer: ${_slug_layer:-default}]"
   done
-  cascade::list _scratch disabled_rules ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}
-  echo "Effective: disabled_rules=${DISABLED_RULES:-} [layer: ${cascade_list_layer:-default}]"
+  echo "Effective: disabled_rules=${DISABLED_RULES:-} [layer: ${DISABLED_RULES_LAYER:-default}]"
   exit 0
 fi
 
@@ -374,13 +372,13 @@ matches_glob() {
   shift
   for g in "$@"; do
     if [[ "$g" == /* ]]; then
-      # shellcheck disable=SC2254
+      # shellcheck disable=SC2254  # false-positive: $g is a glob to match
       case "$path" in $g) return 0 ;; *) ;; esac
     fi
-    # shellcheck disable=SC2254
+    # shellcheck disable=SC2254  # false-positive: $g is a glob to match
     case "$rel" in $g) return 0 ;; *) ;; esac
     if [[ "$g" == '**/'* ]]; then
-      # shellcheck disable=SC2254
+      # shellcheck disable=SC2254  # false-positive: $g is a glob to match
       case "$rel" in ${g#\*\*/}) return 0 ;; *) ;; esac
     fi
   done
@@ -453,11 +451,8 @@ if [[ "$scan_status" -ne 0 ]]; then
 fi
 
 meta="${scan_out##*$'\n'}"
-if [[ "$meta" != META$'\t'* ]]; then
-  scan_fails extraction-failed awk "prose extraction returned fewer files than it was given; nothing was scanned"
-fi
 IFS=$'\t' read -r _ TOTAL_FILES DECLINED_FILES PROCESSED_TARGETS <<<"$meta"
-if [[ "${PROCESSED_TARGETS:-}" != "$N_TARGETS" ]]; then
+if [[ "$meta" != META$'\t'* || "${PROCESSED_TARGETS:-}" != "$N_TARGETS" ]]; then
   scan_fails extraction-failed awk "prose extraction returned fewer files than it was given; nothing was scanned"
 fi
 

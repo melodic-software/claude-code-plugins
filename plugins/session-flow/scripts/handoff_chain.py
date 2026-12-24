@@ -324,6 +324,14 @@ def section_spans(lines: list[str], start: int) -> list[tuple[str, int, int]]:
     ]
 
 
+def section_span(lines: list[str], title: str) -> tuple[int, int] | None:
+    """`(heading index, end index)` of the first `## <title>` section."""
+    return next(
+        ((at, end) for name, at, end in section_spans(lines, 0) if name == title),
+        None,
+    )
+
+
 def _shape_of(values: dict[str, str]) -> int | None:
     try:
         return int(values["handoff_shape"])
@@ -437,15 +445,7 @@ class MovePointer:
             text = (base / self.file).read_text(encoding="utf-8", errors="replace")
         except OSError:
             return None
-        lines = text.splitlines()
-        return next(
-            (
-                lines[at + 1 : end]
-                for title, at, end in section_spans(lines, 0)
-                if title == self.heading
-            ),
-            None,
-        )
+        return section_of(text, self.heading)
 
 
 def moved_heading(name: str, hop: int) -> str:
@@ -496,14 +496,8 @@ def standing_pointer(body: list[str]) -> tuple[str, str] | None:
 def section_of(text: str, heading: str) -> list[str] | None:
     """The body of `## <heading>` in `text`, None when it has no such heading."""
     lines = text.splitlines()
-    return next(
-        (
-            lines[at + 1 : end]
-            for title, at, end in section_spans(lines, 0)
-            if title == heading
-        ),
-        None,
-    )
+    span = section_span(lines, heading)
+    return None if span is None else lines[span[0] + 1 : span[1]]
 
 
 def follow(body: list[str], name: str, base: Path) -> list[str] | None:
@@ -717,7 +711,7 @@ class Journey:
         return ids
 
 
-def _trimmed(lines: list[str]) -> list[str]:
+def trim_blank(lines: list[str]) -> list[str]:
     start, end = 0, len(lines)
     while start < end and not lines[start].strip():
         start += 1
@@ -732,7 +726,7 @@ def _journey_sections(bodies: dict[str, list[str]], base: Path) -> dict[str, lis
         body = bodies.get(name)
         got = None if body is None else follow(body, name, base)
         if got is not None:
-            found[name] = _trimmed(got)
+            found[name] = trim_blank(got)
     return found
 
 
@@ -750,16 +744,16 @@ def _row_sessions(body: list[str] | None) -> dict[str, tuple[str, str]]:
     return found
 
 
-def journey(path: Path, limit: int = 1000) -> Journey:
-    """Every hop of `path`'s chain still on disk: the handoff files `read_chain`
-    reaches, then, from the chain's archive files, each handoff file that is gone
-    (read from the copy the next hop's file holds) and any older handoff file an
-    archive file names that the walk did not reach. Only archive files at or below
-    `path`'s hop and on its own branch count: a fork's branches share the
-    archive directory, so an archive file is read only when its hop and session
-    are one the walk reached, or the predecessor a read archive file moved from."""
+def _hop_keys(links: tuple[Link, ...]) -> set[tuple[int | None, str]]:
+    return {
+        (link.hop, link.frontmatter.get("session_id", "")[:8].lower()) for link in links
+    }
+
+
+def journey(path: Path, limit: int = 1000, *, chain: Chain | None = None) -> Journey:
     handoffs = path.parent
-    chain = read_chain(path, limit=limit)
+    if chain is None:
+        chain = read_chain(path, limit=limit)
     found: dict[str, Hop] = {}
     rows: dict[str, tuple[str, str]] = {}
 
@@ -797,10 +791,7 @@ def journey(path: Path, limit: int = 1000) -> Journey:
         reverse=True,
     )
     start = chain.links[0].hop if chain.links else None
-    on_path = {
-        (link.hop, link.frontmatter.get("session_id", "")[:8].lower())
-        for link in chain.links
-    }
+    on_path = _hop_keys(chain.links)
     hop_sids: dict[int, tuple[str, Path]] = {}
     for k, hop_path in hop_files:
         sid8 = hop_path.stem.split("-", 1)[1]
@@ -823,10 +814,7 @@ def journey(path: Path, limit: int = 1000) -> Journey:
         if (handoffs / moved).is_file():
             links = read_chain(handoffs / moved, limit=limit).links
             add(links)
-            on_path |= {
-                (link.hop, link.frontmatter.get("session_id", "")[:8].lower())
-                for link in links
-            }
+            on_path |= _hop_keys(links)
         else:
             on_path.add((k - 1, rows.get(moved, ("", ""))[0][:8].lower()))
             found[moved] = Hop(

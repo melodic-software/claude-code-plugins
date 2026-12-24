@@ -4,11 +4,10 @@
     "key-credit-stop-EVALS_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/_measure-skill-edit-pass.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
-        ".github/workflows/measure-skill-edit.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers",
-        ".github/workflows/pr-run-plugin-evals.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
+        ".github/workflows/_measure-skill-edit-pass.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window",
+        ".github/workflows/pr-run-plugin-evals.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window"
       ],
-      "reason": "The marker only says EVALS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/pr-run-plugin-evals-leg.yml and .github/workflows/measure-skill-edit.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says EVALS_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/actions/publish-eval-leg-telemetry/action.yml in .github/workflows/pr-run-plugin-evals-leg.yml); the gate counts it for its window, KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, so a day covers any window and an expired marker runs the key.",
       "scan": "upload"
     },
     "selection-audit-*": {
@@ -39,9 +38,10 @@
     "key-credit-stop-ISSUE_LANE_CLAUDE_API_KEY": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/_upstream-apply-changelog-select.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window: KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, which this retention covers"
+        ".github/workflows/on-claude-code-release.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window",
+        ".github/workflows/_upstream-apply-changelog-select.yml start call (ci-workflows select-model-credential with role, check-key-credit gate.cjs) reads the newest marker of this exact name inside its window"
       ],
-      "reason": "The marker only says ISSUE_LANE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/_upstream-apply-changelog-leg.yml); the gate counts it for its window, an hour by default, so a day covers any window up to 24 hours and an expired marker runs the key.",
+      "reason": "The marker only says ISSUE_LANE_CLAUDE_API_KEY hit a credit stop, in any job of this repository that runs it (written by .github/workflows/_upstream-apply-changelog-leg.yml); the gate counts it for its window, KEY_CREDIT_WINDOW_HOURS (1 hour unset), doubled after each further credit stop up to 24 hours, so a day covers any window and an expired marker runs the key.",
       "scan": "upload"
     },
     "eval-browser-*": {
@@ -71,37 +71,28 @@
     "eval-hill-climb-pass-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/measure-skill-edit.yml same run",
         ".github/workflows/pr-run-plugin-evals.yml compare mode, same run"
       ],
       "reason": "Read by its own run; 1 day is the minimum.",
       "scan": "upload"
     },
-    "eval-hill-climb-proposal-*": {
-      "retention-days": 1,
+    "on-claude-code-release-scrub-*": {
+      "retention-days": "max",
       "readers": [
-        ".github/workflows/measure-skill-edit.yml same run"
+        ".github/capabilities/upstream-changelog/select-unchecked-release.ts skips a check of a release that passed once or failed twice"
       ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
+      "max-reader": ".github/capabilities/upstream-changelog/select-unchecked-release.ts",
+      "reason": "The artifact is the only record that a release was checked: once it expires a schedule run does that check again, so it keeps the longest retention. A permissions: {} job writes the release and the two results, never model text, so it is not scanned.",
+      "scan": "none"
     },
-    "eval-hill-climb-edit-*": {
-      "retention-days": 1,
+    "on-claude-code-release-flags-*": {
+      "retention-days": "max",
       "readers": [
-        ".github/workflows/_measure-skill-edit-pass.yml same run",
-        ".github/workflows/measure-skill-edit.yml push-branch, same run"
+        ".github/capabilities/upstream-changelog/select-unchecked-release.ts skips a check of a release that passed once or failed twice"
       ],
-      "reason": "Read by its own run; 1 day is the minimum.",
-      "scan": "upload"
-    },
-    "eval-hill-climb-win-*": {
-      "retention-days": 3,
-      "readers": [
-        ".github/workflows/measure-skill-edit.yml publish, same run, writes the draft pull request's body from it",
-        ".github/workflows/measure-skill-edit.yml a person reading a winning edit and its with-versus-without results"
-      ],
-      "reason": "The publish job reads it in its own run; past that, manual inspection only. The draft pull request links the run, a person opens it soon after, and 3 days covers a weekend.",
-      "scan": "upload"
+      "max-reader": ".github/capabilities/upstream-changelog/select-unchecked-release.ts",
+      "reason": "The artifact is the only record that a release was checked: once it expires a schedule run does that check again, so it keeps the longest retention. A permissions: {} job writes the release and the two results, never model text, so it is not scanned.",
+      "scan": "none"
     },
     "upstream-apply-changelog-started": {
       "retention-days": 2,
@@ -122,9 +113,9 @@
     "upstream-apply-changelog-plan-*": {
       "retention-days": 1,
       "readers": [
-        ".github/workflows/upstream-apply-changelog.yml push-branches and publish download it by id, same run"
+        ".github/workflows/upstream-apply-changelog.yml publish downloads it by id, same run"
       ],
-      "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after its scans of the plan, the branch diffs and the publish text are clean.",
+      "reason": "Read by its own run; 1 day is the minimum. The scan job uploads it only after its scans of the plan and the publish text are clean.",
       "scan": "plaintext"
     },
     "upstream-apply-changelog-done-*": {
@@ -149,7 +140,7 @@
       "readers": [
         ".github/workflows/maintenance-file-upstream-drift-issues.yml file job of the same run"
       ],
-      "reason": "Hands the report job's drift reports to the file job of the same run; the job summary keeps them for a reader. It holds report lines (ids, hex pins, repository paths and statuses) and the ids of broken check scripts, never a check script's own output.",
+      "reason": "Hands the report job's drift reports to the file job of the same run; the job summary keeps them for a reader. It holds report lines (ids, repository paths and statuses) and the ids of broken check scripts, never a check script's own output.",
       "scan": "none"
     }
   }

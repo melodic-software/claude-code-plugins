@@ -119,7 +119,7 @@ Annotations ride in tier 1: `(ran this session)`, `(heuristic bucket, no stage m
 **Tier 2: the entire remainder of that bucket**, as bare invocation names with an explicit count:
 
 ```text
-Also live now (23): /testing:plan, /review:code-review, /docs-hygiene:compress, …
+Also live now (23): /testing:plan, /review:quality-gate, /docs-hygiene:compress, …
 ```
 
 The count is not decoration. It is what makes the omission-free claim checkable by the reader: they

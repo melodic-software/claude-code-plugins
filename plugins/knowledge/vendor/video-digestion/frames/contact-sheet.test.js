@@ -8,7 +8,6 @@ import { contactSheetPagePaths, createContactSheet } from "./contact-sheet.js";
 
 const silentLog = { info() {}, warn() {} };
 
-/** Fake magick that writes the output path (last arg) and records each call's frames. */
 function fakeMagick(calls) {
   return (_command, args) => {
     const outputPath = args.at(-1);

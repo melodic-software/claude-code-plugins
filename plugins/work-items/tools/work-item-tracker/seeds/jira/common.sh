@@ -15,16 +15,16 @@ wit_jira_require_seam_lib() {
 }
 
 wit_jira_require_seam_lib "$WIT_JIRA_SEAM_LIB/id.sh"
-# shellcheck source=../../lib/id.sh disable=SC1091
+# shellcheck source=../../lib/id.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_JIRA_SEAM_LIB/id.sh"
 wit_jira_require_seam_lib "$WIT_JIRA_SEAM_LIB/json.sh"
-# shellcheck source=../../lib/json.sh disable=SC1091
+# shellcheck source=../../lib/json.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_JIRA_SEAM_LIB/json.sh"
 wit_jira_require_seam_lib "$WIT_JIRA_SEAM_LIB/verb-cli.sh"
-# shellcheck source=../../lib/verb-cli.sh disable=SC1091
+# shellcheck source=../../lib/verb-cli.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_JIRA_SEAM_LIB/verb-cli.sh"
 wit_jira_require_seam_lib "$WIT_JIRA_SEAM_LIB/binding.sh"
-# shellcheck source=../../lib/binding.sh disable=SC1091
+# shellcheck source=../../lib/binding.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_JIRA_SEAM_LIB/binding.sh"
 
 readonly EX_INTERNAL=1
@@ -256,7 +256,7 @@ wit_jira_blocker_resolutions() {
   printf '%s' "$res"
 }
 
-# shellcheck disable=SC2016,SC2034  # jq program — $sv/$site/$dk/$blk/$res are jq args, not bash; used by verb scripts
+# shellcheck disable=SC2016 # false-positive: jq program text
 readonly WIT_JIRA_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS"'
   def keyparts: (capture("^(?<p>[A-Za-z][A-Za-z0-9_]*)-(?<n>[0-9]+)$")
     // error("jira: unparsable issue key: " + (. | tostring)));
@@ -280,3 +280,11 @@ readonly WIT_JIRA_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS"'
     created_at: (.fields.created | wit_utc_ts),
     milestone: null
   }'
+
+wit_jira_normalize() {
+  local resolutions="$1" issue_filter="${2:-}"
+  jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg site "$WIT_JIRA_SITE" \
+    --argjson dk "$WIT_JIRA_DONE_KEYS" --arg blk "$WIT_JIRA_BLOCKED_BY_LINK_TYPE" \
+    --argjson res "$resolutions" \
+    "$issue_filter$WIT_JIRA_NORMALIZE_PROGRAM"
+}

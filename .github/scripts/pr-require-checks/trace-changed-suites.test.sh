@@ -12,7 +12,7 @@ SCRIPT="$SELF_DIR/trace-changed-suites.sh"
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 repo="$TMP/repo"
@@ -82,38 +82,35 @@ answer "$f"
 EOF
 chmod +x "$TMP/stub-selector.sh"
 
-out="$(cd "$repo" && TRACE_PARTITIONS='[]' SUITES='["a.test.sh"]' SHARD_INDEX=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_trace() {
+  rm -rf "$TMP/rt/selection-audit"
+  out="$(cd "$repo" && env PATH="$TMP/bin:$PATH" STUB_REPO="$real_repo" SELECTION_AUDIT_SELECTOR="$TMP/stub-selector.sh" \
+    RUNNER_TEMP="$TMP/rt" "$@" bash "$SCRIPT" 2>&1)"
+  rc=$?
+}
+
+run_trace TRACE_PARTITIONS='[]' SUITES='["a.test.sh"]' SHARD_INDEX=0
 if [[ "$rc" -eq 1 && "$out" == *"::error::select-tests lists suites to trace but gave no trace partition."* ]]; then
   ok "empty TRACE_PARTITIONS fails with explicit error"
 else
   bad "empty TRACE_PARTITIONS fails with explicit error" "rc=$rc out=$out"
 fi
 
-out="$(cd "$repo" && TRACE_PARTITIONS='["scope-1"]' SUITES='[]' SHARD_INDEX=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_trace TRACE_PARTITIONS='["scope-1"]' SUITES='[]' SHARD_INDEX=0
 if [[ "$rc" -eq 1 && "$out" == *"::error::select-tests gave this job no suites"* ]]; then
   ok "empty SUITES fails with explicit error"
 else
   bad "empty SUITES fails with explicit error" "rc=$rc out=$out"
 fi
 
-rm -rf "$TMP/rt/selection-audit"
-out="$(cd "$repo" && PATH="$TMP/bin:$PATH" STUB_REPO="$real_repo" STUB_OPEN_FILES="ok.sh" \
-  SELECTION_AUDIT_SELECTOR="$TMP/stub-selector.sh" \
-  TRACE_PARTITIONS='["scope-1","scope-2"]' SUITES='["b.test.sh","a.test.sh"]' SHARD_INDEX=1 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_trace STUB_OPEN_FILES="ok.sh" TRACE_PARTITIONS='["scope-1","scope-2"]' SUITES='["b.test.sh","a.test.sh"]' SHARD_INDEX=1
 if [[ "$rc" -eq 0 && "$out" == *"shard 1/2, 1 suite(s): 1 traced"* && "$out" == *"No gap: every file a traced suite read selects that suite."* ]]; then
   ok "runs real selection-audit.sh on the requested partition shard and succeeds when all reads are selected"
 else
   bad "runs real selection-audit.sh on the requested partition shard and succeeds when all reads are selected" "rc=$rc out=$out"
 fi
 
-rm -rf "$TMP/rt/selection-audit"
-out="$(cd "$repo" && PATH="$TMP/bin:$PATH" STUB_REPO="$real_repo" STUB_OPEN_FILES="foo.sh,bar.sh,broken.sh" \
-  SELECTION_AUDIT_SELECTOR="$TMP/stub-selector.sh" \
-  TRACE_PARTITIONS='["scope-1"]' SUITES='["a.test.sh"]' SHARD_INDEX=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_trace STUB_OPEN_FILES="foo.sh,bar.sh,broken.sh" TRACE_PARTITIONS='["scope-1"]' SUITES='["a.test.sh"]' SHARD_INDEX=0
 if [[ "$rc" -eq 1 ]] &&
   [[ "$out" == *"::error file=a.test.sh,title=Undeclared suite reads::a.test.sh reads 2 file(s) whose change does not select it: bar.sh (selects no suite), foo.sh (selects no suite)."* ]] &&
   [[ "$out" == *"::error::some files the suites read were not checked against the selector; see the job summary."* ]]; then
@@ -142,11 +139,8 @@ exec /usr/bin/date "$@"
 EOF
 chmod +x "$TMP/date-bin/date"
 
-rm -rf "$TMP/rt/selection-audit" "$TMP/date-count"
-out="$(cd "$repo" && PATH="$TMP/date-bin:$PATH" STUB_DATE_STATE="$TMP/date-count" STUB_REPO="$real_repo" \
-  SELECTION_AUDIT_SELECTOR="$TMP/stub-selector.sh" \
-  TRACE_PARTITIONS='["scope-1"]' SUITES='["b.test.sh"]' SHARD_INDEX=0 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_trace PATH="$TMP/date-bin:$PATH" STUB_DATE_STATE="$TMP/date-count" \
+  TRACE_PARTITIONS='["scope-1"]' SUITES='["b.test.sh"]' SHARD_INDEX=0
 if [[ "$rc" -eq 1 ]] &&
   [[ "$out" == *"::error file=b.test.sh,title=Suite not traced::b.test.sh was not traced inside the budget, so it is not checked."* ]]; then
   ok "emits suite-not-traced annotation from real selection-audit.sh budget-expiry output"
@@ -154,11 +148,7 @@ else
   bad "emits suite-not-traced annotation from real selection-audit.sh budget-expiry output" "rc=$rc out=$out"
 fi
 
-rm -rf "$TMP/rt/selection-audit"
-out="$(cd "$repo" && PATH="$TMP/bin:$PATH" STUB_REPO="$real_repo" \
-  SELECTION_AUDIT_SELECTOR="$TMP/stub-selector.sh" \
-  TRACE_PARTITIONS='["scope-1"]' SUITES='["a.test.sh"]' SHARD_INDEX=9 RUNNER_TEMP="$TMP/rt" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_trace TRACE_PARTITIONS='["scope-1"]' SUITES='["a.test.sh"]' SHARD_INDEX=9
 if [[ "$rc" -eq 2 && "$out" == *"::error::scripts/selection-audit.sh could not run the trace (exit 2); see the log above."* ]]; then
   ok "propagates non-1 selection-audit.sh errors with diagnostic"
 else

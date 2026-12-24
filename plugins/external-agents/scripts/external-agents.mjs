@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { cancel, EXIT, result, review, run, status } from "./lib/runner.mjs";
+import { cancel, EXIT, oneLine, result, review, run, status } from "./lib/runner.mjs";
 import { models } from "./lib/models.mjs";
+import { PRODUCT } from "./lib/provider.mjs";
 import { update } from "./lib/update.mjs";
 import { usage } from "./lib/usage.mjs";
 
@@ -31,6 +32,17 @@ const OPTIONS = {
   update: {},
   models: {},
   usage: {},
+};
+
+const HANDLERS = {
+  run: (options, product, prompt) => run({ ...options, product, prompt }),
+  review: (options, product, brief) => review({ ...options, product, brief }),
+  status: (_options, jobId) => status({ jobId }),
+  result: (_options, jobId) => result({ jobId }),
+  cancel: (_options, jobId) => cancel({ jobId }),
+  update: (_options, product) => update({ product }),
+  models: (_options, product) => models({ product }),
+  usage: (_options, product) => usage({ product }),
 };
 
 const REPEATED = new Set(["addDirs"]);
@@ -67,7 +79,7 @@ export async function main(argv) {
     process.stdout.write(USAGE);
     return 0;
   }
-  if (!(command in OPTIONS)) return usageError(`${command}: unknown command`);
+  if (!Object.hasOwn(OPTIONS, command)) return usageError(`${command}: unknown command`);
   let options;
   let text;
   try {
@@ -76,19 +88,13 @@ export async function main(argv) {
     text = file ? readFileSync(file, "utf8") : command === "run" ? readFileSync(0, "utf8") : undefined;
   } catch (error) {
     if (command === "review") {
-      const product = /^[a-z][a-z0-9-]*$/.test(rest[0] ?? "") ? rest[0] : "external-agents";
-      process.stdout.write(`${product}: failed (${error.message.replace(/\s+/g, " ").trim()})\n`);
+      const product = PRODUCT.test(rest[0] ?? "") ? rest[0] : "external-agents";
+      process.stdout.write(`${product}: failed (${oneLine(error.message)})\n`);
     }
     return usageError(error.message);
   }
   const [first] = options.positional;
-  const outcome =
-    command === "run" ? await run({ product: first, use: options.use, mode: options.mode, model: options.model, effort: options.effort, resume: options.resume, last: options.last, addDirs: options.addDirs, unsandboxed: options.unsandboxed, prompt: text })
-    : command === "review" ? await review({ product: first, base: options.base, model: options.model, effort: options.effort, brief: text, council: options.council })
-    : command === "update" ? await update({ product: first })
-    : command === "models" ? await models({ product: first })
-    : command === "usage" ? await usage({ product: first })
-    : { status, result, cancel }[command]({ jobId: first });
+  const outcome = await HANDLERS[command](options, first, text);
   process.stdout.write(outcome.stdout);
   process.stderr.write(outcome.stderr);
   return outcome.code;

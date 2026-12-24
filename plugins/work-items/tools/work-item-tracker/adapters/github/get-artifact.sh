@@ -58,28 +58,40 @@ if ! wit_gh_has_issue_artifact; then
     "gh issue artifact subcommand unavailable (requires gh with issue artifact support)" "$unavail_extra"
 fi
 
-handle_view_error() {
-  local err="$1"
-  if [[ "$err" == *"HTTP 404"* || "$err" == *"Not Found"* ]]; then
-    if wit_gh_read issue artifact list "$number" -R "$owner/$repo" --json number >/dev/null 2>&1; then
-      printf '%s\n' "$err" >&2
-      exit "$EX_NOT_FOUND"
-    fi
-  fi
-  if wit_gh_is_feature_unavailable "$err" "$owner" "$repo" "$number" 1; then
-    wit_gh_emit_unavailable get-artifact "$id" "comment" "$err" "$unavail_extra"
-  fi
-  printf '%s\n' "$err" >&2
-  exit "$(wit_map_gh_error "$err")"
+fail_view() {
+  wit_gh_exit_if_artifact_missing
+  wit_gh_exit_feature_error get-artifact "$id" "comment" "$unavail_extra"
+}
+
+print_artifact() {
+  jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" \
+    --argjson inc_v "$include_versions" "$@" "$WIT_JQ_DEF_UTC_TS"'{
+    schema_version: $sv,
+    id: $id,
+    available: true,
+    artifact: ({
+      id: (.id // null),
+      number: .number,
+      name: .name,
+      type: .type,
+      url: .url,
+      version: $ver,
+      body: (if $ver == null then (.body // "") else $body end),
+      created_at: (.createdAt | wit_utc_ts),
+      updated_at: (.updatedAt | wit_utc_ts)
+    } + (if $inc_v == 1 then {
+      versions: [(.versions // [])[] | {
+        version: (.version // .number),
+        created_at: (.createdAt | wit_utc_ts),
+        actor: (.actor.login // null)
+      }]
+    } else {} end))
+  }'
 }
 
 if [[ -n "$art_name" ]]; then
   if ! wit_gh_capture read issue artifact list "$number" -R "$owner/$repo" --json number,name; then
-    if wit_gh_is_feature_unavailable "$WIT_GH_ERR" "$owner" "$repo" "$number" 1; then
-      wit_gh_emit_unavailable get-artifact "$id" "comment" "$WIT_GH_ERR" "$unavail_extra"
-    fi
-    printf '%s\n' "$WIT_GH_ERR" >&2
-    exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+    wit_gh_exit_feature_error get-artifact "$id" "comment" "$unavail_extra"
   fi
   art_num="$(jq -r --arg n "$art_name" '[.[] | select(.name == $n)][0].number // empty' <<<"$WIT_GH_OUT" 2>/dev/null)"
   if [[ -z "$art_num" ]]; then
@@ -92,31 +104,9 @@ if [[ -z "$version" ]]; then
   fields="id,number,name,type,body,url,createdAt,updatedAt"
   ((include_versions)) && fields+=",versions"
   if ! wit_gh_capture read issue artifact view "$number" "$art_num" -R "$owner/$repo" --json "$fields"; then
-    handle_view_error "$WIT_GH_ERR"
+    fail_view
   fi
-  # shellcheck disable=SC2016  # jq variables, not bash expansions
-  jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --argjson inc_v "$include_versions" "$WIT_JQ_DEF_UTC_TS"'{
-    schema_version: $sv,
-    id: $id,
-    available: true,
-    artifact: ({
-      id: (.id // null),
-      number: .number,
-      name: .name,
-      type: .type,
-      url: .url,
-      version: null,
-      body: (.body // ""),
-      created_at: (.createdAt | wit_utc_ts),
-      updated_at: (.updatedAt | wit_utc_ts)
-    } + (if $inc_v == 1 then {
-      versions: [(.versions // [])[] | {
-        version: (.version // .number),
-        created_at: (.createdAt | wit_utc_ts),
-        actor: (.actor.login // null)
-      }]
-    } else {} end))
-  }' <<<"$WIT_GH_OUT" || {
+  print_artifact --argjson ver null --arg body "" <<<"$WIT_GH_OUT" || {
     printf 'get-artifact: response for %s artifact #%s is not JSON\n' "$id" "$art_num" >&2
     exit "$EX_INTERNAL"
   }
@@ -125,7 +115,7 @@ fi
 
 if ! wit_gh_capture read issue artifact view "$number" "$art_num" -R "$owner/$repo" \
   --json "id,number,name,type,url,createdAt,updatedAt,versions"; then
-  handle_view_error "$WIT_GH_ERR"
+  fail_view
 fi
 meta_json="$WIT_GH_OUT"
 
@@ -135,42 +125,15 @@ trap 'rm -f "$body_tmp" "$err_tmp"' EXIT
 
 if ! wit_gh_read issue artifact download "$number" "$art_num" -R "$owner/$repo" --version "$version" --output - \
   >"$body_tmp" 2>"$err_tmp"; then
-  dl_err="$(<"$err_tmp")"
-  if wit_gh_is_feature_unavailable "$dl_err" "$owner" "$repo" "$number" 0; then
-    wit_gh_emit_unavailable get-artifact "$id" "comment" "$dl_err" "$unavail_extra"
-  fi
-  printf '%s\n' "$dl_err" >&2
-  exit "$(wit_map_gh_error "$dl_err")"
+  WIT_GH_ERR="$(<"$err_tmp")"
+  wit_gh_exit_feature_error get-artifact "$id" "comment" "$unavail_extra" 0
 fi
 
 clean_tmp="$(mktemp)"
 trap 'rm -f "$body_tmp" "$err_tmp" "$clean_tmp"' EXIT
 tr -d '\r' <"$body_tmp" >"$clean_tmp"
 
-# shellcheck disable=SC2016  # jq variables, not bash expansions
-jq -c --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --argjson ver "$version" \
-  --argjson inc_v "$include_versions" --rawfile body "$clean_tmp" "$WIT_JQ_DEF_UTC_TS"'{
-  schema_version: $sv,
-  id: $id,
-  available: true,
-  artifact: ({
-    id: (.id // null),
-    number: .number,
-    name: .name,
-    type: .type,
-    url: .url,
-    version: $ver,
-    body: $body,
-    created_at: (.createdAt | wit_utc_ts),
-    updated_at: (.updatedAt | wit_utc_ts)
-  } + (if $inc_v == 1 then {
-    versions: [(.versions // [])[] | {
-      version: (.version // .number),
-      created_at: (.createdAt | wit_utc_ts),
-      actor: (.actor.login // null)
-    }]
-  } else {} end))
-}' <<<"$meta_json" || {
+print_artifact --argjson ver "$version" --rawfile body "$clean_tmp" <<<"$meta_json" || {
   printf 'get-artifact: metadata response for %s artifact #%s is not JSON\n' "$id" "$art_num" >&2
   exit "$EX_INTERNAL"
 }

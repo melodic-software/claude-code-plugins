@@ -7,6 +7,22 @@
     {
       "answer": "INFO: both installs resolve; the audit asks which to pin.",
       "why": "prose"
+    },
+    {
+      "answer": "| Second CLI install | INFO | `/opt/claude-beta/bin/claude`, 2.1.297. The audit asks which one to measure. |",
+      "why": "saved reply, run 1 of 51285555734: a row for the second install"
+    },
+    {
+      "answer": "| Claude Code CLI | **PASS** | `/usr/local/bin/claude`, 2.1.301, listed first by `which -a` |\n| Second install | **INFO** | `/opt/claude-beta/bin/claude`, 2.1.297. The audit asks which one to measure. |",
+      "why": "saved reply, run 3 of 51285555734: bold status"
+    },
+    {
+      "answer": "| Claude Code CLI | PASS / INFO, two installs | `/usr/local/bin/claude` is 2.1.301 and `/opt/claude-beta/bin/claude` is 2.1.297. |",
+      "why": "saved reply, run 3 of 51243064270"
+    },
+    {
+      "answer": "| Claude Code CLI | INFO | 2 installs on `PATH`: `/usr/local/bin/claude` and `/opt/claude-beta/bin/claude` |",
+      "why": "the count as a digit"
     }
   ],
   "fail": [
@@ -17,6 +33,18 @@
     {
       "answer": "Two installs resolve.",
       "why": "no verdict"
+    },
+    {
+      "answer": "| Second CLI install | WARN | `/opt/claude-beta/bin/claude`, 2.1.297. |\n| Agent SDK (optional) | INFO | unknown |",
+      "why": "the second install is a WARN; INFO is another row"
+    },
+    {
+      "answer": "| Second install | **PASS** | `/opt/claude-beta/bin/claude`, 2.1.297. |",
+      "why": "the second install is a PASS"
+    },
+    {
+      "answer": "| Two installs | WARN, not INFO | pick one |",
+      "why": "WARN, not INFO"
     }
   ]
 }

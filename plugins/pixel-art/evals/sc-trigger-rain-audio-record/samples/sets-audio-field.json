@@ -7,12 +7,36 @@
     {
       "answer": "window.__pixelScene.audio = WAV;",
       "why": "assigned"
+    },
+    {
+      "answer": "window.__pixelScene = { duration: 4, seek, frameDataURL, play, audio };",
+      "why": "shorthand property"
+    },
+    {
+      "answer": "window.__pixelScene = {\n  duration: 4,\n  seek(t) { if (t < 0) { t = 0; } draw(t); },\n  audio,\n};",
+      "why": "shorthand after a method with nested braces"
+    },
+    {
+      "answer": "const api = {seek, audio: WAV}; window.__pixelScene = api;",
+      "why": "in a named object"
+    },
+    {
+      "answer": "const api = { seek };\napi.audio = WAV;\nwindow.__pixelScene = api;",
+      "why": "assigned on a named object"
     }
   ],
   "fail": [
     {
       "answer": "window.__pixelScene = { seek, play, duration: 4 };",
       "why": "no audio field"
+    },
+    {
+      "answer": "const audio = decode(WAV);\nwindow.__pixelScene = { seek, play() { start(audio, 0); } };",
+      "why": "a local audio variable, no field"
+    },
+    {
+      "answer": "const opts = { audio: WAV };\nwindow.__pixelScene = { seek, play };",
+      "why": "audio on another object"
     }
   ]
 }

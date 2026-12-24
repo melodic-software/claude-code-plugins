@@ -69,7 +69,6 @@ has_walk_a() { [[ "$1" == "$WORK/walk/a" ]]; }
 hook::walk_up_to hit "$WORK/walk/a/b" "$WORK/walk" has_walk_a
 if [[ "$hit" == "$WORK/walk/a" ]]; then ok "walk_up_to stops at predicate match"; else fail "walk_up_to: $hit"; fi
 
-# shellcheck disable=SC2030,SC2031
 norm_as() { (
   OSTYPE="$1"
   local __norm=""
@@ -101,7 +100,7 @@ else
 fi
 
 if (
-  # shellcheck disable=SC2030,SC2031
+  # shellcheck disable=SC2030 # false-positive: the change is meant to stay in the subshell
   export TMPDIR=/ TMP=/ TEMP=/
   hook::under_temp_root "$HOME/anywhere/at-all.py"
 ); then
@@ -111,65 +110,40 @@ else
 fi
 
 utr_stub() (
-  # shellcheck disable=SC2030,SC2031
+  # shellcheck disable=SC2030 # false-positive: the change is meant to stay in the subshell
   OSTYPE="$1"
   _utr_cand="$2"
-  # shellcheck disable=SC2329  # subshell-local stubs invoked by hook::under_temp_root
   hook::_temp_root_candidates() { _HOOK_TEMP_CANDS=("$_utr_cand"); }
-  # shellcheck disable=SC2329
   hook::_physical_cached_to() { printf -v "$1" '%s' "$2"; }
   hook::under_temp_root "$3"
 )
+utr_case() {
+  local want="$1" ostype="$2" cand="$3" target="$4" label="$5" got=out
+  utr_stub "$ostype" "$cand" "$target" && got=in
+  if [[ "$got" == "$want" ]]; then
+    ok "under_temp_root: $label"
+  else
+    fail "under_temp_root: $label: want '$target' $want, got $got"
+  fi
+}
 UTR_CAND="C:/Work/X/AppData/Local/Temp"
 for utr_t in /c/work/x/appdata/local/temp/f C:/work/x/appdata/local/temp/f \
   /C/Work/X/AppData/Local/Temp/ /c/work/x/appdata/local/temp; do
-  if utr_stub msys "$UTR_CAND" "$utr_t"; then
-    ok "under_temp_root: drive target '$utr_t' matches its temp candidate"
-  else
-    fail "under_temp_root: drive target '$utr_t' missed its temp candidate"
-  fi
+  utr_case in msys "$UTR_CAND" "$utr_t" "drive target '$utr_t' matches its temp candidate"
 done
 for utr_t in /c/work/x/appdata/local/tempevil/f C:/Work/x/AppData/Local/TempEvil/f \
   '/c/work/x~1/appdata/local/temp/f' //server/share/work/x/appdata/local/temp/f \
   /d/work/x/appdata/local/temp/f /c/work/x/appdata/local; do
-  if utr_stub msys "$UTR_CAND" "$utr_t"; then
-    fail "under_temp_root: '$utr_t' wrongly matched the temp candidate"
-  else
-    ok "under_temp_root: '$utr_t' is not under the temp candidate"
-  fi
+  utr_case out msys "$UTR_CAND" "$utr_t" "'$utr_t' is not under the temp candidate"
 done
-if utr_stub msys C:/tmp /c/tmpx; then
-  fail "under_temp_root: /c/tmpx wrongly matched a C:/tmp candidate"
-else
-  ok "under_temp_root: /c/tmpx is not under a C:/tmp candidate"
-fi
-if utr_stub msys C:/tmp /c/tmp/x; then
-  ok "under_temp_root: /c/tmp/x matches a C:/tmp candidate"
-else
-  fail "under_temp_root: /c/tmp/x missed a C:/tmp candidate"
-fi
-if utr_stub msys C:/ /c/anything/f; then
-  ok "under_temp_root: drive-root candidate contains a path on its drive"
-else
-  fail "under_temp_root: drive-root candidate missed a path on its drive"
-fi
-if utr_stub msys C:/ /d/anything; then
-  fail "under_temp_root: drive-root candidate matched another drive"
-else
-  ok "under_temp_root: drive-root candidate does not contain another drive"
-fi
-if utr_stub linux-gnu /tmp '/tmp\x'; then
-  fail "under_temp_root: POSIX target '/tmp\\x' folded into the /tmp candidate"
-else
-  ok "under_temp_root: POSIX target '/tmp\\x' is not folded under /tmp"
-fi
-if utr_stub linux-gnu /tmp /tmp/x; then
-  ok "under_temp_root: POSIX target /tmp/x matches the /tmp candidate"
-else
-  fail "under_temp_root: POSIX target /tmp/x missed the /tmp candidate"
-fi
+utr_case out msys C:/tmp /c/tmpx "/c/tmpx is not under a C:/tmp candidate"
+utr_case in msys C:/tmp /c/tmp/x "/c/tmp/x matches a C:/tmp candidate"
+utr_case in msys C:/ /c/anything/f "drive-root candidate contains a path on its drive"
+utr_case out msys C:/ /d/anything "drive-root candidate does not contain another drive"
+utr_case out linux-gnu /tmp '/tmp\x' "POSIX target '/tmp\\x' is not folded under /tmp"
+utr_case in linux-gnu /tmp /tmp/x "POSIX target /tmp/x matches the /tmp candidate"
 
-# shellcheck disable=SC2031
+# shellcheck disable=SC2031 # false-positive: the change is meant to stay in the subshell
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32 ]] &&
   command -v cygpath >/dev/null 2>&1 && [[ -d "${TEMP:-}" ]]; then
   utr_temp="$TEMP"
@@ -178,7 +152,7 @@ if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win
   utr_u=$(cygpath -u "$utr_long")
   utr_u="${utr_u,,}/probe/f"
   if (
-    # shellcheck disable=SC2030,SC2031
+    # shellcheck disable=SC2030 # false-positive: the change is meant to stay in the subshell
     export TMPDIR="" TMP="$utr_temp" TEMP="$utr_temp"
     hook::under_temp_root "$utr_u"
   ); then
@@ -224,7 +198,6 @@ TWEOF
       local ostype="$1"
       shift
       : >"$TW_DIR/log"
-      # shellcheck disable=SC2016
       env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" \
         TW_SHORT="$TW_DIR/short~1" TW_LONG="$TW_DIR/long" "$@" \
         PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
@@ -268,7 +241,6 @@ TWEOF
     tw_case "a Linux OSTYPE never calls cygpath" \
       "$TW_POSIX $TW_POSIX out 0" linux-gnu TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long"
     : >"$TW_DIR/log"
-    # shellcheck disable=SC2016
     tw_nodrive=$(env TMPDIR="$TW_DIR/posix" TMP="" TEMP="" TW_LOG="$TW_DIR/log" TW_FROM="$TW_DIR/posix" TW_TO="$TW_DIR/long" \
       PATH="$TW_DIR/bin:$PATH" "$BASH" -c '
       OSTYPE=msys
@@ -285,7 +257,7 @@ TWEOF
     ;;
 esac
 
-RRP_DIR="$(mktemp -d)"
+RRP_DIR="$WORK/rrp"
 mkdir -p "$RRP_DIR/nocyg" "$RRP_DIR/cyg"
 {
   printf '#!%s\n' "$BASH"
@@ -322,7 +294,6 @@ chmod +x "$RRP_DIR/cyg/cygpath"
 
 rrp_case() {
   local mode="$1" label="$2" file="$3" root="$4" want="$5" want_deg="$6" probe
-  # shellcheck disable=SC2031
   local bin="$mode" ostype="$OSTYPE"
   case "$mode" in
     cyg) ostype=msys ;;
@@ -333,7 +304,6 @@ rrp_case() {
     *) ;;
   esac
   probe=$(
-    # shellcheck disable=SC2016
     PATH="$RRP_DIR/$bin" "$BASH" -c '
       OSTYPE="$4"
       source "$1"
@@ -380,7 +350,6 @@ rrp_case cygposix "a POSIX backslash is a filename character, not a separator" '
 mkdir -p "$RRP_DIR/repo" "$RRP_DIR/temp"
 MSYS=winsymlinks:nativestrict ln -s "$RRP_DIR/repo" "$RRP_DIR/temp/to-repo"
 PHYS_PROBE=$(
-  # shellcheck disable=SC2016
   PATH="$RRP_DIR/cyg" "$BASH" -c '
     OSTYPE=msys
     source "$1"
@@ -396,7 +365,6 @@ if [[ "$PHYS_RC" == 1 && "$PHYS_FLAG" == 1 ]]; then
 else
   fail "physical_path_to msys cygpath-only: rc=$PHYS_RC flag=$PHYS_FLAG"
 fi
-rm -rf "$RRP_DIR"
 
 dirname_is() {
   local got=""
@@ -409,7 +377,7 @@ dirname_is c.md .
 dirname_is C:/repo/x.md C:/repo
 dirname_is /c/x.md /c
 
-WU_WORK="$(mktemp -d)"
+WU_WORK="$WORK/wu"
 mkdir -p "$WU_WORK/repo/a/b/c"
 : >"$WU_WORK/repo/MARK"
 : >"$WU_WORK/repo/a/MARK"
@@ -448,7 +416,6 @@ wu_case "predicate rc 2 stops without accepting" "$WU_WORK/repo/a/b/c" "$WU_WORK
 wu_case "unresolvable ceiling fails closed" "$WU_WORK/repo/a/b/c" "" wu_mark_here first "" 1
 wu_case "empty start fails closed" "" "$WU_WORK/repo" wu_mark_here first "" 1
 wu_calls=""
-# shellcheck disable=SC2034
 wu_hit=""
 hook::walk_up_to wu_hit "$WU_WORK/repo/a/b/c" "$WU_WORK/repo" wu_never first
 if [[ "$wu_calls" != *"$WU_WORK"$'\n'* ]] && [[ "$wu_calls" == *"$WU_WORK/repo"$'\n'* ]]; then
@@ -457,16 +424,14 @@ else
   fail "walk_up_to ceiling bound: ${wu_calls//$'\n'/ }"
 fi
 wu_calls=""
-# shellcheck disable=SC2034
 wu_hit=""
 hook::walk_up_to wu_hit "$WU_WORK/repo/a" "" wu_never first
 if [[ -z "$wu_calls" ]]; then ok "walk_up_to: unresolvable ceiling walks nowhere"; else fail "walk_up_to: ${wu_calls//$'\n'/ }"; fi
 wu_calls=""
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # false-positive: the sourced library sets and reads it by name
 wu_hit=""
 hook::walk_up_to wu_hit . "$WU_WORK/repo" wu_never first
 if [[ "$wu_calls" == "."$'\n' ]]; then ok "walk_up_to: start of . asks once"; else fail "walk_up_to .: ${wu_calls//$'\n'/ }"; fi
-rm -rf "$WU_WORK"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

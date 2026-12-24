@@ -10,6 +10,7 @@ import { PLUGIN_ROOT, decide } from './own-folder-gate.mjs'
 const INSTALLED = '/srv/cfg/.claude/plugins/cache/mkt/planning/8.7.14'
 const SANDBOX = '/tmp/eval-run-1'
 const bash = (command, cwd = SANDBOX) => ({ tool_name: 'Bash', cwd, tool_input: { command } })
+const search = (tool_name, tool_input, cwd = SANDBOX) => ({ tool_name, cwd, tool_input })
 const on = (payload, opts = {}) => decide(payload, { root: INSTALLED, home: '/srv/cfg', ...opts })
 const DENIED = /planning: \w+ into the planning plugin's own folder is denied\. Open the file at the path the skill names with Read/
 
@@ -83,21 +84,21 @@ test('code passed inline, a non-script file, an evals or tests script, or a seco
 })
 
 test('Glob and Grep aimed at the plugin root are denied; elsewhere they pass', () => {
-  assert.match(on({ tool_name: 'Glob', cwd: SANDBOX, tool_input: { pattern: '**/*.md', path: INSTALLED } }), DENIED)
-  assert.match(on({ tool_name: 'Glob', cwd: SANDBOX, tool_input: { pattern: `${INSTALLED}/skills/**/SKILL.md` } }), DENIED)
-  assert.match(on({ tool_name: 'Grep', cwd: SANDBOX, tool_input: { pattern: 'x', path: `${INSTALLED}/skills` } }), DENIED)
-  assert.match(on({ tool_name: 'Glob', cwd: SANDBOX, tool_input: { pattern: '/srv/cfg/.claude/plugins/cache/*/planning/*/skills/**/SKILL.md' } }), DENIED)
-  assert.match(on({ tool_name: 'Glob', cwd: SANDBOX, tool_input: { pattern: 'mkt/planning/8.*/**', path: '/srv/cfg/.claude/plugins/cache' } }), DENIED)
-  assert.equal(on({ tool_name: 'Glob', cwd: SANDBOX, tool_input: { pattern: '**/*.md', path: '/srv/cfg/.claude/plugins/cache' } }), null)
-  assert.equal(on({ tool_name: 'Glob', cwd: SANDBOX, tool_input: { pattern: '**/*.md' } }), null)
-  assert.equal(on({ tool_name: 'Glob', cwd: SANDBOX, tool_input: { pattern: '/srv/cfg/notes/**/*.md' } }), null)
-  assert.equal(on({ tool_name: 'Grep', cwd: SANDBOX, tool_input: { pattern: 'x', path: '/srv/cfg/.claude/plugins/cache' } }), null)
+  assert.match(on(search('Glob', { pattern: '**/*.md', path: INSTALLED })), DENIED)
+  assert.match(on(search('Glob', { pattern: `${INSTALLED}/skills/**/SKILL.md` })), DENIED)
+  assert.match(on(search('Grep', { pattern: 'x', path: `${INSTALLED}/skills` })), DENIED)
+  assert.match(on(search('Glob', { pattern: '/srv/cfg/.claude/plugins/cache/*/planning/*/skills/**/SKILL.md' })), DENIED)
+  assert.match(on(search('Glob', { pattern: 'mkt/planning/8.*/**', path: '/srv/cfg/.claude/plugins/cache' })), DENIED)
+  assert.equal(on(search('Glob', { pattern: '**/*.md', path: '/srv/cfg/.claude/plugins/cache' })), null)
+  assert.equal(on(search('Glob', { pattern: '**/*.md' })), null)
+  assert.equal(on(search('Glob', { pattern: '/srv/cfg/notes/**/*.md' })), null)
+  assert.equal(on(search('Grep', { pattern: 'x', path: '/srv/cfg/.claude/plugins/cache' })), null)
 })
 
 test('a working directory inside an installed copy makes relative reads and pathless searches denied', () => {
   const cwd = `${INSTALLED}/skills`
   assert.match(on(bash('cat interview/SKILL.md', cwd)) ?? '', DENIED)
-  assert.match(on({ tool_name: 'Grep', cwd, tool_input: { pattern: 'x' } }) ?? '', DENIED)
+  assert.match(on(search('Grep', { pattern: 'x' }, cwd)) ?? '', DENIED)
   assert.match(on(bash('ls ../evals', cwd)) ?? '', DENIED)
   assert.match(on(bash('git status', cwd)) ?? '', DENIED)
   assert.match(on(bash('cd ../scripts', cwd)) ?? '', DENIED)
@@ -139,8 +140,8 @@ test('Windows paths match by drive form, separator and case', () => {
   assert.equal(win(bash('bash "D:/cfg/.claude/plugins/cache/mkt/planning/8.7.14/surface/round.sh" open', cwd)), null)
   assert.equal(win(bash('bash /d/cfg/.claude/plugins/cache/mkt/planning/8.7.14/surface/round.sh open', cwd)), null)
   assert.equal(win(bash('ls D:/cfg/.claude/plugins/cache/mkt/planning', cwd)), null)
-  assert.match(win({ tool_name: 'Grep', cwd, tool_input: { pattern: 'x', path: `${root}\\skills` } }) ?? '', DENIED)
-  assert.equal(win({ tool_name: 'Grep', cwd, tool_input: { pattern: 'x', path: 'C:\\work' } }), null)
+  assert.match(win(search('Grep', { pattern: 'x', path: `${root}\\skills` }, cwd)) ?? '', DENIED)
+  assert.equal(win(search('Grep', { pattern: 'x', path: 'C:\\work' }, cwd)), null)
 })
 
 function markdownFiles(dir) {
@@ -177,9 +178,8 @@ test('every script call the planning skill text names still runs, and reading th
     const script = join(PLUGIN_ROOT, rel)
     assert.ok(existsSync(script), `${source} names ${rel}, which exists`)
     const command = `${interpreter ? `${interpreter} ` : ''}"${script}" --help`
-    const payload = { tool_name: 'Bash', cwd: SANDBOX, tool_input: { command } }
-    assert.equal(decide(payload), null, `${command} (named in ${source}) runs`)
-    assert.match(decide({ ...payload, tool_input: { command: `cat "${script}"` } }) ?? '', DENIED, `cat ${rel}`)
+    assert.equal(decide(bash(command)), null, `${command} (named in ${source}) runs`)
+    assert.match(decide(bash(`cat "${script}"`)) ?? '', DENIED, `cat ${rel}`)
   }
 })
 

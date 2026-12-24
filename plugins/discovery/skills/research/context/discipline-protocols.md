@@ -107,7 +107,7 @@ Prefer: the vendor's own `/docs` subdomain, GitHub source code, RFCs, language s
 
 If a required tool category is unavailable this session (no synthesis MCP server, no web access), don't lower the bar. Substitute and document:
 
-- Lost synthesis tool → substitute WebSearch + WebFetch + `gh api` for equivalent coverage. WebFetch only finds which page to read; read the page itself by the [fetch-route rungs](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#the-rungs). For a docs page that is `<plugin-root>/scripts/fetch-docs.sh --cache`
+- Lost synthesis tool → substitute WebSearch + WebFetch + `gh api` for equivalent coverage. WebFetch only finds which page to read; read the page itself by the [fetch-route rungs](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/official-docs.md#reading-a-page). For a docs page that is `<plugin-root>/scripts/fetch-docs.sh --cache`
 - Lost web access → flag the topic as `verification: incomplete — offline session`; do not edit code based on Tier 3 recall
 - Document the gap in RESEARCH.md's `Gaps` section: which tool was unavailable, what alternative was used, residual risk
 

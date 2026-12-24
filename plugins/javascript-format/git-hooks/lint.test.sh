@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/javascript-format/git-hooks/entries.json plugins/javascript-format/git-hooks/adapters.sh
 # test-scope: plugins/javascript-format/lib/git-hooks/check-lib.sh plugins/javascript-format/lib/git-hooks/resolve-tool.sh
-# shellcheck disable=SC2016 # record commands are literal text
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT BIOME_CONFIG_PATH
 
@@ -9,46 +8,14 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/lint.sh"
 REAL_BIOME="${BIOME_TEST_BIN:-$(command -v biome)}"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 REAL_HOME="$HOME"
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1 HOME="$WORK/home"
 mkdir -p "$HOME"
 
-PASS=0
-FAIL=0
-expect() {
-  if [[ "$2" == "$3" ]]; then
-    echo "ok: $1"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $1: want [$2] got [$3]" >&2
-    FAIL=$((FAIL + 1))
-  fi
-}
-
-n=0
-new_repo() {
-  n=$((n + 1))
-  REPO="$WORK/r$n"
-  git init -q -b main "$REPO"
-  git -C "$REPO" config user.name t
-  git -C "$REPO" config user.email t@example.invalid
-  local cfg='{}'
-  [[ -z "${1:-}" ]] || cfg="$1"
-  if [[ "$cfg" != NONE ]]; then
-    printf '%s\n' "$cfg" >"$REPO/biome.json"
-  fi
-  printf 'export const seed = 1;\n' >"$REPO/seed.ts"
-  git -C "$REPO" add -A
-  git -C "$REPO" commit -q -m seed --no-verify
-}
-record() {
-  mkdir -p "$REPO/.claude/ecosystems"
-  printf '%s\n' "$1" >"$REPO/.claude/ecosystems/typescript.yaml"
-  git -C "$REPO" add .claude/ecosystems/typescript.yaml
-  git -C "$REPO" commit -q -m record --no-verify
-}
+# shellcheck source=javascript-format-test-helpers.sh
+source "$HERE/javascript-format-test-helpers.sh"
 
 BIN="$WORK/bin"
 mkdir -p "$BIN"
@@ -59,26 +26,16 @@ exit 1
 EOF
 chmod +x "$BIN/stublint"
 
-check() {
-  local repo="$1" out rc
-  shift
-  out="$(cd "$repo" && PATH="$BIN:$PATH" bash "$CHECK" "$@" 2>"$WORK/stderr")"
-  rc=$?
-  printf '%s|%s|%s' "$rc" "$out" "$(cat "$WORK/stderr")"
-}
-
 HINT='javascript-format: fix the findings biome reported above.'
 UNUSED='lint/correctness/noUnusedVariables: This variable unusedVar is unused.'
 
 if [[ -z "$REAL_BIOME" ]]; then
   echo "SKIP: biome not on PATH and BIOME_TEST_BIN unset -- the Biome adapter tests skipped"
 else
-  printf '#!/bin/sh\nHOME="%s" PATH="%s" exec "%s" "$@"\n' "$REAL_HOME" "$PATH" "$REAL_BIOME" >"$BIN/biome"
-  chmod +x "$BIN/biome"
+  write_biome_wrapper
 
   new_repo
-  printf 'export const seed = 1;\n\nconst unusedVar = 1;\n' >"$REPO/seed.ts"
-  git -C "$REPO" add seed.ts
+  stage seed.ts 'export const seed = 1;\n\nconst unusedVar = 1;\n'
   expect "a finding on an added line blocks, naming that line without Biome's severity mark" "1||seed.ts:3: $UNUSED
 $HINT" "$(check "$REPO")"
 
@@ -109,21 +66,18 @@ $HINT" "$(check "$REPO")"
 $HINT" "$(check "$REPO")"
 
   new_repo
-  printf 'let x=1\nimport { b } from "./b";\nimport { a } from "./a";\nexport { a, b, x };\n' >"$REPO/a.ts"
-  git -C "$REPO" add a.ts
+  stage a.ts 'let x=1\nimport { b } from "./b";\nimport { a } from "./a";\nexport { a, b, x };\n'
   check "$REPO" >/dev/null
   expect "lint rewrites nothing: no fix, no format, no import sort" "$(printf 'let x=1\nimport { b } from "./b";\nimport { a } from "./a";\nexport { a, b, x };')" "$(cat "$REPO/a.ts")"
   expect "lint stages nothing new" "let x=1" "$(git -C "$REPO" show :a.ts | head -1)"
 
   new_repo
-  printf 'export const a = 1;\n' >"$REPO/a.ts"
-  git -C "$REPO" add a.ts
+  stage a.ts 'export const a = 1;\n'
   printf 'export const a = 1;\nexport const b = 2;\n' >"$REPO/a.ts"
   expect "a partly staged file is refused: lint reads the work tree" "1||a.ts: partly staged; lint checks the work tree, so stage it fully, then commit" "$(check "$REPO")"
 
   new_repo
-  printf 'export const a = 1;\n' >"$REPO/a.ts"
-  git -C "$REPO" add a.ts
+  stage a.ts 'export const a = 1;\n'
   printf '{ "linter": { "enabled": false } }\n' >"$REPO/biome.json"
   expect "a Biome config edited after staging refuses the commit" "1||biome.json: config differs between the index and the work tree; stage it or restore it, then commit" "$(check "$REPO")"
 
@@ -137,9 +91,7 @@ $HINT" "$(check "$REPO")"
 $HINT" "$(check "$REPO")"
   expect "staged then deleted: the file is not recreated" "no" "$([[ -e "$REPO/pkg/sub/gone.ts" ]] && echo yes || echo no)"
   git -C "$REPO" rm -q --cached pkg/sub/gone.ts
-  mkdir -p "$REPO/gen"
-  printf 'const unusedVar = 1;\n' >"$REPO/gen/g.ts"
-  git -C "$REPO" add gen/g.ts
+  stage gen/g.ts 'const unusedVar = 1;\n'
   rm -r "$REPO/gen"
   expect "staged then deleted: the config's includes still hold" "0||" "$(check "$REPO")"
   git -C "$REPO" rm -q --cached gen/g.ts
@@ -155,30 +107,36 @@ $HINT" "$(check "$REPO")"
   expect "staged then deleted: with vcs.useIgnoreFile the .gitignore holds and the rest is checked" "1||kept.ts:1: $UNUSED
 $HINT" "$(check "$REPO")"
   git -C "$REPO" rm -q --cached vendor/v.ts kept.ts
+  mkdir -p "$REPO/shared"
+  printf '{ "root": false }\n' >"$REPO/strict.json"
+  printf '{ "root": false, "extends": ["../strict.json"] }\n' >"$REPO/shared/biome.json"
+  printf '{\n  "extends": [\n    "./shared/biome.json"\n  ]\n}\n' >"$REPO/biome.json"
+  printf 'const unusedVar = 1;\n' >"$REPO/gone.ts"
+  git -C "$REPO" add shared strict.json biome.json gone.ts
+  rm "$REPO/gone.ts"
+  expect "staged then deleted: files that the config extends are found" "1||gone.ts:1: $UNUSED
+$HINT" "$(check "$REPO")"
+  git -C "$REPO" rm -q --cached gone.ts
   ln -s missing.ts "$REPO/link.ts"
   git -C "$REPO" add link.ts
   rm "$REPO/link.ts"
   expect "staged then deleted: a staged symlink is not checked" "0||" "$(check "$REPO")"
 
   new_repo
-  printf 'const unusedVar = 1;\n' >"$REPO/seed.ts"
-  git -C "$REPO" add seed.ts
+  stage seed.ts 'const unusedVar = 1;\n'
   git -C "$REPO" commit -q -m old --no-verify
-  printf 'const unusedVar = 1;\n\nexport const ok = 2;\n' >"$REPO/seed.ts"
-  git -C "$REPO" add seed.ts
+  stage seed.ts 'const unusedVar = 1;\n\nexport const ok = 2;\n'
   expect "a finding on a line the commit did not add does not block" "0||" "$(check "$REPO")"
 
   new_repo
-  printf 'const = ;\n' >"$REPO/seed.ts"
-  git -C "$REPO" add seed.ts
+  stage seed.ts 'const = ;\n'
   out="$(check "$REPO")"
   expect "a file that does not parse blocks the commit" "1" "${out%%|*}"
   first="${out#1||}"
   expect "the parse error names its line" "seed.ts:1: parse: Expected an identifier, an array pattern, or an object pattern but instead found '='." "${first%%$'\n'*}"
 
   new_repo '{ not json'
-  printf 'export const a = 1;\n' >"$REPO/a.ts"
-  git -C "$REPO" add a.ts
+  stage a.ts 'export const a = 1;\n'
   out="$(check "$REPO")"
   expect "a config Biome cannot read fails closed: its parse lines are not findings" "1" "${out%%|*}"
   first="${out#1||}"
@@ -198,15 +156,13 @@ $HINT" "$(check "$REPO" --worktree)"
   expect "--worktree: no uncommitted change passes" "0||" "$(check "$REPO" --worktree)"
 
   new_repo NONE
-  printf 'const unusedVar = 1;\n' >"$REPO/a.ts"
-  git -C "$REPO" add a.ts
+  stage a.ts 'const unusedVar = 1;\n'
   expect "no Biome config and no record: nothing runs and the entry passes" "0||" "$(check "$REPO")"
 
   new_repo
   record 'globs: ["*.ts"]
 lint-cmd: "stublint <files>"'
-  printf 'export const a = 1;\nexport const b = 2;\n' >"$REPO/a.ts"
-  git -C "$REPO" add a.ts
+  stage a.ts 'export const a = 1;\nexport const b = 2;\n'
   expect "with a record and a Biome config, Biome lints and the record's linter never runs" "0||" "$(check "$REPO")"
 fi
 
@@ -215,8 +171,7 @@ CRASH="$WORK/crash"
 mkdir -p "$CRASH"
 printf '#!/bin/sh\necho "biome: config error" >&2\nexit 2\n' >"$CRASH/biome"
 chmod +x "$CRASH/biome"
-printf 'export const a = 1;\n' >"$REPO/a.ts"
-git -C "$REPO" add a.ts
+stage a.ts 'export const a = 1;\n'
 out="$(cd "$REPO" && PATH="$CRASH:$PATH" bash "$CHECK" 2>&1)"
 expect "the adapter's linter exiting non-zero with no parseable finding fails closed, showing its output" "1|javascript-format: biome exited 2 and reported no <path>:<line> finding, so the change was not checked:
 biome: biome: config error" "$?|$out"
@@ -224,8 +179,7 @@ biome: biome: config error" "$?|$out"
 new_repo NONE
 record 'globs: ["*.ts"]
 lint-cmd: "stublint <files>"'
-printf 'export const a = 1;\n' >"$REPO/a.ts"
-git -C "$REPO" add a.ts
+stage a.ts 'export const a = 1;\n'
 expect "a record with no Biome config runs nothing at commit" "0||" "$(check "$REPO")"
 
 echo "lint: $PASS passed, $FAIL failed"

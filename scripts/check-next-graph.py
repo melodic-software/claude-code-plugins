@@ -1,45 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a skill's `## Next` drifts from the workflow stage map.
 
-The stage map, plugins/session-flow/skills/workflow/reference/stages.yaml, holds
-the ladder as data: stage order, optional and conditional flags, the entry skill
-per stage, and the declared loop-backs and skips. This gate holds every skill
-with a `metadata: workflow-stage:` to it.
-
-WHAT FIRES:
-
-  * unresolved: a `/plugin:skill` token in any skill's `## Next` names no
-    plugins/<plugin>/skills/<skill>/SKILL.md;
-  * stage-entry: a `## Next` bullet written `the <stage> stage (/plugin:skill)`
-    names a skill other than the map's entry skill for that stage, or a stage
-    the map does not hold or gives no entry skill;
-  * unstaged: a skill's workflow-stage is neither a ladder stage, an alias, nor
-    an off-ladder value;
-  * loop-back: a `## Next` successor sits on an earlier ladder stage and no
-    `loop-backs` declaration covers the edge;
-  * stage-skip: a successor sits more than one stage ahead, a stage in between
-    carries no flag, and no `skips` declaration covers the edge;
-  * entry skills: the map names a skill that does not exist (stale-entry),
-    whose workflow-stage is another stage (entry-stage), that has no `## Next`
-    and no `terminal:` reason (no-next), or that no skill's `## Next` names and
-    has no `inbound:` reason (orphan);
-  * stale-declaration: a loop-back or skip names a stage or skill that does not
-    exist;
-  * map-drift: the map's stage names differ from the numbered stage headings of
-    plugins/session-flow/skills/workflow/context/steps.md.
-
-A declaration's `from` and `to` each match a stage id or a plugin:skill, and
-`from: any` matches every source. An off-ladder stage (`anytime`, `operator`, `session`, `pr`) imposes no order.
-
---fix rewrites, in place, each stage bullet's token to the map's entry skill,
-and, with --renames FILE (lines of `plugin:old plugin:new`), each renamed token
-in `## Next` and `## Related`; then it checks.
-
-Usage:
-
-    scripts/check-next-graph.py [--root DIR] [--fix] [--renames FILE]
-
-Exit codes: 0 clean, 1 findings (on stderr), 2 could not run.
+Exit codes: 0 clean; 1 findings, on stderr; 2 could not run.
 """
 
 from __future__ import annotations
@@ -49,9 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-# `from __future__ import annotations` needs Python 3.7:
-# https://docs.python.org/3/library/__future__.html
-MIN_PYTHON = (3, 7)
+MIN_PYTHON = (3, 12)
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 STAGE_MAP = "plugins/session-flow/skills/workflow/reference/stages.yaml"
@@ -70,12 +30,7 @@ ANY = "any"
 
 
 class SetupError(Exception):
-    """The gate could not run; exit 2."""
-
-
-def skill_path(root: Path, name: str) -> Path:
-    plugin, skill = name.split(":", 1)
-    return root / "plugins" / plugin / "skills" / skill / "SKILL.md"
+    pass
 
 
 def frontmatter_stage(text: str) -> str | None:
@@ -92,16 +47,15 @@ def frontmatter_stage(text: str) -> str | None:
 
 
 def section_span(lines: list[str], heading: str) -> tuple[int, int] | None:
-    """Line range of the body under `## <heading>`, skipping fenced blocks."""
     start = None
     fence = None
     for number, line in enumerate(lines):
         opener = FENCE.match(line)
         if opener:
-            marker = opener.group(1)[0]
+            run = opener.group(1)
             if fence is None:
-                fence = marker
-            elif fence == marker:
+                fence = run
+            elif run.startswith(fence) and not line[opener.end() :].strip():
                 fence = None
             continue
         if fence is None and line.startswith("## "):
@@ -116,13 +70,6 @@ def next_section(text: str) -> str | None:
     lines = text.splitlines()
     span = section_span(lines, "Next")
     return None if span is None else "\n".join(lines[span[0] : span[1]])
-
-
-def next_targets(text: str) -> list[str]:
-    section = next_section(text)
-    if section is None:
-        return []
-    return [f"{m.group(1)}:{m.group(2)}" for m in TOKEN.finditer(section)]
 
 
 class StageMap:
@@ -194,6 +141,10 @@ class StageMap:
         word = self.aliases.get(stage, stage)
         return self.ladder.index(word) if word in self.ladder else None
 
+    def entry_for(self, word: str) -> tuple[str | None, str | None]:
+        sid = self.names.get(word) or self.names.get(self.aliases.get(word, ""))
+        return sid, self.entries.get(sid or "")
+
     def known(self, stage: str) -> bool:
         return self.index(stage) is not None or stage in self.off_ladder
 
@@ -237,11 +188,8 @@ def declared(
 def _check_stage_entries(rel: str, section: str, stage_map: StageMap) -> list[str]:
     findings: list[str] = []
     for match in STAGE_TARGET.finditer(section):
-        word, target = match.group(1).lower(), match.group(2)
-        sid = stage_map.names.get(word) or stage_map.names.get(
-            stage_map.aliases.get(word, "")
-        )
-        entry = stage_map.entries.get(sid or "")
+        target = match.group(2)
+        sid, entry = stage_map.entry_for(match.group(1).lower())
         if entry is None:
             findings.append(
                 f"stage-entry: {rel} '## Next' routes to 'the {match.group(1)} stage', "
@@ -298,9 +246,9 @@ def _check_stage_transitions(
 
 
 def _check_map_entries(
-    root: Path,
     stage_map: StageMap,
     stages: dict[str, str | None],
+    with_next: set[str],
     inbound: dict[str, int],
 ) -> list[str]:
     findings: list[str] = []
@@ -315,9 +263,7 @@ def _check_map_entries(
                 f"entry-stage: /{entry} enters the {sid} stage, but its workflow-stage is "
                 f"'{stages[entry] or ''}'"
             )
-        if next_section(
-            skill_path(root, entry).read_text(encoding="utf-8")
-        ) is None and (sid not in stage_map.terminal):
+        if entry not in with_next and sid not in stage_map.terminal:
             findings.append(
                 f"no-next: /{entry} has no '## Next' section and {STAGE_MAP} gives the {sid} "
                 f"stage no terminal reason"
@@ -340,17 +286,21 @@ def check(root: Path) -> list[str]:
             f"map-drift: {STAGE_MAP} names the stages {stage_map.titles}, but {STEPS} numbers {names}"
         )
 
-    stages: dict[str, str | None] = {}
-    inbound: dict[str, int] = {}
+    skills: list[tuple[str, str, str]] = []
     for skill_md in sorted((root / "plugins").glob("*/skills/*/SKILL.md")):
         name = f"{skill_md.parts[-4]}:{skill_md.parts[-2]}"
-        stages[name] = frontmatter_stage(skill_md.read_text(encoding="utf-8"))
-
-    for skill_md in sorted((root / "plugins").glob("*/skills/*/SKILL.md")):
-        text = skill_md.read_text(encoding="utf-8")
         rel = skill_md.relative_to(root).as_posix()
-        name = f"{skill_md.parts[-4]}:{skill_md.parts[-2]}"
-        section = next_section(text) or ""
+        skills.append((name, rel, skill_md.read_text(encoding="utf-8")))
+    stages = {name: frontmatter_stage(text) for name, _, text in skills}
+
+    inbound: dict[str, int] = {}
+    with_next: set[str] = set()
+    for name, rel, text in skills:
+        section = next_section(text)
+        if section is None:
+            section = ""
+        else:
+            with_next.add(name)
         targets = [f"{m.group(1)}:{m.group(2)}" for m in TOKEN.finditer(section)]
 
         for target in dict.fromkeys(targets):
@@ -366,7 +316,7 @@ def check(root: Path) -> list[str]:
             _check_stage_transitions(name, stages[name], targets, stages, stage_map)
         )
 
-    findings.extend(_check_map_entries(root, stage_map, stages, inbound))
+    findings.extend(_check_map_entries(stage_map, stages, with_next, inbound))
 
     for key, edges in (
         ("loop-backs", stage_map.loop_backs),
@@ -405,11 +355,7 @@ def fix(root: Path, renames: dict[str, str]) -> list[str]:
     stage_map = read_map(root)
 
     def stage_token(match: re.Match) -> str:
-        word = match.group(1).lower()
-        sid = stage_map.names.get(word) or stage_map.names.get(
-            stage_map.aliases.get(word, "")
-        )
-        entry = stage_map.entries.get(sid or "")
+        _, entry = stage_map.entry_for(match.group(1).lower())
         if entry is None:
             return match.group(0)
         return match.group(0)[: match.start(2) - match.start(0)] + entry

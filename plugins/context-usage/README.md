@@ -199,7 +199,7 @@ come. For the lifetime rules and the settings that change them, see
 ### Telemetry
 
 With `HOOK_TELEMETRY_SINK` set, the module sends envelopes per the
-[hook-telemetry convention](../../docs/contracts/hook-telemetry/README.md) to the sink,
+[hook-telemetry convention](../../lib/references/hook-telemetry.md) to the sink,
 fire-and-forget, and only on fires that act:
 
 - `zone-crossing-inject`, status `ok`, for each fire that sends lines, with `hook_event`
@@ -212,18 +212,19 @@ is joined onto the session's project root. Unset, nothing is sent.
 
 ### Snapshot writes
 
-The module writes `~/.claude/context-usage/context/<session_id>.json` in the
+The module writes `~/.claude/context-usage/context/<session_id>.json`, one file per session, in the
 [reader contract](reference/reader-contract.md)'s shape in process through `$.fs` (temp file +
-`$.fs.rename`, lock via `$.fs.write(..., { ifVersion: 0 })`), which replaces it atomically, keeps
+`$.fs.rename`, with a brief retry for the Windows rename-over-open-target case, lock via
+`$.fs.write(..., { ifVersion: 0 })`), which replaces it atomically, keeps
 the file (`0600`) and directory (`0700`) owner-only on POSIX, and at most hourly prunes files older
 than 14 days via `$.fs.list` and `$.fs.remove`. A changed body is written at once; an unchanged one
 at most once per 60 seconds. Writes happen after every tool call, at each measurement after a
 response, from a 15-second timer that runs only while a turn runs, and at the session's end; an idle
 session writes nothing, so its file goes stale at its `valid_until`. They follow the plugin's on/off
 switch only: `context_usage_hooks_enabled` and `model_notices` do not stop them, and a project that
-disables the plugin in `enabledPlugins` gets no snapshot or lines in its sessions. A session id
-outside `[A-Za-z0-9_-]` is never written. When a filesystem write fails, the module logs that once
-to the debug log and fails open.
+disables the plugin in `enabledPlugins` gets no snapshot or lines in its sessions. The
+session id becomes a filename, so one outside `[A-Za-z0-9_-]` is never written. When a
+filesystem write fails, the module logs that once to the debug log and fails open.
 
 ### Published zone for status lines
 
@@ -273,12 +274,6 @@ its event through unchanged.
 
 ## Behavior
 
-- **Per-session, atomic snapshots.** One file per session id (no cross-session last-writer-wins);
-  readers never see torn JSON (temp file + rename, with a brief retry for the Windows
-  rename-over-open-target case). Stale sibling files are pruned with a 14-day cutoff, far above the
-  freshness window, so live-but-idle sessions always survive.
-- **Path containment.** `session_id` becomes a filename, so the module writes only for an id of
-  `[A-Za-z0-9_-]` and skips the snapshot for anything else.
 - **Fail-open zone resolution.** Absent, stale, or unparsable snapshots, a missing or non-ISO
   `valid_until`, a snapshot whose embedded `session_id` differs from the requested one, or missing
   `jq` all read `unknown`; the module itself publishes `unknown` for a null `used_percentage`
@@ -329,19 +324,10 @@ for a hook.
 `claude plugin test plugins/context-usage` enforces it: the `budget:` case in
 `hooks/context-usage.test.ts` asserts, with no telemetry sink set, zero child processes across
 writes and calls that write nothing; the `telemetry:` cases assert one envelope per acting fire and
-none on other calls; and the `floor:` case asserts the 60-second floor. The tests the module
-replaced, and what holds their budget now:
-
-| Retired test | What it held | Held now by |
-|---|---|---|
-| The statusline tee's suite | The snapshot body, atomic write, rename retry, prune and the processes per render | The `snapshot:`, `floor:` and `budget:` cases in `hooks/context-usage.test.ts` (including atomic temp+rename, rename retry, lock contention/steal, hourly prune, regression guard and zero child processes) |
-| The statusline shim's suite | The shim finding the installed tee | Nothing: no shim ships |
-| The wiring compose script's suite | Composing a `statusLine` around the shim | Nothing for the shim, which no longer ships. The optional cache segment composes its own `statusLine` with `cache-line.mjs --wire`, tested in `scripts/cache-line.test.sh` |
-| The crossing hook's and the PreToolUse gate's suites, process counts included | The crossing lines, the gate and the processes per fire | The line and `budget:` cases in `hooks/context-usage.test.ts`, for the lines and processes. The gate was removed, so nothing holds it |
-| The hook-census ceiling on the crossing hook in `.performance/ratchets.json` | Processes per crossing-hook fire | The `budget:` case: 0 processes on a call that writes nothing |
+none on other calls; and the `floor:` case asserts the 60-second floor.
 
 The PostCompact marker is the one settings hook left. Per
-[`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md) it fires
+[`lib/references/hook-budget.md`](../../lib/references/hook-budget.md) it fires
 once per compaction. Measured on Windows 11 under Git Bash, twelve trials against an interleaved
 `bash -c :` floor, old and new interleaved in one loop (2026-09-02): 9 processes to 4, 9.4
 spawn-equivalents before and 5.7 after (0.7.34), with `date` replaced by printf's clock (a `date`
@@ -445,15 +431,10 @@ value of the wrong type, is Claude Code's to handle before the module sees it.
   [troubleshoot: options do not fit plugin.json userConfig](https://code.claude.com/docs/en/plugins/mods/troubleshoot#options-do-not-fit-plugin-json-userconfig)
   live.
 
-Per-zone actions, their wording, the approach margin and extra thresholds live in
-`~/.claude/context-usage/zones.json` beside the bands (shape in the
-[reader contract](reference/reader-contract-semantics.md#zones-machine-scope-tuning-optional)). The snapshot path is fixed, and staleness is
-the writer's: each snapshot carries `valid_until`, so readers hold no staleness number and it is
-not reader-configurable. Band numbers are the one tunable, via
-`~/.claude/context-usage/zones.json` (shape in the reader contract); the module publishes the
-result in every snapshot, which the operator's own display and every consumer read, so display
-and consumers never drift. Disabling everything is
-`enabledPlugins` / uninstall.
+The snapshot path is fixed. Readers hold no staleness number: each snapshot carries `valid_until`.
+The module publishes the bands in every snapshot, which the operator's own display and every
+consumer read, so display and consumers never drift. Disabling everything is `enabledPlugins` /
+uninstall.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -497,10 +478,8 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 
 ## Consumers
 
-The plugin's own module is the first shipped consumer, and its `mcp__context-usage__status` tool is
-a zone lookup for any session that has it loaded. Next: the `plugin-quality`
-audit skill (zone-informed dispatch and evidence-flush decisions, conservative on `unknown`). Any
-session or tool on the machine may read the same files under the same contract.
+The [reader contract](reference/reader-contract-semantics.md#consumers) lists the shipped consumers.
+Any session or tool on the machine may read the same files under the same contract.
 
 ## License
 

@@ -59,6 +59,16 @@ const LIMITED = [
 ];
 const CLEAN = [{ type: "system", subtype: "init" }, { type: "result", subtype: "success", is_error: false, num_turns: 3 }];
 
+const CLI = new URL("./eval-handoff.mjs", import.meta.url).pathname;
+const runCli = (env, options = {}) => spawnSync(process.execPath, [CLI], { encoding: "utf8", env, ...options });
+
+function legResult(dir) {
+  const legFile = join(dir, "leg.json");
+  const r = runCli({ LEG: "key", RESULTS: join(dir, "results.json"), PROBE: join(dir, "probe.jsonl"), PROBE_EXIT: "0", LEG_RESULT: legFile });
+  assert.equal(r.status, 0, r.stderr);
+  return readFileSync(legFile, "utf8");
+}
+
 test("a key leg hands off on a credit stop or a 401 or 402, never a 403 or a limit stop", () => {
   assert.equal(handoffReason("api-key", "credit-stop", 400), "credit-stop");
   assert.equal(handoffReason("api-key", "auth", 401), "auth");
@@ -111,11 +121,7 @@ test("the local classifier runs without a ci-workflows checkout even under an in
   const ws = tempDir("eval-handoff-ws-");
   writeFileSync(join(ws, "package.json"), "not json {");
   writeFileSync(join(ws, "probe.jsonl"), jsonl(SPEND_LIMIT));
-  const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname], {
-    cwd: ws,
-    encoding: "utf8",
-    env: { PATH: process.env.PATH, LEG: "key", PROBE: join(ws, "probe.jsonl"), PROBE_EXIT: "1", RESULTS: "" },
-  });
+  const r = runCli({ PATH: process.env.PATH, LEG: "key", PROBE: join(ws, "probe.jsonl"), PROBE_EXIT: "1", RESULTS: "" }, { cwd: ws });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, "handoff=true\nhandoff-reason=credit-stop\nlane-class=credit-stop\noutcome=failure\n");
 });
@@ -173,11 +179,7 @@ test("the CLI hands a key leg off on an auth_failed suite whose runs kept no tra
   const dir = tempDir("eval-handoff-auth-");
   writeFileSync(join(dir, "results.json"), JSON.stringify({ durationSeconds: 1, costUsd: 0, ...partial("auth_failed") }));
   writeFileSync(join(dir, "ceiling.json"), JSON.stringify({ durationSeconds: 1, costUsd: 5, ...partial("cost_ceiling") }));
-  const run = (leg, file) =>
-    spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname], {
-      encoding: "utf8",
-      env: { LEG: leg, FALLBACK_READY: "", RESULTS: join(dir, file) },
-    });
+  const run = (leg, file) => runCli({ LEG: leg, FALLBACK_READY: "", RESULTS: join(dir, file) });
   assert.equal(run("key", "results.json").stdout, "handoff=true\nhandoff-reason=auth\nlane-class=auth\noutcome=failure\n");
   assert.equal(run("fallback", "results.json").stdout, "handoff=false\nhandoff-reason=\nlane-class=auth\noutcome=failure\n");
   assert.equal(run("key", "ceiling.json").stdout, "handoff=false\nhandoff-reason=\nlane-class=\noutcome=success\n");
@@ -191,11 +193,7 @@ test("the CLI reads the probe and the errored runs, and writes the leg's duratio
   writeFileSync(join(dir, "results.json"), JSON.stringify({ durationSeconds: 7.5, costUsd: 0.25, cases: [{ arms: { with: [{ error: "API error", tracePath: "t/1.jsonl" }] } }] }));
   writeFileSync(join(dir, "other.json"), JSON.stringify({ durationSeconds: 2.5, costUsd: 0.5, cases: [{ arms: { with: [{ error: null, tracePath: "t/1.jsonl" }] } }] }));
   const results = [join(dir, "other.json"), join(dir, "results.json"), join(dir, "absent.json")].join("\n");
-  const run = (leg) =>
-    spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname], {
-      encoding: "utf8",
-      env: { LEG: leg, FALLBACK_READY: "true", RESULTS: results, PROBE: join(dir, "probe.jsonl"), PROBE_EXIT: "0", LEG_RESULT: join(dir, "leg.json") },
-    });
+  const run = (leg) => runCli({ LEG: leg, FALLBACK_READY: "true", RESULTS: results, PROBE: join(dir, "probe.jsonl"), PROBE_EXIT: "0", LEG_RESULT: join(dir, "leg.json") });
   const sub = run("subscription");
   assert.equal(sub.status, 0, sub.stderr);
   assert.equal(sub.stdout, "handoff=true\nhandoff-reason=limit-stop\nlane-class=rate-limit\noutcome=failure\n");
@@ -294,19 +292,7 @@ test("LEG_RESULT aggregates count-only integer usage from captured eval results,
   captured.cases[0].arms.without[0].tracePath = "t/judge-shape.jsonl";
   writeFileSync(join(dir, "results.json"), JSON.stringify(captured));
 
-  const legFile = join(dir, "leg.json");
-  const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname], {
-    encoding: "utf8",
-    env: {
-      LEG: "key",
-      RESULTS: join(dir, "results.json"),
-      PROBE: join(dir, "probe.jsonl"),
-      PROBE_EXIT: "0",
-      LEG_RESULT: legFile,
-    },
-  });
-  assert.equal(r.status, 0, r.stderr);
-  const raw = readFileSync(legFile, "utf8");
+  const raw = legResult(dir);
   assert.ok(!raw.includes("abandoned-stale"), "result rationale must not leak into LEG_RESULT");
   assert.ok(!raw.includes("worktree-include.sh"), "result evidence must not leak into LEG_RESULT");
   assert.ok(!raw.includes("playbooks:skill-authoring"), "trace tool input must not leak into LEG_RESULT");
@@ -335,7 +321,7 @@ test("LEG_RESULT aggregates count-only integer usage from captured eval results,
       cacheCreation: msg.usage.cache_creation_input_tokens,
     },
   });
-  assert.notEqual(laneRecord, null, "count-only usage validates against ADR 0087 lane-outcome schema");
+  assert.notEqual(laneRecord, null, "count-only usage validates against the lane-outcome schema");
 });
 
 test("synthetic leak-filtering check strips prompt and arbitrary text from LEG_RESULT", () => {
@@ -355,19 +341,7 @@ test("synthetic leak-filtering check strips prompt and arbitrary text from LEG_R
     ]),
   );
   writeFileSync(join(dir, "results.json"), JSON.stringify({ durationSeconds: 2, costUsd: 0.01, cases: [] }));
-  const legFile = join(dir, "leg.json");
-  const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname], {
-    encoding: "utf8",
-    env: {
-      LEG: "key",
-      RESULTS: join(dir, "results.json"),
-      PROBE: join(dir, "probe.jsonl"),
-      PROBE_EXIT: "0",
-      LEG_RESULT: legFile,
-    },
-  });
-  assert.equal(r.status, 0, r.stderr);
-  const raw = readFileSync(legFile, "utf8");
+  const raw = legResult(dir);
   assert.ok(!raw.includes(secretA), "probe result text must not leak into LEG_RESULT");
   assert.ok(!raw.includes(secretB), "extra usage text must not leak into LEG_RESULT");
   assert.deepEqual(JSON.parse(raw)[0].usage, { input_tokens: 10, output_tokens: 2 });
@@ -377,19 +351,7 @@ test("LEG_RESULT omits usage when no valid integer token counts exist", () => {
   const dir = tempDir("eval-handoff-nousage-");
   writeFileSync(join(dir, "probe.jsonl"), jsonl(CLEAN));
   writeFileSync(join(dir, "results.json"), JSON.stringify({ durationSeconds: 2, costUsd: 0.01, cases: [] }));
-  const legFile = join(dir, "leg.json");
-  const r = spawnSync(process.execPath, [new URL("./eval-handoff.mjs", import.meta.url).pathname], {
-    encoding: "utf8",
-    env: {
-      LEG: "key",
-      RESULTS: join(dir, "results.json"),
-      PROBE: join(dir, "probe.jsonl"),
-      PROBE_EXIT: "0",
-      LEG_RESULT: legFile,
-    },
-  });
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(legFile, "utf8")), [
+  assert.deepEqual(JSON.parse(legResult(dir)), [
     { type: "result", subtype: "success", is_error: false, duration_ms: 2000, total_cost_usd: 0.01 },
   ]);
 });

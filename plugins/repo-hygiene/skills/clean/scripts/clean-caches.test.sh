@@ -6,14 +6,24 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/test-helpers.sh"
 
 CLEAN="$SCRIPT_DIR/clean-caches.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export TMPDIR="$TEST_TMPDIR"
 FAILED=0
 
-git init "$TEST_TMPDIR/repo" >/dev/null 2>&1
-git -C "$TEST_TMPDIR/repo" config user.email "t@example.com"
-git -C "$TEST_TMPDIR/repo" config user.name "Test"
+new_repo() {
+  git init "$TEST_TMPDIR/$1" >/dev/null 2>&1
+  git -C "$TEST_TMPDIR/$1" config user.email "t@example.com"
+  git -C "$TEST_TMPDIR/$1" config user.name "Test"
+}
+
+run_in() {
+  local repo="$1"
+  shift
+  (cd "$TEST_TMPDIR/$repo" && bash "$CLEAN" "$@")
+}
+
+new_repo repo
 mkdir -p "$TEST_TMPDIR/repo/.pytest_cache"
 echo x >"$TEST_TMPDIR/repo/.pytest_cache/x"
 mkdir -p "$TEST_TMPDIR/repo/node_modules/nm"
@@ -35,18 +45,19 @@ assert_file_absent "cache deleted after apply" "$TEST_TMPDIR/repo/.pytest_cache/
 out="$(run_clean --dry-run)"
 assert_not_contains "node_modules skipped" "$out" "node_modules"
 
-git init "$TEST_TMPDIR/r2" >/dev/null 2>&1
-git -C "$TEST_TMPDIR/r2" config user.email "t@example.com"
-git -C "$TEST_TMPDIR/r2" config user.name "Test"
+new_repo r2
 mkdir -p "$TEST_TMPDIR/r2/.pytest_cache"
 echo x >"$TEST_TMPDIR/r2/.pytest_cache/x"
 MANI="$TEST_TMPDIR/r2.manifest"
 
-run_r2() {
-  bash -c "cd '$TEST_TMPDIR/r2' && bash '$CLEAN' $*"
+apply_manifest() {
+  local manifest="$TEST_TMPDIR/r2.$1.manifest"
+  printf '%b' "$2" >"$manifest"
+  out="$(run_in r2 --apply --manifest "$manifest" 2>&1)"
+  rc=$?
 }
 
-out="$(run_r2 --dry-run --manifest "$MANI")"
+out="$(run_in r2 --dry-run --manifest "$MANI")"
 assert_contains "dry-run prints manifest path" "$out" "Manifest: $MANI"
 assert_contains "dry-run planned summary" "$out" "Summary: planned=1 bytes="
 assert_file_exists "manifest written" "$MANI"
@@ -58,23 +69,21 @@ else
 fi
 assert_file_exists "dry-run does not mutate" "$TEST_TMPDIR/r2/.pytest_cache/x"
 
-out="$(run_r2 --apply --manifest "$MANI")"
+out="$(run_in r2 --apply --manifest "$MANI")"
 rc=$?
 assert_contains "apply-from-manifest removes" "$out" "Removed: .pytest_cache"
 assert_contains "apply summary shape" "$out" "Summary: removed=1 failed=0 bytes="
 assert_exit "apply exit 0" 0 "$rc"
 assert_file_absent "cache gone after apply" "$TEST_TMPDIR/r2/.pytest_cache/x"
 
-out="$(run_r2 --apply --manifest "$MANI")"
+out="$(run_in r2 --apply --manifest "$MANI")"
 rc=$?
 assert_contains "resume removes nothing" "$out" "Summary: removed=0 failed=0 bytes=0"
 assert_exit "resume exit 0" 0 "$rc"
 
 mkdir -p "$TEST_TMPDIR/outside_victim"
 echo v >"$TEST_TMPDIR/outside_victim/keep"
-printf 'caches\t1\t../outside_victim\n' >"$TEST_TMPDIR/r2.escape.manifest"
-out="$(run_r2 --apply --manifest "$TEST_TMPDIR/r2.escape.manifest" 2>&1)"
-rc=$?
+apply_manifest escape 'caches\t1\t../outside_victim\n'
 assert_contains "escaping entry rejected" "$out" "Rejected (outside repo): ../outside_victim"
 assert_contains "rejection counts as failure" "$out" "Summary: removed=0 failed=1 bytes=0"
 assert_exit "escape apply exits non-zero" 1 "$rc"
@@ -83,11 +92,8 @@ assert_file_exists "external victim preserved" "$TEST_TMPDIR/outside_victim/keep
 mkdir -p "$TEST_TMPDIR/r2/.ruff_cache"
 echo r >"$TEST_TMPDIR/r2/.ruff_cache/r"
 SENTINEL="$TEST_TMPDIR/injected"
-# The `$(...)` MUST stay literal in the manifest — expanding it here would defeat
-# the test. shellcheck disable=SC2016 (intentional single quotes).
-# shellcheck disable=SC2016
 printf 'caches\tx[$(touch %s)]\t.ruff_cache\n' "$SENTINEL" >"$TEST_TMPDIR/r2.inject.manifest"
-out="$(run_r2 --apply --manifest "$TEST_TMPDIR/r2.inject.manifest")"
+out="$(run_in r2 --apply --manifest "$TEST_TMPDIR/r2.inject.manifest")"
 rc=$?
 assert_file_absent "arithmetic injection did not execute" "$SENTINEL"
 assert_contains "malformed-byte entry still removes" "$out" "Removed: .ruff_cache"
@@ -95,66 +101,55 @@ assert_exit "inject apply exit 0" 0 "$rc"
 
 mkdir -p "$TEST_TMPDIR/r2/notes"
 echo n >"$TEST_TMPDIR/r2/notes/keep"
-printf 'caches\t1\tnotes\n' >"$TEST_TMPDIR/r2.bogus.manifest"
-out="$(run_r2 --apply --manifest "$TEST_TMPDIR/r2.bogus.manifest" 2>&1)"
-rc=$?
+apply_manifest bogus 'caches\t1\tnotes\n'
 assert_contains "non-target entry rejected" "$out" "Rejected (not a caches target): notes"
 assert_exit "non-target apply exits non-zero" 1 "$rc"
 assert_file_exists "unrelated untracked dir preserved" "$TEST_TMPDIR/r2/notes/keep"
 
-printf 'build\t1\tbin\n' >"$TEST_TMPDIR/r2.wrongtier.manifest"
 mkdir -p "$TEST_TMPDIR/r2/bin"
 echo b >"$TEST_TMPDIR/r2/bin/x"
-out="$(run_r2 --apply --manifest "$TEST_TMPDIR/r2.wrongtier.manifest" 2>&1)"
-rc=$?
+apply_manifest wrongtier 'build\t1\tbin\n'
 assert_contains "wrong-tier entry rejected" "$out" "Rejected (wrong tier): bin"
+assert_exit "wrong-tier apply exits non-zero" 1 "$rc"
 assert_file_exists "wrong-tier target preserved" "$TEST_TMPDIR/r2/bin/x"
 
 mkdir -p "$TEST_TMPDIR/r2/.git/objects/__pycache__"
 echo g >"$TEST_TMPDIR/r2/.git/objects/__pycache__/g"
-printf 'caches\t1\t.git/objects/__pycache__\n' >"$TEST_TMPDIR/r2.pruned.manifest"
-out="$(run_r2 --apply --manifest "$TEST_TMPDIR/r2.pruned.manifest" 2>&1)"
-rc=$?
+apply_manifest pruned 'caches\t1\t.git/objects/__pycache__\n'
 assert_contains "pruned-tree entry rejected" "$out" "Rejected (pruned tree): .git/objects/__pycache__"
 assert_exit "pruned-tree apply exits non-zero" 1 "$rc"
 assert_file_exists "pruned-tree path preserved" "$TEST_TMPDIR/r2/.git/objects/__pycache__/g"
 
 mkdir -p "$TEST_TMPDIR/r2/src"
 echo f >"$TEST_TMPDIR/r2/src/__pycache__"
-printf 'caches\t1\tsrc/__pycache__\n' >"$TEST_TMPDIR/r2.type.manifest"
-out="$(run_r2 --apply --manifest "$TEST_TMPDIR/r2.type.manifest" 2>&1)"
-rc=$?
+apply_manifest type 'caches\t1\tsrc/__pycache__\n'
 assert_contains "file-as-dir target rejected" "$out" "Rejected (not a caches target): src/__pycache__"
 assert_exit "type-mismatch apply exits non-zero" 1 "$rc"
 assert_file_exists "misnamed file preserved" "$TEST_TMPDIR/r2/src/__pycache__"
 
 mkdir -p "$TEST_TMPDIR/r2/.pytest_cache"
 echo x >"$TEST_TMPDIR/r2/.pytest_cache/x"
-printf 'caches\t1\t.pytest_cache' >"$TEST_TMPDIR/r2.nonl.manifest"
-out="$(run_r2 --apply --manifest "$TEST_TMPDIR/r2.nonl.manifest")"
-rc=$?
+apply_manifest nonl 'caches\t1\t.pytest_cache'
 assert_contains "newline-less final record processed" "$out" "Removed: .pytest_cache"
 assert_exit "newline-less apply exit 0" 0 "$rc"
 
-printf 'caches\t1\n\n' >"$TEST_TMPDIR/r2.malformed.manifest"
-out="$(run_r2 --apply --manifest "$TEST_TMPDIR/r2.malformed.manifest" 2>&1)"
-rc=$?
+apply_manifest malformed 'caches\t1\n\n'
 assert_contains "malformed record rejected" "$out" "Rejected (malformed record)"
 assert_exit "malformed record exits non-zero" 1 "$rc"
 
-out="$(run_r2 --apply --manifest "$TEST_TMPDIR/does-not-exist.manifest" 2>&1)"
+out="$(run_in r2 --apply --manifest "$TEST_TMPDIR/does-not-exist.manifest" 2>&1)"
 rc=$?
 assert_contains "missing manifest reported" "$out" "manifest not readable"
 assert_exit "missing manifest exits non-zero" 1 "$rc"
 
 printf 'important user config\n' >"$TEST_TMPDIR/precious.conf"
-out="$(run_r2 --dry-run --manifest "$TEST_TMPDIR/precious.conf" 2>&1)"
+out="$(run_in r2 --dry-run --manifest "$TEST_TMPDIR/precious.conf" 2>&1)"
 rc=$?
 assert_contains "non-manifest overwrite refused" "$out" "refusing to overwrite non-manifest file"
 assert_exit "refuse-overwrite exits non-zero" 1 "$rc"
 preserved="$(cat "$TEST_TMPDIR/precious.conf")"
 assert_contains "precious file left intact" "$preserved" "important user config"
-out="$(run_r2 --dry-run --manifest "$MANI" 2>&1)"
+out="$(run_in r2 --dry-run --manifest "$MANI" 2>&1)"
 rc=$?
 assert_exit "rewriting a real manifest still works" 0 "$rc"
 
@@ -163,7 +158,7 @@ rc=$?
 assert_exit "trailing --manifest is a usage error" 2 "$rc"
 assert_contains "trailing --manifest reported" "$out" "--manifest requires a value"
 
-out="$(run_r2 --dry-run --manifest "$TEST_TMPDIR/nonexistent-dir/sub/m" 2>&1)"
+out="$(run_in r2 --dry-run --manifest "$TEST_TMPDIR/nonexistent-dir/sub/m" 2>&1)"
 rc=$?
 assert_contains "uncreatable manifest reported" "$out" "cannot create manifest"
 assert_exit "uncreatable manifest exits non-zero" 1 "$rc"
@@ -173,9 +168,7 @@ mkdir -p "$TEST_TMPDIR/r2/realcache"
 echo c >"$TEST_TMPDIR/r2/realcache/c"
 ln -s "$TEST_TMPDIR/r2/realcache" "$TEST_TMPDIR/r2/.turbo" 2>/dev/null || true
 if [[ -L "$TEST_TMPDIR/r2/.turbo" ]]; then
-  printf 'caches\t1\t.turbo\n' >"$TEST_TMPDIR/r2.symlink.manifest"
-  out="$(run_r2 --apply --manifest "$TEST_TMPDIR/r2.symlink.manifest" 2>&1)"
-  rc=$?
+  apply_manifest symlink 'caches\t1\t.turbo\n'
   assert_contains "symlinked dir target rejected" "$out" "Rejected (symlinked path): .turbo"
   assert_exit "symlink apply exits non-zero" 1 "$rc"
   assert_file_exists "symlink target contents preserved" "$TEST_TMPDIR/r2/realcache/c"
@@ -191,9 +184,7 @@ if rm -rf "$TEST_TMPDIR/r2/.mypy_cache/inner" 2>/dev/null; then
   rm -rf "$TEST_TMPDIR/r2/.mypy_cache" 2>/dev/null || true
   skip_case "rm-failure accounting — FS does not enforce write-denied parent here"
 else
-  printf 'caches\t4096\t.mypy_cache\n' >"$TEST_TMPDIR/r2.fail.manifest"
-  out="$(run_r2 --apply --manifest "$TEST_TMPDIR/r2.fail.manifest" 2>&1)"
-  rc=$?
+  apply_manifest fail 'caches\t4096\t.mypy_cache\n'
   assert_contains "failure counted" "$out" "Summary: removed=0 failed=1 bytes=0"
   assert_exit "apply exits non-zero on failure" 1 "$rc"
   chmod u+w "$TEST_TMPDIR/r2/.mypy_cache" 2>/dev/null || true
@@ -203,9 +194,7 @@ mkdir -p "$TEST_TMPDIR/escape_victim/__pycache__"
 echo s >"$TEST_TMPDIR/escape_victim/__pycache__/s"
 ln -s "$TEST_TMPDIR/escape_victim" "$TEST_TMPDIR/r2/link" 2>/dev/null || true
 if [[ -L "$TEST_TMPDIR/r2/link" ]]; then
-  printf 'caches\t1\tlink/__pycache__\n' >"$TEST_TMPDIR/r2.ancestor.manifest"
-  out="$(run_r2 --apply --manifest "$TEST_TMPDIR/r2.ancestor.manifest" 2>&1)"
-  rc=$?
+  apply_manifest ancestor 'caches\t1\tlink/__pycache__\n'
   assert_contains "symlinked ancestor rejected" "$out" "Rejected (symlinked path): link/__pycache__"
   assert_exit "symlinked ancestor exits non-zero" 1 "$rc"
   assert_file_exists "outside dir preserved through symlinked ancestor" "$TEST_TMPDIR/escape_victim/__pycache__/s"
@@ -213,13 +202,10 @@ else
   skip_case "symlinked ancestor — symlinks not creatable here"
 fi
 
-git init "$TEST_TMPDIR/r3" >/dev/null 2>&1
-git -C "$TEST_TMPDIR/r3" config user.email "t@example.com"
-git -C "$TEST_TMPDIR/r3" config user.name "Test"
-run_r3() { bash -c "cd '$TEST_TMPDIR/r3' && bash '$CLEAN' $*"; }
+new_repo r3
 
 echo f >"$TEST_TMPDIR/r3/.pytest_cache"
-out="$(run_r3 --dry-run --manifest "$TEST_TMPDIR/r3.m")"
+out="$(run_in r3 --dry-run --manifest "$TEST_TMPDIR/r3.m")"
 assert_contains "file-named explicit cache not planned" "$out" "Summary: planned=0"
 assert_file_exists "file-named explicit cache untouched by dry-run" "$TEST_TMPDIR/r3/.pytest_cache"
 rm -f "$TEST_TMPDIR/r3/.pytest_cache"
@@ -227,7 +213,7 @@ rm -f "$TEST_TMPDIR/r3/.pytest_cache"
 mkdir -p "$TEST_TMPDIR/r3/.ruff_cache"
 head -c 4000 /dev/urandom >"$TEST_TMPDIR/r3/.ruff_cache/blob" 2>/dev/null || echo x >"$TEST_TMPDIR/r3/.ruff_cache/blob"
 printf 'caches\t999999999\t.ruff_cache\n' >"$TEST_TMPDIR/r3.inflated.manifest"
-out="$(run_r3 --apply --manifest "$TEST_TMPDIR/r3.inflated.manifest")"
+out="$(run_in r3 --apply --manifest "$TEST_TMPDIR/r3.inflated.manifest")"
 rc=$?
 assert_contains "target removed" "$out" "Removed: .ruff_cache"
 assert_not_contains "inflated manifest byte field not trusted" "$out" "bytes=999999999"
@@ -235,7 +221,7 @@ assert_exit "recompute apply exit 0" 0 "$rc"
 
 if mkdir -p "$TEST_TMPDIR/r3/od$(printf '\t')d/__pycache__" 2>/dev/null; then
   echo p >"$TEST_TMPDIR/r3/od$(printf '\t')d/__pycache__/p"
-  out="$(run_r3 --dry-run --manifest "$TEST_TMPDIR/r3.tab.manifest" 2>&1)"
+  out="$(run_in r3 --dry-run --manifest "$TEST_TMPDIR/r3.tab.manifest" 2>&1)"
   assert_contains "unencodable path skipped" "$out" "Skip (unencodable path):"
   assert_not_contains "unencodable path not manifested" "$(cat "$TEST_TMPDIR/r3.tab.manifest")" "__pycache__"
 else

@@ -43,10 +43,20 @@ export function installedPlugins(
   }
 }
 
+function githubRepoFromUrl(url) {
+  if (typeof url !== 'string') return null
+  const m = url.match(/^https:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git)?\/?$/)
+  return m ? m[1] : null
+}
+
 function sourceOf(entry, listed) {
   const s = listed.source
   if (typeof s === 'string' && s.startsWith('./')) return { repo: entry.repo, path: s.slice(2).replace(/\/+$/, '') }
   if (s?.source === 'github' && typeof s.repo === 'string') return { repo: s.repo, path: s.path ?? '' }
+  if (s?.source === 'git-subdir' && typeof s.url === 'string' && typeof s.path === 'string') {
+    const repo = githubRepoFromUrl(s.url)
+    if (repo) return { repo, path: s.path.replace(/^\/+|\/+$/g, ''), ref: typeof s.ref === 'string' ? s.ref : undefined }
+  }
   return null
 }
 
@@ -57,8 +67,11 @@ async function ask(entry, fetchJson) {
   if (!listed) return { listed: false }
   const src = sourceOf(entry, listed)
   if (!src) throw new Error('unsupported source shape')
-  const query = `${src.path ? `path=${encodeURIComponent(src.path)}&` : ''}per_page=1`
-  const commits = await fetchJson(`repos/${src.repo}/commits?${query}`)
+  const params = []
+  if (src.path) params.push(`path=${encodeURIComponent(src.path)}`)
+  if (src.ref) params.push(`sha=${encodeURIComponent(src.ref)}`)
+  params.push('per_page=1')
+  const commits = await fetchJson(`repos/${src.repo}/commits?${params.join('&')}`)
   const date = Array.isArray(commits) ? commits[0]?.commit?.committer?.date : undefined
   if (!date || Number.isNaN(Date.parse(date))) throw new Error('no commit on the source path')
   return { listed: true, repo: src.repo, path: src.path, lastCommit: date }

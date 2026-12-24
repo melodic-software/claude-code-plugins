@@ -195,39 +195,29 @@ mkdir -p "$WORK/anchor"
 write_subject "$WORK/anchor"
 write_check "$WORK/anchor"
 
-cat >"$WORK/anchor/missing.json" <<CONFIG
+write_anchor_config() {
+  cat >"$WORK/anchor/$1" <<CONFIG
 {
-  "target": "$WORK/anchor/subject.py",
-  "anchor": "this text is not in the file at all",
-  "replacement": "something else",
+  "target": "$WORK/anchor/$2",
+  "anchor": "$3",
+  "replacement": "$4",
   "check": {"argv": $CHECK_ARGV, "cwd": "$WORK/anchor"}
 }
 CONFIG
+}
+
+write_anchor_config missing.json subject.py "this text is not in the file at all" "something else"
 run_discriminate --config "$WORK/anchor/missing.json"
 assert_eq "an absent anchor is refused" "2" "$RUN_RC"
 assert_contains "the absent anchor reports its count" "occurs 0 times" "$RUN_OUT"
 
-cat >"$WORK/anchor/noop.json" <<CONFIG
-{
-  "target": "$WORK/anchor/subject.py",
-  "anchor": "import sys",
-  "replacement": "import sys",
-  "check": {"argv": $CHECK_ARGV, "cwd": "$WORK/anchor"}
-}
-CONFIG
+write_anchor_config noop.json subject.py "import sys" "import sys"
 run_discriminate --config "$WORK/anchor/noop.json"
 assert_eq "a no-op patch is refused" "2" "$RUN_RC"
 assert_contains "the refusal names the unvaried-arms consequence" "never varied" "$RUN_OUT"
 
 printf 'value = 1\nvalue = 1\n' >"$WORK/anchor/twice.py"
-cat >"$WORK/anchor/twice.json" <<CONFIG
-{
-  "target": "$WORK/anchor/twice.py",
-  "anchor": "value = 1",
-  "replacement": "value = 2",
-  "check": {"argv": $CHECK_ARGV, "cwd": "$WORK/anchor"}
-}
-CONFIG
+write_anchor_config twice.json twice.py "value = 1" "value = 2"
 run_discriminate --config "$WORK/anchor/twice.json"
 assert_eq "an ambiguous anchor is refused" "2" "$RUN_RC"
 assert_contains "the ambiguous anchor reports its count" "occurs 2 times" "$RUN_OUT"

@@ -101,6 +101,11 @@ export function ghDownloadArtifact({ repo, token, dir, name, file, env, timeout 
   };
 }
 
+export function writeAtomic(path, text) {
+  writeFileSync(`${path}.tmp`, text);
+  renameSync(`${path}.tmp`, path);
+}
+
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 export function sharedReads(actions, path) {
@@ -115,8 +120,7 @@ export function sharedReads(actions, path) {
     if (Object.hasOwn(saved, url)) return saved[url];
     const value = await actions(method, url, ...rest);
     try {
-      writeFileSync(`${path}.tmp`, JSON.stringify({ ...saved, [url]: value }));
-      renameSync(`${path}.tmp`, path);
+      writeAtomic(path, JSON.stringify({ ...saved, [url]: value }));
     } catch {}
     return value;
   };
@@ -146,39 +150,32 @@ async function newestLiveArtifactForRun({ repo, actions, run, name, accept }) {
   return { runId: run.id, artifactId: Number.isSafeInteger(newest?.id) ? newest.id : undefined };
 }
 
-async function listWorkflowRunsPage({ repo, actions, file, only, page }) {
-  const listing = await actions(
-    "GET",
-    `/repos/${repo}/actions/workflows/${file}/runs?branch=main${only}&exclude_pull_requests=true&per_page=100&page=${page}`,
-  );
-  if (!Array.isArray(listing?.workflow_runs)) {
-    throw new Error(`the ${file.replace(/\.yml$/, "")} run listing has an unexpected shape`);
+async function* workflowRuns({ repo, actions, file, only }) {
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const listing = await actions(
+      "GET",
+      `/repos/${repo}/actions/workflows/${file}/runs?branch=main${only}&exclude_pull_requests=true&per_page=100&page=${page}`,
+    );
+    const runs = listing?.workflow_runs;
+    if (!Array.isArray(runs)) {
+      throw new Error(`the ${file.replace(/\.yml$/, "")} run listing has an unexpected shape`);
+    }
+    yield* [...runs].sort((a, b) => runOrder(b) - runOrder(a));
+    if (runs.length < 100) return;
   }
-  return listing.workflow_runs;
-}
-
-async function findTrustedArtifactInRuns({ repo, runId, actions, name, accept, trusted, runs, state }) {
-  for (const run of runs) {
-    if (!trusted(run) || String(run.id) === runId) continue;
-    if (state.asked === MAX_RUNS) return { done: true, value: undefined };
-    state.asked += 1;
-    const found = await newestLiveArtifactForRun({ repo, actions, run, name, accept });
-    if (found) return { done: true, value: found };
-  }
-  return { done: false, value: undefined };
 }
 
 export async function newestTrustedArtifact({ repo, runId, actions, name, accept = async () => true, workflow = "", trusted = (run) => trustedRun(run, workflow), event }) {
   if (!workflow) return undefined;
   const file = workflow.slice(workflow.lastIndexOf("/") + 1);
   const only = event === undefined ? "" : `&event=${event}`;
-  const state = { asked: 0 };
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const rawRuns = await listWorkflowRunsPage({ repo, actions, file, only, page });
-    const runs = [...rawRuns].sort((a, b) => runOrder(b) - runOrder(a));
-    const hit = await findTrustedArtifactInRuns({ repo, runId, actions, name, accept, trusted, runs, state });
-    if (hit.done) return hit.value;
-    if (rawRuns.length < 100) return undefined;
+  let asked = 0;
+  for await (const run of workflowRuns({ repo, actions, file, only })) {
+    if (!trusted(run) || String(run.id) === runId) continue;
+    if (asked === MAX_RUNS) return undefined;
+    asked += 1;
+    const found = await newestLiveArtifactForRun({ repo, actions, run, name, accept });
+    if (found) return found;
   }
   return undefined;
 }
@@ -221,8 +218,7 @@ export async function main({ env = process.env, actions, download } = {}) {
     const ordered = rotate(candidates, deferred === undefined ? cursor?.last : deferred - 1).map((c) =>
       c.number === deferred ? { ...c, deferred: true } : c,
     );
-    writeFileSync(`${path}.tmp`, JSON.stringify(ordered));
-    renameSync(`${path}.tmp`, path);
+    writeAtomic(path, JSON.stringify(ordered));
     const first = ordered[0]?.number;
     console.log(
       cursor === undefined

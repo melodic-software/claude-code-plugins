@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/.claude-plugin/plugin.json
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD_UNDER_TEST="$HOOK_DIR/block-cd-prefix.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
-unset CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED
+export CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=true
 
 REASON='BLOCKED: drop the leading `cd <dir>`; give each git call `-C <abs path of its repo>` (a git call that already has -C needs no cd) and use absolute paths for everything else; for a multi-line commit message, pass it on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file.'
 REASON_WRITE='Write to an absolute path, and run the command with its own directory option (for example `make -C <abs path>`) or an absolute path instead of `cd`'
@@ -105,10 +104,12 @@ allow "PowerShell tool" 'cd X; git status' --tool PowerShell
 
 expect_both "kill switch off: allowed" 0 --command 'cd X && git status' \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=false
+expect_both "unset is off: allowed" 0 --command 'cd X && git status' \
+  -- -u CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED
 
 row=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[] | ([.command // ""] + (.args // [])) | map(tostring) | join(" ")' "$HOOK_DIR/hooks.json")
 assert_contains "hooks.json runs the guard on the Bash|PowerShell row" "$row" " block-cd-prefix.sh"
-assert_eq "plugin.json declares the kill switch, default on" "true" \
+assert_eq "plugin.json declares the kill switch, default off" "false" \
   "$(jq -r '.userConfig.block_cd_prefix_enabled.default' "$HOOK_DIR/../.claude-plugin/plugin.json")"
 
 report

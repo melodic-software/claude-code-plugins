@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "fleet team config",
-  "description": "Schema for a repository's docs/conventions/fleet.yaml, the repository layer of the fleet plugin's hook-enablement settings. Contract: docs/contracts/hook-enablement/README.md.",
+  "description": "Schema for a repository's docs/conventions/fleet.yaml, the repository layer of the fleet plugin's hook-enablement settings (resolved via lib/hook-enabled.mjs).",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -9,7 +9,7 @@
     "peer_list_enabled": {
       "type": "boolean",
       "default": false,
-      "description": "Repository default for the SessionStart peer-list hook. An explicit userConfig value for this key wins over this repository setting per docs/contracts/hook-enablement/README.md."
+      "description": "Repository default for the SessionStart peer-list hook. An explicit userConfig value for this key wins over this repository setting (resolved via lib/hook-enabled.mjs)."
     }
   }
 }

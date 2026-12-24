@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
-# test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
+# test-scope: schemas/candidate-handoff/candidate-handoff.schema.json plugins/harness-ops/skills/observability/scripts/*.jq plugins/harness-ops/skills/observability/scripts/hook-latency-*.awk
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,11 +8,6 @@ readonly SCRIPT="$SCRIPT_DIR/hook-latency.sh"
 
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
-  FAILED=$((FAILED + 1))
-}
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -62,7 +57,7 @@ if command -v duckdb >/dev/null 2>&1; then
   assert_contains "rising Stop row is slope-flagged" "$(flagged)" "Stop"
   assert_contains "the flag names the slope reason" "$(flagged)" "slope"
   assert_not_contains "rising Stop p95 is within the default budget" "$out" "p95>budget"
-  assert_contains "budgets are labeled as judgment" "$out" "judgment, derived from docs/contracts/hook-budget/README.md"
+  assert_contains "budgets are labeled as judgment" "$out" "judgment, derived from lib/references/hook-budget.md"
 
   run "$rising" --budget Stop=99999
   assert_eq "a loose budget does not hide the slope" 1 "$rc"
@@ -81,6 +76,10 @@ if command -v duckdb >/dev/null 2>&1; then
   line "${rec/'{"stringValue":"250"}'/'{"intValue":"250"}'}" >>"$mixed/cc-logs.json"
   run "$mixed"
   assert_contains "an intValue total_duration_ms fire is counted" "$out" "Stop                     6"
+  strings="$(store strings '200' 1 5)"
+  sed -i.bak 's/"intValue"/"stringValue"/g' "$strings/cc-logs.json"
+  run "$strings"
+  assert_contains "a store with no intValue attribute is read" "$out" "Stop                     5"
 
   run "$slow" --budget Stop=5000
   assert_eq "a budget above p95 clears the flag" 0 "$rc"
@@ -101,7 +100,7 @@ if command -v duckdb >/dev/null 2>&1; then
   assert_routes "no rows in the window"
   run "$old" --since 2000-01-01
   assert_eq "--since before the fires includes them" 0 "$rc"
-  assert_contains "a window older than the hot store warns about the cold tier" "$out" "cold tier"
+  assert_contains "a window older than the hot store warns about the cold tier" "$out" "cold tier (clean compacts after CC_OTEL_RETENTION_DAYS)"
 
   empty="$TMP/empty"
   mkdir -p "$empty"
@@ -142,21 +141,8 @@ assert_eq "missing duckdb exits 2" 2 "$rc"
 assert_contains "missing duckdb says why" "$out" "duckdb not found"
 assert_routes "missing duckdb"
 
-REPO_ROOT="${SCRIPT_DIR%/*/*/*/*/*}"
-SCHEMA="$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
-validate_schema() {
-  local label="$1" payload="$2"
-  if ! command -v check-jsonschema >/dev/null 2>&1 || [[ ! -f "$SCHEMA" ]]; then
-    return 0
-  fi
-  local tf="$TMP/schema-check.json"
-  printf '%s\n' "$payload" >"$tf"
-  if check-jsonschema --schemafile "$SCHEMA" "$tf" >/dev/null 2>&1; then
-    pass "$label (candidate-handoff/v1 schema valid)"
-  else
-    fail "$label (candidate-handoff/v1 schema valid)" "schema valid" "$(check-jsonschema --schemafile "$SCHEMA" "$tf" 2>&1)"
-  fi
-}
+# shellcheck source=plugins/harness-ops/skills/observability/scripts/handoff-schema-test-helpers.sh
+source "$SCRIPT_DIR/handoff-schema-test-helpers.sh"
 
 REPO_FIX="$TMP/repo-fix"
 STUB_BIN="$TMP/stub-bin"
@@ -201,6 +187,21 @@ if command -v duckdb >/dev/null 2>&1; then
   assert_eq "--repo discovers store without CC_OTEL_STORE" 0 "$rc"
   assert_contains "--repo discovered store status partial" "$out" '"status":"partial"'
   validate_schema "repo-discovered flat store envelope" "$out"
+fi
+
+if command -v duckdb >/dev/null 2>&1; then
+  partial="$TMP/partial/observability/scripts"
+  mkdir -p "$partial"
+  ln -s "$SCRIPT_DIR/../otel" "$TMP/partial/observability/"
+  cp "$SCRIPT" "$SCRIPT_DIR/hook-latency-flags.awk" "$partial/"
+  out="$(CC_OTEL_STORE="$slow" bash "$partial/hook-latency.sh" 2>&1)"
+  assert_eq "a copy without its report program exits 2" 2 "$?"
+  assert_contains "the refusal names the missing program" "$out" "/hook-latency-table.awk; reinstall the harness-ops plugin"
+  out="$(CC_OTEL_STORE="$slow" bash "$partial/hook-latency.sh" --repo "$REPO_FIX" --json --unattended 2>/dev/null)"
+  assert_eq "an unattended copy without its row program exits 0" 0 "$?"
+  assert_contains "the envelope is a gap, not a clean result" "$out" '"status":"gap"'
+  assert_contains "the gap names the missing program" "$out" "/hook-latency-rows.awk"
+  validate_schema "missing program hook-latency envelope" "$out"
 fi
 
 printf '\n%d case(s), %d failed\n' "$CASE_NUM" "$FAILED"

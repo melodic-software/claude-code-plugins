@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
-from handoff_chain import moved_heading, section_spans
+from handoff_chain import moved_heading, section_span, trim_blank
 
 SLOT_BUDGETS: dict[str, int] = {"brief": 979, "below-rail": 281}
 SLOT_LABELS: dict[str, str] = {
@@ -25,17 +25,7 @@ def _bytes(text: str) -> int:
     return len(text.replace("\r\n", "\n").strip("\n").encode("utf-8"))
 
 
-def _trim(lines: list[str]) -> list[str]:
-    start, end = 0, len(lines)
-    while start < end and not lines[start].strip():
-        start += 1
-    while end > start and not lines[end - 1].strip():
-        end -= 1
-    return lines[start:end]
-
-
 def slot_overruns(values: dict[str, str]) -> list[tuple[str, int, int]]:
-    """`(slot, bytes, budget)` for each size-classed slot value over its budget."""
     return [
         (name, held, budget)
         for name, budget in SLOT_BUDGETS.items()
@@ -46,22 +36,19 @@ def slot_overruns(values: dict[str, str]) -> list[tuple[str, int, int]]:
 def written_slot_bytes(
     brief: list[str] | None, prompt: list[str] | None
 ) -> dict[str, int]:
-    """The bytes the session wrote into each size-classed slot of a filled handoff
-    file: the Resumption brief less the Purpose line `new` writes, and the
-    Resume prompt's lines below the reopen line."""
     found: dict[str, int] = {}
     if brief is not None:
-        lines = _trim(brief)
+        lines = trim_blank(brief)
         if lines and lines[0].startswith(PURPOSE_PREFIX):
             lines = lines[1:]
-        found["brief"] = _bytes("\n".join(_trim(lines)))
+        found["brief"] = _bytes("\n".join(trim_blank(lines)))
     if prompt is not None:
         at = next(
             (i for i, line in enumerate(prompt) if line.startswith(REOPEN_PREFIX)),
             None,
         )
         if at is not None:
-            found["below-rail"] = _bytes("\n".join(_trim(prompt[at + 1 :])))
+            found["below-rail"] = _bytes("\n".join(trim_blank(prompt[at + 1 :])))
     return found
 
 
@@ -87,14 +74,10 @@ def refusal_text(overruns: list[tuple[str, int, int]], marker: Path) -> str:
 
 
 def over_budget_marker(hot: Path) -> Path:
-    """Where `fill` records a refused first attempt; not a `.md` file, so no
-    handoff reader globs it, and removed when the fill writes."""
     return hot.parent / f".{hot.name}.over-budget"
 
 
 def refused_slots(marker: Path) -> set[str]:
-    """The slots a refused first fill recorded in `marker`; empty when the
-    file is absent or unreadable."""
     try:
         recorded = json.loads(marker.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -125,24 +108,17 @@ def fit(
     hop: list[str],
     options: FitOptions,
 ) -> tuple[list[str], list[str], list[str]]:
-    """Move whole movable sections, in MOVE_ORDER, out of the handoff file's lines
-    into this hop's file under `## <Section> (h<k>)`, each leaving a pointer,
-    until the handoff file is at or under `cap`. Lines keep their terminators;
-    returns the hot lines, the hop lines and the moved section names."""
     hot, hop = list(hot), list(hop)
     moved: list[str] = []
     for title in sorted(options.movable, key=MOVE_ORDER.index):
         if size_of(hot) <= options.cap:
             break
         content = [_content(line) for line in hot]
-        span = next(
-            ((at, end) for name, at, end in section_spans(content, 0) if name == title),
-            None,
-        )
+        span = section_span(content, title)
         if span is None:
             continue
         at, end = span
-        body = _trim(content[at + 1 : end])
+        body = trim_blank(content[at + 1 : end])
         if not body or (len(body) == 1 and body[0].startswith(MOVED_PREFIX)):
             continue
         heading = moved_heading(title, options.hop_number)
@@ -164,19 +140,10 @@ def fit(
 
 
 def paged(hot: list[str], read_cap: int) -> list[str]:
-    """The hot lines with each Resume prompt `Read @` directive telling the
-    reader to page, when the file is over `read_cap` bytes."""
     if size_of(hot) <= read_cap:
         return hot
     content = [_content(line) for line in hot]
-    span = next(
-        (
-            (at, end)
-            for name, at, end in section_spans(content, 0)
-            if name == "Resume prompt"
-        ),
-        None,
-    )
+    span = section_span(content, "Resume prompt")
     if span is None:
         return hot
     out = list(hot)

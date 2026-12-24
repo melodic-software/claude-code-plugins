@@ -1,17 +1,18 @@
-// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/fixtures/open-prs-queue-state-page.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml
+// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/fixtures/open-prs-queue-state-page.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import type { BlockerIssuePort } from "./blocker-issue-publisher.ts";
 import { DEFAULT_MERGE_QUEUE_POLICY } from "./config.ts";
 import type { MergeQueueSnapshotReader, PullRequestQueueRecord } from "./github-queue-reader.ts";
 import { createGitHubQueueReader } from "./github-queue-reader.ts";
 import type { PrEscalationPort } from "./pr-escalation-publisher.ts";
 import {
+  buildWatchdogHealthInput,
   findOldestActionableFragment,
   isActionableFragmentContent,
   runWatchMergeQueueCli,
@@ -21,33 +22,19 @@ type PublishBlockerRequest = Parameters<BlockerIssuePort["publishBlocker"]>[0];
 type CloseBlockerRequest = Parameters<BlockerIssuePort["closeResolvedBlocker"]>[0];
 type EscalatePrRequest = Parameters<PrEscalationPort["escalatePr"]>[0];
 
-function findRepoRoot(startUrl: string): string {
-  let dir = path.dirname(fileURLToPath(startUrl));
-  while (true) {
-    if (
-      existsSync(path.join(dir, "docs", "conventions", "pr-pipeline.yaml")) ||
-      existsSync(path.join(dir, ".git"))
-    ) {
-      return dir;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) {
-      throw new Error(`Could not locate repository root from ${startUrl}`);
-    }
-    dir = parent;
-  }
-}
-
-const PIPELINE_YAML_PATH = path.join(
-  findRepoRoot(import.meta.url),
-  "docs",
-  "conventions",
-  "pr-pipeline.yaml",
-);
+const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
 
 const REPO = "melodic-software/claude-code-plugins";
 const SHA_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SHA_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const WATCHDOG_DISABLED_CONFIG = Object.freeze({
+  policy: Object.freeze({
+    ...DEFAULT_MERGE_QUEUE_POLICY,
+    watchdog: Object.freeze({ ...DEFAULT_MERGE_QUEUE_POLICY.watchdog, enabled: false }),
+  }),
+  issueFieldIds: Object.freeze({}),
+  selfMergingAppIds: Object.freeze([]),
+});
 
 function makeOpenPr(overrides: Partial<PullRequestQueueRecord>): PullRequestQueueRecord {
   return Object.freeze({
@@ -129,6 +116,42 @@ test("findOldestActionableFragment ignores bump:none fragments and returns oldes
   }
 });
 
+test("buildWatchdogHealthInput flags foreign pull requests and picks the latest removal for the current head", () => {
+  const removal = (reason: string, beforeCommitOid: string | null, createdAt: string) =>
+    Object.freeze({ reason, beforeCommitOid, createdAt });
+  const removalEvents = [
+    removal("failed_checks", SHA_A, "2026-12-17T02:00:00Z"),
+    removal("merge_conflict", null, "2026-12-17T02:00:00Z"),
+    removal("manual", SHA_B, "2026-12-17T03:00:00Z"),
+    removal("manual", SHA_A, "not-a-date"),
+  ];
+  const health = buildWatchdogHealthInput(
+    [
+      makeOpenPr({ number: 1, removalEvents }),
+      makeOpenPr({ number: 2, removalEvents, isCrossRepository: true }),
+      makeOpenPr({ number: 3, removalEvents, headRepositoryFullName: "someone/fork" }),
+      makeOpenPr({ number: 4, removalEvents, baseRepositoryFullName: null }),
+      makeOpenPr({ number: 5, headRefName: "release/plugins", isCrossRepository: true }),
+      makeOpenPr({ number: 6, headRefName: "release/plugins", removalEvents }),
+    ],
+    new Set([153232337]),
+    DEFAULT_MERGE_QUEUE_POLICY,
+    { repository: REPO, releaseBranch: "release/plugins", oldestUnconsumedFragment: null },
+  );
+  assert.deepEqual(
+    health.ejectedRegularPrs.map((pr) => [pr.number, pr.isCrossRepository, pr.lastRemovalReason]),
+    [
+      [1, false, "merge_conflict"],
+      [2, true, "merge_conflict"],
+      [3, true, "merge_conflict"],
+      [4, true, "merge_conflict"],
+    ],
+  );
+  assert.equal(health.openReleasePr?.number, 6);
+  assert.equal(health.openReleasePr?.ejectionCountOnHead, 2);
+  assert.equal(health.openReleasePr?.lastRemovalReason, "merge_conflict");
+});
+
 test("dry-run evaluates stale release PR, stale fragment, and stranded regular PR without writing", async () => {
   let wrote = false;
   const blockerPublisher: BlockerIssuePort = {
@@ -153,7 +176,7 @@ test("dry-run evaluates stale release PR, stale fragment, and stranded regular P
     makeOpenPr({
       number: 22430,
       headRefName: "release/plugins",
-      createdAt: "2026-12-17T02:00:00Z",
+      createdAt: "2026-12-16T18:00:00Z",
       author: Object.freeze({ databaseId: 337859524, login: "melodic-release[bot]", type: "Bot" }),
       removalEvents: Object.freeze([
         Object.freeze({ reason: "failed_checks", beforeCommitOid: SHA_A, createdAt: "2026-12-17T03:00:00Z" }),
@@ -181,7 +204,7 @@ test("dry-run evaluates stale release PR, stale fragment, and stranded regular P
       blockerPublisher,
       escalationPublisher,
       now: () => now,
-      oldestFragment: { path: ".changes/review/item.md", createdAt: "2026-12-16T20:00:00Z" },
+      oldestFragment: { path: ".changes/review/item.md", createdAt: "2026-12-16T06:00:00Z" },
       writeStdout: () => {},
     },
   );
@@ -236,7 +259,7 @@ test("live mode publishes blockers, escalates stranded PRs, and auto-closes frag
     makeOpenPr({
       number: 22430,
       headRefName: "release/plugins",
-      createdAt: "2026-12-17T02:00:00Z",
+      createdAt: "2026-12-16T18:00:00Z",
       author: Object.freeze({ databaseId: 337859524, login: "melodic-release[bot]", type: "Bot" }),
     }),
     makeOpenPr({
@@ -268,13 +291,13 @@ test("live mode publishes blockers, escalates stranded PRs, and auto-closes frag
 
   assert.equal(report.dryRun, false);
   assert.equal(published.length, 1);
-  assert.equal(published[0].dedupeKey, "stale-release-pr:release/plugins");
+  assert.equal(published[0]?.dedupeKey, "stale-release-pr:release/plugins");
   assert.equal(escalated.length, 1);
-  assert.equal(escalated[0].prNumber, 22455);
-  assert.equal(escalated[0].dedupeKey, "merge-queue-stranded-pr");
-  assert.equal(escalated[0].label, "needs-session");
+  assert.equal(escalated[0]?.prNumber, 22455);
+  assert.equal(escalated[0]?.dedupeKey, "merge-queue-stranded-pr");
+  assert.equal(escalated[0]?.label, "needs-session");
   assert.equal(closed.length, 1);
-  assert.equal(closed[0].dedupeKey, "stale-unconsumed-fragment");
+  assert.equal(closed[0]?.dedupeKey, "stale-unconsumed-fragment");
 });
 
 test("skips all GitHub reads and writes when watchdog.enabled is false", async () => {
@@ -282,14 +305,7 @@ test("skips all GitHub reads and writes when watchdog.enabled is false", async (
   const report = await runWatchMergeQueueCli(
     { GITHUB_REPOSITORY: REPO },
     {
-      config: Object.freeze({
-        policy: Object.freeze({
-          ...DEFAULT_MERGE_QUEUE_POLICY,
-          watchdog: Object.freeze({ ...DEFAULT_MERGE_QUEUE_POLICY.watchdog, enabled: false }),
-        }),
-        issueFieldIds: Object.freeze({}),
-        selfMergingAppIds: Object.freeze([]),
-      }),
+      config: WATCHDOG_DISABLED_CONFIG,
       reader: {
         async readPullRequestQueueState() {
           readerCalled = true;
@@ -319,7 +335,7 @@ test("skips all GitHub reads and writes when watchdog.enabled is false", async (
 test("auto-closes stale-unconsumed-fragment when only fresh fragments remain and queries release branch when open PR page is full", async () => {
   const closed: CloseBlockerRequest[] = [];
   const published: PublishBlockerRequest[] = [];
-  const readerFilters: { headBranch?: string; limit?: number }[] = [];
+  const readerFilters: { headBranch: string | undefined; limit: number | undefined }[] = [];
 
   const fillerPrs = Array.from({ length: 100 }, (_, index) =>
     makeOpenPr({ number: 1000 + index, headRefName: `feat/pr-${index}` }),
@@ -327,7 +343,7 @@ test("auto-closes stale-unconsumed-fragment when only fresh fragments remain and
   const staleReleasePr = makeOpenPr({
     number: 22430,
     headRefName: "release/plugins",
-    createdAt: "2026-12-17T01:00:00Z",
+    createdAt: "2026-12-16T18:00:00Z",
     author: Object.freeze({ databaseId: 337859524, login: "melodic-release[bot]", type: "Bot" }),
   });
 
@@ -395,11 +411,11 @@ test("auto-closes stale-unconsumed-fragment when only fresh fragments remain and
   );
 
   assert.equal(readerFilters.length, 2);
-  assert.equal(readerFilters[1].headBranch, "release/plugins");
+  assert.equal(readerFilters[1]?.headBranch, "release/plugins");
   assert.equal(published.length, 1);
-  assert.equal(published[0].dedupeKey, "stale-release-pr:release/plugins");
+  assert.equal(published[0]?.dedupeKey, "stale-release-pr:release/plugins");
   assert.equal(closed.length, 1);
-  assert.equal(closed[0].dedupeKey, "stale-unconsumed-fragment");
+  assert.equal(closed[0]?.dedupeKey, "stale-unconsumed-fragment");
   assert.equal(report.closedFragmentBlocker?.action, "closed");
 });
 
@@ -429,7 +445,7 @@ test("watchdog evaluates stale release PR and stranded regular PR across paginat
   page1Response.data.repository.pullRequests.nodes = [
     {
       ...structuredClone(capturedReleaseNode),
-      createdAt: "2026-12-17T02:00:00Z",
+      createdAt: "2026-12-16T18:00:00Z",
       updatedAt: "2026-12-17T04:00:00Z",
       timelineItems: {
         nodes: [
@@ -469,7 +485,7 @@ test("watchdog evaluates stale release PR and stranded regular PR across paginat
     },
   ];
 
-  const graphqlCalls: { query: string; first?: number; after?: string | null }[] = [];
+  const graphqlCalls: { query: string; first: number | undefined; after: string | null }[] = [];
   const reader = createGitHubQueueReader({
     repository: REPO,
     github: async (_method, _path, body) => {
@@ -574,7 +590,7 @@ test("writes human-readable domain summary to GITHUB_STEP_SUMMARY for healthy, a
           makeOpenPr({
             number: 22430,
             headRefName: "release/plugins",
-            createdAt: "2026-12-17T02:00:00Z",
+            createdAt: "2026-12-16T18:00:00Z",
           }),
         ]),
         blockerPublisher: {
@@ -615,14 +631,7 @@ test("writes human-readable domain summary to GITHUB_STEP_SUMMARY for healthy, a
     await runWatchMergeQueueCli(
       { GITHUB_REPOSITORY: REPO, GITHUB_STEP_SUMMARY: disabledPath },
       {
-        config: Object.freeze({
-          policy: Object.freeze({
-            ...DEFAULT_MERGE_QUEUE_POLICY,
-            watchdog: Object.freeze({ ...DEFAULT_MERGE_QUEUE_POLICY.watchdog, enabled: false }),
-          }),
-          issueFieldIds: Object.freeze({}),
-          selfMergingAppIds: Object.freeze([]),
-        }),
+        config: WATCHDOG_DISABLED_CONFIG,
         writeStdout: () => {},
       },
     );
@@ -631,4 +640,28 @@ test("writes human-readable domain summary to GITHUB_STEP_SUMMARY for healthy, a
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("keeps the fragment blocker open when git cannot date an actionable fragment", async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "watch-mq-undated-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(path.join(dir, ".changes", "alpha"), { recursive: true });
+  writeFileSync(path.join(dir, ".changes", "alpha", "fix.md"), "---\nbump: patch\n---\n");
+  const refuse = async () => assert.fail("no blocker or escalation write is expected");
+
+  const report = await runWatchMergeQueueCli(
+    { GITHUB_REPOSITORY: REPO, REPO_ROOT: dir, TRUSTED_ACTOR_IDS_JSON: "[]" },
+    {
+      reader: makeReader([]),
+      blockerPublisher: { publishBlocker: refuse, closeResolvedBlocker: refuse },
+      escalationPublisher: { escalatePr: refuse },
+      readFileCommitTimestamp: () => null,
+      writeStdout: () => {},
+    },
+  );
+
+  assert.equal(report.closedFragmentBlocker, null);
+  assert.deepEqual(report.evaluation.skipped, [
+    { subject: "fragment:.changes/alpha/fix.md", reason: "invalid-timestamp" },
+  ]);
 });

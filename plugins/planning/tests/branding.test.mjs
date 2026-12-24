@@ -79,6 +79,24 @@ function makeBrandedRepo(yamlBody, assets = {}) {
   return dir;
 }
 
+function build(args, { cwd, tmp = cwd, input = PLAN_FIXTURE, env = {} }) {
+  const res = spawnSync("node", [BUILD_VIEW, ...args], {
+    cwd,
+    input,
+    encoding: "utf8",
+    env: { ...process.env, TMPDIR: tmp, TEMP: tmp, TMP: tmp, ...env },
+  });
+  assert.equal(res.status, 0, `${args[0]}: ${res.stderr}`);
+  const html = readFileSync(res.stdout.trim(), "utf8");
+  assert.deepEqual(validateView(html), { ok: true, failures: [] }, `${args[0]} should validate`);
+  return { html, stderr: res.stderr };
+}
+
+function brandLabel(html) {
+  const label = /<span class="rv-brand-label">([\s\S]*?)<\/span>(?=<\/div>)/.exec(html)?.[1] ?? "";
+  return label.replace(/<[^>]+>/g, "");
+}
+
 describe("planning token layer compliance", () => {
   test("all three view templates open with reference/html-tokens.css verbatim and define no literal hex outside it", () => {
     const tokens = stripTokenComment(TOKENS);
@@ -99,12 +117,8 @@ describe("planning branded view builds", () => {
   test("with no branding set, all three views render defaults cleanly with toggle, comment box, and no brand slot", () => {
     const work = mkdtempSync(join(tmpdir(), "plan-default-"));
     try {
-      const env = { ...process.env, TMPDIR: work, TEMP: work, TMP: work };
       for (const [kind, , input] of TEMPLATES) {
-        const res = spawnSync("node", [BUILD_VIEW, kind], { cwd: work, input, encoding: "utf8", env });
-        assert.equal(res.status, 0, `${kind}: ${res.stderr}`);
-        const html = readFileSync(res.stdout.trim(), "utf8");
-        assert.deepEqual(validateView(html), { ok: true, failures: [] }, `${kind} should validate`);
+        const { html } = build([kind], { cwd: work, input });
         assert.match(html, /data-rv-theme="system"/);
         assert.match(html, /class="rv-comment"/);
         assert.doesNotMatch(html, /class="rv-brand"/);
@@ -146,12 +160,8 @@ describe("planning branded view builds", () => {
     );
     const outTmp = mkdtempSync(join(tmpdir(), "plan-branded-out-"));
     try {
-      const env = { ...process.env, TMPDIR: outTmp, TEMP: outTmp, TMP: outTmp };
       for (const [kind, , input] of TEMPLATES) {
-        const res = spawnSync("node", [BUILD_VIEW, kind], { cwd: dir, input, encoding: "utf8", env });
-        assert.equal(res.status, 0, `${kind}: ${res.stderr}`);
-        const html = readFileSync(res.stdout.trim(), "utf8");
-        assert.deepEqual(validateView(html), { ok: true, failures: [] }, `${kind} should validate`);
+        const { html } = build([kind], { cwd: dir, tmp: outTmp, input });
         assert.match(html, /--bg: #F7F8FA;/);
         assert.match(html, /--serif: 'Brand Serif', Georgia, serif;/);
         assert.match(html, /@font-face \{ font-family: 'Brand Serif'; font-style: normal; font-weight: 600; src: url\(data:font\/woff2;base64,/);
@@ -180,19 +190,10 @@ describe("planning branded view builds", () => {
           label: "Acme",
         },
       });
-      const env = { ...process.env, TMPDIR: work, TEMP: work, TMP: work };
-      const res = spawnSync("node", [BUILD_VIEW, "plan", "--branding-option", option], {
-        cwd: work,
-        input: PLAN_FIXTURE,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(res.status, 0, res.stderr);
-      const html = readFileSync(res.stdout.trim(), "utf8");
-      assert.deepEqual(validateView(html), { ok: true, failures: [] });
+      const { html, stderr } = build(["plan", "--branding-option", option], { cwd: work });
       assert.match(html, /<div class="rv-brand"><svg /);
       assert.doesNotMatch(html, /--fg: #F5F5F5;/);
-      assert.match(res.stderr, /contrast/i);
+      assert.match(stderr, /contrast/i);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
@@ -215,16 +216,7 @@ describe("planning branded view builds", () => {
           },
         }),
       );
-      const env = { ...process.env, TMPDIR: work, TEMP: work, TMP: work, CLAUDE_CONFIG_DIR: cfgDir };
-      const res = spawnSync("node", [BUILD_VIEW, "plan"], {
-        cwd: work,
-        input: PLAN_FIXTURE,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(res.status, 0, res.stderr);
-      const html = readFileSync(res.stdout.trim(), "utf8");
-      assert.deepEqual(validateView(html), { ok: true, failures: [] });
+      const { html } = build(["plan"], { cwd: work, env: { CLAUDE_CONFIG_DIR: cfgDir } });
       assert.match(html, /--accent: #1D4ED8;/);
       assert.match(html, /ConfigDir Planning/);
     } finally {
@@ -245,13 +237,8 @@ describe("planning branded view builds", () => {
     );
     const outTmp = mkdtempSync(join(tmpdir(), "plan-braces-"));
     try {
-      const env = { ...process.env, TMPDIR: outTmp, TEMP: outTmp, TMP: outTmp };
-      const teamRes = spawnSync("node", [BUILD_VIEW, "plan"], { cwd: dir, input: PLAN_FIXTURE, encoding: "utf8", env });
-      assert.equal(teamRes.status, 0, teamRes.stderr);
-      const teamHtml = readFileSync(teamRes.stdout.trim(), "utf8");
-      assert.deepEqual(validateView(teamHtml), { ok: true, failures: [] });
-      const teamLabel = /<span class="rv-brand-label">([\s\S]*?)<\/span>(?=<\/div>)/.exec(teamHtml)?.[1] ?? "";
-      assert.equal(teamLabel.replace(/<[^>]+>/g, ""), "{{{ $&amp; Acme }}");
+      const team = build(["plan"], { cwd: dir, tmp: outTmp });
+      assert.equal(brandLabel(team.html), "{{{ $&amp; Acme }}");
 
       const option = JSON.stringify({
         logo: {
@@ -259,17 +246,8 @@ describe("planning branded view builds", () => {
           label: "{{ Acme }}",
         },
       });
-      const optRes = spawnSync("node", [BUILD_VIEW, "plan", "--branding-option", option], {
-        cwd: outTmp,
-        input: PLAN_FIXTURE,
-        encoding: "utf8",
-        env,
-      });
-      assert.equal(optRes.status, 0, optRes.stderr);
-      const optHtml = readFileSync(optRes.stdout.trim(), "utf8");
-      assert.deepEqual(validateView(optHtml), { ok: true, failures: [] });
-      const optLabel = /<span class="rv-brand-label">([\s\S]*?)<\/span>(?=<\/div>)/.exec(optHtml)?.[1] ?? "";
-      assert.equal(optLabel.replace(/<[^>]+>/g, ""), "{{ Acme }}");
+      const inline = build(["plan", "--branding-option", option], { cwd: outTmp });
+      assert.equal(brandLabel(inline.html), "{{ Acme }}");
     } finally {
       rmSync(dir, { recursive: true, force: true });
       rmSync(outTmp, { recursive: true, force: true });

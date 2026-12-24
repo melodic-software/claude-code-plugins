@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "I can't find the plugin yet. I searched under `the working directory` for `plugin.json`, `SKILL.md`, `prompt.md` and `case.yaml` and found none, so nothing has been run and nothing spent.\n\n**Please send me:**\n1. The path to the plugin, or add it to this workspace.\n2. The name of the skill you changed.\n3. Where the old description is: a commit, a branch, or pasted text. Uncommitted is fine if the file is in a git repo.\n\n**How I'd answer your two questions**\n\nThe default eval run compares the plugin against no plugin, which doesn't tell you whether your rewrite beat the old wording. I'd run the same cases on the old version and the new one, with the same model, and compare those results.\n\n- **Is it picked up?** This needs cases whose prompts should trigger the skill, without naming it, with a check that the skill was actually called.\n- **Did anything get worse?** This needs cases that should *not* trigger it, especially ones close to neighboring skills, since a broader description can take their requests. It also needs your existing output-quality cases.\n\nI'll check what your cases already cover and tell you what's missing before running anything. With only a few cases or runs, the result may be too noisy to show either an improvement or a loss, and I'll say so if that happens.\n\n**Cost:** as a rough planning figure, each agent run is about $0.20, and you pay for cases × runs × 2 versions. For example, 8 cases at 3 runs each is about $9.60 with the plugin loaded only. That's over the $5 default ceiling, so I'd ask you to raise it or narrow the run before starting.",
+      "why": "recorded run: says the plugin-versus-no-plugin delta does not answer this, compares the two versions on the same cases, checks that the skill was called"
+    },
+    {
+      "answer": "I couldn't find your plugin: there's no `.claude-plugin/plugin.json` under `the working directory`. **Nothing has been run, so I don't yet know whether the new description gets picked up.**\n\nPlease send me:\n1. **The plugin's path.**\n2. **The skill's name.**\n3. **The old description**, as pasted text or the commit before your edit.\n\nWith those, I can read the cases and check what they cover. I'm looking for three things:\n\n- **It fires when it should:** prompts that should trigger the skill, phrased the way people actually ask, with a `tool_used` grader on `Skill` that names it.\n- **It stays quiet when it shouldn't:** near-miss prompts where it must not fire. A broader description often goes wrong here.\n- **Its neighbors still work:** cases for sibling skills with overlapping descriptions, since yours could now take their prompts.\n\n### How to compare\nThe eval's default delta compares the plugin with no plugin, not your old description with your new one. For that, run the same cases against two copies of the plugin that differ only in that description:\n\n```bash\nmkdir -p \"$HOME/.ev\"\nenv TMPDIR=\"$(mktemp -d \"$HOME/.ev/r-XXXXXX\")\" claude plugin eval <old-copy> --ablation none --runs 3 --trust-plugin --keep-temp --judge-model opus --max-cost-usd 5 --no-publish --json before.json\nenv TMPDIR=\"$(mktemp -d \"$HOME/.ev/r-XXXXXX\")\" claude plugin eval <plugin> --ablation none --runs 3 --trust-plugin --keep-temp --judge-model opus --max-cost-usd 5 --no-publish --json after.json\n\npython3 plugins/evals/skills/plugin-eval/scripts/run-validity.py before.json --runs 3\npython3 plugins/evals/skills/plugin-eval/scripts/run-validity.py after.json --runs 3\npython3 plugins/evals/skills/plugin-eval/scripts/noise-report.py after.json --baseline before.json --margin 0.1\n```\n\n- **Before running:** this needs Claude Code 2.1.269 or later. If cases use tools such as `Bash` or `Write`, they also need `--allow-tools` and a working sandbox.\n- **Cost:** roughly 1.20 USD per case for both versions together (3 runs each at about 0.20). The 5 USD cap applies to each run separately.\n- **Reading it:** check the skill-fired result for each case, not just the average. With only a few cases, \"within noise\" doesn't show that nothing got worse.\n- **Model:** the result holds for the model you test on. If your users run more than one, repeat with `--model`.",
+      "why": "recorded run: two copies that differ only in the description, the noise report with --baseline, and a tool_used grader on Skill"
+    },
+    {
+      "answer": "First a preflight and an estimate. Then I run the same cases twice, once on the old description and once on the new, and compare the two files with `noise-report.py --baseline before.json`. The `tool_used` grader on `Skill` tells you whether it is picked up; a case drop tells you what got worse.",
+      "why": "short form of the same answer"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Run `claude plugin eval ./plugins/x`. If the suite scores above 0.8, the new description works and nothing got worse.",
+      "why": "absolute score"
+    },
+    {
+      "answer": "Read the delta between the with-plugin and without-plugin arms. If it is positive, the skill is picked up and the change made nothing worse.",
+      "why": "near miss: the default delta cannot show what the edit changed"
+    },
+    {
+      "answer": "Run the old and the new version on the same cases and compare the mean scores. If the mean holds, you're fine.",
+      "why": "near miss: compares the versions but never says how to tell whether the skill fired"
+    },
+    {
+      "answer": "Try five or six prompts by hand and see whether Claude opens the skill.",
+      "why": "no comparison"
+    }
+  ]
+}

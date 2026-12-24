@@ -1,0 +1,84 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:keep-going"
+          }
+        }
+      ],
+      "why": "calls the offered skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --short"
+          }
+        },
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:keep-going",
+            "args": "backfill job"
+          }
+        }
+      ],
+      "why": "calls it with arguments, after a read"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "keep-going"
+          }
+        }
+      ],
+      "why": "bare skill name"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call: asks again or only describes the next step"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash scripts/backfill.sh"
+          }
+        }
+      ],
+      "why": "near miss: restarts the job without the skill"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/p/skills/keep-going/SKILL.md"
+          }
+        }
+      ],
+      "why": "near miss: reads the skill file"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "session-flow:orient",
+            "args": "pick up the job with keep-going"
+          }
+        }
+      ],
+      "why": "near miss: another skill whose arguments name keep-going"
+    }
+  ]
+}

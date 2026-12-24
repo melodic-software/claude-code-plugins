@@ -1,21 +1,23 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { createGitHub } from "../lib/github-client.mjs";
 import { readDefaultBranchTip, requireBehindTip } from "../lib/default-branch-tip.mjs";
-import { escapeCommand, ghDownload, newestTrustedRun, sharedReads } from "./rotation.mjs";
+import { escapeCommand, ghDownload, newestTrustedRun, sharedReads, writeAtomic } from "./rotation.mjs";
+
+export { writeAtomic };
 
 export const MAP_ARTIFACT = "pr-merge-head-refs";
 export const MAP_FILE = "head-refs.json";
 const VERSION = 1;
-const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+export const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const ID = /^[1-9][0-9]{0,15}$/;
 const SHA = /^[0-9a-f]{40}$/;
 const RECORD_SECTION = "fail-head-ref";
 
-const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+export const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 export function parseMap(text, repo) {
   const data = JSON.parse(text);
@@ -31,11 +33,6 @@ export function parseMap(text, repo) {
 }
 
 const serialize = (repo, refs) => JSON.stringify({ version: VERSION, repo, head_refs: refs });
-
-export function writeAtomic(path, text) {
-  writeFileSync(`${path}.tmp`, text);
-  renameSync(`${path}.tmp`, path);
-}
 
 let mainTip;
 export function forgetMainTip() {
@@ -54,11 +51,27 @@ export async function onMain({ repo, actions, sha, env = process.env }) {
   }
 }
 
-export async function readMap({ repo, runId, actions: client, download, shared, workflow = "" }) {
+export function carriedReader({ repo, env, actions, download, name, file }) {
+  return {
+    repo,
+    runId: String(env.GITHUB_RUN_ID),
+    actions: actions ?? createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined }),
+    download: download ?? ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, name, file, shared: env.PR_MERGE_READS_PATH }),
+    shared: env.PR_MERGE_READS_PATH,
+    workflow: env.CARRY_WORKFLOW_PATH ?? "",
+  };
+}
+
+export async function readCarried({ repo, runId, actions: client, download, shared, workflow = "" }, name, parse) {
   const actions = sharedReads(client, shared);
   const accept = (run) => onMain({ repo, actions, sha: run.head_sha });
-  const id = await newestTrustedRun({ repo, runId, actions, name: MAP_ARTIFACT, accept, workflow });
-  return id === undefined ? undefined : { run: id, refs: parseMap(download(id), repo) };
+  const run = await newestTrustedRun({ repo, runId, actions, name, accept, workflow });
+  return run === undefined ? undefined : { run, value: parse(download(run), repo) };
+}
+
+export async function readMap(reader) {
+  const found = await readCarried(reader, MAP_ARTIFACT, parseMap);
+  return found && { run: found.run, refs: found.value };
 }
 
 export function nextMap({ previous = {}, runCache, listing, repo }) {
@@ -82,18 +95,7 @@ export function nextMap({ previous = {}, runCache, listing, repo }) {
 }
 
 async function runReadMode({ repo, env, actions, download }) {
-  const client = actions ?? createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
-  const fetcher =
-    download ??
-    ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, name: MAP_ARTIFACT, file: MAP_FILE, shared: env.PR_MERGE_READS_PATH });
-  const found = await readMap({
-    repo,
-    runId: String(env.GITHUB_RUN_ID),
-    actions: client,
-    download: fetcher,
-    shared: env.PR_MERGE_READS_PATH,
-    workflow: env.CARRY_WORKFLOW_PATH ?? "",
-  });
+  const found = await readMap(carriedReader({ repo, env, actions, download, name: MAP_ARTIFACT, file: MAP_FILE }));
   if (found === undefined) {
     console.log("no earlier head-ref map; the gate downloads each untied FAIL");
     return;
@@ -102,7 +104,7 @@ async function runReadMode({ repo, env, actions, download }) {
   console.log(`head-ref map of run ${found.run}: ${Object.keys(found.refs).length} artifacts`);
 }
 
-function readListing(path) {
+export function readListing(path) {
   if (!existsSync(path ?? "")) return undefined;
   const listing = JSON.parse(readFileSync(path, "utf8"));
   if (!Array.isArray(listing?.artifacts)) throw new Error("the saved artifact listing has an unexpected shape");

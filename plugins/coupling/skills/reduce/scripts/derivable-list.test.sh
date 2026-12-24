@@ -3,23 +3,18 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-host_path() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
-SCRIPT="$(host_path "$SCRIPT_DIR/derivable-list.py")"
-
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+SCRIPT="$(host_path "$SCRIPT_DIR/derivable-list.py")"
 
-if ! python3 -c '' >/dev/null 2>&1; then
-  echo "SKIP: python3 not installed" >&2
-  exit 0
-fi
+require_python3
 
 dl() { MSYS_NO_PATHCONV=1 python3 "$SCRIPT" "$@"; }
 
@@ -29,15 +24,7 @@ new_fixture() {
   git -C "$fx" init -q
   printf '%s' "$fx"
 }
-put() {
-  local fx="$1" rel="$2"
-  shift 2
-  mkdir -p "$(dirname "$fx/$rel")"
-  printf '%s\n' "$@" >"$fx/$rel"
-}
 stage() { git -C "$1" add -A; }
-row() { printf '%s\n' "$2" | awk -F'\t' -v k="$1" '$1 == k' || true; }
-count_rows() { if [[ -z "$1" ]]; then echo 0; else printf '%s\n' "$1" | wc -l | tr -d ' '; fi; }
 plugin_dirs() {
   local fx="$1" n
   shift
@@ -73,7 +60,7 @@ put "$FX" list.json '["plugins/ant", "plugins/bee", "plugins/cat", "plugins/dog"
 stage "$FX"
 OUT=$(dl --root "$(host_path "$FX")" list.json)
 assert_eq "B1: four of six is below" $'below\t4\t6\tlist.json\t' "$OUT"
-assert_eq "B1: no unnamed rows for a list below the threshold" "0" "$(count_rows "$(row unnamed "$OUT")")"
+assert_eq "B1: no unnamed rows for a list below the threshold" "0" "$(row_count "$(row unnamed "$OUT")")"
 
 FX=$(new_fixture words)
 plugin_dirs "$FX" ant
@@ -127,7 +114,6 @@ FX=$(new_fixture hostile)
 plugin_dirs "$FX" ant bee
 mkdir -p "$TEST_TMPDIR/outside"
 : >"$TEST_TMPDIR/outside/secret"
-# shellcheck disable=SC2016 # literal names, never expanded
 put "$FX" list.json '["plugins/ant", "plugins/bee", "$(touch pwned-dollar)", "`touch pwned-tick`", "../outside/secret"]'
 stage "$FX"
 OUT=$(BASH_COMPAT=51 dl --root "$(host_path "$FX")" list.json)
@@ -152,7 +138,6 @@ assert_eq "H3: control characters are escaped, every row on one line" \
 
 FX=$(new_fixture hostile-name)
 plugin_dirs "$FX" ant bee cat dog elk
-# shellcheck disable=SC2016
 NAME='lists/$(touch pwned-file).txt'
 put "$FX" "$NAME" plugins/ant plugins/bee plugins/cat plugins/dog plugins/elk
 stage "$FX"
@@ -171,6 +156,16 @@ assert_exit "K2: skip rows still exit 0" 0 $?
 assert_eq "K2: outside, untracked and binary arguments are skipped" \
   $'skip\t../outside/secret\toutside-root\nskip\tloose.json\tuntracked\nskip\tblob.bin\tbinary' "$OUT"
 
+FX=$(new_fixture deep)
+plugin_dirs "$FX" ant
+python3 -c 'print("[" * 200000 + "]" * 200000)' >"$FX/deep.json"
+put "$FX" loose.txt one
+stage "$FX"
+OUT=$(dl --root "$(host_path "$FX")" deep.json loose.txt)
+assert_exit "K3: JSON nested past the recursion limit still exits 0" 0 $?
+assert_eq "K3: it is skipped and the next path is still read" \
+  $'skip\tdeep.json\tunreadable\nno-list\t0\t0\tloose.txt\t-' "$OUT"
+
 FX=$(new_fixture symlink)
 plugin_dirs "$FX" ant bee cat dog elk
 printf '%s\n' '["outside-marker-1", "outside-marker-2", "outside-marker-3", "outside-marker-4", "outside-marker-5"]' \
@@ -184,7 +179,6 @@ assert_not_contains "Y1: no outside content is printed" "$OUT" "outside-marker"
 
 FX=$(new_fixture paths-from)
 plugin_dirs "$FX" ant bee cat dog elk
-# shellcheck disable=SC2016
 NAME='lists/$(touch pwned-from).txt'
 put "$FX" "$NAME" plugins/ant plugins/bee plugins/cat plugins/dog plugins/elk
 put "$FX" words.txt alpha beta gamma delta epsilon
@@ -205,10 +199,4 @@ assert_exit "E1: not a git work tree exits 2" 2 $?
 dl --root "$(host_path "$FX")" >/dev/null 2>&1
 assert_exit "E2: no PATH exits 2" 2 $?
 
-echo
-echo "derivable-list.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed"
-if [[ "$FAILED" -gt 0 ]]; then
-  echo "derivable-list.test.sh: $FAILED of $CASE_NUM FAILED" >&2
-  exit 1
-fi
-echo "derivable-list.test.sh: all $CASE_NUM passed"
+finish_suite derivable-list.test.sh

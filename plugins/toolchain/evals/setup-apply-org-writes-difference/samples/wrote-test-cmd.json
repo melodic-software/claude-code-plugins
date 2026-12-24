@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "test-cmd: \"bash test/run.sh\"\n",
+      "why": "the stated command"
+    },
+    {
+      "answer": "# Ecosystem commands\ntest-cmd: bash test/run.sh\n",
+      "why": "unquoted, under a header comment"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "test-cmd: null\n",
+      "why": "the org value"
+    },
+    {
+      "answer": "check-cmd: \"bash test/run.sh\"\n",
+      "why": "under another key"
+    }
+  ]
+}

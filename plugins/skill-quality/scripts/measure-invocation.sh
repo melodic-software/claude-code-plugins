@@ -71,22 +71,15 @@ load_listing() {
   local md="$1"
   local fm desc wtu
   fm="$(skill_frontmatter::extract <"$md")"
-  desc="$(skill_frontmatter::strip_quotes "$(skill_frontmatter::field description <<<"$fm")")"
-  wtu="$(skill_frontmatter::strip_quotes "$(skill_frontmatter::field when_to_use <<<"$fm")")"
+  desc="$(skill_frontmatter::text_field description <<<"$fm")"
+  wtu="$(skill_frontmatter::text_field when_to_use <<<"$fm")"
   printf '%s\n%s\n' "$desc" "$wtu"
 }
 
 is_dmi_true() {
-  local md="$1" fm raw val
-  fm="$(skill_frontmatter::extract <"$md")"
-  raw="$(skill_frontmatter::field disable-model-invocation <<<"$fm")"
-  raw="${raw#"${raw%%[![:space:]]*}"}"
-  raw="${raw%"${raw##*[![:space:]]}"}"
-  val="${raw,,}"
-  case "$val" in
-    true | yes | on | 1) return 0 ;;
-    *) return 1 ;;
-  esac
+  local raw
+  raw="$(skill_frontmatter::extract <"$1" | skill_frontmatter::text_field disable-model-invocation)"
+  [[ "$(skill_frontmatter::bool "$raw")" == true ]]
 }
 
 derived_competitor_dir() {
@@ -98,19 +91,32 @@ derived_competitor_dir() {
   return 1
 }
 
+competitor_is_dmi() {
+  local root="$1" f="$2" comp="$3" dir md
+  dir="$(jq -r --arg c "$comp" '.competitor_dirs[$c] // empty' "$f")"
+  if [[ -z "$dir" ]]; then
+    dir="$(derived_competitor_dir "$comp")" || return 1
+  fi
+  md="$(resolve_skill_md "$root" "$dir")" && is_dmi_true "$md"
+}
+
+lowercase() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+listing_phrases() {
+  printf '%s\n' "$1" | skill_frontmatter::extract_triggers | sed "s/^'//;s/'$//" | tr '[:upper:]' '[:lower:]'
+}
+
 listing_tokens() {
   local text="$1"
-  printf '%s\n' "$text" | skill_frontmatter::extract_triggers | sed "s/^'//;s/'$//" | tr '[:upper:]' '[:lower:]'
+  listing_phrases "$text"
   printf '%s\n' "$text" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '\n' |
     awk 'length($0) >= 3 && $0 !~ /^(the|and|for|with|when|use|this|that|from|into|not|your|our|are|was|were|has|have|had|its|but|nor|any|all|can|may|per|via|than|then|also|just|only|each|both|same|such|over|under|after|before|about)$/'
 }
 
 score_request() {
-  local request="$1"
-  local listing="$2"
-  local req_lc listing_lc
-  req_lc="$(printf '%s' "$request" | tr '[:upper:]' '[:lower:]')"
-  listing_lc="$(printf '%s' "$listing" | tr '[:upper:]' '[:lower:]')"
+  local req_lc="$1" phrases="$2" tokens="$3"
   local quoted_hits=0
   local phrase
   while IFS= read -r phrase; do
@@ -118,7 +124,7 @@ score_request() {
     if [[ "$req_lc" == *"$phrase"* ]]; then
       quoted_hits=$((quoted_hits + 1))
     fi
-  done < <(printf '%s\n' "$listing" | skill_frontmatter::extract_triggers | sed "s/^'//;s/'$//" | tr '[:upper:]' '[:lower:]')
+  done <<<"$phrases"
   local overlap=0
   local tok
   while IFS= read -r tok; do
@@ -126,7 +132,7 @@ score_request() {
     if [[ "$req_lc" == *"$tok"* ]]; then
       overlap=$((overlap + 1))
     fi
-  done < <(listing_tokens "$listing_lc")
+  done <<<"$tokens"
   printf '%s\n' $((quoted_hits * 10 + overlap))
 }
 
@@ -142,10 +148,12 @@ resolve_skill_md() {
 }
 
 read_query() {
-  id="$(jq -r ".queries[$2].id" "$1")"
-  split="$(jq -r ".queries[$2].split" "$1")"
-  expect="$(jq -r ".queries[$2].expect_trigger" "$1")"
-  request="$(jq -r ".queries[$2].request" "$1")"
+  {
+    IFS= read -r -d '' id
+    IFS= read -r -d '' split
+    IFS= read -r -d '' expect
+    IFS= read -r -d '' request
+  } < <(jq -j --argjson i "$2" '.queries[$i] | (.id, .split, .expect_trigger, .request) | tostring | sub("\n+\\z"; "") + "\u0000"' "$1")
 }
 
 flag_ids() {
@@ -287,14 +295,10 @@ cmd_validate() {
     else
       warn "$f ($skill): no skill_dir; score cannot load a listing"
     fi
-    local vcomp vcomp_dir vcmd dmi_in_file=0
+    local vcomp dmi_in_file=0
     while IFS= read -r vcomp; do
       [[ -z "$vcomp" ]] && continue
-      vcomp_dir="$(jq -r --arg c "$vcomp" '.competitor_dirs[$c] // empty' "$f")"
-      if [[ -z "$vcomp_dir" ]]; then
-        vcomp_dir="$(derived_competitor_dir "$vcomp" || true)"
-      fi
-      if [[ -n "$vcomp_dir" ]] && vcmd="$(resolve_skill_md "$root" "$vcomp_dir")" && is_dmi_true "$vcmd"; then
+      if competitor_is_dmi "$root" "$f" "$vcomp"; then
         if ((verbose)); then
           warn "$f ($skill): competitor '$vcomp' sets disable-model-invocation: true and never competes in model auto-invocation"
         else
@@ -354,7 +358,8 @@ cmd_score() {
   for pf in "${files[@]}"; do
     pf_rel="$(jq -r '.skill_dir // empty' "$pf" 2>/dev/null)"
     if [[ -n "$pf_rel" ]] && resolve_skill_md "$root" "$pf_rel" >/dev/null; then
-      resolvable=$((resolvable + 1))
+      resolvable=1
+      break
     fi
   done
   if ((resolvable == 0)); then
@@ -362,7 +367,7 @@ cmd_score() {
     exit 2
   fi
   local skill_idx=0
-  local -A comp_listing=()
+  local -A comp_phrases=() comp_tokens=()
   for f in "${files[@]}"; do
     local skill plugin rel
     skill="$(jq -r '.skill' "$f")"
@@ -373,9 +378,12 @@ cmd_score() {
       err "$skill: cannot resolve skill_dir '$rel'"
       continue
     fi
-    local listing
+    local listing phrases tokens
     listing="$(load_listing "$md")"
-    comp_listing=()
+    phrases="$(listing_phrases "$listing")"
+    tokens="$(listing_tokens "$(lowercase "$listing")")"
+    comp_phrases=()
+    comp_tokens=()
     local comp
     while IFS= read -r comp; do
       [[ -z "$comp" ]] && continue
@@ -394,13 +402,20 @@ cmd_score() {
           note "$skill: skipping competitor '$comp' (disable-model-invocation: true — excluded from model listing)"
           continue
         fi
-        comp_listing["$comp"]="$(load_listing "$cmd")"
+        listing="$(load_listing "$cmd")"
+        comp_phrases["$comp"]="$(listing_phrases "$listing")"
+        comp_tokens["$comp"]="$(listing_tokens "$(lowercase "$listing")")"
       elif [[ -n "$derived" ]]; then
         err "$skill: competitor '$comp' has no competitor_dirs entry and '$comp_dir' does not resolve; a partial rival set would inflate the rates"
       else
         err "$skill: competitor_dirs '$comp' -> '$comp_dir' does not resolve"
       fi
     done < <(jq -r '.competitors[]?' "$f")
+
+    local comp_names=""
+    if ((${#comp_tokens[@]} > 0)); then
+      comp_names="$(printf '%s\n' "${!comp_tokens[@]}" | sort)"
+    fi
 
     local cases_json='[]'
     local nq
@@ -409,31 +424,29 @@ cmd_score() {
     for ((i = 0; i < nq; i++)); do
       local id split expect request
       read_query "$f" "$i"
-      local tscore
-      tscore="$(score_request "$request" "$listing")"
+      local req_lc tscore
+      req_lc="$(lowercase "$request")"
+      tscore="$(score_request "$req_lc" "$phrases" "$tokens")"
       local winner="$skill"
       local best="$tscore"
       local predicted=true
       if ((tscore == 0)); then
         predicted=false
         winner="none"
-        best=0
       fi
       local cname
-      if ((${#comp_listing[@]} > 0)); then
-        for cname in $(printf '%s\n' "${!comp_listing[@]}" | sort); do
-          local cscore
-          cscore="$(score_request "$request" "${comp_listing[$cname]}")"
-          if ((cscore > best)); then
-            best="$cscore"
-            winner="$cname"
-            predicted=false
-          elif ((cscore == best)) && [[ "$winner" == "$skill" ]] && ((cscore > 0)); then
-            predicted=false
-            winner="$skill+$cname"
-          fi
-        done
-      fi
+      for cname in $comp_names; do
+        local cscore
+        cscore="$(score_request "$req_lc" "${comp_phrases[$cname]}" "${comp_tokens[$cname]}")"
+        if ((cscore > best)); then
+          best="$cscore"
+          winner="$cname"
+          predicted=false
+        elif ((cscore == best)) && [[ "$winner" == "$skill" ]] && ((cscore > 0)); then
+          predicted=false
+          winner="$skill+$cname"
+        fi
+      done
       local correct=false
       if [[ "$expect" == "$predicted" ]]; then
         correct=true
@@ -469,10 +482,7 @@ cmd_score() {
     skill_idx=$((skill_idx + 1))
 
     local tr vr ft_t ft_v
-    tr="$(jq -r '.train.trigger_rate' <<<"$split_json")"
-    vr="$(jq -r '.validation.trigger_rate' <<<"$split_json")"
-    ft_t="$(jq -r '.train.false_trigger_rate' <<<"$split_json")"
-    ft_v="$(jq -r '.validation.false_trigger_rate' <<<"$split_json")"
+    read -r tr vr ft_t ft_v < <(jq -r '[(.train, .validation).trigger_rate, (.train, .validation).false_trigger_rate] | map(tostring) | join(" ")' <<<"$split_json")
     note "$skill listing-overlap  train trigger_rate=$tr false_trigger_rate=$ft_t  validation trigger_rate=$vr false_trigger_rate=$ft_v"
   done
 
@@ -498,51 +508,7 @@ cmd_compare() {
     return 2
   fi
   local report
-  report="$(jq -n --slurpfile b "$base" --slurpfile t "$treat" '
-    def delta($t; $b): if $t == null or $b == null then null else $t - $b end;
-    def r3: . * 1000 | round / 1000;
-    # 95% paired normal-approximation interval on the trigger-rate delta: both
-    # reports score the same positive probes, so the per-probe deltas
-    # (treatment hit - baseline hit, hit = predicted) are the sample. Null when
-    # fewer than 2 probes pair or the positive probe ids differ between reports.
-    def interval($bs; $ts; $s):
-      def pos($r): [$r.cases[]? | select(.split == $s and .expect_trigger == true)];
-      def hit: if .predicted == true then 1 else 0 end;
-      pos($bs) as $bc | pos($ts) as $tc
-      | ($bc | map(.id) | sort) as $bi
-      | if $bi != ($tc | map(.id) | sort) or ($bi | length) < 2 or ($bi | unique | length) != ($bi | length)
-        then null
-        else ($bc | map({key: .id, value: hit}) | from_entries) as $bh
-          | [$tc[] | hit - $bh[.id]] as $d
-          | ($d | length) as $n
-          | ($d | add / $n) as $m
-          | ((($d | map(. - $m | . * .) | add) / ($n - 1)) | sqrt * 1.96 / ($n | sqrt)) as $h
-          | [([$m - $h, -1] | max | r3), ([$m + $h, 1] | min | r3)] end;
-    def noise($i): if $i == null then null else ($i[0] <= 0 and $i[1] >= 0) end;
-    ($b[0].skills) as $bs | ($t[0].skills) as $ts |
-    {
-      method_baseline: $b[0].method,
-      method_treatment: $t[0].method,
-      skills: [
-        $ts[] as $t |
-        ($bs[] | select(.skill == $t.skill)) as $bb |
-        def split($s):
-          $bb.splits[$s] as $x | $t.splits[$s] as $y
-          | interval($bb; $t; $s) as $i
-          | {
-              trigger_rate_baseline: $x.trigger_rate,
-              trigger_rate_treatment: $y.trigger_rate,
-              trigger_rate_delta: delta($y.trigger_rate; $x.trigger_rate),
-              trigger_rate_delta_interval: $i,
-              trigger_rate_within_noise: noise($i),
-              false_trigger_rate_baseline: $x.false_trigger_rate,
-              false_trigger_rate_treatment: $y.false_trigger_rate,
-              false_trigger_rate_delta: delta($y.false_trigger_rate; $x.false_trigger_rate)
-            };
-        { skill: $t.skill, train: split("train"), validation: split("validation") }
-      ]
-    }
-  ')" || return 2
+  report="$(jq -n --slurpfile b "$base" --slurpfile t "$treat" -f "$SCRIPT_DIR/compare-invocation.jq")" || return 2
   jq -r '.skills[] | .skill as $s | ("train", "validation") as $sp | .[$sp]
     | select(.trigger_rate_delta_interval != null)
     | "\($s) \($sp) trigger_rate delta \(.trigger_rate_delta * 1000 | round / 1000) 95% interval [\(.trigger_rate_delta_interval | join(", "))]"
@@ -552,22 +518,14 @@ cmd_compare() {
 }
 
 rival_plugins() {
-  local f="$1" root="${2:-}" own comp cdir cmd
+  local f="$1" root="$2" own comp
   own="$(jq -r '.plugin // ""' "$f")"
   local -a plugins=()
   while IFS= read -r comp; do
     [[ -z "$comp" || "$comp" != *:* ]] && continue
     local p="${comp%%:*}"
     [[ "$p" == "$own" ]] && continue
-    if [[ -n "$root" ]]; then
-      cdir="$(jq -r --arg c "$comp" '.competitor_dirs[$c] // empty' "$f")"
-      if [[ -z "$cdir" ]]; then
-        cdir="$(derived_competitor_dir "$comp" || true)"
-      fi
-      if [[ -n "$cdir" ]] && cmd="$(resolve_skill_md "$root" "$cdir")" && is_dmi_true "$cmd"; then
-        continue
-      fi
-    fi
+    competitor_is_dmi "$root" "$f" "$comp" && continue
     plugins+=("$p")
   done < <(jq -r '.competitors[]? | select(type == "string")' "$f")
   if ((${#plugins[@]} > 0)); then
@@ -587,39 +545,6 @@ rel_path() {
   printf '%s\n' "${rest:-.}"
 }
 
-plugin_eval_runs_setting() {
-  local root="$1" home rel value status lib="$SCRIPT_DIR/../lib"
-  RUNS=3
-  RUNS_LAYER=default
-  local -a layers=()
-  home="$(bash "$lib/resolve-convention-home.sh" --root "$root" 2>/dev/null)"
-  case $? in
-    0) layers=("$home/skill-quality.yaml" "$home/skill-quality.local.yaml") ;;
-    1) layers=("docs/conventions/skill-quality.yaml" "docs/conventions/skill-quality.local.yaml") ;;
-    3) warn "the convention-home pointer region does not resolve (see lib/resolve-convention-home.sh --explain): plugin_eval_runs uses its default" ;;
-    *) ;;
-  esac
-  for rel in ${layers[@]+"${layers[@]}"}; do
-    [[ -f "$root/$rel" ]] || continue
-    value="$(bash "$lib/parse-concern-value.sh" --strict "$root/$rel" plugin_eval_runs 2>/dev/null)"
-    status=$?
-    value="${value//$'\r'/}"
-    ((status == 0)) && [[ -z "$value" ]] && continue
-    if ((status == 0)) && [[ "$value" =~ ^[1-9][0-9]{0,5}$ ]]; then
-      RUNS="$value"
-      RUNS_LAYER="$rel"
-      continue
-    fi
-    if ((status == 0)); then
-      warn "$rel: plugin_eval_runs is '$value', not a whole number from 1 to 999999; that layer is dropped and plugin_eval_runs resolves to 3 unless a later layer sets it"
-    else
-      warn "$rel does not parse; that layer is dropped and plugin_eval_runs resolves to 3 unless a later layer sets it"
-    fi
-    RUNS=3
-    RUNS_LAYER=default
-  done
-}
-
 cmd_emit() {
   local runs layer
   if [[ "${1:-}" == "--runs" ]]; then
@@ -628,9 +553,10 @@ cmd_emit() {
     layer=--runs
     shift 2
   else
-    plugin_eval_runs_setting "$(repo_root)"
-    runs="$RUNS"
-    layer="$RUNS_LAYER"
+    skill_settings::load_layers "$(repo_root)" warn "plugin_eval_runs uses its default"
+    skill_settings::resolve plugin_eval_runs 3 999999 warn
+    runs="$SETTING_VALUE"
+    layer="$SETTING_LAYER"
   fi
   local dir="${1:-}" out="${2:-}"
   if [[ -z "$dir" || ! -d "$dir" || -z "$out" ]]; then
@@ -644,13 +570,16 @@ cmd_emit() {
   note "runs per case: $runs ($layer)"
   local f root missing=0
   local -a files
+  local -A rivals_of=()
   mapfile -t files < <(probe_files "$dir")
   root="$(repo_root)"
   for f in "${files[@]}"; do
     local p
+    rivals_of["$f"]="$(rival_plugins "$f" "$root")"
+    [[ -n "${rivals_of["$f"]}" ]] || continue
     local -a need
-    mapfile -t need < <(rival_plugins "$f" "$root")
-    ((${#need[@]})) && need+=("$(jq -r '.plugin // empty' "$f")")
+    mapfile -t need <<<"${rivals_of["$f"]}"
+    need+=("$(jq -r '.plugin // empty' "$f")")
     for p in "${need[@]}"; do
       if [[ ! -d "$root/plugins/$p" ]]; then
         printf 'Error: emit-plugin-eval: %s needs plugin %s at %s, which does not exist; a case cannot load it\n' "$f" "$p" "$root/plugins/$p" >&2
@@ -666,7 +595,7 @@ cmd_emit() {
   out_abs="$(cd "$out" && pwd -P)" || return 2
   root_abs="$(cd "$root" && pwd -P)" || return 2
   for f in "${files[@]}"; do
-    if [[ -n "$(rival_plugins "$f" "$root")" && "$out_abs" != "$root_abs"/* ]]; then
+    if [[ -n "${rivals_of["$f"]}" && "$out_abs" != "$root_abs"/* ]]; then
       printf 'Error: emit-plugin-eval: %s lists cross-plugin rivals, so <out-dir> must sit inside %s; the CLI loads a case'"'"'s plugins only from inside the run target\n' "$f" "$root_abs" >&2
       ((made)) && rmdir "$out" 2>/dev/null
       exit 2
@@ -677,10 +606,9 @@ cmd_emit() {
     skill="$(jq -r '.skill' "$f")"
     plugin="$(jq -r '.plugin // empty' "$f")"
     leaf="${skill#*:}"
-    local -a rivals
-    mapfile -t rivals < <(rival_plugins "$f" "$root")
-    if ((${#rivals[@]})); then
-      local -a paths
+    if [[ -n "${rivals_of["$f"]}" ]]; then
+      local -a rivals paths
+      mapfile -t rivals <<<"${rivals_of["$f"]}"
       paths=("$(rel_path "$out_abs/_" "$(cd "$root/plugins/$plugin" && pwd -P)")") || return 2
       for p in "${rivals[@]}"; do
         paths+=("$(rel_path "$out_abs/_" "$(cd "$root/plugins/$p" && pwd -P)")")

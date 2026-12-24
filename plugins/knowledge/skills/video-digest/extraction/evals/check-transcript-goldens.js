@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-/**
- * Verify transcript-sourced golden answers against a cleaned transcript file.
- *
- * Usage:
- *   node evals/check-transcript-goldens.js <transcript.txt> <goldens.json>
- */
 
 import fs from "node:fs/promises";
 

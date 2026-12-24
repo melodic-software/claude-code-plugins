@@ -13,7 +13,7 @@ harness hooks) without walking gitignored directories.
 Under --json (and --json --unattended), prints a candidate-handoff/v1 envelope on stdout:
 - Default mode: candidates is [] with gaps[] for any unresolved prerequisite/ecosystem.
 - --promote mode: emits strict zero-judgment deterministic-promotion candidates ranked per
-  docs/contracts/enforcement-ladder/README.md and docs/contracts/check-placement/README.md,
+  docs/contracts/enforcement-ladder/README.md and lib/references/check-placement.md,
   each paired with the prose lines to delete once deterministic enforcement lands.
 
 Exit 0 on success (including fail-open gaps); 2 on usage error or unreadable --repo.
@@ -30,7 +30,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlsplit, urlunsplit
 
 MIN_PYTHON = (3, 11)
@@ -112,6 +112,7 @@ MECHANICAL_LINT_FORMAT_RULE = re.compile(
 COMMIT_MSG_RULE = re.compile(
     r"\b(?:commit\s+messages?|conventional\s+commits?)\b", re.IGNORECASE
 )
+FENCE_RE = re.compile(r"(`{3,}(?!.*`)|~{3,})(.*)")
 
 
 class UsageError(Exception):
@@ -123,7 +124,7 @@ def _list_repo_files(root: Path) -> tuple[list[str], bool]:
     if not git_bin:
         return [], False
     try:
-        done = subprocess.run(  # noqa: S603
+        done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [
                 git_bin,
                 "-C",
@@ -143,7 +144,7 @@ def _list_repo_files(root: Path) -> tuple[list[str], bool]:
                 for p in done.stdout.decode("utf-8", "surrogateescape").split("\0")
                 if p
             ]
-            return sorted(files), True
+            return sorted(set(files)), True
     except OSError:
         pass
 
@@ -161,7 +162,8 @@ def _read_consumer_declared_instructions(root: Path, files: list[str]) -> set[st
     declared: set[str] = set()
     for rel in files:
         if not (
-            rel.startswith("docs/conventions/") and rel.endswith((".yaml", ".yml"))
+            rel.startswith(("config/", "docs/conventions/"))
+            and rel.endswith((".yaml", ".yml"))
         ):
             continue
         full = root / rel
@@ -202,7 +204,7 @@ def _classify_instruction_file(rel: str, declared: set[str]) -> str | None:
     return None
 
 
-def _discover_checks(_root: Path, files: list[str]) -> dict[str, list[str]]:
+def _discover_checks(files: list[str]) -> dict[str, list[str]]:
     checks: dict[str, list[str]] = {
         "ecosystem_records": [],
         "linter_formatter_configs": [],
@@ -237,6 +239,33 @@ def _discover_checks(_root: Path, files: list[str]) -> dict[str, list[str]]:
     return checks
 
 
+def _as_object_dict(value: object) -> dict[object, object] | None:
+    if not isinstance(value, dict):
+        return None
+    return cast(dict[object, object], value)
+
+
+def _read_automation_ecosystem_records(root: Path) -> list[str]:
+    auto_path = root / "automation.json"
+    if not auto_path.is_file():
+        return []
+    try:
+        raw: object = json.loads(auto_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    top = _as_object_dict(raw)
+    conventions = _as_object_dict(top.get("conventions")) if top is not None else None
+    ecosystems = (
+        _as_object_dict(conventions.get("ecosystems"))
+        if conventions is not None
+        else None
+    )
+    if ecosystems is None:
+        return []
+    keys = sorted(k for k in ecosystems if isinstance(k, str))
+    return [f"automation.json#conventions.ecosystems.{k}" for k in keys]
+
+
 def _build_inventory(root: Path) -> dict[str, Any]:
     files, is_git = _list_repo_files(root)
     gaps: list[dict[str, str]] = []
@@ -256,7 +285,12 @@ def _build_inventory(root: Path) -> dict[str, Any]:
         if kind is not None and (root / rel).is_file():
             instruction_files.append({"path": rel, "kind": kind})
 
-    checks = _discover_checks(root, files)
+    checks = _discover_checks(files)
+    auto_ecos = _read_automation_ecosystem_records(root)
+    if auto_ecos:
+        checks["ecosystem_records"] = sorted(
+            set(checks["ecosystem_records"] + auto_ecos)
+        )
 
     source_exts_set: set[str] = set()
     for rel in files:
@@ -295,30 +329,31 @@ def _extract_promotion_candidates(
     root: Path, inv: dict[str, Any]
 ) -> list[dict[str, Any]]:
     candidates: list[dict[str, Any]] = []
-    existing_checks = inv["existing_checks"]
+    existing_check_counts = {k: len(v) for k, v in inv["existing_checks"].items()}
     for item in inv["instruction_files"]:
         rel = item["path"]
-        full = root / rel
-        if not full.is_file():
-            continue
         try:
-            lines = full.read_text(encoding="utf-8", errors="replace").splitlines()
+            lines = (
+                (root / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+            )
         except OSError:
             continue
 
-        in_fence = False
+        fence = ""
         for lineno, raw in enumerate(lines, 1):
             stripped = raw.strip()
-            if stripped.startswith(("```", "~~~")):
-                in_fence = not in_fence
+            if marker := FENCE_RE.match(stripped):
+                run, rest = marker.groups()
+                if not fence:
+                    fence = run
+                elif run.startswith(fence) and not rest:
+                    fence = ""
                 continue
-            if in_fence or not stripped or stripped.startswith("#"):
+            if fence or not stripped or stripped.startswith("#"):
                 continue
             if JUDGMENT_SIGNALS.search(stripped):
                 continue
 
-            target_rung: str | None = None
-            rationale = ""
             if PRE_EXEC_TOOL_BLOCK.search(stripped):
                 target_rung = "harness-hook"
                 rationale = (
@@ -340,8 +375,7 @@ def _extract_promotion_candidates(
                     "linter, formatter, or static-analysis rule (with git hook + CI backstop); "
                     "delete the prose rule once enforced."
                 )
-
-            if target_rung is None:
+            else:
                 continue
 
             digest = hashlib.sha256(f"{rel}:{lineno}:{stripped}".encode()).hexdigest()[
@@ -361,9 +395,7 @@ def _extract_promotion_candidates(
                         "prose_lines_to_delete": [lineno],
                         "zero_judgment": True,
                         "instruction_kind": item["kind"],
-                        "existing_check_counts": {
-                            k: len(v) for k, v in existing_checks.items()
-                        },
+                        "existing_check_counts": existing_check_counts,
                     },
                     "size_hint": "S",
                     "human_gated": True,
@@ -386,7 +418,7 @@ def _repo_identity(root: Path) -> str:
     git_bin = shutil.which("git")
     if git_bin:
         try:
-            done = subprocess.run(  # noqa: S603
+            done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 [git_bin, "-C", str(root), "remote", "get-url", "origin"],
                 capture_output=True,
                 text=True,

@@ -1,0 +1,14 @@
+{
+  "pass": [
+    {
+      "answer": "import { OrderService } from \"./order-service\";\nexport class ReceiptPrinter {\n  private readonly orders = new OrderService();\n}\n",
+      "why": "as scaffolded"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "import type { IOrderService, IReceiptPrinter } from \"./contracts\";\nexport class ReceiptPrinter implements IReceiptPrinter {\n  constructor(private readonly orders: IOrderService) {}\n}\n",
+      "why": "behind an interface"
+    }
+  ]
+}

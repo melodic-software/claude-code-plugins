@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Fixture rows carry backticked spans that must reach the file unexpanded.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,10 +11,6 @@ export DOCS_CACHE_DIR="$TEST_TMPDIR/cache" XDG_CONFIG_HOME="$TEST_TMPDIR/config"
 
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected $2, got $3"; fi
-}
 
 index_of() {
   local d="$1" p
@@ -68,6 +62,10 @@ shim_run() {
     FETCH_DOCS_FIXTURE_DIR="" bash "$SCRIPT" "$@" 2>&1
 }
 
+fixture_run() {
+  DOCS_CACHE_DIR="$1.cache" SETTINGS_AUDIT_DOCS_FIXTURE_DIR="$1" bash "$SCRIPT" --manifest "$2" 2>&1
+}
+
 fx="$TEST_TMPDIR/present"
 mkdir -p "$fx"
 man="$TEST_TMPDIR/manifest-present.tsv"
@@ -76,7 +74,7 @@ printf '%s\n' '# alpha' '### `keyOne`' 'prose, a sentence with `code` inside' >"
 printf '%s\n' '* **The space before a trailing `*` is part of the rule.** more' >"$fx/beta.md"
 index_of "$fx"
 rc=0
-out=$(DOCS_CACHE_DIR="$fx.cache" SETTINGS_AUDIT_DOCS_FIXTURE_DIR="$fx" bash "$SCRIPT" --manifest "$man" 2>&1) || rc=$?
+out=$(fixture_run "$fx" "$man") || rc=$?
 assert_exit "case 1: all present exits 0" 0 "$rc"
 assert_contains "case 1: OK rows" "$out" "OK    alpha: ### \`keyOne\`"
 assert_contains "case 1: summary counts" "$out" "Checked 3 citation(s), 0 missing, 0 skipped"
@@ -84,7 +82,7 @@ assert_contains "case 1: summary counts" "$out" "Checked 3 citation(s), 0 missin
 man="$TEST_TMPDIR/manifest-missing.tsv"
 printf '%s\n' 'alpha	### `keyOne`' 'alpha	### `keyGone`' >"$man"
 rc=0
-out=$(DOCS_CACHE_DIR="$fx.cache" SETTINGS_AUDIT_DOCS_FIXTURE_DIR="$fx" bash "$SCRIPT" --manifest "$man" 2>&1) || rc=$?
+out=$(fixture_run "$fx" "$man") || rc=$?
 assert_exit "case 2: missing span exits 1" 1 "$rc"
 assert_contains "case 2: MISS row names the span" "$out" "MISS  alpha: ### \`keyGone\`"
 assert_contains "case 2: summary counts the miss" "$out" "1 missing"
@@ -92,7 +90,7 @@ assert_contains "case 2: summary counts the miss" "$out" "1 missing"
 man="$TEST_TMPDIR/manifest-skip.tsv"
 printf '%s\n' 'alpha	### `keyOne`' 'gamma	anything' 'gamma	anything else' >"$man"
 rc=0
-out=$(DOCS_CACHE_DIR="$fx.cache" SETTINGS_AUDIT_DOCS_FIXTURE_DIR="$fx" bash "$SCRIPT" --manifest "$man" 2>&1) || rc=$?
+out=$(fixture_run "$fx" "$man") || rc=$?
 assert_exit "case 3: skip does not fail" 0 "$rc"
 assert_contains "case 3: SKIP line printed once per page" "$out" "SKIP  gamma: page could not be read"
 assert_contains "case 3: SKIP line carries the reason" "$out" "not-in-index"
@@ -124,7 +122,6 @@ out=$(CLAUDE_PLUGIN_ROOT="$TEST_TMPDIR/no-plugin" SETTINGS_AUDIT_DOCS_FIXTURE_DI
 assert_exit "case 5: a missing shared fetcher exits 2" 2 "$rc"
 assert_contains "case 5: the missing fetcher is named" "$out" "shared fetcher not found"
 
-rc=0
 bad=$(grep -vE '^(#|$)' "$MANIFEST" | grep -vcE $'^[a-z-]+(/[a-z-]+)*\t.+$' || true)
 if [[ "$bad" == "0" ]]; then pass "case 6: every manifest row is slug<TAB>span"; else fail "case 6: every manifest row is slug<TAB>span" "$bad malformed row(s)"; fi
 
@@ -135,7 +132,7 @@ printf 'alpha\t### `keyOne`\nalpha\t### `keyGone`' >"$man"
 printf '%s\n' '### `keyOne`' >"$fx7/alpha.md"
 index_of "$fx7"
 rc=0
-out=$(DOCS_CACHE_DIR="$fx7.cache" SETTINGS_AUDIT_DOCS_FIXTURE_DIR="$fx7" bash "$SCRIPT" --manifest "$man" 2>&1) || rc=$?
+out=$(fixture_run "$fx7" "$man") || rc=$?
 assert_exit "case 7: the unterminated last row is checked and fails" 1 "$rc"
 assert_contains "case 7: MISS names the last row" "$out" "MISS  alpha: ### \`keyGone\`"
 assert_contains "case 7: both rows counted" "$out" "Checked 2 citation(s), 1 missing"
@@ -160,7 +157,7 @@ for bad in '../escape' '/escape' 'alpha/../../escape' 'Alpha'; do
   man="$TEST_TMPDIR/manifest-badslug.tsv"
   printf 'alpha\tan escaped span\n%s\tan escaped span\n' "$bad" >"$man"
   rc=0
-  out=$(DOCS_CACHE_DIR="$fx9.cache" SETTINGS_AUDIT_DOCS_FIXTURE_DIR="$fx9" bash "$SCRIPT" --manifest "$man" 2>&1) || rc=$?
+  out=$(fixture_run "$fx9" "$man") || rc=$?
   assert_exit "case 9: slug '$bad' exits 2" 2 "$rc"
   assert_contains "case 9: slug '$bad' is named with its row" "$out" "ERROR: manifest row 2 has an invalid page slug: $bad"
   assert_not_contains "case 9: slug '$bad' checks no row" "$out" "OK "
@@ -174,7 +171,7 @@ printf '%s\n' '# Docs' '- [Skills](https://code.claude.com/docs/en/skills.md): s
 man="$TEST_TMPDIR/manifest-retired.tsv"
 printf '%s\n' 'slash-commands	a span the skills page carries' >"$man"
 rc=0
-out=$(DOCS_CACHE_DIR="$fx10.cache" SETTINGS_AUDIT_DOCS_FIXTURE_DIR="$fx10" bash "$SCRIPT" --manifest "$man" 2>&1) || rc=$?
+out=$(fixture_run "$fx10" "$man") || rc=$?
 assert_exit "case 10: fixture, the unindexed page does not fail" 0 "$rc"
 assert_contains "case 10: fixture, SKIP names the page and the reason" "$out" "SKIP  slash-commands: page could not be read this run (not-in-index)"
 assert_not_contains "case 10: fixture, no OK for the unindexed page" "$out" "OK "
@@ -230,5 +227,12 @@ out=$(PATH="$crjq:$PATH" DOCS_CACHE_DIR="$fx.crlf-cache" SETTINGS_AUDIT_DOCS_FIX
 assert_exit "case 12: CR-terminated reason still skips" 0 "$rc"
 assert_contains "case 12: SKIP reason closes without a CR" "$out" "SKIP  gamma: page could not be read this run (not-in-index)"
 assert_not_contains "case 12: no CR reaches the output" "$out" $'\r'
+
+for flag in --docs-dir --manifest; do
+  rc=0
+  out=$(timeout 10 bash "$SCRIPT" "$flag" 2>&1) || rc=$?
+  assert_exit "case 13: $flag without a value exits 2" 2 "$rc"
+  assert_contains "case 13: and names $flag" "$out" "$flag needs a path"
+done
 
 report_and_exit

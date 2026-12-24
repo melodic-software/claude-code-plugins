@@ -18,9 +18,20 @@ mk() {
   printf '%s' "$f"
 }
 
+check_entries() {
+  local label="$1" want="$2" got
+  shift 2
+  got="$(printf '%s\n' "$@")"
+  if [[ "$got" == "$want" ]]; then
+    ok "$label"
+  else
+    fail "$label: got [$got] want [$want]"
+  fi
+}
+
 expect() {
   local label="$1" mode="$2" content="$3" want="$4"
-  local f got
+  local f
   f="$(mk "$content")"
   local -a entries=()
   if ! read_list::into entries "$f" --comments "$mode"; then
@@ -28,12 +39,7 @@ expect() {
     rm -f "$f"
     return
   fi
-  got="$(printf '%s\n' ${entries[@]+"${entries[@]}"})"
-  if [[ "$got" == "$want" ]]; then
-    ok "$label"
-  else
-    fail "$label: got [$got] want [$want]"
-  fi
+  check_entries "$label" "$want" ${entries[@]+"${entries[@]}"}
   rm -f "$f"
 }
 
@@ -78,7 +84,6 @@ else
 fi
 
 missing_value_rc=0
-# shellcheck disable=SC2016  # $1/$2 are the inner `bash -c` positionals, deliberately unexpanded here
 bash -c '
   . "$1"
   declare -a probe=()
@@ -129,17 +134,11 @@ rm -f "$f"
 text_expect() {
   local label="$1" mode="$2" content="$3" want="$4"
   local -a entries=()
-  local got
   if ! read_list::into_text entries "$content" --comments "$mode"; then
     fail "$label: read_list::into_text returned non-zero"
     return
   fi
-  got="$(printf '%s\n' ${entries[@]+"${entries[@]}"})"
-  if [[ "$got" == "$want" ]]; then
-    ok "$label"
-  else
-    fail "$label: got [$got] want [$want]"
-  fi
+  check_entries "$label" "$want" ${entries[@]+"${entries[@]}"}
 }
 
 text_expect "into_text inline: truncates at a non-leading #" inline $'keep me # drop\nb\n' $'keep me\nb'
@@ -156,7 +155,7 @@ else
 fi
 
 read_list::reset_used
-# shellcheck disable=SC2034  # passed to the library BY NAME; the nameref is the use
+# shellcheck disable=SC2034  # false-positive: passed to the library BY NAME; the nameref is the use
 declare -a list=(alpha beta gamma)
 read_list::mark_used beta
 declare -a stale=()
@@ -187,7 +186,7 @@ else
 fi
 
 read_list::reset_used
-# shellcheck disable=SC2034  # passed to the library BY NAME; the nameref is the use
+# shellcheck disable=SC2034  # false-positive: passed to the library BY NAME; the nameref is the use
 declare -a empty_list=()
 stale=(sentinel)
 if read_list::stale_to stale empty_list && ((${#stale[@]} == 0)); then
@@ -197,7 +196,7 @@ else
 fi
 
 read_list::reset_used
-# shellcheck disable=SC2034  # passed to the library BY NAME; the nameref is the use
+# shellcheck disable=SC2034  # false-positive: passed to the library BY NAME; the nameref is the use
 declare -a dupes=(same same other)
 stale=()
 read_list::stale_to stale dupes

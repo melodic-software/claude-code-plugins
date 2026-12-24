@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# test-scope: plugins/work-items/skills/morning-brief/scripts/morning-brief.sh plugins/work-items/skills/morning-brief/scripts/lib/* plugins/work-items/skills/morning-brief/morning-brief-test-lib.sh plugins/work-items/skills/morning-brief/fixtures/az-rest-la-usage-query.json plugins/work-items/skills/morning-brief/fixtures/gh-issue-view-comments.json plugins/work-items/skills/morning-brief/fixtures/rest-issue-comments.json
-# shellcheck disable=SC2154  # shared fixtures and counters come from morning-brief-test-lib.sh
+# test-scope: plugins/work-items/skills/morning-brief/scripts/morning-brief.sh plugins/work-items/skills/morning-brief/scripts/lib/* plugins/work-items/lib/yaml-subset.awk plugins/work-items/skills/morning-brief/morning-brief-test-lib.sh plugins/work-items/skills/morning-brief/fixtures/az-rest-la-usage-query.json plugins/work-items/skills/morning-brief/fixtures/gh-issue-view-comments.json plugins/work-items/skills/morning-brief/fixtures/rest-issue-comments.json
 # shellcheck source=morning-brief-test-lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/morning-brief-test-lib.sh"
 mb_init_stubs
 mb_init_rest_fixtures
 
-OUT="$(bash "$BRIEF" --now "$NOW" --stale-hours 6 \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/pr.json" \
-  --behind-json "$TMP/behind.json" \
-  --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/telemetry.json" \
-  --merged-json "$TMP/merged.json" "${CLEAR_COST_ARGS[@]}" 2>&1)"
+fixture_brief() {
+  bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" \
+    --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" "$@" 2>&1
+}
+quiet_brief() { fixture_brief --pr-json "$TMP/empty.json" --decisions-json "$TMP/empty.json" --telemetry-json "$TMP/empty.json" "$@"; }
+gql_queues() {
+  section "$(MB_GH_FIXTURES="$1" run_stub gql --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json")" "== Queues"
+}
+OFFLINE_REPO_ARGS=(--repo "$FIXTURE_REPO" --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json"
+  --agent-decided-json "$TMP/agent-decided-empty.json" --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json")
+
+OUT="$(fixture_brief --stale-hours 6 --behind-json "$TMP/behind.json" --merged-json "$TMP/merged.json" "${CLEAR_COST_ARGS[@]}")"
 RC=$?
 
 assert_exit "renders successfully" 0 "$RC"
@@ -36,22 +40,16 @@ assert_contains "merge-ready leaves a clean PR containing the base tip unflagged
   #13 approved clean pr"
 assert_not_contains "merge-ready reports no unread freshness when every count is known" "$MERGE_READY" "base freshness unread"
 
-OUT_NO_BEHIND="$(bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" \
-  --counts-json "$TMP/counts.json" --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged.json" 2>&1)"
+OUT_NO_BEHIND="$(fixture_brief --merged-json "$TMP/merged.json")"
 assert_contains "merge-ready without a behind fixture says freshness is unread" "$(section "$OUT_NO_BEHIND" "== Merge-ready")" \
   "    http://x/10  review=none
     UNVERIFIED: base freshness unread: --pr-json given without --behind-json"
 printf '{"10": 0}\n' >"$TMP/behind-partial.json"
-OUT_PARTIAL_BEHIND="$(bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind-partial.json" \
-  --counts-json "$TMP/counts.json" --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged.json" 2>&1)"
+OUT_PARTIAL_BEHIND="$(fixture_brief --behind-json "$TMP/behind-partial.json" --merged-json "$TMP/merged.json")"
 assert_contains "merge-ready with no count for a PR says freshness is unread" "$(section "$OUT_PARTIAL_BEHIND" "== Merge-ready")" \
   "    UNVERIFIED: base freshness unread: no behind count for #13"
 
-OUT_FRESH_CAP="$(bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json" --pr-limit 1 \
-  --counts-json "$TMP/counts.json" --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged.json" 2>&1)"
+OUT_FRESH_CAP="$(fixture_brief --behind-json "$TMP/behind.json" --pr-limit 1 --merged-json "$TMP/merged.json")"
 FRESH_CAP="$(section "$OUT_FRESH_CAP" "== Merge-ready")"
 assert_contains "merge-ready reads freshness for clean PRs inside the cap" "$FRESH_CAP" \
   "    http://x/10  review=none
@@ -82,9 +80,8 @@ jq -n '("RECOMMENDED" + " " * 5000 + "x") as $spaces | [
   {number: 120, title: "text before and after", body: "What is RECOMMENDED:\nrecommended: G", comments: []}]' >"$TMP/decisions-odd.json"
 jq -n '"<!-- harness-ops:lane-telemetry marker=lane:x -->\n- lane: x\n- last-cycle: 2026-07-20T06:30Z\n- flags: one\r  two" as $row |
   [{body: $row, author: {login: "helper-app"}}, {body: $row, author: {login: ""}}]' >"$TMP/telemetry-odd.json"
-OUT_ODD="$(bash "$BRIEF" --now "$NOW" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json" \
-  --counts-json "$TMP/counts.json" --decisions-json "$TMP/decisions-odd.json" \
-  --telemetry-json "$TMP/telemetry-odd.json" --merged-json "$TMP/merged.json" 2>&1)"
+OUT_ODD="$(fixture_brief --behind-json "$TMP/behind.json" --decisions-json "$TMP/decisions-odd.json" \
+  --telemetry-json "$TMP/telemetry-odd.json" --merged-json "$TMP/merged.json")"
 assert_contains "a marker followed by thousands of spaces does not hide a later line" "$OUT_ODD" "RECOMMENDED: keep it  (comment by helper-app)"
 assert_contains "an author named in the issue body is not the last word" "$OUT_ODD" "RECOMMENDED: close  (comment by owner) more  (issue body)"
 assert_contains "a comment whose author is gone names unknown" "$OUT_ODD" "RECOMMENDED: A  (comment by unknown)"
@@ -121,107 +118,52 @@ assert_contains "telemetry surfaces flags" "$OUT" "gh-identity drift detected"
 assert_not_contains "telemetry hides flags=none" "$OUT" "flags: none"
 assert_not_contains "telemetry skips a lane comment without the sentinel" "$OUT" "unmarked"
 
-OUT_TRUNC="$(bash "$BRIEF" --now "$NOW" --rec-maxlen 30 \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/empty.json" \
-  --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/empty.json" 2>&1)"
+OUT_TRUNC="$(quiet_brief --rec-maxlen 30 --decisions-json "$TMP/decisions.json")"
 assert_contains "long rec is truncated with ellipsis" "$OUT_TRUNC" "alpha beta gamma delta epsilon…"
 assert_not_contains "long rec tail is dropped" "$OUT_TRUNC" "omicron pi"
 
-OUT_FULL="$(bash "$BRIEF" --now "$NOW" --rec-maxlen 0 \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/empty.json" \
-  --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/empty.json" 2>&1)"
+OUT_FULL="$(quiet_brief --rec-maxlen 0 --decisions-json "$TMP/decisions.json")"
 assert_contains "rec-maxlen 0 keeps the full tail untruncated" "$OUT_FULL" "omicron pi"
 assert_not_contains "rec-maxlen 0 never inserts an ellipsis" "$OUT_FULL" "…"
 
-OUT_NO_LANES="$(bash "$BRIEF" --now "$NOW" \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/empty.json" \
-  --decisions-json "$TMP/empty.json" \
-  --telemetry-json "$TMP/telemetry-no-lanes.json" 2>&1)"
+OUT_NO_LANES="$(quiet_brief --telemetry-json "$TMP/telemetry-no-lanes.json")"
 assert_contains "telemetry with no lane-tagged comments reports none found" "$OUT_NO_LANES" "(no per-lane comments found on the telemetry issue)"
 
 printf 'null\n' >"$TMP/no-telemetry.json"
-OUT2="$(bash "$BRIEF" --now "$NOW" \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/no-telemetry.json" 2>&1)"
+OUT2="$(fixture_brief --telemetry-json "$TMP/no-telemetry.json")"
 assert_contains "missing telemetry degrades gracefully" "$OUT2" "no telemetry issue found"
 
-OUT_NO_QL="$(bash "$BRIEF" --now "$NOW" \
-  --repo "$FIXTURE_REPO" --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json" --agent-decided-json "$TMP/agent-decided-empty.json" \
-  --repo-labels-json "$TMP/repo-labels-alternate.json" \
-  --counts-json "$TMP/empty.json" \
-  --pr-json "$TMP/empty.json" \
-  --decisions-json "$TMP/empty.json" \
-  --telemetry-json "$TMP/empty.json" \
-  --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json" 2>&1)"
+OUT_NO_QL="$(quiet_brief "${OFFLINE_REPO_ARGS[@]}" --repo-labels-json "$TMP/repo-labels-alternate.json" \
+  --counts-json "$TMP/empty.json")"
 assert_contains "no matching queue labels degrades gracefully" "$OUT_NO_QL" "no queue labels found in this repo"
 assert_contains "degradation names the defaults" "$OUT_NO_QL" "pass --queue-labels to customize"
-QUEUE_ONLY="$(printf '%s\n' "$OUT_NO_QL" | awk '/^== Queues/,/^== /{if (!/^== / || /^== Queues/) print}')"
-assert_not_contains "absent defaults are not rendered as 0 count rows" "$QUEUE_ONLY" $'needs-triage          0'
-assert_not_contains "absent defaults are not rendered as ? count rows" "$QUEUE_ONLY" $'needs-triage          ?'
+QUEUE_ONLY="$(section "$OUT_NO_QL" "== Queues")"
+assert_contains "the queue section holds the degraded line" "$QUEUE_ONLY" "no queue labels found in this repo"
+assert_not_contains "absent defaults are not rendered as count rows" "$QUEUE_ONLY" "$(printf '  %-24s ' needs-triage)"
 
-OUT_PARTIAL_QL="$(bash "$BRIEF" --now "$NOW" \
-  --repo-labels-json "$TMP/repo-labels-partial.json" \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/empty.json" \
-  --decisions-json "$TMP/empty.json" \
-  --telemetry-json "$TMP/empty.json" \
-  --merged-json "$TMP/merged-clean.json" 2>&1)"
+OUT_PARTIAL_QL="$(quiet_brief --repo-labels-json "$TMP/repo-labels-partial.json" --merged-json "$TMP/merged-clean.json")"
 assert_contains "partial taxonomy shows only labels that exist" "$OUT_PARTIAL_QL" "status: ready"
 assert_contains "partial taxonomy keeps another existing label" "$OUT_PARTIAL_QL" "needs-human"
 assert_not_contains "partial taxonomy drops absent default labels" "$OUT_PARTIAL_QL" "needs-triage"
 
-OUT_CUSTOM_QL="$(bash "$BRIEF" --now "$NOW" \
-  --repo "$FIXTURE_REPO" --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json" --agent-decided-json "$TMP/agent-decided-empty.json" \
-  --queue-labels "bug, enhancement" \
-  --repo-labels-json "$TMP/repo-labels-alternate.json" \
-  --counts-json "$TMP/empty.json" \
-  --pr-json "$TMP/empty.json" \
-  --decisions-json "$TMP/empty.json" \
-  --telemetry-json "$TMP/empty.json" \
-  --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json" 2>&1)"
+OUT_CUSTOM_QL="$(quiet_brief "${OFFLINE_REPO_ARGS[@]}" --queue-labels "bug, enhancement" \
+  --repo-labels-json "$TMP/repo-labels-alternate.json" --counts-json "$TMP/empty.json")"
 assert_contains "pinned queue labels are honored" "$OUT_CUSTOM_QL" "bug"
 assert_contains "pinned queue labels include the second entry" "$OUT_CUSTOM_QL" "enhancement"
 
-OUT_NO_DEC="$(bash "$BRIEF" --now "$NOW" \
-  --repo "$FIXTURE_REPO" --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json" --agent-decided-json "$TMP/agent-decided-empty.json" \
-  --repo-labels-json "$TMP/repo-labels-alternate.json" \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/empty.json" \
-  --telemetry-json "$TMP/empty.json" \
-  --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json" 2>&1)"
+OUT_NO_DEC="$(bash "$BRIEF" --now "$NOW" "${OFFLINE_REPO_ARGS[@]}" --repo-labels-json "$TMP/repo-labels-alternate.json" \
+  --counts-json "$TMP/counts.json" --pr-json "$TMP/empty.json" --telemetry-json "$TMP/empty.json" 2>&1)"
 assert_contains "missing decision label degrades gracefully" "$OUT_NO_DEC" "decision label not found in this repo"
 
-OUT_EMPTY_LABELS="$(bash "$BRIEF" --now "$NOW" \
-  --repo "$FIXTURE_REPO" --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json" --agent-decided-json "$TMP/agent-decided-empty.json" \
-  --repo-labels-json "$TMP/repo-labels-empty.json" \
-  --counts-json "$TMP/empty.json" \
-  --pr-json "$TMP/empty.json" \
-  --decisions-json "$TMP/empty.json" \
-  --telemetry-json "$TMP/empty.json" \
-  --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json" 2>&1)"
+OUT_EMPTY_LABELS="$(quiet_brief "${OFFLINE_REPO_ARGS[@]}" --repo-labels-json "$TMP/repo-labels-empty.json" \
+  --counts-json "$TMP/empty.json")"
 assert_contains "empty label inventory degrades queue section" "$OUT_EMPTY_LABELS" "no queue labels found in this repo"
 
-OUT_EMPTY_LABELS_DEC="$(bash "$BRIEF" --now "$NOW" \
-  --repo "$FIXTURE_REPO" --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json" --agent-decided-json "$TMP/agent-decided-empty.json" \
-  --repo-labels-json "$TMP/repo-labels-empty.json" \
-  --counts-json "$TMP/empty.json" \
-  --pr-json "$TMP/empty.json" \
-  --telemetry-json "$TMP/empty.json" \
-  --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json" 2>&1)"
+OUT_EMPTY_LABELS_DEC="$(bash "$BRIEF" --now "$NOW" "${OFFLINE_REPO_ARGS[@]}" --repo-labels-json "$TMP/repo-labels-empty.json" \
+  --counts-json "$TMP/empty.json" --pr-json "$TMP/empty.json" --telemetry-json "$TMP/empty.json" 2>&1)"
 assert_contains "empty label inventory degrades decision section" "$OUT_EMPTY_LABELS_DEC" "decision label not found in this repo"
 
-OUT3="$(bash "$BRIEF" --now "$NOW" \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/empty.json" \
-  --decisions-json "$TMP/empty.json" \
-  --telemetry-json "$TMP/empty.json" 2>&1)"
+OUT3="$(quiet_brief)"
 assert_contains "no clean PRs message" "$OUT3" "(none clean right now)"
 assert_contains "no parked decisions message" "$OUT3" "(none parked)"
 
@@ -239,19 +181,11 @@ ERR_MAXLEN="$(bash "$BRIEF" --rec-maxlen 12x 2>&1)"
 assert_exit "non-numeric --rec-maxlen exits 3" 3 "$?"
 assert_contains "non-numeric --rec-maxlen clear message" "$ERR_MAXLEN" "--rec-maxlen requires a non-negative integer"
 
-OUT_LZ_STALE="$(bash "$BRIEF" --now "$NOW" --stale-hours 08 \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/empty.json" \
-  --decisions-json "$TMP/empty.json" \
-  --telemetry-json "$TMP/telemetry.json" 2>&1)"
+OUT_LZ_STALE="$(quiet_brief --stale-hours 08 --telemetry-json "$TMP/telemetry.json")"
 assert_contains "--stale-hours 08 normalizes to 8 (stale still flagged)" "$OUT_LZ_STALE" "STALE (>8h)"
 assert_not_contains "--stale-hours 08 no octal arithmetic error" "$OUT_LZ_STALE" "value too great for base"
 
-OUT_LZ_MAXLEN="$(bash "$BRIEF" --now "$NOW" --rec-maxlen 010 \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/empty.json" \
-  --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/empty.json" 2>&1)"
+OUT_LZ_MAXLEN="$(quiet_brief --rec-maxlen 010 --decisions-json "$TMP/decisions.json")"
 assert_contains "--rec-maxlen 010 normalizes to 10 (truncates at 10 chars)" "$OUT_LZ_MAXLEN" "alpha beta…"
 
 if have_gnu_date; then
@@ -287,11 +221,7 @@ STUB
   chmod +x "$STUB_DIR/date" 2>/dev/null || true
 
   OUT_BSD="$(PATH="$STUB_DIR:$PATH" MB_REAL_DATE="$REAL_DATE" \
-    bash "$BRIEF" --now "$NOW" --stale-hours 6 \
-    --counts-json "$TMP/counts.json" \
-    --pr-json "$TMP/pr.json" \
-    --decisions-json "$TMP/decisions.json" \
-    --telemetry-json "$TMP/telemetry.json" "${CLEAR_COST_ARGS[@]}" 2>&1)"
+    fixture_brief --stale-hours 6 "${CLEAR_COST_ARGS[@]}")"
   RC_BSD=$?
   assert_exit "BSD fallback: renders successfully" 0 "$RC_BSD"
   assert_contains "BSD fallback: fresh age computed via date -j -f" "$OUT_BSD" "age=1h 30m"
@@ -305,21 +235,20 @@ assert_contains "stranded: several findings on one PR collapse to one line" "$OU
 assert_not_contains "stranded: a collapsed PR is not softened to its lesser severity" "$OUT" "[P2] #1720"
 assert_contains "stranded: names the reviewer" "$OUT" "by chatgpt-codex-connector"
 assert_contains "stranded: says why it was missed" "$OUT" "merge gate could not see it"
-STRANDED_ONLY="$(printf '%s\n' "$OUT" | sed -n '/stranded on merged/,/^== Landed/p')"
+STRANDED_ONLY="$(section "$OUT" "== Findings stranded")"
 assert_not_contains "stranded: a thread PREDATING the merge is not stranded" "$STRANDED_ONLY" "#1707"
 assert_not_contains "stranded: an already-RESOLVED post-merge thread is excluded" "$STRANDED_ONLY" "#1712"
 assert_not_contains "stranded: a merge outside the window is excluded" "$OUT" "#1690"
 
-LANDED_BLOCK="$(printf '%s\n' "$OUT" | sed -n '/^== Landed/,/^$/p')"
+LANDED_BLOCK="$(section "$OUT" "== Landed")"
 assert_contains "landed: the first read on a machine covers the last day" "$LANDED_BLOCK" "first read on this machine: last 1d"
 assert_contains "landed: counts the PRs merged in the window" "$LANDED_BLOCK" "3 PRs merged"
 assert_contains "landed: lists every PR when there are no more than the sample" "$LANDED_BLOCK" "Read these (3 of 3"
 assert_contains "landed: a listed PR carries its link" "$LANDED_BLOCK" "https://github.com/o/r/pull/1707"
 assert_not_contains "landed: a merge outside the window is not listed" "$LANDED_BLOCK" "#1690"
-OUT_LANDED_TWO="$(bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" \
-  --behind-json "$TMP/behind.json" --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" \
-  --merged-json "$TMP/merged.json" --landed-sample 2 "${CLEAR_COST_ARGS[@]}" 2>&1)"
-LANDED_TWO="$(printf '%s\n' "$OUT_LANDED_TWO" | sed -n '/^== Landed/,/^$/p')"
+OUT_LANDED_TWO="$(fixture_brief --behind-json "$TMP/behind.json" --merged-json "$TMP/merged.json" --landed-sample 2 \
+  "${CLEAR_COST_ARGS[@]}")"
+LANDED_TWO="$(section "$OUT_LANDED_TWO" "== Landed")"
 assert_contains "landed: the sample size is a setting" "$LANDED_TWO" "Read these (2 of 3"
 assert_contains "landed: the sample takes the oldest merge" "$LANDED_TWO" "#1707"
 assert_contains "landed: the sample takes the newest merge" "$LANDED_TWO" "#1720"
@@ -330,31 +259,16 @@ STRANDED_BLOCK="$(printf '%s\n' "$OUT" | sed -n '/stranded on merged/,$p')"
 FIRST_SEV="$(printf '%s\n' "$STRANDED_BLOCK" | grep -oE '^[[:space:]]+\[P[0-9]\]' | head -1 | tr -d ' ')"
 assert_contains "stranded: highest severity is listed first" "$FIRST_SEV" "[P1]"
 
-OUT_CLEAN="$(bash "$BRIEF" --now "$NOW" --stale-hours 6 \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/telemetry.json" \
-  --merged-json "$TMP/merged-clean.json" 2>&1)"
+OUT_CLEAN="$(fixture_brief --stale-hours 6 --merged-json "$TMP/merged-clean.json")"
 assert_contains "stranded: a clean window says so explicitly" "$OUT_CLEAN" "every merged PR in the window is clear"
 
-OUT_ERR="$(bash "$BRIEF" --now "$NOW" --stale-hours 6 \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/telemetry.json" \
-  --merged-json "$TMP/merged-apierror.json" "${CLEAR_COST_ARGS[@]}" 2>&1)"
+OUT_ERR="$(fixture_brief --stale-hours 6 --merged-json "$TMP/merged-apierror.json" "${CLEAR_COST_ARGS[@]}")"
 assert_not_contains "stranded: an API error is NEVER reported as clear" "$OUT_ERR" "every merged PR in the window is clear"
 assert_contains "stranded: an API error renders the section UNREADABLE" "$OUT_ERR" "UNREADABLE: API rate limit"
 assert_contains "stranded: the API error message is surfaced" "$OUT_ERR" "rate limit already exceeded"
 assert_contains "stranded: the header counts the unreadable section" "$OUT_ERR" "2 of 11 sections unreadable: stranded landed"
 
-OUT_SEV="$(bash "$BRIEF" --now "$NOW" --stale-hours 6 \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/telemetry.json" \
-  --merged-json "$TMP/merged-severity.json" 2>&1)"
+OUT_SEV="$(fixture_brief --stale-hours 6 --merged-json "$TMP/merged-severity.json")"
 assert_contains "severity: a P2 whose prose says P1/CRITICAL stays P2" "$OUT_SEV" "[P2] #300"
 assert_not_contains "severity: prose never promotes a finding" "$OUT_SEV" "[P1] #300"
 assert_not_contains "severity: the word CRITICAL in prose never promotes to P0" "$OUT_SEV" "[P0] #300"
@@ -362,34 +276,17 @@ assert_contains "severity: an unclassified thread never hides a P0" "$OUT_SEV" "
 assert_not_contains "severity: the unclassified marker never wins the collapse" "$OUT_SEV" "[--] #301"
 assert_contains "severity: the shields badge/P0 URL form is recognized" "$OUT_SEV" "[P0] #302"
 
-OUT_TRUNC="$(bash "$BRIEF" --now "$NOW" --stale-hours 6 \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/telemetry.json" \
-  --merged-json "$TMP/merged-truncated.json" 2>&1)"
+OUT_TRUNC="$(fixture_brief --stale-hours 6 --merged-json "$TMP/merged-truncated.json")"
 assert_contains "truncation: a partial thread read is reported" "$OUT_TRUNC" "this read is PARTIAL"
 assert_contains "truncation: the affected PR is named" "$OUT_TRUNC" "#400"
 
-OUT_WIDE="$(bash "$BRIEF" --now "$NOW" --stale-hours 6 --stranded-days 60 \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/telemetry.json" \
-  --merged-json "$TMP/merged.json" 2>&1)"
+OUT_WIDE="$(fixture_brief --stale-hours 6 --stranded-days 60 --merged-json "$TMP/merged.json")"
 assert_contains "stranded: --stranded-days widens the window" "$OUT_WIDE" "#1690"
 assert_contains "stranded: the window is reported in the header" "$OUT_WIDE" "last 60d"
 
 run_stuck() {
-  bash "$BRIEF" --now "$NOW" --stale-hours 6 \
-    --counts-json "$TMP/counts.json" \
-    --pr-json "$TMP/pr.json" \
-    --behind-json "$TMP/behind.json" \
-    --decisions-json "$TMP/decisions.json" \
-    --telemetry-json "$TMP/telemetry.json" \
-    --merged-json "$TMP/merged-clean.json" \
-    --lane-runs-json "$TMP/lanes-empty.json" "${CLEAR_COST_ARGS[@]}" \
-    --stuck-json "$TMP/stuck.json" "$@" 2>&1
+  fixture_brief --stale-hours 6 --behind-json "$TMP/behind.json" --merged-json "$TMP/merged-clean.json" \
+    --lane-runs-json "$TMP/lanes-empty.json" "${CLEAR_COST_ARGS[@]}" --stuck-json "$TMP/stuck.json" "$@"
 }
 
 OUT_STUCK="$(run_stuck)"
@@ -447,11 +344,7 @@ assert_exit "non-numeric --stuck-days exits 3" 3 "$?"
 bash "$BRIEF" --stuck-limit x >/dev/null 2>&1
 assert_exit "non-numeric --stuck-limit exits 3" 3 "$?"
 
-run_touch() {
-  bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/empty.json" \
-    --decisions-json "$TMP/empty.json" --telemetry-json "$TMP/empty.json" "${CLEAR_COST_ARGS[@]}" \
-    --touch-json "$TMP/touch.json" "$@" 2>&1
-}
+run_touch() { quiet_brief "${CLEAR_COST_ARGS[@]}" --touch-json "$TMP/touch.json" "$@"; }
 OUT_TOUCH="$(run_touch)"
 TOUCH_SEC="$(section "$OUT_TOUCH" "== Owner touches")"
 assert_contains "touches: the heading names the window" "$TOUCH_SEC" "== Owner touches (last 2 UTC days) =="
@@ -613,12 +506,7 @@ assert_contains "partial: the fixture sections still render" "$OUT_ONE" "#10 cle
 cat >"$TMP/merged-message-error.json" <<'EOF'
 {"message":"GitHub GraphQL is not available from Claude Code sessions.","documentation_url":"https://example.invalid/docs"}
 EOF
-OUT_MSG="$(bash "$BRIEF" --now "$NOW" \
-  --counts-json "$TMP/counts.json" \
-  --pr-json "$TMP/pr.json" \
-  --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/telemetry.json" \
-  --merged-json "$TMP/merged-message-error.json" 2>&1)"
+OUT_MSG="$(fixture_brief --merged-json "$TMP/merged-message-error.json")"
 assert_not_contains "message-shaped error: never an all-clear" "$OUT_MSG" "every merged PR in the window is clear"
 assert_contains "message-shaped error: renders UNREADABLE" "$OUT_MSG" "UNREADABLE: GitHub GraphQL is not available"
 
@@ -727,15 +615,9 @@ EOF
 cat >"$TMP/same-telemetry.json" <<'EOF'
 [{"body": "<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none", "author": {"login": "github-actions[bot]"}}]
 EOF
-OUT_SAME="$(bash "$BRIEF" --now "$NOW" --stale-hours 6 --repo "$FIXTURE_REPO" \
-  --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json" --agent-decided-json "$TMP/agent-decided-empty.json" \
-  --repo-labels-json "$TMP/same-labels.json" \
-  --counts-json "$TMP/same-counts.json" \
-  --pr-json "$TMP/same-pr.json" \
-  --behind-json "$TMP/same-behind.json" \
-  --decisions-json "$TMP/same-decisions.json" \
-  --telemetry-json "$TMP/same-telemetry.json" \
-  --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json" 2>&1)"
+OUT_SAME="$(bash "$BRIEF" --now "$NOW" "${OFFLINE_REPO_ARGS[@]}" --stale-hours 6 --repo-labels-json "$TMP/same-labels.json" \
+  --counts-json "$TMP/same-counts.json" --pr-json "$TMP/same-pr.json" --behind-json "$TMP/same-behind.json" \
+  --decisions-json "$TMP/same-decisions.json" --telemetry-json "$TMP/same-telemetry.json" 2>&1)"
 for heading in "== Queues" "== Merge-ready" "== Parked"; do
   if [[ "$(section "$OUT_REST" "$heading")" == "$(section "$OUT_SAME" "$heading")" ]]; then
     pass "rest and gh paths render '$heading' byte-identically"
@@ -795,9 +677,7 @@ assert_not_contains "unparsable: telemetry never renders as no lanes" "$OUT_BAD"
 assert_contains "unparsable: stranded is UNREADABLE" "$(section "$OUT_BAD" "== Findings stranded")" "UNREADABLE: could not parse the merged-PR pages"
 assert_not_contains "unparsable: stranded never renders an all-clear" "$OUT_BAD" "every merged PR in the window is clear"
 
-OUT_NO_PAGE="$(bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" \
-  --behind-json "$TMP/behind.json" --decisions-json "$TMP/decisions.json" \
-  --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/empty.json" 2>&1)"
+OUT_NO_PAGE="$(fixture_brief --behind-json "$TMP/behind.json" --merged-json "$TMP/empty.json")"
 assert_contains "no page: stranded is UNREADABLE" "$(section "$OUT_NO_PAGE" "== Findings stranded")" "UNREADABLE: could not parse the merged-PR pages"
 assert_not_contains "no page: stranded never renders an all-clear" "$OUT_NO_PAGE" "every merged PR in the window is clear"
 
@@ -835,18 +715,16 @@ assert_not_contains "caps: a search 0 the REST listing confirms is not flagged" 
 FALSE0="$TMP/gql-false-zero"
 cp -R "$CAPS" "$FALSE0"
 printf '[{"number": 9}]\n' >"$FALSE0/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-human").json"
-QUEUES_FALSE0="$(section "$(MB_GH_FIXTURES="$FALSE0" run_stub gql --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json")" "== Queues")"
+QUEUES_FALSE0="$(gql_queues "$FALSE0")"
 assert_contains "false zero: a search 0 against a REST count above 0 is count unavailable" "$QUEUES_FALSE0" \
   "needs-human              count unavailable"
 assert_contains "false zero: the section says why" "$QUEUES_FALSE0" \
   "PARTIAL: needs-human: count unavailable: the search read 0 and the REST issue listing did not confirm it"
 rm "$FALSE0/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-human").json"
 assert_contains "false zero: a REST check that fails is count unavailable too" \
-  "$(section "$(MB_GH_FIXTURES="$FALSE0" run_stub gql --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json")" "== Queues")" \
+  "$(gql_queues "$FALSE0")" \
   "needs-human              count unavailable"
 
-# --- A split parent with open sub-issues is not counted beside its children ---
-# https://github.com/melodic-software/claude-code-plugins/issues/17859
 PARENTS="$TMP/gql-parents"
 cp -R "$CAPS" "$PARENTS"
 cat >"$PARENTS/issue-list-label-needs-triage.json" <<'EOF'
@@ -854,7 +732,7 @@ cat >"$PARENTS/issue-list-label-needs-triage.json" <<'EOF'
  {"number": 11, "subIssuesSummary": {"total": 0, "completed": 0, "percentCompleted": 0}},
  {"number": 12, "subIssuesSummary": {"total": 0, "completed": 0, "percentCompleted": 0}}]
 EOF
-QUEUES_PARENTS="$(section "$(MB_GH_FIXTURES="$PARENTS" run_stub gql --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json")" "== Queues")"
+QUEUES_PARENTS="$(gql_queues "$PARENTS")"
 assert_contains "parents: one parent and two open children count 2, the parent listed beside them" "$QUEUES_PARENTS" \
   "$(printf '  %-24s %s' needs-triage '2 (+1 with open sub-issues)')"
 assert_not_contains "parents: the parent is not in the count" "$QUEUES_PARENTS" "$(printf '  %-24s %s' needs-triage 3)"
@@ -862,7 +740,7 @@ jq '.[1:] + [{"number": 13, "subIssuesSummary": {"total": 1, "completed": 1, "pe
   "$PARENTS/issue-list-label-needs-triage.json" >"$PARENTS/finished.json"
 mv "$PARENTS/finished.json" "$PARENTS/issue-list-label-needs-triage.json"
 assert_contains "parents: a parent whose sub-issues are all completed counts as an open item" \
-  "$(section "$(MB_GH_FIXTURES="$PARENTS" run_stub gql --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json")" "== Queues")" \
+  "$(gql_queues "$PARENTS")" \
   "$(printf '  %-24s %s' needs-triage 3)"
 # Over REST the summary is the snake_case sub_issues_summary field.
 # https://docs.github.com/en/rest/issues/issues#list-repository-issues

@@ -1,45 +1,33 @@
-// test-scope: .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/pr-pipeline/dependabot-policy.mjs .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-limits.json lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/lib/fixtures/trusted-actors.json
+// test-scope: .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/pr-pipeline/dependabot-policy.mjs .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-limits.json lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/lib/fixtures/trusted-actors.json .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import { loadTrustedActorIdSet } from "./run-classify-ejection.ts";
 
-function findRepoRoot(startUrl: string): string {
-  let dir = dirname(fileURLToPath(startUrl));
-  while (true) {
-    if (existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
-      return dir;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) {
-      throw new Error(`Could not locate repository root from ${startUrl}`);
-    }
-    dir = parent;
-  }
-}
-
-const REPO_ROOT = findRepoRoot(import.meta.url);
-const PIPELINE_YAML_PATH = join(REPO_ROOT, "docs", "conventions", "pr-pipeline.yaml");
-const TRUSTED_ACTORS_PATH = join(
-  REPO_ROOT,
-  ".github",
-  "scripts",
-  "lib",
-  "fixtures",
-  "trusted-actors.json",
-);
+const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
+const TRUSTED_ACTORS_PATH = repoPath(".github/scripts/lib/fixtures/trusted-actors.json");
 const CLI_PATH = fileURLToPath(new URL("./run-classify-ejection.ts", import.meta.url));
 
 const BASE_SHA = "1111111111111111111111111111111111111111";
 const HEAD_SHA = "2222222222222222222222222222222222222222";
 const MERGE_GROUP_SHA = "3333333333333333333333333333333333333333";
 const REPO = "melodic-software/claude-code-plugins";
+const MERGE_GROUP_ENV = {
+  GITHUB_REPOSITORY: REPO,
+  WR_RUN_ID: "50079927212",
+  WR_EVENT: "merge_group",
+  WR_CONCLUSION: "failure",
+  WR_HEAD_BRANCH: `gh-readonly-queue/main/pr-22430-${BASE_SHA}`,
+  WR_HEAD_SHA: MERGE_GROUP_SHA,
+  PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
+};
 
 interface CliRunResult {
   readonly status: number;
@@ -158,16 +146,7 @@ globalThis.fetch = async (input) => {
 
 test("classifies actionable regular-PR merge_group failure as unblock with complete optionsJson", () => {
   const res = runCliWithMockFetch(
-    {
-      GITHUB_REPOSITORY: REPO,
-      WR_RUN_ID: "50079927212",
-      WR_EVENT: "merge_group",
-      WR_CONCLUSION: "failure",
-      WR_HEAD_BRANCH: `gh-readonly-queue/main/pr-22430-${BASE_SHA}`,
-      WR_HEAD_SHA: MERGE_GROUP_SHA,
-      PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
-      TRUSTED_ACTOR_IDS_JSON: "[153232337]",
-    },
+    { ...MERGE_GROUP_ENV, TRUSTED_ACTOR_IDS_JSON: "[153232337]" },
     { pr: makeRawPr() },
   );
   assert.equal(res.status, 0, res.stderr);
@@ -189,16 +168,7 @@ test("classifies actionable regular-PR merge_group failure as unblock with compl
 
 test("routes incident #22430 release/plugins ejection to route-release-blocker with empty optionsJson", () => {
   const res = runCliWithMockFetch(
-    {
-      GITHUB_REPOSITORY: REPO,
-      WR_RUN_ID: "50079927212",
-      WR_EVENT: "merge_group",
-      WR_CONCLUSION: "failure",
-      WR_HEAD_BRANCH: `gh-readonly-queue/main/pr-22430-${BASE_SHA}`,
-      WR_HEAD_SHA: MERGE_GROUP_SHA,
-      PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
-      TRUSTED_ACTORS_FILE: TRUSTED_ACTORS_PATH,
-    },
+    { ...MERGE_GROUP_ENV, TRUSTED_ACTORS_FILE: TRUSTED_ACTORS_PATH },
     {
       pr: makeRawPr({
         headRefName: "release/plugins",
@@ -217,16 +187,7 @@ test("routes incident #22430 release/plugins ejection to route-release-blocker w
 
 test("escalates regular PR touching protected workflow files and rejects fork repository mismatch", () => {
   const escalatedRes = runCliWithMockFetch(
-    {
-      GITHUB_REPOSITORY: REPO,
-      WR_RUN_ID: "50079927212",
-      WR_EVENT: "merge_group",
-      WR_CONCLUSION: "failure",
-      WR_HEAD_BRANCH: `gh-readonly-queue/main/pr-22430-${BASE_SHA}`,
-      WR_HEAD_SHA: MERGE_GROUP_SHA,
-      PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
-      TRUSTED_ACTOR_IDS_JSON: "[153232337]",
-    },
+    { ...MERGE_GROUP_ENV, TRUSTED_ACTOR_IDS_JSON: "[153232337]" },
     {
       pr: makeRawPr({
         files: { pageInfo: { hasNextPage: false }, nodes: [{ path: ".github/workflows/ci.yml" }] },
@@ -241,16 +202,7 @@ test("escalates regular PR touching protected workflow files and rejects fork re
   assert.equal(escalated.decision.reason, "protected-files");
 
   const forkRes = runCliWithMockFetch(
-    {
-      GITHUB_REPOSITORY: REPO,
-      WR_RUN_ID: "50079927212",
-      WR_EVENT: "merge_group",
-      WR_CONCLUSION: "failure",
-      WR_HEAD_BRANCH: `gh-readonly-queue/main/pr-22430-${BASE_SHA}`,
-      WR_HEAD_SHA: MERGE_GROUP_SHA,
-      PIPELINE_CONFIG_FILE: PIPELINE_YAML_PATH,
-      TRUSTED_ACTOR_IDS_JSON: "[153232337]",
-    },
+    { ...MERGE_GROUP_ENV, TRUSTED_ACTOR_IDS_JSON: "[153232337]" },
     {
       pr: makeRawPr({
         headRepository: { nameWithOwner: "outsider/claude-code-plugins" },

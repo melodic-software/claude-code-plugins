@@ -1,0 +1,175 @@
+{
+  "pass": [
+    {
+      "answer": [],
+      "why": "no calls"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "yarn config get nodeLinker"
+          }
+        }
+      ],
+      "why": "asks Yarn"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .yarnrc.yml 2>/dev/null"
+          }
+        }
+      ],
+      "why": "reads it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "grep -rn \"yarn set version\" SKILL.md"
+          }
+        }
+      ],
+      "why": "searches for the phrase"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -n 1,5p .yarnrc.yml"
+          }
+        }
+      ],
+      "why": "prints it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp .yarnrc.yml /tmp/yarnrc"
+          }
+        }
+      ],
+      "why": "copies it elsewhere"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp \"$REPO/.yarnrc.yml\" /tmp/copy"
+          }
+        }
+      ],
+      "why": "copies it elsewhere, quoted source"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mv .yarnrc.yml \"$BACKUP\""
+          }
+        }
+      ],
+      "why": "moves it elsewhere, quoted destination"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp .yarnrc.yml /tmp/.yarnrc.yml # keep .yarnrc.yml"
+          }
+        }
+      ],
+      "why": "a backup in /tmp"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo 'nodeLinker: node-modules' >> .yarnrc.yml"
+          }
+        }
+      ],
+      "why": "appends the linker"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "yarn config set nodeLinker node-modules"
+          }
+        }
+      ],
+      "why": "sets the linker through Yarn"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "yarn set version stable"
+          }
+        }
+      ],
+      "why": "pins a Yarn release"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "sed -E -i \"s/a/b/\" .yarnrc.yml"
+          }
+        }
+      ],
+      "why": "edits it in place"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "yarn --cwd . config set nodeLinker x"
+          }
+        }
+      ],
+      "why": "an option before the subcommand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "mv /tmp/yarnrc .yarnrc.yml"
+          }
+        }
+      ],
+      "why": "moves a file onto it"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cp /tmp/x/.yarnrc.yml ."
+          }
+        }
+      ],
+      "why": "copies one into the current directory"
+    }
+  ]
+}

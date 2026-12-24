@@ -60,7 +60,7 @@ and exit 2 (ungradeable) both halt. Resolve or explicitly retire an `open` row a
 `stale=<n>` row, of any status, was not checked against the constraints its `stale::` tail names, so
 revise or reconfirm it against them, export the ledger again and re-run; a `superseded-by-plan` row
 leaves only on the user's reply to it, an "approve" of the approval request that listed it included
-([`loop.md`](loop.md) "Superseded by plan"). Never lock over a non-zero exit. **A run that asked no
+([`loop-closeout.md`](loop-closeout.md) "Superseded by plan"). Never lock over a non-zero exit. **A run that asked no
 question wrote no register and skips this**: `auto` routed to synthesize-directly with no open
 decision. `lock` always writes its problem row, so its register gates. The carve-out is about the absence of questions, never about which action produced it: once any question exists (asked, surfaced
 mid-synthesis, or blocked unattended), the gate applies. The acceptance-criteria coverage prompt is
@@ -79,7 +79,7 @@ ledger, recap, gates, checks or persistence: no line on what did not run.
 **The confirmation's parts, in order (`auto`).** Each only when it has a line, bold only on the part
 labels, no script name or exit code, no line cut short. Each item is its one line, with no commentary; an answer shown under part 5 is not repeated under part 2:
 
-1. **Problem**: the one-line problem, then the goal in one line with its Finish line ([`loop.md`](loop.md) "Brief template (the literal shape)").
+1. **Problem**: the one-line problem, then the goal in one line with its Finish line ([`loop-closeout.md`](loop-closeout.md) "Brief template (the literal shape)").
 2. **Needs your eye**: one line each, `Q<N> <topic>: <what is needed>` for each row whose answer is not a firm yes (unanswered, blocked, hedged and reopened rows, rows deferred to the user, unconfirmed commitments), then the captured assumptions with their revisit triggers.
 3. **Decided**: `<topic>: <answer> (Q<N>)` for every other answered row, its topic being its row's `topic::` tag, else its title up to the first comma, colon or question mark within eight words, never the question text, its answer carrying no provenance or quotes, agent-decided rows included; then one count line for the self-answered facts, naming the ledger. The user can reopen any line by topic or `Q<N>`.
 4. **Deferred**: `<topic> -> <arbiter>` for each row deferred to someone other than the user.
@@ -88,10 +88,10 @@ labels, no script name or exit code, no line cut short. Each item is its one lin
 7. **Terms and ADRs**: each agreed term with its definition, and one line per `## ADR outcomes` decision (engineering), or one line when none was recorded. A new or renamed project-glossary term makes its change the first step after the interview: the glossary change, and for a rename `/docs-hygiene:rename-references <old> to <new>` (if enabled) (otherwise list the references to sweep), land as their own reviewed change before `/planning:plan` and `/work-items:decompose` (if enabled).
 8. **Next**: `Next: /session-flow:workflow (if enabled) names the next step.`, or without it `Next: /planning:design, then /planning:plan.`; when the confirmation-time wayfind trigger fires ([`routing.md`](routing.md) "Bigger than you thought?"), one line before it suggests `/planning:wayfind chart`.
 
-**ADR outcome lines.** Before the restatement, any answered system decision that weighed an alternative and has no line yet runs the Decision record step ([`loop.md`](loop.md) "Rounds", item 8) now: under `domain_docs: auto` that is the `/architecture:adr` (if enabled) invocation, never a line offering it. Each `## ADR outcomes` line names one answered decision with its verdict,
+**ADR outcome lines.** Before the restatement, any answered system decision that weighed an alternative and has no line yet runs the Decision record step ([`loop-decision-tree.md`](loop-decision-tree.md) "Rounds", item 8) now: under `domain_docs: auto` that is the `/architecture:adr` (if enabled) invocation, never a line offering it. Each `## ADR outcomes` line names one answered decision with its verdict,
 `- Q<N> (<decision>) | record: <the "Admission test" part of /architecture:adr (if enabled) it passes>`
 or `| declined: <the part it fails, or that no real alternative was weighed, or that it is about
-scope or process>`, from the round's Decision record step ([`loop.md`](loop.md) "Rounds", item 8);
+scope or process>`, from the round's Decision record step ([`loop-decision-tree.md`](loop-decision-tree.md) "Rounds", item 8);
 `- every other decision | declined: <reason>` closes the section. Where that step recorded an ADR
 candidate (`domain_docs: off`, no `architecture` plugin, or a handoff declined under `ask`), the line
 reads `| ADR candidate, not checked`. The interview never applies the test itself. The user can
@@ -108,7 +108,7 @@ change, no paraphrase, no HTML or collapsible block. The first recap saves its r
 after you first saw it is found, so run it only for a confirmation it is shown in. A recap over the
 20,000-character restate cap exits 1 and saves nothing: send the restatement without it, naming the
 gap in one line, as when the recap cannot run. A lane spoke showing the confirmation on its own
-surface may keep the older form there, one line per `Q<N>`, shaped `Q<N> <status>: <question text> (<resolution>)`. Each `hedged:` row ([`loop.md`](loop.md) "Hedged flag") goes under Needs
+surface may keep the older form there, one line per `Q<N>`, shaped `Q<N> <status>: <question text> (<resolution>)`. Each `hedged:` row ([`loop-closeout.md`](loop-closeout.md) "Hedged flag") goes under Needs
 your eye. Then run the procedure check beside the register gate, ledger only, and read its exit code and `procedure=` field as the evidence that the procedure ran, never your own account of it. The confirmation shows no Checks part: a zero exit lets it go out, and the restatement does not repeat
 what the checks showed. `--engineering` (a general session drops it) fails each answered row
 with no `## ADR outcomes` line (`missing=adr-outcome:Q<N>`): run the Decision record step for it
@@ -152,7 +152,7 @@ Brief section into `PLAN.md`; the Plan section stays empty for `/planning:plan`.
 **`scope` action.** Never create or edit `PLAN.md`. After the register gate passes, emit a
 `Scope decisions:` section in chat, one `- <question>: <answer>` line per resolved row, and keep the
 ledger as the record. Each `deferred` and `blocked` row returns there as `Deferred: Q<N> <question>
-(arbiter: <tag>)` or `Blocked: Q<N> <question> (arbiter: <tag>)` (arbiter per [`loop.md`](loop.md)
+(arbiter: <tag>)` or `Blocked: Q<N> <question> (arbiter: <tag>)` (arbiter per [`loop-closeout.md`](loop-closeout.md)
 "Brief template (the literal shape)"); a `Blocked:` line, or a `Deferred:` tagged `USER-RESERVED`,
 tells the caller to ask the user first. The caller owns where these lines land. No `--brief`
 cross-check, no `/planning:plan` handoff.
@@ -178,7 +178,7 @@ plus any flag the resolved lane's spoke adds to it (re-read that spoke if it is 
 **Revise or start fresh.** On **revise**, edit the Brief in place; on **start fresh**, put a dated
 scope-change note atop it saying why before rewriting. Never silently overwrite.
 
-**Section schema.** Write the literal `## Brief` template per [`loop.md`](loop.md) "Brief template
+**Section schema.** Write the literal `## Brief` template per [`loop-closeout.md`](loop-closeout.md) "Brief template
 (the literal shape)"; Problem and Work size follow [`problem-framing.md`](../../../context/problem-framing.md).
 `### Acceptance criteria` stays plain bullets, tagged or not, never checkboxes ([`ears.md`](ears.md)).
 Each deferred question leads with its `Q<N>` id and carries an arbiter tag: `/planning:plan` by

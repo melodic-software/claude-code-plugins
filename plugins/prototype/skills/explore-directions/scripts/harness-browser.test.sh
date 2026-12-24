@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/prototype/notes-bridge/* plugins/prototype/skills/explore-directions/assets/variant-switcher.html plugins/prototype/.claude-plugin/plugin.json
 set -euo pipefail
+shopt -s inherit_errexit
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 skill=$(cd "$here/.." && pwd)
@@ -27,13 +28,11 @@ build "$d/explore-directions.html"
 
 browser_serve
 
-script_path() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 run() {
-  local name out path
+  local name out
   name=$(basename "$1" .js)
   sed "s/__PORT__/$port/" "$1" >"$tmp/$name.js"
-  path=$(script_path "$tmp/$name.js")
-  out=$(cd "$tmp" && TMPDIR="$tmp/b" playwright-cli -s="$session" run-code --filename "$path" 2>&1) || true # prereq-ok: test-only
+  out=$(code "$tmp/$name.js")
   local n=0 line
   while IFS= read -r line; do
     n=$((n + 1))
@@ -71,8 +70,4 @@ run "$here/harness-browser-opaque.js"
 count=$(bash "$bridge/notes-bridge.sh" --dir "$d" status | python3 -c 'import json, sys; print(len(json.load(sys.stdin)["events"]))')
 if [[ "$count" == 1 ]]; then ok "the framed page added no note"; else bad "the log holds $count notes after the framed page's attempt"; fi
 
-if ((fails)); then
-  echo "harness-browser: $fails failed"
-  exit 1
-fi
-echo "harness-browser: all passed"
+browser_report harness-browser

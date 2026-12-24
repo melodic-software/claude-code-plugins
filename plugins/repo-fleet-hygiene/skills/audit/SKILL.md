@@ -1,5 +1,5 @@
 ---
-description: "Read-only Git/GitHub fleet hygiene audit: discover each canonical repo, merged remote branch still on origin, orphaned worktree, and moved/renamed GitHub entry into an action plan (never mutates). Use when: 'audit the fleet', 'stale branches across repos', 'orphaned worktrees across repos'. Not for applying: /repo-fleet-hygiene:apply."
+description: "Read-only Git/GitHub fleet hygiene audit: list each merged branch (local or on origin), dead worktree and moved/renamed GitHub repo in a plan. Run first when asked to clean these up across repos. Use when: 'audit the fleet', 'stale branches across repos', 'orphaned worktrees across repos'. Not for applying: /repo-fleet-hygiene:apply."
 user-invocable: true
 disable-model-invocation: false
 argument-hint: "[[<dir>]... [--root <dir>]... [--repo <dir>]... [--config <file>] [--detail]|--apply-plan <path>]"
@@ -36,6 +36,20 @@ filesystem deletion. The bundled script has no mutation mode. `--apply-plan` is 
 dry-run approval artifact over a prior plan file. A report may name a command/tool as a future
 handoff; the fleet action plan lists those invocations once per repository behind one confirmation
 gate. Actual fleet mutation belongs to `/repo-fleet-hygiene:apply`, not this skill.
+
+A request to clean up is not an exception. When the user asks to delete the branches or remove the
+worktrees, run the audit, report, and end the turn by telling them to run
+`/repo-fleet-hygiene:apply --plan-file <path>` for what the plan contains. Do not run the commands
+above by hand after the report.
+
+Without GitHub evidence for a repository, the plan leaves its local branches out, so apply will not
+delete them. Say so: name the branches that look merged in local Git as not verified, and leave them
+for the user to decide, even when `git branch -d` would accept them.
+Take the names from the `local-ancestry-only` findings in the action-plan JSON
+(`repositories[].targets`) or a `--detail` run; the default report only counts them. With none, say
+that the audit found no branch that looks merged, and that it does not test a checked-out branch, or
+any branch when the default branch is unknown. Do not probe Git for them.
+A branch with a `local-ancestry-unavailable` finding could not be tested either: name it as untested.
 
 ## Input resolution
 
@@ -126,6 +140,13 @@ The bundled collector is authoritative for classifications. Relay its evidence; 
   path and the report is about another.
 - `UNKNOWN` means the evidence could not be read. Never report it as deleted, moved, clean, merged or
   unmerged. An `ACKNOWLEDGED` finding is as weak as the `UNKNOWN` it came from.
+- Git ancestry without GitHub evidence is `LOW` and never called merged-by-PR.
+- `gh` missing/unauthenticated or API/timeout failure: continue Git/worktree checks, report GitHub
+  evidence as `UNKNOWN`, and make no merged/migration claim.
+- Non-GitHub or ambiguous remote: continue local checks; GitHub identity/PR evidence is `UNKNOWN`.
+- Missing/prunable registrations never trigger pruning.
+- Current/default/worktree-attached branches are never emitted as standalone branch cleanup
+  candidates. A merged worktree is routed to worktree dry-run first.
 - Never combine evidence across repository identities, and never treat same-named branches in two
   repositories as related.
 - `worktree-status-handoff` names worktrees whose disposability this audit does not judge. An empty
@@ -207,6 +228,17 @@ Related fleet contracts that remain separate:
 - **Any other refusal** (Git missing or too old, invalid config, an invalid `--repo` or `--root`): report
   the exact input the script names and stop; never fall back to another scope.
 - A failure inside one repository does not stop the run. It arrives as an `UNKNOWN` finding.
+
+## Per-repository handoffs
+
+With `--detail`, the report prints one per finding; the action-plan JSON always carries them. The
+default report lists each skill once per repository. `/repo-fleet-hygiene:apply` runs the whole plan
+instead.
+
+| Finding | Handoff (not executed here) |
+|---|---|
+| `merged-local-branch` | Run `/repo-hygiene:clean git` (if enabled) in the named canonical repository |
+| `merged-worktree`, `prunable-worktree`, `missing-worktree` | Run `/source-control:worktree cleanup --dry-run` (if enabled) in the canonical repository |
 
 This audit deletes nothing. Its handoffs name optional collaborators; when one is not enabled, name the
 target and the evidence so another tool or a person can act.

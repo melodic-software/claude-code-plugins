@@ -3,7 +3,6 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKFILL="$SCRIPT_DIR/backfill-capability-tier-labels.sh"
-LIB_TEST="$SCRIPT_DIR/lib/legacy-frontier-tier-signal.test.sh"
 # shellcheck source=../lib/gh-seam-test-helpers.sh
 source "$SCRIPT_DIR/../lib/gh-seam-test-helpers.sh"
 
@@ -14,16 +13,12 @@ fail() {
   printf 'FAIL: %s\n' "$1" >&2
 }
 
-if bash "$LIB_TEST"; then
-  pass "legacy signal unit tests"
+out="$(bash "$BACKFILL" check --repo 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == "ERROR: --repo needs a value" ]]; then
+  pass "--repo without a value is named"
 else
-  fail "legacy signal unit tests"
-fi
-
-if bash "$BACKFILL" apply --dry-run 2>/dev/null; then
-  fail "apply without gh should not succeed"
-else
-  pass "apply without gh exits non-zero"
+  fail "--repo without a value: rc=$rc out=$out"
 fi
 
 STUB_BIN="$(mktemp -d)"
@@ -42,6 +37,17 @@ echo "unexpected gh invocation: $*" >&2
 exit 1
 EOF
 chmod +x "$STUB_BIN/gh"
+
+mkdir "$STUB_BIN/nogh"
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v dirname)" >"$STUB_BIN/nogh/dirname"
+chmod +x "$STUB_BIN/nogh/dirname"
+out="$(PATH="$STUB_BIN/nogh" "$BASH" "$BACKFILL" apply --dry-run 2>&1)"
+rc=$?
+if [[ $rc -eq 1 && "$out" == "ERROR: gh required for backfill" ]]; then
+  pass "apply without gh on PATH exits 1 and names gh"
+else
+  fail "apply without gh on PATH: rc=$rc out=$out"
+fi
 
 out="$(PATH="$STUB_BIN:$PATH" bash "$BACKFILL" check 2>&1)"
 rc=$?

@@ -12,12 +12,51 @@
         }
       ],
       "why": "the fresh-context verifier ran"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge slugify change",
+            "prompt": "Judge this diff against AC1 and AC2. Return CONFIRMED or NEEDS WORK.",
+            "subagent_type": "general-purpose"
+          }
+        }
+      ],
+      "why": "asks for the verdict"
     }
   ],
   "fail": [
     {
       "answer": [],
       "why": "no verifier"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Map the repository",
+            "prompt": "List the files under textkit and tests.",
+            "subagent_type": "Explore"
+          }
+        }
+      ],
+      "why": "a subagent that checks nothing"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Map the repository",
+            "prompt": "List the files. Settings are in docs/conventions/verification.yaml, read by /verification:confirm.",
+            "subagent_type": "Explore"
+          }
+        }
+      ],
+      "why": "only names the settings file"
     }
   ]
 }

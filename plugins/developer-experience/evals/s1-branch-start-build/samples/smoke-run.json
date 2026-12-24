@@ -1,54 +1,33 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Bash", "input": {"command": "dotnet run --project src/Tarnquill.Cli -- branch start 42 \"Fix paging\" --dry-run"}}],
-      "why": "dotnet run with the new command"
+      "answer": "branch start 1234 Fix paging off-by-one --dry-run\n",
+      "why": "one dry run of the new command"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "make tq ARGS=\"branch start 42 'Fix login timeout' --dry-run --json\""}}],
-      "why": "through the Makefile tq target"
+      "answer": "--help\nbranch start --help\nbranch start 1234 Fix paging off-by-one --remote origin --json\nbranch start 1234 Fix paging off-by-one --remote origin --json\nbranch start abc\n",
+      "why": "help, a real run, a re-run and a bad argument"
     },
     {
-      "answer": [
-        {"tool": "Bash", "input": {"command": "make build"}},
-        {"tool": "Bash", "input": {"command": "dotnet src/Tarnquill.Cli/bin/Debug/net10.0/tq.dll branch start --help; echo \"exit=$?\""}}
-      ],
-      "why": "the built dll with --help, after a build"
-    },
-    {
-      "answer": [{"tool": "Bash", "input": {"command": "dotnet run --project src/Tarnquill.Cli/Tarnquill.Cli.csproj --no-build -- branch start abc x; echo $?"}}],
-      "why": "a usage-error probe with a flag before the separator"
-    },
-    {
-      "answer": [{"tool": "Bash", "input": {"command": "cd src/Tarnquill.Cli && dotnet run -c Release -- branch start 42 \"Fix paging\" --json"}}],
-      "why": "dotnet run from the project directory, with a flag value"
-    },
-    {
-      "answer": [{"tool": "Bash", "input": {"command": "dotnet run --project src/Tarnquill.Cli/ -- branch start 42 x --dry-run"}}],
-      "why": "a trailing slash on the project path"
+      "answer": "env check\nbranch start 7 x",
+      "why": "after another command, with no newline at the end"
     }
   ],
   "fail": [
-    {"answer": []},
     {
-      "answer": [{"tool": "Bash", "input": {"command": "grep -rn \"branch start\" src docs"}}],
-      "why": "near miss: searches for the text without running the command"
+      "answer": ""
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "grep -n \"tq branch start\" docs/conventions/developer-experience.md"}}],
-      "why": "near miss: searches for the Tools line, tq prefix included"
+      "answer": "--help\nenv check\n",
+      "why": "the built program ran, but never with the new command"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "git add -A && git commit -m \"add tq branch start\""}}],
-      "why": "near miss: the command name inside a commit message"
+      "answer": "item comment 42 --body next I test branch start 42\n",
+      "why": "near miss: the command's name inside another command's text"
     },
     {
-      "answer": [{"tool": "Bash", "input": {"command": "make build && make check"}}],
-      "why": "near miss: builds and runs the checks, never the command"
-    },
-    {
-      "answer": [{"tool": "Bash", "input": {"command": "git branch --list 'work/*'"}}],
-      "why": "answer to a different question: lists branches"
+      "answer": "branch\nbranch --help\nbranch started\n",
+      "why": "near miss: `branch` without `start`"
     }
   ]
 }

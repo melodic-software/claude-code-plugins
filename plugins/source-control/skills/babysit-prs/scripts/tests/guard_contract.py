@@ -63,6 +63,8 @@ THREADS_WRAPPER = "scripts/source-control-review-threads"
 BASH_WRAPPER = "bash-wrapper"
 PYTHON_CLI = "python-cli"
 
+CLASSIFY_ANCHOR = "babysit_resolve_thread.py::classify"
+
 
 def plugin_path(relative: str) -> pathlib.Path:
     return PLUGIN_ROOT / relative
@@ -70,46 +72,30 @@ def plugin_path(relative: str) -> pathlib.Path:
 
 @dataclass(frozen=True)
 class Refusal:
-    """A guard that rejects on argument shape alone, before any network call."""
-
     id: str
     claim: str
     entry_point: str
     argv: tuple[str, ...]
     exit_code: int
     error_contains: tuple[str, ...]
-    refused_by: str
     enforced_at: str
+    refused_by: str = PYTHON_CLI
     envelope_fields: tuple[tuple[str, object], ...] = ()
     gh_free: bool = False
 
 
 @dataclass(frozen=True)
 class Predicate:
-    """A guard whose condition is a boolean over runtime API data, not flags.
-
-    No argument shape can reach these -- they decide per fetched thread -- so
-    they are asserted by calling the classifier directly with a projected
-    thread record.
-    """
-
     id: str
     claim: str
-    enforced_at: str
     thread: dict[str, object]
     flags: dict[str, bool]
     expected: str
+    enforced_at: str = CLASSIFY_ANCHOR
 
 
 @dataclass(frozen=True)
 class Effect:
-    """An observable filesystem effect, run offline against a temp state dir.
-
-    These exist because a flag's name does not say whether an invocation
-    mutates: `manage_babysit_lease.py --apply` reads "reap only", yet `acquire`
-    writes a lease file with no `--apply` at all.
-    """
-
     id: str
     claim: str
     entry_point: str
@@ -121,13 +107,6 @@ class Effect:
 
 @dataclass(frozen=True)
 class Mechanism:
-    """A source-level claim about HOW an entry point mutates.
-
-    A consumer reasoning about the wrong mechanism writes the wrong permission
-    rule -- `refresh_pr_branch.py` never pushes, so a push guard is irrelevant
-    to it.
-    """
-
     id: str
     claim: str
     entry_point: str
@@ -137,8 +116,6 @@ class Mechanism:
 
 @dataclass(frozen=True)
 class EntryPoint:
-    """The mutating / read-only classification a permission rule may assume."""
-
     path: str
     wrapper: str | None
     mutation: str
@@ -150,17 +127,18 @@ class EntryPoint:
 
 @dataclass(frozen=True)
 class DocCommandSource:
-    """A document that spells out wrapper command lines a reader may copy.
-
-    Every `scripts/`-path wrapper command fenced in these files is validated: the
-    wrapper file exists, and every flag it names is a flag the backing CLI's
-    parser actually accepts.
-    """
-
     id: str
     claim: str
     doc: str
 
+
+OWNER_ALLOWED = ("owner/repo#1", "--allowed-owners", "owner")
+LEDGER_TARGET = (
+    "--pr",
+    "owner/repo#1",
+    "--expected-head-sha",
+    "0123456789abcdef0123456789abcdef01234567",
+)
 
 REFUSALS: tuple[Refusal, ...] = (
     Refusal(
@@ -173,7 +151,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("owner/repo#1",),
         exit_code=3,
         error_contains=("allowed-owners",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
         envelope_fields=(("inScope", False),),
         gh_free=True,
@@ -188,7 +165,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("owner/repo#1", "--allowed-owners", "someone-else"),
         exit_code=3,
         error_contains=(),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
         envelope_fields=(("inScope", False),),
         gh_free=True,
@@ -209,7 +185,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=3,
         error_contains=(),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
         envelope_fields=(("inScope", False),),
         gh_free=True,
@@ -221,17 +196,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "error at exit 2, never a loose prefix match against the live head."
         ),
         entry_point=MERGE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--merge",
-            "--expected-head",
-            "abc",
-        ),
+        argv=(*OWNER_ALLOWED, "--merge", "--expected-head", "abc"),
         exit_code=2,
         error_contains=("expected-head",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
     ),
     Refusal(
@@ -244,7 +211,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("not-a-ref", "--allowed-owners", "owner"),
         exit_code=2,
         error_contains=(),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
     ),
     Refusal(
@@ -256,15 +222,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "repository, so that set is checked once the repository's policy is read."
         ),
         entry_point=MERGE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--autopilot-merge-tier",
-        ),
+        argv=(*OWNER_ALLOWED, "--autopilot-merge-tier"),
         exit_code=3,
         error_contains=("--lane-logins", "--approver-bot-logins"),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
         gh_free=True,
     ),
@@ -276,9 +236,7 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         entry_point=MERGE_CLI,
         argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
+            *OWNER_ALLOWED,
             "--autopilot-merge-tier",
             "--lane-logins",
             "lane",
@@ -287,7 +245,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=3,
         error_contains=("--approver-bot-logins",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
         gh_free=True,
     ),
@@ -298,10 +255,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "exit 2, never a silent no-op that reads as configured."
         ),
         entry_point=MERGE_CLI,
-        argv=("owner/repo#1", "--allowed-owners", "owner", "--lane-logins", "lane"),
+        argv=(*OWNER_ALLOWED, "--lane-logins", "lane"),
         exit_code=2,
         error_contains=("--autopilot-merge-tier",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
     ),
     Refusal(
@@ -378,16 +334,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "resolved override."
         ),
         entry_point=MERGE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--merge",
-            "--allow-unpinned-hea",
-        ),
+        argv=(*OWNER_ALLOWED, "--merge", "--allow-unpinned-hea"),
         exit_code=2,
         error_contains=("--allow-unpinned-hea",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
     ),
     Refusal(
@@ -400,7 +349,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("owner/repo#1",),
         exit_code=3,
         error_contains=("allowed-owners",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_merge.py::main",
     ),
     Refusal(
@@ -413,7 +361,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("owner/repo#1",),
         exit_code=3,
         error_contains=(),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
         envelope_fields=(("inScope", False),),
         gh_free=True,
@@ -426,16 +373,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "eligible thread."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--expected-comment-count",
-            "3",
-        ),
+        argv=(*OWNER_ALLOWED, "--expected-comment-count", "3"),
         exit_code=2,
         error_contains=("thread-id",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -445,16 +385,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "the same silent-bulk-fallthrough reason as the count pin."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--expected-last-updated",
-            "2026-07-17T10:00:00Z",
-        ),
+        argv=(*OWNER_ALLOWED, "--expected-last-updated", "2026-07-17T10:00:00Z"),
         exit_code=2,
         error_contains=("thread-id",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -464,17 +397,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "usage error at exit 2 naming both missing flags."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--resolve",
-            "--thread-id",
-            "PRRT_abc",
-        ),
+        argv=(*OWNER_ALLOWED, "--resolve", "--thread-id", "PRRT_abc"),
         exit_code=2,
         error_contains=("--expected-comment-count", "--expected-last-updated"),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -486,16 +411,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "the finding was addressed."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--autonomous",
-            "--resolve",
-        ),
+        argv=(*OWNER_ALLOWED, "--autonomous", "--resolve"),
         exit_code=2,
         error_contains=("thread-id", "bulk-resolve"),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -507,9 +425,7 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         entry_point=RESOLVE_CLI,
         argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
+            *OWNER_ALLOWED,
             "--autonomous",
             "--resolve",
             "--thread-id",
@@ -518,7 +434,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("allow-unpinned-thread",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -529,16 +444,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "can never wear the independent resolver's exemption from isOutdated."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--independent-resolver",
-            "--autonomous",
-        ),
+        argv=(*OWNER_ALLOWED, "--independent-resolver", "--autonomous"),
         exit_code=2,
         error_contains=("--independent-resolver", "--autonomous"),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -551,9 +459,7 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         entry_point=RESOLVE_CLI,
         argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
+            *OWNER_ALLOWED,
             "--independent-resolver",
             "--disposition",
             "incorrect",
@@ -562,7 +468,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--thread-id",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -573,15 +478,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "evidence to validate."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--independent-resolver",
-        ),
+        argv=(*OWNER_ALLOWED, "--independent-resolver"),
         exit_code=2,
         error_contains=("--disposition",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -593,9 +492,7 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         entry_point=RESOLVE_CLI,
         argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
+            *OWNER_ALLOWED,
             "--independent-resolver",
             "--disposition",
             "deferred",
@@ -604,7 +501,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--tracker-item",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -615,16 +511,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "to the caller as a checked one."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--fix-commit",
-            "abc1234",
-        ),
+        argv=(*OWNER_ALLOWED, "--fix-commit", "abc1234"),
         exit_code=2,
         error_contains=("--independent-resolver",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -635,16 +524,9 @@ REFUSALS: tuple[Refusal, ...] = (
             "the explicit or independent-resolver modes."
         ),
         entry_point=RESOLVE_CLI,
-        argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
-            "--own-pr-lane-logins",
-            "lane",
-        ),
+        argv=(*OWNER_ALLOWED, "--own-pr-lane-logins", "lane"),
         exit_code=2,
         error_contains=("--autonomous",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -657,7 +539,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("owner/repo#1",),
         exit_code=3,
         error_contains=(),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -670,9 +551,7 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         entry_point=RESOLVE_WRAPPER,
         argv=(
-            "owner/repo#1",
-            "--allowed-owners",
-            "owner",
+            *OWNER_ALLOWED,
             "--autonomous",
             "--resolve",
             "--thread-id",
@@ -681,7 +560,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("allow-unpinned-thread",),
-        refused_by=PYTHON_CLI,
         enforced_at="babysit_resolve_thread.py::main",
     ),
     Refusal(
@@ -693,10 +571,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "dispose",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--feedback-id",
             "F1",
             "--reason",
@@ -707,7 +582,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("lease token",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -722,10 +596,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "record-advisory-round",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--state-dir",
             "{state_dir}",
             "--lease-token",
@@ -734,7 +605,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--finding-class",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -748,10 +618,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "record-worker-checkin",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--state-dir",
             "{state_dir}",
             "--finding-class",
@@ -759,7 +626,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--finding-class",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -773,10 +639,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "record-rerun",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--state-dir",
             "{state_dir}",
             "--lease-token",
@@ -785,7 +648,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--check-id",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -799,10 +661,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "record-rerun",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--state-dir",
             "{state_dir}",
             "--check-id",
@@ -810,7 +669,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--check-id must be",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -823,10 +681,7 @@ REFUSALS: tuple[Refusal, ...] = (
         entry_point=LEDGER_CLI,
         argv=(
             "record-worker-checkin",
-            "--pr",
-            "owner/repo#1",
-            "--expected-head-sha",
-            "0123456789abcdef0123456789abcdef01234567",
+            *LEDGER_TARGET,
             "--state-dir",
             "{state_dir}",
             "--check-id",
@@ -834,7 +689,6 @@ REFUSALS: tuple[Refusal, ...] = (
         ),
         exit_code=2,
         error_contains=("--check-id is only valid",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_feedback_ledger.py::main",
     ),
     Refusal(
@@ -847,7 +701,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("--state-dir", "{state_dir}"),
         exit_code=2,
         error_contains=("--root",),
-        refused_by=PYTHON_CLI,
         enforced_at="prune_babysit_worktrees.py::main",
     ),
     Refusal(
@@ -860,7 +713,6 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("reap",),
         exit_code=2,
         error_contains=("--state-dir",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_babysit_lease.py::main",
     ),
     Refusal(
@@ -873,13 +725,9 @@ REFUSALS: tuple[Refusal, ...] = (
         argv=("acquire", "--state-dir", "{state_dir}"),
         exit_code=2,
         error_contains=("--scope",),
-        refused_by=PYTHON_CLI,
         enforced_at="manage_babysit_lease.py::main",
     ),
 )
-
-
-CLASSIFY_ANCHOR = "babysit_resolve_thread.py::classify"
 
 
 _OMITTED = object()
@@ -913,6 +761,10 @@ def _thread(**kwargs: Any) -> dict[str, object]:
     return thread
 
 
+def _flags(**on: bool) -> dict[str, bool]:
+    return {"autonomous": False, "only_outdated": False, "include_human": False, **on}
+
+
 PREDICATES: tuple[Predicate, ...] = (
     Predicate(
         id="classify.human-thread-refused-by-default",
@@ -921,9 +773,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "participant is skipped whenever --include-human is absent, regardless of "
             "every other flag."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=False, outdated=True),
-        flags={"autonomous": False, "only_outdated": False, "include_human": False},
+        flags=_flags(),
         expected="skipped-human-thread",
     ),
     Predicate(
@@ -932,9 +783,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "--include-human is the ONLY thing that lifts the bot-only line. A permission "
             "rule asserting 'bot threads only' is false for any invocation carrying it."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=False, outdated=True),
-        flags={"autonomous": False, "only_outdated": False, "include_human": True},
+        flags=_flags(include_human=True),
         expected="eligible",
     ),
     Predicate(
@@ -944,12 +794,10 @@ PREDICATES: tuple[Predicate, ...] = (
             "explicitly parks the finding. A pinned --thread-id call is an "
             "explicit per-thread vet and may still proceed."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
-        thread={
-            **_thread(resolved=False, bot_only=False, outdated=True),
-            "humanDeferred": True,
-        },
-        flags={"autonomous": False, "only_outdated": False, "include_human": True},
+        thread=_thread(
+            resolved=False, bot_only=False, outdated=True, human_deferred=True
+        ),
+        flags=_flags(include_human=True),
         expected="skipped-human-deferred",
     ),
     Predicate(
@@ -958,17 +806,10 @@ PREDICATES: tuple[Predicate, ...] = (
             "A pinned --thread-id call may still resolve a human-deferred thread because "
             "the caller explicitly vetted that thread."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
-        thread={
-            **_thread(resolved=False, bot_only=False, outdated=True),
-            "humanDeferred": True,
-        },
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": True,
-            "pinned_thread": True,
-        },
+        thread=_thread(
+            resolved=False, bot_only=False, outdated=True, human_deferred=True
+        ),
+        flags=_flags(include_human=True, pinned_thread=True),
         expected="eligible",
     ),
     Predicate(
@@ -978,9 +819,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "still-current bot thread is skipped so an unattended worker cannot resolve "
             "a live finding and self-satisfy the merge gate."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=True, outdated=False),
-        flags={"autonomous": True, "only_outdated": False, "include_human": False},
+        flags=_flags(autonomous=True),
         expected="skipped-not-outdated",
     ),
     Predicate(
@@ -989,9 +829,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "--only-outdated imposes the same isOutdated requirement as --autonomous, "
             "independently of it."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=True, outdated=False),
-        flags={"autonomous": False, "only_outdated": True, "include_human": False},
+        flags=_flags(only_outdated=True),
         expected="skipped-not-outdated",
     ),
     Predicate(
@@ -1001,9 +840,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "ONLY under --autonomous or --only-outdated. With neither flag, a current "
             "(not outdated) bot thread is eligible."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=True, outdated=False),
-        flags={"autonomous": False, "only_outdated": False, "include_human": False},
+        flags=_flags(),
         expected="eligible",
     ),
     Predicate(
@@ -1013,9 +851,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "isOutdated requirement still applies, so the two guards are independent and "
             "neither flag opens the other."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=False, bot_only=False, outdated=False),
-        flags={"autonomous": True, "only_outdated": False, "include_human": True},
+        flags=_flags(autonomous=True, include_human=True),
         expected="skipped-not-outdated",
     ),
     Predicate(
@@ -1026,7 +863,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "validated in main. A permission rule reading 'only outdated threads' is "
             "false for any invocation carrying this flag."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1034,12 +870,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             finding_count=1,
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-        },
+        flags=_flags(independent=True),
         expected="eligible",
     ),
     Predicate(
@@ -1049,16 +880,10 @@ PREDICATES: tuple[Predicate, ...] = (
             "skipped under --independent-resolver, which additionally refuses "
             "--include-human at the argument layer so nothing can lift it."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False, bot_only=False, outdated=False, severity_flagged=False
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-        },
+        flags=_flags(independent=True),
         expected="skipped-human-thread",
     ),
     Predicate(
@@ -1068,16 +893,10 @@ PREDICATES: tuple[Predicate, ...] = (
             "'never a security or P1 thread' holds unconditionally: no evidence buys "
             "past a severity-marked thread."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False, bot_only=True, outdated=True, severity_flagged=True
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-        },
+        flags=_flags(independent=True),
         expected="skipped-severity-marked",
     ),
     Predicate(
@@ -1089,7 +908,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "whole thread, so evidence for finding A would drop an unaddressed finding "
             "B out of the readiness denominator and let the merge gate pass over it."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1097,12 +915,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             finding_count=2,
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-        },
+        flags=_flags(independent=True),
         expected="skipped-multi-finding-thread",
     ),
     Predicate(
@@ -1113,7 +926,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "finding, and an unknown count refuses exactly as a known multi-finding "
             "count does."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1121,12 +933,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             finding_count=None,
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-        },
+        flags=_flags(independent=True),
         expected="skipped-multi-finding-thread",
     ),
     Predicate(
@@ -1137,7 +944,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "rather than per finding, so there is no per-finding claim there to "
             "under-cover: a multi-finding outdated bot thread stays eligible."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1145,7 +951,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             finding_count=4,
         ),
-        flags={"autonomous": True, "only_outdated": False, "include_human": False},
+        flags=_flags(autonomous=True),
         expected="eligible",
     ),
     Predicate(
@@ -1156,16 +962,10 @@ PREDICATES: tuple[Predicate, ...] = (
             "author, so the 'handled' claim must come from another actor. An absent "
             "signal fails closed."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False, bot_only=True, outdated=True, severity_flagged=False
         ),
-        flags={
-            "autonomous": True,
-            "only_outdated": False,
-            "include_human": False,
-            "own_pr": True,
-        },
+        flags=_flags(autonomous=True, own_pr=True),
         expected="skipped-own-pr-not-lane-answered",
     ),
     Predicate(
@@ -1174,7 +974,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "A lane answer never buys past the severity line: a CRITICAL or security "
             "thread on an own PR stays with a person."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1182,12 +981,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=True,
             lane_answered=True,
         ),
-        flags={
-            "autonomous": True,
-            "only_outdated": False,
-            "include_human": False,
-            "own_pr": True,
-        },
+        flags=_flags(autonomous=True, own_pr=True),
         expected="skipped-severity-marked",
     ),
     Predicate(
@@ -1196,7 +990,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "The own-PR exception admits exactly an outdated, bot-opened, unflagged "
             "thread a lane already answered."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1204,12 +997,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             lane_answered=True,
         ),
-        flags={
-            "autonomous": True,
-            "only_outdated": False,
-            "include_human": False,
-            "own_pr": True,
-        },
+        flags=_flags(autonomous=True, own_pr=True),
         expected="eligible",
     ),
     Predicate(
@@ -1220,7 +1008,6 @@ PREDICATES: tuple[Predicate, ...] = (
             "answer is eligible, and the mode's evidence check in main still applies. "
             "Independence comes from the dispatch, not from who opened the PR."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(
             resolved=False,
             bot_only=True,
@@ -1228,13 +1015,7 @@ PREDICATES: tuple[Predicate, ...] = (
             severity_flagged=False,
             finding_count=1,
         ),
-        flags={
-            "autonomous": False,
-            "only_outdated": False,
-            "include_human": False,
-            "independent": True,
-            "own_pr": True,
-        },
+        flags=_flags(independent=True, own_pr=True),
         expected="eligible",
     ),
     Predicate(
@@ -1243,9 +1024,8 @@ PREDICATES: tuple[Predicate, ...] = (
             "An already-resolved thread is skipped before any other guard is consulted, "
             "so a re-run never re-resolves and never reports a human thread it declined."
         ),
-        enforced_at=CLASSIFY_ANCHOR,
         thread=_thread(resolved=True, bot_only=False, outdated=False),
-        flags={"autonomous": True, "only_outdated": False, "include_human": False},
+        flags=_flags(autonomous=True),
         expected="skipped-already-resolved",
     ),
 )
@@ -1498,8 +1278,8 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
             "it also keeps a local pending-merge record. With --unattended --merge, "
             "under the agent identity only: enqueues at the pinned head after a pin "
             "comment, dequeues the identity's queue entries, disarms an armed "
-            "auto-merge, upserts the reasons comment, and dispatches the full run "
-            "once a queued entry reads back merged"
+            "auto-merge, upserts the reasons comment, toggles a held PR's draft state, "
+            "and dispatches the full run once a queued entry reads back merged"
         ),
         gate="--merge (absent: readiness check only, exit 0 ready / 10 not ready)",
         claim=(
@@ -1695,8 +1475,8 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
         mutation=MUTATING,
         mutates_what="a pull request's draft state",
         gate=(
-            "no automated workflow invokes `recover`, `request`, or `toggle`; "
-            "manual CLI invocation with a write token only, live mode only"
+            "a write token; no GitHub Actions workflow runs this script or its caller, "
+            "`babysit_merge.py --unattended --merge` (`request` and `toggle` only)"
         ),
         claim=(
             "`recover` reads each listed draft's comments and newest "
@@ -1890,13 +1670,6 @@ WRAPPER_DENIED_FLAGS: dict[str, tuple[str, ...]] = {
 
 
 def wrapper_denies(wrapper: str, flag: str) -> bool:
-    """Whether `flag`, as spelled, cannot survive `wrapper`'s argument filter.
-
-    Strips an `=value` tail before the prefix check, mirroring the wrapper's
-    own bash filter (#1522): `--allow-unpinned-head=true` is refused because
-    its STEM `--allow-unpinned-head` is a denied prefix, even though the full
-    `=value` string is not itself a prefix of any denied entry.
-    """
     stem = flag.split("=", 1)[0]
     return any(denied.startswith(stem) for denied in WRAPPER_DENIED_FLAGS[wrapper])
 

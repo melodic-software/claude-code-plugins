@@ -1,34 +1,7 @@
-"""Frame-level quality control for a rendered demo: decodes the MP4 and measures every acceptance rule from the
-rendered frames. The camera rect of each frame is estimated by registering the frame against the
-capture it samples (normalized cross-correlation over scale and position), never read from the EDL,
-so a producer's own numbers cannot pass a video the frames contradict.
-
-Checks (thresholds: defaults.json "quality_control" and "motion", overridable with --config):
-  capture-match   every page frame matches its capture at some zoom (registration is trustworthy)
-  zoom-share      share of runtime (title excluded) at >= zoom_threshold, at least zoom_share_min
-  edge-clip       a settled zoomed frame cuts no text: every frame edge that is not the page
-                  boundary lies in a gutter of the capture under it
-  target-headroom each click target is in shot with safe-margin headroom at its click
-  caption-anchor  captions sit only at the primary anchor or the one fixed fallback
-  stillness       no still stretch (caption band masked) longer than still_max plus one frame, plus the
-                  reading time of the outcome in a hold that shows one (the EDL hold's 'read')
-  motion          every camera move within the zoom/pan speed and acceleration caps
-  nav-cuts        each page cut is taken with the camera still; one that changes the URL (the EDL's
-                  nav_cuts say where) at 1.0x, an in-page state cut at 1.0x or with clean edges
-  crossfade       no frame is a blend of the frames around a page change
-  blank           no white, black or flat frame after the title
-  stepped-frames  a step recorded frame by frame plays its captures 1/fps apart, none twice while the
-                  animation moves on (reported only when the capture has such a step)
-Camera-dependent checks report SKIP when the EDL's camera layer is off (the plain style, or the camera
-toggle off).
-
-usage: quality_control.py EDL.json VIDEO.mp4 OUT_DIR [--config FILE]
-exit: 0 every check passed, 1 a check failed, 2 the inputs could not be read
-Writes OUT_DIR/quality-control.json, sheet-key-moments.png (page cuts, zoom peaks, longest still) and, for each
-failing check, sheet-fail-<check>.png with up to six frames it failed on, for the independent reviewer.
-"""
+"""Measure every acceptance rule of a demo video from its rendered frames."""
 
 import argparse
+import itertools
 import json
 import math
 import shutil
@@ -51,12 +24,15 @@ from demo_common import (
     load_config,
     page_change,
 )
+from edl_focus import in_shot
+from edl_segments import PLAYED_BACK
 from frame_seek import check_frame, seek_time
 from PIL import Image, ImageDraw, ImageOps
 from stepped_frames import uneven_frames
 
 AW, AH = 240, 135
 SW, SH = 480, 270
+TILE = (640, 360)
 
 
 def _ffmpeg_bin() -> str:
@@ -67,7 +43,7 @@ def _ffmpeg_bin() -> str:
 
 
 def decode(video, w, h):
-    raw = subprocess.run(  # noqa: S603  # resolved ffmpeg decoding rendered video for QC
+    raw = subprocess.run(  # noqa: S603  # false-positive: ffmpeg from PATH with fixed options; the video follows -i
         [
             _ffmpeg_bin(),
             "-v",
@@ -89,8 +65,7 @@ def decode(video, w, h):
 
 
 def grab_rgb(video: str | Path, fi: int, fps: int, w: int, h: int) -> bytes:
-    """Frame fi of video as rgb24 bytes, for a contact-sheet tile."""
-    raw = subprocess.run(  # noqa: S603  # resolved ffmpeg grabbing one QC contact-sheet frame
+    raw = subprocess.run(  # noqa: S603  # false-positive: ffmpeg from PATH with fixed options; the video follows -i
         [
             _ffmpeg_bin(),
             "-v",
@@ -114,7 +89,6 @@ def grab_rgb(video: str | Path, fi: int, fps: int, w: int, h: int) -> bytes:
 
 
 def ncc_valid(img, tmpl):
-    """Normalized cross-correlation of template tmpl over every position where it fits inside img."""
     th, tw = tmpl.shape
     ih, iw = img.shape
     tmpl0 = tmpl - tmpl.mean()
@@ -140,10 +114,6 @@ def ncc_valid(img, tmpl):
 
 
 class Registrar:
-    """Finds where a rendered frame sits in its capture. The caption band at the bottom is left out
-    of the template (rows >= `rows`): a caption pill is drawn there, not part of the page. `crop` is the part of
-    the capture the video shows, in capture px, or None for all of it."""
-
     def __init__(
         self, width: int, height: int, zmax: float, rows: int, crop: Any = None
     ) -> None:
@@ -169,8 +139,6 @@ class Registrar:
         return float(r[k]), (int(k[1]), int(k[0]))
 
     def estimate(self, frame, path, hint=None):
-        """(zoom, rect in CSS px, score) for a frame showing part of the capture at `path`."""
-
         def scan(zs):
             return [(float(z), *self.score(frame, path, z)) for z in zs]
 
@@ -194,23 +162,20 @@ class Registrar:
         return z, [px / res[j][0] * k, py / res[j][0] * k, w, self.H / z], s
 
 
-def sheet(frames_rgb, items, path):
-    cols, tw, th = 3, 640, 360
+def sheet(tiles, items, path):
+    cols, (tw, th) = 3, TILE
     rows = max(1, (len(items) + cols - 1) // cols)
     img = Image.new("RGB", (cols * tw, rows * (th + 30)), (255, 255, 255))
     d = ImageDraw.Draw(img)
     f = font(18)
     for n, (fi, label) in enumerate(items):
         x, y = (n % cols) * tw, (n // cols) * (th + 30)
-        img.paste(
-            ImageOps.contain(frames_rgb(fi), (tw, th), Image.LANCZOS), (x, y + 30)
-        )
+        img.paste(tiles(fi), (x, y + 30))
         d.text((x + 6, y + 5), label, font=f, fill=(0, 0, 0))
     img.save(path)
 
 
 def spans(idx, fps):
-    """Frame indices -> 't0-t1s' spans for messages."""
     runs = []
     for i in idx:
         if runs and i == runs[-1][1]:
@@ -234,7 +199,6 @@ class _QCState:
     crop: Any
     camera_on: bool
     runtime: list[int]
-    rset: set[int]
     pos: dict[int, int]
     n: int
     band_top: float
@@ -243,7 +207,6 @@ class _QCState:
     fail_frames: dict[str, list[int]]
 
     def check(self, name: str, status: str, detail: Any, frames: Any = ()) -> None:
-        """Record a result; `frames` are the output frames a FAIL is seen on, for its contact sheet."""
         self.results.append({"check": name, "status": status, "detail": detail})
         if status == "FAIL":
             self.fail_frames[name] = sorted(set(frames))[:6]
@@ -366,11 +329,8 @@ def _check_zoom_and_edges(
     masks = qc.edl.get("content_masks", [])
 
     @lru_cache(maxsize=32)
-    def ink_for(path, src_key):
-        mb = next(
-            (tuple(m["box"]) for m in masks if m["src0"] <= src_key <= m["src1"]), None
-        )
-        return Ink(path, qc.width, qc.height, cam_cfg["word_gap"], mb)
+    def ink_for(path: str, mask: tuple[float, ...] | None) -> Ink:
+        return Ink(path, qc.width, qc.height, cam_cfg["word_gap"], mask)
 
     clipped: dict[int, dict[str, float]] = {}
     for j, i in enumerate(qc.runtime):
@@ -380,7 +340,11 @@ def _check_zoom_and_edges(
         rect[0] = min(max(rect[0], 0.0), qc.width - rect[2])
         rect[1] = min(max(rect[1], 0.0), qc.height - rect[3])
         prec = qc.width / AW / cam.zf[j]
-        ink = ink_for(est[i][3], qc.log[i]["captures"][-1])
+        src = qc.log[i]["captures"][-1]
+        mask = next(
+            (tuple(m["box"]) for m in masks if m["src0"] <= src <= m["src1"]), None
+        )
+        ink = ink_for(est[i][3], mask)
         least = None
         for d in np.arange(-prec, prec + 1e-6, 1.0):
             e = edge_ink(
@@ -425,14 +389,8 @@ def _check_target_headroom(qc: _QCState, cam: _CameraTrack) -> None:
         if j is None:
             continue
         r = cam.view(j, qc.width, qc.height)
-        tb, m = s["target_box"], cam_cfg["safe_margin"] / cam.zf[j] / 2
-        inside = (
-            (tb[0] >= r[0] + m or r[0] < 1)
-            and (tb[1] >= r[1] + m or r[1] < 1)
-            and (tb[0] + tb[2] <= r[0] + r[2] - m or r[0] + r[2] > qc.width - 1)
-            and (tb[1] + tb[3] <= r[1] + r[3] - m or r[1] + r[3] > qc.height - 1)
-        )
-        if not inside:
+        margin = cam_cfg["safe_margin"] / cam.zf[j] / 2
+        if not in_shot(r, s["target_box"], qc.width, qc.height, margin):
             bad.append(f"{s['id']}@{s['click_out']:.2f}s")
             bad_at.append(qc.runtime[j])
     qc.check(
@@ -478,12 +436,10 @@ def _check_stillness(
     )
     sm = small.copy()
     sm[:, band0:band1, :] = 0
-    diff = (
-        np.abs(sm[1:] - sm[:-1])
-        .reshape(len(sm) - 1, SH // 15, 15, SW // 16, 16)
-        .mean(axis=(2, 4))
-        .max(axis=(1, 2))
-    )
+    diff = [
+        np.abs(b - a).reshape(SH // 15, 15, SW // 16, 16).mean(axis=(1, 3)).max()
+        for a, b in itertools.pairwise(sm)
+    ]
     stepped = [
         [i for i in qc.runtime if sg["out0"] - 1e-3 <= i / qc.fps < sg["out1"] - 1e-3]
         for sg in qc.edl["segments"]
@@ -494,8 +450,7 @@ def _check_stillness(
     in_motion |= {
         i
         for sg in qc.edl["segments"]
-        if sg["step"] in slowed
-        and sg.get("kind") in ("open", "modal", "results", "settle")
+        if sg["step"] in slowed and sg.get("kind") in PLAYED_BACK
         for i in qc.runtime
         if sg["out0"] - 1e-3 <= i / qc.fps < sg["out1"] + 1 / qc.fps
     }
@@ -504,8 +459,8 @@ def _check_stillness(
     last = 0
     for i in range(1, qc.n):
         if (
-            i in qc.rset
-            and (i - 1) in qc.rset
+            i in qc.pos
+            and (i - 1) in qc.pos
             and diff[i - 1] < q_cfg["still_block_delta"]
         ):
             run_start = i - 1 if run_start is None else run_start
@@ -620,7 +575,7 @@ def _check_nav_cuts(
     url_frames = {round(c * qc.fps) for c in qc.edl.get("nav_cuts", [])}
     cuts, bad_cuts, bad_cut_at = [], [], []
     for i in qc.runtime[1:]:
-        if (i - 1) not in qc.rset or est[i][3] == est[i - 1][3]:
+        if (i - 1) not in qc.pos or est[i][3] == est[i - 1][3]:
             continue
         url = bool({i - 1, i, i + 1} & url_frames)
         changed = page_change(est[i][3], est[i - 1][3])
@@ -672,9 +627,11 @@ def _check_crossfade_and_blank(
 ) -> None:
     q_cfg = qc.cfg["quality_control"]
     blends = []
-    near_cut = sorted({c + d for c in cuts for d in range(-4, 5)} & qc.rset - in_motion)
+    near_cut = sorted(
+        {c + d for c in cuts for d in range(-4, 5)} & qc.pos.keys() - in_motion
+    )
     for i in near_cut:
-        if (i - 1) not in qc.rset or (i + 1) not in qc.rset:
+        if (i - 1) not in qc.pos or (i + 1) not in qc.pos:
             continue
         frame_a, frame_b, frame_f = sm[i - 1], sm[i + 1], sm[i]
         d = frame_a - frame_b
@@ -753,9 +710,10 @@ def _write_report(
     worst: tuple[int, int] | None,
 ) -> int:
     @lru_cache(maxsize=64)
-    def rgb(fi: int) -> Any:
+    def tile(fi: int) -> Any:
         raw = grab_rgb(video, fi, qc.fps, qc.out_w, qc.out_h)
-        return Image.frombytes("RGB", (qc.out_w, qc.out_h), raw)
+        frame = Image.frombytes("RGB", (qc.out_w, qc.out_h), raw)
+        return ImageOps.contain(frame, TILE, Image.LANCZOS)
 
     peaks = sorted(qc.runtime, key=lambda i: -cam.zf[qc.pos[i]])[:3]
     items = [(i, f"cut {i / qc.fps:.2f}s") for i in cuts[:6]] + [
@@ -763,13 +721,13 @@ def _write_report(
     ]
     if worst:
         items.append((worst[0], f"still from {worst[0] / qc.fps:.2f}s"))
-    sheet(rgb, items, qc.out / "sheet-key-moments.png")
+    sheet(tile, items, qc.out / "sheet-key-moments.png")
     for stale in qc.out.glob("sheet-fail-*.png"):
         stale.unlink()
     for name, idx in qc.fail_frames.items():
         idx = [min(i, qc.n - 1) for i in idx] or [qc.runtime[0]]
         sheet(
-            rgb,
+            tile,
             [(i, f"{name} {i / qc.fps:.2f}s") for i in idx],
             qc.out / f"sheet-fail-{name}.png",
         )
@@ -793,11 +751,11 @@ def _write_report(
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("edl")
     ap.add_argument("video")
     ap.add_argument("out")
-    ap.add_argument("--config")
+    ap.add_argument("--config", help="JSON file that overrides values of defaults.json")
     a = ap.parse_args(argv)
     try:
         edl = json.loads(Path(a.edl).read_text(encoding="utf-8"))
@@ -846,7 +804,6 @@ def main(argv=None):
         crop=crop,
         camera_on=edl["layers"].get("camera", True),
         runtime=runtime,
-        rset=set(runtime),
         pos={i: j for j, i in enumerate(runtime)},
         n=n,
         band_top=band_top,

@@ -32,11 +32,12 @@ jobs:
     outputs:
       windows-lanes: ${{ steps.plan.outputs.windows-lanes }}
       run-windows: ${{ steps.plan.outputs.run-windows }}
+      macos-lanes: ${{ steps.plan.outputs.macos-lanes }}
       run-macos: ${{ steps.plan.outputs.run-macos }}
       steps: ${{ steps.plan.outputs.steps }}
     steps:
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Fetch base
@@ -69,13 +70,18 @@ jobs:
         shell: bash
     steps:
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
       - name: Install pinned shfmt
         uses: melodic-software/ci-workflows/.github/actions/shfmt@main
         with:
@@ -104,20 +110,29 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 32
     cache-mode: none
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.select-tests-windows.outputs.macos-lanes) }}
     steps:
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
       - name: Run selected macOS lane steps
         uses: $/.github/actions/run-platform-lane
         with:
           mode: run
-          lane: test-macos-planning-shared
+          lane: ${{ matrix.lane }}
           steps-json: ${{ needs.select-tests-windows.outputs.steps }}
       - name: Log the API budget at the end
         if: always()

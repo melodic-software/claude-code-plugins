@@ -6,6 +6,4 @@ plugins/harness-config/schemas/harness-config.schema.json	melodic-software/claud
 plugins/harness-config/skills/audit-instructions/reference/criteria.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/harness-config/skills/audit-permission-grants/SKILL.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/harness-config/skills/audit-permission-grants/reference/criteria.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
-plugins/harness-config/skills/audit-prompting-postures/SKILL.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)
 plugins/harness-config/skills/audit/context/procedures.md	melodic-software/.github	2	link to another repository of the publishing organization, cited for a reader
-plugins/harness-config/skills/audit/reference/required-permissions.md	melodic-software/standards	2	link to another repository of the publishing organization, cited for a reader

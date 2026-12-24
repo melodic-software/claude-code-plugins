@@ -3,11 +3,9 @@ import { createInterface } from "node:readline/promises";
 import { writeStdout } from "@melodic/video-digestion/shared/terminal";
 
 /**
- * Prompt the user to log in manually and save auth state when done.
- *
  * @param {import('playwright').BrowserContext} context
  * @param {string} storageStatePath
- * @param {string} envPrefix — e.g. "COURSE" or "TEACHABLE"
+ * @param {string} envPrefix
  */
 export async function promptManualLogin(context, storageStatePath, envPrefix) {
   writeStdout(`  Not authenticated. Set ${envPrefix}_EMAIL and ${envPrefix}_PASSWORD,`);
@@ -23,15 +21,11 @@ export async function promptManualLogin(context, storageStatePath, envPrefix) {
 }
 
 /**
- * Log in with `{envPrefix}_EMAIL`/`{envPrefix}_PASSWORD` when both — and a login URL —
- * are available, otherwise fall back to {@link promptManualLogin}. Shared by every
- * adapter's `authenticate()`; the provider-specific form flow is injected as `login`.
- *
  * @param {object} input
  * @param {import('playwright').BrowserContext} input.context
  * @param {import('playwright').Page} input.page
  * @param {string} input.storageStatePath
- * @param {string} input.envPrefix — e.g. "COURSE" or "TEACHABLE"
+ * @param {string} input.envPrefix
  * @param {string|undefined} input.loginUrl
  * @param {(page: import('playwright').Page, email: string, password: string, loginUrl: string) => Promise<void>} input.login
  */

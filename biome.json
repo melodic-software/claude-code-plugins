@@ -1,112 +1,12 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
-  "linter": {
-    "enabled": true,
-    "rules": {
-      "preset": "recommended",
-      "complexity": {
-        "noAdjacentSpacesInRegex": "off",
-        "noCommaOperator": "off",
-        "noExcessiveCognitiveComplexity": {
-          "level": "off",
-          "options": {
-            "maxAllowedComplexity": 15
-          }
-        },
-        "useArrayFind": "error",
-        "useArrowFunction": "off",
-        "useMathMinMax": "off",
-        "useOptionalChain": "off",
-        "useRegexLiterals": "off"
-      },
-      "correctness": {
-        "noEmptyCharacterClassInRegex": "off",
-        "noUnusedFunctionParameters": "off",
-        "noUnusedImports": "off",
-        "noUnusedVariables": "off"
-      },
-      "nursery": {
-        "noFloatingPromises": "off",
-        "noMisusedPromises": "error",
-        "useAwaitThenable": "error",
-        "useExhaustiveSwitchCases": "error",
-        "useRegexpExec": "off"
-      },
-      "performance": {
-        "noAccumulatingSpread": "off",
-        "noDynamicNamespaceImportAccess": "off"
-      },
-      "style": {
-        "useConst": "off",
-        "useNumberNamespace": "off",
-        "useSingleVarDeclarator": "off",
-        "useThrowOnlyError": "error"
-      },
-      "suspicious": {
-        "noAssignInExpressions": "off",
-        "noConsole": "off",
-        "noControlCharactersInRegex": "off",
-        "noDuplicateObjectKeys": "off",
-        "noRedundantUseStrict": "off",
-        "noShadowRestrictedNames": "off",
-        "noSkippedTests": "error",
-        "noTemplateCurlyInString": "off",
-        "noUnnecessaryConditions": "off",
-        "useArraySortCompare": "off",
-        "useIterableCallbackReturn": "off"
-      }
-    }
-  },
+  "root": true,
+  "extends": ["./.github/standards/biome/biome.json"],
   "formatter": {
-    "enabled": false,
-    "indentStyle": "space",
-    "indentWidth": 2,
-    "lineWidth": 100,
-    "lineEnding": "lf"
-  },
-  "javascript": {
-    "formatter": {
-      "quoteStyle": "double",
-      "semicolons": "always",
-      "trailingCommas": "all",
-      "arrowParentheses": "always",
-      "bracketSpacing": true
-    }
+    "enabled": false
   },
   "assist": {
-    "enabled": false,
-    "actions": {
-      "source": {
-        "organizeImports": {
-          "level": "on",
-          "options": {
-            "groups": [
-              [
-                ":URL:"
-              ],
-              ":BLANK_LINE:",
-              [
-                ":NODE:",
-                ":BUN:"
-              ],
-              ":BLANK_LINE:",
-              [
-                ":PACKAGE_WITH_PROTOCOL:",
-                ":PACKAGE:"
-              ],
-              ":BLANK_LINE:",
-              [
-                ":ALIAS:"
-              ],
-              ":BLANK_LINE:",
-              [
-                ":PATH:"
-              ]
-            ]
-          }
-        }
-      }
-    }
+    "enabled": false
   },
   "vcs": {
     "enabled": true,
@@ -115,54 +15,28 @@
   },
   "files": {
     "includes": [
-      ".github/capabilities/**/*.ts",
-      ".github/scripts/**/*.js",
-      ".github/scripts/**/*.mjs",
-      ".github/scripts/**/*.cjs",
-      ".github/scripts/**/*.ts",
-      ".github/actions/**/*.js",
-      ".github/actions/**/*.mjs",
-      ".github/actions/**/*.cjs",
-      ".github/actions/**/*.ts",
-      "scripts/**/*.js",
-      "scripts/**/*.mjs",
-      "scripts/**/*.cjs",
-      "scripts/**/*.ts",
-      "lib/**/*.js",
-      "lib/**/*.mjs",
-      "lib/**/*.cjs",
-      "lib/**/*.ts",
+      "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
       "!!.git",
       "!!.work",
       "!!.claude/worktrees",
-      "!!**/node_modules",
-      "!!plugins"
+      "!!**/node_modules"
     ]
   },
   "overrides": [
     {
       "includes": [
-        ".github/actions/**",
-        ".github/capabilities/**",
-        ".github/scripts/**"
+        "lib/view-runtime.js",
+        "plugins/*/lib/view-runtime.js",
+        "**/{ui-feedback,notes-bridge}/{controls,proto-pin}.js",
+        "**/{ui-feedback,notes-bridge}/{bar-edges,frame-channel,host,note-model}.mjs",
+        "plugins/planning/shared/web/**",
+        "plugins/animation/scripts/ink.js",
+        "plugins/animation/skills/rotoscope/scripts/roto.js"
       ],
       "linter": {
         "rules": {
-          "complexity": {
-            "useArrowFunction": "error"
-          },
-          "correctness": {
-            "noUnusedImports": "error",
-            "noUnusedVariables": "error"
-          },
-          "style": {
-            "useConst": "error",
-            "useSingleVarDeclarator": "error"
-          },
           "suspicious": {
-            "noControlCharactersInRegex": "error",
-            "noDuplicateObjectKeys": "error",
-            "noRedundantUseStrict": "error"
+            "noConsole": { "level": "error", "options": { "allow": [] } }
           }
         }
       }

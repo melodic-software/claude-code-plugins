@@ -53,3 +53,23 @@ function mask_js(s,    out, i, c, c2, n, inclass, j, w) {
 }
 
 function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+
+function continued_value(i, opens, closes,    k, ve) {
+  for (k = i + 1; k <= nlines; k++) {
+    if (MASKL[k] ~ /^[[:space:]]*$/) continue
+    ve = value_end(MASKL[k], 1, opens, closes)
+    return trim(substr(RAWL[k], 1, ve))
+  }
+  return ""
+}
+
+function value_end(s, from, opens, closes,    k, n, c, ld) {
+  ld = 0; n = length(s)
+  for (k = from; k <= n; k++) {
+    c = substr(s, k, 1)
+    if (index(opens, c)) { ld++; continue }
+    if (index(closes, c)) { if (ld == 0) return k - 1; ld--; continue }
+    if (c == "," && ld == 0) return k - 1
+  }
+  return n
+}

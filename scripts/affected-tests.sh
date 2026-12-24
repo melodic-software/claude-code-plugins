@@ -14,12 +14,16 @@ cd "${AFFECTED_TESTS_ROOT:-$SCRIPT_DIR/..}" || exit 2
 . "$SCRIPT_DIR/lib/test-git-env.sh" || exit 2
 # shellcheck source=lib/shard-spec.sh
 . "$SCRIPT_DIR/lib/shard-spec.sh" || exit 2
+# shellcheck source=lib/affected-sync-manifests.sh
+. "$SCRIPT_DIR/lib/affected-sync-manifests.sh" || exit 2
+# shellcheck source=lib/suite-references.sh
+. "$SCRIPT_DIR/lib/suite-references.sh" || exit 2
 
 NO_SUITE_LIST="${AFFECTED_TESTS_NO_SUITE:-scripts/affected-tests-no-suite.txt}"
 SCOPES_LIST="${AFFECTED_TESTS_SCOPES:-}"
 DIFF_BASE=""
 
-STRUCTURAL_BASENAMES=" README.md SKILL.md AGENTS.md CLAUDE.md index.md "
+STRUCTURAL_BASENAMES=" README.md SKILL.md AGENTS.md CLAUDE.md index.md index.ts "
 MANIFEST_BASENAMES=" plugin.json marketplace.json hooks.json settings.json package.json package-lock.json "
 MANIFEST_BASENAMES+="CHANGELOG.md LICENSE "
 
@@ -209,106 +213,11 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 declare -A SYNC_SRC_COPIES=()
 declare -A SYNC_SCRIPT_SRC=()
 
-register_sync_block() {
-  local script="$1" src="$2" has_copy_key="$3" pattern match
-  shift 3
-  local -a expanded=()
-  if [[ -z "$src" ]]; then
-    echo "error: $script --print-manifest declared copies but no src= — the shared-lib derivation cannot read it." >&2
-    echo "       Teach scripts/affected-tests.sh the new manifest shape; do not hardcode a copy list." >&2
-    exit 2
-  fi
-  SYNC_SCRIPT_SRC["$script"]+="$src"$'\n'
-  if ((has_copy_key == 0)); then
-    SYNC_SRC_COPIES["$src"]=""
-    return 0
-  fi
-  for pattern in "$@"; do
-    if [[ -e "$pattern" ]]; then
-      expanded+=("$pattern")
-      continue
-    fi
-    # shellcheck disable=SC2086 # a manifest entry may still be a glob;
-    for match in $pattern; do
-      [[ -e "$match" ]] && expanded+=("$match")
-    done
-  done
-  if [[ ${#expanded[@]} -eq 0 ]]; then
-    echo "error: $script yielded ZERO copy paths for $src." >&2
-    echo "       An empty derivation is the hardcoded-list failure mode one level up: it would" >&2
-    echo "       silently stop fanning a shared-lib change out to its carrying plugins." >&2
-    exit 2
-  fi
-  printf -v SYNC_SRC_COPIES["$src"] '%s\n' "${expanded[@]}"
-}
-
-build_sync_map() {
-  local script line kind value rc errfile outfile i
-  local -a block_src=() block_has_copy=() block_patterns=() patterns=()
-  outfile="$WORK_DIR/print-manifest.out"
-  errfile="$WORK_DIR/print-manifest.err"
-  for script in scripts/sync-*.sh; do
-    [[ -f "$script" && "$script" != *.test.sh ]] || continue
-    rc=0
-    bash "$script" --print-manifest >"$outfile" 2>"$errfile" || rc=$?
-
-    block_src=()
-    block_has_copy=()
-    block_patterns=()
-    while IFS= read -r line || [[ -n "$line" ]]; do
-      kind="${line%%$'\t'*}"
-      if [[ "$kind" == "$line" ]]; then
-        value=""
-      else
-        value="${line#*$'\t'}"
-      fi
-      case "$kind" in
-        src)
-          block_src+=("$value")
-          block_has_copy+=(0)
-          block_patterns+=("")
-          ;;
-        copy)
-          if [[ ${#block_src[@]} -eq 0 ]]; then
-            block_src+=("")
-            block_has_copy+=(0)
-            block_patterns+=("")
-          fi
-          i=$((${#block_src[@]} - 1))
-          block_has_copy[i]=1
-          block_patterns[i]+="$value"$'\n'
-          ;;
-        *) ;;
-      esac
-    done <"$outfile"
-
-    if ((rc != 0)); then
-      if [[ ! -s "$outfile" ]] && grep -q '^usage:' "$errfile"; then
-        continue
-      fi
-      echo "error: $script --print-manifest failed (exit $rc)." >&2
-      cat "$errfile" >&2
-      exit 2
-    fi
-
-    for i in "${!block_src[@]}"; do
-      patterns=()
-      while IFS= read -r line; do
-        [[ -z "$line" ]] || patterns+=("$line")
-      done <<<"${block_patterns[i]}"
-      register_sync_block "$script" "${block_src[i]}" "${block_has_copy[i]}" ${patterns[@]+"${patterns[@]}"}
-    done
-  done
-  if [[ ${#SYNC_SCRIPT_SRC[@]} -eq 0 ]]; then
-    echo "error: no scripts/sync-*.sh manifests found — shared-lib fan-out would be silently empty." >&2
-    exit 2
-  fi
-}
-
 declare -A AMBIGUOUS=()
 declare -A SYNC_MEMBER=()
 declare -a SCOPE_SUITES=() SCOPE_GLOBS=()
-CODE_SPECS=('*.sh' '*.bash' '*.js' '*.mjs' '*.cjs' '*.py' '*.ps1' '*.psm1')
+CODE_SPECS=()
+suite_references::code_specs_into CODE_SPECS
 UNTRACKED=()
 build_tree_index() {
   local b src copy suite
@@ -329,8 +238,8 @@ build_tree_index() {
     exit 2
   }
   local grep_rc=0 wrap_rc=0 WRAP_LINES="${AFFECTED_TESTS_WRAP_LINES:-1000}"
-  git grep --untracked -E '^[[:blank:]]*(from|import)[[:blank:]]' -- '*.py' >"$WORK_DIR/py-imports" || grep_rc=$?
-  git grep --untracked --null -E -A "$WRAP_LINES" '^[[:blank:]]*from[[:blank:]].*import[[:blank:]]*([(][^)]*|.*\\[[:blank:]]*)$' \
+  git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -E '^[[:blank:]]*(from|import)[[:blank:]]' -- '*.py' >"$WORK_DIR/py-imports" || grep_rc=$?
+  git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} --null -E -A "$WRAP_LINES" '^[[:blank:]]*from[[:blank:]].*import[[:blank:]]*([(][^)]*|.*\\[[:blank:]]*)$' \
     -- '*.py' >"$WORK_DIR/py-wrapped" || wrap_rc=$?
   if [[ "$grep_rc" -gt 1 || "$wrap_rc" -gt 1 ]]; then
     echo "error: 'git grep' failed (exit $grep_rc, $wrap_rc) listing the Python import lines." >&2
@@ -387,50 +296,7 @@ build_tree_index() {
       exit 2
     }
   fi
-  awk '
-    /\.py$/ {
-      b = $0; sub(/.*\//, "", b)
-      if (b ~ /^test_/) next
-      path = $0
-      ln = 0; in_doc = 0; expect = 1; in_hdr = 0; doc_start = 0; delim = ""
-      while ((getline line < path) > 0) {
-        ln++
-        sub(/\r$/, "", line)
-        if (in_doc) {
-          if (index(line, delim) > 0) {
-            print path "\t" doc_start "\t" ln
-            in_doc = 0; expect = 0
-          }
-          continue
-        }
-        if (line ~ /^[ \t]*$/ || line ~ /^[ \t]*#/) continue
-        if (expect && line ~ /^[ \t]*[rRuU]?[rRuU]?("""|'\'''\'''\'')/) {
-          s = line
-          sub(/^[ \t]*[rRuU]?[rRuU]?/, "", s)
-          delim = substr(s, 1, 3)
-          rest = substr(s, 4)
-          if (index(rest, delim) > 0) {
-            print path "\t" ln "\t" ln
-            expect = 0
-          } else {
-            in_doc = 1; doc_start = ln
-          }
-          continue
-        }
-        expect = 0
-        if (line ~ /^[ \t]*(async[ \t]+)?(def|class)[ \t]/) {
-          sub(/#.*/, "", line)
-          if (line ~ /:[ \t]*$/) { expect = 1; in_hdr = 0 }
-          else { in_hdr = 1 }
-          continue
-        }
-        if (in_hdr) {
-          sub(/#.*/, "", line)
-          if (line ~ /:[ \t]*$/) { expect = 1; in_hdr = 0 }
-        }
-      }
-      close(path)
-    }' "$WORK_DIR/all-files" >>"$WORK_DIR/generated-blocks" || {
+  awk -f "$SCRIPT_DIR/lib/python-docstring-ranges.awk" "$WORK_DIR/all-files" >>"$WORK_DIR/generated-blocks" || {
     echo "error: scanning Python docstrings failed." >&2
     exit 2
   }
@@ -470,7 +336,7 @@ build_name_lines() {
     awk '{ sub(/.*\//, "") } $0 != ""' "$WORK_DIR/all-files"
     printf '%s\n' "${changed[@]##*/}" | awk '$0 != ""'
     printf '%s' ${SYNC_SRC_COPIES[@]+"${SYNC_SRC_COPIES[@]}"} | awk '{ sub(/.*\//, "") } $0 != ""'
-  } | sort -u >"$WORK_DIR/names" || names_rc=2
+  } | suite_references::with_js_specifiers | sort -u >"$WORK_DIR/names" || names_rc=2
   git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -I -h -e '' -- "${CODE_SPECS[@]}" >"$WORK_DIR/code-lines" || lines_rc=$?
   git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -I -c -e '' -- "${CODE_SPECS[@]}" >"$WORK_DIR/code-counts" || counts_rc=$?
   LC_ALL=C grep -naF -f "$WORK_DIR/names" "$WORK_DIR/code-lines" >"$WORK_DIR/named" || named_rc=$?
@@ -537,327 +403,11 @@ LANG_FAMILY=""
 lang_family() {
   case "$1" in
     *.sh | *.bash) LANG_FAMILY='sh' ;;
-    *.js | *.mjs | *.cjs | *.ts | *.tsx) LANG_FAMILY='node' ;;
+    *.js | *.mjs | *.cjs | *.ts | *.tsx | *.mts | *.cts) LANG_FAMILY='node' ;;
     *.py) LANG_FAMILY='py' ;;
     *.ps1 | *.psm1) LANG_FAMILY='ps' ;;
     *) LANG_FAMILY="ext:${1##*.}" ;;
   esac
-}
-
-index_lines() {
-  local rc=0
-  : >"$WORK_DIR/index-names"
-  : >"$WORK_DIR/index-stems"
-  awk -v namesf="$WORK_DIR/index-names" -v stemsf="$WORK_DIR/index-stems" -v plainf="$1" '
-    function dir_of(p) { sub(/[^\/]*$/, "", p); return p }
-    function base_of(p) { sub(/.*\//, "", p); return p }
-    function pkg_of(p) { p = dir_of(p); sub(/\/$/, "", p); return base_of(p) }
-    function stem(b) { if (b ~ /\.py$/ && length(b) > 3) print substr(b, 1, length(b) - 3) > stemsf }
-    function target(p, b) { print b > namesf; stem(b); if (b == "__init__.py" && pkg_of(p) != "") print pkg_of(p) > stemsf }
-    $0 == "" { next }
-    { b = base_of($0) }
-    FILENAME == plainf { stem(b); if (b == "__init__.py") target($0, b); next }
-    { target($0, b) }' "$1" "$2" || return 1
-  if [[ "$3" == /dev/null ]]; then
-    INDEX_ALL=/dev/null
-  else
-    INDEX_ALL="$WORK_DIR/index-all"
-    LC_ALL=C grep -aF -f "$WORK_DIR/index-names" "$3" >"$INDEX_ALL" || rc=$?
-    ((rc < 2)) || return 1
-  fi
-  rc=0
-  if [[ "$4" == /dev/null ]]; then
-    INDEX_IMP=/dev/null
-  else
-    INDEX_IMP="$WORK_DIR/index-imp"
-    LC_ALL=C grep -aF -f "$WORK_DIR/index-stems" "$4" >"$INDEX_IMP" || rc=$?
-    ((rc < 2)) || return 1
-  fi
-}
-
-token_hits() {
-  index_lines "$1" "$2" "$5" "$6" || return 1
-  awk -v plainf="$1" -v resf="$2" -v allf="$INDEX_ALL" -v impf="$INDEX_IMP" -v blockf="$WORK_DIR/generated-blocks" '
-    function dir_of(p) { sub(/[^\/]*$/, "", p); return p }
-    function base_of(p) { sub(/.*\//, "", p); return p }
-    function ends(s, t) { return length(s) >= length(t) && substr(s, length(s) - length(t) + 1) == t }
-    function in_gen_block(p, ln,   k) {
-      if (!(p in bn)) return 0
-      for (k = 1; k <= bn[p]; k++)
-        if (ln >= bs[p, k] && ln <= be[p, k]) return 1
-      return 0
-    }
-    FILENAME == blockf {
-      if ($0 == "") next
-      split($0, bf, "\t")
-      bn[bf[1]]++
-      bs[bf[1], bn[bf[1]]] = bf[2] + 0
-      be[bf[1], bn[bf[1]]] = bf[3] + 0
-      next
-    }
-    # Plain names: a basename that is itself a path token gets the exact test;
-    # anything else keeps the substring test rather than losing coverage.
-    FILENAME == plainf {
-      if ($0 == "") next
-      b = base_of($0)
-      if (b ~ /^[A-Za-z0-9_.-]+$/) want[b] = 1
-      else loose[b] = 1
-      if (b ~ /\.py$/) { want_stem[substr(b, 1, length(b) - 3)] = 1; pl[b, ++npl[b]] = $0 }
-      # A package initializer is reached through its package name (import_names).
-      if (b == "__init__.py") rt[b, ++nrt[b]] = $0
-      next
-    }
-    FILENAME == resf {
-      if ($0 == "") next
-      b = base_of($0)
-      rt[b, ++nrt[b]] = $0
-      next
-    }
-    FILENAME == allf {
-      b = base_of($0)
-      if (b in nrt) same[b, ++nsame[b]] = $0
-      next
-    }
-    # R3 (docs/ci-runner-routing.md#selection-rules) for a Python import, which names a module and never its file:
-    # `from a.b import c as d, e` names a.py and b.py, and c.py and e.py where
-    # the package a/b/ holds them, since an imported name can be a submodule.
-    # Same language, so no transition.
-    FILENAME == impf {
-      i = index($0, ":")
-      if (i == 0) next
-      path = substr($0, 1, i - 1)
-      text = substr($0, i + 1)
-      sub(/#.*/, "", text)
-      gsub(/[(),\\]/, " ", text)
-      n = split(text, w, /[ \t]+/)
-      from_line = 0; held = ""; mod = ""
-      for (j = 1; j <= n; j++) {
-        if (w[j] == "as") { j++; continue }
-        if (w[j] == "") continue
-        if (w[j] == "from") { from_line = 1; continue }
-        if (w[j] == "import") { if (from_line) held = from_pkg(path, mod); continue }
-        if (from_line && held == "") mod = w[j]
-        m = split(w[j], comp, ".")
-        for (k = 1; k <= m; k++) if (comp[k] != "") import_names(path, comp[k], held)
-      }
-      next
-    }
-    # from_pkg: the package directory of `from m import`, as "=" and the exact
-    # directory for a relative m, or "~" and the trailing path for an absolute
-    # one. Never empty, so it marks the names after `import` too.
-    function from_pkg(path, m,   a, d, r) {
-      d = match(m, /^\.+/) ? RLENGTH : 0
-      r = substr(m, d + 1)
-      gsub(/\./, "/", r)
-      if (r != "") r = r "/"
-      if (d == 0) return "~" r
-      for (a = dir_of(path); d > 1; d--) sub(/[^\/]*\/$/, "", a)
-      return "=" a r
-    }
-    # in_pkg: whether directory dt is the package held, "" holding everything.
-    function in_pkg(dt, held,   wd) {
-      if (held == "") return 1
-      wd = substr(held, 2)
-      if (substr(held, 1, 1) == "=") return dt == wd
-      return dt == wd || ends(dt, "/" wd)
-    }
-    # root_of: the plugin or lib root holding p (plugins/<p>/, lib/<l>/,
-    # .github/scripts/<x>/), empty outside one. An import never leaves it.
-    function root_of(p) {
-      if (match(p, /^(plugins|lib)\/[^\/]+\//) || match(p, /^\.github\/scripts\/[^\/]+\//))
-        return substr(p, 1, RLENGTH)
-      return ""
-    }
-    # import_names: module c, imported by path, names c.py when that is a
-    # frontier path under the importer root; an ambiguous c.py resolves when it
-    # is the only module of that name in the nearest directory, from the
-    # importer up to its root, holding one. An imported name (held set) names
-    # only a module of the package held.
-    function import_names(path, c, held,   b, k, key, r) {
-      b = c ".py"
-      r = root_of(path)
-      if (c in want_stem) for (k = 1; k <= npl[b]; k++)
-        if ((r == "" || index(pl[b, k], r) == 1) && in_pkg(dir_of(pl[b, k]), held)) {
-          key = path SUBSEP b
-          if (!(key in kept)) order[++nkept] = key
-          kept[key] = 1
-          break
-        }
-      if (b in nrt) for (k = 1; k <= nrt[b]; k++)
-        if (rt[b, k] != path && in_pkg(dir_of(rt[b, k]), held) && nearest_module(path, rt[b, k], "")) {
-          key = path SUBSEP rt[b, k]
-          if (!(key in rhit)) { rhit[key] = 1; print "r\t" path "\t" rt[b, k] }
-        }
-      # Importing package c, or anything inside it, runs c/__init__.py.
-      b = "__init__.py"
-      if (b in nrt) for (k = 1; k <= nrt[b]; k++)
-        if (rt[b, k] != path && pkg_of(rt[b, k]) == c && in_pkg(parent_of(rt[b, k]), held) &&
-          nearest_module(path, rt[b, k], c)) {
-          key = path SUBSEP rt[b, k]
-          if (!(key in rhit)) { rhit[key] = 1; print "r\t" path "\t" rt[b, k] }
-        }
-    }
-    function pkg_of(p) { p = dir_of(p); sub(/\/$/, "", p); return base_of(p) }
-    function parent_of(p) { p = dir_of(p); sub(/[^\/]*\/$/, "", p); return p }
-    # uniq_suffix: the shortest path suffix, two components or more, that no
-    # other file of the same basename ends in; empty when there is none.
-    function uniq_suffix(t,   n, pa, k, j, suf, b, i, o, clash) {
-      n = split(t, pa, "/")
-      b = pa[n]
-      for (k = 2; k <= n; k++) {
-        suf = pa[n - k + 1]
-        for (j = n - k + 2; j <= n; j++) suf = suf "/" pa[j]
-        clash = 0
-        for (i = 1; i <= nsame[b]; i++) {
-          o = same[b, i]
-          if (o != t && (o == suf || ends(o, "/" suf))) { clash = 1; break }
-        }
-        if (!clash) return suf
-      }
-      return ""
-    }
-    # resolves: does path token pt, written in file namer, mean target t? Any
-    # mention from the directory of t does. A bare name does from a directory
-    # above t when no other file of that name sits below that directory. A path
-    # does when it ends in the shortest unique suffix of t, or in the path of t
-    # relative to a directory below the root holding both files, when that
-    # relative path has a directory in it ($SCRIPT_DIR/lib/x.sh,
-    # $PLUGIN_DIR/skills/<s>/SKILL.md).
-    function resolves(namer, pt, t,   u, a, i, b, rel) {
-      a = dir_of(namer)
-      if (a == dir_of(t)) return 1
-      b = base_of(t)
-      if (!index(pt, "/")) {
-        if (a != "" && index(t, a) != 1) return 0
-        for (i = 1; i <= nsame[b]; i++)
-          if (same[b, i] != t && (a == "" || index(same[b, i], a) == 1)) return 0
-        return 1
-      }
-      if (!(t in usuf)) usuf[t] = uniq_suffix(t)
-      u = usuf[t]
-      if (u != "" && (pt == u || ends(pt, "/" u))) return 1
-      for (; a != ""; sub(/[^\/]*\/$/, "", a)) {
-        if (index(t, a) != 1) continue
-        rel = substr(t, length(a) + 1)
-        if (index(rel, "/") && (pt == rel || ends(pt, "/" rel))) return 1
-      }
-      return 0
-    }
-    # nearest_module: whether t is the one module of its name in the nearest
-    # directory, from the importer namer up to its root (root_of, else the
-    # repository root), that holds any. The importer reaches it through its own
-    # directory, a tests/ parent or a sys.path entry for its plugin lib/, never
-    # across two candidates and never from another plugin.
-    # With pkg set, t is a package __init__.py and only those of package pkg count.
-    function nearest_module(namer, t, pkg,   a, b, i, n, hit, r) {
-      b = base_of(t)
-      r = root_of(namer)
-      for (a = dir_of(namer); ; sub(/[^\/]*\/$/, "", a)) {
-        n = 0; hit = 0
-        for (i = 1; i <= nsame[b]; i++)
-          if ((a == "" || index(same[b, i], a) == 1) && (pkg == "" || pkg_of(same[b, i]) == pkg)) {
-            n++; if (same[b, i] == t) hit = 1
-          }
-        if (n > 0) return n == 1 && hit
-        if (a == r) return 0
-      }
-    }
-    # runs_or_loads: R4 (docs/ci-runner-routing.md#selection-rules). An interpreter or process API on the line, or a path
-    # to the file.
-    function runs_or_loads(name, n,   j) {
-      if (exec_line) return 1
-      for (j = 1; j <= n; j++) if (ends(ptok[j], "/" name)) return 1
-      return 0
-    }
-    function keep(path, name, n) {
-      key = path SUBSEP name
-      if (!(key in kept)) { kept[key] = 0; order[++nkept] = key }
-      if (!kept[key] && runs_or_loads(name, n)) kept[key] = 1
-    }
-    # comment_only: a whole-line comment names nothing (docs/ci-runner-routing.md#comments),
-    # except a shellcheck source directive and a JSDoc type import.
-    function comment_only(path, text) {
-      if (path ~ /\.(js|mjs|cjs)$/)
-        return text ~ /^[ \t]*(\/\/|\/\*|\*([ \t\/]|$))/ && text !~ /@import|import\(/
-      if (text ~ /^[ \t]*#[ \t]*shellcheck[ \t]+source=/) return 0
-      return text ~ /^[ \t]*#/
-    }
-    # code_part: a shell, Python or PowerShell line with its trailing comment
-    # cut, a `#` outside quotes that starts the line or follows a blank, so
-    # `${#x}` and `$#` stay code. A trailing shellcheck source directive stays.
-    function code_part(text,   n, k, c, q, prev) {
-      n = length(text); q = ""; prev = " "
-      for (k = 1; k <= n; k++) {
-        c = substr(text, k, 1)
-        if (q == "\"" && c == "\\") { k++; prev = "x"; continue }
-        if (q != "") { if (c == q) q = ""; prev = c; continue }
-        if (c == "\"" || c == "'\''") q = c
-        else if (c == "#" && (prev == " " || prev == "\t") &&
-          substr(text, k) !~ /^#[ \t]*shellcheck[ \t]+source=/)
-          return substr(text, 1, k - 1)
-        prev = c
-      }
-      return text
-    }
-    {
-      i = index($0, ":")
-      # No separator means no path: git grep says "Binary file X matches" that way.
-      if (i == 0) next
-      path = substr($0, 1, i - 1)
-      rest = substr($0, i + 1)
-      j = index(rest, ":")
-      if (j == 0) next
-      lineno = substr(rest, 1, j - 1) + 0
-      if (in_gen_block(path, lineno)) next
-      text = substr(rest, j + 1)
-      if (comment_only(path, text)) next
-      # A Python import keeps its comment: `import x  # scripts/x.py` is how a
-      # module import, which never spells the file name, names the file.
-      if (index(text, "#") && (path ~ /\.(sh|bash|ps1|psm1)$/ || (path ~ /\.py$/ && text !~ /^[ \t]*(import|from)[ \t]/)))
-        text = code_part(text)
-      # A shell redirect target is written, not read: a suite that seeds a
-      # fixture with `printf x >"$dir/docs/a.md"` does not read docs/a.md.
-      if (path ~ /\.(sh|bash)$/) gsub(/>>?[ \t]*("[^"]*"|[^ \t;|&()<>]+)/, "", text)
-      # A word, not an extension: the `.sh` of `x.sh` is no interpreter.
-      exec_line = text ~ /(^|[^A-Za-z0-9_.-])(bash|sh|zsh|python3?|node|deno|pwsh|powershell|uv|npx|source|subprocess|Popen|check_output|check_call|spawn[A-Za-z0-9_]*|exec[A-Za-z0-9_]*|execa|child_process|Start-Process|Invoke-Expression)([^A-Za-z0-9_-]|$)/
-      # Path tokens. A leading `.` stays: `./x`, `../x` and `.claude-plugin/x`
-      # are paths, not punctuation.
-      np = split(text, ptok, /[^A-Za-z0-9_.\/-]+/)
-      for (j = 1; j <= np; j++) {
-        sub(/\.+$/, "", ptok[j])
-        sub(/^[-+=?]+/, "", ptok[j])
-        b = base_of(ptok[j])
-        if (!(b in nrt)) continue
-        for (k = 1; k <= nrt[b]; k++)
-          if (rt[b, k] != path && resolves(path, ptok[j], rt[b, k])) {
-            key = path SUBSEP rt[b, k]
-            if (!(key in rhit)) { rhit[key] = 1; print "r\t" path "\t" rt[b, k] }
-          }
-      }
-      n = split(text, tok, /[^A-Za-z0-9_.-]+/)
-      for (j = 1; j <= n; j++) {
-        t = tok[j]
-        if (t == "") continue
-        if (t in want) { keep(path, t, np); continue }
-        sub(/\.+$/, "", t)
-        if (t in want) { keep(path, t, np); continue }
-        sub(/^[-+=?.]+/, "", t)
-        if (t in want) keep(path, t, np)
-      }
-      for (name in loose)
-        if (index(text, name) > 0) {
-          key = path SUBSEP name
-          if (!(key in kept)) order[++nkept] = key
-          kept[key] = 1
-        }
-    }
-    END {
-      for (k = 1; k <= nkept; k++) {
-        split(order[k], kv, SUBSEP)
-        print "p\t" kv[1] "\t" kv[2] "\t" kept[order[k]]
-      }
-    }
-  ' "$1" "$2" "$INDEX_ALL" "$INDEX_IMP" "$WORK_DIR/generated-blocks" "$3" >"$4"
 }
 
 package_scope_importers() {
@@ -900,53 +450,7 @@ package_scope_importers() {
     }
   ' "$WORK_DIR/all-files" "$WORK_DIR/all-files" >"$WORK_DIR/scope-files"
   [[ -s "$WORK_DIR/scope-files" ]] || return 0
-  awk -v deps="$deps" -v subpaths="$subpaths" '
-    BEGIN {
-      n = split(deps, list, "\n")
-      for (i = 1; i <= n; i++) if (list[i] != "") want[list[i]] = 1
-      ns = split(subpaths, slist, "\n")
-      npat = 0
-      for (i = 1; i <= ns; i++) {
-        if (slist[i] == "") continue
-        star = index(slist[i], "*")
-        if (star == 0) {
-          want_sub[slist[i]] = 1
-        } else {
-          npat++
-          spref[npat] = substr(slist[i], 1, star - 1)
-          ssuf[npat] = substr(slist[i], star + 1)
-        }
-      }
-    }
-    function matches_subpath(spec,   k, plen, slen) {
-      if (spec in want_sub) return 1
-      for (k = 1; k <= npat; k++) {
-        plen = length(spref[k]); slen = length(ssuf[k])
-        if (length(spec) >= plen + slen &&
-            substr(spec, 1, plen) == spref[k] &&
-            (slen == 0 || substr(spec, length(spec) - slen + 1) == ssuf[k])) {
-          return 1
-        }
-      }
-      return 0
-    }
-    {
-      file = $0; is_test = (file ~ /\.test\.(js|mjs|cjs|ts)$/); found = 0
-      while (!found && (getline line <file) > 0)
-        while (match(line, /(from|import|require|import\.meta\.resolve)[ \t]*\(?[ \t]*["\047][^"\047]+["\047]/)) {
-          spec = substr(line, RSTART, RLENGTH)
-          line = substr(line, RSTART + RLENGTH)
-          sub(/^[^"\047]*["\047]/, "", spec); sub(/["\047]$/, "", spec)
-          if (substr(spec, 1, 1) == "#") {
-            if (matches_subpath(spec)) { print file; found = 1; break }
-          } else if (!is_test) {
-            name = spec
-            if (name ~ /^@/) { split(name, s, "/"); name = s[1] "/" s[2] } else sub(/\/.*/, "", name)
-            if (name in want) { print file; found = 1; break }
-          }
-        }
-      close(file)
-    }' "$WORK_DIR/scope-files"
+  awk -v deps="$deps" -v subpaths="$subpaths" -f "$SCRIPT_DIR/lib/package-importers.awk" "$WORK_DIR/scope-files"
 }
 
 colocated_suites() {
@@ -1062,7 +566,7 @@ select_for() {
         [[ "${CROSSED[$p]:-0}" == "0" ]] && PATTERN_CROSSED["$b"]=0
       fi
       printf '%s\n' "$p" >>"$WORK_DIR/plain"
-      if [[ "$b" == *.py ]]; then plain_key+="$p"$'\n'; else plain_key+="$b"$'\n'; fi
+      if [[ "$b" =~ \.(py|[cm]?tsx?)$ ]]; then plain_key+="$p"$'\n'; else plain_key+="$b"$'\n'; fi
     done
 
     [[ -s "$WORK_DIR/patterns" ]] || break
@@ -1072,13 +576,13 @@ select_for() {
     if [[ -z "$hits" ]]; then
       matched="${GREP_CACHE[$pattern_key]:-}"
       if [[ -z "$matched" ]]; then
-        LOOKUPS=$((LOOKUPS + 1))
-        matched="$WORK_DIR/matched-lines.$LOOKUPS"
+        matched="$WORK_DIR/matched-lines.$((++LOOKUPS))"
+        suite_references::with_js_specifiers <"$WORK_DIR/patterns" >"$WORK_DIR/needles" || exit 2
         grep_rc=0
         if ((covered)); then
-          LC_ALL=C grep -aF -f "$WORK_DIR/patterns" "$WORK_DIR/name-lines" >"$matched" || grep_rc=$?
+          LC_ALL=C grep -aF -f "$WORK_DIR/needles" "$WORK_DIR/name-lines" >"$matched" || grep_rc=$?
         else
-          git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -n -F -f "$WORK_DIR/patterns" -- "${CODE_SPECS[@]}" \
+          git grep ${UNTRACKED[@]+"${UNTRACKED[@]}"} -n -F -f "$WORK_DIR/needles" -- "${CODE_SPECS[@]}" \
             >"$matched" || grep_rc=$?
           TREE_GREPS=$((TREE_GREPS + 1))
           ((TREE_GREPS == ${AFFECTED_TESTS_TREE_GREPS:-$TREE_GREP_LIMIT})) && build_name_lines
@@ -1096,7 +600,7 @@ select_for() {
       index_files=(/dev/null /dev/null)
       [[ -n "$resolve_key" || "$plain_key" == *.py$'\n'* ]] && index_files[0]="$WORK_DIR/resolvable-files"
       [[ "$plain_key$resolve_key" == *.py$'\n'* ]] && index_files[1]="$WORK_DIR/py-imports"
-      if ! token_hits "$WORK_DIR/plain" "$WORK_DIR/resolve" "$matched" "$hits" "${index_files[@]}"; then
+      if ! suite_references::find "$WORK_DIR" "$WORK_DIR/plain" "$WORK_DIR/resolve" "$matched" "$hits" "${index_files[@]}"; then
         echo "error: the token filter over the reverse lookup failed on the current level." >&2
         echo "       Refusing to continue: a partial filter silently UNDER-selects, and" >&2
         echo "       under-selection is reported as success by everything downstream." >&2
@@ -1149,7 +653,6 @@ check_scope_globs() {
   for i in "${!SCOPE_GLOBS[@]}"; do
     if [[ "${SCOPE_SUITES[i]}" == "$1" ]]; then printf '%s\n' "${SCOPE_GLOBS[i]}"; fi
   done | awk '
-    # The glob dialect of the lists: `*` any run of characters, `/` included.
     function to_regex(g,   r, i, c) {
       r = "^"
       for (i = 1; i <= length(g); i++) {
@@ -1164,7 +667,7 @@ check_scope_globs() {
     FNR == NR { if (!($0 in want)) { want[$0] = to_regex($0); order[++n] = $0 } next }
     { for (g in want) if (!(g in hit) && $0 ~ want[g]) hit[g] = 1 }
     END { for (i = 1; i <= n; i++) if (!(order[i] in hit)) { print order[i]; bad = 1 } exit bad }
-  ' - "$WORK_DIR/all-files" >"$WORK_DIR/stale-globs" && return 0
+  ' - "$WORK_DIR/all-files" <(sync_manifest_destinations) >"$WORK_DIR/stale-globs" && return 0
   echo "error: $1 declares test-scope globs that match no file of the tree:" >&2
   sed 's/^/  - /' "$WORK_DIR/stale-globs" >&2
   exit 2
@@ -1173,7 +676,7 @@ check_scope_globs() {
 select_scoped() {
   local p="$1" i
   for i in "${!SCOPE_GLOBS[@]}"; do
-    # shellcheck disable=SC2053 # the right-hand side is a glob pattern by design.
+    # shellcheck disable=SC2053 # false-positive: the right-hand side is a glob pattern by design.
     [[ "$p" == ${SCOPE_GLOBS[i]} ]] || continue
     add_suite "${SCOPE_SUITES[i]}" "test-scope ${SCOPE_GLOBS[i]}" || true
   done
@@ -1196,7 +699,7 @@ load_no_suite_patterns() {
 is_no_suite() {
   local p="$1" pat
   for pat in "${NO_SUITE_PATTERNS[@]}"; do
-    # shellcheck disable=SC2053 # the right-hand side is a glob pattern by design.
+    # shellcheck disable=SC2053 # false-positive: the right-hand side is a glob pattern by design.
     [[ "$p" == $pat ]] && return 0
   done
   return 1
@@ -1234,7 +737,7 @@ changed_from_diff() {
 }
 
 if [[ -n "$print_fanout" ]]; then
-  build_sync_map
+  build_sync_map "$WORK_DIR"
   print_fanout="${print_fanout#./}"
   if [[ -z "${SYNC_SRC_COPIES[$print_fanout]+set}" ]]; then
     echo "error: $print_fanout is not the src of any scripts/sync-*.sh manifest." >&2
@@ -1437,41 +940,58 @@ select_unmapped_corpus() {
   done <"$WORK_DIR/corpus"
 }
 
+classify_seed() {
+  select_for "$1"
+  select_scoped_with_sync "$1" select_scoped
+  if [[ "$SEED_HITS" -ne 0 ]]; then
+    SEED_CLASS=covered
+  elif is_no_suite "$1"; then
+    SEED_CLASS=no-suite
+  elif [[ ! -e "$1" ]]; then
+    SEED_CLASS=deleted
+  else
+    SEED_CLASS=unmapped
+  fi
+}
+
+add_wrapper_suites() {
+  local s
+  for s in "${!SUITES[@]}"; do
+    case "$s" in
+      *.test.js | *.test.mjs | *.test.ts) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
+      *) ;;
+    esac
+  done
+}
+
 run_each() {
-  local i f s
+  local i f
   for i in "${!changed[@]}"; do
     f="${changed[i]}"
     if [[ -z "$SCOPES_LIST" && " ${SCOPE_SUITES[*]-} " == *" $f "* ]] && ! (check_scope_globs "$f") 2>/dev/null; then
       continue
     fi
     SUITES=()
-    select_for "$f"
-    select_scoped "$f"
+    classify_seed "$f"
     {
-      if [[ "$SEED_HITS" -eq 0 ]]; then
-        if is_no_suite "$f"; then
-          echo "no-suite: $f (recorded in $NO_SUITE_LIST; a non-shell CI lane covers it)"
-        elif [[ ! -e "$f" ]]; then
-          echo "deleted: $f (no longer exists and no surviving suite names it; nothing left to cover)"
-        else
+      case "$SEED_CLASS" in
+        no-suite) echo "no-suite: $f (recorded in $NO_SUITE_LIST; a non-shell CI lane covers it)" ;;
+        deleted) echo "deleted: $f (no longer exists and no surviving suite names it; nothing left to cover)" ;;
+        unmapped)
           echo "UNMAPPED: 1 changed file(s) map to no test suite:"
           [[ "$unmapped_corpus" -eq 1 ]] && select_unmapped_corpus "$f"
-        fi
-      fi
+          ;;
+        *) ;;
+      esac
     } >"$each_out/${each_keys[i]}.err"
     if [[ ${#SUITES[@]} -gt 0 ]]; then
-      for s in "${!SUITES[@]}"; do
-        case "$s" in
-          *.test.js | *.test.mjs | *.test.ts) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
-          *) ;;
-        esac
-      done
+      add_wrapper_suites
       printf '%s\n' "${!SUITES[@]}" | sort -u
     fi >"$each_out/${each_keys[i]}.out"
   done
 }
 
-build_sync_map
+build_sync_map "$WORK_DIR"
 load_no_suite_patterns
 build_tree_index
 
@@ -1485,17 +1005,13 @@ scope_suites=" ${SCOPE_SUITES[*]-} "
 for f in "${changed[@]}"; do
   [[ -n "$f" ]] || continue
   [[ -z "$SCOPES_LIST" && "$scope_suites" == *" $f "* ]] && check_scope_globs "$f"
-  select_for "$f"
-  select_scoped "$f"
-  if [[ "$SEED_HITS" -eq 0 ]]; then
-    if is_no_suite "$f"; then
-      NO_SUITE_FILES+=("$f")
-    elif [[ ! -e "$f" ]]; then
-      DELETED+=("$f")
-    else
-      UNMAPPED+=("$f")
-    fi
-  fi
+  classify_seed "$f"
+  case "$SEED_CLASS" in
+    no-suite) NO_SUITE_FILES+=("$f") ;;
+    deleted) DELETED+=("$f") ;;
+    unmapped) UNMAPPED+=("$f") ;;
+    *) ;;
+  esac
 done
 
 if [[ ${#NO_SUITE_FILES[@]} -gt 0 && "$explain" -eq 1 ]]; then
@@ -1534,12 +1050,7 @@ fi
 
 declare -a selected=()
 if [[ ${#SUITES[@]} -gt 0 ]]; then
-  for s in "${!SUITES[@]}"; do
-    case "$s" in
-      *.test.js | *.test.mjs | *.test.ts) add_suite "${s%.test.*}.test.sh" "wraps $s" || true ;;
-      *) ;;
-    esac
-  done
+  add_wrapper_suites
   if ! printf '%s\n' "${!SUITES[@]}" | sort -u >"$WORK_DIR/selected"; then
     echo "error: sorting the selected-suite list failed; refusing to report an empty selection" >&2
     echo "       when ${#SUITES[@]} suite(s) were selected." >&2

@@ -133,7 +133,7 @@ Routes to: [phrasing](phrasing.md) "contrasting sections by length",
 Take any 10 multi-syllable words. Break each into syllables. Mark
 diphthongs vs single vowels.
 
-Routes to: [meter](meter.md) "syllables and stress".
+Routes to: [meter](meter.md) "syllables".
 
 ### Ex 9: Primary and secondary stress
 
@@ -165,7 +165,7 @@ Pick five short verses (own drafts or any lyric). Scan each line
 for stressed (`/`), unstressed (`u`), secondary stress (`//`).
 Mark each line's stress count. Do not force a pattern; observe.
 
-Routes to: [meter](meter.md) "scansion as observation".
+Routes to: [meter](meter.md) "scansion".
 
 ### Ex 13: Pattern matching
 
@@ -205,7 +205,7 @@ Write two four-line systems where the closure is unexpected, meaning
 the section ends where the listener was not expecting it. One
 system in duples, one in triples.
 
-Routes to: [meter](meter.md) "deceptive vs unexpected closure".
+Routes to: [meter](meter.md) "deceptive vs unexpected common-meter closure".
 
 ## *Essential Guide to Lyric Form and Structure* (1991): Rhyme exercises (Chapter 4)
 

@@ -111,22 +111,15 @@ function idShape({ rows }) {
     .map((r) => ({ file: INDEX, line: r.line, rule: "id-shape", message: `${r.id} is not area.topic (lowercase kebab-case parts)` }));
 }
 
-function duplicateId({ rows }) {
-  const seen = new Map();
-  return rows.flatMap((r) => {
-    const first = seen.get(r.id);
-    if (!first) seen.set(r.id, r);
-    return first ? [{ file: INDEX, line: r.line, rule: "duplicate-id", message: `${r.id} is also listed at line ${first.line}` }] : [];
-  });
-}
-
-function fileListedTwice({ rows }) {
-  const seen = new Map();
-  return rows.flatMap((r) => {
-    const first = seen.get(r.file);
-    if (!first) seen.set(r.file, r);
-    return first ? [{ file: INDEX, line: r.line, rule: "file-listed-twice", message: `${r.file} is also listed at line ${first.line}` }] : [];
-  });
+function listedTwice(rule, field) {
+  return ({ rows }) => {
+    const seen = new Map();
+    return rows.flatMap((r) => {
+      const first = seen.get(r[field]);
+      if (!first) seen.set(r[field], r);
+      return first ? [{ file: INDEX, line: r.line, rule, message: `${r[field]} is also listed at line ${first.line}` }] : [];
+    });
+  };
 }
 
 function missingFile({ dir, rows }) {
@@ -170,7 +163,16 @@ function positionInTwoFiles({ positions }) {
   });
 }
 
-const RULES = [idShape, duplicateId, fileListedTwice, missingFile, fileUnlisted, frontmatter, tooLong, positionInTwoFiles];
+const RULES = [
+  idShape,
+  listedTwice("duplicate-id", "id"),
+  listedTwice("file-listed-twice", "file"),
+  missingFile,
+  fileUnlisted,
+  frontmatter,
+  tooLong,
+  positionInTwoFiles,
+];
 
 export function check(dir, reader = runReader) {
   if (!existsSync(join(dir, INDEX))) throw new UsageError(`no guidance index: ${join(dir, INDEX)} does not exist`);

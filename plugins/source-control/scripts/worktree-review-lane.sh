@@ -72,9 +72,9 @@ Options:
   --run FILE     Run file to read (default: the newest under runs/).
   -h, --help     Show this help text.
 
-Needs jq; publishing also needs gitleaks and gh. Exit status: 0 finished or
-stopped on a usage limit; 1 stopped on another judge error; 2 bad arguments
-or a missing dependency.
+Needs jq, and flock or perl; publishing also needs gitleaks and gh. Exit
+status: 0 finished or stopped on a usage limit; 1 stopped on another judge
+error; 2 bad arguments or a missing dependency.
 
 Environment seams:
   WORKTREE_REVIEW_JUDGE   Judge executable (default: claude).
@@ -121,9 +121,24 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# shellcheck source=lib/worktree-plugin.sh
+. "$SCRIPT_DIR/lib/worktree-plugin.sh" 2>/dev/null || {
+  printf '%s: lib/worktree-plugin.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
+  exit 2
+}
 # shellcheck source=lib/worktree-verdicts.sh
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || {
   printf '%s: lib/worktree-verdicts.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
+  exit 2
+}
+# shellcheck source=lib/worktree-facts.sh
+. "$SCRIPT_DIR/lib/worktree-facts.sh" 2>/dev/null || {
+  printf '%s: lib/worktree-facts.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
+  exit 2
+}
+# shellcheck source=lib/run-capped.sh
+. "$SCRIPT_DIR/lib/run-capped.sh" 2>/dev/null || {
+  printf '%s: lib/run-capped.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
   exit 2
 }
 # shellcheck source=../lib/gh.sh
@@ -133,6 +148,10 @@ done
 }
 command -v jq >/dev/null 2>&1 || {
   printf '%s: needs jq to read the run file and the judge answer; nothing judged\n' "$PROG" >&2
+  exit 2
+}
+command -v flock >/dev/null 2>&1 || command -v perl >/dev/null 2>&1 || {
+  printf '%s: needs flock or perl to hold its lock; nothing judged\n' "$PROG" >&2
   exit 2
 }
 [[ -n "$cap" ]] || cap="$(resolve_option worktree_review_cap 25)"
@@ -181,41 +200,10 @@ if [[ -z "$run_file" || ! -f "$run_file" ]]; then
   printf '%s: no reap run file under %s; nothing to judge\n' "$PROG" "$state_dir/runs"
   exit 0
 fi
-if command -v flock >/dev/null 2>&1; then
-  exec 8>"$state_dir/lane.lock"
-  flock -n 8 || {
-    printf '%s: another lane run holds %s; exiting\n' "$PROG" "$state_dir/lane.lock"
-    exit 0
-  }
-fi
-
-timeout_bin=""
-for t in timeout gtimeout; do
-  command -v "$t" >/dev/null 2>&1 && {
-    timeout_bin="$t"
-    break
-  }
-done
-run_with_timeout() {
-  local secs="$1" pid dog rc
-  shift
-  if [[ -n "$timeout_bin" ]]; then
-    "$timeout_bin" "$secs" "$@"
-    return
-  fi
-  "$@" &
-  pid=$!
-  (
-    sleep "$secs"
-    kill -TERM "$pid"
-  ) >/dev/null 2>&1 &
-  dog=$!
-  wait "$pid"
-  rc=$?
-  kill "$dog" 2>/dev/null
-  wait "$dog" 2>/dev/null
-  ((rc == 143)) && rc=124
-  return "$rc"
+exec 8>"$state_dir/lane.lock"
+worktree_flock 8 || {
+  printf '%s: another lane run holds %s; exiting\n' "$PROG" "$state_dir/lane.lock"
+  exit 0
 }
 
 SCHEMA='{"type":"object","additionalProperties":false,"required":["verdict","keep_reason","why","evidence"],"properties":{"verdict":{"type":"string","enum":["release","keep","publish"]},"keep_reason":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,39}$"},"why":{"type":"string","maxLength":400},"evidence":{"type":"array","maxItems":20,"items":{"type":"string","maxLength":400}}}}'
@@ -240,13 +228,6 @@ ev() {
   shift
   "$@" 2>&1 | head -n 100
 }
-in_progress() {
-  local f
-  for f in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply; do
-    [[ -e "$gd/$f" ]] && return 0
-  done
-  return 1
-}
 origin_slug() {
   local url slug
   url="$(git -C "$repo" remote get-url origin 2>/dev/null)" || url=""
@@ -268,7 +249,7 @@ pr_state() {
   elif ! gh_present; then
     printf 'unavailable: gh is not installed\n'
   else
-    run_with_timeout 60 gh pr list -R "$slug" --head "$branch" --state all --limit 10 \
+    run_capped 60 gh pr list -R "$slug" --head "$branch" --state all --limit 10 \
       --json number,state,url,headRefOid,isCrossRepository,mergedAt,closedAt 2>&1 || printf 'unavailable: gh pr list failed\n'
   fi
 }
@@ -308,26 +289,26 @@ unlanded() {
     git -C "$path" "$@" "$head" --not --remotes
   fi
 }
-recent_publishes() {
+verdict_files() {
   shopt -s nullglob
-  local files=("$state_dir"/verdicts/*.json)
+  VERDICT_FILES=("$state_dir"/verdicts/*.json)
   shopt -u nullglob
-  ((${#files[@]})) || {
+  ((${#VERDICT_FILES[@]}))
+}
+recent_publishes() {
+  verdict_files || {
     printf 0
     return
   }
-  jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed" or .keep_reason == "issue-failed") and .epoch > $n - 72000)] | length' "${files[@]}" 2>/dev/null || printf 0
+  jq -s --argjson n "$now" '[.[] | select((.verdict == "publish" or .keep_reason == "pr-failed" or .keep_reason == "issue-failed") and .epoch > $n - 72000)] | length' "${VERDICT_FILES[@]}" 2>/dev/null || printf 0
 }
 published_pr() {
-  local slug url urls=() files
+  local slug url urls=()
   slug="$(origin_slug)"
   [[ -n "$slug" ]] && gh_present || return 0
-  shopt -s nullglob
-  files=("$state_dir"/verdicts/*.json)
-  shopt -u nullglob
-  ((${#files[@]})) && mapfile -t urls < <(jq -rs --arg h "$head" --arg p "$path" --arg u "https://github.com/$slug/pull/" \
+  verdict_files && mapfile -t urls < <(jq -rs --arg h "$head" --arg p "$path" --arg u "https://github.com/$slug/pull/" \
     '[.[] | select(.verdict == "publish" and .head == $h and .path != $p) | .pr // empty | select(startswith($u))] | unique[]' \
-    "${files[@]}" 2>/dev/null)
+    "${VERDICT_FILES[@]}" 2>/dev/null)
   for url in ${urls[@]+"${urls[@]}"}; do
     if gh pr view "$url" -R "$slug" --json state,commits 2>/dev/null |
       jq -e --arg h "$head" '(.state == "OPEN" or .state == "MERGED") and any(.commits[]; .oid == $h)' >/dev/null 2>&1; then
@@ -363,7 +344,7 @@ scan() {
     return
   fi
   mkdir -p "$jdir/no-ignore"
-  (cd "$jdir/cwd" && run_with_timeout 600 "$gitleaks_bin" git --config "$gitleaks_toml" --ignore-gitleaks-allow \
+  (cd "$jdir/cwd" && with_timeout 600 "$gitleaks_bin" git --config "$gitleaks_toml" --ignore-gitleaks-allow \
     --gitleaks-ignore-path "$jdir/no-ignore" --exit-code 1 --redact --no-banner \
     --report-format json --report-path "$jdir/gitleaks.json" "--log-opts=$base..$head" "$path" >"$jdir/gitleaks.out" 2>&1) || rc=$?
   if ((rc == 1)) && jq -e 'type == "array" and length > 0' "$jdir/gitleaks.json" >/dev/null 2>&1; then
@@ -410,7 +391,7 @@ write_body() {
 }
 publish_mode() {
   local v
-  v="$(lane_conventions_scalar "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk" worktree_review_publish_mode)"
+  v="$(lane_conventions_scalar "$repo" "$base" "$SCRIPT_DIR/lib/yaml-subset.awk" worktree_review_publish_mode)"
   case "$v" in
     ready) printf ready ;;
     "" | held) printf held ;;
@@ -572,7 +553,7 @@ publish() {
 }
 
 lane_verdict_expire "$state_dir" "$now" "$recheck_days"
-cli_version="$(run_with_timeout 10 "$judge_bin" --version </dev/null 2>/dev/null | head -n 1 | tr -d '\r')" || cli_version=""
+cli_version="$(with_timeout 10 "$judge_bin" --version </dev/null 2>/dev/null | head -n 1 | tr -d '\r')" || cli_version=""
 [[ -n "$cli_version" && "$cli_version" != '{'* ]] || cli_version="unknown"
 last_model="opus"
 run_name="${run_file##*/}"
@@ -599,7 +580,7 @@ for line in "${rows[@]}"; do
     continue
   }
   if ! gd="$(git -C "$path" rev-parse --absolute-git-dir 2>/dev/null)" ||
-    ! status="$(git -C "$path" status --porcelain 2>/dev/null)" || [[ -n "$status" ]] || in_progress; then
+    ! status="$(git -C "$path" status --porcelain 2>/dev/null)" || [[ -n "$status" ]] || ! worktree_operation_idle "$gd"; then
     skip dirty
     continue
   fi
@@ -608,20 +589,18 @@ for line in "${rows[@]}"; do
     skip live-lock
     continue
   fi
-  base="$(lane_repo_base "$repo")" || base=""
-  lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
-  held_rc=0
-  held="$(bash "$scripts/worktree-held-files.sh" "$path" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} 2>&1)" || held_rc=$?
-  ((held_rc == 0)) && held=""
-  ((held_rc <= 1)) || {
-    skip held-unreadable
-    continue
-  }
-  inc="$(bash "$scripts/worktree-include.sh" diff "$path" --main-root "$repo" --worktree-only 2>/dev/null)"
-  lane_verdict_key "$path" "$reason" "$held" "$inc" || {
-    skip key-unreadable
-    continue
-  }
+  lane_current_key "$scripts" "$repo" "$path" "$reason" "$SCRIPT_DIR/lib/yaml-subset.awk"
+  case $? in
+    0) ;;
+    2)
+      skip held-unreadable
+      continue
+      ;;
+    *)
+      skip key-unreadable
+      continue
+      ;;
+  esac
   vfile="$(lane_verdict_file "$state_dir" "$path")"
   if lane_verdict_get "$vfile" "$now" "$recheck_days" && [[ "$LANE_V_HASH" == "$LANE_KEY" ]]; then
     skip verdicted
@@ -636,12 +615,12 @@ for line in "${rows[@]}"; do
   mkdir -p "$jdir/cwd"
   write_prompt >"$jdir/prompt"
   jrc=0
-  (cd "$jdir/cwd" && run_with_timeout 600 "$judge_bin" -p --model opus ${effort_args[@]+"${effort_args[@]}"} --restricted --tools Read,Grep,Glob --add-dir "$path" \
+  (cd "$jdir/cwd" && with_timeout 600 "$judge_bin" -p --model opus ${effort_args[@]+"${effort_args[@]}"} --restricted --tools Read,Grep,Glob --add-dir "$path" \
     --setting-sources user --strict-mcp-config --permission-mode dontAsk --no-session-persistence \
     --output-format json --json-schema "$SCHEMA" <"$jdir/prompt" >"$jdir/out" 2>"$jdir/err") || jrc=$?
   cls=""
   if ((jrc == 124)); then
-    cls=timeout
+    cls="timeout"
   elif ! jq -e 'type == "object"' "$jdir/out" >/dev/null 2>&1; then
     cls="$(classify_error "$jdir/out" "$jdir/err")"
     [[ "$cls" == error ]] && cls=crash
@@ -661,8 +640,8 @@ for line in "${rows[@]}"; do
     break
   fi
   answer="$(jq -c '.structured_output // empty' "$jdir/out" 2>/dev/null)"
-  judge_model="$(jq -r '(.modelUsage // {} | keys | sort | .[0]) // "opus"' "$jdir/out" 2>/dev/null)" || judge_model="opus"
-  [[ -n "$judge_model" ]] || judge_model="opus"
+  judge_model="$(jq -r '.modelUsage // {} | keys | sort | .[0] // empty' "$jdir/out" 2>/dev/null)"
+  judge_model="${judge_model:-opus}"
   last_model="$judge_model"
   if [[ -z "$answer" ]] || ! jq -e "$VALID" <<<"$answer" >/dev/null 2>&1; then
     invalid=$((invalid + 1))
@@ -698,10 +677,8 @@ for line in "${rows[@]}"; do
 done
 
 keeps="$(
-  shopt -s nullglob
-  files=("$state_dir"/verdicts/*.json)
-  if ((${#files[@]})); then
-    jq -cs '[.[] | select(.verdict == "keep")] | group_by(.keep_reason) | map({(.[0].keep_reason): length}) | add // {}' "${files[@]}" 2>/dev/null
+  if verdict_files; then
+    jq -cs '[.[] | select(.verdict == "keep")] | group_by(.keep_reason) | map({(.[0].keep_reason): length}) | add // {}' "${VERDICT_FILES[@]}" 2>/dev/null
   fi
 )"
 json_str "$last_model"

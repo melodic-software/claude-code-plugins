@@ -4,30 +4,11 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/section-source.sh
 source "$SCRIPT_DIR/section-source.sh"
+# shellcheck source=plugins/work-items/tools/work-item-tracker/tests/lib.sh
+source "${SCRIPT_DIR%/*/*/*/*}/tools/work-item-tracker/tests/lib.sh"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-
-PASS=0
-FAIL=0
-
-assert_eq() {
-  local name="$1" want="$2" got="$3"
-  if [[ "$want" == "$got" ]]; then
-    echo "PASS: $name"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $name (want='$want', got='$got')" >&2
-    FAIL=$((FAIL + 1))
-  fi
-}
-
-UNREADABLE=0
-UNREADABLE_NAMES=()
-UNREADABLE_MSG=""
-TRANSPORT="gh"
-LAST_ERR=""
-REPO="owner/repo"
 
 unreadable() {
   UNREADABLE=$((UNREADABLE + 1))
@@ -82,7 +63,6 @@ reset_state() {
 reset_state
 printf '[{"id": 1}]\n' >"$TMP/good.json"
 CALLED_LIVE=0
-# shellcheck disable=SC2329
 fetch_should_not_run() {
   CALLED_LIVE=1
   return 1
@@ -106,12 +86,10 @@ assert_eq "malformed override returns 1" "1" "$rc"
 assert_eq "malformed override records unreadable message" "demo: could not parse demo" "$UNREADABLE_MSG"
 
 reset_state
-# shellcheck disable=SC2329
 fetch_gql_blocked() {
   LAST_ERR="GraphQL is not available from Claude Code sessions"
   return 1
 }
-# shellcheck disable=SC2329
 fetch_rest_ok() {
   printf '[1, 2, 3]\n' >"$1"
   return 0
@@ -126,12 +104,10 @@ assert_eq "fallback returns output path" "$TMP/rest-out.json" "$RESOLVED_SOURCE"
 
 reset_state
 REST_RAN=0
-# shellcheck disable=SC2329
 fetch_gql_500() {
   LAST_ERR="HTTP 500 internal error"
   return 1
 }
-# shellcheck disable=SC2329
 fetch_rest_trap() {
   REST_RAN=1
   printf '[]\n' >"$1"
@@ -165,6 +141,56 @@ assert_eq "no repo is not unreadable" "0" "$UNREADABLE"
 assert_eq "no repo prints flag hint" "  (no repo resolved — pass --repo or --gqlonly-json)" "$out"
 assert_eq "repo-only with empty REPO does not need live gh" "1" "$(any_section_needs_live && echo 0 || echo 1)"
 
+fetch_nothing_to_report() {
+  return 2
+}
+for only in gql rest; do
+  reset_state
+  if [[ "$only" == gql ]]; then
+    register_section_source demo "" fetch_nothing_to_report "" array
+  else
+    register_section_source demo "" "" fetch_nothing_to_report array
+  fi
+  rc=0
+  resolve_section demo "$TMP/out.json" >/dev/null || rc=$?
+  assert_eq "$only-only fetcher rc 2 returns 2" "2" "$rc"
+  assert_eq "$only-only fetcher rc 2 is not unreadable" "0" "$UNREADABLE"
+done
+
+reset_state
+register_section_source demo "" fetch_gql_blocked "" array
+rc=0
+resolve_section demo "$TMP/out.json" >/dev/null || rc=$?
+assert_eq "blocked GraphQL-only returns 1" "1" "$rc"
+assert_eq "blocked GraphQL-only latches TRANSPORT=rest" "rest" "$TRANSPORT"
+
+reset_state
+register_section_source demo "" "" fetch_gql_blocked array
+rc=0
+resolve_section demo "$TMP/out.json" >/dev/null || rc=$?
+assert_eq "REST-only failure returns 1" "1" "$rc"
+assert_eq "REST-only failure leaves the transport alone" "gh" "$TRANSPORT"
+assert_eq "REST-only failure reports LAST_ERR" "demo: GraphQL is not available from Claude Code sessions" "$UNREADABLE_MSG"
+
+reset_state
+TRANSPORT="rest"
+register_section_source demo "" "" fetch_rest_ok array
+rc=0
+resolve_section demo "$TMP/rest-only.json" || rc=$?
+assert_eq "REST-only under rest returns 0" "0" "$rc"
+assert_eq "REST-only returns output path" "$TMP/rest-only.json" "$RESOLVED_SOURCE"
+
+reset_state
+printf '{"id": 1}\n' >"$TMP/object.json"
+register_section_source demo "$TMP/object.json" "" "" object
+rc=0
+resolve_section demo "$TMP/out.json" || rc=$?
+assert_eq "object override returns 0" "0" "$rc"
+register_section_source demo "$TMP/good.json" "" "" object
+rc=0
+resolve_section demo "$TMP/out.json" >/dev/null || rc=$?
+assert_eq "array override for an object section returns 1" "1" "$rc"
+
 reset_state
 register_section_source a "$TMP/good.json" fetch_gql_blocked fetch_rest_ok array
 register_section_source b "" fetch_gql_blocked fetch_rest_ok array
@@ -173,5 +199,5 @@ disable_section_live b
 assert_eq "any_section_needs_live false after disabling b" "1" "$(any_section_needs_live && echo 0 || echo 1)"
 
 echo
-echo "section-source.test.sh: $PASS passed, $FAIL failed"
-((FAIL == 0))
+echo "section-source.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed"
+((FAILED == 0))

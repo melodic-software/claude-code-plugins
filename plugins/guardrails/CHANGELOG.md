@@ -3,6 +3,155 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.3.0] - 2026-12-24
+
+### Added
+
+- Add `subagent_start_enabled` option (default `true`) to toggle `SubagentStart` shell context injection.
+- Block `git reset --soft <remote-ref>` (such as `origin/main`, `refs/remotes/*`, `@{u}`) in `block-dangerous-git`, allow-listable via `reset-soft-remote`.
+
+### Changed
+
+- Convert `Write|Edit|NotebookEdit` PreToolUse hook row to `shell: bash` and fold `settings-write-ask` into `run-guards.sh` (`settings-write-ask.sh`), eliminating two Node.js starts and per-edit `/tmp` verdict directory creation.
+- Gate local `SessionStart` (`cloud-shfmt.sh`) on `CLAUDE_CODE_REMOTE=true` before spawning extra processes.
+- Skip disabled guards and non-Windows guards in `run-guards.sh` before reading stdin or loading helper libraries, and guard repeated helper `source` lines with `_RG_PRELOADED` / `_GUARDRAILS_ABORT_BOUNDARY_LOADED` (eliminating ~120 redundant `openat()` calls per Bash invocation).
+- Fix `block-lefthook-content-skip.sh` to check primed `.tool_name` and `.tool_input.file_path` before requesting `.tool_input.old_string`, eliminating 100% cache misses on non-lefthook edits.
+- Route >4 KB or >32-escape payloads in `hook::_fast_fields` (`lib/hook-json.sh`) directly to `jq`, eliminating O(N²) pure-bash unescaping on large writes.
+- Extend `block-pr-poller.sh` to block foreground `Bash` sleep-polling loops (`while`/`until`/`for`) in addition to background `Bash` and `Monitor`.
+- Exempt `block_github_post_content_blocked_terms` per segment when posting to a target repository matching a configured blocked term (via explicit `-R`/`--repo`/API/URL target or local `origin` remote), while still enforcing secrets, hardcoded paths, and triage-heading checks.
+
+- Reading the program name from a command that starts with a very long word takes time in proportion to its length. The convention pattern resolver shares one lookup and one error exit, with the same results and messages.
+
+- `block-no-verify` says a command holds a content scan's job name, tag or whole-hook skip beside `LEFTHOOK_EXCLUDE` or `lefthook-local`, instead of saying it writes a skip, also when it only mentions a scan.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The shared git-hook library offers the missing-tool message as its own function, so a hook that
+  already knows a tool is missing can print it. The message and the exit status are unchanged.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- `block-dangerous-git` honors a fractional `stdin_read_timeout`, the refusal of an alias chain that is too deep names the depth limit it hit, and the hook description says a settings-file edit is denied. The guards share more of their code.
+
+- The awk program that `reference-verify.sh` carried inside quotes now ships as `reference-verify-report.awk` beside it; the push fails when that program cannot run.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `block-no-verify` and `block-lefthook-content-skip` also block a skip of the shared groups that hold a content scan (`standards-lint`, `standards-pipeline`, tag `lint`) and of the shared workflow security scan (`standards-zizmor`, tags `actions` and `zizmor`). A skip of one other job in such a group, such as `standards-lint-js`, stays allowed.
+
+- The missing-Node message says which checks still run and which calls are denied.
+
+## [10.2.2] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [10.2.1] - 2026-12-23
+
+### Fixed
+
+- `block-no-verify` and `block-lefthook-content-skip` also block a skip of the shared pre-push identity check (`standards-pre-push-identity`, tag `commit-identity`).
+
+## [10.2.0] - 2026-12-23
+
+### Added
+
+- **`block-semicolon-chain` blocks unconditional `;` chaining before `git commit`, `git push`, and mutating `gh pr` subcommands.** Directs callers to use `&&` so failed builds, linters, tests, or amends do not commit or push anyway (including through setup/producer stages like `git add &&` or `echo |`, and inside `"$(...)"` and backticks), while allowing semicolons inside quotes, heredocs, comments, loop/conditional delimiters, `awk`/`sed`/`jq` scripts, read-only `gh pr` subcommands, and pure PowerShell literal/variable assignments. On/off setting: `block_semicolon_chain_enabled`.
+- **`block-remote-exec` blocks remote execution (opt-in).** Refuses `npx` package runs without `--no-install` or `--no` (except `--version`/`--help` or packages named in `block_remote_exec_allow`) and `curl` or `wget` piped directly into a stdin-reading shell (`sh`, `bash`, `zsh`, `dash`, `ksh`, `mksh`, `pwsh`, or `powershell`). Off by default (`block_remote_exec_enabled`) to avoid disrupting sibling plugin `npx` workflows until users opt in and configure `block_remote_exec_allow`.
+- **`block-credential-read` blocks recursive Windows `reg query ... /s` dumps of broad or auth/token hives.** Adds the `registry-secret-dump` allow-list family while allowing single-value and non-auth queries.
+- **`block-github-post-content` blocks internal debug/triage headings and configurable blocked terms in GitHub posts.** Refuses internal triage sections such as `## suspectedBugs` or `### Internal Triage` and word-bounded terms configured via `block_github_post_content_blocked_terms` or `GUARDRAILS_PRIVATE_REPO_NAMES`.
+
+### Changed
+
+- The drive-root /tmp guard on Windows no longer scans a command one character at a time when it has no redirect or no /tmp, and the delete guard checks plain paths faster. What each guard blocks is unchanged.
+
+## [10.1.5] - 2026-12-23
+
+### Changed
+
+- The PowerShell command guards, stale-path-verify, skill-reference-verify and warn-plugin-cache-walk do less repeated scanning. What they block and report is unchanged.
+
+## [10.1.4] - 2026-12-23
+
+### Fixed
+
+- `block-no-verify` and `block-lefthook-content-skip` block a skip of the content scans under their current lefthook job names (`standards-pre-commit-content`, `standards-pre-push-content`, `standards-gitleaks`), not only the older `guardrails-remote-*` names. They also block a scan tag (`content-scan`, `gitleaks`, `guardrails`, `security`) in `LEFTHOOK_EXCLUDE` or in an `exclude_tags` list of a `lefthook-local` file, and a `skip` or `only` on all of `pre-commit` or `pre-push` there. The block message names the jobs, the tags, the fix, and what is not a fix.
+- `block-lefthook-content-skip` judges an Edit by the text it leaves in the file. An Edit that removes the last skip of a scan passes, also when `old_string` holds only part of the entry. An Edit that adds one line to an existing `exclude_tags` list, or removes only one of several skips, is blocked.
+
+## [10.1.3] - 2026-12-23
+
+### Changed
+
+- The commit, push and pull request body checks start fewer processes, and the Node dangerous-git check reads long PowerShell comparison lists faster.
+
+## [10.1.2] - 2026-12-23
+
+### Changed
+
+- Bash guards check a command holding a long here-doc much faster; what they block is unchanged.
+
+## [10.1.1] - 2026-12-23
+
+### Changed
+
+- Internal cleanup of the command guards: repeated parsing code now has one copy each, and long heredocs are checked faster. What is blocked or allowed is unchanged.
+
+## [10.1.0] - 2026-12-23
+
+### Added
+
+- The commit-convention guard and the `commit-msg` hook read the convention from the repository that `standards_repository` in `docs/conventions/source-control.yaml` names, when the repository sets no pattern of its own. A repository that names one and enforced nothing before is now checked, pull request titles in the guard included. They read a local checkout: `STANDARDS_DIR`, or the one lefthook keeps in the clone. With no checkout they say so and let the commit through.
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- Simplify the merge-readiness check the merge guard runs; its verdicts and messages are unchanged.
+
+- Simplified the `identity-domains.sh` setup script. The map it writes is unchanged.
+
+- The README matches the current hook rows, git hooks, default-off guards and telemetry, and repeats less.
+
+## [10.0.1] - 2026-12-23
+
+### Fixed
+
+- `/guardrails:setup check` now says when the `block_fix_request_post_enabled` row was read without `docs/conventions/guardrails.yaml`, whose `fix_request_post: allow` turns that guard off.
+
+## [10.0.0] - 2026-12-23
+
+### Changed
+
+- **Breaking:** `block_cd_prefix_enabled` is now off by default. The guard rejected the form of a command, not its effect. To keep it, set `block_cd_prefix_enabled` to `true` in the plugin options. No other guard changed.
+
+## [9.0.1] - 2026-12-23
+
+### Changed
+
+- Git-hook installer: verify at session start starts fewer git processes in a clone with no leftover hooks. Output, options and installed files are unchanged.
+
+## [9.0.0] - 2026-12-23
+
+### Added
+
+- `/guardrails:setup check` lists every option with its value and where that value came from (`managed`, `user`, `default`, or `not observed`), so a guard you turned off is reported as off.
+
+### Changed
+
+- `/guardrails:setup check` no longer reads every guard script before it probes.
+
+### Removed
+
+- **Breaking:** the `flag-commit-pr-skill-bypass` and `workflow-resilience-check` advisories, with their options `flag_commit_pr_skill_bypass_enabled` and `workflow_resilience_check_enabled` and their telemetry schemas. Both only added fixed advice, both have been off by default since 0.20.0 (#2021), and no evidence for turning either on was recorded. The `Workflow` hook row started a node process on every call to find out it was off. Delete the two keys from your settings; nothing replaces them.
+
 ## [8.3.9] - 2026-12-23
 
 ### Changed

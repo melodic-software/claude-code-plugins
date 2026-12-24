@@ -3,7 +3,6 @@
 # test-scope: plugins/powershell-format/git-hooks/psscriptanalyzer.ps1 plugins/powershell-format/git-hooks/format.sh plugins/powershell-format/git-hooks/lint.sh
 # test-scope: plugins/powershell-format/git-hooks/adapters.sh plugins/powershell-format/lib/git-hooks/check-lib.sh plugins/powershell-format/lib/git-hooks/resolve-tool.sh
 
-# shellcheck disable=SC2016  # literal PowerShell variable syntax: single quotes are intentional
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_DATA CLAUDE_PROJECT_DIR CLAUDECODE AI_AGENT
@@ -56,7 +55,7 @@ expect "manifest: session_probe is gated on POWERSHELL_FORMAT_ENABLED" "POWERSHE
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
   echo "SKIP: the probe cases run git alone on PATH, which Git for Windows cannot"
 else
-  PROBE_DIR="$(mktemp -d)"
+  PROBE_DIR="$(mktemp -d)" || exit 2
   trap 'rm -rf "${PROBE_DIR:?}"' EXIT
   ln -s "$(command -v git)" "$PROBE_DIR/git"
   PROBE_NODE="$(node -p process.execPath)"

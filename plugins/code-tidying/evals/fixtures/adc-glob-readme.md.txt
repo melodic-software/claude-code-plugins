@@ -1,3 +1,3 @@
 # greeter
 
-Run `./run.sh <name>`. Every plugin under the plugins folder is loaded at start.
+Run `./run.sh <site> [name]`. The plugins of that site, if it has any, are loaded first.

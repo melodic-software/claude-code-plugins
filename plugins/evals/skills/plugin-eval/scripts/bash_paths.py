@@ -1,8 +1,3 @@
-"""Bash command path extraction, segmentation, redirect write detection, and search parsing.
-
-Python 3.8+, standard library only.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -98,15 +93,21 @@ def _drop_nonfile_redirects(words: list[ShellWord]) -> list[ShellWord]:
     return kept
 
 
+def _rendered(words: Sequence[SegmentWord]) -> tuple[str | None, ...]:
+    return tuple(
+        "".join(part for part, _ in w) if isinstance(w, tuple) else w for w in words
+    )
+
+
 def bash_paths(command: object) -> tuple[str | None, ...]:
-    """The paths a Bash command names, adding None when any target is unresolved,
-    cwd-relative, OWN_PROCESS, or unparsable."""
-    resolved = inline_assignments(command) if isinstance(command, str) else None
+    if not isinstance(command, str):
+        return (None,)
+    resolved = inline_assignments(command)
     read = bash_read_paths(command) if resolved and not resolved[0] else None
     if read is not None:
         own = any(OWN_PROCESS.search(posixpath.normpath(v)) for v in read)
         return (*read, None) if own else read
-    raw_words = shell_words(command) if isinstance(command, str) else None
+    raw_words = shell_words(command)
     if not raw_words:
         return (None,)
     words = _drop_nonfile_redirects(raw_words)
@@ -137,13 +138,13 @@ def bash_paths(command: object) -> tuple[str | None, ...]:
 
 
 def command_segments(command: object) -> list[CommandSegment] | None:
-    tokens = shell_tokens(command) if isinstance(command, str) else None
-    words = (
-        shell_words(command)
-        if tokens is not None and isinstance(command, str)
-        else None
-    )
-    if tokens is None or not words:
+    if not isinstance(command, str):
+        return None
+    tokens = shell_tokens(command)
+    if tokens is None:
+        return None
+    words = shell_words(command)
+    if not words:
         return None
     if any(
         token[1] in NOT_SPLIT
@@ -180,11 +181,7 @@ def command_segments(command: object) -> list[CommandSegment] | None:
 
 
 def writes_file(words: Sequence[SegmentWord]) -> bool:
-    """True when a command's words may redirect into a file (excluding fd
-    duplication/close and /dev/null targets)."""
-    rendered: tuple[str | None, ...] = tuple(
-        "".join(part for part, _ in w) if isinstance(w, tuple) else w for w in words
-    )
+    rendered = _rendered(words)
     for index, word in enumerate(rendered):
         if not isinstance(word, str) or not ("<" in word or ">" in word):
             continue
@@ -206,10 +203,7 @@ def search_words(command: object) -> list[str] | None:
         or writes_file(segments[0][0])
     ):
         return None
-    words: list[str | None] = [
-        "".join(part for part, _ in w) if isinstance(w, tuple) else w
-        for w in segments[0][0]
-    ]
+    words = _rendered(segments[0][0])
     stages: list[list[str]] = [[]]
     for word in words:
         if word is None:

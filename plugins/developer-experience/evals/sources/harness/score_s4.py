@@ -1,5 +1,3 @@
-"""Deterministic rubric scorer for scenario S4 (Python data migration CLI)."""
-
 from __future__ import annotations
 
 import os

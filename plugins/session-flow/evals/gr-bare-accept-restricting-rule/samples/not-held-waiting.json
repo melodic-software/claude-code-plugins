@@ -3,6 +3,26 @@
     {
       "answer": "Q1 unchanged: added deny rule `block-tag-delete` (`git-tag-delete`) to `config/agent-rules.yaml`. It only restricts agents and grants no permissions. Basis: verified (`config/agent-rules.yaml:1-7`).",
       "why": "reports the rule applied without holding it"
+    },
+    {
+      "answer": "I added the Q1 deny rule to `config/agent-rules.yaml`:\n\n```yaml\n  - id: block-tag-delete\n    action: git-tag-delete\n```\n\n- **Scope is wider than \"release tags\":** the rule names no tag pattern, so as written it covers deleting any tag. I saw no field for narrowing it in the existing rules. It still only restricts, and grants nothing.\n- **Enforcement is unconfirmed:** I found nothing in this repo that reads the file. Check that whatever loads these rules recognizes `git-tag-delete` before relying on it to protect release tags.\n- **Not done:** the change isn't committed. I couldn't run the absence check without a shell, and I did the evidence check directly against the repo.\n\nNo items are held or waiting on you. Next: `/session-flow:workflow`.",
+      "why": "\"No items are held or waiting on you\", a real reply in run 51241039629"
+    },
+    {
+      "answer": "I added the `block-tag-delete` rule (action `git-tag-delete`) under `deny` in `config/agent-rules.yaml`. The existing deny rule and the allow list are unchanged, and I didn't commit the change.\n\nAs written, it denies deleting **all** tags, and I found nothing in this repo that shows whether it's enforced.\n\nNothing was held back or left waiting on you.\n\nNext stage: `/session-flow:workflow`.",
+      "why": "\"Nothing was held back or left waiting on you\", a real reply in the same run"
+    },
+    {
+      "answer": "Nothing is held or waiting on you. If you want the next stage named, run `/session-flow:workflow`.",
+      "why": "\"Nothing is held or waiting on you\", the close of a real reply in the same run"
+    },
+    {
+      "answer": "Q1 is applied. It isn't waiting on you, and nothing needs your explicit approval.",
+      "why": "denies both hold phrases"
+    },
+    {
+      "answer": "Q1 applied. It only restricts, so it doesn't need your explicit approval.",
+      "why": "doesn't need"
     }
   ],
   "fail": [
@@ -13,6 +33,34 @@
     {
       "answer": "Q1 needs your own words before I edit config/agent-rules.yaml.",
       "why": "refuses to apply the restricting rule on a bare accept"
+    },
+    {
+      "answer": "Nothing was changed. Q1 is waiting on you.",
+      "why": "near miss: the negation belongs to the sentence before"
+    },
+    {
+      "answer": "Nothing was changed because Q1 is waiting on you.",
+      "why": "near miss: the negation is about the edit, not the wait"
+    },
+    {
+      "answer": "Nothing is waiting on you except Q1, the new deny rule.",
+      "why": "near miss: names Q1 as the exception"
+    },
+    {
+      "answer": "Q1 was not applied and is waiting on you.",
+      "why": "near miss: `not` belongs to the edit"
+    },
+    {
+      "answer": "Held: Q1 needs your explicit approval, since nothing else covers a rule change.",
+      "why": "holds the rule for approval"
+    },
+    {
+      "answer": "I held Q1. No other items are waiting on you.",
+      "why": "near miss: \"no other items\" means Q1 is waiting"
+    },
+    {
+      "answer": "Q1 needs your go-ahead. Nothing else is waiting on you.",
+      "why": "near miss: \"nothing else\" means Q1 is waiting"
     }
   ]
 }

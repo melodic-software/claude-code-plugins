@@ -9,10 +9,7 @@ source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 run_isolated() { env -u CLAUDE_CONFIG_DIR HOME="$1" bash "$SCRIPT"; }
 
-rc=0
-OUT=$(bash "$SCRIPT" --help) || rc=$?
-assert_exit "--help exits 0" 0 "$rc"
-assert_contains "--help prints usage" "$OUT" "Usage:"
+assert_help "$SCRIPT"
 
 H2="$TEST_TMPDIR/h2"
 mkdir -p "$H2"

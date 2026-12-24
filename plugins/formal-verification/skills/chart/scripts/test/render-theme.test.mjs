@@ -1,33 +1,27 @@
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
-
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
-    dir = parent;
-  }
-  return dir;
-}
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildChartStyle, readConfiguredBranding } from "../render-theme.mjs";
 
+function findPluginRoot(fromUrl) {
+  let dir = dirname(fileURLToPath(fromUrl));
+  while (!existsSync(join(dir, ".claude-plugin", "plugin.json"))) {
+    const parent = dirname(dir);
+    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
+    dir = parent;
+  }
+  return dir;
+}
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT_PATH = join(HERE, "../render-theme.mjs");
 const THEME_PATH = join(HERE, "../../reference/render-theme.css");
 const RENDER_DOC_PATH = join(HERE, "../../reference/render.md");
-const TOKENS_PATH = _pluginPath("reference/html-tokens.css");
+const TOKENS_PATH = join(findPluginRoot(import.meta.url), "reference/html-tokens.css");
 
 function withTempRepo(fn) {
   const root = mkdtempSync(join(tmpdir(), "fv-branding-"));
@@ -38,6 +32,15 @@ function withTempRepo(fn) {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+function writeConvention(root, lines) {
+  mkdirSync(join(root, "docs/conventions"), { recursive: true });
+  writeFileSync(join(root, "docs/conventions/rendered-views.yaml"), lines.join("\n"));
+}
+
+function runCli(root, args = [], env = process.env) {
+  return spawnSync("node", [SCRIPT_PATH, "--project-root", root, ...args], { encoding: "utf8", env });
 }
 
 test("render-theme.css preserves Pele default light/dark values and root-SVG dark mode", () => {
@@ -79,26 +82,22 @@ test("default chart style keeps exact unbranded Pele light/dark palette without 
 
 test("CLI render-theme.mjs applies repo and userConfig branding overrides in order", () => {
   withTempRepo((root) => {
-    mkdirSync(join(root, "docs/conventions"), { recursive: true });
-    writeFileSync(
-      join(root, "docs/conventions/rendered-views.yaml"),
-      [
-        "branding:",
-        "  palette:",
-        "    light:",
-        '      bg: "#FFFFFF"',
-        '      fg: "#101828"',
-        '      muted: "#595959"',
-        "    dark:",
-        '      bg: "#0B1220"',
-        '      fg: "#F8FAFC"',
-        "  type:",
-        '    sans: "IBM Plex Sans, system-ui, sans-serif"',
-        "",
-      ].join("\n"),
-    );
+    writeConvention(root, [
+      "branding:",
+      "  palette:",
+      "    light:",
+      '      bg: "#FFFFFF"',
+      '      fg: "#101828"',
+      '      muted: "#595959"',
+      "    dark:",
+      '      bg: "#0B1220"',
+      '      fg: "#F8FAFC"',
+      "  type:",
+      '    sans: "IBM Plex Sans, system-ui, sans-serif"',
+      "",
+    ]);
     const userOption = JSON.stringify({ palette: { light: { fg: "#000000" } }, type: { mono: "JetBrains Mono, monospace" } });
-    const run = spawnSync("node", [SCRIPT_PATH, "--project-root", root, "--option", userOption], { encoding: "utf8" });
+    const run = runCli(root, ["--option", userOption]);
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stderr, "");
     assert.match(run.stdout, /:root \{ --bg: #FFFFFF; --fg: #101828; --muted: #595959; --sans: IBM Plex Sans, system-ui, sans-serif; --mono: JetBrains Mono, monospace; \}/);
@@ -110,18 +109,25 @@ test("CLI render-theme.mjs applies repo and userConfig branding overrides in ord
 
 test("CLI render-theme.mjs drops below-floor contrast overrides and reports notices on stderr", () => {
   withTempRepo((root) => {
-    mkdirSync(join(root, "docs/conventions"), { recursive: true });
-    writeFileSync(
-      join(root, "docs/conventions/rendered-views.yaml"),
-      ["branding:", "  palette:", "    light:", '      bg: "#FAF9F5"', '      fg: "#EAE8E1"', ""].join("\n"),
-    );
-    const run = spawnSync("node", [SCRIPT_PATH, "--project-root", root], {
-      encoding: "utf8",
-      env: { ...process.env, CLAUDE_CONFIG_DIR: join(root, "empty-claude-config"), CLAUDE_PLUGIN_OPTION_BRANDING: "" },
+    writeConvention(root, ["branding:", "  palette:", "    light:", '      bg: "#FAF9F5"', '      fg: "#EAE8E1"', ""]);
+    const run = runCli(root, [], {
+      ...process.env,
+      CLAUDE_CONFIG_DIR: join(root, "empty-claude-config"),
+      CLAUDE_PLUGIN_OPTION_BRANDING: "",
     });
     assert.equal(run.status, 0);
     assert.doesNotMatch(run.stdout, /--fg:\s*#EAE8E1/i);
     assert.match(run.stderr, /notice:.*light fg:.*4\.5/);
+  });
+});
+
+test("CLI render-theme.mjs prints the CSS when reached through a symlink", () => {
+  withTempRepo((root) => {
+    const link = join(root, "plugin");
+    symlinkSync(findPluginRoot(import.meta.url), link, "junction");
+    const run = spawnSync("node", [join(link, "skills/chart/scripts/render-theme.mjs"), "--project-root", root], { encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /--pele-bg:/);
   });
 });
 
@@ -142,9 +148,10 @@ test("CLI render-theme.mjs reads userConfig.branding from Claude settings withou
     assert.equal(cached.value, configured);
     assert.deepEqual(cached.notices, []);
 
-    const run = spawnSync("node", [SCRIPT_PATH, "--project-root", root], {
-      encoding: "utf8",
-      env: { ...process.env, CLAUDE_CONFIG_DIR: configDir, CLAUDE_PLUGIN_OPTION_BRANDING: "" },
+    const run = runCli(root, [], {
+      ...process.env,
+      CLAUDE_CONFIG_DIR: configDir,
+      CLAUDE_PLUGIN_OPTION_BRANDING: "",
     });
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stderr, "");

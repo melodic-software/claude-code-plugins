@@ -9,7 +9,6 @@ import { renderQualityAudit } from "../watch/render-quality-audit.js";
 import { renderTriageLog } from "../watch/render-triage-log.js";
 import { escapeGfmTableCell } from "./gfm-table.js";
 
-/** @type {string[]} */
 const scratch = [];
 
 function makeSlice() {
@@ -19,7 +18,6 @@ function makeSlice() {
   return dir;
 }
 
-/** Count unescaped pipe separators inside a markdown table row (excluding outer delimiters). */
 function cellCount(row) {
   const inner = row.trim().replace(/^\|/, "").replace(/\|$/, "");
   return inner.split(/(?<!\\)\|/).length;

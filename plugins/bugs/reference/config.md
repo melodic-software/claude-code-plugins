@@ -83,7 +83,7 @@ model should see when `/bugs:scan` or `/bugs:write` loads. Layers concatenate in
 the bundled gotchas. Each line records a failure the model actually hit in this repository, the
 same failure-driven rule the bundled gotchas follow. Generalizable lines belong in the shipped
 skill via an issue to this marketplace; see
-[`docs/contracts/config-cascade/consumer-gotchas.md`](../../../docs/contracts/config-cascade/consumer-gotchas.md).
+[`lib/references/config-cascade-consumer-gotchas.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade-consumer-gotchas.md).
 
 ## Filing posture
 
@@ -106,8 +106,8 @@ the personal override is ignored, and `/bugs:setup check` warns about it.
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `areas` | list of focus area entries (sub-keys below) | bundled generic default focus areas | The rotation set `/bugs:scan` walks on a bare invocation, in declaration order. Concatenating merge with an empty-list opt-out (above). |
-| `native_suggestions` | `on` \| `off` | `on` | Whether `/bugs:write` suggests `/bug`, a Claude Code command only the person can run. Beats the `native_suggestions` option; the personal override beats it. A run called with `--unattended` never suggests it and writes `Withheld suggestion (unattended): /bug` instead. |
-| `verification`, `verification_skills.<skill>` | `off` \| `light` \| `standard` \| `strict` | `light` | How much independent checking `/bugs:scan` runs: `light` and `off` skip the Step 4 gate and report candidates as `unverified`. Read from `docs/conventions/bugs.yaml` on the default branch only, through `lib/read-verification.sh`; no other layer sets it, and a skill entry beats the plugin value; unlike the malformed-layer rule above, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](../../../docs/contracts/verification-level/README.md#resolution)). |
+| `native_suggestions` | `on` \| `off` | `off`, or before Claude Code 2.1.334 `on` | Whether `/bugs:write` suggests `/bug`, a Claude Code command only the person can run. Beats the `native_suggestions` option; the personal override beats it. A run called with `--unattended` never suggests it and with the value `on` writes `Withheld suggestion (unattended): /bug` instead. With `off` it writes neither. |
+| `verification`, `verification_skills.<skill>` | `off` \| `light` \| `standard` \| `strict` | `light` | How much independent checking `/bugs:scan` runs: `light` and `off` skip the Step 4 gate and report candidates as `unverified`. Read from `docs/conventions/bugs.yaml` on the default branch only, through `lib/read-verification.sh`; no other layer sets it, and a skill entry beats the plugin value; unlike the malformed-layer rule above, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md#resolution)). |
 
 ### `areas[]` sub-keys
 

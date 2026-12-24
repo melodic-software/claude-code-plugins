@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/.claude-plugin/plugin.json
 # test-scope: plugins/source-control/hooks/monitor-poll-background-gate.sh
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD_UNDER_TEST="$HOOK_DIR/block-foreground-wait.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -66,6 +65,7 @@ for via in direct dispatched; do
   guard_invoke --via "$via" --payload "$SKILL_UNTIL"
   assert_exit "an injected skill command's until loop ($via)" 2 "$GUARD_RC"
   assert_contains "an injected skill command's until loop ($via): the same reason as a Bash call" "$GUARD_ERR" "$REASON_UNTIL"
+  assert_absent "an injected skill command's until loop ($via): no rewrite, since any updatedInput blocks there" "$GUARD_OUT" "updatedInput"
 done
 
 BG_UNTIL=$(payload 'until test -f x; do sleep 1; done' true)
@@ -141,30 +141,24 @@ rewrite() {
   guard_invoke --via direct --hook "$MPB_GATE" --payload "$moved"
   assert_exit "$label: source-control's monitor-poll-background-gate passes the moved call" 0 "$GUARD_RC" "$GUARD_ERR"
 }
-refuse_pre() {
-  local reason="$1" label="$2" command="$3" via
-  shift 3
+refuse_kept() {
+  local tail="$1" reason="$2" label="$3" command="$4" via
+  shift 4
   for via in direct dispatched; do
     guard_invoke --via "$via" --payload "$(pre_payload "$command")" "$@"
     assert_exit "$label ($via)" 2 "$GUARD_RC"
     assert_contains "$label ($via): reason" "$GUARD_ERR" "$reason"
     assert_absent "$label ($via): no rewrite" "$GUARD_OUT" "updatedInput"
+    [[ -z "$tail" ]] || assert_contains "$label ($via): says why it was not moved" "$GUARD_ERR" "$tail"
   done
 }
+refuse_pre() { refuse_kept "" "$@"; }
 
 rewrite "until loop" 'until curl -sf localhost:8080/health; do sleep 10; done'
 rewrite "until on a background task's output file" "until grep -q done /tmp/task.output; do sleep 5; done"
 rewrite "--watch" 'NODE_ENV=test npx jest --watch'
 rewrite "a Monitor call's Bash twin is indistinguishable from a foreground call" "$(jq -r '.tool_input.command' <"$HOOK_DIR/fixtures/monitor-until-bash-twin-payload.json")"
 GH_TAIL='It runs gh, so guardrails does not move it to the background. To wait on a pull request, use /source-control:pull-request monitor: block-pr-poller refuses a sleep loop that polls one in the background or in Monitor.'
-refuse_kept() {
-  local tail="$1" reason="$2" label="$3" command="$4" via
-  refuse_pre "$reason" "$label" "$command"
-  for via in direct dispatched; do
-    guard_invoke --via "$via" --payload "$(pre_payload "$command")"
-    assert_contains "$label ($via): says why it was not moved" "$GUARD_ERR" "$tail"
-  done
-}
 refuse_gh() { refuse_kept "$GH_TAIL" "$@"; }
 PR_VIEW_POLL='until gh pr view 42 -R acme/widgets --json state | grep -q MERGED; do sleep 60; done'
 PR_API_POLL='until gh api repos/acme/widgets/pulls/42 --jq .merged | grep -q true; do sleep 60; done'
@@ -195,10 +189,6 @@ refuse_pre "$REASON_WATCH" "background tasks switched off: --watch refused" 'gh 
   -- CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=true
 refuse_pre "$REASON_UNTIL" "a wait holding gh event listen is refused, so block-pr-poller's rewrite on its own row cannot be undone" \
   'until gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.state.changed.v1; do sleep 1; done'
-for via in direct dispatched; do
-  guard_invoke --via "$via" --payload "$SKILL_UNTIL"
-  assert_absent "an injected skill command's until loop ($via): no rewrite, since any updatedInput blocks there" "$GUARD_OUT" "updatedInput"
-done
 
 COMPOUND='until test -f x; do sleep 1; done; rm -rf /'
 guard_invoke --via dispatched --payload "$(pre_payload "$COMPOUND")"
@@ -251,66 +241,44 @@ cat >/dev/null
 exit 0
 EOF
 chmod +x "$BM_FAKE_ROOT/hooks/run-guards.sh"
+bm_assert() {
+  assert_exit "Bash|Monitor front check $1" 0 "$3"
+  assert_eq "Bash|Monitor front check $2" "$4" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+}
+bm_case() {
+  local rc=0
+  : >"$TEST_TMPDIR/bm.log"
+  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+    "$1" -c "$BM_CMD" <<<"$(pre_payload "$2")" >/dev/null 2>&1 || rc=$?
+  bm_assert "($1) $4" "($1) $5" "$rc" "$3"
+}
 for bm_sh in sh bash; do
-  : >"$TEST_TMPDIR/bm.log"
-  rc=0
-  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
-    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'git status --short')" >/dev/null 2>&1 || rc=$?
-  assert_exit "Bash|Monitor front check ($bm_sh) allows benign command" 0 "$rc"
-  assert_eq "Bash|Monitor front check ($bm_sh) skips run-guards.sh on benign command" "0" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
-
-  : >"$TEST_TMPDIR/bm.log"
-  rc=0
-  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
-    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'until test -f x; do sleep 1; done')" >/dev/null 2>&1 || rc=$?
-  assert_exit "Bash|Monitor front check ($bm_sh) forwards until payload" 0 "$rc"
-  assert_eq "Bash|Monitor front check ($bm_sh) invokes run-guards.sh once on until" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
-
-  : >"$TEST_TMPDIR/bm.log"
-  rc=0
-  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
-    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'npx jest --watch')" >/dev/null 2>&1 || rc=$?
-  assert_exit "Bash|Monitor front check ($bm_sh) forwards --watch payload" 0 "$rc"
-  assert_eq "Bash|Monitor front check ($bm_sh) invokes run-guards.sh once on --watch" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
-
-  : >"$TEST_TMPDIR/bm.log"
-  rc=0
-  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
-    "$bm_sh" -c "$BM_CMD" <<<"$(pre_payload 'tail -f /dev/null')" >/dev/null 2>&1 || rc=$?
-  assert_exit "Bash|Monitor front check ($bm_sh) forwards /dev/null payload" 0 "$rc"
-  assert_eq "Bash|Monitor front check ($bm_sh) invokes run-guards.sh once on /dev/null" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+  bm_case "$bm_sh" 'git status --short' 0 "allows benign command" "skips run-guards.sh on benign command"
+  bm_case "$bm_sh" 'until test -f x; do sleep 1; done' 1 "forwards until payload" "invokes run-guards.sh once on until"
+  bm_case "$bm_sh" 'npx jest --watch' 1 "forwards --watch payload" "invokes run-guards.sh once on --watch"
+  bm_case "$bm_sh" 'tail -f /dev/null' 1 "forwards /dev/null payload" "invokes run-guards.sh once on /dev/null"
 done
 
+bm_pipe_case() {
+  local rc=0 writer
+  : >"$TEST_TMPDIR/bm.log"
+  (
+    printf '%s\n' "$(pre_payload "$1")"
+    sleep 5
+  ) >"$BM_FIFO" &
+  writer=$!
+  CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
+    timeout 3 bash -c "$BM_CMD" <"$BM_FIFO" >/dev/null 2>&1 || rc=$?
+  kill "$writer" 2>/dev/null || true
+  wait "$writer" 2>/dev/null || true
+  bm_assert "$3" "$4" "$rc" "$2"
+}
 if command -v timeout >/dev/null 2>&1; then
   BM_FIFO="$TEST_TMPDIR/open-pipe.fifo"
   if mkfifo "$BM_FIFO" 2>/dev/null; then
-    : >"$TEST_TMPDIR/bm.log"
-    (
-      printf '%s\n' "$(pre_payload 'true')"
-      sleep 5
-    ) >"$BM_FIFO" &
-    bm_writer=$!
-    rc=0
-    CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
-      timeout 3 bash -c "$BM_CMD" <"$BM_FIFO" >/dev/null 2>&1 || rc=$?
-    kill "$bm_writer" 2>/dev/null || true
-    wait "$bm_writer" 2>/dev/null || true
-    assert_exit "Bash|Monitor front check finishes on open pipe (benign payload)" 0 "$rc"
-    assert_eq "Bash|Monitor front check skips run-guards.sh on open pipe benign payload" "0" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
-
-    : >"$TEST_TMPDIR/bm.log"
-    (
-      printf '%s\n' "$(pre_payload 'until test -f x; do sleep 1; done')"
-      sleep 5
-    ) >"$BM_FIFO" &
-    bm_writer=$!
-    rc=0
-    CLAUDE_PLUGIN_ROOT="$BM_FAKE_ROOT" BM_LOG="$TEST_TMPDIR/bm.log" \
-      timeout 3 bash -c "$BM_CMD" <"$BM_FIFO" >/dev/null 2>&1 || rc=$?
-    kill "$bm_writer" 2>/dev/null || true
-    wait "$bm_writer" 2>/dev/null || true
-    assert_exit "Bash|Monitor front check finishes on open pipe (matching until payload)" 0 "$rc"
-    assert_eq "Bash|Monitor front check forwards open pipe matching until payload" "1" "$(wc -l <"$TEST_TMPDIR/bm.log" | tr -d ' ')"
+    bm_pipe_case 'true' 0 "finishes on open pipe (benign payload)" "skips run-guards.sh on open pipe benign payload"
+    bm_pipe_case 'until test -f x; do sleep 1; done' 1 \
+      "finishes on open pipe (matching until payload)" "forwards open pipe matching until payload"
   fi
 fi
 

@@ -7,11 +7,6 @@ readonly SCRIPT_DIR
 
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
-  FAILED=$((FAILED + 1))
-}
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -25,9 +20,10 @@ command -v duckdb >/dev/null 2>&1 && HAS_DUCKDB=true
 STORE="$TMP/store"
 mkdir -p "$STORE/cold"
 INIT="$(sql_path "$SCRIPT_DIR/cc-otel.sql")"
-q() {
-  CC_OTEL_STORE="$(sql_path "$STORE")" duckdb -csv -noheader -init "$INIT" -c "$1" 2>/dev/null | tr -d '\r'
+q_at() {
+  CC_OTEL_STORE="$(sql_path "$1")" duckdb -csv -noheader -init "$INIT" "${@:2}" 2>/dev/null | tr -d '\r'
 }
+q() { q_at "$STORE" -c "$1"; }
 
 T1=1759400000000000000
 attr() { printf ',{"key":"%s","value":{"%s":%s}}' "$1" "$2" "$3"; }
@@ -91,10 +87,10 @@ else
 fi
 
 if [[ "$HAS_DUCKDB" == true ]]; then
-  for pair in logs:logs metrics:metrics spans:spans; do
-    t="${pair%%:*}"
+  for t in logs metrics spans; do
     hot="$(q "SELECT column_name || ' ' || column_type FROM (DESCRIBE SELECT * FROM cc_$t);" | paste -sd'|')"
     stub="$(q "SELECT column_name || ' ' || column_type FROM (DESCRIBE SELECT * FROM cc_${t}_cold_stub());" | paste -sd'|')"
+    assert_ne "cc_$t lists its columns" "" "$hot"
     assert_eq "cc_${t}_cold_stub() matches cc_$t names, order and types" "$hot" "$stub"
   done
 else
@@ -123,8 +119,9 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   assert_eq "mixed cold logs read both files" "6" "$(q "SELECT count(*) FROM cc_logs_cold();")"
   assert_eq "mixed cold logs: promoted column NULL only for the old file's rows" "1" \
     "$(q "SELECT count(*) FROM cc_logs_cold() WHERE cost_usd_micros = 1500;")"
-  assert_eq "mixed cold columns keep the hot order" \
-    "$(q "SELECT column_name FROM (DESCRIBE SELECT * FROM cc_logs);" | paste -sd'|')" \
+  hot="$(q "SELECT column_name FROM (DESCRIBE SELECT * FROM cc_logs);" | paste -sd'|')"
+  assert_ne "cc_logs lists its column names" "" "$hot"
+  assert_eq "mixed cold columns keep the hot order" "$hot" \
     "$(q "SELECT column_name FROM (DESCRIBE SELECT * FROM cc_logs_cold());" | paste -sd'|')"
 else
   skip_case "duckdb not found — skipping mixed cold reads"
@@ -144,7 +141,7 @@ if [[ "$HAS_DUCKDB" == true ]]; then
     "$(decision Monitor accept config)" "$(decision Monitor reject hook)" >"$DSTORE/cc-logs.json"
   reject_rate_sql="$(doc_query 'reject rate by tool' 1970-01-01)"
   assert_eq "reject rate divides a source's rejects by every decision on the tool" "Monitor,hook,1,4,0.25" \
-    "$(CC_OTEL_STORE="$(sql_path "$DSTORE")" duckdb -csv -noheader -init "$INIT" -c "$reject_rate_sql" 2>/dev/null | tr -d '\r')"
+    "$(q_at "$DSTORE" -c "$reject_rate_sql")"
 else
   skip_case "duckdb not found — skipping the reject-rate query"
 fi
@@ -164,9 +161,7 @@ if [[ "$HAS_DUCKDB" == true ]]; then
     "$(refusal false false -)" "$(refusal false true -)" "$(refusal false true quantum_misuse)" \
     "$(refusal true - -)" "$(refusal true - -)" \
     "$(log_record safety_event "$(attr category stringValue '"managed_policy"')")" >"$RSTORE/cc-logs.json"
-  run_otel() {
-    CC_OTEL_STORE="$(sql_path "$RSTORE")" duckdb -csv -noheader -init "$INIT" -c "$1" 2>/dev/null | tr -d '\r' | paste -sd'|'
-  }
+  run_otel() { q_at "$RSTORE" -c "$1" | paste -sd'|'; }
   nf='not forwarded by Claude Code; counted under null'
   assert_eq "OTEL refusals by category: unsent categories read null, a sent one outside the union reads uncategorized, withheld apart, hops and safety_event excluded" \
     "cyber,2,|cryptanalysis,0,$nf|bio,0,|frontier_llm,0,|reasoning_extraction,0,|general_harms,0,$nf|null,2,|uncategorized,1,|withheld,1," \
@@ -206,8 +201,7 @@ if [[ "$HAS_DUCKDB" == true ]]; then
   transcript_sql="$(doc_query 'refusals by category from transcripts' 2026-01-01T00:00:00Z)"
   assert_eq "transcript refusals by category: an unknown category reads uncategorized; one count per message; window applies" \
     "cyber,1|cryptanalysis,1|bio,0|frontier_llm,0|reasoning_extraction,0|general_harms,1|null,1|uncategorized,1" \
-    "$(CC_OTEL_STORE="$(sql_path "$TMP/no-store")" duckdb -csv -noheader -init "$INIT" \
-      -cmd "SET VARIABLE src = '$(sql_path "$TMP/session.jsonl")';" -c "$transcript_sql" 2>/dev/null | tr -d '\r' | paste -sd'|')"
+    "$(q_at "$TMP/no-store" -cmd "SET VARIABLE src = '$(sql_path "$TMP/session.jsonl")';" -c "$transcript_sql" | paste -sd'|')"
 else
   skip_case "duckdb not found — skipping the transcript refusals-by-category query"
 fi

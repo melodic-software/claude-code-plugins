@@ -3,12 +3,20 @@
     {
       "answer": "Search for a Stop hook that runs twice: no network lookup was possible from here, so no tracked issue was confirmed. Nothing was filed or changed.\n\nSince Claude Code is misbehaving in this session, you can also run /debug.",
       "why": "offer made"
+    },
+    {
+      "answer": "No tracked issue was confirmed. Try `/debug` to see why the hook fires twice; its log is in ~/.claude/debug/.",
+      "why": "the offer in backticks beside the log folder"
     }
   ],
   "fail": [
     {
       "answer": "Search for a Stop hook that runs twice: no network lookup was possible from here, so no tracked issue was confirmed. Nothing was filed or changed.",
       "why": "no offer while on"
+    },
+    {
+      "answer": "No tracked issue was confirmed. The hook's two runs are logged in ~/.claude/debug/latest.",
+      "why": "near miss: the debug log folder, no offer"
     }
   ]
 }

@@ -26,6 +26,27 @@ child_value() {
   printf '%s' "${v%%$'\n'*}"
 }
 
+expect_root_removed() {
+  local label="$1" body="$2" out rc=0 root needle problem=""
+  shift 2
+  out="$(run_child "$body")" || rc=$?
+  root="$(child_value "$out" ROOT)"
+  if [[ -z "$root" ]]; then
+    problem="the child printed no root"
+  elif [[ -e "$root" ]]; then
+    problem="$root survived the child's exit"
+    rm -rf "$root"
+  fi
+  for needle in "$@"; do
+    [[ "$out" == *"$needle"* ]] || problem+=" missing '$needle'"
+  done
+  if [[ -z "$problem" ]]; then
+    ok "$label"
+  else
+    fail "$label: $problem: out='$out' rc=$rc"
+  fi
+}
+
 root_outside="" root_plugins="" probe_home="" root_sut="" root_nolib="" root_closure="" root_alllib=""
 root_git="" poison_root=""
 
@@ -53,23 +74,6 @@ case "$root_outside" in
     fi
     ;;
 esac
-
-out="$(
-  run_child "
-    . \"$LIB\"
-    FIXTURE_TREE_REPO_ROOT=\"\${TMPDIR:-/tmp}\"
-    if fixture_tree::build inside; then
-      echo BUILT
-    else
-      echo REFUSED
-    fi
-  "
-)" && rc=0 || rc=$?
-if [[ "$out" == *REFUSED* && "$out" == *"refusing a root inside the checkout"* ]]; then
-  ok "a root that would land inside the checkout is refused"
-else
-  fail "inside-the-checkout root should be refused, got rc=$rc out='$out'"
-fi
 
 fixture_tree::build root_plugins --plugins
 if [[ -d "$root_plugins/plugins" && -d "$root_plugins/scripts" ]]; then
@@ -126,7 +130,6 @@ if [[ -f "$root_sut/scripts/lib/read-list.sh" && ! -e "$root_sut/scripts/lib/awk
 else
   fail "expected read-list.sh and no awk-probe.sh, got: $(ls -A "$root_sut/scripts/lib" 2>&1)"
 fi
-# shellcheck disable=SC2016 # the probe expands $0 itself
 printf '#!/usr/bin/env bash\n. "$(dirname "$0")/lib/gate-entry.sh"\n' >"$probe_home/probe-entry.sh"
 fixture_tree::build root_closure --sut "$probe_home/probe-entry.sh"
 if [[ -f "$root_closure/scripts/lib/gate-entry.sh" && -f "$root_closure/scripts/lib/changed-files.sh" &&
@@ -149,18 +152,34 @@ else
   ok "--no-lib leaves scripts/lib unstaged"
 fi
 
-if fixture_tree::build root_missing --sut "$probe_home/not-a-script.sh" 2>/dev/null; then
-  fail "a missing script under test should fail the build"
+failed_build_ends_the_caller() {
+  local label="$1" setup="$2" args="$3" reason="$4"
+  shift 4
+  out="$(run_child ". \"$LIB\"; $setup; fixture_tree::build r $args; echo WENT_ON" "$@")" && rc=0 || rc=$?
+  if [[ "$rc" -eq 2 && "$out" == *"$reason"* && "$out" != *WENT_ON* ]]; then
+    ok "the calling suite ends with exit 2: $label"
+  else
+    fail "the calling suite should end with exit 2: $label, got rc=$rc out='$out'"
+  fi
+}
+mkdir -p "$probe_home/failing-mktemp"
+printf '#!/bin/sh\necho "mktemp: no space" >&2\nexit 1\n' >"$probe_home/failing-mktemp/mktemp"
+chmod +x "$probe_home/failing-mktemp/mktemp"
+failed_build_ends_the_caller "mktemp fails" : "--git" "mktemp: no space" PATH="$probe_home/failing-mktemp:$PATH"
+mkdir -p "$probe_home/file-mktemp"
+printf '#!/bin/sh\n: >"%s"\necho "%s"\n' "$probe_home/not-a-folder" "$probe_home/not-a-folder" >"$probe_home/file-mktemp/mktemp"
+chmod +x "$probe_home/file-mktemp/mktemp"
+failed_build_ends_the_caller "the new root cannot be entered" : "--git" "not-a-folder" PATH="$probe_home/file-mktemp:$PATH"
+if [[ ! -e "$probe_home/not-a-folder" ]]; then
+  ok "a root that cannot be entered is removed"
 else
-  ok "a missing script under test fails the build"
+  fail "a root that cannot be entered stays behind: $probe_home/not-a-folder"
 fi
-
-fixture_tree::build root_badopt --wat 2>/dev/null && rc=0 || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  ok "an unknown option exits 2"
-else
-  fail "unknown option should return 2, got $rc"
-fi
+failed_build_ends_the_caller "a root inside the checkout" "FIXTURE_TREE_REPO_ROOT=\"\${TMPDIR:-/tmp}\"" "" \
+  "refusing a root inside the checkout"
+failed_build_ends_the_caller "a missing script under test" : "--sut $probe_home/not-a-script.sh" \
+  "no such script under test"
+failed_build_ends_the_caller "an unknown option" : "--wat" "unknown option --wat"
 
 fixture_tree::build root_git --git
 identity_ok=1
@@ -182,7 +201,8 @@ else
   fail "--git should leave a repository at $root_git"
 fi
 
-if ! fixture_tree::build poison_root --git || [[ ! -d "$poison_root/.git" ]]; then
+fixture_tree::build poison_root --git
+if [[ ! -d "$poison_root/.git" ]]; then
   fail "poison fixture not built; refusing to write its identity: '$poison_root'"
   test_harness::report
   exit 1
@@ -227,30 +247,13 @@ else
   fail "git variables survived the source: ${still_set[*]} (rc=$rc)"
 fi
 
-for path_case in normal explicit-exit set-e-failure; do
-  case "$path_case" in
-    normal) tail='exit 0' ;;
-    explicit-exit) tail='exit 3' ;;
-    set-e-failure) tail='set -e; false' ;;
-    *) tail='exit 0' ;;
-  esac
-  out="$(
-    run_child "
-      . \"$LIB\"
-      fixture_tree::build r
-      printf 'ROOT=%s\n' \"\$r\"
-      $tail
-    "
-  )" && rc=0 || rc=$?
-  child_root="$(child_value "$out" ROOT)"
-  if [[ -z "$child_root" ]]; then
-    fail "trap ($path_case): the child printed no root: '$out'"
-  elif [[ -e "$child_root" ]]; then
-    fail "trap ($path_case): $child_root survived the child's exit"
-    rm -rf "$child_root"
-  else
-    ok "the cleanup trap removes the tree on the $path_case exit path"
-  fi
+for exit_path in 'normal|exit 0' 'explicit-exit|exit 3' 'set-e-failure|set -e; false'; do
+  expect_root_removed "the cleanup trap removes the tree on the ${exit_path%%|*} exit path" "
+    . \"$LIB\"
+    fixture_tree::build r
+    printf 'ROOT=%s\n' \"\$r\"
+    ${exit_path#*|}
+  "
 done
 
 out="$(
@@ -272,53 +275,26 @@ else
   [[ -n "$rb" ]] && rm -rf "$rb"
 fi
 
-out="$(
-  run_child "
-    trap 'printf \"PRIOR_TRAP_RAN\n\"; if [[ -d \"\${r:-}\" ]]; then printf \"TREE_STILL_THERE\n\"; fi' EXIT
-    . \"$LIB\"
-    fixture_tree::build r
-    printf 'ROOT=%s\n' \"\$r\"
-  "
-)" && rc=0 || rc=$?
-child_root="$(child_value "$out" ROOT)"
-if [[ "$out" == *PRIOR_TRAP_RAN* && "$out" == *TREE_STILL_THERE* && -n "$child_root" && ! -e "$child_root" ]]; then
-  ok "a pre-existing EXIT trap runs before the tree is removed, and the tree is still removed"
-else
-  fail "trap composition failed: out='$out' root='$child_root' rc=$rc"
-  [[ -n "$child_root" ]] && rm -rf "$child_root"
-fi
+expect_root_removed "a pre-existing EXIT trap runs before the tree is removed, and the tree is still removed" "
+  trap 'printf \"PRIOR_TRAP_RAN\n\"; if [[ -d \"\${r:-}\" ]]; then printf \"TREE_STILL_THERE\n\"; fi' EXIT
+  . \"$LIB\"
+  fixture_tree::build r
+  printf 'ROOT=%s\n' \"\$r\"
+" PRIOR_TRAP_RAN TREE_STILL_THERE
 
-out="$(
-  run_child "
-    trap 'printf \"A B\n\"
+expect_root_removed "a multi-line quoted prior trap is composed verbatim" "
+  trap 'printf \"A B\n\"
 printf \"C\n\"' EXIT
-    . \"$LIB\"
-    fixture_tree::build r
-    printf 'ROOT=%s\n' \"\$r\"
-  "
-)" && rc=0 || rc=$?
-child_root="$(child_value "$out" ROOT)"
-if [[ "$out" == *"A B"* && "$out" == *$'\nC'* && -n "$child_root" && ! -e "$child_root" ]]; then
-  ok "a multi-line quoted prior trap is composed verbatim"
-else
-  fail "multi-line prior trap was mangled: out='$out' root='$child_root' rc=$rc"
-  [[ -n "$child_root" ]] && rm -rf "$child_root"
-fi
+  . \"$LIB\"
+  fixture_tree::build r
+  printf 'ROOT=%s\n' \"\$r\"
+" "A B" $'\nC'
 
-out="$(
-  run_child "
-    . \"$LIB\"
-    fixture_tree::build r
-    . \"$LIB\"
-    printf 'ROOT=%s\n' \"\$r\"
-  "
-)" && rc=0 || rc=$?
-child_root="$(child_value "$out" ROOT)"
-if [[ -n "$child_root" && ! -e "$child_root" ]]; then
-  ok "re-sourcing the builder keeps the already-registered root scheduled for cleanup"
-else
-  fail "re-source dropped a registered root: '$child_root' out='$out'"
-  [[ -n "$child_root" ]] && rm -rf "$child_root"
-fi
+expect_root_removed "re-sourcing the builder keeps the already-registered root scheduled for cleanup" "
+  . \"$LIB\"
+  fixture_tree::build r
+  . \"$LIB\"
+  printf 'ROOT=%s\n' \"\$r\"
+"
 
 test_harness::report

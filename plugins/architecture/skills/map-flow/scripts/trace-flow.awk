@@ -178,15 +178,21 @@ function map_handler(rel, at,    s, n, hp, j, p, i, k, hits) {
   return (hits == 1)
 }
 
-function count_decl(p, name,    i, hits) {
-  hits = 0
+function decl_lines(p, name, out,    r, i, n) {
+  r = c_rel[p]
+  n = 0
   for (i = c_lo[p] + 1; i <= c_hi[p]; i++)
-    if (d0[c_rel[p], i] == c_inner[p] && is_decl(lines[c_rel[p], i], name)) {
-      hits++
-      mh_rel = c_rel[p]
-      mh_line = i
-    }
-  return hits
+    if (d0[r, i] == c_inner[p] && is_decl(lines[r, i], name)) out[++n] = i
+  return n
+}
+
+function count_decl(p, name,    n, at) {
+  n = decl_lines(p, name, at)
+  if (n > 0) {
+    mh_rel = c_rel[p]
+    mh_line = at[n]
+  }
+  return n
 }
 
 function add_entry(rel, decl, cite,    j) {
@@ -207,6 +213,7 @@ function find_body(rel, start_line,    i, n, depth, started, line, stripped, c, 
   for (i = start_line; i <= n; i++) {
     line = lines[rel, i]
     stripped = strip(line)
+    if (started && stripped !~ /[{}]/) continue
     for (j = 1; j <= length(stripped); j++) {
       c = substr(stripped, j, 1)
       if (!started && substr(stripped, j, 2) == "=>") return 0
@@ -267,14 +274,13 @@ function scan_decl(rel, lo, hi, name,    i, t, found) {
 function class_member(p, name,    r, i, s, t) {
   r = c_rel[p]
   for (i = c_line[p]; i <= c_hi[p]; i++) {
+    if (i > c_lo[p] && d0[r, i] != c_inner[p]) continue
     s = strip(lines[r, i])
     if (i <= c_lo[p]) {
       if (i == c_line[p] && !sub(/^[^(]*\(/, "(", s)) continue
       t = type_in_line(s, name, 0)
-    } else if (d0[r, i] == c_inner[p]) {
-      t = type_in_line(s, name, 1)
     } else {
-      continue
+      t = type_in_line(s, name, 1)
     }
     if (t != "") return t
   }
@@ -331,18 +337,17 @@ function receiver_type(rel, decl_line, at, parts, m, k,    ty, j) {
   return ty
 }
 
-function find_in_class(nm, method, hop,    j, p, i, r, nb, bs, b) {
+function find_in_class(nm, method, hop,    j, p, i, n, at, nb, bs, b) {
   if (hop > 8) return
   for (j = 1; j <= nparts[nm]; j++) {
     p = part[nm, j]
     if (c_kind[p] == "interface") continue
-    r = c_rel[p]
-    for (i = c_lo[p] + 1; i <= c_hi[p]; i++)
-      if (d0[r, i] == c_inner[p] && is_decl(lines[r, i], method)) {
-        nhit++
-        hit_rel[nhit] = r
-        hit_line[nhit] = i
-      }
+    n = decl_lines(p, method, at)
+    for (i = 1; i <= n; i++) {
+      nhit++
+      hit_rel[nhit] = c_rel[p]
+      hit_line[nhit] = at[i]
+    }
   }
   if (nhit > 0) return
   for (j = 1; j <= nparts[nm]; j++) {
@@ -364,7 +369,6 @@ function resolve_call(rel, decl_line, at, parts, n, pre,    method, k, ty) {
   b_mech = ""
   b_file = ""
   b_line = ""
-  b_follow = 0
   ev_rel = rel
   tv_ev = "same"
   k = class_at(rel, decl_line)
@@ -407,13 +411,10 @@ function resolve_call(rel, decl_line, at, parts, n, pre,    method, k, ty) {
   }
   b_file = hit_rel[1]
   b_line = hit_line[1]
-  b_follow = 1
   b_res = (tv_ev == "inferred" || via_base) ? "inferred" : "statically-resolved"
 }
 
-function callee_has_call(rel, decl_line,    saved_lo, saved_hi, i, line, found) {
-  saved_lo = body_lo
-  saved_hi = body_hi
+function callee_has_call(rel, decl_line,    i, line, found) {
   found = 0
   if (find_body(rel, decl_line))
     for (i = body_lo; i <= body_hi && !found; i++) {
@@ -423,8 +424,6 @@ function callee_has_call(rel, decl_line,    saved_lo, saved_hi, i, line, found) 
       sub(/\/\/.*/, "", line)
       found = (line ~ /(await[[:space:]]+)?[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*(<[^>]*>)?[[:space:]]*\(/)
     }
-  body_lo = saved_lo
-  body_hi = saved_hi
   return found
 }
 
@@ -443,7 +442,7 @@ function add_hop(from_role, to_role, call, file, line, callee_file, callee_line,
   h_hand[nhops] = handoff
 }
 
-function walk(rel, decl_line, depth,    from_role, i, lo, hi, line, work, chunk, pre, method, n, parts, typearg, is_await, sync, resolution, mechanism, handoff, to_role, cfile, cline, follow) {
+function walk(rel, decl_line, depth,    from_role, i, lo, hi, line, work, chunk, pre, method, n, parts, typearg, is_await, sync, resolution, mechanism, handoff, to_role, cfile, cline) {
   if (seen[rel, decl_line]) return
   seen[rel, decl_line] = 1
   if (!find_body(rel, decl_line)) return
@@ -480,7 +479,6 @@ function walk(rel, decl_line, depth,    from_role, i, lo, hi, line, work, chunk,
       to_role = "unresolved"
       cfile = ""
       cline = ""
-      follow = 0
       if (method == "Publish" || method == "Send") {
         handoff = "yes"
         to_role = "external"
@@ -497,15 +495,14 @@ function walk(rel, decl_line, depth,    from_role, i, lo, hi, line, work, chunk,
         resolve_call(rel, decl_line, i, parts, n, pre)
         resolution = b_res
         mechanism = b_mech
-        if (b_follow) {
+        if (b_file != "") {
           cfile = b_file
           cline = b_line
           to_role = role_of(cfile)
-          follow = 1
         }
       }
       add_hop(from_role, to_role, (typearg != "" ? method "<" typearg ">" : method), rel, i, cfile, cline, sync, resolution, mechanism, handoff)
-      if (follow && cfile != "") {
+      if (cfile != "") {
         if (depth < depth_limit) walk(cfile, cline + 0, depth + 1)
         else if (callee_has_call(cfile, cline + 0)) truncated = 1
       }
@@ -557,8 +554,8 @@ END {
     for (j = 1; j <= nparts[dp[n - 1]]; j++) {
       p = part[dp[n - 1], j]
       if (c_kind[p] == "interface") continue
-      for (i = c_lo[p] + 1; i <= c_hi[p]; i++)
-        if (d0[c_rel[p], i] == c_inner[p] && is_decl(lines[c_rel[p], i], dp[n])) add_entry(c_rel[p], i, i)
+      m = decl_lines(p, dp[n], decl_at)
+      for (i = 1; i <= m; i++) add_entry(c_rel[p], decl_at[i], decl_at[i])
     }
   } else {
     for (f = 1; f <= nfiles; f++) {

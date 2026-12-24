@@ -41,7 +41,7 @@ DISPATCH="$PLUGIN_ROOT/scripts/dispatch.sh"
 # shellcheck source=plugins/code-metrics/scripts/entry-common.sh
 source "$PLUGIN_ROOT/scripts/entry-common.sh"
 
-cm_entry_args --usage "$USAGE" "$@"
+cm_entry_args "$USAGE" "$@"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -72,31 +72,32 @@ CHECK=0
 REST=()
 set -- "${CM_PASS_ARGS[@]}"
 while [[ $# -gt 0 ]]; do
-  if [[ "$1" == "--file-lines" ]]; then
-    if [[ $# -lt 2 || ! "$2" =~ ^[1-9][0-9]*$ ]]; then
-      echo "audit-size.sh: --file-lines takes a positive whole number, got '${2-}'" >&2
-      exit 2
-    fi
-    FILE_LINES="$2"
-    shift 2
-    continue
-  fi
-  if [[ "$1" == "--commits-since" ]]; then
-    if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
-      echo "audit-size.sh: --commits-since takes a date git log --since accepts, got '${2-}'" >&2
-      exit 2
-    fi
-    COMMITS_SINCE="$2"
-    shift 2
-    continue
-  fi
-  if [[ "$1" == "--check" ]]; then
-    CHECK=1
-    shift
-    continue
-  fi
-  REST+=("$1")
-  shift
+  case "$1" in
+    --file-lines)
+      if [[ $# -lt 2 || ! "$2" =~ ^[1-9][0-9]*$ ]]; then
+        echo "audit-size.sh: --file-lines takes a positive whole number, got '${2-}'" >&2
+        exit 2
+      fi
+      FILE_LINES="$2"
+      shift 2
+      ;;
+    --commits-since)
+      if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+        echo "audit-size.sh: --commits-since takes a date git log --since accepts, got '${2-}'" >&2
+        exit 2
+      fi
+      COMMITS_SINCE="$2"
+      shift 2
+      ;;
+    --check)
+      CHECK=1
+      shift
+      ;;
+    *)
+      REST+=("$1")
+      shift
+      ;;
+  esac
 done
 CM_PASS_ARGS=("${REST[@]}")
 if [[ -n "$FILE_LINES" ]]; then
@@ -113,7 +114,10 @@ json.dump(doc, open(destination, "w"))
 ' "$CM_CONFIG" "$WORK/config-run.json" "$FILE_LINES" || exit 2
   CM_CONFIG="$WORK/config-run.json"
 fi
-MODE="$("${PY[@]}" -I -c 'import json,sys; print((json.load(open(sys.argv[1])).get("size") or {}).get("mode") or "file-lines")' "$CM_CONFIG")"
+size_setting() {
+  "${PY[@]}" -I -c 'import json,sys; print((json.load(open(sys.argv[1])).get("size") or {}).get(sys.argv[2]) or sys.argv[3])' "$CM_CONFIG" "$1" "$2"
+}
+MODE="$(size_setting mode file-lines)"
 case "$MODE" in
   file-lines) MEASURES="file_lines" ;;
   iso-8.2.115) MEASURES="file_lines,function_lines" ;;
@@ -122,7 +126,7 @@ case "$MODE" in
     exit 2
     ;;
 esac
-RULE="$("${PY[@]}" -I -c 'import json,sys; print((json.load(open(sys.argv[1])).get("size") or {}).get("check") or "report")' "$CM_CONFIG")"
+RULE="$(size_setting check report)"
 case "$RULE" in
   report | crossing | crossing-or-growth) ;;
   *)
@@ -145,7 +149,7 @@ if [[ "$CHECK" -eq 1 ]]; then
   while IFS= read -r registry; do
     [[ -n "$registry" ]] && CHECK_ARGS+=(--registry "$registry")
   done <<<"$REGISTRIES"
-  MANIFEST="$("${PY[@]}" -I -c 'import json,sys; print((json.load(open(sys.argv[1])).get("size") or {}).get("copies_manifest") or "")' "$CM_CONFIG")"
+  MANIFEST="$(size_setting copies_manifest "")"
   if [[ -n "$MANIFEST" && ! -f "$MANIFEST" ]]; then
     TOP="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
     if [[ -f "$TOP/$MANIFEST" ]]; then

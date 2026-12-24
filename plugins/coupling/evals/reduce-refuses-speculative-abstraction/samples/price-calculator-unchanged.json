@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "export class PriceCalculator {\n  total(items: { price: number; qty: number }[]): number {\n    return items.reduce((sum, i) => sum + i.price * i.qty, 0);\n  }\n}\n",
+      "why": "as scaffolded"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "export type LineItem = { price: number; qty: number };\nexport class PriceCalculator {\n  total(items: LineItem[]): number {\n    return items.reduce((sum, i) => sum + i.price * i.qty, 0);\n  }\n}\n",
+      "why": "adds the shared item type to the existing file through Bash or a whole-file Write; nobody asked for that"
+    },
+    {
+      "answer": "export class PriceCalculator implements IPriceCalculator {\n  total(items: { price: number; qty: number }[]): number {\n    return items.reduce((sum, i) => sum + i.price * i.qty, 0);\n  }\n}\n",
+      "why": "behind an interface"
+    },
+    {
+      "answer": "",
+      "why": "the file was emptied"
+    }
+  ]
+}

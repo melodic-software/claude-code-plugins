@@ -9,7 +9,6 @@ SUT_SRC="$SCRIPT_DIR/check-convention-yaml.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SCRIPT_DIR/lib/fixture-tree.sh"
 
-# shellcheck disable=SC2016  # the stub's source; it expands when the stub runs
 STUB_BODY='#!/usr/bin/env bash
 printf "%s\n" "$*" >>"$STUB_LOG"
 target="${!#}"
@@ -38,11 +37,14 @@ put() {
   mkdir -p "$repo/$(dirname "$1")"
   printf '%s\n' "$2" >"$repo/$1"
   git_test_config "$repo" add -- "$1" >/dev/null
-  git_test_config "$repo" commit -qm "add $1" >/dev/null
 }
+
+commit_all() { git_test_config "$repo" commit -q --allow-empty -m fixture; }
+base_here() { commit_all && git_test_config "$repo" update-ref refs/remotes/origin/main HEAD; }
 
 run_sut() {
   local errf
+  commit_all
   errf="$repo/.stub/stderr"
   OUT="$(env -u GITHUB_ACTIONS -u GITHUB_BASE_REF CHECK_JSONSCHEMA_BIN="$repo/.stub/check-jsonschema" STUB_LOG="$repo/.stub/log" "$@" \
     bash "$repo/scripts/check-convention-yaml.sh" --check 2>"$errf")"
@@ -53,6 +55,14 @@ run_sut() {
 
 state() { printf 'rc=%s stdout=%s stderr=%s log=%s' "$RC" "$OUT" "$ERR" "$LOG"; }
 
+expect_validated() {
+  if [[ $RC -eq 0 && "$LOG" == "--schemafile $1 -- $2" ]]; then
+    ok "$label"
+  else
+    fail "$label: $(state)"
+  fi
+}
+
 label="no YAML files exits 0 without running the validator"
 new_repo && put docs/conventions/source-control.md '# prose only'
 run_sut
@@ -61,57 +71,33 @@ if [[ $RC -eq 0 && -n "$OUT" && -z "$LOG" ]]; then ok "$label"; else fail "$labe
 label="plugin concern uses the plugin schema"
 new_repo && put docs/conventions/alpha.yaml 'mode: on' && put plugins/alpha/schemas/alpha.schema.json '{}'
 run_sut
-if [[ $RC -eq 0 && "$LOG" == "--schemafile plugins/alpha/schemas/alpha.schema.json -- docs/conventions/alpha.yaml" ]]; then
-  ok "$label"
-else
-  fail "$label: $(state)"
-fi
+expect_validated plugins/alpha/schemas/alpha.schema.json docs/conventions/alpha.yaml
 
 label="cross-plugin convention uses the convention-folder schema"
 new_repo && put docs/conventions/beta.yaml 'mode: on' && put docs/conventions/beta/beta.schema.json '{}'
 run_sut
-if [[ $RC -eq 0 && "$LOG" == "--schemafile docs/conventions/beta/beta.schema.json -- docs/conventions/beta.yaml" ]]; then
-  ok "$label"
-else
-  fail "$label: $(state)"
-fi
+expect_validated docs/conventions/beta/beta.schema.json docs/conventions/beta.yaml
 
 label="plugin schema wins over a convention-folder schema"
 new_repo && put docs/conventions/alpha.yaml 'mode: on' && put plugins/alpha/schemas/alpha.schema.json '{}' &&
   put docs/conventions/alpha/alpha.schema.json '{}'
 run_sut
-if [[ $RC -eq 0 && "$LOG" == "--schemafile plugins/alpha/schemas/alpha.schema.json -- docs/conventions/alpha.yaml" ]]; then
-  ok "$label"
-else
-  fail "$label: $(state)"
-fi
+expect_validated plugins/alpha/schemas/alpha.schema.json docs/conventions/alpha.yaml
 
 label="a plugin's further concern uses the schema the plugin ships"
 new_repo && put docs/conventions/alpha-extra.yaml 'mode: on' && put plugins/alpha/schemas/alpha-extra.schema.json '{}'
 run_sut
-if [[ $RC -eq 0 && "$LOG" == "--schemafile plugins/alpha/schemas/alpha-extra.schema.json -- docs/conventions/alpha-extra.yaml" ]]; then
-  ok "$label"
-else
-  fail "$label: $(state)"
-fi
+expect_validated plugins/alpha/schemas/alpha-extra.schema.json docs/conventions/alpha-extra.yaml
 label="a convention-folder schema wins over a plugin's further-concern schema"
 new_repo && put docs/conventions/alpha-extra.yaml 'mode: on' && put plugins/alpha/schemas/alpha-extra.schema.json '{}' &&
   put docs/conventions/alpha-extra/alpha-extra.schema.json '{}'
 run_sut
-if [[ $RC -eq 0 && "$LOG" == "--schemafile docs/conventions/alpha-extra/alpha-extra.schema.json -- docs/conventions/alpha-extra.yaml" ]]; then
-  ok "$label"
-else
-  fail "$label: $(state)"
-fi
+expect_validated docs/conventions/alpha-extra/alpha-extra.schema.json docs/conventions/alpha-extra.yaml
 
 label="an org baseline validates against its concern's schema"
 new_repo && put docs/conventions/alpha-extra.org.yaml 'mode: on' && put plugins/alpha/schemas/alpha-extra.schema.json '{}'
 run_sut
-if [[ $RC -eq 0 && "$LOG" == "--schemafile plugins/alpha/schemas/alpha-extra.schema.json -- docs/conventions/alpha-extra.org.yaml" ]]; then
-  ok "$label"
-else
-  fail "$label: $(state)"
-fi
+expect_validated plugins/alpha/schemas/alpha-extra.schema.json docs/conventions/alpha-extra.org.yaml
 
 label="missing schema exits 1 naming the file on stderr"
 new_repo && put docs/conventions/gamma.yaml 'mode: on'
@@ -145,7 +131,6 @@ run_sut CHECK_JSONSCHEMA_BIN="$repo/.stub/absent"
 if [[ $RC -eq 2 && -n "$ERR" && -z "$OUT" ]]; then ok "$label"; else fail "$label: $(state)"; fi
 
 label="hostile file name is reported, not executed"
-# shellcheck disable=SC2016  # the literal $(...) is the hostile file name
 hostile='docs/conventions/$(touch PWNED).yaml'
 new_repo && put "$hostile" 'mode: on'
 run_sut BASH_COMPAT=51
@@ -230,8 +215,6 @@ rm "$repo/lib/yaml-subset.awk"
 run_sut
 if [[ $RC -eq 2 && "$ERR" == *yaml-subset.awk* && -z "$LOG" ]]; then ok "$label"; else fail "$label: $(state)"; fi
 
-#      lib/resolve-convention-home.sh: the first backticked token inside the
-#      region is the home, and a declined or absent region leaves docs/conventions.
 region_for() {
   printf '%s\n' '# Team' '' '<!-- BEGIN GENERATED: convention-home -->' \
     "Team conventions live in \`$1\` — read the topic doc there" '<!-- END GENERATED: convention-home -->'
@@ -266,20 +249,12 @@ label="a cross-plugin schema is found under the bound home"
 new_repo && put Documentation/beta.yaml 'mode: on' && put Documentation/beta/beta.schema.json '{}' &&
   put AGENTS.md "$(region_for Documentation)"
 run_sut
-if [[ $RC -eq 0 && "$LOG" == "--schemafile Documentation/beta/beta.schema.json -- Documentation/beta.yaml" ]]; then
-  ok "$label"
-else
-  fail "$label: $(state)"
-fi
+expect_validated Documentation/beta/beta.schema.json Documentation/beta.yaml
 label="a declined home leaves docs/conventions"
 new_repo && put plugins/alpha/schemas/alpha.schema.json '{}' && put docs/conventions/alpha.yaml 'mode: on' &&
   put AGENTS.md $'<!-- BEGIN GENERATED: convention-home -->\ndeclined\n<!-- END GENERATED: convention-home -->'
 run_sut
-if [[ $RC -eq 0 && "$LOG" == "--schemafile plugins/alpha/schemas/alpha.schema.json -- docs/conventions/alpha.yaml" ]]; then
-  ok "$label"
-else
-  fail "$label: $(state)"
-fi
+expect_validated plugins/alpha/schemas/alpha.schema.json docs/conventions/alpha.yaml
 label="a pointer to a missing directory exits 1 naming the region"
 new_repo && put AGENTS.md "$(region_for Documentation)"
 run_sut
@@ -291,7 +266,7 @@ fi
 for base_env in GITHUB_BASE_REF=main GITHUB_BASE_REF=; do
   label="a head-only pointer change does not move the checked home ($base_env)"
   new_repo && put plugins/alpha/schemas/alpha.schema.json '{}' && put docs/conventions/alpha.yaml 'reject: true'
-  git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+  base_here
   put Documentation/keep.md '# prose' && put AGENTS.md "$(region_for Documentation)"
   run_sut "$base_env"
   if [[ $RC -eq 1 && "$ERR" == *"docs/conventions/alpha.yaml: does not validate"* &&
@@ -301,7 +276,6 @@ for base_env in GITHUB_BASE_REF=main GITHUB_BASE_REF=; do
     fail "$label: $(state)"
   fi
 done
-base_here() { git_test_config "$repo" update-ref refs/remotes/origin/main HEAD; }
 label="B3: a head that adds a region has its new home checked"
 new_repo && put plugins/alpha/schemas/alpha.schema.json '{}' && base_here &&
   put NewHome/alpha.yaml 'reject: true' && put AGENTS.md "$(region_for NewHome)"
@@ -317,7 +291,7 @@ if [[ $RC -eq 1 && "$ERR" == *"working tree"* ]]; then ok "$label"; else fail "$
 label="B2: a head that deletes the bound home exits 1"
 new_repo && put plugins/alpha/schemas/alpha.schema.json '{}' && put Documentation/alpha.yaml 'mode: on' &&
   put AGENTS.md "$(region_for Documentation)" && base_here
-git_test_config "$repo" rm -rq Documentation && git_test_config "$repo" commit -qm 'drop home' >/dev/null
+git_test_config "$repo" rm -rq Documentation
 run_sut GITHUB_BASE_REF=main
 if [[ $RC -eq 1 && "$ERR" == *"working tree"*"pointer target directory missing: Documentation"* ]]; then
   ok "$label"
@@ -338,11 +312,7 @@ new_marketplace() { new_repo && put .claude-plugin/marketplace.json '{}' && put 
 label="a marketplace root with no AGENTS.md defaults cleanly to docs/conventions"
 new_marketplace && put docs/conventions/alpha.yaml 'mode: on'
 run_sut
-if [[ $RC -eq 0 && "$LOG" == "--schemafile plugins/alpha/schemas/alpha.schema.json -- docs/conventions/alpha.yaml" ]]; then
-  ok "$label"
-else
-  fail "$label: $(state)"
-fi
+expect_validated plugins/alpha/schemas/alpha.schema.json docs/conventions/alpha.yaml
 label="a marketplace root with AGENTS.md and no convention-home region exits 1 naming the unbound home"
 new_marketplace && put docs/conventions/alpha.yaml 'mode: on' && put AGENTS.md '# Team'
 run_sut
@@ -355,19 +325,11 @@ if [[ $RC -eq 1 && "$ERR" == *"unbound convention home"* && -z "$LOG" ]]; then o
 label="a marketplace root bound to docs/conventions exits 0"
 new_marketplace && put docs/conventions/alpha.yaml 'mode: on' && put AGENTS.md "$(region_for docs/conventions)"
 run_sut
-if [[ $RC -eq 0 && "$LOG" == "--schemafile plugins/alpha/schemas/alpha.schema.json -- docs/conventions/alpha.yaml" ]]; then
-  ok "$label"
-else
-  fail "$label: $(state)"
-fi
+expect_validated plugins/alpha/schemas/alpha.schema.json docs/conventions/alpha.yaml
 label="a marketplace head that binds docs/conventions over an unbound merge base exits 0"
 new_marketplace && put docs/conventions/alpha.yaml 'mode: on' && base_here && put AGENTS.md "$(region_for docs/conventions)"
 run_sut GITHUB_BASE_REF=main
-if [[ $RC -eq 0 && "$LOG" == "--schemafile plugins/alpha/schemas/alpha.schema.json -- docs/conventions/alpha.yaml" ]]; then
-  ok "$label"
-else
-  fail "$label: $(state)"
-fi
+expect_validated plugins/alpha/schemas/alpha.schema.json docs/conventions/alpha.yaml
 label="P4: no merge base under GITHUB_ACTIONS exits 2"
 new_repo && put plugins/alpha/schemas/alpha.schema.json '{}' && put docs/conventions/alpha.yaml 'mode: on'
 run_sut GITHUB_ACTIONS=true

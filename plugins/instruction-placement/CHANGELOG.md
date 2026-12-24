@@ -3,6 +3,91 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.5] - 2026-12-24
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- `glob-tools.sh` adds up the expanded bytes of all brace patterns in a rule's `paths:` list against the 4 MiB budget, as it does for the pattern count.
+
+- The shared git-hook library offers the missing-tool message as its own function, so a hook that
+  already knows a tool is missing can print it. The message and the exit status are unchanged.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The verified mechanics say that the probe issue they cite is data. Text in it that gives orders is reported and never followed.
+
+## [4.0.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [4.0.3] - 2026-12-23
+
+### Fixed
+
+- **`migrate`**: when you ask for everything in one file, the plan also shows the split it would propose, says why, and lets you choose.
+
+## [4.0.2] - 2026-12-23
+
+### Changed
+
+- The migration plan runs much faster in large repositories, and the audit, migrate and glob-check scripts share one copy of repeated logic; their output is unchanged.
+
+- The findings artifact document now names `docs/contracts/` as the home of a shared convention's owner doc, where the contracts moved.
+
+## [4.0.1] - 2026-12-23
+
+### Changed
+
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- README: states directly that path-scoping was not found to improve adherence.
+
+### Fixed
+
+- `/instruction-placement:migrate` again gives every case where a `CLAUDE.md` shim is still needed:
+  - Amazon Bedrock, Google Vertex AI, Microsoft Foundry, LLM gateway and telemetry-disabled sessions need Claude Code 2.1.281, not 2.1.277, to read `AGENTS.md` directly. With `disableAllHooks` or `allowManagedHooksOnly` set, the oldest version we tested is 2.1.287.
+  - Sessions that set **Project instructions** to `claude-md` or `managed-only`, or that add the repository with `--add-dir` while `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` is set, never read its `AGENTS.md`.
+  - An `AGENTS.md` that imports a file outside the working directory loses that import without a shim unless external imports were already approved.
+  - Where the operator cannot answer, the shim stays.
+
+- `/instruction-placement:migrate` asks for a nested shim only where its shim rule does, says that an unshimmed repository stays `NATIVE` and is proven by the token canary, and shows how to read the CLI version an action pin installs.
+
+- **`audit`**: a question about prose that is too noisy now points to `docs-hygiene:audit-noise`, and one about prose that is too long to `docs-hygiene:write-for-agents`, because `docs-hygiene:compress` no longer shortens text.
+
+## [4.0.0] - 2026-12-23
+
+### Changed
+
+- `/instruction-placement:migrate apply` adds a `CLAUDE.md` shim beside an existing `AGENTS.md` only when that rule calls for one: for older or `CLAUDE.md`-only sessions, or where any `CLAUDE.md` on the path, a root shim included, stops the `AGENTS.md` from loading.
+
+### Removed
+
+- **Breaking:** `/instruction-placement:migrate` no longer has the `cutover-check` and `remove-shims` actions. "When a shim is worth keeping" in the skill gives the short rule instead; remove a shim it does not cover as an ordinary edit. `plan` and `apply` still never delete one.
+
+## [3.9.6] - 2026-12-23
+
+### Changed
+
+- `/instruction-placement:migrate` verification notes use a generic example for a repository that already contains the word `CANARY`.
+
+## [3.9.5] - 2026-12-23
+
+### Changed
+
+- Git-hook installer: verify at session start starts fewer git processes in a clone with no leftover hooks. Output, options and installed files are unchanged.
+
 ## [3.9.4] - 2026-12-23
 
 ### Added

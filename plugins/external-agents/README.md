@@ -8,18 +8,13 @@ It replaces OpenAI's `codex@openai-codex` plugin
 ([openai/codex-plugin-cc](https://github.com/openai/codex-plugin-cc), read as the upstream source;
 none of its text or code is copied).
 
-## Status
-
-In progress: `run`, `review`, `status`, `result`, `cancel`, `update`, `models` and `usage` work, and
-`/external-agents:codex` and `/external-agents:antigravity` drive them.
-
 ## Surface
 
 - **`external-agents`**, on the Bash `PATH` while the plugin is enabled: `run`, `review`, `status`,
   `result`, `cancel`, `update`, `models` and `usage`. `review:council` calls
   `external-agents review <product>` and `/multi-agent:route` calls `external-agents models <product>`
-  and `external-agents usage <product>`; nothing outside this plugin reads its install path, its
-  scripts or its cache files.
+  and, through its `delegate` script, `external-agents run <product>`; nothing outside this plugin
+  reads its install path, its scripts or its cache files.
 - **`/external-agents:codex`**: hands a task, an investigation or a review to Codex
   as a background job, and reads back, resumes or cancels its jobs.
 - **`/external-agents:antigravity`**: the same for Google's Antigravity CLI (`agy`). agy runs
@@ -105,7 +100,7 @@ output), and `2` for an unknown product.
 gitignored), `<home>` being the repository's convention home, by default `docs/conventions`. Keys
 are in [`schemas/external-agents.schema.json`](schemas/external-agents.schema.json); layers and
 precedence are in the
-[config-cascade contract](../../docs/contracts/config-cascade/README.md). An unset model, effort or
+[config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md). An unset model, effort or
 profile leaves the CLI's own configuration in charge.
 
 The task and investigate modes can also be set once per machine, for every repository, through the

@@ -12,22 +12,21 @@ import re
 import sys
 import unittest
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
-HERE = Path(__file__).resolve().parent
-SHARED = HERE.parent
-SCHEMA_DIR = SHARED / "schema"
-FIXTURES = HERE / "fixtures"
-SURFACE = SHARED.parent / "surface"
-OPTION_TABLE_DOC = SHARED.parent / "skills" / "interview" / "context" / "lane-shared.md"
-if str(SURFACE) not in sys.path:
+if str(SURFACE := Path(__file__).resolve().parents[2] / "surface") not in sys.path:
     sys.path.append(str(SURFACE))
 
-import schema  # noqa: E402
+import schema
 
-if str(SHARED) not in sys.path:
+if str(SHARED := Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(SHARED))
-import session  # noqa: E402
+
+import session
+
+SCHEMA_DIR = SHARED / "schema"
+FIXTURES = SHARED / "tests" / "fixtures"
+OPTION_TABLE_DOC = SHARED.parent / "skills" / "interview" / "context" / "lane-shared.md"
 
 STATE = schema.load("state", SCHEMA_DIR)
 OPS = schema.load("ops", SCHEMA_DIR)
@@ -40,6 +39,14 @@ def fixture(name):
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
+def state_error(state: dict[str, Any]):
+    return schema.first_error(state, STATE)
+
+
+def op_error(op: dict[str, Any]):
+    return schema.first_error({"ops": [op]}, OPS)
+
+
 def question_error(question):
     return schema.first_error(question, STATE["$defs"]["question"], "$", STATE)
 
@@ -48,10 +55,8 @@ def wire_error(body, shape):
     return schema.first_error(body, WIRE["$defs"][shape], "$", WIRE)
 
 
-def question(qid):
-    return copy.deepcopy(
-        next(q for q in fixture("state-full.json")["questions"] if q["id"] == qid)
-    )
+def question(qid: str) -> dict[str, Any]:
+    return next(q for q in fixture("state-full.json")["questions"] if q["id"] == qid)
 
 
 class TestSchemaDirectory(unittest.TestCase):
@@ -62,7 +67,7 @@ class TestSchemaDirectory(unittest.TestCase):
 
 class TestValidSamples(unittest.TestCase):
     def test_full_session_file_is_valid(self):
-        self.assertIsNone(schema.first_error(fixture("state-full.json"), STATE))
+        self.assertIsNone(state_error(fixture("state-full.json")))
 
     def test_every_event_kind_is_valid(self):
         events = fixture("state-full.json")["log"]["events"] + fixture("events-v1.json")
@@ -97,10 +102,6 @@ class TestValidSamples(unittest.TestCase):
 
 
 class TestOptionCounts(unittest.TestCase):
-    """lane-shared.md's format table, session.py OPTION_COUNTS, the ops input bounds and the
-    stored bounds state one option count per format: stored adds Something else, and on a multi
-    question None of these."""
-
     WORDS: ClassVar[dict[str, int]] = {
         "two": 2,
         "three": 3,
@@ -121,7 +122,7 @@ class TestOptionCounts(unittest.TestCase):
             rows[kind] = (self.WORDS[least], self.WORDS[most])
         return rows
 
-    def bounds(self, fmt):
+    def bounds(self, fmt: dict[str, Any]) -> dict[str, tuple[int, int]]:
         return {
             b["properties"]["kind"]["enum"][0]: (
                 b["properties"]["options"]["minItems"],
@@ -170,58 +171,51 @@ class TestRefusedShapes(unittest.TestCase):
         state["reactions"] = fixture("invalid-reaction-agree.json")
         self.assertIn(
             "'agree' is not one of ['thumbs', 'down', 'heart', 'idea']",
-            schema.first_error(state, STATE),
+            state_error(state),
         )
         state["reactions"]["Q5"]["p:aB3dE5fG7hJ9:computer"]["kL1mN3pQ5rS7"] = [
             "heart",
             "thumbs",
         ]
-        self.assertIsNone(schema.first_error(state, STATE))
+        self.assertIsNone(state_error(state))
 
     def test_a_reaction_held_as_one_value_not_a_list(self):
         state = fixture("state-full.json")
         state["reactions"]["Q5"]["p:aB3dE5fG7hJ9:computer"]["kL1mN3pQ5rS7"] = "thumbs"
-        self.assertIn("kL1mN3pQ5rS7", schema.first_error(state, STATE))
+        self.assertIn("kL1mN3pQ5rS7", state_error(state))
         state["reactions"]["Q5"]["p:aB3dE5fG7hJ9:computer"]["kL1mN3pQ5rS7"] = []
-        self.assertIn("needs at least 1 items", schema.first_error(state, STATE))
+        self.assertIn("needs at least 1 items", state_error(state))
 
     def test_result_needs_published(self):
         state = fixture("state-full.json")
         del state["results"]["Q1"][0]["published"]
-        self.assertIn("missing required 'published'", schema.first_error(state, STATE))
+        self.assertIn("missing required 'published'", state_error(state))
 
     def test_op_with_an_unknown_tag(self):
-        ops = copy.deepcopy(fixture("ops-handle.json"))
+        ops = fixture("ops-handle.json")
         ops["ops"].append({"op": "drop-session"})
         self.assertIn("$.ops[2]", schema.first_error(ops, OPS))
 
     def test_set_repo_op_and_the_sessions_repo_fields(self):
         sha = "0123456789abcdef0123456789abcdef01234567"
         self.assertIsNone(
-            schema.first_error(
-                {"ops": [{"op": "set-repo", "repo": "octo-org/demo", "commit": sha}]},
-                OPS,
-            )
+            op_error({"op": "set-repo", "repo": "octo-org/demo", "commit": sha})
         )
-        self.assertIsNone(
-            schema.first_error({"ops": [{"op": "set-repo", "repo": ""}]}, OPS)
+        self.assertIsNone(op_error({"op": "set-repo", "repo": ""}))
+        self.assertIn(
+            "$.ops[0]",
+            op_error({"op": "set-repo", "commit": sha}),
         )
         self.assertIn(
             "$.ops[0]",
-            schema.first_error({"ops": [{"op": "set-repo", "commit": sha}]}, OPS),
-        )
-        self.assertIn(
-            "$.ops[0]",
-            schema.first_error(
-                {"ops": [{"op": "set-repo", "repo": "a/b", "branch": "main"}]}, OPS
-            ),
+            op_error({"op": "set-repo", "repo": "a/b", "branch": "main"}),
         )
         state = fixture("state-full.json")
         self.assertNotIn("repo", state["session"])
         state["session"].update(repo="octo-org/demo", commit=sha)
-        self.assertIsNone(schema.first_error(state, STATE))
+        self.assertIsNone(state_error(state))
         state["session"]["branch"] = "main"
-        self.assertIn("unexpected property 'branch'", schema.first_error(state, STATE))
+        self.assertIn("unexpected property 'branch'", state_error(state))
 
     def test_question_input_keeps_the_question_rules(self):
         ops = fixture("ops-open-round.json")
@@ -230,8 +224,6 @@ class TestRefusedShapes(unittest.TestCase):
 
 
 class TestFormatsReactionsPresence(unittest.TestCase):
-    """The amendment's shapes (Reactions and formats; Presence), each with a sample and a refusal."""
-
     def test_down_is_a_reaction_and_the_digest_counts_all_four(self):
         state = fixture("state-full.json")
         self.assertEqual(
@@ -294,23 +286,23 @@ class TestFormatsReactionsPresence(unittest.TestCase):
 
     def test_a_disagreement_needs_a_reason_of_at_most_200_characters(self):
         state = fixture("state-full.json")
-        self.assertIsNone(schema.first_error(state, STATE))
+        self.assertIsNone(state_error(state))
         d = state["disagreements"]["Q8"][0]
         d["reason"] = "x" * 201
-        self.assertIn("allows at most 200 characters", schema.first_error(state, STATE))
+        self.assertIn("allows at most 200 characters", state_error(state))
         del d["reason"]
-        self.assertIn("missing required 'reason'", schema.first_error(state, STATE))
+        self.assertIn("missing required 'reason'", state_error(state))
 
     def test_prototype_tiers_is_an_optional_list_of_the_three_views(self):
         state = fixture("state-full.json")
         self.assertNotIn("prototypeTiers", state["session"]["settings"])
-        self.assertIsNone(schema.first_error(state, STATE))
+        self.assertIsNone(state_error(state))
         for ok in ([], ["screenshot"], ["screenshot", "snapshot", "live"]):
             state["session"]["settings"]["prototypeTiers"] = ok
-            self.assertIsNone(schema.first_error(state, STATE), ok)
+            self.assertIsNone(state_error(state), ok)
         for bad in (["video"], "live", ["screenshot", "snapshot", "live", "live"]):
             state["session"]["settings"]["prototypeTiers"] = bad
-            self.assertIsNotNone(schema.first_error(state, STATE), bad)
+            self.assertIsNotNone(state_error(state), bad)
 
     def test_a_variant_shows_shots_a_snapshot_or_an_earlier_asset_and_a_prototype_may_say_where_to_look(
         self,
@@ -319,6 +311,11 @@ class TestFormatsReactionsPresence(unittest.TestCase):
         self.assertNotIn("lookAt", q["format"])
         self.assertIsNone(question_error(q))
         v = {"id": "v-1", "label": "Flow"}
+        second = {**v, "id": "v-2", "asset": "0123456789abcdef.png"}
+
+        def proto(first: dict[str, Any], **fmt: str) -> dict[str, Any]:
+            return {"kind": "prototype", **fmt, "variants": [{**v, **first}, second]}
+
         for ok in (
             {"shots": ["0123456789abcdef.png"]},
             {
@@ -330,14 +327,7 @@ class TestFormatsReactionsPresence(unittest.TestCase):
             {"snapshot": "fedcba9876543210.html", "lookAt": "Step two."},
             {"asset": "fedcba9876543210.html"},
         ):
-            q["format"] = {
-                "kind": "prototype",
-                "lookAt": "The basket.",
-                "variants": [
-                    {**v, **ok},
-                    {**v, "id": "v-2", "asset": "0123456789abcdef.png"},
-                ],
-            }
+            q["format"] = proto(ok, lookAt="The basket.")
             self.assertIsNone(question_error(q), ok)
         for bad in (
             {},
@@ -349,28 +339,15 @@ class TestFormatsReactionsPresence(unittest.TestCase):
             {"live": {"id": "L1", "path": "/", "url": "https://a.example"}},
             {"snapshot": "fedcba9876543210.html", "lookAt": "x" * 201},
         ):
-            q["format"] = {
-                "kind": "prototype",
-                "variants": [
-                    {**v, **bad},
-                    {**v, "id": "v-2", "asset": "0123456789abcdef.png"},
-                ],
-            }
+            q["format"] = proto(bad)
             self.assertIn("$.format", question_error(q), bad)
-        q["format"] = {
-            "kind": "prototype",
-            "lookAt": "x" * 201,
-            "variants": [
-                {**v, "asset": "0123456789abcdef.png"},
-                {**v, "id": "v-2", "asset": "0123456789abcdef.png"},
-            ],
-        }
+        q["format"] = proto({"asset": "0123456789abcdef.png"}, lookAt="x" * 201)
         self.assertIn("$.format", question_error(q))
 
     def test_lives_is_an_optional_list_of_live_entries(self):
         state = fixture("state-full.json")
         self.assertNotIn("lives", state)
-        self.assertIsNone(schema.first_error(state, STATE))
+        self.assertIsNone(state_error(state))
         folder, port = (
             {"kind": "folder", "folder": "staging/r1/live"},
             {"kind": "port", "port": 5173},
@@ -423,7 +400,7 @@ class TestFormatsReactionsPresence(unittest.TestCase):
             },
         ]
         state["lives"] = oks
-        self.assertIsNone(schema.first_error(state, STATE))
+        self.assertIsNone(state_error(state))
         bads = [
             {
                 **entry,
@@ -447,14 +424,14 @@ class TestFormatsReactionsPresence(unittest.TestCase):
         ]
         for bad in bads:
             state["lives"] = [bad]
-            self.assertIsNotNone(schema.first_error(state, STATE), bad)
+            self.assertIsNotNone(state_error(state), bad)
 
     def test_add_live_takes_a_folder_or_a_port_and_never_a_url(self):
         for ok in (
             {"op": "add-live", "label": "App", "folder": "/data/staging/r1/live"},
             {"op": "add-live", "label": "App", "port": 5173, "note": "Vite."},
         ):
-            self.assertIsNone(schema.first_error({"ops": [ok]}, OPS), ok)
+            self.assertIsNone(op_error(ok), ok)
         for bad in (
             {"op": "add-live", "label": "App"},
             {"op": "add-live", "label": "App", "folder": "/x", "port": 5173},
@@ -462,7 +439,7 @@ class TestFormatsReactionsPresence(unittest.TestCase):
             {"op": "add-live", "folder": "/x"},
             {"op": "add-live", "label": "App", "port": 0},
         ):
-            self.assertIsNotNone(schema.first_error({"ops": [bad]}, OPS), bad)
+            self.assertIsNotNone(op_error(bad), bad)
 
     def test_a_guests_live_entry_carries_a_url_only_while_it_runs(self):
         for ok in (
@@ -496,7 +473,7 @@ class TestFormatsReactionsPresence(unittest.TestCase):
     def test_a_file_from_before_disagreements_is_still_valid(self):
         state = fixture("state-full.json")
         del state["disagreements"]
-        self.assertIsNone(schema.first_error(state, STATE))
+        self.assertIsNone(state_error(state))
 
     def test_a_report_holds_text_its_page_context_and_a_status_of_open_seen_or_resolved(
         self,
@@ -520,14 +497,14 @@ class TestFormatsReactionsPresence(unittest.TestCase):
             }
         }
         state["session"]["seq"]["F"] = 1
-        self.assertIsNone(schema.first_error(state, STATE))
+        self.assertIsNone(state_error(state))
         more = copy.deepcopy(state)
         more["reports"]["F1"]["moreImages"] = [
             "reports/F1-p2.png",
             "reports/F1-p3.jpg",
             "reports/F1-p4.webp",
         ]
-        self.assertIsNone(schema.first_error(more, STATE))
+        self.assertIsNone(state_error(more))
         for bad, want in (
             (lambda r: r.update(status="closed"), "'closed' is not one of"),
             (lambda r: r["ctx"].update(answer="x"), "'answer'"),
@@ -543,7 +520,7 @@ class TestFormatsReactionsPresence(unittest.TestCase):
             with self.subTest(want=want):
                 broken = copy.deepcopy(state)
                 bad(broken["reports"]["F1"])
-                self.assertIn(want, schema.first_error(broken, STATE) or "")
+                self.assertIn(want, state_error(broken) or "")
 
     def test_heartbeat_samples_are_valid_and_their_fields_typed(self):
         for body in fixture("wire-heartbeat.json"):

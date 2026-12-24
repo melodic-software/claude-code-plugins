@@ -228,8 +228,16 @@ prints `verdict: INVALID` for these runs unless it runs with `--count-unread-den
 compare and dispatched suite passes pass: the gate then applies this rule itself, warns, and lists
 each counted call on its verdict line. It counts a run only when it can prove no grader reads any
 of its denied calls: each grader is a `tool_used` or `tool_order` grader naming other tools alone,
-a `regex` or `llm` grader aimed at `last_message` (the default), or a `file_exists` grader beside a
-read-only call; a grader whose settings it cannot read reads them all. Without the flag this rule is how a report
+a `tool_used` grader naming the call's tool whose `input_match` does not match the call's input,
+with any `min` or `max`, a `regex` or `llm` grader aimed at `last_message` (the default), or a
+`file_exists` grader beside a read-only call; a grader whose settings it cannot read reads them all.
+An `input_match` proves nothing, so the run stays INVALID, when Python cannot compile it or may read
+it differently from JavaScript (a backreference, an octal escape, a named or inline-flag group,
+`\A`, `\Z`, a possessive quantifier, `{,n}`, `[]`, `[^]`, a class opening with `]`, non-ASCII
+text), when only `graders/<name>.md` holds it, or when the call's recorded input is missing, cut,
+not ASCII, or differs between its `tool_use` and `permission_denials` copies. A match on the call's
+plain text (newlines, quotes and backslashes resolved) also keeps it INVALID, since the JSON text
+hides a second line's `git push` from `\bgit`. Without the flag this rule is how a report
 reads that verdict, and it overrides the FAIL rules in [Denials](#denials), the plugin-directory FAIL included, for such
 a call.
 
@@ -344,7 +352,8 @@ without-run lost its judge to the ceiling: `scoreWithout` and `delta` were both 
   - **Pointer**: when a run's `error` is non-null, fetch
     [JSON result](https://code.claude.com/docs/en/plugin-evals#json-result) live for which errored
     runs are still graded.
-- `aborted` appears when a mock's `expect:` or `abort_when` stopped the run, carrying `server`,
+- `aborted` appears when a mock stopped the run
+  ([causes](https://code.claude.com/docs/en/plugin-evals#json-result)), carrying `server`,
   `tool`, and `reason`. It scores 0 while `error` stays `null`.
 - `skippedPaidGraders: true` means the cost ceiling skipped this run's judge calls. The skipped
   graders are still scored, as failures, so the arm is depressed rather than obviously broken.
@@ -352,6 +361,9 @@ without-run lost its judge to the ceiling: `scoreWithout` and `delta` were both 
   `--keep-temp`. Decide on that flag before the run.
 - **No field records the model that ran the case.** Pin `--model` and `--judge-model` and record the
   invocation yourself if a trend needs to know.
+  The file keeps the two names that the flags gave, in `suite.modelOverride` and `suite.judgeModel`;
+  without `--model`, `modelOverride` is missing or `null`. The model that answered is only in the
+  traces, and `run-validity.py` checks it against a name that is a full ID.
 
 ## Per-grader fields
 
@@ -424,6 +436,8 @@ be read or an argument was malformed.
 | `delta ...` and `verdict: the interval excludes 0` | Report the delta with its interval |
 | `<arm>-arm pass count ...` | Cases at or above the threshold, with the chosen interval. Only this line follows `--interval-method` |
 | `judge agreement: ...` | A grader with split runs needs its `explanation` and `evidence` read before its verdict is trusted |
+| `compare verdict: not comparable: ...` | The two results ran on different models or judges, or one does not name them, so no comparison is computed. Run both on one model and one judge, each pinned with a full ID |
+| `note: the Claude Code version differs ...` | A new version can change the tools and the default effort. Name it beside any change in score |
 | `the result file holds no judge votes ...` | Agreement is unknown, not perfect |
 
 Why score intervals stay normal while the pass count follows the setting:

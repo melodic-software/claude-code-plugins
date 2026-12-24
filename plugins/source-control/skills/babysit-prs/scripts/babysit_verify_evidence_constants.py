@@ -1,5 +1,3 @@
-"""Constants, artifact name grammar, refusal codes, and GraphQL queries for verifier evidence."""
-
 from __future__ import annotations
 
 import importlib
@@ -22,7 +20,7 @@ WORKFLOW_PATH = ".github/workflows/pr-verify.yml"
 CHECKS_WORKFLOW = "pr-require-checks.yml"
 DRAFT_STEP = "Note a draft"
 TRUSTED_ACTORS_PATH = ".github/standards/trusted-actors/trusted-actors.json"
-TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105 -- environment variable name, not a secret
+TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105  # false-positive: the name of a variable
 LISTING_ENV = "BABYSIT_VERIFY_LISTING"
 NO_INCREMENTAL_WAITS_ENV = "BABYSIT_VERIFY_NO_INCREMENTAL_WAITS"
 HEAD_REFS_ENV = "BABYSIT_VERIFY_HEAD_REFS"
@@ -53,7 +51,6 @@ HEAD_REF_DIGEST_HEX = 16
 
 
 def named_issues(match: re.Match[str]) -> frozenset[int]:
-    """The issue numbers a `NAME_RE` match names; none for an older name."""
     return frozenset(int(n) for n in match[5].split(".")) if match[5] else frozenset()
 
 
@@ -62,9 +59,6 @@ FAIL_PREFIX_RE = re.compile(r"pr-verify-([0-9]+)-([0-9a-f]{40})-fail")
 
 
 def verdict_name(name: str) -> re.Match[str] | None:
-    """`NAME_RE`'s full match of `name`, when it is at most `NAME_MAX` long
-    and its issues, if any, are ascending and each listed once; else None,
-    as for any other name."""
     match = NAME_RE.fullmatch(name) if len(name) <= NAME_MAX else None
     if match is None or not match[5]:
         return match
@@ -108,22 +102,15 @@ INCREMENTAL_READS = 1 + len(INCREMENTAL_WAITS)
 
 
 def no_incremental_waits() -> bool:
-    """Whether `NO_INCREMENTAL_WAITS_ENV` is `1`: one incremental read, and a
-    miss lists every page at once, with no `INCREMENTAL_WAITS`."""
     return _ve().os.environ.get(NO_INCREMENTAL_WAITS_ENV) == "1"
 
 
 LISTING_MISS_PREFIX = "babysit-listing-miss"
-LATE_PASS_PREFIX = "babysit-late-pass"  # noqa: S105 -- artifact prefix, not a password
+LATE_PASS_PREFIX = "babysit-late-pass"  # noqa: S105  # false-positive: an artifact name prefix
 
 
 class _CountMissed:
-    """`Reader._incremental`'s answer when its pages read whole but do not
-    hold the live count: `COUNT_MISSED` (fewer), the one case read again on
-    the same base, or `COUNT_OVER` (more, a top-up's over-count left short,
-    or an incremental count left short once the near-expiry caps cannot
-    cover another read), which goes to the whole listings, since no wait
-    removes an entry GitHub no longer counts."""
+    pass
 
 
 COUNT_MISSED = _CountMissed()
@@ -133,9 +120,6 @@ OVERCOUNT_FALLBACK_SUFFIX = ".overcount-fallback"
 
 
 def _overcount_refusal(outcome: str) -> str:
-    """A later Reader's refusal once the job's over-count whole listing was
-    taken, starting with `DEADLINE_UNREADABLE` when that listing ran out of a
-    caller's time, so verify-cap.mjs skips the round as it did for that one."""
     refusal = (
         "repository artifacts: the pages held more than GitHub's live "
         "artifact count, and this job already took its whole listing for that"
@@ -252,11 +236,6 @@ MAIN_RED_TITLE = "Restore the failing required checks on main"
 MAIN_RED_MARKER_RE = re.compile(
     r"<!-- automation-console key=incident:main-red fp=[0-9a-f]{16} -->"
 )
-PIN_PREFIX = "**Last audited upstream state:**"
-PIN_MARKER_RE = re.compile(
-    r"\*\*Last audited upstream state:\*\* `([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@[0-9a-f]{40}`"
-)
-UPSTREAM_PAGE_RE = re.compile(r"docs/upstream/(?:[^/]+/)*[^/]+\.md")
 COMPARE_FILES_CAP = 300
 REFINE_MARKER = "<!-- intake-triage refinement -->"
 SPLIT_CHILD_MARKER = "<!-- intake-triage size-split child -->"
@@ -282,9 +261,7 @@ BRIEFED_ISSUE_QUERY = (
     "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){"
     "issue(number:$n){title body author{...actor} "
     "labels(first:100){totalCount nodes{name}} "
-    "comments(first:100){totalCount pageInfo{hasNextPage endCursor} "
-    "nodes{databaseId createdAt updatedAt lastEditedAt body author{...actor} "
-    "editor{...actor}}}}}}"
+    f"comments(first:100){{{COMMENT_FIELDS}}}}}}}}}"
     f"{ACTOR_FRAGMENT}"
 )
 ADMISSION_RECORD_MARKER = "<!-- issue-admission-record -->"
@@ -412,8 +389,6 @@ __all__ = [
     "PASSES",
     "PASS_RECORD_WAITS",
     "PATCH_CAP_STOP_LINE",
-    "PIN_MARKER_RE",
-    "PIN_PREFIX",
     "PULL_ENV",
     "QUEUE_READS",
     "RECURRING_SCHEDULE_PATH",
@@ -441,7 +416,6 @@ __all__ = [
     "UNREADABLE",
     "UNTRUSTED_PROVENANCE_LABEL",
     "UNTRUSTED_SPEC",
-    "UPSTREAM_PAGE_RE",
     "VENDORED_REPORT_PATH",
     "VENDORED_ROW_ID_RE",
     "VENDORED_ROW_RE",
@@ -454,6 +428,7 @@ __all__ = [
     "WORKFLOW_PATH",
     "_CountMissed",
     "_overcount_refusal",
+    "_ve",
     "named_issues",
     "no_incremental_waits",
     "verdict_name",

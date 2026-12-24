@@ -283,8 +283,8 @@ It turns the material into a slide deck when the request is for slides rather th
 - **Prefer a stable mermaid family** on an Artifact page, or verify a
   newer one before relying on it. The catalog's
   [Mermaid diagram families](context/decision-matrix.md#mermaid-diagram-families)
-  lists the stable set, and Step 3's Page constraints pointer
-  says what a page may load.
+  lists the stable set; [rich-page.md](context/rich-page.md)
+  links what a page may load.
 
 ## Boundary
 
@@ -338,7 +338,6 @@ the pointers in the catalog spoke's design canvas section
 ([context/decision-matrix.md](context/decision-matrix.md#design-canvas-bundled-design-skill-presence-gated-preview)),
 which owns the remaining surface facts.
 
-- **Pointer**: probe: the `design` records in `docs/native-surfaces/records.json`.
 - **As of**: 2026-09-29
 - **Recheck trigger**: a release makes the `design` registration model-invocable, changes its
   description (the identity string the offer quotes), changes its gating, or splits or merges its

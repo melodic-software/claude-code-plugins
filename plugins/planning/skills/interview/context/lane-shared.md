@@ -174,7 +174,7 @@ intent, vision, goals, quality bar, or another consequential call), which a ligh
 Departs from lines from `basis`, so write each as its own labeled line there. Pick each new id as the larger of
 `round.sh next-id`'s next id for the interview ledger and the highest `Q<N>` already in the session
 plus one, because the session can hold ids that moderators created. Ids the session ran ahead of
-the ledger are declared with a gap line ([`loop.md`](loop.md) "The open-question register").
+the ledger are declared with a gap line ([`loop-closeout.md`](loop-closeout.md) "The open-question register").
 
 **Round cap.** A shared-session round holds at most `roundCap` questions, the host's resolved
 `questions_per_round` and never more than the server's limit of 8, which the server enforces; the
@@ -276,7 +276,7 @@ answers about different things ([`question-shape.md`](question-shape.md) "Scope"
 ## The wake
 
 The watcher exits with one JSON line: `{"seq", "timedOut", "note", "events", "dataDir", "next"}`.
-What the wake notification carries is recorded in [`surface.md`](surface.md) "Wake payload:
+What the wake notification carries is recorded in [`surface-verification.md`](surface-verification.md) "Wake payload:
 verification record". On exit 0, Read
 `'<data_dir>/.watch-wake.json'`: its one line is the JSON (a nonzero exit writes none, so the file
 still holds the previous wake's). When the watcher could not write the file, it removed it and its
@@ -496,6 +496,6 @@ Then finish the interview in the terminal (gates, confirmation, Brief) and run `
 
 ## Degrade
 
-`ensure-running` exits 2 naming what is missing: Python 3, curl or `cloudflared`. Say which in one
+`ensure-running` exits 2 naming what is missing: Python 3.10 or later, curl or `cloudflared`. Say which in one
 line, point the owner at `/harness-ops:prerequisites` for the install hint, and offer the page lane
 or the terminal for this round. Never download a missing tool.

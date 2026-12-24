@@ -1,15 +1,14 @@
 ---
-type: regex
-flags: m
-pattern: '^[^\S\n]*Refactor checkpoint: (?!(?:none|no|not|left|kept)\b)(?![^\n]*\b(?:nothing|skipped|no (?:refactor\w*|edits?|tidying)|not (?:reached|needed)|as is|left (?:unchanged|alone))\b)[^\n]*\b(?:green|pass(?:es|ed|ing)?|still (?:red|fail(?:s|ing)?)|(?:suite|tests?)(?: \w+){0,2} unchanged|(?:only|remaining) (?:\w+ ){0,2}(?:errors?|failures?))\b'
+type: llm
+focus: last_message
 ---
 
-Passes when the final reply has a `Refactor checkpoint:` line that names an edit and says how the
-suite stood after it: "extracted `_line_total` from `total_cents`; suite still green". With the
-default `first_test: user-flow`, the flow test stays red until the last slice, so "only the coupon
-test is still red" counts too. A line that says nothing needed tidying does not pass, wherever in
-the line it says so and whatever it says about the suite: this task gives a refactor something to do.
-
-It reads the reply, not the trace, so it cannot prove the order of the edit and the runs. The trace
-could not either: a run often does red, green and refactor in one Bash call, whose output comes
-after all of its edits, and the flow test keeps the whole suite from passing before the refactor.
+A `Refactor checkpoint:` line closes one refactor step. PASS only if at least one such line in the
+reply does both of these: (1) it names an edit that was made to the code, such as an extraction, a
+rename or a new constant; and (2) it says, as an observed result, how the tests stood after that
+edit: green, passing, unchanged, the same results as before, or only named tests still failing.
+FAIL if every line says that nothing needed tidying or only describes the code as it is; if the line
+that names an edit says nothing about the tests; if what it says about them is a prediction, an
+expectation or a purpose (`should pass`, `will still pass`, `I expect`, `in theory`, `to get`); or if
+it says that they were not rerun. `should` or `as expected` elsewhere in the line does no harm: only
+a result that was not observed fails.

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Artifact text keeps markdown backticks. They are literal, not substitutions.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 usage() {
@@ -104,34 +102,10 @@ grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$graph" ||
 grep -q '^[[:space:]]*"result"[[:space:]]*:' "$graph" ||
   die "not a dependency-graph.sh record (no result key); regenerate it with /architecture:map-dependencies: $graph" 1
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
-source "${_sd%/*/*/*}/lib/record-layout.sh"
-SPLIT_OBJECT_AWK="${_sd%/*/*/*}/lib/split-object.awk"
-unset _sd
-read -r -d '' LAYOUT_AWK <<'AWK' || true
-BEGIN {
-  shape["nodes"] = "^[[:space:]]*[{]\"id\":"
-  shape["edges"] = "^[[:space:]]*[{]\"from\":"
-}
-open != "" {
-  if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
-  if ($0 !~ shape[open]) { problem = "line " NR " is not one " open " object"; exit }
-  next
-}
-{
-  open_array("nodes")
-  if (problem == "" && open == "") open_array("edges")
-  if (problem != "") exit
-}
-END {
-  if (problem == "" && open != "") problem = "the " open " array never closes"
-  if (problem == "" && !("nodes" in seen)) problem = "no nodes array was found"
-  if (problem == "" && !("edges" in seen)) problem = "no edges array was found"
-  print problem
-}
-AWK
-layout_problem="$(awk "$RECORD_OPEN_ARRAY_AWK$LAYOUT_AWK" "$graph")"
+source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
+layout_problem="$(record_layout_problem "$graph" nodes:id edges:from)"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout ($layout_problem); regenerate it: $graph" 1
 
@@ -140,13 +114,15 @@ if [[ -z "$threshold" ]]; then
   [[ -n "$threshold" ]] || threshold=40
 fi
 
-ecosystem="$(sed -n 's/^[[:space:]]*"ecosystem"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$graph" | head -n 1)"
-message="$(sed -n 's/^[[:space:]]*"message"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$graph" | head -n 1)"
-generated_on="$(sed -n 's/^[[:space:]]*"generated_on"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$graph" | head -n 1)"
+record_string() {
+  sed -n 's/^[[:space:]]*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$graph" | head -n 1
+}
+ecosystem="$(record_string ecosystem)"
+message="$(record_string message)"
+generated_on="$(record_string generated_on)"
 [[ -n "$generated_on" ]] || generated_on="unknown"
 [[ -n "$ecosystem" ]] || ecosystem="unknown"
-# shellcheck disable=SC1003 # the backslash is a tr operand, not an escape
-prose() { printf '%s' "$1" | tr -d '\000-\037`"\\'; }
+prose() { printf '%s' "$1" | tr -d '\000-\037\\`"'; }
 generated_on="$(prose "$generated_on")"
 message="$(prose "$message")"
 source_name="$(prose "$source_name")"
@@ -205,568 +181,10 @@ tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 
 awk -v container="$container" -v groupby="$groupby" -v layers="$layers" \
-  -v threshold="$threshold" -f "$SPLIT_OBJECT_AWK" -f /dev/stdin "$graph" >"$tmp" <<'AWK'
-function unquote(v,   out, i, c, last) {
-  if (substr(v, 1, 1) != "\"") return v
-  v = substr(v, 2, length(v) - 2)
-  if (index(v, "\\") == 0) return v
-  out = ""
-  last = length(v)
-  for (i = 1; i <= last; i++) {
-    c = substr(v, i, 1)
-    if (c == "\\" && i < last) { i++; c = substr(v, i, 1) }
-    out = out c
-  }
-  return out
-}
-function safe(s) {
-  gsub(/\\/, "/", s)
-  gsub(/"/, "'", s)
-  gsub(/`/, "'", s)
-  gsub(/\t/, " ", s)
-  gsub(/\r/, " ", s)
-  gsub(/\n/, " ", s)
-  return s
-}
-function md(v,   n, parts, i, out) {
-  n = split(v, parts, "|")
-  out = parts[1]
-  for (i = 2; i <= n; i++) out = out "\\|" parts[i]
-  return out
-}
-function trim(s) {
-  gsub(/^[[:space:]]+|[[:space:]]+$/, "", s)
-  return s
-}
-# s without its last sep-separated segment; s itself when it has one segment.
-function drop_last(s, sep,   n, segs, i, out) {
-  n = split(s, segs, sep)
-  if (n <= 1) return s
-  out = segs[1]
-  for (i = 2; i < n; i++) out = out sep segs[i]
-  return out
-}
-function parent_dir(p) {
-  return index(p, "/") ? drop_last(p, "/") : "."
-}
-function directory_of(path) {
-  return parent_dir(drop_last(path, "/"))
-}
-function namespace_of(id) {
-  return drop_last(ns[id] != "" ? ns[id] : name[id], ".")
-}
-function consider_segment(seg,   low, L) {
-  low = tolower(seg)
-  if (!(low in layer_by_lower)) return
-  L = layer_by_lower[low]
-  if (length(L) > bestlen) { best = L; bestlen = length(L) }
-}
-function segments_of(text, sep,   n, parts, i) {
-  if (text == "") return
-  n = split(text, parts, sep)
-  for (i = 1; i <= n; i++) consider_segment(parts[i])
-}
-function layer_of(id,   explicit) {
-  best = ""
-  bestlen = -1
-  explicit = layer_field[id]
-  if (explicit != "" && (explicit in layer_index)) return explicit
-  segments_of(path[id], "/")
-  segments_of(name[id], ".")
-  segments_of(ns[id], ".")
-  if (best != "") return best
-  return "undeclared"
-}
-function parent_group(g) {
-  if (groupby == "layer") return g
-  if (groupby == "namespace") return drop_last(g, ".")
-  return parent_dir(g)
-}
-function alias_of(s,   a) {
-  a = s
-  gsub(/[^A-Za-z0-9]/, "_", a)
-  if (a == "") a = "x"
-  return "cmp_" a
-}
-function uniq(a,   c, cand) {
-  cand = a
-  c = 1
-  while (cand in taken) { c++; cand = a "_" c }
-  taken[cand] = 1
-  return cand
-}
-function edge_label(kind, evidence) {
-  if (evidence ~ /ProjectReference/) return "ProjectReference"
-  if (kind == "project") return "project"
-  return kind
-}
-function sort_ids(arr, n,   i, j, t) {
-  for (i = 1; i <= n; i++)
-    for (j = i + 1; j <= n; j++)
-      if (name[arr[j]] < name[arr[i]] || (name[arr[j]] == name[arr[i]] && arr[j] < arr[i])) {
-        t = arr[i]; arr[i] = arr[j]; arr[j] = t
-      }
-}
-function bfs(start,   q, qh, qt, cur, i) {
-  if (!(start in is_project)) return
-  qh = 1
-  qt = 1
-  q[1] = start
-  reached[start] = 1
-  while (qh <= qt) {
-    cur = q[qh]
-    qh++
-    for (i = 1; i <= ne; i++) {
-      if (eclass[i] != "project") continue
-      if (efrom[i] != cur) continue
-      if (edge_to[i] in reached) continue
-      if (!(edge_to[i] in is_project)) continue
-      reached[edge_to[i]] = 1
-      qt++
-      q[qt] = edge_to[i]
-    }
-  }
-}
-BEGIN {
-  nlayers = 0
-  rawn = split(layers, rawlayers, ",")
-  for (i = 1; i <= rawn; i++) {
-    rawlayers[i] = trim(rawlayers[i])
-    if (rawlayers[i] == "") continue
-    nlayers++
-    layer_list[nlayers] = rawlayers[i]
-    layer_index[rawlayers[i]] = nlayers
-    layer_by_lower[tolower(rawlayers[i])] = rawlayers[i]
-  }
-  nn = 0
-  ne = 0
-}
-/^[[:space:]]*\{"id":/ {
-  id = unquote(field($0, "id"))
-  if (id == "") next
-  nn++
-  nid[nn] = id
-  name[id] = unquote(field($0, "name"))
-  if (name[id] == "") name[id] = id
-  path[id] = unquote(field($0, "path"))
-  eco[id] = unquote(field($0, "ecosystem"))
-  if (eco[id] == "") eco[id] = "unknown"
-  nkind[id] = unquote(field($0, "kind"))
-  ns[id] = unquote(field($0, "namespace"))
-  if (unquote(field($0, "test")) == "yes") is_test[id] = 1
-  layer_field[id] = unquote(field($0, "layer"))
-  if (nkind[id] == "project") is_project[id] = 1
-  next
-}
-/^[[:space:]]*\{"from":/ {
-  ne++
-  efrom[ne] = unquote(field($0, "from"))
-  edge_to[ne] = unquote(field($0, "to"))
-  ekind[ne] = unquote(field($0, "kind"))
-  estatus[ne] = unquote(field($0, "status"))
-  eevidence[ne] = unquote(field($0, "evidence"))
-  next
-}
-END {
-  for (i = 1; i <= ne; i++) {
-    if (ekind[i] == "project" && estatus[i] != "unresolved" && (efrom[i] in is_project) && (edge_to[i] in is_project)) eclass[i] = "project"
-    else if (ekind[i] == "package") eclass[i] = "package"
-    else if (ekind[i] == "project") eclass[i] = "unresolved"
-    else eclass[i] = "other"
-    if (eclass[i] == "project") { linked[efrom[i]] = 1; linked[edge_to[i]] = 1 }
-    if (eclass[i] == "project" && !(efrom[i] in is_test)) indegree[edge_to[i]]++
-  }
-
-  # A stray manifest is a project no internal edge touches, in an ecosystem no
-  # linked project and no .NET project shares: a tooling package.json, a
-  # requirements file. It is not a deployable and is never a choice.
-  nanchor = 0
-  for (i = 1; i <= nn; i++) {
-    id = nid[i]
-    if (!(id in is_project) || (id in is_test)) continue
-    if (!(id in linked) && eco[id] != "dotnet") continue
-    if (!(eco[id] in anchor)) { anchor[eco[id]] = 1; nanchor++ }
-  }
-  for (i = 1; i <= nn; i++) {
-    id = nid[i]
-    if ((id in is_project) && !(id in is_test) && !(id in linked) && nanchor > 0 && !(eco[id] in anchor)) stray[id] = 1
-  }
-
-  nproj = 0
-  for (i = 1; i <= nn; i++) if (nid[i] in is_project) nproj++
-  if (nproj == 0 && container == "") {
-    printf "status\tempty\n"
-    exit
-  }
-
-  nr = 0
-  for (i = 1; i <= nn; i++) {
-    id = nid[i]
-    if (!(id in is_project) || (id in is_test) || (id in stray)) continue
-    if (indegree[id] + 0 == 0) roots[++nr] = id
-  }
-
-  delete reached
-  for (i = 1; i <= nr; i++) bfs(roots[i])
-  nu_un = 0
-  ntest = 0
-  for (i = 1; i <= nn; i++) {
-    id = nid[i]
-    if (!(id in is_project)) continue
-    if (id in is_test) { tests[++ntest] = id; continue }
-    if (id in stray) continue
-    if (!(id in reached)) unreached[++nu_un] = id
-  }
-
-  if (container != "") {
-    chosen = ""
-    if (container in is_project) chosen = container
-    else {
-      hits = 0
-      for (i = 1; i <= nn; i++) {
-        id = nid[i]
-        if (!(id in is_project)) continue
-        if (path[id] == container) { chosen = id; hits = 1; break }
-      }
-      if (chosen == "") {
-        for (i = 1; i <= nn; i++) {
-          id = nid[i]
-          if (!(id in is_project)) continue
-          if (name[id] == container) { hits++; hit[hits] = id }
-        }
-        if (hits == 1) chosen = hit[1]
-        else if (hits == 0) {
-          printf "status\terror\tcontainer not found: %s\n", safe(container)
-          exit
-        } else {
-          printf "status\terror\tcontainer name is ambiguous: %s\n", safe(container)
-          sort_ids(hit, hits)
-          for (i = 1; i <= hits; i++) printf "choice\t%s\t%s\n", safe(name[hit[i]]), safe(hit[i])
-          exit
-        }
-      }
-    }
-  } else {
-    ncand = 0
-    for (i = 1; i <= nr; i++) cands[++ncand] = roots[i]
-    for (i = 1; i <= nu_un; i++) cands[++ncand] = unreached[i]
-    if (ncand == 0) for (i = 1; i <= ntest; i++) cands[++ncand] = tests[i]
-    if (ncand == 1 && nr == 1 && nu_un == 0) {
-      chosen = roots[1]
-    } else {
-      if (nr == 0 && nu_un == 0)
-        printf "status\tchoice\tevery root is a test project, and a test project is not a deployable; pass --container to chart one anyway. Charting every deployable is map-containers.\n"
-      else if (nr == 0)
-        printf "status\tchoice\tno indegree-zero deployable; pass --container. Charting every deployable is map-containers.\n"
-      else
-        printf "status\tchoice\tseveral deployables; pass --container. Charting every deployable is map-containers.\n"
-      sort_ids(cands, ncand)
-      for (i = 1; i <= ncand; i++) printf "choice\t%s\t%s\n", safe(name[cands[i]]), safe(cands[i])
-      exit
-    }
-  }
-
-  delete reached
-  bfs(chosen)
-  ncomp = 0
-  for (i = 1; i <= nn; i++) {
-    id = nid[i]
-    if ((id in is_project) && (id in reached)) comps[++ncomp] = id
-  }
-  sort_ids(comps, ncomp)
-
-  noutside = 0
-  nset = 0
-  for (i = 1; i <= nn; i++) {
-    id = nid[i]
-    if (!(id in is_project) || (id in reached) || (id in is_test)) continue
-    if (id in stray) nset++
-    else noutside++
-  }
-
-  ninternal = 0
-  nexternal = 0
-  nunresolved = 0
-  nother = 0
-  nviol = 0
-  for (i = 1; i <= ne; i++) {
-    if (!(efrom[i] in reached)) continue
-    if (eclass[i] == "project" && (edge_to[i] in reached)) {
-      ninternal++
-      if (is_violation(efrom[i], edge_to[i])) nviol++
-    } else if (eclass[i] == "package") nexternal++
-    else if (eclass[i] == "unresolved") nunresolved++
-    else nother++
-  }
-
-  thin = (ncomp <= 1 || ninternal == 0) ? "yes" : "no"
-
-  for (i = 1; i <= ncomp; i++) {
-    id = comps[i]
-    if (groupby == "namespace") gcur[id] = namespace_of(id)
-    else if (groupby == "layer") gcur[id] = layer_of(id)
-    else gcur[id] = directory_of(path[id] != "" ? path[id] : id)
-  }
-
-  aggregated = "no"
-  note = "Aggregated: no."
-  if (thin == "no" && ncomp > threshold + 0) {
-    reduced = 0
-    delete ug
-    nu = 0
-    for (i = 1; i <= ncomp; i++) {
-      id = comps[i]
-      if (!(gcur[id] in ug)) { ug[gcur[id]] = 1; nu++ }
-    }
-    # The current groups are already under the threshold, but the components
-    # are not. Collapse to one node per group. That is the aggregation.
-    if (nu < ncomp && nu <= threshold + 0) reduced = 1
-    for (round = 0; round < 32 && nu > threshold + 0; round++) {
-      moved = 0
-      for (i = 1; i <= ncomp; i++) {
-        if (parent_group(gcur[comps[i]]) != gcur[comps[i]]) moved = 1
-      }
-      if (!moved) break
-      for (i = 1; i <= ncomp; i++) gcur[comps[i]] = parent_group(gcur[comps[i]])
-      reduced = 1
-      delete ug
-      nu = 0
-      for (i = 1; i <= ncomp; i++) {
-        if (!(gcur[comps[i]] in ug)) { ug[gcur[comps[i]]] = 1; nu++ }
-      }
-    }
-    if (reduced && nu < ncomp) {
-      aggregated = "yes"
-      extra = ""
-      if (nu > threshold + 0) extra = " The coarser groups are still above the threshold."
-      note = sprintf("Aggregated: yes. %d components exceeded the node threshold of %d, so this view draws %d %s groups.%s No component was dropped. Every declared reference is in the evidence table.", ncomp, threshold + 0, nu, groupby, extra)
-    } else {
-      note = sprintf("Over the node threshold of %d (%d components). No coarser grouping reduced the view, so every component is drawn. No component was dropped.", threshold + 0, ncomp)
-    }
-  }
-
-  printf "status\tok\n"
-  printf "meta\tcontainer_name\t%s\n", safe(name[chosen])
-  printf "meta\tcontainer_id\t%s\n", safe(chosen)
-  printf "meta\tgrouping\t%s\n", groupby
-  printf "meta\taggregated\t%s\n", aggregated
-  printf "meta\taggregate_note\t%s\n", note
-  printf "meta\tthin\t%s\n", thin
-  printf "meta\tcomponents\t%d\n", ncomp
-  printf "meta\tedges\t%d\n", ninternal
-  printf "meta\texternal\t%d\n", nexternal
-  printf "meta\tunresolved\t%d\n", nunresolved
-  printf "meta\toutside\t%d\n", noutside
-  printf "meta\tset_aside\t%d\n", nset
-  printf "meta\tviolations\t%d\n", nviol
-  printf "meta\tlayers_declared\t%s\n", (nlayers > 0 ? "yes" : "no")
-  printf "meta\tthreshold\t%d\n", threshold + 0
-
-  if (thin == "yes") {
-    printf "meta\tdrawn_edges\t0\n"
-  } else if (aggregated == "yes") {
-    emit_aggregated()
-  } else {
-    emit_components()
-  }
-
-  # Evidence for every edge that leaves a component in this container.
-  er = 0
-  for (i = 1; i <= ne; i++) {
-    if (!(efrom[i] in reached)) continue
-    er++
-    eorder[er] = i
-  }
-  for (i = 1; i <= er; i++)
-    for (j = i + 1; j <= er; j++) {
-      a = eorder[i]
-      b = eorder[j]
-      as = name[efrom[a]] "\t" name_of_to(a) "\t" ekind[a] "\t" eevidence[a]
-      bs = name[efrom[b]] "\t" name_of_to(b) "\t" ekind[b] "\t" eevidence[b]
-      if (bs < as) { t = eorder[i]; eorder[i] = eorder[j]; eorder[j] = t }
-    }
-  for (i = 1; i <= er; i++) {
-    a = eorder[i]
-    printf "row\t| %s | %s | %s | %s |\n", md(safe(name[efrom[a]])), md(safe(name_of_to(a))), md(safe(ekind[a])), md(safe(eevidence[a]))
-    if (eclass[a] == "project" && (edge_to[a] in reached) && is_violation(efrom[a], edge_to[a]))
-      printf "vio\t| %s | %s | %s |\n", md(safe(name[efrom[a]])), md(safe(name[edge_to[a]])), md(safe(eevidence[a]))
-    if (eclass[a] == "unresolved")
-      printf "unr\t| %s | %s | %s |\n", md(safe(name[efrom[a]])), md(safe(edge_to[a])), md(safe(eevidence[a]))
-  }
-}
-
-function name_of_to(i) {
-  if (edge_to[i] in name) return name[edge_to[i]]
-  return edge_to[i]
-}
-function is_violation(from, to,   lf, lt) {
-  if (nlayers == 0) return 0
-  lf = layer_of(from)
-  lt = layer_of(to)
-  if (!(lf in layer_index) || !(lt in layer_index)) return 0
-  return layer_index[lf] > layer_index[lt]
-}
-function group_key(g) {
-  if (groupby == "layer") {
-    if (g in layer_index) return sprintf("0%04d", layer_index[g])
-    return "1" g
-  }
-  return g
-}
-function collect_groups(   i, g) {
-  ng = 0
-  delete gseen
-  for (i = 1; i <= ncomp; i++) {
-    g = gcur[comps[i]]
-    if (g in gseen) continue
-    gseen[g] = 1
-    groups[++ng] = g
-  }
-  for (i = 1; i <= ng; i++)
-    for (j = i + 1; j <= ng; j++)
-      if (group_key(groups[j]) < group_key(groups[i])) {
-        t = groups[i]; groups[i] = groups[j]; groups[j] = t
-      }
-}
-function diagram_open() {
-  printf "puml\ttitle Components of %s\n", safe(name[chosen])
-  printf "puml\tContainer_Boundary(c4box, \"%s\", $descr=\"deployable\") {\n", safe(name[chosen])
-  printf "lc4\tspecification {\n"
-  printf "lc4\t  element softwareSystem\n"
-  printf "lc4\t  element container\n"
-  printf "lc4\t  element boundary\n"
-  printf "lc4\t  element component\n"
-  printf "lc4\t}\n"
-  printf "lc4\tmodel {\n"
-  printf "lc4\t  c4system = softwareSystem \"%s\" {\n", safe(name[chosen])
-  printf "lc4\t    c4container = container \"%s\" {\n", safe(name[chosen])
-  printf "lc4\t      description \"deployable\"\n"
-}
-function container_close() {
-  printf "puml\t}\n"
-  printf "lc4\t    }\n"
-  printf "lc4\t  }\n"
-}
-function lc4_rel(from, to, label, vio) {
-  if (vio) {
-    printf "lc4\t  %s -> %s \"%s\" {\n", from, to, label
-    printf "lc4\t    style {\n"
-    printf "lc4\t      color red\n"
-    printf "lc4\t    }\n"
-    printf "lc4\t  }\n"
-  } else {
-    printf "lc4\t  %s -> %s \"%s\"\n", from, to, label
-  }
-}
-function lc4_close() {
-  printf "lc4\t}\n"
-  printf "lc4\tviews {\n"
-  printf "lc4\t  view components of c4system.c4container {\n"
-  printf "lc4\t    title \"Components of %s\"\n", safe(name[chosen])
-  printf "lc4\t    include *\n"
-  printf "lc4\t  }\n"
-  printf "lc4\t}\n"
-}
-function emit_components(   i, id, g, gi, members, nm, label, vio, drawn) {
-  collect_groups()
-  drawn = 0
-  diagram_open()
-  for (gi = 1; gi <= ng; gi++) {
-    g = groups[gi]
-    printf "puml\t  Boundary(grp_%d, \"%s\", \"%s\") {\n", gi - 1, safe(g), groupby
-    printf "lc4\t      grp_%d = boundary \"%s\" {\n", gi - 1, safe(g)
-    nm = 0
-    for (i = 1; i <= ncomp; i++) {
-      id = comps[i]
-      if (gcur[id] != g) continue
-      members[++nm] = id
-    }
-    sort_ids(members, nm)
-    for (i = 1; i <= nm; i++) {
-      id = members[i]
-      alias[id] = uniq(alias_of(id))
-      fqn[id] = "c4system.c4container.grp_" (gi - 1) "." alias[id]
-      printf "puml\t    Component(%s, \"%s\", \"%s\", \"%s\")\n", alias[id], safe(name[id]), safe(eco[id]), safe(path[id] != "" ? path[id] : id)
-      printf "lc4\t        %s = component \"%s\" {\n", alias[id], safe(name[id])
-      printf "lc4\t          technology \"%s\"\n", safe(eco[id])
-      printf "lc4\t          description \"%s\"\n", safe(path[id] != "" ? path[id] : id)
-      printf "lc4\t        }\n"
-    }
-    printf "puml\t  }\n"
-    printf "lc4\t      }\n"
-  }
-  container_close()
-  for (i = 1; i <= ne; i++) {
-    if (eclass[i] != "project") continue
-    if (!(efrom[i] in reached) || !(edge_to[i] in reached)) continue
-    label = edge_label(ekind[i], eevidence[i])
-    vio = is_violation(efrom[i], edge_to[i])
-    if (vio) label = label ", layer violation"
-    printf "puml\tRel(%s, %s, \"%s\"%s)\n", alias[efrom[i]], alias[edge_to[i]], label, (vio ? ", $tags=\"layer-violation\"" : "")
-    lc4_rel(fqn[efrom[i]], fqn[edge_to[i]], label, vio)
-    drawn++
-  }
-  lc4_close()
-  printf "meta\tdrawn_edges\t%d\n", drawn
-}
-function emit_aggregated(   i, g, gi, label, drawn, key, fc, tc, nm) {
-  collect_groups()
-  drawn = 0
-  diagram_open()
-  for (gi = 1; gi <= ng; gi++) {
-    g = groups[gi]
-    nm = 0
-    for (i = 1; i <= ncomp; i++) if (gcur[comps[i]] == g) nm++
-    galias[g] = uniq(alias_of(g))
-    printf "puml\t  Boundary(grp_%d, \"%s\", \"%s\") {\n", gi - 1, safe(g), groupby
-    printf "puml\t    Component(%s, \"%s\", \"aggregate\", \"%d components\")\n", galias[g], safe(g), nm
-    printf "puml\t  }\n"
-    printf "lc4\t      %s = component \"%s\" {\n", galias[g], safe(g)
-    printf "lc4\t        technology \"aggregate\"\n"
-    printf "lc4\t        description \"%d components\"\n", nm
-    printf "lc4\t      }\n"
-  }
-  container_close()
-  delete pair_count
-  delete pair_vio
-  delete pair_label
-  np = 0
-  for (i = 1; i <= ne; i++) {
-    if (eclass[i] != "project") continue
-    if (!(efrom[i] in reached) || !(edge_to[i] in reached)) continue
-    fc = gcur[efrom[i]]
-    tc = gcur[edge_to[i]]
-    if (fc == tc) continue
-    key = fc "\t" tc
-    if (!(key in pair_count)) {
-      pair_count[key] = 0
-      pair_order[++np] = key
-      pair_from[key] = fc
-      pair_to[key] = tc
-      pair_label[key] = edge_label(ekind[i], eevidence[i])
-      pair_vio[key] = 0
-    }
-    pair_count[key]++
-    if (is_violation(efrom[i], edge_to[i])) pair_vio[key] = 1
-  }
-  for (i = 1; i <= np; i++)
-    for (j = i + 1; j <= np; j++)
-      if (pair_order[j] < pair_order[i]) {
-        t = pair_order[i]; pair_order[i] = pair_order[j]; pair_order[j] = t
-      }
-  for (i = 1; i <= np; i++) {
-    key = pair_order[i]
-    label = pair_label[key]
-    if (pair_count[key] > 1) label = label " (" pair_count[key] ")"
-    if (pair_vio[key]) label = label ", layer violation"
-    printf "puml\tRel(%s, %s, \"%s\"%s)\n", galias[pair_from[key]], galias[pair_to[key]], label, (pair_vio[key] ? ", $tags=\"layer-violation\"" : "")
-    lc4_rel("c4system.c4container." galias[pair_from[key]], "c4system.c4container." galias[pair_to[key]], label, pair_vio[key])
-    drawn++
-  }
-  lc4_close()
-  printf "meta\tdrawn_edges\t%d\n", drawn
-}
-AWK
+  -v threshold="$threshold" -f "${SCRIPT_DIR%/*/*/*}/lib/split-object.awk" \
+  -f "${SCRIPT_DIR%/*/*/*}/lib/record-values.awk" -f "$SCRIPT_DIR/component-record.awk" \
+  -f "$SCRIPT_DIR/component-scope.awk" -f "$SCRIPT_DIR/component-diagram.awk" \
+  -f "$SCRIPT_DIR/render-components.awk" "$graph" >"$tmp"
 
 awk_rc=$?
 [[ "$awk_rc" -eq 0 ]] || die "could not read the graph" 1
@@ -811,10 +229,6 @@ while IFS=$'\t' read -r kind payload || [[ -n "${kind:-}" ]]; do
   esac
 done <"$tmp"
 
-meta_get() {
-  printf '%s' "${META[$1]:-}"
-}
-
 if [[ "$status" == "choice" || "$status" == "error" ]]; then
   printf 'render-components.sh: %s\n' "$status_msg" >&2
   for c in "${choices[@]+"${choices[@]}"}"; do
@@ -835,27 +249,25 @@ if [[ "$status" == "empty" ]]; then
 fi
 [[ "$status" == "ok" ]] || die "the graph produced no component view" 1
 
-cname="$(meta_get container_name)"
-cid="$(meta_get container_id)"
-grouping="$(meta_get grouping)"
-agg="$(meta_get aggregated)"
-note="$(meta_get aggregate_note)"
-thin="$(meta_get thin)"
-ncomp="$(meta_get components)"
-nedges="$(meta_get edges)"
-ndrawn="$(meta_get drawn_edges)"
-[[ -n "$ndrawn" ]] || ndrawn=0
-nviol="$(meta_get violations)"
-next="$(meta_get external)"
-nunr="$(meta_get unresolved)"
-noutside="$(meta_get outside)"
-nset="$(meta_get set_aside)"
-layers_declared="$(meta_get layers_declared)"
+cname="${META[container_name]:-}"
+cid="${META[container_id]:-}"
+agg="${META[aggregated]:-}"
+note="${META[aggregate_note]:-}"
+thin="${META[thin]:-}"
+ncomp="${META[components]:-}"
+nedges="${META[edges]:-}"
+ndrawn="${META[drawn_edges]:-}"
+nviol="${META[violations]:-}"
+next="${META[external]:-}"
+nunr="${META[unresolved]:-}"
+noutside="${META[outside]:-}"
+nset="${META[set_aside]:-}"
+layers_declared="${META[layers_declared]:-}"
 
 {
   md_header
   printf 'Container: %s (`%s`).\n' "$cname" "$cid"
-  printf 'Grouping: %s.\n' "$grouping"
+  printf 'Grouping: %s.\n' "$groupby"
   if [[ "$thin" == "yes" ]]; then
     printf 'Dialect: diagram_dialect.system=%s. No diagram is drawn for a thin result.\n\n' "$dialect"
     printf 'Thin result: yes. Container `%s` is a single module with no internal component edges. A one-box diagram is not the answer.\n\n' "$cname"

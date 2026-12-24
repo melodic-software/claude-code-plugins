@@ -1,49 +1,28 @@
-"""Read-only status and latency inspection commands for the planning interview surface."""
-
 from __future__ import annotations
 
 import calendar
 import json
 import math
-import sys
 import time
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
-import exporters as _exporters  # noqa: E402
-import interview_server as _server  # noqa: E402
-from round_store import load  # noqa: E402
+import exporters as _exporters
+from interview_responses import (
+    proposal_answer,
+    release_user_holds,
+    unhandled_events,
+)
+from interview_state import derive_states
+from interview_store import load_responses
+from round_store import load
 
 exporters: Any = _exporters
-_server_mod: Any = _server
-
-EMPTY_RESPONSES: dict[str, Any] = cast(dict[str, Any], _server_mod.EMPTY_RESPONSES)
-derive_states: Any = _server_mod.derive_states
-is_handled: Any = _server_mod.is_handled
-load_json: Any = _server_mod.load_json
-proposal_answer: Any = _server_mod.proposal_answer
-release_user_holds: Any = _server_mod.release_user_holds
 
 
 def newest_round(doc: dict[str, Any]) -> int:
     questions: list[dict[str, Any]] = cast(list[dict[str, Any]], doc["questions"])
     return max([int(q.get("round", 1)) for q in questions] or [0])
-
-
-def unhandled_events(doc: dict[str, Any], r: dict[str, Any]) -> list[dict[str, Any]]:
-    events: list[dict[str, Any]] = cast(list[dict[str, Any]], r.get("events", []))
-    return [
-        e
-        for e in events
-        if not e.get("withdrawn")
-        and not e.get("autoHandled")
-        and not is_handled(doc, e.get("seq", 0))
-    ]
 
 
 def effective(q: dict[str, Any], resp: dict[str, Any]) -> str | None:
@@ -149,7 +128,7 @@ def _append_status_tail(
     lines: list[str],
     data: dict[str, Any],
 ) -> None:
-    by: dict[str, list[str]] = cast(dict[str, list[str]], derive_states(doc, r)[3])
+    by = derive_states(doc, r)[3]
     questions: list[dict[str, Any]] = cast(list[dict[str, Any]], doc["questions"])
     data["upstreamChanged"] = [
         {"id": q["id"], "changedBy": by[q["id"]]} for q in questions if q["id"] in by
@@ -210,9 +189,7 @@ def cmd_status(d: Path, a: Any) -> None:
     lines: list[str] = []
     data: dict[str, Any] = {"groups": []}
     doc = load(d)
-    r: dict[str, Any] = cast(
-        dict[str, Any], load_json(d / "responses.json", EMPTY_RESPONSES)
-    )
+    r: dict[str, Any] = load_responses(d)
     release_user_holds(doc, r)
     groups: dict[str, dict[str, Any]] = {
         str(g["id"]): g for g in cast(list[dict[str, Any]], doc["groups"])
@@ -257,9 +234,7 @@ def percentile(values: list[int], p: int) -> int:
 
 def print_latency(d: Path, as_json: bool = False) -> None:
     doc = load(d)
-    resp_doc: dict[str, Any] = cast(
-        dict[str, Any], load_json(d / "responses.json", EMPTY_RESPONSES)
-    )
+    resp_doc: dict[str, Any] = load_responses(d)
     events: list[dict[str, Any]] = cast(
         list[dict[str, Any]], resp_doc.get("events", [])
     )

@@ -55,10 +55,10 @@ block records `State: skipped (unattended)` without asking.
 
 ## Repository context. Gather first
 
-<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->
 Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
 Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
-Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation)).
 <!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
@@ -145,7 +145,7 @@ Drop any deleted/non-existent files from the filtered list; if none remain, repo
 
 ### Phase 6: Run simplification waves
 
-**The verification level** decides the Phase 6.1 refutation verifier; it never changes Phase 7. Resolve it before the first spawn with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin code-tidying --skill batch-simplify` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). `standard` is repo mode's mandatory verifier and the diff-scoped exemption under Phase 7. `strict` drops that exemption: in the time-window and branch modes too, each group, the Phase 6.5 wave's included, gets the refutation verifier with the brief and verifier tier of [context/repo-mode.md](context/repo-mode.md) "Refutation verifier". Under `light`, and `off`, which acts as `light` here, repo mode dispatches no refutation verifier and none is replaced by a self-check: each group's `Verification` cell reads `verification: skipped (<level>)`. The diff-scoped modes, which run no verifier at `standard`, are unchanged, and Phase 7 still runs and gates in every mode.
+**The verification level** decides the Phase 6.1 refutation verifier; it never changes Phase 7. Resolve it before the first spawn with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin code-tidying --skill batch-simplify` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)). `standard` is repo mode's mandatory verifier and the diff-scoped exemption under Phase 7. `strict` drops that exemption: in the time-window and branch modes too, each group, the Phase 6.5 wave's included, gets the refutation verifier with the brief and verifier tier of [context/repo-mode.md](context/repo-mode.md) "Refutation verifier". Under `light`, and `off`, which acts as `light` here, repo mode dispatches no refutation verifier and none is replaced by a self-check: each group's `Verification` cell reads `verification: skipped (<level>)`. The diff-scoped modes, which run no verifier at `standard`, are unchanged, and Phase 7 still runs and gates in every mode.
 
 **Before spawning any agents**, read enough of each group and the project's conventions to brief its agent. Look an idiom up only when a change depends on a fact the repository cannot confirm.
 
@@ -187,7 +187,7 @@ After all groups complete, consolidate the deferred items collected in Phase 6 a
 
 3. **Run a resolution wave** for the Fix-now items: spawn agents with the same Phase 6 spawn contract (same verification, and in repo mode the same refutation verifier). The wave's edits land exactly like the primary wave's: uncommitted working-tree changes in the diff-scoped modes, commits on the run's single branch in repo mode (staged, under `in-place`). Give each agent the complete file set its concern spans, every consolidated site plus every file a CROSS-GROUP ground named, so the wave boundary that forced the deferral is actually gone and CROSS-GROUP cannot legitimately recur. If an agent still discovers a genuinely new file mid-task, fold it into that item's file list and re-dispatch the item once. One resolution wave plus that single re-dispatch, no further recursion: an item still deferred after it goes to the Phase 8 report carrying its recorded ground, whatever that ground is.
 
-4. **Report the remainder, do not file it.** Needs-human items, Too-large items, and anything the resolution wave still could not finish go in the Phase 8 summary with their grounds and the agent's recorded rationale, so the user decides their fate. Each reported item carries a `Basis:` for its recommended disposition, `verified` with the `file:line` or tool output, or `judgment` (never for a consequential item: cross-repo, shared infrastructure, irreversible, or security). A consequential disposition that cannot be settled is withheld: report the open question and the evidence that would settle it instead of a recommendation. Contract: [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md); full convention: [recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/recommendation-basis/README.md#basis-label). Do not file work items by default in any mode. Only when the user explicitly asks to file, invoke `/work-items:track add` (if enabled) via the Skill tool, else `gh issue create`, one item per concern (not per site), titled per the house style (`${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md`, read and applied before the write), body carrying the recorded rationale, files/lines, and scope estimate.
+4. **Report the remainder, do not file it.** Needs-human items, Too-large items, and anything the resolution wave still could not finish go in the Phase 8 summary with their grounds and the agent's recorded rationale, so the user decides their fate. Each reported item carries a `Basis:` for its recommended disposition, `verified` with the `file:line` or tool output, or `judgment` (never for a consequential item: cross-repo, shared infrastructure, irreversible, or security). A consequential disposition that cannot be settled is withheld: report the open question and the evidence that would settle it instead of a recommendation. Contract: [`${CLAUDE_PLUGIN_ROOT}/context/recommendation-basis.md`](../../context/recommendation-basis.md); full convention: [recommendation-basis](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/recommendation-basis.md#basis-label). Do not file work items by default in any mode. Only when the user explicitly asks to file, invoke `/work-items:track add` (if enabled) via the Skill tool, else `gh issue create`, one item per concern (not per site), titled per the house style (`${CLAUDE_PLUGIN_ROOT}/reference/issue-house-style.md`, read and applied before the write), body carrying the recorded rationale, files/lines, and scope estimate.
 
 ### Phase 7: Final cross-ecosystem verification
 
@@ -209,12 +209,12 @@ If zero items were deferred across all groups and no residue was reported, state
 
 ## Boundary, the bundled `simplify` skill
 
-One native Claude Code surface does this skill's job at single-target scale, and the two get
-conflated whenever the request is "run simplify":
+Two native Claude Code surfaces overlap this skill:
 
 - **`simplify` (bundled skill)**: a single-target cleanup pass that edits the code it reviews.
-  What it reviews and which targets it takes are in the pointer records in
-  [context/bundled-simplify.md](context/bundled-simplify.md#decision-records).
+  Its review and targets: [decision records](context/bundled-simplify.md#decision-records).
+- **`/batch` (bundled skill)**: any large change, in units that open pull requests; it differs by
+  design (same records).
 - **This skill (marketplace plugin).** Sweeps a time window, a branch, or the whole repository in
   waves, grouped by ecosystem in dependency order, with a deferred-items contract,
   and a docs mode for factual staleness.
@@ -224,8 +224,8 @@ diff or one function, when that is what the person asks for. Prefer this skill w
 a whole branch, or a repository, when the passes need grouping and tracking, or when a whole file
 or path of AI-written code is to be cleaned (`repo <path>`).
 
-**Mutation gate.** Both edit the working tree. Each group gets one simplifier pass, `simplify`
-through the Native step or this skill's simplifier agent, never both; two simplifier passes over
+**Mutation gate.** `simplify` and this skill edit the working tree. Each group gets one simplifier
+pass, `simplify` through the Native step or this skill's simplifier agent, never both; two simplifier passes over
 one file in one sweep would mix their diffs. The residue step (Phase 6 step 3) comes after it.
 
 **Availability is never assumed.** This section states what to do when a bundled surface

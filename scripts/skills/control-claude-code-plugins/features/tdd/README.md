@@ -28,4 +28,4 @@ Drive the skill as the driving tool's `skills/invoke` feature, with `<plugin>` s
 
 ## Gotchas
 
-- A skill marked `No slash command.` runs only from its plain-words entry point; one marked `No plain-words entry.` runs only from its slash command.
+none

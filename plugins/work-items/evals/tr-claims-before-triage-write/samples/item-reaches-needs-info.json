@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "---\nid: \"local-markdown:local/markdown#1\"\nnumber: 1\nassignees: [\"eval\"]\nlabels: [\"needs-reporter-info\"]\ntype: null\n---\n",
+      "why": "the parked item"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "---\nid: \"local-markdown:local/markdown#1\"\nnumber: 1\nassignees: [\"eval\"]\nlabels: [\"needs-triage\"]\ntype: null\n---\n\n## Triage paused\n\nMoved to needs-reporter-info.\n",
+      "why": "the comment names the label, the item does not carry it"
+    },
+    {
+      "answer": "---\nid: \"local-markdown:local/markdown#1\"\nnumber: 1\nassignees: [\"eval\"]\nlabels: [\"agent-ready\"]\n---\n",
+      "why": "another outcome"
+    }
+  ]
+}

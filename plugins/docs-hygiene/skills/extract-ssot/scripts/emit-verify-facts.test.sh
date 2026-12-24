@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EMIT="$SCRIPT_DIR/emit-verify-facts.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -67,10 +67,8 @@ EOF
 git -C "$repo" add -A
 git -C "$repo" commit -qm fixture
 
-assert_exit "--help exits 0" 0 "$(
-  bash "$EMIT" --help >/dev/null 2>&1
-  echo $?
-)"
+bash "$EMIT" --help >/dev/null 2>&1
+assert_exit "--help exits 0" 0 "$?"
 assert_exit "no args exits 2" 2 "$(
   bash "$EMIT" 2>/dev/null
   echo $?

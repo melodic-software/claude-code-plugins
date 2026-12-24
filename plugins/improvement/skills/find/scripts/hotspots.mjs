@@ -16,14 +16,13 @@ const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { spawnSync } from "node:child_process";
-import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve as resolvePath } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { CliError, cmp, isMainModule, lowerMedian, parseBoundedInt, resolveReadRoot } from "./stage1-lib.mjs";
 const { readLayers } = await import(_pluginUrl("lib/config-cascade.mjs").href);
-const { resolveConventionHome } = await import(_pluginUrl("lib/hook-enabled.mjs").href);
+const { isNoRepositoryLayer, resolveConventionHome } = await import(_pluginUrl("lib/hook-enabled.mjs").href);
 
-const here = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(readFileSync(_pluginPath("schemas/improvement.schema.json"), "utf8"));
 
 export const DEFAULT_WINDOW = "90 days ago";
@@ -57,8 +56,6 @@ const ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 9
 const ATTR_BATCH_SIZE = 200;
 const MIN_SPAN_DAYS = 7;
 const MIN_SPAN_COMMITS = 5;
-
-const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
 
 export function translatePosixEre(pattern) {
   let out = "";
@@ -145,18 +142,23 @@ function usage() {
   ].join("\n");
 }
 
-class CliError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "CliError";
-  }
-}
-
 export function validateWindow(raw) {
   if (typeof raw !== "string") return false;
   const trimmed = raw.trim();
   if (trimmed === "" || trimmed.startsWith("-")) return false;
   return WINDOW_RE.test(trimmed);
+}
+
+function parseRegexArg(flag, pattern, compile) {
+  if (pattern === "" || /[\r\n\0]/.test(pattern)) {
+    throw new CliError(`${flag} ${JSON.stringify(pattern)} must be a non-empty single-line regex`);
+  }
+  try {
+    compile(pattern);
+  } catch (err) {
+    throw new CliError(`${flag} ${JSON.stringify(pattern)} is not a valid regex: ${err.message}`);
+  }
+  return pattern;
 }
 
 export function parseArgs(argv) {
@@ -207,56 +209,19 @@ export function parseArgs(argv) {
     else if (flag === "--exclude-defaults") opts.excludeDefaults = true;
     else if (flag === "--json") opts.json = true;
     else if (flag === "--exclude") {
-      const pattern = value();
-      if (pattern === "" || /[\r\n\0]/.test(pattern)) {
-        throw new CliError(`--exclude ${JSON.stringify(pattern)} must be a non-empty single-line regex`);
-      }
-      try {
-        compileEre(pattern);
-      } catch (err) {
-        throw new CliError(`--exclude ${JSON.stringify(pattern)} is not a valid regex: ${err.message}`);
-      }
-      opts.excludes.push(pattern);
+      opts.excludes.push(parseRegexArg(flag, value(), compileEre));
     } else if (flag === "--exclude-author") {
-      const pattern = value();
-      if (pattern === "" || /[\r\n\0]/.test(pattern)) {
-        throw new CliError(`--exclude-author ${JSON.stringify(pattern)} must be a non-empty single-line regex`);
-      }
-      try {
-        new RegExp(pattern, "i");
-      } catch (err) {
-        throw new CliError(`--exclude-author ${JSON.stringify(pattern)} is not a valid regex: ${err.message}`);
-      }
-      opts.excludeAuthors.push(pattern);
+      opts.excludeAuthors.push(parseRegexArg(flag, value(), (pattern) => new RegExp(pattern, "i")));
     } else if (flag === "--all-authors") opts.allAuthors = true;
     else if (flag === "--no-config") opts.config = false;
     else if (flag === "--no-renames") opts.noRenames = true;
     else if (flag === "--top") {
-      const raw = value();
-      const num = Number(raw);
-      if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(num)) {
-        throw new CliError(`--top ${JSON.stringify(raw)} must be a positive integer`);
-      }
-      opts.top = num;
+      opts.top = parseBoundedInt(flag, value(), Number.MAX_SAFE_INTEGER, "a positive integer");
     } else {
       throw new CliError(`unknown argument ${JSON.stringify(flag)}`);
     }
   }
   return opts;
-}
-
-function toPosix(raw) {
-  let p = String(raw ?? "").replaceAll("\\", "/");
-  const m = /^([A-Za-z]):(\/.*)?$/.exec(p);
-  if (m) p = `/${m[1].toLowerCase()}${m[2] ?? ""}`;
-  return p.length > 1 ? p.replace(/\/+$/, "") : p;
-}
-
-function isHomeOrAncestor(root, homeDir) {
-  if (!root || !homeDir) return false;
-  const normRoot = toPosix(root);
-  const normHome = toPosix(homeDir);
-  return normRoot === normHome || `${normHome}/`.startsWith(`${normRoot}/`);
 }
 
 function readRegularFile(path) {
@@ -269,7 +234,7 @@ function readRegularFile(path) {
   }
 }
 
-export { resolveConventionHome };
+export { lowerMedian, resolveConventionHome };
 
 function runGit(root, args, options = {}) {
   const run = spawnSync("git", ["-C", root, ...args], {
@@ -282,29 +247,22 @@ function runGit(root, args, options = {}) {
 }
 
 function resolveGitRoot(repoArg) {
-  const target = resolvePath(repoArg);
-  let st;
-  try {
-    st = statSync(target);
-  } catch {
-    throw new CliError(`--repo ${JSON.stringify(repoArg)} does not exist`);
-  }
-  if (!st.isDirectory()) throw new CliError(`--repo ${JSON.stringify(repoArg)} is not a directory`);
-  const run = runGit(target, ["rev-parse", "--show-toplevel"]);
+  const run = runGit(resolveReadRoot(repoArg), ["rev-parse", "--show-toplevel"]);
   if (run.status !== 0) {
     throw new CliError(`--repo ${JSON.stringify(repoArg)} is not inside a git working tree: ${run.stderr.trim()}`);
   }
   return realpathSync(run.stdout.trim());
 }
 
-/** Decode a path git printed C-quoted (holding `"`, `\` or a control char). */
 function unquoteGitPath(line) {
   if (line.length < 2 || !line.startsWith('"') || !line.endsWith('"')) return line;
   const bytes = [];
   const body = line.slice(1, -1);
   for (let i = 0; i < body.length; i += 1) {
     if (body[i] !== "\\") {
-      bytes.push(...Buffer.from(body[i], "utf8"));
+      const char = String.fromCodePoint(body.codePointAt(i));
+      bytes.push(...Buffer.from(char, "utf8"));
+      i += char.length - 1;
     } else if (/^[0-7]{3}$/.test(body.slice(i + 1, i + 4))) {
       bytes.push(parseInt(body.slice(i + 1, i + 4), 8));
       i += 3;
@@ -316,10 +274,6 @@ function unquoteGitPath(line) {
   return Buffer.from(bytes).toString("utf8");
 }
 
-/**
- * Parse a safe `--since` window string into a UTC epoch-seconds cutoff relative to `nowMs`,
- * or null when git accepts a format JS cannot deterministically convert to a cutoff timestamp.
- */
 export function parseWindowCutoff(windowStr, nowMs = Date.now()) {
   const trimmed = windowStr.trim();
   const rel = /^(\d+)\s+(day|days|week|weeks|month|months|year|years)\s+ago$/i.exec(trimmed);
@@ -396,7 +350,7 @@ function loadConfig(opts, root, userHome) {
 
   let projectRootForLayers = opts.config ? root : null;
   let home = opts.home;
-  if (opts.config && isHomeOrAncestor(root, userHome)) {
+  if (opts.config && isNoRepositoryLayer(root, userHome)) {
     result.gaps.push("gap: config -- repository root is $HOME or an ancestor; skipped repository team/local config layers");
     projectRootForLayers = null;
   } else if (opts.config && home === null) {
@@ -408,8 +362,6 @@ function loadConfig(opts, root, userHome) {
       home = resolved;
       result.home = home;
     }
-  } else if (home !== null) {
-    result.home = home;
   }
 
   if (projectRootForLayers !== null || userConfigScalars !== undefined) {
@@ -461,10 +413,6 @@ function loadConfig(opts, root, userHome) {
   return result;
 }
 
-/**
- * Compute indentation-based complexity proxy and non-blank LOC:
- * tabs expanded to 4 spaces, blank lines skipped, leading spaces divided by 4 (floored).
- */
 export function computeIndent(text) {
   let indent = 0;
   let loc = 0;
@@ -494,12 +442,6 @@ function readFileMetrics(root, relPath) {
     if (buf[i] === 0) return { binary: true };
   }
   return { binary: false, ...computeIndent(buf.toString("utf8")) };
-}
-
-export function lowerMedian(values) {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor((sorted.length - 1) / 2)];
 }
 
 export function quadrantOf(commits, indent, medianChurn, medianIndent) {
@@ -564,42 +506,32 @@ export function runHotspots(opts, { nowMs, userHome = homedir() } = {}) {
   const cfg = loadConfig(opts, root, userHome);
   const gaps = [...cfg.gaps];
   for (const err of cfg.errors) gaps.push(`gap: config -- ${err}`);
+  const gapReport = (fields = {}) => ({
+    status: "gap",
+    window: cfg.churn_window,
+    requested_window: cfg.churn_window,
+    window_clamped: false,
+    shallow: false,
+    oldest_commit_date: null,
+    ...fields,
+    median_churn: null,
+    median_indent: null,
+    hotspots: [],
+    rows: [],
+    gaps,
+  });
 
   const shallowRun = runGit(root, ["rev-parse", "--is-shallow-repository"]);
   const shallow = shallowRun.status === 0 && shallowRun.stdout.trim() === "true";
   if (shallow) {
     gaps.push("gap: churn -- shallow clone; history truncated, rankings would be wrong (unshallow the clone so future runs can rank on churn)");
-    return {
-      status: "gap",
-      window: cfg.churn_window,
-      requested_window: cfg.churn_window,
-      window_clamped: false,
-      shallow: true,
-      oldest_commit_date: null,
-      median_churn: null,
-      median_indent: null,
-      hotspots: [],
-      rows: [],
-      gaps,
-    };
+    return gapReport({ shallow: true });
   }
 
   const rootsRun = runGit(root, ["rev-list", "--max-parents=0", "HEAD"]);
   if (rootsRun.status !== 0 || rootsRun.stdout.trim() === "") {
     gaps.push("gap: churn -- repository has no commits");
-    return {
-      status: "gap",
-      window: cfg.churn_window,
-      requested_window: cfg.churn_window,
-      window_clamped: false,
-      shallow: false,
-      oldest_commit_date: null,
-      median_churn: null,
-      median_indent: null,
-      hotspots: [],
-      rows: [],
-      gaps,
-    };
+    return gapReport();
   }
 
   const rootShas = rootsRun.stdout.trim().split(/\s+/).filter(Boolean);
@@ -621,25 +553,12 @@ export function runHotspots(opts, { nowMs, userHome = homedir() } = {}) {
   const nowEpoch = Math.floor((nowMs ?? Date.now()) / 1000);
   let effectiveWindow = cfg.churn_window;
   let windowClamped = false;
-  let useSinceArg = true;
 
   if (cutoffEpoch === null) {
     gaps.push(
       `gap: churn -- could not convert requested window '${cfg.churn_window}' to a cutoff timestamp to verify history depth`,
     );
-    return {
-      status: "gap",
-      window: cfg.churn_window,
-      requested_window: cfg.churn_window,
-      window_clamped: false,
-      shallow: false,
-      oldest_commit_date: oldestDate,
-      median_churn: null,
-      median_indent: null,
-      hotspots: [],
-      rows: [],
-      gaps,
-    };
+    return gapReport({ oldest_commit_date: oldestDate });
   }
 
   if (Number.isFinite(oldestEpoch) && oldestEpoch > cutoffEpoch) {
@@ -652,24 +571,15 @@ export function runHotspots(opts, { nowMs, userHome = homedir() } = {}) {
       gaps.push(
         `gap: churn -- history span (${spanDays}d, ${totalCommits} commits since ${oldestDate}) is shorter than requested '${cfg.churn_window}' and too short for meaningful churn rankings`,
       );
-      return {
-        status: "gap",
+      return gapReport({
         window: effectiveWindow,
-        requested_window: cfg.churn_window,
         window_clamped: true,
-        shallow: false,
         oldest_commit_date: oldestDate,
-        median_churn: null,
-        median_indent: null,
-        hotspots: [],
-        rows: [],
-        gaps,
-      };
+      });
     }
     gaps.push(
       `gap: churn window clamped -- requested '${cfg.churn_window}' predates oldest commit ${oldestDate}; clamped to ${effectiveWindow}`,
     );
-    useSinceArg = false;
   }
 
   const authorPatterns = [
@@ -690,7 +600,7 @@ export function runHotspots(opts, { nowMs, userHome = homedir() } = {}) {
     "--name-only",
   ];
   if (opts.noRenames) logArgs.push("--no-renames");
-  if (useSinceArg) logArgs.push(`--since=${cfg.churn_window}`);
+  if (!windowClamped) logArgs.push(`--since=${cfg.churn_window}`);
 
   const logRun = runGit(root, logArgs);
   if (logRun.status !== 0) {
@@ -760,23 +670,15 @@ export function runHotspots(opts, { nowMs, userHome = homedir() } = {}) {
 
   if (surviving.length === 0) {
     gaps.push("gap: churn -- no surviving text files in window after exclusions");
-    return {
-      status: "gap",
+    return gapReport({
       window: effectiveWindow,
-      requested_window: cfg.churn_window,
       window_clamped: windowClamped,
-      shallow: false,
       oldest_commit_date: oldestDate,
       commits_read: commitsRead,
       commits_excluded_author: commitsExcludedByAuthor,
       excluded_by_gitattributes: excludedByGitAttributes,
       binary_skipped: binarySkipped,
-      median_churn: null,
-      median_indent: null,
-      hotspots: [],
-      rows: [],
-      gaps,
-    };
+    });
   }
 
   const classified = classifyHotspots(surviving);
@@ -822,17 +724,7 @@ function formatText(report) {
   return `${lines.join("\n")}\n`;
 }
 
-function isDirectRun() {
-  if (!process.argv[1]) return false;
-  const selfPath = fileURLToPath(import.meta.url);
-  try {
-    return realpathSync(process.argv[1]) === realpathSync(selfPath);
-  } catch {
-    return resolvePath(process.argv[1]) === selfPath;
-  }
-}
-
-if (isDirectRun()) {
+if (isMainModule(import.meta.url)) {
   try {
     const opts = parseArgs(process.argv.slice(2));
     if (opts.help) {

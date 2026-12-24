@@ -1,5 +1,3 @@
-"""Claude request queue, moves, guest-Claude runner endpoints, and watcher keys."""
-
 from __future__ import annotations
 
 import copy
@@ -21,6 +19,7 @@ from session_lib.text import (
     _bad,
     _body,
     _choice,
+    _files,
     _ident,
     _on,
     _text,
@@ -30,8 +29,6 @@ from session_lib.text import (
 
 @dataclass(frozen=True)
 class RequestSpec:
-    """Parameters for creating a Claude request record."""
-
     kind: str
     text: str
     runner: str
@@ -42,8 +39,6 @@ class RequestSpec:
 
 
 class RequestsMixin:
-    """Claude request queue, request moves, guest-Claude runners, and watcher keys."""
-
     def _request(self, rid, *, runner=None, owner_pid=None):
         r = next((r for r in self.state["requests"] if r["id"] == rid), None)
         if (
@@ -56,7 +51,6 @@ class RequestsMixin:
 
     @staticmethod
     def _request_in(r, allowed):
-        """Raise 409 when request r is not in one of the allowed statuses."""
         status = r["status"]["kind"]
         if status not in allowed:
             raise DomainError(
@@ -64,7 +58,6 @@ class RequestsMixin:
             )
 
     def request(self, pid, body):
-        """POST /api/request: file a Claude request on a question or the whole session."""
         kind = _choice(body, "kind", REQUEST_KINDS)
         text = _text(body, "text")
         runner = _choice(body, "runner", ("host", "self"), optional=True) or "host"
@@ -112,7 +105,6 @@ class RequestsMixin:
         return {"id": rid}
 
     def _new_request(self, pid, q, spec: RequestSpec):
-        """Create and enqueue a request; owner's host requests start running immediately."""
         st = self.state
         self._throttle(pid, "request", spec.now)
         pending = sum(
@@ -182,7 +174,6 @@ class RequestsMixin:
         return {"ran": [r["id"] for r in run]}
 
     def act_on_request(self, pid, body):
-        """POST /api/request/act: owner manages host requests and results, or asker moves pending request."""
         action = _choice(
             body,
             "action",
@@ -269,7 +260,6 @@ class RequestsMixin:
         return to
 
     def _move_request(self, pid, body):
-        """Move a request and its uncited result to another question or session scope."""
         r = self._request(_ident(body, "id"), owner_pid=None if pid == HOST else pid)
         to = self._validate_request_move(pid, r, body)
         key, results = r.get("qid", GENERAL), self.state["results"]
@@ -323,11 +313,7 @@ class RequestsMixin:
                     **self._run_where(r),
                     "kind": r["kind"],
                     "text": r["text"],
-                    **(
-                        {"attachments": list(r["attachments"])}
-                        if "attachments" in r
-                        else {}
-                    ),
+                    **_files(r),
                 }
                 for r in reqs
             ],
@@ -340,13 +326,11 @@ class RequestsMixin:
             }
 
     def _run_where(self, r):
-        """Build location payload for a request-run event sent to Claude."""
         if "qid" in r:
             return {"qid": r["qid"], "question": self._question(r["qid"])["text"]}
         return {"scope": GENERAL, **({"from": "chat"} if "msg" in r else {})}
 
     def my_requests(self, pid, body):
-        """GET /api/mine/requests: list pid's self-runner requests, optionally filtered by status."""
         status = _choice(
             body or {},
             "status",
@@ -354,10 +338,8 @@ class RequestsMixin:
             optional=True,
         )
         with self._lock:
-            me = self._person(pid)
-            full = self.state["session"]["settings"]["names"] == "full" or me[
-                "role"
-            ] in ("owner", "leader")
+            self._person(pid)
+            full = not self._names_hidden_from(pid)
             mine = [
                 r
                 for r in self.state["requests"]
@@ -386,7 +368,6 @@ class RequestsMixin:
             return {"id": r["id"], "status": "running"}
 
     def post_my_result(self, pid, body):
-        """POST /api/mine/requests/result: store a guest's own Claude result awaiting owner share."""
         with self._write_as(pid, "mine-result") as st:
             r = self._request(_ident(body, "id"), runner="self", owner_pid=pid)
             self._request_in(r, ("running",))
@@ -440,7 +421,6 @@ class RequestsMixin:
             return {"id": r["id"], "status": "failed"}
 
     def issue_watcher(self, pid, _body):
-        """POST /api/watcher: issue a guest watcher key, replacing any prior one."""
         if pid == HOST:
             raise DomainError(
                 403,
@@ -454,7 +434,6 @@ class RequestsMixin:
             return {"token": token}
 
     def revoke_watcher(self, pid, _body):
-        """POST /api/watcher/revoke: invalidate pid's watcher key."""
         with self._write_as(pid, "watcher-revoke"):
             self._drop_watcher(pid)
             return {"watcher": False}

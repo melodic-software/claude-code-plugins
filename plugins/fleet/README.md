@@ -48,11 +48,12 @@ session name.
 
 An async (`"async": true`, notify-only background) SessionStart hook adds the live Claude Code sessions on every fleet lane to the session's
 context on startup, resume, `/clear`, compaction and fork, at no model-turn cost and without blocking session startup. It reads
-`~/.config/fleet/fleet.json` (contract: [fleet-manifest](../../docs/contracts/fleet-manifest/README.md))
+`~/.config/fleet/fleet.json` (contract: [fleet-manifest](../../lib/references/fleet-manifest.md))
 and runs each lane's `claude agents --json`: on this lane directly, through WSL interop or
 `wsl.exe -d <distro> --exec`, or over ssh in batch mode with strict host keys and no forwarding. The ssh client is the one
 `ssh_client` names, else the platform's own; on WSL that is the Windows OpenSSH client.
-It starts no local shell and runs no other program itself; ssh still follows your ssh config.
+It starts no local shell. Besides the lane queries it runs only `git rev-parse` in the session's own
+folder and those of this lane's other sessions, for their repo and branch names; ssh still follows your ssh config.
 
 - The list opens with a line saying it is data, that same-lane peers take SendMessage by name and
   other lanes take `/fleet:reach`; it is at most 25 lines.
@@ -70,7 +71,7 @@ To see what the hook would print, run it yourself; `--manifest <file>` reads ano
 node <plugin root>/hooks/peer-list.mjs --preview [--manifest <file>]
 ```
 
-The SessionStart hook is off by default (`peer_list_enabled: false`) because it queries other lanes over WSL or SSH on session start. Turn it on in your user plugin options (`pluginConfigs`) or per repository in `docs/conventions/fleet.yaml` (schema: `schemas/fleet.schema.json`); an explicit user value wins over the repository layer per the [hook-enablement contract](../../docs/contracts/hook-enablement/README.md).
+The SessionStart hook is off by default (`peer_list_enabled: false`) because it queries other lanes over WSL or SSH on session start. Turn it on in your user plugin options (`pluginConfigs`) or per repository in `docs/conventions/fleet.yaml` (schema: `schemas/fleet.schema.json`); an explicit user value wins over the repository layer (resolved by `lib/hook-enabled.mjs`).
 
 ## Posture
 
@@ -78,7 +79,7 @@ Starting an agent on another host or platform is a state change nobody is watchi
 auto-mode classifier and may prompt; the consumer's permission configuration and hooks decide. The reach skill requests no tool grants and never
 proposes an ssh allow rule to quiet the prompt. The peer-list hook runs without a prompt because it
 only reads: each lane's `claude agents --json`, with names and paths from `fleet.json` that pass a
-safe-character check.
+safe-character check, and this lane's repo and branch names from git.
 
 ## Boundaries
 

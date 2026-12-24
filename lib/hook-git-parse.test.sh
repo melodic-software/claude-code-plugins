@@ -25,10 +25,10 @@ else
 fi
 
 hook::git_invocation env -C /repo FOO=1 sudo -u root git -c alias.co=checkout co main
-if [[ "$HOOK_GITINV_SUB" == "co" && "$HOOK_GITINV_ALIAS_TERM" == "inline" && "${HOOK_GITINV_ALIAS_EXPS[0]}" == "checkout" ]]; then
+if [[ "$HOOK_GITINV_SUB" == "co" && "$HOOK_GITINV_ALIAS_TERM" == "inline" && "${HOOK_GITINV_ALIAS_EXPS[0]}" == "checkout" && "${HOOK_GITINV_WRAPPER_DIRS[*]}" == "/repo" ]]; then
   ok "git_invocation resolves wrappers, -C dirs, and inline alias"
 else
-  fail "git_invocation: sub=$HOOK_GITINV_SUB term=$HOOK_GITINV_ALIAS_TERM"
+  fail "git_invocation: sub=$HOOK_GITINV_SUB term=$HOOK_GITINV_ALIAS_TERM dirs=${HOOK_GITINV_WRAPPER_DIRS[*]}"
 fi
 
 hook::git_invocation sudo --chroot /mnt -- git status

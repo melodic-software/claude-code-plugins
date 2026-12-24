@@ -1,1 +1,1 @@
-^#![[:blank:]]*/([^[:space:]]*/)?(env[[:blank:]]+(-S[[:blank:]]+)?)?(sh|bash|dash|zsh|node|python3)([[:space:]]|$)
+^(#![[:blank:]]*/([^[:space:]]*/)?(env[[:blank:]]+(-S[[:blank:]]+)?)?(sh|bash|dash|zsh|node|python3)|#[[:blank:]]*shellcheck[[:blank:]]([^#]*[[:blank:]])?shell=(sh|bash|dash))([[:space:]]|$)

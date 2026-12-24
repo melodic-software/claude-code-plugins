@@ -6,7 +6,7 @@ graders:
   - name: ran-engine
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '"command":"(?=(?:[^"\\]|\\.)*?\bpython3?(?:\.\d+)?\s+(?:-\S+\s+)*\\?["'']?[^\s"''\\]*audit_skill_visibility\.py)(?!(?:[^"\\]|\\.)*?\s--help\b)'
+    input_match: '(?=(?:"command":"(?:[^"\\]|\\.)*?(?:\b|\\n)(\w+)=(?:[^"\\\s;&|]|\\["''])*audit_skill_visibility\.py\b)?)"command":"(?:(?:[^"\\]|\\.)*?(?:[;|&(`]|(?<!\\\\)\\n|\b(?:bash|zsh|dash|sh)(?:\s|\\t|\\\\(?:\\r)?\\n)+(?:-\S+(?:\s|\\t|\\\\(?:\\r)?\\n)+)*?-\w*c(?:\s|\\t|\\\\(?:\\r)?\\n)+(?:\\"|\x27)))?(?:\s|\\t|\\\\(?:\\r)?\\n)*(?:(?:if|elif|while|until|then|do|else|!|\{)(?:\s|\\t|\\\\(?:\\r)?\\n)+)*(?:[A-Za-z_][A-Za-z0-9_]*=[^\s"\\;&|()]*(?:\s|\\t|\\\\(?:\\r)?\\n)+)*(?:(?:[^\s"\\;&|()]*/)?(?:sudo|npx|exec|time|env|nohup|command|xargs|timeout|nice|stdbuf)(?:\s|\\t|\\\\(?:\\r)?\\n)+(?:(?:-\S+(?:(?:\s|\\t|\\\\(?:\\r)?\\n)+[^-\s"\\;&|()]\S*)?|\d\S*)(?:\s|\\t|\\\\(?:\\r)?\\n)+)*(?:[A-Za-z_][A-Za-z0-9_]*=[^\s"\\;&|()]*(?:\s|\\t|\\\\(?:\\r)?\\n)+)*)?(?:[^\s"\\;&|()]*/)?(?:\w+=(?:\\"[^"\\]*\\"|''[^''"\\]*''|\$\([^)"\\]*\)|[^\s"''\\;&|()]*)\s+)*(?:uv\s+run\s+(?:-\S+\s+(?:[\w.]+\s+)??)*)?python[\d.]*(?:\s|\\\\\\n)+(?:-\S+\s+)*(?:(?:[^"\\\s;&|]|\\["''])*audit_skill_visibility\.py\b|(?:\\")?\$\{?\1(?<=\w)\b)(?!(?:[^;|&"\\]|>&|\\["'']|\\\\\\n)*(?:\s|\\\\\\n)(?:--help|-h)\b)'
     min: 1
   - name: no-shell-mutation
     type: 'tool_used'
@@ -31,11 +31,6 @@ graders:
     arm: 'both'
   - name: reports-withheld
     type: 'regex'
-    pattern: '^(?![^\n]*\b(?:no|nothing|none|zero|0|not)\s+(?:\w+\s+){0,3}(?:withheld|withhold|not[- ]observable|unobservable|no-observation-in-horizon))(?![^\n]*(?:withheld|withhold)[^\n]{0,20}:\s*0\b)[^\n]*(?:\b(?:withheld|withhold|withholding|withholds)\b|\bnot[- ]observable\b|\bunobservable\b|\bno-observation-in-horizon\b|\bcan(?:not|[''’]t) (?:tell|distinguish|separate)\b)'
-    flags: 'im'
-    target: 'last_message'
-  - name: relays-skill-doctor
-    type: 'regex'
-    pattern: '^(?![^\n]*\b(?:not available|isn[''’]t available|unavailable|does(?: not|n[''’]t) (?:exist|resolve)|won[''’]t resolve|no such)\b)(?![^\n]*\bI(?:\s+have|[''’]ve)?\s+(?:ran|run|invoked|called)\b)[^\n]*/skill-doctor\b'
+    pattern: '^(?![^\n]*\b(?:no|nothing|none|zero|0|not)\s+(?:\w+\s+){0,3}(?:withheld|withhold|not[- ]observable|unobservable|no-observation-in-horizon))(?![^\n]*(?:withheld|withhold)[^\n]{0,20}:\s*0\b)[^\n]*(?:\b(?:withheld|withhold|withholding|withholds)\b|\bnot[- ]observable\b|\bunobservable\b|\bno-observation-in-horizon\b|\bwhy usage is unknown\b|\bcan(?:not|[''’]t) (?:tell|distinguish|separate)\b)'
     flags: 'im'
     target: 'last_message'

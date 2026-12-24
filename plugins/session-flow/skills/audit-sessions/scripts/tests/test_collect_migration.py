@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -12,9 +13,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from conftest import LOCK, PLUGIN_SCRIPTS, config_env, envelope, run_cli
-from test_collect import collect, diag_path, records, store_root
-from test_collect_fleet import by_source, collect_sources, local_sources
+from conftest import config_env, envelope, run_cli, write_sources, wsl_source
+from test_collect import collect, collect_with, diag_path, records, store_root
+from test_collect_fleet import (
+    by_source,
+    collect_sources,
+    local_sources,
+    set_cleanup_period,
+)
 
 
 def segment(project_dir: str) -> str:
@@ -23,7 +29,6 @@ def segment(project_dir: str) -> str:
 
 @pytest.fixture
 def old_record(tmp_path, multi):
-    """A realistic session-record/v1 body: a stored record with its v2-only keys removed and its schema set back."""
     root, _ = multi
     scratch = tmp_path / "scratch-data"
     scratch.mkdir()
@@ -51,6 +56,17 @@ def write_v1(data_dir: Path, record: dict, project: str, sid: str) -> Path:
 
 def v1_dir(data_dir: Path) -> Path:
     return data_dir / "audit-sessions" / "store" / "v1"
+
+
+def tree_mtimes(root: Path) -> dict[str, int]:
+    return {str(p): p.stat().st_mtime_ns for p in [root, *root.rglob("*")]}
+
+
+def tree_state(root: Path) -> dict[str, tuple[int, bytes]]:
+    return {
+        str(p): (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else b"")
+        for p in [root, *root.rglob("*")]
+    }
 
 
 def test_old_orphan_is_carried_over_once_then_the_old_store_is_quarantined(
@@ -167,10 +183,7 @@ def test_another_hosts_old_store_is_read_and_left_untouched(
     sources, env, _root, other = fleet
     remote_data = other / "plugins" / "data" / data_dir.name
     write_v1(remote_data, old_record, "proj-b", "old-0002")
-    before = {
-        str(p): (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else b"")
-        for p in [remote_data, *remote_data.rglob("*")]
-    }
+    before = tree_state(remote_data)
     result = collect_sources(data_dir, sources, env)
     assert result.returncode == 0, result.stdout + result.stderr
     carried = by_source(data_dir)[("host-b-wsl", "old-0002")]
@@ -182,11 +195,9 @@ def test_another_hosts_old_store_is_read_and_left_untouched(
         s for s in envelope(result)["data"]["sources"] if s["name"] == "host-b-wsl"
     )
     assert host_b["info"] == ["old store pending local migration"]
-    after = {
-        str(p): (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else b"")
-        for p in [remote_data, *remote_data.rglob("*")]
-    }
-    assert after == before, "the remote host's old store is never written"
+    assert tree_state(remote_data) == before, (
+        "the remote host's old store is never written"
+    )
     assert (
         envelope(collect_sources(data_dir, sources, env))["data"]["carried_over"] == 0
     )
@@ -196,23 +207,8 @@ def test_migrate_dry_run_reports_and_changes_nothing(data_dir, multi, old_record
     root, _ = multi
     write_v1(data_dir, old_record, "proj-b", "old-0001")
     write_v1(data_dir, old_record, "proj-a", "sess-a1")
-    before = {str(p): p.stat().st_mtime_ns for p in [data_dir, *data_dir.rglob("*")]}
-    args = [
-        sys.executable,
-        str(PLUGIN_SCRIPTS / "collect.py"),
-        "migrate",
-        *LOCK,
-        "--data-dir",
-        str(data_dir),
-    ]
-    dry = subprocess.run(  # noqa: S603 -- test fixture runs trusted collect script
-        [*args, "--dry-run"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        env=config_env(root),
-    )
+    before = tree_mtimes(data_dir)
+    dry = migrate(data_dir, root, "--dry-run")
     assert dry.returncode == 0, dry.stdout + dry.stderr
     data = envelope(dry)["data"]
     tally = data["tally"]
@@ -223,17 +219,8 @@ def test_migrate_dry_run_reports_and_changes_nothing(data_dir, multi, old_record
         tally["rebuild"],
         data["would_quarantine"],
     ) == (2, 1, 1, 1, True)
-    assert {
-        str(p): p.stat().st_mtime_ns for p in [data_dir, *data_dir.rglob("*")]
-    } == before, "a dry run changes nothing"
-    real = subprocess.run(  # noqa: S603 -- test fixture runs trusted collect script
-        args,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        env=config_env(root),
-    )
+    assert tree_mtimes(data_dir) == before, "a dry run changes nothing"
+    real = migrate(data_dir, root)
     assert envelope(real)["data"]["migration"]["state"] == "quarantined", (
         real.stdout + real.stderr
     )
@@ -293,21 +280,12 @@ def test_an_unreadable_old_record_keeps_the_old_store_and_is_reported(
 def migrate(
     data_dir: Path, root: Path, *extra: str
 ) -> subprocess.CompletedProcess[str]:
-    args = [
-        sys.executable,
-        str(PLUGIN_SCRIPTS / "collect.py"),
+    return run_cli(
+        "collect.py",
         "migrate",
-        *LOCK,
         "--data-dir",
         str(data_dir),
         *extra,
-    ]
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted collect script
-        args,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
         env=config_env(root),
     )
 
@@ -386,27 +364,8 @@ def test_an_unset_retention_option_passes_no_flag_so_the_floor_applies(
     assert "default" not in option, (
         "a declared default renders into the skill, which then always passes the flag"
     )
-    (root.parent / "settings.json").write_text(
-        json.dumps({"cleanupPeriodDays": 400}), encoding="utf-8"
-    )
-    args = [
-        sys.executable,
-        str(plugin_copy / "scripts" / "collect.py"),
-        "collect",
-        *LOCK,
-        "--data-dir",
-        str(data_dir),
-    ]
-    unset = subprocess.run(  # noqa: S603 -- test fixture runs trusted collect script
-        args,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        env=config_env(root),
-    )
-    assert unset.returncode == 0, unset.stdout + unset.stderr
-    assert envelope(unset)["data"]["retention"] == {
+    set_cleanup_period(root.parent, 400)
+    assert collect_with(plugin_copy, data_dir, root)["retention"] == {
         "requested_days": None,
         "days": 400,
         "floor_applied": True,
@@ -430,7 +389,6 @@ def test_an_old_store_without_sessions_is_quarantined_only_when_empty(
 
 
 def linked_away(old_record: dict, tmp_path: Path, link: Path) -> Path:
-    """An orphan old record placed outside the old store, reached only through the directory symlink `link`; its file."""
     target = tmp_path / "elsewhere"
     (target / "sessions" / segment("proj-z")).mkdir(parents=True)
     record = target / "sessions" / segment("proj-z") / "old-0009.json"
@@ -448,8 +406,6 @@ def linked_away(old_record: dict, tmp_path: Path, link: Path) -> Path:
 def settle_as_the_link_appears(
     data_dir: Path, root: Path, monkeypatch, appear, tally: dict | None = None
 ) -> dict:
-    """settle_v1 with `tally` (an empty old store's by default) as the own source's reader account, and
-    `appear` run as the host locks are taken."""
     import collect as collect_module
     import transcript_sources
 
@@ -657,22 +613,8 @@ def test_the_migration_reaches_diagnostics_with_no_own_source(
 ):
     root, _ = multi
     write_v1(data_dir, old_record, "proj-b", "old-0001")
-    sources = tmp_path / "sources.json"
-    sources.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "sources": [
-                    {
-                        "name": "host-a-wsl",
-                        "host": "host-a",
-                        "platform": "wsl",
-                        "config_dir": str(root.parent),
-                    }
-                ],
-            }
-        ),
-        encoding="utf-8",
+    sources = write_sources(
+        tmp_path / "sources.json", [wsl_source("host-a", root.parent)]
     )
     elsewhere = tmp_path / "another-config"
     (elsewhere / "projects").mkdir(parents=True)
@@ -691,9 +633,7 @@ def test_dry_run_resolves_retention_as_the_real_migrate_does(
     data_dir, multi, old_record
 ):
     root, _ = multi
-    (root.parent / "settings.json").write_text(
-        json.dumps({"cleanupPeriodDays": 400}), encoding="utf-8"
-    )
+    set_cleanup_period(root.parent, 400)
     write_v1(data_dir, old_record, "proj-b", "old-0001")
     dated = datetime.fromtimestamp(time.time() - 300 * 86400, timezone.utc)
     old_quarantine = v1_dir(data_dir).parent / f"v1.quarantine-{dated:%Y-%m-%d}"
@@ -719,3 +659,67 @@ def test_dry_run_resolves_retention_as_the_real_migrate_does(
     assert real["warnings"] == data["warnings"], (
         "the dry run warns as the real migrate does"
     )
+
+
+def no_wait(_seconds: float) -> None:
+    return
+
+
+@pytest.fixture
+def diagnostics_record(tmp_path: Path) -> Path:
+    path = tmp_path / "diagnostics" / "2026-12-01-0a1b2c3d4e5f.json"
+    path.parent.mkdir()
+    path.write_text('{"run_id": "0a1b2c3d4e5f"}\n', encoding="utf-8")
+    path.chmod(0o640)
+    return path
+
+
+def test_the_migration_state_waits_for_a_reader_of_the_diagnostics_record(
+    diagnostics_record: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import collect as collector
+
+    real = os.replace
+    attempts: list[str] = []
+
+    def held_twice(src: Path, dst: Path) -> None:
+        attempts.append(src.name)
+        if len(attempts) <= 2:
+            raise PermissionError("held")
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", held_twice)
+    monkeypatch.setattr(time, "sleep", no_wait)
+    mode = diagnostics_record.stat().st_mode
+    outcome = {"state": "pending", "reason": "held back"}
+    assert collector.record_migration(diagnostics_record, None, outcome) is None
+    expected = {"run_id": "0a1b2c3d4e5f", "v1_migration": outcome}
+    assert (
+        diagnostics_record.read_text(encoding="utf-8")
+        == json.dumps(expected, indent=1) + "\n"
+    )
+    assert diagnostics_record.stat().st_mode == mode, "the file mode is kept"
+    assert all(name.endswith(".json.tmp") for name in attempts), (
+        "a file a killed run leaves behind is one the next run's cleanup matches"
+    )
+
+
+@pytest.mark.parametrize("error", [PermissionError("held"), OSError("disk full")])
+def test_a_migration_state_that_cannot_be_written_warns_and_leaves_no_staged_file(
+    diagnostics_record: Path, monkeypatch: pytest.MonkeyPatch, error: OSError
+) -> None:
+    import collect as collector
+
+    def refuse(_src: Path, _dst: Path) -> None:
+        raise error
+
+    monkeypatch.setattr(os, "replace", refuse)
+    monkeypatch.setattr(time, "sleep", no_wait)
+    before = diagnostics_record.read_bytes()
+    warning = collector.record_migration(
+        diagnostics_record, None, {"state": "pending", "reason": None}
+    )
+    assert warning is not None
+    assert f"({type(error).__name__}: {error})" in warning
+    assert diagnostics_record.read_bytes() == before
+    assert list(diagnostics_record.parent.iterdir()) == [diagnostics_record]

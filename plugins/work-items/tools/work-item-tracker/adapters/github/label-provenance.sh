@@ -83,7 +83,6 @@ for label in "${labels[@]}"; do
   esac
 done
 
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 read_gh api graphql \
   -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issueOrPullRequest(number:$number){... on Issue{lastEditedAt} ... on PullRequest{lastEditedAt}}}}' \
   -f owner="$owner" -f name="$repo" -F number="$number"

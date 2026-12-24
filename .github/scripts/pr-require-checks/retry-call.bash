@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034 # retry_call_unknown and retry_call_waited are read by the caller
+# shellcheck disable=SC2034 # false-positive: retry_call_unknown and retry_call_waited are read by the caller
 retry_call() {
   local tries=1 attempt=1 budget err rc stop until wait ceiling
   retry_call_unknown=

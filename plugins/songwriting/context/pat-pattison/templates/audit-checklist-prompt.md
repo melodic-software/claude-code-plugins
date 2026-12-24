@@ -20,7 +20,7 @@ Confirm scope first:
 ```text
 What are you pre-locking?
 - [a] A single line
-- [b] A section (verse / chorus / bridge / refrain / TB)
+- [b] A section (verse / chorus / bridge / TB, or a verse's refrain)
 - [c] The title
 - [d] The form
 - [e] The whole song (full audit)
@@ -55,8 +55,8 @@ book claim.
 
 **Hot spots** (*Essential Guide to Lyric Form and Structure* (1991), Chapter 7; *Writing Better Lyrics* (2009), Chapter 7)
 - [ ] Section's opening line carries an idea worth the spotlight?
-- [ ] Section's closing line (the trigger position) carries the idea the next section should be read in the light of?
-- [ ] *(habit)* Within phrase: second-most-important at start, most-important at end?
+- [ ] Section's closing line carries an idea worth the spotlight? Before a chorus or refrain (the trigger position), one the repeat should be heard in the light of?
+- [ ] Within phrase: second-most-important at start, most-important at end?
 - [ ] *(habit)* No important content in unimportant grammatical positions?
 
 **POV / address** (*Writing Better Lyrics* (2009), Chapters 10-13)
@@ -91,7 +91,7 @@ the writer at once unless asked.
 After running per-line on the section's lines, zoom out:
 
 ```text
-**Section:** <type, one of verse / chorus / bridge / refrain / TB>
+**Section:** <type, one of verse / chorus / bridge / TB, or a verse's refrain>
 
 **Section type diagnosis** (*Essential Guide to Lyric Form and Structure* (1991), Chapter 5)
 - [ ] Section is doing the right job for its type
@@ -143,7 +143,7 @@ After running per-line on the section's lines, zoom out:
 ```text
 - [ ] Central section chosen (chorus or refrain)?
 - [ ] Title position decided?
-- [ ] Repetition strategy: chorus repaints? refrain exact?
+- [ ] Repetition strategy: chorus or refrain recolors while its words stay the same?
 - [ ] Bridge present? Does it do the three things *Essential Guide to Lyric Form and Structure* (1991), Chapter 6 gives a bridge, together: break the monotony, vary the Song System sizes, let the verse ideas breathe from a new angle?
 - [ ] "Four times is a lot" risk checked (*Writing Better Lyrics* (2009), Chapter 22)?
 - [ ] Verse-job division clear (box model)?

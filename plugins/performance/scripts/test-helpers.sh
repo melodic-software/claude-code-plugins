@@ -26,10 +26,12 @@ assert_not_contains() {
   if [[ "$3" != *"$2"* ]]; then pass "$1"; else fail "$1" "no *$2*" "$3"; fi
 }
 
+assert_absent() { if [[ ! -e "$2" ]]; then pass "$1"; else fail "$1" absent present; fi; }
+
 RUN_OUT=""
 RUN_RC=0
 
-# shellcheck disable=SC2034  # these are the function's OUTPUT, read by every sourcing suite
+# shellcheck disable=SC2034  # outside-limit: only the suites that source this file read them
 capture() {
   RUN_OUT="$("$@" 2>&1)"
   RUN_RC=$?

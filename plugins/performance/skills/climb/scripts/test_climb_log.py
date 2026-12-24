@@ -17,10 +17,16 @@ FIELDS = [
     "verdict",
     "note",
 ]
+NOT_UTF8 = b"bad \xff\xfe bytes"
+LOWER_RULE = {
+    "counter": "template parses per build",
+    "direction": "lower",
+    "gain_floor": 0,
+}
 
 
 def run(*args):
-    return subprocess.run(  # noqa: S603  # test invokes local climb_log.py via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -28,7 +34,7 @@ def run(*args):
     )
 
 
-def attempt(log, **overrides):
+def attempt(log, *extra: str, **overrides):
     values = {
         "id": "a1",
         "hypothesis": "the site build parses each template once per page",
@@ -44,15 +50,18 @@ def attempt(log, **overrides):
     args = ["append", "--log", str(log)]
     for name in FIELDS:
         args += [f"--{name}", values[name]]
-    return run(*args)
+    return run(*args, *extra)
 
 
-class AppendTest(unittest.TestCase):
+class TempDirCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.log = Path(self._tmp.name) / "climb-log.tsv"
+        self.rule = Path(self._tmp.name) / "keep-rule.json"
 
+
+class AppendTest(TempDirCase):
     def rows(self):
         lines = self.log.read_text(encoding="utf-8").splitlines()
         return [line.split("\t") for line in lines[1:]]
@@ -136,13 +145,7 @@ class AppendTest(unittest.TestCase):
         )
 
     def test_a_tenth_field_exits_2_and_writes_nothing(self):
-        args = ["append", "--log", str(self.log)]
-        for name in FIELDS:
-            args += [
-                f"--{name}",
-                "pass" if name == "tests" else "kept" if name == "verdict" else "x",
-            ]
-        result = run(*args, "extra")
+        result = attempt(self.log, "extra")
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.log.exists())
 
@@ -172,22 +175,10 @@ class AppendTest(unittest.TestCase):
         self.assertEqual(self.log.read_text(encoding="utf-8"), "id\tverdict\n")
 
 
-class EncodingAndEmptyLogTest(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.log = Path(self._tmp.name) / "climb-log.tsv"
-
-    def append_with_bytes_note(self):
-        args = ["append", "--log", str(self.log)]
-        for name in FIELDS:
-            value = {"tests": "pass", "verdict": "reverted"}.get(name, "x")
-            args += [f"--{name}", b"bad \xff\xfe bytes" if name == "note" else value]
-        return run(*args)
-
+class EncodingAndEmptyLogTest(TempDirCase):
     @unittest.skipIf(sys.platform == "win32", "argv is bytes only on POSIX")
     def test_field_that_is_not_utf8_exits_2_and_creates_no_log(self):
-        result = self.append_with_bytes_note()
+        result = attempt(self.log, note=NOT_UTF8)
         self.assertEqual(result.returncode, 2)
         self.assertNotIn("Traceback", result.stderr)
         self.assertFalse(self.log.exists())
@@ -196,7 +187,7 @@ class EncodingAndEmptyLogTest(unittest.TestCase):
     def test_field_that_is_not_utf8_leaves_an_existing_log_unchanged(self):
         attempt(self.log)
         before = self.log.read_bytes()
-        self.assertEqual(self.append_with_bytes_note().returncode, 2)
+        self.assertEqual(attempt(self.log, note=NOT_UTF8).returncode, 2)
         self.assertEqual(self.log.read_bytes(), before)
 
     def test_append_to_an_empty_log_writes_header_and_row(self):
@@ -214,12 +205,7 @@ class EncodingAndEmptyLogTest(unittest.TestCase):
         self.assertEqual(result.stdout, "")
 
 
-class ShowTest(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.log = Path(self._tmp.name) / "climb-log.tsv"
-
+class ShowTest(TempDirCase):
     def test_show_prints_header_and_rows(self):
         attempt(self.log)
         attempt(self.log, id="a2", verdict="reverted", note="dropped 9f2c1ab")
@@ -242,13 +228,8 @@ class ShowTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
 
 
-class DecideTest(unittest.TestCase):
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.rule = Path(self._tmp.name) / "keep-rule.json"
-
-    def write_rule(self, **rule):
+class DecideTest(TempDirCase):
+    def write_rule(self, rule: dict[str, str | int]):
         self.rule.write_text(json.dumps(rule), encoding="utf-8")
 
     def decide(self, before, after):
@@ -257,34 +238,30 @@ class DecideTest(unittest.TestCase):
         )
 
     def test_lower_counter_beyond_the_floor_is_kept(self):
-        self.write_rule(
-            counter="template parses per build", direction="lower", gain_floor=2
-        )
+        self.write_rule({**LOWER_RULE, "gain_floor": 2})
         result = self.decide("10", "7")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "kept")
 
     def test_gain_equal_to_the_floor_is_reverted(self):
-        self.write_rule(
-            counter="template parses per build", direction="lower", gain_floor=2
-        )
+        self.write_rule({**LOWER_RULE, "gain_floor": 2})
         self.assertEqual(self.decide("10", "8").stdout.strip(), "reverted")
 
     def test_no_change_with_a_zero_floor_is_reverted(self):
-        self.write_rule(
-            counter="template parses per build", direction="lower", gain_floor=0
-        )
+        self.write_rule(LOWER_RULE)
         self.assertEqual(self.decide("10", "10").stdout.strip(), "reverted")
 
     def test_move_in_the_wrong_direction_is_reverted(self):
-        self.write_rule(
-            counter="template parses per build", direction="lower", gain_floor=0
-        )
+        self.write_rule(LOWER_RULE)
         self.assertEqual(self.decide("10", "14").stdout.strip(), "reverted")
 
     def test_higher_direction_keeps_a_rise_beyond_the_floor(self):
         self.write_rule(
-            counter="pages rendered per second", direction="higher", gain_floor=50
+            {
+                "counter": "pages rendered per second",
+                "direction": "higher",
+                "gain_floor": 50,
+            }
         )
         self.assertEqual(self.decide("1200", "1251").stdout.strip(), "kept")
         self.assertEqual(self.decide("1200", "1250").stdout.strip(), "reverted")
@@ -299,25 +276,19 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(self.decide("10", "7").returncode, 2)
 
     def test_unknown_direction_exits_2(self):
-        self.write_rule(
-            counter="template parses per build", direction="down", gain_floor=0
-        )
+        self.write_rule({**LOWER_RULE, "direction": "down"})
         self.assertEqual(self.decide("10", "7").returncode, 2)
 
     def test_missing_counter_exits_2(self):
-        self.write_rule(direction="lower", gain_floor=0)
+        self.write_rule({"direction": "lower", "gain_floor": 0})
         self.assertEqual(self.decide("10", "7").returncode, 2)
 
     def test_negative_floor_exits_2(self):
-        self.write_rule(
-            counter="template parses per build", direction="lower", gain_floor=-1
-        )
+        self.write_rule({**LOWER_RULE, "gain_floor": -1})
         self.assertEqual(self.decide("10", "7").returncode, 2)
 
     def test_boolean_floor_exits_2(self):
-        self.write_rule(
-            counter="template parses per build", direction="lower", gain_floor=True
-        )
+        self.write_rule({**LOWER_RULE, "gain_floor": True})
         self.assertEqual(self.decide("10", "7").returncode, 2)
 
     def test_floor_too_large_for_a_float_exits_2(self):
@@ -343,18 +314,11 @@ class DecideTest(unittest.TestCase):
         self.assertNotIn("too large", result.stderr)
 
     def test_unknown_rule_key_exits_2(self):
-        self.write_rule(
-            counter="template parses per build",
-            direction="lower",
-            gain_floor=0,
-            target=3,
-        )
+        self.write_rule({**LOWER_RULE, "target": 3})
         self.assertEqual(self.decide("10", "7").returncode, 2)
 
     def test_non_numeric_measurement_exits_2(self):
-        self.write_rule(
-            counter="template parses per build", direction="lower", gain_floor=0
-        )
+        self.write_rule(LOWER_RULE)
         self.assertEqual(self.decide("ten", "7").returncode, 2)
         self.assertEqual(self.decide("10", "nan").returncode, 2)
 

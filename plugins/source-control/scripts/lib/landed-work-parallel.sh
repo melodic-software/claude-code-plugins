@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154,SC2329 # sourced by landed-work.sh which owns target arrays, WORKDIR, and helpers
+# shellcheck disable=SC2034,SC2154 # outside-limit: landed-work.sh, which sources this file, sets and reads the T_* arrays and WORKDIR
 
 write_kv() {
   local out="$1"
@@ -11,40 +11,24 @@ write_kv() {
   done
 }
 
-run_bounded_jobs() {
-  local max_jobs="$1" active=0 idx
-  shift
-  local fn="$1"
-  shift
-  if ((max_jobs <= 1 || $# <= 1)); then
-    for idx in "$@"; do
-      "$fn" "$idx"
-    done
-    return 0
-  fi
-  for idx in "$@"; do
-    { "$fn" "$idx" || true; } &
-    active=$((active + 1))
-    if ((active >= max_jobs)); then
-      local wrc=0
-      wait -n 2>/dev/null || wrc=$?
-      if ((wrc == 127 || wrc == 2)); then
-        wait
-        active=0
-      else
-        active=$((active - 1))
-      fi
-    fi
-  done
-  wait
+load_kv() {
+  # shellcheck source=/dev/null # write_kv writes this file during the run
+  [[ -s "$1" ]] && source "$1" 2>/dev/null
+}
+
+resolve_unambiguous_base() {
+  local p="$1" base_err="$2"
+  base_ref=$(resolve_base "$p") &&
+    base_sha=$(git -C "$p" rev-parse --verify "$base_ref^{commit}" 2>"$base_err") &&
+    ! { [[ -s "$base_err" ]] && grep -qi 'ambiguous' "$base_err"; }
 }
 
 phase1_worker() {
-  local idx="$1" p="${T_PATH[$1]}" wdir="$WORKDIR/w.$1"
+  local p="${T_PATH[$1]}" wdir="$WORKDIR/w.$1"
   local reason="" unpushed="" head="${T_HEAD[$1]}" branch="${T_BRANCH[$1]}"
   local landed="" method="none" base_col="" inprog="none"
   local staged="0" unstaged="0" conflicted="0" untracked="0"
-  local notgit="no" bare="no" need_p2="no" base_ref="" base_sha="" mb="" repo_common=""
+  local need_p2="no" base_ok="no" base_ref="" base_sha="" mb="" repo_common=""
   mkdir -p "$wdir"
   local WORKDIR="$wdir"
   if [[ ! -d "$p" ]]; then
@@ -55,13 +39,13 @@ phase1_worker() {
   if [[ -n "$reason" ]]; then
     write_kv "$wdir/p1.env" notgit yes bare no unpushed "?" landed "?" method none base "" \
       inprog "?" staged "?" unstaged "?" conflicted "?" untracked "?" head "$head" branch "$branch" \
-      reason "$reason" need_p2 no base_ref "" base_sha "" mb "" repo_common ""
+      reason "$reason" need_p2 no repo_common ""
     return 0
   fi
   if [[ "$(git -C "$p" rev-parse --is-bare-repository 2>/dev/null)" == "true" ]]; then
     write_kv "$wdir/p1.env" notgit no bare yes unpushed "n/a" landed "n/a" method none base "" \
       inprog none staged 0 unstaged 0 conflicted 0 untracked 0 head "$head" branch "(bare)" \
-      reason "bare-repository; holds no working tree to strand" need_p2 no base_ref "" base_sha "" mb "" repo_common ""
+      reason "bare-repository; holds no working tree to strand" need_p2 no repo_common ""
     return 0
   fi
   unpushed=$(git -C "$p" rev-list --count HEAD --not --remotes 2>/dev/null) || unpushed=""
@@ -70,17 +54,11 @@ phase1_worker() {
     head=$(git -C "$p" rev-parse HEAD 2>/dev/null || printf '')
   fi
   if [[ -z "$branch" ]]; then
-    if branch=$(git -C "$p" symbolic-ref --quiet --short HEAD 2>/dev/null); then
-      :
-    else
-      branch="(detached)"
-    fi
+    branch=$(git -C "$p" symbolic-ref --quiet --short HEAD 2>/dev/null) || branch="(detached)"
   fi
+  resolve_unambiguous_base "$p" "$wdir/base-resolve.err" && base_ok="yes"
   if [[ "$unpushed" == "0" ]]; then
-    local base_err="$wdir/base-resolve.err"
-    if base_ref=$(resolve_base "$p") &&
-      base_sha=$(git -C "$p" rev-parse --verify "$base_ref^{commit}" 2>"$base_err") &&
-      ! { [[ -s "$base_err" ]] && grep -qi 'ambiguous' "$base_err"; } &&
+    if [[ "$base_ok" == "yes" ]] &&
       git -C "$p" merge-base --is-ancestor HEAD "$base_sha" 2>/dev/null; then
       landed="yes"
       method="ancestor"
@@ -88,27 +66,16 @@ phase1_worker() {
       reason="nothing-unpushed; head-is-ancestor-of-base"
     else
       landed="n/a"
-      method="none"
-      base_col=""
       reason="nothing-unpushed"
     fi
   else
     need_p2="yes"
-    local base_err="$wdir/base-resolve.err"
-    if base_ref=$(resolve_base "$p") &&
-      base_sha=$(git -C "$p" rev-parse --verify "$base_ref^{commit}" 2>"$base_err") &&
-      ! { [[ -s "$base_err" ]] && grep -qi 'ambiguous' "$base_err"; }; then
+    if [[ "$base_ok" == "yes" ]]; then
       mb=$(git -C "$p" merge-base --all "$base_sha" HEAD 2>/dev/null) || mb=""
       if [[ -n "$mb" && "$(printf '%s\n' "$mb" | grep -c .)" -eq 1 ]]; then
-        repo_common=$(cd "$p" 2>/dev/null && c=$(git rev-parse --git-common-dir 2>/dev/null) &&
-          CDPATH='' cd -- "$c" 2>/dev/null && pwd -P) || repo_common=""
+        repo_common=$(repo_common_dir "$p") || repo_common=""
         git -C "$p" rev-list --no-merges "$mb..$base_sha" 2>/dev/null >"$wdir/need-base.commits" || : >"$wdir/need-base.commits"
-      else
-        mb=""
       fi
-    else
-      base_ref=""
-      base_sha=""
     fi
   fi
   inprog=$(inprogress_of "$p")
@@ -127,17 +94,111 @@ phase1_worker() {
   if [[ "$inprog" != "none" ]]; then
     reason="${reason:+$reason; }$inprog-in-progress: the operation's transient state (staged result recomputable from base, sequencer position) dies with the directory"
   fi
-  write_kv "$wdir/p1.env" notgit "$notgit" bare "$bare" unpushed "$unpushed" landed "$landed" \
+  write_kv "$wdir/p1.env" notgit no bare no unpushed "$unpushed" landed "$landed" \
     method "$method" base "$base_col" inprog "$inprog" staged "$staged" unstaged "$unstaged" \
     conflicted "$conflicted" untracked "$untracked" head "$head" branch "$branch" \
-    reason "$reason" need_p2 "$need_p2" base_ref "$base_ref" base_sha "$base_sha" \
-    mb "$mb" repo_common "$repo_common"
+    reason "$reason" need_p2 "$need_p2" repo_common "$repo_common"
 }
 
 phase2_worker() {
-  local idx="$1" p="${T_PATH[$1]}" wdir="$WORKDIR/w.$1"
+  local p="${T_PATH[$1]}" wdir="$WORKDIR/w.$1"
   local SHARED_BASE_PAIRS="${P2_PAIRS[$1]:-}"
   local WORKDIR="$wdir"
   classify_landed "$p"
   write_kv "$wdir/p2.env" landed "$L_STATE" method "$L_METHOD" base "$L_BASE" l_reason "$L_REASON"
+}
+
+cgroup_default_jobs() {
+  local cg="" f val limit="" jobs
+  [[ -r /proc/self/cgroup ]] || return 1
+  cg="$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)" || return 1
+  [[ -n "$cg" ]] || return 1
+  for f in "/sys/fs/cgroup$cg/memory.high" "/sys/fs/cgroup$cg/memory.max"; do
+    [[ -r "$f" ]] || continue
+    val="$(<"$f")"
+    [[ "$val" =~ ^[1-9][0-9]*$ ]] || continue
+    if [[ -z "$limit" ]] || ((val < limit)); then
+      limit="$val"
+    fi
+  done
+  [[ -n "$limit" ]] || return 1
+  jobs=$((limit / (512 * 1024 * 1024)))
+  ((jobs < 2)) && jobs=2
+  ((jobs > 8)) && jobs=8
+  printf '%s' "$jobs"
+}
+
+BASE_WINDOW_PROBES=0
+BASE_WINDOW_MAX_PROBES=16
+
+filter_readable_base_commits() {
+  local p="$1" needed="$2" out="$3"
+  local raw="$WORKDIR/filter.raw.$$" oids="$WORKDIR/filter.oids.$$"
+  local bad_oids="$WORKDIR/filter.bad_oids.$$" bad_commits="$WORKDIR/filter.bad_commits.$$"
+  if ! git -C "$p" log --raw --no-abbrev --no-renames --no-merges --no-walk --format='C %H' --stdin <"$needed" >"$raw" 2>/dev/null; then
+    rm -f "$raw" "$oids" "$bad_oids" "$bad_commits"
+    return 1
+  fi
+  awk '/^:/ {
+    if ($1 != ":160000" && $3 !~ /^0+$/) print $3
+    if ($2 != "160000" && $4 !~ /^0+$/) print $4
+  }' "$raw" | sort -u >"$oids"
+  if [[ -s "$oids" ]]; then
+    git -C "$p" cat-file --batch-check='%(objectname) %(objecttype)' <"$oids" 2>/dev/null |
+      awk '$2 == "missing" { print $1 }' >"$bad_oids"
+  else
+    : >"$bad_oids"
+  fi
+  if [[ -s "$bad_oids" ]]; then
+    awk 'NR == FNR { bad[$1] = 1; next }
+      /^C / { cur = $2; next }
+      /^:/ {
+        if (($1 != ":160000" && ($3 in bad)) || ($2 != "160000" && ($4 in bad))) badc[cur] = 1
+      }
+      END { for (c in badc) print c }' "$bad_oids" "$raw" | sort -u >"$bad_commits"
+    comm -23 "$needed" "$bad_commits" >"$out"
+  else
+    cp "$needed" "$out"
+  fi
+  rm -f "$raw" "$oids" "$bad_oids" "$bad_commits"
+  return 0
+}
+
+extend_base_window_bisect() {
+  local p="$1" needed="$2" count mid left right
+  ((BASE_WINDOW_PROBES < BASE_WINDOW_MAX_PROBES)) || return 0
+  [[ -s "$needed" ]] || return 0
+  BASE_WINDOW_PROBES=$((BASE_WINDOW_PROBES + 1))
+  if extend_base_window "$p" "$needed"; then
+    return 0
+  fi
+  count=$(wc -l <"$needed" | tr -d '[:space:]')
+  ((count > 1)) || return 0
+  mid=$((count / 2))
+  left="$WORKDIR/split.$$.$BASE_WINDOW_PROBES.a"
+  right="$WORKDIR/split.$$.$BASE_WINDOW_PROBES.b"
+  head -n "$mid" "$needed" >"$left"
+  tail -n +"$((mid + 1))" "$needed" >"$right"
+  extend_base_window_bisect "$p" "$left"
+  extend_base_window_bisect "$p" "$right"
+  rm -f "$left" "$right"
+  return 0
+}
+
+extend_base_window_partial() {
+  local p="$1" needed="$2" target="$2" readable="$WORKDIR/base-window.readable.$$"
+  if extend_base_window "$p" "$needed"; then
+    return 0
+  fi
+  if filter_readable_base_commits "$p" "$needed" "$readable"; then
+    if [[ ! -s "$readable" ]] || extend_base_window "$p" "$readable"; then
+      rm -f "$readable"
+      return 0
+    fi
+    target="$readable"
+  fi
+  BASE_WINDOW_PROBES=0
+  extend_base_window_bisect "$p" "$target"
+  rm -f "$readable"
+  return 0
 }

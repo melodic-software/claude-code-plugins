@@ -8,7 +8,7 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
-# shellcheck disable=SC2154  # words and n come from rdt_check_segment's dynamic scope
+# shellcheck disable=SC2154 # false-positive: words and n come from rdt_check_segment's dynamic scope
 rdt_interp_check() {
   local lang k j w c rest stdin=1 stop=0 last
   local -a code=() q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
@@ -116,8 +116,9 @@ rdt_interp_check() {
   return 0
 }
 
+# shellcheck disable=SC2034 # false-positive: rdt_hd_run is read by rdt_check_operand in operands.sh
 rdt_ix_heredocs() {
-  local k m st no d0="$rdt_deleter" unk0="$rdt_cd_unknown" ref0="$rdt_cd_refuse"
+  local rdt_hd_run=1 k m st no d0="$rdt_deleter" unk0="$rdt_cd_unknown" ref0="$rdt_cd_refuse"
   local -a hdb=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}) ix=() lg=() sts=() bodies=() orig=()
   for k in "${!rdt_hd_lang[@]}"; do
     for ((m = 0; m < ${#hdb[@]}; m++)); do
@@ -156,7 +157,7 @@ rdt_ix_heredocs() {
   return 0
 }
 
-# shellcheck disable=SC1003  # '\' is a literal backslash; invoked through hook::_c_locale
+# shellcheck disable=SC1003 # false-positive: '\' is a literal backslash; invoked through hook::_c_locale
 rdt_ix_slice() {
   local t="$1" e s u q c b m bs='\' dl='$' bt='`'
   shift
@@ -185,7 +186,7 @@ rdt_ix_slice() {
   done
 }
 
-# shellcheck disable=SC2034  # ix_m is read by rdt_ix_code in interp-eval.sh
+# shellcheck disable=SC2034 # false-positive: ix_m is read by rdt_ix_code in interp-eval.sh
 rdt_ix_lex() {
   local r="$1" out="" ch re pfx raw kind mode ip tq cl apos="'" dq='"' bt='`' ce='*/'
   local re_pct='^([xqQwWiI]?)([([{<])' re_q='^([qwx]?)([([{</|!~])'
@@ -312,7 +313,7 @@ rdt_ix_lex() {
   ix_m="$out$r"
 }
 
-# shellcheck disable=SC1003  # '\' is a literal backslash; invoked from rdt_ix_lex
+# shellcheck disable=SC1003 # false-positive: '\' is a literal backslash; invoked from rdt_ix_lex
 rdt_ix_until() {
   local seg esc bs='\'
   RDT_IX_S=""
@@ -334,7 +335,7 @@ rdt_ix_until() {
   return 0
 }
 
-# shellcheck disable=SC1003,SC2016  # literal text and backslash; invoked from rdt_ix_lex
+# shellcheck disable=SC1003 # false-positive: the backslash is literal text
 rdt_ix_decode() {
   local v="$3" bs='\' apos="'" dq='"' bt='`' sl='/' dl='$' ob='{' hs='#' k=s
   case "$1" in

@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/sync-fleet.sh"
 PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
 HELPER="$PLUGIN_ROOT/../source-control/scripts/worktree-create.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 FAILED=0
 pass() { printf 'PASS: %s\n' "$1"; }
@@ -20,9 +20,15 @@ expect() {
   shift 2
   if "$@"; then pass "$name"; else fail "$name" "$detail"; fi
 }
-# shellcheck disable=SC2329  # invoked by name, as expect's predicate
+# shellcheck disable=SC2329 # false-positive: expect calls it by name
 has() { [[ "$1" == *"$2"* ]]; }
-# shellcheck disable=SC2329  # invoked by name, as expect's predicate
+# shellcheck disable=SC2329 # false-positive: expect calls it by name
+lacks() {
+  local text="$1" needle
+  shift
+  for needle in "$@"; do [[ "$text" != *"$needle"* ]] || return 1; done
+}
+# shellcheck disable=SC2329 # false-positive: expect calls it by name
 is() { [[ "$1" == "$2" ]]; }
 
 git_identity() {
@@ -116,10 +122,15 @@ else
   fail "a --root walk skips package-manager cache checkouts" "$rooted"
 fi
 
+git clone -q "$bare" "$TMP/drive/app copy"
+spaced="$(bash "$SCRIPT" --repo "$TMP/drive/app copy" --repo "$TMP/drive/app")"
+expect "a path that starts another repository's path with a space stays in the plan" "$spaced" has "$spaced" $'\t'"$TMP/drive/app"$'\t'
+rm -rf "$TMP/drive/app copy"
+
 git clone -q "$bare" "$TMP/drive/app/.git/inner"
 pruned="$(bash "$SCRIPT" --root "$TMP/drive")"
 expect "a --root walk does not descend into a .git directory" "$pruned" \
-  is "$([[ "$pruned" == *"/.git/inner"* ]] && echo found)" ""
+  lacks "$pruned" "/.git/inner"
 
 mkdir -p "$TMP/skipdrive/vendor" "$TMP/skipdrive/foo"
 git clone -q "$bare" "$TMP/skipdrive/vendor/dep"
@@ -128,15 +139,15 @@ git clone -q "$bare" "$TMP/skipdrive/app"
 printf '[fleet]\n\tskip = foo\n' >"$TMP/skip-replace.conf"
 replaced="$(bash "$SCRIPT" --root "$TMP/skipdrive" --config "$TMP/skip-replace.conf")"
 expect "fleet.skip stops discovery descending into the named directory" "$replaced" \
-  is "$([[ "$replaced" == *"$TMP/skipdrive/foo/dep"* ]] && echo found)" ""
+  lacks "$replaced" "$TMP/skipdrive/foo/dep"
 expect "fleet.skip replaces the default set, so a repo under vendor/ is found" "$replaced" \
   has "$replaced" "$TMP/skipdrive/vendor/dep"
 printf '[fleet]\n\tskipAppend = foo\n' >"$TMP/skip-append.conf"
 appended="$(bash "$SCRIPT" --root "$TMP/skipdrive" --config "$TMP/skip-append.conf")"
 expect "fleet.skipAppend prunes the appended directory" "$appended" \
-  is "$([[ "$appended" == *"$TMP/skipdrive/foo/dep"* ]] && echo found)" ""
+  lacks "$appended" "$TMP/skipdrive/foo/dep"
 expect "fleet.skipAppend keeps the defaults, so vendor/ is still pruned" "$appended" \
-  is "$([[ "$appended" == *"$TMP/skipdrive/vendor/dep"* ]] && echo found)" ""
+  lacks "$appended" "$TMP/skipdrive/vendor/dep"
 expect "fleet.skipAppend keeps ordinary repos" "$appended" has "$appended" "$TMP/skipdrive/app"
 printf '[fleet]\n\tskip = a/b\n' >"$TMP/skip-bad.conf"
 bash "$SCRIPT" --root "$TMP/skipdrive" --config "$TMP/skip-bad.conf" >/dev/null 2>&1
@@ -144,19 +155,19 @@ expect "a path-shaped fleet.skip entry is refused with exit 2" "code=$?" is "$?"
 
 skipped="$(bash "$SCRIPT" --root "$TMP/skipdrive" --skip foo)"
 expect "--skip prunes the named directory" "$skipped" \
-  is "$([[ "$skipped" == *"$TMP/skipdrive/foo/dep"* ]] && echo found)" ""
+  lacks "$skipped" "$TMP/skipdrive/foo/dep"
 expect "--skip replaces the default set, so a repo under vendor/ is found" "$skipped" \
   has "$skipped" "$TMP/skipdrive/vendor/dep"
 extended="$(bash "$SCRIPT" --root "$TMP/skipdrive" --extend-skip foo)"
 expect "--extend-skip prunes the named directory and keeps the defaults" "$extended" \
-  is "$([[ "$extended" == *"$TMP/skipdrive/foo/dep"* || "$extended" == *"$TMP/skipdrive/vendor/dep"* ]] && echo found)" ""
+  lacks "$extended" "$TMP/skipdrive/foo/dep" "$TMP/skipdrive/vendor/dep"
 
 mkdir -p "$TMP/skipdrive/bar"
 git clone -q "$bare" "$TMP/skipdrive/bar/dep"
 printf 'foo\n\nbar\r\n' >"$TMP/skip.list"
 listed="$(bash "$SCRIPT" --root "$TMP/skipdrive" --skip-from "$TMP/skip.list")"
 expect "--skip-from prunes every listed name, blank and CRLF lines included" "$listed" \
-  is "$([[ "$listed" == *"$TMP/skipdrive/foo/dep"* || "$listed" == *"$TMP/skipdrive/bar/dep"* ]] && echo found)" ""
+  lacks "$listed" "$TMP/skipdrive/foo/dep" "$TMP/skipdrive/bar/dep"
 expect "--skip-from keeps ordinary repos" "$listed" has "$listed" "$TMP/skipdrive/app"
 
 bash "$SCRIPT" --root "$TMP/skipdrive" --skip-from "$TMP/no-such.list" >/dev/null 2>&1
@@ -176,7 +187,7 @@ expect "--repos-from on a missing file exits 2" "code=$?" is "$?" 2
 printf '[fleet]\n\trepo = %s\n' "$TMP/seed" >"$TMP/scoped.conf"
 scoped="$(bash "$SCRIPT" --repos-from "$TMP/repos.list" --config "$TMP/scoped.conf")"
 expect "--repos-from skips the config scope rung" "$scoped" \
-  is "$([[ "$scoped" == *"$TMP/seed"* ]] && echo found)" ""
+  lacks "$scoped" "$TMP/seed"
 
 git clone -q --bare "$bare" "$TMP/evil.git"
 git -C "$TMP/evil.git" update-ref refs/heads/-evil refs/heads/main
@@ -257,7 +268,7 @@ layout="$TMP/layout"
 mkdir -p "$layout/source-control/scripts"
 mkdir -p "$layout/repo-fleet-hygiene/skills/sync/scripts" "$layout/repo-fleet-hygiene/scripts"
 cp "$SCRIPT" "$layout/repo-fleet-hygiene/skills/sync/scripts/"
-cp "${SCRIPT_DIR%/*/*/*}/scripts/scope-resolve.sh" "${SCRIPT_DIR%/*/*/*}/scripts/fleet-discovery.sh" "$layout/repo-fleet-hygiene/scripts/"
+cp "$PLUGIN_ROOT/scripts/scope-resolve.sh" "$PLUGIN_ROOT/scripts/fleet-discovery.sh" "$layout/repo-fleet-hygiene/scripts/"
 printf '#!/usr/bin/env bash\ntouch "%s"\necho "%s"\n' "$TMP/decoy.ran" "$TMP/decoy-worktree" >"$layout/source-control/scripts/worktree-create.sh"
 for sibling in "a decoy" no; do
   [[ "$sibling" != no ]] || rm -rf "$layout/source-control"
@@ -337,26 +348,24 @@ run_park() {
   ARGS="$(cat "$STUB_LOG" 2>/dev/null)"
   WT="$(printf '%s\n' "$OUT" | awk -F '\t' '$1 == "applied" { print $4 }')"
   WT="${WT:-$TMP/no-worktree}"
+  d="code=$CODE out=$OUT err=$ERR args=$ARGS"
 }
 
 stash_subjects() { git -C "$1" stash list --format=%gs; }
-# shellcheck disable=SC2329  # invoked by name, as expect's predicate
 restored_in_place() { [[ -f "$1/DIRTY.md" && ! -e "$1/FOREIGN.md" && "$(git -C "$1" diff --cached --name-only)" == "STAGED.md" ]]; }
 
 repo_a="$TMP/park-a"
 dirty_clone "$repo_a" feature-a
 STUB_REAL=1 STUB_FOREIGN=1 run_park "$repo_a" "$TMP/wt-a"
-d="code=$CODE out=$OUT err=$ERR"
 expect "a park applies its own stash by SHA, not the top of the stack" "$d" restored_in_place "$WT"
 expect "a park drops only its own stash and the other session's survives" "$d $(stash_subjects "$repo_a")" \
   is "$(stash_subjects "$repo_a")" "On main: foreign-session"
 expect "an applied park exits 0" "$d" is "$CODE" 0
-expect "--worktree-root reaches the helper as --root" "$d args=$ARGS" has "$ARGS" "--root $TMP/wt-a"
+expect "--worktree-root reaches the helper as --root" "$d" has "$ARGS" "--root $TMP/wt-a"
 
 repo_b="$TMP/park-b"
 dirty_clone "$repo_b" feature-b
 STUB_FOREIGN=1 STUB_EXIT=1 run_park "$repo_b" "$TMP/wt-b"
-d="code=$CODE out=$OUT err=$ERR"
 expect "a failed park skips with restored, the helper status, and a remedy" "$d" \
   has "$OUT" $'skipped\t'"$repo_b"$'\tworktree\trestored\tgit-exit=1\tremedy='
 expect "a failed park exits 1" "$d" is "$CODE" 1
@@ -369,7 +378,6 @@ expect "unpark returns to the original branch" "$d" is "$(git -C "$repo_b" branc
 repo_c="$TMP/park-c"
 dirty_clone "$repo_c" feature-c
 STUB_EXIT=3 run_park "$repo_c" "$TMP/wt-c"
-d="code=$CODE out=$OUT err=$ERR"
 expect "helper exit 3 is unparked and reported with its status" "$d" \
   has "$OUT" $'skipped\t'"$repo_c"$'\tworktree\trestored\tgit-exit=3\tremedy='
 expect "helper exit 3 leaves the work in place and the stash empty" "$d" \
@@ -382,9 +390,8 @@ repo_h="$TMP/park-h"
 dirty_clone "$repo_h" feature-h
 git -C "$repo_h" config worktreeroot.path "$TMP/wt-h"
 STUB_REAL=1 run_park "$repo_h"
-d="code=$CODE out=$OUT err=$ERR args=$ARGS"
 expect "an unset --worktree-root keeps --root out of the helper call" "$d" \
-  is "$([[ " $ARGS " == *" --root "* ]] && echo root)" ""
+  lacks " $ARGS " " --root "
 expect "an unset --worktree-root parks under the repository's worktreeroot.path" "$d" has "$WT" "$TMP/wt-h/"
 expect "an unset --worktree-root still parks the work in the worktree" "$d" restored_in_place "$WT"
 
@@ -402,7 +409,6 @@ for status in 4 5; do
   repo_s="$TMP/park-s$status"
   dirty_clone "$repo_s" "feature-s$status"
   STUB_REAL=1 STUB_EXIT=$status run_park "$repo_s" "$TMP/wt-s$status"
-  d="code=$CODE out=$OUT err=$ERR"
   expect "helper exit $status with a path keeps the worktree and applies the stash" "$d" \
     has "$OUT" $'applied\t'"$repo_s"$'\tpark-existing\t'"$TMP/wt-s$status"
   expect "helper exit $status parks the work in the reported worktree" "$d" \
@@ -416,7 +422,6 @@ done
 repo_d="$TMP/park-d"
 dirty_clone "$repo_d" feature-d
 STUB_EXIT=4 run_park "$repo_d" "$TMP/wt-d"
-d="code=$CODE out=$OUT err=$ERR"
 expect "helper exit 4 without a path is unparked and reported" "$d" \
   has "$OUT" $'skipped\t'"$repo_d"$'\tworktree\trestored\tgit-exit=4\tremedy='
 expect "helper exit 4 without a path restores the work and leaves no stash" "$d" \
@@ -425,7 +430,6 @@ expect "helper exit 4 without a path restores the work and leaves no stash" "$d"
 repo_e="$TMP/park-e"
 dirty_clone "$repo_e"
 STUB_REAL=1 run_park "$repo_e" "$TMP/wt-e"
-d="code=$CODE out=$OUT err=$ERR"
 expect "a dirty default branch is parked on a sync-park branch in a worktree" "$d" \
   has "$(git -C "$WT" branch --show-current)" "sync-park/"
 expect "a dirty default branch parks the work and leaves a clean checkout and no stash" "$d" \
@@ -434,7 +438,6 @@ expect "a dirty default branch parks the work and leaves a clean checkout and no
 repo_f="$TMP/park-f"
 dirty_clone "$repo_f"
 STUB_FOREIGN=1 STUB_EXIT=2 run_park "$repo_f" "$TMP/wt-f"
-d="code=$CODE out=$OUT err=$ERR"
 expect "a failed default-branch park restores the work by SHA on the default branch" "$d" \
   restored_in_place "$repo_f"
 expect "a failed default-branch park drops its sync-park branch and keeps the other stash" "$d" \
@@ -525,7 +528,7 @@ printf '[fleet]\n\tmaxDepth = 1\n' >"$TMP/depth1.conf"
 depth1="$(bash "$SCRIPT" --root "$TMP/skipdrive" --config "$TMP/depth1.conf")"
 expect "fleet.maxDepth 1 finds a repository one level down" "$depth1" has "$depth1" "$TMP/skipdrive/app"
 expect "fleet.maxDepth 1 does not descend two levels" "$depth1" \
-  is "$([[ "$depth1" == *"$TMP/skipdrive/foo/dep"* ]] && echo found)" ""
+  lacks "$depth1" "$TMP/skipdrive/foo/dep"
 printf '[fleet]\n\tmaxDepth = 13\n' >"$TMP/depth-bad.conf"
 bash "$SCRIPT" --root "$TMP/skipdrive" --config "$TMP/depth-bad.conf" >/dev/null 2>&1
 expect "fleet.maxDepth outside 1 through 12 exits 2" "code=$?" is "$?" 2

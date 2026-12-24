@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Backticked markdown must reach the fixture files unexpanded.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,9 +11,6 @@ export DOCS_CACHE_DIR="$T/cache" XDG_CONFIG_HOME="$T/config"
 
 # shellcheck source=plugins/harness-config/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi
-}
 count() { grep -c -- "$2" <<<"$1"; }
 
 variant() {
@@ -221,7 +216,9 @@ assert_eq "no pins: exits 0" 0 "$RC"
 assert_contains "no pins: summary" "$OUT" "summary pins=0 drift=0 status=ok"
 
 mkdir -p "$T/cache-only/scripts"
-cp "${SCRIPT_DIR%/*/*/*}/scripts/docs-cache.sh" "${SCRIPT_DIR%/*/*/*}/scripts/docs-cache-notes.sh" "$T/cache-only/scripts/"
+for part in docs-cache.sh docs-cache-notes.sh docs-cache-sections.awk docs-cache-notes.jq; do
+  cp "${SCRIPT_DIR%/*/*/*}/scripts/$part" "$T/cache-only/scripts/"
+done
 RC=0
 OUT="$(CLAUDE_PLUGIN_ROOT="$T/cache-only" SETTINGS_AUDIT_DOCS_FIXTURE_DIR='' bash "$SCRIPT" --docs-dir "$FX" --baseline "$BASE" --root "$ROOT" 2>&1)" || RC=$?
 assert_eq "docs-dir: the on-disk page is used without the fetcher" 0 "$RC"

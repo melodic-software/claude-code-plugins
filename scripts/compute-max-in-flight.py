@@ -1,22 +1,20 @@
 #!/usr/bin/env python3
-"""Compute merge.max-in-flight from merge.in-flight-sizing in pr-pipeline.yaml.
-
-    python3 -I scripts/compute-max-in-flight.py          print the computed cap
-    python3 -I scripts/compute-max-in-flight.py --check  exit 1 if the set value differs
-
-The formula is cap() below; change an input, run this, and set
-`max-in-flight` to what it prints. test_compute_max_in_flight.py runs `--check`.
-"""
+"""Exit codes: 0 printed, or the set value matches; 1 an input is missing or invalid, or --check found a difference."""
 
 from __future__ import annotations
 
 import pathlib
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "plugins/source-control/skills/babysit-prs/scripts"))
+sys.path.insert(
+    0,
+    str(
+        (ROOT := pathlib.Path(__file__).resolve().parent.parent)
+        / "plugins/source-control/skills/babysit-prs/scripts"
+    ),
+)
 
-import diff_risk  # noqa: E402
+import babysit_workflow_yaml as workflow_yaml
 
 CONFIG = ROOT / "docs/conventions/pr-pipeline.yaml"
 INPUTS = (
@@ -31,8 +29,6 @@ INPUTS = (
 
 
 def cap(sizing: dict[str, int]) -> int:
-    """The smaller of the peak rate over the time in flight and what the
-    lanes App's hourly target leaves for candidate reads; at least 1."""
     rate = -(-sizing["peak-merges-per-hour"] * sizing["mean-minutes-in-flight"] // 60)
     spare = (
         sizing["app-hourly-limit"] * sizing["app-target-percent"] // 100
@@ -45,8 +41,9 @@ def cap(sizing: dict[str, int]) -> int:
 
 
 def read(path: pathlib.Path) -> tuple[str | None, dict[str, int]]:
-    """The set value and the integer inputs; a missing input raises KeyError."""
-    entries = dict(diff_risk._yaml_entries(path.read_text(encoding="utf-8")))
+    entries: dict[tuple[str, ...], str] = dict(
+        workflow_yaml.yaml_entries(path.read_text(encoding="utf-8"))
+    )
     sizing = {key: int(entries["merge", "in-flight-sizing", key]) for key in INPUTS}
     return entries.get(("merge", "max-in-flight")), sizing
 
@@ -67,7 +64,9 @@ def main(argv: list[str], path: pathlib.Path = CONFIG) -> int:
     if value == str(computed):
         return 0
     print(
-        f"merge.max-in-flight is {value}; merge.in-flight-sizing computes {computed}",
+        f"{path}: merge.max-in-flight is {value}, but merge.in-flight-sizing computes "
+        f"{computed}. Set merge.max-in-flight to {computed}. Changing a sizing input "
+        "only to match the old value is not a fix.",
         file=sys.stderr,
     )
     return 1

@@ -1,5 +1,3 @@
-"""Protected-name matching, protection globs, and hard-protection checks."""
-
 from __future__ import annotations
 
 import stat
@@ -14,7 +12,6 @@ from hygiene_lib.constants import (
     FILE_ATTRIBUTE_REPARSE_POINT,
     SHELL_FOLDER_NAMES,
     VCS_NAMES,
-    HygieneError,
 )
 from hygiene_lib.platform_fs import (
     VIRTUAL_DISK_PROBE_ERRORS,
@@ -29,17 +26,11 @@ merge_protection_matches = policy_cascade.merge_protection_matches
 protection_matches_field = policy_cascade.protection_matches_field
 protection_glob_is_absolute = policy_cascade.protection_glob_is_absolute
 consumer_protection_matches = policy_cascade.consumer_protection_matches
-
-
-def _validate_protection_glob_entry(entry: Any) -> None:
-    try:
-        policy_cascade._validate_protection_glob_entry(entry)
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
+_LINK_REASON = "symlink-junction-or-reparse-point"
 
 
 class _CasefoldedNames(frozenset):
-    """Marker frozenset whose elements are already casefolded."""
+    pass
 
 
 def _casefold_names(exact_names: Iterable[str]) -> _CasefoldedNames:
@@ -64,7 +55,6 @@ def has_protected_name(path: Path, exact_names: Iterable[str]) -> bool:
 def has_placed_protected_name(
     path: Path, exact_names: Iterable[str], target: Path
 ) -> bool:
-    """``has_protected_name``, with shell-folder names protected only where one can live."""
     name = path.name.casefold()
     if any(
         name == known.name.casefold() and _same_directory(path, known)
@@ -100,12 +90,6 @@ def snapshot_protection_globs(snapshot: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def is_unlinkable_inner_link(path: Path, candidate: Path) -> bool:
-    """Whether ``path`` is a POSIX symlink below ``candidate`` that resolves inside it.
-
-    Such a link is removed by unlinking it, never by following it. Windows
-    junctions, mount points and other reparse points never qualify, nor does a
-    dangling link or one whose target resolves outside ``candidate``.
-    """
     if path == candidate or not is_within(path, candidate):
         return False
     if engine.os_key() == "windows":
@@ -143,7 +127,7 @@ def _node_protection(
     reasons: list[str] = []
     linkish, cloud_placeholder = engine.link_and_cloud_state(current)
     if linkish:
-        reasons.append("symlink-junction-or-reparse-point")
+        reasons.append(_LINK_REASON)
     if cloud_placeholder and (current != target or path_is_target):
         reasons.append("cloud-placeholder")
     mounted, mount_error = engine.mount_state(current, known_linux_mounts)
@@ -210,8 +194,12 @@ def _ancestor_node_reasons(
 ) -> list[str]:
     reasons: list[str] = []
     for current, node in nodes:
-        if admitted_link is not None and admitted_link(current):
-            reasons.extend(r for r in node if r != "symlink-junction-or-reparse-point")
+        if (
+            admitted_link is not None
+            and _LINK_REASON in node
+            and admitted_link(current)
+        ):
+            reasons.extend(r for r in node if r != _LINK_REASON)
         else:
             reasons.extend(node)
     return reasons
@@ -224,13 +212,6 @@ def hard_protection(
     known_linux_mounts: set[Path] | None = None,
     **options: Any,
 ) -> list[str]:
-    """Hard protections of ``path`` and of each ancestor up to ``target``.
-
-    With ``candidate``, a link below that candidate root which
-    ``is_unlinkable_inner_link`` admits is not a protection: apply unlinks it.
-    ``admitted_links`` replaces that live check with links admitted earlier,
-    so apply still unlinks a link whose in-tree target it already removed.
-    """
     known_system_roots = options.pop("known_system_roots", None)
     node_cache = options.pop("node_cache", None)
     candidate = options.pop("candidate", None)

@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: installed apps with no recorded launch. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#22-app-last-use for the rubric.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -23,21 +17,17 @@ $ErrorActionPreference = 'Continue'
 $id = 'app-last-use'
 $category = 'config'
 $commands = @(
-    'Get-ChildItem HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall (also WOW6432Node and HKCU) | Get-ItemProperty'
+    ('Get-ChildItem HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall (also WOW6432Node and HKCU) | ' +
+    'Get-ItemProperty')
     'Get-AppxPackage'
     'Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\*\Count'
-    'Get-ChildItem $env:SystemRoot\Prefetch; Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\bam\State\UserSettings\<SID>'
+    ('Get-ChildItem $env:SystemRoot\Prefetch; Get-ItemProperty ' +
+    'HKLM:\SYSTEM\CurrentControlSet\Services\bam\State\UserSettings\<SID>')
 )
 
 $minimumInstallDirDepth = 2
 
 function Get-AppLaunch {
-    <#
-    .SYNOPSIS
-    The launch records that name one app: its packaged AppUserModelID for a
-    Store app; for a Win32 app, its DisplayIcon executable or a path under its
-    install folder. Returns { HasRecord, LastRun, Source }.
-    #>
     param($App, [object[]] $UserAssist, [object[]] $Prefetch, [object[]] $Bam)
 
     $launches = [System.Collections.Generic.List[pscustomobject]]::new()
@@ -52,17 +42,15 @@ function Get-AppLaunch {
     } else {
         $exe = $App.ExePath
         $dir = $null
-        if ($App.InstallDir -and ($App.InstallDir.Split('\', [StringSplitOptions]::RemoveEmptyEntries).Count -gt $minimumInstallDirDepth)) {
+        if ($App.InstallDir -and
+            ($App.InstallDir.Split('\', [StringSplitOptions]::RemoveEmptyEntries).Count -gt $minimumInstallDirDepth)) {
             $dir = $App.InstallDir + '\'
-        }
-        $matchesApp = {
-            param([string] $Path)
-            if (-not $Path) { return $false }
-            ($exe -and $Path -eq $exe) -or ($dir -and $Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase))
         }
         $hasRecord = [bool]($exe -or $dir)
         foreach ($entry in $UserAssist) {
-            if ($entry.LastRun -and (& $matchesApp $entry.Path)) {
+            if (-not $entry.LastRun -or -not $entry.Path) { continue }
+            if (($exe -and $entry.Path -eq $exe) -or
+                ($dir -and $entry.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase))) {
                 $launches.Add([pscustomobject]@{ At = $entry.LastRun; Source = 'userassist' })
             }
         }
@@ -77,7 +65,9 @@ function Get-AppLaunch {
         if ($exe) {
             $exeName = [System.IO.Path]::GetFileName($exe)
             foreach ($entry in $Prefetch) {
-                if ($entry.ExeName -eq $exeName) { $launches.Add([pscustomobject]@{ At = $entry.LastRun; Source = 'prefetch' }) }
+                if ($entry.ExeName -eq $exeName) {
+                    $launches.Add([pscustomobject]@{ At = $entry.LastRun; Source = 'prefetch' })
+                }
             }
         }
     }
@@ -90,9 +80,9 @@ function Get-AppLaunch {
     }
 }
 
-$FailureSummary = 'App last-use check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys)
+
     $window = Get-EvidenceWindow
     $installed = Get-InstalledApp
     $userAssist = Read-UserAssist
@@ -161,7 +151,7 @@ $CheckBody = {
         if ($bam.ReadState -eq 'denied') { 'bam_state' }
     )
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Commands $commands -Detail @{
         items             = $items.ToArray()
         items_count       = $items.Count
@@ -179,4 +169,6 @@ $CheckBody = {
         -AdminFields $adminFields `
         -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'App last-use check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys }

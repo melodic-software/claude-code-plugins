@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 WORKTREE_ROOT_LEGACY_KEY="melodic.worktreeroot"
 : "${WORKTREE_ROOT_CURRENT_KEY:=worktreeroot.path}"
 
@@ -6,7 +7,7 @@ worktree_root_legacy_read_only() {
 }
 
 worktree_root_legacy_pairs() {
-  local repo="$1" line origin val had=0
+  local repo="$1" line origin val
   while IFS= read -r line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     origin="${line%%$'\t'*}"
@@ -21,47 +22,39 @@ worktree_root_legacy_pairs() {
       origin=""
     fi
     printf '%s\t%s\n' "$origin" "$val"
-    had=1
   done < <(worktree_root_git -C "$repo" config --show-origin --get-all --type=path \
     "$WORKTREE_ROOT_LEGACY_KEY" 2>/dev/null)
-  ((had))
+}
+
+_worktree_root_legacy_config() {
+  local repo="$1" origin="$2"
+  shift 2
+  [[ -z "$origin" ]] || set -- --file "$origin" "$@"
+  worktree_root_git -C "$repo" config "$@"
 }
 
 worktree_root_legacy_write_current() {
   local repo="$1" origin="$2" value="$3"
-  if [[ -n "$origin" ]]; then
-    worktree_root_git -C "$repo" config --file "$origin" \
-      "$WORKTREE_ROOT_CURRENT_KEY" "$value"
-  else
-    worktree_root_git -C "$repo" config "$WORKTREE_ROOT_CURRENT_KEY" "$value"
-  fi
+  _worktree_root_legacy_config "$repo" "$origin" "$WORKTREE_ROOT_CURRENT_KEY" "$value"
 }
 
 worktree_root_legacy_unset_file() {
   local repo="$1" origin="$2"
-  if [[ -n "$origin" ]]; then
-    worktree_root_git -C "$repo" config --file "$origin" --unset-all \
-      "$WORKTREE_ROOT_LEGACY_KEY" 2>/dev/null || true
-  else
-    worktree_root_git -C "$repo" config --unset-all \
-      "$WORKTREE_ROOT_LEGACY_KEY" 2>/dev/null || true
-  fi
+  _worktree_root_legacy_config "$repo" "$origin" --unset-all \
+    "$WORKTREE_ROOT_LEGACY_KEY" 2>/dev/null || true
 }
 
 worktree_root_legacy_promote() {
-  local repo="$1" line origin val win_origin="" win_val="" had=0
+  local repo="$1" line origin win_origin="" win_val=""
   local -a origins=()
   worktree_root_legacy_read_only && return 0
   [[ -n "$WORKTREE_ROOT_LEGACY_KEY" ]] || return 0
   while IFS= read -r line || [[ -n "$line" ]]; do
     origin="${line%%$'\t'*}"
-    val="${line#*$'\t'}"
     origins+=("$origin")
     win_origin="$origin"
-    win_val="$val"
-    had=1
+    win_val="${line#*$'\t'}"
   done < <(worktree_root_legacy_pairs "$repo")
-  ((had)) || return 0
   [[ -n "$win_val" ]] || return 0
   worktree_root_legacy_write_current "$repo" "$win_origin" "$win_val" || return 1
   for origin in "${origins[@]}"; do

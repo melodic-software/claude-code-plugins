@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/testing/skills/audit/adapters/*.yaml
-# shellcheck disable=SC2016 # fence lines in fixtures are literal text
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -11,7 +10,7 @@ RESOLVE="$SCRIPT_DIR/resolve-config.sh"
 source "$SCRIPT_DIR/../lib/test-pass-fail.sh"
 assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "expected to contain: $3; got: $2"; fi; }
 
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home"
 REPO="$T/repo"
@@ -58,12 +57,10 @@ assert_eq "a later layer's scalar overrides" "warn" "$(records rules.zero-assert
 assert_eq "the full rule id resolves to its slug" "off" "$(records rules.weak-oracle)"
 mkdir -p "$T/proj/docs/conventions"
 printf 'paths:\n  exclude: [proj-only/**]\n' >"$T/proj/docs/conventions/testing.yaml"
-rc=0
-out="$(CLAUDE_PROJECT_DIR="$T/proj" bash "$RESOLVE" --root "$REPO" 2>&1)" || rc=$?
+out="$(CLAUDE_PROJECT_DIR="$T/proj" bash "$RESOLVE" --root "$REPO" 2>&1)"
 assert_eq "the team layer is the root's, whatever CLAUDE_PROJECT_DIR names" \
   "$TY $PY" "$(records layer)"
-rc=0
-out="$(cd "$T" && CLAUDE_PROJECT_DIR="$T/proj" bash "$RESOLVE" 2>&1)" || rc=$?
+out="$(cd "$T" && CLAUDE_PROJECT_DIR="$T/proj" bash "$RESOLVE" 2>&1)"
 assert_contains "outside a repository with no --root, CLAUDE_PROJECT_DIR is the root" "$(records paths.exclude)" "proj-only/**"
 
 reset
@@ -86,7 +83,7 @@ run
 assert_eq "and takes only off, warn or error" 2 "$rc"
 printf 'rules:\n  rule-weak-oracle: loud\n' >"$TY"
 run
-assert_contains "a rule level other than off, warn or error is refused" "$rc $out" "2 "
+assert_eq "a rule level other than off, warn or error is refused" 2 "$rc"
 printf 'adapters:\n  disable: [js-nope]\n' >"$TY"
 run
 assert_eq "an unknown adapter id exits 2" 2 "$rc"
@@ -197,7 +194,6 @@ assert_eq "a layer under a symlinked conventions dir exits 2" 2 "$rc"
 rm -f "$REPO/docs/conventions" "$T/real-conventions/testing.local.yaml"
 
 DOCS="$REPO/docs/conventions/testing.md"
-mkdir -p "$REPO/docs/conventions"
 errs() { { bash "$RESOLVE" --root "$REPO" >/dev/null; } 2>&1; }
 reset
 cat >"$DOCS" <<'EOF'
@@ -334,9 +330,10 @@ assert_eq "testing.yaml wins over the docs block and retired .claude file is ign
   "$TY $PY" "$(records layer)"
 assert_eq "no key from either ignored file merges in" "yaml-team/**" "$(records paths.exclude)"
 assert_eq "the personal override still merges over testing.yaml" "warn" "$(records rules.zero-assertion)"
-assert_contains "one warning names testing.yaml and the docs file" "$(errs)" "$TY and $DOCS both exist; using $TY"
-assert_contains "and one retired-file notice names .claude/testing.yaml" "$(errs)" "retired config file $REPO/.claude/testing.yaml is not read; settings in it no longer apply"
-assert_eq "only those two notices print" 2 "$(errs | wc -l | tr -d ' ')"
+stderr="$(errs)"
+assert_contains "one warning names testing.yaml and the docs file" "$stderr" "$TY and $DOCS both exist; using $TY"
+assert_contains "and one retired-file notice names .claude/testing.yaml" "$stderr" "retired config file $REPO/.claude/testing.yaml is not read; settings in it no longer apply"
+assert_eq "only those two notices print" 2 "$(wc -l <<<"$stderr" | tr -d ' ')"
 printf '# Testing\n\nProse only.\n' >"$DOCS"
 rm -f "$REPO/.claude/testing.yaml" "$PY"
 assert_eq "a docs file of prose with no block draws no warning" "" "$(errs)"
@@ -355,19 +352,24 @@ assert_eq "nor under --quick" "0:e2e-file/**" "$rc:$(records paths.exclude)"
 printf 'e2e_driver:\n  mode: run\n  - chrome\nreuse_running_instance:\n- true\npaths:\n  exclude: [e2e-file/**]\n' >"$TY"
 run
 assert_eq "a nested run-e2e value does not stop the scan config" "0:e2e-file/**" "$rc:$(records paths.exclude)"
-assert_contains "and is named on stderr with its file and line" "$(errs)" "$TY:2: warning: e2e_driver holds a nested value"
-assert_contains "for each key" "$(errs)" "$TY:5: warning: reuse_running_instance holds a nested value"
+stderr="$(errs)"
+assert_contains "and is named on stderr with its file and line" "$stderr" "$TY:2: warning: e2e_driver holds a nested value"
+assert_contains "for each key" "$stderr" "$TY:5: warning: reuse_running_instance holds a nested value"
 printf 'verification: light\nverification_skills:\n  cleanup: off\npaths:\n  exclude: [e2e-file/**]\n' >"$TY"
 run
 assert_eq "the verification keys in testing.yaml do not stop the scan config" "0:e2e-file/**" "$rc:$(records paths.exclude)"
 assert_eq "and print no scan record or warning" "::" "$(records verification):$(records verification_skills.cleanup):$(errs)"
 
-erun() {
+mode_run() {
+  local mode="$1"
+  shift
   rc=0
-  err="$(mktemp "$T/err.XXXXXX")"
-  out="$(bash "$RESOLVE" e2e --root "$REPO" "$@" 2>"$err")" || rc=$?
-  err="$(cat "$err")"
+  out="$(bash "$RESOLVE" "$mode" --root "$REPO" "$@" 2>"$T/stderr")" || rc=$?
+  err="$(<"$T/stderr")"
 }
+erun() { mode_run e2e "$@"; }
+wrun() { mode_run write "$@"; }
+mrun() { mode_run map "$@"; }
 reset
 erun
 assert_eq "e2e with no layer: every key at its default" \
@@ -506,14 +508,7 @@ bcheck --user browser_driver=another-missing-tool-zz
 assert_eq "a userConfig command not on PATH exits 1" 1 "$rc"
 assert_contains "naming userConfig as the source" "$out" "source: userConfig"
 
-wrun() {
-  rc=0
-  err="$(mktemp "$T/err.XXXXXX")"
-  out="$(bash "$RESOLVE" write --root "$REPO" "$@" 2>"$err")" || rc=$?
-  err="$(cat "$err")"
-}
 reset
-rm -f "$TY"
 wrun
 assert_eq "write with no layer: both keys at their defaults" \
   "0:tdd_refactor_step	on	default
@@ -557,9 +552,8 @@ assert_eq "and drops its escape byte" "" "$(tr -d -c '\033' <<<"$err")"
 rm -f "$TY"
 printf 'tdd_refactor_step: off\nfirst_test: unit\n' >"$HOME/.claude/testing.yaml"
 rc=0
-err="$(mktemp "$T/err.XXXXXX")"
-out="$(cd "$T" && bash "$RESOLVE" write 2>"$err")" || rc=$?
-err="$(cat "$err")"
+out="$(cd "$T" && bash "$RESOLVE" write 2>"$T/stderr")" || rc=$?
+err="$(<"$T/stderr")"
 assert_eq "write outside a repository with no --root: both defaults" \
   "0:tdd_refactor_step	on	default
 first_test	user-flow	default" "$rc:$out"
@@ -575,14 +569,7 @@ erun
 assert_eq "and the e2e mode does not print them" "" "$(grep -E '^(tdd_refactor_step|first_test)	' <<<"$out")"
 rm -f "$TY"
 
-mrun() {
-  rc=0
-  err="$(mktemp "$T/err.XXXXXX")"
-  out="$(bash "$RESOLVE" map --root "$REPO" "$@" 2>"$err")" || rc=$?
-  err="$(cat "$err")"
-}
 reset
-rm -f "$TY"
 mrun
 assert_eq "map with no layer: every key at its default" \
   "0:map_unit	feature	default
@@ -614,7 +601,6 @@ file_findings_floor	high	default" "$rc:$(tail -3 <<<"$out")"
 assert_contains "naming the order" "$err" "$TY: map_report_order: unknown value 'new,gone'"
 assert_contains "naming file_findings" "$err" "$TY: file_findings: unknown value 'all'"
 assert_contains "naming the floor" "$err" "$TY: file_findings_floor: unknown value 'severe'"
-rm -f "$TY"
 printf 'map_unit: feature\nmap_entry_points: first\n' >"$TY"
 mrun --user map_unit=part --user map_entry_points=all
 assert_eq "testing.yaml wins over userConfig" \

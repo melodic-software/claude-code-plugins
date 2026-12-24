@@ -1,5 +1,3 @@
-"""Models, errors, listing-budget helpers, diff digests, and head-ref loading."""
-
 from __future__ import annotations
 
 import hashlib
@@ -12,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, TypeGuard
 
 from babysit_classify import is_dependency_author
 from babysit_util import is_json_array, is_json_object, json_object
@@ -72,13 +70,11 @@ class _UnreadableError(Exception):
 
 
 class _TransientError(_UnreadableError):
-    """A failed read that may succeed if repeated."""
+    pass
 
 
 class _CutShortError(_TransientError):
-    """A page body cut short: read again like a 5xx, but noted for the job
-    once its waits run out, since each later Reader would page the whole
-    listing again."""
+    pass
 
 
 _Unreadable = _UnreadableError
@@ -87,10 +83,6 @@ _CutShort = _CutShortError
 
 
 def _transient(detail: str) -> bool:
-    """A 5xx, a network error with no HTTP response, or a page body cut
-    short. A rate limit is not: a fixed short wait outlasts neither a
-    Retry-After nor an hourly reset, and more requests can extend a secondary
-    limit."""
     status = _ve().gh_http_status(detail)
     if status is not None:
         return status >= 500
@@ -99,13 +91,10 @@ def _transient(detail: str) -> bool:
 
 
 def listing_pages(total_count: int) -> int:
-    """The pages a whole listing of `total_count` artifacts reads."""
     return -(-total_count // _ve().LISTING_PAGE_SIZE)
 
 
 def listing_seconds(total_count: int) -> float:
-    """How long one whole listing of `total_count` artifacts and its top-up
-    take at `LISTING_PAGE_SECONDS` a page."""
     ve = _ve()
     return (
         ve.listing_pages(total_count) + ve.LISTING_TOP_UP_PAGES
@@ -113,11 +102,6 @@ def listing_seconds(total_count: int) -> float:
 
 
 def listing_timeout(total_count: int, cap: float | None = None) -> float | None:
-    """The whole listings' shared timeout for `total_count` artifacts: each of
-    `LISTING_READS` whole listings and its top-up at `LISTING_PAGE_SECONDS` a
-    page, at least `LISTING_TIMEOUT_FLOOR` and at most `cap`; None when even
-    one does not fit in `cap` (past `LISTING_PAGES_CAP` pages at the default
-    cap)."""
     ve = _ve()
     if cap is None:
         cap = ve.LISTING_TIMEOUT_SECONDS
@@ -136,10 +120,6 @@ _STARTED = time.monotonic()
 
 
 def listing_cap() -> tuple[float, str]:
-    """The most one listing may take, and where that bound comes from:
-    `LISTING_TIMEOUT_SECONDS`, or less when the caller's limit in
-    `DEADLINE_ENV` leaves less after `DEADLINE_MARGIN_SECONDS`. A limit that
-    is not a positive number is ignored."""
     ve = _ve()
     cap = (
         ve.LISTING_TIMEOUT_SECONDS,
@@ -170,6 +150,11 @@ def _listing_clock() -> float:
     return _ve().time.monotonic()
 
 
+def _listing_deadline() -> float:
+    ve = _ve()
+    return ve._listing_clock() + ve.listing_cap()[0]
+
+
 def _wall_clock() -> datetime:
     return datetime.now(UTC)
 
@@ -184,9 +169,6 @@ def _recent(
 
 
 def dependency_bot(user: Any) -> bool:
-    """A REST user that is a Bot account with a dependency manager's login; a
-    User named like one is not. resolve-pr.mjs `isDependencyManager` is its
-    twin, and tests/test_verify_rules_sync.py compares them."""
     user = json_object(user)
     return user.get("type") == "Bot" and is_dependency_author(
         str(user.get("login") or "")
@@ -198,7 +180,6 @@ def _heads(shas: set[str]) -> str:
 
 
 def _bot_login(identity: str | None) -> str:
-    """`merge.agent-identity` as GraphQL names a Bot author: no `[bot]`."""
     return (identity or "").strip().lower().removesuffix("[bot]")
 
 
@@ -224,10 +205,6 @@ def _by_lane(actor: Any, identity: str | None) -> bool:
 
 
 def _capped_records(issue: Any, identity: str | None) -> list[Any]:
-    """When each capped-close record on `issue` was written (`CAPPED_CLOSE_RE`,
-    first line, parked or not), counting only a comment the lanes App
-    (`identity`) wrote and nobody else edited: anyone can write the marker,
-    and one that reset the cap would buy re-rolls. No identity, none."""
     return [
         node.get("createdAt")
         for node in map(
@@ -293,14 +270,6 @@ def _append_diff_meta(lines: list[str], line: str) -> None:
 
 
 def change_digest(diff: str) -> str | None:
-    """A sha256 digest of the changed lines a unified diff holds, so context
-    and line numbers (which a base merge moves or edits) leave it alone.
-    Each file contributes its path, the old to new path of a rename, its
-    mode lines, its binary-change line, and its `-` and `+` lines with all
-    whitespace removed and the marker kept, blank ones dropped; a trailing
-    carriage return is dropped from every line. Lines within a file and files by
-    path are sorted, so reordering hunks or files changes nothing. None for
-    a diff with no change, or one that is not a git diff."""
     files: dict[str, list[str]] = {}
     lines: list[str] | None = None
     in_hunk = False
@@ -327,7 +296,6 @@ def change_digest(diff: str) -> str | None:
 
 
 def head_ref_digest(ref: str) -> str:
-    """The digest of `ref` that a verdict's artifact name carries."""
     return hashlib.sha256(ref.encode("utf-8")).hexdigest()[:HEAD_REF_DIGEST_HEX]
 
 
@@ -336,7 +304,7 @@ def _linked_numbers(record: dict[str, Any]) -> frozenset[int]:
     if not is_json_array(issues):
         raise _Unreadable("verdict records no linked issues")
     numbers = [json_object(i).get("number") for i in issues]
-    if not all(isinstance(n, int) and not isinstance(n, bool) for n in numbers):
+    if not all(map(_is_artifact_id, numbers)):
         raise _Unreadable("verdict records a linked issue with no number")
     return frozenset(numbers)
 
@@ -349,20 +317,14 @@ def _issue_numbers(record: dict[str, Any]) -> frozenset[int]:
 
 
 def _is_id(value: Any, run_id: int) -> bool:
-    """`value` is the integer `run_id`; `True` equals 1 but is no id."""
     return type(value) is int and value == run_id
 
 
-def _is_artifact_id(value: Any) -> bool:
-    """An artifact id as the listing gives it: an integer, never a bool."""
+def _is_artifact_id(value: Any) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
 def _listed_entry(item: Any) -> bool:
-    """A listed artifact `Reader._incremental` can place: a positive id, a
-    boolean `expired`, and a `created_at` and `expires_at` each present and
-    null (GitHub's artifact schema marks both nullable) or a time with a
-    zone."""
     when = _ve()._when
     return (
         is_json_object(item)
@@ -377,9 +339,6 @@ def _listed_entry(item: Any) -> bool:
 
 
 def load_head_refs(path: str | None, repo: str) -> dict[int, str]:
-    """The head-ref map at `path` for `repo`, by artifact id. A missing or
-    unreadable file, another version or repository, or any entry of another
-    shape is no map at all, so every untied FAIL is downloaded."""
     if not path:
         return {}
     try:
@@ -408,8 +367,6 @@ def _read(args: list[str], label: str) -> Any:
 
 
 def git_blob(data: bytes) -> str:
-    """`data`'s git blob id, as `git rev-parse HEAD:<path>` names it
-    (write-verdict.mjs `trusted_actors_blob`)."""
     return (
         _ve()
         .hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False)
@@ -455,6 +412,7 @@ __all__ = [
     "_linked_numbers",
     "_listed_entry",
     "_listing_clock",
+    "_listing_deadline",
     "_listing_sleep",
     "_read",
     "_recent",

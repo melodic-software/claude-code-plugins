@@ -121,42 +121,7 @@ store_from() {
 }
 
 failing_names() {
-  awk '
-    {
-      gsub(/\033\][^\007\033]*(\007|\033\\)/, "")
-      gsub(/\033\[[0-9;?]*[A-Za-z]/, "")
-      sub(/[ \t\r]+$/, "")
-      n = ""
-      d = ""
-      if ($0 ~ /^[ \t]*not ok [0-9]+/) {
-        if (toupper($0) ~ /# *(TODO|SKIP)/) next
-        n = $0; sub(/^[ \t]*not ok [0-9]+( -)? */, "", n)
-      } else if ($0 ~ /^(FAILED|ERROR) /) {
-        n = $0; sub(/^[A-Z]+ /, "", n)
-        p = 0
-        if ((s = index(n, " - ")) > 0 && (b = index(n, "[")) > 0 && b < s && (c = index(substr(n, b), "]")) > 0) p = b + c - 1
-        if ((i = index(substr(n, p + 1), " - ")) > 0) { i += p; d = substr(n, i + 3); n = substr(n, 1, i - 1) }
-      } else if ($0 ~ /^[ \t]*--- FAIL:/) {
-        n = $0; sub(/^[ \t]*--- FAIL: */, "", n); sub(/ \(.*$/, "", n)
-      } else if ($0 ~ /^FAIL: \[[0-9]+\]/) {
-        n = $0; sub(/^FAIL: \[[0-9]+\] */, "", n)
-        if ((i = index(n, " — ")) > 0) { d = substr(n, i + length(" — ")); n = substr(n, 1, i - 1) }
-      } else if (match($0, /^FAIL [^ ]+ \(exit [0-9]+\)/)) {
-        n = substr($0, 6, RLENGTH - 5)
-      } else if ($0 ~ /^[ \t]*\[-\]/) {
-        n = $0; sub(/^[ \t]*\[-\] */, "", n); sub(/ [0-9.]+ ?m?s( \(.*\))?$/, "", n)
-      } else if ($0 ~ /^[ \t]*Failed [^ ]+ \[/) {
-        n = $0; sub(/^[ \t]*Failed /, "", n); sub(/ \[.*$/, "", n)
-      } else if ($0 ~ /^[ \t]*(✖|✕|×)( |$)/) {
-        n = $0; sub(/^[ \t]*(✖|✕|×) */, "", n); sub(/ \([0-9.]+ ?m?s\)$/, "", n)
-        if (n == "failing tests:") next
-      } else next
-      if (n == "") n = "<unnamed>"
-      gsub(/\t/, " ", n)
-      gsub(/\t/, " ", d)
-      print n "\t" d
-    }
-  ' "$1"
+  awk -f "$(dirname "${BASH_SOURCE[0]}")/failing-checks.awk" -- "$1"
 }
 
 normalize() {
@@ -233,8 +198,8 @@ if [[ "$CMD" == run ]]; then
   base_rc=$?
   ((base_rc != 0)) || refuse "the command passes on base $base_sha"
   ((base_rc == head_rc)) || refuse "base $base_sha fails with exit $base_rc, not $head_rc"
-  failing_names "$work/head.log" >"$work/head.names"
-  failing_names "$work/base.log" >"$work/base.names"
+  failing_names "$work/head.log" >"$work/head.names" || refuse "cannot list the failing tests of the head"
+  failing_names "$work/base.log" >"$work/base.names" || refuse "cannot list the failing tests of the base"
   if [[ -s "$work/head.names" || -s "$work/base.names" ]]; then
     cut -f1 "$work/head.names" | LC_ALL=C sort >"$work/head.sorted"
     ! grep -Eq ' \(exit (1(2[89]|[3-9][0-9])|2[0-9][0-9])\)$' "$work/head.sorted" ||

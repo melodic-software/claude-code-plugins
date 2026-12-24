@@ -15,7 +15,6 @@ const REQUIRED = ["variants", "screens", "states", "evidence"];
 const LISTS = ["extra_states", "offers", "phrases"];
 const LAYER = { defaults: "default", userConfig: "userConfig", team: "team", local: "personal" };
 
-/** The schema with each local `#/$defs/<name>` reference replaced by its definition: the cascade's schema subset has no `$ref`. */
 export function loadSchema(path = join(ROOT, "schemas/prototype.schema.json")) {
   const schema = JSON.parse(readFileSync(path, "utf8"));
   const inline = (node) => {
@@ -28,7 +27,6 @@ export function loadSchema(path = join(ROOT, "schemas/prototype.schema.json")) {
   return inline(schema);
 }
 
-/** The default layer: the schema's `level` default and the shipped levels. */
 export function loadDefaults(schema, path = join(ROOT, "reference/levels.default.yaml")) {
   return { level: schema.properties.level.default, levels: parse(readFileSync(path, "utf8")).levels };
 }
@@ -36,10 +34,6 @@ export function loadDefaults(schema, path = join(ROOT, "reference/levels.default
 const errorsOf = (out, keep) =>
   out.layers.flatMap(({ errors, error_keys }) => errors.filter((_, i) => keep(error_keys[i] ?? null)));
 
-/**
- * @param {{projectRoot: string, home: string|null, userConfig?: string|null, prompt?: string|null, argument?: string|null}} request
- *   `home` null reads neither file layer.
- */
 export function resolveLevel({ projectRoot, home, userConfig = null, prompt = null, argument = null }, { schema = loadSchema(), defaults = loadDefaults(schema) } = {}) {
   const scratch = mkdtempSync(join(tmpdir(), "prototype-settings-"));
   try {
@@ -100,7 +94,6 @@ function gitRoot(dir) {
 
 const USAGE = "usage: prototype-settings.mjs resolve --option <user_config.level> [--prompt <name>] [--argument <name>] [--project DIR]\n";
 
-/** CLI: the argument vector after the script path; returns the exit code. */
 export function main(argv) {
   const [action, ...rest] = argv;
   const flags = { "--option": "userConfig", "--prompt": "prompt", "--argument": "argument", "--project": "project" };

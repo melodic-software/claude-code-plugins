@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # CB_REPO is the binding contract's output — read by run-conformance.sh, which sources this file
 
 CB_BINDING_TMP=""
 

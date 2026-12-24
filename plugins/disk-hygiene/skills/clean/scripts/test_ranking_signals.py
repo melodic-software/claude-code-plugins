@@ -44,14 +44,6 @@ def _entry(path: str, **overrides: Any) -> dict:
 
 
 def build_audit_shaped_home(root: Path) -> None:
-    """76 entries, one of them hinted: the audit's measured coverage (#3347 F5).
-
-    The audit's own snapshot is not published, so this fixture rebuilds the
-    shapes its worked examples describe (a build's output, one HTTP 429 body
-    saved four times, a write probe sharing a second with its config, a
-    numbered set with gaps, a pid-suffixed staging file, one file copied into
-    two sibling folders) beside ordinary user content no signal should reach.
-    """
     files: list[tuple[str, int, int]] = [
         (f"site-build/page-{k:02d}.html", 1000 + 10 * k, T + k * SEC // 10)
         for k in range(12)
@@ -242,43 +234,35 @@ class AnnotateTests(unittest.TestCase):
 
 class ScanRankingTests(unittest.TestCase):
     def setUp(self) -> None:
-        patcher = mock.patch.object(hygiene, "standing_policy_paths", return_value=[])
-        self.addCleanup(patcher.stop)
-        patcher.start()
+        for name in ("standing_policy_paths", "system_roots"):
+            self.enterContext(mock.patch.object(hygiene, name, return_value=[]))
 
-    def scan_fixture(self, temporary: str) -> dict:
-        root = Path(temporary) / "home"
+    def scan_fixture(self, **options: Any) -> dict:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name) / "home"
         root.mkdir()
         build_audit_shaped_home(root)
-        return hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
+        return hygiene.scan_tree(root.resolve(), hygiene.load_policy(None), **options)
 
     def test_signals_read_only_recorded_fields(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary) / "home"
-            root.mkdir()
-            build_audit_shaped_home(root)
-            target = root.resolve()
-            policy = hygiene.load_policy(None)
-            real_annotate = ranking.annotate
+        real_annotate = ranking.annotate
 
-            def annotate_offline(entries: list[dict]) -> dict:
-                with (
-                    mock.patch("os.stat", side_effect=AssertionError("stat")),
-                    mock.patch("os.lstat", side_effect=AssertionError("lstat")),
-                    mock.patch("os.scandir", side_effect=AssertionError("scandir")),
-                    mock.patch("builtins.open", side_effect=AssertionError("open")),
-                ):
-                    return real_annotate(entries)
-
-            with mock.patch.object(
-                hygiene.ranking_signals, "annotate", annotate_offline
+        def annotate_offline(entries: list[dict]) -> dict:
+            with (
+                mock.patch("os.stat", side_effect=AssertionError("stat")),
+                mock.patch("os.lstat", side_effect=AssertionError("lstat")),
+                mock.patch("os.scandir", side_effect=AssertionError("scandir")),
+                mock.patch("builtins.open", side_effect=AssertionError("open")),
             ):
-                snapshot = hygiene.scan_tree(target, policy)
-            self.assertEqual(25, snapshot["review_ranking"]["ranked_entries"])
+                return real_annotate(entries)
+
+        with mock.patch.object(hygiene.ranking_signals, "annotate", annotate_offline):
+            snapshot = self.scan_fixture()
+        self.assertEqual(25, snapshot["review_ranking"]["ranked_entries"])
 
     def test_coverage_before_and_after_over_the_audit_shaped_snapshot(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            snapshot = self.scan_fixture(temporary)
+        snapshot = self.scan_fixture()
         entries = snapshot["entries"]
         self.assertEqual(76, len(entries))
         self.assertEqual(1, sum(1 for entry in entries if entry["hints"]))
@@ -310,8 +294,7 @@ class ScanRankingTests(unittest.TestCase):
                 self.assertIsNone(entry["review_rank"]["position"])
 
     def test_one_group_holds_a_builds_output(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            snapshot = self.scan_fixture(temporary)
+        snapshot = self.scan_fixture()
         groups = {
             group["id"]: group
             for group in snapshot["review_ranking"]["groups"]
@@ -328,13 +311,7 @@ class ScanRankingTests(unittest.TestCase):
         self.assertEqual(list(range(positions[0], positions[0] + 12)), positions)
 
     def test_sizes_only_scan_carries_no_ranking(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary) / "home"
-            root.mkdir()
-            build_audit_shaped_home(root)
-            snapshot = hygiene.scan_tree(
-                root.resolve(), hygiene.load_policy(None), sizes_only=True
-            )
+        snapshot = self.scan_fixture(sizes_only=True)
         self.assertNotIn("review_ranking", snapshot)
 
     def test_rank_never_changes_what_preview_finds_eligible(self) -> None:
@@ -360,34 +337,33 @@ class ScanRankingTests(unittest.TestCase):
                 for path in plan_paths
             ],
         }
-        with tempfile.TemporaryDirectory() as temporary:
-            snapshot = self.scan_fixture(temporary)
-            stripped = copy.deepcopy(snapshot)
-            stripped.pop("review_ranking")
-            for entry in stripped["entries"]:
-                entry.pop("review_rank")
-            forged = copy.deepcopy(snapshot)
-            for entry in forged["entries"]:
-                entry["review_rank"] = {
-                    "status": "ranked",
-                    "position": 1,
-                    "signals": [{"signal": "forged", "group": "x"}],
-                }
-            results = []
-            with (
-                mock.patch.object(
-                    hygiene, "linux_mount_points", return_value=(set(), None)
-                ),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-                mock.patch.object(
-                    hygiene, "candidate_handle_state", return_value=("clear", None)
-                ),
-            ):
-                for variant in (snapshot, stripped, forged):
-                    result = hygiene.preview(variant, plan)
-                    result.pop("approval_token")
-                    results.append(result)
+        snapshot = self.scan_fixture()
+        stripped = copy.deepcopy(snapshot)
+        stripped.pop("review_ranking")
+        for entry in stripped["entries"]:
+            entry.pop("review_rank")
+        forged = copy.deepcopy(snapshot)
+        for entry in forged["entries"]:
+            entry["review_rank"] = {
+                "status": "ranked",
+                "position": 1,
+                "signals": [{"signal": "forged", "group": "x"}],
+            }
+        results = []
+        with (
+            mock.patch.object(
+                hygiene, "linux_mount_points", return_value=(set(), None)
+            ),
+            mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+            mock.patch.object(
+                hygiene, "candidate_handle_state", return_value=("clear", None)
+            ),
+        ):
+            for variant in (snapshot, stripped, forged):
+                result = hygiene.preview(variant, plan)
+                result.pop("approval_token")
+                results.append(result)
         self.assertEqual("ready-for-explicit-approval", results[0]["status"])
         self.assertEqual(
             list(plan_paths),

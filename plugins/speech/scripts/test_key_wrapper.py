@@ -4,13 +4,24 @@ import stat
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import key_wrapper  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import key_wrapper
+
+
+def write_key_wrapper(path: Path, key: str) -> None:
+    path.write_text(
+        f"#!{sys.executable}\n"
+        "import os, subprocess, sys\n"
+        "sep = sys.argv.index('--')\n"
+        "env = dict(os.environ)\n"
+        f"env['ELEVENLABS_API_KEY'] = {key!r}\n"
+        "sys.exit(subprocess.run(sys.argv[sep + 1:], env=env).returncode)\n",
+        encoding="utf-8",
+    )
+    path.chmod(0o755)
 
 
 class ParseWrapper(unittest.TestCase):
@@ -223,6 +234,15 @@ class ResolveExecutable(unittest.TestCase):
 
 
 class CheckKey(unittest.TestCase):
+    def check(self, wrapper: str, probe_env: key_wrapper.ProbeEnv) -> bool:
+        present, _ = key_wrapper.check_key(
+            "ELEVENLABS_API_KEY",
+            wrapper,
+            [sys.executable, "-c", "print('present')"],
+            probe_env,
+        )
+        return present
+
     def test_present_env_never_runs_wrapper(self) -> None:
         called = False
 
@@ -231,10 +251,8 @@ class CheckKey(unittest.TestCase):
             called = True
             raise AssertionError("wrapper should not run")
 
-        present, _ = key_wrapper.check_key(
-            "ELEVENLABS_API_KEY",
+        present = self.check(
             '["my-wrapper", "--"]',
-            [sys.executable, "-c", "print('present')"],
             key_wrapper.ProbeEnv(
                 env={"ELEVENLABS_API_KEY": "sk-secret-value"},
                 run_child=boom,
@@ -244,10 +262,8 @@ class CheckKey(unittest.TestCase):
         self.assertFalse(called)
 
     def test_unset_without_wrapper_is_missing(self) -> None:
-        present, _ = key_wrapper.check_key(
-            "ELEVENLABS_API_KEY",
+        present = self.check(
             "",
-            [sys.executable, "-c", "print('present')"],
             key_wrapper.ProbeEnv(env={}),
         )
         self.assertFalse(present)
@@ -258,10 +274,8 @@ class CheckKey(unittest.TestCase):
         ) -> subprocess.CompletedProcess[str]:
             self.fail("should not recurse")
 
-        present, _ = key_wrapper.check_key(
-            "ELEVENLABS_API_KEY",
+        present = self.check(
             '["my-wrapper", "--"]',
-            [sys.executable, "-c", "print('present')"],
             key_wrapper.ProbeEnv(
                 env={key_wrapper.CHILD_VAR: "1"},
                 run_child=fail_run,
@@ -274,17 +288,7 @@ class CheckKey(unittest.TestCase):
         sample_key = "sk-test-value-do-not-print"
         with tempfile.TemporaryDirectory() as tmp:
             bindir = Path(tmp)
-            wrapper = bindir / "inject-key"
-            wrapper.write_text(
-                f"#!{sys.executable}\n"
-                "import os, subprocess, sys\n"
-                "sep = sys.argv.index('--')\n"
-                "env = dict(os.environ)\n"
-                f"env['ELEVENLABS_API_KEY'] = {sample_key!r}\n"
-                "sys.exit(subprocess.run(sys.argv[sep + 1:], env=env).returncode)\n",
-                encoding="utf-8",
-            )
-            wrapper.chmod(0o755)
+            write_key_wrapper(bindir / "inject-key", sample_key)
             probe = [
                 sys.executable,
                 "-c",
@@ -305,14 +309,14 @@ class CheckKey(unittest.TestCase):
     def test_timeout_terminates_spawned_child_process_tree(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             bindir = Path(tmp)
+            started = bindir / "grandchild-started.txt"
             marker = bindir / "grandchild-wrote.txt"
             wrapper = bindir / "spawn-wrapper"
             wrapper.write_text(
                 f"#!{sys.executable}\n"
-                "import subprocess, sys, time\n"
+                "import subprocess, sys\n"
                 "sep = sys.argv.index('--')\n"
                 "child = subprocess.Popen(sys.argv[sep + 1:])\n"
-                "time.sleep(5)\n"
                 "child.wait()\n",
                 encoding="utf-8",
             )
@@ -320,17 +324,21 @@ class CheckKey(unittest.TestCase):
             child_argv = [
                 sys.executable,
                 "-c",
-                f"import pathlib, time; time.sleep(0.4); pathlib.Path({str(marker)!r}).write_text('leaked', encoding='utf-8')",
+                f"import pathlib, time; pathlib.Path({str(started)!r}).touch(); "
+                f"time.sleep(30); pathlib.Path({str(marker)!r}).touch()",
             ]
-            with self.assertRaises(subprocess.TimeoutExpired):
-                key_wrapper.run_wrapped(
-                    '["spawn-wrapper", "--"]',
-                    "ELEVENLABS_API_KEY",
-                    child_argv,
-                    key_wrapper.ProbeEnv(env={"PATH": str(bindir)}),
-                    timeout=0.1,
-                )
-            time.sleep(0.6)
+            for timeout in (0.5, 2, 10):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    key_wrapper.run_wrapped(
+                        '["spawn-wrapper", "--"]',
+                        "ELEVENLABS_API_KEY",
+                        child_argv,
+                        key_wrapper.ProbeEnv(env={"PATH": str(bindir)}),
+                        timeout=timeout,
+                    )
+                if started.exists():
+                    break
+            self.assertTrue(started.exists())
             self.assertFalse(marker.exists())
 
 

@@ -71,14 +71,14 @@ Tool-ecosystem Phase 3 fallback playbook: the discipline file's "Tool-ecosystem 
 
 ## Phase 4 (conditional): Additional follow-up
 
-If Phases 1-3 still have gaps, conflicts, or LOW-confidence claims, launch targeted queries until every claim reaches HIGH confidence per the discipline file's "Confidence calibration", or list it in the Gaps section with its MEDIUM or LOW label. There is no limit on additional phases. Self-critique the approach as you go.
+If Phases 1-3 still have gaps, conflicts, or LOW-confidence claims, launch targeted queries until every claim reaches HIGH confidence per the discipline file's (`discipline-protocols.md`) "Confidence calibration", or list it in the Gaps section with its MEDIUM or LOW label. There is no limit on additional phases. Self-critique the approach as you go.
 
 ## Research principles (apply throughout all phases)
 
 - **Authoritative sources first**. Tier 0 (direct tool output) > Tier 1 (official docs fetched this turn) > Tier 2 (recognized authors, vetted blogs) > Tier 3 (training-data recall, not acceptable; must promote before acting). Tier table: the discipline file
 - **Source code as spec**, when the topic is "how does library/implementation X behave" and X's source is reachable (GitHub, vendored dependency, package cache), read the source: it outranks every doc about it, even across languages. Port/reimplementation topics carry a semantics map in `RESEARCH.md`. Matched excerpts (source ↔ target), gotcha notes, edge-case table
 - **Version-aware**, for a claim about a versioned product, name its target version in searches
-- **Down-rank SEO content farms** (listicles, repackaged content, vendor marketing pages) in favor of primary sources. See the discipline file's "Source-quality red flags"
+- **Down-rank SEO content farms** (listicles, repackaged content, vendor marketing pages) in favor of primary sources. See the discipline file's (`discipline-protocols.md`) "Source-quality red flags"
 - **Summarization loss is bounded by the artifact, not by staying inline**, the evidence table, fetch log and gap lists are on disk, so a consumer needing a detail reads it rather than re-running. Use parallel workers for breadth within a phase (Phase 2's per-gap fan-out is that step); never let one hand back a verdict whose primary it alone read
 - **No parallel MCP calls to the same stdio server**. That transport is serial. Run sequentially within a server, parallelize across different servers/tools
 - **Graceful degradation**, if a tool category is unavailable this session, substitute equivalent coverage and document the gap; don't lower the bar

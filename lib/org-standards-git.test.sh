@@ -23,6 +23,12 @@ esac
 exec "$(command -v git)" "\$@"
 EOF
 chmod +x "$TEST_TMPDIR/netshim/git"
+shimmed() { PATH="$TEST_TMPDIR/netshim:$PATH" "$@"; }
+yn() { if "$@"; then echo yes; else echo no; fi; }
+within() {
+  local elapsed=$((SECONDS - start))
+  if [[ $elapsed -lt $1 ]]; then echo yes; else echo "no, ${elapsed}s"; fi
+}
 net=$(target net "$OPTED")
 user_index "trusted_owners:
   - acme
@@ -31,17 +37,17 @@ standards_repositories:
   - repo: stranger/guide
     ref: $GUIDE
 "
-PATH="$TEST_TMPDIR/netshim:$PATH" run dir --root "$net" >/dev/null
-PATH="$TEST_TMPDIR/netshim:$PATH" ORG_STANDARDS_TTL=0 run dir --root "$net" >/dev/null
-PATH="$TEST_TMPDIR/netshim:$PATH" run subscriptions --root "$net" >/dev/null
+shimmed run dir --root "$net" >/dev/null
+ORG_STANDARDS_TTL=0 shimmed run dir --root "$net" >/dev/null
+shimmed run subscriptions --root "$net" >/dev/null
 assert_eq "every clone, fetch and ls-remote runs with prompts off, ssh in batch mode, no askpass, hooks and fsmonitor off and no redirect followed" "1|1|1|0" \
   "$(grep -cE '[| ]clone ' "$TEST_TMPDIR/net.log")|$(grep -cE -m1 '[| ]fetch ' "$TEST_TMPDIR/net.log")|$(grep -cE '[| ]ls-remote ' "$TEST_TMPDIR/net.log")|$(grep -vc '^0|ssh -o BatchMode=yes||-c core.hooksPath=/dev/null -c core.fsmonitor=false -c http.followRedirects=false ' "$TEST_TMPDIR/net.log")"
 
 printf '[credential]\n\thelper = "!f() { echo password=SECRET-HELPER-TOKEN; }; f"\n' >"$TEST_TMPDIR/secret.gitconfig"
 : >"$TEST_TMPDIR/net.log"
-PATH="$TEST_TMPDIR/netshim:$PATH" GIT_CONFIG_GLOBAL="$TEST_TMPDIR/secret.gitconfig" ORG_STANDARDS_TTL=0 run dir --root "$net" >/dev/null
+GIT_CONFIG_GLOBAL="$TEST_TMPDIR/secret.gitconfig" ORG_STANDARDS_TTL=0 shimmed run dir --root "$net" >/dev/null
 assert_eq "a credential setting reaches git through its environment, never its command line, which other users can list" "yes|0|yes" \
-  "$([[ -s "$TEST_TMPDIR/net.log" ]] && echo yes || echo no)|$(awk -F'[|]cfg=' '$1 ~ /SECRET-HELPER-TOKEN/' "$TEST_TMPDIR/net.log" | wc -l)|$(awk -F'[|]cfg=' '$2 !~ /GIT_CONFIG_KEY_[0-9]+=credential.helper .*=!f\(\) \{ echo password=SECRET-HELPER-TOKEN; \}; f/ { bad = 1 } END { print bad ? "no" : "yes" }' "$TEST_TMPDIR/net.log")"
+  "$(yn test -s "$TEST_TMPDIR/net.log")|$(awk -F'[|]cfg=' '$1 ~ /SECRET-HELPER-TOKEN/' "$TEST_TMPDIR/net.log" | wc -l)|$(awk -F'[|]cfg=' '$2 !~ /GIT_CONFIG_KEY_[0-9]+=credential.helper .*=!f\(\) \{ echo password=SECRET-HELPER-TOKEN; \}; f/ { bad = 1 } END { print bad ? "no" : "yes" }' "$TEST_TMPDIR/net.log")"
 
 incl=$(target incl "$OPTED")
 g init -q "$incl"
@@ -51,44 +57,36 @@ printf '[credential]\n\thelper = from-another-repository\n' >"$TEST_TMPDIR/incl-
 printf '[include]\n\tpath = %s/incl-plain.gitconfig\n[includeIf "gitdir:%s/"]\n\tpath = %s/incl-here.gitconfig\n[includeIf "gitdir:%s/elsewhere/"]\n\tpath = %s/incl-there.gitconfig\n' \
   "$TEST_TMPDIR" "$incl" "$TEST_TMPDIR" "$TEST_TMPDIR" "$TEST_TMPDIR" >"$TEST_TMPDIR/incl.gitconfig"
 : >"$TEST_TMPDIR/net.log"
-(cd "$TEST_TMPDIR" && PATH="$TEST_TMPDIR/netshim:$PATH" GIT_CONFIG_GLOBAL="$TEST_TMPDIR/incl.gitconfig" ORG_STANDARDS_TTL=0 run dir --root "$incl" >/dev/null)
+(cd "$TEST_TMPDIR" && GIT_CONFIG_GLOBAL="$TEST_TMPDIR/incl.gitconfig" ORG_STANDARDS_TTL=0 shimmed run dir --root "$incl" >/dev/null)
 inc_cfg=$(awk -F'[|]cfg=' 'NR == 1 { print $2 }' "$TEST_TMPDIR/net.log")
 assert_eq "credential helpers in the user's included config files reach git, an includeIf gitdir matched against the --root repository" "yes|yes|no" \
   "$([[ "$inc_cfg" == *=from-include* ]] && echo yes || echo no)|$([[ "$inc_cfg" == *=from-this-repository* ]] && echo yes || echo no)|$([[ "$inc_cfg" == *=from-another-repository* ]] && echo yes || echo no)"
 
 export ORG_STANDARDS_CACHE="$TEST_TMPDIR/bad-ls-cache"
-user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+follow_live acme/handbook
 assert_eq "a remote that answers main with something other than a commit SHA is not used as a cache key" "1|" \
-  "$(PATH="$TEST_TMPDIR/netshim:$PATH" BAD_LS=1 errs subscriptions --root "$net" | grep -c 'cannot read acme/handbook; layer skipped')|$(find "$ORG_STANDARDS_CACHE" -name 'handbook@*')"
+  "$(BAD_LS=1 shimmed errs subscriptions --root "$net" | grep -c 'cannot read acme/handbook; layer skipped')|$(find "$ORG_STANDARDS_CACHE" -name 'handbook@*')"
 
 if command -v timeout >/dev/null 2>&1; then
   export ORG_STANDARDS_CACHE="$TEST_TMPDIR/slow-cache"
-  user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+  follow_live acme/handbook
   start=$SECONDS
-  slow=$(PATH="$TEST_TMPDIR/netshim:$PATH" SLOW_NET=1 ORG_STANDARDS_GIT_TIMEOUT=1 bash "$SCRIPT" subscriptions --root "$net" 2>&1)
+  slow=$(SLOW_NET=1 ORG_STANDARDS_GIT_TIMEOUT=1 shimmed bash "$SCRIPT" subscriptions --root "$net" 2>&1)
   assert_eq "a stalled remote is given up after ORG_STANDARDS_GIT_TIMEOUT and the layer skipped" "1|yes" \
-    "$(grep -c 'cannot read acme/handbook; layer skipped' <<<"$slow")|$([[ $((SECONDS - start)) -lt 10 ]] && echo yes || echo "no, $((SECONDS - start))s")"
+    "$(grep -c 'cannot read acme/handbook; layer skipped' <<<"$slow")|$(within 10)"
   start=$SECONDS
   assert_eq "a stalled org clone is given up after ORG_STANDARDS_GIT_TIMEOUT: exit 4" "4|yes" \
-    "$(PATH="$TEST_TMPDIR/netshim:$PATH" SLOW_NET=1 ORG_STANDARDS_GIT_TIMEOUT=1 code dir --root "$net")|$([[ $((SECONDS - start)) -lt 10 ]] && echo yes || echo "no, $((SECONDS - start))s")"
+    "$(SLOW_NET=1 ORG_STANDARDS_GIT_TIMEOUT=1 shimmed code dir --root "$net")|$(within 10)"
 fi
 
 export ORG_STANDARDS_CACHE="$TEST_TMPDIR/lazy-cache"
-FILTERED_WORK="$TEST_TMPDIR/work/stranger/filtered"
 filtered_tree() {
-  printf '%s\n' "$HANDBOOK_INDEX" >"$1/docs/standards/README.md"
+  handbook_tree "$1"
   printf '# Testing\n' >"$1/docs/standards/testing.md"
 }
 publish_tree stranger/filtered filtered_tree
 FILTERED=$(head_of stranger/filtered)
-g -C "$FILTERED_WORK" checkout -q -b fork
-printf '# Injected\n' >"$FILTERED_WORK/docs/standards/injected.md"
-g -C "$FILTERED_WORK" add -A
-g -C "$FILTERED_WORK" commit -q -m fork
-FFORK=$(head_of stranger/filtered)
-g -C "$FILTERED_WORK" push -q origin fork
-g -C "$TEST_TMPDIR/git/stranger/filtered.git" update-ref -d refs/heads/fork
-g -C "$FILTERED_WORK" checkout -q main
+FFORK=$(fork_only_commit stranger/filtered)
 pin stranger/filtered "$FFORK"
 lazy=$(GIT_TRACE="$TEST_TMPDIR/lazy-fork.trace" errs subscriptions --root "$tp")
 assert_eq "a fork-only pin on a remote that honors blob filters is refused with no lazy fetch" "1|0" \
@@ -113,14 +111,13 @@ EOF
   mkdir -p "$TEST_TMPDIR/stall-exec"
   for f in "$real_exec"/*; do ln -s "$f" "$TEST_TMPDIR/stall-exec/${f##*/}"; done
   rm "$TEST_TMPDIR/stall-exec/git-upload-pack"
-  # shellcheck disable=SC2016  # "$@" belongs to the written shim
   printf '#!/usr/bin/env bash\nexec "%s" "%s/git-upload-pack" "$@"\n' "$TEST_TMPDIR/stall-hook.sh" "$real_exec" >"$TEST_TMPDIR/stall-exec/git-upload-pack"
   chmod +x "$TEST_TMPDIR/stall-exec/git-upload-pack"
   pin stranger/filtered "$FILTERED"
   start=$SECONDS
   stall=$(GIT_EXEC_PATH="$TEST_TMPDIR/stall-exec" ORG_STANDARDS_GIT_TIMEOUT=2 errs subscriptions --root "$tp")
   assert_eq "a checkout whose lazy blob fetch stalls is given up after ORG_STANDARDS_GIT_TIMEOUT and the layer skipped" "1|2|yes" \
-    "$(grep -c "cannot read stranger/filtered@${FILTERED:0:12}; layer skipped" <<<"$stall")|$(cat "$TEST_TMPDIR/stall.count")|$([[ $((SECONDS - start)) -lt 10 ]] && echo yes || echo "no, $((SECONDS - start))s")"
+    "$(grep -c "cannot read stranger/filtered@${FILTERED:0:12}; layer skipped" <<<"$stall")|$(cat "$TEST_TMPDIR/stall.count")|$(within 10)"
 fi
 
 if command -v timeout >/dev/null 2>&1; then
@@ -128,7 +125,7 @@ if command -v timeout >/dev/null 2>&1; then
   printf "[filter \"lfs\"]\n\tprocess = \"sh -c 'touch %s/lfs-ran; sleep 30'\"\n\trequired = true\n[filter \"slow\"]\n\tsmudge = \"sh -c 'touch %s/slow-ran; sleep 30'\"\n" \
     "$TEST_TMPDIR" "$TEST_TMPDIR" >"$TEST_TMPDIR/filters.gitconfig"
   lfs_tree() {
-    printf '%s\n' "$HANDBOOK_INDEX" >"$1/docs/standards/README.md"
+    handbook_tree "$1"
     printf '*.bin filter=lfs diff=lfs merge=lfs -text\n*.md filter=slow\n' >"$1/.gitattributes"
     printf '[lfs]\n\turl = http://127.0.0.1:9/lfs\n' >"$1/.lfsconfig"
     printf 'lfs pointer\n' >"$1/big.bin"
@@ -138,25 +135,25 @@ if command -v timeout >/dev/null 2>&1; then
   start=$SECONDS
   lfsdir=$(GIT_CONFIG_GLOBAL="$TEST_TMPDIR/filters.gitconfig" ORG_STANDARDS_GIT_TIMEOUT=5 timeout 25 bash "$SCRIPT" dir --root "$tlfs" 2>/dev/null)
   assert_eq "org clone: no smudge or process filter runs, so the checkout holds the committed bytes" "lfs pointer|no|no" \
-    "$(cat "$lfsdir/big.bin" 2>/dev/null)|$([[ -e "$TEST_TMPDIR/lfs-ran" ]] && echo yes || echo no)|$([[ -e "$TEST_TMPDIR/slow-ran" ]] && echo yes || echo no)"
+    "$(cat "$lfsdir/big.bin" 2>/dev/null)|$(yn test -e "$TEST_TMPDIR/lfs-ran")|$(yn test -e "$TEST_TMPDIR/slow-ran")"
   printf 'lfs pointer v2\n' >"$TEST_TMPDIR/work/acme/lfs/big.bin"
   push_main acme/lfs v2
   refreshed=$(GIT_CONFIG_GLOBAL="$TEST_TMPDIR/filters.gitconfig" ORG_STANDARDS_GIT_TIMEOUT=5 ORG_STANDARDS_TTL=0 timeout 25 bash "$SCRIPT" dir --root "$tlfs" 2>&1)
   assert_eq "org refresh: no smudge or process filter runs, so the refreshed checkout holds the committed bytes" "$lfsdir|lfs pointer v2|no|no" \
-    "$refreshed|$(cat "$lfsdir/big.bin" 2>/dev/null)|$([[ -e "$TEST_TMPDIR/lfs-ran" ]] && echo yes || echo no)|$([[ -e "$TEST_TMPDIR/slow-ran" ]] && echo yes || echo no)"
+    "$refreshed|$(cat "$lfsdir/big.bin" 2>/dev/null)|$(yn test -e "$TEST_TMPDIR/lfs-ran")|$(yn test -e "$TEST_TMPDIR/slow-ran")"
   publish_tree stranger/lfs lfs_tree
   LFS=$(head_of stranger/lfs)
   pin stranger/lfs "$LFS"
   lfsline=$(GIT_CONFIG_GLOBAL="$TEST_TMPDIR/filters.gitconfig" ORG_STANDARDS_GIT_TIMEOUT=5 timeout 25 bash "$SCRIPT" subscriptions --root "$tp" 2>/dev/null)
   assert_eq "subscription: no smudge or process filter runs, so the checkout holds the committed bytes" "stranger/lfs@$LFS|lfs pointer|no|no" \
-    "$(cut -f1 <<<"$lfsline")|$(cat "$(cut -f2 <<<"$lfsline")/big.bin" 2>/dev/null)|$([[ -e "$TEST_TMPDIR/lfs-ran" ]] && echo yes || echo no)|$([[ -e "$TEST_TMPDIR/slow-ran" ]] && echo yes || echo no)"
-  assert_eq "filtered checkouts finish well inside the outer limit" "yes" "$([[ $((SECONDS - start)) -lt 20 ]] && echo yes || echo "no, $((SECONDS - start))s")"
+    "$(cut -f1 <<<"$lfsline")|$(cat "$(cut -f2 <<<"$lfsline")/big.bin" 2>/dev/null)|$(yn test -e "$TEST_TMPDIR/lfs-ran")|$(yn test -e "$TEST_TMPDIR/slow-ran")"
+  assert_eq "filtered checkouts finish well inside the outer limit" "yes" "$(within 20)"
 fi
 
 export ORG_STANDARDS_CACHE="$TEST_TMPDIR/net-cache"
 printf '[core]\n\tsshCommand = ssh -i /keys/id\n' >"$TEST_TMPDIR/ssh.gitconfig"
 : >"$TEST_TMPDIR/net.log"
-PATH="$TEST_TMPDIR/netshim:$PATH" GIT_CONFIG_GLOBAL="$TEST_TMPDIR/ssh.gitconfig" ORG_STANDARDS_TTL=0 run dir --root "$net" >/dev/null
+GIT_CONFIG_GLOBAL="$TEST_TMPDIR/ssh.gitconfig" ORG_STANDARDS_TTL=0 shimmed run dir --root "$net" >/dev/null
 assert_eq "a fetch keeps the user's core.sshCommand and adds batch mode" "ssh -i /keys/id -o BatchMode=yes" \
   "$(cut -d'|' -f2 "$TEST_TMPDIR/net.log" | sort -u)"
 
@@ -172,7 +169,7 @@ chmod +x "$HOSTILE/fsmonitor.sh"
 printf "[core]\n\thooksPath = %s/hooks\n\tfsmonitor = %s/fsmonitor.sh\n[filter \"mark\"]\n\tsmudge = \"sh -c 'echo filter >>%s/marker; cat'\"\n[http]\n\tproxy = http://127.0.0.1:9\n" \
   "$HOSTILE" "$HOSTILE" "$HOSTILE" >"$HOSTILE/gitconfig"
 hostile_tree() {
-  printf '%s\n' "$HANDBOOK_INDEX" >"$1/docs/standards/README.md"
+  handbook_tree "$1"
   printf '# Testing\n' >"$1/docs/standards/testing.md"
   printf '*.md filter=mark\n' >"$1/.gitattributes"
 }
@@ -194,7 +191,7 @@ hostile_subs=$(GIT_CONFIG_GLOBAL="$HOSTILE/gitconfig" run subscriptions --root "
 assert_eq "a hostile global git config runs no hook, fsmonitor or filter during clone, fetch and checkout" \
   "# Testing v2|2|" "$(cat "$ORG_STANDARDS_CACHE/acme/hostile/docs/standards/testing.md")|$((hostile_subs))|$(cat "$HOSTILE/marker" 2>/dev/null)"
 : >"$TEST_TMPDIR/net.log"
-PATH="$TEST_TMPDIR/netshim:$PATH" GIT_CONFIG_GLOBAL="$HOSTILE/gitconfig" ORG_STANDARDS_TTL=0 run dir --root "$thost" >/dev/null
+GIT_CONFIG_GLOBAL="$HOSTILE/gitconfig" ORG_STANDARDS_TTL=0 shimmed run dir --root "$thost" >/dev/null
 assert_eq "a fetch passes the user's proxy setting through its environment and no other global setting" "1|0|0" \
   "$(grep -c '|cfg=GIT_CONFIG_KEY_0=http.proxy GIT_CONFIG_VALUE_0=http://127.0.0.1:9$' "$TEST_TMPDIR/net.log")|$(grep -c -- 'http.proxy.*|cfg=' "$TEST_TMPDIR/net.log")|$(grep -c -- "$HOSTILE/" "$TEST_TMPDIR/net.log")"
 
@@ -210,7 +207,7 @@ ext_ran() {
   [[ -e "$EXT/marker" ]] && echo "ext ran" || echo "no ext"
   rm -f "$EXT/marker"
 }
-user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+follow_live acme/handbook
 
 export ORG_STANDARDS_CACHE="$TEST_TMPDIR/cwd-cache"
 tcwd=$(target cwd "$OPTED")
@@ -259,6 +256,13 @@ assert_eq "a symbolic link planted at a subscription's cache entry is replaced b
 
 PRIV_FIXTURE="$SCRIPT_DIR/fixtures/private-git-https"
 if command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+  wait_for_port_file() {
+    local _
+    for _ in $(seq 50); do
+      [[ -s "$1" ]] && break
+      sleep 0.2
+    done
+  }
   PRIV="$TEST_TMPDIR/private"
   mkdir -p "$PRIV/root"
   cp -R "$TEST_TMPDIR/git/acme" "$PRIV/root/"
@@ -267,10 +271,7 @@ if command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && c
   python3 "$PRIV_FIXTURE/server.py" "$PRIV/root" "$PRIV/cert.pem" "$PRIV/key.pem" "$PRIV/port" reader fixture-token 2>"$PRIV/server.log" &
   PRIV_PID=$!
   trap 'kill "$PRIV_PID" 2>/dev/null; rm -rf "$TEST_TMPDIR"' EXIT
-  for _ in $(seq 50); do
-    [[ -s "$PRIV/port" ]] && break
-    sleep 0.2
-  done
+  wait_for_port_file "$PRIV/port"
   PRIV_HOST="127.0.0.1:$(cat "$PRIV/port")"
   export CRED_LOG="$PRIV/cred.log"
   priv_config() {
@@ -295,7 +296,7 @@ if command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && c
     "$TEST_TMPDIR/priv-cache/acme/standards|$(g -C "$PRIV/root/acme/standards.git" show main:REVIEW.md | head -n 1)|1|1|0" \
     "$priv_dir|$(head -n 1 "$priv_dir/REVIEW.md" 2>/dev/null)|$(grep -c "^get https://$PRIV_HOST$" "$CRED_LOG")|$(grep -c "^store https://$PRIV_HOST$" "$CRED_LOG")|$(other_hosts)"
 
-  user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+  follow_live acme/handbook
   priv_sub=$(priv "$SCOPED" run subscriptions --root "$tpriv" | cut -f1)
   assert_eq "a private subscription is read with a URL-scoped credential helper, and its useHttpPath setting reaches the helper" \
     "acme/handbook@$HANDBOOK2|yes|0" \
@@ -316,10 +317,7 @@ if command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && c
   python3 "$PRIV_FIXTURE/redirect.py" "$PRIV/cert.pem" "$PRIV/key.pem" "$PRIV/rport" "localhost:${PRIV_HOST#*:}" 2>"$PRIV/redirect.log" &
   REDIR_PID=$!
   trap 'kill "$PRIV_PID" "$REDIR_PID" 2>/dev/null; rm -rf "$TEST_TMPDIR"' EXIT
-  for _ in $(seq 50); do
-    [[ -s "$PRIV/rport" ]] && break
-    sleep 0.2
-  done
+  wait_for_port_file "$PRIV/rport"
   REDIR_BASE="https://127.0.0.1:$(cat "$PRIV/rport")"
   served=$(wc -l <"$PRIV/server.log")
   redir_out=$(
@@ -328,8 +326,8 @@ if command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && c
   )
   assert_eq "a configured host that redirects is not followed: no credential is asked for, the target host is never reached, and the reader says to name the new location" \
     "yes|0|0|1|1" \
-    "$([[ -s "$PRIV/redirect.log" ]] && echo yes || echo no)|$(wc -l <"$CRED_LOG")|$(($(wc -l <"$PRIV/server.log") - served))|$(grep -cxF 'org-standards: acme/standards answered with a redirect (for example, it was renamed or moved), which is not followed; set standards_repository to its new location' <<<"$redir_out")|$(grep -cx 'exit=4' <<<"$redir_out")"
-  user_index $'trusted_owners:\n  - acme\nstandards_repositories:\n  - repo: acme/handbook\n'
+    "$(yn test -s "$PRIV/redirect.log")|$(wc -l <"$CRED_LOG")|$(($(wc -l <"$PRIV/server.log") - served))|$(grep -cxF 'org-standards: acme/standards answered with a redirect (for example, it was renamed or moved), which is not followed; name its new location in conventions.standardsRepository of automation.json, or in standards_repository where that names it' <<<"$redir_out")|$(grep -cx 'exit=4' <<<"$redir_out")"
+  follow_live acme/handbook
   redir_sub=$(priv "$HELPER" env ORG_STANDARDS_GIT_BASE="$REDIR_BASE" bash "$SCRIPT" subscriptions --root "$tpriv" 2>&1)
   assert_eq "a subscription whose host redirects is not followed, and the reader says to name its new location" "0|1" \
     "$(wc -l <"$CRED_LOG")|$(grep -cxF "org-standards: $USER_INDEX:6: acme/handbook answered with a redirect (for example, it was renamed or moved), which is not followed; set the subscription's repo to its new location" <<<"$redir_sub")"
@@ -338,12 +336,12 @@ if command -v python3 >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && c
   start=$SECONDS
   hung=$(CRED_HANG=1 ORG_STANDARDS_GIT_TIMEOUT=2 priv "$HELPER" code dir --root "$tpriv")
   assert_eq "a credential helper that hangs is stopped by ORG_STANDARDS_GIT_TIMEOUT: exit 4" "4|yes|1" \
-    "$hung|$([[ $((SECONDS - start)) -lt 10 ]] && echo yes || echo "no, $((SECONDS - start))s")|$(grep -c "^get https://$PRIV_HOST$" "$CRED_LOG")"
+    "$hung|$(within 10)|$(grep -c "^get https://$PRIV_HOST$" "$CRED_LOG")"
 
   start=$SECONDS
   bare_code=$(SSH_ASKPASS="$PRIV_FIXTURE/askpass.sh" ORG_STANDARDS_GIT_TIMEOUT=30 priv "$BARE" code dir --root "$tpriv" </dev/null)
   assert_eq "with no credential helper a private clone fails fast and asks nothing: no terminal prompt, no core.askPass, no SSH_ASKPASS" \
-    "4|yes|" "$bare_code|$([[ $((SECONDS - start)) -lt 10 ]] && echo yes || echo "no, $((SECONDS - start))s")|$(cat "$CRED_LOG")"
+    "4|yes|" "$bare_code|$(within 10)|$(cat "$CRED_LOG")"
 
   kill "$PRIV_PID" 2>/dev/null
 else

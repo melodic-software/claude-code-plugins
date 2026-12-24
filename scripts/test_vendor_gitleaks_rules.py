@@ -15,7 +15,7 @@ FIXTURE = HERE / "fixtures" / "vendor-gitleaks-rules" / "gitleaks-sample.toml"
 
 
 def run(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -24,14 +24,22 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-@pytest.fixture
-def vendored(tmp_path: Path) -> dict[str, Any]:
+def vendor(tmp_path: Path) -> dict[str, Any]:
     out = tmp_path / "rules.json"
     result = run(
         str(FIXTURE), "--source-version", "v0.0.0-fixture", "--output", str(out)
     )
     assert result.returncode == 0, result.stderr
     return json.loads(out.read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def vendored(tmp_path: Path) -> dict[str, Any]:
+    return vendor(tmp_path)
+
+
+def today() -> str:
+    return datetime.now().astimezone().date().isoformat()
 
 
 def regex_of(vendored: dict[str, Any], rule_id: str) -> str:
@@ -72,10 +80,12 @@ def test_rules_python_cannot_use_are_excluded_with_reasons(vendored: dict) -> No
     assert len(vendored["rules"]) == 8
 
 
-def test_provenance_is_recorded(vendored: dict) -> None:
+def test_provenance_is_recorded(tmp_path: Path) -> None:
+    before = today()
+    vendored = vendor(tmp_path)
     assert vendored["source"] == str(FIXTURE)
     assert vendored["source_version"] == "v0.0.0-fixture"
-    assert vendored["vendored"] == datetime.now().astimezone().date().isoformat()
+    assert vendored["vendored"] in {before, today()}
 
 
 def test_dry_run_prints_counts_and_writes_nothing(tmp_path: Path) -> None:

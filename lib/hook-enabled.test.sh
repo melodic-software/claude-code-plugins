@@ -4,7 +4,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 project="$work/project"
 conf="$project/docs/conventions/demo.yaml"
@@ -31,7 +31,6 @@ check() {
     shift
   done
   shift
-  # shellcheck disable=SC2016
   err="$(env -u "$option" HOME="$work/home" CLAUDE_PROJECT_DIR="$project" ${env[@]+"${env[@]}"} bash -c '
     . "$1" && shift || exit 2
     [[ -z "${TEST_CWD-}" ]] || cd "$TEST_CWD" || exit 2
@@ -53,7 +52,6 @@ check() {
 
 guard() {
   local name="$1" want="$2" home="$3" root="$4" code
-  # shellcheck disable=SC2016
   HOME="$home" bash -c '. "$1" && hook_enabled::_no_repository_layer "$2"' _ "$HERE/hook-enabled.sh" "$root"
   code=$?
   if [[ "$code" == "$want" ]]; then
@@ -112,8 +110,17 @@ check "security: an environment false falls to a plugin default of false" 1 "" "
 repo "demo_enabled: false"
 check "security: an invalid option falls past the ignored repository false" 0 "$(dropped 1 "$option")" "$option=1" -- --security demo demo_enabled true
 
+write_settings() {
+  local file="$1" entries=""
+  shift
+  while (($#)); do
+    entries+="${entries:+, }\"$1\": {\"options\": {\"demo_enabled\": $2}}"
+    shift 2
+  done
+  printf '{"pluginConfigs": {%s}}\n' "$entries" >"$file"
+}
 user_setting() {
-  printf '{"pluginConfigs": {"demo@market": {"options": {"demo_enabled": %s}}}}\n' "$1" >"$settings"
+  write_settings "$settings" demo@market "$1"
 }
 lib="$installed"
 from_settings="pluginConfigs[\"demo@market\"] in $settings"
@@ -129,7 +136,7 @@ repo "demo_enabled: false"
 check "security: the user's own settings true keeps the guard on" 0 "" "$option=false" -- --security demo demo_enabled false
 user_setting '"no"'
 check "security: an invalid settings value is named and dropped; an environment false stays ignored" 0 "$(dropped no "$from_settings")" "$option=false" -- --security demo demo_enabled true
-printf '{"pluginConfigs": {"other@market": {"options": {"demo_enabled": false}}}}\n' >"$settings"
+write_settings "$settings" other@market false
 check "security: another plugin's settings entry is not the user layer" 0 "" -- --security demo demo_enabled true
 printf 'not json\n' >"$settings"
 check "security: an unreadable settings file leaves the user layer unset" 0 "" -- --security demo demo_enabled true
@@ -141,7 +148,7 @@ check "security: a library outside the install cache reads no settings layer" 0 
 rm -f "$settings"
 
 managed_setting() {
-  printf '{"pluginConfigs": {"demo@market": {"options": {"demo_enabled": %s}}}}\n' "$2" >"$1"
+  write_settings "$1" demo@market "$2"
   chmod 666 "$1"
 }
 lib="$installed"
@@ -165,7 +172,7 @@ check "security: a skipped managed false leaves the primary's true in force" 0 "
 managed_setting "$managed" '"no"'
 user_setting false
 check "security: an invalid managed value is named and dropped; the user's settings decide" 1 "$(dropped no "pluginConfigs[\"demo@market\"] in $managed")" "TEST_MANAGED=$managed" -- --security demo demo_enabled true
-printf '{"pluginConfigs": {"other@market": {"options": {"demo_enabled": true}}}}\n' >"$managed"
+write_settings "$managed" other@market true
 check "security: another plugin's managed entry is not the managed layer" 1 "" "TEST_MANAGED=$managed" -- --security demo demo_enabled true
 managed_setting "$managed" true
 check "a managed value is not read without --security" 1 "" "TEST_MANAGED=$managed" "$option=false" -- demo demo_enabled true
@@ -185,46 +192,43 @@ clone_repo() {
   rm -f "$clone_conf"
   (($# == 0)) || printf '%s\n' "$@" >"$clone_conf"
 }
-git_user() {
-  printf '{"pluginConfigs": {%s}}\n' "$1" >"$user_file"
-}
 repo "demo_enabled: true"
 clone_repo "demo_enabled: true"
-git_user '"demo@market": {"options": {"demo_enabled": false}}'
+write_settings "$user_file" demo@market false
 check "git hook: the user's settings false over a repository true: off" 1 "" "${in_clone[@]}" -- --git-hook demo demo_enabled true
 clone_repo "demo_enabled: false"
-git_user '"demo@market": {"options": {"demo_enabled": true}}'
+write_settings "$user_file" demo@market true
 check "git hook: the user's settings true over a repository false: on" 0 "" "${in_clone[@]}" -- --git-hook demo demo_enabled false
 rm -f "$user_file"
 check "git hook: no settings file leaves the user layer unset; the top-level repository file decides" 1 "" "${in_clone[@]}" -- --git-hook demo demo_enabled true
 clone_repo "demo_enabled: true"
-git_user '"other@market": {"options": {"demo_enabled": false}}'
+write_settings "$user_file" other@market false
 check "git hook: no entry for the plugin leaves the user layer unset" 0 "" "${in_clone[@]}" -- --git-hook demo demo_enabled false
 clone_repo
 repo "demo_enabled: false"
 check "git hook: both unset gives the plugin default; CLAUDE_PROJECT_DIR is not read" 0 "" "${in_clone[@]}" -- --git-hook demo demo_enabled true
 clone_repo "demo_enabled: false"
-git_user '"demo@market": {"options": {"demo_enabled": "no"}}'
+write_settings "$user_file" demo@market '"no"'
 check "git hook: an invalid settings value is named and dropped" 1 "$(dropped no "$from_user")" "${in_clone[@]}" -- --git-hook demo demo_enabled true
-git_user '"demo@market": {"options": {"demo_enabled": 0}}'
+write_settings "$user_file" demo@market 0
 check "git hook: a number in settings is named and dropped" 1 "$(dropped 0 "$from_user")" "${in_clone[@]}" -- --git-hook demo demo_enabled true
 rm -f "$user_file"
 check "git hook: a relative GIT_DIR at the top level, as git runs a hook, finds the repository file" 1 "" "TEST_CWD=$clone" GIT_DIR=.git "CLAUDE_CONFIG_DIR=$config" -- --git-hook demo demo_enabled true
 clone_repo "demo_enabled: true"
-git_user '"demo@market": {"options": {"demo_enabled": false}}, "demo@other": {"options": {"demo_enabled": true}}'
+write_settings "$user_file" demo@market false demo@other true
 check "git hook: marketplaces that disagree are named and skipped" 0 "hook-enabled: demo_enabled: skipped $from_user; entries for more than one marketplace set different values" "${in_clone[@]}" -- --git-hook demo demo_enabled true
-git_user '"demo@market": {"options": {"demo_enabled": false}}, "demo@other": {"options": {"demo_enabled": false}}'
+write_settings "$user_file" demo@market false demo@other false
 check "git hook: marketplaces that agree set the user layer" 1 "" "${in_clone[@]}" -- --git-hook demo demo_enabled true
 rm -f "$user_file"
 check "git hook: CLAUDE_PLUGIN_OPTION is not the user layer" 0 "" "${in_clone[@]}" "$option=false" -- --git-hook demo demo_enabled false
-printf '{"pluginConfigs": {"demo@market": {"options": {"demo_enabled": false}}}}\n' >"$home_file"
+write_settings "$home_file" demo@market false
 check "git hook: with no CLAUDE_CONFIG_DIR the settings come from HOME/.claude" 1 "" "TEST_CWD=$clone/sub/dir" CLAUDE_CONFIG_DIR= -- --git-hook demo demo_enabled true
 rm -f "$home_file"
 check "git hook: outside a repository no repository layer is read" 0 "" "TEST_CWD=$work/nogit" "CLAUDE_CONFIG_DIR=$config" "GIT_CEILING_DIRECTORIES=$work" -- --git-hook demo demo_enabled true
 clone_repo "demo_enabled: false"
 check "git hook security: a repository false is ignored" 0 "" "${in_clone[@]}" -- --security --git-hook demo demo_enabled true
 clone_repo "demo_enabled: true"
-git_user '"demo@market": {"options": {"demo_enabled": false}}'
+write_settings "$user_file" demo@market false
 check "git hook security: the user's settings false turns the guard off" 1 "" "${in_clone[@]}" -- --security --git-hook demo demo_enabled true
 managed_setting "$managed" true
 check "git hook security: a managed true beats the user's settings false" 0 "" "${in_clone[@]}" "TEST_MANAGED=$managed" -- --security --git-hook demo demo_enabled false
@@ -232,9 +236,10 @@ repo
 rm -f "$user_file" "$managed" "$clone_conf"
 
 trace="$work/strace.log"
+strace_cmd=(strace -f -qq -o "$trace" -e "trace=clone,clone3,fork,vfork,execve")
 traced() {
   rm -f "$trace"
-  strace -f -qq -o "$trace" -e trace=clone,clone3,fork,vfork,execve "$@" >/dev/null 2>&1
+  "${strace_cmd[@]}" "$@" >/dev/null 2>&1
 }
 trace_clones() {
   grep -E '^[0-9]+ +(clone|clone3|fork|vfork)\(' "$trace" 2>/dev/null | grep -vc CLONE_THREAD
@@ -255,9 +260,8 @@ budget() {
   done
   shift
   rm -f "$trace"
-  # shellcheck disable=SC2016
   env -u "$option" HOME="$work/home" CLAUDE_PROJECT_DIR="$project" ${env[@]+"${env[@]}"} \
-    strace -f -qq -o "$trace" -e trace=clone,clone3,fork,vfork,execve bash -c '
+    "${strace_cmd[@]}" bash -c '
     . "$1" && shift || exit 2
     [[ -z "${TEST_CWD-}" ]] || cd "$TEST_CWD" || exit 2
     hook_enabled::resolve "$@"' _ "$lib" "$@" >/dev/null 2>&1
@@ -288,7 +292,7 @@ else
   rm -f "$settings"
   lib="$HERE/hook-enabled.sh"
   clone_repo "demo_enabled: true"
-  git_user '"demo@market": {"options": {"demo_enabled": false}}'
+  write_settings "$user_file" demo@market false
   budget "--git-hook starts git and jq" 2 1 "${in_clone[@]}" -- --git-hook demo demo_enabled true
   budget "--git-hook --security starts git, uname and jq" 3 1 "${in_clone[@]}" -- --security --git-hook demo demo_enabled true
   repo
@@ -336,7 +340,6 @@ NODE
   install_count=0
   while IFS= read -r -d '' fx_name && IFS= read -r -d '' fx_path && IFS= read -r -d '' want_id && IFS= read -r -d '' want_settings; do
     install_count=$((install_count + 1))
-    # shellcheck disable=SC2016
     got="$(bash -c '
       . "$1" || exit 2
       id="" file=""

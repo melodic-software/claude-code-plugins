@@ -1,14 +1,7 @@
 #!/usr/bin/env python3
-"""Durable queue-state storage for the babysit-prs engine.
-
-Owns state-dir resolution (flag-only -- no environment fallback), the state
-lock, atomic writes, corrupt-state quarantine, the persisted per-PR projection
-and its lookup, mutation-ledger merging, the scope-aware `save_state`,
-persistent error quarantine, and cross-cycle sweep counters.
-"""
-
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -39,13 +32,6 @@ FLAKE_RERUN_CAP = 1
 
 
 def resolve_state_dir(value: str | None) -> Path:
-    """Resolve the required --state-dir flag; flag-only by design.
-
-    There is deliberately no environment fallback: a stray shell export must
-    never silently redirect durable state. Empty and filesystem-root paths are
-    hard errors -- both indicate a broken caller, and a root path would scatter
-    lock/state files somewhere no one intends.
-    """
     if value is None or not str(value).strip():
         raise ValueError("--state-dir is required and must not be empty")
     path = Path(str(value)).expanduser()
@@ -53,6 +39,17 @@ def resolve_state_dir(value: str | None) -> Path:
     if resolved.parent == resolved:
         raise ValueError(f"--state-dir must not be a filesystem root: {value}")
     return path
+
+
+def add_state_dir_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--state-dir",
+        required=True,
+        help=(
+            "Durable state directory. Required: state-dir resolution is "
+            "flag-only, with no environment fallback."
+        ),
+    )
 
 
 def state_path_for(state_dir: str | Path) -> Path:
@@ -64,7 +61,6 @@ def _cold_state() -> dict[str, Any]:
 
 
 def quarantine_corrupt_state(path: Path) -> Path:
-    """Move an unreadable state file to a timestamped `.corrupt` sibling."""
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     quarantine_path = path.with_name(f"{path.name}.{stamp}.corrupt")
     path.replace(quarantine_path)
@@ -72,22 +68,12 @@ def quarantine_corrupt_state(path: Path) -> Path:
 
 
 def load_state(path: Path) -> dict[str, Any]:
-    """Load queue state, quarantining corruption and refusing foreign schemas.
-
-    Corrupt JSON is moved aside (never deleted -- the bytes may matter for
-    diagnosis) and the engine cold-starts loudly on stderr: silent data loss
-    would masquerade as "every PR is new". A parseable file whose
-    `schema_version` does not match raises instead -- unlike corruption, a
-    foreign schema is intact data that a migration must handle deliberately.
-    """
     try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return _cold_state()
-    try:
-        state = json.loads(text)
+        state = json.loads(path.read_text(encoding="utf-8"))
         if not is_json_object(state):
             raise ValueError("state root must be a JSON object")
+    except FileNotFoundError:
+        return _cold_state()
     except ValueError:
         quarantine_path = quarantine_corrupt_state(path)
         print(
@@ -107,7 +93,6 @@ def load_state(path: Path) -> dict[str, Any]:
 
 @contextmanager
 def state_lock(path: Path, timeout_seconds: float = 90.0) -> Any:
-    """Serialize state transitions and outwait a default 60-second GitHub call."""
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_suffix(f"{path.suffix}.lock")
     handle = lock_path.open("a+b")
@@ -122,7 +107,7 @@ def state_lock(path: Path, timeout_seconds: float = 90.0) -> Any:
             handle.seek(0)
             _lock_first_byte(handle.fileno(), unlock=False)
             break
-        except (BlockingIOError, OSError) as exc:
+        except OSError as exc:
             if time.monotonic() >= deadline:
                 handle.close()
                 raise RuntimeError(
@@ -167,7 +152,6 @@ def write_state(path: Path, state: dict[str, Any]) -> None:
 
 
 def resolve_expected_head_sha(stored: str, provided: str) -> str:
-    """Resolve an exact or unique-prefix --expected-head-sha to the stored SHA."""
     stored_sha = stored.strip().lower()
     provided_sha = provided.strip().lower()
     if not re.fullmatch(r"[0-9a-f]{40,64}", stored_sha):
@@ -225,12 +209,6 @@ def persisted_pr_state(pr: dict[str, Any]) -> dict[str, Any]:
 
 
 def require_pr_state(state: dict[str, Any], key: str) -> dict[str, Any]:
-    """The stored record for one PR, or a refusal naming the missing key.
-
-    Returns the LIVE record object out of the `prs` map, not a copy, so a
-    guarded CLI that mutates what it gets back writes through to the state it
-    later persists.
-    """
     pr_state = cast(Any, state.get("prs") or {}).get(key)
     if not is_json_object(pr_state):
         raise RuntimeError(f"missing snapshot state for {key}; run --write-state first")
@@ -280,11 +258,6 @@ def merge_mutation_ledger_entry(
 def record_mutation_ledger_entry(
     ledger: dict[str, Any], key: str, pr: dict[str, Any]
 ) -> None:
-    """Fold one PR's observed mutation history into `ledger` under `key`.
-
-    Both save paths -- the records already on disk and the ones this snapshot
-    brings -- merge through here, so neither can grow a rule the other lacks.
-    """
     merged = merge_mutation_ledger_entry(
         json_object(ledger.get(key)), mutation_ledger_entry(pr)
     )
@@ -297,13 +270,12 @@ def _check_rerun_key(check: dict[str, Any]) -> str:
 
 
 class FlakeCapReachedError(RuntimeError):
-    """The check already had its capped reruns at this head."""
+    pass
 
 
 def rerun_count(
     ledger: dict[str, Any], key: str, head_sha: str, check: dict[str, Any]
 ) -> int:
-    """Reruns recorded for one check of PR `key` at `head_sha`."""
     by_head = json_object(json_object(ledger.get(key)).get("check_reruns"))
     record = json_object(
         json_object(by_head.get(head_sha)).get(_check_rerun_key(check))
@@ -324,11 +296,6 @@ def record_rerun(
     check: dict[str, Any],
     options: RerunRecordOptions,
 ) -> int:
-    """Record one rerun in the mutation ledger and return the new count.
-
-    Refuses once `options.cap` reruns are recorded for this PR, head and check. A new
-    head starts at zero, so the cap never outlives the commit it judged.
-    """
     recorded_at = options.recorded_at
     cap = options.cap
     count = rerun_count(ledger, key, head_sha, check)
@@ -391,15 +358,6 @@ def update_error_quarantine(
     threshold: int = ERROR_QUARANTINE_THRESHOLD,
     ttl_seconds: float = ERROR_QUARANTINE_TTL_SECONDS,
 ) -> tuple[dict[str, Any], set[str]]:
-    """Advance per-PR error streaks and return the currently quarantined keys.
-
-    Only the keys observed erroring THIS cycle stay in the map -- a cycle
-    without an error breaks the streak. A key that has errored `threshold`
-    consecutive cycles is quarantined until `ttl_seconds` after entry, so one
-    persistently broken PR cannot pin the recommended cadence at "active"
-    forever; when the TTL lapses the streak restarts from one, giving the PR a
-    fresh chance to either recover or re-prove it is still broken.
-    """
     now = parse_timestamp(generated_at)
     previous = json_object(previous_errors)
     records: dict[str, Any] = {}
@@ -433,32 +391,6 @@ def _repo_of_key(key: str) -> str:
     return key.rsplit("#", 1)[0].casefold()
 
 
-def _merge_pr_errors(
-    current: dict[str, Any],
-    mode: str,
-    scope: set[str] | None,
-    snapshot_prs: list[dict[str, Any]],
-    pr_errors: dict[str, Any] | None,
-) -> dict[str, Any]:
-    if mode == "queue" and scope is None:
-        merged: dict[str, Any] = {}
-    elif mode == "queue" and scope is not None:
-        merged = {
-            key: value
-            for key, value in json_object(current.get("pr_errors")).items()
-            if _repo_of_key(key) not in scope
-        }
-    else:
-        observed_keys = {str(pr["key"]) for pr in snapshot_prs} | set(pr_errors or {})
-        merged = {
-            key: value
-            for key, value in json_object(current.get("pr_errors")).items()
-            if key not in observed_keys
-        }
-    merged.update(pr_errors or {})
-    return merged
-
-
 def save_state(
     path: Path,
     snapshot: dict[str, Any],
@@ -467,21 +399,6 @@ def save_state(
     scope_repos: Iterable[str] | None = None,
     pr_errors: dict[str, Any] | None = None,
 ) -> None:
-    """Persist a non-stale snapshot without dropping out-of-scope records.
-
-    `recommend_cadence` is injected by the caller so this module never imports
-    the delta engine. `scope_repos` names the repositories a `--repo`-scoped
-    queue run actually discovered against: a complete scoped run replaces (and
-    deletes stale records for) ONLY those repositories, leaving every other
-    repository's records and ledger intact -- an unscoped complete queue run
-    still replaces the whole map.
-
-    The staleness guard is scope-aware for the same reason: it compares the
-    snapshot's `generated_at` only against the last write that touched THIS
-    run's scope, so two sessions scoped to disjoint repositories sharing one
-    state file can interleave saves without livelocking each other into
-    "state changed after this snapshot started".
-    """
     with state_lock(path):
         current = load_state(path)
         generated = parse_timestamp(snapshot.get("generated_at"))
@@ -492,16 +409,17 @@ def save_state(
             pr for pr in json_array(snapshot.get("prs")) if is_json_object(pr)
         ]
         unscoped_queue_run = mode == "queue" and scope is None
-        if unscoped_queue_run:
-            in_scope_keys = set(current_prs)
-        elif mode == "queue":
-            in_scope_keys = {key for key in current_prs if _repo_of_key(key) in scope}
-        else:
-            in_scope_keys = {str(pr["key"]) for pr in snapshot_prs} & set(current_prs)
+        snapshot_keys = {str(pr["key"]) for pr in snapshot_prs}
+
+        def in_scope(key: str) -> bool:
+            if mode != "queue":
+                return key in snapshot_keys
+            return scope is None or _repo_of_key(key) in scope
 
         stale_markers = [
             json_object(current_prs.get(key)).get("recorded_at")
-            for key in in_scope_keys
+            for key in current_prs
+            if in_scope(key)
         ]
         if unscoped_queue_run:
             stale_markers.append(current.get("updated_at"))
@@ -531,21 +449,15 @@ def save_state(
             "complete", not snapshot["errors"]
         )
         full_sweep = complete_queue and unscoped_queue_run
-        if full_sweep:
-            prs: dict[str, Any] = {}
-        elif complete_queue:
-            prs = {
-                key: value
-                for key, value in current_prs.items()
-                if key not in in_scope_keys
-            }
-        else:
-            prs = current_prs
+        prs = (
+            {key: value for key, value in current_prs.items() if not in_scope(key)}
+            if complete_queue
+            else current_prs
+        )
         for pr in snapshot_prs:
             record = persisted_pr_state(pr)
             record["recorded_at"] = snapshot["generated_at"]
             prs[pr["key"]] = record
-        for pr in snapshot_prs:
             record_mutation_ledger_entry(ledger, pr["key"], pr)
         cadence_blocking_errors = snapshot.get(
             "cadence_blocking_errors", snapshot["errors"]
@@ -571,7 +483,11 @@ def save_state(
             cycles_since_full_sweep = (
                 int(current.get("cycles_since_full_sweep") or 0) + 1
             )
-        merged_errors = _merge_pr_errors(current, mode, scope, snapshot_prs, pr_errors)
+        kept_errors = {
+            key: value
+            for key, value in json_object(current.get("pr_errors")).items()
+            if not in_scope(key)
+        }
         state = {
             **current,
             "schema_version": STATE_SCHEMA_VERSION,
@@ -579,7 +495,7 @@ def save_state(
             "recommended_cadence": persisted_cadence,
             "prs": prs,
             "mutation_ledger": ledger,
-            "pr_errors": merged_errors,
+            "pr_errors": {**kept_errors, **(pr_errors or {})},
             "last_full_sweep_generated_at": last_full_sweep_generated_at,
             "cycles_since_full_sweep": cycles_since_full_sweep,
         }

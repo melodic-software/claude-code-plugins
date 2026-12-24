@@ -7,112 +7,17 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCAN="$SCRIPT_DIR/dead-code-scan.sh"
 FIXTURES="$SCRIPT_DIR/../evals/fixtures"
-TEST_TMPDIR="$(mktemp -d)"
-trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh" || exit 2
 
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_exit() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "exit $2" "exit $3"; fi
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "contains: $3" "$2" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "absent: $3" "present" ;;
-    *) pass "$1" ;;
-  esac
-}
-assert_equal() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
-
-REAL_PATH="$PATH"
-BIN_DIR="$TEST_TMPDIR/bin"
-mkdir -p "$BIN_DIR"
-
-cat >"$BIN_DIR/knip" <<'REPLAYER_EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
---version)
-  printf '6.32.2\n'
-  exit 0
-  ;;
-*) ;;
-esac
-if [[ -n "${FAKE_KNIP_OUT:-}" && -f "${FAKE_KNIP_OUT:-}" ]]; then
-  cat "$FAKE_KNIP_OUT"
-fi
-if [[ -n "${FAKE_KNIP_ERR:-}" && -f "${FAKE_KNIP_ERR:-}" ]]; then
-  cat "$FAKE_KNIP_ERR" >&2
-fi
-exit "${FAKE_KNIP_EXIT:-0}"
-REPLAYER_EOF
-
-cat >"$BIN_DIR/vulture" <<'REPLAYER_EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
---version)
-  printf 'vulture 2.16\n'
-  exit 0
-  ;;
-*) ;;
-esac
-if [[ -n "${FAKE_VULTURE_OUT:-}" && -f "${FAKE_VULTURE_OUT:-}" ]]; then
-  cat "$FAKE_VULTURE_OUT"
-fi
-if [[ -n "${FAKE_VULTURE_ERR:-}" && -f "${FAKE_VULTURE_ERR:-}" ]]; then
-  cat "$FAKE_VULTURE_ERR" >&2
-fi
-exit "${FAKE_VULTURE_EXIT:-0}"
-REPLAYER_EOF
-
-cat >"$BIN_DIR/gopls" <<'REPLAYER_EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
-version)
-  printf 'golang.org/x/tools/gopls v0.20.0\n'
-  exit 0
-  ;;
-*) ;;
-esac
-gopls_root="$(git rev-parse --show-toplevel 2>/dev/null)"
-if [[ -n "${FAKE_GOPLS_OUT:-}" && -f "${FAKE_GOPLS_OUT:-}" ]]; then
-  sed "s|/gopls-fixture|$gopls_root|" "$FAKE_GOPLS_OUT"
-fi
-if [[ -n "${FAKE_GOPLS_ERR:-}" && -f "${FAKE_GOPLS_ERR:-}" ]]; then
-  cat "$FAKE_GOPLS_ERR" >&2
-fi
-exit "${FAKE_GOPLS_EXIT:-0}"
-REPLAYER_EOF
-
-chmod +x "$BIN_DIR/knip" "$BIN_DIR/vulture" "$BIN_DIR/gopls"
-PATH="$BIN_DIR:$PATH"
-export PATH
-
-init_repo() {
-  mkdir -p "$1"
-  git -C "$1" init -q >/dev/null 2>&1
-  git -C "$1" config user.email 'dead-code-test@example.invalid' >/dev/null 2>&1
-  git -C "$1" config user.name 'dead-code-test' >/dev/null 2>&1
-}
-
-stage_repo() {
-  git -C "$1" add -A >/dev/null 2>&1
+assert_json() {
+  local rc=0 err
+  err="$(python3 -c "import json, sys
+d = json.loads(sys.stdin.read())
+$3" <<<"$2" 2>&1)" || rc=$?
+  assert_exit "$1" 0 "$rc"
+  if [[ "$rc" -ne 0 ]]; then printf '  json check stderr: %s\n' "$err" >&2; fi
 }
 
 subshell_hits="$(grep -c -F "\$(dc_lang_of_path" "$SCAN" || true)"
@@ -169,13 +74,12 @@ done
 
 FIX_REPO="$TEST_TMPDIR/fixture-exclusions"
 init_repo "$FIX_REPO"
-mkdir -p "$FIX_REPO/node_modules" \
-  "$FIX_REPO/fixtures" \
+mkdir -p "$FIX_REPO/fixtures" \
   "$FIX_REPO/pkg/fixtures" \
   "$FIX_REPO/src/__fixtures__" \
   "$FIX_REPO/pkg/testdata"
-printf 'restored\n' >"$FIX_REPO/node_modules/marker"
-printf '%s\n' '{"name":"fixrepo","version":"0.0.0","private":true}' >"$FIX_REPO/package.json"
+restore_modules "$FIX_REPO"
+node_root "$FIX_REPO" fixrepo
 printf 'module fixrepo\n\ngo 1.21\n' >"$FIX_REPO/go.mod"
 cp "$FIXTURES/ts-orphan.ts" "$FIXTURES/ts-used.ts" "$FIXTURES/ts-entry.ts" \
   "$FIXTURES/dead-and-dynamic.ts" "$FIX_REPO/"
@@ -249,10 +153,7 @@ assert_contains "--repo error names --repo" "$badrepo_err" "--repo must be a dir
 json_exit=0
 json_all="$(cd "$FIX_REPO" && FAKE_KNIP_OUT="$FIX_KNIP_OUT" FAKE_VULTURE_OUT="$FIX_VUL_OUT" FAKE_GOPLS_OUT="$FIX_GOPLS_OUT" bash "$SCAN" --json 2>/dev/null)" || json_exit=$?
 assert_exit "--json scan exits 0" 0 "$json_exit"
-json_check_exit=0
-json_check_err="$(python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "--json multi-analyzer schema, counts, symbols, and fixture exclusions valid" "$json_all" '
 assert set(["analyzers", "findings", "gaps", "uncovered", "notes", "summary"]).issubset(d.keys()), d.keys()
 by_name = {a["name"]: a for a in d["analyzers"]}
 assert set(by_name.keys()) == {"knip", "vulture", "gopls", "grep"}, by_name.keys()
@@ -278,78 +179,53 @@ assert go_syms == {"deadHandler"}, go_syms
 grep_syms = {f["symbol"] for f in d["findings"] if f["analyzer"] == "grep" and f["shape"] == "unreferenced-symbol"}
 assert grep_syms == {"live_dead_sh"}, grep_syms
 assert d["summary"]["candidates"]["total"] == 10 and d["summary"]["candidates"]["emitted"] == 10, d["summary"]
-' <<<"$json_all" 2>&1)" || json_check_exit=$?
-assert_exit "--json multi-analyzer schema, counts, symbols, and fixture exclusions valid" 0 "$json_check_exit"
-if [[ "$json_check_exit" -ne 0 ]]; then
-  printf '  json check stderr: %s\n' "$json_check_err" >&2
-fi
+'
 
-KNIPLESS=""
-IFS=':' read -ra _kdirs <<<"$REAL_PATH"
-for _kd in "${_kdirs[@]}"; do
-  [[ -z "$_kd" ]] && continue
-  [[ -x "$_kd/knip" ]] && continue
-  KNIPLESS="${KNIPLESS:+$KNIPLESS:}$_kd"
-done
+KNIPLESS="$(path_without_knip)"
 TOOL_REPO="$TEST_TMPDIR/no-knip"
 init_repo "$TOOL_REPO"
-mkdir -p "$TOOL_REPO/node_modules"
-printf 'restored\n' >"$TOOL_REPO/node_modules/marker"
-printf '%s\n' '{"name":"tool","version":"0.0.0","private":true}' >"$TOOL_REPO/package.json"
+node_root "$TOOL_REPO" tool
+restore_modules "$TOOL_REPO"
 printf '%s\n' 'export const only = 1' >"$TOOL_REPO/only.mjs"
 stage_repo "$TOOL_REPO"
 json_gap_exit=0
 json_gap="$(cd "$TOOL_REPO" && PATH="$KNIPLESS" bash "$SCAN" --analyzer knip --json 2>/dev/null)" || json_gap_exit=$?
 assert_exit "--json unavailable analyzer scan exits 0" 0 "$json_gap_exit"
-json_gap_check=0
-python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "--json records unavailable analyzer as status=unavailable and explicit gap" "$json_gap" '
 assert len(d["analyzers"]) == 1 and d["analyzers"][0]["status"] == "unavailable", d["analyzers"]
 assert d["analyzers"][0]["count"] == 0, d["analyzers"]
 assert len(d["gaps"]) == 1 and d["gaps"][0]["analyzer"] == "knip", d["gaps"]
 assert "knip not resolvable" in d["gaps"][0]["reason"], d["gaps"]
 assert d["findings"] == [], d["findings"]
 assert len(d["uncovered"]) == 1 and d["uncovered"][0]["path"] == "only.mjs", d["uncovered"]
-' <<<"$json_gap" 2>/dev/null || json_gap_check=$?
-assert_exit "--json records unavailable analyzer as status=unavailable and explicit gap" 0 "$json_gap_check"
+'
 
 TS_REPO="$TEST_TMPDIR/ts-repo"
 init_repo "$TS_REPO"
-mkdir -p "$TS_REPO/node_modules"
-printf 'restored\n' >"$TS_REPO/node_modules/marker"
-printf '%s\n' '{"name":"fixture","version":"0.0.0","private":true}' >"$TS_REPO/package.json"
+node_root "$TS_REPO" fixture
+restore_modules "$TS_REPO"
 cp "$FIXTURES/ts-orphan.ts" "$FIXTURES/ts-used.ts" "$FIXTURES/ts-entry.ts" \
   "$FIXTURES/dead-and-dynamic.ts" "$TS_REPO/"
 stage_repo "$TS_REPO"
 
-json_deg_check=0
 json_deg="$(cd "$TS_REPO" && FAKE_KNIP_OUT="$FIXTURES/knip-report.json" FAKE_KNIP_ERR="$FIXTURES/knip-degraded.stderr.txt" FAKE_KNIP_EXIT=1 bash "$SCAN" --analyzer knip --json 2>/dev/null)"
-python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "--json records degraded analyzer as unavailable gap with zero findings" "$json_deg" '
 assert d["analyzers"][0]["status"] == "unavailable" and d["analyzers"][0]["state"] == "degraded", d["analyzers"]
 assert d["findings"] == [], d["findings"]
 assert len(d["gaps"]) == 1 and d["gaps"][0]["analyzer"] == "knip" and d["gaps"][0]["state"] == "degraded", d["gaps"]
-' <<<"$json_deg" 2>/dev/null || json_deg_check=$?
-assert_exit "--json records degraded analyzer as unavailable gap with zero findings" 0 "$json_deg_check"
+'
 
-json_cap_check=0
 json_cap="$(cd "$TS_REPO" && FAKE_KNIP_OUT="$FIXTURES/knip-report.json" FAKE_KNIP_EXIT=1 bash "$SCAN" --analyzer knip --max 1 --json 2>/dev/null)"
-python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "--json honors --max cap in findings, analyzer count, and summary" "$json_cap" '
 assert len(d["findings"]) == 1, d["findings"]
 assert d["analyzers"][0]["count"] == 1, d["analyzers"]
 assert d["summary"]["candidates"] == {"total": 3, "emitted": 1, "dropped_by_cap": 2, "cap": 1}, d["summary"]
-' <<<"$json_cap" 2>/dev/null || json_cap_check=$?
-assert_exit "--json honors --max cap in findings, analyzer count, and summary" 0 "$json_cap_check"
+'
 
 UNATT_REPO="$TEST_TMPDIR/unattended-ro"
 init_repo "$UNATT_REPO"
-mkdir -p "$UNATT_REPO/node_modules"
-printf 'restored\n' >"$UNATT_REPO/node_modules/marker"
-printf '%s\n' '{"name":"unatt","version":"0.0.0","private":true}' >"$UNATT_REPO/package.json"
+node_root "$UNATT_REPO" unatt
+restore_modules "$UNATT_REPO"
 printf '%s\n' 'export default {};' >"$UNATT_REPO/knip.config.ts"
 cp "$FIXTURES/ts-orphan.ts" "$FIXTURES/dead-and-dynamic.sh" "$UNATT_REPO/"
 git -C "$UNATT_REPO" add -A >/dev/null 2>&1
@@ -367,13 +243,9 @@ EOF
 chmod +x "$UNATT_BIN/knip"
 
 inter_out="$(cd "$TEST_TMPDIR" && PATH="$UNATT_BIN:$PATH" bash "$SCAN" --repo "$UNATT_REPO" --analyzer knip --json 2>/dev/null)"
-inter_ok=0
-python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "without --unattended, knip runs with knip.config.ts disclosed" "$inter_out" '
 assert d["analyzers"][0]["status"] == "ok" and any("knip.config.ts" in n for n in d["notes"]), d
-' <<<"$inter_out" 2>/dev/null || inter_ok=$?
-assert_exit "without --unattended, knip runs with knip.config.ts disclosed" 0 "$inter_ok"
+'
 marker_state='absent'
 [[ -f "$knip_called_marker" ]] && marker_state='present'
 assert_equal "without --unattended, knip binary was invoked" "present" "$marker_state"
@@ -387,23 +259,18 @@ assert_equal "--unattended leaves repository git status unchanged even with TMPD
 marker_state='absent'
 [[ -f "$knip_called_marker" ]] && marker_state='present'
 assert_equal "--unattended never invokes knip when knip.config.ts is present" "absent" "$marker_state"
-unatt_json_ok=0
-python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "--unattended skips knip as explicit gap while grep runs cleanly" "$unatt_out" '
 by_name = {a["name"]: a for a in d["analyzers"]}
 assert by_name["knip"]["status"] == "unavailable" and by_name["knip"]["state"] == "skipped", by_name["knip"]
 assert "unattended" in by_name["knip"]["reason"] and "config modules" in by_name["knip"]["reason"], by_name["knip"]
 assert any(g["analyzer"] == "knip" and "unattended" in g["reason"] for g in d["gaps"]), d["gaps"]
 assert by_name["grep"]["status"] == "ok" and by_name["grep"]["count"] == 3, by_name["grep"]
-' <<<"$unatt_out" 2>/dev/null || unatt_json_ok=$?
-assert_exit "--unattended skips knip as explicit gap while grep runs cleanly" 0 "$unatt_json_ok"
+'
 
 VITEST_REPO="$TEST_TMPDIR/unattended-vitest"
 init_repo "$VITEST_REPO"
-mkdir -p "$VITEST_REPO/node_modules"
-printf 'restored\n' >"$VITEST_REPO/node_modules/marker"
-printf '%s\n' '{"name":"unatt-vitest","version":"0.0.0","private":true}' >"$VITEST_REPO/package.json"
+node_root "$VITEST_REPO" unatt-vitest
+restore_modules "$VITEST_REPO"
 printf '%s\n' 'export default { test: {} };' >"$VITEST_REPO/vitest.config.ts"
 cp "$FIXTURES/ts-orphan.ts" "$VITEST_REPO/"
 git -C "$VITEST_REPO" add -A >/dev/null 2>&1
@@ -415,20 +282,11 @@ assert_exit "--unattended --repo with vitest.config.ts (no knip.config.*) exits 
 marker_state='absent'
 [[ -f "$knip_called_marker" ]] && marker_state='present'
 assert_equal "--unattended never invokes knip when only vitest.config.ts is present" "absent" "$marker_state"
-vitest_ok=0
-python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "--unattended skips knip on vitest.config.ts root with explicit gap and zero findings" "$vitest_out" '
 by_name = {a["name"]: a for a in d["analyzers"]}
 assert by_name["knip"]["status"] == "unavailable" and by_name["knip"]["state"] == "skipped", by_name["knip"]
 assert any(g["analyzer"] == "knip" and "unattended" in g["reason"] for g in d["gaps"]), d["gaps"]
 assert d["findings"] == [], d["findings"]
-' <<<"$vitest_out" 2>/dev/null || vitest_ok=$?
-assert_exit "--unattended skips knip on vitest.config.ts root with explicit gap and zero findings" 0 "$vitest_ok"
+'
 
-if [[ "$FAILED" -eq 0 ]]; then
-  printf '\nAll %d checks passed.\n' "$CASE_NUM"
-  exit 0
-fi
-printf '\n%d/%d checks failed.\n' "$FAILED" "$CASE_NUM" >&2
-exit 1
+finish_suite

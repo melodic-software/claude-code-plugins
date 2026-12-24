@@ -92,12 +92,12 @@ Backups remain the recovery boundary for user data.
   `node` no hook launches and no guard is enforced. With harness-ops enabled, its shell-form
   `SessionStart` row warns the user once per session that `node` is missing; without
   harness-ops nothing does, and the bundled checker reports it
-  ([prerequisites convention](../../docs/contracts/prerequisites/README.md#hook-notices)).
+  ([prerequisites convention](../../lib/references/prerequisites.md#hook-notices)).
   - **Pointer**: when checking the shell-form rule, where `SessionStart` output goes, or who sees
     `systemMessage`, fetch [Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form),
     [Exit code 0](https://code.claude.com/docs/en/hooks#exit-code-0) and
     [JSON output](https://code.claude.com/docs/en/hooks#json-output) live.
-- Bash that `hooks/exec-bash.mjs` can find. [The launcher's contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-budget/README.md#the-exec-bashmjs-launcher)
+- Bash that `hooks/exec-bash.mjs` can find. [The launcher's contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/hook-budget.md#the-exec-bashmjs-launcher)
   lists the candidates in order for each platform: on Windows, `CLAUDE_CODE_GIT_BASH_PATH`, the Git for Windows install
   roots, then `PATH`; elsewhere, `PATH` first. The WSL relay (`System32\bash.exe`) is never used.
 - Python 3.11+ available on `PATH` is required for scanning, validation, the skill-scoped guard, and
@@ -133,8 +133,9 @@ reports. `node` and Python are declared in `prerequisites.json`, so
 
 ## How the guard is registered
 
-**All three** hook registrations, both wired hooks and the skill-scoped belt, use **exec form**
-with `"command": "node"`. `args` is `hooks/exec-bash.mjs`, then
+Every registration that runs Python, wired or skill-scoped, uses **exec form** with
+`"command": "node"`; the `SessionStart` resume notice is shell form and runs no Python. For the
+exec-form rows, `args` is `hooks/exec-bash.mjs`, then
 `hooks/run-python-hook.sh` and that script's arguments. `node` is a real executable. The
 launcher finds bash (Git Bash or `PATH` on Windows, `PATH` first elsewhere) and never
 `System32\bash.exe`. Bare `bash` or `python3` as `command`
@@ -146,11 +147,8 @@ The guard registers on two surfaces: a plugin-level **engine gate** (`hooks/hook
 only on commands referencing the engine, deferring everything else instantly, and enforces the kill
 switch and data-root authority; and the skill-scoped **belt** inside the `clean` skill's context,
 which adds the deny-by-default Bash and deletion-spelling PowerShell discipline during active
-cleanup work. Both surfaces resolve the kill switch by reading `disk_hygiene_enabled` from
-user-scope `pluginConfigs` in `settings.json` (located from `${CLAUDE_PLUGIN_ROOT}`, read only
-from the scopes a repo cannot forge:
-[`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs)), register
-unconditionally, and fail closed to enabled.
+cleanup work. Both surfaces register unconditionally and read the kill switch as the
+**Configuration** entry under [Security posture](#security-posture) describes.
 
 Hook lifetime: the belt stays registered for the rest of the process, but it denies only while a
 clean run is open: from an engine preview until the run's apply or handoff-apply writes its report
@@ -161,7 +159,7 @@ a `SessionStart` notice, in context before the first turn, bars Bash and PowerSh
 `/disk-hygiene:clean` again (#9853); its exact scope is under "Treat a resumed process as one without the
 belt" in [`safety-enforcement.md`](skills/clean/reference/safety-enforcement.md). That notice keys on a marker written both when the typed command
 expands and when Claude loads `clean` through the Skill tool. The
-plugin-level engine gate still asks before every engine `apply` and `handoff-apply`, and it fires inside subagents. The
+plugin-level engine gate still denies every engine `apply` and `handoff-apply` from the session, and it fires inside subagents. The
 skill-frontmatter belt does not, and a fanned-out worker's Bash lane is not belt-guarded, so
 "evidence only" is an instruction to the worker, not an enforced denial. Our probe recorded in
 [#5565](https://github.com/melodic-software/claude-code-plugins/pull/5565) observed the subagent
@@ -184,7 +182,7 @@ session with the failure count and the most recent failure's exit code, duration
 guard that never ran or died mid-run does not look identical to a guard that ran and approved. This
 covers only the `destructive_guard.py` command string in the current session's transcript: it does
 not cover repo-hygiene's own guard (a separate plugin, verified working independently), and it never
-retroactively scans a prior session's transcript. Every hook registration routes through
+retroactively scans a prior session's transcript. Every Python hook registration routes through
 `hooks/run-python-hook.sh`, a bash launcher that resolves Python independently of bare `python3` on
 PATH, so when `python3` is the WindowsApps alias stub or otherwise unresolvable, the detector still
 emits a `systemMessage` even though the guard cannot run (#1504). The detector runs through the same
@@ -207,8 +205,8 @@ they blocked, so the guard is only as strong as the mods installed beside it.
   and [Approve or refuse a tool call before the user is asked](https://code.claude.com/docs/en/plugins/mods/events#approve-or-refuse-a-tool-call-before-the-user-is-asked)
   live.
 
-**Windows `python3` gotcha, and what the guard does when no Python resolves.** Every hook resolves
-Python through `hooks/run-python-hook.sh` (rejecting the zero-length `WindowsApps\python3.exe` App
+**Windows `python3` gotcha, and what the guard does when no Python resolves.** Every Python hook
+resolves Python through `hooks/run-python-hook.sh` (rejecting the zero-length `WindowsApps\python3.exe` App
 Execution Alias stub and falling through to `python`, then `py -3`) before exec'ing the guard, the
 skill-scoped belt included. A guard that could not run must not pass as one that ran and found
 nothing to stop, so the launcher answers for the guard when the ladder is exhausted, on the call
@@ -226,7 +224,7 @@ itself, the same way the guard's watchdog answers "could not decide":
 Only the two `hygiene.py` rows set a hook failure option. Every other row, the skill-scoped belt
 included, takes the platform's default for a hook that cannot start, which is the last row's
 outcome. Which rows set the key and why:
-[hook budget](../../docs/contracts/hook-budget/README.md#which-rows-set-onfailure-block).
+[hook budget](../../lib/references/hook-budget.md#which-rows-set-onfailure-block).
 
 - **Pointer**: when deciding what a hook's exit code, empty output or failed launch does to the
   tool call, fetch [Exit code output](https://code.claude.com/docs/en/hooks#exit-code-output) and
@@ -514,8 +512,9 @@ installed. The measurements below carry the conditions they were taken under.
   case-sensitive on POSIX. No `eval`, dynamic shell construction, or downloads are used. Paths cross
   the process boundary as JSON or individually quoted CLI arguments.
 - **MCP / external trust:** no MCP server, agent, dependency, or third-party service is shipped.
-- **Configuration:** one non-sensitive `userConfig` boolean (`disk_hygiene_enabled`, default
-  `true`) gating the execution tiers. Setting it `false` puts `/disk-hygiene:clean` in audit-only
+- **Configuration:** two non-sensitive `userConfig` options: `policy_file`, a personal
+  policy overlay, and the boolean `disk_hygiene_enabled` (default `true`), which gates the execution
+  tiers. Setting `disk_hygiene_enabled` to `false` puts `/disk-hygiene:clean` in audit-only
   mode. Both guard surfaces resolve the toggle by reading `disk_hygiene_enabled` from user-scope
   `pluginConfigs` in `settings.json` (not the process environment). A configured `false` denies Bash
   engine invocations outright on the always-on engine gate (whether or not the clean skill is active);
@@ -538,7 +537,7 @@ installed. The measurements below carry the conditions they were taken under.
   not referencing the engine, and no new capability beyond what the skill-scoped deployment already
   did during active cleanup. The `Skill` row starts only node for a skill other than
   `disk-hygiene:clean`; for that skill it writes one marker file and launches no Python. Known costs, accepted, with the always-on share measured per the
-  [hook-budget convention](../../docs/contracts/hook-budget/README.md)'s method (`EPOCHREALTIME`
+  [hook-budget convention](../../lib/references/hook-budget.md)'s method (`EPOCHREALTIME`
   wall-clock around direct hook invocation with a benign representative payload; Windows 11 +
   Git Bash dev host, 2026-08-16): the engine-gate hook costs **≈ 190–300 ms per Bash/PowerShell
   tool call** across batches (92 single runs). ≈ 19–30% of the convention's ≤ 1 s typical
@@ -603,15 +602,15 @@ installed. The measurements below carry the conditions they were taken under.
   repeats that as a `systemMessage` (#1110, #1504, #3861; the table under the Windows `python3`
   gotcha states each surface). **Kill-switch read:** the gate carries no `${user_config.*}`
   argument, because an unset one drops the whole hook and leaves the gate inert on a default install;
-  it registers unconditionally and resolves the kill switch by **reading** the user `settings.json` and the
-  platform managed-settings.json. The added trust surface is that settings-file *read*, bounded to a
-  single `pluginConfigs` value, from the user file (located from `${CLAUDE_PLUGIN_ROOT}`) and the
-  managed file at its fixed system path, no write. Both are the plugin's own documented CC
-  config, sanctioned by the acceptance review's operator-home carve-out (criterion 4). This entry is the
-  plugin-acceptance review record for that read. **Launch form:** every registration, the wired
-  hooks and the skill-scoped belt alike, is exec form: `"command": "node"` and an `args` list naming
+  it reads the settings files the **Configuration** entry above names. The added trust surface is that
+  settings-file *read*, bounded to a single `pluginConfigs` value, no write. Both files are the
+  plugin's own documented CC config, sanctioned by the acceptance review's operator-home carve-out (criterion 4). This entry is the
+  plugin-acceptance review record for that read. **Launch form:** every registration that runs
+  Python, wired or skill-scoped, is exec form: `"command": "node"` and an `args` list naming
   `hooks/exec-bash.mjs`, then `hooks/run-python-hook.sh`, then the Python script and its arguments.
-  No shell parses a registration. Claude Code spawns `node` with `args` as the argument vector
+  No shell parses those registrations. The `SessionStart` resume notice is the one shell-form row: its
+  text is fixed too, with only `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_PLUGIN_DATA}` substituted. For the exec-form
+  rows, Claude Code spawns `node` with `args` as the argument vector
   ([Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form)), the launcher spawns
   bash with the script path and arguments as argv, and `run-python-hook.sh` execs Python with `"$@"`.
   What bounds the surface is that every argument is a **fixed literal** in the plugin's own
@@ -622,8 +621,9 @@ installed. The measurements below carry the conditions they were taken under.
   `${CLAUDE_PLUGIN_DATA}` and no `--authorized-data-root`, so that channel stays out of them by
   construction (for which variables a hook's `args` substitute, see
   [where each variable resolves](https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves)). The shape is
-  **maintained by test**: `hooks/run-python-hook.test.sh` asserts that every `hooks.json` row is
-  `node` with `exec-bash.mjs` first and `run-python-hook.sh` in `args`, and runs the registered
+  **maintained by test**: `hooks/run-python-hook.test.sh` asserts that every `hooks.json` row for the
+  guard, the launch monitor and the engine context is `node` with `exec-bash.mjs` first and
+  `run-python-hook.sh` in `args`, and runs the registered
   engine-gate rows and the belt's frontmatter `args` verbatim; `test_hygiene.py`'s hook helpers stay
   form-agnostic so a form change cannot make an assertion vacuously green. The belt denies every
   call when nothing on the Python ladder resolves. A direct `hygiene.py` invocation outside that skill does
@@ -664,8 +664,8 @@ behavior or the hooks page changes the `PreToolUse` decision output:
 - [PreToolUse decision control](https://code.claude.com/docs/en/hooks#pretooluse-decision-control).
   `PreToolUse` decision output.
 - [Marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference#relative-path-plugin-source). Relative plugin sources.
-- [GNU Bash shell expansions](https://www.gnu.org/software/bash/manual/html_node/Shell-Expansions.html)
-. Expansion order and the brace, tilde, parameter, command, arithmetic, process, splitting, and
+- [GNU Bash shell expansions](https://www.gnu.org/software/bash/manual/html_node/Shell-Expansions.html).
+  Expansion order and the brace, tilde, parameter, command, arithmetic, process, splitting, and
   filename-expansion families rejected by the literal-command guard.
 - [Python 3.11 filesystem APIs](https://docs.python.org/3.11/library/os.html) and
   [path APIs](https://docs.python.org/3.11/library/os.path.html). Non-following metadata, junction, and

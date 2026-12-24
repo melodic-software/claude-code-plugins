@@ -1,0 +1,5 @@
+{
+  "name": "suno-stub",
+  "version": "0.0.0",
+  "description": "Eval-only: declares a suno MCP server whose tools this case mocks, so Suno tools are in the session's tool list"
+}

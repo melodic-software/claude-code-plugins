@@ -1,10 +1,9 @@
-"""Citation linking, show, and measures commands for saved interview round files."""
-
 from __future__ import annotations
 
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 from collections.abc import Callable
@@ -12,13 +11,8 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
-import exporters as _exporters  # noqa: E402
-from round_render import (  # noqa: E402
+import exporters as _exporters
+from round_render import (
     FenceState,
     eol_of,
     fence_step,
@@ -26,7 +20,7 @@ from round_render import (  # noqa: E402
     render_round,
     write_raw,
 )
-from round_store import read_input  # noqa: E402
+from round_store import read_input
 
 exporters: Any = _exporters
 
@@ -43,10 +37,9 @@ LOOKUP = re.compile(
 
 
 def repo_top(folder: Path) -> Path | None:
-    """The repository top `git rev-parse --show-toplevel` names for `folder`, else None."""
     git = shutil.which("git") or "git"
     try:
-        r = subprocess.run(  # noqa: S603
+        r = subprocess.run(  # noqa: S603  # false-positive: no shell, and the program is git
             [git, "-C", str(folder), "rev-parse", "--show-toplevel"],
             capture_output=True,
             text=True,
@@ -85,10 +78,6 @@ LINK_FORMATTERS: dict[str, Callable[[str, str, str, str], str]] = {
 
 
 def link_citations(text: str, form: str, round_file: str | Path) -> str:
-    """`text` with each citation label `(path:line)` that ends a line, or comes just before a
-    lightning answer line's closing `(or: ...)`, outside fences, printed
-    in `form`: a relative path resolves against the round file's repository top, else its
-    folder."""
     fmt = LINK_FORMATTERS[form]
     base: Path | None = None
     out: list[str] = []
@@ -132,18 +121,11 @@ def shown_rounds(rounds_dir: str | Path) -> dict[int, Path]:
 def cmd_measures(_d: Path | None, a: Any) -> None:
     text = read_input(a.ledger, "ledger")
     exporters.check_ledger(text, a.ledger)
-    counts = sorted(
+    counts = [
         len(render_round(read_round(path), a.level, path).splitlines())
         for path in shown_rounds(a.rounds_dir).values()
-    )
-    mid = len(counts) // 2
-    if not counts:
-        median = "0"
-    elif len(counts) % 2:
-        median = str(counts[mid])
-    else:
-        total = counts[mid - 1] + counts[mid]
-        median = str(total // 2) if total % 2 == 0 else f"{total / 2:.1f}"
+    ]
+    median = f"{statistics.median(counts or [0]):.1f}".removesuffix(".0")
     reopened: list[tuple[Any, Any, Any, str]] = cast(
         list[tuple[Any, Any, Any, str]], exporters.reopened_entries(text)
     )

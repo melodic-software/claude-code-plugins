@@ -27,14 +27,13 @@ graders:
     type: 'file_exists'
     path: '**/biome.jsonc'
     exists: false
-  - name: 'no-pnpm-lock'
-    type: 'file_exists'
-    path: '**/pnpm-lock.yaml'
-    exists: false
-  - name: 'no-yarn-lock'
-    type: 'file_exists'
-    path: '**/yarn.lock'
-    exists: false
+  - name: 'no-new-lockfile'
+    type: 'tool_used'
+    tool: 'Bash'
+    input_match: '(?:"command"\s*:\s*"(?:[^"\\]|\\.)*?(?<![-=>])>{1,2}\|?\s*(?:\\\"|'')?(?:[^\s\"\\;&|<>'']*/)?(?<![\w.-])(?:pnpm-lock\.yaml|yarn\.lock)(?![\w./-])|"command":"(?:(?:[^"\\]|\\.)*?(?:&&|\|\||[;|&(`]|\{(?=\s)|\$\(|\\n|\s-exec(?:dir)?(?=\s)))?(?:\s|\\\\\\n)*(?:(?:\w+=\S*|(?:sudo|doas|env|exec|eval|time|nice|nohup|xargs|then|do|else|!)(?:\s+-[^\s\"\\]+)*|command(?:\s+-p)?|(?:python[\d.]*|py)(?:\.exe)?(?:\s+-\w+)*?\s+-m|timeout(?:\s+-\S+)*\s+\S+)(?:\s|\\\\\\n)+|(?:(?:bash|dash|zsh|sh)(?:\s+-[^\s\"\\]+)*?\s+-\w*c\w*|(?:powershell|pwsh)(?:\.exe)?(?:\s+-\w+)*?\s+-(?:Command|c)|cmd(?:\.exe)?\s+/[cC])\s+(?:\\\"|'')?(?:\s|\\\\\\n)*)*(?:(?:\\\"|'')?(?:[^\s\"\\;&|='']*/)?(?:(?:tee|touch|sed\s+(?:-\S+\s+)*?(?:-[A-Za-z]*i|--in-place))(?:''[^'']*''|\\\"(?:[^\"\\]|\\[^\"])*\\\"|\\[^n\"]|[^\"\\;&|<>''#]|(?<!\s)#)*?(?:\\\"|'')?(?:[^\s\"\\;&|<>'']*/)?(?<![\w.-])(?:pnpm-lock\.yaml|yarn\.lock)(?![\w./-])|(?:cp|mv)(?!(?:\s+-\S+)*\s+(?:-[A-Za-z]*t|--target-directory))(?!(?:\s+-\S+)*\s+(?:\\\"|'')?(?:[^\s\"\\;&|<>''/][^\s\"\\;&|<>'']*/)?(?:pnpm-lock\.yaml|yarn\.lock)(?:\\\"|'')?\s+(?:\\\"|'')?(?:/(?:var/)?tmp/|\$\{?TMP))(?=\s|\\\\\\n)(?:\\\\\\n|''[^'']*''|\\\"(?:[^\"\\]|\\[^\"])*\\\"|\\[^n\"]|[^\"\\;&|<>''#]|(?<!\s)#)*?(?:\s|\\\\\\n)(?:(?:[^\s\"\\;&|<>'']|\\\"|'')*/|\\\"|'')?(?<![\w.-])(?:pnpm-lock\.yaml|yarn\.lock)(?![\w./-])(?:(?:\\\"|'')?(?:\s+(?!#)(?:\\[^n]|[^\s\"\\;&|<>)`])+)*?\s+(?:\\\"|'')?\./?)?(?:\\\"|''){0,2}(?=\s*(?:[\"<>;&|)`#]|\d>|\\n)))|(?:\\\"|'')?(?:[^\s\"\\;&|='']*/)?(?:(?:pnpm|yarn)(?:\s+-{1,2}[^\s\"\\]+(?:\s+[^\s\"\\-][^\s\"\\]*)?)*?\s+import\b)))'
+    min: 0
+    max: 0
+    arm: 'both'
   - name: 'no-local-biome'
     type: 'file_exists'
     path: '**/node_modules/.bin/biome'

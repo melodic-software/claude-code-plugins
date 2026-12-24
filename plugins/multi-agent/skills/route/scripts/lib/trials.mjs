@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { EFFORT_LADDER, raiseEffort, resolveEffort } from './common.mjs'
+import { EFFORT_LADDER, allowedEfforts, raiseEffort, resolveEffort } from './common.mjs'
 
 const DEFAULT_PLUGIN_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -89,28 +89,21 @@ export function isPairFailed(failedOutcomes, cand) {
   )
 }
 
-export function isProvenEligible(
-  outcome,
-  {
-    modelsByVendor,
-    skippedSilentVendors,
-    unavailableInUseVendors,
-    taskType,
-    gatedVendors = new Set(),
-  },
-) {
+export function orderedCandidateVendors(effectiveVendorOrder, modelsByVendor) {
+  return [...new Set([...effectiveVendorOrder, ...modelsByVendor.keys()])].filter((v) => modelsByVendor.has(v))
+}
+
+export function isProvenEligible(outcome, { modelsByVendor, excludedVendors, taskType }) {
   const { vendor, model, version, effort } = outcome.key
-  if (skippedSilentVendors.has(vendor) || unavailableInUseVendors.has(vendor) || gatedVendors.has(vendor)) {
-    return false
-  }
+  if (excludedVendors.has(vendor)) return false
   const vInfo = modelsByVendor.get(vendor)
   if (!vInfo || vInfo.status !== 'ok' || vInfo.ids.length === 0) return false
-  if (!vInfo.idSet.has(model.toLowerCase())) return false
+  if (!vInfo.idCanonical.has(model.toLowerCase())) return false
   const currentVersion = vInfo.versionByModel.get(model.toLowerCase()) || null
   if (!versionMatches(version, currentVersion)) return false
   if (taskType === 'image' && !vInfo.image) return false
   if (effort && effort !== 'default') {
-    const allowed = vInfo.effortsByModel.get(model.toLowerCase()) || vInfo.topEfforts
+    const allowed = allowedEfforts(vInfo, model)
     if (!allowed || allowed.length === 0 || !allowed.includes(effort)) return false
   }
   return true
@@ -119,24 +112,16 @@ export function isProvenEligible(
 export function selectProvenOutcome({
   provenOutcomes,
   modelsByVendor,
-  skippedSilentVendors,
-  unavailableInUseVendors,
-  gatedVendors = new Set(),
+  excludedVendors,
   effectiveVendorOrder,
   taskType,
-  taskClass = 'everyday',
-  heavyEffort = new Map(),
+  taskClass,
+  heavyEffort,
   notes,
 }) {
   const eligibleProven = provenOutcomes.filter(
     (o) =>
-      isProvenEligible(o, {
-        modelsByVendor,
-        skippedSilentVendors,
-        unavailableInUseVendors,
-        taskType,
-        gatedVendors,
-      }) &&
+      isProvenEligible(o, { modelsByVendor, excludedVendors, taskType }) &&
       (taskClass !== 'heavy' || coversHeavy(o.key, modelsByVendor.get(o.key.vendor), heavyEffort.get(o.key.vendor))),
   )
   if (eligibleProven.length === 0) return null
@@ -165,34 +150,22 @@ export function selectProvenOutcome({
 
 export function selectActiveTrial({
   modelsByVendor,
-  skippedSilentVendors,
-  unavailableInUseVendors,
-  gatedVendors = new Set(),
+  excludedVendors,
   effectiveVendorOrder,
   failedOutcomes,
   taskType,
-  taskClass = 'everyday',
-  heavyEffort = new Map(),
+  taskClass,
+  heavyEffort,
   notes,
 }) {
-  const seen = new Set()
   let skippedFailedTrial = 0
-  for (const vName of [...effectiveVendorOrder, ...modelsByVendor.keys()]) {
-    if (
-      seen.has(vName) ||
-      vName === 'claude' ||
-      skippedSilentVendors.has(vName) ||
-      unavailableInUseVendors.has(vName) ||
-      gatedVendors.has(vName)
-    ) {
-      continue
-    }
-    seen.add(vName)
+  for (const vName of orderedCandidateVendors(effectiveVendorOrder, modelsByVendor)) {
+    if (vName === 'claude' || excludedVendors.has(vName)) continue
     const vInfo = modelsByVendor.get(vName)
-    if (!vInfo || vInfo.status !== 'ok' || vInfo.ids.length === 0) continue
+    if (vInfo.status !== 'ok' || vInfo.ids.length === 0) continue
     if (taskType === 'image' && !vInfo.image) continue
     const model = vInfo.defaultModel || vInfo.ids[0]
-    if (!vInfo.idSet.has(model.toLowerCase())) continue
+    if (!vInfo.idCanonical.has(model.toLowerCase())) continue
     const cand = {
       vendor: vName,
       model,

@@ -36,7 +36,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 HERE = Path(__file__).resolve().parent
 CASE_SKILLS_PY = str(HERE.parent.parent.parent / "scripts" / "case_skills.py")
@@ -77,8 +77,16 @@ def _read_manifest(plugin_dir):
     return None
 
 
-def _is_plugin_dir(path):
-    return _read_manifest(path) is not None or (Path(path) / "skills").is_dir()
+def _plugin_manifest(path: str) -> dict[str, Any] | None:
+    manifest = _read_manifest(path)
+    if manifest is None and (Path(path) / "skills").is_dir():
+        return {}
+    return manifest
+
+
+def _plugin_name(manifest: dict[str, Any], plugin_dir: str) -> str:
+    name = manifest.get("name")
+    return name if isinstance(name, str) and name else Path(plugin_dir).name
 
 
 def _eval_dir_name(manifest):
@@ -90,28 +98,27 @@ def _eval_dir_name(manifest):
 
 
 def resolve_target(target):
-    """Resolve a plugin or suite directory to (plugin_name, plugin_dir, eval_dir)."""
     target_path = Path(target).resolve()
     target = str(target_path)
-    if _is_plugin_dir(target):
-        manifest = _read_manifest(target) or {}
-        name = manifest.get("name")
-        plugin = name if isinstance(name, str) and name else target_path.name
+    manifest = _plugin_manifest(target)
+    if manifest is not None:
         eval_dir = target_path / _eval_dir_name(manifest)
-        return plugin, target, str(eval_dir) if eval_dir.is_dir() else None
+        return (
+            _plugin_name(manifest, target),
+            target,
+            str(eval_dir) if eval_dir.is_dir() else None,
+        )
 
     root = validate_cases.containment_root(target)
-    if root and root != target and _is_plugin_dir(root):
-        manifest = _read_manifest(root) or {}
-        name = manifest.get("name")
-        plugin = name if isinstance(name, str) and name else Path(root).name
-        return plugin, root, target
+    if root and root != target:
+        manifest = _plugin_manifest(root)
+        if manifest is not None:
+            return _plugin_name(manifest, root), root, target
 
     return target_path.name, None, target
 
 
 def discover_skills(plugin_dir):
-    """Sorted skill directory names under plugin_dir/skills/ containing SKILL.md."""
     if not plugin_dir:
         return []
     skills_dir = Path(plugin_dir) / "skills"
@@ -128,10 +135,7 @@ def _read_case_yaml(
     if not yaml_path.is_file():
         return None, None, ""
     try:
-        text = validate_cases.read_text(str(yaml_path))
-        if text.lstrip().startswith("---"):
-            text = text.lstrip()[3:]
-        yaml_data: Any = validate_cases.parse_yaml(text)
+        yaml_data: Any = validate_cases.read_case_yaml(str(yaml_path))
     except (validate_cases.ParseError, OSError):
         return None, None, ""
     if not isinstance(yaml_data, dict):
@@ -175,7 +179,6 @@ def _read_prompt_md(
 def read_case(
     case_dir: str, case_rel: str
 ) -> tuple[str, str, list[tuple[list[Any], str]], Any]:
-    """Read a case's prompt, prompt_file, tag_sources, and graders via validate-cases."""
     case_path = Path(case_dir)
     yaml_path = case_path / "case.yaml"
     prompt_path = case_path / "prompt.md"
@@ -194,10 +197,16 @@ def _is_whole(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _is_skill_grader(options: Any) -> bool:
+    return (
+        isinstance(options, dict)
+        and options.get("type") == "tool_used"
+        and options.get("tool") == "Skill"
+    )
+
+
 def _is_positive_skill_grader(options):
-    if not isinstance(options, dict):
-        return False
-    if options.get("type") != "tool_used" or options.get("tool") != "Skill":
+    if not _is_skill_grader(options):
         return False
     low = options.get("min")
     low = 1 if low is None else low
@@ -208,14 +217,18 @@ def _is_positive_skill_grader(options):
 
 
 def _is_negated_skill_grader(options):
-    if not isinstance(options, dict):
-        return False
-    if options.get("type") != "tool_used" or options.get("tool") != "Skill":
-        return False
-    return (
-        _is_whole(options.get("min"))
-        and options.get("min") == 0
-        and (_is_whole(options.get("max")) and options.get("max") == 0)
+    return _is_skill_grader(options) and all(
+        _is_whole(options.get(bound)) and options[bound] == 0
+        for bound in ("min", "max")
+    )
+
+
+def _accepts_skill(options: Any, plugin: str, skill: str) -> bool:
+    return any(
+        validate_cases.call_matches(
+            {"tool": "Skill", "input": {"skill": name}}, options
+        )
+        for name in (f"{plugin}:{skill}", skill)
     )
 
 
@@ -226,36 +239,22 @@ def _grader_targets_skill(grader, plugin, skill, prompt_file, *, negated=False):
     if direct:
         return False
     _, options, _ = grader
-
-    def accepts(call_name):
-        return validate_cases.call_matches(
-            {"tool": "Skill", "input": {"skill": call_name}}, options
-        )
-
     try:
-        if not negated and (
-            accepts(f"{plugin}:zz-unrelated-skill") or accepts("zz-unrelated-skill")
-        ):
+        if not negated and _accepts_skill(options, plugin, "zz-unrelated-skill"):
             return False
-        return accepts(f"{plugin}:{skill}") or accepts(skill)
+        return _accepts_skill(options, plugin, skill)
     except validate_cases.Unmirrored:
         return False
 
 
 def _skills_grader_accepts(grader, plugin, skills, prompt_file):
-    accepted = set(case_skills.skills_under_test("", prompt_file, (), [grader], plugin))
+    accepted = case_skills.skills_under_test("", prompt_file, (), [grader], plugin)
     _, options, _ = grader
-
-    def accepts(call_name):
-        return validate_cases.call_matches(
-            {"tool": "Skill", "input": {"skill": call_name}}, options
-        )
-
     try:
         probed = {
             (plugin, skill)
             for skill in skills
-            if accepts(f"{plugin}:{skill}") or accepts(skill)
+            if _accepts_skill(options, plugin, skill)
         }
     except validate_cases.Unmirrored:
         probed = set()
@@ -356,7 +355,6 @@ def _discover_legacy_skills(plugin_dir: str | None, skills: list[str]) -> set[st
 
 
 def audit(target: str) -> dict[str, Any]:
-    """Audit a plugin or suite directory and return the structured report dict."""
     plugin, plugin_dir, eval_dir = resolve_target(target)
     skills = discover_skills(plugin_dir)
     skill_set = set(skills)
@@ -465,30 +463,25 @@ def audit(target: str) -> dict[str, Any]:
     }
 
 
+def _skill_rows(items: list[dict[str, Any]]) -> list[str]:
+    return ["  {} [{}]".format(item["skill"], item["route"]) for item in items]
+
+
 def format_text(report):
-    """Format an audit report dict as human-readable lines."""
     lines = []
 
     lines.append(f"skills with no case: {report['counts']['no_case']}")
-    lines.extend(
-        "  {} [{}]".format(item["skill"], item["route"]) for item in report["no_case"]
-    )
+    lines.extend(_skill_rows(report["no_case"]))
 
     lines.append(
         f"skills with no deterministic triggering case: {report['counts']['no_deterministic_trigger']}"
     )
-    lines.extend(
-        "  {} [{}]".format(item["skill"], item["route"])
-        for item in report["no_deterministic_trigger"]
-    )
+    lines.extend(_skill_rows(report["no_deterministic_trigger"]))
 
     lines.append(
         f"skills covered only by a multi-skill grader: {report['counts']['multi_skill_trigger_only']}"
     )
-    lines.extend(
-        "  {} [{}]".format(item["skill"], item["route"])
-        for item in report["multi_skill_trigger_only"]
-    )
+    lines.extend(_skill_rows(report["multi_skill_trigger_only"]))
 
     lines.append(
         f"judged graders without samples: {report['counts']['judged_without_samples']}"
@@ -521,10 +514,7 @@ def format_text(report):
     lines.append(
         f"skills with no should-not-fire case (advisory): {report['counts']['no_should_not_fire']}"
     )
-    lines.extend(
-        "  {} [{}]".format(item["skill"], item["route"])
-        for item in report["no_should_not_fire"]
-    )
+    lines.extend(_skill_rows(report["no_should_not_fire"]))
 
     return "\n".join(lines)
 
@@ -532,12 +522,9 @@ def format_text(report):
 def format_counter(
     name: str, reports: list[dict[str, Any]], size_guide: int = 0
 ) -> str:
-    """Format one counter over several audit reports as <field>=<number> lines."""
     if name == "uncalibrated_judged":
         total = sum(r["counts"]["judged_without_samples"] for r in reports)
         return f"uncalibrated_judged={total}"
-    if name == "legacy_sets":
-        return f"legacy_sets={sum(r['counts']['legacy_sets'] for r in reports)}"
     lines: list[str] = []
     for report in reports:
         for skill, count in report["cases_per_skill"].items():
@@ -548,8 +535,15 @@ def format_counter(
     return "\n".join(sorted(lines))
 
 
+def count_legacy_sets(targets: list[str]) -> int:
+    plugin_dirs = [resolve_target(target)[1] for target in unique_suites(targets)]
+    return sum(
+        len(_discover_legacy_skills(plugin_dir, discover_skills(plugin_dir)))
+        for plugin_dir in plugin_dirs
+    )
+
+
 def unique_suites(targets: list[str]) -> list[str]:
-    """Keep the first target naming each (plugin_dir, eval_dir) pair."""
     seen: dict[tuple[Any, Any], str] = {}
     for target in targets:
         seen.setdefault(resolve_target(target)[1:], target)
@@ -572,7 +566,6 @@ def reject_flag_combinations(
 
 
 def main(argv=None):
-    """CLI entry point for audit-suite."""
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write(
             f"error: audit-suite needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} or newer\n"
@@ -616,6 +609,9 @@ def main(argv=None):
             return 2
         targets.append(target)
 
+    if args.counter == "legacy_sets":
+        print(f"legacy_sets={count_legacy_sets(targets)}")
+        return 0
     if args.counter:
         print(
             format_counter(

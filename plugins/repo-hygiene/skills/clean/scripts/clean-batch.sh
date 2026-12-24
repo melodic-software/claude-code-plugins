@@ -105,7 +105,6 @@ fail_usage() {
 
 plugin_data_dir() {
   if [[ -n "$DATA_DIR_ARG" ]]; then
-    # shellcheck disable=SC2016 # the literal, unexpanded token is what is matched
     case "$DATA_DIR_ARG" in
       *'${'* | *'<plugin-data>'*) fail_usage "--data-dir got an unsubstituted placeholder: $DATA_DIR_ARG" ;;
       *) ;;
@@ -128,7 +127,7 @@ BATCH_PLAN_ARG=""
 DATA_DIR_ARG=""
 LIST_MAX=20
 PLAN_RETAIN_DAYS=14
-REPO_INPUTS=()
+BATCH_ARG_NEEDS=(["--repos-from"]="a file or -" ["--skip"]="an entry" ["--skip-from"]="a file")
 FLEET=0
 
 while [[ $# -gt 0 ]]; do
@@ -158,38 +157,19 @@ while [[ $# -gt 0 ]]; do
       LIST_MAX=$((10#$2))
       shift
       ;;
-    --repo)
-      [[ $# -ge 2 && "$2" != -* ]] || fail_usage "--repo requires a directory"
-      shift
-      while [[ $# -gt 0 && "$1" != -* ]]; do
-        REPO_INPUTS+=("$1")
-        shift
-      done
+    --repo | --repos-from | --skip | --skip-from)
+      batch_take_selection_arg "$@" || fail_usage "$BATCH_ARG_ERROR"
+      shift "$BATCH_ARG_SHIFT"
       continue
-      ;;
-    --repos-from)
-      [[ $# -ge 2 ]] || fail_usage "--repos-from requires a file or -"
-      batch_read_lines_into REPO_INPUTS "$2" || fail_usage "file not found: $2"
-      shift
       ;;
     --fleet)
       FLEET=1
-      batch_discover_fleet REPO_INPUTS
+      batch_discover_fleet BATCH_REPO_INPUTS
       ;;
     --owner)
       [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || fail_usage "--owner requires an owner"
       FLEET=1
-      batch_discover_owner REPO_INPUTS "$2"
-      shift
-      ;;
-    --skip)
-      [[ $# -ge 2 ]] || fail_usage "--skip requires an entry"
-      BATCH_SKIP_INPUTS+=("$2")
-      shift
-      ;;
-    --skip-from)
-      [[ $# -ge 2 ]] || fail_usage "--skip-from requires a file"
-      batch_read_lines_into BATCH_SKIP_INPUTS "$2" || fail_usage "file not found: $2"
+      batch_discover_owner BATCH_REPO_INPUTS "$2"
       shift
       ;;
     -h | --help)
@@ -228,8 +208,6 @@ select_manifest_child() {
 tier_has_manifest() { [[ "$TIER" == caches || "$TIER" == build || "$TIER" == all ]]; }
 tier_has_git() { [[ "$TIER" == git || "$TIER" == all ]]; }
 
-manifest_child_token() { [[ "$TIER" == caches ]] && printf 'caches' || printf 'build'; }
-
 tier_repo_token() {
   case "$TIER" in
     caches) printf 'caches' ;;
@@ -252,8 +230,8 @@ summary_field() {
 }
 
 if [[ "$TIER" == scan ]]; then
-  [[ ${#REPO_INPUTS[@]} -gt 0 ]] || fail_usage "no repos given (use --repo, --repos-from, --owner and/or --fleet)"
-  batch_resolve_repos "${REPO_INPUTS[@]}"
+  [[ ${#BATCH_REPO_INPUTS[@]} -gt 0 ]] || fail_usage "no repos given (use --repo, --repos-from, --owner and/or --fleet)"
+  batch_resolve_repos "${BATCH_REPO_INPUTS[@]}"
   if [[ "$FLEET" -eq 1 ]]; then batch_dedupe_clones; fi
   batch_reset_skip_hits
 
@@ -286,10 +264,8 @@ if [[ "$TIER" == scan ]]; then
     batch_emit "$top" scanned "$paths path(s), $(clean_human_size "$bytes") reclaimable"
   done
   batch_emit_dups
-  for ((i = 0; i < ${#BATCH_INVALID[@]}; i++)); do
-    batch_emit "${BATCH_INVALID[$i]}" blocked "${BATCH_INVALID_REASONS[$i]}"
-    BLOCKED=$((BLOCKED + 1))
-  done
+  batch_emit_invalid
+  BLOCKED=$((BLOCKED + ${#BATCH_INVALID[@]}))
   batch_report_unmatched_skips
   printf 'Summary: repos=%s planned=0 bytes=%s skipped=%s blocked=%s\n' \
     "${#BATCH_TOPS[@]}" "$SCAN_BYTES" "$SKIPPED" "$BLOCKED"
@@ -406,9 +382,9 @@ if [[ "$DRY_RUN" -eq 0 ]]; then
   exit 0
 fi
 
-[[ ${#REPO_INPUTS[@]} -gt 0 ]] || fail_usage "no repos given (use --repo, --repos-from, --owner and/or --fleet)"
+[[ ${#BATCH_REPO_INPUTS[@]} -gt 0 ]] || fail_usage "no repos given (use --repo, --repos-from, --owner and/or --fleet)"
 
-batch_resolve_repos "${REPO_INPUTS[@]}"
+batch_resolve_repos "${BATCH_REPO_INPUTS[@]}"
 if [[ "$FLEET" -eq 1 ]]; then batch_dedupe_clones; fi
 batch_reset_gitdirs
 
@@ -520,7 +496,7 @@ for ((i = 0; i < ${#BATCH_TOPS[@]}; i++)); do
 
   if tier_has_manifest; then
     manifest="$(manifest_for "$i" "$key")"
-    tok="$(manifest_child_token)"
+    tok="$(tier_repo_token)"
     select_manifest_child "$tok"
     out="$(cd "$top" && bash "$child" --dry-run --manifest "$manifest" "${extra[@]}" 2>&1)"
     rc=$?
@@ -577,11 +553,11 @@ for ((i = 0; i < ${#BATCH_DUPS[@]}; i++)); do
   add_row "${BATCH_DUPS[$i]}" skipped 0 0
 done
 
+batch_emit_invalid
 for ((i = 0; i < ${#BATCH_INVALID[@]}; i++)); do
-  batch_emit "${BATCH_INVALID[$i]}" blocked "${BATCH_INVALID_REASONS[$i]}"
   add_row "${BATCH_INVALID[$i]}" blocked 0 0
-  BLOCKED=$((BLOCKED + 1))
 done
+BLOCKED=$((BLOCKED + ${#BATCH_INVALID[@]}))
 
 batch_report_unmatched_skips
 

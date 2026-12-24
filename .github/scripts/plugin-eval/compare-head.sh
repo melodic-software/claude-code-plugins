@@ -2,7 +2,6 @@
 # Exit codes:
 #   0  it stands
 #   1  it does not, or it did not read
-# REQUIRE_HOLD=true also requires either draft state or the do-not-merge label, so no lane merges the pull request while a compare run's arms run.
 set -euo pipefail
 : "${PR:=}" "${HEAD_SHA:=}" "${DEFAULT_BRANCH:=}" "${GITHUB_REPOSITORY:=}"
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
@@ -184,10 +183,6 @@ while true; do
   exit 1
 done
 
-if [[ -z $fields ]]; then
-  echo "::error::pull request #$PR did not read"
-  exit 1
-fi
 read -r state repo base head held <<<"$fields"
 if [[ $state != open || $repo != "$GITHUB_REPOSITORY" || $base != "$DEFAULT_BRANCH" ]]; then
   echo "::error::pull request #$PR is not an open pull request from this repository into $DEFAULT_BRANCH"

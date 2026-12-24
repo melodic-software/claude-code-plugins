@@ -103,13 +103,12 @@ describe("the decision", () => {
   });
 });
 
-const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (cwd, ...args) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 function repoWith(teamYaml) {
   const root = mkdtempSync(join(scratch, "repo-"));
   git(root, "init", "-q", "-b", "main");
-  git(root, "config", "user.email", "t@example.com");
-  git(root, "config", "user.name", "t");
   mkdirSync(join(root, "docs/conventions"), { recursive: true });
   writeFileSync(join(root, "a.md"), "one\n");
   if (teamYaml !== null) writeFileSync(join(root, "docs/conventions/reviewer-media.yaml"), teamYaml);
@@ -137,6 +136,36 @@ describe("the convention layers", () => {
     assert.equal(result.config.upload_limit_mb.value, 100);
     assert.match(result.config.policy.source, new RegExp(`^team ${base}:`));
     assert.equal(result.action, "build");
+  });
+  test("config/reviewer-media.yaml and config/reviewer-media.local.yaml take precedence over docs/conventions", () => {
+    const { root } = repoWith("policy: never\nupload_limit_mb: 10\n");
+    mkdirSync(join(root, "config"), { recursive: true });
+    writeFileSync(join(root, "config/reviewer-media.yaml"), "policy: always\nupload_limit_mb: 75\n");
+    git(root, "add", "config/reviewer-media.yaml");
+    git(root, "commit", "-q", "-m", "config team");
+    const base = git(root, "rev-parse", "HEAD");
+    writeFileSync(join(root, "config/reviewer-media.local.yaml"), "policy: on-request\n");
+    const result = cli(root, { ...quiet, baseRefOid: base });
+    assert.equal(result.config.upload_limit_mb.value, 75);
+    assert.match(result.config.upload_limit_mb.source, new RegExp(`^team ${base}:config/reviewer-media\\.yaml$`));
+    assert.equal(result.config.policy.value, "on-request");
+    assert.equal(result.config.policy.source, "personal-override config/reviewer-media.local.yaml");
+  });
+  test("a linked worktree with config/ team file still loads main checkout docs/conventions/ personal override, and a committed config/ local file falls back", () => {
+    const { root } = repoWith("policy: never\nupload_limit_mb: 10\n");
+    mkdirSync(join(root, "config"), { recursive: true });
+    writeFileSync(join(root, "config/reviewer-media.yaml"), "policy: always\nupload_limit_mb: 75\n");
+    writeFileSync(join(root, "config/reviewer-media.local.yaml"), "policy: never\n");
+    git(root, "add", "config/reviewer-media.yaml", "config/reviewer-media.local.yaml");
+    git(root, "commit", "-q", "-m", "config team and tracked local");
+    const base = git(root, "rev-parse", "HEAD");
+    writeFileSync(join(root, "docs/conventions/reviewer-media.local.yaml"), "policy: on-request\n");
+    const wt = join(scratch, "reviewer-media-wt");
+    git(root, "worktree", "add", "-q", "-b", "wt-branch", wt);
+    const result = cli(wt, { ...quiet, baseRefOid: base });
+    assert.equal(result.config.upload_limit_mb.value, 75);
+    assert.equal(result.config.policy.value, "on-request");
+    assert.equal(result.config.policy.source, "personal-override docs/conventions/reviewer-media.local.yaml");
   });
   test("no base commit: defaults, with a warning", () => {
     const { root } = repoWith("policy: always\n");

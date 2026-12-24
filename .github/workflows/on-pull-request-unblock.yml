@@ -27,8 +27,6 @@ jobs:
       contents: read
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
-    with:
-      runner: ubuntu-slim
 
   resolve-unblock:
     name: Resolve Unblock
@@ -42,7 +40,7 @@ jobs:
     concurrency:
       group: on-pull-request-unblock-resolve-${{ github.event_name }}-${{ github.event.workflow_run.workflow_id || 'dispatch' }}-${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha || github.run_id }}
       cancel-in-progress: false
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -57,19 +55,20 @@ jobs:
       proceed: ${{ steps.resolve.outputs.proceed }}
       decision: ${{ steps.resolve.outputs.decision }}
       pr-number: ${{ steps.resolve.outputs['pr-number'] }}
-      trigger-event: ${{ steps.resolve.outputs['trigger-event'] }}
       options-json: ${{ steps.resolve.outputs['options-json'] }}
       escalation-json: ${{ steps.resolve.outputs['escalation-json'] }}
       route-json: ${{ steps.resolve.outputs['route-json'] }}
       tip: ${{ steps.tip.outputs.sha }}
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Resolve main's tip
         id: tip
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with:
           branch: main
       - name: Check out unblock resolver
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base
@@ -136,16 +135,12 @@ jobs:
       id-token: write
     uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@main
     with:
-      agent-runner: ubuntu-24.04
-      control-runner: ubuntu-slim
+      verify-proceed: ${{ needs.verify-trigger.outputs.proceed || 'false' }}
       pr-number: ${{ needs.resolve-unblock.outputs['pr-number'] }}
       options-json: ${{ needs.resolve-unblock.outputs['options-json'] }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
   report-merge-queue-escalation:
     name: Report Merge Queue Escalation
@@ -154,7 +149,7 @@ jobs:
       !cancelled() &&
       needs.resolve-unblock.outputs.decision == 'escalate' &&
       needs.resolve-unblock.outputs['pr-number'] != ''
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -165,7 +160,7 @@ jobs:
       API_BUDGET_TOKEN: github-token
     steps:
       - name: Check out escalation publisher
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve-unblock.outputs.tip }}
           path: .base
@@ -205,7 +200,7 @@ jobs:
       !cancelled() &&
       needs.resolve-unblock.outputs.decision == 'route-release-blocker' &&
       needs.resolve-unblock.outputs['pr-number'] != ''
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -216,7 +211,7 @@ jobs:
       API_BUDGET_TOKEN: github-token
     steps:
       - name: Check out release blocker router
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.resolve-unblock.outputs.tip }}
           path: .base

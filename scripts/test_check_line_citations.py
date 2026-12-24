@@ -45,9 +45,9 @@ def run_gate(citing: str, citing_path: str = "notes/guide.md", extra=None):
         doc.write_text(citing)
         git = shutil.which("git")
         assert git is not None
-        subprocess.run([git, "init", "-q"], cwd=root, check=True)  # noqa: S603  # temp test repo git init
-        subprocess.run([git, "add", "-A"], cwd=root, check=True)  # noqa: S603  # temp test repo git add
-        result = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
+        subprocess.run([git, "init", "-q"], cwd=root, check=True)
+        subprocess.run([git, "add", "-A"], cwd=root, check=True)
+        result = subprocess.run(
             [sys.executable, str(root / "scripts" / GATE.name)],
             cwd=root,
             capture_output=True,
@@ -123,17 +123,17 @@ class StaysQuiet(unittest.TestCase):
         self.assert_quiet("- ```text\n  src/ten.py:42\n  ```\n")
 
     def test_point_in_time_record(self):
-        held = {RATCHET_BASELINE: "docs/adr/0001-cut.md 1\ndocs/upstream/x.md 1\n"}
+        held = {RATCHET_BASELINE: "docs/upstream/cut.md 1\ndocs/upstream/x.md 1\n"}
         self.assert_quiet(
             "Cut `src/ten.py:13-30`.\n",
-            "docs/adr/0001-cut.md",
+            "docs/upstream/cut.md",
             {**held, "docs/upstream/x.md": "`src/ten.py:1`\n"},
         )
         self.assert_quiet("- Fixed `src/ten.py:99`.\n", "plugins/x/CHANGELOG.md")
         self.assert_quiet(
             "Cut `src/ten.py:99`.\n",
             "docs/upstream/x.md",
-            {**held, "docs/adr/0001-cut.md": "`src/ten.py:1`\n"},
+            {**held, "docs/upstream/cut.md": "`src/ten.py:1`\n"},
         )
         self.assert_quiet("- Fixed `src/ten.py:99`.\n", ".changes/testing/x.md")
 

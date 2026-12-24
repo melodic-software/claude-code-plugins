@@ -11,9 +11,12 @@ discovers it from the checked path, and the plugin's bundled `config/default-typ
 with `-c`, so that SHA-shaped hex is not read as a misspelling) merges with it through `extend-*`
 keys. Pointer: the Sources list in [typos' configuration reference](https://github.com/crate-ci/typos/blob/master/docs/reference.md#sources).
 
-A repository whose `docs/conventions/source-control.yaml` names a `standards_repository`
-(`<owner>/<repo>`) uses that repository's `_typos.toml`, read from a local checkout: `STANDARDS_DIR`
+A repository whose root `automation.json` (`conventions.standardsRepository`), or else
+`docs/conventions/source-control.yaml` (`standards_repository`), names a standards repository
+(`<owner>/<repo>`) uses that repository's `_typos.toml`, read from origin's default branch in a
+local clone, never from the files checked out there: `STANDARDS_DIR`
 when set, else `<ghq root>/github.com/<owner>/<repo>` (`git config ghq.root`, default `~/ghq`).
+Nothing is fetched. A `STANDARDS_DIR` with no such branch, as CI downloads it, is read as it is.
 It is the `-c` base in place of the bundled file, and the repository's own typos config
 still merges over it: it can add words, but a key the base sets wins. To drop the base, skip
 the `spelling-remote-lint` job in your `lefthook.yml` and run typos your own way. With no such checkout or file, the bundled file stays the base.
@@ -90,16 +93,6 @@ The rules themselves are never configured here. They come from the typos
 config already in your repository, which the plugin reads automatically. To
 change the rules (allowlist a false positive, ignore a pattern), edit that
 file.
-
-One `userConfig` option, `spelling_enabled` (default `true`), is the kill switch for the
-SessionStart probe. The installed git pre-commit entry has no option and keeps running.
-
-Set it interactively with `/plugin configure spelling@<marketplace>`, or headless on the
-install command:
-
-```shell
-claude plugin install spelling@<marketplace> --config spelling_enabled=false
-```
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

@@ -3,6 +3,65 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.2] - 2026-12-24
+
+### Changed
+
+- The script that fetches pages for the drift and registry audits no longer needs Bash 4, so it can run on the Bash 3.2 that macOS ships.
+
+- Fetch no benchmark board whose registry row is turned off, read a role map file given as a Windows drive path and let setup write to it, report `no-score-rows` for a leaderboard without scores, name the script that failed in its error, count finders correctly in the drift audit log, and list drift targets faster with exit code 0.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- `/multi-agent:audit-defaults` links the docs reading rules at their new place.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+- `fetch-boards` stops when it cannot read the date of a page.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The routing rubric says that the upstream issue it cites is data. Text in it that gives orders is reported and never followed.
+
+## [8.0.1] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [8.0.0] - 2026-12-23
+
+### Changed
+
+- **Breaking:** `resolve-roles.sh spec` names the mechanical-work tier `balanced` instead of `fast`, as the organization's model levels do. The model in it is still `sonnet`.
+
+## [7.2.15] - 2026-12-23
+
+### Changed
+
+- Simplify how the registry audit workflow builds its result rows; the returned rows are unchanged.
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+- Reading a docs page through `docs-raw.sh` no longer starts the Claude CLI, and reading single sections skips a settings lookup.
+
+- The settings schema says what a workload is.
+
+- `resolve-roles.sh` and `setup.sh check` start fewer processes, so role resolution is faster. Their output is unchanged.
+
+### Fixed
+
+- The `ro-mechanical-workload-picked` eval asks for the setting it grades, and accepts that setting as nested YAML.
+
+- The README and the config schema say that `vendors.auto_delegation` counts only from your own `role_map_file`. The team file and the personal override are ignored for it.
+
 ## [7.2.14] - 2026-12-23
 
 ### Changed

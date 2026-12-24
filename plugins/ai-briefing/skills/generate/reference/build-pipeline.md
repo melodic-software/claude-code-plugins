@@ -116,7 +116,7 @@ Scripts make pipeline **efficient**, not autonomous. Overseer (Claude or human) 
 | **Patterns synthesis** | Emits stub `patterns` slide based on bucket presence | Reviews stub, replaces with curated cross-bucket themes the briefing actually surfaces, never a generic stub |
 | **Apolitical filter** | Doesn't filter. Passes everything through | Drops partisan-only items at briefing-emit time and re-validates at slides-emit (defense in depth) |
 | **Cross-provider clusters** | Routes "Legal", "Compute", "Real-world" H2 sections to dedicated slides | Decides if a sub-bullet inside another bucket should be promoted to a cluster slide (e.g., a Microsoft item that's actually a Musk-v-Altman co-defendant detail) |
-| **Visual review** | Screenshots every section to `shots/section-NN.png` and every responsive combination to `shots/responsive-*.png`, dumps `audit.json` | Reads screenshots, checks: text legibility, contrast, headline truncation natural, URL list density acceptable, no broken layouts, brand consistency |
+| **Visual review** | Screenshots every section to `shots/section-*.png` and every responsive combination to `shots/responsive-*.png`, dumps `audit.json` | Reads screenshots, checks: text legibility, contrast, headline truncation natural, URL list density acceptable, no broken layouts, brand consistency |
 | **Ship gate** | Prints "VALIDATION PASSED" on 0 blocking | Final go/no-go after visual + audit review. Iterate (edit briefing.md or slides-data.js, re-run) until satisfied |
 
 **Rule of thumb:** if a decision could embarrass the team in front of attendees (wrong tier, awkward headline, a partisan item that slipped the apolitical filter, broken pattern claim), it's an overseer call. Scripts only handle decisions that have one mechanically-correct answer.
@@ -251,7 +251,7 @@ Which gates block versus warn: see [Per-meeting build sequence](#per-meeting-bui
 
 Outputs:
 
-- `shots/section-NN.png` and `shots/responsive-*.png` for visual review
+- `shots/section-*.png` and `shots/responsive-*.png` for visual review
 - `shots/audit.json`: structured audit (counts, mismatches, overflow)
 
 ## Drift / recheck triggers

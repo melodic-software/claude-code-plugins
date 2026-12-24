@@ -17,7 +17,6 @@ const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 
 import { readFileSync, realpathSync } from "node:fs";
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const {
@@ -28,7 +27,6 @@ const {
 const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(_pluginUrl("lib/plugin-options.mjs").href);
 const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
-const PLUGIN_ROOT = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const TOKENS_URL = _pluginUrl("reference/html-tokens.css");
 const REPORT_BRAND_CSS = [
   ".rv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }",
@@ -44,7 +42,7 @@ function readBrandingOption(explicitOption) {
     return process.env.CLAUDE_PLUGIN_OPTION_BRANDING;
   }
   try {
-    return readOperatorOptions(resolveInstall(PLUGIN_ROOT), managedSettingsFiles(), ["branding"]).branding?.value ?? null;
+    return readOperatorOptions(resolveInstall(_PLUGIN_ROOT), managedSettingsFiles(), ["branding"]).branding?.value ?? null;
   } catch (err) {
     if (err instanceof OptionsError) {
       process.stderr.write(`notice: branding userConfig: ${err.message}\n`);
@@ -60,7 +58,7 @@ function reportBranding({ brandingOption = null } = {}) {
   for (const notice of branding.notices) {
     process.stderr.write(`notice: ${notice.text}\n`);
   }
-  const logo = branding?.logo;
+  const logo = branding.logo;
   const parts = [];
   if (logo?.kind === "image") {
     parts.push(`<p class="rv-brand-mark rv-logo" title="${escapeHtml(logo.label || "Brand logo")}"></p>`);
@@ -71,7 +69,7 @@ function reportBranding({ brandingOption = null } = {}) {
     parts.push(`<p class="rv-brand-label">${escapeHtml(logo.label)}</p>`);
   }
   const barHtml = parts.length ? `<section class="rv-bar">${parts.join("")}</section>\n` : "";
-  const extraCss = [barHtml ? REPORT_BRAND_CSS : "", branding?.css ?? ""].filter(Boolean).join("\n");
+  const extraCss = [barHtml ? REPORT_BRAND_CSS : "", branding.css ?? ""].filter(Boolean).join("\n");
   return { styleBlock: [tokens, CSS, extraCss].filter(Boolean).join("\n"), barHtml };
 }
 
@@ -137,10 +135,6 @@ function menuRows(items) {
     .join("\n");
 }
 
-/**
- * @param {Record<string, unknown>} model
- * @returns {string}
- */
 export function buildMenuPage(model, { brandingOption = null } = {}) {
   const source = model && typeof model === "object" ? model : {};
   const title = asText(source.title) || "Video digest menu";

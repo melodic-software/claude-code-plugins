@@ -106,8 +106,8 @@ export function initLightbox(ctx) {
       lbUndo.hidden = !rec?.pick || ro;
       if (!resultsWait(q)) picks = `Yes ${n("opt-yes")}, No ${n("opt-no")}`;
     }
-    const vk = (st().showNames ? voters.filter(Boolean) : []).join(",");
-    if (LB.vKey !== vk) { LB.vKey = vk; avStack(lbVoters, (vk ? vk.split(",") : []).map(c => ({ cid: c, name: nameOf(c) })), 4); }
+    const ids = st().showNames ? voters.filter(Boolean) : [], vk = ids.join(",");
+    if (LB.vKey !== vk) { LB.vKey = vk; avStack(lbVoters, ids.map(c => ({ cid: c, name: nameOf(c) })), 4); }
     lbPicks.textContent = picks; lbPicks.hidden = !picks;
     lbInfo.hidden = !many && !picks;
     lbZoom.textContent = coarse.matches ? `Pinch or double-tap to zoom.${many ? " Swipe for the next picture." : ""}` : `Double-click to zoom.${many ? " Use ← and → for the next picture." : ""} Esc closes.`;

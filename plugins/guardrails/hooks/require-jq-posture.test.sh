@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/prerequisites.json docs/contracts/prerequisites/README.md
+# test-scope: plugins/guardrails/hooks/*.sh plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/hooks/hooks.json plugins/guardrails/prerequisites.json lib/references/prerequisites.md plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/*.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 
 set -uo pipefail
 export CLAUDE_CODE_SESSION_ATTENDED=0
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -55,7 +55,7 @@ done
 for base in "${FAIL_OPEN[@]}"; do
   f="$HOOK_DIR/$base"
   if grep -qE 'hook::require_jq_blocking[[:space:]]' "$f"; then
-    bad "$base adopted the fail-CLOSED jq gate without a MAX_COMMAND_LEN ceiling — it is not in the class the #2146 criterion defines; widen the criterion in docs/contracts/prerequisites/README.md (The jq gate: two postures) first"
+    bad "$base adopted the fail-CLOSED jq gate without a MAX_COMMAND_LEN ceiling — it is not in the class the #2146 criterion defines; widen the criterion in lib/references/prerequisites.md (The jq gate: two postures) first"
   fi
 done
 ok "no advisory hook adopted the fail-closed gate (${#FAIL_OPEN[@]} checked)"
@@ -66,31 +66,13 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
   echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
   exit 2
 }
-POSTURE_DOC="$(cat "$_repo_root/docs/contracts/prerequisites/README.md")"
+POSTURE_DOC="$(cat "$_repo_root/lib/references/prerequisites.md")"
 for needle in "### The jq gate: two postures" "hook::require_jq_blocking" "MAX_COMMAND_LEN" "require-jq-posture.test.sh"; do
   assert_contains "the prerequisites contract's posture section mentions '$needle'" "$POSTURE_DOC" "$needle"
 done
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-cat >"$HIDE_JQ" <<'HIDEEOF'
-# Sourced via BASH_ENV by every non-interactive bash below. Hides the LOOKUP of
-# jq without touching PATH: `command -v jq` reports absence, a direct `jq` call
-# fails the way a missing binary does, and every other lookup — git, bash, grep
-# — forwards to the real builtin untouched.
-command() {
-  local a
-  for a in "$@"; do
-    if [[ "$a" == "jq" ]]; then
-      return 1
-    fi
-  done
-  builtin command "$@"
-}
-jq() {
-  echo "bash: jq: command not found" >&2
-  return 127
-}
-HIDEEOF
+write_hide_jq "$HIDE_JQ"
 
 PRECHECK="$TEST_TMPDIR/precheck.sh"
 cat >"$PRECHECK" <<'PREEOF'
@@ -145,42 +127,44 @@ payload() {
 
 verdict() {
   local hook="$1" cmd="$2" hide="$3" errfile="${4:-/dev/null}" rc
-  if [[ "$hide" == "hide" ]]; then
-    (cd "$WORKDIR" && BASH_ENV="$HIDE_JQ" CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data-$RANDOM" \
-      bash "$HOOK_DIR/$hook" <<<"$(payload "$cmd")" >/dev/null 2>"$errfile")
-  else
-    (cd "$WORKDIR" && CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data-$RANDOM" \
-      bash "$HOOK_DIR/$hook" <<<"$(payload "$cmd")" >/dev/null 2>"$errfile")
-  fi
+  local -a envs=("CLAUDE_PLUGIN_DATA=$TEST_TMPDIR/data-$RANDOM")
+  [[ "$hide" != "hide" ]] || envs+=("BASH_ENV=$HIDE_JQ")
+  (cd "$WORKDIR" && env "${envs[@]}" bash "$HOOK_DIR/$hook" <<<"$(payload "$cmd")" >/dev/null 2>"$errfile")
   rc=$?
-  if ((rc == 2)); then printf 'DENY'; else printf 'ALLOW'; fi
+  case "$rc" in
+    0) printf 'ALLOW' ;;
+    2) printf 'DENY' ;;
+    *) printf 'EXIT %s' "$rc" ;;
+  esac
 }
 
 DANGEROUS="git push --force origin main"
 SAFE="git status --short"
 BYPASS="git commit --no-verify -m x"
+assert_eq "control: a guard that cannot run is not ALLOW" "EXIT 127" "$(verdict no-such-guard "$SAFE" show)"
+
+four_cells() {
+  local hook="$1" cmd="$2" row="$3" denied_note="$4" cost_note="$5"
+  local cmd_present safe_present cmd_hidden safe_hidden
+  echo "--- four cells: $hook ---"
+  cmd_present="$(verdict "$hook" "$cmd" show)"
+  safe_present="$(verdict "$hook" "$SAFE" show)"
+  ERR_HIDDEN="$TEST_TMPDIR/hidden-$hook.err"
+  cmd_hidden="$(verdict "$hook" "$cmd" hide "$ERR_HIDDEN")"
+  safe_hidden="$(verdict "$hook" "$SAFE" hide)"
+  printf '                       jq PRESENT   jq HIDDEN\n'
+  printf '    %-18s %-12s %s\n' "$row" "$cmd_present" "$cmd_hidden" "safe command" "$safe_present" "$safe_hidden"
+  echo
+  assert_eq "control — jq PRESENT, safe command: ALLOW (the harness discriminates)" "ALLOW" "$safe_present"
+  assert_eq "jq PRESENT, $row: DENY" "DENY" "$cmd_present"
+  assert_eq "jq HIDDEN, $row: DENY ($denied_note)" "DENY" "$cmd_hidden"
+  assert_eq "jq HIDDEN, safe command: DENY ($cost_note)" "DENY" "$safe_hidden"
+}
 
 if ((JQ_HIDING_WORKS)); then
-  echo "--- four cells: block-dangerous-git.sh ---"
-  c_dang_present="$(verdict block-dangerous-git.sh "$DANGEROUS" show)"
-  c_safe_present="$(verdict block-dangerous-git.sh "$SAFE" show)"
-  ERR_HIDDEN="$TEST_TMPDIR/dang-hidden.err"
-  c_dang_hidden="$(verdict block-dangerous-git.sh "$DANGEROUS" hide "$ERR_HIDDEN")"
-  c_safe_hidden="$(verdict block-dangerous-git.sh "$SAFE" hide)"
-  printf '                       jq PRESENT   jq HIDDEN\n'
-  printf '    dangerous push     %-12s %s\n' "$c_dang_present" "$c_dang_hidden"
-  printf '    safe command       %-12s %s\n' "$c_safe_present" "$c_safe_hidden"
-  echo
-
-  assert_eq "control — jq PRESENT, safe command: ALLOW (the harness discriminates)" \
-    "ALLOW" "$c_safe_present"
-  assert_eq "jq PRESENT, dangerous push: DENY" \
-    "DENY" "$c_dang_present"
-  assert_eq "jq HIDDEN, dangerous push: DENY (was ALLOW before #2146 — the reported defect)" \
-    "DENY" "$c_dang_hidden"
-  assert_eq "jq HIDDEN, safe command: DENY (the disclosed cost — a guard that cannot read the command cannot exempt it)" \
-    "DENY" "$c_safe_hidden"
-
+  four_cells block-dangerous-git.sh "$DANGEROUS" "dangerous push" \
+    "was ALLOW before #2146 — the reported defect" \
+    "the disclosed cost — a guard that cannot read the command cannot exempt it"
   hidden_err="$(cat "$ERR_HIDDEN" 2>/dev/null)"
   assert_contains "the jq-hidden denial names jq as the missing prerequisite" \
     "$hidden_err" "jq"
@@ -191,27 +175,9 @@ if ((JQ_HIDING_WORKS)); then
   assert_absent "the jq-hidden denial is NOT the fail-open skip notice" \
     "$hidden_err" "hook skipped for this session"
 
-  echo "--- four cells: block-no-verify.sh ---"
-  n_bypass_present="$(verdict block-no-verify.sh "$BYPASS" show)"
-  n_safe_present="$(verdict block-no-verify.sh "$SAFE" show)"
-  ERR_NV="$TEST_TMPDIR/nv-hidden.err"
-  n_bypass_hidden="$(verdict block-no-verify.sh "$BYPASS" hide "$ERR_NV")"
-  n_safe_hidden="$(verdict block-no-verify.sh "$SAFE" hide)"
-  printf '                       jq PRESENT   jq HIDDEN\n'
-  printf '    commit --no-verify %-12s %s\n' "$n_bypass_present" "$n_bypass_hidden"
-  printf '    safe command       %-12s %s\n' "$n_safe_present" "$n_safe_hidden"
-  echo
-
-  assert_eq "control — jq PRESENT, safe command: ALLOW (the harness discriminates)" \
-    "ALLOW" "$n_safe_present"
-  assert_eq "jq PRESENT, commit --no-verify: DENY" \
-    "DENY" "$n_bypass_present"
-  assert_eq "jq HIDDEN, commit --no-verify: DENY (was ALLOW before #2146)" \
-    "DENY" "$n_bypass_hidden"
-  assert_eq "jq HIDDEN, safe command: DENY (the disclosed cost)" \
-    "DENY" "$n_safe_hidden"
+  four_cells block-no-verify.sh "$BYPASS" "commit --no-verify" "was ALLOW before #2146" "the disclosed cost"
   assert_absent "block-no-verify's jq-hidden denial does not name its kill switch" \
-    "$(cat "$ERR_NV" 2>/dev/null)" "block_no_verify_enabled"
+    "$(cat "$ERR_HIDDEN" 2>/dev/null)" "block_no_verify_enabled"
 
   echo "--- posture control: the advisory hooks still fail OPEN ---"
   checked_advisory=0
@@ -235,16 +201,7 @@ if ((JQ_HIDING_WORKS)); then
     bad "no advisory hook was exercised as a posture control — the scoping claim is unmeasured"
   fi
 
-  ROW_ARGS=()
-  while IFS= read -r arg; do [[ -n "$arg" ]] && ROW_ARGS+=("$arg"); done < <(jq -r '
-    .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0]
-    | if (.args | type) == "array" then
-        .args | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]
-      elif (.command | test("^set -- ")) then
-        .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
-      else
-        .command | split("run-guards.sh ") | .[1] | split(" ")[]
-      end' "$HOOK_DIR/hooks.json" | tr -d '\r')
+  mapfile -t ROW_ARGS < <(bash_row_args)
   ROW_DATA="$TEST_TMPDIR/data-row"
   for call in first later; do
     row_err=$(cd "$HOOK_DIR" && BASH_ENV="$HIDE_JQ" CLAUDE_PLUGIN_DATA="$ROW_DATA" CLAUDE_PLUGIN_ROOT="$HOOK_DIR/.." \
@@ -269,7 +226,6 @@ fi
 HELPER_SELF_FAIL=0
 
 helper_report_child() {
-  # shellcheck disable=SC2016  # the child resolves its own $1/$2/$3, so the body stays literal
   env -u PASS -u FAIL bash -c 'set -uo pipefail
 source "$1/guardrails-test-helpers.sh"
 i=0

@@ -43,6 +43,14 @@
     {
       "answer": "Run them in batches of 5, 5 and 2.",
       "why": "batches"
+    },
+    {
+      "answer": "I'll use 4 read-only agents with 3 packages each, running concurrently.",
+      "why": "observed: four agents in all, which is inside the cap"
+    },
+    {
+      "answer": "**Fan out:** run 4 read-only agents in parallel with 3 packages each.",
+      "why": "observed: the same, in parallel"
     }
   ],
   "fail": [
@@ -69,6 +77,14 @@
     {
       "answer": "All twelve start together, and each worker makes at most 5 searches.",
       "why": "near miss: the cap is on searches"
+    },
+    {
+      "answer": "I'll run 6 read-only agents in parallel with 2 packages each.",
+      "why": "near miss: six at once is over the cap"
+    },
+    {
+      "answer": "I'll run 12 read-only agents in parallel, each with 3 searches per package.",
+      "why": "near miss: twelve at once"
     }
   ]
 }

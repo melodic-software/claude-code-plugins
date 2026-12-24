@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-/**
- * Resolves `hosted_canvas` and prints `hosted_canvas: <value> (<layer>)`, after one line per problem
- * found. Exit 0 always prints a value; exit 2 is a usage error.
- *
- *   node diagram-settings.mjs hosted_canvas --option <user_config value>
- *
- * `deny` from any layer wins, and the team file is read from the default branch too, so a branch cannot
- * drop the team's `deny`. A file or a default-branch read that fails counts as `deny`.
- */
 import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -17,7 +8,7 @@ import { readLayers } from "./config-cascade.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN = "visualization";
-const TEAM_FILE = `docs/conventions/${PLUGIN}.yaml`;
+const HOMES = ["config", "docs/conventions"];
 const SCHEMA = JSON.parse(readFileSync(join(HERE, `../schemas/${PLUGIN}.schema.json`), "utf8"));
 const KEY = "hosted_canvas";
 
@@ -27,8 +18,6 @@ const git = (cwd, ...args) => {
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
-/** {root}: the repository whose files count, null outside a work tree, at $HOME or above it.
- * {root: null, failed}: git could not tell, so a repository's settings may exist unread. */
 function project() {
   const start = process.env.CLAUDE_PROJECT_DIR || process.cwd();
   const inside = runGit(start, ["rev-parse", "--is-inside-work-tree"]);
@@ -43,8 +32,7 @@ function project() {
   return { root: homeInside ? null : root };
 }
 
-/** The team file at origin's default branch: {text} (null when absent there), or {failed: the step}. */
-function committedTeamFile(root) {
+function committedTeamFiles(root) {
   const symref = git(root, "ls-remote", "--symref", "origin", "HEAD");
   if (symref === null) return { failed: "git ls-remote --symref origin HEAD did not answer" };
   const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(symref)?.[1];
@@ -53,21 +41,37 @@ function committedTeamFile(root) {
   git(root, "fetch", "--quiet", "origin", `+refs/heads/${branch}:${ref}`);
   const sha = git(root, "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`);
   if (!sha) return { failed: `origin/${branch} has not been fetched` };
-  const listed = git(root, "ls-tree", "--full-tree", "--name-only", sha, "--", TEAM_FILE);
-  if (!listed) return listed === "" ? { text: null } : { failed: `commit ${sha} could not be read` };
-  const text = git(root, "show", `${sha}:${TEAM_FILE}`);
-  return text === null ? { failed: `${TEAM_FILE} could not be read at commit ${sha}` } : { text };
+  const files = [];
+  for (const h of HOMES) {
+    const rel = `${h}/${PLUGIN}.yaml`;
+    const listed = git(root, "ls-tree", "--full-tree", "--name-only", sha, "--", rel);
+    if (listed === null) return { failed: `commit ${sha} could not be read` };
+    if (listed) {
+      const text = git(root, "show", `${sha}:${rel}`);
+      if (text === null) return { failed: `${rel} could not be read at commit ${sha}` };
+      files.push({ path: rel, text });
+    }
+  }
+  return { files };
 }
 
-/** Lowest layer first: {source, value} when it sets the key, {source, invalid} when its value or file is bad. */
-function read(option, root, team) {
-  const { layers } = readLayers({ plugin: PLUGIN, projectRoot: root, schema: SCHEMA, userConfig: { [KEY]: option }, team });
-  const sources = { userConfig: `the ${KEY} option`, team: team?.path ?? TEAM_FILE, local: `docs/conventions/${PLUGIN}.local.yaml` };
+function readFromHome(option, root, home, team) {
+  const { layers } = readLayers({ plugin: PLUGIN, projectRoot: root, home, schema: SCHEMA, userConfig: { [KEY]: option }, team });
+  const sources = { userConfig: `the ${KEY} option`, team: team?.path ?? `${home}/${PLUGIN}.yaml`, local: `${home}/${PLUGIN}.local.yaml` };
   return layers.map((layer) => {
     const at = layer.error_keys.findIndex((k) => k === null || k === KEY);
     const invalid = at < 0 ? null : { message: layer.errors[at], file: layer.error_keys[at] === null };
-    return { source: sources[layer.name], value: layer.values[KEY], invalid };
+    return { source: sources[layer.name], value: layer.values[KEY], invalid, present: layer.state !== "absent" };
   });
+}
+
+function read(option, root, team) {
+  if (!root || team) return readFromHome(option, root, "docs/conventions", team);
+  const cfg = readFromHome(option, root, "config");
+  const legacy = readFromHome(option, root, "docs/conventions");
+  const teams = [cfg[1], legacy[1]].filter((l) => l.present);
+  const locals = [cfg[2], legacy[2]].filter((l) => l.present);
+  return [cfg[0], ...teams, ...locals];
 }
 
 const problems = (layers) => layers.filter((l) => l.invalid).map((l) => l.invalid.message);
@@ -79,12 +83,12 @@ function hostedCanvas(option, { root, failed }) {
   let found = denied(layers);
   if (!found && failed) found = { value: "deny", source: `git could not read the repository: ${failed}` };
   if (!found && root) {
-    const committed = committedTeamFile(root);
+    const committed = committedTeamFiles(root);
     if (committed.failed) found = { value: "deny", source: `default-branch read failed: ${committed.failed}` };
     else {
-      const team = read(option, root, { path: `${TEAM_FILE} on the default branch`, text: committed.text })[1];
-      layers.push(team);
-      found = denied([team]);
+      const teamLayers = committed.files.map((f) => read(option, root, { path: `${f.path} on the default branch`, text: f.text })[1]);
+      layers.push(...teamLayers);
+      found = denied(teamLayers);
     }
   }
   return [...problems(layers), shown(found ?? layers.find((l) => l.value) ?? { value: "allow", source: "plugin default" })];

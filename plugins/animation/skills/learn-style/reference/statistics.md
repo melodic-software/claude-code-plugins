@@ -233,7 +233,7 @@ tonal rows 20-40 px apart with fine noise. Whole-frame `sliver` used to be its o
 +4.42 (round 3's frame carves 1.58-1.71 against the source's band of 3.17-4.13), with
 `straight_border`, `straight_caption`, `sliver_caption` and `boil` (about 1.10 against 1.29-1.48)
 also failing; `straight_border` rejects the warp 0.7 attack at +11.77. `controls.py selftest
-<pack dir> --near <round 3>` exits 0: game.py's filter fails 7 rows on polygons and 6 on round 3,
+<pack dir> --near <round 3>` exits 0: the `GAME` filter fails 7 rows on polygons and 6 on round 3,
 and `ATTACK` fails `straight_border`, `straight_caption`, `sliver_border`, `sliver_caption` and
 `boil`.
 

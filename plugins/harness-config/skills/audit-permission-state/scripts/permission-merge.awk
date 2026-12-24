@@ -1,0 +1,190 @@
+function emit_inert(ikind, itext, tag) {
+  print "inert " ikind " scopes=" scopes[itext SUBSEP ikind] " " tag " " itext
+  n_inert++
+}
+
+{ if (passthrough || $1 == "conf" || ($1 == "NOTE:" && /can over-report/)) print }
+
+$1 == "rule" {
+  kind = $4
+  scope = $2
+  text = text_of(5)
+  if ((kind == "deny" || kind == "ask") && text ~ /^(Read|Edit)\(!/) {
+    carve_src[++n_carve] = scope ":" $3
+    carve_scope[n_carve] = scope
+    carve_kind[n_carve] = kind
+    carve_text[n_carve] = text
+    next
+  }
+  if (!(text in text_seen)) { text_seen[text] = 1; text_order[++n_texts] = text }
+  tool[text] = tool_of(text)
+  k = text SUBSEP kind
+  if (text == tool[text] && (kind == "ask" || (kind == "deny" && text != "EndConversation")) && !(k in bare)) {
+    bare[k] = 1
+    bare_order[++n_bare] = kind " " text
+  }
+  kind_seen[k] = 1
+  ks = k SUBSEP scope
+  if (!(ks in scope_seen)) {
+    scope_seen[ks] = 1
+    scopes[k] = (n_scopes[k] > 0) ? scopes[k] "," scope : scope
+    n_scopes[k]++
+  }
+  next
+}
+
+$1 == "conf" {
+  if ($2 == "managed" && $4 == "prependPluginsNamesGuard") {
+    prepend_set = 1
+    if ($5 == "true") prepend_guard = 1
+  }
+  if ($2 == "managed" && $4 == "modsOverrideDenyRules")
+    override_on = ($5 == "true")
+  next
+}
+$1 == "NOTE:" { next }
+
+function has_managed(list) { return index("," list ",", ",managed,") > 0 }
+
+function is_policy_surface(s) {
+  return s == "file" || s == "registry" || s == "plist" || index(s, "dropin-file:") == 1
+}
+
+NF >= 3 {
+  n_surfaces++
+  status = $3
+  is_unread = (status == "skipped" || status == "unreadable" || status == "invalid-json")
+  if (is_unread) {
+    unread[++n_unread] = $1 " " $2 " (" status ") " $4
+    unread_status[n_unread] = status
+    unread_scope[n_unread] = $1
+    unread_surface[n_unread] = $2
+  }
+  if ($1 == "managed") {
+    managed_seen = 1
+    if (status == "present" && is_policy_surface($2))
+      guard_basis = (guard_basis == "" ? $2 : guard_basis "," $2)
+    else if ($2 == "remote-cache" && status == "present")
+      remote_cache = 1
+    else if ($2 != "remote-cache" && is_unread)
+      managed_unread = 1
+  }
+}
+
+END {
+  if (n_surfaces == 0) exit 2
+
+  if (managed_rules_only)
+    print "CAVEAT: the command-line scope under allowManagedPermissionRulesOnly: --allowedTools is ignored, and allow, ask, and deny rules in user, project, local, and --settings files are ignored. --disallowedTools and the session deny and ask rules still apply, including after a settings reload (v2.1.257+, as of 2026-09-28; basis: https://code.claude.com/docs/en/changelog#2-1-257). This merge keeps managed-file rules only."
+  else
+    print "CAVEAT: the command-line scope (--settings, --allowedTools, --disallowedTools) ranks above local, project and user settings and has no file to read. This merge is the effective set the settings FILES define. When a managed file sets allowManagedPermissionRulesOnly, --allowedTools is ignored and --disallowedTools plus session deny and ask rules are kept across reloads (v2.1.257+, as of 2026-09-28; basis: https://code.claude.com/docs/en/changelog#2-1-257); that lock is applied here only when a managed conf record carries it."
+  print "CAVEAT: rules are compared by exact text. A broad deny blocks calls that also match a narrower allow, so a narrow allow shadowed only by a broader deny pattern is still reported effective here — the error direction is over-reporting allow."
+  if (guard_basis != "" && prepend_set && !prepend_guard)
+    guard = "not seated (managed prependPlugins does not name sec-default@builtin)"
+  else if (guard_basis != "") {
+    guard = "seated (managed settings present: " guard_basis (index("," guard_basis ",", ",plist,") ? "; the plist\047s prependPlugins and guard options are not read" : "") ")"
+    if (override_on)
+      guard = guard ", but managed allowModsToOverrideDenyRules is true, so a user\047s mod can approve a call a deny rule refuses"
+  }
+  else if (managed_unread)
+    guard = "unknown (a managed surface was skipped or unreadable)"
+  else if (!managed_seen)
+    guard = "not read (no managed scope records in the input)"
+  else if (remote_cache)
+    guard = "not seated by local managed settings; a server-managed cache is present, which points to a Team or Enterprise sign-in, where the guard also loads (confirm the plan in /status)"
+  else
+    guard = "not seated by managed settings; it still loads for a Team or Enterprise sign-in, which this merge does not read (see /status)"
+  print "CAVEAT: mods: a deny rule below is final against a user-installed mod only where the built-in sec-default guard loads (managed settings on the machine, or a Team or Enterprise sign-in), and not when managed settings set its allowModsToOverrideDenyRules option. Even then no deny rule covers the $.fs or $.process calls a mod makes itself: with Read(.env) denied, a mod can still read the file or start a program that does. Guard on this machine: " guard ". Basis: https://code.claude.com/docs/en/plugins/mods/admin#know-what-happens-by-default"
+  for (i = 1; i <= n_unread; i++) {
+    extra = " The merged set below is incomplete by that surface."
+    if (unread_status[i] == "invalid-json" && unread_scope[i] == "managed" && is_policy_surface(unread_surface[i]))
+      extra = " From Claude Code v2.1.259 a managed settings file, drop-in, MDM plist, or HKLM Settings value that cannot be parsed refuses startup (exit 1) and names the source (as of 2026-09-28; basis: https://code.claude.com/docs/en/changelog#2-1-259). A malformed HKCU value does not refuse startup; it is a notice in /status. This is not silent non-enforcement." extra
+    else if (unread_status[i] == "invalid-json")
+      extra = " An interactive session shows a Settings Error for a user, project, or local file; after continue, /status names the file. A -p run skips the broken file. An unparsable user settings.json pauses the retention sweep and warns in /status unless managed settings supply cleanupPeriodDays." extra
+    print "CAVEAT: " unread[i] " contributed no rules because it could not be read, not because it is empty." extra
+  }
+
+  if (managed_rules_only) {
+    for (i = 1; i <= n_bare; i++) {
+      split(bare_order[i], b, " ")
+      bk = b[2] SUBSEP b[1]
+      if (!has_managed(scopes[bk])) delete bare[bk]
+    }
+  }
+
+  for (i = 1; i <= n_bare; i++) {
+    split(bare_order[i], b, " ")
+    if (!((b[2] SUBSEP b[1]) in bare)) continue
+    if (b[1] == "deny")
+      print "NOTE: deny " b[2] " names the whole tool, which removes " b[2] " from the model context entirely. Every other rule naming that tool is reported inert below — including denies, which are moot rather than weakened."
+    else
+      print "NOTE: ask " b[2] " names the whole tool, so every " b[2] " call prompts and no scoped allow for it can take effect."
+  }
+
+  split("deny ask allow", kinds, " ")
+
+  for (t = 1; t <= n_texts; t++) {
+    text = text_order[t]
+    tk = tool[text]
+    if (managed_rules_only) {
+      kept_any = 0
+      for (i = 1; i <= 3; i++) {
+        ik = text SUBSEP kinds[i]
+        if (!((ik) in kind_seen)) continue
+        if (!has_managed(scopes[ik])) {
+          emit_inert(kinds[i], text, "ignored_by=allowManagedPermissionRulesOnly")
+          delete kind_seen[ik]
+        } else {
+          scopes[ik] = "managed"
+          n_scopes[ik] = 1
+          kept_any = 1
+        }
+      }
+      if (!kept_any) continue
+    }
+    scoped = (text != tk)
+    win = ""
+    n_kinds = 0
+    for (i = 1; i <= 3; i++) {
+      if ((text SUBSEP kinds[i]) in kind_seen) {
+        n_kinds++
+        if (win == "") win = kinds[i]
+      }
+    }
+    if (scoped && ((tk SUBSEP "deny") in bare)) {
+      for (i = 1; i <= 3; i++) {
+        if ((text SUBSEP kinds[i]) in kind_seen) emit_inert(kinds[i], text, "removed_by=deny@" tk)
+      }
+      continue
+    }
+    if (scoped && win == "allow" && ((tk SUBSEP "ask") in bare)) {
+      emit_inert("allow", text, "outranked_by=ask@" tk)
+      continue
+    }
+
+    wk = text SUBSEP win
+    basis = ""
+    if (n_kinds > 1) basis = "evaluation-order"
+    if (n_scopes[wk] > 1) basis = (basis == "") ? "merged-across-scopes" : basis "+merged-across-scopes"
+    if (basis == "") basis = "uncontested"
+    print "effective " win " scopes=" scopes[wk] " precedence_basis=" basis " " text
+    n_effective[win]++
+    for (i = 1; i <= 3; i++) {
+      if (kinds[i] == win) continue
+      if ((text SUBSEP kinds[i]) in kind_seen) emit_inert(kinds[i], text, "outranked_by=" win)
+    }
+  }
+
+  if (n_carve > 0)
+    print "CAVEAT: a carveout record narrows only the earlier rules of the same kind in its own source (one settings file; --disallowedTools is a source of its own, with no file to read). It never reopens a path that a rule from another source blocks, and this merge does not compute which paths it reopens. A carve-out whose pattern is a bare ! is a known gap: its effect is not modeled."
+  for (i = 1; i <= n_carve; i++) {
+    if (managed_rules_only && carve_scope[i] != "managed") {
+      print "inert " carve_kind[i] " scopes=" carve_scope[i] " ignored_by=allowManagedPermissionRulesOnly " carve_text[i]
+      n_inert++
+      continue
+    }
+    print "carveout " carve_kind[i] " source=" carve_src[i] (carve_text[i] ~ /^(Read|Edit)\(!\)$/ ? " bare" : "") " " carve_text[i]
+  }
+
+  print "merge summary allow=" n_effective["allow"] + 0 " ask=" n_effective["ask"] + 0 " deny=" n_effective["deny"] + 0 " beaten=" n_inert + 0 " status=" (n_unread > 0 ? "incomplete" : "read")
+}

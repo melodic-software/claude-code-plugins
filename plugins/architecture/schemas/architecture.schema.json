@@ -54,7 +54,7 @@
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",
-      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the team file's committed copy on the default branch only, so a branch cannot lower it and architecture.local.yaml cannot set it. Levels: docs/contracts/verification-level/README.md."
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the team file's committed copy on the default branch only, so a branch cannot lower it and architecture.local.yaml cannot set it. Levels: lib/references/verification-level.md."
     },
     "verification_skills": {
       "type": "object",

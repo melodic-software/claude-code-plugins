@@ -3,24 +3,10 @@ from __future__ import annotations
 import ast
 import json
 import os
-import shutil
-import subprocess
-import sys
 from pathlib import Path
 
-import pytest
-
-for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
-    os.environ.pop(_leaked_git_var, None)
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
-del _leaked_git_var
-
-_TESTS_DIR = Path(__file__).resolve().parent
-if str(_TESTS_DIR) not in sys.path:
-    sys.path.insert(0, str(_TESTS_DIR))
-
-from test_tidy_work import (  # noqa: E402
+import test_tidy_work
+from test_tidy_work import (
     HANDOFF_STALE,
     HOME_HANDOFF,
     SCRIPT,
@@ -38,20 +24,11 @@ from test_tidy_work import (  # noqa: E402
     write,
 )
 
+for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
+    os.environ.pop(_leaked_git_var, None)
+del _leaked_git_var
 
-@pytest.fixture
-def env(tmp_path: Path):
-    home = tmp_path / "home"
-    repo = tmp_path / "repo"
-    home.mkdir()
-    repo.mkdir()
-    git = shutil.which("git")
-    assert git is not None
-    subprocess.run(  # noqa: S603 -- test fixture initializes temp git repo
-        [git, "-c", "init.defaultBranch=main", "init", "-q", str(repo)], check=True
-    )
-    write(repo / ".work" / ".gitignore", "*\n")
-    return tmp_path, home, repo
+env = test_tidy_work.env
 
 
 def test_a_stray_file_in_the_archive_dir_is_unknown_and_kept(env):

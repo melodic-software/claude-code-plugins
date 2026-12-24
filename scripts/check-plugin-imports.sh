@@ -57,7 +57,6 @@ up() {
 path_chars='[^][:space:]"'"'"'`;)|&<>,}$]*'
 re_anchor='(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|\$\{[A-Za-z_][A-Za-z0-9_]*%/\*\}|\$\(dirname[^)]*\)|__dirname|import\.meta\.dirname)(/'"$path_chars"')'
 re_spec='(from|require\(|import\(|import)[[:space:]]*["'"'"'`](\.\.?/[^"'"'"'`]*)["'"'"'`]'
-# shellcheck disable=SC2016  # regex text: the `$` is matched, never expanded
 re_join='(join|resolve|Join-Path)[[:space:]]*\(?[[:space:]]*(-Path[[:space:]]+)?[$A-Za-z_][$A-Za-z0-9_.]*(([[:space:]]*,?[[:space:]]*(-ChildPath[[:space:]]+)?["'"'"'][^"'"'"']*["'"'"'])+)'
 re_lit='["'"'"']([^"'"'"']*)["'"'"']'
 re_pathlib='(Path\(__file__\)(\.resolve\(\))?|[A-Za-z_][A-Za-z0-9_]*)(\.parents\[([0-9]+)\]|(\.parent)+)(([[:space:]]*/[[:space:]]*["'"'"'][^"'"'"']+["'"'"'])+)'
@@ -77,6 +76,16 @@ trace() {
   local name="${2%%=*}"
   name="${name##*[[:space:]]}"
   assigned["$1 $name"]+="${2#*=}"$'\n'
+}
+
+trace_hits() {
+  local hit file
+  while IFS= read -r hit; do
+    [[ -n "$hit" ]] || continue
+    file="${hit%%:*}"
+    hit="${hit#*:}"
+    trace "$file" "${hit#*:}"
+  done <<<"$hits"
 }
 
 value_of() {
@@ -313,12 +322,7 @@ if ((${#use_files[@]})); then
   shellspecs=()
   for p in "${!use_files[@]}"; do shellspecs+=(":(literal)$p"); done
   grep_hits -e "${re_assign%'(.*)$'}"'"?\$.*([/%]|dirname)' -- "${shellspecs[@]}"
-  while IFS= read -r hit; do
-    [[ -n "$hit" ]] || continue
-    file="${hit%%:*}"
-    hit="${hit#*:}"
-    trace "$file" "${hit#*:}"
-  done <<<"$hits"
+  trace_hits
 fi
 while IFS= read -r hit; do
   [[ -n "$hit" ]] || continue
@@ -335,12 +339,7 @@ if ((${#pending[@]})); then
   for key in "${!assigned[@]}"; do
     [[ -n "${verify_files[${key% *}]:-}" && -n "${verify_names[${key##* }]:-}" ]] && unset 'assigned[$key]'
   done
-  while IFS= read -r hit; do
-    [[ -n "$hit" ]] || continue
-    file="${hit%%:*}"
-    hit="${hit#*:}"
-    trace "$file" "${hit#*:}"
-  done <<<"$hits"
+  trace_hits
   traced=() deps=() verified=1
   for p in "${pending[@]}"; do
     IFS=$'\t' read -r file n rel name <<<"$p"
@@ -352,7 +351,6 @@ errors=0
 declare -A listed=()
 entries=()
 if [[ -f "$exceptions" ]]; then
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case; the library reports it
   read_list::into entries "$exceptions" --comments inline || exit 2
 fi
 for entry in ${entries[@]+"${entries[@]}"}; do

@@ -12,3 +12,10 @@ python_probe::floor_interpreter_to() {
   done
   return 0
 }
+
+python_probe::run_hook() {
+  local _python_probe_py
+  python_probe::floor_interpreter_to _python_probe_py
+  [[ -n "$_python_probe_py" && -f "$1" ]] || return 0
+  "$_python_probe_py" -I "$1" hook "$2" || true
+}

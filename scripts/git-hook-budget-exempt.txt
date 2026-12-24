@@ -1,5 +1,7 @@
 # Hook entries scripts/check-git-hook-time-budget.sh times but leaves out of a hook's total.
 # At the largest fixture size (10,000 lines x 2 shell files), ShellCheck alone takes ~5.4 s
 # (same upstream scaling documented for bash-format-remote-lint in git-hook-over-budget.txt).
-# At 120 and 2,000 lines standards-lint-shell still counts toward the pre-commit budget.
+# At 120 and 2,000 lines both entries still count toward the pre-commit budget.
 standards-lint-shell
+# The same script on the one shell file without an extension: 3.7 s on the CI runner.
+standards-lint-shell-extensionless

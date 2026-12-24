@@ -1,6 +1,6 @@
-import { resolveDefaultHoldLabels } from "./classify-ejection.ts";
+import { findMatchingHoldLabel, resolveDefaultHoldLabels } from "./classify-ejection.ts";
 import type { MergeQueuePolicy } from "./config.ts";
-import { matchesOwnedBranchPrefix } from "./config.ts";
+import { actionableReasonSet, matchesOwnedBranchPrefix } from "./config.ts";
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;
@@ -37,18 +37,12 @@ export interface StrandedPrCandidate {
   readonly labelsTruncated?: boolean | undefined;
   readonly lastRemovedAt: string;
   readonly lastRemovalReason: string;
-  readonly hasRecentUnblockAttempt?: boolean | undefined;
 }
 
 export interface WatchdogHealthInput {
   readonly openReleasePr: OpenReleasePrHealth | null;
   readonly oldestUnconsumedFragment: UnconsumedFragmentHealth | null;
   readonly ejectedRegularPrs: readonly StrandedPrCandidate[];
-}
-
-export interface WatchdogEvaluateOptions {
-  readonly holdLabels?: readonly string[] | undefined;
-  readonly releaseHoldLabels?: readonly string[] | undefined;
 }
 
 export interface FileBlockerIssueIntent {
@@ -90,11 +84,6 @@ export interface WatchdogEvaluation {
 
 const DEFAULT_RELEASE_HOLD_LABELS: readonly string[] = Object.freeze(["do-not-merge"]);
 
-function hasAnyLabel(labels: readonly string[], targets: readonly string[]): boolean {
-  const targetSet = new Set(targets.map((label) => label.trim().toLowerCase()));
-  return labels.some((label) => targetSet.has(label.trim().toLowerCase()));
-}
-
 function elapsedMs(isoTimestamp: string, now: Date): number | null {
   const nowMs = now.getTime();
   const parsed = Date.parse(isoTimestamp);
@@ -112,174 +101,136 @@ interface EvaluationContext {
   readonly policy: MergeQueuePolicy;
   readonly now: Date;
   readonly holdLabels: readonly string[];
-  readonly releaseHoldLabels: readonly string[];
   readonly actionableReasons: ReadonlySet<string>;
-  readonly intents: WatchdogIntent[];
-  readonly skipped: WatchdogSkipRecord[];
+}
+
+function staleAgeHours(
+  createdAt: string,
+  thresholdHours: number,
+  ctx: EvaluationContext,
+): number | string {
+  const ageMs = elapsedMs(createdAt, ctx.now);
+  if (ageMs === null) {
+    return "invalid-timestamp";
+  }
+  if (ageMs < thresholdHours * MS_PER_HOUR) {
+    return "within-age-threshold";
+  }
+  if (!ctx.policy.releaseCircuitBreaker.blockerIssue.enabled) {
+    return "blocker-issue-disabled";
+  }
+  return roundOneDecimal(ageMs / MS_PER_HOUR);
 }
 
 function evaluateReleasePr(
-  openReleasePr: OpenReleasePrHealth | null,
+  openReleasePr: OpenReleasePrHealth,
   ctx: EvaluationContext,
-): void {
-  if (!openReleasePr) {
-    return;
-  }
-  const subject = `release-pr:#${openReleasePr.number}`;
+): WatchdogIntent | string {
   if (openReleasePr.isInMergeQueue) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "still-in-merge-queue" }));
-    return;
+    return "still-in-merge-queue";
   }
   if (openReleasePr.labelsTruncated) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "labels-truncated" }));
-    return;
+    return "labels-truncated";
   }
-  if (hasAnyLabel(openReleasePr.labels, ctx.releaseHoldLabels)) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "human-hold-label" }));
-    return;
+  if (findMatchingHoldLabel(openReleasePr.labels, DEFAULT_RELEASE_HOLD_LABELS) !== null) {
+    return "human-hold-label";
   }
-  const ageMs = elapsedMs(openReleasePr.createdAt, ctx.now);
-  if (ageMs === null) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "invalid-timestamp" }));
-    return;
-  }
-  const ageHours = roundOneDecimal(ageMs / MS_PER_HOUR);
   const thresholdHours = ctx.policy.watchdog.releasePrMaxAgeHours;
-  if (ageMs < thresholdHours * MS_PER_HOUR) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "within-age-threshold" }));
-    return;
-  }
-  if (!ctx.policy.releaseCircuitBreaker.blockerIssue.enabled) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "blocker-issue-disabled" }));
-    return;
+  const ageHours = staleAgeHours(openReleasePr.createdAt, thresholdHours, ctx);
+  if (typeof ageHours === "string") {
+    return ageHours;
   }
   const ejectionNote =
     openReleasePr.ejectionCountOnHead && openReleasePr.ejectionCountOnHead > 0
       ? ` (${openReleasePr.ejectionCountOnHead} merge-queue ejection(s), last reason: ${openReleasePr.lastRemovalReason ?? "unknown"})`
       : "";
-  ctx.intents.push(
-    Object.freeze({
-      kind: "FileBlockerIssue",
-      cause: "stale-release-pr",
-      dedupeKey: `stale-release-pr:${openReleasePr.headRefName}`,
-      title: `Release PR #${openReleasePr.number} (${openReleasePr.headRefName}) stuck open for ${ageHours}h`,
-      summary: `Release PR #${openReleasePr.number} on \`${openReleasePr.headRefName}\` at \`${openReleasePr.headSha.slice(0, 12)}\` has remained unqueued for ${ageHours}h (threshold ${thresholdHours}h)${ejectionNote}.`,
-      prNumber: openReleasePr.number,
-      ageHours,
-      thresholdHours,
-    }),
-  );
+  return Object.freeze({
+    kind: "FileBlockerIssue",
+    cause: "stale-release-pr",
+    dedupeKey: `stale-release-pr:${openReleasePr.headRefName}`,
+    title: `Release PR #${openReleasePr.number} (${openReleasePr.headRefName}) stuck open for ${ageHours}h`,
+    summary: `Release PR #${openReleasePr.number} on \`${openReleasePr.headRefName}\` at \`${openReleasePr.headSha.slice(0, 12)}\` has remained unqueued for ${ageHours}h (threshold ${thresholdHours}h)${ejectionNote}.`,
+    prNumber: openReleasePr.number,
+    ageHours,
+    thresholdHours,
+  });
 }
 
 function evaluateOldestFragment(
-  fragment: UnconsumedFragmentHealth | null,
+  fragment: UnconsumedFragmentHealth,
   ctx: EvaluationContext,
-): void {
-  if (!fragment) {
-    return;
-  }
-  const subject = `fragment:${fragment.path}`;
-  const ageMs = elapsedMs(fragment.createdAt, ctx.now);
-  if (ageMs === null) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "invalid-timestamp" }));
-    return;
-  }
-  const ageHours = roundOneDecimal(ageMs / MS_PER_HOUR);
+): WatchdogIntent | string {
   const thresholdHours = ctx.policy.watchdog.unconsumedFragmentMaxAgeHours;
-  if (ageMs < thresholdHours * MS_PER_HOUR) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "within-age-threshold" }));
-    return;
+  const ageHours = staleAgeHours(fragment.createdAt, thresholdHours, ctx);
+  if (typeof ageHours === "string") {
+    return ageHours;
   }
-  if (!ctx.policy.releaseCircuitBreaker.blockerIssue.enabled) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "blocker-issue-disabled" }));
-    return;
-  }
-  ctx.intents.push(
-    Object.freeze({
-      kind: "FileBlockerIssue",
-      cause: "stale-unconsumed-fragment",
-      dedupeKey: "stale-unconsumed-fragment",
-      title: `Unconsumed release fragment ${fragment.path} waiting ${ageHours}h`,
-      summary: `Changelog fragment \`${fragment.path}\` has waited ${ageHours}h on main without releasing (threshold ${thresholdHours}h).`,
-      fragmentPath: fragment.path,
-      ageHours,
-      thresholdHours,
-    }),
-  );
+  return Object.freeze({
+    kind: "FileBlockerIssue",
+    cause: "stale-unconsumed-fragment",
+    dedupeKey: "stale-unconsumed-fragment",
+    title: `Unconsumed release fragment ${fragment.path} waiting ${ageHours}h`,
+    summary: `Changelog fragment \`${fragment.path}\` has waited ${ageHours}h on main without releasing (threshold ${thresholdHours}h).`,
+    fragmentPath: fragment.path,
+    ageHours,
+    thresholdHours,
+  });
 }
 
 function evaluateStrandedPr(
   candidate: StrandedPrCandidate,
   ctx: EvaluationContext,
-): void {
-  const subject = `pr:#${candidate.number}`;
+): WatchdogIntent | string {
   if (candidate.isInMergeQueue) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "still-in-merge-queue" }));
-    return;
+    return "still-in-merge-queue";
   }
   if (candidate.isDraft) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "pr-is-draft" }));
-    return;
+    return "pr-is-draft";
   }
   if (candidate.isCrossRepository) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "pr-is-fork" }));
-    return;
+    return "pr-is-fork";
   }
   if (!candidate.isTrustedAuthor) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "untrusted-author" }));
-    return;
+    return "untrusted-author";
   }
   if (matchesOwnedBranchPrefix(candidate.headRefName, ctx.policy.ownedBranchPrefixes)) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "owned-branch" }));
-    return;
+    return "owned-branch";
   }
   if (candidate.labelsTruncated) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "labels-truncated" }));
-    return;
+    return "labels-truncated";
   }
-  if (hasAnyLabel(candidate.labels, ctx.holdLabels)) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "already-held-or-escalated" }));
-    return;
+  if (findMatchingHoldLabel(candidate.labels, ctx.holdLabels) !== null) {
+    return "already-held-or-escalated";
   }
   const removalReason = candidate.lastRemovalReason.trim().toLowerCase();
   if (!ctx.actionableReasons.has(removalReason)) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "non-actionable-removal-reason" }));
-    return;
-  }
-  if (candidate.hasRecentUnblockAttempt) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "unblock-in-flight" }));
-    return;
+    return "non-actionable-removal-reason";
   }
   const strandedMs = elapsedMs(candidate.lastRemovedAt, ctx.now);
   if (strandedMs === null) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "invalid-timestamp" }));
-    return;
+    return "invalid-timestamp";
   }
   const graceMinutes = ctx.policy.watchdog.strandedPrGraceMinutes;
   if (strandedMs < graceMinutes * MS_PER_MINUTE) {
-    ctx.skipped.push(Object.freeze({ subject, reason: "within-grace-window" }));
-    return;
+    return "within-grace-window";
   }
   const strandedMinutes = Math.floor(strandedMs / MS_PER_MINUTE);
-  ctx.intents.push(
-    Object.freeze({
-      kind: "EscalateStrandedPr",
-      prNumber: candidate.number,
-      headRefName: candidate.headRefName,
-      headSha: candidate.headSha,
-      removalReason,
-      strandedMinutes,
-      graceMinutes,
-      detail: `PR #${candidate.number} has been stranded outside the merge queue for ${strandedMinutes}m after "${removalReason}" (grace window ${graceMinutes}m).`,
-    }),
-  );
+  return Object.freeze({
+    kind: "EscalateStrandedPr",
+    prNumber: candidate.number,
+    headRefName: candidate.headRefName,
+    headSha: candidate.headSha,
+    removalReason,
+    strandedMinutes,
+    graceMinutes,
+    detail: `PR #${candidate.number} has been stranded outside the merge queue for ${strandedMinutes}m after "${removalReason}" (grace window ${graceMinutes}m).`,
+  });
 }
 
 export function evaluateWatchdogFindings(
   input: WatchdogHealthInput,
   policy: MergeQueuePolicy,
   now: Date,
-  options: WatchdogEvaluateOptions = {},
 ): WatchdogEvaluation {
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
     throw new RangeError("evaluateWatchdogFindings requires a valid Date for now");
@@ -299,25 +250,35 @@ export function evaluateWatchdogFindings(
   const ctx: EvaluationContext = {
     policy,
     now,
-    holdLabels: options.holdLabels ?? resolveDefaultHoldLabels(policy),
-    releaseHoldLabels: options.releaseHoldLabels ?? DEFAULT_RELEASE_HOLD_LABELS,
-    actionableReasons: new Set(
-      policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()),
-    ),
-    intents,
-    skipped,
+    holdLabels: resolveDefaultHoldLabels(policy),
+    actionableReasons: actionableReasonSet(policy),
+  };
+  const record = (subject: string, outcome: WatchdogIntent | string): void => {
+    if (typeof outcome === "string") {
+      skipped.push(Object.freeze({ subject, reason: outcome }));
+    } else {
+      intents.push(outcome);
+    }
   };
 
-  evaluateReleasePr(input.openReleasePr, ctx);
-  evaluateOldestFragment(input.oldestUnconsumedFragment, ctx);
+  if (input.openReleasePr) {
+    record(`release-pr:#${input.openReleasePr.number}`, evaluateReleasePr(input.openReleasePr, ctx));
+  }
+  if (input.oldestUnconsumedFragment) {
+    record(
+      `fragment:${input.oldestUnconsumedFragment.path}`,
+      evaluateOldestFragment(input.oldestUnconsumedFragment, ctx),
+    );
+  }
   const seenPrNumbers = new Set<number>();
   for (const candidate of input.ejectedRegularPrs) {
+    const subject = `pr:#${candidate.number}`;
     if (seenPrNumbers.has(candidate.number)) {
-      skipped.push(Object.freeze({ subject: `pr:#${candidate.number}`, reason: "duplicate-pr" }));
+      record(subject, "duplicate-pr");
       continue;
     }
     seenPrNumbers.add(candidate.number);
-    evaluateStrandedPr(candidate, ctx);
+    record(subject, evaluateStrandedPr(candidate, ctx));
   }
 
   return Object.freeze({

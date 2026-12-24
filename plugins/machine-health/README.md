@@ -88,14 +88,9 @@ output base (default `Documents\MachineHealth`):
 
 ## Configuration
 
-One plugin option: `report_dir` (directory), where dated reports land; unset means
-`Documents\MachineHealth` under the user profile. Everything else is machine-local state managed
-by `/machine-health:setup`. No hooks, no MCP servers.
-
-### Option details
-
-**`report_dir`.** A report file is named for its UTC timestamp, for example
-`reports/health-2026-07-12T153327123Z.md`.
+Two plugin options: `report_dir` (directory), where dated reports land, with unset meaning
+`Documents\MachineHealth` under the user profile; and `branding`, the look of rendered HTML pages.
+Everything else is machine-local state managed by `/machine-health:setup`. No hooks, no MCP servers.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

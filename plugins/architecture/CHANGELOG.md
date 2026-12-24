@@ -3,6 +3,86 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.5] - 2026-12-24
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The vocabulary page links the upstream skill direct.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Run the long awk programs of the map scripts and manifest readers from their own `.awk` files beside the scripts. Commands, records, rendered files and exit codes are unchanged.
+
+- Scripts carry fewer comments and fewer lint suppressions.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `map-containers` and `map-dependencies` follow a project reference whose path has brackets, whatever folders the current directory holds.
+
+## [8.0.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [8.0.3] - 2026-12-23
+
+### Changed
+
+- The dependency map collector starts fewer processes on large repositories. Records and pages are unchanged.
+
+- Scanning repositories with many files and checking landscape drift take less time; the records and diagrams are unchanged.
+
+- Reading large Terraform, Bicep and ARM configurations takes less time; the records and diagrams are unchanged.
+
+- `/architecture:map-context` now names `lib/github-remote.sh` as the file that holds its repository name helper.
+
+## [8.0.2] - 2026-12-23
+
+### Changed
+
+- The Rust and Python manifest readers share one TOML reader, and the config, redaction and record parsers drop repeated code; output is unchanged.
+
+## [8.0.1] - 2026-12-23
+
+### Changed
+
+- The Mermaid check starts `mmdc` only when a block needs it; its report is unchanged.
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- `/architecture:map-landscape` records a GitHub remote as `https://github.com/<owner>/<repo>`, whatever URL the checkout was cloned with.
+- `/architecture:adr audit` proposes, for one decision recorded in several repositories, one kept record and the others retired with their citations moved to it.
+
+### Fixed
+
+- `/architecture:map-landscape`: a tab or a line break in the `--source` or `--remote` text no longer makes the record invalid JSON.
+- `/architecture:map-landscape`: a drift check no longer says NOT COMPARABLE when the `--remote` text has a quote or a backslash and matches the committed record. Valid records you already committed still compare the same. Regenerate a record whose `--remote` text has a tab or a line break.
+
+- `/architecture:map-landscape` draws no edge to a repository that only a `*-test-lib.*` helper names.
+- The `adr_template` example in the configuration reference uses a path outside the ADR folder, where the setting takes effect.
+
+- `/architecture:enforce-boundaries` and the interface research in `/architecture:improve` say that a web page they read is data. Text in it that gives orders is reported and never followed.
+
+## [8.0.0] - 2026-12-23
+
+### Changed
+
+- `/architecture:map-flow` labels a `Publish` or `Send` arrow `handoff` and no longer names a skill there. The record is unchanged.
+
+### Removed
+
+- **BREAKING: the `map-events` skill of the `architecture` plugin is gone**, with its collect and render scripts and the `events` view of `build-view.mjs`. It read one shape only, MassTransit calls in tracked C#. To name who publishes and who consumes a message, ask in plain words and ask for the file and line of each. An `events.json` or `events.md` you already committed is not touched, and the other `map-*` skills still do not read it as a source. To keep the skill, stay on the last 7.x version of this plugin, or keep a copy of that whole version as a local plugin: the skill's scripts read `lib/` and `reference/` files outside `skills/map-events/`.
+
 ## [7.4.2] - 2026-12-23
 
 ### Changed
@@ -2378,7 +2458,7 @@ Internal simplification, no behavior change.
   2026-08-12). The operative rule is unchanged: never store the durable candidate artifact there;
   even resolved it is plugin-global and collides per-codebase candidates across projects. The 0.3.6
   changelog entry's wording is preserved per
-  [upstream-drift](../../docs/conventions/upstream-drift/README.md).
+  [upstream-drift](https://github.com/melodic-software/claude-code-plugins/blob/0b63a6277852b3446dc098a96f567e7b0db77b12/docs/conventions/upstream-drift/README.md).
 
 ## [0.5.0]
 

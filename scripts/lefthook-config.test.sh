@@ -8,6 +8,8 @@ CONFIG="$REPO_ROOT/lefthook.yml"
 
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh" || exit 2
+# shellcheck source=lib/standards-cache.sh
+. "$SELF_DIR/lib/standards-cache.sh" || exit 2
 # shellcheck source=test-git-helpers.sh
 . "$SELF_DIR/test-git-helpers.sh" || exit 2
 
@@ -32,7 +34,7 @@ fi
 
 local_jobs="$(grep -E '^[[:space:]]+- name:' "$CONFIG" | sed -E 's/^[[:space:]]+- name:[[:space:]]*//' | tr '\n' ' ')"
 if [[ "$local_jobs" == "branch-checks " ]] && grep -q 'run: scripts/pre-push-branch-checks.sh' "$CONFIG"; then
-  ok "lefthook.yml's only own job is the pre-push branch-checks job (ADR 0072, 2026-11-24 addendum)"
+  ok "lefthook.yml's only own job is the pre-push branch-checks job"
 else
   fail "lefthook.yml's own jobs must be exactly branch-checks running scripts/pre-push-branch-checks.sh, got: $local_jobs"
 fi
@@ -56,10 +58,11 @@ else
   fail "lefthook.yml must set pre-commit piped: true so formatters finish before linters"
 fi
 
-if grep -qE '^[[:space:]]+-[[:space:]]+standards-format-js$' "$CONFIG"; then
-  ok "lefthook.yml excludes no-op standards-format-js"
+left_to_ci="$(standards_cache::exclude_tags "$CONFIG" | grep -vx $'pre-commit\tstandards-comment-lint' | tr '\t\n' ' ,')"
+if [[ -z "$left_to_ci" ]]; then
+  ok "lefthook.yml leaves no job but the comment lint to CI"
 else
-  fail "lefthook.yml must exclude standards-format-js"
+  fail "lefthook.yml: exclude_tags also leaves these to CI: $left_to_ci Fix: take them out of exclude_tags; if a hook is then over its budget, make its slowest entry faster (scripts/check-git-hook-time-budget.sh names it). Not a fix: allowing another name in this test, unless the owner moved that check to CI."
 fi
 
 if ! grep -q 'claude-code-plugins' "$CONFIG"; then
@@ -99,9 +102,18 @@ if command -v lefthook >/dev/null 2>&1; then
   for cfg in security format-grouped lint-grouped comment-lint instruction-placement; do
     printf 'pre-commit:\n  jobs: []\n' >"$std/components/lefthook/$cfg.yaml"
   done
-  cp -R "$REPO_ROOT/plugins/guardrails/git-hooks" "$std/plugins/guardrails/git-hooks"
-  cp -R "$REPO_ROOT/plugins/guardrails/hooks" "$std/plugins/guardrails/hooks"
-  cp -R "$REPO_ROOT/plugins/guardrails/lib" "$std/plugins/guardrails/lib"
+  guardrails_src="$REPO_ROOT/plugins/guardrails"
+  if [[ -f "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
+    bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+    guardrails_entry="$(bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --resolve plugins/guardrails/git-hooks/pre-push-content.sh)" || exit 2
+    guardrails_src="${guardrails_entry%/git-hooks/pre-push-content.sh}"
+  fi
+  cp -R "$guardrails_src/git-hooks" "$std/plugins/guardrails/git-hooks"
+  cp -R "$guardrails_src/hooks" "$std/plugins/guardrails/hooks"
+  cp -R "$guardrails_src/lib" "$std/plugins/guardrails/lib"
+  mkdir -p "$std/lib/git-hooks"
+  cp "$REPO_ROOT/lib/git-hooks/check-lib.sh" "$std/lib/git-hooks/"
+  cp "$REPO_ROOT/lib/hook-json.sh" "$REPO_ROOT/lib/hook-stdin.sh" "$REPO_ROOT/lib/hook-git.sh" "$REPO_ROOT/lib/hook-path.sh" "$REPO_ROOT/lib/resolve-convention-pattern.sh" "$std/lib/"
   cp "$REPO_ROOT/.lefthook/remote-entry.sh" "$std/.lefthook/"
   cp "$REPO_ROOT/.lefthook/pre-push/guardrails-pre-push-content.sh" "$std/.lefthook/pre-push/standards-pre-push-content.sh"
   cat >"$std/components/lefthook/guardrails.yaml" <<'EOF'
@@ -172,6 +184,8 @@ EOF
   else
     fail "lefthook end-to-end failed (exit $e2e_rc): $(cat "$tmp/e2e.out")"
   fi
+elif [[ "${GUARDRAILS_REQUIRE_LEFTHOOK:-}" == 1 ]]; then
+  fail "scripts/lefthook-config.test.sh: lefthook is not on PATH, so the end-to-end cases cannot run. Fix: give this suite the lefthook toolchain in scripts/lib/suite-toolchains.sh, or install lefthook if you run it yourself. Not a fix: unsetting GUARDRAILS_REQUIRE_LEFTHOOK"
 else
   ok "SKIP lefthook end-to-end cases (lefthook not installed)"
 fi

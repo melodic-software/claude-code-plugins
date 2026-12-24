@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# SSOT: reference/cleanup-config.md — drift detected by cleanup-paths.test.sh
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read these lists
 
 CLEAN_PRUNE_DIRS=(.git node_modules .venv)
 
@@ -43,20 +42,6 @@ GIT_PRUNE_OPS=(
   'git worktree prune'
   'git remote prune origin'
   'git gc --auto --quiet'
-)
-
-CLEAN_PROTECTED_SUBSTRINGS=(
-  '/node_modules/'
-  '/.venv/'
-  '/vendor/'
-  '/.vscode/'
-  '/.idea/'
-  '/.azure-cli/'
-  '/.aws/'
-  '/.gcloud/'
-  '/.codex/config.toml'
-  '/.codex/hooks.json'
-  '/.codex/rules/'
 )
 
 CLEAN_PROTECTED_BRANCH_EXACT=(

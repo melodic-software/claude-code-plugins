@@ -13,6 +13,9 @@ import unittest
 from pathlib import Path
 from typing import ClassVar
 
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
+from vocabulary_allowlist_table import ALLOWLIST
+
 for _leaked_git_var in (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -27,12 +30,9 @@ os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 del _leaked_git_var
 
-HERE = Path(__file__).resolve().parent
 GATE = HERE / "check-vocabulary.py"
 DATA = HERE / "vocabulary-senses.json"
-
-sys.path.insert(0, str(HERE))
-from vocabulary_allowlist_table import ALLOWLIST, GUIDE  # noqa: E402
+SENSES = json.loads(DATA.read_text(encoding="utf-8"))["senses"]
 
 HITS = {
     "lane-view-producer": "node lib/view-settings.mjs resolve --lane planning --option auto",
@@ -89,9 +89,9 @@ def run_gate(files: dict, *args: str):
             (root / rel).write_text(body + "\n", encoding="utf-8")
         git = shutil.which("git")
         assert git is not None
-        subprocess.run([git, "init", "-q"], cwd=root, check=True)  # noqa: S603  # temp test repo git init
-        subprocess.run([git, "add", "-A"], cwd=root, check=True)  # noqa: S603  # temp test repo git add
-        result = subprocess.run(  # noqa: S603  # invokes script under test with sys.executable
+        subprocess.run([git, "init", "-q"], cwd=root, check=True)
+        subprocess.run([git, "add", "-A"], cwd=root, check=True)
+        result = subprocess.run(
             [sys.executable, str(root / "scripts" / GATE.name), *args],
             cwd=root,
             capture_output=True,
@@ -101,8 +101,7 @@ def run_gate(files: dict, *args: str):
 
 
 def rules_match(sense: str, line: str) -> bool:
-    data = json.loads(DATA.read_text(encoding="utf-8"))
-    (entry,) = [s for s in data["senses"] if s["id"] == sense]
+    (entry,) = [s for s in SENSES if s["id"] == sense]
     return any(
         re.search(r["match"], line, re.I)
         and ("near" not in r or re.search(r["near"], line, re.I))
@@ -112,12 +111,10 @@ def rules_match(sense: str, line: str) -> bool:
 
 class EachSense(unittest.TestCase):
     def test_the_data_file_names_every_sense(self):
-        data = json.loads(DATA.read_text(encoding="utf-8"))
-        self.assertEqual([s["id"] for s in data["senses"]], list(HITS))
+        self.assertEqual([s["id"] for s in SENSES], list(HITS))
 
     def test_each_allowlist_entry_has_a_reason(self):
-        data = json.loads(DATA.read_text(encoding="utf-8"))
-        for sense in data["senses"]:
+        for sense in SENSES:
             for entry in sense.get("allow", []):
                 self.assertTrue(entry.get("reason", "").strip(), entry)
 
@@ -206,10 +203,9 @@ class EachSense(unittest.TestCase):
 
 class EachAllowlistEntry(unittest.TestCase):
     def test_the_table_names_every_allowlist_entry(self):
-        data = json.loads(DATA.read_text(encoding="utf-8"))
         shipped = sorted(
             (sense["id"], kind, entry[kind])
-            for sense in data["senses"]
+            for sense in SENSES
             for entry in sense.get("allow", [])
             for kind in ("path", "phrase")
             if kind in entry
@@ -218,7 +214,14 @@ class EachAllowlistEntry(unittest.TestCase):
         self.assertEqual(tabled, shipped)
 
     def test_each_entry_keeps_its_line(self):
-        for sense, kind, value, file, line in ALLOWLIST:
+        kept: dict[str, list[str]] = {}
+        outside_path: dict[str, str] = {}
+        for n, (_, kind, _, file, line) in enumerate(ALLOWLIST):
+            kept.setdefault(file, []).append(line)
+            if kind == "path":
+                outside_path[f"docs/entry-{n}.md"] = line
+        _, reported, err = run_gate(outside_path)
+        for n, (sense, kind, value, _, line) in enumerate(ALLOWLIST):
             with self.subTest(sense=sense, entry=value):
                 self.assertTrue(
                     rules_match(sense, line), "the rule must match the line"
@@ -228,17 +231,19 @@ class EachAllowlistEntry(unittest.TestCase):
                         re.search(value, line, re.I), "the phrase must match the line"
                     )
                 else:
-                    code, out, err = run_gate({GUIDE: line}, "--sense", sense)
-                    self.assertEqual(
-                        code, 1, "the line must be reported outside the path"
+                    self.assertIn(
+                        f"docs/entry-{n}.md:1: {sense}:",
+                        reported,
+                        f"the line must be reported outside the path; {err}",
                     )
-                code, out, err = run_gate({file: line})
-                self.assertEqual((code, out), (0, ""), err)
+        code, out, err = run_gate(
+            {file: "\n".join(lines) for file, lines in kept.items()}
+        )
+        self.assertEqual((code, out), (0, ""), err)
 
 
 class Paths(unittest.TestCase):
     EXCLUDED = (
-        "docs/adr/0001-record.md",
         "docs/upstream/source.md",
         "docs/standards/rule.md",
         "CHANGELOG.md",

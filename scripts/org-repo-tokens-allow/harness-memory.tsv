@@ -2,4 +2,3 @@
 # Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
 # Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
 plugins/harness-memory/skills/audit/reference/official-guidance.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)
-plugins/harness-memory/skills/audit/scripts/nested-agents-check.sh	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)

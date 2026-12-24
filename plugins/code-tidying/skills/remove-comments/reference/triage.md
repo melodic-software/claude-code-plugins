@@ -34,10 +34,10 @@ Tier 1 rows are class-A input here.
 
 **Carve-out for issue references.** A comment is class A on the ticket-back-reference shape only
 when the reference is its **whole content**. An issue reference that is a citation inside a
-rationale sentence stays with the sentence and takes that sentence's class, because the citation is
-one half of a rationale-and-regression-test pair and deleting either half breaks the pair. An ADR
-pointer ([keep-list.md](keep-list.md)) is not a ticket back-reference: it names a record a reader
-can open in the tree, and it is class A only when that record is missing.
+rationale sentence stays with the sentence and takes that sentence's class. An ADR
+pointer ([safety.md](safety.md#adr-pointers)) is not a ticket back-reference: it names a record a
+reader can open in the tree, and it is class A only when that record is missing. With its record
+present it is class C, which `necessary` and `none` delete.
 
 ## Class B, real information the code could carry: refactor, then delete
 
@@ -77,7 +77,7 @@ A comment survives only if **all three** hold:
    clone, unreadable blame) is recorded as unavailable and the comment is kept. Note the carve-out
    in the sentence above is about *constraints*, not rationale: a silent-breakage constraint is
    restated here even when history also carries it, and rationale gets no such exception.
-   An ADR pointer ([keep-list.md](keep-list.md)) **passes**: it carries no rationale, and the
+   An ADR pointer ([safety.md](safety.md#adr-pointers)) **passes**: it carries no rationale, and the
    record it names existing is its purpose, not a reason to delete it. A comment that restates the
    record's reason is rationale and takes this test.
 3. **Within the line budget.** The exempt-surface list in [safety.md](safety.md) is checked
@@ -170,16 +170,19 @@ before the deletion is final. See [safety.md](safety.md).
 
 ## Doc comments
 
-- **Public-API doc comments are exempt entirely**: the language's structured doc-comment form on
-  an exported or public surface ([safety.md](safety.md) sets what counts). They feed
-  documentation generators and IDE surfaces; deleting them is quasi-behavioral. Never deleted, in
-  any posture; `none` proposes deleting one that only restates its signature.
-- **Private/internal doc comments** get the same three-way triage as any comment, a deliberate
-  doctrine choice (the Martin pole for internal interfaces): a private method whose doc comment
-  restates its name and parameters is class A/B; one carrying a real contract (constraints, units,
+- **A doc comment that is a public API contract is exempt**, in every posture; `none` proposes
+  deleting one that only restates its signature. The contract is with callers outside the
+  repository, including external API docs, schemas, or published package help produced by a
+  configured generator, and an export keyword alone does not show that it applies:
+  [keep-list.md](keep-list.md) says how to tell when it is unclear.
+- **Every other doc comment**, on an exported name or a private one, gets the same three-way triage as any comment: one that
+  restates the name and parameters is class A/B; one carrying a real contract (constraints, units,
   side effects, surprising behavior) is class C. A Python docstring is a string, not a comment, so
   deleting a module or class-free function docstring carries DOCSTRING-ONLY in place of
   COMMENT-ONLY, and deleting a class or method docstring is a proposal ([safety.md](safety.md), tier 0).
+- **`doc_scope` and `doc_max_lines`**, when a team or org file sets them, narrow both bullets above
+  under `necessary` and `none`: a doc comment outside the scope is deleted, also on an exported
+  surface, and a longer one is cut, in a Python docstring only as a proposal ([safety.md, Doc-comment limits](safety.md#doc-comment-limits)).
 
 ## Worked examples
 
@@ -189,14 +192,16 @@ before the deletion is final. See [safety.md](safety.md).
 | `# TODO remove this later` (no issue) | A | Delete (a `TODO(#123)` is exempt) |
 | `// ===== Helpers =====` | A | Delete |
 | A file header listing everything the code below does | A | Delete |
-| `@param userId - the ID of the user` on a private method | A | Delete (on an exported surface it is exempt, see Doc comments) |
+| `@param userId - the ID of the user` on a name with no caller outside the repository and no configured external doc or schema generator | A | Delete (exempt only as a public API contract, see Doc comments) |
 | `// Step 1: parse input` inside a long function | B | Extract Function `parseInput`, test, delete |
 | `// check if the order qualifies for the discount` above 6 lines of conditions | B | Extract Function `QualifiesForDiscount(order)`, test, delete |
 | `// 86400 = seconds per day` | B | Replace Magic Literal `SecondsPerDay`, delete |
 | `// items must stay sorted; binary search below depends on it` | C | Keep (constraint, load-bearing, terse) |
 | `// we retry twice here because the upstream 502s on cold start`, and the commit that added it says exactly that | C, criterion 2 fails | Stage the narrative, delete behind the COMMENT-ONLY proof (recoverable where a reader would look) |
 | `// this is NOT thread-safe; callers serialize`, recorded nowhere else | C | Keep (negative information, load-bearing and terse: not exempt, but it passes the test) |
-| `# See docs/adr/0042` at a module header, and `docs/adr/0042-*.md` exists | C, ADR pointer | Keep under `explanatory` and `necessary`; delete under `none` |
+| `# Idle timeout: https://vendor.example/limits#idle`, and the source confirms it | C, cited outside constraint | Keep under `necessary` (the keep list); delete under `none`; under `explanatory` the earn-its-keep test decides |
+| `# The gateway closes idle sockets at 60s, so the keepalive is 45s`, with no link | C, uncited | Under `necessary`, stage and delete, and list it as an uncited outside constraint; under `explanatory` the earn-its-keep test decides |
+| `# See docs/adr/0042` at a module header, and `docs/adr/0042-*.md` exists | C, ADR pointer | Keep under `explanatory`; delete under `necessary` and `none` |
 | `# See docs/adr/0042: retries stay at two because the upstream 502s on cold start` | C, rationale | The ordinary rules: under `explanatory`, criterion 2 fails (the ADR holds it), so stage and delete; under `necessary`, off the keep list, so stage and delete |
 | `# Exit codes:` / `#   2  usage error` in a script's opening header, and the script exits 2 on bad arguments | C, exit-code list | Keep under `necessary` (the keep list); delete under `none`; under `explanatory` the earn-its-keep test decides. The header's other prose is judged on its own |
 | 12-line comment explaining why approach X was chosen over Y | C, criterion 3 fails | Extract any durable constraint to one line; stage the narrative for the commit message; delete the rest |

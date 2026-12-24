@@ -3,6 +3,67 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.34.5] - 2026-12-24
+
+### Changed
+
+- Recording and showing a confirm or measure verdict no longer needs Bash 4, so both can run on the Bash 3.2 that macOS ships.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Without the `toolchain` plugin, `/verification:confirm` reads `opt-in` and `requires` from the layered record. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.34.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.34.3] - 2026-12-23
+
+### Changed
+
+- **The `confirm` context files name the current SKILL.md steps.** Four references now point to "Record verdict" and "Settings" instead of headings that no longer exist.
+
+## [0.34.2] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
+## [0.34.1] - 2026-12-23
+
+### Changed
+
+- `/verification:confirm` names the pipeline's spec check instead of an activity that no longer exists.
+
+## [0.34.0] - 2026-12-23
+
+### Changed
+
+- The `native_suggestions` option now defaults to `off`: skills no longer suggest Claude Code commands only you can run, and an `--unattended` run no longer writes a withheld line for them. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- The setup script finds the plugin directory one way instead of two. Behavior is unchanged.
+
+### Fixed
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+## [0.33.1] - 2026-12-23
+
+### Fixed
+
+- The `light` and `off` rule in `/verification:confirm` reads as one sentence again, and says that step 6 holds the exceptions. The config schema says that `light` skips the verifier unless a person asked for the check.
+
 ## [0.33.0] - 2026-12-23
 
 ### Changed

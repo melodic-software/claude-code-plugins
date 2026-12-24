@@ -1,13 +1,12 @@
 ---
-description: "Move instructions to AGENTS.md with a one-line CLAUDE.md shim (plan, apply, cutover-check, remove-shims; writes operator-gated). Use when: 'migrate to AGENTS.md', 'share instructions with Codex and Cursor', 'can we drop the CLAUDE.md shims yet'. Not for sweeps (/instruction-placement:audit) or findings (/instruction-placement:realign)."
-argument-hint: "[plan|apply|cutover-check|remove-shims] [path ...]"
+description: "Move instructions to AGENTS.md with a one-line CLAUDE.md shim (plan, apply; writes operator-gated). Use when: 'migrate to AGENTS.md', 'share instructions with Codex and Cursor', 'can we drop the CLAUDE.md shims yet'. Not for sweeps (/instruction-placement:audit) or findings (/instruction-placement:realign)."
+argument-hint: "[plan|apply] [path ...]"
 user-invocable: true
 disable-model-invocation: false
 allowed-tools:
   [
     "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/quote-check.sh)",
     "Bash(${CLAUDE_PLUGIN_ROOT}/skills/migrate/scripts/plan-migration.sh:*)",
-    "Bash(${CLAUDE_PLUGIN_ROOT}/skills/migrate/scripts/cutover-check.sh:*)",
     "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/render-index.sh:*)",
     "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/glob-tools.sh:*)",
     "Bash(${CLAUDE_PLUGIN_ROOT}/scripts/verify-load.sh:*)",
@@ -24,7 +23,7 @@ metadata:
 
 # Migrate a repository to AGENTS.md
 
-**Arguments.** `[plan|apply|cutover-check|remove-shims] [path ...]`. Default: plan the repository at the current root
+**Arguments.** `[plan|apply] [path ...]`. Default: plan the repository at the current root
 
 ## Purpose
 
@@ -33,19 +32,17 @@ by Codex, Cursor and every other agent that reads `AGENTS.md`, and still reachin
 sessions that cannot read `AGENTS.md` directly.
 
 `/instruction-placement:realign` executes findings a sibling audit produced, one at a time. This
-one owns a different unit of work: a repository's move from `CLAUDE.md` to `AGENTS.md` as the
-content home, which is a decision about a whole instruction layer rather than a list of findings.
-It gates every write on the operator just as `realign` does.
+one owns a repository's move from `CLAUDE.md` to `AGENTS.md` as the content home. It gates every write on the operator.
 
-**A migration run never removes a shim.** Removal is a cutover with upstream conditions of its own,
-and it is the `cutover-check` and `remove-shims` arguments below. Never delete a `CLAUDE.md` shim
-during `plan` or `apply`, however unnecessary it looks.
+**A migration run never removes a shim.** Never delete a `CLAUDE.md` shim during `plan` or `apply`,
+however unnecessary it looks. Whether one can go is the operator's decision, by the rule in
+[When a shim is worth keeping](#when-a-shim-is-worth-keeping).
 
 ## The target shape
 
-- The root `CLAUDE.md` is exactly the one line `@AGENTS.md`. No heading, no comment, no other text.
-- Every directory with a Claude-audience nested `AGENTS.md` has a sibling `CLAUDE.md` that is
-  exactly `@AGENTS.md`.
+- A root `CLAUDE.md` is exactly the one line `@AGENTS.md`. No heading, no comment, no other text.
+- A Claude-audience nested `AGENTS.md` has a sibling `CLAUDE.md`, exactly `@AGENTS.md`, where
+  [the shim rule](#when-a-shim-is-worth-keeping) says so.
 - `AGENTS.md` carries the content. `CLAUDE.md` carries nothing but the import.
 - `.cursor/`, `.codex/`, `.gemini/` and `.github/` (chezmoi source `dot_cursor/`, `dot_codex/`,
   `dot_gemini/`) belong to those tools. Their instruction files are never given a Claude shim and never merged into `AGENTS.md`.
@@ -103,7 +100,7 @@ indistinguishable from a run that never happened. Its rows are the facts a migra
 | `BUDGET` | `<path> <cumulative AGENTS.md bytes, root to that path> <OK\|OVER>`, against Codex's project-doc budget, which is cumulative across the files it loads rather than per file. The number and its dated record live beside `CODEX_PROJECT_DOC_BUDGET` in `scripts/plan-migration.sh`; read it there rather than restating it. `OVER` means content has to move out before the migration, not after |
 | `CASE` | A filename differing only by case. Rename it: until then the repository behaves differently per developer filesystem. Pointer: [Differences between Windows and Linux case sensitivity](https://learn.microsoft.com/en-us/windows/wsl/case-sensitivity#differences-between-windows-and-linux-case-sensitivity). |
 | `SUPPRESS` | A bare `~/CLAUDE.md` or `~/CLAUDE.local.md`. No repository-side change fixes it. Pointer: [When Claude Code reads AGENTS.md](https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md). |
-| `PATHDET` | Code that finds a path by the existence of `CLAUDE.md`. Each one works while the shim exists and breaks at cutover. Report them; fixing them is not this run's scope unless the operator asks. The match is **not** a list of existence-test spellings: a list misses `-e`, `Test-Path`, `os.stat`, `File.exist?` and whatever nobody thought of, and every miss reports a clean tree. Any existence-ish mention in a code file is a row, so prose in an eval file lands here too; that is the safe direction, and the acknowledgement file answers a false positive once, in writing |
+| `PATHDET` | Code that finds a path by the existence of `CLAUDE.md`. Each one works while a `CLAUDE.md` exists and breaks when it is removed. Report them; fixing them is not this run's scope unless the operator asks. The match is **not** a list of existence-test spellings: a list misses `-e`, `Test-Path`, `os.stat`, `File.exist?` and whatever nobody thought of, and every miss reports a clean tree. Any existence-ish mention in a code file is a row, so prose in an eval file lands here too; that is the safe direction |
 | `CITE` | A markdown link resolving into `CLAUDE.md`. Each is retargeted in the same PR as the content move, or the link dies |
 | `MENTION` | Every other tracked occurrence of the literal `CLAUDE.md`: a YAML list entry, a comment, a path in a config, including under `.claude/`, which is where a Claude-configured repo most often enumerates its own instruction files. Neither a link nor an existence call, so it is nobody else's row. A content directory holding more than ten is rolled up to `<dir>/ <count> rows`; `.claude/` and `.github/` never are, because a leak lives in configuration. `--expand-mentions` prints them all. **A roll-up is the answer, not a deferral**: a content directory (captured prose, vendored docs) is reported by count and left alone, because every one of its mentions is the same non-finding. Triage the individually-listed rows with the operator |
 | `DOCSHOME` | Where a pointer target lands |
@@ -111,6 +108,8 @@ indistinguishable from a run that never happened. Its rows are the facts a migra
 
 Present the plan, with the content split you propose per file, and stop. Nothing is written until
 the operator accepts.
+When the operator asks for everything in one file, show that split beside it and let them choose,
+because every session of every agent loads that file.
 
 **Dispatched runs.** Where this skill runs under a brief that already states the accepted target
 shape, that brief is the acceptance, and the plan output is still returned to the dispatcher with
@@ -135,12 +134,12 @@ step with nothing to do is a result, not an omission:
 
 | State | What Apply does |
 |---|---|
-| `agents-only` | **Create the shim only**: a `CLAUDE.md` containing exactly `@AGENTS.md`. Steps 1, 2, 3 and 5 are no-ops; step 6 still runs |
+| `agents-only` | **Create the shim only** where [the rule below](#when-a-shim-is-worth-keeping) calls for one, as every `UNWIRED` row from `render-index.sh wiring` does: a `CLAUDE.md` containing exactly `@AGENTS.md`. Otherwise write nothing. Steps 1, 2, 3 and 5 are no-ops; step 6 still runs |
 | `content-in-claude` | The full sequence: split the content, then create the shim where none existed |
 | `both-with-content` | The full sequence, deciding per section which file it belongs in, then reduce `CLAUDE.md` to the import |
 | `shim-with-comment` | **Strip the comment only.** The note moves into `AGENTS.md` or is deleted, the operator's call |
 | `shim` | Nothing. Already the target shape; report it and move on |
-| `shim-noncanonical` | **Rewrite `CLAUDE.md` to exactly `@AGENTS.md` only.** It is a lone import that loads the same way (`@./AGENTS.md`, CRLF lines, blank lines or whitespace around it) but is not the target shape, and `remove-shims` refuses it until it is. Nothing to move; steps 1, 2, 3 and 5 are no-ops |
+| `shim-noncanonical` | **Rewrite `CLAUDE.md` to exactly `@AGENTS.md` only.** It is a lone import that loads the same way (`@./AGENTS.md`, CRLF lines, blank lines or whitespace around it) but is not the target shape. Nothing to move; steps 1, 2, 3 and 5 are no-ops |
 | `shim-empty-target` | Nothing to move: `CLAUDE.md` is exactly `@AGENTS.md` and `AGENTS.md` is absent or empty (any other import form there is `content-in-claude`, so the full sequence rewrites it). Report it, and ask the operator whether the empty `AGENTS.md` is deliberate before writing to it. Do not run the split |
 | `zero-byte` | Nothing to move. Ask the operator whether the empty files are deliberate before touching them |
 
@@ -164,14 +163,13 @@ between steps must leave content duplicated rather than deleted:
    `${CLAUDE_SESSION_ID}`. Fetch with `${CLAUDE_PLUGIN_ROOT}/scripts/fetch-docs.sh --cache` (default
    age), take the section with `docs-cache.sh` `slice`, and report the page's age with the rules.
    Neither script is in this skill's `allowed-tools`, deliberately: a standing grant would let the
-   fetcher run unattended, so each call takes a permission prompt. Two scripts run the fetcher on a
-   grant, each for fixed pages only: `cutover-check.sh` for the single page it has always read
-   (`env-vars`, with `--max-age 0`), and `quote-check.sh` for the list in
+   fetcher run unattended, so each call takes a permission prompt. One script runs the fetcher on a
+   grant, for fixed pages only: `quote-check.sh`, for the list in
    `${CLAUDE_PLUGIN_ROOT}/context/mechanics-sources.tsv`, which it takes no argument to change.
    Validate every glob with `${CLAUDE_PLUGIN_ROOT}/scripts/glob-tools.sh` before the file is
    written; a glob matching nothing is a rule that never fires, and nothing goes red.
 4. **Write the shim**: `CLAUDE.md` containing exactly `@AGENTS.md`, one line. Create it where the
-   directory had none (the whole job for an `agents-only` row), or reduce an existing one to that
+   directory had none, or reduce an existing one to that
    line once its content has a home. An HTML-comment note inside a shim is content: move it into
    `AGENTS.md` or delete it with the operator's say-so.
 5. **Retarget every `CITE` row** in the same change. A link into `CLAUDE.md` whose content moved is
@@ -214,38 +212,13 @@ not code. Never bypass the gate, and never rename or relocate a shim to dodge it
 **The rows Apply does not act on, and where each goes instead.** Every one is reported, none is
 silently dropped:
 
-- `PATHDET`: listed in the PR body as a cutover blocker. This skill changes none of them. Code that
-  finds a path by the existence of `CLAUDE.md` keeps working while the shim exists, and rewriting it
-  is the cutover's business.
-- `ACTION`: listed in the PR body for the cutover check, which is what reads the pins.
+- `PATHDET`: listed in the PR body as code to fix before a shim is removed. This skill changes none
+  of them: each keeps working while the shim exists.
+- `ACTION`: listed in the PR body with the CLI version each pin installs
+  ([how to read it](reference/verification.md#the-pinned-cli-version)).
 - `SUPPRESS`: reported to the operator as theirs. No repository-side change reaches a bare
   `~/CLAUDE.md`.
 - `BUDGET` with `OVER`: content moves out before the migration proceeds in that subtree, not after.
-
-## The cutover: `cutover-check`, then `remove-shims`
-
-The shim is worth its cost only while it is load-bearing. Whether it still is
-is a question about upstream and about the fleet, not about any one repository,
-so it is graded before anything is deleted.
-
-### `cutover-check`, read-only
-
-For `cutover-check`, read [reference/cutover.md](reference/cutover.md).
-
-### Is the shim droppable here? Decide before `remove-shims`
-
-`cutover-check` grades the build and the fleet, not whether this repository's users lose
-instructions without the shim. Before offering `remove-shims`, read
-[`reference/shim-droppable.md`](reference/shim-droppable.md) and grade its seven conditions:
-precedence, this machine's mode, the loader's state, the operator's answers for every other user
-and surface, external `@` imports, `InstructionsLoaded` dependents, and nested load triggers only
-a shim carries. It also gives the verdict for nested `AGENTS.md` under each mode. **Unknown is
-failed**: any condition not shown to hold keeps the recommendation at "keep the shim" and names it.
-This recommends, never removes.
-
-### `remove-shims`, one repository per run
-
-For `remove-shims`, read [reference/cutover.md](reference/cutover.md).
 
 ## Verify the load, never assume it
 
@@ -256,90 +229,53 @@ escalate if it stays. A canary counts only against a non-empty `AGENTS.md`.
 Four legs, every one run, none assumed: `verify-load.sh` per migrated surface; `render-index.sh
 reachable --file AGENTS.md --root <repo>` captured **before and after**, which is the root-level
 parallel of `wiring` and the whole load evidence for an `agents-only` repository (`NATIVE` before
-the shim, `LOADED` after); a headless Claude canary; and a Codex canary where that CLI is
-installed. The worked invocations, where the canary token goes, the Codex rollout check, and the
+a shim, `LOADED` after; unshimmed, it stays `NATIVE` and the canary is the proof); a headless
+Claude canary; and a Codex canary where that CLI is installed. The worked invocations, where the canary token goes, the Codex rollout check, and the
 progressive-disclosure caveat are in
 [`reference/verification.md`](reference/verification.md). Read it before running any of them.
 
-## Why the shim stays
+## When a shim is worth keeping
 
-The shim is what carries `AGENTS.md` in two cases a repository cannot talk itself out of: a
-`CLAUDE.md` above the file being read instead of it, and a session that cannot read `AGENTS.md`
-directly at all.
+Claude Code reads `AGENTS.md` directly. A migration leaves the shim in place; keep it afterwards, or
+add one to an `agents-only` directory, only where at least one is true:
 
-This skill keeps the shim wherever a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` can
-shadow the `AGENTS.md` it carries, at the root or in a subdirectory, and wherever a session may
-lack direct `AGENTS.md` support (the CLI floor is in `reference/sources.md`, "The minimum CLI
-version"; the sessions that cannot read `AGENTS.md` directly are in `reference/shim-droppable.md`,
-condition D). It treats the import as safe to keep: the shim never makes Claude read the file
-twice. A CI canary observed the shadowing (`reference/sources.md`, "The CI canary").
+- some sessions run a CLI older than 2.1.277 (2.1.281 on Bedrock, Vertex AI, Foundry, an LLM gateway,
+  or with telemetry off; 2.1.287, the oldest we tested, with `disableAllHooks` or
+  `allowManagedHooksOnly` set), CI pins (the `ACTION` rows) included;
+- some sessions have `cc-plugin-agents-md` disabled, set **Project instructions** to `claude-md` or
+  `managed-only`, add this repository with `--add-dir` while
+  `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` is set, or are a kind that reads `CLAUDE.md` files only;
+- an `AGENTS.md` imports a file outside the working directory: read directly, it loads that file only
+  where external imports are already approved, and never asks;
+- a `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` stays in the directory or above it, a kept
+  shim included, which Claude Code then reads instead of the `AGENTS.md`.
 
-- **Pointer**: for when Claude Code reads `AGENTS.md`, when that support is unavailable, and what
-  removing a shim involves, see
-  <https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md>,
-  <https://code.claude.com/docs/en/memory#when-agents-md-support-is-unavailable> and
-  <https://code.claude.com/docs/en/memory#remove-an-earlier-agents-md-workaround>.
+So shims go all together or not at all: a root `CLAUDE.md` of any kind stops every
+nested `AGENTS.md` without its own.
 
-It is priced, not free. A load through a shim guarantees the `InstructionsLoaded` hook on every
-build; whether a directly read `AGENTS.md` fires that hook (check
-[InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded) live) or appears in
-`/memory` depends on the Claude Code version. That is a reason the shim is worth its tokens for
-mixed-version teams, and a reason removing it later is a decision rather than tidying. The price,
-with its pointers, is in `reference/sources.md`, "What shim removal costs".
+Ask the operator about the first two where the repository cannot show them; no answer keeps the shim.
+If the first three do not hold and the last finds only shims, say they can all go and what changes: a
+nested `AGENTS.md` without a shim did not load on a Write in its directory, only on a Read; whether a
+directly read file fires the `InstructionsLoaded` hook depends on the CLI version; and code in a
+`PATHDET` row stops finding the path. Measurements:
+`${CLAUDE_PLUGIN_ROOT}/context/verified-mechanics.md`, "What a shim still changes".
 
-Every upstream fact the cutover turns on lives as a dated pointer record in
-[`reference/sources.md`](reference/sources.md): the remote flag and how its code default is read,
-the documented feature-flag dependency, the CLI floor, the `claude-code-action` release to CLI map,
-the CI canary result, the current fleet grade, and what shim removal costs. `cutover-check.sh`
-parses the floor, the release map and the canary run out of that file rather than carrying its own
-copy, and exits 2 on a record it cannot read: a fact it cannot parse is one it must not silently
-skip checking. Read it before arguing about the shim from memory. One record there bears on
-verification across mixed CLI versions: `verify-load.sh` detects a load through the
-`InstructionsLoaded` hook, so it measures a **shimmed** surface on every build, whereas whether it
-can observe a directly read `AGENTS.md` depends on the CLI version at
-[InstructionsLoaded](https://code.claude.com/docs/en/hooks#instructionsloaded); `cutover-check`
-keeps the version-independent token canary for direct reads.
-
-**One setting changes the reading, and no repository can ship it.** For an operator who sets
-`instructionFiles: claude-md-and-agents-md`, the memory page does not say when a subdirectory's
-`AGENTS.md` loads, so an `UNWIRED` row stays a finding there too and the nested shim stays; the
-import stays harmless. The setting is not one a repository's project or local settings can carry,
-so the gates keep the default's answer.
-
-- **Pointer**: for the `instructionFiles` values and where the setting is read, see
-  <https://code.claude.com/docs/en/memory#choose-which-instruction-files-load>.
+- **Pointer**: for all of this, read <https://code.claude.com/docs/en/memory#agents-md> live.
 
 ## Boundary, the built-in `cc-plugin-agents-md` plugin
 
-One native Claude Code surface works on the same file, and the two are easy to conflate:
+`cc-plugin-agents-md` is the built-in plugin that reads `AGENTS.md` as project instructions, under its
+**Project instructions** (`instructionFiles`) option. Never treat the
+plugin's presence on one machine as proof every session reads `AGENTS.md`. Verdict `complementary`, integration `route`.
 
-- **`cc-plugin-agents-md` (plugin-backed built-in)**: the built-in plugin that reads `AGENTS.md` as
-  project instructions, under its **Project instructions** (`instructionFiles`) option. It moves
-  no file and writes no shim. Whether this build registers it, requires it in this session type,
-  and gates it is read at run time from the `builtin_plugins` lane of `/harness-ops:inventory` (if enabled),
-  never assumed; without it, report those facts as unverified and say once that the `harness-ops` plugin would read them.
-  - **Pointer**: for the plugin's settings IDs and the option's values, fetch
-    [memory § Choose which instruction files load](https://code.claude.com/docs/en/memory#choose-which-instruction-files-load)
-    live; the IDs are in the paragraphs after its table.
-- **This skill**: moves a repository's instruction content into `AGENTS.md`, keeps the one-line
-  `CLAUDE.md` shim, and decides when the shim can go.
-
-**Routing.** The plugin is the loading mechanism this skill's shim decisions are judged against,
-not a replacement for the migration. Where the plugin is enabled in this session, the shim still
-carries `AGENTS.md` into the sessions the plugin does not reach; never treat the plugin's
-presence on one machine as proof every session reads `AGENTS.md`; the droppability decision above
-is where its state is read. Verdict `complementary`,
-integration `route`; the four-part record is in
-[`reference/sources.md`](reference/sources.md), "The built-in agents-md plugin".
-
-**Mutation gate:** the plugin changes no file. This skill's moves and shim edits run only behind
-its per-write operator gate.
+- **Pointer**: for the plugin's settings IDs and the option's values, fetch
+  <https://code.claude.com/docs/en/memory#choose-which-instruction-files-load> live.
 
 ## Hard rules
 
-- **Never delete a `CLAUDE.md` shim outside `remove-shims`.** Reducing one to its import line is
-  what `apply` does; deleting one happens only behind that script's gates, never by hand and never
-  because a repository looks ready.
+- **Never delete a `CLAUDE.md` shim during a migration run.** Reducing one to its import line is
+  what `apply` does. Deleting one is a separate change the operator asks for, after the rule in
+  [When a shim is worth keeping](#when-a-shim-is-worth-keeping) says it can go.
 - **Never create or move instruction files into `.cursor/`, `.codex/`, `.gemini/` or `.github/`.** Another
   tool's instruction file is not an unshimmed Claude surface, and no Claude shim or moved
   instruction text belongs in those trees. That is the whole rule: a CI or tooling file that merely
@@ -364,21 +300,16 @@ for where each `${…}` variable resolves, see
 
 ## Next
 
-`/instruction-placement:check`. The gate that keeps every new `paths:` glob resolving and the index
-in sync after the move.
+- Check globs and index: /instruction-placement:check.
 
 ## Related
 
-- Auditing section-level instruction placement: /instruction-placement:audit.
-- Writing new agent-loaded prose and pointers: /docs-hygiene:write-for-agents.
-- Checking built-in agents-md plugin state: /harness-ops:inventory.
-- Auditing harness memory files: /harness-memory:audit.
+- Audit placement: /instruction-placement:audit.
+- Agent text: /docs-hygiene:write-for-agents.
+- Memory: /harness-memory:audit.
 
 ## Gotchas
 
-- **The root `CLAUDE.md` is what suppresses a nested `AGENTS.md`, so both move together.** A repo
-  that adds nested `AGENTS.md` files while keeping a content-bearing root `CLAUDE.md` gets files
-  that review as correct and load nothing.
 - **Warn about `/init` in the PR body** of a repository whose contributors run it: say what it would
   do to the moved content ([Set up a project CLAUDE.md](https://code.claude.com/docs/en/memory#set-up-a-project-claude-md)).
 - **A prose shim is a finding, not a shim.** The plan converts a `CLAUDE.md` sentence asking for
@@ -391,8 +322,8 @@ in sync after the move.
   [git-config: core.symlinks](https://git-scm.com/docs/git-config#Documentation/git-config.txt-coresymlinks)
   live.
 - **A `CLAUDE.local.md` one developer keeps silently turns `AGENTS.md` off for them.** It counts for
-  the same check as `CLAUDE.md`, and no gate in the repository can see it. Offer the replacement
-  and its caveat in `reference/shim-droppable.md`, condition A.
+  the same check as `CLAUDE.md`, and no gate in the repository can see it. Offer a gitignored,
+  unscoped `.claude/rules/<name>.local.md` for those notes instead.
 - **Codex truncates past its project-doc budget**, which is one cumulative allowance across the
   files it loads, not a per-file cap (the dated record is beside `CODEX_PROJECT_DOC_BUDGET` in
   `scripts/plan-migration.sh`). A `BUDGET` row reading `OVER` means a Codex

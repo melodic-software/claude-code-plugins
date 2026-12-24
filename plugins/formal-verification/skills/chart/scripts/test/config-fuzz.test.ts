@@ -8,9 +8,11 @@ import { fileURLToPath } from "node:url";
 import { configText } from "../backends/cfg.ts";
 import { readConfig } from "../frontends/config.ts";
 import { type Checks, readChecks } from "../frontends/spec.ts";
+import { isRecord } from "../ir.ts";
+import { type Random, random } from "./labels.ts";
+import { skip } from "./tlc.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
 const SEED = 1;
 const CONFIGS = 4000;
 const KEYWORDS =
@@ -90,26 +92,12 @@ const MODEL = [
 
 type Reading = { [key: string]: unknown };
 
-const isRecord = (v: unknown): v is Reading =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
 const tableOf = (reading: Reading) => {
   if (!isRecord(reading.table)) throw new Error(`TLC printed no table: ${JSON.stringify(reading)}`);
   return reading.table;
 };
 
-function mulberry32(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function generate(random: () => number) {
-  const int = (n: number) => Math.floor(random() * n);
-  const pick = <T>(list: T[]) => list[int(list.length)];
+function generate({ int, pick }: Random) {
   const section = (key: string) => {
     const out = [{ gap: pick(BREAKS), text: key }];
     const add = (text: string) => out.push({ gap: pick(SPACES), text });
@@ -200,7 +188,7 @@ test(
   (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-config-fuzz-"));
     t.after(() => fs.rmSync(dir, { recursive: true }));
-    const random = mulberry32(SEED);
+    const seeded = random(SEED);
     const cases: {
       i: number;
       text: string;
@@ -211,7 +199,7 @@ test(
     }[] = [];
     const files: string[] = [];
     for (let i = 0; i < CONFIGS; i++) {
-      const { text, mutated } = generate(random);
+      const { text, mutated } = generate(seeded);
       const file = path.join(dir, `${i}.cfg`);
       fs.writeFileSync(file, text);
       files.push(file);

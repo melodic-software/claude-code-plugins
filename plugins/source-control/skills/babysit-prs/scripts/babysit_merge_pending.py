@@ -1,11 +1,8 @@
-"""Pending async merge and merge-queue request state persistence and inspection."""
-
 from __future__ import annotations
 
 import importlib
 import json
 import sys
-from dataclasses import dataclass
 from datetime import UTC
 from pathlib import Path
 from types import ModuleType
@@ -40,7 +37,6 @@ def _load_pending(path: Path) -> dict[str, Any]:
 
 
 def update_pending(path: Path, key: str, entry: dict[str, Any] | None) -> None:
-    """Record (or with None, clear) the one live async merge request for a PR."""
     bm = _bm()
     with state_lock(path):
         requests = _load_pending(path)
@@ -56,22 +52,6 @@ def update_pending(path: Path, key: str, entry: dict[str, Any] | None) -> None:
 def check_pending_request(
     repo: str, number: int, path: Path, *, write: bool = True
 ) -> dict[str, Any] | None:
-    """The PR's recorded async merge request as GitHub reports it now.
-
-    A request left pending stays live on GitHub: it can still merge after a
-    hold appears that would refuse a new one. There is no route to cancel it,
-    so every later run reads it first. A terminal request, or one GitHub no
-    longer returns (404: it keeps a result 24 hours after its latest update),
-    clears the record; an unreadable one stays recorded and counts as pending,
-    and a corrupt one (an unusable request id) is held however old it is.
-
-    A merged request is checked against every head the gate evaluated
-    (`verification`), since its `sha` pinned only this PR. A check that cannot
-    read the heads back keeps the record for the next run.
-
-    With `write` False (a report-only run) the report is the same and the
-    record is left as it was.
-    """
     bm = _bm()
     key = f"{repo}#{number}"
     with state_lock(path):
@@ -158,18 +138,6 @@ def _handle_unconfirmed_queue_entry(
 def check_queued_entry(
     repo: str, number: int, path: Path, entry: dict[str, Any], *, write: bool = True
 ) -> dict[str, Any]:
-    """A recorded merge-queue entry as GitHub reports it now.
-
-    `queued` while the PR is still in the queue, `armed` while auto-merge will
-    put it there, `merged` once it landed (checked against the recorded head),
-    and `dequeued` when it left the queue without merging. An entry recorded
-    `unconfirmed` (the queue showed no result yet) that reads back queued or
-    armed is confirmed; one still showing nothing reads `unconfirmed` for
-    `QUEUE_UNCONFIRMED_LATER_READS` runs and then `dequeued`. An unreadable
-    queue keeps the record with status None; a merge whose head cannot be read
-    back keeps it with status `merged` and `verified` None, and
-    `queued_entry_hold` holds a merged entry on `verified`.
-    """
     bm = _bm()
     key = f"{repo}#{number}"
     queue = bm.read_merge_queue(repo, number)
@@ -200,44 +168,37 @@ def _unseen_reads(entry: dict[str, Any]) -> int:
     return count if isinstance(count, int) and not isinstance(count, bool) else 0
 
 
-@dataclass(frozen=True)
-class _RecordPendingRequest:
-    path: Path
-    repo: str
-    number: int
-    record: dict[str, Any]
-    pin: str
-    result: dict[str, Any]
-
-
-def _record_pending(*args: Any, **kwargs: Any) -> None:
-    req = _RecordPendingRequest(*args, **kwargs)
+def _record_pending(
+    path: Path,
+    key: str,
+    record: dict[str, Any],
+    pin: str,
+    result: dict[str, Any],
+) -> None:
     bm = _bm()
-    key = f"{req.repo}#{req.number}"
     live = (
-        bool(req.record.get("uuid"))
-        and req.record.get("status") not in ASYNC_TERMINAL_STATUSES
+        bool(record.get("uuid")) and record.get("status") not in ASYNC_TERMINAL_STATUSES
     )
     entry: dict[str, Any] | None = None
-    if req.record.get("success") and req.record.get("status") == "enqueued":
-        entry = _queued_entry(req.pin)
+    if record.get("success") and record.get("status") == "enqueued":
+        entry = _queued_entry(pin)
     elif live:
         entry = {
-            "uuid": req.record["uuid"],
-            "head": req.pin,
-            "mergeAction": req.record.get("mergeAction"),
+            "uuid": record["uuid"],
+            "head": pin,
+            "mergeAction": record.get("mergeAction"),
             "requestedAt": _requested_at(),
         }
-        stack = json_object(req.result.get("stack"))
+        stack = json_object(result.get("stack"))
         if stack.get("landsLowerLayers"):
             entry["stack"] = {
                 "number": stack.get("number"),
                 "layers": [
                     {"number": layer, "headRefOid": head}
-                    for layer, head in bm._evaluated_layers(req.result)
+                    for layer, head in bm._evaluated_layers(result)
                 ],
             }
-    _write_pending(req.path, key, entry, req.result)
+    _write_pending(path, key, entry, result)
 
 
 def _requested_at() -> str:
@@ -278,8 +239,6 @@ def _queue_position(queue: dict[str, Any]) -> str:
 def queued_entry_hold(
     prior: dict[str, Any], verified: Any
 ) -> tuple[str | None, str | None]:
-    """`(hold, reason)` for a recorded merge-queue entry. A hold with no reason
-    is a merge that may still land; `(None, None)` is a confirmed merge."""
     status = prior.get("status")
     since = prior.get("requestedAt")
     if status == "queued":

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR/.."
@@ -98,7 +99,7 @@ skill_count() {
 
 exempt_keys=()
 if [[ -f "$exemptions_file" ]]; then
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case; the library reports it
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case; the library reports it
   read_list::into exempt_keys "$exemptions_file" --comments inline || exit 2
   for raw in ${exempt_keys[@]+"${exempt_keys[@]}"}; do
     [[ "$raw" == *"|"* ]] || {
@@ -108,19 +109,17 @@ if [[ -f "$exemptions_file" ]]; then
   done
 fi
 
-exempt_hit=0
 mark_if_exempt() {
   local path="$1" line="$2" key sub
-  exempt_hit=0
   for key in ${exempt_keys[@]+"${exempt_keys[@]}"}; do
     [[ "${key%%|*}" == "$path" ]] || continue
     sub="${key#*|}"
     if [[ "$line" == *"$sub"* ]]; then
       read_list::mark_used "$key"
-      exempt_hit=1
-      return
+      return 0
     fi
   done
+  return 1
 }
 
 mode="${1:-discover}"
@@ -168,12 +167,6 @@ for plugin_dir in plugins/*/; do
         *) subjects+=("$line $next") ;;
       esac
 
-      next_norm=""
-      if ((${#subjects[@]} > 1)); then
-        normalize_line "$next"
-        next_norm="${norm_out,,}"
-      fi
-
       for ((sub_idx = 0; sub_idx < ${#subjects[@]}; sub_idx++)); do
         subject="${subjects[sub_idx]}"
         lower="${subject,,}"
@@ -183,6 +176,7 @@ for plugin_dir in plugins/*/; do
         esac
         normalize_line "$subject"
         norm="${norm_out,,}"
+        [[ "$norm" =~ [a-z0-9][[:space:]]+skill ]] || continue
         [[ "$norm" =~ $every_form_core_re ]] || continue
 
         for form in "${claim_forms[@]}"; do
@@ -191,6 +185,8 @@ for plugin_dir in plugins/*/; do
           [[ "$norm" =~ $pattern ]] || continue
           claimed_raw="${BASH_REMATCH[2]}"
           if ((sub_idx > 0)); then
+            normalize_line "$next"
+            next_norm="${norm_out,,}"
             dup=0
             for other in "${claim_forms[@]}"; do
               [[ "$next_norm" =~ ${other#*:} ]] || continue
@@ -209,18 +205,17 @@ for plugin_dir in plugins/*/; do
           fi
 
           claims_found=$((claims_found + 1))
+          # shellcheck disable=SC2310  # false-positive: the non-zero return IS the not-exempt answer
           if ((claimed == expected)); then
-            report+=("ok|$file:$lineno|$plugin|$claimed_raw|$expected|$basis|$actual")
+            verdict=ok
+          elif mark_if_exempt "$file" "$subject"; then
+            verdict=exempt
+            exempted=$((exempted + 1))
           else
-            mark_if_exempt "$file" "$subject"
-            if ((exempt_hit)); then
-              exempted=$((exempted + 1))
-              report+=("exempt|$file:$lineno|$plugin|$claimed_raw|$expected|$basis|$actual")
-            else
-              mismatches=$((mismatches + 1))
-              report+=("MISMATCH|$file:$lineno|$plugin|$claimed_raw|$expected|$basis|$actual")
-            fi
+            verdict=MISMATCH
+            mismatches=$((mismatches + 1))
           fi
+          report+=("$verdict|$file:$lineno|$plugin|$claimed_raw|$expected|$basis|$actual")
           break 2
         done
       done
@@ -258,7 +253,7 @@ for row in "${report[@]}"; do
     printf '      This is the "all but this one" idiom, so the number should be %s.\n' "$corrected" >&2
   fi
   printf '      Change it to "%s", or record a justified exception in %s as\n' "$corrected" "$exemptions_file" >&2
-  printf '      "%s|<a distinctive substring of that line>  # why it is not a count claim".\n' "$site" >&2
+  printf '      "%s|<a distinctive substring of that line>  # why it is not a count claim".\n' "${site%:*}" >&2
   failed=1
 done
 

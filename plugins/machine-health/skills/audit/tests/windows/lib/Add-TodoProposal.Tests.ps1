@@ -2,12 +2,13 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Add-TodoProposal.ps1', 'Resolve-SkillRoot.ps1' -MockHelpers
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" `
+        -LibScript 'Add-TodoProposal.ps1', 'Resolve-SkillRoot.ps1' -MockHelpers
 }
 
 Describe 'Add-TodoProposal' -Tag 'lib' {
     BeforeEach {
-        $script:stateBase = New-MachineHealthTempDir -Prefix 'machine-health-todo'
+        $script:stateBase = Initialize-MachineHealthTempDir -Prefix 'machine-health-todo'
     }
 
     AfterEach {

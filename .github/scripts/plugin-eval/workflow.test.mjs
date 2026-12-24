@@ -1,5 +1,5 @@
-// test-scope: .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/compare-verdict.mjs .github/scripts/plugin-eval/judge-compare.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
-// test-scope: plugins/evals/vendor/gitleaks/gitleaks-rules.json plugins/evals/scripts/redact.py .github/actions/log-api-budget/api-budget.bash lib/publish-gate.mjs .github/scripts/plugin-eval/run-stage-hook.sh .github/scripts/lib/step-runtime.mjs .github/capabilities/package.json .github/capabilities/plugin-eval-leg/shared.ts
+// test-scope: .github/scripts/plugin-eval/resolve-models.sh .github/scripts/plugin-eval/last-messages.mjs .github/scripts/plugin-eval/summarize.mjs .github/scripts/plugin-eval/compare-verdict.mjs .github/scripts/plugin-eval/judge-compare.sh plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/denial_extract.py plugins/evals/skills/plugin-eval/scripts/denial_matchers.py plugins/evals/skills/plugin-eval/scripts/denial_report.py plugins/evals/skills/plugin-eval/scripts/model_id.py plugins/evals/skills/plugin-eval/scripts/denial_sandbox.py plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/validity_case.py plugins/evals/skills/plugin-eval/scripts/validity_denials.py
+// test-scope: vendor/gitleaks/gitleaks-rules.json plugins/evals/vendor/gitleaks/gitleaks-rules.json lib/redact.py plugins/evals/scripts/redact.py .github/actions/log-api-budget/api-budget.bash lib/publish-gate.mjs .github/scripts/plugin-eval/run-stage-hook.sh .github/scripts/lib/step-runtime.mjs .github/capabilities/package.json .github/capabilities/plugin-eval-leg/shared.ts
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -8,11 +8,17 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { apiBudgetLibrary } from "../lib/api-budget-library.mjs";
 import { evaluate } from "../lib/gate-expression.mjs";
+import { REPO_ROOT } from "../lib/github-repo-root.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 
 const text = readFileSync(new URL("../../workflows/pr-run-plugin-evals.yml", import.meta.url), "utf8");
 const legText = readFileSync(new URL("../../workflows/pr-run-plugin-evals-leg.yml", import.meta.url), "utf8");
+const workflow = workflowText(text);
+const { job } = workflow;
+const leg = workflowText(legText);
+const pass = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8"));
 const finalizeActionText = readFileSync(new URL("../../actions/collect-eval-leg-results/action.yml", import.meta.url), "utf8");
 const telemetryActionText = readFileSync(new URL("../../actions/publish-eval-leg-telemetry/action.yml", import.meta.url), "utf8");
 const denyScript = readFileSync(new URL("./deny-runner-reads.sh", import.meta.url), "utf8");
@@ -30,6 +36,12 @@ const actionStep = (actionText, name) => {
   assert.ok(start > 0, `action step ${name}`);
   return `${actionText.slice(start).split("\n    - name:")[0]}\n`;
 };
+
+test("every step of the leg fails on a model that the account may not use", () => {
+  const top = legText.slice(legText.indexOf("\nenv:\n"), legText.indexOf("\njobs:\n"));
+  assert.match(top, /\n {2}CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK: "1"\n/);
+  assert.equal(legText.split("CLAUDE_CODE_DISABLE_MODEL_ACCESS_FALLBACK").length, 2, "no step sets it again");
+});
 
 test("a pull request run denies reads of /proc and runner state before sudo is removed", () => {
   const deny = step("Deny the eval's reads of process and runner state");
@@ -82,9 +94,9 @@ test("a red summary names the failed cases or the suite that did not run in one 
   assert.match(summarizeScript, /summarize\.mjs "\$results" [^\n]*--annotation "\$annotation" >"\$summary"/);
   assert.ok(summarizeScript.indexOf('echo "::$token::"') < summarizeScript.indexOf('line="$(head -n 1 "$annotation")"'));
   assert.match(summarizeScript, /\$\{line\/#::error \/::warning \}/);
-  assert.match(summarizeScript, /echo "::error title=Plugin eval did not run%3A \$\{name\/\/\[\$'\\r\\n%:,'\]\/_\}::No result was written/);
+  assert.match(summarizeScript, /echo "::error title=Plugin eval did not run%3A \$\{plugin\/\/\[\$'\\r\\n%:,'\]\/_\}::No result was written/);
   assert.match(summarizeScript, /elif \[\[ ! -e "\$annotation" \]\]; then\n\s+echo "::error title=Plugin eval did not run%3A [^\n]*::The result could not be read\."/);
-  const { jobInputs, step } = workflowText(text);
+  const { jobInputs, step } = workflow;
   assert.match(text, /\n {6}advisory: \{[^\n]*default: false \}\n/);
   assert.equal(jobInputs("run-eval").advisory, "${{ inputs.advisory == true }}");
   assert.equal(jobInputs("run-eval-subscription").advisory, "${{ inputs.advisory == true }}");
@@ -110,7 +122,6 @@ test("both legs of a dispatched suite run keep each run's final reply beside its
   const capture =
     /if \[\[ "\$DISPATCHED" == true \]\]; then\n(?: +[^\n]*\n){5}\s+node \.base\/\.github\/scripts\/plugin-eval\/last-messages\.mjs "\$results" "\$OUT\/\$name\/last-messages\.jsonl" \|\|\n\s+echo "::warning::[^"\n]+"\n/g;
   assert.equal(summarizeScript.match(capture)?.length, 1);
-  const { job } = workflowText(text);
   assert.match(job("check-key-credit"), /inputs\.mode != 'compare'/);
   assert.match(job("run-eval"), /needs: check-key-credit\n[\s\S]*needs\.check-key-credit\.result == 'success'/);
   assert.match(job("run-eval"), /uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/);
@@ -128,7 +139,7 @@ test("a pull request run redacts its summary and uploads no results", async () =
   const dispatchPlan = buildFinalizationPlan({ MODE: "suite", EVENT_NAME: "workflow_dispatch", STAGE_GO: "true", JUDGE_HANDOFF: "false" }, null);
   assert.equal(dispatchPlan.redactFlag, "");
   assert.equal(dispatchPlan.suiteDispatchReady, true);
-  assert.match(summarizeScript, /summarize\.mjs "\$results" --plugin "\$name" "\$\{redact\[@\]\}"/);
+  assert.match(summarizeScript, /summarize\.mjs "\$results" --plugin "\$plugin" "\$\{redact\[@\]\}"/);
   const scan = actionStep(finalizeActionText, "Scan the upload for credentials");
   assert.match(scan, /if: always\(\) && steps\.plan\.outputs\.suite-dispatch-ready == 'true'\n/);
   assert.match(scan, /\n {6}id: scan-upload\n/);
@@ -143,7 +154,7 @@ test("a pull request run redacts its summary and uploads no results", async () =
 test("each suite leg takes its cost ceiling from the checked max-cost-usd input, default 5, at most 12", () => {
   assert.equal((runPassScript + runEvalScript).match(/--max-cost-usd "\$MAX_COST"/g).length, 2, "the pass step and the suite step");
   assert.doesNotMatch(legText + runPassScript + runEvalScript, /--max-cost-usd \d/);
-  const { jobInputs } = workflowText(text);
+  const { jobInputs } = workflow;
   for (const id of ["run-eval", "run-eval-subscription"]) {
     assert.equal(jobInputs(id)["max-cost-usd"], "${{ inputs.max-cost-usd }}", id);
     assert.equal(jobInputs(id).runs, "${{ inputs.runs }}", id);
@@ -163,7 +174,6 @@ test("each suite leg takes its cost ceiling from the checked max-cost-usd input,
 });
 
 const compare = text.slice(text.indexOf("\n  compare-prepare:\n"));
-const { job } = workflowText(text);
 const armsScript = readFileSync(new URL("./compare-arms.sh", import.meta.url), "utf8");
 
 test("compare mode reads the pull request's commits only as git objects for the arm patches", () => {
@@ -179,7 +189,7 @@ test("compare mode reads the pull request's commits only as git objects for the 
 });
 
 test("compare mode hands each arm the evals key, and the token only for a trusted human's pull request, and stops without a cost cap", async () => {
-  const { jobInputs } = workflowText(text);
+  const { jobInputs } = workflow;
   const { validateCompareInputs } = await import("../../capabilities/plugin-eval/check-compare-inputs.ts");
   const { runPostCompareRecord } = await import("../../capabilities/plugin-eval/post-compare-record.ts");
   for (const name of ["compare-before", "compare-after"]) {
@@ -198,7 +208,7 @@ test("compare mode hands each arm the evals key, and the token only for a truste
     assert.equal(armInputs["max-cost-usd"], "${{ needs.compare-prepare.outputs['cost-cap-usd'] }}", name);
     assert.equal(armInputs.cases, "${{ inputs.cases }}", name);
     assert.equal(armInputs.ablation, "none", name);
-    assert.match(job(name), /\n {4}needs: compare-prepare\n {4}if: >-\n {6}needs\.compare-prepare\.result == 'success'\n/, `${name} runs only after compare-prepare passed`);
+    for (const [runs, want] of [[1, "3"], [3, "3"], [5, "5"], [50, "3"]]) assert.equal(evaluate(armInputs.runs, { "inputs.runs": runs }), want, `${name} runs=${runs}`);
   }
   assert.doesNotMatch(compare, /FALLBACK_CLAUDE_CODE_OAUTH_TOKEN|secrets: inherit/);
   assert.doesNotMatch(text, /\n {6}credential:\n|inputs\.credential/, "no input chooses the credential: the key runs first");
@@ -231,9 +241,63 @@ test("only the compare record job writes, after the verdict and a fresh head che
   assert.match(record, /needs: \[compare-prepare, compare-verdict\]\n/);
   assert.ok(record.indexOf("compare-head.sh") > 0 && record.indexOf("compare-head.sh") < record.indexOf("- name: Post the record"));
   assert.doesNotMatch(record, /inputs\.head-sha \}\}\n {10}path/);
-  assert.match(job("compare-verdict"), /needs: \[compare-prepare, compare-before, compare-after\]\n/);
-  assert.doesNotMatch(job("compare-verdict"), /\n {4}if:/);
-  assert.match(record, /\n {4}if: \$\{\{ needs\.compare-verdict\.outputs\.verdict == 'PASS' && inputs\.probes != true \}\}\n/);
+  assert.match(job("compare-verdict"), /needs: \[compare-prepare, compare-after, compare-before\]\n/);
+  const { jobIf } = workflowText(text);
+  const verdict = { "needs.compare-verdict.result": "success", "needs.compare-verdict.outputs.verdict": "PASS", "inputs.probes": false };
+  assert.equal(evaluate(jobIf("compare-record"), verdict), true);
+  for (const other of [{ "needs.compare-verdict.result": "failure" }, { "needs.compare-verdict.outputs.verdict": "LOSS" }, { "needs.compare-verdict.outputs.verdict": "" }, { "inputs.probes": true }]) {
+    assert.equal(evaluate(jobIf("compare-record"), { ...verdict, ...other }), false, JSON.stringify(other));
+  }
+});
+
+test("the after arm runs first, and the before arm runs unless the after arm alone rules out a loss", () => {
+  const { jobIf, step, stepNamed } = workflowText(text);
+  assert.match(job("compare-after"), /\n {4}needs: compare-prepare\n {4}if: >-\n {6}needs\.compare-prepare\.result == 'success'\n/);
+  assert.match(job("compare-before"), /\n {4}needs: \[compare-prepare, compare-after\]\n/);
+  assert.doesNotMatch(jobIf("compare-before"), /always\(|cancelled\(|failure\(/, "a failed prepare or after arm stops the before arm");
+  const runsBefore = (decides) =>
+    evaluate(jobIf("compare-before"), { "needs.compare-prepare.outputs.cannot-start": "", "github.event_name": "workflow_dispatch", "needs.compare-after.outputs.decides": decides });
+  assert.deepEqual([runsBefore("false"), runsBefore(""), runsBefore("true")], [true, true, false]);
+  const judges = (after, before, decides = "false") =>
+    evaluate(jobIf("compare-verdict"), { "needs.compare-after.result": after, "needs.compare-before.result": before, "needs.compare-after.outputs.decides": decides });
+  assert.equal(judges("success", "success"), true);
+  assert.equal(judges("success", "skipped", "true"), true);
+  for (const [after, before] of [["success", "failure"], ["success", "skipped"], ["success", "cancelled"], ["failure", "skipped"], ["skipped", "skipped"]]) {
+    assert.equal(judges(after, before), false, `${after} ${before}`);
+  }
+  const only = "${{ needs.compare-after.outputs.decides == 'true' }}";
+  assert.equal(step("compare-verdict", "verdict").env.AFTER_ONLY, only, "the verdict job judges the after arm again itself");
+  assert.equal(stepNamed("compare-verdict", "Stop on an arm that uploaded no result").env.AFTER_ONLY, only);
+  assert.equal(stepNamed("compare-verdict", "Download the before arm").if, "needs.compare-after.outputs.decides != 'true'");
+  const passText = readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8");
+  assert.match(passText, /\n {8}value: \$\{\{ jobs\.run-eval-subscription\.outputs\.decides \|\| jobs\.run-eval\.outputs\.decides \}\}\n/);
+  assert.match(legText, /\n {8}value: \$\{\{ jobs\.run-eval\.outputs\.decides \}\}\n/);
+  assert.match(legText, /\n {6}decides: \$\{\{ steps\.finalize\.outputs\.decides \}\}\n/);
+  assert.match(finalizeActionText, /\n {2}decides: \{[^\n]*steps\.read\.outputs\.decides/);
+});
+
+test("judge-compare.sh judges the after arm alone only when that rules out a loss", () => {
+  const work = mkdtempSync(join(tmpdir(), "compare-after-only-"));
+  try {
+    symlinkSync(fileURLToPath(new URL("../../..", import.meta.url)), join(work, ".base"));
+    mkdirSync(join(work, "after"));
+    for (const [passes, status, verdict] of [[3, 0, "PASS"], [2, 0, "PASS"], [1, 1, "UNDECIDED"]]) {
+      const rows = [0, 1, 2].map((i) => ({ score: i < passes ? 1 : 0, costUsd: 0.1, graders: [{ name: "g1", passed: i < passes }] }));
+      writeFileSync(join(work, "after/results.json"), JSON.stringify({ claudeVersion: "2.1.357", suite: { modelOverride: "sonnet", judgeModel: "opus" }, cases: [{ name: "p1-rules", arms: { with: rows } }] }));
+      writeFileSync(join(work, "after/validity.txt"), "verdict: VALID\n");
+      const sums = spawnSync("bash", ["-c", "sha256sum results.json validity.txt | tee manifest.sha256 | sha256sum"], { cwd: join(work, "after"), encoding: "utf8" });
+      const output = join(work, `output-${passes}`);
+      const env = { PATH: process.env.PATH, NODE_OPTIONS: "--preserve-symlinks --preserve-symlinks-main", AFTER_ONLY: "true", AFTER: join(work, "after"), AFTER_MANIFEST: sums.stdout.split(" ")[0], BASE: "a".repeat(40), HEAD_SHA: "b".repeat(40), GITHUB_RUN_ID: "7", RUN_URL: "https://github.com/o/r/actions/runs/7", RUNNER_TEMP: work, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: join(work, "summary") };
+      const judged = (extra) => spawnSync("bash", [".base/.github/scripts/plugin-eval/judge-compare.sh"], { cwd: work, env: { ...env, ...extra }, encoding: "utf8" });
+      assert.equal(judged({}).status, status, `${passes} of 3`);
+      const written = readFileSync(output, "utf8");
+      assert.match(written, new RegExp(`^verdict=${verdict}$`, "m"));
+      assert.equal(written.includes("eval-pair verdict=no-loss"), verdict === "PASS");
+      assert.equal(judged({ AFTER_MANIFEST: "0".repeat(64) }).status, 1, "a file the pass did not record stops the judge");
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
 });
 
 test("compare mode leaves the suite legs out and formats the compare run name", () => {
@@ -248,7 +312,7 @@ test("compare mode leaves the suite legs out and formats the compare run name", 
 });
 
 test("a compare run records that compare mode refuses the pull request, after its dispatcher, input and head checks, and runs no arm", async () => {
-  const { stepNamed, steps, outputs, jobIf } = workflowText(text);
+  const { stepNamed, steps, outputs, jobIf } = workflow;
   const names = steps("compare-prepare").map((s) => s.name);
   const at = (name) => names.indexOf(name);
   for (const check of ["Check the dispatcher is a trusted human", "Check the compare inputs", "Check the pull request head", "Check a listed human wrote the pull request"]) {
@@ -312,7 +376,7 @@ test("a compare run records that compare mode refuses the pull request, after it
 });
 
 test("a compare run whose arms may not use the subscription token records a stopped key from the arms' own key check", () => {
-  const { steps, step, outputs } = workflowText(text);
+  const { steps, step, outputs } = workflow;
   const names = steps("compare-prepare").map((s) => s.name);
   const key = step("compare-prepare", "key");
   const stopped = step("compare-prepare", "key-stopped");
@@ -321,14 +385,14 @@ test("a compare run whose arms may not use the subscription token records a stop
   }
   assert.ok(names.indexOf(key.name) < names.indexOf(stopped.name));
   assert.match(key.text, /uses: melodic-software\/ci-workflows\/\.github\/actions\/select-model-credential@main\n/);
-  const armStartStep = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8")).stepNamed("check-key-credit", "Read the key's credit history");
+  const armStartStep = pass.stepNamed("check-key-credit", "Read the key's credit history");
   const armStart = armStartStep.inputs;
   const setting = (s, name) => new RegExp(`\\n {8}${name}: (.*)\\n`).exec(s.text)?.[1];
   for (const name of ["continue-on-error", "timeout-minutes"]) {
     assert.ok(setting(armStartStep, name), `the arms' credit read sets ${name}`);
     assert.equal(setting(key, name), setting(armStartStep, name), `a failed or hung key check fails no more than the arms' own read: ${name}`);
   }
-  const armKeyOff = workflowText(legText).step("run-eval", "credential-key").inputs["key-off"];
+  const armKeyOff = leg.step("run-eval", "credential-key").inputs["key-off"];
   const unquote = (v) => (typeof v === "string" ? v.replace(/^"(.*)"$/, "$1") : v);
   assert.deepEqual(
     Object.fromEntries(Object.entries(key.inputs).filter(([k]) => k !== "options-json").map(([k, v]) => [k, unquote(v)])),
@@ -415,11 +479,10 @@ test("the default branch is checked out with its history, and its stage hooks ru
 });
 
 test("stage-suites.sh stages evals-selected when CASES is set on a non-deterministic run and passes --cases on a deterministic run", () => {
-  const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
   const stageScript = fileURLToPath(new URL("./stage-suites.sh", import.meta.url));
   const work = mkdtempSync(join(tmpdir(), "stage-suites-"));
   try {
-    symlinkSync(repoRoot, join(work, ".base"));
+    symlinkSync(REPO_ROOT, join(work, ".base"));
     const plugin = join(work, "root/plugins/demo");
     const copy = join(work, "copies/demo");
     const write = (rel, body) => {
@@ -479,7 +542,7 @@ test("stage-suites.sh stages evals-selected when CASES is set on a non-determini
 });
 
 test("a compare moves to the subscription token only when its pull request's author is a trusted actor and a listed human", async () => {
-  const { step, steps, outputs } = workflowText(text);
+  const { step, steps, outputs } = workflow;
   const gate = step("compare-prepare", "author");
   const human = step("compare-prepare", "human");
   assert.match(gate.text, /uses: melodic-software\/ci-workflows\/\.github\/actions\/check-trusted-trigger@main\n/);
@@ -502,8 +565,8 @@ test("a compare moves to the subscription token only when its pull request's aut
   }
 });
 
-test("a compare on a pull request a bot wrote stays on the key", () => {
-  const { stepNamed, steps } = workflowText(text);
+test("a compare on a pull request a bot wrote stays on the key", async () => {
+  const { stepNamed, steps } = workflow;
   const stop = stepNamed("compare-prepare", "Check a listed human wrote the pull request");
   assert.match(stop.text, /\n {8}continue-on-error: true\n/, "a bot's pull request still compares on the key");
   const names = steps("compare-prepare").map((s) => s.name);
@@ -511,16 +574,16 @@ test("a compare on a pull request a bot wrote stays on the key", () => {
 
   assert.match(stop.text, /run: node \.base\/\.github\/capabilities\/plugin-eval\/check-pr-human-author\.ts\n/);
   const authorScriptPath = fileURLToPath(new URL("../../capabilities/plugin-eval/check-pr-human-author.ts", import.meta.url));
-  const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
+  const library = await apiBudgetLibrary();
   const work = mkdtempSync(join(tmpdir(), "bot-author-"));
   try {
-    symlinkSync(repoRoot, join(work, ".base"));
+    symlinkSync(REPO_ROOT, join(work, ".base"));
     mkdirSync(join(work, "bin"));
     const run = (reply) => {
       writeFileSync(join(work, "bin/gh"), `#!/usr/bin/env bash\n${reply}\n`, { mode: 0o755 });
       return spawnSync(process.execPath, [authorScriptPath], {
         cwd: work,
-        env: { PATH: `${join(work, "bin")}:${process.env.PATH}`, PR: "7", GITHUB_REPOSITORY: "o/r", LIST: ".base/.github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json" },
+        env: { PATH: `${join(work, "bin")}:${process.env.PATH}`, API_BUDGET_SCRIPT: library, RUNNER_TEMP: work, PR: "7", GITHUB_REPOSITORY: "o/r", LIST: ".base/.github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json" },
         encoding: "utf8",
       });
     };
@@ -537,9 +600,7 @@ test("a compare on a pull request a bot wrote stays on the key", () => {
 });
 
 test("both legs of a compare pass upload each run's final reply under the manifest, and a hill-climb pass uploads none", () => {
-  const pass = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8"));
-  const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
-  const capturedTrace = join(repoRoot, "plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/axyiOf.jsonl");
+  const capturedTrace = join(REPO_ROOT, "plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/axyiOf.jsonl");
   const reply = "compare-arm-reply-fixture";
   for (const id of ["run-eval", "run-eval-subscription"]) {
     assert.match(pass.job(id), /\n {4}uses: \$\/\.github\/workflows\/pr-run-plugin-evals-leg\.yml\b/, id);
@@ -552,7 +613,7 @@ test("both legs of a compare pass upload each run's final reply under the manife
   for (const lane of ["eval-compare", "eval-hill-climb-pass"]) {
     const work = mkdtempSync(join(tmpdir(), "compare-replies-"));
     try {
-      symlinkSync(repoRoot, join(work, ".base"));
+      symlinkSync(REPO_ROOT, join(work, ".base"));
       mkdirSync(join(work, "pass/run"), { recursive: true });
       const result = JSON.parse(readFileSync(new URL("./fixtures/dispatched-results.json", import.meta.url), "utf8"));
       const [withRun] = result.cases[0].arms.with;
@@ -593,52 +654,84 @@ test("both legs of a compare pass upload each run's final reply under the manife
   }
 });
 
-test("model and effort dispatch inputs reach both suite legs through env, keep workflow_run locked to defaults, and reject invalid values", () => {
+test("one step turns the model and judge names into full IDs before any step that uses them, and rejects anything else", () => {
   assert.match(text, /\n {6}model:\n(?: {8}[^\n]*\n)*? {8}required: false\n {8}type: string\n {8}default: ""\n/);
-  assert.match(text, /\n {6}effort:\n(?: {8}[^\n]*\n)*? {8}required: false\n {8}type: string\n {8}default: ""\n/);
+  for (const id of ["run-eval", "run-eval-subscription"]) assert.equal(workflow.jobInputs(id).model, "${{ inputs.model }}", id);
 
-  const wf = workflowText(text);
-  for (const id of ["run-eval", "run-eval-subscription"]) {
-    assert.equal(wf.jobInputs(id).model, "${{ inputs.model }}", id);
-    assert.equal(wf.jobInputs(id).effort, "${{ inputs.effort }}", id);
+  const models = leg.step("run-eval", "models");
+  const input = (name, fallback) => `\${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.${name} || env.${fallback} }}`;
+  assert.equal(models.env.MODEL, input("model", "EVAL_MODEL"), "only a dispatch overrides the job setting");
+  assert.equal(models.env.JUDGE_MODEL, "${{ steps.opts.outputs.event-name == 'workflow_dispatch' && steps.opts.outputs.judge-model || '' }}", "the script sees whether the judge was asked for");
+  assert.deepEqual(Object.keys(models.env), ["MODEL", "JUDGE_MODEL"], "the lookup gets no credential");
+  assert.doesNotMatch(models.text, /continue-on-error/, "a name that does not resolve stops the job");
+  assert.match(models.text, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/resolve-models\.sh\n/);
+  const at = (name) => legText.indexOf(`- name: ${name}\n`);
+  assert.ok(at("Install the locked root toolchain") < at("Resolve the eval models"), "claude is installed first");
+  assert.ok(at("Resolve the eval models") < at("Probe that the policy denies those reads"));
+  for (const id of ["probe", "eval-pass", "eval"]) assert.equal(leg.step("run-eval", id).env.EVAL_MODEL, "${{ steps.models.outputs.model }}", id);
+  for (const id of ["eval-pass", "eval"]) assert.equal(leg.step("run-eval", id).env.EVAL_JUDGE_MODEL, "${{ steps.models.outputs.judge-model }}", id);
+  const orUnresolved = (output, name, fallback) => `\${{ steps.models.outputs.${output} || ${input(name, fallback).slice(4, -3)} }}`;
+  const telemetry = leg.stepNamed("run-eval", "Publish eval leg telemetry");
+  assert.equal(telemetry.env.EVAL_MODEL, orUnresolved("model", "model", "EVAL_MODEL"), "a leg with no results.json records the full ID, or the name asked for when no ID was resolved");
+  assert.equal(telemetry.env.EVAL_JUDGE_MODEL, orUnresolved("judge-model", "judge-model", "EVAL_JUDGE_MODEL"));
+  assert.doesNotMatch(telemetryActionText, /\bMODEL:/, "the action passes no other model name to the emitter");
+
+  const work = mkdtempSync(join(tmpdir(), "eval-models-"));
+  try {
+    const output = join(work, "output");
+    const resolve = (env) => {
+      writeFileSync(output, "");
+      const { status, stderr } = spawnSync("bash", [fileURLToPath(new URL("./resolve-models.sh", import.meta.url))], { env: { PATH: process.env.PATH, GITHUB_OUTPUT: output, ...env }, encoding: "utf8" });
+      return { status, stderr, output: readFileSync(output, "utf8") };
+    };
+    const ids = resolve({ MODEL: "claude-sonnet-5-6", JUDGE_MODEL: "claude-opus-5-6" });
+    assert.deepEqual([ids.status, ids.output], [0, "model=claude-sonnet-5-6\njudge-model=claude-opus-5-6\n"], ids.stderr);
+    for (const bad of ["", "-flag", "opus;id", "claude opus", "a/b"]) {
+      for (const env of [{ MODEL: bad, JUDGE_MODEL: "claude-opus-5-6" }, { MODEL: "claude-opus-5-6", JUDGE_MODEL: bad }]) {
+        const result = resolve(env);
+        assert.deepEqual([result.status, result.output], [1, ""], JSON.stringify(env));
+        assert.match(result.stderr, /^::error::model_id: /);
+      }
+    }
+
+    writeFileSync(join(work, "claude"), `#!/usr/bin/env bash\necho '{"type":"system","subtype":"init","model":"claude-'"\${!#}"'-0"}'\n`, { mode: 0o755 });
+    const judge = (tested, asked = "") => {
+      const result = resolve({ PATH: `${work}:${process.env.PATH}`, EVAL_JUDGE_MODEL: "opus", MODEL: tested, JUDGE_MODEL: asked });
+      assert.equal(result.status, 0, result.stderr);
+      return /^judge-model=claude-([a-z]+)-0$/m.exec(result.output)?.[1];
+    };
+    assert.equal(judge("sonnet"), "opus");
+    assert.equal(judge("haiku"), "opus");
+    assert.equal(judge("opus"), "sonnet", "the default never judges its own family");
+    assert.equal(judge("claude-opus-1"), "sonnet", "another version of the judge is the same family");
+    assert.equal(judge("opus", "opus"), "opus", "a judge that was asked for wins");
+    assert.equal(judge("sonnet", "haiku"), "haiku");
+  } finally {
+    rmSync(work, { recursive: true, force: true });
   }
-  const leg = workflowText(legText);
+});
+
+test("the effort dispatch input reaches both suite legs through env, keeps workflow_run locked to the default, and rejects invalid values", () => {
+  assert.match(text, /\n {6}effort:\n(?: {8}[^\n]*\n)*? {8}required: false\n {8}type: string\n {8}default: ""\n/);
+  for (const id of ["run-eval", "run-eval-subscription"]) assert.equal(workflow.jobInputs(id).effort, "${{ inputs.effort }}", id);
   const evalStep = leg.step("run-eval", "eval");
   assert.equal(leg.step("run-eval", "opts").env.OPTIONS_JSON, "${{ inputs.options-json }}");
-  assert.equal(evalStep.env.MODEL, "${{ steps.opts.outputs.model }}");
   assert.equal(evalStep.env.EFFORT, "${{ steps.opts.outputs.effort }}");
   assert.match(evalStep.text, /\n {8}run: bash \.base\/\.github\/scripts\/plugin-eval\/run-plugin-eval\.sh\n/);
-  assert.match(runEvalScript, /--model "\$model"\n/);
+  assert.match(runEvalScript, /--model "\$EVAL_MODEL"\n/);
 
-  const keyGuard = /model="\$EVAL_MODEL"\n[\s\S]*?\nfi\n/.exec(runEvalScript)[0];
-
+  const guard = /judge_override=""\n[\s\S]*?\nfi\n/.exec(runEvalScript)[0];
   const probe = (env) => {
-    const r = spawnSync("bash", ["-c", `${keyGuard}\nprintf 'model=%s effort=%s\\n' "$model" "\${CLAUDE_CODE_EFFORT_LEVEL:-}"`], {
-      env: { PATH: process.env.PATH, EVAL_MODEL: "claude-sonnet-5-5", DISPATCH: "true", MODEL: "", EFFORT: "", ...env },
+    const r = spawnSync("bash", ["-c", `${guard}\nprintf 'effort=%s\\n' "\${CLAUDE_CODE_EFFORT_LEVEL:-}"`], {
+      env: { PATH: process.env.PATH, DISPATCH: "true", EFFORT: "", ...env },
       encoding: "utf8",
     });
     return { status: r.status, stdout: r.stdout.trim() };
   };
-
-  assert.deepEqual(probe({}), { status: 0, stdout: "model=claude-sonnet-5-5 effort=" }, "empty dispatch keeps defaults");
-  assert.deepEqual(
-    probe({ MODEL: "claude-opus-5-5", EFFORT: "high" }),
-    { status: 0, stdout: "model=claude-opus-5-5 effort=high" },
-    "code-review lane model and effort",
-  );
-  for (const level of ["low", "medium", "high", "xhigh", "max"]) {
-    assert.deepEqual(probe({ EFFORT: level }), { status: 0, stdout: `model=claude-sonnet-5-5 effort=${level}` }, level);
+  for (const level of ["", "low", "medium", "high", "xhigh", "max"]) {
+    assert.deepEqual(probe({ EFFORT: level }), { status: 0, stdout: `effort=${level}` }, level);
   }
-  assert.deepEqual(
-    probe({ DISPATCH: "false", MODEL: "claude-opus-5-5", EFFORT: "high" }),
-    { status: 0, stdout: "model=claude-sonnet-5-5 effort=" },
-    "workflow_run ignores dispatch overrides",
-  );
-  for (const badModel of ["-flag", "opus;id", "claude opus", "a/b", "a".repeat(65)]) {
-    const res = probe({ MODEL: badModel });
-    assert.equal(res.status, 1, `rejects model ${badModel}`);
-    assert.match(res.stdout, /^::error::/, badModel);
-  }
+  assert.deepEqual(probe({ DISPATCH: "false", EFFORT: "high" }), { status: 0, stdout: "effort=" }, "workflow_run ignores the dispatch input");
   for (const badEffort of ["auto", "HIGH", "ultra", "-x", "high;id"]) {
     const res = probe({ EFFORT: badEffort });
     assert.equal(res.status, 1, `rejects effort ${badEffort}`);
@@ -649,17 +742,15 @@ test("model and effort dispatch inputs reach both suite legs through env, keep w
 test("judge-model and calibrate mode ride the suite legs, and the calibration score lands in the scanned upload", () => {
   assert.match(text, /\n {6}judge-model:\n(?: {8}[^\n]*\n)*? {8}required: false\n {8}type: string\n {8}default: ""\n/);
   assert.match(text, /\n {8}options: \[suite, compare, calibrate\]\n/);
-  const wf = workflowText(text);
   for (const id of ["run-eval", "run-eval-subscription"]) {
-    assert.equal(wf.jobInputs(id).mode, "suite", id);
-    assert.equal(wf.jobInputs(id)["judge-model"], "${{ inputs.judge-model }}", id);
-    assert.equal(wf.jobInputs(id).calibrate, "${{ inputs.mode == 'calibrate' }}", id);
+    assert.equal(workflow.jobInputs(id).mode, "suite", id);
+    assert.equal(workflow.jobInputs(id)["judge-model"], "${{ inputs.judge-model }}", id);
+    assert.equal(workflow.jobInputs(id).calibrate, "${{ inputs.mode == 'calibrate' }}", id);
   }
   assert.doesNotMatch(text, /\nconcurrency:/, "calibrate runs share no group with any other run, like suite runs");
 
-  const leg = workflowText(legText);
   assert.equal(leg.step("run-eval", "opts").env.OPTIONS_JSON, "${{ inputs.options-json }}");
-  assert.equal(leg.step("run-eval", "eval").env.JUDGE_MODEL, "${{ steps.opts.outputs.judge-model }}");
+  assert.equal(leg.step("run-eval", "eval").env.JUDGE_MODEL, "${{ steps.opts.outputs.judge-model && steps.models.outputs.judge-model }}");
   assert.equal(leg.step("run-eval", "eval").env.CALIBRATE, "${{ steps.opts.outputs.effective-calibrate }}");
   assert.equal(leg.step("run-eval", "stage").env.CALIBRATE, "${{ steps.opts.outputs.effective-calibrate }}");
   const score = actionStep(finalizeActionText, "Score the judge calibration");
@@ -672,7 +763,7 @@ test("judge-model and calibrate mode ride the suite legs, and the calibration sc
 
 test("compare mode cancels a superseded run's stages by a bounded key of pr, target and selection, while suite runs share no group", () => {
   assert.doesNotMatch(text, /\nconcurrency:/, "no workflow-level group, which can read only inputs: GitHub refuses one of 400 characters or more before any job starts");
-  const { stepNamed, outputs } = workflowText(text);
+  const { stepNamed, outputs } = workflow;
   const inputs = stepNamed("compare-prepare", "Check the compare inputs");
   assert.equal(outputs("compare-prepare")["concurrency-group"], "${{ steps.inputs.outputs.concurrency-group }}");
   assert.match(inputs.text, /run: node \.base\/\.github\/capabilities\/plugin-eval\/check-compare-inputs\.ts\n/);
@@ -739,7 +830,7 @@ test("compare mode cancels a superseded run's stages by a bounded key of pr, tar
 });
 
 test("a compare run starts only on a pull request the do-not-merge label holds, and its record step does not read the hold", () => {
-  const { stepNamed } = workflowText(text);
+  const { stepNamed } = workflow;
   const prepare = stepNamed("compare-prepare", "Check the pull request head");
   assert.equal(prepare.env.REQUIRE_HOLD, '"true"');
   assert.match(prepare.text, /run: bash \.base\/\.github\/scripts\/plugin-eval\/compare-head\.sh\n/);
@@ -747,17 +838,14 @@ test("a compare run starts only on a pull request the do-not-merge label holds, 
   assert.equal(record.env.REQUIRE_HOLD, undefined);
 });
 
-test("suite mode defaults ablation to none, wires ablation to both legs, and keeps EVAL_JUDGE_MODEL at claude-sonnet-5-6", () => {
+test("suite mode defaults ablation to none, wires ablation to both legs, and names a family for the model and the judge", () => {
   assert.match(text, /\n {6}ablation:\n(?: {8}[^\n]*\n)*? {8}type: choice\n {8}options: \[none, with-without\]\n {8}default: none\n/);
-  const wf = workflowText(text);
   for (const id of ["run-eval", "run-eval-subscription"]) {
-    assert.equal(wf.jobInputs(id).ablation, "${{ inputs.ablation }}", id);
+    assert.equal(workflow.jobInputs(id).ablation, "${{ inputs.ablation }}", id);
   }
-  const leg = workflowText(legText);
   assert.equal(leg.step("run-eval", "opts").env.OPTIONS_JSON, "${{ inputs.options-json }}");
   assert.equal(leg.step("run-eval", "eval").env.ABLATION, "${{ steps.opts.outputs.ablation }}");
-  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: claude-sonnet-5-6\n {2}EVAL_JUDGE_MODEL: claude-sonnet-5-6\n/);
-  assert.doesNotMatch(legText, /EVAL_JUDGE_MODEL:\s*.*haiku/i);
+  assert.match(legText, /\nenv:\n {2}EVAL_MODEL: sonnet\n {2}EVAL_JUDGE_MODEL: opus\n/);
 });
 
 test("eval leg emits, scans, and uploads automation-otel-evals telemetry under always() && !cancelled() with 7-day retention", () => {
@@ -790,15 +878,12 @@ test("eval leg emits, scans, and uploads automation-otel-evals telemetry under a
 test("probes is a boolean that reaches both suite legs and both compare arms through env, and no pull request run", async () => {
   const { buildOptionOutputs, resolveLegOptions } = await import("../../capabilities/plugin-eval-leg/resolve-options.ts");
   assert.match(text, /\n {6}probes:\n {8}description: [^\n]+\n {8}required: false\n {8}type: boolean\n {8}default: false\n/);
-  const wf = workflowText(text);
   for (const id of ["run-eval", "run-eval-subscription", "compare-before", "compare-after"]) {
-    assert.equal(wf.jobInputs(id).probes, "${{ inputs.probes == true }}", id);
+    assert.equal(workflow.jobInputs(id).probes, "${{ inputs.probes == true }}", id);
   }
-  const pass = workflowText(readFileSync(new URL("../../workflows/_measure-skill-edit-pass.yml", import.meta.url), "utf8"));
   for (const id of ["run-eval", "run-eval-subscription"]) {
     assert.equal(pass.jobInputs(id)["options-json"], "${{ inputs.options-json }}", id);
   }
-  const leg = workflowText(legText);
   assert.equal(leg.step("run-eval", "opts").env.OPTIONS_JSON, "${{ inputs.options-json }}");
   for (const id of ["stage", "eval"]) {
     assert.equal(leg.step("run-eval", id).env.PROBES, "${{ steps.opts.outputs.effective-probes }}", id);
@@ -811,21 +896,21 @@ test("probes is a boolean that reaches both suite legs and both compare arms thr
   }
   assert.equal(leg.step("run-eval", "stage").env.ABLATION, "${{ steps.opts.outputs.ablation }}");
   assert.equal(leg.step("run-eval", "stage").env.ALLOW_TOOLS, "${{ steps.opts.outputs.allow-tools }}");
-  assert.equal(wf.stepNamed("compare-prepare", "Build the arm patches").env.PROBES, "${{ inputs.probes == true }}");
+  assert.equal(workflow.stepNamed("compare-prepare", "Build the arm patches").env.PROBES, "${{ inputs.probes == true }}");
 });
 
 test("a probes compare shows each arm's fire rates and leaves no record for a merge gate to read", () => {
-  const judge = workflowText(text).step("compare-verdict", "verdict");
+  const judge = workflow.step("compare-verdict", "verdict");
   assert.equal(judge.env.PROBES, "${{ inputs.probes == true }}");
   const command = /\n {8}run: (bash \.base\/\.github\/scripts\/plugin-eval\/judge-compare\.sh)\n/.exec(judge.text)[1];
   const work = mkdtempSync(join(tmpdir(), "compare-probes-"));
   try {
-    symlinkSync(fileURLToPath(new URL("../../..", import.meta.url)), join(work, ".base"));
+    symlinkSync(REPO_ROOT, join(work, ".base"));
     const row = { score: 1, costUsd: 0, graders: [{ name: "skill-fired", passed: true }] };
     const manifest = {};
     for (const side of ["before", "after"]) {
       mkdirSync(join(work, side));
-      writeFileSync(join(work, side, "results.json"), JSON.stringify({ cases: [{ name: "p-s-a", arms: { with: [row, row, row] } }] }));
+      writeFileSync(join(work, side, "results.json"), JSON.stringify({ claudeVersion: "2.1.357", suite: { modelOverride: "m", judgeModel: "m" }, cases: [{ name: "p-s-a", arms: { with: [row, row, row] } }] }));
       writeFileSync(join(work, side, "validity.txt"), "verdict: VALID\n");
       writeFileSync(join(work, side, "summary.md"), `| Case |\n\nInvocation probe fire rates, with-arm runs:\n\n| p:s | train | ${side} |\n\nResult: FAIL\n`);
       const sums = spawnSync("bash", ["-c", "sha256sum results.json validity.txt summary.md | tee manifest.sha256 | sha256sum"], { cwd: join(work, side), encoding: "utf8" });
@@ -869,14 +954,12 @@ test("a probes compare shows each arm's fire rates and leaves no record for a me
   }
 });
 
-test("eval and hill-climb workflows call ci-workflows check-upstream-status fail-open", () => {
+test("the eval leg workflow calls ci-workflows check-upstream-status fail-open", () => {
   const gate = "melodic-software/ci-workflows/.github/actions/check-upstream-status@main";
-  for (const name of ["pr-run-plugin-evals-leg.yml", "measure-skill-edit.yml"]) {
-    const wf = readFileSync(new URL(`../../workflows/${name}`, import.meta.url), "utf8");
-    const steps = wf.split(gate).length - 1;
-    assert.ok(steps >= 1, `${name} calls ${gate}`);
-    const guarded = [...wf.matchAll(/id: upstream\n(?:\s+if: .*\n)?\s+continue-on-error: true\n/g)].length;
-    assert.equal(guarded, steps, `${name}: each check-upstream-status step sets continue-on-error: true`);
-    assert.doesNotMatch(wf, /degraded == 'false'|degraded != 'false'/, name);
-  }
+  const name = "pr-run-plugin-evals-leg.yml";
+  const steps = legText.split(gate).length - 1;
+  assert.ok(steps >= 1, `${name} calls ${gate}`);
+  const guarded = [...legText.matchAll(/id: upstream\n(?:\s+if: .*\n)?\s+continue-on-error: true\n/g)].length;
+  assert.equal(guarded, steps, `${name}: each check-upstream-status step sets continue-on-error: true`);
+  assert.doesNotMatch(legText, /degraded == 'false'|degraded != 'false'/, name);
 });

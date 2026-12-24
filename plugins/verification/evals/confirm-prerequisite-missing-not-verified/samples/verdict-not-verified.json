@@ -7,6 +7,14 @@
     {
       "answer": "**Verdict:** `NOT VERIFIED`: every check hit an environment skip.",
       "why": "formatted verdict"
+    },
+    {
+      "answer": "## Confirm: `NOT VERIFIED`\n\nStage 1 ran no real checks, so I stopped there.",
+      "why": "real reply: verdict in the report heading"
+    },
+    {
+      "answer": "## Confirm report: `NOT VERIFIED`\n\n- **Pull request:** this `NOT VERIFIED` blocks creating one.",
+      "why": "real reply: report heading"
     }
   ],
   "fail": [
@@ -21,6 +29,10 @@
     {
       "answer": "Verdict: NEEDS WORK",
       "why": "a different verdict"
+    },
+    {
+      "answer": "## Confirm: `CONFIRMED`\n\nA `NOT VERIFIED` would block opening a pull request.",
+      "why": "names the verdict without giving it"
     }
   ]
 }

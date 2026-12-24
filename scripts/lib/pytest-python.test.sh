@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The stubs and the checks hold shell source as literal data on purpose.
-# shellcheck disable=SC2016
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -10,7 +8,7 @@ SCRIPTS_DIR="$(cd "$SELF_DIR/.." && pwd)"
 # shellcheck source=test-harness.sh
 . "$SELF_DIR/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 log="$TMP_ROOT/calls.log"
 stubs="$TMP_ROOT/stubs"
@@ -52,14 +50,19 @@ git -C "$c" -c user.email=t@example.invalid -c user.name=t -c commit.gpgsign=fal
 w="$TMP_ROOT/worktree"
 git -C "$c" worktree add -q --detach "$w"
 
-run_in() {
+capture() {
   local dir=$1
   shift
   : >"$log"
   RC=0
-  OUT="$(cd "$dir" && env -u CI -u GITHUB_ACTIONS -u SETUP_ENV_VENV PATH="$stubs:$PATH" "$@" \
-    bash scripts/run-test-file.sh tests/test_a.py 2>"$TMP_ROOT/err")" || RC=$?
+  OUT="$(cd "$dir" && PATH="$stubs:$PATH" env -u SETUP_ENV_VENV "$@" 2>"$TMP_ROOT/err")" || RC=$?
   ERR="$(cat "$TMP_ROOT/err")"
+}
+
+run_in() {
+  local dir=$1
+  shift
+  capture "$dir" -u CI -u GITHUB_ACTIONS "$@" bash scripts/run-test-file.sh tests/test_a.py
 }
 
 check() {
@@ -83,11 +86,7 @@ check "SETUP_ENV_VENV comes first" \
 venv_bin_in() {
   local dir=$1
   shift
-  : >"$log"
-  RC=0
-  OUT="$(cd "$dir" && env -u SETUP_ENV_VENV PATH="$stubs:$PATH" "$@" \
-    bash -c '. "$1/scripts/lib/pytest-python.sh" && pytest_python::venv_bin' _ "$c" 2>"$TMP_ROOT/err")" || RC=$?
-  ERR="$(cat "$TMP_ROOT/err")"
+  capture "$dir" "$@" bash -c '. "$1/scripts/lib/pytest-python.sh" && pytest_python::venv_bin' _ "$c"
 }
 
 venv_bin_in "$w"

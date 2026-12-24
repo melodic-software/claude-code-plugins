@@ -35,7 +35,7 @@ jobs:
         && (contains(',failure,timed_out,startup_failure,cancelled,', format(',{0},', github.event.workflow_run.conclusion))
           || github.event.workflow_run.run_attempt != 1
           || github.event.workflow_run.name == 'Post Merge Detect Silent Revert'))
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions: { contents: read }
     outputs:
@@ -52,7 +52,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with: { branch: main }
       - name: Check out demotion trigger resolver
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base
@@ -74,14 +74,13 @@ jobs:
     cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-slim
       options-json: ${{ format('{{"bot-sender-ids":{0},"trusted-workflow-run-path":{1},"trusted-workflow-run-conclusions":{2},"trusted-workflow-run-events":{3}}}', toJSON(needs.resolve-trigger.outputs.bot-sender-ids), toJSON(needs.resolve-trigger.outputs.trusted-path), toJSON(needs.resolve-trigger.outputs.trusted-conclusions), toJSON(needs.resolve-trigger.outputs.trusted-events)) }}
 
   report-refused-trigger:
     name: Report Refused Trigger
     needs: [verify-trigger]
     if: needs.verify-trigger.outputs.trigger-trusted == 'false' && github.run_attempt == '1'
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions: { issues: write }
     concurrency: { group: report-refused-trigger-file-demotion-issues, cancel-in-progress: false, queue: max }
@@ -97,7 +96,7 @@ jobs:
       ${{ !cancelled()
       && needs.resolve-trigger.outputs.run-demotion == 'true'
       && (needs.verify-trigger.outputs.proceed == 'true' || needs.verify-trigger.outputs.reason == 'automation-lanes-disabled') }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 70 || 30 }}
     permissions:
       issues: write
@@ -128,7 +127,6 @@ jobs:
       merged-prs: ${{ steps.file.outputs.merged-prs }}
       reverted-prs: ${{ steps.file.outputs.reverted-prs }}
       tip: ${{ steps.tip.outputs.sha }}
-      standards-sha: ${{ steps.standards.outputs.sha }}
       should-report-red-main: ${{ steps.report-gate.outputs.should-report-red-main }}
     env:
       API_BUDGET_TOKEN: github-token
@@ -138,20 +136,20 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with: { branch: main }
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ steps.tip.outputs.sha }}", path: .base, fetch-depth: 0, persist-credentials: false }
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with: { node-version-file: .base/.node-version }
-
       - name: Download standards
         id: standards
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
-
       - name: Write the source-control trust settings
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
         with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }
 
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Read the failed run
         id: run
         env: { GH_TOKEN: "${{ github.token }}", EVENT_NAME: "${{ github.event_name }}", INPUT_RUN_ID: "${{ inputs.run-id }}", INPUT_HEAD_SHA: "${{ inputs.head-sha }}", ACTOR_ID: "${{ github.actor_id }}", TRIGGERING_ACTOR: "${{ github.triggering_actor }}", APP_SENDER_ID: "${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}", TRUSTED_ACTORS_PATH: "${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json", TRUST_LANES_DISABLED: "${{ needs.verify-trigger.outputs.proceed != 'true' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled' }}", CURRENT_RUN_ID: "${{ github.run_id }}", CURRENT_RUN_ATTEMPT: "${{ github.run_attempt }}", RUN_PATH: "${{ github.event.workflow_run.path }}", RUN_WORKFLOW: "${{ github.event.workflow_run.name }}", RUN_EVENT: "${{ github.event.workflow_run.event }}", RUN_CONCLUSION: "${{ github.event.workflow_run.conclusion }}", RUN_BRANCH: "${{ github.event.workflow_run.head_branch }}", RUN_REPO: "${{ github.event.workflow_run.head_repository.full_name }}", RUN_SHA: "${{ github.event.workflow_run.head_sha }}", RUN_URL: "${{ github.event.workflow_run.html_url }}", RUN_ID: "${{ github.event.workflow_run.id }}", RUN_WORKFLOW_ID: "${{ github.event.workflow_run.workflow_id }}", RUN_CREATED: "${{ github.event.workflow_run.created_at }}", RUN_ATTEMPT: "${{ github.event.workflow_run.run_attempt }}", RUN_TRIGGERING_ACTOR: "${{ github.event.workflow_run.triggering_actor.login }}", RUN_COMMIT_MESSAGE: "${{ github.event.workflow_run.head_commit.message }}" }
@@ -205,7 +203,7 @@ jobs:
     name: Label The Merge Paths
     needs: [file-demotion-issue]
     if: ${{ !cancelled() && (needs.file-demotion-issue.outputs.merged-prs != '' || needs.file-demotion-issue.outputs.reverted-prs != '') }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -214,8 +212,10 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ needs.file-demotion-issue.outputs.tip }}", path: .base, persist-credentials: false }
       - name: Label the merge paths
         timeout-minutes: 5
@@ -234,7 +234,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.file-demotion-issue.outputs.revert-title != ''
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -244,7 +244,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Check out revert filer scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.file-demotion-issue.outputs.tip }}
           path: .base
@@ -275,7 +275,7 @@ jobs:
     if: >-
       !cancelled()
       && needs.file-demotion-issue.outputs.should-report-red-main == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 75
     permissions:
       actions: read
@@ -294,7 +294,7 @@ jobs:
         with:
           branch: main
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base
@@ -334,18 +334,18 @@ jobs:
     name: Push Red-Main Revert Branch
     needs: [file-demotion-issue, report-red-main]
     if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
       id-token: write
     concurrency: { group: "red-main-revert-push-${{ needs.report-red-main.outputs.culprit-sha }}", cancel-in-progress: false }
-    outputs: { head-sha: "${{ steps.push.outputs.head-sha }}", push-status: "${{ steps.push.outputs.push-status }}", skip-reason: "${{ steps.prepare.outputs.skip-reason }}" }
+    outputs: { head-sha: "${{ steps.push.outputs.head-sha }}", skip-reason: "${{ steps.prepare.outputs.skip-reason }}" }
     env:
       API_BUDGET_TOKEN: lanes-app
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, fetch-depth: 0, persist-credentials: false, set-safe-directory: false }
       - name: Setup the revert branch push
         id: prepare
@@ -377,7 +377,7 @@ jobs:
     name: Open Red-Main Revert Pull Request
     needs: [file-demotion-issue, report-red-main, push-red-main-revert]
     if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.push-red-main-revert.result == 'success' && needs.push-red-main-revert.outputs.skip-reason == '' && needs.push-red-main-revert.outputs.head-sha != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -388,7 +388,7 @@ jobs:
       API_BUDGET_TOKEN: lanes-app
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, persist-credentials: false, set-safe-directory: false }
       - name: Setup the revert pull request publish
         id: prepare
@@ -419,8 +419,8 @@ jobs:
   report-red-main-revert-failure:
     name: Report Failed Red-Main Revert
     needs: [file-demotion-issue, report-red-main, push-red-main-revert, open-red-main-revert-pr]
-    if: ${{ always() && !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.report-red-main.outputs.log-number != '' }}
-    runs-on: ubuntu-24.04
+    if: ${{ !cancelled() && needs.report-red-main.outputs.should-revert == 'true' && needs.report-red-main.outputs.log-number != '' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -429,7 +429,7 @@ jobs:
       API_BUDGET_TOKEN: github-token
     steps:
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ needs.report-red-main.outputs.tip }}", path: .base, persist-credentials: false, set-safe-directory: false }
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
@@ -452,7 +452,7 @@ jobs:
       && github.ref == 'refs/heads/main'
       && (github.event_name == 'schedule'
       || (needs.resolve-trigger.outputs.run-close-cleared == 'true' && needs.verify-trigger.outputs.trigger-trusted == 'true')) }}
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     concurrency:
       group: post-merge-close-cleared
@@ -468,7 +468,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with: { branch: main }
       - name: Check out the default branch tip
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with: { ref: "${{ steps.tip.outputs.sha }}", path: .base, persist-credentials: false }
       - name: Write the source-control trust settings
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main

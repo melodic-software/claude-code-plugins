@@ -2,7 +2,7 @@
 
 set -uo pipefail
 
-WORKDIR="${1:-$(mktemp -d "${TMPDIR:-/tmp}/nestprobe.XXXXXX")}"
+WORKDIR="${1:-$(mktemp -d "${TMPDIR:-/tmp}/nestprobe.XXXXXX")}" || exit 2
 mkdir -p "$WORKDIR"
 TRACE_DIR="$WORKDIR/traces"
 mkdir -p "$TRACE_DIR"
@@ -25,11 +25,6 @@ printf '  hook form:    InstructionsLoaded exec (args-array) via --settings\n'
 printf '  placements:   dot-nested | plain-nested | external | unrelated-nested\n\n'
 
 HOOK="$WORKDIR/instructions-loaded-trace.sh"
-# SC2016: the single quotes are the point — these lines are the GENERATED hook's
-# source, so `$payload` must reach that script unexpanded and be evaluated when
-# the hook runs, not when this probe writes it. Only $TRACE_DIR is substituted,
-# through printf's own %s.
-# shellcheck disable=SC2016
 {
   printf '#!/usr/bin/env bash\n'
   printf 'payload="$(cat)"\n'
@@ -94,8 +89,6 @@ arm() {
     printf 'failure, NOT evidence of absence. Fix the hook before reading any\n'
     printf 'arm as a null result; mistaking one for the other is how the\n'
     printf 'original dispute arose.\n'
-    # claude may put the failure on stdout or stderr depending on the path
-    # (auth refusal was observed on stdout on 2.1.232).
     if [[ -s "$TRACE_DIR/$label.claude.out" || -s "$claude_err" ]]; then
       printf 'claude output (first lines):\n'
       {

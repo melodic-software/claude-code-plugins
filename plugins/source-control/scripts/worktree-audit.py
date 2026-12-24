@@ -78,7 +78,7 @@ class Row(TypedDict):
 
 def run(args: list[str], cwd: str | None = None, timeout: int = 30) -> tuple[int, str]:
     try:
-        done = subprocess.run(  # noqa: S603
+        done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             args,
             cwd=cwd,
             env=ENV,
@@ -155,9 +155,7 @@ def dirty(path: Path) -> bool | None:
     if code:
         return None
     for field in filter(None, out.split("\0")):
-        if field[:2] == "??" and (
-            field[3:] == ".work/" or field[3:].startswith(".work/")
-        ):
+        if field.startswith("?? .work/"):
             continue
         return True
     return False

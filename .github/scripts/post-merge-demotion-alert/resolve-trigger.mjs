@@ -63,16 +63,16 @@ function evaluateWorkflowRun(workflowRun, repository) {
   const conclusion = String(workflowRun.conclusion ?? "");
   const runAttempt = Number(workflowRun.run_attempt ?? 1);
   const isSilentRevert = name === SILENT_REVERT_WORKFLOW;
-  const runDemotion =
+  const runDemotion = String(
     isSilentRevert ||
-    RED_CONCLUSIONS.has(conclusion) ||
-    (conclusion === "success" && runAttempt >= 2);
+      RED_CONCLUSIONS.has(conclusion) ||
+      (conclusion === "success" && runAttempt >= 2),
+  );
 
   return {
     ...BASE_RESULT,
-    verify: runDemotion ? "true" : "false",
-    "run-demotion": runDemotion ? "true" : "false",
-    "run-close-cleared": "false",
+    verify: runDemotion,
+    "run-demotion": runDemotion,
     "trusted-path": isSilentRevert
       ? ".github/workflows/post-merge-detect-silent-revert.yml"
       : ".github/workflows/pr-require-checks.yml",

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # shared fixtures and helpers read by morning-brief-{a,b,c}.test.sh
+# shellcheck disable=SC2034 # outside-limit: only the test files that source this file read these fixtures
 
 set -uo pipefail
 unset GITHUB_ACTIONS "${!GHX_@}"
@@ -24,7 +24,7 @@ if ! have_gnu_date && ! have_bsd_date; then
   exit 0
 fi
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 mkdir -p "$TMP/no-network"
 printf '#!/usr/bin/env bash\necho "gh: Not Found (HTTP 404)" >&2\nexit 1\n' >"$TMP/no-network/gh"
 chmod +x "$TMP/no-network/gh"
@@ -351,7 +351,8 @@ cat >"$TMP/touch.json" <<'EOF'
 ]}}}]}
 EOF
 
-rest_key() { printf '%s' "$1" | sed -E 's/[^A-Za-z0-9._-]/_/g'; }
+rest_key() { printf '%s' "${1//[^A-Za-z0-9._-]/_}"; }
+rest_file() { printf '%s/%s.json' "$REST" "$(rest_key "$R/$1")"; }
 rest_comment() { jq --arg body "$1" 'map(.body = $body)' "$SCRIPT_DIR/fixtures/rest-issue-comments.json"; }
 
 cost_brief() {
@@ -403,7 +404,7 @@ case "$mode" in
       [[ "$a" == repos/* || "$a" == orgs/* || "$a" == enterprises/* || "$a" == users/* ]] && path="$a"
     done
     [[ -n "$path" ]] || blocked
-    key="$(printf '%s' "$path" | sed -E 's/[^A-Za-z0-9._-]/_/g')"
+    key="${path//[^A-Za-z0-9._-]/_}"
     f="${MB_GH_FIXTURES:?MB_GH_FIXTURES not set}/$key.json"
     if [[ -f "$f" ]]; then
       cat "$f"
@@ -418,7 +419,7 @@ case "$mode" in
     exit 1
     ;;
   gql)
-    san() { printf '%s' "$1" | sed -E 's/[^A-Za-z0-9._-]/_/g'; }
+    san() { printf '%s' "${1//[^A-Za-z0-9._-]/_}"; }
     serve() {
       local f="${MB_GH_FIXTURES:?MB_GH_FIXTURES not set}/$1.json"
       [[ -n "${MB_GH_LOG:-}" ]] && printf '%s\n' "$1" >>"$MB_GH_LOG"
@@ -562,95 +563,95 @@ mb_init_rest_fixtures() {
   REST="$TMP/rest"
   mkdir -p "$REST"
   R="repos/$FIXTURE_REPO"
-  cat >"$REST/$(rest_key "$R/labels?per_page=100").json" <<'EOF'
+  cat >"$(rest_file "labels?per_page=100")" <<'EOF'
 [{"name": "status: ready"}, {"name": "needs-human"}, {"name": "needs-owner-decision"}]
 EOF
-  cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100&labels=status%3A%20ready").json" <<'EOF'
+  cat >"$(rest_file "issues?state=open&per_page=100&labels=status%3A%20ready")" <<'EOF'
 [{"number": 1, "title": "a"}, {"number": 2, "title": "b"}, {"number": 3, "title": "pr", "pull_request": {"url": "x"}}]
 EOF
-  cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-human").json" <<'EOF'
+  cat >"$(rest_file "issues?state=open&per_page=100&labels=needs-human")" <<'EOF'
 [{"number": 4, "title": "c"}]
 EOF
-  cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100&labels=needs-owner-decision").json" <<'EOF'
+  cat >"$(rest_file "issues?state=open&per_page=100&labels=needs-owner-decision")" <<'EOF'
 [{"number": 42, "title": "pick a store", "html_url": "http://x/i/42", "body": "Options weighed."}]
 EOF
-  rest_comment "RECOMMENDED: option B." >"$REST/$(rest_key "$R/issues/42/comments?per_page=100").json"
-  cat >"$REST/$(rest_key "$R/pulls?state=open&per_page=100").json" <<'EOF'
+  rest_comment "RECOMMENDED: option B." >"$(rest_file "issues/42/comments?per_page=100")"
+  cat >"$(rest_file "pulls?state=open&per_page=100")" <<'EOF'
 [{"number": 9, "title": "blocked one"}, {"number": 8, "title": "draft one"}, {"number": 7, "title": "clean one"}]
 EOF
-  cat >"$REST/$(rest_key "$R/pulls/7").json" <<'EOF'
+  cat >"$(rest_file "pulls/7")" <<'EOF'
 {"number": 7, "title": "clean one", "html_url": "http://x/7", "draft": false, "mergeable": true, "mergeable_state": "clean",
  "base": {"ref": "release/1.x"}, "head": {"sha": "7777777777777777777777777777777777777777"}}
 EOF
-  cat >"$REST/$(rest_key "$R/compare/release%2F1.x...7777777777777777777777777777777777777777?per_page=1").json" <<'EOF'
+  cat >"$(rest_file "compare/release%2F1.x...7777777777777777777777777777777777777777?per_page=1")" <<'EOF'
 {"status": "diverged", "ahead_by": 1, "behind_by": 2}
 EOF
-  cat >"$REST/$(rest_key "$R/pulls/8").json" <<'EOF'
+  cat >"$(rest_file "pulls/8")" <<'EOF'
 {"number": 8, "title": "draft one", "html_url": "http://x/8", "draft": true, "mergeable": true, "mergeable_state": "clean"}
 EOF
-  cat >"$REST/$(rest_key "$R/pulls/9").json" <<'EOF'
+  cat >"$(rest_file "pulls/9")" <<'EOF'
 {"number": 9, "title": "blocked one", "html_url": "http://x/9", "draft": false, "mergeable": true, "mergeable_state": "blocked"}
 EOF
-  cat >"$REST/$(rest_key "$R/issues?state=open&per_page=100").json" <<'EOF'
+  cat >"$(rest_file "issues?state=open&per_page=100")" <<'EOF'
 [{"number": 49, "title": "Track work-loop loop-lane telemetry", "body": "<!-- harness-ops:lane-telemetry marker=work-loop -->\nPer-lane tracking.", "labels": [{"name": "recurring"}]},
  {"number": 51, "title": "unrelated", "body": "", "labels": []},
  {"number": 50, "title": "Track loop-lane telemetry across running lanes", "body": "<!-- harness-ops:lane-telemetry -->\nRunning per-lane status.", "labels": [{"name": "recurring"}]},
  {"number": 52, "title": "Track loop-lane telemetry (PR)", "body": "<!-- harness-ops:lane-telemetry -->", "labels": [{"name": "recurring"}], "pull_request": {"url": "x"}}]
 EOF
   rest_comment $'<!-- harness-ops:lane-telemetry marker=lane:babysit -->\n- lane: babysit\n- last-cycle: 2026-07-20T06:30Z\n- flags: none' \
-    >"$REST/$(rest_key "$R/issues/50/comments?per_page=100").json"
-  cat >"$REST/$(rest_key "$R/actions/workflows?per_page=100").json" <<'EOF'
+    >"$(rest_file "issues/50/comments?per_page=100")"
+  cat >"$(rest_file "actions/workflows?per_page=100")" <<'EOF'
 {"total_count": 4, "workflows": [{"path": ".github/workflows/intake-triage.yml"}, {"path": ".github/workflows/ci.yml"}, {"path": ".github/workflows/pr-unblock.yml"}, {"path": ".github/workflows/pr-review-main.yml"}]}
 EOF
-  cat >"$REST/$(rest_key "$R/actions/workflows/pr-review-main.yml/runs?created=>=2026-07-13&per_page=100").json" <<'EOF'
+  cat >"$(rest_file "actions/workflows/pr-review-main.yml/runs?created=>=2026-07-13&per_page=100")" <<'EOF'
 {"total_count": 2, "workflow_runs": [{"id": 99, "html_url": "http://x/runs/99", "event": "push", "display_title": "main", "head_sha": "p1", "status": "completed", "conclusion": "success", "created_at": "2026-07-19T00:00:00Z"}]}
 EOF
   printf '%s\n' '{"total_count": 1, "workflow_runs": []}' \
-    >"$REST/$(rest_key "$R/actions/workflows/pr-review-main.yml/runs?created=2026-07-18&per_page=100").json"
+    >"$(rest_file "actions/workflows/pr-review-main.yml/runs?created=2026-07-18&per_page=100")"
   for d in 13 14 15 16 17 20; do
     printf '%s\n' '{"total_count": 0, "workflow_runs": []}' \
-      >"$REST/$(rest_key "$R/actions/workflows/pr-review-main.yml/runs?created=2026-07-$d&per_page=100").json"
+      >"$(rest_file "actions/workflows/pr-review-main.yml/runs?created=2026-07-$d&per_page=100")"
   done
-  cat >"$REST/$(rest_key "$R/actions/workflows/pr-review-main.yml/runs?created=2026-07-19&per_page=100").json" <<'EOF'
+  cat >"$(rest_file "actions/workflows/pr-review-main.yml/runs?created=2026-07-19&per_page=100")" <<'EOF'
 {"total_count": 2, "workflow_runs": [{"id": 99, "html_url": "http://x/runs/99", "event": "push", "display_title": "main", "head_sha": "p1", "status": "completed", "conclusion": "success", "created_at": "2026-07-19T00:00:00Z"}, {"id": 98, "html_url": "http://x/runs/98", "event": "push", "display_title": "main", "head_sha": "p0", "status": "completed", "conclusion": "success", "created_at": "2026-07-19T00:00:00Z"}]}
 EOF
-  cat >"$REST/$(rest_key "$R/actions/runs/98/jobs?per_page=100").json" <<'EOF'
+  cat >"$(rest_file "actions/runs/98/jobs?per_page=100")" <<'EOF'
 {"total_count": 0, "jobs": []}
 EOF
-  cat >"$REST/$(rest_key "$R/actions/runs/99/jobs?per_page=100").json" <<'EOF'
+  cat >"$(rest_file "actions/runs/99/jobs?per_page=100")" <<'EOF'
 {"total_count": 1, "jobs": [{"id": 990, "name": "Review Handoffs"}]}
 EOF
-  cat >"$REST/$(rest_key "$R/check-runs/990/annotations?per_page=100").json" <<'EOF'
+  cat >"$(rest_file "check-runs/990/annotations?per_page=100")" <<'EOF'
 []
 EOF
-  cat >"$REST/$(rest_key "$R/actions/workflows/pr-unblock.yml/runs?created=>=2026-07-13&per_page=100").json" <<'EOF'
+  cat >"$(rest_file "actions/workflows/pr-unblock.yml/runs?created=>=2026-07-13&per_page=100")" <<'EOF'
 {"total_count": 1, "workflow_runs": [{"id": 88, "html_url": "http://x/runs/88", "event": "pull_request", "display_title": "PR R", "head_sha": "r1", "status": "completed", "conclusion": "success", "created_at": "2026-07-19T00:00:00Z"}]}
 EOF
-  cat >"$REST/$(rest_key "$R/actions/runs/88/jobs?per_page=100").json" <<'EOF'
+  cat >"$(rest_file "actions/runs/88/jobs?per_page=100")" <<'EOF'
 {"total_count": 2, "jobs": [{"id": 881, "name": "Publish Feedback / Run"}, {"id": 880, "name": "Resolve Conflicts / Run"}]}
 EOF
-  cat >"$REST/$(rest_key "$R/check-runs/881/annotations?per_page=100").json" <<'EOF'
+  cat >"$(rest_file "check-runs/881/annotations?per_page=100")" <<'EOF'
 []
 EOF
-  cat >"$REST/$(rest_key "$R/check-runs/880/annotations?per_page=100").json" <<'EOF'
+  cat >"$(rest_file "check-runs/880/annotations?per_page=100")" <<'EOF'
 [{"message": "pr-unblock completed. lane-outcome {\"v\":1,\"lane\":\"resolve-conflicts\",\"outcome\":\"success\",\"credential\":{\"secret\":\"CLAUDE_CODE_OAUTH_TOKEN\",\"kind\":\"oauth-token\"},\"turns\":7,\"maxTurns\":40,\"models\":[\"claude-sonnet-5\"]} Findings (if any) are in the PR comments."}]
 EOF
-  cat >"$REST/$(rest_key "$R/actions/workflows/intake-triage.yml/runs?created=>=2026-07-13&per_page=100").json" <<'EOF'
+  cat >"$(rest_file "actions/workflows/intake-triage.yml/runs?created=>=2026-07-13&per_page=100")" <<'EOF'
 {"total_count": 1, "workflow_runs": [{"id": 77, "html_url": "http://x/runs/77", "event": "issues", "display_title": "Issue R", "head_sha": "m1", "status": "completed", "conclusion": "failure", "created_at": "2026-07-19T00:00:00Z"}]}
 EOF
-  cat >"$REST/$(rest_key "$R/actions/runs/77/jobs?per_page=100").json" <<'EOF'
+  cat >"$(rest_file "actions/runs/77/jobs?per_page=100")" <<'EOF'
 {"total_count": 1, "jobs": [{"id": 770}]}
 EOF
-  cat >"$REST/$(rest_key "$R/check-runs/770/annotations?per_page=100").json" <<'EOF'
+  cat >"$(rest_file "check-runs/770/annotations?per_page=100")" <<'EOF'
 [{"message": "Process completed with exit code 1."}, {"message": "intake-triage exited with: failure. lane-outcome {\"v\":1,\"lane\":\"intake-triage\",\"outcome\":\"failure\",\"credential\":{\"secret\":\"CLAUDE_CODE_OAUTH_TOKEN\",\"kind\":\"oauth-token\"},\"class\":\"rate-limit\"}"}]
 EOF
   printf 'jobs:\n  t:\n    steps:\n      - uses: anthropics/claude-code-action@v1\n' \
-    >"$REST/$(rest_key "$R/contents/.github/workflows/intake-triage.yml").json"
+    >"$(rest_file "contents/.github/workflows/intake-triage.yml")"
   printf 'jobs:\n  t:\n    steps:\n      - uses: "anthropics/claude-code-action@v1"\n' \
-    >"$REST/$(rest_key "$R/contents/.github/workflows/pr-review-main.yml").json"
+    >"$(rest_file "contents/.github/workflows/pr-review-main.yml")"
   printf 'jobs:\n  t:\n    steps:\n      - uses: anthropics/claude-code-base-action@0123abc\n' \
-    >"$REST/$(rest_key "$R/contents/.github/workflows/pr-unblock.yml").json"
-  printf 'jobs:\n  t:\n    steps:\n      - run: make test\n' >"$REST/$(rest_key "$R/contents/.github/workflows/ci.yml").json"
+    >"$(rest_file "contents/.github/workflows/pr-unblock.yml")"
+  printf 'jobs:\n  t:\n    steps:\n      - run: make test\n' >"$(rest_file "contents/.github/workflows/ci.yml")"
 }
 
 mb_init_cost_alert_fixtures() {

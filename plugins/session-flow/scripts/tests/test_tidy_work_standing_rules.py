@@ -1,5 +1,4 @@
-"""Contract tests for tidy_work.py's standing-rules files: one leaves with its chain's archive,
-and one whose chain has no handoff file on disk is an archive item kept until that archive goes."""
+# test-scope: plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/tidy_work*.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/convention_home.py plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/transcript_values.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/claude_projects.py
 
 from __future__ import annotations
 
@@ -43,7 +42,7 @@ def test_a_standing_rules_file_leaves_with_its_chain_archive(env):
     assert "standing-rules" not in items
     assert ROOT3 not in items or items[ROOT3]["kind"] == "handoff"
     assert items[archive.name]["kind"] == "archive"
-    result = clean(env, "--apply", *links(env[0], STATE))
+    result = clean(env, "--apply")
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"removed: {standing.as_posix()}" in result.stdout
     assert not archive.exists()

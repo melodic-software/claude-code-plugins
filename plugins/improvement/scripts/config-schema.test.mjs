@@ -40,6 +40,36 @@ function makeProject() {
   };
 }
 
+const readProjectLayers = (project, overrides = {}) =>
+  readLayers({ plugin: "improvement", projectRoot: project.dir, schema, ...overrides });
+
+const resolveProject = (project, overrides = {}) =>
+  resolve({ plugin: "improvement", projectRoot: project.dir, schema, defaults: DEFAULTS, ...overrides });
+
+function resolveClean(project, overrides) {
+  const resolved = resolveProject(project, overrides);
+  assert.deepEqual(resolved.layers.flatMap((layer) => layer.errors), []);
+  return resolved;
+}
+
+const HAS_CHECK_JSONSCHEMA = spawnSync("check-jsonschema", ["--version"], { encoding: "utf8" }).status === 0;
+
+function withSchemaChecker(t, fn) {
+  const skip = HAS_CHECK_JSONSCHEMA ? false : "check-jsonschema is not installed";
+  return t.test("check-jsonschema cases", { skip }, () => {
+    const tmp = mkdtempSync(join(tmpdir(), "improvement-jsonschema-"));
+    try {
+      fn((name, obj) => {
+        const p = join(tmp, `${name}.json`);
+        writeFileSync(p, JSON.stringify(obj), "utf8");
+        return spawnSync("check-jsonschema", ["--schemafile", SCHEMA_PATH, p], { encoding: "utf8" });
+      });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+}
+
 test("schema defines optional find_dismissal_breaker_percent with bounds and default", () => {
   assert.equal(schema.additionalProperties, false);
   assert.equal(schema.required, undefined);
@@ -58,13 +88,7 @@ test("schema defines optional find_dismissal_breaker_percent with bounds and def
 test("zero-config and configs without find_dismissal_breaker_percent validate cleanly and preserve defaults", () => {
   const project = makeProject();
   try {
-    const empty = resolve({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      defaults: DEFAULTS,
-    });
-    assert.deepEqual(empty.layers.flatMap((layer) => layer.errors), []);
+    const empty = resolveClean(project);
     assert.equal(empty.values.find_dismissal_breaker_percent, 15);
     assert.equal(empty.provenance.find_dismissal_breaker_percent, "defaults");
 
@@ -75,13 +99,7 @@ test("zero-config and configs without find_dismissal_breaker_percent validate cl
         "find_suppress_dismissed: true",
       ].join("\n") + "\n",
     );
-    const legacy = resolve({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      defaults: DEFAULTS,
-    });
-    assert.deepEqual(legacy.layers.flatMap((layer) => layer.errors), []);
+    const legacy = resolveClean(project);
     assert.equal(legacy.values.churn_window, "60 days ago");
     assert.equal(legacy.provenance.churn_window, "team");
     assert.equal(legacy.values.find_dismissal_breaker_percent, 15);
@@ -94,44 +112,17 @@ test("zero-config and configs without find_dismissal_breaker_percent validate cl
 test("valid values for find_dismissal_breaker_percent resolve with layer provenance across all four layers", () => {
   const project = makeProject();
   try {
-    const fromUser = resolve({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      defaults: DEFAULTS,
-      userConfig: {
-        find_dismissal_breaker_percent: "5",
-      },
-    });
-    assert.deepEqual(fromUser.layers.flatMap((layer) => layer.errors), []);
+    const fromUser = resolveClean(project, { userConfig: { find_dismissal_breaker_percent: "5" } });
     assert.equal(fromUser.values.find_dismissal_breaker_percent, 5);
     assert.equal(fromUser.provenance.find_dismissal_breaker_percent, "userConfig");
 
     project.writeTeam("find_dismissal_breaker_percent: 100\n");
-    const fromTeam = resolve({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      defaults: DEFAULTS,
-      userConfig: {
-        find_dismissal_breaker_percent: "20",
-      },
-    });
-    assert.deepEqual(fromTeam.layers.flatMap((layer) => layer.errors), []);
+    const fromTeam = resolveClean(project, { userConfig: { find_dismissal_breaker_percent: "20" } });
     assert.equal(fromTeam.values.find_dismissal_breaker_percent, 100);
     assert.equal(fromTeam.provenance.find_dismissal_breaker_percent, "team");
 
     project.writeLocal("find_dismissal_breaker_percent: 25\n");
-    const fromLocal = resolve({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      defaults: DEFAULTS,
-      userConfig: {
-        find_dismissal_breaker_percent: "20",
-      },
-    });
-    assert.deepEqual(fromLocal.layers.flatMap((layer) => layer.errors), []);
+    const fromLocal = resolveClean(project, { userConfig: { find_dismissal_breaker_percent: "20" } });
     assert.equal(fromLocal.values.find_dismissal_breaker_percent, 25);
     assert.equal(fromLocal.provenance.find_dismissal_breaker_percent, "local");
   } finally {
@@ -155,33 +146,17 @@ test("out-of-range, non-integer, and unknown keys are rejected by the schema", (
 
     for (const [label, yaml, expectedKey, pattern] of invalidCases) {
       project.writeTeam(yaml);
-      const { layers } = readLayers({
-        plugin: "improvement",
-        projectRoot: project.dir,
-        schema,
-      });
+      const { layers } = readProjectLayers(project);
       const team = layers.find((layer) => layer.name === "team");
       assert.ok(team.errors.length > 0, `${label}: expected schema error`);
       assert.ok(team.error_keys.includes(expectedKey), `${label}: expected error key ${expectedKey}, got ${JSON.stringify(team.error_keys)}`);
       assert.match(team.errors[0], pattern, label);
 
-      const resolved = resolve({
-        plugin: "improvement",
-        projectRoot: project.dir,
-        schema,
-        defaults: DEFAULTS,
-      });
+      const resolved = resolveProject(project);
       assert.equal(resolved.values.find_dismissal_breaker_percent, 15, `${label}: falls back to default find_dismissal_breaker_percent`);
     }
 
-    const badUser = readLayers({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      userConfig: {
-        find_dismissal_breaker_percent: "2",
-      },
-    });
+    const badUser = readProjectLayers(project, { userConfig: { find_dismissal_breaker_percent: "2" } });
     const userLayer = badUser.layers.find((layer) => layer.name === "userConfig");
     assert.deepEqual(userLayer.error_keys, ["find_dismissal_breaker_percent"]);
   } finally {
@@ -210,7 +185,7 @@ test("plugin.json userConfig keys stay aligned with improvement.schema.json boun
   }
 });
 
-test("schema validates shared_owners and topology_boundaries and rejects malformed owner/repo or escaping manifest_path", () => {
+test("schema validates shared_owners and topology_boundaries and rejects malformed owner/repo or escaping manifest_path", async (t) => {
   assert.ok(Object.hasOwn(schema.properties, "shared_owners"));
   assert.ok(Object.hasOwn(schema.properties, "topology_boundaries"));
 
@@ -234,35 +209,19 @@ test("schema validates shared_owners and topology_boundaries and rejects malform
         '      reason: "Keep public and private boundaries separate."',
       ].join("\n") + "\n",
     );
-    const resolved = resolve({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      defaults: DEFAULTS,
-    });
-    assert.deepEqual(resolved.layers.flatMap((layer) => layer.errors), []);
+    const resolved = resolveClean(project);
     assert.equal(resolved.values.shared_owners.shared_ci, "example-org/shared-ci");
     assert.equal(resolved.values.shared_owners.standards_sync.manifest_path, "manifests/sync.yaml");
     assert.equal(resolved.values.topology_boundaries.do_not_merge.length, 1);
 
     project.writeTeam("shared_owners:\n  unknown_role: example-org/repo\n");
-    const badRole = readLayers({ plugin: "improvement", projectRoot: project.dir, schema });
+    const badRole = readProjectLayers(project);
     assert.ok(badRole.layers.find((l) => l.name === "team").errors.length > 0);
   } finally {
     project.cleanup();
   }
 
-  const probe = spawnSync("check-jsonschema", ["--version"], { encoding: "utf8" });
-  if (probe.status !== 0) return;
-
-  const tmp = mkdtempSync(join(tmpdir(), "improvement-jsonschema-"));
-  try {
-    const checkDoc = (name, obj) => {
-      const p = join(tmp, `${name}.json`);
-      writeFileSync(p, JSON.stringify(obj), "utf8");
-      return spawnSync("check-jsonschema", ["--schemafile", SCHEMA_PATH, p], { encoding: "utf8" });
-    };
-
+  await withSchemaChecker(t, (checkDoc) => {
     assert.equal(checkDoc("zero-config", {}).status, 0, "empty object is valid");
     assert.equal(
       checkDoc("valid-full", {
@@ -308,9 +267,7 @@ test("schema validates shared_owners and topology_boundaries and rejects malform
       0,
       "do_not_merge with fewer than 2 repos is rejected",
     );
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
+  });
 });
 
 test("cross-repo-topology context defines 2+-repo gate, standards_repository fallback, opt-out precedence, 7 fail-closed veto gates, and human_gated routing", () => {
@@ -330,16 +287,10 @@ test("cross-repo-topology context defines 2+-repo gate, standards_repository fal
   assert.ok(findSkill.includes("context/cross-repo-topology.md"));
 });
 
-test("standards_sync opt-out forms clear inherited team repo and topology_boundaries.do_not_merge unions across team and local layers", () => {
+test("standards_sync opt-out forms clear inherited team repo and topology_boundaries.do_not_merge unions across team and local layers", async (t) => {
   const project = makeProject();
   try {
-    const absent = resolve({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      defaults: DEFAULTS,
-    });
-    assert.deepEqual(absent.layers.flatMap((l) => l.errors), []);
+    const absent = resolveClean(project);
     assert.equal(absent.values.shared_owners, undefined);
 
     project.writeTeam(
@@ -359,39 +310,21 @@ test("standards_sync opt-out forms clear inherited team repo and topology_bounda
     );
 
     project.writeLocal("shared_owners:\n  standards_sync: null\n");
-    const optedNull = resolve({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      defaults: DEFAULTS,
-    });
-    assert.deepEqual(optedNull.layers.flatMap((l) => l.errors), []);
+    const optedNull = resolveClean(project);
     assert.equal(optedNull.values.shared_owners.standards_sync, null);
     assert.equal(optedNull.provenance["shared_owners.standards_sync"], "local");
     assert.equal(optedNull.provenance["shared_owners.standards_sync.repo"], undefined);
     assert.equal(optedNull.values.shared_owners.shared_ci, "example-org/shared-ci");
 
     project.writeLocal("shared_owners:\n  standards_sync:\n");
-    const optedEmptyBody = resolve({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      defaults: DEFAULTS,
-    });
-    assert.deepEqual(optedEmptyBody.layers.flatMap((l) => l.errors), []);
+    const optedEmptyBody = resolveClean(project);
     assert.equal(optedEmptyBody.values.shared_owners.standards_sync, null);
     assert.equal(optedEmptyBody.provenance["shared_owners.standards_sync"], "local");
     assert.equal(optedEmptyBody.provenance["shared_owners.standards_sync.repo"], undefined);
 
     const emptyObjProject = makeProject();
     try {
-      const optedEmptyObject = resolve({
-        plugin: "improvement",
-        projectRoot: emptyObjProject.dir,
-        schema,
-        defaults: { ...DEFAULTS, shared_owners: { standards_sync: {} } },
-      });
-      assert.deepEqual(optedEmptyObject.layers.flatMap((l) => l.errors), []);
+      const optedEmptyObject = resolveClean(emptyObjProject, { defaults: { ...DEFAULTS, shared_owners: { standards_sync: {} } } });
       assert.deepEqual(optedEmptyObject.values.shared_owners.standards_sync, {});
       assert.equal(optedEmptyObject.provenance["shared_owners.standards_sync"], "defaults");
       assert.equal(optedEmptyObject.provenance["shared_owners.standards_sync.repo"], undefined);
@@ -412,13 +345,7 @@ test("standards_sync opt-out forms clear inherited team repo and topology_bounda
         '      reason: "local boundary"',
       ].join("\n") + "\n",
     );
-    const optedOutAndUnioned = resolve({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      defaults: DEFAULTS,
-    });
-    assert.deepEqual(optedOutAndUnioned.layers.flatMap((l) => l.errors), []);
+    const optedOutAndUnioned = resolveClean(project);
     assert.equal(optedOutAndUnioned.values.shared_owners.standards_sync.repo, null);
     assert.equal(optedOutAndUnioned.provenance["shared_owners.standards_sync.repo"], "local");
     assert.deepEqual(optedOutAndUnioned.values.topology_boundaries.do_not_merge, [
@@ -434,13 +361,7 @@ test("standards_sync opt-out forms clear inherited team repo and topology_bounda
     assert.deepEqual(optedOutAndUnioned.provenance["topology_boundaries.do_not_merge"], ["team", "local"]);
 
     project.writeLocal("topology_boundaries:\n  do_not_merge: []\n");
-    const emptyLocalBoundary = resolve({
-      plugin: "improvement",
-      projectRoot: project.dir,
-      schema,
-      defaults: DEFAULTS,
-    });
-    assert.deepEqual(emptyLocalBoundary.layers.flatMap((l) => l.errors), []);
+    const emptyLocalBoundary = resolveClean(project);
     assert.deepEqual(emptyLocalBoundary.values.topology_boundaries.do_not_merge, [
       {
         repos: ["example-org/public-sdk", "example-org/private-billing"],
@@ -451,22 +372,14 @@ test("standards_sync opt-out forms clear inherited team repo and topology_bounda
     project.cleanup();
   }
 
-  const probe = spawnSync("check-jsonschema", ["--version"], { encoding: "utf8" });
-  if (probe.status !== 0) return;
-
-  const tmp = mkdtempSync(join(tmpdir(), "improvement-optout-"));
-  try {
+  await withSchemaChecker(t, (checkDoc) => {
     for (const [name, value] of [
       ["optout-null", null],
       ["optout-empty", {}],
       ["optout-repo-null", { repo: null }],
     ]) {
-      const p = join(tmp, `${name}.json`);
-      writeFileSync(p, JSON.stringify({ shared_owners: { standards_sync: value } }), "utf8");
-      const res = spawnSync("check-jsonschema", ["--schemafile", SCHEMA_PATH, p], { encoding: "utf8" });
+      const res = checkDoc(name, { shared_owners: { standards_sync: value } });
       assert.equal(res.status, 0, `${name} validates against schema: ${res.stderr}`);
     }
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
+  });
 });

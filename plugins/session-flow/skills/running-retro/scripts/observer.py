@@ -1,25 +1,5 @@
 #!/usr/bin/env python3
-"""One-shot post-session analysis of an ended session's transcript.
-
-Launched detached by arm_observer.py's session-start catch-up for a session
-that has ended. One run, then exit:
-
-  1. DISTILL. Read the transcript once from the byte offset the last run
-     stored to EOF, distill each line to a compact event and append it to a
-     TRANSIENT observations file under the work dir (NOT the durable ledger).
-     The new offset goes to the status file, so an analyzed span is never
-     read again.
-  2. ANALYSIS (optional, --analysis). Fire a headless
-     `claude -p --model <m> --effort <e>` that reads the observations and follows
-     running-retro's checkpoint method, then append its RETURNED findings block
-     to this session's running-retro ledger. The -p run is the sole semantic
-     redaction pass; this script only appends the block it returns and then
-     deletes the transient (unredacted) observations.
-
-Redaction boundary: the distilled observations are transient and machine-local
-and are deleted after the analysis run consumes them; only the -p run's
-already-redacted findings block is written to the durable, portable ledger.
-"""
+"""One-shot post-session analysis of an ended session's transcript."""
 
 from __future__ import annotations
 
@@ -36,14 +16,14 @@ from pathlib import Path
 from shutil import which
 from typing import Any
 
-_PLUGIN_DIR = Path(__file__).resolve().parents[3]
-_PLUGIN_SCRIPTS = str(_PLUGIN_DIR / "scripts")
-if _PLUGIN_SCRIPTS not in sys.path:
-    sys.path.insert(0, _PLUGIN_SCRIPTS)
+if str(_SCRIPTS := Path(__file__).resolve().parents[3] / "scripts") not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
 
-import plugin_paths  # noqa: E402  (plugin-level scripts/plugin_paths.py)
-from claude_cli import permission_prompts_args  # noqa: E402  (plugin-level scripts/claude_cli.py)
-from transcript_reader import decode_line  # noqa: E402  (plugin-level scripts/transcript_reader.py)
+import plugin_paths
+from claude_cli import permission_prompts_args
+from transcript_reader import decode_line
+
+_PLUGIN_DIR = _SCRIPTS.parent
 
 
 def user_config_default(key: str) -> str:
@@ -68,18 +48,6 @@ _ID_TAIL_LEN = 8
 
 
 def _short_id(value: object) -> object:
-    """Bounded tail of an opaque id (an API message id or tool-call id), for
-    cross-event correlation (`mid` grouping, `calls[].id` <-> `results[].id`)
-    without persisting the full verbatim id.
-
-    These ids are high-entropy random strings (e.g. `msg_014Jvov2xG...`,
-    `toolu_01AbCdEf...`), not sequential or guessable, so an 8-char tail is
-    still effectively collision-free within one session's observation stream
-    while cutting the per-id cost roughly 3-4x -- measured against real
-    transcripts (#1497). `None` passes through unchanged
-    (nothing to shorten, and `mid`'s absence must stay distinguishable from a
-    real id -- see summarize_record()'s docstring).
-    """
     if value is None:
         return None
     s = str(value)
@@ -91,31 +59,6 @@ def _bounded(text: str, limit: int) -> tuple[str, bool]:
 
 
 def _preview(value: object, limit: int = _PREVIEW_LIMIT) -> tuple[str, bool]:
-    """Bounded, compact preview of a tool-call input or result value, paired
-    with whether it was cut (see `_bounded`).
-
-    Token-cheap by design, matching this module's other truncated fields (`say`,
-    `human`): never the full value, just enough of it for a headless dependency
-    check (does a later call's input reference an earlier call's result) without
-    paying full transcript token cost.
-
-    A content-block list (a real transcript's `tool_result.content` is a list
-    of blocks about as often as a plain string -- verified against real
-    transcripts) has its `text` blocks joined, so the preview spends its
-    budget on the actual result text rather than JSON-dumping the block
-    wrapper structure (`[{"type":"text","text":...}]`). A dict, or a list with
-    no text blocks (e.g. an image block), falls back to compact JSON so the
-    preview keeps recognizable keys/values (e.g. a `file_path`) instead of
-    Python's `repr` spacing. A MIXED list -- text alongside an image or
-    document block -- keeps only the text and so is reported cut even when it
-    fits the limit: the omitted block could be the one carrying the dependency,
-    and a preview that dropped content is not a complete one.
-
-    The cut flag is what lets the analysis prompt tell "no dependency in this
-    value" from "the dependency may be past the preview" and drop the claim
-    instead of asserting independence it cannot compute -- this module's
-    compute-don't-assert contract.
-    """
     if value is None:
         return "", False
     dropped_blocks = False
@@ -220,48 +163,6 @@ def _summarize_user(msg: dict[str, Any], out: dict[str, Any]) -> None:
 
 
 def summarize_record(rec: dict) -> dict:
-    """Token-cheap distillation of one transcript line into a compact event.
-
-    An external script cannot REASON a retro, but it can strip a multi-MB
-    transcript to a structured event stream the analysis agent consumes without
-    paying full transcript token cost. Text is truncated to bound size; this is
-    NOT redaction -- the observations stay machine-local and are deleted after
-    the analysis run.
-
-    Two fields exist ONLY to let a headless analysis run (which never sees the
-    raw transcript) COMPUTE structural claims instead of asserting them --
-    verified against real transcripts (a message id is always present in the
-    schema; a SINGLE API message frequently spans MULTIPLE transcript records,
-    so grouping by `mid` alone, not by record adjacency, is what makes
-    batching/sequencing computable at all):
-      - `mid`: a bounded correlation key derived from the assistant record's
-        own API message id (see `_short_id`), when the raw record carries one.
-        Tool-use events sharing one `mid` came from the SAME assistant turn
-        (their calls were batched into one API call, however many transcript
-        records that turn spans); events with DIFFERENT `mid`s ran as separate,
-        sequential turns. A MISSING `mid` (the raw record carried no id) is
-        neither -- it makes that pair's ordering uncomputable, and the analysis
-        prompt must drop the claim rather than read the absent key as evidence
-        of sequential execution.
-      - `calls` / `results`: a bounded preview of each tool call's input and
-        each tool result's output, keyed by the call's own bounded id (the
-        result's key is its `tool_use_id`), so a later call's input can be
-        checked against an earlier call's output for a genuine data dependency
-        before a sequential/unbatched pair is flagged as a missed-batching
-        Efficiency finding. `tool_results` (a bare count) is intentionally
-        NOT also emitted -- `len(results)` already carries it, and doubling
-        the count into two fields is dead cost the token-cheap contract can't
-        justify.
-
-    Every bounded field pairs with an out-of-band cut flag when the preview is
-    incomplete -- `cut` on a `calls`/`results` entry, `say_cut`/`human_cut`
-    beside the narration -- so the analysis prompt can tell "the dependency
-    isn't there" from "the dependency may be past the cut". A `results` entry
-    additionally carries `err` when the call FAILED, since a retry after a
-    failure is control-dependent on it while the failed call's own output
-    preview is routinely empty. Each flag is omitted, never set false, when it
-    does not apply.
-    """
     t = rec.get("type")
     out: dict = {"t": t, "ts": rec.get("timestamp")}
     if t == "assistant":
@@ -286,7 +187,7 @@ def read_status(work_dir: Path, session_id: str) -> dict:
         prev = json.loads(
             (work_dir / f"status-{session_id}.json").read_text(encoding="utf-8")
         )
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
         return {}
     if not isinstance(prev, dict) or prev.get("target_session") != session_id:
         return {}
@@ -313,7 +214,7 @@ def find_session_ledger(ledger_dir: Path, session_id: str) -> Path | None:
     pattern = re.compile(rf"^session_id:\s*{re.escape(session_id)}\s*$", re.MULTILINE)
     for path in sorted(ledger_dir.glob("*-running-retro-*.md")):
         try:
-            head = path.read_text(encoding="utf-8")[:400]
+            head = path.read_text(encoding="utf-8", errors="replace")[:400]
         except OSError:
             continue
         if pattern.search(head):
@@ -356,15 +257,6 @@ class Observer:
             pass
 
     def acquire_lock(self) -> bool:
-        """One observer per session id. Returns False if another is live.
-
-        Atomic create-or-fail via `O_CREAT | O_EXCL` — no exists-check-then-write
-        window, so two observers racing for the same session cannot both win.
-        A stale lock (dead pid, or an unreadable one older than the analysis
-        timeout plus a margin) is removed and the create retried, so a crash does
-        not permanently block the session; only one racer can win the retry
-        because it is the same atomic create.
-        """
         for _ in range(2):
             try:
                 fd = os.open(
@@ -393,16 +285,6 @@ class Observer:
         return False
 
     def _lock_is_stale(self) -> bool:
-        """A held lock is stale only on positive evidence, never on partial reads.
-
-        The winner OWNS the lock the instant its `O_EXCL` create succeeds; it then
-        writes the JSON body. A loser that reads the file in that window sees empty
-        or partial content -- which must be treated as LIVE (the loser backs off),
-        not stale, or two observers could both proceed. A lock with a pid is stale
-        when that pid is dead; one without is reclaimed only once the FILE ITSELF
-        is older than any run could last, which a just-created mid-write lock
-        never is.
-        """
         try:
             mtime_age = time.time() - self.lock_path.stat().st_mtime
         except OSError:
@@ -444,18 +326,12 @@ class Observer:
             else:
                 failed = status.get("failed_attempts", 0) + 1
                 update = {"state": "retained", "failed_attempts": failed}
-            self._write_status(update, merge=True)
+            self._write_status(update)
             return 0
         finally:
             self.release_lock()
 
     def _distill(self) -> bool:
-        """Distill the transcript from the stored offset to EOF, once.
-
-        The session has ended, so a last line without its newline is as complete
-        as it will get and is decoded like the rest. Returns whether any new
-        record was read.
-        """
         offset = stored_offset(read_status(self.work_dir, self.session_id))
         try:
             if self.transcript.stat().st_size < offset:
@@ -486,23 +362,11 @@ class Observer:
                 "lines_observed": lines,
                 "parse_errors": line_stats.get("bad_lines", 0),
                 **({"state": "collected", "failed_attempts": 0} if lines else {}),
-            },
-            merge=True,
+            }
         )
         return lines > 0
 
     def _ensure_memory_root_ignored(self) -> bool:
-        """Self-ignore the resolved memory root; return whether it is safe to write.
-
-        The memory-tier self-ignore guard: the memory root
-        (default `.work`, the parent of `running-retros/`) must contain a
-        `.gitignore` with a bare `*` so the memory-tier output is never committed.
-        Returns True only when that is guaranteed. Returns False -- and the caller
-        must NOT write -- when the memory root is a repo root (its `.gitignore`
-        would be the consumer's, which no plugin may touch) or the guard cannot be
-        established, so autonomous ledgers never land as untracked committable
-        files under the repo.
-        """
         memory_root = self.ledger_dir.parent
         if plugin_paths.is_repo_root(memory_root):
             self.log(
@@ -526,10 +390,9 @@ class Observer:
             return False
         return True
 
-    def _write_status(self, status: dict, merge: bool = False) -> None:
+    def _write_status(self, status: dict) -> None:
         try:
-            if merge:
-                status = {**read_status(self.work_dir, self.session_id), **status}
+            status = {**read_status(self.work_dir, self.session_id), **status}
             if self.analysis_runs:
                 status["analysis_runs"] = self.analysis_runs
             self.status_path.write_text(json.dumps(status, indent=2), encoding="utf-8")
@@ -537,20 +400,6 @@ class Observer:
             pass
 
     def _run_analysis(self) -> bool:
-        """Headless `claude -p` over the observations, appended to the ledger.
-
-        Reuses running-retro's checkpoint method (pointed at by absolute path, not
-        duplicated). The -p run performs the sole semantic redaction pass; this
-        script appends only the block it returns. Returns True only when the
-        observations were CONSUMED (a successful run, or nothing to keep), so the
-        caller may delete them; False whenever they should be RETAINED (session
-        below `min_lines`, analysis unavailable, or failed).
-
-        The size gate applies only to a session with no ledger yet: until a run
-        writes one, nothing deletes the observations, so their line count is
-        every line the session has had. A follow-up to an analyzed session is
-        always analyzed, however short.
-        """
         if not self.obs_path.exists() or self.obs_path.stat().st_size == 0:
             self.log("no observations captured; skipping analysis")
             return True
@@ -612,7 +461,7 @@ class Observer:
         if os.name == "nt":
             run_kwargs["creationflags"] = CREATE_NO_WINDOW
         try:
-            proc = subprocess.run(  # noqa: S603 -- trusted resolved claude binary and internal flags
+            proc = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 cmd,
                 input=prompt,
                 capture_output=True,
@@ -648,8 +497,6 @@ class Observer:
         return self._append_ledger(findings)
 
     def _record_usage(self, stdout: str) -> None:
-        """Store the run's own reported token usage, duration and cost, failed
-        runs included, so observer spend is measurable per session."""
         data = _json_object(stdout)
         usage = data.get("usage")
         record: dict = {}
@@ -660,15 +507,12 @@ class Observer:
                 record[key] = data[key]
         if not record:
             return
-        record["model"] = self.model
-        record["effort"] = self.effort
-        record["capped"] = False
+        record |= {"model": self.model, "effort": self.effort, "capped": False}
+        record["model_ids"] = sorted(data.get("modelUsage") or {})
         self._add_analysis_run(record)
         self.log(f"analysis usage: {json.dumps(record, separators=(',', ':'))}")
 
     def _add_analysis_run(self, record: dict) -> None:
-        """Append one run or skip to `analysis_runs`, which every later status
-        write carries, so no run's record is lost to a later run's status write."""
         self.analysis_runs.append(
             {
                 "at": now_iso(),
@@ -678,18 +522,9 @@ class Observer:
                 **record,
             }
         )
-        self._write_status({"target_session": self.session_id}, merge=True)
+        self._write_status({"target_session": self.session_id})
 
     def _append_ledger(self, findings: str) -> bool:
-        """Append the returned findings to this session's single ledger file.
-
-        Discovery rule mirrors running-retro's: locate this session's ledger by
-        matching session_id in frontmatter; create it on first write. A mechanical
-        shape-marker redaction sweep runs here as the second hop (defense in depth
-        over the -p run's semantic pass) exactly as running-retro's ledger write
-        mandates -- this is the durable, portable output. Returns True when the
-        ledger was written, False when the write was refused (unsafe memory root).
-        """
         if not self._ensure_memory_root_ignored():
             self.log("memory root unsafe; retaining observations, no ledger written")
             return False
@@ -715,9 +550,8 @@ class Observer:
         return True
 
     def _stamp_plugin_usage(self, ledger: Path) -> None:
-        """Best effort: the findings are on disk whatever this does."""
         try:
-            run = subprocess.run(  # noqa: S603 -- trusted sys.executable + sibling script
+            run = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 [
                     sys.executable,
                     str(Path(__file__).with_name("stamp_plugin_usage.py")),
@@ -747,14 +581,12 @@ def _pid_alive(pid: int) -> bool:
         return False
     if os.name == "nt":
         tasklist = which("tasklist") or "tasklist"
-        out = subprocess.run(  # noqa: S603 -- resolved tasklist with integer pid
+        out = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [tasklist, "/FI", f"PID eq {pid}", "/NH"], capture_output=True
         )
         return str(pid).encode("ascii") in out.stdout
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
     except PermissionError:
         return True
     except OSError:
@@ -852,11 +684,6 @@ def _result_error(stdout: str) -> str:
 
 
 def _incomplete_reason(stdout: str) -> str:
-    """Return why the -p run did not finish cleanly, or "" when it did.
-
-    Non-JSON output, a `terminal_reason` other than completed, a `subtype`
-    other than success, or any permission denial each fail the run.
-    """
     try:
         data = json.loads(stdout)
     except json.JSONDecodeError:

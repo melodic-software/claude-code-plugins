@@ -140,7 +140,7 @@ Every detector script accepts `--show-config` and names the layer each value cam
 runs: `strict` forces the review pass, and `light` and `off` skip the review pass, the refutation pass
 and fix mode's semantic-diff check. They are read by `lib/read-verification.sh` from
 `<home>/attribution.yaml` at the default branch only, never the personal or user-global layer, so a
-branch cannot lower them ([verification level](../../docs/contracts/verification-level/README.md)).
+branch cannot lower them ([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 
 The per-user spend and depth dials, `budgets.*`, `judge_samples` and `accuracy.*`, are also
 `userConfig` options, each named for its key with `.` written `_`. A team file or personal
@@ -215,10 +215,10 @@ a conforming stamped record, plus finding the authoritative source and condensin
 - Not copying while writing, in the current session, belongs to `discipline:point-dont-copy`.
 - Code comments are out of scope in v1; comment-shaped residue belongs to
   `code-tidying:remove-comments audit`.
-- The stamped-record format and the fetch route are owned by the upstream-drift convention. This
-  plugin implements checks against them and carries an operational restatement in
-  `skills/audit/reference/source-fetch.md` as a stamped record citing that convention, because
-  the plugin ships to consumers who do not have that repository.
+- The fetch route is owned by
+  [Reading a page](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/official-docs.md#reading-a-page). This plugin
+  carries an operational restatement in `skills/audit/reference/source-fetch.md`, because it ships
+  to consumers who do not have that repository.
 
 ## Untrusted content
 

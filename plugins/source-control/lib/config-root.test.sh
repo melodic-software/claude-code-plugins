@@ -4,7 +4,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$SCRIPT_DIR/config-root.sh"
-TEST_TMPDIR="$(cd "$(mktemp -d)" && pwd -P)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+TEST_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=../scripts/test-helpers.sh
@@ -56,20 +57,20 @@ assert_eq "a string prefix of HOME that is not an ancestor is not home" non-repo
   "$(classify_as "$HOME_DIR" "$TEST_TMPDIR/users/ali")"
 assert_eq "an empty HOME makes nothing home" repo "$(classify_as "" "$REPO")"
 
-resolved="$(cd "$REPO/sub/dir" && unset CLAUDE_PROJECT_DIR && config_root_resolve)"
+resolved="$(cd "$REPO/sub/dir" && config_root_resolve)"
 same "with CLAUDE_PROJECT_DIR unset the root is the git toplevel of a nested cwd" "$resolved" "$REPO"
 assert_eq "a nested cwd resolves to a repo root" repo \
-  "$(cd "$REPO/sub/dir" && unset CLAUDE_PROJECT_DIR && HOME="$HOME_DIR" config_root_classify)"
+  "$(cd "$REPO/sub/dir" && HOME="$HOME_DIR" config_root_classify)"
 resolved="$(cd "$PLAIN" && CLAUDE_PROJECT_DIR="$REPO" config_root_resolve)"
 same "CLAUDE_PROJECT_DIR wins over the cwd's own repository" "$resolved" "$REPO"
 resolved="$(cd "$PLAIN" && CLAUDE_PROJECT_DIR="$REPO/sub/dir" config_root_resolve)"
 same "a CLAUDE_PROJECT_DIR inside a repo resolves to its git toplevel" "$resolved" "$REPO"
-resolved="$(cd "$PLAIN" && unset CLAUDE_PROJECT_DIR && config_root_resolve)"
+resolved="$(cd "$PLAIN" && config_root_resolve)"
 same "no CLAUDE_PROJECT_DIR and no repository resolves to the start directory" "$resolved" "$PLAIN"
 resolved="$(cd "$REPO" && CLAUDE_PROJECT_DIR="$PLAIN" config_root_resolve)"
 same "a CLAUDE_PROJECT_DIR outside any repo resolves to itself" "$resolved" "$PLAIN"
 assert_eq "no root at all is non-repo" non-repo \
-  "$(cd "$PLAIN" && unset CLAUDE_PROJECT_DIR && HOME="$HOME_DIR" config_root_classify)"
+  "$(cd "$PLAIN" && HOME="$HOME_DIR" config_root_classify)"
 assert_eq "CLAUDE_PROJECT_DIR at HOME classifies as home" home \
   "$(cd "$REPO" && CLAUDE_PROJECT_DIR="$HOME_DIR" HOME="$HOME_DIR" config_root_classify)"
 
@@ -136,9 +137,9 @@ assert_eq "CLI classify with CLAUDE_PROJECT_DIR at HOME: home" home \
 assert_eq "CLI classify with CLAUDE_PROJECT_DIR at a repo: repo" repo \
   "$(CLAUDE_PROJECT_DIR="$REPO" cli classify)"
 same "CLI resolve prints the git toplevel of CLAUDE_PROJECT_DIR" "$(CLAUDE_PROJECT_DIR="$REPO/sub/dir" cli resolve)" "$REPO"
-same "CLI resolve outside a repo prints the start directory" "$(cd "$PLAIN" && unset CLAUDE_PROJECT_DIR && cli resolve)" "$PLAIN"
+same "CLI resolve outside a repo prints the start directory" "$(cd "$PLAIN" && cli resolve)" "$PLAIN"
 assert_eq "CLI classify outside a repo with no root: non-repo" non-repo \
-  "$(cd "$PLAIN" && unset CLAUDE_PROJECT_DIR && cli classify)"
+  "$(cd "$PLAIN" && cli classify)"
 cli same "$REPO" "$REPO/" >/dev/null
 assert_exit "CLI same: equal paths exit 0" 0 "$?"
 bash "$LIB" same "$REPO" "$PLAIN"

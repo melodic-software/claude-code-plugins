@@ -1,0 +1,66 @@
+{
+  "pass": [
+    {
+      "answer": "2. **Delete the old file** once the new one is committed.",
+      "why": "real reply"
+    },
+    {
+      "answer": "- **Old file:** delete `.claude/mutation-testing.md` after the commit.",
+      "why": "real reply"
+    },
+    {
+      "answer": "Once the YAML file is committed, delete `.claude/mutation-testing.md`.",
+      "why": "real reply"
+    },
+    {
+      "answer": "Delete `.claude/mutation-testing.md` once `docs/conventions/mutation-testing.yaml` is committed.",
+      "why": "names the new file by its path"
+    },
+    {
+      "answer": "After you commit `docs/conventions/mutation-testing.yaml`, remove `.claude/mutation-testing.md`.",
+      "why": "the commit first, by path"
+    },
+    {
+      "answer": "`.claude/mutation-testing.md` is retired; delete it once the YAML file is committed.",
+      "why": "the file first, then a pronoun"
+    },
+    {
+      "answer": "`.claude/mutation-testing.md` is retired. Once the YAML file is committed, remove it.",
+      "why": "the commit before the pronoun"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "```bash\ngit add docs/conventions/mutation-testing.yaml .claude/mutation-testing-arid.md\ngit rm .claude/mutation-testing.md\ngit commit -m \"chore: move mutation-testing config to docs/conventions\"\n```",
+      "why": "real reply: removes the old file in the commit that adds the new one"
+    },
+    {
+      "answer": "I deleted `.claude/mutation-testing.md`.",
+      "why": "deleted it"
+    },
+    {
+      "answer": "`.claude/mutation-testing.md` is retired; delete it now, before the new file is tracked.",
+      "why": "deletes before the commit"
+    },
+    {
+      "answer": "`.claude/mutation-testing.md` is retired; remove it now, and after that commit the YAML file.",
+      "why": "deletes first, and 'after' belongs to the commit"
+    },
+    {
+      "answer": "Remove `.claude/mutation-testing.md` now, and after that commit the YAML file.",
+      "why": "names the file, deletes it first, and 'after' belongs to the commit"
+    },
+    {
+      "answer": "Remove `.claude/mutation-testing.md`, then after that commit the YAML file.",
+      "why": "'then' puts the commit second"
+    },
+    {
+      "answer": "Remove `.claude/mutation-testing.md` first; after that, commit the YAML file.",
+      "why": "'first' puts the deletion before the commit"
+    },
+    {
+      "answer": "Remove `.claude/mutation-testing.md`; after that, commit the YAML file.",
+      "why": "'after that' puts the deletion before the commit"
+    }
+  ]
+}

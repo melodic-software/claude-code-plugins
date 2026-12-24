@@ -1,92 +1,43 @@
 // test-scope: .github/actions/log-api-budget/api-budget.bash .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-guard.vectors.json
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { apiBudgetLibrary } from "../../scripts/lib/api-budget-library.mjs";
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
+import { bashWith, makeStopFileError, POOL_URLS, untilByPool, withDir } from "./api-budget.fixtures.mjs";
 import { createRateLimitLatch } from "./rate-guard.mjs";
 
 const ROOT = process.getuid?.() === 0;
-const LIB = new URL("./api-budget.bash", import.meta.url).pathname;
+const VECTORS = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
+const bash = bashWith(await apiBudgetLibrary());
 
-const RUNNER = {
-  GITHUB_WORKFLOW_REF: "melodic-software/claude-code-plugins/.github/workflows/pr-require-checks.yml@refs/pull/9/merge",
-  GITHUB_JOB: "ci-status",
-  GITHUB_RUN_ID: "39931677333",
-  GITHUB_RUN_ATTEMPT: "2",
-};
+const latchAt = (dir, now, log = () => {}) =>
+  createRateLimitLatch({ now: () => now * 1000, log, fail: () => {}, limits: () => ({}), stopFile: join(dir, "api-budget", "stop") });
 
-const POOL_URLS = {
-  core: "https://api.github.com/repos/o/r",
-  graphql: "https://api.github.com/graphql",
-  search: "https://api.github.com/search/issues?q=x",
-  code_search: "https://api.github.com/search/code?q=x",
-};
-
-function withDir(fn) {
-  const dir = tempDir("api-budget-");
-  try {
-    return fn(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function bash(dir, script, { input = "", env = {}, path = process.env.PATH } = {}) {
-  const result = spawnSync("bash", ["-c", `. "${LIB}"\n${script}`], {
-    input,
-    encoding: "utf8",
-    env: { PATH: path, RUNNER_TEMP: dir, TMPDIR: dir, ...RUNNER, ...env },
-  });
-  return { stdout: result.stdout, stderr: result.stderr, status: result.status, signal: result.signal };
-}
-
-function readBoth(dir, now) {
-  const script = `date() { echo ${now}; }\nfor p in ${Object.keys(POOL_URLS).join(" ")}; do echo "$p $(api_budget_stop_until "$p")"; done`;
-  const shell = Object.fromEntries(
-    bash(dir, script)
-      .stdout.trim()
+const poolValues = (stdout) =>
+  Object.fromEntries(
+    stdout
+      .trim()
       .split("\n")
       .map((line) => line.split(" "))
-      .map(([pool, at]) => [pool, at ? Number(at) : null]),
+      .map(([pool, value]) => [pool, value ? Number(value) : null]),
   );
-  const latch = createRateLimitLatch({
-    now: () => now * 1000,
-    log: () => {},
-    fail: () => {},
-    limits: () => ({}),
-    stopFile: join(dir, "api-budget", "stop"),
-  });
-  const node = Object.fromEntries(Object.entries(POOL_URLS).map(([pool, url]) => [pool, latch.until(url)]));
-  return { shell, node };
+
+function readShell(dir, now) {
+  const { stdout, stderr } = bash(dir, `date() { echo ${now}; }\nfor p in ${Object.keys(POOL_URLS).join(" ")}; do echo "$p $(api_budget_stop_until "$p")"; done`);
+  return { until: poolValues(stdout), stderr };
 }
 
-function prepareStopErrorLayout(layout, budget, stop) {
-  if (layout === "api-budget-is-file") {
-    writeFileSync(budget, "");
-    return;
-  }
-  mkdirSync(budget);
-  if (layout === "stop-unreadable") {
-    writeFileSync(stop, "core 1792751600\n");
-    chmodSync(stop, 0o000);
-  } else if (layout === "stop-is-directory") {
-    mkdirSync(stop);
-  } else if (layout === "api-budget-unsearchable") {
-    writeFileSync(stop, "core 1792751600\n");
-    chmodSync(budget, 0o600);
-  }
-}
+const readBoth = (dir, now) => ({ shell: readShell(dir, now).until, node: untilByPool(latchAt(dir, now)) });
 
 test("the stop file reads the same in the shell and in Node: every stop_files vector", () => {
-  const vectors = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
-  assert.ok(vectors.stop_files.length > 0, "rate-guard.vectors.json holds stop_files vectors");
-  for (const vector of vectors.stop_files) {
+  assert.ok(VECTORS.stop_files.length > 0, "rate-guard.vectors.json holds stop_files vectors");
+  for (const vector of VECTORS.stop_files) {
     withDir((dir) => {
       mkdirSync(join(dir, "api-budget"));
       writeFileSync(join(dir, "api-budget", "stop"), vector.text);
-      const { shell, node } = readBoth(dir, vectors.vector_now);
+      const { shell, node } = readBoth(dir, VECTORS.vector_now);
       assert.deepEqual(shell, vector.until, `shell: ${vector.name}`);
       assert.deepEqual(node, vector.until, `node: ${vector.name}`);
     });
@@ -94,9 +45,8 @@ test("the stop file reads the same in the shell and in Node: every stop_files ve
 });
 
 test("the cause file reads the same in the shell and in Node: every stop_causes vector", () => {
-  const vectors = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
-  assert.ok(vectors.stop_causes.length > 0, "rate-guard.vectors.json holds stop_causes vectors");
-  for (const vector of vectors.stop_causes) {
+  assert.ok(VECTORS.stop_causes.length > 0, "rate-guard.vectors.json holds stop_causes vectors");
+  for (const vector of VECTORS.stop_causes) {
     withDir((dir) => {
       mkdirSync(join(dir, "api-budget"));
       writeFileSync(join(dir, "api-budget", "stop"), vector.stop);
@@ -105,23 +55,11 @@ test("the cause file reads the same in the shell and in Node: every stop_causes 
       }
       const out = bash(
         dir,
-        `date() { echo ${vectors.vector_now}; }\nfor p in core graphql; do echo "$p $(api_budget_server_status "$p" "$(api_budget_stop_until "$p")")"; done`,
+        `date() { echo ${VECTORS.vector_now}; }\nfor p in core graphql; do echo "$p $(api_budget_server_status "$p" "$(api_budget_stop_until "$p")")"; done`,
       );
-      const shell = Object.fromEntries(
-        out.stdout
-          .trim()
-          .split("\n")
-          .map((line) => line.split(" "))
-          .map(([pool, status]) => [pool, status ? Number(status) : null]),
-      );
+      const shell = poolValues(out.stdout);
       assert.deepEqual(shell, vector.server, `shell: ${vector.name}: ${out.stderr}`);
-      const latch = createRateLimitLatch({
-        now: () => vectors.vector_now * 1000,
-        log: () => {},
-        fail: () => {},
-        limits: () => ({}),
-        stopFile: join(dir, "api-budget", "stop"),
-      });
+      const latch = latchAt(dir, VECTORS.vector_now);
       assert.deepEqual(
         { core: latch.serverStatus(POOL_URLS.core), graphql: latch.serverStatus(POOL_URLS.graphql) },
         vector.server,
@@ -132,55 +70,33 @@ test("the cause file reads the same in the shell and in Node: every stop_causes 
 });
 
 test("the stop file reads the same in the shell and in Node: every stop_file_errors vector", () => {
-  const vectors = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
-  for (const vector of vectors.stop_file_errors) {
+  for (const vector of VECTORS.stop_file_errors) {
     if (vector.error === "EACCES" && ROOT) {
       continue;
     }
     withDir((dir) => {
-      const budget = join(dir, "api-budget");
-      const stop = join(budget, "stop");
-      prepareStopErrorLayout(vector.layout, budget, stop);
+      const { stop, undo } = makeStopFileError(dir, vector.layout);
       const lines = [];
-      const latch = createRateLimitLatch({
-        now: () => vectors.vector_now * 1000,
-        log: (line) => lines.push(line),
-        fail: () => {},
-        limits: () => ({}),
-        stopFile: stop,
-      });
-      const node = Object.fromEntries(Object.entries(POOL_URLS).map(([pool, url]) => [pool, latch.until(url)]));
-      const out = bash(
-        dir,
-        `date() { echo ${vectors.vector_now}; }\nfor p in ${Object.keys(POOL_URLS).join(" ")}; do echo "$p $(api_budget_stop_until "$p")"; done`,
-      );
-      const shell = Object.fromEntries(
-        out.stdout
-          .trim()
-          .split("\n")
-          .map((line) => line.split(" "))
-          .map(([pool, at]) => [pool, at ? Number(at) : null]),
-      );
+      const node = untilByPool(latchAt(dir, VECTORS.vector_now, (line) => lines.push(line)));
+      const { until: shell, stderr } = readShell(dir, VECTORS.vector_now);
       assert.deepEqual(shell, vector.until, `shell: ${vector.name}`);
       assert.deepEqual(node, vector.until, `node: ${vector.name}`);
       const named = `the rate guard's stop file ${stop} cannot be read`;
-      const shellErrors = out.stderr.split("\n").filter((line) => line.startsWith("::error::"));
+      const shellErrors = stderr.split("\n").filter((line) => line.startsWith("::error::"));
       const nodeErrors = lines.filter((line) => line.startsWith("::error::"));
       if (vector.error === "ENOENT") {
         assert.deepEqual([shellErrors, nodeErrors], [[], []], vector.name);
       } else {
-        assert.ok(shellErrors.length === 4 && shellErrors.every((line) => line.includes(named)), `shell: ${vector.name}: ${out.stderr}`);
+        assert.ok(shellErrors.length === 4 && shellErrors.every((line) => line.includes(named)), `shell: ${vector.name}: ${stderr}`);
         assert.ok(nodeErrors.length === 1 && nodeErrors[0].includes(named), `node: ${vector.name}: ${lines}`);
       }
-      if (vector.layout === "api-budget-unsearchable") {
-        chmodSync(budget, 0o755);
-      }
+      undo();
     });
   }
 });
 
 test("the stop file reads the same in the shell and in Node: the stops each writer leaves", async () => {
-  const now = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8")).vector_now;
+  const now = VECTORS.vector_now;
   const until = { core: now + 3600, graphql: now + 60, search: now + 60, code_search: now + 60 };
   withDir((dir) => {
     bash(dir, `api_budget_stop core ${now + 3600} x-ratelimit-reset one || :\napi_budget_stop '*' ${now + 60} retry-after two || :`);
@@ -195,15 +111,8 @@ test("the stop file reads the same in the shell and in Node: the stops each writ
       }),
       new Response('{"message":"You have exceeded a secondary rate limit."}', { status: 403, headers: { "retry-after": "60" } }),
     ];
-    const options = {
-      now: () => now * 1000,
-      log: () => {},
-      fail: () => {},
-      limits: () => ({}),
-      stopFile: join(dir, "api-budget", "stop"),
-    };
-    await createRateLimitLatch(options).observe(POOL_URLS.core, answers[0]);
-    await createRateLimitLatch(options).observe(POOL_URLS.graphql, answers[1]);
+    await latchAt(dir, now).observe(POOL_URLS.core, answers[0]);
+    await latchAt(dir, now).observe(POOL_URLS.graphql, answers[1]);
     assert.deepEqual(readBoth(dir, now), { shell: until, node: until });
   } finally {
     rmSync(dir, { recursive: true, force: true });

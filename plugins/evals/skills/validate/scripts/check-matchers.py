@@ -35,7 +35,7 @@ skipped it would prove only the Python half.
 Exit codes: 0 clean; 1 at least one FAIL; 2 usage error, node missing, or an
 eval dir missing.
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations
@@ -55,6 +55,7 @@ FRAGMENTS = str((HERE / ".." / ".." / ".." / "matchers").resolve())
 MATCHERS = "matchers.json"
 SLOT = re.compile(r"\{\{([A-Za-z_][A-Za-z0-9_]*)\}\}")
 FIELD = {"regex": "pattern", "tool_used": "input_match"}
+FIELD_TYPES = tuple(FIELD)
 FRAGMENT_KEYS = frozenset(["summary", "params", "text", "probe", "samples"])
 
 
@@ -105,8 +106,7 @@ def render(parts, fragments):
     return "".join(out)
 
 
-def fragment_problem(name, fragment):
-    del name
+def fragment_problem(fragment):
     if not isinstance(fragment, dict):
         return "must be an object"
     missing = sorted({"summary", "text", "probe", "samples"} - set(fragment))
@@ -123,7 +123,7 @@ def fragment_problem(name, fragment):
             ", ".join(slots) or "none"
         )
     probe = fragment["probe"]
-    if not isinstance(probe, dict) or probe.get("type") not in FIELD:
+    if not isinstance(probe, dict) or probe.get("type") not in FIELD_TYPES:
         return "probe must be a regex or tool_used grader"
     if FIELD[probe["type"]] not in probe:
         return "probe needs {} parts".format(FIELD[probe["type"]])
@@ -152,19 +152,12 @@ class CheckState(NamedTuple):
 def grade_python(case, path, grader: GraderSamples, findings):
     """The Python half, keeping only FAILs: validate-cases owns the WARN tier."""
     found = []
-    vc.run_samples(case, path, grader.options, grader.data, found)
-    for finding in found:
-        if finding.level == "FAIL":
-            findings.append(finding)
-        elif "samples not checked" in finding.message:
-            findings.append(
-                vc.Finding(
-                    "FAIL",
-                    case,
-                    path,
-                    f'{finding.message} for grader "{grader.name}"',
-                )
-            )
+    unchecked = vc.run_samples(case, path, grader.options, grader.data, found)
+    findings.extend(finding for finding in found if finding.level == "FAIL")
+    if unchecked is not None:
+        findings.append(
+            vc.Finding("FAIL", case, path, f'{unchecked} for grader "{grader.name}"')
+        )
 
 
 def load_fragments(path):
@@ -179,8 +172,7 @@ def load_fragments(path):
         files = [path]
     fragments, origin = {}, {}
     for file in files:
-        with Path(file).open(encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(vc.read_text(file))
         if not isinstance(data, dict):
             raise ValueError(f"{file} must map fragment names to fragments")
         file_name = Path(file).name
@@ -199,7 +191,7 @@ def check_fragments(fragments, origin, findings, jobs):
     for name in sorted(fragments):
         fragment = fragments[name]
         source = origin[name]
-        problem = fragment_problem(name, fragment)
+        problem = fragment_problem(fragment)
         if problem:
             findings.append(
                 vc.Finding(
@@ -239,8 +231,7 @@ def write_field(case_yaml, name, field, value):
     """Rewrite one grader's field line in case.yaml as a single-quoted scalar."""
     if "\n" in value:
         raise RenderError("a rendered value cannot span lines")
-    with Path(case_yaml).open(encoding="utf-8") as handle:
-        lines = handle.read().split("\n")
+    lines = vc.read_text(case_yaml).split("\n")
     head = re.compile(rf"^(\s*)-\s+name:\s*['\"]?{re.escape(name)}['\"]?\s*$")
     for start, line in enumerate(lines):
         match = head.match(line)
@@ -274,8 +265,7 @@ def _sync_case_matchers(
     drift: list = []
     for attempt in (1, 2):
         try:
-            with Path(case_yaml).open(encoding="utf-8") as handle:
-                data = vc.parse_yaml(handle.read()) or {}
+            data = vc.read_case_yaml(case_yaml)
         except (OSError, vc.ParseError) as error:
             state.findings.append(
                 vc.Finding("FAIL", case, "case.yaml", f"not parsed ({error})")
@@ -290,7 +280,7 @@ def _sync_case_matchers(
         drift = []
         for name in sorted(matchers):
             options = graders.get(name)
-            if not isinstance(options, dict) or options.get("type") not in FIELD:
+            if not isinstance(options, dict) or options.get("type") not in FIELD_TYPES:
                 drift.append(
                     vc.Finding(
                         "FAIL",
@@ -336,8 +326,7 @@ def check_case(case_dir, case, state: CheckState):
     findings = state.findings
     jobs = state.jobs
     try:
-        with Path(Path(case_dir) / MATCHERS).open(encoding="utf-8") as handle:
-            matchers = json.load(handle)
+        matchers = json.loads(vc.read_text(Path(case_dir) / MATCHERS))
     except (OSError, ValueError) as error:
         findings.append(vc.Finding("FAIL", case, MATCHERS, f"not parsed ({error})"))
         return
@@ -371,7 +360,7 @@ def check_case(case_dir, case, state: CheckState):
             )
     listed = [(name, options, "case.yaml") for name, options in sorted(graders.items())]
     for name, options, _path in listed:
-        if name in samples and options.get("type") in FIELD:
+        if name in samples and options.get("type") in FIELD_TYPES:
             grade_python(
                 case,
                 samples[name][0],

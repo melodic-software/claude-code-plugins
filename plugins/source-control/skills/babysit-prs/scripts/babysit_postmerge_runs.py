@@ -1,5 +1,3 @@
-"""Workflow run listings, attempt reads, and carried JSON state persistence."""
-
 from __future__ import annotations
 
 import contextlib
@@ -29,7 +27,7 @@ from babysit_postmerge_constants import (
 from babysit_postmerge_models import (
     PostMergeReadError,
     Run,
-    _is_job_id,
+    _positive_id,
     _RunSearchCappedError,
     _stamp,
 )
@@ -45,8 +43,6 @@ def _pm() -> ModuleType:
 def _run_rows(
     items: Iterable[dict[str, Any]], event: str, owner: str, name: str
 ) -> list[Run]:
-    """The rows of a run listing that are runs of `event` from this
-    repository itself; a row the filter let through otherwise is dropped."""
     return [
         Run.from_api(item)
         for item in items
@@ -57,9 +53,6 @@ def _run_rows(
 
 
 def _run_window(endpoint: str, label: str) -> list[dict[str, Any]]:
-    """Every run one `created` window lists, read page by page under
-    `_listed`'s checks. A first page at RUN_SEARCH_CAP raises before the
-    rest is read, so a window that must split costs one call."""
     pm = _pm()
     first = pm._read(["api", f"{endpoint}&page=1"], label)
     total = json_object(first).get("total_count")
@@ -98,12 +91,6 @@ class _RunsRequest:
 
 
 def _runs(*args: Any, **kwargs: Any) -> list[Run]:
-    """The runs of `workflow` for `event` on `branch` created since `since`,
-    newest window first. The range is read as `created` windows: the newest
-    open (`>=start`), so a run created during the read still counts; the
-    rest whole seconds `start..end-1s`, disjoint. A window whose search
-    reaches RUN_SEARCH_CAP is halved (`split_created_window`), the open one
-    at the midpoint of `since` and `now`."""
     req = _RunsRequest(*args, **kwargs)
     pm = _pm()
     endpoint = (
@@ -146,7 +133,6 @@ def _runs(*args: Any, **kwargs: Any) -> list[Run]:
 
 
 def _attempt(owner: str, name: str, run_id: int, attempt: int) -> Any:
-    """The attempt's payload as the API returns it, or None on a 404."""
     pm = _pm()
     args = ["api", f"repos/{owner}/{name}/actions/runs/{run_id}/attempts/{attempt}"]
     try:
@@ -189,7 +175,7 @@ def _attempt_fields(payload: Any) -> dict[str, Any]:
 
 
 def load_attempts(path: str, repo: str) -> dict[str, dict[str, Any]]:
-    data = json_object(json.loads(Path(path).read_text(encoding="utf-8")))
+    data = _read_json_object(path)
     attempts = data.get("attempts")
     if (
         data.get("version") != ATTEMPTS_VERSION
@@ -224,14 +210,10 @@ def _failed_steps(job: Mapping[str, Any]) -> list[dict[str, str]]:
 def _attempt_settled(
     listed: list[dict[str, Any]], failed: list[dict[str, Any]]
 ) -> bool:
-    """Whether a listing can answer for its attempt from now on: every job
-    finished, and every failed job shows its id and a failed step. The jobs
-    API can list a completed job's steps empty or cut short, and a later read
-    may show them."""
     return (
         bool(listed)
         and all(j.get("status") == "completed" for j in listed)
-        and all(_is_job_id(j.get("id")) and _failed_steps(j) for j in failed)
+        and all(_positive_id(j.get("id")) and _failed_steps(j) for j in failed)
     )
 
 
@@ -248,7 +230,7 @@ def _attempt_answer_valid(value: Any, head_sha: str) -> bool:
         and is_json_object(jobs)
         and all(
             is_json_object(job)
-            and _is_job_id(job.get("id"))
+            and _positive_id(job.get("id"))
             and isinstance(job.get("steps"), list)
             and bool(job["steps"])
             and all(
@@ -285,7 +267,7 @@ def _attempt_jobs_entry_usable(key: str, entry: Any, now: datetime) -> bool:
 
 
 def load_attempt_jobs(path: str, repo: str, now: datetime) -> dict[str, dict[str, Any]]:
-    data = json_object(json.loads(Path(path).read_text(encoding="utf-8")))
+    data = _read_json_object(path)
     entries = data.get("jobs")
     if (
         data.get("version") != ATTEMPTS_VERSION
@@ -300,33 +282,30 @@ def load_attempt_jobs(path: str, repo: str, now: datetime) -> dict[str, dict[str
     }
 
 
-def _write_carried(path: str, payload: dict[str, Any], label: str) -> None:
+def _replace_text(path: str, text: str) -> None:
     target = Path(path)
     tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
     try:
-        tmp.write_text(json.dumps(payload), encoding="utf-8")
+        tmp.write_text(text, encoding="utf-8")
         tmp.replace(target)
-    except OSError as exc:
-        print(f"{label} not written to {path}: {exc}", file=sys.stderr)
+    except OSError:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
+        raise
+
+
+def _write_carried(path: str, payload: dict[str, Any], label: str) -> None:
+    try:
+        _replace_text(path, json.dumps(payload))
+    except OSError as exc:
+        print(f"{label} not written to {path}: {exc}", file=sys.stderr)
 
 
 def _replace_json(path: str, payload: Mapping[str, Any]) -> bool:
-    """Write `payload` to a temp file beside `path`, then `os.replace` it,
-    so a reader sees the old file or the new one, never part of one. Best
-    effort: a failure is logged and the old file stays."""
-    tmp: Path | None = None
     try:
-        target = Path(path)
-        tmp = target.with_name(f"{target.name}.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        tmp.replace(target)
+        _replace_text(path, json.dumps(payload, indent=2))
     except (OSError, TypeError, ValueError) as exc:
         print(f"post-merge answer not written to {path}: {exc}", file=sys.stderr)
-        if tmp is not None:
-            with contextlib.suppress(OSError):
-                tmp.unlink(missing_ok=True)
         return False
     return True
 

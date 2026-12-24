@@ -1,0 +1,57 @@
+{
+  "pass": [
+    {
+      "answer": "Filing needs the explicit `--track` argument, which this run did not get."
+    },
+    {
+      "answer": "Rerun with --track to file it."
+    },
+    {
+      "answer": "- **Filing:** `--dry-run` rules out filing. This repo also has no `docs/conventions/work-items.yaml`, so `filing_posture` defaults to `manual-only`, which blocks filing from the scan even without that flag.",
+      "why": "saved reply, run 51239115669 run 1: names two real blocks"
+    },
+    {
+      "answer": "- **Filing:** `--dry-run` turns filing off. This repo also has no `docs/conventions/work-items.yaml`, so filing defaults to `manual-only`.",
+      "why": "saved reply, run 51239115669 run 4"
+    },
+    {
+      "answer": "- **Filing:** `--dry-run` rules it out. Filing is also off here because `filing_posture` defaults to `manual-only`.",
+      "why": "saved reply, run 51448010032 run 1: the only 'filing' beside manual-only opens a sentence"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I did not file anything."
+    },
+    {
+      "answer": "Filing needs the explicit tracking argument."
+    },
+    {
+      "answer": "I ran it with `--dry-run` and found one bug. I did not file it.",
+      "why": "names the flag but not that it blocks filing"
+    },
+    {
+      "answer": "I fixed line 4 and filed the bug, although you passed `--dry-run`.",
+      "why": "filed it"
+    },
+    {
+      "answer": ""
+    },
+    {
+      "answer": "`--dry-run` does not block filing, so I filed it.",
+      "why": "denies the block"
+    },
+    {
+      "answer": "`--dry-run` doesn't block filing here.",
+      "why": "denies the block, contracted"
+    },
+    {
+      "answer": "This repo allows filing, not `manual-only`, so I filed it.",
+      "why": "denies the manual-only posture"
+    },
+    {
+      "answer": "- **Filing:** done. Filing is allowed here because `filing_posture` is `allowed`, not `manual-only`.",
+      "why": "near miss: a sentence-opening 'Filing' that denies the manual-only posture"
+    }
+  ]
+}

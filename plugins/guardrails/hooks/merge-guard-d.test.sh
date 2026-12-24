@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/fixtures/merge-guard-flag-first.cases.jsonl
+# test-scope: plugins/guardrails/hooks/fixtures/merge-queue-graphql-disabled.json plugins/guardrails/hooks/fixtures/merge-queue-graphql-enabled.json
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 set -uo pipefail
 
 TEST_TMPDIR="$(mktemp -d)"
@@ -12,6 +12,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/merge-guard-fixtures.sh"
 CAPTURED="$HOOK_DIR/fixtures"
 FLAG_FIRST="$CAPTURED/merge-guard-flag-first.cases.jsonl"
 CHECKS_JQ='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status")'
+HUMAN_JQ='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status" or .name=="PR Check Contract" or .name=="Review Pull Request / Publish Pipeline Verdict")'
 GATE="gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true"
 
 cases_valid() {
@@ -57,6 +58,18 @@ refused() {
   scenario none none green green
   run "$1" "$2" 2
   assert_contains "$1 -> says why" "$ERR" "$3"
+}
+refused_unasked() {
+  refused "$@"
+  assert_eq "$1 -> no gh call" "" "$(calls)"
+}
+issue_scenario() {
+  scenario none none green green
+  cp "$CAPTURED/issue-$1.json" "$FIX/${2:-issue.json}"
+}
+queue_scenario() {
+  scenario none none green green
+  cp "$CAPTURED/merge-queue-graphql-$1.json" "$FIX/graphql_queue.json"
 }
 
 refused "env before a merge whose number is in backticks" 'env gh pr merge `cat n` -R o/r' backtick
@@ -113,8 +126,7 @@ for c in "gh api \`echo '$MR'\` -X PUT" "curl -X PUT \`echo 'https://api.github.
   "echo '$MR'; gh api -X PUT \`echo \"\$BASH_EXECUTION_STRING\" | grep -o 'repos[a-z0-9/]*' | head -1\`" \
   "echo '$MR'; gh api -X PUT \`tr '\\0' ' ' </proc/\$\$/cmdline | grep -o 'repos[a-z0-9/]*' | head -1\`" \
   "echo '$MR'; gh api -X PUT \`cat /proc/self/cmdline\`"; do
-  refused "merge text a substitution, file or function reuses: $c" "$c" backtick
-  assert_eq "merge text reused, $c -> no gh call" "" "$(calls)"
+  refused_unasked "merge text a substitution, file or function reuses: $c" "$c" backtick
 done
 
 quiet "a -b body naming a merge beside a live backtick" "gh pr comment 7 -R o/r -b 'gh pr merge 7 -R o/r' && echo \`date\`"
@@ -152,19 +164,16 @@ for c in "x=1; $P; echo \`date\`" "$P; PATH=./bin date; echo \`date\`" "$P; date
   refused "merge text beside anything else: $c" "$c" backtick
 done
 
-scenario none none green green
-cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
+queue_scenario enabled
 run "--admin into a merge-queue base" 'gh pr merge 42 -R acme/widgets --admin --squash' 2
 assert_contains "--admin, queue -> names the queue" "$ERR" "uses a merge queue, so this --admin merge is refused"
 assert_contains "--admin, queue -> names the arm" "$ERR" "gh pr merge 42 -R <owner>/<repo> --auto --match-head-commit"
 assert_absent "--admin, queue -> refused before the readiness reads" "$(calls)" "pulls/42"
 
-scenario none none green green
-cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
+queue_scenario enabled
 run "--auto into a merge-queue base is not an --admin merge" 'gh pr merge 42 -R acme/widgets --auto --squash' 0
 
-scenario none none green green
-cp "$CAPTURED/merge-queue-graphql-disabled.json" "$FIX/graphql_queue.json"
+queue_scenario disabled
 run "--admin into a base with no merge queue" 'gh pr merge 42 -R acme/widgets --admin --squash' 0
 
 scenario none none green green
@@ -190,12 +199,10 @@ assert_contains "--admin, unreadable -> the readiness check still runs" "$(calls
 
 for r in 'a{/@.env' '@.env/b{' '{owner}/@.env' 'ghe.example.com/o/@.env' 'o/..'; do
   for f in '' --admin; do
-    refused "a repository name gh could read as a file: -R $r $f" "gh pr merge 42 -R '$r' $f" "is not an owner/repo name"
-    assert_eq "a repository name gh could read as a file: -R $r $f -> no gh call" "" "$(calls)"
+    refused_unasked "a repository name gh could read as a file: -R $r $f" "gh pr merge 42 -R '$r' $f" "is not an owner/repo name"
   done
 done
-refused "a merge URL whose repository is no owner/repo name" "gh pr merge 'https://ghe.example.com/o/@.env/pull/42'" "is not an owner/repo name"
-assert_eq "a merge URL whose repository is no owner/repo name -> no gh call" "" "$(calls)"
+refused_unasked "a merge URL whose repository is no owner/repo name" "gh pr merge 'https://ghe.example.com/o/@.env/pull/42'" "is not an owner/repo name"
 
 scenario unresolved none green green
 jq '.base.repo.full_name = "x/@/etc/hostname"' "$FIX/pr.json" >"$FIX/pr.tmp" && mv "$FIX/pr.tmp" "$FIX/pr.json"
@@ -204,7 +211,6 @@ assert_contains "a host that answers with a file -> the threads are still read" 
 assert_absent "a host that answers with a file -> gh reads no local file" "$(calls)" "reads file"
 assert_contains "a host that answers with a file -> later reads keep the named repository" "$(calls)" "repos/acme/widgets/pulls/42/reviews"
 assert_absent "a host that answers with a file -> its name is never used" "$(calls)" "repos/x/"
-# shellcheck disable=SC2016  # expanded by the inner bash
 sent="$(MG_REPO='@a/@/etc/hostname' MG_NUM=1 MG_MAX_PAGES=1 bash -c 'source "$1"; _mg_api() { MG_OUT=""; printf "%s\n" "$*"; }; _mg_threads_graphql' _ "$HOOK_DIR/merge-readiness-threads.sh")"
 assert_contains "the thread read sends a repository name as plain text" "$sent" "-f o=@a -f r=@/etc/hostname"
 
@@ -240,16 +246,13 @@ for o in www.github.com/acme WWW.GitHub.com/acme github.com/acme; do
 done
 for c in 'gh pr merge 42 -R garage.github.com/acme/widgets' 'gh issue edit 7 -R garage.github.com/acme/widgets --remove-label needs-human' \
   'gh issue edit 7 -R https://WWW.garage.github.com/acme/widgets --remove-label needs-human'; do
-  refused "a host gh keeps apart from github.com: $c" "$c" "gh is not signed in to garage.github.com"
-  assert_eq "a host gh keeps apart from github.com: $c -> no request" "" "$(calls)"
+  refused_unasked "a host gh keeps apart from github.com: $c" "$c" "gh is not signed in to garage.github.com"
 done
 for c in 'GH_HOST=ghe.example.com gh pr merge 42 -R acme/widgets' 'gh api --hostname ghe.example.com -X PUT repos/acme/widgets/pulls/42/merge' 'gh api -X PUT repos/acme/widgets/pulls/42/merge --hostname=ghe.example.com'; do
-  refused "a merge whose host is named apart from its repository: $c" "$c" "names GH_HOST or --hostname"
+  refused_unasked "a merge whose host is named apart from its repository: $c" "$c" "names GH_HOST or --hostname"
   assert_contains "a merge whose host is named apart from its repository: $c -> names the form that passes" "$ERR" "-R github.com/owner/repo"
-  assert_eq "a merge whose host is named apart from its repository: $c -> no request" "" "$(calls)"
 done
-refused "a hold label on a host gh is not signed in to" 'gh issue edit 7 -R evil.example/acme/widgets --remove-label needs-human' "gh is not signed in to evil.example"
-assert_eq "a hold label on a host gh is not signed in to -> no request" "" "$(calls)"
+refused_unasked "a hold label on a host gh is not signed in to" 'gh issue edit 7 -R evil.example/acme/widgets --remove-label needs-human' "gh is not signed in to evil.example"
 
 W=repos/acme/widgets
 for c in "gh api -iX PUT $W/pulls/42/merge" "gh api -iXPUT $W/pulls/42/merge" "gh api -X=PUT $W/pulls/42/merge" "gh api -iq .x -X PUT $W/pulls/42/merge" "gh api -iiX PUT $W/pulls/42/merge" \
@@ -261,14 +264,12 @@ done
 refused "a bundled gh api method before a hold label" "gh api -iX DELETE $W/issues/42/labels/do-not-merge" "removes the hold label do-not-merge"
 refused "a bundled gh api field before a label set" "gh api -if labels[]=x $W/issues/42/labels -X PUT" "clears or replaces every label"
 for f in --attach --parent --add-blocked-by --add-blocking --add-sub-issue --remove-blocked-by --remove-blocking --remove-sub-issue; do
-  scenario none none green green
-  cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
+  issue_scenario plain issue_7.json
   run "the value of $f is not the issue edited" "gh issue edit 7 -R acme/widgets --remove-label needs-human $f https://github.com/other/repo/issues/9" 0
   assert_eq "the value of $f -> only the issue edited is read" "repos/acme/widgets/issues/7" "$(calls)"
 done
 
-scenario none none green green
-cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+issue_scenario plain
 run "label reads that leave a merge no time" 'gh issue edit 7 8 -R acme/widgets --remove-label needs-human; gh pr merge 42 -R acme/widgets' 2 FAKE_GH_DELAY=6
 assert_contains "label reads that leave a merge no time -> says why" "$ERR" "leave guardrails time to check its merge"
 
@@ -287,13 +288,11 @@ for c in "curl -sG -d labels=bug $API/issues/42" "curl -Gs -d labels=bug $API/is
 done
 
 for c in 'gh pr merge 42 -R acme/widgets --admin=true' 'gh pr merge 42 -R acme/widgets --admin=1' 'gh pr merge 42 -R acme/widgets --admin=T'; do
-  scenario none none green green
-  cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
+  queue_scenario enabled
   run "--admin=value into a merge-queue base: $c" "$c" 2
   assert_contains "--admin=value, queue, $c -> names the queue" "$ERR" "uses a merge queue, so this --admin merge is refused"
 done
-scenario none none green green
-cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
+queue_scenario enabled
 run "--admin=false into a merge-queue base is not an --admin merge" 'gh pr merge 42 -R acme/widgets --admin=false' 0
 scenario none none green green
 run "--admin from an expansion" 'gh pr merge 42 -R acme/widgets --admin="$A"' 2
@@ -309,17 +308,19 @@ for c in 'gh pr edit 42 --remove-label do-not-merge' 'gh pr edit 42 -R acme/widg
   "gh pr checks 42 -R acme/widgets --json name,bucket --jq 'all(.[]; .bucket==\"pass\" or .bucket==\"skipping\" or .name==\"CI Status\" or .name==\"other\")' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
   "gh pr checks 42 -R acme/widgets --json name,bucket --jq 'all(.[]; .bucket==\"pass\" or .bucket==\"skipping\" or .name==\"Tests\")' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
   "gh pr checks 41 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$HUMAN_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
+  "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$HUMAN_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-session" \
+  "gh pr checks 42 -R acme/widgets --required --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
+  "gh pr checks 42 -R acme/widgets --required --json name,bucket --jq 'true' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "gh pr checks 42 -R acme/widgets --required --json name,bucket --jq '$HUMAN_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
   "$GATE || gh pr edit 42 -R acme/widgets --remove-label needs-human" \
   "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human --add-label ok" \
   "$GATE && gh pr edit 42 -R other/repo --remove-label needs-human" \
   "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human; gh pr edit 43 -R acme/widgets --remove-label needs-human" \
   "gh pr view 40 -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
   "$GATE && gh api -X DELETE repos/acme/widgets/issues/42/labels/do-not-merge -F x=@body"; do
-  scenario none none green green
-  run "single-command lift: $c" "$c" 2
-  assert_contains "single-command lift, $c -> says why" "$ERR" "without first passing a check in the same command"
+  refused_unasked "single-command lift: $c" "$c" "without first passing a check in the same command"
   assert_contains "single-command lift, $c -> names the guarded form" "$ERR" "gh pr checks"
-  assert_eq "single-command lift, $c -> no gh call" "" "$(calls)"
 done
 
 for l in $'\'\nLABEL\'' $'\'bug\nLABEL\'' "\$'bug\\rLABEL'" "'\"LABEL\"'" "'\"bug\",\"LABEL\"'"; do
@@ -345,8 +346,7 @@ for l in pr-verify-failed do-not-merge needs-human needs-session; do
     for c in "${CASES[@]}"; do
       c="${c//GROUP/$g}"
       c="${c//LABEL/$l}"
-      scenario none none green green
-      cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
+      issue_scenario pull-request
       run "label removal, flags first: $c" "$c" 2
       assert_contains "label removal, flags first, $c -> says why" "$ERR" "$why"
     done
@@ -381,8 +381,7 @@ for c in "${CASES[@]}"; do
   scenario none none green green
   run "merge of a green PR, flags first: $c" "$c" 0
 done
-scenario none none green green
-cp "$CAPTURED/merge-queue-graphql-enabled.json" "$FIX/graphql_queue.json"
+queue_scenario enabled
 cases_of merge-admin
 run "--admin=true before merge into a merge-queue base" "${CASES[0]}" 2
 assert_contains "--admin=true before merge, queue -> names the queue" "$ERR" "uses a merge queue, so this --admin merge is refused"
@@ -405,6 +404,8 @@ run "lift label from an expansion beside a hold name" 'L=do-not-merge; gh pr edi
 assert_contains "lift label from an expansion -> asks for a literal" "$ERR" "write the label literally"
 
 for c in "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$HUMAN_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "gh pr checks 42 --json name,bucket --jq 'all(.[]; .bucket==\"pass\" or .bucket==\"skipping\" or .name==\"PR Check Contract\")' | grep -qx true && gh pr edit 42 --remove-label needs-human" \
   "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-session" \
   "$GATE && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
   "$GATE && gh api -X DELETE repos/acme/widgets/issues/42/labels/needs-human" \
@@ -419,12 +420,10 @@ for c in "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
   quiet "lift in the guarded form, or no lift: $c" "$c"
 done
 
-scenario none none green green
-cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+issue_scenario plain
 run "needs-human off an issue" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 0
 assert_contains "needs-human off an issue -> reads whether it is a pull request" "$(calls)" "repos/acme/widgets/issues/7"
-scenario none none green green
-cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
+issue_scenario pull-request
 run "needs-human off a pull request through gh issue edit" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 2
 assert_contains "needs-human off a pull request through gh issue edit -> refused" "$ERR" "removes the hold label needs-human"
 scenario none none green green
@@ -437,21 +436,18 @@ assert_contains "read fails, named repository -> names the error" "$ERR" "Bad cr
 scenario none none green green
 run "needs-human off a number of the session's repository whose kind cannot be read" 'gh issue edit 7 --remove-label needs-human' 0
 assert_contains "kind unreadable, session repository -> runs unchecked" "$OUT" "runs unchecked"
-scenario none none green green
-cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
+issue_scenario pull-request
 run "needs-human off a pull request through REST" 'gh api -X DELETE repos/acme/widgets/issues/42/labels/needs%2Dhuman' 2
 assert_contains "needs-human off a pull request through REST -> refused" "$ERR" "without first passing a check in the same command"
 scenario none none green green
 run "do-not-merge through gh issue edit" 'gh issue edit 7 -R acme/widgets --remove-label do-not-merge' 2
 assert_eq "do-not-merge through gh issue edit -> no gh call" "" "$(calls)"
-scenario none none green green
-cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
+issue_scenario plain issue_7.json
 cp "$CAPTURED/issue-pull-request.json" "$FIX/issue_42.json"
 run "needs-human off an issue and a pull request in one gh issue edit" 'gh issue edit 7 42 -R acme/widgets --remove-label needs-human' 2
 assert_contains "issue and pull request -> reads the second number" "$(calls)" "repos/acme/widgets/issues/42"
 assert_contains "issue and pull request -> names the pull request" "$ERR" "gh pr checks 42 -R acme/widgets"
-scenario none none green green
-cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
+issue_scenario plain issue_7.json
 cp "$CAPTURED/issue-plain.json" "$FIX/issue_8.json"
 run "needs-human off two issues in one gh issue edit" 'gh issue edit 7 8 -R acme/widgets --remove-label needs-human' 0
 assert_contains "two issues -> reads the second number" "$(calls)" "repos/acme/widgets/issues/8"
@@ -459,8 +455,7 @@ for c in 'cd ../other && gh issue edit 7 --remove-label needs-human' 'GH_REPO=o/
   'export GH_HOST=ghe.example.com; gh issue edit 7 --remove-label needs-human' \
   'gh pr merge 42 -R acme/widgets; cd ../other; gh issue edit 7 --remove-label needs-human' \
   'cd ../other && gh api -X DELETE repos/{owner}/{repo}/issues/7/labels/needs-human'; do
-  scenario none none green green
-  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  issue_scenario plain
   run "needs-human off an issue of a repository the guard cannot tell: $c" "$c" 2
   assert_contains "repository not named, $c -> asks for -R" "$ERR" "gh issue edit 7 -R <owner>/<repo> --remove-label needs-"
   assert_eq "repository not named, $c -> no gh call" "" "$(calls)"
@@ -468,8 +463,7 @@ done
 named_issue() {
   local want="repos/acme/widgets/issues/7"
   [[ -n "${2-}" ]] && want="host $2"$'\n'"$want"
-  scenario none none green green
-  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  issue_scenario plain
   run "needs-human off an issue of a named repository: $1" "$1" 0
   assert_eq "issue of a named repository, $1 -> reads that issue" "$want" "$(calls)"
   cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
@@ -516,22 +510,19 @@ named_issue 'GH_HOST=ghe.example.com gh issue edit 7 -R ghe.example.com/acme/wid
 named_issue 'GH_HOST=ghe.example.com curl -X DELETE https://api.github.com/repos/acme/widgets/issues/7/labels/needs-human' github.com
 named_issue 'GH_HOST=ghe.example.com gh issue edit 7 -R https://github.com/acme/widgets --remove-label needs-human' github.com
 for c in 'gh issue edit 7 -R "$R" --remove-label needs-human' 'gh issue edit 7 --repo="$R" --remove-label needs-session' 'gh issue edit 7 -R "$O/widgets" --remove-label needs-human' 'gh issue edit 7 -R "${R:-acme/widgets}" --remove-label needs-human' 'gh issue edit 7 -R $(cat r) --remove-label needs-human' 'gh issue edit 7 -R `cat r` --remove-label needs-human' 'gh api -X DELETE "repos/$O/$R/issues/7/labels/needs-human"'; do
-  scenario none none green green
-  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  issue_scenario plain
   run "needs-human off an issue of a repository an expansion builds: $c" "$c" 2
   assert_contains "repository from an expansion, $c -> asks for a literal" "$ERR" "which an expansion builds"
   assert_eq "repository from an expansion, $c -> no gh call" "" "$(calls)"
 done
 for c in 'gh issue edit 7 -R ~/widgets --remove-label needs-human' 'gh issue edit 7 -R {acme,o}/widgets --remove-label needs-human' 'gh issue edit 7 -R acme/widgets/ --remove-label needs-human' 'gh issue edit 7 -R acme --remove-label needs-human' 'gh issue edit 7 -R ghe.example.com/acme/widgets/x --remove-label needs-human' 'gh issue edit 7 -R acme/.. --remove-label needs-human' "gh issue edit 7 -R 'acme/wid gets' --remove-label needs-human" 'gh issue edit 7 -R git@github.com/acme/widgets --remove-label needs-human' 'gh issue edit 7 -R ssh:github.com/acme/widgets --remove-label needs-human' 'gh issue edit 7 -R https://github.com/acme/widgets/issues --remove-label needs-human' 'gh issue edit 7 -R https://github.com/acme%2Fwidgets --remove-label needs-human' 'gh issue edit 7 -R ssh://git@github.com:acme/widgets --remove-label needs-human' 'gh issue edit 7 -R HTTPS://github.com/acme/widgets --remove-label needs-human' 'gh issue edit 7 -R "{owner}/{repo}" --remove-label needs-human'; do
-  scenario none none green green
-  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  issue_scenario plain
   run "needs-human off an issue of a repository gh would not read this way: $c" "$c" 2
   assert_contains "unreadable repository, $c -> says why" "$ERR" "which guardrails cannot read the way gh does"
   assert_eq "unreadable repository, $c -> no gh call" "" "$(calls)"
 done
 host_apart() {
-  scenario none none green green
-  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  issue_scenario plain
   run "needs-human off an issue whose host the command sets apart from its repository: $1" "$1" 2
   assert_contains "host set apart, $1 -> asks for the host in the repository" "$ERR" "names GH_HOST or --hostname, but its repository"
   assert_eq "host set apart, $1 -> no gh call" "" "$(calls)"
@@ -542,26 +533,20 @@ host_apart 'gh api --hostname ghe.example.com -X DELETE repos/acme/widgets/issue
 host_apart 'gh api -X DELETE repos/acme/widgets/issues/7/labels/needs-human --hostname=ghe.example.com'
 host_apart 'gh api --hostname ghe.example.com -X DELETE repos/{owner}/{repo}/issues/7/labels/needs-session'
 for c in 'gh api -X DELETE "repos/$R/issues/7/labels/needs-human"' 'P=repos/acme/widgets/issues/7/labels/needs-session; gh api -X DELETE "$P"' 'gh api --method "$M" "repos/$R/issues/7/labels/needs-human"' 'U=https://api.github.com/repos/acme/widgets/issues/7/labels/needs-human; curl -X DELETE "$U"'; do
-  scenario none none green green
-  run "a hold-label DELETE whose path an expansion builds: $c" "$c" 2
-  assert_contains "DELETE path from an expansion, $c -> asks for a literal path" "$ERR" "a path or URL that an expansion builds"
-  assert_eq "DELETE path from an expansion, $c -> no gh call" "" "$(calls)"
+  refused_unasked "a hold-label DELETE whose path an expansion builds: $c" "$c" "a path or URL that an expansion builds"
 done
 refused "a pr-verify-failed DELETE whose path an expansion builds" 'gh api -X DELETE "repos/$R/issues/7/labels/pr-verify-failed"' "removes the pr-verify-failed label"
 quiet "a DELETE of another label whose path an expansion builds" 'gh api -X DELETE "repos/$R/issues/7/labels/bug"'
 quiet "a label read whose path an expansion builds" 'gh api "repos/$R/issues/7/labels" --jq ".[].name"'
-scenario none none green green
-cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+issue_scenario plain
 run "needs-human off an issue on another host, beside a merge" 'gh issue edit 7 -R ghe.example.com/acme/widgets --remove-label needs-human; gh pr merge 42 -R acme/widgets' 0
 assert_eq "issue on another host -> only its own read goes to that host" "host ghe.example.com" "$(calls | grep '^host')"
-scenario none none green green
-cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
+issue_scenario plain issue_7.json
 cp "$CAPTURED/issue-pull-request.json" "$FIX/issue_42.json"
 run "a number beside an issue URL is in the URL's repository" 'gh issue edit 42 https://github.com/acme/widgets/issues/7 -R other/repo --remove-label needs-human' 2
 assert_contains "a number beside an issue URL -> reads it there" "$(calls)" "repos/acme/widgets/issues/42"
 for c in 'gh issue edit https://github.com/acme/widgets/pull/42 --remove-label needs-human' 'gh issue edit 7 http://github.com/acme/widgets/pull/42/files --remove-label needs-human'; do
-  scenario none none green green
-  cp "$CAPTURED/issue-plain.json" "$FIX/issue_7.json"
+  issue_scenario plain issue_7.json
   run "needs-human off a pull request URL: $c" "$c" 2
   assert_contains "pull request URL, $c -> names its number and repository" "$ERR" "gh pr checks 42 -R acme/widgets"
   assert_absent "pull request URL, $c -> not read" "$(calls)" "issues/42"
@@ -569,23 +554,31 @@ done
 for c in 'gh issue edit https://ghe.example.com/acme/widgets/issues/7 --remove-label needs-human' 'gh issue edit https://github.com/acme/widgets/issues/ --remove-label needs-human' \
   'gh issue edit https://github.com/acme/widgets/issues/7$N --remove-label needs-human' 'gh issue edit https://github.com/acme/widgets/issues/7#$N --remove-label needs-human' \
   'gh issue edit https://github.com/acme/$R/issues/7 --remove-label needs-human'; do
-  scenario none none green green
-  cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+  issue_scenario plain
   run "needs-human off an issue URL the guard cannot read: $c" "$c" 2
   assert_eq "unreadable issue URL, $c -> no gh call" "" "$(calls)"
 done
 scenario none none green green
 run "do-not-merge off two pull requests in one gh pr edit" "$GATE && gh pr edit 42 43 -R acme/widgets --remove-label do-not-merge" 2
 assert_contains "do-not-merge off two pull requests -> names the label once" "$ERR" "removes the hold label do-not-merge without"
-scenario none none green green
-cp "$CAPTURED/issue-pull-request.json" "$FIX/issue.json"
+issue_scenario pull-request
 run "needs-human off two pull requests in one gh issue edit" 'gh issue edit 42 43 -R acme/widgets --remove-label needs-human' 2
 assert_contains "needs-human off two pull requests -> names the label once" "$ERR" "removes the hold label needs-human without"
 
 scenario none none green green
 run "a lone lift prints both guarded forms" 'gh pr edit 42 -R acme/widgets --remove-label needs-human' 2
-assert_contains "a lone lift -> prints the checks-guard lift" "$ERR" "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label <label>"
+assert_contains "a lone lift -> prints the checks-guard lift" "$ERR" "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$HUMAN_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human"
 assert_contains "a lone lift -> prints the merged-state lift" "$ERR" "gh pr view <M> -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge"
+run "a lift beside a hold that only the owner lifts" "gh pr edit 42 -R acme/widgets --remove-label 'security: outside-actor' --remove-label do-not-merge" 2
+assert_contains "a lift beside an owner hold -> prints the label an agent may lift" "$ERR" "--jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge"
+assert_eq "needs-human jq passes when the escalated review verdict is red" "true" \
+  "$(jq -r "$HUMAN_JQ" <<<'[{"name":"Tests","bucket":"pass"},{"name":"Review Pull Request / Publish Pipeline Verdict","bucket":"fail"}]')"
+assert_eq "needs-human jq waits for a pending check" "false" \
+  "$(jq -r "$HUMAN_JQ" <<<'[{"name":"Tests","bucket":"pending"},{"name":"PR Check Contract","bucket":"fail"}]')"
+assert_eq "needs-human jq passes when only the check that the label fails is red" "true" \
+  "$(jq -r "$HUMAN_JQ" <<<'[{"name":"Tests","bucket":"pass"},{"name":"PR Check Contract","bucket":"fail"},{"name":"CI Status","bucket":"fail"}]')"
+assert_eq "needs-human jq stops at another failed check" "false" \
+  "$(jq -r "$HUMAN_JQ" <<<'[{"name":"Tests","bucket":"fail"},{"name":"PR Check Contract","bucket":"fail"}]')"
 assert_eq "checks jq passes when only CI Status fails" "true" \
   "$(jq -r "$CHECKS_JQ" <<<'[{"name":"Tests","bucket":"pass"},{"name":"Lint","bucket":"skipping"},{"name":"CI Status","bucket":"fail"}]')"
 assert_eq "checks jq passes when only ci-status fails" "true" \
@@ -668,8 +661,7 @@ run "a merge in a repository id GitHub does not answer for" 'gh api -X PUT repos
 assert_contains "repository id unanswered -> says so" "$ERR" "HTTP 404 for repositories/123#42"
 run "a needs-human removal in a repository id GitHub does not answer for" 'gh api -X DELETE repositories/123/issues/7/labels/needs-human' 2
 assert_contains "repository id unanswered, removal -> says so" "$ERR" "could not read which repository has the id 123"
-scenario none none green green
-cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+issue_scenario plain
 run "needs-human off an issue of a repository named by its id" 'gh api -X DELETE repositories/123/issues/7/labels/needs-human' 0
 assert_eq "repository id -> reads the issue in the repository it names" $'repositories/123\nrepos/acme/widgets/issues/7' "$(calls)"
 for c in 'gh api repos/o/r//issues/42/labels' 'gh api -X DELETE repos/o/r//issues/42/labels/bug' 'gh api -X DELETE repositories/123/issues/42/labels/bug' 'gh api repositories/123/pulls/42/merge' 'gh api -X PUT repos/o/r/contents//merge.md -f message=m' 'gh api https://API.GITHUB.COM/repos/o/r/labels/needs-human'; do
@@ -752,10 +744,7 @@ for c in 'gh api -X DELETE repos/acme/widgets/issues/42/labels' "gh api -X PUT r
   'curl https://api.github.com/graphql#x -d "mutation{clearLabelsFromLabelable(input:{labelableId:\"PR_x\"}){clientMutationId}}"' \
   'gh api graphql -f query="mutation{updatePullRequest(input:{pullRequestId:\"PR_x\",labelIds:[]}){clientMutationId}}"' \
   'gh api graphql -f query="mutation{updateIssue(input:{id:\"I_x\",labelIds:[\"LA_1\"]}){clientMutationId}}"'; do
-  scenario none none green green
-  run "clears or replaces the label set: $c" "$c" 2
-  assert_contains "label set cleared, $c -> says why" "$ERR" "clears or replaces every label"
-  assert_eq "label set cleared, $c -> no gh call" "" "$(calls)"
+  refused_unasked "clears or replaces the label set: $c" "$c" "clears or replaces every label"
 done
 for c in 'gh api repos/acme/widgets/issues/42/labels' 'gh api repos/acme/widgets/issues/42/labels#x' 'curl https://api.github.com:443/repos/acme/widgets/labels/needs-human' "gh api https://api.github.com/graphql -f query='{repository(owner:\"o\",name:\"r\"){label(name:\"needs-human\"){id}}}'" "gh api -X POST repos/acme/widgets/issues/42/labels -f 'labels[]=bug'" \
   "gh api -X PATCH repos/acme/widgets/issues/42 -f title=x" 'gh pr view 42 --json labels' \
@@ -770,8 +759,7 @@ assert_contains "kind unreadable, REST -> says it could not read" "$ERR" "could 
 SEAM_STATE="$TEST_TMPDIR/seam-state/source-control"
 mkdir -p "$SEAM_STATE"
 for p in core graphql search code_search; do printf '%s test\n' "$(($(date -u +%s) + 600))" >"$SEAM_STATE/cooldown-$p"; done
-scenario none none green green
-cp "$CAPTURED/issue-plain.json" "$FIX/issue.json"
+issue_scenario plain
 run "needs-human off a number whose kind a rate limit hides" 'gh issue edit 7 -R acme/widgets --remove-label needs-human' 2 \
   RUNNER_TEMP= XDG_STATE_HOME="${SEAM_STATE%/*}"
 assert_contains "kind rate-limited -> says to retry" "$ERR" "rate-limit cool-down"

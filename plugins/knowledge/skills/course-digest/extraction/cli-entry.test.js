@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -16,7 +16,7 @@ afterEach(() => {
   for (const d of tempDirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-const dir = path.dirname(new URL(import.meta.url).pathname);
+const dir = path.dirname(fileURLToPath(import.meta.url));
 const entrypoints = [
   "analyze-code-repo.js",
   "build-course-json.js",
@@ -103,13 +103,7 @@ describe("build-course-json argv", () => {
 });
 
 describe("course-dir CLIs", () => {
-  for (const script of [
-    "analyze-code-repo.js",
-    "discover-resources.js",
-    "download-resources.js",
-    "extract-course.js",
-    "validate-extraction.js",
-  ]) {
+  for (const script of entrypoints.filter((file) => file !== "build-course-json.js")) {
     it(`${script} exits 1 when --course-dir is missing`, () => {
       const result = run(script);
       expect(result.status).toBe(1);

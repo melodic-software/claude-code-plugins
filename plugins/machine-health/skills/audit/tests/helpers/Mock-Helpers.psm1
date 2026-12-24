@@ -1,18 +1,6 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Reusable mock factories for machine-health Pester tests.
 
-.DESCRIPTION
-Each New-Mock* function returns a PSCustomObject shaped like the corresponding
-real Win32 / MSFT class. Property names match what the skill's checks read --
-adding a property here that doesn't appear in the real class is a design smell.
-
-These factories exist so tests consistently use the same object shapes without
-copy-pasting [pscustomobject]@{} blobs.
-#>
-
-function New-MockVolume {
+function Build-MockVolume {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -35,7 +23,7 @@ function New-MockVolume {
     }
 }
 
-function New-MockPartition {
+function Build-MockPartition {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -55,7 +43,7 @@ function New-MockPartition {
     }
 }
 
-function New-MockPhysicalDisk {
+function Build-MockPhysicalDisk {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -72,7 +60,7 @@ function New-MockPhysicalDisk {
     }
 }
 
-function New-MockReliabilityCounter {
+function Build-MockReliabilityCounter {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -91,7 +79,7 @@ function New-MockReliabilityCounter {
     }
 }
 
-function New-MockService {
+function Build-MockService {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -110,7 +98,7 @@ function New-MockService {
     }
 }
 
-function New-MockEventLogRecord {
+function Build-MockEventLogRecord {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -130,7 +118,7 @@ function New-MockEventLogRecord {
     }
 }
 
-function New-MockDefenderComputerStatus {
+function Build-MockDefenderComputerStatus {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -155,7 +143,7 @@ function New-MockDefenderComputerStatus {
     }
 }
 
-function New-MockBattery {
+function Build-MockBattery {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -172,7 +160,7 @@ function New-MockBattery {
     }
 }
 
-function New-MockDriver {
+function Build-MockDriver {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -191,7 +179,7 @@ function New-MockDriver {
     }
 }
 
-function New-MockReliabilityStabilityMetric {
+function Build-MockReliabilityStabilityMetric {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -204,7 +192,7 @@ function New-MockReliabilityStabilityMetric {
     }
 }
 
-function New-MockReliabilityRecord {
+function Build-MockReliabilityRecord {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -223,19 +211,7 @@ function New-MockReliabilityRecord {
     }
 }
 
-function New-MockEnvironmentKey {
-    <#
-    .SYNOPSIS
-    RegistryKey-shaped stand-in for HKCU:\Environment / HKLM Environment.
-
-    .DESCRIPTION
-    Check scripts call GetValueNames, GetValueKind, and the 3-arg GetValue
-    (name, default, RegistryValueOptions). A real RegistryKey does not
-    Export-Clixml in a form tests can rehydrate, so this factory is the
-    fixture surface. Entries is Name -> @{ Kind = 'String'|'ExpandString';
-    Value = '...' }. Credential tests plant a Value that the check must
-    never read -- GetValue still returns it if called, so a leak is visible.
-    #>
+function Build-MockEnvironmentKey {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
@@ -261,7 +237,7 @@ function New-MockEnvironmentKey {
         return $this._entries[$Name].Kind
     } -Force
     $key | Add-Member -MemberType ScriptMethod -Name GetValue -Value {
-        param($Name, $Default, $Options)
+        param($Name, $Default)
         $this.GetValueCalls.Add([string]$Name)
         if (-not $this._entries.ContainsKey($Name)) { return $Default }
         return $this._entries[$Name].Value
@@ -269,7 +245,45 @@ function New-MockEnvironmentKey {
     return $key
 }
 
-function New-MachineHealthTempDir {
+function Build-MockNativeResult {
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory)] [string] $Name,
+        [ValidateSet('Ok', 'NonZero', 'Absent', 'Failed')] [string] $Status = 'Ok',
+        [string] $Output = ''
+    )
+    [pscustomobject]@{
+        status    = $Status
+        source    = if ($Status -eq 'Absent') { 'absent' } else { $Name }
+        exit_code = switch ($Status) { 'Ok' { 0 } 'NonZero' { 1 } default { $null } }
+        output    = $Output
+        error     = if ($Status -eq 'Failed') { "$Name failed" } else { $null }
+    }
+}
+
+function Build-MockCatalogEntry {
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([hashtable] $Overrides = @{})
+    $entry = [ordered]@{
+        id               = 'chezmoi-drift'
+        category         = 'config'
+        os               = @('windows')
+        script           = 'scripts/windows/checks/Test-ChezmoiDrift.ps1'
+        severity_rules   = 'reference/windows/check-catalog.md#custom'
+        needs_admin      = $false
+        enabled          = $true
+        deprecated       = $false
+        added_on         = '2026-08-01'
+        crash_count      = 0
+        identical_streak = 0
+    }
+    foreach ($k in $Overrides.Keys) { $entry[$k] = $Overrides[$k] }
+    [pscustomobject]$entry
+}
+
+function Initialize-MachineHealthTempDir {
     [CmdletBinding()]
     [OutputType([string])]
     param([string] $Prefix = 'machine-health-test')

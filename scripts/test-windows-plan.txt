@@ -6,71 +6,131 @@
 # The key is the suite the step runs, or the runner it calls. A step runs when
 # any pattern matches a suite the change selects (a glob over the repo-relative
 # path, `*` crossing `/`); with no pattern the key itself is the one. A job runs
-# when any of its steps does, and the whole tree runs every line. A key in two
-# jobs (the rename shards) runs in both. scripts/plan-test-lanes.test.sh checks
-# that these lines and the workflow's step conditions name the same keys.
-test-windows-rename-1 plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh
-test-windows-rename-1 plugins/guardrails/hooks/run-guards.test.sh
-test-windows-rename-1 scripts/pre-push-timing.test.sh
-test-windows-rename-1 scripts/check-git-hook-time-budget.test.sh
-test-windows-rename-2 plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh
-test-windows-rename-2 scripts/check-pipefail-grep-q.test.sh
-test-windows-rename-2 scripts/check-drive-root-litter.test.sh
-test-windows-rename-2 scripts/emit-windows-path.test.sh
-test-windows-rename-2 plugins/machine-health/skills/audit/scripts/run-tests.ps1 plugins/machine-health/*.Tests.ps1
-test-windows-secrets plugins/guardrails/hooks/secret-pattern-detection.test.sh
-test-windows-secrets plugins/guardrails/hooks/secret-pattern-prefilter.test.sh
-test-windows-secrets plugins/guardrails/hooks/write-row-parity.test.sh
-test-windows-secrets plugins/guardrails/hooks/coverage-manifest.test.sh
-test-windows-secrets plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh
-test-windows-secrets plugins/disk-hygiene/skills/clean/scripts/test_hygiene.py
-test-windows-guards plugins/guardrails/hooks/hardcoded-path-check.test.sh
-test-windows-guards plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh
-test-windows-guards plugins/guardrails/hooks/bash-row-parity.test.sh
-test-windows-guards plugins/guardrails/hooks/block-main-checkout-edit.test.sh
-test-windows-guards plugins/plugin-profiles/lib/atomic-file.test.mjs plugins/plugin-profiles/lib/atomic-file.test.mjs plugins/plugin-profiles/lib/atomic-file.test.sh
+# when any of its steps does, and the whole tree runs every line. A key ending
+# in @I/N runs part I of the suite's N parts, so its N lines together run the
+# suite once. scripts/plan-test-lanes.test.sh checks that the parts are complete.
+#
+# A test-windows-* or test-macos-* job is one lane of pr-test-platforms.yml, its
+# steps run one after another. Keep a lane's steps near 90 seconds (the workflow
+# is to finish in 300) and give a longer suite more parts or lanes.
+test-windows-rename-1 plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh@1/5
+test-windows-rename-1 scripts/check-drive-root-litter.test.sh
+test-windows-rename-1 scripts/emit-windows-path.test.sh
+test-windows-rename-2 plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh@2/5
+test-windows-rename-3 plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh@3/5
+test-windows-rename-4 plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh@4/5
+test-windows-rename-5 plugins/docs-naming/skills/realign-file-names/scripts/apply-rename.test.sh@5/5
+test-windows-health-1 plugins/machine-health/skills/audit/scripts/run-tests.ps1@1/3 plugins/machine-health/*.Tests.ps1
+test-windows-health-2 plugins/machine-health/skills/audit/scripts/run-tests.ps1@2/3 plugins/machine-health/*.Tests.ps1
+test-windows-health-3 plugins/machine-health/skills/audit/scripts/run-tests.ps1@3/3 plugins/machine-health/*.Tests.ps1
+test-windows-run-guards plugins/guardrails/hooks/run-guards.test.sh
+test-windows-timing scripts/pre-push-timing.test.sh
+test-windows-hook-budget-1 scripts/check-git-hook-time-budget.test.sh
+test-windows-hook-budget-1 scripts/check-pipefail-grep-q.test.sh
+test-windows-hook-budget-2 scripts/check-git-hook-time-budget-entries.test.sh
+test-windows-hook-budget-3 scripts/check-git-hook-time-budget-excluded.test.sh
+test-windows-hook-budget-4 scripts/check-git-hook-time-budget-over-budget.test.sh
+test-windows-hook-budget-5 scripts/check-git-hook-time-budget-sizing.test.sh
+test-windows-hook-budget-6 scripts/check-git-hook-time-budget-tree-growth.test.sh
+test-windows-hook-budget-7 scripts/check-git-hook-time-budget-standards.test.sh
+test-windows-hook-budget-8 scripts/check-git-hook-time-budget-standards-dir.test.sh
+test-windows-secrets-1 plugins/guardrails/hooks/secret-pattern-detection.test.sh
+test-windows-secrets-1 plugins/guardrails/hooks/coverage-manifest.test.sh
+test-windows-secrets-1 plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh
+test-windows-secrets-2 plugins/guardrails/hooks/secret-pattern-detection-output.test.sh
+test-windows-secrets-2 plugins/guardrails/hooks/secret-pattern-detection-temp.test.sh
+test-windows-secrets-3 plugins/guardrails/hooks/secret-pattern-detection-exempt.test.sh
+test-windows-write-row-1 plugins/guardrails/hooks/write-row-parity.test.sh@1/4
+test-windows-write-row-2 plugins/guardrails/hooks/write-row-parity.test.sh@2/4
+test-windows-write-row-3 plugins/guardrails/hooks/write-row-parity.test.sh@3/4
+test-windows-write-row-4 plugins/guardrails/hooks/write-row-parity.test.sh@4/4
+test-windows-bash-row-1 plugins/guardrails/hooks/bash-row-parity.test.sh@1/5
+test-windows-bash-row-2 plugins/guardrails/hooks/bash-row-parity.test.sh@2/5
+test-windows-bash-row-3 plugins/guardrails/hooks/bash-row-parity.test.sh@3/5
+test-windows-bash-row-4 plugins/guardrails/hooks/bash-row-parity.test.sh@4/5
+test-windows-bash-row-5 plugins/guardrails/hooks/bash-row-parity.test.sh@5/5
+test-windows-guards-1 plugins/guardrails/hooks/hardcoded-path-check.test.sh
+test-windows-guards-2 plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh
+test-windows-guards-3 plugins/guardrails/hooks/block-windows-drive-tmp.test.sh
+test-windows-guards-3 docs/contracts/ecosystem-resolution/ecosystem-org-record-export.test.sh
 test-windows-hooks plugins/markdown-format/hooks/markdown-format.test.sh
 test-windows-hooks plugins/guardrails/hooks/exec-bash.test.sh
 test-windows-hooks scripts/check-exec-form-windows-probe.sh scripts/check-exec-form-windows-probe.test.sh plugins/guardrails/hooks/exec-bash.test.sh
 test-windows-hooks lib/exec-bash.resolver.test.mjs lib/exec-bash.resolver.test.mjs lib/exec-bash.resolver.test.sh
 test-windows-hooks lib/write-snapshot.test.mjs lib/write-snapshot.test.mjs lib/write-snapshot.test.sh
+test-windows-hooks lib/installed.test.mjs lib/installed.test.mjs lib/installed.test.sh
 test-windows-hooks plugins/developer-experience/skills/setup/scripts/pointer-line.test.sh
 test-windows-hooks lib/install-python-deps.test.sh
-test-windows-lib plugins/guardrails/hooks/block-windows-drive-tmp.test.sh
-test-windows-lib lib/hook-bash-parse.test.sh lib/hook-*.test.sh
-test-windows-lib plugins/code-metrics/scripts/python-resolve.test.sh
-test-windows-lib plugins/performance/scripts/test_ratchet_stop.py
-test-windows-lib plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh
-test-windows-lib plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1 plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.test.sh
-test-windows-lib plugins/kindle-dedrm/skills/manage/tests plugins/kindle-dedrm/*.Tests.ps1
-test-windows-worktree plugins/source-control/scripts/worktree-reap.test.sh plugins/source-control/scripts/worktree-reap.test.sh plugins/source-control/scripts/worktree-reap-hold.test.sh
-test-windows-worktree plugins/source-control/scripts/test_worktree_inventory.py
-test-windows-worktree plugins/source-control/scripts/landed-work.test.sh
-test-windows-session plugins/source-control/scripts/worktree-claim.test.sh
-test-windows-session plugins/source-control/scripts/lib/worktree-facts.test.sh
-test-windows-session plugins/source-control/scripts/worktree-root-scan.test.sh
-test-windows-session plugins/source-control/scripts/worktree-include.test.sh
-test-windows-session plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh
-test-windows-session plugins/playbooks/skills/repo-sweep/scripts/state.test.sh
-test-windows-session plugins/planning/shared/tests/test_server.py plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
-test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/clean-build.test.sh
-test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/clean-caches.test.sh
-test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-prune.test.sh
-test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-branch-delete.test.sh
-test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-tree-reset.test.sh
-test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/git-tree-reset-batch.test.sh
-test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/preflight.test.sh
-test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/remove-path.test.sh
-test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/resolve-clean-action.test.sh
-test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/scan.test.sh
-test-windows-hygiene plugins/repo-hygiene/skills/clean/scripts/lib/cleanup-paths.test.sh
+test-windows-hooks lib/node-or-skip.test.sh
+test-windows-hooks lib/prerequisites.test.sh
+test-windows-hooks plugins/guardrails/hooks/block-main-checkout-edit.test.sh
+test-windows-hooks plugins/performance/scripts/test_ratchet_stop.py
+test-windows-parse-oracle-a1 lib/hook-bash-parse-oracle-a.test.sh@1/3 lib/hook-*.test.sh
+test-windows-parse-oracle-a2 lib/hook-bash-parse-oracle-a.test.sh@2/3 lib/hook-*.test.sh
+test-windows-parse-oracle-a3 lib/hook-bash-parse-oracle-a.test.sh@3/3 lib/hook-*.test.sh
+test-windows-parse-oracle-b1 lib/hook-bash-parse-oracle-b.test.sh@1/3 lib/hook-*.test.sh
+test-windows-parse-oracle-b2 lib/hook-bash-parse-oracle-b.test.sh@2/3 lib/hook-*.test.sh
+test-windows-parse-oracle-b3 lib/hook-bash-parse-oracle-b.test.sh@3/3 lib/hook-*.test.sh
+test-windows-hook-lib-1 lib/hook-bash-parse.test.sh lib/hook-*.test.sh
+test-windows-hook-lib-2 lib/hook-enabled-mjs.test.sh lib/hook-*.test.sh
+test-windows-hook-lib-2 lib/hook-utils-shfmt.test.sh lib/hook-*.test.sh
+test-windows-hook-lib-2 plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.ps1 plugins/gaming/skills/dlss5/scripts/Invoke-Dlss5Mod.test.sh
+test-windows-hook-lib-2 plugins/kindle-dedrm/skills/manage/tests plugins/kindle-dedrm/*.Tests.ps1
+test-windows-comments plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh plugins/code-tidying/skills/remove-comments/scripts/detect-lexer.test.sh
+test-windows-comments plugins/code-metrics/scripts/python-resolve.test.sh
+test-windows-disk plugins/disk-hygiene/skills/clean/scripts/test_hygiene.py
+test-windows-landed-1 plugins/source-control/scripts/landed-work.test.sh
+test-windows-landed-2 plugins/source-control/scripts/landed-work-pr-proof.test.sh
+test-windows-landed-3 plugins/source-control/scripts/landed-work-window.test.sh
+test-windows-landed-3 plugins/source-control/scripts/test_worktree_inventory.py
+test-windows-landed-3 plugins/guardrails/hooks/secret-pattern-prefilter.test.sh
+test-windows-reap-1 plugins/source-control/scripts/worktree-reap.test.sh
+test-windows-reap-2 plugins/source-control/scripts/worktree-reap-windows.test.sh
+test-windows-reap-3 plugins/source-control/scripts/worktree-reap-native.test.sh
+test-windows-reap-hold-1 plugins/source-control/scripts/worktree-reap-hold.test.sh
+test-windows-reap-hold-2 plugins/source-control/scripts/worktree-reap-hold-release.test.sh
+test-windows-worktree-1 plugins/source-control/scripts/worktree-claim.test.sh
+test-windows-worktree-1 plugins/source-control/scripts/worktree-include.test.sh
+test-windows-worktree-2 plugins/source-control/scripts/worktree-root-scan.test.sh
+test-windows-worktree-2 plugins/playbooks/skills/repo-sweep/scripts/tick.test.sh
+test-windows-worktree-2 plugins/playbooks/skills/repo-sweep/scripts/state.test.sh
+test-windows-session-1 plugins/planning/shared/tests/test_server.py@1/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session-2 plugins/planning/shared/tests/test_server.py@2/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session-3 plugins/planning/shared/tests/test_server.py@3/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session-4 plugins/planning/shared/tests/test_server.py@4/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session-5 plugins/planning/shared/tests/test_server.py@5/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session-6 plugins/planning/shared/tests/test_server.py@6/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session-7 plugins/planning/shared/tests/test_server.py@7/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session-8 plugins/planning/shared/tests/test_server.py@8/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session-9 plugins/planning/shared/tests/test_server.py@9/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session-10 plugins/planning/shared/tests/test_server.py@10/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session-11 plugins/planning/shared/tests/test_server.py@11/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-session-12 plugins/planning/shared/tests/test_server.py@12/12 plugins/planning/shared/tests/test_s*.py plugins/planning/shared/tests/test_tunnel.py plugins/planning/shared/*.py plugins/planning/shared/tests/support.py
+test-windows-hygiene-1 plugins/repo-hygiene/skills/clean/scripts/git-branch-delete.test.sh
+test-windows-hygiene-2 plugins/repo-hygiene/skills/clean/scripts/git-tree-reset-batch.test.sh
+test-windows-hygiene-2 plugins/repo-hygiene/skills/clean/scripts/remove-path.test.sh
+test-windows-hygiene-3 plugins/repo-hygiene/skills/clean/scripts/git-tree-reset.test.sh
+test-windows-hygiene-3 plugins/repo-hygiene/skills/clean/scripts/clean-caches.test.sh
+test-windows-hygiene-3 plugins/repo-hygiene/skills/clean/scripts/resolve-clean-action.test.sh
+test-windows-hygiene-3 plugins/repo-hygiene/skills/clean/scripts/clean-build.test.sh
+test-windows-hygiene-3 plugins/repo-hygiene/skills/clean/scripts/git-prune.test.sh
+test-windows-hygiene-3 plugins/repo-hygiene/skills/clean/scripts/preflight.test.sh
+test-windows-hygiene-3 plugins/repo-hygiene/skills/clean/scripts/scan.test.sh
+test-windows-hygiene-3 plugins/repo-hygiene/skills/clean/scripts/lib/cleanup-paths.test.sh
+test-macos-planning-share-1 plugins/planning/shared/tests/test_share.py@1/5
+test-macos-planning-share-2 plugins/planning/shared/tests/test_share.py@2/5
+test-macos-planning-share-3 plugins/planning/shared/tests/test_share.py@3/5
+test-macos-planning-share-4 plugins/planning/shared/tests/test_share.py@4/5
+test-macos-planning-share-5 plugins/planning/shared/tests/test_share.py@5/5
+test-macos-planning-server-1 plugins/planning/shared/tests/test_server.py@1/4
+test-macos-planning-server-2 plugins/planning/shared/tests/test_server.py@2/4
+test-macos-planning-server-3 plugins/planning/shared/tests/test_server.py@3/4
+test-macos-planning-server-4 plugins/planning/shared/tests/test_server.py@4/4
+test-macos-planning-tunnel plugins/planning/shared/tests/test_tunnel.py
+test-macos-planning-tunnel plugins/planning/shared/tests/test_load.py
 test-macos-planning-shared plugins/planning/shared/tests/test_cfdns.py
-test-macos-planning-shared plugins/planning/shared/tests/test_load.py
 test-macos-planning-shared plugins/planning/shared/tests/test_owner_ops.py
 test-macos-planning-shared plugins/planning/shared/tests/test_people_proposals.py
 test-macos-planning-shared plugins/planning/shared/tests/test_schema_shapes.py
-test-macos-planning-shared plugins/planning/shared/tests/test_server.py
 test-macos-planning-shared plugins/planning/shared/tests/test_session.py
-test-macos-planning-shared plugins/planning/shared/tests/test_share.py
-test-macos-planning-shared plugins/planning/shared/tests/test_tunnel.py
 test-macos-planning-shared plugins/performance/scripts/test_ratchet_stop.py

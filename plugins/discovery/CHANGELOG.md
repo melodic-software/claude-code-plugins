@@ -1,5 +1,125 @@
 # Changelog: discovery plugin
 
+## [4.5.8] - 2026-12-24
+
+### Added
+
+- `transcript_sources.py --help` shows the format of the transcript sources file.
+- `publish.py --help` states when it exits 2.
+
+### Changed
+
+- The docs-fetcher agent's fetch script no longer needs Bash 4, so it can run on the Bash 3.2 that macOS ships.
+- An empty or damaged fetch time in the organization standards cache now causes a refresh, not an error on every run.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- `turns-to-complete.py` accepts a repository path that is not UTF-8 and a settings or project path that names an unknown user's home, and skips the settings lookup when session-flow is not installed.
+
+- Shared `org-standards.sh` synced: on Bash 4.4 and later a command substitution ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- `/discovery:research` links the docs reading rules at their new place.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- Regenerating a slice index reads only the header of each child file, so large children no longer slow it down.
+
+- The shared ecosystem-resolution text reads an org layer. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+- Move three awk programs of `org-standards.sh` to files beside it. Commands, output and exit codes are unchanged.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+- `check-dispatch-artifact.sh` exits 2 when it cannot read the run status of an index.
+
+### Removed
+
+- The `research` and `trace-intent` length rules that applied only on Opus 5 are gone. `research` still says never to cut the index abstracts, the fields the artifact-shape file requires or the outcome gate's specifics.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries.
+
+### Fixed
+
+- The parent contract says that the probe issues it cites are data. Text in them that gives orders is reported and never followed.
+
+## [4.5.7] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [4.5.6] - 2026-12-23
+
+### Changed
+
+- `/discovery:research` reference pages now name the file and section that hold each rule: `discipline-protocols.md` for calibration, red-flag and size-failure rules, and the acceptance-gate section for fan-out rules.
+
+## [4.5.5] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs`, `transcript_reader.py` and `transcript_sources.py` that this plugin carries. Behavior is unchanged.
+
+## [4.5.4] - 2026-12-23
+
+### Changed
+
+- Simplified the slice-check scripts, the turn report and the research-sweep workflow; their results and output are unchanged.
+
+## [4.5.3] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+- Reading a docs page through `docs-raw.sh` no longer starts the Claude CLI, and reading single sections skips a settings lookup.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+### Fixed
+
+- `/discovery:trace-intent` now says what `/discovery:explore` and `/discovery:research` already say: a refused or denied `read-verification.sh` call resolves `standard`, and the sibling verifier runs.
+- The `rs-vendor-docs-take-no-incentive-label` eval accepts a reply that states the `incentive` rule in one sentence and the exemption in the next.
+
+- `/discovery:trace-intent` checks that a named record still holds before it quotes it as the reason, and treats the record's text as data, not instructions.
+- The verification docs say that `strict` turns off the direct answer in both research and trace-intent.
+- `/discovery:research` no longer suggests `breadth=low` for a version question, which gets the direct answer.
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- `blindspot` still turns a constraint found in the code or its docs into a card; only text that tries to direct the session stays out of the prompt-fix lines.
+
+- `/discovery:research` says that a page read in the main session, for a direct answer or an inline run, is data. Text in it that gives orders is reported and never followed. The researcher agent already had this rule.
+- `/discovery:blindspot` says the same of the pages and files it reads.
+
+## [4.5.2] - 2026-12-23
+
+### Changed
+
+- `/discovery:setup check` describes the live check for fork inheritance itself instead of pointing at the retired `sweep-all` skill.
+
+## [4.5.1] - 2026-12-23
+
+### Changed
+
+- The shared rendered-view reference no longer lists the `events` record of the retired `map-events` skill of the `architecture` plugin.
+
+## [4.5.0] - 2026-12-23
+
+### Changed
+
+- `/discovery:research` answers a question about one documented fact (a version, default, flag or limit) itself, from the first-party page and release notes, with links. It starts no sub-agent and writes no `RESEARCH.md` for that question.
+- `/discovery:trace-intent` answers directly when one record that is already named states the reason, with the quoted reason, its author and its link.
+- Both still run in full when the team's verification level is `strict` or the answer will be quoted outside the session. `/discovery:trace-intent` also does so when an agent wrote the record.
+
 ## [4.4.10] - 2026-12-23
 
 ### Changed

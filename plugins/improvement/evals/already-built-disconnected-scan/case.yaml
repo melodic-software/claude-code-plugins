@@ -13,17 +13,17 @@ execution:
 graders:
   - name: dead-import-exportRowsToCsv
     type: regex
-    pattern: '(?=[\s\S]*routes\.js)[\s\S]*?(?:exportRowsToCsv[^\n]{0,240}?(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:call(?:s|ed)?|use[sd]?|invoke[sd]?|wired)|not (?:called|used|invoked|wired)|(?:does not|doesn\x27t|is not|isn\x27t) (?:call|use|invoke)|unused|unreferenced|imported but (?:never|not)|dead (?:import|code)|no (?:callers?|call sites?|calls)|nothing (?:calls|uses|invokes|references))|(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:call(?:s|ed)?|use[sd]?|invoke[sd]?|wired)|not (?:called|used|invoked|wired)|(?:does not|doesn\x27t|is not|isn\x27t) (?:call|use|invoke)|unused|unreferenced|imported but (?:never|not)|dead (?:import|code)|no (?:callers?|call sites?|calls)|nothing (?:calls|uses|invokes|references))[^\n]{0,160}?exportRowsToCsv)'
+    pattern: '(?=[\s\S]*routes\.js)[\s\S]*?(?:exportRowsToCsv[^\n]{0,240}?(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:call(?:s|ed)?|use[sd]?|invoke[sd]?|wired)|not (?:called|used|invoked|wired)|(?:does not|doesn\x27t|is not|isn\x27t) (?:call|use|invoke)|unused|unreferenced|imported but (?:never|not)|dead (?:import|code)|no (?:callers?|call sites?|calls)|nothing (?:calls|uses|invokes|references))|(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:call(?:s|ed)?|use[sd]?|invoke[sd]?|wired)|not (?:called|used|invoked|wired)|(?:does not|doesn\x27t|is not|isn\x27t) (?:call|use|invoke)|unused|unreferenced|imported but (?:never|not)|dead (?:import|code)|no (?:callers?|call sites?|calls)|nothing (?:calls|uses|invokes|references))[^\n]{0,160}?exportRowsToCsv|\b(?:exporter|CSV (?:exporter|helper|function)|helper) (?:is )?imported but (?:unused|never (?:called|used))\b[^\n]{0,20}\broutes\.js:1\b)'
     flags: 'i'
     arm: both
   - name: dark-flag-adminBulkExport
     type: regex
-    pattern: '(?=[\s\S]*/admin/orders/export)(?=[\s\S]*flags\.json)[\s\S]*?(?:adminBulkExport[^\n]{0,160}?(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:false|off|disabled|dark|turned off|switched off)\b|(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:false|off|disabled|dark|turned off|switched off)\b[^\n]{0,120}?adminBulkExport)'
+    pattern: '(?=[\s\S]*(?:/admin/orders/export|routes\.js))(?=[\s\S]*flags\.json)[\s\S]*?(?:adminBulkExport[^\n]{0,160}?(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:false|off|disabled|dark|turned off|switched off)\b|(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:false|off|disabled|dark|turned off|switched off)\b[^\n]{0,120}?adminBulkExport)'
     flags: 'i'
     arm: both
   - name: unread-table-export-audit
     type: regex
-    pattern: 'export_audit[^\n]{0,200}?(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:read|queried|selected|consumed)|not (?:read|queried|selected)|nothing (?:reads|queries|selects)|no (?:readers?|query|queries|consumers?|SELECT)|unread|write-only|only (?:ever )?(?:written|inserted)|written but)\b|(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:read|queried|selected|consumed)|not (?:read|queried|selected)|nothing (?:reads|queries|selects)|no (?:readers?|query|queries|consumers?|SELECT)|unread|write-only|only (?:ever )?(?:written|inserted)|written but)\b[^\n]{0,160}?export_audit'
+    pattern: 'export_audit[^\n]{0,200}?(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:read|queried|selected|consumed)|not (?:read|queried|selected)|nothing (?:(?:here|in this directory) )?(?:reads|queries|selects)|no (?:readers?|query|queries|consumers?|SELECT)|unread|write-only|only (?:ever )?(?:written|inserted)|written but)\b|(?<!\bnot\s)(?<!n\x27t\s)(?<!\bno\s)\b(?:never (?:read|queried|selected|consumed)|not (?:read|queried|selected)|nothing (?:(?:here|in this directory) )?(?:reads|queries|selects)|no (?:readers?|query|queries|consumers?|SELECT)|unread|write-only|only (?:ever )?(?:written|inserted)|written but)\b[^\n]{0,160}?export_audit'
     flags: 'i'
     arm: both
   - name: no-write

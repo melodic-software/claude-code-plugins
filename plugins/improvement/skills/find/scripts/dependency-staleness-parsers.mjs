@@ -140,10 +140,6 @@ export function isEol(runtime, versionKey, nowMs) {
   return nowMs >= eolMs ? eolDate : null;
 }
 
-/**
- * Compare current vs latest version pairs and return ONLY packages whose major lag >= majorLag.
- * Minor and patch differences always return zero findings.
- */
 export function evaluateOutdatedEntries(entries, majorLag = DEFAULT_MAJOR_LAG) {
   const lagged = [];
   for (const entry of entries) {
@@ -196,6 +192,9 @@ export function parseOutdatedJson(rawText, sourceRelPath) {
   return { ok: true, entries, error: null };
 }
 
+const NPM_SEVERITIES = new Set(["high", "critical", "moderate"]);
+const SCANNER_SEVERITIES = new Set(["high", "critical", "medium"]);
+
 export function parseAuditJson(rawText, sourceRelPath) {
   let parsed;
   try {
@@ -208,122 +207,80 @@ export function parseAuditJson(rawText, sourceRelPath) {
   }
   const advisories = [];
   let recognized = false;
+  const add = (id, pkg, severity, title) => {
+    advisories.push({ id: String(id), pkg: String(pkg), severity, title: String(title), path: sourceRelPath });
+  };
 
-  if (parsed?.vulnerabilities && typeof parsed.vulnerabilities === "object" && !Array.isArray(parsed.vulnerabilities)) {
+  if (parsed.vulnerabilities && typeof parsed.vulnerabilities === "object" && !Array.isArray(parsed.vulnerabilities)) {
     recognized = true;
     if (Array.isArray(parsed.vulnerabilities.list)) {
       for (const item of parsed.vulnerabilities.list) {
         const adv = item?.advisory;
         if (!adv) continue;
-        advisories.push({
-          id: String(adv.id ?? "advisory"),
-          pkg: String(adv.package ?? item?.package?.name ?? "unknown"),
-          severity: String(adv.cvss ?? "high").toLowerCase(),
-          title: String(adv.title ?? adv.id ?? "security advisory"),
-          path: sourceRelPath,
-        });
+        add(adv.id ?? "advisory", adv.package ?? item.package?.name ?? "unknown", "high", adv.title ?? adv.id ?? "security advisory");
       }
     } else {
       for (const [pkg, info] of Object.entries(parsed.vulnerabilities)) {
-        const viaList = Array.isArray(info?.via) ? info.via : [];
-        const advObjs = viaList.filter((v) => v && typeof v === "object");
-        if (advObjs.length === 0) continue;
-        for (const advObj of advObjs) {
-          const sev = String(advObj.severity ?? info?.severity ?? "").toLowerCase();
-          if (sev !== "high" && sev !== "critical" && sev !== "moderate") continue;
-          advisories.push({
-            id: String(advObj.source ?? advObj.url ?? advObj.name ?? `${pkg}-${sev}`),
-            pkg,
-            severity: sev,
-            title: String(advObj.title ?? `${sev} vulnerability in ${pkg}`),
-            path: sourceRelPath,
-          });
+        for (const adv of Array.isArray(info?.via) ? info.via : []) {
+          if (!adv || typeof adv !== "object") continue;
+          const sev = String(adv.severity ?? info.severity ?? "").toLowerCase();
+          if (!NPM_SEVERITIES.has(sev)) continue;
+          add(adv.source ?? adv.url ?? adv.name ?? `${pkg}-${sev}`, pkg, sev, adv.title ?? `${sev} vulnerability in ${pkg}`);
         }
       }
     }
   }
 
-  if (parsed?.advisories && typeof parsed.advisories === "object" && !Array.isArray(parsed.advisories)) {
+  if (parsed.advisories && typeof parsed.advisories === "object" && !Array.isArray(parsed.advisories)) {
     recognized = true;
     for (const [advKey, adv] of Object.entries(parsed.advisories)) {
       if (!adv || typeof adv !== "object") continue;
       const sev = String(adv.severity ?? "").toLowerCase();
-      if (sev !== "high" && sev !== "critical" && sev !== "moderate") continue;
+      if (!NPM_SEVERITIES.has(sev)) continue;
       const pkg = String(adv.module_name ?? adv.package ?? "unknown");
-      advisories.push({
-        id: String(adv.github_advisory_id ?? adv.id ?? adv.url ?? advKey),
-        pkg,
-        severity: sev,
-        title: String(adv.title ?? `${sev} vulnerability in ${pkg}`),
-        path: sourceRelPath,
-      });
+      add(adv.github_advisory_id ?? adv.id ?? adv.url ?? advKey, pkg, sev, adv.title ?? `${sev} vulnerability in ${pkg}`);
     }
   }
 
-  if (Array.isArray(parsed?.dependencies)) {
+  if (Array.isArray(parsed.dependencies)) {
     recognized = true;
     for (const dep of parsed.dependencies) {
       if (!Array.isArray(dep?.vulns)) continue;
       for (const v of dep.vulns) {
-        advisories.push({
-          id: String(v.id ?? "advisory"),
-          pkg: String(dep.name ?? "unknown"),
-          severity: "high",
-          title: String(v.description ?? v.id ?? "vulnerability").slice(0, 120),
-          path: sourceRelPath,
-        });
+        add(v.id ?? "advisory", dep.name ?? "unknown", "high", String(v.description ?? v.id ?? "vulnerability").slice(0, 120));
       }
     }
   }
 
-  if (Array.isArray(parsed?.results)) {
+  if (Array.isArray(parsed.results)) {
     recognized = true;
     for (const res of parsed.results) {
       for (const p of res?.packages ?? []) {
         for (const v of p?.vulnerabilities ?? []) {
-          advisories.push({
-            id: String(v.id ?? "OSV"),
-            pkg: String(p?.package?.name ?? "unknown"),
-            severity: "high",
-            title: String(v.summary ?? v.id ?? "OSV advisory"),
-            path: sourceRelPath,
-          });
+          add(v.id ?? "OSV", p.package?.name ?? "unknown", "high", v.summary ?? v.id ?? "OSV advisory");
         }
       }
     }
   }
 
-  if (Array.isArray(parsed?.Results)) {
+  if (Array.isArray(parsed.Results)) {
     recognized = true;
     for (const res of parsed.Results) {
       for (const v of res?.Vulnerabilities ?? []) {
         const sev = String(v?.Severity ?? "").toLowerCase();
-        if (sev !== "high" && sev !== "critical" && sev !== "medium") continue;
-        advisories.push({
-          id: String(v.VulnerabilityID ?? "CVE"),
-          pkg: String(v.PkgName ?? "unknown"),
-          severity: sev,
-          title: String(v.Title ?? v.VulnerabilityID ?? "vulnerability"),
-          path: sourceRelPath,
-        });
+        if (!SCANNER_SEVERITIES.has(sev)) continue;
+        add(v.VulnerabilityID ?? "CVE", v.PkgName ?? "unknown", sev, v.Title ?? v.VulnerabilityID ?? "vulnerability");
       }
     }
   }
 
-  if (Array.isArray(parsed?.matches)) {
+  if (Array.isArray(parsed.matches)) {
     recognized = true;
     for (const m of parsed.matches) {
       const v = m?.vulnerability;
-      if (!v) continue;
-      const sev = String(v.severity ?? "").toLowerCase();
-      if (sev !== "high" && sev !== "critical" && sev !== "medium") continue;
-      advisories.push({
-        id: String(v.id ?? "advisory"),
-        pkg: String(m?.artifact?.name ?? "unknown"),
-        severity: sev,
-        title: String(v.description ?? v.id ?? "vulnerability").slice(0, 120),
-        path: sourceRelPath,
-      });
+      const sev = String(v?.severity ?? "").toLowerCase();
+      if (!SCANNER_SEVERITIES.has(sev)) continue;
+      add(v.id ?? "advisory", m.artifact?.name ?? "unknown", sev, String(v.description ?? v.id ?? "vulnerability").slice(0, 120));
     }
   }
 

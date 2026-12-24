@@ -76,15 +76,17 @@ export function initSurfaces(ctx) {
     Kit.grow(ta);
     if (ui.mode === "compare") revealCol(qid);
   }
+  function openAfter(ids, i) {
+    for (let j = 1; j < ids.length; j++) { const id = ids[(i + j) % ids.length]; if (isOpenForMe(id)) return id; }
+    return "";
+  }
   function step(d) {
     const shown = shownQuestions().map(q => q.id);
     const ids = shown.length ? (shown.includes(ui.cur) ? shown : [ui.cur, ...shown]) : Core.state.questions.map(q => q.id), i = ids.indexOf(ui.cur);
     if (!ids.length) return;
     if (d > 0) {
-      for (let j = 1; j < ids.length; j++) {
-        const id = ids[(i + j) % ids.length];
-        if (isOpenForMe(id)) return select(id, { manual: true });
-      }
+      const id = openAfter(ids, i);
+      if (id) return select(id, { manual: true });
     }
     select(ids[(i + d + ids.length) % ids.length], { manual: true });
   }
@@ -96,9 +98,8 @@ export function initSurfaces(ctx) {
       && !(scroll.contains(f) && f.matches("textarea, input:not([type=radio], [type=checkbox], [type=button], [type=file])"));
   }
   function nextOpen(qid) {
-    const shown = shownQuestions().map(q => q.id), ids = shown.includes(qid) ? shown : [qid, ...shown], i = ids.indexOf(qid);
-    for (let j = 1; j < ids.length; j++) { const id = ids[(i + j) % ids.length]; if (isOpenForMe(id)) return id; }
-    return "";
+    const shown = shownQuestions().map(q => q.id), ids = shown.includes(qid) ? shown : [qid, ...shown];
+    return openAfter(ids, ids.indexOf(qid));
   }
   function armAdvance(qid) {
     if (!advanceWanted(qid) || !nextOpen(qid)) return;
@@ -187,10 +188,8 @@ export function initSurfaces(ctx) {
   }
   function closePop() {
     if (!ui.pop) return;
-    if (ui.pop === ctx.dom.pcard) { ui.pcard = null; ui.renaming = false; ui.renameFor = null; ui.renameDraft = null; }
-    if (ui.pop === ctx.dom.msgMenu) ui.menuHeld = false;
+    ui.pop._onClose?.();
     ui.pop.hidden = true; ui.pop._anchor?.setAttribute?.("aria-expanded", "false");
-    if (ui.pop === ctx.dom.bellPop) root.classList.remove("vf-inboxon");
     ui.pop._kbRead = false;
     ui.pop = null;
     syncModal();
@@ -242,31 +241,18 @@ export function initSurfaces(ctx) {
         const pickB = btn("vf-btn vf-btn-brass vf-btn-sm", "Lock this one");
         pickB.setAttribute("aria-label", `Lock the answer from ${who}`);
         pickB.onclick = () => { closePop(); Core.lock(ui.cur, c).then(() => flash("Locked.")).catch(fail); };
-        li.append(E("span", "vf-card-name", who), (() => { const t = clampBox("vf-tietxt"); fillClamp(t, "tie:" + c, a.text, `Answer from ${who}`, ""); return t; })(), pickB);
+        const text = clampBox("vf-tietxt"); fillClamp(text, "tie:" + c, a.text, `Answer from ${who}`, "");
+        li.append(E("span", "vf-card-name", who), text, pickB);
         return li;
       }));
       openSurface(tiePop, lockBtn);
     });
   }
-  const typingNow = () => {
-    const a = document.activeElement;
-    return !!a && root.contains(a) && a.matches("textarea, input:not([readonly])") && !a.disabled;
-  };
-  const sysTheme = () => applyTheme();
-  lightOS.addEventListener("change", sysTheme); ctx.offs.push(() => lightOS.removeEventListener("change", sysTheme));
-
   on(root, "click", e => { if (e.target.closest?.(".vf-popx") && ui.pop?.contains(e.target)) closeSurface(); });
 
-  Object.assign(ctx, {
-    applyTheme, setTheme, cycleTheme, paintTheme, setTab, setMode, showMode, markSeen, select, step,
-    stopAdvance, advanceWanted, nextOpen, armAdvance, focusQuestion, setFollow, revealCol, edges,
-    placeNear, placePanel, openSurface, closeSurface, trapTab, closePop, activeSheet, syncModal, setChat,
-    sendRound, roundAction, lockTopAnswer, typingNow,
-  });
   Object.assign(ctx.fn, {
     applyTheme, setTheme, cycleTheme, paintTheme, setTab, setMode, showMode, markSeen, select, step,
-    stopAdvance, armAdvance, focusQuestion, setFollow, revealCol, edges, placeNear, placePanel,
+    stopAdvance, armAdvance, focusQuestion, setFollow, edges, placeNear, placePanel,
     openSurface, closeSurface, trapTab, closePop, activeSheet, syncModal, setChat, roundAction, lockTopAnswer,
-    placePop: () => ui.pop?._anchor && placeNear(ui.pop, ui.pop._anchor),
   });
 }

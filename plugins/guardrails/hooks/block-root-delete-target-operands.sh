@@ -8,34 +8,38 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
-# re_safe keeps the first reading's verdicts; rdt_check_case then judges ${NAME:?...} as $NAME.
-# shellcheck disable=SC2016  # literal `$` patterns; called from the operand loop
+rdt_close_brace_to() {
+  local __bc_s="$2" __bc_i __bc_d=1
+  for ((__bc_i = 0; __bc_i < ${#__bc_s}; __bc_i++)); do
+    case "${__bc_s:__bc_i:1}" in
+      '$')
+        if [[ "${__bc_s:__bc_i+1:1}" == '{' ]]; then
+          __bc_d=$((__bc_d + 1))
+          __bc_i=$((__bc_i + 1))
+        fi
+        ;;
+      '}')
+        __bc_d=$((__bc_d - 1))
+        if ((__bc_d == 0)); then
+          printf -v "$1" '%s' "$__bc_i"
+          return 0
+        fi
+        ;;
+      *) ;;
+    esac
+  done
+  return 1
+}
+
 rdt_bare_var() {
-  local s="$1" safe=1 unit inner i d n
+  local s="$1" safe=1 unit inner i
   local re_plain='^\$([a-z_][a-z0-9_]*|[0-9]|[@*#?$!-])' re_safe='^[a-z_][a-z0-9_]*:\?'
   [[ "$s" == '$'* ]] || return 1
   while [[ -n "$s" ]]; do
     if [[ "$s" == '${'* ]]; then
-      d=1
-      n=${#s}
-      for ((i = 2; i < n; i++)); do
-        case "${s:i:1}" in
-          '$')
-            if [[ "${s:i+1:1}" == '{' ]]; then
-              d=$((d + 1))
-              i=$((i + 1))
-            fi
-            ;;
-          '}')
-            d=$((d - 1))
-            ((d == 0)) && break
-            ;;
-          *) ;;
-        esac
-      done
-      ((i < n)) || return 0
-      unit="${s:0:i+1}"
-      inner="${s:2:i-2}"
+      rdt_close_brace_to i "${s:2}" || return 0
+      unit="${s:0:i+3}"
+      inner="${s:2:i}"
       [[ "$inner" =~ $re_safe ]] || safe=0
     elif [[ "$s" =~ $re_plain ]]; then
       unit="${BASH_REMATCH[0]}"
@@ -51,7 +55,6 @@ rdt_bare_var() {
   ((safe == 0))
 }
 
-# shellcheck disable=SC2016  # literal `$` patterns; called from rdt_led_by_unbound
 rdt_name_set() {
   local n="$1" t="$COMMAND" v grounded=0 self_ref re ref
   local re_ref='\$\{?([A-Za-z_][A-Za-z0-9_]*)'
@@ -142,8 +145,6 @@ rdt_name_set() {
   ((grounded))
 }
 
-# re_safe keeps the first reading's verdicts; rdt_check_case then judges ${NAME:?...} as $NAME.
-# shellcheck disable=SC2016  # literal `$` patterns; called from the operand loop
 rdt_led_by_unbound() {
   local name re_plain='^\$([A-Za-z_][A-Za-z0-9_]*|[0-9]|[@*#?$!-])' re_brace='^\$\{([A-Za-z_][A-Za-z0-9_]*)\}' re_safe='^\$\{[A-Za-z_][A-Za-z0-9_]*:\?'
   [[ "$1" =~ $re_safe ]] && return 1
@@ -206,31 +207,13 @@ rdt_lit_shape() {
   done
 }
 
-# shellcheck disable=SC2016  # literal `${` patterns
 rdt_reading_to() {
-  local __ua_s="$2" __ua_o="" __ua_in __ua_w __ua_i __ua_d __ua_n __ua_hit=1
+  local __ua_s="$2" __ua_o="" __ua_in __ua_w __ua_i __ua_hit=1
   local __ua_re='^([A-Za-z_][A-Za-z0-9_]*):?([-?=+])'
   while [[ "$__ua_s" == *'${'* ]]; do
     __ua_o+="${__ua_s%%'${'*}"
     __ua_s="${__ua_s#*'${'}"
-    __ua_d=1
-    __ua_n=${#__ua_s}
-    for ((__ua_i = 0; __ua_i < __ua_n; __ua_i++)); do
-      case "${__ua_s:__ua_i:1}" in
-        '$')
-          if [[ "${__ua_s:__ua_i+1:1}" == '{' ]]; then
-            __ua_d=$((__ua_d + 1))
-            __ua_i=$((__ua_i + 1))
-          fi
-          ;;
-        '}')
-          __ua_d=$((__ua_d - 1))
-          ((__ua_d == 0)) && break
-          ;;
-        *) ;;
-      esac
-    done
-    if ((__ua_i >= __ua_n)); then
+    if ! rdt_close_brace_to __ua_i "$__ua_s"; then
       __ua_o+='${'
       break
     fi
@@ -287,16 +270,48 @@ rdt_lit_case_bind() {
   rdt_lit_shape "$c"
 }
 
-rdt_check_operand() {
-  local v
-  # shellcheck disable=SC2154  # rdt_depth and rdt_in_subst belong to the scanner that calls this
-  if [[ "$TOOL_NAME" != "PowerShell" && "$1" == '$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0)) &&
-    hook::bash_binding "$1" "$COMMAND"; then
-    for v in "${HOOK_BIND_VALUES[@]}"; do
-      rdt_check_reading "$v" "$2" "$v" "" ""
-    done
-    return 0
+# shellcheck disable=SC2154 # false-positive: RDT_SRC_WORDS is local to the scanner that calls this
+rdt_is_source_word() {
+  local w
+  for w in ${RDT_SRC_WORDS[@]+"${RDT_SRC_WORDS[@]}"}; do [[ "$w" != "$1" ]] || return 0; done
+  return 1
+}
+
+rdt_on_disk() { [[ -e "$1" || -L "$1" ]] || compgen -G "$1" >/dev/null; }
+
+rdt_known_paths() {
+  RDT_BX=("$1")
+  [[ "$1" != *'{'* ]] || rdt_brace_expand "$1" || rdt_block "brace" "'$2'"
+}
+
+# shellcheck disable=SC2154 # false-positive: rdt_depth and rdt_in_subst belong to the scanner that calls this, HOOK_BIND_* to hook-bash-parse.sh
+rdt_check_known() {
+  local word="${3:-}$1" v x
+  local -a known=() failed=()
+  [[ "$TOOL_NAME" != "PowerShell" && "$1" == *'$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0 && ${rdt_hd_run:-0} == 0)) || return 1
+  rdt_is_source_word "$word" || return 1
+  if ! hook::bash_binding "$word" "$COMMAND"; then
+    [[ "$HOOK_BIND_KIND" == unset ]] && ((${2:-0} < 2)) && rdt_block "bare-variable" "$1"
+    return 1
   fi
+  known=("${HOOK_BIND_VALUES[@]}")
+  failed=(${HOOK_BIND_IF_FAILED[@]+"${HOOK_BIND_IF_FAILED[@]}"})
+  for v in "${known[@]}"; do
+    rdt_known_paths "${v#"${3:-}"}" "$1"
+    for x in "${RDT_BX[@]}"; do
+      [[ -z "$x" ]] || rdt_check_reading "$x" "$2" "$x" "" ""
+    done
+  done
+  for v in ${failed[@]+"${failed[@]}"}; do
+    rdt_known_paths "${v#"${3:-}"}" "$1"
+    for x in "${RDT_BX[@]}"; do
+      ! rdt_on_disk "$x" || rdt_block "bare-variable" "$1"
+    done
+  done
+}
+
+rdt_check_operand() {
+  ! rdt_check_known "$1" "$2" "${3:-}" || return 0
   rdt_check_reading "$1" "$2" "$1" "$RDT_LIT_NAME" "$RDT_LIT_VAL"
   [[ "$TOOL_NAME" != "PowerShell" ]] || ((RDT_PS_BASHC)) || return 0
   rdt_check_case "$1" "$2" set "$RDT_LIT_SET_NAME" "$RDT_LIT_SET_VAL"
@@ -348,7 +363,7 @@ rdt_check_reading() {
     RDT_P_SUB+=("$rdt_in_subst")
     RDT_P_WT+=("$RDT_WTRM")
     RDT_P_MV+=("$RDT_MVSRC")
-    # shellcheck disable=SC2034  # RDT_P_PSDOT is read by rdt_judge_pending in judge.sh
+    # shellcheck disable=SC2034 # false-positive: RDT_P_PSDOT is read by rdt_judge_pending in judge.sh
     ((RDT_PS_BASHC)) || RDT_P_PSDOT=1
   fi
   return 0
@@ -423,12 +438,9 @@ rdt_brace_rec() {
 }
 
 rdt_delete_operand() {
-  local w="$1" q="$2" x rc
+  local w="$1" q="$2" x
   local -a bx=()
-  if [[ "$w" == "$RDT_IX_HOLE" ]]; then
-    rdt_block "interp-unplaceable" "a path the code computes"
-    return 0
-  fi
+  [[ "$w" == "$RDT_IX_HOLE" ]] && rdt_block "interp-unplaceable" "a path the code computes"
   if [[ -z "$w" ]]; then
     ((q == 1)) && rdt_block "root-operand" "/"
     rdt_block "empty-operand"
@@ -439,22 +451,18 @@ rdt_delete_operand() {
   if [[ "$w" == *'{'* ]] && ((q != 2 && q != 3)); then
     x="${w//[^\{]/}"
     ((${#w} > MAX_BRACE_WORD || ${#x} > MAX_BRACE_OPEN)) && rdt_block "brace-too-large" "of ${#w} bytes with ${#x} braces"
-    rc=0
-    rdt_brace_expand "$w" || rc=$?
-    if ((rc != 0)); then
-      rdt_block "brace" "'$w'"
-      return 0
-    fi
+    rdt_brace_expand "$w" || rdt_block "brace" "'$w'"
     if ((${#RDT_BX[@]} != 1)) || [[ "${RDT_BX[0]}" != "$w" ]]; then
-      ((q == 1)) && rdt_block "brace" "'$w'"
       bx=(${RDT_BX[@]+"${RDT_BX[@]}"})
+      ! rdt_check_known "$w" "$q" "${3:-}" || return 0
+      ((q == 1)) && rdt_block "brace" "'$w'"
       for x in ${bx[@]+"${bx[@]}"}; do
         [[ -n "$x" ]] && rdt_check_operand "$x" 0
       done
       return 0
     fi
   fi
-  rdt_check_operand "$w" "$q"
+  rdt_check_operand "$w" "$q" "${3:-}"
 }
 
 rdt_init_lit() {

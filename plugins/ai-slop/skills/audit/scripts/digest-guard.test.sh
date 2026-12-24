@@ -3,10 +3,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GUARD="$SCRIPT_DIR/digest-guard.sh"
-TEST_TMPDIR="$(cd -P "$(mktemp -d)" && pwd)" || {
-  echo "mktemp failed" >&2
-  exit 2
-}
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+TEST_TMPDIR="$(cd -P "$TEST_TMPDIR" && pwd)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 unset AI_SLOP_STATE_ROOT
 
@@ -79,6 +77,8 @@ ln -s "$OUTSIDE" "$RUN3/digests"
 guard "$ROOT" record "$DOC" "$RUN3"
 assert_eq "a symlinked digests directory is refused" "2" "$RC"
 assert_eq "no refusal wrote outside the root" "" "$(ls -A "$OUTSIDE")"
+missing_err="$(AI_SLOP_STATE_ROOT="$TEST_TMPDIR/gone" bash "$GUARD" record "$DOC" "$RUN" 2>&1)"
+assert_contains "a missing state root is named in the error" "$missing_err" "does not exist: $TEST_TMPDIR/gone"
 guard "$ROOT" frob "$DOC" "$RUN"
 assert_eq "an unknown subcommand is a usage error" "2" "$RC"
 guard "$ROOT" record "$DOC"

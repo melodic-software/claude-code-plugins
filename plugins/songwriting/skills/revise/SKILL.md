@@ -61,6 +61,8 @@ No action → route on completion stage (partway draft → `demo`; near-complete
 ## Handlers
 
 - Name the dominant problem; offer one focused revision, which `rewrite` makes. Do not list every issue.
+  In `diagnose` and `demo`, also call the section with that problem stable or unstable, and say
+  whether that serves the emotion of that section.
 - Audit boxes are tools, not gates: present each as a deliberate choice point, pass/fail/skip. A
   writer may skip any box, but a skip names a reason; silent skips are not OK.
 - The rubric's passes are **not** skippable: they are the writer's standing rule for every

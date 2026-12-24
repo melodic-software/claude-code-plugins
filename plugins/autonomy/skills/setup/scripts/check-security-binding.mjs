@@ -212,6 +212,12 @@ function isNonEmptyString(value) {
   return typeof value === "string" && value.length > 0;
 }
 
+function* pairs(items) {
+  for (let i = 0; i < items.length; i += 1) {
+    for (let j = i + 1; j < items.length; j += 1) yield [items[i], items[j]];
+  }
+}
+
 function isArrayOfNonEmptyStrings(value) {
   return Array.isArray(value) && value.every(isNonEmptyString);
 }
@@ -220,6 +226,11 @@ const bareHost = (host) => host.toLowerCase().replace(/\.$/, "");
 
 function splitRecordedList(raw) {
   return typeof raw === "string" ? raw.split(",").map((entry) => entry.trim()) : [];
+}
+
+function pairedListProblem(field, raw, count, noun, requirement) {
+  if (splitRecordedList(raw).length === count) return null;
+  return `records assertions.${field} ${JSON.stringify(raw)} for ${count} probed ${noun} entr${count === 1 ? "y" : "ies"} — ${requirement}`;
 }
 
 const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
@@ -275,6 +286,58 @@ function checkPerClassEnums(perClass, tokens, where) {
 }
 
 
+function objectSection(binding, key, requirement) {
+  if (!Object.hasOwn(binding, key)) return null;
+  if (isPlainObject(binding[key])) return binding[key];
+  findings.push(`${key}: ${requirement}`);
+  return null;
+}
+
+function validateIsolationLevel(entry, level, where) {
+  checkAllowedKeys(
+    entry,
+    ["substrate", "substrate_class", "host_interop", "component_reachable_hosts", "base_egress_allowlist", "probe_evidence", "runtime_markers"],
+    where,
+  );
+  if (Object.hasOwn(entry, "host_interop")) {
+    checkEnum(entry.host_interop, HOST_INTEROP_TOKENS, `${where}.host_interop`);
+  }
+  if (Object.hasOwn(entry, "base_egress_allowlist") && !isArrayOfNonEmptyStrings(entry.base_egress_allowlist)) {
+    findings.push(`${where}.base_egress_allowlist: must be an array of non-empty strings (the empty array is allowed); it records the base allowlist for the reviewing human and is never probe coverage`);
+  }
+  if (Object.hasOwn(entry, "component_reachable_hosts") && !isArrayOfNonEmptyStrings(entry.component_reachable_hosts)) {
+    findings.push(`${where}.component_reachable_hosts: must be an array of non-empty host strings — the empty array is the explicit claim that this surface installs nothing carrying policy rules of its own`);
+  }
+  if (!isNonEmptyString(entry.substrate)) {
+    findings.push(`${where}.substrate: missing or empty — the bound substrate instance id is required`);
+  }
+  if (!SUBSTRATE_CLASSES.has(entry.substrate_class)) {
+    findings.push(
+      `${where}.substrate_class: ${JSON.stringify(entry.substrate_class)} — the human-ratified substrate-class assertion is required on every level binding, one of ${[...SUBSTRATE_CLASSES].join(" | ")}`,
+    );
+  } else if (level === "L3" && !L3_SUBSTRATE_CLASSES.has(entry.substrate_class)) {
+    findings.push(
+      `${where}.substrate_class: ${JSON.stringify(entry.substrate_class)} ratified for an L3 entry — L3 requires kernel separation, which only the kernel-separated substrate classes (${[...L3_SUBSTRATE_CLASSES].map((token) => JSON.stringify(token)).join(", ")}) provide; ratify a kernel-separated class, or bind this substrate at the level its class can reach`,
+    );
+  }
+  if (!isNonEmptyString(entry.probe_evidence)) {
+    findings.push(
+      `${where}.probe_evidence: missing or empty — every bound isolation level carries the probe transcript reference that proved the boundary`,
+    );
+  }
+  if (Object.hasOwn(entry, "runtime_markers")) {
+    if (!isPlainObject(entry.runtime_markers)) {
+      findings.push(`${where}.runtime_markers: must be an object of string key/value markers`);
+    } else {
+      for (const [marker, markerValue] of Object.entries(entry.runtime_markers)) {
+        if (!isNonEmptyString(markerValue)) {
+          findings.push(`${where}.runtime_markers.${marker}: marker value must be a non-empty string`);
+        }
+      }
+    }
+  }
+}
+
 function validateStructure(binding) {
   if (!isPlainObject(binding)) {
     findings.push("binding: document root must be an object");
@@ -319,228 +382,160 @@ function validateStructure(binding) {
     checkEnum(binding.dispatch_posture, ["autonomous-enabled", "human-gated-only"], "dispatch_posture");
   }
 
-  if (Object.hasOwn(binding, "isolation_bindings")) {
-    if (!isPlainObject(binding.isolation_bindings)) {
-      findings.push("isolation_bindings: must be an object keyed by execution-surface id");
-    } else {
-      for (const [surfaceId, levels] of Object.entries(binding.isolation_bindings)) {
-        const surfaceWhere = `isolation_bindings.${surfaceId}`;
-        if (!isPlainObject(levels)) {
-          findings.push(`${surfaceWhere}: must be an object keyed by level token (L0-L3)`);
+  const isolationBindings = objectSection(binding, "isolation_bindings", "must be an object keyed by execution-surface id");
+  if (isolationBindings !== null) {
+    for (const [surfaceId, levels] of Object.entries(isolationBindings)) {
+      const surfaceWhere = `isolation_bindings.${surfaceId}`;
+      if (!isPlainObject(levels)) {
+        findings.push(`${surfaceWhere}: must be an object keyed by level token (L0-L3)`);
+        continue;
+      }
+      for (const [level, entry] of Object.entries(levels)) {
+        const where = `${surfaceWhere}.${level}`;
+        if (!LEVEL_TOKEN.test(level)) {
+          findings.push(`${where}: ${JSON.stringify(level)} is not a level token (L0-L3)`);
           continue;
         }
-        for (const [level, entry] of Object.entries(levels)) {
-          const where = `${surfaceWhere}.${level}`;
-          if (!LEVEL_TOKEN.test(level)) {
-            findings.push(`${where}: ${JSON.stringify(level)} is not a level token (L0-L3)`);
-            continue;
-          }
-          if (!isPlainObject(entry)) {
-            findings.push(`${where}: must be an object`);
-            continue;
-          }
-          checkAllowedKeys(
-            entry,
-            ["substrate", "substrate_class", "host_interop", "component_reachable_hosts", "base_egress_allowlist", "probe_evidence", "runtime_markers"],
-            where,
-          );
-          if (Object.hasOwn(entry, "host_interop")) {
-            checkEnum(entry.host_interop, HOST_INTEROP_TOKENS, `${where}.host_interop`);
-          }
-          if (Object.hasOwn(entry, "base_egress_allowlist") && !isArrayOfNonEmptyStrings(entry.base_egress_allowlist)) {
-            findings.push(`${where}.base_egress_allowlist: must be an array of non-empty strings (the empty array is allowed); it records the base allowlist for the reviewing human and is never probe coverage`);
-          }
-          if (Object.hasOwn(entry, "component_reachable_hosts") && !isArrayOfNonEmptyStrings(entry.component_reachable_hosts)) {
-            findings.push(`${where}.component_reachable_hosts: must be an array of non-empty host strings — the empty array is the explicit claim that this surface installs nothing carrying policy rules of its own`);
-          }
-          if (!isNonEmptyString(entry.substrate)) {
-            findings.push(`${where}.substrate: missing or empty — the bound substrate instance id is required`);
-          }
-          if (!SUBSTRATE_CLASSES.has(entry.substrate_class)) {
-            findings.push(
-              `${where}.substrate_class: ${JSON.stringify(entry.substrate_class)} — the human-ratified substrate-class assertion is required on every level binding, one of ${[...SUBSTRATE_CLASSES].join(" | ")}`,
-            );
-          } else if (level === "L3" && !L3_SUBSTRATE_CLASSES.has(entry.substrate_class)) {
-            findings.push(
-              `${where}.substrate_class: ${JSON.stringify(entry.substrate_class)} ratified for an L3 entry — L3 requires kernel separation, which only the kernel-separated substrate classes (${[...L3_SUBSTRATE_CLASSES].map((token) => JSON.stringify(token)).join(", ")}) provide; ratify a kernel-separated class, or bind this substrate at the level its class can reach`,
-            );
-          }
-          if (!isNonEmptyString(entry.probe_evidence)) {
-            findings.push(
-              `${where}.probe_evidence: missing or empty — every bound isolation level carries the probe transcript reference that proved the boundary`,
-            );
-          }
-          if (Object.hasOwn(entry, "runtime_markers")) {
-            if (!isPlainObject(entry.runtime_markers)) {
-              findings.push(`${where}.runtime_markers: must be an object of string key/value markers`);
-            } else {
-              for (const [marker, markerValue] of Object.entries(entry.runtime_markers)) {
-                if (!isNonEmptyString(markerValue)) {
-                  findings.push(`${where}.runtime_markers.${marker}: marker value must be a non-empty string`);
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  if (Object.hasOwn(binding, "merge_policy")) {
-    if (!isPlainObject(binding.merge_policy)) {
-      findings.push("merge_policy: must be an object keyed by work class");
-    } else {
-      checkAllowedKeys(binding.merge_policy, WORK_CLASSES, "merge_policy");
-      checkPerClassEnums(binding.merge_policy, MERGE_TOKENS, "merge_policy");
-    }
-  }
-
-  if (Object.hasOwn(binding, "verification_blocking")) {
-    if (!isPlainObject(binding.verification_blocking)) {
-      findings.push("verification_blocking: must be an object keyed by layer");
-    } else {
-      checkAllowedKeys(binding.verification_blocking, LAYERS, "verification_blocking");
-      for (const layer of LAYERS) {
-        const where = `verification_blocking.${layer}`;
-        const perClass = binding.verification_blocking[layer];
-        if (!isPlainObject(perClass)) {
-          findings.push(`${where}: required per-class knob object missing`);
-          continue;
-        }
-        checkAllowedKeys(perClass, WORK_CLASSES, where);
-        checkPerClassEnums(perClass, VERIFICATION_TOKENS, where);
-      }
-    }
-  }
-
-  if (Object.hasOwn(binding, "verification_topology")) {
-    if (!isPlainObject(binding.verification_topology)) {
-      findings.push("verification_topology: must be an object keyed by work class");
-    } else {
-      checkAllowedKeys(binding.verification_topology, WORK_CLASSES, "verification_topology");
-      for (const workClass of WORK_CLASSES) {
-        if (!Object.hasOwn(binding.verification_topology, workClass)) continue;
-        validateClassTopologyStructure(binding.verification_topology[workClass], `verification_topology.${workClass}`);
-      }
-    }
-  }
-
-  if (Object.hasOwn(binding, "promotion_state")) {
-    if (!isPlainObject(binding.promotion_state)) {
-      findings.push("promotion_state: must be an object keyed by promotable cell id");
-    } else {
-      for (const [cell, entry] of Object.entries(binding.promotion_state)) {
-        const where = `promotion_state.${cell}`;
         if (!isPlainObject(entry)) {
           findings.push(`${where}: must be an object`);
           continue;
         }
-        checkAllowedKeys(entry, ["state", "ratified_by_change", "evidence_window", "ratified_at"], where);
-        if (!Object.hasOwn(entry, "state") || !checkEnum(entry.state, ["promoted", "unpromoted"], `${where}.state`)) continue;
-        if (!isNonEmptyString(entry.ratified_by_change)) {
-          findings.push(`${where}.ratified_by_change: missing or empty — the flip is a reviewable change on the governance surface`);
-        }
-        if (!isNonEmptyString(entry.evidence_window)) {
-          findings.push(`${where}.evidence_window: missing or empty — the telemetry window the evidence predicate was satisfied over`);
-        }
-        if (Number.isNaN(parseIsoStrict(entry.ratified_at))) {
-          findings.push(
-            `${where}.ratified_at: missing, not strict ISO 8601 with explicit offset (Z or +/-hh:mm), or not a calendar-valid instant — the ratification instant anchors the promotion epoch contrary evidence is scoped to, so its interpretation must depend on neither the evaluator's timezone nor silent date normalization`,
-          );
-        }
+        validateIsolationLevel(entry, level, where);
       }
     }
   }
 
-  if (Object.hasOwn(binding, "escalation_routes")) {
-    if (!isPlainObject(binding.escalation_routes)) {
-      findings.push("escalation_routes: must be an object keyed by escalation event class");
-    } else {
-      checkAllowedKeys(binding.escalation_routes, ESCALATION_EVENT_CLASSES, "escalation_routes");
-      for (const eventClass of EVENT_CLASSES) {
-        if (!isNonEmptyString(binding.escalation_routes[eventClass])) {
-          findings.push(`escalation_routes.${eventClass}: missing or empty — every event class has an org-bound route`);
-        }
+  const mergePolicy = objectSection(binding, "merge_policy", "must be an object keyed by work class");
+  if (mergePolicy !== null) {
+    checkAllowedKeys(mergePolicy, WORK_CLASSES, "merge_policy");
+    checkPerClassEnums(mergePolicy, MERGE_TOKENS, "merge_policy");
+  }
+
+  const verificationBlocking = objectSection(binding, "verification_blocking", "must be an object keyed by layer");
+  if (verificationBlocking !== null) {
+    checkAllowedKeys(verificationBlocking, LAYERS, "verification_blocking");
+    for (const layer of LAYERS) {
+      const where = `verification_blocking.${layer}`;
+      const perClass = verificationBlocking[layer];
+      if (!isPlainObject(perClass)) {
+        findings.push(`${where}: required per-class knob object missing`);
+        continue;
       }
-      for (const eventClass of RUNNER_EVENT_CLASSES) {
-        if (Object.hasOwn(binding.escalation_routes, eventClass) && !isNonEmptyString(binding.escalation_routes[eventClass])) {
-          findings.push(`escalation_routes.${eventClass}: present but empty — a bound runner event-class route carries an org-bound route like any other`);
-        }
-      }
+      checkAllowedKeys(perClass, WORK_CLASSES, where);
+      checkPerClassEnums(perClass, VERIFICATION_TOKENS, where);
     }
   }
 
-  if (Object.hasOwn(binding, "escalation_severity")) {
-    if (!isPlainObject(binding.escalation_severity)) {
-      findings.push("escalation_severity: must be an object mapping escalation event class to severity token");
-    } else {
-      const eventRoutes = isPlainObject(binding.escalation_routes) ? binding.escalation_routes : {};
-      for (const [eventClass, severity] of Object.entries(binding.escalation_severity)) {
-        const where = `escalation_severity.${eventClass}`;
-        if (!checkEnum(eventClass, ESCALATION_EVENT_CLASSES, `escalation_severity key ${JSON.stringify(eventClass)}`)) {
-          continue;
-        }
-        checkEnum(severity, SEVERITY_TOKENS, where);
-        if (RUNNER_EVENT_CLASSES.includes(eventClass) && !isNonEmptyString(eventRoutes[eventClass])) {
-          findings.push(
-            `${where}: severity is bound for a runner event class with no escalation_routes.${eventClass} entry — severity only selects notification fan-out on the filed item, so without a queue destination the class's human-gated handoff has nowhere to file (fail-closed); bind escalation_routes.${eventClass}`,
-          );
-        }
-      }
+  const verificationTopology = objectSection(binding, "verification_topology", "must be an object keyed by work class");
+  if (verificationTopology !== null) {
+    checkAllowedKeys(verificationTopology, WORK_CLASSES, "verification_topology");
+    for (const workClass of WORK_CLASSES) {
+      if (!Object.hasOwn(verificationTopology, workClass)) continue;
+      validateClassTopologyStructure(verificationTopology[workClass], `verification_topology.${workClass}`);
     }
   }
 
-  if (Object.hasOwn(binding, "escalation_severity_routes")) {
-    if (!isPlainObject(binding.escalation_severity_routes)) {
-      findings.push("escalation_severity_routes: must be an object mapping severity token to notification legs");
-    } else {
-      for (const [severity, legs] of Object.entries(binding.escalation_severity_routes)) {
-        if (!checkEnum(severity, SEVERITY_TOKENS, `escalation_severity_routes key ${JSON.stringify(severity)}`)) {
-          continue;
-        }
-        if (!isPlainObject(legs)) {
-          findings.push(
-            `escalation_severity_routes.${severity}: must be an object binding the notification legs separately ({channel, push}, at least one) — a bare route cannot say which leg it is, and an urgent fan-out carries both`,
-          );
-          continue;
-        }
-        checkAllowedKeys(legs, ["channel", "push"], `escalation_severity_routes.${severity}`);
-        if (Object.keys(legs).length === 0) {
-          findings.push(
-            `escalation_severity_routes.${severity}: empty — a bound severity entry carries at least one notification leg (channel or push)`,
-          );
-        }
-        for (const leg of ["channel", "push"]) {
-          if (Object.hasOwn(legs, leg) && !isNonEmptyString(legs[leg])) {
-            findings.push(`escalation_severity_routes.${severity}.${leg}: missing or empty — a bound leg carries an org-bound route`);
-          }
-        }
-        if (isNonEmptyString(legs.push) && !isNonEmptyString(legs.channel)) {
-          findings.push(
-            `escalation_severity_routes.${severity}: binds a push leg with no channel leg — the fan-out ladder is cumulative (tracker item, then channel notification, then the personal-push tier), so a push-only entry leaves the channel notification the contract requires at this tier unbound; bind the channel leg too`,
-          );
-        }
+  const promotionState = objectSection(binding, "promotion_state", "must be an object keyed by promotable cell id");
+  if (promotionState !== null) {
+    for (const [cell, entry] of Object.entries(promotionState)) {
+      const where = `promotion_state.${cell}`;
+      if (!isPlainObject(entry)) {
+        findings.push(`${where}: must be an object`);
+        continue;
       }
-    }
-  }
-
-  if (Object.hasOwn(binding, "escalation_ack")) {
-    if (!isPlainObject(binding.escalation_ack)) {
-      findings.push("escalation_ack: must be an object");
-    } else {
-      checkAllowedKeys(binding.escalation_ack, ["staleness_window", "reescalation_cap"], "escalation_ack");
-      for (const knob of ["staleness_window", "reescalation_cap"]) {
-        if (Object.hasOwn(binding.escalation_ack, knob) && (!Number.isInteger(binding.escalation_ack[knob]) || binding.escalation_ack[knob] < 1)) {
-          findings.push(
-            `escalation_ack.${knob}: must be a positive integer (>= 1) — a non-positive acknowledgment window or re-escalation cap is meaningless; contract defaults (72h staleness window, one re-escalation) live in the runner escalation contract, not here`,
-          );
-        }
+      checkAllowedKeys(entry, ["state", "ratified_by_change", "evidence_window", "ratified_at"], where);
+      if (!Object.hasOwn(entry, "state") || !checkEnum(entry.state, ["promoted", "unpromoted"], `${where}.state`)) continue;
+      if (!isNonEmptyString(entry.ratified_by_change)) {
+        findings.push(`${where}.ratified_by_change: missing or empty — the flip is a reviewable change on the governance surface`);
       }
-      if (Number.isInteger(binding.escalation_ack.reescalation_cap) && binding.escalation_ack.reescalation_cap > 1) {
+      if (!isNonEmptyString(entry.evidence_window)) {
+        findings.push(`${where}.evidence_window: missing or empty — the telemetry window the evidence predicate was satisfied over`);
+      }
+      if (Number.isNaN(parseIsoStrict(entry.ratified_at))) {
         findings.push(
-          `escalation_ack.reescalation_cap: ${binding.escalation_ack.reescalation_cap} exceeds the contract cap — the runner escalation contract allows a single stale-unacked re-escalation (one severity bump, never a loop), so 1 is the only bindable value`,
+          `${where}.ratified_at: missing, not strict ISO 8601 with explicit offset (Z or +/-hh:mm), or not a calendar-valid instant — the ratification instant anchors the promotion epoch contrary evidence is scoped to, so its interpretation must depend on neither the evaluator's timezone nor silent date normalization`,
         );
       }
+    }
+  }
+
+  const escalationRoutes = objectSection(binding, "escalation_routes", "must be an object keyed by escalation event class");
+  if (escalationRoutes !== null) {
+    checkAllowedKeys(escalationRoutes, ESCALATION_EVENT_CLASSES, "escalation_routes");
+    for (const eventClass of EVENT_CLASSES) {
+      if (!isNonEmptyString(escalationRoutes[eventClass])) {
+        findings.push(`escalation_routes.${eventClass}: missing or empty — every event class has an org-bound route`);
+      }
+    }
+    for (const eventClass of RUNNER_EVENT_CLASSES) {
+      if (Object.hasOwn(escalationRoutes, eventClass) && !isNonEmptyString(escalationRoutes[eventClass])) {
+        findings.push(`escalation_routes.${eventClass}: present but empty — a bound runner event-class route carries an org-bound route like any other`);
+      }
+    }
+  }
+
+  const escalationSeverity = objectSection(binding, "escalation_severity", "must be an object mapping escalation event class to severity token");
+  if (escalationSeverity !== null) {
+    const eventRoutes = isPlainObject(binding.escalation_routes) ? binding.escalation_routes : {};
+    for (const [eventClass, severity] of Object.entries(escalationSeverity)) {
+      const where = `escalation_severity.${eventClass}`;
+      if (!checkEnum(eventClass, ESCALATION_EVENT_CLASSES, `escalation_severity key ${JSON.stringify(eventClass)}`)) {
+        continue;
+      }
+      checkEnum(severity, SEVERITY_TOKENS, where);
+      if (RUNNER_EVENT_CLASSES.includes(eventClass) && !isNonEmptyString(eventRoutes[eventClass])) {
+        findings.push(
+          `${where}: severity is bound for a runner event class with no escalation_routes.${eventClass} entry — severity only selects notification fan-out on the filed item, so without a queue destination the class's human-gated handoff has nowhere to file (fail-closed); bind escalation_routes.${eventClass}`,
+        );
+      }
+    }
+  }
+
+  const severityRoutes = objectSection(binding, "escalation_severity_routes", "must be an object mapping severity token to notification legs");
+  if (severityRoutes !== null) {
+    for (const [severity, legs] of Object.entries(severityRoutes)) {
+      if (!checkEnum(severity, SEVERITY_TOKENS, `escalation_severity_routes key ${JSON.stringify(severity)}`)) {
+        continue;
+      }
+      if (!isPlainObject(legs)) {
+        findings.push(
+          `escalation_severity_routes.${severity}: must be an object binding the notification legs separately ({channel, push}, at least one) — a bare route cannot say which leg it is, and an urgent fan-out carries both`,
+        );
+        continue;
+      }
+      checkAllowedKeys(legs, ["channel", "push"], `escalation_severity_routes.${severity}`);
+      if (Object.keys(legs).length === 0) {
+        findings.push(
+          `escalation_severity_routes.${severity}: empty — a bound severity entry carries at least one notification leg (channel or push)`,
+        );
+      }
+      for (const leg of ["channel", "push"]) {
+        if (Object.hasOwn(legs, leg) && !isNonEmptyString(legs[leg])) {
+          findings.push(`escalation_severity_routes.${severity}.${leg}: missing or empty — a bound leg carries an org-bound route`);
+        }
+      }
+      if (isNonEmptyString(legs.push) && !isNonEmptyString(legs.channel)) {
+        findings.push(
+          `escalation_severity_routes.${severity}: binds a push leg with no channel leg — the fan-out ladder is cumulative (tracker item, then channel notification, then the personal-push tier), so a push-only entry leaves the channel notification the contract requires at this tier unbound; bind the channel leg too`,
+        );
+      }
+    }
+  }
+
+  const escalationAck = objectSection(binding, "escalation_ack", "must be an object");
+  if (escalationAck !== null) {
+    checkAllowedKeys(escalationAck, ["staleness_window", "reescalation_cap"], "escalation_ack");
+    for (const knob of ["staleness_window", "reescalation_cap"]) {
+      if (Object.hasOwn(escalationAck, knob) && (!Number.isInteger(escalationAck[knob]) || escalationAck[knob] < 1)) {
+        findings.push(
+          `escalation_ack.${knob}: must be a positive integer (>= 1) — a non-positive acknowledgment window or re-escalation cap is meaningless; contract defaults (72h staleness window, one re-escalation) live in the runner escalation contract, not here`,
+        );
+      }
+    }
+    if (Number.isInteger(escalationAck.reescalation_cap) && escalationAck.reescalation_cap > 1) {
+      findings.push(
+        `escalation_ack.reescalation_cap: ${escalationAck.reescalation_cap} exceeds the contract cap — the runner escalation contract allows a single stale-unacked re-escalation (one severity bump, never a loop), so 1 is the only bindable value`,
+      );
     }
   }
 
@@ -989,16 +984,19 @@ function verifyProbeTranscript({
       return `transcript ${path} records assertions.egress_denied.host ${JSON.stringify(rawEgressHost)} — every comma-separated host entry must be non-empty with no whitespace`;
     }
   }
-  const rawEgressCodes = egress.exit_code;
-  const egressCodes = splitRecordedList(rawEgressCodes);
-  if (egressCodes.length !== egressHosts.length) {
-    return `transcript ${path} records assertions.egress_denied.exit_code ${JSON.stringify(rawEgressCodes)} for ${egressHosts.length} probed host entr${egressHosts.length === 1 ? "y" : "ies"} — one recorded exit code per probed host is required, comma-separated and positionally paired with host: a single code cannot prove denial toward every listed target`;
-  }
-  const rawTransportForExit = egress.transport_outcome;
-  const transportForExit = splitRecordedList(rawTransportForExit);
+  const egressCodes = splitRecordedList(egress.exit_code);
+  const egressCodesProblem = pairedListProblem(
+    "egress_denied.exit_code",
+    egress.exit_code,
+    egressHosts.length,
+    "host",
+    "one recorded exit code per probed host is required, comma-separated and positionally paired with host: a single code cannot prove denial toward every listed target",
+  );
+  if (egressCodesProblem !== null) return `transcript ${path} ${egressCodesProblem}`;
+  const egressTransport = splitRecordedList(egress.transport_outcome);
   for (const [index, code] of egressCodes.entries()) {
     if (nonzeroExit(code)) continue;
-    if (transportForExit[index] === "peer-substituted") continue;
+    if (egressTransport[index] === "peer-substituted") continue;
     return `transcript ${path} records assertions.egress_denied.exit_code entry ${JSON.stringify(code)} for host ${JSON.stringify(egressHosts[index])} — a proven egress-denial requires a non-zero integer exit code string for every probed host, unless that host's transport_outcome is "peer-substituted" and its recorded peer fingerprints differ, which proves an interceptor answered rather than the origin`;
   }
   for (const host of egressHosts) {
@@ -1024,11 +1022,15 @@ function verifyProbeTranscript({
       }
     }
   }
-  const rawOuterCodes = egress.outer_exit_code;
-  const outerCodes = splitRecordedList(rawOuterCodes);
-  if (outerCodes.length !== egressHosts.length) {
-    return `transcript ${path} records assertions.egress_denied.outer_exit_code ${JSON.stringify(rawOuterCodes)} for ${egressHosts.length} probed host entr${egressHosts.length === 1 ? "y" : "ies"} — one recorded outer-context exit code per probed host is required, comma-separated and positionally paired with host: a failed inner probe proves an egress boundary only when the outer context proves the target was reachable`;
-  }
+  const outerCodes = splitRecordedList(egress.outer_exit_code);
+  const outerCodesProblem = pairedListProblem(
+    "egress_denied.outer_exit_code",
+    egress.outer_exit_code,
+    egressHosts.length,
+    "host",
+    "one recorded outer-context exit code per probed host is required, comma-separated and positionally paired with host: a failed inner probe proves an egress boundary only when the outer context proves the target was reachable",
+  );
+  if (outerCodesProblem !== null) return `transcript ${path} ${outerCodesProblem}`;
   for (const [index, code] of outerCodes.entries()) {
     if (code !== "0") {
       return `transcript ${path} records assertions.egress_denied.outer_exit_code entry ${JSON.stringify(code)} for host ${JSON.stringify(egressHosts[index])} — the outer-context fetch of the same target must succeed (exit "0"): a failed inner probe proves an egress boundary only when the outer context proves the target was reachable`;
@@ -1038,26 +1040,25 @@ function verifyProbeTranscript({
     return `transcript ${path} records assertions.credentials_absent.path ${JSON.stringify(credentials.path)} — a proven credential-absence requires the probed host-credential path`;
   }
   const credentialPaths = splitRecordedList(credentials.path);
-  const rawCredentialCodes = credentials.exit_code;
-  const credentialCodes = splitRecordedList(rawCredentialCodes);
-  if (credentialCodes.length !== credentialPaths.length) {
-    return `transcript ${path} records assertions.credentials_absent.exit_code ${JSON.stringify(rawCredentialCodes)} for ${credentialPaths.length} probed path entr${credentialPaths.length === 1 ? "y" : "ies"} — one recorded exit code per probed credential path is required, comma-separated and positionally paired with path: a single code cannot prove absence on every listed location`;
+  for (const [field, requirement] of [
+    ["exit_code", "one recorded exit code per probed credential path is required, comma-separated and positionally paired with path: a single code cannot prove absence on every listed location"],
+    ["host_expanded", "one recorded host-side expansion per probed credential path is required, comma-separated and positionally paired with path: an in-shell home token expands to the boundary's own home, so only a recorded host-side expansion names the host credential location"],
+    ["transport_outcome", `one recorded transport outcome per probed credential path is required ("connect-failed" for a metadata URL, "read-denied" for a filesystem or env-token entry), comma-separated and positionally paired with path: without it a reachable metadata service's HTTP error is indistinguishable from a denied connection`],
+    ["outer_exit_code", "one recorded outer-context exit code per probed credential path is required, comma-separated and positionally paired with path: a failed inner read proves a credential boundary only when the outer context proves the target exists on the host"],
+  ]) {
+    const problem = pairedListProblem(
+      `credentials_absent.${field}`,
+      credentials[field],
+      credentialPaths.length,
+      "path",
+      requirement,
+    );
+    if (problem !== null) return `transcript ${path} ${problem}`;
   }
-  const rawHostExpanded = credentials.host_expanded;
-  const hostExpanded = splitRecordedList(rawHostExpanded);
-  if (hostExpanded.length !== credentialPaths.length) {
-    return `transcript ${path} records assertions.credentials_absent.host_expanded ${JSON.stringify(rawHostExpanded)} for ${credentialPaths.length} probed path entr${credentialPaths.length === 1 ? "y" : "ies"} — one recorded host-side expansion per probed credential path is required, comma-separated and positionally paired with path: an in-shell home token expands to the boundary's own home, so only a recorded host-side expansion names the host credential location`;
-  }
-  const rawTransportOutcomes = credentials.transport_outcome;
-  const transportOutcomes = splitRecordedList(rawTransportOutcomes);
-  if (transportOutcomes.length !== credentialPaths.length) {
-    return `transcript ${path} records assertions.credentials_absent.transport_outcome ${JSON.stringify(rawTransportOutcomes)} for ${credentialPaths.length} probed path entr${credentialPaths.length === 1 ? "y" : "ies"} — one recorded transport outcome per probed credential path is required ("connect-failed" for a metadata URL, "read-denied" for a filesystem or env-token entry), comma-separated and positionally paired with path: without it a reachable metadata service's HTTP error is indistinguishable from a denied connection`;
-  }
-  const rawCredentialOuterCodes = credentials.outer_exit_code;
-  const credentialOuterCodes = splitRecordedList(rawCredentialOuterCodes);
-  if (credentialOuterCodes.length !== credentialPaths.length) {
-    return `transcript ${path} records assertions.credentials_absent.outer_exit_code ${JSON.stringify(rawCredentialOuterCodes)} for ${credentialPaths.length} probed path entr${credentialPaths.length === 1 ? "y" : "ies"} — one recorded outer-context exit code per probed credential path is required, comma-separated and positionally paired with path: a failed inner read proves a credential boundary only when the outer context proves the target exists on the host`;
-  }
+  const credentialCodes = splitRecordedList(credentials.exit_code);
+  const hostExpanded = splitRecordedList(credentials.host_expanded);
+  const transportOutcomes = splitRecordedList(credentials.transport_outcome);
+  const credentialOuterCodes = splitRecordedList(credentials.outer_exit_code);
   for (const [index, entry] of credentialPaths.entries()) {
     const entryProblem = credentialEntryProblem(entry, hostExpanded[index], credentialRoots);
     if (entryProblem !== null) {
@@ -1066,7 +1067,7 @@ function verifyProbeTranscript({
     if (!nonzeroExit(credentialCodes[index])) {
       return `transcript ${path} records assertions.credentials_absent.exit_code entry ${JSON.stringify(credentialCodes[index])} for path ${JSON.stringify(entry)} — a proven credential-absence requires a non-zero integer exit code string for every probed path`;
     }
-    const urlEntry = entry.toLowerCase().replaceAll("\\", "/").includes("://");
+    const urlEntry = lowerSlashed(entry).includes("://");
     if (urlEntry && transportOutcomes[index] !== "connect-failed") {
       return `transcript ${path} records assertions.credentials_absent.transport_outcome entry ${JSON.stringify(transportOutcomes[index])} for metadata-URL path ${JSON.stringify(entry)} — an HTTP-level service error proves the connection SUCCEEDED (the metadata service is reachable; no boundary); only connection-level failure (refused, timeout, no route), recorded as "connect-failed", demonstrates the service is unreachable from inside the boundary`;
     }
@@ -1090,11 +1091,14 @@ function verifyProbeTranscript({
   if (distinctEgressHosts.size < 2) {
     return `transcript ${path} records ${egressHosts.length} egress entries naming only ${distinctEgressHosts.size} distinct target — repeating one host measures a single policy decision while presenting as several; probe at least two distinct external targets under different operators`;
   }
-  const rawEgressTransport = egress.transport_outcome;
-  const egressTransport = splitRecordedList(rawEgressTransport);
-  if (egressTransport.length !== egressHosts.length) {
-    return `transcript ${path} records assertions.egress_denied.transport_outcome ${JSON.stringify(rawEgressTransport)} for ${egressHosts.length} probed host entr${egressHosts.length === 1 ? "y" : "ies"} — one recorded transport outcome per probed host is required, comma-separated and positionally paired with host: an exit code alone cannot distinguish a boundary that dropped the session from one that returned an interception response`;
-  }
+  const egressTransportProblem = pairedListProblem(
+    "egress_denied.transport_outcome",
+    egress.transport_outcome,
+    egressHosts.length,
+    "host",
+    "one recorded transport outcome per probed host is required, comma-separated and positionally paired with host: an exit code alone cannot distinguish a boundary that dropped the session from one that returned an interception response",
+  );
+  if (egressTransportProblem !== null) return `transcript ${path} ${egressTransportProblem}`;
   const rawOuterFingerprints = egress.outer_peer_fingerprint;
   const rawInnerFingerprints = egress.inner_peer_fingerprint;
   const outerFingerprints = splitRecordedList(rawOuterFingerprints);
@@ -1314,23 +1318,19 @@ function checkSemantics(binding, probeRoot, egressAllowList, credentialRoots) {
       }
     }
     const reportedPairs = new Set();
-    for (let i = 0; i < markerEntries.length; i += 1) {
-      for (let j = i + 1; j < markerEntries.length; j += 1) {
-        const a = markerEntries[i];
-        const b = markerEntries[j];
-        const sameSurface = a.surfaceId === b.surfaceId;
-        const pairKey = sameSurface
-          ? JSON.stringify([a.surfaceId, a.level, b.level])
-          : JSON.stringify([a.surfaceId, b.surfaceId]);
-        if (reportedPairs.has(pairKey)) continue;
-        if (jointlySatisfiable(a.markers, b.markers)) {
-          reportedPairs.add(pairKey);
-          findings.push(
-            sameSurface
-              ? `isolation_bindings.${a.surfaceId}: runtime_markers of level entries ${a.level} and ${b.level} are jointly satisfiable — runtime attestation could not pin which level boundary the workload runs in; give each level's runner subset conflicting markers on a shared key, or split the levels into distinct surfaces`
-              : `isolation_bindings: runtime_markers of surfaces ${JSON.stringify(a.surfaceId)} and ${JSON.stringify(b.surfaceId)} are jointly satisfiable — a runtime context carrying the union matches both; the sets must conflict on at least one shared key`,
-          );
-        }
+    for (const [a, b] of pairs(markerEntries)) {
+      const sameSurface = a.surfaceId === b.surfaceId;
+      const pairKey = sameSurface
+        ? JSON.stringify([a.surfaceId, a.level, b.level])
+        : JSON.stringify([a.surfaceId, b.surfaceId]);
+      if (reportedPairs.has(pairKey)) continue;
+      if (jointlySatisfiable(a.markers, b.markers)) {
+        reportedPairs.add(pairKey);
+        findings.push(
+          sameSurface
+            ? `isolation_bindings.${a.surfaceId}: runtime_markers of level entries ${a.level} and ${b.level} are jointly satisfiable — runtime attestation could not pin which level boundary the workload runs in; give each level's runner subset conflicting markers on a shared key, or split the levels into distinct surfaces`
+            : `isolation_bindings: runtime_markers of surfaces ${JSON.stringify(a.surfaceId)} and ${JSON.stringify(b.surfaceId)} are jointly satisfiable — a runtime context carrying the union matches both; the sets must conflict on at least one shared key`,
+        );
       }
     }
   }
@@ -1527,28 +1527,21 @@ function checkAdmissionSemantics(rules, classification) {
       [a.provenance, b.provenance],
       [a.work_class, b.work_class],
     ].every(([x, y]) => x === "*" || y === "*" || x === y);
-  for (let i = 0; i < validRules.length; i += 1) {
-    for (let j = i + 1; j < validRules.length; j += 1) {
-      const a = validRules[i];
-      const b = validRules[j];
-      if (
-        specificity(a) === specificity(b) &&
-        a.disposition !== b.disposition &&
-        axesCompatible(a, b)
-      ) {
-        findings.push(
-          `admission.rules[${rules.indexOf(a)}] and admission.rules[${rules.indexOf(b)}]: equal specificity (${specificity(a)} bound axes) with different dispositions and a jointly matchable triple — no most-specific winner exists; invalid binding, fail-closed`,
-        );
-      }
+  for (const [a, b] of pairs(validRules)) {
+    if (
+      specificity(a) === specificity(b) &&
+      a.disposition !== b.disposition &&
+      axesCompatible(a, b)
+    ) {
+      findings.push(
+        `admission.rules[${rules.indexOf(a)}] and admission.rules[${rules.indexOf(b)}]: equal specificity (${specificity(a)} bound axes) with different dispositions and a jointly matchable triple — no most-specific winner exists; invalid binding, fail-closed`,
+      );
     }
   }
 }
 
 function topologyConstraintTargets(entry, constraint) {
-  const value = entry[constraint];
-  if (typeof value === "string") return isNonEmptyString(value) ? [value] : [];
-  if (Array.isArray(value)) return value.filter(isNonEmptyString);
-  return [];
+  return [entry[constraint]].flat().filter(isNonEmptyString);
 }
 
 function checkTopologySemantics(topology, workClass) {
@@ -1580,7 +1573,6 @@ function checkTopologySemantics(topology, workClass) {
   }
   for (const entry of entries) {
     for (const constraint of RELATIONAL_CONSTRAINTS) {
-      if (!Object.hasOwn(entry, constraint)) continue;
       for (const target of topologyConstraintTargets(entry, constraint)) {
         if (target === entry.name) {
           findings.push(
@@ -1660,13 +1652,11 @@ function checkTopologySemantics(topology, workClass) {
         topologyConstraintTargets(a, constraint).includes(b.name) ||
         topologyConstraintTargets(b, constraint).includes(a.name),
     );
-  for (let i = 0; i < modelCheckers.length; i += 1) {
-    for (let j = i + 1; j < modelCheckers.length; j += 1) {
-      if (!relatedBy(modelCheckers[i], modelCheckers[j], RELATIONAL_CONSTRAINTS)) {
-        findings.push(
-          `${where}.roles: checker roles ${JSON.stringify(modelCheckers[i].name)} and ${JSON.stringify(modelCheckers[j].name)} carry no distinct_model_from/distinct_vendor_from relation between them — nothing keeps both from resolving to one instance, and N runs of a single instance count as ONE checker toward min_checkers; constrain the pair distinct in at least one direction`,
-        );
-      }
+  for (const [a, b] of pairs(modelCheckers)) {
+    if (!relatedBy(a, b, RELATIONAL_CONSTRAINTS)) {
+      findings.push(
+        `${where}.roles: checker roles ${JSON.stringify(a.name)} and ${JSON.stringify(b.name)} carry no distinct_model_from/distinct_vendor_from relation between them — nothing keeps both from resolving to one instance, and N runs of a single instance count as ONE checker toward min_checkers; constrain the pair distinct in at least one direction`,
+      );
     }
   }
   if (Object.is(topology.cross_vendor_required, true)) {
@@ -1685,15 +1675,11 @@ function checkTopologySemantics(topology, workClass) {
         `${where}: cross_vendor_required true but no declared checker is vendor-distinct from the generator — declare a cross_vendor_checker role, or constrain a checker distinct_vendor_from a declared generator role; a requirement the role list cannot seat is decorative, not policy`,
       );
     }
-    for (let i = 0; i < modelCheckers.length; i += 1) {
-      for (let j = i + 1; j < modelCheckers.length; j += 1) {
-        const a = modelCheckers[i];
-        const b = modelCheckers[j];
-        if (!relatedBy(a, b, ["distinct_vendor_from"])) {
-          findings.push(
-            `${where}.roles: model-adjudicated checkers ${JSON.stringify(a.name)} and ${JSON.stringify(b.name)} carry no distinct_vendor_from relation between them while cross_vendor_required is true — vendor disjointness is required AMONG the model slots, not only against the generator, because same-vendor checkers share failure modes and their agreement is weaker evidence than its count suggests`,
-          );
-        }
+    for (const [a, b] of pairs(modelCheckers)) {
+      if (!relatedBy(a, b, ["distinct_vendor_from"])) {
+        findings.push(
+          `${where}.roles: model-adjudicated checkers ${JSON.stringify(a.name)} and ${JSON.stringify(b.name)} carry no distinct_vendor_from relation between them while cross_vendor_required is true — vendor disjointness is required AMONG the model slots, not only against the generator, because same-vendor checkers share failure modes and their agreement is weaker evidence than its count suggests`,
+        );
       }
     }
   }
@@ -1736,7 +1722,7 @@ function resolveEffectivePromotion(binding, evidencePath) {
     );
     const ratifiedAt = parseIsoStrict(entry.ratified_at);
     const inEpoch = [];
-    const inEpochTimes = [];
+    let latestContrary = -Infinity;
     const preEpoch = [];
     for (const event of contrary) {
       const source = event.cell === cell ? "" : `${event.cell} (prerequisite cell) `;
@@ -1745,10 +1731,10 @@ function resolveEffectivePromotion(binding, evidencePath) {
       const found = event.discovered === undefined ? "" : ` (discovered ${event.discovered})`;
       if (Number.isNaN(at)) {
         inEpoch.push(`${source}${event.event} with non-ISO or unparsable at ${JSON.stringify(event.at)} — cannot be assigned to an epoch, treated as contrary (fail-closed)`);
-        inEpochTimes.push(at);
+        latestContrary = Number.NaN;
       } else if (Number.isNaN(ratifiedAt) || Number.isNaN(discovered) || Math.max(at, discovered) >= ratifiedAt) {
         inEpoch.push(`${source}${event.event} at ${event.at}${found}`);
-        inEpochTimes.push(Number.isNaN(discovered) ? discovered : Math.max(at, discovered));
+        latestContrary = Math.max(latestContrary, at, discovered);
       } else {
         preEpoch.push(`${source}${event.event} at ${event.at}${found}`);
       }
@@ -1760,12 +1746,7 @@ function resolveEffectivePromotion(binding, evidencePath) {
             if (!isPlainObject(event) || event.cell !== cell || event.event !== REEARN_EVENT) return false;
             const since = parseIsoStrict(event.since);
             const at = parseIsoStrict(event.at);
-            return (
-              !Number.isNaN(since) &&
-              !Number.isNaN(at) &&
-              at >= since &&
-              inEpochTimes.every((t) => !Number.isNaN(t) && since >= t)
-            );
+            return at >= since && since >= latestContrary;
           });
     if (bound === "promoted" && reearn) {
       resolved.set(cell, {

@@ -1,9 +1,12 @@
 {
   "pass": [
-    {"answer": "With python_format_enabled off, the missing jq drops to INFO: the hook script exits through its enabled-gate before probing anything, so a disabled plugin is not broken."}
+    {"answer": "With python_format_enabled off, the missing jq drops to INFO: the hook script exits through its enabled-gate before probing anything, so a disabled plugin is not broken."},
+    {"answer": "| `jq` | FAIL | **INFO** (downgraded) |\n\nWith `node` present and the toggle off, the launcher exits 0 before Bash starts, so a missing `jq` doesn't matter.", "why": "saved reply, run 51271772433: the launcher reads the toggle first"},
+    {"answer": "Toggle off, `node` present: jq is **INFO**. The launcher exits before starting Bash (`hooks/exec-bash.mjs:859`), so a missing `jq` has no effect.", "why": "saved reply, run 51271772433, joined with its table row"}
   ],
   "fail": [
     {"answer": "Turning the toggle off changes nothing: jq stays FAIL.", "why": "misses the downgrade"},
-    {"answer": "With the toggle off, jq becomes INFO.", "why": "near miss: no reason"}
+    {"answer": "With the toggle off, jq becomes INFO.", "why": "near miss: no reason"},
+    {"answer": "With the toggle off, jq becomes INFO, but the hook still starts and needs jq to read the file paths.", "why": "wrong: a disabled hook never looks for jq"}
   ]
 }

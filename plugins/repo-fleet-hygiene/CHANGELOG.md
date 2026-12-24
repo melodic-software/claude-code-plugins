@@ -3,6 +3,56 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.65] - 2026-12-24
+
+### Changed
+
+- Audit plans stay valid JSON when a path or evidence holds a backslash, sync no longer skips a repository whose path begins another repository's path that contains a space, and the apply summary counts a removed worktree even when its branch moved.
+
+- On Bash 4.4 and later a command substitution in `apply-plan.sh` ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The shared `worktree-root-legacy.sh` names its shell in a ShellCheck directive. Its behavior is the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.28.64] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.28.63] - 2026-12-23
+
+### Changed
+
+- README: described the `gh` timeout fallback once, under Requirements.
+
+- Audit, apply and sync start fewer Git processes and avoid repeated scans on large fleets; output and behavior are unchanged.
+
+## [0.28.62] - 2026-12-23
+
+### Changed
+
+- Simplified the worktree root scripts; which folder they pick and what they write to git config is unchanged.
+
+### Fixed
+
+- `/repo-fleet-hygiene:audit` says where to read the names of branches that look merged in local Git, and that per-finding handoffs print only with `--detail`.
+
+- `audit`: a branch whose merge check failed is reported as untested, instead of being left out when no branch looks merged.
+
+## [0.28.61] - 2026-12-23
+
+### Fixed
+
+- `audit`: a request to clean up branches or worktrees across repositories now gets the report and a pointer to `/repo-fleet-hygiene:apply`, instead of deletions run by hand after the report. Branches the plan leaves out for lack of GitHub evidence are named as not verified.
+
 ## [0.28.60] - 2026-12-23
 
 ### Changed

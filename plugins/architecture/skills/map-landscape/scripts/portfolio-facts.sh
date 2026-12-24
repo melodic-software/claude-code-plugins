@@ -23,9 +23,8 @@ if [[ $# -lt 1 ]]; then
   exit 2
 fi
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-_ARCH_LIB="$(cd "${_sd%/*/*/*}/lib" && pwd)"
-unset _sd
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_ARCH_LIB="$(cd "${SCRIPT_DIR%/*/*/*}/lib" && pwd)"
 # shellcheck source=plugins/architecture/lib/dotnet-references.sh
 source "$_ARCH_LIB/dotnet-references.sh"
 # shellcheck source=plugins/architecture/lib/github-remote.sh
@@ -78,7 +77,7 @@ find_first() {
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     base="${line##*/}"
-    # shellcheck disable=SC2254
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$base" in
       $pattern)
         [[ -n "$first_hit" ]] || first_hit="$line"
@@ -103,7 +102,7 @@ find_all() {
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     base="${line##*/}"
-    # shellcheck disable=SC2254  # deliberate glob, as in find_first above
+    # shellcheck disable=SC2254 # false-positive: the right side is a glob pattern
     case "$base" in
       $pattern) printf '%s\n' "$line" ;;
       *) ;;
@@ -112,56 +111,9 @@ find_all() {
 }
 
 remote_owner() {
-  local url="$1" rest owner had_scheme=0
-  url="${url%.git}"
-  case "$url" in
-    *://*)
-      had_scheme=1
-      url="${url#*://}"
-      case "$url" in
-        /*) return 1 ;;
-        *) ;;
-      esac
-      ;;
-    *)
-      case "$url" in
-        /* | ./* | ../* | ~*) return 1 ;;
-        */*:*) return 1 ;;
-        *:*) ;;
-        *) return 1 ;;
-      esac
-      ;;
-  esac
-  case "$url" in
-    *@*)
-      case "${url%%@*}" in
-        */*) ;;
-        *) url="${url#*@}" ;;
-      esac
-      ;;
-    *) ;;
-  esac
-  if [[ "$had_scheme" -eq 1 ]]; then
-    case "$url" in
-      *:*)
-        case "${url%%/*}" in
-          *:*) url="${url%%:*}/${url#*/}" ;;
-          *) ;;
-        esac
-        ;;
-      *) ;;
-    esac
-  else
-    case "$url" in
-      *:*) url="${url%%:*}/${url#*:}" ;;
-      *) ;;
-    esac
-  fi
-  case "$url" in
-    */*) rest="${url#*/}" ;;
-    *) return 1 ;;
-  esac
-  owner="${rest%%/*}"
+  local owner
+  split_remote_url "${1%.git}" || return 1
+  owner="${REMOTE_PATH%%/*}"
   case "$owner" in
     "" | . | ..) return 1 ;;
     *[!A-Za-z0-9._-]*) return 1 ;;
@@ -180,47 +132,7 @@ codeowners_default() {
 }
 
 json_object_keys() {
-  awk -v want="$2" '
-    { buf = buf $0 "\n" }
-    END {
-      n = length(buf)
-      depth = 0; instr = 0; esc = 0
-      expectkey = 0; collecting = 0; key = ""; target = 0; done = 0
-      for (i = 1; i <= n; i++) {
-        c = substr(buf, i, 1)
-        if (instr) {
-          if (esc) { esc = 0 }
-          else if (c == "\\") { esc = 1 }
-          else if (c == "\"") {
-            instr = 0
-            if (collecting) {
-              collecting = 0
-              # The last key seen at this depth names the value about to open.
-              keyat[depth] = key
-              if (target != 0 && depth == target) print key
-            }
-          } else if (collecting) { key = key c }
-          continue
-        }
-        if (c == "\"") {
-          instr = 1
-          if (expectkey) { collecting = 1; key = "" }
-        } else if (c == "{") {
-          depth++; isobj[depth] = 1; expectkey = 1
-          if (!done && target == 0 && depth == 2 && keyat[1] == want) target = 2
-        } else if (c == "[") {
-          depth++; isobj[depth] = 0; expectkey = 0
-        } else if (c == "}" || c == "]") {
-          if (target != 0 && depth == target) { target = 0; done = 1 }
-          depth--; expectkey = 0
-        } else if (c == ":") {
-          expectkey = 0
-        } else if (c == ",") {
-          expectkey = (depth >= 1 && isobj[depth] == 1) ? 1 : 0
-        }
-      }
-    }
-  ' "$1"
+  awk -v want="$2" -f "$SCRIPT_DIR/json-object-keys.awk" "$1"
 }
 
 toml_table_keys() {
@@ -237,8 +149,7 @@ toml_table_keys() {
       k = $0
       sub(/[[:space:]]*=.*$/, "", k)
       gsub(/[[:space:]]/, "", k)
-      gsub(/"/, "", k)
-      if (k != "") print k
+      print k
     }
   ' "$1"
 }
@@ -272,20 +183,6 @@ requirements_names() {
   '
 }
 
-node_manifest_scope() {
-  local file="$1"
-  if [[ -n "$(
-    json_object_keys "$file" dependencies
-    json_object_keys "$file" peerDependencies
-  )" ]]; then
-    printf 'runtime'
-  elif [[ -n "$(json_object_keys "$file" devDependencies)" ]]; then
-    printf 'development'
-  else
-    printf 'runtime'
-  fi
-}
-
 requirements_scope() {
   case "${1##*/}" in
     *-dev.txt | *_dev.txt | *-dev-*.txt | dev-*.txt | \
@@ -310,37 +207,7 @@ effective_scope() {
 }
 
 pyproject_group_names() {
-  awk '
-    { sub(/\r$/, "") }
-    /^[[:space:]]*\[/ && !grab {
-      sec = $0; sub(/^[[:space:]]*\[/, "", sec); sub(/\].*$/, "", sec)
-      insec = (sec == "dependency-groups"); next
-    }
-    !insec { next }
-    {
-      line = $0
-      sub(/#.*$/, "", line)
-      if (!grab) {
-        if (line !~ /=/) next
-        sub(/^[^=]*=/, "", line)
-        depth = 0
-        grab = 1
-      }
-      buf = buf line
-      depth += gsub(/\[/, "[", line) - gsub(/\]/, "]", line)
-      if (depth <= 0) grab = 0
-    }
-    END {
-      gsub(/\{[^}]*\}/, "", buf)
-      while (match(buf, /"[^"]*"/)) {
-        s = substr(buf, RSTART + 1, RLENGTH - 2)
-        sub(/[[<>=!~;[].*$/, "", s)
-        gsub(/[[:space:]]/, "", s)
-        if (s != "") print s
-        buf = substr(buf, RSTART + RLENGTH)
-      }
-    }
-  ' "$1"
+  awk -f "$SCRIPT_DIR/dependency-group-names.awk" "$1"
 }
 
 pyproject_scope() {
@@ -351,6 +218,33 @@ pyproject_scope() {
   else
     printf 'runtime'
   fi
+}
+
+add_family() {
+  local scope
+  scope="$(effective_scope "$2" "$3")"
+  if [[ "$scope" == "development" ]]; then
+    toolings+=("$1")
+    append_csv tooling_evidence "$1: $2 (development scope)"
+  else
+    runtimes+=("$1")
+    append_csv runtime_evidence "$1: $2"
+  fi
+}
+
+add_deps() {
+  [[ -z "$1" ]] || dep_raw="$dep_raw$1"$'\n'
+  append_csv dep_sources "$2"
+}
+add_dev_deps_if_any() {
+  [[ -n "$1" ]] || return 0
+  dev_dep_raw="$dev_dep_raw$1"$'\n'
+  append_csv dev_dep_sources "$2"
+}
+
+add_str() {
+  json_escape "$2"
+  obj="${obj:+$obj,}\"$1\":\"$JSON_ESC\""
 }
 
 exit_code=0
@@ -374,6 +268,9 @@ for raw_path in "$@"; do
     remote="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
   elif [[ "$remote" =~ ^([A-Za-z][A-Za-z0-9+.-]*://[^/@:]*):[^/@]*@(.*)$ ]]; then
     remote="${BASH_REMATCH[1]}@${BASH_REMATCH[2]}"
+  fi
+  if [[ "$(github_remote_path "$remote")" =~ ^([^/]+/[^/]+) ]]; then
+    remote="https://github.com/${BASH_REMATCH[1]}"
   fi
   [[ -n "$remote" ]] || remote="unknown"
 
@@ -401,17 +298,6 @@ for raw_path in "$@"; do
   toolings=()
   runtime_evidence=""
   tooling_evidence=""
-  add_family() {
-    local scope
-    scope="$(effective_scope "$2" "$3")"
-    if [[ "$scope" == "development" ]]; then
-      toolings+=("$1")
-      append_csv tooling_evidence "$1: $2 (development scope)"
-    else
-      runtimes+=("$1")
-      append_csv runtime_evidence "$1: $2"
-    fi
-  }
 
   dotnet_proj=""
   for pattern in '*.csproj' '*.fsproj' 'global.json'; do
@@ -426,7 +312,13 @@ for raw_path in "$@"; do
   node_scope="runtime"
   if find_first 'package.json'; then
     node_manifest="$FIND_HIT"
-    node_scope="$(effective_scope "$node_manifest" "$(node_manifest_scope "$repo/$node_manifest")")"
+    node_deps="$(
+      json_object_keys "$repo/$node_manifest" dependencies
+      json_object_keys "$repo/$node_manifest" peerDependencies
+    )"
+    node_dev_deps="$(json_object_keys "$repo/$node_manifest" devDependencies)"
+    [[ -n "$node_deps" || -z "$node_dev_deps" ]] || node_scope="development"
+    node_scope="$(effective_scope "$node_manifest" "$node_scope")"
     js_runtime="node"
     if [[ -f "$repo/bun.lockb" || -f "$repo/bun.lock" || -f "$repo/bunfig.toml" ]]; then
       js_runtime="bun"
@@ -570,19 +462,8 @@ for raw_path in "$@"; do
   fi
 
   if [[ -n "$node_manifest" ]]; then
-    if [[ "$node_scope" != "development" ]]; then
-      hits="$(
-        json_object_keys "$repo/$node_manifest" dependencies
-        json_object_keys "$repo/$node_manifest" peerDependencies
-      )"
-      [[ -n "$hits" ]] && dep_raw="$dep_raw$hits"$'\n'
-      append_csv dep_sources "$node_manifest (dependencies + peerDependencies)"
-    fi
-    hits="$(json_object_keys "$repo/$node_manifest" devDependencies)"
-    if [[ -n "$hits" ]]; then
-      dev_dep_raw="$dev_dep_raw$hits"$'\n'
-      append_csv dev_dep_sources "$node_manifest (devDependencies)"
-    fi
+    [[ "$node_scope" == "development" ]] || add_deps "$node_deps" "$node_manifest (dependencies + peerDependencies)"
+    add_dev_deps_if_any "$node_dev_deps" "$node_manifest (devDependencies)"
   fi
 
   if [[ -n "$py_manifest" ]]; then
@@ -609,30 +490,18 @@ for raw_path in "$@"; do
       hits="$(requirements_names <"$repo/$py_manifest")"
     fi
     if [[ "$py_scope" == "development" ]]; then
-      if [[ -n "$hits" ]]; then
-        dev_dep_raw="$dev_dep_raw$hits"$'\n'
-        append_csv dev_dep_sources "$py_manifest (development scope)"
-      fi
+      add_dev_deps_if_any "$hits" "$py_manifest (development scope)"
     else
-      [[ -n "$hits" ]] && dep_raw="$dep_raw$hits"$'\n'
-      append_csv dep_sources "$py_manifest"
+      add_deps "$hits" "$py_manifest"
     fi
     if [[ "$py_manifest" == *pyproject.toml ]]; then
-      hits="$(pyproject_group_names "$repo/$py_manifest")"
-      if [[ -n "$hits" ]]; then
-        dev_dep_raw="$dev_dep_raw$hits"$'\n'
-        append_csv dev_dep_sources "$py_manifest ([dependency-groups])"
-      fi
+      add_dev_deps_if_any "$(pyproject_group_names "$repo/$py_manifest")" "$py_manifest ([dependency-groups])"
     fi
   fi
 
   for dev_manifest in ${py_dev_manifests[@]+"${py_dev_manifests[@]}"}; do
     [[ "$dev_manifest" != "$py_manifest" ]] || continue
-    hits="$(requirements_names <"$repo/$dev_manifest")"
-    if [[ -n "$hits" ]]; then
-      dev_dep_raw="$dev_dep_raw$hits"$'\n'
-      append_csv dev_dep_sources "$dev_manifest (development scope)"
-    fi
+    add_dev_deps_if_any "$(requirements_names <"$repo/$dev_manifest")" "$dev_manifest (development scope)"
   done
 
   if [[ -n "$go_manifest" ]]; then
@@ -643,14 +512,11 @@ for raw_path in "$@"; do
       inblk && /^[[:space:]]*[^\/[:space:]]/ { print $1; next }
       /^require[[:space:]]+[^([:space:]]/ { print $2 }
     ' "$repo/$go_manifest")"
-    [[ -n "$hits" ]] && dep_raw="$dep_raw$hits"$'\n'
-    append_csv dep_sources "$go_manifest (require)"
+    add_deps "$hits" "$go_manifest (require)"
   fi
 
   if [[ -n "$rust_manifest" ]]; then
-    hits="$(toml_table_keys "$repo/$rust_manifest" dependencies)"
-    [[ -n "$hits" ]] && dep_raw="$dep_raw$hits"$'\n'
-    append_csv dep_sources "$rust_manifest ([dependencies])"
+    add_deps "$(toml_table_keys "$repo/$rust_manifest" dependencies)" "$rust_manifest ([dependencies])"
   fi
 
   [[ -n "$dep_sources" ]] || dep_sources="no runtime-scope dependency manifest"
@@ -664,31 +530,29 @@ for raw_path in "$@"; do
     lt_evidence="no git history readable at this path"
   fi
 
-  record='{'
-  json_escape "$name" && record="$record\"name\":\"$JSON_ESC\","
-  json_escape "$repo" && record="$record\"path\":\"$JSON_ESC\","
-  json_escape "$remote" && record="$record\"remote\":\"$JSON_ESC\","
-  json_escape "$owner" && record="$record\"owner\":\"$JSON_ESC\","
-  json_escape "$runtime" && record="$record\"runtime\":\"$JSON_ESC\","
-  json_escape "$tooling" && record="$record\"tooling\":\"$JSON_ESC\","
-  json_escape "$target_framework" && record="$record\"target_framework\":\"$JSON_ESC\","
+  obj=""
+  add_str name "$name"
+  add_str path "$repo"
+  add_str remote "$remote"
+  add_str owner "$owner"
+  add_str runtime "$runtime"
+  add_str tooling "$tooling"
+  add_str target_framework "$target_framework"
   json_name_array "$dep_raw"
-  record="$record\"dependencies\":[$JSON_ARR],"
+  obj="$obj,\"dependencies\":[$JSON_ARR]"
   json_name_array "$dev_dep_raw"
-  record="$record\"dev_dependencies\":[$JSON_ARR],"
-  json_escape "$last_touched" && record="$record\"last_touched\":\"$JSON_ESC\","
-  record="$record\"evidence\":{"
-  json_escape "$owner_evidence" && record="$record\"owner\":\"$JSON_ESC\","
-  json_escape "$runtime_evidence" && record="$record\"runtime\":\"$JSON_ESC\","
-  json_escape "$tooling_evidence" && record="$record\"tooling\":\"$JSON_ESC\","
-  json_escape "$tf_evidence" && record="$record\"target_framework\":\"$JSON_ESC\","
-  json_escape "$dep_sources" && record="$record\"dependencies\":\"$JSON_ESC\","
-  json_escape "$dev_dep_sources" && record="$record\"dev_dependencies\":\"$JSON_ESC\","
-  json_escape "$lt_evidence" && record="$record\"last_touched\":\"$JSON_ESC\""
-  record="$record}}"
-  printf '%s\n' "$record"
-
-  unset -f add_family
+  obj="$obj,\"dev_dependencies\":[$JSON_ARR]"
+  add_str last_touched "$last_touched"
+  facts="$obj"
+  obj=""
+  add_str owner "$owner_evidence"
+  add_str runtime "$runtime_evidence"
+  add_str tooling "$tooling_evidence"
+  add_str target_framework "$tf_evidence"
+  add_str dependencies "$dep_sources"
+  add_str dev_dependencies "$dev_dep_sources"
+  add_str last_touched "$lt_evidence"
+  printf '{%s,"evidence":{%s}}\n' "$facts" "$obj"
 done
 
 exit "$exit_code"

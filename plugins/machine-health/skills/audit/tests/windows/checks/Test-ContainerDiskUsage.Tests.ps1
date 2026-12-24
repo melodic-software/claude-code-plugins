@@ -2,7 +2,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-ContainerDiskUsage' -AsObject 'Invoke-ContainerDiskAsObject'
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-ContainerDiskUsage' `
+        -AsObject 'Invoke-ContainerDiskAsObject'
 }
 
 Describe 'Test-ContainerDiskUsage -- baseline' -Tag 'check' {

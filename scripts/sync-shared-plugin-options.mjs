@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const SOURCE = "docs/contracts/plugin-option-naming/shared-options.json";
+export const SOURCE = "schemas/plugin-option-naming/shared-options.json";
 const FIELDS = ["title", "description"];
 const STRING_VALUE = String.raw`"(?:[^"\\]|\\.)*"`;
 
@@ -21,7 +21,7 @@ function manifests(root) {
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function skipStringLiteral(text, start) {
+export function skipStringLiteral(text, start) {
   let i = start + 1;
   while (i < text.length && text[i] !== '"') {
     i += text[i] === "\\" ? 2 : 1;

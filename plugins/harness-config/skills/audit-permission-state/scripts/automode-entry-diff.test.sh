@@ -7,13 +7,14 @@ SCRIPT="$SCRIPT_DIR/automode-entry-diff.sh"
 STATE_SCRIPT="$SCRIPT_DIR/permission-state.sh"
 MERGE_SCRIPT="$SCRIPT_DIR/permission-merge.sh"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
 diff_only() { printf '%s\n' "$1" | bash "$SCRIPT" --diff-only; }
+oracle_diff() { printf '%s\n' "$1" | ENTRY_DIFF_ORACLE_CAPTURE="$2" bash "$SCRIPT" --diff-only --oracle 2>&1; }
 
 FIVE_CLASSES=$(
   cat <<'EOF'
@@ -177,8 +178,6 @@ OUT=$(diff_only "$CAS_FALSE")
 assert_eq "false suspends nothing" 0 "$(count_matching "$OUT" '^entry-diff suspended ')"
 assert_contains "and is described as the default, not as malformed" "$OUT" "(the default)"
 assert_not_contains "false is never called a type error" "$OUT" "neither of the documented boolean values"
-
-OUT=$(diff_only "$CAS_FALSE")
 assert_contains "the unreadable inline scope is disclosed" "$OUT" "inline --settings and Agent SDK JSON"
 assert_contains "and the disclosure says what it would change" "$OUT" "every Bash and PowerShell verdict below is inverted"
 
@@ -278,7 +277,7 @@ cat >"$CAPTURE" <<'EOF'
 [DEBUG] Ignoring dangerous permission Bash(uv run *) from C:\Users\x\.claude\settings.json (bypasses classifier)
 [DEBUG] Applying permission update: Removing 3 allow rule(s) from source 'userSettings'
 EOF
-OUT=$(printf '%s\n' "$ORACLE_INPUT" | ENTRY_DIFF_ORACLE_CAPTURE="$CAPTURE" bash "$SCRIPT" --diff-only --oracle 2>&1)
+OUT=$(oracle_diff "$ORACLE_INPUT" "$CAPTURE")
 assert_eq "one verdict line per rule in the union, exactly" 5 "$(count_matching "$OUT" '^oracle (AGREES|DIVERGES) ')"
 assert_contains "agreement is stated per rule" "$OUT" "oracle AGREES Bash(*)"
 assert_contains "a predicted drop the oracle kept diverges" "$OUT" "oracle DIVERGES prediction=dropped oracle=kept Bash(npx *)"
@@ -295,7 +294,7 @@ user settings present /fx/home/.claude/settings.json
 effective allow scopes=user precedence_basis=uncontested Bash(python3 import from x *)
 EOF
 )
-OUT=$(printf '%s\n' "$FROM_IN" | ENTRY_DIFF_ORACLE_CAPTURE="$CAPTURE_FROM" bash "$SCRIPT" --diff-only --oracle 2>&1)
+OUT=$(oracle_diff "$FROM_IN" "$CAPTURE_FROM")
 assert_contains "a rule containing 'from' survives parsing intact" "$OUT" "oracle AGREES Bash(python3 import from x *)"
 
 CAPTURE_FROM_PATH="$TEST_TMPDIR/capture-from-path.log"
@@ -309,7 +308,7 @@ user settings present /fx/home/.claude/settings.json
 effective allow scopes=user precedence_basis=uncontested Bash(uv run *)
 EOF
 )
-OUT=$(printf '%s\n' "$FROM_PATH_IN" | ENTRY_DIFF_ORACLE_CAPTURE="$CAPTURE_FROM_PATH" bash "$SCRIPT" --diff-only --oracle 2>&1)
+OUT=$(oracle_diff "$FROM_PATH_IN" "$CAPTURE_FROM_PATH")
 assert_contains "a PATH containing 'from' does not truncate the rule" "$OUT" "oracle AGREES Bash(uv run *)"
 assert_eq "and produces no phantom rule" 0 "$(count_matching "$OUT" 'oracle DIVERGES')"
 
@@ -325,7 +324,7 @@ user settings present /fx/home/.claude/settings.json
 effective allow scopes=user precedence_basis=uncontested Bash(npx *)
 EOF
 )
-OUT=$(printf '%s\n' "$UNSPLIT_IN" | ENTRY_DIFF_ORACLE_CAPTURE="$CAPTURE_UNSPLIT" bash "$SCRIPT" --diff-only --oracle 2>&1)
+OUT=$(oracle_diff "$UNSPLIT_IN" "$CAPTURE_UNSPLIT")
 assert_contains "an unresolvable drop line is announced" "$OUT" "could not be split into rule and source path"
 assert_contains "and the comparison is called incomplete, not clean" "$OUT" "incomplete rather than clean"
 assert_contains "the resolvable line is still compared" "$OUT" "oracle AGREES Bash(npx *)"
@@ -334,7 +333,7 @@ CAPTURE_NODROPS="$TEST_TMPDIR/capture-nodrops.log"
 cat >"$CAPTURE_NODROPS" <<'EOF'
 [DEBUG] Applying permission update: Adding 3 allow rule(s) to destination 'userSettings': [...]
 EOF
-OUT=$(printf '%s\n' "$ORACLE_INPUT" | ENTRY_DIFF_ORACLE_CAPTURE="$CAPTURE_NODROPS" bash "$SCRIPT" --diff-only --oracle 2>&1)
+OUT=$(oracle_diff "$ORACLE_INPUT" "$CAPTURE_NODROPS")
 assert_contains "zero drop lines with predicted drops reads as unavailable" "$OUT" "treat the oracle as unavailable rather than as an empty drop set"
 assert_eq "no verdict is emitted from it" 0 "$(count_matching "$OUT" '^oracle (AGREES|DIVERGES) ')"
 
@@ -342,7 +341,7 @@ CAPTURE_ALIEN="$TEST_TMPDIR/capture-alien.log"
 cat >"$CAPTURE_ALIEN" <<'EOF'
 [DEBUG] something else entirely
 EOF
-OUT=$(printf '%s\n' "$ORACLE_INPUT" | ENTRY_DIFF_ORACLE_CAPTURE="$CAPTURE_ALIEN" bash "$SCRIPT" --diff-only --oracle 2>&1)
+OUT=$(oracle_diff "$ORACLE_INPUT" "$CAPTURE_ALIEN")
 assert_contains "a capture without merge narration is unavailable" "$OUT" "no permission-merge narration"
 
 if command -v jq >/dev/null 2>&1; then
@@ -351,13 +350,7 @@ if command -v jq >/dev/null 2>&1; then
   jq -n '{autoMode:{classifyAllShell:true},permissions:{allow:["Bash(npm test)","Bash(*)"]}}' >"$FX/home/.claude/settings.json"
   jq -n '{permissions:{allow:["WebFetch(domain:example.com)"]}}' >"$FX/proj/.claude/settings.json"
 
-  E2E=$(env -u CLAUDE_CONFIG_DIR \
-    HOME="$FX/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$FX/proj" \
-    PERMISSION_STATE_STARTDIR="$FX/proj" \
-    PERMISSION_STATE_MANAGED_PATH="$FX/nonexistent/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="" \
-    PERMISSION_STATE_PLIST_DOMAIN="" \
+  E2E=$(state_env "$FX/home" "$FX/proj" "$FX/proj" "$FX/nonexistent/managed-settings.json" \
     bash "$STATE_SCRIPT" | bash "$MERGE_SCRIPT" | bash "$SCRIPT" --diff-only)
 
   assert_contains "the reader's conf record survives the merge pass-through" "$E2E" "entry-diff suspended reason=classifyAllShell scopes=user Bash(npm test)"
@@ -373,7 +366,7 @@ user settings present <userhome>/.claude/settings.json
 effective allow scopes=user precedence_basis=uncontested Bash(*)
 EOF
 )
-OUT_BASE=$(printf '%s\n' "$BASE_IN" | bash "$SCRIPT" --diff-only)
+OUT_BASE=$(diff_only "$BASE_IN")
 assert_contains "the diff names the transition it describes" "$OUT_BASE" "applies only to a session that ENTERS auto mode"
 assert_contains "and names a run shape that never makes it" "$OUT_BASE" "claude -p"
 assert_contains "and points at the live start-mode table" "$OUT_BASE" "permission-modes#which-mode-a-session-starts-in"
@@ -387,7 +380,7 @@ managed file unreadable <managed>/managed-settings.json
 user settings present <userhome>/.claude/settings.json
 EOF
 )
-OUT_UNREAD_DIFF=$(printf '%s\n' "$UNREAD_DIFF" | bash "$SCRIPT" --diff-only)
+OUT_UNREAD_DIFF=$(diff_only "$UNREAD_DIFF")
 assert_contains "an unread scope makes the diff incomplete" "$OUT_UNREAD_DIFF" "status=incomplete"
 assert_contains "and says which scope was not classified" "$OUT_UNREAD_DIFF" "managed scope(s) could not be read"
 

@@ -4,13 +4,13 @@ import { realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { plural, show } from "./lib/text.mjs";
 
 const ROOT = resolve(dirname(realpathSync.native(fileURLToPath(import.meta.url))), "..");
 const BUFFER = join(ROOT, "tools/findings-buffer/buffer.sh");
 const FIELD = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_FIELDS = 8;
 const TS = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?Z$/;
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 const USAGE = "usage: group-findings.mjs [--by <field>[,<field>...]] [--since <UTC ISO-8601>] [--rows]";
 
 const say = (text) => process.stderr.write(`group-findings: ${text}\n`);
@@ -19,13 +19,6 @@ const usage = (why) => {
   say(USAGE);
   process.exit(2);
 };
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-function show(value) {
-  return JSON.stringify(value).replace(UNSAFE, (c) =>
-    c.split("").map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""),
-  );
-}
 
 function compareTs(a, b) {
   const [, secA, fracA = ""] = TS.exec(a);

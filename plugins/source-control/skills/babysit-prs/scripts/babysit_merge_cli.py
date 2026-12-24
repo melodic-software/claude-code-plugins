@@ -1,5 +1,3 @@
-"""CLI entry point and orchestration for babysit_merge."""
-
 from __future__ import annotations
 
 import argparse
@@ -15,7 +13,7 @@ from typing import Any
 
 import babysit_merge_policy as merge_policy
 from babysit_gh import candidate_reads
-from babysit_merge_cli_exec import execute_merge_phase, handle_prior_pending
+from babysit_merge_cli_exec import CliRun, execute_merge_phase, handle_prior_pending
 from babysit_merge_cli_parser import (
     build_cli_parser,
     resolve_repo_policy_and_selves,
@@ -25,6 +23,7 @@ from babysit_util import (
     DeadlineReached,
     configure_stdio,
     deadline_after,
+    parse_csv_set,
     read_deadline,
 )
 
@@ -50,9 +49,9 @@ def _resolve_unattended_cli(
         except (RuntimeError, ValueError, OSError) as exc:
             return refuse(f"unattended merge policy unreadable: {exc}", 10)
     bot_selves = frozenset(
-        token.strip()
-        for token in (args.self_logins or "").split(",")
-        if token.strip().casefold().endswith("[bot]")
+        login
+        for login in parse_csv_set(args.self_logins)
+        if login.casefold().endswith("[bot]")
     )
     shared = (
         bm.postmerge.read_shared(args.postmerge_result)
@@ -141,17 +140,10 @@ def _check_plain_merge_identity(
 
 
 def _evaluate_cli_candidate(
-    args: argparse.Namespace,
-    repo: str,
-    number: int,
-    eval_ctx: tuple[
-        set[str], Any, Any, Any, frozenset[str], merge_policy.UnattendedPolicy | None
-    ],
-    deadline_ctx: tuple[float | None, Callable[[], int]],
+    run: CliRun, deadline: float | None, deadline_stop: Callable[[], int]
 ) -> dict[str, Any] | int:
     bm = _bm()
-    allowed, policy, settle, tier, self_logins, unattended = eval_ctx
-    deadline, deadline_stop = deadline_ctx
+    args, unattended = run.args, run.unattended
     lane_dependabot = getattr(
         ((unattended.inputs or {}) if unattended else {}).get("eligibility"),
         "dependabot",
@@ -160,11 +152,11 @@ def _evaluate_cli_candidate(
     try:
         with read_deadline(deadline):
             result = bm.evaluate(
-                repo,
-                number,
+                run.repo,
+                run.number,
                 args.expected_head,
-                allowed,
-                self_logins,
+                run.allowed,
+                run.self_logins,
                 args.allow_dependency
                 or (
                     args.unattended
@@ -172,9 +164,9 @@ def _evaluate_cli_candidate(
                     and lane_dependabot.mergeable
                 ),
                 args.allow_unprotected,
-                tier,
-                extra_dependency_manager_logins=policy.extra_dependency_manager_logins,
-                settle=settle,
+                run.tier,
+                extra_dependency_manager_logins=run.policy.extra_dependency_manager_logins,
+                settle=run.settle,
                 stacked=args.stacked_prs,
                 unattended=unattended if args.unattended else None,
             )
@@ -190,17 +182,13 @@ def _evaluate_cli_candidate(
 
 
 def _read_prior_pending(
-    repo: str,
-    number: int,
-    pending_path: Path | None,
-    report_only: bool,
-    refuse: Callable[..., int],
+    run: CliRun, refuse: Callable[..., int]
 ) -> tuple[dict[str, Any] | None, int | None]:
-    if pending_path is None:
+    if run.pending_path is None:
         return None, None
     try:
         prior = _bm().check_pending_request(
-            repo, number, pending_path, write=not report_only
+            run.repo, run.number, run.pending_path, write=not run.report_only
         )
     except (RuntimeError, OSError) as exc:
         return None, refuse(f"pending merge record unreadable: {exc}", 2)
@@ -212,10 +200,7 @@ def _prepare_cli_context(
     deadline: float | None,
     refuse: Callable[..., int],
     deadline_stop: Callable[[], int],
-) -> (
-    tuple[str, int, set[str], Any, Any, Any, frozenset[str], Any, Path | None, bool]
-    | int
-):
+) -> CliRun | int:
     validated = validate_cli_args(args, refuse)
     if isinstance(validated, int):
         return validated
@@ -232,7 +217,8 @@ def _prepare_cli_context(
     if isinstance(resolved, int):
         return resolved
     policy, settle, tier, self_logins = resolved
-    return (
+    return CliRun(
+        args,
         repo,
         number,
         allowed,
@@ -274,48 +260,26 @@ def _main() -> int:
             11,
         )
 
-    prepared = _prepare_cli_context(args, deadline, _refuse, _deadline_stop)
-    if isinstance(prepared, int):
-        return prepared
-    (
-        repo,
-        number,
-        allowed,
-        policy,
-        settle,
-        tier,
-        self_logins,
-        unattended,
-        pending_path,
-        report_only,
-    ) = prepared
+    run = _prepare_cli_context(args, deadline, _refuse, _deadline_stop)
+    if isinstance(run, int):
+        return run
 
-    prior, prior_err = _read_prior_pending(
-        repo, number, pending_path, report_only, _refuse
-    )
+    prior, prior_err = _read_prior_pending(run, _refuse)
     if prior_err is not None:
         return prior_err
 
-    result = _evaluate_cli_candidate(
-        args,
-        repo,
-        number,
-        (allowed, policy, settle, tier, self_logins, unattended),
-        (deadline, _deadline_stop),
-    )
+    result = _evaluate_cli_candidate(run, deadline, _deadline_stop)
     if isinstance(result, int):
         return result
 
     if prior is not None:
-        prior_code = handle_prior_pending(args, repo, prior, result, unattended)
+        prior_code = handle_prior_pending(run, prior, result)
         if prior_code is not None:
             return prior_code
 
     if not args.merge:
         return bm._emit(result, 0 if result["ready"] else 10)
-    return execute_merge_phase(
-        args, repo, number, result, (policy, unattended, pending_path)
-    )
+    return execute_merge_phase(run, result)
 
 
 __all__ = [

@@ -25,7 +25,7 @@ The plugin ships no rules of its own.
     and so on), so Claude Code starts no process for any other tool call, and at most one for a
     matching edit. The `//**/` prefix matches the file at any path, inside or outside the working directory.
   - Parallel edits to one file in a single batch can see a rewrite between them; see
-    [check placement, alternatives rejected](../../docs/contracts/check-placement/README.md#alternatives-rejected).
+    [check placement, alternatives rejected](../../lib/references/check-placement.md#alternatives-rejected).
   - **Pointer**: when deciding what an `if` pattern matches, fetch
     [hooks: filter by tool name and arguments with the `if` field](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) live.
 - **Ruff adapter opt-in.** The adapter walks up from the file to the repository root for a Ruff
@@ -86,7 +86,7 @@ The hook scripts run on Bash 3.2+.
 
 ### Hook budget accounting
 
-Per [`docs/contracts/hook-budget/README.md`](../../docs/contracts/hook-budget/README.md),
+Per [`lib/references/hook-budget.md`](../../lib/references/hook-budget.md),
 the `PostToolUse` handlers are not always-on: a tool call that is not a `Write` or `Edit` of a
 `.py` or `.pyi` file fails their `if` and starts no process (k = 0). Measured on WSL2 Ubuntu
 (bash 5.3.9, ruff 0.17.0, node 24) on 2026-10-15, ten fires, spawns from
@@ -122,13 +122,6 @@ Two `userConfig` options tune the hooks themselves:
 |--------|---------|--------|
 | `python_format_enabled` | `true` | Kill switch. Set `false` for a clean no-op. |
 | `python_format_lint_gitignored` | `false` | Set `true` to rewrite a file the repository gitignores. Off by default. |
-
-Set them interactively with `/plugin configure python-format@<marketplace>`, or headless on the
-install command:
-
-```shell
-claude plugin install python-format@<marketplace> --config python_format_enabled=false
-```
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

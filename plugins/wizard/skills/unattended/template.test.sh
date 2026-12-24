@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="$SCRIPT_DIR/template.ps1"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 if command -v cygpath >/dev/null 2>&1; then
   TEST_TMPDIR="$(cygpath -m "$TEST_TMPDIR")"
   TEMPLATE="$(cygpath -m "$TEMPLATE")"
@@ -24,7 +24,7 @@ if ! command -v pwsh >/dev/null 2>&1; then
 fi
 
 run_pwsh() {
-  local name="$1" body="$2" out err code
+  local name="$1" body="$2" out
   out="$TEST_TMPDIR/$name.out"
   err="$TEST_TMPDIR/$name.err"
   WIZARD_UNATTENDED_LIBRARY_ONLY=1 pwsh -NoProfile -NonInteractive -Command "
@@ -32,55 +32,59 @@ run_pwsh() {
     $body
   " >"$out" 2>"$err"
   code=$?
-  printf '%s' "$code"
+  msg="$(<"$out")"
+  last="${msg##*$'\n'}"
 }
+result() { printf 'code=%s msg=%s err=%s' "$code" "$msg" "$(head -c 300 "$err")"; }
+check_msg() {
+  local name="$1" want
+  shift
+  for want; do
+    case "$want" in
+      '!'*) [[ "$msg" != *"${want#!}"* ]] ;;
+      *) [[ "$msg" == *"$want"* ]] ;;
+    esac || {
+      fail "$name" "$(result)"
+      return
+    }
+  done
+  pass "$name"
+}
+check_last() {
+  if [[ "$code" == 0 && "$last" == "$2" ]]; then pass "$1"; else fail "$1" "$(result)"; fi
+}
+transcript_of() { find "$TEST_TMPDIR/$1" -name 'transcript-*.log' | head -1; }
 
-code="$(run_pwsh scratch "Test-Path -LiteralPath '$TEST_TMPDIR' -PathType Container")"
-if [[ "$code" == 0 && "$(tr -d '\r' <"$TEST_TMPDIR/scratch.out")" == True ]]; then
+run_pwsh scratch "Test-Path -LiteralPath '$TEST_TMPDIR' -PathType Container"
+if [[ "$code" == 0 && "${msg%$'\r'}" == True ]]; then
   pass "pwsh resolves the test scratch path to the directory bash created"
 else
-  fail "pwsh resolves the test scratch path to the directory bash created" "code=$code out=$(cat "$TEST_TMPDIR/scratch.out")"
+  fail "pwsh resolves the test scratch path to the directory bash created" "$(result)"
 fi
 
-code="$(run_pwsh marker "
+run_pwsh marker "
   \$env:WIZARD_INSIDE_MARKER = 'Ubuntu-26.04'
   try { Assert-NotInside -Name 'Ubuntu-26.04'; 'ran' } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/marker.out")"
-if [[ "$msg" == *'refusing to run inside Ubuntu-26.04'* ]]; then
-  pass "not-inside guard refuses the named distro"
-else
-  fail "not-inside guard refuses the named distro" "$msg"
-fi
+"
+check_msg "not-inside guard refuses the named distro" 'refusing to run inside Ubuntu-26.04'
 
-code="$(run_pwsh wsl-env "
+run_pwsh wsl-env "
   Remove-Item Env:WIZARD_INSIDE_MARKER -ErrorAction SilentlyContinue
   \$env:WSL_DISTRO_NAME = 'Ubuntu-26.04'
   try { Assert-NotInside -Name 'Ubuntu-26.04'; 'ran' } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/wsl-env.out")"
-if [[ "$msg" == *'refusing to run inside Ubuntu-26.04'* ]]; then
-  pass "not-inside guard reads WSL_DISTRO_NAME when no marker is set"
-else
-  fail "not-inside guard reads WSL_DISTRO_NAME when no marker is set" "$msg"
-fi
+"
+check_msg "not-inside guard reads WSL_DISTRO_NAME when no marker is set" 'refusing to run inside Ubuntu-26.04'
 
-code="$(run_pwsh not-wsl "
+run_pwsh not-wsl "
   Remove-Item Env:WIZARD_INSIDE_MARKER -ErrorAction SilentlyContinue
   Remove-Item Env:WSL_DISTRO_NAME -ErrorAction SilentlyContinue
   try { Assert-NotInside -Name 'build-agent-service'; 'ran' } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/not-wsl.out")"
-if [[ "$msg" == ran ]]; then
-  pass "not-inside guard does not detect a service, only a WSL distro"
-else
-  fail "not-inside guard does not detect a service, only a WSL distro" "$msg"
-fi
+"
+check_last "not-inside guard does not detect a service, only a WSL distro" ran
 
 SKILL_MD="$SCRIPT_DIR/SKILL.md"
 README_MD="$SCRIPT_DIR/../../README.md"
 SKILL_FLAT="$(tr '\n' ' ' <"$SKILL_MD" | tr -s ' ')"
-# shellcheck disable=SC2016 # backticks quote literal SKILL.md text
 if [[ "$SKILL_FLAT" == *'Assert-NotInside -Name <wsl-distro>'* && "$SKILL_FLAT" != *'<distro-or-service>'* &&
   "$SKILL_FLAT" == *'compares `Name` with `WSL_DISTRO_NAME` only'* && "$SKILL_FLAT" == *'a service, container or process is not detected'* ]]; then
   pass "SKILL.md scopes Assert-NotInside to a WSL distro"
@@ -95,9 +99,7 @@ else
   fail "WIZARD_INSIDE_MARKER is named as the test seam in SKILL.md and read by the template" "seam not named"
 fi
 
-# shellcheck disable=SC2016 # backticks quote literal SKILL.md text
 COPY_CP='`cp "${CLAUDE_SKILL_DIR}/template.ps1" <target>.ps1`'
-# shellcheck disable=SC2016 # backticks quote literal SKILL.md text
 COPY_CAT='`cat "${CLAUDE_SKILL_DIR}/template.ps1" > <target>.ps1`'
 CP_AT="${SKILL_FLAT%%"$COPY_CP"*}"
 CAT_AT="${SKILL_FLAT%%"$COPY_CAT"*}"
@@ -111,7 +113,6 @@ else
   fail "SKILL.md copies template.ps1 with cp first, cat > only on a non-permission failure, never retyped" "copy ladder wording missing"
 fi
 
-# shellcheck disable=SC2016 # backticks quote literal SKILL.md text
 if grep -Fxq '#requires -Version 7.0' < <(head -n 1 "$TEMPLATE") &&
   [[ "$SKILL_FLAT" == *'requires PowerShell 7 (`pwsh`)'* && "$SKILL_FLAT" == *'`pwsh -File <script>` (Windows PowerShell 5.1 fails at `#requires`)'* ]] &&
   grep -Fq 'winget install --id Microsoft.PowerShell' "$README_MD" &&
@@ -121,38 +122,27 @@ else
   fail "the PowerShell 7 requirement and its Windows install path are stated" "requirement or install path missing"
 fi
 
-code="$(run_pwsh elev "
+run_pwsh elev "
   try { Assert-Elevation -Mode Required; 'ran' } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/elev.out")"
-if [[ "$msg" == *'refusing to run unelevated'* ]]; then
-  pass "required elevation refuses an unelevated process"
-else
-  fail "required elevation refuses an unelevated process" "$msg"
-fi
+"
+check_msg "required elevation refuses an unelevated process" 'refusing to run unelevated'
 
-code="$(run_pwsh elevok "
+run_pwsh elevok "
   Assert-Elevation -Mode Forbidden
   'allowed'
-")"
-msg="$(cat "$TEST_TMPDIR/elevok.out")"
-if [[ "$msg" == *allowed* ]]; then
-  pass "forbidden elevation allows an unelevated process"
-else
-  fail "forbidden elevation allows an unelevated process" "$msg"
-fi
+"
+check_msg "forbidden elevation allows an unelevated process" allowed
 
 SECRET='super-secret-value'
-code="$(WIZARD_TEST_SECRET="$SECRET" run_pwsh redact "
+WIZARD_TEST_SECRET="$SECRET" run_pwsh redact "
   \$dir = '$TEST_TMPDIR/redact'
   Initialize-UnattendedResult -ResultDirectory \$dir
   \$value = Resolve-UnattendedSecret -Name 'WIZARD_TEST_SECRET'
   Write-Host \$value
   Complete-UnattendedResult -Status ok
   Get-Content -Raw (Join-Path \$dir 'result-latest.json')
-")"
-msg="$(cat "$TEST_TMPDIR/redact.out")"
-transcript="$(find "$TEST_TMPDIR/redact" -name 'transcript-*.log' | head -1)"
+"
+transcript="$(transcript_of "redact")"
 if [[ "$msg" == *'"schema": "cutover.result/1"'* || "$msg" == *'"schema":  "cutover.result/1"'* ]] &&
   [[ -f "$TEST_TMPDIR/redact/result-latest.json" ]] &&
   ! grep -Fq "$SECRET" "$transcript" &&
@@ -162,7 +152,7 @@ else
   fail "result envelope is written and the transcript redacts the secret" "json=$msg transcript=$(head -c 400 "$transcript" 2>/dev/null)"
 fi
 
-code="$(run_pwsh idem "
+run_pwsh idem "
   \$dir = '$TEST_TMPDIR/idem'
   \$marker = Join-Path \$dir 'done'
   New-Item -ItemType Directory -Force -Path \$dir | Out-Null
@@ -171,29 +161,23 @@ code="$(run_pwsh idem "
   Invoke-IdempotentStep -Name 'rename' -Done { Test-Path -LiteralPath \$marker } -Action { throw 'should not run' }
   Complete-UnattendedResult -Status ok
   (Get-Content -Raw (Join-Path \$dir 'result-latest.json'))
-")"
-msg="$(cat "$TEST_TMPDIR/idem.out")"
+"
 if [[ "$msg" == *'"status": "skipped"'* || "$msg" == *'"status":  "skipped"'* ]]; then
   pass "idempotent step skips when already done"
 else
   fail "idempotent step skips when already done" "$msg"
 fi
 
-code="$(run_pwsh prior "
+run_pwsh prior "
   \$dir = '$TEST_TMPDIR/prior'
   New-Item -ItemType Directory -Force -Path \$dir | Out-Null
   \$bad = Join-Path \$dir 'bad.json'
   Set-Content -LiteralPath \$bad -Value '{\"schema\":\"cutover.result/1\",\"status\":\"failed\"}'
   try { Assert-PriorResult -Path \$bad; 'ran' } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/prior.out")"
-if [[ "$msg" == *'prior result is failed'* ]]; then
-  pass "prior result must be ok"
-else
-  fail "prior result must be ok" "$msg"
-fi
+"
+check_msg "prior result must be ok" 'prior result is failed'
 
-code="$(run_pwsh pre "
+run_pwsh pre "
   \$dir = '$TEST_TMPDIR/pre'
   Initialize-UnattendedResult -ResultDirectory \$dir
   \$later = \$false
@@ -203,15 +187,10 @@ code="$(run_pwsh pre "
   } catch { }
   Complete-UnattendedResult -Status failed
   if (\$later) { 'later-ran' } else { 'stopped' }
-")"
-msg="$(cat "$TEST_TMPDIR/pre.out")"
-if [[ "$msg" == *stopped* ]]; then
-  pass "preflight stops before later steps"
-else
-  fail "preflight stops before later steps" "$msg"
-fi
+"
+check_msg "preflight stops before later steps" stopped
 
-code="$(run_pwsh hold "
+run_pwsh hold "
   \$dir = '$TEST_TMPDIR/hold'
   \$flag = Join-Path \$dir 'out'
   New-Item -ItemType Directory -Force -Path \$dir | Out-Null
@@ -221,15 +200,14 @@ code="$(run_pwsh hold "
   } catch { }
   Complete-UnattendedResult -Status failed
   Get-Content -Raw (Join-Path \$dir 'result-latest.json')
-")"
-msg="$(cat "$TEST_TMPDIR/hold.out")"
+"
 if [[ "$msg" == *fleet* ]] && [[ -f "$TEST_TMPDIR/hold-flag" ]]; then
   pass "failed proof keeps the shared resource and reports it"
 else
   fail "failed proof keeps the shared resource and reports it" "$msg"
 fi
 
-code="$(run_pwsh take "
+run_pwsh take "
   \$dir = '$TEST_TMPDIR/take'
   Initialize-UnattendedResult -ResultDirectory \$dir
   try {
@@ -237,47 +215,31 @@ code="$(run_pwsh take "
   } catch { }
   Complete-UnattendedResult -Status failed
   (Get-Content -Raw (Join-Path \$dir 'result-latest.json') | ConvertFrom-Json).held_resources -join ','
-")"
-msg="$(cat "$TEST_TMPDIR/take.out")"
-if [[ "$msg" == *fleet* ]]; then
-  pass "a take that fails partway still reports the resource held"
-else
-  fail "a take that fails partway still reports the resource held" "$msg"
-fi
+"
+check_msg "a take that fails partway still reports the resource held" fleet
 
-code="$(run_pwsh native "
+run_pwsh native "
   \$dir = '$TEST_TMPDIR/native'
   Initialize-UnattendedResult -ResultDirectory \$dir
   try {
     Invoke-IdempotentStep -Name 'tool' -Done { \$false } -Action { & pwsh -NoProfile -Command 'exit 7' }
     'recorded-ok'
   } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/native.out")"
-if [[ "$msg" == *'exited 7'* && "$msg" != *recorded-ok* ]]; then
-  pass "a native command's nonzero exit fails the step"
-else
-  fail "a native command's nonzero exit fails the step" "$msg"
-fi
+"
+check_msg "a native command's nonzero exit fails the step" 'exited 7' '!recorded-ok'
 
-code="$(run_pwsh nativeprove "
+run_pwsh nativeprove "
   \$dir = '$TEST_TMPDIR/nativeprove'
   Initialize-UnattendedResult -ResultDirectory \$dir
   try {
     Use-GuardedResource -Name 'fleet' -Take { } -Prove { & pwsh -NoProfile -Command 'exit 3' } -Release { 'released' }
   } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/nativeprove.out")"
-if [[ "$msg" == *'prove fleet failed'* && "$msg" != *released* ]]; then
-  pass "a native proof's nonzero exit keeps the resource unreleased"
-else
-  fail "a native proof's nonzero exit keeps the resource unreleased" "$msg"
-fi
+"
+check_msg "a native proof's nonzero exit keeps the resource unreleased" 'prove fleet failed' '!released'
 
-# shellcheck disable=SC2016 # PowerShell expressions are literal data, not shell expansions
 for case in 'provefalse|$false|held' 'provenone||held' 'provetrue|$true|released' 'provecmp|1 -eq 1|released'; do
   IFS='|' read -r name prove outcome <<<"$case"
-  code="$(run_pwsh "$name" "
+  run_pwsh "$name" "
     \$dir = '$TEST_TMPDIR/$name'
     Initialize-UnattendedResult -ResultDirectory \$dir
     try {
@@ -285,17 +247,13 @@ for case in 'provefalse|$false|held' 'provenone||held' 'provetrue|$true|released
     } catch { \$_.Exception.Message }
     Complete-UnattendedResult -Status ok
     'held=' + ((Get-Content -Raw (Join-Path \$dir 'result-latest.json') | ConvertFrom-Json).held_resources -join ',')
-  ")"
-  msg="$(cat "$TEST_TMPDIR/$name.out")"
-  if [[ "$outcome" == held && "$msg" == *'prove fleet failed: proof failed'* && "$msg" != *released* && "$msg" == *'held=fleet'* ]] ||
-    [[ "$outcome" == released && "$msg" == *released* && "$msg" != *failed* && "$msg" == *'held='* && "$msg" != *'held=fleet'* ]]; then
-    pass "proof '$prove' leaves the resource $outcome"
-  else
-    fail "proof '$prove' leaves the resource $outcome" "$msg"
-  fi
+  "
+  wants=(released '!failed' 'held=' '!held=fleet')
+  [[ "$outcome" == released ]] || wants=('prove fleet failed: proof failed' '!released' 'held=fleet')
+  check_msg "proof '$prove' leaves the resource $outcome" "${wants[@]}"
 done
 
-code="$(run_pwsh waitok "
+run_pwsh waitok "
   \$dir = '$TEST_TMPDIR/waitok'
   \$counter = '$TEST_TMPDIR/waitok-count'
   Set-Content -LiteralPath \$counter -Value 0
@@ -309,29 +267,19 @@ code="$(run_pwsh waitok "
   'polls=' + (Get-Content -LiteralPath \$counter)
   \$step = (Get-Content -Raw (Join-Path \$dir 'result-latest.json') | ConvertFrom-Json).steps | Where-Object name -eq 'wait drain'
   'step=' + \$step.status + ':' + \$step.detail
-")"
-msg="$(cat "$TEST_TMPDIR/waitok.out")"
-if [[ "$msg" == *'polls=3'* && "$msg" == *'step=ok:reached after '* && "$msg" == *'attempt 2'* ]]; then
-  pass "Wait-ForState returns after the predicate turns truthy and records a step"
-else
-  fail "Wait-ForState returns after the predicate turns truthy and records a step" "$msg"
-fi
+"
+check_msg "Wait-ForState returns after the predicate turns truthy and records a step" 'polls=3' 'step=ok:reached after ' 'attempt 2'
 
-code="$(run_pwsh waittimeout "
+run_pwsh waittimeout "
   Initialize-UnattendedResult -ResultDirectory '$TEST_TMPDIR/waittimeout'
   try {
     Wait-ForState -Name 'drain' -TimeoutSeconds 1 -IntervalSeconds 0.05 -Predicate { \$false }
     'reached'
   } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/waittimeout.out")"
-if [[ "$msg" == *'timed out waiting for drain after 1s'* && "$msg" == *'value False'* && "$msg" != *reached* ]]; then
-  pass "Wait-ForState times out with the last observed value"
-else
-  fail "Wait-ForState times out with the last observed value" "$msg"
-fi
+"
+check_msg "Wait-ForState times out with the last observed value" 'timed out waiting for drain after 1s' 'value False' '!reached'
 
-code="$(run_pwsh waitthrow "
+run_pwsh waitthrow "
   \$counter = '$TEST_TMPDIR/waitthrow-count'
   Set-Content -LiteralPath \$counter -Value 0
   Initialize-UnattendedResult -ResultDirectory '$TEST_TMPDIR/waitthrow'
@@ -342,28 +290,18 @@ code="$(run_pwsh waitthrow "
     \$true
   }
   'polls=' + (Get-Content -LiteralPath \$counter)
-")"
-msg="$(cat "$TEST_TMPDIR/waitthrow.out")"
-if [[ "$msg" == *'polls=3'* ]]; then
-  pass "Wait-ForState treats a throwing predicate as not yet"
-else
-  fail "Wait-ForState treats a throwing predicate as not yet" "$msg"
-fi
+"
+check_msg "Wait-ForState treats a throwing predicate as not yet" 'polls=3'
 
-code="$(run_pwsh waitthrowfinal "
+run_pwsh waitthrowfinal "
   Initialize-UnattendedResult -ResultDirectory '$TEST_TMPDIR/waitthrowfinal'
   try {
     Wait-ForState -Name 'pool' -TimeoutSeconds 1 -IntervalSeconds 0.05 -Predicate { throw 'no such pool' }
   } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/waitthrowfinal.out")"
-if [[ "$msg" == *'timed out waiting for pool after 1s'* && "$msg" == *'no such pool'* ]]; then
-  pass "Wait-ForState timeout carries the last predicate error"
-else
-  fail "Wait-ForState timeout carries the last predicate error" "$msg"
-fi
+"
+check_msg "Wait-ForState timeout carries the last predicate error" 'timed out waiting for pool after 1s' 'no such pool'
 
-code="$(run_pwsh tolerate "
+run_pwsh tolerate "
   \$dir = '$TEST_TMPDIR/tolerate'
   Initialize-UnattendedResult -ResultDirectory \$dir
   try {
@@ -373,15 +311,10 @@ code="$(run_pwsh tolerate "
   \$json = Get-Content -Raw (Join-Path \$dir 'result-latest.json') | ConvertFrom-Json
   'held=' + (\$json.held_resources -join ',')
   'warnings=' + (\$json.warnings -join '|')
-")"
-msg="$(cat "$TEST_TMPDIR/tolerate.out")"
-if [[ "$msg" == *released* && "$msg" == *'held='* && "$msg" != *'held=fleet'* && "$msg" == *'warnings=take fleet exited 5; state is proven by the next step'* ]]; then
-  pass "TolerateTakeExit defers a nonzero take exit to the proof and warns"
-else
-  fail "TolerateTakeExit defers a nonzero take exit to the proof and warns" "$msg"
-fi
+"
+check_msg "TolerateTakeExit defers a nonzero take exit to the proof and warns" released 'held=' '!held=fleet' 'warnings=take fleet exited 5; state is proven by the next step'
 
-code="$(run_pwsh tolerateprove "
+run_pwsh tolerateprove "
   \$dir = '$TEST_TMPDIR/tolerateprove'
   Initialize-UnattendedResult -ResultDirectory \$dir
   try {
@@ -389,15 +322,10 @@ code="$(run_pwsh tolerateprove "
   } catch { \$_.Exception.Message }
   Complete-UnattendedResult -Status failed
   'held=' + ((Get-Content -Raw (Join-Path \$dir 'result-latest.json') | ConvertFrom-Json).held_resources -join ',')
-")"
-msg="$(cat "$TEST_TMPDIR/tolerateprove.out")"
-if [[ "$msg" == *'timed out waiting for drain'* && "$msg" != *released* && "$msg" == *'held=fleet'* ]]; then
-  pass "TolerateTakeExit keeps the resource held when the proof never arrives"
-else
-  fail "TolerateTakeExit keeps the resource held when the proof never arrives" "$msg"
-fi
+"
+check_msg "TolerateTakeExit keeps the resource held when the proof never arrives" 'timed out waiting for drain' '!released' 'held=fleet'
 
-code="$(run_pwsh tolerateoff "
+run_pwsh tolerateoff "
   \$dir = '$TEST_TMPDIR/tolerateoff'
   Initialize-UnattendedResult -ResultDirectory \$dir
   try {
@@ -405,35 +333,25 @@ code="$(run_pwsh tolerateoff "
   } catch { \$_.Exception.Message }
   Complete-UnattendedResult -Status failed
   'held=' + ((Get-Content -Raw (Join-Path \$dir 'result-latest.json') | ConvertFrom-Json).held_resources -join ',')
-")"
-msg="$(cat "$TEST_TMPDIR/tolerateoff.out")"
-if [[ "$msg" == *'take fleet failed: native command exited 5'* && "$msg" != *released* && "$msg" == *'held=fleet'* ]]; then
-  pass "without TolerateTakeExit a nonzero take exit throws and stays held"
-else
-  fail "without TolerateTakeExit a nonzero take exit throws and stays held" "$msg"
-fi
+"
+check_msg "without TolerateTakeExit a nonzero take exit throws and stays held" 'take fleet failed: native command exited 5' '!released' 'held=fleet'
 
-code="$(run_pwsh toleratethrow "
+run_pwsh toleratethrow "
   \$dir = '$TEST_TMPDIR/toleratethrow'
   Initialize-UnattendedResult -ResultDirectory \$dir
   try {
     Use-GuardedResource -Name 'fleet' -TolerateTakeExit -Take { throw 'take blew up' } -Prove { \$true } -Release { 'released' }
   } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/toleratethrow.out")"
-if [[ "$msg" == *'take blew up'* && "$msg" != *released* ]]; then
-  pass "TolerateTakeExit still fails on a thrown take exception"
-else
-  fail "TolerateTakeExit still fails on a thrown take exception" "$msg"
-fi
+"
+check_msg "TolerateTakeExit still fails on a thrown take exception" 'take blew up' '!released'
 
-code="$(WIZARD_TEST_SECRET="$SECRET" run_pwsh jsonredact "
+WIZARD_TEST_SECRET="$SECRET" run_pwsh jsonredact "
   \$dir = '$TEST_TMPDIR/jsonredact'
   Initialize-UnattendedResult -ResultDirectory \$dir
   \$value = Resolve-UnattendedSecret -Name 'WIZARD_TEST_SECRET'
   try { Add-Preflight -Name 'db' -Test { \$false } -Fix \"retry with \$value\" } catch { }
   Complete-UnattendedResult -Status failed
-")"
+"
 if ! grep -Fq "$SECRET" "$TEST_TMPDIR/jsonredact/result-latest.json" &&
   grep -Fq 'retry with ***' "$TEST_TMPDIR/jsonredact/result-latest.json"; then
   pass "the result JSON redacts a secret carried in a step detail"
@@ -441,14 +359,13 @@ else
   fail "the result JSON redacts a secret carried in a step detail" "$(cat "$TEST_TMPDIR/jsonredact/result-latest.json" 2>/dev/null)"
 fi
 
-code="$(run_pwsh irrlist "
+run_pwsh irrlist "
   Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/irrlist' -Irreversible 'wsl --unregister Ubuntu-26.04', 'git push --force' -Stages { 'stage' }
   \$json = Get-Content -Raw '$TEST_TMPDIR/irrlist/result-latest.json' | ConvertFrom-Json
   'schema=' + \$json.schema
   'declared=' + (\$json.irreversible_actions -join '|')
-")"
-msg="$(cat "$TEST_TMPDIR/irrlist.out")"
-transcript="$(find "$TEST_TMPDIR/irrlist" -name 'transcript-*.log' | head -1)"
+"
+transcript="$(transcript_of "irrlist")"
 if grep -Fq 'irreversible actions: wsl --unregister Ubuntu-26.04; git push --force' "$transcript" &&
   [[ "$msg" == *'schema=cutover.result/1'* && "$msg" == *'declared=wsl --unregister Ubuntu-26.04|git push --force'* ]]; then
   pass "the declared irreversible list is in the transcript and the result JSON"
@@ -456,51 +373,40 @@ else
   fail "the declared irreversible list is in the transcript and the result JSON" "$msg $(head -c 400 "$transcript" 2>/dev/null)"
 fi
 
-code="$(run_pwsh irrnone "
+run_pwsh irrnone "
   Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/irrnone' -Stages { 'stage' }
   \$json = Get-Content -Raw '$TEST_TMPDIR/irrnone/result-latest.json' | ConvertFrom-Json
   'present=' + (\$json.PSObject.Properties.Name -contains 'irreversible_actions')
   'count=' + @(\$json.irreversible_actions).Count
-")"
-msg="$(cat "$TEST_TMPDIR/irrnone.out")"
-transcript="$(find "$TEST_TMPDIR/irrnone" -name 'transcript-*.log' | head -1)"
+"
+transcript="$(transcript_of "irrnone")"
 if grep -Fq 'irreversible actions: none' "$transcript" && [[ "$msg" == *'present=True'* && "$msg" == *'count=0'* ]]; then
   pass "a run that declares nothing says none and emits an empty list"
 else
   fail "a run that declares nothing says none and emits an empty list" "$msg"
 fi
 
-code="$(run_pwsh irrundeclared "
+run_pwsh irrundeclared "
   try {
     Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/irrundeclared' -Irreversible 'wipe' -Stages { Confirm-Irreversible -Name 'other' }
   } catch { \$_.Exception.Message }
   \$json = Get-Content -Raw '$TEST_TMPDIR/irrundeclared/result-latest.json' | ConvertFrom-Json
   'status=' + \$json.status
   'declared=' + (\$json.irreversible_actions -join '|')
-")"
-msg="$(cat "$TEST_TMPDIR/irrundeclared.out")"
-if [[ "$msg" == *'irreversible step other was not declared'* && "$msg" == *'status=failed'* && "$msg" == *'declared=wipe'* ]]; then
-  pass "Confirm-Irreversible refuses an undeclared step before prompting"
-else
-  fail "Confirm-Irreversible refuses an undeclared step before prompting" "$msg"
-fi
+"
+check_msg "Confirm-Irreversible refuses an undeclared step before prompting" 'irreversible step other was not declared' 'status=failed' 'declared=wipe'
 
-code="$(run_pwsh irrheld "
+run_pwsh irrheld "
   try {
     Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/irrheld' -Irreversible 'wipe' -Stages {
       try { Use-GuardedResource -Name 'fleet' -Take { } -Prove { \$false } -Release { } } catch { }
       Confirm-Irreversible -Name 'wipe'
     }
   } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/irrheld.out")"
-if [[ "$msg" == *'refusing irreversible step wipe while resources are held: fleet'* ]]; then
-  pass "Confirm-Irreversible refuses while a guarded resource is held"
-else
-  fail "Confirm-Irreversible refuses while a guarded resource is held" "$msg"
-fi
+"
+check_msg "Confirm-Irreversible refuses while a guarded resource is held" 'refusing irreversible step wipe while resources are held: fleet'
 
-code="$(run_pwsh irrok "
+run_pwsh irrok "
   function Read-Host { 'wipe' }
   Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/irrok' -Irreversible 'wipe' -Stages {
     Use-GuardedResource -Name 'fleet' -Take { } -Prove { \$true } -Release { }
@@ -508,44 +414,29 @@ code="$(run_pwsh irrok "
   }
   \$step = (Get-Content -Raw '$TEST_TMPDIR/irrok/result-latest.json' | ConvertFrom-Json).steps | Where-Object name -eq 'irreversible wipe'
   'step=' + \$step.status + ':' + \$step.detail
-")"
-msg="$(cat "$TEST_TMPDIR/irrok.out")"
-if [[ "$msg" == *'step=ok:confirmed'* ]]; then
-  pass "a declared irreversible step with nothing held is confirmed and recorded"
-else
-  fail "a declared irreversible step with nothing held is confirmed and recorded" "$msg $(cat "$TEST_TMPDIR/irrok.err")"
-fi
+"
+check_msg "a declared irreversible step with nothing held is confirmed and recorded" 'step=ok:confirmed'
 
-code="$(run_pwsh irrdecline "
+run_pwsh irrdecline "
   function Read-Host { 'no' }
   try {
     Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/irrdecline' -Irreversible 'wipe' -Stages { Confirm-Irreversible -Name 'wipe' }
   } catch { \$_.Exception.Message }
-")"
-msg="$(cat "$TEST_TMPDIR/irrdecline.out")"
-if [[ "$msg" == *'confirmation declined for wipe'* ]]; then
-  pass "a wrong confirmation answer aborts the run"
-else
-  fail "a wrong confirmation answer aborts the run" "$msg"
-fi
+"
+check_msg "a wrong confirmation answer aborts the run" 'confirmation declined for wipe'
 
-# shellcheck disable=SC2016 # PowerShell expressions are literal data, not shell expansions
 for case in 'parsednull|$null|throws' 'parsedarray|@()|throws' "parsedblank|'   '|throws" "parsedblanks|@('', ' ')|throws" \
   "parsedone|'Ubuntu-26.04'|1" "parsedtwo|@('a', 'b')|2" 'parsedlines|("a" + [Environment]::NewLine + "b")|2'; do
   IFS='|' read -r name value expected <<<"$case"
-  code="$(run_pwsh "$name" "
+  run_pwsh "$name" "
     try { Assert-ParsedState -Name 'listing' -Value $value; 'passed' } catch { \$_.Exception.Message }
-  ")"
-  msg="$(cat "$TEST_TMPDIR/$name.out")"
-  if [[ "$expected" == throws && "$msg" == *"could not read listing: parsed listing is empty. Unknown state is a stop, not 'already absent'"* && "$msg" != *passed* ]] ||
-    [[ "$expected" != throws && "$msg" == *"read listing: $expected item(s)"* && "$msg" == *passed* ]]; then
-    pass "Assert-ParsedState on '$value' gives $expected"
-  else
-    fail "Assert-ParsedState on '$value' gives $expected" "$msg"
-  fi
+  "
+  wants=("read listing: $expected item(s)" passed)
+  [[ "$expected" != throws ]] || wants=("could not read listing: parsed listing is empty. Unknown state is a stop, not 'already absent'" '!passed')
+  check_msg "Assert-ParsedState on '$value' gives $expected" "${wants[@]}"
 done
 
-code="$(run_pwsh utf8 "
+run_pwsh utf8 "
   \$env:WSL_UTF8 = \$null
   [Console]::OutputEncoding = [Text.Encoding]::Latin1
   \$inside = @(Invoke-NativeUtf8 { & pwsh -NoProfile -Command '\$env:WSL_UTF8'; & pwsh -NoProfile -Command '[Console]::Out.Write([char]0xE9)' })
@@ -553,29 +444,19 @@ code="$(run_pwsh utf8 "
   'decoded=' + \$inside[1].Length
   'after=' + \$(if (Test-Path Env:WSL_UTF8) { \$env:WSL_UTF8 } else { 'unset' })
   'encoding=' + [Console]::OutputEncoding.WebName
-")"
-msg="$(cat "$TEST_TMPDIR/utf8.out")"
-if [[ "$msg" == *'variable=1'* && "$msg" == *'decoded=1'* && "$msg" == *'after=unset'* && "$msg" == *'encoding=iso-8859-1'* ]]; then
-  pass "Invoke-NativeUtf8 pins WSL_UTF8 and UTF-8 decoding inside the block and restores both"
-else
-  fail "Invoke-NativeUtf8 pins WSL_UTF8 and UTF-8 decoding inside the block and restores both" "$msg"
-fi
+"
+check_msg "Invoke-NativeUtf8 pins WSL_UTF8 and UTF-8 decoding inside the block and restores both" 'variable=1' 'decoded=1' 'after=unset' 'encoding=iso-8859-1'
 
-code="$(run_pwsh utf8throw "
+run_pwsh utf8throw "
   \$env:WSL_UTF8 = 'keep'
   [Console]::OutputEncoding = [Text.Encoding]::Latin1
   try { Invoke-NativeUtf8 { throw 'boom' } } catch { 'caught=' + \$_.Exception.Message }
   'after=' + \$env:WSL_UTF8
   'encoding=' + [Console]::OutputEncoding.WebName
-")"
-msg="$(cat "$TEST_TMPDIR/utf8throw.out")"
-if [[ "$msg" == *'caught=boom'* && "$msg" == *'after=keep'* && "$msg" == *'encoding=iso-8859-1'* ]]; then
-  pass "Invoke-NativeUtf8 restores the prior variable and encoding when the block throws"
-else
-  fail "Invoke-NativeUtf8 restores the prior variable and encoding when the block throws" "$msg"
-fi
+"
+check_msg "Invoke-NativeUtf8 restores the prior variable and encoding when the block throws" 'caught=boom' 'after=keep' 'encoding=iso-8859-1'
 
-code="$(run_pwsh moderun "
+run_pwsh moderun "
   \$dir = '$TEST_TMPDIR/moderun'
   Initialize-UnattendedResult -ResultDirectory \$dir
   Complete-UnattendedResult -Status ok
@@ -583,13 +464,8 @@ code="$(run_pwsh moderun "
   'mode=' + \$json.mode
   'planned=' + (\$json.PSObject.Properties.Name -contains 'planned')
   'delta=' + (\$json.PSObject.Properties.Name -contains 'delta')
-")"
-msg="$(cat "$TEST_TMPDIR/moderun.out")"
-if [[ "$msg" == *'mode=run'* && "$msg" == *'planned=False'* && "$msg" == *'delta=False'* ]]; then
-  pass "a real run records mode run and no dry-run fields"
-else
-  fail "a real run records mode run and no dry-run fields" "$msg"
-fi
+"
+check_msg "a real run records mode run and no dry-run fields" 'mode=run' 'planned=False' 'delta=False'
 
 DRY_STAGES="$(
   cat <<'PS'
@@ -626,25 +502,24 @@ run_launch() {
 }
 
 summarize() {
-  pwsh -NoProfile -Command "
-    \$json = Get-Content -Raw '$1' | ConvertFrom-Json
-    'mode=' + \$json.mode + ' status=' + \$json.status + ' steps=' + \$json.planned.steps + ' resources=' + \$json.planned.resources + ' irreversible=' + \$json.planned.irreversible + ' secrets=' + \$json.planned.secrets + ' delta=' + ((\$json.delta | ForEach-Object name) -join '|') + ' held=' + (\$json.held_resources -join ',')
-  "
+  jq -r '"mode=\(.mode // "") status=\(.status // "") steps=\(.planned.steps // "") resources=\(.planned.resources // "") irreversible=\(.planned.irreversible // "") secrets=\(.planned.secrets // "") delta=\([.delta[]?.name] | join("|")) held=\([.held_resources[]?] | join(","))"' "$1" | tr -d '\r'
+}
+
+launch_dry() {
+  dir="$TEST_TMPDIR/$1"
+  code="$(run_launch "$1" "$2" "$3")"
+  summary="$(summarize "$dir/results/result-dry-latest.json" 2>&1)"
+  prompted=0
+  [[ "$(<"$dir/err")" == *NonInteractive* ]] && prompted=1
 }
 
 DRY_DELTA='delta=make marker|guard fleet|wait gone|secret DRY_UNSET_SECRET|irreversible wipe held='
-for mode in whatif test; do
-  flag="-WhatIf"
-  [[ "$mode" == test ]] && flag="-Test"
-  dir="$TEST_TMPDIR/dry-$mode"
-  code="$(run_launch "dry-$mode" "$DRY_STAGES" "$flag")"
-  summary="$(summarize "$dir/results/result-dry-latest.json" 2>&1)"
+for spec in whatif:-WhatIf test:-Test; do
+  IFS=: read -r mode flag <<<"$spec"
+  launch_dry "dry-$mode" "$DRY_STAGES" "$flag"
   # portability-ok: false positive, plain sort with no -V option
   outside="$(cd "$dir" && find . -type f -not -path './results/*' | sort | tr '\n' ' ')"
   leftovers="$(find "$dir" -maxdepth 1 -name 'marker*' | tr '\n' ' ')"
-  prompted=0
-  # portability-ok: false positive, fixed-string grep with no -P option
-  grep -Fq 'NonInteractive' "$dir/err" && prompted=1
   if [[ "$code" == 0 ]] &&
     [[ "$summary" == "mode=$mode status=ok steps=5 resources=1 irreversible=1 secrets=0 $DRY_DELTA" ]] &&
     [[ -z "$leftovers" ]] &&
@@ -792,38 +667,38 @@ STORE_MOCK="$(
 function Get-Secret {
     [CmdletBinding()]
     param([string] $Name, [switch] $AsPlainText)
-    if ($Name -like 'STORE_*') { "store-$Name" }
+    if ($Name -like 'STORE_*' -or $Name -like 'ALL_*') { "store-$Name" }
 }
 PS
 )"
 
-code="$(run_pwsh store-present "
-  $SECRET_MOCKS
-  $STORE_MOCK
-  Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/store-present' -Secrets @(@{ Name = 'STORE_A' }) -Stages {
-    \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name 'STORE_A'))
-  }
-  \$global:Log -join '|'
-")"
-msg="$(tail -n 1 "$TEST_TMPDIR/store-present.out")"
-if [[ "$code" == 0 && "$msg" == 'got:store-STORE_A' ]]; then
-  pass "a declared secret resolves from the credential store when the store has it"
-else
-  fail "a declared secret resolves from the credential store when the store has it" "code=$code msg=$msg err=$(head -c 300 "$TEST_TMPDIR/store-present.err")"
-fi
+resolve_one() {
+  local name="$1" secret="$2" prelude="${3:-}"
+  run_pwsh "$name" "
+    $SECRET_MOCKS
+    $prelude
+    Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$name' -Secrets @(@{ Name = '$secret' }) -Stages {
+      \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name '$secret'))
+    }
+    \$global:Log -join '|'
+  "
+}
 
-code="$(run_pwsh store-absent "
+resolve_one store-present STORE_A "$STORE_MOCK"
+check_last "a declared secret resolves from the credential store when the store has it" 'got:store-STORE_A'
+
+run_pwsh store-absent "
   $SECRET_MOCKS
   \$direct = Get-UnattendedStoreSecret -Name 'STORE_A'
   \$ladder = Find-UnattendedSecret -Name 'STORE_A'
   'command=' + [bool] (Get-Command Get-Secret -ErrorAction SilentlyContinue)
   'direct=' + (\$null -eq \$direct)
   'ladder=' + (\$null -eq \$ladder)
-")"
-if [[ "$code" == 0 && "$(cat "$TEST_TMPDIR/store-absent.out")" == $'command=False\ndirect=True\nladder=True' && ! -s "$TEST_TMPDIR/store-absent.err" ]]; then
+"
+if [[ "$code" == 0 && "$msg" == $'command=False\ndirect=True\nladder=True' && ! -s "$err" ]]; then
   pass "without a credential store the rung is skipped silently"
 else
-  fail "without a credential store the rung is skipped silently" "code=$code out=$(cat "$TEST_TMPDIR/store-absent.out") err=$(head -c 300 "$TEST_TMPDIR/store-absent.err")"
+  fail "without a credential store the rung is skipped silently" "$(result)"
 fi
 
 NONSTRING_MOCK="$(
@@ -839,7 +714,7 @@ function Get-Secret {
 }
 PS
 )"
-code="$(run_pwsh store-nonstring "
+run_pwsh store-nonstring "
   $SECRET_MOCKS
   $NONSTRING_MOCK
   Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/store-nonstring' -Secrets @(@{ Name = 'CRED_A' }, @{ Name = 'HASH_A' }, @{ Name = 'BYTES_A' }) -Stages {
@@ -851,9 +726,8 @@ code="$(run_pwsh store-nonstring "
     }
   }
   \$global:Log -join '|'
-")"
-msg="$(tail -n 1 "$TEST_TMPDIR/store-nonstring.out")"
-transcript="$(find "$TEST_TMPDIR/store-nonstring" -name 'transcript-*.log' | head -1)"
+"
+transcript="$(transcript_of "store-nonstring")"
 leaked=0
 for value in cred-pw-XYZ hash-pw-XYZ System.Management.Automation.PSCredential System.Collections.Hashtable System.Byte; do
   # portability-ok: false positive, fixed-string grep with no -P option
@@ -861,16 +735,16 @@ for value in cred-pw-XYZ hash-pw-XYZ System.Management.Automation.PSCredential S
 done
 # portability-ok: false positive, fixed-string grep with no -P option
 warned="$(grep -Fc 'not a string; the store rung skipped it' "$TEST_TMPDIR/store-nonstring/result-latest.json")"
-if [[ "$code" == 0 && "$leaked" == 0 && "$warned" == 4 ]] &&
-  [[ "$msg" == 'prompt:Secret CRED_A|prompt:Secret HASH_A|prompt:Secret BYTES_A|stage|got:typed-CRED_A|got:typed-HASH_A|got:typed-BYTES_A|prompt:Secret CRED_UNDECLARED|got:typed-CRED_UNDECLARED' ]]; then
+if [[ "$code" == 0 && -s "$transcript" && "$leaked" == 0 && "$warned" == 4 ]] &&
+  [[ "$last" == 'prompt:Secret CRED_A|prompt:Secret HASH_A|prompt:Secret BYTES_A|stage|got:typed-CRED_A|got:typed-HASH_A|got:typed-BYTES_A|prompt:Secret CRED_UNDECLARED|got:typed-CRED_UNDECLARED' ]]; then
   pass "a store secret that is not a string is skipped with a warning, prompted for, and never recorded by type name"
 else
-  fail "a store secret that is not a string is skipped with a warning, prompted for, and never recorded by type name" "code=$code leaked=$leaked warned=$warned msg=$msg err=$(head -c 300 "$TEST_TMPDIR/store-nonstring.err")"
+  fail "a store secret that is not a string is skipped with a warning, prompted for, and never recorded by type name" "leaked=$leaked warned=$warned $(result)"
 fi
 
 printf 'file-loses' >"$TEST_TMPDIR/prec-file-vs-env"
 printf 'file-beats-store' >"$TEST_TMPDIR/prec-file-vs-store"
-code="$(PREC_ENV=env-value run_pwsh precedence "
+PREC_ENV=env-value run_pwsh precedence "
   $SECRET_MOCKS
   $STORE_MOCK
   Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/precedence' -Secrets @(
@@ -884,21 +758,14 @@ code="$(PREC_ENV=env-value run_pwsh precedence "
     }
   }
   \$global:Log -join '|'
-")"
-msg="$(tail -n 1 "$TEST_TMPDIR/precedence.out")"
-if [[ "$code" == 0 && "$msg" == 'prompt:Secret PROMPT_ONLY|PREC_ENV=env-value|STORE_FILE=file-beats-store|STORE_ONLY=store-STORE_ONLY|PROMPT_ONLY=typed-PROMPT_ONLY' ]]; then
-  pass "a declared secret resolves environment over file over store over prompt"
-else
-  fail "a declared secret resolves environment over file over store over prompt" "code=$code msg=$msg err=$(head -c 300 "$TEST_TMPDIR/precedence.err")"
-fi
+"
+check_last "a declared secret resolves environment over file over store over prompt" 'prompt:Secret PROMPT_ONLY|PREC_ENV=env-value|STORE_FILE=file-beats-store|STORE_ONLY=store-STORE_ONLY|PROMPT_ONLY=typed-PROMPT_ONLY'
 
 STUBS="$TEST_TMPDIR/stubs"
 NOSTUBS="$TEST_TMPDIR/nostubs"
 mkdir -p "$STUBS" "$NOSTUBS"
 ln -s "$(command -v pwsh)" "$NOSTUBS/pwsh"
-# shellcheck disable=SC2016 # stub script bodies are literal data, not shell expansions
 printf '%s\n' '#!/bin/sh' 'echo security >>"$STUB_LOG"' 'case "$3" in NATIVE_* | ALL_*) echo "native-$3" ;; *) exit 1 ;; esac' >"$STUBS/security"
-# shellcheck disable=SC2016 # stub script bodies are literal data, not shell expansions
 printf '%s\n' '#!/bin/sh' 'echo pass >>"$STUB_LOG"' 'case "$3" in NATIVE_* | ALL_*) echo "native-$3" ;; DIR_*) printf "%s\n" "$3" "|-- child" ;; *) exit 1 ;; esac' >"$STUBS/pass"
 chmod +x "$STUBS/security" "$STUBS/pass"
 PASS_STORE="$TEST_TMPDIR/pass-store"
@@ -914,23 +781,16 @@ for spec in macos:security:pass linux:pass:security; do
   log="$TEST_TMPDIR/$tag.log"
   : >"$log"
 
-  code="$(STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" run_pwsh "$tag-present" "
-    $SECRET_MOCKS
-    Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$tag-present' -Secrets @(@{ Name = 'NATIVE_A' }) -Stages {
-      \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name 'NATIVE_A'))
-    }
-    \$global:Log -join '|'
-  ")"
-  msg="$(tail -n 1 "$TEST_TMPDIR/$tag-present.out")"
+  STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" resolve_one "$tag-present" NATIVE_A
   # portability-ok: false positive, plain sort with no -V option
   consulted="$(sort -u "$log" | tr '\n' ' ')"
-  if [[ "$code" == 0 && "$msg" == 'got:native-NATIVE_A' && "$consulted" == "$cmd " ]]; then
+  if [[ "$code" == 0 && "$last" == 'got:native-NATIVE_A' && "$consulted" == "$cmd " ]]; then
     pass "$plat: a declared secret resolves from the native store, and $other is never consulted"
   else
-    fail "$plat: a declared secret resolves from the native store, and $other is never consulted" "code=$code msg=$msg consulted=$consulted err=$(head -c 300 "$TEST_TMPDIR/$tag-present.err")"
+    fail "$plat: a declared secret resolves from the native store, and $other is never consulted" "consulted=$consulted $(result)"
   fi
 
-  code="$(STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$NOSTUBS" run_pwsh "$tag-absent" "
+  STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$NOSTUBS" run_pwsh "$tag-absent" "
     $SECRET_MOCKS
     \$direct = Get-UnattendedNativeSecret -Name 'NATIVE_A'
     Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$tag-absent' -Secrets @(@{ Name = 'NATIVE_A' }) -Stages {
@@ -938,57 +798,38 @@ for spec in macos:security:pass linux:pass:security; do
     }
     'direct=' + (\$null -eq \$direct)
     \$global:Log -join '|'
-  ")"
-  if [[ "$code" == 0 && "$(tail -n 2 "$TEST_TMPDIR/$tag-absent.out")" == $'direct=True\nprompt:Secret NATIVE_A|got:typed-NATIVE_A' && ! -s "$TEST_TMPDIR/$tag-absent.err" ]]; then
+  "
+  if [[ "$code" == 0 && "$(tail -n 2 "$TEST_TMPDIR/$tag-absent.out")" == $'direct=True\nprompt:Secret NATIVE_A|got:typed-NATIVE_A' && ! -s "$err" ]]; then
     pass "$plat: without the $cmd command the rung is skipped silently and the prompt answers"
   else
-    fail "$plat: without the $cmd command the rung is skipped silently and the prompt answers" "code=$code out=$(cat "$TEST_TMPDIR/$tag-absent.out") err=$(head -c 300 "$TEST_TMPDIR/$tag-absent.err")"
+    fail "$plat: without the $cmd command the rung is skipped silently and the prompt answers" "$(result)"
   fi
 
   : >"$log"
-  code="$(STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" run_pwsh "$tag-miss" "
-    $SECRET_MOCKS
-    \$PSNativeCommandUseErrorActionPreference = \$true
-    Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$tag-miss' -Secrets @(@{ Name = 'UNKNOWN_A' }) -Stages {
-      \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name 'UNKNOWN_A'))
-    }
-    \$global:Log -join '|'
-  ")"
-  msg="$(tail -n 1 "$TEST_TMPDIR/$tag-miss.out")"
+  STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" resolve_one "$tag-miss" UNKNOWN_A "\$PSNativeCommandUseErrorActionPreference = \$true"
   # portability-ok: false positive, plain sort with no -V option
   consulted="$(sort -u "$log" | tr '\n' ' ')"
-  if [[ "$code" == 0 && "$msg" == 'prompt:Secret UNKNOWN_A|got:typed-UNKNOWN_A' && "$consulted" == "$cmd " && ! -s "$TEST_TMPDIR/$tag-miss.err" ]]; then
+  if [[ "$code" == 0 && "$last" == 'prompt:Secret UNKNOWN_A|got:typed-UNKNOWN_A' && "$consulted" == "$cmd " && ! -s "$err" ]]; then
     pass "$plat: a name the native store does not know is skipped silently and the prompt answers"
   else
-    fail "$plat: a name the native store does not know is skipped silently and the prompt answers" "code=$code msg=$msg consulted=$consulted err=$(head -c 300 "$TEST_TMPDIR/$tag-miss.err")"
+    fail "$plat: a name the native store does not know is skipped silently and the prompt answers" "consulted=$consulted $(result)"
   fi
 
   if [[ "$plat" == linux ]]; then
     : >"$log"
-    code="$(STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" run_pwsh "$tag-dir" "
-      $SECRET_MOCKS
-      Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$tag-dir' -Secrets @(@{ Name = 'DIR_A' }) -Stages {
-        \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name 'DIR_A'))
-      }
-      \$global:Log -join '|'
-    ")"
-    msg="$(tail -n 1 "$TEST_TMPDIR/$tag-dir.out")"
-    if [[ "$code" == 0 && "$msg" == 'prompt:Secret DIR_A|got:typed-DIR_A' && ! -s "$log" ]]; then
+    STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" resolve_one "$tag-dir" DIR_A
+    if [[ "$code" == 0 && "$last" == 'prompt:Secret DIR_A|got:typed-DIR_A' && ! -s "$log" ]]; then
       pass "$plat: a name that is a pass directory, not an entry, is never read and the prompt answers"
     else
-      fail "$plat: a name that is a pass directory, not an entry, is never read and the prompt answers" "code=$code msg=$msg err=$(head -c 300 "$TEST_TMPDIR/$tag-dir.err")"
+      fail "$plat: a name that is a pass directory, not an entry, is never read and the prompt answers" "$(result)"
     fi
   fi
 
   printf 'file-loses' >"$TEST_TMPDIR/$tag-file-vs-env"
   printf 'file-beats-store' >"$TEST_TMPDIR/$tag-file-vs-store"
-  code="$(ALL_ENV=env-value STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" run_pwsh "$tag-precedence" "
+  ALL_ENV=env-value STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" run_pwsh "$tag-precedence" "
     $SECRET_MOCKS
-    function Get-Secret {
-      [CmdletBinding()]
-      param([string] \$Name, [switch] \$AsPlainText)
-      if (\$Name -like 'ALL_*') { \"store-\$Name\" }
-    }
+    $STORE_MOCK
     Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$tag-precedence' -Secrets @(
       @{ Name = 'ALL_ENV'; FilePath = '$TEST_TMPDIR/$tag-file-vs-env' },
       @{ Name = 'ALL_FILE'; FilePath = '$TEST_TMPDIR/$tag-file-vs-store' },
@@ -1001,21 +842,16 @@ for spec in macos:security:pass linux:pass:security; do
       }
     }
     \$global:Log -join '|'
-  ")"
-  msg="$(tail -n 1 "$TEST_TMPDIR/$tag-precedence.out")"
-  if [[ "$code" == 0 && "$msg" == 'prompt:Secret PROMPT_ONLY|ALL_ENV=env-value|ALL_FILE=file-beats-store|ALL_STORE=store-ALL_STORE|NATIVE_ONLY=native-NATIVE_ONLY|PROMPT_ONLY=typed-PROMPT_ONLY' ]]; then
-    pass "$plat: environment beats file beats SecretManagement beats the native store beats the prompt"
-  else
-    fail "$plat: environment beats file beats SecretManagement beats the native store beats the prompt" "code=$code msg=$msg err=$(head -c 300 "$TEST_TMPDIR/$tag-precedence.err")"
-  fi
+  "
+  check_last "$plat: environment beats file beats SecretManagement beats the native store beats the prompt" 'prompt:Secret PROMPT_ONLY|ALL_ENV=env-value|ALL_FILE=file-beats-store|ALL_STORE=store-ALL_STORE|NATIVE_ONLY=native-NATIVE_ONLY|PROMPT_ONLY=typed-PROMPT_ONLY'
 
-  code="$(STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" run_pwsh "$tag-leak" "
+  STUB_LOG="$log" WIZARD_PLATFORM=$plat PATH="$STUBS:$PATH" run_pwsh "$tag-leak" "
     $SECRET_MOCKS
     Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/$tag-leak' -Secrets @(@{ Name = 'NATIVE_LEAK' }) -Stages {
       Write-Host ('value ' + (Resolve-UnattendedSecret -Name 'NATIVE_LEAK'))
     }
-  ")"
-  transcript="$(find "$TEST_TMPDIR/$tag-leak" -name 'transcript-*.log' | head -1)"
+  "
+  transcript="$(transcript_of "$tag-leak")"
   leaked=0
   # portability-ok: false positive, fixed-string grep with no -P option
   grep -Fq 'native-NATIVE_LEAK' "$transcript" "$TEST_TMPDIR/$tag-leak/result-latest.json" && leaked=1
@@ -1024,11 +860,11 @@ for spec in macos:security:pass linux:pass:security; do
   if [[ "$code" == 0 && "$leaked" == 0 && "$masked" -ge 1 ]]; then
     pass "$plat: a native store value stays out of the transcript and the result JSON"
   else
-    fail "$plat: a native store value stays out of the transcript and the result JSON" "code=$code leaked=$leaked masked=$masked err=$(head -c 300 "$TEST_TMPDIR/$tag-leak.err")"
+    fail "$plat: a native store value stays out of the transcript and the result JSON" "leaked=$leaked masked=$masked $(result)"
   fi
 done
 
-code="$(run_pwsh before-stage "
+run_pwsh before-stage "
   $SECRET_MOCKS
   Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/before-stage' -Secrets @(@{ Name = 'ORDER_A' }) -Stages {
     \$global:Log.Add('stage')
@@ -1036,45 +872,30 @@ code="$(run_pwsh before-stage "
     \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name 'ORDER_A'))
   }
   \$global:Log -join '|'
-")"
-msg="$(tail -n 1 "$TEST_TMPDIR/before-stage.out")"
-if [[ "$code" == 0 && "$msg" == 'prompt:Secret ORDER_A|stage|got:typed-ORDER_A|got:typed-ORDER_A' ]]; then
-  pass "a declared secret is prompted before the first stage and a stage never prompts for it again"
-else
-  fail "a declared secret is prompted before the first stage and a stage never prompts for it again" "code=$code msg=$msg err=$(head -c 300 "$TEST_TMPDIR/before-stage.err")"
-fi
+"
+check_last "a declared secret is prompted before the first stage and a stage never prompts for it again" 'prompt:Secret ORDER_A|stage|got:typed-ORDER_A|got:typed-ORDER_A'
 
-code="$(run_pwsh two-prompts "
+run_pwsh two-prompts "
   $SECRET_MOCKS
   Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/two-prompts' -Secrets @(@{ Name = 'TWO_A' }, @{ Name = 'TWO_B' }) -Stages {
     \$global:Log.Add('stage')
   }
   \$global:Log -join '|'
-")"
-msg="$(tail -n 1 "$TEST_TMPDIR/two-prompts.out")"
-if [[ "$code" == 0 && "$msg" == 'prompt:Secret TWO_A|prompt:Secret TWO_B|stage' ]]; then
-  pass "every unresolved declared secret is prompted before any stage"
-else
-  fail "every unresolved declared secret is prompted before any stage" "code=$code msg=$msg err=$(head -c 300 "$TEST_TMPDIR/two-prompts.err")"
-fi
+"
+check_last "every unresolved declared secret is prompted before any stage" 'prompt:Secret TWO_A|prompt:Secret TWO_B|stage'
 
-code="$(DECL_ENV=declared-env run_pwsh undeclared "
+DECL_ENV=declared-env run_pwsh undeclared "
   $SECRET_MOCKS
   Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/undeclared' -Secrets @(@{ Name = 'DECL_ENV' }) -Stages {
     \$global:Log.Add('stage')
     \$global:Log.Add('got:' + (Resolve-UnattendedSecret -Name 'UNDECL_A'))
   }
   \$global:Log -join '|'
-")"
-msg="$(tail -n 1 "$TEST_TMPDIR/undeclared.out")"
-if [[ "$code" == 0 && "$msg" == 'stage|prompt:Secret UNDECL_A|got:typed-UNDECL_A' ]]; then
-  pass "an undeclared secret still resolves and prompts at first use"
-else
-  fail "an undeclared secret still resolves and prompts at first use" "code=$code msg=$msg err=$(head -c 300 "$TEST_TMPDIR/undeclared.err")"
-fi
+"
+check_last "an undeclared secret still resolves and prompts at first use" 'stage|prompt:Secret UNDECL_A|got:typed-UNDECL_A'
 
 printf 'file-secret-value' >"$TEST_TMPDIR/leak-file"
-code="$(LEAK_ENV=env-secret-value run_pwsh leak "
+LEAK_ENV=env-secret-value run_pwsh leak "
   $SECRET_MOCKS
   $STORE_MOCK
   Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/leak' -Secrets @(
@@ -1089,8 +910,8 @@ code="$(LEAK_ENV=env-secret-value run_pwsh leak "
   }
   \$json = Get-Content -Raw '$TEST_TMPDIR/leak/result-latest.json' | ConvertFrom-Json
   'names=' + (\$json.secrets -join '|')
-")"
-transcript="$(find "$TEST_TMPDIR/leak" -name 'transcript-*.log' | head -1)"
+"
+transcript="$(transcript_of "leak")"
 leaked=0
 for value in env-secret-value file-secret-value store-STORE_LEAK typed-LEAK_PROMPT; do
   # portability-ok: false positive, fixed-string grep with no -P option
@@ -1099,13 +920,13 @@ done
 # portability-ok: false positive, fixed-string grep with no -P option
 masked="$(grep -Fc '***' "$transcript")"
 if [[ "$code" == 0 && "$leaked" == 0 && "$masked" -ge 4 ]] &&
-  [[ "$(tail -n 1 "$TEST_TMPDIR/leak.out")" == 'names=LEAK_ENV|LEAK_FILE|STORE_LEAK|LEAK_PROMPT' ]]; then
+  [[ "$last" == 'names=LEAK_ENV|LEAK_FILE|STORE_LEAK|LEAK_PROMPT' ]]; then
   pass "declared secret values stay out of the transcript and the result JSON, which lists names only"
 else
-  fail "declared secret values stay out of the transcript and the result JSON, which lists names only" "code=$code leaked=$leaked out=$(tail -n 1 "$TEST_TMPDIR/leak.out") err=$(head -c 300 "$TEST_TMPDIR/leak.err")"
+  fail "declared secret values stay out of the transcript and the result JSON, which lists names only" "leaked=$leaked $(result)"
 fi
 
-code="$(run_pwsh declared-twice "
+run_pwsh declared-twice "
   $SECRET_MOCKS
   try {
     Invoke-UnattendedRun -ResultDirectory '$TEST_TMPDIR/declared-twice' -Secrets @(@{ Name = 'DUP_A' }, @{ Name = 'DUP_A'; FilePath = '$TEST_TMPDIR/prec-missing' }) -Stages {
@@ -1115,16 +936,15 @@ code="$(run_pwsh declared-twice "
     \$global:Log.Add('threw:' + \$_.Exception.Message)
   }
   \$global:Log -join '|'
-")"
-msg="$(tail -n 1 "$TEST_TMPDIR/declared-twice.out")"
+"
 failed_recorded=0
 # portability-ok: false positive, fixed-string grep with no -P option
 grep -Fq '"status": "failed"' "$TEST_TMPDIR/declared-twice/result-latest.json" && failed_recorded=1
-if [[ "$code" == 0 && "$msg" == 'threw:secret DUP_A is declared twice' ]] &&
+if [[ "$code" == 0 && "$last" == 'threw:secret DUP_A is declared twice' ]] &&
   [[ "$failed_recorded" == 1 ]]; then
   pass "a secret declared twice fails the run before any prompt or stage"
 else
-  fail "a secret declared twice fails the run before any prompt or stage" "code=$code msg=$msg err=$(head -c 300 "$TEST_TMPDIR/declared-twice.err")"
+  fail "a secret declared twice fails the run before any prompt or stage" "$(result)"
 fi
 
 DECLARED_STAGES="$(
@@ -1136,15 +956,9 @@ Invoke-UnattendedRun -ResultDirectory (Join-Path $env:DRY_DIR 'results') -Secret
 }
 PS
 )"
-for mode in whatif test; do
-  flag="-WhatIf"
-  [[ "$mode" == test ]] && flag="-Test"
-  dir="$TEST_TMPDIR/dry-declared-$mode"
-  code="$(run_launch "dry-declared-$mode" "$DECLARED_STAGES" "$flag")"
-  summary="$(summarize "$dir/results/result-dry-latest.json" 2>&1)"
-  prompted=0
-  # portability-ok: false positive, fixed-string grep with no -P option
-  grep -Fq 'NonInteractive' "$dir/err" && prompted=1
+for spec in whatif:-WhatIf test:-Test; do
+  IFS=: read -r mode flag <<<"$spec"
+  launch_dry "dry-declared-$mode" "$DECLARED_STAGES" "$flag"
   delta_listed=0
   # portability-ok: false positive, fixed-string grep with no -P option
   grep -Fq '"DRY_DECL_UNSET"' "$dir/results/result-dry-latest.json" && delta_listed=1

@@ -1,45 +1,19 @@
 #!/usr/bin/env python3
-"""Adapter for `shellmetrics` (shellspec/shellmetrics), the Bash language.
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-`shellmetrics --csv <files>` prints a header and then one record per shell
-function in the column order
-
-    file, func, lineno, lloc, ccn, lines, comment, blank
-
-plus the `<begin>`, `<main>` and `<end>` pseudo-records, which carry
-file-level totals rather than a function and are dropped here. There is no
-end line, so rows carry `end_line: null` and the label `start-line-only`,
-which is why Bash has no CRAP in this version (design T7, and the ladder's
-`bash function_lines none` rung).
-
-`lizard` does not parse shell, so this is the Bash language's first rung;
-`multimetric` is the fallback and is labeled an approximation because it
-under-counts (its Python cyclomatic read 1 where radon read 3 for the same
-function, probed 2026-09-05).
-
-The capture in fixtures/tool-output/shellmetrics.csv is written to that
-documented format; the sandbox had no `shellmetrics`, so the file carries a
-first-line comment marking it unverified, and comment lines are skipped here.
-"""
-
 from __future__ import annotations
 
 import csv
 import io
-import json
 import shutil
-import subprocess
 import sys
 
 from adapter_paths import (
     AdapterVerbs,
     dispatch,
+    emit_parsed,
     normalize,
     path_probe,
     require_python,
+    run_captured,
 )
 
 NAME = "shellmetrics"
@@ -53,7 +27,6 @@ def probe() -> int:
 
 
 def translate(raw: str, language: str, wanted: list[str]) -> list[dict]:
-    """Rows for the requested files. Raises ValueError when no record parsed."""
     wanted_norm = {normalize(p): p for p in wanted}
     rows: list[dict] = []
     parsed = 0
@@ -95,21 +68,14 @@ def collect(language: str, measure: str, files: list[str]) -> int:
     if not exe:
         print(f"{NAME} not on PATH", file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603  # trusted shellmetrics executable resolved via shutil.which
-        [exe, "--csv", *files], capture_output=True, text=True, check=False
+    result = run_captured([exe, "--csv"], files)
+    return emit_parsed(
+        NAME,
+        NAME,
+        result,
+        lambda raw: translate(raw, language, files),
+        (ValueError,),
     )
-    try:
-        rows = translate(result.stdout, language, files)
-    except ValueError as exc:
-        print(
-            f"{NAME}.py: no parseable {NAME} output ({exc}); "
-            f"stderr: {result.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return 3
-    for row in rows:
-        print(json.dumps(row))
-    return 0
 
 
 def measures() -> None:

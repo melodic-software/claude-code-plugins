@@ -33,4 +33,5 @@ export function resolveCiDepsPackageJson(repoRoot = REPO_ROOT) {
 export const REPO_ROOT_URL = pathToFileURL(`${REPO_ROOT}${path.sep}`);
 export const repoUrl = (relPath) => new URL(relPath, REPO_ROOT_URL);
 export const ciDepsRequire = () => createRequire(resolveCiDepsPackageJson());
+export const droppedSocket = (cause = {}) => Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET", ...cause } });
 export const { tempDir } = await import(pathToFileURL(repoPath("lib/test-tmp.mjs")).href);

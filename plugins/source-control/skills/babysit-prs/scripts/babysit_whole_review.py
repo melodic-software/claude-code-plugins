@@ -1,31 +1,5 @@
 #!/usr/bin/env python3
-"""Request a whole review of a lane or adopted pull request's head when the
-only thing holding it is findings on its review chain that an incremental
-review cannot clear (`LaneEvidence.whole_review_clears`), or review evidence
-unbound because the newest run is a re-run the gate does not accept or
-predates the newest base change (`NEW_RUN_CLEARS`).
-
-A whole review runs on `ready_for_review`, so the request converts the pull
-request to a draft and marks it ready again, with the lane token (an App
-token's events start workflows; GITHUB_TOKEN's do not). Bounds:
-
-- once per head: the reasons comment carries a `record_line` per request,
-  written before the toggle and kept on every rewrite;
-- `MAX_TOGGLES` per pull request, counted from the record lines and from the
-  lane identity's conversions to draft on the timeline, which the lane token
-  cannot delete as it can edit the comment;
-- at most one request per pr-merge sweep: the first candidate to pass every
-  limit in `limits` claims the `SPENT_ENV` file, and a refused one leaves it
-  to the next; with no `SPENT_ENV` (the local babysit loop) nothing is
-  requested;
-- only while fewer than `MAX_RUNNING_JOBS` jobs run in the repository and
-  both the lane token and the job's own token have `MIN_SHARE` of each
-  bucket's hourly limit left.
-
-`recover` marks ready a draft the toggle left behind (the run ended between
-its two writes), only when the lane identity made its newest conversion to
-draft within `CONVERT_WINDOW` of a record's time.
-"""
+"""Request a whole review of a lane or adopted pull request's head."""
 
 from __future__ import annotations
 
@@ -56,14 +30,14 @@ MAX_TOGGLES = 2
 CONVERT_WINDOW = timedelta(minutes=10)
 CONVERT_SKEW = timedelta(minutes=1)
 SPENT_ENV = "BABYSIT_WHOLE_REVIEW_SPENT"
-JOB_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105 -- environment variable name, not a secret
+JOB_TOKEN_ENV = "BABYSIT_VERIFY_GH_TOKEN"  # noqa: S105  # false-positive: the name of a variable
 MAX_RUNNING_JOBS = 35
 MIN_SHARE = 0.3
 READY_TRIES = 3
 RECOVER_HOURS = 24
 FINDING_CODES = frozenset(code for code, _ in diff_risk.LANES.values())
 SECURITY_LANE = "claude-security-review"
-NEW_RUN_CLEARS = frozenset({"rerun-not-allowed", "base-retargeted"})
+NEW_RUN_CLEARS = frozenset({diff_risk.RERUN_NOT_ALLOWED, "base-retargeted"})
 CONVERT = (
     "mutation($id: ID!) { convertPullRequestToDraft(input: {pullRequestId: $id})"
     " { pullRequest { isDraft } } }"
@@ -75,7 +49,6 @@ READY = (
 
 
 def record_line(head: str, at: datetime) -> str:
-    """One request's line; `at` is when the gate wrote it, before the toggle."""
     stamp = at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return (
         f"{RECORD_PREFIX}{head}` at {stamp}: a whole review of this head "
@@ -91,7 +64,6 @@ def _unfenced(body: Any) -> str:
 
 
 def records(body: Any) -> list[tuple[str, datetime]]:
-    """(head, time) of every request line in `body`, in order."""
     return [
         (m[1], datetime.fromisoformat(m[2]))
         for m in RECORD_RE.finditer(_unfenced(body))
@@ -126,12 +98,6 @@ def wanted(
     risk: diff_risk.RiskResult,
     lanes: Sequence[diff_risk.LaneEvidence],
 ) -> bool:
-    """Every other gate passed (`reason` is None), the only reasons holding
-    the score are open findings, `review-path:` holds and lanes unbound for a
-    reason in `NEW_RUN_CLEARS`, and a clean whole review would close each lane's. A
-    `review-path:` hold stands while the security lane's bound review counts
-    an open finding of any tier (`diff_risk.security_review_clean`), so
-    that lane must be one a whole review clears."""
     held_by = diff_risk.holding(risk)
     if reason is not None or not held_by:
         return False
@@ -172,32 +138,25 @@ class WholeReviewTarget:
     identity: str
 
 
+def _toggle_cap(count: int, target: WholeReviewTarget) -> str | None:
+    if count >= MAX_TOGGLES:
+        return f"toggle-cap:{count}"
+    toggled = lane_toggles(target.node_id, target.identity)
+    if toggled is None:
+        return "toggle-cap:unread"
+    return f"toggle-cap:{toggled}" if toggled >= MAX_TOGGLES else None
+
+
 def request(
     target: WholeReviewTarget, text: Any, at: datetime
 ) -> tuple[list[str], dict[str, Any] | None]:
-    """The record lines the reasons comment `text` holds, plus one for `target.head`
-    when this sweep may request a whole review of it, and the request:
-    `{"toggle": True}` for a new record, a `skipped` answer at a cap or limit,
-    or None when `target.head` is already recorded. The caller writes the lines
-    before it toggles, so a failed write never toggles twice at a head."""
-    repo = target.repo
-    head = target.head
-    node_id = target.node_id
-    identity = target.identity
     lines = record_lines(text)
-    if recorded(text, head):
+    if recorded(text, target.head):
         return lines, None
-    if len(lines) >= MAX_TOGGLES:
-        return lines, {"toggled": False, "skipped": f"toggle-cap:{len(lines)}"}
-    toggled = lane_toggles(node_id, identity)
-    if toggled is None:
-        return lines, {"toggled": False, "skipped": "toggle-cap:unread"}
-    if toggled >= MAX_TOGGLES:
-        return lines, {"toggled": False, "skipped": f"toggle-cap:{toggled}"}
-    refusal = limits(repo)
+    refusal = _toggle_cap(len(lines), target) or limits(target.repo)
     if refusal is not None:
         return lines, {"toggled": False, "skipped": refusal}
-    return [*lines, record_line(head, at)], {"toggle": True}
+    return [*lines, record_line(target.head, at)], {"toggle": True}
 
 
 def _api(args: list[str], env: Mapping[str, str] | None = None) -> Any:
@@ -208,8 +167,6 @@ def _api(args: list[str], env: Mapping[str, str] | None = None) -> Any:
 
 
 def _short_bucket(env: Mapping[str, str] | None) -> str | None:
-    """`bucket:remaining/limit` for the first bucket under `MIN_SHARE` of its
-    limit, else None. GET /rate_limit does not count against any bucket."""
     resources = _api(["rate_limit"], env)["resources"]
     for bucket in ("core", "graphql"):
         left = int(resources[bucket]["remaining"])
@@ -284,10 +241,6 @@ HOLD_STATE = (
 
 
 def _held(node_id: str, human_gated: str, holds: Iterable[str]) -> str | None:
-    """Why the pull request, read now, must not be toggled, or None: it is
-    already a draft (a person's, whose hold a mark-ready would undo), carries
-    one of `holds` (the merge-hold labels) or the tracker's `human_gated` role
-    label, or did not read whole."""
     proc = _graphql_capture(HOLD_STATE, node_id)
     try:
         node = json.loads(proc.stdout)["data"]["node"] if proc.returncode == 0 else None
@@ -313,11 +266,6 @@ def toggle(
     holds: Iterable[str] = (),
     sleep: Any = time.sleep,
 ) -> dict[str, Any]:
-    """Draft, then ready again; `ready_for_review` runs a whole review. The
-    draft state and holds, `human_gated` (the tracker's role label) and the
-    merge-hold labels among them (`merge_policy.merge_hold_labels` over
-    `holds`, the tracker binding's), are read just before, so a person's
-    draft or hold set since the caller's listing is never undone."""
     import babysit_merge_policy as merge_policy
 
     held = _held(node_id, human_gated, merge_policy.merge_hold_labels(holds))
@@ -341,7 +289,6 @@ CONVERSIONS = (
 
 
 def _login(value: Any) -> str:
-    """A login compared across REST (`app[bot]`) and GraphQL (`app`)."""
     return str(value or "").casefold().removesuffix("[bot]")
 
 
@@ -381,10 +328,6 @@ def _converter(node_id: str) -> tuple[str, datetime] | None:
 
 
 def toggled(node_id: str, identity: str, stamps: Sequence[datetime]) -> list[datetime]:
-    """The record times in `stamps` whose toggle `identity` made: its newest
-    conversion to draft (server time, which editing the reasons comment
-    cannot move) falls within `CONVERT_WINDOW` after them. Empty when the
-    conversion is unread or another actor's."""
     try:
         converted = _converter(node_id) if stamps else None
     except (RuntimeError, ValueError, OSError):
@@ -402,28 +345,27 @@ def recover(
     drafts: Sequence[Mapping[str, Any]],
     now: datetime | None = None,
 ) -> list[dict[str, Any]]:
-    """Mark ready each recently updated draft whose newest reasons comment by
-    `identity` records a whole-review request at any head, when `identity`
-    also made its newest conversion to draft (server time) within
-    `CONVERT_WINDOW` after one of those records: a draft a person made, or
-    one the lane made outside a toggle, stays one. Two reads per such draft:
-    its comments and that conversion."""
+    import babysit_merge_primitives as primitives
+
     now = now or datetime.now(UTC)
     out = []
     for pr in drafts:
         number, head, node_id = pr.get("number"), pr.get("head"), pr.get("id")
-        labels = {str(name).casefold() for name in pr.get("labels") or ()}
         try:
             updated = datetime.fromisoformat(str(pr.get("updatedAt")))
         except ValueError:
             continue
-        if (
-            "do-not-merge" in labels
-            or now - updated > timedelta(hours=RECOVER_HOURS)
-            or not isinstance(node_id, str)
+        if now - updated > timedelta(hours=RECOVER_HOURS) or not isinstance(
+            node_id, str
         ):
             continue
         try:
+            if (labels := pr.get("labels")) and primitives.merge_hold_label(
+                labels,
+                human_gated=primitives.human_gated_label(repo),
+                holds=primitives.hold_labels(repo),
+            ):
+                continue
             comments = fetch_paginated_api(
                 f"repos/{repo}/issues/{number}/comments?per_page=100",
                 f"#{number} comments",
@@ -450,9 +392,7 @@ def recover(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description=__doc__.split("\n")[0], allow_abbrev=False
-    )
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     sub = parser.add_subparsers(dest="command", required=True)
     rec = sub.add_parser(
         "recover", help="mark ready a draft a toggle left", allow_abbrev=False

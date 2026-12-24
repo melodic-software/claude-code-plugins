@@ -116,6 +116,9 @@ commit outside Claude Code and reads no toggle.
    `/toolchain:lint` (if enabled) or `/toolchain:check` (if enabled) runs it on request.
 6. **Hook toggle.** Report the effective `go_format_enabled` value:
    `${user_config.go_format_enabled}` (unexpanded or empty means default `true`).
+   Report `git_hooks_auto_refresh` too: `${user_config.git_hooks_auto_refresh}` (unexpanded or empty
+   means default `false`). The session-start probe belongs to the `plugin-diagnostics` plugin: without
+   that plugin enabled there is no session-start notice, for a missing tool or a stale git-hook copy.
 7. **Gitignored files.** Report the effective `go_format_lint_gitignored` value:
    `${user_config.go_format_lint_gitignored}` (unexpanded or empty means default `false`). At
    `false` the hook skips files the repository gitignores; a tracked file matching an ignore

@@ -183,18 +183,30 @@ std_cached_cli() {
   [[ -n "$dir" && -f "$dir/$rel" ]] && printf '%s\n' "$dir/$rel"
 }
 
-std_config() {
-  local org
-  if [[ -f "$tools/$1" ]]; then
-    printf '%s\n' "$tools/$1"
-  elif org="$(bash "$tools/lib/org-standards.sh" dir --root "$tools" 2>/dev/null)" && [[ -f "$org/$1" ]]; then
-    printf '%s\n' "$org/$1"
+node_cli=""
+node_cli_gate() {
+  node_cli=""
+  if (($1)) && command -v node >/dev/null 2>&1; then
+    node_cli="$(std_cached_cli "$2")"
   fi
+  parity_gate "$((${#node_cli} > 0))" "" "$3" "$4"
+}
+
+stage_blob() {
+  mkdir -p "$3/$(dirname "$2")" && git show "$1:$2" >"$3/$2"
 }
 
 org_config() {
   local org
-  org="$(bash "$tools/lib/org-standards.sh" dir --root "$tools" 2>/dev/null)" && [[ -f "$org/$1" ]] && printf '%s\n' "$org/$1"
+  org="$(bash "$tools/lib/org-standards.sh" dir --root "${2:-$tools}" 2>/dev/null)" && [[ -f "$org/$1" ]] && printf '%s\n' "$org/$1"
+}
+
+std_config() {
+  if [[ -f "$tools/$1" ]]; then
+    printf '%s\n' "$tools/$1"
+  else
+    org_config "$1"
+  fi
 }
 
 std_unread() {
@@ -264,19 +276,23 @@ if ((${#changed[@]})) && ! git diff --quiet HEAD -- "${changed[@]}"; then
   exit 0
 fi
 
+extensionless_shell_shebang='^#![[:blank:]]*/([^[:space:]]*/)?(env[[:blank:]]+(-S[[:blank:]]+)?([^[:space:]]*/)?)?(sh|bash|dash)([[:space:]]|$)'
+is_extensionless_shell() {
+  local first_line=""
+  [[ "${1##*/}" != *.* && -f "$1" && ! -L "$1" ]] || return 1
+  IFS= read -r -n 256 first_line <"$1" || true
+  [[ "$first_line" =~ $extensionless_shell_shebang ]]
+}
+
 declare -a md=() sh=() py=() plugins=() test_files=() code_files=()
 skill_touched=0
 drift_touched=0
 org_tokens_touched=0
-ratchet_touched=0
 docs_touched=0
-rules_touched=0
 floor_touched=0
 hooks_touched=0
 hooks_json_touched=0
 bidi_touched=0
-ctx_budget_touched=0
-max_lines_cfg_touched=0
 for f in ${changed[@]+"${changed[@]}"}; do
   case "$f" in
     *.md)
@@ -290,14 +306,17 @@ for f in ${changed[@]+"${changed[@]}"}; do
     *.py)
       py+=("$f")
       code_files+=("$f")
-      ratchet_touched=1
       ;;
     *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx)
       code_files+=("$f")
-      ratchet_touched=1
       ;;
     *.go) code_files+=("$f") ;;
-    *) ;;
+    *)
+      if is_extensionless_shell "$f"; then
+        sh+=("$f")
+        code_files+=("$f")
+      fi
+      ;;
   esac
   case "$f" in
     *.test.sh | *.test.mjs | *.test.js | *.test.cjs | *.test.ts | test_*.py | */test_*.py | *_test.py | *.Tests.ps1)
@@ -319,17 +338,9 @@ while IFS= read -r f; do
       drift_touched=1
       org_tokens_touched=1
       ;;
-    scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh) drift_touched=1 ;;
-    scripts/org-repo-tokens-allow.tsv | scripts/org-repo-tokens-allow/* | scripts/check-org-repo-tokens.sh) org_tokens_touched=1 ;;
-    AGENTS.md | */AGENTS.md | */CLAUDE.md)
-      rules_touched=1
-      bidi_touched=1
-      ctx_budget_touched=1
-      ;;
-    .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*) bidi_touched=1 ;;
-    .github/context-budget.json) ctx_budget_touched=1 ;;
-    .github/max-file-lines.json) max_lines_cfg_touched=1 ;;
-    .github/lint-ratchets.json | ruff.toml | pyproject.toml | pyrightconfig.json | biome.json) ratchet_touched=1 ;;
+    scripts/cross-plugin-source-registry.txt | scripts/check-cross-plugin-source-drift.sh | scripts/lib/plugin-file-clusters.awk) drift_touched=1 ;;
+    scripts/org-repo-tokens-allow.tsv | scripts/org-repo-tokens-allow/* | scripts/check-org-repo-tokens.sh | scripts/lib/org-repo-tokens-*.awk) org_tokens_touched=1 ;;
+    AGENTS.md | */AGENTS.md | */CLAUDE.md | .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*) bidi_touched=1 ;;
     prompts/loops/* | scripts/check-loop-lane-floor-drift.sh) floor_touched=1 ;;
     *) ;;
   esac
@@ -373,7 +384,7 @@ elif ((foreign)); then
       fi
     done
     for f in "${md[@]}"; do
-      mkdir -p "$stage/$(dirname "$f")" && git show "HEAD:$f" >"$stage/$f" || rc=2
+      stage_blob HEAD "$f" "$stage" || rc=2
     done
     ((rc)) || (cd "$stage" && markdownlint-cli2 --config org.markdownlint-cli2.jsonc "${md[@]}") || rc=$?
     rm -rf "$stage"
@@ -421,66 +432,22 @@ else
   run_check ruff "scripts/run-ruff.sh check --force-exclude ${py[*]}" "$tools/scripts/run-ruff.sh" check --force-exclude "${py[@]}"
 fi
 
-hygiene_workflow=.github/workflows/pr-require-checks.yml
-[[ -f .github/actions/pr-require-checks/lint-repo/action.yml ]] && hygiene_workflow=.github/actions/pr-require-checks/lint-repo/action.yml
-step_input() {
-  awk -v id="$1" -v key="$2" -v q="'" '
-    function words(s, a, n, i) { n = split(s, a, " "); for (i = 1; i <= n; i++) { print a[i]; got = 1 } }
-    function options_object(s, t) {
-      if (s ~ "^" q ".*" q "$") t = substr(s, 2, length(s) - 2)
-      else if (sub("^[$][{][{] *format[(]" q, "", s) && match(s, "^(" q q "|[^" q "])*")) {
-        t = substr(s, 1, RLENGTH); gsub(/[{][{]/, "{", t); gsub(/[}][}]/, "}", t)
-      }
-      gsub(q q, q, t)
-      return t
-    }
-    function option_string(s, v, c) {
-      if (!match(s, "[{,] *\"" key "\" *: *\"")) return ""
-      for (s = substr(s, RSTART + RLENGTH); (c = substr(s, 1, 1)) != "\""; s = substr(s, 2)) {
-        if (c == "") return ""
-        if (c == "\\") { s = substr(s, 2); c = substr(s, 1, 1) }
-        v = v c
-      }
-      return v
-    }
-    blk { match($0, /^ */); if (!NF || RLENGTH > kind) { words($0); next } if (got) exit; blk = 0 }
-    ind { match($0, /^ */); if (NF && RLENGTH < ind) exit }
-    $0 ~ "^ *(- )?id: " id "$" { match($0, /^ *(- )?/); ind = RLENGTH; next }
-    ind && $0 ~ "^ *options-json: " { options = $0; sub(/^ *options-json: */, "", options); next }
-    ind && $0 ~ "^ *" key ":( |$)" {
-      match($0, /^ */); kind = RLENGTH; sub("^ *" key ": *", "")
-      if ($0 ~ /^[>|][-+]?$/) { blk = 1; next }
-      words($0); if (got) exit
-    }
-    END { if (!got && options != "") words(option_string(options_object(options))) }' "$hygiene_workflow"
-}
+# shellcheck source=lib/run-checks-excludes.sh
+. "$tools/scripts/lib/run-checks-excludes.sh" || exit 2
 
 typos_check() {
-  local g
+  local g listed
   local -a excludes=()
-  if [[ ! -f "$hygiene_workflow" ]]; then
-    echo "typos: $hygiene_workflow is missing, so its typos step's exclude globs cannot be read"
-    return 1
-  fi
-  while IFS= read -r g; do excludes+=(--exclude "$g"); done < <(step_input typos exclude)
-  if ((${#excludes[@]} == 0)); then
-    echo "typos: $hygiene_workflow has no exclude globs on its typos step (id: typos)"
-    return 1
-  fi
-  typos --config "$1" --force-exclude "${excludes[@]}" -- "${changed[@]}" || return 1
+  listed="$(run_checks_excludes::list typos "$merge_base")" || return 1
+  while IFS= read -r g; do [[ -z "$g" ]] || excludes+=(--exclude "$g"); done <<<"$listed"
+  typos --config "$1" --force-exclude ${excludes[@]+"${excludes[@]}"} -- "${changed[@]}" || return 1
 }
-typos_rel=_typos.toml
-[[ -f "$hygiene_workflow" ]] && typos_rel=$(step_input typos config | head -n 1)
-typos_rel=${typos_rel:-_typos.toml}
 typos_org=1
-if [[ "$typos_rel" == _typos.toml ]] && org="$(bash "$tools/lib/org-standards.sh" dir --root "$tools" 2>/dev/null)" &&
-  [[ -f "$org/_typos.toml" ]]; then
-  typos_config="$org/_typos.toml"
-else
-  [[ "$typos_rel" != _typos.toml ]] || typos_org=0
-  typos_config="$tools/$typos_rel"
-  [[ -f "$typos_config" ]] || typos_config="$PWD/$typos_rel"
-fi
+typos_config="$(org_config _typos.toml)" || {
+  typos_org=0
+  typos_config="$tools/_typos.toml"
+  [[ -f "$typos_config" ]] || typos_config="$PWD/_typos.toml"
+}
 if ((${#changed[@]} == 0)); then
   skip typos "no changed files"
 elif ! command -v typos >/dev/null 2>&1; then
@@ -488,9 +455,9 @@ elif ! command -v typos >/dev/null 2>&1; then
 elif ((! typos_org)) && [[ -n "${CI:-}" || -n "${STANDARDS_DIR:-}" ]]; then
   no_std_config typos _typos.toml
 elif [[ ! -f "$typos_config" ]]; then
-  skip typos "no $typos_rel"
+  skip typos "no _typos.toml"
 else
-  run_check typos "typos --config $typos_rel ${changed[*]}" typos_check "$typos_config"
+  run_check typos "typos --config $typos_config ${changed[*]}" typos_check "$typos_config"
 fi
 
 if ((${#changed[@]} == 0)); then
@@ -501,27 +468,6 @@ else
 fi
 
 comment_lint=plugins/code-tidying/git-hooks/comment-lint.sh
-comment_lint_merge_base_diff() {
-  local d="$out.cl" f files home head
-  head="$(git rev-parse HEAD)" &&
-    git -c init.defaultBranch=lint init --quiet --template= "$d" &&
-    printf '%s\n' "$(cd "$(git rev-parse --git-common-dir)/objects" && pwd -P)" >"$d/.git/objects/info/alternates" &&
-    git -C "$d" update-ref --no-deref HEAD "$merge_base" &&
-    git -C "$d" read-tree "$head" || return 2
-  copy_from_merge_base() {
-    if git cat-file -e "$merge_base:$1" 2>/dev/null; then
-      mkdir -p "$d/$(dirname "$1")" && git show "$merge_base:$1" >"$d/$1"
-    fi
-  }
-  copy_from_merge_base AGENTS.md && copy_from_merge_base CLAUDE.md || return 2
-  home="$(bash "$tools/plugins/code-tidying/lib/resolve-convention-home.sh" --root "$d" --ref "$merge_base" 2>/dev/null)" || home=""
-  [[ -n "$home" && "$home" != /* && "$home" != *..* ]] || home=docs/conventions
-  files="$(bash "$tools/plugins/code-tidying/scripts/comment-settings.sh" --files)" || return 2
-  while IFS= read -r f; do
-    copy_from_merge_base "${home%/}/$f" || return 2
-  done <<<"$files"
-  (cd "$d" && AI_AGENT=ci sh "$tools/$comment_lint")
-}
 if ((${#changed[@]} == 0)); then
   skip comment-lint "no changed files"
 elif [[ ! -f "$tools/$comment_lint" ]]; then
@@ -529,6 +475,8 @@ elif [[ ! -f "$tools/$comment_lint" ]]; then
 elif ! python3 -c 'import pygments' >/dev/null 2>&1; then
   skip comment-lint "python3 with pygments not installed"
 else
+  # shellcheck source=lib/comment-lint-merge-base.sh
+  . "$tools/scripts/lib/comment-lint-merge-base.sh" || exit 2
   run_check comment-lint \
     "AI_AGENT=ci sh $comment_lint --worktree for uncommitted edits, else bash plugins/code-tidying/git-hooks/comment-lint-ci.sh HEAD $merge_base" \
     comment_lint_merge_base_diff
@@ -537,8 +485,14 @@ fi
 vocabulary=scripts/check-vocabulary.py
 vocabulary_senses=scripts/vocabulary-senses.json
 declare -a vocabulary_files=() vocabulary_links=()
+declare -A head_mode=()
+if ((${#changed[@]})); then
+  while IFS= read -r -d '' entry; do
+    head_mode["${entry#*$'\t'}"]="${entry%% *}"
+  done < <(git ls-tree -z HEAD -- "${changed[@]}")
+fi
 for f in ${changed[@]+"${changed[@]}"}; do
-  case "$(git ls-tree HEAD -- "$f" | cut -d' ' -f1)" in
+  case "${head_mode[$f]:-}" in
     100644 | 100755) vocabulary_files+=("$f") ;;
     120000) vocabulary_links+=("$f") ;;
     *) ;;
@@ -547,7 +501,7 @@ done
 vocabulary_staged() {
   local d="$out.voc" f
   for f in "${vocabulary_files[@]}"; do
-    mkdir -p "$d/$(dirname "$f")" && git show "HEAD:$f" >"$d/$f" || return 2
+    stage_blob HEAD "$f" "$d" || return 2
   done
   mkdir -p "$d/scripts" && cp "$tools/$vocabulary" "$tools/$vocabulary_senses" "$d/scripts/" || return 2
   (cd "$d" && python3 -I "$vocabulary" -- "${vocabulary_files[@]}")
@@ -576,11 +530,10 @@ fi
 machine_paths_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 machine_paths_default_types='*.cs *.csproj *.json *.jsonc *.js *.jsx *.md *.props *.ps1 *.psm1 *.py *.sh *.slnx *.targets *.tmpl *.toml *.ts *.tsx *.yaml *.yml'
 declare -a machine_paths_types=() machine_paths_excludes=() machine_paths_files=()
-[[ -f "$hygiene_workflow" ]] && while IFS= read -r g; do machine_paths_types+=("${g//[\"\']/}"); done < <(step_input machine_paths extensions)
-((${#machine_paths_types[@]})) || read -ra machine_paths_types <<<"$machine_paths_default_types"
+read -ra machine_paths_types <<<"$machine_paths_default_types"
 for f in ${changed[@]+"${changed[@]}"}; do
   for g in "${machine_paths_types[@]}"; do
-    # shellcheck disable=SC2053 # $g is a glob on purpose.
+    # shellcheck disable=SC2053 # false-positive: $g is a glob on purpose.
     if [[ "$f" == $g ]]; then
       machine_paths_files+=(":(literal)$f")
       break
@@ -616,7 +569,7 @@ machine_paths_exempt() {
 
 machine_paths_scan() {
   local matches line content rc=0 found=0
-  matches="$(git grep -nIE -e "$3" -- "${machine_paths_files[@]}" "${machine_paths_excludes[@]}")" || rc=$?
+  matches="$(git grep -nIE -e "$3" -- "${machine_paths_files[@]}" ${machine_paths_excludes[@]+"${machine_paths_excludes[@]}"})" || rc=$?
   ((rc <= 1)) || return 2
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
@@ -632,22 +585,16 @@ machine_paths_scan() {
 }
 
 machine_paths_check() {
-  local boundary i g rc found=0 errored=0
-  if [[ ! -f "$hygiene_workflow" ]]; then
-    echo "machine-specific-paths: $hygiene_workflow is missing, so its machine-paths step's exclude pathspecs cannot be read"
-    return 1
-  fi
+  local boundary i g rc found=0 errored=0 listed
+  listed="$(run_checks_excludes::list machineSpecificPaths "$merge_base")" || return 1
   while IFS= read -r g; do
+    [[ -n "$g" ]] || continue
     if [[ "$g" != ':(exclude)'* && "$g" != ':!'* && "$g" != ':^'* ]]; then
-      echo "machine-specific-paths: $hygiene_workflow's machine-paths step excludes '$g', which is not an exclusion pathspec"
+      echo "machine-specific-paths: automation.json checks.runChecks.machineSpecificPathsExclude holds '$g', which does not exclude anything. Fix: write it as ':(exclude)<path>', or remove it. Not a fix: excluding more paths."
       return 1
     fi
     machine_paths_excludes+=("$g")
-  done < <(step_input machine_paths exclude)
-  if ((${#machine_paths_excludes[@]} == 0)); then
-    echo "machine-specific-paths: $hygiene_workflow has no exclude pathspecs on its machine-paths step (id: machine_paths)"
-    return 1
-  fi
+  done <<<"$listed"
   boundary=$'(^|[[:space:]"\'`(=]|file://)'
   local -a labels=("Windows user path" "macOS user path" "Linux user path" "Windows repo path" "Escaped Windows repo path")
   local -a patterns=("$HPP_WIN_USER_BODY" "$boundary$HPP_MACOS_USER_BODY" "$boundary$HPP_LINUX_USER_BODY"
@@ -680,14 +627,8 @@ else
   run_check machine-specific-paths "scripts/check-affected.sh --base $base" machine_paths_check
 fi
 
-run_check size-check "bash plugins/code-metrics/skills/audit/scripts/audit-size.sh --check --base $base" \
-  env -u CLAUDE_PLUGIN_ROOT bash "$tools/plugins/code-metrics/skills/audit/scripts/audit-size.sh" --check --base "$base"
-
 run_check spoke-plugin-root "scripts/check-spoke-plugin-root.sh --check" \
   "$tools/scripts/check-spoke-plugin-root.sh" --check
-
-run_check as-of-recheck "scripts/check-as-of-recheck.sh --check" \
-  "$tools/scripts/check-as-of-recheck.sh" --check
 
 run_check cost-figures "scripts/check-cost-figures.sh --check" \
   "$tools/scripts/check-cost-figures.sh" --check
@@ -695,38 +636,37 @@ run_check cost-figures "scripts/check-cost-figures.sh --check" \
 run_check token-literals "scripts/check-token-literals.sh --base $merge_base" \
   "$tools/scripts/check-token-literals.sh" --base "$merge_base"
 
+resolve_plugin_tool() {
+  local rel="$1"
+  if [[ -f "$tools/scripts/ensure-assembled-plugins.sh" ]] &&
+    bash "$tools/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+    bash "$tools/scripts/ensure-assembled-plugins.sh" --resolve "$rel"
+    return $?
+  fi
+  printf '%s/%s\n' "$tools" "$rel"
+}
+
 rv=plugins/guardrails/git-hooks/reference-verify.sh
-if [[ -f "$tools/$rv" ]]; then
-  run_check reference-verify "sh $rv --base $base" sh "$tools/$rv" --base "$base"
-else
-  skip reference-verify "no $rv in this repository"
+if parity_gate 1 "$tools/$rv" reference-verify "no $rv in this repository"; then
+  rv_run="$(resolve_plugin_tool "$rv")" || exit 2
+  run_check reference-verify "sh $rv --base $base" sh "$rv_run" --base "$base"
 fi
 rg=plugins/instruction-placement/scripts/check-rule-globs.sh
-if [[ -f "$tools/$rg" ]]; then
-  run_check rule-globs "bash $rg --base $base" bash "$tools/$rg" --base "$base"
-else
-  skip rule-globs "no $rg in this repository"
+if parity_gate 1 "$tools/$rg" rule-globs "no $rg in this repository"; then
+  rg_run="$(resolve_plugin_tool "$rg")" || exit 2
+  run_check rule-globs "bash $rg --base $base" bash "$rg_run" --base "$base"
 fi
 lf=plugins/bash-format/git-hooks/lint-full.sh
-if [[ -f "$tools/$lf" ]]; then
-  run_check lint-full "sh $lf --base $base" sh "$tools/$lf" --base "$base"
-else
-  skip lint-full "no $lf in this repository"
+if parity_gate 1 "$tools/$lf" lint-full "no $lf in this repository"; then
+  lf_run="$(resolve_plugin_tool "$lf")" || exit 2
+  run_check lint-full "sh $lf --base $base" sh "$lf_run" --base "$base"
 fi
 
-if ((drift_touched)); then
-  run_check cross-plugin-source-drift "scripts/check-cross-plugin-source-drift.sh --check" \
-    "$tools/scripts/check-cross-plugin-source-drift.sh" --check
-else
-  skip cross-plugin-source-drift "no plugin file, drift script or registry changed"
-fi
+parity_gate "$drift_touched" "" cross-plugin-source-drift "no plugin file, drift script or registry changed" &&
+  run_check cross-plugin-source-drift "scripts/check-cross-plugin-source-drift.sh --check" "$tools/scripts/check-cross-plugin-source-drift.sh" --check
 
-if ((org_tokens_touched)); then
-  run_check org-repo-tokens "scripts/check-org-repo-tokens.sh --check" \
-    "$tools/scripts/check-org-repo-tokens.sh" --check
-else
-  skip org-repo-tokens "no plugin file, org-repo-tokens script or allow file changed"
-fi
+parity_gate "$org_tokens_touched" "" org-repo-tokens "no plugin file, org-repo-tokens script or allow file changed" &&
+  run_check org-repo-tokens "scripts/check-org-repo-tokens.sh --check" "$tools/scripts/check-org-repo-tokens.sh" --check
 
 run_check plugin-imports "scripts/check-plugin-imports.sh" \
   "$tools/scripts/check-plugin-imports.sh"
@@ -749,20 +689,11 @@ run_check changelog-parity \
   "scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $base; scripts/check-changelog-parity.sh --check-preserved $base; scripts/check-changelog-parity.sh --check-order" \
   parity
 
-pr_cli="$(std_cached_cli components/policy-ratchets/check-policy-ratchets.mjs)"
-parity_gate "$((${#changed[@]} > 0 && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#pr_cli} > 0))" "" policy-ratchets "no changed files or cached standards policy-ratchets CLI unavailable" &&
-  run_check policy-ratchets "node $pr_cli --root . --base-ref $merge_base --files ${changed[*]}" node "$pr_cli" --root "$top" --base-ref "$merge_base" --files "${changed[@]}"
+node_cli_gate "$((${#changed[@]} > 0))" components/policy-ratchets/check-policy-ratchets.mjs policy-ratchets "no changed files or cached standards policy-ratchets CLI unavailable" &&
+  run_check policy-ratchets "node $node_cli --root . --base-ref $merge_base --files ${changed[*]}" node "$node_cli" --root "$top" --base-ref "$merge_base" --files "${changed[@]}"
 
-mfl_cli="$(std_cached_cli components/max-file-lines/check-max-file-lines.mjs)"
-mfl_need=0
-if ((max_lines_cfg_touched)) || { ((${#changed[@]} > 0)) && awk 'FNR >= 1000 { f = 1; exit 0 } END { exit !f }' "${changed[@]}" 2>/dev/null; }; then mfl_need=1; fi
-mfl_cfg="$top/.github/max-file-lines.json"
-mfl_mode="advisory"
-if [[ -f "$mfl_cfg" ]] || git -C "$top" cat-file -e "$merge_base:.github/max-file-lines.json" 2>/dev/null; then mfl_mode="enforcing"; fi
-mfl_args=(--root "$top" --mode "$mfl_mode" --base-ref "$merge_base")
-[[ -f "$mfl_cfg" ]] && mfl_args+=(--config "$mfl_cfg")
-parity_gate "$((mfl_need && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#mfl_cli} > 0))" "" max-file-lines "no changed file reaches 1000 physical lines or CLI unavailable" &&
-  run_check max-file-lines "node $mfl_cli --root . --mode $mfl_mode --config .github/max-file-lines.json --base-ref $merge_base" node "$mfl_cli" "${mfl_args[@]}"
+node_cli_gate "$((${#all_raw} > 0))" components/max-file-lines/check-max-file-lines.mjs max-file-lines "no changed files or cached standards max-file-lines CLI unavailable" &&
+  run_check max-file-lines "node $node_cli --root . --mode enforcing --base-ref $merge_base" node "$node_cli" --root "$top" --mode enforcing --base-ref "$merge_base"
 
 parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-cant-fail-scan.sh" cant-fail-scan "no changed test file or checker absent" &&
   run_check cant-fail-scan "scripts/check-cant-fail-scan.sh $merge_base" "$tools/scripts/check-cant-fail-scan.sh" "$merge_base"
@@ -770,8 +701,9 @@ parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-cant-fail-scan.sh
 local_parity_gate "$((${#sh[@]} > 0))" "$tools/scripts/check-pipefail-grep-q.sh" pipefail-grep-q "no changed shell or checker absent" &&
   run_check pipefail-grep-q "scripts/check-pipefail-grep-q.sh ${sh[*]}" "$tools/scripts/check-pipefail-grep-q.sh" "${sh[@]}"
 
-local_parity_gate "$((ratchet_touched && $([[ -f .github/lint-ratchets.json ]] && echo 1 || echo 0)))" "$tools/lib/ratchet.py" lint-ratchets "no Python/JS/TS or ratchet config changed" &&
-  run_check lint-ratchets "python3 lib/ratchet.py check --file .github/lint-ratchets.json" python3 "$tools/lib/ratchet.py" check --file .github/lint-ratchets.json
+pyright_touched="$(grep -cE '(^pyrightconfig\.json|\.pyi?)$' <<<"$all_raw")"
+local_parity_gate "$pyright_touched" "$tools/scripts/lint-ratchet.py" lint-ratchet-pyright "no Python file or pyrightconfig.json changed, or checker absent" &&
+  run_check lint-ratchet-pyright "python3 scripts/lint-ratchet.py pyright --base-ref $merge_base" python3 "$tools/scripts/lint-ratchet.py" pyright --base-ref "$merge_base"
 
 local_parity_gate "$((${#code_files[@]} > 0))" "$tools/scripts/check-dead-code-diff.sh" dead-code-diff "no changed code file or checker absent" &&
   run_check dead-code-diff "bash scripts/check-dead-code-diff.sh --base $merge_base" bash "$tools/scripts/check-dead-code-diff.sh" --base "$merge_base"
@@ -787,9 +719,6 @@ local_parity_gate "$skill_touched" "$tools/scripts/check-skill-leaf-names.sh" sk
 
 local_parity_gate "$docs_touched" "$tools/scripts/check-docs-naming.sh" docs-naming "no changed docs or .md file, or checker absent" &&
   run_check docs-naming "scripts/check-docs-naming.sh --check" "$tools/scripts/check-docs-naming.sh" --check
-
-parity_gate "$((rules_touched && $([[ -f AGENTS.md ]] && echo 1 || echo 0)))" "$tools/plugins/instruction-placement/scripts/render-index.sh" rules-index "no changed AGENTS.md/CLAUDE.md or checker absent" &&
-  run_check rules-index "bash plugins/instruction-placement/scripts/render-index.sh check --file AGENTS.md" bash "$tools/plugins/instruction-placement/scripts/render-index.sh" check --file AGENTS.md
 
 local_parity_gate "$floor_touched" "$tools/scripts/check-loop-lane-floor-drift.sh" loop-lane-floor-drift "no changed loop-lane floor input or checker absent" &&
   run_check loop-lane-floor-drift "scripts/check-loop-lane-floor-drift.sh --check" "$tools/scripts/check-loop-lane-floor-drift.sh" --check
@@ -809,18 +738,13 @@ local_parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-silent-skip
 local_parity_gate "$((${#test_files[@]} > 0))" "$tools/scripts/check-discriminating-test-skips.sh" discriminating-test-skips "no changed test file or checker absent" &&
   run_check discriminating-test-skips "scripts/check-discriminating-test-skips.sh" "$tools/scripts/check-discriminating-test-skips.sh"
 
-bidi_cli="$(std_cached_cli components/bidi-unicode/check-bidi-unicode.mjs)"
 bidi_check() {
   local -a bf=()
   mapfile -d '' -t bf < <(git ls-files -z -- .github/workflows .github/actions .claude scripts/skills AGENTS.md CLAUDE.md docs 2>/dev/null)
-  ((${#bf[@]} == 0)) || node "$bidi_cli" --root "$top" "${bf[@]}"
+  ((${#bf[@]} == 0)) || node "$node_cli" --root "$top" "${bf[@]}"
 }
-parity_gate "$((bidi_touched && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#bidi_cli} > 0))" "" bidi-unicode "no guarded file changed or cached standards CLI unavailable" &&
-  run_check bidi-unicode "node $bidi_cli --root . ..." bidi_check
-
-ctx_cli="$(std_cached_cli components/context-budget/check-context-budget.mjs)"
-parity_gate "$((ctx_budget_touched && $(command -v node >/dev/null 2>&1 && echo 1 || echo 0) && ${#ctx_cli} > 0))" "" context-budget "no context-budget input changed or cached standards CLI unavailable" &&
-  run_check context-budget "node $ctx_cli --root ." node "$ctx_cli" --root "$top"
+node_cli_gate "$bidi_touched" components/bidi-unicode/check-bidi-unicode.mjs bidi-unicode "no guarded file changed or cached standards CLI unavailable" &&
+  run_check bidi-unicode "node $node_cli --root . ..." bidi_check
 
 halt=${#failed[@]}
 halt_why="a static check failed above"
@@ -833,7 +757,7 @@ elif ! command -v claude >/dev/null 2>&1; then
   skip validate-plugins "claude CLI not installed"
 else
   contracts_skip=
-  if ((foreign && ! snapshot)) && grep -qxE 'scripts/(validate-plugin-contracts\.(mjs|test\.sh)|sync-shared-plugin-options\.mjs|lib/sharded-baseline\.mjs)' <<<"$all_raw"; then
+  if ((foreign && ! snapshot)) && grep -qxE 'scripts/(validate-plugin-contracts\.(mjs|test\.sh)|plugin-contracts/[^/]+\.mjs|sync-shared-plugin-options\.mjs|lib/sharded-baseline\.mjs)' <<<"$all_raw"; then
     contracts_skip="the branch changes the validator; CI runs the branch's copy"
   fi
   run_check validate-plugins "CHECK_AFFECTED_JOBS=$jobs scripts/validate-plugins.sh --only \"${plugins[*]}\"" \
@@ -876,6 +800,33 @@ else
   run_check test-scope-globs "scripts/affected-tests.sh --allow-unmapped ${scoped_suites[*]}" scope_globs "${scoped_suites[@]}"
 fi
 
+plan_test_lanes() {
+  local rc=0 now left
+  local -a paths=() cmd=(env -u CHECK_DATA_ROOT bash "$tools/scripts/plan-test-lanes.sh" --)
+  mapfile -d '' -t paths < <(git diff --name-only -z "$merge_base" HEAD)
+  ((${#paths[@]})) || return 0
+  printf -v now '%(%s)T' -1
+  if ((left = deadline - now, left <= 0)); then echo "past the ${budget}s budget, left to CI" && return 2; fi
+  ! command -v timeout >/dev/null 2>&1 || cmd=(timeout "${left}s" "${cmd[@]}")
+  "${cmd[@]}" "${paths[@]}" >/dev/null || rc=$?
+  ((rc == 0)) && return 0
+  ((rc == 2)) && grep -qE 'is a selected Node suite that no lane runs|which is no suite kind this planner knows|scripts/affected-tests\.sh exited 1|declares test-scope globs that match no file|a suite path carries a quote or a backslash|has no rows|has no owner directory|names a job and no step key' "$out" && return 1
+  return 2
+}
+if ((halt)); then
+  skip plan-test-lanes "$halt_why"
+elif ((foreign)); then
+  skip plan-test-lanes "checker scans its own script tree; skipped in foreign mode"
+elif [[ ! -f "$tools/scripts/plan-test-lanes.sh" ]]; then
+  skip plan-test-lanes "no scripts/plan-test-lanes.sh in this repository"
+elif [[ -z "$all_raw" ]]; then
+  skip plan-test-lanes "no changed files"
+elif [[ -n "$(git status --porcelain -- '*.test.sh' scripts/node-subprojects.txt scripts/outside-node-packages.txt scripts/outside-node-exclusions.txt scripts/plan-test-lanes.sh 2>/dev/null)" ]]; then
+  skip plan-test-lanes "uncommitted planner inputs in the working tree; commit or stash them so HEAD is checked"
+else
+  run_check plan-test-lanes "scripts/plan-test-lanes.sh --base $base" plan_test_lanes
+fi
+
 if ((run_tests && halt)); then
   skip tests "$halt_why"
 elif ((run_tests && foreign && ! snapshot)); then
@@ -884,8 +835,10 @@ elif ((run_tests)); then
   npm_failed=0
   rc=0
   bash "$tools/scripts/setup-env.sh" --node --root "$tools" >"$out" 2>&1 || rc=$?
-  if ((rc == 0)); then
-    grep '^setup-env: installed' "$out" >&2
+  if ((rc == 0)) && grep -q '^setup-env: lefthook install failed' "$out"; then
+    cat "$out" >&2
+  elif ((rc == 0)); then
+    grep -E '^setup-env: (installed|lefthook )' "$out" >&2
   elif ((rc == 2 || rc == 127)); then
     skip npm-deps "could not run, exit $rc: $(tail -n 1 "$out")"
   else

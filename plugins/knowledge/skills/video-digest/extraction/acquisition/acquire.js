@@ -25,14 +25,11 @@ import { spawnYtDlpWithAuthFallback } from "./spawn-yt-dlp-with-auth-fallback.js
 import { parseVideoMetadata } from "./video-metadata.js";
 import { formatYtDlpFailureMessage } from "./yt-dlp-ejs.js";
 
-/** @typedef {import('@melodic/video-digestion/shared/media-artifacts').MediaArtifacts} MediaArtifacts */
+/** @typedef {{ videoPath: string, captionPaths: string[], metadataPath: string }} MediaArtifacts */
 /** @typedef {import('./video-metadata.js').VideoMetadata} VideoMetadata */
 /** @typedef {import('./build-yt-dlp-args.js').AcquisitionMode} AcquisitionMode */
 
 /**
- * Adapter-declared acquisition declarations: yt-dlp arg flags plus spawn-level
- * classification. Closed by default — omitted fields declare the behavior off.
- *
  * @typedef {import('./build-yt-dlp-args.js').YtDlpSourceOptions &
  *   import('./spawn-yt-dlp-with-auth-fallback.js').SourceSpawnClassification & {
  *     captionClass?: import('./select-caption.js').CaptionClass
@@ -40,11 +37,6 @@ import { formatYtDlpFailureMessage } from "./yt-dlp-ejs.js";
  */
 
 /**
- * Map a source adapter's declared attributes onto the option bundle the shared
- * yt-dlp machinery consumes (arg flags + spawn classification + caption class).
- * The adapter declarations are the single source of truth; production never
- * re-states them in a side object.
- *
  * @param {import('../adapters/adapter-contract.js').SourceAdapter} adapter
  * @returns {SourceAcquisitionDeclarations}
  */
@@ -57,6 +49,8 @@ export function adapterSourceDeclarations(adapter) {
     errorPatterns: adapter.errorPatterns,
     allowBrowserCookieProfileFallback: Boolean(adapter.capabilities.browserCookieFallback),
     captionClass: adapter.captionClass,
+    subLangs: adapter.subLangs,
+    omitAutoSubs: Boolean(adapter.omitAutoSubs),
   };
 }
 
@@ -68,7 +62,7 @@ const LEGACY_ACQUIRE_PHASE_GAP_ENV = "YOUTUBE_ACQUIRE_PHASE_GAP_SEC";
  * @typedef {Object} AcquisitionResult
  * @property {MediaArtifacts} artifacts
  * @property {VideoMetadata} metadata
- * @property {import('./select-caption.js').CaptionSelection|null} caption - null only in full mode when the caption ladder is exhausted
+ * @property {import('./select-caption.js').CaptionSelection|null} caption
  * @property {string} workDir
  * @property {object} [acquireMetrics]
  */
@@ -78,9 +72,9 @@ const LEGACY_ACQUIRE_PHASE_GAP_ENV = "YOUTUBE_ACQUIRE_PHASE_GAP_SEC";
  * @property {(command: string, args: string[], options?: object) => ReturnType<typeof spawnAsync>} spawn
  * @property {(dir: string) => Promise<string[]>} listFiles
  * @property {(filePath: string) => Promise<string>} readFile
- * @property {(ms: number) => Promise<void>} [sleep]
- * @property {<T>(fn: () => Promise<T>) => Promise<T>} [withThrottle]
- * @property {() => number} [now] - epoch ms the caption wait is judged at
+ * @property {(ms: number) => Promise<void>} sleep
+ * @property {<T>(fn: () => Promise<T>) => Promise<T>} withThrottle
+ * @property {() => number} now
  */
 
 /** @type {AcquireDeps} */
@@ -89,13 +83,11 @@ const DEFAULT_DEPS = {
   listFiles: listWorkDirFiles,
   readFile: (/** @type {string} */ filePath) => fs.readFile(filePath, "utf8"),
   sleep: sleepMs,
+  withThrottle: withAcquireThrottle,
   now: Date.now,
 };
 
 /**
- * The caption-wait decision for an exhausted ladder, from info.json's live fields.
- * No readable info.json means no wait.
- *
  * @param {string} metadataPath
  * @param {(filePath: string) => Promise<string>} readFile
  * @param {{ deadline: string|null, nowMs: number }} options
@@ -122,8 +114,6 @@ export function resolveAcquirePhaseGapMs() {
 }
 
 /**
- * List files recursively under a working directory.
- *
  * @param {string} dir
  * @returns {Promise<string[]>}
  */
@@ -174,18 +164,21 @@ export function resolveMediaArtifacts(files, videoId) {
 }
 
 /**
- * @param {AcquireDeps} deps
+ * @typedef {{ mode: AcquisitionMode, source: SourceAcquisitionDeclarations, sleepSubtitlesSec?: number, downloadSection?: string|null }} AcquirePass
+ */
+
+/**
+ * @param {AcquireDeps["spawn"]} spawn
  * @param {string} url
  * @param {string} workDir
- * @param {{ mode: AcquisitionMode, source: SourceAcquisitionDeclarations, sleepSubtitlesSec?: number, downloadSection?: string|null }} pass
+ * @param {AcquirePass} pass
  */
-async function runAcquirePass(
-  deps,
+export function spawnAcquirePass(
+  spawn,
   url,
   workDir,
   { mode, source, sleepSubtitlesSec, downloadSection = null },
 ) {
-  const { spawn, listFiles } = deps;
   const env = process.env;
   const outputTemplate = path.join(workDir, "%(id)s.%(ext)s");
   const buildArgs = (authOverride = {}) =>
@@ -199,19 +192,22 @@ async function runAcquirePass(
       source,
       downloadSection,
     });
-  const spawnResult = await spawnYtDlpWithAuthFallback(spawn, buildArgs, {
-    cwd: workDir,
-    env,
-    source,
-  });
+  return spawnYtDlpWithAuthFallback(spawn, buildArgs, { cwd: workDir, env, source });
+}
+
+/**
+ * @param {AcquireDeps} deps
+ * @param {string} url
+ * @param {string} workDir
+ * @param {AcquirePass} pass
+ */
+async function runAcquirePass({ spawn, listFiles }, url, workDir, pass) {
+  const spawnResult = await spawnAcquirePass(spawn, url, workDir, pass);
   const files = await listFiles(workDir);
   return { spawnResult, detail: spawnResult.success ? "" : spawnFailureDetail(spawnResult), files };
 }
 
 /**
- * The `ERROR:` lines of a yt-dlp failure detail (its last line when none),
- * naming the track that failed and why.
- *
  * @param {string} detail
  * @returns {string}
  */
@@ -225,9 +221,6 @@ function captionErrorLine(detail) {
 }
 
 /**
- * Pass descriptor for the captions-only phase, shared by the staged driver and
- * the post-ladder caption retry.
- *
  * @param {SourceAcquisitionDeclarations} source
  * @returns {{mode: AcquisitionMode, source: SourceAcquisitionDeclarations, sleepSubtitlesSec: number}}
  */
@@ -244,7 +237,7 @@ function captionsOnlyPass(source) {
  * >}
  */
 async function acquireFullStaged(deps, { url, workDir, videoId, source, downloadSection }) {
-  const { sleep = sleepMs } = deps;
+  const { sleep, withThrottle: throttle } = deps;
   const videoStarted = Date.now();
 
   /**
@@ -257,7 +250,6 @@ async function acquireFullStaged(deps, { url, workDir, videoId, source, download
     acquireMetrics: { stagedAcquire: true, videoPassMs: Date.now() - videoStarted },
   });
 
-  const throttle = deps.withThrottle ?? withAcquireThrottle;
   const videoPass = await throttle(() =>
     runAcquirePass(deps, url, workDir, { mode: "video-only", source, downloadSection }),
   );
@@ -292,13 +284,7 @@ async function acquireFullStaged(deps, { url, workDir, videoId, source, download
 
 /**
  * @param {string} url
- * @param {{workDir: string, mode?: AcquisitionMode, source?: SourceAcquisitionDeclarations, videoId?: string, captionWaitDeadline?: string|null, downloadSection?: string|null, skipCaptionWait?: boolean}} options -
- *   `videoId` is the URL-claim id the adapter derived (`matchUrl`); this driver
- *   never re-derives it. `captionWaitDeadline` is the deadline a held queue row
- *   recorded, so the caption wait stays bounded across runs. `downloadSection`
- *   (`*<from>-<to>`) bounds the media download to a time range; captions and
- *   info.json still cover the whole video. `skipCaptionWait` turns an open wait
- *   in full mode into a caption-less acquisition with a `captionWait` note.
+ * @param {{workDir: string, mode?: AcquisitionMode, source?: SourceAcquisitionDeclarations, videoId?: string, captionWaitDeadline?: string|null, downloadSection?: string|null, skipCaptionWait?: boolean}} options
  * @param {Partial<AcquireDeps>} [deps]
  */
 export async function acquireYouTubeMedia(
@@ -316,7 +302,7 @@ export async function acquireYouTubeMedia(
 ) {
   const started = Date.now();
   const mergedDeps = { ...DEFAULT_DEPS, ...deps };
-  const { readFile, withThrottle = withAcquireThrottle, now = Date.now } = mergedDeps;
+  const { readFile, withThrottle, now } = mergedDeps;
   const throttle = /** @type {<T>(fn: () => Promise<T>) => Promise<T>} */ (withThrottle);
 
   if (!videoId) {
@@ -391,29 +377,28 @@ export async function acquireYouTubeMedia(
 
   const captionOptional = mode === "full" && Boolean(artifacts.videoPath);
 
-  /** @type {import('./caption-wait.js').CaptionWaitDecision} */
-  let captionWait = { state: "none" };
-  let captionWaitNote = "";
   if (!captionResult.success) {
-    captionWait = await readCaptionWait(artifacts.metadataPath, readFile, {
+    const captionWait = await readCaptionWait(artifacts.metadataPath, readFile, {
       deadline: captionWaitDeadline,
       nowMs: now(),
     });
-    if (captionWait.state === "wait" && skipCaptionWait && captionOptional) {
+    let captionWaitNote = "";
+    if (captionWait.state === "wait") {
+      if (!skipCaptionWait || !captionOptional) {
+        return { ...failVideo(captionsPendingMessage(captionWait)), captionWait };
+      }
       captionWaitNote = captionWaitSkippedNote(captionWait);
-    } else if (captionWait.state === "wait") {
-      return { ...failVideo(captionsPendingMessage(captionWait)), captionWait };
     } else if (captionWait.state === "expired") {
       captionWaitNote = captionWaitEndedNote(captionWait);
     }
-  }
-  if (!captionResult.success && !captionOptional) {
-    return captionWaitNote
-      ? { ...failVideo(`${captionResult.error}; ${captionWaitNote}`), captionWait }
-      : failVideo(captionResult.error);
-  }
-  if (captionWaitNote) {
-    acquireMetrics = { ...acquireMetrics, captionWait: captionWaitNote };
+    if (!captionOptional) {
+      return captionWaitNote
+        ? { ...failVideo(`${captionResult.error}; ${captionWaitNote}`), captionWait }
+        : failVideo(captionResult.error);
+    }
+    if (captionWaitNote) {
+      acquireMetrics = { ...acquireMetrics, captionWait: captionWaitNote };
+    }
   }
 
   if (!artifacts.metadataPath) {

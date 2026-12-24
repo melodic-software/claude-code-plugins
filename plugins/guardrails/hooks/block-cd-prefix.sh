@@ -2,21 +2,21 @@
 
 set -uo pipefail
 
-[[ "${CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED:-true}" == "true" ]] || exit 0
+[[ "${CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED:-false}" == "true" ]] || exit 0
 
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-cd-prefix PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
-source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
 
@@ -49,7 +49,7 @@ cdp::norm_to() {
   printf -v "$1" '%s' "$__p"
 }
 
-# shellcheck disable=SC2329  # invoked by the parse callback below
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 cdp::relative_target() {
   case "$2" in
     '' | /* | '~'* | '$'* | \\* | [A-Za-z]:*) return 1 ;;
@@ -59,8 +59,7 @@ cdp::relative_target() {
   return 0
 }
 
-# $1 is a word's text, $2 its quoting (0 = none). A ~/ path expands only unquoted.
-# shellcheck disable=SC2329  # invoked by cdp::git_pinned
+# shellcheck disable=SC2329 # false-positive: invoked by cdp::git_pinned
 cdp::abs_literal() {
   [[ "$1" == *['$`<>*?[{']* ]] && return 1
   case "$1" in
@@ -70,7 +69,7 @@ cdp::abs_literal() {
   esac
 }
 
-# shellcheck disable=SC2329  # invoked by cdp::segment
+# shellcheck disable=SC2329 # false-positive: invoked by cdp::segment
 cdp::git_pinned() {
   local i=$1 n=0
   shift
@@ -93,7 +92,7 @@ cdp::git_pinned() {
 CDP_SEG=0
 CDP_DIR=""
 CDP_HIT=""
-# shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
 cdp::segment() {
   CDP_SEG=$((CDP_SEG + 1))
   if ((CDP_SEG == 1)); then
@@ -134,7 +133,6 @@ if [[ -n "$CDP_CWD" ]]; then
   [[ "$CDP_DIR_N" == "$CDP_CWD_N" ]] && exit 0
 fi
 
-# shellcheck disable=SC2016  # the backticks are literal text in the reasons
 if [[ "$CDP_HIT" == git ]]; then
   echo 'BLOCKED: drop the leading `cd <dir>`; give each git call `-C <abs path of its repo>` (a git call that already has -C needs no cd) and use absolute paths for everything else; for a multi-line commit message, pass it on stdin with `git -C <abs path> commit -F - --cleanup=verbatim` and a quoted heredoc, not a message file.' >&2
 else

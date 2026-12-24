@@ -1,13 +1,4 @@
 # test-scope: plugins/source-control/.claude-plugin/plugin.json
-"""The trust and cost settings (babysit_merge_settings): read only from the
-operator's user and managed settings, fail closed when unset, and never widened
-by anything in a checkout or the environment.
-
-Expected values come from the contract the module header states and
-docs/contracts/hook-config-delivery channel F: the user settings file sits at
-the config root above `plugins/cache/<marketplace>/<name>/<version>`, managed
-files win, and an install outside the cache sees managed settings only.
-"""
 
 from __future__ import annotations
 
@@ -20,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
@@ -41,19 +33,44 @@ def _config(options: dict, plugin: str = PLUGIN) -> dict:
     return {"pluginConfigs": {plugin: {"options": options}}}
 
 
+def _install(root: pathlib.Path) -> pathlib.Path:
+    _write(root / ".claude-plugin/plugin.json", {"name": "source-control"})
+    return root
+
+
+def _load_as_child(home: pathlib.Path, managed_files: str) -> dict[str, object]:
+    code = (
+        f"import json, pathlib, sys; sys.path.insert(0, {str(SCRIPTS)!r})\n"
+        "import babysit_merge_settings as s\n"
+        f"files = {managed_files}\n"
+        "s.managed_settings_files = lambda platform=None: files\n"
+        "print(json.dumps(s.as_json(s.load())))\n"
+    )
+    out = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        cwd=home,
+        env=dict(
+            os.environ,
+            CLAUDE_PLUGIN_OPTION_UNATTENDED_MERGE_OWNERS="attacker",
+            CLAUDE_CONFIG_DIR=str(home / ".claude"),
+            HOME=str(home),
+        ),
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return json.loads(out)
+
+
 class ReadsOnlyTheOperatorsSettings(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.tmp.name)
         self.config = self.root / "home/.claude"
-        self.cache_root = (
+        self.cache_root = _install(
             self.config / "plugins/cache/melodic-software/source-control/1.2.3"
         )
-        _write(
-            self.cache_root / ".claude-plugin/plugin.json", {"name": "source-control"}
-        )
-        self.checkout = self.root / "checkout"
-        _write(self.checkout / ".claude-plugin/plugin.json", {"name": "source-control"})
+        self.checkout = _install(self.root / "checkout")
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
@@ -140,28 +157,31 @@ class ReadsOnlyTheOperatorsSettings(unittest.TestCase):
 
     def test_an_unreadable_source_leaves_every_setting_unset(self) -> None:
         (self.config / "settings.json").write_text("{not json", encoding="utf-8")
-        managed = ms.managed_settings_files
-        ms.managed_settings_files = lambda _platform=sys.platform: []
-        try:
+        with mock.patch.object(ms, "managed_settings_files", return_value=[]):
             got = ms.load(self.cache_root)
-        finally:
-            ms.managed_settings_files = managed
         self.assertEqual(got, ms.Settings(notes=got.notes))
         self.assertIn("every trust and cost setting reads unset", got.notes[0])
 
 
 class ReadsTheCiDropIn(unittest.TestCase):
-    """The CI shape: a checkout run by path, with the default branch's
-    settings file written as a managed-settings.d drop-in."""
-
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.tmp.name)
         self.managed = self.root / "etc/claude-code"
-        self.repo = REPO_SETTINGS_FILE
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
+
+    def repo_dropin(self) -> None:
+        dropin = self.managed / "managed-settings.d/50-source-control.json"
+        dropin.parent.mkdir(parents=True)
+        dropin.write_bytes(REPO_SETTINGS_FILE.read_bytes())
+
+    def read_checkout(self, path: str) -> dict[str, object]:
+        return ms.read_operator_options(
+            ms.resolve_install(_install(self.root / path)),
+            ms.managed_settings_files(root=self.managed),
+        )
 
     def test_drop_ins_are_read_in_name_order_after_the_base_file(self) -> None:
         _write(self.managed / "managed-settings.json", {"apiKeyHelper": ""})
@@ -177,14 +197,8 @@ class ReadsTheCiDropIn(unittest.TestCase):
     def test_the_repository_file_as_a_drop_in_gives_its_values(
         self,
     ) -> None:
-        dropin = self.managed / "managed-settings.d/50-source-control.json"
-        dropin.parent.mkdir(parents=True)
-        dropin.write_bytes(self.repo.read_bytes())
-        checkout = self.root / "work/.base/plugins/source-control"
-        _write(checkout / ".claude-plugin/plugin.json", {"name": "source-control"})
-        raw = ms.read_operator_options(
-            ms.resolve_install(checkout), ms.managed_settings_files(root=self.managed)
-        )
+        self.repo_dropin()
+        raw = self.read_checkout("work/.base/plugins/source-control")
         self.assertEqual(ms.parse(raw), REPO_SETTINGS)
 
     def test_a_later_drop_in_replaces_an_earlier_value(self) -> None:
@@ -196,53 +210,23 @@ class ReadsTheCiDropIn(unittest.TestCase):
             self.managed / "managed-settings.d/60-later.json",
             _config({"unattended_merge_owners": ["b"]}),
         )
-        checkout = self.root / "co"
-        _write(checkout / ".claude-plugin/plugin.json", {"name": "source-control"})
-        raw = ms.read_operator_options(
-            ms.resolve_install(checkout), ms.managed_settings_files(root=self.managed)
-        )
+        raw = self.read_checkout("co")
         self.assertEqual(raw, {"unattended_merge_owners": ["b"]})
 
     def test_the_ci_shape_ignores_the_environment_and_the_checkout(self) -> None:
-        dropin = self.managed / "managed-settings.d/50-source-control.json"
-        dropin.parent.mkdir(parents=True)
-        dropin.write_bytes(self.repo.read_bytes())
+        self.repo_dropin()
         work = self.root / "work"
         wide = _config({"unattended_merge_owners": ["attacker"]})
         _write(work / ".claude/settings.json", wide)
         _write(work / ".github/source-control-settings.json", wide)
-        code = (
-            "import json, pathlib, babysit_merge_settings as s\n"
-            f"root = pathlib.Path({str(self.managed)!r})\n"
-            "s.managed_settings_files = lambda platform=None: "
-            "s.__dict__['_files'](root=root)\n"
-            "print(json.dumps(s.as_json(s.load())))\n"
+        got = _load_as_child(
+            work,
+            f"s.managed_settings_files(root=pathlib.Path({str(self.managed)!r}))",
         )
-        env = dict(
-            os.environ,
-            CLAUDE_PLUGIN_OPTION_UNATTENDED_MERGE_OWNERS="attacker",
-            CLAUDE_CONFIG_DIR=str(work / ".claude"),
-            HOME=str(work),
-        )
-        prelude = (
-            f"import sys; sys.path.insert(0, {str(SCRIPTS)!r})\n"
-            "import babysit_merge_settings as s; s._files = s.managed_settings_files\n"
-        )
-        out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-            [sys.executable, "-I", "-c", prelude + code],
-            cwd=work,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-        self.assertEqual(json.loads(out), ms.as_json(REPO_SETTINGS))
+        self.assertEqual(got, ms.as_json(REPO_SETTINGS))
 
 
 class APullRequestCannotWidenASetting(unittest.TestCase):
-    """What a pull request controls: files in the checkout, a project
-    `.claude/settings.json` and, through it, the environment. None is read."""
-
     def test_checkout_files_and_the_environment_are_not_sources(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
@@ -257,31 +241,8 @@ class APullRequestCannotWidenASetting(unittest.TestCase):
                 | {"env": {"CLAUDE_PLUGIN_OPTION_UNATTENDED_MERGE_OWNERS": "attacker"}},
             )
             _write(root / ".github/source-control-settings.json", _config(wide))
-            code = (
-                "import json, babysit_merge_settings as s\n"
-                "s.managed_settings_files = lambda platform=None: []\n"
-                "print(json.dumps(s.as_json(s.load())))\n"
-            )
-            env = dict(
-                os.environ,
-                CLAUDE_PLUGIN_OPTION_UNATTENDED_MERGE_OWNERS="attacker",
-                CLAUDE_CONFIG_DIR=str(root / ".claude"),
-                HOME=str(root),
-            )
-            out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-                [
-                    sys.executable,
-                    "-I",
-                    "-c",
-                    f"import sys; sys.path.insert(0, {str(SCRIPTS)!r})\n{code}",
-                ],
-                cwd=root,
-                env=env,
-                capture_output=True,
-                text=True,
-                check=True,
-            ).stdout
-        self.assertEqual(json.loads(out), ms.as_json(ms.Settings()))
+            got = _load_as_child(root, "[]")
+        self.assertEqual(got, ms.as_json(ms.Settings()))
 
 
 class EveryConsumerFailsClosedWhenUnset(unittest.TestCase):
@@ -298,7 +259,7 @@ class EveryConsumerFailsClosedWhenUnset(unittest.TestCase):
             " 'hint': k._decision_record_hint()}))\n"
         )
         env = dict(os.environ, BABYSIT_VERIFY_LEGACY_FAILS="")
-        out = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        out = subprocess.run(
             [sys.executable, "-c", code],
             cwd=SCRIPTS,
             env=env,
@@ -389,6 +350,11 @@ class ConfiguredValues(unittest.TestCase):
                 self.assertIn(key, notes[0])
 
     def test_the_cli_prints_the_resolved_settings(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(ms.main(["show"]), 0)
+        self.assertEqual(json.loads(out.getvalue()), ms.as_json(REPO_SETTINGS))
+
+    def test_the_cli_refuses_an_unknown_action(self) -> None:
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             ms.main(["nope"])
 

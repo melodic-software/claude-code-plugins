@@ -74,7 +74,11 @@ fi
 CHECK_DIR="${PREFLIGHT_FIXTURE_DIR:-$PWD}"
 repo_root="$(git -C "$CHECK_DIR" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
 proj_src="${project_root:-$CHECK_DIR}"
-proj_toplevel="$(git -C "$proj_src" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+if [[ "$proj_src" == "$CHECK_DIR" ]]; then
+  proj_toplevel="$repo_root"
+else
+  proj_toplevel="$(git -C "$proj_src" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+fi
 proj_base="${proj_toplevel:-$proj_src}"
 user_settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
 main_gitdir="$(git -C "$proj_src" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | tr -d '\r')"
@@ -85,7 +89,7 @@ norm_path() {
   if [[ -n "$home" ]]; then
     home="${home%/}"
     home="${home%\\}"
-    # shellcheck disable=SC2088  # the literal ~ arms are patterns being matched, not paths to expand
+    # shellcheck disable=SC2088  # false-positive: the literal ~ arms are patterns being matched, not paths to expand
     case "$p" in
       "~") p="$home" ;;
       "~/"* | "~\\"*) p="$home/${p:2}" ;;
@@ -110,7 +114,7 @@ norm_path() {
   NORM_OUT="$p"
 }
 
-is_main_worktree() {
+accept_main_worktree() {
   local cand="$1" facts top cdir gdir want
   [[ -n "$cand" && -d "$cand" ]] || return 1
   facts="$(git -C "$cand" rev-parse --path-format=absolute \
@@ -125,13 +129,7 @@ is_main_worktree() {
   [[ "$NORM_OUT" == "$main_gitdir_n" ]] || return 1
   norm_path "$gdir"
   [[ "$NORM_OUT" == "$main_gitdir_n" ]] || return 1
-  MAIN_TOP="$top"
-  return 0
-}
-
-accept_main_worktree() {
-  is_main_worktree "$1" || return 1
-  main_root="$MAIN_TOP"
+  main_root="$top"
   main_state="verified"
 }
 
@@ -193,7 +191,7 @@ detect_layout() {
   layout_reason=""
   [[ "$main_state" == "verified" ]] || return 0
   local uname_s="${PREFLIGHT_UNAME-$(uname -s 2>/dev/null)}" home="${HOME:-${USERPROFILE:-}}"
-  local cur_uid tag entry owner root_n home_n root_p home_p
+  local cur_uid tag entry owner home_n root_p home_p
   [[ -n "$uname_s" ]] || layout_reason="the platform (uname -s) is unreadable"
   case "$uname_s" in
     MINGW* | MSYS* | CYGWIN*)
@@ -204,13 +202,11 @@ detect_layout() {
     *) ;;
   esac
   if [[ -n "$home" ]]; then
-    norm_path "$main_root"
-    root_n="$NORM_OUT"
     norm_path "$home"
     home_n="$NORM_OUT"
     root_p="$(cd -P -- "$main_root" 2>/dev/null && pwd -P)"
     home_p="$(cd -P -- "$home" 2>/dev/null && pwd -P)"
-    if [[ "$root_n" == "$home_n" || (-n "$root_p" && "$root_p" == "$home_p") ]]; then
+    if [[ "$main_root_n" == "$home_n" || (-n "$root_p" && "$root_p" == "$home_p") ]]; then
       layout_causes="repository root is the home directory"
     fi
   else
@@ -255,24 +251,38 @@ detect_layout() {
 
 detect_layout
 
-read_array() {
-  local file="$1" path="$2" json
+read_settings() {
+  local file="$1" json
   [[ -f "$file" ]] || return 0
   json="$(tr -d '\r' <"$file")" || return 0
   jq -e . <<<"$json" >/dev/null 2>&1 || return 0
+  printf '%s\n' "$json"
+}
+
+USER_JSON="$(read_settings "$user_settings")"
+PROJECT_JSON="$(read_settings "$proj_base/.claude/settings.json")"
+PROJECT_LOCAL_JSON="$(read_settings "$proj_base/.claude/settings.local.json")"
+MAIN_LOCAL_JSON=""
+if [[ "$main_state" == "verified" && -z "$main_is_proj_base" ]]; then
+  MAIN_LOCAL_JSON="$(read_settings "$main_root/.claude/settings.local.json")"
+fi
+
+read_array() {
+  local json="$1" path="$2"
+  [[ -n "$json" ]] || return 0
   jq -r "$path // [] | .[]" <<<"$json" 2>/dev/null | tr -d '\r'
 }
 
 collect() {
   local path="$1" local_mode="$2" kind="${3:-}" main_shared=""
   [[ "$layout" == "shared" || "$kind" == "deny" ]] && main_shared="yes"
-  read_array "$user_settings" "$path"
-  read_array "$proj_base/.claude/settings.json" "$path"
-  if [[ "$main_state" == "verified" && -z "$main_is_proj_base" && -n "$main_shared" ]]; then
-    read_array "$main_root/.claude/settings.local.json" "$path"
+  read_array "$USER_JSON" "$path"
+  read_array "$PROJECT_JSON" "$path"
+  if [[ -n "$main_shared" ]]; then
+    read_array "$MAIN_LOCAL_JSON" "$path"
   fi
   if [[ "$local_mode" == "with-local" || (-n "$main_is_proj_base" && -n "$main_shared") ]]; then
-    read_array "$proj_base/.claude/settings.local.json" "$path"
+    read_array "$PROJECT_LOCAL_JSON" "$path"
   fi
 }
 
@@ -357,7 +367,7 @@ for verb in "git add" "git commit" "gh pr create" "gh issue comment"; do
     emit_gap "(b) '$verb' has only a bare-exact allow rule: it covers argumentless invocations but not argument-carrying ones (the work lane's \`$verb …\`). Grant the open glob (\`$verb *\`) operator-side. See reference/permission-preflight.md."
     continue
   fi
-  emit_gap "(b) no Bash()/PowerShell() allow rule covers '$verb'. Apply the fleet permission floor operator-side (standards components/claude-permissions, composed into settings via dotfiles#233) — never a plugin self-grant. See reference/permission-preflight.md."
+  emit_gap "(b) no Bash()/PowerShell() allow rule covers '$verb'. Add one operator-side, in the permission floor that permission_floor_source names or else in your own settings, never as a plugin self-grant. See reference/permission-preflight.md."
 done
 
 if [[ -n "$worktree_root" ]]; then

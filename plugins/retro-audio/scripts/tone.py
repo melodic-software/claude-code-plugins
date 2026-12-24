@@ -16,7 +16,7 @@ def oscillate(wave, phase, duty):
 
 def envelope(time, attack, sustain, decay):
     if time < attack:
-        return 0.0 if attack <= 0 else time / attack
+        return time / attack
     if time < attack + sustain:
         return 1.0
     release = time - attack - sustain

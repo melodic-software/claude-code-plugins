@@ -18,7 +18,7 @@ jobs:
     concurrency:
       group: on-review-signal-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: false
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 2
     cache-mode: none
     permissions: {}

@@ -1,5 +1,5 @@
 ---
-description: "Sequence diagram of one C# entry point, each hop citing a tracked call site (interface, service-locator, reflection hop unresolved; stops at Publish/Send). Use for 'map flow', 'sequence diagram', 'trace this request', walk me through what happens, or dynamic diagram. Not for messages (/architecture:map-events), repos (/architecture:map-landscape)."
+description: "Sequence diagram of one C# entry point, each hop citing a tracked call site (interface, service-locator, reflection hop unresolved; stops at Publish/Send). Use for 'map flow', 'sequence diagram', 'trace this request', walk me through what happens, or dynamic diagram. Not for repos (/architecture:map-landscape) or who consumes a message."
 argument-hint: "<entry point> [--depth N] [--out <dir>]"
 user-invocable: true
 disable-model-invocation: false
@@ -116,7 +116,8 @@ it, before the caller's next call. An access modifier marks a declaration only a
 the start of the line, so `_internalService.Run(x)` and `publicUrl = Build(x)` are calls.
 
 `subject` is the github.com origin repository name when that remote resolves, otherwise the
-directory basename. The helper is inline in `collect-flow.sh`.
+directory basename. The helper is `github_repo_name` in
+`${CLAUDE_PLUGIN_ROOT}/lib/github-remote.sh`.
 
 ## Render
 
@@ -128,7 +129,7 @@ directory basename. The helper is inline in `collect-flow.sh`.
 Write `flow.json` first, then render from it. The script writes `flow.md`: a `sequenceDiagram`
 whose participants are architectural roles (transport, application, domain, infrastructure, or the
 directory name), not every class. Asynchronous hops use `-->>`, synchronous hops `->>`. A handoff
-names `/architecture:map-events`.
+is labeled `handoff`.
 
 Consecutive hops that share a role pair, sync, resolution, mechanism, and handoff collapse to one
 arrow; the artifact says how many collapsed, and the table keeps every cited call.
@@ -184,8 +185,8 @@ option `${user_config.medium}`, or `""` when that reads empty or unsubstituted (
 - Bind an interface, a service locator, or reflection to an implementation, or bind any call by
   method name alone.
 - Import graphs, timing, or an exhaustive call graph of every class.
-- Message topology. A `Publish` or `Send` is a hand-off, not a consumer list; that is
-  `/architecture:map-events`.
+- Message topology. A `Publish` or `Send` is a hand-off, not a consumer list. To name the consumers,
+  search the tree for them and cite each one outside this record.
 - Read or add a dialect key.
 - Fetch anything, or edit a source file. The only writes are `flow.json` and `flow.md` under the
   resolved output directory.
@@ -194,7 +195,6 @@ option `${user_config.medium}`, or `""` when that reads empty or unsubstituted (
 
 ## Next
 
-- A hop leaves the process at Publish or Send: `/architecture:map-events`.
 - The trace settles a decision worth keeping: `/architecture:adr`.
 - The trace shows a hop or contract to redesign: `/planning:design integration`.
 

@@ -70,6 +70,7 @@
 (function () {
   var data = JSON.parse(document.getElementById('repo-sweep-data').textContent);
   var order = data.entries.slice();
+  var commentInput = document.getElementById('rv-comment-text');
   document.getElementById('title').textContent = 'repo-sweep plan: ' + data.playbook;
 
   document.addEventListener('click', function (event) {
@@ -113,8 +114,7 @@
 
   function updateLine() {
     var ids = order.filter(function (e) { return e.checked; }).map(function (e) { return e.id; });
-    var noteEl = document.getElementById('rv-comment-text');
-    var note = noteEl ? noteEl.value.trim() : '';
+    var note = commentInput.value.trim();
     var sel = 'repo-sweep-selection: ' + ids.join(',');
     document.getElementById('line').value = note ? sel + '\ncomment: ' + note : sel;
   }
@@ -201,8 +201,7 @@
     updateLine();
   }
 
-  var commentInput = document.getElementById('rv-comment-text');
-  if (commentInput) commentInput.addEventListener('input', updateLine);
+  commentInput.addEventListener('input', updateLine);
 
   document.getElementById('copy-btn').addEventListener('click', function () {
     updateLine();

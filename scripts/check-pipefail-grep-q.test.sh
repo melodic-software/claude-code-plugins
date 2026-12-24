@@ -277,7 +277,6 @@ cat <<DOC
 echo "$x" | grep -q foo
 DOC
 EOF
-# shellcheck disable=SC2016  # literal fixture source; nothing here should expand
 expect_clean "a quoted, tab-stripped heredoc body" < <(printf 'cat <<-%sDOC%s\n\techo "$x" | grep -q foo\n\tDOC\n' "'" "'")
 expect_clean "a here-string" <<'EOF'
 grep -q foo <<<"$x"
@@ -337,16 +336,10 @@ fi
 default_case() {
   local label="$1" want="$2" base="$3" repo out rc needle
   shift 3
-  fixture_tree::build repo --sut "$SCRIPT" --git || {
-    fail "$label: fixture build failed"
-    return
-  }
+  fixture_tree::build repo --sut "$SCRIPT" --git
   mkdir -p "$repo/plugins/p"
-  # shellcheck disable=SC2016  # literal fixture source; nothing here should expand
   printf '%s\n' 'grep -q x <<<"$v"' >"$repo/scripts/clean.sh"
-  # shellcheck disable=SC2016  # see above
   printf '%s\n' 'printf "%s\n" "$v" | grep -qxF x' >"$repo/plugins/p/bad.sh"
-  # shellcheck disable=SC2016  # see above
   printf '%s\n' 'grep -qxF x <<<"$v"' >"$repo/plugins/p/fixed.sh"
   [[ -z "$base" ]] || printf '%s\n' "$base" >"$repo/scripts/pipefail-grep-q-baseline.txt"
   rc=0
@@ -372,7 +365,6 @@ default_case "a baseline entry whose file is gone is stale" 1 $'plugins/p/bad.sh
   "STALE BASELINE: " "'plugins/p/gone.sh'"
 
 mkdir -p "$WORK/eq"
-# shellcheck disable=SC2016  # literal fixture source; nothing here should expand
 printf '%s\n' 'echo "$x" | grep -q foo' >"$WORK/eq/a=b.sh"
 RC=0
 (cd "$WORK/eq" && bash "$SCRIPT" a=b.sh >"$WORK/out" 2>"$WORK/err") || RC=$?

@@ -72,19 +72,6 @@ function outsideStyleRules(css, at) {
   return open.every((prelude) => GROUPING_RULE.test(prelude));
 }
 
-/**
- * Whether style text fetches a resource or runs code. A `data:` URL passes in
- * two positions only: the logo slot, a `.rv-logo` rule at the top level or
- * inside `@media`, `@supports` or `@layer` whose one declaration is
- * `background-image`, as a base64 PNG or JPEG; and an `@font-face` block, as
- * a base64 WOFF2, WOFF, TTF or OTF font. Every other `url(`, `@import`,
- * `expression(` or backslash escape is refused, inside a comment too, and so
- * is every function that takes a URL as a plain string: `image-set(` (and
- * `-webkit-image-set(`), `image(` and `src(`.
- *
- * @param {string} css the body of a style element
- * @returns {boolean}
- */
 export function styleRefused(css) {
   const comments = css.match(CSS_COMMENT) ?? [];
   const bare = css.replace(CSS_COMMENT, " ");
@@ -94,14 +81,6 @@ export function styleRefused(css) {
   return REFUSED_CSS.test(rest) || comments.some((comment) => REFUSED_CSS.test(comment));
 }
 
-/**
- * Escape for HTML text and for a quoted attribute. Ampersand is replaced
- * first so an existing entity is not double-decoded. Null and undefined
- * become the empty string. The same input always produces the same output.
- *
- * @param {unknown} value
- * @returns {string}
- */
 export function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -111,22 +90,10 @@ export function escapeHtml(value) {
     .replaceAll("'", "&#x27;");
 }
 
-/**
- * @param {string} html page bytes before the marker is inserted
- * @returns {string}
- */
 export function pageDigest(html) {
   return createHash("sha256").update(html, "utf8").digest("hex");
 }
 
-/**
- * Insert the generator marker immediately after the first `<head>`. The digest
- * covers the page before insertion, so stripping that one comment restores the
- * digested bytes.
- *
- * @param {string} html
- * @returns {string}
- */
 export function stampPage(html) {
   const marker = `${MARKER_PREFIX}${pageDigest(html)}${MARKER_SUFFIX}`;
   const token = "<head>";
@@ -138,10 +105,6 @@ export function stampPage(html) {
   return html.slice(0, cut) + marker + html.slice(cut);
 }
 
-/**
- * @param {string} raw attribute source inside a tag, excluding the tag name
- * @returns {{ name: string, value: string }[]}
- */
 function parseAttributes(raw) {
   const re =
     /([^\s"'>=/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
@@ -215,14 +178,6 @@ function advanceMarkupToken(html, lt) {
   return skipHtmlTag(html, lt);
 }
 
-/**
- * Strip comments, doctype, safe style blocks, and well-formed tags in a single linear pass
- * without unicode case-folding index shifts. Unclosed or nested `<` tokens stay in the output
- * so callers fail closed on `raw-lt`.
- *
- * @param {string} html
- * @returns {string}
- */
 export function stripValidatedMarkup(html) {
   const parts = [];
   let cursor = 0;
@@ -255,10 +210,6 @@ function scanTagAttributes(attrSource, failures) {
   }
 }
 
-/**
- * @param {string} html
- * @param {string[]} failures
- */
 function scanStructure(html, failures) {
   for (const match of html.matchAll(/<\/?([A-Za-z][A-Za-z0-9]*)\b([^>]*)>/g)) {
     const name = match[1].toLowerCase();
@@ -286,27 +237,18 @@ function scanStructure(html, failures) {
   }
 }
 
-/**
- * A page with no marker, or edited after it was stamped, fails on the marker.
- * The digest can be recomputed by anyone, so a page carrying a valid marker is
- * judged by the structural scan alone: hostile tags, attributes, unescaped
- * text or resource-loading CSS fail however the page was stamped.
- *
- * @param {string} html
- * @returns {{ ok: boolean, failures: string[] }}
- */
 export function validateRenderedPage(html) {
   const failures = [];
   const markerPattern = /<!-- rv-gen:escape-helper-v1 sha256:([0-9a-f]{64}) -->/g;
   const markers = html.match(markerPattern) ?? [];
-  if (markers.length !== 1) {
-    failures.push("marker");
-  } else {
+  if (markers.length === 1) {
     const digest = markers[0].slice(MARKER_PREFIX.length, MARKER_PREFIX.length + 64);
     const stripped = html.replace(markers[0], "");
     if (pageDigest(stripped) !== digest) {
       failures.push("marker-digest");
     }
+  } else {
+    failures.push("marker");
   }
   scanStructure(html, failures);
   return { ok: failures.length === 0, failures };

@@ -1,12 +1,11 @@
 #!/bin/sh
-# POSIX sh until check-lib.sh, sourced first, has it running under bash.
 # shellcheck shell=bash
 case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
 lib="$here/check-lib.sh"
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
 # shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
@@ -41,7 +40,7 @@ while IFS= read -r -d '' f; do
 done < <(checks_files)
 ((${#candidates[@]})) || exit 0
 
-# shellcheck disable=SC2086 # the config names split on spaces
+# shellcheck disable=SC2086 # false-positive: each config name is its own argument
 checks_refuse_config_drift $RT_DRIFT_CONFIGS -- "${candidates[@]}" || exit 1
 rt_group lint "$PWD" "${candidates[@]}"
 [[ "$CHECKS_MODE" == pre-commit ]] && mf_trust_notices
@@ -59,144 +58,31 @@ for ((i = 0; i < RT_GN; i++)); do
   esac
 done
 
-US=$'\x1f'
-RS=$'\x1e'
-mf_yes="$US" mf_no="$US"
-mf_nm_ok() {
-  local nm=node_modules
-  [[ "$1" == . ]] || nm="$1/node_modules"
-  [[ "$mf_yes" == *"$US$1$US"* ]] && return 0
-  [[ "$mf_no" == *"$US$1$US"* ]] && return 1
-  if [[ -d "$nm" && ! -L "$nm" && -z "$(git ls-files -- ":(literal)$nm" 2>/dev/null)" ]] &&
-    git check-ignore -q "$nm/.cache" 2>/dev/null; then
-    mf_yes+="$1$US"
-    return 0
+mf_mkdir() { mkdir -p "$1"; }
+mf_symlink() { ln -s "$1" "$2"; }
+mf_copy() {
+  if [[ "$CHECKS_MODE" == pre-commit ]]; then
+    git show ":$1" >"$2" 2>/dev/null
+  else
+    cat -- "$1" >"$2"
   fi
-  mf_no+="$1$US"
-  return 1
 }
-mf_base() {
-  local d
-  md_config_state "$1" .
-  d="${MD_NEAREST%/*}"
-  [[ "$d" == "$MD_NEAREST" ]] && d=.
-  d="${d#./}"
-  while :; do
-    MF_BASE="$d"
-    mf_nm_ok "$d" && return 0
-    [[ "$d" == . ]] && break
-    if [[ "$d" == */* ]]; then d="${d%/*}"; else d=.; fi
-  done
-  MF_BASE=""
-}
-proot="$(pwd -P)"
-mf_bases=() spines=() checks=() mirrors=() made=() mf_status=0
-trap 'mf_status=$?; for m in ${made[@]+"${made[@]}"}; do rm -rf -- "${m:?}"; done; checks_finish "$mf_status" || exit 1' EXIT
-gcopies=()
+
+mf_status=0
+trap 'mf_status=$?; for m in ${mf_made[@]+"${mf_made[@]}"}; do rm -rf -- "${m:?}"; done; checks_finish "$mf_status" || exit 1' EXIT
 for ((i = 0; i < RT_GN; i++)); do
-  gcopies[i]=""
   ((runs[i])) || continue
   rt_use "$i"
   for f in "${RT_FILES[@]}"; do
     [[ -L "$f" ]] && continue
     [[ -f "$f" ]] || checks_staged_gone "$f" || continue
-    mf_base "$f"
-    for ((k = 0; k < ${#mf_bases[@]}; k++)); do
-      [[ "${mf_bases[k]}" == "$MF_BASE" ]] && break
-    done
-    if ((k == ${#mf_bases[@]})); then
-      mf_bases[k]="$MF_BASE" spines[k]="$US.$US" checks[k]="$US"
-      mirrors[k]="$CHECKS_TMP/mirror$k"
-      if [[ -n "$MF_BASE" ]] && cache="$MF_BASE/node_modules/.cache/markdown-format" && cache="${cache#./}" &&
-        mkdir -p "$cache" 2>/dev/null && m="$(mktemp -d "$PWD/$cache/lint.XXXXXX" 2>/dev/null)"; then
-        made+=("$m")
-        mirrors[k]="$m"
-      fi
-    fi
-    checks[k]+="$f$US"
-    gcopies[i]+="$k$RS$f$US"
-    d="$f"
-    while [[ "$d" == */* ]]; do
-      d="${d%/*}"
-      [[ "${spines[k]}" == *"$US$d$US"* ]] || spines[k]+="$d$US"
-    done
+    mf_mirror_add "$i" "$f" lint
   done
 done
-mf_link() {
-  local r="${1#./}"
-  [[ -e "$mirror/$r" || -L "$mirror/$r" || "$checked" == *"$US$r$US"* ]] && return 0
-  case "$r" in *.md | *.mdc | *.markdown) return 0 ;; *) ;; esac
-  [[ "$r" == */* ]] && mkdir -p "$mirror/${r%/*}"
-  ln -s "$PWD/$r" "$mirror/$r"
-}
-for ((k = 0; k < ${#mf_bases[@]}; k++)); do
-  mirror="${mirrors[k]}" spine="${spines[k]}" checked="${checks[k]}"
-  configs=()
-  rest="${spine#"$US"}"
-  while [[ -n "$rest" ]]; do
-    d="${rest%%"$US"*}"
-    rest="${rest#*"$US"}"
-    mkdir -p "$mirror/$d"
-    mf_nm_ok "$d" && mf_link "$d/node_modules"
-    for name in $RT_DRIFT_CONFIGS .gitignore; do
-      [[ -f "$d/$name" ]] || continue
-      mf_link "$d/$name"
-      [[ "$name" == .gitignore ]] || configs+=("$d/$name")
-    done
-  done
-  if ((${#configs[@]})); then
-    MD_MODULES=() MD_TRUST_BLOCK=""
-    MD_LINK_ONLY=1 md_collect_modules "$proot" "${configs[@]}" || :
-    for m in ${MD_MODULES[@]+"${MD_MODULES[@]}"}; do
-      mf_link "${m#"$proot"/}"
-    done
-  fi
-  rest="${checked#"$US"}"
-  while [[ -n "$rest" ]]; do
-    f="${rest%%"$US"*}"
-    rest="${rest#*"$US"}"
-    if [[ "$CHECKS_MODE" == pre-commit ]]; then
-      git show ":$f" >"$mirror/$f" 2>/dev/null
-    else
-      cat -- "$f" >"$mirror/$f"
-    fi
-  done
-done
-
-out="$CHECKS_TMP/markdownlint"
-: >"$out"
-rc=0
-for ((k = 0; k < ${#mf_bases[@]}; k++)); do
-  for ((i = 0; i < RT_GN; i++)); do
-    copies=()
-    rest="${gcopies[i]:-}"
-    while [[ -n "$rest" ]]; do
-      e="${rest%%"$US"*}"
-      rest="${rest#*"$US"}"
-      [[ "${e%%"$RS"*}" == "$k" ]] && copies+=("${mirrors[k]}/${e#*"$RS"}")
-    done
-    ((${#copies[@]})) || continue
-    rt_use "$i"
-    RT_DIR="${mirrors[k]}"
-    rt_run "${copies[@]}" >>"$out" 2>&1
-    one=$?
-    ((one > rc)) && rc=$one
-  done
-done
-
-if ((rc > 1)); then
-  printf 'markdown-format: markdownlint-cli2 failed:\n' >&2
-  cat "$out" >&2
-  exit 1
-fi
+mf_mirror_fill
 
 contract="$CHECKS_TMP/contract"
-mf_findings <"$out" >"$contract" || exit 1
-if ((rc != 0)) && [[ ! -s "$contract" ]]; then
-  printf 'markdown-format: markdownlint-cli2 exited %s and reported no <path>:<line> finding, so the change was not checked:\n' "$rc" >&2
-  cat "$out" >&2
-  exit 1
-fi
+mf_mirror_run "$contract" || exit 1
 if [[ -s "$contract" ]]; then
   checks_changed_lines
   checks_filter_findings <"$contract" >"$CHECKS_TMP/blocking"

@@ -1,17 +1,8 @@
 # GENERATED from lib/transcript_values.py by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-"""Values every transcript reader shares: entrypoint classes, timestamps, version order, and census helpers.
-
-- `AUTOMATED_ENTRYPOINTS`: the `entrypoint` values of headless and Agent SDK runs;
-  `UNKNOWN_ENTRYPOINT` stands in for a session that records none.
-- `epoch(value)` is an ISO-8601 timestamp as epoch seconds, a naive one read as UTC; None when not one.
-- `version_key(version)` orders Claude Code version strings numerically.
-
-Callers put this directory on `sys.path` and `import transcript_values`. Stdlib only; Python 3.10+.
-"""
-
 from __future__ import annotations
 
+import functools
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -88,8 +79,6 @@ def _is_tool_result(content: object) -> bool:
 
 
 class _DispatchScan:
-    """Per-subagent dispatch turn counts and stop/resume signals for `subagents.dispatches`."""
-
     def __init__(self, agent_type: str | None) -> None:
         self.agent_type = agent_type
         self.first_ts: object = None
@@ -166,6 +155,7 @@ def _relpath(path: str, cwd: str | None) -> str:
     return path
 
 
+@functools.lru_cache(maxsize=4096)
 def _norm_key(key: str, parent: str) -> str:
     return (
         "<*>"

@@ -92,7 +92,6 @@ fi
 
 ed_doc=$(hook::emit_document '{"a":1}')
 ed_seen=$(
-  # shellcheck disable=SC2329  # subshell-local override invoked by hook::emit_channels
   hook::emit_document() { printf '<%s>' "$1"; }
   hook::emit_channels PostToolUse "c1" ""
   hook::emit_channels PostToolUse "" "s2"

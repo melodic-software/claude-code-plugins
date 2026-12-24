@@ -33,6 +33,11 @@ die() {
   exit 2
 }
 
+here="$(dirname "${BASH_SOURCE[0]}")"
+for program in lib/fence.awk blast-radius.awk; do
+  [[ -r "$here/$program" ]] || die "cannot read $here/$program; reinstall the planning plugin"
+done
+
 plan=""
 ledger=""
 ledger_named=0
@@ -63,7 +68,6 @@ done
 [[ -f "$plan" ]] || die "not a file: $plan"
 [[ -r "$plan" ]] || die "not readable: $plan"
 
-here="$(dirname "${BASH_SOURCE[0]}")"
 outcome_sh="$here/check-plan-outcome.sh"
 questions_sh="$here/check-open-questions.sh"
 
@@ -111,44 +115,17 @@ case $? in
 esac
 
 review="$(
-  tr -d '\r' <"$plan" | awk '
-    function take(line) {
-      if (level == "" && match(line, /(LOW|MEDIUM|HIGH|CRITICAL)/)) level = substr(line, RSTART, RLENGTH)
-    }
-    match($0, /^[ \t]*(```+|~~~+)/) {
-      fence = substr($0, RSTART, RLENGTH)
-      sub(/^[ \t]*/, "", fence)
-      bare = (substr($0, RSTART + RLENGTH) ~ /^[ \t]*$/)
-      if (!in_fence) { in_fence = 1; fence_ch = substr(fence, 1, 1); fence_len = length(fence); next }
-      if (substr(fence, 1, 1) == fence_ch && length(fence) >= fence_len && bare) in_fence = 0
-      next
-    }
-    in_fence { next }
-    tolower($0) ~ /^[ \t>*_-]*reviewer[*_]*:[*_ \t]*skipped/ { skipped = 1 }
-    /^#+[ \t]/ {
-      window = 0
-      if (tolower($0) ~ /blast[- ]radius/) { take($0); window = 4 }
-      next
-    }
-    tolower($0) ~ /^[ \t*_-]*blast[- ]radius[ \t*_]*:/ { take($0); window = 1; next }
-    window > 0 && /[^ \t]/ { take($0); window-- }
-    END { printf "%s %d\n", (level == "" ? "none" : level), skipped }
-  '
+  tr -d '\r' <"$plan" | awk -f "$here/lib/fence.awk" -f "$here/blast-radius.awk"
 )"
 level="${review% *}"
 skipped="${review#* }"
 reviewer=not-skipped
 [[ "$skipped" -eq 1 ]] && reviewer=skipped
-case "$level" in
-  MEDIUM | HIGH | CRITICAL)
-    if [[ "$skipped" -eq 1 ]]; then
-      report review fail "blast=$level reviewer=skipped (a MEDIUM or higher plan needs the plan review; run it and record 'Reviewer: ran')"
-    else
-      report review pass "blast=$level reviewer=$reviewer"
-    fi
-    ;;
-  *) report review pass "blast=$level reviewer=$reviewer" ;;
-esac
+if [[ "$skipped" -eq 1 && "$level" =~ ^(MEDIUM|HIGH|CRITICAL)$ ]]; then
+  report review fail "blast=$level reviewer=skipped (a MEDIUM or higher plan needs the plan review; run it and record 'Reviewer: ran')"
+else
+  report review pass "blast=$level reviewer=$reviewer"
+fi
 
 if [[ -z "$failing" ]]; then
   echo "ready=yes"

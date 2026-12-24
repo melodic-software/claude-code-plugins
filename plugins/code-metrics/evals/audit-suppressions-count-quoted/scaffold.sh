@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # $FLAGS is fixture text written into publish.sh, never expanded here
 set -euo pipefail
 git init -q
 printf '%s\n' \

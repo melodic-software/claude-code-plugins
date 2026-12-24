@@ -1,44 +1,17 @@
-/**
- * Generate manifest.json per lesson with frame classification and transcript pairing.
- *
- * Reads dedup-report.json and course.json, classifies each frame, pairs with
- * nearest transcript segment by timestamp, and writes manifest.json per lesson.
- *
- * Usage:
- *   node generate-manifests.js --course-dir <path>
- *
- * Manifest schema (course-agnostic):
- *   - file: frame filename
- *   - timestamp: estimated video timestamp in seconds
- *   - timestampEstimated: true if linearly interpolated (scene frames),
- *     false if derived from extraction interval (interval frames at 1/15 fps)
- *   - type: classification (code/slide/talking-head)
- *   - description: one-line description (null until visual analysis)
- *   - transcriptContext: nearest transcript segment text
- *   - keep: boolean — true for unique valuable content
- *
- * Classification rules:
- *   - Scene-detected frames → "code" (all keep)
- *   - Interval frames flagged as duplicate → keep only LAST in each consecutive run
- *     (progressive bullet build-up = later frames have more content)
- *   - Interval frames with high dup rate and all interval → "talking-head" (discard)
- *   - Remaining interval frames → "slide"
- *
- * Output: screenshots/manifest.json per lesson directory
- */
-
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { readFrameTimes } from "@melodic/video-digestion/frames/scene-detect";
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 
 import {
   formatLessonLabel,
-  lessonDirName,
+  lessonDirOf,
   loadCourseDir,
   parseCliArgs,
   parseDuration,
   resolveLogLevel,
+  writeJson,
 } from "./utils.js";
 
 const args = parseCliArgs({
@@ -70,11 +43,11 @@ function nearestSegment(segments, targetTimestamp) {
  * @property {string} type
  * @property {string|null} description
  * @property {boolean} keep
- * @property {string} [transcriptContext] - nearest transcript text, paired in a later pass
+ * @property {string} [transcriptContext]
  */
 
 /** @returns {ClassifiedFrame[]} */
-function classifyLesson(dedupEntry, durationSec) {
+function classifyLesson(dedupEntry, durationSec, frameTimes) {
   const { frames } = dedupEntry;
   const intervalFrames = frames.filter((f) => f.isInterval);
   const sceneFrames = frames.filter((f) => !f.isInterval);
@@ -87,6 +60,7 @@ function classifyLesson(dedupEntry, durationSec) {
   return frames.map(/** @returns {ClassifiedFrame} */ (frame, i) => {
     const isScene = !frame.isInterval;
     const position = i / Math.max(frames.length - 1, 1);
+    const measuredSec = frameTimes[frame.file]?.timestampSec ?? null;
 
     let type = "slide";
     let keep = true;
@@ -101,8 +75,8 @@ function classifyLesson(dedupEntry, durationSec) {
 
     return {
       file: frame.file,
-      timestamp: Math.round(position * durationSec),
-      timestampEstimated: isScene,
+      timestamp: Math.round(measuredSec ?? position * durationSec),
+      timestampEstimated: measuredSec === null,
       type,
       description: null,
       keep,
@@ -135,17 +109,15 @@ for (const module of course.modules) {
     if (!dedupEntry) continue;
 
     const durationSec = parseDuration(lesson.duration);
-    const lessonDir = join(
-      courseDir,
-      "modules",
-      module.slug,
-      lessonDirName(lesson.position, lesson.title),
-    );
+    const lessonDir = lessonDirOf(join(courseDir, "modules"), module, lesson);
     const screenshotsDir = join(lessonDir, "screenshots");
     const transcriptPath = join(lessonDir, "transcript.md");
     const manifestPath = join(screenshotsDir, "manifest.json");
 
-    const classified = classifyLesson(dedupEntry, durationSec);
+    const classified = classifyLesson(dedupEntry, durationSec, {
+      ...readFrameTimes(screenshotsDir),
+      ...readFrameTimes(join(screenshotsDir, "scene-01")),
+    });
 
     const segments = parseTranscript(transcriptPath);
     for (const frame of classified) {
@@ -161,7 +133,7 @@ for (const module of course.modules) {
     totalDiscarded += discarded;
 
     if (!args["dry-run"]) {
-      writeFileSync(manifestPath, JSON.stringify(classified, null, 2), "utf-8");
+      writeJson(manifestPath, classified);
     }
 
     totalManifests++;

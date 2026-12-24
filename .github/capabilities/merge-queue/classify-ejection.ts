@@ -4,7 +4,8 @@ import type {
   MergeQueuePolicy,
   StaleBaseSyncMode,
 } from "./config.ts";
-import { matchesOwnedBranchPrefix } from "./config.ts";
+import { FAILURE_CONCLUSIONS, actionableReasonSet, matchesOwnedBranchPrefix } from "./config.ts";
+import type { ParsedMergeQueueRef } from "./queue-ref.ts";
 import { parseMergeQueueBranch } from "./queue-ref.ts";
 
 const DEFAULT_HOLD_LABELS: readonly string[] = Object.freeze([
@@ -27,13 +28,6 @@ export function resolveDefaultHoldLabels(policy: MergeQueuePolicy): readonly str
   return Object.freeze([...DEFAULT_HOLD_LABELS, configured]);
 }
 
-const FAILURE_CONCLUSIONS: ReadonlySet<string> = new Set([
-  "failure",
-  "timed_out",
-  "action_required",
-  "startup_failure",
-]);
-
 export interface FailedJobSummary {
   readonly name: string;
   readonly conclusion: string;
@@ -52,7 +46,6 @@ interface MergeQueueWorkflowRunSnapshot {
   readonly headBranch: string;
   readonly headSha: string;
   readonly baseSha?: string | undefined;
-  readonly prHeadSha?: string | undefined;
   readonly failedJobs: readonly FailedJobSummary[];
   readonly jobsTruncated?: boolean | undefined;
 }
@@ -77,11 +70,6 @@ interface MergeQueuePullRequestSnapshot {
 export interface MergeQueueEjectionSnapshot {
   readonly workflowRun: MergeQueueWorkflowRunSnapshot;
   readonly pullRequest: MergeQueuePullRequestSnapshot;
-}
-
-export interface ClassifyEjectionOptions {
-  readonly holdLabels?: readonly string[] | undefined;
-  readonly findProtectedFiles?: ((files: readonly string[]) => readonly string[]) | undefined;
 }
 
 type IgnoreReason =
@@ -159,7 +147,7 @@ function ignoreDecision(
   return Object.freeze({ kind: "ignore", reason, prNumber, detail });
 }
 
-function defaultProtectedFiles(files: readonly string[]): readonly string[] {
+function protectedPathsIn(files: readonly string[]): readonly string[] {
   const matched = findProtectedPaths(files.map((path) => ({ path })));
   return Object.freeze([...matched]);
 }
@@ -168,16 +156,16 @@ function normalizeSha(sha: string | null | undefined): string {
   return String(sha ?? "").trim().toLowerCase();
 }
 
-function findLatestRemoval(
+export function findLatestRemoval(
   events: readonly MergeQueueRemovalEvent[],
 ): MergeQueueRemovalEvent | null {
-  if (events.length === 0) {
+  const [first, ...later] = events;
+  if (!first) {
     return null;
   }
-  let latest = events[0];
+  let latest = first;
   let latestTime = Date.parse(latest.createdAt);
-  for (let index = 1; index < events.length; index += 1) {
-    const candidate = events[index];
+  for (const candidate of later) {
     const candidateTime = Date.parse(candidate.createdAt);
     const candidateIsNewer =
       Number.isNaN(latestTime) || (!Number.isNaN(candidateTime) && candidateTime >= latestTime);
@@ -189,13 +177,50 @@ function findLatestRemoval(
   return latest;
 }
 
-function findMatchingHoldLabel(
+export function findMatchingHoldLabel(
   prLabels: readonly string[],
   holdLabels: readonly string[],
 ): string | null {
   const holdSet = new Set(holdLabels.map((label) => label.trim().toLowerCase()));
   const matched = prLabels.find((label) => holdSet.has(label.trim().toLowerCase()));
   return matched ?? null;
+}
+
+type MergeGroupRunCheck =
+  | {
+      readonly ignore: {
+        readonly reason: "not-merge-group" | "non-failure-conclusion" | "invalid-queue-ref";
+        readonly detail: string;
+      };
+    }
+  | { readonly ignore: null; readonly ref: ParsedMergeQueueRef };
+
+export function checkMergeGroupRun(
+  run: Pick<MergeQueueWorkflowRunSnapshot, "event" | "conclusion" | "headBranch">,
+): MergeGroupRunCheck {
+  if (run.event !== "merge_group") {
+    return {
+      ignore: { reason: "not-merge-group", detail: `workflow run event is "${run.event}"` },
+    };
+  }
+  if (!FAILURE_CONCLUSIONS.has(run.conclusion.trim().toLowerCase())) {
+    return {
+      ignore: {
+        reason: "non-failure-conclusion",
+        detail: `workflow run conclusion is "${run.conclusion}"`,
+      },
+    };
+  }
+  const ref = parseMergeQueueBranch(run.headBranch);
+  if (!ref) {
+    return {
+      ignore: {
+        reason: "invalid-queue-ref",
+        detail: `head branch "${run.headBranch}" is not a valid gh-readonly-queue ref`,
+      },
+    };
+  }
+  return { ignore: null, ref };
 }
 
 function evaluateRunAndRefEligibility(
@@ -205,71 +230,41 @@ function evaluateRunAndRefEligibility(
   | { readonly ignore: MergeQueueEjectionDecision }
   | { readonly ignore: null; readonly baseSha: string } {
   const { workflowRun, pullRequest } = snapshot;
+  const ignore = (reason: IgnoreReason, detail: string) => ({
+    ignore: ignoreDecision(pullRequest.number, reason, detail),
+  });
 
   if (!policy.unblock.enabled && !policy.releaseCircuitBreaker.enabled) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "policy-disabled",
-        "both merge-queue.unblock.enabled and merge-queue.release-circuit-breaker.enabled are false",
-      ),
-    };
+    return ignore(
+      "policy-disabled",
+      "both merge-queue.unblock.enabled and merge-queue.release-circuit-breaker.enabled are false",
+    );
   }
-  if (workflowRun.event !== "merge_group") {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "not-merge-group",
-        `workflow run event is "${workflowRun.event}"`,
-      ),
-    };
+  const run = checkMergeGroupRun(workflowRun);
+  if (run.ignore !== null) {
+    return ignore(run.ignore.reason, run.ignore.detail);
   }
-  if (!FAILURE_CONCLUSIONS.has(workflowRun.conclusion.trim().toLowerCase())) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "non-failure-conclusion",
-        `workflow run conclusion is "${workflowRun.conclusion}"`,
-      ),
-    };
+  const { ref } = run;
+  if (ref.prNumber !== pullRequest.number) {
+    return ignore(
+      "pr-number-mismatch",
+      `queue ref names PR #${ref.prNumber} but snapshot is PR #${pullRequest.number}`,
+    );
   }
-
-  const parsedRef = parseMergeQueueBranch(workflowRun.headBranch);
-  if (!parsedRef) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "invalid-queue-ref",
-        `head branch "${workflowRun.headBranch}" is not a valid gh-readonly-queue ref`,
-      ),
-    };
+  if (pullRequest.baseRefName && pullRequest.baseRefName !== ref.baseBranch) {
+    return ignore(
+      "base-branch-mismatch",
+      `queue ref targets base "${ref.baseBranch}" but PR #${pullRequest.number} now targets "${pullRequest.baseRefName}"`,
+    );
   }
-  if (parsedRef.prNumber !== pullRequest.number) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "pr-number-mismatch",
-        `queue ref names PR #${parsedRef.prNumber} but snapshot is PR #${pullRequest.number}`,
-      ),
-    };
-  }
-  if (pullRequest.baseRefName && pullRequest.baseRefName !== parsedRef.baseBranch) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "base-branch-mismatch",
-        `queue ref targets base "${parsedRef.baseBranch}" but PR #${pullRequest.number} now targets "${pullRequest.baseRefName}"`,
-      ),
-    };
-  }
-  return { ignore: null, baseSha: workflowRun.baseSha?.trim() || parsedRef.baseSha };
+  return { ignore: null, baseSha: workflowRun.baseSha?.trim() || ref.baseSha };
 }
 
 function evaluatePullRequestEligibility(
   snapshot: MergeQueueEjectionSnapshot,
   holdLabels: readonly string[],
 ): MergeQueueEjectionDecision | null {
-  const { workflowRun, pullRequest } = snapshot;
+  const { pullRequest } = snapshot;
 
   if (pullRequest.state.toUpperCase() !== "OPEN") {
     return ignoreDecision(
@@ -295,16 +290,6 @@ function evaluatePullRequestEligibility(
       `PR #${pullRequest.number} is currently active in the merge queue`,
     );
   }
-  if (
-    workflowRun.prHeadSha &&
-    normalizeSha(workflowRun.prHeadSha) !== normalizeSha(pullRequest.headRefOid)
-  ) {
-    return ignoreDecision(
-      pullRequest.number,
-      "stale-pr-head",
-      `PR #${pullRequest.number} moved to ${pullRequest.headRefOid} after queued head ${workflowRun.prHeadSha}`,
-    );
-  }
   if (pullRequest.labelsTruncated) {
     return ignoreDecision(
       pullRequest.number,
@@ -323,22 +308,6 @@ function evaluatePullRequestEligibility(
   return null;
 }
 
-function evaluateEligibility(
-  snapshot: MergeQueueEjectionSnapshot,
-  policy: MergeQueuePolicy,
-  holdLabels: readonly string[],
-): { readonly ignore: MergeQueueEjectionDecision } | { readonly ignore: null; readonly baseSha: string } {
-  const runGate = evaluateRunAndRefEligibility(snapshot, policy);
-  if (runGate.ignore !== null) {
-    return runGate;
-  }
-  const prIgnore = evaluatePullRequestEligibility(snapshot, holdLabels);
-  if (prIgnore !== null) {
-    return { ignore: prIgnore };
-  }
-  return runGate;
-}
-
 function evaluateRemovalAndFailedJobs(
   snapshot: MergeQueueEjectionSnapshot,
   policy: MergeQueuePolicy,
@@ -350,15 +319,15 @@ function evaluateRemovalAndFailedJobs(
       readonly failingCheckNames: readonly string[];
     } {
   const { workflowRun, pullRequest } = snapshot;
+  const ignore = (reason: IgnoreReason, detail: string) => ({
+    ignore: ignoreDecision(pullRequest.number, reason, detail),
+  });
   const latestRemoval = findLatestRemoval(pullRequest.removalEvents);
   if (!latestRemoval) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "no-removal-event",
-        `PR #${pullRequest.number} has no RemovedFromMergeQueueEvent`,
-      ),
-    };
+    return ignore(
+      "no-removal-event",
+      `PR #${pullRequest.number} has no RemovedFromMergeQueueEvent`,
+    );
   }
 
   const normalizedPrHead = normalizeSha(pullRequest.headRefOid);
@@ -369,28 +338,20 @@ function evaluateRemovalAndFailedJobs(
       normalizedRemovalOid !== normalizedPrHead &&
       normalizedRemovalOid !== normalizedRunHead
     ) {
-      return {
-        ignore: ignoreDecision(
-          pullRequest.number,
-          "stale-pr-head",
-          `latest merge-queue removal on PR #${pullRequest.number} was for commit ${latestRemoval.beforeCommitOid}, not current head ${pullRequest.headRefOid} or run ${workflowRun.headSha}`,
-        ),
-      };
+      return ignore(
+        "stale-pr-head",
+        `latest merge-queue removal on PR #${pullRequest.number} was for commit ${latestRemoval.beforeCommitOid}, not current head ${pullRequest.headRefOid} or run ${workflowRun.headSha}`,
+      );
     }
   }
 
   const removalReason = latestRemoval.reason.trim().toLowerCase();
-  const actionableReasons = new Set(
-    policy.actionableRemovalReasons.map((reason) => reason.trim().toLowerCase()),
-  );
+  const actionableReasons = actionableReasonSet(policy);
   if (!actionableReasons.has(removalReason)) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "non-actionable-removal-reason",
-        `merge-queue removal reason "${removalReason}" is not configured as actionable`,
-      ),
-    };
+    return ignore(
+      "non-actionable-removal-reason",
+      `merge-queue removal reason "${removalReason}" is not configured as actionable`,
+    );
   }
 
   const holdJobSet = new Set(
@@ -408,13 +369,10 @@ function evaluateRemovalAndFailedJobs(
     failedJobNames.length > 0 &&
     actionableFailedJobs.length === 0
   ) {
-    return {
-      ignore: ignoreDecision(
-        pullRequest.number,
-        "deliberate-hold-job-only",
-        `only deliberate hold job(s) failed: ${failedJobNames.join(", ")}`,
-      ),
-    };
+    return ignore(
+      "deliberate-hold-job-only",
+      `only deliberate hold job(s) failed: ${failedJobNames.join(", ")}`,
+    );
   }
 
   return {
@@ -430,25 +388,34 @@ function resolveProtectedFileDecision(
   context: {
     readonly removalReason: string;
     readonly failingCheckNames: readonly string[];
-    readonly protectedFileMatcher: (files: readonly string[]) => readonly string[];
   },
 ): MergeQueueEjectionDecision | null {
   const { pullRequest } = snapshot;
   const shouldEscalate = policy.unblock.protectedFileAction === "escalate";
+  const escalate = (
+    reason: EscalateReason,
+    protectedFiles: readonly string[],
+    detail: string,
+  ): MergeQueueEjectionDecision =>
+    Object.freeze({
+      kind: "escalate",
+      prNumber: pullRequest.number,
+      headBranch: pullRequest.headRefName,
+      headSha: pullRequest.headRefOid,
+      reason,
+      protectedFiles,
+      failingCheckNames: context.failingCheckNames,
+      removalReason: context.removalReason,
+      detail,
+    });
 
   if (pullRequest.filesTruncated) {
     if (shouldEscalate) {
-      return Object.freeze({
-        kind: "escalate",
-        prNumber: pullRequest.number,
-        headBranch: pullRequest.headRefName,
-        headSha: pullRequest.headRefOid,
-        reason: "files-truncated",
-        protectedFiles: Object.freeze([]),
-        failingCheckNames: context.failingCheckNames,
-        removalReason: context.removalReason,
-        detail: `PR #${pullRequest.number} changed files list is truncated; escalating instead of auto-unblocking`,
-      });
+      return escalate(
+        "files-truncated",
+        Object.freeze([]),
+        `PR #${pullRequest.number} changed files list is truncated; escalating instead of auto-unblocking`,
+      );
     }
     return ignoreDecision(
       pullRequest.number,
@@ -457,22 +424,16 @@ function resolveProtectedFileDecision(
     );
   }
 
-  const protectedFiles = Object.freeze([...context.protectedFileMatcher(pullRequest.files)]);
+  const protectedFiles = protectedPathsIn(pullRequest.files);
   if (protectedFiles.length === 0) {
     return null;
   }
   if (shouldEscalate) {
-    return Object.freeze({
-      kind: "escalate",
-      prNumber: pullRequest.number,
-      headBranch: pullRequest.headRefName,
-      headSha: pullRequest.headRefOid,
-      reason: "protected-files",
+    return escalate(
+      "protected-files",
       protectedFiles,
-      failingCheckNames: context.failingCheckNames,
-      removalReason: context.removalReason,
-      detail: `PR #${pullRequest.number} touches protected file(s): ${protectedFiles.join(", ")}`,
-    });
+      `PR #${pullRequest.number} touches protected file(s): ${protectedFiles.join(", ")}`,
+    );
   }
   return ignoreDecision(
     pullRequest.number,
@@ -484,14 +445,14 @@ function resolveProtectedFileDecision(
 export function classifyMergeQueueEjection(
   snapshot: MergeQueueEjectionSnapshot,
   policy: MergeQueuePolicy,
-  options: ClassifyEjectionOptions = {},
 ): MergeQueueEjectionDecision {
-  const holdLabels = options.holdLabels ?? resolveDefaultHoldLabels(policy);
-  const protectedFileMatcher = options.findProtectedFiles ?? defaultProtectedFiles;
-
-  const gate = evaluateEligibility(snapshot, policy, holdLabels);
+  const gate = evaluateRunAndRefEligibility(snapshot, policy);
   if (gate.ignore !== null) {
     return gate.ignore;
+  }
+  const prIgnore = evaluatePullRequestEligibility(snapshot, resolveDefaultHoldLabels(policy));
+  if (prIgnore !== null) {
+    return prIgnore;
   }
 
   const removal = evaluateRemovalAndFailedJobs(snapshot, policy);
@@ -542,7 +503,6 @@ export function classifyMergeQueueEjection(
   const protectedDecision = resolveProtectedFileDecision(snapshot, policy, {
     removalReason,
     failingCheckNames,
-    protectedFileMatcher,
   });
   if (protectedDecision !== null) {
     return protectedDecision;

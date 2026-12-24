@@ -45,6 +45,8 @@ gate scans) reads them from the file, not from a copy of tool output.
   dropped). A final `{"truncated": true, ...}` line means the output
   stopped at 64 KB. Its exit codes are its own: 0 read; 2 a bad argument, a missing prerequisite or
   a failed forge call, with nothing on stdout.
+  Where the repository has a trusted-actor list ([`trusted_actors_source`](../../../reference/config-resolution.md)),
+  a collaborator it does not name as `human` is dropped too; when it cannot be read, every collaborator is.
 - **Exit codes** of `view` and `list`. 0 read; 1 bad argument; 2 the forge call failed, which includes a branch with no
   PR; 5 a prerequisite is missing. Report a non-zero exit as it is: a failed read is not an empty
   result.

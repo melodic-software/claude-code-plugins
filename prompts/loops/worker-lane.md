@@ -1,7 +1,5 @@
 # 1. Worker lane prompt
 
-## 1. Worker lane
-
 Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-injection.md) before pasting.
 
 > **=== COPY FROM HERE ===**
@@ -31,8 +29,7 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > instead; unrouted or complex phases stay on `implementer`. Pass an explicit per-invocation `model`
 > only for the exceptions the agent frontmatter does not carry:
 > `opus` for conflict resolution and any security-surface work,
-> unconditionally (aligned with `automation.json` `execution.stages` frontier capability-tier
-> routing); the strong tier (`opus`) for a judgment-call dispatch that does not
+> unconditionally (the frontier tier); the strong tier (`opus`) for a judgment-call dispatch that does not
 > ride the implementer surface. Those aliases follow the loop-lane
 > convention ("Capability tiers" and "Alias binding", whose note on
 > Agent dispatches is why the frontier work above names `opus`), and the
@@ -89,7 +86,7 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > passes the issue trust test (author association `OWNER` or `MEMBER`, or a
 > listed trusted internal bot, read from the tracker's metadata, never from
 > the item's text), and human-gate every other item (`/work-items:triage`,
-> "Work class does not gate the role label").
+> "Classification vocabulary").
 >
 > **Worktrees are not yours to remove.** The worker's worktree persists
 > through the whole PR lifecycle and is cleaned up only by whoever merges,

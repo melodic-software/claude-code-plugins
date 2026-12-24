@@ -65,18 +65,32 @@ fixture_tree::_lib_closure() {
       for (h = 1; h <= nq; h++) {
         while ((getline line < q[h]) > 0) {
           m = split(line, tok, /[^A-Za-z0-9_.-]+/)
-          for (j = 1; j <= m; j++)
-            if ((tok[j] in lib) && !(tok[j] in seen)) { seen[tok[j]] = 1; print tok[j]; q[++nq] = dir tok[j] }
+          for (j = 1; j <= m; j++) {
+            if ((tok[j] in lib) && !(tok[j] in seen)) {
+              seen[tok[j]] = 1; print tok[j]; q[++nq] = dir tok[j]
+            } else if (tok[j] ~ /^scripts\.lib\.[A-Za-z0-9_]+$/) {
+              py = substr(tok[j], 13) ".py"
+              if ((py in lib) && !(py in seen)) { seen[py] = 1; print py; q[++nq] = dir py }
+            } else if (line ~ /scripts\.lib/ && ((tok[j] ".py") in lib) && !((tok[j] ".py") in seen)) {
+              py = tok[j] ".py"
+              seen[py] = 1; print py; q[++nq] = dir py
+            }
+          }
         }
         close(q[h])
       }
     }' "$@"
 }
 
+fixture_tree::_abort() {
+  [[ -z "$1" || "$1" == / ]] || rm -rf "$1"
+  exit 2
+}
+
 fixture_tree::build() {
   if (($# < 1)); then
     printf 'fixture-tree: build needs an out-var name\n' >&2
-    return 2
+    exit 2
   fi
   local -n _ft_root_out="$1"
   shift
@@ -88,7 +102,7 @@ fixture_tree::build() {
       --sut)
         if (($# < 2)); then
           printf 'fixture-tree: --sut needs a script\n' >&2
-          return 2
+          exit 2
         fi
         _ft_suts+=("$2")
         shift 2
@@ -96,7 +110,7 @@ fixture_tree::build() {
       --label)
         if (($# < 2)); then
           printf 'fixture-tree: --label needs a name\n' >&2
-          return 2
+          exit 2
         fi
         _ft_label="$2"
         shift 2
@@ -119,38 +133,28 @@ fixture_tree::build() {
         ;;
       *)
         printf 'fixture-tree: unknown option %s\n' "$1" >&2
-        return 2
+        exit 2
         ;;
     esac
   done
 
-  local _ft_root
-  _ft_root="$(mktemp -d "${TMPDIR:-/tmp}/$_ft_label.XXXXXX")" || {
-    printf 'fixture-tree: mktemp -d failed\n' >&2
-    return 1
-  }
-  _ft_root="$(cd "$_ft_root" && pwd -P)" || return 1
+  local _ft_made _ft_root
+  _ft_made="$(mktemp -d "${TMPDIR:-/tmp}/$_ft_label.XXXXXX")" || exit 2
+  _ft_root="$(cd "$_ft_made" && pwd -P)" || fixture_tree::_abort "$_ft_made"
 
   local _ft_repo_root
-  _ft_repo_root="$(cd "$FIXTURE_TREE_REPO_ROOT" && pwd -P)" || return 1
+  _ft_repo_root="$(cd "$FIXTURE_TREE_REPO_ROOT" && pwd -P)" || fixture_tree::_abort "$_ft_root"
   case "$_ft_root" in
     "$_ft_repo_root" | "$_ft_repo_root"/*)
       printf 'fixture-tree: refusing a root inside the checkout: %s\n' "$_ft_root" >&2
-      rm -rf "$_ft_root"
-      return 1
+      fixture_tree::_abort "$_ft_root"
       ;;
     *) ;;
   esac
 
-  mkdir -p "$_ft_root/scripts" || {
-    rm -rf "$_ft_root"
-    return 1
-  }
+  mkdir -p "$_ft_root/scripts" || fixture_tree::_abort "$_ft_root"
   if ((_ft_plugins == 1)); then
-    mkdir -p "$_ft_root/plugins" || {
-      rm -rf "$_ft_root"
-      return 1
-    }
+    mkdir -p "$_ft_root/plugins" || fixture_tree::_abort "$_ft_root"
   fi
 
   local _ft_sut _ft_src
@@ -163,13 +167,9 @@ fixture_tree::build() {
     fi
     if [[ ! -f "$_ft_src" ]]; then
       printf 'fixture-tree: no such script under test: %s\n' "$_ft_src" >&2
-      rm -rf "$_ft_root"
-      return 1
+      fixture_tree::_abort "$_ft_root"
     fi
-    cp "$_ft_src" "$_ft_root/scripts/${_ft_src##*/}" || {
-      rm -rf "$_ft_root"
-      return 1
-    }
+    cp "$_ft_src" "$_ft_root/scripts/${_ft_src##*/}" || fixture_tree::_abort "$_ft_root"
     chmod +x "$_ft_root/scripts/${_ft_src##*/}"
     _ft_srcs+=("$_ft_src")
   done
@@ -177,11 +177,9 @@ fixture_tree::build() {
   if [[ "$_ft_lib" == auto && ${#_ft_suts[@]} -eq 0 ]]; then
     _ft_lib=none
   fi
+  local -a _ft_staged_libs=()
   if [[ "$_ft_lib" != none ]]; then
-    mkdir -p "$_ft_root/scripts/lib" || {
-      rm -rf "$_ft_root"
-      return 1
-    }
+    mkdir -p "$_ft_root/scripts/lib" || fixture_tree::_abort "$_ft_root"
     local -a _ft_libnames=()
     local _ft_libfile
     for _ft_libfile in "$FIXTURE_TREE_REPO_ROOT"/scripts/lib/*; do
@@ -191,22 +189,31 @@ fixture_tree::build() {
       mapfile -t _ft_libnames < <(fixture_tree::_lib_closure "${_ft_libnames[@]}" -- "${_ft_srcs[@]}")
     fi
     for _ft_libfile in ${_ft_libnames[@]+"${_ft_libnames[@]}"}; do
-      cp "$FIXTURE_TREE_REPO_ROOT/scripts/lib/$_ft_libfile" "$_ft_root/scripts/lib/" || {
-        rm -rf "$_ft_root"
-        return 1
-      }
+      cp "$FIXTURE_TREE_REPO_ROOT/scripts/lib/$_ft_libfile" "$_ft_root/scripts/lib/" || fixture_tree::_abort "$_ft_root"
+      _ft_staged_libs+=("$_ft_root/scripts/lib/$_ft_libfile")
+    done
+  fi
+
+  local _ft_need_pb=0
+  for _ft_src in ${_ft_srcs[@]+"${_ft_srcs[@]}"} ${_ft_staged_libs[@]+"${_ft_staged_libs[@]}"}; do
+    if [[ "${_ft_src##*/}" == "assemble-plugins.sh" ]] || grep -Fq 'plugin-bundles/' "$_ft_src" 2>/dev/null; then
+      _ft_need_pb=1
+      break
+    fi
+  done
+  if ((_ft_need_pb == 1)) && [[ -d "$FIXTURE_TREE_REPO_ROOT/scripts/plugin-bundles" ]]; then
+    mkdir -p "$_ft_root/scripts/plugin-bundles" || fixture_tree::_abort "$_ft_root"
+    local _ft_pb
+    for _ft_pb in package.json cli.ts adapters.ts assembler.ts bundle-manifest.ts manifest-files.ts ports.ts; do
+      cp "$FIXTURE_TREE_REPO_ROOT/scripts/plugin-bundles/$_ft_pb" "$_ft_root/scripts/plugin-bundles/" || fixture_tree::_abort "$_ft_root"
     done
   fi
 
   if ((_ft_git == 1)); then
-    git_init_test_repo "$_ft_root" || {
-      rm -rf "$_ft_root"
-      return 1
-    }
+    git_init_test_repo "$_ft_root" || fixture_tree::_abort "$_ft_root"
   fi
 
   _fixture_tree_roots+=("$_ft_root")
   fixture_tree::_install_trap
   _ft_root_out="$_ft_root"
-  return 0
 }

@@ -1,21 +1,29 @@
 # CI runner routing
 
-This repository is public, so every lane runs on GitHub-hosted runners, free for
-public repositories: `ubuntu-24.04` for all of them except three. The
+A job on Linux x64 names a runner role, not a machine:
+`${{ vars.RUNNER_ROLE_<ROLE> || 'ubuntu-24.04' }}`. The roles are:
+
+- `LIGHT`: short jobs (15 minutes or less) with no stored secret and no write
+  permission except `issues` and `pull-requests`.
+- `BUILD`: longer or heavier jobs with the same credential limits.
+- `AGENT`: jobs that run a model with model credentials.
+- `HOSTED_LIGHT` and `HOSTED_BUILD`: the same sizes for jobs that hold any other
+  credential.
+
+This repository is public and cannot read the organization role variables, so
+every role falls back to `ubuntu-24.04` here, which is free for public
+repositories. A job on another platform names its GitHub-hosted machine:
+`ubuntu-24.04-arm`, `windows-2025` or `macos-26`. Several selection, lint and
+test jobs in `.github/workflows/pr-require-checks.yml` run on `ubuntu-24.04-arm`. The
 `check-hook-budget-windows` job in `.github/workflows/pr-require-checks.yml`
 times the git hooks in Git Bash on `windows-2025` and gates `ci-status`.
 The informational Windows lane `test-windows` runs `windows-2025` in its own
 workflow, `.github/workflows/pr-test-platforms.yml`, and that workflow's
-informational `test-macos-planning-shared` job runs `macos-26`. The organization's
+informational `test-macos-planning-shared` job runs `macos-26`. Both run one job per lane
+of `scripts/test-windows-plan.txt`. The organization's
 runner-policy engine refuses a governed fleet label here outright, reporting
 `public-self-hosted-routing`. There is no observer credential and no
 self-hosted exception inventory in this repository.
-
-No selector preflight runs anywhere in the organization: private repositories
-name the governed fleet label as a literal and nothing routes at run time. This
-repository is not eligible for the fleet. The decision is recorded in
-melodic-software/github-iac
-`docs/adr/0014-fleet-first-ci-for-private-repositories.md`.
 
 ## Configuration contract
 
@@ -32,8 +40,8 @@ App identifier. Each reusable workflow from `melodic-software/ci-workflows` is
 called at `@main` and has an approved contract in
 [`components/runner-policy/policy.json`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/policy.json)
 of `melodic-software/standards`, which the `lint-repo` job's runner-policy step
-reads at the run's standards commit. Each call passes its `runner` input
-explicitly (`ubuntu-24.04`).
+reads at the run's standards commit. No call passes a machine: each shared job
+names its own role.
 
 ## Routing and failure behavior
 
@@ -47,14 +55,12 @@ no work skips as a job, and `ci-status` counts that skip as `success` only when
 step's `scope-map` in `options-json` maps to that lane is `false`; any other skip stays red. The selection trace (`scripts/selection-audit.sh trace`) runs
 in `verify-test-scope`, partitioned by `selection_partitions` (`scope-1..scope-N`).
 On a draft pull request every lane but
-`select-tests` carries a draft gate, so a draft run lints and tests nothing, and its
-`ci-status` passes those skips with the notice `draft: lanes not run; the
-ready_for_review run lints and tests this SHA` (`scripts/check-docs-only-gate.sh`
-pins both forms). The `ready_for_review` run lints and tests the same SHA, and a
-green draft does not admit a merge: a merge through the queue waits for the
-merge-group run, which runs every lane. `test-windows` is deliberately outside that
-aggregate, as an informational platform lane; `pr-test-platforms.yml` says so at the
-top of the file and warns against wiring it into any required check. It runs in
+`select-tests` carries a draft gate (pinned by `scripts/check-docs-only-gate.sh`), so a
+draft run lints and tests nothing, and its `ci-status` fails: the `Aggregate lane results`
+step sets `draft: refuse`, and the `Note a draft` step says how to clear it. Marking the
+pull request ready starts a new run with the full checks on the same SHA. A merge through
+the queue also waits for the merge-group run, which runs every lane. `test-windows` is deliberately outside that
+aggregate, as an informational platform lane. It runs in
 its own workflow because nothing gates on it and, inside `pr-require-checks.yml`, it was the
 longest job in the run: time-to-green is measured to the run's completion, so an
 advisory lane was setting the number. Its `on.paths` filter lists the platform-test
@@ -63,12 +69,12 @@ top-level `scripts/**`, `lib/**`, and `plugins/**` trees, so a diff outside thos
 starts no Windows or macOS run. Inside a run, its `select-tests-windows` job runs the same planner over the same
 diff, and a Windows step runs only when the change selects its suite
 (`scripts/test-windows-plan.txt`), counting no changed path that
-`scripts/test-windows-inert-paths.txt` lists; a schedule run (09:17 and 16:17 UTC), a
+`scripts/test-windows-inert-paths.txt` lists; a schedule run (09:17 UTC), a
 dispatch, and a change to that workflow run every step. The
 metadata checks (Conventional Commits title,
-`do-not-merge` label, issue linkage) run as the `check-contract` composite step
-inside the same `ci-status` job on the same hosted runner and carry no status
-contexts of their own. Fork pull requests receive no secrets and
+`do-not-merge` label, issue linkage) run in the separate `PR Check Contract` job of
+`.github/workflows/pr-check-contract.yml`, which also runs when a pull request is
+edited, labeled or unlabeled. Fork pull requests receive no secrets and
 no automated review, by design.
 
 On a ready pull request and in the merge group, `ci-status` also requires a passing
@@ -83,11 +89,8 @@ A Dependabot pull request that the Dependabot policy classifies as auto-tier and
 pull request need no review, but their newest finished one still counts.
 
 Workflow, job and step names follow the org naming lint
-([github-actions-conventions](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md))
-and the org-wide CI/CD vocabulary (`Stage` / `Lane` / `Partition` / `Leg` / `Suite` / `Shard`,
-where `Partition` names a domain- and toolchain-coherent matrix slice, `Leg` is reserved strictly
-for credential/execution fallback attempts, and `Shard` is reserved strictly for mechanical `I/N`
-index slicing), which `lint-repo` runs. The gate job `ci-status` shows as
+([github-actions-conventions](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md)),
+which `lint-repo` runs. The gate job `ci-status` shows as
 `CI Status`, the check the ci-gate ruleset requires. `lint-repo` lints the repository as a whole (text
 hygiene, the CI configuration, the docs conventions); `lint-shell` runs
 ShellCheck and the gates that read shell source; `check-plugins` holds the
@@ -104,9 +107,10 @@ when that shortens the critical path by more than a job's fixed cost (about
 15 s bare, about 40 s with a toolchain), when a job that outgrows its timeout
 is split, or, for the test lanes, when it lets a
 change that touches none of its ecosystem start no runner for it. Every gate
-keeps its step name and its `id`, which is its aggregator key, and each job
-with gate steps carries its own `aggregate-hygiene-results.sh` feed over
-exactly those steps.
+keeps its step name and its `id`, which is its aggregator key. `lint-repo`,
+`lint-shell` and `check-plugins` each feed exactly their own gate steps to
+`aggregate-hygiene-results.sh`, and `check-skills` feeds its own to
+`.github/capabilities/pr-checks/aggregate-hygiene.ts`.
 
 ## What each event tests
 
@@ -127,8 +131,7 @@ diff-scoped step diffs against it:
 - **Push to `main`:** no run, in `pr-require-checks.yml` or
   `pr-test-platforms.yml`. Commits normally reach `main` through the merge queue,
   whose merge-group run already tested that SHA.
-- **Schedule (09:17 and 16:17 UTC, two of the workflow's quietest hours) and
-  dispatch:** the whole tree. That means
+- **Schedule (09:17 UTC) and dispatch:** the whole tree. That means
   the full contract corpus, the whole-repository ShellCheck, and the check-25
   scan over every skill. This run catches what a diff cannot show: a suite that
   asserts against the live tree, or a dependency the selector does not see.
@@ -142,22 +145,27 @@ when their filter group matched, and the skill-count, eval-coverage and
 fixture-isolation scans skip when none of their inputs changed. Each falls back
 to the whole tree when there is no diff base or `pr-require-checks.yml` changed, and the
 scheduled run scans everything. Replayed on 20 recent pull requests, every
-skipped or narrowed scan landed on a whole-tree success.
+skipped or narrowed scan landed on a whole-tree success. Rule 8 of
+[check placement](../lib/references/check-placement.md) says which Lint Repo gates are scoped this
+way.
 
 `select-tests` also plans the test lanes, once, with `scripts/plan-test-lanes.sh`:
 each selected suite goes to the lane of its ecosystem (a Node suite with a
 sibling `.test.sh` runs through it in `test-bash`), `test-bash` gets one to
-twelve partitions of about 120 suite-seconds each and `test-python` one to four
+twelve partitions of about 120 suite-seconds each and `test-python` one to six
 partitions of about 180, packed longest first from the measured seconds in
 `scripts/suite-seconds.txt`, and each partition installs only the optional
-toolchains (the animation wheels, the inventory's parser packages, the DuckDB
-CLI) its suites need. `test-node` runs the Node packages the change reaches on
-one to eight partitions of about 140 package-seconds each, packed the same way.
+toolchains (such as the animation wheels and the DuckDB CLI) its suites need.
+`test-node` runs the Node packages the change reaches on one to eight partitions
+of about 140 package-seconds each, packed the same way.
 An UNMAPPED code file adds the whole corpus of its language; unmapped data adds
 nothing, since no suite reads it, and is still counted. A Python pin runs every
 Python suite, a Node pin every Node package, and a change to
-`.github/workflows/pr-require-checks.yml`, `.github/actions/pr-require-checks/*/action.yml`,
-or `.github/capabilities/pr-checks/*` runs every suite of every lane. Keep
+`.github/workflows/pr-require-checks.yml`, the `select-tests` action or
+`.github/capabilities/pr-checks/plan-test-lanes.ts` runs every suite of every lane. A
+test lane's own action or runner file runs only that lane's whole corpus, and
+`install-partition-toolchains.ts` or `resolve-partition-flags.ts` in
+`.github/capabilities/pr-checks/` runs the whole Bash and Python corpora. Keep
 whole-corpus triggers in minimal standalone PRs rather than bundling them with
 multi-file refactors so review rounds do not repeatedly pay full-corpus CI.
 `lint-shell` skips when the change touches none of its inputs
@@ -181,8 +189,9 @@ and [Comments](#comments) below.
 - **R1 self.** A changed suite selects itself, in any ecosystem.
 - **R2 co-located.** `<dir>/<stem>.<ext>` selects the sibling suites covering
   it under each ecosystem's naming: `<stem>.test.sh`, `<stem>.test.js`,
-  `<stem>.test.mjs`, `<stem>.Tests.ps1`, `<dir>/test_<stem>.py` and
-  `<dir>/tests/test_<stem>.py`, the Python forms also with `-` folded to `_`.
+  `<stem>.test.mjs`, `<stem>.test.ts`, `<stem>.Tests.ps1`,
+  `<dir>/test_<stem>.py` and `<dir>/tests/test_<stem>.py`, the Python forms
+  also with `-` folded to `_`.
   Every match is taken. pytest loads a `conftest.py`, and Python an
   `__init__.py`, with no mention, so either selects every `test_*.py` at or
   below its directory.
@@ -215,26 +224,26 @@ and [Comments](#comments) below.
 - **R8 declared scope.** A suite that enumerates a directory of the live tree
   (a `grep -r`, a `find`, a glob) or builds a path from parts declares what it
   reads in its leading comment block, before any code or docstring, in lines of
-  `# test-scope: plugins/github/* scripts/x.sh` (`// test-scope:` in `.test.js`
-  and `.test.mjs` suites). A changed file matching a glob selects the suite and
-  counts as mapped. The globs use the dialect of
+  `# test-scope: plugins/github/* scripts/x.sh` (`// test-scope:` in
+  `.test.js`, `.test.mjs` and `.test.ts` suites). A changed file matching a
+  glob selects the suite and counts as mapped. The globs use the dialect of
   `scripts/affected-tests-no-suite.txt`: matched against the repo-relative
   path, `*` crosses `/`, and a `#` after them starts a comment. A glob matching
   no file fails the run that changes its suite.
-- **R9 wrapper.** A selected `<stem>.test.js` or `<stem>.test.mjs` whose
-  directory holds `<stem>.test.sh` selects that wrapper too, since CI runs such
-  a suite only through its wrapper. Applied after every other rule, before
-  `--shard`.
+- **R9 wrapper.** A selected `<stem>.test.js`, `<stem>.test.mjs` or
+  `<stem>.test.ts` whose directory holds `<stem>.test.sh` selects that wrapper
+  too, since CI runs such a suite only through its wrapper. Applied after every
+  other rule, before `--shard`.
 - **R10 package scope.** Node reads a `package.json` for every bare import and
-  `#` subpath import in its package scope
-  ([resolution algorithm](https://nodejs.org/api/esm.html#resolution-algorithm-specification)),
+  `#` subpath import in its package scope ([resolution
+  algorithm](https://nodejs.org/api/esm.html#resolution-algorithm-specification)),
   so a changed `<dir>/package.json` seeds the walk with each non-test `.js`,
-  `.mjs` or `.cjs` file under `<dir>`, short of `node_modules/` and any nested
-  `package.json`, that imports or requires a dependency the manifest declares at
-  the diff base or now, and with each `.js`, `.mjs` or `.cjs` file (suites
-  included) in that scope that imports, requires or `import.meta.resolve`s a
-  `#` subpath the manifest's `imports` map declares; R1, R2, R3 and R4 then
-  apply to each. Needs `jq`.
+  `.mjs`, `.cjs`, `.ts` or `.tsx` file under `<dir>`, short of `node_modules/`
+  and any nested `package.json`, that imports or requires a dependency the
+  manifest declares at the diff base or now, and with each `.js`, `.mjs`,
+  `.cjs`, `.ts` or `.tsx` file (suites included) in that scope that imports,
+  requires or `import.meta.resolve`s a `#` subpath the manifest's `imports` map
+  declares; R1, R2, R3 and R4 then apply to each. Needs `jq`.
 
 #### Matching
 
@@ -248,6 +257,14 @@ run of `.` is sentence punctuation and is dropped, and so is a leading run of
 file nothing covers coming back mapped. A basename with a character outside the
 class keeps the substring test rather than losing its coverage.
 
+A relative path in quotes in Node code that ends in `.js`, `.jsx`, `.mjs` or
+`.cjs` also names the TypeScript files that TypeScript's
+[file extension substitution](https://www.typescriptlang.org/docs/handbook/modules/reference.html#file-extension-substitution)
+tries for it, resolved from the directory of the file that holds the path:
+`"../core/clock.js"` names `core/clock.ts`, `core/clock.tsx` and
+`core/clock.d.ts`. A relative path in quotes that ends in a TypeScript extension
+is resolved the same way, so `"../index.ts"` names that one file.
+
 `plugin.json`, `marketplace.json`, `hooks.json`, `settings.json`,
 `package.json`, `package-lock.json`, `CHANGELOG.md` and `LICENSE` select no
 suite through a mention: a suite that reads one reads its name or version, and
@@ -257,10 +274,10 @@ no-suite list.
 
 #### Ambiguous names
 
-A basename two or more files carry, and the structural docs (`README.md`,
-`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `index.md`), name a specific file only
-when the mention resolves to it. Any mention from the file's own directory
-resolves. A bare name resolves from a directory above the file when no other
+A basename two or more files carry, the structural docs (`README.md`,
+`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `index.md`), and `index.ts` name a
+specific file only when the mention resolves to it. Any mention from the file's
+own directory resolves. A bare name resolves from a directory above the file when no other
 file of that name sits below that directory (`FIXTURES / "questions.json"`),
 and never otherwise. A path resolves when it ends in the shortest suffix of the
 file's path, two components or more, that no other file of that name ends in,
@@ -288,69 +305,6 @@ scripts/transcript_reader.py` is how a module import names its file. A shell
 output redirect's target (`>file`, `>>"$dir/file"`) names nothing: a suite that
 seeds a fixture writes that name and reads nothing.
 
-## Contract-only `ci-status`
-
-A same-repo `edited` (without `changes.base`), `labeled`, or `unlabeled` event
-runs `ci` as contract-only: every lane job is gated off and `ci-status` reads
-the `ci-lanes` commit status on the head SHA, with no wait: the
-`report-ci-status` composite fixes `yield-to-full-run: 'true'` and
-`carry-forward-wait-seconds: '0'`, and the workflow leaves `yield-wait-seconds`
-at its `0` default. It passes only when the newest status the Actions bot wrote
-is `success`.
-
-A contract-only run yields to a full run in flight on its SHA:
-
-1. The composite lists this workflow's in-flight runs on the SHA first. A
-   sibling whose only non-skipped job is `ci-status` (contract-only) does not
-   count, and neither does the attempt of the full run that already wrote
-   `ci-lanes=success`.
-2. A full run in flight supersedes the contract-only run, which fails at once
-   with `superseded by full run <url>`. The merge state is `BLOCKED` while that
-   red is the newest `ci-status`, as it is while a newer run is in progress; the
-   full run's own `ci-status` check run is newer once it starts and decides the
-   gate. GitHub's docs do not state that rule;
-   [the probe record](#contract-only-ci-status-probe-record) measured it.
-3. After recording `success`, the full run waits up to `rerun-wait-seconds`
-   (90 s) for any contract-only sibling still in flight, then re-runs the red
-   ones (`rerun-contract-only-siblings`, `actions: write`). The re-run keeps its
-   event, reads `success` and replaces the red check run within seconds.
-
-A contract-only run does not hold, in progress, for the full run: a full-corpus
-run takes roughly 12 minutes (against the p50 under 5 minutes / p95 under 12
-minutes target in [Time-to-green](#time-to-green)), so a held run would only
-keep a runner busy. On `merge_group` nothing is contract-only.
-
-**Operator remedy.** When a contract-only `ci-status` is still red after the
-full run finished:
-
-- If `ci-lanes` on that SHA is `success` and the pull-request contract passes
-  (valid title, no `do-not-merge` label), re-run the red contract-only `ci`
-  run. This covers a contract-only run still in flight when the full run's
-  `rerun-wait-seconds` ran out. The composite logs
-  `Carried forward: ci-lanes is success`, passes, and the re-run replaces the
-  red check run. Pushing a new commit is not needed.
-- If the title is invalid or `do-not-merge` is applied, the contract check
-  stays red on a re-run. Fix the title or remove the label first, then follow
-  the other bullets for `ci-lanes`.
-- If `ci-lanes` is `failure`, `pending` with no full run in flight, or missing,
-  re-run the full workflow. On a draft, mark it ready instead.
-
-### Contract-only ci-status probe record
-
-Measured 2026-10-31 on
-[pr-pipeline-sandbox#261](https://github.com/melodic-software/pr-pipeline-sandbox/pull/261),
-whose ruleset requires `ci-status` from app 15368, as the `ci-gate` ruleset
-does. One head, one reading per row, no merge queue entry:
-
-| Newest `ci-status` | Older `ci-status` | `mergeStateStatus` |
-|---|---|---|
-| `success` | none | `CLEAN` |
-| in progress | `success` | `BLOCKED` |
-| `success` | in progress | `UNSTABLE` (the non-required `merge` check was also in progress) |
-| `success` | `failure`, concluded after the newest | `CLEAN` |
-
-The newest run decides, not the last to conclude. Newest is by id and start time; the probe does not separate the two.
-
 ## Toolchain integrity
 
 The plugin-gate toolchain is identical everywhere it runs. Node executables
@@ -359,14 +313,14 @@ wheel and SHA-256 in `.github/requirements-ci.txt`, and Dependabot tracks both
 dependency roots. CI consumes those manifests with `npm ci` and hash-required
 `pip`, never mutable global installs.
 
-Locally, lint Python through `scripts/run-ruff.sh`, never a bare `ruff` on `PATH`; its header
-explains how it resolves the pinned version and how the pin moves.
+Locally, lint Python through `scripts/run-ruff.sh`, never a bare `ruff` on `PATH`; it runs
+the version pinned in `.github/requirements-ci.txt`.
 
 ## Time-to-green
 
 The standing target is a p50 under 5 minutes and a p95 under 12 minutes per
 pull-request head SHA, measured to the first successful full run of the
-required workflow (`ci-status`); contract-only runs are excluded. This
+required workflow (`ci-status`). This
 repository owns the target, tracked on #3932.
 
 ## Authoritative references

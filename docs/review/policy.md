@@ -18,12 +18,12 @@ A token or secret that could leak, an account that could be compromised, and any
   - [`trusted-actors.mjs`](../../.github/scripts/lib/trusted-actors.mjs) and any copy under `.github/standards/trusted-actors/`
   - `CODEOWNERS`, `.gitmodules`, and any submodule (gitlink) entry
 - **Retained stops:** Issue-triage prompt-injection (`needs-human`, [#10517](https://github.com/melodic-software/claude-code-plugins/issues/10517)), trusted-actor widening (`trust-gate:trusted-actors`), and `files-capped` listings ([#11020](https://github.com/melodic-software/claude-code-plugins/issues/11020)).
-- **Policy self-edits:** Any PR modifying `docs/review/**`, `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` sets `policySelfEdit: true` (fail-closed enforcing security and human review).
+- **Policy self-edits:** Any PR modifying `docs/review/**`, `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` sets `policySelfEdit: true`. The [organization defaults](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md) say who merges it.
 
 ## Architecture
 
 - **Plugin isolation:** Zero sibling-plugin file imports ([`plugin-philosophy.md`](../plugin-philosophy.md#design-boundary)).
-- **Shared helpers (SSOT):** Edit in `lib/` and propagate via `scripts/sync-<helper>.sh`; never edit a synced copy directly.
+- **Shared helpers (SSOT):** Edit in `lib/` and propagate via `scripts/sync-shared-copies.sh`; never edit a synced copy directly.
 - **Check-script contract:** Preserve `scripts/check-*.sh` exit codes (`0` clean, `1` findings on stderr, `2` env/usage on stderr) per [`scripts/README.md`](../../scripts/README.md#the-check-script-contract).
 - **Canary boundary:** Keep `standards`-managed callers on `ci-workflows@main`; keep concern-specific review rules split across [`docs/review/README.md`](README.md).
 

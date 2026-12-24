@@ -1,11 +1,10 @@
-"""Pending-request handling and direct/async/gh merge execution for the CLI."""
-
 from __future__ import annotations
 
 import argparse
 import importlib
 import json
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -17,6 +16,21 @@ from babysit_util import json_object
 
 def _bm() -> ModuleType:
     return sys.modules.get("babysit_merge") or importlib.import_module("babysit_merge")
+
+
+@dataclass(frozen=True)
+class CliRun:
+    args: argparse.Namespace
+    repo: str
+    number: int
+    allowed: set[str]
+    policy: Any
+    settle: Any
+    tier: Any
+    self_logins: frozenset[str]
+    unattended: merge_policy.UnattendedPolicy | None
+    pending_path: Path | None
+    report_only: bool
 
 
 def _prior_pending_hold(
@@ -59,13 +73,10 @@ def _prior_pending_hold(
 
 
 def handle_prior_pending(
-    args: argparse.Namespace,
-    repo: str,
-    prior: dict[str, Any],
-    result: dict[str, Any],
-    unattended: merge_policy.UnattendedPolicy | None,
+    run: CliRun, prior: dict[str, Any], result: dict[str, Any]
 ) -> int | None:
     bm = _bm()
+    args, unattended = run.args, run.unattended
     result["pendingMergeRequest"] = prior
     verified = json_object(prior.get("verification")).get("verified", True)
     hold, reason = _prior_pending_hold(prior, verified, result)
@@ -101,7 +112,7 @@ def handle_prior_pending(
         and inputs.get("identity")
     ):
         try:
-            bm.postmerge.dispatch_full_run(repo, ref=str(inputs["branch"]))
+            bm.postmerge.dispatch_full_run(run.repo, ref=str(inputs["branch"]))
             result["unattended"]["dispatched"] = True
         except bm.postmerge.PostMergeWriteError as exc:
             result["unattended"]["dispatched"] = False
@@ -110,24 +121,19 @@ def handle_prior_pending(
 
 
 def _try_direct_async_merge(
-    repo: str,
-    number: int,
-    pin: str,
-    method: str,
-    context: tuple[dict[str, Any], Path | None],
+    run: CliRun, pin: str, method: str, result: dict[str, Any]
 ) -> int | None:
     bm = _bm()
-    result, pending_path = context
+    repo, number = run.repo, run.number
     stack = json_object(result.get("stack"))
     stack_lands = bool(stack.get("landsLowerLayers"))
     stack_member = bool(stack.get("member"))
     queue = result.get("mergeAction") == "merge_queue"
-    use_async = stack_member or stack_lands or queue
-    if not use_async:
+    async_only = stack_member or stack_lands or queue
+    if not async_only:
         default_branch = bm.repository_default_branch(repo)
-        use_async = bool(default_branch) and result.get("baseRef") == default_branch
-    if not use_async:
-        return None
+        if not default_branch or result.get("baseRef") != default_branch:
+            return None
     if queue:
         result["action"] = "enqueue"
     if stack_lands and (drift := bm.stack_drift(repo, number, result)):
@@ -139,13 +145,13 @@ def _try_direct_async_merge(
         merge_action="merge_queue" if queue else "direct_merge",
         method=method,
     )
-    if record["endpointMissing"] and not (stack_member or stack_lands or queue):
-        result["asyncFallback"] = (
-            "the async merge endpoint returned 404 on this host; merged with "
-            "gh pr merge instead"
-        )
-        return None
     if record["endpointMissing"]:
+        if not async_only:
+            result["asyncFallback"] = (
+                "the async merge endpoint returned 404 on this host; merged with "
+                "gh pr merge instead"
+            )
+            return None
         record["message"] = (
             "the async merge endpoint returned 404 on this host; a queue "
             "or stack merge has no other API -- held"
@@ -168,20 +174,16 @@ def _try_direct_async_merge(
                 "evaluated -- escalate to a human"
             )
             exit_code = 10
-    if pending_path is not None:
-        bm._record_pending(pending_path, repo, number, record, pin, result)
+    if run.pending_path is not None:
+        bm._record_pending(run.pending_path, f"{repo}#{number}", record, pin, result)
     return bm._emit(result, exit_code)
 
 
 def _execute_gh_pr_merge(
-    repo: str,
-    number: int,
-    pin: str,
-    method: str,
-    context: tuple[bool, dict[str, Any], Path | None],
+    run: CliRun, pin: str, method: str, result: dict[str, Any], *, arm_auto: bool
 ) -> int:
     bm = _bm()
-    arm_auto, result, pending_path = context
+    repo, number, pending_path = run.repo, run.number, run.pending_path
     merge_cmd = ["pr", "merge", str(number), "-R", repo, f"--{method}"]
     if arm_auto:
         merge_cmd.append("--auto")
@@ -215,15 +217,9 @@ def _execute_gh_pr_merge(
     return bm._emit(result, exit_code)
 
 
-def execute_merge_phase(
-    args: argparse.Namespace,
-    repo: str,
-    number: int,
-    result: dict[str, Any],
-    context: tuple[Any, merge_policy.UnattendedPolicy | None, Path | None],
-) -> int:
+def execute_merge_phase(run: CliRun, result: dict[str, Any]) -> int:
     bm = _bm()
-    policy, unattended, pending_path = context
+    args, repo, unattended = run.args, run.repo, run.unattended
     if not args.expected_head and not args.allow_unpinned_head:
         return bm._refuse_merge(
             result,
@@ -243,9 +239,13 @@ def execute_merge_phase(
     if arm_auto:
         result["action"] = "auto-merge"
     if args.unattended and unattended is not None:
-        return bm.unattended_enqueue(repo, number, result, unattended, pending_path)
+        return bm.unattended_enqueue(
+            repo, run.number, result, unattended, run.pending_path
+        )
     try:
-        method = bm.allowed_method(repo, "squash" if arm_auto else policy.merge_method)
+        method = bm.allowed_method(
+            repo, "squash" if arm_auto else run.policy.merge_method
+        )
     except (RuntimeError, json.JSONDecodeError) as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"
         return bm._emit(result, 2)
@@ -256,17 +256,14 @@ def execute_merge_phase(
             result, "the gate read no head SHA to pin the merge to -- held"
         )
     if not arm_auto:
-        code = _try_direct_async_merge(
-            repo, number, pin, method, (result, pending_path)
-        )
+        code = _try_direct_async_merge(run, pin, method, result)
         if code is not None:
             return code
-    return _execute_gh_pr_merge(
-        repo, number, pin, method, (arm_auto, result, pending_path)
-    )
+    return _execute_gh_pr_merge(run, pin, method, result, arm_auto=arm_auto)
 
 
 __all__ = [
+    "CliRun",
     "execute_merge_phase",
     "handle_prior_pending",
 ]

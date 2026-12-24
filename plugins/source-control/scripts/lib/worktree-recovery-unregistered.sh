@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # sourced after lib/worktree-recovery.sh; callers read RECOVERY_*
+# shellcheck disable=SC2034  # false-positive: callers read RECOVERY_*
 
 recovery_hash_str() {
   local h
@@ -43,111 +43,48 @@ recovery_unregistered_fingerprint() {
   printf '%s\n' "$fp_meta" | cksum
 }
 
-recovery_unregistered_archive() {
-  local entry="$1" kind="$2" stamp="$3" archive="$4" tmp list n entries parent_dir base rel
+recovery_unregistered_archive() (
+  local entry="$1" kind="$2" stamp="$3" archive="$4" tmp list root rel entries done=0
   tmp="$(mktemp -d)" || return 1
+  trap 'rm -rf -- "$tmp"; ((done)) || rm -f -- "$archive"' EXIT
   list="$tmp/list"
-  if [[ "$kind" == file ]]; then
-    [[ -f "$entry" && ! -L "$entry" ]] || {
-      rm -rf -- "$tmp"
-      return 1
-    }
-    parent_dir="${entry%/*}"
-    [[ "$parent_dir" == "$entry" ]] && parent_dir="."
-    base="${entry##*/}"
-    printf '%s\0' "$base" >"$list"
-    if ! {
-      printf 'unregistered\t%s\nkind\tfile\nstamp\t%s\n' "$entry" "$stamp"
-      (cd -- "$parent_dir" && stat --printf '%s\t%Z\t%n\n' -- "$base") # portability-ok: GNU stat only; elsewhere the write fails and the entry is kept
-    } >"$tmp/MANIFEST.txt" 2>/dev/null ||
-      ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$parent_dir" --null -T "$list" 2>/dev/null ||
-      ! gzip -t -- "$archive" 2>/dev/null; then
-      rm -rf -- "$tmp"
-      rm -f -- "$archive"
-      return 1
-    fi
-    n=1
-  elif [[ "$kind" == dir ]]; then
-    [[ -d "$entry" && ! -L "$entry" ]] || {
-      rm -rf -- "$tmp"
-      return 1
-    }
-    if [[ -n "$(find -P "$entry" ! -type d ! -type f ! -type l -print -quit 2>/dev/null)" ]]; then
-      rm -rf -- "$tmp"
-      return 1
-    fi
-    : >"$list"
-    if ! (
-      set -o pipefail
-      cd -- "$entry" && find -P . ! -path . -print0 | LC_ALL=C sort -z
-    ) >"$tmp/raw" 2>/dev/null; then
-      rm -rf -- "$tmp"
-      return 1
-    fi
+  set -o pipefail
+  if [[ "$kind" == file && -f "$entry" && ! -L "$entry" ]]; then
+    root="${entry%/*}"
+    [[ "$root" == "$entry" ]] && root="."
+    printf '%s\0' "${entry##*/}" >"$list"
+  elif [[ "$kind" == dir && -d "$entry" && ! -L "$entry" ]]; then
+    root="$entry"
+    [[ -z "$(find -P "$entry" ! -type d ! -type f ! -type l -print -quit 2>/dev/null)" ]] || return 1
+    (cd -- "$entry" && find -P . ! -path . -print0 | LC_ALL=C sort -z) >"$tmp/raw" 2>/dev/null || return 1
     while IFS= read -r -d '' rel; do
-      [[ -n "$rel" ]] || continue
-      printf '%s\0' "${rel#./}" >>"$list"
-    done <"$tmp/raw"
-    n="$(tr -cd '\0' <"$list" | wc -c)"
-    if ! {
-      printf 'unregistered\t%s\nkind\tdir\nstamp\t%s\n' "$entry" "$stamp"
-      (cd -- "$entry" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list" # portability-ok: GNU stat only; elsewhere the write fails and the entry is kept
-    } >"$tmp/MANIFEST.txt" 2>/dev/null; then
-      rm -rf -- "$tmp"
-      return 1
-    fi
-    if ((n > 0)); then
-      if ! tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$entry" --no-recursion --null -T "$list" 2>/dev/null; then
-        rm -rf -- "$tmp"
-        rm -f -- "$archive"
-        return 1
-      fi
-    elif ! tar -czf "$archive" -C "$tmp" MANIFEST.txt 2>/dev/null; then
-      rm -rf -- "$tmp"
-      rm -f -- "$archive"
-      return 1
-    fi
-    if ! gzip -t -- "$archive" 2>/dev/null; then
-      rm -rf -- "$tmp"
-      rm -f -- "$archive"
-      return 1
-    fi
+      printf '%s\0' "${rel#./}"
+    done <"$tmp/raw" >"$list"
   else
-    rm -rf -- "$tmp"
     return 1
   fi
-  entries="$(tar -tzf "$archive" 2>/dev/null | awk 'END { print NR + 0 }')"
-  rm -rf -- "$tmp"
-  ((entries == n + 1)) || {
-    rm -f -- "$archive"
-    return 1
-  }
-}
+  {
+    printf 'unregistered\t%s\nkind\t%s\nstamp\t%s\n' "$entry" "$kind" "$stamp"
+    (cd -- "$root" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list" # portability-ok: GNU stat only; elsewhere the write fails and the entry is kept
+  } >"$tmp/MANIFEST.txt" 2>/dev/null || return 1
+  tar -czf "$archive" -C "$tmp" MANIFEST.txt -C "$root" --no-recursion --null -T "$list" 2>/dev/null &&
+    gzip -t -- "$archive" 2>/dev/null || return 1
+  entries="$(tar -tzf "$archive" 2>/dev/null | wc -l)" || return 1
+  ((entries == $(tr -cd '\0' <"$list" | wc -c) + 1)) || return 1
+  done=1
+)
 
 recovery_publish_unregistered() (
   umask 077
   local entry="$1" kind="$2" stamp="$3" dir="$4" max_mib="$5" min_pct="$6" file="$7"
-  local tmp archive kib pct identity
-  [[ ! -e "$dir/$file" && ! -L "$dir/$file" ]] || return 1
-  if [[ ! -d "$dir" ]]; then
-    recovery_plain_path "$dir" && mkdir -p -- "$dir" || return 1
-  fi
-  cd -P -- "$dir" || return 1
-  [[ ! -e "$file" && ! -L "$file" && . -ef "$dir" ]] && recovery_plain_path "$dir" || return 1
+  local tmp archive kib identity
+  recovery_enter_dir "$dir" "$file" || return 1
   tmp="$(mktemp -d ./.recovery.XXXXXXXX)" || return 1
   trap 'rm -rf -- "$tmp"' EXIT
   archive="$tmp/archive.tar.gz"
   recovery_unregistered_archive "$entry" "$kind" "$stamp" "$archive" || return 1
   kib="$(du -k -- "$archive" | cut -f1)"
-  pct="$(df -Pk -- . | awk 'NR==2 {sub("%", "", $5); print 100 - $5}')"
-  [[ "$kib" =~ ^[0-9]+$ ]] || return 1
-  if ((kib > max_mib * 1024)); then
-    printf archive-too-large
-    return 1
-  elif [[ ! "$pct" =~ ^[0-9]+$ ]] || ((pct < min_pct)); then
-    printf low-disk
-    return 1
-  fi
+  recovery_within_limits "$kib" "$max_mib" "$min_pct" || return 1
   recovery_plain_path "$dir/$file" && [[ . -ef "$dir" ]] || return 1
   ln -T -- "$archive" "$file" && [[ "$archive" -ef "$file" ]] && rm -- "$archive" || return 1
   identity="$(recovery_file_id "$file")" || return 1
@@ -157,7 +94,7 @@ recovery_publish_unregistered() (
 
 recovery_write_unregistered() {
   local entry="$1" kind="$2" dir="$3" now_ts="$4" max_mib="$5" min_pct="$6"
-  local stamp file kib result
+  local stamp file result
   RECOVERY_REASON="recovery-failed" RECOVERY_ARCHIVE_ID="" RECOVERY_ARCHIVE=""
   [[ -n "$dir" ]] || return 1
   [[ "$dir" == /* || "$dir" == [a-zA-Z]:/* ]] || dir="$PWD/$dir"
@@ -167,12 +104,7 @@ recovery_write_unregistered() {
     RECOVERY_REASON="${result:-recovery-failed}"
     return 1
   fi
-  IFS=$'\t' read -r kib RECOVERY_ARCHIVE_ID <<<"$result"
-  [[ "$kib" =~ ^[0-9]+$ && "$RECOVERY_ARCHIVE_ID" == '1 '* ]] || return 1
-  RECOVERY_REASON=""
-  RECOVERY_ARCHIVE="$dir/$file"
-  RECOVERY_ARCHIVES=$((RECOVERY_ARCHIVES + 1))
-  RECOVERY_ARCHIVES_KIB=$((RECOVERY_ARCHIVES_KIB + kib))
+  recovery_accept "$result" "$dir/$file"
 }
 
 recovery_unregistered_valid() {
@@ -182,22 +114,16 @@ recovery_unregistered_valid() {
 }
 
 recovery_expire_unregistered_archive() (
-  local dir="$1" file="$2" stamp="$3" cutoff="$4" before links mtime size rest
-  local limit=$((${max_archive_mib:-1024} * 1048576))
-  cd -P -- "$dir" && [[ . -ef "$dir" && -f "$file" && ! -L "$file" ]] || return 1
-  before="$(recovery_file_id "$file")" || return 1
-  read -r links mtime size rest <<<"$before"
-  ((links == 1 && mtime < cutoff && size <= limit)) || return 1
-  recovery_plain_path "$dir/$file" || return 1
+  local dir="$1" file="$2" stamp="$3" cutoff="$4" before
+  recovery_enter_expirable "$dir" "$file" "$cutoff" || return 1
   set -o pipefail
-  with_timeout 120 gzip -dc -- "$file" 2>/dev/null | tar -xOf - MANIFEST.txt 2>/dev/null |
+  recovery_manifest "$file" |
     awk -v stamp="$stamp" '
       NR == 1 && !/^unregistered\t./ { exit 1 }
       NR == 2 && !/^kind\t(file|dir)$/ { exit 1 }
       NR == 3 && $0 != "stamp\t" stamp { exit 1 }
       END { if (NR < 3) exit 1 }' || return 1
-  recovery_plain_path "$dir/$file" &&
-    [[ . -ef "$dir" && "$(recovery_file_id "$file")" == "$before" ]] && rm -- "$file"
+  recovery_unlink_same "$dir" "$file" "$before"
 )
 
 recovery_expire_unregistered() {

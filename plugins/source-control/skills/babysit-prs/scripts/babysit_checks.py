@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Status-check rollup classification: normalization, durable identities, and
-the generic rollup classifier.
-
-Which result stands for each check, and its bucket, is decided by the shared
-check rollup rule (`lib/check-rollup.jq`, the same program the bash readers and
-the merge guard run), so babysit cannot drift from them. The identity keying
-defined here is the single source both the snapshot engine and the guarded
-merge gate use, so a StatusContext can never hide -- or be hidden by -- a
-same-named CheckRun.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -28,6 +17,7 @@ from babysit_util import (
     parse_timestamp,
 )
 
+GATE_CHECK = "CI Status"
 CHECK_ROLLUP_RULE = Path(__file__).resolve().parents[3] / "lib" / "check-rollup.jq"
 BUCKET_CATEGORY = {
     "pass": "success",
@@ -48,13 +38,6 @@ ROLLUP_MEMO_LIMIT = 1024
 
 
 def rollup_buckets(row_lists: list[list[dict[str, str]]]) -> list[dict[int, str]]:
-    """Run the check rollup rule over each row list in one jq process.
-
-    Returns, per list, the winning row indexes and their buckets. jq runs the
-    program once per input value, so N row lists in give N answers out. Raises
-    `RuntimeError` naming jq when jq is missing or the rule fails for any list,
-    so every PR in the batch is held rather than read as all pending.
-    """
     keys = [json.dumps(rows) for rows in row_lists]
     sizes = {key: len(rows) for key, rows in zip(keys, row_lists, strict=True)}
     found = {key: ROLLUP_MEMO[key] for key in keys if key in ROLLUP_MEMO}
@@ -68,7 +51,7 @@ def rollup_buckets(row_lists: list[list[dict[str, str]]]) -> list[dict[int, str]
                 f"({CHECK_ROLLUP_RULE.name}); install jq"
             )
         try:
-            proc = subprocess.run(  # noqa: S603 -- trusted resolved jq binary + bundled rule file
+            proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
                 [jq, "-c", "-f", str(CHECK_ROLLUP_RULE)],
                 input="\n".join(todo),
                 capture_output=True,
@@ -133,24 +116,6 @@ def normalize_check(check: dict[str, Any]) -> dict[str, Any]:
     event = str(check.get("event") or "")
     check_id = str(check.get("databaseId") or "")
 
-    # "Providing conclusion will automatically set the status parameter to completed":
-    # https://docs.github.com/en/rest/checks/runs#create-a-check-run
-    row_status = status or ("COMPLETED" if conclusion else "")
-    row = {
-        "kind": "status" if typename == "StatusContext" else "run",
-        "name": name,
-        "workflow": workflow_name,
-        "event": event,
-        "app": str(check.get("app") or ""),
-        "id": check_id,
-        "status": row_status,
-        "conclusion": conclusion,
-        "state": context_state,
-        "started_at": str(check.get("startedAt") or ""),
-        "completed_at": str(check.get("completedAt") or ""),
-        "created_at": created_at,
-    }
-
     return {
         "name": name,
         "id": check_id,
@@ -164,7 +129,27 @@ def normalize_check(check: dict[str, Any]) -> dict[str, Any]:
         "workflow_name": workflow_name,
         "event": event,
         "created_at": created_at,
-        "_row": row,
+    }
+
+
+def _rollup_row(check: dict[str, Any], normalized: dict[str, Any]) -> dict[str, str]:
+    conclusion = normalized["conclusion"]
+    # "Providing conclusion will automatically set the status parameter to completed":
+    # https://docs.github.com/en/rest/checks/runs#create-a-check-run
+    status = normalized["status"] or ("COMPLETED" if conclusion else "")
+    return {
+        "kind": "status" if normalized["type"] == "StatusContext" else "run",
+        "name": normalized["name"],
+        "workflow": normalized["workflow_name"],
+        "event": normalized["event"],
+        "app": str(check.get("app") or ""),
+        "id": normalized["id"],
+        "status": status,
+        "conclusion": conclusion,
+        "state": normalized["state"],
+        "started_at": str(check.get("startedAt") or ""),
+        "completed_at": str(check.get("completedAt") or ""),
+        "created_at": normalized["created_at"],
     }
 
 
@@ -180,7 +165,6 @@ _IDENTITY_FIELDS = ("type", "name", "workflow_name")
 
 
 def check_identity(check: dict[str, Any]) -> dict[str, str]:
-    """Return the durable identity for one normalized status-rollup entry."""
     return dict(zip(_IDENTITY_FIELDS, check_identity_key(check), strict=True))
 
 
@@ -188,12 +172,6 @@ RERUN_ID_LENGTH = 32
 
 
 def check_rerun_id(identity: dict[str, Any]) -> str:
-    """A hex id for one check identity, safe to type into a shell command.
-
-    Check and workflow names are attacker-controlled on a fork PR, so a command
-    the lane runs names a check by this digest of its (type, name, workflow)
-    triple and resolves it back from stored state, never by the name itself.
-    """
     triple = json.dumps(list(check_identity_key(identity)))
     return hashlib.sha256(triple.encode("utf-8")).hexdigest()[:RERUN_ID_LENGTH]
 
@@ -224,31 +202,21 @@ def persisted_check_identity_keys(value: Any, field: str) -> set[tuple[str, str,
 
 
 def classify_checks(status_rollup: Any) -> dict[str, Any]:
-    """Classify a status-check rollup into failing/pending/success buckets.
-
-    Generic: any review-gate interpretation of specific contexts is layered on
-    top by the review-trigger module, never baked in here. The rollup rule
-    keeps one result per check (a re-run supersedes the run it repeats) and
-    buckets it; `gh pr view --json statusCheckRollup` exports no event or app,
-    so on that rollup the key narrows to the workflow name. Raises
-    `RuntimeError` when the rule cannot run.
-    """
     [classified] = classify_many([status_rollup])
     return classified
 
 
 def classify_many(status_rollups: list[Any]) -> list[dict[str, Any]]:
-    """`classify_checks` for each rollup, with the rule run in one jq process."""
-    normalized = [
-        [
-            normalize_check(check)
-            for check in json_array(rollup)
-            if is_json_object(check)
-        ]
+    raw = [
+        [check for check in json_array(rollup) if is_json_object(check)]
         for rollup in status_rollups
     ]
+    normalized = [[normalize_check(check) for check in checks] for checks in raw]
     buckets = rollup_buckets(
-        [[check.pop("_row") for check in checks] for checks in normalized]
+        [
+            [_rollup_row(*pair) for pair in zip(*pairs, strict=True)]
+            for pairs in zip(raw, normalized, strict=True)
+        ]
     )
     return [
         _classified(
@@ -284,12 +252,6 @@ APPROVAL_HELD_STATES = frozenset({"ACTION_REQUIRED"})
 
 
 def classify_approval_held_checks(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Checks only a person can release, which no push, re-run, or wait clears.
-
-    Pure over already-normalized checks. They stay `failing` in the rollup
-    classification, so the merge gate keeps holding on them; this view exists
-    so the snapshot engine escalates them instead of dispatching a fix worker.
-    """
     return [
         {
             "name": str(check.get("name") or ""),
@@ -301,6 +263,13 @@ def classify_approval_held_checks(checks: list[dict[str, Any]]) -> list[dict[str
         for check in checks
         if check.get("effective_state") in APPROVAL_HELD_STATES
     ]
+
+
+def only_draft_refusal_fails(checks: list[dict[str, Any]], *, is_draft: bool) -> bool:
+    unpassed = [check for check in checks if check["category"] != "success"]
+    return is_draft and [
+        (check["type"], check["name"], check["effective_state"]) for check in unpassed
+    ] == [("CheckRun", GATE_CHECK, "FAILURE")]
 
 
 STUCK_ORPHANED_STATUS = "orphaned_status"
@@ -324,36 +293,6 @@ def classify_stuck_checks(
     merge_state: str,
     age_threshold_seconds: float,
 ) -> list[dict[str, Any]]:
-    """Classify checks holding `mergeStateStatus` at UNSTABLE without settling.
-
-    Pure over already-normalized checks -- no new fetch. Fires only under
-    `UNSTABLE`, whose GitHub contract is "mergeable, every REQUIRED gate
-    satisfied, a non-required commit status not passing": so every pending
-    check reaching here is non-required by construction, and the merge-state
-    gate supplies the required/non-required split without any per-check flag.
-    All three classes are `pending`-category (a QUEUED CheckRun categorizes as
-    pending); a *settled* failing check is deliberately excluded -- it is a
-    completed failure, not a never-settling one.
-
-    The result is a report/escalation signal only. Callers surface it as a
-    material finding, never a blocker: a blocker would re-pin the PR `active`
-    and re-dispatch a worker every cycle for a check no branch action clears.
-
-    Classes:
-      * `orphaned_status` -- a StatusContext posted `pending` with no backing
-        run to cancel (empty `target_url`); no backing run means no start time
-        to age against, so this class is not age-gated.
-      * `stuck_queued` -- a CheckRun still `QUEUED` past the age threshold
-        (e.g. a job on an unmatched self-hosted runner label).
-      * `never_settling` -- any other pending check past the age threshold not
-        already matched above.
-
-    A pending check whose inception time is unknown (empty/unparseable
-    `created_at`, e.g. a QUEUED CheckRun gh reports without `startedAt`) is
-    left unflagged for the age-gated classes: without a start time its age
-    cannot be proven past the threshold, so it fails toward silence rather
-    than a false stuck report.
-    """
     if merge_state != "UNSTABLE":
         return []
     observed = parse_timestamp(generated_at)

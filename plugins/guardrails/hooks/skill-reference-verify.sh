@@ -8,22 +8,24 @@ start=${EPOCHREALTIME:-}
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary skill-reference-verify PostToolUse open 0
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-path.sh
-source "$_HOOK_SELF/hook-path.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-path.sh" || exit 70
 # shellcheck source=hook-git.sh
-source "$_HOOK_SELF/hook-git.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-file-path.sh
-source "$_HOOK_SELF/hook-file-path.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-file-path.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
-source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+# shellcheck source=git-dir.sh
+source "$_HOOK_SELF/git-dir.sh" || exit 70
 
 hook::ctx_reset
 
@@ -84,36 +86,12 @@ case "$TOOL" in
 esac
 [[ -n "$SCAN_CONTENT" ]] || exit 0
 
-srv_git_dir_to() {
-  local g="$REPO_ROOT/.git" line
-  if [[ -d "$g" ]]; then
-    printf -v "$1" '%s' "$g"
-    return 0
-  fi
-  if [[ -f "$g" ]]; then
-    IFS= read -r line <"$g" || return 1
-    line=${line%$'\r'}
-    [[ "$line" == 'gitdir:'* ]] || return 1
-    line=${line#gitdir:}
-    line=${line#"${line%%[![:space:]]*}"}
-    if [[ "$line" != /* && "$line" != [A-Za-z]:[/\\]* ]]; then
-      line="$REPO_ROOT/$line"
-    fi
-    printf -v "$1" '%s' "$line"
-    return 0
-  fi
-  return 1
-}
-
 declare -A PLUGIN_DIR=() PLUGIN_SKILL_PATHS=()
-PLUGIN_INDEX_BUILT=0
 build_plugin_index() {
-  ((PLUGIN_INDEX_BUILT)) && return 0
-  PLUGIN_INDEX_BUILT=1
   local m pdir pname paths line body git_dir="" cache_file="" use_cache=0 i start last
   local -a rows=() hdr=()
   local -A seen=()
-  if srv_git_dir_to git_dir; then
+  if guard::git_dir_to git_dir "$REPO_ROOT"; then
     cache_file="$git_dir/guardrails-skill-index"
   fi
   if [[ -n "$cache_file" && -f "$cache_file" ]]; then
@@ -186,8 +164,6 @@ skill_frontmatter_name() {
     head -1
 }
 
-# Call as: skill_roots <plugin-dir> <declared-paths> -> $roots
-# shellcheck disable=SC2154  # roots is the caller's frame, per the call contract
 skill_roots() {
   local pdir="$1" declared="$2" rel
   roots=("$pdir/skills")
@@ -225,7 +201,7 @@ skill_resolves() {
 }
 
 emit_refs() {
-  # shellcheck disable=SC2016  # backticks are literal ERE data, not expansions
+  [[ "$1" == *'`/'* ]] || return 0
   printf '%s' "$1" | grep -oE '`[^`]+`' 2>/dev/null |
     sed -E 's/^`+//; s/`+$//' |
     sed -nE 's|^(/[a-z][a-z0-9-]*:[a-z][a-z0-9-]*)([[:space:]].*)?$|\1|p'
@@ -236,8 +212,6 @@ RECONSTRUCT_MAX_SPANS=40
 RECONSTRUCT_MAX_OCCURRENCES=40
 RECONSTRUCT_FALLBACK_SCAN_BUDGET=60000
 
-# Call as: collect_overlapping_spans <region> <hunk-start> <hunk-end>
-# shellcheck disable=SC2154  # ctx and nspan are the caller's frame, per the docblock
 collect_overlapping_spans() {
   local region="$1" hs="$2" he="$3"
   local i=0 a b rest pre after inner
@@ -262,8 +236,6 @@ collect_overlapping_spans() {
   done
 }
 
-# Call as: anchor_offsets <anchor> -> $offs
-# shellcheck disable=SC2154  # content and offs are the caller's frame, per the call contract
 anchor_offsets() {
   local anchor="$1" alen=${#1}
   local rest="$content" base=0 pre
@@ -278,8 +250,6 @@ anchor_offsets() {
   done
 }
 
-# Call as: anchor_line <offset> -> $line $hs $he
-# shellcheck disable=SC2154  # content/alen/line/hs/he are the caller's frame, per the call contract
 anchor_line() {
   local off="$1" head tail
   head="${content:0:off}"
@@ -305,6 +275,7 @@ reconstruct_partial_edit() {
   content=$(<"$FILE") || return 0
   ((${#content} <= RECONSTRUCT_MAX_CHARS)) || return 0
   content=${content//$'\r'/}
+  [[ "$content" == *'`/'* ]] || return 0
 
   local ctx="" nspan=0 anchor alen off hs he line cap kib located_whole=0
   local -a offs=() anchors=() keep=()

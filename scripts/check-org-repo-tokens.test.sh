@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: scripts/check-org-repo-tokens.sh scripts/org-repo-tokens-allow/*
-# shellcheck disable=SC2015  # pass only prints and counts, so `A && pass || bad` cannot run both
+# shellcheck disable=SC2015  # false-positive: pass only prints and counts, so `A && pass || bad` cannot run both
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/test-git-helpers.sh" || exit 2
 
 SUT="$SCRIPT_DIR/check-org-repo-tokens.sh"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 R="$TMP/repo"
@@ -99,23 +99,23 @@ printf 'plugins/beta/skills/b/run.md\tmelodic-software/dotfiles\t1\tbeta reason\
 git_test_config "$SD" add scripts
 git_test_config "$SD" commit -qm "seed sharded allow"
 
-OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" --check 2>"$TMP/serr")
-RC=$?
-ERR=$(cat "$TMP/serr")
+run_sharded() {
+  OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" "$@" 2>"$TMP/serr")
+  RC=$?
+  ERR=$(cat "$TMP/serr")
+}
+
+run_sharded --check
 [[ $RC == 0 && "$OUT" == *"notice: plugins/alpha/skills/a/run.md allows 2 of melodic-software/standards, now 1"* ]] &&
   pass "sharded directory mode passes when actual <= allowed and notices stale row" ||
   bad "sharded default pass" "rc=$RC out=$OUT err=$ERR"
 
-OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" --check --strict-stale 2>"$TMP/serr")
-RC=$?
-ERR=$(cat "$TMP/serr")
+run_sharded --check --strict-stale
 [[ $RC == 1 && "$ERR" == *"plugins/alpha/skills/a/run.md allows 2 of melodic-software/standards, now 1"* ]] &&
   pass "--strict-stale fails on stale sharded row" ||
   bad "sharded strict stale" "rc=$RC out=$OUT err=$ERR"
 
-OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" --tighten-baseline 2>"$TMP/serr")
-RC=$?
-ERR=$(cat "$TMP/serr")
+run_sharded --tighten-baseline
 diff_files="$(git -C "$SD" status --porcelain scripts/org-repo-tokens-allow)"
 if [[ $RC == 0 ]] &&
   grep -qxF $'plugins/alpha/skills/a/run.md\tmelodic-software/standards\t1\talpha reason' "$SD/scripts/org-repo-tokens-allow/alpha.tsv" &&
@@ -127,12 +127,10 @@ fi
 
 printf 'clean now\n' >"$SD/plugins/alpha/skills/a/run.md"
 git_test_config "$SD" add plugins/alpha/skills/a/run.md
-OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" --check 2>"$TMP/serr")
-RC=$?
+run_sharded --check
 [[ $RC == 0 && "$OUT" == *"now 0"* ]] && pass "cleared occurrence passes default --check" || bad "cleared default" "rc=$RC out=$OUT"
 
-OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" --tighten-baseline 2>"$TMP/serr")
-RC=$?
+run_sharded --tighten-baseline
 [[ $RC == 0 && ! -e "$SD/scripts/org-repo-tokens-allow/alpha.tsv" && -f "$SD/scripts/org-repo-tokens-allow/beta.tsv" ]] &&
   pass "--tighten-baseline deletes cleared plugin allow file without touching sibling" ||
   bad "sharded delete cleared" "rc=$RC out=$OUT"
@@ -140,46 +138,36 @@ RC=$?
 printf 'gh issue create -R melodic-software/dotfiles\ngh issue list -R melodic-software/dotfiles\n' >"$SD/plugins/beta/skills/b/run.md"
 printf 'gh issue create -R melodic-software/standards\n' >"$SD/plugins/alpha/skills/a/run.md"
 git_test_config "$SD" add plugins
-OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" --tighten-baseline 2>"$TMP/serr")
-RC=$?
+run_sharded --tighten-baseline
 if [[ $RC == 0 && ! -e "$SD/scripts/org-repo-tokens-allow/alpha.tsv" ]] &&
   grep -qxF $'plugins/beta/skills/b/run.md\tmelodic-software/dotfiles\t1\tbeta reason' "$SD/scripts/org-repo-tokens-allow/beta.tsv"; then
   pass "--tighten-baseline never adds new rows or raises counts"
 else
   bad "tighten no-add no-raise" "rc=$RC out=$OUT"
 fi
-OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" --check 2>"$TMP/serr")
-RC=$?
-ERR=$(cat "$TMP/serr")
+run_sharded --check
 [[ $RC == 1 && "$ERR" == *"alpha/skills/a/run.md"* && "$ERR" == *"beta/skills/b/run.md: 2 occurrence(s)"* ]] &&
   pass "--check still strictly fails on new regression and count increase" ||
   bad "strict regression after tighten" "rc=$RC err=$ERR"
 
 printf 'plugins/alpha/skills/a/run.md\tmelodic-software/standards\t1\twrong shard\n' \
   >"$SD/scripts/org-repo-tokens-allow/beta.tsv"
-OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" --check 2>"$TMP/serr")
-RC=$?
-ERR=$(cat "$TMP/serr")
+run_sharded --check
 [[ $RC == 2 && "$ERR" == *"alpha.tsv"* ]] && pass "misplaced plugin row in wrong shard exits 2" || bad "misplaced shard" "rc=$RC err=$ERR"
 
 printf 'plugins/beta/skills/b/run.md\tmelodic-software/dotfiles\t2\tbeta reason\n' \
   >"$SD/scripts/org-repo-tokens-allow/beta.tsv"
 : >"$SD/scripts/org-repo-tokens-allow.tsv"
-OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" --check 2>"$TMP/serr")
-RC=$?
-ERR=$(cat "$TMP/serr")
+run_sharded --check
 [[ $RC == 2 && "$ERR" == *"org-repo-tokens-allow.tsv"* ]] && pass "coexisting legacy flat allow file exits 2" || bad "legacy coexist" "rc=$RC err=$ERR"
 rm -f "$SD/scripts/org-repo-tokens-allow.tsv"
 
 printf '# empty\n' >"$SD/scripts/org-repo-tokens-allow/empty.tsv"
 printf 'clean\n' >"$SD/plugins/alpha/skills/a/run.md"
 git_test_config "$SD" add plugins/alpha/skills/a/run.md
-OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" --check 2>"$TMP/serr")
-RC=$?
+run_sharded --check
 [[ $RC == 0 && "$OUT" == *"empty allow file"* ]] && pass "empty shard notices and passes default --check" || bad "empty shard default" "rc=$RC out=$OUT"
-OUT=$(ORG_REPO_TOKENS_ROOT="$SD" bash "$SUT" --check --strict-stale 2>"$TMP/serr")
-RC=$?
-ERR=$(cat "$TMP/serr")
+run_sharded --check --strict-stale
 [[ $RC == 1 && "$ERR" == *"empty allow file"* ]] && pass "empty shard fails --strict-stale" || bad "empty shard strict" "rc=$RC err=$ERR"
 
 test_harness::report

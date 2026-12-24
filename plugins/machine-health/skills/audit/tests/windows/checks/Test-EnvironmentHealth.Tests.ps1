@@ -1,16 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.SYNOPSIS
-Tests for scripts/windows/checks/Test-EnvironmentHealth.ps1.
-
-.DESCRIPTION
-The check reads persisted Environment registry keys via Get-Item. Tests
-materialize fixtures/windows/Environment/*.json into temp directories and
-mock Get-Item to return New-MockEnvironmentKey objects. $env:PATH is
-redirected to the fixture's process_path so shadowing uses a known order
-and the host PATH cannot leak into the result.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-EnvironmentHealth' `
@@ -80,33 +69,38 @@ BeforeAll {
         }
 
         return [pscustomobject]@{
-            UserKey     = New-MockEnvironmentKey -Entries $userEntries
-            MachineKey  = New-MockEnvironmentKey -Entries $machineEntries
+            UserKey     = Build-MockEnvironmentKey -Entries $userEntries
+            MachineKey  = Build-MockEnvironmentKey -Entries $machineEntries
             ProcessPath = ($processParts -join ';')
-            TokenMap    = $tokenMap
         }
     }
 
-    function Install-EnvironmentMocks {
+    function Install-EnvironmentMock {
         param($Fixture)
         $userKey = $Fixture.UserKey
         $machineKey = $Fixture.MachineKey
         Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKCU:\Environment' } -MockWith (
             { $userKey }.GetNewClosure()
         )
-        Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' } -MockWith (
+        Mock Get-Item -ParameterFilter {
+            $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+        } -MockWith (
             { $machineKey }.GetNewClosure()
         )
     }
 
-    function Invoke-EnvironmentHealthRaw {
-        return Join-CheckOutput (& $script:ScriptPath)
+    function Use-EnvironmentFixture {
+        param([string] $Name)
+        $fixture = Import-EnvironmentFixture -Name $Name -TempRoot $script:tmpDir
+        $env:PATH = $fixture.ProcessPath
+        Install-EnvironmentMock $fixture
+        return $fixture
     }
 }
 
 Describe 'Test-EnvironmentHealth' -Tag 'check' {
     BeforeEach {
-        $script:tmpDir = New-MachineHealthTempDir -Prefix 'machine-health-env'
+        $script:tmpDir = Initialize-MachineHealthTempDir -Prefix 'machine-health-env'
         $script:priorPath = $env:PATH
         $script:priorPathext = $env:PATHEXT
         $env:PATHEXT = '.COM;.EXE;.BAT;.CMD'
@@ -122,9 +116,7 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
 
     Context 'healthy fixture' {
         It 'emits a schema-valid OK CheckResult' {
-            $fx = Import-EnvironmentFixture -Name 'healthy' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $null = Use-EnvironmentFixture 'healthy'
 
             $result = Invoke-EnvironmentHealthAsObject
             { Assert-CheckResult $result } | Should -Not -Throw
@@ -143,9 +135,7 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
         }
 
         It 'supports -Human without throwing' {
-            $fx = Import-EnvironmentFixture -Name 'healthy' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $null = Use-EnvironmentFixture 'healthy'
 
             $out = & $script:ScriptPath -Human
             ($out | Out-String) | Should -Match '\[OK\] environment-health'
@@ -154,9 +144,7 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
 
     Context 'DISABLE_AUTOUPDATER' {
         It 'warns when User-scope DISABLE_AUTOUPDATER is truthy' {
-            $fx = Import-EnvironmentFixture -Name 'disable-autoupdater' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $null = Use-EnvironmentFixture 'disable-autoupdater'
 
             $result = Invoke-EnvironmentHealthAsObject
             $result.severity | Should -Be 'WARN'
@@ -169,11 +157,9 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
 
     Context 'REG_EXPAND_SZ PATH tokens' {
         It 'expands %VAR% before existence and scope checks; length stays unexpanded' {
-            $fx = Import-EnvironmentFixture -Name 'expand-path-tokens' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
+            $null = Use-EnvironmentFixture 'expand-path-tokens'
             $env:MH_ENV_SYSROOT = $script:tmpDir
             Remove-Item Env:MH_ENV_MISSING -ErrorAction SilentlyContinue
-            Install-EnvironmentMocks $fx
 
             $result = Invoke-EnvironmentHealthAsObject
             $result.severity | Should -Be 'INFO'
@@ -189,9 +175,7 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
 
     Context 'PATH missing and duplicate entries' {
         It 'reports INFO for a missing dir and a duplicate User Path entry' {
-            $fx = Import-EnvironmentFixture -Name 'duplicate-and-missing-path' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $null = Use-EnvironmentFixture 'duplicate-and-missing-path'
 
             $result = Invoke-EnvironmentHealthAsObject
             $result.severity | Should -Be 'INFO'
@@ -200,13 +184,27 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
             $result.detail.duplicate_path_entries | Should -HaveCount 1
             $result.detail.duplicate_path_entries[0].count | Should -Be 2
         }
+
+        It 'reports a PATH entry whose name is too long to look up as missing' {
+            $entry = Join-Path $script:tmpDir ('x' * 300)
+            $env:PATH = $script:tmpDir
+            Install-EnvironmentMock ([pscustomobject]@{
+                    UserKey    = Build-MockEnvironmentKey `
+                        -Entries @{ Path = @{ Kind = 'ExpandString'; Value = $entry } }
+                    MachineKey = Build-MockEnvironmentKey -Entries @{}
+                })
+
+            $result = Invoke-EnvironmentHealthAsObject
+            $result.severity | Should -Be 'INFO'
+            $result.summary | Should -BeExactly 'Persisted PATH/environment: 1 missing PATH dir(s)'
+            $result.detail.missing_path_dirs | Should -HaveCount 1
+            $result.detail.missing_path_dirs[0].path | Should -BeExactly $entry
+        }
     }
 
     Context 'shadowed executables' {
         It 'reports INFO when User wins over Machine for the same name' {
-            $fx = Import-EnvironmentFixture -Name 'shadowed-exe' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $null = Use-EnvironmentFixture 'shadowed-exe'
 
             $result = Invoke-EnvironmentHealthAsObject
             $result.severity | Should -Be 'INFO'
@@ -217,9 +215,7 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
         }
 
         It 'warns when the winner is Machine while a User copy also exists' {
-            $fx = Import-EnvironmentFixture -Name 'shadow-machine-wins' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $null = Use-EnvironmentFixture 'shadow-machine-wins'
 
             $result = Invoke-EnvironmentHealthAsObject
             $result.severity | Should -Be 'WARN'
@@ -232,20 +228,17 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
         }
 
         It 'keeps persisted-PATH and process-PATH findings in separate summary clauses' {
-            $fx = Import-EnvironmentFixture -Name 'persisted-and-shadow' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $null = Use-EnvironmentFixture 'persisted-and-shadow'
+            $clauses = 'Persisted PATH/environment: .*DISABLE_AUTOUPDATER.*\. Process PATH: 1 shadowed'
 
             $result = Invoke-EnvironmentHealthAsObject
-            $result.summary | Should -Match 'Persisted PATH/environment: .*DISABLE_AUTOUPDATER.*\. Process PATH: 1 shadowed'
+            $result.summary | Should -Match $clauses
         }
     }
 
     Context 'User Path value kind and length' {
         It 'warns when HKCU Path is REG_SZ' {
-            $fx = Import-EnvironmentFixture -Name 'path-reg-sz' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $null = Use-EnvironmentFixture 'path-reg-sz'
 
             $result = Invoke-EnvironmentHealthAsObject
             $result.severity | Should -Be 'WARN'
@@ -255,9 +248,7 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
         }
 
         It 'warns when User Path length is at least 1800' {
-            $fx = Import-EnvironmentFixture -Name 'path-length-warn' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $null = Use-EnvironmentFixture 'path-length-warn'
 
             $result = Invoke-EnvironmentHealthAsObject
             $result.severity | Should -Be 'WARN'
@@ -265,9 +256,7 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
         }
 
         It 'is CRIT when User Path length reaches 2047' {
-            $fx = Import-EnvironmentFixture -Name 'path-length-crit' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $null = Use-EnvironmentFixture 'path-length-crit'
 
             $result = Invoke-EnvironmentHealthAsObject
             $result.severity | Should -Be 'CRIT'
@@ -277,11 +266,9 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
 
     Context 'credential-named variables' {
         It 'reports names and scopes and never reads or emits values' {
-            $fx = Import-EnvironmentFixture -Name 'credential-names' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $fx = Use-EnvironmentFixture 'credential-names'
 
-            $raw = Invoke-EnvironmentHealthRaw
+            $raw = Join-CheckOutput (& $script:ScriptPath)
             $raw | Should -Not -Match 'super-secret-gh-token-2866-must-never-appear'
             $raw | Should -Not -Match 'planted-api-key-value-do-not-log'
             $raw | Should -Not -Match 'planted-secret-value-do-not-log'
@@ -310,13 +297,10 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
 
     Context 'degraded machine scope' {
         It 'continues with User-scope findings when HKLM Environment is unreadable' {
-            $fx = Import-EnvironmentFixture -Name 'disable-autoupdater' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            $userKey = $fx.UserKey
-            Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKCU:\Environment' } -MockWith (
-                { $userKey }.GetNewClosure()
-            )
-            Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' } -MockWith {
+            $null = Use-EnvironmentFixture 'disable-autoupdater'
+            Mock Get-Item -ParameterFilter {
+                $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+            } -MockWith {
                 throw 'Access is denied.'
             }
 
@@ -330,9 +314,7 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
 
     Context 'must never write' {
         It 'does not call registry or environment mutators' {
-            $fx = Import-EnvironmentFixture -Name 'healthy' -TempRoot $script:tmpDir
-            $env:PATH = $fx.ProcessPath
-            Install-EnvironmentMocks $fx
+            $null = Use-EnvironmentFixture 'healthy'
             Mock Set-ItemProperty { throw 'mutation forbidden: Set-ItemProperty' }
             Mock Set-Item { throw 'mutation forbidden: Set-Item' }
             Mock Clear-ItemProperty { throw 'mutation forbidden: Clear-ItemProperty' }
@@ -349,8 +331,10 @@ Describe 'Test-EnvironmentHealth' -Tag 'check' {
             Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKCU:\Environment' } -MockWith {
                 throw 'HKCU Environment missing'
             }
-            Mock Get-Item -ParameterFilter { $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' } -MockWith {
-                New-MockEnvironmentKey -Entries @{}
+            Mock Get-Item -ParameterFilter {
+                $LiteralPath -eq 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+            } -MockWith {
+                Build-MockEnvironmentKey -Entries @{}
             }
 
             $result = Invoke-EnvironmentHealthAsObject

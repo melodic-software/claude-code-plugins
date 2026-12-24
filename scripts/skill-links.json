@@ -190,18 +190,8 @@
         "Deployables and stores before placement: /architecture:map-containers"
       ]
     },
-    "architecture:map-events": {
-      "next": [
-        "Trace one entry point up to the broker: `/architecture:map-flow <entry>`.",
-        "The question is which deployables bind the broker: `/architecture:map-containers`.",
-        "The view settles a decision worth keeping: `/architecture:adr`.",
-        "An orphan or a new message needs its contract decided: `/planning:design integration`."
-      ],
-      "related": []
-    },
     "architecture:map-flow": {
       "next": [
-        "A hop leaves the process at Publish or Send: `/architecture:map-events`.",
         "The trace settles a decision worth keeping: `/architecture:adr`.",
         "The trace shows a hop or contract to redesign: `/planning:design integration`."
       ],
@@ -544,8 +534,7 @@
         "When a claim needs a new multi-source research pass rather than a check of what the session already said."
       ],
       "related": [
-        "Ground local code and consumers for pending recommendations: /discovery:explore",
-        "Run all core discipline correctors together: /discipline:sweep-all"
+        "Ground local code and consumers for pending recommendations: /discovery:explore"
       ]
     },
     "discipline:follow-operating-procedures": {
@@ -631,19 +620,14 @@
     },
     "discipline:setup": {
       "next": [
-        "`/discipline:sweep-all` to run the posture batch with the reported override, or `/discipline:script-the-deterministic-work` to apply the lever rule."
+        "`/discipline:script-the-deterministic-work` to apply the lever rule."
       ],
-      "related": []
-    },
-    "discipline:sweep-all": {
-      "next": [],
       "related": []
     },
     "discipline:tighten-your-output": {
       "next": [],
       "related": [
         "Reshape human-read tickets, PRs, or docs: /writing:be-concise",
-        "Batch markdown compression with semantic-diff guard: /docs-hygiene:compress",
         "Batch code simplification sweep: /code-tidying:batch-simplify",
         "Remove duplicated content rather than wordiness: /discipline:point-dont-copy"
       ]
@@ -754,7 +738,8 @@
       "related": [
         "Line-level noise inside a kept doc: /docs-hygiene:audit-noise",
         "Doc duplicates another doc rather than code: /docs-hygiene:extract-ssot",
-        "Trim flavor inside a kept doc: /docs-hygiene:compress",
+        "Trim flavor inside a kept doc people read: /writing:be-concise",
+        "Trim flavor inside a kept doc agents load: /docs-hygiene:write-for-agents",
         "Track actionable delete or pointer verdicts: /work-items:track"
       ]
     },
@@ -769,7 +754,8 @@
       "next": [
         "Findings are persisted with `--persist-findings`: `/review:fanout fix`.",
         "A page failed the existence pre-check and needs the four-factor ruling: `/docs-hygiene:audit-derivability`.",
-        "What is left is flavor rather than noise: `/docs-hygiene:compress`."
+        "What is left is flavor in text people read: `/writing:be-concise`.",
+        "What is left is flavor in text agents load: `/docs-hygiene:write-for-agents`."
       ],
       "related": [
         "Same residue shapes in source-code comments: /code-tidying:remove-comments",
@@ -781,7 +767,7 @@
     "docs-hygiene:audit-progressive-disclosure": {
       "next": [
         "A split is agreed and the new hub and spoke text needs writing: `/docs-hygiene:write-for-agents`.",
-        "The file is long on flavor rather than structure: `/docs-hygiene:compress`.",
+        "The file is long on flavor rather than structure: `/docs-hygiene:write-for-agents`.",
         "A pointer no longer resolves: `/docs-hygiene:rename-references`."
       ],
       "related": [
@@ -794,9 +780,10 @@
     "docs-hygiene:compress": {
       "next": [],
       "related": [
-        "In-page noise shapes rather than flavor: /docs-hygiene:audit-noise",
+        "In-page noise shapes: /docs-hygiene:audit-noise",
         "Replace recaps of another doc with citations: /docs-hygiene:extract-ssot",
-        "Reshape prose for scanning human readers: /writing:be-concise"
+        "Reshape prose for scanning human readers: /writing:be-concise",
+        "Shorten text agents load: /docs-hygiene:write-for-agents"
       ]
     },
     "docs-hygiene:extract-ssot": {
@@ -821,7 +808,7 @@
     },
     "docs-hygiene:setup": {
       "next": [
-        "`/docs-hygiene:compress`"
+        "`/docs-hygiene:audit-noise`"
       ],
       "related": []
     },
@@ -840,7 +827,6 @@
       "related": [
         "Check finished prose for AI-writing tells: /ai-slop:audit",
         "Repeated prose across files: /docs-hygiene:extract-ssot",
-        "Trim an over-long draft without rewriting: /docs-hygiene:compress",
         "Reshape existing prose for scanning readers: /writing:be-concise",
         "Writing agent-loaded markdown instead: /docs-hygiene:write-for-agents"
       ]
@@ -1204,18 +1190,8 @@
         "/harness-config:audit-permission-state to see which deny rules are in effect beside these mods."
       ],
       "related": [
-        "Built-in mod coverage via binary extraction: /harness-ops:inventory",
+        "Every other surface this machine can invoke: /harness-ops:inventory",
         "Settings correctness: /harness-config:audit"
-      ]
-    },
-    "harness-ops:audit-native-overlap": {
-      "next": [],
-      "related": [
-        "Enumerating invocable surfaces: /harness-ops:inventory",
-        "Skill listing budget and structure: /skill-quality:check",
-        "Live skill visibility and starvation: /harness-ops:audit-skill-visibility",
-        "MCP tool overlap and quality: /mcp-tools:audit",
-        "Tracking new CLI releases: /harness-ops:changelog"
       ]
     },
     "harness-ops:audit-performance": {
@@ -1224,9 +1200,7 @@
         "Deep install tree inventory: /harness-ops:audit-install-state",
         "Plugin fleet enablement and bloat: /harness-ops:plugins-audit",
         "Upstream CLI version regressions: /harness-ops:known-issues",
-        "Unmanaged leftover deletion: /disk-hygiene:clean",
-        "Paused retention sweep settings fix: /harness-config:audit",
-        "Transcript hook timing breakdown: /harness-ops:observability"
+        "Paused retention sweep settings fix: /harness-config:audit"
       ]
     },
     "harness-ops:audit-plugin-landscape": {
@@ -1234,7 +1208,6 @@
       "related": [
         "Bring installed fleet current: /harness-ops:plugins",
         "Check local plugin install and scope drift: /harness-ops:plugins-audit",
-        "Check overlap with native surfaces: /harness-ops:audit-native-overlap",
         "File accepted adopt or adapt follow-ups: /work-items:track"
       ]
     },
@@ -1244,8 +1217,7 @@
         "Authored repo listing budget and structure: /skill-quality:check",
         "Installed and invocable capabilities: /harness-ops:inventory",
         "Telemetry pipeline health: /harness-ops:observability",
-        "Dead skillOverrides settings entries: /harness-config:audit",
-        "Native overlap budget exposure: /harness-ops:audit-native-overlap"
+        "Dead skillOverrides settings entries: /harness-config:audit"
       ]
     },
     "harness-ops:behavior-probes": {
@@ -1256,9 +1228,7 @@
     },
     "harness-ops:changelog": {
       "next": [
-        "Candidates and fired triggers filed by Phase 5: `/harness-ops:audit-native-overlap`.",
         "Items filed as raw intake, and rows filed by Phase 4: `/work-items:triage`.",
-        "A revalidation item: `/harness-ops:inventory`.",
         "Behavior probes the range touches: `/harness-ops:behavior-probes live`."
       ],
       "related": [
@@ -1273,10 +1243,7 @@
       "related": []
     },
     "harness-ops:inventory": {
-      "next": [
-        "/harness-ops:audit-native-overlap",
-        "It reads this inventory's invocability, argument-hint, and workflow fields to find where local skills duplicate a native surface."
-      ],
+      "next": [],
       "related": [
         "Installed and built-in mod posture: /harness-ops:audit-mod-posture",
         "On-disk install tree health: /harness-ops:audit-install-state",
@@ -1499,17 +1466,6 @@
       "next": [],
       "related": []
     },
-    "knowledge:absorb-upstream": {
-      "next": [
-        "/planning:plan the record's `take` and `adapt` rows, one change per surface that receives them."
-      ],
-      "related": [
-        "Digesting a single vendor docs page into a knowledge slice: /knowledge:docpage-digest",
-        "Distilling a book or web corpus into a skill: /knowledge:distill",
-        "Digesting an online course: /knowledge:course-digest",
-        "Digesting a public video: /knowledge:video-digest"
-      ]
-    },
     "knowledge:course-digest": {
       "next": [
         "Verify course claims before adoption: /discovery:research",
@@ -1536,7 +1492,6 @@
       ],
       "related": [
         "Mapping and queuing multiple pages or a docs site: /knowledge:map-corpus",
-        "Absorbing an upstream repo or post into docs/upstream: /knowledge:absorb-upstream",
         "Distilling a book or web corpus into a skill: /knowledge:distill"
       ]
     },
@@ -1601,10 +1556,6 @@
         "Auditing author-side MCP tool definition quality: /mcp-tools:audit",
         "Full inventory of invocable Claude Code surfaces: /harness-ops:inventory"
       ]
-    },
-    "miro:setup": {
-      "next": [],
-      "related": []
     },
     "multi-agent:assess": {
       "next": [
@@ -1873,7 +1824,7 @@
       "related": [
         "Metric hill-climb on runtime speed or counters: /performance:goal",
         "Hill-climb against an eval suite: /evals:methodology",
-        "Multi-window backlog already decomposed: /work-items:work"
+        "Multi-window backlog, decomposed: /work-items:work"
       ]
     },
     "planning:interview": {
@@ -1979,13 +1930,6 @@
     },
     "playwright:setup": {
       "next": [],
-      "related": []
-    },
-    "plugin-profiles:profile": {
-      "next": [
-        "A profile applied to this folder: `/harness-ops:audit-skill-visibility`, to see which skills the next session's listing shows.",
-        "A handoff that should restore the profile: `/session-flow:handoff`."
-      ],
       "related": []
     },
     "plugin-quality:audit": {
@@ -2116,14 +2060,6 @@
         "Play the effect inside a scene: /pixel-art:scene"
       ]
     },
-    "review:code-review": {
-      "next": [],
-      "related": [
-        "Dedicated PR security review lane: /review:security-review",
-        "Codify uncovered rules from review summary: /corrections:codify",
-        "Local single-lens review before push: /review:quality-gate"
-      ]
-    },
     "review:council": {
       "next": [
         "Findings to apply after the last round: /review:fanout fix.",
@@ -2193,9 +2129,8 @@
     "review:security-review": {
       "next": [],
       "related": [
-        "Correctness and maintainability PR review lane: /review:code-review",
-        "Codify uncovered rules from review summary: /corrections:codify",
-        "Local single-lens security review: /review:quality-gate"
+        "Codify uncovered rules: /corrections:codify",
+        "PR correctness, or a local security review: /review:quality-gate"
       ]
     },
     "review:setup": {
@@ -2262,13 +2197,13 @@
     },
     "session-flow:handoff": {
       "next": [
-        "The resume prompt was lost after `/clear`: /session-flow:find-handoff.",
-        "The resumed session must check that the handoff's premises still hold: /session-flow:reanchor."
+        "Resume prompt lost after `/clear`: /session-flow:find-handoff.",
+        "On resume, check the premises still hold: /session-flow:reanchor."
       ],
       "related": [
-        "Delegate to a detached background agent instead: /session-flow:continue-in-background",
-        "Make work durable off-machine before shutdown: /session-flow:clean-stop",
-        "Read-only orientation from durable state: /session-flow:orient"
+        "Delegate to a background agent: /session-flow:continue-in-background",
+        "Make work durable before shutdown: /session-flow:clean-stop",
+        "Read-only orientation: /session-flow:orient"
       ]
     },
     "session-flow:keep-going": {
@@ -2343,7 +2278,7 @@
     "session-flow:retro": {
       "next": [
         "A finding to turn into a check or an instruction line, a reviewer miss included: /corrections:codify \"<the mistake>\".",
-        "Check whether what this retro found recurs across every session on the machine, or see the score history with delivery metrics: /session-flow:audit-sessions sweep, or /session-flow:audit-sessions trends.",
+        "Check whether what this retro found recurs across every session on the machine, or see CI lane scores with delivery metrics: /session-flow:audit-sessions sweep, or /session-flow:audit-sessions trends.",
         "Every stored session for one work item: /session-flow:audit-sessions ticket --pattern '<regex>'. Session mode calls it when given `--pattern` ([context/session.md](context/session.md), \"Ticket section\").",
         "The retro found a skill the session missed: /session-flow:recommend-skills."
       ],
@@ -2605,10 +2540,6 @@
         "Run repo-configured spell-checkers on request: /toolchain:lint",
         "Persist a custom spelling lint-cmd record: /toolchain:setup"
       ]
-    },
-    "sql-server:setup": {
-      "next": [],
-      "related": []
     },
     "tdd:principles": {
       "next": [

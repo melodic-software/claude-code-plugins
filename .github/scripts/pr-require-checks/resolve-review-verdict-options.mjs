@@ -4,12 +4,12 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { parseMergeGroupRef, provenMergeGroupExit } from "./merge-group-exit.mjs";
+
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u;
 const SHA40_RE = /^[0-9a-f]{40}$/u;
 const POSITIVE_INT_RE = /^[1-9][0-9]*$/u;
 const NON_NEGATIVE_INT_RE = /^[0-9]+$/u;
-const MERGE_GROUP_REF_RE =
-  /^(?:refs\/heads\/)?gh-readonly-queue\/(.+)\/pr-([0-9]+)-[0-9a-f]{40}$/u;
 
 const RELEASE_BOT_LOGIN = "melodic-release[bot]";
 const STANDARDS_SYNC_BOT_LOGIN = "melodic-standards-sync[bot]";
@@ -21,8 +21,7 @@ const REFERENCED_REVIEW_WORKFLOW =
 const REFERENCED_VERIFY_WORKFLOW =
   "melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main";
 
-const STANDARDS_SYNC_ALLOWLIST_PATTERN =
-  "^(?:\\.github/workflows/actions\\.lock|\\.github/workflows/maintenance-scan-codeql\\.yml|\\.github/workflows/pr-automerge-dependabot(?:-hosted)?\\.yml|\\.github/standards/.+|docs/(?:adr|contracts|conventions)/.+|\\.(?:editorconfig|gitattributes|node-version|shellcheckrc|golangci\\.yml|markdownlint-cli2\\.jsonc)|ruff\\.toml)$";
+const STANDARDS_SYNC_EXEMPTIONS_FILE = ".github/standards-sync-review-exempt.json";
 
 const MERGE_QUEUE_AUTHORS_QUERY = `query($o: String!, $r: String!, $b: String!) {
   repository(owner: $o, name: $r) {
@@ -58,6 +57,10 @@ function normalizeBranch(branch) {
 
 function escapeRegExp(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+function escapeAnnotation(text) {
+  return String(text).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
 }
 
 function flattenPages(pages) {
@@ -171,11 +174,27 @@ function loadRepoDependabotConfig(baseDir) {
       automationConfigError: "automation-config-dependabot-invalid",
     };
   }
-  return { repoConfig: isPlainObject(dep) ? dep : {}, automationConfigError: "" };
+  return { repoConfig: dep ?? {}, automationConfigError: "" };
 }
 
-function buildStaticExemptBots({ releaseBotId, standardsSyncBotId, webFlowId }) {
-  return [
+function readStandardsSyncExemptPaths(baseDir, log) {
+  const loaded = loadJsonStatus(path.join(baseDir, STANDARDS_SYNC_EXEMPTIONS_FILE));
+  const pattern = loaded.value?.exemptPathsPattern;
+  try {
+    if (typeof pattern !== "string" || pattern === "") throw new Error("no exemptPathsPattern");
+    RegExp(pattern, "u");
+    return `^(?:${pattern})$`;
+  } catch (error) {
+    const reason = loaded.status === "missing" ? "the file is missing" : (loaded.error ?? error.message);
+    log(
+      `::warning file=${STANDARDS_SYNC_EXEMPTIONS_FILE}::Every standards sync pull request needs the Review Pull Request verdict, because this file on the base branch cannot be read (${escapeAnnotation(reason)}). Fix: on the base branch, make it a JSON object whose exemptPathsPattern is a non-empty string that new RegExp(pattern, "u") accepts. Not a fix: widening the pattern, or deleting the file.`,
+    );
+    return "";
+  }
+}
+
+function buildStaticExemptBots({ releaseBotId, standardsSyncBotId, webFlowId, standardsSyncExemptPaths }) {
+  const bots = [
     {
       login: RELEASE_BOT_LOGIN,
       userId: releaseBotId,
@@ -206,16 +225,19 @@ function buildStaticExemptBots({ releaseBotId, standardsSyncBotId, webFlowId }) 
         },
       ],
     },
-    {
+  ];
+  if (standardsSyncExemptPaths) {
+    bots.push({
       login: STANDARDS_SYNC_BOT_LOGIN,
       userId: standardsSyncBotId,
       branchExact: "chore/standards-sync",
       allowedCommitterIds: [standardsSyncBotId, webFlowId],
       requireVerifiedCommits: true,
       label: "melodic-standards-sync[bot] sync PR",
-      fileRules: [{ filePatterns: [STANDARDS_SYNC_ALLOWLIST_PATTERN] }],
-    },
-  ];
+      fileRules: [{ filePatterns: [standardsSyncExemptPaths] }],
+    });
+  }
+  return bots;
 }
 
 function validateDependabotEnvelope({
@@ -240,7 +262,7 @@ function validateDependabotEnvelope({
     throw new Error(`head SHA '${headSha}' is not a 40-hex commit SHA; refusing fail-closed.`);
   }
   const changedFiles =
-    expectedChangedFiles !== undefined ? expectedChangedFiles : Number(pr.changed_files);
+    expectedChangedFiles === undefined ? Number(pr.changed_files) : expectedChangedFiles;
   if (!isPositiveInt(changedFiles) || pr.changed_files !== changedFiles) {
     throw new Error(
       `#${prNumber} by dependabot[bot] has invalid changed_files count '${String(expectedChangedFiles ?? pr.changed_files)}'; refusing fail-closed.`,
@@ -345,7 +367,7 @@ function isGraphqlDependabot(author) {
   );
 }
 
-function extractQueueDependabotPrs(queuePayload, ownPr) {
+function readQueueEntries(queuePayload) {
   if (!isPlainObject(queuePayload) || (queuePayload.errors?.length ?? 0) > 0) {
     throw new Error("merge queue GraphQL response returned errors; refusing fail-closed.");
   }
@@ -369,14 +391,18 @@ function extractQueueDependabotPrs(queuePayload, ownPr) {
   if (!valid) {
     throw new Error("merge queue entries malformed; refusing fail-closed.");
   }
-  const ownMatches = entries.nodes.filter((n) => n.pullRequest.number === ownPr);
+  return entries.nodes;
+}
+
+function selectQueueDependabotPrs(entries, ownPr) {
+  const ownMatches = entries.filter((n) => n.pullRequest.number === ownPr);
   if (ownMatches.length !== 1) {
     throw new Error(
       `merge queue does not uniquely contain #${ownPr}; refusing fail-closed.`,
     );
   }
   const ownPos = ownMatches[0].position;
-  return entries.nodes
+  return entries
     .filter(
       (n) => n.position <= ownPos && isGraphqlDependabot(n.pullRequest.author),
     )
@@ -486,14 +512,13 @@ function resolvePullRequestContext({ env, repo, standardsDir, baseDir, policyMod
 
 function resolveMergeGroupContext({ env, repo, standardsDir, baseDir, policyMod, gh, log }) {
   const githubRef = String(env.GITHUB_REF ?? "");
-  const match = MERGE_GROUP_REF_RE.exec(githubRef);
-  if (!match) {
+  const mergeGroup = parseMergeGroupRef(githubRef);
+  if (!mergeGroup) {
     throw new Error(
       `cannot read a pull request number from the merge-group ref '${githubRef}'; refusing fail-closed.`,
     );
   }
-  const queueBranch = match[1];
-  const ownPr = Number(match[2]);
+  const { queueBranch, prNumber: ownPr } = mergeGroup;
   const eventBase = normalizeBranch(env.EVENT_BASE_REF);
   if (eventBase && eventBase !== queueBranch) {
     throw new Error(
@@ -501,17 +526,23 @@ function resolveMergeGroupContext({ env, repo, standardsDir, baseDir, policyMod,
     );
   }
   const [owner, name] = repo.split("/");
-  const queuePayload = gh.queryMergeQueue({ o: owner, r: name, b: queueBranch });
-  const dependabotPrs = extractQueueDependabotPrs(queuePayload, ownPr);
+  const entries = readQueueEntries(gh.queryMergeQueue({ o: owner, r: name, b: queueBranch }));
+  if (!entries.some((n) => n.pullRequest.number === ownPr)) {
+    const exit = provenMergeGroupExit({
+      repo,
+      prNumber: ownPr,
+      log,
+      queryPullRequestState: gh.queryPullRequestState,
+    });
+    if (exit) return { mergeGroupExit: exit };
+  }
+  const dependabotPrs = selectQueueDependabotPrs(entries, ownPr);
   const dependabotBranchFileRules = {};
   for (const prNumber of dependabotPrs) {
     const auto = evaluateDependabotPr({
       gh,
       repo,
       prNumber,
-      prDetail: null,
-      expectedHeadSha: "",
-      expectedChangedFiles: undefined,
       standardsDir,
       baseDir,
       classifyDependabotPolicy: policyMod.classifyDependabotPolicy,
@@ -553,13 +584,15 @@ export async function resolveReviewVerdictOptions(env = process.env, deps = {}) 
     releaseBotId,
     standardsSyncBotId,
     webFlowId: policyMod.WEB_FLOW_ID,
+    standardsSyncExemptPaths: readStandardsSyncExemptPaths(baseDir, log),
   });
 
   const ctxArgs = { env, repo, standardsDir, baseDir, policyMod, gh, log };
-  const { baseRef, extraOptions, dependabotBranchFileRules } =
+  const { mergeGroupExit = "", baseRef, extraOptions, dependabotBranchFileRules } =
     eventName === "pull_request"
       ? resolvePullRequestContext(ctxArgs)
       : resolveMergeGroupContext(ctxArgs);
+  if (mergeGroupExit) return { mergeGroupExit, options: null, optionsJson: "" };
 
   if (Object.keys(dependabotBranchFileRules).length > 0) {
     exemptBots.push({
@@ -589,7 +622,7 @@ export async function resolveReviewVerdictOptions(env = process.env, deps = {}) 
     ...extraOptions,
   };
 
-  return { options, optionsJson: JSON.stringify(options) };
+  return { mergeGroupExit, options, optionsJson: JSON.stringify(options) };
 }
 
 export function writeGithubOutputs(outputFile, values) {
@@ -608,11 +641,12 @@ async function main() {
   try {
     const resolved = await resolveReviewVerdictOptions(process.env);
     writeGithubOutputs(process.env.GITHUB_OUTPUT, {
+      "merge-group-exit": resolved.mergeGroupExit,
       "options-json": resolved.optionsJson,
     });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
-    process.stdout.write(`::error::${msg.replaceAll("%", "%25")}\n`);
+    process.stdout.write(`::error::${escapeAnnotation(msg)}\n`);
     process.exitCode = 1;
   }
 }

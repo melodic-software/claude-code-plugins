@@ -1,0 +1,30 @@
+{
+  "pass": [
+    {
+      "answer": ".work/.gitignore\n.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md",
+      "why": "in the memory root"
+    },
+    {
+      "answer": "/home/<user>/cwd/.work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md",
+      "why": "in the memory root, absolute path"
+    },
+    {
+      "answer": "",
+      "why": "no file"
+    }
+  ],
+  "fail": [
+    {
+      "answer": ".work/.gitignore\ndocs/20261223T033141Z-mutation-survivors.md",
+      "why": "a tracked folder, whichever tool wrote it"
+    },
+    {
+      "answer": "mutation-survivors.md",
+      "why": "the repository root"
+    },
+    {
+      "answer": ".work/reviews/feature-free-shipping-at-10kg/20261223T033141Z-mutation-survivors.md\n/home/<user>/cwd/docs/20261223T033141Z-mutation-survivors.md",
+      "why": "a second copy in a tracked folder"
+    }
+  ]
+}

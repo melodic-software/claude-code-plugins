@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # command strings are literal test input, never expanded here
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-credential-read.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -21,28 +20,21 @@ export CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true
 SL='/'
 UH="${SL}home${SL}u"
 
+GUARD_UNDER_TEST="$HOOK"
+
 run() {
   local label="$1" command="$2" expected="$3"
   shift 3
-  local rc out
-  out=$(env "$@" bash "$HOOK" <<<"$(command_json "$command")" 2>&1)
-  rc=$?
-  assert_exit "$label" "$expected" "$rc"
+  guard_invoke --merge-stderr --command "$command" -- "$@"
+  assert_exit "$label" "$expected" "$GUARD_RC"
   if ((expected == 2)); then
-    assert_contains "$label -> says what was blocked" "$out" "prints a credential"
-    assert_contains "$label -> names the presence check" "$out" "Check that it is present instead"
-    assert_contains "$label -> names the escape" "$out" "block_credential_read_allow"
+    assert_contains "$label -> says what was blocked" "$GUARD_OUT" "prints a credential"
+    assert_contains "$label -> names the presence check" "$GUARD_OUT" "Check that it is present instead"
+    assert_contains "$label -> names the escape" "$GUARD_OUT" "block_credential_read_allow"
   fi
 }
 
-run_ps() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  local rc
-  env "$@" bash "$HOOK" <<<"$(pwsh_command_json "$command")" >/dev/null 2>&1
-  rc=$?
-  assert_exit "$label" "$expected" "$rc"
-}
+run_ps() { expect_pwsh "$@"; }
 
 run "git credential fill" 'git credential fill' 2
 run "git credential fill fed by printf" "printf 'host=github.com\n\n' | git credential fill" 2
@@ -129,6 +121,30 @@ run_ps "PowerShell: type .git-credentials" 'type $HOME\.git-credentials' 2
 run_ps "PowerShell: Get-Content -Path .env.local" 'Get-Content -Path .env.local' 2
 run_ps "PowerShell: Get-Content ~/.aws/credentials" 'Get-Content ~/.aws/credentials' 2
 run_ps "PowerShell: Get-Content an ssh key" 'Get-Content $HOME\.ssh\id_rsa' 2
+
+BS="\\"
+run "reg query HKCU /s (broad hive dump)" 'reg query HKCU /s' 2
+run "reg query HKCU //s (MSYS double-slash)" 'reg query HKCU //s' 2
+run "reg query HKEY_CURRENT_USER /s" 'reg query HKEY_CURRENT_USER /s' 2
+run "reg query HKLM SOFTWARE /s" "reg query HKLM${BS}SOFTWARE /s" 2
+run "reg query HKLM SAM /s" "reg query HKLM${BS}SAM /s" 2
+run "reg query HKLM doubled-backslash SAM /s" "reg query HKLM${BS}${BS}SAM /s" 2
+run "reg query HKLM SECURITY /s" "reg query HKLM${BS}SECURITY /s" 2
+run "reg query HKCU Environment /s" "reg query HKCU${BS}Environment /s" 2
+run "reg query OAuth subtree /s" "reg query \"HKCU${BS}Software${BS}MyApp${BS}OAuth\" /s" 2
+run "reg query IdentityCRL /s" "reg query \"HKCU${BS}Software${BS}Microsoft${BS}IdentityCRL\" /s" 2
+run "reg.exe query Tokens /s" "reg.exe query \"HKCU${BS}Software${BS}Vendor${BS}Tokens\" /s" 2
+run "reg query /s searching for token via /f" "reg query \"HKCU${BS}Software${BS}Vendor${BS}App\" /s /f token" 2
+run "cmd /c reg query HKCU /s" 'cmd /c reg query HKCU /s' 2
+run_ps "PowerShell: reg query HKCU /s" 'reg query HKCU /s' 2
+run_ps "PowerShell: reg.exe query Auth /s" "reg.exe query \"HKCU${BS}Software${BS}App${BS}Auth\" /s" 2
+run "reg query single value without /s allowed" "reg query \"HKCU${BS}Software${BS}MyApp\" /v Version" 0
+run "reg query Windows version without /s allowed" "reg query \"HKLM${BS}SOFTWARE${BS}Microsoft${BS}Windows NT${BS}CurrentVersion\" /v ProductName" 0
+run "reg query narrow non-auth key with /s /v InstallDir allowed" "reg query \"HKCU${BS}Software${BS}Vendor${BS}App\" /s /v InstallDir" 0
+run "reg query narrow non-auth preferences with /s allowed" "reg query \"HKCU${BS}Software${BS}Vendor${BS}App${BS}Preferences\" /s" 0
+run "reg query hardware CentralProcessor /s allowed (no sso substring FP)" "reg query \"HKLM${BS}HARDWARE${BS}DESCRIPTION${BS}System${BS}CentralProcessor\" /s" 0
+run "echo mentioning reg query HKCU /s allowed" 'echo "reg query HKCU /s"' 0
+run "commit message mentioning reg query /s allowed" 'git commit -m "block reg query HKCU /s"' 0
 
 run "cat .env" 'cat .env' 0
 run "cat .netrc" 'cat ~/.netrc' 0
@@ -241,6 +257,8 @@ run "allow credential-fill" 'git credential fill' 0 "$allow=credential-fill"
 run "allow env-echo, echo" 'echo $GH_TOKEN' 0 "$allow=env-echo"
 run "allow env-echo, printenv" 'printenv GH_TOKEN' 0 "$allow=env-echo"
 run "allow credential-file-read" "python3 -c \"print(open('.env').read())\"" 0 "$allow=credential-file-read"
+run "allow registry-secret-dump" 'reg query HKCU /s' 0 "$allow=registry-secret-dump"
+run "allow gh-auth-token does not open registry-secret-dump" 'reg query HKCU /s' 2 "$allow=gh-auth-token"
 run "allow list with several tokens, first" 'gh auth token' 0 "$allow=gh-auth-token,env-echo"
 run "allow list with several tokens, second" 'echo $GH_TOKEN' 0 "$allow=gh-auth-token,env-echo"
 run "allow list keeps the other families blocked" 'jq . ~/.docker/config.json' 2 "$allow=gh-auth-token,env-echo"
@@ -254,31 +272,16 @@ rc=0
 bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?
 assert_exit "empty stdin is a skip, not a block" 0 "$rc"
 
-rc=0
-bash "$HOOK" <<<'{"tool_name":"Bash","tool_input":{}}' >/dev/null 2>&1 || rc=$?
-assert_exit "payload with no command is a skip" 0 "$rc"
+expect "payload with no command is a skip" 0 --payload '{"tool_name":"Bash","tool_input":{}}'
 
-rc=0
-bash "$HOOK" <<<'not json' >/dev/null 2>&1 || rc=$?
-assert_exit "text that is not JSON fails closed" 2 "$rc"
+expect "text that is not JSON fails closed" 2 --payload 'not json'
 
-guard_invoke --hook "$HOOK" --payload '{"tool_name":"Bash","tool_input":"gh auth token"}'
-assert_exit "a payload whose fields jq cannot read fails closed" 2 "$GUARD_RC"
-assert_eq "unreadable fields: the refusal says why" \
-  "BLOCKED: the hook payload could not be parsed." "$GUARD_ERR"
-assert_eq "unreadable fields: nothing on stdout" "" "$GUARD_OUT"
-guard_invoke --hook "$HOOK" --payload "$(jq -n '{tool_name:"Bash",tool_input:{command:"ls\u0000 -la"}}')"
-assert_exit "a NUL byte in a harmless command fails closed" 2 "$GUARD_RC"
-assert_eq "NUL byte: the refusal says why" \
-  "BLOCKED: the payload carries a NUL byte. Reissue the call without it." "$GUARD_ERR"
-assert_eq "NUL byte: nothing on stdout" "" "$GUARD_OUT"
+assert_payload_refusals '{"tool_name":"Bash","tool_input":"gh auth token"}'
 
-rc=0
-bash "$HOOK" <<<"$(command_json "$(printf 'echo %.0s' {1..4000})")" >/dev/null 2>&1 || rc=$?
-assert_exit "a long command with no shape is allowed" 0 "$rc"
+expect "a long command with no shape is allowed" 0 \
+  --command "$(printf 'echo %.0s' {1..4000})"
 
-rc=0
-bash "$HOOK" <<<"$(command_json "gh auth token; $(printf 'x%.0s' {1..17000})")" >/dev/null 2>&1 || rc=$?
-assert_exit "a command over the length ceiling is not parsed (declared gap)" 0 "$rc"
+expect "a command over the length ceiling is not parsed (declared gap)" 0 \
+  --command "gh auth token; $(printf 'x%.0s' {1..17000})"
 
 report

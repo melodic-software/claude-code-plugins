@@ -1,3 +1,7 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,8 +10,10 @@ import {
   findFirstVideoLesson,
   formatTranscriptMd,
   lessonDirName,
+  lessonDirOf,
   parseDuration,
   resolveLogLevel,
+  writeJson,
 } from "./utils.js";
 
 describe("lessonDirName", () => {
@@ -31,6 +37,26 @@ describe("lessonDirName", () => {
 
   it("should strip special characters", () => {
     expect(lessonDirName(1, "What's the C# way?")).toBe("01-whats-the-c-way");
+  });
+});
+
+describe("lessonDirOf", () => {
+  it("should join the modules directory, module slug and lesson directory name", () => {
+    expect(lessonDirOf("m", { slug: "01-intro" }, { position: 2, title: "What is TDD?" })).toBe(
+      join("m", "01-intro", "02-what-is-tdd"),
+    );
+  });
+});
+
+describe("writeJson", () => {
+  it("should write two-space indented JSON with no trailing newline", () => {
+    const dir = mkdtempSync(join(tmpdir(), "write-json-"));
+    try {
+      writeJson(join(dir, "a.json"), { a: [1] });
+      expect(readFileSync(join(dir, "a.json"), "utf-8")).toBe('{\n  "a": [\n    1\n  ]\n}');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

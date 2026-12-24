@@ -1,42 +1,15 @@
-"""Census aggregate and drift classifier over the audit-sessions store.
-
-Reads stored `session-record/v2` files only, never a transcript, so `collect.py` (the `census`
-and `drift` subcommands) and `sweep.py` share it. The store is partitioned by transcript source:
-`store_dir(data_dir)/<source>/p-<project>/<session>.json`, with that source's history-only
-prompts (`history-prompt/v1`, read by `load_history` alone, so no census, drift or friction
-figure counts them) under `<source>/history/`. Each record carries its session's census:
-`census["<version>|<model or *>"]["<section>:<key>"] = count`. The aggregate sums those rows;
-the classifier compares Claude Code versions:
-
-- `new`: a key at `min_count` or more in the newest version, absent from every earlier version
-  of a model already seen before it.
-- `vanished`: a key at `min_count` or more over the baseline versions and absent in each of the
-  last `versions` versions in which its model has `min_count` records.
-- `canary-lost`: a canary from `reference/canaries.json` missing from the newest version (or,
-  with `expect: absent`, counted `min_count` times or more in it) while that version holds
-  `min_count` records of the canary's population (default `record_type:<record_type>`) across
-  at least `session_floor` sessions.
-- `unknown-record-type`: a record type the collector's reader does not know, with its count.
-
-Only versions holding `min_count` records take part, and the `unknown` version bucket (records
-without a `version`) never does. The drift defaults, `session_class` (a record's stored
-`entrypoints` read as automated, interactive or unknown), `write_atomic` and the `_positive`
-argparse type live here too, with `epoch` and `version_key` from `transcript_values`, so both
-scripts share one store layer without `sweep.py` importing `collect.py` and its reader.
-Stdlib only; Python 3.10+.
-"""
+"""Census aggregate and drift classifier over the audit-sessions store."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
-import tempfile
-import time
 from collections import Counter
+from datetime import date
 from pathlib import Path
 from typing import Any
 
+import plugin_paths
 from transcript_values import AUTOMATED_ENTRYPOINTS, UNKNOWN_ENTRYPOINT, version_key
 from transcript_values import epoch as epoch
 
@@ -77,36 +50,21 @@ def _positive(value: str) -> int:
     return number
 
 
-def write_atomic(path: Path, payload: dict | str) -> bool:
-    """Write JSON (a dict) or text via a unique temp file and os.replace; False when a reader lock
-    outlasts the retries."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+def in_window(start: object, since: date | None, until: date | None) -> bool:
+    if since is None and until is None:
+        return True
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            if isinstance(payload, str):
-                handle.write(payload)
-            else:
-                json.dump(payload, handle, indent=2, sort_keys=True)
-                handle.write("\n")
-        tmp_path = Path(tmp)
-        for _ in range(20):
-            if _try_replace(tmp_path, path):
-                return True
-            time.sleep(0.05)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
-    Path(tmp).unlink(missing_ok=True)
-    return False
-
-
-def _try_replace(tmp: Path, path: Path) -> bool:
-    try:
-        tmp.replace(path)
-    except PermissionError:
+        day = date.fromisoformat(start[:10] if isinstance(start, str) else "")
+    except ValueError:
         return False
-    return True
+    return (since is None or day >= since) and (until is None or day <= until)
+
+
+def write_atomic(path: Path, payload: dict | str) -> bool:
+    """`plugin_paths.write_atomic` for JSON (a dict) or text."""
+    if not isinstance(payload, str):
+        payload = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    return plugin_paths.write_atomic(path, payload)
 
 
 def load_records(data_dir: Path) -> tuple[list[dict], int]:

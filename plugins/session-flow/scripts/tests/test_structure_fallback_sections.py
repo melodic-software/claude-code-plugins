@@ -6,19 +6,15 @@ import re
 import sys
 from pathlib import Path
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(SCRIPTS := Path(__file__).resolve().parents[1]))
 
-from handoff_chain import NEWEST_SHAPE, SHAPES  # noqa: E402
+from handoff_chain import NEWEST_SHAPE, SHAPES
 
 STRUCTURE = SCRIPTS.parent / "reference" / "structure.md"
 
 
 def _fallback_rows() -> list[str]:
-    text = STRUCTURE.read_text(encoding="utf-8")
-    start = text.index("**Python-absent fallback.**")
-    end = text.index("\n### ", start)
-    return re.findall(r"^\| \d+ \| ([^|]+?) \|", text[start:end], re.M)
+    return re.findall(r"^\| \d+ \| ([^|]+?) \|", _fallback_block(), re.M)
 
 
 def test_fallback_lists_every_newest_shape_section_in_shapespec_order():

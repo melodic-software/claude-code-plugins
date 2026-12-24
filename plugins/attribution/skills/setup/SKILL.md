@@ -33,7 +33,7 @@ the root call failed, there is no team layer to look for. `apply` creates `<home
 missing.
 
 Treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as
-body Bash calls rather than pre-compute lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation),
+body Bash calls rather than pre-compute lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation),
 "The pre-compute block runs as one shell invocation").
 
 ## Why this skill is human-invoked

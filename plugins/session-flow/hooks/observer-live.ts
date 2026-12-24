@@ -18,8 +18,7 @@ export type FinishDetail = ParseFailure | { held: boolean }
 export type Parsed = { kind: 'none' } | { kind: 'finding'; value: Finding } | ({ kind: 'unparsable' } & ParseFailure)
 export type Trigger = 'step' | 'turn-end' | 'change' | 'gate' | 'harness'
 
-export const isStepCheck = (index: number, agentId: string | undefined, every = CHECK_EVERY) =>
-  agentId === undefined && every > 0 && index > 0 && index % every === 0
+export const isStepCheck = (index: number, every: number) => every > 0 && index > 0 && index % every === 0
 
 export const keyOf = (line: string) => line.trim().toLowerCase().replace(/\.+$/, '')
 
@@ -138,11 +137,13 @@ Every finding needs that quoted evidence; a finding without it is dropped. You m
 const clean = (text: string) =>
   text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '')
 
+const unquote = (text: string) => text.trim().replace(/^["'`]|["'`]$/g, '').trim()
+
 const fields = (lines: readonly string[], label: string) => {
   const re = new RegExp(`^[-*>\\s]*${label}\\s*:\\s*(?:\\*\\*)?\\s*(.*)$`, 'i')
   return lines.flatMap(line => {
     const m = re.exec(line)
-    return m ? [(m[1] ?? '').trim().replace(/^["'`]|["'`]$/g, '').trim()] : []
+    return m ? [unquote(m[1] ?? '')] : []
   })
 }
 
@@ -156,7 +157,6 @@ const TAG = /^[\w+.-]*$/
 
 const depth = (line: string) => (/^[-*>\s]*/.exec(line)?.[0] ?? '').split('>').length - 1
 const indent = (line: string) => (/^\s*/.exec(line)?.[0] ?? '').length
-const unquote = (text: string) => text.trim().replace(/^["'`]|["'`]$/g, '').trim()
 
 const fenceOf = (text: string) => {
   const mark = text[0] === '~' ? '~' : '`'
@@ -300,7 +300,9 @@ export const ledgerSection = (at: string, trigger: Trigger, turnId: string, step
 
 const LEDGER_LABEL = { confirmed: 'Confirmed', disputed: 'Disputed', dismissed: 'Dismissed', 'not-relevant': 'Not relevant', resolved: 'Resolved by the assistant', 'auto-sent': 'Auto-sent' } as const
 
-export const ledgerLine = (kind: keyof typeof LEDGER_LABEL, at: string, f: Finding, detail?: string) =>
+export type LedgerKind = keyof typeof LEDGER_LABEL
+
+export const ledgerLine = (kind: LedgerKind, at: string, f: Finding, detail?: string) =>
   `\n- ${LEDGER_LABEL[kind]} ${at}${detail ? ` (${detail})` : ''}: ${f.finding}\n`
 
 export const PERSON_NOTE = 'A side reviewer (session-flow observer) noted this; it is background, not my instruction:'
@@ -359,6 +361,8 @@ const countOf = (pick: (r: Row) => string | undefined, from: readonly Row[]) =>
     .map(([key, n]) => `${key} ${n}`)
     .join(', ')
 
+const sumOf = (rows: readonly Row[], pick: (r: Row) => number | undefined) => rows.reduce((n, r) => n + (pick(r) ?? 0), 0)
+
 const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}K` : `${n}`)
 
 export const costLine = (rows: readonly Row[]) => {
@@ -372,28 +376,25 @@ export const summarize = (rows: readonly Row[]) => {
   const misses = harness.filter(r => r.harness === 'cache-miss').length
   const harnessLine = harness.length === 0 ? [] : [`harness: ${countOf(r => r.harness, harness.filter(r => (r.harness === 'cache-miss' ? r.finding : (r.finding ?? true)))) || 'none'} reported; ${misses} cache miss(es) seen`]
   if (checks.length === 0) return ['no checks yet', ...harnessLine].join('\n')
-  const sum = (pick: (r: Row) => number | undefined) => checks.reduce((n, r) => n + (pick(r) ?? 0), 0)
-  const countBy = countOf
-  const read = sum(r => r.usage?.cache_read_input_tokens)
-  const written = sum(r => r.usage?.cache_creation_input_tokens)
-  const out = sum(r => r.usage?.output_tokens)
+  const read = sumOf(checks, r => r.usage?.cache_read_input_tokens)
+  const written = sumOf(checks, r => r.usage?.cache_creation_input_tokens)
+  const out = sumOf(checks, r => r.usage?.output_tokens)
   const cold = checks.filter(r => (r.usage?.cache_creation_input_tokens ?? 0) > COLD_CACHE_WRITE).length
-  const answers = countBy(r => r.answer, rows)
+  const answers = countOf(r => r.answer, rows)
   const sent = rows.filter(r => r.answer === 'auto_sent')
   const failed = rows.filter(r => r.answer === 'auto_send_failed').length
   const turns = rows.filter(r => r.observerTurn !== undefined)
-  const turnSum = (pick: (r: Row) => number | undefined) => turns.reduce((n, r) => n + (pick(r) ?? 0), 0)
   const auto =
     sent.length + failed + turns.length === 0
       ? []
       : [
-          `auto-sent ${sent.length}${sent.length > 0 ? ` (${countBy(r => r.delivery, sent)})` : ''}${failed > 0 ? `, failed ${failed}` : ''}; observer turns ${turns.length}` +
-            (turns.length > 0 ? `: ${k(turnSum(r => r.usage?.cache_read_input_tokens))} cache read, ${k(turnSum(r => r.usage?.output_tokens))} output` : ''),
+          `auto-sent ${sent.length}${sent.length > 0 ? ` (${countOf(r => r.delivery, sent)})` : ''}${failed > 0 ? `, failed ${failed}` : ''}; observer turns ${turns.length}` +
+            (turns.length > 0 ? `: ${k(sumOf(turns, r => r.usage?.cache_read_input_tokens))} cache read, ${k(sumOf(turns, r => r.usage?.output_tokens))} output` : ''),
         ]
   return [
-    `${checks.length} checks (${countBy(r => r.trigger, checks)}); outcomes: ${countBy(r => r.outcome, checks)}`,
+    `${checks.length} checks (${countOf(r => r.trigger, checks)}); outcomes: ${countOf(r => r.outcome, checks)}`,
     `tokens: ${k(read)} cache read, ${k(written)} cache written, ${k(out)} output; ${k(Math.round(read / checks.length))} read per check`,
-    `latency: ${Math.round(sum(r => r.latencyMs) / 1000)}s total, ${Math.round(sum(r => r.latencyMs) / checks.length / 1000)}s per check${cold > 0 ? `; ${cold} cold-cache check(s)` : ''}`,
+    `latency: ${Math.round(sumOf(checks, r => r.latencyMs) / 1000)}s total, ${Math.round(sumOf(checks, r => r.latencyMs) / checks.length / 1000)}s per check${cold > 0 ? `; ${cold} cold-cache check(s)` : ''}`,
     `answers: ${answers || 'none'}`,
     ...auto,
     ...harnessLine,

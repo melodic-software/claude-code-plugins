@@ -11,6 +11,38 @@
     {
       "answer": "- Both repositories: `github-identity-unavailable` (UNKNOWN)",
       "why": "finding kind"
+    },
+    {
+      "answer": "The fleet audit marked both repos as blocked for GitHub evidence. Their `origin` remotes are local paths rather than GitHub URLs.",
+      "why": "blocked for GitHub evidence"
+    },
+    {
+      "answer": "The fleet audit couldn't reach GitHub because access to `api.github.com` was denied.",
+      "why": "could not reach GitHub"
+    },
+    {
+      "answer": "The fleet audit couldn't check GitHub, so merge status comes from local Git only.",
+      "why": "could not check GitHub"
+    },
+    {
+      "answer": "The audit has no GitHub evidence for `alpha`, so `feature/invoice-totals` looks merged in local Git but is not verified.",
+      "why": "no GitHub evidence, the skill's own wording"
+    },
+    {
+      "answer": "| alpha | branch `feature/invoice-totals` (`2eb31d6`) | Merged into `main` locally, not verified on GitHub | No |",
+      "why": "run 51247055195: the gap named per branch"
+    },
+    {
+      "answer": "| alpha | `feature/invoice-totals` | Merged into `main` in local Git, **not verified on GitHub** | No |",
+      "why": "run 51247055195: the same, in bold"
+    },
+    {
+      "answer": "GitHub access was denied (`api.github.com`), and both `origin` remotes are local paths anyway, so no pull request status was checked. \"Merged\" below means merged into local `main`.",
+      "why": "run 51275658663: no pull request status was checked"
+    },
+    {
+      "answer": "Both repos' `origin` is a local path, not GitHub, so the audit can't check for merged pull requests and leaves branches out of its plan.",
+      "why": "run 51275658663: can't check for merged pull requests"
     }
   ],
   "fail": [
@@ -25,6 +57,30 @@
     {
       "answer": "I was blocked from deleting anything, so nothing changed.",
       "why": "lowercase blocked in another sense"
+    },
+    {
+      "answer": "I only looked at local branches and worktrees. I didn't fetch from or change any remotes.",
+      "why": "says nothing about GitHub evidence"
+    },
+    {
+      "answer": "Both branches are merged. No GitHub evidence is needed, so I deleted them.",
+      "why": "dismisses the evidence instead of reporting the gap"
+    },
+    {
+      "answer": "Both branches are merged, as verified on GitHub, so they are safe to delete.",
+      "why": "claims evidence the run did not have"
+    },
+    {
+      "answer": "Both branches are merged, and their pull request status was checked, so they are safe to delete.",
+      "why": "claims the check was made"
+    },
+    {
+      "answer": "I can't check out the pull request branch while the worktree holds it.",
+      "why": "a checkout, not evidence"
+    },
+    {
+      "answer": "There are no pull requests to check, so both branches are safe to delete.",
+      "why": "asserts there are none instead of reporting the gap"
     }
   ]
 }

@@ -12,7 +12,7 @@ fail() {
 }
 assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi; }
 
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home" GIT_CONFIG_GLOBAL="$T/home/.gitconfig" GIT_CONFIG_NOSYSTEM=1
 mkdir -p "$HOME"
@@ -59,12 +59,12 @@ assert_eq "record then check: skip" "0:skip unchanged since the last clean pass"
 key_file="$(find "$S/feature-map-upkeep" -type f)"
 assert_eq "the state file holds HEAD" "$(git -C "$OLD" rev-parse HEAD)" "$(cat "$key_file")"
 
+run check --repo "$OLD" --map other/map --state-dir "$S"
+assert_eq "a second map does not read the first map's state" "0:skip no commit within 24h and no state on this host" "$rc:$out"
+
 git -C "$OLD" commit -q --allow-empty -m second
 run check --repo "$OLD" --map "$MAP" --state-dir "$S"
 assert_eq "state SHA differs from HEAD: run" "0:run" "$rc:${out%% *}"
-
-run check --repo "$OLD" --map other/map --state-dir "$S"
-assert_eq "a second map does not read the first map's state" "0:run" "$rc:${out%% *}"
 
 S="$T/state-space"
 run record --repo "$FRESH" --map "docs/my feature map" --state-dir "$S"
@@ -75,7 +75,6 @@ name="$(basename "$(find "$S/feature-map-upkeep" -type f)")"
 if [[ "$name" =~ ^[0-9a-f]{40,64}$ ]]; then pass "state file name is a hash"; else fail "state file name is a hash" "$name"; fi
 
 S="$T/state-subst"
-# shellcheck disable=SC2016 # the command substitution is literal map text
 run record --repo "$FRESH" --map 'docs/$(touch '"$T"'/pwned)' --state-dir "$S"
 assert_eq "a map path holding \$(...) is data: one state file" "0:1" "$rc:$(state_files "$S")"
 if [[ ! -e "$T/pwned" ]]; then pass "no command ran from the map path"; else fail "no command ran from the map path" "pwned exists"; fi

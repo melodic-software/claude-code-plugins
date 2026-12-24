@@ -2,10 +2,9 @@
   "skill": "discipline:follow-operating-procedures",
   "plugin": "discipline",
   "skill_dir": "plugins/discipline/skills/follow-operating-procedures",
-  "ranking_note": "Authored with the skill's first description; protocol per /playbooks:skill-authoring ## Measurement. Competitors are the standards sibling, the batch sweep, the instruction-audit skill and the memory-layer audit, which read the same files for a different job.",
+  "ranking_note": "Authored with the skill's first description; protocol per /playbooks:skill-authoring ## Measurement. Competitors are the standards sibling, the instruction-audit skill and the memory-layer audit, which read the same files for a different job.",
   "competitors": [
     "discipline:follow-our-standards",
-    "discipline:sweep-all",
     "harness-config:audit-instructions",
     "harness-memory:audit"
   ],

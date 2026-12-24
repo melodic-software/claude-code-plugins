@@ -1,5 +1,3 @@
-"""Constants, regular expressions, GraphQL queries, and type aliases for post-merge checks."""
-
 from __future__ import annotations
 
 import re
@@ -63,8 +61,14 @@ SELECTOR_PATHS = (
     "scripts/outside-node-",
     "scripts/test-windows-",
     "scripts/run-plugin-tests",
+    "scripts/assemble-plugins.sh",
+    "scripts/plugin-bundles/",
+    "scripts/plugin-bundles.d/",
+    "scripts/plugin-bundles.txt",
+    "scripts/plugin-bundle-parts.txt",
     "scripts/sync-shared-copies.sh",
     "scripts/shared-copies.txt",
+    "scripts/shared-copy-parts.txt",
 )
 PLAN_TIMEOUT_SECONDS = 600
 GATE_SUITE_PREFIXES = (
@@ -149,9 +153,7 @@ DISARM_MUTATION = (
 )
 
 PIN_RUNGS = ("C2", "C3")
-PIN_RE = re.compile(
-    r"^<!-- babysit-merge-pin sha=([0-9a-f]{40})(?: rung=(C2|C3))? -->$"
-)
+PIN_RE = policy.PIN_LINE
 PIN_RECORD_RE = re.compile(
     rf"{PIN_RE.pattern}|^<!-- babysit-merge-unpin sha=([0-9a-f]{{40}}) -->$"
 )
@@ -172,7 +174,6 @@ PIN_COMMENTS = (
 SETTLED_RE = re.compile(r"^<!-- babysit-merge-settled sha=([0-9a-f]{40}) -->$")
 
 _QUARANTINE_RE = re.compile(r"<!-- post-merge-quarantine suite=(\S+) -->")
-_UNREAD = object()
 NEEDS_HUMAN_STATE = "needs-human"
 
 VERIFYING_WORKFLOWS = frozenset(
@@ -273,7 +274,6 @@ __all__ = [
     "_RECORD_TEXT",
     "_SECOND",
     "_SUITE_RE",
-    "_UNREAD",
     "AutoMerge",
     "IsHuman",
 ]

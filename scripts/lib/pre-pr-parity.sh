@@ -23,57 +23,9 @@ pre_pr_parity::run_selection_audit() {
   bash "$root/scripts/selection-audit.sh" trace --strict --jobs "$jobs" --out "$work_dir/selection-audit" "${suites[@]}"
 }
 
-pre_pr_parity::run_policy_ratchets() {
-  local root="$1" mb="$2"
-  shift 2
-  if ! command -v node >/dev/null 2>&1; then
-    printf 'SKIP tool missing: node\n'
-    return 3
-  fi
-  local std_dir cli
-  std_dir="$(standards_cache::dir "$root" "components/policy-ratchets/check-policy-ratchets.mjs" 2>/dev/null || true)"
-  if [[ -z "$std_dir" ]]; then
-    printf 'SKIP standards policy-ratchets CLI not cached locally\n'
-    return 3
-  fi
-  cli="$std_dir/components/policy-ratchets/check-policy-ratchets.mjs"
-  if [[ -n "$mb" ]]; then
-    node "$cli" --root "$root" --base-ref "$mb" --files "$@"
-  else
-    node "$cli" --root "$root" --files "$@"
-  fi
-}
-
-pre_pr_parity::run_max_file_lines() {
-  local root="$1" mb="$2"
-  if ! command -v node >/dev/null 2>&1; then
-    printf 'SKIP tool missing: node\n'
-    return 3
-  fi
-  local std_dir cli
-  std_dir="$(standards_cache::dir "$root" "components/max-file-lines/check-max-file-lines.mjs" 2>/dev/null || true)"
-  if [[ -z "$std_dir" ]]; then
-    printf 'SKIP standards max-file-lines CLI not cached locally\n'
-    return 3
-  fi
-  cli="$std_dir/components/max-file-lines/check-max-file-lines.mjs"
-  local cfg="$root/.github/max-file-lines.json" mode="advisory"
-  if [[ -f "$cfg" ]] || { [[ -n "$mb" ]] && git -C "$root" cat-file -e "$mb:.github/max-file-lines.json" 2>/dev/null; }; then
-    mode="enforcing"
-  fi
-  local -a args=(--root "$root" --mode "$mode")
-  if [[ -f "$cfg" ]]; then
-    args+=(--config "$cfg")
-  fi
-  if [[ -n "$mb" ]]; then
-    args+=(--base-ref "$mb")
-  fi
-  node "$cli" "${args[@]}"
-}
-
 pre_pr_parity::run_standards_node() {
-  local root="$1" rel_cli="$2"
-  shift 2
+  local root="$1" rel_cli="$2" label="$3"
+  shift 3
   if ! command -v node >/dev/null 2>&1; then
     printf 'SKIP tool missing: node\n'
     return 3
@@ -81,10 +33,31 @@ pre_pr_parity::run_standards_node() {
   local std_dir
   std_dir="$(standards_cache::dir "$root" "$rel_cli" 2>/dev/null || true)"
   if [[ -z "$std_dir" ]]; then
-    printf 'SKIP standards %s not cached locally\n' "${rel_cli##*/}"
+    printf 'SKIP standards %s not cached locally\n' "$label"
     return 3
   fi
   node "$std_dir/$rel_cli" --root "$root" "$@"
+}
+
+pre_pr_parity::run_policy_ratchets() {
+  local root="$1" mb="$2"
+  shift 2
+  local -a args=()
+  if [[ -n "$mb" ]]; then
+    args+=(--base-ref "$mb")
+  fi
+  pre_pr_parity::run_standards_node "$root" "components/policy-ratchets/check-policy-ratchets.mjs" \
+    "policy-ratchets CLI" "${args[@]}" --files "$@"
+}
+
+pre_pr_parity::run_max_file_lines() {
+  local root="$1" mb="$2"
+  local -a args=(--mode enforcing)
+  if [[ -n "$mb" ]]; then
+    args+=(--base-ref "$mb")
+  fi
+  pre_pr_parity::run_standards_node "$root" "components/max-file-lines/check-max-file-lines.mjs" \
+    "max-file-lines CLI" "${args[@]}"
 }
 
 pre_pr_parity::run_bidi_unicode() {
@@ -95,14 +68,8 @@ pre_pr_parity::run_bidi_unicode() {
     printf 'bidi-unicode: 0 guarded files.\n'
     return 0
   fi
-  pre_pr_parity::run_standards_node "$root" "components/bidi-unicode/check-bidi-unicode.mjs" "${bidi_files[@]}"
-}
-
-pre_pr_parity::any_file_at_least_lines() {
-  local threshold="$1"
-  shift
-  (($# > 0)) || return 1
-  awk -v limit="$threshold" 'FNR >= limit { found = 1; exit 0 } END { exit(found ? 0 : 1) }' "$@" 2>/dev/null
+  pre_pr_parity::run_standards_node "$root" "components/bidi-unicode/check-bidi-unicode.mjs" \
+    "check-bidi-unicode.mjs" "${bidi_files[@]}"
 }
 
 pre_pr_parity::dispatch() {
@@ -123,7 +90,6 @@ pre_pr_parity::dispatch() {
     hook-exec-form) bash "$root/scripts/check-hook-exec-form.sh" ;;
     hooks-description) bash "$root/scripts/check-hooks-description.sh" ;;
     bidi-unicode) pre_pr_parity::run_bidi_unicode "$root" ;;
-    context-budget) pre_pr_parity::run_standards_node "$root" "components/context-budget/check-context-budget.mjs" ;;
     *) return 2 ;;
   esac
 }

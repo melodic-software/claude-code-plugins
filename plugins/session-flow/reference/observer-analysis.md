@@ -134,9 +134,12 @@ levers are the **model** and **effort** (`observer_analysis_model`, `observer_an
 The defaults are the `observer_analysis_model` and `observer_analysis_effort` `default` values in
 `.claude-plugin/plugin.json`, the one place they are set: the hook and the launcher
 pass an empty value when the option is unset, and `observer.py` reads the manifest. The current
-defaults were chosen for faithful findings: in a four-session local pilot against Haiku 5.5 high,
-Sonnet 5.5 medium and Sonnet 5.5 high, they missed the fewest important findings and invented the
-fewest events. The model is a full ID on purpose, so it does not move when an alias does: see
+defaults were chosen for faithful findings and held in the last four-session local pilot
+(2026-12-23, the aliases as of that day, one run per session and setting, two blind readings): of 33
+to 34 important findings, opus medium missed 5 to 6, sonnet high 8 and opus high 3 to 4, and neither
+reading found an invented event. Opus high's lead of two was under the three set beforehand for a
+change. The model is a family name rather than a full ID on purpose, so it
+does not need an edit to move when an alias does: see
 [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases). Rerun
 that pilot on a new model release.
 
@@ -176,7 +179,8 @@ sweep is far shorter.
 
 Each run that returns JSON, failed runs included, records the `usage` token counts it reports
 (`input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`, `output_tokens`), plus
-`duration_ms` and `total_cost_usd` when present, and logs one `analysis usage:` line. Those are the
+`duration_ms` and `total_cost_usd` when present, `model` (the name asked for) and `model_ids` (the
+full IDs from the run's `modelUsage`), and logs one `analysis usage:` line. Those are the
 run's own figures, read back for measurement. A run cut by the observer's
 `--analysis-timeout-seconds`, or one the operating system could not start, records `failed` (the
 exception name) and `timeout_secs` instead. Every run and skip is one timestamped entry in the

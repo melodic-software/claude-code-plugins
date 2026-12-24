@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 # shellcheck source=../../actions/log-api-budget/api-budget.bash
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
 # shellcheck source=./lib-verdict.sh
 . "${BASH_SOURCE[0]%/*}/lib-verdict.sh"
-
-emit() {
-  printf '%s=%s\n' "$1" "$2" >>"${GITHUB_OUTPUT:-/dev/null}"
-}
 
 skip() {
   local reason="$1"
@@ -45,12 +42,12 @@ load_trusted_id_sets() {
       }
     ' "$pipeline_file")"
     if [[ -n "$raw_line" ]]; then
-      reviewer_ids_json="$(printf '%s\n' "$raw_line" | tr ', ' '\n' | awk '/^[1-9][0-9]*$/' | jq -s -c 'unique')"
+      reviewer_ids_json="$(ids_to_json "$raw_line")"
     fi
   fi
   local extra_json="[]"
   if [[ -n "$extra_ids" ]]; then
-    extra_json="$(printf '%s\n' "$extra_ids" | tr ', ' '\n' | awk '/^[1-9][0-9]*$/' | jq -s -c 'unique')"
+    extra_json="$(ids_to_json "$extra_ids")"
   fi
   trusted_feedback_ids_json="$(jq -n -c --argjson a "$trusted_actor_ids_json" --argjson r "$reviewer_ids_json" --argjson e "$extra_json" '($a + $r + $e) | unique')"
 }
@@ -58,7 +55,7 @@ load_trusted_id_sets() {
 check_review_pipeline_in_progress() {
   fp_active="false"
   fp_latest_passed="false"
-  local runs_json runs_rc candidates candidate c_id c_attempt c_suite c_conclusion c_outcome
+  local runs_json runs_rc candidates
   set +e
   runs_json="$(gh api "repos/$repo/actions/workflows/on-pull-request-review.yml/runs?head_sha=$head_sha&per_page=20" 2>/dev/null)"
   runs_rc=$?
@@ -66,58 +63,27 @@ check_review_pipeline_in_progress() {
   if [[ "$runs_rc" -ne 0 || -z "$runs_json" ]]; then
     return 0
   fi
-  # shellcheck disable=SC2016
-  fp_active="$(jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
-    [.workflow_runs // [] | .[] | select(
-      .path == ".github/workflows/on-pull-request-review.yml"
-      and .head_sha == $sha
-      and .head_repository.full_name == $repo
-      and (.event == "pull_request" or .event == "pull_request_target" or .event == "workflow_dispatch")
-      and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
-      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
-    )]
+  fp_active="$(jq -r --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" "[.workflow_runs // [] | .[] | select($TRUSTED_REVIEW_RUN_FILTER)]"'
     | any(.[]; .status == "queued" or .status == "in_progress" or .status == "waiting" or .status == "pending" or .status == "requested")
     | tostring
   ' <<<"$runs_json")"
   if [[ "$fp_active" == "true" ]]; then
     return 0
   fi
-  # shellcheck disable=SC2016
-  candidates="$(jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" '
-    [.workflow_runs // [] | .[] | select(
-      .path == ".github/workflows/on-pull-request-review.yml"
-      and .head_sha == $sha
-      and .head_repository.full_name == $repo
-      and (.event == "pull_request" or .event == "pull_request_target" or .event == "workflow_dispatch")
-      and .status == "completed"
-      and .conclusion != "skipped"
-      and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
-      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
-    )] | sort_by(.id) | reverse | .[]
-  ' <<<"$runs_json")"
-  while IFS= read -r candidate; do
-    [[ -n "$candidate" ]] || continue
-    c_id="$(jq -r '.id // empty' <<<"$candidate")"
-    [[ -n "$c_id" ]] || continue
-    c_attempt="$(jq -r '.run_attempt // 1' <<<"$candidate")"
-    c_suite="$(jq -r '.check_suite_id // empty' <<<"$candidate")"
-    c_conclusion="$(jq -r '.conclusion // empty' <<<"$candidate")"
-    c_outcome="$(resolve_verdict_from_run --allow-noop-skipped "$repo" "$c_id" "$c_attempt" "$c_suite" "$pr_number" "$c_conclusion")"
-    if [[ "$c_outcome" == "skipped" ]]; then
-      continue
-    fi
-    if [[ "$c_outcome" == "pass" ]]; then
-      fp_latest_passed="true"
-    fi
-    return 0
-  done <<<"$candidates"
+  candidates="$(jq -c --arg sha "$head_sha" --arg repo "$repo" --argjson pr "$pr_number" \
+    "[.workflow_runs // [] | .[] | select($COMPLETED_REVIEW_RUN_FILTER)] | sort_by(.id) | reverse | .[]" <<<"$runs_json")"
+  set +e
+  latest_verdict_from_candidates "$candidates" "$repo" "$pr_number"
+  set -e
+  if [[ "$fp_outcome" == "pass" ]]; then
+    fp_latest_passed="true"
+  fi
 }
 
 paginate_unresolved_threads() {
   local page=1
   while [[ "$threads_has_next" == "true" && "$unresolved_count" == "0" && -n "$threads_cursor" && "$page" -lt 10 ]]; do
     page=$((page + 1))
-    # shellcheck disable=SC2016
     local threads_query='query($owner: String!, $repo: String!, $number: Int!, $cursor: String!) {
       repository(owner: $owner, name: $repo) {
         pullRequest(number: $number) {
@@ -138,7 +104,6 @@ paginate_unresolved_threads() {
     local page_gql
     page_gql="$(gh api graphql -F owner="$owner" -F repo="$name" -F "number=$pr_number" -F cursor="$threads_cursor" -f query="$threads_query")"
     local -a page_info
-    # shellcheck disable=SC2016
     readarray -t page_info < <(jq -r --argjson fids "$trusted_feedback_ids_json" '
       .data.repository.pullRequest.reviewThreads as $rt |
       ([($rt.nodes // [])[] | select(.isResolved == false and ((.comments.nodes[0].author.databaseId // 0) as $id | ($fids | index($id)) != null))] | length | tostring),
@@ -149,6 +114,12 @@ paginate_unresolved_threads() {
     threads_has_next="${page_info[1]:-false}"
     threads_cursor="${page_info[2]:-}"
   done
+}
+
+skip_without_feedback() {
+  if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$changes_requested_count" == "0" && "$reviews_has_next" == "false" ]]; then
+    skip "$1"
+  fi
 }
 
 repo="${GITHUB_REPOSITORY:-}"
@@ -177,7 +148,6 @@ trigger_event="$event"
 merge_unblock_options_json() {
   local extra="${1:-}"
   [[ -n "$extra" ]] || extra='{}'
-  # shellcheck disable=SC2016
   jq -cn \
     --arg broker_url "${BROKER_URL:-}" \
     --arg broker_audience "${BROKER_AUDIENCE:-}" \
@@ -268,7 +238,6 @@ if [[ "$event" == "workflow_run" ]]; then
     [[ "$wr_event" == "pull_request_review" ]] || skip "on-review-signal event is $wr_event"
     [[ "$wr_conclusion" == "success" ]] || skip "on-review-signal conclusion is $wr_conclusion"
     [[ "$wr_run_id" =~ ^[1-9][0-9]*$ ]] || skip "missing valid on-review-signal workflow_run id"
-    # shellcheck disable=SC2016
     signal_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -c --arg sha "$wr_head_sha" --arg repo "$repo" '
       select(.path == ".github/workflows/on-review-signal.yml"
         and .head_sha == $sha
@@ -276,7 +245,6 @@ if [[ "$event" == "workflow_run" ]]; then
         and .event == "pull_request_review"
         and .conclusion == "success") // {}')"
     [[ "$signal_json" != "{}" && -n "$signal_json" ]] || skip "workflow_run $wr_run_id failed on-review-signal verification"
-    # shellcheck disable=SC2016
     signal_actor_trusted="$(jq -r --argjson fids "$trusted_feedback_ids_json" '
       ((.triggering_actor.id // .actor.id // 0) as $id | ($fids | index($id)) != null)
     ' <<<"$signal_json")"
@@ -298,7 +266,6 @@ if [[ "$event" == "workflow_run" ]]; then
       esac
     fi
     if [[ "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
-      # shellcheck disable=SC2016
       run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -c --arg sha "$wr_head_sha" --arg repo "$repo" '
         select(.path == ".github/workflows/on-pull-request-review.yml"
           and .head_sha == $sha
@@ -313,8 +280,7 @@ if [[ "$event" == "workflow_run" ]]; then
   if [[ "${WR_PR_NUMBER:-}" =~ ^[1-9][0-9]*$ ]]; then
     pr_number="$WR_PR_NUMBER"
   else
-    pr_number="$(gh api "repos/$repo/commits/$wr_head_sha/pulls?per_page=10" |
-      jq -r '[.[] | select(.state == "open")] | .[0].number // empty')"
+    pr_number="$(open_pr_for_commit "$repo" "$wr_head_sha")"
     [[ "$pr_number" =~ ^[1-9][0-9]*$ ]] || skip "no open PR for $wr_head_sha"
   fi
 elif [[ "$event" == "workflow_dispatch" ]]; then
@@ -329,7 +295,6 @@ fi
 
 owner="${repo%%/*}"
 name="${repo#*/}"
-# shellcheck disable=SC2016
 query='query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
@@ -369,7 +334,6 @@ query='query($owner: String!, $repo: String!, $number: Int!) {
 }'
 
 gql="$(gh api graphql -F owner="$owner" -F repo="$name" -F "number=$pr_number" -f query="$query")"
-# shellcheck disable=SC2016
 readarray -t summary < <(jq -r --arg repo "$repo" --argjson aids "$trusted_actor_ids_json" --argjson fids "$trusted_feedback_ids_json" '
   .data.repository.pullRequest as $pr |
   if $pr == null then "MISSING"
@@ -426,16 +390,15 @@ if [[ "$event" == "workflow_run" ]]; then
   if [[ "$wr_run_path" == ".github/workflows/pr-require-checks.yml" && "$wr_conclusion" == "failure" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
     if [[ "$merge_state_status" == "CLEAN" ]]; then
       paginate_unresolved_threads
-      if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$changes_requested_count" == "0" && "$reviews_has_next" == "false" ]]; then
-        skip "PR #$pr_number is already CLEAN and mergeable with zero actionable review feedback"
-      fi
+      skip_without_feedback "PR #$pr_number is already CLEAN and mergeable with zero actionable review feedback"
     fi
     set +e
     prc_jobs="$(gh api "repos/$repo/actions/runs/$wr_run_id/jobs?per_page=100" 2>/dev/null)"
     prc_jobs_rc=$?
     set -e
     [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
-    # shellcheck disable=SC2016
+    judged_draft="$(jq -r -f "${BASH_SOURCE[0]%/*}/judged-draft.jq" <<<"$prc_jobs" 2>/dev/null)" || judged_draft="false"
+    [[ "$judged_draft" != "true" ]] || skip "PR Require Checks run $wr_run_id judged a draft, so no test lane ran. Fix: if this head has no newer PR Require Checks run, convert the pull request to a draft and mark it ready again. Not a fix: rerunning this run"
     read -r only_ci_status has_passing_lane ci_attempt < <(jq -r '
       (.total_count // 999) as $total
       | (.jobs // []) as $jobs
@@ -447,29 +410,13 @@ if [[ "$event" == "workflow_run" ]]; then
         + (([$jobs[] | select(.name == "CI Status") | (.run_attempt // 1)] | max // 1) | tostring)
     ' <<<"$prc_jobs")
     if [[ "$only_ci_status" == "true" ]]; then
-      if [[ "$has_passing_lane" != "true" && "$ci_attempt" -gt 1 ]]; then
-        set +e
-        att1_jobs="$(gh api "repos/$repo/actions/runs/$wr_run_id/attempts/1/jobs?per_page=100" 2>/dev/null)"
-        att1_jobs_rc=$?
-        set -e
-        if [[ "$att1_jobs_rc" -ne 0 || -z "$att1_jobs" ]]; then
-          att1_class="ineligible"
-        else
-          # shellcheck disable=SC2016
-          att1_class="$(jq -r '
-            (.total_count // 999) as $total
-            | (.jobs // []) as $jobs
-            | any($jobs[]; .name != "CI Status" and .conclusion != "skipped") as $has_non_skipped_lane
-            | if $total > 100 or ($jobs | length) == 0 then "ineligible"
-              elif $has_non_skipped_lane then "full"
-              else "contract-only" end
-          ' <<<"$att1_jobs" 2>/dev/null || printf 'ineligible\n')"
+      if [[ "$has_passing_lane" != "true" ]]; then
+        ci_class="contract-only"
+        if [[ "$ci_attempt" -gt 1 ]]; then
+          # shellcheck disable=SC2310 # false-positive: an unreadable first attempt is not contract-only
+          ci_class="$(first_attempt_ci_class "$repo" "$wr_run_id")" || ci_class="ineligible"
         fi
-        if [[ "$att1_class" == "contract-only" ]]; then
-          skip "PR Require Checks contract-only run failed only on CI Status (no test lane ran)"
-        fi
-      elif [[ "$has_passing_lane" != "true" ]]; then
-        skip "PR Require Checks contract-only run failed only on CI Status (no test lane ran)"
+        [[ "$ci_class" != "contract-only" ]] || skip "PR Require Checks contract-only run failed only on CI Status (no test lane ran)"
       fi
       check_review_pipeline_in_progress
       if [[ "$fp_active" == "true" ]]; then
@@ -482,24 +429,23 @@ if [[ "$event" == "workflow_run" ]]; then
   fi
   if [[ "$wr_run_path" == ".github/workflows/on-review-signal.yml" ]]; then
     paginate_unresolved_threads
-    if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$changes_requested_count" == "0" && "$reviews_has_next" == "false" ]]; then
-      skip "On Review Signal has zero actionable trusted review feedback"
-    fi
+    skip_without_feedback "On Review Signal has zero actionable trusted review feedback"
     check_review_pipeline_in_progress
     if [[ "$fp_active" == "true" ]]; then
       skip "On Pull Request Review is still in progress for $head_sha"
     fi
   fi
   if [[ "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" && "$wr_conclusion" == "success" ]]; then
-    verdict_outcome="$(resolve_verdict_from_run --allow-noop-skipped "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion")"
+    verdict_outcome="$(
+      set +e
+      resolve_verdict_from_run --allow-noop-skipped "$repo" "$wr_run_id" "$wr_run_attempt" "$wr_suite_id" "$pr_number" "$wr_conclusion"
+    )"
     if [[ "$verdict_outcome" == "skipped" ]]; then
       skip "On Pull Request Review skipped Review Pull Request (no-op twin or exempt PR)"
     fi
     paginate_unresolved_threads
-    if [[ "$unresolved_count" == "0" && "$threads_has_next" == "false" && "$changes_requested_count" == "0" && "$reviews_has_next" == "false" ]]; then
-      if [[ "$verdict_outcome" == "pass" ]]; then
-        skip "Review Pull Request passed cleanly with zero actionable trusted review feedback"
-      fi
+    if [[ "$verdict_outcome" == "pass" ]]; then
+      skip_without_feedback "Review Pull Request passed cleanly with zero actionable trusted review feedback"
     fi
   fi
 fi

@@ -1,13 +1,13 @@
 // test-scope: .github/zizmor.yaml .github/workflows/*.yml
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const ZIZMOR_CONFIG_PATH = join(REPO_ROOT, ".github", "zizmor.yaml");
-const WORKFLOWS_DIR = join(REPO_ROOT, ".github", "workflows");
+import { repoPath } from "./github-repo-root.mjs";
+
+const ZIZMOR_CONFIG_PATH = repoPath(".github", "zizmor.yaml");
+const WORKFLOWS_DIR = repoPath(".github", "workflows");
 const DANGEROUS_TRIGGER_KEY = /^\s{2}(workflow_run|pull_request_target|issue_comment):/;
 
 function extractSection(lines, startPattern, stopPattern) {

@@ -49,7 +49,7 @@ class ParserCommandLineTests(unittest.TestCase):
                 "SF:.\\src\\a.ts\nDA: 1 , 3 \nDA:2,0\nend_of_record\n",
                 encoding="utf-8",
             )
-            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+            result = subprocess.run(
                 [sys.executable, str(LCOV), str(tracefile)],
                 capture_output=True,
                 text=True,

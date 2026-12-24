@@ -73,7 +73,7 @@ def sink_with(tmp_path: Path, rows: list[dict]) -> Path:
 
 
 def resolve(*args: str) -> tuple[int, dict | None, str]:
-    done = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    done = subprocess.run(
         [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, timeout=30
     )
     try:

@@ -4,17 +4,16 @@ set -uo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILL="$PLUGIN_DIR/skills/design/SKILL.md"
-PASS=0
-FAIL=0
+
+# shellcheck source=../lib/test-ok-fail.sh
+source "$PLUGIN_DIR/lib/test-ok-fail.sh"
 
 pin() {
   local label="$1" phrase="$2"
   if grep -qF -- "$phrase" "$SKILL"; then
-    echo "ok: $label"
-    PASS=$((PASS + 1))
+    ok "$label"
   else
-    echo "FAIL: $label — phrase not found in skills/design/SKILL.md: \"$phrase\"" >&2
-    FAIL=$((FAIL + 1))
+    fail "$label — phrase not found in skills/design/SKILL.md: \"$phrase\""
   fi
 }
 

@@ -1,13 +1,14 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=spelling
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=spelling
 SP_PYPROJECT='^[[:space:]]*\[tool\.typos(\]|[.])'
 SP_CARGO='^[[:space:]]*\[(workspace|package)\.metadata\.typos(\]|[.])'
 SP_INSTALL='cargo install typos-cli, or another method at https://github.com/crate-ci/typos#install'
+SP_CONFIG_NAMES=(typos.toml _typos.toml .typos.toml Cargo.toml pyproject.toml)
+SP_FLAGS=(--force-exclude --format brief --color never)
 
 SP_BUNDLED="${here:-.}/default-typos.toml"
 [[ -f "$SP_BUNDLED" ]] || SP_BUNDLED="${here:-.}/../config/default-typos.toml"
@@ -19,7 +20,7 @@ fi
 SP_CONFIG="$SP_BUNDLED" SP_BASE_NOTE=""
 export SP_CONFIG
 
-# shellcheck disable=SC2154 # RT_STANDARDS_FILE is set by resolve-tool.sh's rt_standards_file
+# shellcheck disable=SC2154 # false-positive: RT_STANDARDS_FILE is set by resolve-tool.sh's rt_standards_file
 sp__base() {
   if rt_standards_file "$1" _typos.toml; then
     SP_CONFIG="$RT_STANDARDS_FILE" SP_BASE_NOTE=" over the standards config"
@@ -41,6 +42,18 @@ sp__markers() {
   SP_MARKERS_READ=1
 }
 
+sp__head() {
+  if [[ "${CHECKS_MODE:-}" != pre-commit || -n "${SP_WANT_DETAIL:-}" || ! -f "$1" || -L "$1" ]] || checks_partly_staged "$1"; then
+    checks_file_text "$1" 2>/dev/null | LC_ALL=C sed -e 's/^\(.\{512\}\).*/\1/' -e 5q | LC_ALL=C tr -d '\000'
+    return
+  fi
+  local LC_ALL=C i text
+  for ((i = 0; i < 5; i++)); do
+    IFS= read -r text || [[ -n "$text" ]] || return 0
+    printf '%s\n' "${text:0:512}"
+  done <"$1"
+}
+
 sp__generated() {
   local line pat
   SP_MARKER=""
@@ -53,7 +66,7 @@ sp__generated() {
         return 0
       fi
     done
-  done < <(checks_file_text "$1" 2>/dev/null | LC_ALL=C sed -e 's/^\(.\{512\}\).*/\1/' -e 5q | LC_ALL=C tr -d '\000')
+  done < <(sp__head "$1")
   return 1
 }
 
@@ -105,7 +118,6 @@ sp__detail_none() {
   fi
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entry
 rt_adapter() {
   [[ "$1" == lint ]] || return 1
   sp__repo_path "$2" "$3"
@@ -114,20 +126,21 @@ rt_adapter() {
     return 1
   fi
   sp__base "$3"
-  if sp__walk "$(sp__dir "$2" "$3")" "$3"; then
-    sp__detail "$SP_WALK_DIR" "$3"
-  else
-    sp__detail_none
+  if [[ -n "${SP_WANT_DETAIL:-}" ]]; then
+    if sp__walk "$(sp__dir "$2" "$3")" "$3"; then
+      sp__detail "$SP_WALK_DIR" "$3"
+    else
+      sp__detail_none
+    fi
   fi
   RT_ADAPTER=typos RT_TOOL=typos RT_BIN=typos RT_DIR="$3" RT_INSTALL="$SP_INSTALL"
-  RT_CONFIGS="typos.toml _typos.toml .typos.toml Cargo.toml pyproject.toml"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, SP_CONFIG and the files
-  RT_SCRIPT='"$RT_BIN" ${SP_CONFIG:+-c "$SP_CONFIG"} --force-exclude --format brief --color never -- "$@"'
+  RT_CONFIGS="${SP_CONFIG_NAMES[*]}"
+  RT_SCRIPT='"$RT_BIN" ${SP_CONFIG:+-c "$SP_CONFIG"} '"${SP_FLAGS[*]}"' -- "$@"'
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
-  local f found=1 config_dir="$2"
+  local f found=1 config_dir="$2" name
+  local -a globs=()
   if [[ "$1" != lint ]]; then
     RT_DETAIL="spelling ships no $1 adapter"
     return 1
@@ -135,12 +148,14 @@ rt_adapter_in_repo() {
   sp__base "$2"
   if ! sp__config_name "$2"; then
     found=0
+    for name in "${SP_CONFIG_NAMES[@]}"; do
+      globs+=(":(glob)**/$name")
+    done
     while IFS= read -r f; do
       config_dir="$2/${f%/*}"
       [[ "$f" == */* ]] || config_dir="$2"
       sp__config_name "$config_dir" && found=1 && break
-    done < <(git -C "$2" ls-files -- ':(glob)**/typos.toml' ':(glob)**/_typos.toml' ':(glob)**/.typos.toml' \
-      ':(glob)**/Cargo.toml' ':(glob)**/pyproject.toml' 2>/dev/null)
+    done < <(git -C "$2" ls-files -- "${globs[@]}" 2>/dev/null)
   fi
   RT_ADAPTER=typos RT_TOOL=typos RT_BIN=typos
   if ((found)); then
@@ -150,13 +165,13 @@ rt_adapter_in_repo() {
   fi
 }
 
-# shellcheck disable=SC2154 # CHECKS_TMP is set by check-lib.sh's checks_init
+# shellcheck disable=SC2154 # false-positive: CHECKS_TMP is set by check-lib.sh's checks_init
 sp_mirror() {
   local f="$1" root="$CHECKS_TMP/mirror" rel="." rest="$1" name
   rm -rf "${root:?}"
   mkdir -p "$root"
   while :; do
-    for name in typos.toml _typos.toml .typos.toml Cargo.toml pyproject.toml; do
+    for name in "${SP_CONFIG_NAMES[@]}"; do
       [[ -f "$rel/$name" ]] && cp "$rel/$name" "$root/$rel/$name"
     done
     [[ "$rest" == */* ]] || break
@@ -169,5 +184,5 @@ sp_mirror() {
 
 rt_lint_index() {
   sp_mirror "$1"
-  (cd "$CHECKS_TMP/mirror" && typos ${SP_CONFIG:+-c "$SP_CONFIG"} --force-exclude --format brief --color never -- "$1")
+  (cd "$CHECKS_TMP/mirror" && typos ${SP_CONFIG:+-c "$SP_CONFIG"} "${SP_FLAGS[@]}" -- "$1")
 }

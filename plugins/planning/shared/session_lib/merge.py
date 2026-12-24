@@ -1,5 +1,3 @@
-"""Identity merging and guest merge request workflow."""
-
 from __future__ import annotations
 
 from session_lib.constants import HOST, MERGED_NOTE, DomainError
@@ -7,6 +5,7 @@ from session_lib.runtime import facade
 from session_lib.text import (
     _bad,
     _choice,
+    _flat,
     _ident,
     _retoken,
     card_ref,
@@ -16,6 +15,10 @@ from session_lib.text import (
 
 def _swap_pid(pid, src, dst):
     return dst if pid == src else pid
+
+
+def _swap_in(rec, key, src, dst):
+    rec[key] = _swap_pid(rec[key], src, dst)
 
 
 def _is_own_ref(voter, ref):
@@ -29,10 +32,7 @@ def _merge_by_voter(by, src, dst):
 
 
 class MergeMixin:
-    """Person merges and guest merge request approval."""
-
     def _merge_target(self, body, field):
-        """Validate merge target: `to` may be HOST, `from` never may."""
         target = _ident(body, field)
         if target not in self.state["people"]:
             raise DomainError(404, "not-found", "No such person.", field=field)
@@ -44,7 +44,6 @@ class MergeMixin:
         return target
 
     def merge_people(self, pid, body):
-        """POST /api/person/merge: move all state from `from` to `to`, then forget `from`."""
         with self._tx():
             self._owner(pid)
             src = self._merge_target(body, "from")
@@ -65,11 +64,8 @@ class MergeMixin:
             return {"pid": dst}
 
     def request_merge(self, pid, body):
-        """POST /api/merge-request: request owner approval to merge into an earlier identity."""
         now = self.now()
-        with self._tx() as st:
-            self._writer(pid)
-            self._throttle(pid, "merge-request", now)
+        with self._write_as(pid, "merge-request") as st:
             to = _ident(body, "to")
             if pid == HOST or to in (HOST, pid):
                 raise _bad("to", "Pick someone else who was here before.")
@@ -95,8 +91,7 @@ class MergeMixin:
                     "status": {"kind": "pending"},
                 }
             )
-        self._wrote(pid, "merge-request", now)
-        return {"id": mid}
+            return {"id": mid}
 
     def act_on_merge_request(self, pid, body):
         action = _choice(body, "action", ("approve", "decline"))
@@ -130,16 +125,7 @@ class MergeMixin:
         for qid, cards in st["cards"].items():
             for card in [c for c in cards if c["kind"] == "person" and c["pid"] == src]:
                 old = card_ref(card)
-                twin = next(
-                    (
-                        c
-                        for c in cards
-                        if c["kind"] == "person"
-                        and c["pid"] == dst
-                        and c.get("device") == card.get("device")
-                    ),
-                    None,
-                )
+                twin = self._card_of(qid, dst, card.get("device"))
                 if twin is None:
                     card["pid"] = dst
                 elif twin["at"] >= card["at"]:
@@ -171,24 +157,20 @@ class MergeMixin:
         for lst in st.get("cleared", {}).values():
             newest = {}
             for t in sorted(lst, key=lambda t: t["clearedAt"]):
-                t["pid"] = _swap_pid(t["pid"], src, dst)
+                _swap_in(t, "pid", src, dst)
                 newest[self._cleared_ref(t)] = t
             lst[:] = list(newest.values())
-        all_cards = [
-            *(c for cards in st["cards"].values() for c in cards),
-            *(t for lst in st.get("cleared", {}).values() for t in lst),
-        ]
-        for c in all_cards:
+        for c in [*_flat(st["cards"]), *_flat(st.get("cleared", {}))]:
             for version in [c.get("edited"), *c.get("history", ())]:
                 if version:
-                    version["by"] = _swap_pid(version["by"], src, dst)
-        for m in [*st["chat"], *(c for lst in st["discussions"].values() for c in lst)]:
+                    _swap_in(version, "by", src, dst)
+        for m in [*st["chat"], *_flat(st["discussions"])]:
             for pids in m.get("reactions", {}).values():
                 pids[:] = list(dict.fromkeys(_swap_pid(p, src, dst) for p in pids))
-        for c in (c for lst in st["discussions"].values() for c in lst):
-            c["pid"] = _swap_pid(c["pid"], src, dst)
+        for c in _flat(st["discussions"]):
+            _swap_in(c, "pid", src, dst)
             if "hidden" in c:
-                c["hidden"]["by"] = _swap_pid(c["hidden"]["by"], src, dst)
+                _swap_in(c["hidden"], "by", src, dst)
 
     def _merge_reactions_and_decisions(self, src, dst, moved):
         st = self.state
@@ -217,7 +199,7 @@ class MergeMixin:
         for qid in [q for q, lst in st.get("disagreements", {}).items() if not lst]:
             st["disagreements"].pop(qid)
         for e in st.get("decisions", ()):
-            e["by"] = _swap_pid(e["by"], src, dst)
+            _swap_in(e, "by", src, dst)
             if "card" in e:
                 e["card"] = moved.get((e["qid"], e["card"]), e["card"])
 
@@ -232,9 +214,9 @@ class MergeMixin:
             if "for" in q:
                 q["for"] = list(dict.fromkeys(_swap_pid(p, src, dst) for p in q["for"]))
             if q["origin"]["kind"] == "host":
-                q["origin"]["by"] = _swap_pid(q["origin"]["by"], src, dst)
+                _swap_in(q["origin"], "by", src, dst)
         for qid, lk in st["locks"].items():
-            lk["by"] = _swap_pid(lk["by"], src, dst)
+            _swap_in(lk, "by", src, dst)
             src_kind = lk["source"]["kind"]
             if src_kind == "card":
                 lk["source"]["card"] = moved.get(
@@ -249,7 +231,7 @@ class MergeMixin:
         st = self.state
         for qid, lst in st["suggestions"].items():
             for s in lst:
-                s["pid"] = _swap_pid(s["pid"], src, dst)
+                _swap_in(s, "pid", src, dst)
             authors = {s["id"]: s["pid"] for s in lst}
             if qid in st["suggestionVotes"]:
                 st["suggestionVotes"][qid] = {
@@ -269,31 +251,31 @@ class MergeMixin:
             *st["uploads"],
             *st["annotations"],
         ]:
-            rec["pid"] = _swap_pid(rec["pid"], src, dst)
+            _swap_in(rec, "pid", src, dst)
         for u in st["uploads"]:
             if "by" in u["status"]:
-                u["status"]["by"] = _swap_pid(u["status"]["by"], src, dst)
+                _swap_in(u["status"], "by", src, dst)
         for rep in st.get("reports", {}).values():
-            rep["by"] = _swap_pid(rep["by"], src, dst)
+            _swap_in(rep, "by", src, dst)
         self._merge_nested_ownership(src, dst)
 
     def _merge_nested_ownership(self, src, dst):
         st = self.state
         for p in st["proposals"]:
             if p["via"]["kind"] == "chat":
-                p["via"]["by"] = _swap_pid(p["via"]["by"], src, dst)
+                _swap_in(p["via"], "by", src, dst)
             if p["status"]["kind"] == "parked":
-                p["status"]["by"] = _swap_pid(p["status"]["by"], src, dst)
+                _swap_in(p["status"], "by", src, dst)
         for m in st["chat"]:
             if "replyTo" in m:
-                m["replyTo"]["pid"] = _swap_pid(m["replyTo"]["pid"], src, dst)
-        for r in (r for lst in st["results"].values() for r in lst):
+                _swap_in(m["replyTo"], "pid", src, dst)
+        for r in _flat(st["results"]):
             if r["by"]["kind"] == "guest-claude":
-                r["by"]["pid"] = _swap_pid(r["by"]["pid"], src, dst)
+                _swap_in(r["by"], "pid", src, dst)
         for r in st["rounds"]:
             ready = r["status"].get("ready")
             if ready:
-                ready["by"] = _swap_pid(ready["by"], src, dst)
+                _swap_in(ready, "by", src, dst)
 
     def _merge_notifications(self, src, dst, moved):
         st = self.state
@@ -372,7 +354,6 @@ class MergeMixin:
         self._presence_rev += 1
 
     def _merge(self, src, dst):
-        """Merge all state owned by src into dst, then remove src."""
         if src == HOST:
             raise _bad("from", "The owner cannot be merged.")
         for k, v in self.state.items():

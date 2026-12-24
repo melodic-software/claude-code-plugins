@@ -3,11 +3,41 @@
 All notable changes to the `desktop-notification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.19] - 2026-12-24
+
+### Changed
+
+- Shared `hook-json.sh` synced so medium/large or escape-dense JSON payloads route to `jq` in `hook::_fast_fields`.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [2.0.18] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [2.0.17] - 2026-12-23
+
+### Changed
+
+- The notification hook reads the git branch only when it is about to show an OS toast.
+
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
 ## [2.0.16] - 2026-12-23
 
 ### Changed
 
-- `/desktop-notification:setup check` no longer reads five hook scripts before it probes. Its probes answer every row, and it opens a script when a row needs explaining. The owner approved this on 2026-12-22 in place of option (A) in #18728.
+- `/desktop-notification:setup check` no longer reads five hook scripts before it probes. Its probes answer every row, and it opens a script when a row needs explaining. This departs from the rule in `docs/plugin-philosophy.md` that `check` reads the artifact first; the owner approved it on 2026-12-22.
 
 ## [2.0.15] - 2026-12-21
 

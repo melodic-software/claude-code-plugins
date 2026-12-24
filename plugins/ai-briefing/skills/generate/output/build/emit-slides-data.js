@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { parseBriefing } from "./lib/parse-briefing.js";
+import { parseBriefing, ymdMatchToMs } from "./lib/parse-briefing.js";
 import { emitSlides } from "./lib/emit-slides.js";
 import { resolveProviderLogos } from "./lib/provider-logos.js";
 import { validateDeck } from "./lib/schema.js";
@@ -16,23 +16,12 @@ const SEPARATOR = "(?:-+>|→|[–—]|-)";
 
 const WINDOW_RANGE = new RegExp(`(${ISO_INSTANT})\\s*${SEPARATOR}\\s*(${ISO_INSTANT})`);
 
-/**
- * Parse a briefing header window into its two endpoints.
- *
- * @param {string} windowStr e.g. "2026-04-24T19:00:00Z → 2026-05-05T20:30:00Z (~11 days)"
- * @returns {{ open: string, close: string } | null} null when no range is present
- */
 export function parseWindowRange(windowStr) {
   if (typeof windowStr !== "string") return null;
   const m = windowStr.match(WINDOW_RANGE);
   return m ? { open: m[1], close: m[2] } : null;
 }
 
-/**
- * @param {string} openIso
- * @param {string} closeIso
- * @returns {string} "YYYY-MM-DD to YYYY-MM-DD (~N days)"
- */
 export function formatWindow(openIso, closeIso) {
   const a = new Date(openIso);
   const b = new Date(closeIso);
@@ -84,12 +73,7 @@ function firstSeenDatesByUrl(state) {
   for (const it of state?.items || []) {
     if (!it.url || !it.first_seen) continue;
     const m = it.first_seen.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (m) {
-      dates.set(
-        it.url,
-        Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10)),
-      );
-    }
+    if (m) dates.set(it.url, ymdMatchToMs(m));
   }
   return dates;
 }
@@ -155,15 +139,6 @@ async function main() {
   );
   if (logoResult.missing.length) console.log(`  Missing: ${logoResult.missing.join(", ")}`);
 
-  const ctx = {
-    meetingNumber,
-    date: dateStr,
-    window: windowStr,
-    org: BRAND.org,
-  };
-
-  const slides = emitSlides(briefing, ctx);
-
   const meta = {
     meetingNumber,
     org: BRAND.org,
@@ -172,7 +147,10 @@ async function main() {
     window: windowStr,
     logoColor: BRAND.logoColor,
     logoWhite: BRAND.logoWhite,
+    footerTemplate: BRAND.footerTemplate,
   };
+
+  const slides = emitSlides(briefing, meta);
 
   const deck = { meta, theme: THEME, providerLogos: PROVIDER_LOGOS, slides };
   validateDeck(deck);

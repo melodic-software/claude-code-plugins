@@ -10,7 +10,6 @@ if [[ -z "${1:-}" ]]; then
     [[ -f "$child" ]] && WORKFLOWS+=("$child")
   done
 fi
-PLUGINS_WORKFLOW="$WORKFLOW"
 PLUGINS_ACTION="${1:-$ROOT/.github/actions/pr-require-checks/check-plugins/action.yml}"
 [[ -f "$PLUGINS_ACTION" ]] || PLUGINS_ACTION="$WORKFLOW"
 
@@ -18,8 +17,7 @@ PLUGINS_ACTION="${1:-$ROOT/.github/actions/pr-require-checks/check-plugins/actio
 . "$ROOT/scripts/lib/test-harness.sh"
 
 job_of() {
-  local target="${2:-$WORKFLOW}"
-  awk -v job="  $1:" '$0 == job { on = 1; print; next } on && /^  [A-Za-z0-9_-]+:$/ { exit } on { print }' "$target"
+  awk -v job="  $1:" '$0 == job { on = 1; print; next } on && /^  [A-Za-z0-9_-]+:$/ { exit } on { print }' "$WORKFLOW"
 }
 
 permissions_of() {
@@ -39,14 +37,13 @@ else
 fi
 
 ci_status="$(job_of ci-status)"
-# shellcheck disable=SC2016 # workflow expression to match, not shell
 if grep -qxF '    if: ${{ !cancelled() }}' <<<"$ci_status"; then
   ok "ci-status runs whenever the run is not cancelled, so a failed or skipped lane reaches the aggregate"
 else
   fail "ci-status lost its job-level if: \${{ !cancelled() }}"
 fi
 
-plugins="$(job_of check-plugins "$PLUGINS_WORKFLOW")"
+plugins="$(job_of check-plugins)"
 if [[ "$(permissions_of "$plugins" | paste -sd, -)" == "contents: read,pull-requests: read" ]]; then
   ok "check-plugins, which runs the managed-files guard, holds read-only contents and pull-requests"
 else
@@ -82,7 +79,6 @@ else
   fail "actions/checkout without persist-credentials: false at line(s) $missing"
 fi
 
-# shellcheck disable=SC2016 # jq program to match, not shell
 queued_pr_script="$ROOT/.github/scripts/pr-require-checks/resolve-queued-pr.sh"
 if grep -qF "bash .github/scripts/pr-require-checks/resolve-queued-pr.sh" "$PLUGINS_ACTION" &&
   grep -qF "head_ref=\"\$(jq -r --arg repo \"\$GITHUB_REPOSITORY\" 'if .head.repo.full_name == \$repo then .head.ref else \"\" end' <<<\"\$pr\")\"" "$queued_pr_script"; then

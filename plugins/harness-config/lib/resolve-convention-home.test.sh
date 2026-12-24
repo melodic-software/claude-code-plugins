@@ -1,24 +1,13 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # single-quoted backticks are the grammar under test
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/resolve-convention-home.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
-
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected [$2], got [$3]"; fi
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "expected to contain: $3 (got: $2)" ;;
-  esac
-}
 
 BEGIN='<!-- BEGIN GENERATED: convention-home -->'
 END='<!-- END GENERATED: convention-home -->'
@@ -54,11 +43,12 @@ region() {
 
 pointer() { printf 'Team conventions live in `%s` - read the topic doc there first.' "$1"; }
 
-run() {
-  OUT="$(bash "$SCRIPT" --root "$1" 2>/dev/null)"
-  RC=0
-  ERR="$(bash "$SCRIPT" --root "$1" 2>&1 >/dev/null)" || RC=$?
+run_args() {
+  OUT="$(bash "$SCRIPT" "$@" 2>"$TEST_TMPDIR/err")"
+  RC=$?
+  ERR="$(cat "$TEST_TMPDIR/err")"
 }
+run() { run_args --root "$@"; }
 
 r="$(mkrepo agents-only)"
 {
@@ -83,8 +73,8 @@ printf '# Repo\n\nNo region here.\n' >"$r/AGENTS.md"
 run "$r"
 assert_exit "case 3: shim skipped, no region anywhere -> exit 1" 1 "$RC"
 assert_contains "case 3: says to ask" "$ERR" "ask the operator"
-err_explain="$(bash "$SCRIPT" --root "$r" --explain 2>&1 >/dev/null)"
-assert_contains "case 3: explain names the shim" "$err_explain" "pure @AGENTS.md shim"
+run "$r" --explain
+assert_contains "case 3: explain names the shim" "$ERR" "pure @AGENTS.md shim"
 
 r="$(mkrepo shim-orphan)"
 printf '@AGENTS.md\n' >"$r/CLAUDE.md"
@@ -194,11 +184,10 @@ assert_exit "case 17: indented markers still delimit the region" 0 "$RC"
 
 r="$(mkrepo explain)"
 { region "$(pointer docs/conventions)"; } >"$r/AGENTS.md"
-out="$(bash "$SCRIPT" --root "$r" --explain 2>/dev/null)"
-err="$(bash "$SCRIPT" --root "$r" --explain 2>&1 >/dev/null)"
-assert_eq "case 18: stdout is exactly the home" "docs/conventions" "$out"
-assert_contains "case 18: explain names the chosen file" "$err" "chosen:    AGENTS.md"
-assert_contains "case 18: explain names the token" "$err" "token:"
+run "$r" --explain
+assert_eq "case 18: stdout is exactly the home" "docs/conventions" "$OUT"
+assert_contains "case 18: explain names the chosen file" "$ERR" "chosen:    AGENTS.md"
+assert_contains "case 18: explain names the token" "$ERR" "token:"
 
 r="$(mkrepo canonical-broken)"
 { region "$(pointer docs/conventions)" "$(pointer docs/conventions)"; } >"$r/AGENTS.md"
@@ -206,18 +195,14 @@ r="$(mkrepo canonical-broken)"
 run "$r"
 assert_exit "case 19: AGENTS.md FAIL wins over a clean CLAUDE.md" 3 "$RC"
 
-rc=0
-bash "$SCRIPT" --nope >/dev/null 2>&1 || rc=$?
-assert_exit "case 20: unknown argument exits 2" 2 "$rc"
-rc=0
-bash "$SCRIPT" --root "$TEST_TMPDIR/does-not-exist" >/dev/null 2>&1 || rc=$?
-assert_exit "case 20: missing --root exits 2" 2 "$rc"
-rc=0
-bash "$SCRIPT" --root >/dev/null 2>&1 || rc=$?
-assert_exit "case 20: --root with no value exits 2" 2 "$rc"
-rc=0
-bash "$SCRIPT" --help >/dev/null 2>&1 || rc=$?
-assert_exit "case 20: --help exits 0" 0 "$rc"
+run_args --nope
+assert_exit "case 20: unknown argument exits 2" 2 "$RC"
+run_args --root "$TEST_TMPDIR/does-not-exist"
+assert_exit "case 20: missing --root exits 2" 2 "$RC"
+run_args --root
+assert_exit "case 20: --root with no value exits 2" 2 "$RC"
+run_args --help
+assert_exit "case 20: --help exits 0" 0 "$RC"
 
 r="$(mkrepo long-line)"
 long="$(printf 'x%.0s' $(seq 1 5000))"
@@ -243,21 +228,16 @@ assert_eq "case 22b: with BOM prints the home" "docs/conventions" "$OUT"
 
 r="$(mkrepo class-home)"
 { region "$(pointer docs/conventions)"; } >"$r/AGENTS.md"
-OUT="$(HOME="$r" bash "$SCRIPT" --root "$r" 2>/dev/null)"
-RC=0
-HOME="$r" bash "$SCRIPT" --root "$r" >/dev/null 2>&1 || RC=$?
+HOME="$r" run "$r"
 assert_exit "case 23a: a root at \$HOME is not applicable" 5 "$RC"
 assert_eq "case 23a: nothing on stdout" "" "$OUT"
-ERR="$(HOME="$r" bash "$SCRIPT" --root "$r" 2>&1 >/dev/null)"
 assert_contains "case 23a: says not applicable" "$ERR" "not applicable"
 
 mkdir -p "$r/deep/er"
-RC=0
-HOME="$r/deep/er" bash "$SCRIPT" --root "$r" >/dev/null 2>&1 || RC=$?
+HOME="$r/deep/er" run "$r"
 assert_exit "case 23b: a root that is an ancestor of \$HOME is not applicable" 5 "$RC"
 
-RC=0
-HOME="$r/deep/er" bash "$SCRIPT" --root "$r/deep" >/dev/null 2>&1 || RC=$?
+HOME="$r/deep/er" run "$r/deep"
 assert_exit "case 23c: a root below an ancestor of \$HOME is still an ancestor" 5 "$RC"
 
 p="$(mkplain class-plain)"
@@ -266,8 +246,7 @@ run "$p"
 assert_exit "case 23d: a root outside any git work tree is not applicable" 5 "$RC"
 assert_contains "case 23d: names the cause" "$ERR" "not inside a git work tree"
 
-RC=0
-HOME="$TEST_TMPDIR/elsewhere" bash "$SCRIPT" --root "$r" >/dev/null 2>&1 || RC=$?
+HOME="$TEST_TMPDIR/elsewhere" run "$r"
 assert_exit "case 23e: a git root that is neither \$HOME nor its ancestor resolves" 0 "$RC"
 
 r="$(mkrepo symlink-claude)"
@@ -303,29 +282,22 @@ printf 'x\n' >"$r/docs/conventions/x.md"
 sha="$(commit_all "$r")"
 git -C "$r" update-ref refs/remotes/origin/main "$sha"
 { region "Nothing is bound here."; } >"$r/AGENTS.md"
-OUT="$(bash "$SCRIPT" --root "$r" --ref "$sha" 2>/dev/null)"
-RC=0
-bash "$SCRIPT" --root "$r" --ref "$sha" >/dev/null 2>&1 || RC=$?
+run "$r" --ref "$sha"
 assert_exit "case 25a: a 40-hex ref reads the committed file" 0 "$RC"
 assert_eq "case 25a: prints the committed home" "docs/conventions" "$OUT"
-OUT="$(bash "$SCRIPT" --root "$r" --ref origin/main 2>/dev/null)"
-RC=0
-bash "$SCRIPT" --root "$r" --ref origin/main >/dev/null 2>&1 || RC=$?
+run "$r" --ref origin/main
 assert_exit "case 25b: origin/<name> reads the committed file" 0 "$RC"
 assert_eq "case 25b: prints the committed home" "docs/conventions" "$OUT"
 run "$r"
 assert_exit "case 25c: without --ref the working tree is read" 1 "$RC"
 
 for bad in "HEAD" "main" "origin/../x" "origin/-x" "--upload-pack=x" "${sha:0:39}" "${sha}0" "$(printf '%s' "$sha" | tr 'a-f' 'A-F')" ""; do
-  RC=0
-  bash "$SCRIPT" --root "$r" --ref "$bad" >/dev/null 2>&1 || RC=$?
+  run "$r" --ref "$bad"
   assert_exit "case 25d: ref shape [$bad] exits 2" 2 "$RC"
 done
-RC=0
-bash "$SCRIPT" --root "$r" --ref "$(printf '0%.0s' $(seq 1 40))" >/dev/null 2>&1 || RC=$?
+run "$r" --ref "$(printf '0%.0s' $(seq 1 40))"
 assert_exit "case 25e: a well-formed ref that is no commit exits 2" 2 "$RC"
-RC=0
-bash "$SCRIPT" --root "$r" --ref >/dev/null 2>&1 || RC=$?
+run "$r" --ref
 assert_exit "case 25f: --ref with no value exits 2" 2 "$RC"
 
 r="$(mkrepo ref-missing-home)"
@@ -333,8 +305,7 @@ r="$(mkrepo ref-missing-home)"
 sha="$(commit_all "$r")"
 mkdir -p "$r/docs/conventions"
 printf 'x\n' >"$r/docs/conventions/x.md"
-RC=0
-bash "$SCRIPT" --root "$r" --ref "$sha" >/dev/null 2>&1 || RC=$?
+run "$r" --ref "$sha"
 assert_exit "case 25g: a home directory absent at the ref exits 3" 3 "$RC"
 
 r="$(mkrepo ref-subdir)"
@@ -342,25 +313,18 @@ mkdir -p "$r/sub/docs/conventions"
 printf 'x\n' >"$r/sub/docs/conventions/x.md"
 { region "$(pointer docs/conventions)"; } >"$r/sub/AGENTS.md"
 sha="$(commit_all "$r")"
-OUT="$(bash "$SCRIPT" --root "$r/sub" --ref "$sha" 2>/dev/null)"
-RC=0
-bash "$SCRIPT" --root "$r/sub" --ref "$sha" >/dev/null 2>&1 || RC=$?
+run "$r/sub" --ref "$sha"
 assert_exit "case 25h: --ref with a --root below the toplevel reads that directory's file" 0 "$RC"
 assert_eq "case 25h: prints the home" "docs/conventions" "$OUT"
 
-OUT="$({ region "$(pointer docs/conventions)"; } | bash "$SCRIPT" - 2>/dev/null)"
-RC=0
-{ region "$(pointer docs/conventions)"; } | bash "$SCRIPT" - >/dev/null 2>&1 || RC=$?
+run_args - < <(region "$(pointer docs/conventions)")
 assert_exit "case 26a: stdin region resolves" 0 "$RC"
 assert_eq "case 26a: prints the home" "docs/conventions" "$OUT"
-RC=0
-printf 'No region.\n' | bash "$SCRIPT" - >/dev/null 2>&1 || RC=$?
+run_args - < <(printf 'No region.\n')
 assert_exit "case 26b: stdin without a region exits 1" 1 "$RC"
-RC=0
-{ region "$(pointer docs/conventions)" "$(pointer docs/conventions)"; } | bash "$SCRIPT" - >/dev/null 2>&1 || RC=$?
+run_args - < <(region "$(pointer docs/conventions)" "$(pointer docs/conventions)")
 assert_exit "case 26c: stdin with two pointers exits 3" 3 "$RC"
-RC=0
-{ region "$(pointer docs/conventions)"; } | bash "$SCRIPT" - --root "$TEST_TMPDIR" >/dev/null 2>&1 || RC=$?
+run_args - --root "$TEST_TMPDIR" < <(region "$(pointer docs/conventions)")
 assert_exit "case 26d: stdin with --root exits 2" 2 "$RC"
 
 r="$(mkrepo declined)"
@@ -389,8 +353,7 @@ r="$(mkrepo toplevel)"
 mkdir -p "$r/packages/app"
 { region "$(pointer docs/conventions)"; } >"$r/AGENTS.md"
 OUT="$(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$r/packages/app" bash "$SCRIPT" 2>/dev/null)"
-RC=0
-(cd "$TEST_TMPDIR" && CLAUDE_PROJECT_DIR="$r/packages/app" bash "$SCRIPT" >/dev/null 2>&1) || RC=$?
+RC=$?
 assert_exit "case 28a: CLAUDE_PROJECT_DIR in a subdirectory reads the toplevel's file" 0 "$RC"
 assert_eq "case 28a: prints the toplevel's home" "docs/conventions" "$OUT"
 { region "Not bound."; } >"$r/packages/app/AGENTS.md"
@@ -432,9 +395,7 @@ assert_exit "case 30c: a symlink out of the repository exits 3" 3 "$RC"
 r="$(mkrepo symlinked-root)"
 { region "$(pointer docs/conventions)"; } >"$r/AGENTS.md"
 ln -s "$r" "$TEST_TMPDIR/root-link"
-OUT="$(bash "$SCRIPT" --root "$TEST_TMPDIR/root-link" 2>/dev/null)"
-RC=0
-bash "$SCRIPT" --root "$TEST_TMPDIR/root-link" >/dev/null 2>&1 || RC=$?
+run "$TEST_TMPDIR/root-link"
 assert_exit "case 30d: a symlinked --root with a real home resolves" 0 "$RC"
 assert_eq "case 30d: prints the home" "docs/conventions" "$OUT"
 

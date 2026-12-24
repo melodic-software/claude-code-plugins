@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-"""Generate the options reference block in each plugin README from its manifest.
-
-    scripts/sync-plugin-options-docs.py           rewrite every plugin README
-    scripts/sync-plugin-options-docs.py --check   fail if any README is stale
-
-SINGLE SOURCE OF TRUTH: `plugins/<name>/.claude-plugin/plugin.json` -> `userConfig`.
-The block between the markers below is GENERATED. Never hand-edit it: add or change
-the option in the manifest and re-run this script. CI runs `--check` and rejects drift,
-the same contract `scripts/sync-shared-copies.sh` uses for the shared hook library.
-
-Why a generated block rather than prose alone: a hand-written Configuration section
-carries nuance a generator cannot (see plugins/actionlint/README.md, which explains the
-stdin timeout's slicing behavior). That prose is preserved untouched. What it cannot
-guarantee is COMPLETENESS and FRESHNESS -- an option added to the manifest six months
-from now is silently undocumented. The generated block guarantees both; the prose keeps
-the nuance. They sit next to each other in the plugin's own folder so they change together.
-"""
-
 from __future__ import annotations
 
 import json
@@ -68,8 +50,6 @@ PLUGIN_CONFIGS_DOCS = "https://code.claude.com/docs/en/settings-reference#plugin
 
 
 CODE_SPAN = re.compile(r"(`[^`]*`)")
-# A `<name>` placeholder and the non-space text joined to it; an autolink such
-# as <https://example.com> and an HTML comment are left alone.
 _NAME = r"<(?![A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>)[^\s<>!][^<>]*>"
 PLACEHOLDER = re.compile(rf"(?:[^\s<]|{_NAME})*{_NAME}(?:[^\s<]|{_NAME})*")
 CLOSERS = {")": "(", "]": "["}
@@ -77,8 +57,6 @@ OPENERS = {"(": ")", "[": "]"}
 
 
 def _code_span(match: re.Match[str]) -> str:
-    """Wrap one placeholder token in a code span, leaving trailing punctuation,
-    enclosing brackets and unbalanced brackets outside it."""
     token, head, tail = match.group(0), "", ""
     while True:
         if token[-1] in ".,;:" or (
@@ -98,9 +76,6 @@ def _code_span(match: re.Match[str]) -> str:
 
 
 def escape_cell(text: str) -> str:
-    """Neutralize prose for one table cell: a `<name>` placeholder outside a code
-    span goes into one (bare, markdown reads it as an HTML tag), `|` is escaped
-    everywhere, and `[`, `]` and `$` (math) outside code spans."""
     text = "".join(
         part if i % 2 else PLACEHOLDER.sub(_code_span, part)
         for i, part in enumerate(CODE_SPAN.split(text))
@@ -219,19 +194,19 @@ def splice(readme: str, block: str) -> str:
     return readme.rstrip("\n") + "\n\n" + block + "\n"
 
 
-def strip_stale_block(readme: pathlib.Path, check: bool) -> str | None:
+def strip_stale_block(readme: pathlib.Path, check: bool) -> bool:
     if not readme.exists():
-        return None
+        return False
     halves = split_block(readme.read_text(encoding="utf-8"))
     if halves is None:
-        return None
+        return False
     if check:
-        return "stale"
+        return True
     head, tail = halves
     stripped = (head.rstrip("\n") + "\n" + tail.lstrip("\n")).rstrip("\n") + "\n"
     readme.write_text(stripped, encoding="utf-8", newline="\n")
     print(f"  removed stale block: plugins/{readme.parent.name}/README.md (0 options)")
-    return "wrote"
+    return True
 
 
 def main() -> int:
@@ -250,10 +225,9 @@ def main() -> int:
             print(f"  MANIFEST UNPARSABLE: {d.name}: {exc}", file=sys.stderr)
             return 2
         if not options:
-            removal = strip_stale_block(readme, check)
-            if removal is None:
+            if not strip_stale_block(readme, check):
                 skipped += 1
-            elif removal == "stale":
+            elif check:
                 stale.append(d.name)
             else:
                 wrote += 1

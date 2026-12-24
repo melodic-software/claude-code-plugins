@@ -1,5 +1,3 @@
-"""Local git history checkouts, enabled-since lookups, and Pulumi directory listing."""
-
 from __future__ import annotations
 
 import os
@@ -22,7 +20,7 @@ import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
 from babysit_merge_policy_models import PipelineConfig
 from babysit_merge_policy_types import CONFIG_PATH
-from babysit_util import CommandOptions, is_json_array, json_object
+from babysit_util import CommandOptions, dig, is_json_array, json_object
 
 CONFIG_HISTORY_LIMIT = 100
 
@@ -31,35 +29,35 @@ CONFIG_HISTORY_PAGES = 50
 
 
 def _history_checkouts() -> list[Path]:
-    """Where a local clone may hold the pipeline file's history: this
-    script's own checkout (the pr-merge lane runs it from a checkout of main)
-    and the working directory's (a local babysit run from a clone)."""
     return [Path(__file__).resolve().parent, Path.cwd()]
 
 
 HISTORY_GIT_ENV = {"GIT_GRAFT_FILE": os.devnull, "GIT_NO_LAZY_FETCH": "1"}
 
 
+def _run_git(
+    root: Path, *args: str, binary: bool = False
+) -> subprocess.CompletedProcess[Any]:
+    return _gh.run_command(
+        ["git", "--no-replace-objects", "-C", str(root), *args],
+        CommandOptions(
+            allowed_executables=("git",),
+            check=False,
+            env_overrides=HISTORY_GIT_ENV,
+            binary=binary,
+        ),
+    )
+
+
 def _git(root: Path, *args: str) -> str | None:
-    """The stdout of `git` run in `root`, or None when it fails."""
     try:
-        proc = _gh.run_command(
-            ["git", "--no-replace-objects", "-C", str(root), *args],
-            CommandOptions(
-                allowed_executables=("git",),
-                check=False,
-                env_overrides=HISTORY_GIT_ENV,
-            ),
-        )
+        proc = _run_git(root, *args)
     except (RuntimeError, ValueError, OSError):
         return None
     return proc.stdout if proc.returncode == 0 else None
 
 
 def _git_file_at(root: Path, path: str, sha: str) -> str | None:
-    """The file's text at `sha` in the clone at `root`, its bytes decoded as
-    `_file_at` decodes them with no newline translation, or None when absent
-    from a readable tree."""
     entry = _git(root, "ls-tree", "-z", sha, "--", path)
     if entry is None:
         raise _types.PolicyReadError(f"the tree at {sha} could not be read")
@@ -71,23 +69,7 @@ def _git_file_at(root: Path, path: str, sha: str) -> str | None:
     if kind != "blob":
         raise _types.PolicyReadError(f"{path} at {sha} is not a file")
     try:
-        proc = _gh.run_command(
-            [
-                "git",
-                "--no-replace-objects",
-                "-C",
-                str(root),
-                "cat-file",
-                "blob",
-                f"{sha}:{path}",
-            ],
-            CommandOptions(
-                allowed_executables=("git",),
-                check=False,
-                env_overrides=HISTORY_GIT_ENV,
-                binary=True,
-            ),
-        )
+        proc = _run_git(root, "cat-file", "blob", f"{sha}:{path}", binary=True)
         if proc.returncode != 0:
             raise ValueError(f"git cat-file exited {proc.returncode}")
         return proc.stdout.decode("utf-8")
@@ -96,8 +78,6 @@ def _git_file_at(root: Path, path: str, sha: str) -> str | None:
 
 
 def _full_history_root(checkout: Path) -> Path | None:
-    """The top of the clone holding `checkout` when it has its whole history
-    (not shallow or partial), else None."""
     top = _git(checkout, "rev-parse", "--show-toplevel")
     if not top or not top.strip():
         return None
@@ -117,11 +97,6 @@ STANDARDS_CHECKOUT_ENV = "STANDARDS_DIR"
 
 
 def _config_checkout(sha: str, env: str = CONFIG_CHECKOUT_ENV) -> Path | None:
-    """The top of the first `CONFIG_CHECKOUT_ENV` checkout (`os.pathsep`-
-    separated, shallow or sparse: ci-status's base-config and .base) whose
-    HEAD is `sha`, else None. A file it cannot answer (a symlink, a blob a
-    sparse partial checkout lacks, which is never fetched) is read through the
-    API."""
     for raw in os.environ.get(env, "").split(os.pathsep):
         raw = raw.strip()
         if not raw or not Path(raw).is_dir():
@@ -135,9 +110,6 @@ def _config_checkout(sha: str, env: str = CONFIG_CHECKOUT_ENV) -> Path | None:
 
 
 def checkout_file_at(path: str, sha: str, env: str = CONFIG_CHECKOUT_ENV) -> str | None:
-    """The file's text at `sha` from an `env` checkout whose HEAD is `sha`
-    (`_config_checkout`), or None when no checkout holds it, so the caller
-    reads it through the API."""
     root = _config_checkout(sha, env) if _types.SHA_RE.fullmatch(sha or "") else None
     if root is None:
         return None
@@ -148,17 +120,11 @@ def checkout_file_at(path: str, sha: str, env: str = CONFIG_CHECKOUT_ENV) -> str
 
 
 def checkout_lacks(path: str, sha: str) -> bool:
-    """Whether a `CONFIG_CHECKOUT_ENV` checkout whose HEAD is `sha` shows
-    `path` absent from that commit's tree, which a shallow sparse partial
-    clone still holds whole; False when no checkout can tell."""
     root = _config_checkout(sha) if _types.SHA_RE.fullmatch(sha or "") else None
     return root is not None and _git(root, "ls-tree", "-z", sha, "--", path) == ""
 
 
 def _clones_holding(sha: str) -> Iterator[Path]:
-    """The top of each clone in `_history_checkouts` that holds `sha` with its
-    whole history (`_full_history_root`). A commit id names its whole
-    ancestry and tree, so any clone holding it answers for the repository."""
     for checkout in _history_checkouts():
         root = _full_history_root(checkout)
         if root is None or _git(root, "cat-file", "-e", f"{sha}^{{commit}}") is None:
@@ -167,9 +133,6 @@ def _clones_holding(sha: str) -> Iterator[Path]:
 
 
 def _local_history(base_sha: str) -> tuple[Path, list[tuple[str, str]]] | None:
-    """The pipeline file's commits from `base_sha`, newest first, as (SHA,
-    committer date), from the first clone holding `base_sha`
-    (`_clones_holding`); None when none does."""
     for root in _clones_holding(base_sha):
         log = _git(
             root,
@@ -189,11 +152,6 @@ def _local_history(base_sha: str) -> tuple[Path, list[tuple[str, str]]] | None:
 
 
 def _api_history(repo: str, base_sha: str) -> Iterator[tuple[str, str]]:
-    """The pipeline file's commits from `base_sha`, newest first, as (SHA,
-    committer date), from the commits API a page at a time, so a caller that
-    stops early reads no further page. A short page ends the history. Raises
-    `PolicyReadError` on a page that cannot be read, and on a full
-    `CONFIG_HISTORY_PAGES`-th page, whose history goes on unread."""
     owner, name = _gh._split_repo(repo)
     for page in range(1, CONFIG_HISTORY_PAGES + 1):
         status, payload = _gh._get(
@@ -206,8 +164,8 @@ def _api_history(repo: str, base_sha: str) -> Iterator[tuple[str, str]]:
                 f"{_types.CONFIG_PATH} history could not be read"
             )
         for commit in map(json_object, payload):
-            committer = json_object(json_object(commit.get("commit")).get("committer"))
-            yield str(commit.get("sha")), str(committer.get("date"))
+            date = dig(commit, "commit", "committer", "date")
+            yield str(commit.get("sha")), str(date)
         if len(payload) < CONFIG_HISTORY_LIMIT:
             return
     raise _types.PolicyReadError(
@@ -217,17 +175,6 @@ def _api_history(repo: str, base_sha: str) -> Iterator[tuple[str, str]]:
 
 
 def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> datetime:
-    """When the unattended path's current enabled run began: the committer
-    date of the oldest commit in the unbroken run of pipeline-file commits,
-    newest first from `base_sha`, whose config enables `authority`
-    (`enabled_authority`; None means the one the config at `base_sha`
-    enables). A later edit that keeps it enabled does not move the floor, so
-    no merge since enabling escapes the check. Commits reach the default
-    branch through the merge queue, whose squash commits GitHub dates.
-
-    The history and each config come from a local clone holding `base_sha`
-    (`_local_history`), else from the commits and contents APIs
-    (`_api_history`). Raises `PolicyReadError` when no start can be read."""
     commits: Iterable[tuple[str, str]]
     local = _local_history(base_sha)
     if local is not None:
@@ -235,7 +182,13 @@ def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> dat
 
         def read(sha: str) -> PipelineConfig:
             return _config_read.read_config_at(
-                repo, sha, lambda path, ref: _git_file_at(root, path, ref)
+                repo,
+                sha,
+                lambda path, ref: (
+                    _git_file_at(root, path, ref)
+                    if path == _types.CONFIG_PATH
+                    else None
+                ),
             )
 
     else:
@@ -266,12 +219,6 @@ def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> dat
 def merged_since_floor(
     repo: str, base_sha: str, demotion: Demotion, authority: str | None = None
 ) -> datetime:
-    """The post-merge floor: the later of the enabling commit of `authority`
-    (`enabled_since`) and the newest clear of a demotion record (a human
-    close, or main's recovery from a red-main record; while a record holds,
-    the newest before it), so a clear restarts the window, a new record does
-    not reopen it, and a deleted or transferred record moves nothing. Raises
-    `PolicyReadError` when the enabling commit cannot be read."""
     floor = enabled_since(repo, base_sha, authority)
     if demotion.cleared_at is not None:
         floor = max(floor, demotion.cleared_at)
@@ -279,10 +226,6 @@ def merged_since_floor(
 
 
 def pulumi_dirs_at(repo: str, pr: Mapping[str, Any]) -> tuple[str, ...] | None:
-    """`diff_risk.RiskInput.pulumi_dirs`: each directory holding a
-    Pulumi project file (`Pulumi.yaml`, `Pulumi.yml` or `Pulumi.json`) at
-    the base ("" for the root); None when the base tree cannot be listed
-    whole."""
     owner, name = _gh._split_repo(repo)
     base = str(json_object(pr.get("base")).get("sha"))
     try:
@@ -308,6 +251,11 @@ def pulumi_dirs_at(repo: str, pr: Mapping[str, Any]) -> tuple[str, ...] | None:
 CHECK_CODE_PATHS = (
     "plugins/source-control/skills/babysit-prs/scripts",
     "docs/conventions/pr-pipeline.yaml",
+    "lib/yaml-subset.awk",
+    "lib/parse-concern-value.sh",
+)
+
+CHECK_CODE_OPTIONAL_PATHS = (
     "plugins/source-control/lib/yaml-subset.awk",
     "plugins/source-control/lib/parse-concern-value.sh",
 )
@@ -319,7 +267,13 @@ CHECK_CODE_EXCLUDES = ("plugins/source-control/skills/babysit-prs/scripts/tests"
 CHECK_CODE_YAML = (CONFIG_PATH,)
 
 
-CHECK_CODE_ROOT = Path(__file__).resolve().parents[5]
+_RAW_CHECK_CODE_ROOT = Path(__file__).resolve().parents[5]
+CHECK_CODE_ROOT = (
+    _RAW_CHECK_CODE_ROOT.parents[1]
+    if _RAW_CHECK_CODE_ROOT.name == "test-root"
+    and _RAW_CHECK_CODE_ROOT.parent.name == ".dist"
+    else _RAW_CHECK_CODE_ROOT
+)
 
 
 # A block scalar indicator (`key: |`, `- >-`), under which a `#` line is
@@ -334,9 +288,6 @@ _STARTS_NODE = re.compile(r"[ \t]*([-?[{]|[^#]*?:([ \t]|$))")
 
 
 def _opens_quote(line: str) -> bool:
-    """Whether `line` ends inside a quoted scalar it opened. A quote opens
-    only where a token starts (after a blank, `[`, `{`, `,`, `:` or `-`), so
-    an apostrophe inside a plain value is not one."""
     quote_char, prev, i = "", " ", 0
     while i < len(line):
         c = line[i]
@@ -357,16 +308,6 @@ def _opens_quote(line: str) -> bool:
 
 
 def _yaml_meaning(text: str) -> str:
-    """`text` less its blank lines, its whole-line comments and each line's
-    trailing whitespace, which no YAML parser reads; `text` itself when a
-    line opens a block scalar or leaves a quote open (a quoted value going on
-    to the next line) or continues a plain scalar from the line before,
-    where a blank or `#` line is content. Indentation and an
-    inline comment stay: one is structure, and a `#` in a quoted value is
-    not a comment. Lines, blanks and comments follow the config parser's
-    rules: lines split on `\\n` only, one trailing `\\r` dropped, and only a
-    space or tab is a blank; `text` itself when a line holds any other
-    control or line-separator character."""
     lines = [line.removesuffix("\r") for line in text.split("\n")]
     if any(_FOREIGN.search(line) for line in lines):
         return text
@@ -380,57 +321,39 @@ def _yaml_meaning(text: str) -> str:
     return "\n".join(kept)
 
 
-def _git_show(root: Path, sha: str, path: str) -> str:
-    """`path` at commit `sha` in `root`, its line endings as stored (text
-    mode would turn every `\\r` into `\\n`). Raises
-    `subprocess.SubprocessError` when it cannot be read."""
+def _check_git(
+    root: Path, *args: str, check: bool = False
+) -> subprocess.CompletedProcess[bytes]:
     git_bin = shutil.which("git") or "git"
-    return subprocess.run(  # noqa: S603 -- trusted internal git argv
-        [git_bin, "-C", str(root), "show", f"{sha}:{path}"],
+    return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
+        [git_bin, "-C", str(root), *args],
         capture_output=True,
         timeout=60,
-        check=True,
-    ).stdout.decode("utf-8")
+        check=check,
+    )
+
+
+def _git_show(root: Path, sha: str, path: str) -> str:
+    return _check_git(root, "show", f"{sha}:{path}", check=True).stdout.decode("utf-8")
 
 
 def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool:
-    """Whether the check's code (`CHECK_CODE_PATHS` less
-    `CHECK_CODE_EXCLUDES`) at `root`'s HEAD is the code at `code_sha`, the
-    commit a kept post-merge report's check ran, with `CHECK_CODE_YAML`
-    compared by `_yaml_meaning`. A sha that is not 40 hex digits, a commit
-    missing from the clone, a path missing at HEAD (a diff of a path at
-    neither commit is empty) or any git failure is not unchanged."""
     if not _types.SHA_RE.fullmatch(code_sha):
         return False
-    git_bin = shutil.which("git") or "git"
     try:
         for path in CHECK_CODE_PATHS:
-            if subprocess.run(  # noqa: S603 -- trusted internal git argv
-                [git_bin, "-C", str(root), "cat-file", "-e", f"HEAD:{path}"],
-                capture_output=True,
-                timeout=60,
-                check=False,
-            ).returncode:
+            if _check_git(root, "cat-file", "-e", f"HEAD:{path}").returncode:
                 return False
-        done = subprocess.run(  # noqa: S603 -- trusted internal git argv
-            [
-                git_bin,
-                "-C",
-                str(root),
-                "diff",
-                "--quiet",
-                code_sha,
-                "HEAD",
-                "--",
-                *CHECK_CODE_PATHS,
-                *(
-                    f":(exclude){path}"
-                    for path in CHECK_CODE_EXCLUDES + CHECK_CODE_YAML
-                ),
-            ],
-            capture_output=True,
-            timeout=60,
-            check=False,
+        done = _check_git(
+            root,
+            "diff",
+            "--quiet",
+            code_sha,
+            "HEAD",
+            "--",
+            *CHECK_CODE_PATHS,
+            *CHECK_CODE_OPTIONAL_PATHS,
+            *(f":(exclude){path}" for path in CHECK_CODE_EXCLUDES + CHECK_CODE_YAML),
         )
         if done.returncode:
             return False
@@ -445,6 +368,7 @@ def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool
 
 __all__ = (
     "CHECK_CODE_EXCLUDES",
+    "CHECK_CODE_OPTIONAL_PATHS",
     "CHECK_CODE_PATHS",
     "CHECK_CODE_ROOT",
     "CHECK_CODE_YAML",

@@ -1,92 +1,11 @@
 #!/usr/bin/env python3
-"""Style statistics of an ink film, computed the same way for a source clip and for any render.
-
-usage: inkstats.py <film> [--fps N] [--cuts T,T,..|shots.json | --seg S] [--region X,Y,W,H] [--t T0-T1] [--json OUT]
-                   [--rows OUT] [--pack PACK]
-  <film>    a video, a render.py frame folder (fNNNN.png, played at --fps, else its render.json fps, else BASE_FPS), or a
-            rotoscope work dir
-            (src/dNNN.png timed by d/index.json; the last drawing holds until that index's duration)
-  --cuts    shot boundaries in seconds, or a produce shots.json whose shot t0 values are those boundaries.
-            Each shot is a column of the table. Without it, columns are --seg seconds
-            long (default 3.35). Columns are for reading only: the check judges the whole film.
-  --region  measure only this box of every frame (a prop, a dark field); --t keeps only frames with T0 <= t < T1
-  --json    write the summary: per statistic p10/p50/p90 over drawings, the timing values, and per column medians
-  --rows    write the per-drawing rows (for analysis; a style pack never holds them)
-  --pack    a style pack directory or its style.json. Each statistic in the pack's `check` must have its film value
-            (the median over drawings, or a timing value such as per_second) inside the pack's band, and the ink and
-            paper colors must sit within the palette tolerance. A statistic the film leaves undefined (flat with no
-            dark drawings, boil with no held pairs, grain with no ink interior) is n/a: neither pass nor fail, and
-            left out of the distance. Prints each row with its distance to source and exits 1 if any row fails.
-            The pack's `measured_only` statistics (subject-sensitive) print beside the source value, unjudged.
-            Distance of a row: |film - source| / |band edge - source| on the film's side of the source value, so 0 is
-            the source and 1 is the band edge on either side; a row fails above 1. The film's distance is the mean
-            over the rows it defines, and ranks films that all pass.
-Frames that repeat a drawing (decode.is_repeat) are dropped, so a 24 fps
-capture and a variable-rate source both reduce to distinct drawings with their hold times.
-A work dir's last drawing holds until d/index.json duration (its t1), not one frame after its start.
-
-Per drawing (gray = RGB2GRAY; ink and paper = the gray histogram modes below and above 128; T = their midpoint):
-  ink       fraction of the frame darker than T
-  soft      mid-gray pixels (between ink + 16 and paper - 16) per ink edge pixel: the edge ramp width in px
-  w10 w50 w90   ink stroke width percentiles, px: 2 x the distance transform on its ridge
-  pw50      paper width median, px: the same on paper (slivers and gaps between strokes)
-  rough     raw contour length / length after approxPolyDP(4 px) - 1, contours over 50 px: edge wobble
-            plus the share of small marks (nicks, dashes, specks), each rough by construction under a 4 px fit
-  straight  share of contour length in straight runs of 30 px or more (approxPolyDP 1.5 px): ruled lines
-  straight_border straight_caption   the same over the contour segments whose midpoint lies in that content class,
-            leaving out segments that run along the frame edge; None under 200 px of such contour
-  specks    ink islands of 2-200 px per megapixel      gaps  paper islands of 2-200 px per megapixel
-  holes     paper share of the ink after a 7 px closing: streaks and gouges inside masses
-  ink_sd paper_sd   gray standard deviation inside eroded ink and paper: dry brush and paper grain
-  field_sd  the same inside the largest connected ink area (the dark field), eroded; 0 when it has no core
-  flat      dark drawings only (ink >= 0.5): share of mostly-ink 32 px blocks that lie fully inside eroded ink
-            with gray sd under 2: the balance of flat black to textured ink
-  grain     inside the ink interior (ink eroded 5 px), sd of the 5x5 box-mean gray over sd of the gray: near 1 for
-            texture in patches wider than 5 px, near 0.2 for pixel noise, lower for 1-2 px stripes. On a near-flat
-            black a few stray pixels and codec residue set it, not visible texture
-  period    inside the eroded ink, over spatial frequencies at pitches of 3-24 px, the largest ratio of a bin's
-            power to the mean power of all bins at the same frequency (every direction), divided by ln(eroded ink
-            pixels): large for a texture at one fixed pitch and direction (ruled stripes, combed dry brush), near
-            the noise level for irregular texture and for smooth tone drift, whose power falls with frequency
-            alike in every direction. The largest of many such ratios grows as the log of the ink area; the
-            division takes the area out
-  sliver    median area / width^2 of the paper islands inside the ink (carved slivers and gouges, 6-20000 px, not
-            touching the frame edge; width = 2 x the largest distance to ink): long thin lines high, chunky cuts low
-  sliver_border sliver_caption   the same over the islands whose centroid lies in that content class; None under 3
-Content classes, from the ink mask alone, so a source and any film get them the same way:
-  border    the ring within BORDER (3%) of the short side of the frame edge, for every border row: the hand-drawn
-            frame stroke with the paper margin outside it. On the woodcut source the stroke starts 9 px in (p95
-            10) and is 19 px wide (median), so it ends by 29 px = 3% of the 982 px short side. A drawing has the
-            class when the ring is PRESENT (10%) or more ink
-  (the caption box grows by CAPTION (1.3% of the short side) for every caption row: its hand-drawn outline. On the
-            woodcut source the outline starts at the paper edge and is 13 px wide (median over 231 box sides with an
-            outer edge), 1.3% of the 982 px short side)
-  caption   a caption panel: a paper rectangle (after a 5 px closing of the ink) in the top quarter of the frame, not
-            touching its edge, 0.2-6% of the frame, at least 1.5x as wide as tall, filling 80% of its rotated box
-            and holding ink (lettering), outside the border ring
-  interior  everything else: the subject. straight and sliver there and over the whole frame follow what is drawn
-  ink_rgb paper_rgb median colors of the ink and paper cores
-Per pair of consecutive drawings:
-  boil      over the border and caption classes of both drawings (the anchor), on pairs whose anchor ink share
-            changes under 1 point and that have 500 or more anchor edge pixels: ink/paper disagreement there per
-            anchor edge pixel, the mean edge displacement in px of the frame and caption between two drawings. The
-            anchor holds still in every film of the style, so boil does not depend on what the subject does
-  held      share of pairs boil is measured on
-Per drawing duration: hold in frames at the base rate (on 1s, 2s, 3s, 4+), drawings per second, and offstep: the
-share of consecutive drawing pairs whose two holds do not add up to twice the most common hold. It is 0 for a film
-strictly on 3s. Re-timing onto the base-rate grid that moves one drawing a frame early (a 2 then a 4 on 3s) is a
-pair whose holds add to twice the mode, so it counts as on step, but a lone 2 or 4 between 3s puts both of its
-pairs off step. The base rate is the pack's knobs.frame_rate.base_fps with --pack, else the film's fps.
-With --pack, a film whose frame size differs from the pack's measured_from.size prints a warning (the statistics are
-in pixels). A drawing whose ink or paper mode holds under WEAK_PEAK of the frame is counted in a printed note: every
-statistic assumes two flat tones.
-"""
-
 import argparse
+import functools
 import itertools
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import cv2
 import decode
@@ -129,7 +48,6 @@ WEAK_PEAK = 0.005
 
 
 def film_end(film, last_t, fps):
-    """When the last drawing's hold ends: a video's stream end, a work dir's last t1, else one frame after last_t."""
     if isinstance(film, (str, Path)):
         film = Path(film)
         if film.is_file():
@@ -146,7 +64,6 @@ def film_end(film, last_t, fps):
 
 
 def drawings(film, fps, region=None, window=None):
-    """Yield (rgb, t0) for each distinct drawing (cropped to region, inside window), and finally (None, end time)."""
     prev, t = None, 0.0
     t0, t1 = window or (-1e9, 1e9)
     for rgb, t in decode.frames(film, fps):
@@ -187,15 +104,12 @@ def ridge_widths(mask):
     return 2 * dt[r]
 
 
-def islands(mask, conn):
-    a = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=conn)[2][
-        1:, 4
-    ]
-    return int(((a >= 2) & (a <= 200)).sum()) * 1e6 / mask.size
+def islands(st: Any, size: int) -> float:
+    a = st[1:, 4]
+    return int(((a >= 2) & (a <= 200)).sum()) * 1e6 / size
 
 
 def captions(ink):
-    """Caption panel boxes (x0, y0, x1, y1): see the caption class above."""
     height, width = ink.shape
     paper = 1 - cv2.morphologyEx(
         ink.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)
@@ -221,8 +135,6 @@ def captions(ink):
 
 
 def classes(ink, boxes):
-    """Content class per pixel: 0 border (the BORDER ring), 1 caption (each box grown by CAPTION),
-    2 interior."""
     height, width = ink.shape
     e, p = round(BORDER * min(height, width)), round(CAPTION * min(height, width))
     lab = np.full((height, width), 2, np.uint8)
@@ -233,13 +145,11 @@ def classes(ink, boxes):
 
 
 def at(lab, xy):
-    """Class of each (x, y) point."""
     xy = np.clip(np.round(xy).astype(int), 0, [lab.shape[1] - 1, lab.shape[0] - 1])
     return lab[xy[:, 1], xy[:, 0]]
 
 
 def contour_stats(ink, lab):
-    """(rough, straight, {class: straight share}) over contours of 50 px or more."""
     cs, _ = cv2.findContours(ink.astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
     height, width = ink.shape
     raw = smooth = total = straight = 0.0
@@ -269,8 +179,18 @@ def contour_stats(ink, lab):
     return (raw / smooth - 1, straight / total, per) if total else (None, None, per)
 
 
+@functools.lru_cache(maxsize=1)
+def spectrum(h: int, w: int) -> tuple[Any, Any, Any]:
+    f = np.hypot(np.fft.rfftfreq(w)[None, :], np.fft.fftfreq(h)[:, None])
+    ring = np.round(f * max(h, w)).astype(int)
+    return (
+        ring,
+        np.maximum(np.bincount(ring.ravel()), 1),
+        (f > 1 / 24) & (f < 0.35),
+    )
+
+
 def texture(g, ink):
-    """(grain, period) of the gray inside the ink; None where the interior is too small to say."""
     gf = g.astype(np.float32)
     inner = cv2.erode(ink, np.ones((11, 11), np.uint8)).astype(bool)
     s = gf[inner].std() if inner.sum() >= 1000 else 0
@@ -279,32 +199,22 @@ def texture(g, ink):
     if core.sum() < 5000:
         return grain, None
     p = np.abs(np.fft.rfft2(np.where(core, gf - gf[core].mean(), 0))) ** 2
-    f = np.hypot(
-        np.fft.rfftfreq(g.shape[1])[None, :], np.fft.fftfreq(g.shape[0])[:, None]
-    )
-    ring = np.round(f * max(g.shape)).astype(int)
-    level = (
-        np.bincount(ring.ravel(), p.ravel()) / np.maximum(np.bincount(ring.ravel()), 1)
-    )[ring]
-    ok = (f > 1 / 24) & (f < 0.35) & (level > 0)
+    ring, bins, band = spectrum(*g.shape)
+    level = (np.bincount(ring.ravel(), p.ravel()) / bins)[ring]
+    ok = band & (level > 0)
     return grain, float(
         (p[ok] / level[ok]).max() / np.log(core.sum())
     ) if ok.any() else None
 
 
-def sliver(ink, cls):
-    """Median shape of the carved paper inside the ink: area / width^2 of each paper island that does not touch the
-    frame edge (6 to 20000 px; width = 2 x its largest distance to ink). Long thin gouge lines score high, chunky
-    cuts low; None with no such island. Returns it and {class: the median over the islands centered in that class,
-    None under 3}."""
-    paper = (~ink).astype(np.uint8)
-    n, lab, st, cen = cv2.connectedComponentsWithStats(paper, connectivity=4)
+def sliver(paper, comps, cls):
+    n, lab, st, cen = comps
     x, y, w, h, a = st[1:].T
     keep = (
         (x > 0)
         & (y > 0)
-        & (x + w < ink.shape[1])
-        & (y + h < ink.shape[0])
+        & (x + w < paper.shape[1])
+        & (y + h < paper.shape[0])
         & (a >= 6)
         & (a <= 20000)
     )
@@ -322,6 +232,24 @@ def sliver(ink, cls):
     }
 
 
+def cores(ink: Any) -> tuple[Any, Any]:
+    k5 = np.ones((5, 5), np.uint8)
+    return (
+        cv2.erode(ink.astype(np.uint8), k5).astype(bool),
+        cv2.erode((~ink).astype(np.uint8), k5).astype(bool),
+    )
+
+
+def median_rgb(rgb: Any, m: Any) -> list[int] | None:
+    return [int(c) for c in np.median(rgb[m], 0)] if m.any() else None
+
+
+def core_colors(rgb: Any) -> dict[str, list[int] | None]:
+    g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    core_i, core_p = cores(g < decode.modes(g)[2])
+    return {"ink_rgb": median_rgb(rgb, core_i), "paper_rgb": median_rgb(rgb, core_p)}
+
+
 def one(rgb):
     g = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     ink_g, paper_g, threshold, ink_peak, paper_peak = decode.mode_peaks(g)
@@ -332,16 +260,16 @@ def one(rgb):
     boxes = captions(ink)
     cls = classes(ink, boxes)
     rough, straight, straight_c = contour_stats(ink, cls)
-    sliver_all, sliver_c = sliver(ink, cls)
+    paper = (~ink).astype(np.uint8)
+    comps = cv2.connectedComponentsWithStats(paper, connectivity=4)
+    sliver_all, sliver_c = sliver(paper, comps, cls)
     grain, period = texture(g, ink.astype(np.uint8))
-    k5 = np.ones((5, 5), np.uint8)
     closed = cv2.morphologyEx(
         ink.astype(np.uint8),
         cv2.MORPH_CLOSE,
         cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)),
     ).astype(bool)
-    core_i = cv2.erode(ink.astype(np.uint8), k5).astype(bool)
-    core_p = cv2.erode((~ink).astype(np.uint8), k5).astype(bool)
+    core_i, core_p = cores(ink)
     flat = None
     if ink.mean() >= 0.5:
         height, width = (
@@ -373,9 +301,6 @@ def one(rgb):
     def sd(m):
         return float(g[m].std()) if m.any() else None
 
-    def med(m):
-        return [int(c) for c in np.median(rgb[m], 0)] if m.any() else None
-
     return dict(
         ink=float(ink.mean()),
         soft=mid / edge if edge else None,
@@ -385,8 +310,8 @@ def one(rgb):
         pw50=pct(pw, 50),
         rough=rough,
         straight=straight,
-        specks=islands(ink, 8),
-        gaps=islands(~ink, 4),
+        specks=islands(st, ink.size),
+        gaps=islands(comps[2], ink.size),
         holes=float((closed & ~ink).sum() / closed.sum()) if closed.any() else None,
         ink_sd=sd(core_i),
         paper_sd=sd(core_p),
@@ -397,8 +322,8 @@ def one(rgb):
         sliver=sliver_all,
         **{f"straight_{c}": v for c, v in straight_c.items()},
         **{f"sliver_{c}": v for c, v in sliver_c.items()},
-        ink_rgb=med(core_i),
-        paper_rgb=med(core_p),
+        ink_rgb=median_rgb(rgb, core_i),
+        paper_rgb=median_rgb(rgb, core_p),
         edge=edge,
         T=threshold,
         mask=ink,
@@ -411,8 +336,6 @@ def one(rgb):
 
 
 def boil(a, b):
-    """Edge displacement over the anchor (border and caption) of consecutive drawings a, b; None when the anchor
-    changes or has too few edges to say."""
     m = a["anchor"] | b["anchor"]
 
     def edges(ink):
@@ -428,8 +351,6 @@ def boil(a, b):
 
 
 def measure(film, fps=BASE_FPS, region=None, window=None):
-    """Per-drawing rows: every statistic above plus t (start) and hold (s). film is a path or an iterable of
-    (rgb, t) frames."""
     rows, prev = [], None
     for rgb, t in drawings(film, fps, region, window):
         if rows:
@@ -439,12 +360,8 @@ def measure(film, fps=BASE_FPS, region=None, window=None):
         r = one(rgb)
         r["t"] = t
         r["boil"] = boil(prev, r) if prev else None
-        if prev:
-            prev.pop("mask"), prev.pop("anchor")
         prev = r
-        rows.append(r)
-    if prev:
-        prev.pop("mask"), prev.pop("anchor")
+        rows.append({k: v for k, v in r.items() if k not in ("mask", "anchor")})
     if not rows:
         sys.exit(
             f"inkstats: no drawings in {film}"
@@ -453,8 +370,11 @@ def measure(film, fps=BASE_FPS, region=None, window=None):
     return rows
 
 
+def duration(rows: Any) -> float:
+    return rows[-1]["t"] + rows[-1]["hold"] - rows[0]["t"]
+
+
 def edges(rows, cuts=None, seg=SEG):
-    """Segment boundaries in film seconds: the given cuts, else every seg seconds."""
     t0, t1 = rows[0]["t"], rows[-1]["t"] + rows[-1]["hold"]
     inner = (
         [c for c in cuts if t0 < c < t1]
@@ -465,7 +385,6 @@ def edges(rows, cuts=None, seg=SEG):
 
 
 def segment(rows, e):
-    """Rows split at boundaries e."""
     return [[r for r in rows if a <= r["t"] < b] for a, b in itertools.pairwise(e)]
 
 
@@ -475,12 +394,10 @@ def median(rows, s):
 
 
 def hold_frames(rows, base_fps=BASE_FPS):
-    """Each drawing's hold in frames at the base rate (a style pack's knobs.frame_rate.base_fps)."""
     return np.array([max(1, round(r["hold"] * base_fps)) for r in rows])
 
 
 def offstep(rows, base_fps=BASE_FPS):
-    """Share of consecutive drawing pairs whose holds do not add up to twice the most common hold."""
     f = hold_frames(rows, base_fps)
     return (
         round(float((f[:-1] + f[1:] != 2 * np.bincount(f).argmax()).mean()), 4)
@@ -504,7 +421,7 @@ def summary(rows, cuts=None, seg=SEG, base_fps=BASE_FPS):
             else None
         )
 
-    dur = rows[-1]["t"] + rows[-1]["hold"] - rows[0]["t"]
+    dur = duration(rows)
     f = hold_frames(rows, base_fps)
     e = edges(rows, cuts, seg)
     return dict(
@@ -549,7 +466,6 @@ def film_value(m, s):
 
 
 def distance(v, ref, lo, hi):
-    """|v - ref| over |band edge - ref| on v's side of ref: 0 at the source value, 1 at either band edge."""
     if v is None:
         return None
     side = hi - ref if v >= ref else ref - lo
@@ -557,11 +473,6 @@ def distance(v, ref, lo, hi):
 
 
 def check(m, pack):
-    """Rows (name, value, band, distance): each `check` statistic's film value against its band and the source value
-    `ref`, then the largest ink or paper RGB channel difference from the palette (distance = difference / tolerance).
-    A row passes at distance <= 1; distance None (n/a) is a statistic the film leaves undefined. A content-class row
-    the film leaves undefined although it has that class (boil: border or caption) fails at distance inf: the class
-    is there but shows none of what the source's does."""
     out = []
     for s in pack["check"]:
         lo, hi = pack["bands"][s]
@@ -596,7 +507,6 @@ def nums(s, n=None):
 
 
 def parse_cuts(s):
-    """Shot boundaries: a comma list of seconds, or a produce shots.json (each shot's t0)."""
     if not s:
         return None
     path = Path(s)
@@ -609,10 +519,11 @@ def parse_cuts(s):
     return nums(s)
 
 
+def na(v: float | None, spec: str) -> str:
+    return "n/a" if v is None else format(v, spec)
+
+
 def report(m, pack, name, size=None):
-    """Print the check table; return (rows, film distance, margin): margin is the largest row distance minus 1, so a
-    film passes at margin <= 0. size, the film's [w, h], warns when it differs from the pack's measured_from.size:
-    every statistic is in pixels, so a film at another size is judged partly on scale."""
     out = check(m, pack)
     want = pack.get("measured_from", {}).get("size")
     if size and want and list(size) != list(want):
@@ -625,13 +536,13 @@ def report(m, pack, name, size=None):
     )
     for s, v, (lo, hi), d in out:
         print(
-            f"| {s} | {'n/a' if v is None else f'{v:.4g}'} | {lo:.4g}-{hi:.4g} | "
-            f"{'n/a' if d is None else f'{d:.2f}'} | {'n/a' if d is None else 'yes' if d <= 1 else 'NO'} |"
+            f"| {s} | {na(v, '.4g')} | {lo:.4g}-{hi:.4g} | "
+            f"{na(d, '.2f')} | {'n/a' if d is None else 'yes' if d <= 1 else 'NO'} |"
         )
     for s in pack.get("measured_only", []):
         v = film_value(m, s)
         print(
-            f"| {s} | {'n/a' if v is None else f'{v:.4g}'} | source {pack['ref'][s]:.4g} | - | measured only |"
+            f"| {s} | {na(v, '.4g')} | source {pack['ref'][s]:.4g} | - | measured only |"
         )
     ds = [r[3] for r in out if r[3] is not None]
     stat_ds = [r[3] for r in out[: len(pack["check"])] if r[3] is not None]
@@ -639,10 +550,10 @@ def report(m, pack, name, size=None):
     margin = max(ds) - 1 if ds else None
     print(
         f"{sum(d <= 1 for d in ds)}/{len(ds)} pass, {len(out) - len(ds)} n/a; distance to source "
-        f"{'n/a' if dist is None else f'{dist:.3f}'} over {len(stat_ds)}/{len(pack['check'])} statistics; "
-        f"margin {'n/a' if margin is None else f'{margin:+.2f}'}"
+        f"{na(dist, '.3f')} over {len(stat_ds)}/{len(pack['check'])} statistics; "
+        f"margin {na(margin, '+.2f')}"
     )
-    return out, dist, margin
+    return margin
 
 
 def main(argv=None):
@@ -653,8 +564,10 @@ def main(argv=None):
     ap.add_argument("--cuts")
     ap.add_argument("--region")
     ap.add_argument("--t")
-    ap.add_argument("--json", type=Path)
-    ap.add_argument("--rows", type=Path)
+    ap.add_argument("--json", type=Path, help="write the summary here")
+    ap.add_argument(
+        "--rows", type=Path, help="write the statistics of every drawing here"
+    )
     ap.add_argument("--pack", type=Path)
     a = ap.parse_args(argv)
     pack = load_pack(a.pack) if a.pack else None
@@ -706,7 +619,7 @@ def main(argv=None):
         )
     if not pack:
         return 0
-    _, _, margin = report(m, pack, a.pack, None if region else rows[0]["size"])
+    margin = report(m, pack, a.pack, None if region else rows[0]["size"])
     return 1 if margin is None or margin > 0 else 0
 
 

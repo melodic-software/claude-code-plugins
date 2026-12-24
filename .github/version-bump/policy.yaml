@@ -1,0 +1,79 @@
+exceptions:
+  - tool: ffmpeg
+    reason: .github/scripts/lib/install-pinned-ffmpeg.sh pins a dated BtbN autobuild tag and a git-describe build name. Neither is a plain version, so the engine cannot order them. FFMPEG_RELEASE, FFMPEG_BUILD and both FFMPEG_SHA256 values move together by hand.
+  - tool: gitleaks-config
+    reason: scripts/credential-sweep.sh pins GITLEAKS_CONFIG_COMMIT, the commit of the GITLEAKS_PIN tag, and the engine has no source for a tag's commit. Both move by hand to the version that ci-workflows .github/actions/gitleaks/action.yml pins.
+  - tool: guardrails-cloud-shfmt
+    reason: plugins/guardrails/hooks/cloud-shfmt.sh ships in a plugin, so a change needs a new file in .changes/guardrails, and a bump never adds a file. Its test fails until the pin matches the shfmt that ci-workflows installs.
+
+tools:
+  lefthook:
+    class: third-party
+    line: minor
+    file: .github/scripts/pr-require-checks/install-lefthook.sh
+    version: {regex: '^LEFTHOOK_VERSION=([0-9]+\.[0-9]+\.[0-9]+)$'}
+    source: {type: github-release, repo: evilmartians/lefthook, tagPrefix: v}
+    verify:
+      checksums: {asset: lefthook_checksums.txt, algo: sha256}
+    fields:
+      - path: {regex: '^LEFTHOOK_SHA256_X64=([0-9a-f]{64})$'}
+        digest: {asset: 'lefthook_{version}_Linux_x86_64'}
+      - path: {regex: '^LEFTHOOK_SHA256_ARM64=([0-9a-f]{64})$'}
+        digest: {asset: 'lefthook_{version}_Linux_arm64'}
+
+  go:
+    class: third-party
+    trustTier: platform
+    group: go-toolchain
+    line: major
+    file: .github/scripts/lib/install-pinned-goimports.sh
+    version: {regex: '^GO_VERSION=([0-9]+\.[0-9]+\.[0-9]+)$'}
+    source: {type: go-dev}
+    verify:
+      note: sha256 from the .sha256 file go.dev publishes beside the archive
+    fields:
+      - path: {regex: '^GO_SHA256_X64=([0-9a-f]{64})$'}
+        digest: {url: 'https://dl.google.com/go/go{version}.linux-amd64.tar.gz.sha256'}
+      - path: {regex: '^GO_SHA256_ARM64=([0-9a-f]{64})$'}
+        digest: {url: 'https://dl.google.com/go/go{version}.linux-arm64.tar.gz.sha256'}
+
+  goimports:
+    class: third-party
+    trustTier: platform
+    group: go-toolchain
+    line: any-minor
+    file: .github/scripts/lib/install-pinned-goimports.sh
+    version: {regex: '^GOIMPORTS_VERSION=v([0-9]+\.[0-9]+\.[0-9]+)$'}
+    source: {type: goproxy, package: golang.org/x/tools}
+
+  duckdb:
+    class: third-party
+    line: major
+    file: .github/scripts/lib/install-pinned-duckdb.sh
+    version: {regex: '^DUCKDB_VERSION=v([0-9]+\.[0-9]+\.[0-9]+)$'}
+    source: {type: github-release, repo: duckdb/duckdb, tagPrefix: v}
+    verify:
+      unverified: duckdb/duckdb publishes no checksum file; the digest is of the archive GitHub serves after the cooldown.
+    fields:
+      - path: {regex: '^DUCKDB_SHA256_X64=([0-9a-f]{64})$'}
+        digest: {assetFile: duckdb_cli-linux-amd64.gz}
+      - path: {regex: '^DUCKDB_SHA256_ARM64=([0-9a-f]{64})$'}
+        digest: {assetFile: duckdb_cli-linux-arm64.gz}
+
+  shellcheck:
+    class: third-party
+    line: major
+    file: scripts/setup-env.sh
+    version: {regex: '^shellcheck_version=([0-9]+\.[0-9]+\.[0-9]+)$'}
+    source: {type: github-release, repo: koalaman/shellcheck, tagPrefix: v}
+    verify:
+      unverified: koalaman/shellcheck publishes no checksum or signature; the digest is of the archive GitHub serves after the cooldown.
+    fields:
+      - path: {regex: '^shellcheck_sha256=([0-9a-f]{64})$'}
+        digest: {assetFile: 'shellcheck-v{version}.linux.x86_64.tar.gz'}
+      - file: .github/scripts/pr-require-checks/install-windows-hook-tools.sh
+        path: {regex: '^SHELLCHECK_VERSION=([0-9]+\.[0-9]+\.[0-9]+)$'}
+        template: '{version}'
+      - file: .github/scripts/pr-require-checks/install-windows-hook-tools.sh
+        path: {regex: '^SHELLCHECK_SHA256="([0-9a-f]{64})"$'}
+        digest: {assetFile: 'shellcheck-v{version}.zip'}

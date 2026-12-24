@@ -163,6 +163,7 @@ Pattern evolution protocol:
 3. Re-run sweep with extended pattern library (back to Phase 2)
 
 An installed plugin is replaced at the next update, and an edit to its `patterns.md` goes with it. There, write the entry in the working notes for this run, sweep with it, and offer to file it as an issue on the marketplace repository.
+That repository is public. Give the regex and a made-up example, without paths, names or quoted text from the user's repository, and show the user the exact title and body before you file it.
 
 Ask user before automatic re-iteration; they may want to inspect manually first.
 

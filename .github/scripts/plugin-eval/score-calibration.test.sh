@@ -115,14 +115,12 @@ SH
 chmod +x "$BIN/claude"
 
 prod_out="$(env -u CLAUDE_CODE_EFFORT_LEVEL PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" \
-  MAX_COST=5 DISPATCH=true MODEL="" EFFORT=high JUDGE_MODEL=claude-opus-5-5 CALIBRATE=true \
+  MAX_COST=5 DISPATCH=true EFFORT=high JUDGE_MODEL=claude-opus-5-5 CALIBRATE=true \
   EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" \
   REAL_SERVERS=false SUITES="$suites" OUT="$TMP_ROOT/producer-out" \
   bash "$ROOT/.github/scripts/plugin-eval/run-plugin-eval.sh" 2>&1)"
 prod_rc=$?
-: >"$TMP_ROOT/summary.md"
-out="$(cd "$WORK" && SUITES="$suites" OUT="$TMP_ROOT/producer-out" \
-  GITHUB_STEP_SUMMARY="$TMP_ROOT/summary.md" SCORE_EXIT=0 ADVISORY=false bash "$SCRIPT" 2>&1)"
+out="$(score env OUT="$TMP_ROOT/producer-out" SCORE_EXIT=0 ADVISORY=false)"
 rc=$?
 if [[ $prod_rc -eq 0 && $rc -eq 0 && "$out" == *"::notice title=Judge calibrated%3A demo::"*"under judge claude-opus-5-5 (effort high)"* ]] &&
   grep -qF '### Judge calibration: demo (judge claude-opus-5-5, effort high)' "$TMP_ROOT/summary.md"; then
@@ -132,9 +130,7 @@ else
 fi
 
 printf '%s\n' 'bad::effort' >"$TMP_ROOT/producer-out/demo/effort"
-: >"$TMP_ROOT/summary.md"
-out="$(cd "$WORK" && SUITES="$suites" OUT="$TMP_ROOT/producer-out" \
-  GITHUB_STEP_SUMMARY="$TMP_ROOT/summary.md" SCORE_EXIT=0 ADVISORY=false bash "$SCRIPT" 2>&1)"
+out="$(score env OUT="$TMP_ROOT/producer-out" SCORE_EXIT=0 ADVISORY=false)"
 rc=$?
 if [[ $rc -eq 0 && "$out" == *"under judge claude-opus-5-5 (effort (unknown))"* ]] &&
   grep -qF '### Judge calibration: demo (judge claude-opus-5-5, effort (unknown))' "$TMP_ROOT/summary.md"; then

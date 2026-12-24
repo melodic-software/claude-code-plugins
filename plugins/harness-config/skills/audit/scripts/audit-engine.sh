@@ -3,11 +3,10 @@
 #   0  no error-severity finding
 #   1  at least one error-severity finding
 #   2  fatal (jq missing, no readable project settings, bad arguments)
-# shellcheck disable=SC2016
 
 set -uo pipefail
 
-jqs() { jq "$@" 2>/dev/null | tr -d '\r'; }
+jqs() { MSYS2_ARG_CONV_EXCL='*' jq "$@" 2>/dev/null | tr -d '\r'; }
 
 read_fields() {
   local -n _rf_out="$1"
@@ -50,16 +49,21 @@ Exit: 0 no error-severity finding; 1 at least one; 2 fatal.
 EOF
 }
 
+SHA256_CMD=()
+if command -v sha256sum >/dev/null 2>&1; then
+  SHA256_CMD=(sha256sum)
+elif command -v shasum >/dev/null 2>&1; then
+  SHA256_CMD=(shasum -a 256)
+elif command -v openssl >/dev/null 2>&1; then
+  SHA256_CMD=(openssl dgst -sha256)
+fi
+
 sha256_hex() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum | cut -c1-64
-  elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 | cut -c1-64
-  elif command -v openssl >/dev/null 2>&1; then
-    openssl dgst -sha256 | sed 's/.*= *//'
-  else
-    return 1
-  fi
+  local digest
+  [[ ${#SHA256_CMD[@]} -gt 0 ]] || return 1
+  digest="$("${SHA256_CMD[@]}")" || return 1
+  digest="${digest##*= }"
+  printf '%s\n' "${digest:0:64}"
 }
 
 US=$'\x1f'
@@ -74,14 +78,8 @@ trap 'rm -f "$HASH_FILE"' EXIT
 sha256_to() {
   local _digest=""
   printf '%s' "$2" >"$HASH_FILE" || return 1
-  if command -v sha256sum >/dev/null 2>&1; then
-    _digest="$(sha256sum <"$HASH_FILE")"
-  elif command -v shasum >/dev/null 2>&1; then
-    _digest="$(shasum -a 256 <"$HASH_FILE")"
-  elif command -v openssl >/dev/null 2>&1; then
-    _digest="$(openssl dgst -sha256 <"$HASH_FILE")"
-    _digest="${_digest##*= }"
-  fi
+  [[ ${#SHA256_CMD[@]} -eq 0 ]] || _digest="$("${SHA256_CMD[@]}" <"$HASH_FILE")"
+  _digest="${_digest##*= }"
   printf -v "$1" '%s' "${_digest:0:64}"
 }
 
@@ -218,12 +216,12 @@ while [[ $# -gt 0 ]]; do
       }
       shift 2
       ;;
-    --docs-dir)
-      DOCS_DIR="${2:-}"
-      shift 2
-      ;;
-    --debug-log)
-      DEBUG_LOG_ARG="${2:-}"
+    --docs-dir | --debug-log)
+      [[ $# -ge 2 ]] || {
+        echo "ERROR: $1 needs a path" >&2
+        exit 2
+      }
+      if [[ "$1" == --docs-dir ]]; then DOCS_DIR="$2"; else DEBUG_LOG_ARG="$2"; fi
       shift 2
       ;;
     --user-suppressions)
@@ -300,8 +298,6 @@ SURF_USER="user:settings.json"
 ERROR_COUNT=0
 declare -A SUPPRESS_REASON=()
 declare -A SUPPRESS_DATE=()
-declare -A SUPPRESS_LAYER=()
-declare -A SUPPRESS_SOURCE=()
 PERSONAL_ONLY=()
 MALFORMED=()
 SUPPRESSION_ENTRIES=()
@@ -314,6 +310,7 @@ progress() {
   printf 'audit-engine: %s %s (%ss)\n' "$1" "$2" "$SECONDS" >&2
 }
 
+declare -A ANCHOR_CACHE=()
 row() {
   local cat="$1" slug="$2" status="$3" sev="$4" surface="$5" claim="$6" detail="$7" excerpt="${8:--}"
   local check="harness-config/audit/$cat/$slug" anchor="" fid=""
@@ -324,12 +321,16 @@ row() {
   if [[ "$excerpt" == "-" ]]; then
     anchor="s:"
   else
-    anchor_to anchor "$excerpt"
+    if [[ -z "${ANCHOR_CACHE["x$excerpt"]:-}" ]]; then
+      anchor_to anchor "$excerpt"
+      ANCHOR_CACHE["x$excerpt"]="$anchor"
+    fi
+    anchor="${ANCHOR_CACHE["x$excerpt"]}"
   fi
   finding_id_to fid "$check" "$claim" "$surface" "$anchor"
   if [[ -n "${SUPPRESS_REASON[$fid]:-}" ]]; then
     REC+=(suppressed "$cat" "$check" suppressed "$sev" "$surface" "$claim" "$detail" "$anchor" "$fid"
-      "${SUPPRESS_REASON[$fid]}" "${SUPPRESS_DATE[$fid]}" "${SUPPRESS_LAYER[$fid]}" "${SUPPRESS_SOURCE[$fid]}")
+      "${SUPPRESS_REASON[$fid]}" "${SUPPRESS_DATE[$fid]}" team "$TEAM_RECORD")
     return 0
   fi
   [[ "$sev" == "error" ]] && ERROR_COUNT=$((ERROR_COUNT + 1))
@@ -370,7 +371,7 @@ SCOPES_JSON="$(jq -cn '$ARGS.positional as $a | [range(0; $a | length; 3) | {lab
 jqf() {
   local f="$1"
   shift
-  tr -d '\r' <"$f" | MSYS2_ARG_CONV_EXCL='*' jqs "$@"
+  tr -d '\r' <"$f" | jqs "$@"
 }
 
 JQ_LF=()
@@ -418,6 +419,11 @@ e_scope() {
   local j=""
   [[ "$1" -eq 1 ]] && j="$(jqf "$2" -c '.')"
   printf '%s\n' "${j:-null}"
+}
+e_scopes() {
+  e_scope "$USER_OK" "$USER_SETTINGS"
+  e_scope "$PROJECT_OK" "$SETTINGS"
+  e_scope "$LOCAL_OK" "$LOCAL"
 }
 
 case "${SCOPE_STATE[project]}" in
@@ -472,11 +478,10 @@ FACT_JQ="$FIELDS_JQ"'
    f(has("disableDeepLinkRegistration")),
    f(when("disableDeepLinkRegistration"; .disableDeepLinkRegistration | tostring))] | fields'
 load_facts() {
-  local file="$1" i=0 name k vals=()
+  local file="$1" i=0 name vals=()
   read_fields vals < <(tr -d '\r' <"$file" | ejq -j "$FACT_JQ")
   for name in "${FACT_NAMES[@]}"; do
-    k="$file:$name"
-    FACT[$k]="${vals[i]:-}"
+    FACT["$file:$name"]="${vals[i]:-}"
     i=$((i + 1))
   done
 }
@@ -555,7 +560,6 @@ parse_suppressions() {
   ' "$1" 2>/dev/null | tr -d '\r'
 }
 
-declare -A TEAM_IDS=()
 load_suppression_entries() {
   local layer="$1" source="$2" id check claim sites reason date rec_id
   while IFS=$'\t' read -r id check claim sites reason date; do
@@ -577,20 +581,12 @@ load_suppression_entries() {
       continue
     fi
     SUPPRESSION_ENTRIES+=("$layer$US$source$US$id$US$check$US$claim$US$reason$US$date")
-    case "$layer" in
-      team)
-        TEAM_IDS[$id]=1
-        SUPPRESS_REASON[$id]="$reason"
-        SUPPRESS_DATE[$id]="$date"
-        SUPPRESS_LAYER[$id]="$layer"
-        SUPPRESS_SOURCE[$id]="$source"
-        ;;
-      *)
-        if [[ -z "${TEAM_IDS[$id]:-}" ]]; then
-          PERSONAL_ONLY+=("$layer:$id ($check, $claim) personal-only, not applied")
-        fi
-        ;;
-    esac
+    if [[ "$layer" == team ]]; then
+      SUPPRESS_REASON[$id]="$reason"
+      SUPPRESS_DATE[$id]="$date"
+    elif [[ -z "${SUPPRESS_REASON[$id]:-}" ]]; then
+      PERSONAL_ONLY+=("$layer:$id ($check, $claim) personal-only, not applied")
+    fi
   done
 }
 
@@ -866,20 +862,17 @@ if [[ $PROJECT_OK -eq 1 ]]; then
   else
     row A schema-present ok none "$SURF_SETTINGS" "present:\$schema" "\$schema present and pointing at the published schema" -
   fi
-  fact_key="$SETTINGS:has_mcp"
-  if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
+  if [[ "${FACT["$SETTINGS:has_mcp"]:-}" == "true" ]]; then
     row A mcp-in-settings finding error "$SURF_SETTINGS" "misplaced-key:mcpServers" "mcpServers belongs in .mcp.json, not settings.json" /mcpServers
   else
     row A mcp-in-settings ok none "$SURF_SETTINGS" "absent:mcpServers" "no mcpServers key in settings.json" -
   fi
 fi
 if [[ $LOCAL_OK -eq 1 ]]; then
-  fact_key="$LOCAL:has_mcp"
-  if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
+  if [[ "${FACT["$LOCAL:has_mcp"]:-}" == "true" ]]; then
     row A mcp-in-local finding error "$SURF_LOCAL" "misplaced-key:mcpServers" "mcpServers belongs in .mcp.json, not settings.local.json" /mcpServers
   fi
-  fact_key="$LOCAL:has_hooks"
-  if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
+  if [[ "${FACT["$LOCAL:has_hooks"]:-}" == "true" ]]; then
     row A hooks-in-local finding info "$SURF_LOCAL" "personal-key:hooks" "hooks in settings.local.json are personal, not team configuration" /hooks
   fi
 fi
@@ -941,13 +934,7 @@ cr_load() {
     why="is missing or unreadable"
   else
     crj="$(tr -d '\r' <"$CR_FILE" | ejq -c -s 'if length == 1 then .[0] else empty end')"
-    scopes_json="$(
-      {
-        e_scope "$USER_OK" "$USER_SETTINGS"
-        e_scope "$PROJECT_OK" "$SETTINGS"
-        e_scope "$LOCAL_OK" "$LOCAL"
-      } | ejq -c -s '{user: .[0], project: .[1], local: .[2]}'
-    )"
+    scopes_json="$(e_scopes | ejq -c -s '{user: .[0], project: .[1], local: .[2]}')"
     while IFS= read -r -d '' n; do f+=("$n"); done < <(printf '%s\n%s\n' "${crj:-null}" "${scopes_json:-null}" | ejq -j -s "${E_ARGS[@]}" "$E_DEFS"'
       # A control character (U+0000-U+001F) in any field could shift the
       # NUL-separated fields below, so such a record makes the file invalid.
@@ -1174,7 +1161,7 @@ while IFS=$'\t' read -r pkey pstatus ppath; do
     row D coverage-manifest finding warning "plugin:$pkey" "invalid-json:hooks/coverage.json" "coverage manifest is not valid JSON; no narrowing taken from it" hooks/coverage.json
     continue
   fi
-  entries="$(MSYS2_ARG_CONV_EXCL='*' jqs -c --arg p "$pkey" '(.coverage // [])[] | select(.event=="PreToolUse" and (.decision // "block")=="block") | {plugin:$p,hook:.hook,matcher:(.matcher // ""),patterns:(.patterns // []),levers:(.levers // [])}' <"$manifest")"
+  entries="$(jqs -c --arg p "$pkey" '(.coverage // [])[] | select(.event=="PreToolUse" and (.decision // "block")=="block") | {plugin:$p,hook:.hook,matcher:((.matcher // "*") | if . == "" then "*" else . end),patterns:(.patterns // []),levers:(.levers // [])}' <"$manifest")"
   [[ -n "$entries" ]] || continue
   while IFS= read -r entry; do
     [[ -n "$entry" ]] || continue
@@ -1183,7 +1170,7 @@ while IFS=$'\t' read -r pkey pstatus ppath; do
     m_matcher="$(jqs -r '.matcher' <<<"$entry")"
     m_base="${m_hook##*/}"
     live_match=0
-    [[ -n "$m_base" ]] && live_match="$(MSYS2_ARG_CONV_EXCL='*' jqs -r --arg s "plugin:$pkey" --arg m "$m_matcher" --arg h "$m_base" \
+    [[ -n "$m_base" ]] && live_match="$(jqs -r --arg s "plugin:$pkey" --arg m "$m_matcher" --arg h "$m_base" \
       '[.hooks[]? | select(.source==$s and .event=="PreToolUse" and .matcher==$m and (([.command] + ((.args // []) | if type == "array" then . else [.] end)) | map(tostring) | any(contains($h))))] | length' <<<"$INVENTORY_JSON")"
     if [[ "${live_match:-0}" == "0" ]]; then
       row D coverage-manifest finding warning "plugin:$pkey" "manifest-hook-not-inventoried:$m_hook:$m_matcher" "coverage.json names $m_hook on PreToolUse/$m_matcher, but no enumerated hook of this plugin matches; no narrowing taken from this entry" hooks/coverage.json
@@ -1203,36 +1190,7 @@ while IFS=$'\t' read -r pkey pstatus ppath; do
   done <<<"$entries"
 done <<<"$INV_PLUGINS"
 
-UNATTENDED_LANE=""
-SC_TEAM_YAML_REL="docs/conventions/source-control.yaml"
-SC_TEAM_YAML="$PROJECT_ROOT/$SC_TEAM_YAML_REL"
-lane_adopted=0
-lane_rung=""
-lane_file=""
-if [[ -n "$PROJECT_ROOT" && -f "$SC_TEAM_YAML" ]]; then
-  if lane_records="$(LC_ALL=C awk -v STRICT=1 -f "$YAML_SUBSET" "$SC_TEAM_YAML" 2>/dev/null)"; then
-    IFS=$'\t' read -r lane_adopted lane_rung < <(awk -F'\t' '
-      index($1, "babysit_loop_") == 1 { adopted = 1 }
-      $1 == "babysit_loop_merge" && val == "" { val = substr($0, length($1) + 2) }
-      END { printf "%s\t%s\n", adopted ? 1 : 0, val }
-    ' <<<"$lane_records")
-    [[ -n "$lane_rung" ]] && lane_file="$SC_TEAM_YAML_REL"
-  fi
-fi
-lane_source="babysit_loop_merge: $lane_rung"
-if [[ -z "$lane_rung" && "$lane_adopted" == "1" ]]; then
-  lane_rung="c2-mechanical"
-  lane_source="loop-lane keys with no babysit_loop_merge (baseline c2-mechanical)"
-  lane_file="$SC_TEAM_YAML_REL"
-fi
-case "$lane_rung" in
-  c2-mechanical | c3-autonomous | full-autonomy)
-    UNATTENDED_LANE="$lane_source in the team-tracked $lane_file declares an unattended-push lane"
-    ;;
-  *) ;;
-esac
-ASK_BLOCKS_LANES="an ask rule prompts even in auto mode and is auto-denied under dontAsk, so it blocks an unattended lane's pushes"
-ASK_AUTO_MODE_ALT="if this repository runs auto-mode or unattended sessions, deny the risky push spellings (the destructive-bash-deny rows) or leave pushes to the auto-mode classifier instead of this ask rule"
+ASK_NOTE="an ask rule prompts even in auto mode and is auto-denied under dontAsk, so it blocks unattended pushes; the destructive-bash-deny rows are what guard the risky push spellings"
 
 progress B "permissions (${#BASELINE_ORDER[@]} baseline patterns)"
 
@@ -1246,42 +1204,30 @@ if [[ $PROJECT_OK -eq 1 && ${#BASELINE_ORDER[@]} -gt 0 ]]; then
   for b_i in "${!BASELINE_ORDER[@]}"; do
     pat="${BASELINE_ORDER[b_i]}"
     fam="${BASELINE_FAMILY[$pat]}"
-    target=deny sev=error lane_note=""
+    target=deny sev=error ask_note=""
     if [[ "$fam" == "ask-rules" ]]; then
-      target=ask sev=warning lane_note="; $ASK_BLOCKS_LANES"
-      [[ -n "$UNATTENDED_LANE" ]] || lane_note+="; $ASK_AUTO_MODE_ALT"
+      target=ask sev=info ask_note="; $ASK_NOTE"
     fi
     if [[ "${b_present[b_i]:-}" == "true" ]]; then
       row B "baseline-$fam" ok none "$SURF_SETTINGS" "present-pattern:$pat" "$target carries $pat" -
       continue
     fi
-    if [[ "$fam" == "ask-rules" && -n "$UNATTENDED_LANE" ]]; then
-      row B "baseline-$fam" finding info "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target; narrowing 1 applies: $UNATTENDED_LANE$lane_note" "/permissions/$target"
-      continue
-    fi
     if [[ -n "${COVERED_BY[$pat]:-}" ]]; then
       if [[ $HOOKS_LIVE -eq 1 ]]; then
-        row B "baseline-$fam" finding info "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target; a live PreToolUse hook already blocks it: ${COVERED_BY[$pat]}. Coverage ends if that plugin is disabled or its levers narrow it$lane_note" "/permissions/$target"
+        row B "baseline-$fam" finding info "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target; a live PreToolUse hook already blocks it: ${COVERED_BY[$pat]}. Coverage ends if that plugin is disabled or its levers narrow it$ask_note" "/permissions/$target"
       else
-        row B "baseline-$fam" finding "$sev" "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target; a hook declares coverage (${COVERED_BY[$pat]}) but $HOOKS_LIVE_REASON$lane_note" "/permissions/$target"
+        row B "baseline-$fam" finding "$sev" "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target; a hook declares coverage (${COVERED_BY[$pat]}) but $HOOKS_LIVE_REASON$ask_note" "/permissions/$target"
       fi
       continue
     fi
-    row B "baseline-$fam" finding "$sev" "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target and no coverage manifest names it; narrowings 1 and 2 (a documented exemption or hook convention) are the model's to check$lane_note" "/permissions/$target"
+    row B "baseline-$fam" finding "$sev" "$SURF_SETTINGS" "missing-pattern:$pat" "not in permissions.$target and no coverage manifest names it; narrowings 1 and 2 (a documented exemption or hook convention) are the model's to check$ask_note" "/permissions/$target"
   done
-  fact_key="$SETTINGS:broad_allow"
   while IFS= read -r a; do
     [[ -n "$a" ]] || continue
-    case "$a" in
-      "Bash(git *)" | "Bash(git:*)")
-        row B broad-allow finding warning "$SURF_SETTINGS" "broad-allow:$a" "a blanket git allow; split it into the operations the workflow needs" /permissions/allow
-        ;;
-      *) ;;
-    esac
-  done <<<"${FACT[$fact_key]:-}"
+    row B broad-allow finding warning "$SURF_SETTINGS" "broad-allow:$a" "a blanket git allow; split it into the operations the workflow needs" /permissions/allow
+  done <<<"${FACT["$SETTINGS:broad_allow"]:-}"
   for want in "git commit" "git fetch" "git stash"; do
-    fact_key="$SETTINGS:allow_${want#git }"
-    if [[ "${FACT[$fact_key]:-}" == "true" ]]; then
+    if [[ "${FACT["$SETTINGS:allow_${want#git }"]:-}" == "true" ]]; then
       row B allow-completeness ok none "$SURF_SETTINGS" "present-allow:$want" "an allow rule for $want exists" -
     else
       row B allow-completeness finding info "$SURF_SETTINGS" "missing-allow:$want" "no allow rule for $want; under auto mode the classifier decides it, so this is a convenience, never a gap" /permissions/allow
@@ -1289,8 +1235,7 @@ if [[ $PROJECT_OK -eq 1 && ${#BASELINE_ORDER[@]} -gt 0 ]]; then
   done
 fi
 if [[ $LOCAL_OK -eq 1 ]]; then
-  fact_key="$LOCAL:local_deny"
-  local_deny="${FACT[$fact_key]:-}"
+  local_deny="${FACT["$LOCAL:local_deny"]:-}"
   if [[ "${local_deny:-0}" != "0" ]]; then
     row B deny-in-local finding error "$SURF_LOCAL" "misplaced-rules:permissions.deny" "$local_deny deny rule(s) in settings.local.json, where they are ignored; move them to settings.json" /permissions/deny
   else
@@ -1342,16 +1287,14 @@ if [[ $MCP_OK -eq 1 ]]; then
     fi
     sorted_servers="$(printf '%s\n' "$servers" | sort)"
     listed_servers="$(jqf "$SETTINGS" -r '((.enabledMcpjsonServers // []) + (.disabledMcpjsonServers // []))[]' | sort)"
-    uncovered="$(comm -23 <(printf '%s\n' "$sorted_servers") <(printf '%s\n' "$listed_servers") | grep -v '^$' || true)"
     while IFS= read -r u; do
       [[ -n "$u" ]] || continue
       row C server-coverage finding error "$SURF_SETTINGS" "unlisted-server:$u" "$u is in .mcp.json but in neither enabledMcpjsonServers nor disabledMcpjsonServers" /enabledMcpjsonServers
-    done <<<"$uncovered"
-    unknown="$(comm -13 <(printf '%s\n' "$sorted_servers") <(printf '%s\n' "$listed_servers") | grep -v '^$' || true)"
+    done < <(comm -23 <(printf '%s\n' "$sorted_servers") <(printf '%s\n' "$listed_servers"))
     while IFS= read -r u; do
       [[ -n "$u" ]] || continue
       row C server-names finding error "$SURF_SETTINGS" "unknown-server:$u" "$u is listed in settings.json but is not a server in .mcp.json" /disabledMcpjsonServers
-    done <<<"$unknown"
+    done < <(comm -13 <(printf '%s\n' "$sorted_servers") <(printf '%s\n' "$listed_servers"))
   fi
 fi
 
@@ -1634,17 +1577,14 @@ e_rows() {
   done
 }
 
-KNOWN_MK_JSON=null
-if [[ -n "$USER_DIR" && -f "$USER_DIR/plugins/known_marketplaces.json" ]]; then
-  KNOWN_MK_JSON="$(tr -d '\r' <"$USER_DIR/plugins/known_marketplaces.json" | ejq -c '.')"
-  KNOWN_MK_JSON="${KNOWN_MK_JSON:-null}"
-fi
+KNOWN_MK_FILE="$USER_DIR/plugins/known_marketplaces.json"
+KNOWN_MK_OK=0
+[[ -n "$USER_DIR" && -f "$KNOWN_MK_FILE" ]] && KNOWN_MK_OK=1
 E_CTX="$(
   {
-    e_scope "$USER_OK" "$USER_SETTINGS"
-    e_scope "$PROJECT_OK" "$SETTINGS"
-    e_scope "$LOCAL_OK" "$LOCAL"
-    printf '%s\n' "$KNOWN_MK_JSON" "$INVENTORY_JSON"
+    e_scopes
+    e_scope "$KNOWN_MK_OK" "$KNOWN_MK_FILE"
+    printf '%s\n' "$INVENTORY_JSON"
   } | ejq -c -s '{user: .[0], project: .[1], local: .[2], known: .[3], inv: .[4]}'
 )"
 
@@ -1903,7 +1843,7 @@ g_overrides() {
     [[ -n "$kind" ]] || continue
     if [[ "$kind" == "plugin" ]]; then
       row G skill-override-plugin finding warning "$surface" "skill-override-plugin:$key" \
-        "skillOverrides key $key names plugin $prefix, and plugin skills are not affected by skillOverrides (skills: \"Plugin skills are not affected by \`skillOverrides\`\"; settings-reference: \"Overrides don't apply to plugin skills, which you manage through \`/plugin\`\"), so this entry never takes effect. The reachable levers are enabledPlugins or /plugin for the whole plugin, or disable-model-invocation in the skill's frontmatter, which is the plugin author's to set" \
+        "skillOverrides key $key names plugin $prefix, and plugin skills are not affected by skillOverrides (skills: \"Skills from plugins installed from a marketplace aren't affected by \`skillOverrides\`\"; settings-reference: \"Overrides don't apply to skills from plugins installed from a marketplace, which you manage through \`/plugin\`\"), so this entry never takes effect. The reachable levers are enabledPlugins or /plugin for the whole plugin, or disable-model-invocation in the skill's frontmatter, which is the plugin author's to set" \
         "$ptr"
     else
       row G skill-override-plugin skip none "$surface" "skill-override-plugin:$key" \
@@ -1921,26 +1861,19 @@ g_overrides "$LOCAL_OK" "$LOCAL" "$SURF_LOCAL"
 
 G_UL_STATE="${SCOPE_STATE["user-local"]:-}"
 if [[ -z "$G_UL_STATE" && -n "$USER_DIR" && -f "$LOCAL" && "$LOCAL" -ef "$USER_DIR/settings.local.json" ]]; then
-  G_UL_STATE=local
+  G_UL_STATE=absent
+  [[ $LOCAL_OK -eq 1 ]] && G_UL_STATE=ok
 fi
 if [[ -n "$G_UL_STATE" && "$G_UL_STATE" != absent ]]; then
   G_UL="$USER_DIR/settings.local.json"
-  g_ul_ok=0
-  g_ul_report=1
-  if [[ "$G_UL_STATE" == local ]]; then
-    g_ul_ok=$LOCAL_OK
-    g_ul_report=0
-  elif [[ "$G_UL_STATE" == ok ]]; then
-    g_ul_ok=1
-  fi
-  if [[ $g_ul_ok -eq 1 ]]; then
+  if [[ "$G_UL_STATE" == ok ]]; then
     g_ul_n="$(tr -d '\r' <"$G_UL" | ejq -r '.skillOverrides | if type == "object" then length else 0 end')"
     if [[ "${g_ul_n:-0}" =~ ^[0-9]+$ && "${g_ul_n:-0}" -gt 0 ]]; then
       row G skill-override-home-local finding info "user:settings.local.json" "skill-override-home-local" \
         "the user dir's settings.local.json holds skillOverrides entries ($g_ul_n). It is the project-local settings file for sessions started in the home directory only (settings: Project local is .claude/settings.local.json, \"You, in this one project only\"; User is ~/.claude/settings.json), so these entries do not reach sessions in other projects. A user-wide override belongs in settings.json. The /skills menu saves here from a home-rooted session, so this may be intended" \
         /skillOverrides
     fi
-  elif [[ $g_ul_report -eq 1 ]]; then
+  else
     row G skill-override-home-local not-inspectable none "user:settings.local.json" "skill-override-home-local" \
       "the user dir's settings.local.json is present but unreadable or not valid JSON; whether it holds skillOverrides entries is not decided" -
   fi
@@ -1961,7 +1894,7 @@ value_documented() {
         if [[ -n "$rest" ]]; then pat+="+([!${rest:0:1}])"; else pat+='?*'; fi
       done
       pat+="$rest"
-      # shellcheck disable=SC2053
+      # shellcheck disable=SC2053 # false-positive: the right side is a pattern
       [[ "$v" == $pat ]] && return 0
     elif [[ "$v" == "$a" ]]; then
       return 0
@@ -1986,8 +1919,7 @@ documented_value() {
   fi
 }
 
-mc_key="model-config"
-MC="${PAGE_FILE[$mc_key]:-}"
+MC="${PAGE_FILE["model-config"]:-}"
 MC_CHAINS=""
 [[ -n "$MC" ]] && MC_CHAINS="$(awk '
   /^[[:space:]]*```/ { fence = !fence; next }
@@ -2018,25 +1950,19 @@ fallback_cap() {
 
 check_h() {
   local file="$1" surface="$2"
-  local raw dedup cap mix enforce avail_len req policy key k k2
+  local raw dedup cap mix enforce avail_len req policy key
   for policy in has_denied=deniedModels has_match=availableModelsMatch; do
     key="${policy#*=}"
-    k="$file:${policy%%=*}"
-    if [[ "${FACT[$k]:-}" == "true" ]]; then
+    if [[ "${FACT["$file:${policy%%=*}"]:-}" == "true" ]]; then
       row H managed-only-model-policy finding warning "$surface" "$key-outside-managed" "$key is set outside managed settings, where Claude Code ignores it, so this model policy is not in force" "/$key"
     fi
   done
-  k="$file:has_effort"
-  if [[ "${FACT[$k]:-}" == "true" ]]; then
-    k2="$file:effort"
-    documented_value H effort-level effortLevel "${FACT[$k2]:-}" "$surface"
+  if [[ "${FACT["$file:has_effort"]:-}" == "true" ]]; then
+    documented_value H effort-level effortLevel "${FACT["$file:effort"]:-}" "$surface"
   fi
-  k="$file:has_fallback"
-  if [[ "${FACT[$k]:-}" == "true" ]]; then
-    k="$file:fb_raw"
-    raw="${FACT[$k]:-}"
-    k="$file:fb_dedup"
-    dedup="${FACT[$k]:-}"
+  if [[ "${FACT["$file:has_fallback"]:-}" == "true" ]]; then
+    raw="${FACT["$file:fb_raw"]:-}"
+    dedup="${FACT["$file:fb_dedup"]:-}"
     cap="$(fallback_cap)"
     if [[ -n "$MC_UNREAD_WHY" ]]; then
       row H fallback-chain not-inspectable none "$surface" "fallbackModel-cap" "$MC_UNREAD_WHY; how many fallback models the chain keeps is not known" -
@@ -2051,20 +1977,16 @@ check_h() {
       fi
     fi
   fi
-  k="$file:has_avail"
-  if [[ "${FACT[$k]:-}" == "true" ]]; then
-    k="$file:avail_mix"
-    mix="${FACT[$k]:-}"
+  if [[ "${FACT["$file:has_avail"]:-}" == "true" ]]; then
+    mix="${FACT["$file:avail_mix"]:-}"
     if [[ -n "$mix" ]]; then
       row H available-models finding warning "$surface" "availableModels-wildcard-mix:$mix" "a family wildcard ($mix) sits beside a specific model of the same family; the specific entry disables the wildcard" /availableModels
     fi
-    k="$file:avail_len"
-    avail_len="${FACT[$k]:-}"
+    avail_len="${FACT["$file:avail_len"]:-}"
   else
     avail_len=0
   fi
-  k="$file:enforce"
-  enforce="${FACT[$k]:-}"
+  enforce="${FACT["$file:enforce"]:-}"
   if [[ "$enforce" == "true" && "${avail_len:-0}" -eq 0 ]]; then
     req="${SR_REQUIRES[enforceAvailableModels]:-}"
     if [[ -z "$SR" ]]; then
@@ -2085,11 +2007,9 @@ check_h() {
 progress I "deep-link registration"
 
 check_i() {
-  local file="$1" surface="$2" k k2
-  k="$file:has_deep"
-  if [[ "${FACT[$k]:-}" == "true" ]]; then
-    k2="$file:deep"
-    documented_value I deep-link-value disableDeepLinkRegistration "${FACT[$k2]:-}" "$surface"
+  local file="$1" surface="$2"
+  if [[ "${FACT["$file:has_deep"]:-}" == "true" ]]; then
+    documented_value I deep-link-value disableDeepLinkRegistration "${FACT["$file:deep"]:-}" "$surface"
   fi
 }
 [[ $PROJECT_OK -eq 1 ]] && check_i "$SETTINGS" "$SURF_SETTINGS"

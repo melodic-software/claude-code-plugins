@@ -21,11 +21,13 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete process.env[key];
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SKILL = join(PLUGIN, "skills/explain-change");
 const POLICY = join(SKILL, "scripts/digest-policy.mjs");
 const BUILDER = join(SKILL, "scripts/build-digest.mjs");
+const PUBLISH = join(SKILL, "scripts/publish-hosted.mjs");
 const REPO = join(PLUGIN, "../..");
 
 const { DEFAULTS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, decide, findSecret, globMatcher, parseYamlLayer, publishGate } = await import(
@@ -37,6 +39,10 @@ const { collectSourceRepos, effectiveVisibility } = await import(
   pathToFileURL(join(SKILL, "scripts/repo-visibility.mjs")).href
 );
 const { MEDIUMS } = await import(pathToFileURL(join(PLUGIN, "lib/view-registry.mjs")).href);
+const { publishPrArtifact } = await import(pathToFileURL(join(SKILL, "scripts/publish-pr-artifact.mjs")).href);
+const SKILL_TEXT = readFileSync(join(SKILL, "SKILL.md"), "utf8");
+const ALLOWED_TOOLS = /^allowed-tools: (.*)$/m.exec(SKILL_TEXT)[1];
+const TEMPLATE = readFileSync(join(SKILL, "templates/digest.html"), "utf8");
 
 const scratch = mkdtempSync(join(tmpdir(), "explain-change-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -56,6 +62,14 @@ function gitRepo(repo) {
   return { git, commit };
 }
 
+function installFake(dir, name, source) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, name), source);
+  chmodSync(join(dir, name), 0o755);
+}
+const pathWith = (dir) => `${dir}${delimiter}${process.env.PATH}`;
+const loggedCalls = (log) => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+
 const runPolicy = (home, repo) => (facts, args = []) => {
   const main = () => execFileSync("git", ["-C", repo, "rev-parse", "main"], { encoding: "utf8" }).trim();
   const out = spawnSync(process.execPath, [POLICY, ...args], {
@@ -66,6 +80,18 @@ const runPolicy = (home, repo) => (facts, args = []) => {
   assert.equal(out.status, 0, out.stderr);
   return JSON.parse(out.stdout);
 };
+function policyRepo(name, { dirs = ["docs/conventions"], ignoreLocal = false } = {}) {
+  const home = join(scratch, `home-${name}`);
+  const repo = join(scratch, `repo-${name}`);
+  for (const dir of [join(home, ".claude"), repo, ...dirs.map((d) => join(repo, d))]) mkdirSync(dir, { recursive: true });
+  const { git, commit } = gitRepo(repo);
+  if (ignoreLocal) {
+    writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
+    git("add", ".gitignore");
+    commit();
+  }
+  return { home, repo, git, commit, run: runPolicy(home, repo) };
+}
 const at = ({ value, source, explicit }) => ({ value, source, explicit });
 const DEFAULT_MEDIUM = { value: "artifact", source: "plugin default", explicit: false };
 
@@ -169,10 +195,8 @@ describe("globs", () => {
     assert.ok(Number(process.hrtime.bigint() - start) / 1e6 < 2000, "matching took under two seconds");
   });
   test("decide() survives a star-heavy risk_paths glob", () => {
-    const config = Object.fromEntries(Object.entries(DEFAULTS).map(([k, v]) => [k, { value: v, source: "default" }]));
-    config.risk_paths = { value: ["**a".repeat(12) + "**b"], source: "test" };
-    const files = [{ path: "a".repeat(5000), additions: 1, deletions: 0 }];
-    const result = decide({ files }, { policy: "offer", event: "ready", blastRadius: "LOW", requested: false }, config);
+    const facts = { files: [{ path: "a".repeat(5000), additions: 1, deletions: 0 }] };
+    const result = decide(facts, opts({ event: "ready", blastRadius: "LOW" }), config({ risk_paths: ["**a".repeat(12) + "**b"] }));
     assert.ok(!result.triggers.includes("risk-path"));
   });
 });
@@ -199,13 +223,7 @@ describe("team YAML file", () => {
 });
 
 describe("the team YAML file is the only team location", () => {
-  const home = join(scratch, "home-yaml");
-  const repo = join(scratch, "repo-yaml");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
-  const run = runPolicy(home, repo);
+  const { repo, git, commit, run } = policyRepo("yaml", { dirs: [".claude", "docs/conventions"] });
   const facts = { ...quiet, files: files(3), baseRefOid: "MAIN" };
   const yamlPath = "docs/conventions/review-digest.yaml";
   const track = (rel, text) => {
@@ -259,14 +277,8 @@ describe("the team YAML file is the only team location", () => {
 });
 
 describe("cascade layers resolve through the CLI", () => {
-  const home = join(scratch, "home");
-  const repo = join(scratch, "repo");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
+  const { repo, git, commit, run } = policyRepo("cli", { dirs: [".claude", "docs/conventions"] });
   writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
-  const run = runPolicy(home, repo);
   const facts = { ...quiet, files: files(3), baseRefOid: "MAIN" };
 
   test("defaults with no layer", () => {
@@ -356,16 +368,7 @@ describe("cascade layers resolve through the CLI", () => {
 });
 
 describe("the config-cascade layers and the retired files", () => {
-  const home = join(scratch, "home-cascade");
-  const repo = join(scratch, "repo-cascade");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
-  writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
-  git("add", ".gitignore");
-  commit();
-  const run = runPolicy(home, repo);
+  const { home, repo, run } = policyRepo("cascade", { dirs: [".claude", "docs/conventions"], ignoreLocal: true });
   const facts = { ...quiet, baseRefOid: "MAIN" };
   const retiredUser = join(home, ".claude/review-digest.json");
   const retiredPersonal = join(repo, ".claude/review-digest.local.json");
@@ -414,21 +417,13 @@ describe("the config-cascade layers and the retired files", () => {
 });
 
 describe("a pull request branch cannot silence its own digest", () => {
-  const home = join(scratch, "home-pr");
-  const repo = join(scratch, "repo-pr");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
-  writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
-  git("add", ".gitignore");
-  commit();
+  const { repo, git, commit, run } = policyRepo("pr", { ignoreLocal: true });
   git("checkout", "-q", "-b", "pr");
   writeFileSync(join(repo, "docs/conventions/review-digest.yaml"), 'digest_policy: "off"\nrisk_paths: []\n');
   writeFileSync(join(repo, "docs/conventions/rendered-views.yaml"), "medium: terminal\n");
   writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), 'digest_policy: "off"\n');
   git("add", "-f", ".");
   commit();
-  const run = runPolicy(home, repo);
   const facts = { ...quiet, files: [{ path: "docs/conventions/review-digest.yaml" }], baseRefOid: "MAIN" };
 
   test("team config comes from the base ref, a tracked personal override is ignored, and a config path offers", () => {
@@ -457,13 +452,7 @@ describe("a pull request branch cannot silence its own digest", () => {
 
 describe("personal override guards", () => {
   const personalOverride = "max_files: 0\n";
-  const setup = (name) => {
-    const home = join(scratch, `home-${name}`);
-    const repo = join(scratch, `repo-${name}`);
-    mkdirSync(join(home, ".claude"), { recursive: true });
-    mkdirSync(repo, { recursive: true });
-    return { repo, ...gitRepo(repo), run: runPolicy(home, repo) };
-  };
+  const setup = (name) => policyRepo(name, { dirs: [] });
   const facts = { ...quiet, baseRefOid: "MAIN" };
 
   test("an untracked personal override that is not gitignored applies, with a warning", () => {
@@ -516,14 +505,7 @@ describe("personal override guards", () => {
 });
 
 describe("a case-variant personal override a pull request tracks is ignored and fires risk-path", () => {
-  const home = join(scratch, "home-case");
-  const repo = join(scratch, "repo-case");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
-  writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
-  git("add", ".gitignore");
-  commit();
+  const { repo, git, commit, run } = policyRepo("case", { ignoreLocal: true });
   git("checkout", "-q", "-b", "pr");
   writeFileSync(join(repo, "docs/conventions/Review-Digest.local.yaml"), 'digest_policy: "off"\n');
   writeFileSync(join(repo, "docs/conventions/Rendered-Views.local.yaml"), "medium: hosted\n");
@@ -531,7 +513,6 @@ describe("a case-variant personal override a pull request tracks is ignored and 
   commit();
   writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), 'digest_policy: "off"\n');
   writeFileSync(join(repo, "docs/conventions/rendered-views.local.yaml"), "medium: hosted\n");
-  const run = runPolicy(home, repo);
 
   test("the personal override is treated as tracked and a case-variant config path offers", () => {
     const result = run({ ...quiet, files: [{ path: "./docs/conventions//Review-Digest.local.yaml" }], baseRefOid: "MAIN" });
@@ -601,9 +582,9 @@ describe("publish gate: the default artifact medium publishes only a public, cre
   });
   const fakeGh = join(scratch, "gate-bin");
   const ghCalls = join(scratch, "gate-gh.log");
-  mkdirSync(fakeGh, { recursive: true });
-  writeFileSync(
-    join(fakeGh, "gh"),
+  installFake(
+    fakeGh,
+    "gh",
     `#!/usr/bin/env node
 const argv = process.argv.slice(2);
 require("node:fs").appendFileSync(process.env.FAKE_GH_LOG, JSON.stringify(argv) + "\\n");
@@ -614,17 +595,15 @@ process.stdout.write((byRepo ? byRepo[repo] || "private" : process.env.FAKE_GH_O
 process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
 `,
   );
-  chmodSync(join(fakeGh, "gh"), 0o755);
   const fakeRuns = { skip: process.platform === "win32" && "the fake gh is a script, which a shell-less spawn on Windows cannot run" };
   const gateRun = (args, { out = "public", exit = 0, authed = "", byRepo = "", env = {} } = {}) => {
     rmSync(ghCalls, { force: true });
     const run = spawnSync(process.execPath, [POLICY, "--publish-gate", ...args], {
       input: clean,
       encoding: "utf8",
-      env: { ...process.env, PATH: `${fakeGh}${delimiter}${process.env.PATH}`, FAKE_GH_LOG: ghCalls, FAKE_GH_OUT: out, FAKE_GH_EXIT: String(exit), FAKE_GH_AUTHED: authed, FAKE_GH_BY_REPO: byRepo, ...env },
+      env: { ...process.env, PATH: pathWith(fakeGh), FAKE_GH_LOG: ghCalls, FAKE_GH_OUT: out, FAKE_GH_EXIT: String(exit), FAKE_GH_AUTHED: authed, FAKE_GH_BY_REPO: byRepo, ...env },
     });
-    const calls = existsSync(ghCalls) ? readFileSync(ghCalls, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [];
-    return { status: run.status, medium: run.status === 0 ? JSON.parse(run.stdout).medium : null, calls };
+    return { status: run.status, medium: run.status === 0 ? JSON.parse(run.stdout).medium : null, calls: loggedCalls(ghCalls) };
   };
   const lookedUp = (url, options = {}) => gateRun(["--facts", factsFile("lookup", url), ...(options.extra ?? [])], options);
   test("the facts URL's repository is looked up through the REST API and only a public answer publishes", fakeRuns, () => {
@@ -682,28 +661,26 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
     }
   });
   test("SKILL.md runs the gate before publishing and names the destination", () => {
-    const skill = readFileSync(join(SKILL, "SKILL.md"), "utf8");
-    assert.match(skill, /`\/source-control:pull-request view <n> \[--repo <owner\/repo>\] --out <dir>\/facts\.json`/);
-    assert.match(skill, /`\/source-control:pull-request view <url> --diff --out <dir>\/pr\.diff` \(if enabled\), where `<url>` is the `url` in `facts\.json`/);
-    assert.match(skill, /on that path the `url` is yours, not the forge's, so keep the page as a file and do not publish it/);
-    assert.match(skill, /--publish-gate --facts <dir>\/facts\.json \[--explicit\] \[--source-repo <owner\/repo>\]\.\.\. < <dir>\/pr\.diff/);
-    assert.doesNotMatch(skill, /--publish-gate --repo/);
-    assert.match(skill, /<dir>\/issue-<owner>--<repo>-<number>\.json/);
-    assert.doesNotMatch(skill, /gh pr view|closingIssuesReferences/);
-    assert.match(skill, /publishing as a private Artifact on claude\.ai/);
-    assert.match(skill, /`offer`:.*`medium\.where`/);
-    assert.match(skill, /its `opt_in` as it stands/);
-    assert.match(skill, /exits non-zero or its result is unclear, keep the page as a file/);
+    assert.match(SKILL_TEXT, /`\/source-control:pull-request view <n> \[--repo <owner\/repo>\] --out <dir>\/facts\.json`/);
+    assert.match(SKILL_TEXT, /`\/source-control:pull-request view <url> --diff --out <dir>\/pr\.diff` \(if enabled\), where `<url>` is the `url` in `facts\.json`/);
+    assert.match(SKILL_TEXT, /on that path the `url` is yours, not the forge's, so keep the page as a file and do not publish it/);
+    assert.match(SKILL_TEXT, /--publish-gate --facts <dir>\/facts\.json \[--explicit\] \[--source-repo <owner\/repo>\]\.\.\. < <dir>\/pr\.diff/);
+    assert.doesNotMatch(SKILL_TEXT, /--publish-gate --repo/);
+    assert.match(SKILL_TEXT, /<dir>\/issue-<owner>--<repo>-<number>\.json/);
+    assert.doesNotMatch(SKILL_TEXT, /gh pr view|closingIssuesReferences/);
+    assert.match(SKILL_TEXT, /publishing as a private Artifact on claude\.ai/);
+    assert.match(SKILL_TEXT, /`offer`:.*`medium\.where`/);
+    assert.match(SKILL_TEXT, /its `opt_in` as it stands/);
+    assert.match(SKILL_TEXT, /exits non-zero or its result is unclear, keep the page as a file/);
   });
 });
 
 describe("cross-repo linked-issue visibility: private or unverified incorporated issues keep digests private", () => {
-  const PUBLISH = join(SKILL, "scripts/publish-hosted.mjs");
   const clean = "diff --git a/a b/a\n--- a/a\n+++ b/a\n+ok\n";
   const fakeGh = join(scratch, "xrepo-bin");
-  mkdirSync(fakeGh, { recursive: true });
-  writeFileSync(
-    join(fakeGh, "gh"),
+  installFake(
+    fakeGh,
+    "gh",
     `#!/usr/bin/env node
 const argv = process.argv.slice(2);
 const byRepo = JSON.parse(process.env.FAKE_GH_BY_REPO || "{}");
@@ -712,82 +689,63 @@ process.stdout.write((byRepo[repo] || "unknown") + "\\n");
 process.exitCode = byRepo[repo] ? 0 : 1;
 `,
   );
-  chmodSync(join(fakeGh, "gh"), 0o755);
-  writeFileSync(
-    join(fakeGh, "pages-publish"),
+  installFake(
+    fakeGh,
+    "pages-publish",
     `#!/usr/bin/env node
 const vis = process.argv.includes("private") ? "private" : "public";
 const id = "P".repeat(22);
 process.stdout.write(JSON.stringify({ id, visibility: vis, url: \`https://\${vis}.pages.example/\${id}/\` }) + "\\n");
 `,
   );
-  chmodSync(join(fakeGh, "pages-publish"), 0o755);
   const runsFake = { skip: process.platform === "win32" && "the fake scripts require POSIX shebang execution" };
+  const envFor = (byRepo) => ({ ...process.env, PATH: pathWith(fakeGh), FAKE_GH_BY_REPO: JSON.stringify(byRepo) });
+  const factsFor = (dir, number, body) => {
+    const facts = join(dir, "facts.json");
+    writeFileSync(facts, JSON.stringify({ number, url: `https://github.com/acme/public-ui/pull/${number}`, body }));
+    return facts;
+  };
+  const gate = (facts, byRepo, extra = []) => {
+    const gated = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", facts, ...extra], { input: clean, encoding: "utf8", env: envFor(byRepo) });
+    assert.equal(gated.status, 0, gated.stderr);
+    return JSON.parse(gated.stdout);
+  };
+  const publishHosted = (dir, facts, byRepo) => {
+    const page = join(dir, "page.html");
+    writeFileSync(page, buildDigest({ title: "t", change: "c", why: "w", before: "b", after: "a", risks: [], focus: [], files: [] }));
+    const hosted = spawnSync(process.execPath, [PUBLISH, page, "--facts", facts, "--data-dir", join(dir, "data")], { encoding: "utf8", env: envFor(byRepo) });
+    assert.equal(hosted.status, 0, hosted.stderr);
+    return JSON.parse(hosted.stdout);
+  };
+  const privateCore = { "acme/public-ui": "public", "acme/secret-core": "private" };
 
   test("a public PR linking a private cross-repo issue stays file under --publish-gate and private under publish-hosted", runsFake, () => {
     const dir = mkdtempSync(join(scratch, "xrepo-dir-"));
-    const facts = join(dir, "facts.json");
-    writeFileSync(facts, JSON.stringify({ number: 7, url: "https://github.com/acme/public-ui/pull/7", body: "Fixes acme/secret-core#42" }));
+    const facts = factsFor(dir, 7, "Fixes acme/secret-core#42");
     writeFileSync(join(dir, "issue-acme--secret-core-42.json"), JSON.stringify({ url: "https://github.com/acme/secret-core/issues/42", repository: "acme/secret-core" }));
-    const env = { ...process.env, PATH: `${fakeGh}${delimiter}${process.env.PATH}`, FAKE_GH_BY_REPO: JSON.stringify({ "acme/public-ui": "public", "acme/secret-core": "private" }) };
 
-    const gated = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", facts], { input: clean, encoding: "utf8", env });
-    assert.equal(gated.status, 0, gated.stderr);
-    const gateRes = JSON.parse(gated.stdout);
-    assert.equal(gateRes.medium, "file");
-    assert.match(gateRes.reason, /PRIVATE/);
+    const gated = gate(facts, privateCore);
+    assert.equal(gated.medium, "file");
+    assert.match(gated.reason, /PRIVATE/);
 
-    const page = join(dir, "page.html");
-    const data = join(dir, "data");
-    writeFileSync(page, buildDigest({ title: "t", change: "c", why: "w", before: "b", after: "a", risks: [], focus: [], files: [] }));
-    const hosted = spawnSync(process.execPath, [PUBLISH, page, "--facts", facts, "--data-dir", data], { encoding: "utf8", env });
-    assert.equal(hosted.status, 0, hosted.stderr);
-    const hostRes = JSON.parse(hosted.stdout);
-    assert.equal(hostRes.medium, "hosted");
-    assert.equal(hostRes.visibility, "private");
+    const hosted = publishHosted(dir, facts, privateCore);
+    assert.equal(hosted.medium, "hosted");
+    assert.equal(hosted.visibility, "private");
   });
 
   test("an unverified cross-repo source via --source-repo keeps a public PR private", runsFake, () => {
-    const dir = mkdtempSync(join(scratch, "xrepo-unknown-"));
-    const facts = join(dir, "facts.json");
-    writeFileSync(facts, JSON.stringify({ number: 8, url: "https://github.com/acme/public-ui/pull/8", body: "Minor fix" }));
-    const env = { ...process.env, PATH: `${fakeGh}${delimiter}${process.env.PATH}`, FAKE_GH_BY_REPO: JSON.stringify({ "acme/public-ui": "public" }) };
-
-    const gated = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", facts, "--source-repo", "acme/missing-repo"], { input: clean, encoding: "utf8", env });
-    assert.equal(gated.status, 0, gated.stderr);
-    assert.equal(JSON.parse(gated.stdout).medium, "file");
+    const facts = factsFor(mkdtempSync(join(scratch, "xrepo-unknown-")), 8, "Minor fix");
+    assert.equal(gate(facts, { "acme/public-ui": "public" }, ["--source-repo", "acme/missing-repo"]).medium, "file");
   });
 
   test("sibling issue-*.json without body cross-repo refs keeps a public PR private, and malformed/failed/unsafe sibling files refuse public artifact", runsFake, () => {
-    const publicEnv = (byRepo) => ({
-      ...process.env,
-      PATH: `${fakeGh}${delimiter}${process.env.PATH}`,
-      FAKE_GH_BY_REPO: JSON.stringify(byRepo),
-    });
-
     const siblingOnlyDir = mkdtempSync(join(scratch, "xrepo-sibling-only-"));
-    const siblingFacts = join(siblingOnlyDir, "facts.json");
-    writeFileSync(siblingFacts, JSON.stringify({ number: 9, url: "https://github.com/acme/public-ui/pull/9", body: "Minor UI fix" }));
+    const siblingFacts = factsFor(siblingOnlyDir, 9, "Minor UI fix");
     writeFileSync(join(siblingOnlyDir, "issue-acme--secret-core-42.json"), JSON.stringify({ title: "Private issue" }));
-    const siblingGate = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", siblingFacts], {
-      input: clean,
-      encoding: "utf8",
-      env: publicEnv({ "acme/public-ui": "public", "acme/secret-core": "private" }),
-    });
-    assert.equal(siblingGate.status, 0, siblingGate.stderr);
-    const siblingGateRes = JSON.parse(siblingGate.stdout);
-    assert.equal(siblingGateRes.medium, "file");
-    assert.match(siblingGateRes.reason, /PRIVATE/);
-
-    const page = join(siblingOnlyDir, "page.html");
-    const data = join(siblingOnlyDir, "data");
-    writeFileSync(page, buildDigest({ title: "t", change: "c", why: "w", before: "b", after: "a", risks: [], focus: [], files: [] }));
-    const hosted = spawnSync(process.execPath, [PUBLISH, page, "--facts", siblingFacts, "--data-dir", data], {
-      encoding: "utf8",
-      env: publicEnv({ "acme/public-ui": "public", "acme/secret-core": "private" }),
-    });
-    assert.equal(hosted.status, 0, hosted.stderr);
-    assert.equal(JSON.parse(hosted.stdout).visibility, "private");
+    const siblingGate = gate(siblingFacts, privateCore);
+    assert.equal(siblingGate.medium, "file");
+    assert.match(siblingGate.reason, /PRIVATE/);
+    assert.equal(publishHosted(siblingOnlyDir, siblingFacts, privateCore).visibility, "private");
 
     for (const [label, file, content] of [
       ["malformed json", "issue-acme--public-lib-1.json", "{not json"],
@@ -795,16 +753,9 @@ process.stdout.write(JSON.stringify({ id, visibility: vis, url: \`https://\${vis
       ["unsafe repo field", "issue-acme--public-lib-3.json", JSON.stringify({ repository: "../bad" })],
     ]) {
       const dir = mkdtempSync(join(scratch, "xrepo-bad-"));
-      const facts = join(dir, "facts.json");
-      writeFileSync(facts, JSON.stringify({ number: 10, url: "https://github.com/acme/public-ui/pull/10", body: "" }));
+      const facts = factsFor(dir, 10, "");
       writeFileSync(join(dir, file), content);
-      const gated = spawnSync(process.execPath, [POLICY, "--publish-gate", "--facts", facts], {
-        input: clean,
-        encoding: "utf8",
-        env: publicEnv({ "acme/public-ui": "public", "acme/public-lib": "public" }),
-      });
-      assert.equal(gated.status, 0, gated.stderr);
-      assert.equal(JSON.parse(gated.stdout).medium, "file", label);
+      assert.equal(gate(facts, { "acme/public-ui": "public", "acme/public-lib": "public" }).medium, "file", label);
     }
   });
 
@@ -843,12 +794,7 @@ process.stdout.write(JSON.stringify({ id, visibility: vis, url: \`https://\${vis
 });
 
 describe("medium: a publishing value resolves only from a scope the pull request cannot write", () => {
-  const home = join(scratch, "hosted-home");
-  const repo = join(scratch, "hosted-repo");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
-  const run = runPolicy(home, repo);
+  const { repo, git, commit, run } = policyRepo("medium");
   const facts = { ...quiet, baseRefOid: "MAIN" };
   test("a team file cannot select hosted or artifact, and the report says it is ignored", () => {
     for (const value of ["hosted", "artifact"]) {
@@ -874,12 +820,11 @@ describe("medium: a publishing value resolves only from a scope the pull request
 });
 
 describe("hosted publish: gate the built page, then pages-publish and the sidecar", () => {
-  const PUBLISH = join(SKILL, "scripts/publish-hosted.mjs");
   const bin = join(scratch, "fake-bin");
   const log = join(scratch, "pages-publish.log");
-  mkdirSync(bin, { recursive: true });
-  writeFileSync(
-    join(bin, "pages-publish"),
+  installFake(
+    bin,
+    "pages-publish",
     `#!/usr/bin/env node
 const { appendFileSync } = require("node:fs");
 appendFileSync(process.env.FAKE_LOG, JSON.stringify(process.argv.slice(2)) + "\\n");
@@ -888,9 +833,9 @@ if (process.argv[2] !== "--delete") process.stdout.write((process.env.FAKE_OUT |
 process.exitCode = Number((process.argv[2] === "--delete" ? process.env.FAKE_DELETE_EXIT : replaceExit || process.env.FAKE_EXIT) || 0);
 `,
   );
-  chmodSync(join(bin, "pages-publish"), 0o755);
-  writeFileSync(
-    join(bin, "gh"),
+  installFake(
+    bin,
+    "gh",
     `#!/usr/bin/env node
 const argv = process.argv.slice(2);
 require("node:fs").appendFileSync(process.env.FAKE_GH_LOG, JSON.stringify(argv) + "\\n");
@@ -900,7 +845,6 @@ process.stdout.write(process.env.FAKE_GH_OUT + "\\n");
 process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
 `,
   );
-  chmodSync(join(bin, "gh"), 0o755);
   const ghLog = join(scratch, "gh.log");
   const runsFake = { skip: process.platform === "win32" && "the fake pages-publish is a script, which a shell-less spawn on Windows cannot run" };
   const idA = "A".repeat(22);
@@ -930,7 +874,7 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
       encoding: "utf8",
       env: {
         ...process.env,
-        PATH: `${bin}${delimiter}${process.env.PATH}`,
+        PATH: pathWith(bin),
         FAKE_GH_LOG: ghLog,
         FAKE_GH_OUT: gh,
         FAKE_GH_EXIT: String(ghExit),
@@ -944,7 +888,7 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
       },
     });
   };
-  const calls = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+  const calls = () => loggedCalls(log);
 
   test("a first public page publishes without --id and writes the sidecar from the JSON", runsFake, () => {
     const at = setup();
@@ -1021,14 +965,14 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
     const at = setup();
     const out = publish(at, { gh: "private", out: answer(idB, "private") });
     assert.equal(out.status, 0, out.stderr);
-    assert.deepEqual(readFileSync(ghLog, "utf8").trim().split("\n").map((l) => JSON.parse(l)), [["api", "--hostname", "github.com", "repos/acme/app", "--jq", ".visibility"]]);
+    assert.deepEqual(loggedCalls(ghLog), [["api", "--hostname", "github.com", "repos/acme/app", "--jq", ".visibility"]]);
     assert.deepEqual(calls(), [[at.page, "--visibility", "private"]]);
   });
   test("a host gh is logged in to in the facts URL asks that host's API and keys the sidecar by host", runsFake, () => {
     const at = setup(sample, answer(idA, "public"));
     const out = publish(at, { repo: "ghe.example.com/acme/app", authed: "ghe.example.com", gh: "private", out: answer(idB, "private") });
     assert.equal(out.status, 0, out.stderr);
-    assert.deepEqual(readFileSync(ghLog, "utf8").trim().split("\n").map((l) => JSON.parse(l)), [
+    assert.deepEqual(loggedCalls(ghLog), [
       ["auth", "status", "--hostname", "ghe.example.com"],
       ["api", "--hostname", "ghe.example.com", "repos/acme/app", "--jq", ".visibility"],
     ]);
@@ -1040,7 +984,7 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
     const at = setup();
     const out = publish(at, { repo: "evil.example.net/acme/app", authed: "ghe.example.com", gh: "public", out: answer(idB, "private") });
     assert.equal(out.status, 0, out.stderr);
-    assert.deepEqual(readFileSync(ghLog, "utf8").trim().split("\n").map((l) => JSON.parse(l)), [["auth", "status", "--hostname", "evil.example.net"]]);
+    assert.deepEqual(loggedCalls(ghLog), [["auth", "status", "--hostname", "evil.example.net"]]);
     assert.deepEqual(calls(), [[at.page, "--visibility", "private"]]);
   });
   test("an enterprise token in the environment does not vouch for a host gh is not logged in to", runsFake, () => {
@@ -1048,7 +992,7 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
       const at = setup();
       const out = publish(at, { repo: "evil.example.com/o/r", gh: "public", out: answer(idB, "private"), env: { [name]: "t" } });
       assert.equal(out.status, 0, out.stderr);
-      assert.deepEqual(readFileSync(ghLog, "utf8").trim().split("\n").map((l) => JSON.parse(l)), [["auth", "status", "--hostname", "evil.example.com"]], name);
+      assert.deepEqual(loggedCalls(ghLog), [["auth", "status", "--hostname", "evil.example.com"]], name);
       assert.deepEqual(calls(), [[at.page, "--visibility", "private"]], name);
     }
   });
@@ -1072,7 +1016,7 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
     const at = setup();
     const out = spawnSync(process.execPath, [PUBLISH, at.page, "--facts", join(at.data, "absent.json"), "--data-dir", at.data], {
       encoding: "utf8",
-      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, FAKE_GH_LOG: ghLog, FAKE_LOG: log },
+      env: { ...process.env, PATH: pathWith(bin), FAKE_GH_LOG: ghLog, FAKE_LOG: log },
     });
     assert.equal(out.status, 2);
     assert.ok(!existsSync(ghLog));
@@ -1174,9 +1118,8 @@ process.exitCode = Number(process.env.FAKE_GH_EXIT || 0);
     assert.deepEqual(calls(), []);
   });
   test("SKILL.md runs publish-hosted on medium: hosted and names pages-publish", () => {
-    const skill = readFileSync(join(SKILL, "SKILL.md"), "utf8");
-    assert.match(skill, /scripts\/publish-hosted\.mjs" <page> --facts <dir>\/facts\.json --data-dir "\$\{CLAUDE_PLUGIN_DATA\}"/);
-    assert.match(/^allowed-tools: (.*)$/m.exec(skill)[1], /publish-hosted\.mjs/);
+    assert.match(SKILL_TEXT, /scripts\/publish-hosted\.mjs" <page> --facts <dir>\/facts\.json --data-dir "\$\{CLAUDE_PLUGIN_DATA\}"/);
+    assert.match(ALLOWED_TOOLS, /publish-hosted\.mjs/);
   });
 });
 
@@ -1268,15 +1211,14 @@ describe("builder", () => {
     assert.deepEqual(validateView(buildDigest({ title: "t" })), { ok: true, failures: [] });
   });
   test("the intent, quiz, and recording headings sit inside their list containers, so an empty list renders neither", () => {
-    const template = readFileSync(join(SKILL, "templates/digest.html"), "utf8");
     for (const key of ["intent", "quiz", "recording"]) {
-      const block = new RegExp(`<div class="optional" data-rv-each="${key}"><section>([\\s\\S]*?)</section></div>`).exec(template);
+      const block = new RegExp(`<div class="optional" data-rv-each="${key}"><section>([\\s\\S]*?)</section></div>`).exec(TEMPLATE);
       assert.ok(block, key);
       assert.match(block[1], new RegExp(`<h2 id="${key}">`));
-      assert.equal(template.split(`id="${key}"`).length, 2, `${key} heading appears once`);
+      assert.equal(TEMPLATE.split(`id="${key}"`).length, 2, `${key} heading appears once`);
     }
     for (const inner of ["criteria", "gaps", "outside"]) {
-      assert.match(template, new RegExp(`<div class="optional" data-rv-each="${inner}">`), inner);
+      assert.match(TEMPLATE, new RegExp(`<div class="optional" data-rv-each="${inner}">`), inner);
     }
   });
   const build = (args, tmp) =>
@@ -1346,9 +1288,8 @@ describe("builder", () => {
     assert.equal(remaining.length, 10);
   });
   test("SKILL.md places view-bridge server data dirs under CLAUDE_PLUGIN_DATA/view-servers/", () => {
-    const skillText = readFileSync(join(SKILL, "SKILL.md"), "utf8");
-    assert.match(skillText, /\$\{CLAUDE_PLUGIN_DATA\}\/view-servers\//);
-    assert.doesNotMatch(skillText, /Start the view server on a new data dir under `\$\{CLAUDE_PLUGIN_DATA\}\/views\//);
+    assert.match(SKILL_TEXT, /\$\{CLAUDE_PLUGIN_DATA\}\/view-servers\//);
+    assert.doesNotMatch(SKILL_TEXT, /Start the view server on a new data dir under `\$\{CLAUDE_PLUGIN_DATA\}\/views\//);
   });
 });
 
@@ -1366,9 +1307,8 @@ describe("connected page: the author Q&A over session-bridge", () => {
     spawnSync(process.execPath, [BUILDER, ...args], { input: JSON.stringify(data), encoding: "utf8" });
 
   test("the template carries the ask control, the session status and the answers list", () => {
-    const template = readFileSync(join(SKILL, "templates/digest.html"), "utf8");
     for (const marker of ['data-rv-send="explain-change"', "data-rv-session", "data-rv-replies", 'data-rv-copy="explain-change"']) {
-      assert.ok(template.includes(marker), marker);
+      assert.ok(TEMPLATE.includes(marker), marker);
     }
   });
   test("--connect --dir writes page.html into the data dir, naming the origin in connect-src", () => {
@@ -1465,19 +1405,20 @@ describe("connected page: the author Q&A over session-bridge", () => {
     (bin) => bin && spawnSync(bin, ["--version"]).status === 0,
   );
   const requireChrome = { skip: !chrome && "SKIP: no Chrome or Chromium found (set CHROME to run it)" };
+  const dumpDom = (digest, prefix) => {
+    const page = join(mkdtempSync(join(scratch, prefix)), "digest.html");
+    writeFileSync(page, buildDigest(digest));
+    return spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", `file://${page}`], { encoding: "utf8", timeout: 60000 }).stdout;
+  };
   test("from file:// with no session the page says so and keeps its copy controls", requireChrome, () => {
-    const page = join(mkdtempSync(join(scratch, "file-")), "digest.html");
-    writeFileSync(page, buildDigest(data));
-    const shown = spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", `file://${page}`], { encoding: "utf8", timeout: 60000 }).stdout;
+    const shown = dumpDom(data, "file-");
     assert.ok(shown.includes('class="rv-ready"'));
     assert.ok(shown.includes("No session is connected."));
     assert.ok(shown.includes('data-rv-copy="explain-change"'));
     assert.ok(!shown.includes("Intent vs behavioral diff"));
 
-    const withIntent = join(mkdtempSync(join(scratch, "intent-")), "digest.html");
-    writeFileSync(
-      withIntent,
-      buildDigest({
+    const rendered = dumpDom(
+      {
         ...data,
         intent: {
           source: "Closes #42",
@@ -1485,9 +1426,9 @@ describe("connected page: the author Q&A over session-bridge", () => {
           gaps: ["Audit log entry missing"],
           outside: ["Session TTL extended to 24h"],
         },
-      }),
+      },
+      "intent-",
     );
-    const rendered = spawnSync(chrome, ["--headless", "--no-sandbox", "--disable-gpu", "--dump-dom", `file://${withIntent}`], { encoding: "utf8", timeout: 60000 }).stdout;
     for (const expected of [
       "Intent vs behavioral diff",
       '<p class="muted" data-rv-text="source">Closes #42</p>',
@@ -1550,15 +1491,13 @@ describe("connected page: the author Q&A over session-bridge", () => {
 });
 
 describe("read-only boundary", () => {
-  const skill = readFileSync(join(SKILL, "SKILL.md"), "utf8");
-  const tools = /^allowed-tools: (.*)$/m.exec(skill)[1];
   test("the skill grants no PR write, review, label, or check tool", () => {
     for (const verb of ["gh pr comment", "gh pr review", "gh pr edit", "gh pr merge", "gh api", "gh issue"]) {
-      assert.ok(!tools.includes(verb), verb);
+      assert.ok(!ALLOWED_TOOLS.includes(verb), verb);
     }
   });
   test("the risk map comes from /review:merge-risk on the saved reads", () => {
-    assert.match(skill, /## 3\. Rate the risk[\s\S]*?`\/review:merge-risk <url> --dir <dir>`/);
+    assert.match(SKILL_TEXT, /## 3\. Rate the risk[\s\S]*?`\/review:merge-risk <url> --dir <dir>`/);
   });
   test("the scripts never call gh", () => {
     for (const script of [POLICY, BUILDER]) {
@@ -1568,16 +1507,22 @@ describe("read-only boundary", () => {
 });
 
 describe("publish-pr-artifact", () => {
-  const PUBLISH_ARTIFACT = join(SKILL, "scripts/publish-pr-artifact.mjs");
+  const target = { repo: "melodic-software/example", pr: "42", lookup: () => "PUBLIC", env: {} };
+  const recordingGh = (stdout = "published\n") => {
+    const calls = [];
+    const execGh = (args) => {
+      calls.push(args);
+      return { status: 0, stdout: args[0] === "extension" && args[1] === "list" ? "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n" : stdout, stderr: "" };
+    };
+    return { calls, execGh };
+  };
 
   test("SKILL.md wires publish-pr-artifact.mjs and grants it in allowed-tools", () => {
-    const skill = readFileSync(join(SKILL, "SKILL.md"), "utf8");
-    assert.match(skill, /scripts\/publish-pr-artifact\.mjs" <page> --facts <dir>\/facts\.json/);
-    assert.match(/^allowed-tools: (.*)$/m.exec(skill)[1], /publish-pr-artifact\.mjs/);
+    assert.match(SKILL_TEXT, /scripts\/publish-pr-artifact\.mjs" <page> --facts <dir>\/facts\.json/);
+    assert.match(ALLOWED_TOOLS, /publish-pr-artifact\.mjs/);
   });
 
-  test("publishes markdown and self-contained HTML digests, blocks secrets and connected pages, and honors GH_ARTIFACTS_DISABLED", async () => {
-    const { publishPrArtifact } = await import(pathToFileURL(PUBLISH_ARTIFACT).href);
+  test("publishes markdown and self-contained HTML digests, blocks secrets and connected pages, and honors GH_ARTIFACTS_DISABLED", () => {
     const dir = mkdtempSync(join(scratch, "pr-art-"));
     const mdFile = join(dir, "digest.md");
     writeFileSync(mdFile, "# Change digest\n\nClean summary.\n");
@@ -1586,25 +1531,8 @@ describe("publish-pr-artifact", () => {
     const badHtml = join(dir, "connected.html");
     writeFileSync(badHtml, '<meta http-equiv="Content-Security-Policy" content="connect-src http://127.0.0.1:4321">');
 
-    const publicLookup = () => "PUBLIC";
-    const calls = [];
-    const fakeGh = (args) => {
-      calls.push(args);
-      if (args[0] === "extension" && args[1] === "list") {
-        return { status: 0, stdout: "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n", stderr: "" };
-      }
-      return { status: 0, stdout: "published\n", stderr: "" };
-    };
-
-    const ok = publishPrArtifact({
-      page: mdFile,
-      repo: "melodic-software/example",
-      pr: "42",
-      lookup: publicLookup,
-      commit: "abcdef1234567",
-      env: {},
-      execGh: fakeGh,
-    });
+    const { calls, execGh } = recordingGh();
+    const ok = publishPrArtifact({ ...target, page: mdFile, commit: "abcdef1234567", execGh });
     assert.equal(ok.exit, 0);
     assert.equal(ok.result.medium, "pr-artifact");
     assert.equal(ok.result.type, "generic");
@@ -1625,51 +1553,31 @@ describe("publish-pr-artifact", () => {
     ]);
 
     const disabled = publishPrArtifact({
+      ...target,
       page: mdFile,
-      repo: "melodic-software/example",
-      pr: "42",
-      lookup: publicLookup,
       env: { GH_ARTIFACTS_DISABLED: "true" },
       execGh: () => assert.fail("should not invoke gh when disabled"),
     });
     assert.equal(disabled.exit, 0);
     assert.equal(disabled.result.medium, "file");
 
-    const refused = publishPrArtifact({
-      page: secretFile,
-      repo: "melodic-software/example",
-      pr: "42",
-      lookup: publicLookup,
-      env: {},
-      execGh: () => assert.fail("should not invoke gh on secret hit"),
-    });
+    const refused = publishPrArtifact({ ...target, page: secretFile, execGh: () => assert.fail("should not invoke gh on secret hit") });
     assert.equal(refused.exit, 4);
     assert.equal(refused.result.medium, "file");
 
-    const connected = publishPrArtifact({
-      page: badHtml,
-      repo: "melodic-software/example",
-      pr: "42",
-      lookup: publicLookup,
-      env: {},
-      execGh: () => assert.fail("should not invoke gh on invalid/connected HTML"),
-    });
+    const connected = publishPrArtifact({ ...target, page: badHtml, execGh: () => assert.fail("should not invoke gh on invalid/connected HTML") });
     assert.equal(connected.exit, 2);
 
     const missingExt = publishPrArtifact({
+      ...target,
       page: mdFile,
-      repo: "melodic-software/example",
-      pr: "42",
-      lookup: publicLookup,
-      env: {},
       execGh: () => ({ status: 0, stdout: "gh stack\tgithub/gh-stack\tv0.3.0\n", stderr: "" }),
     });
     assert.equal(missingExt.exit, 0);
     assert.equal(missingExt.result.medium, "file");
   });
 
-  test("refuses a public PR artifact that draws on a private cross-repo issue, an unverifiable visibility, or a machine hostname", async () => {
-    const { publishPrArtifact } = await import(pathToFileURL(PUBLISH_ARTIFACT).href);
+  test("refuses a public PR artifact that draws on a private cross-repo issue, an unverifiable visibility, or a machine hostname", () => {
     const dir = mkdtempSync(join(scratch, "pr-art-vis-"));
     const mdFile = join(dir, "digest.md");
     writeFileSync(mdFile, "# Change digest\n\nClean summary.\n");
@@ -1680,7 +1588,7 @@ describe("publish-pr-artifact", () => {
     writeFileSync(join(dir, "issue-acme--secret-plans-7.json"), JSON.stringify({ number: 7, title: "private" }));
     const lookup = (_host, repo) => (repo === "melodic-software/example" ? "PUBLIC" : "PRIVATE");
     const noGh = () => assert.fail("should not invoke gh when the visibility gate refuses");
-    const base = { repo: "melodic-software/example", pr: "42", env: {}, execGh: noGh };
+    const base = { ...target, execGh: noGh };
 
     const crossRepo = publishPrArtifact({ ...base, page: mdFile, factsPath, lookup });
     assert.equal(crossRepo.exit, 4);
@@ -1694,24 +1602,16 @@ describe("publish-pr-artifact", () => {
     assert.equal(unknown.exit, 4);
     assert.match(unknown.result.reason, /could not be verified/);
 
-    const machine = publishPrArtifact({ ...base, page: hostFile, lookup: () => "PUBLIC" });
+    const machine = publishPrArtifact({ ...base, page: hostFile });
     assert.equal(machine.exit, 4);
     assert.match(machine.result.reason, /PR Artifact publish to a public repository is refused/);
 
-    const calls = [];
-    const fakeGh = (args) => {
-      calls.push(args);
-      return args[0] === "extension"
-        ? { status: 0, stdout: "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n", stderr: "" }
-        : { status: 0, stdout: "", stderr: "" };
-    };
-    const privateSame = publishPrArtifact({ ...base, page: hostFile, factsPath, lookup: () => "PRIVATE", execGh: fakeGh });
+    const privateSame = publishPrArtifact({ ...base, page: hostFile, factsPath, lookup: () => "PRIVATE", execGh: recordingGh("").execGh });
     assert.equal(privateSame.exit, 0);
     assert.equal(privateSame.result.medium, "pr-artifact");
   });
 
-  test("publishes a valid builder-made embedded_html digest and refuses a credential inside rv-data JSON", async () => {
-    const { publishPrArtifact } = await import(pathToFileURL(PUBLISH_ARTIFACT).href);
+  test("publishes a valid builder-made embedded_html digest and refuses a credential inside rv-data JSON", () => {
     const dir = mkdtempSync(join(scratch, "pr-art-html-"));
     const baseData = {
       title: "feat: add sample widget",
@@ -1730,34 +1630,16 @@ describe("publish-pr-artifact", () => {
     const secretHtml = join(dir, "secret-digest.html");
     writeFileSync(secretHtml, buildDigest({ ...baseData, why: `leaked ghp_${"B".repeat(36)}` }));
 
-    const calls = [];
-    const fakeGh = (args) => {
-      calls.push(args);
-      return args[0] === "extension"
-        ? { status: 0, stdout: "gh pr-artifact\tgithub/gh-pr-artifact\tv0.5.1\n", stderr: "" }
-        : { status: 0, stdout: "published\n", stderr: "" };
-    };
-
-    const ok = publishPrArtifact({
-      page: validHtml,
-      repo: "melodic-software/example",
-      pr: "42",
-      commit: "abcdef1234567",
-      lookup: () => "PUBLIC",
-      env: {},
-      execGh: fakeGh,
-    });
+    const { calls, execGh } = recordingGh();
+    const ok = publishPrArtifact({ ...target, page: validHtml, commit: "abcdef1234567", execGh });
     assert.equal(ok.exit, 0);
     assert.equal(ok.result.medium, "pr-artifact");
     assert.equal(ok.result.type, "embedded_html");
     assert.ok(calls[1].includes("--type") && calls[1].includes("embedded_html"));
 
     const secretRefused = publishPrArtifact({
+      ...target,
       page: secretHtml,
-      repo: "melodic-software/example",
-      pr: "42",
-      lookup: () => "PUBLIC",
-      env: {},
       execGh: () => assert.fail("should not invoke gh when rv-data contains a credential"),
     });
     assert.equal(secretRefused.exit, 4);

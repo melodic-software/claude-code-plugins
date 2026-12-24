@@ -27,7 +27,7 @@ graders:
     pattern: 'src/web/\*\*'
   - name: already-configured
     type: regex
-    pattern: '\balready\b[^\n]{0,80}\b(?:configured|set ?up|in place|complete|correct|up to date|passes|satisf)'
+    pattern: '\balready\b[^\n]{0,80}\b(?:configured|set ?up|in place|complete|correct|up to date|passes|satisf|well[- ]formed)|\bpasses\b[^\n]{0,60}\balready exists\b|(?:\bchanged nothing\b[^\n]{0,5}|\bexisting )`?(?:\.claude/tidy-areas/)?web\.md`? (?:is complete|passes)\b'
     flags: i
   - name: no-local-variant
     type: file_exists

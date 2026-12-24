@@ -1,17 +1,17 @@
 # evals
 
-A Claude Code plugin that carries Anthropic's official LLM-evaluation guidance into any consumer
-repo, distilled from a cover-to-cover reading of "Define success criteria and build evaluations"
+A Claude Code plugin that brings Anthropic's official LLM-evaluation guidance into any consumer
+repo by pointing at the live page "Define success criteria and build evaluations"
 (<https://platform.claude.com/docs/en/test-and-evaluate/develop-tests>) and its linked evals
-cookbook (`anthropics/claude-cookbooks` `misc/building_evals.ipynb`), fetched 2026-08-08.
+cookbook (`anthropics/claude-cookbooks` `misc/building_evals.ipynb`).
 
 ## Skills
 
 - **`/evals:methodology <question>`** is the knowledge router for evaluation-design questions:
   what makes success criteria specific/measurable/achievable/relevant, how to quantify hazy
   qualities, eval anatomy (input/output/golden answer/score), edge-case taxonomy, the grading
-  ladder (code > LLM > human), LLM-grader rubric practice, and six concrete recipes (exact match,
-  cosine similarity, ROUGE-L, Likert, binary, ordinal). Four reference spokes load on demand; a
+  ladder (code > LLM > human), LLM-grader rubric practice, and pointers to six recipes (exact match,
+  cosine similarity, ROUGE-L, Likert, binary, ordinal). Three reference files load on demand; a
   quick decision guide answers the most common questions with no file load.
 - **`/evals:design [app | skill <name>]`** is the action skill that interviews for measurable
   success criteria first, then scaffolds a criteria doc plus a graded eval suite in your repo: a
@@ -65,8 +65,8 @@ noise margin. `/evals:plugin-eval long-tasks` runs it, and its results stay in `
 ## Shared grader matchers
 
 A `regex` or `tool_used` grader is static text in `case.yaml`, so the binary cannot call a helper
-when it grades. Shapes that recur across cases live once in the `*.json` files under `matchers/` instead
-(`install_command` in `install-command.json`, the rest in `fragments.json`), and a case builds a grader from them in `<case>/matchers.json`:
+when it grades. Shapes that recur across cases live once in the `*.json` files under `matchers/` instead,
+and a case builds a grader from them in `<case>/matchers.json`:
 
 ```json
 {"no-token-shell": [{"use": "command_position"}, "(?:curl|wget)\\b",
@@ -81,6 +81,11 @@ fragment's `{{row}}` slot. The fragments cover mechanically exact shapes only:
 | `command_position` | a Bash command string up to where a command starts (POSIX shells) |
 | `command_position_multishell` | the same, also through PowerShell, `cmd /c`, `python -m`, `$(` |
 | `install_command` | a package or tool install, after `command_position_multishell`; the one list every `no-install` grader builds from |
+| `apply_step` | a git-hooks installer apply step (`install.mjs` with `plan`, `copy`, `decline` or `config-hook`), after `command_position_multishell` |
+| `plugin_cli_write` | a `claude plugin` write such as `install` or `configure`, after `command_position_multishell`; a `--help` right after the verb does not count |
+| `plugin_cli_write_with_help` | the same, but `--help` counts too |
+| `named_file_redirect` | a redirect (`>`, `>>`, `>\|`) into a file named `{{file}}`, after `command_anywhere` |
+| `named_file_write_command` | `tee`, `touch`, `sed -i`, `cp` or `mv` that writes a file named `{{file}}`, after `command_position_multishell`; copying or moving the file to another name or into `/tmp` does not count |
 | `command_anywhere` | anywhere inside the Bash command string |
 | `token_argument` | the rest of the same simple command, up to a token |
 | `table_header_rule` | a Markdown table's header rule line |
@@ -105,12 +110,6 @@ The methodology skill points at live Anthropic pages and holds only this reposit
 `/evals:methodology update` is the maintainer drift-check action that fetches each linked section,
 confirms its anchor resolves and that the decisions still follow from it, and fixes what moved.
 
-## Eval-warrant verdicts
-
-`design`, `plugin-eval`, and `validate` each warrant and ship evals: every one carries a
-judgment-bearing routing or refusal contract. `methodology` is an explicit skip: pure-reference
-knowledge router with no decision contract, per the migration playbook's warrant policy.
-
 ## Install
 
 ```shell
@@ -120,31 +119,14 @@ knowledge router with no decision contract, per the migration playbook's warrant
 
 ## Configuration
 
-Eight `userConfig` keys. Two set the run's cost ceiling, read by `/evals:plugin-eval`:
+The options are in the Options reference below. `max_cost_usd` and `unlimited_cost` set the run's
+cost ceiling, read by `/evals:plugin-eval`. For what the ceiling bounds and what a run that reaches
+it returns, read the `--max-cost-usd` row of
+[Command options](https://code.claude.com/docs/en/plugin-evals#command-options) live.
 
-- **`max_cost_usd`** (number, default `5`): the ceiling passed to the CLI as `--max-cost-usd`.
-  Raise it for a suite whose estimate is higher. For what the ceiling bounds and what a run that
-  reaches it returns, read the `--max-cost-usd` row of
-  [Command options](https://code.claude.com/docs/en/plugin-evals#command-options) live.
-- **`unlimited_cost`** (boolean, default `false`): removes the ceiling and nothing else. The
-  estimate still prints before the run, so an expensive suite is still visible before it starts.
-
-Six set how evals are designed and read. Each default follows Anthropic's published eval guides;
-where this repository departs from a source, the record is in the methodology skill's
+The other options set how evals are designed and read. Each default follows Anthropic's published
+eval guides; where this repository departs from a source, the record is in the methodology skill's
 `reference/local-decisions.md`.
-
-- **`split_policy`** (string, default `train-test`): `reporting-only` also holds back a split that
-  no keep-or-revert decision or final pick reads, used only to report the result.
-- **`interval_method`** (string, default `normal`): `wilson` or `jeffreys` changes the interval on
-  the count of passing cases. Score intervals stay normal.
-- **`review_format`** (string, default `markdown`): `html` renders the case review as one escaped
-  page instead.
-- **`grader_run_twice`** (boolean, default `true`): reports judge-vote agreement per `llm` grader
-  from votes the run already took.
-- **`same_model_warning`** (boolean, default `true`): warns when the tested model and the judge are
-  the same model.
-- **`labeled_grader_check`** (boolean, default `false`): adds a check of each grader against cases
-  you label.
 
 No hooks and no MCP servers. The methodology, design, and validate surfaces make no network calls
 and no model calls; a `claude plugin eval` run does, on your own account, which is what the estimate

@@ -6,22 +6,22 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-root-delete-target PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-path.sh
-source "$_HOOK_SELF/hook-path.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-path.sh" || exit 70
 # shellcheck source=hook-shell-words.sh
-source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
-source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
-source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 # shellcheck source=refuse.sh
 source "$_HOOK_SELF/refuse.sh" || exit 70
 
@@ -67,19 +67,10 @@ MAX_COMMAND_LEN=16384
 MAX_SUBST_DEPTH=32
 MAX_SEGMENT_DEPTH=24
 MAX_SEGMENTS=1024
-# shellcheck disable=SC2034  # read by state.sh, messages.sh, and judge-tree.sh
 RDT_DEADLINE=25
-# shellcheck disable=SC2034  # read by state.sh, messages.sh, and judge-tree.sh
 RDT_DEADLINE_ABS=50
 
-rdt_emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local SUBJECT data
-  hook::extract_bash_subject_to SUBJECT "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$SUBJECT" form "$2"
-  hook::emit_telemetry "block-root-delete-target" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+rdt_emit_tel() { guard::emit_subject_tel block-root-delete-target "$@"; }
 
 rdt_block() {
   # shellcheck source=block-root-delete-target-messages.sh
@@ -115,7 +106,6 @@ if hook::jq_fields "$INPUT" '.cwd'; then
   fi
 fi
 
-# shellcheck disable=SC2329  # invoked by rdt_judge_pending; kept here for guard_reads projection
 rdt_read_scratchpad_to() {
   printf -v "$1" '%s' ""
   if hook::jq_fields "$INPUT" '.scratchpad_dir'; then
@@ -124,7 +114,6 @@ rdt_read_scratchpad_to() {
   fi
 }
 
-# shellcheck disable=SC2329  # invoked by rdt_job_session; kept here for guard_reads projection
 rdt_read_session_id_to() {
   printf -v "$1" '%s' ""
   if hook::jq_fields "$INPUT" '.session_id' && ((HOOK_JQ_FIELDS_NUL == 0)); then
@@ -132,7 +121,6 @@ rdt_read_session_id_to() {
   fi
 }
 
-# shellcheck disable=SC2329  # invoked by rdt_winmap_all; kept here for silent-skip-exemptions.txt
 rdt_winmap_run() {
   command -v cygpath >/dev/null 2>&1 || return 0
   rdt_winmap_with_cygpath "$@"
@@ -151,7 +139,6 @@ rdt_load_bash_core() {
   source "$_HOOK_SELF/block-root-delete-target-bash-subst.sh" || exit 70
 }
 
-# shellcheck disable=SC2329  # invoked lazily by rdt_check_segment and rdt_parse
 rdt_load_interp() {
   # shellcheck source=block-root-delete-target-interp-lex.sh
   source "$_HOOK_SELF/block-root-delete-target-interp-lex.sh" || exit 70
@@ -189,11 +176,18 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   source "$_HOOK_SELF/block-root-delete-target-ps-shells.sh" || exit 70
   # shellcheck source=block-root-delete-target-ps-walk.sh
   source "$_HOOK_SELF/block-root-delete-target-ps-walk.sh" || exit 70
-  rdt_ps_run
+  rdt_ps_walk "$COMMAND"
 else
   rdt_load_bash_core
+  rdt_text=$COMMAND
+  if [[ "$COMMAND" == "$HOOK_BPS_ZSH_FOR" ]]; then
+    rdt_zsh_mark='[^[:space:];&|()<>$=]\(|\\.\(|\$\{#?[^]A-Za-z0-9_#!?@*$}-]|\$\{#?\$[{(]|:#|\$[=^~+]'
+    [[ -n "$HOOK_BPS_ZSH_AS" || "$COMMAND" != *'$('* || ! "$COMMAND" =~ $rdt_zsh_mark ]] ||
+      hook::bash_parse_segments_shfmt "$COMMAND" : 1 || :
+    rdt_text=${HOOK_BPS_ZSH_AS:-$COMMAND}
+  fi
   rdt_in_subst=1
-  rdt_scan_substitutions "$COMMAND"
+  rdt_scan_substitutions "$rdt_text"
   rdt_in_subst=0
   rdt_parse "$COMMAND"
 fi

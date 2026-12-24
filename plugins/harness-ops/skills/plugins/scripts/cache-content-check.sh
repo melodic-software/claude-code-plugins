@@ -40,7 +40,7 @@ split_lines_to() {
   local -
   set -f
   local IFS=$'\n'
-  # shellcheck disable=SC2206  # splitting on newline with globbing off is the point
+  # shellcheck disable=SC2206  # false-positive: the split is intended, and globbing is off
   __sl_out=($2)
 }
 
@@ -190,7 +190,6 @@ if ((fs_rc > 1)) || [[ -z "$fs_report" ]]; then
   exit 2
 fi
 FS_LINES=""
-# shellcheck disable=SC2016  # a jq program: every $var is a jq variable
 jq_to FS_LINES -r --arg scope "$SCOPE" '
   (if has("marketplaces") then .marketplaces | to_entries | map({name: .key, b: .value})
    else [{name: .marketplace.name, b: .}] end)[]
@@ -340,9 +339,6 @@ check_marketplace() {
     return 0
   fi
 
-  local -a b_full=() b_owner=() b_rel=()
-  local -A extra_seen=()
-  local -a extra_probe=()
   local -a tree_rel=() tree_blob=()
   local -A tree_hash=() owner_idx=() tree_rc_bad=()
   local s rec meta path_rel blob owner walk rel idx tree_rc dir last_dir
@@ -429,42 +425,12 @@ check_marketplace() {
   walk_used_stat=$WALK_WITH_STAT
   if [[ ${#roots[@]} -gt 0 ]]; then
     local walk_rc=0
-    {
-      chunk=()
-      chunk_len=0
-      for rt in "${roots[@]}"; do
-        if [[ ${#chunk[@]} -gt 0 ]] && ((chunk_len + ${#rt} + 1 > 16000)); then
-          walk_cache_roots "${chunk[@]}"
-          chunk=()
-          chunk_len=0
-        fi
-        chunk+=("$rt")
-        chunk_len=$((chunk_len + ${#rt} + 1))
-      done
-      if [[ ${#chunk[@]} -gt 0 ]]; then
-        walk_cache_roots "${chunk[@]}"
-      fi
-    } | sort -z >"$SPOOL"
+    walk_roots_chunked "${roots[@]}" | sort -z >"$SPOOL"
     walk_rc=${PIPESTATUS[0]}
     if ((walk_used_stat && walk_rc != 0)) && [[ ! -s "$SPOOL" ]]; then
       walk_used_stat=0
       WALK_WITH_STAT=0
-      {
-        chunk=()
-        chunk_len=0
-        for rt in "${roots[@]}"; do
-          if [[ ${#chunk[@]} -gt 0 ]] && ((chunk_len + ${#rt} + 1 > 16000)); then
-            walk_cache_roots "${chunk[@]}"
-            chunk=()
-            chunk_len=0
-          fi
-          chunk+=("$rt")
-          chunk_len=$((chunk_len + ${#rt} + 1))
-        done
-        if [[ ${#chunk[@]} -gt 0 ]]; then
-          walk_cache_roots "${chunk[@]}"
-        fi
-      } | sort -z >"$SPOOL"
+      walk_roots_chunked "${roots[@]}" | sort -z >"$SPOOL"
     fi
     spool_records_to cache_full
   fi
@@ -501,13 +467,9 @@ check_marketplace() {
     cache_rel[cache_i]="${f#"$f_root"/}"
   done
 
-  b_full=()
-  b_owner=()
-  b_rel=()
+  local -a b_full=() b_owner=() b_rel=() extra_probe=()
   local -a ins_batch_start=() ins_batch_end=()
-  local -A cache_hash=() extras_idx=()
-  extra_seen=()
-  extra_probe=()
+  local -A cache_hash=() extras_idx=() extra_seen=()
   local src_key probe_key link_target one_hash is_link
   for ((k = 0; k < n; k++)); do
     ins_batch_start[k]=${#b_full[@]}

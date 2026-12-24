@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/timeline/pr-22249.json
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/timeline/pr-22249.json .github/scripts/lib/lane-binding.mjs
 
 from __future__ import annotations
 
@@ -86,10 +86,6 @@ class EvidenceTests(Base):
 
 
 class LanePostedTests(unittest.TestCase):
-    """Whether the lane may have posted reads the footer alone: a run lost
-    before it uploaded its records leaves its comments unproven, and reading
-    them as not posted would let a re-run trade that run's verdict away."""
-
     def posted(self, comments: list[dict[str, Any]], threads: Any = ()) -> bool:
         return ev.lane_posted(
             "claude-review",
@@ -142,9 +138,6 @@ class LanePostedTests(unittest.TestCase):
 
 
 class AttachTests(unittest.TestCase):
-    """`_attach_lane_bindings` checks each footed, bound github-actions[bot]
-    comment once and reads nothing for any other."""
-
     def setUp(self) -> None:
         self.issue_body = lb_tests.bound("summary")
         self.thread_body = lb_tests.bound("finding")
@@ -205,10 +198,6 @@ class AttachTests(unittest.TestCase):
 
 
 class LaneEvidenceReadTests(unittest.TestCase):
-    """`_lane_evidence` checks the comments before `bind()`, with the verdict
-    reader's token, and a failed check read raises out of it, which the gate
-    reads as `evidence-missing`."""
-
     def read(self, comments: list[dict[str, Any]], checker: Any) -> Any:
         pr = {
             "head": {"ref": "feat", "sha": S},
@@ -271,8 +260,6 @@ class LaneEvidenceReadTests(unittest.TestCase):
 
 
 class RetargetedAtTests(unittest.TestCase):
-    """The `retargeted_at` the gate hands `bind()` from the timeline."""
-
     def event(self, at: Any, name: str = "base_ref_changed") -> dict[str, Any]:
         return {"event": name, "created_at": at}
 

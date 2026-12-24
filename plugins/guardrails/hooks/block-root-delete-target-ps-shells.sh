@@ -28,34 +28,23 @@ rdt_ps_select() {
 
 rdt_ps_call_arg() {
   local __ca="$1"
-  # shellcheck disable=SC2016  # a literal `$(` grouping
   case "$__ca" in
-    '(' | '{' | '@' | '('* | '$('* | '@('*)
-      rdt_block "pipeline-target" "$__ca"
-      return 0
-      ;;
+    '(' | '{' | '@' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__ca" ;;
     *) ;;
   esac
-  if [[ "$__ca" != *,* && "${2-}" == "(" ]]; then
-    rdt_block "pipeline-target" "$__ca"
-    return 0
-  fi
+  [[ "$__ca" != *,* && "${2-}" == "(" ]] && rdt_block "pipeline-target" "$__ca"
   __ca="${__ca%%,*}"
-  if [[ -z "$__ca" ]]; then
-    rdt_block "empty-operand"
-    return 0
-  fi
+  [[ -n "$__ca" ]] || rdt_block "empty-operand"
   rdt_ps_operand "$__ca"
 }
 
 rdt_ps_nested() {
-  # shellcheck disable=SC2034  # rdt_ps_lit_kept is read by rdt_ps_operand in win-cmd.sh
+  # shellcheck disable=SC2034 # false-positive: rdt_ps_lit_kept is read by rdt_ps_operand in win-cmd.sh
   local __t="$1" rdt_ps_lit_kept=0
   [[ -n "$RDT_PS_LIT" ]] && __t="${__t//"$RDT_PS_LIT"/\$}"
   local rdt_depth=$((rdt_depth + 1))
   ((rdt_depth > MAX_SEGMENT_DEPTH)) && rdt_block "nesting-too-deep-launcher"
-  rdt_scanned=$((rdt_scanned + ${#__t}))
-  ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
+  rdt_charge_scan "$__t"
   rdt_ps_walk "$__t"
 }
 
@@ -82,7 +71,7 @@ rdt_ps_b64_utf16_to() {
     fi
     ((__bd_b == 0 && ((__bd_lo >= 32 && __bd_lo < 127) || __bd_lo == 9 || __bd_lo == 10 || __bd_lo == 13))) || return 1
     printf -v __bd_x '%02x' "$__bd_lo"
-    # shellcheck disable=SC2059  # the format is the one byte's \x escape
+    # shellcheck disable=SC2059 # false-positive: the format is the one byte's \x escape
     printf -v __bd_c "\\x$__bd_x"
     __bd_out+="$__bd_c"
     __bd_lo=-1
@@ -167,7 +156,7 @@ rdt_ps_iex_run() {
 }
 
 rdt_ps_iex() {
-  local -a __ia=("$@") __f=()
+  local -a __ia=("$@")
   local __k=0 __v __n=""
   while ((__k < ${#__ia[@]})); do
     __v="${__ia[__k]}"
@@ -188,12 +177,11 @@ rdt_ps_iex() {
     rdt_ps_common_val "$__n" && [[ "$__v" != *:* ]] && __k=$((__k + 1))
   done
   ((rdt_ps_piped)) || return 0
-  __f=(${rdt_ps_feed[@]+"${rdt_ps_feed[@]}"})
-  if ((${#__f[@]} == 1)); then
-    rdt_ps_nested "${__f[0]}"
-  elif ((${#__f[@]} == 2)); then
-    case "${__f[0],,}" in
-      write-output | echo | write) rdt_ps_nested "${__f[1]}" ;;
+  if ((${#rdt_ps_feed[@]} == 1)); then
+    rdt_ps_nested "${rdt_ps_feed[0]}"
+  elif ((${#rdt_ps_feed[@]} == 2)); then
+    case "${rdt_ps_feed[0],,}" in
+      write-output | echo | write) rdt_ps_nested "${rdt_ps_feed[1]}" ;;
       *) ;;
     esac
   fi
@@ -266,7 +254,7 @@ rdt_ps_start() {
   rdt_ps_statement "$__prog" ${__pp[@]+"${__pp[@]}"}
 }
 
-# shellcheck disable=SC2034  # rdt_ps_pass belongs to rdt_ps_walk in ps-walk.sh
+# shellcheck disable=SC2034 # false-positive: rdt_ps_pass belongs to rdt_ps_walk in ps-walk.sh
 rdt_ps_statement() {
   local -a __w=("$@")
   ((${#__w[@]})) || return 0
@@ -278,11 +266,7 @@ rdt_ps_statement() {
     __i=$((__i + 1))
   done
   ((__i < ${#__w[@]})) || return 0
-  __cmd="${__w[__i]}"
-  __cmd="${__cmd##*\\}"
-  __cmd="${__cmd##*/}"
-  __cmd="${__cmd,,}"
-  __cmd="${__cmd%.exe}"
+  rdt_cmd_base_to __cmd "${__w[__i]}"
   __i=$((__i + 1))
   case "$__cmd" in
     remove-item | ri | rm | del | erase) rdt_ps_ri_check "${__w[@]:__i}" ;;
@@ -310,7 +294,7 @@ rdt_ps_statement() {
   return 0
 }
 
-# shellcheck disable=SC2034  # rdt_ps_lvl_dec belongs to rdt_ps_walk in ps-walk.sh
+# shellcheck disable=SC2034 # false-positive: rdt_ps_lvl_dec belongs to rdt_ps_walk in ps-walk.sh
 rdt_ps_decoded() {
   local d=$rdt_ps_dec w c=""
   rdt_ps_dec=0
@@ -326,10 +310,7 @@ rdt_ps_decoded() {
   rdt_ps_pipe_dec=$d
   ((d)) || return 0
   rdt_ps_lvl_dec=1
-  c="${c##*\\}"
-  c="${c##*/}"
-  c="${c,,}"
-  c="${c%.exe}"
+  rdt_cmd_base_to c "$c"
   [[ "$c" == iex || "$c" == invoke-expression ]] && rdt_block "decoder-sink"
   return 0
 }

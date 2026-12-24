@@ -1,5 +1,3 @@
-"""CLI argument parser, option validation, and repository policy resolution for babysit_merge."""
-
 from __future__ import annotations
 
 import argparse

@@ -99,6 +99,22 @@ export function formatStuckNotices(rows: readonly TailRow[]): readonly string[] 
     );
 }
 
+function readTailRows(ghReadPath: string, endpoint: string): readonly TailRow[] | null {
+  const res = spawnSync("bash", ["-c", '. "$1" && gh_read "$2"', "bash", ghReadPath, endpoint], {
+    encoding: "utf8",
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (res.status !== 0) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(res.stdout) as { readonly jobs?: readonly JobRecord[] };
+    return buildTailRows(payload.jobs ?? []);
+  } catch {
+    return null;
+  }
+}
+
 export function main(): number {
   const runnerTemp = process.env.RUNNER_TEMP ?? "";
   const repo = process.env.GITHUB_REPOSITORY ?? "";
@@ -107,28 +123,14 @@ export function main(): number {
   const summaryPath = process.env.GITHUB_STEP_SUMMARY ?? "";
 
   const endpoint = `repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100`;
-  const ghReadPath = join(runnerTemp, "gh-read.sh");
-  const res = spawnSync("bash", ["-c", '. "$1" && gh_read "$2"', "bash", ghReadPath, endpoint], {
-    encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
-  });
-
-  let rows: readonly TailRow[] = [];
-  if (res.status === 0) {
-    try {
-      const payload = JSON.parse(res.stdout) as { readonly jobs?: readonly JobRecord[] };
-      rows = buildTailRows(payload.jobs ?? []);
-    } catch {
-      process.stderr.write(
-        "::warning::Could not read this attempt's jobs; no runner tails recorded.\n",
-      );
-    }
-  } else {
+  const readRows = readTailRows(join(runnerTemp, "gh-read.sh"), endpoint);
+  if (readRows === null) {
     process.stderr.write(
       "::warning::Could not read this attempt's jobs; no runner tails recorded.\n",
     );
   }
 
+  const rows = readRows ?? [];
   const table = formatTailTable(rows);
   appendSummary(table, summaryPath);
   for (const notice of formatStuckNotices(rows)) {

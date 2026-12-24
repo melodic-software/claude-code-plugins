@@ -3,7 +3,6 @@
   "plugin": "review",
   "skill_dir": "plugins/review/skills/security-review",
   "competitors": [
-    "review:code-review",
     "review:quality-gate",
     "review:fanout"
   ],

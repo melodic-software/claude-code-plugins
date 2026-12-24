@@ -13,10 +13,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
-
 jobs:
   verify-trigger:
     name: Verify Trigger
@@ -31,18 +27,14 @@ jobs:
       issues: read
     cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
-    with:
-      runner: ubuntu-slim
 
   analyze-telemetry:
     name: Analyze Telemetry
     needs: [verify-trigger]
-    if: >-
-      ${{ !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name == 'schedule'
-        || needs.verify-trigger.outputs.proceed == 'true') }}
+    if: ${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
+    concurrency:
+      group: ${{ github.workflow }}-refused-${{ (github.event_name == 'workflow_dispatch') != (needs.verify-trigger.outputs.proceed == 'true') }}
+      cancel-in-progress: false
     cache-mode: none
     permissions:
       actions: read
@@ -51,7 +43,7 @@ jobs:
       issues: write
     uses: melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml@main
     with:
-      runner: ubuntu-slim
+      verify-proceed: ${{ needs.verify-trigger.outputs.proceed || 'false' }}
       lookback-days: ${{ inputs['lookback-days'] || '14' }}
       config-path: automation.json
       broker-url: ${{ vars.LANES_BROKER_URL }}

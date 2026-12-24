@@ -3,10 +3,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { PINNED_FLAGS } from "../run.ts";
+import { corpus, here } from "./cli-helpers.ts";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const jar = process.env.TLA2TOOLS;
 export const skip = !jar && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
 
@@ -17,6 +16,19 @@ export const toolArgs = (java = process.env.JAVA ?? "java") => [
   java,
 ];
 
+export function recordArgs(name: string, out: string) {
+  const dir = path.join(corpus, name);
+  const view = path.join(dir, "view.mjs");
+  return [
+    path.join(here, "../statechart.ts"),
+    path.join(dir, `${name}.tla`),
+    ...(fs.existsSync(view) ? ["--view", view] : []),
+    "--out",
+    out,
+    ...toolArgs(path.join(here, "java.ts")),
+  ];
+}
+
 const RULES = /^(INVARIANTS?|PROPERTY|PROPERTIES|CHECK_DEADLOCK)$/;
 
 const exitClass = (status: number | null) =>
@@ -26,12 +38,18 @@ const stepsIn = (text: string) =>
   Math.max((text.match(/^State \d+: (?!Stuttering$)/gm)?.length ?? 0) - 1, 0) +
   (text.match(/^Back to state \d+: </gm)?.length ?? 0);
 
+function sectionLines(cfg: string) {
+  let section = "";
+  return cfg.split("\n").map((line) => {
+    section = line.match(/^[A-Z_]+/)?.[0] ?? section;
+    return { section, line };
+  });
+}
+
 function properties(cfg: string) {
   const names: string[] = [];
-  let section = "";
-  for (const line of cfg.split("\n")) {
-    section = line.match(/^[A-Z_]+/)?.[0] ?? section;
-    if (/^PROPERT(Y|IES)$/.test(section)) // spellchecker:disable-line
+  for (const { section, line } of sectionLines(cfg)) {
+    if (/^(PROPERTY|PROPERTIES)$/.test(section))
       for (const word of line.trim().split(/\s+/)) if (word && word !== section) names.push(word);
   }
   return names;
@@ -71,12 +89,9 @@ function tlc(dir: string, module: string, cfg: string) {
 }
 
 function alone(cfg: string, rule: string) {
-  const lines: string[] = [];
-  let section = "";
-  for (const line of cfg.split("\n")) {
-    section = line.match(/^[A-Z_]+/)?.[0] ?? section;
-    if (!RULES.test(section)) lines.push(line);
-  }
+  const lines = sectionLines(cfg)
+    .filter(({ section }) => !RULES.test(section))
+    .map(({ line }) => line);
   if (rule !== "NoDeadlock")
     lines.push(
       `${properties(cfg).includes(rule) ? "PROPERTY" : "INVARIANT"} ${rule}`,

@@ -1,14 +1,3 @@
-"""A stdlib subset of JSON Schema 2020-12 for the surface's shipped schemas in schema/.
-
-Keywords: type, enum, required, properties, additionalProperties (false or a schema), items,
-maxLength, minimum, maximum, minItems, maxItems, oneOf, anyOf, allOf, and $ref to `#/$defs/<name>` or to another shipped schema by $id.
-Anything else in a schema is ignored. `first_error` returns the first failure as
-`<path>: <message>` (path in `$.a[0].b` form), or None when the instance is valid.
-`registry` and `load` take an optional schema directory (default `schema/` here); each
-directory keeps its own registry, and a cross-schema $ref resolves in any loaded one. This
-directory and `shared/schema/` always load, so a page schema can $ref the shared question shape.
-"""
-
 from __future__ import annotations
 
 import json
@@ -30,7 +19,6 @@ _REGISTRIES = {}
 
 
 def registry(schema_dir=SCHEMA_DIR):
-    """Every `*.schema.json` in `schema_dir`, keyed by its $id; loaded once per directory."""
     key = Path(schema_dir).resolve()
     if key not in _REGISTRIES:
         reg = {}
@@ -42,7 +30,6 @@ def registry(schema_dir=SCHEMA_DIR):
 
 
 def load(name, schema_dir=SCHEMA_DIR):
-    """The schema `<schema_dir>/<name>.schema.json`."""
     for s in registry(schema_dir).values():
         if s["$id"].rsplit("/", 1)[-1] == name:
             return s
@@ -50,8 +37,9 @@ def load(name, schema_dir=SCHEMA_DIR):
 
 
 def _by_id(sid):
-    registry()
-    registry(SHARED_SCHEMA_DIR)
+    if not any(sid in reg for reg in _REGISTRIES.values()):
+        registry()
+        registry(SHARED_SCHEMA_DIR)
     for reg in _REGISTRIES.values():
         if sid in reg:
             return reg[sid]

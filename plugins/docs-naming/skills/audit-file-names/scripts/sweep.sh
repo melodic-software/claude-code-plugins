@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Every single-quoted `${...}` below is a jq or awk program argument, never a shell expansion.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -85,6 +83,24 @@ done < <(cfg '.file_names.sweep_exclude[]')
 GENERATED=" $(cfg '.file_names.generated[].path' | tr '\n' ' ')"
 EXCLUDE_SITES="$(cfg '.file_names.sweep_exclude_sites[]')"
 
+skipped_paths=""
+fits_one_row() {
+  [[ "$1" == *[[:cntrl:]]* ]] || return 0
+  printf -v quoted '%q' "$1"
+  case "$skipped_paths" in
+    *"
+$quoted
+"*) ;;
+    *)
+      skipped_paths="$skipped_paths
+$quoted
+"
+      printf 'sweep: file skipped, its path holds a control character: %s\n' "$quoted" >&2
+      ;;
+  esac
+  return 1
+}
+
 TIER_MAP=""
 tier_count="$(cfg '.file_names.tiers | length')"
 i=0
@@ -100,12 +116,12 @@ while [[ "$i" -lt "$tier_count" ]]; do
   while IFS= read -r glob; do
     [[ -n "$glob" ]] || continue
     segments="$(printf '%s' "$glob" | tr -cd '/' | wc -c | tr -d ' ')"
-    while IFS= read -r f; do
-      [[ -n "$f" ]] || continue
+    while IFS= read -r -d '' f; do
+      fits_one_row "$f" || continue
       TIER_MAP="$TIER_MAP$f	$tname	$tforms	$segments	$i	$tauth
 "
       matched=$((matched + 1))
-    done < <(git -C "$ROOT" ls-files -- ":(glob)$glob" 2>/dev/null)
+    done < <(git -C "$ROOT" ls-files -z -- ":(glob)$glob" 2>/dev/null)
   done < <(cfg ".file_names.tiers[$i].paths[]")
   printf 'TIER\t%s\t%s\t%d\n' "$tname" "$tforms" "$matched"
   i=$((i + 1))
@@ -205,13 +221,16 @@ trim() {
 }
 
 read_hit() {
-  file="${1%%:*}"
-  rest="${1#*:}"
-  lineno="${rest%%:*}"
-  text="${rest#*:}"
+  while IFS= read -r -d '' file && IFS= read -r -d '' lineno && IFS= read -r text; do
+    if fits_one_row "$file"; then return 0; fi
+  done
+  return 1
 }
 
+tier_file=""
 read_tier() {
+  [[ -z "$file" || "$file" != "$tier_file" ]] || return 0
+  tier_file="$file"
   tinfo="$(tier_of "$file")"
   tname="${tinfo%%	*}"
   tforms="${tinfo#*	}"
@@ -236,29 +255,26 @@ while IFS="$(printf '\t')" read -r old _new; do
   stem_esc="$(ere_escape "$stem")"
   seen=""
 
-  while IFS= read -r hit; do
-    [[ -n "$hit" ]] || continue
-    read_hit "$hit"
+  while read_hit; do
     read_tier
+    excerpt="$(trim "$text")"
     seen="$seen$file:$lineno
 "
     while IFS= read -r form; do
       [[ -n "$form" ]] || continue
       action="$(action_for "$tforms" "$form")"
       override_action
-      printf 'REF\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$old" "$file" "$lineno" "$form" "$tname" "$action" "$(trim "$text")"
+      printf 'REF\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$old" "$file" "$lineno" "$form" "$tname" "$action" "$excerpt"
       sites=$((sites + 1))
     done < <(classify_forms "$text" "$base")
-  done < <(git -C "$ROOT" grep -n -F -- "$base" "${search_pathspec[@]+"${search_pathspec[@]}"}" 2>/dev/null)
+  done < <(git -C "$ROOT" grep -I -z -n -F -- "$base" "${search_pathspec[@]+"${search_pathspec[@]}"}" 2>/dev/null)
 
   stem_pattern="(^|[^A-Za-z0-9_-])$stem_esc([^A-Za-z0-9_-]|\$)"
   stem_outside_basename() {
     residue="${1//"$base"/}"
     [[ "$residue" =~ $stem_pattern ]]
   }
-  while IFS= read -r hit; do
-    [[ -n "$hit" ]] || continue
-    read_hit "$hit"
+  while read_hit; do
     case "
 $seen" in
       *"
@@ -275,7 +291,7 @@ $file:$lineno
     override_action
     printf 'REF\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$old" "$file" "$lineno" "bare-stem" "$tname" "$action" "$(trim "$text")"
     sites=$((sites + 1))
-  done < <(git -C "$ROOT" grep -nE -- "$stem_pattern" "${search_pathspec[@]+"${search_pathspec[@]}"}" 2>/dev/null)
+  done < <(git -C "$ROOT" grep -I -z -nE -- "$stem_pattern" "${search_pathspec[@]+"${search_pathspec[@]}"}" 2>/dev/null)
 done <<EOF
 $sorted_pairs
 EOF

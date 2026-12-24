@@ -3,6 +3,47 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.14] - 2026-12-24
+
+### Changed
+
+- `check-skill.sh` counts the listing cap in code points in every locale, finds `metadata.category` at any position and ends a code fence only at a line with the same marker, at least the opening length and no other text, and does not take a one-line code span in three backticks for a fence; `measure-invocation.sh` treats a quoted `disable-model-invocation: "true"` as true.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+- `check-skill.sh` exits 2 when one of its awk programs is missing.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [1.5.13] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [1.5.12] - 2026-12-23
+
+### Changed
+
+- `/skill-quality:check` warnings about a judging step without a fresh-context check now add: drop the review when the step comes before completion.
+
+- Speed up the skill gate and the invocation-probe scorer, with unchanged results.
+
+### Fixed
+
+- The fresh-context warning of `/skill-quality:check` and its guide now say to keep a review before completion that guards a merge, a security finding, a destructive, irreversible or outward-facing action, or untrusted input, or that produces the skill's own deliverable. Other reviews before completion are dropped.
+
+## [1.5.11] - 2026-12-23
+
+### Changed
+
+- The metadata registry says that nothing reads `discipline-batch` and `discipline-batch-rank` since the `sweep-all` skill was retired.
+
 ## [1.5.10] - 2026-12-21
 
 ### Changed

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_ACTIONS
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG

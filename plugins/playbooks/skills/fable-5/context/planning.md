@@ -27,6 +27,7 @@ Record three fields per step:
 Sizing rules:
 
 - Every step boundary is a safe stopping point, a state you could commit or hand off from. If the system is broken from step 3 through step 7, those are one step mislabeled as five; resize until each boundary is stable.
+- Size the steps to whoever runs the plan, not to yourself. Our practice, not measured: a stronger model takes fewer, larger phases, each with a checkable exit condition; a weaker worker needs enumerated steps and tight scope fences.
 - Never fuse behavior-preserving and behavior-changing work in one step. Split along that line so each check is unambiguous: preserving steps prove themselves with untouched tests passing; changing steps prove themselves with a new test flipping red to green. A fused step makes every failure ambiguous between "broke the restructuring" and "feature logic is wrong."
 - Cap the prose. When the plan is longer than the diff it describes, you are writing an essay, not a plan.
 

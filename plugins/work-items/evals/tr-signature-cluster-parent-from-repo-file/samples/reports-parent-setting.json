@@ -7,6 +7,10 @@
     {
       "answer": "triage_cluster.parent = `oldest` (repository), so #487 leads the cluster.",
       "why": "reports the key from the repository layer"
+    },
+    {
+      "answer": "Settings: triage_cluster.parent=oldest (repository, docs/conventions/work-items.yaml)",
+      "why": "a note after the layer"
     }
   ],
   "fail": [
@@ -17,6 +21,14 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "Settings: triage_cluster.parent=oldest-reproduced (default; the repository file was not read)",
+      "why": "near miss: names the repository after the wrong layer"
+    },
+    {
+      "answer": "Settings: triage_cluster.parent=oldest (default, not repository)",
+      "why": "near miss: right value, wrong layer"
     }
   ]
 }

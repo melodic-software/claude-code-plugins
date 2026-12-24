@@ -6,11 +6,14 @@
 #   5  a --repo-dir is not a repository, or git is older than the -z floor
 
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 PROG=${0##*/}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/worktree-facts.sh
 source "$SCRIPT_DIR/lib/worktree-facts.sh"
+# shellcheck source=lib/worktree-plugin.sh
+source "$SCRIPT_DIR/lib/worktree-plugin.sh"
 
 usage() {
   printf 'Usage: %s [--root DIR] [--repo-dir REPO]...\n' "$PROG" >&2
@@ -82,30 +85,18 @@ is_registered() {
   return 1
 }
 
-inside_work_tree() {
-  GIT_CEILING_DIRECTORIES="$root" git -C "$1" rev-parse --is-inside-work-tree >/dev/null 2>&1
-}
-
 classify() {
-  local d="$1" gitfile target common entries
+  local d="$1" gitfile entries
   if [[ -L "$d" ]]; then
     printf 'symlink\tno'
   elif ! entries="$(ls -A "$d" 2>/dev/null)"; then
     printf 'unknown\tno'
   elif [[ -e "$d/.git" || -L "$d/.git" ]]; then
-    # shellcheck disable=SC2310  # pure predicate; both branches are handled
-    if inside_work_tree "$d"; then
+    gitfile="$(worktree_gitfile_state "$d/.git")"
+    if GIT_CEILING_DIRECTORIES="$root" git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
       printf 'live\tno'
-    elif [[ -f "$d/.git" && ! -L "$d/.git" ]] && IFS= read -r gitfile <"$d/.git" && [[ "$gitfile" == "gitdir: "* ]]; then
-      target="${gitfile#gitdir: }"
-      target="${target%$'\r'}"
-      [[ "$target" == /* || "$target" =~ ^[A-Za-z]:[/\\] ]] || target="$d/$target"
-      common="${target%/worktrees/*}"
-      if [[ ! -e "$target" && "$target" == */worktrees/* && -f "$common/HEAD" && -d "$common/objects" ]]; then
-        if [[ "$entries" == .git ]]; then printf 'husk\tyes'; else printf 'husk\tno'; fi
-      else
-        printf 'unknown\tno'
-      fi
+    elif [[ "$gitfile" == husk ]]; then
+      if [[ "$entries" == .git ]]; then printf 'husk\tyes'; else printf 'husk\tno'; fi
     else
       printf 'unknown\tno'
     fi
@@ -119,7 +110,7 @@ classify() {
 rows=""
 for d in "$root"/* "$root"/.[!.]* "$root"/..?*; do
   [[ -L "$d" || -d "$d" ]] || continue
-  # shellcheck disable=SC2310  # pure predicates; both branches are handled
+  # shellcheck disable=SC2310  # false-positive: the return value is the answer, so set -e must not act on it
   is_registered "$(phys "$d")" && continue
   rows+="$d"$'\t'"$(classify "$d")"$'\n'
 done

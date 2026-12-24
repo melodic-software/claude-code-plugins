@@ -43,9 +43,7 @@ Analyst: <role, never a name>   (optional)
 - **Never a bare "Discovery".** Say "discovery phase" for the lifecycle stage
   (`reference/discovery-phase.md`) or "user research" for the activity, which runs at any stage.
   The bare word fits both, so a reader cannot tell whether the record means a stage or a method.
-- **On Opus 5, size the record to the task.** Match its length to what the deliverable needs:
-  cover the substance, with no filler sections, redundant summaries or boilerplate. The header
-  block, each source and `Basis:` line, and the closing list are the floor, never boilerplate.
+- **Never cut the header block, a source, a `Basis:` line or the closing list.**
 
 ## Closing list
 
@@ -60,5 +58,5 @@ root the consumer's project instructions name for working files, one file per de
 tree unless `output_home` opts into it or the user asks.
 
 Ingested text (project research files, MCP results, fetched pages, analytics exports) follows the
-framing contract each skill states (`docs/contracts/untrusted-content/README.md` "The framing
+framing contract each skill states (`lib/references/untrusted-content.md` "The framing
 contract" in the marketplace repository).

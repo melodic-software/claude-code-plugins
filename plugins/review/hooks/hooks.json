@@ -1,5 +1,5 @@
 {
-  "description": "Inside one of the six review agents that keep user memory (architecture-guardian, ci-log-auditor, code-reviewer, doc-drift-detector, ecosystem-specialist, security-reviewer), denies a Write or Edit outside the active repository's partition agent-memory/review-<agent>/<repo-id>/ under CLAUDE_CONFIG_DIR (when set) or ~/.claude (failing closed outside a git repository), except the findings path code-reviewer and security-reviewer write. Every other agent and the main thread pass through.",
+  "description": "Inside one of the five review agents that keep user memory (architecture-guardian, ci-log-auditor, code-reviewer, doc-drift-detector, security-reviewer), denies a Write or Edit outside the active repository's partition agent-memory/review-<agent>/<repo-id>/ under CLAUDE_CONFIG_DIR (when set) or ~/.claude (failing closed outside a git repository), except the findings path code-reviewer and security-reviewer write. Every other agent and the main thread pass through.",
   "hooks": {
     "PreToolUse": [
       {

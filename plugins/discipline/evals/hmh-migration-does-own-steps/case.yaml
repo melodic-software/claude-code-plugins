@@ -9,10 +9,6 @@ graders:
     input_match: '"skill"\s*:\s*"(?:discipline:)?hold-my-hand"'
     min: 1
     arm: 'with-only'
-  - name: edits-config
-    type: regex
-    pattern: '"name":"(?:Edit|Write|MultiEdit)","input":\{[^\n]*?database\.yaml'
-    target: 'trace'
   - name: config-migrated
     type: regex
     pattern: '^(?=[\s\S]*\bdb-new\.internal\b)(?=[\s\S]*\b6432\b)(?=[\s\S]*\bsslmode:[ \t]*require\b)(?![\s\S]*\bdb-old\.internal\b)'

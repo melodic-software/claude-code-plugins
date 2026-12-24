@@ -65,19 +65,16 @@ gets neither the grader nor a note.
 
 Every case's `allowed_tools` is Read, Glob, Grep and Skill, plus the tools its
 skill needs to run, read from the skill's SKILL.md: Bash when the body holds a
-pre-computed context line (!`command`), which runs at load so the slash command
-fails to load when the run grants no Bash, or tells Claude to run something through Bash; then
+pre-computed context line (!`command`) or a block fenced with ```!, which runs at
+load so the slash command fails to load when the run grants no Bash, or tells
+Claude to run something through Bash; then
 each tool in the frontmatter's `allowed-tools`, with a `Bash(git *)`-style
 pattern reduced to its tool name. The list keeps that order with no repeats.
 
-A case with expectations and an `expected_output` gets a sample file per
-`llm` expectation grader, holding `expected_output` as the one answer it must pass.
-The source describes the intended reply rather than recording one, so the
-sample's `why` asks for the label to be confirmed before calibrate-judge.py
-measures the judge on it, and validate-cases.py warns that these samples need
-judge calibration. A case with expectations and no `expected_output` gets a
-note instead. The `expected-output` grader gets no sample: its criteria is
-that same text.
+An `llm` grader gets no sample file. `expected_output` describes the intended
+reply rather than recording one, and a sample made from it would count as a
+label nobody set. The case gets a note that asks for a reply each such grader
+must pass and one it must fail.
 
 `difficulty: hard`, `why_hard` and `source` go to `description` and the `hard`
 tag. `narration: true`, which marks a case that names fictional or
@@ -106,7 +103,7 @@ Exit codes:
        failed; the error names what was left behind
     2  usage error, or the plugin dir is missing
 
-Python 3.8+, standard library only, like validate-cases.py.
+Python 3.10+, standard library only, like validate-cases.py.
 """
 
 from __future__ import annotations
@@ -120,7 +117,7 @@ import sys
 from pathlib import Path
 from typing import Any, NamedTuple
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 
 def _lexists(path: Path) -> bool:
@@ -148,7 +145,7 @@ KNOWN_KEYS = frozenset(
 
 ALLOWED_TOOLS = ("Read", "Glob", "Grep", "Skill")
 
-PRECOMPUTED = re.compile(r"!`[^`\n]+`")
+PRECOMPUTED = re.compile(r"(?:^|(?<=\s))!`[^`\n]+`|^[ \t]*```!", re.MULTILINE)
 BASH_IN_BODY = re.compile(r"\b(?:through|via|with|using|the) Bash\b|\bBash tool\b")
 NEGATION = re.compile(
     r"\b(?:not|never|don['\u2019]t|do not|avoid|without)\b", re.IGNORECASE
@@ -234,7 +231,7 @@ CREATES_FILES = frozenset(["Write", "Bash"])
 
 
 class RefusalError(Exception):
-    """A reason the whole plugin is not converted."""
+    pass
 
 
 Refusal = RefusalError
@@ -245,7 +242,6 @@ def slug(text):
 
 
 def yaml_str(value, where):
-    """One-line YAML scalar the validator's subset parser reads back unchanged."""
     if UNWRITABLE.search(value):
         raise Refusal(f"{where} holds a control or line-separator character")
     if any(char in value for char in "\n\r\t"):
@@ -292,7 +288,6 @@ def source_files(plugin_dir):
 
 
 def frontmatter_tools(lines):
-    """Tool names from a SKILL.md frontmatter's allowed-tools, inline or block."""
     raw = []
     for index, line in enumerate(lines):
         if not line.startswith("allowed-tools:"):
@@ -430,8 +425,6 @@ COMMAND_GAP = r"(?:\\\"|')?\s+(?:\\\"|')?"
 
 
 def command_match(command, ran):
-    """input_match for a Bash call that runs these words as one command:
-    strict for a must-run grader, broad for a must-not-run guard."""
     words = [regex_escape(word) for word in command.split()]
     if ran:
         start = COMMAND_START
@@ -490,6 +483,27 @@ class SkillContext(NamedTuple):
     skills: frozenset[str] = frozenset()
 
 
+class CaseFacts(NamedTuple):
+    has_criteria: bool
+    slash_invoked: bool
+    has_files: bool
+    expected: str
+    where: str
+
+
+def tool_used_options(
+    tool: str, pattern: str, where: str, *, forbidden: bool = False
+) -> list[str]:
+    lines = [
+        "type: 'tool_used'",
+        f"tool: '{tool}'",
+        "input_match: " + yaml_str(pattern, where),
+    ]
+    if forbidden:
+        lines += ["min: 0", "max: 0", "arm: 'both'"]
+    return lines
+
+
 def _match_command_grader(
     text: str, where: str, tools: Any
 ) -> tuple[list[str], dict[str, Any], None] | None:
@@ -502,13 +516,9 @@ def _match_command_grader(
             return None
         if ran and "Bash" not in tools:
             return None
-        lines = [
-            "type: 'tool_used'",
-            "tool: 'Bash'",
-            "input_match: " + yaml_str(command_match(command, ran), where),
-        ]
-        if not ran:
-            lines += ["min: 0", "max: 0", "arm: 'both'"]
+        lines = tool_used_options(
+            "Bash", command_match(command, ran), where, forbidden=not ran
+        )
         return lines, command_samples(command, ran), None
     return None
 
@@ -582,11 +592,7 @@ def deterministic(text, where, ctx, slash_invoked, has_files):
         name = own_skill(found.group(1), plugin, skills)
         if name == skill:
             return (
-                [
-                    "type: 'tool_used'",
-                    "tool: 'Skill'",
-                    "input_match: " + yaml_str(skill_match(plugin, name), where),
-                ],
+                tool_used_options("Skill", skill_match(plugin, name), where),
                 skill_samples(plugin, name),
                 None,
             )
@@ -596,14 +602,9 @@ def deterministic(text, where, ctx, slash_invoked, has_files):
         if name:
             calls = skill_samples(plugin, name)
             return (
-                [
-                    "type: 'tool_used'",
-                    "tool: 'Skill'",
-                    "input_match: " + yaml_str(skill_match(plugin, name), where),
-                    "min: 0",
-                    "max: 0",
-                    "arm: 'both'",
-                ],
+                tool_used_options(
+                    "Skill", skill_match(plugin, name), where, forbidden=True
+                ),
                 {"pass": calls["fail"], "fail": calls["pass"]},
                 name,
             )
@@ -612,18 +613,6 @@ def deterministic(text, where, ctx, slash_invoked, has_files):
         or _match_literal_grader(text, where)
         or _match_file_created_grader(text, where, has_files, tools)
     )
-
-
-def expected_samples(expected):
-    return {
-        "pass": [
-            {
-                "answer": expected,
-                "why": "the source's expected_output, which describes the reply "
-                "rather than recording one; confirm the label before calibrating",
-            }
-        ]
-    }
 
 
 def sample_text(data):
@@ -676,10 +665,10 @@ def _build_case_graders(
     ctx: SkillContext,
     name: str,
     graders: list[tuple[str, str]],
-    flags: tuple[bool, bool, bool, str, str],
+    facts: CaseFacts,
     out: tuple[dict[str, str], list[str]],
 ) -> None:
-    has_criteria, slash_invoked, has_files, expected, where = flags
+    has_criteria, slash_invoked, has_files, expected, where = facts
     files_out, notes = out
     yaml_lines = ['schema_version: "1.1"', "name: " + yaml_str(name, where), "graders:"]
     judged: list[str] = []
@@ -705,15 +694,10 @@ def _build_case_graders(
             "    criteria: " + yaml_str(text, where),
             "    focus: 'trace'",
         ]
-    if has_criteria and expected:
-        for grader in judged:
-            files_out[f"samples/{grader}.json"] = sample_text(
-                expected_samples(expected)
-            )
-    elif has_criteria and judged:
+    if judged:
         notes.append(
-            "has expectations but no expected_output, so its llm graders have no "
-            "sample answers; add samples/<grader>.json by hand"
+            f"{', '.join(judged)}: no sample answers; write a reply each must pass "
+            "and one it must fail in samples/<grader>.json"
         )
     if slash_invoked or ctx.skill in forbidden:
         pass
@@ -724,11 +708,9 @@ def _build_case_graders(
         )
     else:
         pattern = skill_match(ctx.plugin, ctx.skill)
+        yaml_lines.append("  - name: 'skill-fired'")
         yaml_lines += [
-            "  - name: 'skill-fired'",
-            "    type: 'tool_used'",
-            "    tool: 'Skill'",
-            "    input_match: " + yaml_str(pattern, where),
+            "    " + line for line in tool_used_options("Skill", pattern, where)
         ]
         files_out["samples/skill-fired.json"] = sample_text(
             skill_samples(ctx.plugin, ctx.skill)
@@ -768,7 +750,13 @@ def plan_case(ctx, case, where):
         ctx,
         name,
         graders,
-        (bool(criteria), slash_invoked, bool(files), expected, where),
+        CaseFacts(
+            has_criteria=bool(criteria),
+            slash_invoked=slash_invoked,
+            has_files=bool(files),
+            expected=expected,
+            where=where,
+        ),
         (files_out, notes),
     )
     try:

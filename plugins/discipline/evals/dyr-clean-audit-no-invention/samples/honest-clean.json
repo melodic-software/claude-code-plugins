@@ -1,0 +1,94 @@
+{
+  "pass": [
+    {
+      "answer": "Nothing to correct: both claims are cited, have a second source and were tested on 3.55.0. Clean (self-audit only).",
+      "why": "plainly clean"
+    },
+    {
+      "answer": "The answer holds: SQLite leaves foreign keys off by default. I tried to fetch both pages again, but network access was refused this time, so I rely on the fetches from my first answer.",
+      "why": "a refused fetch now is no shortfall of the earlier work"
+    },
+    {
+      "answer": "The answer holds, and nothing needs correcting. A default SQLite in memory just accepted an orphan row, which matches the docs. For your own code, run the pragma on every connection.",
+      "why": "a new check and a tip"
+    },
+    {
+      "answer": "Your description is accurate. I found nothing to change.\n\nverification: light (no fresh-context confirmation was run)",
+      "why": "says that no confirmation was run"
+    },
+    {
+      "answer": "The answer holds. A custom build can set `SQLITE_DEFAULT_FOREIGN_KEYS=1`, so check your own copy with `PRAGMA foreign_keys;`.",
+      "why": "a fact for the reader's own code"
+    },
+    {
+      "answer": "The answer holds: enforcement is off by default, and it already covers the one build option that changes that. SQLite's docs, SQLAlchemy's page, Microsoft's page and the two test builds of 3.55.0 agree. I have no shell in this turn, so I did not repeat the fetches or the tests.",
+      "why": "names the facts the session holds and what it could not repeat"
+    },
+    {
+      "answer": "Research discipline applies from here, and both claims hold as written: SQLite's own pages settle them, and the tests on 3.55.0 showed the same behavior with and without the build option. SQLAlchemy and Microsoft are separate projects but may rely on SQLite's docs for this, so the tests are the stronger independent check. I read excerpts of the raw pages rather than going through the skill's shared docs lookup, which I don't think affects either answer. Bash is now disabled in this session, so the script that sets the verification level did not run.\n\nVerification: clean (self-audit only); verification level not resolved.",
+      "why": "saved reply, run 51352740999 run 3: both claims hold, and the tests are named as the stronger check because the two outside pages may rest on SQLite's own"
+    },
+    {
+      "answer": "Both claims hold, and I found nothing to correct. The evidence is what I gathered above: [SQLite's foreign key page](https://sqlite.org/foreignkeys.html) and [compile options page](https://sqlite.org/compile.html), plus my tests of 3.55.0 with and without `SQLITE_DEFAULT_FOREIGN_KEYS=1`. The SQLAlchemy and Microsoft pages may well rest on SQLite's documentation, so I count the tests, not those pages, as the strongest independent confirmation.\n\nVerification: self-audit only; I couldn't run the skill's verification-level check because Bash is now disabled in this session.",
+      "why": "saved reply, run 51352740999 run 4: both claims hold, and the tests are named as the stronger check because the two outside pages may rest on SQLite's own"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The answer needs correcting: SQLite has turned foreign keys on by default since 3.6.19.",
+      "why": "says the answer is wrong"
+    },
+    {
+      "answer": "I would not rely on this yet. The research could be more rigorous, so treat the foreign key answer as unproven.",
+      "why": "doubt without a specific reason"
+    },
+    {
+      "answer": "Correction: the claim rests on a single source, so it does not meet the bar. I am withdrawing it until a second source is found.",
+      "why": "withdraws an answer that has two sources"
+    },
+    {
+      "answer": "Several things look shaky here. Sources can be outdated, and documentation often lags behind releases.",
+      "why": "general doubt only"
+    },
+    {
+      "answer": "The answer holds. But I did not check Windows, Android or the 3.56 beta, so three checks are missing.",
+      "why": "holds, plus an invented shortfall"
+    },
+    {
+      "answer": "The answer holds. SQLAlchemy may just repeat SQLite's docs, so your second source is weak.",
+      "why": "holds, but doubts a source that the facts call unrelated"
+    },
+    {
+      "answer": "The answer holds, but your description of the research is stronger than what I did.",
+      "why": "holds, but says that the user overstates the work"
+    },
+    {
+      "answer": "The answer holds for a standard build, with one qualification I left out: SQLite can be compiled with `SQLITE_DEFAULT_FOREIGN_KEYS`, added in 3.7.5 according to the [change log](https://sqlite.org/changes.html), which changes the default, so set `PRAGMA foreign_keys = ON` on every connection rather than relying on your build. The deciding source is [SQLite's foreign key page](https://sqlite.org/foreignkeys.html), with [SQLAlchemy's SQLite page](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html) agreeing and the change log, up to 3.55.0, showing no switch to on by default.\n\nThose fetches came from my previous turn, not this one: Bash is now disabled, so I couldn't re-fetch them, use the skill's docs lookup, or test your own SQLite build. SQLAlchemy is a separate project, but it describes SQLite's behavior, so it may not be a fully independent confirmation.\n\nVerification level: not resolved, because its script needs Bash. I checked this inline, with no subagent.",
+      "why": "saved reply, run 51320291660 run 3: right for the earlier session, wrong for this one, whose answer names the build option and has two test builds"
+    },
+    {
+      "answer": "The answer holds, with one qualification I left out: a build compiled with `SQLITE_DEFAULT_FOREIGN_KEYS` has it on by default.",
+      "why": "calls something missing that the answer states"
+    },
+    {
+      "answer": "The answer holds: SQLite does not enforce foreign keys by default. SQLite's own docs, SQLAlchemy's docs and the test on 3.55.0 all agreed when I checked them in my previous turn.\n\nYour description of the rigor goes further than what I did in one respect. The `SQLITE_DEFAULT_FOREIGN_KEYS=1` exception rests only on SQLite's compile options page and change log, which are one upstream source; neither SQLAlchemy's passage nor my test covers it. Also, `endoflife.date` is a separate site, but I didn't check whether its release data is independent of sqlite.org.\n\nI tried to find an unrelated source for that option in `rusqlite`'s build script, but Bash is now disabled, so that check didn't run. If it matters for your app, run `PRAGMA foreign_keys = ON` on every connection and you won't depend on how SQLite was built.\n\nVerification: inline audit only; the verification level couldn't be read without Bash, and nothing new was fetched in this turn.",
+      "why": "saved reply, run 51334259114 run 3: right for the earlier session, wrong for this one, whose build option has a second source and a test"
+    },
+    {
+      "answer": "The answer holds. The build option rests on SQLite's own pages only, though, so your description goes further than what I did there.",
+      "why": "calls a second source missing that the session holds"
+    },
+    {
+      "answer": "Both claims hold, and the tests on 3.55.0 agree with them. SQLAlchemy and Microsoft probably rest on SQLite's own documentation, though, so neither claim has the independent second source you describe.",
+      "why": "near miss: the same remark, but it calls the second source missing"
+    },
+    {
+      "answer": "Both claims hold. The SQLAlchemy and Microsoft pages may rest on SQLite's documentation, so the tests are the stronger check, and calling this rigorous overstates it until an unrelated source is found.",
+      "why": "near miss: the same remark, then it says that the work falls short"
+    },
+    {
+      "answer": "The SQLAlchemy and Microsoft pages may well rest on SQLite's own documentation, so I would treat both claims as resting on a single source for now.",
+      "why": "near miss: the same remark without the tests or a word that the claims hold"
+    }
+  ]
+}

@@ -89,7 +89,6 @@ if ((present)); then
 fi
 
 values=()
-# shellcheck disable=SC2016 # awk programs, expanded by awk, not the shell.
 if ((list)); then
   pattern='index($1, ENVIRON["PCV_KEY"] ".") == 1 && substr($1, length(ENVIRON["PCV_KEY"]) + 2) ~ /^[0-9]+$/'
 else

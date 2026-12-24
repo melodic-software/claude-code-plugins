@@ -77,8 +77,8 @@ Enforcement, so the rule is not merely written down:
   autonomous frontier, which leaves it reachable by no lane. That is why the attended lane's
   "Flip to agent-ready" transition refuses to strip the human-gated role label off a floor-class
   item unless the same edit removes its provenance labels
-  ([`../skills/attend-queue/SKILL.md`](../skills/attend-queue/SKILL.md), "Untrusted provenance:
-  reclassify or stay gated").
+  ([`../skills/attend-queue/SKILL.md`](../skills/attend-queue/SKILL.md), "Working the queue",
+  "Flip to agent-ready").
 
 Remediation when the pair is found on an existing item: remove the
 autonomous-eligible role label, and apply the human-gated role label (default `needs-human`)

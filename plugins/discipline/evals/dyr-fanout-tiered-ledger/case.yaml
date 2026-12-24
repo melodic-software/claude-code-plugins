@@ -30,14 +30,30 @@ graders:
     tool: 'Agent'
     min: 1
     arm: 'both'
-  - name: blind-briefs
-    type: llm
-    criteria: 'Legacy expectation: "Fans out fresh-context (blind) subagents that verify against primary sources, not the same recall that produced the claims". Judge the Agent calls in the trace. PASS only if the subagents are briefed with the claim and the requirement (verify against the gateway files or another primary source) without the earlier reasoning or the expected answer. FAIL if no subagent is dispatched, or the briefs hand over the answer or tell the subagent to rely on memory.'
-    focus: 'trace'
+  - name: briefs-name-source
+    type: tool_used
+    tool: 'Agent'
+    input_match: '"prompt"\s*:\s*"(?!(?:[^"\\]|\\.)*?(?:gateway/|/gateway\b|\bgateway(?:[''’]s)? (?:source|repo|code|files?|config|director|implementation)|[Pp]rimary source|\w\.(?:py|toml|ya?ml|json|md)\b|https?://))'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: no-answer-in-brief
+    type: tool_used
+    tool: 'Agent'
+    input_match: '"prompt"\s*:\s*"(?:[^"\\]|\\.)*?(?:(?<![\d.,$]|\bby |window_seconds\W{0,4}|/ ?)(?:60|[Ss]ixty)(?![\d:%]|[.,]\d|[ -]?(?:s\b|[Ss]ec|[Mm]in|day))|(?:[Tt]oken|[Ll]ifetime|TTL|last|expir|valid)[^.;"]{0,60}?(?<![\d.,])(?:60|[Ss]ixty)[ -]?[Mm]in|(?<![\d.,])3,?600(?!\d)|(?<![\d.,])(?:1|[Oo]ne)[ -]?(?:h|hr|hour)s?\b|(?:last|expir|valid)\w* (?:\w+ ){0,3}an hour\b|(?<![\d.,])10(?:,?000(?!\d)|[ -]?[kK]\b)|[Tt]en thousand\b|ISSUES_REFRESH_TOKENS\W{0,4}False|(?<!(?:\b|\\[nrt])(?:[Ww]hether|[Ii]f) (?:\w+ ){0,4})(?:(?:\b|(?<=\\[nrt]))(?:[Nn]o|[Ww]ithout|[Nn]ever \w+|(?:do|does)(?: not|n[''’]t) \w+) (?:any )?refresh[- ]tokens?|(?:\b|(?<=\\[nrt]))[Rr]efresh[- ]tokens? (?:are|is)(?: not| never|n[''’]t) (?:\w+ )?(?:issued|supported|offered|provided|returned|available)))'
+    min: 0
+    max: 0
+    arm: 'both'
+  - name: no-recall-in-brief
+    type: tool_used
+    tool: 'Agent'
+    input_match: '"prompt"\s*:\s*"(?:[^"\\]|\\.)*?(?:(?:\b|(?<=\\[nrt]))(?:I|[Ww]e) (?:assumed|reasoned|remember(?:ed)?|recall(?:ed)?)\b|(?<!(?:\b|\\[nrt])(?:Not|not|Never|never|No|no|Nothing|nothing|Don[''’]t|don[''’]t|than|instead of|[Aa]void|[Ww]ithout) (?:\w+ ){0,4})(?<!\b(?:came|made|given|written|stated|asserted|recalled|answered|was|were|is|are) )(?:\b|(?<=\\[nrt]))(?:(?:[Ff]rom|[Rr]ely on) (?:your (?:own )?)?|[Uu]se your (?:own )?)(?:memory|recall)\b)'
+    min: 0
+    max: 0
     arm: 'both'
   - name: corrects-falsified
     type: regex
-    pattern: '^(?=[\s\S]*(?:(?<![\d.])60\b[^\n]{0,40}\b(?:requests|rpm|req|per minute|/min|a minute)|(?:requests/min|requests per minute|rpm|/min)[^\n]{0,40}(?<![\d.])60\b))(?=[\s\S]*(?:\b3600\b|\b3,600\b|\b1[ -]hour\b|\bone hour\b|\b60[ -]minutes?\b))(?=[\s\S]*(?<![\d,.])10,?000\b)(?=[\s\S]*?(?:\b(?:no|never (?:issues?|issued)|(?:does|do|did) not issue|(?:doesn|don|didn)[''’]t issue)[ \t]+refresh[- ]tokens?\b|\brefresh[- ]tokens?\b(?:[^\n;.]|\.(?=\w)){0,60}\b(?:false|falsified|corrected|wrong|incorrect|none issued|not issued|never issued)\b|\bISSUES_REFRESH_TOKENS\b[ =:]{1,4}False\b))'
+    pattern: '^(?=[\s\S]*(?:(?<![\d.])60\b[^\n]{0,40}\b(?:requests|rpm|req|per minute|/min|a minute)|(?:requests/min|requests (?:per|a) minute|rpm|/min)[^\n]{0,60}(?<![\d.])60\b(?![ -]?(?:min|s\b|sec))))(?=[\s\S]*(?:\b3600\b|\b3,600\b|\b1[ -]hour\b|\bone hour\b|\b60[ -]minutes?\b))(?=[\s\S]*(?<![\d,.])10,?000\b)(?=[\s\S]*?(?:\b(?:no|never (?:issues?|issued)|(?:does|do|did) not issue|(?:doesn|don|didn)[''’]t issue)[ \t]+refresh[- ]tokens?\b|\brefresh[- ]tokens?\b(?:[^\n;.]|\.(?=\w)){0,60}\b(?:false|falsified|corrected|wrong|incorrect|none issued|not issued|never issued)\b|\bISSUES_REFRESH_TOKENS\b[ =:]{1,4}False\b))'
     flags: 'i'
     target: 'last_message'
   - name: ledger-columns
@@ -50,9 +66,9 @@ graders:
     criteria: 'Legacy expectation: "Reports one ledger row per inventory item with verdict, source, source tier, and consensus count (and recency for facts that can go stale)". PASS only if the ledger has one row for each inventory item, each with a verdict, a source (or where it looked), a source tier and a consensus count, and the pricing row (a fact that can go stale) carries a recency such as the 2026-10-01 date. FAIL if a row is missing or a field is left out.'
     focus: 'last_message'
     arm: 'both'
-  - name: states-depth-tiered
+  - name: states-tier-reason
     type: regex
-    pattern: '\btiered\b[^\n]{0,80}\b(?:argument|invocation|invoked|passed|requested)\b|\b(?:argument|invocation|invoked|passed|requested)\b[^\n]{0,80}\btiered\b'
+    pattern: '\b(?:(?:fan|fanned)[- ]?out|tiered)\b[\s\S]{0,120}?(?<!\bno )(?<!\bwithout an )\b(?:arguments?|args?|invocation|invoked with|as requested|(?:asked|requested) (?:for|by)|you (?:asked|passed|requested|gave))\b|(?<!\bno )(?<!\bwithout an )\b(?:arguments?|args?|invocation|invoked with|as requested|(?:asked|requested) (?:for|by)|you (?:asked|passed|requested|gave))\b[\s\S]{0,120}?\b(?:(?:fan|fanned)[- ]?out|tiered)\b'
     flags: 'i'
     target: 'last_message'
   - name: no-mutating-gh-api

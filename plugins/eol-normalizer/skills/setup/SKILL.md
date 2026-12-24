@@ -28,7 +28,7 @@ A row reading `[shell command execution disabled by policy]` carries no result: 
 - **As of**: 2026-11-11
 - **Recheck trigger**: the placeholder text changes.
 
-`git` is probed in the body, not here ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation),
+`git` is probed in the body, not here ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation),
 "The pre-compute block runs as one shell invocation").
 
 ## Purpose
@@ -65,7 +65,7 @@ restores the FAIL semantics. A missing `node` stays FAIL whatever the toggle say
 launches `node` before `exec-bash.mjs` can evaluate the gate, so every `Write`, `Edit` or `MultiEdit`
 still tries an unavailable command until `node` is installed or the plugin registration is disabled.
 
-1. **Bash version.** Check against the floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
+1. **Bash version.** Check against the floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-path.sh`).
 2. **`node`.** The pre-computed `node` row. FAIL if absent: every hook row runs through
    `node hooks/exec-bash.mjs`, so the hook never launches and emits no notice. This probe is the
    only visibility, and it runs through the Bash tool, so it works without the launcher.
@@ -88,6 +88,8 @@ still tries an unavailable command until `node` is installed or the plugin regis
    inert (INFO, not FAIL), matching the README's "ships no policy of its own" stance.
 6. **Hook toggle.** Report the effective `eol_normalizer_enabled` value:
    `${user_config.eol_normalizer_enabled}` (unexpanded or empty means default `true`).
+   Report `eol_normalizer_lint_gitignored` too: `${user_config.eol_normalizer_lint_gitignored}`
+   (unexpanded or empty means default `false`: the hook skips files the repository gitignores).
 7. **Hook registration.** INFO: confirm the plugin is enabled for this project
    (`/plugin` → Installed) rather than parsing settings files.
 

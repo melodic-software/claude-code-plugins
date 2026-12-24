@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Exit: 0 done; 1 refused (nothing recorded); 2 usage or environment.
-# allowed() is a predicate: set -e need not reach inside it.
-# shellcheck disable=SC2310
+# shellcheck disable=SC2310 # false-positive: the return value is the answer, so set -e must not act on it
 set -euo pipefail
+shopt -s inherit_errexit
 
 die() {
   printf 'feedback-thread: %s\n' "$2" >&2
@@ -127,6 +127,12 @@ cmd_sections() {
   jq '.body_sections // []' "$threads_file"
 }
 
+safe_text='def safe_text: (explode | all(. == 9 or . == 10 or (. >= 32 and . != 127
+    and (. < 128 or . > 159) and (. < 8203 or . > 8207) and (. < 8234 or . > 8238)
+    and (. < 8288 or . > 8297) and . != 65279)))
+  and (test("<!--|-->|gh[opsur]_[A-Za-z0-9]{20}|ghs_[0-9]+_|github_pat_") | not);
+'
+
 cmd_record_body() {
   (($# == 1)) || die 2 "usage: record-body <body-file>"
   jq -e '(.body_sections // []) | length > 0' "$threads_file" >/dev/null ||
@@ -136,7 +142,7 @@ cmd_record_body() {
   fi
   local real d
   real=$(scratch_file "$1")
-  d=$(jq -ec --slurpfile t "$threads_file" '
+  d=$(jq -ec --slurpfile t "$threads_file" "$safe_text"'
     ([$t[0].body_sections[].heading]) as $offered
     | select(type == "object" and keys == ["sections"])
     | .sections
@@ -144,14 +150,10 @@ cmd_record_body() {
     | select(all(.[]; type == "object" and keys == ["heading", "text"]
         and (.heading as $h | $offered | index($h) != null)
         and (.text | type == "string" and length > 0 and length <= 4000)
-        and (.text | explode | all(. == 9 or . == 10 or (. >= 32 and . != 127
-          and (. < 128 or . > 159) and (. < 8203 or . > 8207) and (. < 8234 or . > 8238)
-          and (. < 8288 or . > 8297) and . != 65279)))
-        and (.text | test("<!--|-->|gh[opsur]_[A-Za-z0-9]{20}|ghs_[0-9]+_|github_pat_") | not)))
+        and (.text | safe_text)))
     | select((map(.heading) | unique | length) == length)
     | {body_sections: map({heading, text})}' "$real") ||
     die 1 "the body file does not match the template: sections, 1-8 of them, each a heading sections lists once and text of 1-4000 characters with no control characters, HTML comments or tokens"
-  d=$(jq -c . <<<"$d")
   (($(size_with "$d") <= replies_cap)) ||
     die 1 "the body sections would pass the replies' $replies_cap-byte cap; nothing is recorded"
   printf '%s\n' "$d" >>"$log_file"
@@ -186,7 +188,7 @@ cmd_record() {
   real=$(scratch_file "$file")
 
   local d
-  d=$(jq -ec --arg id "$id" --argjson kinds "$kinds" '
+  d=$(jq -ec --arg id "$id" --argjson kinds "$kinds" "$safe_text"'
     def path_line: type == "string" and test("^[A-Za-z0-9_@+.-]+(/[A-Za-z0-9_@+.-]+)*:[1-9][0-9]{0,6}$")
       and (test("(^|/)\\.\\.?(/|:)") | not);
     select(type == "object")
@@ -195,10 +197,7 @@ cmd_record() {
     | select((.evidence // []) | type == "array" and length <= 10 and all(path_line))
     | select((.disposition | IN("VALID", "INCORRECT", "already-addressed") | not) or ((.evidence // []) | length > 0))
     | select(.note | type == "string" and length > 0 and length <= 2000)
-    | select(.note | explode | all(. == 9 or . == 10 or (. >= 32 and . != 127
-        and (. < 128 or . > 159) and (. < 8203 or . > 8207) and (. < 8234 or . > 8238)
-        and (. < 8288 or . > 8297) and . != 65279)))
-    | select(.note | test("<!--|-->|gh[opsur]_[A-Za-z0-9]{20}|ghs_[0-9]+_|github_pat_") | not)
+    | select(.note | safe_text)
     | select((.fix_sha // "") == "")
     | {thread: $id, disposition, evidence: (.evidence // []), fix_sha: (.fix_sha // ""), note}' "$real") ||
     die 1 "the disposition file does not match the template: disposition (VALID or already-addressed for a pr-verify note, answered for a comment), evidence path:line list (one or more for VALID, INCORRECT and already-addressed), an empty fix_sha, note of 1-2000 characters with no control characters, HTML comments or tokens"
@@ -227,7 +226,7 @@ cmd_record() {
   fi
 
   local note
-  note=$(append_reply "$(jq -c . <<<"$d")")
+  note=$(append_reply "$d")
   echo "recorded $disposition for $id; the reply job posts it after this run$note"
 }
 

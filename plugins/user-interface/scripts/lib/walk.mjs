@@ -5,9 +5,6 @@ const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", "out", "
 const PROJECT_FILE = /\.(?:cs|fs|vb)proj$/i;
 const MAX_ENTRIES = 20_000;
 
-/** The path of every regular file under root, hidden, dependency and build folders aside. `bin`
- * is one beside a .NET project file. Links are not followed. The walk stops after `limit` entries and
- * calls `onLimit` when any are left. */
 export function* walkFiles(root, { limit = MAX_ENTRIES, onLimit = () => {} } = {}) {
   const stack = [root];
   let seen = 0;

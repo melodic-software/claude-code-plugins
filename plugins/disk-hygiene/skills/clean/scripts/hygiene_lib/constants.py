@@ -1,33 +1,17 @@
-"""Shared constants, error type, and operator notes for the disk-hygiene engine."""
-
 from __future__ import annotations
 
 import re
 import sys
 from pathlib import Path
 
-_LIB_DIR = Path(__file__).resolve().parents[4] / "lib"
-if str(_LIB_DIR) not in sys.path:
+if str(_LIB_DIR := Path(__file__).resolve().parents[4] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
 
-import engine_grammar  # noqa: E402
-import policy_cascade  # noqa: E402
+import engine_grammar
+import policy_cascade
 
-MIN_PYTHON = (3, 11)
 SCHEMA_VERSION = 1
 ENGINE_ID = "disk-hygiene-python-1"
-OVERLAY_VERSIONS = (1, 2)
-RULE_MIN_AGE_BASES = ("mtime", "atime", "ctime")
-ELEVATION_VALUES = ("never", "uac-prompt")
-TEAM_POLICY_NAME = "disk-hygiene.yaml"
-PERSONAL_POLICY_NAME = "disk-hygiene.local.yaml"
-POLICY_FILE_OPTION = "policy_file"
-DEFAULT_CONVENTION_HOME = ("docs", "conventions")
-CONVENTION_HOME_MARKERS = (
-    "<!-- BEGIN GENERATED: convention-home -->",
-    "<!-- END GENERATED: convention-home -->",
-)
-CONVENTION_HOME_SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 MAX_SNAPSHOT_ENTRIES = 250_000
 SCAN_PROGRESS_INTERVAL = 25_000
 TEMP_ZONE_ENTRY_CAP = 100_000
@@ -161,7 +145,7 @@ INVENTORY_PARTIAL = re.compile(
 
 
 class HygieneError(Exception):
-    """Expected invalid input or a blocked safety precondition."""
+    pass
 
 
 QUIET_SCAN_NOTE = (

@@ -2,7 +2,7 @@
 
 The single home for where the `codebase-health` audit-dimension config lives and how its layers
 merge. The surface resolves through the layers of the marketplace's
-[config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/config-cascade/README.md#the-layers).
+[config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md#the-layers).
 `/codebase-health:audit` reads it; `/codebase-health:setup` checks it and writes
 the team file. Every layer is optional: with none, the audit infers its targets from the repository
 each run.

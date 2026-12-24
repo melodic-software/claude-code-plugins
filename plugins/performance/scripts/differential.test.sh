@@ -12,12 +12,19 @@ readonly DIFFERENTIAL
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 readonly WORK
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/base" "$WORK/cand"
 
 run_differential() { capture "$HARNESS_PYTHON" "$DIFFERENTIAL" "$@"; }
+
+compare() {
+  local subject="$1" config="$2"
+  shift 2
+  run_differential --baseline "$WORK/base/$subject" --candidate "$WORK/cand/$subject" \
+    --config "$WORK/$config" "$@"
+}
 
 cat >"$WORK/base/subject.py" <<'SUBJECT'
 import json
@@ -40,8 +47,7 @@ cat >"$WORK/config.json" <<'CONFIG'
 }
 CONFIG
 
-run_differential --baseline "$WORK/base/subject.py" --candidate "$WORK/cand/subject.py" \
-  --config "$WORK/config.json"
+compare subject.py config.json
 assert_eq "identical arms exit 0" "0" "$RUN_RC"
 assert_contains "parity is stated in full" "PARITY: byte-identical stdout and exit code" "$RUN_OUT"
 assert_contains "both matrix combinations ran" "matrix combinations  : 2" "$RUN_OUT"
@@ -58,14 +64,13 @@ import sys
 print("same stdout")
 print("a warning only the candidate emits", file=sys.stderr)
 NOISY
-cat >"$WORK/noisy-config.json" <<'NOISYCONFIG'
+cat >"$WORK/one-item-config.json" <<'ONEITEM'
 {
   "argv": ["{{python}}", "{{subject}}"],
   "corpus": ["only-one"]
 }
-NOISYCONFIG
-run_differential --baseline "$WORK/base/noisy.py" --candidate "$WORK/cand/noisy.py" \
-  --config "$WORK/noisy-config.json"
+ONEITEM
+compare noisy.py one-item-config.json
 assert_eq "a stderr-only difference still reports parity" "0" "$RUN_RC"
 assert_contains "the parity verdict is still stated" "PARITY:" "$RUN_OUT"
 assert_contains "the stderr gap is disclosed with a count" \
@@ -82,8 +87,7 @@ verdict = "ASK" if "rm -rf" in command else "ALLOW"
 print(f"{mode}:{verdict}")
 sys.exit(1 if verdict == "ASK" else 0)
 CHANGED
-run_differential --baseline "$WORK/base/subject.py" --candidate "$WORK/cand/subject.py" \
-  --config "$WORK/config.json"
+compare subject.py config.json
 assert_eq "a changed arm exits 1" "1" "$RUN_RC"
 assert_contains "the mismatch count is reported" "MISMATCHES: 2" "$RUN_OUT"
 assert_contains "the mismatch shows both verdicts" "DENY" "$RUN_OUT"
@@ -96,8 +100,7 @@ import sys
 sys.exit(3)
 DEAD
 cp "$WORK/base/dead.py" "$WORK/cand/dead.py"
-run_differential --baseline "$WORK/base/dead.py" --candidate "$WORK/cand/dead.py" \
-  --config "$WORK/config.json"
+compare dead.py config.json
 assert_eq "two identically-failing silent arms are refused" "2" "$RUN_RC"
 assert_contains "the refusal denies it is parity" "That is not parity" "$RUN_OUT"
 assert_contains "the refusal names the confident-wrong-verdict shape" "confident, wrong verdict" "$RUN_OUT"
@@ -107,14 +110,7 @@ cat >"$WORK/base/leaky.py" <<'LEAKY'
 print(__file__)
 LEAKY
 cp "$WORK/base/leaky.py" "$WORK/cand/leaky.py"
-cat >"$WORK/leaky-config.json" <<'LEAKYCONFIG'
-{
-  "argv": ["{{python}}", "{{subject}}"],
-  "corpus": ["only-one"]
-}
-LEAKYCONFIG
-run_differential --baseline "$WORK/base/leaky.py" --candidate "$WORK/cand/leaky.py" \
-  --config "$WORK/leaky-config.json"
+compare leaky.py one-item-config.json
 assert_eq "an arm disclosing its own path is refused" "2" "$RUN_RC"
 assert_contains "the disclosure is reported" "SELF-DISCLOSURE:" "$RUN_OUT"
 assert_contains "the refusal explains why byte-exactness is invalid here" \
@@ -128,8 +124,7 @@ assert_contains "the refusal names the empty comparison" "compare a file with it
 cat >"$WORK/empty-config.json" <<'EMPTY'
 {"argv": ["{{python}}", "{{subject}}"], "corpus": []}
 EMPTY
-run_differential --baseline "$WORK/base/subject.py" --candidate "$WORK/cand/subject.py" \
-  --config "$WORK/empty-config.json"
+compare subject.py empty-config.json
 assert_eq "an empty corpus is refused" "2" "$RUN_RC"
 
 run_differential --baseline "$WORK/base/does-not-exist.py" --candidate "$WORK/cand/subject.py" \
@@ -148,8 +143,7 @@ cat >"$WORK/harvest-config.json" <<'HARVEST'
   "harvest": {"helpers": ["run_guard"], "arg_index": 0}
 }
 HARVEST
-run_differential --baseline "$WORK/base/subject.py" --candidate "$WORK/cand/subject.py" \
-  --config "$WORK/harvest-config.json" --harvest-from "$WORK/suite.py"
+compare subject.py harvest-config.json --harvest-from "$WORK/suite.py"
 assert_eq "an empty harvest is refused" "2" "$RUN_RC"
 assert_contains "the refusal names the false coverage claim" "claim coverage" "$RUN_OUT"
 
@@ -169,10 +163,21 @@ cat >"$WORK/typed-config.json" <<'TYPEDCONFIG'
   "stdin_json": {"value": "{{corpus}}"}
 }
 TYPEDCONFIG
-run_differential --baseline "$WORK/base/typed.py" --candidate "$WORK/cand/typed.py" \
-  --config "$WORK/typed-config.json"
+compare typed.py typed-config.json
 assert_eq "numeric corpus items keep their JSON type" "0" "$RUN_RC"
 assert_contains "numeric corpus items report parity" "PARITY:" "$RUN_OUT"
+
+printf '{"argv": ["./no-such-command", "{{subject}}"], "corpus": ["x"]}\n' >"$WORK/absent-config.json"
+run_differential --baseline "$WORK/base/subject.py" --candidate "$WORK/cand/subject.py" \
+  --config "$WORK/absent-config.json"
+assert_eq "a command that cannot start is a harness failure" "2" "$RUN_RC"
+assert_contains "the refusal names the command" "'./no-such-command' could not be launched" "$RUN_OUT"
+
+printf '{"argv": ["sleep", "5", "{{subject}}"], "corpus": ["x"], "timeout": 0}\n' >"$WORK/slow-config.json"
+run_differential --baseline "$WORK/base/subject.py" --candidate "$WORK/cand/subject.py" \
+  --config "$WORK/slow-config.json"
+assert_eq "a timeout is a harness failure" "2" "$RUN_RC"
+assert_contains "the refusal says it timed out" "timed out" "$RUN_OUT"
 
 [[ "${FAILED:-0}" -eq 0 ]] || exit 1
 echo "OK: differential parity and refusals"

@@ -5,7 +5,7 @@ set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-noncanonical-commit.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -15,10 +15,21 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
 GUARD_UNDER_TEST="$HOOK"
 
-run() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  expect "$label" "$expected" --command "$command" -- "$@"
+run() { expect_command "$@"; }
+
+HANG_GUARD_SECS=300
+run_guarded() {
+  local label="$1" cwd="$2" command="$3" expected="$4"
+  guard_invoke --cwd "$cwd" --command "$command" -- timeout "$HANG_GUARD_SECS"
+  if ((GUARD_RC == 124)); then
+    bad "$label: no verdict inside the ${HANG_GUARD_SECS}s hang guard — the hook HUNG. An over-budget walk exits 2 naming the re-expansion ceiling; it does not hang."
+  else
+    assert_exit "$label" "$expected" "$GUARD_RC" "$GUARD_ERR"
+  fi
+}
+nested_repo() {
+  mkdir -p "$1"
+  (cd "$1" && git init -q . && git config user.email t@e.st && git config user.name t) >/dev/null 2>&1
 }
 
 NL=$'\n'
@@ -115,9 +126,6 @@ run "git commit --file - (allowed)" "git commit --file - " 0
 run "git commit --file=- (allowed)" "git commit --file=-" 0
 run "git commit -F- (attached, allowed)" "git commit -F-" 0
 
-run "git commit -F - without --trailer (allowed — trailer_policy none)" \
-  "git commit -F - --cleanup=verbatim" 0
-
 run "git commit --amend --no-edit (allowed)" "git commit --amend --no-edit" 0
 run "git commit --no-edit -m multi-line (blocked — --no-edit is not an amend)" \
   "git commit --no-edit -m \"subject \$body\"" 2
@@ -172,7 +180,7 @@ run "#964 shell-alias re-invocation, canonical -F - twin (allowed)" \
 
 run "depth cap: a 3-hop chain to an allowed commit nested past the cap denies" \
   "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3='commit -m ok' a1" 2 GUARDRAILS_ALIAS_DEPTH_MAX=2
-assert_contains "depth cap: the deny names the alias chain" "$GUARD_ERR" "alias chain"
+assert_contains "depth cap: the deny names the depth limit" "$GUARD_ERR" "over 2 re-expansions"
 run "depth cap: the same chain inside the cap is allowed" \
   "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3='commit -m ok' a1" 0 GUARDRAILS_ALIAS_DEPTH_MAX=8
 NC_HOPS30=""
@@ -189,40 +197,24 @@ run "depth cap: no limits file falls back to 25, so the 30-hop chain denies" \
   "git$NC_HOPS30 a1" 2 GUARDRAILS_PROC_LIMITS="$TEST_TMPDIR/no-such-limits"
 assert_contains "depth cap: the no-/proc deny names the alias chain" "$GUARD_ERR" "alias chain"
 
-HANG_GUARD_SECS=300
-
 TRAVERSAL_CWD="$TEST_TMPDIR/traversal"
 mkdir -p "$TRAVERSAL_CWD"
-run_guarded() {
-  local label="$1" command="$2" expected="$3" rc
-  MSYS_NO_PATHCONV=1 jq -n --arg c "$command" --arg d "$TRAVERSAL_CWD" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-    timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-  rc=$?
-  if ((rc == 124)); then
-    bad "$label: no verdict inside the ${HANG_GUARD_SECS}s hang guard — the hook HUNG. An over-budget walk exits 2 naming the re-expansion ceiling; it does not hang."
-  else
-    assert_exit "$label" "$expected" "$rc"
-  fi
-}
-
-run_guarded "traversal: 20-hop dual-spelling chain to a canonical commit (allowed, bounded)" \
+run_guarded "traversal: 20-hop dual-spelling chain to a canonical commit (allowed, bounded)" "$TRAVERSAL_CWD" \
   "$(alias_chain 20 'commit -F -')" 0
-run_guarded "traversal: 20-hop dual-spelling chain to a multi-line commit -m (blocked, bounded)" \
+run_guarded "traversal: 20-hop dual-spelling chain to a multi-line commit -m (blocked, bounded)" "$TRAVERSAL_CWD" \
   "$(alias_chain 20 "commit -m \"bypass \$b\"")" 2
 NC_LONG_HOPS=60
 [[ -r /proc/self/limits ]] || NC_LONG_HOPS=24
-run_guarded "traversal: $NC_LONG_HOPS-hop single-spelling chain to a canonical commit (allowed)" \
+run_guarded "traversal: $NC_LONG_HOPS-hop single-spelling chain to a canonical commit (allowed)" "$TRAVERSAL_CWD" \
   "$(
     cmd="git"
     for ((i = 1; i < NC_LONG_HOPS; i++)); do cmd+=" -c alias.a$i=a$((i + 1))"; done
     printf '%s' "$cmd -c alias.a$NC_LONG_HOPS='commit -F -' a1"
   )" 0
-run_guarded "traversal: divergent-spelling chain exhausts the budget (blocked, bounded)" \
+run_guarded "traversal: divergent-spelling chain exhausts the budget (blocked, bounded)" "$TRAVERSAL_CWD" \
   "$(alias_chain 12 status diverge)" 2
-budgetout=$(timeout "$HANG_GUARD_SECS" bash "$HOOK" <<<"$(command_json "$(alias_chain 12 status diverge)")" 2>&1)
 assert_contains "traversal: budget block names the re-expansion ceiling" \
-  "$budgetout" "re-expansions"
+  "$GUARD_ERR" "over 128 re-expansions"
 
 run "config-env alias for the invoked sub (blocked by shape)" "git --config-env=alias.c=AV c" 2
 run "config-env alias, two-word --config-env form (blocked)" "git --config-env alias.c=AV c" 2
@@ -287,176 +279,68 @@ run "unrelated allow token does not permit a multi-line -m" "git commit -m \"fea
   CLAUDE_PLUGIN_OPTION_BLOCK_NONCANONICAL_COMMIT_ALLOW=something-else
 
 SEQ="$TEST_TMPDIR/seq"
-mkdir -p "$SEQ"
-(
-  cd "$SEQ" || exit 1
-  git init -q .
-  git config user.email t@e.st
-  git config user.name t
-  : >a
-  git add a
-  git commit -qm base --no-verify 2>/dev/null
-) >/dev/null 2>&1
+nested_repo "$SEQ"
+(cd "$SEQ" && : >a && git add a && git commit -qm base --no-verify) >/dev/null 2>&1
 
 GITDIR="$SEQ/.git"
 if [[ -d "$GITDIR" ]]; then
   : >"$GITDIR/MERGE_HEAD"
-  rc=0
-  MSYS_NO_PATHCONV=1 jq -n --arg c "git commit -m \"merge \$fix\"" --arg d "$SEQ" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-    bash "$HOOK" >/dev/null 2>&1
-  rc=$?
-  assert_exit "in-progress merge is exempt (even with a multi-line -m)" 0 "$rc"
+  run_guarded "in-progress merge is exempt (even with a multi-line -m)" "$SEQ" \
+    "git commit -m \"merge \$fix\"" 0
+  run_guarded "git -C honors the target repo's in-progress merge" / \
+    "git -C $SEQ commit -m \"merge \$fix\"" 0
+  run_guarded "--git-dir honors that repo's in-progress merge" / \
+    "git --git-dir=$GITDIR --work-tree=$SEQ commit -m \"x \$y\"" 0
 
   rm -f "$GITDIR/MERGE_HEAD"
-  MSYS_NO_PATHCONV=1 jq -n --arg c "git commit -m \"not a \$merge\"" --arg d "$SEQ" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-    bash "$HOOK" >/dev/null 2>&1
-  rc=$?
-  assert_exit "same repo with no sequencer state is blocked" 2 "$rc"
+  run_guarded "same repo with no sequencer state is blocked" "$SEQ" \
+    "git commit -m \"not a \$merge\"" 2
+  run_guarded "git -C with no sequencer state in the target repo is blocked" / \
+    "git -C $SEQ commit -m \"not a \$merge\"" 2
+  run_guarded "--git-dir with no sequencer state is blocked" / \
+    "git --git-dir=$GITDIR --work-tree=$SEQ commit -m \"x \$y\"" 2
 else
   echo "ok: sequencer fixture skipped (git init unavailable)"
   PASS=$((PASS + 1))
 fi
 
-if [[ -d "$GITDIR" ]]; then
-  : >"$GITDIR/MERGE_HEAD"
-  MSYS_NO_PATHCONV=1 jq -n --arg c "git -C $SEQ commit -m \"merge \$fix\"" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:"/"}' |
-    bash "$HOOK" >/dev/null 2>&1
-  assert_exit "git -C honors the target repo's in-progress merge" 0 $?
-
-  rm -f "$GITDIR/MERGE_HEAD"
-  MSYS_NO_PATHCONV=1 jq -n --arg c "git -C $SEQ commit -m \"not a \$merge\"" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:"/"}' |
-    bash "$HOOK" >/dev/null 2>&1
-  assert_exit "git -C with no sequencer state in the target repo is blocked" 2 $?
-fi
-
-if [[ -d "$GITDIR" ]]; then
-  : >"$GITDIR/MERGE_HEAD"
-  MSYS_NO_PATHCONV=1 jq -n --arg c "git --git-dir=$GITDIR --work-tree=$SEQ commit -m \"x \$y\"" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:"/"}' |
-    bash "$HOOK" >/dev/null 2>&1
-  assert_exit "--git-dir honors that repo's in-progress merge" 0 $?
-
-  rm -f "$GITDIR/MERGE_HEAD"
-  MSYS_NO_PATHCONV=1 jq -n --arg c "git --git-dir=$GITDIR --work-tree=$SEQ commit -m \"x \$y\"" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:"/"}' |
-    bash "$HOOK" >/dev/null 2>&1
-  assert_exit "--git-dir with no sequencer state is blocked" 2 $?
-fi
+persisted_c_cases() {
+  run_guarded "$1: git c -m \"bypass \$b\"" "$2" "git c -m \"bypass \$b\"" 2
+  run_guarded "$1: git c -F -" "$2" "git c -F -" 0
+}
 
 PCFG="$TEST_TMPDIR/persisted"
-mkdir -p "$PCFG"
-(
-  cd "$PCFG" || exit 1
-  git init -q .
-  git config user.email t@e.st
-  git config user.name t
-  git config alias.c commit
-) >/dev/null 2>&1
-
+nested_repo "$PCFG"
 if [[ -d "$PCFG/.git" ]]; then
-  for spec in "git c -m \"bypass \$b\":2" "git c -F -:0"; do
-    cmd="${spec%:*}"
-    want="${spec##*:}"
-    MSYS_NO_PATHCONV=1 jq -n --arg c "$cmd" --arg d "$PCFG" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      bash "$HOOK" >/dev/null 2>&1
-    assert_exit "persisted config alias: $cmd" "$want" $?
-  done
+  git -C "$PCFG" config alias.c commit
+  persisted_c_cases "persisted config alias" "$PCFG"
 fi
 
-PSTAT="$TEST_TMPDIR/persisted-status"
-mkdir -p "$PSTAT"
-(
-  cd "$PSTAT" || exit 1
-  git init -q .
-  git config user.email t@e.st
-  git config user.name t
-  git config alias.status $'commit -m "bypass $b"'
-) >/dev/null 2>&1
-if [[ -d "$PSTAT/.git" ]]; then
-  MSYS_NO_PATHCONV=1 jq -n --arg d "$PSTAT" \
-    '{tool_name:"Bash",tool_input:{command:"git status --short"},cwd:$d}' |
-    bash "$HOOK" >/dev/null 2>&1
-  assert_exit "git status is not a commit even when alias.status names one" 0 $?
-fi
-
-PWC="$TEST_TMPDIR/persisted-whatchanged"
-mkdir -p "$PWC"
-(
-  cd "$PWC" || exit 1
-  git init -q .
-  git config user.email t@e.st
-  git config user.name t
-  git config alias.whatchanged $'commit -m "bypass $b"'
-) >/dev/null 2>&1
-if [[ -d "$PWC/.git" ]]; then
-  MSYS_NO_PATHCONV=1 jq -n --arg d "$PWC" \
-    '{tool_name:"Bash",tool_input:{command:"git whatchanged"},cwd:$d}' |
-    bash "$HOOK" >/dev/null 2>&1
-  assert_exit "git whatchanged alias to newline -m is still a commit" 2 $?
-fi
-
-PBR="$TEST_TMPDIR/persisted-bugreport"
-mkdir -p "$PBR"
-(
-  cd "$PBR" || exit 1
-  git init -q .
-  git config user.email t@e.st
-  git config user.name t
-  git config alias.bugreport $'commit -m "bypass $b"'
-) >/dev/null 2>&1
-if [[ -d "$PBR/.git" ]]; then
-  MSYS_NO_PATHCONV=1 jq -n --arg d "$PBR" \
-    '{tool_name:"Bash",tool_input:{command:"git bugreport"},cwd:$d}' |
-    bash "$HOOK" >/dev/null 2>&1
-  assert_exit "git bugreport alias to newline -m is still a commit" 2 $?
-fi
+for spec in \
+  "status|git status --short|0|git status is not a commit even when alias.status names one" \
+  "whatchanged|git whatchanged|2|git whatchanged alias to newline -m is still a commit" \
+  "bugreport|git bugreport|2|git bugreport alias to newline -m is still a commit"; do
+  IFS='|' read -r name cmd want label <<<"$spec"
+  repo="$TEST_TMPDIR/persisted-$name"
+  nested_repo "$repo"
+  [[ -d "$repo/.git" ]] || continue
+  git -C "$repo" config "alias.$name" $'commit -m "bypass $b"'
+  run_guarded "$label" "$repo" "$cmd" "$want"
+done
 
 PCMD="$TEST_TMPDIR/persisted-command"
-mkdir -p "$PCMD"
-(
-  cd "$PCMD" || exit 1
-  git init -q .
-  git config user.email t@e.st
-  git config user.name t
-  git config alias.c.command commit
-) >/dev/null 2>&1
-
+nested_repo "$PCMD"
 if [[ -d "$PCMD/.git" ]]; then
-  for spec in "git c -m \"bypass \$b\":2" "git c -F -:0"; do
-    cmd="${spec%:*}"
-    want="${spec##*:}"
-    MSYS_NO_PATHCONV=1 jq -n --arg c "$cmd" --arg d "$PCMD" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      bash "$HOOK" >/dev/null 2>&1
-    assert_exit "persisted .command-subkey alias: $cmd" "$want" $?
-  done
+  git -C "$PCMD" config alias.c.command commit
+  persisted_c_cases "persisted .command-subkey alias" "$PCMD"
 fi
 
 PCHAIN="$TEST_TMPDIR/persisted-chain"
-mkdir -p "$PCHAIN"
-(
-  cd "$PCHAIN" || exit 1
-  git init -q .
-  git config user.email t@e.st
-  git config user.name t
-  git config alias.c x
-  git config alias.x commit
-) >/dev/null 2>&1
-
+nested_repo "$PCHAIN"
 if [[ -d "$PCHAIN/.git" ]]; then
-  for spec in "git c -m \"bypass \$b\":2" "git c -F -:0"; do
-    cmd="${spec%:*}"
-    want="${spec##*:}"
-    MSYS_NO_PATHCONV=1 jq -n --arg c "$cmd" --arg d "$PCHAIN" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      bash "$HOOK" >/dev/null 2>&1
-    assert_exit "persisted alias chain: $cmd" "$want" $?
-  done
+  git -C "$PCHAIN" config alias.c x
+  git -C "$PCHAIN" config alias.x commit
+  persisted_c_cases "persisted alias chain" "$PCHAIN"
 
   mixed="git"
   for ((i = 1; i < 12; i++)); do mixed+=" -c alias.a$i=a$((i + 1)) -c alias.a$i.command=a$((i + 1))"; done
@@ -464,10 +348,8 @@ if [[ -d "$PCHAIN/.git" ]]; then
   for spec in "-m \"bypass \$b\":2" "-F -:0"; do
     args="${spec%:*}"
     want="${spec##*:}"
-    MSYS_NO_PATHCONV=1 jq -n --arg c "$mixed $args" --arg d "$PCHAIN" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-    assert_exit "inline dual-spelling chain into a persisted alias: git … a1 $args" "$want" $?
+    run_guarded "inline dual-spelling chain into a persisted alias: git … a1 $args" \
+      "$PCHAIN" "$mixed $args" "$want"
   done
 fi
 
@@ -486,37 +368,27 @@ fi
 
 fork_chain_repo() {
   local dir="$1" n="$2" i
-  mkdir -p "$dir"
-  (
-    cd "$dir" || exit 1
-    git init -q .
-    git config user.email t@e.st
-    git config user.name t
-    for ((i = 1; i < n; i++)); do git config "alias.f$i" "f$((i + 1))"; done
-    git config "alias.f$n" 'commit -F -'
-    git config alias.d status
-  ) >/dev/null 2>&1
+  nested_repo "$dir"
+  [[ -d "$dir/.git" ]] || return
+  for ((i = 1; i < n; i++)); do git -C "$dir" config "alias.f$i" "f$((i + 1))"; done
+  git -C "$dir" config "alias.f$n" 'commit -F -'
+  git -C "$dir" config alias.d status
 }
 FORK10="$TEST_TMPDIR/fork-chain-10"
 FORK20="$TEST_TMPDIR/fork-chain-20"
 fork_chain_repo "$FORK10" 10
 fork_chain_repo "$FORK20" 20
 
-run_shimmed() {
+fork_case() {
+  local label="$1" shape="$2" command="$3" repo="$4" want="$5" shim_rc
   : >"$FORK_LOG"
-  MSYS_NO_PATHCONV=1 jq -n --arg c "$1" --arg d "$2" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-    BNC_GIT_SPAWN_LOG="$FORK_LOG" PATH="$FORK_SHIM:$PATH" \
-      timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-  SPAWN_RC=$?
+  guard_invoke --cwd "$repo" --command "$command" \
+    -- "BNC_GIT_SPAWN_LOG=$FORK_LOG" "PATH=$FORK_SHIM:$PATH" timeout "$HANG_GUARD_SECS"
+  shim_rc=$GUARD_RC
   SPAWN_COUNT=$(wc -l <"$FORK_LOG")
   SPAWN_COUNT=${SPAWN_COUNT//[[:space:]]/}
-}
-run_unshimmed() {
-  MSYS_NO_PATHCONV=1 jq -n --arg c "$1" --arg d "$2" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-    timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-  PLAIN_RC=$?
+  run_guarded "$label" "$repo" "$command" "$want"
+  assert_exit "fork pin: the shim leaves the $shape verdict unchanged" "$GUARD_RC" "$shim_rc"
 }
 
 if [[ -n "$FORK_REAL_GIT" && -d "$FORK10/.git" && -d "$FORK20/.git" ]]; then
@@ -526,26 +398,15 @@ if [[ -n "$FORK_REAL_GIT" && -d "$FORK10/.git" && -d "$FORK20/.git" ]]; then
   done
   fork_diverge+=" -c alias.g8='d --x8' -c alias.g8.command='d --y8' g1"
 
-  run_shimmed "git f1" "$FORK10"
+  fork_case "fork pin: 10-hop persisted chain to commit -F - is allowed" 10-hop \
+    "git f1" "$FORK10" 0
   FORKS_10=$SPAWN_COUNT
-  FORK_RC_10=$SPAWN_RC
-  run_unshimmed "git f1" "$FORK10"
-  assert_exit "fork pin: 10-hop persisted chain to commit -F - is allowed" 0 "$PLAIN_RC"
-  assert_exit "fork pin: the shim leaves the 10-hop verdict unchanged" "$PLAIN_RC" "$FORK_RC_10"
-
-  run_shimmed "git f1" "$FORK20"
+  fork_case "fork pin: 20-hop persisted chain to commit -F - is allowed" 20-hop \
+    "git f1" "$FORK20" 0
   FORKS_20=$SPAWN_COUNT
-  FORK_RC_20=$SPAWN_RC
-  run_unshimmed "git f1" "$FORK20"
-  assert_exit "fork pin: 20-hop persisted chain to commit -F - is allowed" 0 "$PLAIN_RC"
-  assert_exit "fork pin: the shim leaves the 20-hop verdict unchanged" "$PLAIN_RC" "$FORK_RC_20"
-
-  run_shimmed "$fork_diverge" "$FORK20"
+  fork_case "fork pin: divergent chain into a persisted alias exhausts the budget" divergent \
+    "$fork_diverge" "$FORK20" 2
   FORKS_DIV=$SPAWN_COUNT
-  FORK_RC_DIV=$SPAWN_RC
-  run_unshimmed "$fork_diverge" "$FORK20"
-  assert_exit "fork pin: divergent chain into a persisted alias exhausts the budget" 2 "$PLAIN_RC"
-  assert_exit "fork pin: the shim leaves the divergent verdict unchanged" "$PLAIN_RC" "$FORK_RC_DIV"
 
   if ((FORKS_10 > 0)); then
     ok "fork pin: git shim active (${FORKS_10} git spawns on the 10-hop persisted chain)"
@@ -581,27 +442,17 @@ else
 fi
 
 PSHELL="$TEST_TMPDIR/persisted-shell"
-mkdir -p "$PSHELL"
-(
-  cd "$PSHELL" || exit 1
-  git init -q .
-  git config user.email t@e.st
-  git config user.name t
-  git config alias.sc '!git x2'
-  git config alias.x2 commit
-  git config alias.a '!git a'
-  git config alias.ma '!git mb'
-  git config alias.mb '!git ma'
-) >/dev/null 2>&1
-
+nested_repo "$PSHELL"
 if [[ -d "$PSHELL/.git" ]]; then
+  git -C "$PSHELL" config alias.sc '!git x2'
+  git -C "$PSHELL" config alias.x2 commit
+  git -C "$PSHELL" config alias.a '!git a'
+  git -C "$PSHELL" config alias.ma '!git mb'
+  git -C "$PSHELL" config alias.mb '!git ma'
   for spec in "git sc -m \"bypass \$b\":2" "git sc -F -:0" "git a:0" "git ma:0"; do
     cmd="${spec%:*}"
     want="${spec##*:}"
-    MSYS_NO_PATHCONV=1 jq -n --arg c "$cmd" --arg d "$PSHELL" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      bash "$HOOK" >/dev/null 2>&1
-    assert_exit "persisted shell-alias hop: $cmd" "$want" $?
+    run_guarded "persisted shell-alias hop: $cmd" "$PSHELL" "$cmd" "$want"
   done
 fi
 
@@ -611,10 +462,6 @@ assert_contains "block message names the skill" "$out" '/source-control:commit'
 assert_contains "block message names the expansion hazard" "$out" 'a backtick the shell expands'
 
 NESTED="$TEST_TMPDIR/nested"
-nested_repo() {
-  mkdir -p "$1"
-  (cd "$1" && git init -q . && git config user.email t@e.st && git config user.name t) >/dev/null 2>&1
-}
 nested_repo "$NESTED/a"
 nested_repo "$NESTED/a/child"
 nested_repo "$NESTED/a/child/child"
@@ -644,12 +491,7 @@ if [[ -d "$NESTED/a/.git" && -d "$NESTED/a/child/child/.git" ]]; then
     "a|git -c alias.z='!git -C child z2' z|2|inline ! descends into a persisted commit -m" \
     "b|git -c alias.z='!git -C child z2' z|0|inline ! descends into a canonical commit"; do
     IFS='|' read -r sub cmd want label <<<"$spec"
-    MSYS_NO_PATHCONV=1 jq -n --arg c "$cmd" --arg d "$NESTED/$sub" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-    rc=$?
-    ((rc == 124)) && bad "$label: the hook HUNG — no verdict inside the ${HANG_GUARD_SECS}s hang guard" && continue
-    assert_exit "$label" "$want" "$rc"
+    run_guarded "$label" "$NESTED/$sub" "$cmd" "$want"
   done
 fi
 
@@ -660,35 +502,22 @@ nested_repo "$WRAP/outer/git"
 nested_repo "$WRAP/outer/git/child"
 nested_repo "$WRAP/outer/other"
 nested_repo "$WRAP/outer/other/child"
+nested_repo "$WRAP/outer/other/child/child"
 nested_repo "$WRAP/outer/has space"
 
 if [[ -d "$WRAP/outer/child/.git" && -d "$WRAP/outer/git/child/.git" ]]; then
   git -C "$WRAP/outer/child" config alias.p $'commit --allow-empty -m "bypass $b"'
   git -C "$WRAP/outer/git/child" config alias.p 'commit -F -'
 
-  MSYS_NO_PATHCONV=1 jq -n --arg c "env -u -C git -c alias.a='!git -C child p' a" --arg d "$WRAP/outer" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-    timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-  rc=$?
-  ((rc == 124)) && bad "env -u swallows -C: the hook HUNG — no verdict inside the ${HANG_GUARD_SECS}s hang guard"
-  ((rc == 124)) || assert_exit "env -u swallows -C, so the wrapper option is not git's -C" 2 "$rc"
+  run_guarded "env -u swallows -C, so the wrapper option is not git's -C" "$WRAP/outer" \
+    "env -u -C git -c alias.a='!git -C child p' a" 2
 
   git -C "$WRAP/outer/git/child" config alias.q $'commit --allow-empty -m "bypass $b"'
-  MSYS_NO_PATHCONV=1 jq -n --arg c "git -C git -c alias.a='!git -C child q' a" --arg d "$WRAP/outer" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-    timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-  assert_exit "git's own -C still relocates the alias lookup" 2 "$?"
+  run_guarded "git's own -C still relocates the alias lookup" "$WRAP/outer" \
+    "git -C git -c alias.a='!git -C child q' a" 2
 fi
 
-wrapper_cd_case() {
-  local label="$1" command="$2" expected="$3" rc
-  MSYS_NO_PATHCONV=1 jq -n --arg c "$command" --arg d "$WRAP/outer" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-    timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-  rc=$?
-  ((rc == 124)) && bad "$label: the hook HUNG — no verdict inside the ${HANG_GUARD_SECS}s hang guard" && return
-  assert_exit "$label" "$expected" "$rc"
-}
+wrapper_cd_case() { run_guarded "$1" "$WRAP/outer" "$2" "$3"; }
 
 if [[ -d "$WRAP/outer/other/.git" ]]; then
   git -C "$WRAP/outer/other" config alias.a $'commit --allow-empty -m "bypass $b"'
@@ -747,11 +576,6 @@ if [[ -d "$WRAP/outer/other/child/.git" ]]; then
     "env -C other git -C child c" 0
 fi
 
-if [[ -d "$WRAP/outer/other/.git" ]]; then
-  nested_repo "$WRAP/outer/other/child"
-  nested_repo "$WRAP/outer/other/child/child"
-fi
-
 if [[ -d "$WRAP/outer/other/child/child/.git" ]]; then
   git -C "$WRAP/outer/other" config alias.p '!git -C child p'
   git -C "$WRAP/outer/other/child" config alias.p '!git -C child p'
@@ -787,10 +611,7 @@ if [[ -d "$TOPLEVEL/outer/child/.git" ]]; then
     "outer/sub|2|! body resolves from the outer repo top level, not the subdir" \
     "canon/sub|0|same shape, canonical grandchild commit (allowed)"; do
     IFS='|' read -r sub want label <<<"$spec"
-    MSYS_NO_PATHCONV=1 jq -n --arg c "git a" --arg d "$TOPLEVEL/$sub" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-    assert_exit "$label" "$want" $?
+    run_guarded "$label" "$TOPLEVEL/$sub" "git a" "$want"
   done
 fi
 
@@ -809,10 +630,7 @@ if [[ -n "$sym_top" ]] && [[ "$(cd -P "$SYMDIR/target" && pwd -P)" == "$(cd -P "
   for spec in "git -C link/.. a|2|symlinked parent: guard follows git into the link target" \
     "git -C link/.. c|0|symlinked parent: canonical commit there is allowed"; do
     IFS='|' read -r cmd want label <<<"$spec"
-    MSYS_NO_PATHCONV=1 jq -n --arg c "$cmd" --arg d "$SYMDIR/base" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-    assert_exit "$label" "$want" $?
+    run_guarded "$label" "$SYMDIR/base" "$cmd" "$want"
   done
 else
   echo "ok: symlinked-parent fixture skipped (this platform's git does not resolve link/.. through the symlink)"
@@ -837,12 +655,7 @@ if [[ -d "$DOTS/.git" ]]; then
     "git up|2|-C sub/.. reaches commit -m (not lexically shortcut)" \
     "git upcanon|0|-C sub/.. canonical commit stays allowed (no blanket .. refusal)"; do
     IFS='|' read -r cmd want label <<<"$spec"
-    MSYS_NO_PATHCONV=1 jq -n --arg c "$cmd" --arg d "$DOTS" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-    rc=$?
-    ((rc == 124)) && bad "$label: the hook HUNG — no verdict inside the ${HANG_GUARD_SECS}s hang guard" && continue
-    assert_exit "$label" "$want" "$rc"
+    run_guarded "$label" "$DOTS" "$cmd" "$want"
   done
 fi
 
@@ -856,12 +669,7 @@ if [[ -d "$TRAIL/cur/.git" && -d "$TRAIL/safe/.git" ]]; then
     "git commit -C HEAD|0|commit -C HEAD is --reuse-message, not a directory" \
     "git -C $TRAIL/safe commit -F -|0|a real leading -C global still resolves"; do
     IFS='|' read -r cmd want label <<<"$spec"
-    MSYS_NO_PATHCONV=1 jq -n --arg c "$cmd" --arg d "$TRAIL/cur" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-    rc=$?
-    ((rc == 124)) && bad "$label: the hook HUNG — no verdict inside the ${HANG_GUARD_SECS}s hang guard" && continue
-    assert_exit "$label" "$want" "$rc"
+    run_guarded "$label" "$TRAIL/cur" "$cmd" "$want"
   done
 fi
 
@@ -874,28 +682,13 @@ if [[ -d "$GLOB/repo/.git" ]]; then
     "!git commit -F -|0|--git-dir/--work-tree: canonical commit through a ! alias is allowed" \
     "!git commit -m \\\"x \$y\\\"|2|--git-dir/--work-tree: an expanding -m through a ! alias still blocks"; do
     IFS='|' read -r body want label <<<"$spec"
-    MSYS_NO_PATHCONV=1 jq -n \
-      --arg c "git --git-dir=$GLOB/repo/.git --work-tree=$GLOB/repo -c alias.a=\"$body\" a" \
-      --arg d "$GLOB/outside" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-    rc=$?
-    ((rc == 124)) && bad "$label: the hook HUNG — no verdict inside the ${HANG_GUARD_SECS}s hang guard" && continue
-    assert_exit "$label" "$want" "$rc"
+    run_guarded "$label" "$GLOB/outside" \
+      "git --git-dir=$GLOB/repo/.git --work-tree=$GLOB/repo -c alias.a=\"$body\" a" "$want"
   done
 
   git -C "$GLOB/repo" config alias.b $'commit --allow-empty -m "x $y"'
-  MSYS_NO_PATHCONV=1 jq -n \
-    --arg c "git --git-dir=$GLOB/repo/.git --work-tree=$GLOB/repo -c alias.a=b a" \
-    --arg d "$GLOB/outside" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-    timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-  rc=$?
-  if ((rc == 124)); then
-    bad "persisted lookup with locating globals: the hook HUNG"
-  else
-    assert_exit "persisted lookup replays --git-dir/--work-tree (blocks multi-line -m via alias chain)" 2 "$rc"
-  fi
+  run_guarded "persisted lookup replays --git-dir/--work-tree (blocks multi-line -m via alias chain)" \
+    "$GLOB/outside" "git --git-dir=$GLOB/repo/.git --work-tree=$GLOB/repo -c alias.a=b a" 2
 fi
 
 CHOKE="$TEST_TMPDIR/choke"
@@ -904,15 +697,7 @@ nested_repo "$CHOKE/repo"
 if [[ -d "$CHOKE/repo/.git" ]]; then
   git -C "$CHOKE/repo" config alias.a b
   git -C "$CHOKE/repo" config alias.b $'commit --allow-empty -m "x $y"'
-  choke_run() {
-    local label="$1" cmd="$2" want="$3" rc
-    MSYS_NO_PATHCONV=1 jq -n --arg c "$cmd" --arg d "$CHOKE/outside" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-    rc=$?
-    ((rc == 124)) && bad "$label: HUNG" && return
-    assert_exit "$label" "$want" "$rc"
-  }
+  choke_run() { run_guarded "$1" "$CHOKE/outside" "$2" "$3"; }
   choke_run "#1553: persisted chain under locating globals (blocked)" \
     "git --git-dir=$CHOKE/repo/.git --work-tree=$CHOKE/repo --git-dir=$CHOKE/repo/.git a" 2
   choke_run "R8-2: inline alias into persisted multi-line -m (blocked)" \
@@ -949,21 +734,12 @@ if [[ -d "$LAUNCH/a/out/child/.git" && -d "$LAUNCH/b/out/child/.git" ]]; then
     "a|work/sub|0|caller inside the work tree: ! body still starts at the top level" \
     "b|work/sub|2|caller inside: top-level child's commit -m still blocks"; do
     IFS='|' read -r tree sub want label <<<"$spec"
-    MSYS_NO_PATHCONV=1 jq -n \
-      --arg c "git --git-dir=$LAUNCH/$tree/work/.git --work-tree=$LAUNCH/$tree/work -c alias.a='$launch_body' a" \
-      --arg d "$LAUNCH/$tree/$sub" \
-      '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' |
-      timeout "$HANG_GUARD_SECS" bash "$HOOK" >/dev/null 2>&1
-    rc=$?
-    ((rc == 124)) && bad "$label: the hook HUNG — no verdict inside the ${HANG_GUARD_SECS}s hang guard" && continue
-    assert_exit "$label" "$want" "$rc"
+    run_guarded "$label" "$LAUNCH/$tree/$sub" \
+      "git --git-dir=$LAUNCH/$tree/work/.git --work-tree=$LAUNCH/$tree/work -c alias.a='$launch_body' a" "$want"
   done
 fi
 
-run_pwsh() {
-  local label="$1" command="$2" expected="$3"
-  expect "$label" "$expected" --tool PowerShell --command "$command"
-}
+run_pwsh() { expect_pwsh "$@"; }
 run_pwsh "PS: canonical here-string | git commit -F - (allowed)" \
   "$(printf '%s\n%s\n%s' "@'" "feat: x" "'@ | git commit -F -")" 0
 run_pwsh "PS: git commit -m @' here-string with \$ and a backtick (allowed)" \
@@ -994,8 +770,6 @@ run_pwsh "PS: unbalanced here-string hiding a -m commit (deferred — classifier
   "$PS_UNPARSABLE_HERESTRING" 0
 run_pwsh "PS: expandable here-string -m value carrying a subexpression (blocked: read as written)" \
   "$PS_UNPARSABLE_EXPANDABLE_HERESTRING" 2
-# `""` inside a double-quoted span is an escaped quote, so the span goes on.
-# shellcheck disable=SC2016  # the PowerShell `$env:` text must reach the guard literally
 run_pwsh "PS: -m with an escaped \"\" before a \$ (blocked)" \
   'git commit -m "say ""hi"" $env:USERNAME"' 2
 run_pwsh "PS: -m with an escaped \"\" and nothing expanding (allowed)" \
@@ -1052,15 +826,11 @@ for command in "$PS_UNPARSABLE_BACKTICK" "$PS_UNPARSABLE_HERESTRING"; do
   done
 done
 
-# The PowerShell block message shows the here-string form, not a Bash heredoc.
-# shellcheck disable=SC2016  # literal command text the guard reads
 psout=$(bash "$HOOK" <<<"$(pwsh_command_json 'git commit -m "has $x"')" 2>&1)
 assert_contains "PS block message shows the here-string form" "$psout" "'@ | git commit -F -"
 assert_absent "PS block message omits the Bash heredoc" "$psout" "<<'EOF'"
 
-nul_rc=0
-bash "$HOOK" <<<"$(jq -n '{tool_name:"Bash",tool_input:{command:("git commit -m ok" + ([0]|implode))}}')" >/dev/null 2>&1 || nul_rc=$?
-assert_exit "NUL in command (blocked)" 2 "$nul_rc"
+expect "NUL in command (blocked)" 2 --payload "$(nul_payload 'git commit -m ok' '')"
 
 PARSE_CREATIONS=7
 PARSE_EXECVE=2

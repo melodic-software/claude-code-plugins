@@ -7,29 +7,11 @@ SCRIPT="$SCRIPT_DIR/memory-dir-stats.sh"
 # shellcheck source=plugins/harness-memory/scripts/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
-slug_of() {
-  local root
-  root=$(cd "$1" && (cygpath -w "$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')" 2>/dev/null ||
-    git rev-parse --show-toplevel 2>/dev/null | tr -d '\r'))
-  printf '%s' "$root" | sed 's/[:\\/.]/-/g'
-}
-
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"
-SLUG=$(slug_of "$REPO")
-
-mem_dir_for() {
-  local dir="$1/.claude/projects/$SLUG/memory"
-  mkdir -p "$dir"
-  printf '%s' "$dir"
-}
-
 run() { (cd "$REPO" && env -u CLAUDE_CONFIG_DIR HOME="$1" bash "$SCRIPT" "$2"); }
 
-rc=0
-OUT=$(bash "$SCRIPT" --help) || rc=$?
-assert_exit "--help exits 0" 0 "$rc"
-assert_contains "--help prints usage" "$OUT" "Usage:"
+assert_help "$SCRIPT"
 
 rc=0
 OUT=$(bash "$SCRIPT" --bogus 2>"$TEST_TMPDIR/err") || rc=$?
@@ -42,7 +24,7 @@ assert_exit "missing mode exits 2" 2 "$rc"
 assert_eq "missing mode prints nothing on stdout" "" "$OUT"
 
 H3="$TEST_TMPDIR/h3"
-M3=$(mem_dir_for "$H3")
+M3=$(mem_dir_for "$H3" "$REPO")
 printf '# Index\n' >"$M3/MEMORY.md"
 printf 'a\n' >"$M3/a.md"
 printf 'b\n' >"$M3/b.md"
@@ -206,7 +188,7 @@ assert_exit "absent MEMORY.md exits 0" 0 "$rc"
 assert_eq "absent MEMORY.md --memory-lines == 0" "0" "$OUT"
 
 H6="$TEST_TMPDIR/h6"
-mem_dir_for "$H6" >/dev/null
+mem_dir_for "$H6" "$REPO" >/dev/null
 assert_eq "empty memory dir --md-count == 0" "0" "$(run "$H6" --md-count)"
 assert_eq "empty memory dir --memory-lines == 0" "0" "$(run "$H6" --memory-lines)"
 assert_eq "empty memory dir --memory-bytes == 0" "0" "$(run "$H6" --memory-bytes)"

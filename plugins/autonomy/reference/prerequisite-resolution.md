@@ -77,7 +77,7 @@ tokens"; they are not reused as probe labels.
    plugins. The probe reports presence and enablement separately. What enables a declared server
    is a host-harness rule this contract does not restate.
    - **Pointer**: when a verdict depends on what enables a declared server, read the
-     [project server enablement record](../skills/setup/context/prerequisite-resolution-slice.md), "Project server enablement"
+     [instruction files and project servers record](../skills/setup/context/guardrail-slice.md), "Harness records for the vendor-neutral leaves"
      and fetch the section it names live.
 3. **machine-context**: CLI availability, local substrates, deterministic and per-surface. A
    result is a claim about the probed surface only, never a repo claim.
@@ -87,16 +87,14 @@ tokens"; they are not reused as probe labels.
    authority. Platform bound: whether a secondary agent-instruction file reaches a session
    instead of, alongside, or not at all beside a primary instruction file is a host-harness rule
    that this contract does not restate. The pass reads both kinds of file from disk either way.
-   This contract owns the decision that the pass reads both files from disk; the resolution
-   slice's Instruction-file loading record owns the upstream pointer, and the setup skill states
-   the bound in one clause and points at that record.
+   This contract owns the decision that the pass reads both files from disk.
 
 **Platform bound.** The upstream pointer for this bound sits with the setup skill, because this
 tree names no vendor.
 
 - **Pointer**: when a proposal depends on which instruction files a session loads, read the
-  [instruction-file loading record](../skills/setup/context/prerequisite-resolution-slice.md), "Instruction-file loading"
-  and fetch the sections it names live.
+  [instruction files and project servers record](../skills/setup/context/guardrail-slice.md), "Harness records for the vendor-neutral leaves"
+  and fetch the section it names live.
 
 Probe evidence is durable per surface under the existing isolation-binding pattern. Only signals
 with no owner (CI-config presence, flag-SDK presence) gain probes owned by this contract;
@@ -156,7 +154,8 @@ presence-gated with a documented fallback per the marketplace's seam-phrasing co
 | Ecosystems | Toolchain seam (when the `toolchain` plugin is enabled), reading *resolved* consumer state **with resolution-rung provenance**: consume only consumer-authored or repo-inferred rungs; an ecosystem present but `enabled: false` is not configured; uncommitted user-global and `.local.yaml` layers report unresolvable; **reject the seam's bundled-default rung** as repository evidence | Inference from the repo's own build files; never another plugin's bundled defaults |
 | MCP enablement | Config-audit surface (when the sibling config-audit plugin is enabled; marketplace id in README, since this `reference/` surface may not name vendors) | Report `.mcp.json` presence only; name enablement as unprobeable in provenance |
 | Tracker | Work-item tracker seam: the `tracker` mapping of `docs/conventions/work-items.yaml`, plus the bound adapter's `capabilities.json` (when the `work-items` plugin is enabled) | Treat tracker-dependent prerequisites as unestablished (`unknown`) |
-| Substrates, schedulers, observability | Autonomy setup skill's own discovery slices | Same plugin, no gate |
+| Substrates | Autonomy setup skill's own discovery | Same plugin, no gate |
+| Schedulers, observability | Each surface's own presence in the repo | Treat as unestablished (`unknown`) |
 | Configured-surface enumeration | Each surface's own presence in the repo | Never by reading the config-cascade registry table (a conformance ledger, not a runtime inventory) |
 | Ownerless signals (CI-config presence, flag-SDK presence) | Probes owned by this contract | N/A |
 
@@ -166,12 +165,12 @@ Absence of a composed seam is a verdict input, not an error.
 
 The resolution is never admission data. Its two consumers are:
 
-1. An input to the human-landed *prepared* change to the settings-as-code security binding. The
-   setup slice prepares, never writes, that surface.
-2. A **narrowing-only** influence on the repo-local `routines.enabled` section, which existing
-   envelope conformance already validates claims against. An identity may be enabled only when
-   its verdict clears; an identity with no protected classification entry fails the routine
-   identity trust hold and enqueues human-gated regardless.
+1. An input to the human-landed *prepared* change to the settings-as-code security binding, never
+   a write to that surface.
+2. A **narrowing-only** influence on the repo-local `routines.enabled` section, which the
+   adopter's admission seam must validate [envelope claims](trigger-dispatch.md#signal-envelope)
+   against. An identity may be enabled only when its verdict clears; an identity with no protected
+   classification entry fails the routine identity trust hold and enqueues human-gated regardless.
 
 A repo-local input to a protected path would be the precise agent-writable bypass the
 classification obligation forbids.
@@ -180,15 +179,14 @@ classification obligation forbids.
 
 Presence establishes configured, never health. The verdict vocabulary is non-health-asserting by
 construction. The marketplace's liveness-assertion convention carries an on-touch obligation that
-still binds every implementing engine surface (the setup `check`, the resolver): each states its
+still binds every implementing engine surface (a resolver, a pre-enablement gate): each states its
 taxonomy row and how it satisfies fail-loud or agent-readable routing. A consumer that treats
 configured as working is itself the false-green defect. Execution evidence belongs to the
 consuming routine.
 
 ## Recompute; committed surfaces for scheduled runs
 
-The resolution recomputes at every consumption: a setup `check`, a pre-enablement gate, an
-advisory read. A persisted verdict is never authority. The only persisted artifacts are
+The resolution recomputes at every consumption: a pre-enablement gate or an advisory read. A persisted verdict is never authority. The only persisted artifacts are
 human-ratified declarations (an additive section of the repo-local binding document that
 references existing scheduling-surface ids and declares no `surfaces` map of its own, keeping
 envelope conformance unambiguous) and surface-qualified probe evidence under the existing
@@ -200,11 +198,9 @@ capability claim sourced from one operator's machine is false in every other exe
 ## Landing and implementation boundary
 
 This contract is one document under `reference/` per the
-[binding-seam layout rule](binding-seam.md#layout-convention). Its implementation is the autonomy
-setup skill's prerequisite-resolution slice: per-class facts in `v1` leaves, a generated
-drift-gated machine-readable emission derived from those leaves (leaves stay the authored home;
-the resolver reads structure, never prose), the deterministic resolver, and the setup slice. No
-separate plugin, skill, catalog, or config-file family carries it.
+[binding-seam layout rule](binding-seam.md#layout-convention), and the per-class facts are in the
+`v1` leaves. No resolver ships: an adopting org that schedules a routine answers the question by
+reading that routine's leaf against this contract.
 
 ## Disambiguation: five incumbents this term is not
 
@@ -216,7 +212,7 @@ separate plugin, skill, catalog, or config-file family carries it.
    that posture; this contract is fail-closed.
 2. **Autonomy's internal "capability"**: a shipped contract area
    ([binding seam](binding-seam.md#layout-convention): "Each capability … lands exactly one
-   contract document"; setup skill "capability slices").
+   contract document").
 3. **Verification-topology model-capability labels**: rejected vocabulary.
 4. **Loop-lane capability tiers**: model selection (`docs/contracts/loop-lane/`).
 5. **Tracker adapter `capabilities.json`**: declared adapter verb support; a composed input

@@ -63,7 +63,6 @@ hook::_physical_builtin_to() {
   printf -v "$__hu_pb_dest" '%s' "$__hu_pb_out"
 }
 
-# shellcheck disable=SC2034  # public contract: advisory callers may read HOOK_PHYSICAL_PATH_UNRESOLVED
 hook::physical_path_to() {
   local __hu_r=""
   HOOK_PHYSICAL_PATH_UNRESOLVED=0
@@ -82,7 +81,6 @@ hook::physical_path_to() {
   return 1
 }
 
-# shellcheck disable=SC2034  # public contract: advisory callers may read HOOK_PHYSICAL_PATH_UNRESOLVED
 hook::physical_path() {
   local __hu_v __hu_rc=0
   hook::physical_path_to __hu_v "$1" || __hu_rc=$?
@@ -120,7 +118,14 @@ hook::_phys_cache_forget() {
   return 0
 }
 
-# shellcheck disable=SC2034  # public contract: advisory callers may read HOOK_PHYSICAL_PATH_UNRESOLVED
+hook::_phys_cache_add() {
+  _HOOK_PHYS_KEYS+=("$1")
+  _HOOK_PHYS_VALS+=("$2")
+  _HOOK_PHYS_RCS+=("$3")
+  _HOOK_PHYS_SET+="$1"$'\x1e'
+}
+
+# shellcheck disable=SC2034 # false-positive: public contract: advisory callers may read HOOK_PHYSICAL_PATH_UNRESOLVED
 hook::_physical_cached_to() {
   if hook::_phys_cache_index "$2"; then
     printf -v "$1" '%s' "${_HOOK_PHYS_VALS[_HOOK_PHYS_I]}"
@@ -129,12 +134,7 @@ hook::_physical_cached_to() {
   fi
   local __hu_v __hu_rc=0
   hook::physical_path_to __hu_v "$2" || __hu_rc=$?
-  if [[ -n "$2" ]]; then
-    _HOOK_PHYS_KEYS+=("$2")
-    _HOOK_PHYS_VALS+=("$__hu_v")
-    _HOOK_PHYS_RCS+=("$__hu_rc")
-    _HOOK_PHYS_SET+="$2"$'\x1e'
-  fi
+  [[ -z "$2" ]] || hook::_phys_cache_add "$2" "$__hu_v" "$__hu_rc"
   printf -v "$1" '%s' "$__hu_v"
   return "$__hu_rc"
 }
@@ -163,10 +163,7 @@ hook::_physical_prime() {
   hook::_split_lines "$__hu_out" "${#__hu_todo[@]}" || return 0
   for ((__hu_i = 0; __hu_i < ${#__hu_todo[@]}; __hu_i++)); do
     hook::expand_8dot3_to __hu_v "${__hu_lines[__hu_i]}"
-    _HOOK_PHYS_KEYS+=("${__hu_todo[__hu_i]}")
-    _HOOK_PHYS_VALS+=("$__hu_v")
-    _HOOK_PHYS_RCS+=(0)
-    _HOOK_PHYS_SET+="${__hu_todo[__hu_i]}"$'\x1e'
+    hook::_phys_cache_add "${__hu_todo[__hu_i]}" "$__hu_v" 0
   done
   return 0
 }
@@ -174,17 +171,21 @@ hook::_physical_prime() {
 _HOOK_TEMP_CANDS=()
 _HOOK_TEMP_WIN_KEY=""
 _HOOK_TEMP_WIN=()
+hook::_temp_cand_add() {
+  [[ -n "$1" && -d "$1" ]] || return 0
+  case "$__hu_seen" in
+    *"|$1|"*) return 0 ;;
+    *) ;;
+  esac
+  __hu_seen="$__hu_seen|$1|"
+  _HOOK_TEMP_CANDS+=("$1")
+}
+
 hook::_temp_root_candidates() {
   local __hu_cand __hu_seen=""
   _HOOK_TEMP_CANDS=()
   for __hu_cand in "${TMPDIR:-}" "${TMP:-}" "${TEMP:-}" /tmp /var/tmp; do
-    [[ -n "$__hu_cand" && -d "$__hu_cand" ]] || continue
-    case "$__hu_seen" in
-      *"|$__hu_cand|"*) continue ;;
-      *) ;;
-    esac
-    __hu_seen="$__hu_seen|$__hu_cand|"
-    _HOOK_TEMP_CANDS+=("$__hu_cand")
+    hook::_temp_cand_add "$__hu_cand"
   done
   [[ "${1:-}" == --no-drive ]] && return 0
   case "${OSTYPE:-}" in
@@ -197,13 +198,7 @@ hook::_temp_root_candidates() {
     _HOOK_TEMP_WIN_KEY=$__hu_seen
   fi
   for __hu_cand in ${_HOOK_TEMP_WIN[@]+"${_HOOK_TEMP_WIN[@]}"}; do
-    [[ -n "$__hu_cand" && -d "$__hu_cand" ]] || continue
-    case "$__hu_seen" in
-      *"|$__hu_cand|"*) continue ;;
-      *) ;;
-    esac
-    __hu_seen="$__hu_seen|$__hu_cand|"
-    _HOOK_TEMP_CANDS+=("$__hu_cand")
+    hook::_temp_cand_add "$__hu_cand"
   done
 }
 
@@ -211,7 +206,7 @@ hook::_split_lines() {
   local __hu_glob=0 IFS=$'\n'
   [[ $- == *f* ]] || __hu_glob=1
   set -f
-  # shellcheck disable=SC2206 # splitting one-line-per-operand output is the intent
+  # shellcheck disable=SC2206 # false-positive: set -f and IFS make this split exact
   __hu_lines=($1)
   ((__hu_glob)) && set +f
   ((${#__hu_lines[@]} == $2))
@@ -317,7 +312,6 @@ hook::_strip_root_to() {
   printf -v "$1" '%s' "${2:${#__hu_sr_pre}}"
 }
 
-# shellcheck disable=SC2034  # public contract: callers may read HOOK_REPO_RELATIVE_DEGRADED
 hook::repo_relative_path_to() {
   local __hu_rp_dest="$1"
   local __hu_rp_file_n="$2" __hu_rp_root_n="$3" __hu_rp_rel=""
@@ -368,12 +362,12 @@ hook::path_matches() {
   shift
   hook::normalize_path_to __hu_pm_norm "$__hu_pm_path"
   for __hu_pm_glob in "$@"; do
-    # shellcheck disable=SC2254  # the glob is the pattern; quoting would match it literally
+    # shellcheck disable=SC2254 # false-positive: the glob is the pattern
     case "$__hu_pm_path" in
       $__hu_pm_glob) return 0 ;;
       *) ;;
     esac
-    # shellcheck disable=SC2254  # same, on the normalized spelling
+    # shellcheck disable=SC2254 # false-positive: the glob is the pattern
     case "$__hu_pm_norm" in
       $__hu_pm_glob) return 0 ;;
       *) ;;

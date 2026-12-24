@@ -8,18 +8,8 @@ SCRIPT="$SCRIPT_DIR/detect-languages.sh"
 
 FAILED=0
 CASE_NUM=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
 out="$(bash "$SCRIPT" a/one.ts b/two.py c/three.sh d/four.go e/Five.cs f/notes.md g/six.MJS h/Makefile i/data.JSON)"
 assert_eq "extension map classifies every language and the rest as other" \
@@ -35,6 +25,16 @@ out="$(bash "$SCRIPT" --globs 'bash=scripts/**/*.bats,*.zsh' scripts/x/y.bats to
 assert_eq "--globs replaces the extension map for that language" \
   "$(printf 'bash\tscripts/x/y.bats\nbash\ttop.zsh')" "$out"
 
+ext_files=() ext_expected=""
+for pair in ts:typescript tsx:typescript mts:typescript cts:typescript js:typescript jsx:typescript \
+  mjs:typescript cjs:typescript py:python pyi:python sh:bash bash:bash go:go cs:dotnet txt:other; do
+  ext_files+=("x.${pair%%:*}")
+  ext_expected+="${pair#*:}"$'\t'"x.${pair%%:*}"$'\n'
+done
+assert_eq "every mapped extension without --globs" "${ext_expected%$'\n'}" "$(bash "$SCRIPT" "${ext_files[@]}")"
+assert_eq "an unrelated --globs classifies every extension the same way" \
+  "${ext_expected%$'\n'}" "$(bash "$SCRIPT" --globs 'custom=*.zzz' "${ext_files[@]}")"
+
 out="$(bash "$SCRIPT" $'dir\x5cwin.py')"
 assert_eq "backslashes are normalized to forward slashes" "$(printf 'python\tdir/win.py')" "$out"
 
@@ -45,14 +45,13 @@ assert_eq "no files is an empty result with exit 0" "0:" "$rc:$out"
 bash "$SCRIPT" --globs nonsense a.py >/dev/null 2>&1
 assert_eq "malformed --globs is a usage error" "2" "$?"
 
-out="$(bash "$SCRIPT" --globs 'python=[z-a]' a.py 2>/dev/null)"
+err_file="$(mktemp)"
+trap 'rm -f "$err_file"' EXIT
+out="$(bash "$SCRIPT" --globs 'python=[z-a]' a.py 2>"$err_file")"
 rc=$?
+err="$(cat "$err_file")"
 assert_eq "an uncompilable glob exits 2 rather than measuring nothing" "2:" "$rc:$out"
-err="$(bash "$SCRIPT" --globs 'python=[z-a]' a.py 2>&1 >/dev/null)"
-case "$err" in
-  *"[z-a]"*) pass "the message names the glob that could not be used" ;;
-  *) fail "the message names the glob that could not be used" "mentions [z-a]" "$err" ;;
-esac
+assert_contains "the message names the glob that could not be used" "$err" "[z-a]"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

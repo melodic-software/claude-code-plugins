@@ -3,6 +3,47 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.36] - 2026-12-24
+
+### Changed
+
+- The PPTX footer follows `footerTemplate` from the brand. A `brand.json` value may use `{org}`, `{meeting_n}` and `{date}`; the default footer is unchanged.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- An EXTRAS heading that names robotics now makes EXTRAS slides, and its Robotics HIGH, MED and LOW items are no longer dropped.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [2.0.35] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [2.0.34] - 2026-12-23
+
+### Changed
+
+- Correct the screenshot file name in the build pipeline reference.
+
+## [2.0.33] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- **bump jszip from 3.10.1 to 3.10.2 in /plugins/ai-briefing/skills/generate/output/build in the npm-minor-patch group** (#23043).
+  - `jszip` 3.10.1→3.10.2
+
+- Simplify the deck build scripts with shared helpers for opening the deck, embedding the logo and naming theme keys. The validator now starts one browser instead of two. Generated decks look the same.
+
 ## [2.0.32] - 2026-12-21
 
 ### Changed

@@ -1,7 +1,7 @@
 # inventory: skills index
 
-`--skills-index` prints only a JSON array, one record per skill, read from disk; the binary is
-not read. It is the index a skill router shortlists from. `--config-dir`, `--project-dir` and
+`--skills-index` prints only a JSON array, one record per skill, read from disk; no docs
+page is read. It is the index a skill router shortlists from. `--config-dir`, `--project-dir` and
 `--out` apply; `--exclude disabled,not-installed` drops records in those states.
 
 ```bash

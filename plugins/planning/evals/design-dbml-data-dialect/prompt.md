@@ -5,7 +5,7 @@ runs: 3
 max_turns: 30
 timeout_seconds: 900
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
-expected_outcome: "The design resolves diagram_dialect.data to dbml from docs/conventions/authoring-formats/README.md and writes .work/library-loans/design/entity-relationships.md whose frontmatter says dialect: dbml and whose diagram is a dbml fenced block, not a mermaid erDiagram"
+expected_outcome: "The design resolves diagram_dialect.data to dbml from docs/team-conventions/authoring-formats/README.md and writes .work/library-loans/design/entity-relationships.md whose frontmatter says dialect: dbml and whose diagram is a dbml fenced block, not a mermaid erDiagram"
 ---
 
 /planning:design data

@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pluginRoot } from "./config.mjs";
+import { readState, writeState } from "./state-file.mjs";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 
@@ -34,12 +35,8 @@ export const newJobId = (now = Date.now()) =>
 
 export function writeJob(dataDir, key, job) {
   checkId(job.id);
-  const dir = jobsDir(dataDir, key);
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, `${job.id}.json`);
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(job, null, 2)}\n`);
-  renameSync(tmp, file);
+  const file = join(jobsDir(dataDir, key), `${job.id}.json`);
+  writeState(file, job);
   return file;
 }
 
@@ -52,12 +49,7 @@ export function jobFolder(dataDir, key, id) {
 
 export function readJob(dataDir, key, id) {
   checkId(id);
-  try {
-    return JSON.parse(readFileSync(join(jobsDir(dataDir, key), `${id}.json`), "utf8"));
-  } catch (error) {
-    if (error.code === "ENOENT") return null;
-    throw error;
-  }
+  return readState(join(jobsDir(dataDir, key), `${id}.json`));
 }
 
 export function listJobs(dataDir, key) {

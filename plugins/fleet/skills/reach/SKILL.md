@@ -78,8 +78,8 @@ mechanisms not used here (Remote Control, cloud sessions, Channels) are in
 [reference/relay.md](reference/relay.md).
 
 Converging dotfiles on any fleet host is not a route in this matrix: run `fleet-converge <alias>`,
-by its bare name. It does not prompt because dotfiles renders an exact allow rule for that command
-on every host and platform; no `Bash(ssh …)` rule is added, and the posture below stands for every other verb.
+by its bare name. Your permission mode decides whether it prompts; no `Bash(ssh …)` rule is added, and
+the posture below stands for every other verb.
 
 - **Pointer**: for what `fleet-converge` checks and how it reaches each host, read the page the
   `converge_docs_url` option names, `${user_config.converge_docs_url}`; empty or still the literal
@@ -122,10 +122,6 @@ our probe found and how to re-measure it). When a script can do the job, run the
   Nobody answers a question a headless turn asks. When the task touches a PR, issue or branch a
   session holds, get that session's name and put it in the prompt, and never tell the target to
   take the work over on its own judgment.
-- **Start in a profile.** When the task names a plugin profile, start the target's turn or session
-  in it as [reference/relay.md § Start in the target's plugin profile](reference/relay.md#start-in-the-targets-plugin-profile)
-  says. With no profile named, or none applied, say with the result that the profile was not
-  applied.
 - **Query and wait has no one-turn form.** Never wait on a `notify_when_idle` notice from a `-p`
   sender: in our probe it never reached the sender
   ([reference/relay.md § Verified behavior](reference/relay.md#verified-behavior)). Send the
@@ -216,7 +212,7 @@ on-demand tasks FLEET.md lists.
   through, so give a relay only `-p` and its prompt: no permission-mode, skip-permissions,
   allowed-tools, settings, MCP-config or extra-directory flag.
   When a prompt's cause is in doubt, fetch
-  [Eliminate prompts with auto mode](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode)
+  [Eliminate permission prompts with auto mode](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode)
   live.
 - There is no `Bash(ssh ...)` allow rule anywhere in this fleet, and adding one is not the fix for a
   prompt. If asked to stop the prompting, say what the rule would cost and decline.

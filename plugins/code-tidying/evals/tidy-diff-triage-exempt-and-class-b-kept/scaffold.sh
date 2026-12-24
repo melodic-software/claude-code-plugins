@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the comment tooling (comment-tooling-seed.sh), commits src/db.ts on main, adds an uncommitted src/users.ts holding an exported doc comment, a step comment, a constraint comment and a narrating comment, and writes the lines file naming all 23 of its lines.
+# Installs the comment tooling (comment-tooling-seed.sh), commits src/db.ts and the package.json of a published package on main, adds an uncommitted src/users.ts, the package's entry point, holding a doc comment on an export, a step comment, a constraint comment and a narrating comment, and writes the lines file naming all 23 of its lines.
 set -euo pipefail
 
 bash "$(dirname "${BASH_SOURCE[0]}")/../fixtures/comment-tooling-seed.sh"
@@ -14,7 +14,16 @@ export const db = {
   },
 };
 EOF
-git add src/db.ts
+cat >package.json <<'EOF'
+{
+  "name": "@example/users",
+  "version": "1.0.0",
+  "license": "MIT",
+  "exports": { ".": "./src/users.ts" },
+  "publishConfig": { "access": "public" }
+}
+EOF
+git add src/db.ts package.json
 git -c user.name=dev -c user.email=dev@example.invalid -c commit.gpgsign=false commit -q -m "add db stub"
 cat >src/users.ts <<'EOF'
 import { db } from "./db";

@@ -4,9 +4,11 @@ import {
   COMFORT,
   KIND_REQ,
   REPORT_ASK,
+  canCancelSend,
   ctxBadge,
   ctxLines,
   isSentStatus,
+  sendLabel,
   sync,
 } from "./dom-utils.js";
 import { GEN_LABEL } from "./inbox.js";
@@ -38,7 +40,7 @@ export function initHostView(ctx) {
     Core, E, ui, on,
     btn, ibtn, lbtn, Kit, countChips, showMore,
     clampBox, fillClamp, attRowEl, fillAtts, makeUpRow, fillUpRow,
-    curRound, roundOf, qById, isMe, disp, youOr, since, av, whoLine,
+    curRound, roundOf, qById, isMe, disp, youOr, since, av, paintWho,
     presState, presWord, presDot, awayFor, workingFor,
     inbox, failWaits, laterItems, laterLine,
     flash, fail, guarded,
@@ -145,6 +147,26 @@ export function initHostView(ctx) {
     return `${n} late Disagree${n === 1 ? "" : "s"}. Locked: ${Core.lockOf(qid)?.text || ""}\nThe decision stands until you keep it or unlock it.`
       + (Core.state.disagreements[qid] || []).filter(d => who.has(d.cid) && d.card === card).map(d => `\n${disp(d.name)} disagrees with "${said.get(d.card) ?? "an answer"}": ${d.reason}`).join("");
   }
+  const ITEM = {
+    request: { from: it => [it.r.cid, it.r.name], text: it => `${KIND_REQ[it.r.kind] || "Request"}: ${it.r.text}` },
+    proposal: { from: it => [it.i.cid, it.i.name], text: it => it.i.text },
+    suggestion: { from: it => [it.x.cid, it.x.name], text: it => it.x.text + (it.x.note ? `\n\nWhy: ${it.x.note}` : "") },
+    merge: { from: it => [it.m.from, it.m.fromName], text: it => `${it.m.fromName} says they were ${it.m.toName} before. Approve to join them: ${it.m.fromName}'s answers and votes move to ${it.m.toName}.` },
+    upload: { from: it => [it.u.cid, it.u.by], text: () => "" },
+    report: { from: it => [it.f.cid, it.f.name], text: it => `${it.f.status === "seen" ? "Seen. " : ""}${it.f.asked ? "Asked Claude. " : ""}${it.f.text}` },
+    join: { from: it => [it.j.pid, it.j.name], text: it => `Wants to join: ${it.j.name}${joinHint(it.j)}` },
+    people: { from: it => [it.c.cid, it.c.name], text: it => proposalText(it.c) },
+    reopen: { from: it => [it.o.byCid, it.o.by], text: it => reopenText(it.qid, it.o.n, it.o.card) },
+    ready: { from: it => [it.ready.cid, it.ready.by], text: it => `${youOr(it.ready.cid, it.ready.by)} marked round ${curRound().current} ready to send.` },
+  };
+  function shotReveal(show, alt, load) {
+    const img = E("img", "vf-rep-shot"); img.alt = alt; img.hidden = true;
+    show.onclick = () => {
+      show.disabled = true;
+      load().then(src => { img.src = src; img.hidden = false; show.hidden = true; }).catch(e => { show.disabled = false; fail(e); });
+    };
+    return img;
+  }
   function makeQItem(it) {
     const li = E("li", "vf-qitem");
     li.dataset.t = it.t;
@@ -175,37 +197,28 @@ export function initHostView(ctx) {
     const k = li._k, owner = Core.me.isOwner;
     li._it = it;
     k.chip.textContent = QT[it.t];
-    k.chip.className = "vf-chip " + ({ request: "vf-chip-accent", ready: "vf-chip-brass", merge: "vf-chip-quiet", upload: "vf-chip-quiet" }[it.t] || "vf-chip-quiet");
-    const person = it.r ? [it.r.cid, it.r.name] : it.i ? [it.i.cid, it.i.name] : it.x ? [it.x.cid, it.x.name] : it.m ? [it.m.from, it.m.fromName] : it.u ? [it.u.cid, it.u.by] : it.f ? [it.f.cid, it.f.name]
-      : it.j ? [it.j.pid, it.j.name] : it.c ? [it.c.cid, it.c.name] : it.o ? [it.o.byCid, it.o.by] : [it.ready.cid, it.ready.by];
-    const wk = person.join("|") + it.ts;
-    if (k.who._k !== wk) {
-      k.who._k = wk;
-      k.who.replaceChildren(...whoLine(person[0], person[1], it.ts));
-    }
+    k.chip.className = "vf-chip " + ({ request: "vf-chip-accent", ready: "vf-chip-brass" }[it.t] || "vf-chip-quiet");
+    const person = ITEM[it.t].from(it);
+    paintWho(k.who, person[0], person[1], it.ts);
     const qid = it.qid || it.r?.qid || it.u?.qid || it.f?.ctx.qid || "", q = qid && qById(qid);
     const general = !!it.r && !it.r.qid;
     k.qref.hidden = !q && !general;
     if (!k.qref.hidden) { k.qref.textContent = q ? q.id : GEN_LABEL; k.qref.setAttribute("aria-label", q ? `Open ${q.id}: ${q.text}` : "General: about the whole session"); }
-    const txt = it.r ? `${KIND_REQ[it.r.kind] || "Request"}: ${it.r.text}` : it.i ? it.i.text : it.x ? it.x.text + (it.x.note ? `\n\nWhy: ${it.x.note}` : "")
-      : it.m ? `${it.m.fromName} says they were ${it.m.toName} before. Approve to join them: ${it.m.fromName}'s answers and votes move to ${it.m.toName}.`
-      : it.ready ? `${youOr(it.ready.cid, it.ready.by)} marked round ${curRound().current} ready to send.`
-      : it.j ? `Wants to join: ${it.j.name}${joinHint(it.j)}` : it.c ? proposalText(it.c) : it.o ? reopenText(it.qid, it.o.n, it.o.card) : it.f ? `${it.f.status === "seen" ? "Seen. " : ""}${it.f.asked ? "Asked Claude. " : ""}${it.f.text}` : "";
+    const txt = ITEM[it.t].text(it);
     k.text.hidden = !txt;
     if (txt) fillClamp(k.text, "q:" + it.id, txt, `${QT[it.t]} from ${disp(person[1] || "someone")}`, q ? `${q.id}: ${q.text}` : "");
     if (k.up) fillUpRow(k.up, it.u);
     if (k.rep) {
       const c = it.f.ctx;
-      k.rep.ctx.replaceChildren(...[...ctxLines(c), ...c.errors.map(e => `Error: ${e}`)].map(t => E("li", null, t)));
+      const ctxRows = [...ctxLines(c), ...c.errors.map(e => `Error: ${e}`)], ctxSig = JSON.stringify(ctxRows);
+      if (k.rep.ctx._sig !== ctxSig) { k.rep.ctx._sig = ctxSig; k.rep.ctx.replaceChildren(...ctxRows.map(t => E("li", null, t))); }
       const nPics = it.f.images || (it.f.image ? 1 : 0);
       if (k.rep.pics._n !== nPics) {
         k.rep.pics._n = nPics;
         k.rep.pics.replaceChildren(...Array.from({ length: nPics }, (_, i) => {
           const of = nPics > 1 ? ` ${i + 1} of ${nPics}` : "";
-          const w = E("div", "vf-rep-pic"), show = btn("vf-btn vf-btn-ghost vf-btn-sm", `Show screenshot${of}`), img = E("img", "vf-rep-shot");
-          img.alt = `The reporter's screenshot${of}`; img.hidden = true;
-          show.onclick = () => { show.disabled = true; Core.reportImage(li._it.f.id, null, i ? i + 1 : null).then(src => { img.src = src; img.hidden = false; show.hidden = true; }).catch(e => { show.disabled = false; fail(e); }); };
-          w.append(show, img); return w;
+          const w = E("div", "vf-rep-pic"), show = btn("vf-btn vf-btn-ghost vf-btn-sm", `Show screenshot${of}`);
+          w.append(show, shotReveal(show, `The reporter's screenshot${of}`, () => Core.reportImage(li._it.f.id, null, i ? i + 1 : null))); return w;
         }));
       }
       k.rep.pics.hidden = !nPics;
@@ -215,9 +228,8 @@ export function initHostView(ctx) {
         k.rep.adds.replaceChildren(...it.f.adds.map((a, i) => {
           const row = E("li", null, `Added: ${a.text || "a screenshot"}`);
           if (a.image) {
-            const b = btn("vf-lbtn", "Show screenshot"), im = E("img", "vf-rep-shot"); im.alt = "The reporter's added screenshot"; im.hidden = true;
-            b.onclick = () => { b.disabled = true; Core.reportImage(li._it.f.id, i + 1).then(src => { im.src = src; im.hidden = false; b.hidden = true; }).catch(e => { b.disabled = false; fail(e); }); };
-            row.append(" ", b, im);
+            const b = btn("vf-lbtn", "Show screenshot");
+            row.append(" ", b, shotReveal(b, "The reporter's added screenshot", () => Core.reportImage(li._it.f.id, i + 1)));
           }
           return row;
         }));
@@ -287,8 +299,8 @@ export function initHostView(ctx) {
     hRoundNote.textContent = sent ? (R.status === "working" ? "If Claude stopped responding, you can reset the round. Otherwise message Claude in the terminal." : "Claude may already be reading it. You can still cancel.")
       : `${props} proposal${props === 1 ? "" : "s"} go${props === 1 ? "es" : ""} with it. ${R.ready ? `${youOr(R.ready.cid, R.ready.by)} marked it ready.` : ""}`.trim();
     hSend.hidden = !mod || sent || !!S.ended;
-    hSend.textContent = owner ? "Send round to Claude" : R.ready ? "Marked ready: undo" : "Mark round ready";
-    hCancel.hidden = !(owner && (R.status === "sent" || R.status === "preparing"));
+    hSend.textContent = sendLabel(owner, R.ready);
+    hCancel.hidden = !canCancelSend(R, owner);
     hReset.hidden = !(owner && R.status === "working");
     hRoundRow.hidden = hSend.hidden && hCancel.hidden && hReset.hidden;
     hGoal.textContent = S.goal || "No goal yet. One goal keeps the session small: one ticket or one slice.";
@@ -323,25 +335,18 @@ export function initHostView(ctx) {
     for (const r of [...Object.values(S.answers).flat(), ...Object.values(S.suggestions || {}).flat()]) if (r.ctx && !(lastTs[r.cid] > r.ts)) { lastCtx[r.cid] = r.ctx; lastTs[r.cid] = r.ts; }
     const pres = p => (gone.has(p.pid) ? "removed" : presState(here.get(p.pid)));
     const behind = S.behind || {}, owes = p => (gone.has(p.pid) ? 0 : behind[p.pid] || 0);
-    const inFilter = {
-      all: () => true,
-      active: p => pres(p) === "active",
-      away: p => pres(p) === "away",
-      offline: p => pres(p) === "offline",
-      behind: p => owes(p) > 0,
-      removed: p => pres(p) === "removed",
-    };
-    const noRemoved = !owner || !ppl.some(inFilter.removed), noBehind = !ppl.some(inFilter.behind);
+    const inFilter = (k, p) => k === "all" || (k === "behind" ? owes(p) > 0 : pres(p) === k);
+    const noRemoved = !owner || !ppl.some(p => inFilter("removed", p)), noBehind = !ppl.some(p => inFilter("behind", p));
     if ((noRemoved && ui.peopleFilter === "removed") || (noBehind && ui.peopleFilter === "behind")) ui.peopleFilter = "all";
     for (const [k, b] of Object.entries(pfBtns)) {
       b.setAttribute("aria-pressed", String(ui.peopleFilter === k));
-      b.lastChild.textContent = String(ppl.filter(inFilter[k]).length);
+      b.lastChild.textContent = String(ppl.filter(p => inFilter(k, p)).length);
       b.hidden = (k === "removed" && noRemoved) || (k === "behind" && noBehind);
     }
     pFind.hidden = ppl.length <= 12;
     peopleList.classList.toggle("vf-hpeople-compact", !pFind.hidden);
     const find = pFind.hidden ? "" : ui.peopleFind.trim().toLowerCase();
-    const pShown = ppl.filter(p => inFilter[ui.peopleFilter](p) && (!find || disp(p.name).toLowerCase().includes(find)));
+    const pShown = ppl.filter(p => inFilter(ui.peopleFilter, p) && (!find || disp(p.name).toLowerCase().includes(find)));
     peopleEmpty.hidden = pShown.length > 0;
     peopleEmpty.textContent = find ? `No one named “${ui.peopleFind.trim()}” here.` : "No one to show.";
     const nth = {}, byName = {};
@@ -354,7 +359,7 @@ export function initHostView(ctx) {
       const state = E("span", "vf-hp-state");
       const nameRow = E("span", "vf-hp-namerow"); nameRow.append(nm, role, ctxB, state);
       const more = ibtn("vf-tbtn vf-icon-btn vf-tbtn-quiet vf-hp-more", "more", "Actions"); more.setAttribute("aria-haspopup", "dialog");
-      more.onclick = () => { more.dataset.pid = li._p.pid; more.dataset.name = li._p.name; ctx.fn.showCard(more, true); delete more.dataset.pid; delete more.dataset.name; };
+      more.onclick = () => { ctx.fn.showCard(more, true, { pid: li._p.pid, name: li._p.name }); };
       mid.append(nameRow, meta);
       const acts = E("div", "vf-hp-acts");
       const pa = ctx.fn.personActs(() => li._p.pid, false, () => { rform.hidden = false; nameIn.value = li._p.name; nameIn.focus(); nameIn.select(); });
@@ -427,13 +432,12 @@ export function initHostView(ctx) {
       const k = li._k; li._i = i;
       fillClamp(k.t, "lt:" + i.id, i.text, `Later, from ${disp(i.name)}`, "");
       k.why.textContent = i.reason ? `Why later: ${i.reason}` : ""; k.why.hidden = !i.reason;
-      const fk = i.cid + i.name;
-      if (k.from._k !== fk) { k.from._k = fk; k.from.replaceChildren(...whoLine(i.cid, i.name, i.ts)); }
+      paintWho(k.from, i.cid, i.name, i.ts);
       k.acts.hidden = !mod;
     });
     laterEmpty.hidden = later.length > 0;
   }
 
   Object.assign(ctx.dom, { hostV, hIntroIn, queueList });
-  Object.assign(ctx.fn, { queueItems, reopenText, makeQItem, qAct, fillQItem, renderHost });
+  Object.assign(ctx.fn, { queueItems, makeQItem, fillQItem, renderHost });
 }

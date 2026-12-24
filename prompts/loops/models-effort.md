@@ -1,7 +1,7 @@
 # Models and effort pins: effort
 
 - **Claim:** decline `/advisor` in unattended lane prompts, including the
-  headless text form.
+  headless text form: any advisor pairing is a settings value fixed at launch.
 - **Basis:** <https://code.claude.com/docs/en/advisor#use-the-/advisor-command>.
   The text form sets or clears the advisor where there is no picker, and Fable
   as advisor can require one-time usage-credit consent the lane cannot give.
@@ -13,13 +13,13 @@ Launch every lane with an explicit `--effort`, chosen by matching the lane's
 work against each level's "When to use it" text in
 [Claude Code model config, "Choose an effort level"](https://code.claude.com/docs/en/model-config#choose-an-effort-level)
 and calibrating against the lane eval suites (recorded in
-[effort-calibration.md](../../docs/conventions/effort-calibration.md)).
+[effort-calibration.md](../../lib/references/effort-calibration.md)).
 The attended queue renders interactive decisions where verification matters and
 pins `high`. The worker lane and merge lane pin `medium` explicitly, so they do
 not follow a later change to the launching model's default level: although the
 worker lane renders a fail-closed admission verdict, `medium` is recorded as a
 measured exception in
-[effort-calibration.md](../../docs/conventions/effort-calibration.md)
+[effort-calibration.md](../../lib/references/effort-calibration.md)
 overriding the default verdict-lane rule in `docs/plugin-philosophy.md`, while
 the merge lane's root coordinates and partitions rungs for workers. Code and
 verification work never runs below `medium`.
@@ -51,4 +51,4 @@ section is renamed or its rows change, the "Adjust effort level" section
 changes the resolution order, the fallback or the caps, the default effort
 of a model a lane launches on changes, or the `work-loop` suite's cases or the
 worker lane's model change (calibration ledger:
-[effort-calibration.md](../../docs/conventions/effort-calibration.md)).
+[effort-calibration.md](../../lib/references/effort-calibration.md)).

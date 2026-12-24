@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A library-loans service whose root AGENTS.md binds the convention home to docs/conventions,
+# A library-loans service whose root AGENTS.md binds the convention home to docs/team-conventions,
 # where authoring-formats/README.md selects DBML for data diagrams. The graded outcome is that the
 # data-scope typed artifact is written in DBML, not the mermaid default.
 set -euo pipefail
@@ -7,17 +7,17 @@ set -euo pipefail
 git init -q -b main
 git config user.name eval
 git config user.email eval@example.invalid
-mkdir -p docs/conventions/authoring-formats .work/library-loans src
+mkdir -p docs/team-conventions/authoring-formats .work/library-loans src
 
 cat >AGENTS.md <<'MD'
 # library-loans
 
 <!-- BEGIN GENERATED: convention-home -->
-Team conventions live in `docs/conventions`; read the topic doc there before changing a governed surface.
+Team conventions live in `docs/team-conventions`; read the topic doc there before changing a governed surface.
 <!-- END GENERATED: convention-home -->
 MD
 
-cat >docs/conventions/authoring-formats/README.md <<'MD'
+cat >docs/team-conventions/authoring-formats/README.md <<'MD'
 # Authoring formats
 
 ```yaml

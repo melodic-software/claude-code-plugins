@@ -6,6 +6,7 @@ import {
   mergeOverlappingWindows,
   scoreFramePriority,
 } from "./densification.js";
+import { isInTextDenseWindow } from "./read-policy.js";
 
 describe("findDensificationWindows", () => {
   it("detects demo and code keyword windows with padding", () => {
@@ -19,6 +20,26 @@ describe("findDensificationWindows", () => {
     expect(windows[0].endSec).toBe(70);
     expect(windows[0].densityMultiplier).toBeGreaterThanOrEqual(3);
     expect(windows[0].reason).toContain("demo");
+  });
+
+  it.each(["written in C# today", "in C#.", "the .NET runtime", ".NET is fast", "an ASP.NET app"])(
+    "opens a code window for %j",
+    (text) => {
+      expect(findDensificationWindows([{ startSec: 60, endSec: 65, text }])).toMatchObject([
+        { reason: "code" },
+      ]);
+    },
+  );
+
+  it("keeps every signal of one cue, so a demo phrase does not hide on-screen text", () => {
+    const windows = findDensificationWindows([
+      { startSec: 60, endSec: 65, text: "Let me show you the terminal" },
+    ]);
+
+    expect(windows).toEqual([
+      { startSec: 55, endSec: 70, densityMultiplier: 4, reason: "demo-phrase+terminal" },
+    ]);
+    expect(isInTextDenseWindow(62, windows)).toBe(true);
   });
 
   it("returns empty for talking-head cues without signals", () => {
@@ -78,7 +99,7 @@ describe("scoreFramePriority", () => {
       path: "/e.png",
       file: "e.png",
       timestampSec: 60,
-      timestampSource: /** @type {const} */ ("estimated"),
+      timestampSource: "estimated",
       isInterval: false,
     };
     expect(scoreFramePriority(estimated, windows)).toBe(3);

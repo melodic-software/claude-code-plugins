@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { LOG_MARKER, MARKER_PATTERN, revertMarker } from "./red-main.mjs";
 import { report, writeReportOutputs } from "./report.mjs";
+import { tempDir } from "../lib/github-test-helpers.mjs";
 
 const REPO = "melodic-software/claude-code-plugins";
 const LANES = "melodic-automation-lanes[bot]";
@@ -116,6 +117,8 @@ const run = (env, w, over = {}) =>
     ...over,
   });
 
+const config = (redMain) => ({ loadConfig: () => ({ redMain, agentIdentity: LANES }) });
+
 const decisionOf = (body) => /decision=([a-z-]+) -->/.exec(body)?.[1];
 const culpritOf = (body) => /culprit=([0-9a-f]{40}|none)/.exec(body)?.[1];
 
@@ -142,7 +145,7 @@ test("an owner merge pinned as the culprit fixes forward and plans no revert", a
 
 test("under fail-forward a pinned lane merge fixes forward and the report plans no revert", async () => {
   const w = world({ merges: [{ sha: HEAD, number: 101, by: LANES }] });
-  const result = await run(ENV, w, { loadConfig: () => ({ redMain: { remedy: "fail-forward" }, agentIdentity: LANES }) });
+  const result = await run(ENV, w, config({ remedy: "fail-forward" }));
   assert.equal(culpritOf(result.body), HEAD);
   assert.equal(decisionOf(result.body), "fix-forward");
   assert.match(result.body, /Culprit: `f{40}`/);
@@ -173,6 +176,20 @@ test("a mixed range whose pinned culprit is the owner's merge fixes forward", as
     ],
   });
   assert.equal(decisionOf((await run(ENV, w)).body), "fix-forward");
+});
+
+test("a range row whose newest run was cancelled or failed only once is never red", async () => {
+  const w = world({
+    merges: [
+      { sha: sha("a"), number: 201, by: LANES, run: { id: 41, conclusion: "cancelled", attempts: [[failedJob(410, "Test Node")], [failedJob(411, "Test Node")]] } },
+      { sha: sha("b"), number: 202, by: LANES, run: { id: 42, conclusion: "failure", attempts: [[failedJob(420, "Test Node")]] } },
+      { sha: HEAD, number: 203, by: LANES },
+    ],
+  });
+  const { body } = await run(ENV, w);
+  assert.match(body, /\| run-41 \(cancelled\) \| untested \|/);
+  assert.match(body, /\| run-42 \(failure\) \| red-unconfirmed \|/);
+  assert.equal(culpritOf(body), "none");
 });
 
 test("a range with no evidence run at its oldest merge pins no culprit and opens no revert", async () => {
@@ -222,48 +239,30 @@ const logged = (culprit, decision, at, runId = 1, user = BOT) => ({
   body: `<!-- red-main-report run=${runId} attempt=2 culprit=${culprit} decision=${decision} -->\n\nreport`,
 });
 
-test("a run and attempt already in the log is not reported twice", async () => {
-  const w = world({
-    merges: [{ sha: HEAD, number: 101, by: LANES }],
-    issues: [LOG],
-    comments: [logged(HEAD, "auto-revert", "2026-10-20T11:30:00Z", 500)],
-  });
-  const result = await run(ENV, w);
-  assert.equal(result.posted, false);
-  assert.deepEqual(w.writes, []);
-});
+const threeReverts = (day, user) => [1, 2, 3].map((n) => logged(sha(String(n)), "auto-revert", `${day}T0${n}:00:00Z`, 10 + n, user));
 
-test("a human decision already in the log for a run and attempt is not reported twice", async () => {
-  const w = world({
-    merges: [{ sha: HEAD, number: 101, by: LANES }],
-    issues: [LOG],
-    comments: [logged(HEAD, "human", "2026-10-20T11:30:00Z", 500)],
+for (const [name, decision] of [
+  ["a run and attempt already in the log is not reported twice", "auto-revert"],
+  ["a human decision already in the log for a run and attempt is not reported twice", "human"],
+  ["a fix-forward decision already in the log for a run and attempt is not reported twice", "fix-forward"],
+]) {
+  test(name, async () => {
+    const w = world({
+      merges: [{ sha: HEAD, number: 101, by: LANES }],
+      issues: [LOG],
+      comments: [logged(HEAD, decision, "2026-10-20T11:30:00Z", 500)],
+    });
+    const result = await run(ENV, w);
+    assert.equal(result.posted, false);
+    assert.deepEqual(w.writes, []);
   });
-  const result = await run(ENV, w);
-  assert.equal(result.posted, false);
-  assert.deepEqual(w.writes, []);
-});
-
-test("a fix-forward decision already in the log for a run and attempt is not reported twice", async () => {
-  const w = world({
-    merges: [{ sha: HEAD, number: 101, by: LANES }],
-    issues: [LOG],
-    comments: [logged(HEAD, "fix-forward", "2026-10-20T11:30:00Z", 500)],
-  });
-  const result = await run(ENV, w);
-  assert.equal(result.posted, false);
-  assert.deepEqual(w.writes, []);
-});
+}
 
 test("three auto-revert decisions in the last day reach the cap, and the next culprit fixes forward", async () => {
   const w = world({
     merges: [{ sha: HEAD, number: 101, by: LANES }],
     issues: [LOG],
-    comments: [
-      logged(sha("1"), "auto-revert", "2026-10-20T01:00:00Z", 11),
-      logged(sha("2"), "auto-revert", "2026-10-20T02:00:00Z", 12),
-      logged(sha("3"), "auto-revert", "2026-10-20T03:00:00Z", 13),
-    ],
+    comments: threeReverts("2026-10-20"),
   });
   const result = await run(ENV, w);
   assert.equal(decisionOf(result.body), "fix-forward");
@@ -274,11 +273,7 @@ test("a decision older than a day does not count against the cap", async () => {
   const w = world({
     merges: [{ sha: HEAD, number: 101, by: LANES }],
     issues: [LOG],
-    comments: [
-      logged(sha("1"), "auto-revert", "2026-10-19T01:00:00Z", 11),
-      logged(sha("2"), "auto-revert", "2026-10-19T02:00:00Z", 12),
-      logged(sha("3"), "auto-revert", "2026-10-19T03:00:00Z", 13),
-    ],
+    comments: threeReverts("2026-10-19"),
   });
   assert.equal(decisionOf((await run(ENV, w)).body), "auto-revert");
 });
@@ -321,13 +316,7 @@ test("a newer issue carrying the log marker is not the log, so its decisions nei
   const w = world({
     merges: [{ sha: HEAD, number: 101, by: LANES }],
     issues: [decoy, LOG],
-    comments: {
-      99: [
-        logged(sha("1"), "auto-revert", "2026-10-20T01:00:00Z", 11),
-        logged(sha("2"), "auto-revert", "2026-10-20T02:00:00Z", 12),
-        logged(sha("3"), "auto-revert", "2026-10-20T03:00:00Z", 13),
-      ],
-    },
+    comments: { 99: threeReverts("2026-10-20") },
   });
   const result = await run(ENV, w);
   assert.equal(decisionOf(result.body), "auto-revert");
@@ -339,11 +328,7 @@ test("a marker comment from an account other than github-actions[bot]'s id does 
   const w = world({
     merges: [{ sha: HEAD, number: 101, by: LANES }],
     issues: [LOG],
-    comments: [
-      logged(sha("1"), "auto-revert", "2026-10-20T01:00:00Z", 11, other),
-      logged(sha("2"), "auto-revert", "2026-10-20T02:00:00Z", 12, other),
-      logged(sha("3"), "auto-revert", "2026-10-20T03:00:00Z", 13, other),
-    ],
+    comments: threeReverts("2026-10-20", other),
   });
   assert.equal(decisionOf((await run(ENV, w)).body), "auto-revert");
 });
@@ -464,22 +449,22 @@ test("main reads .github/automation-lanes.json under BASE_PATH", (t) => {
   assert.match(run.stdout.trim(), /^::error::/, run.stdout);
 });
 
-test("with dry-run true, report stays strictly report-only and emits should-revert=false", async (t) => {
+const outputsOf = (result) => {
+  const file = join(tempDir("report-outputs-"), "github-output");
+  writeFileSync(file, "");
+  writeReportOutputs(result, { GITHUB_OUTPUT: file });
+  return readFileSync(file, "utf8");
+};
+
+test("with dry-run true, report stays strictly report-only and emits should-revert=false", async () => {
   const w = world({ merges: [{ sha: HEAD, number: 101, by: LANES }], issues: [LOG] });
-  const result = await run(ENV, w, {
-    loadConfig: () => ({ redMain: { "dry-run": true }, agentIdentity: LANES }),
-  });
+  const result = await run(ENV, w, config({ "dry-run": true }));
   assert.equal(result.revertPlan, null);
   assert.match(result.body, /Mode: dry-run;/);
-  const tmp = mkdtempSync(join(tmpdir(), "report-dry-out-"));
-  t.after(() => rmSync(tmp, { recursive: true, force: true }));
-  const outFile = join(tmp, "github-output");
-  writeFileSync(outFile, "");
-  writeReportOutputs(result, { GITHUB_OUTPUT: outFile });
-  assert.match(readFileSync(outFile, "utf8"), /^should-revert=false$/m);
+  assert.match(outputsOf(result), /^should-revert=false$/m);
 });
 
-test("with dry-run false, report builds structured split-job revertPlan and writes GITHUB_OUTPUT", async (t) => {
+test("with dry-run false, report builds structured split-job revertPlan and writes GITHUB_OUTPUT", async () => {
   const w = world({
     merges: [{ sha: HEAD, number: 101, by: LANES }],
     issues: [
@@ -487,9 +472,7 @@ test("with dry-run false, report builds structured split-job revertPlan and writ
       { number: 42, state: "open", user: BOT, body: `<!-- babysit-merge-demotion sha=${HEAD} signal=schedule -->\n\nrecord` },
     ],
   });
-  const result = await run(ENV, w, {
-    loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }),
-  });
+  const result = await run(ENV, w, config({ "dry-run": false }));
   assert.equal(result.posted, true);
   assert.ok(result.revertPlan);
   assert.equal(result.revertPlan.shouldRevert, true);
@@ -500,12 +483,7 @@ test("with dry-run false, report builds structured split-job revertPlan and writ
   assert.match(result.body, /Mode: live auto-revert;/);
   assert.match(result.body, /queued for split push and publish jobs/);
 
-  const tmp = mkdtempSync(join(tmpdir(), "report-outputs-"));
-  t.after(() => rmSync(tmp, { recursive: true, force: true }));
-  const outFile = join(tmp, "github-output");
-  writeFileSync(outFile, "");
-  writeReportOutputs(result, { GITHUB_OUTPUT: outFile });
-  const text = readFileSync(outFile, "utf8");
+  const text = outputsOf(result);
   assert.match(text, /^should-revert=true$/m);
   assert.match(text, new RegExp(`^culprit-sha=${HEAD}$`, "m"));
   assert.match(text, /^log-number=77$/m);
@@ -526,7 +504,7 @@ test("revertsToday deduplicates a culprit present in both ownReverts and log dec
       { number: 302, pull_request: {}, user: { login: LANES }, created_at: "2026-10-20T02:01:00Z", body: revertMarker(sha("2")) },
     ],
   });
-  const result = await run(ENV, w, { loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }) });
+  const result = await run(ENV, w, config({ "dry-run": false }));
   assert.equal(decisionOf(result.body), "auto-revert", "two deduplicated reverts stay under daily-cap 3");
 });
 
@@ -538,7 +516,7 @@ test("an existing bot auto-revert PR carrying the culprit marker prevents duplic
       { number: 305, pull_request: {}, user: { login: "someone-else" }, created_at: "2026-10-20T10:00:00Z", body: `PR\n${revertMarker(HEAD)}` },
     ],
   });
-  const spoofedResult = await run(ENV, spoofed, { loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }) });
+  const spoofedResult = await run(ENV, spoofed, config({ "dry-run": false }));
   assert.equal(decisionOf(spoofedResult.body), "auto-revert");
 
   const botOwned = world({
@@ -548,7 +526,7 @@ test("an existing bot auto-revert PR carrying the culprit marker prevents duplic
       { number: 306, pull_request: {}, user: { login: LANES }, created_at: "2026-10-20T10:00:00Z", body: `PR\n${revertMarker(HEAD)}` },
     ],
   });
-  const botResult = await run(ENV, botOwned, { loadConfig: () => ({ redMain: { "dry-run": false }, agentIdentity: LANES }) });
+  const botResult = await run(ENV, botOwned, config({ "dry-run": false }));
   assert.equal(decisionOf(botResult.body), "fix-forward");
   assert.equal(botResult.revertPlan, null);
 });

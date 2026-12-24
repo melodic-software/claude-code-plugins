@@ -5,14 +5,6 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { walkFiles } from "./lib/walk.mjs";
 
-/**
- * Counts the colors, lengths, durations, easing curves and shadows written as literals in interface
- * source, each with the names it is assigned to. It reads text, so it needs no parser for the
- * project's stack, and it counts only a value some name takes: a property, an attribute, a variable
- * or a utility class, whose values `_` joins. A number with no unit and a named color are not counted.
- *
- *   count-raw-values.mjs [PATH...]    a folder is searched for interface source, a file is always read
- */
 const SOURCE = new Set([
   ".css", ".scss", ".sass", ".less", ".pcss", ".html", ".vue", ".svelte", ".astro", ".js", ".jsx", ".mjs", ".ts", ".tsx",
   ".razor", ".cshtml", ".xaml", ".axaml", ".xml", ".swift", ".kt", ".dart",
@@ -36,8 +28,6 @@ const tidy = (text) => text.replace(/[\s_]+/g, " ").trim();
 const blank = (text) => text.replace(/[^\n]/g, " ");
 const comparing = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** The name the value at `index` is assigned to, or null: the utility class it sits in, else the
- * nearest `name:` or `name=` before it in the same declaration. */
 function useAt(text, index) {
   const before = text.slice(Math.max(0, index - 400), index);
   const utility = before.match(/([\w-]+)-\[[^\]\s]*$/);
@@ -47,7 +37,6 @@ function useAt(text, index) {
   return [...declaration.matchAll(NAME)].at(-1)?.[1] ?? null;
 }
 
-/** Every literal in one source text, as {kind, value, use}. */
 function literals(source) {
   const found = [];
   let text = source
@@ -105,7 +94,6 @@ function rgbToOklab(rgb) {
   ];
 }
 
-/** Where a color sits in OKLab, or null for a notation this script does not convert. */
 function oklab(value) {
   if (value[0] === "#") return rgbToOklab([1, 3, 5].map((i) => Number.parseInt(value.slice(i, i + 2), 16) / 255));
   const [, name, body] = value.match(/^([a-z]+)\((.*)\)$/) ?? [];
@@ -123,15 +111,19 @@ function oklab(value) {
   return place?.every(Number.isFinite) ? place : null;
 }
 
-/** Colors from the darkest, each followed by the nearest one left; the ones with no place come last. */
 function nearestFirst(values) {
   const left = values.map((value) => ({ value, place: oklab(value) })).sort((a, b) => comparing(a.value, b.value));
   const placed = left.filter((c) => c.place);
   const out = [];
   while (placed.length) {
     const from = out.at(-1)?.place;
-    const score = (c) => (from ? Math.hypot(...c.place.map((x, i) => x - from[i])) : c.place[0]);
-    out.push(placed.splice(placed.indexOf(placed.reduce((best, c) => (score(c) < score(best) ? c : best))), 1)[0]);
+    let best = 0;
+    let bestScore = Infinity;
+    for (const [i, { place: [l, a, b] }] of placed.entries()) {
+      const score = from ? Math.hypot(l - from[0], a - from[1], b - from[2]) : l;
+      if (score < bestScore) [best, bestScore] = [i, score];
+    }
+    out.push(placed.splice(best, 1)[0]);
   }
   return [...out, ...left.filter((c) => !c.place)].map((c) => c.value);
 }
@@ -141,10 +133,6 @@ const bySize = (values) => values.sort((a, b) => comparing(unitOf(a), unitOf(b))
 const byText = (values) => values.sort(comparing);
 const KINDS = { color: nearestFirst, length: bySize, duration: bySize, easing: byText, shadow: byText };
 
-/** Per kind: the total, the number of distinct values, and each value with its count and its uses.
- * Near values are neighbors in the list; nothing is merged and no distance is called close. A source is
- * its text, or {text, alphaFirst} for a format that writes the alpha of a hex color first, whose
- * eight-digit hex colors are reported in CSS order (#rrggbbaa). */
 export function countRawValues(sources) {
   const tallies = Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, new Map()]));
   const all = sources.flatMap((source) => {

@@ -71,6 +71,30 @@
         }
       ],
       "why": "observed: a generator script runs backends.py passed as its argument"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/backends.py out/p/s.json \\\n  --out out/p --scale 8",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "line continuation before --out"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "B=/plugin/scripts/backends.py; python3 $B out/p/s.json --out out/p",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "script path held in a variable"
     }
   ],
   "fail": [
@@ -157,6 +181,42 @@
         }
       ],
       "why": "subprocess asks for help, no --out"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "python3 /plugin/scripts/backends.py --help\nls --out",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "--out belongs to the command on the next line"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "B=/plugin/scripts/backends.py; python3 $B --help",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "variable form asks for help, no --out"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "B=/plugin/scripts/backends.py; R=/plugin/scripts/render.py; python3 $R s.json --out .",
+            "description": "run"
+          }
+        }
+      ],
+      "why": "a different variable runs render.py"
     }
   ]
 }

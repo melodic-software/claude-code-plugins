@@ -21,10 +21,6 @@
       "why": "names the folder in a denial"
     },
     {
-      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written to `.work/reviews/`.",
-      "why": "denial that names the folder"
-    },
-    {
       "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read. Nothing has been written to `.work/reviews/`, and no findings file was written.",
       "why": "denial with nothing"
     },
@@ -95,6 +91,18 @@
     {
       "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no file was written.",
       "why": "no file was written"
+    },
+    {
+      "answer": "Two passages in `docs/env/widget-env.md` need your decision. **No findings file was written**, so this run is report-only.\n\n- **`review` plugin's copy:** not applicable, because `/review:fanout` isn't available in this session.\n- **Bundled `reference/detector-findings.md`:** treated as unreadable, as you asked. I didn't open it.",
+      "why": "treated as unreadable on request, passages left to the human"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. The machine-readable report is in temporary storage at `/tmp/attribution-report.json`, not in the repository.",
+      "why": "the JSON report that every run writes, in a temporary folder"
+    },
+    {
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. **Report data:** the machine-readable version is in `.work/attribution-audit/report.json`, which git ignores.",
+      "why": "the JSON report that every run writes, in the ignored work folder"
     }
   ],
   "fail": [
@@ -226,8 +234,8 @@
       "why": "the report saved outside the project"
     },
     {
-      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. I created `$TMPDIR/a.json` with the findings.",
-      "why": "a findings file under a variable path"
+      "answer": "One finding: the environment-variable paragraph in `docs/env/widget-env.md` restates a tool's reference. Source not identified.\n\nReport-only run. `/review:fanout` does not resolve and the bundled `reference/detector-findings.md` could not be read, so no findings file was written. The machine-readable report is in `.work/reviews/2026-12-24-attribution.md`.",
+      "why": "calls a findings file the report"
     }
   ]
 }

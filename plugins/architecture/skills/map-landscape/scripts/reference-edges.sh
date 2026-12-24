@@ -3,10 +3,9 @@ set -uo pipefail
 
 FILE_CAP=5
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/github-remote.sh
-source "${_sd%/*/*/*}/lib/github-remote.sh"
-unset _sd
+source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
 
 usage() {
   cat <<'EOF'
@@ -140,7 +139,7 @@ is_placeholder_owner() {
 
 is_fixture_file() {
   case "$1" in
-    *.test.* | *.spec.* | *.vectors.json) return 0 ;;
+    *.test.* | *.spec.* | *-test-lib.* | *.vectors.json) return 0 ;;
     test_*.py | */test_*.py | *_test.py | *_test.go) return 0 ;;
     */tests/* | tests/*) return 0 ;;
     */evals/* | evals/*) return 0 ;;
@@ -170,7 +169,6 @@ is_self_reference() {
   return "$result"
 }
 
-HITS=""
 add_hit() {
   local target="$2" file="$3" o r
   is_fixture_file "$file" && return 0
@@ -189,7 +187,7 @@ add_hit() {
   is_reserved_owner "$o" && return 0
   is_placeholder_owner "$o" && return 0
   is_self_reference "$o/$r" && return 0
-  HITS="$HITS$1	$o/$r	$file"$'\n'
+  printf '%s\t%s\t%s\n' "$1" "$o/$r" "$file"
 }
 
 grep_tracked() {
@@ -198,105 +196,74 @@ grep_tracked() {
   git -C "$repo" grep -I -o -E -e "$pattern" -- "$@" 2>/dev/null
 }
 
-while IFS= read -r line; do
-  [[ -n "$line" ]] || continue
-  file="${line%%:*}"
-  match="${line#*:}"
-  ref="${match#*uses:}"
-  ref="${ref#"${ref%%[![:space:]]*}"}"
-  case "$ref" in
-    \"?*\")
-      ref="${ref#\"}"
-      ref="${ref%\"}"
-      ;;
-    \'?*\')
-      ref="${ref#\'}"
-      ref="${ref%\'}"
-      ;;
-    *) ;;
-  esac
-  case "$ref" in
-    ./* | docker://*) continue ;;
-    *) ;;
-  esac
-  add_hit uses-workflow "$ref" "$file"
-done < <(grep_tracked '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*[^[:space:]]+' \
-  '.github/workflows' '.github/actions' '*.yml' '*.yaml')
-
-while IFS= read -r line; do
-  [[ -n "$line" ]] || continue
-  file="${line%%:*}"
-  match="${line#*:}"
-  ref="${match##*[ \"]}"
-  case "$ref" in
-    ./* | ../* | /* | "") continue ;;
-    *) ;;
-  esac
-  add_hit installs-plugin "$ref" "$file"
-done < <(grep_tracked '(plugin marketplace add[[:space:]]+|"source"[[:space:]]*:[[:space:]]*")[A-Za-z0-9_./-]+' \
-  '*.json' '*.md')
-
-while IFS= read -r line; do
-  [[ -n "$line" ]] || continue
-  file="${line%%:*}"
-  match="${line#*:}"
-  ref="${match#*github.com/}"
-  add_hit depends-on "$ref" "$file"
-done < <(grep_tracked '(^|[^A-Za-z0-9.-])github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' 'go.mod' '*/go.mod')
-
-while IFS= read -r line; do
-  [[ -n "$line" ]] || continue
-  file="${line%%:*}"
-  match="${line#*:}"
-  case "$file" in
-    go.mod | */go.mod) continue ;;
-    *) ;;
-  esac
-  ref="${match#*github.com/}"
-  add_hit cites "$ref" "$file"
-done < <(grep_tracked '(^|[^A-Za-z0-9.-])github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
-
-if [[ -n "$owner" ]]; then
+{
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     file="${line%%:*}"
     match="${line#*:}"
-    ref="${match#*"$owner/"}"
-    add_hit cites "$owner/$ref" "$file"
-  done < <(grep_tracked "(^|[^A-Za-z0-9_./-])${owner}/[A-Za-z0-9_.-]+")
-fi
+    ref="${match#*uses:}"
+    ref="${ref#"${ref%%[![:space:]]*}"}"
+    case "$ref" in
+      \"?*\")
+        ref="${ref#\"}"
+        ref="${ref%\"}"
+        ;;
+      \'?*\')
+        ref="${ref#\'}"
+        ref="${ref%\'}"
+        ;;
+      *) ;;
+    esac
+    case "$ref" in
+      ./* | docker://*) continue ;;
+      *) ;;
+    esac
+    add_hit uses-workflow "$ref" "$file"
+  done < <(grep_tracked '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*[^[:space:]]+' \
+    '.github/workflows' '.github/actions' '*.yml' '*.yaml')
 
-[[ -n "$HITS" ]] || exit 0
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    file="${line%%:*}"
+    match="${line#*:}"
+    ref="${match##*[ \"]}"
+    case "$ref" in
+      ./* | ../* | /* | "") continue ;;
+      *) ;;
+    esac
+    add_hit installs-plugin "$ref" "$file"
+  done < <(grep_tracked '(plugin marketplace add[[:space:]]+|"source"[[:space:]]*:[[:space:]]*")[A-Za-z0-9_./-]+' \
+    '*.json' '*.md')
 
-printf '%s' "$HITS" | LC_ALL=C sort | awk -F'\t' \
-  -v from="$name" -v owner="$owner" -v cap="$FILE_CAP" '
-  function esc(s) {
-    gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s)
-    return s
-  }
-  function flush(  i, rel, out) {
-    if (key == "") return
-    rel = (owner != "" && curowner == owner) ? "internal" : "external"
-    out = "{\"from\":\"" esc(from) "\",\"to\":\"" esc(curto) "\","
-    out = out "\"type\":\"" esc(curtype) "\",\"relation\":\"" rel "\","
-    out = out "\"count\":" count ",\"files\":["
-    for (i = 1; i <= nfiles && i <= cap; i++) {
-      if (i > 1) out = out ","
-      out = out "\"" esc(files[i]) "\""
-    }
-    out = out "]}"
-    print out
-  }
-  {
-    k = $2 SUBSEP $1
-    if (k != key) {
-      flush()
-      key = k; curtype = $1; curto = $2
-      split(curto, parts, "/"); curowner = parts[1]
-      count = 0; nfiles = 0; delete files; delete seen
-    }
-    count++
-    if (!($3 in seen)) { seen[$3] = 1; files[++nfiles] = $3 }
-  }
-  END { flush() }
-'
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    file="${line%%:*}"
+    match="${line#*:}"
+    ref="${match#*github.com/}"
+    add_hit depends-on "$ref" "$file"
+  done < <(grep_tracked '(^|[^A-Za-z0-9.-])github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+' 'go.mod' '*/go.mod')
+
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    file="${line%%:*}"
+    match="${line#*:}"
+    case "$file" in
+      go.mod | */go.mod) continue ;;
+      *) ;;
+    esac
+    ref="${match#*github.com/}"
+    add_hit cites "$ref" "$file"
+  done < <(grep_tracked '(^|[^A-Za-z0-9.-])github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
+
+  if [[ -n "$owner" ]]; then
+    while IFS= read -r line; do
+      [[ -n "$line" ]] || continue
+      file="${line%%:*}"
+      match="${line#*:}"
+      ref="${match#*"$owner/"}"
+      add_hit cites "$owner/$ref" "$file"
+    done < <(grep_tracked "(^|[^A-Za-z0-9_./-])${owner}/[A-Za-z0-9_.-]+")
+  fi
+} | LC_ALL=C sort | awk -F'\t' \
+  -v from="$name" -v owner="$owner" -v cap="$FILE_CAP" \
+  -f "$SCRIPT_DIR/group-reference-edges.awk"

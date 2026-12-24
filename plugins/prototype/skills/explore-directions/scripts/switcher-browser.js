@@ -12,6 +12,12 @@ async page => {
     const st = getComputedStyle(document.querySelector(s), "::after");
     return { content: st.content, shown: st.content !== "none" && st.display !== "none" && st.visibility !== "hidden" && Number(st.opacity) > 0 };
   }, sel);
+  const highlightOffset = () => page.evaluate(() => {
+    const h = document.querySelector(".vs-highlight").getBoundingClientRect();
+    const c = document.querySelector(".vs-item[aria-current='true']").getBoundingClientRect();
+    return { dx: Math.round(h.left - c.left), dy: Math.round(h.top - c.top), dw: Math.round(h.width - c.width) };
+  });
+  const aligned = (m) => Math.abs(m.dx) <= 1 && Math.abs(m.dy) <= 1 && Math.abs(m.dw) <= 1;
   try {
     await page.goto("__FILE__");
     await page.locator(".vs .vs-replay").waitFor({ state: "visible", timeout: 5000 });
@@ -57,23 +63,15 @@ async page => {
     ok("at 390px the bar wraps onto more rows and every switcher control is inside the viewport", rows > 40 && outside.length === 0, { rows, outside });
     await page.keyboard.press("4");
     await page.waitForTimeout(400);
-    const mark = await page.evaluate(() => {
-      const h = document.querySelector(".vs-highlight").getBoundingClientRect();
-      const c = document.querySelector(".vs-item[aria-current='true']").getBoundingClientRect();
-      return { dx: Math.round(h.left - c.left), dy: Math.round(h.top - c.top), dw: Math.round(h.width - c.width) };
-    });
-    ok("at 390px the highlight sits on the current variant", Math.abs(mark.dx) <= 1 && Math.abs(mark.dy) <= 1 && Math.abs(mark.dw) <= 1, mark);
+    const mark = await highlightOffset();
+    ok("at 390px the highlight sits on the current variant", aligned(mark), mark);
     for (const [variant, keys] of [["1", ["ArrowDown", "w", "s"]], ["4", ["w", "s"]]]) {
       await page.keyboard.press(variant);
       await page.waitForTimeout(400);
       for (const key of keys) await page.keyboard.press(key);
       await page.waitForTimeout(400);
-      const after = await page.evaluate(() => {
-        const h = document.querySelector(".vs-highlight").getBoundingClientRect();
-        const c = document.querySelector(".vs-item[aria-current='true']").getBoundingClientRect();
-        return { dx: Math.round(h.left - c.left), dy: Math.round(h.top - c.top), dw: Math.round(h.width - c.width) };
-      });
-      ok(`at 390px the highlight stays on variant ${variant} after ${keys.join(", ")} change control labels`, Math.abs(after.dx) <= 1 && Math.abs(after.dy) <= 1 && Math.abs(after.dw) <= 1, after);
+      const after = await highlightOffset();
+      ok(`at 390px the highlight stays on variant ${variant} after ${keys.join(", ")} change control labels`, aligned(after), after);
     }
 
     await page.setViewportSize({ width: 1440, height: 800 });
@@ -111,16 +109,14 @@ async page => {
       state: document.querySelector('[data-variant="A"] [data-screen-state]:not([hidden])').dataset.screenState,
       hash: location.hash,
     }));
-    const reopen = async (hash) => {
-      await page.evaluate((h) => history.replaceState(null, "", h || location.pathname), hash);
-      await page.reload();
-      await page.locator(".vs .vs-replay").waitFor({ state: "visible", timeout: 5000 });
-      return view();
-    };
     const reload = async () => {
       await page.reload();
       await page.locator(".vs .vs-replay").waitFor({ state: "visible", timeout: 5000 });
       return view();
+    };
+    const reopen = async (hash) => {
+      await page.evaluate((h) => history.replaceState(null, "", h || location.pathname), hash);
+      return reload();
     };
     let seen = await reopen("");
     ok("with no fragment the first variant and its first state show", seen.variants === "A" && seen.state === "full", seen);

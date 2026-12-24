@@ -1,8 +1,7 @@
-"""Lane risk refusal, merge-queue ejection, timestamp parsing, and post-merge settle."""
-
 from __future__ import annotations
 
 import contextlib
+import functools
 import importlib
 import json
 import sys
@@ -39,22 +38,13 @@ class _LaneRiskRequest:
 
 
 def lane_risk_refusal(*args: Any, **kwargs: Any) -> tuple[str, bool, bool] | None:
-    """Why pr-merge's gate would hold the pull request on its risk score,
-    whether only a person clears it (`diff_risk.person_reasons`), and
-    whether a clean whole review of the head would clear it
-    (`babysit_whole_review.wanted`), or None."""
     req = _LaneRiskRequest(*args, **kwargs)
     ve = _ve()
     mp = ve.merge_policy
     babysit_whole_review = importlib.import_module("babysit_whole_review")
     diff_risk = importlib.import_module("diff_risk")
 
-    trusted_cache: list[frozenset[int]] = []
-
-    def trusted_humans() -> frozenset[int]:
-        if not trusted_cache:
-            trusted_cache.append(req.humans())
-        return trusted_cache[0]
+    trusted_humans = functools.cache(req.humans)
 
     try:
         identity = req.config.agent_identity
@@ -135,8 +125,6 @@ class _LaneQueueRequest:
 
 
 def lane_queue(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    """The merge queue's failed-check removals of `head` and whether pr-merge's
-    gate would enqueue it again under `merge.max-queue-ejections` `limit`."""
     req = _LaneQueueRequest(*args, **kwargs)
     babysit_merge = importlib.import_module("babysit_merge")
 
@@ -186,7 +174,7 @@ UNMOVED_PROBES = ("unattributed", "reruns")
 
 
 @dataclass(frozen=True)
-class _SettleRequest:
+class SettleRequest:
     repo: str
     path: str
     code_sha: str
@@ -195,11 +183,7 @@ class _SettleRequest:
     unmoved: bool = False
 
 
-def _settle(*args: Any, **kwargs: Any) -> int:
-    """`settle`: whether this run's post-merge report at `path`, its check
-    run by the code at commit `code_sha`, stands for the check at the default
-    branch head now."""
-    req = _SettleRequest(*args, **kwargs)
+def _settle(req: SettleRequest) -> int:
     ve = _ve()
     shared = ve.postmerge.read_shared(req.path)
     reason: str | None = "post-merge answer missing or unreadable"
@@ -209,12 +193,14 @@ def _settle(*args: Any, **kwargs: Any) -> int:
     elif shared is not None:
         try:
             reason = ve._settle_reason(
-                req.repo,
-                shared,
-                idle=req.idle,
-                fresh=req.fresh,
-                unmoved=req.unmoved,
-                outcome=outcome,
+                _SettleReasonRequest(
+                    req.repo,
+                    shared,
+                    idle=req.idle,
+                    fresh=req.fresh,
+                    unmoved=req.unmoved,
+                    outcome=outcome,
+                )
             )
         except (RuntimeError, ValueError, OSError) as exc:
             reason = f"unreadable: {exc}"
@@ -236,8 +222,7 @@ class _SettleReasonRequest:
     unmoved: bool = False
 
 
-def _settle_reason(*args: Any, **kwargs: Any) -> str | None:
-    req = _SettleReasonRequest(*args, **kwargs)
+def _settle_reason(req: _SettleReasonRequest) -> str | None:
     ve = _ve()
     mp = ve.merge_policy
     pm = ve.postmerge
@@ -250,7 +235,8 @@ def _settle_reason(*args: Any, **kwargs: Any) -> str | None:
             report = {**req.shared.gate.report, refused: []}
             cleared = replace(req.shared, gate=replace(req.shared.gate, report=report))
             with contextlib.suppress(RuntimeError, ValueError, OSError):
-                if ve._settle_reason(req.repo, cleared, idle=True, outcome={}) is None:
+                again = _SettleReasonRequest(req.repo, cleared, idle=True, outcome={})
+                if ve._settle_reason(again) is None:
                     return idle_tick(f"{refused}-unmoved")
         return idle_tick(refused)
     default = mp._default_branch(req.repo, shared=True)
@@ -294,6 +280,7 @@ def _settle_reason(*args: Any, **kwargs: Any) -> str | None:
 
 __all__ = [
     "UNMOVED_PROBES",
+    "SettleRequest",
     "_settle",
     "_settle_reason",
     "_when",

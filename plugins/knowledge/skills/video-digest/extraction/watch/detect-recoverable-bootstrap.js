@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Detect whether a watch slice can recover bootstrap from surviving temp dirs.
- *
- * Usage: node watch/detect-recoverable-bootstrap.js <slice-dir> [--json]
- */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -11,17 +6,20 @@ import path from "node:path";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
+import { listContactSheetFiles } from "../lib/contact-sheets.js";
 import { resolvePluginData } from "../lib/run-args.js";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { resolveTempSession } from "../lib/temp-session-paths.js";
+import { readJsonFile } from "../lib/watch-frame-index.js";
 import { watchStatePath } from "./watch-state.js";
 
 /**
  * @param {string|undefined} dir
- * @returns {string[]} empty when the directory is unset or gone
+ * @param {(dir: string) => string[]} [list]
+ * @returns {string[]}
  */
-function listDir(dir) {
-  return dir && fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+function listDir(dir, list = (each) => fs.readdirSync(each)) {
+  return dir && fs.existsSync(dir) ? list(dir) : [];
 }
 
 /**
@@ -31,15 +29,6 @@ function listDir(dir) {
 function workDirComplete(workDir) {
   const entries = listDir(workDir);
   return [".mp4", ".vtt", ".info.json"].every((ext) => entries.some((n) => n.endsWith(ext)));
-}
-
-/**
- * @param {string|undefined} dir
- * @param {(name: string) => boolean} matches
- * @returns {number}
- */
-function countMatchingFiles(dir, matches) {
-  return listDir(dir).filter(matches).length;
 }
 
 /**
@@ -62,7 +51,7 @@ export function detectRecoverableBootstrap(sliceDir) {
     return { recoverable: false, reason: "watch.json missing", watchingComplete: false };
   }
 
-  const watch = JSON.parse(fs.readFileSync(watchPath, "utf8"));
+  const watch = readJsonFile(watchPath);
   const watchingComplete = Boolean(watch.phases?.watching?.completedAt);
   const selectionExists = fs.existsSync(selectionPath);
 
@@ -77,8 +66,8 @@ export function detectRecoverableBootstrap(sliceDir) {
   const { workDir, framesDir, contactSheetsDir } = resolveTempSession(watch.tempSession ?? {});
 
   const hasWork = workDirComplete(workDir);
-  const frameCount = countMatchingFiles(framesDir, (n) => n.endsWith(".png"));
-  const sheetCount = countMatchingFiles(contactSheetsDir, (n) => /^sheet_\d+\.jpg$/i.test(n));
+  const frameCount = listDir(framesDir).filter((n) => n.endsWith(".png")).length;
+  const sheetCount = listDir(contactSheetsDir, listContactSheetFiles).length;
 
   const recoverable = frameCount > 0 && sheetCount > 0 && hasWork;
 
@@ -97,13 +86,8 @@ export function detectRecoverableBootstrap(sliceDir) {
 }
 
 /**
- * The command the agent runs through the Bash tool, whose environment has neither
- * plugin variable: the launcher's absolute path, and the data directory `run.mjs`
- * resolved for this process when it names this plugin.
- *
  * @param {string} sliceDir
- * @param {ReturnType<typeof detectRecoverableBootstrap>} [detection] - a detection
- *   already run for `sliceDir`
+ * @param {ReturnType<typeof detectRecoverableBootstrap>} [detection]
  * @returns {string}
  */
 export function formatRecoverCommand(sliceDir, detection = detectRecoverableBootstrap(sliceDir)) {

@@ -140,7 +140,7 @@ function extractDate(body, headline) {
 
 const ISO_DATE = /(?<![\w-])(\d{4})-(\d{2})-(\d{2})(?![\w-])/;
 
-function ymdMatchToMs(match) {
+export function ymdMatchToMs(match) {
   return Date.UTC(parseInt(match[1], 10), parseInt(match[2], 10) - 1, parseInt(match[3], 10));
 }
 
@@ -193,12 +193,6 @@ function parseBucketSection(nodes) {
   return tiers;
 }
 
-/** Main entry — read briefing.md, return structured shape.
- *  @param {string} briefingPath - path to meeting-{N}.md
- *  @param {object} [opts]
- *  @param {Map<string,number>} [opts.seenUrlDateMap] - URL → ms-epoch lookup from
- *    seen-items.json `first_seen` field. Used as final fallback for items whose
- *    publish date can't be extracted from markdown or URL. */
 export async function parseBriefing(briefingPath, opts = {}) {
   const raw = await fs.readFile(briefingPath, "utf-8");
   const tree = unified().use(remarkParse).use(remarkGfm).parse(raw);

@@ -10,7 +10,7 @@ type -P jq >/dev/null 2>&1 || {
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+export RUNNER_TEMP="${RUNNER_TEMP:-$TMP}"
 unset GHX_BIN
 mkdir -p "$TMP/bin"
 cat >"$TMP/bin/gh" <<'STUB'
@@ -90,13 +90,17 @@ setup() {
   : >"$STUB_DIR/calls.log"
   printf '%s\n' "${2-$PAYLOAD}" >"$STUB_DIR/body.txt"
 }
-run() {
-  PATH="$TMP/bin:$PATH" bash "$SCRIPT" --repo acme/widgets --issue 5 --instance "${INST-lap-1}" \
-    --body-file "$STUB_DIR/body.txt" --body-dir "$STUB_DIR" "$@" >"$STUB_DIR/out" 2>"$STUB_DIR/err"
+upsert() {
+  PATH="$TMP/bin:$PATH" bash "$SCRIPT" --repo acme/widgets --issue 5 "$@" >"$STUB_DIR/out" 2>"$STUB_DIR/err"
 }
-read_state() {
-  PATH="$TMP/bin:$PATH" bash "$SCRIPT" --repo acme/widgets --issue 5 --instance lap-1 --read \
-    --body-dir "$STUB_DIR" >"$STUB_DIR/out" 2>"$STUB_DIR/err"
+run() { upsert --instance "${INST-lap-1}" --body-file "$STUB_DIR/body.txt" --body-dir "$STUB_DIR" "$@"; }
+read_state() { upsert --instance lap-1 --read --body-dir "$STUB_DIR"; }
+run_body() { upsert --instance lap-1 --body-file "$@"; }
+calls() { wc -l <"$STUB_DIR/calls.log" | tr -d ' '; }
+count_in() {
+  local text="$1"
+  shift
+  cat -- "$@" | grep -cF -- "$text"
 }
 c() { jq -n --argjson id "$1" --arg b "$2" --arg a "${3:-lane-op}" '{id: $id, body: $b, user: {login: $a}}'; }
 OLD="$SENT"$'\n''cycle: 6 old body here'
@@ -143,18 +147,18 @@ check "read-back failure: exit 6" 6 "$?"
 setup '[]'
 INST='Bad_Id' run
 check "invalid instance: exit 3" 3 "$?"
-check "invalid instance: no gh call" 0 "$(wc -l <"$STUB_DIR/calls.log" | tr -d ' ')"
+check "invalid instance: no gh call" 0 "$(calls)"
 
 setup '[]'
 INST="melo-""lap-001" run
 check "hostname instance: exit 3" 3 "$?"
-check "hostname instance: no gh call" 0 "$(wc -l <"$STUB_DIR/calls.log" | tr -d ' ')"
+check "hostname instance: no gh call" 0 "$(calls)"
 check "hostname instance: names the instance, not the body" 1 "$(grep -c 'withheld from the public marker' "$STUB_DIR/err")"
 
 setup '[]' '@/tmp/telemetry.md'
 run
 check "@path body: exit 3" 3 "$?"
-check "@path body: no gh call" 0 "$(wc -l <"$STUB_DIR/calls.log" | tr -d ' ')"
+check "@path body: no gh call" 0 "$(calls)"
 
 setup "[$(c 9 "$OLD"), $(c 5 "$OLD")]"
 run
@@ -168,7 +172,6 @@ check "pre-prefixed body: exit 0" 0 "$?"
 check "pre-prefixed body: one sentinel" "$SENT"$'\n'"$PAYLOAD" "$(body_of 101)"
 
 setup '[]'
-# shellcheck disable=SC2016 # the literal placeholder is the input under test
 INST='${user_config.lane_instance}' run
 check "placeholder instance: exit 0" 0 "$?"
 STORED="$(cat "$STUB_DIR/lane-instance" 2>/dev/null)"
@@ -183,18 +186,18 @@ INST='' run
 check "unset instance, second run: exit 0" 0 "$?"
 check "unset instance, second run: same stored id" "$STORED" "$(cat "$STUB_DIR/lane-instance")"
 check "unset instance: the hostname reaches no API call" 0 \
-  "$(grep -cF -- "$HOST_SANITIZED" "$STUB_DIR/calls.log" "$STUB_DIR/comments.json" | awk -F: '{n+=$NF} END {print n+0}')"
+  "$(count_in "$HOST_SANITIZED" "$STUB_DIR/calls.log" "$STUB_DIR/comments.json")"
 
 setup '[]'
 printf '%s\n' "$(printf 'h%.0s' {1..40})" >"$STUB_DIR/lane-instance"
 INST='' run
 check "over-length stored id: exit 3" 3 "$?"
-check "over-length stored id: no gh call" 0 "$(wc -l <"$STUB_DIR/calls.log" | tr -d ' ')"
+check "over-length stored id: no gh call" 0 "$(calls)"
 
 setup '[]' "$SENT"$'\n''short'
 run
 check "short body: exit 3" 3 "$?"
-check "short body: no gh call" 0 "$(wc -l <"$STUB_DIR/calls.log" | tr -d ' ')"
+check "short body: no gh call" 0 "$(calls)"
 
 setup "[$(c 3 "$FOREIGN" outsider), $(c 41 "$OLD")]"
 run
@@ -261,9 +264,8 @@ done
 setup '[]'
 run --app-slug 'bad"slug'
 check "invalid slug: exit 3" 3 "$?"
-check "invalid slug: no gh call" 0 "$(wc -l <"$STUB_DIR/calls.log" | tr -d ' ')"
+check "invalid slug: no gh call" 0 "$(calls)"
 
-# shellcheck disable=SC2016 # the literal placeholder is the input under test
 for slug in '${user_config.lane_app_slug}' ''; do
   setup "[$(c 41 "$OLD")]"
   STUB_USER=fail run --app-slug "$slug"
@@ -272,7 +274,6 @@ for slug in '${user_config.lane_app_slug}' ''; do
 done
 
 setup "[$(c 41 "$OLD")]"
-# shellcheck disable=SC2016 # the literal placeholder is the input under test
 run --app-slug '${user_config.lane_app_slug}'
 check "placeholder slug, user token: exit 0" 0 "$?"
 check "placeholder slug, user token: comment 41 updated" "$SENT"$'\n'"$PAYLOAD" "$(body_of 41)"
@@ -287,20 +288,19 @@ OUTSIDE="$TMP/outside"
 mkdir -p "$OUTSIDE"
 printf 'PRIVATE-KEY-MATERIAL\n' >"$OUTSIDE/secret.txt"
 chmod 000 "$OUTSIDE/secret.txt"
-run_body() {
-  PATH="$TMP/bin:$PATH" bash "$SCRIPT" --repo acme/widgets --issue 5 --instance lap-1 \
-    --body-file "$1" "${@:2}" >"$STUB_DIR/out" 2>"$STUB_DIR/err"
-}
 run_body "$OUTSIDE/secret.txt" --body-dir "$STUB_DIR"
 check "outside body file: exit 3" 3 "$?"
 check "outside body file: names the rule" 1 "$(grep -q 'must resolve under the safe body dir' "$STUB_DIR/err" && echo 1)"
+check "outside body file: no secret content echoed" 0 "$(count_in PRIVATE-KEY-MATERIAL "$STUB_DIR/err" "$STUB_DIR/out")"
 chmod 600 "$OUTSIDE/secret.txt"
 run_body "$STUB_DIR/../../outside/secret.txt" --body-dir "$STUB_DIR"
 check "dot-dot escape: exit 3" 3 "$?"
+check "dot-dot escape: no secret content echoed" 0 "$(count_in PRIVATE-KEY-MATERIAL "$STUB_DIR/err" "$STUB_DIR/out")"
 ln -s "$OUTSIDE/secret.txt" "$STUB_DIR/link.txt"
 run_body "$STUB_DIR/link.txt" --body-dir "$STUB_DIR"
 check "symlink leaf: exit 3" 3 "$?"
 check "symlink leaf: names the rule" 1 "$(grep -q 'must not be a symlink' "$STUB_DIR/err" && echo 1)"
+check "symlink leaf: no secret content echoed" 0 "$(count_in PRIVATE-KEY-MATERIAL "$STUB_DIR/err" "$STUB_DIR/out")"
 env -u CLAUDE_PLUGIN_DATA PATH="$TMP/bin:$PATH" bash "$SCRIPT" --repo acme/widgets --issue 5 \
   --instance lap-1 --body-file "$STUB_DIR/body.txt" >/dev/null 2>"$STUB_DIR/err"
 check "no safe body dir: exit 3" 3 "$?"
@@ -308,16 +308,15 @@ mkdir -p "$TMP/codex-data"
 cp "$STUB_DIR/body.txt" "$TMP/codex-data/body.txt"
 CLAUDE_PLUGIN_DATA="$TMP/codex-data" run_body "$TMP/codex-data/body.txt"
 check "foreign CLAUDE_PLUGIN_DATA: exit 3" 3 "$?"
-check "containment refusals: no secret content echoed" 0 "$(grep -c PRIVATE-KEY-MATERIAL "$STUB_DIR/err" "$STUB_DIR/out" | awk -F: '{n+=$NF} END {print n+0}')"
-check "containment refusals: no gh call" 0 "$(wc -l <"$STUB_DIR/calls.log" | tr -d ' ')"
+check "containment refusals: no gh call" 0 "$(calls)"
 
 FAKE_TOKEN="ghp""_$(printf 'Z%.0s' {1..36})"
 setup '[]' "cycle: 7 note=$FAKE_TOKEN"
 run
 check "credential-shaped body: exit 3" 3 "$?"
 check "credential-shaped body: names the rule and asks for rotation" 1 "$(grep -q "leak-scan rule 'GitHub token'; a real credential must be rotated" "$STUB_DIR/err" && echo 1)"
-check "credential-shaped body: token never printed" 0 "$(grep -cF -- "$FAKE_TOKEN" "$STUB_DIR/err" "$STUB_DIR/out" | awk -F: '{n+=$NF} END {print n+0}')"
-check "credential-shaped body: no gh call" 0 "$(wc -l <"$STUB_DIR/calls.log" | tr -d ' ')"
+check "credential-shaped body: token never printed" 0 "$(count_in "$FAKE_TOKEN" "$STUB_DIR/err" "$STUB_DIR/out")"
+check "credential-shaped body: no gh call" 0 "$(calls)"
 setup '[]' 'cycle: 7 password="hunter2hunter2"'
 run
 check "plain secret assignment: exit 3" 3 "$?"
@@ -330,7 +329,7 @@ check "body-dir not naming source-control: exit 3" 3 "$?"
 STUB_PASSWD_HOME="$STUB_DIR/user" HOME=/nonexistent-other run_body "$STUB_DIR/body.txt" --body-dir "$STUB_DIR"
 check "body-dir that is a home-dir ancestor: exit 3" 3 "$?"
 check "body-dir that is a home-dir ancestor: names the rule" 1 "$(grep -q 'home dir' "$STUB_DIR/err" && echo 1)"
-check "body-dir refusals: no gh call" 0 "$(wc -l <"$STUB_DIR/calls.log" | tr -d ' ')"
+check "body-dir refusals: no gh call" 0 "$(calls)"
 
 setup '[]'
 mkdir -p "$TMP/cwd/sub" "$STUB_DIR/sub"

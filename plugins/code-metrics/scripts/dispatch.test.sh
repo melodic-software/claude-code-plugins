@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/*
-# test-scope: plugins/code-metrics/scripts/yaml_subset.py
-# test-scope: docs/conventions/ecosystems/*.yaml # runs from the repo root, so the config resolver reads its languages
+# test-scope: plugins/code-metrics/scripts/yaml_subset.py plugins/code-metrics/scripts/entity_free_xml.py
+# test-scope: automation.json scripts/cross-plugin-source-registry.txt # runs from the repo root, so the config resolver reads its languages
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -9,40 +9,33 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/dispatch.sh"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+REPO_ROOT="${REPO_ROOT%/.dist/test-root}"
 SOURCES="plugins/code-metrics/scripts/fixtures/sources"
 CAPTURE="$SCRIPT_DIR/fixtures/tool-output/scc.json"
 cd "$REPO_ROOT" || exit 2
 
-PY=python3
-command -v python3 >/dev/null 2>&1 || PY=python
-
 FAILED=0
 CASE_NUM=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
+
+size_in() {
+  local dir="$1"
+  shift
+  (cd "$dir" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines "$@")
 }
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
+init_repo() {
+  git init -q -b main && git config user.email t@example.com && git config user.name t
 }
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
-assert_doc() {
-  if printf '%s' "$2" | "$PY" -c "import json,sys; d=json.load(sys.stdin); raise SystemExit(0 if ($3) else 1)" 2>/dev/null; then
-    pass "$1"
-  else
-    fail "$1" "$3" "$(printf '%s' "$2" | head -c 600)"
-  fi
+commit_all() {
+  init_repo && git add -A && git commit -q -m fixture
 }
 
-STUBS="$(mktemp -d)"
-EMPTY_PATH="$(mktemp -d)"
-TEST_HOME="$(mktemp -d)"
+STUBS="$(mktemp -d)" || exit 2
+EMPTY_PATH="$(mktemp -d)" || exit 2
+TEST_HOME="$(mktemp -d)" || exit 2
 export CODE_METRICS_HOME="$TEST_HOME"
-GUARD_HOME="$(mktemp -d)"
+GUARD_HOME="$(mktemp -d)" || exit 2
 guard_language=python
 mkdir -p "$GUARD_HOME/.claude/ecosystems"
 printf 'globs: ["*.cm-home-guard"]\n' >"$GUARD_HOME/.claude/ecosystems/$guard_language.yaml"
@@ -57,14 +50,7 @@ EOF
 chmod +x "$STUBS/scc"
 # shellcheck source=tool-free-path.sh
 source "$SCRIPT_DIR/tool-free-path.sh"
-cm_fill_tool_free_path "$EMPTY_PATH"
-leftover="$(cm_resolvable_ladder_collectors "$EMPTY_PATH" | sort -u | tr '\n' ' ')"
-leftover="${leftover% }"
-if [[ -z "$leftover" ]]; then
-  pass "no ladder collector is resolvable on the tool-free PATH"
-else
-  fail "no ladder collector is resolvable on the tool-free PATH" "none" "$leftover"
-fi
+cm_assert_tool_free_path "$EMPTY_PATH"
 unset CODE_METRICS_DISABLE_BUNDLED
 
 out="$(PATH="$EMPTY_PATH" CODE_METRICS_HOME='' bash "$SCRIPT" audit-size --measures file_lines --all "$SOURCES")"
@@ -91,6 +77,7 @@ assert_doc "a collector that said nothing leaves its ok row's reason null" "$out
 
 out="$(PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" audit-size --measures file_lines --all "$SOURCES")"
 rc=$?
+scc_doc="$out"
 assert_eq "exit 0 with the scc stub" 0 "$rc"
 assert_doc "every language row names scc 3.7.0" "$out" 'all(r["collector"]=="scc 3.7.0" for r in d["run"])'
 assert_doc "python row has scc comment and code counts" "$out" \
@@ -113,6 +100,10 @@ assert_doc "adapter not shipped is the reason" "$out" \
   'd["run"][0]["status"]=="unavailable" and d["run"][0]["reason"]=="not-a-tool: adapter not shipped"'
 rm -f "$ladder"
 
+out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" audit-size --measures cyclomatic,file_lines --language-globs $'l\377=*.py' "$SOURCES/cm_sample.py")"
+assert_doc "run rows keep the measure order, empty fields, and a reason that is not UTF-8" "$out" \
+  '[(r["measure"], r["status"], r["collector"], r["reason"], r["hint"]) for r in d["run"]]==[("cyclomatic","unavailable",None,"no shipped collector for the l\udcff language",None),("file_lines","ok","line-counter bundled",None,None)]'
+
 out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" audit-complexity --measures cyclomatic,cognitive --all "$SOURCES")"
 rc=$?
 assert_eq "exit 0 with deferred and none rows" 0 "$rc"
@@ -130,13 +121,13 @@ assert_eq "missing explicit path exits 2" 2 "$?"
 PATH="$EMPTY_PATH" bash "$SCRIPT" --measures file_lines >/dev/null 2>&1
 assert_eq "missing skill name exits 2" 2 "$?"
 
-empty_dir="$(mktemp -d)"
+empty_dir="$(mktemp -d)" || exit 2
 out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" audit-size --measures file_lines --all "$empty_dir")"
 assert_doc "empty scope yields one not-applicable row" "$out" \
   'd["status"]=="empty" and d["scope"]["files"]==0 and d["run"]==[{"language":"*","measure":"*","collector":None,"status":"not-applicable","reason":"no measurable files in scope","hint":None}]'
 rmdir "$empty_dir"
 
-broken="$(mktemp -d)"
+broken="$(mktemp -d)" || exit 2
 cat >"$broken/scc" <<'EOF'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "--version" ]]; then printf 'scc version 9.9.9\n'; exit 0; fi
@@ -152,7 +143,7 @@ assert_doc "collect failure row is unavailable with the stderr relayed" "$out" \
   'd["run"][0]["status"]=="unavailable" and d["run"][0]["collector"]=="scc 9.9.9" and "collect failed" in d["run"][0]["reason"] and "boom" in d["run"][0]["reason"]'
 rm -rf "$broken"
 
-noisy="$(mktemp -d)"
+noisy="$(mktemp -d)" || exit 2
 cat >"$noisy/mypy" <<EOF
 #!/usr/bin/env bash
 if [[ "\${1:-}" == "--version" ]]; then printf 'mypy 1.19.1 (compiled: yes)\n'; exit 0; fi
@@ -175,12 +166,10 @@ assert_doc "the ok row's reason is what the adapter said on stderr" "$out" \
   'any(r["language"]=="python" and r["status"]=="ok" and r["reason"]=="mypy reported 1 error (0 missing stubs)" for r in d["run"])'
 rm -rf "$noisy"
 
-repo="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
-  git init -q -b main
-  git config user.email t@example.com
-  git config user.name t
+  init_repo
   printf 'x = 1\n' >base.py
   git add base.py && git commit -q -m base
   git checkout -q -b feature
@@ -188,7 +177,7 @@ repo="$(mktemp -d)"
   printf 'echo hi\n' >untracked.sh
   git add changed.py && git commit -q -m change
 )
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines)"
+out="$(size_in "$repo")"
 rc=$?
 assert_eq "change scope exits 0" 0 "$rc"
 assert_doc "change scope is the committed diff plus untracked files, base recorded" "$out" \
@@ -199,18 +188,18 @@ assert_doc "change scope is the committed diff plus untracked files, base record
   printf 'z = 3\n' >sub/inner.py
   git add sub/inner.py && git commit -q -m inner
 )
-out="$(cd "$repo/sub" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines)"
+out="$(size_in "$repo/sub")"
 rc=$?
 assert_eq "change scope from a subdirectory exits 0" 0 "$rc"
 assert_doc "change scope from a subdirectory keeps the whole change, paths relative to the repository root" "$out" \
   'sorted(r["file"] for r in d["measures"])==["changed.py","sub/inner.py","untracked.sh"]'
-out="$(cd "$repo/sub" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all)"
+out="$(size_in "$repo/sub" --all)"
 rc=$?
 assert_eq "--all from a subdirectory exits 0" 0 "$rc"
 assert_doc "--all from a subdirectory measures the whole repository, paths relative to the repository root" "$out" \
   'sorted(r["file"] for r in d["measures"])==["base.py","changed.py","sub/inner.py","untracked.sh"]'
 repo_top="$(cd "$repo" && git rev-parse --show-toplevel)"
-from_root="$(cd "$repo" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all)"
+from_root="$(size_in "$repo" --all)"
 assert_doc "a run from the repository root records the repository root and its own scan root" "$from_root" \
   'd["root"]=={"kind": "repository", "path": "'"$repo_top"'"} and d["scan_root"]=="." and d["schema"]=="code-metrics/v3"'
 assert_doc "a run from a subdirectory records the same root and names the subdirectory as scan root" "$out" \
@@ -222,17 +211,17 @@ files = lambda d: sorted(r["file"] for r in d["measures"])
 raise SystemExit(0 if files(a) == files(b) and a["root"] == b["root"] and a["scan_root"] != b["scan_root"] else 1)
 ' && echo same)"
 assert_eq "the same repository from the root and from a subdirectory gives identical files and root" "same" "$same_files"
-plain="$(mktemp -d)"
+plain="$(mktemp -d)" || exit 2
 printf 'x = 1\n' >"$plain/a.py"
-out="$(cd "$plain" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all)"
+out="$(size_in "$plain" --all)"
 plain_top="$(cd "$plain" && pwd -P)"
 assert_doc "outside a work tree the root is the working directory and paths are relative to it" "$out" \
   'd["root"]=={"kind": "directory", "path": "'"$plain_top"'"} and d["scan_root"]=="." and [r["file"] for r in d["measures"]]==["a.py"]'
-out="$(cd "$plain" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all --no-anchor)"
+out="$(size_in "$plain" --all --no-anchor)"
 assert_doc "--no-anchor leaves the document without a root" "$out" '"root" not in d and "scan_root" not in d'
 rm -rf "$plain"
 (cd "$repo" && rm -f untracked.sh && git checkout -q main)
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines)"
+out="$(size_in "$repo")"
 rc=$?
 assert_eq "an empty change exits 0" 0 "$rc"
 assert_doc "an empty change names the base and says how to widen the scope" "$out" \
@@ -244,7 +233,7 @@ if [[ -r "$repo/locked.md" ]]; then
   pass "the unreadable file leaves the rest of the change measured (skipped)"
 else
   err_file="$(mktemp)"
-  out="$(cd "$repo" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines 2>"$err_file")"
+  out="$(size_in "$repo" 2>"$err_file")"
   rc=$?
   assert_eq "an unreadable other-language file still exits 0" 0 "$rc"
   case "$(cat "$err_file")" in
@@ -263,14 +252,14 @@ fi
   printf 'a = 1\n' >vendored/ignored.py
   git add .gitignore && git commit -q -m ignore
 )
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines vendored)"
+out="$(size_in "$repo" vendored)"
 rc=$?
 assert_eq "an ignored directory exits 0" 0 "$rc"
 assert_doc "an ignored directory measures nothing rather than being walked" "$out" \
   'd["scope"]["files"]==0 and d["measures"]==[]'
 (cd "$repo" && mkdir -p docs/conventions && printf 'scope:\n  exclude: ["[z-a]"]\n' >docs/conventions/code-metrics.yaml)
 err_file="$(mktemp)"
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$repo" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all 2>"$err_file")"
+out="$(CODE_METRICS_HOME="$repo" size_in "$repo" --all 2>"$err_file")"
 rc=$?
 err="$(cat "$err_file")"
 rm -f "$err_file"
@@ -282,34 +271,30 @@ case "$err" in
 esac
 rm -rf "$repo"
 
-repo="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
-  git init -q -b main
-  git config user.email t@example.com
-  git config user.name t
+  init_repo
   printf 'a = 1\n' >'café.py'
   printf 'b = 2\n' >'plain.py'
   git add -A && git commit -q -m accents
 )
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$repo" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all --print-scope)"
+out="$(CODE_METRICS_HOME="$repo" size_in "$repo" --all --print-scope)"
 assert_eq "a non-ASCII filename stays in scope" "python	café.py
 python	plain.py" "$(printf '%s\n' "$out" | sort)"
 
 printf 'GARBAGE-NOT-AN-INDEX' >"$repo/.git/index"
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$repo" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all 2>/dev/null)"
+out="$(CODE_METRICS_HOME="$repo" size_in "$repo" --all 2>/dev/null)"
 rc=$?
 assert_eq "a failed repository listing exits 2 rather than reporting an empty run" "2:" "$rc:$out"
 rm -rf "$repo"
 
-repo="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
   mkdir -p real
   cd real || exit 1
-  git init -q -b main
-  git config user.email t@example.com
-  git config user.name t
+  init_repo
   mkdir -p sub vendored
   printf 'a = 1\n' >sub/keep.py
   printf 'junk = 1\n' >vendored/ignored.py
@@ -317,34 +302,32 @@ repo="$(mktemp -d)"
   git add .gitignore sub/keep.py && git commit -q -m base
   ln -s "$repo/real" "$repo/link"
 )
-out="$(cd "$repo/link/sub" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$repo" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --print-scope --all ../vendored 2>/dev/null)"
+out="$(CODE_METRICS_HOME="$repo" size_in "$repo/link/sub" --print-scope --all ../vendored 2>/dev/null)"
 assert_eq "an ignored tree stays out of scope through a symlinked work tree" "" "$out"
 rm -rf "$repo"
 
-repo="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
-  git init -q -b main
-  git config user.email t@example.com
-  git config user.name t
+  init_repo
   mkdir -p docs/conventions src/vendor src/keep
   printf 'a = 1\n' >src/vendor/skip.py
   printf 'b = 2\n' >src/keep/keep.py
   printf 'scope:\n  exclude: ["src/vendor/**"]\n' >docs/conventions/code-metrics.yaml
   git add -A && git commit -q -m base
 )
-from_root="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$repo" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all --print-scope)"
+from_root="$(CODE_METRICS_HOME="$repo" size_in "$repo" --all --print-scope)"
 assert_eq "the exclusion applies from the repository root" "other	docs/conventions/code-metrics.yaml
 python	src/keep/keep.py" "$from_root"
-from_sub="$(cd "$repo/src" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$repo" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all --print-scope)"
+from_sub="$(CODE_METRICS_HOME="$repo" size_in "$repo/src" --all --print-scope)"
 assert_eq "the same exclusion applies from a subdirectory" "other	../docs/conventions/code-metrics.yaml
 python	keep/keep.py" "$from_sub"
-from_sibling="$(cd "$repo/src/keep" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$repo" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --print-scope -- . ../vendor)"
+from_sibling="$(CODE_METRICS_HOME="$repo" size_in "$repo/src/keep" --print-scope -- . ../vendor)"
 assert_eq "the exclusion applies to an explicitly scoped sibling path" "python	keep.py" "$from_sibling"
 rm -rf "$repo"
 
-repo="$(mktemp -d)"
-home="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
+home="$(mktemp -d)" || exit 2
 mkdir -p "$repo/.claude/ecosystems" "$repo/docs/conventions" "$repo/gen"
 cat >"$repo/docs/conventions/code-metrics.yaml" <<'EOF'
 size:
@@ -362,8 +345,8 @@ printf 'g = 1\n' >"$repo/gen/b.py"
 printf 'run() { :; }\n' >"$repo/x.bats"
 printf 'echo plain\n' >"$repo/plain.sh"
 printf 'class C {}\n' >"$repo/C.cs"
-(cd "$repo" && git init -q -b main && git config user.email t@example.com && git config user.name t && git add -A && git commit -q -m fixture)
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all)"
+(cd "$repo" && commit_all)
+out="$(CODE_METRICS_HOME="$home" size_in "$repo" --all)"
 rc=$?
 assert_eq "cascade run exits 0" 0 "$rc"
 assert_doc "team reference 5 with layer team; a.py is over it" "$out" \
@@ -382,11 +365,11 @@ reference_is() {
 }
 err_file="$(mktemp)"
 printf 'size:\n  file_lines: 3\n' >"$personal"
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all 2>"$err_file")"
+out="$(CODE_METRICS_HOME="$home" size_in "$repo" --all 2>"$err_file")"
 assert_doc "the personal override supplies the reference" "$out" "$(reference_is 3 local)"
 rm -f "$personal"
 printf 'size:\n  file_lines: 4\n' >"$old_personal"
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all 2>"$err_file")"
+out="$(CODE_METRICS_HOME="$home" size_in "$repo" --all 2>"$err_file")"
 assert_doc "an old personal file alone is not read" "$out" "$(reference_is 5 team)"
 rm -f "$old_personal"
 printf 'scope:\n  exclude: ["gen/**"]\n' >"$repo/docs/conventions/code-metrics.yaml"
@@ -394,10 +377,10 @@ user_file="$home/cfg/code-metrics.yaml"
 old_user="$home/.claude/code-metrics.yaml"
 mkdir -p "$home/cfg" "$home/.claude"
 printf 'size:\n  file_lines: 6\n' >"$user_file"
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all --user-file "$user_file" 2>"$err_file")"
+out="$(CODE_METRICS_HOME="$home" size_in "$repo" --all --user-file "$user_file" 2>"$err_file")"
 assert_doc "the option's file alone supplies the userConfig layer" "$out" "$(reference_is 6 userConfig)"
 printf 'size:\n  file_lines: 7\n' >"$old_user"
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all 2>"$err_file")"
+out="$(CODE_METRICS_HOME="$home" size_in "$repo" --all 2>"$err_file")"
 assert_doc "an old user-global file alone is not read" "$out" "$(reference_is 1000 'bundled default')"
 rm -f "$err_file"
 rm -rf "$repo" "$home"
@@ -411,13 +394,11 @@ assert_doc "pre-resolved thresholds carry their layer" "$out" \
   'next(t for t in d["thresholds"] if t["measure"]=="cyclomatic")["reference"]==15 and next(t for t in d["thresholds"] if t["measure"]=="cyclomatic")["layer"]=="team"'
 rm -f "$resolved"
 
-repo="$(mktemp -d)"
-home="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
+home="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
-  git init -q -b main
-  git config user.email t@example.com
-  git config user.name t
+  init_repo
   printf 'x = 1\n' >base.py
   git add base.py && git commit -q -m base
   git checkout -q -b feature
@@ -429,28 +410,28 @@ home="$(mktemp -d)"
   mkdir -p docs/conventions
   printf 'scope:\n  base: mark\n' >docs/conventions/code-metrics.yaml
 )
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines)"
+out="$(CODE_METRICS_HOME="$home" size_in "$repo")"
 assert_doc "a configured scope.base narrows the change to the commits after it" "$out" \
   'sorted(r["file"] for r in d["measures"])==["docs/conventions/code-metrics.yaml","third.py"]'
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --base main)"
+out="$(CODE_METRICS_HOME="$home" size_in "$repo" --base main)"
 assert_doc "an explicit --base wins over the configured one" "$out" \
   'sorted(r["file"] for r in d["measures"])==["changed.py","docs/conventions/code-metrics.yaml","third.py"]'
 (cd "$repo" && printf 'scope:\n  default: all\nlanguages:\n  python:\n    collectors:\n      file_lines: []\n' >docs/conventions/code-metrics.yaml)
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines)"
+out="$(CODE_METRICS_HOME="$home" size_in "$repo")"
 assert_doc "a configured scope.default of all widens the run to the tree" "$out" \
   'd["scope"]["mode"]=="all" and d["scope"]["files"]==4'
 assert_doc "an empty collector list runs nothing for that language and says so" "$out" \
   'any(r["language"]=="python" and r["measure"]=="file_lines" and r["status"]=="unavailable" and "no collector" in r["reason"] for r in d["run"]) and not any(r["language"]=="python" for r in d["measures"])'
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --base mark)"
+out="$(CODE_METRICS_HOME="$home" size_in "$repo" --base mark)"
 assert_doc "an explicit --base beats a configured scope.default of all" "$out" \
   'd["scope"]["mode"]=="change" and d["scope"]["base"] and d["scope"]["files"] < 4'
 (cd "$repo" && git checkout -q main && printf 'x = 1\nx = 2\n' >base.py &&
   git add base.py && git commit -q -m "main moves on" && git checkout -q feature)
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --base main --print-scope)"
+out="$(CODE_METRICS_HOME="$home" size_in "$repo" --base main --print-scope)"
 assert_eq "a base branch's own later edit is not part of the change" "other	docs/conventions/code-metrics.yaml
 python	changed.py
 python	third.py" "$(printf '%s\n' "$out" | sort)"
-listing="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --print-scope)"
+listing="$(CODE_METRICS_HOME="$home" size_in "$repo" --print-scope)"
 assert_eq "--print-scope prints each measurable file with its language" "other	docs/conventions/code-metrics.yaml
 python	base.py
 python	changed.py
@@ -458,19 +439,21 @@ python	third.py" "$(printf '%s\n' "$listing" | sort)"
 assert_eq "--print-scope lists a file no language claims under other" "other	docs/conventions/code-metrics.yaml" \
   "$(printf '%s\n' "$listing" | grep 'code-metrics.yaml')"
 (cd "$repo" && printf 'scope:\n  exclude: ["gen/**\\n--disable-language python"]\n' >docs/conventions/code-metrics.yaml)
-out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all 2>/dev/null)"
+err_file="$(mktemp)"
+out="$(CODE_METRICS_HOME="$home" size_in "$repo" --all 2>"$err_file")"
 rc=$?
+err="$(cat "$err_file")"
+rm -f "$err_file"
 assert_eq "a refused config value does not stop the run" 0 "$rc"
 assert_doc "the smuggled directive did not disable the python language" "$out" \
   'any(r["language"]=="python" and r["status"]=="ok" for r in d["run"])'
-err="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all 2>&1 >/dev/null)"
 case "$err" in
   *"scope.exclude"*) pass "the refusal names the offending key" ;;
   *) fail "the refusal names the offending key" "mentions scope.exclude" "$err" ;;
 esac
 rm -rf "$repo" "$home"
 
-skipper="$(mktemp -d)"
+skipper="$(mktemp -d)" || exit 2
 cat >"$skipper/jscpd" <<'EOF'
 #!/usr/bin/env bash
 if [[ "${1:-}" == "--version" ]]; then printf 'jscpd 5.2.0\n'; exit 0; fi
@@ -487,12 +470,10 @@ assert_doc "a skipped input leaves the row's hint null" "$out" \
   'all(r.get("hint") is None for r in d["run"])'
 rm -rf "$skipper"
 
-repo="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
 (
   cd "$repo" || exit 1
-  git init -q -b main
-  git config user.email t@example.com
-  git config user.name t
+  init_repo
   mkdir -p src dist vendor
   printf 'def a():\n    return 1\n' >src/a.py
   printf 'def g():\n    return 1\n' >dist/gen.py
@@ -517,7 +498,7 @@ assert_doc "with languages.other.enabled false, a change holding only files in n
   'd["status"]=="empty" and "belong to no language" in d["run"][0]["reason"] and d["scope"]["files"]==2 and d["scope"]["unclassified"]==2'
 rm -rf "$repo"
 
-team="$(mktemp -d)"
+team="$(mktemp -d)" || exit 2
 printf 'scope:\n  registries: [plugins/code-metrics/scripts/fixtures/registry/cluster.txt]\n' >"$team/team.yaml"
 "$PY" "$SCRIPT_DIR/resolve-config.py" "$team/team.yaml" --ladder "$SCRIPT_DIR/collector-ladder.tsv" >"$team/resolved.json"
 out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" audit-size --measures file_lines --config "$team/resolved.json" --all "$SOURCES")"
@@ -534,9 +515,8 @@ PATH="$EMPTY_PATH" bash "$SCRIPT" audit-size --measures file_lines --config "$te
 assert_eq "a registry that does not exist is a usage error" 2 "$?"
 rm -rf "$team"
 
-out1="$(PATH="$STUBS:$EMPTY_PATH" bash "$SCRIPT" audit-size --measures file_lines --all "$SOURCES")"
-out2="$(PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_JOBS=1 bash "$SCRIPT" audit-size --measures file_lines --all "$SOURCES")"
-if printf '%s\n\x1e%s' "$out1" "$out2" | "$PY" -c '
+serial_doc="$(PATH="$STUBS:$EMPTY_PATH" CODE_METRICS_JOBS=1 bash "$SCRIPT" audit-size --measures file_lines --all "$SOURCES")"
+if printf '%s\n\x1e%s' "$scc_doc" "$serial_doc" | "$PY" -c '
 import json, sys
 a, b = (json.loads(part) for part in sys.stdin.read().split("\x1e"))
 same = a["run"] == b["run"] and a["measures"] == b["measures"] and a["summary"] == b["summary"]
@@ -545,20 +525,20 @@ raise SystemExit(0 if same and languages == sorted(languages) else 1)
 '; then
   pass "the run table and rows are identical and language-ordered at any concurrency"
 else
-  fail "the run table and rows are identical and language-ordered at any concurrency" "identical documents" "$(printf '%s' "$out1" | head -c 300)"
+  fail "the run table and rows are identical and language-ordered at any concurrency" "identical documents" "$(printf '%s' "$scc_doc" | head -c 300)"
 fi
 err="$(PATH="$EMPTY_PATH" CODE_METRICS_PROGRESS=1 bash "$SCRIPT" audit-size --measures file_lines --all "$SOURCES" 2>&1 >/dev/null)"
 case "$err" in
   *"file(s) in scope"*"finished in"*) pass "CODE_METRICS_PROGRESS=1 reports the scope and each collector on stderr" ;;
   *) fail "CODE_METRICS_PROGRESS=1 reports the scope and each collector on stderr" "scope and finished lines" "$err" ;;
 esac
-quiet="$(mktemp -d)"
+quiet="$(mktemp -d)" || exit 2
 printf 'x = 1\n' >"$quiet/a.py"
-err="$(cd "$quiet" && PATH="$EMPTY_PATH" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines --all 2>&1 >/dev/null)"
+err="$(size_in "$quiet" --all 2>&1 >/dev/null)"
 assert_eq "a small run prints no progress by default" "" "$err"
 rm -rf "$quiet"
 
-noconf="$(mktemp -d)"
+noconf="$(mktemp -d)" || exit 2
 cat >"$noconf/eslint" <<EOF
 #!/usr/bin/env bash
 if [[ "\${1:-}" == "--version" ]]; then printf 'v10.1.0\n'; exit 0; fi
@@ -575,7 +555,7 @@ assert_doc "the row is unavailable with the tool's own reason and no 'collect fa
   'd["status"]=="empty" and d["run"][0]["status"]=="unavailable" and d["run"][0]["collector"]=="eslint-complexity 10.1.0" and "no configuration" in d["run"][0]["reason"] and "eslint.config" in d["run"][0]["reason"] and "collect failed" not in d["run"][0]["reason"] and d["measures"]==[]'
 rm -rf "$noconf" "$ladder"
 
-crlf="$(mktemp -d)"
+crlf="$(mktemp -d)" || exit 2
 real_py="$(command -v python3 || command -v python)"
 for name in python3 python; do
   cat >"$crlf/$name" <<EOF
@@ -585,7 +565,7 @@ exit "\${PIPESTATUS[0]}"
 EOF
   chmod +x "$crlf/$name"
 done
-team="$(mktemp -d)"
+team="$(mktemp -d)" || exit 2
 printf 'scope:\n  registries: [plugins/code-metrics/scripts/fixtures/registry/cluster.txt]\n' >"$team/team.yaml"
 "$PY" "$SCRIPT_DIR/resolve-config.py" "$team/team.yaml" --ladder "$SCRIPT_DIR/collector-ladder.tsv" >"$team/resolved.json"
 out="$(PATH="$crlf:$EMPTY_PATH" bash "$SCRIPT" audit-size --measures file_lines --config "$team/resolved.json" --all "$SOURCES")"
@@ -598,8 +578,8 @@ assert_doc "a CRLF interpreter resolves the registry and collapses the copies" "
 assert_doc "no CR reaches a measured path" "$out" \
   'not any("\r" in r["file"] for r in d["measures"])'
 rm -rf "$team"
-repo="$(mktemp -d)"
-home="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
+home="$(mktemp -d)" || exit 2
 mkdir -p "$repo/.claude/ecosystems" "$repo/docs/conventions" "$repo/gen"
 printf 'scope:\n  default: all\n  exclude: ["gen/**"]\n' >"$repo/docs/conventions/code-metrics.yaml"
 eco_language=bash
@@ -607,7 +587,7 @@ printf 'globs: ["*.bats"]\n' >"$repo/.claude/ecosystems/$eco_language.yaml"
 printf 'a = 1\n' >"$repo/a.py"
 printf 'g = 1\n' >"$repo/gen/b.py"
 printf 'run() { :; }\n' >"$repo/x.bats"
-(cd "$repo" && git init -q -b main && git config user.email t@example.com && git config user.name t && git add -A && git commit -q -m fixture)
+(cd "$repo" && commit_all)
 out="$(cd "$repo" && PATH="$crlf:$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-size --measures file_lines)"
 rc=$?
 assert_eq "a CRLF interpreter with a team configuration exits 0" 0 "$rc"
@@ -615,8 +595,8 @@ assert_doc "a CRLF interpreter honors scope.default all, scope.exclude, and lang
   'd["scope"]["mode"]=="all" and d["scope"]["excluded"]==1 and not any(r["file"]=="gen/b.py" for r in d["measures"]) and any(r["file"]=="x.bats" and r["language"]=="bash" for r in d["measures"]) and any(r["file"]=="a.py" and r["language"]=="python" for r in d["measures"])'
 rm -rf "$repo" "$home" "$crlf"
 
-repo="$(mktemp -d)"
-home="$(mktemp -d)"
+repo="$(mktemp -d)" || exit 2
+home="$(mktemp -d)" || exit 2
 mkdir -p "$repo/.claude/ecosystems" "$repo/docs/conventions"
 printf 'languages:\n  rust:\n    enabled: true\n  python:\n    enabled: true\n' >"$repo/docs/conventions/code-metrics.yaml"
 extra_language=rust shipped_language=python unlisted_language=markdown
@@ -626,7 +606,7 @@ printf 'globs: ["**/*.md"]\n' >"$repo/.claude/ecosystems/$unlisted_language.yaml
 printf 'fn main() {\n}\n' >"$repo/main.rs"
 printf 'a = 1\n' >"$repo/a.py"
 printf '# notes\n' >"$repo/notes.md"
-(cd "$repo" && git init -q -b main && git config user.email t@example.com && git config user.name t && git add -A && git commit -q -m fixture)
+(cd "$repo" && commit_all)
 out="$(cd "$repo" && PATH="$EMPTY_PATH" CODE_METRICS_HOME="$home" CLAUDE_PLUGIN_ROOT="$SCRIPT_DIR/.." bash "$SCRIPT" audit-complexity --measures cyclomatic,file_lines --all)"
 rc=$?
 assert_eq "a listed language with no shipped collector exits 0" 0 "$rc"

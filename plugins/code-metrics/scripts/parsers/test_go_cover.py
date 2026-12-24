@@ -1,22 +1,8 @@
 #!/usr/bin/env python3
-"""Output-based tests for go_cover.py, driven at its command line.
-
-The committed fixture is `../fixtures/coverage/go-cover.out`, a `mode: set`
-profile for the Go fixture source under the module path the compiler would
-have seen. Count-mode, malformed and statement-weighted profiles are written
-into a temporary directory.
-
-`JoinTests` drives the parser's output through the audit-coverage join, which
-is where the profile's numbers become a reported percentage. The profile in
-that test is the one `go test -coverprofile` writes for the function quoted in
-`go_cover.py`, and `go tool cover -func` reports it as 28.6%.
-"""
-
 from __future__ import annotations
 
 import json
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -121,15 +107,14 @@ class StatementWeightTests(unittest.TestCase):
 
 class JoinTests(unittest.TestCase):
     def file_row(self, *profiles: str) -> dict:
-        """The `r.go` file row of a join over each profile, parsed for real."""
         with tempfile.TemporaryDirectory() as tmp:
             artifacts = []
             for index, body in enumerate(profiles):
                 document = parsed(write(tmp, f"profile-{index}.out", body))
                 path = write(tmp, f"parsed-{index}.json", json.dumps(document))
                 artifacts += ["--artifacts", f"go_cover:{path}"]
-            write(tmp, "scope.txt", "r.go\n")
-            write(
+            scope = write(tmp, "scope.txt", "r.go\n")
+            complexity = write(
                 tmp,
                 "complexity.json",
                 json.dumps(
@@ -141,21 +126,15 @@ class JoinTests(unittest.TestCase):
                     }
                 ),
             )
-            result = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-                [
-                    sys.executable,
-                    str(JOIN),
-                    "--complexity",
-                    str(Path(tmp) / "complexity.json"),
-                    "--scope",
-                    str(Path(tmp) / "scope.txt"),
-                    "--root",
-                    tmp,
-                    *artifacts,
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
+            result = run_parser(
+                JOIN,
+                "--complexity",
+                complexity,
+                "--scope",
+                scope,
+                "--root",
+                tmp,
+                *artifacts,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = json.loads(result.stdout)["measures"]

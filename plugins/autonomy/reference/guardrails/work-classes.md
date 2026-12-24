@@ -65,7 +65,7 @@ one marking the PR `C5`, each failing closed to `C5` when its field is missing o
   `MEMBER`, or the author is a structural bot (`[bot]` login suffix or provider `Bot` type)
   listed in the target repository's team-tracked, default-branch
   `babysit_loop_trusted_internal_bot_logins` (grammar, binding, and fail-closed empty set: the
-  `source-control` plugin's `reference/config-resolution.md`, "the C5 trust test's one reviewed
+  `source-control` plugin's `reference/config-resolution-policy.md`, "the C5 trust test's one reviewed
   widening"). A listing never bypasses the fork test.
 
 A fork PR closing an internally classified `C2`/`C3` issue is still `C5`. The class travels
@@ -118,7 +118,7 @@ stamped label.
 A merge authority may read no class label. The pr-merge lane is one: apart from dependency-manager
 change requests, it merges only a change request its own automation identity opened for exactly
 one closing item, treats it as `C2`, and merges it on the verifier verdict at its head, not on any
-class or promotion evidence. This marketplace defines it in `docs/conventions/pr-pipeline/README.md`,
+class or promotion evidence. This marketplace defines it in `lib/references/pr-pipeline.md`,
 sections "The pr-merge lane" and "Verifier verdict". `C5` stays human-merged there too: such an
 authority refuses every fork change request and every change request its automation identity or
 the dependency manager did not open.

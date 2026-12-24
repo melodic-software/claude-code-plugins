@@ -85,11 +85,6 @@ export function subjectJump(message, update) {
   return [single[2], single[3]];
 }
 
-export function subjectMajor(message, update) {
-  const jump = subjectJump(message, update);
-  return jump === null ? null : isMajor(...jump);
-}
-
 export function parseTitle(title, body) {
   const subject = String(title ?? "").replace(PREFIX, "");
   const group = GROUP.exec(subject);
@@ -256,6 +251,9 @@ export function parseConfig(text) {
 }
 
 const dirname = (path) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+const basename = (path) => path.slice(path.lastIndexOf("/") + 1);
+const trimSlashes = (path) => path.replace(/^\/+|\/+$/g, "");
+const normalizeProject = (name) => name.toLowerCase().replace(/[-_.]+/g, "-");
 
 export function globRegex(pattern) {
   let out = "";
@@ -278,7 +276,7 @@ export function globRegex(pattern) {
 }
 
 function inDirectory(path, directory) {
-  const want = directory.replace(/^\/+|\/+$/g, "");
+  const want = trimSlashes(directory);
   return /[*?]/.test(want) ? globRegex(want).test(dirname(path)) : dirname(path) === want;
 }
 
@@ -289,7 +287,7 @@ const FIX_MANIFESTS = Object.freeze({
 
 export function inFixScope(path, config) {
   const text = String(path ?? "");
-  const name = text.slice(text.lastIndexOf("/") + 1);
+  const name = basename(text);
   return (
     !/^\.github(\/|$)/i.test(text) &&
     Array.isArray(config) &&
@@ -305,57 +303,6 @@ export const isDependabotSigned = (item) =>
   item?.committer?.id === WEB_FLOW_ID &&
   Object.is(item?.commit?.verification?.verified, true) &&
   item.commit.verification.reason === "valid";
-
-const PUSH_TYPES = Object.freeze(["push", "force_push", "branch_creation"]);
-
-function ancestry(sha, bySha) {
-  const found = new Set();
-  const todo = [String(sha)];
-  while (todo.length) {
-    const current = todo.pop();
-    if (found.has(current) || !bySha.has(current)) continue;
-    found.add(current);
-    const parents = bySha.get(current)?.parents;
-    if (Array.isArray(parents)) todo.push(...parents.map((parent) => String(parent?.sha)));
-  }
-  return found;
-}
-
-const commitPusher = (item, appId) => (isDependabotCommit(item) ? "dependabot" : Number.isInteger(appId) && item?.author?.id === appId ? "lane" : null);
-
-function pushActorKind(actor, appId) {
-  const login = String(actor?.login ?? "").toLowerCase();
-  if (login === DEPENDABOT_LOGIN && actor?.type === "Bot") return "dependabot";
-  if (Number.isInteger(appId) && actor?.id === appId) return "lane";
-  return null;
-}
-
-function evaluatePushEntry(push, bySha, unattributed, appId) {
-  const after = String(push.after);
-  const before = ancestry(push.before, bySha);
-  const brought = [...ancestry(after, bySha)].filter((sha) => !before.has(sha));
-  for (const sha of brought) unattributed.delete(sha);
-  const pusher = pushActorKind(push.actor, appId);
-  if (pusher === null || (pusher !== "dependabot" && !bySha.has(after)) || brought.some((sha) => commitPusher(bySha.get(sha), appId) !== pusher)) {
-    return { done: true, value: `pushed-by:${String(push.actor?.login ?? "").toLowerCase() || "unknown"}` };
-  }
-  if (pusher === "dependabot" && ["force_push", "branch_creation"].includes(push.activity_type)) {
-    return { done: true, value: unattributed.size ? "push-history-incomplete" : null };
-  }
-  return { done: false, value: null };
-}
-
-export function pushRefusal(activities, head, commits, appId) {
-  const pushes = (Array.isArray(activities) ? activities : []).filter((activity) => PUSH_TYPES.includes(activity?.activity_type));
-  if (pushes.length === 0 || pushes[0].after !== head) return "push-history-incomplete";
-  const bySha = new Map((Array.isArray(commits) ? commits : []).map((item) => [String(item?.sha), item]));
-  const unattributed = new Set(bySha.keys());
-  for (const push of pushes) {
-    const result = evaluatePushEntry(push, bySha, unattributed, appId);
-    if (result.done) return result.value;
-  }
-  return "push-history-incomplete";
-}
 
 export const FIX_MODE = 0o100644;
 export const isFixFile = (entry) => entry?.type === "blob" && entry.mode === FIX_MODE;
@@ -446,40 +393,6 @@ const canonical = (value) =>
           .join(",")}}`
       : JSON.stringify(value);
 
-export const INSTALL_SCRIPT_PINS = Object.freeze(["@anthropic-ai/claude-code"]);
-const EXACT_VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
-
-export function pinnedVersion(manifest, name) {
-  const specs = new Set(DEPENDENCY_SECTIONS.map((key) => manifest?.[key]).filter(isObject).filter((section) => Object.hasOwn(section, name)).map((section) => section[name]));
-  const [spec] = specs;
-  return specs.size === 1 && typeof spec === "string" && EXACT_VERSION.test(spec) ? spec : null;
-}
-
-export function allowScriptsRefusal(old, now) {
-  const was = old?.allowScripts;
-  const is = now?.allowScripts;
-  if (!isObject(was) || !isObject(is)) return "allow-scripts-shape";
-  const gone = Object.keys(was).filter((key) => !Object.hasOwn(is, key));
-  const added = Object.keys(is).filter((key) => !Object.hasOwn(was, key));
-  if (gone.length !== 1 || added.length !== 1) return "allow-scripts-not-one-pin";
-  const kept = Object.keys(was).filter((key) => key !== gone[0]);
-  if (kept.some((key) => canonical(was[key]) !== canonical(is[key]))) return "allow-scripts-other-key";
-  const name = INSTALL_SCRIPT_PINS.find((pin) => gone[0].startsWith(`${pin}@`) && added[0].startsWith(`${pin}@`));
-  if (!name) return "allow-scripts-package";
-  if (canonical(was[gone[0]]) !== canonical(is[added[0]])) return "allow-scripts-value";
-  const version = pinnedVersion(old, name);
-  if (version === null || pinnedVersion(now, name) !== version || added[0] !== `${name}@${version}`) return "allow-scripts-version";
-  return null;
-}
-
-export function installScriptPinRefusal(before, after) {
-  const old = parseJson(before);
-  const now = parseJson(after);
-  if (!old || !now) return "package-json-unreadable";
-  const other = allKeys(old, now).find((key) => key !== "allowScripts" && canonical(old[key]) !== canonical(now[key]));
-  return other ? `package-json-key:${other}` : allowScriptsRefusal(old, now);
-}
-
 function dependencySectionRefusal(key, was, is) {
   if (!isObject(was) || !isObject(is)) return `package-json-key:${key}`;
   const names = Object.keys(was).sort();
@@ -496,7 +409,7 @@ export function packageJsonRefusal(before, after) {
   if (!old || !now) return "package-json-unreadable";
   for (const key of allKeys(old, now)) {
     if (!DEPENDENCY_SECTIONS.includes(key)) {
-      if (canonical(old[key]) !== canonical(now[key]) && (key !== "allowScripts" || allowScriptsRefusal(old, now))) return `package-json-key:${key}`;
+      if (canonical(old[key]) !== canonical(now[key])) return `package-json-key:${key}`;
       continue;
     }
     const why = dependencySectionRefusal(key, old[key], now[key]);
@@ -518,7 +431,7 @@ function lockEntryRefusal(key, entry, was) {
   if (typeof name !== "string" || !PACKAGE_NAME.test(name) || typeof entry.version !== "string" || !LOCK_VERSION.test(entry.version)) {
     return `lock-entry:${key}`;
   }
-  const tarball = `${NPM_REGISTRY_TARBALL}${name}/-/${name.slice(name.lastIndexOf("/") + 1)}-${entry.version}.tgz`;
+  const tarball = `${NPM_REGISTRY_TARBALL}${name}/-/${basename(name)}-${entry.version}.tgz`;
   if (entry.link !== undefined || entry.resolved !== tarball) return `lock-resolved:${key}`;
   if (typeof entry.integrity !== "string" || !INTEGRITY.test(entry.integrity)) return `lock-integrity:${key}`;
   return null;
@@ -557,7 +470,7 @@ export function lockRefusal(before, after) {
 const PROJECT = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?![^ \t[(=<>!~;@])/;
 const projectOf = (line) => {
   const name = /^[A-Za-z0-9]/.test(line) ? PROJECT.exec(line)?.[1] : null;
-  return name ? name.toLowerCase().replace(/[-_.]+/g, "-") : null;
+  return name ? normalizeProject(name) : null;
 };
 
 const LINE_ENDS = [..."\v\f\x1c\x1d\x1e\x85\u2028\u2029"];
@@ -635,10 +548,10 @@ export function requirementsRefusal(before, after) {
 
 export function fixContentRefusal(path, before, after) {
   const text = String(path ?? "");
-  const name = text.slice(text.lastIndexOf("/") + 1);
+  const name = basename(text);
   if (name === "package.json") return packageJsonRefusal(before, after);
   if (name === "package-lock.json" || name === "npm-shrinkwrap.json") return lockRefusal(before, after);
-  if (/^requirements[^/]*\.(txt|in)$/.test(name)) return requirementsRefusal(before, after);
+  if (FIX_MANIFESTS.pip.test(name)) return requirementsRefusal(before, after);
   return "content-unchecked";
 }
 
@@ -657,7 +570,7 @@ export async function fixRefusal(files, config, { entry, text }) {
 function actionsFile(path, config) {
   return config.some(([eco, folder]) => {
     if (eco !== "github-actions") return false;
-    if (folder.replace(/^\/+|\/+$/g, "") === "") {
+    if (trimSlashes(folder) === "") {
       return WORKFLOW.test(path) || (path.startsWith(".github/actions/") && ACTION.test(path));
     }
     return ACTION.test(path) && inDirectory(path, folder);
@@ -679,7 +592,7 @@ export function contentReason(files, config, extra = new Set()) {
       if (extra.has(path)) {
         continue;
       }
-      const name = path.slice(path.lastIndexOf("/") + 1);
+      const name = basename(path);
       const manifest = pairs.some(([eco, folder]) => MANIFESTS[eco]?.test(name) && inDirectory(path, folder));
       if (!manifest && !(actionsFile(path, pairs) && usesOnly(file.patch))) {
         return `dependabot-content:${path}`;
@@ -759,28 +672,26 @@ export function isSecurityUpdate({ labels = [], body = "" }) {
 }
 
 function collectCommitMetadata(commits) {
-  let metadata = null;
+  const metadata = [];
   for (const item of commits ?? []) {
     if (!isDependabotCommit(item)) continue;
     const message = String(item.commit?.message ?? "");
-    const entries = parseMetadata(message);
-    if (entries === null) continue;
     const resolveMajor = (u) => {
       const jump = subjectJump(message, u);
       return { ...u, major: jump && isMajor(...jump), firstMajor: jump && isFirstMajor(...jump) };
     };
-    metadata = [...(metadata ?? []), ...entries.map((u) => (u.major === null ? resolveMajor(u) : u))];
+    for (const u of parseMetadata(message) ?? []) metadata.push(u.major === null ? resolveMajor(u) : u);
   }
   return metadata;
 }
 
 function resolveUpdates(metadata, titled, reasons) {
-  const updates = metadata?.length ? metadata : titled;
+  const updates = metadata.length ? metadata : titled;
   if (!updates?.length) {
     reasons.push("unparsed-updates");
     return [];
   }
-  if (metadata?.length && titled?.length) {
+  if (metadata.length && titled?.length) {
     const byName = new Map(titled.map((u) => [u.name, u.major]));
     const names = new Set(metadata.map((u) => u.name));
     if (names.size !== byName.size || [...names].some((name) => !byName.has(name)) || metadata.some((u) => byName.get(u.name) !== u.major)) {
@@ -840,176 +751,4 @@ export function classify(pr) {
     security: isSecurityUpdate(pr),
     reviewOnly: listed.entries,
   };
-}
-
-export const PROVENANCE_TIMEOUT_MS = 10_000;
-export const PROVENANCE_CALL_CAP = 20;
-const PROVENANCE_ECOSYSTEMS = Object.freeze({ npm_and_yarn: "npm", pip: "pip" });
-const NPM_REGISTRY = "https://registry.npmjs.org";
-const PYPI = "https://pypi.org";
-const SIMPLE_JSON = "application/vnd.pypi.simple.v1+json";
-const INTEGRITY_JSON = "application/vnd.pypi.integrity.v1+json";
-const SLSA = /^https:\/\/slsa\.dev\/provenance\/v/;
-const NPM_STABLE = /^\d+\.\d+\.\d+$/;
-const PIP_STABLE = /^\d+(\.\d+)*(\.post\d+)?$/;
-
-class Unreadable extends Error {}
-
-export async function registryFetch(url, accept) {
-  const response = await fetch(url, { headers: { accept }, signal: AbortSignal.timeout(PROVENANCE_TIMEOUT_MS) });
-  if (!response.ok) {
-    throw new Unreadable(`HTTP ${response.status}`);
-  }
-  return response.json();
-}
-
-const repoName = (url) =>
-  String(url)
-    .replace(/^git\+/, "")
-    .replace(/^https:\/\/github\.com\//i, "")
-    .replace(/\.git$/, "")
-    .toLowerCase();
-const npmPath = (name) => (name.startsWith("@") ? `@${encodeURIComponent(name.slice(1))}` : encodeURIComponent(name));
-const changed = (name, before, now) => (now === null ? `provenance-missing:${name}` : now === before ? null : `provenance-changed:${name}`);
-
-async function npmIdentity(name, version, manifest, get) {
-  if (manifest?.dist?.attestations?.url) {
-    const body = await get(`${NPM_REGISTRY}/-/npm/v1/attestations/${npmPath(name)}@${encodeURIComponent(version)}`, "application/json");
-    const slsa = (body?.attestations ?? []).find((item) => SLSA.test(String(item?.predicateType)));
-    const payload = slsa?.bundle?.dsseEnvelope?.payload;
-    if (typeof payload !== "string") {
-      throw new Unreadable("no SLSA provenance");
-    }
-    const predicate = JSON.parse(Buffer.from(payload, "base64").toString("utf8"))?.predicate;
-    const workflow = predicate?.buildDefinition?.externalParameters?.workflow;
-    if (typeof workflow?.repository === "string" && typeof workflow?.path === "string") {
-      return `workflow:${repoName(workflow.repository)}:${workflow.path}`;
-    }
-    const source = predicate?.invocation?.configSource;
-    if (typeof source?.uri === "string" && typeof source?.entryPoint === "string") {
-      return `workflow:${repoName(source.uri.replace(/@[^@]*$/, ""))}:${source.entryPoint}`;
-    }
-    throw new Unreadable("no workflow in the provenance");
-  }
-  const trusted = manifest?._npmUser?.trustedPublisher;
-  return typeof trusted?.oidcConfigId === "string" ? `trusted-publisher:${trusted.id ?? ""}:${trusted.oidcConfigId.replace(/^oidc:/, "")}` : null;
-}
-
-async function npmReason({ name, version }, get) {
-  const doc = await get(`${NPM_REGISTRY}/${npmPath(name)}`, "application/json");
-  const versions = doc?.versions;
-  const time = doc?.time;
-  const at = Date.parse(time?.[version]);
-  if (!versions?.[version] || Number.isNaN(at)) {
-    throw new Unreadable("the new version is not in the packument");
-  }
-  const now = await npmIdentity(name, version, versions[version], get);
-  const earlier = Object.keys(versions)
-    .filter((v) => NPM_STABLE.test(v) && Date.parse(time[v]) < at)
-    .sort((a, b) => Date.parse(time[b]) - Date.parse(time[a]));
-  for (const v of earlier) {
-    const before = await npmIdentity(name, v, versions[v], get);
-    if (before !== null) {
-      return changed(name, before, now);
-    }
-  }
-  return null;
-}
-
-function pipVersion(filename) {
-  const wheel = /^[^-]+-([^-]+)-.+\.whl$/.exec(filename);
-  const sdist = /^.+-([^-]+)\.(tar\.gz|zip)$/.exec(filename);
-  return (wheel?.[1] ?? sdist?.[1])?.toLowerCase() ?? null;
-}
-
-async function pipIdentity(entry, get) {
-  const url = entry.provenance.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))[0]?.[1];
-  if (url === undefined) {
-    return null;
-  }
-  if (!url.startsWith(`${PYPI}/integrity/`)) {
-    throw new Unreadable("a provenance URL off PyPI");
-  }
-  const publisher = (await get(url, INTEGRITY_JSON))?.attestation_bundles?.[0]?.publisher;
-  if (![publisher?.kind, publisher?.repository, publisher?.workflow].every((field) => typeof field === "string")) {
-    throw new Unreadable("no publisher in the provenance");
-  }
-  return `${publisher.kind}:${publisher.repository.toLowerCase()}:${publisher.workflow}`;
-}
-
-async function pipReason({ name, version }, get) {
-  const doc = await get(`${PYPI}/simple/${name.toLowerCase().replace(/[-_.]+/g, "-")}/`, SIMPLE_JSON);
-  if (!Array.isArray(doc?.files)) {
-    throw new Unreadable("no files in the simple index");
-  }
-  const byVersion = new Map();
-  for (const file of doc.files) {
-    const v = pipVersion(String(file?.filename ?? ""));
-    if (v === null || file.yanked) {
-      continue;
-    }
-    const entry = byVersion.get(v) ?? { at: Number.POSITIVE_INFINITY, provenance: [] };
-    entry.at = Math.min(entry.at, Date.parse(file["upload-time"]));
-    if (typeof file.provenance === "string") {
-      entry.provenance.push([String(file.filename), file.provenance]);
-    }
-    byVersion.set(v, entry);
-  }
-  const current = byVersion.get(String(version).toLowerCase());
-  if (!current || !Number.isFinite(current.at)) {
-    throw new Unreadable("the new version is not in the simple index");
-  }
-  const now = await pipIdentity(current, get);
-  const earlier = [...byVersion]
-    .filter(([v, entry]) => PIP_STABLE.test(v) && entry.at < current.at)
-    .sort((a, b) => b[1].at - a[1].at);
-  for (const [, entry] of earlier) {
-    const before = await pipIdentity(entry, get);
-    if (before !== null) {
-      return changed(name, before, now);
-    }
-  }
-  return null;
-}
-
-export async function provenanceReasons(updates, segment, get = registryFetch, cap = PROVENANCE_CALL_CAP) {
-  if (!Object.hasOwn(PROVENANCE_ECOSYSTEMS, segment)) {
-    return [];
-  }
-  const reason = PROVENANCE_ECOSYSTEMS[segment] === "npm" ? npmReason : pipReason;
-  let calls = 0;
-  const counted = (url, accept) => {
-    calls += 1;
-    if (calls > cap) {
-      throw new Unreadable("past the call cap");
-    }
-    return get(url, accept);
-  };
-  const reasons = [];
-  for (const update of updates) {
-    try {
-      if (typeof update.version !== "string" || update.version === "") {
-        throw new Unreadable("no version");
-      }
-      const found = await reason(update, counted);
-      if (found) reasons.push(found);
-    } catch {
-      reasons.push(`provenance-unreadable:${update.name}`);
-    }
-  }
-  return reasons;
-}
-
-export async function withProvenance(classification, reasonsOf = provenanceReasons) {
-  if (classification?.tier !== "auto") {
-    return classification;
-  }
-  const reasons = await reasonsOf(classification.updates, classification.ecosystem);
-  return reasons.length ? { ...classification, tier: "review", reasons } : classification;
-}
-
-export const CLASSIFIER_GAPS = Object.freeze(["unparsed-updates", "sources-disagree", "dependabot-config-unreadable", POLICY_UNREADABLE]);
-export function classifierGaps(reasons) {
-  const gap = (r) => CLASSIFIER_GAPS.includes(r) || r.startsWith("provenance-unreadable:");
-  return reasons.length > 0 && reasons.every(gap) ? [...reasons] : [];
 }

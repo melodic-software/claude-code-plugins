@@ -17,10 +17,10 @@
             "--version"
           ],
           "pattern": "Python ([0-9.]+)",
-          "min": "3"
+          "min": "3.10"
         }
       },
-      "degrade": "Without Python 3, the change digest cannot reach the session, so the reader copies questions back instead.",
+      "degrade": "Without Python 3.10 or later, the change digest cannot reach the session, so the reader copies questions back instead.",
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",

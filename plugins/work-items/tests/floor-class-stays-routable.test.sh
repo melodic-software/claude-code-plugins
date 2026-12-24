@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture bodies are literal prose in single quotes; expansion is never wanted
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,8 +24,6 @@ transition_region() {
   ' "$1"
 }
 
-# Verdict for one file: prints the first unmet requirement, or nothing when the
-# region satisfies all three. Empty output means floor-aware.
 transition_gap() {
   local region
   region="$(transition_region "$1")"
@@ -48,14 +45,9 @@ transition_gap() {
   fi
 }
 
-fixture_dir="$(mktemp -d)"
-trap 'rm -rf "$fixture_dir"' EXIT
-
 assert_flags() {
-  local label="$1" body="$2" file gap
-  file="$fixture_dir/$(printf '%s' "$label" | tr -c 'a-z0-9' '-').md"
-  printf '%s\n' "$body" >"$file"
-  gap="$(transition_gap "$file")"
+  local label="$1" gap
+  gap="$(transition_gap - <<<"$2")"
   if [[ -n "$gap" ]]; then
     ok "detector flags $label"
   else
@@ -64,10 +56,8 @@ assert_flags() {
 }
 
 assert_accepts() {
-  local label="$1" body="$2" file gap
-  file="$fixture_dir/clean-$(printf '%s' "$label" | tr -c 'a-z0-9' '-').md"
-  printf '%s\n' "$body" >"$file"
-  gap="$(transition_gap "$file")"
+  local label="$1" gap
+  gap="$(transition_gap - <<<"$2")"
   if [[ -z "$gap" ]]; then
     ok "detector accepts $label"
   else

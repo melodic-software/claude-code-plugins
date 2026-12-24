@@ -1,5 +1,3 @@
-"""Runtime facade binding so monkeypatches on ``hygiene`` reach slice modules."""
-
 from __future__ import annotations
 
 import contextlib
@@ -16,36 +14,28 @@ _active_facade: contextvars.ContextVar[dict[str, Any] | None] = contextvars.Cont
 
 
 class EngineFacadeProxy:
-    """Resolve engine symbols through the active ``hygiene`` facade when present."""
-
     def __init__(self) -> None:
         self._namespace: dict[str, Any] = {}
-        self._defaults: dict[str, Any] = {"ctypes": ctypes}
 
     def bind(self, namespace: dict[str, Any]) -> None:
         self._namespace = namespace
-
-    def register(self, values: dict[str, Any]) -> None:
-        self._defaults.update(values)
 
     def _current(self) -> dict[str, Any]:
         scoped = _active_facade.get()
         return scoped if scoped is not None else self._namespace
 
     def get(self, name: str, fallback: Any = None) -> Any:
-        namespace = self._current()
-        if name in namespace:
-            return namespace[name]
-        if name in self._defaults:
-            return self._defaults[name]
-        return fallback
+        try:
+            return self.__getattr__(name)
+        except AttributeError:
+            return fallback
 
     def __getattr__(self, name: str) -> Any:
         namespace = self._current()
         if name in namespace:
             return namespace[name]
-        if name in self._defaults:
-            return self._defaults[name]
+        if name == "ctypes":
+            return ctypes
         raise AttributeError(f"engine facade has no attribute {name!r}")
 
 
@@ -70,6 +60,8 @@ def _bind_callable(
 ) -> Callable[..., Any]:
     @functools.wraps(func)
     def wrapped(*args: Any, **kwargs: Any) -> Any:
+        if _active_facade.get() is namespace:
+            return func(*args, **kwargs)
         with activate_facade(namespace):
             return func(*args, **kwargs)
 
@@ -77,7 +69,6 @@ def _bind_callable(
 
 
 def bind_facade(namespace: dict[str, Any]) -> None:
-    """Bind ``namespace`` and scope every exported function to its owning module."""
     engine.bind(namespace)
     skip = {"bind_facade", "activate_facade", "build_public_exports"}
     for name, value in list(namespace.items()):

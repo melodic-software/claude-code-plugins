@@ -3,6 +3,67 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.32.9] - 2026-12-24
+
+### Changed
+
+- The `audit` report shows ISO dates, keeps table rows intact when names contain pipes, cuts names and ids over 120 characters in every appendix table, and names remediations that still need approval, which the run log records too. Results keep the `browser-extensions` check id, summaries over 240 characters are shortened instead of dropped, reliability figures cover seven days, winget text output is read past progress frames with truncated package ids named, and `Restart-StoppedService.ps1` always writes a JSON array.
+
+- The PowerShell scripts have consistent indentation and brace placement; results are the same. The monthly run template changed with them, so `setup` check reports an installed wrapper as older and offers to refresh it.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- **`/machine-health:audit`** holds the checks to the documented 15 minutes in total: a check gets only the time that is left, and one with no time left reads `UNKNOWN` with reason `timeout`.
+
+- The audit raises a finding to CRIT when its remediation failed (a service restart that a standard run is denied access to only adds a note), considers `clear-temp-files` only when a volume is low on free space, and proposes an investigation in `TODO.md` when a service was restarted in 3 consecutive runs.
+
+- The PowerShell scripts of `machine-health` follow the shared PSScriptAnalyzer rules. A check now passes its id, category, commands and failure text to `Invoke-HealthCheckEnvelope.ps1` as parameters and returns its result. Custom checks that set the variables `$id`, `$category`, `$commands` and `$result`, or that call `New-HealthFailureResult` in their own catch, work as before. A check that returns anything other than one health result is reported as UNKNOWN, with an error that says what to return.
+- `monthly-run.ps1` changed in layout only. The `setup` check reports an installed copy as older and offers to refresh it.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.32.8] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.32.7] - 2026-12-23
+
+### Changed
+
+- The `audit` reference files name the real Defender signature cmdlet, a domain probe cmdlet that PowerShell 7 has, the real battery report path and the output keys `clear-temp-files` writes.
+
+## [0.32.6] - 2026-12-23
+
+### Changed
+
+- The folder size scan does less work per file, and later elevated-pass steps no longer compile a type they do not use; results are the same.
+
+## [0.32.5] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The machine-health audit does less work when it looks for shadowed programs on PATH and matches app launch records; its results are unchanged.
+
+- The audit skips discovery probes for checks the catalog already has, resolves process paths once instead of twice, and fetches the CISA KEV list through the shared egress allowlist wrapper. Reports, logs and check results are unchanged.
+
+- README: names both plugin options, and the audit skill notes match its current files and release steps.
+
+## [0.32.4] - 2026-12-23
+
+### Fixed
+
+- `/machine-health:audit` is described as not for results you paste from another PC. Claude Sonnet 5.6 loaded it for those requests, where it has no machine to check.
+
 ## [0.32.3] - 2026-12-23
 
 ### Changed

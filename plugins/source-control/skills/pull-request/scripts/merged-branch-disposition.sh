@@ -26,20 +26,13 @@ while (($#)); do
 done
 [[ -n "$branch" ]] || usage
 
-# shellcheck disable=SC2016 # the literal, unsubstituted placeholder
 [[ "$leave" == *'${user_config'* ]] && leave=""
-case "$leave" in
-  true) ;;
-  "" | false)
-    printf 'delete\tleave_merged_worktree_to_reaper is off\n'
-    exit 0
-    ;;
-  *)
+if [[ "$leave" != true ]]; then
+  [[ -z "$leave" || "$leave" == false ]] ||
     notice "leave_merged_worktree_to_reaper '$leave' is not true or false; treating it as off"
-    printf 'delete\tleave_merged_worktree_to_reaper is off\n'
-    exit 0
-    ;;
-esac
+  printf 'delete\tleave_merged_worktree_to_reaper is off\n'
+  exit 0
+fi
 
 if ! list="$(git -C "$repo" worktree list --porcelain 2>/dev/null)"; then
   notice "cannot list worktrees in $repo; deleting the branch as usual"

@@ -1,14 +1,11 @@
 # test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh
-"""Contract tests for away.py's orchestrator posture: the away_orchestrate setting stored by
-`start`, shown by `status`, and named in the Stop and UserPromptSubmit hook notes."""
-
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
 import pytest
-from test_away import Away, fill_report
+from test_away import Away, started_with_tasks
 
 
 @pytest.fixture
@@ -36,12 +33,9 @@ def test_start_prints_the_posture_for_the_focus_file(ctx, value, printed):
 
 
 def test_absence_runs_without_a_focus_file(ctx):
-    task = ctx.repo / "tasks.md"
-    task.write_text("- [ ] write the docs\n", encoding="utf-8")
-    ctx.start(
-        "--kind", "trip", "--task-file", str(task), "--setting", "away_orchestrate=true"
+    started_with_tasks(
+        ctx, "- [ ] write the docs\n", "--setting", "away_orchestrate=true"
     )
-    fill_report(ctx.report())
     assert "session-flow:orchestrate" in json.loads(ctx.hook("Stop", "stop"))["reason"]
     assert not (ctx.data / "focus").exists(), (
         "away.py neither writes nor needs the focus file"
@@ -74,10 +68,7 @@ def test_posture_turned_off_by_a_later_start(ctx):
 
 
 def test_hook_notes_name_the_posture_only_when_on(ctx):
-    task = ctx.repo / "tasks.md"
-    task.write_text("- [ ] write the docs\n", encoding="utf-8")
-    ctx.start("--kind", "trip", "--task-file", str(task))
-    fill_report(ctx.report())
+    task = started_with_tasks(ctx, "- [ ] write the docs\n")
     off_stop = json.loads(ctx.hook("Stop", "stop"))["reason"]
     off_prompt = json.loads(ctx.hook("UserPromptSubmit", "user_prompt_typed"))[
         "hookSpecificOutput"
@@ -114,12 +105,9 @@ def test_reconcile_keeps_a_launch_word_choice_over_the_environment(ctx):
 
 
 def test_helper_reports_carry_the_posture_while_stop_stays_silent(ctx):
-    task = ctx.repo / "tasks.md"
-    task.write_text("- [ ] write the docs\n", encoding="utf-8")
-    ctx.start(
-        "--kind", "trip", "--task-file", str(task), "--setting", "away_orchestrate=true"
+    started_with_tasks(
+        ctx, "- [ ] write the docs\n", "--setting", "away_orchestrate=true"
     )
-    fill_report(ctx.report())
     assert ctx.hook("Stop", "stop", background_tasks=[{"id": "b1"}]) == ""
     report = json.loads(ctx.hook("UserPromptSubmit", "user_prompt_subagent_report"))
     assert (

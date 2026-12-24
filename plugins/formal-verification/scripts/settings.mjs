@@ -35,7 +35,9 @@ const realPath = (p) => {
   }
 };
 
-if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) {
+export const isMain = (metaUrl) => Boolean(process.argv[1]) && realPath(process.argv[1]) === realPath(fileURLToPath(metaUrl));
+
+if (isMain(import.meta.url)) {
   let options;
   try {
     ({ values: options } = parseArgs({

@@ -35,9 +35,16 @@
         "any": [
           "python3",
           "python"
-        ]
+        ],
+        "version": {
+          "args": [
+            "--version"
+          ],
+          "pattern": "Python ([0-9.]+)",
+          "min": "3.10"
+        }
       },
-      "degrade": "Without Python 3, the interview surface (the browser round page and watcher) and the shared interview session are unavailable and /planning:interview asks its questions inline; the plan and brainstorm views cannot reach the session and close the loop with a copied reply. A docs page that serves only HTML cannot be converted and is recorded unread with reason no-python.",
+      "degrade": "Without Python 3.10 or later, the interview surface (the browser round page and watcher) and the shared interview session are unavailable and /planning:interview asks its questions inline; the plan and brainstorm views cannot reach the session and close the loop with a copied reply. A docs page that serves only HTML cannot be converted and is recorded unread with reason no-python.",
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",

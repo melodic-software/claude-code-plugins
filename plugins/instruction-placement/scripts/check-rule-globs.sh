@@ -119,6 +119,21 @@ is_fixture_path() {
   esac
 }
 
+split_segs() {
+  local seg
+  local -a raw=()
+  SEGS=()
+  IFS=/ read -r -a raw <<<"$1"
+  for seg in "${raw[@]+"${raw[@]}"}"; do
+    [[ -z "$seg" || "$seg" == "." ]] || SEGS+=("$seg")
+  done
+}
+
+join_segs() {
+  local IFS=/
+  JOINED="$*"
+}
+
 resolve_manifest_target() {
   local manifest="$1" base_dir="$2" target="$3" hops="$4" out_targets="$5"
   RESOLVED_KIND=""
@@ -131,20 +146,13 @@ resolve_manifest_target() {
     return 0
   fi
 
-  local -a raw_segs=() stack=() pending=() sym_segs=()
-  local seg cur hit mode oid sym_target ext_rest i
+  local -a SEGS=() stack=() pending=()
+  local JOINED seg cur hit mode oid sym_target
 
-  if [[ -n "$base_dir" && "$base_dir" != "." ]]; then
-    IFS=/ read -r -a raw_segs <<<"$base_dir"
-    for seg in "${raw_segs[@]+"${raw_segs[@]}"}"; do
-      [[ -z "$seg" || "$seg" == "." ]] || stack+=("$seg")
-    done
-  fi
-
-  IFS=/ read -r -a raw_segs <<<"$target"
-  for seg in "${raw_segs[@]+"${raw_segs[@]}"}"; do
-    [[ -z "$seg" || "$seg" == "." ]] || pending+=("$seg")
-  done
+  split_segs "$base_dir"
+  stack=("${SEGS[@]+"${SEGS[@]}"}")
+  split_segs "$target"
+  pending=("${SEGS[@]+"${SEGS[@]}"}")
 
   while ((${#pending[@]} > 0)); do
     seg="${pending[0]}"
@@ -156,12 +164,9 @@ resolve_manifest_target() {
 
     if [[ "$seg" == ".." ]]; then
       if ((${#stack[@]} == 0)); then
-        ext_rest=".."
-        for ((i = 0; i < ${#pending[@]}; i++)); do
-          ext_rest+="/${pending[$i]}"
-        done
+        join_segs "$ROOT" ".." "${pending[@]+"${pending[@]}"}"
         RESOLVED_KIND="ext"
-        RESOLVED_PATH="$ROOT/$ext_rest"
+        RESOLVED_PATH="$JOINED"
         RESOLVED_DEPTH="$hops"
         return 0
       fi
@@ -172,10 +177,8 @@ resolve_manifest_target() {
 
     stack+=("$seg")
     if ((${#pending[@]} > 0)); then
-      cur="${stack[0]}"
-      for ((i = 1; i < ${#stack[@]}; i++)); do
-        cur+="/${stack[$i]}"
-      done
+      join_segs "${stack[@]}"
+      cur="$JOINED"
       hit="$(manifest_lookup "$manifest" "$cur")"
       if [[ -n "$hit" ]]; then
         mode="${hit%%$'\t'*}"
@@ -189,61 +192,43 @@ resolve_manifest_target() {
         unset 'stack[${#stack[@]}-1]'
         stack=("${stack[@]+"${stack[@]}"}")
         if [[ "$sym_target" == /* ]]; then
-          ext_rest="${sym_target%/}"
-          for ((i = 0; i < ${#pending[@]}; i++)); do
-            ext_rest+="/${pending[$i]}"
-          done
+          join_segs "${sym_target%/}" "${pending[@]}"
           RESOLVED_KIND="ext"
-          RESOLVED_PATH="$ext_rest"
+          RESOLVED_PATH="$JOINED"
           RESOLVED_DEPTH="$hops"
           return 0
         fi
-        raw_segs=()
-        sym_segs=()
-        IFS=/ read -r -a raw_segs <<<"$sym_target"
-        for seg in "${raw_segs[@]+"${raw_segs[@]}"}"; do
-          [[ -z "$seg" || "$seg" == "." ]] || sym_segs+=("$seg")
-        done
-        if ((${#sym_segs[@]} > 0)); then
-          pending=("${sym_segs[@]}" "${pending[@]}")
-        fi
+        split_segs "$sym_target"
+        pending=("${SEGS[@]+"${SEGS[@]}"}" "${pending[@]}")
       fi
     fi
   done
 
   ((${#stack[@]} > 0)) || return 1
-  cur="${stack[0]}"
-  for ((i = 1; i < ${#stack[@]}; i++)); do
-    cur+="/${stack[$i]}"
-  done
+  join_segs "${stack[@]}"
   RESOLVED_KIND="repo"
-  RESOLVED_PATH="$cur"
+  RESOLVED_PATH="$JOINED"
   RESOLVED_DEPTH="$hops"
   return 0
 }
 
-write_commit_manifest() {
-  local sha="$1" out="$2"
-  git -C "$ROOT" ls-tree -r -z "$sha" | tr '\0' '\n' | awk '
+manifest_rows() {
+  tr '\0' '\n' | awk -v oid="$1" '
     {
       t = index($0, "\t")
       if (!t) next
       split(substr($0, 1, t - 1), m, " ")
-      printf "%s\t%s\t%s\n", m[1], m[3], substr($0, t + 1)
+      printf "%s\t%s\t%s\n", m[1], m[oid], substr($0, t + 1)
     }
-  ' >"$out"
+  '
+}
+
+write_commit_manifest() {
+  git -C "$ROOT" ls-tree -r -z "$1" | manifest_rows 3 >"$2"
 }
 
 write_staged_manifest() {
-  local out="$1"
-  git -C "$ROOT" ls-files -s -z | tr '\0' '\n' | awk '
-    {
-      t = index($0, "\t")
-      if (!t) next
-      split(substr($0, 1, t - 1), m, " ")
-      printf "%s\t%s\t%s\n", m[1], m[2], substr($0, t + 1)
-    }
-  ' >"$out"
+  git -C "$ROOT" ls-files -s -z | manifest_rows 2 >"$1"
 }
 
 manifest_lookup() {
@@ -422,10 +407,11 @@ materialize_rules() {
     }
   fi
 
-  local oid vpath count=0
+  local oid vpath dir count=0
   while IFS=$'\t' read -r oid vpath; do
     [[ -n "$oid" && -n "$vpath" ]] || continue
-    mkdir -p "$dest/$(dirname "$vpath")" || return 1
+    dir="$dest/${vpath%/*}"
+    [[ -d "$dir" ]] || mkdir -p "$dir" || return 1
     if [[ "$oid" == EXT:* ]]; then
       cp "${oid#EXT:}" "$dest/$vpath" || return 1
     else
@@ -439,25 +425,13 @@ materialize_rules() {
 
 collect_diff() {
   local out_paths="$1"
-  local relevant=0 st f f2
+  local relevant=0 st f
   while IFS= read -r -d '' st && IFS= read -r -d '' f; do
-    case "$st" in
-      R* | C*) IFS= read -r -d '' f2 || break ;;
-      *) f2="" ;;
-    esac
-    case "$st" in
-      D* | R* | T*)
-        relevant=1
-        break
-        ;;
-      *) ;;
-    esac
-    if is_rule_path "$f" || { [[ -n "$f2" ]] && is_rule_path "$f2"; }; then
+    if [[ "$st" == [DT]* ]] || is_rule_path "$f"; then
       relevant=1
       break
     fi
     printf '%s\n' "$f"
-    [[ -z "$f2" ]] || printf '%s\n' "$f2"
   done >"$out_paths"
   ((relevant))
 }
@@ -508,6 +482,10 @@ scan_frontmatter() {
   done < <(cd "$dir" && ip_discover_rules .)
 }
 
+head_or_empty_tree() {
+  BASE_SHA="$(git -C "$ROOT" rev-parse --verify --quiet HEAD 2>/dev/null)" || BASE_SHA="$EMPTY_TREE"
+}
+
 BASE_SHA=""
 HEAD_SHA=""
 CHANGED_PATHS="$TMP/changed-paths"
@@ -523,43 +501,33 @@ case "$MODE" in
       BASE_SHA="$(git -C "$ROOT" merge-base "$BASE_REF" "$HEAD_SHA" 2>/dev/null)" ||
         die "cannot resolve merge-base of $BASE_REF and $HEAD_REF"
     fi
-    if collect_diff "$CHANGED_PATHS" < <(
-      git -C "$ROOT" -c core.quotePath=false diff --no-renames --name-status -z "$BASE_SHA" "$HEAD_SHA" --
-    ); then
-      RELEVANT=1
-    fi
+    DIFF_ARGS=("$BASE_SHA" "$HEAD_SHA")
     ;;
   staged)
-    if ! BASE_SHA="$(git -C "$ROOT" rev-parse --verify --quiet HEAD 2>/dev/null)"; then
-      BASE_SHA="$EMPTY_TREE"
-    fi
-    if collect_diff "$CHANGED_PATHS" < <(
-      git -C "$ROOT" -c core.quotePath=false diff --cached --no-renames --name-status -z "$BASE_SHA" --
-    ); then
-      RELEVANT=1
-    fi
+    head_or_empty_tree
+    DIFF_ARGS=(--cached "$BASE_SHA")
     ;;
   worktree)
-    if ! BASE_SHA="$(git -C "$ROOT" rev-parse --verify --quiet HEAD 2>/dev/null)"; then
-      BASE_SHA="$EMPTY_TREE"
-    fi
-    if collect_diff "$CHANGED_PATHS" < <(
-      git -C "$ROOT" -c core.quotePath=false diff --no-renames --name-status -z "$BASE_SHA" --
-    ); then
-      RELEVANT=1
-    fi
-    if ((! RELEVANT)); then
-      while IFS= read -r -d '' f; do
-        printf '%s\n' "$f" >>"$CHANGED_PATHS"
-        if is_rule_path "$f"; then
-          RELEVANT=1
-          break
-        fi
-      done < <(git -C "$ROOT" ls-files --others --exclude-standard -z)
-    fi
+    head_or_empty_tree
+    DIFF_ARGS=("$BASE_SHA")
     ;;
   *) die "unknown mode: $MODE" ;;
 esac
+
+if collect_diff "$CHANGED_PATHS" < <(
+  git -C "$ROOT" -c core.quotePath=false diff --no-renames --name-status -z "${DIFF_ARGS[@]}" --
+); then
+  RELEVANT=1
+fi
+if ((! RELEVANT)) && [[ "$MODE" == "worktree" ]]; then
+  while IFS= read -r -d '' f; do
+    printf '%s\n' "$f" >>"$CHANGED_PATHS"
+    if is_rule_path "$f"; then
+      RELEVANT=1
+      break
+    fi
+  done < <(git -C "$ROOT" ls-files --others --exclude-standard -z)
+fi
 
 HEAD_MANIFEST="$TMP/head-manifest"
 HEAD_TRACKED="$TMP/head-tracked"
@@ -570,54 +538,29 @@ HEAD_OUT="$TMP/head.out"
 HEAD_ERR="$TMP/head.err"
 HEAD_INVALID="$TMP/head-invalid"
 
-case "$MODE" in
-  range)
-    if ((! RELEVANT)); then
-      [[ -s "$CHANGED_PATHS" ]] || exit 0
-      write_commit_manifest "$HEAD_SHA" "$HEAD_MANIFEST"
-      resolve_manifest_rules "$HEAD_MANIFEST" "$HEAD_RULES_LIST" "$HEAD_LINK_TARGETS"
-      paths_hit_targets "$CHANGED_PATHS" "$HEAD_LINK_TARGETS" || exit 0
-    else
-      write_commit_manifest "$HEAD_SHA" "$HEAD_MANIFEST"
-      resolve_manifest_rules "$HEAD_MANIFEST" "$HEAD_RULES_LIST" "$HEAD_LINK_TARGETS"
-    fi
-    [[ -s "$HEAD_RULES_LIST" ]] || exit 0
-    cut -f3 "$HEAD_MANIFEST" >"$HEAD_TRACKED"
-    materialize_rules "$HEAD_RULES_LIST" "$HEAD_RULES_DIR" || exit 0
-    run_glob_tools "$HEAD_RULES_DIR" "$HEAD_TRACKED" "$HEAD_OUT" "$HEAD_ERR" || exit 1
-    HEAD_SCAN_DIR="$HEAD_RULES_DIR"
-    ;;
-  staged)
-    if ((! RELEVANT)); then
-      [[ -s "$CHANGED_PATHS" ]] || exit 0
-      write_staged_manifest "$HEAD_MANIFEST"
-      resolve_manifest_rules "$HEAD_MANIFEST" "$HEAD_RULES_LIST" "$HEAD_LINK_TARGETS"
-      paths_hit_targets "$CHANGED_PATHS" "$HEAD_LINK_TARGETS" || exit 0
-    else
-      write_staged_manifest "$HEAD_MANIFEST"
-      resolve_manifest_rules "$HEAD_MANIFEST" "$HEAD_RULES_LIST" "$HEAD_LINK_TARGETS"
-    fi
-    [[ -s "$HEAD_RULES_LIST" ]] || exit 0
-    cut -f3 "$HEAD_MANIFEST" >"$HEAD_TRACKED"
-    materialize_rules "$HEAD_RULES_LIST" "$HEAD_RULES_DIR" || exit 0
-    run_glob_tools "$HEAD_RULES_DIR" "$HEAD_TRACKED" "$HEAD_OUT" "$HEAD_ERR" || exit 1
-    HEAD_SCAN_DIR="$HEAD_RULES_DIR"
-    ;;
-  worktree)
-    if ((! RELEVANT)); then
-      [[ -s "$CHANGED_PATHS" ]] || exit 0
-      write_staged_manifest "$HEAD_MANIFEST"
-      resolve_manifest_rules "$HEAD_MANIFEST" "$HEAD_RULES_LIST" "$HEAD_LINK_TARGETS"
-      paths_hit_targets "$CHANGED_PATHS" "$HEAD_LINK_TARGETS" || exit 0
-    fi
-    git -C "$ROOT" ls-files -z | tr '\0' '\n' | LC_ALL=C sort >"$TMP/wt-ls"
-    git -C "$ROOT" diff --no-renames --diff-filter=D --name-only -z | tr '\0' '\n' | LC_ALL=C sort >"$TMP/wt-del"
-    LC_ALL=C comm -23 "$TMP/wt-ls" "$TMP/wt-del" >"$HEAD_TRACKED"
-    run_glob_tools "$ROOT" "$HEAD_TRACKED" "$HEAD_OUT" "$HEAD_ERR" || exit 1
-    HEAD_SCAN_DIR="$ROOT"
-    ;;
-  *) exit 2 ;;
-esac
+((RELEVANT)) || [[ -s "$CHANGED_PATHS" ]] || exit 0
+if ((! RELEVANT)) || [[ "$MODE" != "worktree" ]]; then
+  if [[ "$MODE" == "range" ]]; then
+    write_commit_manifest "$HEAD_SHA" "$HEAD_MANIFEST"
+  else
+    write_staged_manifest "$HEAD_MANIFEST"
+  fi
+  resolve_manifest_rules "$HEAD_MANIFEST" "$HEAD_RULES_LIST" "$HEAD_LINK_TARGETS"
+fi
+((RELEVANT)) || paths_hit_targets "$CHANGED_PATHS" "$HEAD_LINK_TARGETS" || exit 0
+
+if [[ "$MODE" == "worktree" ]]; then
+  git -C "$ROOT" ls-files -z | tr '\0' '\n' | LC_ALL=C sort >"$TMP/wt-ls"
+  git -C "$ROOT" diff --no-renames --diff-filter=D --name-only -z | tr '\0' '\n' | LC_ALL=C sort >"$TMP/wt-del"
+  LC_ALL=C comm -23 "$TMP/wt-ls" "$TMP/wt-del" >"$HEAD_TRACKED"
+  HEAD_SCAN_DIR="$ROOT"
+else
+  [[ -s "$HEAD_RULES_LIST" ]] || exit 0
+  cut -f3 "$HEAD_MANIFEST" >"$HEAD_TRACKED"
+  materialize_rules "$HEAD_RULES_LIST" "$HEAD_RULES_DIR" || exit 0
+  HEAD_SCAN_DIR="$HEAD_RULES_DIR"
+fi
+run_glob_tools "$HEAD_SCAN_DIR" "$HEAD_TRACKED" "$HEAD_OUT" "$HEAD_ERR" || exit 1
 
 awk -F'\t' '$1 == "PATTERN" && ($6 == "zero-match" || $6 == "bad-bracket" || $6 == "over-budget")' \
   "$HEAD_OUT" >"$HEAD_INVALID"
@@ -646,35 +589,4 @@ if [[ "$BASE_SHA" != "$EMPTY_TREE" ]]; then
   fi
 fi
 
-awk -F'\t' -v q="'" '
-  function fm_key(src, status, detail) {
-    return src SUBSEP status SUBSEP (status == "ignored-key" ? detail : "")
-  }
-  pass == 1 {
-    if ($1 == "PATTERN") base_status[$2 SUBSEP $3] = $6
-    else if ($1 == "FM") base_fm[fm_key($2, $4, $5)] = 1
-    next
-  }
-  $1 == "FM" {
-    if (fm_key($2, $4, $5) in base_fm) next
-    if ($4 == "ignored-key") {
-      printf "%s:%s: front matter key %s%s%s is ignored by Claude Code, which scopes rules only by paths, so the rule loads in every session; scope it with paths or remove the key\n", $2, $3, q, $5, q
-    } else {
-      printf "%s:%s: front matter does not parse (%s), so Claude Code ignores it and loads the rule in every session; fix the YAML\n", $2, $3, $5
-    }
-    failed = 1
-    next
-  }
-  {
-    key = $2 SUBSEP $3
-    bs = (key in base_status) ? base_status[key] : ""
-    if (bs == "zero-match" || bs == "bad-bracket" || bs == "over-budget") next
-    if (bs != "") {
-      printf "%s:1: paths glob %s%s%s became %s (was %s); update or retire the rule\n", $2, q, $3, q, $6, bs
-    } else {
-      printf "%s:1: paths glob %s%s%s is %s; fix the glob or retire the rule\n", $2, q, $3, q, $6
-    }
-    failed = 1
-  }
-  END { exit(failed ? 1 : 0) }
-' pass=1 "$BASE_OUT" pass=0 "$HEAD_INVALID" >&2
+awk -F'\t' -v q="'" -f "$SCRIPT_DIR/rule-glob-regressions.awk" pass=1 "$BASE_OUT" pass=0 "$HEAD_INVALID" >&2

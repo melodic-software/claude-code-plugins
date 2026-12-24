@@ -1,5 +1,3 @@
-"""Unattended policy assessment and diff-risk scoring orchestration."""
-
 from __future__ import annotations
 
 import contextlib
@@ -101,10 +99,6 @@ def score_unattended(
     policy: merge_policy.UnattendedPolicy,
     self_logins: frozenset[str],
 ) -> merge_policy.UnattendedPolicy:
-    """Bind the review evidence and score the diff (Design T2, T6) for an
-    eligible pull request on a live path; an ineligible one is not scored
-    (T3). A score that holds (`diff_risk.holds`) refuses the merge as
-    `risk:<score>`."""
     bm = _bm()
     inputs = dict(policy.inputs or {})
     eligible = inputs.get("eligibility")
@@ -188,11 +182,6 @@ class _AssessUnattendedRequest:
 
 
 def assess_unattended(*args: Any, **kwargs: Any) -> merge_policy.UnattendedPolicy:
-    """The unattended decision for one pull request, in the wiring order:
-    identity, the credential chokepoint, the kill switch, a default-branch
-    base, the post-merge check (or the run's `shared` answer), demotion and cap, in flight, promotion evidence, eligibility, then
-    the review evidence and the score. Raises `PolicyReadError` when the
-    pull request or its pipeline config cannot be read."""
     req = _AssessUnattendedRequest(*args, **kwargs)
     bm = _bm()
     lane = req.authority == bm.merge_policy.PR_MERGE
@@ -224,7 +213,7 @@ def assess_unattended(*args: Any, **kwargs: Any) -> merge_policy.UnattendedPolic
     hold_states: tuple[str, ...] = ()
     seam_holds: tuple[str, ...] | None = None
     holds: tuple[str, ...] | None = None
-    if req.authority == bm.merge_policy.PR_MERGE:
+    if lane:
         with contextlib.suppress(bm.postmerge.PostMergeReadError):
             human_gated = bm.human_gated_label(req.repo)
         try:

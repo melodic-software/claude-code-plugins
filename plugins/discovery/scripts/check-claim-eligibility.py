@@ -43,7 +43,6 @@ Usage:
 
 from __future__ import annotations
 
-import fnmatch
 import importlib.util
 import sys
 from pathlib import Path
@@ -66,7 +65,6 @@ HIGH_POOLS = 3
 
 
 def load_parser():
-    """Load check-source-applicability.py, the one sidecar-header parser."""
     path = Path(__file__).resolve().with_name("check-source-applicability.py")
     spec = importlib.util.spec_from_file_location("check_source_applicability", path)
     if spec is None or spec.loader is None:
@@ -150,17 +148,7 @@ def check_claim(claim: dict) -> list[str]:
 
 
 def grade(csa, slice_dir: Path) -> tuple[int, str]:
-    if not slice_dir.is_dir():
-        raise csa.Ungradeable(f"slice directory not found: {slice_dir}")
-    if not (slice_dir / "RESEARCH.md").is_file():
-        raise csa.Ungradeable(f"no index: {slice_dir / 'RESEARCH.md'}")
-    sidecars = sorted(
-        p
-        for p in slice_dir.iterdir()
-        if fnmatch.fnmatchcase(p.name, "RESEARCH-*.md") and p.is_file()
-    )
-    if not sidecars:
-        raise csa.Ungradeable(f"no RESEARCH-*.md sidecar in {slice_dir}")
+    sidecars: list[Path] = csa.slice_files(slice_dir, "RESEARCH")[1]
 
     violations: list[str] = []
     total = high = flagged = 0
@@ -177,11 +165,7 @@ def grade(csa, slice_dir: Path) -> tuple[int, str]:
             )
 
     counts = f"claims={total} high={high} flagged={flagged}"
-    for line in violations:
-        print(line, file=sys.stderr)
-    if violations:
-        return 1, f"status=fail violations={len(violations)} {counts}"
-    return 0, f"status=pass {counts}"
+    return csa.verdict(violations, counts)
 
 
 def main(argv: list[str]) -> int:

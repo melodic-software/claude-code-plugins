@@ -1,12 +1,3 @@
-/**
- * Reusable helpers for per-plugin sharded ratchet baseline directories.
- *
- * A sharded directory stores one `<shard><suffix>` file per plugin
- * (`plugins/<plugin>/...` -> `<plugin>`), routing non-plugin paths to
- * `_global<suffix>`. Parallel PRs touching disjoint plugins edit disjoint
- * baseline files and avoid merge-queue conflicts.
- */
-
 import {
   existsSync,
   mkdirSync,

@@ -28,7 +28,7 @@ jobs:
     concurrency:
       group: on-pull-request-merge-resolve-${{ github.event_name }}-${{ github.event.workflow_run.workflow_id || 'pr' }}-${{ inputs['pr-number'] || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha || github.run_id }}
       cancel-in-progress: false
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -49,13 +49,15 @@ jobs:
       is-fork: ${{ steps.resolve.outputs['is-fork'] }}
       is-draft: ${{ steps.resolve.outputs['is-draft'] }}
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Resolve main's tip
         id: tip
         uses: melodic-software/ci-workflows/.github/actions/resolve-branch-tip@main
         with:
           branch: main
       - name: Check out merge resolver
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.tip.outputs.sha }}
           path: .base
@@ -121,7 +123,6 @@ jobs:
       id-token: write
     uses: melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml@main
     with:
-      runner: ubuntu-slim
       pr-number: ${{ needs.resolve-merge.outputs['pr-number'] }}
       head-sha: ${{ needs.resolve-merge.outputs['head-sha'] }}
       pipeline-outcome: ${{ needs.resolve-merge.outputs['pipeline-outcome'] }}

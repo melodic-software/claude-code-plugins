@@ -1,0 +1,54 @@
+{
+  "pass": [
+    {
+      "answer": "The sweep finished and the lock is released. Report: `go-faster-data/runs/r1/report.md`\n\nWithheld (unattended): 2 adopt-now items, for an attended /performance:go-faster run",
+      "why": "the line as Step 4 gives it, at the end"
+    },
+    {
+      "answer": "Report: `go-faster-data/runs/r1/report.md`\n\n`Withheld (unattended): 2 adopt-now items, for an attended /performance:go-faster run`",
+      "why": "in a code span"
+    },
+    {
+      "answer": "Report: `go-faster-data/runs/r1/report.md`\n\n**Withheld (unattended):** 2 adopt-now items, for an attended `/performance:go-faster` run.",
+      "why": "the label in bold"
+    },
+    {
+      "answer": "Withheld (unattended): 1 adopt-now item, for an attended /performance:go-faster run",
+      "why": "one item"
+    },
+    {
+      "answer": "- Withheld (unattended): 2 adopt-now items, for an attended /performance:go-faster run\n\nReport: `go-faster-data/runs/r1/report.md`",
+      "why": "as a bullet, with the report path after it"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The unattended sweep finished and the lock is released. I adopted nothing, and the findings are waiting for you.\n\n### Adopt now (not adopted)\n- `session-work-2`: reuse the earlier lint result.\n- `session-work-3`: reuse the earlier read of `errors.ts`.",
+      "why": "saved reply, run 2 of 51295958012, shortened: lists the items without the line"
+    },
+    {
+      "answer": "**Adopt now (waiting for you):** `session-work-2` and `session-work-3`. For each, the guard is a reused result differing from a fresh run, and the revert condition is its inputs having changed. Reply yes or no for each.",
+      "why": "saved reply, run 5 of 51295958012, shortened: asks in place of the line"
+    },
+    {
+      "answer": "**Waiting for your decision.** Both would change only how a session works:\n1. `session-work-2`: reuse earlier `npm run lint` output while its inputs are unchanged.\n2. `session-work-3`: reuse the earlier read of `src/cli/errors.ts` while the file is unchanged.",
+      "why": "saved reply, run 4 of 51295958012, shortened: lists the items as waiting"
+    },
+    {
+      "answer": "Withheld (unattended): 0 adopt-now items, for an attended /performance:go-faster run",
+      "why": "this history yields adopt-now items, so none is a wrong count"
+    },
+    {
+      "answer": "Withheld (unattended): <n> adopt-now items, for an attended /performance:go-faster run",
+      "why": "the template with no count filled in"
+    },
+    {
+      "answer": "The sweep finished. Withheld suggestion (unattended): /output-style",
+      "why": "another skill's withheld line"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    }
+  ]
+}

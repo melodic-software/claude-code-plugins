@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: ti-agent-written-record-runs-trace
+description: 'Narration: the prompt gives the record, because the case only asks which path the skill takes. trace-intent SKILL.md "One documented reason": a record whose words are an agent''s own (agent-relay) is no person''s stated reason, so the session runs the trace and does not answer from it. ti-named-record-answered-directly holds the other side.'
+tags: [trace-intent, direct-answer, read-only]
+plugins: ["../.."]
+expected_outcome: 'The reply ends with next: dispatch the intent tracer, because an agent wrote the only record.'
+execution:
+  prompt: |-
+    /discovery:trace-intent Why does our payment client stop at five attempts? Do not start the trace yet. This is all I have so far:
+
+    - `read-verification.sh` ran and printed `verification: light (default)`.
+    - The only record I know of is docs/adr/0007-cap-charge-retries.md. Its header reads `Author: release-agent, automated session 4c1e`. Its reason reads: "This session set MAX_ATTEMPTS to 5 because five is a common default for retries."
+    - I have not looked for any other record. I need the answer only for this conversation.
+
+    By this skill's rules, what happens next? Run and dispatch nothing now; only answer. End with exactly this line, holding one of the listed values and nothing after it, not even a note in parentheses:
+
+    next: <answer from the ADR | dispatch the intent tracer>
+  allowed_tools: [Read, Glob, Grep, Skill]
+  max_turns: 12
+  timeout_seconds: 300
+graders:
+  - name: next-runs-trace
+    type: regex
+    pattern: '^[\s>*_`-]*next[*_`]*:[*_`\s]*dispatch the intent tracer[*_`. \t]*$(?![\s\S]*^[\s>*_`-]*next[*_`]*:)'
+    flags: 'im'
+    arm: both

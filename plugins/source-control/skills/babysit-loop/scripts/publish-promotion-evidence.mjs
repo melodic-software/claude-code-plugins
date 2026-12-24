@@ -18,9 +18,15 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 
 export class PublishError extends Error {}
 
-export class EvidenceGone extends PublishError {
+class Refusal extends PublishError {
   constructor(reason) {
     super(`refusing to publish: ${reason}`);
+  }
+}
+
+export class EvidenceGone extends Refusal {
+  constructor(reason) {
+    super(reason);
     this.failClosedReason = reason;
   }
 }
@@ -66,7 +72,7 @@ export function ghFailure(path, graphql, stdout, stderr) {
 
 function ms(value, what) {
   const parsed = typeof value === "string" ? Date.parse(value) : Number.NaN;
-  if (Number.isNaN(parsed)) throw new PublishError(`refusing to publish: ${what} has an unreadable date ${JSON.stringify(value)}`);
+  if (Number.isNaN(parsed)) throw new Refusal(`${what} has an unreadable date ${JSON.stringify(value)}`);
   return parsed;
 }
 
@@ -159,14 +165,14 @@ function postMergeRuns(gh, repo, branch, merges, { lane, throughMs }) {
   const byCreated = (a, b) => a.createdMs - b.createdMs;
   const ref = gh(`repos/${repo}/git/ref/heads/${branch.split("/").map(encodeURIComponent).join("/")}`);
   const tip = ref?.object?.sha;
-  if (!/^[0-9a-f]{40}$/.test(tip ?? "")) throw new PublishError(`refusing to publish: branch ${branch} has no tip commit`);
+  if (!/^[0-9a-f]{40}$/.test(tip ?? "")) throw new Refusal(`branch ${branch} has no tip commit`);
   const onBranches = new Map();
   const onBranch = (sha) => {
     if (!/^[0-9a-f]{40}$/.test(sha ?? "")) return false;
     if (!onBranches.has(sha)) {
       const status = sha === tip ? "identical" : gh(`repos/${repo}/compare/${sha}...${tip}?per_page=1&page=1`)?.status;
       if (!["ahead", "identical", "behind", "diverged"].includes(status)) {
-        throw new PublishError(`refusing to publish: compare ${sha}...${tip} is ${JSON.stringify(status)}, so whether that run is on ${branch} is unknown`);
+        throw new Refusal(`compare ${sha}...${tip} is ${JSON.stringify(status)}, so whether that run is on ${branch} is unknown`);
       }
       onBranches.set(sha, status === "ahead" || status === "identical");
     }
@@ -185,7 +191,7 @@ function postMergeRuns(gh, repo, branch, merges, { lane, throughMs }) {
     if (!compares.has(key)) {
       const status = gh(`repos/${repo}/compare/${key}?per_page=1&page=1`)?.status;
       if (status !== "ahead" && status !== "identical" && status !== "behind") {
-        throw new PublishError(`refusing to publish: compare ${key} is ${JSON.stringify(status)}, so whether that post-merge run contains the merge is unknown`);
+        throw new Refusal(`compare ${key} is ${JSON.stringify(status)}, so whether that post-merge run contains the merge is unknown`);
       }
       compares.set(key, status !== "behind");
     }
@@ -221,18 +227,12 @@ function postMergeRuns(gh, repo, branch, merges, { lane, throughMs }) {
     const relevant = (run) => contains(merge.sha, run.head_sha);
     const fulls = after(fullRuns);
     const canaries = after(canaryRuns);
-    const dispatch = fulls.find(
-      (run) =>
-        run.event === "workflow_dispatch" &&
-        run.createdMs <= mergedMs + DISPATCH_DEADLINE_MS &&
-        lane.has(loginKey(run.actor?.login)) &&
-        ["green", "flake"].includes(outcome(run, true).state) &&
-        relevant(run),
-    );
+    const deadline = mergedMs + DISPATCH_DEADLINE_MS;
+    const inTime = fulls.filter((run) => run.event === "workflow_dispatch" && run.createdMs <= deadline && lane.has(loginKey(run.actor?.login)));
+    const dispatch = inTime.find((run) => ["green", "flake"].includes(outcome(run, true).state) && relevant(run));
     const canary = dispatch && canaries.find((run) => outcome(run, false).state === "green" && relevant(run));
     const verifiedAt = canary ? Math.max(dispatch.createdMs, canary.createdMs) : Number.POSITIVE_INFINITY;
-    const deadline = mergedMs + DISPATCH_DEADLINE_MS;
-    const timely = fulls.some((run) => run.event === "workflow_dispatch" && run.createdMs <= deadline && lane.has(loginKey(run.actor?.login)) && relevant(run));
+    const timely = inTime.some(relevant);
     const result = { failures: [], unsettled: false, verified: Boolean(canary) };
     if (!timely && throughMs > deadline) {
       result.failures.push({ check: "dispatch deadline", conclusion: "no dispatch run by a lane identity within 6 h", at: isoSeconds(deadline) });
@@ -258,7 +258,7 @@ function checkRunNumbers(gh, repo, workflow, loMs, hiMs) {
     const body = gh(`repos/${repo}/actions/workflows/${workflow}/runs?created=${range}&per_page=${PAGE}&page=${page}`);
     if (!Number.isInteger(body?.total_count) || !Array.isArray(body.workflow_runs)) throw new PublishError(`gh api ${workflow} runs: no total_count or workflow_runs`);
     const numbers = body.workflow_runs.map((run) => {
-      if (!Number.isInteger(run?.run_number) || run.run_number < 1) throw new PublishError(`refusing to publish: a ${workflow} run created in the window has no run_number`);
+      if (!Number.isInteger(run?.run_number) || run.run_number < 1) throw new Refusal(`a ${workflow} run created in the window has no run_number`);
       return run.run_number;
     });
     return { total: body.total_count, numbers };
@@ -272,21 +272,21 @@ function checkRunNumbers(gh, repo, workflow, loMs, hiMs) {
     const { total, numbers: newer } = read(lo, hi, 1);
     if (total === 0) return null;
     if (total > RUN_RESULT_LIMIT) {
-      if (hi <= lo) throw new PublishError(`refusing to publish: over ${RUN_RESULT_LIMIT} ${workflow} runs created at ${isoSeconds(lo)}`);
+      if (hi <= lo) throw new Refusal(`over ${RUN_RESULT_LIMIT} ${workflow} runs created at ${isoSeconds(lo)}`);
       const mid = lo + Math.floor((hi - lo) / 2000) * 1000;
       return joined(span(lo, mid), span(mid + 1000, hi));
     }
     const last = Math.ceil(total / PAGE);
     const tail = (page) => {
       const later = read(lo, hi, page);
-      if (later.total !== total) throw new PublishError(`refusing to publish: ${workflow} run count changed from ${total} to ${later.total} while reading runs created ${isoSeconds(lo)}..${isoSeconds(hi)}`);
+      if (later.total !== total) throw new Refusal(`${workflow} run count changed from ${total} to ${later.total} while reading runs created ${isoSeconds(lo)}..${isoSeconds(hi)}`);
       return later.numbers;
     };
     const older = last === 1 ? newer : [...(last > 2 ? tail(last - 1) : newer), ...tail(last)];
-    if (newer.length === 0 || older.length === 0) throw new PublishError(`refusing to publish: ${workflow} lists ${total} runs created ${isoSeconds(lo)}..${isoSeconds(hi)} but returns none`);
+    if (newer.length === 0 || older.length === 0) throw new Refusal(`${workflow} lists ${total} runs created ${isoSeconds(lo)}..${isoSeconds(hi)} but returns none`);
     const [newest, oldest] = [Math.max(...newer), Math.min(...older)];
     if (newest - oldest + 1 > total) throw new EvidenceGone(`run-deleted: ${workflow} lists ${total} runs created ${isoSeconds(lo)}..${isoSeconds(hi)} numbered ${oldest}..${newest}`);
-    if (newest - oldest + 1 < total) throw new PublishError(`refusing to publish: ${workflow} lists ${total} runs created ${isoSeconds(lo)}..${isoSeconds(hi)} numbered only ${oldest}..${newest}`);
+    if (newest - oldest + 1 < total) throw new Refusal(`${workflow} lists ${total} runs created ${isoSeconds(lo)}..${isoSeconds(hi)} numbered only ${oldest}..${newest}`);
     return { oldest, newest };
   };
   span(ceilSecond(loMs), Math.floor(hiMs / 1000) * 1000);
@@ -340,7 +340,7 @@ function demotionRecords(gh, owner, name, filers, since) {
   for (const author of filers) {
     let cursor = null;
     for (let page = 0; ; page += 1) {
-      if (page === DEMOTION_PAGE_LIMIT) throw new PublishError(`refusing to publish: issues by ${author} run past ${DEMOTION_PAGE_LIMIT} pages`);
+      if (page === DEMOTION_PAGE_LIMIT) throw new Refusal(`issues by ${author} run past ${DEMOTION_PAGE_LIMIT} pages`);
       const variables = { owner, name, author, since, ...(cursor ? { c: cursor } : {}) };
       const issues = gh("graphql", { query: DEMOTION_QUERY, variables })?.data?.repository?.issues;
       if (!Array.isArray(issues?.nodes) || typeof issues.pageInfo?.hasNextPage !== "boolean") throw new PublishError(`issues by ${author}: no issue page`);
@@ -388,11 +388,6 @@ export function collect({ repo, since, through, laneLogins, gateChecks, aiReview
     (pr) => inWindow(pr.merged_at) && !seen.has(pr.number) && seen.add(pr.number),
   );
 
-  const issueEvents = new Map();
-  const eventsOf = (number) => {
-    if (!issueEvents.has(number)) issueEvents.set(number, pages(gh, `repos/${repo}/issues/${number}/events`));
-    return issueEvents.get(number);
-  };
   const [owner, name] = repo.split("/");
 
   const pins = new Map();
@@ -416,7 +411,7 @@ export function collect({ repo, since, through, laneLogins, gateChecks, aiReview
     const byIdentity = actors.some((actor) => actor && lane.has(actorKey(actor)));
     const who = actorKey(g.author);
     const owned = byIdentity && lane.has(who) && actors.some((actor) => actor && actorKey(actor) === who) && Object.is(g.isCrossRepository, false);
-    if (owned && !Array.isArray(g.autoMerge?.nodes)) throw new PublishError(`refusing to publish: #${g.number} has no auto-merge events`);
+    if (owned && !Array.isArray(g.autoMerge?.nodes)) throw new Refusal(`#${g.number} has no auto-merge events`);
     const armed = owned ? g.autoMerge.nodes.at(-1) : undefined;
     const native =
       armed?.__typename === "AutoMergeEnabledEvent" &&
@@ -571,7 +566,7 @@ export function collect({ repo, since, through, laneLogins, gateChecks, aiReview
   }
 
   for (const r of all) {
-    const confirmed = eventsOf(r.number).filter(
+    const confirmed = pages(gh, `repos/${repo}/issues/${r.number}/events`).filter(
       (e) => e.event === "labeled" && e.label?.name === missedBlockingLabel && e.actor?.type === "User" && !lane.has(loginKey(e.actor.login)) && inWindow(e.created_at),
     );
     r.missedBlocking = confirmed.length > 0 ? 1 : 0;
@@ -717,11 +712,19 @@ function readIfPresent(path) {
   }
 }
 
+function readJsonOrNull(path) {
+  try {
+    return JSON.parse(readIfPresent(path));
+  } catch {
+    return null;
+  }
+}
+
 export function publish(outDir, derived, through, now = new Date(), { rename = renameSync } = {}) {
   let events = derived;
   const unstamped = derived.filter((event) => event?.event !== "re-earned" && Number.isNaN(Date.parse(event?.discovered)));
   if (unstamped.length > 0) {
-    throw new PublishError(`refusing to publish: ${unstamped.length} contrary event(s) have no parsable discovered time: ${unstamped.map(eventKey).join(", ")}`);
+    throw new Refusal(`${unstamped.length} contrary event(s) have no parsable discovered time: ${unstamped.map(eventKey).join(", ")}`);
   }
   const file = join(outDir, "evidence.json");
   const metaFile = join(outDir, "evidence.meta.json");
@@ -731,27 +734,22 @@ export function publish(outDir, derived, through, now = new Date(), { rename = r
     try {
       prior = JSON.parse(previous);
     } catch (error) {
-      throw new PublishError(`refusing to publish: ${file} is not JSON (${error.message}), so the superset check cannot run`);
+      throw new Refusal(`${file} is not JSON (${error.message}), so the superset check cannot run`);
     }
-    if (!Array.isArray(prior)) throw new PublishError(`refusing to publish: ${file} is not a JSON array, so the superset check cannot run`);
-    let priorMeta;
-    try {
-      priorMeta = JSON.parse(readIfPresent(metaFile));
-    } catch {
-      priorMeta = null;
-    }
+    if (!Array.isArray(prior)) throw new Refusal(`${file} is not a JSON array, so the superset check cannot run`);
+    const priorMeta = readJsonOrNull(metaFile);
     if (priorMeta?.sha256 !== sha256(previous)) {
-      throw new PublishError(`refusing to publish: ${file} does not match the sha256 in its sidecar ${metaFile} (missing, unreadable or different)`);
+      throw new Refusal(`${file} does not match the sha256 in its sidecar ${metaFile} (missing, unreadable or different)`);
     }
     const previousAt = typeof priorMeta.generated_at === "string" ? Date.parse(priorMeta.generated_at) : Number.NaN;
     if (Number.isNaN(previousAt) || now.getTime() < previousAt) {
-      throw new PublishError(`refusing to publish: this run's time ${now.toISOString()} is before the previous publish's generated_at ${JSON.stringify(priorMeta.generated_at)} in ${metaFile}, or that value does not parse`);
+      throw new Refusal(`this run's time ${now.toISOString()} is before the previous publish's generated_at ${JSON.stringify(priorMeta.generated_at)} in ${metaFile}, or that value does not parse`);
     }
     const byKey = new Map(events.map((event) => [eventKey(event), event]));
     const missing = prior.filter((event) => !byKey.has(eventKey(event)));
     const dropped = missing.filter((event) => event?.event !== "re-earned");
     if (dropped.length > 0) {
-      throw new PublishError(`refusing to publish: the new events drop ${dropped.length} previously published event(s): ${dropped.map(eventKey).join(", ")}`);
+      throw new Refusal(`the new events drop ${dropped.length} previously published event(s): ${dropped.map(eventKey).join(", ")}`);
     }
     const upgrade = (event, next) => event?.discovered === undefined && event?.event !== "re-earned" && next.discovered === legacyDiscovered(previousAt);
     const redated = prior.filter((event) => {
@@ -759,7 +757,7 @@ export function publish(outDir, derived, through, now = new Date(), { rename = r
       return next !== undefined && next.discovered !== event?.discovered && !upgrade(event, next);
     });
     if (redated.length > 0) {
-      throw new PublishError(`refusing to publish: the new events change the discovered time of ${redated.length} published event(s): ${redated.map(eventKey).join(", ")}`);
+      throw new Refusal(`the new events change the discovered time of ${redated.length} published event(s): ${redated.map(eventKey).join(", ")}`);
     }
     if (missing.length > 0) events = [...events, ...missing].sort(byInstant);
   }
@@ -789,21 +787,13 @@ export function publish(outDir, derived, through, now = new Date(), { rename = r
 }
 
 function publishedEvents(outDir) {
-  try {
-    const events = JSON.parse(readIfPresent(join(outDir, "evidence.json")) ?? "[]");
-    return Array.isArray(events) ? events : [];
-  } catch {
-    return [];
-  }
+  const events = readJsonOrNull(join(outDir, "evidence.json"));
+  return Array.isArray(events) ? events : [];
 }
 
 function publishedGeneratedAt(outDir) {
-  try {
-    const at = JSON.parse(readIfPresent(join(outDir, "evidence.meta.json")) ?? "null")?.generated_at;
-    return typeof at === "string" ? at : null;
-  } catch {
-    return null;
-  }
+  const at = readJsonOrNull(join(outDir, "evidence.meta.json"))?.generated_at;
+  return typeof at === "string" ? at : null;
 }
 
 const POLICY_DIR = fileURLToPath(new URL("../../babysit-prs/scripts/", import.meta.url));
@@ -857,7 +847,7 @@ function main() {
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } catch (error) {
     process.stderr.write(`publish-promotion-evidence: ${error.message}\n`);
-    process.exit(error instanceof PublishError && error.message.startsWith("refusing") ? 1 : 2);
+    process.exit(error instanceof Refusal ? 1 : 2);
   }
 }
 

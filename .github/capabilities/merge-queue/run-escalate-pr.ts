@@ -1,9 +1,9 @@
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 
+import { runCli } from "../../scripts/lib/step-runtime.mjs";
 import type { EscalateReason } from "./classify-ejection.ts";
 import type { MergeQueuePolicy } from "./config.ts";
-import { DEFAULT_MERGE_QUEUE_POLICY, loadMergeQueuePolicyFile } from "./config.ts";
+import { resolvePipelineMergeQueueConfig } from "./config.ts";
 import type { EscalatePrResult, PrEscalationPort } from "./pr-escalation-publisher.ts";
 import { createPrEscalationPublisher } from "./pr-escalation-publisher.ts";
 
@@ -88,14 +88,6 @@ export function renderEscalationBody(payload: EscalationPayload, runUrl: string)
   return lines.join("\n");
 }
 
-function resolvePolicy(env: EscalatePrCliEnv, override?: MergeQueuePolicy): MergeQueuePolicy {
-  if (override) {
-    return override;
-  }
-  const configFile = env.PIPELINE_CONFIG_FILE?.trim();
-  return configFile ? loadMergeQueuePolicyFile(configFile) : DEFAULT_MERGE_QUEUE_POLICY;
-}
-
 export async function runEscalatePrCli(
   env: EscalatePrCliEnv = process.env,
   deps: EscalatePrCliDeps = {},
@@ -105,7 +97,7 @@ export async function runEscalatePrCli(
     throw new Error("Missing ESCALATION_JSON");
   }
   const payload = parseEscalationPayload(rawJson);
-  const policy = resolvePolicy(env, deps.policy);
+  const policy = deps.policy ?? resolvePipelineMergeQueueConfig(env.PIPELINE_CONFIG_FILE).policy;
   const escalationLabel = policy.unblock.escalationLabel;
   const publisher =
     deps.publisher ??
@@ -128,14 +120,4 @@ export async function runEscalatePrCli(
   return result;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runEscalatePrCli()
-    .then(() => {
-      process.exitCode = 0;
-    })
-    .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      process.stderr.write(`run-escalate-pr: ${message}\n`);
-      process.exitCode = 1;
-    });
-}
+runCli(import.meta.url, "run-escalate-pr", runEscalatePrCli);

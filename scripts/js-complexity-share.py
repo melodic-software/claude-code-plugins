@@ -1,31 +1,7 @@
 #!/usr/bin/env python3
 """Share of production JavaScript functions at cyclomatic complexity 20 or above.
 
-    js-complexity-share.py [--registry FILE]
-
-Run from the repository root. Prints one line,
-`lizard=<version> files=<n> functions=<n> over=<n> share=<percent>`, which the
-`js-complexity-share` row of .performance/ratchets.json reads (`share`, two
-decimals). 20 is the code-metrics plugin's cyclomatic reference (ISO/IEC
-5055:2021 section 8.2.117), and lizard is its collector for the lane.
-
-The scope:
-
-- tracked .js .jsx .mjs .cjs files, outside node_modules, vendor, dist and
-  build directories;
-- vendored files dropped: .github/standards/** and any file whose first 600
-  bytes say SYNC-MANAGED FILE, @generated or DO NOT EDIT;
-- copies counted once, walking paths outside plugins/ first, then in order:
-  byte-identical files, and files the cross-plugin source registry sanctions
-  (a plain line is plugins/<plugin>/<line>, a cluster line
-  `<canonical> -> <member glob>...` is one copy set, each member matched by
-  the code-metrics plugin's gitignore-style pathglob, as its duplication
-  audit's registry filter does, so `*` never crosses a `/`);
-- test files dropped: a directory named test, tests, __tests__, fixtures,
-  evals or testdata, or a name containing .test. or .spec.
-
-Exit 0 with the line printed; 2 when lizard is missing or fails, or measured
-no function, because a share of nothing would pass any ceiling.
+Exit codes: 0 with the line printed; 2 when lizard is missing or fails, or measured no function.
 """
 
 from __future__ import annotations
@@ -45,7 +21,7 @@ sys.path.insert(
 )
 from pathglob import matches as glob_matches
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 12)
 EXTENSIONS = (".js", ".jsx", ".mjs", ".cjs")
 EXCLUDED_DIRS = {"node_modules", "vendor", "dist", "build"}
 TEST_DIRS = {"test", "tests", "__tests__", "fixtures", "evals", "testdata"}
@@ -94,7 +70,7 @@ def is_test(rel: str) -> bool:
 
 def production_files(registry: str) -> list[str]:
     git_bin = shutil.which("git") or "git"
-    listed = subprocess.run(  # noqa: S603  # fixed git ls-files invocation
+    listed = subprocess.run(  # noqa: S603  # false-positive: fixed git ls-files invocation
         [git_bin, "ls-files", "-z"], capture_output=True, check=True
     ).stdout.decode("utf-8")
     candidates = [
@@ -135,13 +111,13 @@ def main() -> int:
     lizard = shutil.which("lizard")
     if not lizard:
         return fail("lizard is not on PATH (pinned in .github/requirements-ci.txt).")
-    version = subprocess.run(  # noqa: S603  # invokes resolved lizard executable for version
+    version = subprocess.run(  # noqa: S603  # false-positive: invokes resolved lizard executable for version
         [lizard, "--version"], capture_output=True, text=True, check=False
     ).stdout.strip()
     files = production_files(args.registry)
     if not files:
         return fail("no production JavaScript file in scope.")
-    result = subprocess.run(  # noqa: S603  # invokes resolved lizard executable on tracked JS files
+    result = subprocess.run(  # noqa: S603  # false-positive: invokes resolved lizard executable on tracked JS files
         [lizard, "--csv", "-i", "-1", *(f"./{rel}" for rel in files)],
         capture_output=True,
         text=True,

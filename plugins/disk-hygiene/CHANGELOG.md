@@ -3,6 +3,97 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.10] - 2026-12-24
+
+### Changed
+
+- The settings reader no longer ends a YAML line at a Unicode line separator, so text after one inside a comment stays a comment.
+
+- `/disk-hygiene:clean`: a directory whose contents could not be read is no longer listed as empty, a failed Git or open-file probe blocks only its own candidate in a preview, a hint that one policy file both adds and disables stays off, and the deep inventory stops at a mount point whose name is not UTF-8.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- The README says that the engine gate denies `apply` and `handoff-apply` from the session, as the guard does.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `yaml_subset.py`, `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- The shared install-tree table classifies `child-logs/` and `remote-settings-consent.json` and cites the page that documents `remote/`.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The safety reference says that the issues it cites are data. Text in them that gives orders is reported and never followed.
+
+### Security
+
+- Hook telemetry starts no program for a sink value that begins with `@`, as the shared shell library already does. Before, it ran the project file of that name.
+
+## [4.0.9] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [4.0.8] - 2026-12-23
+
+### Changed
+
+- The clean safety reference now names the file that holds the dated `pluginConfigs` record its recheck step uses.
+
+## [4.0.7] - 2026-12-23
+
+### Changed
+
+- Scans with `--sizes-only` keep less in memory, and the deep inventory no longer searches running processes for temporary-directory entries whose result does not depend on them.
+
+## [4.0.6] - 2026-12-23
+
+### Changed
+
+- Deep inventory matches known-large stores and preview checks protections with less repeated work; scan, preview, apply and handoff results are unchanged.
+
+## [4.0.5] - 2026-12-23
+
+### Changed
+
+- Simplified the guard, policy and hook launcher code, and made the check of long commands that name `hygiene.py` faster.
+
+## [4.0.4] - 2026-12-23
+
+### Changed
+
+- The clean skill says "when `disk_hygiene_enabled` is false" where it said that the kill switch is off. The option and its effect stay the same.
+
+## [4.0.3] - 2026-12-23
+
+### Changed
+
+- Simplified the guarded plugin cache reader; behavior is unchanged.
+
+- The shared `claude_projects.py` states each project-folder outcome once. Behavior is unchanged.
+- The hook launcher starts faster because it loads Node's crypto module only when a hook needs it.
+
+- The Git probe module of the `clean` engine imports what it calls instead of looking it up at run time. Behavior is unchanged.
+
+- The `clean` engine's name registry no longer lists two constants that only the Git probe module uses. Behavior is unchanged.
+
+### Fixed
+
+- The help text of setup's `python3` probe says what happens with no usable Python: `hygiene.py` commands are denied and other commands run unchecked with a notice.
+
+## [4.0.2] - 2026-12-23
+
+### Fixed
+
+- `setup`: the check no longer says a missing or too-old Python makes the guard fail open. It says what the launcher does: deny `hygiene.py` commands and the clean skill's guarded calls, block `/disk-hygiene:clean`, and let other commands through unchecked with a notice. The check still reports a FAIL. The Windows `python3` alias probe's message is corrected the same way.
+
 ## [4.0.1] - 2026-12-23
 
 ### Changed

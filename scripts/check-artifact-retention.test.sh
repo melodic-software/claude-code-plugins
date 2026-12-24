@@ -271,15 +271,15 @@ run_case "the same upload in a job the row does not list still needs its scan st
   "add_sealed_job 'permissions: {}' && edit $TABLE 'delete t.families[\"pack-*\"][\"sealed-upstream\"]'" \
   "upload \`pack-\${{ github.run_attempt }}\` has no scan step before it; $TABLE family \`pack-*\` says scan: plaintext"
 
+ISOLATION_MESSAGE="is in a sealed-upstream job of family \`pack-*\` that holds a checkout, a secret, an environment or permissions other than {}"
 run_case "a listed sealed-upstream job with a checkout fails" 1 \
   "add_sealed_job 'permissions: {}' '      - uses: actions/checkout@v7'" \
-  "is in a sealed-upstream job of family \`pack-*\` that holds a checkout, a secret, an environment or permissions other than {}"
+  "$ISOLATION_MESSAGE"
 
 run_case "a listed sealed-upstream job that reads a secret fails" 1 \
   "add_sealed_job 'permissions: {}' '      - run: echo ok' '        env:' '          TOKEN: \${{ secrets.TOKEN }}'" \
-  "is in a sealed-upstream job of family \`pack-*\` that holds a checkout, a secret, an environment or permissions other than {}"
+  "$ISOLATION_MESSAGE"
 
-ISOLATION_MESSAGE="is in a sealed-upstream job of family \`pack-*\` that holds a checkout, a secret, an environment or permissions other than {}"
 for form in "TOKEN: \${{ secrets['TOKEN'] }}" "TOKEN: \${{ secrets[\"TOKEN\"] }}" "ALL: \${{ toJSON(secrets) }}" "ALL: \${{ secrets }}"; do
   export SECRET_LINE="          $form"
   run_case "a listed sealed-upstream job whose env holds ${form#*: } fails" 1 \
@@ -303,7 +303,7 @@ run_case "the word secrets outside an expression is no secret" 0 \
 
 run_case "a listed sealed-upstream job with a token permission fails" 1 \
   "add_sealed_job 'permissions: { contents: read }'" \
-  "is in a sealed-upstream job of family \`pack-*\` that holds a checkout, a secret, an environment or permissions other than {}"
+  "$ISOLATION_MESSAGE"
 
 run_case "a sealed-upstream job that holds no unscanned upload of the family fails" 1 \
   "edit $TABLE 't.families[\"pack-*\"][\"sealed-upstream\"] = [\".github/actions/pack/action.yml#runs\"]'" \

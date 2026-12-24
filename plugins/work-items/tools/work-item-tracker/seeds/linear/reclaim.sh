@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # single-quoted `$name` here is a GraphQL variable, not a shell one
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,10 +15,8 @@ shift
 wit_require_linear_id "$ID" || wit_usage_error "not a linear item id: $ID"
 
 wit_need_linear_config
-wit_linear_require_scoped_id "$ID"
-
-wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
-ISSUE_UUID="$(jq -r '.id' <<<"$WIT_LINEAR_ISSUE")"
+wit_linear_fetch_scoped_issue "$ID"
+ISSUE_UUID="$WIT_LINEAR_ISSUE_UUID"
 
 emit() {
   jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$ID" --argjson r "$1" --arg reason "$2" \
@@ -57,21 +54,16 @@ revalidate() {
 RENEWED_EPOCH="$(wit_linear_epoch "$RENEWED_AT")"
 if [[ -n "$RENEWED_EPOCH" ]] && wit_linear_activity_since "$ISSUE_UUID" "$RENEWED_EPOCH"; then
   revalidate || emit false "lease changed while checking activity"
-  RENEWED="$(jq -c --arg t "$(wit_linear_now_iso)" '. + {renewed_at: $t}' <<<"$LEASE")"
-  wit_linear_update_comment "$COMMENT_UUID" "$(wit_linear_lease_marker "$RENEWED")"
+  wit_linear_stamp_lease "$COMMENT_UUID" "$LEASE" renewed_at
   emit false "activity since renewed_at — lease renewed instead of reclaimed"
 fi
 
 revalidate || emit false "lease changed before reclaim"
 
-SUPERSEDED="$(jq -c --arg t "$(wit_linear_now_iso)" '. + {superseded_at: $t}' <<<"$LEASE")"
-wit_linear_update_comment "$COMMENT_UUID" "$(wit_linear_lease_marker "$SUPERSEDED")"
+wit_linear_stamp_lease "$COMMENT_UUID" "$LEASE" superseded_at
 
 wit_linear_fetch_issue "$WIT_LINEAR_TEAM" "$WIT_ID_NUMBER"
-CURRENT_ASSIGNEE="$(jq -r '.assignee.displayName // .assignee.email // ""' <<<"$WIT_LINEAR_ISSUE")"
-if [[ -n "$HOLDER" && "$CURRENT_ASSIGNEE" == "$HOLDER" ]]; then
-  wit_linear_set_assignee "$ISSUE_UUID" ""
-fi
+wit_linear_unassign_if_held "$ISSUE_UUID" "$HOLDER"
 
 wit_linear_post_comment "$ISSUE_UUID" \
   "Reclaimed: the lease held by ${HOLDER:-an earlier session} expired at ${RENEWED_AT} with no activity since. The item is available again." >/dev/null

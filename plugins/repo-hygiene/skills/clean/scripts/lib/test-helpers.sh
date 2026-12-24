@@ -40,6 +40,38 @@ skip_case() {
   printf 'SKIP: %s\n' "$1" >&2
 }
 
+git_test_init() {
+  local dir="$1"
+  shift
+  git init "$@" "$dir" >/dev/null 2>&1 || return
+  git -C "$dir" config user.email t@example.com
+  git -C "$dir" config user.name Test
+}
+
+git_test_commit() {
+  printf '%s\n' "$2" >"$1/$2"
+  git -C "$1" add "$2"
+  git -C "$1" commit -qm "$3"
+}
+
+git_test_publish() {
+  git init -q --bare "$2"
+  git -C "$1" remote add origin "$2"
+  git -C "$1" push -q origin HEAD:main
+  git -C "$1" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+}
+
+write_pr_list_gh() {
+  mkdir -p "$1"
+  printf '%s\n' "$2" >"$1/prs.json"
+  printf '#!/usr/bin/env bash\ncase "$*" in *pr\\ list*) cat "%s" ;; *) exit 1 ;; esac\n' "$1/prs.json" >"$1/gh"
+  chmod +x "$1/gh"
+}
+
+assert_eq() {
+  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
+}
+
 assert_exit() {
   if [[ "$3" == "$2" ]]; then
     pass "$1"
@@ -77,7 +109,7 @@ assert_file_exists() {
 }
 
 assert_file_absent() {
-  if [[ ! -f "$2" ]]; then
+  if [[ ! -e "$2" && ! -L "$2" ]]; then
     pass "$1"
   else
     _fail_with "$1" "expected absent, found $2"

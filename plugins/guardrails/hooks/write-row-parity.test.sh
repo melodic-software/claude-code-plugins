@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 
-# shellcheck disable=SC2016  # jq programs and the ${CLAUDE_PLUGIN_ROOT} placeholder are literal text
 # test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-file-path.sh
 # test-scope: plugins/guardrails/hooks/secret-pattern-detection.sh plugins/guardrails/hooks/hardcoded-path-check.sh plugins/guardrails/hooks/block-windows-drive-tmp.sh
-# test-scope: plugins/guardrails/hooks/block-main-checkout-edit.sh plugins/guardrails/hooks/settings-write-ask.mjs plugins/guardrails/lib/secret-detection/secret-patterns.sh
+# test-scope: plugins/guardrails/hooks/block-main-checkout-edit.sh plugins/guardrails/hooks/settings-write-ask.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
 # test-scope: plugins/guardrails/hooks/fixtures/write-row-parity.cases.jsonl plugins/guardrails/hooks/fixtures/write-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/write-row-parity.expected.win32.jsonl
 # test-scope: plugins/guardrails/hooks/block-lefthook-content-skip.sh plugins/guardrails/hooks/lefthook-content-skip.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
+suite_shard_init
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(CLAUDE_PLUGIN_OPTION_|CLAUDE_CODE_|RUN_GUARDS_|HOOK_|GIT_)')
 
 case "${OSTYPE:-}" in
@@ -46,6 +46,10 @@ mkdir -p "$T/home/.claude" "$T/tmp" "$T/data" "$T/bin"
 printf '#!/usr/bin/env bash\nexit 1\n' >"$T/bin/gh"
 chmod +x "$T/bin/gh"
 native() { if [[ "$PLATFORM" == win32 ]]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+NATIVE_T="$(native "$T")"
+NATIVE_TMP="$(native "$T/tmp")"
+NATIVE_HOME="$(native "$T/home")"
+NATIVE_ROOT="$(native "$ROOT")"
 g() { HOME="$T/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git -c user.name=t -c user.email=t@example.invalid \
   -c init.defaultBranch=main -c commit.gpgsign=false -c core.autocrlf=false "$@" >/dev/null 2>&1; }
 
@@ -112,10 +116,14 @@ normalize() {
 }
 
 rows_for() {
-  MSYS_NO_PATHCONV=1 jq -r --arg t "$1" --arg root "$(native "$ROOT")" '
+  MSYS_NO_PATHCONV=1 jq -c --arg t "$1" --arg root "$NATIVE_ROOT" '
     .hooks.PreToolUse[] | select(.matcher as $m | $t | test("^(" + $m + ")$"))
-    | .hooks[] | select(.type == "command" and .args != null)
-    | [.command, .args[]] | map(split("${CLAUDE_PLUGIN_ROOT}") | join($root)) | @tsv' "$(native "$ROOT")/hooks/hooks.json"
+    | .hooks[] | select(.type == "command")
+    | if .args != null then
+        {form: "exec", argv: ([.command, .args[]] | map(split("${CLAUDE_PLUGIN_ROOT}") | join($root)))}
+      else
+        {form: (.shell // "sh"), cmd: .command}
+      end' "$NATIVE_ROOT/hooks/hooks.json"
 }
 
 declare -A ROWS=()
@@ -129,22 +137,37 @@ for tool in Write Edit NotebookEdit; do
 done
 
 judge() {
-  local tool="$1" payload="$2" dir="$3" row rc out err lines="" decision=pass
+  local tool="$1" payload="$2" dir="$3" row rc out err judged="" decision=pass form cmd row_json
   local -a launch
-  while IFS=$'\t' read -r -a launch; do
-    ((${#launch[@]} > 1)) || continue
+  while IFS= read -r row_json; do
+    [[ -n "$row_json" ]] || continue
+    form=$(jq -r '.form' <<<"$row_json")
+    if [[ "$form" == exec ]]; then
+      launch=()
+      while IFS= read -r arg; do
+        launch+=("$arg")
+      done < <(jq -r '.argv[]' <<<"$row_json")
+      ((${#launch[@]} > 1)) || continue
+    else
+      cmd=$(jq -r '.cmd' <<<"$row_json")
+      if [[ "$form" == bash ]]; then
+        launch=(bash -c "$cmd")
+      else
+        launch=(sh -c "$cmd")
+      fi
+    fi
     rc=0
-    out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR -u CLAUDE_CONFIG_DIR HOME="$T/home" USERPROFILE="$(native "$T/home")" TMPDIR="$T/tmp" TMP="$T/tmp" \
-      TEMP="$T/tmp" CLAUDE_PLUGIN_ROOT="$(native "$ROOT")" CLAUDE_PLUGIN_DATA="$T/data" PATH="$T/bin:$PATH" \
+    out=$(cd "$dir" && env -u CLAUDE_PROJECT_DIR -u CLAUDE_CONFIG_DIR HOME="$T/home" USERPROFILE="$NATIVE_HOME" TMPDIR="$T/tmp" TMP="$T/tmp" \
+      TEMP="$T/tmp" CLAUDE_PLUGIN_ROOT="$NATIVE_ROOT" CLAUDE_PLUGIN_DATA="$T/data" PATH="$T/bin:$PATH" \
       "${CASE_ENV[@]}" "${launch[@]}" <<<"$payload" 2>"$T/err") || rc=$?
     err="$(<"$T/err")"
-    [[ -n "$err" ]] && lines+="$err"$'\n'
+    [[ -n "$err" ]] && judged+="$err"$'\n'
     if [[ -n "$out" ]]; then
       row=$(jq -r '[.hookSpecificOutput.permissionDecision // (if .decision == "block" then "deny" else empty end) // "none",
           (.hookSpecificOutput.permissionDecisionReason // empty), (.reason // empty),
           (.hookSpecificOutput.additionalContext // empty), (.systemMessage // empty)] | .[]' <<<"$out" 2>/dev/null) ||
         row=$'unparsed\n'"stdout: $out"
-      lines+="${row#*$'\n'}"$'\n'
+      judged+="${row#*$'\n'}"$'\n'
       case "${row%%$'\n'*}" in
         deny) decision=deny ;;
         ask) [[ "$decision" == deny ]] || decision=ask ;;
@@ -160,39 +183,41 @@ judge() {
     fi
   done <<<"${ROWS[$tool]}"
   JUDGED_DECISION="$decision"
-  JUDGED_LINES="$(normalize "$lines" | LC_ALL=C sort -u | sed '/^$/d')"
+  JUDGED_LINES="$(normalize "$judged" | LC_ALL=C sort -u | sed '/^$/d')"
 }
 
 if [[ -n "$CAPTURE" ]]; then : >"$CAPTURE"; fi
 declare -A WANT=()
 if [[ -z "$CAPTURE" ]]; then
-  while IFS= read -r rec; do
-    WANT["$(jq -r .id <<<"$rec")"]="$rec"
-  done <"$EXPECTED"
+  while IFS=$'\t' read -r id rec; do
+    WANT[$id]="$rec"
+  done < <(jq -r '"\(.id)\t\(tojson)"' "$EXPECTED")
 fi
 
-ABSENT="$(native "$ROOT")/.write-row-parity-absent"
+ABSENT="$NATIVE_ROOT/.write-row-parity-absent"
 [[ ! -e "$ABSENT" ]] || bad "fixture: $ABSENT must not exist"
 TOTAL=0
 while IFS= read -r case_json; do
   TOTAL=$((TOTAL + 1))
+  in_suite_shard "$TOTAL" || continue
   IFS=$'\t' read -r id tool repo project tel < <(jq -r '[.id, .tool, (.repo // "main"), (.project // "@REPO@"), (.tel // false)] | @tsv' <<<"$case_json")
   dir="$T/$repo"
+  native_dir="$(native "$dir")"
   CASE_ENV=()
   while IFS= read -r kv; do
     [[ -n "$kv" ]] && CASE_ENV+=("$kv")
   done < <(jq -r '(.env // {}) | to_entries[] | "\(.key)=\(.value)"' <<<"$case_json")
   case "$project" in
     none) ;;
-    *) CASE_ENV+=("CLAUDE_PROJECT_DIR=${project//@REPO@/$(native "$dir")}") ;;
+    *) CASE_ENV+=("CLAUDE_PROJECT_DIR=${project//@REPO@/$native_dir}") ;;
   esac
-  CASE_ENV=("${CASE_ENV[@]//@T@/$(native "$T")}")
+  CASE_ENV=("${CASE_ENV[@]//@T@/$NATIVE_T}")
   PARITY_TEL="$T/tel.$id"
   if [[ "$tel" == true ]]; then
     : >"$PARITY_TEL"
     CASE_ENV+=("HOOK_TELEMETRY_SINK=$SINK" "PARITY_TEL=$PARITY_TEL")
   fi
-  payload=$(MSYS_NO_PATHCONV=1 jq -c --arg d "$(native "$dir")" --arg t "$(native "$T")" --arg tmp "$(native "$T/tmp")" \
+  payload=$(MSYS_NO_PATHCONV=1 jq -c --arg d "$native_dir" --arg t "$NATIVE_T" --arg tmp "$NATIVE_TMP" \
     --arg absent "$ABSENT" '
     def text: if type == "array" then map(if type == "object" then (.rep * .n) else . end) | join("") else . end;
     def place($bs): gsub("@REPO@"; $d) | gsub("@TMP@"; $tmp) | gsub("@ABSENT@"; $absent) | gsub("@T@"; $t)

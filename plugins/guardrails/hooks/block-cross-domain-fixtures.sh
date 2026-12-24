@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Each block-cross-domain part sources this file, so the parts use what it defines.
-# shellcheck disable=SC2034
+# shellcheck disable=SC2034 # false-positive: read by the test parts that source this file
 
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/block-cross-domain.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh

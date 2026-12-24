@@ -12,6 +12,8 @@ source "${SCRIPT_DIR%/*/*/*}/lib/github-remote.sh"
 source "${SCRIPT_DIR%/*/*/*}/lib/redact-connection.sh"
 # shellcheck source=plugins/architecture/lib/json-escape.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/json-escape.sh"
+# shellcheck source=plugins/architecture/lib/record-layout.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
 
 usage() {
   cat <<'EOF'
@@ -49,50 +51,33 @@ while [[ $# -gt 0 ]]; do
       usage
       exit 0
       ;;
+    --repo=* | --out=* | --focal=* | --actors=* | --generated-on=*)
+      set -- "${1%%=*}" "${1#*=}" "${@:2}"
+      ;;
     --repo)
       [[ $# -ge 2 ]] || die "--repo needs a path" 2
       repo="$2"
       shift 2
-      ;;
-    --repo=*)
-      repo="${1#--repo=}"
-      shift
       ;;
     --out)
       [[ $# -ge 2 ]] || die "--out needs a path" 2
       out_file="$2"
       shift 2
       ;;
-    --out=*)
-      out_file="${1#--out=}"
-      shift
-      ;;
     --focal)
       [[ $# -ge 2 ]] || die "--focal needs a name" 2
       focal="$2"
       shift 2
-      ;;
-    --focal=*)
-      focal="${1#--focal=}"
-      shift
       ;;
     --actors)
       [[ $# -ge 2 ]] || die "--actors needs a file" 2
       actors_file="$2"
       shift 2
       ;;
-    --actors=*)
-      actors_file="${1#--actors=}"
-      shift
-      ;;
     --generated-on)
       [[ $# -ge 2 ]] || die "--generated-on needs a date" 2
       generated_on="$2"
       shift 2
-      ;;
-    --generated-on=*)
-      generated_on="${1#--generated-on=}"
-      shift
       ;;
     *)
       die "unknown argument: $1" 2
@@ -164,36 +149,7 @@ while IFS= read -r -d '' rel; do
     continue
   fi
   ASSIGN_MODE="$mode" awk -f "$REDACT_AWK" -f "$ASSIGN_AWK" "$abs" |
-    awk -F'\t' -v rel="$rel" '
-      function norm(s) {
-        gsub(/\[[0-9]+\]/, "", s)
-        gsub(/[^a-z0-9]/, "", s)
-        return s
-      }
-      # A URL under a key that names an integration (BaseUrl, Endpoint, Host)
-      # is an external system. A homepage, license, contact, bugs, docs or
-      # OpenAPI servers URL describes the system itself or its documentation.
-      function http_signal(key,    n, seg, leaf, parent) {
-        gsub(/__/, ".", key)
-        n = split(tolower(key), seg, ".")
-        leaf = norm(seg[n])
-        parent = (n > 1 ? norm(seg[n - 1]) : "")
-        if (parent ~ /^(license|contact|servers|externaldocs|bugs|repository|homepage)$/) return 0
-        if (leaf ~ /^(homepage|repository|repo|bugs|license|site|docs|documentation)(url|uri)$/) return 0
-        return leaf ~ /(url|uri|endpoint|host|hostname|address|authority|server)s?$/
-      }
-      $1 != "" && $2 != "" && $4 != "" {
-        kind = $1
-        host = $2
-        port = $3
-        key = $4
-        if (kind !~ /^(http|sql|storage|broker|authority|cache|mail)$/) next
-        if (kind == "http" && !http_signal(key)) next
-        if (host ~ /[^a-z0-9.-]/ || index(host, ".") == 0 || index(host, "..") > 0) next
-        if (port != "" && port !~ /^[0-9]+$/) next
-        printf "%s\034%s\034%s\034%s\034%s\n", kind, host, port, rel, key
-      }
-    ' >>"$hits"
+    awk -F'\t' -v rel="$rel" -f "$SCRIPT_DIR/external-hosts.awk" >>"$hits"
 done < <(git -C "$root" ls-files -z --cached)
 
 LC_ALL=C sort -u -o "$hits" "$hits"
@@ -221,22 +177,6 @@ if [[ -n "$actors_file" ]]; then
   LC_ALL=C sort -u -o "$actor_body" "$actor_body"
 fi
 
-emit_lines() {
-  local key="$1" file="$2" comma="$3"
-  if [[ ! -s "$file" ]]; then
-    printf '  "%s": []%s\n' "$key" "$comma"
-    return
-  fi
-  printf '  "%s": [\n' "$key"
-  awk '
-    NF { lines[++n] = $0 }
-    END {
-      for (i = 1; i <= n; i++) printf "    %s%s\n", lines[i], (i < n ? "," : "")
-    }
-  ' "$file"
-  printf '  ]%s\n' "$comma"
-}
-
 while IFS=$'\034' read -r kind host port file cfgkey; do
   [[ -n "$host" ]] || continue
   json_escape "$host"
@@ -255,8 +195,8 @@ record_body="$(
   printf '  "subject": "%s",\n' "$JSON_ESC"
   json_escape "$focal"
   printf '  "focal": {"name":"%s","origin":"derived"},\n' "$JSON_ESC"
-  emit_lines actors "$actor_body" ","
-  emit_lines externals "$ext_body" ""
+  emit_lines actors "," <"$actor_body"
+  emit_lines externals "" <"$ext_body"
   printf '}\n'
 )"
 

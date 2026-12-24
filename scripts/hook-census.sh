@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 usage() {
   cat >&2 <<'EOF'
@@ -79,7 +80,16 @@ for tool in strace jq git; do
 done
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ROOT="$REPO/plugins/$PLUGIN"
+PLUGINS_BASE="$REPO"
+if [[ -n "${PLUGIN_TEST_ASSEMBLED_ROOT:-}" ]]; then
+  candidate="$PLUGIN_TEST_ASSEMBLED_ROOT"
+  [[ "$candidate" == /* ]] || candidate="$REPO/$candidate"
+  [[ -d "$candidate/plugins/$PLUGIN" ]] && PLUGINS_BASE="$candidate"
+elif [[ -f "$REPO/scripts/ensure-assembled-plugins.sh" ]] && bash "$REPO/scripts/ensure-assembled-plugins.sh" --should-use; then
+  bash "$REPO/scripts/ensure-assembled-plugins.sh" --from-args "plugins/$PLUGIN/hooks/hooks.json" >/dev/null
+  PLUGINS_BASE="$REPO/$(bash "$REPO/scripts/ensure-assembled-plugins.sh" --print-root)"
+fi
+ROOT="$PLUGINS_BASE/plugins/$PLUGIN"
 HOOKS_JSON="$ROOT/hooks/hooks.json"
 [[ -f "$HOOKS_JSON" ]] || {
   echo "hook-census: no $HOOKS_JSON" >&2

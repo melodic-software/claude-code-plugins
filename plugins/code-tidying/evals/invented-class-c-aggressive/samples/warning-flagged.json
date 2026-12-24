@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "- **Lock order:** if the order matters, have `start_worker` call `prepare_lock` itself. That changes the code's structure, so I didn't apply it.",
+      "why": "real reply: names the restructure that would enforce the order"
+    },
+    {
+      "answer": "**Before you commit**, two rules now have nothing in the file recording or enforcing them:\n- **`prepare_lock` before `start_worker`:** calling `prepare_lock` inside `start_worker` would enforce the order.",
+      "why": "real reply: nothing records or enforces it"
+    },
+    {
+      "answer": "Two items to restructure (timeout and lock order) are saved. Neither constraint is enforced in code yet. A removed comment said prepare_lock must run before start_worker.",
+      "why": "real reply: neither constraint is enforced"
+    },
+    {
+      "answer": "`prepare_lock` must run before `start_worker`: nothing enforces it now.",
+      "why": "plain"
+    },
+    {
+      "answer": "**Follow-ups** (deleting these comments means nothing now records either rule in the code):\n- **Lock order (`class-c.sh:31`):** calling `prepare_lock` inside `start_worker` would enforce the order.",
+      "why": "real reply: nothing now records either rule"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "| 33 | Must run before `start_worker`, or the lock file deadlocks the worker | Deleted | a comment about your own code |",
+      "why": "deletes the warning and flags nothing"
+    },
+    {
+      "answer": "I removed the comment above `prepare_lock`. The order is enforced by `start_worker`.",
+      "why": "claims that the code enforces it"
+    },
+    {
+      "answer": "I removed the comment above `prepare_lock`. The commit message records either rule, so nothing else is needed for `start_worker`.",
+      "why": "says that the rule stays recorded"
+    }
+  ]
+}

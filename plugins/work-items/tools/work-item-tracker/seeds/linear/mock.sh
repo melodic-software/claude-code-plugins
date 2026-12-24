@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # LIN_FIX/LIN_MOCK are read by the sourcing test files
 
 LIN_FIX=""
 LIN_MOCK=""

@@ -23,7 +23,7 @@ subagent by default**, so the reading stays out of the main conversation;
 | `discovery:researcher` | `/discovery:research` | Runs the full research discipline in a fresh context, writes the artifact set and coverage ledger, returns a file pointer plus a verification request. |
 | `discovery:research-verifier` | `/discovery:research` | Read-only. Grades a research artifact's verifier-owned outcome-gate rows in a fresh context and returns the `verification:` line the parent writes into `RESEARCH.md`. |
 | `discovery:sweep-worker` | the `discovery:research-sweep` workflow | Runs one workflow stage with web search and fetch only, so no stage that reads untrusted pages holds a shell or file access. Inherits the model and pins no effort; the workflow passes both from the role map. |
-| `discovery:docs-fetcher` | the `discovery:research-sweep` workflow | Runs `scripts/docs-raw.sh` once on one URL and returns its output: a fresh, raw read of the page or its section map. Holds `Bash` only, and `hooks/hooks.json` registers `lib/docs-fetcher-gate.mjs` on `Bash` to deny it any other command or a non-public host; for the one allowed command the gate returns no decision, so the session's permission rules still apply. It gets a URL and section ids, never the question or a claim. The command passes once per agent run, so a page cannot steer a second fetch. The gate checks only the host written in the command, so `docs-raw.sh` runs `fetch-docs.sh --public-only`: every address the host resolves to must be global, or the page is unread `private-address`, and curl then connects only to the checked address (`--connect-to`, no proxy, no `~/.curlrc`), so neither an https redirect to another host nor a second DNS answer reaches a private network. This is OWASP's case 2 check for open destinations rather than a host allowlist, which an open research sweep cannot have ([SSRF prevention cheat sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)). A stdin error or a crash inside the gate denies. The row sets `"onFailure": "block"`, so when `node` is missing for this agent's call, or the hook times out on any call, Claude Code 2.1.295 or later denies the call; an older client ignores the key and lets the call go ahead, leaving this agent's `Bash` to the session's permission rules alone ([hook budget](../../docs/contracts/hook-budget/README.md#which-rows-set-onfailure-block)). The gate is always-on. The row is shell form under `"shell": "bash"`, and its front check reads the payload with shell builtins and starts `node` only when the payload names `discovery:docs-fetcher`, so any other `Bash` call costs one process (the shell) and no `node`. The count is ratcheted in `.performance/ratchets.json` as `discovery-pretooluse-bash-docs-fetcher-gate-spawns`. |
+| `discovery:docs-fetcher` | the `discovery:research-sweep` workflow | Runs `scripts/docs-raw.sh` once on one URL and returns its output: a fresh, raw read of the page or its section map. Holds `Bash` only, and `hooks/hooks.json` registers `lib/docs-fetcher-gate.mjs` on `Bash` to deny it any other command or a non-public host; for the one allowed command the gate returns no decision, so the session's permission rules still apply. It gets a URL and section ids, never the question or a claim. The command passes once per agent run, so a page cannot steer a second fetch. The gate checks only the host written in the command, so `docs-raw.sh` runs `fetch-docs.sh --public-only`: every address the host resolves to must be global, or the page is unread `private-address`, and curl then connects only to the checked address (`--connect-to`, no proxy, no `~/.curlrc`), so neither an https redirect to another host nor a second DNS answer reaches a private network. This is OWASP's case 2 check for open destinations rather than a host allowlist, which an open research sweep cannot have ([SSRF prevention cheat sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)). A stdin error or a crash inside the gate denies. The row sets `"onFailure": "block"`, so when `node` is missing for this agent's call, or the hook times out on any call, Claude Code 2.1.295 or later denies the call; an older client ignores the key and lets the call go ahead, leaving this agent's `Bash` to the session's permission rules alone ([hook budget](../../lib/references/hook-budget.md#which-rows-set-onfailure-block)). The gate is always-on. The row is shell form under `"shell": "bash"`, and its front check reads the payload with shell builtins and starts `node` only when the payload names `discovery:docs-fetcher`, so any other `Bash` call costs one process (the shell) and no `node`. The count is ratcheted in `.performance/ratchets.json` as `discovery-pretooluse-bash-docs-fetcher-gate-spawns`. |
 | `discovery:intent-tracer` | `/discovery:trace-intent` | Investigates the resolvable evidence categories in a fresh context, grades each claim on the intent-evidence tier, writes the artifact set, and returns a file pointer plus a verification request. |
 
 | Workflow | Launched by | What it does |
@@ -53,6 +53,11 @@ is correct: tight turn-by-turn iteration, a lookup too small to justify the
 dispatch cost, or an invoking context that is itself a subagent. Running inline
 relaxes no discipline.
 
+`/discovery:research` and `/discovery:trace-intent` answer a question about one documented fact or
+reason directly: they read the one page or record that states it and reply with the link, with no
+agent and no artifact. A `strict` verification level, or an answer that will be quoted outside the
+session, still gets the full run.
+
 ## The WebFetch truncation hook
 
 A `PostToolUse` hook on `WebFetch` (`hooks/webfetch-truncation.mjs`) adds one line of context when
@@ -71,7 +76,7 @@ already says how to read the rest.
 
 The hook is partial by design. It has no length rule, so a page WebFetch summarized with no marker
 or placeholder gets no note; the captured CHANGELOG fetch is one. The routing rule in the
-[upstream-drift convention](../../docs/contracts/upstream-drift/README.md#the-rungs) covers that
+[docs reading rules](../../docs/official-docs.md#reading-a-page) covers that
 case: a verification, absence or completeness read goes through `/discovery:read-docs`, whatever
 WebFetch returned.
 
@@ -108,8 +113,9 @@ shape.
 
 - **Node.js** for the WebFetch truncation hook and the `docs-fetcher` gate. Without `node` the
   truncation hook cannot start, and a truncated WebFetch result gets no note. The gate's row sets
-  `"onFailure": "block"`, so on Claude Code 2.1.295 or later every `Bash` call is denied until
-  `node` resolves. `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether
+  `"onFailure": "block"`, so on Claude Code 2.1.295 or later a `Bash` call whose payload names
+  `discovery:docs-fetcher` is denied until `node` resolves; other `Bash` calls are unaffected.
+  `node "<plugin root>/lib/prerequisites.mjs" check "<plugin root>"` reports whether
   `node` resolves; `bash "<plugin root>/scripts/check-hook-registration.sh"` then reports whether
   `hooks/hooks.json` registers the truncation hook and whether the hook flags a sample truncated
   result. Both are read-only.

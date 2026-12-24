@@ -1,4 +1,12 @@
-# shellcheck shell=bash disable=SC2034,SC2154  # BUPM_* state and the _bupm_* helpers come from merge-guard.sh, which sources this file
+# shellcheck shell=bash disable=SC2034,SC2154  # false-positive: BUPM_* state and the _bupm_* helpers come from merge-guard.sh, which sources this file
+
+_bupm_method_may() {
+  local m="$1" verb
+  shift
+  _bupm_literal "$m" || return 0
+  for verb in "$@"; do [[ "$m" == "$verb" ]] && return 0; done
+  return 1
+}
 
 _bupm_hold_set() {
   local l
@@ -13,22 +21,29 @@ _bupm_hold_set() {
       'Fix: reinstall the guardrails plugin, then reissue the call.'
 }
 
-_bupm_checks_jq='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status")'
-
-_bupm_checks_jq_ok() {
-  case "$1" in
-    'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status")' | \
-      'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status" or .name=="CI Status")' | \
-      'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status")' | \
-      'all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="ci-status")')
-      return 0
-      ;;
-    *) return 1 ;;
-  esac
+_bupm_label_checks() {
+  _bupm_exempt=("CI Status" ci-status)
+  [[ "$1" != needs-human ]] || _bupm_exempt+=("PR Check Contract" "Review Pull Request / Publish Pipeline Verdict")
 }
 
-# _bupm_gh_repo <value>: _bupm_rhost and _bupm_rrepo get the host and owner/repo gh reads from a -R value:
-# https://github.com/cli/go-gh/blob/v2.17.1/pkg/repository/repository.go (ParseWithHost)
+_bupm_checks_jq_to() {
+  local -n _cj_out="$1"
+  local name
+  _bupm_label_checks "$2"
+  _cj_out='all(.[]; .bucket=="pass" or .bucket=="skipping"'
+  for name in "${_bupm_exempt[@]}"; do _cj_out+=" or .name==\"$name\""; done
+  _cj_out+=')'
+}
+
+_bupm_checks_jq_ok() {
+  local rest="${1#'all(.[]; .bucket=="pass" or .bucket=="skipping"'}" name
+  [[ "$rest" != "$1" && "$rest" != ')' ]] || return 1
+  _bupm_label_checks "$2"
+  for name in "${_bupm_exempt[@]}"; do rest="${rest/" or .name==\"$name\""/}"; done
+  [[ "$rest" == ')' ]]
+}
+
+# gh -R values: https://github.com/cli/go-gh/blob/v2.17.1/pkg/repository/repository.go (ParseWithHost)
 _bupm_gh_repo() {
   local v="$1" path
   _bupm_rhost="" _bupm_rrepo=""
@@ -48,14 +63,13 @@ _bupm_gh_repo() {
     _bupm_rhost="${BASH_REMATCH[1]}" v="${BASH_REMATCH[2]}"
     [[ "$_bupm_rhost" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || return 1
   fi
-  # A named host is normalized once more: https://github.com/cli/cli/blob/v2.106.1/internal/ghrepo/repo.go (NewWithHost)
+  # Host names: https://github.com/cli/cli/blob/v2.106.1/internal/ghrepo/repo.go (NewWithHost)
   [[ -z "$_bupm_rhost" ]] || _bupm_norm_host
   [[ "$v" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ && "/$v/" != */./* && "/$v/" != */../* ]] || return 1
   _bupm_rrepo="$v"
 }
 
-# _bupm_unport <word>: _bupm_unported gets the word without the port after api.github.com; fails when there is none.
-# https://www.rfc-editor.org/rfc/rfc3986#section-3.2.3
+# Port in a URL: https://www.rfc-editor.org/rfc/rfc3986#section-3.2.3
 _bupm_unport() {
   local l="${1,,}" m
   [[ "$l" =~ api\.github\.com:[0-9]*/ ]] || return 1
@@ -65,10 +79,9 @@ _bupm_unport() {
 }
 
 _bupm_curl_url_re='^(--url=)?([a-z][a-z0-9+.-]*://)?([^/?#]*@)?api\.github\.com/'
-# A flag whose value is the next word, and the long ones of those names that take none: https://curl.se/docs/manpage.html
+# curl flags: https://curl.se/docs/manpage.html
 _bupm_curl_value_re='^(-[AbcCdDeEFHKmoPQrtuUwxXyYz]|--(ref|user|proxy|data|json|form|cookie|output|write)[a-z-]*)$'
 _bupm_curl_switch_re='^--(form-escape|proxytunnel|proxy-(anyauth|basic|ca-native|digest|insecure|negotiate|ntlm|ssl-allow-beast|ssl-auto-client-cert))$'
-# Short flags that take no value, then the flag they are bundled before: https://curl.se/docs/manpage.html
 _bupm_curl_bundle_re='^-([0-9#aBfgGiIjJklLMnNOpqRsSvVZ]+)([AbcCdDeEFHKmoPQrtTuUwxXyYz].*)?$'
 
 _bupm_curl() {
@@ -108,8 +121,8 @@ _bupm_curl() {
     if _bupm_graphql "${all[@]}"; then
       merges=1
     else
-      { [[ "${method^^}" == DELETE ]] || ! _bupm_literal "$method"; } && BUPM_UNLABEL_PATH_VAR=1
-      if { [[ "${method^^}" == PUT ]] || ! _bupm_literal "$method"; } && [[ "$_bupm_joined" =~ $_bupm_rest_re ]]; then
+      _bupm_method_may "${method^^}" DELETE && BUPM_UNLABEL_PATH_VAR=1
+      if _bupm_method_may "${method^^}" PUT && [[ "$_bupm_joined" =~ $_bupm_rest_re ]]; then
         BUPM_FORM="rest-merge" BUPM_UNRESOLVED="a curl argument is not literal, and the command holds a merge route" unread=1
       fi
     fi
@@ -137,7 +150,7 @@ _bupm_unlabel_value() {
     BUPM_UNLABEL_VAR=1
     return
   fi
-  # gh parses the value as CSV: https://github.com/spf13/pflag/blob/v1.0.10/string_slice.go
+  # Label lists: https://github.com/spf13/pflag/blob/v1.0.10/string_slice.go
   v="${1,,}"
   v="${v//\"/}"
   IFS=, read -ra ls <<<"${v//[$'\r\n']/,}"
@@ -156,9 +169,9 @@ _bupm_unlabel_value() {
 _bupm_issue_url_re='^https?://github\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)/(issues|pull)/([0-9]+)([/?#][A-Za-z0-9._/?#=&%-]*)?$'
 
 _bupm_label_edit() {
-  local a k n kind="$1" repo="$2" pulls=" " host=""
+  local a k n kind="$1" repo="" pulls=" " host=""
   local -a rm=() nums=()
-  shift 2
+  shift
   while (($#)); do
     a="$1"
     shift
@@ -182,8 +195,7 @@ _bupm_label_edit() {
     esac
   done
   ((${#nums[@]})) || nums=("")
-  # A URL's repository wins over -R for every number in the command:
-  # https://github.com/cli/cli/blob/v2.106.1/pkg/cmd/issue/shared/lookup.go (ParseIssuesFromArgs)
+  # Issue URLs and -R: https://github.com/cli/cli/blob/v2.106.1/pkg/cmd/issue/shared/lookup.go (ParseIssuesFromArgs)
   for n in "${!nums[@]}"; do
     [[ "$kind" == issue && "${nums[n]}" =~ $_bupm_issue_url_re ]] || continue
     repo="${BASH_REMATCH[1]}" nums[n]="${BASH_REMATCH[3]}" host=github.com
@@ -272,7 +284,7 @@ _bupm_lift_shape() {
   done
   [[ -n "$gnum" ]] || return 1
   if [[ "$gate" == checks ]]; then
-    [[ "$gjson" == name,bucket ]] && _bupm_checks_jq_ok "$gjq" || return 1
+    [[ "$gjson" == name,bucket ]] && _bupm_checks_jq_ok "$gjq" "$label" || return 1
   else
     [[ "$label" == do-not-merge && "$gjson" == state ]] || return 1
     [[ "$gjq" == '.state=="MERGED"' || "$gjq" == '.state=="MERGED" or .state=="CLOSED"' ]] || return 1
@@ -408,21 +420,21 @@ _bupm_hold_lifts() {
         continue
       fi
     fi
-    [[ ("$kind" == pr || "$kind" == issue || "$kind" == rest) && ("$label" == do-not-merge || "$label" == needs-human || "$label" == needs-session) ]] && lifts=1
-    [[ -n "$first" ]] || first="$r"
+    [[ ("$kind" == pr || "$kind" == issue || "$kind" == rest) && ("$label" == do-not-merge || "$label" == needs-human || "$label" == needs-session) ]] && lifts=1 && first="${first:-$r}"
     [[ "$seen" == *$'\x1f'"$label"$'\x1f'* ]] && continue
     seen+="$label"$'\x1f'
     names+="${names:+, }$label"
   done
   [[ -n "$names" ]] || return 0
-  local pr_num="<N>" rp="<owner>/<repo>" and='&&'
+  local pr_num="<N>" rp="<owner>/<repo>" and='&&' checks_jq
   IFS=$'\x1f' read -r kind label repo num rhost <<<"$first"
   [[ "$num" =~ ^[0-9]+$ ]] && pr_num="$num"
   [[ -n "$repo" && "$repo" != repository-id:/* ]] && _bupm_literal "$repo" && rp="$repo"
   if ((lifts)); then
+    _bupm_checks_jq_to checks_jq "$label"
     _bupm_block hold-label-removal \
       "BLOCKED: this command removes the hold label $names without first passing a check in the same command." \
-      "A hold lifts only once the owner has decided it, and only as ONE command that removes that one label after its checks guard passes: gh pr checks $pr_num -R $rp --json name,bucket --jq '$_bupm_checks_jq' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label <label>" \
+      "A hold lifts only once the owner has decided it, and only as ONE command that removes that one label after its checks guard passes: gh pr checks $pr_num -R $rp --json name,bucket --jq '$checks_jq' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label $label" \
       "A do-not-merge hold that waited on another pull request <M> lifts as: gh pr view <M> -R $rp --json state --jq '.state==\"MERGED\"' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label do-not-merge"
   fi
   _bupm_block hold-label-removal \

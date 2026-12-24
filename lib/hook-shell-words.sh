@@ -4,6 +4,22 @@
 readonly _HOOK_SHELL_WORDS_LOADED=1
 _HOOK_SUDO_BOOL_FLAGS='ABbeEHiKklnNPsSvV'
 
+hook::sudo_opt_takes_value() {
+  case "$1" in
+    -u | -g | -h | -p | -C | -D | -R | -T | -U | -a | -c | -r | -t | \
+      --user | --group | --host | --prompt | --close-from | --chdir | --chroot | \
+      --command-timeout | --other-user | --auth-type | --login-class | --role | --type) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+hook::_subject_drop_token() {
+  cmd="${cmd:${#first_token}}"
+  first_token="${cmd%%[![:space:]]*}"
+  cmd="${cmd:${#first_token}}"
+  first_token="${cmd%%[[:space:]]*}"
+}
+
 hook::extract_bash_subject() {
   local __hu_subject
   hook::extract_bash_subject_to __hu_subject "$1" "${2:-}"
@@ -16,63 +32,22 @@ hook::extract_bash_subject_to() {
     printf -v "$__hu_dest" '%s' "$tool"
     return 0
   fi
-  cmd="${cmd#"${cmd%%[![:space:]]*}"}"
-  local first_token="${cmd%%[[:space:]]*}" __hu_stok=""
-  while [[ -n "$cmd" && "$cmd" == *[[:space:]]* ]]; do
-    [[ "$first_token" == *[\"\']* ]] && break
+  local first_token="" __hu_stok="" __hu_sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS}](.+)$"
+  hook::_subject_drop_token
+  while [[ "$cmd" == *[[:space:]]* && "$first_token" != *[\"\']* ]]; do
     if [[ "$first_token" == *=* ]]; then
-      cmd="${cmd#*[[:space:]]}"
-      cmd="${cmd#"${cmd%%[![:space:]]*}"}"
-      first_token="${cmd%%[[:space:]]*}"
+      hook::_subject_drop_token
       continue
     fi
-    if [[ "${first_token##*/}" == "sudo" ]]; then
-      cmd="${cmd#*[[:space:]]}"
-      cmd="${cmd#"${cmd%%[![:space:]]*}"}"
-      first_token="${cmd%%[[:space:]]*}"
-      while [[ -n "$first_token" && "$first_token" == -* ]]; do
-        [[ "$first_token" == *[\"\']* ]] && break
-        if [[ "$first_token" == "--" ]]; then
-          if [[ "$cmd" == *[[:space:]]* ]]; then
-            cmd="${cmd#*[[:space:]]}"
-            cmd="${cmd#"${cmd%%[![:space:]]*}"}"
-            first_token="${cmd%%[[:space:]]*}"
-          else
-            cmd=""
-            first_token=""
-          fi
-          break
-        fi
-        __hu_stok="$first_token"
-        local __hu_sudo_re="^-[${_HOOK_SUDO_BOOL_FLAGS}](.+)$"
-        while [[ "$__hu_stok" =~ $__hu_sudo_re ]]; do __hu_stok="-${BASH_REMATCH[1]}"; done
-        if [[ "$cmd" != *[[:space:]]* ]]; then
-          cmd=""
-          first_token=""
-          break
-        fi
-        cmd="${cmd#*[[:space:]]}"
-        cmd="${cmd#"${cmd%%[![:space:]]*}"}"
-        case "$__hu_stok" in
-          -u | -g | -h | -p | -C | -D | -R | -T | -U | -a | -c | -r | -t | \
-            --user | --group | --host | --prompt | --close-from | --chdir | --chroot | \
-            --command-timeout | --other-user | --auth-type | --login-class | --role | --type)
-            if [[ "$cmd" == *[[:space:]]* ]]; then
-              cmd="${cmd#*[[:space:]]}"
-              cmd="${cmd#"${cmd%%[![:space:]]*}"}"
-            else
-              cmd=""
-              first_token=""
-              break
-            fi
-            ;;
-          *) ;;
-        esac
-        first_token="${cmd%%[[:space:]]*}"
-      done
-      continue
-    fi
-    break
+    [[ "${first_token##*/}" == "sudo" ]] || break
+    hook::_subject_drop_token
+    while [[ "$first_token" == -* && "$first_token" != *[\"\']* ]]; do
+      __hu_stok="$first_token"
+      hook::_subject_drop_token
+      [[ "$__hu_stok" == "--" ]] && break
+      while [[ "$__hu_stok" =~ $__hu_sudo_re ]]; do __hu_stok="-${BASH_REMATCH[1]}"; done
+      hook::sudo_opt_takes_value "$__hu_stok" && hook::_subject_drop_token
+    done
   done
   if [[ "$first_token" != *[\"\']* && ! "$first_token" =~ ^[a-zA-Z_][a-zA-Z0-9_]*(\[.*\])?\+?= ]]; then
     first_token="${first_token##*/}"
@@ -84,8 +59,7 @@ hook::extract_bash_subject_to() {
   printf -v "$__hu_dest" '%s' "$tool"
 }
 
-# shellcheck disable=SC2034  # result global is consumed by hook::git_resolve_index
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
+# shellcheck disable=SC1003 # false-positive: '\' is a literal backslash, not a quote escape
 hook::env_s_split() {
   local s="$1" i c n=${#1} word="" have=0
   HOOK_ENV_S_WORDS=()
@@ -132,7 +106,6 @@ hook::env_s_split() {
   ((have)) && HOOK_ENV_S_WORDS+=("$word")
 }
 
-# shellcheck disable=SC2034  # result global is consumed by the sourcing guard
 hook::shell_c_operand() {
   local -a w=("$@")
   local n=${#w[@]} i=0 b t has_c=0
@@ -177,8 +150,8 @@ hook::shell_c_operand() {
   return 0
 }
 
-# shellcheck disable=SC1003  # '\' compares a literal backslash char, not a quote escape
-# shellcheck disable=SC2034  # result global is consumed by the sourcing guard
+# shellcheck disable=SC1003 # false-positive: '\' is a literal backslash, not a quote escape
+# shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
 hook::wsl_operand() {
   local -a w=("$@")
   local n=${#w[@]} i=0 exec_mode=0 out="" wd enc bs nb k ch

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/prototype/notes-bridge/* plugins/prototype/skills/explore-directions/assets/variant-switcher.html plugins/prototype/.claude-plugin/plugin.json
 set -euo pipefail
+shopt -s inherit_errexit
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 skill=$(cd "$here/.." && pwd)
@@ -79,8 +80,4 @@ run "$here/controls-browser-alone.js" alone
 page "--card-gap" '{"placement": "top-left", "controls": ['
 run "$here/controls-browser-corner.js" corner
 
-if ((fails)); then
-  echo "controls-browser: $fails failed"
-  exit 1
-fi
-echo "controls-browser: all passed"
+browser_report controls-browser

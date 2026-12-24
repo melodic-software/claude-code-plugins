@@ -8,7 +8,6 @@ import { part as window } from './scene/parts/window.js'
 
 const built = new Map<string, string>()
 
-/** The room as one SVG, for what is switched on. dim, 0 to 1, lays a dark veil over it. */
 export function bedroomSvg(state: State, dim = 0, marker = ''): string {
   const key = JSON.stringify([state, dim, marker])
   let svg = built.get(key)

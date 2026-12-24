@@ -1,39 +1,8 @@
 #!/usr/bin/env python3
-"""Diff two inventory JSON reports and classify every changed value.
-
-Built to gate a reader change: run `inventory.py --binary-only --binary <path>`
-before and after, then compare. A value the reader stopped reading or newly
-reads is expected; a value that changed into a different value is a wrong
-value somewhere, so it fails unless an `--allow` file names it.
-
-Classes, per changed leaf (a JSON pointer, RFC 6901):
-
-  wrong->unresolved     a concrete value became unresolved
-  unresolved->resolved  an unresolved value became concrete
-  value->value          a concrete value became a different concrete value,
-                        or an unresolved one a different unresolved one
-  added / removed       the key or list item exists on one side only
-
-A value is unresolved when its field's sibling `<field>_source` is `partial`
-or `unresolved`, or when it is that source field itself holding one of those.
-A source of `literal` or `frontmatter` names text read as written, so the
-value is resolved even when it contains `…`. Under any other source (a
-`template`, `constant`, `call` or `arrow` value can carry a runtime
-substitution) or none, a string holding the reader's `…` runtime placeholder
-is unresolved, and so is a list with such an element.
-
-Run metadata is ignored: `/host`, and `elapsed_seconds`, `path` and
-`selected_by` anywhere under `/sources`.
-
-Allow file: a JSON list of {"pointer": "/a/b", "reason": "..."}. An entry
-allows a value->value change at that pointer or under it.
-
-Exit: 0 no disallowed change, 1 a disallowed value->value change, 2 usage or
-input error.
-
-Run: python3 compare_reports.py before.json after.json [--allow allow.json] [--json]
-"""
-
+# Exit codes:
+#   0  no disallowed change
+#   1  a disallowed value->value change
+#   2  usage or input error
 from __future__ import annotations
 
 import argparse
@@ -43,17 +12,8 @@ from itertools import zip_longest
 from pathlib import Path
 from typing import Any
 
-UNRESOLVED_SOURCES = frozenset({"partial", "unresolved"})
-AS_WRITTEN_SOURCES = frozenset({"literal", "frontmatter"})
-ELLIPSIS = "…"
-METADATA_KEYS = frozenset({"elapsed_seconds", "path", "selected_by"})
-CLASSES = (
-    "value->value",
-    "wrong->unresolved",
-    "unresolved->resolved",
-    "added",
-    "removed",
-)
+METADATA_KEYS = frozenset({"age_seconds", "stale", "reason", "file", "rows"})
+CLASSES = ("value->value", "added", "removed")
 
 _MISSING = object()
 
@@ -65,6 +25,9 @@ def _escape(key: str) -> str:
 def _ignored(pointer: str, key: str) -> bool:
     if pointer == "" and key == "host":
         return True
+    under_integrity = pointer == "/integrity" or pointer.startswith("/integrity/")
+    if under_integrity and key == "advisories":
+        return True
     under_sources = pointer == "/sources" or pointer.startswith("/sources/")
     return under_sources and key in METADATA_KEYS
 
@@ -75,23 +38,11 @@ def _same_scalars(old: list, new: list) -> bool:
     )
 
 
-def _unresolved(value: Any, source: Any) -> bool:
-    if source in UNRESOLVED_SOURCES:
-        return True
-    if source in AS_WRITTEN_SOURCES:
-        return False
-    items = value if isinstance(value, list) else [value]
-    return any(isinstance(v, str) and ELLIPSIS in v for v in items)
-
-
 def _scalar(value: Any) -> bool:
     return not isinstance(value, (dict, list))
 
 
-def _diff(
-    old: Any, new: Any, pointer: str, sources: tuple[Any, Any], out: list[Any]
-) -> None:
-    src_old, src_new = sources
+def _diff(old: Any, new: Any, pointer: str, out: list[Any]) -> None:
     if isinstance(old, dict) and isinstance(new, dict):
         for key in sorted(old.keys() | new.keys()):
             if _ignored(pointer, key):
@@ -100,46 +51,30 @@ def _diff(
             a, b = old.get(key, _MISSING), new.get(key, _MISSING)
             if a is _MISSING or b is _MISSING:
                 out.append(_change(child, a, b))
-                continue
-            if key.endswith("_source"):
-                sa, sb = a, b
             else:
-                sa = old.get(key + "_source", src_old)
-                sb = new.get(key + "_source", src_new)
-            _diff(a, b, child, (sa, sb), out)
+                _diff(a, b, child, out)
         return
     if isinstance(old, list) and isinstance(new, list):
         if all(map(_scalar, old + new)):
             if not _same_scalars(old, new):
-                out.append(_change(pointer, old, new, src_old, src_new))
+                out.append(_change(pointer, old, new))
             return
         for i, (a, b) in enumerate(zip_longest(old, new, fillvalue=_MISSING)):
             child = f"{pointer}/{i}"
             if a is _MISSING or b is _MISSING:
                 out.append(_change(child, a, b))
             else:
-                _diff(a, b, child, sources, out)
+                _diff(a, b, child, out)
         return
     if old == new and type(old) is type(new):
         return
-    out.append(_change(pointer, old, new, src_old, src_new))
+    out.append(_change(pointer, old, new))
 
 
-def _change(
-    pointer: str, old: Any, new: Any, src_old: Any = None, src_new: Any = None
-) -> dict:
-    if old is _MISSING:
-        cls = "added"
-    elif new is _MISSING:
-        cls = "removed"
-    else:
-        was, now = _unresolved(old, src_old), _unresolved(new, src_new)
-        if was == now:
-            cls = "value->value"
-        elif now:
-            cls = "wrong->unresolved"
-        else:
-            cls = "unresolved->resolved"
+def _change(pointer: str, old: Any, new: Any) -> dict:
+    cls = (
+        "added" if old is _MISSING else "removed" if new is _MISSING else "value->value"
+    )
     rec: dict[str, Any] = {"pointer": pointer, "class": cls}
     if old is not _MISSING:
         rec["old"] = old
@@ -149,16 +84,15 @@ def _change(
 
 
 def _covers(allowed: str, pointer: str) -> bool:
-    # RFC 6901: `/a/` names the empty-key child of `/a`, and `/` is not the
-    # whole document, so the entry is matched as written.
+    # https://www.rfc-editor.org/rfc/rfc6901#section-5
     return pointer == allowed or pointer.startswith(allowed + "/")
 
 
-def compare(old: Any, new: Any, allow: list[dict] | None = None) -> dict:
-    """The classified changes from `old` to `new`, with `failed` set when a
-    value->value change is not covered by `allow`."""
+def compare(
+    old: Any, new: Any, allow: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     changes: list[dict] = []
-    _diff(old, new, "", (None, None), changes)
+    _diff(old, new, "", changes)
     allow = allow or []
     used: set[str] = set()
     for rec in changes:
@@ -236,8 +170,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Classify the value changes between two inventory reports."
     )
-    ap.add_argument("before", help="report from the current reader")
-    ap.add_argument("after", help="report from the changed reader")
+    ap.add_argument("before", help="the first report")
+    ap.add_argument("after", help="the second report")
     ap.add_argument(
         "--allow", help="JSON list of {pointer, reason} for intended value changes"
     )

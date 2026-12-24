@@ -1,8 +1,3 @@
-"""Redaction and summary/verdict formatting helpers for permission denial checks.
-
-Python 3.8+, standard library only.
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -20,7 +15,16 @@ from validity_case import graded_call_made, plural
 CASE_NAME = "name"
 DENIED_SHOWN = 10
 TARGET_CHARS = 120
-REDACT_PY = str(Path(__file__).resolve().parents[3] / "scripts" / "redact.py")
+_HERE_PARENTS = Path(__file__).resolve().parents
+_BUNDLED_REDACT_PY = (
+    _HERE_PARENTS[3] / "scripts" / "redact.py" if len(_HERE_PARENTS) > 3 else Path()
+)
+_REPO_REDACT_PY = (
+    _HERE_PARENTS[5] / "lib" / "redact.py"
+    if len(_HERE_PARENTS) > 5
+    else _BUNDLED_REDACT_PY
+)
+REDACT_PY = str(_BUNDLED_REDACT_PY if _BUNDLED_REDACT_PY.is_file() else _REPO_REDACT_PY)
 UNPRINTABLE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]+")
 
 
@@ -186,81 +190,61 @@ def format_summary_clauses(base: str, counts: DenialCounts) -> str:
                 ", ".join(counts.hosts),
             )
         )
-    before_search = (
+    for count, where, *nouns in (
         (
             counts.unplugged,
-            "%s in an invocation-probe, control or no-network case, not counted",
+            " in an invocation-probe, control or no-network case",
             "sandbox network denial",
         ),
-        (
-            counts.set_aside,
-            "%s under the run's own plugin-data directory, not counted",
-            "denial",
-        ),
+        (counts.set_aside, " under the run's own plugin-data directory", "denial"),
         (
             counts.remembered,
-            "%s under a finished without-arm run's own project memory directory, not counted",
+            " under a finished without-arm run's own project memory directory",
             "denial",
         ),
         (
             counts.looked,
-            "%s of a finished without-arm run's own config directory, not counted",
+            " of a finished without-arm run's own config directory",
             "denied read",
+        ),
+        (counts.read_back, " of the session's own tool results", "denied read"),
+        (counts.read_own, " of the session's own transcript", "denied read"),
+        (
+            counts.self_search,
+            " of the run's own plugin copy in a finished run",
+            "denied read or search",
+            "denied reads or searches",
         ),
         (
-            counts.read_back,
-            "%s of the session's own tool results, not counted",
-            "denied read",
+            counts.missing_search,
+            " for the plugin a finished without-arm run lacks",
+            "denied search",
+            "denied searches",
         ),
         (
-            counts.read_own,
-            "%s of the session's own transcript, not counted",
-            "denied read",
+            len(counts.root_search),
+            " of a finished without-arm run's own eval root",
+            "denied search",
+            "denied searches",
         ),
-    )
-    after_search = (
         (
             counts.rerun,
-            "%s whose plugin part a later call ran alone and was allowed, not counted",
+            " whose plugin part a later call ran alone and was allowed",
             "denied compound Bash call",
         ),
         (
             counts.reread,
-            "%s under the plugin directory a later Read of the same path succeeded for, not counted",
+            " under the plugin directory a later Read of the same path succeeded for",
             "denied Bash read",
         ),
         (
             counts.graded_fail,
-            "%s a failed max-0 tool_used grader of its case forbids, scored as that grader's failure, not counted",
+            " a failed max-0 tool_used grader of its case forbids, scored as that grader's failure",
             "denied call",
         ),
-    )
-    for count, template, noun in before_search:
+    ):
         if count:
-            clauses.append(template % plural(count, noun))
-    if counts.self_search:
-        noun = (
-            "denied read or search"
-            if counts.self_search == 1
-            else "denied reads or searches"
-        )
-        clauses.append(
-            f"{counts.self_search} {noun} of the run's own plugin copy in a finished run, not counted"
-        )
-    if counts.missing_search:
-        noun = "denied search" if counts.missing_search == 1 else "denied searches"
-        clauses.append(
-            f"{counts.missing_search} {noun} for the plugin a finished without-arm run lacks, not counted"
-        )
-    if counts.root_search:
-        n_root = len(counts.root_search)
-        noun = "denied search" if n_root == 1 else "denied searches"
-        clauses.append(
-            f"{n_root} {noun} of a finished without-arm run's own eval root, not counted"
-        )
-    for count, template, noun in after_search:
-        if count:
-            clauses.append(template % plural(count, noun))
+            clauses.append(f"{plural(count, *nouns)}{where}, not counted")
     if counts.counted:
         clauses.append(
             "{} no grader of its case reads, counted in the score"

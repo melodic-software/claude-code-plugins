@@ -1,35 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # sourced by worktree-cleanup.sh which owns shared cleanup state and arrays
-
-run_bounded_pool() {
-  local max_jobs="$1" active=0
-  shift
-  local fn="$1"
-  shift
-  if ((max_jobs <= 1 || $# <= 1)); then
-    local item
-    for item in "$@"; do
-      "$fn" "$item"
-    done
-    return 0
-  fi
-  local item
-  for item in "$@"; do
-    { "$fn" "$item" || true; } &
-    active=$((active + 1))
-    if ((active >= max_jobs)); then
-      local wrc=0
-      wait -n 2>/dev/null || wrc=$?
-      if ((wrc == 127 || wrc == 2)); then
-        wait
-        active=0
-      else
-        active=$((active - 1))
-      fi
-    fi
-  done
-  wait
-}
+# shellcheck disable=SC2034,SC2154 # false-positive: worktree-cleanup.sh sources this file, sets the globals it reads and reads guard_reason
 
 manifest_emit() {
   local p="$1" repo="$2" branch="$3" head="$4" uncomm="$5" unpushed="$6" age="$7" verdict="$8" reason="$9" src="${10:-}"
@@ -73,8 +43,15 @@ outcome_emit() {
     "$jp" "$jrepo" "$jbr" "$jhd" "$jv" "$jr" "$jo" >>"$run_file"
 }
 
+_common_dir_is_repo() {
+  local common="$1" parent="${1%/*}"
+  [[ -d "$common" && ! -L "$common" && -f "$common/HEAD" && -d "$common/objects" && -d "$common/refs" ]] || return 1
+  [[ "$common" != */.git && -n "$parent" && "$parent" != "$common" ]] || return 0
+  [[ "$(git -C "$parent" rev-parse --is-inside-work-tree 2>/dev/null)" != "true" ]]
+}
+
 scan_gitfiles_under() {
-  local dir="$1" gitfile gitdir common common_parent repo_dir wt_dir wt_canon back_wf back_wt_canon reg_wt _rest reg_canon repo_canon
+  local dir="$1" gitfile gitdir common repo_dir wt_dir wt_canon back_wf back_wt_canon reg_wt _rest reg_canon repo_canon
   [[ -d "$dir" ]] || return 0
   while IFS= read -r -d '' gitfile; do
     [[ -f "$gitfile" && ! -L "$gitfile" ]] || continue
@@ -84,14 +61,7 @@ scan_gitfiles_under() {
     [[ "$gitdir" == /* || "$gitdir" =~ ^[A-Za-z]:[/\\] ]] || gitdir="$wt_dir/$gitdir"
     [[ "$gitdir" == */worktrees/* && -d "$gitdir" && ! -L "$gitdir" && -f "$gitdir/gitdir" && ! -L "$gitdir/gitdir" ]] || continue
     common="${gitdir%/worktrees/*}"
-    [[ -d "$common" && ! -L "$common" && -f "$common/HEAD" && -d "$common/objects" && -d "$common/refs" ]] || continue
-    if [[ "$common" != */.git ]]; then
-      common_parent="${common%/*}"
-      if [[ -n "$common_parent" && "$common_parent" != "$common" ]] &&
-        [[ "$(git -C "$common_parent" rev-parse --is-inside-work-tree 2>/dev/null)" == "true" ]]; then
-        continue
-      fi
-    fi
+    _common_dir_is_repo "$common" || continue
     back_wf="$(<"$gitdir/gitdir")"
     back_wf="${back_wf%$'\r'}"
     [[ -n "$back_wf" ]] || continue
@@ -100,8 +70,7 @@ scan_gitfiles_under() {
     wt_canon="$(canon_dir "$wt_dir")" || continue
     back_wt_canon="$(canon_dir "${back_wf%/.git}")" || continue
     [[ "$back_wt_canon" == "$wt_canon" ]] || continue
-    repo_dir="$common"
-    [[ "$common" == */.git ]] && repo_dir="${common%/.git}"
+    repo_dir="${common%/.git}"
     repo_canon="$(canon_dir "$repo_dir")" || repo_canon="$repo_dir"
     if [[ -z "${_scan_repo_listed[$repo_canon]+x}" ]]; then
       _scan_repo_listed["$repo_canon"]=1
@@ -121,19 +90,12 @@ discover_registrations_under() {
   if [[ "${WORKTREE_CLEANUP_SIMULATE_CONTROL_MISS:-0}" == "1" ]]; then
     return 0
   fi
-  local gd wt_dir common repo_dir wt_gitfile wt_dir_canon back_gd back_canon common_parent
+  local gd wt_dir common repo_dir wt_gitfile wt_dir_canon back_gd back_canon
   while IFS= read -r -d '' gd; do
     [[ -f "$gd" && ! -L "$gd" ]] || continue
     wt_dir="${gd%/gitdir}"
     common="${wt_dir%/worktrees/*}"
-    [[ -d "$common" && ! -L "$common" && -f "$common/HEAD" && -d "$common/objects" && -d "$common/refs" ]] || continue
-    if [[ "$common" != */.git ]]; then
-      common_parent="${common%/*}"
-      if [[ -n "$common_parent" && "$common_parent" != "$common" ]] &&
-        [[ "$(git -C "$common_parent" rev-parse --is-inside-work-tree 2>/dev/null)" == "true" ]]; then
-        continue
-      fi
-    fi
+    _common_dir_is_repo "$common" || continue
     wt_gitfile="$(<"$gd")"
     wt_gitfile="${wt_gitfile%$'\r'}"
     [[ -n "$wt_gitfile" ]] || continue
@@ -146,8 +108,7 @@ discover_registrations_under() {
     wt_dir_canon="$(canon_dir "$wt_dir")" || continue
     back_canon="$(canon_dir "$back_gd")" || continue
     [[ "$back_canon" == "$wt_dir_canon" ]] || continue
-    repo_dir="$common"
-    [[ "$common" == */.git ]] && repo_dir="${common%/.git}"
+    repo_dir="${common%/.git}"
     printf '%s\t%s\n' "$repo_dir" "$gd"
   done < <(find -P "$scan_dir" -maxdepth 6 \( -name node_modules -o -name .venv \) -prune -o -path '*/worktrees/*/gitdir' -type f -print0 2>/dev/null)
 }
@@ -167,10 +128,6 @@ verify_discovery_control() {
   found="$(discover_registrations_under "$ctrl")"
   rm -rf -- "$ctrl"
   [[ "$found" == *"/worktrees/planted/gitdir"* ]]
-}
-
-cleanup_removal_guard() {
-  worktree_removal_guard "$@"
 }
 
 cleanup_recheck_before_remove() {
@@ -219,22 +176,15 @@ cleanup_orphaned_branches() {
     [[ -n "${active_branches[$br]+x}" ]] && continue
     [[ -n "${open_prs[$br]+x}" ]] && continue
     worktree_branch_name_ok "$br" || continue
-    [[ "$ct" =~ ^[0-9]+$ ]] || continue
-    local br_age_ts="$ct" reflog_file="" reflog_line="" reflog_head="" reflog_ts=""
+    worktree_epoch_is_stale "$ct" "$now" "$stale_days" || continue
+    local br_age_ts="$ct" reflog_ts=""
     if [[ -n "$common_dir" ]]; then
-      reflog_file="$common_dir/logs/refs/heads/$br"
-      if [[ -f "$reflog_file" && -r "$reflog_file" && -s "$reflog_file" ]]; then
-        reflog_line="$(awk 'NF { last = $0 } END { print last }' "$reflog_file" 2>/dev/null || true)"
-        reflog_head="${reflog_line%%$'\t'*}"
-        if [[ "$reflog_head" =~ ([0-9]{9,})[[:space:]]+[+-][0-9]{4}$ ]]; then
-          reflog_ts="${BASH_REMATCH[1]}"
-        fi
-      fi
+      reflog_ts="$(worktree_reflog_epoch "$common_dir/logs/refs/heads/$br")" || reflog_ts=""
     fi
     if [[ "$reflog_ts" =~ ^[0-9]+$ ]] && ((reflog_ts > br_age_ts)); then
       br_age_ts="$reflog_ts"
     fi
-    if ((now >= br_age_ts && (now - br_age_ts) / 86400 >= stale_days)); then
+    if worktree_epoch_is_stale "$br_age_ts" "$now" "$stale_days"; then
       is_merged=false
       if [[ -n "$base_ref" ]] && git -C "$repo" merge-base --is-ancestor "$tip" "$base_ref" 2>/dev/null; then
         is_merged=true
@@ -271,18 +221,6 @@ cleanup_orphaned_branches() {
   done < <(git -C "$repo" for-each-ref --format='%(refname:lstrip=2)%09%(objectname)%09%(committerdate:unix)' refs/heads)
 }
 
-_gitfile_is_verified_husk() {
-  local gf="$1" dir="${1%/.git}" line="" target="" common=""
-  [[ -f "$gf" && ! -L "$gf" ]] || return 1
-  IFS= read -r line <"$gf" || return 1
-  [[ "$line" == "gitdir: "* ]] || return 1
-  target="${line#gitdir: }"
-  target="${target%$'\r'}"
-  [[ "$target" == /* || "$target" =~ ^[A-Za-z]:[/\\] ]] || target="$dir/$target"
-  common="${target%/worktrees/*}"
-  [[ ! -e "$target" && "$target" == */worktrees/* && -f "$common/HEAD" && -d "$common/objects" ]]
-}
-
 _dir_is_bare_repo() {
   local d="$1"
   [[ -f "$d/HEAD" && -d "$d/objects" && -d "$d/refs" ]] &&
@@ -294,12 +232,12 @@ _entry_holds_live_git() {
   [[ -d "$entry/.git" ]] && return 0
   _dir_is_bare_repo "$entry" && return 0
   if [[ -f "$entry/.git" && ! -L "$entry/.git" ]]; then
-    _gitfile_is_verified_husk "$entry/.git" || return 0
+    [[ "$(worktree_gitfile_state "$entry/.git")" == husk ]] || return 0
   fi
   while IFS= read -r -d '' marker; do
     if [[ "${marker##*/}" == ".git" ]]; then
       [[ -d "$marker" ]] && return 0
-      _gitfile_is_verified_husk "$marker" || return 0
+      [[ "$(worktree_gitfile_state "$marker")" == husk ]] || return 0
     elif [[ "${marker##*/}" == "HEAD" ]]; then
       parent="${marker%/HEAD}"
       _dir_is_bare_repo "$parent" && return 0
@@ -309,39 +247,79 @@ _entry_holds_live_git() {
 }
 
 _unregistered_entry_live_guard() {
-  local entry="$1" canon_e="$2" listing="" rc=0 m_rc=0 check_report="$in_use_report"
+  local entry="$1" canon_e="$2" kind="$3" name="" listing="" rc=0 check_report="$in_use_report"
+  local -a names=("$entry")
+  [[ "$canon_e" == "$entry" ]] || names+=("$canon_e")
   if $on_windows; then
     listing="$(holders_win_listing with_timeout 120)" && [[ -n "$listing" ]] || return 1
-    holders_win_names "$listing" "$entry" && return 1
-    if [[ "$canon_e" != "$entry" ]] && holders_win_names "$listing" "$canon_e"; then
-      return 1
-    fi
+    for name in "${names[@]}"; do
+      holders_win_names "$listing" "$name" && return 1
+    done
   fi
-  holders_proc_hold "$entry" "$proc_root" "$find_printf" || rc=$?
-  ((rc == 1)) || return 1
-  if [[ "$canon_e" != "$entry" ]]; then
+  for name in "${names[@]}"; do
     rc=0
-    holders_proc_hold "$canon_e" "$proc_root" "$find_printf" || rc=$?
+    holders_proc_hold "$name" "$proc_root" "$find_printf" || rc=$?
     ((rc == 1)) || return 1
-  fi
+  done
   if [[ -z "${WORKTREE_IN_USE_REPORT:-}" ]]; then
     check_report="$TMP_WORK/in-use-unreg.json"
     in_use_collect_report "$check_report" "$idle_minutes" "$caller_sid" "$proc_root" "$now" >/dev/null 2>&1 || return 1
   fi
   in_use_verify_report "$check_report" >/dev/null 2>&1 || return 1
-  in_use_match_source "$check_report" "$entry" >/dev/null 2>&1 || m_rc=$?
-  ((m_rc == 1)) || return 1
-  if [[ "$canon_e" != "$entry" ]]; then
-    m_rc=0
-    in_use_match_source "$check_report" "$canon_e" >/dev/null 2>&1 || m_rc=$?
-    ((m_rc == 1)) || return 1
+  for name in "${names[@]}"; do
+    rc=0
+    in_use_match_source "$check_report" "$name" >/dev/null 2>&1 || rc=$?
+    ((rc == 1)) || return 1
+  done
+  [[ ! -L "$entry" ]] || return 1
+  if [[ "$kind" == file ]]; then [[ -f "$entry" ]]; else [[ -d "$entry" ]]; fi
+}
+
+_archived_entry_unchanged() {
+  local entry="$1" canon_e="$2" kind="$3" pre_fp="$4"
+  _unregistered_entry_live_guard "$entry" "$canon_e" "$kind" || return 1
+  [[ "$kind" == file ]] || ! _entry_holds_live_git "$entry" || return 1
+  recovery_unregistered_valid || return 1
+  [[ "$(recovery_unregistered_fingerprint "$entry" "$kind" 2>/dev/null || true)" == "$pre_fp" ]]
+}
+
+_archive_and_remove_entry() {
+  local entry="$1" canon_e="$2" kind="$3" label="unregistered folder" touched="" pre_fp=""
+  if [[ "$kind" == file ]]; then
+    label="loose file"
+    touched="$(worktree_mtime_epoch "$entry")" || touched=""
+  else
+    touched="$(worktree_last_touch_epoch "$entry" 2>/dev/null)" || touched=""
   fi
-  return 0
+  if ! worktree_epoch_is_stale "$touched" "$now" "$stale_days"; then
+    printf '  kept %s %s (touched before removal)\n' "$label" "$entry"
+    return 0
+  fi
+  if ! pre_fp="$(recovery_unregistered_fingerprint "$entry" "$kind")" ||
+    ! recovery_write_unregistered "$entry" "$kind" "$unreg_recovery_dir" "$now" "$max_archive_mib" "$min_free_percent"; then
+    printf '  kept %s %s (%s)\n' "$label" "$entry" "${RECOVERY_REASON:-recovery-failed}"
+    return 0
+  fi
+  if ! _archived_entry_unchanged "$entry" "$canon_e" "$kind" "$pre_fp"; then
+    printf '  kept %s %s (changed after archive)\n' "$label" "$entry"
+    return 0
+  fi
+  if [[ "$kind" == file ]]; then
+    rm -f -- "$entry" && unreg_removed=$((unreg_removed + 1)) || failed=$((failed + 1))
+    return 0
+  fi
+  chmod -R u+w -- "$entry" 2>/dev/null || true
+  if [[ ! -L "$entry" ]] && rm -rf -- "$entry"; then
+    unreg_removed=$((unreg_removed + 1))
+    removed_paths+=("$canon_e")
+  else
+    failed=$((failed + 1))
+  fi
 }
 
 cleanup_unregistered_entries() {
   local r entry base_name iu_p iu_src canon_e holds_reg reg_p ft entries_list is_empty is_bare_husk should_rm ut
-  local home_canon="" repo_item="" root_unsafe=false unreg_recovery_dir="$state_dir/reaped/unregistered" pre_fp=""
+  local home_canon="" repo_item="" root_unsafe=false unreg_recovery_dir="$state_dir/reaped/unregistered"
   local -a unreg_candidates=()
   unreg_removed=0
   $clean_unregistered || return 0
@@ -405,29 +383,12 @@ cleanup_unregistered_entries() {
     done
     $holds_reg && continue
     if [[ -f "$entry" ]]; then
-      # portability-ok: GNU stat first, BSD fallback
-      ft="$(stat -c %Y -- "$entry" 2>/dev/null || stat -f %m -- "$entry" 2>/dev/null)" || ft=""
-      if [[ "$ft" =~ ^[0-9]+$ ]] && ((now >= ft && (now - ft) / 86400 >= stale_days)); then
+      ft="$(worktree_mtime_epoch "$entry")" || ft=""
+      if worktree_epoch_is_stale "$ft" "$now" "$stale_days"; then
         if $dry_run; then
           printf '  would delete loose file %s (with recovery archive)\n' "$entry"
-        elif _unregistered_entry_live_guard "$entry" "$canon_e" && [[ ! -L "$entry" && -f "$entry" ]]; then
-          # portability-ok: GNU stat first, BSD fallback
-          ft="$(stat -c %Y -- "$entry" 2>/dev/null || stat -f %m -- "$entry" 2>/dev/null)" || ft=""
-          if [[ ! "$ft" =~ ^[0-9]+$ ]] || ((now < ft || (now - ft) / 86400 < stale_days)); then
-            printf '  kept loose file %s (touched before removal)\n' "$entry"
-            continue
-          fi
-          if ! pre_fp="$(recovery_unregistered_fingerprint "$entry" file)" ||
-            ! recovery_write_unregistered "$entry" file "$unreg_recovery_dir" "$now" "$max_archive_mib" "$min_free_percent"; then
-            printf '  kept loose file %s (%s)\n' "$entry" "${RECOVERY_REASON:-recovery-failed}"
-            continue
-          fi
-          if ! _unregistered_entry_live_guard "$entry" "$canon_e" || [[ -L "$entry" || ! -f "$entry" ]] ||
-            ! recovery_unregistered_valid || [[ "$(recovery_unregistered_fingerprint "$entry" file 2>/dev/null || true)" != "$pre_fp" ]]; then
-            printf '  kept loose file %s (changed after archive)\n' "$entry"
-            continue
-          fi
-          rm -f -- "$entry" && unreg_removed=$((unreg_removed + 1)) || failed=$((failed + 1))
+        elif _unregistered_entry_live_guard "$entry" "$canon_e" file; then
+          _archive_and_remove_entry "$entry" "$canon_e" file
         else
           printf '  kept unregistered entry %s (live ownership check)\n' "$entry"
         fi
@@ -445,7 +406,7 @@ cleanup_unregistered_entries() {
     if [[ -z "$entries_list" ]]; then
       is_empty=true
     elif [[ "$entries_list" == ".git" && -f "$entry/.git" && ! -L "$entry/.git" ]] &&
-      _gitfile_is_verified_husk "$entry/.git"; then
+      [[ "$(worktree_gitfile_state "$entry/.git")" == husk ]]; then
       is_bare_husk=true
     fi
     should_rm=false
@@ -453,7 +414,7 @@ cleanup_unregistered_entries() {
       should_rm=true
     else
       ut="$(worktree_last_touch_epoch "$entry" 2>/dev/null)" || ut=""
-      if [[ "$ut" =~ ^[0-9]+$ ]] && ((now >= ut && (now - ut) / 86400 >= stale_days)); then
+      if worktree_epoch_is_stale "$ut" "$now" "$stale_days"; then
         should_rm=true
       fi
     fi
@@ -464,7 +425,7 @@ cleanup_unregistered_entries() {
         else
           printf '  would delete unregistered folder %s (with recovery archive)\n' "$entry"
         fi
-      elif _unregistered_entry_live_guard "$entry" "$canon_e" && [[ ! -L "$entry" && -d "$entry" ]]; then
+      elif _unregistered_entry_live_guard "$entry" "$canon_e" dir; then
         if _entry_holds_live_git "$entry"; then
           printf '  kept live git tree %s\n' "$entry"
           continue
@@ -480,36 +441,14 @@ cleanup_unregistered_entries() {
         elif $is_bare_husk; then
           chmod u+w -- "$entry" 2>/dev/null || true
           if [[ ! -L "$entry" && "$(ls -A -- "$entry" 2>/dev/null || true)" == ".git" ]] &&
-            _gitfile_is_verified_husk "$entry/.git" && rm -f -- "$entry/.git" && rmdir -- "$entry" 2>/dev/null; then
+            [[ "$(worktree_gitfile_state "$entry/.git")" == husk ]] && rm -f -- "$entry/.git" && rmdir -- "$entry" 2>/dev/null; then
             unreg_removed=$((unreg_removed + 1))
             removed_paths+=("$canon_e")
           else
             printf '  kept unregistered folder %s (husk changed before removal)\n' "$entry"
           fi
         else
-          ut="$(worktree_last_touch_epoch "$entry" 2>/dev/null)" || ut=""
-          if [[ ! "$ut" =~ ^[0-9]+$ ]] || ((now < ut || (now - ut) / 86400 < stale_days)); then
-            printf '  kept unregistered folder %s (touched before removal)\n' "$entry"
-            continue
-          fi
-          if ! pre_fp="$(recovery_unregistered_fingerprint "$entry" dir)" ||
-            ! recovery_write_unregistered "$entry" dir "$unreg_recovery_dir" "$now" "$max_archive_mib" "$min_free_percent"; then
-            printf '  kept unregistered folder %s (%s)\n' "$entry" "${RECOVERY_REASON:-recovery-failed}"
-            continue
-          fi
-          if ! _unregistered_entry_live_guard "$entry" "$canon_e" || [[ -L "$entry" || ! -d "$entry" ]] ||
-            _entry_holds_live_git "$entry" || ! recovery_unregistered_valid ||
-            [[ "$(recovery_unregistered_fingerprint "$entry" dir 2>/dev/null || true)" != "$pre_fp" ]]; then
-            printf '  kept unregistered folder %s (changed after archive)\n' "$entry"
-            continue
-          fi
-          chmod -R u+w -- "$entry" 2>/dev/null || true
-          if [[ ! -L "$entry" ]] && rm -rf -- "$entry"; then
-            unreg_removed=$((unreg_removed + 1))
-            removed_paths+=("$canon_e")
-          else
-            failed=$((failed + 1))
-          fi
+          _archive_and_remove_entry "$entry" "$canon_e" dir
         fi
       else
         printf '  kept unregistered entry %s (live ownership check)\n' "$entry"
@@ -582,59 +521,9 @@ cleanup_detect_wsl_status() {
 }
 
 summary_from_manifest() {
-  python3 -I - "$manifest_file" "$run_file" "$deleted_branches_log" "$unreg_removed" "$surviving_missing_records" "$control_ok" "$wsl_status" "$dry_run" <<'PY'
-import json
-import sys
-
-mpath, rpath, bpath, unreg_s, surv_s, ctrl_s, wsl_status, dry_s = sys.argv[1:9]
-manifest = {}
-with open(mpath, "r", encoding="utf-8") as fh:
-    for ln in fh:
-        ln = ln.strip()
-        if not ln:
-            continue
-        obj = json.loads(ln)
-        manifest[obj["path"]] = obj
-
-outcomes = {}
-with open(rpath, "r", encoding="utf-8") as fh:
-    for ln in fh:
-        ln = ln.strip()
-        if not ln:
-            continue
-        obj = json.loads(ln)
-        if obj.get("type") == "worktree":
-            outcomes[obj["path"]] = obj
-
-branches = []
-with open(bpath, "r", encoding="utf-8") as fh:
-    for ln in fh:
-        ln = ln.strip()
-        if ln:
-            parts = ln.split("\t")
-            if len(parts) >= 3:
-                branches.append({"repo": parts[0], "branch": parts[1], "head": parts[2]})
-
-removed = [p for p, o in outcomes.items() if o.get("outcome") == "removed"]
-would = [p for p, o in outcomes.items() if o.get("outcome") == "would-remove"]
-kept = [p for p, o in outcomes.items() if o.get("outcome") == "kept"]
-pruned = [p for p, o in outcomes.items() if o.get("outcome") in ("pruned", "would-prune")]
-failed = [p for p, o in outcomes.items() if o.get("outcome") in ("remove-failed", "husk", "prune-failed")]
-
-active_set = would if dry_s == "true" else removed
-uncomm_total = sum(int((manifest.get(p) or {}).get("uncommitted") or 0) for p in active_set)
-unpushed_total = sum(int((manifest.get(p) or {}).get("unpushed") or 0) for p in active_set)
-
-print(f"manifest: {len(manifest)} worktree(s) logged at {mpath}")
-if dry_s == "true":
-    print(f"summary: would remove {len(would)} worktree(s) ({uncomm_total} uncommitted, {unpushed_total} unpushed), kept {len(kept)}, pruned {len(pruned)}, branches {len(branches)}")
-else:
-    print(f"summary: removed {len(removed)} worktree(s) ({uncomm_total} uncommitted, {unpushed_total} unpushed), kept {len(kept)}, pruned {len(pruned)}, unregistered removed {unreg_s}, branches deleted {len(branches)}, failed {len(failed)}")
-print(f"plugin-records: {surv_s} surviving missing-path project record(s)")
-print(f"discovery-control: {'ok' if ctrl_s == 'true' else 'FAILED'}")
-if wsl_status:
-    print(f"wsl: {wsl_status}")
-for b in branches:
-    print(f"branch-log: {b['repo']} {b['branch']} {b['head']}")
-PY
+  python3 -I "$(dirname "${BASH_SOURCE[0]}")/worktree_cleanup_summary.py" "$manifest_file" "$run_file" "$deleted_branches_log" \
+    "$unreg_removed" "$surviving_missing_records" "$control_ok" "$wsl_status" "$dry_run" || {
+    printf 'error: worktree_cleanup_summary.py failed, so the summary is missing or partial\n' >&2
+    failed=$((failed + 1))
+  }
 }

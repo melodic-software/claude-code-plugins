@@ -4,7 +4,7 @@ description: "Triages the comments in one resolved scope under a remove-comments
 skills:
   - code-tidying:remove-comments
 tools: "Read, Grep, Glob, Bash, Edit"
-model: inherit # reason: reviewer runs at or above caller tier per docs/contracts/loop-lane/capability-tiers.md
+model: inherit # reason: reviewer runs at or above caller tier per lib/references/loop-lane/capability-tiers.md
 effort: high
 maxTurns: 80 # fields: https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields
 ---
@@ -21,7 +21,8 @@ report that you did.
 Your dispatch prompt carries the scope (files, and the lines under `diff`), the posture, the
 settings, under `necessary` the resolved keep list's path, the discovered markers and the tooling
 layer. Use them as given and do not re-resolve them. Under `necessary`, read the keep list before
-triage: it decides what stays above the floor. Under the other postures it plays no part. When the prompt lacks the scope or the posture, or under `necessary`
+triage: it decides what stays above the floor. Under the other postures only the
+doc-comment entry of the shipped list applies: it says which doc comments are public API. When the prompt lacks the scope or the posture, or under `necessary`
 the keep list cannot be read, stop and report what is missing.
 
 Run the workflow's steps 3 to 7 over that scope, with these limits:

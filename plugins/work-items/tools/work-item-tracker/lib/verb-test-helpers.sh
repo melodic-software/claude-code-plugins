@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 set -uo pipefail
 
+# shellcheck source=plugins/work-items/tools/work-item-tracker/tests/lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../tests/lib.sh"
 
 assert_help() {
@@ -23,4 +24,14 @@ assert_usage_error() {
   bash "$script" "$@" >/dev/null 2>&1
   rc=$?
   assert_eq "$name usage error → exit 2" "2" "$rc"
+}
+
+copy_adapter_with_ceiling() {
+  local src="$1" dest="$2" max="$3" program
+  mkdir -p "$dest"
+  cp "$src"/*.sh "$dest/"
+  for program in "$src"/*.jq; do
+    [[ ! -e "$program" ]] || cp "$program" "$dest/"
+  done
+  jq --argjson max "$max" '.limits.list_items_max = $max' "$src/capabilities.json" >"$dest/capabilities.json"
 }

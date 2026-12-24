@@ -41,7 +41,7 @@
           "latest": "npm:firecrawl-cli"
         }
       },
-      "degrade": "Without the firecrawl binary, /firecrawl:firecrawl cannot scrape, search or crawl; /firecrawl:setup installs it on request.",
+      "degrade": "Without the firecrawl binary, /firecrawl:firecrawl cannot scrape, search or crawl; run `npm install -g firecrawl-cli`, then /firecrawl:setup to check it.",
       "install": {
         "docs": "https://docs.firecrawl.dev/sdks/cli",
         "npm": "npm install -g firecrawl-cli"

@@ -69,7 +69,7 @@ answered from this document:
 | Which verification layers exist and which block, per class | [security-review](guardrails/security-review.md) |
 | Which roles verify a class, how they must differ, and the shipped checker floors | [verification-topology](guardrails/verification-topology.md) |
 | Which signals may enter the queue autonomously, and under what caps | [admission-policy](guardrails/admission-policy.md) |
-| Per-invocation merge widening (`autopilot` + `--merge c3-this-run`) | The `source-control` plugin's config-resolution reference, § typed pair exception |
+| Per-invocation merge widening (`autopilot` + `--merge c3-this-run`) | The `source-control` plugin's `reference/config-resolution-policy.md`, § typed pair exception |
 
 ## Per-invocation merge widening
 
@@ -84,7 +84,7 @@ This exception is not a matrix promotion and is never persisted. The next invoca
 the pair reverts to the tracked `babysit_loop_merge` resolution. No config layer supplies either
 token; both must appear on the invocation line. The full contract (baseline adoption requirement,
 mutual exclusivity with safer `--merge` values, and the C5 hold) lives in the `source-control`
-plugin's config-resolution reference, at `reference/config-resolution.md` inside that plugin.
+plugin's config-resolution reference, at `reference/config-resolution-policy.md` inside that plugin.
 
 ## Permission posture
 

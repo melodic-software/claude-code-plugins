@@ -1,6 +1,4 @@
-"""Contract tests for tidy_work.py's open-chain rule: a handoff chain whose newest handoff
-file is not closed keeps every file, whatever its age or PR state."""
-
+# test-scope: plugins/session-flow/scripts/tidy_work*.py plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/convention_home.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/transcript_values.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/claude_projects.py plugins/session-flow/scripts/dialect.py
 from __future__ import annotations
 
 from pathlib import Path
@@ -32,7 +30,6 @@ HOP3_3 = "20260103T100000Z-handoff-three.md"
 
 
 def chain2(path: Path, chain: list[str], next_lines: str) -> None:
-    """A shape-2 handoff file whose `chain:` lists the chain oldest first."""
     previous = f"previous_handoff: {chain[-2]}\n" if len(chain) > 1 else ""
     entries = "".join(f"  - {name}\n" for name in chain)
     write(
@@ -45,8 +42,6 @@ def chain2(path: Path, chain: list[str], next_lines: str) -> None:
 
 
 def two_chain(env, nexts: tuple[str, str]) -> list[Path]:
-    """A two-hop shape-2 chain, 400 days old, one `next` per hop; the root has a
-    sidecar."""
     _, _, repo = env
     handoffs = repo / ".work" / "handoffs"
     chain2(handoffs / ROOT2, [ROOT2], nexts[0])
@@ -60,7 +55,6 @@ def two_chain(env, nexts: tuple[str, str]) -> list[Path]:
 
 
 def open_three_chain(env, nexts: tuple[str, str]) -> list[Path]:
-    """The shape-3 chain of `three_chain`, 400 days old, with a Resume prompt per hop."""
     archive = three_chain(env, newest_days=400)
     handoffs = archive.parent.parent
     for name, next_lines in zip((ROOT3, HOP3_2), nexts, strict=True):

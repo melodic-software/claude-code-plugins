@@ -164,7 +164,7 @@ recommendations is that question: present it in one reply and write nothing.
    line (written with the bound home) to `.gitignore` if not already covered. But never edit
    their `.gitignore` yourself.
 6. **Clean retired conventions.** For each active `check` step 2 finding, run the gated `apply`
-   step of the [retired-conventions contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/retired-conventions/README.md#the-two-fixed-setup-lines).
+   step of the [retired-conventions contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/retired-conventions.md#the-two-fixed-setup-lines).
 
 Re-running `apply` after everything passes changes nothing and reports "already configured".
 

@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Exit codes:
-#   0  pass complete (including "no records recorded here")
-#   1  at least one record for this directory survived the pass
-#   2  usage error, or --worktree-path is unresolvable or a main working tree
-#   3  prerequisite missing (claude CLI, jq), or an enumeration failed — the
-#      caller reports the reap as unavailable and proceeds with the removal.
-#      This covers BOTH enumerations. A failed POST-reap enumeration means the
-#      pass is UNVERIFIED: some records may well have been removed, but nothing
-#      confirmed it, and an unverified pass must never read as a clean one.
 
 set -uo pipefail
 
@@ -15,7 +6,6 @@ PROG=${0##*/}
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# hook::git_untrusted: the worktree-remove-gate hook runs this script in a repository it did not create.
 # shellcheck source=../hooks/hook-git.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../hooks/hook-git.sh" || exit 2
 
@@ -86,13 +76,14 @@ case "$(uname -s 2>/dev/null)" in
 esac
 
 norm_path() {
-  local p="$1"
-  p="$(printf '%s' "$p" | tr -d '\r' | tr "\134" '/' | tr -s '/')"
+  local p="${1//$'\r'/}"
+  p="${p//\\//}"
+  while [[ "$p" == *//* ]]; do p="${p//\/\///}"; done
   while [[ "$p" == */ && ${#p} -gt 1 ]]; do p="${p%/}"; done
   if [[ "$windows_shell" == "true" ]]; then
     p="$(printf '%s' "$p" | tr '[:upper:]' '[:lower:]')"
   fi
-  printf '%s' "$p"
+  NORM_PATH="$p"
 }
 
 resolve_dir() {
@@ -126,7 +117,8 @@ cd "$arg_native" 2>/dev/null || {
   exit 2
 }
 here_native="$(native_pwd)"
-here_key="$(norm_path "$here_native")"
+norm_path "$here_native"
+here_key="$NORM_PATH"
 
 have claude || {
   printf 'warn: claude CLI not on PATH — project-scope install records for this directory cannot be reaped.\n'
@@ -157,7 +149,8 @@ collect_matches() {
   printf '%s\n' "$rows" | while IFS=$'\t' read -r id path scope; do
     [[ -n "$id" ]] || continue
     [[ -n "$path" ]] || continue
-    [[ "$(norm_path "$path")" == "$here_key" ]] || continue
+    norm_path "$path"
+    [[ "$NORM_PATH" == "$here_key" ]] || continue
     printf '%s\t%s\n' "$id" "$scope"
   done | sort -u
 }

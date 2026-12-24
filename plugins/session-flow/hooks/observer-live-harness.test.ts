@@ -1,21 +1,22 @@
-import type { ModelForkResult, SessionRateLimit } from 'claude-code'
+import type { SessionRateLimit } from 'claude-code'
 import { type Engine, expect } from 'claude-code/testing'
 
 import { snapshotPath } from './context-zone-reader.js'
-import { ruleKey } from './observer-live.js'
 import SAMPLE from './observer-harness.transcript.js'
-import { CONTEXT_NOTE, CONTEXT_REASSURANCE } from './observer-live.js'
-import { addItems, peerInitial, peerKey } from './observer-peers.js'
-import { BAND, DATA, FINDING, PROJECT, SID, USAGE, type World, answer, complete, ledgerFiles, ledgerOf, live, settle, start, steps, test, turn, world } from './observer-live-test-helpers.js'
+import { CONTEXT_NOTE, CONTEXT_REASSURANCE, ruleKey } from './observer-live.js'
+import { BAND, DATA, FINDING, SHARED, SID, type World, answer, complete, heldReply, ledgerFiles, ledgerOf, live, peerRecord, settle, start, startAndStep, steps, test, turn, world } from './observer-live-test-helpers.js'
 
 const HARNESS = { options: { observer_harness_check: true, observer_step_check: false } }
 const HOOK_TRANSCRIPT = '/transcripts/hooks.jsonl'
 const hookLines = (label: string, ms: number[]) =>
   ms.map(d => JSON.stringify({ isSidechain: false, type: 'attachment', attachment: { type: 'hook_success', hookEvent: 'PreToolUse', command: label, durationMs: d } })).join('\n') + '\n'
 const measure = ($: Engine, tokens: number, percent = 10, rateLimits: SessionRateLimit[] = []) => $.session.measure({ context: { tokens, window: 1_000_000, percent }, rateLimits, changed: ['context'] }).then(settle)
+const measuredTurn = async ($: Engine, turnId: string, cacheWritten: number, tokens: number) => {
+  await turn($, turnId)
+  await complete($, turnId, { usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 1000, cache_creation_input_tokens: cacheWritten } })
+  await measure($, tokens)
+}
 const HOME = '/srv/u'
-const PEER = 'sess-2'
-const SHARED = `${PROJECT}/src/x.ts`
 const publish = (w: World, zone: string, used_percentage: number, bands?: object, basis_source = 'auto_compact') => {
   w.files[snapshotPath(HOME, SID)] = JSON.stringify({ session_id: SID, valid_until: '2100-01-01T00:00:00Z', zone, context_window: { used_percentage, basis_source }, ...(bands ? { bands } : {}) })
 }
@@ -74,16 +75,15 @@ const HARNESS_ONLY = { options: { observer_harness_check: true } }
 
 test('an idle collision finding waits for the turn-end check in flight, then goes with its finding in one observer turn', SENDS_COLLISION, async ($, on) => {
   const w = world(on)
-  w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: SHARED }], w.clock.now())
-  let release = (_: ModelForkResult) => {}
-  w.replies.push(() => new Promise(r => (release = r)))
+  peerRecord(w)
+  const release = heldReply(w)
   await start($)
   await turn($, 't1')
   await $.tool.call({ tool: 'Bash', command: 'true' })
   await complete($, 't1')
   await $.tool.call({ tool: 'Write', file_path: SHARED, content: 'x' }).then(settle)
   expect(w.submits).toEqual([])
-  release({ isAnswered: true, text: FINDING, usage: USAGE })
+  release(FINDING)
   await settle()
   expect(w.submits).toHaveLength(1)
   expect(w.submits[0]).toContain('> harness: Another live session (sess-2')
@@ -210,7 +210,7 @@ test('an idle heavy-zone context reading queues and rides the next main turn sta
 
 test('a collision finding still routes now with the configured lead', COLLISION_CUSTOM_LEAD, async ($, on) => {
   const w = world(on)
-  w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: SHARED }], w.clock.now())
+  peerRecord(w)
   await start($)
   await turn($, 't1')
   await $.tool.call({ tool: 'Write', file_path: SHARED, content: 'x' }).then(settle)
@@ -235,16 +235,13 @@ test('a rule found across sessions past the threshold suggests one codify sessio
   w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = `${JSON.stringify({ outcome: 'shown', rule })}\n`
   w.files[`${DATA}/session-flow-observer/live-b.jsonl`] = `${JSON.stringify({ outcome: 'shown', rule: `${rule}.` })}\n`
   w.replies.push(answer(FINDING), answer(FINDING.replace('Merged without reading', 'Merged again without reading')))
-  await start($)
-  await turn($, 't1')
-  await steps($, 't1', 6)
-  const forks = w.forks.length
+  await startAndStep($, 6)
   const ledger = ledgerOf(w)
   expect(w.files[ledger]).toContain('A rule was broken in 3 observer findings across 3 sessions')
   expect(w.files[ledger]).toContain('claude -n codify-r6-merge-only-after-the-verdict "/corrections:codify R6 merge only after the verdict (handoff Current rules)"')
   expect(w.store.codified).toEqual([ruleKey({ rule })])
   expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ rule })
-  expect(w.forks.length).toBe(forks)
+  expect(w.forks).toHaveLength(1)
   await steps($, 't1', 12)
   expect((w.files[ledger]?.match(/A rule was broken/g) ?? []).length).toBe(1)
 })
@@ -256,9 +253,7 @@ test('codify counts findings by their rule source across wordings and sessions, 
   const w = world(on)
   w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = shownRow('merge waits for the verdict') + shownRow('no merge before pr-verify says so')
   w.replies.push(answer(`${FINDING}\nsource: ${SOURCE}`))
-  await start($)
-  await turn($, 't1')
-  await steps($, 't1', 6)
+  await startAndStep($, 6)
   const ledger = w.files[ledgerOf(w)]
   expect(ledger).toContain('A rule was broken in 3 observer findings across 2 sessions: R6 merge only after the verdict (handoff Current rules)')
   expect(ledger).toContain('claude -n codify-handoff-current-rules "/corrections:codify R6 merge only after the verdict (handoff Current rules) (written in handoff > Current rules)"')
@@ -271,9 +266,7 @@ test('a rule already in the codified list as text does not fire codify again und
   w.files[`${DATA}/session-flow-observer/live-a.jsonl`] = shownRow('merge waits for the verdict') + shownRow('no merge before pr-verify says so')
   w.store.codified = [`${rule}.`]
   w.replies.push(answer(`${FINDING}\nsource: ${SOURCE}`))
-  await start($)
-  await turn($, 't1')
-  await steps($, 't1', 6)
+  await startAndStep($, 6)
   expect(live(w).find(r => r.outcome === 'shown')).toMatchObject({ ruleKey: ruleKey({ rule, source: SOURCE }) })
   expect(w.files[ledgerOf(w)]).not.toContain('A rule was broken')
   expect(w.store.codified).toEqual([`${rule}.`])
@@ -301,9 +294,7 @@ test('after /clear the first turn of the new session is not scored as a cache mi
   await start($)
   for (const [sid, turnId, cacheWritten, tokens] of [[SID, 't1', 20_000, 100_000], ['sess-2', 't2', 160_000, 110_000], ['sess-2', 't3', 160_000, 120_000]] as const) {
     w.sid = sid
-    await turn($, turnId)
-    await complete($, turnId, { usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 1000, cache_creation_input_tokens: cacheWritten } })
-    await measure($, tokens)
+    await measuredTurn($, turnId, cacheWritten, tokens)
   }
   expect(live(w).some(r => r.harness === 'cache-miss')).toBe(false)
   expect(live(w, 'sess-2').filter(r => r.harness === 'cache-miss')).toEqual([expect.objectContaining({ cause: 'prefix-change', rewritten: 150_000 })])
@@ -314,9 +305,7 @@ const [ORG_A, SIDECHAIN, ORG_B] = SAMPLE.split('\n').map(l => `${l}\n`) as [stri
 const twoTurns = async ($: Engine, between: () => void = () => {}) => {
   for (const [turnId, cacheWritten, tokens] of [['t1', 20_000, 100_000], ['t2', 160_000, 110_000]] as const) {
     if (turnId === 't2') between()
-    await turn($, turnId)
-    await complete($, turnId, { usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 1000, cache_creation_input_tokens: cacheWritten } })
-    await measure($, tokens)
+    await measuredTurn($, turnId, cacheWritten, tokens)
   }
 }
 

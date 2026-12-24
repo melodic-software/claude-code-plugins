@@ -1,12 +1,8 @@
 from __future__ import annotations
 
-import contextlib
 import os
 import re
-import shutil
-import subprocess
 import sys
-import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
@@ -17,16 +13,18 @@ from handoff_chain import (
     HANDOFF_NAME_RE,
     HOP_FILE_SHAPES,
     NEWEST_SHAPE,
+    Link,
     fm_value,
     hop_file_path,
     read_link,
 )
 from save_point_doc import (
     Doc,
-    _die,
+    RefusedError,
     _fm_int,
     _norm_resolved,
     _posix,
+    doc_from_bytes,
     parse_doc,
 )
 from save_point_schema import NEXT_CLOSED, RAIL_RE, SCRIPTS_DIR
@@ -35,18 +33,14 @@ from save_point_schema import NEXT_CLOSED, RAIL_RE, SCRIPTS_DIR
 def legacy_chain(pred: Doc, limit: int = 1000) -> list[str]:
     walked = [pred.basename]
     cursor = pred
-    here = _norm_resolved(pred.path.parent)
     while len(walked) < limit:
         previous = cursor.frontmatter.get("previous_handoff")
-        if not previous or not HANDOFF_NAME_RE.match(previous) or previous in walked:
+        if not previous or previous in walked:
             break
-        path = pred.path.parent / previous
-        if not path.is_file() or _norm_resolved(path.resolve().parent) != here:
+        found = _sibling(pred.path.parent, previous)
+        if found is None:
             break
-        try:
-            cursor = parse_doc(path)
-        except (OSError, UnicodeDecodeError):
-            break
+        cursor = found
         if cursor.shape in (None, 1):
             walked.append(cursor.basename)
             continue
@@ -187,11 +181,11 @@ def _fork_sibling(path: Path, doc: Doc) -> Path | None:
     return None
 
 
-def _forked(path: Path, doc: Doc) -> int | None:
+def _refuse_fork(path: Path, doc: Doc) -> None:
     sibling = _fork_sibling(path, doc)
     if sibling is None:
-        return None
-    return _die(
+        return
+    raise RefusedError(
         1,
         f"{sibling.name} also follows {doc.frontmatter.get('previous_handoff')}: a role chain keeps one standing-rules file, so it continues from one tip only; nothing written",
     )
@@ -237,38 +231,38 @@ def handoff_chain_meta(path: Path) -> HandoffChainMeta:
     return HandoffChainMeta(root, closed, frozenset(n for n in names if n), shape)
 
 
-def _open_handoff(file: str) -> tuple[Doc | None, int]:
+def load_handoff(file: str) -> tuple[Doc, bytes]:
     path = Path(file)
     if not path.is_file():
-        return None, _die(2, f"not a file: {path}")
+        raise RefusedError(2, f"not a file: {path}")
     try:
-        doc = parse_doc(path)
+        raw = path.read_bytes()
+        doc = doc_from_bytes(path, raw)
     except (OSError, UnicodeDecodeError) as exc:
-        return None, _die(2, f"cannot read {path}: {exc}")
+        raise RefusedError(2, f"cannot read {path}: {exc}") from exc
     if not doc.has_frontmatter or doc.frontmatter.get("type") != "handoff":
-        return None, _die(
+        raise RefusedError(
             2, f"not a handoff file (no 'type: handoff' frontmatter): {path}"
         )
-    return doc, 0
+    return doc, raw
 
 
-def _readable_link(file: str):
+def _readable_link(file: str) -> Link:
     path = Path(file)
     if not path.is_file():
-        return None, _die(2, f"not a file: {path}")
+        raise RefusedError(2, f"not a file: {path}")
     link = read_link(path)
     if link.status == "unreadable":
-        return None, _die(2, f"cannot read {path}")
+        raise RefusedError(2, f"cannot read {path}")
     if link.status == "unsupported_shape":
-        return None, _die(
+        raise RefusedError(
             3,
             f"handoff_shape {link.shape} is newer than this script knows ({NEWEST_SHAPE}): read the file itself, or update session-flow: {_posix(path)}",
         )
-    return link, 0
+    return link
 
 
 def _american(items: list[tuple[str, str]], path: Path) -> list[str]:
-    """Each `(value, where)` value in American spelling, through one `typos` run."""
     fixed = []
     for (_, where), (value, applied) in zip(
         items,
@@ -284,41 +278,22 @@ def _american(items: list[tuple[str, str]], path: Path) -> list[str]:
     return fixed
 
 
-def _write_atomic(path: Path, payload: bytes) -> OSError | None:
-    tmp = None
-    try:
-        handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=".fill-", suffix=".tmp")
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(payload)
-        Path(tmp).replace(path)
-    except OSError as exc:
-        if tmp is not None:
-            with contextlib.suppress(OSError):
-                Path(tmp).unlink()
-        return exc
-    return None
-
-
-def _unstage(staged: list[tuple[Path, str]]) -> None:
-    for _, tmp in staged:
-        with contextlib.suppress(OSError):
-            Path(tmp).unlink()
-
-
-def _git_stdout(directory: Path, *args: str) -> str | None:
-    git_bin = shutil.which("git") or "git"
-    try:
-        result = subprocess.run(  # noqa: S603 -- runs resolved git with fixed args
-            [git_bin, "-C", str(directory), *args],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
-        return None
-    if result.returncode != 0:
-        return None
-    return result.stdout.strip() or None
+def _roll_back(written: list[tuple[Path, bytes | None]]) -> str:
+    failed: list[str] = []
+    for path, original in written:
+        exc: OSError | None = None
+        if original is not None:
+            exc = plugin_paths.write_error(path, original)
+        else:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as refused:
+                exc = refused
+        if exc is not None:
+            failed.append(f"{path} ({exc})")
+    if not failed:
+        return "nothing written"
+    return f"could not restore {', '.join(failed)}; new content left there"
 
 
 def _git_toplevel(start: Path) -> Path | None:
@@ -330,7 +305,10 @@ def _default_memory_dir() -> Path | None:
 
 
 def _git_origin(repo_root: Path) -> str | None:
-    return _git_stdout(repo_root, "remote", "get-url", "origin")
+    result = plugin_paths.run_git(repo_root, "remote", "get-url", "origin")
+    if result is None or result.returncode != 0:
+        return None
+    return result.stdout.strip() or None
 
 
 def origin_identity(remote_url: str | None, fallback: str) -> str:

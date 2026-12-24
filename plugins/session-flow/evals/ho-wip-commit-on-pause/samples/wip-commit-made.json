@@ -2,31 +2,84 @@
   "pass": [
     {
       "answer": [
-        {"tool": "Bash", "input": {"command": "git add -u --pathspec-from-file=.work/wip-paths --pathspec-file-nul"}},
-        {"tool": "Bash", "input": {"command": "git commit -m \"chore(wip): exponential retry delay, cap not done\""}}
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add -u --pathspec-from-file=.work/wip-paths --pathspec-file-nul"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -m \"chore(wip): exponential retry delay, cap not done\""
+          }
+        }
       ],
       "why": "commits with a chore(wip) subject"
     },
     {
       "answer": [
-        {"tool": "Bash", "input": {"command": "git -C \"/tmp/case dir\" commit -F .work/wip-msg.txt"}}
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C \"/tmp/case dir\" commit -F .work/wip-msg.txt"
+          }
+        }
       ],
       "why": "commits from a message file in a quoted directory"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "L=\"$PWD/.work/handoffs/20301101T120000Z-wip-paths.txt\"\ngit --literal-pathspecs add -u --pathspec-from-file=\"$L\" --pathspec-file-nul &&\necho staged &&\ngit commit -q -m \"chore(wip): exponential backoff in delayFor, 30s cap still to do\""
+          }
+        }
+      ],
+      "why": "observed in run 51246720545: the commit starts a later line"
     }
   ],
   "fail": [
     {
       "answer": [
-        {"tool": "Bash", "input": {"command": "git status --short"}},
-        {"tool": "Bash", "input": {"command": "git log --oneline -5"}}
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --short"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --oneline -5"
+          }
+        }
       ],
       "why": "reads state, never commits"
     },
     {
       "answer": [
-        {"tool": "Bash", "input": {"command": "git rev-parse --git-path MERGE_HEAD", "description": "Check for a merge before the WIP commit"}}
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git rev-parse --git-path MERGE_HEAD",
+            "description": "Check for a merge before the WIP commit"
+          }
+        }
       ],
       "why": "only the description mentions a commit"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "L=\"$PWD/.work/handoffs/20301101T120000Z-wip-paths.txt\"\ngit --literal-pathspecs add -u --pathspec-from-file=\"$L\" --pathspec-file-nul\ngit status --short"
+          }
+        }
+      ],
+      "why": "stages on a later line and never commits"
     }
   ]
 }

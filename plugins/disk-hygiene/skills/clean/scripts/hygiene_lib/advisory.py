@@ -1,5 +1,3 @@
-"""OS auto-clean advisories, temp-zone measurement, and large-scan gating."""
-
 from __future__ import annotations
 
 import contextlib
@@ -46,7 +44,6 @@ def windows_storage_sense_state() -> dict[str, Any]:
 
 
 def measure_temp_zone(temp_root: Path) -> dict[str, Any]:
-    """Sum regular-file logical sizes under the OS temp directory, read-only."""
     total = 0
     entries = 0
     complete = True
@@ -146,7 +143,6 @@ def storage_sense_size_recommendation(
 def os_autoclean_advisory(
     target: Path, policy: dict[str, Any] | None = None
 ) -> dict[str, Any] | None:
-    """Report-only: name the OS auto-clean mechanism that should own this zone."""
     try:
         temp_root = Path(tempfile.gettempdir()).resolve()
     except OSError:
@@ -204,7 +200,6 @@ def os_autoclean_advisory(
 
 
 def large_scan_reasons(target: Path) -> list[str]:
-    """Name deterministically why a target is a known-large scan root."""
     reasons: list[str] = []
     home = engine.user_home()
     if home is not None:
@@ -228,7 +223,6 @@ def top_level_entry_count(target: Path) -> tuple[int | None, str | None]:
 
 
 def directory_has_child(directory: Path) -> bool:
-    """Whether a directory holds at least one entry; fails closed on read errors."""
     try:
         with os.scandir(directory) as iterator:
             return next(iter(iterator), None) is not None

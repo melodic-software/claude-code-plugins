@@ -63,7 +63,6 @@ export const TITLE_MAX = 80;
 const HEAD_TITLE = /<title>[^<]*<\/title>/gi;
 
 export class ViewBuildError extends Error {
-  /** @param {string[]} failures */
   constructor(failures) {
     super(`view-builder: page fails its profile: ${failures.join(", ")}`);
     this.failures = failures;
@@ -73,16 +72,10 @@ export class ViewBuildError extends Error {
 const lf = (text) => String(text).replace(/\r\n?/g, "\n");
 const sha256 = (text) => createHash("sha256").update(text, "utf8").digest("base64");
 
-/** The shipped runtime, line endings normalized as the HTML parser will see them. */
 export function loadRuntime() {
   return lf(readFileSync(new URL("./view-runtime.js", import.meta.url), "utf8"));
 }
 
-/**
- * @param {string} runtime
- * @param {string | null} style the body of the page's one style element
- * @param {string | null} [connect] the session-bridge origin a Claude-interactive page reaches
- */
 export function contentSecurityPolicy(runtime, style, connect = null) {
   const styleSrc = style === null ? "'none'" : `'sha256-${sha256(style)}'`;
   return [
@@ -102,12 +95,6 @@ const bridgeOriginOk = (origin) => {
   return m !== null && Number(m[1]) <= 65535;
 };
 
-/**
- * @param {{ profile: "report" | "interactive", template: string, data?: unknown, runtime?: string, connect?: string | null, title?: string | null }} input
- *   connect: the session-bridge origin (http://127.0.0.1:<port>) that makes the page Claude-interactive
- *   title: the page title, replacing the template's <title> text; null or blank keeps the template's
- * @returns {string} the validated page
- */
 export function buildView({ profile, template, data = {}, runtime, connect = null, title = null }) {
   if (connect !== null && (profile !== "interactive" || !bridgeOriginOk(connect))) {
     throw new ViewBuildError(["connect"]);
@@ -124,10 +111,6 @@ export function buildView({ profile, template, data = {}, runtime, connect = nul
   throw new ViewBuildError([`profile:${profile}`]);
 }
 
-/**
- * One line of plain text: format characters (bidi overrides, zero-width marks) dropped,
- * whitespace and control-character runs made one space, cut to TITLE_MAX.
- */
 function plainTitle(title) {
   const chars = [...title.replace(/\p{Cf}/gu, "").replace(/[\s\p{Cc}]+/gu, " ").trim()];
   return chars.length <= TITLE_MAX ? chars.join("") : `${chars.slice(0, TITLE_MAX - 1).join("").trimEnd()}…`;
@@ -147,14 +130,6 @@ function withTitle(html, title) {
   return `${html.slice(0, index)}<title>${escapeHtml(text)}</title>${html.slice(index + element.length)}`;
 }
 
-/**
- * Select the profile from the page's generator marker. A page without the
- * interactive marker is judged by the report profile, so an unknown or missing
- * marker fails closed.
- *
- * @param {string} html
- * @param {string} [runtime]
- */
 export function validateView(html, runtime) {
   return html.match(MARKER_RE)
     ? validateInteractivePage(html, runtime ?? loadRuntime())
@@ -175,7 +150,6 @@ function validateJsonRows(rows, shape, failures) {
   }
 }
 
-/** A record that is one JSON object (or its text): top-level text fields, then one list of rows whose fields are text. */
 const jsonRecord = (shape) => (record) => {
   const data = isText(record) ? JSON.parse(record) : record;
   if (!isObject(data)) throw new ViewBuildError(["data is not an object"]);
@@ -193,12 +167,7 @@ const trimBlank = (lines) => {
   return lines.slice(start, end);
 };
 
-/**
- * Each line of a markdown record, with its heading `level` and `text` when it is a heading, and its
- * fence `role`: `open` (with the opening `info` string), `body`, `close`, or null outside a fence.
- * A heading inside a code fence is text; a fence closes only on a bare run of its own character at
- * least as long as the opening run (CommonMark), so a fence quoted inside a longer one is body.
- */
+// https://spec.commonmark.org/0.31.2/#fenced-code-blocks
 function markdownLines(record) {
   let fence = null;
   return lf(record).split("\n").map((line) => {
@@ -211,10 +180,6 @@ function markdownLines(record) {
   });
 }
 
-/**
- * A markdown record's `## Design` section: the title from the record's first `# ` heading, the
- * text before the first `### ` subsection, and each subsection's lines as written.
- */
 function parseDesign(record) {
   if (!isText(record)) throw new ViewBuildError(["the design record must be markdown text"]);
   let [inDesign, found, title] = [false, false, null];
@@ -255,14 +220,12 @@ const TABLE_RULE = /^[ \t|:-]*-[ \t|:-]*$/;
 const unlisted = (line) => line.replace(LIST_ITEM, "").trim();
 const cells = (row) =>
   row.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").split(/(?<!\\)\|/).map((cell) => cell.trim().replaceAll("\\|", "|"));
-/** The lines up to the first blank line or list item after the first, as one line. */
 const firstParagraph = (lines) => {
   const kept = trimBlank(lines);
   const end = kept.findIndex((line, index) => index > 0 && (!line.trim() || LIST_ITEM.test(line)));
   return kept.slice(0, end < 0 ? kept.length : end).map(unlisted).join(" ");
 };
 
-/** Each list item joined with its indented continuation lines, as one line; other lines are dropped. */
 const listItems = (lines) => {
   const items = [];
   let open = false;
@@ -276,7 +239,6 @@ const listItems = (lines) => {
   return items;
 };
 
-/** The record's lines grouped under their `##` and `###` headings, in order: [{ h2, h3, lines }]. */
 function outline(entries) {
   const parts = [{ h2: "", h3: "", lines: [] }];
   for (const entry of entries) {
@@ -289,7 +251,6 @@ function outline(entries) {
   return parts;
 }
 
-/** The first blast-radius level a Blast radius heading, a `Blast radius:` line or a line under that heading names. */
 function blastOf(entries) {
   let inBlast = false;
   for (const { line, level, text, role } of entries) {
@@ -335,7 +296,6 @@ function applyPhaseLine(entry, phase, state, what) {
   applyPhaseMetadataLine(line, role, phase, state, what);
 }
 
-/** One `### Phase` section: its Satisfies and Delivers lines, its Sanity Check lines as criteria, its outermost `shape` fences, and the rest as `what`. */
 function phaseOf({ h3, lines }) {
   const phase = { status: STATUS_TAG.exec(h3)?.[1] ?? "", name: h3.replace(STATUS_TAG, ""), what: "", satisfies: "", delivers: "", criteria: [], shapes: [] };
   const what = [];
@@ -346,13 +306,6 @@ function phaseOf({ h3, lines }) {
   return phase;
 }
 
-/**
- * A PLAN.md record (plan SKILL.md "PLAN.md anatomy"): the title from its first `# ` heading or a
- * `## Plan: <title>` heading; the Brief's Goal paragraph, or for a `No Brief:` plan its `Goal:`
- * line; the blast-radius level; the Brief's Problem, Constraints and Out-of-scope lines; and from
- * `## Plan` its behaviors, Process criteria line, acceptance criteria (the Brief's, then any the
- * plan adds), Decisions made table rows and phases. A missing list is [] and a missing text "".
- */
 export function parsePlan(record) {
   if (!isText(record)) throw new ViewBuildError(["the plan record must be markdown text"]);
   const entries = markdownLines(record);
@@ -390,10 +343,6 @@ export function parsePlan(record) {
   };
 }
 
-/**
- * The plan view's data: the plan record with its Brief lists as top-level keys, since a template
- * names only lowercase keys, and `Plan` as the title of a record that names none.
- */
 const planView = (record) => {
   const { brief, ...plan } = parsePlan(record);
   return { ...plan, title: plan.title || "Plan", problem: brief.problem, constraints: brief.constraints, "out-of-scope": brief.outOfScope };
@@ -401,7 +350,6 @@ const planView = (record) => {
 
 const kindEntry = (id, parse, template, tier) => Object.freeze({ id, parse, template, tier });
 
-/** One entry per view kind: `tier` is the rendered-views view tier; `static` builds the report profile. */
 export const VIEW_KINDS = Object.freeze({
   plan: kindEntry("plan", planView, "skills/plan/templates/plan-view.html", "client-interactive"),
   brainstorm: kindEntry(
@@ -415,12 +363,6 @@ export const VIEW_KINDS = Object.freeze({
 
 const PLUGIN_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
-/**
- * Build the `kind` view of `record` for the producer `producerId`, which must register that kind.
- * A record the kind cannot read throws ViewBuildError; an unknown producer or kind throws Error.
- * @param {{producers?: object, kinds?: object, root?: string, connect?: string | null, title?: string | null}} [options]
- *   producers and kinds replace the registries; root is the directory the kind's template path is under
- */
 export function render(producerId, kind, record, { producers = PRODUCERS, kinds = VIEW_KINDS, root = PLUGIN_ROOT, connect = null, title = null } = {}) {
   const producer = Object.hasOwn(producers, producerId) ? producers[producerId] : undefined;
   if (!producer) throw new Error(`view-builder: unknown producer ${JSON.stringify(producerId)}`);
@@ -701,13 +643,6 @@ function checkInteractiveMarkup(rest, failures) {
   if (httpEquiv !== 1) failures.push("http-equiv-count");
 }
 
-/**
- * The interactive profile (rendered-views README rules 1 to 8).
- *
- * @param {string} html
- * @param {string} runtime the shipped runtime body
- * @returns {{ ok: boolean, failures: string[] }}
- */
 export function validateInteractivePage(html, runtime) {
   const failures = [];
   const markers = html.match(MARKER_RE) ?? [];
@@ -724,16 +659,11 @@ export function validateInteractivePage(html, runtime) {
   return { ok: failures.length === 0, failures: [...new Set(failures)] };
 }
 
-/** Resolve the view home under ${CLAUDE_PLUGIN_DATA}/views/ (v5), falling back to OS temp when unset. */
 export function resolveViewDir(fallbackName, env = process.env) {
   const pluginData = typeof env?.CLAUDE_PLUGIN_DATA === "string" ? env.CLAUDE_PLUGIN_DATA.trim() : "";
   return pluginData ? join(pluginData, "views") : join(tmpdir(), fallbackName);
 }
 
-/**
- * Prune view artifacts in `dir` to retain at most `keep` newest entries while never deleting
- * any entry named in `keepPaths` (views written in the current run).
- */
 export function pruneViews(dir, { keep = VIEW_RETENTION_LIMIT, keepPaths = [] } = {}) {
   const limit = Math.max(0, keep);
   const protectedSet = new Set(keepPaths.map((p) => resolve(p)));
@@ -771,7 +701,6 @@ export function pruneViews(dir, { keep = VIEW_RETENTION_LIMIT, keepPaths = [] } 
   return { kept, removed };
 }
 
-/** Write a private HTML view into `dir` and prune older views to keep the newest `keep` entries. */
 export function writeViewArtifact({ dir, filename, content, keep = VIEW_RETENTION_LIMIT }) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (!lstatSync(dir).isDirectory()) {

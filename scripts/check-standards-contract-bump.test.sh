@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/assemble-plugins.sh scripts/lib/plugin-bundle-manifests.sh scripts/plugin-bundles/package.json scripts/plugin-bundles/cli.ts scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/ports.ts
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,7 +13,7 @@ SCRIPT="$SELF_DIR/check-standards-contract-bump.sh"
 
 f=""
 
-CANONICAL="" CHANGELOG="" SCHEMA=""
+CANONICAL="" SCHEMA=""
 
 canonical_v1() {
   printf -- '---\nstandards-contract: 1.0.0\n---\n\n# Standards Convention\n\ncontract body v1\n'
@@ -23,16 +24,10 @@ canonical_v1_edited() {
 canonical_v1_1() {
   printf -- '---\nstandards-contract: 1.1.0\n---\n\n# Standards Convention\n\ncontract body v1.1\n'
 }
-changelog_v1() {
-  printf -- '# Changelog\n\n## 1.0.0 — 2026-07-17\n\n- initial\n'
-}
-changelog_v1_1() {
-  printf -- '# Changelog\n\n## 1.1.0 — 2026-07-18\n\n- additive\n\n## 1.0.0 — 2026-07-17\n\n- initial\n'
-}
 
 new_fixture() {
   fixture_tree::build "$1" --sut "$SCRIPT" --sut sync-shared-copies.sh --plugins || return 1
-  mkdir -p "${!1}/${CANONICAL%/*}"
+  mkdir -p "${!1}/${CANONICAL%/*}" "${!1}/${SCHEMA%/*}"
 }
 
 carrying_plugin() {
@@ -49,7 +44,6 @@ base_fixture() {
   new_fixture "$1" || return 1
   dir="${!1}"
   canonical_v1 >"$dir/$CANONICAL"
-  changelog_v1 >"$dir/$CHANGELOG"
   : >"$dir/scripts/shared-copies.txt"
   carrying_plugin "$dir" planning 0.1.0
   carrying_plugin "$dir" review 0.1.0
@@ -109,14 +103,13 @@ run_cases() {
   base_fixture f
   base="$(git_fixture "$f")"
   canonical_v1_1 >"$f/$CANONICAL"
-  changelog_v1_1 >"$f/$CHANGELOG"
   regen "$f"
   bump "$f" planning 0.2.0
   bump "$f" review 0.2.0
   if out="$(run_gate "$f" "$base" 2>&1)"; then
     ok "the gate passes on a fully-bumped contract change"
   else
-    fail "the gate should pass when frontmatter, changelog, and manifests all moved, got: $out"
+    fail "the gate should pass when frontmatter and manifests all moved, got: $out"
   fi
 
   printf 'planning\n' >"$f/scripts/fragment-plugins.txt"
@@ -141,7 +134,7 @@ run_cases() {
   git -C "$f" rm -q --cached .changes/planning/sync-0123abcd.md
   rm "$f/.changes/planning/sync-0123abcd.md"
   out="$(run_gate "$f" "$base" 2>&1)"
-  if [[ $? -eq 1 && "$out" == *"STALE VERSION: $CANONICAL changed vs $base but planning, in fragment mode, has no fragment for it"* &&
+  if [[ $? -eq 1 && "$out" == *"STALE VERSION: $CANONICAL changed vs $base but planning, in fragment mode, has no major, minor or patch fragment for it"* &&
     "$out" == *"Run scripts/new-changelog-fragment.sh planning patch."* &&
     "$out" == *"bump every carrying plugin not in fragment mode."* &&
     "$out" == *"A carrying plugin in fragment mode takes a patch fragment instead"* &&
@@ -155,7 +148,6 @@ run_cases() {
   base_fixture f
   base="$(git_fixture "$f")"
   canonical_v1_1 >"$f/$CANONICAL"
-  changelog_v1_1 >"$f/$CHANGELOG"
   regen "$f"
   bump "$f" planning 0.2.0
   if out="$(run_gate "$f" "$base" 2>&1)"; then
@@ -175,7 +167,6 @@ run_cases() {
   base_fixture f
   base="$(git_fixture "$f")"
   canonical_v1_edited >"$f/$CANONICAL"
-  changelog_v1_1 >"$f/$CHANGELOG"
   regen "$f"
   bump "$f" planning 0.2.0
   bump "$f" review 0.2.0
@@ -190,30 +181,14 @@ run_cases() {
 
   base_fixture f
   base="$(git_fixture "$f")"
-  canonical_v1_1 >"$f/$CANONICAL"
-  regen "$f"
-  bump "$f" planning 0.2.0
-  bump "$f" review 0.2.0
-  if out="$(run_gate "$f" "$base" 2>&1)"; then
-    fail "the gate should fail when the changelog gained no new heading, got success: $out"
-  elif [[ "$out" == *"STALE CHANGELOG"* ]]; then
-    ok "the gate fails a heading-less changelog with STALE CHANGELOG"
-  else
-    fail "expected STALE CHANGELOG in output, got: $out"
-  fi
-  rm -rf "$f"
-
-  base_fixture f
-  base="$(git_fixture "$f")"
   canonical_v1_edited >"$f/$CANONICAL"
-  printf -- '# Changelog\n' >"$f/$CHANGELOG"
   regen "$f"
   if out="$(run_gate "$f" "$base" 2>&1)"; then
     fail "the gate should fail when every bump is missing, got success: $out"
-  elif [[ "$out" == *"STALE CONTRACT VERSION"* && "$out" == *"STALE CHANGELOG"* && "$out" == *"STALE VERSION"* ]]; then
-    ok "the gate reports all three stale conditions before exiting"
+  elif [[ "$out" == *"STALE CONTRACT VERSION"* && "$out" == *"STALE VERSION"* ]]; then
+    ok "the gate reports both stale conditions before exiting"
   else
-    fail "expected all three STALE messages in one run, got: $out"
+    fail "expected both STALE messages in one run, got: $out"
   fi
   rm -rf "$f"
 
@@ -232,13 +207,11 @@ run_cases() {
 
   new_fixture f
   canonical_v1 >"$f/$CANONICAL"
-  changelog_v1 >"$f/$CHANGELOG"
   : >"$f/scripts/shared-copies.txt"
   carrying_plugin "$f" planning 0.1.0
   regen "$f"
   base="$(git_fixture "$f")"
   canonical_v1_1 >"$f/$CANONICAL"
-  changelog_v1_1 >"$f/$CHANGELOG"
   carrying_plugin "$f" review 0.1.0
   regen "$f"
   bump "$f" planning 0.2.0
@@ -248,13 +221,46 @@ run_cases() {
     fail "the gate should skip a base-absent plugin, got: $out"
   fi
   rm -rf "$f"
+
+  new_fixture f
+  cp "$SELF_DIR/assemble-plugins.sh" "$f/scripts/assemble-plugins.sh"
+  mkdir -p "$f/scripts/plugin-bundles"
+  cp "$SELF_DIR/plugin-bundles/package.json" \
+    "$SELF_DIR/plugin-bundles/cli.ts" \
+    "$SELF_DIR/plugin-bundles/adapters.ts" \
+    "$SELF_DIR/plugin-bundles/assembler.ts" \
+    "$SELF_DIR/plugin-bundles/bundle-manifest.ts" \
+    "$SELF_DIR/plugin-bundles/ports.ts" \
+    "$f/scripts/plugin-bundles/"
+  canonical_v1 >"$f/$CANONICAL"
+  : >"$f/scripts/shared-copies.txt"
+  mkdir -p "$f/plugins/planning/.claude-plugin" "$f/plugins/review/.claude-plugin"
+  printf '{"name":"planning","version":"0.1.0"}\n' >"$f/plugins/planning/.claude-plugin/plugin.json"
+  printf '{"name":"review","version":"0.1.0"}\n' >"$f/plugins/review/.claude-plugin/plugin.json"
+  printf '%s plugins/planning/reference/standards-contract.md\n%s plugins/review/reference/standards-contract.md\n' \
+    "$CANONICAL" "$CANONICAL" >"$f/scripts/plugin-bundles.txt"
+  base="$(git_fixture "$f")"
+  canonical_v1_1 >"$f/$CANONICAL"
+  bump "$f" planning 0.2.0
+  if out="$(run_gate "$f" "$base" 2>&1)"; then
+    fail "the gate should fail an unbumped plugin-bundles.txt carrier, got success: $out"
+  elif [[ "$out" == *"STALE VERSION: $CANONICAL changed vs $base but plugins/review/.claude-plugin/plugin.json"* ]]; then
+    ok "the gate discovers carriers registered only in scripts/plugin-bundles.txt and flags unbumped ones"
+  else
+    fail "expected STALE VERSION for review via plugin-bundles.txt, got: $out"
+  fi
+  bump "$f" review 0.2.0
+  if out="$(run_gate "$f" "$base" 2>&1)"; then
+    ok "the gate passes when all plugin-bundles.txt-only carriers bump"
+  else
+    fail "the gate should pass when all plugin-bundles.txt-only carriers bump, got: $out"
+  fi
+  rm -rf "$f"
 }
 
-for home in docs/conventions/standards docs/contracts/standards; do
-  CANONICAL="$home/README.md"
-  CHANGELOG="$home/CHANGELOG.md"
-  SCHEMA="$home/standards.schema.json"
-  run_cases
-done
+home="docs/contracts/standards"
+CANONICAL="$home/README.md"
+SCHEMA="schemas/standards/standards.schema.json"
+run_cases
 
 test_harness::report

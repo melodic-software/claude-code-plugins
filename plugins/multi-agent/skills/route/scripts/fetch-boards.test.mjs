@@ -1,14 +1,24 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { devNull } from 'node:os'
-import { dirname, join } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { devNull, tmpdir } from 'node:os'
+import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { row, runFetchBoardsCacheFixture, runFetchBoardsOnce } from './lib/test-fixtures.mjs'
 import { decide as routeReadGate } from '#plugins/multi-agent/hooks/route-read-gate.mjs'
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixtures')
+const captured = (name) => readFileSync(join(FIXTURES, name), 'utf8')
+const SPARROW_PAGE = '# Leaderboard\n\nUpdated 2026-11-18\n\n| Model | Score |\n|---|---|\n| sparrow-1 | 82.0% |\n'
+const TERMINAL_BENCH_ROW = row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' })
+const PARSED_AND_PROSE = {
+  rows: [TERMINAL_BENCH_ROW, row('no-table', { link: 'https://www.tbench.ai/prose', expect: 'Leaderboard' })],
+  pages: {
+    'www-tbench-ai/leaderboard.md': captured('terminal-bench-page.txt'),
+    'www-tbench-ai/prose.md': '# Leaderboard\n\nUpdated 2026-11-18\n\nNo table markup yet.\n',
+  },
+}
 
 process.env.GIT_CONFIG_GLOBAL ??= devNull
 process.env.GIT_CONFIG_NOSYSTEM = '1'
@@ -37,7 +47,6 @@ test('AC6: second fetch-boards run on a fixture row within its window has source
 })
 
 test('fetch-boards dates captured boards by their page dates, never by a model snapshot date', requireBash, (t) => {
-  const captured = (name) => readFileSync(join(FIXTURES, name), 'utf8')
   const board = (id) => row(id, { link: `https://www.tbench.ai/${id}`, expect: 'Leaderboard' })
   const { res, manifest } = runFetchBoardsOnce(
     t,
@@ -46,10 +55,12 @@ test('fetch-boards dates captured boards by their page dates, never by a model s
         link: 'https://artificialanalysis.ai/image/leaderboard/text-to-image',
         expect: 'AA-Image-T2I',
       }),
-      row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' }),
+      TERMINAL_BENCH_ROW,
       board('heading'),
       board('changelog'),
       board('updated'),
+      board('month-first'),
+      board('day-first'),
       board('id-suffix'),
     ],
     {
@@ -58,6 +69,8 @@ test('fetch-boards dates captured boards by their page dates, never by a model s
       'www-tbench-ai/heading.md': '# Leaderboard\n\n## v1.1.1 (2026-11-18)\n',
       'www-tbench-ai/changelog.md': '# Leaderboard\n\n- Added 3 models (2026-11-18)\n',
       'www-tbench-ai/updated.md': '# Leaderboard\n\nLast updated (2026-11-18)\n',
+      'www-tbench-ai/month-first.md': '# Leaderboard\n\nUpdated Sept. 3, 2026, first run March 1, 2026\n',
+      'www-tbench-ai/day-first.md': '# Leaderboard\n\nUpdated 9 October 2026\n',
       'www-tbench-ai/id-suffix.md':
         '# Leaderboard\n\n| [GPT 5.4 Mini](/models/openai_gpt-5.4-mini-2026-03-17)  |  Mini-SWE-agent |\n',
     },
@@ -70,19 +83,20 @@ test('fetch-boards dates captured boards by their page dates, never by a model s
     heading: '2026-11-18',
     changelog: '2026-11-18',
     updated: '2026-11-18',
+    'month-first': '2026-09-03',
+    'day-first': '2026-10-09',
     'id-suffix': null,
   })
 })
 
 test('fetch-boards checks each row expect marker: a page lacking it is unread no-content', requireBash, (t) => {
-  const page = '# Leaderboard\n\nUpdated 2026-11-18\n\n| Model | Score |\n|---|---|\n| sparrow-1 | 82.0% |\n'
   const { res, manifest } = runFetchBoardsOnce(
     t,
     [
       row('marked', { link: 'https://www.tbench.ai/marked', expect: 'sparrow-1' }),
       row('shell', { link: 'https://www.tbench.ai/shell', expect: 'Terminal-Bench 2.0' }),
     ],
-    { 'www-tbench-ai/marked.md': page, 'www-tbench-ai/shell.md': page },
+    { 'www-tbench-ai/marked.md': SPARROW_PAGE, 'www-tbench-ai/shell.md': SPARROW_PAGE },
   )
   assert.equal(res.status, 0, res.stderr)
   const byId = Object.fromEntries(manifest.boards.map((b) => [b.source_id, b]))
@@ -92,16 +106,17 @@ test('fetch-boards checks each row expect marker: a page lacking it is unread no
 })
 
 test('fetch-boards fetches only rows that can lead, with or without trials', requireBash, (t) => {
-  const page = '# Leaderboard\n\nUpdated 2026-11-18\n\n| Model | Score |\n|---|---|\n| sparrow-1 | 82.0% |\n'
   const rows = [
     row('lead-row', { link: 'https://www.tbench.ai/lead-row', expect: 'sparrow-1' }),
     row('new-row', { link: 'https://www.tbench.ai/new-row', status: 'support-only', expect: 'sparrow-1' }),
+    row('off-row', { link: 'https://www.tbench.ai/off-row', enabled: false, expect: 'sparrow-1' }),
     row('own-row', { link: 'https://www.tbench.ai/own-row', provider_own: true, expect: 'sparrow-1' }),
   ]
   const pages = {
-    'www-tbench-ai/lead-row.md': page,
-    'www-tbench-ai/new-row.md': page,
-    'www-tbench-ai/own-row.md': page,
+    'www-tbench-ai/lead-row.md': SPARROW_PAGE,
+    'www-tbench-ai/new-row.md': SPARROW_PAGE,
+    'www-tbench-ai/off-row.md': SPARROW_PAGE,
+    'www-tbench-ai/own-row.md': SPARROW_PAGE,
   }
 
   const noSettings = runFetchBoardsOnce(t, rows, pages)
@@ -116,18 +131,7 @@ test('fetch-boards fetches only rows that can lead, with or without trials', req
 })
 
 test('fetch-boards runs deterministic table parser for each read board and records parsed_file in manifest', requireBash, (t) => {
-  const captured = (name) => readFileSync(join(FIXTURES, name), 'utf8')
-  const { res, manifest } = runFetchBoardsOnce(
-    t,
-    [
-      row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' }),
-      row('no-table', { link: 'https://www.tbench.ai/prose', expect: 'Leaderboard' }),
-    ],
-    {
-      'www-tbench-ai/leaderboard.md': captured('terminal-bench-page.txt'),
-      'www-tbench-ai/prose.md': '# Leaderboard\n\nUpdated 2026-11-18\n\nNo table markup yet.\n',
-    },
-  )
+  const { res, manifest } = runFetchBoardsOnce(t, PARSED_AND_PROSE.rows, PARSED_AND_PROSE.pages)
   assert.equal(res.status, 0, res.stderr)
   const byId = Object.fromEntries(manifest.boards.map((b) => [b.source_id, b]))
   assert.equal(byId['terminal-bench'].parse_status, 'parsed')
@@ -143,17 +147,10 @@ test('fetch-boards runs deterministic table parser for each read board and recor
 })
 
 test('fetch-boards builds verdict records in code for a parsed board and counts unmatched candidates', requireBash, (t) => {
-  const captured = (name) => readFileSync(join(FIXTURES, name), 'utf8')
   const { res, manifest } = runFetchBoardsOnce(
     t,
-    [
-      row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' }),
-      row('no-table', { link: 'https://www.tbench.ai/prose', expect: 'Leaderboard' }),
-    ],
-    {
-      'www-tbench-ai/leaderboard.md': captured('terminal-bench-page.txt'),
-      'www-tbench-ai/prose.md': '# Leaderboard\n\nUpdated 2026-11-18\n\nNo table markup yet.\n',
-    },
+    PARSED_AND_PROSE.rows,
+    PARSED_AND_PROSE.pages,
     {
       taskType: 'coding',
       models: { claude: ['claude-opus-5-5'], codex: ['gpt-6.2-astra'], gemini: ['gemini-4-carbon'] },
@@ -171,8 +168,8 @@ test('fetch-boards builds verdict records in code for a parsed board and counts 
 test('fetch-boards counts a live candidate missing from the parsed board as unmatched', requireBash, (t) => {
   const { res, manifest } = runFetchBoardsOnce(
     t,
-    [row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' }), row('absent')],
-    { 'www-tbench-ai/leaderboard.md': readFileSync(join(FIXTURES, 'terminal-bench-page.txt'), 'utf8') },
+    [TERMINAL_BENCH_ROW, row('absent')],
+    { 'www-tbench-ai/leaderboard.md': captured('terminal-bench-page.txt') },
     {
       taskType: 'coding',
       models: {
@@ -189,9 +186,8 @@ test('fetch-boards counts a live candidate missing from the parsed board as unma
 })
 
 test('with a work type, fetch-boards fetches nothing when fewer than two distinct task sets can lead', requireBash, (t) => {
-  const page = '# Leaderboard\n\nUpdated 2026-11-18\n\n| Model | Score |\n|---|---|\n| sparrow-1 | 82.0% |\n'
   const link = (id) => ({ link: `https://www.tbench.ai/${id}`, expect: '' })
-  const pages = { 'www-tbench-ai/a.md': page, 'www-tbench-ai/b.md': page }
+  const pages = { 'www-tbench-ai/a.md': SPARROW_PAGE, 'www-tbench-ai/b.md': SPARROW_PAGE }
   const same = [row('a', { ...link('a'), task_set: 'Shared' }), row('b', { ...link('b'), task_set: 'shared' })]
   const states = (rows, opts) => {
     const { res, manifest } = runFetchBoardsOnce(t, rows, pages, opts)
@@ -209,8 +205,8 @@ test('with a work type, fetch-boards fetches nothing when fewer than two distinc
 test('fetch-boards marks --out so the route read gate denies the lead its page and sidecar but not the manifest', requireBash, (t) => {
   const { res, manifest } = runFetchBoardsOnce(
     t,
-    [row('terminal-bench', { link: 'https://www.tbench.ai/leaderboard', expect: 'TERMINAL-BENCH' })],
-    { 'www-tbench-ai/leaderboard.md': readFileSync(join(FIXTURES, 'terminal-bench-page.txt'), 'utf8') },
+    [TERMINAL_BENCH_ROW],
+    { 'www-tbench-ai/leaderboard.md': captured('terminal-bench-page.txt') },
   )
   assert.equal(res.status, 0, res.stderr)
   const board = manifest.boards[0]
@@ -220,4 +216,23 @@ test('fetch-boards marks --out so the route read gate denies the lead its page a
   assert.ok(board.parsed_file, 'the fixture page parses')
   assert.match(read(board.parsed_file), /board-reader/)
   assert.equal(read(join(dirname(board.file), '..', 'manifest.json')), null)
+})
+
+test('fetch-boards stops when it cannot read a page date', requireBash, (t) => {
+  const shim = mkdtempSync(join(tmpdir(), 'fetch-boards-awk-'))
+  const path = process.env.PATH
+  t.after(() => {
+    process.env.PATH = path
+    rmSync(shim, { recursive: true, force: true })
+  })
+  const awk = spawnSync('bash', ['-c', 'command -v awk'], { encoding: 'utf8' }).stdout.trim()
+  writeFileSync(
+    join(shim, 'awk'),
+    `#!/usr/bin/env bash\n[[ "$*" == *latest-date.awk* ]] && exit 2\nexec "${awk}" "$@"\n`,
+    { mode: 0o755 },
+  )
+  process.env.PATH = `${shim}${delimiter}${path}`
+  const { res } = runFetchBoardsOnce(t, [TERMINAL_BENCH_ROW], { 'www-tbench-ai/leaderboard.md': SPARROW_PAGE.replace('Leaderboard', 'TERMINAL-BENCH') })
+  assert.equal(res.status, 2, res.stderr)
+  assert.match(res.stderr, /cannot read the page date of /)
 })

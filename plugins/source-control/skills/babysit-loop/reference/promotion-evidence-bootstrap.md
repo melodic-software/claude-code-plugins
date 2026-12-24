@@ -27,14 +27,14 @@ config
 locations through the plugin options below. Claude Code reads plugin options from user
 settings, the `--settings` flag, and managed settings only, and ignores a project's
 `.claude/settings.json` for them
-([hook-config-delivery](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/hook-config-delivery/README.md)
+([hook-config-delivery](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/hook-config-delivery.md)
 fact 5). The lane's step 0 preflight reads the option values substituted into the babysit-loop
 skill body ("Promotion-evidence bootstrap options" in [`SKILL.md`](../SKILL.md); fact 7) and never
 the `CLAUDE_PLUGIN_OPTION_*` environment mirror.
 
 The resolution helper takes no values from the lane. It reads
 `pluginConfigs["<name>@<marketplace>"].options` itself (channel F of
-[hook-config-delivery](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/hook-config-delivery/README.md)),
+the hook-config-delivery contract linked above),
 from two sources, managed winning per option:
 
 - The managed settings files at the fixed system path for the platform: `managed-settings.json`,
@@ -95,7 +95,7 @@ whether a deployment meets the requirement; this file states it and certifies no
 | `promotion_evidence_credential_roots` (optional) | `--credential-roots <path,path,...>`, only when set | the probe host's trusted credential locations |
 | `promotion_evidence_max_age_hours` (needed after a demotion) | (not passed; the helper reads it under `--window-start` or when the events file holds a `re-earned` event) | how old the events file's `generated_at` may be when a re-earn is read from it |
 
-The checker's `Usage:` comment, and its `usage:` error message, list its arguments (the autonomy
+The checker's `usage:` error message lists its arguments (the autonomy
 plugin's `check-security-binding.mjs`, shipped with `/autonomy:setup`).
 
 ### `promotion_evidence_binding`
@@ -127,7 +127,7 @@ The events file: a JSON array of `{cell, event, at, discovered}` records, `event
 `discovered` when the publisher first published the event (absent on events published before it
 recorded one), plus `{cell, event: "re-earned", at, since}` records. The checker scopes the
 contrary events to each cell's promotion epoch and propagates prerequisite demotions (its
-evaluation-mode header comment owns the rules).
+`resolveEffectivePromotion` owns the rules).
 
 A demotion lifts without a person: the publisher emits a `re-earned` event when the cell's
 existing predicate passes over only the merges after `since`, the latest `at` or `discovered` of
@@ -230,8 +230,8 @@ any cell. Outside the target repository's blast radius, for the same reason as t
 
 The credential locations the checker trusts on the host the isolation probe ran on. The checker
 counts a filesystem credential probe as proof of credential absence only when the probed path sits
-under one of these roots; with none, it treats every such probe as unproven (its
-`--credential-roots` header comment owns the rule). Unset, the helper passes no
+under one of these roots; with none, it treats every such probe as unproven ([guardrail-slice.md](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/autonomy/skills/setup/context/guardrail-slice.md)
+owns the rule). Unset, the helper passes no
 `--credential-roots`, so a binding whose L2/L3 isolation entries rest on filesystem credential
 probes resolves every cell effective-unpromoted. Bounded probes (a cloud metadata route, a
 well-known credential variable) need no roots.
@@ -366,7 +366,7 @@ section states the behavior.
   [Run as a specific user](https://learn.microsoft.com/en-us/windows/wsl/basic-commands#run-as-a-specific-user)
   and [Interop settings](https://learn.microsoft.com/en-us/windows/wsl/wsl-config#interop-settings).
 - Why Windows is refused: how the gate's write-access test (`os.access` in
-  `babysit_merge_policy.py` `_lane_writable`) works on Windows, the `MS_WINDOWS` branch of
+  `babysit_merge_policy_shared.py` `_lane_writable`) works on Windows, the `MS_WINDOWS` branch of
   `os_access_impl` in
   [CPython `Modules/posixmodule.c`](https://github.com/python/cpython/blob/64018ac45cbc3f408412ab2c37f47f46bc8f84a1/Modules/posixmodule.c).
   As of 2026-10-12. Recheck trigger: that branch starts reading ACLs, or the gate stops using
@@ -396,9 +396,9 @@ section states the behavior.
   `--settings`, and managed settings, a repository's `env` block can populate the
   `CLAUDE_PLUGIN_OPTION_*` variable of an unset option, and a skill body's option placeholders
   substitute into model-visible content, non-sensitive values only.
-- **Basis:** the autonomy plugin's `check-security-binding.mjs` (`/autonomy:setup`; `Usage:` comment,
-  `verifyProbeTranscript`, `resolveEffectivePromotion`, evaluation-mode header comment);
-  `docs/contracts/hook-config-delivery/README.md` facts 4, 5, and 7; the
+- **Basis:** the autonomy plugin's `check-security-binding.mjs` (`/autonomy:setup`; `usage:` error message,
+  `verifyProbeTranscript`, `resolveEffectivePromotion`);
+  `lib/references/hook-config-delivery.md` facts 4, 5, and 7; the
   [plugin manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value)
   `${user_config.KEY}` entry ("In skill and agent content, only non-sensitive values are
   substituted"), fetched 2026-10-07.
@@ -412,7 +412,7 @@ section states the behavior.
   `--evidence`, and `--probe-evidence-root`, plus `--credential-roots` when
   `promotion_evidence_credential_roots` is set and every entry passes its lexical checks; a bad
   entry, or a checker exit of 1, fails the helper closed.
-- **Basis:** the autonomy plugin's `check-security-binding.mjs` (`/autonomy:setup`; `Usage:` comment,
+- **Basis:** the autonomy plugin's `check-security-binding.mjs` (`/autonomy:setup`; `usage:` error message,
   the `credentialRoots === null` branch of the credential-probe check, `verifyProbeTranscript`);
   `plugins/source-control/skills/babysit-loop/scripts/resolve-promotion-evidence.mjs`
   (`credentialRootsArgs`, the `spawnSync` argv and the non-zero-exit branch), checked 2026-10-13.

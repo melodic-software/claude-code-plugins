@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/harness-ops/schemas/harness-ops.schema.json",
   "title": "Harness-ops team config",
-  "description": "Schema for harness-ops.yaml in a repository's convention home (default docs/conventions): the team layer of the harness-ops plugin's settings, and of harness-ops.local.yaml, the personal override, for registry_dir and probe_state_issue. Keys are read by /harness-ops:audit-install-state, /harness-ops:behavior-probes, /harness-ops:changelog, /harness-ops:known-issues and /harness-ops:setup and listed in plugins/harness-ops/README.md, Configuration. Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for harness-ops.yaml in a repository's convention home (default docs/conventions): the team layer of the harness-ops plugin's settings, and of harness-ops.local.yaml, the personal override, for registry_dir and probe_state_issue. Keys are read by /harness-ops:audit-install-state, /harness-ops:behavior-probes, /harness-ops:changelog, /harness-ops:known-issues and /harness-ops:setup and listed in plugins/harness-ops/README.md, Configuration. Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -17,13 +17,13 @@
     },
     "native_suggestions": {
       "enum": ["on", "off"],
-      "default": "on",
-      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them."
+      "default": "off",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on) or hide them (off, the default). Beats the native_suggestions userConfig option; the personal override beats it. Unattended runs never suggest them."
     },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",
-      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: lib/references/verification-level.md."
     },
     "verification_skills": {
       "type": "object",

@@ -1,8 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: user certificate expiry (CurrentUser\My). Emits a CheckResult JSON on stdout.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 
@@ -16,9 +12,7 @@ $commands = @(
     'Get-ChildItem Cert:\CurrentUser\My | Select-Object Subject, Issuer, NotAfter'
 )
 
-$FailureSummary = 'Cert expiry check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $now = Get-Date
     $certs = @(Get-ChildItem -Path Cert:\CurrentUser\My -ErrorAction SilentlyContinue |
             Where-Object {
@@ -60,7 +54,7 @@ $CheckBody = {
         $summary = "$($info.Count) cert(s) expiring in 31-90d."
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Commands $commands `
         -Detail @{
         total_count   = $certs.Count
@@ -72,4 +66,6 @@ $CheckBody = {
     } `
         -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Cert expiry check failed.' -Human:$Human `
+    -CheckBody $checkBody

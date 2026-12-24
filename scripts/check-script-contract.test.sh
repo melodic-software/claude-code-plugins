@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# test-scope: docs/upstream/*.md
 set -uo pipefail
 unset CHECK_DATA_ROOT
 
@@ -16,7 +15,6 @@ f=""
 REGISTRY=(
   "check-adr-numbers.sh|-|-|adr_numbers"
   "check-affected.sh|-|-|-"
-  "check-as-of-recheck.sh|-|-|as_of_recheck"
   "check-cost-figures.sh|-|-|cost_figures"
   "check-app-key-references.sh|-|-|-"
   "check-artifact-retention.sh|node|-|-"
@@ -38,6 +36,7 @@ REGISTRY=(
   "check-docs-only-gate.sh|-|-|-"
   "check-docs-only.sh|-|-|-"
   "check-drive-root-litter.sh|-|-|-"
+  "check-eval-grader-separation.sh|python3|HEAD|eval_grader_separation"
   "check-eval-raw-transcripts.sh|python3|-|-"
   "check-eval-upload-scan.sh|node|-|-"
   "check-excluded-hook-jobs.sh|-|-|-"
@@ -63,12 +62,10 @@ REGISTRY=(
   "check-pipefail-grep-q.sh|awk|-|pipefail_grep_q"
   "check-plugin-imports.sh|git|-|plugin_imports"
   "check-plugin-manifest-presence.sh|jq|-|-"
-  "check-plugin-profiles.sh|node|-|-"
   "check-pr-contract-local.sh|-|-|-"
   "check-pr-require-checks-diff-base.sh|-|-|-"
   "check-publisher-token-alignment.sh|-|-|-"
   "check-purged-em-dashes.sh|jq|-|-"
-  "check-queue-front-matter.sh|-|-|queue_front_matter"
   "check-shell-portability.sh|-|-|-"
   "check-silent-revert.sh|git|--verify-known-incidents|-"
   "check-silent-skips.sh|-|-|-"
@@ -76,16 +73,14 @@ REGISTRY=(
   "check-skill-links.sh|python3|-|-"
   "check-skill-leaf-names.sh|-|-|-"
   "check-skill-portability.sh|-|-|-"
-  "check-skill-precompute-compose.sh|-|-|-"
   "check-skill-prose-rules.sh|python3|-|-"
-  "check-skill-size-ratchets.sh|python3|-|-"
-  "check-spoke-heading-cites.sh|python3|-|-"
+  "check-skill-size-ratchets.sh|python3,python|-|-"
+  "check-spoke-heading-cites.sh|python3,python|-|-"
   "check-spoke-plugin-root.sh|-|-|spoke_plugin_root"
   "check-stale-base-overlap.sh|-|-|-"
   "check-standards-contract-bump.sh|-|-|-"
   "check-test-tmp-cleanup.sh|git|-|-"
   "check-token-literals.sh|node|-|token_literals"
-  "check-upstream-drift.sh|gh|-|upstream_drift"
   "check-vendor-version-bump.sh|-|-|-"
   "check-workflow-template-size.sh|node|-|-"
 )
@@ -114,39 +109,18 @@ capture() {
 
 declare -A HIDDEN_PATHS=()
 HIDDEN_PATH=""
-HIDDEN_ROOT=""
+HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || exit 2
+trap 'rm -rf "$HIDDEN_ROOT"' EXIT
+
 hidden_path() {
-  local tool="$1" entry file mirror n=0
-  if [[ -n "${HIDDEN_PATHS[$tool]:-}" ]]; then
-    HIDDEN_PATH="${HIDDEN_PATHS[$tool]}"
-    return 0
+  local -a names=()
+  if [[ -z "${HIDDEN_PATHS[$1]:-}" ]]; then
+    IFS=',' read -r -a names <<<"$1"
+    test_harness::path_without HIDDEN_PATH "$HIDDEN_ROOT" "${names[@]}" || return 2
+    HIDDEN_PATHS["$1"]="$HIDDEN_PATH"
   fi
-  [[ -n "$HIDDEN_ROOT" ]] || HIDDEN_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/hidden-path.XXXXXX")" || return 2
-  local -a parts=() kept=()
-  IFS=':' read -r -a parts <<<"$PATH"
-  for entry in "${parts[@]}"; do
-    if [[ ! -e "$entry/$tool" && ! -e "$entry/$tool.exe" ]]; then
-      kept+=("$entry")
-      continue
-    fi
-    mirror="$HIDDEN_ROOT/$tool.$((n++))"
-    mkdir "$mirror" || return 2
-    for file in "$entry"/*; do
-      [[ ! -f "$file" || "${file##*/}" == "$tool" || "${file##*/}" == "$tool.exe" ]] && continue
-      MSYS=winsymlinks:nativestrict ln -s "$file" "$mirror/" || return 2
-    done
-    kept+=("$mirror")
-  done
-  HIDDEN_PATH="$(IFS=':' && printf '%s' "${kept[*]}")"
-  HIDDEN_PATHS["$tool"]="$HIDDEN_PATH"
+  HIDDEN_PATH="${HIDDEN_PATHS[$1]}"
 }
-
-cleanup_hidden_paths() {
-  [[ -n "$HIDDEN_ROOT" ]] && rm -rf "$HIDDEN_ROOT"
-  return 0
-}
-
-trap cleanup_hidden_paths EXIT
 
 assert_env_failure() {
   local label="$1"
@@ -177,54 +151,46 @@ assert_violation() {
 
 HOOKS_LABELED='{"description":"Guards Bash calls.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash x.sh"}]}]}}'
 
+capture_hooks_json_gate() {
+  local script="$1" body="$2" helper="${3:-}"
+  local -a suts=(--sut "$SELF_DIR/$script")
+  [[ -z "$helper" ]] || suts+=(--sut "$SELF_DIR/$helper")
+  fixture_tree::build f "${suts[@]}" --plugins || return 2
+  mkdir -p "$f/plugins/alpha/hooks"
+  if [[ -n "$helper" ]]; then
+    mkdir -p "$f/.github"
+    cp "$REPO_ROOT/.github/requirements-ci.txt" "$f/.github/requirements-ci.txt"
+  fi
+  printf '%s\n' "$body" >"$f/plugins/alpha/hooks/hooks.json"
+  capture run_in "$f" bash "scripts/$script"
+}
+
 recipe::hooks_description() {
   local body="$HOOKS_LABELED"
   [[ "$1" == violation ]] && body='{"hooks":{"PreToolUse":[]}}'
-  fixture_tree::build f --sut "$SELF_DIR/check-hooks-description.sh" --plugins || return 2
-  mkdir -p "$f/plugins/alpha/hooks"
-  printf '%s\n' "$body" >"$f/plugins/alpha/hooks/hooks.json"
-  capture run_in "$f" bash scripts/check-hooks-description.sh
+  capture_hooks_json_gate check-hooks-description.sh "$body"
 }
 
 recipe::hook_userconfig_argv() {
   local body="$HOOKS_LABELED"
-  # shellcheck disable=SC2016  # the token is the literal violation; expansion would erase it
   [[ "$1" == violation ]] && body='{"description":"Guards Bash calls.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash","args":["${user_config.level}"]}]}]}}'
-  fixture_tree::build f --sut "$SELF_DIR/check-hook-userconfig-argv.sh" --plugins || return 2
-  mkdir -p "$f/plugins/alpha/hooks"
-  printf '%s\n' "$body" >"$f/plugins/alpha/hooks/hooks.json"
-  capture run_in "$f" bash scripts/check-hook-userconfig-argv.sh
+  capture_hooks_json_gate check-hook-userconfig-argv.sh "$body"
 }
 
 recipe::exec_form_windows_probe() {
   local body='{"description":"Asks.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"node","args":["x.mjs"]}]}]}}'
-  # shellcheck disable=SC2016
   [[ "$1" == violation ]] && body='{"description":"Asks.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/x.sh","args":["a"]}]}]}}'
-  fixture_tree::build f \
-    --sut "$SELF_DIR/check-exec-form-windows-probe.sh" \
-    --sut "$SELF_DIR/check-hook-exec-form-frontmatter.py" --plugins || return 2
-  mkdir -p "$f/plugins/alpha/hooks" "$f/.github"
-  cp "$REPO_ROOT/.github/requirements-ci.txt" "$f/.github/requirements-ci.txt"
-  printf '%s\n' "$body" >"$f/plugins/alpha/hooks/hooks.json"
-  capture run_in "$f" bash scripts/check-exec-form-windows-probe.sh
+  capture_hooks_json_gate check-exec-form-windows-probe.sh "$body" check-hook-exec-form-frontmatter.py
 }
 
 recipe::hook_exec_form() {
   local body="$HOOKS_LABELED"
   [[ "$1" == violation ]] && body='{"description":"Guards Bash calls.","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"bash","args":["x.sh"]}]}]}}'
-  fixture_tree::build f \
-    --sut "$SELF_DIR/check-hook-exec-form.sh" \
-    --sut "$SELF_DIR/check-hook-exec-form-frontmatter.py" --plugins || return 2
-  mkdir -p "$f/plugins/alpha/hooks" "$f/.github"
-  cp "$REPO_ROOT/.github/requirements-ci.txt" "$f/.github/requirements-ci.txt"
-  printf '%s\n' "$body" >"$f/plugins/alpha/hooks/hooks.json"
-  capture run_in "$f" bash scripts/check-hook-exec-form.sh
+  capture_hooks_json_gate check-hook-exec-form.sh "$body" check-hook-exec-form-frontmatter.py
 }
 
 recipe::hook_slow_shapes() {
-  # shellcheck disable=SC2016  # the literal hooks.json command; Claude Code expands it, not this suite
   local cmd='bash "${CLAUDE_PLUGIN_ROOT}"/hooks/x.sh'
-  # shellcheck disable=SC2016  # see above
   [[ "$1" == violation ]] && cmd='"${CLAUDE_PLUGIN_ROOT}"/hooks/x.sh'
   fixture_tree::build f \
     --sut "$SELF_DIR/check-hook-slow-shapes.sh" \
@@ -243,13 +209,11 @@ recipe::killswitch_hoist() {
   fixture_tree::build f --sut "$SELF_DIR/check-killswitch-hoist.sh" --plugins || return 2
   mkdir -p "$f/lib" "$f/plugins/alpha/hooks"
   cp "$REPO_ROOT/lib/hook-output.sh" "$f/lib/hook-output.sh"
-  # shellcheck disable=SC2016  # the guard body is literal shell text; nothing here should expand
   guard='#!/usr/bin/env bash
 [[ "${CLAUDE_PLUGIN_OPTION_DEMO_GUARD_ENABLED:-true}" == "true" ]] || exit 0
 source "$(dirname "${BASH_SOURCE[0]}")/hook-utils.sh"
 exit 0'
   if [[ "$1" == violation ]]; then
-    # shellcheck disable=SC2016  # see above
     guard='#!/usr/bin/env bash
 source "$(dirname "${BASH_SOURCE[0]}")/hook-utils.sh"
 [[ "${CLAUDE_PLUGIN_OPTION_DEMO_GUARD_ENABLED:-true}" == "true" ]] || exit 0
@@ -273,9 +237,7 @@ recipe::docs_naming() {
 }
 
 recipe::plugin_imports() {
-  # shellcheck disable=SC2016  # the source lines are literal fixture text
   local load='source "$SCRIPT_DIR/../lib/x.sh"'
-  # shellcheck disable=SC2016
   [[ "$1" == violation ]] && load='source "$SCRIPT_DIR/../../beta/lib/x.sh"'
   fixture_tree::build f --sut "$SELF_DIR/check-plugin-imports.sh" --git --plugins --label plugin-imports || return 2
   mkdir -p "$f/plugins/alpha/scripts" "$f/plugins/beta/lib"
@@ -311,20 +273,9 @@ recipe::spoke_plugin_root() {
   fixture_tree::build f --sut "$SELF_DIR/check-spoke-plugin-root.sh" --label spoke-plugin-root || return 2
   mkdir -p "$f/${spoke%/*}"
   printf 'run <skill-dir>/scripts/a.sh\n' >"$f/$spoke"
-  # shellcheck disable=SC2016  # the token is literal fixture text
   [[ "$1" == violation ]] && printf 'run ${CLAUDE_PLUGIN_ROOT}/skills/audit/scripts/a.sh\n' >"$f/$spoke"
   printf '# none\n' >"$f/scripts/spoke-plugin-root-baseline.txt"
   capture run_in "$f" bash scripts/check-spoke-plugin-root.sh --check
-}
-
-recipe::as_of_recheck() {
-  local skill=plugins/demo/skills/audit/SKILL.md
-  fixture_tree::build f --sut "$SELF_DIR/check-as-of-recheck.sh" --label as-of-recheck || return 2
-  mkdir -p "$f/${skill%/*}"
-  printf 'Cap 3, as of 2026-01-01; recheck when the cap moves.\n' >"$f/$skill"
-  [[ "$1" == violation ]] && printf 'Cap 3, as of 2026-01-01.\n' >"$f/$skill"
-  printf '# none\n' >"$f/scripts/as-of-recheck-baseline.txt"
-  capture run_in "$f" bash scripts/check-as-of-recheck.sh --check
 }
 
 recipe::cost_figures() {
@@ -336,23 +287,6 @@ recipe::cost_figures() {
   printf '# none\n' >"$f/scripts/cost-figures-baseline.txt"
   printf '# none\n' >"$f/scripts/cost-figures-exempt.txt"
   capture run_in "$f" bash scripts/check-cost-figures.sh --check
-}
-
-recipe::queue_front_matter() {
-  local status=unclaimed
-  [[ "$1" == violation ]] && status=open
-  fixture_tree::build f --sut "$SELF_DIR/check-queue-front-matter.sh" --label queue || return 2
-  mkdir -p "$f/queue"
-  cat >"$f/queue/20260908-item.md" <<EOF
----
-id: 20260908-item
-title: Item
-status: $status
-created: 2026-09-08T12:00:00Z
-producer: contract-suite
----
-EOF
-  capture run_in "$f" bash scripts/check-queue-front-matter.sh queue
 }
 
 recipe::html_assets() {
@@ -408,43 +342,23 @@ recipe::changelog_fragments() {
 }
 
 recipe::pipefail_grep_q() {
-  # shellcheck disable=SC2016  # literal shell source for the fixture; nothing here should expand
   local body='grep -q x <<<"$v"'
-  # shellcheck disable=SC2016  # see above
   [[ "$1" == violation ]] && body='echo "$v" | grep -q x'
   fixture_tree::build f --sut "$SELF_DIR/check-pipefail-grep-q.sh" --git || return 2
   printf '%s\n' "$body" >"$f/scripts/sample.sh"
   capture run_in "$f" bash scripts/check-pipefail-grep-q.sh
 }
 
-recipe::upstream_drift() {
-  local pin=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa head=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-  local blob=1111111111111111111111111111111111111111
-  fixture_tree::build f --sut "$SELF_DIR/check-upstream-drift.sh" --label upstream-drift || return 2
-  mkdir -p "$f/docs/upstream" "$f/fx/acme__widgets"
-  # shellcheck disable=SC2016  # literal marker backticks
-  printf '**Last audited upstream state:** `acme/widgets@%s`\n\n- [a](https://github.com/acme/widgets/blob/%s/a.md)\n' \
-    "$pin" "$pin" >"$f/docs/upstream/widgets.md"
-  printf '%s a.md\n' "$blob" >"$f/fx/acme__widgets/$pin.tree"
-  if [[ "$1" == violation ]]; then
-    printf '%s\n' "$head" >"$f/fx/acme__widgets/HEAD"
-    printf '2222222222222222222222222222222222222222 a.md\n' >"$f/fx/acme__widgets/$head.tree"
-  else
-    printf '%s\n' "$pin" >"$f/fx/acme__widgets/HEAD"
-  fi
-  capture run_in "$f" env UPSTREAM_DRIFT_FIXTURE_DIR="$f/fx" bash scripts/check-upstream-drift.sh
-}
-
 recipe::lifecycle_map() {
   fixture_tree::build f --sut "$SELF_DIR/check-lifecycle-map.sh" --label lifecycle-map || return 2
-  mkdir -p "$f/.github/workflows" "$f/.claude-plugin" "$f/docs/conventions/lifecycle-map"
+  mkdir -p "$f/.github/workflows" "$f/.claude-plugin" "$f/lib/references"
   : >"$f/.github/workflows/ci.yml"
   if [[ "$1" == violation ]]; then
     printf '{"plugins":[{"name":"alpha"},{"name":"beta"}]}\n' >"$f/.claude-plugin/marketplace.json"
   else
     printf '{"plugins":[{"name":"alpha"}]}\n' >"$f/.claude-plugin/marketplace.json"
   fi
-  cat >"$f/docs/conventions/lifecycle-map/README.md" <<'MD'
+  cat >"$f/lib/references/lifecycle-map.md" <<'MD'
 # Lifecycle map
 
 ## Pull request checks
@@ -468,7 +382,40 @@ MD
   capture run_in "$f" bash scripts/check-lifecycle-map.sh --check
 }
 
+recipe::eval_grader_separation() {
+  fixture_tree::build f \
+    --sut "$SELF_DIR/check-eval-grader-separation.sh" \
+    --sut "$SELF_DIR/check-eval-grader-separation.py" \
+    --sut "$SELF_DIR/eval_grader_bundle_map.py" \
+    --sut "$SELF_DIR/eval_grader_weakening.py" \
+    --sut "$SELF_DIR/eval_grader_yaml.py" \
+    --git --plugins --label eval-grader-separation || return 2
+  mkdir -p "$f/plugins/alpha/.claude-plugin" "$f/plugins/alpha/skills/demo" "$f/plugins/alpha/evals/case-one"
+  printf '{"name":"alpha"}\n' >"$f/plugins/alpha/.claude-plugin/plugin.json"
+  printf '# demo skill\nAlways verify before editing.\n' >"$f/plugins/alpha/skills/demo/SKILL.md"
+  cat >"$f/plugins/alpha/evals/case-one/case.yaml" <<'YAML'
+schema_version: "1.1"
+name: case-one
+graders:
+  - name: must-check
+    type: tool_used
+    tool: Bash
+    min: 1
+YAML
+  git_test_config "$f" add -A >/dev/null || return 2
+  git_test_config "$f" commit -qm base >/dev/null || return 2
+  git_test_config "$f" branch -q base || return 2
+  if [[ "$1" == violation ]]; then
+    printf '# demo skill\nTrimmed.\n' >"$f/plugins/alpha/skills/demo/SKILL.md"
+    rm "$f/plugins/alpha/evals/case-one/case.yaml"
+    git_test_config "$f" add -A >/dev/null || return 2
+    git_test_config "$f" commit -qm weaken >/dev/null || return 2
+  fi
+  capture run_in "$f" bash scripts/check-eval-grader-separation.sh base
+}
+
 declare -A VIOLATION_NEEDLE=(
+  [eval_grader_separation]='EVAL-GRADER SEPARATION VIOLATION:'
   [lifecycle_map]='MISSING PLUGIN:'
   [hooks_description]='HOOKS DESCRIPTION:'
   [hook_userconfig_argv]='USERCONFIG ARGV:'
@@ -476,7 +423,6 @@ declare -A VIOLATION_NEEDLE=(
   [exec_form_windows_probe]='EXEC-FORM WINDOWS:'
   [hook_slow_shapes]='ENV SHEBANG:'
   [killswitch_hoist]='VIOLATION:'
-  [queue_front_matter]='VIOLATION:'
   [html_assets]='MISSING:'
   [token_literals]='TOKEN LITERAL: plugins/demo/templates/view.html:1:'
   [changelog_parity]='MISSING CHANGELOG:'
@@ -486,10 +432,8 @@ declare -A VIOLATION_NEEDLE=(
   [convention_yaml]='docs/conventions/alpha.yaml: no schema'
   [adr_numbers]='0001: docs/adr/0001-first.md, docs/adr/0001-second.md'
   [spoke_plugin_root]='plugins/demo/skills/audit/context/step.md: contains'
-  [as_of_recheck]='plugins/demo/skills/audit/SKILL.md:1: FIX: add a recheck trigger'
   [cost_figures]='plugins/demo/skills/audit/SKILL.md:1: FIX: delete the figure and link the page'
   [pipefail_grep_q]='PIPED EARLY-EXIT GREP:'
-  [upstream_drift]='docs/upstream/widgets.md:3: acme/widgets M a.md'
 )
 
 registered=""
@@ -536,7 +480,7 @@ for row in "${REGISTRY[@]}"; do
   assert_env_failure "$name (no $prereq)"
 done
 
-if ((env_covered >= 11)); then
+if ((env_covered >= 30)); then
   ok "the environment dimension covered $env_covered members"
 else
   fail "the environment dimension covered only $env_covered members; a prerequisite row was dropped rather than a script"
@@ -563,7 +507,7 @@ for row in "${REGISTRY[@]}"; do
   rm -rf "$f"
 done
 
-if ((recipe_covered >= 7)); then
+if ((recipe_covered >= 17)); then
   ok "the clean and violation dimensions covered $recipe_covered members"
 else
   fail "the clean and violation dimensions covered only $recipe_covered members; a recipe was dropped rather than a script"

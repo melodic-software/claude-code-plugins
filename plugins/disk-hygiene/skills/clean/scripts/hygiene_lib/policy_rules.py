@@ -1,11 +1,10 @@
-"""Policy loading, rule evaluation, in-flight references, and hint matching."""
-
 from __future__ import annotations
 
+import functools
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, ParamSpec, TypeVar
 
 import policy_cascade
 
@@ -16,7 +15,11 @@ from hygiene_lib.constants import (
 )
 from hygiene_lib.platform_fs import normcase_str
 from hygiene_lib.protection import glob_matches
+from hygiene_lib.rollup import inventory_parent_paths
 from hygiene_lib.state_io import load_json
+
+_P = ParamSpec("_P")
+_T = TypeVar("_T")
 
 convention_home = policy_cascade.convention_home
 user_policy_path = policy_cascade.user_policy_path
@@ -25,96 +28,68 @@ standing_policy_paths = policy_cascade.standing_policy_paths
 repository_policy_paths = policy_cascade.repository_policy_paths
 
 
+def _translate_policy_errors(func: Callable[_P, _T]) -> Callable[_P, _T]:
+    @functools.wraps(func)
+    def translated(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+        try:
+            return func(*args, **kwargs)
+        except policy_cascade.PolicyError as exc:
+            raise HygieneError(str(exc)) from exc
+
+    return translated
+
+
+@_translate_policy_errors
 def baseline_policy() -> dict[str, Any]:
-    try:
-        return policy_cascade.baseline_policy(engine.BASELINE_POLICY)
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
+    return policy_cascade.baseline_policy(engine.BASELINE_POLICY)
 
 
+@_translate_policy_errors
 def baseline_protected_names() -> set[str]:
-    """Bundled protected names only, served from the cached immutable baseline."""
-    try:
-        return set(policy_cascade.baseline_protected_names(engine.BASELINE_POLICY))
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
+    return set(policy_cascade.baseline_protected_names(engine.BASELINE_POLICY))
 
 
+@_translate_policy_errors
 def snapshot_protected_exact_names(snapshot: dict[str, Any]) -> frozenset[str]:
-    """Union of cached baseline exact names and snapshot policy exact names."""
-    try:
-        return policy_cascade.snapshot_protected_exact_names(
-            snapshot, baseline_path=engine.BASELINE_POLICY
-        )
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
+    return policy_cascade.snapshot_protected_exact_names(
+        snapshot, baseline_path=engine.BASELINE_POLICY
+    )
 
 
+@_translate_policy_errors
 def baseline_protected_name_globs() -> tuple[str, ...]:
-    try:
-        return policy_cascade.baseline_protected_name_globs(engine.BASELINE_POLICY)
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
+    return policy_cascade.baseline_protected_name_globs(engine.BASELINE_POLICY)
 
 
-def baseline_disk_image_name_globs() -> tuple[str, ...]:
-    try:
-        return policy_cascade.baseline_disk_image_name_globs(engine.BASELINE_POLICY)
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
-
-
+@_translate_policy_errors
 def is_virtual_disk_name(name: str) -> bool:
-    try:
-        return policy_cascade.is_virtual_disk_name(
-            name, baseline_path=engine.BASELINE_POLICY
-        )
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
+    return policy_cascade.is_virtual_disk_name(
+        name, baseline_path=engine.BASELINE_POLICY
+    )
 
 
+@_translate_policy_errors
 def load_policy(
     overlay_path: Path | None,
     project_dir: Path | None = None,
     user_policy: str | None = None,
 ) -> dict[str, Any]:
-    try:
-        return policy_cascade.load_policy(
-            overlay_path,
-            project_dir,
-            user_policy,
-            baseline_path=engine.BASELINE_POLICY,
-            standing_paths_fn=engine.standing_policy_paths,
-        )
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
+    return policy_cascade.load_policy(
+        overlay_path,
+        project_dir,
+        user_policy,
+        baseline_path=engine.BASELINE_POLICY,
+        standing_paths_fn=engine.standing_policy_paths,
+    )
 
 
-def load_overlay(path: Path) -> dict[str, Any]:
-    try:
-        return policy_cascade.load_overlay(path)
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
-
-
+@_translate_policy_errors
 def apply_policy_overlay(
     result: dict[str, Any], overlay_path: Path, project_scope: bool = False
 ) -> None:
-    try:
-        policy_cascade.apply_policy_overlay(
-            result, overlay_path, project_scope=project_scope
-        )
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
-
-
-def validate_rules(
-    rules: Any, hints: list[dict[str, Any]], overlay_path: Path
-) -> list[dict[str, Any]]:
-    try:
-        return policy_cascade.validate_rules(rules, hints, overlay_path)
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
+    policy_cascade.apply_policy_overlay(
+        result, overlay_path, project_scope=project_scope
+    )
 
 
 def entry_age_ns(entry: dict[str, Any], key: str) -> int:
@@ -127,7 +102,6 @@ def rule_age_facts(
     basis: str = "mtime",
 ) -> tuple[dict[str, int], set[str]]:
     newest: dict[str, int] = {}
-    incomplete: set[str] = set()
     key = f"{basis}_ns"
     unknown = set(unknown_paths) | {
         entry["path"]
@@ -139,12 +113,7 @@ def rule_age_facts(
         while "/" in parent:
             parent = parent.rsplit("/", 1)[0]
             newest[parent] = max(newest.get(parent, 0), entry_age_ns(entry, key))
-    for path in unknown:
-        incomplete.add(path)
-        while "/" in path:
-            path = path.rsplit("/", 1)[0]
-            incomplete.add(path)
-    return newest, incomplete
+    return newest, unknown | inventory_parent_paths(unknown)
 
 
 def rule_in_flight_reason(
@@ -173,7 +142,6 @@ def apply_rules(
     unknown_paths: Iterable[str] = (),
     now_ns: int | None = None,
 ) -> None:
-    """Annotate entries a rule matches with ``policy_rule`` and ``preselected``."""
     if now_ns is None:
         now_ns = time.time_ns()
     unknown_list = list(unknown_paths)
@@ -217,7 +185,6 @@ def apply_rules(
 
 
 def load_in_flight_refs(path: Path) -> list[dict[str, str]]:
-    """Read and validate the ``--in-flight-refs`` file."""
     data = load_json(path)
     if set(data) != {"references"} or not isinstance(data["references"], list):
         raise HygieneError(
@@ -249,7 +216,6 @@ def _ref_key(path: str) -> str:
 def apply_in_flight_refs(
     entries: list[dict[str, Any]], target: Path, refs: list[dict[str, str]]
 ) -> None:
-    """Mark entries at, under, or holding a referenced path as in-flight."""
     root = _ref_key(str(target))
     below = root + "/" if root else ""
     covered: dict[str, str] = {}
@@ -288,11 +254,9 @@ def apply_in_flight_refs(
             entry["preselected"] = False
 
 
+@_translate_policy_errors
 def validate_hint(hint: Any) -> None:
-    try:
-        policy_cascade.validate_hint(hint)
-    except policy_cascade.PolicyError as exc:
-        raise HygieneError(str(exc)) from exc
+    policy_cascade.validate_hint(hint)
 
 
 def matching_hints(

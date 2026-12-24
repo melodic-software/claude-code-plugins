@@ -3,6 +3,107 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.6] - 2026-12-24
+
+### Changed
+
+- An empty or damaged fetch time in the organization standards cache now causes a refresh, not an error on every run.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- The loosened-check settings script prints its settings when the plugin path is a symlink, and `council` reads no repository layer from the filesystem root.
+
+- Shared `org-standards.sh` synced: on Bash 4.4 and later a command substitution ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- Reading a page's watcher lease no longer stops with a traceback when the page server's answer is cut short; it reads as no lease. Ending the lease goes by the answer's status, so an answer whose body is cut short no longer stops it.
+
+- Move three awk programs of `org-standards.sh` to files beside it. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- Reference text about built-in Claude Code surfaces no longer points to a record file outside the plugin.
+- The `security-review` reference says that the `claude-security` GitHub Action does not run in our CI, and links the reasons.
+
+- The Python prerequisite names version 3.10 or later, the oldest version the scripts are checked against, instead of any Python 3.
+
+- A page server that cuts off its lease answer now reads as holding no lease, instead of ending the command with a traceback.
+
+- The launcher of the interactive view now needs Python 3.10 or later, as its code does. With an older Python it names the version found and where to get a newer one, instead of a Python error.
+
+## [14.0.5] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [14.0.4] - 2026-12-23
+
+### Changed
+
+- Two references in the findings contracts point at the files that hold the step they name: the comment-ID snapshot and the findings location.
+
+## [14.0.3] - 2026-12-23
+
+### Changed
+
+- The README no longer repeats what the options table, `reference/config.md` and the memory write gate section already state.
+
+## [14.0.2] - 2026-12-23
+
+### Changed
+
+- The review scripts share their plugin-path, publish-check and facts-reading code and run fewer `git` and `gh` commands; results are unchanged.
+
+## [14.0.1] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
+## [14.0.0] - 2026-12-23
+
+### Changed
+
+- `/review:quality-gate` and `/review:fanout` point to `/toolchain:check` for builds and tests, and pass it their changed files so a stacked branch is checked against its own base.
+
+- Simplified the page server code behind connected views; the commands, output and page work as before.
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The `native_suggestions` option now defaults to `off`: `/review:council` and `/review:quality-gate pr` no longer end an attended run by suggesting `/code-review ultra`, and an unattended council run no longer writes a withheld line for it. Set the option to `on` to get the lines back. Before Claude Code 2.1.334, set it to `off` yourself, because those versions do not pass an option's default to a skill.
+
+### Removed
+
+- **BREAKING: the `code-review` skill of the `review` plugin is gone**, with its record of the bundled `code-review` skill. It held the rules for a CI wrapper that no longer exists. To review a pull request, use `/review:quality-gate pr` or Claude Code's bundled `/code-review <pr>`. A CI workflow that starts it must call another reviewer before it takes this version: copy the skill from the last 13.x release if you depend on it. `/review:security-review` stays.
+- **BREAKING: the `ecosystem-specialist` agent is gone.** `/toolchain:check` runs a repository's declared build, test and lint commands from the same `docs/conventions/ecosystems/` files. Without the `toolchain` plugin, run your project's own commands. Its saved memory under `agent-memory/review-ecosystem-specialist/` is no longer read; delete it when you like.
+
+### Fixed
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- `quality-gate pr --unattended` leaves out the withheld-suggestion line when `native_suggestions` is `off`, as `council` does.
+- `security-review`: a note in the summary that code bypasses the repository helper or pattern is also recorded as an uncovered rule.
+
+## [13.12.1] - 2026-12-23
+
+### Fixed
+
+- `/review:fanout run-everything` tells every reviewer not to run tests, scripts or other code from the branch under review. The documentation reviewer had no such rule, and in two of five recorded reviews it reported running the branch's own tests.
+- The `/review:fanout` report again names where each setting came from, for example `fanout_diversity: lens (default)`.
+
 ## [13.12.0] - 2026-12-23
 
 ### Added

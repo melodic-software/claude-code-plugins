@@ -1,13 +1,3 @@
-"""Shared fixture plumbing for the docpage-digest gate suites.
-
-Imported by test_check_fences_exact.py and test_check_snippets.py. A module,
-not a suite: it defines no test methods, so importing it adds no cases to the
-lane that imports it. Each suite keeps its own entry point because the plugin
-gate resolves suites one file at a time.
-
-Stdlib only. Python 3.9+.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -34,12 +24,6 @@ def write(dirpath: str, name: str, text: str) -> str:
 
 
 class GateTestCase(unittest.TestCase):
-    """Temp-dir fixture plus gate invocation for one gate script.
-
-    A suite subclasses this once, setting ``gate`` to the script under test and
-    ``source_text`` to the immutable source every case quotes from.
-    """
-
     gate = ""
     source_text = ""
 
@@ -49,7 +33,7 @@ class GateTestCase(unittest.TestCase):
         self.source = write(self.dir, "source.md", self.source_text)
 
     def invoke_argv(self, *args: str):
-        return subprocess.run(  # noqa: S603  # trusted local gate script via sys.executable
+        return subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [sys.executable, self.gate, *args],
             capture_output=True,
         )

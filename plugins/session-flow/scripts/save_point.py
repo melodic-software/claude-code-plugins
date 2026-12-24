@@ -11,57 +11,32 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-try:
-    import handoff_chain as _handoff_chain
-    import handoff_fit as _handoff_fit
-    import io_streams as _io_streams
-    import save_point_amend as _amend
-    import save_point_amend_ops as _amend_ops
-    import save_point_chain as _chain
-    import save_point_cli as _cli
-    import save_point_doc as _doc
-    import save_point_emit as _emit
-    import save_point_entries as _entries
-    import save_point_fill as _fill_mod
-    import save_point_launch as _launch
-    import save_point_new as _new
-    import save_point_rails as _rails
-    import save_point_retire as _retire
-    import save_point_schema as _schema
-    import save_point_skeleton_3 as _skeleton_3
-    import save_point_skeleton_common as _skeleton_common
-    import save_point_standing as _standing
-    import save_point_validate as _validate
-    import save_point_validate_carry as _validate_carry
-    import save_point_validate_checks as _validate_checks
-    import save_point_validate_shape3 as _validate_shape3
-except ModuleNotFoundError:
-    _scripts_dir = str(Path(__file__).resolve().parent)
-    if _scripts_dir not in sys.path:
-        sys.path.insert(0, _scripts_dir)
-    import handoff_chain as _handoff_chain
-    import handoff_fit as _handoff_fit
-    import io_streams as _io_streams
-    import save_point_amend as _amend
-    import save_point_amend_ops as _amend_ops
-    import save_point_chain as _chain
-    import save_point_cli as _cli
-    import save_point_doc as _doc
-    import save_point_emit as _emit
-    import save_point_entries as _entries
-    import save_point_fill as _fill_mod
-    import save_point_launch as _launch
-    import save_point_new as _new
-    import save_point_rails as _rails
-    import save_point_retire as _retire
-    import save_point_schema as _schema
-    import save_point_skeleton_3 as _skeleton_3
-    import save_point_skeleton_common as _skeleton_common
-    import save_point_standing as _standing
-    import save_point_validate as _validate
-    import save_point_validate_carry as _validate_carry
-    import save_point_validate_checks as _validate_checks
-    import save_point_validate_shape3 as _validate_shape3
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import handoff_chain as _handoff_chain
+import handoff_fit as _handoff_fit
+import io_streams as _io_streams
+import save_point_amend as _amend
+import save_point_amend_ops as _amend_ops
+import save_point_chain as _chain
+import save_point_cli as _cli
+import save_point_doc as _doc
+import save_point_emit as _emit
+import save_point_entries as _entries
+import save_point_fill as _fill_mod
+import save_point_launch as _launch
+import save_point_new as _new
+import save_point_rails as _rails
+import save_point_retire as _retire
+import save_point_schema as _schema
+import save_point_skeleton_3 as _skeleton_3
+import save_point_skeleton_common as _skeleton_common
+import save_point_standing as _standing
+import save_point_validate as _validate
+import save_point_validate_carry as _validate_carry
+import save_point_validate_checks as _validate_checks
+import save_point_validate_shape3 as _validate_shape3
 
 HANDOFF_SHAPE = 5
 CHECKS = 3

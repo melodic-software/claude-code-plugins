@@ -31,19 +31,13 @@ case "${1:-}" in
 esac
 
 gate_fixture_git_isolation() {
-  local changed=""
-  if [[ -n "${DIFF_BASE:-}" ]] && changed=$(git diff --name-only "$DIFF_BASE...HEAD" -- \
+  mg_diff::run_if_changed "No shell, Python or JS test file changed since ${DIFF_BASE:-}; the scheduled run scans the whole tree." \
     '*.sh' '*.py' '*.test.mjs' '*.test.js' '*.test.cjs' '*.test.ts' scripts/lib/fixture-git-isolation-scan.awk \
     scripts/fixture-git-isolation-baseline.txt \
-    scripts/fixture-git-global-baseline.txt .github/workflows/pr-require-checks.yml) &&
-    [[ -z "$changed" ]]; then
-    echo "::notice::No shell, Python or JS test file changed since $DIFF_BASE; the scheduled run scans the whole tree."
-    return 0
-  fi
-  scripts/check-fixture-git-isolation.sh --check
+    scripts/fixture-git-global-baseline.txt .github/workflows/pr-require-checks.yml \
+    -- scripts/check-fixture-git-isolation.sh --check
 }
 
-# shellcheck disable=SC2329 # invoked by hygiene_runner::run
 run_one_gate() {
   local gate="$1"
   case "$gate" in
@@ -69,6 +63,8 @@ else
   gates=("${GATES[@]}")
 fi
 
+# shellcheck source=lib/merge-group-diff.sh
+. "$SCRIPT_DIR/lib/merge-group-diff.sh"
 # shellcheck source=lib/hygiene-runner.sh
 . "$SCRIPT_DIR/lib/hygiene-runner.sh"
 hygiene_runner::run "$SCRIPT_DIR" "${gates[@]}"

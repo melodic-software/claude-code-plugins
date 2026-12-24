@@ -9,31 +9,31 @@ runs:
       with:
         node-version-file: .node-version
     - name: Set up Python
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      uses: actions/setup-python@v7
       with:
         python-version-file: .python-version
     - name: Restore the npm cache
       id: npm_cache
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@v6
       with:
         path: ~/.npm
-        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
         restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
     - name: Restore the pip cache
       id: pip_cache
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/pip
         key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
         restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
     - name: Restore the pip and pyright cache
       id: pip_pyright_cache
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@v6
       with:
         path: |
           ~/.cache/pip
           ~/.cache/pyright-python
-        key: pip-pyright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'scripts/lint-ratchet.py') }}
+        key: pip-pyright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', '.github/requirements-pyright.txt') }}
         restore-keys: pip-pyright-${{ runner.os }}-${{ runner.arch }}-
     - name: Restore the pinned tool downloads
       id: tools_cache
@@ -47,7 +47,7 @@ runs:
         toolset: ffmpeg
     - name: Restore the Playwright browser
       id: playwright_cache
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@v6
       with:
         path: ~/.cache/ms-playwright
         key: playwright-${{ runner.os }}-only-shell-chromium-${{ hashFiles('package-lock.json', 'lib/media-render/requirements.txt') }}-${{ runner.arch }}
@@ -63,19 +63,19 @@ runs:
       run: bash .github/scripts/post-merge-warm-caches/warm-caches.sh
     - name: Save the npm cache
       if: steps.npm_cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/save@v6
       with:
         path: ~/.npm
         key: ${{ steps.npm_cache.outputs.cache-primary-key }}
     - name: Save the pip cache
       if: steps.pip_cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/save@v6
       with:
         path: ~/.cache/pip
         key: ${{ steps.pip_cache.outputs.cache-primary-key }}
     - name: Save the pip and pyright cache
       if: steps.pip_pyright_cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/save@v6
       with:
         path: |
           ~/.cache/pip
@@ -83,19 +83,19 @@ runs:
         key: ${{ steps.pip_pyright_cache.outputs.cache-primary-key }}
     - name: Save the pinned tool downloads
       if: steps.tools_cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/save@v6
       with:
         path: ~/.cache/ci-tools
         key: ${{ steps.tools_cache.outputs.cache-primary-key }}
     - name: Save the pinned ffmpeg download
       if: steps.ffmpeg_cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/save@v6
       with:
         path: ~/.cache/ci-tools-ffmpeg
         key: ${{ steps.ffmpeg_cache.outputs.cache-primary-key }}
     - name: Save the Playwright browser
       if: steps.playwright_cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/save@v6
       with:
         path: ~/.cache/ms-playwright
         key: ${{ steps.playwright_cache.outputs.cache-primary-key }}

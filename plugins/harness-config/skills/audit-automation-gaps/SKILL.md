@@ -39,7 +39,7 @@ earns a PASS verdict.
 
 ## Boundary: no machine-readable hook enumerator
 
-This skill ships no hook-enumeration mode, by decision. The native `/hooks` menu already reports the harness's resolved set, with each hook's source; a script here would restate that set from the settings files instead of the harness's own resolution, the weaker source. Revisiting the decision first requires recording a native-surface verdict for `/hooks` in whatever registry the repository keeps for native-overlap decisions, because whether such a reference should exist is a human's call. This paragraph is a boundary, not a routing verdict.
+This skill ships no hook-enumeration mode, by decision. The native `/hooks` menu already reports the harness's resolved set, with each hook's source; a script here would restate that set from the settings files instead of the harness's own resolution, the weaker source. Revisiting the decision is a human's call. This paragraph is a boundary, not a routing verdict.
 
 - **Pointer**: when you need what `/hooks` lists, or what it shows for a selected hook, fetch
   [the /hooks menu](https://code.claude.com/docs/en/hooks#the-/hooks-menu) live.
@@ -118,9 +118,9 @@ durability model?).
 
 ### 1.3 Generate Candidate List
 
-Produce a numbered list of candidates, each with category and one-line rationale. Target
-**5-10 candidates**. Cast a wide net and include borderline items: the quality gates filter, and
-rejecting with evidence beats silently excluding.
+Produce a numbered list of candidates, each with category and one-line rationale. List the gaps you
+can evidence, borderline ones included: the quality gates filter, and rejecting with evidence beats
+silently excluding. There is no target count, and none is a valid result.
 
 ## Phase 2: Deep-Dive Each Candidate
 
@@ -197,21 +197,19 @@ gates in 2.3 read that evidence and decide.
 
 A candidate **fails** if any gate triggers.
 
-**Run this gate in a fresh context.** Phase 1 generated these candidates in the context now asked
+**Under `standard` and `strict`, run this gate in a fresh context.** Phase 1 generated these candidates in the context now asked
 to refuse them, and a context that produced work is a biased judge of it. Dispatch a fresh-context
 subagent with the candidate list, the Phase 2.1 and 2.2 evidence, and this table, and keep the gate
-results it returns. Where the environment exposes no subagent surface, run the gates inline and say
-in the report that the refusal gate ran in the context that generated the candidates, so the bias
-is visible.
+results it returns. Where the environment exposes no subagent surface, run the gates inline as `light`
+does.
 
 **Verification level.** Before this gate, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin harness-config --skill audit-automation-gaps`
-and copy its line into the report ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
-`standard` and `strict` are the paragraph above. Under `light`, and `off`, which acts as `light`
-here, dispatch neither this gate nor the Phase 4 step 5 reviewer, and never run either inline in
-its place: write `verification: skipped (<level>)` where the gate results or the review would go.
-The gate's verdict is this audit's product, so each candidate is listed as `unverified`, never
-`PASS`, `CONDITIONAL` or `REJECT`; each is persisted with verdict `unverified`, which `--implement`
-never implements.
+and copy its line into the report ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
+Under `light`, and `off`, which acts as `light` here, apply the table below yourself, with the
+evidence it asks for, and save the `PASS`, `CONDITIONAL` or `REJECT` it gives: the verdict is this
+audit's product, so it is not skipped. Say in the report, in one line, that the same context proposed and
+judged these candidates. The Phase 4 step 5 reviewer is a check of finished work, so those levels skip
+it: write `verification: skipped (<level>)` where the review would go.
 
 | Gate | Condition | Evidence Required |
 |------|-----------|-------------------|

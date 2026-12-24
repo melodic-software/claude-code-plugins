@@ -1,17 +1,3 @@
-"""The secret and machine-data floor (ADR 0107).
-
-It runs before the stills renderer captures a frame, before the reviewer-media step uploads to a pull request,
-and before narrate.py's backend chain sends text to an online voice.
-
-scan(texts, rules=None, host=None, user=None, extra=()) -> ScanResult
-  texts   {source label: text}: narration, frame text, screenshot sidecars, the rendered PR section;
-  rules   the gitleaks rules file redact.py loads (its own default when None);
-  extra   regexes a stricter config adds (scan.extra_patterns); nothing can remove the floor, and one that does
-          not compile is a finding, so a team's pattern is never silently dropped.
-A finding names its source and kind, never the matched value. ok is False on any finding or when the redactor
-fails closed (a rule did not load). Standard library plus redact.py beside this file.
-"""
-
 import getpass
 import re
 import socket
@@ -56,7 +42,6 @@ def _labels(text):
 
 
 def _alone(word):
-    """word not touching a word character or a hyphen: a user name, not part of a handle or path segment."""
     return re.compile(rf"(?<![\w-]){re.escape(word)}(?![\w-])", re.I)
 
 

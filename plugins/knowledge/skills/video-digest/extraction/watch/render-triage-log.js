@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Render key-frames/frame-triage-log.md from key-frames/triage/manifest.json
- *
- * Usage: node watch/render-triage-log.js <slice-dir>
- */
 
 import fs from "node:fs";
 import path from "node:path";

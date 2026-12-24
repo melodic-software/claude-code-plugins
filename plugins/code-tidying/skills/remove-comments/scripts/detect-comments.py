@@ -1,15 +1,4 @@
 #!/usr/bin/env python3
-"""Language-aware comment-residue detector for detect.sh.
-
-Reads NUL-delimited target paths from stdin (files or directories), expands
-directories while pruning .git, filters to code files (code-extensions.txt and
-code-shebang.ere), applies optional --exclude-from globs and --added-since
-hunks, extracts comments via lib/comment_lexer.py, classifies residue shapes,
-and emits either detect.sh's text format or one JSON object (--json).
-
-Strictly read-only.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -174,33 +163,34 @@ def _code_extensions() -> frozenset[str]:
     )
 
 
+_POSIX_CLASSES = (
+    ("[:blank:]", " \t"),
+    ("[:space:]", r"\s"),
+    ("[:alnum:]", "A-Za-z0-9"),
+    ("[:punct:]", r"!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~"),
+)
+
+
+def _compile_ere(pattern: str, flags: int = 0) -> re.Pattern[str]:
+    for posix, repl in _POSIX_CLASSES:
+        pattern = pattern.replace(posix, repl)
+    return re.compile(pattern, flags)
+
+
 @lru_cache(maxsize=1)
 def _shebang_re() -> re.Pattern[str]:
-    pat = SHEBANG_PATH.read_text(encoding="utf-8").strip()
-    for posix, repl in (("[:blank:]", " \t"), ("[:space:]", r"\s")):
-        pat = pat.replace(posix, repl)
-    return re.compile(pat)
+    return _compile_ere(SHEBANG_PATH.read_text(encoding="utf-8").strip())
 
 
 @lru_cache(maxsize=1)
 def _generated_marker_res() -> tuple[re.Pattern[str], ...]:
     if not GENERATED_MARKER_PATH.is_file():
         return ()
-    out = []
-    posix_map = (
-        ("[:blank:]", " \t"),
-        ("[:space:]", r"\s"),
-        ("[:alnum:]", "A-Za-z0-9"),
-        ("[:punct:]", r"!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~"),
+    return tuple(
+        _compile_ere(pattern, re.IGNORECASE)
+        for raw in GENERATED_MARKER_PATH.read_text(encoding="utf-8").splitlines()
+        if (pattern := raw.strip())
     )
-    for raw in GENERATED_MARKER_PATH.read_text(encoding="utf-8").splitlines():
-        pat = raw.strip()
-        if not pat:
-            continue
-        for posix, repl in posix_map:
-            pat = pat.replace(posix, repl)
-        out.append(re.compile(pat, re.IGNORECASE))
-    return tuple(out)
 
 
 def _is_code_file(path: str, code_exts: frozenset[str]) -> bool:
@@ -293,22 +283,31 @@ def _run_lines_with(
     n_lines: int, comment_text: dict[int, str], comment_only: set[int], pred
 ) -> set[int]:
     marked: set[int] = set()
-    start = 0
-    cue = False
-    for ln in range(1, n_lines + 1):
+    run: list[int] = []
+    for ln in range(1, n_lines + 2):
         if ln in comment_only:
-            if start == 0:
-                start = ln
-            if not cue and pred(comment_text.get(ln, "")):
-                cue = True
-        else:
-            if start > 0 and cue:
-                marked.update(range(start, ln))
-            start = 0
-            cue = False
-    if start > 0 and cue:
-        marked.update(range(start, n_lines + 1))
+            run.append(ln)
+            continue
+        if any(pred(comment_text.get(i, "")) for i in run):
+            marked.update(run)
+        run = []
     return marked
+
+
+def _findings_for(
+    file_path: str, shapes: list[str], line: int, text: str
+) -> list[dict]:
+    excerpt = _trim_excerpt(text)
+    return [
+        {
+            "file": file_path,
+            "tier": _shape_tier(shape),
+            "shape": shape,
+            "line": line,
+            "excerpt": excerpt,
+        }
+        for shape in shapes
+    ]
 
 
 def _audit_with_spans(
@@ -354,44 +353,19 @@ def _audit_with_spans(
             else []
         )
 
-        ct = (
-            cur_raw_ct.strip()
-            if (ln in comment_only and cur_raw_ct is not None)
-            else ""
-        )
+        ct = comment_text[ln].strip() if ln in comment_only else ""
         if ct and prev_ct and in_scope(ln - 1, ln):
             joined_text = f"{prev_ct} {ct}"
             joined_shapes = _detect_shapes_text(
                 joined_text, ln in license_block, ln in justified_run, trace_counter
             )
-            if joined_shapes:
-                joined_excerpt = _trim_excerpt(joined_text)
-                seen = set(shapes) | set(prev_shapes)
-                for shape in joined_shapes:
-                    if shape in seen:
-                        continue
-                    findings.append(
-                        {
-                            "file": file_path,
-                            "tier": _shape_tier(shape),
-                            "shape": shape,
-                            "line": ln - 1,
-                            "excerpt": joined_excerpt,
-                        }
-                    )
+            new_shapes = [
+                s for s in joined_shapes if s not in shapes and s not in prev_shapes
+            ]
+            findings.extend(_findings_for(file_path, new_shapes, ln - 1, joined_text))
 
         if shapes and in_scope(ln):
-            excerpt = _trim_excerpt(raw_line)
-            findings.extend(
-                {
-                    "file": file_path,
-                    "tier": _shape_tier(shape),
-                    "shape": shape,
-                    "line": ln,
-                    "excerpt": excerpt,
-                }
-                for shape in shapes
-            )
+            findings.extend(_findings_for(file_path, shapes, ln, raw_line))
 
         prev_line = raw_line
         prev_ct = ct
@@ -402,9 +376,7 @@ def _audit_with_spans(
 
 def _is_upstream_generated(lines: list[str]) -> bool:
     marker_res = _generated_marker_res()
-    return bool(marker_res) and any(
-        r.search(line) for line in lines[:10] for r in marker_res
-    )
+    return any(r.search(line) for line in lines[:10] for r in marker_res)
 
 
 def audit_file(
@@ -451,8 +423,6 @@ def _strip_prefix(posix_path: str, prefixes: tuple[str, ...]) -> str | None:
     norm_path = _norm_posix(posix_path)
     cmp_path = norm_path.lower() if os.name == "nt" else norm_path
     for prefix in prefixes:
-        if not prefix:
-            continue
         p = _norm_posix(prefix).rstrip("/") + "/"
         cmp_p = p.lower() if os.name == "nt" else p
         if cmp_path.startswith(cmp_p):
@@ -467,7 +437,7 @@ def _git_dir_prefix(dir_path: str) -> str | None:
     git_exe = shutil.which("git")
     if git_exe is None:
         return None
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, the program is git and -C holds the folder
         [git_exe, "-C", dir_path, "rev-parse", "--show-prefix"],
         capture_output=True,
         text=True,
@@ -530,10 +500,9 @@ def _expand_targets(
     prefixes: tuple[str, ...],
 ) -> tuple[list[tuple[str, str]], int]:
     kept: dict[str, str] = {}
-    excluded = 0
+    excluded: set[str] = set()
 
     def consider(display: str, fs_path: str) -> None:
-        nonlocal excluded
         posix_disp = display.replace("\\", "/")
         posix_fs = fs_path.replace("\\", "/")
         if "/.git/" in f"/{posix_disp}/" or "/.git/" in f"/{posix_fs}/":
@@ -541,7 +510,7 @@ def _expand_targets(
         if not _is_code_file(fs_path, code_exts):
             return
         if exclude_globs and _is_excluded(display, fs_path, exclude_globs, prefixes):
-            excluded += 1
+            excluded.add(display)
         elif display not in kept:
             kept[display] = fs_path
 
@@ -559,7 +528,7 @@ def _expand_targets(
         else:
             consider(display, fs_path)
 
-    return [(disp, kept[disp]) for disp in sorted(kept)], excluded
+    return [(disp, kept[disp]) for disp in sorted(kept)], len(excluded)
 
 
 def _parse_added_rows(raw: str) -> dict[str, set[int]]:
@@ -676,10 +645,11 @@ def _emit_results(
         if not args.as_json:
             _print_text_file(display, findings, upstream, (t1, t2, t3))
 
+    run_notes: list[str] = []
     if not file_summaries and args.empty_note:
-        notes.append(args.empty_note)
+        run_notes.append(args.empty_note)
     if args.exclude_from:
-        notes.append(f"excluded {excluded_count} file(s) by --exclude-from")
+        run_notes.append(f"excluded {excluded_count} file(s) by --exclude-from")
 
     if trace_counter is not None:
         print(f"detect-comments: shape_calls={trace_counter[0]}", file=sys.stderr)
@@ -694,23 +664,16 @@ def _emit_results(
                 "t2": total_t2,
                 "t3": total_t3,
             },
-            "notes": notes,
+            "notes": notes + run_notes,
         }
         print(json.dumps(payload, indent=2))
         return
 
-    if not file_summaries:
-        print("Summary total: files=0 T1=0 T2=0 T3=0")
-        if args.empty_note:
-            print(f"Note: {args.empty_note}")
-        if args.exclude_from:
-            print(f"Note: excluded {excluded_count} file(s) by --exclude-from")
-        return
-
-    if args.exclude_from:
-        print(f"Note: excluded {excluded_count} file(s) by --exclude-from")
+    summary = f"Summary total: files={len(file_summaries)} T1={total_t1} T2={total_t2} T3={total_t3}"
+    note_lines = [f"Note: {note}" for note in run_notes]
     print(
-        f"Summary total: files={len(file_summaries)} T1={total_t1} T2={total_t2} T3={total_t3}"
+        *([*note_lines, summary] if file_summaries else [summary, *note_lines]),
+        sep="\n",
     )
 
 
@@ -739,15 +702,8 @@ def main(argv: list[str] | None = None) -> int:
             ]
 
     repo_roots = tuple(p for p in (args.repo_root, args.repo_root_fs) if p)
-    prefixes = tuple(
-        p
-        for p in (
-            args.repo_root,
-            args.repo_root_fs,
-            args.invocation_cwd,
-            args.invocation_cwd_fs,
-        )
-        if p
+    prefixes = repo_roots + tuple(
+        p for p in (args.invocation_cwd, args.invocation_cwd_fs) if p
     )
     expanded, excluded_count = _expand_targets(
         raw_targets,
@@ -764,26 +720,18 @@ def main(argv: list[str] | None = None) -> int:
             real_repo_root = real_root_src
     else:
         real_repo_root = ""
-    if added_by_rel is not None:
-        entries = [
-            (rel, disp, fs_p)
-            for disp, fs_p in expanded
-            if (rel := _repo_rel(disp, fs_p, repo_roots, real_repo_root))
-            in added_by_rel
-        ]
-    else:
-        entries = [(disp, disp, fs_p) for disp, fs_p in expanded]
 
     trace_counter = [0] if os.environ.get("DETECT_TRACE_CALLS") == "1" else None
-    work_items: list[tuple[str, str, set[int] | None]] = [
-        (
-            display,
-            fs_path,
-            added_by_rel.get(rel, set()) if added_by_rel is not None else None,
-        )
-        for rel, display, fs_path in entries
-        if Path(fs_path).is_file()
-    ]
+    work_items: list[tuple[str, str, set[int] | None]] = []
+    for display, fs_path in expanded:
+        added = None
+        if added_by_rel is not None:
+            rel = _repo_rel(display, fs_path, repo_roots, real_repo_root)
+            added = added_by_rel.get(rel)
+            if added is None:
+                continue
+        if Path(fs_path).is_file():
+            work_items.append((display, fs_path, added))
     results = _run_audits(work_items, trace_counter)
     _emit_results(args, results, excluded_count, trace_counter)
     return 0

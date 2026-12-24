@@ -349,6 +349,8 @@ export const seqOf = (bug: Bug, index: ReadonlyMap<string, number>) => {
   return seq;
 };
 
+export const keysAt = (keys: string[][], i: number) => keys.map((k) => k[i]);
+
 export const loopOf = (bug: Bug, index: ReadonlyMap<string, number>) =>
   new Set(bug.loop === undefined ? [] : seqOf(bug, index).slice(bug.loop));
 

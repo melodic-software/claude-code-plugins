@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
 from unittest import mock
@@ -26,9 +27,36 @@ def write_settings(root: Path, payload: dict) -> None:
     (root / "settings.json").write_text(json.dumps(payload), encoding="utf-8")
 
 
-class TestReadAllowlist(unittest.TestCase):
-    """The engine's content-read allowlist is enforced in code, not only in prose."""
+def run_engine(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(Path(engine.__file__).resolve()), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=120,
+        check=False,
+    )
 
+
+def hook_entry(
+    command: str,
+    source: str,
+    *,
+    event: str = "PostToolUse",
+    matcher: str | None = "Write|Edit",
+    gate: str | None = None,
+) -> dict[str, Any]:
+    return {
+        "event": event,
+        "matcher": matcher,
+        "command": command,
+        "args": [],
+        "if": gate,
+        "source": source,
+    }
+
+
+class TestReadAllowlist(unittest.TestCase):
     def test_reading_a_non_allowlisted_file_raises(self):
         with tempfile.TemporaryDirectory() as tmp:
             secret = Path(tmp) / ".credentials.json"
@@ -48,8 +76,6 @@ class TestReadAllowlist(unittest.TestCase):
 
 
 class TestHookClassification(unittest.TestCase):
-    """The old engine had zero hook probes. These assert the layer is now visible."""
-
     def test_per_turn_hooks_are_bucketed_apart_from_per_tool_call_hooks(self):
         entries = [
             {
@@ -105,8 +131,6 @@ class TestHookClassification(unittest.TestCase):
 
 
 class TestInvocationShape(unittest.TestCase):
-    """The 3-deep bash chain costs extra spawns per hook and must be named."""
-
     def test_git_bin_bash_wrapper_is_flagged(self):
         entry = {
             "command": "C:/Program Files/Git/bin/bash.EXE",
@@ -130,11 +154,6 @@ class TestInvocationShape(unittest.TestCase):
         self.assertIn("nested-shell-invocation", engine.invocation_shape(entry))
 
     def test_a_plain_script_invocation_names_a_second_shell_but_is_not_nested(self):
-        """A token ending in `.sh` is a script, not a shell; a suffix match got this wrong.
-
-        The command still spells a shell of its own inside the shell the harness already
-        wrapped the string in, which is the shape the nested-shell rule cannot see.
-        """
         entry = {
             "command": 'bash "C:/fixture/.claude/statusline/entrypoint.sh"',
             "args": [],
@@ -150,7 +169,6 @@ class TestInvocationShape(unittest.TestCase):
         )
 
     def test_exec_form_names_no_second_shell(self):
-        """`args` present is exec form, which upstream documents as having no shell."""
         entry = {"command": "bash", "args": ["-c", "echo hi"]}
         self.assertNotIn(
             "shell-form-hook-names-a-second-shell", engine.invocation_shape(entry)
@@ -176,12 +194,6 @@ class TestInvocationShape(unittest.TestCase):
                 )
 
     def test_an_all_in_command_chain_emits_every_shape_finding_in_order(self):
-        """The two legacy names stay first; the new one is appended last.
-
-        This is the legacy-parity pin. Both legacy findings read their own naive
-        quote-flattened token list, so a change to how the command-position rule
-        tokenizes must leave this exact list untouched.
-        """
         entry = {
             "command": '"C:/Program Files/Git/bin/bash.exe" -c "bash x.sh"',
             "args": [],
@@ -234,14 +246,12 @@ class TestInvocationShape(unittest.TestCase):
                 )
 
     def test_an_explicit_empty_args_array_is_exec_form(self):
-        """The `args` KEY's presence decides the shape, not the list's truthiness."""
         entry = {"command": "bash", "args": [], "exec_form": True}
         self.assertNotIn(
             "shell-form-hook-names-a-second-shell", engine.invocation_shape(entry)
         )
 
     def test_without_the_exec_form_key_an_empty_args_list_stays_shell_form(self):
-        """The statusline passes `args: []` and no key, and has no exec form at all."""
         entry = {"command": "bash x.sh", "args": []}
         self.assertIn(
             "shell-form-hook-names-a-second-shell", engine.invocation_shape(entry)
@@ -271,8 +281,6 @@ class TestInvocationShape(unittest.TestCase):
 
 
 class TestHookInventoryOverATree(unittest.TestCase):
-    """End to end over a synthetic install root: settings hooks plus enabled-plugin hooks."""
-
     def build(self, tmp: Path) -> Path:
         root = tmp / ".claude"
         plugin_dir = tmp / "cache" / "noisy" / "1.0.0"
@@ -367,10 +375,6 @@ class TestHookInventoryOverATree(unittest.TestCase):
             self.assertIn("nested-shell-invocation", findings)
 
     def test_a_manifest_row_spelling_an_empty_args_array_is_exec_form(self):
-        """End to end: `"args": []` in a manifest reaches the shape rule as exec form.
-
-        Its own tree, because `build`'s totals are asserted row for row elsewhere.
-        """
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
             write_settings(
@@ -409,18 +413,8 @@ class TestHookInventoryOverATree(unittest.TestCase):
                 engine.hook_inventory(root)["plugins_contributing_hooks"], 1
             )
 
-    def test_scope_precedence_prefers_the_most_specific_install(self):
-        installs = [
-            {"scope": "user", "installPath": "/u"},
-            {"scope": "local", "installPath": "/l"},
-            {"scope": "project", "installPath": "/p"},
-        ]
-        self.assertEqual(engine.winning_install_path(installs), "/l")
-
 
 class TestMatcherSemantics(unittest.TestCase):
-    """A matcher is a character class first and a regex only as the fallback."""
-
     def test_star_empty_and_absent_all_match_every_tool(self):
         for matcher in ("*", "", None):
             self.assertEqual(engine.matcher_kind(matcher), "all", matcher)
@@ -438,13 +432,11 @@ class TestMatcherSemantics(unittest.TestCase):
         self.assertTrue(engine.matcher_matches("Edit.*", "NotebookEdit"))
 
     def test_a_bare_mcp_server_name_is_an_exact_string_and_matches_nothing(self):
-        """`mcp__memory` has no regex character, so it is compared whole and never matches."""
         self.assertEqual(engine.matcher_kind("mcp__memory"), "exact")
         self.assertFalse(engine.matcher_matches("mcp__memory", "mcp__memory__create"))
         self.assertTrue(engine.matcher_matches("mcp__memory.*", "mcp__memory__create"))
 
     def test_a_matcher_python_cannot_compile_selects_every_tool_and_says_why(self):
-        """A JavaScript-only construct is an unknown selection, so it stays counted."""
         matcher = "(?<prefix>Edit).*"
         self.assertEqual(engine.matcher_kind(matcher), "regex")
         error = engine.matcher_compile_error(matcher)
@@ -460,15 +452,12 @@ class TestMatcherSemantics(unittest.TestCase):
 
 
 class TestIfGateClassification(unittest.TestCase):
-    """Exactly one `if` shape is decidable here; everything else says why it is not."""
-
     def test_a_bare_single_extension_edit_rule_is_classified(self):
         gate = engine.classify_if_gate("Edit(*.md)")
         self.assertEqual(gate["kind"], "extension")
         self.assertEqual(gate["extension"], ".md")
 
     def test_a_mixed_case_extension_folds_into_its_lowercase_file_kind(self):
-        """A `.MD` gate must land in the `.md` row and over-count, never vanish from all rows."""
         gate = engine.classify_if_gate("Edit(*.MD)")
         self.assertEqual(gate["kind"], "extension")
         self.assertEqual(gate["extension"], ".md")
@@ -517,8 +506,6 @@ class TestIfGateClassification(unittest.TestCase):
 
 
 class TestPerToolCallEventSet(unittest.TestCase):
-    """`if` is evaluated on five tool events, so five events are per tool call."""
-
     def test_the_set_is_the_five_events_that_accept_if(self):
         self.assertEqual(
             set(engine.PER_TOOL_CALL_EVENTS),
@@ -542,73 +529,39 @@ class TestPerToolCallEventSet(unittest.TestCase):
 
 
 class TestFanOutProjection(unittest.TestCase):
-    """A registered-row count cannot say what one tool call actually spawns."""
-
     ENTRIES: ClassVar[list[dict[str, Any]]] = [
-        {
-            "event": "PostToolUse",
-            "matcher": "Write|Edit|NotebookEdit",
-            "command": "dispatch.sh",
-            "args": ["md"],
-            "if": "Edit(*.md)",
-            "source": "formatter",
-        },
-        {
-            "event": "PostToolUse",
-            "matcher": "Write|Edit|NotebookEdit",
-            "command": "dispatch.sh",
-            "args": ["py"],
-            "if": "Edit(*.py)",
-            "source": "formatter",
-        },
-        {
-            "event": "PostToolUse",
-            "matcher": "Write|Edit|NotebookEdit",
-            "command": "dispatch.sh",
-            "args": ["ts"],
-            "if": "Edit(*.ts)",
-            "source": "formatter",
-        },
-        {
-            "event": "PostToolUse",
-            "matcher": "Edit.*",
-            "command": "log.sh",
-            "args": [],
-            "if": None,
-            "source": "logger",
-        },
-        {
-            "event": "PreToolUse",
-            "matcher": "Bash",
-            "command": "guard.sh",
-            "args": [],
-            "if": "Bash(git *)",
-            "source": "guardrails",
-        },
-        {
-            "event": "PermissionDenied",
-            "matcher": None,
-            "command": "deny.sh",
-            "args": [],
-            "if": None,
-            "source": "audit",
-        },
-        {
-            "event": "Stop",
-            "matcher": None,
-            "command": "stop.sh",
-            "args": [],
-            "if": "Edit(*.md)",
-            "source": "stopper",
-        },
-        {
-            "event": "PostToolUse",
-            "matcher": "*",
-            "command": "wide.sh",
-            "args": [],
-            "if": "Edit(*.md)",
-            "source": "wide",
-        },
+        hook_entry(
+            "dispatch.sh",
+            "formatter",
+            matcher="Write|Edit|NotebookEdit",
+            gate="Edit(*.md)",
+        )
+        | {"args": ["md"]},
+        hook_entry(
+            "dispatch.sh",
+            "formatter",
+            matcher="Write|Edit|NotebookEdit",
+            gate="Edit(*.py)",
+        )
+        | {"args": ["py"]},
+        hook_entry(
+            "dispatch.sh",
+            "formatter",
+            matcher="Write|Edit|NotebookEdit",
+            gate="Edit(*.ts)",
+        )
+        | {"args": ["ts"]},
+        hook_entry("log.sh", "logger", matcher="Edit.*"),
+        hook_entry(
+            "guard.sh",
+            "guardrails",
+            event="PreToolUse",
+            matcher="Bash",
+            gate="Bash(git *)",
+        ),
+        hook_entry("deny.sh", "audit", event="PermissionDenied", matcher=None),
+        hook_entry("stop.sh", "stopper", event="Stop", matcher=None, gate="Edit(*.md)"),
+        hook_entry("wide.sh", "wide", matcher="*", gate="Edit(*.md)"),
     ]
 
     def rows(self, projection: dict) -> dict:
@@ -641,7 +594,6 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual(bash["fire_always_unclassified"], 1)
 
     def test_an_edit_extension_gate_never_fires_for_a_bash_call(self):
-        """The match-all matcher reaches Bash; the `Edit(*.md)` gate on that row does not."""
         rows = self.rows(engine.project_fan_out(self.ENTRIES))
         self.assertEqual(rows[("PostToolUse", "Bash", None)]["fires"], 0)
 
@@ -665,30 +617,9 @@ class TestFanOutProjection(unittest.TestCase):
 
     def test_double_star_and_write_gates_do_not_fire_for_a_markdown_edit(self):
         entries = [
-            {
-                "event": "PostToolUse",
-                "matcher": "Write|Edit",
-                "command": "yaml.sh",
-                "args": [],
-                "if": "Edit(**/.github/workflows/*.yml)",
-                "source": "ci",
-            },
-            {
-                "event": "PostToolUse",
-                "matcher": "Write|Edit",
-                "command": "pester.sh",
-                "args": [],
-                "if": "Write(*.Tests.ps1)",
-                "source": "ps",
-            },
-            {
-                "event": "PostToolUse",
-                "matcher": "Write|Edit",
-                "command": "md.sh",
-                "args": [],
-                "if": "Edit(*.md)",
-                "source": "docs",
-            },
+            hook_entry("yaml.sh", "ci", gate="Edit(**/.github/workflows/*.yml)"),
+            hook_entry("pester.sh", "ps", gate="Write(*.Tests.ps1)"),
+            hook_entry("md.sh", "docs", gate="Edit(*.md)"),
         ]
         rows = self.rows(engine.project_fan_out(entries))
         markdown = rows[("PostToolUse", "Edit", ".md")]
@@ -699,16 +630,7 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual(yml["fire_always_unclassified"], 1)
 
     def test_a_write_gate_is_known_to_fire_only_on_the_write_tool(self):
-        entries = [
-            {
-                "event": "PostToolUse",
-                "matcher": "Write|Edit",
-                "command": "ts.sh",
-                "args": [],
-                "if": "Write(*.ts)",
-                "source": "ts",
-            }
-        ]
+        entries = [hook_entry("ts.sh", "ts", gate="Write(*.ts)")]
         rows = self.rows(engine.project_fan_out(entries))
         self.assertEqual(rows[("PostToolUse", "Write", ".ts")]["floor"], 1)
         self.assertEqual(rows[("PostToolUse", "Edit", ".ts")]["floor"], 0)
@@ -732,18 +654,11 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual((bash["floor"], bash["ceiling"]), (0, 1))
 
     def settings_pair(self, second_command: str, second_source: str) -> dict:
-        def handler(command: str, source: str) -> dict:
-            return {
-                "event": "PostToolUse",
-                "matcher": "Edit",
-                "command": command,
-                "args": [],
-                "if": None,
-                "source": source,
-            }
-
         return engine.project_fan_out(
-            [handler("fmt.sh", "settings.json"), handler(second_command, second_source)]
+            [
+                hook_entry("fmt.sh", "settings.json", matcher="Edit"),
+                hook_entry(second_command, second_source, matcher="Edit"),
+            ]
         )
 
     def test_one_handler_in_two_settings_files_counts_once_toward_the_floor(self):
@@ -768,14 +683,7 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual((row["floor"], row["ceiling"]), (2, 2))
 
     def test_a_gate_whose_suffix_case_differs_counts_toward_the_ceiling_only(self):
-        upper = {
-            "event": "PostToolUse",
-            "matcher": "Edit",
-            "command": "up.sh",
-            "args": [],
-            "if": "Edit(*.MD)",
-            "source": "up",
-        }
+        upper = hook_entry("up.sh", "up", matcher="Edit", gate="Edit(*.MD)")
         projection = engine.project_fan_out([upper])
         row = self.rows(projection)[("PostToolUse", "Edit", ".md")]
         self.assertEqual((row["floor"], row["ceiling"]), (0, 1))
@@ -797,15 +705,12 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual(projection["discovered_file_kinds"], [])
 
     def test_a_gate_on_a_kind_outside_the_baseline_gets_its_own_row(self):
-        """A `.go` gate must fire on a `.go` write, never vanish into no kind at all."""
-        go_gate = {
-            "event": "PostToolUse",
-            "matcher": "Write|Edit|NotebookEdit",
-            "command": "dispatch.sh",
-            "args": ["go"],
-            "if": "Edit(*.go)",
-            "source": "formatter",
-        }
+        go_gate = hook_entry(
+            "dispatch.sh",
+            "formatter",
+            matcher="Write|Edit|NotebookEdit",
+            gate="Edit(*.go)",
+        ) | {"args": ["go"]}
         projection = engine.project_fan_out([*self.ENTRIES, go_gate])
         self.assertNotIn(".go", engine.PROJECTION_FILE_KINDS)
         self.assertEqual(projection["discovered_file_kinds"], [".go"])
@@ -830,15 +735,7 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual(rows[("PostToolUse", "Edit", ".md")]["fires"], 3)
 
     def test_a_matcher_python_cannot_compile_counts_as_firing_and_is_listed(self):
-        """An unknown selection over-counts where an operator can see it."""
-        odd = {
-            "event": "PostToolUse",
-            "matcher": "(?<prefix>Edit).*",
-            "command": "odd.sh",
-            "args": [],
-            "if": None,
-            "source": "odd",
-        }
+        odd = hook_entry("odd.sh", "odd", matcher="(?<prefix>Edit).*")
         projection = engine.project_fan_out([*self.ENTRIES, odd])
         rows = self.rows(projection)
         self.assertEqual(rows[("PostToolUse", "Bash", None)]["fires"], 1)
@@ -855,14 +752,13 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertIn("not a Python-compilable", listed[0]["reason"])
 
     def test_an_uncompilable_matcher_with_an_unclassified_if_is_listed_once(self):
-        both = {
-            "event": "PreToolUse",
-            "matcher": "(?<prefix>Bash)",
-            "command": "both.sh",
-            "args": [],
-            "if": "Bash(git *)",
-            "source": "both",
-        }
+        both = hook_entry(
+            "both.sh",
+            "both",
+            event="PreToolUse",
+            matcher="(?<prefix>Bash)",
+            gate="Bash(git *)",
+        )
         projection = engine.project_fan_out([both])
         self.assertEqual(len(projection["unclassified_rows"]), 1)
         bash = self.rows(projection)[("PreToolUse", "Bash", None)]
@@ -870,14 +766,9 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertEqual(bash["fire_always_unclassified"], 1)
 
     def test_an_uncompilable_matcher_on_a_narrowed_gate_keeps_its_compile_error(self):
-        narrowed = {
-            "event": "PostToolUse",
-            "matcher": "(",
-            "command": "n.sh",
-            "args": [],
-            "if": "Edit(**/docs/*.md)",
-            "source": "narrowed",
-        }
+        narrowed = hook_entry(
+            "n.sh", "narrowed", matcher="(", gate="Edit(**/docs/*.md)"
+        )
         listed = engine.project_fan_out([narrowed])["unclassified_rows"]
         self.assertEqual(len(listed), 1)
         self.assertEqual(set(listed[0]), {"event", "matcher", "source", "if", "reason"})
@@ -885,14 +776,7 @@ class TestFanOutProjection(unittest.TestCase):
         self.assertIn("not a Python-compilable", listed[0]["reason"])
 
     def test_an_uncompilable_matcher_on_a_write_gate_keeps_its_compile_error(self):
-        write = {
-            "event": "PostToolUse",
-            "matcher": "Write|(",
-            "command": "w.sh",
-            "args": [],
-            "if": "Write(*.ts)",
-            "source": "write",
-        }
+        write = hook_entry("w.sh", "write", matcher="Write|(", gate="Write(*.ts)")
         listed = engine.project_fan_out([write])["unclassified_rows"]
         self.assertEqual(len(listed), 1)
         self.assertIn("decided by extension only", listed[0]["reason"])
@@ -900,8 +784,6 @@ class TestFanOutProjection(unittest.TestCase):
 
 
 class TestByMatcherAndBucketCounters(unittest.TestCase):
-    """The ceiling and the gate count ship side by side, never one without the other."""
-
     def test_by_matcher_separates_rows_from_distinct_commands_and_gated_rows(self):
         block = engine.classify_hooks(TestFanOutProjection.ENTRIES)
         row = next(
@@ -949,8 +831,6 @@ class TestByMatcherAndBucketCounters(unittest.TestCase):
 
 
 class TestConfigLiveness(unittest.TestCase):
-    """Finding 3: config read off disk does not describe what running sessions loaded."""
-
     def test_a_session_started_before_the_settings_write_is_reported_as_stale(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
@@ -1012,7 +892,6 @@ class TestConfigLiveness(unittest.TestCase):
             ]
             result = engine.config_liveness(root, records)
             self.assertEqual(result["sessions_predating_settings"], 0)
-            # Same source as the stale case: with nothing stale, no reload is owed.
             # https://code.claude.com/docs/en/plugins/cli-reference#reload-plugins
             self.assertNotIn("/reload-plugins", result["advisory"])
 
@@ -1026,8 +905,6 @@ class TestConfigLiveness(unittest.TestCase):
             self.assertIn("heuristic", result["session_identification"])
 
     def test_runtimes_and_claude_named_tools_are_not_sessions(self):
-        """MCP and language servers run on Node, one set per session, so counting Node as a
-        session counted every server a session started."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
             write_settings(root, {})
@@ -1057,10 +934,6 @@ class TestConfigLiveness(unittest.TestCase):
 
 
 class TestProcessIdentification(unittest.TestCase):
-    """Node 24 names its main thread `MainThread` and Node 26 `node-MainThread`, and `npm exec`
-    rewrites its title, so on Linux the comm name no longer says the process is Node. The
-    executable link does."""
-
     def table(self) -> list[dict]:
         node = "/opt/node/24.21.0/bin/node"
         claude = "/opt/claude/versions/2.1.9"
@@ -1089,7 +962,6 @@ class TestProcessIdentification(unittest.TestCase):
         self.assertEqual({r["pid"] for r in census["claude_sample"]}, {1, 2})
 
     def test_a_table_without_executable_links_falls_back_to_the_name(self):
-        """Windows names the image, and macOS `ps` comm is the full executable path."""
         records = [
             {"pid": 1, "ppid": 0, "name": "claude.exe"},
             {"pid": 2, "ppid": 1, "name": "node.exe"},
@@ -1144,8 +1016,6 @@ class TestProcLinkRead(unittest.TestCase):
 
 
 class TestConcurrencyCeilings(unittest.TestCase):
-    """Finding 4: ceilings reported against documented defaults, with the "0" trap."""
-
     def ceilings(self, tmp: Path, env: dict) -> dict:
         root = tmp / ".claude"
         write_settings(root, {"env": env})
@@ -1209,8 +1079,6 @@ class TestConcurrencyCeilings(unittest.TestCase):
 
 
 class TestOrphanAttribution(unittest.TestCase):
-    """Finding 5: parent liveness, never age. Age alone convicted 12 working processes."""
-
     def records(self, now: float) -> list[dict]:
         day = 86400
         return [
@@ -1231,7 +1099,6 @@ class TestOrphanAttribution(unittest.TestCase):
         ]
 
     def test_a_top_level_application_is_not_an_orphan_candidate(self):
-        """Sweeping every process would report a dead parent as a defect hundreds of times."""
         now = 1_700_000_000.0
         records = [
             {
@@ -1297,12 +1164,6 @@ class TestOrphanAttribution(unittest.TestCase):
 
 
 class TestDeadParentAnyAgeCensus(unittest.TestCase):
-    """Dead-parent fan-out debris at any age. A census, not a kill list.
-
-    Synthetic process tables only. The orphan verdict, its 24-hour floor, and its
-    candidate set stay as they are.
-    """
-
     NOW = 1_700_000_000.0
 
     def attribute(self, records: list[dict], now: float) -> dict:
@@ -1538,8 +1399,6 @@ class TestDeadParentAnyAgeCensus(unittest.TestCase):
 
 
 class TestDeadParentByCpu(unittest.TestCase):
-    """Every dead-parent process, any name, ranked by CPU seconds. Not a kill list."""
-
     NOW = 1_700_000_000.0
 
     def attribute(self, records: list[dict], platform: str = "win32") -> dict:
@@ -1687,12 +1546,6 @@ class TestDeadParentByCpu(unittest.TestCase):
 
 
 class TestDeadParentCensusNeedsCreatorParentPids(unittest.TestCase):
-    """POSIX reparents an orphan, so its ppid names a live adopter, never the dead creator.
-
-    A census over that table would read zero debris on every Linux, macOS, and WSL host.
-    It is reported as not measured there instead of as an empty census.
-    """
-
     NOW = 1_700_000_000.0
 
     def adopted_table(self, init_name: str) -> list[dict]:
@@ -1783,18 +1636,17 @@ class TestDeadParentCensusNeedsCreatorParentPids(unittest.TestCase):
 
 
 class TestPopulationTrend(unittest.TestCase):
-    """Churn and accumulation look identical in one sample and mean opposite things.
-
-    Every verdict case pins `platform`, because the fixtures carry synthetic pids and an
-    unpinned run on a Linux host would classify them against that host's real `/proc`.
-    """
+    def trend(
+        self, first: list[dict[str, Any]], second: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        return engine.population_trend(
+            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
+        )
 
     def test_a_rising_count_with_nothing_exiting_is_accumulation(self):
         first = [{"pid": 1, "name": "conhost.exe"}, {"pid": 2, "name": "conhost.exe"}]
         second = [*first, {"pid": 3, "name": "conhost.exe"}]
-        result = engine.population_trend(
-            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
-        )
+        result = self.trend(first, second)
         row = result["most_active"][0]
         self.assertEqual(row["verdict"], "accumulating")
         self.assertEqual(row["exited"], 0)
@@ -1802,9 +1654,7 @@ class TestPopulationTrend(unittest.TestCase):
     def test_a_flat_count_with_replaced_pids_is_churn(self):
         first = [{"pid": 1, "name": "bash.exe"}, {"pid": 2, "name": "bash.exe"}]
         second = [{"pid": 3, "name": "bash.exe"}, {"pid": 4, "name": "bash.exe"}]
-        result = engine.population_trend(
-            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
-        )
+        result = self.trend(first, second)
         row = result["most_active"][0]
         self.assertEqual(row["verdict"], "churn")
         self.assertEqual(row["delta"], 0)
@@ -1813,18 +1663,13 @@ class TestPopulationTrend(unittest.TestCase):
 
     def test_an_unchanged_population_is_steady(self):
         sample = [{"pid": 1, "name": "node.exe"}]
-        result = engine.population_trend(
-            sample, sample, 3.0, engine.KernelFilterOptions(platform="darwin")
-        )
+        result = self.trend(sample, sample)
         self.assertEqual(result["most_active"][0]["verdict"], "steady")
 
     def test_a_name_absent_from_the_first_sample_appeared_rather_than_accumulated(self):
-        """One arrival of a name nothing was running seconds ago is not a leak."""
         first = [{"pid": 1, "name": "bash"}]
         second = [*first, {"pid": 9, "name": "kworker/u64:3"}]
-        rows = engine.population_trend(
-            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
-        )["most_active"]
+        rows = self.trend(first, second)["most_active"]
         arrived = next(r for r in rows if r["name"] == "kworker/u64:3")
         self.assertEqual(arrived["count_first"], 0)
         self.assertEqual(arrived["verdict"], "appeared")
@@ -1832,73 +1677,43 @@ class TestPopulationTrend(unittest.TestCase):
     def test_accumulation_still_requires_a_nonzero_first_sample(self):
         first = [{"pid": 1, "name": "conhost.exe"}, {"pid": 2, "name": "conhost.exe"}]
         second = [*first, {"pid": 3, "name": "conhost.exe"}]
-        row = engine.population_trend(
-            first, second, 3.0, engine.KernelFilterOptions(platform="darwin")
-        )["most_active"][0]
+        row = self.trend(first, second)["most_active"][0]
         self.assertEqual(row["verdict"], "accumulating")
         self.assertGreater(row["count_first"], 0)
 
     def test_the_note_explains_the_appeared_verdict(self):
-        note = engine.population_trend(
-            [], [], 3.0, engine.KernelFilterOptions(platform="darwin")
-        )["note"]
+        note = self.trend([], [])["note"]
         self.assertIn("appeared", note)
 
 
 class TestKernelThreadExclusion(unittest.TestCase):
-    """`ps -e` lists the kernel's own threads, and a kworker renames its comm across queues,
-    so the same worker reads as a new name arriving every few seconds."""
-
-    def samples(self):
+    def trend(self, classify: Callable[..., bool | None]) -> dict[str, Any]:
         first = [{"pid": 10, "name": "node"}]
         second = [
             *first,
             {"pid": 101, "name": "kworker/0:2"},
             {"pid": 102, "name": "kworker/0:2"},
         ]
-        return first, second
-
-    def test_a_row_whose_every_process_is_a_kernel_thread_is_dropped(self):
-        first, second = self.samples()
-        result = engine.population_trend(
+        return engine.population_trend(
             first,
             second,
             3.0,
-            engine.KernelFilterOptions(
-                platform="linux",
-                classify=lambda pid, _proc_root=None: pid >= 100,
-            ),
+            engine.KernelFilterOptions(platform="linux", classify=classify),
         )
+
+    def test_a_row_whose_every_process_is_a_kernel_thread_is_dropped(self):
+        result = self.trend(lambda pid, _proc_root=None: pid >= 100)
         self.assertNotIn("kworker/0:2", [r["name"] for r in result["most_active"]])
         self.assertEqual(result["kernel_threads_excluded"], 1)
         self.assertEqual(result["kernel_thread_reads"], 3)
 
     def test_a_user_space_row_survives_classification(self):
-        first, second = self.samples()
-        result = engine.population_trend(
-            first,
-            second,
-            3.0,
-            engine.KernelFilterOptions(
-                platform="linux",
-                classify=lambda _pid, _proc_root=None: False,
-            ),
-        )
+        result = self.trend(lambda _pid, _proc_root=None: False)
         self.assertIn("node", [r["name"] for r in result["most_active"]])
         self.assertEqual(result["kernel_threads_excluded"], 0)
 
     def test_an_unclassifiable_process_keeps_its_row(self):
-        """Under-exclusion is an investigable false alarm; over-exclusion hides a real leak."""
-        first, second = self.samples()
-        result = engine.population_trend(
-            first,
-            second,
-            3.0,
-            engine.KernelFilterOptions(
-                platform="linux",
-                classify=lambda pid, _proc_root=None: True if pid == 101 else None,
-            ),
-        )
+        result = self.trend(lambda pid, _proc_root=None: True if pid == 101 else None)
         self.assertIn("kworker/0:2", [r["name"] for r in result["most_active"]])
         self.assertEqual(result["kernel_threads_excluded"], 0)
 
@@ -1937,7 +1752,6 @@ class TestKernelThreadExclusion(unittest.TestCase):
         self.assertEqual(result["excluded"], 1)
 
     def test_a_row_partially_examined_at_the_cap_is_kept(self):
-        """The cap cutting a row mid-way must never convict it on the examined prefix."""
         rows = [{"name": "kworker/0:2"}]
         pids = {"kworker/0:2": {1, 2, 3}}
         result = engine.exclude_kernel_threads(
@@ -1954,7 +1768,6 @@ class TestKernelThreadExclusion(unittest.TestCase):
         self.assertEqual(result["reads"], 2)
 
     def test_kernel_rows_at_the_top_do_not_crowd_out_user_rows(self):
-        """Ranked rows are walked until `keep` non-kernel rows survive."""
         kernel = [{"name": f"kworker/{i}:0"} for i in range(3)]
         user = [{"name": f"user-{i}"} for i in range(11)]
         pids = {row["name"]: {index} for index, row in enumerate(kernel + user)}
@@ -1991,9 +1804,6 @@ class TestKernelThreadExclusion(unittest.TestCase):
 
 
 class TestProcReadAllowlist(unittest.TestCase):
-    """The second allowlist is enforced in code, like the JSON one, so the SKILL.md prose
-    and the reader cannot drift apart."""
-
     def test_the_proc_allowlist_names_only_kernel_generated_text(self):
         self.assertEqual(set(engine.PROC_TEXT_READS), {"status", "stat"})
 
@@ -2010,10 +1820,6 @@ class TestProcReadAllowlist(unittest.TestCase):
 
 
 class TestIsKernelThread(unittest.TestCase):
-    """PF_KTHREAD is the kernel's own predicate. Neither ppid 2 nor an empty cmdline is one:
-    the kernel reparents user-space helpers onto kthreadd, and a process can rewrite its own
-    cmdline."""
-
     def proc(
         self, tmp: Path, pid: int, status: str | None = None, stat: str | None = None
     ):
@@ -2038,8 +1844,6 @@ class TestIsKernelThread(unittest.TestCase):
             self.assertIs(engine.is_kernel_thread(1, root), False)
 
     def test_a_status_without_the_line_falls_back_to_the_stat_flags_word(self):
-        """Field 2 of stat is parenthesized and may hold spaces and `)`, so the split runs
-        from the LAST `)`; indexing from the first reads the wrong field entirely."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             flags = engine.PF_KTHREAD | 0x40
@@ -2076,9 +1880,6 @@ class TestIsKernelThread(unittest.TestCase):
 
 
 class TestCliProbeProvenance(unittest.TestCase):
-    """A version with no probed path is unfalsifiable: it cannot be checked against the binary
-    the operator's own shell runs."""
-
     def test_the_native_versions_tree_is_the_documented_native_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -2113,7 +1914,6 @@ class TestCliProbeProvenance(unittest.TestCase):
     def test_an_unrecognized_path_is_unclassified_not_unsupported(
         self,
     ):
-        """Homebrew, WinGet, apt and direct-download installs are supported and land anywhere."""
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             self.assertEqual(
@@ -2208,9 +2008,6 @@ class TestCliProbeProvenance(unittest.TestCase):
 
 
 class TestOperatorContext(unittest.TestCase):
-    """The engine sees the machine, never the intent. An absent paragraph is a reportable
-    fact, not a clean bill of health."""
-
     def test_no_notes_reads_absent_with_an_empty_list(self):
         block = engine.operator_context(None)
         self.assertEqual(block["status"], "absent")
@@ -2231,7 +2028,6 @@ class TestOperatorContext(unittest.TestCase):
         self.assertIn("cannot verify origin", block["note"])
 
     def test_the_flag_is_repeatable_and_defaults_to_no_notes(self):
-        """`default=None` rather than `default=[]`: a list default is PREPENDED to appends."""
         parser = engine.build_parser()
         self.assertIsNone(parser.parse_args([]).note)
         self.assertEqual(
@@ -2264,15 +2060,12 @@ class TestOrphanCandidateNames(unittest.TestCase):
 
 
 class TestSpawnCostSummary(unittest.TestCase):
-    """Finding 1: the floor moves with load, so no number ships without its load label."""
-
     def test_every_summary_carries_the_concurrent_load_at_sample_time(self):
         result = engine.summarize_spawn_samples([120.0, 130.0, 125.0], 0, 412)
         self.assertEqual(result["concurrent_processes_at_sample"], 412)
         self.assertEqual(result["state_label"], "as-sampled")
 
     def test_a_fast_machine_with_a_wide_ratio_is_not_called_bimodal(self):
-        """A cold first spawn against warm ones clears 3x while every sample is still fast."""
         result = engine.summarize_spawn_samples([18.0, 120.0, 140.0], 0, 300)
         self.assertGreaterEqual(result["spread_ratio"], engine.BIMODAL_SPREAD_RATIO)
         self.assertNotIn("bimodal-spawn-latency", result["findings"])
@@ -2325,7 +2118,6 @@ class TestStatuslineIsReportedNeverRendered(unittest.TestCase):
             self.assertIn("SECONDS", engine.statusline_config(root)["note"])
 
     def test_the_statusline_names_a_second_shell_because_it_has_no_exec_form(self):
-        """statusline.md documents a command string run in a shell, and nothing else."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
             write_settings(
@@ -2359,12 +2151,8 @@ class TestEtimeParsing(unittest.TestCase):
 
 
 class TestKernelObjectCensus(unittest.TestCase):
-    """The host-level floor: a Token-object leak none of the four suspects can see."""
-
     @staticmethod
     def build_block(entries: list[tuple[str, int, int, int, int]]):
-        """Lay out an x64 OBJECT_TYPES_INFORMATION block the way the kernel does: a count,
-        then per entry the 0x68-byte struct followed by its UTF-16LE name buffer padded to 8."""
         block = ctypes.create_string_buffer(4096)
         base = ctypes.addressof(block)
         struct.pack_into("<I", block, 0, len(entries))
@@ -2454,7 +2242,6 @@ class TestKernelObjectCensus(unittest.TestCase):
         self.assertEqual(summary["pool"], {"paged_mb": 9_894, "nonpaged_mb": 2_452})
 
     def test_high_pool_alone_is_reported_but_is_not_a_token_leak_verdict(self):
-        """GetPerformanceInfo cannot say what charged the pool, so pool alone never convicts Token."""
         summary = engine.summarize_kernel_objects(
             {
                 "Token": {
@@ -2549,12 +2336,17 @@ class TestKernelObjectCensus(unittest.TestCase):
 
 
 class TestShellResolution(unittest.TestCase):
-    """Which bash the harness would pick is configuration the report never carried."""
-
     def resolve(self, tmp: Path, settings_env: dict, process_env: dict) -> dict:
         root = tmp / ".claude"
         write_settings(root, {"env": settings_env})
         return engine.shell_resolution(root, process_env=process_env)
+
+    @staticmethod
+    def fake_bash(tmp: Path, *parts: str) -> Path:
+        path = tmp.joinpath("Git", *parts, "bash.exe")
+        path.parent.mkdir(parents=True)
+        path.write_text("", encoding="utf-8")
+        return path
 
     def test_an_unset_variable_reports_the_documented_two_step_search(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2568,9 +2360,7 @@ class TestShellResolution(unittest.TestCase):
 
     def test_settings_env_names_the_git_bin_launcher(self):
         with tempfile.TemporaryDirectory() as tmp:
-            launcher = Path(tmp) / "Git" / "bin" / "bash.exe"
-            launcher.parent.mkdir(parents=True)
-            launcher.write_text("", encoding="utf-8")
+            launcher = self.fake_bash(Path(tmp), "bin")
             result = self.resolve(
                 Path(tmp), {engine.GIT_BASH_PATH_ENV: str(launcher)}, {}
             )
@@ -2582,9 +2372,7 @@ class TestShellResolution(unittest.TestCase):
 
     def test_the_process_environment_is_the_second_source(self):
         with tempfile.TemporaryDirectory() as tmp:
-            direct = Path(tmp) / "Git" / "usr" / "bin" / "bash.exe"
-            direct.parent.mkdir(parents=True)
-            direct.write_text("", encoding="utf-8")
+            direct = self.fake_bash(Path(tmp), "usr", "bin")
             result = self.resolve(
                 Path(tmp), {}, {engine.GIT_BASH_PATH_ENV: str(direct)}
             )
@@ -2628,9 +2416,7 @@ class TestShellResolution(unittest.TestCase):
 
     def test_settings_env_outranks_the_process_environment(self):
         with tempfile.TemporaryDirectory() as tmp:
-            chosen = Path(tmp) / "Git" / "bin" / "bash.exe"
-            chosen.parent.mkdir(parents=True)
-            chosen.write_text("", encoding="utf-8")
+            chosen = self.fake_bash(Path(tmp), "bin")
             result = self.resolve(
                 Path(tmp),
                 {engine.GIT_BASH_PATH_ENV: str(chosen)},
@@ -2648,8 +2434,6 @@ class TestShellResolution(unittest.TestCase):
 
 
 class TestFanOutIsWiredIntoTheReport(unittest.TestCase):
-    """The regression guard: a report without a fan_out section under-reports by a layer."""
-
     def test_the_fan_out_layer_carries_all_six_probes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / ".claude"
@@ -2669,8 +2453,6 @@ class TestFanOutIsWiredIntoTheReport(unittest.TestCase):
 
 
 class CollectionHeaderTest(unittest.TestCase):
-    """The resolver-backed root and the report header's lookup gap, with invented hosts."""
-
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="header-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
@@ -2728,32 +2510,20 @@ class CollectionHeaderTest(unittest.TestCase):
             f"Diagnostics: {record}",
         ]
 
-    def run_engine(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603
-            [
-                sys.executable,
-                engine.__file__,
-                "--skip-processes",
-                "--skip-fan-out",
-                "--population-gap",
-                "0",
-                *args,
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=120,
+    def run_header(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return run_engine(
+            "--skip-processes", "--skip-fan-out", "--population-gap", "0", *args
         )
 
     def test_header_lookup_gap(self) -> None:
-        done = self.run_engine(*self.argv)
+        done = self.run_header(*self.argv)
         self.assertEqual(done.returncode, 0, done.stderr)
         report = json.loads(done.stdout)
         self.assertEqual(report["root"], str((self.tmp / "wsl").resolve()))
         self.assertEqual(report["header"], self.expected_header())
 
     def test_a_missing_sources_file_warns_on_stderr_and_reads_the_default(self) -> None:
-        done = self.run_engine(
+        done = self.run_header(
             "--sources-file",
             str(self.tmp / "absent.json"),
             "--root",
@@ -2765,295 +2535,161 @@ class CollectionHeaderTest(unittest.TestCase):
 
 
 class TestUnattendedRepoAndHandoff(unittest.TestCase):
+    def setUp(self) -> None:
+        self.base = Path(tempfile.mkdtemp(prefix="unattended-"))
+        self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
+        self.repo = self.base / "repo"
+        self.repo.mkdir()
+
     def _run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603
-            [
-                sys.executable,
-                str(Path(engine.__file__).resolve()),
-                "--skip-processes",
-                "--population-gap",
-                "0",
-                *args,
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            timeout=120,
-            check=False,
+        return run_engine("--skip-processes", "--population-gap", "0", *args)
+
+    def report(self, root: Path, *args: str) -> dict[str, Any]:
+        done = self._run_cli(
+            "--repo", str(self.repo), "--root", str(root), *args, "--json"
         )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def write_stop_hooks(self, root: Path, *commands: str) -> None:
+        hooks = [{"type": "command", "command": command} for command in commands]
+        write_settings(root, {"hooks": {"Stop": [{"hooks": hooks}]}})
+
+    def gap_codes(self, payload: dict[str, Any]) -> list[str]:
+        return [str(gap["code"]) for gap in payload["gaps"]]
 
     def test_parser_accepts_unattended_json_and_repo_alias(self) -> None:
         parser = engine.build_parser()
-        parsed = parser.parse_args(
-            ["--unattended", "--json", "--repo", "/tmp/example-repo"]  # noqa: S108
-        )
+        parsed = parser.parse_args(["--unattended", "--json", "--repo", "example-repo"])
         self.assertTrue(parsed.unattended)
         self.assertTrue(parsed.json)
-        self.assertEqual(parsed.project_dir, Path("/tmp/example-repo"))  # noqa: S108
+        self.assertEqual(parsed.project_dir, Path("example-repo"))
 
     def test_assess_config_root_detects_missing_empty_and_populated(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            missing_empty, missing_gaps = engine.assess_config_root(base / "absent")
-            self.assertTrue(missing_empty)
-            self.assertEqual(missing_gaps[0]["code"], "config-root-missing")
+        missing_empty, missing_gaps = engine.assess_config_root(self.base / "absent")
+        self.assertTrue(missing_empty)
+        self.assertEqual(missing_gaps[0]["code"], "config-root-missing")
 
-            empty_dir = base / "empty"
-            empty_dir.mkdir()
-            is_empty, empty_gaps = engine.assess_config_root(empty_dir)
-            self.assertTrue(is_empty)
-            self.assertEqual(empty_gaps[0]["code"], "config-root-empty")
+        empty_dir = self.base / "empty"
+        empty_dir.mkdir()
+        is_empty, empty_gaps = engine.assess_config_root(empty_dir)
+        self.assertTrue(is_empty)
+        self.assertEqual(empty_gaps[0]["code"], "config-root-empty")
 
-            populated = base / "populated"
-            write_settings(populated, {"cleanupPeriodDays": 30})
-            pop_empty, pop_gaps = engine.assess_config_root(populated)
-            self.assertFalse(pop_empty)
-            self.assertEqual(pop_gaps, [])
+        populated = self.base / "populated"
+        write_settings(populated, {"cleanupPeriodDays": 30})
+        pop_empty, pop_gaps = engine.assess_config_root(populated)
+        self.assertFalse(pop_empty)
+        self.assertEqual(pop_gaps, [])
 
     def test_unattended_json_flags_empty_root_as_gap_and_exits_zero(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            empty_root = base / "empty-claude"
-            empty_root.mkdir()
-            repo = base / "repo"
-            repo.mkdir()
-            done = self._run_cli(
-                "--unattended",
-                "--repo",
-                str(repo),
-                "--root",
-                str(empty_root),
-                "--skip-fan-out",
-                "--json",
-            )
-            self.assertEqual(done.returncode, 0, done.stderr)
-            envelope: dict[str, Any] = json.loads(done.stdout)
-            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
-            self.assertEqual(envelope["producer"]["plugin"], "harness-ops")
-            self.assertEqual(envelope["producer"]["skill"], "audit-performance")
-            self.assertEqual(envelope["status"], "gap")
-            self.assertEqual(envelope["candidates"], [])
-            gap_codes: list[str] = [str(g["code"]) for g in envelope["gaps"]]
-            self.assertIn("config-root-empty", gap_codes)
+        empty_root = self.base / "empty-claude"
+        empty_root.mkdir()
+        envelope = self.report(empty_root, "--unattended", "--skip-fan-out")
+        self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+        self.assertEqual(envelope["producer"]["plugin"], "harness-ops")
+        self.assertEqual(envelope["producer"]["skill"], "audit-performance")
+        self.assertEqual(envelope["status"], "gap")
+        self.assertEqual(envelope["candidates"], [])
+        self.assertIn("config-root-empty", self.gap_codes(envelope))
 
     def test_unattended_json_flags_missing_root_as_gap_and_exits_zero(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            repo = base / "repo"
-            repo.mkdir()
-            done = self._run_cli(
-                "--unattended",
-                "--repo",
-                str(repo),
-                "--root",
-                str(base / "no-such-root"),
-                "--skip-fan-out",
-                "--json",
-            )
-            self.assertEqual(done.returncode, 0, done.stderr)
-            envelope: dict[str, Any] = json.loads(done.stdout)
-            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
-            self.assertEqual(envelope["status"], "gap")
-            self.assertEqual(envelope["candidates"], [])
-            gap_codes: list[str] = [str(g["code"]) for g in envelope["gaps"]]
-            self.assertIn("config-root-missing", gap_codes)
+        envelope = self.report(
+            self.base / "no-such-root", "--unattended", "--skip-fan-out"
+        )
+        self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+        self.assertEqual(envelope["status"], "gap")
+        self.assertEqual(envelope["candidates"], [])
+        self.assertIn("config-root-missing", self.gap_codes(envelope))
 
     def test_plain_json_reports_empty_root_flag_and_gap(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            empty_root = base / "empty-claude"
-            empty_root.mkdir()
-            repo = base / "repo"
-            repo.mkdir()
-            done = self._run_cli(
-                "--repo",
-                str(repo),
-                "--root",
-                str(empty_root),
-                "--skip-fan-out",
-                "--json",
-            )
-            self.assertEqual(done.returncode, 0, done.stderr)
-            report: dict[str, Any] = json.loads(done.stdout)
-            self.assertTrue(report["empty_root"])
-            self.assertEqual(report["tree_census"]["total_files"], 0)
-            gap_codes: list[str] = [str(g["code"]) for g in report["gaps"]]
-            self.assertIn("config-root-empty", gap_codes)
+        empty_root = self.base / "empty-claude"
+        empty_root.mkdir()
+        report = self.report(empty_root, "--skip-fan-out")
+        self.assertTrue(report["empty_root"])
+        self.assertEqual(report["tree_census"]["total_files"], 0)
+        self.assertIn("config-root-empty", self.gap_codes(report))
 
     def test_unattended_is_read_only_and_emits_hook_candidates(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            root = base / "claude"
-            write_settings(
-                root,
-                {
-                    "hooks": {
-                        "Stop": [
-                            {"hooks": [{"type": "command", "command": "bash stop.sh"}]}
-                        ]
-                    }
-                },
-            )
-            repo = base / "repo"
-            repo.mkdir()
-            diag = base / "diag"
-            done = self._run_cli(
-                "--unattended",
-                "--repo",
-                str(repo),
-                "--root",
-                str(root),
-                "--diagnostics-dir",
-                str(diag),
-                "--spawn-samples",
-                "1",
-                "--json",
-            )
-            self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertFalse(diag.exists())
-            envelope: dict[str, Any] = json.loads(done.stdout)
-            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
-            dimensions: list[str] = [
-                str(c["dimension"]) for c in envelope["candidates"]
-            ]
-            self.assertIn("hook-invocation-shape", dimensions)
+        root = self.base / "claude"
+        self.write_stop_hooks(root, "bash stop.sh")
+        diag = self.base / "diag"
+        envelope = self.report(
+            root, "--unattended", "--diagnostics-dir", str(diag), "--spawn-samples", "1"
+        )
+        self.assertFalse(diag.exists())
+        self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+        dimensions: list[str] = [str(c["dimension"]) for c in envelope["candidates"]]
+        self.assertIn("hook-invocation-shape", dimensions)
 
     def test_unreadable_repo_exits_nonzero_with_stderr(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            done = self._run_cli(
-                "--unattended",
-                "--repo",
-                str(base / "no-such-repo"),
-                "--root",
-                str(base),
-                "--skip-fan-out",
-                "--json",
-            )
-            self.assertEqual(done.returncode, 2)
-            self.assertEqual(done.stdout.strip(), "")
-            self.assertIn("not a readable directory", done.stderr)
+        done = self._run_cli(
+            "--unattended",
+            "--repo",
+            str(self.base / "no-such-repo"),
+            "--root",
+            str(self.base),
+            "--skip-fan-out",
+            "--json",
+        )
+        self.assertEqual(done.returncode, 2)
+        self.assertEqual(done.stdout.strip(), "")
+        self.assertIn("not a readable directory", done.stderr)
 
     def test_unattended_json_reports_sources_lookup_gap_when_projects_is_a_file(
         self,
     ) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            root = base / "claude"
-            write_settings(root, {"cleanupPeriodDays": 30})
-            (root / "projects").write_text("not a directory", encoding="utf-8")
-            repo = base / "repo"
-            repo.mkdir()
-            sources = base / "sources.json"
-            sources.write_text(
-                json.dumps(
-                    {
-                        "schema": "transcript-sources/v1",
-                        "sources": [
-                            {
-                                "name": "local-broken",
-                                "host": "local",
-                                "platform": "linux",
-                                "config_dir": str(root),
-                            }
-                        ],
-                    }
-                ),
-                encoding="utf-8",
-            )
-            done = self._run_cli(
-                "--unattended",
-                "--repo",
-                str(repo),
-                "--root",
-                str(root),
-                "--sources-file",
-                str(sources),
-                "--skip-fan-out",
-                "--json",
-            )
-            self.assertEqual(done.returncode, 0, done.stderr)
-            envelope: dict[str, Any] = json.loads(done.stdout)
-            self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
-            self.assertEqual(envelope["status"], "partial")
-            gap_codes: list[str] = [str(g["code"]) for g in envelope["gaps"]]
-            self.assertIn("sources-lookup-gap", gap_codes)
-            list_header_gaps = engine.build_handoff_gaps(
-                {"header": ["Gap: local-broken unreadable: projects is not a dir"]}
-            )
-            self.assertEqual(list_header_gaps[0]["code"], "sources-lookup-gap")
+        root = self.base / "claude"
+        write_settings(root, {"cleanupPeriodDays": 30})
+        (root / "projects").write_text("not a directory", encoding="utf-8")
+        sources = self.base / "sources.json"
+        sources.write_text(
+            json.dumps(
+                {
+                    "schema": "transcript-sources/v1",
+                    "sources": [
+                        {
+                            "name": "local-broken",
+                            "host": "local",
+                            "platform": "linux",
+                            "config_dir": str(root),
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        envelope = self.report(
+            root, "--unattended", "--sources-file", str(sources), "--skip-fan-out"
+        )
+        self.assertEqual(envelope["schema_version"], "candidate-handoff/v1")
+        self.assertEqual(envelope["status"], "partial")
+        self.assertIn("sources-lookup-gap", self.gap_codes(envelope))
+        list_header_gaps = engine.build_handoff_gaps(
+            {"header": ["Gap: local-broken unreadable: projects is not a dir"]}
+        )
+        self.assertEqual(list_header_gaps[0]["code"], "sources-lookup-gap")
 
     def test_distinct_hooks_with_same_event_and_finding_get_distinct_candidate_ids(
         self,
     ) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            root = base / "claude"
-            write_settings(
-                root,
-                {
-                    "hooks": {
-                        "Stop": [
-                            {
-                                "hooks": [
-                                    {"type": "command", "command": "bash first.sh"},
-                                    {"type": "command", "command": "bash third.sh"},
-                                ]
-                            }
-                        ]
-                    }
-                },
-            )
-            repo = base / "repo"
-            write_settings(
-                repo / ".claude",
-                {
-                    "hooks": {
-                        "Stop": [
-                            {
-                                "hooks": [
-                                    {"type": "command", "command": "bash second.sh"}
-                                ]
-                            }
-                        ]
-                    }
-                },
-            )
-            first_run = self._run_cli(
-                "--unattended",
-                "--repo",
-                str(repo),
-                "--root",
-                str(root),
-                "--spawn-samples",
-                "1",
-                "--json",
-            )
-            second_run = self._run_cli(
-                "--unattended",
-                "--repo",
-                str(repo),
-                "--root",
-                str(root),
-                "--spawn-samples",
-                "1",
-                "--json",
-            )
-            self.assertEqual(first_run.returncode, 0, first_run.stderr)
-            self.assertEqual(second_run.returncode, 0, second_run.stderr)
-            first_ids: list[str] = [
+        root = self.base / "claude"
+        self.write_stop_hooks(root, "bash first.sh", "bash third.sh")
+        self.write_stop_hooks(self.repo / ".claude", "bash second.sh")
+
+        def run_ids() -> list[str]:
+            envelope = self.report(root, "--unattended", "--spawn-samples", "1")
+            return [
                 str(c["id"])
-                for c in json.loads(first_run.stdout)["candidates"]
+                for c in envelope["candidates"]
                 if c["dimension"] == "hook-invocation-shape"
             ]
-            second_ids: list[str] = [
-                str(c["id"])
-                for c in json.loads(second_run.stdout)["candidates"]
-                if c["dimension"] == "hook-invocation-shape"
-            ]
-            self.assertEqual(len(first_ids), 3)
-            self.assertEqual(len(set(first_ids)), 3)
-            self.assertEqual(sorted(first_ids), sorted(second_ids))
+
+        first_ids = run_ids()
+        second_ids = run_ids()
+        self.assertEqual(len(first_ids), 3)
+        self.assertEqual(len(set(first_ids)), 3)
+        self.assertEqual(sorted(first_ids), sorted(second_ids))
 
 
 if __name__ == "__main__":

@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
-# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py plugins/evals/scripts/case_covers.py
-"""Tests for the edits select-cases.py runs no eval case for: Next, Related and See also edits,
-routing-only description edits, decided-term swaps and comment-line deletions.
-"""
-
+# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/no_run_text.py plugins/evals/skills/plugin-eval/scripts/diff_hunks.py plugins/evals/scripts/case_covers.py
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,12 +12,16 @@ from select_test_helpers import (
     _parse_blocks,
     _run_select,
     _write,
+    commit_base,
 )
 
-for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
-    os.environ.pop(_leaked_git_var, None)
-os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
-os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+SKILL = "plugins/alpha/skills/one/SKILL.md"
+CONFIG = "plugins/alpha/skills/one/config.yaml"
+DETAILS = "plugins/alpha/skills/one/reference/details.md"
+SCAFFOLD = "plugins/alpha/evals/one-basic/scaffold.sh"
+CASE_YAML = "plugins/alpha/evals/one-basic/case.yaml"
+GRADER = "plugins/alpha/evals/one-basic/graders/check.md"
+SETUP = "plugins/alpha/evals/fixtures/setup.sh"
 
 
 class SelectCasesNoRunTest(unittest.TestCase):
@@ -34,15 +33,32 @@ class SelectCasesNoRunTest(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
+    def _replace_text(self, path: Path, old: str, new: str) -> None:
+        text = path.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        path.write_text(text.replace(old, new), encoding="utf-8")
+
+    def _edit_base(self, path: Path, old: str, new: str, message: str) -> None:
+        self._replace_text(path, old, new)
+        commit_base(self.repo, message)
+
+    def _append_base(self, path: Path, extra: str, message: str) -> None:
+        path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+        commit_base(self.repo, message)
+
+    def _select_block(self) -> dict[str, str]:
+        res = _run_select(self.repo)
+        self.assertEqual(0, res.returncode, res.stderr)
+        return _parse_blocks(res.stdout)["plugins/alpha"]
+
     def _base_with_next_section(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        text = path.read_text(encoding="utf-8") + (
+        path = self.repo / SKILL
+        self._append_base(
+            path,
             "\n## Next\n\n- Done, when available: /alpha:two\n- Stuck: /alpha:three\n"
-            "\n## Gotchas\n\n- Keep it short.\n"
+            "\n## Gotchas\n\n- Keep it short.\n",
+            "add Next section",
         )
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "add Next section")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
         return path
 
     def test_next_section_edit_is_no_run(self):
@@ -53,11 +69,9 @@ class SelectCasesNoRunTest(unittest.TestCase):
         path.write_text(text.replace("- Stuck: /alpha:three\n", ""), encoding="utf-8")
         _commit_all(self.repo, "trim Next")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
-        self.assertNotIn("cases", blocks["plugins/alpha"])
-        self.assertEqual("0", blocks["plugins/alpha"]["agent-runs"])
+        block = self._select_block()
+        self.assertNotIn("cases", block)
+        self.assertEqual("0", block["agent-runs"])
 
     def test_edit_outside_next_section_still_cuts(self):
         path = self._base_with_next_section()
@@ -67,35 +81,24 @@ class SelectCasesNoRunTest(unittest.TestCase):
         path.write_text(text.replace("- Stuck: /alpha:three\n", ""), encoding="utf-8")
         _commit_all(self.repo, "trim Next and reword a gotcha")
 
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        blocks = _parse_blocks(res.stdout)
+        block = self._select_block()
         self.assertEqual(
             "control-no-fire one-basic one-trigger",
-            blocks["plugins/alpha"]["cases"],
+            block["cases"],
         )
 
     def _base_with_sections(self, headings):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
+        path = self.repo / SKILL
         extra = "".join(f"\n## {h}\n\n- Sibling: /alpha:two\n" for h in headings)
-        path.write_text(
-            path.read_text(encoding="utf-8")
-            + extra
-            + "\n## Gotchas\n\n- Keep it short.\n",
-            encoding="utf-8",
+        self._append_base(
+            path, extra + "\n## Gotchas\n\n- Keep it short.\n", "add sections"
         )
-        _commit_all(self.repo, "add sections")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
         return path
 
-    def _edit_and_select(self, path, old, new):
-        text = path.read_text(encoding="utf-8")
-        self.assertIn(old, text)
-        path.write_text(text.replace(old, new), encoding="utf-8")
+    def _edit_and_select(self, path: Path, old: str, new: str) -> dict[str, str]:
+        self._replace_text(path, old, new)
         _commit_all(self.repo, "edit skill")
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
-        return _parse_blocks(res.stdout)["plugins/alpha"]
+        return self._select_block()
 
     def test_related_and_see_also_section_edits_are_no_run(self):
         path = self._base_with_sections(["Related", "See also"])
@@ -128,32 +131,14 @@ class SelectCasesNoRunTest(unittest.TestCase):
         )
 
     def _set_base_description(self, description):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace(
+        path = self.repo / SKILL
+        self._edit_base(
+            path,
             'description: "Run alpha one checks. Use when checking alpha items."',
             f'description: "{description}"',
+            "set base description",
         )
-        path.write_text(text, encoding="utf-8")
-        _commit_all(self.repo, "set base description")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
         return path
-
-    def _write_glossary(self):
-        _write(
-            self.repo,
-            "docs/glossary.md",
-            """
-            # Glossary
-
-            ## Rejected terms
-
-            | Rejected | Owned by |
-            |---|---|
-            | lane *(the slice a hunt rotates through)* | focus area, the word hunts use |
-            | lane *(one concern an audit judges)* | concern, the word audits use |
-            | stage runner | **lane** above |
-            """,
-        )
 
     def _assert_exempt(self, block):
         self.assertNotIn("cases", block, "an exempt description edit must run no case")
@@ -171,7 +156,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
         self.assertEqual("0", block["agent-runs"])
 
     def test_added_not_for_clause_is_exempt(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
+        path = self.repo / SKILL
         self._assert_exempt(
             self._edit_and_select(
                 path,
@@ -244,7 +229,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
         import no_run_text
 
         old = "Run checks. Not for Python:Django, use alpha."
-        self.assertFalse(no_run_text.is_routing_only_change(old, "Run checks.", ()))
+        self.assertFalse(no_run_text.is_routing_only_change(old, "Run checks."))
 
     def test_non_skill_colon_value_change_is_cut(self):
         path = self._set_base_description(
@@ -255,36 +240,8 @@ class SelectCasesNoRunTest(unittest.TestCase):
             "no-run-exempt", block, "mode is no plugin, so mode:fast is a value"
         )
 
-    def test_glossary_decided_term_swap_is_exempt(self):
-        self._write_glossary()
-        path = self._set_base_description(
-            "Run alpha one checks over a rotated lane, one concern lane at a time."
-            " Use when checking alpha lanes."
-        )
-        self._assert_exempt(
-            self._edit_and_select(
-                path,
-                "over a rotated lane, one concern lane at a time. Use when checking alpha lanes.",
-                "over a rotated focus area, one concern at a time."
-                " Use when checking alpha focus areas.",
-            )
-        )
-
-    def test_swap_to_an_undecided_term_is_cut(self):
-        self._write_glossary()
-        path = self._set_base_description(
-            "Run alpha one checks over a rotated lane. Use when checking alpha items."
-        )
-        block = self._edit_and_select(path, "rotated lane.", "rotated track.")
-        self.assertNotIn(
-            "no-run-exempt", block, "track is not the glossary's decided word"
-        )
-        self.assertEqual(
-            "control-no-fire one-basic one-trigger opt-case", block.get("cases")
-        )
-
     def test_rewording_beside_a_routing_clause_is_cut(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
+        path = self.repo / SKILL
         block = self._edit_and_select(
             path,
             'description: "Run alpha one checks. Use when checking alpha items."',
@@ -298,15 +255,13 @@ class SelectCasesNoRunTest(unittest.TestCase):
         self.assertEqual("20", block["agent-runs"])
 
     def test_trigger_rewording_in_a_prefer_sentence_is_cut(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        path.write_text(
-            path.read_text(encoding="utf-8").replace(
-                'alpha items."', 'alpha items, and prefer /beta:runner for sweeps."'
-            ),
-            encoding="utf-8",
+        path = self.repo / SKILL
+        self._edit_base(
+            path,
+            'alpha items."',
+            'alpha items, and prefer /beta:runner for sweeps."',
+            "add a prefer clause",
         )
-        _commit_all(self.repo, "add a prefer clause")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
         block = self._edit_and_select(
             path, "checking alpha items,", "deploying services,"
         )
@@ -316,170 +271,36 @@ class SelectCasesNoRunTest(unittest.TestCase):
         )
 
     def test_trigger_word_beside_a_later_routing_clause_is_cut(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        path.write_text(
-            path.read_text(encoding="utf-8").replace(
-                'alpha items."',
-                'alpha items, prefer speed, not for sweeps: /beta:runner."',
-            ),
-            encoding="utf-8",
+        path = self.repo / SKILL
+        self._edit_base(
+            path,
+            'alpha items."',
+            'alpha items, prefer speed, not for sweeps: /beta:runner."',
+            "add a routing clause after a trigger word",
         )
-        _commit_all(self.repo, "add a routing clause after a trigger word")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
         block = self._edit_and_select(path, "prefer speed", "prefer depth")
         self.assertNotIn("no-run-exempt", block, "prefer speed is trigger wording")
-
-    def test_glossary_row_added_on_the_branch_exempts_nothing(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        path.write_text(
-            path.read_text(encoding="utf-8").replace(
-                "Follow these steps carefully.\n",
-                "Follow these steps carefully.\nHunt one rotated lane at a time.\n",
-            ),
-            encoding="utf-8",
-        )
-        _commit_all(self.repo, "add lane wording")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
-        self._write_glossary()
-        block = self._edit_and_select(path, "rotated lane at", "rotated focus area at")
-        self.assertEqual(
-            "control-no-fire one-basic one-trigger",
-            block.get("cases"),
-            "a row the branch adds cannot exempt the branch's own swap",
-        )
-
-    def _base_with_lane_text(self):
-        self._write_glossary()
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        text = path.read_text(encoding="utf-8").replace(
-            'alpha items."\n', 'alpha items."\nargument-hint: "[--lane <lane>]"\n'
-        )
-        path.write_text(
-            text.replace(
-                "Follow these steps carefully.\n",
-                "Follow these steps carefully.\nHunt one rotated lane at a time.\n",
-            ),
-            encoding="utf-8",
-        )
-        _write(
-            self.repo,
-            "plugins/alpha/evals/one-basic/prompt.md",
-            "/alpha:one check this lane\n",
-        )
-        _commit_all(self.repo, "add lane wording")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
-        return path
-
-    def test_decided_term_swap_in_body_hunk_is_no_run(self):
-        path = self._base_with_lane_text()
-        block = self._edit_and_select(path, "rotated lane at", "rotated focus area at")
-        self.assertNotIn(
-            "cases", block, "a body hunk that only swaps a decided term runs nothing"
-        )
-        self.assertEqual(
-            "control-no-fire one-basic one-trigger", block.get("affected-no-run")
-        )
-        self.assertEqual("0", block["agent-runs"])
-
-    def test_decided_term_swap_across_number_is_no_run(self):
-        path = self._base_with_lane_text()
-        block = self._edit_and_select(path, "rotated lane at", "rotated focus areas at")
-        self.assertNotIn("cases", block, "singular to plural is still the decided term")
-        self.assertEqual("0", block["agent-runs"])
-
-    def test_swap_only_rename_of_an_agent_is_not_no_run(self):
-        import select_mapping
-
-        self._write_glossary()
-        _write(
-            self.repo, "plugins/alpha/agents/lane-helper.md", "# Helper for one lane\n"
-        )
-        _commit_all(self.repo, "add agent")
-        base = _git(self.repo, "rev-parse", "HEAD").strip()
-        _git(
-            self.repo,
-            "mv",
-            "plugins/alpha/agents/lane-helper.md",
-            "plugins/alpha/agents/area-helper.md",
-        )
-        _write(
-            self.repo,
-            "plugins/alpha/agents/area-helper.md",
-            "# Helper for one focus area\n",
-        )
-        _commit_all(self.repo, "rename agent")
-        self.assertFalse(
-            select_mapping.is_no_run_file_change(
-                str(self.repo),
-                base,
-                "plugins/alpha/agents/lane-helper.md",
-                "plugins/alpha/agents/area-helper.md",
-            ),
-            "renaming an agent renames what people dispatch",
-        )
-
-    def test_decided_term_flag_rename_in_argument_hint_is_no_run(self):
-        path = self._base_with_lane_text()
-        block = self._edit_and_select(path, "[--lane <lane>]", "[--area <area>]")
-        self.assertNotIn(
-            "cases",
-            block,
-            "--lane to --area takes the last word of the decided focus area",
-        )
-        self.assertEqual(
-            "control-no-fire one-basic one-trigger", block.get("affected-no-run")
-        )
-        self.assertEqual("0", block["agent-runs"])
-
-    def test_decided_term_swap_in_eval_prompt_is_no_run(self):
-        self._base_with_lane_text()
-        prompt = self.repo / "plugins/alpha/evals/one-basic/prompt.md"
-        block = self._edit_and_select(prompt, "this lane", "this focus area")
-        self.assertNotIn(
-            "cases", block, "a prompt that only swaps a decided term runs nothing"
-        )
-        self.assertEqual("one-basic", block.get("affected-no-run"))
-        self.assertEqual("0", block["agent-runs"])
-
-    def test_hunk_with_a_swap_and_another_change_still_runs(self):
-        path = self._base_with_lane_text()
-        block = self._edit_and_select(
-            path,
-            "Hunt one rotated lane at a time.",
-            "Hunt two rotated focus areas at a time.",
-        )
-        self.assertEqual(
-            "control-no-fire one-basic one-trigger",
-            block.get("cases"),
-            "one to two is a real change beside the swap, so the hunk is a cut",
-        )
 
     def _base_with_comments(self):
         _write(
             self.repo,
-            "plugins/alpha/skills/one/config.yaml",
+            CONFIG,
             "# Defaults for alpha one.\n# Reviewed yearly.\nlimit: 3\n",
         )
-        scaffold = self.repo / "plugins/alpha/evals/one-basic/scaffold.sh"
-        scaffold.write_text(
-            scaffold.read_text(encoding="utf-8").replace(
-                "#!/usr/bin/env bash\n",
-                "#!/usr/bin/env bash\n# Seeds the shared fixture.\n",
-            ),
-            encoding="utf-8",
+        self._replace_text(
+            self.repo / SCAFFOLD,
+            "#!/usr/bin/env bash\n",
+            "#!/usr/bin/env bash\n# Seeds the shared fixture.\n",
         )
-        details = self.repo / "plugins/alpha/skills/one/reference/details.md"
-        details.write_text(
-            details.read_text(encoding="utf-8")
-            + "<!-- Validate the schema before anything else. -->\n",
-            encoding="utf-8",
+        self._append_base(
+            self.repo / DETAILS,
+            "<!-- Validate the schema before anything else. -->\n",
+            "add comments",
         )
-        _commit_all(self.repo, "add comments")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
 
     def test_yaml_comment_line_deletion_is_no_run(self):
         self._base_with_comments()
-        config = self.repo / "plugins/alpha/skills/one/config.yaml"
+        config = self.repo / CONFIG
         block = self._edit_and_select(
             config, "# Defaults for alpha one.\n# Reviewed yearly.\n", ""
         )
@@ -493,20 +314,28 @@ class SelectCasesNoRunTest(unittest.TestCase):
 
     def test_scaffold_comment_deletion_is_no_run(self):
         self._base_with_comments()
-        scaffold = self.repo / "plugins/alpha/evals/one-basic/scaffold.sh"
+        scaffold = self.repo / SCAFFOLD
         block = self._edit_and_select(scaffold, "# Seeds the shared fixture.\n", "")
         self.assertNotIn("cases", block, "the agent never sees a scaffold it only runs")
         self.assertIn("one-basic", block.get("affected-no-run", "").split())
 
+    def test_scaffold_line_opening_with_dashes_is_not_part_of_the_comment(self):
+        self._base_with_comments()
+        scaffold = self.repo / SCAFFOLD
+        comment, option = "# Keeps the log short.\n", "--quiet\n"
+        self._append_base(scaffold, "seed \\\n" + comment + option, "add an option")
+        block = self._edit_and_select(scaffold, comment + option, "")
+        self.assertIn("one-basic", block.get("cases", "").split())
+
     def _base_with_eval_files(self, scaffold_extra="", setup_extra=""):
         _write(
             self.repo,
-            "plugins/alpha/evals/one-basic/case.yaml",
+            CASE_YAML,
             'schema_version: "1.1"\n# Seeds one fixture.\nname: one-basic\n'
             'description: "Basic case for alpha:one"\ntags: [alpha:one]\n'
             "context:\n  scaffold_script: scaffold.sh\n",
         )
-        scaffold = self.repo / "plugins/alpha/evals/one-basic/scaffold.sh"
+        scaffold = self.repo / SCAFFOLD
         scaffold.write_text(
             scaffold.read_text(encoding="utf-8").replace(
                 "#!/usr/bin/env bash\n",
@@ -517,26 +346,25 @@ class SelectCasesNoRunTest(unittest.TestCase):
         )
         _write(
             self.repo,
-            "plugins/alpha/evals/fixtures/setup.sh",
+            SETUP,
             "#!/usr/bin/env bash\n# Prints the fixture.\necho fixture\n" + setup_extra,
         )
         _write(
             self.repo,
-            "plugins/alpha/evals/one-basic/graders/check.md",
+            GRADER,
             '---\ntype: regex\n# Matches the reply.\npattern: "ok"\n---\n',
         )
-        _commit_all(self.repo, "add eval comments")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
+        commit_base(self.repo, "add eval comments")
 
     def test_case_yaml_comment_deletion_is_no_run(self):
         self._base_with_eval_files()
-        case = self.repo / "plugins/alpha/evals/one-basic/case.yaml"
+        case = self.repo / CASE_YAML
         block = self._edit_and_select(case, "# Seeds one fixture.\n", "")
         self.assertNotIn("cases", block, "the agent never sees case.yaml")
 
     def test_helper_comment_deletion_is_no_run(self):
         self._base_with_eval_files()
-        setup = self.repo / "plugins/alpha/evals/fixtures/setup.sh"
+        setup = self.repo / SETUP
         block = self._edit_and_select(setup, "# Prints the fixture.\n", "")
         self.assertNotIn("cases", block, "a helper the scaffold only runs stays hidden")
 
@@ -544,7 +372,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
         self._base_with_eval_files(
             "cat > notes.md <<'MD'\n# Notes the agent reads\nMD\n"
         )
-        scaffold = self.repo / "plugins/alpha/evals/one-basic/scaffold.sh"
+        scaffold = self.repo / SCAFFOLD
         block = self._edit_and_select(scaffold, "# Notes the agent reads\n", "")
         self.assertEqual(
             "one-basic", block.get("cases"), "a heredoc line lands in the workspace"
@@ -554,7 +382,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
         self._base_with_eval_files(
             'cp "$(dirname "${BASH_SOURCE[0]}")/../fixtures/setup.sh" tools/\n'
         )
-        setup = self.repo / "plugins/alpha/evals/fixtures/setup.sh"
+        setup = self.repo / SETUP
         block = self._edit_and_select(setup, "# Prints the fixture.\n", "")
         self.assertEqual(
             "one-basic", block.get("cases"), "a copied helper reaches the agent"
@@ -564,7 +392,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
         self._base_with_eval_files(
             "printf '%s\\n' '\n# Notes the agent reads\n' > notes.md\n"
         )
-        scaffold = self.repo / "plugins/alpha/evals/one-basic/scaffold.sh"
+        scaffold = self.repo / SCAFFOLD
         block = self._edit_and_select(scaffold, "# Notes the agent reads\n", "")
         self.assertEqual(
             "one-basic", block.get("cases"), "a quoted line lands in the workspace"
@@ -574,7 +402,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
         self._base_with_eval_files(
             'cp "$(dirname "${BASH_SOURCE[0]}")"/../fixtures/*.sh tools/\n'
         )
-        setup = self.repo / "plugins/alpha/evals/fixtures/setup.sh"
+        setup = self.repo / SETUP
         block = self._edit_and_select(setup, "# Prints the fixture.\n", "")
         self.assertEqual(
             "one-basic", block.get("cases"), "the glob copy can reach the helper"
@@ -582,7 +410,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
 
     def test_helper_under_a_copied_evals_folder_still_runs(self):
         self._base_with_eval_files('cp -r "$(dirname "$0")/.." ws/\n')
-        setup = self.repo / "plugins/alpha/evals/fixtures/setup.sh"
+        setup = self.repo / SETUP
         block = self._edit_and_select(setup, "# Prints the fixture.\n", "")
         self.assertEqual(
             "one-basic", block.get("cases"), "the whole evals folder is copied"
@@ -590,7 +418,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
 
     def test_helper_under_a_copied_plugin_root_still_runs(self):
         self._base_with_eval_files('cp -r "$(dirname "$0")/../.." ws/\n')
-        setup = self.repo / "plugins/alpha/evals/fixtures/setup.sh"
+        setup = self.repo / SETUP
         block = self._edit_and_select(setup, "# Prints the fixture.\n", "")
         self.assertEqual(
             "one-basic", block.get("cases"), "the whole plugin root is copied"
@@ -598,7 +426,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
 
     def test_case_yaml_under_a_copied_evals_folder_still_runs(self):
         self._base_with_eval_files('cp -r "$(dirname "$0")/.." ws/\n')
-        case = self.repo / "plugins/alpha/evals/one-basic/case.yaml"
+        case = self.repo / CASE_YAML
         block = self._edit_and_select(case, "# Seeds one fixture.\n", "")
         self.assertEqual(
             "one-basic", block.get("cases"), "the copy puts case.yaml in the workspace"
@@ -612,13 +440,12 @@ class SelectCasesNoRunTest(unittest.TestCase):
             "grep -q '^# confirmed-by: pending' \"$EVALS/$1/case.yaml\" && exit 3\n",
         )
         self._base_with_eval_files()
-        case = self.repo / "plugins/alpha/evals/one-basic/case.yaml"
+        case = self.repo / CASE_YAML
         case.write_text(
             "# confirmed-by: pending\n" + case.read_text(encoding="utf-8"),
             encoding="utf-8",
         )
-        _commit_all(self.repo, "mark the case unconfirmed")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
+        commit_base(self.repo, "mark the case unconfirmed")
         block = self._edit_and_select(case, "# confirmed-by: pending\n", "")
         self.assertEqual(
             "one-basic", block.get("cases"), "revert-cases.sh reads that comment"
@@ -626,14 +453,12 @@ class SelectCasesNoRunTest(unittest.TestCase):
 
     def test_case_yaml_block_scalar_line_still_runs(self):
         self._base_with_eval_files()
-        case = self.repo / "plugins/alpha/evals/one-basic/case.yaml"
-        case.write_text(
-            case.read_text(encoding="utf-8")
-            + "expected_outcome: |\n  # Heading the run checks\n  body\n",
-            encoding="utf-8",
+        case = self.repo / CASE_YAML
+        self._append_base(
+            case,
+            "expected_outcome: |\n  # Heading the run checks\n  body\n",
+            "add a block scalar",
         )
-        _commit_all(self.repo, "add a block scalar")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
         block = self._edit_and_select(case, "  # Heading the run checks\n", "")
         self.assertEqual(
             "one-basic", block.get("cases"), "a block scalar line is content"
@@ -641,28 +466,26 @@ class SelectCasesNoRunTest(unittest.TestCase):
 
     def test_grader_comment_deletion_still_runs(self):
         self._base_with_eval_files()
-        grader = self.repo / "plugins/alpha/evals/one-basic/graders/check.md"
+        grader = self.repo / GRADER
         block = self._edit_and_select(grader, "# Matches the reply.\n", "")
         self.assertEqual("one-basic", block.get("cases"), "a judge model reads graders")
 
     def test_helper_that_prints_its_own_source_still_runs(self):
         self._base_with_eval_files(setup_extra="sed -n '2p' \"${BASH_SOURCE[0]}\"\n")
-        setup = self.repo / "plugins/alpha/evals/fixtures/setup.sh"
+        setup = self.repo / SETUP
         block = self._edit_and_select(setup, "# Prints the fixture.\n", "")
         self.assertEqual(
             "one-basic", block.get("cases"), "the helper prints its comments"
         )
 
     def _deletion_is_no_run(self, name, text, deleted):
-        """Whether deleting the consecutive `deleted` lines from `text` in a skill file counts as
-        a comment-only deletion."""
         import no_run_text
 
         lines = text.splitlines()
         old = deleted.splitlines()
         start = next(i for i in range(len(lines)) if lines[i : i + len(old)] == old) + 1
         style = no_run_text.comment_style("plugins/alpha/skills/one/" + name, text)
-        return no_run_text._hunk_is_no_run(old, [], (), style, start)
+        return no_run_text.hunk_is_no_run(old, [], style, start)
 
     def test_comment_shaped_line_in_a_heredoc_is_content(self):
         text = "cat > status.md <<'MD'\n# Project status\nMD\n"
@@ -670,14 +493,12 @@ class SelectCasesNoRunTest(unittest.TestCase):
 
     def _base_with_block_scalar(self):
         self._base_with_comments()
-        config = self.repo / "plugins/alpha/skills/one/config.yaml"
-        config.write_text(
-            config.read_text(encoding="utf-8")
-            + "prompt: |\n  # Heading the model reads\n  body\n",
-            encoding="utf-8",
+        config = self.repo / CONFIG
+        self._append_base(
+            config,
+            "prompt: |\n  # Heading the model reads\n  body\n",
+            "add a block scalar",
         )
-        _commit_all(self.repo, "add a block scalar")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
         return config
 
     def test_comment_deletion_outside_a_block_scalar_is_no_run(self):
@@ -695,8 +516,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
     def _assert_string_line_runs(self, rel, base_text, line):
         path = self.repo / rel
         _write(self.repo, rel, base_text)
-        _commit_all(self.repo, "seed a multi-line string")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
+        commit_base(self.repo, "seed a multi-line string")
         block = self._edit_and_select(path, line, "")
         self.assertEqual("control-no-fire one-basic one-trigger", block.get("cases"))
 
@@ -723,7 +543,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
 
     def test_markdown_html_comment_deletion_still_runs(self):
         self._base_with_comments()
-        details = self.repo / "plugins/alpha/skills/one/reference/details.md"
+        details = self.repo / DETAILS
         block = self._edit_and_select(
             details, "<!-- Validate the schema before anything else. -->\n", ""
         )
@@ -735,7 +555,7 @@ class SelectCasesNoRunTest(unittest.TestCase):
 
     def test_comment_deletion_beside_a_code_change_still_runs(self):
         self._base_with_comments()
-        config = self.repo / "plugins/alpha/skills/one/config.yaml"
+        config = self.repo / CONFIG
         block = self._edit_and_select(
             config, "# Reviewed yearly.\nlimit: 3\n", "limit: 4\n"
         )
@@ -743,24 +563,6 @@ class SelectCasesNoRunTest(unittest.TestCase):
             "control-no-fire one-basic one-trigger",
             block.get("cases"),
             "the hunk also changes limit, so it is a cut",
-        )
-
-    def test_whitespace_change_in_scaffold_still_runs(self):
-        self._write_glossary()
-        scaffold = self.repo / "plugins/alpha/evals/one-basic/scaffold.sh"
-        scaffold.write_text(
-            scaffold.read_text(encoding="utf-8") + 'printf "a b" # lane\n',
-            encoding="utf-8",
-        )
-        _commit_all(self.repo, "add printf")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
-        block = self._edit_and_select(
-            scaffold, 'printf "a b" # lane\n', 'printf "a  b" # focus area\n'
-        )
-        self.assertEqual(
-            "one-basic",
-            block.get("cases"),
-            "a whitespace change beside a swap is not swap-only",
         )
 
     def test_block_comment_with_trailing_code_is_not_a_comment_deletion(self):
@@ -777,55 +579,6 @@ class SelectCasesNoRunTest(unittest.TestCase):
             self._deletion_is_no_run(
                 "seed.js", text, "/* one-line */\n/*\n * block\n */\n// plain"
             )
-        )
-
-    def test_decided_term_swap_in_a_skill_name_still_runs(self):
-        self._write_glossary()
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
-        path.write_text(
-            path.read_text(encoding="utf-8").replace(
-                "---\ndescription", "---\nname: one-lane\ndescription"
-            ),
-            encoding="utf-8",
-        )
-        _commit_all(self.repo, "name the skill")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
-        block = self._edit_and_select(path, "name: one-lane", "name: one-area")
-        self.assertEqual(
-            "control-no-fire one-basic one-trigger",
-            block.get("cases"),
-            "a skill's name is what people invoke, so a swap there is a cut",
-        )
-
-    def test_swap_only_rename_of_a_skill_directory_is_not_no_run(self):
-        import select_mapping
-
-        self._write_glossary()
-        _write(
-            self.repo, "plugins/alpha/skills/lane-check/SKILL.md", "# Check one lane\n"
-        )
-        _commit_all(self.repo, "add skill")
-        base = _git(self.repo, "rev-parse", "HEAD").strip()
-        _git(
-            self.repo,
-            "mv",
-            "plugins/alpha/skills/lane-check",
-            "plugins/alpha/skills/area-check",
-        )
-        _write(
-            self.repo,
-            "plugins/alpha/skills/area-check/SKILL.md",
-            "# Check one focus area\n",
-        )
-        _commit_all(self.repo, "rename skill")
-        self.assertFalse(
-            select_mapping.is_no_run_file_change(
-                str(self.repo),
-                base,
-                "plugins/alpha/skills/lane-check/SKILL.md",
-                "plugins/alpha/skills/area-check/SKILL.md",
-            ),
-            "renaming a skill directory renames the skill",
         )
 
     def test_powershell_block_comment_closer_is_not_a_comment(self):
@@ -861,27 +614,11 @@ class SelectCasesNoRunTest(unittest.TestCase):
             self._deletion_is_no_run("seed.py", text, "# Heading the model reads")
         )
 
-    def test_decided_term_swap_in_a_script_still_runs(self):
-        self._write_glossary()
-        scaffold = self.repo / "plugins/alpha/evals/one-basic/scaffold.sh"
-        scaffold.write_text(
-            scaffold.read_text(encoding="utf-8") + 'echo "check one lane"\n',
-            encoding="utf-8",
-        )
-        _commit_all(self.repo, "add echo")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
-        block = self._edit_and_select(scaffold, "one lane", "one focus area")
-        self.assertEqual(
-            "one-basic", block.get("cases"), "a script gets no swap exemption"
-        )
-
-    def test_swap_only_rename_with_identical_content_still_runs(self):
-        self._write_glossary()
+    def test_rename_with_identical_content_still_runs(self):
         _write(
             self.repo, "plugins/alpha/evals/one-basic/lane-notes.md", "Seed notes.\n"
         )
-        _commit_all(self.repo, "add notes")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
+        commit_base(self.repo, "add notes")
         _git(
             self.repo,
             "mv",
@@ -889,11 +626,9 @@ class SelectCasesNoRunTest(unittest.TestCase):
             "plugins/alpha/evals/one-basic/area-notes.md",
         )
         _commit_all(self.repo, "rename notes")
-        res = _run_select(self.repo)
-        self.assertEqual(0, res.returncode, res.stderr)
         self.assertEqual(
             "one-basic",
-            _parse_blocks(res.stdout)["plugins/alpha"].get("cases"),
+            self._select_block().get("cases"),
             "a change with no hunks is never exempt",
         )
 
@@ -903,14 +638,13 @@ class SelectCasesNoRunTest(unittest.TestCase):
             "plugins/alpha/hooks/guard.sh",
             "#!/usr/bin/env bash\n# Guards.\nexit 0\n",
         )
-        _commit_all(self.repo, "add hook")
-        _git(self.repo, "branch", "-f", "base", "HEAD")
+        commit_base(self.repo, "add hook")
         hook = self.repo / "plugins/alpha/hooks/guard.sh"
         block = self._edit_and_select(hook, "# Guards.\n", "")
         self.assertEqual("plugins/alpha/hooks/guard.sh", block.get("plugin-wide"))
 
     def test_exempt_skill_is_listed_in_json(self):
-        path = self.repo / "plugins/alpha/skills/one/SKILL.md"
+        path = self.repo / SKILL
         path.write_text(
             path.read_text(encoding="utf-8").replace(
                 "alpha items.", "alpha items. Not for beta sweeps: /beta:runner."

@@ -10,7 +10,6 @@ const DEFAULT_DAILY_CAP = 3;
 export interface PrepareGateDeps {
   readonly runChangelogStatus?: () => string;
   readonly readLanesConfig?: (filePath: string) => string;
-  readonly writeStatusFile?: (filePath: string, content: string) => void;
 }
 
 export function resolveDailyCap(configText: string): number {
@@ -29,11 +28,20 @@ export function prepareGate(
 ): number {
   const runChangelogStatus =
     deps.runChangelogStatus ??
-    (() =>
-      execFileSync(
+    (() => {
+      const resolved = execFileSync(
         "bash",
         [
+          "scripts/ensure-assembled-plugins.sh",
+          "--resolve",
           "plugins/harness-ops/skills/changelog/scripts/changelog-status.sh",
+        ],
+        { encoding: "utf8" },
+      ).trim();
+      return execFileSync(
+        "bash",
+        [
+          resolved || "plugins/harness-ops/skills/changelog/scripts/changelog-status.sh",
           "--ledger",
           "docs/upstream/claude-code.md",
           "--cap-releases",
@@ -42,19 +50,17 @@ export function prepareGate(
           "1000000",
         ],
         { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
-      ));
+      );
+    });
   const readLanesConfig =
     deps.readLanesConfig ?? ((filePath: string) => readFileSync(filePath, "utf8"));
-  const writeStatusFile =
-    deps.writeStatusFile ??
-    ((filePath: string, content: string) => writeFileSync(filePath, content, "utf8"));
 
   if (env.EVENT_NAME === "schedule") {
     const statusFile = env.STATUS_FILE;
     if (!statusFile) {
       throw new Error("STATUS_FILE is required when EVENT_NAME is schedule");
     }
-    writeStatusFile(statusFile, runChangelogStatus());
+    writeFileSync(statusFile, runChangelogStatus(), "utf8");
   }
 
   const configPath = env.LANES_CONFIG || ".github/automation-lanes.json";

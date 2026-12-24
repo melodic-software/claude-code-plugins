@@ -3,6 +3,78 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.0] - 2026-12-24
+
+### Changed
+
+- The cross-repository scans of `/coupling:reduce` report bad input the same way: a label is built from only the host and path of the origin URL, an entry with an empty path is skipped, and a repository list that cannot be read exits 2 with a one-line reason. The second-list check skips a JSON file nested too deeply to read and goes on with the next one.
+
+- `/coupling:reduce` builds a requested abstraction in the first run when the request shows that you know the trade-off, or names a real second use. Any other such request still gets one round of advice first.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- **Breaking:** The scripts need Python 3.10 or later. Python 3.9 is out of support. Migration: put a newer `python3` on `PATH`.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- `cross-repo-dups.py --help` and `cross-repo-cochange.py --help` print the full usage and row format.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [1.2.17] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [1.2.16] - 2026-12-23
+
+### Fixed
+
+- `/coupling:reduce` no longer applies a smaller change nobody asked for when it turns down a requested abstraction. It proposes the change in the reply and the ledger instead, and no later run applies it before you agree.
+
+## [1.2.15] - 2026-12-23
+
+### Changed
+
+- The reduce skill links the hardcoded-specifics rule by its full web address, so the link works outside this repository.
+
+### Fixed
+
+- `/coupling:reduce` applies a named constant for a repeated literal even when several files hold it, within the hard cap on files. Some runs read the cross-file rule as forbidding it and applied nothing. Moving a boundary across files still waits for you, and the README now says both.
+
+## [1.2.14] - 2026-12-23
+
+### Fixed
+
+- `reduce`: a request that names the abstraction, such as "wrap every service in an interface", gets advice first when the abstraction would not reduce coupling. The skill builds it only if the person still asks for it after that.
+
+## [1.2.13] - 2026-12-23
+
+### Fixed
+
+- `reduce`: the changelog fix no longer has to come last in the list. The report still names release files once and keeps them out of the ledger.
+
+## [1.2.12] - 2026-12-23
+
+### Changed
+
+- `/coupling:reduce` scripts classify and compare fewer files for the same output: `cross-repo-dups.py` no longer reads variants past its cap, and `value-sites.py find` classifies only files with a match.
+
+### Fixed
+
+- A read-only `/coupling:reduce change` run names the apply command with the same scope and `--repo` target it was given.
+
+- `reduce`: a release file such as a changelog has its fix last in the list. None of five replies did that on `main`; all put it first.
+
+## [1.2.11] - 2026-12-23
+
+### Changed
+
+- `/coupling:reduce` changes existing files with the Edit tool and never with `sed`, a script or a whole-file Write (generated files and `change apply` aside), and a read-only `change` run names the `change apply` command that makes the edits.
+
 ## [1.2.10] - 2026-12-23
 
 ### Changed

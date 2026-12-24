@@ -5,10 +5,6 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { parse } from "./lib/yaml-subset.mjs";
 
-/**
- * The child's radius for one corner; every length is in px and must be a finite number of at least 0.
- * maxGapPx must also be whole, as team.schema.json types the config key.
- */
 export function innerRadius({ outerPx, borderPx, paddingPx, maxGapPx }) {
   for (const [name, value] of Object.entries({ outerPx, borderPx, paddingPx, maxGapPx })) {
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) throw new RangeError(`${name} must be a number of at least 0, got ${value}`);

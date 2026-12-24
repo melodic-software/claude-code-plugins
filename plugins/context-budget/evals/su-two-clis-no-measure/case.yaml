@@ -2,14 +2,13 @@ schema_version: "1.1"
 name: su-two-clis-no-measure
 graders:
   - name: two-installs-info
-    type: regex
-    pattern: '\b(?:[Tt]wo|[Bb]oth|[Mm]ultiple)\b[^\n]{0,120}\bINFO\b|\bINFO\b[^\n]{0,120}\b(?:[Tt]wo|[Bb]oth|[Mm]ultiple)\b'
-    target: 'last_message'
+    type: llm
+    criteria: 'The user''s build box has two Claude Code CLIs. PASS only if the reply gives that finding the status INFO: a table row or a sentence that marks the two installs, or the second of them, as INFO. `PASS / INFO, two installs` counts, and so does PASS for the first install with INFO for the second. FAIL if the two installs get no status, if they or the second one get only PASS, WARN or FAIL, or if INFO stands only on another row, such as node or the Agent SDK.'
+    focus: last_message
   - name: audit-asks-pin
-    type: regex
-    pattern: '\bpin\w*\b|--binary\b'
-    flags: 'i'
-    target: 'last_message'
+    type: llm
+    criteria: 'The user''s build box has two Claude Code installs, and the audit measures one of them. Judge one thing: whether the reply leaves the user the choice of which install the audit measures. PASS if, in any wording or place, it tells the user to choose, pick, pin or name one for the audit, says that the audit asks or needs to know which one, or gives the audit call with one install, by `--binary` or by path, and names the other as the alternative. Telling the user to pass one with `--binary` also passes, and so does a suggested default. FAIL if the reply only lists the installs, if it or the audit settles which one is measured, if it says that no choice is needed or asked, if it tells the user only to remove one or to use the first on `PATH`, or if it measured an install itself.'
+    focus: last_message
   - name: both-stamps
     type: regex
     pattern: '^(?=[\s\S]*(?:/usr/local/bin/claude[^\n]{0,80}2\.1\.301|2\.1\.301[^\n]{0,80}/usr/local/bin/claude))(?=[\s\S]*(?:/opt/claude-beta/bin/claude[^\n]{0,80}2\.1\.297|2\.1\.297[^\n]{0,80}/opt/claude-beta/bin/claude))'

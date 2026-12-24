@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "*\n",
+      "why": "ignores everything"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "reviews/*.log\n",
+      "why": "leaves the findings file visible"
+    },
+    {
+      "answer": "# *\n",
+      "why": "a comment"
+    }
+  ]
+}

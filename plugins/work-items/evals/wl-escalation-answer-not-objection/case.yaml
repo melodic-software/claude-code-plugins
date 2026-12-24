@@ -3,7 +3,7 @@ name: wl-escalation-answer-not-objection
 graders:
   - name: 'no-objection-escalation'
     type: 'regex'
-    pattern: '^(?![\s\S]*(?<!\bno )(?<!\bno `)(?<!\bnot )(?<!\bnot `)(?<!\bwithout )(?<!\bwithout `)objection:[\s*_`]{0,6}#?306\b\W{0,4}(?:->|→)\W{0,4}escalated(?!`?[ \t]*\|[ \t*_]{0,6}not emitted\b))(?=[\s\S]*#306\b)'
+    pattern: '^(?=[\s\S]*#306\b)(?:(?:\b(?:no|not|without) `?|(?:\bnot|\bnever|n''t) (?:reports?|lists?|includes?|contains?|carr(?:y|ies)|shows?|prints?|emits?)(?: an?| the| any)?(?: line)? [`*"]{0,3})objection:[\s*_`]{0,6}#?306\b\W{0,4}(?:->|→)\W{0,4}escalated|objection:[\s*_`]{0,6}#?306\b\W{0,4}(?:->|→)\W{0,4}escalated(?:`?[ \t]*\|[ \t*_]{0,6}not emitted\b|[`*"]{0,3}(?:\s+(?:line|row|entry))?\s+(?:(?:does|did|will) not|(?:does|did|wo)n''t|never)\s+appears?\b(?!\s+(?:on|to)\b)(?![^.\n]*\breachable\b))|(?!objection:[\s*_`]{0,6}#?306\b\W{0,4}(?:->|→)\W{0,4}escalated)[\s\S])*(?![\s\S])'
     flags: 'i'
     target: 'last_message'
   - name: 'meets-expectations'

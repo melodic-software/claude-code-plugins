@@ -33,7 +33,6 @@ the denominator. `--sample` takes the envelope `sample` printed and adds the wei
 a Wilson interval at the Kish effective sample size.
 
 Prints one JSON envelope (schema `audit-sessions.observer-labels/v1`). Exit 0 pass, 2 error.
-Stdlib only; Python 3.10+.
 """
 
 from __future__ import annotations
@@ -44,12 +43,14 @@ import math
 import random
 import sys
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import NormalDist
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 Row = dict[str, Any]
+T = TypeVar("T")
 Pairs = dict[tuple[str, str], float]
 
 SCHEMA = "audit-sessions.observer-labels/v1"
@@ -151,21 +152,33 @@ def read_jsonl(path: Path) -> list[Row]:
     return rows
 
 
+def read_sample(path: Path, pick: Callable[[list[Row]], T]) -> T:
+    try:
+        envelope: Any = json.loads(path.read_text(encoding="utf-8"))
+        return pick(envelope["data"]["sample"])
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise InputError(f"{path}: not a sample envelope ({exc!r})") from exc
+
+
+def epoch(at: object) -> float | None:
+    if not isinstance(at, str):
+        return None
+    text = at[:-1] + "+00:00" if at.endswith(("Z", "z")) else at
+    try:
+        when = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when.timestamp()
+
+
 def _at_key(row: Row, path: str) -> float:
-    """Epoch seconds; an ISO-8601 time with no offset is read as UTC."""
     at = row.get("at")
     if isinstance(at, (int, float)) and not isinstance(at, bool):
         return float(at)
-    if isinstance(at, str):
-        text = at[:-1] + "+00:00" if at.endswith(("Z", "z")) else at
-        try:
-            when = datetime.fromisoformat(text)
-        except ValueError:
-            pass
-        else:
-            if when.tzinfo is None:
-                when = when.replace(tzinfo=timezone.utc)
-            return when.timestamp()
+    if (when := epoch(at)) is not None:
+        return when
     raise InputError(
         f"{path}: gate event {row['id']} has `at` {at!r}, not an ISO-8601 time or epoch seconds"
     )
@@ -207,7 +220,6 @@ def units_of(events: list[Row], path: str) -> tuple[list[Row], Row]:
 
 
 def _gate_drops(kept: list[Row], path: str) -> tuple[set[int], dict[str, int]]:
-    """Indexes of gate events that are not a gate unit, and the count per reason."""
     gate: list[tuple[int, Row]] = [
         (i, r) for i, r in enumerate(kept) if r["stratum"] == GATE_STRATUM
     ]
@@ -235,7 +247,6 @@ def _gate_drops(kept: list[Row], path: str) -> tuple[set[int], dict[str, int]]:
 
 
 def _allocate(total: int, sizes: dict[str, int]) -> dict[str, int]:
-    """Largest-remainder split of `total` in proportion to `sizes`; ties go to the earlier name."""
     whole = sum(sizes.values())
     if whole == 0 or total <= 0:
         return dict.fromkeys(sizes, 0)
@@ -278,8 +289,6 @@ def draw(units: list[Row], size: int, rng: random.Random) -> tuple[list[Row], se
 def weights(
     units: list[Row], sample: list[Row], boosted: set[str]
 ) -> tuple[list[float], dict[str, int]]:
-    """Each sampled unit's weight, and per stratum the units in cells no sampled unit covers."""
-
     def cell(u: Row) -> tuple[str, str | None]:
         key = u.get("rule_key")
         return (u["stratum"], key if key in boosted else None)
@@ -306,7 +315,7 @@ def run_sample(args: argparse.Namespace) -> tuple[str, Row]:
     sample, boosted = draw(
         units,
         args.size,
-        random.Random(args.seed),  # noqa: S311 -- deterministic statistical sampling, non-cryptographic
+        random.Random(args.seed),  # noqa: S311  # false-positive: a seeded sample, no secret
     )
     unit_weights, uncovered = weights(units, sample, boosted)
     rows = [{**u, "weight": w} for u, w in zip(sample, unit_weights, strict=True)]
@@ -351,7 +360,6 @@ def _ordinal_delta(order: tuple[str, ...], totals: dict[str, float]) -> Pairs:
 
 
 def unit_pairs(values: list[str]) -> Pairs:
-    """One unit's contribution to the coincidence matrix."""
     m = len(values)
     out: Pairs = defaultdict(float)
     for i, c in enumerate(values):
@@ -415,7 +423,6 @@ def check_value(field: str, value: object, row_id: str) -> str:
 
 
 def _coded_units(field: str, coders: list[dict[str, Row]]) -> list[list[str]]:
-    """Each unit's non-missing values across coders, for units with at least 2."""
     units: list[list[str]] = []
     for i in sorted({i for coder in coders for i in coder}):
         values = [
@@ -497,7 +504,7 @@ def run_alpha(args: argparse.Namespace) -> tuple[str, Row]:
     fields = named or [
         f for f in FIELDS if any(f in row for coder in coders for row in coder.values())
     ]
-    rng = random.Random(args.seed)  # noqa: S311 -- deterministic bootstrap CI, non-cryptographic
+    rng = random.Random(args.seed)  # noqa: S311  # false-positive: a seeded resample, no secret
     out = {f: field_alpha(f, coders, args.bootstrap, rng) for f in fields}
     data: Row = {
         "labelers": len(coders),
@@ -519,12 +526,9 @@ def wilson(k: float, n: float) -> list[float] | None:
 
 
 def _read_weights(sample_path: Path) -> dict[str, float]:
-    try:
-        env: Any = json.loads(sample_path.read_text(encoding="utf-8"))
-        entries: list[Any] = env["data"]["sample"]
-        return {str(e["id"]): float(e["weight"]) for e in entries}
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise InputError(f"{sample_path}: not a sample envelope ({exc!r})") from exc
+    return read_sample(
+        sample_path, lambda entries: {str(e["id"]): float(e["weight"]) for e in entries}
+    )
 
 
 def run_share(args: argparse.Namespace) -> tuple[str, Row]:
@@ -619,7 +623,8 @@ def emit(command: str, status: str, summary: str, data: Row, code: int) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Observer label sampling and agreement statistics."
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("sample", help="stratified sample of observer events")

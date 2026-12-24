@@ -11,7 +11,7 @@ import { hashScanOutput, main } from "./hash-scan-output.ts";
 const sha256 = (text: string): string =>
   createHash("sha256").update(text).digest("hex");
 
-test("hashScanOutput hashes plan.json and optional branches.bundle", (t) => {
+test("hashScanOutput hashes plan.json", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "uac-hash-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -19,15 +19,9 @@ test("hashScanOutput hashes plan.json and optional branches.bundle", (t) => {
   assert.deepEqual(hashScanOutput(dir), {
     plan: sha256('{"release":"2.1.346"}\n'),
   });
-
-  writeFileSync(path.join(dir, "branches.bundle"), "bundle-bytes");
-  assert.deepEqual(hashScanOutput(dir), {
-    plan: sha256('{"release":"2.1.346"}\n'),
-    bundle: sha256("bundle-bytes"),
-  });
 });
 
-test("main writes plan and bundle digests to GITHUB_OUTPUT", (t) => {
+test("main writes the plan digest to GITHUB_OUTPUT", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "uac-hash-main-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const ghOut = path.join(dir, "gh-out");

@@ -71,7 +71,7 @@ say why.
 
 Resolve the verification level once with
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill tighten-your-output`
-and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
+and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)):
 The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries.
 
 ## Routing, where batch and proactive work live
@@ -80,10 +80,9 @@ The method doc's steps 2-4 say what `light` and `off` skip and the line the repl
   status update) → `/writing:be-concise` (if enabled)**. It owns the point-first, scannable shape those readers need,
   which this corrector does not. Without that plugin, reduce against the
   markdown discipline above and say the point-first shape went unapplied.
-- **Batch prose remediation → the docs-hygiene compress capability** when
-  that plugin is enabled (its semantic-diff safety net is the guardrail for
-  large prose cuts); otherwise run that same semantic-diff discipline as an
-  explicit in-thread pass rather than hand-rolling a rubric here.
+- **Batch prose remediation → cut file by file, then compare each result with
+  its original** (a semantic diff) and restore every directive, number,
+  exception or reason the cut lost, rather than hand-rolling a rubric here.
 - **Batch code reduction → the code-tidying batch-simplify capability** over a
   change set when that plugin is enabled; otherwise reduce in-thread against
   the simpler-code convention, spending no clarity, test, error handling,
@@ -125,7 +124,6 @@ phrase that reached it; the sections above say where.
 ## Related
 
 - Reshape human-read tickets, PRs, or docs: /writing:be-concise.
-- Batch markdown compression with semantic-diff guard: /docs-hygiene:compress.
 - Batch code simplification sweep: /code-tidying:batch-simplify.
 - Remove duplicated content rather than wordiness: /discipline:point-dont-copy.
 

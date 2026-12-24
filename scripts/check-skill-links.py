@@ -1,23 +1,20 @@
-"""Report skills whose ## Next and ## Related differ from scripts/skill-links.json.
-
-Usage: python3 -I scripts/check-skill-links.py <repository root>
-
-Run through scripts/check-skill-links.sh. The rules are
-docs/review/skills-and-agents.md. Report-only: exit 0 whenever it ran.
-"""
-
 from __future__ import annotations
 
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any
 
-TARGET = re.compile(r"(?<![\w/.-])/([a-z0-9-]+):([a-z0-9-]+)")
-SECTION = re.compile(r"^## (.+?)[ \t]*$")
-FENCE = re.compile(r"^\s*(```|~~~)")
-IF_ENABLED = re.compile(r"\s*\(if enabled\)")
+if str(REPO_ROOT := Path(__file__).resolve().parent.parent) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.lib.skill_markdown import (
+    SECTION_RE,
+    TARGET_RE,
+    body_lines,
+    open_fence,
+    unguarded_mentions,
+)
 
 
 def die(message):
@@ -25,36 +22,24 @@ def die(message):
     sys.exit(2)
 
 
-def body_lines(text):
-    lines = text.splitlines()
-    start = 0
-    if lines and lines[0].strip() == "---":
-        for i in range(1, len(lines)):
-            if lines[i].strip() == "---":
-                start = i + 1
-                break
-    return [(n + 1, lines[n]) for n in range(start, len(lines))]
-
-
 def targets(text):
-    return {f"/{p}:{s}" for p, s in TARGET.findall(text)}
+    return {f"/{p}:{s}" for p, s in TARGET_RE.findall(text)}
 
 
 def sections(lines):
     found = {"Next": set(), "Related": set()}
     outside = []
     current = None
-    fenced = False
+    fence = ""
     for number, line in lines:
-        if FENCE.match(line):
-            fenced = not fenced
-        heading = None if fenced else SECTION.match(line)
+        fence = open_fence(line, fence)
+        heading = None if fence else SECTION_RE.match(line)
         if heading:
             current = heading.group(1) if heading.group(1) in found else None
             continue
         if current:
             found[current] |= targets(line)
-        elif not fenced:
+        elif not fence:
             outside.append((number, line))
     return found, outside
 
@@ -74,19 +59,6 @@ def dependencies(manifest):
         if isinstance(name, str):
             names.add(name.split("@", 1)[0])
     return names
-
-
-def unguarded(line, own, plugins, declared):
-    for match in TARGET.finditer(line):
-        plugin = match.group(1)
-        if plugin == own or plugin in declared or plugin not in plugins:
-            continue
-        end = match.end()
-        if match.start() > 0 and line[match.start() - 1] == "`":
-            close = line.find("`", end)
-            end = close + 1 if close != -1 else end
-        if not IF_ENABLED.match(line, end):
-            yield match.group(0)
 
 
 def describe(name, want, have):
@@ -143,7 +115,7 @@ def _audit_skill(
     wording: list[str] = [
         f'{rel}:{number}: {target} lacks "(if enabled)"'
         for number, line in outside
-        for target in unguarded(line, plugin, plugins, declared)
+        for target in unguarded_mentions(line, plugin, plugins, declared)
     ]
     return key, row is None, diff, wording
 

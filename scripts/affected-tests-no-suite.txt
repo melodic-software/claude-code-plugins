@@ -42,7 +42,7 @@
 # plus .md/.json under plugins/*/skills/setup/ and the ai-briefing tree.
 #
 # Every OTHER .json in the repo — .github/recurring-schedule.json, the
-# docs/contracts/hook-telemetry/data/*.schema.json set, the runner-policy
+# schemas/hook-telemetry/data/*.schema.json set, the runner-policy
 # tree — is a DATA file whose only gate is that something parses it. That is a
 # real but thin lane, and it is deliberately what this entry claims: no shell
 # suite covers JSON, and none should have to. A JSON fixture a suite actually
@@ -54,15 +54,15 @@
 # claimed. .github/* is read by actionlint, zizmor, the workflow and dependabot
 # check-jsonschema steps, and the runner-policy lane; the dotfiles and *.toml
 # configure the hygiene-lane tools that read them (editorconfig-checker,
-# shellcheck, gitleaks, typos, lychee, ruff), so a broken one fails its own
+# gitleaks, typos, lychee, ruff), so a broken one fails its own
 # tool's step.
 #
 # There is deliberately NO bare *.yaml / *.yml entry. Both used to be here, and
 # both were a coverage claim this repo could not honor. Every .yml in the repo
 # already sits under .github/*, so the entry bought nothing; *.yaml additionally
 # swept in YAML files that NO lane read, such as
-# docs/contracts/ecosystem-commands/examples/*.yaml (4). Those four examples
-# have since earned a lane: docs/contracts/ecosystem-commands/examples.test.sh
+# schemas/ecosystem-commands/examples/*.yaml (4). Those four examples
+# have since earned a lane: schemas/ecosystem-commands/examples.test.sh
 # names each one and checks it against ecosystem.schema.json, so they map to
 # that suite, not to an entry here. A new YAML file with no lane fails loud,
 # which is this tool working.
@@ -73,8 +73,8 @@ scripts/.gitattributes
 .gitleaksignore
 .lycheeignore
 .editorconfig
-.shellcheckrc
 .node-version
+.npmrc
 .python-version
 *.toml
 
@@ -88,27 +88,12 @@ scripts/.gitattributes
 # invocation, recorded in the schema-check README's "Running it" section.
 plugins/work-items/tools/work-item-tracker/seeds/linear/schema-check/*
 
-# The review lanes' generated-data, media-paths and binary-allowlist lists, read at the merge base by
+# The review lanes' media-paths and binary-allowlist lists, read at the merge base by
 # pr-review-hosted.yml and pr-review-security-hosted.yml (the ci-workflows
 # pr-review-cli.yml inputs of the same names). They hold paths and hashes, not code; those
 # lanes are their only reader.
-scripts/review-generated-data.txt
 scripts/review-media-paths.txt
 scripts/review-binary-allowlist.txt
-
-# The miro plugin's Node MCP server, a TypeScript project kept one
-# level below the plugin root so that Claude Code's automatic `npm ci` in a
-# consumer's plugin cache (which fires only on a plugin-root lockfile) never
-# installs its dev toolchain. Its tests are vitest (`*.test.ts`), which is not
-# one of the four suite conventions this tool selects, so the whole tree needs
-# this entry. The lane covering it is the miro block of the `test-node` job in
-# .github/workflows/pr-require-checks.yml, which runs whenever a file under plugins/miro/server/
-# changes (scripts/plan-test-lanes.sh):
-# `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, and a stdio smoke
-# test that starts src/launch.ts twice from an empty plugin data directory (the
-# first launch installs from the lockfile, the second reuses it). Manifests and prose under the
-# tree are already covered by the *.json and *.md entries above.
-plugins/miro/server/*
 
 # The knowledge plugin's video-digest and course-digest extraction pipelines,
 # Node packages whose tests are vitest (`*.test.js`), not a suite convention
@@ -126,10 +111,14 @@ plugins/knowledge/skills/course-digest/extraction/*
 # scripts/test-plugin-mods.sh, which runs `claude plugin test` on every plugin
 # whose hooks/hooks.json lists `modules`. Precondition: that script exits 0 with
 # a skip line when `claude` is not on PATH or predates `claude plugin test`
-# (2.1.287), so the coverage holds only where the pinned CLI resolves.
+# (2.1.287), so the coverage holds only where the CLI resolves.
 plugins/*/hooks/register.tsx
 plugins/*/hooks/*.test.ts
 plugins/context-usage/hooks/zone.ts
+
+# The `types` file that a mod's plugin.json names. The same step covers it: `claude plugin validate`
+# fails when the file is missing, does not parse, or does not fit the hooks module that imports it.
+plugins/*/types/index.d.ts
 
 # Session-local working docs. Ships to no one.
 .work/*
@@ -221,5 +210,5 @@ docs/conventions/work-items.yaml
 # Comment-only pointer stubs left at the ecosystem-commands examples' old home,
 # for installed plugin versions that still link there. They hold no example and
 # no lane reads them; examples.test.sh validates the real files under
-# docs/contracts/ecosystem-commands/examples/.
+# schemas/ecosystem-commands/examples/.
 docs/conventions/ecosystem-commands/examples/*

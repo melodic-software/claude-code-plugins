@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/permission-plane-lint.sh"
 STATE_SCRIPT="$SCRIPT_DIR/permission-state.sh"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
@@ -15,6 +15,8 @@ source "$SCRIPT_DIR/test-helpers.sh"
 export PERMISSION_STATE_OSTYPE=linux-gnu
 
 lint() { printf '%s\n' "$1" | bash "$SCRIPT"; }
+read_and_lint() { state_env "$@" bash "$STATE_SCRIPT" | bash "$SCRIPT"; }
+e2e_lint() { read_and_lint "$1/home" "$1/proj" "$1/startdir" "$1/policy/managed-settings.json"; }
 
 SURFACES='managed file present /policy/managed-settings.json
 user settings present /fx/home/.claude/settings.json
@@ -166,14 +168,19 @@ rule user settings allow Bash(git:* push)
 rule project settings allow Bash(command:rm *)
 rule project settings allow Write(file_path:/etc/**)
 rule project settings allow Write(docs/**)
+rule project settings deny Grep(docs/**)
 EOF
 )
 OUT=$(lint "$C6")
 assert_eq "the doubled-backslash path fires once" 1 "$(count_matching "$OUT" '\[C6-winPath\]')"
 assert_eq "the mid-pattern :* fires once" 1 "$(count_matching "$OUT" '\[C6-colonStar\]')"
 assert_eq "both content-field rules fire" 2 "$(count_matching "$OUT" '\[C6-contentField\]')"
-assert_eq "the uncovered path rule fires once" 1 "$(count_matching "$OUT" '\[C6-uncoveredPath\]')"
+assert_eq "a Write and a Grep path rule each fire as uncovered" 2 "$(count_matching "$OUT" '\[C6-uncoveredPath\]')"
 assert_contains "the winPath finding gives the working form" "$OUT" "//c/**"
+assert_contains "every finding carries a severity" "$OUT" "finding error ["
+assert_eq "every finding line has a bracketed check id" \
+  "$(count_matching "$OUT" '^finding ')" "$(count_matching "$OUT" '^finding [a-z]+ \[C[0-9]')"
+assert_contains "the summary states how many checks ran" "$OUT" "checks_run=12"
 
 C6_CLEAN=$(
   printf '%s\n' "$SURFACES"
@@ -184,6 +191,7 @@ rule user settings allow Read(//c/**/.env)
 rule user settings allow Read(/c/Users/x/.env)
 rule user settings deny Write
 rule user settings deny Glob
+rule user settings allow Write(*)
 rule user settings allow Edit(src/**)
 rule user settings allow Read(docs/**)
 rule user settings allow Bash(timeout:30)
@@ -214,12 +222,6 @@ C6_PARAM=$(
 OUT=$(lint "$C6_PARAM")
 assert_eq "only the content-field parameter rule fires" 1 "$(count_matching "$OUT" '\[C6-contentField\]')"
 assert_contains "and it is the url one" "$OUT" "WebFetch(url:https://x)"
-
-OUT=$(lint "$C6")
-assert_contains "every finding carries a severity" "$OUT" "finding error ["
-assert_eq "every finding line has a bracketed check id" \
-  "$(count_matching "$OUT" '^finding ')" "$(count_matching "$OUT" '^finding [a-z]+ \[C[0-9]')"
-assert_contains "the summary states how many checks ran" "$OUT" "checks_run=12"
 
 OUT=$(lint "$SURFACES")
 assert_contains "a clean run still reports its summary" "$OUT" "lint summary findings=0"
@@ -383,17 +385,11 @@ assert_eq "a tool own specifier syntax never fires allowParam" 0 "$(count_matchi
 
 if command -v jq >/dev/null 2>&1; then
   WPFX="$TEST_TMPDIR/wpfx"
-  mkdir -p "$WPFX/proj/.claude" "$WPFX/home/.claude" "$WPFX/pol" "$WPFX/sd/.claude"
+  mkdir -p "$WPFX/proj/.claude" "$WPFX/home/.claude" "$WPFX/policy" "$WPFX/startdir/.claude"
   jq -n '{}' >"$WPFX/proj/.claude/settings.json"
-  jq -n '{}' >"$WPFX/pol/managed-settings.json"
+  jq -n '{}' >"$WPFX/policy/managed-settings.json"
   jq -n '{permissions:{allow:["Read(C:\\Users\\alice\\**)","Read(//c/**/.env)"]}}' >"$WPFX/home/.claude/settings.json"
-  E2E_WP=$(env -u CLAUDE_CONFIG_DIR HOME="$WPFX/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$WPFX/proj" \
-    PERMISSION_STATE_STARTDIR="$WPFX/sd" \
-    PERMISSION_STATE_MANAGED_PATH="$WPFX/pol/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="" \
-    PERMISSION_STATE_PLIST_DOMAIN="" \
-    bash "$STATE_SCRIPT" | bash "$SCRIPT")
+  E2E_WP=$(e2e_lint "$WPFX")
   assert_eq "the Windows path is caught through the real reader" 1 "$(count_matching "$E2E_WP" '\[C6-winPath\]')"
   assert_contains "and it is the backslash rule, not the POSIX one" "$E2E_WP" "Read(C:\Users\alice"
 else
@@ -430,16 +426,6 @@ if command -v jq >/dev/null 2>&1; then
   jq -n '{permissions: {disableAutoMode: true, allow: ["Bash(npm test)"]}}' >"$FX/home/.claude/settings.json"
   jq -n '{}' >"$FX/policy/managed-settings.json"
 
-  e2e_lint() {
-    env -u CLAUDE_CONFIG_DIR \
-      HOME="$1/home" \
-      PERMISSION_STATE_FIXTURE_DIR="$1/proj" \
-      PERMISSION_STATE_STARTDIR="$1/startdir" \
-      PERMISSION_STATE_MANAGED_PATH="$1/policy/managed-settings.json" \
-      PERMISSION_STATE_REGISTRY_KEYS="" \
-      PERMISSION_STATE_PLIST_DOMAIN="" \
-      bash "$STATE_SCRIPT" | bash "$SCRIPT"
-  }
   E2E=$(e2e_lint "$FX")
 
   assert_contains "end to end: the dead autoMode section is found" "$E2E" "[C2-autoMode] project"
@@ -470,14 +456,7 @@ if command -v jq >/dev/null 2>&1; then
   mkdir -p "$FX3/home/.claude" "$FX3/policy"
   jq -n '{autoMode: {classifyAllShell: true}, permissions: {defaultMode: "auto"}}' >"$FX3/home/.claude/settings.json"
   jq -n '{}' >"$FX3/policy/managed-settings.json"
-  E2E_HOME=$(env -u CLAUDE_CONFIG_DIR \
-    HOME="$FX3/home" \
-    PERMISSION_STATE_FIXTURE_DIR="$FX3/home" \
-    PERMISSION_STATE_STARTDIR="$FX3/home" \
-    PERMISSION_STATE_MANAGED_PATH="$FX3/policy/managed-settings.json" \
-    PERMISSION_STATE_REGISTRY_KEYS="" \
-    PERMISSION_STATE_PLIST_DOMAIN="" \
-    bash "$STATE_SCRIPT" | bash "$SCRIPT")
+  E2E_HOME=$(read_and_lint "$FX3/home" "$FX3/home" "$FX3/home" "$FX3/policy/managed-settings.json")
   assert_eq "end to end: a home-directory root raises no project C2 finding" 0 "$(count_matching "$E2E_HOME" '\[C2-[A-Za-z]+\] project')"
   assert_contains "end to end: the home-directory skip is not an unread plane" "$E2E_HOME" "status=read"
 else
@@ -588,5 +567,12 @@ assert_not_contains "an = after the command name is not an assignment" "$OUT" "-
 assert_not_contains "a variable name with no assignment is silent" "$OUT" "NODE_ENV*"
 assert_not_contains "a deny rule is silent" "$OUT" "rm *"
 assert_not_contains "a PowerShell rule is silent" "$OUT" "Get-Item"
+
+PARTIAL="$TEST_TMPDIR/partial"
+mkdir -p "$PARTIAL"
+cp "$SCRIPT_DIR/permission-plane-lint.sh" "$SCRIPT_DIR/permission-records.sh" "$SCRIPT_DIR/permission-records.awk" "$PARTIAL/"
+OUT=$(printf 'user settings ok\n' | bash "$PARTIAL/permission-plane-lint.sh" 2>&1)
+assert_eq "a copy without its lint program exits 2" 2 "$?"
+assert_contains "the refusal names the missing program" "$OUT" "cannot read $PARTIAL/permission-plane-lint.awk"
 
 report_and_exit

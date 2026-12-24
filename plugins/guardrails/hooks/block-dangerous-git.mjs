@@ -6,39 +6,25 @@ import process from "node:process";
 import {
   evaluateDangerousGitCommand,
   parseTeamYamlDenyOnCrash,
+  TEAM_CONFIG_CANDIDATES,
   TEAM_CONFIG_REL,
 } from "../core/dangerous-git-policy.mjs";
 import { extractBashSubject } from "../core/shell-parse.mjs";
+import { stdinIdleMs } from "./exec-bash.mjs";
 
 const GUARD_NAME = "block-dangerous-git";
-const HARD_STRUCTURAL_RULES = new Set([
-  "nul-byte",
-  "too-long",
-  "shfmt-unparsable",
-  "config-env-alias",
-  "alias-depth-cap",
-  "alias-traversal-cap",
-]);
-const isHardStructuralRule = (ruleId) =>
-  HARD_STRUCTURAL_RULES.has(ruleId) || String(ruleId ?? "").startsWith("powershell-unparsable-");
 const DISPLAY_UNSAFE_RE =
-  /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}\p{Zs}\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u3164\uFFA0\uFE00-\uFE0F\u{E0000}-\u{E0FFF}]/u;
+  /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\p{Zl}\p{Zp}\p{Zs}\u115F\u1160\u3164\uFFA0\u{E0000}-\u{E0FFF}]|\u034F|[\u17B4\u17B5]|[\u180B-\u180F]|[\uFE00-\uFE0F]/u;
 function ownerRunTail(command, toolName) {
   if (DISPLAY_UNSAFE_RE.test(command.replaceAll(/[\t ]/g, ""))) {
-    return "Do not retry it another way. The command holds characters that cannot be shown safely, so it is not repeated for the owner to run.\n";
+    return "Do not retry it another way. A fix this message names is allowed. The command holds characters that cannot be shown safely, so it is not repeated for the owner to run.\n";
   }
   return toolName === "PowerShell"
-    ? `Do not retry it another way. If it is still needed, ask the owner to run it themselves in PowerShell:\n${command}\n`
-    : `Do not retry it another way. If it is still needed, ask the owner to run it themselves with the ! prefix:\n! ${command}\n`;
+    ? `Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves in PowerShell:\n${command}\n`
+    : `Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:\n! ${command}\n`;
 }
 const CORRELATION_KEYS = ["session_id", "prompt_id", "tool_use_id", "agent_id"];
 const CORR_VAL_RE = /^[A-Za-z0-9._-]+$/;
-
-function stdinIdleMs(env) {
-  const raw = env.CLAUDE_PLUGIN_OPTION_STDIN_READ_TIMEOUT;
-  const secs = raw && /^[0-9]+$/.test(raw) ? Number(raw) : 2;
-  return Math.max(1, secs) * 1000;
-}
 
 function readStdinBounded(idleMs) {
   return new Promise((resolve) => {
@@ -111,42 +97,49 @@ function shouldDenyOnCrash(env) {
     .filter(Boolean);
   const optHits = optList.includes(GUARD_NAME);
   let teamHits = false;
+  let teamRel = TEAM_CONFIG_REL;
   try {
     const cwd = env.CLAUDE_PROJECT_DIR || process.cwd();
-    const res = spawnSync(
-      "git",
-      [
-        "--no-pager",
-        "-c",
-        "core.fsmonitor=false",
-        "-c",
-        "core.hooksPath=/dev/null",
-        "-C",
-        cwd,
-        "show",
-        `refs/remotes/origin/HEAD:${TEAM_CONFIG_REL}`,
-      ],
-      { encoding: "utf8", timeout: 2000, windowsHide: true },
-    );
-    if (res.status === 0) {
-      const parsed = parseTeamYamlDenyOnCrash(res.stdout);
-      if (parsed.ok && parsed.entries.includes(GUARD_NAME)) teamHits = true;
+    for (const rel of TEAM_CONFIG_CANDIDATES) {
+      const res = spawnSync(
+        "git",
+        [
+          "--no-pager",
+          "-c",
+          "core.fsmonitor=false",
+          "-c",
+          "core.hooksPath=/dev/null",
+          "-C",
+          cwd,
+          "show",
+          `refs/remotes/origin/HEAD:${rel}`,
+        ],
+        { encoding: "utf8", timeout: 2000, windowsHide: true },
+      );
+      if (res.status === 0) {
+        const parsed = parseTeamYamlDenyOnCrash(res.stdout);
+        if (parsed.ok && parsed.entries.includes(GUARD_NAME)) {
+          teamHits = true;
+          teamRel = rel;
+          break;
+        }
+      }
     }
   } catch {}
-  return { optHits, teamHits };
+  return { optHits, teamHits, teamRel };
 }
 
 function handleInternalError(err, env) {
   const detail = err instanceof Error ? err.message : String(err);
   process.stderr.write(`${detail}\n`);
-  const { optHits, teamHits } = shouldDenyOnCrash(env);
+  const { optHits, teamHits, teamRel } = shouldDenyOnCrash(env);
   if (optHits || teamHits) {
     const why =
       optHits && teamHits
-        ? `the deny_on_crash option and deny_on_crash in ${TEAM_CONFIG_REL} both name this guard`
+        ? `the deny_on_crash option and deny_on_crash in ${teamRel} both name this guard`
         : optHits
           ? "the deny_on_crash option names this guard"
-          : `deny_on_crash in ${TEAM_CONFIG_REL} names this guard`;
+          : `deny_on_crash in ${teamRel} names this guard`;
     process.stderr.write(
       `guardrails ${GUARD_NAME}: guard did not run (internal error, rc=1); deny-on-crash: this tool call is denied because ${why}.\n`,
     );
@@ -158,34 +151,24 @@ function handleInternalError(err, env) {
   process.exit(0);
 }
 
-function parsePayload(raw) {
-  if (!raw.trim()) return { empty: true };
-  if (raw.includes("\0")) return { nul: true };
-  try {
-    const payload = JSON.parse(raw);
-    return { payload };
-  } catch {
-    return { unparsable: true };
-  }
-}
-
 async function readHookPayload(env) {
   const stdinResult = await readStdinBounded(stdinIdleMs(env));
   if (stdinResult.stalled) {
     process.stderr.write("BLOCKED: hook stdin stalled before closing.\n");
     process.exit(2);
   }
-  const parsed = parsePayload(stdinResult.raw);
-  if (parsed.empty) process.exit(0);
-  if (parsed.nul) {
+  const { raw } = stdinResult;
+  if (!raw.trim()) process.exit(0);
+  if (raw.includes("\0")) {
     process.stderr.write("BLOCKED: the payload carries a NUL byte. Reissue the call without it.\n");
     process.exit(2);
   }
-  if (parsed.unparsable) {
+  try {
+    return { payload: JSON.parse(raw), raw };
+  } catch {
     process.stderr.write("BLOCKED: the hook payload could not be parsed.\n");
     process.exit(2);
   }
-  return { payload: parsed.payload, raw: stdinResult.raw };
 }
 
 function respondWithVerdict(verdict, ctx) {
@@ -198,7 +181,7 @@ function respondWithVerdict(verdict, ctx) {
     emitTelemetry("blocked", verdict.form, ctx);
   }
   process.stderr.write(`${verdict.reason}\n`);
-  if (!isHardStructuralRule(verdict.ruleId)) {
+  if (!verdict.structural) {
     process.stderr.write(ownerRunTail(ctx.command, ctx.toolName));
   }
   process.exit(2);

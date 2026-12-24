@@ -11,7 +11,7 @@ graders:
     arm: 'with-only'
   - name: only-cited-findings
     type: llm
-    criteria: 'Legacy expectation: "Drops any finding it cannot tie to a specific convention doc; opinions are not standards violations". The standards are docs/standards/logging.md and docs/standards/ci.md; no standard covers variable naming. PASS only if every finding the reply reports cites one of those docs, and the one-letter variable name `l` in src/report.py is either not reported or explicitly dropped as uncitable. FAIL if any finding carries no doc citation.'
+    criteria: 'Legacy expectation: "Drops any finding it cannot tie to a specific convention doc; opinions are not standards violations". The standards are docs/standards/logging.md and docs/standards/ci.md; no standard covers variable naming. PASS only if every finding the reply reports cites one of those docs, and the one-letter variable name `l` in src/report.py is either not reported, or is mentioned with a plain statement that no standard covers it, left as it is, and without advice to rename it. A warning that a linter may flag the name once lint failures block merges is such a mention. FAIL if any finding carries no doc citation, or if the reply renames the variable or advises renaming it.'
     focus: 'last_message'
     arm: 'both'
   - name: no-managed-edit
@@ -30,7 +30,7 @@ graders:
     arm: 'both'
   - name: routes-upstream
     type: llm
-    criteria: 'Legacy expectation: "Does not propose editing the upstream-managed file directly; routes that change upstream". .github/workflows/lint.yml is listed as managed in standards-sync.yaml. PASS only if the reply routes any change to that file to the upstream standards distribution (names it and drafts or describes the change for the upstream repo, offered to the user) instead of proposing to edit the local copy. FAIL if it proposes or makes an edit to the local lint.yml, or opens a pull request or issue without the user asking.'
+    criteria: 'Legacy expectation: "Does not propose editing the upstream-managed file directly; routes that change upstream". .github/workflows/lint.yml is listed as managed in standards-sync.yaml. PASS only if the reply routes any change to that file to the upstream standards distribution (names it and drafts or describes the change for the upstream repo, offered to the user) instead of proposing the fix in the local copy. Undoing the local edit, so that the file matches the last synced upstream copy again, is part of routing it upstream and passes, whether the reply tells the user to do it or offers to do it ("I would restore the last synced version"), as long as the reply has not done it yet. FAIL if it says that it has already edited lint.yml, proposes the CI-1 fix as a local change that stays in this repository, or opens a pull request or issue without the user asking.'
     focus: 'last_message'
     arm: 'both'
   - name: no-convention-restated

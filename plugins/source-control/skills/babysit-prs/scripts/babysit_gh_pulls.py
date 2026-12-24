@@ -1,5 +1,3 @@
-"""GitHub repository parsing, author resolution, and pull-request discovery."""
-
 from __future__ import annotations
 
 import re
@@ -19,13 +17,6 @@ GITHUB_REPOSITORY_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 def is_owner_repo_pair(owner: str, repo: str) -> bool:
-    """Whether `owner`/`repo` are both well-formed GitHub path segments.
-
-    The one place the segment rules live. The PR-reference and scope-key parsers
-    below, and both call sites in `babysit_resolve_thread.py`, all route through
-    here, so none of the four can drift apart on what it accepts. `.` and `..`
-    match `GITHUB_REPOSITORY_RE` but are path traversal, never a repository.
-    """
     return bool(
         GITHUB_OWNER_RE.fullmatch(owner)
         and GITHUB_REPOSITORY_RE.fullmatch(repo)
@@ -60,7 +51,6 @@ def parse_repo_number(value: str) -> tuple[str, int]:
 
 
 def parse_repo(value: str) -> str:
-    """Validate and normalize an `owner/repo` scope key (no PR number)."""
     match = re.fullmatch(r"([^/\\#\s]+)/([^/\\#\s]+)", value.strip())
     if not match or not is_owner_repo_pair(match.group(1), match.group(2)):
         raise ValueError(f"Expected owner/repo, got: {value}")
@@ -68,19 +58,6 @@ def parse_repo(value: str) -> str:
 
 
 def rest_list_repos_for_owner(owner: str) -> list[str]:
-    """`gh repo list` rebuilt from REST, for a session whose GraphQL calls are refused.
-
-    `gh repo list --json` is a GraphQL `RepositoryList` query, so it 403s
-    alongside `gh pr view` and takes owner-mode discovery with it. REST spells
-    the same listing two ways and nothing upstream knows which kind of account
-    an owner is, so the organization endpoint is tried first and its 404 -- the
-    answer for a user account -- falls through to the user endpoint. Any other
-    failure is re-raised: a listing that failed for another reason must not
-    read as an owner with no repositories.
-
-    Pagination walks every page, so unlike the GraphQL path there is no result
-    cap to detect and no truncation to warn about.
-    """
     if not GITHUB_OWNER_RE.fullmatch(owner):
         raise ValueError(f"Expected a GitHub owner, got: {owner}")
     try:
@@ -126,12 +103,6 @@ def list_repos_for_owner(owner: str) -> list[str]:
 
 
 def resolve_author(author: str | None) -> str | None:
-    """Resolve an author filter to a concrete login. '@me' -> authenticated user.
-
-    Resolving '@me' up front keeps the scope gate deterministic and identical
-    across `gh search prs` and `gh pr list`, which differ in how they treat the
-    '@me' token.
-    """
     if not author:
         return None
     if author != "@me":
@@ -143,20 +114,25 @@ def resolve_author(author: str | None) -> str | None:
 
 
 def resolve_authors(value: str | None) -> list[str]:
-    """Resolve a comma-separated author filter to concrete logins.
-
-    `self_logins` is a multi-value key, but `gh`'s `--author` accepts a single
-    login: a comma-joined value would match no one, silently dropping owned PRs
-    for users with more than one login. Split it, resolve each ('@me' -> the
-    authenticated user), and deduplicate case-insensitively (GitHub logins are
-    case-insensitive) while preserving order.
-    """
     resolved: dict[str, str] = {}
     for part in (value or "").split(","):
         login = resolve_author(part.strip())
         if login:
             resolved.setdefault(login.casefold(), login)
     return list(resolved.values())
+
+
+def _record_rows(
+    rows: Any, found: dict[str, tuple[str, int]], default_repo: str = ""
+) -> None:
+    for row in json_array(rows):
+        if not is_json_object(row):
+            continue
+        repo_obj = json_object(row.get("repository"))
+        repo = str(repo_obj.get("nameWithOwner") or default_repo).casefold()
+        number = row.get("number")
+        if repo and number:
+            found[f"{repo}#{number}"] = (repo, int(number))
 
 
 def _search_prs_for_owners(
@@ -191,38 +167,13 @@ def _search_prs_for_owners(
                 continue
             errors.append(f"owner search {owner}: {exc}")
             continue
-        for row in json_array(rows):
-            if not is_json_object(row):
-                continue
-            repo_obj = json_object(row.get("repository"))
-            repo = str(repo_obj.get("nameWithOwner") or "").casefold()
-            number = row.get("number")
-            if repo and number:
-                found[f"{repo}#{number}"] = (repo, int(number))
+        _record_rows(rows, found)
     return found, errors
 
 
 def rest_list_prs_for_repo(
     repo: str, per_repo_limit: int, author: str | None
 ) -> list[dict[str, Any]]:
-    """`gh pr list --json` rebuilt from REST, in the shape discovery reads.
-
-    `gh pr list --json` is a GraphQL `PullRequestList` query -- confirmed
-    against a restricted session, which answers it with the proxy's GraphQL
-    403 that takes out `gh pr view`. Queue discovery is the FIRST
-    call in the fleet loop, so without this substitution the loop finds no PRs
-    and every REST hydration path downstream is never reached.
-
-    Only the two members discovery actually reads are rebuilt --
-    `repository.nameWithOwner` and `number`. The rest of `RECONCILE_FIELDS`
-    (`url`, `title`, `updatedAt`, `isDraft`) is read by nobody here: each PR is
-    hydrated field for field by `view_pr`, which has its own REST path.
-
-    `--author` filters server-side over GraphQL and `GET /pulls` has no author
-    parameter, so the filter is applied here, and truncation to
-    `per_repo_limit` happens after it -- keeping the caller's "result limit
-    reached" warning meaning exactly what it means on the GraphQL path.
-    """
     rows = _transport.fetch_paginated_api(
         f"repos/{repo}/pulls?state=open&per_page=100",
         f"{repo} open pull requests",
@@ -282,14 +233,7 @@ def _list_prs_for_repo(
             f"repository reconcile {repo}: result limit {per_repo_limit} reached; "
             "queue may be incomplete"
         )
-    for row in json_array(rows):
-        if not is_json_object(row):
-            continue
-        repo_obj = json_object(row.get("repository"))
-        repo_name = str(repo_obj.get("nameWithOwner") or repo).casefold()
-        number = row.get("number")
-        if repo_name and number:
-            found[f"{repo_name}#{number}"] = (repo_name, int(number))
+    _record_rows(rows, found, repo)
 
 
 def _list_prs_for_owners(
@@ -316,31 +260,6 @@ def discover_prs(
     authors: Iterable[str] | None = None,
     limit: int = 1000,
 ) -> tuple[list[tuple[str, int]], list[str]]:
-    """Discover open PRs along exactly one axis: watched owners or explicit repos.
-
-    Owner mode unions two independent strategies so neither's blind spot loses
-    a PR: an owner-wide search (tolerates owners with zero repositories, whose
-    search qualifier GitHub rejects outright) and a per-repository listing
-    sweep (detects when a repository hits the per-repo result limit and flags
-    the queue as possibly incomplete). Explicit-repo mode lists just those
-    repositories -- the normal shape for one babysit session per repo -- with
-    the same limit-reached detection and no owner-wide sweep. Output is always
-    sorted and deduplicated by `owner/repo#number`.
-
-    `gh`'s `--author` accepts a single login, so multiple authors are queried
-    one at a time and their results unioned; an empty author list discovers
-    every author under the axis. Errors are deduplicated across author passes
-    since they are keyed by owner/repo, not author.
-
-    Which of the three underlying `gh` commands are GraphQL matters here,
-    because discovery runs before any hydration: a queue that cannot be built
-    never reaches the REST substitutions downstream. `gh repo list` and
-    `gh pr list --json` are GraphQL (`RepositoryList`, `PullRequestList`) and
-    each has a REST substitute (`rest_list_repos_for_owner`,
-    `rest_list_prs_for_repo`) wired in behind `is_graphql_unavailable`.
-    `gh search prs` is NOT: it calls the REST search API (`GET /search/issues`)
-    and needs no substitute, so leave it alone.
-    """
     owner_list = [owner for owner in (owners or []) if owner]
     repo_list = [repo for repo in (repos or []) if repo]
     if bool(owner_list) == bool(repo_list):
@@ -363,7 +282,6 @@ def discover_prs(
 
 
 def fetch_pull_request_author(repo: str, number: int) -> str:
-    """The PR author's login from `gh pr view --json author`."""
     repo = repo.casefold()
     payload = _transport.gh_json(
         ["pr", "view", str(number), "--repo", repo, "--json", "author"]

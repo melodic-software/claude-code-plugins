@@ -3,6 +3,10 @@ import { existsSync, realpathSync } from "node:fs";
 import process from "node:process";
 
 export const TEAM_CONFIG_REL = "docs/conventions/guardrails.yaml";
+export const TEAM_CONFIG_CANDIDATES = Object.freeze([
+  "config/guardrails.yaml",
+  TEAM_CONFIG_REL,
+]);
 const GIT_UNTRUSTED_ARGS = [
   "--no-pager",
   "-c",
@@ -74,14 +78,8 @@ function tryRealpath(p) {
 
 function isUnderTempRoot(target, env, platform) {
   const normTarget = normalizePathForCompare(target, platform);
-  const candidates = [];
-  const seen = new Set();
-  for (const cand of [env.TMPDIR, env.TMP, env.TEMP, "/tmp", "/var/tmp"]) {
-    if (!cand || seen.has(cand) || !existsSync(cand)) continue;
-    seen.add(cand);
-    candidates.push(cand);
-  }
-  for (const cand of candidates) {
+  for (const cand of new Set([env.TMPDIR, env.TMP, env.TEMP, "/tmp", "/var/tmp"])) {
+    if (!cand || !existsSync(cand)) continue;
     const phys = normalizePathForCompare(tryRealpath(cand), platform);
     if (phys === "/") return true;
     const base = phys.replace(/\/+$/, "");
@@ -97,6 +95,12 @@ function defaultGitRun(args, run = spawnSync) {
     timeout: 5000,
     windowsHide: true,
   });
+}
+
+function stdoutText(res) {
+  return String(res.stdout ?? "")
+    .replaceAll("\r", "")
+    .replace(/\n+$/, "");
 }
 
 export function defaultReadObjectFormat(locatingOpts, run = spawnSync) {
@@ -133,18 +137,14 @@ function readCommonDir(args, run) {
     run,
   );
   if (res.status !== 0) return null;
-  return String(res.stdout ?? "")
-    .replaceAll("\r", "")
-    .replace(/\n+$/, "");
+  return stdoutText(res);
 }
 
 function readToplevelOrGitDir(locatingOpts, run) {
   for (const flag of ["--show-toplevel", "--git-dir"]) {
     const res = defaultGitRun([...locatingOpts, "rev-parse", "--path-format=absolute", flag], run);
     if (res.status === 0) {
-      const val = String(res.stdout ?? "")
-        .replaceAll("\r", "")
-        .replace(/\n+$/, "");
+      const val = stdoutText(res);
       if (val) return val;
     }
   }
@@ -162,11 +162,7 @@ export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts,
   if (!srcCommon) return "";
   if (sub !== "clone" && readCommonDir(locatingOpts, run) === srcCommon) return "";
   const shallowRes = defaultGitRun([...prefix, "rev-parse", "--is-shallow-repository"], run);
-  const shallow =
-    shallowRes.status === 0 &&
-    String(shallowRes.stdout ?? "")
-      .replaceAll("\r", "")
-      .replace(/\n+$/, "") === "true";
+  const shallow = shallowRes.status === 0 && stdoutText(shallowRes) === "true";
   const configRes = defaultGitRun(
     [...prefix, "config", "--local", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"],
     run,
@@ -195,9 +191,7 @@ export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts,
 export function defaultReadRemoteUrl(locatingOpts, name, run = spawnSync) {
   const res = defaultGitRun([...locatingOpts, "ls-remote", "--get-url", ...(name ? ["--", name] : [])], run);
   if (res.status !== 0) return name || "";
-  return String(res.stdout ?? "")
-    .replaceAll("\r", "")
-    .replace(/\n+$/, "");
+  return stdoutText(res);
 }
 
 export function defaultListRemotes(locatingOpts, run = spawnSync) {
@@ -320,24 +314,22 @@ export function parseTeamYamlUnpinnedLease(yamlText) {
   const lines = String(yamlText ?? "")
     .replace(/^\ufeff/, "")
     .split(/\r?\n/);
+  const unparsable = {
+    state: "error",
+    warning: `guardrails: ${TEAM_CONFIG_REL} does not parse; unpinned_lease stays allow.`,
+  };
   const seenKeys = new Set();
   let value = null;
 
   for (const rawLine of lines) {
     if (/^[ \t]*(#.*)?$/.test(rawLine)) continue;
     if (/^(---|\.\.\.|%)/.test(rawLine) || /\t/.test(rawLine.match(/^[ \t]*/)[0])) {
-      return {
-        state: "error",
-        warning: `guardrails: ${TEAM_CONFIG_REL} does not parse; unpinned_lease stays allow.`,
-      };
+      return unparsable;
     }
     const parsed = parseYamlTopLevelKey(rawLine);
     if (!parsed) continue;
     if (parsed.error || seenKeys.has(parsed.key)) {
-      return {
-        state: "error",
-        warning: `guardrails: ${TEAM_CONFIG_REL} does not parse; unpinned_lease stays allow.`,
-      };
+      return unparsable;
     }
     seenKeys.add(parsed.key);
     if (parsed.key === "unpinned_lease") {
@@ -391,6 +383,17 @@ export function parseTeamYamlDenyOnCrash(yamlText) {
   return { ok: true, entries };
 }
 
+function readTeamCandidateUnpinnedLease(root, rel, run) {
+  const showRes = defaultGitRun(
+    ["-C", root, "show", `refs/remotes/origin/HEAD:${rel}`],
+    run,
+  );
+  if (showRes.status !== 0) return null;
+  const parsed = parseTeamYamlUnpinnedLease(showRes.stdout);
+  const warning = parsed.warning?.replace(TEAM_CONFIG_REL, rel);
+  return { state: parsed.state, source: rel, warning };
+}
+
 export function defaultReadTeamUnpinnedLease(cwd, run = spawnSync) {
   const topRes = defaultGitRun(["-C", cwd, "rev-parse", "--show-toplevel"], run);
   if (topRes.status !== 0) return { state: "unset" };
@@ -398,12 +401,46 @@ export function defaultReadTeamUnpinnedLease(cwd, run = spawnSync) {
     .replaceAll("\r", "")
     .trim();
   if (!root) return { state: "unset" };
-  const showRes = defaultGitRun(
-    ["-C", root, "show", `refs/remotes/origin/HEAD:${TEAM_CONFIG_REL}`],
-    run,
-  );
-  if (showRes.status !== 0) return { state: "unset" };
-  return parseTeamYamlUnpinnedLease(showRes.stdout);
+  const entries = TEAM_CONFIG_CANDIDATES.map((rel) =>
+    readTeamCandidateUnpinnedLease(root, rel, run),
+  ).filter(Boolean);
+  const warning = entries
+    .map((e) => e.warning)
+    .filter(Boolean)
+    .join("\n");
+  const chosen =
+    entries.find((e) => e.state === "block") ??
+    entries.find((e) => e.state !== "unset") ?? { state: "unset" };
+  const base = chosen.source ? { state: chosen.state, source: chosen.source } : { state: chosen.state };
+  return warning ? { ...base, warning } : base;
+}
+
+const SKIPPED_VALUE_OPTS = new Set([
+  "-C",
+  "-c",
+  "--config",
+  "--config-env",
+  "--super-prefix",
+  "--attr-source",
+  "--exec-path",
+]);
+
+function scanLocatingOpts(gi, subIdx, words, keepChdir) {
+  const opts = [];
+  let j = gi + 1;
+  while (j < subIdx) {
+    const w = words[j];
+    if (["--git-dir", "--work-tree", "--namespace"].includes(w) || (w === "-C" && keepChdir)) {
+      if (j + 1 < subIdx) opts.push(w, words[j + 1]);
+      j += 2;
+    } else if (/^--(?:git-dir|work-tree|namespace)=/.test(w)) {
+      opts.push(w);
+      j += 1;
+    } else {
+      j += SKIPPED_VALUE_OPTS.has(w) ? 2 : 1;
+    }
+  }
+  return opts;
 }
 
 export function collectGitLocatingOpts({
@@ -414,66 +451,15 @@ export function collectGitLocatingOpts({
   wrapperDirs,
   inheritedOpts,
 }) {
-  const opts = ["-C", base];
-  for (const dir of wrapperDirs) opts.push("-C", dir);
-  let j = gi + 1;
-  while (j < subIdx) {
-    const w = words[j];
-    if (w === "-C" || w === "--git-dir" || w === "--work-tree" || w === "--namespace") {
-      if (j + 1 < subIdx) opts.push(w, words[j + 1]);
-      j += 2;
-    } else if (
-      w.startsWith("--git-dir=") ||
-      w.startsWith("--work-tree=") ||
-      w.startsWith("--namespace=")
-    ) {
-      opts.push(w);
-      j += 1;
-    } else if (
-      w === "-c" ||
-      w === "--config" ||
-      w === "--config-env" ||
-      w === "--super-prefix" ||
-      w === "--attr-source" ||
-      w === "--exec-path"
-    ) {
-      j += 2;
-    } else {
-      j += 1;
-    }
-  }
-  if (inheritedOpts.length > 0) opts.push(...inheritedOpts);
-  return opts;
+  return [
+    "-C",
+    base,
+    ...wrapperDirs.flatMap((dir) => ["-C", dir]),
+    ...scanLocatingOpts(gi, subIdx, words, true),
+    ...inheritedOpts,
+  ];
 }
 
 export function extractInheritedLocatingOpts(gi, subIdx, words) {
-  const opts = [];
-  let j = gi + 1;
-  while (j < subIdx) {
-    const w = words[j];
-    if (w === "--git-dir" || w === "--work-tree" || w === "--namespace") {
-      if (j + 1 < subIdx) opts.push(w, words[j + 1]);
-      j += 2;
-    } else if (
-      w.startsWith("--git-dir=") ||
-      w.startsWith("--work-tree=") ||
-      w.startsWith("--namespace=")
-    ) {
-      opts.push(w);
-      j += 1;
-    } else if (
-      w === "-C" ||
-      w === "-c" ||
-      w === "--config" ||
-      w === "--config-env" ||
-      w === "--super-prefix" ||
-      w === "--attr-source" ||
-      w === "--exec-path"
-    ) {
-      j += 2;
-    } else {
-      j += 1;
-    }
-  }
-  return opts;
+  return scanLocatingOpts(gi, subIdx, words, false);
 }

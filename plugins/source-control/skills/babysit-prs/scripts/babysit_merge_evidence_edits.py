@@ -1,5 +1,3 @@
-"""Force-push history, comment edit history, lane bindings, and head-file reading."""
-
 from __future__ import annotations
 
 import importlib
@@ -26,12 +24,6 @@ def _bm() -> ModuleType:
 
 
 def _force_pushed_heads(repo: str, number: int) -> list[str]:
-    """The heads force pushes replaced, which the commits list no longer
-    names but whose recorded counts still hold, read a page of 100 at a time
-    up to _FORCE_PUSH_PAGES. Any doubt raises, so the evidence is unbound
-    rather than missing a count. The listing is whole when its last page says
-    `hasNextPage: false`: the connection's totalCount counts every timeline
-    item, not only the itemTypes asked for, so no count checks it."""
     bm = _bm()
     owner, name = repo.split("/", 1)
     nodes: list[Any] = []
@@ -121,13 +113,6 @@ def _apply_edit_batch(
 
 
 def _attach_edits(comments: Any, label: str) -> None:
-    """Give each lane-author comment the `edit` record `bind()` reads
-    (babysit_review_evidence._edited_by_another): unedited when REST's
-    `updated_at` equals `created_at`, else GraphQL's `lastEditedAt` and
-    `editor`, with its `userContentEdits` as `history`
-    (babysit_review_evidence._marker_revisions), read 100 node ids at a time.
-    A comment whose record cannot be read gets none, so `bind()` holds it
-    unproven."""
     if not is_json_array(comments):
         return
     pending = _pending_edit_comments(comments)
@@ -140,53 +125,33 @@ def _attach_edits(comments: Any, label: str) -> None:
 def _lane_checker(
     repo: str, number: int, read_env: Mapping[str, str] | None
 ) -> lane_binding.Check:
-    """One pull request's lane-binding checker, reading with `read_env`: the
-    lane token holds no Actions permission."""
     return _bm().lane_binding_checker(repo, number, _LANE_WORKFLOWS, read_env)
 
 
 def _attach_lane_bindings(
     check: lane_binding.Check, comments: Any, threads: Any
 ) -> None:
-    """Give each github-actions[bot] issue comment, and each thread's first
-    comment, that ends in a lane footer and carries a binding the checker's
-    verdict (`babysit_lane_binding.VERDICT`), which `bind()` reads. A
-    comment with no binding is left for `bind()`'s legacy rule and costs no
-    read. A failed read raises."""
     bm = _bm()
-    for comment in comments if is_json_array(comments) else ():
+
+    def attach(
+        comment: Any, author_key: str, view: Callable[[dict[str, Any]], Any]
+    ) -> None:
         if (
             is_json_object(comment)
-            and json_object(comment.get("user")).get("login")
+            and json_object(comment.get(author_key)).get("login")
             in bm.review_evidence.ACTIONS_LOGINS
             and lane_binding.binding_of(comment.get("body")) is not None
         ):
-            comment[lane_binding.VERDICT] = check(
-                lane_binding.issue_comment_view(comment)
-            )
+            comment[lane_binding.VERDICT] = check(view(comment))
+
+    for comment in comments if is_json_array(comments) else ():
+        attach(comment, "user", lane_binding.issue_comment_view)
     for thread in threads if is_json_array(threads) else ():
-        first = json_array(json_object(thread).get("comments"))[:1]
-        for comment in first:
-            if (
-                is_json_object(comment)
-                and json_object(comment.get("author")).get("login")
-                in bm.review_evidence.ACTIONS_LOGINS
-                and lane_binding.binding_of(comment.get("body")) is not None
-            ):
-                comment[lane_binding.VERDICT] = check(
-                    lane_binding.review_comment_view(comment)
-                )
+        for comment in json_array(json_object(thread).get("comments"))[:1]:
+            attach(comment, "author", lane_binding.review_comment_view)
 
 
 def _head_file(repo: str, head: str) -> Callable[[str, str], str | None]:
-    """`bind()`'s `head_file`: a file's text at `head`, or None only when the
-    comparison from the thread's commit lists it removed. A rename, a capped
-    file list or any other failure raises, so the thread keeps its human test.
-    After the first failed read (a refused or rate-limited contents or
-    comparison read) every later call raises without a read: it is never sent
-    again, however many threads or candidate heads
-    (review_evidence._carried_blocking) ask. `HeadFileUnproven` is a verdict
-    about its own path and latches nothing."""
     bm = _bm()
     cache: dict[tuple[str, str], str | None] = {}
     failed: list[str] = []

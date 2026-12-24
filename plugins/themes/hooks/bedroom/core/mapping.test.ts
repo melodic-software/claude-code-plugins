@@ -2,13 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { HITS } from '../scene/lib.js'
 import { hitAt, toViewBox } from './clicks.js'
+import { inWindow } from './testing.js'
 import { encodeScreen, encodeWorld } from './values.js'
-
-function inWindow(x: number, y: number, aspect: number): { x: number; y: number } {
-  const width = Math.min(1600, 1000 * aspect)
-  const height = Math.min(1000, 1600 / aspect)
-  return { x: (x - 800) / width + 0.5, y: (y - 500) / height + 0.5 }
-}
 
 test('a window corner maps to the room as the scene is cropped: the sides cut below 1.6, the top and bottom above it', () => {
   expect(toViewBox(0, 0, 1.2)).toEqual({ x: 200, y: 0 })

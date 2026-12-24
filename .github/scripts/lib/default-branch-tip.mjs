@@ -15,7 +15,7 @@ class Stop extends Error {
   }
 }
 
-async function readOrRefuse(github, apiPath, reason = "untrusted-actor") {
+async function readOrRefuse(github, apiPath, reason) {
   let body;
   try {
     body = await github("GET", apiPath);

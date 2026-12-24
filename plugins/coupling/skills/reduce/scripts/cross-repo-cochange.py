@@ -54,14 +54,12 @@ from __future__ import annotations
 import argparse
 import bisect
 import json
-import os
 import re
-import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+
+from repo_specs import git, label_for, read_specs, resolve_ref
 
 DEFAULT_BOTS = (
     r"\[bot\]|(^|[^a-z0-9])bot([^a-z0-9]|$)|dependabot|renovate|github-actions"
@@ -75,42 +73,6 @@ BUMP_SUBJECT = re.compile(r"\b(bump|pin|upgrade|release)\b", re.I)
 LOCK_FILE = re.compile(r"(^|[-_.])lock([-_.]|$)", re.I)
 NOREPLY = re.compile(r"^\d+\+(.+)@users\.noreply\.")
 DIMENSION = "cross-repo-cochange"
-GIT_ENV = {**os.environ, "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
-
-
-def git(path: str, *args: str) -> tuple[int, str]:
-    git_bin = shutil.which("git") or "git"
-    r = subprocess.run(  # noqa: S603  # fixed git CLI invocation over repo path
-        [git_bin, "-C", path, *args], capture_output=True, env=GIT_ENV
-    )
-    return r.returncode, r.stdout.decode("utf-8", "replace")
-
-
-def strip_userinfo(url: str) -> str:
-    if "://" in url:
-        parts = urlsplit(url)
-        host = re.sub(r":\d+$", "", parts.netloc.rsplit("@", 1)[-1])
-        return urlunsplit((parts.scheme, host, parts.path, "", ""))
-    return re.sub(r"^[^/]+@(?=[^/:]+:)", "", url)
-
-
-def label_for(path: str) -> str:
-    rc, out = git(path, "remote", "get-url", "origin")
-    if rc == 0:
-        m = re.search(r"[:/]([^/:]+/[^/]+?)(\.git)?/?$", strip_userinfo(out.strip()))
-        if m:
-            return m.group(1)
-    return Path(path).resolve().name
-
-
-def resolve_ref(path: str, ref: str | None) -> str | None:
-    for cand in [ref] if ref else ["origin/HEAD", "HEAD"]:
-        rc, _ = git(
-            path, "rev-parse", "--verify", "-q", "--end-of-options", cand + "^{commit}"
-        )
-        if rc == 0:
-            return cand
-    return None
 
 
 class Commit:
@@ -154,7 +116,7 @@ def read_commits(
     if rc != 0:
         return None
     commits = []
-    for rec in out.split("\x1e")[1:]:
+    for rec in out.decode("utf-8", "replace").split("\x1e")[1:]:
         when, name, email, rest = rec.split("\x1f", 3)
         if excluded is not None and excluded.search(f"{name} <{email}>"):
             continue
@@ -223,22 +185,6 @@ def positive_int(val: str) -> int:
     return num
 
 
-def read_specs(a: argparse.Namespace) -> list[str]:
-    specs = list(a.repos)
-    if a.repos_from:
-        text = (
-            sys.stdin.read()
-            if a.repos_from == "-"
-            else Path(a.repos_from).read_text(encoding="utf-8")
-        )
-        specs += [
-            ln.strip()
-            for ln in text.splitlines()
-            if ln.strip() and not ln.startswith("#")
-        ]
-    return specs
-
-
 def candidate(row: dict[str, object], a: argparse.Namespace) -> dict[str, object]:
     la, lb = row["a"], row["b"]
     corroborated = row["shared_refs"] or row["lockstep"]
@@ -256,7 +202,7 @@ def candidate(row: dict[str, object], a: argparse.Namespace) -> dict[str, object
         "rung": 2,
         "confidence": "medium-high" if corroborated else "medium-low",
         "metrics": {
-            **{k: v for k, v in row.items() if k not in ("a", "b")},
+            **{k: v for k, v in row.items() if k not in ("kind", "a", "b")},
             "repos": [la, lb],
             "since": a.since,
             "window_hours": a.window_hours,
@@ -266,7 +212,9 @@ def candidate(row: dict[str, object], a: argparse.Namespace) -> dict[str, object
 
 
 def parse_args() -> argparse.Namespace:
-    ap = argparse.ArgumentParser(add_help=True)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--ref")
     ap.add_argument("--repos-from")
     ap.add_argument("--since", default="90 days ago")
@@ -287,52 +235,38 @@ def load_history(
     refs: list[tuple[str, str]] = []
     gaps: list[dict[str, str]] = []
     history: dict[str, list[Commit]] = {}
+
+    def gap(code: str, surface: str, detail: str) -> None:
+        gaps.append({"code": code, "surface": surface, "detail": detail})
+
     for spec in specs:
         label, sep, path = spec.partition("=")
         if not sep:
             label, path = "", spec
         if not path or not Path(path).is_dir():
-            gaps.append(
-                {
-                    "code": "not-a-repository",
-                    "surface": label or path or spec or "(empty)",
-                    "detail": (
-                        f"{path} is not a directory"
-                        if path
-                        else f"{spec!r} has no repository path"
-                    ),
-                }
+            gap(
+                "not-a-repository",
+                label or path or spec or "(empty)",
+                f"{path} is not a directory"
+                if path
+                else f"{spec!r} has no repository path",
             )
             continue
         label = label or label_for(path)
         if label in history:
-            gaps.append(
-                {
-                    "code": "duplicate-label",
-                    "surface": label,
-                    "detail": f"{path} repeats label {label}",
-                }
-            )
+            gap("duplicate-label", label, f"{path} repeats label {label}")
             continue
-        used = resolve_ref(path, a.ref)
+        used, _ = resolve_ref(path, a.ref)
         commits = read_commits(path, label, used, a.since, excluded) if used else None
         if commits is None:
             want = a.ref or "origin/HEAD or HEAD"
-            gaps.append(
-                {
-                    "code": "not-a-repository",
-                    "surface": label,
-                    "detail": f"{path} has no readable {want} history",
-                }
-            )
+            gap("not-a-repository", label, f"{path} has no readable {want} history")
             continue
-        if git(path, "rev-parse", "--is-shallow-repository")[1].strip() == "true":
-            gaps.append(
-                {
-                    "code": "history-shallow",
-                    "surface": label,
-                    "detail": f"{path} is a shallow clone, so its commit counts cover only the fetched history",
-                }
+        if git(path, "rev-parse", "--is-shallow-repository")[1].strip() == b"true":
+            gap(
+                "history-shallow",
+                label,
+                f"{path} is a shallow clone, so its commit counts cover only the fetched history",
             )
         refs.append((label, used))
         history[label] = commits
@@ -383,8 +317,8 @@ def main() -> int:
             if patterns
             else None
         )
-        specs = read_specs(a)
-    except (re.error, OSError) as e:
+        specs = read_specs(a.repos, a.repos_from)
+    except (re.error, OSError, UnicodeDecodeError) as e:
         print(f"cross-repo-cochange.py: {e}", file=sys.stderr)
         return 2
     if len(specs) < 2:
@@ -406,11 +340,7 @@ def main() -> int:
             "repo": " + ".join(labels) if labels else " + ".join(specs),
             "status": "gap" if len(history) < 2 else ("partial" if gaps else "ok"),
             "elapsed_ms": int((time.monotonic() - started) * 1000),
-            "candidates": [
-                candidate({k: v for k, v in r.items() if k != "kind"}, a)
-                for r in rows
-                if r["kind"] == "cochange"
-            ],
+            "candidates": [candidate(r, a) for r in rows if r["kind"] == "cochange"],
             "gaps": gaps,
         }
         print(json.dumps(envelope, indent=2))

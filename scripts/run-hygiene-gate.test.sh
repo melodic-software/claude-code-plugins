@@ -84,6 +84,7 @@ if [[ -z "$reader" ]]; then
 else
   wiring=$(
     "$reader" - "$WORKFLOW" "$ROOT/.github/actions/pr-require-checks/lint-repo/action.yml" "$ROOT/.github/actions/pr-require-checks/lint-shell/action.yml" "$ROOT/.github/actions/pr-require-checks/check-plugins/action.yml" "$ROOT/.github/actions/pr-require-checks/check-skills/action.yml" <<'PY' 2>&1
+import os
 import re
 import sys
 
@@ -92,14 +93,12 @@ import yaml
 row = re.compile(r"^\s*([A-Za-z0-9._-]+)=\$\{\{.*\bsteps\.([A-Za-z0-9_-]+)\.outcome\s*\}\}\s*$")  # portability-ok: Python re in a heredoc, not grep or sed
 problems = []
 jobs = 0
-main_doc = yaml.safe_load(open(sys.argv[1]))
-main_jobs = main_doc.get("jobs") or {}
-for wf_path in sys.argv[1:]:
-  doc = yaml.safe_load(open(wf_path))
+docs = {path: yaml.safe_load(open(path)) for path in sys.argv[1:]}
+main_jobs = docs[sys.argv[1]].get("jobs") or {}
+for wf_path, doc in docs.items():
   if "jobs" in doc:
     entries = list(doc["jobs"].items())
   else:
-    import os
     action_id = os.path.basename(os.path.dirname(wf_path))
     caller_job = main_jobs.get(action_id) or {}
     entries = [(action_id, {"steps": (doc.get("runs") or {}).get("steps") or [], "permissions": caller_job.get("permissions") or {}})]
@@ -131,7 +130,6 @@ for wf_path in sys.argv[1:]:
                 problems.append(f"{job_id}: run-gate {s.get('id')} has shell {s.get('shell')!r}, want {want!r}")
     for extra in sorted(listed - composites):
         problems.append(f"{job_id}: STEP_LOG_CHECKS names {extra}, which is not a uses-gate in its feed")
-    # A composite gate's failure quotes the job's own check-run annotations.
     if listed:
         if str(env.get("CHECK_RUN_ID", "")).replace(" ", "") != "${{job.check_run_id}}":
             problems.append(f"{job_id}: the aggregator's CHECK_RUN_ID is not ${{{{ job.check_run_id }}}}")
@@ -156,6 +154,16 @@ if OUT=$(bash "$ROOT/scripts/aggregate-hygiene-results.sh" --self-test 2>&1); th
   ok 'the aggregator self-test passes'
 else
   bad 'the aggregator self-test passes' "$OUT"
+fi
+
+mkdir -p "$scratch/own-folder"
+printf 'the finding\n' >"$scratch/own-folder/lint.log"
+OUT=$(cd "$ROOT/scripts" && HYGIENE_OUTPUT_DIR="$scratch/own-folder" CHECK_RESULTS='lint=failure' GITHUB_STEP_SUMMARY=/dev/null \
+  bash aggregate-hygiene-results.sh 2>&1)
+if [[ "$OUT" == *'the finding'* ]]; then
+  ok 'the aggregator started from its own folder still quotes the gate output'
+else
+  bad 'the aggregator started from its own folder still quotes the gate output' "$OUT"
 fi
 
 test_harness::report

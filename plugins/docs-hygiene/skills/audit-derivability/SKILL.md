@@ -67,7 +67,7 @@ Do not guess derivability from a skim. Two passes, escalating only where the sta
 
 Gate the spot-test by stakes: skip it for an obviously trivial derivable file (an auto-generated index, a verbatim config restatement); run it whenever being wrong about the deletion costs a reader something real.
 
-**The verification level** decides how many spot-tests run. Resolve it once before the first verdict with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin docs-hygiene --skill audit-derivability --file docs/conventions/docs-hygiene.yaml` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). This skill's `allowed-tools` does not grant the reader, so the call may prompt; a refused or denied call resolves `standard`, with the denial as its reason. `standard` is the two paragraphs above. `strict` spot-tests every `delete`/`convert-to-pointer` verdict, trivial files included, and a sweep's cap defers none. Under `light`, and `off`, which acts as `light` here, dispatch no spot-test or keep-sample and never grade one from this context: each verdict that needed one ships provisional, its `Spot-test:` line reading `verification: skipped (<level>)`, and is never routed as actionable.
+**The verification level** decides how many spot-tests run. Resolve it once before the first verdict with `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin docs-hygiene --skill audit-derivability --file docs/conventions/docs-hygiene.yaml` and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)). This skill's `allowed-tools` does not grant the reader, so the call may prompt; a refused or denied call resolves `standard`, with the denial as its reason. `standard` is the two paragraphs above. `strict` spot-tests every `delete`/`convert-to-pointer` verdict, trivial files included, and a sweep's cap defers none. Under `light`, and `off`, which acts as `light` here, dispatch no spot-test or keep-sample and never grade one from this context: each verdict that needed one ships provisional, its `Spot-test:` line reading `verification: skipped (<level>)`, and is never routed as actionable.
 
 Keep verdicts get a sampled spot-test too, so false-keeps are bounded. A **diverged** keep-sample confirms the keep. A **converged** one sends the doc back through the four factors; any `delete`/`convert-to-pointer` result ships provisional (never confirmed-actionable) and counts as overturned. Sizing, selection, and recording: `context/rubric.md`, "Keep-sample protocol".
 
@@ -154,7 +154,8 @@ After the ledger, offer to route actionable verdicts (delete / convert-to-pointe
 
 - Line-level noise inside a kept doc: /docs-hygiene:audit-noise.
 - Doc duplicates another doc rather than code: /docs-hygiene:extract-ssot.
-- Trim flavor inside a kept doc: /docs-hygiene:compress.
+- Trim flavor inside a kept doc people read: /writing:be-concise.
+- Trim flavor inside a kept doc agents load: /docs-hygiene:write-for-agents.
 - Track actionable delete or pointer verdicts: /work-items:track.
 
 ## Gotchas
@@ -170,7 +171,6 @@ After the ledger, offer to route actionable verdicts (delete / convert-to-pointe
 
 - **Not `/docs-hygiene:audit-noise`.** That classifies line-level noise *inside* a document worth keeping; this decides whether the whole document is. A `keep-owns-facts` doc can still have noise lines for audit-noise to trim.
 - **Not `/docs-hygiene:extract-ssot`.** That deduplicates a unit repeated across files into one home, at any multiplicity (a new home is created only at 3+). Derivability is re-derivation from code/config/structure, not from another markdown file: a doc that duplicates *another doc* is extract-ssot's; a doc that restates *the code* is this skill's.
-- **Not `/docs-hygiene:compress`.** That trims prose within a doc that stays; this deletes or repoints whole docs.
 - **Not a doc-drift / staleness detector.** Those ask "does this doc still match the code?" This asks "should this doc exist even when it is perfectly accurate?": a currently-correct doc can still be dead weight because it is trivially re-derivable and carries drift risk.
 - **Not a doc generator or an Edit operation.** It recommends; the author acts.
 

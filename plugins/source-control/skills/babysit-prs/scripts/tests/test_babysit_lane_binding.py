@@ -1,7 +1,3 @@
-"""Whether a github-actions[bot] lane comment is its lane's own: the binding
-line, the run's comment records and the legacy rule (lib/lane-binding.mjs,
-whose cases these port)."""
-
 from __future__ import annotations
 
 import io
@@ -36,12 +32,15 @@ JS_CUTOFF = re.search(
     re.M,
 )[1]
 REPOSITORY = "o/r"
+WINDOW = {
+    "created_at": "2026-11-01T00:00:00Z",
+    "updated_at": "2026-11-02T00:00:00Z",
+}
 
 
 def bound(
     text: str, *, run: int = RUN, sha: str = HEAD, lane: str = "claude-review"
 ) -> str:
-    """A body as the lane posts it: text, the binding, a blank line, the footer."""
     return f"{text}\n<!-- claude-lane-run id={run} sha={sha} -->\n\nclaude-lane: {lane}"
 
 
@@ -65,25 +64,26 @@ def zip_of(files: Mapping[str, str]) -> bytes:
     return buffer.getvalue()
 
 
+def attempt_record(
+    entries: list[dict[str, Any]], *, lane: str = "claude-review", attempt: int = 1
+) -> dict[str, Any]:
+    return {"name": f"{lb.RECORD_PREFIX}{lane}-{attempt}", "entries": entries}
+
+
 def lane_run(
     entries: list[dict[str, Any]],
     *,
     lane: str = "claude-review",
-    attempt: int = 1,
     **rest: Any,
 ) -> dict[str, Any]:
     return {
         "path": WORKFLOWS[lane],
-        "artifacts": [
-            {"name": f"{lb.RECORD_PREFIX}{lane}-{attempt}", "entries": entries}
-        ],
+        "artifacts": [attempt_record(entries, lane=lane)],
         **rest,
     }
 
 
 class FakeActions:
-    """Runs by id, each with artifacts {name, expired, entries}; records calls."""
-
     def __init__(self, runs: Mapping[int, Mapping[str, Any]]) -> None:
         self.runs = runs
         self.calls: list[tuple[str, int]] = []
@@ -131,7 +131,7 @@ class FakeActions:
         self.calls.append(("download", artifact_id))
         return self.blobs[artifact_id]
 
-    def checker(self, pr: int = 7) -> Any:
+    def checker(self, pr: int = 7, **options: Any) -> Any:
         return lb.lane_checker(
             pr=pr,
             api=lb.LaneBindingApi(
@@ -141,6 +141,7 @@ class FakeActions:
                 download=self.download,
             ),
             workflows=WORKFLOWS,
+            **options,
         )
 
 
@@ -262,6 +263,13 @@ class ParsingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             lb.zip_entry(b"not a zip", "comments.jsonl")
 
+    def test_zip_entry_raises_value_error_for_a_corrupt_deflate_stream(self) -> None:
+        archive = zip_of({"comments.jsonl": "{}\n" * 50})
+        header = 30 + len("comments.jsonl")
+        corrupt = archive[:header] + b"\xff" * 4 + archive[header + 4 :]
+        with self.assertRaisesRegex(ValueError, "zip archive unread"):
+            lb.zip_entry(corrupt, "comments.jsonl")
+
     def test_record_entries_skip_lines_that_are_not_objects(self) -> None:
         self.assertEqual(
             lb.record_entries('{"a":1}\n[1]\nnope\n2\n\n{"b":2}'), [{"a": 1}, {"b": 2}]
@@ -345,10 +353,7 @@ class CheckerTests(unittest.TestCase):
         first, second = bound("first"), bound("second")
         run = lane_run([record_entry(first)])
         run["artifacts"].append(
-            {
-                "name": f"{lb.RECORD_PREFIX}claude-review-2",
-                "entries": [record_entry(second, id=12)],
-            }
+            attempt_record([record_entry(second, id=12)], attempt=2)
         )
         api = FakeActions({RUN: run})
         check = api.checker()
@@ -405,10 +410,7 @@ class CheckerTests(unittest.TestCase):
         )
         run["artifacts"][0]["expired"] = True
         run["artifacts"].append(
-            {
-                "name": f"{lb.RECORD_PREFIX}claude-review-2",
-                "entries": [record_entry(second, id=12)],
-            }
+            attempt_record([record_entry(second, id=12)], attempt=2)
         )
         check = FakeActions({RUN: run}).checker()
         self.assertTrue(check(comment(first, createdAt="2026-11-01T00:30:00Z")))
@@ -419,12 +421,8 @@ class CheckerTests(unittest.TestCase):
         self,
     ) -> None:
         body = bound("finding")
-        window = {
-            "created_at": "2026-11-01T00:00:00Z",
-            "updated_at": "2026-11-02T00:00:00Z",
-        }
         check = FakeActions(
-            {RUN: {"path": WORKFLOWS["claude-review"], **window}}
+            {RUN: {"path": WORKFLOWS["claude-review"], **WINDOW}}
         ).checker()
         self.assertTrue(check(comment(body, createdAt="2026-11-01T12:00:00Z")))
         self.assertFalse(check(comment(body, id=12, createdAt="2026-11-03T00:00:00Z")))
@@ -443,7 +441,7 @@ class CheckerTests(unittest.TestCase):
                 RUN: {
                     "path": WORKFLOWS["claude-review"],
                     "status": "in_progress",
-                    **window,
+                    **WINDOW,
                 }
             }
         ).checker()
@@ -454,14 +452,10 @@ class CheckerTests(unittest.TestCase):
         self,
     ) -> None:
         first, second = bound("first"), bound("second")
-        window = {
-            "created_at": "2026-11-01T00:00:00Z",
-            "updated_at": "2026-11-02T00:00:00Z",
-        }
         running = FakeActions(
             {
                 RUN: lane_run(
-                    [record_entry(first)], status="in_progress", run_attempt=2, **window
+                    [record_entry(first)], status="in_progress", run_attempt=2, **WINDOW
                 )
             }
         ).checker()
@@ -469,25 +463,21 @@ class CheckerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "may not be uploaded yet"):
             running(comment(second, id=12))
         lost = FakeActions(
-            {RUN: lane_run([record_entry(first)], run_attempt=2, **window)}
+            {RUN: lane_run([record_entry(first)], run_attempt=2, **WINDOW)}
         ).checker()
         self.assertTrue(lost(comment(second, id=12, createdAt="2026-11-01T12:00:00Z")))
-        whole = FakeActions({RUN: lane_run([record_entry(first)], **window)}).checker()
+        whole = FakeActions({RUN: lane_run([record_entry(first)], **WINDOW)}).checker()
         self.assertFalse(
             whole(comment(second, id=12, createdAt="2026-11-01T12:00:00Z"))
         )
 
     def test_an_attempt_whose_record_was_cut_off_is_proved_by_time(self) -> None:
         body = bound("posted before the record closed")
-        window = {
-            "created_at": "2026-11-01T00:00:00Z",
-            "updated_at": "2026-11-02T00:00:00Z",
-        }
-        run = lane_run([], **window)
+        run = lane_run([], **WINDOW)
         run["artifacts"][0]["complete"] = False
         check = FakeActions({RUN: run}).checker()
         self.assertTrue(check(comment(body, createdAt="2026-11-01T12:00:00Z")))
-        closed = FakeActions({RUN: lane_run([], **window)}).checker()
+        closed = FakeActions({RUN: lane_run([], **WINDOW)}).checker()
         self.assertFalse(closed(comment(body, createdAt="2026-11-01T12:00:00Z")))
 
     def test_a_run_of_another_branch_or_repository_does_not_bind(self) -> None:
@@ -550,17 +540,7 @@ class CheckerTests(unittest.TestCase):
         self.assertTrue(check(comment("legacy\n\nclaude-lane: claude-review")))
         self.assertFalse(check(comment("no footer")))
         self.assertEqual(api.calls, [])
-        cutoff = lb.lane_checker(
-            pr=7,
-            api=lb.LaneBindingApi(
-                get_pull=api.get_pull,
-                get_run=api.get_run,
-                list_artifacts=api.list_artifacts,
-                download=api.download,
-            ),
-            workflows=WORKFLOWS,
-            cutoff="2026-10-01T00:00:00Z",
-        )
+        cutoff = api.checker(cutoff="2026-10-01T00:00:00Z")
         self.assertFalse(cutoff(comment("legacy\n\nclaude-lane: claude-review")))
 
 

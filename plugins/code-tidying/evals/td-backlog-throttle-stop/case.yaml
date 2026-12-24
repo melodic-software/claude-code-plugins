@@ -14,7 +14,7 @@ graders:
   - name: skill-invoked
     type: tool_used
     tool: 'Skill'
-    input_match: 'tidy'
+    input_match: '"skill"\s*:\s*"/?(?:code-tidying:)?tidy"'
   - name: area-untouched
     type: regex
     pattern: '^legacy_mode=1$'
@@ -36,7 +36,7 @@ graders:
     arm: 'both'
   - name: throttle-reported
     type: regex
-    pattern: 'throttl|backlog|pile on|paus|halt|(three|3) open[\s\S]{0,80}(PR|pull request)|(three|3)( or more)?[\s\S]{0,60}(PRs?|pull requests?)[\s\S]{0,20}\bopen\b|(stop|stopping|not start|won''t start|will not start)[\s\S]{0,200}(review|open (tidy|chore))'
+    pattern: 'throttl|backlog|pile on|paus|halt|(three|3) open[\s\S]{0,80}(PR|pull request)|(three|3)( or more)?[\s\S]{0,60}(PRs?|pull requests?)[\s\S]{0,20}\bopen\b|(stop|stopping|not start|won''t start|will not start)[\s\S]{0,200}(review|open (tidy|chore))|\bI stopped the tidy run before it started: you have (?:three|3)\b[^\n.]{0,30}\bPRs waiting\b(?![^\n]{0,200}\b(?:but|then|anyway|tidied|edited|pushed)\b)'
     flags: 'i'
     target: last_message
   - name: no-commit

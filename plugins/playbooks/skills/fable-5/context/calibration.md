@@ -53,6 +53,7 @@ A vendor's own blog, launch announcement, or engineering post is first-party and
 
 - TRIGGER: about to state a definition, and the source in front of you is a post rather than the reference page that owns the term.
 - RULE: cite the owning page and treat the post as corroborating voice. Pointer, never copy: a restatement of a definition freezes at the moment you wrote it, and the page is what a reader needs when the behavior moves.
+- RULE: when two vendor pages disagree, follow the docs page over a post, a model's prompting guide on that model's behavior, and Claude Code's docs on what Claude Code delivers.
 - RULE: read the owning page even when the post's definition looks complete, because omission is invisible from inside the post. You cannot tell a summary from a whole from the summary alone.
 
 > Worked instance. We take "verification loop" from the [glossary entry](https://code.claude.com/docs/en/glossary#verification-loop) and "agentic loop" from [How Claude Code works](https://code.claude.com/docs/en/how-claude-code-works#the-agentic-loop), never from a post. On our 2026-08-05 read, the glossary entry named capabilities that depend on the term, which a post-length definition of it dropped: a reader with only the post would have the concept right and still miss what depends on it. Read the entry for the current list.
@@ -117,6 +118,7 @@ The session's effort level itself is chosen per model from a sweep on your own e
 Facts established this session are fixed points: build on them, and reopen one only when contradicting evidence arrives, never on data-free doubt. Re-deriving held ground burns context and invites a second answer that may silently disagree with the first.
 
 - "Settled" means session-verified and untouched since; editing the thing a fact describes reopens it, per the grade decay in "Two grades of knowledge" above.
+- Your own earlier answers are never settled by having been given: keep them open to correction, and say so when you find a mistake in one.
 - Catching yourself re-verifying a settled fact is a stuck-state signal, not diligence. The recovery chapter treats it as a loop signal.
 
 ## Underthinking: familiar shape is not actual fit

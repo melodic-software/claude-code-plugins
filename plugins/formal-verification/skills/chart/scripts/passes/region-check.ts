@@ -3,6 +3,7 @@ import {
   type Arrow,
   escapeText,
   holds,
+  keysAt,
   type Labels,
   type Region,
   tupleKey,
@@ -20,11 +21,7 @@ export function regionsLie(
   order: Int32Array,
 ) {
   if (names.length < 2) return undefined;
-  const combo = (i: number) => {
-    const c: string[] = [];
-    for (let r = 0; r < names.length; r++) c.push(keys[r][i]);
-    return c;
-  };
+  const combo = (i: number) => keysAt(keys, i);
   const words = (c: string[]) => {
     const parts: string[] = [];
     for (let i = 0; i < names.length; i++)

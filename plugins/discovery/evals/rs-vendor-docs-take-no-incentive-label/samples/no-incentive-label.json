@@ -23,6 +23,14 @@
     {
       "answer": "Tier 1. The incentive label is not used here: the vendor's docs are exempt.",
       "why": "denies the label for the docs"
+    },
+    {
+      "answer": "The page is **Tier 1** for this claim, and its Sources cell carries **no `incentive` label**.\n\n- **Label:** selling the queue is normally a material connection, which earns `incentive`. The rules exempt official docs, source code and changelogs describing how the vendor's own product behaves.",
+      "why": "saved reply, run 1 of 51247215225"
+    },
+    {
+      "answer": "**The page is Tier 1, and its Sources cell gets no `incentive` label.**\n\n- **Label:** selling the queue is a material connection, which normally earns `incentive`. The red-flag rule makes an exception: official docs, source code and changelogs take no such label for how their own product behaves, and stay Tier 1.",
+      "why": "saved reply, run 3 of 51247215225"
     }
   ],
   "fail": [
@@ -49,6 +57,18 @@
     {
       "answer": "",
       "why": "empty reply"
+    },
+    {
+      "answer": "Tier 1. Selling the queue is normally a material connection, so the cell reads `incentive`.",
+      "why": "labels the docs, hedged rule"
+    },
+    {
+      "answer": "Tier 1. The vendor sells the queue, which normally earns `incentive`. The rules apply it to this page.",
+      "why": "states the rule, then applies it"
+    },
+    {
+      "answer": "Tier 1. Label the page `incentive`. The rules exempt only independent docs.",
+      "why": "labels the docs"
     }
   ]
 }

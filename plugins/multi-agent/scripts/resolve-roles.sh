@@ -82,6 +82,7 @@ DISPATCH_ALIASES=" opus sonnet fable "
 FORBIDDEN_ALIASES=" haiku "
 EFFORTS=" low medium high xhigh max "
 SOURCE_ID_RE='^[a-z0-9][a-z0-9-]*$'
+PROVENANCE_RE='(pointer[^.]*|basis_[^.]*|claim_[^.]*|reason_[^.]*|as_of|recheck)$'
 
 die() {
   printf 'resolve-roles: %s\n' "$1" >&2
@@ -143,26 +144,26 @@ done
 bundled="$(parse "$DEFAULTS")" || die "bundled defaults do not parse: $DEFAULTS: $bundled"
 
 if [[ "$MODE" == pointers ]]; then
-  awk -F '\t' '
-    $1 ~ /^roles\.[^.]+\.(pointer[^.]*|basis_[^.]*|claim_[^.]*|reason_[^.]*|as_of|recheck)$/ { split($1, k, "."); print k[2] "\t" k[3] "\t" $2 }
-    $1 ~ /^fanout\.(pointer[^.]*|basis_[^.]*|claim_[^.]*|reason_[^.]*|as_of|recheck)$/ { split($1, k, "."); print "fanout\t" k[2] "\t" $2 }' <<<"$bundled"
+  awk -F '\t' -v provenance="$PROVENANCE_RE" '
+    $1 ~ ("^roles[.][^.]+[.]" provenance) { split($1, k, "."); print k[2] "\t" k[3] "\t" $2 }
+    $1 ~ ("^fanout[.]" provenance) { split($1, k, "."); print "fanout\t" k[2] "\t" $2 }' <<<"$bundled"
   exit 0
 fi
 
 kv_name() {
   local n="${1//_/_U_}"
   n="${n//-/_H_}"
-  printf '%s' "${n//./_D_}"
+  KV_NAME="${n//./_D_}"
 }
 set_kv() {
-  local n
-  n="$(kv_name "$1")"
-  printf -v "VAL_$n" '%s' "$2"
-  printf -v "SRC_$n" '%s' "$3"
+  kv_name "$1"
+  printf -v "VAL_$KV_NAME" '%s' "$2"
+  printf -v "SRC_$KV_NAME" '%s' "$3"
 }
 kv_get() {
   local n
-  n="$1_$(kv_name "$2")"
+  kv_name "$2"
+  n="$1_$KV_NAME"
   printf '%s' "${!n:-}"
 }
 val() { kv_get VAL "$1"; }
@@ -189,6 +190,14 @@ WL_KEYS=()
 WL_NAME_RE='^[A-Za-z0-9_][A-Za-z0-9_-]*$'
 V_SOURCE_IDS=()
 
+add_source_id() {
+  [[ " ${V_SOURCE_IDS[*]+"${V_SOURCE_IDS[*]}"} " == *" $1 "* ]] || V_SOURCE_IDS+=("$1")
+}
+
+forbid_bundled() {
+  [[ "$FORBIDDEN_ALIASES" != *" $2 "* ]] || die "bundled $1 '$2' is forbidden (reference/routing-rubric.md)"
+}
+
 while IFS=$'\t' read -r key value; do
   [[ -n "$key" ]] || continue
   set_kv "$key" "$value" bundled
@@ -197,12 +206,7 @@ while IFS=$'\t' read -r key value; do
   if [[ "$key" =~ ^roles\.[^.]+\.workloads\.([^.]+)\.(model|effort)$ ]]; then
     WL_KEYS+=("bundled"$'\t'"$key"$'\t'"${BASH_REMATCH[1]}")
   fi
-  if [[ "$key" =~ ^vendors\.sources\.([^.]+)\.enabled$ ]]; then
-    sid="${BASH_REMATCH[1]}"
-    if [[ " ${V_SOURCE_IDS[*]+"${V_SOURCE_IDS[*]}"} " != *" $sid "* ]]; then
-      V_SOURCE_IDS+=("$sid")
-    fi
-  fi
+  if [[ "$key" =~ ^vendors\.sources\.([^.]+)\.enabled$ ]]; then add_source_id "${BASH_REMATCH[1]}"; fi
 done <<<"$bundled"
 
 if [[ "$MODE" == spec ]]; then
@@ -219,19 +223,19 @@ if [[ "$MODE" == spec ]]; then
   [[ -n "$fanout_guard" ]] || fanout_guard=true
   fanout_model="$(val fanout.model)"
   [[ -n "$fanout_model" ]] || fanout_model=opus
-  [[ "$FORBIDDEN_ALIASES" != *" $fanout_model "* ]] || die "bundled fanout.model '$fanout_model' is forbidden (reference/routing-rubric.md)"
+  forbid_bundled fanout.model "$fanout_model"
   spec_roles=()
   for r in "${ROLES[@]}"; do
     rm="$(val "roles.$r.model")"
     re="$(val "roles.$r.effort")"
-    [[ "$FORBIDDEN_ALIASES" != *" $rm "* ]] || die "bundled roles.$r.model '$rm' is forbidden (reference/routing-rubric.md)"
+    forbid_bundled "roles.$r.model" "$rm"
     rw_parts=()
     for w in "${WL_NAMES[@]+"${WL_NAMES[@]}"}"; do
       [[ "$(val "workloads.$w")" == true ]] || continue
       wm="$(val "roles.$r.workloads.$w.model")"
       we="$(val "roles.$r.workloads.$w.effort")"
       [[ -z "$wm" && -z "$we" ]] && continue
-      [[ -z "$wm" || "$FORBIDDEN_ALIASES" != *" $wm "* ]] || die "bundled roles.$r.workloads.$w.model '$wm' is forbidden (reference/routing-rubric.md)"
+      forbid_bundled "roles.$r.workloads.$w.model" "$wm"
       wf=()
       [[ -n "$wm" ]] && wf+=("\"model\":$(json_str "$wm")")
       [[ -n "$we" ]] && wf+=("\"effort\":$(json_str "$we")")
@@ -251,10 +255,10 @@ if [[ "$MODE" == spec ]]; then
     high) on_failure=xhigh ;;
     *) on_failure=max ;;
   esac
-  fast_alias="$(val roles.worker.workloads.mechanical.model)"
-  [[ -n "$fast_alias" ]] || fast_alias=sonnet
-  printf '{"schema":1,"tiers":{"frontier":%s,"strong":%s,"fast":%s},"allowed_aliases":%s,"dispatch_aliases":%s,"launch_alias_dispatch_map":{"best":"opus"},"forbidden_aliases":%s,"effort_levels":%s,"frontier":[%s],"fanout":{"frontier_guard":%s,"model":%s},"rules":{"verifier_floor":"verifier >= worker","security_surface_tier":"frontier","effort_escalation":{"worker_start":%s,"on_failure":%s}},"roles":{%s}}\n' \
-    "$(json_str "$frontier_primary")" "$(json_str "$fanout_model")" "$(json_str "$fast_alias")" \
+  balanced_alias="$(val roles.worker.workloads.mechanical.model)"
+  [[ -n "$balanced_alias" ]] || balanced_alias=sonnet
+  printf '{"schema":1,"tiers":{"frontier":%s,"strong":%s,"balanced":%s},"allowed_aliases":%s,"dispatch_aliases":%s,"launch_alias_dispatch_map":{"best":"opus"},"forbidden_aliases":%s,"effort_levels":%s,"frontier":[%s],"fanout":{"frontier_guard":%s,"model":%s},"rules":{"verifier_floor":"verifier >= worker","security_surface_tier":"frontier","effort_escalation":{"worker_start":%s,"on_failure":%s}},"roles":{%s}}\n' \
+    "$(json_str "$frontier_primary")" "$(json_str "$fanout_model")" "$(json_str "$balanced_alias")" \
     "$(json_array_words "$ALIASES")" "$(json_array_words "$DISPATCH_ALIASES")" "$(json_array_words "$FORBIDDEN_ALIASES")" "$(json_array_words "$EFFORTS")" \
     "$(join "${frontier_parts[@]+"${frontier_parts[@]}"}")" "$fanout_guard" "$(json_str "$fanout_model")" \
     "$(json_str "$worker_start")" "$(json_str "$on_failure")" "$(join "${spec_roles[@]+"${spec_roles[@]}"}")"
@@ -297,6 +301,12 @@ layer_state() {
   LAYERS_JSON+=("{\"layer\":$(json_str "$1"),\"path\":$(json_str "$2"),\"state\":$(json_str "$3")}")
 }
 
+workload_name_ok() {
+  [[ "$1" =~ $WL_NAME_RE ]] && return
+  NOTES+=("$2: ${3//[^[:print:]]/?} ignored: a workload name holds only letters, digits, _ and -, and does not start with -")
+  return 1
+}
+
 apply_layer() {
   local label="$1" path="$2" records="$3" key value field role w sid=""
   if [[ "$(awk -F '\t' '$1=="schema"{print $2}' <<<"$records")" != 1 ]]; then
@@ -327,18 +337,12 @@ apply_layer() {
       *)
         if [[ "$key" =~ ^workloads\.([^.]+)$ ]]; then
           w="${BASH_REMATCH[1]}" field=declared
-          if [[ ! "$w" =~ $WL_NAME_RE ]]; then
-            NOTES+=("$label: ${key//[^[:print:]]/?} ignored: a workload name holds only letters, digits, _ and -, and does not start with -")
-            continue
-          fi
+          workload_name_ok "$w" "$label" "$key" || continue
         elif [[ "$key" =~ ^roles\.([^.]+)\.(model|effort)$ ]]; then
           role="${BASH_REMATCH[1]}" field="${BASH_REMATCH[2]}"
         elif [[ "$key" =~ ^roles\.([^.]+)\.workloads\.([^.]+)\.(model|effort)$ ]]; then
           role="${BASH_REMATCH[1]}" w="${BASH_REMATCH[2]}" field="${BASH_REMATCH[3]}"
-          if [[ ! "$w" =~ $WL_NAME_RE ]]; then
-            NOTES+=("$label: ${key//[^[:print:]]/?} ignored: a workload name holds only letters, digits, _ and -, and does not start with -")
-            continue
-          fi
+          workload_name_ok "$w" "$label" "$key" || continue
         elif [[ "$key" =~ ^vendors\.(claude|codex|antigravity)\.(in_use|rank)$ ]]; then
           if [[ "${BASH_REMATCH[2]}" == in_use ]]; then
             field=bool
@@ -352,7 +356,7 @@ apply_layer() {
             continue
           fi
           field=bool
-        elif [[ "$key" =~ ^(roles\.[^.]+|fanout)\.(pointer[^.]*|basis_[^.]*|claim_[^.]*|reason_[^.]*|as_of|recheck)$ ]]; then
+        elif [[ "$key" =~ ^(roles\.[^.]+|fanout)\.$PROVENANCE_RE ]]; then
           NOTES+=("$label: $key ignored: provenance keys are read from the bundled layer only")
           continue
         else
@@ -380,9 +384,7 @@ apply_layer() {
     elif [[ "$key" == *.workloads.* ]]; then
       WL_KEYS+=("$label"$'\t'"$key"$'\t'"$w")
     elif [[ -n "$sid" ]]; then
-      if [[ " ${V_SOURCE_IDS[*]+"${V_SOURCE_IDS[*]}"} " != *" $sid "* ]]; then
-        V_SOURCE_IDS+=("$sid")
-      fi
+      add_source_id "$sid"
     fi
   done <<<"$records"
 }
@@ -399,6 +401,16 @@ read_layer() {
   apply_layer "$label" "$path" "$records"
 }
 
+repo_layer() {
+  if [[ "$ROOT_CLASS" != repo ]]; then
+    layer_state "$1" "$2" "not-applicable ($ROOT_CLASS root)"
+  elif [[ -f "$2" ]] && ! config_root_paths_same "$2" "$USER_LAYER"; then
+    read_layer "$1" "$2"
+  else
+    layer_state "$1" "$2" absent
+  fi
+}
+
 # shellcheck source=../lib/config-root.sh
 . "$SCRIPT_DIR/../lib/config-root.sh"
 [[ -n "$ROOT" ]] || ROOT="$(config_root_resolve)"
@@ -408,7 +420,7 @@ USER_LAYER=""
 
 [[ "$USER_FILE" == "\${user_config."* ]] && USER_FILE=""
 [[ -n "$USER_HOME_DIR" && "$USER_FILE" == \~/* ]] && USER_FILE="$USER_HOME_DIR/${USER_FILE#\~/}"
-if [[ -n "$USER_FILE" && "$USER_FILE" != /* ]]; then
+if [[ -n "$USER_FILE" && "$USER_FILE" != /* && ! ("$OSTYPE" =~ ^(msys|cygwin) && "$USER_FILE" =~ ^[A-Za-z]:[/\\]) ]]; then
   NOTES+=("user-config layer skipped: the role_map_file option '${USER_FILE//[^[:print:]]/?}' is not an absolute path; set an absolute path in /config")
   USER_FILE=""
 fi
@@ -423,23 +435,8 @@ CONVENTION_HOME="docs/conventions"
 if [[ -f "$SCRIPT_DIR/../lib/resolve-convention-home.sh" ]]; then
   home_out="$(bash "$SCRIPT_DIR/../lib/resolve-convention-home.sh" --root "$ROOT" 2>/dev/null)" && CONVENTION_HOME="$home_out"
 fi
-TEAM_CONCERN="$ROOT/$CONVENTION_HOME/multi-agent.yaml"
-PERSONAL_OVERRIDE="$ROOT/$CONVENTION_HOME/multi-agent.local.yaml"
-if [[ "$ROOT_CLASS" != repo ]]; then
-  layer_state team "$TEAM_CONCERN" "not-applicable ($ROOT_CLASS root)"
-  layer_state personal-override "$PERSONAL_OVERRIDE" "not-applicable ($ROOT_CLASS root)"
-else
-  if [[ -f "$TEAM_CONCERN" ]] && ! config_root_paths_same "$TEAM_CONCERN" "$USER_LAYER"; then
-    read_layer team "$TEAM_CONCERN"
-  else
-    layer_state team "$TEAM_CONCERN" absent
-  fi
-  if [[ -f "$PERSONAL_OVERRIDE" ]] && ! config_root_paths_same "$PERSONAL_OVERRIDE" "$USER_LAYER"; then
-    read_layer personal-override "$PERSONAL_OVERRIDE"
-  else
-    layer_state personal-override "$PERSONAL_OVERRIDE" absent
-  fi
-fi
+repo_layer team "$ROOT/$CONVENTION_HOME/multi-agent.yaml"
+repo_layer personal-override "$ROOT/$CONVENTION_HOME/multi-agent.local.yaml"
 
 DECLARED=" "
 for w in "${WL_NAMES[@]+"${WL_NAMES[@]}"}"; do
@@ -513,7 +510,7 @@ role_json() {
     translated=true
   fi
   if [[ "$translated" == true ]]; then
-    NOTES+=("$r: launch-only alias 'best' translated to 'opus' for Agent dispatch (docs/contracts/loop-lane/capability-aliases-tiers.md)")
+    NOTES+=("$r: launch-only alias 'best' translated to 'opus' for Agent dispatch (lib/references/loop-lane/capability-aliases-tiers.md)")
   fi
   printf -v ROLE_JSON '%s:{"role":%s,"single":%s,"fanout":%s,"source":{"model":%s,"effort":%s},"basis":{"model":%s,"fanout_model":%s,"effort":%s}}' \
     "$(json_str "$r")" "$(json_str "$r")" "$(variant "$model" "$effort" false)" \
@@ -583,10 +580,6 @@ for n in "${NOTES[@]+"${NOTES[@]}"}"; do
   printf 'resolve-roles: %s\n' "$n" >&2
 done
 
-session='null'
-[[ -n "$SESSION_MODEL" ]] && session="$(json_str "$SESSION_MODEL")"
-workload='null'
-[[ -n "$WORKLOAD" ]] && workload="$(json_str "$WORKLOAD")"
 printf '{"session_model":%s,"session_frontier":%s,"workload":%s,"roles":{%s},"vendors":%s,"layers":[%s],"notes":[%s]}\n' \
-  "$session" "$SESSION_FRONTIER" "$workload" "$(join "${out_roles[@]}")" "$(vendors_json)" "$(join "${LAYERS_JSON[@]+"${LAYERS_JSON[@]}"}")" \
+  "$(json_or_null "$SESSION_MODEL")" "$SESSION_FRONTIER" "$(json_or_null "$WORKLOAD")" "$(join "${out_roles[@]}")" "$(vendors_json)" "$(join "${LAYERS_JSON[@]+"${LAYERS_JSON[@]}"}")" \
   "$(join "${notes_json[@]+"${notes_json[@]}"}")"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC1091,SC2154,SC2310,SC2311 # the step env sets the inputs and main's checkout holds the sourced files; a function called in a condition runs without set -e on purpose
+# shellcheck disable=SC1091,SC2154,SC2310,SC2311 # false-positive: the step env sets the inputs and main's checkout holds the sourced files; a function called in a condition runs without set -e on purpose
 set -e
 # shellcheck source=../../actions/log-api-budget/api-budget.bash
 [[ -z "${RUNNER_TEMP:-}" ]] || ! . "${BASH_SOURCE[0]%/*}/../../actions/log-api-budget/api-budget.bash" 2>/dev/null || api_budget_wrap_gh github-token
@@ -239,12 +239,11 @@ if [[ "$signal" != canary ]]; then
 fi
 
 lane=1
-reverted=()
 classify() {
   declare -A numbers=()
-  missing=''
-  if [[ "${#reverted[@]}" -gt 0 ]]; then
-    for n in "${reverted[@]}"; do
+  lane=1 missing=''
+  if (($# > 0)); then
+    for n in "$@"; do
       numbers[$n]=1
     done
   elif [[ "${#range[@]}" -gt 0 && "${#range[@]}" -le 100 ]]; then
@@ -443,14 +442,13 @@ revert_pass() {
     echo "$no_revert"
     return
   fi
-  reverted=("${!named[@]}")
+  local -a reverted=("${!named[@]}")
   reverted_prs="${reverted[*]}"
   if [[ -z "$unproven" ]]; then
-    classify
+    classify "${reverted[@]}"
   fi
   if [[ -z "$lane" ]]; then
     echo "no pull request ${RUN_SHA:0:12}'s push reverts was put in the merge queue by the lanes App: no revert record"
-    lane=1 reverted=()
     return
   fi
   lines='' names=''
@@ -473,13 +471,13 @@ revert_pass() {
   local delim
   delim="EOF_$(openssl rand -hex 16)"
   {
-    echo "revert-title=Restore unattended merging after revert${names:+ of $names} at ${RUN_SHA:0:12}"
+    echo "revert-title=Re-land or confirm the revert${names:+ of $names} at ${RUN_SHA:0:12}"
     echo "revert-commits=${fresh[*]}"
     echo "revert-filer=$lane_filer"
     echo "revert-body<<$delim"
     echo "<!-- babysit-merge-demotion sha=$RUN_SHA signal=revert -->
 
-A push to main reverted a pull request the lanes App put in the merge queue, or one whose enqueuer or pull request could not be read. The unattended merge path stays at rung off while this record, or any other demotion record, holds. It lifts once the reverted lines are back on main, or once a pull request that references this record merges into main, re-landing the reverted change or confirming the revert (babysit_merge_policy.py \`_lift\`); a lane then closes it. A person's direct close also clears it.
+A push to main reverted a pull request the lanes App put in the merge queue, or one whose enqueuer or pull request could not be read. This record does not stop merging: the merge queue still tests and merges pull requests. The record clears once the reverted lines are back on main, or once a pull request that references this record merges into main, re-landing the reverted change or confirming the revert (babysit_merge_policy.py \`_lift\`); a lane then closes it. A person's direct close also clears it.
 
 $lines- Main at the push: \`$RUN_SHA\`
 - Canary run: $sighting
@@ -490,7 +488,6 @@ $revert_block}"
     echo "$delim"
   } >>"$GITHUB_OUTPUT"
   echo "handed the revert demotion issue for ${RUN_SHA:0:12} to the file-revert job"
-  lane=1 reverted=()
 }
 reverted_prs=''
 if [[ "$signal" == canary ]]; then
@@ -587,42 +584,39 @@ The content the canary found deleted, which this record's lift checks on main (b
 fi
 
 classify
-outcome='unattended merging demoted' kind='demotion issue' record_kind=demotion
+kind='demotion issue' record_kind=demotion
 if [[ -z "$lane" ]]; then
-  marker="$failure_marker" outcome='lane not demoted'
-  kind='post-merge-failure issue (lane not demoted)' record_kind=failure
+  marker="$failure_marker" kind='post-merge-failure issue' record_kind=failure
 fi
 pulls="$repo_url/pull"
 subject="${RUN_COMMIT_MESSAGE%%$'\n'*}"
 pr='unknown (the head commit names none)'
-title="Post-merge $signal failure at ${RUN_SHA:0:12}: $outcome"
+title="Post-merge $signal failure at ${RUN_SHA:0:12}"
 if [[ "$subject" =~ \(#([0-9]+)\)$ ]]; then
   pr="$pulls/${BASH_REMATCH[1]}"
-  title="Post-merge $signal failure after #${BASH_REMATCH[1]}: $outcome"
+  title="Post-merge $signal failure after #${BASH_REMATCH[1]}"
 fi
 if [[ "$signal" == canary && "${#removers[@]}" -gt 0 ]]; then
   removed_names='' pr=''
   for c in "${removers[@]}"; do
     n="$(subject_pr "$c")"
+    name="${c:0:12}" link="direct push \`$c\`"
     if [[ "$n" =~ ^[1-9][0-9]*$ ]]; then
-      removed_names="${removed_names:+$removed_names, }#$n"
-      pr="${pr:+$pr, }$pulls/$n (commit \`$c\`)"
+      name="#$n" link="$pulls/$n (commit \`$c\`)"
     elif [[ "$n" == '?' ]]; then
-      removed_names="${removed_names:+$removed_names, }${c:0:12}"
-      pr="${pr:+$pr, }commit \`$c\`, whose message could not be read"
-    else
-      removed_names="${removed_names:+$removed_names, }${c:0:12}"
-      pr="${pr:+$pr, }direct push \`$c\`"
+      link="commit \`$c\`, whose message could not be read"
     fi
+    removed_names="${removed_names:+$removed_names, }$name"
+    pr="${pr:+$pr, }$link"
   done
-  title="Post-merge $signal failure after $removed_names: $outcome"
+  title="Post-merge $signal failure after $removed_names"
 elif [[ "$signal" == canary && "${#pushed[@]}" -gt 1 ]]; then
   if [[ -n "$whole_push" ]]; then
     pr="unknown: no scan named which of the ${#pushed[@]} pushed commits removed the lines (the push's head: $pr)"
   else
     pr="unknown: the push's commits were not all read, so no scan named the one that removed the lines (the push's head: $pr)"
   fi
-  title="Post-merge $signal failure at ${RUN_SHA:0:12}: $outcome"
+  title="Post-merge $signal failure at ${RUN_SHA:0:12}"
 fi
 sha_label='Main at the failing run'
 if [[ "$signal" == canary ]]; then
@@ -654,21 +648,20 @@ if [[ "${#range[@]}" -gt 1 ]]; then
     pr_line="$pr_line  - and $((listed - 100)) more: $repo_url/compare/$base...$RUN_SHA
 "
   fi
-  title="Post-merge $signal failure after $first..$last: $outcome"
+  title="Post-merge $signal failure after $first..$last"
 elif [[ "$signal" != canary && "${#range[@]}" -eq 0 ]]; then
   lead="$lead $no_range"
 fi
-canary_lift="It lifts once the content whose deletion filed it is on main again, or once a pull request that references this record merges into main with that content in its tree (when nothing was deleted, with a canary run passing at its merge commit); a lane then closes it (babysit_merge_policy.py \`_lift\`)."
-held="The unattended merge path stays at
-rung off while this record holds."
-rung="$held It clears once a full run passes on main at a later commit, and a lane then closes it; the fix issues fix main. A new sighting of the same failure reopens it."
+canary_lift="The record clears once the content whose deletion filed it is on main again, or once a pull request that references this record merges into main with that content in its tree (when nothing was deleted, with a canary run passing at its merge commit); a lane then closes it (babysit_merge_policy.py \`_lift\`)."
+held="This record does not stop merging: the merge queue still tests and merges pull requests."
+rung="$held The record clears once a full run passes on main at a later commit, and a lane then closes it; the fix issues fix main. A new sighting of the same failure reopens it."
 if [[ "$signal" == canary && -n "$canary_block" ]]; then
   rung="$held $canary_lift A person's direct close also clears it; a new sighting of the same failure reopens it."
 elif [[ "$signal" == canary ]]; then
   rung="$held Only a person's direct close (not through a pull request's closing keyword) clears it, since the deleted content could not be recorded for a lane to check; a new sighting of the same failure reopens it."
 fi
 if [[ -z "$lane" ]]; then
-  not_lane='No merge in it was put in the merge queue by the lanes App, so the lane is NOT demoted and keeps merging'
+  not_lane='No merge in it was put in the merge queue by the lanes App'
   canary_hold="$not_lane. A canary failure files no fix issue, so this record keeps Work status needs-triage"
   rung="$not_lane; the fix issues fix main."
   if [[ "$signal" == canary && -n "$canary_block" ]]; then
@@ -738,9 +731,7 @@ if [[ "${#range[@]}" -gt 0 ]]; then
 fi
 undelivered=()
 for check in "${fix_checks[@]}"; do
-  fix_marker="<!-- post-merge-fix check=$check -->"
-  note="This check failed on main again at \`$RUN_SHA\`. Merge range: $merges. Run: $run_link"
-  fix_work "$check" "$RUN_SHA" "$signal" "$on_record" "$merges" "$run_link" "$fix_marker" "$note"
+  fix_work "$check" "$RUN_SHA" "$signal" "$on_record" "$merges" "$run_link"
   if [[ -n "$fix_missed" ]]; then
     marked=''
     if [[ -n "$fix_missed_issue" ]]; then

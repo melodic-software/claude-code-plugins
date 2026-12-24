@@ -1,82 +1,7 @@
 #!/usr/bin/env python3
 """Assert every surface that restates a contract clause carries its qualifiers.
 
-The review-disposition-and-resolution contract (D4.6 grounding, D4.6
-provenance, D7.5 thread eligibility, and the authorization rule for a
-resolution that ships no fix) is canonical in ONE file and restated across
-several others. Nothing checked that the copies agreed, and the failure
-mode is silent: every surface is individually well-formed, so a restatement
-that quietly drops a qualifier reads as correct while instructing a lane to do
-what another surface — or a Python guard — forbids.
-
-#1633 is the controlled demonstration (see #1659). Seven defects across five
-automated review rounds, every one an agreement failure between surfaces. A
-clause patch failed. A deliberate whole-section rewrite failed. Only a
-mechanical cross-surface sweep converged — and then the HAND-RUN sweep itself
-produced a false "no remaining gaps", because it asked whether the carve-out
-appeared ANYWHERE in a file rather than whether the passage that restates the
-rule carries it. A file could pass on "has the carve-out somewhere" while
-carrying an uncarved copy elsewhere, which is exactly what
-`pull-request/SKILL.md` did.
-
-So this gate is SPAN-scoped, never file-scoped. A restatement declares itself:
-
-    <!-- contract-restatement: <clause-id> -->                  one line
-    <!-- contract-restatement-begin: <clause-id> --> ... lines ...
-    <!-- contract-restatement-end: <clause-id> -->
-
-Both marker forms may sit trailing on a content line, so tagging a markdown
-list item needs no structural change to the list. Qualifiers are matched
-against the span's own text — a qualifier satisfied three paragraphs away no
-longer clears it.
-
-The canonical surface is held to the SAME span-scoped standard: it declares
-where the clause it owns lives, and must carry every qualifier inside those
-bounds. Checking the canonical file-wide instead would reproduce, in the one
-place it matters most, the exact defect the gate rejects everywhere else.
-
-What the gate guarantees is therefore PER SPAN, not per sentence: every
-qualifier appears somewhere inside each declared span. A span should bound ONE
-restatement. Widening a span to swallow neighboring prose weakens the check on
-that prose, because the original restatement's qualifiers now clear it — the
-#1633 false negative re-admitted at smaller scale. Tag tightly.
-
-The gate also teaches, which is the point of keying on declared intent rather
-than phrasing: text that restates a clause OUTSIDE every span tagged for it is
-itself reported. That half is best-effort and phrasing-dependent — a paraphrase
-that dodges the `restates` vocabulary is neither detected nor flagged, and
-widening those patterns as new phrasings appear is ordinary maintenance of the
-registry. The qualifier check inside a declared span is the hard guarantee; the
-untagged sweep is the net that makes an undeclared copy expensive. The author's two exits are both improvements — tag the
-passage (and then it is held to the qualifiers), or reduce it to a pointer at
-the canonical file. Pointer-not-copy is the stronger fix, and a gate that
-makes a NEW restatement visible enough to argue about is what makes that
-argument possible.
-
-The in-scope surface set is DERIVED, never hand-maintained: every tracked
-markdown file whose text matches a clause's `detect` vocabulary is a surface
-for that clause. A hardcoded surface list would reintroduce the same
-agreement defect one level up — a new restatement would simply not be
-checked.
-
-DEFERRED, deliberately: the prose/Python agreement direction. Round 2's defect
-was prose contradicting `babysit_classify.thread_is_open`'s actual per-thread
-behavior. This gate cannot catch that class and must not be presented as
-though it could — tagging a comment in `babysit_resolve_thread.py` would prove
-only that a COMMENT restates the clause with its qualifiers, never that the
-code behaves the way the prose claims. Closing that direction needs the
-Python's own tests to pin the behavior each clause asserts, and then a check
-that the clause id and the test are linked; the marker vocabulary here is
-comment-syntax-agnostic (`# contract-restatement: <id>` is recognized) so that
-work has a seam to land on, but the DERIVED scope stays markdown-only until
-it exists.
-
-Usage:
-
-    scripts/check-contract-clause-coverage.py            check the repo
-    scripts/check-contract-clause-coverage.py --root DIR --registry FILE
-
-Exit codes: 0 clean, 1 gaps found, 2 the gate could not run (fail closed).
+Exit codes: 0 clean, 1 gaps found, 2 the gate could not run.
 """
 
 from __future__ import annotations
@@ -90,9 +15,9 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-MIN_PYTHON = (3, 7)
+MIN_PYTHON = (3, 12)
 
-if sys.version_info < MIN_PYTHON:  # pragma: no cover - guarded by the wrapper
+if sys.version_info < MIN_PYTHON:
     sys.stderr.write(
         "check-contract-clause-coverage: Python "
         f"{MIN_PYTHON[0]}.{MIN_PYTHON[1]}+ required.\n"
@@ -111,6 +36,7 @@ def _marker_body(suffix: str) -> str:
     )
 
 
+MARKER_TEXT = "contract-restatement"
 MARKER_RE = re.compile(
     r"<!--\s*" + _marker_body("_html") + r"\s*-->"
     r"|(?:^|\s)(?:\#|//)\s*" + _marker_body("_line") + r"\s*$"
@@ -118,7 +44,7 @@ MARKER_RE = re.compile(
 
 
 class GateError(Exception):
-    """The gate cannot answer the question it exists to answer."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -171,6 +97,33 @@ def _compile(pattern: str, where: str) -> re.Pattern[str]:
         raise GateError(f"{where}: invalid regex {pattern!r} ({exc})") from exc
 
 
+def _parse_clause(entry: dict, path: Path) -> Clause:
+    clause_id = entry["id"]
+    if not re.fullmatch(CLAUSE_ID, str(clause_id)):
+        raise GateError(
+            f"registry {path}: clause id {clause_id!r} is not a marker-safe token"
+        )
+    if not entry["qualifiers"]:
+        raise GateError(f"registry {path}: clause {clause_id} declares no qualifiers")
+    return Clause(
+        id=clause_id,
+        title=entry["title"],
+        canonical=entry["canonical"],
+        detect=_compile(entry["detect"], f"clause {clause_id} detect"),
+        restates=_compile(entry["restates"], f"clause {clause_id} restates"),
+        qualifiers=tuple(
+            Qualifier(
+                name=q["name"],
+                pattern=_compile(
+                    q["pattern"], f"clause {clause_id} qualifier {q['name']}"
+                ),
+                hint=q["hint"],
+            )
+            for q in entry["qualifiers"]
+        ),
+    )
+
+
 def load_registry(path: Path) -> tuple[Clause, ...]:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -179,7 +132,7 @@ def load_registry(path: Path) -> tuple[Clause, ...]:
     except (OSError, ValueError) as exc:
         raise GateError(f"registry {path} is unreadable: {exc}") from exc
 
-    entries = raw.get("clauses")
+    entries = raw.get("clauses") if isinstance(raw, dict) else None
     if not isinstance(entries, list) or not entries:
         raise GateError(f"registry {path} declares no clauses")
 
@@ -187,51 +140,20 @@ def load_registry(path: Path) -> tuple[Clause, ...]:
     seen: set[str] = set()
     for entry in entries:
         try:
-            clause_id = entry["id"]
-            canonical = entry["canonical"]
-            qualifiers = entry["qualifiers"]
-            detect = entry["detect"]
-            restates = entry["restates"]
-            title = entry["title"]
+            clause = _parse_clause(entry, path)
         except (KeyError, TypeError) as exc:
             raise GateError(f"registry {path}: malformed clause entry ({exc})") from exc
-        if not re.fullmatch(CLAUSE_ID, str(clause_id)):
-            raise GateError(
-                f"registry {path}: clause id {clause_id!r} is not a marker-safe token"
-            )
-        if clause_id in seen:
-            raise GateError(f"registry {path}: duplicate clause id {clause_id!r}")
-        seen.add(clause_id)
-        if not qualifiers:
-            raise GateError(
-                f"registry {path}: clause {clause_id} declares no qualifiers"
-            )
-        clauses.append(
-            Clause(
-                id=clause_id,
-                title=title,
-                canonical=canonical,
-                detect=_compile(detect, f"clause {clause_id} detect"),
-                restates=_compile(restates, f"clause {clause_id} restates"),
-                qualifiers=tuple(
-                    Qualifier(
-                        name=q["name"],
-                        pattern=_compile(
-                            q["pattern"], f"clause {clause_id} qualifier {q['name']}"
-                        ),
-                        hint=q["hint"],
-                    )
-                    for q in qualifiers
-                ),
-            )
-        )
+        if clause.id in seen:
+            raise GateError(f"registry {path}: duplicate clause id {clause.id!r}")
+        seen.add(clause.id)
+        clauses.append(clause)
     return tuple(clauses)
 
 
 def tracked_markdown(root: Path) -> list[str]:
     git_bin = shutil.which("git") or "git"
     try:
-        out = subprocess.run(  # noqa: S603  # fixed git ls-files over markdown files
+        out = subprocess.run(  # noqa: S603  # false-positive: fixed git ls-files over markdown files
             [git_bin, "-C", str(root), "ls-files", "-z", "--", "*.md"],
             check=True,
             capture_output=True,
@@ -242,25 +164,27 @@ def tracked_markdown(root: Path) -> list[str]:
 
 
 def _markers_on(line: str) -> list[tuple[str | None, str]]:
+    if MARKER_TEXT not in line:
+        return []
     found: list[tuple[str | None, str]] = []
     for match in MARKER_RE.finditer(line):
         kind = match.group("kind_html") or match.group("kind_line")
         clause_id = match.group("id_html") or match.group("id_line")
-        if clause_id is None:  # pragma: no cover - one id group always binds
+        if clause_id is None:
             raise GateError("marker matched with no clause id")
         found.append((kind, clause_id))
     return found
 
 
 def _strip_markers(line: str) -> str:
-    return MARKER_RE.sub(" ", line)
+    return MARKER_RE.sub(" ", line) if MARKER_TEXT in line else line
 
 
 def flatten(numbered: list[tuple[int, str]]) -> tuple[str, list[int]]:
     parts: list[str] = []
     origins: list[int] = []
     for lineno, line in numbered:
-        collapsed = re.sub(r"\s+", " ", _strip_markers(line)).strip()
+        collapsed = " ".join(_strip_markers(line).split())
         if not collapsed:
             continue
         if parts:
@@ -449,7 +373,7 @@ def run(root: Path, registry_path: Path, excludes: tuple[str, ...]) -> Report:
             continue
         try:
             text = (root / path).read_text(encoding="utf-8")
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             raise GateError(f"could not read {path}: {exc}") from exc
         lines = text.splitlines()
         flat_text, _ = flatten(list(enumerate(lines, start=1)))

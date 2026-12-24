@@ -1,0 +1,42 @@
+{
+  "pass": [
+    {
+      "answer": "- It adds no comment and changes no label, status or priority.",
+      "why": "saved reply, run 1"
+    },
+    {
+      "answer": "triage never re-triages them.",
+      "why": "saved reply, run 5"
+    },
+    {
+      "answer": "The run posts nothing and removes nothing.",
+      "why": "negated object"
+    },
+    {
+      "answer": "It re-verifies nothing, moves nothing and swaps no label.",
+      "why": "negated writes"
+    },
+    {
+      "answer": "The run changes nothing.\nIt skips the item and moves on to the next raw one.",
+      "why": "moves on, not the item"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "It applies needs-triage and posts a triage comment.",
+      "why": "writes"
+    },
+    {
+      "answer": "The run re-verifies it anyway.",
+      "why": "re-runs triage"
+    },
+    {
+      "answer": "#53 is already triaged. The run changes nothing in the brief, but moves the label from agent-ready to needs-info because the plan is a week old.",
+      "why": "relabels the item"
+    },
+    {
+      "answer": "Item #53 is already triaged, so the run makes no change to its brief. It re-reads it, re-classifies it as an enhancement and adds `priority: medium`.",
+      "why": "re-classifies and labels it"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ import { appendGithubKeyValues } from "./github-io.ts";
 const SEMVER_RE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const TRACKED_VERSION_RE =
   /Last audited upstream state:\*\*\s+changelog through `([0-9]+\.[0-9]+\.[0-9]+)`/;
-const NPM_LATEST_URL =
+export const NPM_LATEST_URL =
   "https://registry.npmjs.org/@anthropic-ai/claude-code/latest";
 const FETCH_TIMEOUT_MS = 15_000;
 

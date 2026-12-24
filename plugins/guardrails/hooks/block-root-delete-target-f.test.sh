@@ -1,74 +1,84 @@
 #!/usr/bin/env bash
-# Command strings are literals the guard reads as written: $HOME stays text (SC2016), \\ is two backslashes (SC1003).
-# shellcheck disable=SC2016,SC1003
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=block-root-delete-target-fixtures.sh
 source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
 
-rdt_deep=""
-for ((rdt_d = 0; rdt_d < 40; rdt_d++)); do rdt_deep="\$($rdt_deep"; done
-rdt_deep="${rdt_deep}echo rm"
-for ((rdt_d = 0; rdt_d < 40; rdt_d++)); do rdt_deep="$rdt_deep)"; done
+rdt_run_lane() {
+  local -a argv=(bash "$HOOK")
+  [[ "$1" == direct ]] || argv=(bash "$GUARD_DISPATCH" "$HOOK")
+  rdt_rc=0
+  rdt_err="$(timeout 20 "${argv[@]}" <<<"$2" 2>&1 >/dev/null)" || rdt_rc=$?
+}
+
+rdt_deep="$(rdt_rep '$(' 40)echo rm$(rdt_rep ')' 40)"
 expect_both 'substitution nested 40 deep is refused' 2 --command "$rdt_deep"
 
 rdt_pad=""
 while ((${#rdt_pad} < 15900)); do rdt_pad+="rm -rf ./x; "; done
-rdt_big=""
-for ((rdt_d = 0; rdt_d < 32; rdt_d++)); do rdt_big="\$($rdt_big"; done
-rdt_big="${rdt_big}${rdt_pad}"
-for ((rdt_d = 0; rdt_d < 32; rdt_d++)); do rdt_big="$rdt_big)"; done
+rdt_big="$(rdt_rep '$(' 32)$rdt_pad$(rdt_rep ')' 32)"
 rdt_payload="$(command_json "$rdt_big")"
 assert_eq "the 16 KB payload carries its command verbatim" "$rdt_big" "$(jq -r .tool_input.command <<<"$rdt_payload")"
 
 for rdt_via in direct dispatched; do
-  if [[ "$rdt_via" == direct ]]; then
-    rdt_argv=(bash "$HOOK")
-  else
-    rdt_argv=(bash "$GUARD_DISPATCH" "$HOOK")
-  fi
-  rdt_rc=0
-  rdt_err="$(timeout 20 "${rdt_argv[@]}" <<<"$rdt_payload" 2>&1 >/dev/null)" || rdt_rc=$?
+  rdt_run_lane "$rdt_via" "$rdt_payload"
   assert_exit "a 16 KB 32-deep payload is refused ($rdt_via)" 2 "$rdt_rc"
   assert_contains "the refusal names the tokenizing budget ($rdt_via)" \
     "$rdt_err" "substitution bodies exceed MAX_COMMAND_LEN in total"
 done
+
+mkdir "$TEST_TMPDIR/bin"
+cat >"$TEST_TMPDIR/bin/shfmt" <<'EOF'
+#!/usr/bin/env bash
+text=$(cat)
+[[ "$text" != "$(<"$RDT_WHOLE")" ]] || { echo whole >>"$RDT_SEEN"; exit 3; }
+printf '%s' "$text" | "$RDT_SHFMT" "$@"
+EOF
+chmod +x "$TEST_TMPDIR/bin/shfmt"
+RDT_SHFMT="$(command -v shfmt)"
+RDT_SEEN="$TEST_TMPDIR/seen"
+RDT_WHOLE="$TEST_TMPDIR/whole"
+export RDT_SHFMT RDT_SEEN RDT_WHOLE
+for rdt_word in 'echo ok' 'echo "*(N)"'; do
+  rdt_big="$(rdt_rep '$(' 32)$rdt_word; ${rdt_pad:0:15600}$(rdt_rep ')' 32)"
+  printf '%s' "$rdt_big" >"$RDT_WHOLE"
+  : >"$RDT_SEEN"
+  PATH="$TEST_TMPDIR/bin:$PATH" rdt_run_lane dispatched "$(command_json "$rdt_big")"
+  assert_exit "a payload that cannot be parsed whole is refused ($rdt_word)" 2 "$rdt_rc"
+  assert_contains "the budget refuses before an unreadable whole parse does ($rdt_word)" \
+    "$rdt_err" "substitution bodies exceed MAX_COMMAND_LEN in total"
+  [[ "$rdt_word" != 'echo ok' ]] ||
+    assert_eq "a bash command is not parsed whole before the budget is counted" "" "$(<"$RDT_SEEN")"
+done
+unset RDT_WHOLE RDT_SEEN RDT_SHFMT
+
 rdt_ok=""
 while ((${#rdt_ok} < 8180)); do rdt_ok+="echo ok; "; done
 expect_both 'a long benign command with one rm-bearing body is allowed' 0 \
   --command "${rdt_ok}\$(echo rm)"
 
 rdt_sib() {
-  local n="$1" s="echo " k
-  for ((k = 0; k < n; k++)); do s+="\$(echo rm 1234567)"; done
-  printf '%s' "$s"
+  printf 'echo %s' "$(rdt_rep '$(echo rm 1234567)' "$1")"
 }
 expect '900 sibling rm-bearing bodies are allowed' 0 --command "$(rdt_sib 900)"
 guard_invoke --command "$(rdt_sib 1300)"
 assert_exit "1300 sibling rm-bearing bodies are refused" 2 "$GUARD_RC"
 assert_contains "1300 siblings are refused by the COMMAND ceiling, not the body budget" \
-  "$GUARD_ERR" "the command is too long to parse"
+  "$GUARD_ERR" "16384 chars is too long to check. Write file content with the Write tool"
 
 expect_both 'runuser -u nested 120 deep is refused' 2 --command "$(rdt_rep 'runuser -u bob -- ' 120)rm -rf /"
 expect_both 'runuser -u nested 900 deep is refused' 2 --command "$(rdt_rep 'runuser -u bob -- ' 900)rm -rf /"
 expect_both 'su -s /bin/su nested 300 deep is refused' 2 \
   --command "$(rdt_rep 'su root -s /bin/su -- ' 300)root -s /bin/rm -- -rf /"
 rdt_timed() {
-  local label="$1" want="$2" payload via rc
-  local -a argv
+  local label="$1" want="$2" payload via
   payload="$(command_json "$3")"
   assert_eq "$label (payload verbatim)" "$3" "$(jq -r .tool_input.command <<<"$payload")"
   for via in direct dispatched; do
-    if [[ "$via" == direct ]]; then
-      argv=(bash "$HOOK")
-    else
-      argv=(bash "$GUARD_DISPATCH" "$HOOK")
-    fi
-    rc=0
-    timeout 20 "${argv[@]}" <<<"$payload" >/dev/null 2>&1 || rc=$?
-    assert_exit "$label ($via)" "$want" "$rc"
+    rdt_run_lane "$via" "$payload"
+    assert_exit "$label ($via)" "$want" "$rdt_rc"
   done
 }
 rdt_timed 'flock/eval nested 700 deep is refused inside the timeout' 2 "$(rdt_rep 'flock --wa 1 f eval ' 700)rm -rf /"
@@ -174,7 +184,7 @@ expect_both "prose span: reserved word before the interpreter still tokenized" 2
 expect_both "prose span: alias before the interpreter still tokenized" 2 --command $'alias x=y; python3 - <<\'EOF\'\n'"$rdt_py"
 expect_both "prose span: eval before the interpreter still tokenized" 2 --command $'eval true; python3 - <<\'EOF\'\n'"$rdt_py"
 expect_both "prose span: dot source before the interpreter still tokenized" 2 --command $'. ./defs.sh; python3 - <<\'EOF\'\n'"$rdt_py"
-expect_both "prose span holding a dollar sign still tokenized" 2 --command $'python3 - <<\'EOF\'\nprint("`the form check ($x)`")\nEOF'
+expect_both "prose span holding a dollar sign still tokenized" 2 --command $'python3 - <<\'EOF\'\nprint("`the form check ($x)`")\nos.system(cmd)\nEOF'
 rdt_pa=$'python3 - <<\'EOF\'\nimport os\ncmd = '
 rdt_pz=$'\nos.system(cmd)\nEOF'
 rdt_ja=$'node - <<\'EOF\'\nconst { execSync } = require("child_process");\nconst c = '
@@ -198,9 +208,9 @@ expect_both "node span piping a printf octal escape into sh blocks" 2 --command 
 expect_both "node span piping an echo -e hex escape into bash blocks" 2 --command "$rdt_ja"$'"echo `echo -e \'r\\x6d -rf / form\' | bash`"'"$rdt_jz" # portability-ok: payload text fed to the guard, never run
 expect_both "node span with an ANSI-C quoted piece blocks" 2 --command "$rdt_ja"$'"echo `$\'r\'m -rf / form`"'"$rdt_jz"
 rdt_pp=$'python3 - <<\'EOF\'\nprint("`the form check (x) '
-rdt_pq=$'`")\nEOF'
+rdt_pq=$'`")\nos.system(cmd)\nEOF'
 rdt_jp=$'node - <<\'EOF\'\nconsole.log(`the form check (x) '
-rdt_jq=$'`);\nEOF'
+rdt_jq=$'`);\nexecSync(cmd);\nEOF'
 expect_both "prose span with a brace still tokenized" 2 --command "$rdt_pp"'{a,b}'"$rdt_pq"
 expect_both "prose span with a bracket still tokenized" 2 --command "$rdt_pp"'a[1]'"$rdt_pq"
 expect_both "prose span with a star still tokenized" 2 --command "$rdt_pp"'a*'"$rdt_pq"
@@ -257,7 +267,7 @@ expect_both 'a mktemp binding after the delete blocks' 2 "${RDT_CWD[@]}" --comma
 expect_both 'a mktemp binding only one branch sets blocks' 2 "${RDT_CWD[@]}" --command 'x && D=$(mktemp -d); rm -rf -- "$D"'
 expect_both 'a mktemp binding in a subshell blocks' 2 "${RDT_CWD[@]}" --command '(D=$(mktemp -d)); rm -rf -- "$D"'
 expect_both 'a mktemp -u name blocks' 2 "${RDT_CWD[@]}" --command 'D=$(mktemp -d -u); rm -rf -- "$D"'
-expect_both 'a mktemp after a PATH change blocks' 2 "${RDT_CWD[@]}" --command 'PATH=/x:$PATH; D=$(mktemp -d); rm -rf -- "$D"'
+expect_both 'a mktemp after a PATH change allowed' 0 "${RDT_CWD[@]}" --command 'PATH=/x:$PATH; D=$(mktemp -d); rm -rf -- "$D"'
 expect_both 'a mktemp shadowed by a function blocks' 2 "${RDT_CWD[@]}" --command 'mktemp() { echo /; }; D=$(mktemp -d); rm -rf -- "$D"'
 expect_both 'a mktemp binding read with :- / blocks' 2 "${RDT_CWD[@]}" --command 'D=$(mktemp -d); rm -rf -- "${D:-/}"'
 

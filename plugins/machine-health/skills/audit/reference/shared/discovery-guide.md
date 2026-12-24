@@ -41,7 +41,7 @@ Anything else lands in `<StateBase>/TODO.md` as a proposal for human review: new
 machine-derived text: it records the proposal in the report and `<StateBase>/TODO.md`, and writes
 no script and no overlay entry):
 
-1. Create `<StateBase>/scripts/<os>/checks/Test-<Thing>.ps1`. Use an existing check as template: set `$id`, `$category`, `$commands`, `$FailureSummary` and `$CheckBody`, then dot-source `Invoke-HealthCheckEnvelope.ps1`, which owns the catch, the `UNKNOWN` fallback and the result write (contract in the script header).
+1. Create `<StateBase>/scripts/<os>/checks/Test-<Thing>.ps1`. Use an existing check as template: set `$id`, `$category` and `$commands`, put the check in a `$checkBody` script block that returns one `New-HealthResult`, then dot-source `Invoke-HealthCheckEnvelope.ps1` with them, which owns the catch, the `UNKNOWN` fallback and the result write (contract: [`check-catalog.md`](../windows/check-catalog.md), above section 1).
 2. Append a full entry to the overlay at `<StateBase>/catalog/checks.local.jsonc` with `added_on: <run_id_date>`, `crash_count: 0`, `identical_streak: 0`. See `catalog-overlay.md` § Custom checks.
 3. Note the addition in this run's report under "Newly discovered checks" with one-line rationale.
 
@@ -70,7 +70,7 @@ Discovery dimensions to probe. Not all apply on every host. The point is to noti
 Seed the inventory pass with these dimensions. For each, discovery determines presence via a read-only probe and, if present-but-not-in-catalog, considers a check proposal.
 
 - **Hyper-V and WSL distros.** Presence: `Get-WindowsOptionalFeature -FeatureName Microsoft-Hyper-V-All -Online` (needs admin, so probe gracefully), `wsl --list --verbose`. Proposed check: per-distro update status (`wsl -d <distro> -- cat /etc/os-release` + vendor EOL lookup if allowlisted).
-- **Domain secure channel.** Presence: `(Get-WmiObject Win32_ComputerSystem).PartOfDomain`. Proposed check: `Test-ComputerSecureChannel`, WARN on false.
+- **Domain secure channel.** Presence: `(Get-CimInstance Win32_ComputerSystem).PartOfDomain`. Proposed check: `Test-ComputerSecureChannel`, WARN on false.
 - **TPM + BitLocker.** Presence: `Get-Tpm` (needs admin). Proposed check: TPM present/enabled/owned; BitLocker volume status. Needs admin → UNKNOWN path required.
 - **Vendor health CLIs.** Presence: Dell Command Update (`dcu-cli.exe`), Lenovo System Update (`TVSU_Launcher.exe`), HP Image Assistant, Surface UEFI (`Microsoft.Surface.IT.Toolkit`). Proposed check: last known vendor health status, firmware update availability. Often needs admin.
 - **Expiring user certs.** Presence: `Get-ChildItem Cert:\CurrentUser\My`. Proposed check: WARN on any cert within 30 days of expiry, CRIT within 7.

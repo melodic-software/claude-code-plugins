@@ -8,7 +8,7 @@ prose.
 This rubric does not restate the repository's rung definitions or placement budgets; it applies:
 
 - [Enforcement ladder](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/enforcement-ladder/README.md) (tier order and guardrail criterion),
-- [Check placement](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md) (coverage, local hook duration budgets, and CI backstop), and
+- [Check placement](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement.md) (coverage, local hook duration budgets, and CI backstop), and
 - `<plugin-root>/reference/ecosystem-resolution.md` (discovering the repository's existing linters, formatters, hooks, and CI checks without hardcoded tooling literals).
 
 ## Stage 1 input
@@ -54,4 +54,4 @@ order (stop at the first rung that can decide the rule without violating check-p
   to delete from the instruction file once the deterministic check lands.
 - The mode is strictly **read-only**: it never edits instruction files, linter configs, or hooks.
 - Emit candidates in `candidate-handoff/v1` shape (`dimension: "deterministic-promotion"`,
-  `human_gated: true`) validated against `docs/contracts/candidate-handoff/candidate-handoff.schema.json`.
+  `human_gated: true`) validated against `schemas/candidate-handoff/candidate-handoff.schema.json`.

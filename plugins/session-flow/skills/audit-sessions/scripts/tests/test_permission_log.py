@@ -1,31 +1,23 @@
 # test-scope: plugins/session-flow/.claude-plugin/plugin.json
-"""The condensed permission log: friction_scan's uncapped rows, collect's separate store file and its retention.
-
-Transcript records are synthetic, built from the shapes transcript_reader documents and the field
-names a Claude Code 2.1.323 transcript carries (`permissionDecision.reasonCode`, `toolDenialKind`).
-"""
-
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
 import time
 from pathlib import Path
 
+import collect
 import friction_scan
 import redact
 import session_record
-from conftest import LOCK, PLUGIN_SCRIPTS, config_env, envelope
-
-sys.path.insert(0, str(PLUGIN_SCRIPTS))
-import collect
+from conftest import collect_cli, envelope
 
 CLASSIFIER_TEXT = (
     "Error: Permission for this action was denied by the Claude Code auto mode classifier. "
     "Reason: [Git Destructive]. If you have other tasks that don't depend on this action, continue."
 )
 TYPED = "please push the branch when the tests pass"
+ACCEPTED_ONCE = {"decision": "accept", "source": "user_temporary"}
+REJECTED_BY_RULE = {"decision": "reject", "source": "config", "reasonType": "rule"}
 
 
 def call(use_id: str, command: str, ts: str) -> dict:
@@ -83,9 +75,14 @@ def scrubber() -> session_record.Scrubber:
     return session_record.Scrubber(redact.load_redactor(), 200)
 
 
-def test_each_denial_and_prompt_is_one_row_with_its_decision_fields():
+def scan_in(side: str, agent: str | None) -> friction_scan.FrictionScan:
     scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
+    scan.start_file(side, agent)
+    return scan
+
+
+def test_each_denial_and_prompt_is_one_row_with_its_decision_fields():
+    scan = scan_in("main", None)
     scan.add(typed("2026-11-01T10:00:00Z"))
     scan.add(call("t1", "git push --force origin main", "2026-11-01T10:00:01Z"))
     scan.add(
@@ -108,7 +105,7 @@ def test_each_denial_and_prompt_is_one_row_with_its_decision_fields():
         outcome(
             "t2",
             "2026-11-01T10:01:05Z",
-            decision={"decision": "accept", "source": "user_temporary"},
+            decision=ACCEPTED_ONCE,
         )
     )
     rows = scan.permission_log(scrubber(), 12)
@@ -139,8 +136,7 @@ def test_each_denial_and_prompt_is_one_row_with_its_decision_fields():
 
 
 def test_an_allow_by_rule_or_classifier_is_not_logged():
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("sub", "worker")
+    scan = scan_in("sub", "worker")
     scan.add(call("t1", "ls", "2026-11-01T10:00:00Z"))
     scan.add(
         outcome(
@@ -158,7 +154,7 @@ def test_an_allow_by_rule_or_classifier_is_not_logged():
         outcome(
             "t2",
             "2026-11-01T10:00:03Z",
-            decision={"decision": "reject", "source": "config", "reasonType": "rule"},
+            decision=REJECTED_BY_RULE,
             kind="permission-rule",
             text="Error: Permission to use Bash has been denied.",
         )
@@ -170,19 +166,14 @@ def test_an_allow_by_rule_or_classifier_is_not_logged():
 
 def test_the_log_keeps_events_past_the_friction_block_cap():
     total = friction_scan.EVENT_CAP + 5
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
+    scan = scan_in("main", None)
     for n in range(total):
         scan.add(call(f"t{n}", "git push", "2026-11-01T10:00:00Z"))
         scan.add(
             outcome(
                 f"t{n}",
                 "2026-11-01T10:00:01Z",
-                decision={
-                    "decision": "reject",
-                    "source": "config",
-                    "reasonType": "rule",
-                },
+                decision=REJECTED_BY_RULE,
                 kind="permission-rule",
                 text="denied",
             )
@@ -196,8 +187,7 @@ def test_the_log_keeps_events_past_the_friction_block_cap():
 
 
 def test_no_input_is_kept_when_excerpts_are_off():
-    scan = friction_scan.FrictionScan("/w/repo")
-    scan.start_file("main", None)
+    scan = scan_in("main", None)
     scan.add(call("t1", "git push", "2026-11-01T10:00:00Z"))
     scan.add(
         outcome(
@@ -234,25 +224,11 @@ def test_collect_writes_the_log_beside_the_record_and_not_inside_it(tmp_path):
             outcome(
                 "t1",
                 "2026-11-20T10:00:02Z",
-                decision={"decision": "accept", "source": "user_temporary"},
+                decision=ACCEPTED_ONCE,
             ),
         ],
     )
-    result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [
-            sys.executable,
-            str(PLUGIN_SCRIPTS / "collect.py"),
-            "collect",
-            *LOCK,
-            "--data-dir",
-            str(data_dir),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        env=config_env(root),
-    )
+    result = collect_cli(data_dir, root)
     assert result.returncode == 0, result.stdout + result.stderr
     assert envelope(result)["data"]["ingested"] == 1
     store = data_dir / "audit-sessions" / "store" / "v2" / "local"
@@ -275,25 +251,6 @@ def test_collect_writes_the_log_beside_the_record_and_not_inside_it(tmp_path):
     ]
 
 
-def collect_once(root: Path, data_dir: Path) -> dict:
-    result = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [
-            sys.executable,
-            str(PLUGIN_SCRIPTS / "collect.py"),
-            "collect",
-            *LOCK,
-            "--data-dir",
-            str(data_dir),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        env=config_env(root),
-    )
-    return envelope(result)["data"]
-
-
 def test_a_failed_log_write_leaves_the_session_to_be_read_again(tmp_path):
     root, data_dir = tmp_path / "projects", tmp_path / "data"
     write_session(
@@ -304,21 +261,21 @@ def test_a_failed_log_write_leaves_the_session_to_be_read_again(tmp_path):
             outcome(
                 "t1",
                 "2026-11-20T10:00:02Z",
-                decision={"decision": "accept", "source": "user_temporary"},
+                decision=ACCEPTED_ONCE,
             ),
         ],
     )
     store = data_dir / "audit-sessions" / "store" / "v2" / "local"
     blocker = store / "permissions" / "sess-f.json"
     blocker.mkdir(parents=True)
-    first = collect_once(root, data_dir)
+    first = envelope(collect_cli(data_dir, root))["data"]
     assert (first["ingested"], [f["session_id"] for f in first["failed"]]) == (
         0,
         ["sess-f"],
     )
     assert list(store.glob("p-*/sess-f.json")) == []
     blocker.rmdir()
-    second = collect_once(root, data_dir)
+    second = envelope(collect_cli(data_dir, root))["data"]
     assert (second["ingested"], second["failed"]) == (1, [])
     assert len(list(store.glob("p-*/sess-f.json"))) == 1
     assert blocker.is_file()

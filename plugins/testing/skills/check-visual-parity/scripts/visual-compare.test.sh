@@ -11,7 +11,7 @@ source "${HERE%/*/*/*}/lib/test-pass-fail.sh"
 assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "expected to contain [$3] in [$2]"; fi; }
 assert_not_contains() { if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "expected not to contain [$3] in [$2]"; fi; }
 
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home"
 mkdir -p "$HOME"
@@ -22,16 +22,20 @@ run() {
   out="$("$BASH" "$VC" "$@" 2>"$T/stderr")" || rc=$?
   err="$(<"$T/stderr")"
 }
+exits_2() {
+  local name="$1"
+  shift
+  run "$@"
+  assert_eq "$name" 2 "$rc"
+}
 
 LOCK_HASH="$(sha256sum "$HERE/package-lock.json" | cut -c1-12)"
 
 run --help
 assert_eq "--help exits 0" 0 "$rc"
 assert_contains "--help names the subcommands" "$out" "compare --baseline"
-run
-assert_eq "no subcommand exits 2" 2 "$rc"
-run frobnicate
-assert_eq "an unknown subcommand exits 2" 2 "$rc"
+exits_2 "no subcommand exits 2"
+exits_2 "an unknown subcommand exits 2" frobnicate
 
 run install --deps-dir "$T/deps" --dry-run
 assert_eq "install --dry-run exits 0" 0 "$rc"
@@ -82,24 +86,15 @@ assert_contains "it says to install Node.js" "$err" "install Node.js"
 assert_not_contains "and prints no npm repair line" "$err" "repair:"
 assert_eq "and nothing on stdout" "" "$out"
 
-run compare --after "$T/a" --tolerance 0 --diff-dir "$T/d" --dry-run
-assert_eq "compare without --baseline exits 2" 2 "$rc"
-run compare --baseline "$T/b" --after "$T/a" --tolerance -1 --diff-dir "$T/d" --dry-run
-assert_eq "a negative tolerance exits 2" 2 "$rc"
-run compare --baseline "$T/b" --after "$T/a" --tolerance x --diff-dir "$T/d" --dry-run
-assert_eq "a tolerance that is not a number exits 2" 2 "$rc"
-run compare --baseline "$T/b" --after "$T/a" --tolerance 1 --diff-dir "$T/d" --dry-run
-assert_eq "--tolerance above 0 without --reason exits 2" 2 "$rc"
-run compare --baseline "$T/b" --after "$T/a" --tolerance 1 --reason "" --diff-dir "$T/d" --dry-run
-assert_eq "--tolerance above 0 with an empty --reason exits 2" 2 "$rc"
-run compare --baseline "$T/b" --after "$T/a" --tolerance 0 --diff-dir "$T/d" --bogus --dry-run
-assert_eq "an unknown flag exits 2" 2 "$rc"
-run compare --baseline
-assert_eq "a flag missing its value exits 2" 2 "$rc"
-run manifest --dir "$T/b" --browser "chromium 140" --viewport 1280 --scale 1
-assert_eq "manifest with a viewport that is not WxH exits 2" 2 "$rc"
-run config
-assert_eq "config without --repo exits 2" 2 "$rc"
+exits_2 "compare without --baseline exits 2" compare --after "$T/a" --tolerance 0 --diff-dir "$T/d" --dry-run
+exits_2 "a negative tolerance exits 2" compare --baseline "$T/b" --after "$T/a" --tolerance -1 --diff-dir "$T/d" --dry-run
+exits_2 "a tolerance that is not a number exits 2" compare --baseline "$T/b" --after "$T/a" --tolerance x --diff-dir "$T/d" --dry-run
+exits_2 "--tolerance above 0 without --reason exits 2" compare --baseline "$T/b" --after "$T/a" --tolerance 1 --diff-dir "$T/d" --dry-run
+exits_2 "--tolerance above 0 with an empty --reason exits 2" compare --baseline "$T/b" --after "$T/a" --tolerance 1 --reason "" --diff-dir "$T/d" --dry-run
+exits_2 "an unknown flag exits 2" compare --baseline "$T/b" --after "$T/a" --tolerance 0 --diff-dir "$T/d" --bogus --dry-run
+exits_2 "a flag missing its value exits 2" compare --baseline
+exits_2 "manifest with a viewport that is not WxH exits 2" manifest --dir "$T/b" --browser "chromium 140" --viewport 1280 --scale 1
+exits_2 "config without --repo exits 2" config
 
 mkdir -p "$T/m"
 printf 'not really a png' >"$T/m/home page.png"
@@ -108,8 +103,7 @@ assert_eq "manifest exits 0" 0 "$rc"
 assert_contains "the manifest holds the image's sha256" "$(cat "$T/m/manifest.json")" "$(sha256sum "$T/m/home page.png" | cut -c1-64)"
 assert_contains "and the viewport" "$(cat "$T/m/manifest.json")" '"viewport": "1280x720"'
 before="$(cksum "$T/m/manifest.json")"
-run manifest --dir "$T/m" --browser "chromium 141" --viewport 800x600 --scale 1
-assert_eq "a second manifest over an existing one exits 2" 2 "$rc"
+exits_2 "a second manifest over an existing one exits 2" manifest --dir "$T/m" --browser "chromium 141" --viewport 800x600 --scale 1
 assert_eq "and leaves the manifest byte-identical" "$before" "$(cksum "$T/m/manifest.json")"
 mkdir -p "$T/dash"
 printf 'not really a png' >"$T/dash/home.png"
@@ -117,8 +111,7 @@ run manifest --dir "$T/dash" --browser "-headless chromium 140" --viewport 1280x
 assert_eq "manifest with a browser value starting with '-' exits 0" 0 "$rc"
 assert_contains "and records it whole" "$(cat "$T/dash/manifest.json" 2>/dev/null)" '"browser": "-headless chromium 140"'
 mkdir -p "$T/empty"
-run manifest --dir "$T/empty" --browser "chromium 140" --viewport 1280x720 --scale 1
-assert_eq "manifest over a directory with no PNG exits 2" 2 "$rc"
+exits_2 "manifest over a directory with no PNG exits 2" manifest --dir "$T/empty" --browser "chromium 140" --viewport 1280x720 --scale 1
 
 layer() {
   mkdir -p "$(dirname "$1")"
@@ -176,7 +169,6 @@ layer "$R/$TEAM" 3 "subpixel text"
 run config --repo "$R" --user pixel_tolerance=1
 assert_eq "the user option 1 over team 3 narrows with the team's reason" \
   "pixel_tolerance=1 source=user-option reason=subpixel text (narrowed by the user option)" "$out"
-# shellcheck disable=SC2016 # the unrendered placeholder is literal text
 run config --repo "$R" --user 'pixel_tolerance=${user_config.pixel_tolerance}'
 assert_contains "an unrendered user option is unset" "$out" "pixel_tolerance=3 source=team"
 assert_eq "and draws no warning" "" "$err"
@@ -259,8 +251,22 @@ run config --repo "$R"
 assert_eq "origin's default branch holds 3, the branch 9: the floor is 3" \
   "pixel_tolerance=3 source=team (origin default branch) reason=from the default branch" "$out"
 
-# A repository path holding $(...) never runs it, under bash 5.1 rules too.
-# shellcheck disable=SC2016 # the command substitution is the fixture
+git -C "$R" checkout -q main
+mkdir -p "$R/conf"
+printf "<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in \`conf\`.\n<!-- END GENERATED: convention-home -->\n" >"$R/AGENTS.md"
+layer "$R/conf/testing.yaml" 4 "bound home"
+git -C "$R" add -A
+git -C "$R" commit -q -m bind
+git -C "$R" push -q origin main 2>/dev/null
+layer "$R/conf/testing.local.yaml" 1 "bound laptop"
+run config --repo "$R"
+assert_eq "a bound convention home supplies the personal override" \
+  "pixel_tolerance=1 source=personal-override reason=bound laptop" "$out"
+rm -f "$R/conf/testing.local.yaml"
+run config --repo "$R"
+assert_eq "and the team layer on origin's default branch" \
+  "pixel_tolerance=4 source=team (origin default branch) reason=bound home" "$out"
+
 odd="$T/r\$(touch $T/pwned)"
 repo "$odd"
 layer "$odd/$TEAM" 2 "odd path"
@@ -304,8 +310,8 @@ if ((pixel)); then
     mkdir -p "$d"
     shift 2
     while (($#)); do
-      # shellcheck disable=SC2086 # the spec is word-split on purpose
-      png "$d/$1" $2
+      read -ra spec <<<"$2"
+      png "$d/$1" "${spec[@]}"
       shift 2
     done
     "$BASH" "$VC" manifest --dir "$d" --browser "$browser" --viewport 4x4 --scale 1 >/dev/null

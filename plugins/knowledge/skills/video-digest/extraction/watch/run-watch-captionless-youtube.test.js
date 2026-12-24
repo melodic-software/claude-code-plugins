@@ -10,15 +10,15 @@ import { acquireMedia } from "../adapters/registry.js";
 import { runWatchCli } from "./run-watch.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  stdout: /** @type {string[]} */ ([]),
+  stderr: [],
+  stdout: [],
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
-  writeStdout: (/** @type {unknown} */ text) => {
+  writeStdout: (text) => {
     captured.stdout.push(String(text));
   },
 }));
@@ -69,9 +69,7 @@ import { detectAsrCapability, runAsrTranscription } from "../transcript/asr-tran
 const VIDEO_ID = "7zZy1QTvokM";
 const YOUTUBE_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
 
-/** @type {string} */
 let workRoot;
-/** @type {string} */
 let fixtureDir;
 let previousTmpdir;
 
@@ -101,7 +99,7 @@ describe("run-watch caption-less YouTube video (CLI-level)", () => {
     fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), "watch-captionless-fix-"));
     previousTmpdir = process.env.TMPDIR;
     process.env.TMPDIR = fixtureDir;
-    process.env.YOUTUBE_WORK_ROOT = workRoot;
+    vi.stubEnv("VIDEO_DIGEST_WORK_ROOT", workRoot);
     captured.stderr.length = 0;
     captured.stdout.length = 0;
     vi.mocked(acquireMedia).mockReset();
@@ -112,7 +110,7 @@ describe("run-watch caption-less YouTube video (CLI-level)", () => {
   afterEach(async () => {
     if (previousTmpdir === undefined) delete process.env.TMPDIR;
     else process.env.TMPDIR = previousTmpdir;
-    delete process.env.YOUTUBE_WORK_ROOT;
+    vi.unstubAllEnvs();
     await fs.rm(workRoot, { recursive: true, force: true });
     await fs.rm(fixtureDir, { recursive: true, force: true });
   });

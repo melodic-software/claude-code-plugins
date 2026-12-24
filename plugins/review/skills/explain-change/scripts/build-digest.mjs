@@ -1,34 +1,19 @@
 #!/usr/bin/env node
-import { existsSync as _existsSync } from "node:fs";
-import { dirname as _dirname, join as _join } from "node:path";
-import { fileURLToPath as _fileURLToPath, pathToFileURL as _pathToFileURL } from "node:url";
-
-function _findPluginRoot(fromUrl) {
-  let dir = _dirname(_fileURLToPath(fromUrl));
-  while (!_existsSync(_join(dir, ".claude-plugin", "plugin.json"))) {
-    const parent = _dirname(dir);
-    if (parent === dir) throw new Error(`Could not locate plugin root from ${fromUrl}`);
-    dir = parent;
-  }
-  return dir;
-}
-const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
-const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
-const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, isAbsolute } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PLUGIN_ROOT, pluginPath, pluginUrl } from "./plugin-root.mjs";
 
-const { escapeHtml } = await import(_pluginUrl("lib/html-escape.mjs").href);
-const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(_pluginUrl("lib/plugin-options.mjs").href);
-const { buildView, pruneViews, resolveViewDir, validateView } = await import(_pluginUrl("lib/view-builder.mjs").href);
-const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
+const { escapeHtml } = await import(pluginUrl("lib/html-escape.mjs").href);
+const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(pluginUrl("lib/plugin-options.mjs").href);
+const { within } = await import(pluginUrl("lib/review-digest.mjs").href);
+const { buildView, pruneViews, resolveViewDir, validateView } = await import(pluginUrl("lib/view-builder.mjs").href);
+const { findRoot, resolveBranding } = await import(pluginUrl("lib/view-settings.mjs").href);
 
 const selfDir = dirname(fileURLToPath(import.meta.url));
-const PLUGIN_ROOT = resolve(selfDir, "../../..");
 export const TEMPLATE_PATH = join(selfDir, "../templates/digest.html");
-const TOKENS_PATH = _pluginPath("reference/html-tokens.css");
+const TOKENS_PATH = pluginPath("reference/html-tokens.css");
 const BRAND_CSS = [
   ".rv-brand { display: inline-flex; align-items: center; gap: 0.5rem; margin-right: auto; }",
   ".rv-brand svg { height: 1.5rem; width: auto; display: block; }",
@@ -84,10 +69,8 @@ const text = (value) =>
 const list = (value) => (Array.isArray(value) ? value.filter((row) => row && typeof row === "object") : []);
 const texts = (value) => (Array.isArray(value) ? value : []).map(text).filter((item) => item !== "");
 
-/** What the fresh-context check said about a risk row. Anything else reads as unchecked. */
 export const CHECKS = Object.freeze(["agreed", "disputed", "added", "unchecked"]);
 
-/** Whether the behavioral diff satisfies a stated intent criterion. Anything else reads as unverified. */
 export const INTENT_STATUSES = Object.freeze(["met", "partial", "missing", "unverified"]);
 
 function shapeIntent(rawIntent) {
@@ -113,11 +96,6 @@ function shapeIntent(rawIntent) {
   ];
 }
 
-/**
- * Keep only the fields the template binds, each as a string. Anything else in
- * the input never reaches the page. Optional sections become lists of zero or
- * one entry so the page omits any section the input does not carry.
- */
 export function shapeDigest(input) {
   const src = input && typeof input === "object" ? input : {};
   const questions = list(src.quiz)
@@ -162,11 +140,6 @@ export function buildDigest(input, connect = null, { teamRef = "", brandingOptio
   });
 }
 
-/**
- * Why dir cannot take a connected page for origin, or null when it can: it must be
- * a plain directory owned by this user with mode 0700, outside any working tree,
- * holding the session file view-bridge ensure-running wrote for that origin's port.
- */
 export function bridgeDirProblem(dir, origin) {
   let st;
   try {
@@ -192,7 +165,6 @@ export function bridgeDirProblem(dir, origin) {
   return null;
 }
 
-/** The working tree holding dir, found by walking up to a .git entry. */
 export function repoRoot(dir) {
   let at = resolve(dir);
   for (;;) {
@@ -203,14 +175,17 @@ export function repoRoot(dir) {
   }
 }
 
-const inside = (child, parent) => {
-  const rel = relative(parent, child);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-};
-
 function fail(message, code) {
   process.stderr.write(`build-digest: ${message}\n`);
   process.exit(code);
+}
+
+function refuseInWorkingTree(label, dir) {
+  const at = resolve(dir);
+  const root = repoRoot(at);
+  if (root && within(at, realpathSync(root))) {
+    fail(`refused: the ${label} ${dir} is inside the working tree ${root}; write the view outside it`, 2);
+  }
 }
 
 function main(args) {
@@ -239,20 +214,15 @@ function main(args) {
     }
     flags[flag] = value;
   }
-  const hasConnect = Object.hasOwn(flags, "--connect");
-  const hasDir = Object.hasOwn(flags, "--dir");
-  if (hasConnect !== hasDir) fail(usage, 2);
-  const connected = hasConnect && hasDir;
+  const connected = Object.hasOwn(flags, "--connect");
+  if (connected !== Object.hasOwn(flags, "--dir")) fail(usage, 2);
   if (connected) {
     const problem = bridgeDirProblem(flags["--dir"], flags["--connect"]);
     if (problem) fail(`refused: ${problem}`, 2);
   }
   const hasPluginData = typeof process.env.CLAUDE_PLUGIN_DATA === "string" && process.env.CLAUDE_PLUGIN_DATA.trim() !== "";
   const temp = realpathSync(tmpdir());
-  const root = repoRoot(temp);
-  if (!connected && !hasPluginData && root && inside(temp, realpathSync(root))) {
-    fail(`refused: the temp dir ${temp} is inside the working tree ${root}; write the view outside it`, 2);
-  }
+  if (!connected && !hasPluginData) refuseInWorkingTree("temp dir", temp);
   let input;
   try {
     input = JSON.parse(readFileSync(0, "utf8"));
@@ -282,30 +252,18 @@ function main(args) {
   }
   const viewParent = hasPluginData ? resolveViewDir("explain-change-views") : temp;
   if (hasPluginData) {
-    const preRoot = repoRoot(resolve(viewParent));
-    if (preRoot && inside(resolve(viewParent), realpathSync(preRoot))) {
-      fail(`refused: the view dir ${viewParent} is inside the working tree ${preRoot}; write the view outside it`, 2);
-    }
+    refuseInWorkingTree("view dir", viewParent);
     mkdirSync(viewParent, { recursive: true, mode: 0o700 });
     if (!lstatSync(viewParent).isDirectory()) {
       fail(`refused: ${viewParent} is not a plain directory`, 2);
     }
-    const realParent = realpathSync(viewParent);
-    const parentRoot = repoRoot(realParent);
-    if (parentRoot && inside(realParent, realpathSync(parentRoot))) {
-      fail(`refused: the view dir ${realParent} is inside the working tree ${parentRoot}; write the view outside it`, 2);
-    }
+    refuseInWorkingTree("view dir", realpathSync(viewParent));
     chmodSync(viewParent, 0o700);
   }
   const runDir = mkdtempSync(join(viewParent, "explain-change-"));
   const out = join(runDir, "digest.html");
   writeFileSync(out, page, { flag: "wx", mode: 0o600 });
-  if (hasPluginData) {
-    const managedDir = resolveViewDir("explain-change-views");
-    if (lstatSync(managedDir).isDirectory() && realpathSync(viewParent) === realpathSync(managedDir)) {
-      pruneViews(viewParent, { keepPaths: [runDir] });
-    }
-  }
+  if (hasPluginData) pruneViews(viewParent, { keepPaths: [runDir] });
   process.stdout.write(`${out}\n`);
 }
 

@@ -47,43 +47,43 @@ while (($# > 0)); do
   case "$1" in
     --a)
       CMD_A="${2:-}"
-      shift 2
+      shift 2 || harness_die "$1 needs a value"
       ;;
     --b)
       CMD_B="${2:-}"
-      shift 2
+      shift 2 || harness_die "$1 needs a value"
       ;;
     --iterations)
       ITERS="${2:-}"
-      shift 2
+      shift 2 || harness_die "$1 needs a value"
       ;;
     --concurrency)
       CONC="${2:-}"
-      shift 2
+      shift 2 || harness_die "$1 needs a value"
       ;;
     --label-a)
       LABEL_A="${2:-}"
-      shift 2
+      shift 2 || harness_die "$1 needs a value"
       ;;
     --label-b)
       LABEL_B="${2:-}"
-      shift 2
+      shift 2 || harness_die "$1 needs a value"
       ;;
     --warmup)
       WARMUP="${2:-}"
-      shift 2
+      shift 2 || harness_die "$1 needs a value"
       ;;
     --min-pairs)
       MIN_PAIRS="${2:-}"
-      shift 2
+      shift 2 || harness_die "$1 needs a value"
       ;;
     --percentiles)
       PERCENTILES="${2:-}"
-      shift 2
+      shift 2 || harness_die "$1 needs a value"
       ;;
     --stdin)
       STDIN_TEXT="${2:-}"
-      shift 2
+      shift 2 || harness_die "$1 needs a value"
       ;;
     --allow-windows-paths)
       ALLOW_WINDOWS_PATHS=1
@@ -118,11 +118,14 @@ fi
 [[ -n "$CMD_A" ]] || harness_die "--a is required: a shell command string for the baseline arm."
 [[ -n "$CMD_B" ]] || harness_die "--b is required: a shell command string for the comparison arm."
 [[ "$ITERS" =~ ^[0-9]+$ ]] || harness_die "--iterations must be a non-negative integer, got '${ITERS:-<unset>}'."
+ITERS=$((10#$ITERS))
 ((ITERS >= 1)) || harness_die "--iterations must be at least 1; there is no percentile to report from zero samples."
-if [[ ! "$CONC" =~ ^[0-9]+$ ]] || ((CONC < 1)); then
+if [[ ! "$CONC" =~ ^[0-9]+$ ]] || ((10#$CONC < 1)); then
   harness_die "--concurrency must be an integer of at least 1, got '$CONC'."
 fi
+CONC=$((10#$CONC))
 [[ "$WARMUP" =~ ^[0-9]+$ ]] || harness_die "--warmup must be a non-negative integer, got '$WARMUP'."
+WARMUP=$((10#$WARMUP))
 
 if ((ALLOW_WINDOWS_PATHS == 0)); then
   harness_require_posix_path "the --a command" "$CMD_A"
@@ -150,6 +153,14 @@ one() {
   t1=$EPOCHREALTIME
   local s0="${t0%%.*}" u0="${t0##*.}" s1="${t1%%.*}" u1="${t1##*.}"
   printf '%s %s\n' "$(((s1 - s0) * 1000 + (10#$u1 - 10#$u0) / 1000))" "$rc" >>"$sink"
+}
+
+await_free_writer() {
+  local -a running
+  while
+    read -r -d '' -a running <<<"$(jobs -rp)"
+    ((${#running[@]} >= CONC))
+  do wait -n; done
 }
 
 probe() {
@@ -185,7 +196,7 @@ if [[ "$CONC" == "1" ]]; then
     else
       one "$CMD_B" "$OUT/b"
       one "$CMD_A" "$OUT/a"
-      # The label on the next line is an arm-order label, not a misspelling.
+      # false-positive: an arm-order label, not a misspelling
       order+=(BA) # spellchecker:disable-line
     fi
   done
@@ -193,9 +204,10 @@ if [[ "$CONC" == "1" ]]; then
 else
   mkdir -p "$OUT/parts"
   for ((i = 0; i < ITERS; i++)); do
+    await_free_writer
     { one "$CMD_A" "$OUT/parts/a-$i"; } &
+    await_free_writer
     { one "$CMD_B" "$OUT/parts/b-$i"; } &
-    while (($(jobs -rp | wc -l) >= CONC)); do wait -n; done
   done
   wait
   cat "$OUT/parts"/a-* >"$OUT/a"

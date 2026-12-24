@@ -29,9 +29,6 @@ mkdir -p "$HOME/.claude" "$CLAUDE_PROJECT_DIR"
 source "$SCRIPT_DIR/lib/test-helpers.sh"
 EXPECTED_CASES=62
 
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi
-}
 assert_line() {
   if grep -qxF -- "$3" <<<"$2"; then pass "$1"; else fail "$1" "line: $3" "$2"; fi
 }
@@ -236,18 +233,4 @@ assert_exit "detect: --list-targets --paths-file accepts the list" 0 "$rc"
 assert_eq "detect: one target row per listed file" \
   "$(awk 'NF' "$TEST_TMPDIR/targets.tsv" | wc -l | tr -d ' ')" "${#listed[@]}"
 
-echo
-TOTAL=$((CASE_NUM + SKIPPED))
-RC=0
-if [[ "$TOTAL" -ne "$EXPECTED_CASES" ]]; then
-  RC=1
-  printf 'CASE COUNT MISMATCH: ran %d cases (%d pass/fail + %d host skip), expected %d.\n' \
-    "$TOTAL" "$CASE_NUM" "$SKIPPED" "$EXPECTED_CASES" >&2
-fi
-if [[ "$FAILED" -ne 0 ]]; then
-  RC=1
-  echo "$FAILED of $CASE_NUM cases FAILED, $SKIPPED host skip(s)"
-elif [[ "$RC" -eq 0 ]]; then
-  echo "All $CASE_NUM cases passed, $SKIPPED host skip(s)"
-fi
-exit "$RC"
+finish_cases "$EXPECTED_CASES"

@@ -1,53 +1,4 @@
 #!/usr/bin/env python3
-"""Drop the clone groups a sanctioned-replication registry accounts for.
-
-    registry-filter.py --root <dir> [--registry <file>]... [--zero-floor] [< report.json]
-
-Reads a `code-metrics/v3` document on stdin and prints it back with every
-clone group the registries sanction moved out of `measures[]` and into
-`excluded[]`. Design thread T8: deliberate replication a repository declares
-about itself is an EXCLUSION derived from that declaration, not a suppression
-of a finding, so no suppression record is involved and the excluded groups stay
-visible in the document.
-
-A registry is a text file, `#` comments and blank lines ignored (this
-repository's own `scripts/cross-plugin-source-registry.txt` is the shape), with
-two kinds of line:
-
-- A plain line is one path-within-plugin, taken whole, spaces included. It
-  sanctions a group when EVERY instance's path is that line or ends with `/`
-  plus that line, and the prefixes in front of that suffix are all distinct,
-  so the copies sit in different carrying directories.
-- A line containing ` -> ` is a cluster line: the text before the arrow is the
-  root-relative canonical path, the whitespace-separated tokens after it are
-  members, each a literal root-relative path or a gitignore-style glob
-  (`plugins/*/hooks/hook-utils.sh`, matched by the plugin's `pathglob`). It
-  sanctions a group when every instance is the canonical path or matches one
-  member, and the instances' directories are pairwise distinct.
-
-Two clones inside one directory are ordinary duplication under either rule and
-stay. Every instance path is compared root-relative: a cwd-relative path is
-joined onto the working directory and taken relative to `--root`, so a run from
-a subdirectory (where the dispatcher names files `../../lib/x.sh`) matches the
-same lines a run from the root does. Lines are tried in file order and the
-first matching line wins.
-
-Each dropped group is appended to `excluded[]` as `{"registry", "line",
-"path", "instances"}`, naming the registry file, the 1-based line number, and
-the line's text that sanctioned it (for a cluster line, the whole line). Rows
-without `instances` pass through untouched, and `summary` is left alone: the
-caller recomputes it with `report.py resummarize`.
-
-`--zero-floor` is the pass the caller runs AFTER that recomputation, with no
-registries: it states `duplicated_lines: 0` and `clone_groups: 0` when a
-duplication collector ran and every group it found was excluded, because the
-summary is derived from the surviving rows and would otherwise carry neither
-key. A run that measured nothing gets no floor.
-
-Exit 0 when the document was printed, 2 on a usage error, which includes a
-registry file that does not exist and a stdin document that is not JSON.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -59,31 +10,11 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from pathglob import matches as glob_matches
 from pathglob import root_relative
+from registry_lines import read_registry
 
-MIN_PYTHON = (3, 9)
-CLUSTER_MARKER = " -> "
+MIN_PYTHON = (3, 10)
 
 Entry = tuple[int, str, str, list[str]]
-
-
-def _clean(path: str) -> str:
-    return path.replace("\\", "/").lstrip("/")
-
-
-def read_registry(path: str) -> list[Entry]:
-    entries: list[Entry] = []
-    with Path(path).open(encoding="utf-8") as handle:
-        for number, raw in enumerate(handle, 1):
-            line = raw.strip()
-            if not line or line.startswith("#"):
-                continue
-            if CLUSTER_MARKER in line:
-                canonical, _, rest = line.partition(CLUSTER_MARKER)
-                members = [_clean(token) for token in rest.split()]
-                entries.append((number, line, _clean(canonical.strip()), members))
-            else:
-                entries.append((number, line, _clean(line), []))
-    return entries
 
 
 def sanctions_plain(entry: str, paths: list[str]) -> bool:
@@ -108,12 +39,7 @@ def sanctions_cluster(canonical: str, members: list[str], paths: list[str]) -> b
     return True
 
 
-def sanctions(entry: Entry, instances: list[dict[str, Any]], root: str) -> bool:
-    if len(instances) < 2:
-        return False
-    paths = [
-        root_relative(str(instance.get("file", "")), root) for instance in instances
-    ]
+def sanctions(entry: Entry, paths: list[str]) -> bool:
     _, _, token, members = entry
     if members:
         return sanctions_cluster(token, members, paths)
@@ -125,9 +51,14 @@ def find_sanction(
     registries: list[tuple[str, list[Entry]]],
     root: str,
 ) -> tuple[str, int, str] | None:
+    if len(instances) < 2:
+        return None
+    paths: list[str] = [
+        root_relative(str(instance.get("file", "")), root) for instance in instances
+    ]
     for registry_path, entries in registries:
         for entry in entries:
-            if sanctions(entry, instances, root):
+            if sanctions(entry, paths):
                 return (registry_path, entry[0], entry[1])
     return None
 

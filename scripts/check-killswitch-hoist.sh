@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exit 0 clean, 1 findings, 2 environment or usage; findings on stderr.
 set -euo pipefail
+shopt -s inherit_errexit
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 # shellcheck source=lib/hook-configs.sh
@@ -13,7 +14,6 @@ HOOK_UTILS="lib/hook-output.sh"
 pin_ok=0
 if [[ -f "$HOOK_UTILS" ]]; then
   is_enabled_body="$(awk '/^hook::is_enabled\(\) \{/{f=1} f{print} f&&/^\}/{exit}' "$HOOK_UTILS")"
-  # shellcheck disable=SC2016  # the helper's own source text, matched verbatim; nothing here should expand
   if [[ "$is_enabled_body" == *'CLAUDE_PLUGIN_OPTION_${1}_ENABLED'* &&
     "$is_enabled_body" == *'${!var_name:-true}'* &&
     "$is_enabled_body" == *'== "true"'* ]]; then
@@ -50,7 +50,6 @@ scripts_in() {
   local hooks_dir="$1" command="$2" token base skip_next=0
   found=()
   set -f
-  # shellcheck disable=SC2086  # deliberate word split: the command is a shell command line
   for token in $command; do
     token="${token%\"}"
     token="${token#\"}"
@@ -64,7 +63,7 @@ scripts_in() {
     fi
     [[ "$token" == *.sh ]] || continue
     base="${token##*/}"
-    # shellcheck disable=SC2310  # is_launcher is a pure lookup with no set -e-sensitive body; a false return is the intended "not a launcher"
+    # shellcheck disable=SC2310  # false-positive: is_launcher is a pure lookup with no set -e-sensitive body; a false return is the intended "not a launcher"
     is_launcher "$base" && continue
     found+=("$hooks_dir/$base")
   done
@@ -134,8 +133,12 @@ fi
 SWITCH_RE='^\[\[ "\$\{CLAUDE_PLUGIN_OPTION_[A-Z0-9_]+_ENABLED:-(true|false)\}" == "(true|false)" \]\] (\|\| exit 0|&& exit 0)$'
 SOURCE_RE='^[[:space:]]*(source|\.)[[:space:]]+'
 
-# shellcheck disable=SC2016  # a template for the reader to paste, meant literally
 HOIST_TEMPLATE='    [[ "${CLAUDE_PLUGIN_OPTION_<NAME>_ENABLED:-true}" == "true" ]] || exit 0'
+LEGACY_HELP=(
+  "  That helper only exists after the library is sourced, which is the cost"
+  "  the hoist exists to avoid. Inline the predicate above the source instead:"
+  "$HOIST_TEMPLATE"
+)
 
 violations=0
 
@@ -168,10 +171,7 @@ for guard in "${guards[@]}"; do
   done <"$guard"
 
   if ((legacy_line > 0)); then
-    violation "VIOLATION: $guard:$legacy_line — calls hook::check_enabled." \
-      "  That helper only exists after the library is sourced, which is the cost" \
-      "  the hoist exists to avoid. Inline the predicate above the source instead:" \
-      "$HOIST_TEMPLATE"
+    violation "VIOLATION: $guard:$legacy_line — calls hook::check_enabled." "${LEGACY_HELP[@]}"
     continue
   fi
 
@@ -225,10 +225,7 @@ for script in ${blocking[@]+"${blocking[@]}"}; do
   ((exit_line == last_code)) && exit_line=0
   ((source_line > 0 && exit_line > source_line && exit_marked == 0)) || continue
   if [[ "$exit_text" =~ hook::check_enabled ]]; then
-    violation "VIOLATION: $script:$exit_line — calls hook::check_enabled below the source at line $source_line." \
-      "  That helper only exists after the library is sourced, which is the cost" \
-      "  the hoist exists to avoid. Inline the predicate above the source instead:" \
-      "$HOIST_TEMPLATE"
+    violation "VIOLATION: $script:$exit_line — calls hook::check_enabled below the source at line $source_line." "${LEGACY_HELP[@]}"
   else
     violation "VIOLATION: $script — first early exit at line $exit_line is BELOW the source at line $source_line." \
       "  A hook that has nothing to do must find out before it parses a library;" \

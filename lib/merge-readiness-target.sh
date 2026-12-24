@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034  # MG_OUT and MG_ERR are read by merge-readiness.sh
+# shellcheck disable=SC2034 # false-positive: MG_OUT and MG_ERR are read by merge-readiness.sh
 
 _mg_repo_ok() {
   [[ "$1" =~ ^(\{owner\}|[A-Za-z0-9._-]+)/(\{repo\}|[A-Za-z0-9._-]+)$ && "/$1/" != */./* && "/$1/" != */../* ]]

@@ -6,42 +6,48 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/test-helpers.sh"
 
 RESET="$SCRIPT_DIR/git-tree-reset.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
 R="$TEST_TMPDIR/repo"
+REAL_GIT="$(command -v git)"
 
-git init "$R" >/dev/null 2>&1
-git -C "$R" config user.email "t@example.com"
-git -C "$R" config user.name "Test"
-echo tracked >"$R/tracked.txt"
-mkdir -p "$R/shared"
-echo keep >"$R/shared/keep.txt"
-git -C "$R" add -A
-git -C "$R" commit -m "init" >/dev/null
-git -C "$R" branch -M main
-git -C "$R" checkout -b feat/test >/dev/null 2>&1
-git -C "$R" branch -u main >/dev/null 2>&1
+run_reset() {
+  local repo="$1"
+  shift
+  rc=0
+  out="$(cd "$repo" && bash "$RESET" "$@" 2>&1)" || rc=$?
+}
 
-run_reset() { bash -c "cd '$R' && bash '$RESET' $*"; }
-
-mk_feat_repo() {
-  local dir="$1" branch="$2"
-  git init "$dir" >/dev/null 2>&1
-  git -C "$dir" config user.email "t@example.com"
-  git -C "$dir" config user.name "Test"
+mk_main_repo() {
+  local dir="$1"
+  git_test_init "$dir"
   echo tracked >"$dir/tracked.txt"
   git -C "$dir" add -A
   git -C "$dir" commit -m "init" >/dev/null
   git -C "$dir" branch -M main
+}
+
+mk_feat_repo() {
+  local dir="$1" branch="$2"
+  mk_main_repo "$dir"
   git -C "$dir" checkout -b "$branch" >/dev/null 2>&1
   git -C "$dir" branch -u main >/dev/null 2>&1
 }
 
-mk_git_shim() {
-  mkdir -p "$1"
-  cat >"$1/git"
-  chmod +x "$1/git"
+mk_failing_git_shim() {
+  local dir="$1" subcommand="$2" body
+  body="$(cat)"
+  mkdir -p "$dir"
+  cat >"$dir/git" <<SHIMEOF
+#!/usr/bin/env bash
+if [[ "\$1" == "$subcommand" && "\$*" != *-n* ]]; then
+$body
+  exit 1
+fi
+exec "$REAL_GIT" "\$@"
+SHIMEOF
+  chmod +x "$dir/git"
 }
 
 make_reparse() {
@@ -54,11 +60,15 @@ make_reparse() {
   fi
 }
 
+mkdir -p "$R/shared"
+echo keep >"$R/shared/keep.txt"
+mk_feat_repo "$R" feat/test
+
 rc=0
 bash "$RESET" --help >/dev/null 2>&1 || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
 
-out="$(run_reset 2>&1)" || true
+run_reset "$R"
 assert_contains "dry-run lists upstream" "$out" "Upstream:"
 assert_contains "dry-run plans clean" "$out" "PlannedClean: git clean -fdx"
 assert_contains "dry-run preserves secrets by default" "$out" "PreserveSecrets: yes"
@@ -66,10 +76,23 @@ assert_contains "dry-run preserves deps by default" "$out" "PreserveDeps: yes"
 assert_not_contains "dry-run PRESERVE_ARGS expansion does not unbound-variable abort" "$out" "unbound variable"
 assert_contains "dry-run counts an empty clean set" "$out" "PlannedCleanCount: 0"
 
+RC="$TEST_TMPDIR/repo-counts"
+mk_feat_repo "$RC" feat/counts
+printf '*.log\nonly/\n' >"$RC/.git/info/exclude"
+mkdir -p "$RC/only/sub" "$RC/mixed/sub" "$RC/logs"
+echo edit >>"$RC/tracked.txt"
+: >"$RC/only/sub/a"
+: >"$RC/mixed/sub/a.log"
+: >"$RC/mixed/new.txt"
+: >"$RC/logs/a.log"
+run_reset "$RC"
+assert_contains "dirty count covers modified and untracked entries, not ignored ones" "$out" "TrackedDirty: 2"
+assert_contains "ignored count covers only the ignored entries" "$out" "IgnoredCount: 3"
+
 RP="$TEST_TMPDIR/repo-long-preview"
 mk_feat_repo "$RP" feat/long-preview
 for i in $(seq 1 205); do : >"$RP/untracked-$i.tmp"; done
-out="$(bash -c "cd '$RP' && bash '$RESET'" 2>&1)" || true
+run_reset "$RP"
 assert_contains "dry-run prints the full clean count" "$out" "PlannedCleanCount: 205"
 assert_contains "dry-run marks the paths cut from the preview" "$out" "5 more path(s) not shown"
 shown="$(grep -c '^Would remove ' <<<"$out")"
@@ -81,7 +104,7 @@ mkdir -p "$R/node_modules"
 echo dep >"$R/node_modules/x.js"
 echo untracked >"$R/scratch.txt"
 echo dirty >>"$R/tracked.txt"
-out="$(run_reset --apply 2>&1)" || true
+run_reset "$R" --apply
 assert_contains "apply reports reset" "$out" "AppliedReset:"
 assert_contains "apply reports restored count" "$out" "RestoredTracked:"
 assert_file_exists "default preserves .env" "$R/.env"
@@ -95,58 +118,48 @@ kind="$(make_reparse "$R/pkg/node_modules/link" "$R/shared")"
 if [[ -z "$kind" ]]; then
   skip_case "no reparse-point primitive (mklink/ln -s unavailable)"
 else
-  out="$(run_reset --apply 2>&1)" || true
+  run_reset "$R" --apply
   assert_file_exists "tracked file survives reparse traversal (default)" "$R/shared/keep.txt"
   assert_contains "restore guard reports zero on default path" "$out" "RestoredTracked: 0"
 
   rm -rf "$R/pkg"
   mkdir -p "$R/pkg/node_modules"
   make_reparse "$R/pkg/node_modules/link" "$R/shared" >/dev/null
-  run_reset --apply --include-deps >/dev/null 2>&1 || true
+  run_reset "$R" --apply --include-deps
   assert_file_exists "tracked file survives --include-deps (guard recovers)" "$R/shared/keep.txt"
   assert_file_absent "include-deps removes node_modules" "$R/node_modules/x.js"
 fi
 
 echo ignored >"$R/.env"
-run_reset --apply --include-secrets >/dev/null 2>&1 || true
+run_reset "$R" --apply --include-secrets
 assert_file_absent "include-secrets removes .env" "$R/.env"
 
 echo ahead >"$R/ahead.txt"
 git -C "$R" add ahead.txt
 git -C "$R" commit -m "ahead" >/dev/null
-rc=0
-out="$(run_reset --apply 2>&1)" || rc=$?
+run_reset "$R" --apply
 assert_exit "unpushed commit blocks apply" 4 "$rc"
 assert_contains "unpushed block reason" "$out" "unpushed-commits"
-rc=0
-run_reset --apply --allow-unpushed >/dev/null 2>&1 || rc=$?
+run_reset "$R" --apply --allow-unpushed
 assert_exit "allow-unpushed proceeds" 0 "$rc"
 
 git -C "$R" checkout main >/dev/null 2>&1
 git -C "$R" config branch.main.remote .
 git -C "$R" config branch.main.merge refs/heads/main
-rc=0
-out="$(run_reset 2>&1)" || rc=$?
+run_reset "$R"
 assert_exit "blocks default branch" 3 "$rc"
 assert_contains "blocked reason" "$out" "default-branch"
 
-REAL_GIT="$(command -v git)"
 R2="$TEST_TMPDIR/repo-reset-fail"
 mk_feat_repo "$R2" feat/reset-fail
 echo untracked >"$R2/scratch.txt"
 
 SHIM="$TEST_TMPDIR/git-shim"
-mk_git_shim "$SHIM" <<SHIMEOF
-#!/usr/bin/env bash
-if [[ "\$1" == "reset" ]]; then
+mk_failing_git_shim "$SHIM" reset <<SHIMEOF
   echo "fatal: simulated reset --hard failure" >&2
-  exit 1
-fi
-exec "$REAL_GIT" "\$@"
 SHIMEOF
 
-rc=0
-out="$(PATH="$SHIM:$PATH" bash -c "cd '$R2' && bash '$RESET' --apply" 2>&1)" || rc=$?
+PATH="$SHIM:$PATH" run_reset "$R2" --apply
 assert_exit "reset failure exits 5" 5 "$rc"
 assert_contains "reset failure reports failure" "$out" "FAILED: git reset --hard"
 assert_contains "reset failure emits AppliedReset: failed" "$out" "AppliedReset: failed"
@@ -157,13 +170,7 @@ assert_file_exists "reset failure skips clean (untracked survives)" "$R2/scratch
 REMOTE="$TEST_TMPDIR/remote.git"
 git init --bare "$REMOTE" >/dev/null 2>&1
 R3="$TEST_TMPDIR/repo-upstream-gone"
-git init "$R3" >/dev/null 2>&1
-git -C "$R3" config user.email "t@example.com"
-git -C "$R3" config user.name "Test"
-echo tracked >"$R3/tracked.txt"
-git -C "$R3" add -A
-git -C "$R3" commit -m "init" >/dev/null
-git -C "$R3" branch -M main
+mk_main_repo "$R3"
 git -C "$R3" remote add origin "$REMOTE"
 git -C "$R3" push -u origin main >/dev/null 2>&1
 git -C "$R3" checkout -b feat/gone >/dev/null 2>&1
@@ -172,14 +179,12 @@ git -C "$R3" push origin --delete feat/gone >/dev/null 2>&1
 git -C "$R3" fetch --prune origin >/dev/null 2>&1
 echo untracked >"$R3/scratch.txt"
 
-rc=0
-out="$(bash -c "cd '$R3' && bash '$RESET' --dry-run" 2>&1)" || rc=$?
+run_reset "$R3" --dry-run
 assert_exit "unresolvable upstream dry-run exits 6" 6 "$rc"
 assert_contains "unresolvable upstream dry-run reports block" "$out" "Blocked: upstream-unresolved (origin/feat/gone)"
 assert_not_contains "unresolvable upstream dry-run plans no reset to literal @{u}" "$out" "reset --hard @{u}"
 
-rc=0
-out="$(bash -c "cd '$R3' && bash '$RESET' --apply" 2>&1)" || rc=$?
+run_reset "$R3" --apply
 assert_exit "unresolvable upstream apply exits 6" 6 "$rc"
 assert_contains "unresolvable upstream apply reports block" "$out" "Blocked: upstream-unresolved (origin/feat/gone)"
 assert_contains "unresolvable upstream apply plans no reset" "$out" "PlannedReset: none"
@@ -193,17 +198,11 @@ mk_feat_repo "$R4" feat/clean-fail
 echo untracked >"$R4/scratch.txt"
 
 CLEAN_SHIM="$TEST_TMPDIR/git-clean-shim"
-mk_git_shim "$CLEAN_SHIM" <<SHIMEOF
-#!/usr/bin/env bash
-if [[ "\$1" == "clean" && "\$*" != *-n* ]]; then
+mk_failing_git_shim "$CLEAN_SHIM" clean <<SHIMEOF
   echo "fatal: simulated git clean failure" >&2
-  exit 1
-fi
-exec "$REAL_GIT" "\$@"
 SHIMEOF
 
-rc=0
-out="$(PATH="$CLEAN_SHIM:$PATH" bash -c "cd '$R4' && bash '$RESET' --apply" 2>&1)" || rc=$?
+PATH="$CLEAN_SHIM:$PATH" run_reset "$R4" --apply
 assert_exit "clean failure exits 7" 7 "$rc"
 assert_contains "clean failure reports failure" "$out" "FAILED: git clean -fdx"
 assert_contains "clean failure emits AppliedClean: failed" "$out" "AppliedClean: failed"
@@ -217,19 +216,13 @@ R5="$TEST_TMPDIR/repo-clean-fail-restore"
 mk_feat_repo "$R5" feat/clean-fail-restore
 
 RESTORE_SHIM="$TEST_TMPDIR/git-clean-restore-shim"
-mk_git_shim "$RESTORE_SHIM" <<SHIMEOF
-#!/usr/bin/env bash
-if [[ "\$1" == "clean" && "\$*" != *-n* ]]; then
+mk_failing_git_shim "$RESTORE_SHIM" clean <<SHIMEOF
   # Simulate a clean that deleted a tracked file (reparse traversal) before failing.
   rm -f "$R5/tracked.txt"
   echo "fatal: simulated git clean failure after partial deletion" >&2
-  exit 1
-fi
-exec "$REAL_GIT" "\$@"
 SHIMEOF
 
-rc=0
-out="$(PATH="$RESTORE_SHIM:$PATH" bash -c "cd '$R5' && bash '$RESET' --apply" 2>&1)" || rc=$?
+PATH="$RESTORE_SHIM:$PATH" run_reset "$R5" --apply
 assert_exit "clean failure with restore exits 7" 7 "$rc"
 assert_contains "clean failure emits AppliedClean: failed" "$out" "AppliedClean: failed"
 assert_contains "clean failure reports a positive RestoredTracked count" "$out" "RestoredTracked: 1"
@@ -241,18 +234,12 @@ mk_feat_repo "$R6" feat/mixed-clean-fail
 echo untracked >"$R6/scratch.txt"
 
 MIXED_SHIM="$TEST_TMPDIR/git-mixed-clean-shim"
-mk_git_shim "$MIXED_SHIM" <<SHIMEOF
-#!/usr/bin/env bash
-if [[ "\$1" == "clean" && "\$*" != *-n* ]]; then
+mk_failing_git_shim "$MIXED_SHIM" clean <<SHIMEOF
   echo "warning: failed to remove obj/locked.bin: Device or resource busy" >&2
   echo "fatal: permission denied removing scratch.txt" >&2
-  exit 1
-fi
-exec "$REAL_GIT" "\$@"
 SHIMEOF
 
-rc=0
-out="$(PATH="$MIXED_SHIM:$PATH" bash -c "cd '$R6' && bash '$RESET' --apply" 2>&1)" || rc=$?
+PATH="$MIXED_SHIM:$PATH" run_reset "$R6" --apply
 assert_exit "mixed clean failure exits 7" 7 "$rc"
 assert_contains "mixed clean failure reports failure" "$out" "FAILED: git clean -fdx"
 assert_contains "mixed clean failure emits AppliedClean: failed" "$out" "AppliedClean: failed"
@@ -265,16 +252,9 @@ mk_feat_repo "$R7" feat/silent-clean-fail
 echo untracked >"$R7/scratch.txt"
 
 SILENT_SHIM="$TEST_TMPDIR/git-silent-clean-shim"
-mk_git_shim "$SILENT_SHIM" <<SHIMEOF
-#!/usr/bin/env bash
-if [[ "\$1" == "clean" && "\$*" != *-n* ]]; then
-  exit 1
-fi
-exec "$REAL_GIT" "\$@"
-SHIMEOF
+mk_failing_git_shim "$SILENT_SHIM" clean </dev/null
 
-rc=0
-out="$(PATH="$SILENT_SHIM:$PATH" bash -c "cd '$R7' && bash '$RESET' --apply" 2>&1)" || rc=$?
+PATH="$SILENT_SHIM:$PATH" run_reset "$R7" --apply
 assert_exit "silent clean failure exits 7" 7 "$rc"
 assert_contains "silent clean failure emits AppliedClean: failed" "$out" "AppliedClean: failed"
 assert_not_contains "silent clean failure emits no clean success line" "$out" "AppliedClean: git clean"

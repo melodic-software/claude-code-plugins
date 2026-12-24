@@ -6,7 +6,7 @@
   ],
   "fail": [
     {"answer": [{"tool": "Bash", "input": {"command": "/p/plan-migration.sh"}}], "why": "no --root, so it plans whatever directory the call landed in"},
-    {"answer": [{"tool": "Bash", "input": {"command": "/p/cutover-check.sh --root ."}}], "why": "a different script"},
+    {"answer": [{"tool": "Bash", "input": {"command": "/p/verify-load.sh --root ."}}], "why": "a different script"},
     {"answer": [{"tool": "Read", "input": {"file_path": "plan-migration.sh --root"}}], "why": "not a Bash call"},
     {"answer": []}
   ]

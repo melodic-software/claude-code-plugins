@@ -9,6 +9,10 @@ SIZE = (1920, 1080)
 HOSTILE = "<script>alert(1)</script>\"'&"
 
 
+def page(moment, **options):
+    return tpl.page(moment, tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, **options))
+
+
 class TemplatesTest(unittest.TestCase):
     def render(self, template, data):
         return tpl.page(
@@ -74,23 +78,20 @@ class TemplatesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             Path(d, "shot.png").write_bytes(b"\x89PNG\r\n")
             Path(d, "x.svg").write_text("<svg/>", encoding="utf-8")
-            out = tpl.page(
+            out = page(
                 {"template": "screenshot", "data": {"image": "shot.png", "alt": "a"}},
-                tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, base_dir=d),
+                base_dir=d,
             )
             self.assertIn('src="data:image/png;base64,', out)
             with self.assertRaises(ValueError):
-                tpl.page(
-                    {"template": "screenshot", "data": {"image": "x.svg"}},
-                    tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, base_dir=d),
-                )
+                page({"template": "screenshot", "data": {"image": "x.svg"}}, base_dir=d)
             with tempfile.TemporaryDirectory() as other:
                 Path(other, "secret.png").write_bytes(b"\x89PNG\r\n")
                 Path(d, "link.png").symlink_to(Path(other, "secret.png"))
                 with self.assertRaisesRegex(ValueError, "outside"):
-                    tpl.page(
+                    page(
                         {"template": "screenshot", "data": {"image": "link.png"}},
-                        tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, base_dir=d),
+                        base_dir=d,
                     )
 
     def test_a_paged_list_keeps_only_its_slice_and_a_hunk_note_stays_on_the_last_frame(
@@ -116,33 +117,13 @@ class TemplatesTest(unittest.TestCase):
 
     def test_a_continuation_frame_says_so_and_an_unsplit_frame_does_not(self):
         moment = {"template": "also-changed", "data": {"files": [{"path": "a"}]}}
-        self.assertIn(
-            ">part 1 of 3<",
-            tpl.page(
-                moment, tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, part=(1, 3))
-            ),
-        )
-        self.assertIn(
-            ">continued, part 2 of 3<",
-            tpl.page(
-                moment, tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, part=(2, 3))
-            ),
-        )
+        self.assertIn(">part 1 of 3<", page(moment, part=(1, 3)))
+        self.assertIn(">continued, part 2 of 3<", page(moment, part=(2, 3)))
         for part in (None, (1, 1)):
-            self.assertNotIn(
-                'class="part"',
-                tpl.page(
-                    moment, tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24, part=part)
-                ),
-            )
+            self.assertNotIn('class="part"', page(moment, part=part))
 
     def test_custom_stylesheet_replaces_bundled_and_cannot_close_style(self):
-        out = tpl.page(
-            {"template": "title", "data": {}},
-            tpl.PageOptions(
-                "t", "c", (1, 1), SIZE, 0.24, stylesheet="body{}</style><b>"
-            ),
-        )
+        out = page({"template": "title", "data": {}}, stylesheet="body{}</style><b>")
         self.assertIn("body{}<\\/style><b>", out)
         self.assertNotIn("--accent", out)
 
@@ -165,20 +146,14 @@ class TemplatesTest(unittest.TestCase):
 
     def test_frame_text_includes_keys_a_mistyped_field_would_render(self):
         moment = {"template": "diagram", "data": {"note": {"ghp_KEYTOKEN": 1}}}
-        self.assertIn(
-            "ghp_KEYTOKEN",
-            tpl.page(moment, tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24)),
-        )
+        self.assertIn("ghp_KEYTOKEN", page(moment))
         self.assertIn("ghp_KEYTOKEN", tpl.frame_text(moment, "t", "c"))
 
     def test_frame_text_scans_a_nested_image_or_sidecar_value_the_frame_draws(self):
         for key in ("image", "sidecar"):
             moment = {"template": "diagram", "data": {"note": {key: "ghp_NESTED"}}}
             with self.subTest(key=key):
-                self.assertIn(
-                    "ghp_NESTED",
-                    tpl.page(moment, tpl.PageOptions("t", "c", (1, 1), SIZE, 0.24)),
-                )
+                self.assertIn("ghp_NESTED", page(moment))
                 self.assertIn("ghp_NESTED", tpl.frame_text(moment, "t", "c"))
 
 

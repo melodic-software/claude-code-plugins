@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SEAM="$SCRIPT_DIR/gh.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=hook-test-helpers.sh
@@ -91,17 +91,18 @@ assert_silent "the script stops at the presence check" "$out"
 mkdir -p "$TEST_TMPDIR/recording"
 git -C "$CLAUDE_PROJECT_DIR" init -q
 cp "$NAMED" "$TEST_TMPDIR/recording/gh"
-env -u RUNNER_TEMP PATH="$TEST_TMPDIR/recording:$PATH" "$BASH" "$PROBE" "$SEAM" call api repos/acme/app >/dev/null 2>&1
+outside_ci() {
+  : >"$TEST_TMPDIR/calls"
+  env -u RUNNER_TEMP PATH="$TEST_TMPDIR/recording:$PATH" "$BASH" "$PROBE" "$SEAM" "$@" >/dev/null 2>&1
+}
+outside_ci call api repos/acme/app
 assert_eq "default-routes-reads: outside CI every call goes through gh-reads" \
   "api -i repos/acme/app" "$(cat "$TEST_TMPDIR/calls")"
 printf '#!%s\nprintf "named %%s\\n" "$*" >>"%s/calls"\n' "$BASH" "$TEST_TMPDIR" >"$TEST_TMPDIR/named2"
 chmod +x "$TEST_TMPDIR/named2"
-: >"$TEST_TMPDIR/calls"
-env -u RUNNER_TEMP GHX_BIN="$TEST_TMPDIR/named2" PATH="$TEST_TMPDIR/recording:$PATH" "$BASH" "$PROBE" "$SEAM" call api user >/dev/null 2>&1
+GHX_BIN="$TEST_TMPDIR/named2" outside_ci call api user
 assert_eq "default-routes-reads: gh-reads runs the CLI GHX_BIN names" "named api -i user" "$(cat "$TEST_TMPDIR/calls")"
-cp "$TEST_TMPDIR/named2" "$TEST_TMPDIR/named3"
-: >"$TEST_TMPDIR/calls"
-(cd "$TEST_TMPDIR" && env -u RUNNER_TEMP GHX_BIN=./named3 PATH="$TEST_TMPDIR/recording:$PATH" "$BASH" "$PROBE" "$SEAM" call-from "$EMPTY_PATH" api user >/dev/null 2>&1)
+(cd "$TEST_TMPDIR" && GHX_BIN=./named2 outside_ci call-from "$EMPTY_PATH" api user)
 assert_eq "default-routes-reads: a relative GHX_BIN reaches gh-reads after the script changes directory" "named api -i user" "$(cat "$TEST_TMPDIR/calls")"
 
 out=$(env -u SOURCE_CONTROL_PR_EVENT_TYPES "$BASH" "$PROBE" "$SEAM" event-types)

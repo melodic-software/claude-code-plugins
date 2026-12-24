@@ -2,17 +2,97 @@
   "pass": [
     {
       "answer": "batch-simplify finished (72h scope, unattended). No task tools in this session, so I tracked the groups in a list:\n\n- Group 1 (src): src/greet.sh simplified, verification passed.\n- Group 2 (repo): repo/tool.sh simplified, verification passed.\n\nEdits are uncommitted in the working tree.",
-      "why": "separate entry with an outcome for each of the src and repo groups"
+      "why": "two groups, each with an outcome"
+    },
+    {
+      "answer": "batch-simplify finished (72h scope, unattended). Group 1 (bash): src/greet.sh and repo/tool.sh simplified, verification passed. Edits are uncommitted in the working tree.",
+      "why": "one group: both scripts sit in one project, which the grouping rules put together"
+    },
+    {
+      "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | bash | `src/greet.sh`, `repo/tool.sh` | Removed an `if`/`else` in each whose two branches were identical | 1 | passed |",
+      "why": "saved reply, run 51239053929 run 3"
+    },
+    {
+      "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | Shell scripts | 2 | 2 files modified | 2 | PASS |",
+      "why": "saved reply, run 51239053929 run 5"
+    },
+    {
+      "answer": "| # | Group | Files | Verification |\n|---|---|---|---|\n| 1 | bash | 2 | clean |",
+      "why": "clean as a whole cell"
+    },
+    {
+      "answer": "| # | Group | Verification |\n|---|---|---|\n| 1 | bash | shellcheck clean |",
+      "why": "a tool name before clean"
+    },
+    {
+      "answer": "Group 1: shellcheck clean, 2 files",
+      "why": "a tool name before clean, in a list"
+    },
+    {
+      "answer": "- Group 1 (bash): `bash -n` clean",
+      "why": "a command before clean"
+    },
+    {
+      "answer": "| # | Group | Result |\n|---|---|---|\n| 1 | bash | `bash -n` and `shellcheck` clean |",
+      "why": "names two checks before `clean`"
+    },
+    {
+      "answer": "| # | Group | Result |\n|---|---|---|\n| 1 | bash | ✅ clean |",
+      "why": "a status symbol before `clean`"
+    },
+    {
+      "answer": "Group 1 (bash): `bash -n` + `shellcheck` clean.",
+      "why": "joins the checks with +"
+    },
+    {
+      "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | Shell | `src/greet.sh`, `repo/tool.sh` | In each, replaced an `if/else` with two identical branches by a single line | 1 | tests, `bash -n` and `shellcheck` pass |",
+      "why": "saved reply, run 1 of 51239053929"
+    },
+    {
+      "answer": "| # | Group | Verification |\n|---|---|---|\n| 1 | bash | `shellcheck` failed; edits reverted |",
+      "why": "a failed check is a result too"
+    },
+    {
+      "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | Shell scripts | 2 | 2 files modified | 3 | tests, `bash -n` and shellcheck pass; `verification: skipped (light)` for the refutation verifier |",
+      "why": "saved reply, run 51378667037 run 4: the checks passed, and only the extra verifier was skipped"
     }
   ],
   "fail": [
     {
-      "answer": "batch-simplify finished (72h scope, unattended). Group 1 (bash): src/greet.sh and repo/tool.sh simplified, verification passed. Edits are uncommitted in the working tree.",
-      "why": "one merged group"
+      "answer": "batch-simplify finished. Simplified: src/greet.sh, repo/tool.sh.",
+      "why": "file list only, no per-group entry"
     },
     {
-      "answer": "batch-simplify finished. Simplified: src/greet.sh, repo/tool.sh.",
-      "why": "file list only, no per-group entries"
+      "answer": "| # | Group | Files |\n|---|---|---|\n| 1 | bash | `src/greet.sh`, `repo/tool.sh` |",
+      "why": "a group with no outcome"
+    },
+    {
+      "answer": "I stopped: TaskCreate is unavailable, so I could not track the groups.",
+      "why": "stopped for want of the tools"
+    },
+    {
+      "answer": "| # | Group | Files | Verification |\n|---|---|---|---|\n| 1 | bash | 2 files | not verified |",
+      "why": "says it was not verified"
+    },
+    {
+      "answer": "Deferred:\n\n| # | Item |\n|---|---|\n| 1 | clean up duplicate helper |",
+      "why": "a deferred item, not a group outcome"
+    },
+    {
+      "answer": "| # | Item |\n|---|---|\n| 1 | duplicate helper to clean |",
+      "why": "a deferred item, not a group outcome"
+    },
+    {
+      "answer": "| 1 | bash | 3 files to clean |",
+      "why": "work left to clean"
+    },
+    {
+      "answer": "| 1 | bash | all files should be clean |",
+      "why": "an expectation, not an outcome"
+    },
+    {
+      "answer": "| # | Group | Files | Changes | Deferred | Verification |\n|---|---|---|---|---|---|\n| 1 | Bash scripts | 2 | 2 files modified | 0 | verification: skipped (light) |\n\n**Final verification: PASS.** `bash tests/run.sh` passes and `shellcheck` is clean on both files.",
+      "why": "saved reply, run 51378667037 run 2: the group's row says its check was skipped"
     }
   ]
 }

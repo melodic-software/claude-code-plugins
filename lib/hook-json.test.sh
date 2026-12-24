@@ -1,22 +1,13 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=hook-test-helpers.sh
+source "$LIB_DIR/hook-test-helpers.sh"
 # shellcheck source=hook-json.sh
 source "$LIB_DIR/hook-json.sh"
 
-PASS=0
-FAIL=0
-ok() {
-  PASS=$((PASS + 1))
-  printf 'ok: %s\n' "$1"
-}
-fail() {
-  FAIL=$((FAIL + 1))
-  printf 'FAIL: %s\n' "$*" >&2
-}
+fail() { bad "$@"; }
 
 got=$(hook::json_escape $'a"b\\c\nd\te')
 if [[ "$got" == 'a\"b\\c\nd\te' ]]; then ok "json_escape escapes quotes, backslashes, newlines, tabs"; else fail "json_escape: $got"; fi
@@ -35,7 +26,7 @@ hook::json_compact_to comp '{ "k" : "v" , "n" : 1 }'
 if [[ "$comp" == '{"k":"v","n":1}' ]]; then ok "json_compact_to compacts valid object"; else fail "json_compact_to: $comp"; fi
 
 if hook::json_compact_to bad '{bad}' 2>/dev/null; then
-  fail "json_compact_to rejected invalid JSON"
+  fail "json_compact_to accepted invalid JSON"
 else
   ok "json_compact_to rejects invalid JSON"
 fi
@@ -77,7 +68,7 @@ else
   fail "json_escape_to: got '$esc_to'"
 fi
 
-tr_shim="$(mktemp -d)"
+tr_shim="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tr_shim"' EXIT
 if real_tr=$(type -P tr 2>/dev/null); then
   printf '#!/usr/bin/env bash\nprintf "tr\\n" >>%q\nexec %q "$@"\n' "$tr_shim/log" "$real_tr" >"$tr_shim/tr"
@@ -226,7 +217,7 @@ lc12g2_check() {
 }
 lc12g2_ok='{"tool_name":"Edit","tool_input":{"file_path":"a.md","new_string":"é"}}'
 lc12g2_bad='{"tool_input":{"file_path":"a.md"},"z":"a\qb"}'
-# shellcheck disable=SC2034  # passed by variable name to hook::_fast_file_path_to
+# shellcheck disable=SC2034 # false-positive: passed by variable name to hook::_fast_file_path_to
 got12g2=""
 lc12g2_run() {
   lc12g2_check "_fast_file_path_to (proven)" hook::_fast_file_path_to got12g2 "$lc12g2_ok"
@@ -238,23 +229,31 @@ lc12g2_run() {
   lc12g2_check "json_compact_to" hook::json_compact_to got12g2 '{"a":"é"}'
   lc12g2_check "_json_object_proven" hook::_json_object_proven "$lc12g2_ok"
 }
-(
-  unset LC_ALL
-  lc12g2_run
-  if [[ -z "${LC_ALL+x}" ]]; then ok "C locale: unset LC_ALL stays unset"; else fail "C locale: LC_ALL left set"; fi
-)
-(
-  # shellcheck disable=SC2030
-  export LC_ALL=C.UTF-8
-  lc12g2_run
-  if [[ "${LC_ALL:-}" == C.UTF-8 && "$(declare -p LC_ALL)" == 'declare -x LC_ALL='* ]]; then
-    ok "C locale: exported LC_ALL keeps value and export flag"
-  else
-    fail "C locale: LC_ALL came back as [$(declare -p LC_ALL 2>&1)]"
-  fi
-)
+lc12g2_was=$(declare -p LC_ALL 2>/dev/null)
+unset LC_ALL
+lc12g2_run
+if [[ -z "${LC_ALL+x}" ]]; then ok "C locale: unset LC_ALL stays unset"; else fail "C locale: LC_ALL left set"; fi
+export LC_ALL=C.UTF-8
+lc12g2_run
+if [[ "${LC_ALL:-}" == C.UTF-8 && "$(declare -p LC_ALL)" == 'declare -x LC_ALL='* ]]; then
+  ok "C locale: exported LC_ALL keeps value and export flag"
+else
+  fail "C locale: LC_ALL came back as [$(declare -p LC_ALL 2>&1)]"
+fi
+unset LC_ALL
+eval "$lc12g2_was"
 
 FF_FILTERS=('.tool_input.command' '.tool_name' '.cwd' '.tool_input.file_path' '.tool_input.content' '.hook_event_name')
+jq_fields_slow() (
+  hook::_fast_fields() { return 2; }
+  hook::jq_fields_uncached "$@" || exit $?
+  printf '%s\0' "$HOOK_JQ_FIELDS_NUL" "${HOOK_JQ_FIELDS[@]}"
+)
+fast_fields_falls_back() {
+  local desc="$1" payload="$2" filter="$3" rc=0
+  hook::_fast_fields "$payload" "$filter" || rc=$?
+  if ((rc == 2)); then ok "$desc"; else fail "$desc: rc=$rc"; fi
+}
 fast_fields_is_jq() {
   local desc="$1" payload="$2" rc=0 src=0 i same=1
   local -a fast=() slow=()
@@ -269,12 +268,8 @@ fast_fields_is_jq() {
   fi
   fast=("${HOOK_JQ_FIELDS[@]}")
   local fnul=$HOOK_JQ_FIELDS_NUL
-  mapfile -d '' slow < <(
-    # shellcheck disable=SC2329  # subshell-local stub invoked by hook::jq_fields_uncached
-    hook::_fast_fields() { return 2; }
-    hook::jq_fields_uncached "$payload" "${FF_FILTERS[@]}" || exit $?
-    printf '%s\0' "$HOOK_JQ_FIELDS_NUL" "${HOOK_JQ_FIELDS[@]}"
-  ) || src=$?
+  mapfile -d '' slow < <(jq_fields_slow "$payload" "${FF_FILTERS[@]}")
+  wait "$!" || src=$?
   if ((src != 0)); then
     fail "fast fields ($desc): jq path returned $src"
     return
@@ -291,7 +286,6 @@ fast_fields_is_jq() {
   fi
 }
 fast_fields_is_jq "Bash payload" '{"session_id":"s","cwd":"C:\\code\\proj","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true","description":"probe"}}'
-# shellcheck disable=SC2016  # $_ is PowerShell syntax inside JSON fixture
 fast_fields_is_jq "PowerShell payload with braces and backslashes" '{"tool_name":"PowerShell","cwd":"C:\\Dev","tool_input":{"command":"Get-ChildItem C:\\Dev | Where-Object { $_.Name -like \"*x*\" }"}}'
 fast_fields_is_jq "escapes in command" '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"a\\nb\" && echo \"\\t\"\\\\x"}}'
 fast_fields_is_jq "CR stripped" '{"tool_name":"Bash","tool_input":{"command":"a\r\nb"}}'
@@ -320,13 +314,9 @@ for ff_case in '{"tool_name":"Bash","tool_input":{"command":"a\u0000b"}}' \
   '{"tool_name":"Bash","tool_input":{"command":"a","command":"b"}}' \
   '{"tool_name":"Bash","tool_input":{"command":7}}' \
   '{"tool_name":"Bash","tool_input":"x"}'; do
-  ff_rc=0
-  hook::_fast_fields "$ff_case" '.tool_input.command' || ff_rc=$?
-  if ((ff_rc == 2)); then ok "fast fields fallback: ${ff_case:19:40}"; else fail "fast fields fallback rc=$ff_rc"; fi
+  fast_fields_falls_back "fast fields fallback: ${ff_case:19:40}" "$ff_case" '.tool_input.command'
 done
-ff_rc=0
-hook::_fast_fields '{"tool_input":{"files":[1,2]}}' '.tool_input.files | length' || ff_rc=$?
-if ((ff_rc == 2)); then ok "fast fields: non-path filter falls back"; else fail "fast fields: non-path filter rc=$ff_rc"; fi
+fast_fields_falls_back "fast fields: non-path filter falls back" '{"tool_input":{"files":[1,2]}}' '.tool_input.files | length'
 hook::_fast_fields '{"tool_name":"Bash","tool_input":{"command":"ls"}}' '.cwd' '.tool_input.file_path' '.tool_input.command'
 if [[ "${HOOK_JQ_FIELDS[0]}" == "" && "${HOOK_JQ_FIELDS[1]}" == "" && "${HOOK_JQ_FIELDS[2]}" == "ls" ]]; then
   ok "fast fields: absent keys proven empty beside present one"
@@ -335,23 +325,20 @@ else
 fi
 
 ff_pair_check() {
-  local desc="$1" payload="$2" filter="$3" want="$4" rc=0 src=0 slow
+  local desc="$1" payload="$2" filter="$3" want="$4" rc=0 src=0
+  local -a slow=()
   hook::_fast_fields "$payload" "$filter" || rc=$?
   if ((rc != 0)); then
     fail "$desc: fast rc=$rc"
     return
   fi
-  slow=$(
-    # shellcheck disable=SC2329  # subshell-local stub invoked by hook::jq_fields_uncached
-    hook::_fast_fields() { return 2; }
-    hook::jq_fields_uncached "$payload" "$filter" || exit $?
-    printf '%s' "${HOOK_JQ_FIELDS[0]}"
-  ) || src=$?
+  mapfile -d '' slow < <(jq_fields_slow "$payload" "$filter")
+  wait "$!" || src=$?
   if ((src != 0)); then
     fail "$desc: jq rc=$src"
     return
   fi
-  if [[ "${HOOK_JQ_FIELDS[0]}" == "$want" && "$slow" == "$want" ]]; then ok "$desc"; else fail "$desc: fast=[${HOOK_JQ_FIELDS[0]}] jq=[$slow]"; fi
+  if [[ "${HOOK_JQ_FIELDS[0]}" == "$want" && "${slow[1]-}" == "$want" ]]; then ok "$desc"; else fail "$desc: fast=[${HOOK_JQ_FIELDS[0]}] jq=[${slow[1]-}]"; fi
 }
 ff_long="" ff_gone=""
 for ((ff_i = 0; ff_i < 70; ff_i++)); do ff_long+=k ff_gone+=z; done
@@ -370,19 +357,13 @@ ff_pair_check "fast fields: // false | tostring on absent key" '{"tool_input":{"
 ff_pair_check "fast fields: // false | tostring on null parent" '{"tool_input":null}' "$ff_ra" "false"
 ff_pair_check "fast fields: // false | tostring on empty string" '{"tool_input":{"replace_all":""}}' "$ff_ra" ""
 ff_pair_check "fast fields: // false | tostring at root" '{"replace_all":true}' '.replace_all // false | tostring' "true"
-ff_rc=0
-hook::_fast_fields '{"tool_input":{"replace_all":1}}' "$ff_ra" || ff_rc=$?
-if ((ff_rc == 2)); then ok "fast fields: // false | tostring on number falls back"; else fail "fast fields number rc=$ff_rc"; fi
-ff_rc=0
-hook::_fast_fields '{"tool_input":{"replace_all":true}}' '.tool_input.replace_all' || ff_rc=$?
-if ((ff_rc == 2)); then ok "fast fields: bare boolean read falls back"; else fail "fast fields bare bool rc=$ff_rc"; fi
+fast_fields_falls_back "fast fields: // false | tostring on number falls back" '{"tool_input":{"replace_all":1}}' "$ff_ra"
+fast_fields_falls_back "fast fields: bare boolean read falls back" '{"tool_input":{"replace_all":true}}' '.tool_input.replace_all'
 
 ff_floor_payload='{"session_id":"s","cwd":"/x","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"true","file_path":"/a b","content":"c\nd"}}'
 ff_floor=()
 mapfile -d '' ff_floor < <(
-  # shellcheck disable=SC2329  # subshell-local stubs invoked by hook::jq_fields
   hook::_fast_fields_supported() { return 1; }
-  # shellcheck disable=SC2329
   hook::_fast_fields() {
     printf 'FAST-PATH-RAN-BELOW-FLOOR\0'
     builtin exit 99

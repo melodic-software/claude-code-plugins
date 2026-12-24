@@ -21,9 +21,7 @@ const { continuationPromptPath, createWatchState, markPhaseComplete, writeWatchS
 const SLUG = "talk-qyPCVqFUyDo";
 const PHASES = ["acquire", "transcript", "watching", "vision", "harvest", "research", "synthesis"];
 
-/** @type {string} */
 let workRoot;
-/** @type {string[]} */
 let tempDirs;
 const savedEnv = process.env.VIDEO_DIGEST_WORK_ROOT;
 
@@ -41,10 +39,6 @@ afterEach(async () => {
   for (const dir of [workRoot, ...tempDirs]) await rm(dir, { recursive: true, force: true });
 });
 
-/**
- * @param {{ completed: string[], status?: string, tempPresent: boolean }} opts
- * @returns {Promise<string>} slice dir
- */
 async function seedSlice({ completed, status = "watching", tempPresent }) {
   const sliceDir = resolveWorkSliceDir(workRoot, SLUG);
   let state = createWatchState({
@@ -126,7 +120,6 @@ describe("runResumeCli temp-session check", () => {
 });
 
 describe("runResumeCli on ranged slices", () => {
-  /** @param {string} slug @param {{ fromSec: number, toSec: number|null }} timeRange */
   async function seedRangedSlice(slug, timeRange) {
     const state = createWatchState({
       videoId: "qyPCVqFUyDo",

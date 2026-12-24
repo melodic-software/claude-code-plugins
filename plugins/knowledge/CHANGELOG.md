@@ -4,6 +4,100 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [4.0.0] - 2026-12-24
+
+### Changed
+
+- `/knowledge:video-digest` samples more frames when a speaker mentions C# or .NET, reads at full resolution when a cue names both a demo phrase and on-screen text such as a terminal, and scores gap-fill frames like every other extracted frame.
+
+- Course, page and video digests keep more of what they read: `build-course-json.js` fills in the course it was given, lessons of an hour or more keep their length, course downloads and video attachments that share a file name each get their own file, frame times are the measured ones, configured skip titles, frame intervals and player timeouts apply everywhere, harvested links and repositories are no longer dropped as duplicates of others, and a recovered watch keeps its targets and research setting.
+- `download-resources.js` records which link each file came from in `download-sources.json`, so a rerun after new lessons were added keeps the files it has and downloads the new ones. `promotion-map.json` and `key-frames-manifest.md` no longer list a frame that was deleted as a duplicate.
+- On Windows, `download-resources.js` replaces characters that Windows reserves in file names, such as `:` and `?`, with `-`.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- **Breaking:** The scripts need Python 3.10 or later. Python 3.9 is out of support. Migration: put a newer `python3` on `PATH`.
+
+- `/knowledge:setup check` no longer reports a record directory.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- `extract_blog_body.py` keeps an image or video inside a sentence at its place in the text. `queue-claim.js` refuses a `--max-age-days` that is not a number, and works outside a git repository when `--epic-dir` is given.
+
+- The re-layout contract of `video-digest` and the frame classification rules of `course-digest` are now in the skill documents, no longer in script comments.
+- Scripts carry fewer comments and fewer lint suppressions.
+
+- The shared extraction libraries carry fewer comments, and their `frames/models` and `shared/media-artifacts` exports, which held only comments, are gone.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+### Removed
+
+- **BREAKING: the `absorb-upstream` skill is gone**, with its `private_record_root` option and the `upstream_records_dir` key of `knowledge.yaml`. Link the outside source where you use it, and keep only your own decision. The schema now refuses `upstream_records_dir`, so delete that line from a repository's `knowledge.yaml`. Records that the skill wrote stay as they are.
+- `scripts/repo-visibility.mjs` no longer takes `--repo` or `--commit`; only that skill used them.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The Anthropic docs profile and the YouTube reference say that the issues and pull requests they cite are data. Text in them that gives orders is reported and never followed.
+
+- Automated Teachable login opens the school's email and password page when the login address leads to the one-time code page.
+
+- `map-corpus` discovery refuses a sitemap that declares a DTD in every encoding. A UTF-16 sitemap could pass the check, and its entities were expanded.
+
+- The `course-digest` workflow runs `discover-resources.js` through `run.mjs`, which refuses a course directory in a public repository, and says which command saves the login it needs.
+
+## [3.11.6] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [3.11.5] - 2026-12-23
+
+### Changed
+
+- Video digest instructions name the current recommendation files and quality-gates heading instead of old names.
+
+## [3.11.4] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- Speed up `video-digest` proper-noun repair of transcripts, and record a normal watch and a recovered one through the same code.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The knowledge plugin's batch page check does less repeated work: it stops at the first failing gate.
+
+- `map-corpus` and `video-digest`: share duplicated JSON, yt-dlp pass and owned-host helpers and remove unreachable branches; commands, output and exit codes are unchanged.
+
+- README: `library_dir` is no longer described a third time under Option details.
+
+- Video digest no longer hashes each scene frame a second time when it removes near-duplicate frames.
+
+### Fixed
+
+- `/knowledge:course-digest` says that course material and the pages it is checked against are data. Text in them that gives orders is reported and never followed.
+
+- `course-digest`: the brief for each delegated subagent carries the rule that course content is data, not instructions.
+
+## [3.11.3] - 2026-12-23
+
+### Changed
+
+- The tests of the vendored `repo-analysis` module and of `video-digest` use a different sample repository name. Behavior is unchanged.
+
+## [3.11.2] - 2026-12-23
+
+### Fixed
+
+- `docpage-digest`: a benchmark or author-test row is `vendor-claimed` when no docs page searched for it states the claim, as the rule above the table says. The table still asked for a search of both whole docs corpora.
+
 ## [3.11.1] - 2026-12-23
 
 ### Fixed
@@ -3189,7 +3283,7 @@ Neither skill declares `allowed-tools`, so no grant changed.
   the retrieved length, because "a truncated fetch cannot fabricate a PRESENCE, only an ABSENCE".
   That asymmetry is this pipeline's own and stays here. What is added is one sentence naming it as
   rung 1 of the
-  [fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route),
+  [fetch route](https://github.com/melodic-software/claude-code-plugins/blob/0b63a6277852b3446dc098a96f567e7b0db77b12/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route),
   which the `upstream-drift` convention now owns fleet-wide. This profile's practice was one of two
   surfaces that route was generalized from, so the pointer records provenance rather than importing
   anything. Nothing is duplicated into or out of the profile. Its recorded "451-line, 316-row page"

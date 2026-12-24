@@ -1,6 +1,6 @@
 # Command results as evidence
 
-Detail behind the deviations-log evidence rule in [SKILL.md](../SKILL.md) and the evidence rule in
+Detail behind the deviations-log evidence rule in [non-interactive-divergence.md](non-interactive-divergence.md) and the evidence rule in
 the `phase-verifier` agent. It is guidance only. This plugin ships no logging hook.
 
 ## What counts

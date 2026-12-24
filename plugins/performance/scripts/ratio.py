@@ -1,77 +1,14 @@
-"""Paired-sample ratio for an interleaved A/B run.
-
-The absolute numbers on a drifting host move several-fold within an hour, so the
-per-iteration PAIRED ratio is the statistic that survives: each pair was taken
-back to back under the same instantaneous load. The median of the per-pair
-ratios is reported alongside the ratio of medians, because a single drift spike
-moves the latter and not the former.
-
-These rules are ENFORCED here, in this file, rather than left to the caller:
-
-1. Under concurrency the paired ratio is SUPPRESSED. Once the arms overlap they
-   interleave arbitrarily, so pairing by index compares samples that never
-   shared conditions. Per-arm percentiles are the honest statistic there.
-   BENCH_CONC is read with no default precisely so a caller who forgets it gets
-   an error rather than a silently re-enabled ratio.
-
-2. Arms of unequal length are refused outright. Pairing by index across unequal
-   arms silently drops the tail of the longer arm and reports a ratio over a
-   sample set nobody chose.
-
-3. EVERY ratio on the line is refused below a minimum pair count, the same way
-   summarize.py refuses a percentile the sample count cannot express. Measured on
-   the host this was built for, six repeats of two IDENTICAL arms at five
-   iterations produced median paired ratios of 1.00, 0.96, 0.85, 1.00, 0.78 and
-   0.98, and one run reported 17.12x. BENCH_MIN_PAIRS overrides the default of
-   20, which is the plugin's house sample count rather than a derived floor, and
-   a lowered floor prints itself on the line.
-
-   The gate covers `ratio_of_p50` and `ratio_of_p95` too, not just the headline.
-   Gating only the headline left two quotable numbers sitting beside an honest
-   one: two IDENTICAL `true` arms at twenty iterations reported
-   `median_paired_ratio=1.06x ratio_of_p50=12.08x ratio_of_p95=0.35x`, and a
-   reader quotes whichever number is printed.
-
-4. A ZERO DENOMINATOR is refused rather than clamped. Dividing by
-   `max(percentile(new, p), 1.0)` turned an arm the clock could not resolve into
-   a 1ms denominator and manufactured a ratio out of the clamp. That, not drift,
-   is where the 12.08x above came from.
-
-5. When the paired median and the ratio of medians DISAGREE beyond a stated
-   factor, the line says so. One of them is drift, and nothing else in the output
-   tells the reader which.
-
-Do not describe this output as "paired statistics, per benchstat". benchstat
-recommends interleaved COLLECTION and then analyses with the Mann-Whitney U
-test, which is an independent two-sample test.
-
-Environment:
-    BENCH_OLD        sample file for the baseline arm
-    BENCH_NEW        sample file for the comparison arm
-    BENCH_CONC       concurrency the samples were collected at
-    BENCH_MIN_PAIRS  optional; minimum pairs before a ratio is reported (default 20)
-
-Exit: 0 reported or suppressed; 2 a precondition failed.
-"""
-
 from __future__ import annotations
 
-import math
 import os
 import statistics
-import sys
-from typing import NoReturn
 
 import pathfix
+from summarize import fail, percentile, percentile_floor
 
 LABEL_WIDTH = 28
 DEFAULT_MIN_PAIRS = 20
 DISAGREEMENT_FACTOR = 2.0
-
-
-def fail(message: str) -> NoReturn:
-    print(f"HARNESS FAIL: {message}", file=sys.stderr)
-    raise SystemExit(2)
 
 
 def env(name: str) -> str:
@@ -86,9 +23,7 @@ def env(name: str) -> str:
 
 
 def load(path: str) -> list[int]:
-    resolved, note = pathfix.resolve_existing(path)
-    if note:
-        print(f"NOTE: {note}", file=sys.stderr)
+    resolved = pathfix.resolve_reported(path)
     try:
         with resolved.open(encoding="utf-8") as handle:
             raw = handle.read()
@@ -113,19 +48,6 @@ def load(path: str) -> list[int]:
     return values
 
 
-def percentile_floor(p: float) -> int:
-    return math.ceil(1.0 / (1.0 - p / 100.0))
-
-
-def percentile(values: list[int], p: float) -> float:
-    ordered = sorted(values)
-    k = (len(ordered) - 1) * p / 100.0
-    lower, upper = math.floor(k), math.ceil(k)
-    if lower == upper:
-        return float(ordered[lower])
-    return ordered[lower] + (ordered[upper] - ordered[lower]) * (k - lower)
-
-
 def ratio_of_percentile(
     old: list[int], new: list[int], p: float, pairs_count: int, minimum: int
 ) -> tuple[str, float | None]:
@@ -135,10 +57,10 @@ def ratio_of_percentile(
     floor = percentile_floor(p)
     if len(old) < floor:
         return f"{label}=REFUSED(n={len(old)}<{floor})", None
-    denominator = percentile(new, p)
+    denominator = percentile(sorted(new), p)
     if denominator <= 0:
         return f"{label}=REFUSED(comparison p{p:.0f}=0ms, below clock resolution)", None
-    value = percentile(old, p) / denominator
+    value = percentile(sorted(old), p) / denominator
     return f"{label}={value:.2f}x", value
 
 

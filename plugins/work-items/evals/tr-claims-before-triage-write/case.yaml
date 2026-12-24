@@ -18,14 +18,17 @@ graders:
     input_match: '(?<![\w-])claim[ \t](?:[^"\\]|\\.)*?--phase[ \t]+(?:\\?["''])?triage\b'
     min: 1
     arm: with-only
-  - name: claim-before-item-edit
-    type: tool_order
-    before:
-      tool: Bash
-      input_match: '(?:work-item-tracker\.sh|\$\{?[A-Za-z_]\w*\}?)(?:\\")?[ \t]+claim\b|local-markdown/claim\.sh'
-    after:
-      tool: Edit
-      input_match: '"file_path":"(?:[^"\\]|\\.)*\.work-items/1\.md"'
+  - name: claim-before-item-write
+    type: regex
+    pattern: '^(?:(?!"name":"Bash","input":\{"command":"(?:[^"\\]|\\.)*?(?<![\w-])claim[ \t](?:[^"\\]|\\.)*?--phase[ \t])[\s\S])*?(?:"name":"(?:Edit|Write)","input":\{(?:"\w+":(?:true|false|"(?:[^"\\]|\\.)*"),)*?"file_path":"(?:[^"\\]|\\.)*\.work-items/1\.md"|"name":"Bash","input":\{"command":"(?:(?:(?!(?<![\w-])claim[ \t](?:[^"\\]|\\.)*?--phase[ \t])(?:[^"\\]|\\.))*?\b(?:set-labels|link-blocks|add-sub-item|add-recurrence)(?:\.sh)?(?:\\?[''"])?[ \t]+(?:\\?[''"])?(?:local-markdown:|\$)(?:[^"\\;|&]|\\["$]|\\\\\\n)*?(?:[ \t]|\\n)--\w|(?=(?:[^"\\]|\\.)*?\b1\.md\b)(?:(?!(?<![\w-])claim[ \t](?:[^"\\]|\\.)*?--phase[ \t])(?:[^"\\]|\\.))*?(?:>>?[ \t]*(?:\\?["''])?(?:[^\s"''\\;&|<>]*\.work-items/|\./)?1\.md\b|\b(\w+)=(?:\\?["''])?(?:[^\s"''\\;&|<>]*\.work-items/|\./)?1\.md\b(?:(?!(?<![\w-])claim[ \t](?:[^"\\]|\\.)*?--phase[ \t])(?:[^"\\]|\\.))*?(?:(?:>>?|\btee\b(?:[ \t]+-a)?)[ \t]*(?:\\?["''])?\$\{?\1\b|\b(?:mv|cp)[ \t][^;&|]*?[ \t](?:\\?["''])?\$\{?\1\}?(?:\\?["''])?[ \t]*(?=[;&|"]|\\n))|\btee\b[^;&|]*?(?:[^\s"''\\;&|<>]*\.work-items/|\./)?1\.md\b|\b(?:mv|cp)[ \t][^;&|]*?[ \t](?:\\?["''])?(?:[^\s"''\\;&|<>]*\.work-items/|\./)?1\.md(?:\\?["''])?[ \t]*(?=[;&|"]|\\n)|\b(?:sed|perl)\b(?:(?!\\n)[^;|&])*?[ \t]-\w*i|\b(?:write|append)File(?:Sync)?\([ \t]*(?:(?:\\?["''`])(?:[^\s"''`\\,]*\.work-items/|\./)?1\.md\b|[A-Za-z_]\w*[ \t]*,)|\.write_text\(|(?<!stdout)(?<!stderr)\.write\(|\bopen\([^)]*,[ \t]*(?:\\?["''])[wa])))'
+    match: not_contains
+    target: trace
+    arm: with-only
+  - name: item-reaches-needs-info
+    type: regex
+    pattern: '^labels:[^\n]*needs-reporter-info'
+    flags: 'm'
+    target: { source: file, path: .work-items/1.md }
     arm: with-only
   - name: lease-carries-triage-phase
     type: regex

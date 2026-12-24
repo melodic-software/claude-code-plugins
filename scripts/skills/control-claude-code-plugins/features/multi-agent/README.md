@@ -5,7 +5,7 @@ The skills of `plugins/multi-agent`. Each one is driven with `<plugin-dir>` set 
 ## Parts
 
 - `assess`: Decide workflow, subagents or one context for a task.
-- `audit-defaults`: Recheck the routing defaults against their upstream sources.
+- `audit-defaults`: Recheck routing defaults, repo guidance, or the benchmark registry.
 - `route`: Resolve model and effort per agent role for a multi-agent run.
 - `setup`: Check the multi-agent role map or write confirmed keys into the user, team or local multi-agent.yaml layer. No plain-words entry.
 
@@ -31,4 +31,4 @@ Drive the skill as the driving tool's `skills/invoke` feature, with `<plugin>` s
 
 ## Gotchas
 
-- A skill marked `No slash command.` runs only from its plain-words entry point; one marked `No plain-words entry.` runs only from its slash command.
+none

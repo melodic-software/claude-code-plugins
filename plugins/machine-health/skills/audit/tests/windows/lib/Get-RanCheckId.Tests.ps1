@@ -12,7 +12,8 @@ BeforeAll {
 
 Describe 'Get-RanCheckId' -Tag 'lib' {
     It 'lists a dispatched check that ran and leaves out one that failed' {
-        $ids = Get-RanCheckId -CheckResults @((Get-ResultFixture 'disk-space'), (Get-ResultFixture 'services' -Ran $false)) `
+        $ids = Get-RanCheckId `
+            -CheckResults @((Get-ResultFixture 'disk-space'), (Get-ResultFixture 'services' -Ran $false)) `
             -DispatchedIds @('disk-space', 'services')
 
         @($ids) | Should -Be @('disk-space')
@@ -26,14 +27,17 @@ Describe 'Get-RanCheckId' -Tag 'lib' {
     }
 
     It 'leaves out a result whose id is neither dispatched nor imported' {
-        $ids = Get-RanCheckId -CheckResults @((Get-ResultFixture 'elevated-pass'), (Get-ResultFixture 'state-location'), (Get-ResultFixture 'drivers')) `
+        $ids = Get-RanCheckId `
+            -CheckResults @((Get-ResultFixture 'elevated-pass'), (Get-ResultFixture 'state-location'),
+            (Get-ResultFixture 'drivers')) `
             -DispatchedIds @('drivers') -ImportedIds @()
 
         @($ids) | Should -Be @('drivers')
     }
 
     It 'lists an id once when two results carry it' {
-        $ids = Get-RanCheckId -CheckResults @((Get-ResultFixture 'drivers'), (Get-ResultFixture 'drivers')) -DispatchedIds @('drivers')
+        $ids = Get-RanCheckId -CheckResults @((Get-ResultFixture 'drivers'), (Get-ResultFixture 'drivers')) `
+            -DispatchedIds @('drivers')
 
         @($ids) | Should -Be @('drivers')
     }

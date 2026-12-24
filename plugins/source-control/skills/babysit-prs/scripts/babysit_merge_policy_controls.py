@@ -1,5 +1,3 @@
-"""Kill switch, rung cap, and acting identity controls for merge policy."""
-
 from __future__ import annotations
 
 import json
@@ -31,10 +29,6 @@ def _variable(owner: str, name: str, variable: str) -> tuple[int | None, str | N
 
 
 def read_kill_switch(repo: str) -> KillSwitch:
-    """Proceed only when the variables surface reads, the organization's
-    `AUTOMATION_LANES_ENABLED` and the repository's `AUTOMATION_LANES_REPO_ENABLED`
-    are each exactly `true`, and no repository-level `AUTOMATION_LANES_ENABLED`
-    shadows the organization's."""
     owner, name = _gh._split_repo(repo)
     if not _variables_readable(owner, name):
         return KillSwitch(False, "variables-unreadable")
@@ -66,11 +60,6 @@ LANE_KILL_SWITCH_PROCEED = "proceed"
 def kill_switch(
     repo: str, *, authority: str, lane_value: str | None = None
 ) -> KillSwitch:
-    """The kill switch for `authority`. The pr-merge lane's token cannot read
-    Actions variables, so its workflow checks the switch and passes the result
-    as `lane_value`: only the exact `proceed` proceeds, and a missing or empty
-    value refuses. Local babysit reads the variables (`read_kill_switch`) and
-    ignores `lane_value`."""
     if authority != _models.PR_MERGE:
         return read_kill_switch(repo)
     if not lane_value:
@@ -87,9 +76,6 @@ class RungCap:
 
 
 def read_rung_cap(repo: str) -> RungCap:
-    """The human-set `CLAUDE_LANES_MERGE_RUNG_CAP`, read only. A 404 after a
-    readable variables listing is no cap (None); any other failure or value is
-    off."""
     owner, name = _gh._split_repo(repo)
     if not _variables_readable(owner, name):
         return RungCap("off", "variables-unreadable")
@@ -103,11 +89,6 @@ def read_rung_cap(repo: str) -> RungCap:
 
 
 def rung_cap(repo: str, *, authority: str, lane_value: str | None = None) -> RungCap:
-    """The rung cap for `authority`. The pr-merge lane's token cannot read
-    Actions variables, so its workflow passes `vars.CLAUDE_LANES_MERGE_RUNG_CAP`
-    as `lane_value`: empty (the variable unset) is no cap, a rung name is the
-    cap, and a missing or any other value is off. Local babysit reads the
-    variable (`read_rung_cap`) and ignores `lane_value`."""
     if authority != _models.PR_MERGE:
         return read_rung_cap(repo)
     if lane_value is None:
@@ -131,9 +112,6 @@ def resolve_identity(
     acting_login: str | None,
     self_logins: Collection[str] = frozenset(),
 ) -> Identity:
-    """The agent identity when the token acts as exactly the configured
-    `merge.agent-identity`, a dedicated App's `[bot]` login that is no
-    self-login; otherwise the refusal."""
     login = (configured or "").strip()
     if not login:
         return Identity(None, "agent-identity-unconfigured")
@@ -162,15 +140,6 @@ def read_acting_login() -> str:
 
 
 def credential_refusal(identity: str) -> str | None:
-    """Why the session's gh credentials refuse the unattended path, or None.
-
-    `gh auth status --json hosts` must list, on every host, only the agent
-    identity: any other account listed (active or not) refuses, and so does
-    an entry with no login that is not the active one. The active github.com
-    entry must be the identity; when gh names no login for it (an App
-    installation token), `resolve_identity`'s acting-login read decides. A
-    session that holds only the identity cannot act as a human anywhere, a
-    thread resolution included."""
     try:
         proc = _gh.gh_capture(["auth", "status", "--json", "hosts"])
         hosts = json.loads(proc.stdout) if proc.returncode == 0 else None

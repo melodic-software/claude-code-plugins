@@ -1,5 +1,3 @@
-"""The timing rules an edit plan must keep. Each function returns one sentence per broken rule."""
-
 import itertools
 from collections.abc import Iterable, Sequence
 from typing import Any
@@ -9,12 +7,21 @@ from edl_segments import Segment, Window
 
 
 def source_rules(segments: list[Segment], forbidden: list[Window]) -> list[str]:
-    """No segment shows source inside a navigation or loading window."""
     return [
         f"{sg['kind']}/{sg['step']} shows source inside a navigation or loading window"
         for sg in segments
         for a0, a1 in forbidden
         if sg["src1"] > sg["src0"] and sg["src0"] < a1 - 1e-6 and sg["src1"] > a0 + 1e-6
+    ]
+
+
+def camera_moves(
+    cam: Sequence[dict[str, Any]],
+) -> list[tuple[float, float, list[float], list[float]]]:
+    return [
+        (p["t"], q["t"], p["rect"], q["rect"])
+        for p, q in itertools.pairwise(cam)
+        if p["rect"] != q["rect"]
     ]
 
 
@@ -25,14 +32,9 @@ def camera_rules(
     cfg: dict[str, Any],
     width: int,
 ) -> list[str]:
-    """Camera moves keep the motion limits, rest between each other, and stay clear of every page change."""
     motion, fps = cfg["motion"], cfg["output"]["fps"]
     still, cam_clear = motion["min_still_between_moves"], cfg["pacing"]["cam_clear"]
-    moves = [
-        (p["t"], q["t"], p["rect"], q["rect"])
-        for p, q in itertools.pairwise(cam)
-        if p["rect"] != q["rect"]
-    ]
+    moves = camera_moves(cam)
     errs = [
         f"camera move {m0:.2f}-{m1:.2f}s is faster than the motion limits allow"
         for m0, m1, r0, r1 in moves

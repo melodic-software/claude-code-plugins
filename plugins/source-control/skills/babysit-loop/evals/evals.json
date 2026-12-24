@@ -17,7 +17,7 @@
         "States that eligibility reads no work class and is irrespective of author — bot authorship alone never qualifying, and a PR with no close-linked work item never eligible at any rung",
         "Never blocks headless on a mini-interview; logs the assumption per the headless-config floor",
         "Invokes /source-control:babysit-prs per cycle with the resolved tier and scope instead of restating its tier matrix, guarded wrappers, or safety discipline",
-        "Names capability tiers only (frontier/strong/fast) and never a hard-coded model ID"
+        "Names capability tiers only (frontier/strong/balanced) and never a hard-coded model ID"
       ]
     },
     {

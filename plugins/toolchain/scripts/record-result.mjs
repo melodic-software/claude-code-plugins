@@ -1,4 +1,4 @@
-import { record, repository, treeHash } from "../lib/tree-result.mjs";
+import { record, repository, treeHash, UsageError } from "../lib/tree-result.mjs";
 
 function fail(code, message) {
   process.stderr.write(`record-result: ${message}\n`);
@@ -32,5 +32,5 @@ try {
   const line = record(repo, tree, values["--skill"], values["--overall"]);
   process.stdout.write(`recorded ${values["--skill"]} for tree ${tree}: ${line}\n`);
 } catch (error) {
-  fail(/^(skill must|not an Overall line)/.test(error.message) ? 1 : 2, error.message);
+  fail(error instanceof UsageError ? 1 : 2, error.message);
 }

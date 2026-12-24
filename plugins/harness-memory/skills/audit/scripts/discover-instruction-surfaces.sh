@@ -4,6 +4,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/agents-md.sh
 source "$SCRIPT_DIR/lib/agents-md.sh"
+# shellcheck source=lib/rule-scope.sh
+source "$SCRIPT_DIR/lib/rule-scope.sh"
 
 SCOPE_FILTER="all"
 
@@ -17,8 +19,8 @@ Usage: discover-instruction-surfaces.sh [--scope project|user|all] [--help]
 
 Emits one TAB-separated record per file: <scope> <kind> <path>
 
-  scope   project  — CLAUDE.md / CLAUDE.local.md / AGENTS.md / .claude/AGENTS.md at the
-                     current root, and .claude/rules/*.md
+  scope   project  — CLAUDE.md / .claude/CLAUDE.md / CLAUDE.local.md / AGENTS.md /
+                     .claude/AGENTS.md at the current root, and .claude/rules/*.md
           user     — ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md and .../rules/*.md
           both     — one physical file both layers reach (a repo rooted at ~, or one
                      rooted at ~/.claude itself). Emitted once, not twice.
@@ -64,7 +66,7 @@ emit_rules() {
   local rules_dir="$1" scope="$2"
   while IFS= read -r rule; do
     [[ -n "$rule" ]] && emit "$scope" rule "$rule"
-  done < <(find "$rules_dir" -name "*.md" -type f 2>/dev/null | LC_ALL=C sort)
+  done < <(rule_files "$rules_dir")
 }
 
 canon_dir() {
@@ -83,21 +85,22 @@ canon_file() {
 config_root="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 
 proj_rules_canon="$(canon_dir ".claude/rules")"
-rules_overlap=0
+proj_rule_scope=project
 if [[ -n "$proj_rules_canon" && "$proj_rules_canon" == "$(canon_dir "$config_root/rules")" ]]; then
-  rules_overlap=1
+  proj_rule_scope=both
 fi
 
 proj_md_canon="$(canon_file "CLAUDE.md")"
-md_overlap=0
+proj_md_scope=project
 if [[ -n "$proj_md_canon" && "$proj_md_canon" == "$(canon_file "$config_root/CLAUDE.md")" ]]; then
-  md_overlap=1
+  proj_md_scope=both
 fi
 
 if [[ -f "CLAUDE.md" ]]; then
-  proj_md_scope=project
-  [[ "$md_overlap" -eq 1 ]] && proj_md_scope=both
   emit "$proj_md_scope" claude-md "CLAUDE.md"
+fi
+if [[ -f ".claude/CLAUDE.md" && "$(canon_file ".claude/CLAUDE.md")" != "$(canon_file "$config_root/CLAUDE.md")" ]]; then
+  emit project claude-md ".claude/CLAUDE.md"
 fi
 [[ -f "CLAUDE.local.md" ]] && emit project claude-local-md "CLAUDE.local.md"
 while IFS= read -r agents_file; do
@@ -105,17 +108,15 @@ while IFS= read -r agents_file; do
 done < <(agents_md_native_files)
 
 if [[ -d ".claude/rules" ]]; then
-  proj_rule_scope=project
-  [[ "$rules_overlap" -eq 1 ]] && proj_rule_scope=both
   emit_rules ".claude/rules" "$proj_rule_scope"
 fi
 
 if [[ -d "$config_root" ]]; then
-  if [[ -f "$config_root/CLAUDE.md" && "$md_overlap" -eq 0 ]]; then
+  if [[ -f "$config_root/CLAUDE.md" && "$proj_md_scope" != both ]]; then
     emit user claude-md "$config_root/CLAUDE.md"
   fi
 
-  if [[ -d "$config_root/rules" && "$rules_overlap" -eq 0 ]]; then
+  if [[ -d "$config_root/rules" && "$proj_rule_scope" != both ]]; then
     emit_rules "$config_root/rules" user
   fi
 fi

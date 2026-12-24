@@ -1,32 +1,23 @@
-"""Saved round-file markdown formatting and bare-id naming for the planning surface."""
-
 from __future__ import annotations
 
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any, cast
 
-HERE = Path(__file__).resolve().parent
-sys.dont_write_bytecode = True
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
-import exporters as _exporters  # noqa: E402
-from round_register import round_entries, scope_line  # noqa: E402
-from round_render import (  # noqa: E402
-    LIST_ITEM,
-    QUESTION_LINE,
+import exporters as _exporters
+from round_ledger import run_script
+from round_register import round_entries, scope_line
+from round_render import (
     FenceState,
     fence_step,
     question_id,
 )
-from round_store import read_input, replace_text  # noqa: E402
+from round_store import read_input, replace_text, require_positive
 
 exporters: Any = _exporters
 
+HERE = Path(__file__).resolve().parent
 ROUND_CHECK = HERE.parent / "scripts" / "check-round-codes.sh"
 ROUND_FIX = re.compile(r"^(bare|emphasis|missing)=([0-9]+)(?::(\S+))?$")
 SCOPE_LINE = re.compile(r"^[^ -~]*[ \t]*(?:\*\*|__)?Scope check(?:\*\*|__)?:")
@@ -60,8 +51,6 @@ KEEP_BOLD_LABEL = re.compile(
 
 
 def plain_emphasis(line: str, keep_bold: bool) -> str:
-    """`line` with the emphasis check-round-codes.sh fails removed outside inline code and
-    `path:line` citations, which the check skips too."""
     parts = EMPHASIS_SKIP.split(line)
     for i in range(0, len(parts), 2):
         s = parts[i]
@@ -73,9 +62,6 @@ def plain_emphasis(line: str, keep_bold: bool) -> str:
 
 
 def round_codes(ledger: str, round_text: str) -> tuple[set[str], set[str]]:
-    """(exact, folded): the codes check-round-codes.sh reads. Exact: the ledger's `- Q|C|F|S|P<N> |`
-    row ids and the round's own question ids; folded: the ledger's `**Session shorthand:**` terms,
-    lowercased. Fenced lines are skipped."""
     exact: set[str] = set()
     folded: set[str] = set()
     fence: FenceState = None
@@ -103,8 +89,6 @@ def round_codes(ledger: str, round_text: str) -> tuple[set[str], set[str]]:
 
 
 def is_named(line: str, start: int, end: int, codes: tuple[set[str], set[str]]) -> bool:
-    """Whether the id at line[start:end] is named, by check-round-codes.sh's `named()` rule;
-    codes is round_codes()'s pair."""
     exact, folded = codes
     after = line[end:].lstrip('`*_"')
     m = NAMED_AFTER.match(after)
@@ -122,7 +106,6 @@ def is_named(line: str, start: int, end: int, codes: tuple[set[str], set[str]]) 
 def name_first_bare(
     line: str, qid: str, topic: str, codes: tuple[set[str], set[str]]
 ) -> str:
-    """line with its first bare use of qid named as `qid (topic)`."""
     for m in re.finditer(rf"\b{qid}\b", line):
         if not is_named(line, m.start(), m.end(), codes):
             new = f"{line[: m.start()]}{qid} ({topic}){line[m.end() :]}"
@@ -137,16 +120,8 @@ def _run_round_check(path: Path, a: Any) -> str:
         *(["--pacing", a.pacing] if a.pacing else []),
         str(path),
     ]
-    bash = shutil.which("bash") or "bash"
     try:
-        r = subprocess.run(  # noqa: S603
-            [bash, str(ROUND_CHECK), *args],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
+        r = run_script(ROUND_CHECK, *args)
     except OSError as e:
         sys.exit(f"check-round-codes.sh did not run: {e}")
     if r.returncode == 2:
@@ -173,11 +148,7 @@ def _apply_scope_fix(
 ) -> list[str]:
     fixed: list[str] = []
     first = next(
-        (
-            i
-            for i, line in enumerate(lines)
-            if QUESTION_LINE.match(line) and not LIST_ITEM.match(line)
-        ),
+        (i for i, line in enumerate(lines) if question_id(line)),
         len(lines),
     )
     at = [i for i in range(first) if SCOPE_LINE.match(lines[i])]
@@ -225,10 +196,7 @@ def _apply_check_fixes(
                 fixed.append(f"fixed={no}:bare:{what}")
         elif kind == "emphasis" and no <= len(lines):
             line = lines[no - 1]
-            keep = bool(
-                (QUESTION_LINE.match(line) and not LIST_ITEM.match(line))
-                or KEEP_BOLD_LABEL.match(line)
-            )
+            keep = bool(question_id(line) or KEEP_BOLD_LABEL.match(line))
             new = plain_emphasis(line, keep)
             if new != line:
                 lines[no - 1] = new
@@ -239,8 +207,7 @@ def _apply_check_fixes(
 
 
 def cmd_fmt(_d: Path | None, a: Any) -> None:
-    if a.round < 1:
-        sys.exit(f"refused: --round must be 1 or more, not {a.round}")
+    require_positive("--round", a.round)
     path = Path(a.round_file)
     text: str = cast(str, read_input(path, "round file", newline=""))
     ledger: str = cast(str, read_input(a.ledger, "ledger"))
@@ -254,6 +221,6 @@ def cmd_fmt(_d: Path | None, a: Any) -> None:
         fixed.extend(_apply_scope_fix(lines, scope, text, ledger, a))
     if fixed:
         replace_text(
-            path, eol.join(lines) + (eol if text.endswith(("\n", "\r")) else ""), "fmt"
+            path, eol.join(lines) + (eol if text.endswith(("\n", "\r")) else "")
         )
     print("\n".join([*fixed, f"fixed={len(fixed)}"]))

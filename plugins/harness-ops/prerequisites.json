@@ -41,15 +41,14 @@
       "need": "required",
       "for": [
         "skill:changelog",
-        "skill:inventory",
-        "skill:audit-native-overlap"
+        "skill:inventory"
       ],
       "detect": {
         "any": [
           "curl"
         ]
       },
-      "degrade": "Without curl, fetch-docs.sh cannot fetch a docs page and records it unread with reason curl-missing, so /harness-ops:changelog reports its range as not computed and an upstream claim in /harness-ops:inventory or /harness-ops:audit-native-overlap has no page to rest on; a cached entry still within --max-age is served without a request.",
+      "degrade": "Without curl, fetch-docs.sh cannot fetch a docs page and records it unread with reason curl-missing, so /harness-ops:changelog reports its range as not computed and an upstream claim in /harness-ops:inventory has no page to rest on; a cached entry still within --max-age is served without a request.",
       "install": {
         "docs": "https://curl.se/download.html",
         "brew": "curl",
@@ -64,8 +63,7 @@
       "need": "optional",
       "for": [
         "skill:changelog",
-        "skill:inventory",
-        "skill:audit-native-overlap"
+        "skill:inventory"
       ],
       "detect": {
         "any": [
@@ -134,8 +132,7 @@
       "need": "optional",
       "for": [
         "skill:changelog",
-        "skill:inventory",
-        "skill:audit-native-overlap"
+        "skill:inventory"
       ],
       "detect": {
         "any": [

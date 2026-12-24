@@ -1,21 +1,3 @@
-/**
- * Proper-noun repair over platform-ASR captions (the `captions+repair`
- * strategy).
- *
- * Platform ASR corrupts exactly the proper nouns downstream research and
- * synthesis depend on ("Clawed code" for "Claude Code"); the post's own text
- * (yt-dlp `description` = the full post body) and its harvested links carry
- * the correctly-spelled forms because the author typed them. That per-post
- * vocabulary is the repair lexicon.
- *
- * The repair is deterministic and deliberately conservative: a run of cue
- * words is replaced only when it equals a lexicon term after normalization
- * (case/punctuation-insensitive — restores the author's casing), or when it
- * sits within a small length-scaled Damerau-Levenshtein distance of EXACTLY
- * one term (mishearing repair). Ambiguity or distance beyond the bound keeps
- * the ASR text.
- */
-
 /** @import { HarvestedLink } from '../harvesting/models.js' */
 
 const STOPWORDS = new Set([
@@ -51,15 +33,10 @@ function isProperNounShaped(word) {
 }
 
 /**
- * Build the repair lexicon from the video title, the post text and its
- * harvested links. Title terms win over description terms, and both win over
- * link-derived terms, on a key collision (the author's casing beats a
- * lowercased URL slug).
- *
- * @param {string} description - the post text (yt-dlp `description`)
+ * @param {string} description
  * @param {readonly HarvestedLink[]} [harvestedLinks]
- * @param {string} [title] - the video title (yt-dlp `title`)
- * @returns {string[]} lexicon terms, single words and multi-word phrases
+ * @param {string} [title]
+ * @returns {string[]}
  */
 export function buildRepairLexicon(description, harvestedLinks = [], title = "") {
   /** @type {Map<string, string>} */
@@ -130,10 +107,6 @@ export function buildRepairLexicon(description, harvestedLinks = [], title = "")
 }
 
 /**
- * Optimal-string-alignment (Damerau-Levenshtein with adjacent transposition)
- * distance — transpositions are the dominant ASR-mishearing edit shape
- * ("clawed"/"claude" is 2 with transposition, 3 without).
- *
  * @param {string} a
  * @param {string} b
  * @returns {number}
@@ -157,6 +130,37 @@ export function osaDistance(a, b) {
   return dp[rows - 1][cols - 1];
 }
 
+/**
+ * @param {string} a
+ * @param {string} b
+ * @param {number} bound
+ * @returns {boolean}
+ */
+function withinOsaDistance(a, b, bound) {
+  const cols = b.length + 1;
+  let twoBack = new Array(cols).fill(0);
+  let previous = Array.from({ length: cols }, (_, j) => j);
+  let current = new Array(cols).fill(0);
+  let previousMin = 0;
+  for (let i = 1; i <= a.length; i += 1) {
+    current[0] = i;
+    let rowMin = i;
+    for (let j = 1; j < cols; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let value = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        value = Math.min(value, twoBack[j - 2] + 1);
+      }
+      current[j] = value;
+      if (value < rowMin) rowMin = value;
+    }
+    if (rowMin > bound && previousMin > bound) return false;
+    previousMin = rowMin;
+    [twoBack, previous, current] = [previous, current, twoBack];
+  }
+  return previous[cols - 1] <= bound;
+}
+
 function fuzzyThreshold(keyLength) {
   if (keyLength < 5) return 0;
   if (keyLength <= 8) return 1;
@@ -166,8 +170,8 @@ function fuzzyThreshold(keyLength) {
 
 /**
  * @typedef {Object} LexiconEntry
- * @property {string} term - replacement text (author's spelling)
- * @property {string} key - normalized comparison key
+ * @property {string} term
+ * @property {string} key
  * @property {number} wordCount
  */
 
@@ -188,12 +192,56 @@ function compileLexicon(lexicon) {
 }
 
 /**
+ * @param {readonly LexiconEntry[]} entries
+ * @returns {(windowKey: string) => LexiconEntry|null}
+ */
+function createMatcher(entries) {
+  /** @type {Map<string, LexiconEntry>} */
+  const exact = new Map();
+  for (const entry of entries) {
+    if (!exact.has(entry.key)) exact.set(entry.key, entry);
+  }
+  const fuzzy = entries
+    .map((entry) => ({ entry, bound: fuzzyThreshold(entry.key.length) }))
+    .filter(({ bound }) => bound > 0);
+
+  /** @param {string} windowKey */
+  const resolve = (windowKey) => {
+    const hit = exact.get(windowKey);
+    if (hit) return hit;
+    /** @type {LexiconEntry|null} */
+    let only = null;
+    for (const { entry, bound } of fuzzy) {
+      if (
+        Math.abs(entry.key.length - windowKey.length) <= bound &&
+        withinOsaDistance(entry.key, windowKey, bound)
+      ) {
+        if (only) return null;
+        only = entry;
+      }
+    }
+    return only;
+  };
+
+  /** @type {Map<string, LexiconEntry|null>} */
+  const resolved = new Map();
+  return (windowKey) => {
+    let match = resolved.get(windowKey);
+    if (match === undefined) {
+      match = resolve(windowKey);
+      resolved.set(windowKey, match);
+    }
+    return match;
+  };
+}
+
+/**
  * @typedef {Object} RepairResult
  * @property {string} text
  * @property {number} replacementCount
  */
 
-function repairTextCompiled(text, entries, maxWordCount) {
+function repairTextCompiled(text, matchWindow, maxWordCount) {
   const parts = text.split(/(\s+)/);
   /** @type {number[]} */
   const wordIndexes = [];
@@ -214,25 +262,7 @@ function repairTextCompiled(text, entries, maxWordCount) {
       const windowKey = normalizeKey(core);
       if (windowKey.length < 4) continue;
 
-      /** @type {LexiconEntry|null} */
-      let exact = null;
-      /** @type {LexiconEntry[]} */
-      const fuzzy = [];
-      for (const entry of entries) {
-        if (entry.key === windowKey) {
-          exact = entry;
-          break;
-        }
-        const bound = fuzzyThreshold(entry.key.length);
-        if (
-          bound > 0 &&
-          Math.abs(entry.key.length - windowKey.length) <= bound &&
-          osaDistance(entry.key, windowKey) <= bound
-        ) {
-          fuzzy.push(entry);
-        }
-      }
-      const match = exact ?? (fuzzy.length === 1 ? fuzzy[0] : null);
+      const match = matchWindow(windowKey);
       if (!match) continue;
       if (core !== match.term) {
         const prefixEnd = windowText.indexOf(core);
@@ -253,8 +283,6 @@ function repairTextCompiled(text, entries, maxWordCount) {
 }
 
 /**
- * Repair a single text against the lexicon.
- *
  * @param {string} text
  * @param {readonly string[]} lexicon
  * @returns {RepairResult}
@@ -265,8 +293,6 @@ export function repairProperNouns(text, lexicon) {
 }
 
 /**
- * Repair every cue's text; timestamps are untouched.
- *
  * @template {{ text: string }} T
  * @param {readonly T[]} cues
  * @param {readonly string[]} lexicon
@@ -277,10 +303,11 @@ export function repairCues(cues, lexicon) {
   if (entries.length === 0) {
     return { cues: [...cues], replacementCount: 0 };
   }
+  const matchWindow = createMatcher(entries);
   const maxWordCount = Math.max(...entries.map((entry) => entry.wordCount));
   let replacementCount = 0;
   const repaired = cues.map((cue) => {
-    const result = repairTextCompiled(cue.text, entries, maxWordCount);
+    const result = repairTextCompiled(cue.text, matchWindow, maxWordCount);
     replacementCount += result.replacementCount;
     return result.text === cue.text ? cue : { ...cue, text: result.text };
   });

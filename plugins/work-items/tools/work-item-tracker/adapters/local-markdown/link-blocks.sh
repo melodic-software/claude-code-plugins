@@ -27,11 +27,7 @@ wit_require_local_id "$blocker" || wit_usage_error "malformed or non-local-markd
 blocker_number="$WIT_ID_NUMBER"
 
 wit_need_storage
-file="$(wit_item_file "$number")"
-[[ -f "$file" ]] || {
-  printf 'link-blocks: no item %s\n' "$id" >&2
-  exit "$EX_NOT_FOUND"
-}
+file="$(wit_existing_item_file link-blocks "$id" "$number")" || exit "$?"
 wit_item_exists "$blocker_number" || {
   printf 'link-blocks: blocker %s not found\n' "$blocker" >&2
   exit "$EX_NOT_FOUND"

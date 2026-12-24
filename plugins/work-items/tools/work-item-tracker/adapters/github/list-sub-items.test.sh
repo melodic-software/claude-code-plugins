@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # test-scope: docs/conventions/work-items.yaml
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/list-sub-items.sh"
 source "$(dirname "$S")/../../lib/verb-test-helpers.sh"
 
-write_gh_stub() {
-  cat >"$1/gh" <<'EOF'
+mkdir "$TMP_ROOT/bin"
+cat >"$TMP_ROOT/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 if [[ "$1" == "--version" ]]; then
   printf 'gh version 2.97.0 (test)\n'
@@ -31,7 +30,12 @@ list) printf '%s\n' "${GH_STUB_LIST:?}" ;;
   ;;
 esac
 EOF
-  chmod +x "$1/gh"
+chmod +x "$TMP_ROOT/bin/gh"
+
+run_list() {
+  OUT="$(PATH="$TMP_ROOT/bin:$PATH" GH_STUB_VIEW="$VIEW" GH_STUB_LIST="$LIST" bash "$S" "$1" 2>"$TMP_ROOT/stderr")"
+  rc=$?
+  ERR="$(<"$TMP_ROOT/stderr")"
 }
 
 assert_help "$S"
@@ -41,8 +45,6 @@ assert_usage_error "$S" "not-an-id"
 assert_usage_error "$S" "local-markdown:o/r#1"
 
 if command -v jq >/dev/null 2>&1; then
-  STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
-  write_gh_stub "$STUB"
   VIEW='{"subIssues":{"nodes":[
     {"id":"a","number":11,"title":"one","url":"https://github.com/o/r/issues/11","state":"OPEN"},
     {"id":"b","number":12,"title":"foreign","url":"https://github.com/x/y/issues/12","state":"OPEN"}
@@ -53,9 +55,7 @@ if command -v jq >/dev/null 2>&1; then
     {"number":13,"title":"unrelated","state":"OPEN","assignees":[],"labels":[],"issueType":null,"blockedBy":{"nodes":[]},"url":"https://github.com/o/r/issues/13"}
   ]'
 
-  ERRFILE="$(mktemp "$TMP_ROOT/f.XXXXXX")"
-  OUT="$(PATH="$STUB:$PATH" GH_STUB_VIEW="$VIEW" GH_STUB_LIST="$LIST" bash "$S" "github:o/r#99" 2>"$ERRFILE")"
-  rc=$?
+  run_list "github:o/r#99"
   assert_eq "list-sub-items over stubbed subIssues → exit 0" "0" "$rc"
   assert_eq "url-derived filter keeps the same-repo child" \
     "github:o/r#11" "$(jq -r '[.items[].id] | join(",")' <<<"$OUT")"
@@ -64,15 +64,8 @@ if command -v jq >/dev/null 2>&1; then
   assert_eq "the intersect carries list-items' truncated flag" \
     "false" "$(jq -c '.truncated' <<<"$OUT")"
   assert_eq "well-formed nodes emit no derivable-repo warning" \
-    "0" "$(grep -c 'no derivable repo' "$ERRFILE")"
+    "0" "$(grep -c 'no derivable repo' <<<"$ERR")"
 
-  rm -f "$ERRFILE"
-  rm -rf "$STUB"
-fi
-
-if command -v jq >/dev/null 2>&1; then
-  STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
-  write_gh_stub "$STUB"
   VIEW='{"subIssues":{"nodes":[
     {"id":"a","number":21,"title":"one","url":"https://github.com/o/r/issues/21","state":"OPEN"},
     {"id":"b","number":22,"title":"no url","state":"OPEN"},
@@ -84,10 +77,7 @@ if command -v jq >/dev/null 2>&1; then
     {"number":23,"title":"three","state":"OPEN","assignees":[],"labels":[],"issueType":null,"blockedBy":{"nodes":[]},"url":"https://github.com/o/r/issues/23"}
   ]'
 
-  ERRFILE="$(mktemp "$TMP_ROOT/f.XXXXXX")"
-  OUT="$(PATH="$STUB:$PATH" GH_STUB_VIEW="$VIEW" GH_STUB_LIST="$LIST" bash "$S" "github:o/r#99" 2>"$ERRFILE")"
-  rc=$?
-  ERR="$(<"$ERRFILE")"
+  run_list "github:o/r#99"
   assert_eq "unattributable node → still exit 0" "0" "$rc"
   assert_eq "unattributable nodes dropped, the attributable one kept" \
     "github:o/r#21" "$(jq -r '[.items[].id] | join(",")' <<<"$OUT")"
@@ -96,13 +86,6 @@ if command -v jq >/dev/null 2>&1; then
   assert_eq "stderr names both unattributable nodes on one line" \
     "1" "$(grep -c 'no derivable repo (number: 22, 23)' <<<"$ERR")"
 
-  rm -f "$ERRFILE"
-  rm -rf "$STUB"
-fi
-
-if command -v jq >/dev/null 2>&1; then
-  STUB="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
-  write_gh_stub "$STUB"
   VIEW='{"subIssues":{"nodes":[
     {"id":"a","number":31,"title":"one","url":"https://github.com/Acme/Widgets/issues/31","state":"OPEN"},
     {"id":"b","number":32,"title":"foreign","url":"https://github.com/Other/Repo/issues/32","state":"OPEN"}
@@ -112,19 +95,14 @@ if command -v jq >/dev/null 2>&1; then
     {"number":32,"title":"same number, this repo","state":"OPEN","assignees":[],"labels":[],"issueType":null,"blockedBy":{"nodes":[]},"url":"https://github.com/acme/widgets/issues/32"}
   ]'
 
-  ERRFILE="$(mktemp "$TMP_ROOT/f.XXXXXX")"
-  OUT="$(PATH="$STUB:$PATH" GH_STUB_VIEW="$VIEW" GH_STUB_LIST="$LIST" bash "$S" "github:acme/widgets#99" 2>"$ERRFILE")"
-  rc=$?
+  run_list "github:acme/widgets#99"
   assert_eq "case-differing repo → exit 0" "0" "$rc"
   assert_eq "case-differing same-repo child is kept, not read as foreign" \
     "github:acme/widgets#31" "$(jq -r '[.items[].id] | join(",")' <<<"$OUT")"
   assert_eq "case-folding does not pull in a cross-repo node" \
     "1" "$(jq -r '.items | length' <<<"$OUT")"
   assert_eq "case-differing nodes are attributable, so no warning" \
-    "0" "$(grep -c 'no derivable repo' "$ERRFILE")"
-
-  rm -f "$ERRFILE"
-  rm -rf "$STUB"
+    "0" "$(grep -c 'no derivable repo' <<<"$ERR")"
 fi
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -16,7 +16,6 @@ export function stem(name) {
 
 const LOOP_ID = [..."NETSCAPE2.0"].map(c => c.charCodeAt(0));
 
-/** Walk GIF89a blocks, keeping only graphic control and loop extensions to strip arbitrary text payloads. */
 export function gifWalk(b) {
   if (!/^GIF8[79]a$/.test(String.fromCharCode(...b.subarray(0, 6)))) return null;
   const table = flags => (flags & 0x80 ? 3 << ((flags & 7) + 1) : 0);
@@ -47,7 +46,6 @@ export function gifToggle(b, img, src, still) {
   return b;
 }
 
-/** Streaming SHA-256 fallback because WebCrypto has no incremental digest. */
 export function sha256() {
   const K = [], H = [], isC = {};
   for (let c = 2, n = 0; n < 64; c++) if (!isC[c]) { for (let i = 0; i < 313; i += c) isC[i] = c; if (n < 8) H[n] = (Math.pow(c, 0.5) * 4294967296) | 0; K[n++] = (Math.pow(c, 1 / 3) * 4294967296) | 0; }
@@ -90,21 +88,24 @@ export async function pieceSha(buf) {
   const s = sha256(); s.update(buf); return s.hex();
 }
 
+async function scaledCanvas(file, edge, square = false) {
+  const bmp = await createImageBitmap(file), side = Math.min(bmp.width, bmp.height);
+  const [sw, sh] = square ? [side, side] : [bmp.width, bmp.height], k = Math.min(1, edge / Math.max(sw, sh));
+  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+  c.getContext("2d").drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, c.width, c.height); bmp.close?.();
+  return c;
+}
+
 export async function makeThumb(file) {
   try {
-    const bmp = await createImageBitmap(file), k = Math.min(1, 240 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+    const c = await scaledCanvas(file, 240);
     for (const q of [0.8, 0.6, 0.4, 0.25]) { const u = c.toDataURL("image/jpeg", q); if (u.length <= 60000) return u; }
   } catch {}
   return "";
 }
 
-export async function shrinkShot(file, edge = 1600, max = 512 * 1024, square = false) {
-  const bmp = await createImageBitmap(file), side = Math.min(bmp.width, bmp.height);
-  const [sw, sh] = square ? [side, side] : [bmp.width, bmp.height], k = Math.min(1, edge / Math.max(sw, sh));
-  const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
-  c.getContext("2d").drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, c.width, c.height); bmp.close?.();
+export async function shrinkShot(file, edge = 1600, max = SHOWN_MAX, square = false) {
+  const c = await scaledCanvas(file, edge, square);
   for (const [type, q] of [["image/webp", 0.85], ["image/webp", 0.6], ["image/jpeg", 0.7], ["image/jpeg", 0.45], ["image/jpeg", 0.3]]) {
     const url = c.toDataURL(type, q), head = `data:${type};base64,`;
     if (url.startsWith(head) && (url.length - head.length) * 3 / 4 <= max) return { url, w: c.width, h: c.height };
@@ -112,16 +113,14 @@ export async function shrinkShot(file, edge = 1600, max = 512 * 1024, square = f
   throw new Error("too large");
 }
 
-const failObj = msg => Object.assign(new Error(msg), { error: msg });
+export const failObj = msg => Object.assign(new Error(msg), { error: msg });
 
-/** Redraw pictures to strip EXIF/GPS metadata and bound size before upload. */
 export async function redrawn(file, avatar = false) {
   const shot = await (avatar ? shrinkShot(file, AVATAR_EDGE, AVATAR_MAX, true) : shrinkShot(file)).catch(() => { throw failObj(`${file.name} could not be read as a picture.`); });
   const type = shot.url.slice(5, shot.url.indexOf(";"));
   return new File([dataBytes(shot.url)], `${stem(file.name)}.${type === "image/webp" ? "webp" : "jpg"}`, { type });
 }
 
-/** Strip non-animation GIF extensions while keeping frames intact so animated GIFs play in place. */
 export async function bareGif(file) {
   const g = gifWalk(new Uint8Array(await file.arrayBuffer()));
   if (!g?.whole) throw failObj(`${file.name} could not be read as a GIF.`);

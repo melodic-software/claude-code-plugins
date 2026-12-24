@@ -2,20 +2,16 @@
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LIB="$SELF_DIR/changelog-fragments.sh"
 . "$SELF_DIR/../test-git-helpers.sh"
 
 # shellcheck source=test-harness.sh
 . "$SELF_DIR/test-harness.sh"
 # shellcheck source=fixture-tree.sh
 . "$SELF_DIR/fixture-tree.sh"
+# shellcheck source=changelog-fragments.sh
+. "$SELF_DIR/changelog-fragments.sh"
 
 f=""
-
-use_lib() {
-  # shellcheck source=changelog-fragments.sh
-  . "$LIB"
-}
 
 base_fixture() {
   local dir name
@@ -39,7 +35,7 @@ fragment() {
 }
 
 delivered() {
-  (cd "$1" && use_lib && changelog_fragments::bump_delivered HEAD "$2" "$3" "$4")
+  (cd "$1" && changelog_fragments::bump_delivered HEAD "$2" "$3" "$4")
 }
 
 expect_rc() {
@@ -47,22 +43,32 @@ expect_rc() {
 }
 
 base_fixture f $'# comment\nalpha  # pilot'
-(cd "$f" && use_lib && changelog_fragments::in_mode alpha)
+(cd "$f" && changelog_fragments::in_mode alpha)
 expect_rc "a listed plugin is in fragment mode, inline comment stripped" 0 $?
-(cd "$f" && use_lib && changelog_fragments::in_mode beta)
+(cd "$f" && changelog_fragments::in_mode beta)
 expect_rc "an unlisted plugin is not" 1 $?
 rm -rf "$f"
 
 base_fixture f ""
-(cd "$f" && use_lib && changelog_fragments::in_mode alpha)
+(cd "$f" && changelog_fragments::in_mode alpha)
 expect_rc "a missing list puts no plugin in fragment mode" 1 $?
 rm -rf "$f"
 
-(use_lib && CHANGELOG_HEAD_REF=release/plugins changelog_fragments::is_release_pr)
+base_fixture f 'alpha'
+(
+  cd "$f" || exit 1
+  read_list::into() { return 1; }
+  changelog_fragments::in_mode alpha
+  changelog_fragments::in_mode alpha
+)
+expect_rc "a list that cannot be read stays an error on the second call" 2 $?
+rm -rf "$f"
+
+(CHANGELOG_HEAD_REF=release/plugins changelog_fragments::is_release_pr)
 expect_rc "the release branch is the release pull request" 0 $?
-(use_lib && CHANGELOG_HEAD_REF=feat/release/plugins changelog_fragments::is_release_pr)
+(CHANGELOG_HEAD_REF=feat/release/plugins changelog_fragments::is_release_pr)
 expect_rc "a branch that only contains the release branch name is not" 1 $?
-(use_lib && unset CHANGELOG_HEAD_REF && changelog_fragments::is_release_pr)
+(unset CHANGELOG_HEAD_REF && changelog_fragments::is_release_pr)
 expect_rc "no head ref (a push, a fork, a local run) is not" 1 $?
 
 base_fixture f alpha
@@ -91,14 +97,14 @@ fragment "$f" alpha patch
 git_test_config "$f" commit -qm pending
 delivered "$f" alpha 1.0.0 1.0.0
 expect_rc "a fragment already on the base is not this change set's bump" 1 $?
-(cd "$f" && use_lib && changelog_fragments::bump_delivered no-such-ref alpha 1.0.0 1.0.0 2>/dev/null)
+(cd "$f" && changelog_fragments::bump_delivered no-such-ref alpha 1.0.0 1.0.0 2>/dev/null)
 expect_rc "a git failure is rc 2, never a pass or a plain stale" 2 $?
 rm -rf "$f"
 
 expect_out() {
   local label="$1" want="$2" got
   shift 2
-  got="$(cd "$f" && use_lib && "$@")"
+  got="$(cd "$f" && "$@")"
   if [[ "$got" == "$want" ]]; then ok "$label"; else fail "$label: want '$want', got '$got'"; fi
 }
 base_fixture f alpha
@@ -134,6 +140,10 @@ answer() {
   for path; do
     printf '%s %s\n' "$([[ -n "${CF_MOVED[$path]:-}" ]] && echo true || echo false)" "$([[ -n "${CF_RESHAPED[$path]:-}" ]] && echo true || echo false)"
   done
+}
+expected_for() {
+  local path
+  for path; do printf '%s\n' "${expected[$path]}"; done
 }
 calls="$(mktemp)"
 git() {
@@ -175,27 +185,29 @@ git_test_config "$f" add -A
 git_test_config "$f" commit -qm two
 paths=()
 for ((i = 0; i < ${#cases[@]}; i += 3)); do paths+=("${cases[i]}"); done
+declare -A expected=()
 for path in "${paths[@]}"; do
-  want="$(cd "$f" && use_lib && reference HEAD~1 HEAD "$path")"
-  got="$(cd "$f" && use_lib && answer HEAD~1 HEAD "$path")"
+  want="$(cd "$f" && reference HEAD~1 HEAD "$path")"
+  expected["$path"]="$want"
+  got="$(cd "$f" && answer HEAD~1 HEAD "$path")"
   if [[ "$got" == "$want" ]]; then ok "compare_newest matches the per-file pipelines on $path ($want)"; else fail "compare_newest on $path: want '$want', got '$got'"; fi
 done
-want="$(cd "$f" && use_lib && for path in "${paths[@]}"; do reference HEAD~1 HEAD "$path"; done)"
-got="$(cd "$f" && use_lib && answer HEAD~1 HEAD "${paths[@]}")"
+want="$(expected_for "${paths[@]}")"
+got="$(cd "$f" && answer HEAD~1 HEAD "${paths[@]}")"
 if [[ "$got" == "$want" ]]; then ok "compare_newest matches the per-file pipelines on every case at once"; else fail "compare_newest on every case: want '$want', got '$got'"; fi
 clean=(a/.claude-plugin/plugin.json b/.claude-plugin/plugin.json c/.claude-plugin/plugin.json d/.claude-plugin/plugin.json e/.claude-plugin/plugin.json h/.claude-plugin/plugin.json)
 : >"$calls"
-(cd "$f" && use_lib && changelog_fragments::compare_newest HEAD~1 HEAD "${clean[@]}")
+(cd "$f" && changelog_fragments::compare_newest HEAD~1 HEAD "${clean[@]}")
 expect_rc "well-formed manifests are read with one git start" 1 "$(wc -l <"$calls")"
-want="$(cd "$f" && use_lib && for path in "${clean[@]}"; do reference HEAD~1 HEAD "$path"; done)"
+want="$(expected_for "${clean[@]}")"
 : >"$calls"
-got="$(cd "$f" && use_lib && jq() { command jq "$@" | sed 's/$/\r/'; } && answer HEAD~1 HEAD "${clean[@]}")"
+got="$(cd "$f" && jq() { command jq "$@" | sed 's/$/\r/'; } && answer HEAD~1 HEAD "${clean[@]}")"
 if [[ "$got" == "$want" && "$(wc -l <"$calls")" == 1 ]]; then ok "a jq that ends lines with CRLF (native jq.exe) keeps the one-start read and its answers"; else fail "CRLF jq: want '$want' in one git start, got '$got' in $(wc -l <"$calls")"; fi
 : >"$calls"
-(cd "$f" && use_lib && changelog_fragments::existing_at HEAD~1 keep a/.claude-plugin/plugin.json d/.claude-plugin/plugin.json nope)
+(cd "$f" && changelog_fragments::existing_at HEAD~1 keep a/.claude-plugin/plugin.json d/.claude-plugin/plugin.json nope)
 expect_rc "existing_at reads every path with one git start" 1 "$(wc -l <"$calls")"
 want="$(cd "$f" && for path in keep d/.claude-plugin/plugin.json nope a; do command git cat-file -e "HEAD~1:$path" 2>/dev/null && echo "$path"; done | LC_ALL=C sort)"
-got="$(cd "$f" && use_lib && changelog_fragments::existing_at HEAD~1 keep d/.claude-plugin/plugin.json nope a && printf '%s\n' "${!CF_EXISTS[@]}" | LC_ALL=C sort)"
+got="$(cd "$f" && changelog_fragments::existing_at HEAD~1 keep d/.claude-plugin/plugin.json nope a && printf '%s\n' "${!CF_EXISTS[@]}" | LC_ALL=C sort)"
 if [[ "$got" == "$want" ]]; then ok "existing_at answers as git cat-file -e (a file, an absent file, a tree)"; else fail "existing_at: want '$want', got '$got'"; fi
 unset -f git
 rm -rf "$f" "$calls"

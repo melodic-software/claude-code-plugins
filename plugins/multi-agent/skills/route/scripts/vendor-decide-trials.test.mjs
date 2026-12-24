@@ -6,31 +6,32 @@ import { MODELS, boardEntry, makeFixture, rec, row, seedOutcome } from './lib/te
 process.env.GIT_CONFIG_GLOBAL ??= devNull
 process.env.GIT_CONFIG_NOSYSTEM = '1'
 
+const TRIALS_ON = { routing: true, trials: true, trials_prove: 3, trials_fail: 2 }
+
+function trialRun(t, { extraArgs = [], ...overrides } = {}) {
+  return makeFixture(t, {
+    registry: { version: 1, rows: [row('board-a')] },
+    manifest: { boards: [boardEntry('board-a')] },
+    records: [],
+    settings: TRIALS_ON,
+    ...overrides,
+    extraArgs: ['--task-type', 'coding', ...extraArgs],
+  })
+}
+
 test('AC10: trials on with either count unset emits one note saying trials stay inactive', (t) => {
   for (const s of [
     { routing: true, trials: true },
     { routing: true, trials: true, trials_prove: 3, trials_fail: null },
     { routing: true, trials: true, trials_prove: null, trials_fail: 2 },
   ]) {
-    const res = makeFixture(t, {
-      registry: { version: 1, rows: [row('board-a')] },
-      manifest: { boards: [boardEntry('board-a')] },
-      records: [],
-      settings: s,
-      extraArgs: ['--task-type', 'coding'],
-    })
+    const res = trialRun(t, { settings: s })
     assert.equal(res.code, 0, res.stderr)
     const trialNotes = res.json.notes.filter((n) => /trials stay inactive/i.test(n))
     assert.equal(trialNotes.length, 1, `expected 1 inactive note for ${JSON.stringify(s)}`)
   }
 
-  const resBoth = makeFixture(t, {
-    registry: { version: 1, rows: [row('board-a')] },
-    manifest: { boards: [boardEntry('board-a')] },
-    records: [],
-    settings: { routing: true, trials: true, trials_prove: 3, trials_fail: 2 },
-    extraArgs: ['--task-type', 'coding'],
-  })
+  const resBoth = trialRun(t)
   assert.equal(resBoth.code, 0, resBoth.stderr)
   assert.equal(resBoth.json.notes.some((n) => /trials stay inactive/i.test(n)), false)
 })
@@ -47,14 +48,7 @@ test('a trial runs the first listed model at its default effort, not the model a
       ],
     },
   }
-  const res = makeFixture(t, {
-    registry: { version: 1, rows: [row('board-a')] },
-    manifest: { boards: [boardEntry('board-a')] },
-    records: [rec('board-a', 'codex', 'sparrow-2', 'lead', { effort: 'high' })],
-    models,
-    settings: { routing: true, trials: true, trials_prove: 3, trials_fail: 2 },
-    extraArgs: ['--task-type', 'coding'],
-  })
+  const res = trialRun(t, { records: [rec('board-a', 'codex', 'sparrow-2', 'lead', { effort: 'high' })], models })
   assert.equal(res.code, 0, res.stderr)
   assert.equal(res.json.basis, 'trial')
   assert.equal(res.json.vendor, 'codex')
@@ -63,14 +57,7 @@ test('a trial runs the first listed model at its default effort, not the model a
 })
 
 test('a heavy trial runs one step above the default, or the level --heavy-effort names when the CLI accepts it and it is not below the default', (t) => {
-  const trial = (extraArgs) =>
-    makeFixture(t, {
-      registry: { version: 1, rows: [row('board-a')] },
-      manifest: { boards: [boardEntry('board-a')] },
-      records: [],
-      settings: { routing: true, trials: true, trials_prove: 3, trials_fail: 2 },
-      extraArgs: ['--task-type', 'coding', ...extraArgs],
-    }).json
+  const trial = (extraArgs) => trialRun(t, { extraArgs }).json
   const everyday = trial([])
   assert.equal(everyday.basis, 'trial')
   assert.equal(everyday.effort, 'medium')
@@ -89,15 +76,7 @@ test('a pair proven at the everyday effort routes everyday tasks but not heavy o
       at: '2026-11-22T00:00:00.000Z',
     },
   ])
-  const decide = (extraArgs) =>
-    makeFixture(t, {
-      registry: { version: 1, rows: [row('board-a')] },
-      manifest: { boards: [boardEntry('board-a')] },
-      records: [],
-      stateDir,
-      settings: { routing: true, trials: true, trials_prove: 3, trials_fail: 2 },
-      extraArgs: ['--task-type', 'coding', ...extraArgs],
-    }).json
+  const decide = (extraArgs) => trialRun(t, { stateDir, extraArgs }).json
   const everyday = decide([])
   assert.equal(everyday.basis, 'proven')
   assert.equal(everyday.effort, 'medium')

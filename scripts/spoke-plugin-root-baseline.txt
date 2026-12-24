@@ -1,7 +1,6 @@
 # Skill spokes that still name a path through ${CLAUDE_PLUGIN_ROOT} or
-# ${CLAUDE_SKILL_DIR}, as scripts/check-spoke-plugin-root.sh reads them. A spoke
-# is any file under a skill's context/, reference/, references/ or actions/
-# directory. One `<repository-relative file path> <occurrence count>` per line,
+# ${CLAUDE_SKILL_DIR}, as scripts/check-spoke-plugin-root.sh reads them; its
+# SPOKES lists the skill folders whose files are spokes. One `<repository-relative file path> <occurrence count>` per line,
 # the count summing both tokens; a `#` starts a comment. Keyed on file.
 #
 # The Read tool substitutes no variables, so either token in a spoke reaches the

@@ -77,48 +77,19 @@ fi
 case "$BASE_FILE_STATE" in
   absent) emit default " " ;;
   failed) fail_closed "$BASE_FILE_REASON" ;;
-  *) doc="$BASE_FILE_DOC" ;;
+  *) ;;
 esac
 
+base_file_items pre_ready step || fail_closed "$BASE_FILE_REASON"
+((BASE_FILE_MAX >= 0)) || emit default " "
+
 q="[\"']?"
-(($(grep -cE "^[[:space:]]*${q}pre_ready${q}[[:space:]]*:" <<<"$doc") <= 1)) ||
-  fail_closed "pre_ready appears more than once"
-
-base_file_records || fail_closed "$BASE_FILE_REASON"
-
-unset ITEM
-declare -A ITEM=()
-seen=$'\n' max=-1
-while IFS=$'\t' read -r key val; do
-  case "$key" in pre_ready | pre_ready.*) ;; *) continue ;; esac
-  [[ "$key" != pre_ready ]] || fail_closed "pre_ready is not a list"
-  rest="${key#pre_ready.}"
-  idx="${rest%%.*}"
-  [[ "$idx" =~ ^[0-9]+$ ]] || fail_closed "pre_ready is a mapping, not a list"
-  [[ "$rest" != "$idx" ]] || fail_closed "pre_ready item $idx is not a {step, enabled} mapping"
-  sub="${rest#"$idx".}"
-  top="${sub%%.*}"
-  [[ ! "$top" =~ ^[0-9]+$ ]] || fail_closed "pre_ready item $idx is not a {step, enabled} mapping"
-  if [[ "$sub" != step && "$sub" != enabled ]]; then
-    [[ "$top" != step && "$top" != enabled ]] || fail_closed "pre_ready item $idx's $top is not a single value"
-    fail_closed "pre_ready item $idx has an unknown key '$top'"
-  fi
-  [[ "$seen" != *$'\n'"$key"$'\n'* ]] || fail_closed "pre_ready item $idx repeats a key"
-  seen+="$key"$'\n'
-  ITEM["$idx.$sub"]="$val"
-  ((idx <= max)) || max=$idx
-done <<<"$BASE_FILE_RECORDS"
-
-base_file_list_check pre_ready || fail_closed "$BASE_FILE_REASON"
-
-((max >= 0)) || emit default " "
-
-grep -qE "(^|[[:space:]{,-])${q}enabled${q}[[:space:]]*:[[:space:]]*[\"']" <<<"$doc" &&
+grep -qE "(^|[[:space:]{,-])${q}enabled${q}[[:space:]]*:[[:space:]]*[\"']" <<<"$BASE_FILE_DOC" &&
   fail_closed "an enabled value in pre_ready is quoted, not a boolean"
 
 off=" " steps_seen=" "
-for ((i = 0; i <= max; i++)); do
-  step="${ITEM["$i.step"]:-}" enabled="${ITEM["$i.enabled"]:-}"
+for ((i = 0; i <= BASE_FILE_MAX; i++)); do
+  step="${BASE_FILE_ITEM["$i.step"]:-}" enabled="${BASE_FILE_ITEM["$i.enabled"]:-}"
   [[ -n "$step" ]] || fail_closed "pre_ready item $i has no step"
   [[ " ${PRE_READY_STEPS[*]} " == *" $step "* ]] || fail_closed "unknown step '$step' in pre_ready"
   [[ "$steps_seen" != *" $step "* ]] || fail_closed "step '$step' is listed twice in pre_ready"

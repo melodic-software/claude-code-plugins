@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 usage() {
   cat <<'EOF'
 instruction-scan.sh: mark I6/I8/I10/I23/I25/I27/I28/I38/I40 instruction candidates in given files.
@@ -107,54 +109,6 @@ I40_REF_ERE="(^|[^[:alnum:]_&/.#-])#[0-9]+([^[:alnum:]_]|\$)|${WB_L}(pr|pull req
 I40_ASOF_ERE="as[- ]of[^0-9]{0,24}[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"
 I40_RECHECK_ERE="${WB_L}re-?check"
 
-# shellcheck disable=SC2016 # an awk program: its $0 is awk's, not the shell's
-SCAN_AWK='
-function frontmatter_end(p,   line, n) {
-  if ((getline line < p) <= 0) { close(p); return 0 }
-  n = 1
-  if (line !~ /^---[[:space:]]*$/) { close(p); return 0 }
-  while ((getline line < p) > 0) {
-    n++
-    if (line ~ /^---[[:space:]]*$/) { close(p); return n }
-  }
-  close(p)
-  return n
-}
-BEGIN { nfam = split(ids, id, " "); total = 0 }
-substr($0, 1, 1) == "\002" { order[++nfiles] = substr($0, 2); next }
-substr($0, 1, 1) == "\001" { fam = substr($0, 2) + 0; next }
-{
-  z = index($0, "\003")
-  if (z) { path = substr($0, 1, z - 1); hit = substr($0, z + 1) }
-  else if ($0 ~ /^Binary file .* matches$/) { path = substr($0, 13, length($0) - 20); hit = $0 }
-  else next
-  c = index(hit, ":")
-  if (c) { lineno = substr(hit, 1, c - 1); text = substr(hit, c + 1) } else { lineno = hit; text = hit }
-  if (id[fam] == "I27" && tolower(text) !~ brevity) next
-  key = path SUBSEP fam
-  if ((key SUBSEP lineno) in seen) next
-  seen[key SUBSEP lineno] = 1
-  hits[key] = hits[key] "\n" lineno
-}
-END {
-  for (i = 1; i <= nfiles; i++) {
-    p = order[i]
-    if (mode == "merge") { print "@FILE"; print p }
-    for (f = 1; f <= nfam; f++) {
-      key = p SUBSEP f
-      if (!(key in hits)) continue
-      if (body_only && !(p in fm)) fm[p] = frontmatter_end(p)
-      n = split(substr(hits[key], 2), ls, "\n")
-      for (j = 1; j <= n; j++) {
-        if (body_only && ls[j] ~ /^[0-9]+$/ && ls[j] + 0 <= fm[p]) continue
-        total++
-        if (mode != "count") print p ":" ls[j] ":" id[f]
-      }
-    }
-  }
-  if (mode == "count") print total
-}'
-
 files=()
 for file in "$@"; do
   [[ -f "$file" ]] && files+=("$file")
@@ -183,16 +137,16 @@ if ((len > 0)); then
 fi
 
 run_family() {
-  local idx="$1" flags="$2" ere="$3" c
-  printf '\001%s\n' "$idx"
+  local id="$1" flags="$2" ere="$3" c
+  printf '\001%s\n' "$id"
   for ((c = 0; c < ${#chunk_start[@]}; c++)); do
     grep "$flags" --null -e "$ere" -- "${files[@]:chunk_start[c]:chunk_len[c]}" 2>/dev/null
   done
 }
 
 run_i40() {
-  local idx="$1" c f agents
-  printf '\001%s\n' "$idx"
+  local c f agents
+  printf '\001I40\n'
   for ((c = 0; c < ${#chunk_start[@]}; c++)); do
     agents=()
     for f in "${files[@]:chunk_start[c]:chunk_len[c]}"; do
@@ -200,80 +154,14 @@ run_i40() {
     done
     [[ ${#agents[@]} -gt 0 ]] || continue
     LC_ALL=C awk -v ref="$I40_REF_ERE" -v asof="$I40_ASOF_ERE" \
-      -v recheck="$I40_RECHECK_ERE" '
-      function cited(n) {
-        return blk ~ ("[a-z0-9_.-]+/[a-z0-9_.-]+#" n "([^0-9]|$)") ||
-          blk ~ ("/(issues|pull)/" n "([^0-9]|$)")
-      }
-      # 1 when the line holds a reference the block does not cite upstream.
-      function own_ref(s,   m) {
-        while (match(s, ref)) {
-          m = substr(s, RSTART, RLENGTH)
-          gsub(/[^0-9]/, "", m)
-          if (!cited(m)) return 1
-          s = substr(s, RSTART + RLENGTH)
-        }
-        return 0
-      }
-      function flush(   k) {
-        if (nb > 0 && !(blk ~ asof && blk ~ recheck))
-          for (k = 1; k <= nb; k++) if (own_ref(hl[k])) printf "%s\003%s:\n", cur, hit[k]
-        nb = 0; blk = ""
-      }
-      # Drop each code span: a backtick run up to the next run of the same
-      # length. An unmatched run is literal text.
-      function strip_spans(s,   out, run, rest, k) {
-        out = ""
-        while (match(s, /`+/)) {
-          run = substr(s, RSTART, RLENGTH)
-          out = out substr(s, 1, RSTART - 1)
-          rest = substr(s, RSTART + RLENGTH)
-          k = index(rest, run)
-          if (k == 0) { out = out run; s = rest; continue }
-          s = substr(rest, k + length(run))
-        }
-        return out s
-      }
-      FNR == 1 { flush(); cur = FILENAME; infence = 0; incode = 0; inlist = 0; prevblank = 1 }
-      {
-        text = $0
-        sub(/\r$/, "", text)
-        if (match(text, /^ ? ? ?(```|~~~)/)) {
-          flush()
-          incode = 0; prevblank = 0
-          d = substr(text, RSTART + RLENGTH - 1, 1)
-          if (!infence) { infence = 1; fc = d } else if (d == fc) infence = 0
-          next
-        }
-        if (infence) next
-        if (text ~ /^[ \t]*$/) { flush(); prevblank = 1; next }
-        # An indented code block opens after a blank line outside a list and
-        # runs until a less-indented line; an indented line that continues a
-        # paragraph or a list item is prose.
-        if (text ~ /^(    |\t)/) {
-          if (incode || (prevblank && !inlist)) { incode = 1; prevblank = 0; next }
-        } else {
-          incode = 0
-          if (text ~ /^ ? ? ?([-*+]|[0-9]+[.)])[ \t]/) inlist = 1
-          else if (prevblank) inlist = 0
-        }
-        prevblank = 0
-        low = tolower(text)
-        blk = blk " " low
-        low = strip_spans(low)
-        gsub(/todo\(#[0-9]+\)/, "", low)
-        if (low ~ ref) { hit[++nb] = FNR; hl[nb] = low }
-      }
-      END { flush() }
-    ' "${agents[@]}" 2>/dev/null
+      -v recheck="$I40_RECHECK_ERE" -f "$SCRIPT_DIR/agent-reference-scan.awk" -- "${agents[@]}" 2>/dev/null
   done
 }
 
 run_i6() {
   local file
-  : >"$i6_tmp"
+  printf '\001I6\n'
   for file in "${files[@]}"; do
-    printf '@FILE\n%s\n' "$file" >>"$i6_tmp"
     LC_ALL=C awk \
       -v cue="^(${I6_CUE_ALT})_*([^[:alnum:]_]|\$)" \
       -v anycue="${WB_L}(${I6_CUE_ALT})${WB_R}" \
@@ -281,185 +169,17 @@ run_i6() {
       -v paired="$I6_PAIRED_ERE" \
       -v rationale="$RATIONALE_ERE" \
       -v stopwords="$I6_CLAUSE_STOPWORDS" \
-      -v transparent="$I6_CLAUSE_TRANSPARENT" '
-    function flush(   low, len, i, start, ch, nx, s) {
-      if (n == 0) return
-      low = tolower(para)
-      # Underscore counts as a boundary here so `_Never_` and `__Do not__`
-      # emphasis reach the sentence gate; anycue keeps the raw count on the
-      # boundaries of the per-line rule.
-      if (low ~ paracue) {
-        len = length(para); start = 1
-        for (i = 1; i <= len; i++) {
-          ch = substr(para, i, 1)
-          if (ch == "." || ch == "!" || ch == "?") {
-            nx = substr(para, i + 1, 1)
-            if (nx == " " || nx == "\t") {
-              judge(start, i)
-              start = i + 1
-            }
-          }
-        }
-        if (start <= len) judge(start, len)
-      }
-      n = 0; para = ""
-    }
-    # A later clause (after "; ", ": ", ", ", an em or en dash, or " -- ")
-    # that opens on a content word names what to do alongside the prohibition.
-    # Stopwords open a continuation or consequence instead, transparent
-    # adverbs are looked through, and a second prohibition is not an
-    # alternative. Same closed lists as audit-noise noise-shapes.sh.
-    function names_alternative(g,   body, nseg, segs, i, seg, first, rest) {
-      body = g
-      gsub(/\*\*|__/, "", body)
-      gsub(/; |: |, |—|–| -- /, "\n", body)
-      nseg = split(body, segs, "\n")
-      for (i = 2; i <= nseg; i++) {
-        seg = segs[i]
-        while (seg ~ /^[ \t*_[]/) seg = substr(seg, 2)
-        while (1) {
-          match(seg, /^[a-z'"'"']*/)
-          first = substr(seg, 1, RLENGTH)
-          if (first == "") break
-          rest = substr(seg, RLENGTH + 1)
-          if (index(transparent, " " first " ") && rest ~ /^[ \t]/) {
-            seg = rest
-            sub(/^[ \t]+/, "", seg)
-            continue
-          }
-          break
-        }
-        if (first == "") continue
-        if (index(transparent, " " first " ")) continue
-        if (index(stopwords, " " first " ")) continue
-        if (seg ~ cue || seg ~ /^avoid([^[:alnum:]_]|$)/) continue
-        return 1
-      }
-      return 0
-    }
-    function judge(from, to,   s, off, g, k, line) {
-      s = substr(para, from, to - from + 1)
-      off = from
-      while (substr(s, 1, 1) == " " || substr(s, 1, 1) == "\t") { s = substr(s, 2); off++ }
-      if (s == "") return
-      g = tolower(s)
-      gsub(/`/, "", g)
-      while (match(g, /^([-*+]|[0-9]+[.)]|>|\[[ xX]\])[ \t]*/)) g = substr(g, RLENGTH + 1)
-      while (match(g, /^(\*\*\*|\*\*|\*|___|__|_)/)) g = substr(g, RLENGTH + 1)
-      if (g !~ cue) return
-      if (g ~ paired) return
-      if (names_alternative(g)) return
-      if (index(g, "→") || index(g, "->")) return
-      if (g ~ rationale) return
-      line = lines[1]
-      for (k = 1; k <= n; k++) if (starts[k] <= off) line = lines[k]
-      # One row per line, however many prohibition sentences open on it.
-      if (line in emitted) return
-      emitted[line] = 1
-      print "@HIT"
-      print line
-    }
-    {
-      text = $0
-      sub(/\r$/, "", text)
-      lowtext = tolower(text)
-      if (lowtext ~ anycue && lowtext !~ rationale) raw++
-    }
-    NR == 1 && text ~ /^---[ \t]*$/ { infm = 1; next }
-    infm { if (text ~ /^---[ \t]*$/) infm = 0; next }
-    {
-      # A fence may sit inside a blockquote. Per CommonMark it closes only on
-      # the opener character, at least the opener length, with nothing but
-      # whitespace after it; a fence line with an info string inside an open
-      # fence is code.
-      ft = text
-      while (ft ~ /^ ? ? ?>/) sub(/^ ? ? ?> ?/, "", ft)
-      if (match(ft, /^ ? ? ?(````*|~~~~*)/)) {
-        d = substr(ft, RSTART, RLENGTH)
-        rest = substr(ft, RSTART + RLENGTH)
-        gsub(/ /, "", d)
-        flush()
-        if (!infence) { infence = 1; fc = substr(d, 1, 1); fl = length(d) }
-        else if (substr(d, 1, 1) == fc && length(d) >= fl && rest ~ /^[ \t]*$/) infence = 0
-        next
-      }
-      if (infence) next
-      # A setext underline turns the pending paragraph into a heading, which
-      # is never read. After a list item or blockquote, or with nothing
-      # pending, the line is a thematic break or stray text: it only ends
-      # the paragraph.
-      if (text ~ /^ ? ? ?(==*|--*)[ \t]*$/) {
-        if (n > 0 && first !~ /^[ \t]*([-*+]|[0-9]+[.)]|>)/) { n = 0; para = "" }
-        else flush()
-        next
-      }
-      if (text ~ /^[ \t]*$/ || text ~ /^[ \t]*\|/ || text ~ /\|[ \t]*$/ || text ~ /^[ \t]*#/ || text ~ /^[ \t]*<!--/) { flush(); next }
-      if (text ~ /^[ \t]*([-*+]|[0-9]+[.)])[ \t]/) flush()
-      if (n == 0) { para = text; first = text; n = 1; starts[1] = 1; lines[1] = NR }
-      else { para = para " "; n++; starts[n] = length(para) + 1; lines[n] = NR; para = para text }
-    }
-    END { flush(); print "@RAW"; print (raw + 0) }
-  ' "$file" >>"$i6_tmp"
+      -v transparent="$I6_CLAUSE_TRANSPARENT" -f "$SCRIPT_DIR/clause-scan.awk" -- "$file"
   done
 }
 
 i6_summary() {
   awk '
-    $0 == "@HIT" { surv++; next }
-    $0 == "@RAW" { getline; raw += $0; next }
+    substr($0, 1, 1) == "\004" { raw += substr($0, 2); next }
+    index($0, "\003") { surv++ }
     END { printf "I6 raw=%d surviving=%d\n", raw + 0, surv + 0 }
-  ' "$i6_tmp"
-}
-
-merge_report() {
-  awk '
-    $0 == "@SIDE" { getline; side = $0; next }
-    side == "i6" && $0 == "@FILE" {
-      getline
-      i6_path[++i6n] = $0
-      i6_count[i6n] = 0
-      next
-    }
-    side == "i6" && $0 == "@HIT" {
-      getline
-      i6_hit[i6n, ++i6_count[i6n]] = $0
-      next
-    }
-    side == "i6" && $0 == "@RAW" { getline; raw += $0; next }
-    side == "other" && $0 == "@FILE" {
-      getline
-      o_path[++on] = $0
-      o_count[on] = 0
-      next
-    }
-    side == "other" {
-      o_row[on, ++o_count[on]] = $0
-      next
-    }
-    END {
-      if (i6n != on) {
-        print "instruction-scan: I6 and family groups diverged" > "/dev/stderr"
-        exit 2
-      }
-      total = 0
-      for (g = 1; g <= i6n; g++) {
-        for (j = 1; j <= i6_count[g]; j++) {
-          print i6_path[g] ":" i6_hit[g, j] ":I6"
-          total++
-        }
-        for (j = 1; j <= o_count[g]; j++) {
-          print o_row[g, j]
-          total++
-        }
-      }
-      if (total == 0) print "No instruction candidates found."
-    }
   '
 }
-
-i6_tmp=$(mktemp)
-other_tmp=$(mktemp)
-trap 'rm -f "$i6_tmp" "$other_tmp"' EXIT
 
 if [[ ${#files[@]} -eq 0 ]]; then
   case "$mode" in
@@ -470,48 +190,27 @@ if [[ ${#files[@]} -eq 0 ]]; then
   exit 0
 fi
 
-run_i6
-
 if [[ "$mode" == "i6-counts" ]]; then
-  i6_summary
+  run_i6 | i6_summary
   exit 0
 fi
 
-if [[ "$mode" == "count" ]]; then
-  inner_mode=count
-else
-  inner_mode=merge
-fi
 {
   printf '\002%s\n' "${files[@]}"
-  run_family 1 -nHiE "$I10_ERE"
-  run_family 2 -nHiE "$I23_ERE"
-  run_family 3 -nHiE "$I8_A_ERE"
-  run_family 4 -nHiE "$I8_B_ERE"
-  run_family 5 -nHiE "$I8_C_ERE"
-  run_family 6 -nHiE "$I8_F_ERE"
-  run_family 7 -nHiE "$I8_G_ERE"
-  run_family 8 -nHiE "$I27_EFFORT_ERE"
-  run_family 9 -nHE "$I28_A_ERE"
-  run_family 10 -nHiE "$I28_B_ERE"
-  run_family 11 -nHiE "$I25_ERE"
-  run_family 12 -nHiE "$I38_ERE"
-  run_i40 13
-} | tr '\000' '\003' | awk -v mode="$inner_mode" -v body_only="$body_only" \
-  -v ids="I10 I23 I8-a I8-b I8-c I8-f I8-g I27 I28-a I28-b I25 I38 I40" \
-  -v brevity="$I27_BREVITY_ERE" "$SCAN_AWK" >"$other_tmp"
-
-if [[ "$mode" == "count" ]]; then
-  other=$(cat "$other_tmp")
-  surv=$(awk '$0 == "@HIT" { n++ } END { print n + 0 }' "$i6_tmp")
-  printf '%s\n' "$((${other:-0} + surv))"
-  exit 0
-fi
-
-{
-  printf '@SIDE\ni6\n'
-  cat "$i6_tmp"
-  printf '@SIDE\nother\n'
-  cat "$other_tmp"
-} | merge_report
+  run_i6
+  run_family I10 -nHiE "$I10_ERE"
+  run_family I23 -nHiE "$I23_ERE"
+  run_family I8-a -nHiE "$I8_A_ERE"
+  run_family I8-b -nHiE "$I8_B_ERE"
+  run_family I8-c -nHiE "$I8_C_ERE"
+  run_family I8-f -nHiE "$I8_F_ERE"
+  run_family I8-g -nHiE "$I8_G_ERE"
+  run_family I27 -nHiE "$I27_EFFORT_ERE"
+  run_family I28-a -nHE "$I28_A_ERE"
+  run_family I28-b -nHiE "$I28_B_ERE"
+  run_family I25 -nHiE "$I25_ERE"
+  run_family I38 -nHiE "$I38_ERE"
+  run_i40
+} | tr '\000' '\003' | awk -v mode="$mode" -v body_only="$body_only" \
+  -v brevity="$I27_BREVITY_ERE" -f "$SCRIPT_DIR/instruction-source.awk" -f "$SCRIPT_DIR/instruction-scan.awk"
 exit 0

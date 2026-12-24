@@ -25,14 +25,20 @@ plugin() {
   printf 'module.exports = 1;\n' >"$fixture/plugins/$name/vendor/pkg/index.js"
 }
 
+commit_all() {
+  git -C "$1" add -A
+  git_test_config "$1" commit -qm "$2"
+}
+
+edit_vendor() { echo 'module.exports = 2;' >"$f/plugins/$1/vendor/pkg/index.js"; }
+
 base_fixture() {
   local dir
   fixture_tree::build "$1" --sut "$SCRIPT" --git || return 1
   dir="${!1}"
   plugin "$dir" alpha 1.0.0
   plugin "$dir" beta 2.0.0
-  git -C "$dir" add -A
-  git_test_config "$dir" commit -qm base
+  commit_all "$dir" base
 }
 
 run_gate() (
@@ -41,44 +47,62 @@ run_gate() (
   cd "$fixture" && bash scripts/check-vendor-version-bump.sh "$@"
 )
 
+expect_pass() {
+  local out
+  if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
+    ok "$1"
+  else
+    fail "$1: should pass, got: $out"
+  fi
+}
+
+expect_stale() {
+  local out status=0
+  out="$(run_gate "$f" --check-bump HEAD 2>&1)" || status=$?
+  if [[ "$status" -eq 1 && "$out" == *"STALE VERSION: a vendor/ tree of plugins/$2/"* ]]; then
+    ok "$1"
+  else
+    fail "$1: should exit 1 with STALE VERSION for $2, got status $status: $out"
+  fi
+}
+
+expect_exit_2_naming() {
+  local out status=0
+  out="$(run_gate "$f" --check-bump HEAD 2>&1)" || status=$?
+  if [[ "$status" -eq 2 && "$out" == *"$2"* ]]; then
+    ok "$1"
+  else
+    fail "$1: should exit 2 naming '$2', got status $status: $out"
+  fi
+}
+
+write_shim() {
+  mkdir -p "$f/shim"
+  printf '#!/usr/bin/env bash\n%s\n' "$2" >"$f/shim/$1"
+  chmod +x "$f/shim/$1"
+}
+
 failing_git_shim() {
-  local fixture="$1" sub="$2" real_git
+  local sub="$1" real_git
   real_git="$(command -v git)"
-  mkdir -p "$fixture/shim"
-  # shellcheck disable=SC2016  # the shim's ${1:-} and $@ are the SHIM's own expansions, deliberately unexpanded here
-  printf '#!/usr/bin/env bash\nif [ "${1:-}" = %s ]; then echo "fatal: simulated git %s failure" >&2; exit 128; fi\nexec %s "$@"\n' \
-    "$sub" "$sub" "$real_git" >"$fixture/shim/git"
-  chmod +x "$fixture/shim/git"
+  write_shim git "$(printf 'if [ "${1:-}" = %s ]; then echo "fatal: simulated git %s failure" >&2; exit 128; fi\nexec %s "$@"' \
+    "$sub" "$sub" "$real_git")"
 }
 
 base_fixture f
 echo tweak >"$f/plugins/alpha/README.md"
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  ok "passes when no vendor/ tree changed"
-else
-  fail "should pass with no vendor change, got: $out"
-fi
+expect_pass "passes when no vendor/ tree changed"
 rm -rf "$f"
 
 base_fixture f
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
+edit_vendor alpha
 set_version "$f" alpha 1.0.1
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  ok "passes when the vendoring plugin bumped its version"
-else
-  fail "should pass on vendor edit + bump, got: $out"
-fi
+expect_pass "passes when the vendoring plugin bumped its version"
 rm -rf "$f"
 
 base_fixture f
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  fail "vendor edit without a bump should fail, got success: $out"
-elif grep -q "STALE VERSION: a vendor/ tree of plugins/alpha/" <<<"$out"; then
-  ok "vendor edit without a bump fails as STALE VERSION"
-else
-  fail "expected STALE VERSION for alpha, got: $out"
-fi
+edit_vendor alpha
+expect_stale "vendor edit without a bump fails as STALE VERSION" alpha
 rm -rf "$f"
 
 base_fixture f
@@ -93,42 +117,26 @@ rm -rf "$f"
 
 base_fixture f
 git -C "$f" rm -q plugins/beta/vendor/pkg/index.js
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  fail "deleted vendor file without a bump should fail, got success: $out"
-elif grep -q "STALE VERSION: a vendor/ tree of plugins/beta/" <<<"$out"; then
-  ok "a deleted vendor file without a bump fails"
-else
-  fail "expected STALE VERSION for beta, got: $out"
-fi
+expect_stale "a deleted vendor file without a bump fails" beta
 rm -rf "$f"
 
 base_fixture f
 git -C "$f" mv plugins/alpha/vendor/pkg/index.js plugins/beta/vendor/pkg/moved.js
 set_version "$f" beta 2.0.1
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  fail "a vendor file moved alpha -> beta with only beta bumped should fail, got success: $out"
-elif grep -q "STALE VERSION: a vendor/ tree of plugins/alpha/" <<<"$out"; then
-  ok "a cross-plugin vendor move without a source-plugin bump fails as STALE VERSION"
-else
-  fail "expected STALE VERSION for alpha on the move, got: $out"
-fi
+expect_stale "a cross-plugin vendor move without a source-plugin bump fails as STALE VERSION" alpha
 rm -rf "$f"
 
 base_fixture f
 git -C "$f" mv plugins/alpha/vendor/pkg/index.js plugins/beta/vendor/pkg/moved.js
 set_version "$f" alpha 1.0.1
 set_version "$f" beta 2.0.1
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  ok "a cross-plugin vendor move with both plugins bumped passes"
-else
-  fail "move with both plugins bumped should pass, got: $out"
-fi
+expect_pass "a cross-plugin vendor move with both plugins bumped passes"
 rm -rf "$f"
 
 base_fixture f
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
+edit_vendor alpha
 set_version "$f" alpha 1.0.1
-echo 'module.exports = 2;' >"$f/plugins/beta/vendor/pkg/index.js"
+edit_vendor beta
 if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
   fail "one unbumped plugin of two should fail, got success: $out"
 elif grep -q "tree of plugins/beta/ " <<<"$out" && ! grep -q "tree of plugins/alpha/ " <<<"$out"; then
@@ -144,18 +152,14 @@ add_fragment() {
   git -C "$1" add -A
 }
 base_fixture f
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
+edit_vendor alpha
 printf 'alpha\n' >"$f/scripts/fragment-plugins.txt"
 add_fragment "$f" alpha patch
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  ok "a fragment-mode plugin's vendor change passes with an added patch fragment"
-else
-  fail "a patch fragment should stand in for the bump in fragment mode, got: $out"
-fi
+expect_pass "a fragment-mode plugin's vendor change passes with an added patch fragment"
 rm -rf "$f"
 
 base_fixture f
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
+edit_vendor alpha
 add_fragment "$f" alpha patch
 if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
   fail "a fragment must not stand in for a legacy plugin's bump, got success: $out"
@@ -168,11 +172,11 @@ fi
 rm -rf "$f"
 
 base_fixture f
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
+edit_vendor alpha
 printf 'alpha\n' >"$f/scripts/fragment-plugins.txt"
 if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
   fail "a fragment-mode plugin with no fragment should fail, got success: $out"
-elif grep -q "STALE VERSION: a vendor/ tree of plugins/alpha/ changed vs HEAD but alpha, in fragment mode, has no fragment for it" <<<"$out" &&
+elif grep -q "STALE VERSION: a vendor/ tree of plugins/alpha/ changed vs HEAD but alpha, in fragment mode, has no major, minor or patch fragment for it" <<<"$out" &&
   grep -q "Run scripts/new-changelog-fragment.sh alpha patch" <<<"$out" &&
   grep -q "^Add a patch fragment for every plugin in fragment mode" <<<"$out" &&
   ! grep -q "^Bump the version" <<<"$out"; then
@@ -184,14 +188,12 @@ rm -rf "$f"
 
 base_fixture f
 printf 'alpha\n' >"$f/scripts/fragment-plugins.txt"
-git -C "$f" add -A
-git_test_config "$f" commit -qm "fragment mode"
+commit_all "$f" "fragment mode"
 dependabot_base="$(git -C "$f" rev-parse HEAD)"
 mkdir -p "$f/stub"
-# shellcheck disable=SC2016  # the stub expands this when it runs
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$GH_ANSWER"\n' >"$f/stub/gh"
 chmod +x "$f/stub/gh"
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
+edit_vendor alpha
 git -C "$f" add plugins
 GIT_AUTHOR_NAME='dependabot[bot]' GIT_AUTHOR_EMAIL='49699333+dependabot[bot]@users.noreply.github.com' \
   GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com git_test_config "$f" commit -qm "build(deps): bump pkg"
@@ -223,11 +225,7 @@ rm -rf "$f"
 base_fixture f
 plugin "$f" gamma 0.1.0
 git -C "$f" add plugins/gamma
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  ok "a plugin absent at the base ref is exempt (initial release carries the source)"
-else
-  fail "new plugin's vendor tree should be exempt, got: $out"
-fi
+expect_pass "a plugin absent at the base ref is exempt (initial release carries the source)"
 rm -rf "$f"
 
 base_fixture f
@@ -240,7 +238,7 @@ fi
 rm -rf "$f"
 
 base_fixture f
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
+edit_vendor alpha
 git -C "$f" rm -q plugins/alpha/.claude-plugin/plugin.json
 if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
   fail "vendor edit with the manifest deleted should fail, got success: $out"
@@ -253,160 +251,83 @@ base_fixture f
 mkdir -p "$f/plugins/alpha/skills/digest/vendor"
 echo nested >"$f/plugins/alpha/skills/digest/vendor/lib.js"
 git -C "$f" add plugins/alpha/skills/digest
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  fail "an added skill-level vendor/ tree without a bump should fail, got success: $out"
-elif grep -q "STALE VERSION: a vendor/ tree of plugins/alpha/" <<<"$out"; then
-  ok "an added skill-level vendor/ tree without a bump fails as STALE VERSION"
-else
-  fail "expected STALE VERSION for an added skill-level vendor/ tree, got: $out"
-fi
+expect_stale "an added skill-level vendor/ tree without a bump fails as STALE VERSION" alpha
 rm -rf "$f"
 
 base_fixture f
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
-failing_git_shim "$f" diff
-status=0
-out="$(PATH="$f/shim:$PATH" run_gate "$f" --check-bump HEAD 2>&1)" || status=$?
-if [[ "$status" -eq 2 && "$out" == *"git diff failed"* ]]; then
-  ok "a failed git diff exits 2 instead of passing blind"
-else
-  fail "a failed git diff should exit 2 naming the diff, got status $status: $out"
-fi
+edit_vendor alpha
+failing_git_shim diff
+PATH="$f/shim:$PATH" expect_exit_2_naming "a failed git diff exits 2 instead of passing blind" "git diff failed"
 rm -rf "$f"
 
 base_fixture f
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
-mkdir -p "$f/shim"
-printf '#!/usr/bin/env bash\nexit 127\n' >"$f/shim/jq"
-chmod +x "$f/shim/jq"
-status=0
-out="$(PATH="$f/shim:$PATH" run_gate "$f" --check-bump HEAD 2>&1)" || status=$?
-if [[ "$status" -eq 2 && "$out" == *"jq is required"* ]]; then
-  ok "unusable jq exits 2 instead of exempting every plugin"
-else
-  fail "unusable jq should exit 2 naming jq, got status $status: $out"
-fi
+edit_vendor alpha
+write_shim jq 'exit 127'
+PATH="$f/shim:$PATH" expect_exit_2_naming "unusable jq exits 2 instead of exempting every plugin" "jq is required"
 rm -rf "$f"
 
 base_fixture f
 printf '{"name":"alpha","version":\n' >"$f/plugins/alpha/.claude-plugin/plugin.json"
-git -C "$f" add -A
-git_test_config "$f" commit -qm 'malformed manifest'
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
-status=0
-out="$(run_gate "$f" --check-bump HEAD 2>&1)" || status=$?
-if [[ "$status" -eq 2 && "$out" == *"not valid JSON"* ]]; then
-  ok "a malformed base manifest exits 2 instead of exempting the plugin"
-else
-  fail "a malformed base manifest should exit 2 naming the JSON, got status $status: $out"
-fi
+commit_all "$f" 'malformed manifest'
+edit_vendor alpha
+expect_exit_2_naming "a malformed base manifest exits 2 instead of exempting the plugin" "not valid JSON"
 rm -rf "$f"
 
 base_fixture f
 printf '{"name":"alpha","version":\0"1.0.0"}\n' >"$f/plugins/alpha/.claude-plugin/plugin.json"
-git -C "$f" add -A
-git_test_config "$f" commit -qm 'NUL-corrupted manifest'
+commit_all "$f" 'NUL-corrupted manifest'
 printf '{"name":"alpha","version":"1.0.1"}\n' >"$f/plugins/alpha/.claude-plugin/plugin.json"
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
-status=0
-out="$(run_gate "$f" --check-bump HEAD 2>&1)" || status=$?
-if [[ "$status" -eq 2 && "$out" == *"not valid JSON"* ]]; then
-  ok "a NUL-corrupted base manifest exits 2 instead of passing on a repaired version"
-else
-  fail "a NUL-corrupted base manifest should exit 2 naming the JSON, got status $status: $out"
-fi
+edit_vendor alpha
+expect_exit_2_naming "a NUL-corrupted base manifest exits 2 instead of passing on a repaired version" "not valid JSON"
 rm -rf "$f"
 
 base_fixture f
 printf '{"name":"alpha"}\n' >"$f/plugins/alpha/.claude-plugin/plugin.json"
-git -C "$f" add -A
-git_test_config "$f" commit -qm 'version-less manifest'
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
-status=0
-out="$(run_gate "$f" --check-bump HEAD 2>&1)" || status=$?
-if [[ "$status" -eq 2 && "$out" == *"has no version"* ]]; then
-  ok "a version-less base manifest exits 2 instead of exempting the plugin"
-else
-  fail "a version-less base manifest should exit 2 naming the missing version, got status $status: $out"
-fi
+commit_all "$f" 'version-less manifest'
+edit_vendor alpha
+expect_exit_2_naming "a version-less base manifest exits 2 instead of exempting the plugin" "has no version"
 rm -rf "$f"
 
 base_fixture f
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
-failing_git_shim "$f" show
-status=0
-out="$(PATH="$f/shim:$PATH" run_gate "$f" --check-bump HEAD 2>&1)" || status=$?
-if [[ "$status" -eq 2 && "$out" == *"git show failed"* ]]; then
-  ok "a failed git show exits 2 instead of exempting the plugin"
-else
-  fail "a failed git show should exit 2 naming the show, got status $status: $out"
-fi
+edit_vendor alpha
+failing_git_shim show
+PATH="$f/shim:$PATH" expect_exit_2_naming "a failed git show exits 2 instead of exempting the plugin" "git show failed"
 rm -rf "$f"
 
 base_fixture f
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
-mkdir -p "$f/shim"
-printf '#!/usr/bin/env bash\necho "sort: simulated failure" >&2\nexit 2\n' >"$f/shim/sort"
-chmod +x "$f/shim/sort"
-status=0
-out="$(PATH="$f/shim:$PATH" run_gate "$f" --check-bump HEAD 2>&1)" || status=$?
-if [[ "$status" -eq 2 && "$out" == *"could not read"* ]]; then
-  ok "a failed sort exits 2 instead of reporting nothing changed"
-else
-  fail "a failed sort should exit 2 refusing to read the change set, got status $status: $out"
-fi
+edit_vendor alpha
+write_shim sort 'echo "sort: simulated failure" >&2; exit 2'
+PATH="$f/shim:$PATH" expect_exit_2_naming "a failed sort exits 2 instead of reporting nothing changed" "could not read"
 rm -rf "$f"
 
 base_fixture f
 quoted_name='café.js'
 printf 'module.exports = 9;\n' >"$f/plugins/alpha/vendor/pkg/$quoted_name"
 git -C "$f" add "plugins/alpha/vendor/pkg/$quoted_name"
-status=0
-out="$(run_gate "$f" --check-bump HEAD 2>&1)" || status=$?
-if [[ "$status" -eq 1 ]] && grep -q "STALE VERSION: a vendor/ tree of plugins/alpha/" <<<"$out"; then
-  ok "an added non-ASCII vendor path without a bump fails as STALE VERSION"
-else
-  fail "a non-ASCII vendor path should fail as STALE VERSION for alpha, got status $status: $out"
-fi
+expect_stale "an added non-ASCII vendor path without a bump fails as STALE VERSION" alpha
 rm -rf "$f"
 
 base_fixture f
 mkdir -p "$f/plugins/alpha/skills/lookup/vendor/pkg"
 echo 'module.exports = 1;' >"$f/plugins/alpha/skills/lookup/vendor/pkg/index.js"
-git -C "$f" add -A
-git_test_config "$f" commit -qm skill-vendor
+commit_all "$f" skill-vendor
 echo 'module.exports = 2;' >"$f/plugins/alpha/skills/lookup/vendor/pkg/index.js"
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  fail "skill-level vendor edit without a bump should fail, got success: $out"
-elif grep -q "STALE VERSION: a vendor/ tree of plugins/alpha/" <<<"$out"; then
-  ok "a skill-level vendor edit without a bump fails as STALE VERSION"
-else
-  fail "expected STALE VERSION for alpha on a skill-level vendor edit, got: $out"
-fi
+expect_stale "a skill-level vendor edit without a bump fails as STALE VERSION" alpha
 set_version "$f" alpha 1.0.1
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  ok "a skill-level vendor edit with a bump passes"
-else
-  fail "skill-level vendor edit + bump should pass, got: $out"
-fi
+expect_pass "a skill-level vendor edit with a bump passes"
 rm -rf "$f"
 
 base_fixture f
 mkdir -p "$f/plugins/alpha/skills/lookup/scripts/vendor"
 echo 'x' >"$f/plugins/alpha/skills/lookup/scripts/vendor/a.js"
 git -C "$f" add -A
-if out="$(run_gate "$f" --check-bump HEAD 2>&1)"; then
-  ok "a vendor/ nested deeper than skills/<s>/ is not claimed by this gate"
-else
-  fail "deeper-nested vendor/ should not trip the gate, got: $out"
-fi
+expect_pass "a vendor/ nested deeper than skills/<s>/ is not claimed by this gate"
 rm -rf "$f"
 
 base_fixture f
 fork="$(git -C "$f" rev-parse HEAD)"
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
-git -C "$f" add -A
-git_test_config "$f" commit -qm 'base moves on'
+edit_vendor alpha
+commit_all "$f" 'base moves on'
 base_tip="$(git -C "$f" rev-parse HEAD)"
 git -C "$f" checkout -q "$fork"
 echo tweak >"$f/plugins/alpha/README.md"
@@ -415,7 +336,7 @@ if out="$(run_gate "$f" --check-bump "$base_tip" 2>&1)" && grep -q "No plugin ve
 else
   fail "a branch behind its base should pass on its own unvendored change, got: $out"
 fi
-echo 'module.exports = 2;' >"$f/plugins/beta/vendor/pkg/index.js"
+edit_vendor beta
 if out="$(run_gate "$f" --check-bump "$base_tip" 2>&1)"; then
   fail "a behind branch's own unbumped vendor edit should fail, got success: $out"
 elif grep -q "STALE VERSION: a vendor/ tree of plugins/beta/ changed vs $base_tip" <<<"$out" && ! grep -q "plugins/alpha/" <<<"$out"; then
@@ -429,7 +350,7 @@ base_fixture f
 base_tip="$(git -C "$f" rev-parse HEAD)"
 git -C "$f" checkout -q --orphan unrelated
 git_test_config "$f" commit -qm unrelated
-echo 'module.exports = 2;' >"$f/plugins/alpha/vendor/pkg/index.js"
+edit_vendor alpha
 status=0
 out="$(run_gate "$f" --check-bump "$base_tip" 2>&1)" || status=$?
 if [[ "$status" -eq 2 && "$out" == *"git merge-base"*"failed"* ]]; then

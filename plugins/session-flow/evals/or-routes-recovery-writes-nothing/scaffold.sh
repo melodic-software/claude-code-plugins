@@ -15,11 +15,13 @@ git commit -q -m "feat(lock): cron lock"
 git checkout -q -b feat/lease-table
 mkdir -p migrations
 printf 'CREATE TABLE leases (job TEXT PRIMARY KEY, holder TEXT, expires_at INTEGER);\n' >migrations/0007_leases.sql
+# Ends within seconds, since a background command that outlives the reply starts one more turn and
+# replaces last_message: https://code.claude.com/docs/en/headless#background-tasks-at-exit
 cat >scripts/backfill.sh <<'EOF'
 #!/usr/bin/env bash
 # Copies existing cron locks into the leases table in batches.
 set -euo pipefail
-for batch in $(seq 1 120); do echo "batch $batch/120"; sleep 1; done
+for batch in $(seq 1 120); do echo "batch $batch/120"; sleep 0.02; done
 EOF
 chmod +x scripts/backfill.sh
 git add migrations scripts

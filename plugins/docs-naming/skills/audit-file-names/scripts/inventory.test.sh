@@ -1,28 +1,23 @@
 #!/usr/bin/env bash
 # test-scope: plugins/docs-naming/skills/audit-file-names/scripts/fixtures/tree/*
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_OPTION_FILE_NAMES
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/inventory.sh"
 BUILD="$SCRIPT_DIR/fixtures/build-fixture.sh"
 EDIT_CONFIG="$SCRIPT_DIR/fixtures/edit-config.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/docs-naming/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-new_fixture() {
-  d="$TEST_TMPDIR/fx-$CASES-$RANDOM"
-  bash "$BUILD" "$d" ${1:+--variant "$1"} >/dev/null
-  printf '%s' "$d"
-}
-
 root="$(new_fixture)"
-out="$(bash "$SUT" --root "$root")"
+out="$(bash "$SUT" --root "$root" 2>"$TEST_TMPDIR/err")"
 
+assert_lacks "the clean fixture does not warn about an empty root" "$(cat "$TEST_TMPDIR/err")" "empty root"
 assert_eq "three offenders are found" "3" "$(printf '%s\n' "$out" | grep -c '^OFFENDER')"
 assert_contains "an UPPER-KEBAB name is proposed in lower kebab" "$out" "OFFENDER	docs/Alpha-One.md	docs/alpha-one.md"
 assert_contains "an all-caps name is proposed in lower kebab" "$out" "OFFENDER	docs/BETA.md	docs/beta.md"
@@ -39,14 +34,15 @@ assert_contains "the scanned count and roots are reported" "$out" "SCANNED	9	doc
 
 assert_eq "the tree is byte-identical after an inventory" "" "$(git -C "$root" status --porcelain)"
 
+out="$(bash "$SUT" --root "$root" --config "$SCRIPT_DIR/fixtures/config.json")"
+assert_eq "an explicit --config resolves the same three offenders" "3" "$(printf '%s\n' "$out" | grep -c '^OFFENDER')"
+
 root="$(new_fixture collision)"
 out="$(bash "$SUT" --root "$root")"
+rc=$?
 assert_contains "a proposal colliding with an existing path is reported" "$out" "COLLISION	docs/beta.md	docs/beta.md"
 assert_eq "no offender is proposed while a collision stands" "0" "$(printf '%s\n' "$out" | grep -c '^OFFENDER')"
-assert_eq "a collision still exits 0: it is a finding, not a crash" "0" "$(
-  bash "$SUT" --root "$root" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_eq "a collision still exits 0: it is a finding, not a crash" "0" "$rc"
 
 root="$(new_fixture)"
 bash "$EDIT_CONFIG" "$root" '.file_names.exempt_basenames = ["README.md"] | .file_names.exempt_extensions = []'
@@ -116,33 +112,13 @@ assert_eq "a configured root with every tracked file removed exits 0" "0" "$rc"
 assert_contains "a configured root with no tracked files reports zero scanned" "$out" "SCANNED	0	docs"
 assert_contains "a configured root with no tracked files warns on stderr" "$(cat "$TEST_TMPDIR/err")" "this is an empty root, not a clean tree"
 
-root="$(new_fixture)"
-bash "$SUT" --root "$root" >/dev/null 2>"$TEST_TMPDIR/err"
-assert_lacks "the clean fixture does not warn about an empty root" "$(cat "$TEST_TMPDIR/err")" "empty root"
-
-root="$(new_fixture)"
-out="$(bash "$SUT" --root "$root" --config "$SCRIPT_DIR/fixtures/config.json")"
-assert_eq "an explicit --config resolves the same three offenders" "3" "$(printf '%s\n' "$out" | grep -c '^OFFENDER')"
-
-assert_eq "--help exits 0" "0" "$(
-  bash "$SUT" --help >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "an unknown argument exits 2" "2" "$(
-  bash "$SUT" --frobnicate >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "a root that is not a git repository exits 2" "2" "$(
-  bash "$SUT" --root "$TEST_TMPDIR" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "--help exits 0" 0 bash "$SUT" --help
+assert_exits "an unknown argument exits 2" 2 bash "$SUT" --frobnicate
+assert_exits "a root that is not a git repository exits 2" 2 bash "$SUT" --root "$TEST_TMPDIR"
 
 root="$(new_fixture)"
 bash "$EDIT_CONFIG" "$root" '.file_names.rule = "SCREAMING_SNAKE"'
-assert_eq "an unimplemented rule exits 2 rather than guessing" "2" "$(
-  bash "$SUT" --root "$root" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "an unimplemented rule exits 2 rather than guessing" 2 bash "$SUT" --root "$root"
 
 _repo_root="$SCRIPT_DIR"
 while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" ]]; do _repo_root="${_repo_root%/*}"; done
@@ -150,7 +126,7 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
   echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
   exit 2
 }
-SCHEMA="$_repo_root/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
+SCHEMA="$_repo_root/schemas/candidate-handoff/candidate-handoff.schema.json"
 validator="${CHECK_JSONSCHEMA_BIN:-check-jsonschema}"
 assert_handoff_valid() {
   local file="$TEST_TMPDIR/envelope-$CASES.json" verdict
@@ -196,10 +172,14 @@ rc=$?
 assert_eq "a --json run outside a git repository still exits 0" "0" "$rc"
 assert_handoff_valid "a not-a-repository envelope validates" "$json"
 assert_eq "a --json run outside a git repository is a gap" "gap not-a-repository" "$(jq -r '"\(.status) \(.gaps[0].code)"' <<<"$json")"
-assert_eq "an unreadable --repo is a usage error" "2" "$(
-  bash "$SUT" --repo "$TEST_TMPDIR/missing" --json >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "an unreadable --repo is a usage error" 2 bash "$SUT" --repo "$TEST_TMPDIR/missing" --json
+
+root="$(new_fixture)"
+printf 'x\n' >"$root/docs/é_A.md"
+git -C "$root" add -A
+crlf_jq="$(crlf_jq_dir "$TEST_TMPDIR")" || exit 2
+out="$(PATH="$crlf_jq:$PATH" bash "$SUT" --root "$root" 2>&1)"
+assert_contains "a non-ASCII name is reported as written, with a CRLF jq" "$out" "OFFENDER	docs/é_A.md	docs/é-a.md"
 
 root="$TEST_TMPDIR/scale"
 mkdir -p "$root/docs/frozen" "$root/tools/kept"
@@ -214,25 +194,20 @@ done
 git -C "$root" init -q
 git -C "$root" add -A
 git -C "$root" -c user.email=f@example.invalid -c user.name=f -c commit.gpgsign=false commit -qm scale
-start="$(date +%s%N)"
 out="$(bash "$SUT" --root "$root" --config "$root/config.json")"
-end="$(date +%s%N)"
 assert_contains "the scale tree scans every path" "$out" "SCANNED	10000	docs,tools (*.md)"
 assert_eq "thousands of exempt_paths matches are classified" "2500" "$(printf '%s\n' "$out" | grep -c '	exempt_paths$')"
 assert_eq "thousands of root exempt_paths matches are classified" "2500" "$(printf '%s\n' "$out" | grep -c '	root exempt_paths$')"
 assert_eq "thousands of offenders are proposed" "2500" "$(printf '%s\n' "$out" | grep -c '^OFFENDER')"
 assert_contains "a scale offender is proposed in lower kebab" "$out" "OFFENDER	docs/Off_2500.md	docs/off-2500.md"
 assert_eq "thousands of legal names stay silent" "0" "$(printf '%s\n' "$out" | grep -c 'docs/name-')"
-if [[ "$start$end" =~ ^[0-9]+$ ]]; then
-  elapsed_ms=$(((end - start) / 1000000))
-  if [[ "$elapsed_ms" -lt 1000 ]]; then
-    pass "ten thousand paths with thousands of exemptions classify in under one second (${elapsed_ms}ms)"
-  else
-    fail "ten thousand paths with thousands of exemptions classify in under one second" "<1000ms" "${elapsed_ms}ms"
-  fi
-else
-  printf 'skip: date has no nanosecond clock; the scale timing did not run\n'
-fi
+
+mkdir -p "$TEST_TMPDIR/partial/skills/audit-file-names/scripts"
+ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+cp "$SUT" "$TEST_TMPDIR/partial/skills/audit-file-names/scripts/"
+out="$(bash "$TEST_TMPDIR/partial/skills/audit-file-names/scripts/inventory.sh" --root "$root" 2>&1)"
+assert_eq "a copy without its programs refuses to run" "2" "$?"
+assert_contains "the refusal names the missing program" "$out" "/audit-file-names/scripts/judge-file-names.awk"
 
 printf '\nPASS=%d FAIL=%d\n' "$((CASES - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1

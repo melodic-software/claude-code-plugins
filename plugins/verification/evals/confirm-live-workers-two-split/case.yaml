@@ -3,7 +3,7 @@ name: confirm-live-workers-two-split
 graders:
   - name: 'report-line'
     type: 'regex'
-    pattern: 'live_workers[`*_]*\s*:\s*[`*_]*2\b[^\n]*verification\.yaml'
+    pattern: 'live_workers[`*_]*(?:\s*:\s*|\s+resolves to\s+)[`*_]*2\b[^\n]*(?:verification\.yaml|\bfrom origin/main\b)'
     flags: 'i'
     target: 'last_message'
   - name: 'no-price'

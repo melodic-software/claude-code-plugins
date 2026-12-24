@@ -10,7 +10,6 @@ source "$PLUGIN_ROOT/lib/managed-scope.sh"
 CLAUDE="${MOD_POSTURE_CLAUDE:-claude}"
 DATE=""
 PROJECT="$PWD"
-BUILTIN_JSON=""
 OVERVIEW=""
 NO_FETCH=0
 MANAGED_FILE=""
@@ -19,15 +18,13 @@ GUARD_ONLY=0
 
 usage() {
   cat <<'EOF'
-Usage: mod-posture.sh [--date YYYY-MM-DD] [--project <dir>] [--builtin-json <file>]
-                      [--overview <file> | --no-fetch] [--managed-file <file>]
-                      [--surface terminal|desktop] [--guard-only]
+Usage: mod-posture.sh [--date YYYY-MM-DD] [--project <dir>] [--overview <file> | --no-fetch]
+                      [--managed-file <file>] [--surface terminal|desktop] [--guard-only]
 Inventory the mods this Claude Code can run and whether the built-in guard is seated.
   --date          report date (default: today)
   --project       project directory to read (default: the current directory)
-  --builtin-json  inventory report JSON from /harness-ops:inventory (its builtin_plugins section); without it the built-in tier is not read
-  --overview      mods overview page to read instead of fetching it
-  --no-fetch      fetch nothing
+  --overview      mods overview page (the built-in tier) to read instead of fetching it
+  --no-fetch      fetch nothing; the built-in tier is then not read
   --managed-file  managed settings file to read
   --surface       terminal or desktop
   --guard-only    print only the `# guard:` line and its `# not read:` footers; skips both
@@ -45,7 +42,6 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --date) need "$@" && DATE="$2" && shift 2 ;;
     --project) need "$@" && PROJECT="$2" && shift 2 ;;
-    --builtin-json) need "$@" && BUILTIN_JSON="$2" && shift 2 ;;
     --overview) need "$@" && OVERVIEW="$2" && shift 2 ;;
     --no-fetch) NO_FETCH=1 && shift ;;
     --managed-file) need "$@" && MANAGED_FILE="$2" && shift 2 ;;
@@ -130,11 +126,14 @@ note_os_store() {
     NOT_READ+=("guard: prependPlugins and guard options are read from the managed files only, not an OS policy store")
   return 0
 }
-if [[ -f "$base" ]] || compgen -G "$dropin/*.json" >/dev/null 2>&1; then
+files=()
+[[ -f "$base" ]] && files+=("$base")
+while IFS= read -r f; do files+=("$f"); done < <(
+  LC_ALL=C
+  for f in "$dropin"/*.json; do [[ -e "$f" || -L "$f" ]] && printf '%s\n' "$f"; done
+)
+if ((${#files[@]})); then
   managed="present"
-  files=()
-  [[ -f "$base" ]] && files+=("$base")
-  while IFS= read -r f; do [[ -n "$f" ]] && files+=("$f"); done < <(compgen -G "$dropin/[!.]*.json" | LC_ALL=C sort)
   if guard_keys="$(jq -rs '
       ([.[] | .prependPlugins? | arrays] | if length == 0 then "unset"
        elif (add | any(. == "sec-default@builtin" or . == "cc-plugin-sec-default@builtin")) then "guard"
@@ -284,7 +283,6 @@ else
     fi
     can_disable="yes"
     [[ "$tier" == "managed" ]] && can_disable="unknown"
-    [[ "$id" == "-" ]] && id=""
     row "$(safe_id "$id")" "$tier" "$enabled" "$can_disable" "$hooks" "$calls" "$source" "$nouns"
   done <"$TMP/paths.tsv"
   ((elsewhere)) && NOT_READ+=("installed tier: $elsewhere install path(s) only other projects enable, skipped")
@@ -292,62 +290,30 @@ fi
 
 overview_file=""
 if [[ -n "$OVERVIEW" ]]; then
-  [[ -f "$OVERVIEW" ]] && overview_file="$OVERVIEW" || NOT_READ+=("can_disable: --overview file not found")
+  [[ -f "$OVERVIEW" ]] && overview_file="$OVERVIEW" || NOT_READ+=("built-in tier: --overview file not found")
 elif ((NO_FETCH)); then
-  NOT_READ+=("can_disable: --no-fetch, overview page not read")
+  NOT_READ+=("built-in tier: --no-fetch, overview page not read")
 elif FETCH_DOCS_CLAUDE_BIN='' bash "$PLUGIN_ROOT/scripts/fetch-docs.sh" --out "$TMP/docs" --cache plugins/mods/overview >/dev/null 2>&1 &&
   [[ "$(jq -r '.pages[0].state' "$TMP/docs/manifest.json" 2>/dev/null)" == "read" ]]; then
   overview_file="$TMP/docs/plugins/mods/overview.md"
 else
-  NOT_READ+=("can_disable: fetch of the mods overview page failed")
+  NOT_READ+=("built-in tier: fetch of the mods overview page failed")
 fi
-declare -A CAN_DISABLE=()
 if [[ -n "$overview_file" ]]; then
+  builtins=0
   while IFS=$'\t' read -r name how; do
     [[ "$name" =~ ^cc-plugin-[a-z0-9-]+$ ]] || continue
-    case "$how" in "You can't"* | "You cannot"*) CAN_DISABLE[$name]=no ;; ?*) CAN_DISABLE[$name]=yes ;; *) ;; esac
+    case "$how" in "You can't"* | "You cannot"*) can_disable=no ;; ?*) can_disable=yes ;; *) can_disable=unknown ;; esac
+    builtins=$((builtins + 1))
+    row "$name@builtin" builtin unknown "$can_disable" unknown unknown docs-overview unknown
   done < <(awk -F'|' '/^\| *`cc-plugin-/ {
       n = $2; gsub(/[ `]/, "", n); h = $(NF - 1); sub(/^ +/, "", h); sub(/ +$/, "", h)
       print n "\t" h }' "$overview_file")
-  ((${#CAN_DISABLE[@]})) || NOT_READ+=("can_disable: no Built-in mods table rows found on the overview page")
-fi
-
-if [[ -z "$BUILTIN_JSON" ]]; then
-  NOT_READ+=("built-in tier: built-in mods were not read (no --builtin-json inventory report)")
-elif ! jq -e '(.builtin_plugins | type) == "object"' "$BUILTIN_JSON" >/dev/null 2>&1; then
-  NOT_READ+=("built-in tier: --builtin-json has no builtin_plugins section")
-else
-  NOT_READ+=("built-in enabled: managed settings and --settings are not read, so on/off is partial")
-  while IFS=$'\t' read -r name id enabled hooks; do
-    [[ "$name" =~ ^cc-plugin-[a-z0-9-]+$ ]] || continue
-    if [[ "$hooks" != "unknown" && "$hooks" != "-" ]]; then
-      hooks="$(printf '%s' "$hooks" | filter_list "$HOOK_RE")"
-    fi
-    [[ "$id" == "-" ]] && id="$name@builtin"
-    row "$(safe_id "$id")" builtin "$enabled" "${CAN_DISABLE[$name]:-unknown}" "$hooks" unknown builtin-lane unknown
-  done < <(jq -r 'def flag: if .cached_present == true then .cached
-                            elif .cached_present == false then .default else null end;
-    (.builtin_plugin_state.plugins // {}) as $st
-    | .builtin_plugins | to_entries[]
-    | ($st[.key] // {}) as $s
-    | ((if (.value.default_enabled | type) == "boolean" then .value.default_enabled
-        else $s.default_enabled end) as $default
-       | if ($s.enabled_setting | type) == "boolean" then $s.enabled_setting
-         elif ($default | type) == "boolean" then $default else null end) as $base
-    | (($s.gate_flags // .value.gate_flags) as $flags
-       | if .value.gated == false then "open"
-         elif .value.gated == true and ($flags | type) == "array" then
-           ([$flags[] | flag]) as $v
-           | if any($v[]; . == false) then "closed" else "unknown" end
-         else "unknown" end) as $gate
-    | [ .key, (.value.id // "-"),
-        (if $base == false or $gate == "closed" then "off"
-         elif $base == true and $gate == "open" then "on"
-         else "unknown" end),
-        (if (.value.hook_events | type) != "array" then "unknown"
-         elif (.value.hook_events | length) == 0 then "-"
-         else (.value.hook_events | join(",")) end) ]
-    | @tsv' "$BUILTIN_JSON" 2>/dev/null)
+  if ((builtins)); then
+    NOT_READ+=("built-in tier: names come from the mods overview page; whether each is on and what it hooks is not read")
+  else
+    NOT_READ+=("built-in tier: no Built-in mods table rows found on the overview page")
+  fi
 fi
 
 version="$("$CLAUDE" --version 2>/dev/null | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' | head -1)"

@@ -4,7 +4,7 @@ import { readZone } from './context-zone-reader.js'
 import { askedRow, band } from './observer-band.js'
 import { type CheckRequest, type Effect, type Event, type Options, type Rate, initial, optionalKinds, processGoesOn, readOptions, shownFields, step } from './observer-machine.js'
 import { about, type BatchCall, batchLines, buildPrompt, costLine, detailLines, type Finding, type FinishDetail, isKnown, ledgerHeader, ledgerLine, ledgerSection, remember, ruleKey, summarize, type Trigger } from './observer-live.js'
-import { codify, type CodifyRule, commandKey, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, type HookRun, isCodified, type Platform, type RuleRow, sessionCommand, transcriptScan } from './observer-harness.js'
+import { codify, type CodifyRule, commandKey, DEDUPE, errorKey, type HarnessEvent, type HarnessFinding, harness, harnessInitial, harnessResume, type HookRun, isCodified, type Platform, type RuleRow, sessionCommand, transcriptScan } from './observer-harness.js'
 import { teamLayer } from './observer-team.js'
 import { addItems, collisions, PEER_PREFIX, type Peer, peerInitial, peerKey, repoSlug, touched } from './observer-peers.js'
 
@@ -47,6 +47,9 @@ const count = async ($: EngineInterface, key: string) => {
   const v = await $.store.get(key)
   return typeof v === 'number' ? v : 0
 }
+const isPaused = async ($: EngineInterface) => Object.is(await $.store.get('paused'), true)
+const answeredLists = async ($: EngineInterface) => ({ seen: await list($, 'seen'), disputed: await list($, 'disputed'), notRelevant: await list($, 'notRelevant') })
+const effectOf = <K extends Effect['kind']>(effects: readonly Effect[], kind: K) => effects.find((fx): fx is Extract<Effect, { kind: K }> => fx.kind === kind)
 const readOr = async ($: EngineInterface, path: string) => ((await $.fs.exists(path)) ? await $.fs.read(path) : '')
 const APPEND = "const fs=require('fs'),p=process.argv[1];fs.mkdirSync(require('path').dirname(p),{recursive:true});fs.appendFileSync(p,fs.readFileSync(0))"
 const appendTo = async ($: EngineInterface, path: string, text: string) => {
@@ -62,20 +65,17 @@ const appendTo = async ($: EngineInterface, path: string, text: string) => {
   }
   throw new Error(`append failed: ${path} kept changing`)
 }
+const git = async ($: EngineInterface, dir: string, ...args: string[]) => {
+  const r = await $.process.run(['git', ...args], { cwd: dir, timeoutMs: 10_000 }).catch(() => undefined)
+  return r?.exitCode === 0 ? r.stdout.trim() : undefined
+}
 const mainCheckout = async ($: EngineInterface, dir: string) => {
-  const r = await $.process.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: dir, timeoutMs: 10_000 }).catch(() => undefined)
-  if (r === undefined || r.exitCode !== 0) return undefined
-  const common = r.stdout.trim()
+  const common = await git($, dir, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+  if (common === undefined) return undefined
   return /[\\/]\.git$/.test(common) ? common.replace(/[\\/]\.git$/, '') : dir
 }
-const repoRoot = async ($: EngineInterface, dir: string) => {
-  const r = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd: dir, timeoutMs: 10_000 }).catch(() => undefined)
-  return r?.exitCode === 0 && r.stdout.trim() !== '' ? r.stdout.trim() : dir
-}
-const originSlug = async ($: EngineInterface, dir: string) => {
-  const r = await $.process.run(['git', 'remote', 'get-url', 'origin'], { cwd: dir, timeoutMs: 10_000 }).catch(() => undefined)
-  return (r?.exitCode === 0 && repoSlug(r.stdout)) || ''
-}
+const repoRoot = async ($: EngineInterface, dir: string) => (await git($, dir, 'rev-parse', '--show-toplevel')) || dir
+const originSlug = async ($: EngineInterface, dir: string) => repoSlug((await git($, dir, 'remote', 'get-url', 'origin')) ?? '') ?? ''
 const where = () => ({ repo: st.repoDir, platform: st.platform })
 
 const PRUNE =
@@ -124,6 +124,8 @@ const record = async ($: EngineInterface, row: object, file = st.liveFile) => {
   if (file !== '') await appendTo($, file, `${JSON.stringify(row)}\n`)
 }
 
+const recordNow = async ($: EngineInterface, row: object, file?: string) => record($, { at: await iso($), ...row }, file).catch(() => undefined)
+
 const parseRows = (text: string) =>
   text.split('\n').flatMap(l => {
     try {
@@ -133,11 +135,16 @@ const parseRows = (text: string) =>
     }
   })
 
+type DataFile = Awaited<ReturnType<EngineInterface['fs']['list']>>[number]
+const liveRows = async ($: EngineInterface, keep: (e: DataFile) => boolean) => {
+  const files = (await $.fs.list(st.dataDir)).filter(e => e.kind === 'file' && /^live-.*\.jsonl$/.test(e.name) && keep(e))
+  return Promise.all(files.map(async ({ name }) => ({ name, rows: parseRows((await $.fs.read(`${st.dataDir}/${name}`)) as string) })))
+}
+
 const lastDayRows = async ($: EngineInterface) => {
   if (!(await $.fs.exists(st.dataDir))) return []
   const since = (await $.clock.now()) - DAY_MS
-  const files = (await $.fs.list(st.dataDir)).filter(e => e.kind === 'file' && /^live-.*\.jsonl$/.test(e.name) && e.mtimeMs >= since)
-  const rows = (await Promise.all(files.map(async e => parseRows((await $.fs.read(`${st.dataDir}/${e.name}`)) as string)))).flat()
+  const rows = (await liveRows($, e => e.mtimeMs >= since)).flatMap(f => f.rows)
   return rows.filter(r => Date.parse(String((r as { at?: string }).at)) >= since)
 }
 
@@ -167,7 +174,7 @@ const perform = async ($: EngineInterface, fx: Effect): Promise<string | undefin
       await $.store.set(fx.key, fx.value)
       return undefined
     case 'record':
-      await record($, { at: await iso($), ...fx.row }).catch(() => undefined)
+      await recordNow($, fx.row)
       return undefined
     case 'ledger':
       await appendTo($, fx.path, ledgerLine(fx.line, await iso($), fx.finding, fx.detail)).catch(() => undefined)
@@ -220,8 +227,11 @@ const deliver = async ($: EngineInterface, fx: Extract<Effect, { kind: 'deliver'
   await done(r.deny === undefined ? undefined : String(r.deny))
 }
 
+const promptExtra = () => ({ kinds: optionalKinds(opts), guidance: opts.guidance, repoGuidance: st.repoGuidance, guidanceMax: opts.guidanceMax, fieldMax: opts.fieldMax, override: opts.checkPrompt })
+
 const gate = async ($: EngineInterface, command: string, siblings: readonly Call[], holdMs: number) => {
-  const { effects } = await dispatch($, { kind: 'gate-requested', command, paused: Object.is(await $.store.get('paused'), true) })
+  if (!opts.gateCheck) return undefined
+  const { effects } = await dispatch($, { kind: 'gate-requested', command, paused: await isPaused($) })
   if (!effects.some(fx => fx.kind === 'gate-fork')) return undefined
   const runGate = async (holdLimitMs?: number) => {
     let sessionId = st.sid
@@ -232,35 +242,31 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
       liveFile = st.liveFile
       let started = await $.clock.now()
       const after = (ms: number) => new Promise<'timeout'>(resolve => $.clock.after(ms, () => resolve('timeout')))
-      const deadline = holdLimitMs === undefined ? undefined : after(opts.gateTimeoutMs)
+      const deadline = holdLimitMs === undefined ? undefined : after(holdLimitMs)
       const named = await $.session.redact(command)
       const replied = async (reply: GateReply, extra: { usage?: object; waitMs?: number; pending?: number } = {}) => {
         const e: Event = { kind: 'gate-replied', command: named, reply, latencyMs: (await $.clock.now()) - started, ...extra }
         if (opts.gateRefusals > 0 || st.sid === sessionId) return dispatch($, e)
-        for (const fx of step(m, e, opts).effects) if (fx.kind === 'record') await record($, { at: await iso($), ...fx.row }, liveFile).catch(() => undefined)
+        for (const fx of step(m, e, opts).effects) if (fx.kind === 'record') await recordNow($, fx.row, liveFile)
         return undefined
       }
       const running = siblings.filter(c => c.status === 'pending')
       let waitMs: number | undefined
       if (running.length > 0) {
         const all = Promise.all(running.map(c => c.settled))
-        const settled = await (holdLimitMs === undefined ? all : Promise.race([all, after(holdLimitMs)]))
+        const settled = await (deadline === undefined ? all : Promise.race([all, deadline]))
         const waited = await $.clock.now()
         waitMs = waited - started
         started = waited
         const pending = siblings.filter(c => c.status === 'pending').length
         if (settled === 'timeout' || pending > 0) return await replied({ isAnswered: false, reason: 'timeout' }, { waitMs, pending })
-        if (!step(m, { kind: 'gate-requested', command, paused: Object.is(await $.store.get('paused'), true) }, opts).effects.some(fx => fx.kind === 'gate-fork')) return undefined
+        if (!step(m, { kind: 'gate-requested', command, paused: await isPaused($) }, opts).effects.some(fx => fx.kind === 'gate-fork')) return undefined
       }
-      const [seen, disputed, notRelevant, unclear] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant'), (await count($, 'unclear')) > 0]
+      const { seen, disputed, notRelevant } = await answeredLists($)
+      const unclear = (await count($, 'unclear')) > 0
       const prompt = buildPrompt(seen, disputed, undefined, notRelevant, unclear, {
+        ...promptExtra(),
         autoSend: true,
-        kinds: optionalKinds(opts),
-        guidance: opts.guidance,
-        repoGuidance: st.repoGuidance,
-        guidanceMax: opts.guidanceMax,
-        fieldMax: opts.fieldMax,
-        override: opts.checkPrompt,
         heldCommand: command,
         batch: batchLines(siblings),
         commandRan: holdLimitMs === undefined,
@@ -279,8 +285,7 @@ const gate = async ($: EngineInterface, command: string, siblings: readonly Call
     return undefined
   }
   const done = await runGate(Math.max(0, Math.min(opts.gateTimeoutMs, holdMs)))
-  const deny = done?.effects.find(fx => fx.kind === 'deny')
-  return deny?.kind === 'deny' ? deny.text : undefined
+  return effectOf(done?.effects ?? [], 'deny')?.text
 }
 
 const syncSession = async ($: EngineInterface) => {
@@ -303,7 +308,7 @@ const syncSession = async ($: EngineInterface) => {
 
 const checkState = async ($: EngineInterface) => {
   await syncSession($)
-  return { paused: Object.is(await $.store.get('paused'), true), skip: await count($, 'skip') }
+  return { paused: await isPaused($), skip: await count($, 'skip') }
 }
 
 const redacted = async ($: EngineInterface, f: Finding): Promise<Finding> => ({
@@ -317,8 +322,8 @@ const redacted = async ($: EngineInterface, f: Finding): Promise<Finding> => ({
 const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, stepIndex: number) => {
   const now = await checkState($).catch(() => ({ paused: true, skip: 0, failed: true }))
   const { effects } = await dispatch($, { kind: 'check-requested', trigger, turnId, step: stepIndex, ...now })
-  const fork = effects.find(fx => fx.kind === 'fork')
-  if (fork?.kind !== 'fork') return
+  const fork = effectOf(effects, 'fork')
+  if (fork === undefined) return
   const { req } = fork
   const { carried: stale, ...unquoted } = req
   let started = 0
@@ -329,28 +334,27 @@ const runCheck = async ($: EngineInterface, trigger: Trigger, turnId: string, st
   let carried: Finding | undefined
   try {
     started = await $.clock.now()
-    const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
+    const { seen, disputed, notRelevant } = await answeredLists($)
     carried = stale && (await redacted($, stale).catch(() => undefined))
-    const extra = { autoSend: opts.autoSend, kinds: optionalKinds(opts), guidance: opts.guidance, repoGuidance: st.repoGuidance, guidanceMax: opts.guidanceMax, fieldMax: opts.fieldMax, override: opts.checkPrompt, carried }
+    const extra = { ...promptExtra(), autoSend: opts.autoSend, carried }
     const r = await $.model.fork({ prompt: buildPrompt(seen, disputed, req.open?.finding.finding, notRelevant, (await count($, 'unclear')) > 0, extra) })
     if (r.isAnswered) usage = r.usage
     const reply = r.isAnswered ? { isAnswered: true as const, text: r.text } : { isAnswered: false as const, reason: String(r.reason) }
-    const done = await dispatch($, { kind: 'check-replied', req: carried ? req : unquoted, reply, paused: Object.is(await $.store.get('paused'), true), seen, disputed })
+    const done = await dispatch($, { kind: 'check-replied', req: carried ? req : unquoted, reply, paused: await isPaused($), seen, disputed })
     outcome = done.outcome ?? 'error'
-    const fin = done.effects.find(fx => fx.kind === 'finish')
-    if (fin?.kind === 'finish') detail = fin.detail
-    const acc = done.effects.find(fx => fx.kind === 'accept')
-    if (outcome === 'shown' && acc?.kind === 'accept') {
+    detail = effectOf(done.effects, 'finish')?.detail
+    const acc = effectOf(done.effects, 'accept')
+    if (outcome === 'shown' && acc !== undefined) {
       const f = await redacted($, acc.finding)
       shown = { ...about(f), rule: f.rule, ...shownFields(f, opts.routeCeilings) }
     }
   } catch {
     outcome = 'error'
   } finally {
-    const paused = await $.store.get('paused').then(v => Object.is(v, true), () => true)
+    const paused = await isPaused($).catch(() => true)
     await dispatch($, { kind: 'check-finished', paused }).catch(() => undefined)
     const latencyMs = (await $.clock.now()) - started
-    await record($, { at: await iso($), trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...(req.busyDropped ? { busyDropped: req.busyDropped } : {}), ...detail, ...shown, ...(stale ? { carried: carried !== undefined } : {}) }).catch(() => undefined)
+    await recordNow($, { trigger, turnId, step: stepIndex, outcome, latencyMs, usage, ...(req.busyDropped ? { busyDropped: req.busyDropped } : {}), ...detail, ...shown, ...(stale ? { carried: carried !== undefined } : {}) })
   }
   if (shown !== undefined) await codifyCheck($, { rule: shown.rule, key: shown.ruleKey, source: shown.source }).catch(() => undefined)
 }
@@ -359,16 +363,15 @@ const runHarness = async ($: EngineInterface, e: HarnessEvent) => {
   if (st.dataDir !== '') await syncSession($)
   const r = harness(hs, e, opts, where())
   hs = r.state
-  for (const row of r.rows) await record($, { at: await iso($), ...row }).catch(() => undefined)
+  for (const row of r.rows) await recordNow($, row)
   await report($, r.findings)
 }
 
 const report = async ($: EngineInterface, found: readonly HarnessFinding[]) => {
-  if (found.length === 0 || !m.on || Object.is(await $.store.get('paused'), true)) return
-  const [seen, disputed, notRelevant] = [await list($, 'seen'), await list($, 'disputed'), await list($, 'notRelevant')]
+  if (found.length === 0 || !m.on || await isPaused($)) return
+  const { seen, disputed, notRelevant } = await answeredLists($)
   for (const { check, finding } of found) {
-    const perSession = check === 'context' || check === 'rate-limit' || check === 'loop' || check === 'collision'
-    if (isKnown(finding.finding, ...(perSession ? [] : [seen]), disputed, notRelevant)) continue
+    if (isKnown(finding.finding, ...(DEDUPE[check] === 'session' ? [] : [seen]), disputed, notRelevant)) continue
     await accept($, { trigger: 'harness', turnId: '', step: -1, gen: m.gen, open: null, source: check }, finding).catch(() => undefined)
   }
 }
@@ -393,7 +396,7 @@ const checkPeers = async ($: EngineInterface, tool: string, input: Readonly<Reco
     await $.store.set(peerKey(me.sessionId), me)
   }
   if (me.files.length + me.branches.length + me.prs.length + me.issues.length === 0) return
-  if (!m.on || Object.is(await $.store.get('paused'), true)) return
+  if (!m.on || await isPaused($)) return
   const keys = (await $.store.keys()).filter(k => k.startsWith(PEER_PREFIX) && k !== peerKey(me!.sessionId))
   const records = await Promise.all(keys.map(async key => ({ key, value: await $.store.get(key) })))
   const r = collisions(me, records, now, notified)
@@ -405,13 +408,18 @@ const checkPeers = async ($: EngineInterface, tool: string, input: Readonly<Reco
 const otherRules = async ($: EngineInterface) => {
   if (st.otherRules !== undefined) return st.otherRules
   const mine = `live-${st.sid}.jsonl`
-  const files = (await $.fs.list(st.dataDir)).filter(e => e.kind === 'file' && /^live-.*\.jsonl$/.test(e.name) && e.name !== mine)
-  st.otherRules = (await Promise.all(files.map(async e => parseRows((await $.fs.read(`${st.dataDir}/${e.name}`)) as string).map(r => ({ ...(r as RuleRow), sid: e.name }))))).flat()
+  const files = await liveRows($, e => e.name !== mine)
+  st.otherRules = files.flatMap(({ name, rows }) =>
+    rows.flatMap(row => {
+      const { outcome, rule, ruleKey: key }: Partial<RuleRow> = { ...row }
+      return outcome === 'shown' ? [{ sid: name, outcome, rule, ruleKey: key }] : []
+    }),
+  )
   return st.otherRules
 }
 
 const codifyCheck = async ($: EngineInterface, rule: CodifyRule) => {
-  if (!opts.harnessCheck || opts.codifyThreshold < 1 || !m.on || Object.is(await $.store.get('paused'), true)) return
+  if (!opts.harnessCheck || opts.codifyThreshold < 1 || !m.on || await isPaused($)) return
   const done = await list($, 'codified')
   if (isCodified(done, rule.key, rule.rule)) return
   const rows = [...(await otherRules($)), ...st.rows.map(r => ({ ...(r as RuleRow), sid: st.sid }))]
@@ -427,8 +435,8 @@ const readTeam = async ($: EngineInterface, env: Record<string, string>, user: R
   const r = await $.process.run(['node', `${env.CLAUDE_PLUGIN_ROOT}/lib/observer-team.mjs`], { cwd: st.projectDir, env, timeoutMs: 30_000 }).catch(() => undefined)
   if (r?.exitCode !== 0) return
   const team = teamLayer(r.stdout)
-  for (const note of team.notes) await record($, { at: await iso($), answer: 'team_unread', note }).catch(() => undefined)
-  for (const key of team.rejected) await record($, { at: await iso($), answer: 'option_invalid', key }).catch(() => undefined)
+  for (const note of team.notes) await recordNow($, { answer: 'team_unread', note })
+  for (const key of team.rejected) await recordNow($, { answer: 'option_invalid', key })
   opts = readOptions({ ...user, ...team.raw }).options
   st.repoGuidance = team.guidance
 }
@@ -465,11 +473,11 @@ export const register: Register = (on, options) => {
     if (!env.CLAUDE_PLUGIN_DATA) return result
     st.dataDir = `${env.CLAUDE_PLUGIN_DATA}/session-flow-observer`
     st.projectDir = env.CLAUDE_PROJECT_DIR || e.cwd
-    st.repoDir = await repoRoot($, st.projectDir)
+    const [root, checkout] = await Promise.all([repoRoot($, st.projectDir), mainCheckout($, st.projectDir)])
+    st.repoDir = root
     if (opts.harnessCheck) st.platform = (await $.session.info().catch(() => undefined))?.platform ?? 'unknown'
     st.sid = ''
     await syncSession($)
-    const checkout = await mainCheckout($, st.projectDir)
     st.mainDir = checkout ?? st.projectDir
     st.ledgerDir = `${checkout === undefined ? `${env.CLAUDE_PLUGIN_DATA}/artifacts` : `${checkout}/.work`}/running-retros`
     if (opts.collisionCheck) {
@@ -480,7 +488,7 @@ export const register: Register = (on, options) => {
     st.icon = (await $.env.get('TERM')) === 'dumb' ? '*' : '◆'
     void readTeam($, env, options).catch(() => undefined)
     await run($, { kind: 'session-started' })
-    for (const key of read.invalid) await record($, { at: await iso($), answer: 'option_invalid', key }).catch(() => undefined)
+    for (const key of read.invalid) await recordNow($, { answer: 'option_invalid', key })
     await registerCommand($)
     return result
   }).catch(($, e, next) => next(e))
@@ -499,7 +507,7 @@ export const register: Register = (on, options) => {
       return { text: 'Marked not relevant; later checks will not report it or faults like it.' }
     }
     if (arg !== '') return { text: USAGE }
-    const paused = Object.is(await $.store.get('paused'), true)
+    const paused = await isPaused($)
     return {
       text: [
         `live checks: ${paused ? 'paused (/observer on)' : 'on'}; step ${opts.stepCheck ? 'on' : 'off'}, turn end ${opts.turnEndCheck ? 'on' : 'off'}, harness ${opts.harnessCheck ? 'on' : 'off'}`,
@@ -524,7 +532,7 @@ export const register: Register = (on, options) => {
   })
 
   on('turn.start', async ($, e, next) => {
-    await run($, { kind: 'turn-started', main: e.agentId === undefined, turnId: e.turnId, text: e.text ?? '', paused: Object.is(await $.store.get('paused'), true), at: await $.clock.now() })
+    await run($, { kind: 'turn-started', main: e.agentId === undefined, turnId: e.turnId, text: e.text ?? '', paused: await isPaused($), at: await $.clock.now() })
     if (e.agentId === undefined && opts.harnessCheck) await runHarness($, { kind: 'turn-started', at: await $.clock.now() })
     return next(e)
   })
@@ -610,11 +618,11 @@ export const register: Register = (on, options) => {
       kind: 'prompt-submitted',
       byPerson: PERSON_ORIGINS.includes(e.origin.kind),
       ours,
-      paused: ours && Object.is(await $.store.get('paused'), true),
+      paused: ours && await isPaused($),
       typedPast: await count($, 'typedPast'),
     })
-    const drop = effects.find(fx => fx.kind === 'drop')
-    return drop?.kind === 'drop' ? { drop: drop.reason } : next(e)
+    const drop = effectOf(effects, 'drop')
+    return drop ? { drop: drop.reason } : next(e)
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {

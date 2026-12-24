@@ -8,7 +8,7 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
-# shellcheck disable=SC2034  # updates rdt_cd_unknown, RDT_RU_POSIX, and rdt_deleter read by sibling bash modules
+# shellcheck disable=SC2034 # false-positive: updates rdt_cd_unknown, RDT_RU_POSIX, and rdt_deleter read by sibling bash modules
 rdt_check_segment() {
   local rdt_depth=$((rdt_depth + 1))
   ((rdt_depth > MAX_SEGMENT_DEPTH)) && rdt_block "nesting-too-deep-launcher"
@@ -17,8 +17,8 @@ rdt_check_segment() {
     rdt_segments=$((rdt_segments + 1))
     ((rdt_segments > MAX_SEGMENTS)) && rdt_block "too-many-readings"
   fi
-  local -a words=("$@")
-  local n=$# i=0 j w base sval optarg consume_bare
+  local -a words=("$@") RDT_SRC_WORDS=("$@")
+  local n=$# i=0 j w base sval optarg consume_bare skip
   local abbr_forked=0
 
   while ((i < n)); do
@@ -74,7 +74,7 @@ rdt_check_segment() {
         optarg=" --userspec --groups "
         consume_bare=1
         ;;
-      setpriv) optarg=" --in""h-caps --ambient-caps --ruid --euid --rgid --egid --reuid --regid --groups --bounding-set --securebits --pdeathsig --ptracer --selinux-label --apparmor-profile --landlock-access --landlock-rule --list-landlock-rights --seccomp-filter " ;; # spellchecker:disable-line
+      setpriv) optarg=" --in""h-caps --ambient-caps --ruid --euid --rgid --egid --reuid --regid --groups --bounding-set --securebits --pdeathsig --ptracer --selinux-label --apparmor-profile --landlock-access --landlock-rule --list-landlock-rights --seccomp-filter " ;;
       prlimit) optarg=" -p --pid -o --output " ;;
       systemd-run) optarg=" -H --host -M --machine -C --capsule -u --unit -p --property --description --slice --expand-environment --service-type --uid --gid --nice --working-directory --root-directory -E --setenv --output --json --job-mode --background --path-property --socket-property --timer-property --on-active --on-boot --on-startup --on-unit-active --on-unit-inactive --on-calendar " ;;
       sg)
@@ -187,20 +187,16 @@ rdt_check_segment() {
               *) ;;
             esac
           fi
+          skip=0
           if ((i + 1 < n)) && [[ "$w" == --?* && "$w" != *=* && "$optarg" != *" $w "* ]] &&
             rdt_long_takes_arg "$base" "${w#--}"; then
-            if ((rdt_abbr)); then
-              i=$((i + 2))
-              continue
-            fi
-            if ((abbr_forked == 0)); then
-              abbr_forked=1
-              rdt_resolved_walk ${words[@]+"${words[@]}"}
-            fi
+            skip=2
+          elif [[ "$w" =~ ^-[A-Za-z]+$ && "$optarg" != *" $w "* ]] && rdt_short_cluster_arg "$base" "$w"; then
+            skip=$((1 + RDT_SC_NEXT))
           fi
-          if [[ "$w" =~ ^-[A-Za-z]+$ && "$optarg" != *" $w "* ]] && rdt_short_cluster_arg "$base" "$w"; then
+          if ((skip)); then
             if ((rdt_abbr)); then
-              i=$((i + 1 + RDT_SC_NEXT))
+              i=$((i + skip))
               continue
             fi
             if ((abbr_forked == 0)); then
@@ -231,7 +227,6 @@ rdt_check_segment() {
     rdt_parse "$HOOK_SHELL_C_OPERAND"
     return 0
   fi
-  # shellcheck disable=SC2016  # the literal text the tokenizer hands over
   case "${words[i]}" in
     '$SHELL' | '${SHELL}' | '$BASH' | '${BASH}')
       if hook::shell_c_operand sh ${words[@]+"${words[@]:i+1}"}; then
@@ -241,10 +236,6 @@ rdt_check_segment() {
       ;;
     *) ;;
   esac
-
-  base="${words[i]##*/}"
-  base="${base,,}"
-  base="${base%.exe}"
 
   if ((RDT_ARM)); then
     case "$base" in
@@ -283,23 +274,19 @@ rdt_check_segment() {
           sulong="${sulong%%=*}"
           if [[ -n "$sulong" && ("command" == "$sulong"* || ("${#sulong}" -ge 2 && "session-command" == "$sulong"*)) ]]; then
             if [[ "${words[k]}" == *=* ]]; then
-              rdt_parse "${words[k]#*=}"
-              ((k + 1 < n)) && [[ "${words[k]#*=}" == "--" ]] && rdt_parse "${words[k + 1]}"
-            else
-              ((k + 1 < n)) && rdt_parse "${words[k + 1]}"
-              ((k + 2 < n)) && [[ "${words[k + 1]}" == "--" ]] && rdt_parse "${words[k + 2]}"
+              rdt_su_operand "${words[k]#*=}" "$((k + 1))"
+            elif ((k + 1 < n)); then
+              rdt_su_operand "${words[k + 1]}" "$((k + 2))"
             fi
           fi
           ;;
         -*)
           if [[ "${words[k]}" =~ ^-[A-Za-z]+$ && "${words[k]}" == *c* ]]; then
-            ((k + 1 < n)) && rdt_parse "${words[k + 1]}"
-            ((k + 2 < n)) && [[ "${words[k + 1]}" == "--" ]] && rdt_parse "${words[k + 2]}"
+            ((k + 1 < n)) && rdt_su_operand "${words[k + 1]}" "$((k + 2))"
           fi
           if [[ "${words[k]}" =~ ^-[A-Zabd-z]*c. ]]; then
             sulong="${words[k]#-}"
-            rdt_parse "${sulong#*c}"
-            ((k + 1 < n)) && [[ "${sulong#*c}" == "--" ]] && rdt_parse "${words[k + 1]}"
+            rdt_su_operand "${sulong#*c}" "$((k + 1))"
           fi
           ;;
         *) ;;
@@ -401,7 +388,13 @@ rdt_check_segment() {
   return 0
 }
 
-# shellcheck disable=SC2034  # local frame variables read by rdt_segment, rdt_sink_check, and rdt_ix_heredocs
+rdt_su_operand() {
+  rdt_parse "$1"
+  (($2 < n)) && [[ "$1" == "--" ]] && rdt_parse "${words[$2]}"
+  return 0
+}
+
+# shellcheck disable=SC2034 # false-positive: local frame variables read by rdt_segment, rdt_sink_check, and rdt_ix_heredocs
 rdt_parse() {
   local rdt_feed_in="$rdt_seg_feed" rdt_prev="" rdt_flat=1 b=$'\\' t="$1" rdt_hd_n=0
   local rdt_dec_prev="${rdt_dec_feed:-0}" rdt_sink=0 rdt_text_prev="${rdt_text_feed:-}"

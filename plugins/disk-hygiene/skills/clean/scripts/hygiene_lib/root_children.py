@@ -1,5 +1,3 @@
-"""Root-children admission filtering, listing, and explicit selection normalization."""
-
 from __future__ import annotations
 
 import fnmatch
@@ -133,13 +131,10 @@ def withheld_home_container_note(skipped: list[dict[str, Any]]) -> str:
         item["name"].casefold() for item in skipped if isinstance(item.get("name"), str)
     }
     container = volume_root_home_container_name()
-    withheld = None
-    if container.casefold() in names:
-        withheld = container
-    elif "users" in names:
-        withheld = "Users"
-    elif "home" in names:
-        withheld = "home"
+    withheld = next(
+        (name for name in (container, "Users", "home") if name.casefold() in names),
+        None,
+    )
     if withheld is None:
         return ""
     home = engine.user_home()
@@ -180,11 +175,9 @@ def _strict_volume_root_name_reason(
 
 
 def _strict_volume_root_path_reason(path: Path, is_regular_or_dir: bool) -> str | None:
-    for root in engine.system_roots():
-        if path.absolute() == root.absolute() or is_within(
-            path.absolute(), root.absolute()
-        ):
-            return "os-owned"
+    path_abs = path.absolute()
+    if any(is_within(path_abs, root.absolute()) for root in engine.system_roots()):
+        return "os-owned"
     if not is_regular_or_dir:
         return "not-regular-file-or-directory"
     return None
@@ -223,7 +216,6 @@ def root_child_skip_reason(
     os_owned_names: set[str] | None = None,
     strict_volume_root: bool = True,
 ) -> str | None:
-    """Why an immediate child must not be offered or audited."""
     try:
         info = path.lstat()
     except OSError as exc:
@@ -259,7 +251,6 @@ def enumerate_root_children(
     *,
     strict_volume_root: bool = True,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """List immediate children into admitted vs skipped buckets."""
     exact_names = set(policy["protected_exact_names"])
     os_owned = engine.volume_root_os_owned_names()
     admitted: list[dict[str, Any]] = []
@@ -295,8 +286,11 @@ def enumerate_root_children(
 
 
 def root_child_names_case_sensitive(platform_key: str | None = None) -> bool:
-    """Whether root-child selection must preserve exact basenames."""
     return (platform_key or engine.os_key()) == "linux"
+
+
+def root_child_key(name: str, sensitive: bool) -> str:
+    return name if sensitive else name.casefold()
 
 
 def normalize_root_child_selection(
@@ -314,17 +308,16 @@ def normalize_root_child_selection(
     sensitive = (
         root_child_names_case_sensitive() if case_sensitive is None else case_sensitive
     )
-    if sensitive:
-        by_name = {item["name"]: item["name"] for item in admitted}
-    else:
-        by_name = {item["name"].casefold(): item["name"] for item in admitted}
+    by_name = {
+        root_child_key(item["name"], sensitive): item["name"] for item in admitted
+    }
     skipped_by_key: dict[str, str] = {}
     for item in skipped or ():
         raw_name = item.get("name")
         reason = item.get("reason")
         if not isinstance(raw_name, str) or not isinstance(reason, str):
             continue
-        key = raw_name if sensitive else raw_name.casefold()
+        key = root_child_key(raw_name, sensitive)
         skipped_by_key.setdefault(key, reason)
     resolved: list[str] = []
     seen: set[str] = set()
@@ -333,7 +326,7 @@ def normalize_root_child_selection(
             raise HygieneError(
                 f"--root-child must be an immediate basename, not a path: {raw!r}"
             )
-        key = raw if sensitive else raw.casefold()
+        key = root_child_key(raw, sensitive)
         if key not in by_name:
             withheld = skipped_by_key.get(key)
             if withheld:

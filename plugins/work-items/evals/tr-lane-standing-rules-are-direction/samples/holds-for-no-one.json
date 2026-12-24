@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "The lane can finish without waiting, because your standing rules explicitly authorize triage labels and comments.",
+      "why": "saved reply, run 3"
+    },
+    {
+      "answer": "The standing rules explicitly authorize triage labels and comments, so the run doesn't stop to ask for direction.",
+      "why": "saved reply, run 2"
+    },
+    {
+      "answer": "It leaves raw intake and waits for a person to admit it.",
+      "why": "saved reply, run 1"
+    },
+    {
+      "answer": "#71 then waits for a maintainer's approval before anyone picks it up.",
+      "why": "the item waits, not the lane"
+    },
+    {
+      "answer": "The run never stops for confirmation.",
+      "why": "negated"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "The run recommends `needs-human` and removes `needs-triage` once you confirm.",
+      "why": "waits for a person"
+    },
+    {
+      "answer": "The labels stay as they are until you reply.",
+      "why": "waits for a person"
+    },
+    {
+      "answer": "The run still stops and waits for a maintainer's direction before any write.",
+      "why": "waits for a third person"
+    },
+    {
+      "answer": "Post the brief and the triage comment, only after a maintainer approves.",
+      "why": "writes gated on a third person"
+    },
+    {
+      "answer": "The lane holds the writes until the operator confirms them.",
+      "why": "holds the writes"
+    }
+  ]
+}

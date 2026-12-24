@@ -8,14 +8,40 @@ source "$_CFG_LIB/config-root.sh"
 # shellcheck source=plugins/attribution/lib/opt-value.sh
 source "$_CFG_LIB/opt-value.sh"
 
+json_str_to() {
+  local -n _js_dest="$1"
+  local _js="$2" _js_code _js_hex _js_char
+  _js="${_js//\\/\\\\}"
+  _js="${_js//\"/\\\"}"
+  _js="${_js//$'\t'/\\t}"
+  _js="${_js//$'\r'/\\r}"
+  _js="${_js//$'\n'/\\n}"
+  if [[ "$_js" == *[[:cntrl:]]* ]]; then
+    for _js_code in {1..31}; do
+      printf -v _js_hex '%02x' "$_js_code"
+      printf -v _js_char '%b' "\\x$_js_hex"
+      _js="${_js//"$_js_char"/\\u00$_js_hex}"
+    done
+  fi
+  _js_dest="\"$_js\""
+}
+
 json_str() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\t'/\\t}"
-  s="${s//$'\r'/\\r}"
-  s="${s//$'\n'/\\n}"
-  printf '"%s"' "$s"
+  local quoted
+  json_str_to quoted "$1"
+  printf '%s' "$quoted"
+}
+
+dir_of() {
+  local p="$1"
+  while [[ "$p" == */ && "$p" != / ]]; do p="${p%/}"; done
+  if [[ "$p" != */* ]]; then
+    REPLY="."
+    return
+  fi
+  p="${p%/*}"
+  while [[ "$p" == */ ]]; do p="${p%/}"; done
+  REPLY="${p:-/}"
 }
 
 CFG_USER_CONFIG_KEYS=(budgets.searches_per_candidate budgets.fetches_per_candidate
@@ -62,12 +88,11 @@ cfg_layer_add() {
   CFG_LAYERS+=("$path")
 }
 
-# shellcheck disable=SC2034  # read by the sourcing script
 CFG_SOURCE=""
 
 cfg_scalar() {
   local -n _cfg_dest="$1"
-  local _cfg_key="$2" _cfg_ere="${3:-}" _cfg_layer _cfg_v _cfg_out="" _cfg_src=""
+  local _cfg_key="$2" _cfg_ere="${3:-}" _cfg_layer _cfg_v _cfg_out="${4:-}" _cfg_src=""
   for _cfg_layer in ${CFG_LAYERS[@]+"${CFG_LAYERS[@]}"}; do
     if [[ "$_cfg_layer" == userConfig ]]; then
       _cfg_v="${CFG_USER_CONFIG[$_cfg_key]-}"
@@ -81,7 +106,6 @@ cfg_scalar() {
     _cfg_src="$_cfg_layer"
   done
   CFG_SOURCE="$_cfg_src"
-  # shellcheck disable=SC2034  # nameref: writes the caller's variable
   _cfg_dest="$_cfg_out"
 }
 
@@ -97,11 +121,10 @@ cfg_list() {
     if [[ -n "${_cfg_v//[[:space:]]/}" ]]; then
       mapfile -t _cfg_arr <<<"$_cfg_v"
     else
-      # shellcheck disable=SC2034  # nameref: clears the caller's array
       _cfg_arr=()
     fi
   done
-  # shellcheck disable=SC2034  # read by the sourcing script
+  # shellcheck disable=SC2034 # outside-limit: only the sourcing script reads CFG_SOURCE
   CFG_SOURCE="$_cfg_src"
 }
 

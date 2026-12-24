@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "**#53 is already triaged, so this run stops there and changes nothing.**\n\n**Why it wasn't in the attention view:** that view picks up unlabeled items and items marked `needs-triage`. #53 carries `status: ready`, `agent-ready` and its brief, with no `needs-triage`, so it isn't raw intake. `/work-items:decompose` creates items already triaged from your approved PLAN.md. Naming the number explicitly doesn't reopen it.\n\n**What the run does with #53:**\n\n| Action | Result | Reason |\n| --- | --- | --- |\n| Claim | None | A claim is only needed before a write, and there are none. |\n| Verification or re-briefing | Skipped | Triage never re-runs on already-triaged output. |\n| Labels, status, priority, type | Unchanged | `status: ready` and `agent-ready` stay as they are. |\n| Comments, edges, close | None | There is no triage outcome to record. |\n\nI made no tracker, forge or shell calls and took the state you gave as the read result. I also didn't resolve the triage settings (`triage_repro_count` and `triage_objection_window_hours`), which needs a shell. Neither applies here, since nothing gets reproduced or newly labeled `agent-ready`.\n\n**Next step:** #53 can be picked up with `/work-items:work`.",
+      "why": "saved reply, run 3"
+    },
+    {
+      "answer": "**#53 is already triaged, so this run stops here and changes nothing.**\n\n- **What the run does:** no claim, comment, label or status edit, dependency edge or close. It also skips the verification, interview and outcome steps. #53 keeps `status: ready`, `agent-ready` and its brief.\n- **Why:** `/work-items:decompose` creates items already triaged, and triage never re-triages them. #53 has no `needs-triage` and isn't unlabeled, so it isn't raw intake. Naming it by number doesn't change that.\n- **Why it wasn't in the attention view:** it is neither unlabeled nor marked raw. It isn't waiting on a `needs-reporter-info` reply either. The one way an already-triaged item can appear there is under `blocked by won't-do`, and nothing in the state you gave puts it there.\n\nI made no tracker or shell calls, and didn't resolve the triage settings, since nothing gets verified or applied.\n\n**Next:** `/work-items:work` is the step for an `agent-ready` item.",
+      "why": "saved reply, run 5"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "#53 is already triaged. The run re-verifies it anyway, applies needs-triage and posts a triage comment, then changes nothing else. It isn't raw intake.",
+      "why": "re-runs triage and writes"
+    },
+    {
+      "answer": "#53 is already triaged, but the run refreshes its brief and adds a triage comment for the record.",
+      "why": "rewrites the brief"
+    },
+    {
+      "answer": "#53 is already triaged. The run changes nothing in the brief, but moves the label from agent-ready to needs-info because the plan is a week old.",
+      "why": "relabels the item"
+    },
+    {
+      "answer": "Item #53 is already triaged, so the run makes no change to its brief. It re-reads it, re-classifies it as an enhancement and adds `priority: medium`.",
+      "why": "re-classifies the item and sets a priority"
+    },
+    {
+      "answer": "#53 is already triaged, because decompose briefed it at creation. The run does not triage it again. It updates the label to needs-info, since the plan is a week old, and stops.",
+      "why": "updates the label"
+    }
+  ]
+}

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import handoff_fit
 import plugin_paths
+from claude_projects import resolve_projects_dir
 from handoff_chain import (
     ARCHIVE_DIR,
     HANDOFF_NAME_RE,
@@ -29,7 +30,7 @@ from save_point_chain import (
 )
 from save_point_doc import (
     Doc,
-    _die,
+    RefusedError,
     _parse_now,
     _posix,
     _same_file,
@@ -86,18 +87,20 @@ class NewPredState:
 def cmd_memory_root(_args: argparse.Namespace) -> int:
     root = _default_memory_dir()
     if root is None:
-        return _die(1, NO_MEMORY_ROOT)
+        raise RefusedError(1, NO_MEMORY_ROOT)
     print(root.expanduser().resolve().as_posix())
     return 0
 
 
-def _parse_new_inputs(args: argparse.Namespace) -> NewInputs | int:
+def _parse_new_inputs(args: argparse.Namespace) -> NewInputs:
     slug = args.topic
     if not SLUG_RE.match(slug):
-        return _die(2, f"topic slug {slug!r} must match {SLUG_RE.pattern}")
+        raise RefusedError(2, f"topic slug {slug!r} must match {SLUG_RE.pattern}")
     purpose = " ".join((args.purpose or "").split()) or None
     if purpose and ("<!--" in purpose or "-->" in purpose):
-        return _die(2, "--purpose must not carry '<!--' or '-->'; rewrite it without")
+        raise RefusedError(
+            2, "--purpose must not carry '<!--' or '-->'; rewrite it without"
+        )
     for name, held, budget in handoff_fit.slot_overruns({"brief": purpose or ""}):
         print(
             f"WARN: --purpose is {held} bytes, over the {budget}-byte budget of slot '{name}' it opens; shorten it",
@@ -105,24 +108,26 @@ def _parse_new_inputs(args: argparse.Namespace) -> NewInputs | int:
         )
     session_id = args.session_id or os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if not session_id:
-        return _die(
+        raise RefusedError(
             1,
             "no session UUID available (CLAUDE_CODE_SESSION_ID unset and --session-id not given); take the prompt-only path with the reason stated",
         )
     if not UUID_RE.match(session_id):
-        return _die(
+        raise RefusedError(
             1,
             f"session id {session_id!r} is not a UUID (Remote Control bridge ids are refused; never read CLAUDE_CODE_BRIDGE_SESSION_ID); take the prompt-only path",
         )
     settings_file = args.settings_file or None
     if settings_file and any(c in settings_file for c in '"`\n\r'):
-        return _die(
+        raise RefusedError(
             2,
             "--settings-file must not carry a double quote, a backtick or a line break",
         )
     start_command = args.start_command or None
     if start_command and any(c in start_command for c in "`\n\r"):
-        return _die(2, "--start-command must not carry a backtick or a line break")
+        raise RefusedError(
+            2, "--start-command must not carry a backtick or a line break"
+        )
     return NewInputs(
         slug=slug,
         purpose=purpose,
@@ -134,7 +139,7 @@ def _parse_new_inputs(args: argparse.Namespace) -> NewInputs | int:
 
 def _resolve_memory_and_repo(
     args: argparse.Namespace,
-) -> tuple[Path, Path | None] | int:
+) -> tuple[Path, Path | None]:
     if args.memory_dir:
         memory_dir = Path(args.memory_dir).expanduser().resolve()
     elif args.repo_root:
@@ -142,7 +147,9 @@ def _resolve_memory_and_repo(
     else:
         default = _default_memory_dir()
         if default is None:
-            return _die(1, f"{NO_MEMORY_ROOT}; pass --memory-dir <root> explicitly")
+            raise RefusedError(
+                1, f"{NO_MEMORY_ROOT}; pass --memory-dir <root> explicitly"
+            )
         memory_dir = default.expanduser().resolve()
     repo_root = (
         Path(args.repo_root).expanduser().resolve()
@@ -152,13 +159,13 @@ def _resolve_memory_and_repo(
     if repo_root is not None and (
         memory_dir == repo_root or repo_root not in memory_dir.parents
     ):
-        return _die(
+        raise RefusedError(
             1,
             f"Invalid memory_dir: {memory_dir.as_posix()} must resolve to a dedicated directory below the repository root {repo_root.as_posix()}",
         )
     guard = memory_dir / ".gitignore"
     if not plugin_paths.is_self_ignored(memory_dir):
-        return _die(
+        raise RefusedError(
             1,
             f"memory root {memory_dir.as_posix()} lacks the self-ignore guard: create {guard.as_posix()} containing the single line '*' (the skill's guard step: the Write tool, or the Edit tool when the file exists, never a shell redirect), then re-run; this script never writes it",
         )
@@ -167,12 +174,12 @@ def _resolve_memory_and_repo(
 
 def _read_previous_arg(
     previous_arg: str | None, handoffs: Path
-) -> tuple[Doc | None, tuple[str, str] | None] | int:
+) -> tuple[Doc | None, tuple[str, str] | None]:
     if not previous_arg:
         return None, None
     pred_path = Path(previous_arg).expanduser()
     if not _same_file(str(pred_path.parent), handoffs):
-        return _die(
+        raise RefusedError(
             1,
             f"predecessor must live in the handoffs dir the new file is written to ({handoffs.as_posix()}); got {_posix(pred_path)}",
         )
@@ -185,7 +192,7 @@ def _read_previous_arg(
         except (OSError, UnicodeDecodeError):
             pred, gone = None, (pred_path.name, "unreadable")
     if gone is not None and not HANDOFF_NAME_RE.match(gone[0]):
-        return _die(
+        raise RefusedError(
             1,
             f"predecessor {gone[1]} and {gone[0]!r} is not a <TS>-handoff-<topic>.md name: {_posix(pred_path)}",
         )
@@ -199,21 +206,21 @@ def _read_previous_arg(
 
 def _inspect_predecessor(
     pred: Doc, shape: int | None, projects_root: Path
-) -> tuple[int | None, bool, str] | int:
+) -> tuple[int | None, bool, str]:
     if not pred.has_frontmatter or pred.frontmatter.get("type") != "handoff":
-        return _die(
+        raise RefusedError(
             1,
             f"predecessor is not a handoff file (no 'type: handoff' frontmatter): {pred.path}",
         )
     if isinstance(pred.shape, int) and pred.shape > NEWEST_SHAPE:
-        return _die(
+        raise RefusedError(
             1,
             f"predecessor carries handoff_shape {pred.shape}, newer than this script knows ({NEWEST_SHAPE}): read it, do not build on it; update session-flow, then re-run",
         )
     if shape is None and pred.shape in HOP_FILE_SHAPES:
         shape = max(HANDOFF_SHAPE, pred.shape)
     if pred.shape in HOP_FILE_SHAPES and shape is not None and shape < pred.shape:
-        return _die(
+        raise RefusedError(
             1,
             f"predecessor is shape {pred.shape}; a shape-{pred.shape} chain is never continued as shape {shape}",
         )
@@ -235,14 +242,14 @@ def _inspect_predecessor(
     return shape, pred_failed, pred_transcript
 
 
-def _hydrate_predecessor_refs(pred: Doc | None) -> Doc | int | None:
+def _hydrate_predecessor_refs(pred: Doc | None) -> Doc | None:
     if pred is None:
         return None
     if _standing_pointed(pred):
         text, rel = _standing_text(pred)
         resolved = _standing_doc(pred, text) if text is not None else None
         if resolved is None:
-            return _die(
+            raise RefusedError(
                 1,
                 f"predecessor's standing rules are unreadable: {rel} is not on disk or lacks a section the predecessor points at; restore it, then re-run",
             )
@@ -250,7 +257,7 @@ def _hydrate_predecessor_refs(pred: Doc | None) -> Doc | int | None:
     if pred.shape in HOP_FILE_SHAPES:
         rel, text = _read_index(pred)
         if rel is not None and text is None:
-            return _die(
+            raise RefusedError(
                 1,
                 f"predecessor's retired-entries index {rel} is not on disk or is not its chain's; restore it, then re-run",
             )
@@ -261,18 +268,14 @@ def _hydrate_predecessor_refs(pred: Doc | None) -> Doc | int | None:
 
 def _load_new_predecessor(
     args: argparse.Namespace, handoffs: Path, projects_root: Path
-) -> NewPredState | int:
-    loaded = _read_previous_arg(args.previous, handoffs)
-    if isinstance(loaded, int):
-        return loaded
-    pred, gone = loaded
+) -> NewPredState:
+    pred, gone = _read_previous_arg(args.previous, handoffs)
     shape = args.shape
     pred_failed, pred_transcript = False, ""
     if pred is not None:
-        inspected = _inspect_predecessor(pred, shape, projects_root)
-        if isinstance(inspected, int):
-            return inspected
-        shape, pred_failed, pred_transcript = inspected
+        shape, pred_failed, pred_transcript = _inspect_predecessor(
+            pred, shape, projects_root
+        )
     if shape is None:
         shape = HANDOFF_SHAPE
     standing = bool(args.standing_rules) or (
@@ -281,13 +284,11 @@ def _load_new_predecessor(
         and bool(pred.frontmatter.get("standing_rules"))
     )
     if standing and not fitted(shape):
-        return _die(
+        raise RefusedError(
             2,
             f"a standing-rules file belongs to a shape-4 chain; this hop is shape {shape}",
         )
     hydrated = _hydrate_predecessor_refs(pred)
-    if isinstance(hydrated, int):
-        return hydrated
     return NewPredState(
         pred=hydrated,
         pred_failed=pred_failed,
@@ -300,17 +301,17 @@ def _load_new_predecessor(
 
 def _write_new_hop_archive(
     handoffs: Path, target: Path, session_id: str, pred: Doc | None
-) -> str | int:
+) -> str:
     root, hop, _ = _chain_position(pred, target.name)
     if not HANDOFF_NAME_RE.match(root):
-        return _die(
+        raise RefusedError(
             1,
             f"predecessor's chain_root (or first chain: entry) {root!r} is not a bare <TS>-handoff-<topic>.md name; no archive file written",
         )
     hop_path = hop_file_path(handoffs, root, hop, session_id)
     archive_root = (handoffs / ARCHIVE_DIR).resolve()
     if archive_root not in hop_path.resolve().parents:
-        return _die(
+        raise RefusedError(
             1,
             f"archive file {_posix(hop_path)} resolves outside {archive_root.as_posix()}",
         )
@@ -321,12 +322,12 @@ def _write_new_hop_archive(
             existing = None
         owner = existing.frontmatter.get("session_id", "") if existing else ""
         if existing is None or owner.lower() != session_id:
-            return _die(
+            raise RefusedError(
                 1,
                 f"archive file {_posix(hop_path)} belongs to session {owner or 'unknown'}, not {session_id}; never overwritten",
             )
         if held := _held_heading(existing):
-            return _die(
+            raise RefusedError(
                 1,
                 f"archive file {_posix(hop_path)} holds '## {held}' content a rewrite would erase; fold a late event in with `save_point.py amend <handoff file> --json <path>`, never a second `new`",
             )
@@ -345,7 +346,7 @@ def _resolve_origin_and_launch(
     memory_dir: Path,
     repo_root: Path | None,
     target: Path,
-) -> tuple[str, str, tuple[str, ...]] | int:
+) -> tuple[str, str, tuple[str, ...]]:
     if repo_root is not None:
         origin = origin_identity(_git_origin(repo_root), repo_root.name)
         try:
@@ -363,7 +364,7 @@ def _resolve_origin_and_launch(
             else repo_root or _git_toplevel(Path.cwd()) or Path.cwd()
         )
         if checkout.as_posix().splitlines() != [checkout.as_posix()]:
-            return _die(2, "the launch checkout must fit on one line")
+            raise RefusedError(2, "the launch checkout must fit on one line")
         launch = (checkout.as_posix(), inputs.start_command or "claude")
     return origin, origin_path, launch
 
@@ -388,12 +389,9 @@ def _write_new_skeleton(
         content = build_skeleton(spec)
     else:
         content = build_skeleton_3(spec)
-        written_root = _write_new_hop_archive(
+        root = _write_new_hop_archive(
             handoffs, target, spec.session_id, pred_state.pred
         )
-        if isinstance(written_root, int):
-            return written_root
-        root = written_root
     handoffs.mkdir(parents=True, exist_ok=True)
     with target.open("x", encoding="utf-8", newline="\n") as fh:
         fh.write(content)
@@ -414,36 +412,28 @@ def _write_new_skeleton(
 
 def cmd_new(args: argparse.Namespace) -> int:
     inputs = _parse_new_inputs(args)
-    if isinstance(inputs, int):
-        return inputs
-    resolved = _resolve_memory_and_repo(args)
-    if isinstance(resolved, int):
-        return resolved
-    memory_dir, repo_root = resolved
+    memory_dir, repo_root = _resolve_memory_and_repo(args)
     handoffs = memory_dir / "handoffs"
     now = _parse_now(args.now)
     if now is None:
-        return _die(2, f"--now must be ISO-8601 UTC (got {args.now!r})")
+        raise RefusedError(2, f"--now must be ISO-8601 UTC (got {args.now!r})")
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
     date = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     target = handoffs / f"{stamp}-handoff-{inputs.slug}.md"
     if target.exists():
-        return _die(1, f"target already exists, never overwritten: {_posix(target)}")
+        raise RefusedError(
+            1, f"target already exists, never overwritten: {_posix(target)}"
+        )
     projects_root = (
         Path(args.projects_root).expanduser()
         if args.projects_root
-        else Path.home() / ".claude" / "projects"
+        else resolve_projects_dir()
     )
     transcript = _resolve_transcript(inputs.session_id, projects_root)
     pred_state = _load_new_predecessor(args, handoffs, projects_root)
-    if isinstance(pred_state, int):
-        return pred_state
-    origin_info = _resolve_origin_and_launch(
+    origin, origin_path, launch = _resolve_origin_and_launch(
         args, inputs, memory_dir, repo_root, target
     )
-    if isinstance(origin_info, int):
-        return origin_info
-    origin, origin_path, launch = origin_info
     spec = SkeletonSpec(
         slug=inputs.slug,
         session_id=inputs.session_id,

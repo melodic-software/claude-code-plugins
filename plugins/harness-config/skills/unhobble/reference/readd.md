@@ -34,7 +34,8 @@
    `audit-instructions` (same plugin), which owns instruction-content-vs-doctrine analysis.
 4. Everything the ledger did not defend and that is editorial stays deleted. A consequential rule
    (the tier is defined in the first paragraph of [watch.md](watch.md); read it) the ledger did not defend is not left deleted on this ledger:
-   restore it, or restore it and open a Deletion watch, which alone can make its removal permanent.
+   restore it, or restore it and open a Deletion watch or run an eval of the governed behavior: only
+   one of those makes its removal permanent.
    A rule matching a protected class in the [instruction exception
    register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md)
    is restored regardless of whether the ledger logged a stumble against it. The strip itself

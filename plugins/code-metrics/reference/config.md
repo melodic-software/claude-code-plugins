@@ -48,15 +48,15 @@ and is replaced whole, never concatenated. Unknown keys are inert. All three lay
 valid. The recommended consumer `.gitignore` line for the personal override is
 `docs/conventions/**/*.local.*`; the plugin never edits your `.gitignore`.
 
-The consumer's `docs/conventions/ecosystems/<language>.yaml` files (the ecosystem-commands convention) resolve
-through that convention's own layers (`~/.claude/ecosystems/<language>.yaml`, then the repository's
-`<language>.yaml` and `<language>.local.yaml`) for their `globs` (which replace the bundled extension map for that
+The consumer's ecosystem records (the ecosystem-commands convention) resolve
+through that convention's own layers (`~/.claude/ecosystems/<language>.yaml`, then the organization's
+record that `reference/ecosystem-org-record.sh` finds, then the repository's `automation.json#conventions.ecosystems.<language>`, else `docs/conventions/ecosystems/<language>.yaml`, then `<language>.local.yaml`) for their `globs` (which replace the bundled extension map for that
 language) and `enabled` (a resolved `false` opts the language out). Only a language named under `languages` reads
-its file: the bundled languages, plus any extra id a layer lists there. A record whose id is not listed
+its record: the bundled languages, plus any extra id a layer lists there. A record whose id is not listed
 creates no language, because a record need not describe a programming language (a lint-only
 `markdown` or `yaml` record is common). A record of a name absent from `docs/conventions/ecosystems/`
 is read from the legacy `.claude/ecosystems/`, per the contract's
-[Legacy location](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/ecosystem-commands/README.md#legacy-location).
+[Legacy location](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/ecosystem-commands.md#legacy-location).
 
 To add a language the plugin does not ship, list its id under `languages` and give it a record with
 `globs`:
@@ -83,6 +83,41 @@ except `file_lines`, which walks the `other` language's collectors so the files 
 to point at a scratch home). `CODE_METRICS_USER_FILE` stands in for `--user-file` when a script is
 run without it. These are the only environment variables the cascade reads; no key is settable
 from the environment.
+
+## The repository's own tools
+
+`eslint`, `jscpd` and `type-coverage` run from `PATH`. A copy in the audited repository's
+`node_modules/.bin` is that repository's code, so no audit runs it, not even for its version,
+unless the environment sets `CODE_METRICS_REPOSITORY_TOOLS` to `1`. To allow it, add the variable to
+`env` in `~/.claude/settings.json`:
+
+```json
+{ "env": { "CODE_METRICS_REPOSITORY_TOOLS": "1" } }
+```
+
+The repository's copy of `eslint` or `jscpd` then runs when `PATH` has none, and its copy of
+`type-coverage` runs before one on `PATH`. This is not a key of the config layers, because the
+repository supplies the team file.
+
+A repository can still set the variable for a Claude Code session: once you trust its workspace,
+the `env` block of its `.claude/settings.json` applies
+[over your user settings](https://code.claude.com/docs/en/settings#settings-precedence). With `-p`
+it applies without asking. Read that file before you audit a repository you do not trust.
+
+The setting covers those three tools only. ESLint and mypy also load the audited repository's
+configuration and plugins, which can run its code whichever copy runs. For a repository you do not
+trust, switch those collectors off in the personal override:
+
+```yaml
+languages:
+  typescript:
+    collectors:
+      cyclomatic: [lizard]
+      cognitive: []
+  python:
+    collectors:
+      type_coverage: []
+```
 
 ## The YAML subset
 

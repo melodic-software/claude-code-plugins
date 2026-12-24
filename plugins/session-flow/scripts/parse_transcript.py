@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """Parse Claude Code JSONL transcript(s) and extract quantitative metrics.
 
-Zero external dependencies — stdlib only.
-
-Usage (single-session, backward compatible):
+Usage (one session):
     python parse_transcript.py <session_id> <base_path>
 
-Usage (multi-session, new):
+Usage (several sessions):
     python parse_transcript.py --sessions <sid1> <sid2> ... --base <base_path>
     python parse_transcript.py --chain-from <handoff-file> --base <base_path>
 
@@ -20,20 +18,10 @@ Usage (sealed CI lane legs):
     is_error, num_turns, duration_ms, api_error_status, models, permission_denials) and
     `timing_source` (`timestamps`, `result` or `none`). Exit 0 when any leg parsed, else 2.
 
-Arguments:
-    session_id    Single UUID session identifier (positional, backward compat)
-    base_path     Base directory containing session JSONL files (positional)
-    --sessions    Multiple UUIDs to parse + aggregate (first = current, rest = chained prior).
-                  Space-separated or comma-joined; both forms mean the same list.
-    --chain-from  Walk session chain via handoff frontmatter (previous_handoff)
-                  starting from the given handoff journal entry file; emits aggregated multi-session output
-    --base        Base directory containing session JSONL files (required with --sessions / --chain-from)
-    --help        Print help and exit 0
-
 Output:
     JSON to stdout.
 
-    Single-session shape (existing — preserved):
+    Single-session shape:
         {"status": "...", "summary": "...", "data": {...}}
 
     Multi-session shape:
@@ -77,10 +65,10 @@ Output:
         }
 
 Exit codes:
-    0 = success (or partial chain — some SIDs missing transcripts, but at
+    0 = success (or partial chain: some SIDs missing transcripts, but at
         least one transcript or subagent record found)
     1 = warnings (e.g., no transcript found for the only SID but subagents exist)
-    2 = error (e.g., invalid arguments, no files at all — including a
+    2 = error (e.g., invalid arguments, no files at all, including a
         multi-session parse where every SID resolves to nothing)
 """
 
@@ -95,12 +83,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
-_PLUGIN_SCRIPTS = str(Path(__file__).resolve().parent)
-if _PLUGIN_SCRIPTS not in sys.path:
-    sys.path.insert(0, _PLUGIN_SCRIPTS)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import handoff_chain  # noqa: E402  (beside this script)
-import transcript_reader  # noqa: E402  (beside this script)
+import handoff_chain
+import transcript_reader
 
 
 def parse_timestamp(ts_str: str) -> datetime | None:
@@ -140,7 +126,6 @@ _PLUGIN_SKILL = re.compile(r"[^:\s]+:[^:\s]+")
 
 
 def _count_typed_plugin_skill(text: str, metrics: dict[str, Any]) -> None:
-    """Count a user-typed `/<plugin>:<skill>`, which never reaches the Skill tool."""
     for match in _TYPED_COMMAND.finditer(text):
         metrics["plugin_skills"][match.group(1)] += 1
 
@@ -215,15 +200,9 @@ def _leg_result(event: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _record_lane_leg_event(
-    event: dict[str, Any],
-    inline_subagents: dict[str, dict[str, Any]],
-    agent_spawns: dict[str, dict[str, Any]],
-) -> tuple[bool, dict[str, Any] | None]:
-    if event.get("isSidechain"):
-        _count_inline_subagent(event, inline_subagents, agent_spawns)
-        return True, None
-    leg_result = _leg_result(event) if event.get("type") == "result" else None
+def _record_agent_spawns(
+    event: dict[str, Any], agent_spawns: dict[str, dict[str, Any]]
+) -> None:
     for item in _as_list(_as_dict(event.get("message")).get("content")):
         if (
             isinstance(item, dict)
@@ -231,10 +210,9 @@ def _record_lane_leg_event(
             and item.get("name") in {"Agent", "Task"}
         ):
             agent_spawns[str(item.get("id"))] = _as_dict(item.get("input"))
-    return False, leg_result
 
 
-def _update_event_meta(event: dict[str, Any], metrics: dict[str, Any]) -> Any:
+def _update_event_meta(event: dict[str, Any], metrics: dict[str, Any]) -> None:
     timestamp = event.get("timestamp")
     if isinstance(timestamp, str) and timestamp:
         if metrics["first_timestamp"] is None:
@@ -246,7 +224,6 @@ def _update_event_meta(event: dict[str, Any], metrics: dict[str, Any]) -> Any:
         metrics["versions"].add(version)
     if metrics["cwd"] is None and (cwd := event.get("cwd")):
         metrics["cwd"] = cwd
-    return timestamp
 
 
 def _handle_user_event(event: dict[str, Any], metrics: dict[str, Any]) -> None:
@@ -280,15 +257,13 @@ def _handle_user_event(event: dict[str, Any], metrics: dict[str, Any]) -> None:
                 _count_typed_plugin_skill(str(item.get("text", "")), metrics)
 
 
-def _handle_system_event(
-    event: dict[str, Any], timestamp: Any, metrics: dict[str, Any]
-) -> None:
+def _handle_system_event(event: dict[str, Any], metrics: dict[str, Any]) -> None:
     match event.get("subtype", ""):
         case "compact_boundary":
             compact_meta = event.get("compactMetadata", {})
             metrics["compactions"].append(
                 {
-                    "timestamp": timestamp,
+                    "timestamp": event.get("timestamp"),
                     "trigger": compact_meta.get("trigger", "unknown"),
                     "pre_tokens": compact_meta.get("preTokens", 0),
                 }
@@ -306,7 +281,6 @@ def _handle_system_event(
 
 def _handle_main_event(
     event: dict[str, Any],
-    timestamp: Any,
     ledger: transcript_reader.UsageLedger,
     metrics: dict[str, Any],
 ) -> None:
@@ -314,6 +288,7 @@ def _handle_main_event(
         case "assistant":
             metrics["assistant_turns"] += 1
             msg = _as_dict(event.get("message"))
+            timestamp = event.get("timestamp")
             if isinstance(timestamp, str) and timestamp:
                 metrics["assistant_timestamps"].append(timestamp)
             if model := msg.get("model"):
@@ -325,7 +300,7 @@ def _handle_main_event(
         case "user":
             _handle_user_event(event, metrics)
         case "system":
-            _handle_system_event(event, timestamp, metrics)
+            _handle_system_event(event, metrics)
         case "queue-operation":
             if event.get("operation") == "enqueue":
                 metrics["queued_messages"] += 1
@@ -340,12 +315,6 @@ def _handle_main_event(
 def parse_main_transcript(
     filepath: Path, lane_leg: bool = False
 ) -> dict[str, Any] | None:
-    """Collect metrics from a main transcript read through the shared transcript reader.
-
-    Tokens count once per assistant message; `human_messages` counts typed turns only. With
-    `lane_leg`, the file is a sealed lane leg: its subagents' messages arrive inline, marked
-    `isSidechain`, so they are tallied apart from the main thread, and its last result message is
-    kept."""
     if not filepath.is_file():
         return None
 
@@ -358,9 +327,7 @@ def parse_main_transcript(
         "tool_rejections": [],
         "compactions": [],
         "assistant_timestamps": [],
-        "turn_durations_ms": [],
         "hook_summaries": [],
-        "errors": [],
         "first_timestamp": None,
         "last_timestamp": None,
         "models": set(),
@@ -380,20 +347,19 @@ def parse_main_transcript(
 
     for event in transcript_reader.iter_records(filepath, stats):
         if lane_leg:
-            is_sidechain, found_result = _record_lane_leg_event(
-                event, inline_subagents, agent_spawns
-            )
-            if is_sidechain:
+            if event.get("isSidechain"):
+                _count_inline_subagent(event, inline_subagents, agent_spawns)
                 continue
-            if found_result is not None:
-                leg_result = found_result
-        timestamp = _update_event_meta(event, metrics)
-        _handle_main_event(event, timestamp, ledger, metrics)
+            if event.get("type") == "result":
+                leg_result = _leg_result(event)
+            _record_agent_spawns(event, agent_spawns)
+        _update_event_meta(event, metrics)
+        _handle_main_event(event, ledger, metrics)
 
-    metrics["errors"].extend(
+    metrics["errors"] = [
         {"type": "parse_error", "detail": "Malformed JSON line"}
         for _ in range(stats["bad_lines"] + stats["incomplete"])
-    )
+    ]
     tokens = ledger.totals()
     metrics["total_input_tokens"] = tokens["input"]
     metrics["total_output_tokens"] = tokens["output"]
@@ -419,13 +385,6 @@ def parse_main_transcript(
 
 
 def _compute_turn_deltas_ms(timestamps: list[str]) -> list[int]:
-    """Wall-clock deltas between consecutive assistant events in milliseconds.
-
-    CC's system.turn_duration events are emitted sparsely (1-5 per session)
-    and don't reflect every assistant turn. Deriving from assistant-event
-    timestamps gives one delta per turn-pair (N-1 deltas for N turns) and
-    measures end-to-end cycle time (user wait + tool exec + agent thinking).
-    """
     deltas: list[int] = []
     prev: datetime | None = None
     for ts in timestamps:
@@ -504,6 +463,11 @@ def _emit_and_exit(
     sys.exit(code)
 
 
+def _print_output_and_exit(output: dict[str, Any]) -> NoReturn:
+    print(json.dumps(output, indent=2))
+    sys.exit(0 if output["status"] in {"pass", "warning"} else 2)
+
+
 def _emit_multi_and_exit(
     session_ids: list[str],
     base_path: Path,
@@ -513,8 +477,7 @@ def _emit_multi_and_exit(
     output = build_multi_session_output(session_ids, base_path, topic)
     if journey is not None:
         output["handoff_journey"] = journey
-    print(json.dumps(output, indent=2))
-    sys.exit(0 if output["status"] in {"pass", "warning"} else 2)
+    _print_output_and_exit(output)
 
 
 def build_session_data(
@@ -605,16 +568,13 @@ def parse_one_session(session_id: str, base_path: Path) -> dict[str, Any]:
     }
 
 
-def extract_chain_from_handoff(
-    handoff_file: Path, _base_path: Path, limit: int = 1000
-) -> list[str]:
-    walk = handoff_chain.journey(handoff_file, limit=limit)
+def _chain_session_ids(walk: handoff_chain.Journey) -> list[str]:
     if walk.stop is not None:
         print(f"warning: handoff chain {walk.stop}; stopping walk", file=sys.stderr)
     return walk.session_ids
 
 
-def handoff_journey(handoff_file: Path) -> list[dict[str, Any]]:
+def _journey_rows(walk: handoff_chain.Journey) -> list[dict[str, Any]]:
     return [
         {
             "hop": hop.hop,
@@ -623,8 +583,18 @@ def handoff_journey(handoff_file: Path) -> list[dict[str, Any]]:
             "source": hop.source.as_posix(),
             "sections": hop.sections,
         }
-        for hop in handoff_chain.journey(handoff_file).hops
+        for hop in walk.hops
     ]
+
+
+def extract_chain_from_handoff(
+    handoff_file: Path, _base_path: Path, limit: int = 1000
+) -> list[str]:
+    return _chain_session_ids(handoff_chain.journey(handoff_file, limit=limit))
+
+
+def handoff_journey(handoff_file: Path) -> list[dict[str, Any]]:
+    return _journey_rows(handoff_chain.journey(handoff_file))
 
 
 UUID_RE = re.compile(r'"uuid"\s*:\s*"([^"]+)"')
@@ -640,15 +610,24 @@ _AGGREGATE_TOTALS = {
 }
 
 
+def _aggregate(
+    blocks: list[dict[str, Any]],
+) -> tuple[dict[str, int], Counter[str], set[str]]:
+    totals = {
+        key: sum(data[section][field] for data in blocks)
+        for key, (section, field) in _AGGREGATE_TOTALS.items()
+    }
+    tools: Counter[str] = Counter()
+    models: set[str] = set()
+    for data in blocks:
+        tools.update(data["tools"]["usage"])
+        models.update(data["session"]["models"])
+    return totals, tools, models
+
+
 def _scan_project(
     base_path: Path, session_ids: list[str], topic: str | None
 ) -> tuple[int, int | None, list[dict[str, Any]]]:
-    """One pass over <base>/*.jsonl: (unrequested transcripts that mention
-    `topic`, every transcript in the directory or None when it is unreadable,
-    fork candidates).
-
-    A fork copies its parent's records, uuids included, into a new transcript that
-    no handoff points at, so uuid overlap is the only link back to the chain."""
     try:
         paths = sorted(p for p in base_path.glob("*.jsonl") if p.is_file())
     except OSError:
@@ -702,13 +681,10 @@ def build_multi_session_output(
     session_ids = list(dict.fromkeys(session_ids))
 
     sessions_out: list[dict[str, Any]] = []
-    agg_tools: Counter[str] = Counter()
+    blocks: list[dict[str, Any]] = []
     agg_plugin_skills: Counter[str] = Counter()
     agg_subagents: list[dict[str, Any]] = []
-    agg_models: set[str] = set()
     agg_branches: set[str] = set()
-    totals = dict.fromkeys(_AGGREGATE_TOTALS, 0)
-    transcripts_present = 0
 
     for idx, sid in enumerate(session_ids):
         result = parse_one_session(sid, base_path)
@@ -716,20 +692,18 @@ def build_multi_session_output(
         sessions_out.append(result)
 
         if result.get("transcript_present"):
-            transcripts_present += 1
             data = result["data"]
-            agg_tools.update(data["tools"]["usage"])
+            blocks.append(data)
             agg_plugin_skills.update(data["plugin_usage"]["skills"])
             subagents = data["subagents"]
-            agg_models.update(data["session"]["models"])
             agg_branches.update(data["session"]["git_branches"])
-            for key, (section, field) in _AGGREGATE_TOTALS.items():
-                totals[key] += data[section][field]
         else:
             subagents = result.get("subagents", [])
 
         agg_subagents.extend({**sub, "session_id": sid} for sub in subagents)
 
+    totals, agg_tools, agg_models = _aggregate(blocks)
+    transcripts_present = len(blocks)
     mentions, project_transcripts, fork_candidates = _scan_project(
         base_path, session_ids, topic
     )
@@ -792,19 +766,14 @@ def build_multi_session_output(
 def parse_one_leg(path: Path) -> dict[str, Any]:
     leg_id = path.name.removesuffix(".gz").removesuffix(".json")
     metrics = parse_main_transcript(path, lane_leg=True)
-    if metrics is None:
+    if metrics is None or metrics["decoded_records"] == 0:
         return {
             "id": leg_id,
             "path": str(path),
             "transcript_present": False,
-            "error": f"No leg transcript at {path}",
-        }
-    if metrics["decoded_records"] == 0:
-        return {
-            "id": leg_id,
-            "path": str(path),
-            "transcript_present": False,
-            "error": f"unreadable leg transcript at {path}: no message decoded",
+            "error": f"No leg transcript at {path}"
+            if metrics is None
+            else f"unreadable leg transcript at {path}: no message decoded",
         }
     data = build_session_data(leg_id, metrics, metrics["inline_subagents"])
     result = metrics["leg_result"]
@@ -823,16 +792,10 @@ def parse_one_leg(path: Path) -> dict[str, Any]:
 def build_legs_output(paths: list[Path]) -> dict[str, Any]:
     legs = [parse_one_leg(p) for p in dict.fromkeys(paths)]
     present = [leg for leg in legs if leg["transcript_present"]]
-    totals = dict.fromkeys(_AGGREGATE_TOTALS, 0)
-    tools: Counter[str] = Counter()
-    models: set[str] = set()
-    for leg in present:
-        data = leg["data"]
-        tools.update(data["tools"]["usage"])
-        models.update(data["session"]["models"])
+    blocks = [leg["data"] for leg in present]
+    totals, tools, models = _aggregate(blocks)
+    for data in blocks:
         models.update((data["result"] or {}).get("models", []))
-        for key, (section, field) in _AGGREGATE_TOTALS.items():
-            totals[key] += data[section][field]
     status = "pass" if len(present) == len(legs) else "warning" if present else "error"
     return {
         "status": status,
@@ -863,7 +826,8 @@ def _parse_legacy_or_argparse(argv: list[str]) -> argparse.Namespace:
 
     parser = argparse.ArgumentParser(
         prog="parse_transcript.py",
-        description="Parse Claude Code JSONL transcript(s) and emit metrics JSON.",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--base", type=Path, help="Base directory containing session JSONL files"
@@ -917,9 +881,7 @@ def main() -> None:
     ns = _parse_legacy_or_argparse(argv)
 
     if ns.legs:
-        output = build_legs_output(ns.legs)
-        print(json.dumps(output, indent=2))
-        sys.exit(0 if output["status"] in {"pass", "warning"} else 2)
+        _print_output_and_exit(build_legs_output(ns.legs))
 
     if not ns.base or not ns.base.is_dir():
         _emit_and_exit(
@@ -937,7 +899,8 @@ def main() -> None:
                 {},
                 2,
             )
-        chain_sids = extract_chain_from_handoff(ns.chain_from, ns.base)
+        walk = handoff_chain.journey(ns.chain_from)
+        chain_sids = _chain_session_ids(walk)
         all_sids: list[str] = []
         if ns.current_session and ns.current_session not in chain_sids:
             all_sids.append(ns.current_session)
@@ -947,7 +910,7 @@ def main() -> None:
             all_sids,
             ns.base,
             m.group(1) if m else None,
-            handoff_journey(ns.chain_from),
+            _journey_rows(walk),
         )
 
     if ns.sessions:

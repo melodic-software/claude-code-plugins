@@ -1,9 +1,10 @@
+import { plural } from "./dom-utils.js";
 import { icon } from "./icons.js";
 
 export function initTreeView(ctx) {
   const {
-    Core, E, ui, phone, btn,
-    st, tb, roundOf, shownQuestions, peopleAnswers, notOpenYet, disp,
+    Core, E, ui, btn,
+    st, tb, roundOf, shownQuestions, peopleAnswers, notOpenYet, laterItems, disp,
   } = ctx;
 
   const treeV = E("div", "vf-treev");
@@ -17,7 +18,7 @@ export function initTreeView(ctx) {
 
   function renderTree(S, mod, cur) {
     const parked = mod ? S.ideas.filter(i => i.status === "parked") : [];
-    const later = S.ideas.filter(i => i.status === "later");
+    const later = laterItems();
     const shownT = shownQuestions(), T = tb();
     const sig = JSON.stringify([S.questions.map(q => [q.id, q.text, roundOf(q), q.needsReview?.because, q.needsReview?.why, Core.lockOf(q.id)?.text, Core.answersFor(q.id).length]), parked.map(i => [i.id, i.text]),
       later.map(i => [i.id, i.text, i.reason]), ui.cur, cur, st().showNames, shownT.map(q => q.id), [...ui.treeClosed], T.round]);
@@ -57,7 +58,7 @@ export function initTreeView(ctx) {
         const n2 = peopleAnswers(q.id).filter(a => !a.claude).length;
         const from = lk ? (lk.poll ? "counts final" : lk.name === "Claude" ? "from Claude" : lk.name === "Option" ? "the group's pick" : `from ${disp(lk.name)}`) : "";
         if (lk) aNode.append(E("span", "vf-ttxt", lk.poll ? "Poll closed" : lk.text), E("span", "vf-meta", from));
-        else aNode.append(E("span", "vf-ttxt", notOpenYet(q) ? "Not open yet" : "Open"), E("span", "vf-meta", n2 ? `${n2} answer${n2 > 1 ? "s" : ""}` : "no answers yet"));
+        else aNode.append(E("span", "vf-ttxt", notOpenYet(q) ? "Not open yet" : "Open"), E("span", "vf-meta", n2 ? plural(n2, "answer") : "no answers yet"));
         aNode.onclick = () => ctx.fn.focusQuestion(q.id);
         aLi.append(aNode); aUl.append(aLi); qLi.append(aUl);
         qUl.append(qLi);
@@ -65,36 +66,29 @@ export function initTreeView(ctx) {
       if (qs.length && !closed) rLi.append(qUl);
       rootUl.append(rLi);
     }
-    if (parked.length) {
-      const pLi = E("li", "vf-tn vf-tparked");
-      const pNode = node("div", "vf-tnode vf-tround");
-      pNode.append(E("span", "vf-tlabel", "Parked"), E("span", "vf-meta", `${parked.length} proposal${parked.length > 1 ? "s" : ""}`));
-      const pUl = E("ul", "vf-tree-ul");
-      for (const i of parked) {
-        const li = E("li", "vf-tn"), b = node("button", "vf-tnode vf-tleaf vf-tgrey", "p:" + i.id);
-        b.append(E("span", "vf-ttxt", i.text), E("span", "vf-meta", `from ${disp(i.name)}`));
-        b.onclick = () => {
-          ui.propFilter = "parked";
-          const { propRow } = ctx.dom;
-          ctx.fn.openSurface(ctx.PP.pop, propRow.offsetParent ? propRow : b);
-        };
-        li.append(b); pUl.append(li);
-      }
-      pLi.append(pNode, pUl); rootUl.append(pLi);
-    }
-    if (later.length) {
-      const lLi = E("li", "vf-tn vf-tparked vf-tlater");
-      const lNode = node("div", "vf-tnode vf-tround");
-      lNode.append(E("span", "vf-tlabel", "Later"), E("span", "vf-meta", `${later.length} item${later.length > 1 ? "s" : ""}, for the tracker`));
-      const lUl = E("ul", "vf-tree-ul");
-      for (const i of later) {
-        const li = E("li", "vf-tn"), b = node(mod ? "button" : "div", "vf-tnode vf-tleaf vf-tgrey", "l:" + i.id);
-        b.append(E("span", "vf-ttxt", i.text), E("span", "vf-meta", i.reason ? i.reason : `from ${disp(i.name)}`));
-        if (mod) b.onclick = () => { ctx.fn.setMode("host"); if (phone.matches) ctx.fn.setTab("host"); };
-        li.append(b); lUl.append(li);
-      }
-      lLi.append(lNode, lUl); rootUl.append(lLi);
-    }
+    const ideaGroup = (cls, title, count, ideas, leaf) => {
+      if (!ideas.length) return;
+      const gLi = E("li", cls), gNode = node("div", "vf-tnode vf-tround"), gUl = E("ul", "vf-tree-ul");
+      gNode.append(E("span", "vf-tlabel", title), E("span", "vf-meta", count));
+      for (const i of ideas) { const li = E("li", "vf-tn"); li.append(leaf(i)); gUl.append(li); }
+      gLi.append(gNode, gUl); rootUl.append(gLi);
+    };
+    ideaGroup("vf-tn vf-tparked", "Parked", plural(parked.length, "proposal"), parked, i => {
+      const b = node("button", "vf-tnode vf-tleaf vf-tgrey", "p:" + i.id);
+      b.append(E("span", "vf-ttxt", i.text), E("span", "vf-meta", `from ${disp(i.name)}`));
+      b.onclick = () => {
+        ui.propFilter = "parked";
+        const { propRow } = ctx.dom;
+        ctx.fn.openSurface(ctx.PP.pop, propRow.offsetParent ? propRow : b);
+      };
+      return b;
+    });
+    ideaGroup("vf-tn vf-tparked vf-tlater", "Later", `${plural(later.length, "item")}, for the tracker`, later, i => {
+      const b = node(mod ? "button" : "div", "vf-tnode vf-tleaf vf-tgrey", "l:" + i.id);
+      b.append(E("span", "vf-ttxt", i.text), E("span", "vf-meta", i.reason ? i.reason : `from ${disp(i.name)}`));
+      if (mod) b.onclick = () => ctx.fn.showMode("host");
+      return b;
+    });
     tree.replaceChildren(rootUl);
     if (S.questions.length && !shownT.length) tree.append(E("p", "vf-empty", "No questions match these filters. Choose All to see every question."));
     if (!S.questions.length) tree.append(E("p", "vf-empty", "No questions yet. The tree grows as rounds open."));

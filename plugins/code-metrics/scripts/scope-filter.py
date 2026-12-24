@@ -1,31 +1,15 @@
 #!/usr/bin/env python3
-"""Normalize a scope listing to the regular text files it names.
-
-    scope-filter.py --paths-from <file>
-
-Reads one path per line and prints the paths that survive, one per line, in
-first-seen order:
-
-- a carriage return is stripped, a backslash becomes a forward slash, and a
-  leading `./` is dropped, so the same file listed two ways is one entry;
-- a repeated path is printed once;
-- a path that is not a regular file (a directory, a dangling symlink, a path
-  git listed that was deleted from the working tree) is dropped;
-- a file whose first 8000 bytes hold a NUL byte is dropped as binary, the same
-  sniff `grep -I` performs without depending on GNU grep.
-
-Exit 0 when the list was filtered, 2 on a usage error.
-"""
-
 from __future__ import annotations
 
 import os
 import pathlib
 import stat
 import sys
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
+USAGE = "usage: scope-filter.py --paths-from <file> [--git-tracked <file>]"
 SNIFF_BYTES = 8000
 PARALLEL_THRESHOLD = 256
 KNOWN_TEXT_EXTS = frozenset(
@@ -114,13 +98,6 @@ def _check_text_file(path: str) -> tuple[bool, str | None]:
     return b"\0" not in chunk, None
 
 
-def is_text_file(path: str) -> bool:
-    ok, err = _check_text_file(path)
-    if err:
-        print(err, file=sys.stderr)
-    return ok
-
-
 def _check_tracked_readable(path: str) -> tuple[bool, str | None]:
     if not pathlib.Path(path).is_file():
         return False, None
@@ -147,24 +124,25 @@ def filter_paths(lines: list[str], tracked: set[str] | None = None) -> list[str]
             return _check_tracked_readable(path)
         return _check_text_file(path)
 
-    if len(unique) < PARALLEL_THRESHOLD:
+    def _collect(results: Iterable[tuple[bool, str | None]]) -> list[str]:
         kept: list[str] = []
-        for path in unique:
-            ok, err = _eval(path)
+        for path, (ok, err) in zip(unique, results, strict=True):
             if err:
                 print(err, file=sys.stderr)
             elif ok:
                 kept.append(path)
         return kept
+
+    if len(unique) < PARALLEL_THRESHOLD:
+        return _collect(map(_eval, unique))
     workers = min(8, max(2, os.cpu_count() or 4))
-    kept = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for path, (ok, err) in zip(unique, pool.map(_eval, unique)):  # noqa: B905  # Python 3.9 minimum (MIN_PYTHON)
-            if err:
-                print(err, file=sys.stderr)
-            elif ok:
-                kept.append(path)
-    return kept
+        return _collect(pool.map(_eval, unique))
+
+
+def _read_lines(path: str) -> list[str]:
+    with pathlib.Path(path).open(encoding="utf-8", errors="surrogateescape") as handle:
+        return handle.read().split("\n")
 
 
 def main(argv: list[str]) -> int:
@@ -179,37 +157,19 @@ def main(argv: list[str]) -> int:
             tracked_file = argv[i + 1]
             i += 2
         else:
-            print(
-                "usage: scope-filter.py --paths-from <file> [--git-tracked <file>]",
-                file=sys.stderr,
-            )
+            print(USAGE, file=sys.stderr)
             return 2
     if not paths_file:
-        print(
-            "usage: scope-filter.py --paths-from <file> [--git-tracked <file>]",
-            file=sys.stderr,
-        )
+        print(USAGE, file=sys.stderr)
         return 2
+    tracked: set[str] | None = None
     try:
-        with pathlib.Path(paths_file).open(
-            encoding="utf-8", errors="surrogateescape"
-        ) as handle:
-            lines = handle.read().split("\n")
+        lines = _read_lines(paths_file)
+        if tracked_file:
+            tracked = {normalize(line) for line in _read_lines(tracked_file) if line}
     except OSError as exc:
         print(f"scope-filter.py: {exc}", file=sys.stderr)
         return 2
-    tracked: set[str] | None = None
-    if tracked_file:
-        try:
-            with pathlib.Path(tracked_file).open(
-                encoding="utf-8", errors="surrogateescape"
-            ) as handle:
-                tracked = {
-                    normalize(line) for line in handle.read().split("\n") if line
-                }
-        except OSError as exc:
-            print(f"scope-filter.py: {exc}", file=sys.stderr)
-            return 2
     out = sys.stdout
     for path in filter_paths(lines, tracked=tracked):
         out.write(path + "\n")

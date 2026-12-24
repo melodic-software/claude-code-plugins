@@ -1,33 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Returns pending winget upgrades as structured records wrapped in a result tuple.
-
-.DESCRIPTION
-Two-path implementation:
-
-1. Preferred: Microsoft.WinGet.Client PowerShell module (v1.12+). The
-   authoritative cmdlet is Get-WinGetPackage (the module ships no
-   Get-WinGetPackageUpdate cmdlet); update candidates are filtered with the
-   IsUpdateAvailable property. This path is localization-safe and
-   version-aware.
-
-2. Fallback: parse the fixed-width text output of `winget upgrade`.
-   Localization-fragile and breaks on non-English Windows. Used only when
-   the module isn't installed but the winget CLI is on PATH.
-
-Return contract: always a hashtable `@{ upgrades = [array|$null]; error = [string|$null] }`.
-- Success (any count, including 0): upgrades is an array, error is $null.
-- Failure: upgrades is $null, error names the specific failure mode. Callers
-  surface error to users instead of collapsing every $null to a generic
-  "winget not available" message.
-
-Tests mock this wrapper to control upgrade data without installing winget
-or the module. The CLI fallback goes through Invoke-NativeCommand so the
-upgrade arguments stay one argv entry each.
-#>
-
 . (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
 
 function ConvertFrom-WingetTextOutput {
@@ -94,16 +66,6 @@ function ConvertFrom-WingetTextOutput {
     return $items.ToArray()
 }
 
-function New-WingetUpgradeResult {
-    [CmdletBinding()]
-    [OutputType([hashtable])]
-    param(
-        [AllowNull()] [object[]] $Upgrades,
-        [AllowNull()] [string] $ErrorMessage
-    )
-    return @{ upgrades = $Upgrades; error = $ErrorMessage }
-}
-
 function Get-WingetPackageUpdate {
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -127,7 +89,7 @@ function Get-WingetPackageUpdate {
                             source            = $_.Source
                         }
                     })
-            return (New-WingetUpgradeResult -Upgrades $mapped -ErrorMessage $null)
+            return @{ upgrades = $mapped; error = $null }
         } catch {
             Write-Verbose "Get-WingetPackageUpdate: Microsoft.WinGet.Client module path failed: $($_.Exception.Message)"
         }
@@ -142,16 +104,16 @@ function Get-WingetPackageUpdate {
         } else {
             'winget CLI not on PATH and Microsoft.WinGet.Client module not installed.'
         }
-        return (New-WingetUpgradeResult -Upgrades $null -ErrorMessage $err)
+        return @{ upgrades = $null; error = $err }
     }
     try {
         if ($cli.status -eq 'Failed') { throw $cli.error }
-        $lines = $cli.output -split "`r?`n"
+        $lines = $cli.output -split '[\r\n]+'
         $parsed = ConvertFrom-WingetTextOutput -Lines $lines
-        return (New-WingetUpgradeResult -Upgrades @($parsed) -ErrorMessage $null)
+        return @{ upgrades = @($parsed); error = $null }
     } catch {
         $msg = "winget text-parse fallback failed: $($_.Exception.Message)"
         Write-Verbose "Get-WingetPackageUpdate: $msg"
-        return (New-WingetUpgradeResult -Upgrades $null -ErrorMessage $msg)
+        return @{ upgrades = $null; error = $msg }
     }
 }

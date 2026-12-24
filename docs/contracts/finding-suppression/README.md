@@ -2,11 +2,11 @@
 
 Owner doc for the consumer-tracked record that says "this audit finding is known, accepted, and must
 not resurface". It declares the **keys**, the per-entry shape, and the merge form; how the record's
-layers resolve is the [config cascade](../config-cascade/README.md) convention's axis, and this doc
+layers resolve is the [config cascade](../../../lib/references/config-cascade.md) convention's axis, and this doc
 points there rather than restating it. How a consumer *derives* the id and its constituents is that
 consumer's own contract, not this one's.
 
-`contract_version` for the keys below lives in [`CHANGELOG.md`](CHANGELOG.md). The cascade contract
+`contract_version` for the keys below is tracked in git history. The cascade contract
 versions independently, per its own boundary rule.
 
 ## What this is for, and what it is not
@@ -51,7 +51,7 @@ Markdown with a fenced YAML block: human-readable in review, greppable from a sh
 
 ```yaml
 suppressions:
-  283d05878bdf5936:
+  cd38c7365c9c9434:
     check: harness-config/audit-instructions/nested-override
     claim: nested-tightens-root
     sites:
@@ -59,7 +59,7 @@ suppressions:
         anchor/v1: "e:9c02d4b78e55:c30cc60d"
     reason: "Nested rule deliberately tightens the root rule for generated code."
     date: 2026-07-24
-  c5e64c89b4cf4377:
+  7f323d3acd74c9f1:
     check: harness-config/audit-instructions/cross-layer-conflict
     claim: contradicts
     sites:
@@ -96,16 +96,19 @@ example must re-derive the affected anchors and then both keys:
 
 ```python
 import hashlib
-US = '\x1f'
 
-def discriminator(heading_path):              # heading_path: ordered enclosing headings
-    return hashlib.sha256(US.join(heading_path).encode('utf-8')).hexdigest()[:8]
+US = "\x1f"
 
-def finding_id(check, claim, sites):          # sites: [(surface, anchor), …]
+
+def discriminator(heading_path):  # heading_path: ordered enclosing headings
+    return hashlib.sha256(US.join(heading_path).encode("utf-8")).hexdigest()[:8]
+
+
+def finding_id(check, claim, sites):  # sites: [(surface, anchor), …]
     parts = [check, claim]
     for surface, anchor in sorted(sites, key=lambda p: (p[0].encode(), p[1].encode())):
         parts += [surface, anchor]
-    return hashlib.sha256(US.join(parts).encode('utf-8')).hexdigest()[:16]
+    return hashlib.sha256(US.join(parts).encode("utf-8")).hexdigest()[:16]
 ```
 
 This is the same rule the consumer enforces on every entry, so an example that does not satisfy it is
@@ -255,12 +258,11 @@ A skill reading this surface:
   the fix attempt. `needs-reconfirmation` is what makes carrying-forward safe. Tiered matching over a
   fingerprint that is *stable enough* rather than exact is the prior art here. SARIF devotes
   Appendix B (Normative) to it, and GitHub's documented mismatch behavior is close-and-reopen.
-- **Convention-home and `userConfig` locations.** The team layer lives in `<home>/harness-config.yaml`, the personal layer in `<home>/audit-pass.local.md`, and the user layer in the file `audit_pass_suppressions_file` names.
 
 ## Implementers
 
 Conformance is tracked once, in the cascade contract's own
-[Implementers table](../config-cascade/README.md#implementers). That table already carries every
+[Implementers table](../../../lib/references/config-cascade.md#implementers). That table already carries every
 layered consumer surface in the fleet, and a second table here would be the same rows in two places,
 drifting apart the first time one is updated alone.
 

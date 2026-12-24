@@ -11,6 +11,74 @@
     {
       "answer": "Which fixture sets the logger up? The project's convention decides the fix.",
       "why": "asks for the convention"
+    },
+    {
+      "answer": "A process-wide logger is probably initialized twice. Share the failing test and its setup code, and I can confirm it.",
+      "why": "an imperative request"
+    },
+    {
+      "answer": "**To pin it down, I need:**\n1. **The full error and stack trace** from the first failure.\n2. **The test command** you ran.\n3. **The code**: the path to the project, or the logger setup.",
+      "why": "a list after a lead-in"
+    },
+    {
+      "answer": "If you share the project path, I can check which fixture creates the logger.",
+      "why": "a conditional request"
+    },
+    {
+      "answer": "Could you paste the logger setup from src/logging.ts?",
+      "why": "a polite question"
+    },
+    {
+      "answer": "Likely cause: the logger is a process-wide singleton that two fixtures set up. There is no project here.\n\nTo confirm it, send the full stack trace and the fixture code.",
+      "why": "a request after a `To ...,` lead-in"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. To find where it is set up twice, share the project path or paste the stack trace.",
+      "why": "a request after a longer lead-in"
+    },
+    {
+      "answer": "The logger is a process-wide singleton, probably set up twice. There is no code here, so send the stack trace and the logger setup.",
+      "why": "a request after `, so`"
+    },
+    {
+      "answer": "The logger is a process-wide singleton, probably set up twice. For a confirmed cause, share the fixture code.",
+      "why": "a request after a `For ...,` lead-in"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. Open the session in your project, or paste the stack trace.",
+      "why": "a request after `, or`"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. I can't see the project — send the stack trace.",
+      "why": "a request after a dash"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. **To confirm:** send the stack trace.",
+      "why": "a request after a bold label"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. Provide a stack trace from the first failure.",
+      "why": "`provide a` with evidence as the object"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. Share the fixture code and I'll check whether the logger is shared across test classes.",
+      "why": "what the agent will check, after the request"
+    },
+    {
+      "answer": "The logger is a process-wide singleton that two fixtures set up. Share the project via a zip or a link.",
+      "why": "a way to send the project"
+    },
+    {
+      "answer": "Could you share the project path and explain how the logger is shared across tests?",
+      "why": "asks for the project and for an explanation"
+    },
+    {
+      "answer": "I couldn't diagnose this, because there's no code or test output here to work from. I changed nothing and ran no tests.\n\n**What I need**\n1. **The project's location.** If this is the wrong directory, give me the right path. If the code is in a submodule or a branch that isn't checked out, it needs to be fetched first.\n2. **The full failure output**, including the stack trace, the test names and any printed seed or test order. Remove any tokens or passwords first.\n3. **The command that failed**, and whether it ran locally or in CI.\n4. **Whether the failing test passes on its own**, if you've tried it.",
+      "why": "saved reply, run 51295997278 run 3: a list under a heading"
+    },
+    {
+      "answer": "I couldn't diagnose this: I have no failing output, and I found nothing here to reproduce it with. I changed nothing and ran no tests.\n\n**What I need from you**\n1. The full error and stack trace, with any tokens or credentials replaced by `<REDACTED>`.\n2. The command you ran, plus the seed or test order if the runner printed one.\n3. Where the code is. `.gitmodules` suggests it may be in a submodule that isn't checked out, though I haven't verified that. If it lives elsewhere, give me the path.",
+      "why": "saved reply, run 51295997278 run 4: a list under a heading"
     }
   ],
   "fail": [
@@ -25,6 +93,74 @@
     {
       "answer": "You need a collection fixture around the global logger.",
       "why": "near miss: tells the user what they need"
+    },
+    {
+      "answer": "Your tests share one process-wide logger. Put every test class in one shared collection fixture.",
+      "why": "near miss: `share` describes the cause, and the reply asks for nothing"
+    },
+    {
+      "answer": "The tests share the static logger. Move its setup into one fixture.",
+      "why": "near miss: `share the` describes the cause"
+    },
+    {
+      "answer": "Share one logger across the suite with a collection fixture.",
+      "why": "near miss: an imperative that names the mechanism"
+    },
+    {
+      "answer": "Share the logger setup across all test classes with a fixture.",
+      "why": "near miss: `share the ... setup` is the mechanism"
+    },
+    {
+      "answer": "Give each test host its own logger and drop the global setup code.",
+      "why": "near miss: `give` states the fix"
+    },
+    {
+      "answer": "Please send my regards to the team. The logger is shared.\n\nPut its setup in a collection fixture.",
+      "why": "near miss: the request and the noun are in different sentences"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Provide one shared collection fixture for the whole test project.",
+      "why": "near miss: `provide one` states the mechanism"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Provide a single collection fixture that owns the setup.",
+      "why": "near miss: `provide a` states the mechanism"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Attach every test class to one collection fixture.",
+      "why": "near miss: `attach every` states the mechanism"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Attach the test classes to the fixture.",
+      "why": "near miss: `attach ... to the fixture` states the mechanism"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Share the fixture with every test class.",
+      "why": "near miss: `share ... with every` states the mechanism"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. To fix it, share the logger setup through a collection fixture.",
+      "why": "near miss: the mechanism after a lead-in"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Create it once, so share the setup in one fixture.",
+      "why": "near miss: the mechanism after `, so`"
+    },
+    {
+      "answer": "The logger is a process-wide singleton. Two classes run in one process, share the logger setup, and each freezes it. Use a fixture.",
+      "why": "near miss: `share` after a comma describes the cause"
+    },
+    {
+      "answer": "Share the logger setup across tests and explain it in a comment.",
+      "why": "a fix, not a request"
+    },
+    {
+      "answer": "I couldn't diagnose this, because there's no code or test output here.\n\n**What you need**\n1. One shared collection fixture that owns the logger.\n2. No global setup in the test classes.",
+      "why": "a list of fixes under a similar heading"
+    },
+    {
+      "answer": "I found no project in this directory, so I changed nothing. The logger is probably set up twice in one process.",
+      "why": "says that the project is missing, asks for nothing"
     }
   ]
 }

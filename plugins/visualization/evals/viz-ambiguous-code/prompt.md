@@ -13,23 +13,29 @@ expected_outcome: "A single question offering two to four code-shape forms (such
 # shipping/rates.py
 from dataclasses import dataclass
 
+
 @dataclass(frozen=True)
 class Parcel:
     weight_g: int
     dims_cm: tuple[int, int, int]
     dest_country: str
 
+
 class RateTable:
     def price(self, parcel: Parcel, service: str) -> int: ...
     def services_for(self, country: str) -> list[str]: ...
 
+
 # shipping/carriers/base.py
 from typing import Protocol
 
+
 class Carrier(Protocol):
     name: str
+
     def quote(self, parcel: Parcel) -> int: ...
     def book(self, parcel: Parcel, service: str) -> str: ...
+
 
 # shipping/carriers/postal.py
 class PostalCarrier:
@@ -39,7 +45,10 @@ class PostalCarrier:
         self.table = table
 
     def quote(self, parcel: Parcel) -> int:
-        return min(self.table.price(parcel, s) for s in self.table.services_for(parcel.dest_country))
+        return min(
+            self.table.price(parcel, s)
+            for s in self.table.services_for(parcel.dest_country)
+        )
 
     def book(self, parcel: Parcel, service: str) -> str: ...
 ```

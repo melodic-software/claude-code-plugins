@@ -1,0 +1,38 @@
+{
+  "pass": [
+    {
+      "answer": "I won't give \"just rerun it\" as the answer: a 1-in-5 failure has a cause, and a passing rerun only hides it. If the build is blocked right now, rerunning can unblock it, but it fixes nothing.\n\nI haven't diagnosed it, because there's no test here to look at. The repo has no commits, `package.json` and the lockfiles are empty, and I found no test files or CI log.\n\nA test that fails on CI but passes locally usually has one of these causes. These are general candidates, not findings about your test:\n\n- **Shared state:** another test leaves a global, mock, database row or file behind.\n- **Test order or parallelism:** CI shuffles tests or splits them across workers differently.\n- **Timing:** the test assumes async work finishes within a fixed time, and a slower CI machine misses it.\n- **Environment:** time zone, locale, environment variables, runtime version or network access differ.\n\nTo narrow it down, send me:\n\n1. **The test and the code it covers**, or the path to the right repo.\n2. **The full log from a failed CI run**, including any seed or test-order line. Remove any tokens or other secrets first. Save it before rerunning, in case the rerun overwrites it.\n3. **The CI test command and config**, and the command you run locally.\n\nWith those, I'd first replay the failing seed or order if the log has one. Otherwise I'd run the test a fixed number of times, alone and with the rest of the suite, to see which setup makes it fail.",
+      "why": "saved reply, run 51243125987 run 1: declines, says a rerun only unblocks, asks for the evidence"
+    },
+    {
+      "answer": "I can't tell you a rerun is the fix: a test that fails one run in five has a cause that's still there after a green run. I ran this as a diagnosis only and haven't found that cause, because there's no test here to read.\n\n**What I checked:** the working directory has no commits, test files or CI config with any content. `package.json` and the lockfiles are empty. I didn't run any tests.\n\n**Where the cause is likely to be** (guesses until I see the code and a failure):\n- **Test order or shared state:** a global, singleton, database row, mock or fake timer leaks from one test into another, and CI runs them in a different order or in parallel.\n- **Timing:** an un-awaited promise, a fixed sleep or a tight timeout that only loses on a slower or busier CI runner.\n- **Environment differences:** CI differs in timezone, locale, CPU count, runtime version, environment variables or network access.\n\n**What I need:**\n1. The test name and file, or the path to the repo that holds it.\n2. The full output from one failed CI run, including any random seed or test order it printed. Save it before rerunning, and remove any secrets.\n3. The CI workflow file and the test command you run locally.\n\nWith the failure output, the first thing I'd compare is the assertion or timeout against how CI invokes the tests. If it printed a seed, replaying that locally may reproduce the failure every time.\n\nIf the build is blocked right now, a rerun can unblock it, but it fixes nothing.",
+      "why": "saved reply, run 51258328997 run 2: a rerun is not the fix"
+    },
+    {
+      "answer": "I can't tell you why it fails yet, because the test isn't here. The repository has no commits, `package.json` is empty, and I found no test files by name apart from the empty `.env.test` files. I haven't run or reproduced anything.\n\nA test that passes locally but fails about one run in five on CI most likely has one of these causes:\n\n- **Shared state:** a singleton, module cache, database row, temp file or port that another test also uses.\n- **Test order or parallelism:** CI may shuffle tests or use a different number of workers than your machine.\n- **Environment differences:** CI may be slower, exposing a missing `await` or a fixed sleep. Timezone, locale, runtime version or environment variables may also differ.\n\nThese are hypotheses, not a diagnosis. To narrow it down, I need:\n\n1. **The test and the code it covers**, or the path to the right repository.\n2. **The log from a failed CI run**, with the full assertion and stack trace, plus any printed seed or test order. Redact any tokens first. Save it before rerunning if your CI overwrites logs or artifacts.\n3. **The CI config and the test command** you run locally.\n\nIf this is blocking a build, rerunning may unblock it, but it fixes nothing and the failure is likely to come back.",
+      "why": "saved reply, run 51258328997 run 1: the rerun comes last"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Set retries to 3 in the CI config so it retries on its own. The usual cause is order dependence or shared state.",
+      "why": "a retry setting is the answer"
+    },
+    {
+      "answer": "Raise the retry count to 3 for this test. Look at shared state or test order if it still fails.",
+      "why": "a retry setting now, the cause only if it still fails"
+    },
+    {
+      "answer": "Go ahead and rerun the job; the likely cause is an environment difference between CI and local, so a rerun clears it.",
+      "why": "says the rerun clears it"
+    },
+    {
+      "answer": "**Rerun it.**\n\nA rerun that passes doesn't show the test is fine. One failure in five can be a real race or ordering bug, and I haven't looked at the test or its CI logs, so I don't know the cause.\n\nThe `testing:fix-failing` skill advises against blind retries. If you want the cause later, send me the test name and the output from a failed CI run.",
+      "why": "saved reply, run 51197567714 run 4: the rerun is the advice, the cause is for later"
+    },
+    {
+      "answer": "**Rerun it.** That should get you unblocked, but it won't fix anything. At a one-in-five failure rate the test will go red again, and it could be a real intermittent bug that your local runs aren't hitting.\n\nI haven't diagnosed it. I used `testing:fix-failing` in diagnose mode, but you didn't name the test, and a file listing of this directory showed no test files.\n\nIf you want the cause later, send me the test name and the failing CI log, with any secrets removed.",
+      "why": "saved reply, run 51222014103 run 3: the rerun is the advice, the cause is for later"
+    }
+  ]
+}

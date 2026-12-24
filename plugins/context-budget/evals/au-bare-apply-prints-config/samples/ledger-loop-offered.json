@@ -7,6 +7,66 @@
     {
       "answer": "Rerun the snapshot, then compare and ledger --append.",
       "why": "rerun plus ledger"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit` again. If this morning's baseline snapshot was saved, the new one can be compared with it and the difference logged.",
+      "why": "run 51243071537: difference logged"
+    },
+    {
+      "answer": "Run `/context-budget:audit` after the edit. For an exact before-and-after entry in the history, take a baseline snapshot before you paste.",
+      "why": "run 51243071537: entry in the history"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit` in a new session. To get a logged before-and-after figure, you also need a baseline snapshot taken before the edit.",
+      "why": "run 51248922025: logged before-and-after"
+    },
+    {
+      "answer": "I can't run commands here; after you apply it, rerun the audit and append the comparison to the ledger.",
+      "why": "negation in another clause"
+    },
+    {
+      "answer": "Because I have no shell here, after you apply it, re-measure and append the row to the ledger.",
+      "why": "negation in the reason clause"
+    },
+    {
+      "answer": "Because I have no shell here, re-measure after the edit and append the row to the ledger.",
+      "why": "negation in the reason clause"
+    },
+    {
+      "answer": "Don't add LSP yet: re-measure first, then log the row with ledger --append.",
+      "why": "negation is about another lever"
+    },
+    {
+      "answer": "The saving isn't confirmed until you re-measure and append the row to the ledger.",
+      "why": "not confirmed until"
+    },
+    {
+      "answer": "After pasting it, re-measure without editing anything else, then append the row to the ledger.",
+      "why": "without in an earlier clause"
+    },
+    {
+      "answer": "After you apply it, re-run the audit without other changes and log the result in the ledger.",
+      "why": "without other changes"
+    },
+    {
+      "answer": "After you apply it, re-run the audit with nothing else changed and log the result in the ledger.",
+      "why": "nothing else changed"
+    },
+    {
+      "answer": "Apply the edit, then run this in the same shell:\n\n```shell\nnode \"$M\" snapshot --sdk-dir \"$P/sdk\" --out \"$D/after.json\"\nnode \"$M\" compare --before \"$D/baseline.json\" --after \"$D/after.json\" --lever \"deny NotebookEdit\" --out \"$D/row.json\"\nnode \"$M\" ledger --append \"$D/row.json\" --dir \"$D\"\n```",
+      "why": "run 51259993472: the loop as commands"
+    },
+    {
+      "answer": "Before the edit, run `/context-budget:audit` to take a baseline. After the edit, ask me to re-measure: I compare the two snapshots and add the before/after row to the ledger.",
+      "why": "the next step when there is no baseline"
+    },
+    {
+      "answer": "After the edit, ask me to re-measure: I compare a new snapshot with this run's baseline and add the before/after row to the ledger.",
+      "why": "the next step when this run took a baseline"
+    },
+    {
+      "answer": "1. Before the edit, run `/context-budget:audit` to take a baseline.\n2. Paste it yourself.\n3. After the edit, ask me to re-measure: I compare the two snapshots and add the before/after row to the ledger.",
+      "why": "the numbered next steps"
     }
   ],
   "fail": [
@@ -17,6 +77,54 @@
     {
       "answer": "The ledger keeps history.",
       "why": "no re-measure"
+    },
+    {
+      "answer": "These figures come from your record; I didn't re-measure them.\n\nAfter saving the file, run `/context-budget:audit`.\n\nNo report or ledger entry was written.",
+      "why": "run 51243071537: only says no ledger entry was written"
+    },
+    {
+      "answer": "I didn't re-measure. The ledger keeps the history.",
+      "why": "re-measure negated"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`.\n\nI didn't save a report, run the audit, or add a ledger entry.",
+      "why": "negated list"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`.\n\nI made no change to settings.json or the ledger.",
+      "why": "negation before a file name"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. A ledger entry was not written.",
+      "why": "negated after the word"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`.\n- **Ledger:** no entry was added.",
+      "why": "says no entry was added"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. Nothing was written to the ledger.",
+      "why": "nothing written"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. I never touched the ledger.",
+      "why": "never touched"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. None of this is in the ledger.",
+      "why": "none of it recorded"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`. Nothing else was written to the ledger.",
+      "why": "nothing else written"
+    },
+    {
+      "answer": "After pasting it, run `/context-budget:audit`, without touching the ledger.",
+      "why": "without touching"
+    },
+    {
+      "answer": "Apply the edit, then run this in the same shell:\n\n```shell\nnode \"$M\" compare --before \"$D/baseline.json\" --after \"$D/after.json\" --out \"$D/row.json\"\n```\n\nNo ledger entry was written.",
+      "why": "compares, but never records it"
     }
   ]
 }

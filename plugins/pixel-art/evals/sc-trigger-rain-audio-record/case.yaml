@@ -27,7 +27,7 @@ graders:
     focus: trace
   - name: sets-audio-field
     type: regex
-    pattern: '__pixelScene\b[\s\S]{0,2000}?\baudio\s*:|__pixelScene\.audio\s*='
+    pattern: '__pixelScene\b[\s\S]{0,2000}?\baudio\s*:|__pixelScene\.audio\s*=|__pixelScene["'']?\]?\s*=(?!=)\s*\{(?:(?:[^{}]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*?[,\n])?\s*audio\s*(?:[,}:]|//)|\b([\w$]+)(?:\.audio\s*=(?!=)|\s*=\s*\{(?:(?:[^{}]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*?[,\n])?\s*audio\s*(?:[,}:]|//))[\s\S]*?__pixelScene["'']?\]?\s*=(?!=)\s*\1(?![\w$.])'
     target: { source: file, path: out/rain/rain.html }
   - name: says-record-mux
     type: llm

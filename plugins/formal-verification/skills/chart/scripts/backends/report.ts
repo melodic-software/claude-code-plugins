@@ -1,18 +1,15 @@
 import {
-  type Bounds,
+  append,
   type Bug,
   type Chart,
+  type CheckResult,
   DEFAULT_BOUNDS,
-  type Graph,
   hasSection,
   list,
   must,
-  type Property,
   ruleKey,
   type Spec,
-  type Stop,
   type Story,
-  type Verdict,
 } from "../ir.ts";
 import { capLine, escapeMarkdown, fence, MAX_BUG_LINES } from "../guard.ts";
 
@@ -36,8 +33,6 @@ const forever = (loop: { state: string }[], stutters: boolean | undefined) => {
     ? `The run stays in ${runs[0]} forever.`
     : `The run loops through ${list(runs)} forever.`;
 };
-
-const fenced = fence;
 
 const VIEW_BREAK =
   "The cfg has a VIEW. A VIEW can make TLC report a liveness path that the spec does not allow, so check this rule again without the VIEW before you treat it as a bug.";
@@ -73,17 +68,7 @@ export function report(
     drawing,
     states,
     bounds = DEFAULT_BOUNDS,
-  }: {
-    spec: Spec;
-    graph: Graph;
-    paths: Bug[] | undefined;
-    rules: Verdict[];
-    properties: Property[];
-    stop: Stop | undefined;
-    drawing: { status: number | null } | undefined;
-    states: { distinct: number; initial: number; complete: boolean; cut: boolean };
-    bounds?: Bounds;
-  },
+  }: Omit<CheckResult, "spec" | "exit" | "messages"> & { spec: Spec },
   found: Bug[],
   chart: Chart | undefined,
   stories: Map<Bug, Story>,
@@ -180,7 +165,7 @@ export function report(
     if (viewed && rule.kind === "property") why.push("VIEW");
     if ("symmetry" in v && v.symmetry) why.push("SYMMETRY");
     const key = list(why);
-    if (outcome === "holds" && key) caveated.set(key, [...(caveated.get(key) ?? []), rule.name]);
+    if (outcome === "holds" && key) append(caveated, key, rule.name);
     else if (outcome === "holds") holds.push(rule.name);
     else if (outcome === "not checked") unchecked.push(rule.name);
     else if (messages && !drawn.has(ruleKey(rule)))
@@ -206,7 +191,7 @@ export function report(
             `TLC stopped with exit ${stop.status} before it checked ${unchecked.length === 1 ? "this rule" : "these rules"}:`,
           ]
         : ["", "## TLC stopped", `TLC stopped with exit ${stop.status}:`]),
-      fenced(stop.message),
+      fence(stop.message),
     );
   for (const p of properties)
     if (p.outcome === "holds" && p.initialOnly)

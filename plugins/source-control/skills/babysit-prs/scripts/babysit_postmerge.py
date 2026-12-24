@@ -1,43 +1,11 @@
 #!/usr/bin/env python3
-"""Post-merge check for the unattended merge path of the babysit merge gate.
-
-`check()` derives every auto-merge since a floor from GitHub and judges it on
-four signals: the scheduled full `pr-require-checks` run, the full run the
-agent identity dispatches after a merge, the silent-revert canary, and a
-read-back that the merged head equals the SHA the wrapper pinned. Nothing is
-stored on the host, so every host reaches the same verdict.
-
-`remediate()` acts on failures in order: disarm native auto-merge armed by the
-identity on its own open pull requests, dequeue the identity's merge-queue
-entries, file or comment on the demotion issue, then record telemetry.
-`attribute()` triggers the one attribution re-run, and `dispatch_full_run()`
-dispatches a full run. The CLI is read-only unless `--remediate` (or
-`--file-quarantine` with `--judge-run`, or `--settle-from`) is given.
-
-Exit codes: 0 no failure and every auto-merge verified, 1 a failure, 2 usage
-or a refused identity, 3 unreadable, 4 a write failed, 5 no failure but an
-auto-merge not yet verified, 6 uncovered merge stop. Only 0 lets a merge
-proceed.
-"""
-
 from __future__ import annotations
 
 import argparse
-import contextlib
-import io
-import json
 import os
-import re
 import sys
-import tempfile
-import zipfile
-from collections.abc import Callable, Collection, Iterable, Mapping
-from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
-from functools import partial
-from pathlib import Path
+from datetime import datetime
 from typing import Any
-from urllib.parse import quote
 
 import babysit_gh
 import babysit_merge_policy as policy
@@ -61,34 +29,7 @@ import babysit_run_cache as run_cache
 import babysit_tracker_binding as tracker_binding
 import babysit_util
 
-_EXTERNAL_MODULES = (
-    Any,
-    Callable,
-    Collection,
-    Iterable,
-    Mapping,
-    Path,
-    UTC,
-    argparse,
-    contextlib,
-    dataclass,
-    datetime,
-    field,
-    io,
-    json,
-    os,
-    partial,
-    policy,
-    quote,
-    re,
-    replace,
-    run_cache,
-    sys,
-    tempfile,
-    timedelta,
-    tracker_binding,
-    zipfile,
-)
+_EXTERNAL_MODULES = (datetime, os, policy, run_cache, tracker_binding)
 
 _REEXPORT_MAP = (
     (

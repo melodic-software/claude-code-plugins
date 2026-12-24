@@ -1,5 +1,3 @@
-"""Assembled _Context class composing all vertical-slice context mixins."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -17,7 +15,7 @@ class _Context(
     _ContextRunsMixin,
     _ContextCore,
 ):
-    """Per-check cache and GitHub/git evaluation context for post-merge checks."""
+    pass
 
 
 __all__ = ["_Context"]

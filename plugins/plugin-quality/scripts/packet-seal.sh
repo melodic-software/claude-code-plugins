@@ -54,11 +54,20 @@ else
 fi
 
 digest_of() {
+  local sum
   case "$digest_tool" in
-    sha256sum) sha256sum -- "$1" 2>/dev/null | awk '{print $1}' ;;
-    shasum) shasum -a 256 -- "$1" 2>/dev/null | awk '{print $1}' ;;
+    sha256sum) sum="$(sha256sum -- "$1" 2>/dev/null)" || return ;;
+    shasum) sum="$(shasum -a 256 -- "$1" 2>/dev/null)" || return ;;
     *) return 2 ;;
   esac
+  printf '%s\n' "${sum%% *}"
+}
+
+parse_entry() {
+  [[ -n "$1" && "$1" != "#"* ]] || return 1
+  entry_digest="${1%% *}"
+  entry_name="${1#* }"
+  entry_name="${entry_name# }"
 }
 
 is_manifest_name() {
@@ -97,22 +106,19 @@ latest_generation() {
 }
 
 note_divergence() {
-  local line prev_digest prev_name now_digest
+  local line entry_digest entry_name now_digest
   while IFS= read -r line; do
-    [[ -n "$line" && "$line" != "#"* ]] || continue
-    prev_digest="${line%% *}"
-    prev_name="${line#* }"
-    prev_name="${prev_name# }"
-    if [[ ! -e "$packet/$prev_name" ]]; then
+    parse_entry "$line" || continue
+    if [[ ! -e "$packet/$entry_name" ]]; then
       if [[ -n "${3:-}" ]]; then
-        echo "$3 $prev_name"
+        echo "$3 $entry_name"
         relaundered=$((relaundered + 1))
       fi
       continue
     fi
-    now_digest="$(digest_of "$packet/$prev_name")" || continue
-    if [[ "$now_digest" != "$prev_digest" ]]; then
-      echo "$2 $prev_name"
+    now_digest="$(digest_of "$packet/$entry_name")" || continue
+    if [[ "$now_digest" != "$entry_digest" ]]; then
+      echo "$2 $entry_name"
       relaundered=$((relaundered + 1))
     fi
   done <"$1"
@@ -261,19 +267,16 @@ unsealed=0
 sealed_names=()
 
 verify_manifest() {
-  local line expected name file actual
+  local line entry_digest entry_name file actual
   v_matched=0
   v_changed=0
   v_missing=0
   while IFS= read -r line; do
-    [[ -n "$line" && "$line" != "#"* ]] || continue
-    expected="${line%% *}"
-    name="${line#* }"
-    name="${name# }"
-    sealed_names+=("$name")
-    file="$packet/$name"
+    parse_entry "$line" || continue
+    sealed_names+=("$entry_name")
+    file="$packet/$entry_name"
     if [[ ! -f "$file" ]]; then
-      echo "$2MISSING $name"
+      echo "$2MISSING $entry_name"
       v_missing=$((v_missing + 1))
       continue
     fi
@@ -281,11 +284,11 @@ verify_manifest() {
       echo "error: cannot digest: $file" >&2
       exit 2
     }
-    if [[ "$actual" == "$expected" ]]; then
-      echo "$2MATCH $name"
+    if [[ "$actual" == "$entry_digest" ]]; then
+      echo "$2MATCH $entry_name"
       v_matched=$((v_matched + 1))
     else
-      echo "$2CHANGED $name"
+      echo "$2CHANGED $entry_name"
       v_changed=$((v_changed + 1))
     fi
   done <"$1"

@@ -1,20 +1,32 @@
 {
   "items": [
     {
-      "id": "frontier-release-enforcement-delta",
-      "title": "Recheck guards, hooks and gates with /overengineering:delta after a frontier model release",
-      "cadence": "quarterly",
+      "id": "model-release-recheck",
+      "title": "Recheck what a new Claude model changes: effort levels and gates",
+      "cadence": "monthly",
       "area": [],
       "category": "general",
       "triggers": ["claude-model-release"],
       "precondition": {
         "id": "frontier-release-since-last-checked",
-        "prompt": "Read the official Claude release notes as raw markdown (https://platform.claude.com/docs/en/release-notes/overview.md), taking each launch's date from the `###` date heading above it, for a frontier Claude model release after last_checked. If no frontier release has occurred, run nothing and recheck: cite the page and its newest model entry in the recheck, set last_checked to the date you read it, and advance next_due by the cadence. If the page cannot be read, run nothing and leave the issue open.",
+        "prompt": "Read the official Claude release notes as raw markdown (https://platform.claude.com/docs/en/release-notes/overview.md), taking each launch's date from the `###` date heading above it, for a Claude model release after last_checked. If there is none, run nothing and recheck: cite the page and its newest model entry in the recheck, set last_checked to the date you read it, and advance next_due by the cadence. If the page cannot be read, run nothing and leave the issue open.",
         "requires_operator_confirmation": false
       },
       "last_checked": "2026-11-07",
-      "next_due": "2027-02-05",
-      "notes": "On a frontier Claude model release, run /overengineering:delta over this repository's enforcement surface (guards, hooks, gates) to see whether each piece still earns its keep. This repository has no standing instruction files, so there is nothing for an instruction audit to test. Record what the delta moved in the body of the pull request that advances last_checked (/work-items:track recheck). No automation observes the release event: the daily recurring filer files this row once next_due arrives, so the quarterly cadence is a backstop, and an operator or agent who notices a release runs it sooner.",
+      "next_due": "2026-12-25",
+      "notes": "Settings name a model family and follow a release with no edit. This row covers what still needs a person's judgment. (1) Effort: check that each effort level set beside a family still fits the new model, such as observer_analysis_effort in session-flow, whose pilot plugins/session-flow/reference/observer-analysis.md describes. (2) Guards, hooks and gates: run /overengineering:delta over them to see whether each still earns its keep. Record the result in the body of the pull request that advances last_checked (/work-items:track recheck). on-claude-code-release.yml opens an issue when a Claude Code release moves sonnet or opus to a new model ID; run the row then instead of waiting for next_due.",
+      "close_previous": true
+    },
+    {
+      "id": "model-fallback-targets-watch",
+      "title": "Check the rules for one model version against the models still in use",
+      "cadence": "monthly",
+      "area": [],
+      "category": "general",
+      "triggers": [],
+      "last_checked": "2026-11-25",
+      "next_due": "2026-12-25",
+      "notes": "The fallback list can change without a model release, so this row has no precondition. Read the current fallback models at https://code.claude.com/docs/en/model-config#automatic-model-fallback. For each Model scope token in plugins/harness-config/skills/audit-instructions/reference/criteria.md whose model is neither selectable nor on that list, file an issue to remove it with every reference to it. When nothing has to go, change nothing. Retire the row when no rule for one version is left.",
       "close_previous": true
     },
     {
@@ -39,18 +51,6 @@
       "last_checked": "2026-11-06",
       "next_due": "2027-02-04",
       "notes": "Report-only self-maintenance routine. Sweep docs/ and top-level repo docs for references to files/checks/skills that no longer exist, stale version claims, and moved official-docs.md pages (review:doc-drift-detector or docs-hygiene audits); verify generated CATALOG/skill-cheat-sheet freshness on a scratch branch. File one issue per confirmed drift cluster or comment no-drift on the open recurring issue (#2024 is the first instance). Never edits docs directly from the routine.",
-      "close_previous": true
-    },
-    {
-      "id": "model-fallback-targets-watch",
-      "title": "Check the model-config fallback targets against the model-adaptation chapters",
-      "cadence": "monthly",
-      "area": [],
-      "category": "general",
-      "triggers": [],
-      "last_checked": "2026-11-25",
-      "next_due": "2026-12-25",
-      "notes": "Re-read https://code.claude.com/docs/en/model-config#automatic-model-fallback. If it still names Opus 5, Opus 4.8 and Sonnet 5, change nothing. For each model no longer named, file an issue: remove `plugins/playbooks/reference/model-adaptation/<model>.md`, update fable-5 meta-rule 3 with the new read date, fable-5 evals, playbooks CHANGELOG and version, then sweep stale references (spec: #4349). Retire the row when the opus-5, opus-4-8 and sonnet-5 chapters are gone.",
       "close_previous": true
     },
     {
@@ -87,6 +87,18 @@
       "last_checked": "2026-10-25",
       "next_due": "2026-12-27",
       "notes": "One-off; retire this row when the removal lands (cadence annual is only the schema's required value). Owner decision on #5653, 2026-10-26: closed not planned, reopen on or after 2026-12-27, the date the branch_issue_pattern entry under The config files in plugins/source-control/reference/config-resolution.md keeps the fallback until. next_due is that reopen date; the removal itself must not land before 2026-12-29, the date #5653 gates it on, and its CHANGELOG Removed entry is dated on or after 2026-12-29 (fix the reference's 12-27 line when it lands). Scope: remove the userConfig fallback and its deprecation note for the six migrated keys and the deprecated branch_issue_pattern userConfig twin, in the same minor release under one CHANGELOG Removed entry. The review pair (babysit_review_bot_logins, babysit_review_settle_minutes) stays userConfig-only. Spec: #5653.",
+      "close_previous": true
+    },
+    {
+      "id": "ci-claude-credentials-rotation",
+      "title": "Replace the Claude tokens and keys that CI uses",
+      "cadence": "quarterly",
+      "area": [],
+      "category": "general",
+      "triggers": [],
+      "last_checked": "2026-12-22",
+      "next_due": "2027-03-22",
+      "notes": "Only the owner can do this. The cadence comes from https://github.com/melodic-software/standards/blob/main/standards/engineering/secrets-lifecycle.md#rotate-on-a-cadence-and-at-once-on-exposure. For how long a token from `claude setup-token` is valid, see https://code.claude.com/docs/en/authentication#generate-a-long-lived-token; that limit is the second trigger if this row is missed. List the organization secrets whose name contains CLAUDE with `gh api orgs/melodic-software/actions/secrets`, which gives the date of each last change. Create the new value, store it, see one run of each lane pass, then revoke the old value where the issuer offers it. Never paste a value into an issue, a pull request or a chat.",
       "close_previous": true
     }
   ]

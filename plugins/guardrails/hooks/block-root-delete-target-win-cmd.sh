@@ -51,7 +51,7 @@ rdt_robocopy_scan() {
   return 0
 }
 
-# shellcheck disable=SC2034,SC2154  # words and n come from rdt_check_segment; rdt_deleter is read by rdt_segment
+# shellcheck disable=SC2034,SC2154 # false-positive: words and n come from rdt_check_segment; rdt_deleter is read by rdt_segment
 rdt_robocopy_check() {
   local k w msys=1 excl='' unknown=0 envw=0
   local -a op=() tg=()
@@ -103,7 +103,7 @@ rdt_robocopy_check() {
   return 0
 }
 
-# shellcheck disable=SC2154  # words and n come from rdt_check_segment's dynamic scope
+# shellcheck disable=SC2154 # false-positive: words and n come from rdt_check_segment's dynamic scope
 rdt_cmd_check() {
   local k o w j s
   local -a cw=() st=() q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
@@ -166,9 +166,8 @@ rdt_cmd_check() {
 rdt_cmd_rd_bash() {
   local j b lw p q sw='^(/[sq?]+)+$' rec=0 dl=0
   local -a pi=()
-  b="${words[$1]##*[\\/]}"
-  b="${b,,}"
-  case "${b%.exe}" in
+  rdt_cmd_base_to b "${words[$1]}"
+  case "$b" in
     rd | rmdir) ;;
     del | erase)
       sw='^(/[sqpf?]+)+$'
@@ -294,7 +293,6 @@ rdt_ps_robocopy_check() {
   fi
   for __p in ${__tg[@]+"${__tg[@]}"}; do
     [[ -z "$__p" ]] && rdt_block "empty-operand"
-    # shellcheck disable=SC2016  # a literal `$(` grouping
     case "$__p" in
       '(' | '{' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$__p" ;;
       *) ;;
@@ -304,12 +302,17 @@ rdt_ps_robocopy_check() {
   return 0
 }
 
+rdt_cmd_base_to() {
+  local __cb="${2##*[\\/]}"
+  __cb="${__cb,,}"
+  printf -v "$1" '%s' "${__cb%.exe}"
+}
+
 rdt_ps_cmd_rd() {
   local -a __cw=("$@")
   ((${#__cw[@]})) || return 0
-  local __base="${__cw[0],,}" __i __rec=0 __del=0
-  __base="${__base##*[\\/]}"
-  __base="${__base%.exe}"
+  local __base __i __rec=0 __del=0
+  rdt_cmd_base_to __base "${__cw[0]}"
   case "$__base" in
     rd | rmdir) ;;
     del | erase) __del=1 ;;
@@ -329,11 +332,8 @@ rdt_ps_cmd_rd() {
       continue
     fi
     case "${__cw[__i],,}" in
-      /s | /s/q | /q/s | /sq | /qs) __rec=1 ;;
-      /q | /f) ;;
-      /*)
-        [[ "${__cw[__i],,}" == /s* ]] && __rec=1
-        ;;
+      /s* | /q/s | /qs) __rec=1 ;;
+      /*) ;;
       *) __paths+=("${__cw[__i]}") ;;
     esac
   done
@@ -352,7 +352,7 @@ rdt_ps_quote_gap() {
     [[ ("$COMMAND" == *\$\(* || "$COMMAND" == *\$\{*) && "$COMMAND" == *'"'* ]]
 }
 
-# shellcheck disable=SC2034  # rdt_ps_piped is read by ps-cmdlets.sh and ps-shells.sh
+# shellcheck disable=SC2034 # false-positive: rdt_ps_piped is read by ps-cmdlets.sh and ps-shells.sh
 rdt_init_ps_lit() {
   local rdt_b
   rdt_ps_piped=0

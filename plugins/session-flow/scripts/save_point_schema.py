@@ -105,13 +105,6 @@ GITHUB_STATE_CLAIMS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 SECTIONS_17 = SHAPES[2].names
 SECTIONS_14 = SECTIONS_17[:-3]
-CUMULATIVE = (
-    "Constraints that must hold",
-    "Side effects already applied",
-    "Decisions already settled",
-    "Approaches tried and abandoned",
-    "Findings that cost effort to discover",
-)
 REWRITTEN = {
     "Resumption brief": (
         "brief",
@@ -171,6 +164,7 @@ CUMULATIVE_SLOT = {
     "Approaches tried and abandoned": "abandoned",
     "Findings that cost effort to discover": "findings",
 }
+CUMULATIVE = tuple(CUMULATIVE_SLOT)
 
 RAIL_CHAR = "─"
 RAIL = RAIL_CHAR * 58

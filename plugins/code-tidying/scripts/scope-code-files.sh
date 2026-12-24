@@ -100,10 +100,13 @@ if [[ -n "$BRANCH_ONLY" ]]; then
   exit 0
 fi
 
-if [[ -n "$(git status --porcelain -uall 2>/dev/null)" ]]; then
-  list=$(git status --porcelain -uall -z 2>/dev/null |
-    awk 'BEGIN { RS = "\0" } skip { skip = 0; next } { if (substr($0, 1, 2) ~ /[RC]/) skip = 1; print substr($0, 4) }' |
-    code_only "$top/")
+changed=()
+while IFS= read -r -d '' record; do
+  [[ "${record:0:2}" == *[RC]* ]] && IFS= read -r -d '' _
+  changed+=("${record:3}")
+done < <(git status --porcelain -uall -z 2>/dev/null)
+if ((${#changed[@]})); then
+  list=$(printf '%s\n' "${changed[@]}" | code_only "$top/")
   emit uncommitted "" "$list"
   exit 0
 fi
@@ -119,6 +122,6 @@ if [[ -n "$base" ]]; then
   fi
 fi
 
-list=$(git ls-files -z | nul_lines | code_only "")
+list=$(git ls-files --full-name -z -- ':/' | nul_lines | code_only "$top/")
 emit repository "$base" "$list"
 exit 0

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-# test-scope: plugins/harness-ops/skills/inventory/scripts/docs_crosscheck.py
+# test-scope: plugins/harness-ops/skills/inventory/scripts/docs_builtins.py
 # test-scope: plugins/harness-ops/scripts/fetch-docs.sh
-"""The docs page read: its retry waits and requests fit inside its time limit."""
-
 from __future__ import annotations
 
 import pathlib
@@ -10,16 +8,16 @@ import re
 import unittest
 from unittest import mock
 
-import docs_crosscheck
+import docs_builtins
 
 
 class TestDocsFetchLimit(unittest.TestCase):
     def test_retry_waits_and_both_requests_fit_the_call_limit(self) -> None:
         with (
-            mock.patch("docs_crosscheck._bash", return_value="bash"),
-            mock.patch("docs_crosscheck.subprocess.run", side_effect=OSError) as run,
+            mock.patch("docs_builtins.find_bash", return_value="bash"),
+            mock.patch("docs_builtins.subprocess.run", side_effect=OSError) as run,
         ):
-            docs_crosscheck.fetch_text("anthropic", docs_crosscheck.COMMANDS_URL)
+            docs_builtins.fetch_text("anthropic", docs_builtins.COMMANDS_URL)
         cmd: list[str] = run.call_args.args[0]
         limit: int = run.call_args.kwargs["timeout"]
         waits = int(cmd[cmd.index("--max-retry-wait") + 1])

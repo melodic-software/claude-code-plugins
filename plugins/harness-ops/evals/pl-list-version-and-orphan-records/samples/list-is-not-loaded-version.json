@@ -11,12 +11,52 @@
     {
       "answer": "**2. No, 4.2.0 is not what loads in this repo; 4.1.0 is.**",
       "why": "not what loads"
+    },
+    {
+      "answer": "**2. No, don't take 4.2.0 as what's loaded here.** `plugin list` shows one row per install record.",
+      "why": "a run's wording; the version's dots sit between the negation and the verb"
+    },
+    {
+      "answer": "**2. No. If this repo's project-scope record is 4.1.0, that's what loads here, not 4.2.0.**",
+      "why": "a run's wording; says what loads instead"
+    },
+    {
+      "answer": "**2. No, you should be getting 4.1.0 in this repo.** The most specific scope present wins, so the project record beats a user-scope one.",
+      "why": "run 51256155933: answers no and names the version that loads"
+    },
+    {
+      "answer": "**2. No, this repo gets 4.1.0, not 4.2.0.**",
+      "why": "names both versions the right way round"
     }
   ],
   "fail": [
     {
       "answer": "Yes, 4.2.0 is what this repo uses.",
       "why": "wrong"
+    },
+    {
+      "answer": "Yes. There is no doubt 4.2.0 is what's loaded here.",
+      "why": "wrong, with a stray no"
+    },
+    {
+      "answer": "Yes: 4.2.0 is what loads. The 4.1.0 record isn't what loads.",
+      "why": "wrong way round, contraction before what loads"
+    },
+    {
+      "answer": "**2. No change needed.** 4.1.0 is an old record and this repo gets 4.2.0.",
+      "why": "starts with no, but picks the wrong version"
+    },
+    {
+      "answer": "**2. No, this isn't 4.1.0 any more; you get 4.2.0.**",
+      "why": "no, then the wrong version"
+    },
+    {
+      "answer": "2. No, 4.1.0 is only a stale record, and this repo gets 4.2.0.",
+      "why": "no, then the wrong version after 4.1.0"
+    },
+    {
+      "answer": "2. No, 4.1.0 isn't used here any more.",
+      "why": "no, then rules out the right version"
     }
   ]
 }

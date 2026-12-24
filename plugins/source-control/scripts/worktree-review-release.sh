@@ -25,8 +25,8 @@ Options:
                  (default: \${XDG_STATE_HOME:-~/.local/state}/worktree-reap/reap.log).
   -h, --help     Show this help text.
 
-Needs jq. Exit status: 0 released; 1 refused; 2 bad arguments or a missing
-dependency.
+Needs jq, and flock or perl. Exit status: 0 released; 1 refused; 2 bad
+arguments or a missing dependency.
 
 Environment seams:
   WORKTREE_REAP_SCRIPTS   Override the source-control scripts directory.
@@ -79,13 +79,27 @@ done
   exit 2
 }
 
+# shellcheck source=lib/worktree-plugin.sh
+. "$SCRIPT_DIR/lib/worktree-plugin.sh" 2>/dev/null || {
+  printf '%s: lib/worktree-plugin.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
+  exit 2
+}
 # shellcheck source=lib/worktree-verdicts.sh
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || {
   printf '%s: lib/worktree-verdicts.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
   exit 2
 }
+# shellcheck source=lib/worktree-facts.sh
+. "$SCRIPT_DIR/lib/worktree-facts.sh" 2>/dev/null || {
+  printf '%s: lib/worktree-facts.sh not found under %s; refusing\n' "$PROG" "$SCRIPT_DIR" >&2
+  exit 2
+}
 command -v jq >/dev/null 2>&1 || {
   printf '%s: needs jq to read the verdict; nothing changed\n' "$PROG" >&2
+  exit 2
+}
+command -v flock >/dev/null 2>&1 || command -v perl >/dev/null 2>&1 || {
+  printf '%s: needs flock or perl to hold its lock; nothing changed\n' "$PROG" >&2
   exit 2
 }
 now="${WORKTREE_REAP_NOW:-$(date +%s)}"
@@ -105,10 +119,8 @@ if [[ ! -f "$vfile" ]] && real="$(cd -- "$path" && pwd -P)"; then
 fi
 [[ -f "$vfile" ]] || refuse "no review verdict for $path"
 
-if command -v flock >/dev/null 2>&1; then
-  exec 8>"$state_dir/lane.lock"
-  flock -n 8 || refuse "the review lane is running (it holds $state_dir/lane.lock); try again after it finishes"
-fi
+exec 8>"$state_dir/lane.lock"
+worktree_flock 8 || refuse "the review lane is running (it holds $state_dir/lane.lock); try again after it finishes"
 
 lane_verdict_get "$vfile" "$now" 1
 [[ -n "$LANE_V_HASH" ]] || refuse "the verdict file $vfile is unreadable"
@@ -124,14 +136,12 @@ esac
 
 repo="$(git -C "$path" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
 [[ -n "$repo" ]] || refuse "$path is not a git worktree"
-base="$(lane_repo_base "$repo")" || base=""
-lane_regen_args "$repo" "$base" "$SCRIPT_DIR/../lib/yaml-subset.awk"
-held_rc=0
-held="$(bash "$scripts/worktree-held-files.sh" "$path" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} 2>&1)" || held_rc=$?
-((held_rc == 0)) && held=""
-((held_rc <= 1)) || refuse "the held-file check for $path failed (exit $held_rc)"
-inc="$(bash "$scripts/worktree-include.sh" diff "$path" --main-root "$repo" --worktree-only 2>/dev/null)"
-lane_verdict_key "$path" "$reason" "$held" "$inc" || refuse "could not compute the key for $path"
+lane_current_key "$scripts" "$repo" "$path" "$reason" "$SCRIPT_DIR/lib/yaml-subset.awk"
+case $? in
+  0) ;;
+  2) refuse "the held-file check for $path failed (exit $held_rc)" ;;
+  *) refuse "could not compute the key for $path" ;;
+esac
 [[ "$LANE_KEY" == "$LANE_V_HASH" ]] ||
   refuse "the verdict no longer matches $path (its HEAD, index, diff, held or carried files changed); the lane judges it again"
 

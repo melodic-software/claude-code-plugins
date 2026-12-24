@@ -78,3 +78,12 @@ function node_diffs(a, b, tool,    sk, sp, k, n, ea, eb) {
       emit_diff(k, a, b, tool, n, node_seen[ea] " -> " node_seen[eb])
   }
 }
+function diff_environments(tool,    i, j, a, b, t) {
+  for (i = 1; i <= env_n; i++) for (j = i + 1; j <= env_n; j++) {
+    a = env_list[i]; b = env_list[j]
+    if (a > b) { t = a; a = b; b = t }
+    container_diffs(a, b, tool)
+    param_port_diffs(a, b, tool)
+    node_diffs(a, b, tool)
+  }
+}

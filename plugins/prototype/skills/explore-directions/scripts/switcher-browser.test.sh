@@ -44,8 +44,4 @@ while IFS= read -r line; do
 done < <(code "$tmp/switcher.js" | result | tr -d '\r' | grep -E '^(PASS|FAIL|ERROR) ')
 ((n > 0)) || bad "the page script returned no results"
 
-if ((fails)); then
-  echo "switcher-browser: $fails failed"
-  exit 1
-fi
-echo "switcher-browser: all passed"
+browser_report switcher-browser

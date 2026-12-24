@@ -279,8 +279,22 @@ default_ref() {
   printf '%s' "$ref"
 }
 
+conv_home() {
+  local root="$1" rc=0
+  shift
+  CONV="$(bash "${PCV%/scripts/*}/lib/resolve-convention-home.sh" --root "$root" "$@" 2>/dev/null)" || rc=$?
+  case "$rc" in
+    0) CONV="${CONV//$'\r'/}" ;;
+    1 | 4 | 5) CONV=docs/conventions ;;
+    *)
+      warn "the convention-home pointer in $root${2:+ at $2} does not resolve (resolve-convention-home.sh exit $rc); reading no layer under it"
+      CONV=""
+      ;;
+  esac
+}
+
 cmd_config() {
-  local repo="" user="" have_user=0 ref team_name file personal i name best=-1 n v team_reason="" reason
+  local repo="" user="" ref team_name file tree_home i cap=0 v=0 n=default team_reason="" reason=""
   while (($#)); do
     case "$1" in
       --repo)
@@ -291,7 +305,7 @@ cmd_config() {
       --user)
         need_value "$1" $#
         [[ "$2" == pixel_tolerance=* ]] || usage "--user takes pixel_tolerance=<value>"
-        user="${2#pixel_tolerance=}" have_user=1
+        user="${2#pixel_tolerance=}"
         shift
         ;;
       *) usage "unknown argument to config: $1" ;;
@@ -302,48 +316,38 @@ cmd_config() {
   [[ -d "$repo" ]] || err "--repo is not a directory: $repo"
   repo="$(cd -- "$repo" && pwd -P)" || err "cannot enter --repo: $repo"
 
-  file="docs/conventions/testing.yaml"
+  conv_home "$repo"
+  tree_home="$CONV"
   if git -C "$repo" remote get-url origin >/dev/null 2>&1; then
     ref="$(default_ref "$repo")"
     if [[ -n "$ref" ]]; then
       team_name="team (origin default branch)"
-      read_layer team "$team_name: $ref:$file" "$repo" "$file" --ref "$ref"
+      conv_home "$repo" --ref "$ref"
+      file="$CONV/testing.yaml"
+      [[ -z "$CONV" ]] || read_layer team "$team_name: $ref:$file" "$repo" "$file" --ref "$ref"
     else
       warn "origin has no default branch ref (run git remote set-head origin --auto); the team layer is not read"
     fi
   else
     team_name="team (working tree, no origin)"
-    read_tree_layer team "$repo/$file" "$repo"
+    [[ -z "$tree_home" ]] || read_tree_layer team "$repo/$tree_home/testing.yaml" "$repo"
   fi
-  personal="$repo/docs/conventions/testing.local.yaml"
-  read_tree_layer personal-override "$personal" "$repo"
-  # An unrendered ${user_config.pixel_tolerance}, or an empty one, is unset.
-  # shellcheck disable=SC2016 # the placeholder's opening is literal text
-  if ((have_user)) && [[ -n "$user" && "$user" != '${'* ]]; then
+  [[ -z "$tree_home" ]] || read_tree_layer personal-override "$repo/$tree_home/testing.local.yaml" "$repo"
+  if [[ -n "$user" && "$user" != '${'* ]]; then
     add_layer user-option "userConfig option" "--user pixel_tolerance" "$user" ""
   fi
 
-  local cap=0 cap_name=default
   for i in "${!L_NAME[@]}"; do
     if [[ "${L_NAME[i]}" == team ]]; then
-      cap="${L_PIXELS[i]}" cap_name="$team_name" team_reason="${L_REASON[i]}"
+      cap="${L_PIXELS[i]}" team_reason="${L_REASON[i]}"
+      v="$cap" n="$team_name" reason="$team_reason"
+    elif ((L_PIXELS[i] > cap)); then
+      warn "${L_LABEL[i]}: pixel_tolerance.pixels ${L_PIXELS[i]} is above the team value $cap; a personal layer can only lower it, so the raise is ignored"
+    elif ((L_PIXELS[i] < v)) || [[ "$n" == default && "${L_PIXELS[i]}" == "$v" ]]; then
+      v="${L_PIXELS[i]}" n="${L_NAME[i]}" reason="${L_REASON[i]}"
+      [[ "$n" != user-option ]] || reason="$team_reason (narrowed by the user option)"
     fi
   done
-  v="$cap" n="$cap_name" reason="$team_reason"
-  for name in personal-override user-option; do
-    for i in "${!L_NAME[@]}"; do
-      [[ "${L_NAME[i]}" == "$name" ]] || continue
-      if ((L_PIXELS[i] > cap)); then
-        warn "${L_LABEL[i]}: pixel_tolerance.pixels ${L_PIXELS[i]} is above the team value $cap; a personal layer can only lower it, so the raise is ignored"
-      elif ((L_PIXELS[i] < v)) || [[ "$n" == default && "${L_PIXELS[i]}" == "$v" ]]; then
-        v="${L_PIXELS[i]}" n="$name" best="$i"
-      fi
-    done
-  done
-  if ((best >= 0)); then
-    reason="${L_REASON[best]}"
-    [[ "${L_NAME[best]}" != user-option ]] || reason="$team_reason (narrowed by the user option)"
-  fi
   ((v > 0)) || reason=""
   printf 'pixel_tolerance=%s source=%s reason=%s\n' "$v" "$n" "$reason"
 }
@@ -380,7 +384,7 @@ cmd_manifest() {
 }
 
 cmd_compare() {
-  local baseline="" after="" tolerance="" reason="" have_reason=0 diff="" deps="" dry=0 rc
+  local baseline="" after="" tolerance="" reason="" diff="" deps="" dry=0 rc
   while (($#)); do
     case "$1" in
       --baseline | --after | --tolerance | --reason | --diff-dir | --deps-dir)
@@ -389,7 +393,7 @@ cmd_compare() {
           --baseline) baseline="$2" ;;
           --after) after="$2" ;;
           --tolerance) tolerance="$2" ;;
-          --reason) reason="$2" have_reason=1 ;;
+          --reason) reason="$2" ;;
           --diff-dir) diff="$2" ;;
           *) deps="$2" ;;
         esac
@@ -404,7 +408,7 @@ cmd_compare() {
     usage "compare needs --baseline, --after, --tolerance and --diff-dir"
   [[ "$tolerance" =~ ^[0-9]{1,9}$ ]] || usage "--tolerance takes a whole number, 0 or more: $tolerance"
   tolerance=$((10#$tolerance))
-  if ((tolerance > 0)) && [[ $have_reason == 0 || -z "$reason" ]]; then
+  if ((tolerance > 0)) && [[ -z "$reason" ]]; then
     usage "--tolerance above 0 needs --reason: a tolerance is accepted only with a recorded reason"
   fi
   install_target "$deps"

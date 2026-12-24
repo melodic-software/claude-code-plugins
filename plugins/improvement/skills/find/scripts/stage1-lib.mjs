@@ -1,6 +1,7 @@
 import { execFile, spawnSync } from "node:child_process";
-import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, extname, join, relative, resolve as resolvePath } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, resolve as resolvePath } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const SCHEMA_VERSION = "candidate-handoff/v1";
 
@@ -32,6 +33,21 @@ export const SKIP_DIRS = new Set([
   "obj",
 ]);
 
+export const FLOATING_ACTION_REFS = new Set([
+  "main",
+  "master",
+  "head",
+  "latest",
+  "dev",
+  "develop",
+  "next",
+  "nightly",
+  "canary",
+  "edge",
+]);
+
+const FLOATING_IMAGE_TAGS = new Set(["latest", "main", "master", "edge", "nightly", "dev", "canary"]);
+
 const RUNG_MAX_CONFIDENCE = {
   1: ["high", "medium-high", "medium-low", "low"],
   2: ["medium-high", "medium-low", "low"],
@@ -46,6 +62,20 @@ export class CliError extends Error {
     super(message);
     this.name = "CliError";
   }
+}
+
+export function parseBoundedInt(flag, raw, max, requirement = `an integer between 1 and ${max}`) {
+  const num = Number(raw);
+  if (!/^[1-9]\d*$/.test(raw) || num > max) {
+    throw new CliError(`${flag} ${JSON.stringify(raw)} must be ${requirement}`);
+  }
+  return num;
+}
+
+function parseIsoMs(flag, raw) {
+  const ms = Date.parse(raw);
+  if (Number.isNaN(ms)) throw new CliError(`${flag} ${JSON.stringify(raw)} is not a valid ISO date`);
+  return ms;
 }
 
 export function parseCommonArgs(argv, extraDefaults = {}, extraHandler = null) {
@@ -67,10 +97,40 @@ export function parseCommonArgs(argv, extraDefaults = {}, extraHandler = null) {
     else if (flag === "--repo") opts.repo = nextValue();
     else if (flag === "--json") opts.json = true;
     else if (flag === "--unattended") opts.unattended = true;
+    else if (flag === "--max-files") opts.maxFiles = parseBoundedInt(flag, nextValue(), 50000);
+    else if (flag === "--now" && Object.hasOwn(opts, "now")) opts.now = parseIsoMs(flag, nextValue());
     else if (extraHandler && extraHandler(flag, nextValue, opts)) continue;
     else throw new CliError(`unknown argument ${JSON.stringify(flag)}`);
   }
   return opts;
+}
+
+export function isMainModule(moduleUrl) {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(moduleUrl));
+  } catch {
+    return false;
+  }
+}
+
+export async function runStage1Cli(argv, { parseArgs, usage, run }) {
+  try {
+    const opts = parseArgs(argv);
+    if (opts.help) {
+      process.stdout.write(`${usage()}\n`);
+      return 0;
+    }
+    const envelope = await run(opts);
+    process.stdout.write(opts.json ? `${JSON.stringify(envelope, null, 2)}\n` : formatEnvelopeText(envelope));
+    return 0;
+  } catch (err) {
+    if (err instanceof CliError) {
+      process.stderr.write(`error: ${err.message}\n`);
+      return 2;
+    }
+    throw err;
+  }
 }
 
 export function resolveReadRoot(repoArg) {
@@ -121,41 +181,25 @@ export function runGitReadOnly(root, args) {
   return runReadOnlyCmd("git", ["-C", root, ...args]);
 }
 
+function remoteInfoOf(rawHost, rawPath) {
+  const host = rawHost.toLowerCase();
+  const pathPart = rawPath.replace(/^\/+/, "").replace(/\.git$/i, "");
+  const parts = pathPart.split("/").filter(Boolean);
+  if (parts.length < 2) return { host, owner: null, repoName: null, identity: `${host}/${pathPart}` };
+  return { host, owner: parts[0], repoName: parts.slice(1).join("/"), identity: `${host}/${parts.join("/")}` };
+}
+
 export function parseGitRemoteUrl(raw) {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  const scp = /^(?:[^@\s/]+@)?([A-Za-z0-9.-]+):([^\s]+)$/.exec(trimmed);
-  if (scp && !trimmed.includes("://")) {
-    const host = scp[1].toLowerCase();
-    const pathPart = scp[2].replace(/^\/+/, "").replace(/\.git$/i, "");
-    const parts = pathPart.split("/").filter(Boolean);
-    if (parts.length >= 2) {
-      return {
-        host,
-        owner: parts[0],
-        repoName: parts.slice(1).join("/"),
-        identity: `${host}/${parts.join("/")}`,
-      };
-    }
-    return { host, owner: null, repoName: null, identity: `${host}/${pathPart}` };
-  }
-
+  const scp = trimmed.includes("://") ? null : /^(?:[^@\s/]+@)?([A-Za-z0-9.-]+):([^\s]+)$/.exec(trimmed);
+  if (scp) return remoteInfoOf(scp[1], scp[2]);
   try {
     const parsed = new URL(trimmed);
-    const host = parsed.hostname.toLowerCase();
-    const pathPart = parsed.pathname.replace(/^\/+/, "").replace(/\.git$/i, "");
-    const parts = pathPart.split("/").filter(Boolean);
-    if (parts.length >= 2) {
-      return {
-        host,
-        owner: parts[0],
-        repoName: parts.slice(1).join("/"),
-        identity: `${host}/${parts.join("/")}`,
-      };
-    }
-    return host ? { host, owner: null, repoName: null, identity: `${host}/${pathPart}` } : null;
+    const info = remoteInfoOf(parsed.hostname, parsed.pathname);
+    return info.host || info.owner ? info : null;
   } catch {
     return null;
   }
@@ -164,26 +208,24 @@ export function parseGitRemoteUrl(raw) {
 export function resolveGitRemoteInfo(root) {
   const check = runGitReadOnly(root, ["rev-parse", "--is-inside-work-tree"]);
   if (check.error || check.status !== 0 || check.stdout.trim() !== "true") {
-    return { isGitRepo: false, remoteName: null, parsed: null, isGitHub: false };
+    return { isGitRepo: false, parsed: null, isGitHub: false };
   }
-  let remoteName = "origin";
   let urlRun = runGitReadOnly(root, ["remote", "get-url", "origin"]);
   if (urlRun.status !== 0 || !urlRun.stdout.trim()) {
     const listRun = runGitReadOnly(root, ["remote"]);
     const first = listRun.status === 0 ? listRun.stdout.split(/\r?\n/).map((s) => s.trim()).find(Boolean) : null;
     if (!first) {
-      return { isGitRepo: true, remoteName: null, parsed: null, isGitHub: false };
+      return { isGitRepo: true, parsed: null, isGitHub: false };
     }
-    remoteName = first;
-    urlRun = runGitReadOnly(root, ["remote", "get-url", remoteName]);
+    urlRun = runGitReadOnly(root, ["remote", "get-url", first]);
     if (urlRun.status !== 0 || !urlRun.stdout.trim()) {
-      return { isGitRepo: true, remoteName, parsed: null, isGitHub: false };
+      return { isGitRepo: true, parsed: null, isGitHub: false };
     }
   }
   const parsed = parseGitRemoteUrl(urlRun.stdout);
   const host = parsed?.host ?? "";
   const isGitHub = host === "github.com" || host.endsWith(".github.com");
-  return { isGitRepo: true, remoteName, parsed, isGitHub };
+  return { isGitRepo: true, parsed, isGitHub };
 }
 
 export function resolveRepoIdentity(root, remoteInfo = null) {
@@ -244,8 +286,6 @@ export function makeGap(code, surface, detail) {
 }
 
 export function buildEnvelope({
-  plugin = "improvement",
-  skill = "find",
   script,
   repo,
   startedMs,
@@ -274,7 +314,7 @@ export function buildEnvelope({
 
   return {
     schema_version: SCHEMA_VERSION,
-    producer: { plugin, skill, script },
+    producer: { plugin: "improvement", skill: "find", script },
     repo,
     status,
     elapsed_ms: Math.max(0, Math.round(Date.now() - startedMs)),
@@ -319,7 +359,7 @@ export function readTextSafe(fullPath, maxBytes = 1024 * 1024) {
   }
 }
 
-export function walkRepoFiles(root, { maxFiles = 5000, skipDirs = SKIP_DIRS } = {}) {
+export function walkRepoFiles(root, { maxFiles = 5000 } = {}) {
   const files = [];
   let truncated = false;
 
@@ -339,7 +379,7 @@ export function walkRepoFiles(root, { maxFiles = 5000, skipDirs = SKIP_DIRS } = 
       if (entry.isSymbolicLink()) continue;
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (skipDirs.has(entry.name)) continue;
+        if (SKIP_DIRS.has(entry.name)) continue;
         visit(full);
         if (truncated) return;
       } else if (entry.isFile()) {
@@ -352,21 +392,81 @@ export function walkRepoFiles(root, { maxFiles = 5000, skipDirs = SKIP_DIRS } = 
   return { files, truncated };
 }
 
+export function walkRepoFilesWithGap(root, maxFiles, gaps) {
+  const { files, truncated } = walkRepoFiles(root, { maxFiles });
+  if (truncated) {
+    gaps.push(
+      makeGap("file-limit-reached", "source tree", `stopped after ${maxFiles} files; pass --max-files to widen coverage`),
+    );
+  }
+  return files;
+}
+
+export function isComposeFileName(name) {
+  return /^(docker-)?compose(\.[^/]+)?\.ya?ml$/i.test(name);
+}
+
+export function isContainerFileName(name) {
+  return /^(docker|container)file(\..+)?$/i.test(name) || isComposeFileName(name);
+}
+
+function shippedFile(rel) {
+  let dir = import.meta.dirname;
+  while (!existsSync(join(dir, rel)) && dirname(dir) !== dir) dir = dirname(dir);
+  return join(dir, rel);
+}
+
+const ORG_RECORD_SCRIPT = shippedFile("reference/ecosystem-org-record.sh");
+const NO_STANDARDS_REPOSITORY = 3;
+const NAMED_BUT_UNREADABLE = 4;
+const shellQuoted = (word) => (/^[A-Za-z0-9._:@/-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
+
+function organizationRecordsFailure(found, args) {
+  if (found.status === NAMED_BUT_UNREADABLE) return found.stderr.trim();
+  const cause = found.error?.message ?? `bash ended with ${found.status ?? found.signal}: ${found.stderr.trim()}`;
+  return `the organization's records were not read, so this report lacks them: ${cause}. Fix: make this command exit 0 or 3: bash ${args.map(shellQuoted).join(" ")}`;
+}
+
+function organizationRecords(root) {
+  const args = [ORG_RECORD_SCRIPT, "--root", root];
+  const found = spawnSync("bash", args, { encoding: "utf8" });
+  if (found.status !== 0) {
+    if (found.status !== NO_STANDARDS_REPOSITORY) process.stderr.write(`note: ${organizationRecordsFailure(found, args)}\n`);
+    return [];
+  }
+  return found.stdout.split("\n").filter(Boolean).map((row) => {
+    const [ecosystem, , rel] = row.split("\t");
+    return [ecosystem, rel];
+  });
+}
+
 export function readRecordedEcosystems(root) {
   const dir = join(root, "docs", "conventions", "ecosystems");
-  const found = [];
+  const relByEcosystem = new Map(organizationRecords(root));
   try {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (!entry.isFile()) continue;
-      if (!/\.ya?ml$/i.test(entry.name)) continue;
-      found.push({
-        ecosystem: entry.name.replace(/\.ya?ml$/i, "").toLowerCase(),
-        rel: `docs/conventions/ecosystems/${entry.name}`,
-      });
+    const names = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /(?<!\.org)\.ya?ml$/i.test(entry.name))
+      .map((entry) => entry.name)
+      .sort(cmp);
+    for (const name of names) {
+      const ecosystem = name.replace(/(?:\.local)?\.ya?ml$/i, "").toLowerCase();
+      relByEcosystem.set(ecosystem, `docs/conventions/ecosystems/${name}`);
     }
   } catch {
   }
-  return found.sort((a, b) => cmp(a.ecosystem, b.ecosystem));
+  try {
+    const parsed = JSON.parse(readFileSync(join(root, "automation.json"), "utf8"));
+    const ecosystems = parsed?.conventions?.ecosystems;
+    if (ecosystems && typeof ecosystems === "object" && !Array.isArray(ecosystems)) {
+      for (const name of Object.keys(ecosystems).sort(cmp)) {
+        relByEcosystem.set(name.toLowerCase(), `automation.json#conventions.ecosystems.${name}`);
+      }
+    }
+  } catch {
+  }
+  return [...relByEcosystem]
+    .map(([ecosystem, rel]) => ({ ecosystem, rel }))
+    .sort((a, b) => cmp(a.ecosystem, b.ecosystem));
 }
 
 export function classifyRepoFiles(files) {
@@ -375,22 +475,14 @@ export function classifyRepoFiles(files) {
   const manifests = [];
   const lockfiles = [];
   const runtimeFiles = [];
-  const extensions = new Map();
 
   for (const f of files) {
     const lower = f.name.toLowerCase();
-    const relLower = f.rel.toLowerCase();
 
     if (/^\.github\/workflows\/[^/]+\.ya?ml$/i.test(f.rel)) {
       workflows.push(f);
     }
-    if (
-      /^dockerfile(\..+)?$/i.test(f.name) ||
-      /^containerfile(\..+)?$/i.test(f.name) ||
-      /^(docker-)?compose(\.[^/]+)?\.ya?ml$/i.test(f.name)
-    ) {
-      containers.push(f);
-    }
+    if (isContainerFileName(f.name)) containers.push(f);
     if (
       lower === "package.json" ||
       lower === "pyproject.toml" ||
@@ -438,12 +530,46 @@ export function classifyRepoFiles(files) {
     ) {
       runtimeFiles.push(f);
     }
-
-    const ext = extname(relLower);
-    if (ext) extensions.set(ext, (extensions.get(ext) ?? 0) + 1);
   }
 
-  return { workflows, containers, manifests, lockfiles, runtimeFiles, extensions };
+  return { workflows, containers, manifests, lockfiles, runtimeFiles };
+}
+
+export function parseImageRef(rawImage) {
+  const cleaned = rawImage.trim().replace(/^["']|["']$/g, "");
+  if (!cleaned || cleaned.startsWith("$") || cleaned.includes("${{")) return null;
+  const ref = cleaned.split(/\s+/)[0];
+  if (/@sha256:[0-9a-f]{64}$/i.test(ref)) return null;
+  const lastSlash = ref.lastIndexOf("/");
+  const lastColon = ref.lastIndexOf(":");
+  if (lastColon <= lastSlash) return { ref, floatingReason: "untagged (implicit :latest)" };
+  const tag = ref.slice(lastColon + 1).toLowerCase();
+  return {
+    ref,
+    baseName: ref.slice(lastSlash + 1, lastColon).toLowerCase(),
+    tag,
+    floatingReason: FLOATING_IMAGE_TAGS.has(tag) ? `floating :${tag} tag` : null,
+  };
+}
+
+export function listContainerImages(relPath, content) {
+  const images = [];
+  const isCompose = /\.ya?ml$/i.test(relPath);
+  const stageAliases = new Set();
+  for (const [idx, rawLine] of content.split(/\r?\n/).entries()) {
+    const stripped = rawLine.replace(/#.*$/, "").trim();
+    if (isCompose) {
+      const m = /^-?\s*image:\s*["']?([^\s"']+)["']?/.exec(stripped);
+      if (m) images.push({ image: m[1], line: idx + 1 });
+      continue;
+    }
+    const m = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(stripped);
+    if (!m) continue;
+    const image = m[1];
+    if (image.toLowerCase() !== "scratch" && !stageAliases.has(image.toLowerCase())) images.push({ image, line: idx + 1 });
+    if (m[2]) stageAliases.add(m[2].toLowerCase());
+  }
+  return images;
 }
 
 export function isGeneratedFile(text, relPath) {
@@ -456,18 +582,13 @@ export function isGeneratedFile(text, relPath) {
 export function checkGitGenerated(root, relPaths) {
   const excluded = new Set();
   if (relPaths.length === 0) return excluded;
-  const runWithInput = spawnSync(
+  const run = runReadOnlyCmd(
     "git",
     ["-C", root, "check-attr", "--stdin", "-z", "linguist-generated", "linguist-vendored"],
-    {
-      encoding: "utf8",
-      input: `${relPaths.join("\0")}\0`,
-      maxBuffer: 32 * 1024 * 1024,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-    },
+    { input: `${relPaths.join("\0")}\0` },
   );
-  if (runWithInput.error || runWithInput.status !== 0) return excluded;
-  const parts = runWithInput.stdout.split("\0");
+  if (run.error || run.status !== 0) return excluded;
+  const parts = run.stdout.split("\0");
   for (let i = 0; i + 2 < parts.length; i += 3) {
     const file = parts[i];
     const value = parts[i + 2];
@@ -476,11 +597,18 @@ export function checkGitGenerated(root, relPaths) {
   return excluded;
 }
 
+export function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function jsonKeyLine(content, key) {
+  const m = new RegExp(`"${escapeRegExp(key)}"\\s*:`).exec(content);
+  return m ? lineNumberAt(content, m.index) : 1;
+}
+
 export function lineNumberAt(text, index) {
   let line = 1;
-  for (let i = 0; i < index && i < text.length; i += 1) {
-    if (text.charCodeAt(i) === 10) line += 1;
-  }
+  for (let i = text.indexOf("\n"); i !== -1 && i < index; i = text.indexOf("\n", i + 1)) line += 1;
   return line;
 }
 

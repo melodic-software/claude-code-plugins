@@ -59,6 +59,7 @@ The code is the source of truth for its own behavior. Each `check` step below st
 needs; read `${CLAUDE_PLUGIN_ROOT}/hooks/register.tsx` or
 `${CLAUDE_PLUGIN_ROOT}/hooks/record-rate-limit-stop.sh` only for a finding no step covers. The consumer-facing constants (snapshot path, threshold, staleness rule)
 are owned by `${CLAUDE_PLUGIN_ROOT}/reference/reader-contract.md`.
+For the staleness window, read only that file's "Staleness rule" line (`grep -n -m1 'Staleness rule'`).
 
 ## `check` (read-only)
 
@@ -156,7 +157,7 @@ line.
      reads `rate_limits_enabled` from its `CLAUDE_PLUGIN_OPTION_*` variable and treats unset
      as on. The person-inspectable source of truth is this plugin's `pluginConfigs` options block
      in the user `settings.json` (the hook-config-delivery convention,
-     <https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/hook-config-delivery/README.md>,
+     <https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/hook-config-delivery.md>,
      owns why the declared `default` field is not delivered to hook processes).
    - A `rate_limit_lines_enabled` key left in `pluginConfigs` does nothing; `model_notices`
      replaced it. Report it as INFO, safe to remove.

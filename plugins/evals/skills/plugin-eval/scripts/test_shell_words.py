@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/plugin-eval/scripts/shell_words.py plugins/evals/skills/plugin-eval/scripts/bash_reads.py plugins/evals/skills/plugin-eval/scripts/bash_paths.py
-"""Focused unit tests for shell_words.py, bash_reads.py, and bash_paths.py."""
-
 from __future__ import annotations
 
 import unittest

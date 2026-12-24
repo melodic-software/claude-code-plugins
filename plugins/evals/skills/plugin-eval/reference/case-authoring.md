@@ -128,6 +128,13 @@ and check what that target holds before writing a pattern or a criterion against
   fetch
   [What a grader can look at](https://code.claude.com/docs/en/plugin-evals#what-a-grader-can-look-at)
   live for what each target holds, the default target, and the judge's trace window.
+- [ ] No grader needs a sentence that Claude writes between two tool calls. On current models such a
+      note comes back as a `thinking` block that is empty by default
+      ([Progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates)),
+      so a `trace` pattern on `"type":"text"` can miss a step that was done. Grade the tool input
+      that carries the fact, or the last message. Seen at Claude Code 2.1.357 on Sonnet, 2026-12-23:
+      such a pattern failed 5 of 5 eval runs, and 7 of 7 local runs held the note in a `thinking`
+      block. Recheck trigger: a kept trace shows text in those blocks.
 
 ## Mocks
 

@@ -29,8 +29,10 @@ assert_not_live() {
   assert_fails "$1" "not live" "live" wit_lease_is_live "$2" "$3"
 }
 
+iso_at() { jq -rn --argjson t "$1" '$t | todate'; }
+
 NOW="$(date -u +%s)"
-NOW_ISO="$(date -u -d "@$NOW" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$NOW" +%Y-%m-%dT%H:%M:%SZ)" # portability-ok: GNU-first, BSD fallback co-located (#1510)
+NOW_ISO="$(iso_at "$NOW")"
 PAST_DEAD="$(jq -cn '{renewed_at:"2000-01-01T00:00:00Z", ttl_hours:24}')"
 assert_not_live "past lease expired" "$PAST_DEAD" "$NOW"
 ZERO_TTL_DEAD="$(jq -cn '{renewed_at:"2000-01-01T00:00:00Z", ttl_hours:0}')"
@@ -42,9 +44,9 @@ assert_live "fresh 15m lease is live" "$FRESH_15M" "$NOW"
 SUPERSEDED="$(jq -cn --arg t "$NOW_ISO" '{renewed_at:$t, ttl_hours:24, superseded_at:$t}')"
 assert_not_live "superseded lease not live" "$SUPERSEDED" "$NOW"
 
-SKEW_OK="$(jq -cn --arg t "$(date -u -d "@$((NOW + 300))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$((NOW + 300))" +%Y-%m-%dT%H:%M:%SZ)" '{renewed_at:$t, ttl_hours:24}')" # portability-ok: GNU-first, BSD fallback (#1510)
+SKEW_OK="$(jq -cn --arg t "$(iso_at "$((NOW + 300))")" '{renewed_at:$t, ttl_hours:24}')"
 assert_live "a lease renewed 300 s ahead (clock skew) is live" "$SKEW_OK" "$NOW"
-FUTURE_DATED="$(jq -cn --arg t "$(date -u -d "@$((NOW + 301))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$((NOW + 301))" +%Y-%m-%dT%H:%M:%SZ)" '{renewed_at:$t, ttl_hours:24}')" # portability-ok: GNU-first, BSD fallback (#1510)
+FUTURE_DATED="$(jq -cn --arg t "$(iso_at "$((NOW + 301))")" '{renewed_at:$t, ttl_hours:24}')"
 assert_not_live "a lease renewed more than 300 s ahead is not live" "$FUTURE_DATED" "$NOW"
 AT_CAP="$(jq -cn --arg t "$NOW_ISO" '{renewed_at:$t, ttl_hours:168}')"
 assert_live "a 168 h lease is live" "$AT_CAP" "$NOW"
@@ -54,7 +56,7 @@ assert_not_live "a lease over the 168 h cap is not live" "$OVER_CAP" "$NOW"
 FIXED_NOW=1783828800
 BOUNDARY_TTL=1
 BOUNDARY_EXPIRY=$((FIXED_NOW + BOUNDARY_TTL * 3600))
-BOUNDARY_RENEWED_ISO="$(date -u -d "@$FIXED_NOW" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$FIXED_NOW" +%Y-%m-%dT%H:%M:%SZ)" # portability-ok: GNU-first, BSD fallback (#1510)
+BOUNDARY_RENEWED_ISO="$(iso_at "$FIXED_NOW")"
 BOUNDARY_LEASE="$(jq -cn --arg t "$BOUNDARY_RENEWED_ISO" --argjson ttl "$BOUNDARY_TTL" '{renewed_at:$t, ttl_hours:$ttl}')"
 assert_live "boundary: expiry-1s is live" "$BOUNDARY_LEASE" "$((BOUNDARY_EXPIRY - 1))"
 assert_not_live "boundary: exact expiry is dead" "$BOUNDARY_LEASE" "$BOUNDARY_EXPIRY"
@@ -104,5 +106,24 @@ assert_succeeds "newer: a live lease after self is found" "found" "not found" wi
 assert_fails "newer: no lease after the newest" "not found" "found" wit_newer_live_lease "$LEASES_MIXED" "$NOW" 40
 LEASES_SUP_AFTER="$(jq -cn --arg a "$LIVE_A" --arg d "$SUP_D" '[{id:10, body:$a}, {id:20, body:$d}]')"
 assert_fails "newer: a superseded lease after self does not count" "not found" "found" wit_newer_live_lease "$LEASES_SUP_AFTER" "$NOW" 10
+
+quiet_lease_is_live() { wit_lease_is_live "$@" 2>/dev/null; }
+for lease in '{"renewed_at":"@","ttl_hours":24,"superseded_at":false}' '{"renewed_at":"@","ttl_hours":"24","ttl_minutes":null}'; do
+  assert_live "a lease of $lease is live" "${lease/@/$NOW_ISO}" "$NOW"
+done
+for lease in 'not json' '' '[]' '{}' '{"renewed_at":"@"}' '{"renewed_at":"@","ttl_hours":1.5}' \
+  '{"renewed_at":"@","ttl_hours":24,"ttl_minutes":"x"}' '{"renewed_at":"@","ttl_hours":"24\n5"}'; do
+  assert_fails "a lease of '$lease' is not live" "not live" "live" quiet_lease_is_live "${lease/@/$NOW_ISO}" "$NOW"
+done
+
+assert_eq "args: a valid lease has no error" "" "$(wit_lease_args_error 168 0 triage)"
+assert_eq "args: the phase is checked first" "--phase must be triage, discovery or implementation" \
+  "$(wit_lease_args_error x 60 review)"
+assert_eq "args: the hours are checked before the minutes" \
+  "--ttl-hours must be a non-negative integer (binding config.lease_ttl_hours supplies the default)" "$(wit_lease_args_error x 60 "")"
+assert_eq "args: the minutes are checked before the cap" \
+  "--ttl-minutes must be 0-59 (binding config.lease_ttl_minutes defaults to 0)" "$(wit_lease_args_error 169 60 "")"
+assert_eq "args: the cap covers hours plus minutes" \
+  "--ttl-hours plus --ttl-minutes must not exceed the 168 h lease cap; a longer lease is never live" "$(wit_lease_args_error 168 1 "")"
 
 [[ $FAILED -eq 0 ]] || exit 1

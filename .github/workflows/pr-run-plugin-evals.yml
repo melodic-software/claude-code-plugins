@@ -14,7 +14,7 @@ on:
         type: string
         default: ""
       tag: { description: "Optional --tag filter; space-separated tags, any of which selects a case.", required: false, type: string, default: "" }
-      runs: { description: "Runs per case per arm.", required: true, type: number, default: 1 }
+      runs: { description: "Runs per case per arm. A compare arm runs each case 3 times, or 5 when this is 5.", required: true, type: number, default: 1 }
       max-cost-usd: { description: "Per-run cost ceiling in whole US dollars, 1 to 12 (applies to suite, calibrate, and compare when cost-cap-usd is unset). Above 12 a run leaves too little of the job's 60-minute timeout for setup and upload.", required: false, type: number, default: 5 }
       deterministic-only: { description: "Run only the cases whose graders are all deterministic (no llm or baseline judge).", required: false, type: boolean, default: false }
       allow-tools:
@@ -38,7 +38,7 @@ on:
         type: string
         default: ""
       judge-model:
-        description: Optional --judge-model override for suite and calibrate runs (empty uses EVAL_JUDGE_MODEL).
+        description: Optional --judge-model override for suite and calibrate runs (empty uses EVAL_JUDGE_MODEL, or another family when that one is tested).
         required: false
         type: string
         default: ""
@@ -76,7 +76,7 @@ jobs:
     if: >-
       vars.CLAUDE_EVALS_DISABLED == 'false' && github.event_name == 'workflow_dispatch' && inputs.mode != 'compare'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -116,7 +116,8 @@ jobs:
       lane: eval-browser-dispatch
       lane-block: pr-run-plugin-evals
       base-sha: ${{ github.sha }}
-      options-json: ${{ format('{{"job-id":"run-eval","event-name":{0},"credit-next-leg":{1},"credit-next-reason":{2},"credit-marker":{3},"target":{4},"case":{5},"cases":{6},"tags":{7},"runs":{8},"max-cost-usd":{9},"deterministic-only":{10},"allow-tools":{11},"allow-real-servers":{12},"debug-errors":{13},"debug-commands":{14},"env-scrub":{15},"model":{16},"effort":{17},"judge-model":{18},"calibrate":{19},"advisory":{20},"ablation":{21},"probes":{22}}}', toJSON(github.event_name), toJSON(needs.check-key-credit.outputs.next-leg), toJSON(needs.check-key-credit.outputs.next-reason), toJSON(needs.check-key-credit.outputs.marker), toJSON(inputs.target), toJSON(inputs.case), toJSON(inputs.cases), toJSON(inputs.tag), toJSON(inputs.runs), toJSON(inputs.max-cost-usd), toJSON(inputs.deterministic-only == true), toJSON(inputs.allow-tools), toJSON(inputs.allow-real-servers == true), toJSON(inputs.debug-errors == true), toJSON(inputs.debug-commands == true), toJSON(inputs.env-scrub == true), toJSON(inputs.model), toJSON(inputs.effort), toJSON(inputs.judge-model), toJSON(inputs.mode == 'calibrate'), toJSON(inputs.advisory == true), toJSON(inputs.ablation), toJSON(inputs.probes == true)) }}
+      options-json: ${{ format('{{"event-name":{0},"target":{1},"case":{2},"cases":{3},"tags":{4},"runs":{5},"max-cost-usd":{6},"deterministic-only":{7},"allow-tools":{8},"allow-real-servers":{9},"debug-errors":{10},"debug-commands":{11},"env-scrub":{12},"model":{13},"effort":{14},"judge-model":{15},"calibrate":{16},"advisory":{17},"ablation":{18},"probes":{19}}}', toJSON(github.event_name), toJSON(inputs.target), toJSON(inputs.case), toJSON(inputs.cases), toJSON(inputs.tag), toJSON(inputs.runs), toJSON(inputs.max-cost-usd), toJSON(inputs.deterministic-only == true), toJSON(inputs.allow-tools), toJSON(inputs.allow-real-servers == true), toJSON(inputs.debug-errors == true), toJSON(inputs.debug-commands == true), toJSON(inputs.env-scrub == true), toJSON(inputs.model), toJSON(inputs.effort), toJSON(inputs.judge-model), toJSON(inputs.mode == 'calibrate'), toJSON(inputs.advisory == true), toJSON(inputs.ablation), toJSON(inputs.probes == true)) }}
+      leg-options-json: ${{ format('{{"credit-next-leg":{0},"credit-next-reason":{1},"credit-marker":{2}}}', toJSON(needs.check-key-credit.outputs.next-leg), toJSON(needs.check-key-credit.outputs.next-reason), toJSON(needs.check-key-credit.outputs.marker)) }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_API_KEY }}
 
@@ -135,7 +136,8 @@ jobs:
       lane: eval-browser-dispatch
       lane-block: pr-run-plugin-evals
       base-sha: ${{ github.sha }}
-      options-json: ${{ format('{{"job-id":"run-eval-subscription","event-name":{0},"prev-reason":{1},"target":{2},"case":{3},"cases":{4},"tags":{5},"runs":{6},"max-cost-usd":{7},"deterministic-only":{8},"allow-tools":{9},"allow-real-servers":{10},"debug-errors":{11},"debug-commands":{12},"env-scrub":{13},"model":{14},"effort":{15},"judge-model":{16},"calibrate":{17},"advisory":{18},"ablation":{19},"probes":{20}}}', toJSON(github.event_name), toJSON(needs.run-eval.outputs.next-reason), toJSON(inputs.target), toJSON(inputs.case), toJSON(inputs.cases), toJSON(inputs.tag), toJSON(inputs.runs), toJSON(inputs.max-cost-usd), toJSON(inputs.deterministic-only == true), toJSON(inputs.allow-tools), toJSON(inputs.allow-real-servers == true), toJSON(inputs.debug-errors == true), toJSON(inputs.debug-commands == true), toJSON(inputs.env-scrub == true), toJSON(inputs.model), toJSON(inputs.effort), toJSON(inputs.judge-model), toJSON(inputs.mode == 'calibrate'), toJSON(inputs.advisory == true), toJSON(inputs.ablation), toJSON(inputs.probes == true)) }}
+      options-json: ${{ format('{{"event-name":{0},"target":{1},"case":{2},"cases":{3},"tags":{4},"runs":{5},"max-cost-usd":{6},"deterministic-only":{7},"allow-tools":{8},"allow-real-servers":{9},"debug-errors":{10},"debug-commands":{11},"env-scrub":{12},"model":{13},"effort":{14},"judge-model":{15},"calibrate":{16},"advisory":{17},"ablation":{18},"probes":{19}}}', toJSON(github.event_name), toJSON(inputs.target), toJSON(inputs.case), toJSON(inputs.cases), toJSON(inputs.tag), toJSON(inputs.runs), toJSON(inputs.max-cost-usd), toJSON(inputs.deterministic-only == true), toJSON(inputs.allow-tools), toJSON(inputs.allow-real-servers == true), toJSON(inputs.debug-errors == true), toJSON(inputs.debug-commands == true), toJSON(inputs.env-scrub == true), toJSON(inputs.model), toJSON(inputs.effort), toJSON(inputs.judge-model), toJSON(inputs.mode == 'calibrate'), toJSON(inputs.advisory == true), toJSON(inputs.ablation), toJSON(inputs.probes == true)) }}
+      leg-options-json: ${{ format('{{"prev-reason":{0}}}', toJSON(needs.run-eval.outputs.next-reason)) }}
     secrets:
       credential: ${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}
 
@@ -146,7 +148,7 @@ jobs:
       && github.event_name == 'workflow_dispatch' && inputs.mode == 'compare'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     concurrency: { group: "eval-compare-prepare-${{ inputs.pr }}", queue: max }
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     cache-mode: none
     permissions:
@@ -168,8 +170,10 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out the default branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
           path: .base
@@ -239,7 +243,7 @@ jobs:
           LIST: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
         run: node .base/.github/capabilities/plugin-eval/check-pr-human-author.ts
       - name: Fetch the pull request's commits as data
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.head-sha }}
           path: .head
@@ -296,12 +300,12 @@ jobs:
       - name: Upload the before patch
         id: before
         if: (steps.arms.outputs.before-sha256 != '') && steps.scan-before.outputs.clean == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with: { name: "eval-compare-${{ github.run_id }}-before", path: "${{ runner.temp }}/arms/before/edit.patch", retention-days: 1, if-no-files-found: error }
       - name: Upload the after patch
         id: after
         if: (steps.arms.outputs.after-sha256 != '') && steps.scan-after.outputs.clean == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with: { name: "eval-compare-${{ github.run_id }}-after", path: "${{ runner.temp }}/arms/after/edit.patch", retention-days: 1, if-no-files-found: error }
       - name: Log the API budget at the end
         if: always()
@@ -309,27 +313,6 @@ jobs:
         timeout-minutes: 1
         uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
         with: { mode: report, tokens: github-token }
-
-  compare-before:
-    name: Compare Before
-    needs: compare-prepare
-    if: >-
-      needs.compare-prepare.result == 'success'
-      && needs.compare-prepare.outputs.cannot-start == '' && github.event_name == 'workflow_dispatch'
-    concurrency: { group: "${{ format('{0}-before', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
-    cache-mode: read
-    permissions:
-      contents: read
-      actions: read
-    uses: $/.github/workflows/_measure-skill-edit-pass.yml
-    with:
-      pass: compare-before
-      base-sha: ${{ needs.compare-prepare.outputs.base-sha }}
-      lane: eval-compare
-      options-json: ${{ format('{{"plugin":{0},"tags":{1},"case":{2},"cases":{3},"allow-subscription":{4},"edit-artifact-id":{5},"edit-sha256":{6},"max-cost-usd":{7},"ablation":"none","probes":{8}}}', toJSON(needs.compare-prepare.outputs.plugin), toJSON(inputs.tag), toJSON(inputs.case), toJSON(inputs.cases), toJSON(needs.compare-prepare.outputs.subscription == 'true'), toJSON(needs.compare-prepare.outputs.before-artifact-id), toJSON(needs.compare-prepare.outputs.before-sha256), toJSON(needs.compare-prepare.outputs['cost-cap-usd']), toJSON(inputs.probes == true)) }}
-    secrets:
-      EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
-      EVALS_CLAUDE_CODE_OAUTH_TOKEN: ${{ needs.compare-prepare.outputs.subscription == 'true' && secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN || '' }}
 
   compare-after:
     name: Compare After
@@ -347,7 +330,28 @@ jobs:
       pass: compare-after
       base-sha: ${{ needs.compare-prepare.outputs.base-sha }}
       lane: eval-compare
-      options-json: ${{ format('{{"plugin":{0},"tags":{1},"case":{2},"cases":{3},"allow-subscription":{4},"edit-artifact-id":{5},"edit-sha256":{6},"max-cost-usd":{7},"ablation":"none","probes":{8}}}', toJSON(needs.compare-prepare.outputs.plugin), toJSON(inputs.tag), toJSON(inputs.case), toJSON(inputs.cases), toJSON(needs.compare-prepare.outputs.subscription == 'true'), toJSON(needs.compare-prepare.outputs.after-artifact-id), toJSON(needs.compare-prepare.outputs.after-sha256), toJSON(needs.compare-prepare.outputs['cost-cap-usd']), toJSON(inputs.probes == true)) }}
+      options-json: ${{ format('{{"plugin":{0},"tags":{1},"case":{2},"cases":{3},"allow-subscription":{4},"edit-artifact-id":{5},"edit-sha256":{6},"max-cost-usd":{7},"ablation":"none","probes":{8},"runs":{9}}}', toJSON(needs.compare-prepare.outputs.plugin), toJSON(inputs.tag), toJSON(inputs.case), toJSON(inputs.cases), toJSON(needs.compare-prepare.outputs.subscription == 'true'), toJSON(needs.compare-prepare.outputs.after-artifact-id), toJSON(needs.compare-prepare.outputs.after-sha256), toJSON(needs.compare-prepare.outputs['cost-cap-usd']), toJSON(inputs.probes == true), toJSON(inputs.runs == 5 && '5' || '3')) }}
+    secrets:
+      EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
+      EVALS_CLAUDE_CODE_OAUTH_TOKEN: ${{ needs.compare-prepare.outputs.subscription == 'true' && secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN || '' }}
+
+  compare-before:
+    name: Compare Before
+    needs: [compare-prepare, compare-after]
+    if: >-
+      needs.compare-prepare.outputs.cannot-start == '' && github.event_name == 'workflow_dispatch'
+      && needs.compare-after.outputs.decides != 'true'
+    concurrency: { group: "${{ format('{0}-before', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
+    cache-mode: read
+    permissions:
+      contents: read
+      actions: read
+    uses: $/.github/workflows/_measure-skill-edit-pass.yml
+    with:
+      pass: compare-before
+      base-sha: ${{ needs.compare-prepare.outputs.base-sha }}
+      lane: eval-compare
+      options-json: ${{ format('{{"plugin":{0},"tags":{1},"case":{2},"cases":{3},"allow-subscription":{4},"edit-artifact-id":{5},"edit-sha256":{6},"max-cost-usd":{7},"ablation":"none","probes":{8},"runs":{9}}}', toJSON(needs.compare-prepare.outputs.plugin), toJSON(inputs.tag), toJSON(inputs.case), toJSON(inputs.cases), toJSON(needs.compare-prepare.outputs.subscription == 'true'), toJSON(needs.compare-prepare.outputs.before-artifact-id), toJSON(needs.compare-prepare.outputs.before-sha256), toJSON(needs.compare-prepare.outputs['cost-cap-usd']), toJSON(inputs.probes == true), toJSON(inputs.runs == 5 && '5' || '3')) }}
     secrets:
       EVALS_CLAUDE_API_KEY: ${{ secrets.EVALS_CLAUDE_API_KEY }}
       EVALS_CLAUDE_CODE_OAUTH_TOKEN: ${{ needs.compare-prepare.outputs.subscription == 'true' && secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN || '' }}
@@ -361,7 +365,7 @@ jobs:
       || needs.compare-prepare.outputs.cannot-start == 'compare-tool-not-granted'
       || needs.compare-prepare.outputs.cannot-start == 'compare-selection-not-granted'
       || needs.compare-prepare.outputs.cannot-start == 'compare-key-stopped')
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 2
     cache-mode: none
     permissions: {}
@@ -375,9 +379,12 @@ jobs:
 
   compare-verdict:
     name: Compare Verdict
-    needs: [compare-prepare, compare-before, compare-after]
+    needs: [compare-prepare, compare-after, compare-before]
+    if: >-
+      ${{ !cancelled() && needs.compare-after.result == 'success'
+      && (needs.compare-before.result == 'success' || needs.compare-after.outputs.decides == 'true') }}
     concurrency: { group: "${{ format('{0}-verdict', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -387,7 +394,7 @@ jobs:
       verdict: ${{ steps.verdict.outputs.verdict }}
     steps:
       - name: Check out the default branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.compare-prepare.outputs.base-sha }}
           path: .base
@@ -400,14 +407,16 @@ jobs:
         env:
           BEFORE_ID: ${{ needs.compare-before.outputs.artifact-id }}
           AFTER_ID: ${{ needs.compare-after.outputs.artifact-id }}
+          AFTER_ONLY: ${{ needs.compare-after.outputs.decides == 'true' }}
         run: node .base/.github/capabilities/plugin-eval/check-compare-arm-artifacts.ts
       - name: Download the before arm
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.compare-after.outputs.decides != 'true'
+        uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.compare-before.outputs.artifact-id }}
           path: ${{ runner.temp }}/before
       - name: Download the after arm
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.compare-after.outputs.artifact-id }}
           path: ${{ runner.temp }}/after
@@ -418,6 +427,7 @@ jobs:
           AFTER: ${{ runner.temp }}/after
           BEFORE_MANIFEST: ${{ needs.compare-before.outputs.manifest-sha256 }}
           AFTER_MANIFEST: ${{ needs.compare-after.outputs.manifest-sha256 }}
+          AFTER_ONLY: ${{ needs.compare-after.outputs.decides == 'true' }}
           BASE: ${{ needs.compare-prepare.outputs.merge-base }}
           HEAD_SHA: ${{ inputs.head-sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -428,9 +438,9 @@ jobs:
   compare-record:
     name: Compare Record
     needs: [compare-prepare, compare-verdict]
-    if: ${{ needs.compare-verdict.outputs.verdict == 'PASS' && inputs.probes != true }}
+    if: ${{ !cancelled() && needs.compare-verdict.result == 'success' && needs.compare-verdict.outputs.verdict == 'PASS' && inputs.probes != true }}
     concurrency: { group: "${{ format('{0}-record', needs.compare-prepare.outputs.concurrency-group || github.run_id) }}", cancel-in-progress: true }
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     cache-mode: none
     permissions:
@@ -439,8 +449,10 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out the default branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.compare-prepare.outputs.base-sha }}
           path: .base

@@ -9,6 +9,14 @@ export interface PartitionFlags {
   readonly needsRaw: string;
 }
 
+export function partitionNeedsPlaywright(needsRaw: string): boolean {
+  return (
+    needsRaw.includes("animation") ||
+    needsRaw.includes("browser") ||
+    needsRaw.includes("mediarender")
+  );
+}
+
 export function computePartitionFlags(partitionNeedsJson: string, partitionKey: string): PartitionFlags {
   let parsed: unknown;
   try {
@@ -23,10 +31,7 @@ export function computePartitionFlags(partitionNeedsJson: string, partitionKey: 
   const needsRaw = typeof entry === "string" ? entry : Array.isArray(entry) ? entry.join(",") : "";
   return {
     needsFfmpeg: needsRaw.includes("demovideo") || needsRaw.includes("mediarender"),
-    needsPlaywright:
-      needsRaw.includes("animation") ||
-      needsRaw.includes("browser") ||
-      needsRaw.includes("mediarender"),
+    needsPlaywright: partitionNeedsPlaywright(needsRaw),
     needsLefthook: needsRaw.includes("lefthook"),
     needsRaw,
   };

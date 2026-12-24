@@ -8,6 +8,8 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/harness-ops/skills/observability/otel/handoff.sh
 source "$SCRIPT_DIR/../otel/handoff.sh"
+# shellcheck source=plugins/harness-ops/skills/observability/otel/otel-sql.sh
+source "$SCRIPT_DIR/../otel/otel-sql.sh"
 
 err() { printf 'ERROR: %s\n' "$*" >&2; }
 
@@ -87,19 +89,7 @@ if [[ -n "$repo_dir" ]]; then
   fi
 fi
 
-repo_root() {
-  local root=""
-  if [[ -n "$repo_dir" ]]; then
-    root="$(git -C "$repo_dir" rev-parse --show-toplevel 2>/dev/null | tr -d '\r' || true)"
-    if [[ -z "$root" ]]; then
-      root="$(cd "$repo_dir" 2>/dev/null && pwd -P)"
-    fi
-    printf '%s\n' "${root:-$repo_dir}"
-  else
-    root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r' || true)"
-    printf '%s\n' "${root:-$PWD}"
-  fi
-}
+json_bool() { if (($1)); then printf true; else printf false; fi; }
 
 prune_task_state() {
   if ! is_windows; then
@@ -137,7 +127,7 @@ prune_task_state() {
   fi
 }
 
-RESOLVED_ROOT="$(repo_root)"
+RESOLVED_ROOT="$(otel_repo_root "$repo_dir")"
 STORE="${CC_OTEL_STORE:-$RESOLVED_ROOT/.claude/observability/otel}"
 is_windows && STORE="${STORE//\\//}"
 
@@ -209,10 +199,10 @@ fi
 REPO_ID="$(obs_repo_identity "${repo_dir:-$RESOLVED_ROOT}")"
 
 if ((unattended == 0)); then
-  logs_bool=$([[ "${hot_present["cc-logs.json"]}" -eq 1 ]] && printf 'true' || printf 'false')
-  metrics_bool=$([[ "${hot_present["cc-metrics.json"]}" -eq 1 ]] && printf 'true' || printf 'false')
-  traces_bool=$([[ "${hot_present["cc-traces.json"]}" -eq 1 ]] && printf 'true' || printf 'false')
-  cold_bool=$([[ "$cold_files" -gt 0 ]] && printf 'true' || printf 'false')
+  logs_bool="$(json_bool "${hot_present["cc-logs.json"]}")"
+  metrics_bool="$(json_bool "${hot_present["cc-metrics.json"]}")"
+  traces_bool="$(json_bool "${hot_present["cc-traces.json"]}")"
+  cold_bool="$(json_bool "$cold_files")"
   if [[ -n "$stamp_epoch" ]]; then
     last_prune_json="$(printf '{"stamp":"%s","age":"%s","age_seconds":%s}' \
       "$(obs_json_escape "$stamp")" "$(obs_json_escape "$age_txt")" "$age")"
@@ -247,8 +237,8 @@ for name in cc-logs.json cc-metrics.json cc-traces.json; do
 done
 
 if is_windows; then
-  if [[ "$task_state" != "provisioned" ]]; then
-    cand="$(printf '{"id":"otel-prune-task:%s","dimension":"otel-prune-task","summary":"Windows OTEL prune scheduled task state is %s","locations":[{"path":"."}],"evidence":"prune-task:%s (expected provisioned on Windows)","rung":3,"confidence":"%s","metrics":{"prune_task":"%s","hot_total_bytes":%s},"size_hint":"S","human_gated":true}' \
+  if [[ "$task_state" != "provisioned" && "$task_state" != "missing" ]]; then
+    cand="$(printf '{"id":"otel-prune-task:%s","dimension":"otel-prune-task","summary":"Windows OTEL prune scheduled task state is %s","locations":[{"path":"."}],"evidence":"prune-task:%s (expected provisioned, or no task)","rung":3,"confidence":"%s","metrics":{"prune_task":"%s","hot_total_bytes":%s},"size_hint":"S","human_gated":true}' \
       "$(obs_json_escape "${task_state// /-}")" \
       "$(obs_json_escape "$task_state")" \
       "$(obs_json_escape "$task_state")" \

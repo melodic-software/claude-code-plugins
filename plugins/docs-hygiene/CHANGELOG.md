@@ -1,5 +1,85 @@
 # Changelog: docs-hygiene plugin
 
+## [6.0.4] - 2026-12-24
+
+### Changed
+
+- The noise audit names the prohibition that opens the sentence and skips the frontmatter of files with Windows line endings. The encapsulation audit reports files with a colon or backslash in their name correctly and runs several times faster.
+
+- A command substitution in the `detect.sh` of `audit-progressive-disclosure` ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- The detector-findings page names the skill review rules as the home of the stamped-record rule.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+
+### Removed
+
+- The `write-for-humans` length rule that applied only on Opus 5 is gone.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The detector-findings reference describes how `/code-metrics:audit-suppressions` now reads a suppression: the Gitleaks marker counts inside a string, a wildcard names no rule id, and a reason can stand after `:` or on the line above.
+
+## [6.0.3] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [6.0.2] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
+## [6.0.1] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- Remove dead and duplicated code from the audit scripts, and start fewer processes per file in the progressive-disclosure scan. Output is unchanged.
+
+- The shared detector-findings reference says ADR files are exempt from the trigger-less stamp rule because their changes go through `/architecture:adr`, and no longer lists an ADR as a history file for the migration-phrasing rule.
+
+### Removed
+
+- `reference/ecosystem-resolution.md` and `reference/plugin-reconfiguration.md`: no skill reads them since the lint gate and the plugin options left.
+
+### Fixed
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value. Its text now says what an invalid `verification_skills` entry resolves to, and when no PASS line is printed.
+- `reference/config.md` names which skills read `exclude_paths` through a script that warns, and which read it in skill text.
+
+## [6.0.0] - 2026-12-23
+
+### Changed
+
+- `/docs-hygiene:setup apply` writes `verification=<level>` only.
+- `/docs-hygiene:audit-noise` and `/docs-hygiene:audit-derivability` send leftover wordiness to `/writing:be-concise` for text people read and to `/docs-hygiene:write-for-agents` for text agents load.
+
+### Removed
+
+- `/docs-hygiene:compress`: the default compression action and the `audit` action, with their options, scripts, lint gate and caveman pairing. In the largest recorded run, 87 of 92 compressor runs were reverted and one change of 8 bytes shipped. Only `compare <ORIG_DIR> <NEW_DIR> [REASONS]` remains. To shorten a file, use `/writing:be-concise` (text people read) or `/docs-hygiene:write-for-agents` (text agents load).
+- The `compress_articles` and `compress_revert_below_pct` settings, as install options and as keys of `docs/conventions/docs-hygiene.yaml`. A key left in the file does nothing, and `/docs-hygiene:setup check` warns about it.
+- The `claude` and `jq` prerequisites, which only the retired actions used.
+
+## [5.2.9] - 2026-12-23
+
+### Fixed
+
+- `/docs-hygiene:extract-ssot`: when some sites cannot read the shared source, the checklist names the `normalize-wording` remedy and says to continue with it. It named a remedy that nothing else in the plugin defines, under an instruction to stop.
+- `/docs-hygiene:extract-ssot` and `/docs-hygiene:rename-references`: before offering to file a new pattern as a marketplace issue, they say that the repository is public, leave out paths, names and quoted text, and show the issue text.
+
 ## [5.2.8] - 2026-12-23
 
 ### Changed
@@ -156,7 +236,7 @@
 
 ### Changed
 
-- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets ([verification level](../../docs/contracts/verification-level/README.md)).
+- **A refused or denied `read-verification.sh` call resolves `standard`, not `light`.** When the session cannot run the reader it cannot tell whether the team set a level, so it keeps the same floor an invalid or unparsable level gets (verification level: `docs/contracts/verification-level/README.md`).
 
 ## [5.0.31] - 2026-12-14
 

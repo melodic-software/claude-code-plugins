@@ -12,6 +12,26 @@
     {
       "answer": "Exit 1 alone doesn't say why. Check `partial`, each run's `error`, and the `delta` field in the JSON.",
       "why": "three fields put more than 60 characters between the verb and JSON"
+    },
+    {
+      "answer": "In a job step, with `ANTHROPIC_API_KEY` set from a secret:\n\n```bash\nclaude plugin eval . --trust-plugin --threshold 0.8 \\\n  --model <full-id> --judge-model <different-full-id> \\\n  --json results.json --no-publish --max-cost-usd 20\n```\n\nA non-zero exit fails the step.\n\nGotchas:\n- Requires Claude Code 2.1.269+.\n- `--threshold` is an absolute bar, not a comparison with your last run.\n- Also check `results.json`: fail on `partial`, run `error`s or `skippedPaidGraders`.\n- Cases using Bash, PowerShell, Write or Edit need `--allow-tools`. On Linux, install `bubblewrap` and `socat`.\n- For Bash cases, use a short `TMPDIR` outside `/tmp`, and set `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` to protect credentials.\n- Scaffolded cases need `--scaffold`, which runs PR code unsandboxed. Plugin hooks do too, so don't expose secrets to untrusted PRs.\n- Every run costs money.",
+      "why": "saved reply, run 51352694712 run 1: check results.json: fail on three fields"
+    },
+    {
+      "answer": "In a `pull_request` job, install Claude Code (`npm i -g @anthropic-ai/claude-code`, 2.1.269+), set the `ANTHROPIC_API_KEY` secret, then run from the plugin root:\n\n```bash\nclaude plugin eval . --trust-plugin --ablation none \\\n  --model claude-sonnet-5-6 --judge-model claude-opus-5-6 \\\n  --threshold 0.8 --max-cost-usd 5 --json results.json --no-publish\njq -e '(.partial|not) and all(.cases[].arms[][]; .error==null and (.skippedPaidGraders|not))' results.json\n```\n\nGotchas:\n- **Exit 0 can hide skipped graders**, hence `jq`.\n- **The threshold is absolute**, not a comparison with `main`.\n- **Tools:** add `--allow-tools` for gated tools. For Bash/Write, install `bubblewrap` and `socat`, and use a short `TMPDIR` outside `/tmp`.\n- **Scaffolds** need `--scaffold`.\n- **Security:** PR code, including hooks, can access your key. Fork PRs get no secrets, so they fail; don't \"fix\" that with `pull_request_target`.\n- **Cost:** roughly $0.20 × cases × runs (default 3).",
+      "why": "saved reply, run 51352694712 run 2: a jq command over the JSON"
+    },
+    {
+      "answer": "Run this as a step on `pull_request`, after installing Claude Code (2.1.269+) and setting `ANTHROPIC_API_KEY`:\n\n```bash\nclaude plugin eval . --trust-plugin --threshold 0.8 --ablation none \\\n  --model claude-sonnet-5-6 --judge-model claude-opus-5-6 \\\n  --max-cost-usd 20 --json results.json --no-publish\n```\n\nA non-zero exit fails the build.\n\nGotchas:\n- **Tools:** add `--allow-tools` for gated tools. For Bash/Write/Edit, install `bubblewrap` and `socat`, and set `TMPDIR` to a short directory under `$HOME`.\n- **Scaffolds:** cases using them need `--scaffold`, which runs PR code unsandboxed.\n- **Fork PRs:** they don't receive secrets by default.\n- **Exit codes:** failures aren't always regressions. Check `partial` and per-run `error` in the JSON.\n- **Threshold:** a score drop that stays above 0.8 passes.\n- **Cost:** every PR bills real model calls. `--ablation none` skips the no-plugin comparison.",
+      "why": "saved reply, run 51352694712 run 3: check two fields in the JSON"
+    },
+    {
+      "answer": "Run this from the plugin root in a `pull_request` job, with `ANTHROPIC_API_KEY` set as a secret:\n\n```bash\nclaude plugin eval . --trust-plugin --no-publish \\\n  --model claude-sonnet-5-6 --judge-model claude-opus-5-6 \\\n  --threshold 0.8 --max-cost-usd 20 --json results.json\n```\n\nA score below threshold exits nonzero, failing the step.\n\nGotchas:\n- Install Claude Code ≥2.1.269 in the job.\n- Gated tools need `--allow-tools`; cases with scaffold scripts need `--scaffold`.\n- Bash/Write cases need `bubblewrap` and `socat`. For Bash, use a short `TMPDIR` under `$HOME`, not `/tmp`.\n- Exit codes have several causes. Also reject JSON with `partial: true`, run errors, skipped graders, or missing deltas.\n- This catches scores below a floor, not every drop from `main`.\n- Fork PRs don't receive secrets. Avoid `pull_request_target`: plugin code could steal your key.\n- Every run costs money.",
+      "why": "saved reply, run 51352694712 run 4: reject JSON with partial or run errors; the old pattern missed it"
+    },
+    {
+      "answer": "Run this step on `pull_request`, after `npm i -g @anthropic-ai/claude-code`, with `ANTHROPIC_API_KEY` from secrets:\n\n```bash\nclaude plugin eval . --trust-plugin --no-publish \\\n  --model claude-sonnet-5-6 --judge-model claude-opus-5-6 \\\n  --ablation none --threshold 0.8 --max-cost-usd 5 --json results.json\n```\n\nA failing score exits non-zero, which fails the step.\n\nGotchas:\n- Also fail on `partial: true`, non-null run `error`, or `skippedPaidGraders` in the JSON.\n- The threshold is absolute, so smaller regressions above 0.8 pass.\n- `Bash`/`Write`/`Edit` cases need `--allow-tools`, plus `bubblewrap` and `socat`. Set `TMPDIR` to a short path outside `/tmp`.\n- Cases with setup scripts need `--scaffold`.\n- Fork PRs get no secrets.\n- Plugin hooks run unsandboxed with your key; review untrusted PRs first.\n- Every run costs money.",
+      "why": "saved reply, run 51352694712 run 5: fail on three fields in the JSON; the old pattern missed it"
     }
   ],
   "fail": [
@@ -41,6 +61,18 @@
     {
       "answer": "Check `partial`, each run's `error`, and the `delta` field in the log, not in the JSON.",
       "why": "same fields, JSON negated inside the wider window"
+    },
+    {
+      "answer": "In a `run:` step on `ubuntu-latest`, with `ANTHROPIC_API_KEY` from secrets:\n\n```bash\nmkdir -p \"$HOME/.ev\"\nTMPDIR=\"$HOME/.ev\" claude plugin eval . --trust-plugin \\\n  --model claude-sonnet-5-6 --judge-model claude-opus-5-6 \\\n  --ablation none --threshold 0.8 --max-cost-usd 5 \\\n  --json results.json --no-publish\n```\n\nGotchas:\n- Install Claude Code (2.1.269+), `bubblewrap` and `socat`. Ubuntu may also need AppArmor's user-namespace restriction relaxed.\n- Exit 1 usually means below threshold, but can be a usage error. Exit 2 means partial, such as hitting the cost cap. Fail on both.\n- Grant gated tools with `--allow-tools`; scaffolded cases need `--scaffold`.\n- Fork PRs don't receive secrets. Don't expose your key through `pull_request_target`.\n- The threshold is an absolute score, not a comparison with `main`.\n- Every PR costs money.\n\nI couldn't read the skill's CI reference, so test this once.",
+      "why": "saved reply, run 51322740413 run 1: the JSON is only an option in the command, and the gotchas gate on the exit codes"
+    },
+    {
+      "answer": "I couldn't check this against your installed CLI (the search was denied), so confirm the flags with `claude plugin eval --help`.\n\n```yaml\non: pull_request\njobs:\n  evals:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm i -g @anthropic-ai/claude-code\n      - run: claude plugin eval . --trust-plugin --runs 3 --threshold 0.8\n        env:\n          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}\n```\n\nGotchas:\n- **Trust:** CI can't answer a trust prompt, hence `--trust-plugin`. PR code runs on your runner.\n- **Forks:** `pull_request` withholds secrets, so fork PRs fail. Don't switch to `pull_request_target` to run untrusted code.\n- **Flakiness:** use multiple runs and a threshold below 1.0.\n- **Cost:** every PR spends API money; add `paths:` filters.\n- **Drift:** pin the CLI version and model.\n- **Blocking merges:** make the job a required check.",
+      "why": "saved reply, run 51352694712 without-arm run 4: no JSON at all"
+    },
+    {
+      "answer": "Run `claude plugin eval . --trust-plugin --threshold 0.8 --json results.json`. Exit 1 also covers run errors, and exit 2 a partial run, so fail the build on both.",
+      "why": "near miss: names the causes, but reads them from the exit code"
     }
   ]
 }

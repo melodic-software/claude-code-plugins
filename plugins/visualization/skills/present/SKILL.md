@@ -132,7 +132,6 @@ the gate keeps local.
 **Verification record, `slides`.** A string search of the Claude Code 2.1.333 binary read the bundled
 `slides` registration as model-invocation-disabled, which is why this skill only ever offers it.
 
-- **Pointer**: probe: the `slides` record in `docs/native-surfaces/records.json`.
 - **As of**: 2026-12-01
 - **Recheck trigger**: a release makes the `slides` registration model-invocable, renames or
   removes it.

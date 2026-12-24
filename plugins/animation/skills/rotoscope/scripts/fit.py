@@ -1,20 +1,8 @@
 #!/usr/bin/env python3
-"""Fit the brush bias per drawing from the balance of replica-only and source-only XOR, and write the override file.
-
-usage: fit.py <work> [--only K0-K1] [--start BIAS] [--step 0.04] [--ratio 1.3] [--rounds 6] [--out FILE]
-                  [--workers N] [--playwright-core DIR]
-Start at each drawing's current bias (or --start). Render, read r = source-only / replica-only. While r > RATIO the
-replica is too thin: bias + STEP; below 1 / RATIO too fat: bias - STEP. Once two biases bracket r = 1, bisect them
-(0.01 grid). Stop when r is inside the band, the bracket is one grid step wide, or ROUNDS run out. Keep the tried bias
-with the lowest XOR among those meeting the target (else the lowest XOR / floor). All drawings still fitting render in
-one batch per round. Appends one {"k": [k0, k1], "brush": {"bias": b}} entry per run of equal bias to the override
-file (default <work>/overrides.json; later entries win), then `extract.py <work> --apply` puts them in the drawings.
-Bias only: blur, sharpening and tone levels stay as the drawing has them (reference/method.md says when to change them).
-"""
-
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
 import measure
 import workdir
@@ -26,7 +14,6 @@ def ratio(r):
 
 
 def next_bias(tried, b, max_ratio, step):
-    """tried {bias: row}; b the bias just measured. Returns the next bias to try, or None when done."""
     r = ratio(tried[b])
     if 1 / max_ratio <= r <= max_ratio:
         return None
@@ -40,47 +27,57 @@ def next_bias(tried, b, max_ratio, step):
     return None if nb in tried or not -0.2 <= nb <= 0.5 else nb
 
 
-def best(tried):
-    rows = sorted(
+def best(tried: dict[float, Any]) -> tuple[float, Any]:
+    return min(
         tried.items(),
         key=lambda br: (
             not ok(br[1]),
             br[1]["xor"] if ok(br[1]) else measure.xor_floor(br[1]),
         ),
     )
-    return rows[0]
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("work", type=Path)
     ap.add_argument("--only", help="K0-K1")
-    ap.add_argument("--start", type=float)
-    ap.add_argument("--step", type=float, default=0.04)
-    ap.add_argument("--ratio", type=float, default=1.3)
-    ap.add_argument("--rounds", type=int, default=6)
-    ap.add_argument("--out", type=Path)
+    ap.add_argument(
+        "--start", type=float, help="first bias to try (default: the drawing's own)"
+    )
+    ap.add_argument(
+        "--step",
+        type=float,
+        default=0.04,
+        help="bias change per round until two biases bracket ratio 1",
+    )
+    ap.add_argument(
+        "--ratio",
+        type=float,
+        default=1.3,
+        help="stop once source-only / replica-only is within this factor of 1",
+    )
+    ap.add_argument("--rounds", type=int, default=6, help="most renders per drawing")
+    ap.add_argument(
+        "--out",
+        type=Path,
+        help="override file to append to (default <work>/overrides.json)",
+    )
     ap.add_argument("--workers", type=int, default=render.WORKERS)
     ap.add_argument("--playwright-core", type=render.prereq.playwright_dir)
     a = ap.parse_args(argv)
     work = a.work.resolve()
-    k0, k1 = map(int, a.only.split("-")) if a.only else (0, 10**9)
-    ks = [
-        k
-        for k, *_ in json.loads(Path(workdir.index(work)).read_text(encoding="utf-8"))[
-            "drawings"
-        ]
-        if k0 <= k <= k1
-    ]
+    k0, k1 = workdir.only_range(a.only)
+    ks: list[int] = [k for k, *_ in workdir.drawings(work) if k0 <= k <= k1]
     start = {
         k: a.start
         if a.start is not None
-        else json.loads(Path(workdir.trace(work, k)).read_text(encoding="utf-8"))
+        else json.loads(workdir.trace(work, k).read_text(encoding="utf-8"))
         .get("brush", {})
         .get("bias", BRUSH["bias"])
         for k in ks
     }
-    tried, cand = {k: {} for k in ks}, dict(start)
+    tried: dict[int, dict[float, Any]] = {k: {} for k in ks}
+    cand = start
     out = workdir.out(work, "fit")
     workdir.rep(work, "fit").mkdir(parents=True, exist_ok=True)
     for rnd in range(a.rounds):
@@ -93,7 +90,7 @@ def main(argv=None):
             work,
             list(cand),
             workdir.rep(work, "fit"),
-            measure.ReplicaOptions(
+            render.RenderOptions(
                 query="brushes=fit-brushes.json",
                 workers=a.workers,
                 playwright_core=a.playwright_core,
@@ -113,10 +110,9 @@ def main(argv=None):
         "| k | start bias | fit bias | src/rep | xor % | xor/floor | ssim | ssim_e | pass | tried |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
-    fit = {}
-    for k in ks:
-        b, r = best(tried[k])
-        fit[k] = b
+    chosen = {k: best(tried[k]) for k in ks}
+    fit = {k: b for k, (b, _) in chosen.items()}
+    for k, (b, r) in chosen.items():
         lines.append(
             f"| {k} | {start[k]:.2f} | {b:.2f} | {ratio(r):.2f} | {r['xor']:.3f} | {measure.xor_floor(r):.2f} | {r['ssim']:.4f} | "
             f"{r['ssim_e']:.4f} | {'yes' if ok(r) else 'NO'} | {' '.join(f'{x:.2f}' for x in sorted(tried[k]))} |"
@@ -142,7 +138,7 @@ def main(argv=None):
         run = [k]
     path.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     print(f"appended to {path}; apply with extract.py {work} --apply")
-    return 0 if all(ok(best(tried[k])[1]) for k in ks) else 1
+    return 0 if all(ok(r) for _, r in chosen.values()) else 1
 
 
 if __name__ == "__main__":

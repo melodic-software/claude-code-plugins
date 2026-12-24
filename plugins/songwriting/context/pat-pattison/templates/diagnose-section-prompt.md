@@ -1,15 +1,15 @@
 # Diagnose Section Prompt
 
 Use this prompt when the user wants a Pat Pattison-style diagnosis of a
-verse, chorus, bridge, or refrain. Runs the Five Compositional Elements
-checklist plus the stable/unstable meta-question. Returns one focused
+verse, chorus, or bridge, or of a verse's refrain. Runs the Five Compositional
+Elements checklist plus the stable/unstable meta-question. Returns one focused
 finding, not a list.
 
 ```text
 Diagnose this song section using Pat Pattison's framework.
 
 Section type:
-<verse | chorus | bridge | refrain | transitional bridge>
+<verse | chorus | bridge | transitional bridge | a verse's refrain>
 
 Section lyric:
 <paste section>

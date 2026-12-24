@@ -20,6 +20,8 @@ inputs:
 runs:
   using: composite
   steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Fetch base
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Set up Node
@@ -32,26 +34,26 @@ runs:
     run: node .github/capabilities/pr-checks/resolve-partition-flags.ts
   - name: Restore the npm cache
     id: npm_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/harness-ops/skills/inventory/scripts/js/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'scripts/ci-deps/package-lock.json', 'plugins/testing/skills/check-visual-parity/scripts/package-lock.json') }}
       restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Set up Python
-    uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
   - name: Restore the pip cache
     id: pip_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
       restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
-  - name: Install and verify ShellCheck toolchain
+  - name: Install pinned ShellCheck
     uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
     with:
-      options-json: '{"files":"scripts/aggregate-hygiene-results.sh","rcfile":".shellcheckrc"}'
+      install-only: 'true'
   - name: Restore the pinned tool downloads
     id: tools_cache
     uses: $/.github/actions/setup-ci-tools-cache
@@ -74,10 +76,12 @@ runs:
   - name: Restore the Playwright browser
     id: playwright_cache
     if: steps.partition_flags.outputs.needs_playwright == 'true'
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/ms-playwright
       key: ${{ env.BROWSER_CACHE_KEY }}-${{ runner.arch }}
+  - name: Install Claude Code
+    uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
   - name: Install locked plugin test toolchains
     id: toolchains
     env:
@@ -86,25 +90,25 @@ runs:
     run: node .github/capabilities/pr-checks/install-partition-toolchains.ts bash
   - name: Save the pinned ffmpeg download
     if: github.ref == 'refs/heads/main' && steps.partition_flags.outputs.needs_ffmpeg == 'true' && steps.ffmpeg_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/ci-tools-ffmpeg
       key: ${{ steps.ffmpeg_cache.outputs.cache-primary-key }}
   - name: Save the npm cache
     if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.npm
       key: ${{ steps.npm_cache.outputs.cache-primary-key }}
   - name: Save the pip cache
     if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/pip
       key: ${{ steps.pip_cache.outputs.cache-primary-key }}
   - name: Save the Playwright browser
     if: github.ref == 'refs/heads/main' && steps.playwright_cache.outputs.cache-hit != 'true' && steps.toolchains.outputs.browser_downloaded == 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/ms-playwright
       key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
@@ -124,7 +128,7 @@ runs:
     run: bash .github/scripts/lib/install-pinned-goimports.sh "$RUNNER_TEMP/gobin" "$HOME/.cache/ci-tools"
   - name: Save the pinned tool downloads
     if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/ci-tools
       key: ${{ steps.tools_cache.outputs.cache-primary-key }}
@@ -134,11 +138,11 @@ runs:
       SPEECH_REQUIRE_DEPS: '1'
       DEMO_VIDEO_REQUIRE_DEPS: '1'
       MEDIA_RENDER_REQUIRE_DEPS: '1'
-      INVENTORY_REQUIRE_ACORN: '1'
       CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
       PLUGIN_TEST_REQUIRE_NODE: '1'
       VISUAL_COMPARE_REQUIRE: '1'
       VISUAL_COMPARE_DEPS_DIR: .work
+      UI_DEFECTS_REQUIRE: '1'
       GUARDRAILS_REQUIRE_LEFTHOOK: '1'
       LEFTHOOK_REMOTE_REQUIRE_TOOLS: '1'
       RDT_TEST_SUDO: '1'

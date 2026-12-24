@@ -5,6 +5,58 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.4] - 2026-12-24
+
+### Changed
+
+- The standards audit finds the convention home without a temporary folder.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The auditor agent links the docs reading rules at their new place.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [1.1.3] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [1.1.2] - 2026-12-23
+
+### Changed
+
+- The packet seal starts fewer helper processes. Its output and exit codes are unchanged.
+
+## [1.1.1] - 2026-12-23
+
+### Changed
+
+- The retired-convention check starts far fewer processes while it reads its manifest. Its output is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+## [1.1.0] - 2026-12-23
+
+### Changed
+
+- `/plugin-quality:audit` keeps one review pass over its findings. Step 5 no longer runs `review:fanout` or `review:quality-gate`, the second check against official docs (the auditor already checks each claim in step 2), or the read of the current model's guidance. The evidence and category checks, `skill-quality:check` for a skill, and the fresh-context attempt to refute each finding stay, and the `verification` level still governs that attempt.
+- Step 5 researches only the findings the auditor left as open questions. One call per finding stays the default, and one batched pass is still allowed for two or more. A finding whose checked `tier-0` or `tier-1` record from the auditor supports both its claim and its suggested change is not researched again, and that record can make the change `agent-ready`.
+- Whether a suggested change needs to exist, and whether a smaller one covers it, is now answered in the step 4 contract at every effort level, not only at `high` and above.
+
+### Removed
+
+- The audit no longer looks for a compaction marker in `~/.claude/context-guard/`, the directory the `context-usage` plugin used before its rename. The `context-usage` changelog says how to move that directory by hand.
+
 ## [1.0.36] - 2026-12-23
 
 ### Removed

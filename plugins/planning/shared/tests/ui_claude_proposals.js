@@ -23,7 +23,7 @@ async function main() {
     const A = await s.start("proposals");
     s.apply(A.dir, [{ op: "set-title", title: "Offsite" }, { op: "open-round", questions: [q("Q1", "Where should we go?"), { ...q("Q2", "Which week suits?"), recommendation: HELD, alternatives: [{ key: "a", text: "The first week" }, { key: "b", text: "The last week" }] },
       { ...q("Q3", "Which venue should we book?"), recommendation: "The lake house.", basis: BASIS,
-        alternatives: [{ key: "a", text: "The city hotel." }, { key: "b", text: "The mountain lodge." }] }] }]);
+        alternatives: [{ key: "a", text: "The city hotel.", tradeoff: "Closer to the station, costs more." }, { key: "b", text: "The mountain lodge." }] }] }]);
     const owner = await rec.open(A.ownerUrl);
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
 
@@ -105,6 +105,10 @@ async function main() {
     const shown = await recBasis();
     ok("  and its basis reads as written, through the markdown renderer", shown?.body === BASIS, JSON.stringify(shown));
     ok("  with no doubled Basis: label", !!shown && !/Basis:\s*Checked against:/.test(shown.card) && shown.card.split("Basis:").length === 2, shown?.card);
+    ok("an alternative's card shows its trade-off, and one without a trade-off shows no line for it", await held.evaluate(() => {
+      const line = t => [...document.querySelectorAll(".vf-alist .vf-card.vf-bot")].find(c => c.textContent.includes(t))?.querySelector(".vf-tradeoff");
+      return line("The city hotel.")?.textContent === "Closer to the station, costs more." && line("The city hotel.").getClientRects().length > 0 && line("The mountain lodge.")?.hidden;
+    }));
 
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);
     const errs = rec.errors.filter(m => !/Failed to load resource/.test(m));

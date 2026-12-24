@@ -43,14 +43,16 @@ Orchestrator consults this list after check execution and before any action.
   - `disk-space` no longer `WARN`/`CRIT`, so no action (idempotent re-run safety).
 - **Default state:** **DISABLED** until the user runs `/machine-health:setup apply approve=clear-temp-files` (see [`../shared/approvals.md`](../shared/approvals.md)). First run dry-modes it regardless.
 - **Output contract:**
-  - `before`: `{ "temp_usage_bytes": <int>, "count": <int> }` for each target path.
+  - `before`: `{ "bytes": <int>, "count": <int> }` for each target path.
   - `after`: same structure, recomputed post-delete.
   - `bytes_freed`: total freed (int, sum across paths).
-  - Files held open by other processes silently skipped; count of skipped files goes in `detail.skipped_locked`.
+  - Files held open by other processes silently skipped; count of skipped files goes in `after.skipped_locked`.
+  - Reparse points (junctions, symlinks) skipped; the count goes in `after.skipped_reparse`.
 - **Explicitly not deleted:**
   - Anything under `%USERPROFILE%\Documents`, `%USERPROFILE%\Desktop`, or OneDrive-synced folders.
   - Anything not matching the age filter.
   - Directories themselves. Only files are removed; empty directories remain.
+  - Reparse points and anything behind them. The walk tests each entry before it descends, because a filter after a recursive listing would already have files from outside the temp path.
 
 ---
 
@@ -60,7 +62,7 @@ These remediations are proposed periodically in online discussions but are **not
 
 - **Windows Update cache clear** (`net stop wuauserv; Remove-Item C:\Windows\SoftwareDistribution\Download\* -Recurse; net start wuauserv`). Risks: corrupts in-flight downloads, breaks signature validation, requires a service restart chain. If enabled in the future, it must skip when BITS has pending transfers (`Get-BitsTransfer -AllUsers | Where-Object JobState -in 'Transferring','Transferred'`).
 - **Driver reinstall / rollback.** Wrong driver version can blue-screen the machine.
-- **Defender signature force-update.** `Update-MpSignatures` is usually safe, but a failed update can leave Defender in an odd state; surface age as CRIT instead.
+- **Defender signature force-update.** `Update-MpSignature` is usually safe, but a failed update can leave Defender in an odd state; surface age as CRIT instead.
 - **Registry cleanup of any kind.** No exceptions.
 - **Network stack reset.** `netsh winsock reset`, `ipconfig /flushdns`, and route table changes are all out.
 - **Service configuration changes.** Start type, account, and dependencies are read-only.

@@ -1,19 +1,17 @@
-"""`cost_decision`: only an owner `**Decision recorded.**` comment on the
-pull request, or on its linked issue naming it as `#<number>`, linked from
-the body, clears a cost hold, for the head it decided and a later head whose
-every change since is a base merge (owner decisions Q17 c and Q18 d on
-#9436)."""
+# test-scope: plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
 
 from __future__ import annotations
 
+import contextlib
 import os
 import pathlib
 import subprocess
 import sys
 import unittest
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, ClassVar
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -21,11 +19,11 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_gh_transport as gh_transport
 import babysit_merge_holds_cli as merge_holds_cli
 import babysit_merge_policy as policy
-import babysit_merge_policy_files as policy_files
 import babysit_merge_policy_gh as policy_gh
 
 REPO = "owner/repo"
 LINK = "https://github.com/owner/repo/issues/40#issuecomment-7"
+PULL_LINK = "https://github.com/owner/repo/pull/99#issuecomment-7"
 IDENTITY = "agent-lanes[bot]"
 PR_CREATED = "2026-10-22T10:00:00Z"
 HEAD = "0123456789abcdef0123456789abcdef01234567"
@@ -79,6 +77,7 @@ def _net(*files: dict[str, Any]) -> dict[str, Any]:
     return {"files": list(files)}
 
 
+SAME_NET = {OLD: _net(TF), HEAD: _net(TF)}
 MAIN = "5" * 40
 TIP = "3" * 40
 
@@ -93,8 +92,6 @@ def _history(sha: str, answer: Any) -> Any:
 
 
 def _push(after: str, timestamp: str) -> dict[str, Any]:
-    """A push of `after` to the head branch, as the repository activity API
-    lists it."""
     return {
         "after": after,
         "timestamp": timestamp,
@@ -125,12 +122,6 @@ def _pushes(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class Lanes:
-    """The head reads of `_noticed_head` over `runs`, the compares (a run's
-    head answers _net(TF) unless `compares` names it) and the head branch's
-    push history (`activity`, by default `_pushes(runs)`). A read whose label
-    (or `compare <sha>`, or `activity`) is `unreadable` fails. `reads` logs
-    every endpoint and `envs` the environment each lane read took."""
-
     def __init__(
         self,
         runs: list[dict[str, Any]],
@@ -146,8 +137,6 @@ class Lanes:
         self.envs: list[Any] = []
 
     def get_pages(self, endpoint: str, env: Any = None) -> tuple[int | None, Any]:
-        """The activity as `gh api --paginate --slurp` gives it: one entry
-        per page of 100."""
         self.reads.append(endpoint)
         assert endpoint == (
             "repos/owner/repo/activity?ref=refs%2Fheads%2Ffix%2Fcost"
@@ -234,6 +223,29 @@ def _comment(**changes: Any) -> dict[str, Any]:
     } | changes
 
 
+def _pull_comment(**changes: Any) -> dict[str, Any]:
+    url = "https://api.github.com/repos/owner/repo/issues/99"
+    return _comment(issue_url=url, **changes)
+
+
+@contextlib.contextmanager
+def _served(
+    lanes: Lanes, comment_for: Callable[[str], Any], graphql: Callable[..., Any]
+) -> Generator[None]:
+    def get(endpoint: str, env: Any = None) -> tuple[int | None, Any]:
+        if "/compare/" in endpoint or "/git/ref/" in endpoint:
+            return lanes.get(endpoint, env)
+        return comment_for(endpoint)
+
+    with (
+        mock.patch.object(policy_gh, "_get", side_effect=get),
+        mock.patch.object(policy_gh, "_get_pages", side_effect=lanes.get_pages),
+        mock.patch.object(policy_gh, "_paginated", side_effect=lanes.paginated),
+        mock.patch.object(policy_gh, "_graphql", side_effect=graphql),
+    ):
+        yield
+
+
 @dataclass(frozen=True)
 class _DecideSpec:
     body: str = f"Closes #40\n\nCost decision: {LINK}\n"
@@ -243,7 +255,7 @@ class _DecideSpec:
     edited: Any = None
     issue: int | None = 40
     node: Any = ...
-    created: Any = None
+    created: str = PR_CREATED
     runs: list[dict[str, Any]] | None = None
     compares: dict[str, Any] | None = None
     unreadable: str = ""
@@ -255,7 +267,6 @@ class _DecideSpec:
 class CostDecision(unittest.TestCase):
     def decide(self, **kwargs: Any) -> str | None:
         spec = _DecideSpec(**kwargs)
-        created = PR_CREATED if spec.created is None else spec.created
         self.lanes = lanes = Lanes(
             [_run(HEAD)] if spec.runs is None else spec.runs,
             spec.compares or {},
@@ -264,9 +275,7 @@ class CostDecision(unittest.TestCase):
         )
         self.reads = lanes.reads
 
-        def get(endpoint: str, env: Any = None) -> tuple[int | None, Any]:
-            if "/compare/" in endpoint or "/git/ref/" in endpoint:
-                return lanes.get(endpoint, env)
+        def comment_for(endpoint: str) -> tuple[int, Any]:
             self.reads.append(endpoint)
             return spec.status, spec.comment if spec.comment is not None else _comment()
 
@@ -277,16 +286,11 @@ class CostDecision(unittest.TestCase):
             self.assertEqual(query, policy.COMMENT_EDITED)
             return {"node": answer}
 
-        with (
-            mock.patch.object(policy_gh, "_get", side_effect=get),
-            mock.patch.object(policy_gh, "_get_pages", side_effect=lanes.get_pages),
-            mock.patch.object(policy_gh, "_paginated", side_effect=lanes.paginated),
-            mock.patch.object(policy_gh, "_graphql", side_effect=graphql),
-        ):
+        with _served(lanes, comment_for, graphql):
             return policy.cost_decision(
                 REPO,
                 (spec.pull or PULL)
-                | {"body": spec.body, "created_at": created}
+                | {"body": spec.body, "created_at": spec.created}
                 | (
                     {}
                     if spec.head == HEAD
@@ -321,12 +325,8 @@ class CostDecision(unittest.TestCase):
         )
 
     def test_a_decision_on_the_pull_request_itself_clears(self) -> None:
-        link = "https://github.com/owner/repo/pull/99#issuecomment-7"
-        comment = _comment(
-            issue_url="https://api.github.com/repos/owner/repo/issues/99",
-            body=f"**Decision recorded.** Cost: approve it.{PROOF}",
-        )
-        self.assertEqual(self.decide(body=link, comment=comment), link)
+        comment = _pull_comment(body=f"**Decision recorded.** Cost: approve it.{PROOF}")
+        self.assertEqual(self.decide(body=PULL_LINK, comment=comment), PULL_LINK)
 
     def test_an_issue_decision_counts_only_when_it_names_the_pull_request(
         self,
@@ -357,15 +357,13 @@ class CostDecision(unittest.TestCase):
         self.assertEqual(self.decide(body=f"Refs: #40\n\n{LINK}\n"), LINK)
 
     def test_a_decision_on_the_pull_request_needs_no_time_check(self) -> None:
-        link = "https://github.com/owner/repo/pull/99#issuecomment-7"
-        comment = _comment(
-            issue_url="https://api.github.com/repos/owner/repo/issues/99",
-            created_at="2026-10-21T09:00:00Z",
-        )
+        comment = _pull_comment(created_at="2026-10-21T09:00:00Z")
         runs = [_run(HEAD, "2026-10-21T08:00:00Z", created="2026-10-21T07:50:00Z")]
-        self.assertEqual(self.decide(body=link, comment=comment, runs=runs), link)
+        self.assertEqual(
+            self.decide(body=PULL_LINK, comment=comment, runs=runs), PULL_LINK
+        )
         timeless = comment | {"created_at": None}
-        self.assertIsNone(self.decide(body=link, comment=timeless))
+        self.assertIsNone(self.decide(body=PULL_LINK, comment=timeless))
 
     def test_a_decision_on_another_issue_does_not_cover_it(self) -> None:
         other = "https://github.com/owner/repo/issues/12#issuecomment-7"
@@ -445,7 +443,7 @@ class CostDecision(unittest.TestCase):
         return self.decide(runs=[_run(OLD)], compares=compares, **change)
 
     def test_a_base_merge_after_the_decision_carries(self) -> None:
-        self.assertEqual(self.later({OLD: _net(TF), HEAD: _net(TF)}), LINK)
+        self.assertEqual(self.later(SAME_NET), LINK)
         self.assertIsNone(self.later({OLD: _net(), HEAD: _net(TF)}))
 
     def test_a_pull_request_commit_after_the_decision_re_holds(self) -> None:
@@ -547,8 +545,7 @@ class CostDecision(unittest.TestCase):
         )
 
     def test_a_failed_read_does_not_carry(self) -> None:
-        same = {OLD: _net(TF), HEAD: _net(TF)}
-        self.assertIsNone(self.later(same, unreadable=f"compare {HEAD}"))
+        self.assertIsNone(self.later(SAME_NET, unreadable=f"compare {HEAD}"))
         for label in (
             "pr-review-hosted.yml runs",
             "pr-review-security-hosted.yml runs",
@@ -557,7 +554,7 @@ class CostDecision(unittest.TestCase):
             f"compare {OLD}",
         ):
             with self.subTest(label):
-                self.assertIsNone(self.later(same, unreadable=label))
+                self.assertIsNone(self.later(SAME_NET, unreadable=label))
         self.assertIsNone(self.later({OLD: _net(TF), HEAD: {"status": "diverged"}}))
 
     def test_the_decided_head_is_the_newest_cost_notice_before_the_decision(
@@ -655,7 +652,6 @@ class CostDecision(unittest.TestCase):
         self,
     ) -> None:
         new = "1" * 40
-        same = {OLD: _net(TF), HEAD: _net(TF)}
 
         def plain(sha: str, lane: str) -> dict[str, Any]:
             return _run(
@@ -673,7 +669,7 @@ class CostDecision(unittest.TestCase):
             runs: list[dict[str, Any]], activity: Any, **change: Any
         ) -> str | None:
             return self.decide(
-                runs=[_run(OLD), *runs], compares=same, activity=activity, **change
+                runs=[_run(OLD), *runs], compares=SAME_NET, activity=activity, **change
             )
 
         both = [
@@ -710,11 +706,10 @@ class CostDecision(unittest.TestCase):
 
     def test_the_push_history_is_read_past_its_first_page(self) -> None:
         new = "1" * 40
-        same = {OLD: _net(TF), HEAD: _net(TF)}
 
         def carried(activity: Any, **change: Any) -> str | None:
             return self.decide(
-                runs=[_run(OLD)], compares=same, activity=activity, **change
+                runs=[_run(OLD)], compares=SAME_NET, activity=activity, **change
             )
 
         after = [
@@ -759,10 +754,6 @@ class CostDecision(unittest.TestCase):
     ENDPOINT = "repos/o/r/activity?ref=refs%2Fheads%2Fb&direction=desc&per_page=100"
 
     def pages(self, bodies: list[Any], cursors: list[str | None]) -> tuple[Any, Any]:
-        """`_get_pages` over gh answers stubbed at the one gh seam: page n
-        answers `bodies[n]` (a status int fails it) with a Link rel="next"
-        naming `after=cursors[n]` (None: no link); `?after=c` reads the page
-        after the one whose cursor is c. Returns the result and the reads."""
         reads: list[str] = []
 
         def send(args: list[str], **_: Any) -> tuple[Any, dict[str, str]]:
@@ -891,9 +882,8 @@ class CostDecision(unittest.TestCase):
         self.assertFalse(any("/issues/99/comments" in r for r in self.reads))
 
     def test_with_no_notice_before_the_decision_nothing_carries(self) -> None:
-        link = "https://github.com/owner/repo/pull/99#issuecomment-7"
-        own = _comment(issue_url="https://api.github.com/repos/owner/repo/issues/99")
-        for body, comment in ((link, own), (LINK, None)):
+        own = _pull_comment()
+        for body, comment in ((PULL_LINK, own), (LINK, None)):
             with self.subTest(body):
                 self.assertIsNone(self.decide(body=body, comment=comment, runs=[]))
                 self.assertFalse(any("/compare/" in r for r in self.reads))
@@ -912,18 +902,17 @@ class CostDecision(unittest.TestCase):
         self.assertIsNone(self.later({OLD: _net(TF, TF), HEAD: _net(TF, TF)}))
         moved = {"filename": "b.tf", "status": "renamed", "previous_filename": "a.tf"}
         self.assertIsNone(self.later({OLD: _net(moved), HEAD: _net(moved)}))
-        same = {OLD: _net(TF), HEAD: _net(TF)}
         for base in ("-main", "a..b", "a b", "", "x" * 256, None):
             with self.subTest(base):
                 pull = PULL | {"base": {"ref": base}}
-                self.assertIsNone(self.later(same, pull=pull))
+                self.assertIsNone(self.later(SAME_NET, pull=pull))
                 self.assertFalse(any("/compare/" in r for r in self.reads))
         pull = PULL | {"base": {"ref": "release/2.x"}}
-        self.assertEqual(self.later(same, pull=pull), LINK)
+        self.assertEqual(self.later(SAME_NET, pull=pull), LINK)
         self.assertIn("repos/owner/repo/git/ref/heads/release/2.x", self.reads)
         self.assertIn(f"repos/owner/repo/compare/{TIP}...{OLD}", self.reads)
         self.assertIn(f"repos/owner/repo/compare/{TIP}...{HEAD}", self.reads)
-        self.assertIsNone(self.later(same, unreadable="ref"))
+        self.assertIsNone(self.later(SAME_NET, unreadable="ref"))
 
     def test_the_decision_is_the_newest_on_the_pull_request_else_the_issue(
         self,
@@ -933,14 +922,8 @@ class CostDecision(unittest.TestCase):
 
         rows = {
             "7": _comment(created_at="2026-10-22T12:00:00Z"),
-            "8": _comment(
-                issue_url="https://api.github.com/repos/owner/repo/issues/99",
-                created_at="2026-10-22T11:00:00Z",
-            ),
-            "9": _comment(
-                issue_url="https://api.github.com/repos/owner/repo/issues/99",
-                created_at="2026-10-22T11:30:00Z",
-            ),
+            "8": _pull_comment(created_at="2026-10-22T11:00:00Z"),
+            "9": _pull_comment(created_at="2026-10-22T11:30:00Z"),
         }
         changed = {
             OLD: _net(TF),
@@ -950,19 +933,11 @@ class CostDecision(unittest.TestCase):
         def pick(body: str, runs: list[dict[str, Any]]) -> str | None:
             lanes = Lanes(runs, changed)
 
-            def get(endpoint: str, env: Any = None) -> tuple[int | None, Any]:
-                if any(k in endpoint for k in ("/compare/", "/git/ref/")):
-                    return lanes.get(endpoint, env)
+            def comment_for(endpoint: str) -> tuple[int, Any]:
                 return 200, rows[endpoint.rsplit("/", 1)[1]]
 
-            with (
-                mock.patch.object(policy_gh, "_get", side_effect=get),
-                mock.patch.object(policy_gh, "_get_pages", side_effect=lanes.get_pages),
-                mock.patch.object(policy_gh, "_paginated", side_effect=lanes.paginated),
-                mock.patch.object(
-                    policy_gh, "_graphql", return_value={"node": {"lastEditedAt": None}}
-                ),
-            ):
+            graphql = mock.Mock(return_value={"node": {"lastEditedAt": None}})
+            with _served(lanes, comment_for, graphql):
                 return policy.cost_decision(
                     REPO,
                     PULL | {"body": body},
@@ -1048,29 +1023,6 @@ class CostDecision(unittest.TestCase):
                 )
                 self.assertIsNone(decision)
                 self.assertIn(failing_op, seen)
-
-
-class PulumiDirs(unittest.TestCase):
-    PR: ClassVar[dict[str, Any]] = {"base": {"sha": "a" * 40}}
-
-    def test_each_directory_holding_a_pulumi_yaml(self) -> None:
-        tree = {
-            "Pulumi.yaml": "100644",
-            "infra/x/pulumi.YAML": "100644",
-            "stack/Pulumi.yml": "100644",
-            "web/Pulumi.json": "100644",
-            "a.md": "100644",
-            "b/Pulumi.prod.yml": "100644",
-        }
-        with mock.patch.object(policy_files, "_tree_modes", return_value=tree):
-            self.assertEqual(
-                policy.pulumi_dirs_at(REPO, self.PR), ("", "infra/x", "stack", "web")
-            )
-
-    def test_an_unlisted_tree_is_unknown(self) -> None:
-        with mock.patch.object(policy_files, "_tree_modes", return_value=None):
-            self.assertIsNone(policy.pulumi_dirs_at(REPO, self.PR))
-        self.assertIsNone(policy.pulumi_dirs_at(REPO, {"base": {}}))
 
 
 if __name__ == "__main__":

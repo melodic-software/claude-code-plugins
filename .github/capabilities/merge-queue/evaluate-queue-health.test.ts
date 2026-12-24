@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/classify-ejection.ts
+// test-scope: .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/classify-ejection.ts .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs .github/capabilities/merge-queue/queue-ref.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -28,7 +28,7 @@ test("incident #22430 replay emits FileBlockerIssue for stale unqueued release P
         number: 22430,
         headRefName: "release/plugins",
         headSha: SHA,
-        createdAt: "2026-12-17T08:00:00Z",
+        createdAt: "2026-12-16T22:00:00Z",
         updatedAt: "2026-12-17T12:00:00Z",
         isInMergeQueue: false,
         mergeable: "MERGEABLE",
@@ -38,7 +38,7 @@ test("incident #22430 replay emits FileBlockerIssue for stale unqueued release P
       },
       oldestUnconsumedFragment: {
         path: ".changes/review/2026-12-16-fix.md",
-        createdAt: "2026-12-17T02:00:00Z",
+        createdAt: "2026-12-16T10:00:00Z",
       },
       ejectedRegularPrs: [],
     },
@@ -53,15 +53,15 @@ test("incident #22430 replay emits FileBlockerIssue for stale unqueued release P
   if (releaseIntent?.kind === "FileBlockerIssue") {
     assert.equal(releaseIntent.cause, "stale-release-pr");
     assert.equal(releaseIntent.prNumber, 22430);
-    assert.equal(releaseIntent.ageHours, 10);
-    assert.equal(releaseIntent.thresholdHours, 6);
+    assert.equal(releaseIntent.ageHours, 20);
+    assert.equal(releaseIntent.thresholdHours, 16);
   }
   assert.equal(fragmentIntent?.kind, "FileBlockerIssue");
   if (fragmentIntent?.kind === "FileBlockerIssue") {
     assert.equal(fragmentIntent.cause, "stale-unconsumed-fragment");
     assert.equal(fragmentIntent.fragmentPath, ".changes/review/2026-12-16-fix.md");
-    assert.equal(fragmentIntent.ageHours, 16);
-    assert.equal(fragmentIntent.thresholdHours, 12);
+    assert.equal(fragmentIntent.ageHours, 32);
+    assert.equal(fragmentIntent.thresholdHours, 28);
   }
 });
 
@@ -127,18 +127,6 @@ test("escalates regular PRs stranded past grace window including merge_conflict 
           lastRemovedAt: "2026-12-17T16:00:00Z",
           lastRemovalReason: "manually_removed",
         },
-        {
-          number: 22506,
-          headRefName: "feat/unblock-running",
-          headSha: SHA,
-          isInMergeQueue: false,
-          isDraft: false,
-          isTrustedAuthor: true,
-          labels: [],
-          lastRemovedAt: "2026-12-17T16:00:00Z",
-          lastRemovalReason: "failed_checks",
-          hasRecentUnblockAttempt: true,
-        },
       ],
     },
     DEFAULT_MERGE_QUEUE_POLICY,
@@ -163,7 +151,6 @@ test("escalates regular PRs stranded past grace window including merge_conflict 
   assert.equal(skipReasons.get("pr:#22503"), "already-held-or-escalated");
   assert.equal(skipReasons.get("pr:#22504"), "owned-branch");
   assert.equal(skipReasons.get("pr:#22505"), "non-actionable-removal-reason");
-  assert.equal(skipReasons.get("pr:#22506"), "unblock-in-flight");
 });
 
 test("respects human hold labels, invalid timestamps, and tunable watchdog policy", () => {
@@ -366,4 +353,38 @@ test("rejects invalid clock Date, fails closed on truncated labels or forks, and
   assert.equal(skipReasons.get("pr:#22601"), "pr-is-fork");
   assert.equal(skipReasons.get("pr:#22602"), "labels-truncated");
   assert.equal(skipReasons.get("pr:#22603"), "duplicate-pr");
+});
+
+test("records why a stale release PR or fragment is skipped", () => {
+  const { releaseCircuitBreaker } = DEFAULT_MERGE_QUEUE_POLICY;
+  const quietPolicy = {
+    ...DEFAULT_MERGE_QUEUE_POLICY,
+    releaseCircuitBreaker: {
+      ...releaseCircuitBreaker,
+      blockerIssue: { ...releaseCircuitBreaker.blockerIssue, enabled: false },
+    },
+  };
+  const skipReasons = (createdAt: string, policy = DEFAULT_MERGE_QUEUE_POLICY) =>
+    evaluateWatchdogFindings(
+      {
+        openReleasePr: {
+          number: 7,
+          headRefName: "release/plugins",
+          headSha: "a".repeat(40),
+          createdAt,
+          updatedAt: createdAt,
+          isInMergeQueue: false,
+          labels: [],
+        },
+        oldestUnconsumedFragment: { path: ".changes/a/x.md", createdAt },
+        ejectedRegularPrs: [],
+      },
+      policy,
+      new Date("2026-12-17T12:00:00Z"),
+    ).skipped.map(({ subject, reason }) => `${subject} ${reason}`);
+  const both = (reason: string) => [`release-pr:#7 ${reason}`, `fragment:.changes/a/x.md ${reason}`];
+  assert.deepEqual(skipReasons("not-a-date"), both("invalid-timestamp"));
+  assert.deepEqual(skipReasons("2026-12-17T11:59:00Z", quietPolicy), both("within-age-threshold"));
+  assert.deepEqual(skipReasons("2026-01-01T00:00:00Z", quietPolicy), both("blocker-issue-disabled"));
+  assert.deepEqual(skipReasons("2026-01-01T00:00:00Z"), []);
 });

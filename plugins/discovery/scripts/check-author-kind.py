@@ -32,11 +32,11 @@ Usage:
 
 from __future__ import annotations
 
-import fnmatch
 import importlib.util
 import re
 import sys
 from pathlib import Path
+from types import ModuleType
 
 USAGE = (
     (__doc__ or "")
@@ -54,8 +54,7 @@ KINDS = (OWNER_QUOTE, "agent-relay")
 SOURCE_REF = re.compile(r"^(\s*- )ref(\s*:)")
 
 
-def load_parser():
-    """Load check-source-applicability.py, the one sidecar-header parser."""
+def load_parser() -> ModuleType:
     path = Path(__file__).resolve().with_name("check-source-applicability.py")
     spec = importlib.util.spec_from_file_location("check_source_applicability", path)
     if spec is None or spec.loader is None:
@@ -66,7 +65,7 @@ def load_parser():
     return module
 
 
-def parse_sidecar(csa, sidecar: Path) -> list[dict]:
+def parse_sidecar(csa: ModuleType, sidecar: Path) -> list[dict]:
     lines = [
         SOURCE_REF.sub(r"\1url\2", line)
         for line in csa.front_matter(sidecar, required=True)
@@ -97,18 +96,8 @@ def check_claim(claim: dict) -> list[str]:
     return problems
 
 
-def grade(csa, slice_dir: Path) -> tuple[int, str]:
-    if not slice_dir.is_dir():
-        raise csa.Ungradeable(f"slice directory not found: {slice_dir}")
-    if not (slice_dir / "INTENT.md").is_file():
-        raise csa.Ungradeable(f"no index: {slice_dir / 'INTENT.md'}")
-    sidecars = sorted(
-        p
-        for p in slice_dir.iterdir()
-        if fnmatch.fnmatchcase(p.name, "INTENT-*.md") and p.is_file()
-    )
-    if not sidecars:
-        raise csa.Ungradeable(f"no INTENT-*.md sidecar in {slice_dir}")
+def grade(csa: ModuleType, slice_dir: Path) -> tuple[int, str]:
+    sidecars: list[Path] = csa.slice_files(slice_dir, "INTENT")[1]
 
     violations: list[str] = []
     total = direct = 0
@@ -121,11 +110,7 @@ def grade(csa, slice_dir: Path) -> tuple[int, str]:
             )
 
     counts = f"claims={total} direct={direct}"
-    for line in violations:
-        print(line, file=sys.stderr)
-    if violations:
-        return 1, f"status=fail violations={len(violations)} {counts}"
-    return 0, f"status=pass {counts}"
+    return csa.verdict(violations, counts)
 
 
 def main(argv: list[str]) -> int:

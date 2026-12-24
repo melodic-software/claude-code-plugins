@@ -12,10 +12,10 @@ metadata:
 
 ## Repository context. Gather first
 
-<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->
 Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
 Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
-Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation)).
 <!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
@@ -42,9 +42,9 @@ Two steps, split by the nature of the finding, never by convenience:
 
 - **Apply step.** Mechanical, contained, behavior-preserving reductions (weaken a
   connascence form, de-duplicate a stated fact into a pointer, inject a hard-wired volatile
-  collaborator, name a magic value). Applied this run, verified, shipped as one
+  collaborator, name a magic value in every file that holds it). Applied this run, verified, shipped as one
   structure-only change set.
-- **Route step.** Cross-file remediation and architectural judgment (move a boundary,
+- **Route step.** Other cross-file remediation and architectural judgment (move a boundary,
   introduce a seam, split a shared database, merge two repos' duplicated logic). Coupling
   findings of this shape exist to inform a human: they are surfaced, ranked, and routed,
   never auto-applied.
@@ -186,6 +186,7 @@ that the ledger reflects verified state, not raw scan output.
 **D. Partition and rank.** Every verified finding gets a step. Apply step requires all of:
 mechanical, contained in scope, behavior-preserving, and reversible by revert. Anything
 cross-file in remediation or architectural in judgment is route step, and so is any finding not shown to meet all four.
+Exception: one literal replaced by one name is contained across files, up to the hard cap.
 Rank by `strength × degree × distance × volatility`, on one scale across every repository in scope; a weak-but-everywhere coupling on a hot
 path outranks a strong-but-local one in cold code. Write the full ranked set to the ledger.
 
@@ -293,15 +294,15 @@ is invoked via the Skill tool.
 
 /verification:confirm
 
-It checks the batch against the repo's own build, test and lint gates.
+It runs the repo's build, test and lint.
 
 ## Related
 
-- Route-step candidate needs boundary design: /architecture:improve.
+- Boundary design: /architecture:improve.
 - Pure markdown prose dedup: /docs-hygiene:extract-ssot.
-- Identifier rename rather than value change: /docs-hygiene:rename-references.
-- Duplicate-writer ownership rule to codify: /corrections:codify.
-- General non-coupling tidying: /code-tidying:tidy.
+- Identifier rename: /docs-hygiene:rename-references.
+- Duplicate-writer rule: /corrections:codify.
+- Other tidying: /code-tidying:tidy.
 
 ## Gotchas
 
@@ -312,8 +313,7 @@ The counterweights this skill exists to hold. Add here when a new one surfaces.
   the coupling remains. Every remediation entry carries a *not when*; honor it. The deletion
   test: if removing the new indirection tomorrow would change nothing but line count, it earned
   nothing.
-- **Cross-file and architectural findings are never auto-applied.** They are designed to
-  inform a human; surfacing them ranked is the success state, not a failure to finish.
+- **Route-step findings are never auto-applied.** They inform a human; surfacing them ranked is the success state, not a failure to finish.
 - **Identical text encoding different knowledge is coincidence, not duplication.** Two
   documents (or functions) that happen to read the same but would change for different
   reasons must not be consolidated. Consolidation actively harms. Test what changes

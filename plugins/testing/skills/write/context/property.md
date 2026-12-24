@@ -97,6 +97,7 @@ built with the code's own arithmetic, such as `split(total, n) == [total / n] * 
 rounding mistake the code makes and agrees with it. Check the bill split by its sum, its share
 count, and a one-cent bound on the spread between shares instead. `/testing:test-value` owns the
 rule that an expected value needs a source outside the code under test.
+Name that skill in a reply that rejects a property for breaking the rule.
 
 ## Generators
 

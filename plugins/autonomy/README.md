@@ -32,19 +32,16 @@ whether `node` and `jq` resolve.
   wiring-vs-advisor principle governing how setup lands changes.
 - **Telemetry contract** (`reference/telemetry.md`): standards-pinned OTLP from every execution
   context, the `autonomy.work_item.url` join attribute, one causal tree by context propagation,
-  sink classes with a zero-cost file-artifact default, plus the setup telemetry slice, its
-  snippet templates, and the emission-conformance check.
+  sink classes with a zero-cost file-artifact default.
 - **Return-accounting convention** (`reference/return-accounting.md`): the two human-attested
   return questions captured as a tracker-resident record at the task boundary of
-  autonomous-class work, joinable to cost telemetry by the join attribute, plus the setup
-  capture slice and its close-boundary templates. Agents prompt and aggregate; they never
+  autonomous-class work, joinable to cost telemetry by the join attribute. Agents prompt and aggregate; they never
   estimate the human fields.
 - **Trigger-dispatch contract** (`reference/trigger-dispatch.md`): four signal-surface
   classes normalized by adapters into the governed work-item queue under six class-generic
   obligations, a schema-versioned signal envelope, work-class stamping from the security
   surface's classification rules, and one dispatch entrypoint (push kick + scheduled drain
-  through the queue seam's race-safe lease), plus the setup trigger/dispatch slice, its
-  adapter and acknowledgment templates, and the signal-envelope conformance check.
+  through the queue seam's race-safe lease).
 - **Guardrail matrix** (`reference/guardrails.md`): five semantic work classes (`C1`–`C5`)
   crossed with six enforcement columns: isolation floor, verification layers, verification
   topology, merge policy, cost tier, escalation, as one progressive-disclosure hub with
@@ -61,19 +58,12 @@ whether `node` and `jq` resolve.
   table classifies every class (judgment, output, access → derived guardrail row) under
   contract-owned catalog-to-matrix mapping rules, with `reference/routines/` definition leaves for
   the v1 subset and the invariant that a routine is a scheduled `temporal`-class trigger adapter
-  behind the governed queue, never a private execution or merge path, plus the setup routine slice
-  that discovers scheduling surfaces, wires the free CI-cron/local-scheduler defaults as reviewable
-  changes, homes each routine's work-class mapping on the security surface, and
-  detect-diff-reconciles existing org schedulers and bots instead of duplicating them.
+  behind the governed queue, never a private execution or merge path.
 - **Routine prerequisite resolution** (`reference/prerequisite-resolution.md`): fail-closed,
   per-identity-per-surface verdicts (`supported` / `conditional` / `unsupported` / `unknown`) for
   which catalog identities can run against a repository, composing the interfaces that own those facts rather than a new
   prober, with `deferred(<trigger>)` (the row's own join trigger) marking `join:` rows that
-  have no identities yet. Per-identity
-  facts live in each `v1` leaf; `generated/identity-prerequisites.json` is the drift-gated
-  emission derived from those leaves (generator under `skills/setup/scripts/`);
-  `skills/setup/scripts/resolve-prerequisites.mjs` is the deterministic per-surface resolver;
-  the setup skill's prerequisite-resolution slice (`check` / `apply`) consumes it.
+  have no identities yet. Per-identity facts live in each `v1` leaf. No resolver ships.
 - **Runner design pack** (`reference/runner.md`): the architect-ready design contract for the
   autonomous-drain runner, the composition spine and its eight interfaces, the lifecycle state
   model, the two-family stop-criteria taxonomy with terminal-handoff escalation and
@@ -157,7 +147,7 @@ single session, this gate for a standing lane.
 bare `CLAUDE_PLUGIN_OPTION_*` environment: for an unconfigured key, a watched repository's own
 `.claude/settings.json` `env` block populates that variable freely, and a gate whose enablement (or
 sentinel, or marker path) the watched repository controls is not a gate
-(`docs/contracts/hook-config-delivery`). Per-key precedence, ordered after Claude Code's own
+(`lib/references/hook-config-delivery.md`). Per-key precedence, ordered after Claude Code's own
 settings precedence:
 
 1. **Managed settings** (fixed root-owned paths + `managed-settings.d/` drop-ins), an org can veto

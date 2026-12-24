@@ -488,7 +488,7 @@ test("resolveInstall anchors only the plugins/cache/<marketplace>/<name>/<versio
     name: "source-control",
     userSettings: join("/home/u/.claude", "settings.json"),
   });
-  assert.equal(resolveInstall("C:\\Users\\u\\.claude\\plugins\\cache\\mkt\\source-control\\1.2.3").pluginId, "source-control@mkt");
+  assert.equal(resolveInstall("D:\\data\\.claude\\plugins\\cache\\mkt\\source-control\\1.2.3").pluginId, "source-control@mkt");
   const checkoutInstall = resolveInstall(join(HERE, "..", "..", ".."));
   assert.deepEqual(checkoutInstall, { pluginId: null, name: "source-control", userSettings: null });
 });

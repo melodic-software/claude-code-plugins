@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/*
-# shellcheck disable=SC2016  # planted source lines are literal shell
+# test-scope: plugins/guardrails/* scripts/assemble-plugins.sh scripts/plugin-bundles/* scripts/plugin-bundles.d/*.txt scripts/lib/plugin-bundle-manifests.sh
 set -uo pipefail
 export CLAUDE_CODE_SESSION_ATTENDED=0
 
@@ -11,6 +10,8 @@ REPO_ROOT="$(cd "$SELF_DIR/.." && pwd)"
 . "$SELF_DIR/lib/test-harness.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SELF_DIR/lib/fixture-tree.sh"
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SELF_DIR/lib/plugin-bundle-manifests.sh"
 
 f=""
 
@@ -26,7 +27,13 @@ CORPUS_LINES=(
 new_fixture() {
   fixture_tree::build "$1" --sut check-guardrails-ps-differential.sh --git --plugins --label ps-diff || return 1
   local root=${!1}
-  cp -R "$REPO_ROOT/plugins/guardrails" "$root/plugins/" || return 1
+  local src_guardrails="$REPO_ROOT/plugins/guardrails"
+  if [[ -f "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
+    bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+    bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --from-args plugins/guardrails/hooks/run-guards.sh >/dev/null || return 1
+    src_guardrails="$REPO_ROOT/$(bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --print-root)/plugins/guardrails"
+  fi
+  cp -R "$src_guardrails" "$root/plugins/" || return 1
   {
     printf '# fixture corpus\n\n'
     printf '%s\n' "${CORPUS_LINES[@]}"
@@ -170,5 +177,42 @@ expect "non-string corpus line" 2 "not one JSON string per line"
 printf '# only comments\n\n' >"$f/empty.jsonl"
 run_check "$f" -- --corpus empty.jsonl HEAD
 expect "empty corpus" 2 "corpus holds no command"
+
+z=""
+fixture_tree::build z --sut check-guardrails-ps-differential.sh --git --plugins --label ps-diff-zc || exit 1
+cp -R "$REPO_ROOT/plugins/guardrails" "$z/plugins/" || exit 1
+{
+  plugin_bundle_manifests::cat "$REPO_ROOT" | grep -E '^[^#[:space:]]+[[:space:]]+plugins/guardrails/'
+  [[ -f "$REPO_ROOT/scripts/shared-copies.txt" ]] && grep -E '^[^#[:space:]]+[[:space:]]+plugins/guardrails/' "$REPO_ROOT/scripts/shared-copies.txt"
+} | awk '!seen[$0]++' >"$z/scripts/plugin-bundles.txt"
+[[ -s "$z/scripts/plugin-bundles.txt" ]] || {
+  echo "FAIL: zero-copy guardrails fixture manifest is empty" >&2
+  exit 1
+}
+{
+  [[ -f "$REPO_ROOT/scripts/plugin-bundle-parts.txt" ]] && cat "$REPO_ROOT/scripts/plugin-bundle-parts.txt"
+  [[ -f "$REPO_ROOT/scripts/shared-copy-parts.txt" ]] && cat "$REPO_ROOT/scripts/shared-copy-parts.txt"
+} | awk 'NR == FNR { c[$1] = 1; next } $1 in c && !seen[$0]++' "$z/scripts/plugin-bundles.txt" - >"$z/scripts/plugin-bundle-parts.txt"
+cp "$REPO_ROOT/scripts/assemble-plugins.sh" "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" "$z/scripts/" || exit 1
+cp -R "$REPO_ROOT/scripts/plugin-bundles" "$z/scripts/" || exit 1
+while read -r zsrc zdst _zrest; do
+  [[ -n "$zsrc" && "$zsrc" != \#* ]] || continue
+  rm -f "$z/$zdst"
+  mkdir -p "$z/$(dirname "$zsrc")" && cp -p "$REPO_ROOT/$zsrc" "$z/$zsrc" || exit 1
+  while read -r pcan ppart _prest; do
+    [[ "$pcan" == "$zsrc" && -n "$ppart" ]] || continue
+    rm -f "$z/$(dirname "$zdst")/$(basename "$ppart")"
+    mkdir -p "$z/$(dirname "$ppart")" && cp -p "$REPO_ROOT/$ppart" "$z/$ppart" || exit 1
+  done <"$z/scripts/plugin-bundle-parts.txt"
+done <"$z/scripts/plugin-bundles.txt"
+[[ ! -f "$z/plugins/guardrails/hooks/hook-stdin.sh" ]] || {
+  echo "FAIL: zero-copy fixture still contains committed plugins/guardrails/hooks/hook-stdin.sh" >&2
+  exit 1
+}
+printf '"git reset --hard"\n"git status"\n' >"$z/corpus.jsonl"
+git_test_config "$z" add -A >/dev/null &&
+  git_test_config "$z" commit -q -m zero-copy-base >/dev/null
+run_check "$z" PLUGIN_TEST_ASSEMBLED_ROOT= -- --corpus corpus.jsonl HEAD
+expect "zero-copy base commit assembles guardrails cleanly" 0 "refuses every PowerShell command HEAD refuses"
 
 test_harness::report

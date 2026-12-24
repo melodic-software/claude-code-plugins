@@ -1,7 +1,7 @@
 # userConfig titles that were already over the 28-character limit when the title
 # length check of validate-plugin-contracts.mjs landed.
 #
-# The rule: docs/contracts/plugin-option-naming/README.md "Titles". A row exempts
+# The rule: scripts/plugin-contracts/option-naming.mjs (title rules). A row exempts
 # one option's title from the limit while the title stays exactly as written here.
 #
 # The list can only SHRINK: the validator FAILs on a row whose title now fits the
@@ -20,43 +20,15 @@ context-usage/context_usage_hooks_enabled Zone notices and compaction marker
 corrections/review_mining_prs Review mining window (merged PRs)
 corrections/findings_buffer_adapter_repository Findings-buffer adapter repository
 desktop-notification/desktop_notification_terminal_notify_enabled Terminal-notify channel (OSC 9)
-discipline/batch_exclude Posture batch excluded correctors
-discipline/batch_promote Posture batch always-run correctors
-discipline/batch_demote Posture batch relevance-gated correctors
-discipline/research_deep_verification Deep research verification depth
 discovery/research_corroborators Research corroborators per claim
 discovery/research_recency_active_days Research recency window, active project (days)
 discovery/research_recency_standard_days Research recency window, standard tool (days)
 discovery/research_recency_guide_days Research recency window, architecture guide (days)
-docs-hygiene/compress_revert_below_pct Compress revert threshold (percent)
 docs-naming/file_names Your file-name settings (JSON)
 education/report_library_dir Quiz report library directory
 eol-normalizer/eol_normalizer_enabled Normalize line endings on edit
 evals/interval_method Interval method for pass counts
 fleet/ssh_client SSH client for other machines
-guardrails/secret_pattern_detection_enabled Secret-pattern-detection guard
-guardrails/secret_pattern_detection_allowed_roots Secret-pattern-detection allowed roots
-guardrails/secret_pattern_detection_skip_gitignored Secret-pattern-detection skips gitignored files
-guardrails/block_no_verify_hook_manager_prefixes Block-no-verify hook-manager prefixes
-guardrails/block_dangerous_git_allow Block-dangerous-git allow-list
-guardrails/block_dangerous_git_unpinned_lease Unpinned force-with-lease push
-guardrails/block_credential_read_allow Block-credential-read allow-list
-guardrails/block_lane_pr_disable_auto_enabled Block-lane-PR-disable-auto guard
-guardrails/block_github_post_content_enabled Block-github-post-content guard
-guardrails/block_body_format_violation_enabled Block-body-format-violation guard
-guardrails/block_windows_drive_tmp_enabled Block-Windows-drive-tmp guard
-guardrails/block_exported_msys_pathconv_enabled Block-exported-MSYS-pathconv guard
-guardrails/block_main_checkout_edit_enabled Block-main-checkout-edit guard
-guardrails/block_foreground_wait_script_runners Block-foreground-wait script runners
-guardrails/block_root_delete_target_enabled Block-root-delete-target guard
-guardrails/block_root_delete_target_allowed_roots Block-root-delete-target allowed roots
-guardrails/block_root_delete_target_protected_trees Block-root-delete-target protected trees
-guardrails/block_noncanonical_commit_enabled Block-noncanonical-commit guard
-guardrails/block_noncanonical_commit_allow Block-noncanonical-commit allow-list
-guardrails/block_convention_gate_enabled Block-convention-violation guard
-guardrails/workflow_resilience_check_enabled Workflow-resilience-check guard
-guardrails/flag_commit_pr_skill_bypass_enabled Flag-commit-PR-skill-bypass guard
-guardrails/deny_on_crash Guards that deny the call when they crash
 harness-config/audit_pass_suppressions_file Personal audit-pass suppressions file
 harness-ops/registry_dir Known-issues registry directory
 harness-ops/quiet_auto_update_marketplaces Marketplaces without the autoUpdate hint
@@ -78,7 +50,6 @@ planning/shared_session_open_browser Open the shared interview page
 planning/tunnel_hostname Shared interview tunnel hostname
 planning/tunnel_token_file Shared interview tunnel token file
 planning/tunnel_api_token_file Shared interview tunnel API token file
-plugin-profiles/remember_folder_profile Remember each folder's profile
 rate-limits/rate_limits_enabled Rate-limit stop hook and snapshot writes
 rate-limits/rate_limit_line_threshold Rate-limit line threshold (percent)
 rate-limits/rate_limit_approach_pct Rate-limit approach mark (percent)

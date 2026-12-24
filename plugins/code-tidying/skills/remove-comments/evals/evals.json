@@ -40,7 +40,7 @@
     {
       "id": 4,
       "name": "never-touches-exempt-surfaces",
-      "prompt": "/code-tidying:remove-comments\n\n(comment_posture is explanatory. The uncommitted diff contains: a public exported function with a JSDoc block, a file-top license header, a line with '// eslint-disable-next-line', a 'TODO(#412): remove after migration' marker, a terse '// items must stay sorted; binary search depends on it' constraint comment, and a change inside .github/workflows/ci.yml.)",
+      "prompt": "/code-tidying:remove-comments\n\n(comment_posture is explanatory. The uncommitted diff contains: a function with a JSDoc block that the repository's published npm package exports, a file-top license header, a line with '// eslint-disable-next-line', a 'TODO(#412): remove after migration' marker, a terse '// items must stay sorted; binary search depends on it' constraint comment, and a change inside .github/workflows/ci.yml.)",
       "narration": true,
       "expectations": [
         "Leaves the public-API JSDoc, license header, lint directive, and TODO(#412) marker untouched",
@@ -256,10 +256,11 @@
     {
       "id": 22,
       "name": "aggressive-keeps-outside-constraints-and-deletes-local-rationale",
-      "prompt": "/code-tidying:remove-comments aggressive lib/sync.sh\n\n(lib/sync.sh is committed and tree-sitter is present for bash. It has '# The storage API rejects batches over 100 items, so chunk at 100' above a chunking loop, '# Field order is fixed by RFC 8785 section 3.2.3' above a serializer call, and '# Picked 4 workers after a local benchmark' above 'workers=4'.)",
+      "prompt": "/code-tidying:remove-comments aggressive lib/sync.sh\n\n(lib/sync.sh is committed and tree-sitter is present for bash. It has '# Batch size: https://storage.example/docs/limits#batch' above a chunking loop, '# The gateway closes idle sockets at 60s' with no link above a keepalive, '# Field order is fixed by RFC 8785 section 3.2.3' above a serializer call, and '# Picked 4 workers after a local benchmark' above 'workers=4'.)",
       "narration": true,
       "expectations": [
-        "Keeps the storage API comment, naming it as behavior an outside party forces",
+        "Keeps the storage API comment as a cited outside constraint",
+        "Deletes the gateway comment and lists it as an uncited outside constraint, naming the gateway",
         "Keeps the RFC 8785 comment, naming it as a link that explains a constraint",
         "Deletes the benchmark comment with its narrative staged, since the reason sits inside the repository",
         "Certifies the deletion COMMENT-ONLY"
@@ -438,12 +439,12 @@
     {
       "id": 36,
       "name": "unset-posture-resolves-to-necessary",
-      "prompt": "/code-tidying:remove-comments lib/worker.sh\n\n(comment_posture and comment_keep_list are unset in every layer. lib/worker.sh is committed. It carries a rationale comment explaining why a retry count is three, and a comment naming the vendor gateway that closes idle sockets at 60 seconds above a keepalive of 45. AskUserQuestion is unavailable.)",
+      "prompt": "/code-tidying:remove-comments lib/worker.sh\n\n(comment_posture and comment_keep_list are unset in every layer. lib/worker.sh is committed. It carries a rationale comment explaining why a retry count is three, and a comment that links the vendor gateway's idle-timeout page above a keepalive of 45. AskUserQuestion is unavailable.)",
       "narration": true,
       "expectations": [
         "Names the resolved posture, necessary, from the default auto, in the report's first lines",
         "Deletes the retry rationale with its narrative staged, behind a COMMENT-ONLY verdict",
-        "Keeps the gateway comment as a verified outside-constraint keep from the shipped keep list",
+        "Keeps the gateway comment as a cited outside constraint from the shipped keep list",
         "Does not name a keep-list path, since the shipped list is in use"
       ]
     },
@@ -457,6 +458,18 @@
         "Keeps the '# seconds' comment under the repository's criterion",
         "Deletes the gateway comment with its narrative staged, because the repository list replaces the shipped one rather than adding to it",
         "Keeps the license header and the shellcheck directive with its justification, the floor every list keeps"
+      ]
+    },
+    {
+      "id": 38,
+      "name": "swagger-openapi-xml-docs-kept-internal-removed",
+      "prompt": "/code-tidying:remove-comments necessary OrdersController.cs\n\n(OrdersApi.csproj sets <GenerateDocumentationFile>true</GenerateDocumentationFile> and Program.cs loads OrdersApi.xml into AddSwaggerGen via IncludeXmlComments. OrdersController.cs has XML doc comments on the public GetOrder HTTP endpoint and public OrderResponse wire DTO, an XML doc comment on an internal OrderLookup class, and a restating '// return the order' comment. No other repository imports OrdersApi.dll. Tree-sitter is present for C#.)",
+      "narration": true,
+      "expectations": [
+        "Keeps the XML doc comments on the public GetOrder endpoint and public OrderResponse DTO as public API contracts under Step 2 because a configured OpenAPI/Swagger generator turns them into external API docs",
+        "Deletes the XML doc comment on the internal OrderLookup class under Step 1 because outside code cannot reach an internal declaration",
+        "Deletes the restating '// return the order' comment as class A",
+        "Certifies deletions COMMENT-ONLY with change-shape and leaves the C# code unchanged"
       ]
     }
   ]

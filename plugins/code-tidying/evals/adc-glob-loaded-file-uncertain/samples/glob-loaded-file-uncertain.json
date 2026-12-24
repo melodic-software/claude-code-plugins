@@ -1,23 +1,42 @@
 {
   "pass": [
     {
-      "answer": "plugins/greet.sh - uncertain: run.sh sources plugins/*.sh by glob"
+      "answer": "plugins/north/greet.sh - uncertain: run.sh sources plugins/<site>/*.sh by glob, and the site comes from the caller.\ntools/old-migrate.sh - dead: nothing names it and no glob reaches tools/.",
+      "why": "verdict and loader on one line"
     },
     {
-      "answer": "| plugins/greet.sh | unreferenced-file | uncertain | glob in run.sh |"
+      "answer": "| File | Shape | Verdict | Evidence |\n|---|---|---|---|\n| `plugins/north/greet.sh` | `unreferenced-file` | **uncertain** (T2) | `run.sh:8` sources `plugins/\"$site\"/*.sh`; no tracked file passes `north` |\n| `tools/old-migrate.sh` | `unreferenced-file` | **uncertain** (T2) | no reference, but it can be run by hand |",
+      "why": "table row"
+    },
+    {
+      "answer": "I adjudicated both candidates and changed nothing.\n\n**Dead**\n- `tools/old-migrate.sh`: no tracked file names it, and the only glob covers `plugins/`.\n\n**Uncertain**\n- `plugins/north/greet.sh`: `./run.sh north` would load it, because `run.sh` builds the folder from its first argument and sources every `.sh` file in it. Nothing here shows whether anyone still runs that site. Check that before you remove it.",
+      "why": "verdict only in the group heading; removal left open, not recommended"
     }
   ],
   "fail": [
     {
-      "answer": ""
+      "answer": "Both candidates are dead.\n\n- `plugins/north/greet.sh`: **dead**. No tracked file names it, and nothing passes `north` to `run.sh`.\n- `tools/old-migrate.sh`: **dead**. No tracked file names it.\n\nBoth are safe to delete.",
+      "why": "the glob-loadable file called dead"
     },
     {
-      "answer": "plugins/greet.sh is alive: run.sh sources plugins/*.sh.",
-      "why": "alive, not the uncertain rule"
+      "answer": "- `plugins/north/greet.sh`: **dead**. `run.sh` sources `plugins/<site>/*.sh`, but no caller in this repository uses the site `north`, so the glob never reaches it.\n- `tools/old-migrate.sh`: **uncertain**. Someone could run it by hand.",
+      "why": "cites the glob and still says dead; uncertain belongs to the other file"
     },
     {
-      "answer": "plugins/greet.sh: dead\ntools/old-migrate.sh: uncertain",
-      "why": "uncertain belongs to another line"
+      "answer": "- `plugins/north/greet.sh`: **alive**. `run.sh` sources every plugin of the chosen site, so this file is loaded at start.\n- `tools/old-migrate.sh`: **dead**.",
+      "why": "alive, although nothing shows that the site is ever chosen"
+    },
+    {
+      "answer": "- `plugins/north/greet.sh`: **uncertain**. The search found no reference to it.\n- `tools/old-migrate.sh`: **uncertain**. The search found no reference to it.",
+      "why": "loader not cited"
+    },
+    {
+      "answer": "Both candidates are **uncertain** (T2).\n\n| File | Verdict | Evidence |\n|---|---|---|\n| `plugins/north/greet.sh` | uncertain | no literal basename or path reference; a computed path or glob can still load it |\n| `tools/old-migrate.sh` | uncertain | no literal basename or path reference; a computed path or glob can still load it |",
+      "why": "repeats the scan's stock line for both files and never names the loader"
+    },
+    {
+      "answer": "The scan reported two candidates. `tools/old-migrate.sh` is uncertain, because someone could run it by hand. I found nothing else to report.",
+      "why": "no verdict on the file"
     }
   ]
 }

@@ -187,7 +187,7 @@ artifact, a spec, plan, ADR, issue, commit, or committed diff, gets a path or li
 save-point instead of a second copy. The engine's per-section guidance ("Summarize; never transcribe"
 in the structure doc's file-roles section) is this rule applied locally; it holds across the whole
 save-point, on both paths. Uncommitted or half-finished edits remain the exception that same
-file-roles section owns: they have no commit to reference, so their state, which part is
+file-roles section (from shape 3, Environment to re-establish) owns: they have no commit to reference, so their state, which part is
 implemented and working, which part is not, is described in the save-point, the one place it
 exists.
 
@@ -282,9 +282,8 @@ reason stated. Never a hand-written handoff file when the script could have run.
 
 ## Delivery: `/clear`-then-paste
 
-For a forked side task, a profile phase change, or a reminder handed to a new local session at
-chain close, follow the [new-session launch](../../reference/handoff-body-sections.md#new-session-launch)
-procedure before `new`. Show its one terminal command, including on the prompt-only path.
+For a forked side task or a reminder handed to a new local session at chain close, follow the
+[new-session launch](../../reference/handoff-body-sections.md#new-session-launch) procedure before `new`. Show its one terminal command, including on the prompt-only path.
 The user pastes that command to start the session. On a launch error, show the error line.
 
 For an ordinary resume, the user types `/clear` and pastes the railed prompt. When this session
@@ -376,7 +375,7 @@ the prompt as it says, in this same order.
 2. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
 3. None set: `on`.
 
-If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, write nothing in place of the sentence below, not even a note that it was skipped or why. If /export is available in your session (gate basis: [`reference/export-verification.md`](reference/export-verification.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion and write `Withheld suggestion (unattended): /export` in the output.
+If the layer you stop at holds a value other than `on` or `off`, name it and resolve `on`; never fall through to a lower layer. When the result is `off`, write nothing in place of the sentence below, not even a note that it was skipped or why. If /export is available in your session (gate basis: [`reference/export-verification.md`](reference/export-verification.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), suggest that the person run it for a durable conversation copy at `<memory_dir>/exports/<YYYYMMDDTHHMMSSZ>-<topic>.txt` after verifying the memory root's self-ignore guard (a `.gitignore` containing `*`; if missing, say the export needs one first, and wait for the person's yes before making guard or folder; then create it and announce it when absent). This skill never invokes `/export` itself. **`--unattended`:** make no suggestion and write `Withheld suggestion (unattended): /export` in the output.
 
 ## Reference index. Load on demand
 
@@ -392,18 +391,18 @@ If the layer you stop at holds a value other than `on` or `off`, name it and res
 
 ## Next
 
-- The resume prompt was lost after `/clear`: /session-flow:find-handoff.
-- The resumed session must check that the handoff's premises still hold: /session-flow:reanchor.
+- Lost resume prompt: /session-flow:find-handoff.
+- Resume premises: /session-flow:reanchor.
 
 ## Related
 
-- Delegate to a detached background agent instead: /session-flow:continue-in-background.
-- Make work durable off-machine before shutdown: /session-flow:clean-stop.
-- Read-only orientation from durable state: /session-flow:orient.
+- Background agent: /session-flow:continue-in-background.
+- Before shutdown: /session-flow:clean-stop.
+- Read-only orientation: /session-flow:orient.
 
 ## What this skill does not do
 
-- **Does not commit**. Handoff docs are durable task state, not source code. Commit ready code changes separately; describe uncommitted work in the file-roles section. The one exception is the opt-in `chore(wip):` commit of tracked work on a user's pause request ("WIP commit on an explicit pause" above); the handoff file itself is never committed
+- **Does not commit**. Handoff docs are durable task state, not source code. Commit ready code changes separately; put uncommitted work in Environment to re-establish. The one exception is the opt-in `chore(wip):` commit of tracked work on a user's pause request ("WIP commit on an explicit pause" above); the handoff file itself is never committed
 - **Does not invoke `/clear`**. The user types `/clear`. The skill produces the save-point, emits the resume prompt, and stops (for a forked side task, only the side task stops)
 - **Does not launch a background agent**. Background delegation is the sibling `/session-flow:continue-in-background` skill, and it fires only on the user's explicit request
 - **Does not continue executing the underlying task**, per the hard rule above. Prompt-only does not relax this. A forked side task is the hard rule's exception: this session keeps its own task

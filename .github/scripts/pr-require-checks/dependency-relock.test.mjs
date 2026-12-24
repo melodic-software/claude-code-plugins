@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { fixContentRefusal } from "../pr-unblock/dependency-classify.mjs";
 import { COMPILE_COMMAND, main, movePipPin, parseGroups, relockPatch, relockRequest, relockTarget } from "./dependency-relock.mjs";
-import { unifiedDiff } from "./install-script-pin.mjs";
+import { unifiedDiff } from "./unified-diff.mjs";
 import { tempDir } from "../lib/github-test-helpers.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";

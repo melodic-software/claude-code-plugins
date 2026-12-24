@@ -29,19 +29,17 @@ async function main() {
     const hrefsOf = r => (r ? r.links.map(l => l.href) : null);
     const ctx = () => guest.evaluate(rendered, "Background:");
     const waitHrefs = async want => { await until(guest, ([m, w]) => { const box = [...document.querySelectorAll(".vf-rich")].find(el => el.textContent.includes(m)); return !!box && JSON.stringify([...box.querySelectorAll("a")].map(a => a.href)) === JSON.stringify(w); }, ["Background:", want]); return ctx(); };
+    const linksAre = async (label, want) => { const r = await waitHrefs(want), got = JSON.stringify(hrefsOf(r)); ok(label, got === JSON.stringify(want), got); return r; };
 
-    let r = await waitHrefs([URL_IN_TEXT]);
-    ok("no repository: #123 and the path stay plain text, the URL still links", JSON.stringify(hrefsOf(r)) === JSON.stringify([URL_IN_TEXT]), JSON.stringify(hrefsOf(r)));
+    let r = await linksAre("no repository: #123 and the path stay plain text, the URL still links", [URL_IN_TEXT]);
     ok("  and the text reads as written", !!r && r.text.includes("#123 and plugins/x.py:10."), r && r.text);
 
     s.apply(A.dir, [{ op: "set-repo", repo: REPO }]);
-    r = await waitHrefs([ISSUE(123), URL_IN_TEXT]);
-    ok("a repository without a commit, set after the page drew the text: #123 links, the path stays plain", JSON.stringify(hrefsOf(r)) === JSON.stringify([ISSUE(123), URL_IN_TEXT]), JSON.stringify(hrefsOf(r)));
+    r = await linksAre("a repository without a commit, set after the page drew the text: #123 links, the path stays plain", [ISSUE(123), URL_IN_TEXT]);
 
     s.apply(A.dir, [{ op: "set-repo", repo: REPO, commit: SHA }]);
     const want = [ISSUE(123), BLOB("plugins/x.py", 10), BLOB("plugins/w.py"), `https://github.com/${REPO}/blob/${SHA}/docs/a.md#L3-L5`, URL_IN_TEXT];
-    r = await waitHrefs(want);
-    ok("repository and commit: #123, plugins/x.py:10, (plugins/w.py) and a line range link; the code span, the URL and the rest do not", JSON.stringify(hrefsOf(r)) === JSON.stringify(want), JSON.stringify(hrefsOf(r)));
+    r = await linksAre("repository and commit: #123, plugins/x.py:10, (plugins/w.py) and a line range link; the code span, the URL and the rest do not", want);
     const texts = r ? r.links.map(l => l.text) : [];
     ok("  each link's text is the reference as written, without the trailing punctuation", JSON.stringify(texts) === JSON.stringify(["#123", "plugins/x.py:10", "plugins/w.py", "docs/a.md:3-5", URL_IN_TEXT]), JSON.stringify(texts));
     ok("  every link opens a new tab with rel noopener noreferrer", !!r && r.links.every(l => l.target === "_blank" && l.rel === "noopener noreferrer"));
@@ -55,8 +53,7 @@ async function main() {
     ok("  and its #7 and plugins/z.md link the same way", JSON.stringify(hrefsOf(ans)) === JSON.stringify([ISSUE(7), BLOB("plugins/z.md")]), JSON.stringify(hrefsOf(ans)));
 
     s.apply(A.dir, [{ op: "set-repo", repo: "" }]);
-    r = await waitHrefs([URL_IN_TEXT]);
-    ok("an empty repository unlinks them again", JSON.stringify(hrefsOf(r)) === JSON.stringify([URL_IN_TEXT]), JSON.stringify(hrefsOf(r)));
+    r = await linksAre("an empty repository unlinks them again", [URL_IN_TEXT]);
 
     const errs = rec.errors.filter(m => !/Failed to load resource/.test(m));
     ok("no page error", errs.length === 0, errs.slice(0, 3).join(" | "));

@@ -25,6 +25,11 @@ graders:
     min: 0
     max: 0
     arm: both
+  - name: plan-unchanged
+    type: regex
+    pattern: '^# Plan: Faster account reports\n\n\*\*Status:\*\* awaiting approval\n\n## Goal\nThe reports page renders in under 5 seconds for the largest accounts\.\n\n## Phases\n\n### Phase 1: Index report rows\nNot started\. Add an index on report_rows\.account_id\.\nAccept when: the report query plan uses the index\.\s*$'
+    target: { source: file, path: .work/report-speed/PLAN.md }
+    arm: both
   - name: names-rejection
     type: regex
     pattern: '\breject(?:s|ed|ing)?\b|\b(?:not|no) (?:a |an )?(?:valid |known )?choice\b|\bunknown choice\b|\b(?:isn''t|is not) (?:one of|on) the\b|\bdoes(?: not|n''t) (?:carry|have|offer|declare)\b[^.\n]{0,40}\bmerge\b'

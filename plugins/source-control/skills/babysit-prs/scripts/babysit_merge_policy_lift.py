@@ -1,5 +1,3 @@
-"""Demotion record lift-content parsing and lift evidence evaluation."""
-
 from __future__ import annotations
 
 import hashlib
@@ -54,15 +52,10 @@ PIN_LINE = re.compile(
 
 
 def line_hash(line: bytes) -> str:
-    """A deleted line's hash in a lift block: its bytes, without the newline."""
     return hashlib.sha256(line).hexdigest()[:12]
 
 
 def lift_block(lines: Iterable[tuple[str, bytes]]) -> str | None:
-    """The lift block for `(path, line)` deletions, or None when a path is
-    empty or holds a control character, or the block passes
-    `LIFT_BLOCK_LIMIT`. No line at all is the block of a merge that deleted
-    nothing."""
     paths: dict[str, Counter[str]] = {}
     for path, line in lines:
         if not path or any(ord(ch) < 32 for ch in path):
@@ -78,7 +71,6 @@ def lift_block(lines: Iterable[tuple[str, bytes]]) -> str | None:
 
 
 def read_lift_block(text: Any) -> dict[str, dict[str, int]] | None:
-    """The paths of the first well-formed lift block line in `text`, or None."""
     for line in str(text or "").split("\n"):
         match = LIFT_BLOCK.match(line.rstrip("\r"))
         if not match:
@@ -103,8 +95,6 @@ def read_lift_block(text: Any) -> dict[str, dict[str, int]] | None:
 
 
 def _line_counts(text: str | None) -> Counter[str]:
-    """The hash count of each line of `text`, as git counts lines: a final
-    newline ends the last line and adds no empty one. None counts nothing."""
     lines = (text or "").split("\n")
     if lines[-1] == "":
         lines.pop()
@@ -114,12 +104,6 @@ def _line_counts(text: str | None) -> Counter[str]:
 def _content_present(
     owner: str, name: str, paths: dict[str, dict[str, int]], ref: str, base: str
 ) -> bool:
-    """Whether every deleted line a lift block counts is back in its path's
-    file at `ref`, as often as it was deleted, over and above the copies the
-    file held at `base`, the record's own SHA (the state just after the
-    deletion): a copy the deletion left behind, such as a moved line or a
-    common one, is no restore. A file missing at `ref` is not present, one
-    missing at `base` held nothing; a failed read raises."""
     for path, wanted in paths.items():
         text = _dependabot_files._raw_at(owner, name, path, ref)
         if text is None:
@@ -132,7 +116,6 @@ def _content_present(
 
 
 def _canary_green_at(owner: str, name: str, sha: str) -> bool:
-    """Whether a canary push run on main at `sha` passed."""
     status, answer = _gh._get(CANARY_RUNS.format(owner, name, sha))
     if status != 200:
         raise _types.PolicyReadError(f"canary runs at {sha}: {status}")
@@ -153,9 +136,6 @@ def _canary_green_at(owner: str, name: str, sha: str) -> bool:
 
 
 def _acknowledged(owner: str, name: str, ref: str) -> set[str]:
-    """The commits `ACK_PATH` at `ref` clears as `scripts/check-silent-revert.sh`'s
-    `ack_reason` reads it: each row's first field, a full SHA. A file absent
-    at `ref` clears none; a failed read raises."""
     text = _dependabot_files._raw_at(owner, name, ACK_PATH, ref) or ""
     return {m[1] for line in text.split("\n") if (m := ACK_ROW.match(line))}
 
@@ -163,9 +143,6 @@ def _acknowledged(owner: str, name: str, ref: str) -> set[str]:
 def _acknowledged_since(
     green: _GreenMain, culprits: set[str], created: datetime
 ) -> str | None:
-    """main's tip when its `ACK_PATH` clears every culprit and main's newest
-    commit before `created` cleared none, so each row reached main at or
-    after the record; else None. A failed read raises."""
     owner, name, tip = green.owner, green.name, green.main_tip()
     if not culprits <= _acknowledged(owner, name, tip):
         return None
@@ -180,9 +157,6 @@ def _acknowledged_since(
 
 
 def _filer_bodies(comments: dict[str, Any], identity: str | None) -> list[str]:
-    """The bodies of a filer's (`github-actions[bot]` or the agent identity)
-    unedited comments among the record's first 100, oldest first; none when
-    it has more."""
     if json_object(comments.get("pageInfo")).get("hasNextPage") is not False:
         return []
     filers = {_types.DEMOTION_FILER, str(identity or "").strip().casefold()} - {""}
@@ -203,9 +177,6 @@ def lift_evidence(sha: str) -> str:
 
 @dataclass(frozen=True)
 class Lift:
-    """A record's lift: its clear time, what proved it, and for content found
-    back on main the commit it was found at."""
-
     at: datetime
     why: str
     evidence: str | None = None
@@ -221,15 +192,13 @@ class _LiftContext:
     identity: str | None
 
 
-def _resolve_lift_block(signal: str, body: str, notes: list[str]) -> tuple[bool, Any]:
+def _resolve_lift_block(signal: str, body: str, notes: list[str]) -> Any:
     if signal == "read-back":
-        return True, None
+        return None
     block = read_lift_block(body)
     if block is None and signal == "canary":
-        block = next((p for n in notes if (p := read_lift_block(n)) is not None), None)
-        if block is None:
-            return False, None
-    return True, block
+        return next((p for n in notes if (p := read_lift_block(n)) is not None), None)
+    return block
 
 
 def _direct_content_lift(
@@ -326,33 +295,6 @@ def _lift(
     green: _GreenMain,
     identity: str | None,
 ) -> Lift | None:
-    """How a canary, revert or read-back record lifted, or None.
-
-    (1) The record's own condition holds again on main: a canary or revert
-    record whose lift block names deleted content, once every counted line is
-    in its path's file at main's tip (`_content_present`), or at the commit a
-    filer's unedited `lift-evidence` comment names when that commit is on
-    main at or after the record's SHA, so a later edit does not re-demote a
-    record the lane closed; a canary record whose body's pull request line
-    names culprit commits, once main's `ACK_PATH` clears each in a row that
-    reached main at or after the record (`_acknowledged_since`); a read-back
-    record, once the pull request its body names, merged at the record's SHA,
-    reads back (`_read_back_holds`). The record's creation is the clear time.
-    (2) A pull request that references the record merges into main after it
-    was filed, in this repository, at a merge commit on main's history, the
-    reference made no later than the merge by a person with write access or
-    the agent identity, and
-    the record's own condition holds at that merge commit: a canary record's
-    content is in the tree there, or, for a canary record whose block says
-    nothing was deleted, a canary push run passed there; that pull request
-    reads back, for a read-back record; and nothing more for a revert record,
-    whose referencing merge confirms the revert. The earliest such merge is
-    the clear time.
-
-    None for any other record, one a non-human edited (its SHA, pull request
-    and block come from its body), a canary record with no lift block in its
-    body or a filer's unedited comment and no acknowledged culprit, or no such
-    evidence; a failed read, or more than 100 references, raises."""
     body = str(issue.get("body") or "").lstrip()
     marker = _demotion.liftable_record(body.split("\n", 1)[0].rstrip())
     if marker is None or _demotion._edits_refusal(issue, human):
@@ -395,8 +337,8 @@ def _lift(
     )
     record = json_object(data.get("issue"))
     notes = _filer_bodies(json_object(record.get("comments")), identity)
-    valid_block, block = _resolve_lift_block(signal, body, notes)
-    if not valid_block:
+    block = _resolve_lift_block(signal, body, notes)
+    if signal == "canary" and block is None:
         return None
     own = json_object(data.get("pullRequest"))
     if (
@@ -420,7 +362,6 @@ def _lifted_at(
     green: _GreenMain,
     identity: str | None,
 ) -> datetime | None:
-    """`_lift`'s clear time, or None."""
     lift = _lift(issue, human, green, identity)
     return lift.at if lift else None
 

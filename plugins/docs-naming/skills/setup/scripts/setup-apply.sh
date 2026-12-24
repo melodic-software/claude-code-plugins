@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Every single-quoted `${...}` below is a jq program argument, never a shell expansion.
-# shellcheck disable=SC2016
 # Exit: 0 written or already configured, 2 usage error or an unwritable target.
 set -uo pipefail
 
@@ -8,6 +6,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE="$SCRIPT_DIR/../templates/docs-naming.json"
 # shellcheck source=plugins/docs-naming/lib/layer-yaml.sh
 . "${SCRIPT_DIR%/*/*/*}/lib/layer-yaml.sh"
+# shellcheck source=plugins/docs-naming/lib/root-scopes.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/root-scopes.sh"
 LEGACY_REL=".claude/docs-naming.json"
 
 die() {
@@ -25,10 +25,6 @@ Usage: setup-apply.sh --defaults [--root <dir>]
   --root <dir>   repository root
 Exit: 0 written or already configured; 2 usage error or an unwritable target.
 EOF
-}
-
-jqr() {
-  jq "$@" | tr -d '\r'
 }
 
 ROOT=""
@@ -67,11 +63,7 @@ command -v jq >/dev/null 2>&1 || die "jq is required and is not on PATH"
 [[ -f "$TEMPLATE" ]] || die "bundled defaults missing at $TEMPLATE"
 [[ "$WANT_DEFAULTS" -eq 1 || -n "$PAIRS" ]] || die "nothing to do: pass --defaults or at least one <key>=<value>"
 
-if [[ -z "$ROOT" ]]; then
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ROOT=""
-  [[ -n "$ROOT" ]] || die "not inside a git repository and no --root given"
-fi
-[[ -d "$ROOT" ]] || die "--root '$ROOT' is not a directory"
+resolve_root
 
 home="$(layer_yaml_home "$ROOT" 2>&1)" || die "$home"
 TARGET_REL="$home/docs-naming.yaml"

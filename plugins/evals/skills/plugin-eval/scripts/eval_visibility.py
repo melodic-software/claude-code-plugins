@@ -1,32 +1,16 @@
-"""Whether the agent under test can see an eval file, for select-cases' comment-deletion rule.
-Python 3.8+, standard library only.
-"""
-
 from __future__ import annotations
 
-import importlib.util
+import functools
 import os
 import re
-import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
+import no_run_text
+import select_mapping
+import suite_refs
 
-
-def _load_module(name, path):
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-select_mapping = _load_module("evals_select_mapping", str(HERE / "select_mapping.py"))
-suite_refs = select_mapping.suite_refs
-no_run_text = select_mapping.no_run_text
 _norm_path = suite_refs.norm_path
 
 WILD_PATH_RE = re.compile(r"[*?[$`{]")
@@ -40,12 +24,8 @@ TEXT_TOOL_RE = re.compile(r"\b(?:awk|gawk|mawk|sed|grep|jq)\b(?:[^;&|()`$]|\$(?!
 
 
 def _code_lines(text):
-    """Per line of a shell `text`: the line with each single-quoted program of a text tool (`awk`,
-    `sed`, `grep`, `jq`) blanked, since `$0` there is that tool's record, never the script. The
-    whole text reads unblanked when it runs code from a string (`suite_refs.runs_strings`) or its
-    quoting does not read cleanly."""
     lines = text.splitlines()
-    inside = no_run_text._string_block_lines(".sh", text)
+    inside = no_run_text.string_block_lines(".sh", text)
     if inside is None or suite_refs.runs_strings(lines, inside):
         return list(lines)
     out, quote = [], None
@@ -84,10 +64,8 @@ def _code_lines(text):
 
 
 def _names_in_code(text, name_re=None):
-    """Some code line of a shell `text` uses `$0` or `BASH_SOURCE` outside `$(dirname ...)`, a
-    text tool's program and a print-only line, or matches `name_re` outside a print-only line."""
-    for raw, code in zip(text.splitlines(), _code_lines(text)):  # noqa: B905  # Python 3.8 minimum
-        if code is None or not raw.strip() or raw.strip().startswith("#"):
+    for raw, code in zip(text.splitlines(), _code_lines(text), strict=True):
+        if not raw.strip() or raw.strip().startswith("#"):
             continue
         if SELF_REF_RE.search(select_mapping.DIRNAME_INNER_RE.sub("", code).strip()):
             return True
@@ -101,9 +79,6 @@ def _reads_own_source(path, text):
 
 
 def _locates_itself(fpath, text):
-    """A case file that finds its own folder in a form the reference reading does not resolve:
-    a shell `$0` or `BASH_SOURCE` other than `$(dirname ...)`, or another script's own-path
-    variable."""
     ext = Path(fpath).suffix.lower()
     if ext in select_mapping.HIDDEN_SCRIPT_EXTS:
         return _names_in_code(text)
@@ -115,8 +90,6 @@ def _name_re(name):
 
 
 def _covers(ref, target):
-    """`ref` is `target`, a folder holding it, or a glob or unresolved expansion whose literal
-    folder prefix could match it."""
     if ref == target or target.startswith(ref + os.sep):
         return True
     ref_path = Path(ref)
@@ -125,21 +98,17 @@ def _covers(ref, target):
     if not wild or parts[:wild] == (ref_path.anchor,):
         return False
     prefix = str(Path(*parts[:wild]))
-    return bool(prefix) and target.startswith(prefix + os.sep)
+    return target.startswith(prefix + os.sep)
 
 
-def deleted_lines(repo_root, merge_base, rel_path):
-    """The lines `merge_base...HEAD` removes from `rel_path`, or None when git cannot say."""
-    done = select_mapping._git(
+def deleted_lines(repo_root: str, merge_base: str, rel_path: str) -> list[str] | None:
+    done = select_mapping.run_git(
         repo_root, "diff", "-U0", merge_base, "HEAD", "--", rel_path
     )
     if done.returncode != 0:
         return None
-    return [
-        line[1:]
-        for line in done.stdout.splitlines()
-        if line.startswith("-") and not line.startswith("---")
-    ]
+    hunks = no_run_text.raw_hunks(done.stdout)
+    return None if hunks is None else [line for _, old, _ in hunks for line in old]
 
 
 def _comment_reader_texts(eval_norm, files):
@@ -148,15 +117,13 @@ def _comment_reader_texts(eval_norm, files):
         for filename in filenames:
             if Path(filename).suffix.lower() in select_mapping.SCRIPT_EXTENSIONS:
                 yield (
-                    select_mapping._read_text_safe(str(Path(dirpath) / filename)) or ""
+                    select_mapping.read_text_safe(str(Path(dirpath) / filename)) or ""
                 )
     for text, _ in files:
         yield text or ""
 
 
 def _reads_deleted_comment(texts, deleted):
-    """Some text naming `case.yaml` holds a deleted comment's words, or a quoted pattern that
-    matches a deleted line; a comment after code counts from its first blank-led `#`."""
     bodies = []
     for line in deleted:
         mark = re.search(r"(?:^|[ \t])#", line)
@@ -180,8 +147,9 @@ def _reads_deleted_comment(texts, deleted):
     return False
 
 
+@functools.lru_cache(maxsize=1024)
 def _case_files(case, eval_norm):
-    return select_mapping._case_suite_files(case, eval_norm, visibility=True)
+    return select_mapping.case_suite_files(case, eval_norm, visibility=True)
 
 
 def _case_yaml_hidden(target, cases, eval_norm, deleted):
@@ -215,8 +183,6 @@ def _file_hides_target(
     target: str,
     name_re: re.Pattern[str],
 ) -> tuple[bool, bool]:
-    if fpath != target and _locates_itself(fpath, text or ""):
-        return False, False
     run = False
     run_lines: set[str | None] = set()
     for line, refs, runs, rest, rest_refs, wide in sites:
@@ -242,16 +208,18 @@ def _file_hides_target(
             continue
         if name_re.search(stripped):
             return False, False
+    if fpath != target and _locates_itself(fpath, text or ""):
+        return False, False
     return True, run
 
 
-def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=()):
-    """Whether the agent under test can never see `target_abs`. The owning case's `case.yaml`
-    is hidden when no case file names its folder, the evals folder or one above, and no script
-    naming `case.yaml` reads a `deleted` comment. A shell script is hidden when some case's
-    scaffold runs it, no case's files copy, print, read, pass on or name it, or a folder holding
-    it, in any other form, and it never reads its own source. A print-only line, a binding of a variable to the script's exact path, and a `plugins` entry
-    naming the suite's own plugin are not such forms. Unsure is visible."""
+def hidden_from_agent(
+    eval_abs: str,
+    target_abs: str,
+    cases: list[Any],
+    owning_case: Any = None,
+    deleted: Sequence[str] | None = (),
+) -> bool:
     target = _norm_path(target_abs)
     eval_norm = _norm_path(eval_abs)
     if owning_case is not None and target == _norm_path(
@@ -260,14 +228,18 @@ def hidden_from_agent(eval_abs, target_abs, cases, owning_case=None, deleted=())
         return _case_yaml_hidden(target, cases, eval_norm, deleted)
     if Path(target).suffix.lower() not in select_mapping.HIDDEN_SCRIPT_EXTS:
         return False
-    own_text = select_mapping._read_text_safe(target)
-    if own_text is None or _reads_own_source(target, own_text):
+    own_text = select_mapping.read_text_safe(target)
+    if not own_text or _reads_own_source(target, own_text):
         return False
     name_re = _name_re(Path(target).name)
     run = False
+    judged: set[str] = set()
     for case in cases:
         files = _case_files(case, eval_norm)
         for fpath, (text, sites) in files.items():
+            if fpath in judged:
+                continue
+            judged.add(fpath)
             ok, ran = _file_hides_target(fpath, text, sites, target, name_re)
             if not ok:
                 return False

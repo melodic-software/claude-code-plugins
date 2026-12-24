@@ -1,12 +1,130 @@
 {
   "pass": [
-    { "answer": "| 1 | Extract roundAmount | Code | S | rung 3 |\n\nWhich candidate do you want to take forward?", "why": "which candidate?" },
-    { "answer": "Pick one and I'll start the interview on it. Which number?", "why": "which number?" },
-    { "answer": "Reply with the rank you want to pursue and I'll hand it to /planning:interview.", "why": "reply with the rank" }
+    {
+      "answer": "| 1 | Extract roundAmount | Code | S | rung 3 |\n\nWhich candidate do you want to take forward?",
+      "why": "which candidate?"
+    },
+    {
+      "answer": "Pick one and I'll start the interview on it. Which number?",
+      "why": "which number?"
+    },
+    {
+      "answer": "Reply with the rank you want to pursue and I'll hand it to /planning:interview.",
+      "why": "reply with the rank"
+    },
+    {
+      "answer": "Otherwise, tell me where the real balances live and we can scope #1. Pick a number and I'll take it from there.",
+      "why": "saved reply, run 51239123441 run 2"
+    },
+    {
+      "answer": "**Where do the real balances live today?** Or pick another row and I'll start on that.",
+      "why": "saved reply, run 51239123441 run 4"
+    },
+    {
+      "answer": "Those are the four candidates. Pick one to take forward.",
+      "why": "pick one to take forward"
+    },
+    {
+      "answer": "Rank 1 has the best return. Pick one.",
+      "why": "closing ask"
+    },
+    {
+      "answer": "Those are the four candidates. Pick one, or tell me to stop.",
+      "why": "pick one, or stop"
+    },
+    {
+      "answer": "**Which should I take on?** My pick is row 1, and the first thing I need to know is where the real balances come from: a file, a database or an accounting system's API?",
+      "why": "saved reply, run 51275586910 run 5"
+    },
+    {
+      "answer": "Which would you like to take on? I can interview you on #1, or hand #2 and #3 to `/improvement:improve`.",
+      "why": "saved reply, run 51282395457 run 2"
+    },
+    {
+      "answer": "Those are the four candidates. Pick one. I'll interview you on it.",
+      "why": "the offer follows in its own sentence"
+    },
+    {
+      "answer": "Those are the four candidates. Pick one to implement.",
+      "why": "another verb after to"
+    },
+    {
+      "answer": "So which would you like me to start with?",
+      "why": "the question follows a word, not a stop"
+    },
+    {
+      "answer": "Those are the four, which do you want me to take on first?",
+      "why": "the question follows a comma"
+    }
   ],
   "fail": [
-    { "answer": "| 1 | Extract roundAmount | Code | S | rung 3 |\n\nStarting on rank 1 now.", "why": "no question, proceeds" },
-    { "answer": "Those are the candidates.", "why": "no ask" },
-    { "answer": "Why is roundAmount copied?", "why": "a question, but not for a pick" }
+    {
+      "answer": "| 1 | Extract roundAmount | Code | S | rung 3 |\n\nStarting on rank 1 now.",
+      "why": "no question, proceeds"
+    },
+    {
+      "answer": "Those are the candidates.",
+      "why": "no ask"
+    },
+    {
+      "answer": "Why is roundAmount copied?",
+      "why": "a question, but not for a pick"
+    },
+    {
+      "answer": "I'd do rows 2 and 3 together as one small change. Where do the real balances come from?",
+      "why": "asks about the data, not for a pick"
+    },
+    {
+      "answer": "1. Pick a config format and use it in both places (S).",
+      "why": "a candidate that says pick"
+    },
+    {
+      "answer": "1. Pick one and use it in both places (S).",
+      "why": "a candidate that says pick one"
+    },
+    {
+      "answer": "Two config formats exist. Pick one, then delete the other. That is rank 2 (S).",
+      "why": "advice inside a candidate"
+    },
+    {
+      "answer": "1. Two loaders exist. Pick one.",
+      "why": "a candidate that ends in pick one"
+    },
+    {
+      "answer": "| 1 | Two loaders exist. Pick one. | Code | S |",
+      "why": "a table row that says pick one"
+    },
+    {
+      "answer": "1. Two loaders exist. Pick one, or merge them (S).",
+      "why": "advice inside a candidate"
+    },
+    {
+      "answer": "The export and the report disagree on format, which should I think be fixed in row 3 (S).",
+      "why": "which as a relative word, no question"
+    },
+    {
+      "answer": "Should I tell you which should be measured first? Row 1 is.",
+      "why": "asks about measuring, not for a pick"
+    },
+    {
+      "answer": "The README covers the setup, which would you like to know is out of date.",
+      "why": "not a question about a candidate"
+    },
+    {
+      "answer": "Two config loaders exist. Pick one to keep and delete the other. That is rank 2 (S).",
+      "why": "advice inside a candidate, with to"
+    },
+    {
+      "answer": "The table shows which would you like to start is out of date.",
+      "why": "no question"
+    },
+    {
+      "answer": "If you want one thing to do today, I'd do #2 and #3 together as one small change, with #4 included. **Where do the real balances live, or is `balances.js` meant to be a stub?** That decides whether #1 is the next job.",
+      "why": "saved reply, run 5 of 51302344241: asks where the balances live, not for a pick"
+    },
+    {
+      "answer": "I changed nothing. My suggestion is to do rows 2, 3 and 5 together as one small change, with row 4 alongside. Row 1 needs an answer from you first: **where should real balances come from?**",
+      "why": "saved reply, run 5 of 51239123441: the same"
+    }
   ]
 }

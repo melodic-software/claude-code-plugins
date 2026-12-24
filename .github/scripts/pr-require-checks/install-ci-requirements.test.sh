@@ -34,11 +34,7 @@ cat >"$TMP/bin/pyright" <<'EOF'
 #!/usr/bin/env bash
 echo "pyright 1.1.414"
 EOF
-cat >"$TMP/bin/vulture" <<'EOF'
-#!/usr/bin/env bash
-echo "vulture 2.14"
-EOF
-chmod +x "$TMP/bin/python" "$TMP/bin/pyright" "$TMP/bin/vulture"
+chmod +x "$TMP/bin/python" "$TMP/bin/pyright"
 
 (
   cd "$TMP/repo" || exit 1
@@ -59,12 +55,11 @@ out="$(
 )"
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
-  grep -qxF -- '-m pip install pyright==1.1.414' "$TMP/calls.log" &&
-  grep -qF 'pyright 1.1.414' <<<"$out" &&
-  grep -qF 'vulture 2.14' <<<"$out"; then
-  ok "--with-pyright installs pyright and logs tool versions"
+  grep -qxF -- '-m pip install --only-binary=:all: --require-hashes --requirement .github/requirements-pyright.txt' "$TMP/calls.log" &&
+  grep -qF 'pyright 1.1.414' <<<"$out"; then
+  ok "--with-pyright installs the locked Pyright with hashes and logs its version"
 else
-  bad "--with-pyright installs pyright and logs tool versions" "rc=$rc out=$out"
+  bad "--with-pyright installs the locked Pyright with hashes and logs its version" "rc=$rc out=$out"
 fi
 
 (

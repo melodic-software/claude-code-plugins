@@ -72,53 +72,48 @@ run_hook() {
 
 installs() { find "$1/python" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d '[:space:]'; }
 
+expect_silent_installs() {
+  if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == "$1" ]]; then
+    ok "$2"
+  else
+    fail "$3: rc=$RC installs=$(installs "$data") output=[$OUT]"
+  fi
+}
+
 root="$(new_plugin first "$digest")"
 data="$WORK/data-first"
 run_hook "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")"
-out="$OUT"
-if [[ "$RC" -eq 0 && -z "$out" && "$(installs "$data")" == 1 ]]; then
-  ok "first session installs the locked set into CLAUDE_PLUGIN_DATA silently"
-else
-  fail "first session: rc=$RC installs=$(installs "$data") output=[$out]"
-fi
+expect_silent_installs 1 "first session installs the locked set into CLAUDE_PLUGIN_DATA silently" "first session"
 
 run_hook "$root" "$EMPTY" CLAUDE_PLUGIN_DATA="$(native "$data")"
-out="$OUT"
-if [[ "$RC" -eq 0 && -z "$out" && "$(installs "$data")" == 1 ]]; then
-  ok "second session is a silent no-op"
-else
-  fail "second session: rc=$RC installs=$(installs "$data") output=[$out]"
-fi
+expect_silent_installs 1 "second session is a silent no-op" "second session"
 
 root="$(new_plugin bad "$(printf '0%.0s' {1..64})")"
 data="$WORK/data-bad"
 run_hook "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")"
-out="$OUT"
-if [[ "$RC" -eq 0 && "$out" == *'"systemMessage"'* && "$out" != *'"additionalContext"'* &&
-  "$out" == *'not installed; '* && "$out" == *'pip install --require-hashes failed'* &&
-  "$out" == *'Repair with:'* && "$(installs "$data")" == 0 ]]; then
+if [[ "$RC" -eq 0 && "$OUT" == *'"systemMessage"'* && "$OUT" != *'"additionalContext"'* &&
+  "$OUT" == *'not installed; '* && "$OUT" == *'pip install --require-hashes failed'* &&
+  "$OUT" == *'Repair with:'* && "$(installs "$data")" == 0 ]]; then
   ok "a failed install surfaces a user notice with the repair line and installs nothing"
 else
-  fail "failed install: rc=$RC installs=$(installs "$data") output=[$out]"
+  fail "failed install: rc=$RC installs=$(installs "$data") output=[$OUT]"
 fi
 
 root="$(new_plugin nodata "$digest")"
 run_hook "$root" "$WHEELS" CLAUDE_PLUGIN_DATA=
-out="$OUT"
-if [[ "$RC" -eq 0 && -z "$out" ]]; then
+if [[ "$RC" -eq 0 && -z "$OUT" ]]; then
   ok "no CLAUDE_PLUGIN_DATA is a silent no-op"
 else
-  fail "no data dir: rc=$RC output=[$out]"
+  fail "no data dir: rc=$RC output=[$OUT]"
 fi
 
 root="$(new_plugin evalskip "$digest")"
 data="$WORK/data-evalskip"
 run_hook "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" EVAL_PLAYWRIGHT_SKIP_PYDEPS=1
-out="$OUT"
-if [[ "$RC" -eq 0 && -z "$out" && ! -e "$data/python" ]]; then
+if [[ "$RC" -eq 0 && -z "$OUT" && ! -e "$data/python" ]]; then
   ok "EVAL_PLAYWRIGHT_SKIP_PYDEPS=1 installs nothing and says nothing"
 else
-  fail "EVAL_PLAYWRIGHT_SKIP_PYDEPS=1: rc=$RC data=$data output=[$out]"
+  fail "EVAL_PLAYWRIGHT_SKIP_PYDEPS=1: rc=$RC data=$data output=[$OUT]"
 fi
 
 for value in unset '' 0 true ' 1' 1x; do
@@ -128,12 +123,7 @@ for value in unset '' 0 true ' 1' 1x; do
   else
     run_hook "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" EVAL_PLAYWRIGHT_SKIP_PYDEPS="$value"
   fi
-  out="$OUT"
-  if [[ "$RC" -eq 0 && -z "$out" && "$(installs "$data")" == 1 ]]; then
-    ok "EVAL_PLAYWRIGHT_SKIP_PYDEPS=[$value] still installs"
-  else
-    fail "EVAL_PLAYWRIGHT_SKIP_PYDEPS=[$value]: rc=$RC installs=$(installs "$data") output=[$out]"
-  fi
+  expect_silent_installs 1 "EVAL_PLAYWRIGHT_SKIP_PYDEPS=[$value] still installs" "EVAL_PLAYWRIGHT_SKIP_PYDEPS=[$value]"
 done
 
 tools="$WORK/tools"
@@ -152,7 +142,6 @@ else
   fail "no python: rc=$rc output=[$out]"
 fi
 
-# shellcheck disable=SC2016  # the stub bodies expand when the stubs run, not here
 native_hook() {
   local stubs="$WORK/stubs-$1"
   mkdir -p "$stubs"
@@ -164,7 +153,6 @@ native_hook() {
   RC=$?
   ARGV="$(cat "$WORK/argv.log" 2>/dev/null)"
 }
-# shellcheck disable=SC2016  # the stub body expands when the stub runs, not here
 for ostype in msys cygwin; do
   native_hook "$ostype" '[ "$1" = -m ] && printf "C:%s\n" "$2"'
   if [[ "$RC" -eq 0 && -z "$OUT" && "$ARGV" == "C:$root/$SKILL_REL/scripts/pydeps.py|install|--data-dir|C:$WORK/data-native|" ]]; then
@@ -195,35 +183,19 @@ printf 'install_python_deps_enabled: false\n' >"$proj_false/docs/conventions/pla
 
 data="$WORK/data-default-off"
 run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")"
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 0 ]]; then
-  ok "plugin default off installs nothing and exits quietly"
-else
-  fail "default off: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
+expect_silent_installs 0 "plugin default off installs nothing and exits quietly" "default off"
 
 data="$WORK/data-user-false-repo-true"
 run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" CLAUDE_PROJECT_DIR="$proj_true" CLAUDE_PLUGIN_OPTION_INSTALL_PYTHON_DEPS_ENABLED=false
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 0 ]]; then
-  ok "user layer false beats repository layer true and exits quietly"
-else
-  fail "user false over repo true: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
+expect_silent_installs 0 "user layer false beats repository layer true and exits quietly" "user false over repo true"
 
 data="$WORK/data-user-unset-repo-false"
 run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" CLAUDE_PROJECT_DIR="$proj_false"
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 0 ]]; then
-  ok "user layer unset with repository layer false exits quietly"
-else
-  fail "user unset with repo false: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
+expect_silent_installs 0 "user layer unset with repository layer false exits quietly" "user unset with repo false"
 
 data="$WORK/data-user-unset-repo-true"
 run_hook_raw "$root" "$WHEELS" CLAUDE_PLUGIN_DATA="$(native "$data")" CLAUDE_PROJECT_DIR="$proj_true"
-if [[ "$RC" -eq 0 && -z "$OUT" && "$(installs "$data")" == 1 ]]; then
-  ok "user layer unset with repository layer true installs the locked set"
-else
-  fail "user unset with repo true: rc=$RC installs=$(installs "$data") output=[$OUT]"
-fi
+expect_silent_installs 1 "user layer unset with repository layer true installs the locked set" "user unset with repo true"
 
 if jq -e '.hooks.SessionStart[0].hooks[0].async == true' "$HOOK_DIR/hooks.json" >/dev/null 2>&1; then
   ok "hooks.json registers SessionStart install-python-deps with async: true"

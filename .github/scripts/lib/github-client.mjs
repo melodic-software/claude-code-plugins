@@ -1,27 +1,12 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { rateLimitLatch, SERVER_RETRY_BUDGET_MS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { detailSuffix, GITHUB_API_URL, GitHubError, isFault, paginate, requestGitHub, responseDetail } from "./github-request-core.mjs";
-import { ATTEMPT_TIMEOUT_MS, brokenBody, errorLabel, isGraphQLRead, networkFailure, RESEND_ONCE, retryRequest } from "./retry-core.mjs";
+import { ATTEMPT_TIMEOUT_MS, brokenText, errorLabel, isGraphQLRead, networkFailure, RESEND_ONCE, retryRequest } from "./retry-core.mjs";
 
 const SERVER_RETRY_DELAYS_MS = [2000, 4000];
 
 export { detailSuffix, errorLabel, GitHubError, isGraphQLRead as graphqlQuery, isFault, networkFailure, paginate, RESEND_ONCE, responseDetail };
 
-/**
- * Wraps a fetch so every attempt goes through the rate guard's latch, and an
- * idempotent request (a GET, or a GraphQL query) has each attempt aborted
- * after attemptTimeoutMs and is sent again, at most 3 attempts in all, after a
- * full-jitter wait (a random share of 2 s, then of 4 s), when GitHub answers
- * it 5xx, answers it 200 with an empty body or unparsable JSON, or it fails
- * on the network. Failed attempts' time plus the waits, summed over every call
- * through one wrapper, is capped at SERVER_RETRY_BUDGET_MS. The last answer is
- * returned, or the last error thrown. Any other request is sent once and never
- * timed out, unless marked RESEND_ONCE. With resendLimited, an idempotent
- * request a rate limit refused is sent again, inside the same 3 attempts, once
- * the latch waits out the reset.
- */
 export function retryServerErrors(fetchImpl, options = {}) {
   const {
     sleep,
@@ -48,45 +33,6 @@ export function retryServerErrors(fetchImpl, options = {}) {
   });
 }
 
-/**
- * The GET answers conditionalReads keeps: per key, the URL, its ETag, body and
- * headers. In memory for the process; with `dir`, each entry is also a file
- * there, so a later step of the same job that names the same directory starts
- * with it. Name a directory under RUNNER_TEMP, and only on steps that run
- * before any step that runs pull request or model code: a 304 replays the
- * file as GitHub's answer. A file that cannot be read, or names another URL,
- * counts as absent, and a write that fails keeps the entry in memory only.
- */
-export function readStore(dir = "") {
-  const kept = new Map();
-  const file = (key) => join(dir, `${key}.json`);
-  return {
-    get(key, url) {
-      if (!kept.has(key) && dir) {
-        try {
-          const entry = JSON.parse(readFileSync(file(key), "utf8"));
-          new Headers(entry.headers);
-          if (entry.url === url && typeof entry.etag === "string" && typeof entry.body === "string") {
-            kept.set(key, entry);
-          }
-        } catch {}
-      }
-      return kept.get(key);
-    },
-    set(key, entry) {
-      kept.set(key, entry);
-      if (dir) {
-        try {
-          mkdirSync(dir, { recursive: true });
-          const temp = `${file(key)}.${process.pid}.tmp`;
-          writeFileSync(temp, JSON.stringify(entry), { mode: 0o600 });
-          renameSync(temp, file(key));
-        } catch {}
-      }
-    },
-  };
-}
-
 const headerOf = (headers, name) =>
   typeof headers?.get === "function" ? (headers.get(name) ?? undefined) : Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
 const withHeader = (headers, name, value) => {
@@ -98,18 +44,6 @@ const withHeader = (headers, name, value) => {
   return next;
 };
 
-/**
- * Wraps a fetch so a GET of a URL whose answer `store` keeps, under the same
- * Authorization and Accept headers, is sent with that answer's ETag as If-None-Match, and
- * a 304 to it returns the kept body and headers as a 200, with the 304's
- * x-ratelimit-* headers. GitHub answers 304 only while the data has not
- * changed, and a 304 to an authorized request does not count against the
- * primary rate limit
- * (https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests).
- * Every other answer is returned as it came. A GET 200 with an ETag and a
- * body retryServerErrors would not resend is kept. A GET that carries its own
- * If-None-Match passes through untouched, so its 304 reaches the caller.
- */
 function conditionalReadKey(url, init) {
   if ((init.method ?? "GET") !== "GET" || headerOf(init.headers, "if-none-match") !== undefined) return null;
   const auth = headerOf(init.headers, "authorization") ?? "";
@@ -119,42 +53,32 @@ function conditionalReadKey(url, init) {
 
 function replayNotModified(kept, response) {
   const headers = new Headers(kept.headers);
-  response.headers?.forEach?.((value, name) => name.startsWith("x-ratelimit-") && headers.set(name, value));
+  response.headers?.forEach?.((value, name) => {
+    if (name.startsWith("x-ratelimit-")) headers.set(name, value);
+  });
   return new Response(kept.body, { status: 200, headers });
 }
 
-export function conditionalReads(send, store = readStore()) {
+function conditionalReads(send) {
+  const store = new Map();
   return async function read(url, init = {}) {
     const key = conditionalReadKey(url, init);
-    const kept = key === null ? undefined : store.get(key, String(url));
+    const kept = key === null ? undefined : store.get(key);
     const response = await send(url, kept === undefined ? init : { ...init, headers: withHeader(init.headers, "If-None-Match", kept.etag) });
     if (kept !== undefined && response.status === 304) return replayNotModified(kept, response);
     const etag = response.headers?.get?.("etag");
-    if (key !== null && etag && response.status === 200 && !(await brokenBody(response))) {
-      store.set(key, { url: String(url), etag, body: await response.clone().text(), headers: [...response.headers] });
+    if (key !== null && etag && response.status === 200) {
+      const body = await response.clone().text();
+      if (!brokenText(body, response.headers.get("content-type"))) {
+        store.set(key, { etag, body, headers: [...response.headers] });
+      }
     }
     return response;
   };
 }
 
-/** The key createGitHub keeps an answer's ETag under; a 304 to a caller's own If-None-Match still throws GitHubError. */
 export const ETAG = Symbol.for("github.etag");
 
-/**
- * One function every API read and write goes through; tests replace it.
- * keepGraphQLErrors returns a GraphQL answer with its errors for the caller to
- * judge, instead of raising on any. Reads retry as retryServerErrors does,
- * with resendLimited. A call while the rate guard's latch holds its pool past
- * the wait budget throws RateLimitStop without a request. Pass
- * `resendOnce: true` only for a write that is safe to send twice
- * (RESEND_ONCE). An `Accept` header naming a media type that is not JSON (such
- * as application/vnd.github.diff) returns the answer's text. Otherwise a
- * success with no body returns null; a list keeps its Link
- * header under Symbol.for("github.link"), and an object its ETag under ETAG.
- * A repeated GET is a conditional read (conditionalReads) on `store`, by
- * default kept for this client, and in the GITHUB_READ_STORE directory too
- * when that is set.
- */
 function parseGitHubJsonBody({ text, response, method, apiPath, keepGraphQLErrors }) {
   if (text === "") return null;
   const json = JSON.parse(text);
@@ -183,9 +107,8 @@ export function createGitHub({
   now,
   attemptTimeoutMs,
   latch,
-  store = readStore(process.env.GITHUB_READ_STORE ?? ""),
 }) {
-  const send = conditionalReads(retryServerErrors(fetchImpl, { sleep, random, log, now, attemptTimeoutMs, latch, resendLimited: true }), store);
+  const send = conditionalReads(retryServerErrors(fetchImpl, { sleep, random, log, now, attemptTimeoutMs, latch, resendLimited: true }));
   return async function github(method, apiPath, body, headers = {}, { signal, resendOnce = false } = {}) {
     const response = await requestGitHub({
       send,
@@ -204,11 +127,6 @@ export function createGitHub({
   };
 }
 
-/**
- * A commit's pull requests through GraphQL, the same set GET
- * /commits/{sha}/pulls lists: the PR that merged the commit, plus open ones
- * while it is off the default branch.
- */
 export const COMMIT_PULLS_QUERY = `query($owner: String!, $name: String!, $oid: GitObjectID!) {
   repository(owner: $owner, name: $name) {
     object(oid: $oid) {
@@ -227,11 +145,6 @@ export const COMMIT_PULLS_QUERY = `query($owner: String!, $name: String!, $oid: 
   }
 }`;
 
-/**
- * COMMIT_PULLS_QUERY's answer in the REST fields the lane scripts read. More
- * than 100 PRs or labels throws; a list missing from the answer throws an
- * error marked `incomplete`, which a re-read can fix.
- */
 export function commitPullsFromGraphQL(data) {
   const list = data?.repository?.object?.associatedPullRequests;
   if (
@@ -260,18 +173,12 @@ export function commitPullsFromGraphQL(data) {
   }));
 }
 
-/**
- * The commit's pull requests: readRest's list, else COMMIT_PULLS_QUERY sent
- * through readGraphQL(query, variables, signal), which returns the answer's
- * data, with a signal that aborts it after timeoutMs. Throws when both fail,
- * or at once on an error readRest marks `fallback: false`.
- */
 export async function commitPulls({
   repository,
   sha,
   readRest,
   readGraphQL,
-  log = (line) => console.log(line),
+  log = (line) => process.stdout.write(`${line}\n`),
   timeoutMs = ATTEMPT_TIMEOUT_MS,
 }) {
   try {
@@ -290,6 +197,5 @@ export async function commitPulls({
   }
 }
 
-/** commitPulls' readGraphQL for a createGitHub client. */
 export const graphQLReader = (github) => async (query, variables, signal) =>
   (await github("POST", "/graphql", { query, variables }, {}, { signal }))?.data;

@@ -34,7 +34,7 @@ refusals is in [context/procedures.md](procedures.md) "Phase 5: fixes the skill 
 Auto-fixable (add `$schema`, **move** deny rules from local to project, plugin orphan-`false`
 removal via `<skill-dir>/scripts/fix-plugin-drift.sh --yes`, which never adds a key) vs judgment-required (**adding** a baseline deny
 rule, new settings from docs, permission restructure, MCP config, orphan-`true` removal, heuristic
-rename), with the full matrix in [context/procedures.md](procedures.md) "Phase 5, fixes the skill can
+rename), with the full matrix in [context/procedures.md](procedures.md) "Phase 5: fixes the skill can
 apply". Adding and moving a deny rule are graded apart on purpose: moving one is #8961 placement, while
 adding one has to be checked against hook coverage that may already hold and against an ask-gate the
 addition would suppress.

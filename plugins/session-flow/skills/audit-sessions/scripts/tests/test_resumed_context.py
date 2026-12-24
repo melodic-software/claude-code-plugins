@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from pathlib import Path
+
 from conftest import config_env, envelope, run_cli
 
 
@@ -109,3 +112,15 @@ def test_default_root_is_the_resolved_local_source(copy_fixture):
     assert resolved.returncode == 0, resolved.stderr
     assert sessions_by_id(envelope(resolved)) == sessions_by_id(explicit)
     assert sessions_by_id(explicit), "the fixture holds sessions to compare"
+
+
+def test_since_counts_a_transcript_that_is_gone_as_unreadable(
+    copy_fixture: Callable[[str], Path],
+) -> None:
+    root = copy_fixture("resumed")
+    (root / "proj-r" / "gone.jsonl").symlink_to(root / "no-such-file")
+    result = run_cli(
+        "resumed_context.py", "--projects-root", str(root), "--since", "2026-01-01"
+    )
+    assert result.returncode == 0, result.stderr
+    assert envelope(result)["data"]["counts"]["unreadable"] == 1

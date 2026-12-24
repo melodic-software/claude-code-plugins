@@ -116,19 +116,17 @@ check_type_conflict() {
   fi
 }
 
+emit_result() {
+  jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --arg action "$1" --argjson num "$2" \
+    --arg name "$final_name" --arg type "$3" --arg url "$4" \
+    '{schema_version: $sv, id: $id, available: true, action: $action,
+      artifact: {number: $num, name: $name, type: $type, url: $url}}'
+}
+
 if [[ -n "$explicit_num" ]]; then
   if ! wit_gh_capture read issue artifact view "$number" "$explicit_num" -R "$owner/$repo" --json "number,name,type,url"; then
-    if [[ "$WIT_GH_ERR" == *"HTTP 404"* || "$WIT_GH_ERR" == *"Not Found"* ]]; then
-      if wit_gh_read issue artifact list "$number" -R "$owner/$repo" --json number >/dev/null 2>&1; then
-        printf '%s\n' "$WIT_GH_ERR" >&2
-        exit "$EX_NOT_FOUND"
-      fi
-    fi
-    if wit_gh_is_feature_unavailable "$WIT_GH_ERR" "$owner" "$repo" "$number" 1; then
-      wit_gh_emit_unavailable put-artifact "$id" "comment" "$WIT_GH_ERR" "$unavail_extra"
-    fi
-    printf '%s\n' "$WIT_GH_ERR" >&2
-    exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+    wit_gh_exit_if_artifact_missing
+    wit_gh_exit_feature_error put-artifact "$id" "comment" "$unavail_extra"
   fi
   final_type="$(jq -r '.type // empty' <<<"$WIT_GH_OUT" 2>/dev/null)"
   final_url="$(jq -r '.url // empty' <<<"$WIT_GH_OUT" 2>/dev/null)"
@@ -136,11 +134,7 @@ if [[ -n "$explicit_num" ]]; then
   [[ -n "$final_type" ]] && check_type_conflict "$explicit_num" "$final_type"
 elif [[ -n "$name" ]]; then
   if ! wit_gh_capture read issue artifact list "$number" -R "$owner/$repo" --json "number,name,type,url"; then
-    if wit_gh_is_feature_unavailable "$WIT_GH_ERR" "$owner" "$repo" "$number" 1; then
-      wit_gh_emit_unavailable put-artifact "$id" "comment" "$WIT_GH_ERR" "$unavail_extra"
-    fi
-    printf '%s\n' "$WIT_GH_ERR" >&2
-    exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+    wit_gh_exit_feature_error put-artifact "$id" "comment" "$unavail_extra"
   fi
   existing="$(jq -c --arg n "$name" '[.[] | select(.name == $n)][0] // empty' <<<"$WIT_GH_OUT" 2>/dev/null)"
   if [[ -n "$existing" ]]; then
@@ -165,27 +159,15 @@ if [[ -n "$art_num" ]]; then
     edit_args+=(--name "$name")
   fi
   if ! wit_gh_capture write "${edit_args[@]}"; then
-    if [[ -n "$explicit_num" && ("$WIT_GH_ERR" == *"HTTP 404"* || "$WIT_GH_ERR" == *"Not Found"*) ]]; then
-      if wit_gh_read issue artifact list "$number" -R "$owner/$repo" --json number >/dev/null 2>&1; then
-        printf '%s\n' "$WIT_GH_ERR" >&2
-        exit "$EX_NOT_FOUND"
-      fi
-    fi
-    if wit_gh_is_feature_unavailable "$WIT_GH_ERR" "$owner" "$repo" "$number" 1; then
-      wit_gh_emit_unavailable put-artifact "$id" "comment" "$WIT_GH_ERR" "$unavail_extra"
-    fi
-    printf '%s\n' "$WIT_GH_ERR" >&2
-    exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+    [[ -z "$explicit_num" ]] || wit_gh_exit_if_artifact_missing
+    wit_gh_exit_feature_error put-artifact "$id" "comment" "$unavail_extra"
   fi
   if [[ "$WIT_GH_OUT" =~ (https?://[^[:space:]]+/issues/[0-9]+/artifacts/[0-9]+) ]]; then
     final_url="${BASH_REMATCH[1]}"
   fi
   [[ -n "$final_type" ]] || final_type="$desired_type"
   [[ -n "$final_url" ]] || final_url="https://github.com/$owner/$repo/issues/$number/artifacts/$art_num"
-  jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --argjson num "$art_num" \
-    --arg name "$final_name" --arg type "$final_type" --arg url "$final_url" \
-    '{schema_version: $sv, id: $id, available: true, action: "updated",
-      artifact: {number: $num, name: $name, type: $type, url: $url}}'
+  emit_result updated "$art_num" "$final_type" "$final_url"
   exit 0
 fi
 
@@ -200,11 +182,7 @@ else
 fi
 
 if ! wit_gh_capture write "${create_args[@]}"; then
-  if wit_gh_is_feature_unavailable "$WIT_GH_ERR" "$owner" "$repo" "$number" 1; then
-    wit_gh_emit_unavailable put-artifact "$id" "comment" "$WIT_GH_ERR" "$unavail_extra"
-  fi
-  printf '%s\n' "$WIT_GH_ERR" >&2
-  exit "$(wit_map_gh_error "$WIT_GH_ERR")"
+  wit_gh_exit_feature_error put-artifact "$id" "comment" "$unavail_extra"
 fi
 
 created_num="" created_url=""
@@ -237,7 +215,4 @@ if [[ ! "$created_num" =~ ^[0-9]+$ ]]; then
 fi
 [[ -n "$created_url" ]] || created_url="https://github.com/$owner/$repo/issues/$number/artifacts/$created_num"
 
-jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --argjson num "$created_num" \
-  --arg name "$final_name" --arg type "$desired_type" --arg url "$created_url" \
-  '{schema_version: $sv, id: $id, available: true, action: "created",
-    artifact: {number: $num, name: $name, type: $type, url: $url}}'
+emit_result created "$created_num" "$desired_type" "$created_url"

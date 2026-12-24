@@ -1,5 +1,3 @@
-"""Shared label, clock, parsing, checkout, and JSON emit primitives for babysit_merge."""
-
 from __future__ import annotations
 
 import importlib
@@ -36,10 +34,6 @@ def _shared(
     usable: Callable[[Any], Any],
     read: Callable[[str, str], Any],
 ) -> Any:
-    """`repo`'s binding value in `section`: what `usable` makes of the entry
-    another gate process of the run saved, unless that is None, else what
-    `read(owner, name)` returns, saved. Each answer notes when it was read
-    (`run_cache.note`): when its oldest shared input was, if it used one."""
     cache = _bm().run_cache
     dated = cache.get_dated(section, repo, cache.MAX_AGE)
     value = None if dated is None else usable(dated[0])
@@ -65,11 +59,6 @@ def _names(cached: Any) -> tuple[str, ...] | None:
 
 
 def human_gated_label(repo: str) -> str:
-    """The tracker's human-gated role label for `repo` (`needs-human` unless
-    the tracker binding maps it): the label the verifier escalation adds
-    and an autonomous merge holds on. Shared across a run's gate processes
-    (`_shared`). A failed read other than a 404 raises `PostMergeReadError`
-    and is never shared."""
     return _shared(
         HUMAN_GATED_SECTION,
         repo,
@@ -79,12 +68,6 @@ def human_gated_label(repo: str) -> str:
 
 
 def hold_role_labels(repo: str) -> tuple[str, ...]:
-    """The issue hold role names for `repo`, as the tracker seam holds them:
-    the human-gated and owner-decision role labels the tracker binding maps
-    (`human_gated_label` and its owner-decision twin), each with its role's
-    default name. Shared across a run's gate processes like
-    `human_gated_label`; a failed read other than a 404 raises
-    `PostMergeReadError` and is never shared."""
     return _shared(
         HOLD_ROLES_SECTION,
         repo,
@@ -96,18 +79,10 @@ def hold_role_labels(repo: str) -> tuple[str, ...]:
 
 
 def hold_states(repo: str) -> tuple[str, ...]:
-    """The tracker binding's `config.hold_states` for `repo`, or () when it
-    lists none (`postmerge._hold_states`). Shared across a run's gate
-    processes like `human_gated_label`, an empty list too; a failed read
-    other than a 404 raises `PostMergeReadError` and is never shared."""
     return _shared(HOLD_STATES_SECTION, repo, _names, _bm().postmerge._hold_states)
 
 
 def hold_labels(repo: str) -> tuple[str, ...]:
-    """The merge-hold labels for `repo`: `MERGE_HOLD_LABELS` and the tracker
-    binding's `config.merge_hold_labels` (`merge_policy.merge_hold_labels`).
-    Shared across a run's gate processes like `human_gated_label`; a failed
-    read other than a 404 raises `PostMergeReadError` and is never shared."""
     bm = _bm()
     return _shared(
         HOLD_LABELS_SECTION,
@@ -127,12 +102,6 @@ def merge_hold_label(
     human_gated: str | None,
     holds: Iterable[str] = MERGE_HOLD_LABELS,
 ) -> str | None:
-    """The first of `holds` (`hold_labels`) among `labels`, matched
-    case-insensitively. An autonomous merge passes the resolved `human_gated`
-    label, which holds it too, as does that role's default name, as the
-    tracker seam holds both: autonomous sessions must not resolve what
-    carries either. An attended merge, the person that label asks for,
-    passes None."""
     names = {str(name).casefold() for name in labels}
     gated: tuple[str, ...] = (
         (human_gated, str(_bm().merge_policy.DEFAULT_HUMAN_GATED_LABEL))
@@ -174,7 +143,6 @@ def _poll_clock() -> float:
 
 
 def parse_github_timestamp(raw: str) -> datetime | None:
-    """Parse a GitHub ISO-8601 timestamp, tolerating the `Z` zone suffix."""
     text = raw.strip()
     if not text:
         return None
@@ -206,9 +174,6 @@ def _graphql_write(query: str, node_id: str) -> bool:
 
 
 def update_error(proc: Any) -> dict[str, Any]:
-    """The status and message of a refused `update-branch` call: whether the
-    lane token may write a merge that brings in base workflow changes is
-    learned from these."""
     message = ""
     try:
         body = json.loads(proc.stdout or "")
@@ -223,13 +188,11 @@ def update_error(proc: Any) -> dict[str, Any]:
 
 
 def _emit(result: dict[str, Any], code: int) -> int:
-    """Print the gate's JSON report on stdout and return its exit code."""
     print(json.dumps(result, indent=2))
     return code
 
 
 def _refuse_merge(result: dict[str, Any], reason: str) -> int:
-    """Report the merge as not attempted, held on `reason` (exit 10)."""
     result["ready"] = False
     result["blockers"].append(reason)
     result["merge"] = {"attempted": False, "reason": reason}
@@ -237,11 +200,6 @@ def _refuse_merge(result: dict[str, Any], reason: str) -> int:
 
 
 def build_settle(logins: Iterable[str], minutes: str) -> ReviewSettleConfig | None:
-    """The review-settle hold, or None when it would be inert.
-
-    Inert means no reviewer logins, or a window that is not a finite number
-    converting to at least one second.
-    """
     reviewer_logins = normalize_login_set(logins)
     try:
         settle_minutes = float(minutes)
@@ -259,6 +217,7 @@ def build_settle(logins: Iterable[str], minutes: str) -> ReviewSettleConfig | No
 
 
 __all__ = [
+    "_bm",
     "_checkout",
     "_emit",
     "_graphql_write",

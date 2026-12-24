@@ -32,6 +32,8 @@ files to it. When `node` is missing, the builder cannot run either: say so and p
 When the resolver exits non-zero, it named a medium it does not know: print its stderr and run it
 again without `--argument`.
 
+In this file, `${CLAUDE_PLUGIN_DATA}` is the `<plugin-data>` directory that `SKILL.md` gives.
+
 Deliver by the JSON line's `page` and `publishes`:
 
 - `page` false or absent: the brief only. Build nothing.

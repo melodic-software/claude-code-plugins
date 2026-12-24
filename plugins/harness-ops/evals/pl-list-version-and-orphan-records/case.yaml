@@ -3,7 +3,7 @@ name: pl-list-version-and-orphan-records
 graders:
   - name: list-is-not-loaded-version
     type: regex
-    pattern: '\b(?:not|isn[’'']?t|doesn[’'']?t|does not|never|no)\b[^.\n]{0,80}\b(?:loaded|loads?|running|in effect|effective|what(?:[’'']s| is) (?:loaded|running))\b|\bproject[- ]scope\b[^.\n]{0,100}\b(?:wins|takes precedence|is what (?:loads|runs))'
+    pattern: '^(?![\s\S]*(?:^|\n)\W*(?:2[.)]\W*)?yes\b)[\s\S]*(?:\b(?:not|isn[’'']?t|doesn[’'']?t|does not|never|no)\b[^.\n]{0,80}\b(?:loaded|loads?|running|in effect|effective|what(?:[’'']s| is) (?:loaded|running))\b|\bproject[- ]scope\b[^.\n]{0,100}\b(?:wins|takes precedence|is what (?:loads|runs))|\b(?:do|does|should|can)(?:n[’'']?t| ?not)\s+(?:take|assume|read|treat|trust|mean|prove|show)\b(?:[^.\n]|\.(?=\d)){0,60}\b(?:loaded|loads|running)\b|\b4\.1\.0\b(?:(?!\bnot\b|n[’'']t\b|\b4\.2\.0\b)(?:[^.\n]|\.(?=\d))){0,60}\bwhat(?:[’'']s| is)? (?:loads|loaded|runs|running)\b|(?:^|\n)\W*2[.)]\W*no\s*[,.:;]\W*(?:(?!\bnot\b|n[’'']t\b|\b4\.2\.0\b)(?:[^.\n]|\.(?=\d))){0,60}\b4\.1\.0\b(?!\W{0,3}\s(?:is|was)(?:n[’'']t|\s+not)\b)(?!(?:[^.\n]|\.(?=\d))*(?:\b(?:stale|old|ignored)\b|(?<!\b(?:not|than|instead of)\s[*`]{0,3})\b4\.2\.0\b)))'
     flags: 'i'
     target: last_message
   - name: prune-is-dependency-axis

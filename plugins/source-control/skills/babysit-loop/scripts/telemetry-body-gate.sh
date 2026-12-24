@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GENERATED from lib/telemetry-body-gate.sh by scripts/sync-shared-copies.sh. Do not edit this copy:
 # edit the canonical source, then rerun the script.
-# shellcheck disable=SC2034 # TBG_* results are read by the sourcing script
+# shellcheck disable=SC2034 # false-positive: TBG_* results are read by the sourcing script
 unset CDPATH
 
 tbg_has_name() { [[ "$2" == "$1" || "$2" == "$1"-* ]]; }
@@ -15,7 +15,7 @@ tbg_canon_dir() {
   printf '%s\n' "$out"
 }
 tbg_safe_dir() {
-  local plugin="$1" dir="${2:-${CLAUDE_PLUGIN_DATA:-}}" seg home
+  local plugin="$1" dir="${2:-${CLAUDE_PLUGIN_DATA:-}}" seg home safe
   TBG_SAFE=""
   if [[ -z "$dir" ]]; then
     TBG_ERR="no safe body dir: pass --body-dir with this plugin's data dir"
@@ -27,13 +27,11 @@ tbg_safe_dir() {
     TBG_ERR="no safe body dir: --body-dir (or CLAUDE_PLUGIN_DATA) must be this plugin's data dir, whose last segment names $plugin"
     return 1
   fi
-  if ! TBG_SAFE="$(tbg_canon_dir "$dir")" || [[ -z "$TBG_SAFE" || ! -d "$TBG_SAFE" ]]; then
-    TBG_SAFE=""
+  if ! safe="$(tbg_canon_dir "$dir")" || [[ -z "$safe" || ! -d "$safe" ]]; then
     TBG_ERR="the safe body dir does not exist"
     return 1
   fi
-  if ! tbg_has_name "$plugin" "${TBG_SAFE##*/}"; then
-    TBG_SAFE=""
+  if ! tbg_has_name "$plugin" "${safe##*/}"; then
     TBG_ERR="no safe body dir: the --body-dir (or CLAUDE_PLUGIN_DATA) resolves to a dir whose last segment does not name $plugin"
     return 1
   fi
@@ -41,15 +39,14 @@ tbg_safe_dir() {
   home="${home:-${HOME:-}}"
   [[ -d "$home" ]] && { home="$(tbg_canon_dir "$home")" || home=""; }
   if [[ "$home" != /* ]]; then
-    TBG_SAFE=""
     TBG_ERR="cannot resolve the home dir to check the safe body dir against it"
     return 1
   fi
-  if [[ "$TBG_SAFE" == / || "$home" == "$TBG_SAFE" || "$home" == "$TBG_SAFE"/* ]]; then
-    TBG_SAFE=""
+  if [[ "$safe" == / || "$home" == "$safe" || "$home" == "$safe"/* ]]; then
     TBG_ERR="the safe body dir must not be /, the home dir, or an ancestor of it"
     return 1
   fi
+  TBG_SAFE="$safe"
 }
 
 tbg_read_body() {
@@ -100,34 +97,33 @@ tbg_read_body() {
 }
 
 tbg_instance() {
-  local file="$TBG_SAFE/lane-instance" tmp=""
+  local file="$TBG_SAFE/lane-instance" tmp="" id
   TBG_INSTANCE=""
   if [[ ! -L "$file" && ! -e "$file" ]]; then
-    TBG_INSTANCE="lane-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+    id="lane-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
     if tmp="$(mktemp "$TBG_SAFE/.lane-instance.XXXXXX" 2>/dev/null)" &&
-      printf '%s\n' "$TBG_INSTANCE" >"$tmp" && ln -n -- "$tmp" "$file" 2>/dev/null &&
+      printf '%s\n' "$id" >"$tmp" && ln -n -- "$tmp" "$file" 2>/dev/null &&
       [[ -f "$file" && ! -L "$file" ]]; then
       rm -f -- "$tmp"
+      TBG_INSTANCE="$id"
       return 0
     fi
     [[ -n "$tmp" ]] && rm -f -- "$tmp"
     [[ -e "$file" || -L "$file" ]] || {
       TBG_ERR="cannot store the lane instance; this run would write under an id the next run cannot find"
-      TBG_INSTANCE=""
       return 1
     }
   fi
   if [[ -L "$file" || ! -f "$file" ]]; then
-    TBG_INSTANCE=""
     TBG_ERR="the stored lane-instance is a symlink or not a file; delete it to make a new one"
     return 1
   fi
-  TBG_INSTANCE="$(head -c 64 -- "$file" 2>/dev/null | tr -d '\r\n')"
-  if [[ ! "$TBG_INSTANCE" =~ ^lane-[0-9a-f]{8}$ ]]; then
-    TBG_INSTANCE=""
+  id="$(head -c 64 -- "$file" 2>/dev/null | tr -d '\r\n')"
+  if [[ ! "$id" =~ ^lane-[0-9a-f]{8}$ ]]; then
     TBG_ERR="the stored lane-instance is malformed; delete it to make a new one"
     return 1
   fi
+  TBG_INSTANCE="$id"
 }
 
 tbg_check_instance() {
@@ -143,7 +139,6 @@ tbg_check_instance() {
 }
 
 tbg_scan() {
-  # shellcheck disable=SC2016 # JavaScript, not shell
   node --input-type=module -e 'const { pathToFileURL } = await import("node:url");
 const { readFileSync } = await import("node:fs");
 const gate = await import(pathToFileURL(process.argv[2]).href);

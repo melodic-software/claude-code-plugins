@@ -21,6 +21,7 @@ export const NO_KEY = "no-key: the private key is missing or malformed; no paylo
 const mismatch = (what) => new OpenError(`sealed-mismatch: ${what}; nothing is opened`);
 export const keyIdOf = (raw) => crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16);
 export const rawPublicKey = (key) => key.export({ format: "der", type: "spki" }).subarray(-32);
+const publicKeyFromRaw = (raw) => crypto.createPublicKey({ key: Buffer.concat([SPKI_PREFIX, raw]), format: "der", type: "spki" });
 
 const formatBoundContext = (name, runId, jobId) => Buffer.from(`lane-output/v${VERSION}\0${name}\0${runId}\0${jobId}`);
 
@@ -37,7 +38,7 @@ export function parsePublicKey(text) {
   if (!match || raw.length !== 32 || keyIdOf(raw) !== match[1]) {
     throw new SealError("the public key file holds no x25519 key line with a matching key id (is it still a placeholder?)");
   }
-  return { keyId: match[1], raw, key: crypto.createPublicKey({ key: Buffer.concat([SPKI_PREFIX, raw]), format: "der", type: "spki" }) };
+  return { keyId: match[1], raw, key: publicKeyFromRaw(raw) };
 }
 
 export function parsePrivateKey(text) {
@@ -54,6 +55,9 @@ export function parsePrivateKey(text) {
   return { key, raw, keyId: keyIdOf(raw) };
 }
 
+const recordKey = ({ shared, epk, recipient, bound, header }) =>
+  Buffer.from(crypto.hkdfSync("sha256", shared, Buffer.concat([epk, recipient.raw]), Buffer.concat([bound, Buffer.from([0]), header]), 32));
+
 export function sealRecord(recipient, name, data, runId, jobId) {
   const bound = boundContext(name, runId, jobId);
   const ephemeral = crypto.generateKeyPairSync("x25519");
@@ -61,7 +65,7 @@ export function sealRecord(recipient, name, data, runId, jobId) {
   const nonce = crypto.randomBytes(12);
   const header = Buffer.concat([Buffer.from([VERSION]), Buffer.from(recipient.keyId, "hex"), epk, nonce]);
   const shared = crypto.diffieHellman({ privateKey: ephemeral.privateKey, publicKey: recipient.key });
-  const key = Buffer.from(crypto.hkdfSync("sha256", shared, Buffer.concat([epk, recipient.raw]), Buffer.concat([bound, Buffer.from([0]), header]), 32));
+  const key = recordKey({ shared, epk, recipient, bound, header });
   const cipher = crypto.createCipheriv("aes-256-gcm", key, nonce);
   cipher.setAAD(Buffer.concat([header, bound]));
   return Buffer.concat([header, cipher.update(data), cipher.final(), cipher.getAuthTag()]);
@@ -78,11 +82,8 @@ export function openRecord({ recipient, expected, name, record, runId, jobId }) 
   const nonce = header.subarray(41, HEADER);
   const bound = formatBoundContext(name, runId, jobId);
   try {
-    const shared = crypto.diffieHellman({
-      privateKey: recipient.key,
-      publicKey: crypto.createPublicKey({ key: Buffer.concat([SPKI_PREFIX, epk]), format: "der", type: "spki" }),
-    });
-    const key = Buffer.from(crypto.hkdfSync("sha256", shared, Buffer.concat([epk, recipient.raw]), Buffer.concat([bound, Buffer.from([0]), header]), 32));
+    const shared = crypto.diffieHellman({ privateKey: recipient.key, publicKey: publicKeyFromRaw(epk) });
+    const key = recordKey({ shared, epk, recipient, bound, header });
     const decipher = crypto.createDecipheriv("aes-256-gcm", key, nonce);
     decipher.setAAD(Buffer.concat([header, bound]));
     decipher.setAuthTag(record.subarray(record.length - TAG));

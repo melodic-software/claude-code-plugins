@@ -25,7 +25,7 @@ that status.
    - or a comment from such a user, never an App, whose first line is exactly
      `**Decision recorded.**` and which was never edited.
 
-   A cost decision (`**Decision recorded.** Cost:`) clears a cost hold only with a `verbatim:` owner quote ([the cost hold](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md#the-local-babysit-lane)).
+   A cost decision (`**Decision recorded.** Cost:`) clears a cost hold only with a `verbatim:` owner quote ([the cost hold](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/pr-pipeline.md#the-local-babysit-lane)).
    A consequential item (cross-repo, shared infrastructure, or security) also needs a verified basis
    for the recommendation, the decision-defaulted exit's bar. If any part may apply, it keeps the label.
 3. **Count first.** Before any change, state `<n> of <m> human-gated items fail the label test and
@@ -35,7 +35,7 @@ that status.
    from those `<n>` items. On yes, for each item in turn, claim it ("Claim before the first write"),
    post the comment below, remove the label, then hand the claim back; a failed post leaves that
    item's label in place. When status lives in the field and the item's status is a hold state,
-   set Work status `confirmed` before removing the label ("Lifting a hold" in the tracker seam's
+   set Work status `confirmed` before removing the label ("Setting or lifting a status or hold" in the tracker seam's
    "Reading an item's status"); a failed write leaves its labels and field as they were and is
    reported. Items the operator excludes keep it. The edit applies no other label, so the item ends with no role label, and the objection window of
    triage workflow step 5, which only an autonomous-eligible label edit triggers, does not apply.

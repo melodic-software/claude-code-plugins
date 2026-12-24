@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ENTRIES_DIR, loadEntries, offersAllowed, resolveSurface } from '../surfaces/registry.mjs'
+import { ENTRIES_DIR, loadEntries, offersAllowed, probeContext, resolveSurface } from '../surfaces/registry.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const REGISTRY = join(here, '..', 'surfaces', 'registry.mjs')
@@ -22,12 +22,24 @@ const emptyProject = () => {
   const root = tmp()
   return { root, env: { CLAUDE_PROJECT_DIR: root, HOME: join(root, 'home'), PATH: '' } }
 }
+const resolveUnset = (env, context, extra = {}) => resolveSurface({ userConfig: { surface: UNSET }, env, context, ...extra })
+const fakeBin = (root, names = [], body = '#!/bin/sh\n') => {
+  const bin = join(root, 'bin')
+  mkdirSync(bin)
+  for (const name of names) {
+    writeFileSync(join(bin, name), body)
+    chmodSync(join(bin, name), 0o755)
+  }
+  return bin
+}
+const resolveCli = (root, bin, args, env = {}) =>
+  execFileSync(process.execPath, [REGISTRY, 'resolve', ...args], { env: { PATH: bin, HOME: join(root, 'home'), ...env }, encoding: 'utf8' })
 
 const EVAL_OPENING_LINES_GRADER = /^\W*Asking here\b[^\n]*\.[^\S\n]+[^\n]*\balso available\b[^\n]*$/im
 
 test('AC13: surface unset and two surfaces available opens with the owner-approved lines', async () => {
   const { env } = emptyProject()
-  const r = await resolveSurface({ userConfig: { surface: UNSET }, env, context: PAGE_ONLY, ledger: '.work/t/interview-checklist.md' })
+  const r = await resolveUnset(env, PAGE_ONLY, { ledger: '.work/t/interview-checklist.md' })
   assert.equal(r.surface, 'terminal')
   assert.equal(r.decidedBy, 'default')
   assert.deepEqual(r.line.split('\n'), [
@@ -40,26 +52,18 @@ test('AC13: surface unset and two surfaces available opens with the owner-approv
 
 test('the first line names every available surface and the pacing; no ledger, no saved-to line', async () => {
   const { env } = emptyProject()
-  const all = await resolveSurface({ userConfig: { surface: UNSET }, env, context: ALL })
+  const all = await resolveUnset(env, ALL)
   assert.equal(all.line, 'Asking here, one round at a time. A local page or a shared session is also available; say which to switch.')
-  const single = await resolveSurface({ userConfig: { surface: UNSET }, env, context: PAGE_ONLY, pacing: 'single' })
+  const single = await resolveUnset(env, PAGE_ONLY, { pacing: 'single' })
   assert.match(single.line, /^Asking here, one question at a time\. /)
-  const other = await resolveSurface({ userConfig: { surface: UNSET }, env, context: PAGE_ONLY, pacing: '${user_config.question_pacing}' })
+  const other = await resolveUnset(env, PAGE_ONLY, { pacing: '${user_config.question_pacing}' })
   assert.match(other.line, /^Asking here, one round at a time\. /, 'anything but single reads as round')
 })
 
 test('AC13 through the CLI: one JSON line whose opening carries --pacing and --ledger', () => {
   const { root } = emptyProject()
-  const bin = join(root, 'bin')
-  mkdirSync(bin)
-  for (const name of ['python3', 'curl', 'bash']) {
-    writeFileSync(join(bin, name), '#!/bin/sh\n')
-    chmodSync(join(bin, name), 0o755)
-  }
-  const out = execFileSync(process.execPath, [REGISTRY, 'resolve', '--surface', UNSET, '--pacing', 'single', '--ledger', 'L.md'], {
-    env: { PATH: bin, HOME: join(root, 'home') },
-    encoding: 'utf8',
-  })
+  const bin = fakeBin(root, ['python3', 'curl', 'bash'])
+  const out = resolveCli(root, bin, ['--surface', UNSET, '--pacing', 'single', '--ledger', 'L.md'])
   assert.equal(out.trimEnd().split('\n').length, 1)
   const r = JSON.parse(out)
   assert.deepEqual([r.surface, r.alternatives], ['terminal', ['page']])
@@ -71,16 +75,8 @@ test('AC13 through the CLI: one JSON line whose opening carries --pacing and --l
 
 test('the CLI reads a substituted default --surface terminal as unset and prints the offer line', () => {
   const { root } = emptyProject()
-  const bin = join(root, 'bin')
-  mkdirSync(bin)
-  for (const name of ['python3', 'curl', 'bash']) {
-    writeFileSync(join(bin, name), '#!/bin/sh\n')
-    chmodSync(join(bin, name), 0o755)
-  }
-  const out = execFileSync(process.execPath, [REGISTRY, 'resolve', '--surface', 'terminal', '--unattended'], {
-    env: { PATH: bin, HOME: join(root, 'home') },
-    encoding: 'utf8',
-  })
+  const bin = fakeBin(root, ['python3', 'curl', 'bash'])
+  const out = resolveCli(root, bin, ['--surface', 'terminal', '--unattended'])
   const r = JSON.parse(out)
   assert.deepEqual([r.surface, r.decidedBy], ['terminal', 'default'])
   assert.equal(r.line, 'Asking here, one round at a time. A local page is also available; say which to switch.')
@@ -103,7 +99,7 @@ test('no offer line when the surface is set, or when no alternative is available
   assert.deepEqual([set.surface, set.decidedBy, set.line], ['page', 'userConfig', null])
   const asked = await resolveSurface({ argument: 'page', userConfig: { surface: UNSET }, env, context: ALL })
   assert.deepEqual([asked.surface, asked.decidedBy, asked.line], ['page', 'argument', null])
-  const alone = await resolveSurface({ userConfig: { surface: UNSET }, env, context: NONE })
+  const alone = await resolveUnset(env, NONE)
   assert.deepEqual([alone.surface, alone.decidedBy, alone.line], ['terminal', 'default', null])
 })
 
@@ -121,7 +117,7 @@ test('order: argument, then userConfig, then the default; a repository file neve
   const { root, env } = emptyProject()
   mkdirSync(join(root, '.claude'))
   writeFileSync(join(root, '.claude', 'interview-surface.json'), JSON.stringify({ surface: 'page', port: 0 }))
-  const unset = await resolveSurface({ userConfig: { surface: UNSET }, env, context: ALL })
+  const unset = await resolveUnset(env, ALL)
   assert.deepEqual([unset.surface, unset.decidedBy], ['terminal', 'default'])
   const user = await resolveSurface({ userConfig: { surface: 'page' }, env, context: ALL })
   assert.deepEqual([user.surface, user.decidedBy], ['page', 'userConfig'])
@@ -166,7 +162,7 @@ test('the document surface is picked by "document" alone and never offered besid
   }
   const old = await resolveSurface({ argument: 'questionnaire', userConfig: { surface: UNSET }, env, context: NONE })
   assert.deepEqual([old.surface, old.decidedBy], ['terminal', 'default'], 'the retired name is not an argument word')
-  const unset = await resolveSurface({ userConfig: { surface: UNSET }, env, context: ALL })
+  const unset = await resolveUnset(env, ALL)
   assert.ok(!unset.alternatives.includes('document'), 'not an alternative')
   assert.doesNotMatch(unset.line, /\bdocument\b/, 'not named in the offer line')
   const onPage = await resolveSurface({ argument: 'page', env, context: ALL })
@@ -218,7 +214,7 @@ test('AC15: a new surface entry is picked up from its own file, with no edit to 
   )
   const entries = await loadEntries(dir)
   const { env } = emptyProject()
-  const offered = await resolveSurface({ userConfig: { surface: UNSET }, entries, env, context: NONE })
+  const offered = await resolveUnset(env, NONE, { entries })
   assert.match(offered.line, /kiosk screen/)
   const chosen = await resolveSurface({ argument: 'kiosk', entries, env, context: NONE })
   assert.deepEqual([chosen.surface, chosen.read], ['kiosk', ['skills/interview/context/lane-kiosk.md']])
@@ -238,22 +234,22 @@ test('AC15: a new surface entry is picked up from its own file, with no edit to 
 test('AC13: an installed planner gets its own Optional line after the surfaces, and is never required', async () => {
   const { env } = emptyProject()
   const planners = [{ name: 'html-plan', invoke: '/html-plan' }]
-  const both = await resolveSurface({ userConfig: { surface: UNSET }, env, context: PAGE_ONLY, planners })
+  const both = await resolveUnset(env, PAGE_ONLY, { planners })
   assert.deepEqual(both.line.split('\n'), [
     'Asking here, one round at a time. A local page is also available; say which to switch.',
     'Optional: the html-plan planner is installed; run /html-plan to use it.',
   ])
   assert.equal(both.surface, 'terminal', 'the planner never replaces the surface')
-  const alone = await resolveSurface({ userConfig: { surface: UNSET }, env, context: NONE, planners })
+  const alone = await resolveUnset(env, NONE, { planners })
   assert.deepEqual(alone.line.split('\n'), ['Asking here, one round at a time.', 'Optional: the html-plan planner is installed; run /html-plan to use it.'])
-  const none = await resolveSurface({ userConfig: { surface: UNSET }, env, context: NONE, planners: [] })
+  const none = await resolveUnset(env, NONE, { planners: [] })
   assert.equal(none.line, null)
 })
 
 test('an offer gets its own Optional line, and a set surface prints no line at all', async () => {
   const { env } = emptyProject()
   const offers = [{ name: 'html-plan', text: 'html-plan writes the plan as one interactive HTML page. Say "install html-plan" to add it', install: 'x' }]
-  const r = await resolveSurface({ userConfig: { surface: UNSET }, env, context: PAGE_ONLY, offers, ledger: 'L.md' })
+  const r = await resolveUnset(env, PAGE_ONLY, { offers, ledger: 'L.md' })
   assert.deepEqual(r.line.split('\n'), [
     'Asking here, one round at a time. A local page is also available; say which to switch.',
     'Questions are saved to L.md.',
@@ -266,13 +262,7 @@ test('an offer gets its own Optional line, and a set surface prints no line at a
 
 test('the CLI takes --data-dir and --unattended and stays offline without the claude CLI', () => {
   const { root } = emptyProject()
-  const bin = join(root, 'bin')
-  mkdirSync(bin)
-  const out = execFileSync(
-    process.execPath,
-    [REGISTRY, 'resolve', '--surface', UNSET, '--data-dir', join(root, 'data'), '--unattended'],
-    { env: { PATH: bin, HOME: join(root, 'home') }, encoding: 'utf8' },
-  )
+  const out = resolveCli(root, fakeBin(root), ['--surface', UNSET, '--data-dir', join(root, 'data'), '--unattended'])
   const r = JSON.parse(out)
   assert.deepEqual([r.planners, r.offers, r.line], [[], [], null])
 })
@@ -294,6 +284,14 @@ test('the gate sections name no surface value: each lane\'s part lives in its sp
     }
   }
   assert.ok(!lines.some(l => /^#+ .*\bpage\b/i.test(l)), 'no heading names a surface')
+})
+
+test('one probe context looks each tool up on PATH once', () => {
+  const bin = tmp()
+  let reads = 0
+  const context = probeContext({ get PATH() { reads++; return bin } })
+  assert.deepEqual([context.has('curl'), context.has('curl'), context.has('bash')], [false, false, false])
+  assert.equal(reads, 2)
 })
 
 test('a malformed or duplicate entry is refused at load', async () => {
@@ -318,16 +316,10 @@ test('install offers reach only an attended session, whatever --unattended says'
 test('the CLI makes no offer lookup outside an attended session, even without --unattended', () => {
   for (const extra of [{}, { CLAUDE_CODE_SESSION_ATTENDED: '1', CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }]) {
     const { root } = emptyProject()
-    const bin = join(root, 'bin')
-    mkdirSync(bin)
-    writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "[]"\n')
-    chmodSync(join(bin, 'claude'), 0o755)
+    const bin = fakeBin(root, ['claude'], '#!/bin/sh\necho "[]"\n')
     const data = join(root, 'data')
     mkdirSync(data)
-    const out = execFileSync(process.execPath, [REGISTRY, 'resolve', '--surface', UNSET, '--data-dir', data], {
-      env: { PATH: bin, HOME: join(root, 'home'), ...extra },
-      encoding: 'utf8',
-    })
+    const out = resolveCli(root, bin, ['--surface', UNSET, '--data-dir', data], extra)
     assert.deepEqual(JSON.parse(out).offers, [])
     assert.equal(existsSync(join(data, 'offer-cache')), false, 'a lookup writes its cache file before the network call')
   }

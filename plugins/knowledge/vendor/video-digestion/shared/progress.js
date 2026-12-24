@@ -1,71 +1,7 @@
 import { writeStdout } from "./terminal.js";
 
-/** @type {ProgressLogger} */
 const defaultProgressLogger = { info: (...args) => writeStdout(...args) };
 
-/**
- * @typedef {Object} ProgressItemResult
- * @property {boolean} success
- * @property {number} [chars]
- * @property {string} [error]
- * @property {number} durationMs
- */
-
-/**
- * @typedef {Object} ProgressItemRecord
- * @property {number} index
- * @property {string} label
- * @property {'success' | 'failed'} status
- * @property {number} durationMs
- * @property {number|null} chars
- * @property {string|null} error
- */
-
-/**
- * @typedef {Object} ProgressRunReport
- * @property {string} timestamp
- * @property {number} totalItems
- * @property {number} processed
- * @property {number} succeeded
- * @property {number} failed
- * @property {number} skipped
- * @property {number} totalDurationMs
- * @property {number} averageItemMs
- * @property {Record<string, unknown>} [environment]
- * @property {Record<string, unknown>} [phases]
- * @property {Record<string, number>} [errorCategories]
- * @property {ProgressItemRecord[]} items
- */
-
-/**
- * @typedef {Object} ProgressLogger
- * @property {(...args: unknown[]) => void} info
- */
-
-/**
- * @typedef {Object} ProgressTrackerOptions
- * @property {ProgressLogger} [logger]
- */
-
-/**
- * @typedef {Object} ProgressFinishOptions
- * @property {Record<string, unknown>} [environment]
- * @property {Record<string, unknown>} [phases]
- */
-
-/**
- * @typedef {Object} ProgressTracker
- * @property {() => void} start
- * @property {(index: number, label: string, result: ProgressItemResult) => void} item
- * @property {(options?: ProgressFinishOptions) => ProgressRunReport} finish
- * @property {() => ProgressRunReport | null} report
- */
-
-/**
- * Format milliseconds as human-readable duration (e.g., "3m 12s").
- * @param {number} ms
- * @returns {string}
- */
 function formatDuration(ms) {
   const sec = Math.round(ms / 1000);
   if (sec < 60) return `${sec}s`;
@@ -76,22 +12,12 @@ function formatDuration(ms) {
   return `${hr}h ${min % 60}m`;
 }
 
-/**
- * Create a progress tracker for a batch operation.
- *
- * @param {number} totalItems - total number of items to process
- * @param {ProgressTrackerOptions} [options]
- * @returns {ProgressTracker}
- */
 export function createTracker(totalItems, { logger } = {}) {
   const out = logger ?? defaultProgressLogger;
   let startTime = 0;
-  /** @type {ProgressItemRecord[]} */
   const items = [];
-  /** @type {number[]} */
   const recentDurations = [];
   const ETA_WINDOW = 10;
-  /** @type {ProgressRunReport | null} */
   let finishedReport = null;
 
   return {
@@ -99,12 +25,6 @@ export function createTracker(totalItems, { logger } = {}) {
       startTime = performance.now();
     },
 
-    /**
-     * Record a processed item and log a progress line.
-     * @param {number} index - 1-based item index
-     * @param {string} label - item name/title
-     * @param {ProgressItemResult} result
-     */
     item(index, label, result) {
       const elapsed = performance.now() - startTime;
       const status = result.success ? "OK" : "FAIL";
@@ -142,19 +62,11 @@ export function createTracker(totalItems, { logger } = {}) {
       });
     },
 
-    /**
-     * Finalize tracking and return the report.
-     * Accepts optional environment and phase timing for enriched diagnostics.
-     *
-     * @param {ProgressFinishOptions} [options]
-     * @returns {ProgressRunReport}
-     */
     finish(options = {}) {
       const totalDurationMs = performance.now() - startTime;
       const succeeded = items.filter((i) => i.status === "success").length;
       const failed = items.filter((i) => i.status === "failed").length;
 
-      /** @type {Record<string, number>} */
       const errorCategories = {};
       for (const item of items) {
         if (item.error) {
@@ -183,10 +95,6 @@ export function createTracker(totalItems, { logger } = {}) {
       return finishedReport;
     },
 
-    /**
-     * Get the report (call after finish()).
-     * @returns {ProgressRunReport | null}
-     */
     report() {
       return finishedReport;
     },

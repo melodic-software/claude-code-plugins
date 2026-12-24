@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 "use strict";
-const { loadPlaywright, suite, recorder, until, settled, snap, joinAs } = require("./browser_harness");
+const { loadPlaywright, suite, recorder, until, settled, snap, joinAs, png } = require("./browser_harness");
 
 const PRESSES = 30;
 const DESK = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const q = (id, text, format) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format });
 
 const describe = () => { const a = document.activeElement; return a ? `${a.tagName.toLowerCase()}.${[...a.classList].join(".")} "${(a.getAttribute("aria-label") || a.textContent || "").trim().replace(/\s+/g, " ").slice(0, 30)}"` : "nothing"; };
@@ -18,6 +17,8 @@ const ringOnTarget = sel => {
     && near(ring.right, Math.min(R.right - 4, r.right + 4)) && near(ring.bottom, Math.min(R.bottom - 4, r.bottom + 4));
 };
 const shownSel = sel => { const el = document.querySelector(sel); return !!el && !el.hidden && el.getClientRects().length > 0 && (el.tagName !== "DIALOG" || el.open); };
+
+const setVisibility = (page, state) => page.evaluate(v => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); }, state);
 
 async function cycle(page, sel) {
   const out = [];
@@ -123,7 +124,7 @@ async function main() {
   const s = suite("ui_keyboard"), { ok } = s, rec = recorder(browser), skipped = [];
   try {
     const A = await s.start("keyboard");
-    const shot = s.asset(A.dir, "shot.png", PNG);
+    const shot = s.asset(A.dir, "shot.png", png(1, 1));
     s.apply(A.dir, [{ op: "set-title", title: "Checkout by keyboard" }, { op: "open-round", questions: [
       q("Q1", "Which default payment method?", { kind: "choice", options: [{ id: "opt-1", label: "Card" }, { id: "opt-2", label: "Saved method" }] }),
       q("Q2", "Where should the order summary sit?", { kind: "text" }),
@@ -288,9 +289,10 @@ async function main() {
     const qidOf = (page, text) => page.evaluate(t => window.Core.state.questions.find(x => x.text === t)?.id, text);
     const phoneQ = await qidOf(phoneOwner, piaQ), deskQ = await qidOf(owner, "Did you mean this button?");
     await phoneOwner.evaluate(id => window.Core.setFocus(id), phoneQ);
-    await phoneOwner.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); });
+    await setVisibility(phoneOwner, "hidden");
     await owner.evaluate(id => { window.Core.setFocus(id); window.dispatchEvent(new Event("focus")); }, deskQ);
     const hostQ = () => pia.evaluate(() => window.Core.owner()?.q);
+    const sampleHostQ = async () => { const out = []; for (let i = 0; i < 24; i++) { out.push(await hostQ()); await pia.waitForTimeout(250); } return out; };
     const settledOnDesk = await until(pia, id => window.Core.owner()?.q === id, deskQ, 10000);
     const samples = [];
     for (let i = 0; i < 24; i++) { samples.push([await hostQ(), await pia.evaluate(() => !document.querySelector(".vf-onit").hidden)]); await pia.waitForTimeout(250); }
@@ -302,19 +304,17 @@ async function main() {
       show("visible"); setTimeout(() => show("hidden"), 1500);
     });
     await phoneOwner.waitForTimeout(4500);
-    const locked = [];
-    for (let i = 0; i < 24; i++) { locked.push(await hostQ()); await pia.waitForTimeout(250); }
+    const locked = await sampleHostQ();
     const lockedOff = locked.filter(x => x !== deskQ).length;
     ok("  and a locked phone used after the desktop does not take the host off the desktop's question", lockedOff === 0,
       `${lockedOff} of 24 samples off the desktop's question (${[...new Set(locked)].join(", ")})`);
-    await phoneOwner.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange")); });
+    await setVisibility(phoneOwner, "visible");
     await phoneOwner.waitForTimeout(2500);
     await phoneOwner.route("**/api/heartbeat", async r => { await new Promise(res => setTimeout(res, 5000)); await r.continue().catch(() => {}); });
     await owner.waitForTimeout(500);
     await owner.evaluate(() => window.dispatchEvent(new Event("focus")));
     await pia.waitForTimeout(9000);
-    const late = [];
-    for (let i = 0; i < 24; i++) { late.push(await hostQ()); await pia.waitForTimeout(250); }
+    const late = await sampleHostQ();
     const lateOff = late.filter(x => x !== deskQ).length;
     ok("  and a phone's late beats do not move its earlier focus past the desktop's", lateOff === 0,
       `${lateOff} of 24 samples off the desktop's question (${[...new Set(late)].join(", ")})`);
@@ -341,10 +341,10 @@ async function main() {
     let escaped = 0;
     for (let i = 0; i < PRESSES; i++) { await tia.keyboard.press(i % 2 ? "Shift+Tab" : "Tab"); if (!(await tia.evaluate(c => document.querySelector(c).contains(document.activeElement), card))) escaped++; }
     ok(`${PRESSES} Tab and Shift+Tab presses keep focus inside the tour`, escaped === 0, `${escaped} left it`);
-    const walk = async page => {
+    const walk = async (page, read = () => page.textContent(".vf-tour-h")) => {
       const seen = [];
       for (let i = 0; i < 20; i++) {
-        seen.push(await page.textContent(".vf-tour-h"));
+        seen.push(await read());
         const last = (await page.textContent(".vf-tour-row .vf-btn-primary")) === "Done";
         await page.click(".vf-tour-row .vf-btn-primary");
         if (last) break;
@@ -367,8 +367,7 @@ async function main() {
     await owner.click(".vf-keysbtn");
     await owner.click(".vf-help-tour");
     await until(owner, c => !!document.querySelector(c)?.offsetParent, card);
-    const hostSteps = [];
-    for (let i = 0; i < 20; i++) {
+    const hostSteps = await walk(owner, async () => {
       const h = await owner.textContent(".vf-tour-h");
       const at = await owner.waitForFunction(() => {
         const g = document.querySelector(".vf-tour-ring");
@@ -376,11 +375,8 @@ async function main() {
         const ring = g.getBoundingClientRect(), mid = [(ring.left + ring.right) / 2, (ring.top + ring.bottom) / 2];
         return [[".vf-sharebtn", ".vf-bell", ".vf-round-cur .vf-send"].find(sel => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && r.width && Math.abs((r.left + r.right) / 2 - mid[0]) < 2 && Math.abs((r.top + r.bottom) / 2 - mid[1]) < 2; }) || ""];
       }, null, { timeout: 8000 }).then(v => v.jsonValue()).then(v => v[0], () => "(the ring never stopped)");
-      hostSteps.push(`${h}@${at}`);
-      const last = (await owner.textContent(".vf-tour-row .vf-btn-primary")) === "Done";
-      await owner.click(".vf-tour-row .vf-btn-primary");
-      if (last) break;
-    }
+      return `${h}@${at}`;
+    });
     ok("the host's tour rings Share, the Inbox for Needs you, and the round's Send", ["Share the link@.vf-sharebtn", "Needs you@.vf-bell", "Send the round@.vf-round-cur .vf-send"].every(x => hostSteps.includes(x)), hostSteps.join(" | "));
     ok("  and skips a guest's Discussion and chat steps", !hostSteps.some(x => /^(Discussion|Chat with people)@/.test(x)), hostSteps.join(" | "));
 

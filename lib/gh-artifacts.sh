@@ -34,44 +34,18 @@ gh_pr_artifact_publish() {
   local -a attachments=() cmd=()
   gh_artifacts_disabled && return 0
   while (($#)); do
+    (($# >= 2)) || return 2
     case "$1" in
-      --pr)
-        (($# >= 2)) || return 2
-        pr="$2"
-        shift 2
-        ;;
-      --name)
-        (($# >= 2)) || return 2
-        name="$2"
-        shift 2
-        ;;
-      --commit)
-        (($# >= 2)) || return 2
-        commit="$2"
-        shift 2
-        ;;
-      --body-file)
-        (($# >= 2)) || return 2
-        body_file="$2"
-        shift 2
-        ;;
-      --type)
-        (($# >= 2)) || return 2
-        artifact_type="$2"
-        shift 2
-        ;;
-      --repo)
-        (($# >= 2)) || return 2
-        repo="$2"
-        shift 2
-        ;;
-      --attach)
-        (($# >= 2)) || return 2
-        attachments+=("$2")
-        shift 2
-        ;;
+      --pr) pr="$2" ;;
+      --name) name="$2" ;;
+      --commit) commit="$2" ;;
+      --body-file) body_file="$2" ;;
+      --type) artifact_type="$2" ;;
+      --repo) repo="$2" ;;
+      --attach) attachments+=(--attach "$2") ;;
       *) return 2 ;;
     esac
+    shift 2
   done
   [[ -n "$pr" && -n "$name" && -n "$body_file" ]] || return 2
   if [[ -n "$artifact_type" && "$artifact_type" != "generic" && "$artifact_type" != "embedded_html" ]]; then
@@ -85,10 +59,7 @@ gh_pr_artifact_publish() {
   [[ -n "$artifact_type" ]] && cmd+=(--type "$artifact_type")
   [[ -n "$commit" ]] && cmd+=(--commit "$commit")
   [[ -n "$repo" ]] && cmd+=(-R "$repo")
-  local att
-  for att in ${attachments[@]+"${attachments[@]}"}; do
-    cmd+=(--attach "$att")
-  done
+  cmd+=(${attachments[@]+"${attachments[@]}"})
   if ! "${cmd[@]}"; then
     printf 'gh-artifacts: warning: PR artifact publish failed for %s (preview or permission may be unavailable)\n' "$name" >&2
     return 0
@@ -100,39 +71,17 @@ gh_issue_artifact_publish() {
   local -a attachments=() cmd=()
   gh_artifacts_disabled && return 0
   while (($#)); do
+    (($# >= 2)) || return 2
     case "$1" in
-      --issue)
-        (($# >= 2)) || return 2
-        issue="$2"
-        shift 2
-        ;;
-      --name)
-        (($# >= 2)) || return 2
-        name="$2"
-        shift 2
-        ;;
-      --body-file)
-        (($# >= 2)) || return 2
-        body_file="$2"
-        shift 2
-        ;;
-      --type)
-        (($# >= 2)) || return 2
-        artifact_type="$2"
-        shift 2
-        ;;
-      --repo)
-        (($# >= 2)) || return 2
-        repo="$2"
-        shift 2
-        ;;
-      --attach)
-        (($# >= 2)) || return 2
-        attachments+=("$2")
-        shift 2
-        ;;
+      --issue) issue="$2" ;;
+      --name) name="$2" ;;
+      --body-file) body_file="$2" ;;
+      --type) artifact_type="$2" ;;
+      --repo) repo="$2" ;;
+      --attach) attachments+=(--attach "$2") ;;
       *) return 2 ;;
     esac
+    shift 2
   done
   [[ -n "$issue" && -n "$name" && -n "$body_file" ]] || return 2
   if [[ -n "$artifact_type" && "$artifact_type" != "generic" && "$artifact_type" != "plan" && "$artifact_type" != "embedded_html" ]]; then
@@ -154,10 +103,7 @@ gh_issue_artifact_publish() {
     [[ -n "$artifact_type" ]] && cmd+=(--type "$artifact_type")
   fi
   [[ -n "$repo" ]] && cmd+=(-R "$repo")
-  local att
-  for att in ${attachments[@]+"${attachments[@]}"}; do
-    cmd+=(--attach "$att")
-  done
+  cmd+=(${attachments[@]+"${attachments[@]}"})
   if ! "${cmd[@]}"; then
     printf 'gh-artifacts: warning: issue artifact publish failed for %s\n' "$name" >&2
     return 0

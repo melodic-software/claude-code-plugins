@@ -18,7 +18,7 @@ import shutil
 import sys
 from pathlib import Path
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 HERE = Path(__file__).resolve().parent
 ID_PATTERN = re.compile(r"^[0-9a-f]{12}$")
 

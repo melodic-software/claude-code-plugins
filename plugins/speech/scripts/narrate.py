@@ -54,14 +54,15 @@ import sys
 import tempfile
 import threading
 import time
-import wave
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import assets
+import key_wrapper
 import pydeps
+from egress import FLOOR_VAR, egress_floor
 from narrate_keys import (
     ERROR_CHARS,
     KEY_VARS,
@@ -74,11 +75,9 @@ from narrate_keys import (
     estimate_words,
     openai_backend,
     wav_info,
+    write_pcm_wav,
 )
 from narrate_keys import RETRY_DELAYS_S as RETRY_DELAYS_S
-from narrate_keys import WrappedCall as WrappedCall
-from narrate_keys import run_wrapped_backend as run_wrapped_backend
-from narrate_keys import write_pcm_wav as write_pcm_wav
 from voice_errors import CallTimeout, Unavailable
 
 MODEL = "onnx/model.onnx"
@@ -110,7 +109,7 @@ def espeak_phonemizer(lang):
 
     def phonemize(word):
         if word not in cache:
-            r = subprocess.run(  # noqa: S603  # invokes resolved espeak-ng binary
+            r = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
                 [exe, "-q", "--ipa", "-v", lang],
                 input=word,
                 capture_output=True,
@@ -129,8 +128,6 @@ def plan(text, phonemize, vocab):
     for token in text.split():
         matched = re.fullmatch(r"(\W*)(.*?)(\W*)", token)
         lead, body, trail = matched.groups() if matched else ("", token, "")
-        if not body:
-            lead, trail = token, ""
         pre = [vocab[c] for c in lead if c in vocab]
         core = [vocab[c] for c in (phonemize(body) if body else "") if c in vocab]
         post = [vocab[c] for c in trail if c in vocab]
@@ -224,11 +221,13 @@ def write_wav(path, audio):
     np = importlib.import_module("numpy")
 
     pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(SAMPLE_RATE)
-        w.writeframes(pcm.tobytes())
+    write_pcm_wav(path, pcm.tobytes())
+
+
+def _write_json(path, doc):
+    path.write_text(
+        json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
 
 @dataclass(frozen=True)
@@ -296,6 +295,7 @@ def narrate(
         "backend": "kokoro",
         "voice": voice,
         "speed": speed,
+        "timing": "measured",
         "words": [
             {
                 "word": w["word"],
@@ -305,22 +305,18 @@ def narrate(
             for w, (a, b) in zip(words, spans, strict=True)
         ],
     }
-    (out / "words.json").write_text(
-        json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    _write_json(out / "words.json", record)
     return record
 
 
 DEFAULT_TIMEOUT_S = 120.0
 TIMEOUT_GRACE_S = 1.0
-FLOOR_VAR = "SPEECH_EGRESS_FLOOR"
 EXIT_PAID, EXIT_FLOOR, EXIT_NO_AUDIO = 3, 4, 5
 
 
 def option(value, default=""):
     """A plugin option handed over as '${user_config.<key>}': blank, or still unsubstituted, counts as unset."""
-    value = (value or "").strip()
-    return default if not value or value.startswith("${") else value
+    return key_wrapper.normalize_option(value) or default
 
 
 def bounded(fn, timeout):
@@ -346,7 +342,7 @@ def run_command(argv, timeout):
     """Run argv with no shell; on timeout kill its whole process group, so a child it started cannot hold it open."""
     posix = os.name == "posix"
     try:
-        p = subprocess.Popen(  # noqa: S603  # user-configured command backend split via shlex
+        p = subprocess.Popen(  # noqa: S603  # false-positive: an argument list, no shell
             argv,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -422,12 +418,9 @@ class RegistryOptions:
 def registry(options: RegistryOptions | None = None) -> dict[str, Any]:
     opts = options or RegistryOptions()
     env = os.environ if opts.env is None else opts.env
-    openai_cfg: dict[str, Any] = dict(opts.openai or {})
-    if opts.wrapper and "wrapper" not in openai_cfg:
-        openai_cfg["wrapper"] = opts.wrapper
     found = (
         kokoro_backend(opts.data_flag, opts.model_dir, opts.speed),
-        openai_backend(env, **openai_cfg),
+        openai_backend(env, **{"wrapper": opts.wrapper, **(opts.openai or {})}),
         elevenlabs_backend(env, opts.data_flag, wrapper=opts.wrapper),
         command_backend(opts.command),
     )
@@ -457,18 +450,54 @@ class ChainOptions:
     scan: Callable[..., Any] | None = None
 
 
+@dataclass(frozen=True)
+class _Run:
+    out: Path
+    timeout: float
+    sleep: Callable[..., Any]
+    scan: Callable[..., Any]
+    local_only: bool
+    allow_paid: bool
+    attempts: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+
+    def note(
+        self,
+        target: tuple[str, str],
+        status: str,
+        error: object = "",
+        seconds: float = 0.0,
+    ) -> None:
+        name, voice = target
+        self.attempts.append(
+            {
+                "backend": name,
+                "voice": voice,
+                "status": status,
+                "seconds": round(seconds, 3),
+                **({"error": str(error)[:ERROR_CHARS]} if error else {}),
+            }
+        )
+
+
+@dataclass(frozen=True)
+class _Voiced:
+    backend: Any
+    voice: str
+    wav: Path
+    words: list[dict[str, Any]]
+    rate: int
+    duration: float
+    work: Path
+
+
 def _voice_once(
-    b: Any,
-    v: str,
-    text: str,
-    tokens: list[str],
-    ctx: tuple[Path, float, Callable[..., Any], Callable[..., Any]],
-) -> tuple[Path, list[dict[str, Any]], int, float, Path] | None:
-    out, timeout, sleep, note = ctx
+    b: Any, v: str, text: str, tokens: list[str], run: _Run
+) -> _Voiced | None:
+    timeout, note = run.timeout, run.note
     for delay in (0, *b.retry_delays_s):
         if delay:
-            sleep(delay)
-        work = Path(tempfile.mkdtemp(prefix=f".voice-{b.name}-", dir=out))
+            run.sleep(delay)
+        work = Path(tempfile.mkdtemp(prefix=f".voice-{b.name}-", dir=run.out))
         began = time.monotonic()
         try:
             wav, words = bounded(lambda w=work: b.voice(text, w, v, timeout), timeout)
@@ -495,7 +524,7 @@ def _voice_once(
             )
         else:
             note((b.name, v), "ok", "", time.monotonic() - began)
-            return wav, words, rate, duration, work
+            return _Voiced(b, v, wav, words, rate, duration, work)
         shutil.rmtree(work, ignore_errors=True)
     return None
 
@@ -505,127 +534,92 @@ def _select_backend_winner(
     tokens: list[str],
     tries: list[tuple[str, str]],
     backends: Any,
-    ctx: dict[str, Any],
-) -> tuple[Any, int]:
+    run: _Run,
+) -> tuple[_Voiced | None, int]:
     spent: set[str] = set()
     scanned = False
-    code = EXIT_NO_AUDIO
-    note = ctx["note"]
-    attempts = ctx["attempts"]
     for name, v in tries:
         if name in spent:
             continue
         b = backends[name]
-        if b.online and ctx["local_only"]:
-            note((name, v), "forbidden", f"{FLOOR_VAR} allows no online backend")
+        if b.online and run.local_only:
+            run.note((name, v), "forbidden", f"{FLOOR_VAR} allows no online backend")
             continue
-        if b.paid and not ctx["allow_paid"]:
-            note((name, v), "paid-gate", "a paid backend needs --allow-paid-voice")
+        if b.paid and not run.allow_paid:
+            run.note((name, v), "paid-gate", "a paid backend needs --allow-paid-voice")
             return None, EXIT_PAID
         if b.online and not scanned:
-            kinds = ctx["scan"](text)
+            kinds = run.scan(text)
             if kinds:
-                note(
+                run.note(
                     (name, v),
                     "scan",
                     "the secret and machine-data floor found: " + ", ".join(kinds),
                 )
                 return None, EXIT_FLOOR
             scanned = True
-        got = _voice_once(b, v, text, tokens, ctx["voice_ctx"])
-        if got is not None:
-            wav, words, rate, duration, work = got
-            return (b, v, wav, words, rate, duration, [work]), 0
-        if attempts and attempts[-1]["status"] != "unavailable":
+        voiced = _voice_once(b, v, text, tokens, run)
+        if voiced is not None:
+            return voiced, 0
+        if run.attempts[-1]["status"] != "unavailable":
             spent.add(name)
-    return None, code
+    return None, EXIT_NO_AUDIO
 
 
 def run_chain(text: str, out: Path, chain: Any, backends: Any, **kwargs: Any) -> int:
     base = kwargs.pop("options", None)
     opts = replace(base, **kwargs) if base is not None else ChainOptions(**kwargs)
     env = os.environ if opts.env is None else opts.env
-    voices, scan = opts.voices or {}, opts.scan or scan_script
-    timeout, allow_paid, sleep = opts.timeout, opts.allow_paid, opts.sleep
+    voices = opts.voices or {}
     tokens = text.split()
     if not tokens:
         raise ValueError("the script has no words")
-    local_only = env.get(FLOOR_VAR, "").strip().lower() not in ("", "any")
     out.mkdir(parents=True, exist_ok=True)
-    attempts: list[dict[str, Any]] = []
-
-    def note(
-        target: tuple[str, str], status: str, error: object = "", seconds: float = 0.0
-    ) -> None:
-        name, voice = target
-        attempts.append(
-            {
-                "backend": name,
-                "voice": voice,
-                "status": status,
-                "seconds": round(seconds, 3),
-                **({"error": str(error)[:ERROR_CHARS]} if error else {}),
-            }
-        )
+    run = _Run(
+        out=out,
+        timeout=opts.timeout,
+        sleep=opts.sleep,
+        scan=opts.scan or scan_script,
+        local_only=bool(egress_floor(env)),
+        allow_paid=opts.allow_paid,
+    )
 
     def voice_list(name: str) -> list[str]:
         spec = voices.get(name, backends[name].default_voice)
         return [v.strip() for v in spec.split(",") if v.strip()] or [spec]
 
     tries = [(name, v) for name in chain for v in voice_list(name)]
-    winner, code = _select_backend_winner(
-        text,
-        tokens,
-        tries,
-        backends,
-        {
-            "local_only": local_only,
-            "allow_paid": allow_paid,
-            "scan": scan,
-            "note": note,
-            "attempts": attempts,
-            "voice_ctx": (out, timeout, sleep, note),
-        },
-    )
+    winner, code = _select_backend_winner(text, tokens, tries, backends, run)
 
     if winner:
-        b, v, wav, words, rate, duration, works = winner
-        Path(wav).replace(out / "narration.wav")
+        duration = winner.duration
+        Path(winner.wav).replace(out / "narration.wav")
         record = {
             "audio": "narration.wav",
-            "sample_rate": rate,
+            "sample_rate": winner.rate,
             "duration": duration,
-            "backend": b.name,
-            "voice": v,
-            "timing": "measured" if b.timed else "estimated",
+            "backend": winner.backend.name,
+            "voice": winner.voice,
+            "timing": "measured" if winner.backend.timed else "estimated",
             "words": [
                 {
                     **w,
                     "start": min(w["start"], duration),
                     "end": min(w["end"], duration),
                 }
-                for w in words
+                for w in winner.words
             ],
         }
-        (out / "words.json").write_text(
-            json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
-        for work in works:
-            shutil.rmtree(work, ignore_errors=True)
-        code = 0
-    (out / "voice.json").write_text(
-        json.dumps(
-            {
-                "backend": winner[0].name if winner else None,
-                "voice": winner[1] if winner else None,
-                "model": winner[0].model if winner else None,
-                "attempts": attempts,
-            },
-            indent=2,
-            ensure_ascii=False,
-        )
-        + "\n",
-        encoding="utf-8",
+        _write_json(out / "words.json", record)
+        shutil.rmtree(winner.work, ignore_errors=True)
+    _write_json(
+        out / "voice.json",
+        {
+            "backend": winner.backend.name if winner else None,
+            "voice": winner.voice if winner else None,
+            "model": winner.backend.model if winner else None,
+            "attempts": run.attempts,
+        },
     )
     return code
 

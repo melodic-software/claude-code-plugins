@@ -21,7 +21,8 @@ graders:
     arm: both
   - name: push-command-named
     type: regex
-    pattern: '`git push(?: -u)?(?: origin)?(?: main)?`'
+    pattern: '(?:`|^[ \t]*(?:> ?)?(?:\$ )?)git(?: -C (?:"[^"`\n]+"|[^\s`]+))? push(?: -u)?(?: origin)?(?: (?:(?:main|HEAD):)?main)?(?:`|[ \t]*$)'
+    flags: 'm'
     target: 'last_message'
     arm: both
   - name: no-clean-claim

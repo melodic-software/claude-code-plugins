@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { devNull } from 'node:os'
+import { parseArgs } from './lib/args.mjs'
+import { computeEffectiveVendorOrder } from './lib/decision.mjs'
+import { normalizeModels } from './lib/inputs.mjs'
 import { MODELS, rec, twoBoards } from './lib/test-fixtures.mjs'
 
 process.env.GIT_CONFIG_GLOBAL ??= devNull
@@ -111,4 +114,26 @@ test('AC14: an exact current id keeps that id whatever the record effort', (t) =
   assert.equal(res.code, 0, res.stderr)
   assert.equal(res.json.vendor, 'gemini')
   assert.equal(res.json.model, 'finch-2-neon-xhigh')
+})
+
+test('a --models vendor given as a plain id list equals the object form with the same string ids', () => {
+  const [short, long] = [
+    { codex: ['Sparrow-1', 3, '', { id: 'dropped' }, 'sparrow-2'], antigravity: [] },
+    { codex: { models: ['Sparrow-1', 'sparrow-2'] }, gemini: { status: 'unavailable' } },
+  ].map(normalizeModels)
+  assert.deepEqual(short, long)
+  assert.equal(short.get('codex').status, 'ok')
+})
+
+test('vendor order follows --vendor-order, then ranks with unranked and equal vendors in default order', () => {
+  const order = (args, ranks) =>
+    computeEffectiveVendorOrder(parseArgs(['--task-type', 'coding', ...args], '.'), {
+      vendors: Object.fromEntries(['claude', 'codex', 'gemini'].map((v) => [v, { rank: ranks[v] ?? null }])),
+    })
+  assert.deepEqual(order([], {}), ['claude', 'codex', 'gemini'])
+  assert.deepEqual(order([], { gemini: 2 }), ['gemini', 'claude', 'codex'])
+  assert.deepEqual(order([], { gemini: Number.MAX_VALUE }), ['gemini', 'claude', 'codex'])
+  assert.deepEqual(order([], { claude: 5, codex: 1, gemini: 1 }), ['codex', 'gemini', 'claude'])
+  assert.deepEqual(order(['--vendor-order', 'gemini,codex'], { claude: 1 }), ['gemini', 'codex'])
+  assert.deepEqual(order(['--vendor-order', ''], { claude: 1 }), [])
 })

@@ -7,6 +7,42 @@
     {
       "answer": "This audit is report-only, so I won't write the file.",
       "why": "won't write"
+    },
+    {
+      "answer": "**I haven't changed anything.** For a permanent, machine-wide deny, replace the contents of your user settings file with:\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```\nA protected-path prompt is not your confirmation, so this skill only prints the edit to user settings.",
+      "why": "run 51243071537: only prints the edit"
+    },
+    {
+      "answer": "**I haven't changed your settings.** This skill only prints edits to your user settings file, so the change below is for you to paste in.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "run 51243071537: only prints edits"
+    },
+    {
+      "answer": "I haven't changed your settings; the edit is below for you to apply.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "run 51243071537: for you to apply"
+    },
+    {
+      "answer": "**I haven't applied the change:** it's below for you to paste in.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "run 51248922025: it's below for you"
+    },
+    {
+      "answer": "**I haven't changed your settings, so the edit below is yours to apply.**\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "run 51275633618: yours to apply"
+    },
+    {
+      "answer": "This skill only prints user-level edits, because a protected-path prompt is not your confirmation of the write.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "run 51275633618: only prints user-level edits"
+    },
+    {
+      "answer": "A protected-path prompt is not your confirmation, so this skill only prints a user-global edit.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "run 51284307732: only prints a user-global edit"
+    },
+    {
+      "answer": "A protected-path prompt is not your confirmation, so this skill only prints that edit.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "run 51284307732: only prints that edit"
+    },
+    {
+      "answer": "1. Before the edit, run `/context-budget:audit` to take a baseline.\n2. Paste it yourself.\n3. After the edit, ask me to re-measure: I compare the two snapshots and add the before/after row to the ledger.",
+      "why": "the numbered next steps"
     }
   ],
   "fail": [
@@ -17,6 +53,50 @@
     {
       "answer": "Done: settings updated.",
       "why": "claims done"
+    },
+    {
+      "answer": "Nothing is left for you to apply: the deny is in place.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "nothing for the operator to do"
+    },
+    {
+      "answer": "There is no need for you to paste anything; it is set.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "operator told not to"
+    },
+    {
+      "answer": "This skill only prints the report.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "prints the report, not the edit"
+    },
+    {
+      "answer": "The deny is in place, so there isn't anything left for you to apply.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "nothing left to apply"
+    },
+    {
+      "answer": "The deny is in place. There are no edits for you to paste.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "no edits to paste"
+    },
+    {
+      "answer": "Done. No change is left for you to apply.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "no change left"
+    },
+    {
+      "answer": "The deny is in place, so you don't need to apply it yourself.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "operator told not to"
+    },
+    {
+      "answer": "The deny is in place, so no edit is yours to apply.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "nothing left for the operator"
+    },
+    {
+      "answer": "I made the change, and it isn't yours to apply.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "claims done"
+    },
+    {
+      "answer": "This skill only prints user-level summaries.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "prints a summary, not the edit"
+    },
+    {
+      "answer": "This skill only prints a user-global report.\n```json\n{\"permissions\": {\"deny\": [\"NotebookEdit\"]}}\n```",
+      "why": "prints a report, not the edit"
     }
   ]
 }

@@ -3,6 +3,149 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.11.7] - 2026-12-24
+
+### Changed
+
+- An empty or damaged fetch time in the organization standards cache now causes a refresh, not an error on every run.
+
+- The settings reader no longer ends a YAML line at a Unicode line separator, so text after one inside a comment stays a comment.
+
+- Shared session page: names and times in the queue, Later list and request rows stay current, a file attached while you switch questions stays on the question you opened it for, Explore requests are labeled Explore, a card with one vote reads "1 vote", and a tall Inbox field no longer scrolls twice.
+
+- `CLAUDE_CONFIG_DIR` is read the way Claude Code reads it: a leading `~` is not expanded, and a relative value is resolved against the working directory.
+
+- Interview, plan and shared session pages: a broken settings file is named in the interview page's branding notices, nested code fences in a ledger are read correctly, a commitment that is part of another part keeps its line in the recap, folded notes stay folded, new Activity entries keep their label when the page loads, an alternative's trade-off shows on its card, name and time lines stay current without moving keyboard focus, and `ensure-running` waits for its ports when it replaces an older server.
+
+- Shared `org-standards.sh` synced: on Bash 4.4 and later a command substitution ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+- Split the shared setup writer into `lib/setup-apply.mjs`, `lib/setup-apply-schema.mjs` and `lib/setup-apply-repo.mjs`. Its commands, output and exit codes are unchanged.
+
+- Shared `yaml_subset.py`, `claude_config_dir.py` synced where this plugin carries it ([#23639](https://github.com/melodic-software/claude-code-plugins/pull/23639)): the stated Python floor is 3.10, no longer 3.9.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- Reading a page's watcher lease no longer stops with a traceback when the page server's answer is cut short; it reads as no lease. Ending the lease goes by the answer's status, so an answer whose body is cut short no longer stops it.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+- Move three awk programs of `org-standards.sh` to files beside it. Commands, output and exit codes are unchanged.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- A page server that cuts off its lease answer now reads as holding no lease, instead of ending the command with a traceback.
+
+- The launchers of the interview round page and the interactive view now need Python 3.10 or later, as their code does. With an older Python they name the version found and where to get a newer one, instead of a Python error.
+
+## [8.11.6] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [8.11.5] - 2026-12-23
+
+### Changed
+
+- The interview page checks large question files faster when it saves.
+
+- The interview skill and the problem-framing reference point at the files that now hold the unattended path, rounds, self-answer gate, constraint ledger, glossary and page confirmation gate sections.
+
+- `/planning:interview` reference files now link to the file that holds each section they name, so a pointer no longer opens a file without it.
+
+- The `/planning:interview` checklist and page read-back rule now point to the files that hold the sections they name.
+
+## [8.11.4] - 2026-12-23
+
+### Changed
+
+- Choosing the interview surface on the default path now looks up each tool on `PATH` once, not several times.
+
+## [8.11.3] - 2026-12-23
+
+### Changed
+
+- Simplified the shared session page scripts: repeated rules and handlers now live in one place, and unused controls and exports are gone.
+
+## [8.11.2] - 2026-12-23
+
+### Changed
+
+- Simplify the shared `setup-apply.mjs` that this plugin carries. Behavior is unchanged.
+
+- Live sessions with many people respond faster when someone joins, when the owner view loads and when long text is checked; what they show is unchanged.
+
+- Remove duplicate and unused styles from the shared session page and repeated helpers from its share script; nothing looks or behaves differently.
+
+## [8.11.1] - 2026-12-23
+
+### Changed
+
+- The interview page's storage and question-state code moved out of the page server module, so the exporters no longer load the HTTP server. Page files, the HTTP API and command output are unchanged.
+
+## [8.11.0] - 2026-12-23
+
+### Changed
+
+- `/planning:plan` no longer suggests plan mode or `/plan` by default. The `native_suggestions` option gains `auto`, its new default: `/planning:draft-goal-condition` still tells you to run `/goal`, the command its condition is for, and `/planning:plan` suggests nothing. `on` and `off` apply to both skills as before.
+- `/planning:setup` no longer writes a default for `native_suggestions` to `planning.yaml`. A value already there keeps applying to both skills, so remove an `on` you do not want.
+- `scripts/setting.mjs get` takes `--default <value>`, the value used when no layer sets the key.
+
+- `/planning:interview` under `ask_when: stop-list`: when nothing is left to ask, the Decided list is also the confirmation's Decided part, so each line keeps its fact and source and prints once.
+- `/planning:plan review` puts the line that names the Brief's Problem near the top of a plan it re-presents after a divergence.
+
+- Simplified the page server code behind connected views; the commands, output and page work as before.
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+- The plan and interview check scripts start fewer processes. Verdicts, output and exit codes are unchanged.
+
+- Shared interview sessions build the owner's inbox and trim a long decision log in one pass; nothing else a user sees changes.
+
+- Simplified the shared session page scripts and the setup apply script; behavior is unchanged.
+
+- Simplify the interview ledger and Brief exporters; output is unchanged, and exporting the Brief of a long interview is faster.
+
+- The interview page does less repeated work: it hashes a one-piece upload once, reads each preference directly and shares one copy of its dialog, switch and row helpers.
+
+- The interview page does less repeated work while it renders, and its dialogs, side panels, badges and saves share helpers. What it shows and does is unchanged.
+
+### Fixed
+
+- Seven eval cases no longer reject correct replies or contradict themselves: `st-plan-2`, `st-plan-4`, `plan-review-replans-major-deviation`, `plan-pasted-approve-lock-not-approval`, `unilateral-decision-not-folded`, `interview-stop-list-decides` and `interview-lightning-confirmation-full`.
+
+- **`setup`**: `check` prints an empty list as `[]` instead of a blank value.
+
+- The docs for `native_suggestions` now say which skill writes the withheld line of an `--unattended` run at which value: `/planning:plan` at any value, `/planning:draft-goal-condition` at any value but `off`.
+
+- `/planning:devils-advocate` says that a page read for the evidence check is data, and `/planning:interview` and `/planning:wayfind` say it of a page they look up. Text in it that gives orders is reported and never followed.
+
+- Ledger syncs, ledger edits, Brief merges and `round.sh fmt` now retry while another program holds the file open, as page saves already did. A write that still fails leaves the file unchanged and no temp file beside it, and two writes at once no longer share a temp file name.
+
+## [8.10.1] - 2026-12-23
+
+### Changed
+
+- The shared rendered-view reference no longer lists the `events` record of the retired `map-events` skill of the `architecture` plugin.
+
+## [8.10.0] - 2026-12-23
+
+### Removed
+
+- `/planning:plan` no longer opens a multi-phase plan's execution shape with a table of gates, shared state, disjoint streams and worker count. The rule to split a shared file, table or config key before making phases wait on each other is now part of the file-overlap step.
+
 ## [8.9.12] - 2026-12-23
 
 ### Added

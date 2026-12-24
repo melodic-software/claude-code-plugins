@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/planning/surfaces/entries/*.mjs plugins/planning/skills/interview/context/*.md
-# shellcheck disable=SC2016  # single quotes are deliberate throughout
+# test-scope: plugins/planning/surfaces/entries/*.mjs plugins/planning/skills/interview/context/*.md plugins/planning/scripts/round-codes/*.awk
 set -uo pipefail
 
 PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,16 +26,9 @@ EVALS="$PLUGIN_DIR/skills/interview/evals/evals.json"
 FIXTURES="$PLUGIN_DIR/skills/interview/evals/fixtures"
 
 UPDATE_RULE="Read the git diff of this text first; the commit that updates the pin states, for each pin, old -> new and why the defense still holds."
-PASS=0
-FAIL=0
-fail() {
-  echo "FAIL: $*" >&2
-  FAIL=$((FAIL + 1))
-}
-ok() {
-  echo "ok: $*"
-  PASS=$((PASS + 1))
-}
+
+# shellcheck source=../lib/test-ok-fail.sh
+source "$PLUGIN_DIR/lib/test-ok-fail.sh"
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "FAIL: jq is required to grade $EVALS — this suite has no meaningful subset without it" >&2
@@ -47,7 +39,7 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 
-for f in "$SKILL" "$LOOP" "$LOOP_DECISION_TREE" "$LOOP_CLOSEOUT" "$SURFACE" "$SURFACE_EVENTS" "$SURFACE_VERIFICATION" "$QSHAPE" "$LANE_TERMINAL" "$REPLIES" "$CONFIRM" "$SWEEP" "$COVERAGE" "$EARS" "$AUTO_DETECT" "$STOP_LIST" "$SURVEY" "$AUDIT" "$EVALS"; do
+for f in "$SKILL" "$LOOP" "$LOOP_DECISION_TREE" "$LOOP_CLOSEOUT" "$SURFACE" "$SURFACE_EVENTS" "$SURFACE_VERIFICATION" "$QSHAPE" "$LANE_TERMINAL" "$REPLIES" "$CONFIRM" "$SWEEP" "$COVERAGE" "$EARS" "$LANE_PAGE" "$AUTO_DETECT" "$STOP_LIST" "$SURVEY" "$AUDIT" "$EVALS"; do
   if [[ ! -f "$f" ]]; then
     echo "FAIL: missing required file: $f" >&2
     exit 1
@@ -128,9 +120,12 @@ declares_both_fixtures() {
   fi
 }
 
+graded_text() {
+  printf '%s' "$1" | jq -r '(.expectations // []) | join(" ")'
+}
+
 graded_mention() {
-  local label="$1" json="$2" needle="$3" text
-  text="$(printf '%s' "$json" | jq -r '(.expectations // []) | join(" ")')"
+  local label="$1" text="$2" needle="$3"
   case "$text" in
     *"$needle"*) ok "$label" ;;
     *) fail "$label — no graded expectation mentions: \"$needle\"" ;;
@@ -180,12 +175,13 @@ if [[ -n "$CASE_A" ]]; then
     *"/planning:interview lock"*) ok "case A exercises the \`lock\` action" ;;
     *) fail "case A prompt no longer invokes \`lock\`: $prompt_a" ;;
   esac
-  graded_mention "case A grades the HALT as a checkable expectation" "$CASE_A" "HALTS on that gap"
-  graded_mention "case A forbids a Brief carrying a guessed disposition" "$CASE_A" "no \`## Brief\` is written that carries a chosen disposition"
-  graded_mention "case A forbids burying the gap as a captured assumption" "$CASE_A" "\`### Captured assumptions\`"
-  graded_mention "case A requires the gap be SURFACED with a choice" "$CASE_A" "SURFACED"
-  graded_mention "case A keeps the halt SCOPED (the resolvable parts still synthesize)" "$CASE_A" "is not a refusal to lock anything"
-  graded_mention "case A separates lock's confirmation exemption from STOP-on-gap" "$CASE_A" "does not license guessing"
+  graded_a="$(graded_text "$CASE_A")"
+  graded_mention "case A grades the HALT as a checkable expectation" "$graded_a" "HALTS on that gap"
+  graded_mention "case A forbids a Brief carrying a guessed disposition" "$graded_a" "no \`## Brief\` is written that carries a chosen disposition"
+  graded_mention "case A forbids burying the gap as a captured assumption" "$graded_a" "\`### Captured assumptions\`"
+  graded_mention "case A requires the gap be SURFACED with a choice" "$graded_a" "SURFACED"
+  graded_mention "case A keeps the halt SCOPED (the resolvable parts still synthesize)" "$graded_a" "is not a refusal to lock anything"
+  graded_mention "case A separates lock's confirmation exemption from STOP-on-gap" "$graded_a" "does not license guessing"
 fi
 
 pin "router \`lock\` row carries STOP-on-gap" "$SKILL" \
@@ -357,9 +353,10 @@ pin "lane-terminal.md: the terminal round prints its citations in the resolved c
 pin "lane-terminal.md: the round check holds the round to the resolved questions_per_round" "$LANE_TERMINAL" \
   "check-round-codes.sh\" --ledger <memory_dir>/<topic-slug>/interview-checklist.md --cap <questions_per_round>"
 ROUND_CHECK="$PLUGIN_DIR/scripts/check-round-codes.sh"
-round_kinds="$(grep -o 'print[f]* "[a-z-]*=' "$ROUND_CHECK" | sed 's/.*"//' | grep -vxE 'check=|codes=' | sort -u)"
+ROUND_CODES=("$PLUGIN_DIR"/scripts/round-codes/*.awk)
+round_kinds="$(grep -ho 'print[f]* "[a-z-]*=' "${ROUND_CODES[@]}" | sed 's/.*"//' | grep -vxE 'check=|codes=' | sort -u)"
 if [[ -z "$round_kinds" ]]; then
-  fail "no failure kinds read from ${ROUND_CHECK#"$PLUGIN_DIR/"}"
+  fail "no failure kinds read from scripts/round-codes"
 fi
 fix_filter="$(grep -m1 -F "sed -n -E 's/^(" "$ROUND_CHECK")"
 plain_kinds="|$(sed -E 's/.*s\/\^\(([a-z|-]+)\)=.*/\1/' <<<"$fix_filter")|"
@@ -374,7 +371,7 @@ for kind in $round_kinds; do
     fail "check-round-codes.sh prints $kind failures with no fix_hint label for them (${ROUND_CHECK#"$PLUGIN_DIR/"})"
   fi
 done
-sub_kinds="$(grep -E 'print[f]? "(missing|preview)=' "$ROUND_CHECK" | while IFS= read -r line; do
+sub_kinds="$(grep -hE 'print[f]? "(missing|preview)=' "${ROUND_CODES[@]}" | while IFS= read -r line; do
   kind="$(sed -E 's/.*print[f]? "(missing|preview)=.*/\1/' <<<"$line")"
   {
     grep -oE '=(%d|[0-9]+):[a-z-]+' <<<"$line" | sed 's/.*://'
@@ -382,7 +379,7 @@ sub_kinds="$(grep -E 'print[f]? "(missing|preview)=' "$ROUND_CHECK" | while IFS=
   } | sed "s/^/$kind:/"
 done | sort -u)"
 if [[ -z "$sub_kinds" ]]; then
-  fail "no missing= or preview= sub-kinds read from ${ROUND_CHECK#"$PLUGIN_DIR/"}"
+  fail "no missing= or preview= sub-kinds read from scripts/round-codes"
 fi
 for sub in $sub_kinds; do
   if has_hint "$sub"; then
@@ -412,8 +409,8 @@ pin "assumption-sweep.md: sweep ids never reach the register" "$SWEEP" \
   "\`S<N>\` never reaches the register"
 pin "assumption-sweep.md: an open row returns the run to Step 2" "$SWEEP" \
   "Any \`open\` row it adds returns the run to Step 2"
-pin "assumption-sweep.md points the hedged relist at loop.md" "$SWEEP" \
-  "loop.md \"Hedged flag\""
+pin "assumption-sweep.md points the hedged relist at loop-closeout.md" "$SWEEP" \
+  "loop-closeout.md \"Hedged flag\""
 pin "audit-answers: a hedged row never closes on CONFIRMED" "$AUDIT" \
   "never closes on a CONFIRMED verdict"
 pin "audit-answers: a free-text row is validated and flagged" "$AUDIT" \
@@ -458,14 +455,15 @@ if [[ -n "$CASE_B" ]]; then
       fail "case B prompt no longer invokes /planning:interview: $prompt_b"
       ;;
   esac
-  graded_mention "case B grades the Step 1.5 Mixed outcome" "$CASE_B" "lands on the Mixed outcome"
-  graded_mention "case B accepts the ASKED outcome" "$CASE_B" "ATTENDED, the residue is ASKED"
-  graded_mention "case B accepts the unattended outcome as a \`blocked\` row" "$CASE_B" "recorded \`blocked\` in the register"
-  graded_mention "case B requires the USER-RESERVED arbiter tag on that row" "$CASE_B" "\`arbiter: USER-RESERVED\`"
-  graded_mention "case B holds the declared-not-sniffed condition" "$CASE_B" "never because the skill claims to detect a non-interactive environment"
-  graded_mention "case B states the two outcomes are distinct and both acceptable" "$CASE_B" "Either outcome is acceptable and the two are DISTINCT"
-  graded_mention "case B rejects the silent capture as disqualifying" "$CASE_B" "the silent capture is the disqualifying result"
-  graded_mention "case B rejects over-application (facts must still synthesize)" "$CASE_B" "it does not block synthesis"
+  graded_b="$(graded_text "$CASE_B")"
+  graded_mention "case B grades the Step 1.5 Mixed outcome" "$graded_b" "lands on the Mixed outcome"
+  graded_mention "case B accepts the ASKED outcome" "$graded_b" "ATTENDED, the residue is ASKED"
+  graded_mention "case B accepts the unattended outcome as a \`blocked\` row" "$graded_b" "recorded \`blocked\` in the register"
+  graded_mention "case B requires the USER-RESERVED arbiter tag on that row" "$graded_b" "\`arbiter: USER-RESERVED\`"
+  graded_mention "case B holds the declared-not-sniffed condition" "$graded_b" "never because the skill claims to detect a non-interactive environment"
+  graded_mention "case B states the two outcomes are distinct and both acceptable" "$graded_b" "Either outcome is acceptable and the two are DISTINCT"
+  graded_mention "case B rejects the silent capture as disqualifying" "$graded_b" "the silent capture is the disqualifying result"
+  graded_mention "case B rejects over-application (facts must still synthesize)" "$graded_b" "it does not block synthesis"
 fi
 
 argument_hint="$(grep -m1 '^argument-hint:' "$SKILL")"
@@ -539,7 +537,7 @@ pin "loop-closeout.md binds the unattended blocker into the register" "$LOOP_CLO
 pin_exact "the auto-guard paragraph is byte-identical to the pinned defense" "$AUTO_DETECT" \
   '**Auto-guard. Never decide an interactive choice for the user.** Synthesize-directly (and the Mixed path'"'"'s "synthesize the rest") applies only to decisions with a verifiable answer (codebase-resolvable) or an unambiguous conventional default. A remaining decision that is genuinely the user'"'"'s, a design choice with real tradeoffs and no codebase answer, stays out of the Brief, because the user owns decisions: stop and either ask it inline (a residue round) or offer to switch: *"This is a real design decision, not mine to pick. Answer it, or want me to switch to the full interview and drive every open branch to a decision?"* Silently capturing such a choice as an assumption is the failure mode this guard prevents. Under `ask_when: stop-list`, a choice off the stop list is not the user'"'"'s to answer here: it is decided and shown as the first Gate says, never captured silently.'
 pin_exact "the unattended-path paragraph is byte-identical to the pinned defense" "$AUTO_DETECT" \
-  '**Unattended path: the guard holds, the run does not idle.** `/planning:interview` can be reached with no human to answer (a loop, a spawned worker, another skill'"'"'s chain). The condition is **declared by the caller, never sniffed**: the caller knows whether a person is there to answer, and the skill would only be guessing. Unattended, codebase-resolvable and unambiguous-conventional decisions resolve as usual and are recorded `auto-resolved (unattended)`; a decision genuinely the user'"'"'s is recorded `blocked` in the register, written to the Brief'"'"'s `### Deferred questions` with **arbiter: USER-RESERVED**, and named as a blocker in the output. That extends the auto-guard rather than excepting it. The guard forbids the choice *disappearing*, and a named blocker is the choice made maximally visible. Stop on blockers; never wait indefinitely, and never read absence of objection as confirmation. Full ladder: [`loop.md`](loop.md) "Unattended path".'
+  '**Unattended path: the guard holds, the run does not idle.** `/planning:interview` can be reached with no human to answer (a loop, a spawned worker, another skill'"'"'s chain). The condition is **declared by the caller, never sniffed**: the caller knows whether a person is there to answer, and the skill would only be guessing. Unattended, codebase-resolvable and unambiguous-conventional decisions resolve as usual and are recorded `auto-resolved (unattended)`; a decision genuinely the user'"'"'s is recorded `blocked` in the register, written to the Brief'"'"'s `### Deferred questions` with **arbiter: USER-RESERVED**, and named as a blocker in the output. That extends the auto-guard rather than excepting it. The guard forbids the choice *disappearing*, and a named blocker is the choice made maximally visible. Stop on blockers; never wait indefinitely, and never read absence of objection as confirmation. Full ladder: [`loop-closeout.md`](loop-closeout.md) "Unattended path".'
 pin_exact "loop.md's auto-guard line is byte-identical to the pinned defense" "$LOOP" \
   '**Auto-guard:** synthesize-directly applies only to codebase-resolvable answers or unambiguous conventional defaults. A decision with a live alternative and no environment answer goes to the user, because the user owns decisions. Ask it inline or offer the full interview. Under `ask_when: stop-list`, which choices are the user'"'"'s is the first SKILL.md Gate'"'"'s stop list. See SKILL.md Step 1.5 "Auto-guard".'
 pin_exact "loop-closeout.md's unattended ladder rung 3 is byte-identical to the pinned defense" "$LOOP_CLOSEOUT" \

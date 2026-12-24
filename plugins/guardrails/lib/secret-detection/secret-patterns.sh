@@ -14,6 +14,7 @@ SECRET_LABELS=(
   "OpenAI API Key"
   "OpenAI API Key"
   "Private Key (PEM)"
+  "Anthropic OAuth Token"
 )
 SECRET_PATTERNS=(
   '(AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}'
@@ -29,6 +30,7 @@ SECRET_PATTERNS=(
   'sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{20,}'
   'sk-[A-Za-z0-9]{20,}'
   '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+  'sk-ant-(oat|ort)[0-9]{2}-[A-Za-z0-9_-]{80,}'
 )
 printf -v _secret_alnum20 '%.0s[A-Za-z0-9]' {1..20}
 SECRET_NEEDLES=(
@@ -45,6 +47,7 @@ SECRET_NEEDLES=(
   'sk-proj-|sk-svcacct-|sk-admin-'
   "sk-$_secret_alnum20"
   '-----BEGIN '
+  'sk-ant-oat|sk-ant-ort'
 )
 SECRET_NEEDLE_GLOBS=()
 for _secret_needle in "${SECRET_NEEDLES[@]}"; do
@@ -91,10 +94,16 @@ secrets::any_match() {
 }
 
 secrets::scan_text() {
-  local content="$1" lines i rc=0 found=0
-  secrets::any_match "$content" || rc=$?
+  local rc=0
+  secrets::any_match "$1" || rc=$?
   ((rc != 1)) || return 0
   ((rc == 0)) || return "$rc"
+  secrets::label_matches "$1"
+  return 1
+}
+
+secrets::label_matches() {
+  local content="$1" lines i found=0
   for i in "${!SECRET_PATTERNS[@]}"; do
     lines=$(LC_ALL=C grep -m 3 -nE -- "${SECRET_PATTERNS[$i]}" < <(printf '%s' "$content" 2>/dev/null) 2>/dev/null |
       cut -d: -f1 | tr '\n' ',')
@@ -103,5 +112,4 @@ secrets::scan_text() {
     printf '%s (line %s)\n' "${SECRET_LABELS[$i]}" "${lines%,}"
   done
   ((found)) || printf '%s\n' "$SECRET_UNLABELED"
-  return 1
 }

@@ -65,13 +65,13 @@ precedence.
 | `CLAUDE_CODE_AUTO_COMPACT_WINDOW` | environment variable | Read as the effective window ahead of the setting, the command, and the flag, unless Claude Code ignores its value. | [env-vars: Variables](https://code.claude.com/docs/en/env-vars#variables); [model-config: values and warnings](https://code.claude.com/docs/en/model-config#claude_code_auto_compact_window-values) |
 | `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` | environment variable | Read as able only to move the trigger earlier, never later. | [env-vars: Variables](https://code.claude.com/docs/en/env-vars#variables) |
 | `autoCompactEnabled` / `DISABLE_AUTO_COMPACT` | `settings.json` key / environment variable | Either one turning auto-compact off leaves the heavy band as the only tripwire. `DISABLE_AUTO_COMPACT` leaves the manual `/compact` command available. | [settings-reference: `autoCompactEnabled`](https://code.claude.com/docs/en/settings-reference#autocompactenabled); [env-vars: Variables](https://code.claude.com/docs/en/env-vars#variables) |
-| `DISABLE_COMPACT` | environment variable | A separate, broader switch the plugin does not read. The env-vars page documents it as: "Set to `1` to disable all compaction: both automatic compaction and the manual `/compact` command". It turns off manual `/compact` too, which `DISABLE_AUTO_COMPACT` does not. | [env-vars: Variables](https://code.claude.com/docs/en/env-vars#variables) |
+| `DISABLE_COMPACT` | environment variable | A separate, broader switch the plugin does not read. For what it disables, read its row at the pointer. It turns off manual `/compact` too, which `DISABLE_AUTO_COMPACT` does not. | [env-vars: Variables](https://code.claude.com/docs/en/env-vars#variables) |
 
 We read a configured window above the model's context window as the model's window: it extends
 nothing.
 
 - **Pointer**: per row above.
-- **As of**: 2026-10-15 for the `DISABLE_COMPACT` row, which quotes the page; none for the
+- **As of**: 2026-12-23 for the `DISABLE_COMPACT` row, which restates the page; none for the
   other rows, which are pointers.
 - **Recheck trigger**: for the `DISABLE_COMPACT` row, a release note or one of those sections
   changes a surface's units, range, precedence, or the set of surfaces itself; none for the
@@ -399,7 +399,7 @@ writer side: whether the module runs in the session. A session with the module l
 - The `plugin-quality` audit skill (context-gate: zone-informed dispatch and evidence-flush
   decisions, conservative on `unknown`). It reads the zone through a generated copy
   of this plugin's `scripts/context-zone.sh`. Its co-located `zones-inline-drift.test.sh` lane,
-  which runs in the repo's plugin-gate CI job, checks that reader copy's path and fields and the
+  which runs in the repo's `test-bash` CI job, checks that reader copy's path and fields and the
   evidence-degraded marker path in its skill body against [reader-contract.md](reader-contract.md). That the copy matches
   its canonical, `lib/context-zone.sh`, is a separate gate, `scripts/sync-shared-copies.sh --check`.
 - The `session-flow` observer (if enabled). On each measurement it reads the snapshot through its

@@ -15,10 +15,10 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-import { chmodSync, closeSync, constants as fsConstants, fchmodSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { readFileSync } from "node:fs";
 const { applyPluginBranding } = await import(_pluginUrl("lib/apply-branding.mjs").href);
-const { buildView, pruneViews, resolveViewDir, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
+const { buildView, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
+const { writeViewOutput } = await import(_pluginUrl("lib/write-view-output.mjs").href);
 
 function briefData(brief) {
   const data = { title: "Morning brief", notes: [], sections: [] };
@@ -43,36 +43,6 @@ function briefData(brief) {
   return data;
 }
 
-function writeBriefOutput(out, page) {
-  const outDir = dirname(out);
-  mkdirSync(outDir, { recursive: true, mode: 0o700 });
-  if (!lstatSync(outDir).isDirectory()) {
-    throw new Error(`refused: ${outDir} is not a plain directory`);
-  }
-  const writeFlags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC | (fsConstants.O_NOFOLLOW || 0);
-  const fd = openSync(out, writeFlags, 0o600);
-  try {
-    fchmodSync(fd, 0o600);
-    writeFileSync(fd, page, "utf8");
-  } finally {
-    closeSync(fd);
-  }
-  const pluginData = typeof process.env.CLAUDE_PLUGIN_DATA === "string" ? process.env.CLAUDE_PLUGIN_DATA.trim() : "";
-  if (pluginData) {
-    const managedDir = resolveViewDir("work-items-views");
-    let managedStat = null;
-    try {
-      managedStat = lstatSync(managedDir);
-    } catch {
-      managedStat = null;
-    }
-    if (managedStat?.isDirectory() && realpathSync(outDir) === realpathSync(managedDir)) {
-      chmodSync(outDir, 0o700);
-      pruneViews(outDir, { keepPaths: [out] });
-    }
-  }
-}
-
 function main(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i += 2) {
@@ -95,7 +65,7 @@ function main(argv) {
       brandingOption: args["--branding-option"] ?? null,
     });
     const page = buildView({ profile: "interactive", template, data: briefData(readFileSync(0, "utf8")) });
-    writeBriefOutput(out, page);
+    writeViewOutput(out, page);
     console.log(out);
     return 0;
   } catch (err) {

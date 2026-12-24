@@ -12,11 +12,48 @@ source "$SCRIPT_DIR/tests/lib.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not on PATH"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
+write_binding() {
+  printf '{"schema_version":"1.0","provider":"%s","config":{"lease_ttl_hours":24}}\n' "$1" \
+    >"$TEST_TMPDIR/$1-binding.json"
+}
+
+make_fake_adapter() {
+  local dir="$1" provider="$2" version_json="${3-\"schema_version\":\"1.0\",}"
+  mkdir -p "$dir"
+  printf '%s\n' "{$version_json\"provider\":\"$provider\",\"verbs\":{\"capabilities\":true}}" \
+    >"$dir/capabilities.json"
+  cat >"$dir/capabilities.sh" <<EOF
+#!/usr/bin/env bash
+jq -c . "$dir/capabilities.json"
+EOF
+}
+
+make_bound_adapter() {
+  make_fake_adapter "$TEST_TMPDIR/adapters/$1" "$@"
+  write_binding "$1"
+}
+
+run_bound() {
+  local binding="$1" adapters="$2"
+  shift 2
+  WORK_ITEM_TRACKER_BINDING="$binding" WIT_ADAPTERS_DIR="$adapters" bash "$DISPATCHER" "$@"
+}
+
+run_provider() {
+  local provider="$1"
+  shift
+  run_bound "$TEST_TMPDIR/$provider-binding.json" "$TEST_TMPDIR/adapters" "$@"
+}
+
+run_dispatcher() { run_provider fake "$@"; }
+
+ids() { jq -r '[.items[].id | sub("^fieldfake:o/r"; "")] | join(",")' <<<"$OUT"; }
+
 FAKE_DIR="$TEST_TMPDIR/adapters/fake"
-mkdir -p "$FAKE_DIR"
+make_bound_adapter fake
 cat >"$FAKE_DIR/capabilities.json" <<'EOF'
 {
   "schema_version": "1.0",
@@ -35,10 +72,6 @@ cat >"$FAKE_DIR/capabilities.json" <<'EOF'
   }
 }
 EOF
-cat >"$FAKE_DIR/capabilities.sh" <<EOF
-#!/usr/bin/env bash
-jq -c . "$FAKE_DIR/capabilities.json"
-EOF
 cat >"$FAKE_DIR/list-items.sh" <<'EOF'
 #!/usr/bin/env bash
 [[ -n "${FAKE_ARGS_LOG:-}" ]] && printf '%s\n' "$*" >>"$FAKE_ARGS_LOG"
@@ -52,14 +85,6 @@ cat >"$FAKE_DIR/get-item.sh" <<'EOF'
 #!/usr/bin/env bash
 printf '{"schema_version":"1.0","id":"fake:o/r#1"}\n'
 EOF
-
-BINDING="$TEST_TMPDIR/binding.json"
-printf '%s\n' '{"schema_version":"1.0","provider":"fake","config":{"lease_ttl_hours":24}}' >"$BINDING"
-
-run_dispatcher() {
-  WORK_ITEM_TRACKER_BINDING="$BINDING" WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" \
-    bash "$DISPATCHER" "$@"
-}
 
 run_dispatcher >/dev/null 2>&1
 assert_eq "no verb → exit 2" "2" "$?"
@@ -76,57 +101,35 @@ printf 'nope\n' >"$BAD"
 WORK_ITEM_TRACKER_BINDING="$BAD" bash "$DISPATCHER" capabilities >/dev/null 2>&1
 assert_eq "invalid binding → exit 3" "3" "$?"
 
-NOPROV="$TEST_TMPDIR/noprov.json"
-printf '%s\n' '{"schema_version":"1.0","provider":"ghost","config":{"lease_ttl_hours":24}}' >"$NOPROV"
-WORK_ITEM_TRACKER_BINDING="$NOPROV" WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" bash "$DISPATCHER" capabilities >/dev/null 2>&1
+write_binding ghost
+run_provider ghost capabilities >/dev/null 2>&1
 assert_eq "missing adapter dir → exit 3" "3" "$?"
 
-make_skew_adapter() {
-  local provider="$1" version_json="$2"
-  local dir="$TEST_TMPDIR/adapters/$provider"
-  mkdir -p "$dir"
-  printf '%s\n' "{$version_json\"provider\":\"$provider\",\"verbs\":{\"capabilities\":true}}" \
-    >"$dir/capabilities.json"
-  cat >"$dir/capabilities.sh" <<EOF
-#!/usr/bin/env bash
-jq -c . "$dir/capabilities.json"
-EOF
-  printf '%s\n' "{\"schema_version\":\"1.0\",\"provider\":\"$provider\",\"config\":{\"lease_ttl_hours\":24}}" \
-    >"$TEST_TMPDIR/$provider-binding.json"
-}
-
-run_skew() {
-  local provider="$1"
-  shift
-  WORK_ITEM_TRACKER_BINDING="$TEST_TMPDIR/$provider-binding.json" WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" \
-    bash "$DISPATCHER" "$@"
-}
-
-make_skew_adapter "noversion" ""
-ERR="$(run_skew noversion capabilities 2>&1 >/dev/null)"
+make_bound_adapter "noversion" ""
+ERR="$(run_provider noversion capabilities 2>&1 >/dev/null)"
 assert_eq "manifest without schema_version → exit 3" "3" "$?"
 assert_contains "unversioned-manifest error names schema_version" "$ERR" "schema_version"
 
-make_skew_adapter "newermajor" "\"schema_version\":\"2.0\","
-ERR="$(run_skew newermajor capabilities 2>&1 >/dev/null)"
+make_bound_adapter "newermajor" "\"schema_version\":\"2.0\","
+ERR="$(run_provider newermajor capabilities 2>&1 >/dev/null)"
 assert_eq "newer-major manifest → exit 3" "3" "$?"
 assert_contains "newer-major error says update the plugin" "$ERR" "update the work-items plugin"
 
-make_skew_adapter "oldermajor" "\"schema_version\":\"0.9\","
-ERR="$(run_skew oldermajor capabilities 2>&1 >/dev/null)"
+make_bound_adapter "oldermajor" "\"schema_version\":\"0.9\","
+ERR="$(run_provider oldermajor capabilities 2>&1 >/dev/null)"
 assert_eq "older-major manifest → exit 3" "3" "$?"
 assert_contains "older-major error says regenerate the adapter" "$ERR" "update or regenerate the adapter"
 
-make_skew_adapter "leadingzero" "\"schema_version\":\"08.0\","
-ERR="$(run_skew leadingzero capabilities 2>&1 >/dev/null)"
+make_bound_adapter "leadingzero" "\"schema_version\":\"08.0\","
+ERR="$(run_provider leadingzero capabilities 2>&1 >/dev/null)"
 assert_eq "leading-zero major manifest → exit 3" "3" "$?"
 assert_contains "leading-zero error says update the plugin" "$ERR" "update the work-items plugin"
 
-make_skew_adapter "newerminor" "\"schema_version\":\"1.99\","
-OUT="$(run_skew newerminor capabilities 2>/dev/null)"
+make_bound_adapter "newerminor" "\"schema_version\":\"1.99\","
+OUT="$(run_provider newerminor capabilities 2>/dev/null)"
 assert_eq "newer-minor manifest proceeds → exit 0" "0" "$?"
 assert_eq "newer-minor capabilities passthrough intact" "newerminor" "$(jq -r '.provider' <<<"$OUT")"
-ERR="$(run_skew newerminor capabilities 2>&1 >/dev/null)"
+ERR="$(run_provider newerminor capabilities 2>&1 >/dev/null)"
 assert_contains "newer-minor proceeds with a stderr notice" "$ERR" "newer than core"
 
 ERR="$(run_dispatcher create-item --title x 2>&1 >/dev/null)"
@@ -134,36 +137,21 @@ RC_CAPTURE=$?
 assert_eq "declared-false verb → exit 6" "6" "$RC_CAPTURE"
 assert_contains "exit-6 stderr names verb + provider" "$ERR" "create-item"
 
-ERR="$(run_dispatcher release "fake:o/r#1" --lease-comment-id 1 2>&1 >/dev/null)"
-RC_CAPTURE=$?
-assert_eq "undeclared release verb → exit 6" "6" "$RC_CAPTURE"
-assert_contains "exit-6 stderr names the release verb" "$ERR" "release"
+assert_undeclared_verb() {
+  local verb="$1" err rc
+  err="$(run_dispatcher "$@" 2>&1 >/dev/null)"
+  rc=$?
+  assert_eq "undeclared $verb verb → exit 6" "6" "$rc"
+  assert_contains "exit-6 stderr names the $verb verb" "$err" "$verb"
+}
 
-ERR="$(run_dispatcher label-provenance "fake:o/r#1" --label agent-ready 2>&1 >/dev/null)"
-RC_CAPTURE=$?
-assert_eq "undeclared label-provenance verb → exit 6" "6" "$RC_CAPTURE"
-assert_contains "exit-6 stderr names the label-provenance verb" "$ERR" "label-provenance"
-
-ERR="$(run_dispatcher set-fields "fake:o/r#1" --field 1=2 2>&1 >/dev/null)"
-RC_CAPTURE=$?
-assert_eq "undeclared set-fields verb → exit 6" "6" "$RC_CAPTURE"
-assert_contains "exit-6 stderr names the set-fields verb" "$ERR" "set-fields"
-
-ERR="$(run_dispatcher get-field-options --field Size 2>&1 >/dev/null)"
-RC_CAPTURE=$?
-assert_eq "undeclared get-field-options verb → exit 6" "6" "$RC_CAPTURE"
-assert_contains "exit-6 stderr names the get-field-options verb" "$ERR" "get-field-options"
-
-ERR="$(run_dispatcher add-recurrence "fake:o/r#1" --source-link https://example.com/1 --note seen 2>&1 >/dev/null)"
-RC_CAPTURE=$?
-assert_eq "undeclared add-recurrence verb → exit 6" "6" "$RC_CAPTURE"
-assert_contains "exit-6 stderr names the add-recurrence verb" "$ERR" "add-recurrence"
-
+assert_undeclared_verb release "fake:o/r#1" --lease-comment-id 1
+assert_undeclared_verb label-provenance "fake:o/r#1" --label agent-ready
+assert_undeclared_verb set-fields "fake:o/r#1" --field 1=2
+assert_undeclared_verb get-field-options --field Size
+assert_undeclared_verb add-recurrence "fake:o/r#1" --source-link https://example.com/1 --note seen
 for v in set-native-status put-artifact list-artifacts get-artifact link-relates unlink-relates list-relates; do
-  ERR="$(run_dispatcher "$v" "fake:o/r#1" 2>&1 >/dev/null)"
-  RC_CAPTURE=$?
-  assert_eq "undeclared $v verb → exit 6" "6" "$RC_CAPTURE"
-  assert_contains "exit-6 stderr names the $v verb" "$ERR" "$v"
+  assert_undeclared_verb "$v" "fake:o/r#1"
 done
 
 OUT="$(run_dispatcher capabilities)"
@@ -173,12 +161,10 @@ assert_eq "capabilities schema_version" "1.0" "$(jq -r '.schema_version' <<<"$OU
 OUT="$(run_dispatcher list-frontier)"
 assert_eq "list-frontier → exit 0" "0" "$?"
 assert_not_contains "frontier stdout CR-free" "$OUT" "$(printf '\r')"
-IDS="$(jq -r '[.items[].id] | join(",")' <<<"$OUT")"
-assert_eq "frontier keeps unblocked+unassigned" "fake:o/r#1,fake:o/r#2" "$IDS"
+assert_eq "frontier keeps unblocked+unassigned" "fake:o/r#1,fake:o/r#2" "$(ids)"
 
 OUT="$(run_dispatcher list-frontier --autonomous)"
-IDS="$(jq -r '[.items[].id] | join(",")' <<<"$OUT")"
-assert_eq "autonomous frontier drops needs-human" "fake:o/r#1" "$IDS"
+assert_eq "autonomous frontier drops needs-human" "fake:o/r#1" "$(ids)"
 
 run_dispatcher list-frontier --bogus >/dev/null 2>&1
 assert_eq "list-frontier bad flag → exit 2" "2" "$?"
@@ -205,19 +191,18 @@ assert_eq "list-items passes --state and --repo through" "--state all --repo o/r
 OUT="$(run_dispatcher list-items --label "area: ci")"
 assert_eq "list-items --label without the adapter filter → exit 0" "0" "$?"
 assert_eq "an adapter that does not declare the filter gets no --label" "--state open" "$(cat "$FAKE_ARGS_LOG")"
-assert_eq "core keeps only the exact label match" "fake:o/r#1" "$(jq -r '[.items[].id] | join(",")' <<<"$OUT")"
+assert_eq "core keeps only the exact label match" "fake:o/r#1" "$(ids)"
 assert_eq "core keeps the adapter's truncated flag" "false" "$(jq -c '.truncated' <<<"$OUT")"
 
 OUT="$(run_dispatcher list-frontier --label "area: ci")"
-assert_eq "list-frontier --label filters the frontier" "fake:o/r#1" "$(jq -r '[.items[].id] | join(",")' <<<"$OUT")"
+assert_eq "list-frontier --label filters the frontier" "fake:o/r#1" "$(ids)"
 
 cp "$FAKE_DIR/capabilities.json" "$TEST_TMPDIR/fake-capabilities.json"
 jq '.features = {list_items_label_filter: true}' "$TEST_TMPDIR/fake-capabilities.json" >"$FAKE_DIR/capabilities.json"
 : >"$FAKE_ARGS_LOG"
 OUT="$(run_dispatcher list-frontier --autonomous --label "area: ci")"
 assert_eq "an adapter that declares the filter gets --label" "--state open --label area: ci" "$(cat "$FAKE_ARGS_LOG")"
-assert_eq "core still filters exactly after a provider label filter" "fake:o/r#1" \
-  "$(jq -r '[.items[].id] | join(",")' <<<"$OUT")"
+assert_eq "core still filters exactly after a provider label filter" "fake:o/r#1" "$(ids)"
 cp "$TEST_TMPDIR/fake-capabilities.json" "$FAKE_DIR/capabilities.json"
 unset FAKE_ARGS_LOG
 
@@ -234,15 +219,11 @@ else
   printf '%s\n' '{"schema_version":"1.0","id":"histfake:o/r#1","state":"open"}'
 fi
 EOF
-HIST_BINDING="$TEST_TMPDIR/histfake-binding.json"
-printf '%s\n' '{"schema_version":"1.0","provider":"histfake","config":{"lease_ttl_hours":24}}' >"$HIST_BINDING"
+write_binding histfake
 export HIST_ARGS_LOG="$TEST_TMPDIR/hist-args.log"
-run_hist() {
-  WORK_ITEM_TRACKER_BINDING="$HIST_BINDING" WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" bash "$DISPATCHER" "$@"
-}
 
 : >"$HIST_ARGS_LOG"
-OUT="$(run_hist get-item "histfake:o/r#1" --history)"
+OUT="$(run_provider histfake get-item "histfake:o/r#1" --history)"
 assert_eq "get-item --history without the feature → exit 0" "0" "$?"
 assert_eq "an adapter without state_history gets no --history" "histfake:o/r#1" "$(cat "$HIST_ARGS_LOG")"
 assert_eq "core marks the history not available" "false|null|null" \
@@ -252,23 +233,23 @@ assert_contains "the reason names the provider" "$(jq -r '.state_history.reason'
 assert_eq "the item fields pass through" "open" "$(jq -r '.state' <<<"$OUT")"
 
 : >"$HIST_ARGS_LOG"
-OUT="$(run_hist get-item "histfake:o/r#1")"
+OUT="$(run_provider histfake get-item "histfake:o/r#1")"
 assert_eq "plain get-item carries no state_history" "false" "$(jq 'has("state_history")' <<<"$OUT")"
 
 jq '.features = {state_history: true}' "$FAKE_DIR/capabilities.json" | jq '.provider = "histfake"' >"$HIST_DIR/capabilities.json"
 : >"$HIST_ARGS_LOG"
-OUT="$(run_hist get-item "histfake:o/r#1" --history)"
+OUT="$(run_provider histfake get-item "histfake:o/r#1" --history)"
 assert_eq "an adapter that declares state_history gets --history" "histfake:o/r#1 --history" "$(cat "$HIST_ARGS_LOG")"
 assert_eq "the adapter's history passes through" "true|1" \
   "$(jq -r '"\(.state_history.available)|\(.state_history.reopen_count)"' <<<"$OUT")"
 
-OUT="$(HIST_FAIL=1 run_hist get-item "histfake:o/r#1" --history 2>/dev/null)"
+OUT="$(HIST_FAIL=1 run_provider histfake get-item "histfake:o/r#1" --history 2>/dev/null)"
 assert_eq "a failed history read keeps the adapter's exit code" "8" "$?"
 assert_eq "a failed history read prints nothing" "" "$OUT"
 
-run_hist get-item --history >/dev/null 2>&1
+run_provider histfake get-item --history >/dev/null 2>&1
 assert_eq "get-item --history without an id → exit 2" "2" "$?"
-run_hist get-item "histfake:o/r#1" --history --history >/dev/null 2>&1
+run_provider histfake get-item "histfake:o/r#1" --history --history >/dev/null 2>&1
 assert_eq "get-item --history twice → exit 2" "2" "$?"
 unset HIST_ARGS_LOG
 
@@ -281,23 +262,12 @@ assert_eq "--label without a value → exit 2" "2" "$?"
 run_dispatcher list-items --label "" >/dev/null 2>&1
 assert_eq "--label with an empty value → exit 2" "2" "$?"
 
-make_fake_adapter() {
-  local dir="$1" sentinel="$2"
-  mkdir -p "$dir"
-  printf '%s\n' "{\"schema_version\":\"1.0\",\"provider\":\"$sentinel\",\"verbs\":{\"capabilities\":true}}" \
-    >"$dir/capabilities.json"
-  cat >"$dir/capabilities.sh" <<EOF
-#!/usr/bin/env bash
-jq -c . "$dir/capabilities.json"
-EOF
-}
-
 PROJECT="$TEST_TMPDIR/project"
 LOCAL_ADAPTERS="$PROJECT/tools/work-item-tracker/adapters"
 
 make_fake_adapter "$LOCAL_ADAPTERS/acme" "acme-local"
-ACME_BINDING="$TEST_TMPDIR/acme.json"
-printf '%s\n' '{"schema_version":"1.0","provider":"acme","config":{"lease_ttl_hours":24}}' >"$ACME_BINDING"
+write_binding acme
+ACME_BINDING="$TEST_TMPDIR/acme-binding.json"
 OUT="$(WORK_ITEM_TRACKER_BINDING="$ACME_BINDING" CLAUDE_PROJECT_DIR="$PROJECT" bash "$DISPATCHER" capabilities 2>/dev/null)"
 assert_eq "consumer-local resolves an unshipped provider" "acme-local" "$(jq -r '.provider' <<<"$OUT")"
 
@@ -312,7 +282,7 @@ mkdir -p "$EMPTY_PROJECT"
 OUT="$(WORK_ITEM_TRACKER_BINDING="$LM_BINDING" CLAUDE_PROJECT_DIR="$EMPTY_PROJECT" bash "$DISPATCHER" capabilities 2>/dev/null)"
 assert_eq "plugin-bundled adapter is the fallback" "local-markdown" "$(jq -r '.provider' <<<"$OUT")"
 
-OUT="$(WORK_ITEM_TRACKER_BINDING="$BINDING" WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" CLAUDE_PROJECT_DIR="$PROJECT" bash "$DISPATCHER" capabilities 2>/dev/null)"
+OUT="$(CLAUDE_PROJECT_DIR="$PROJECT" run_dispatcher capabilities 2>/dev/null)"
 assert_eq "WIT_ADAPTERS_DIR override wins over consumer-local" "fake" "$(jq -r '.provider' <<<"$OUT")"
 
 git init -q "$PROJECT"
@@ -323,7 +293,7 @@ assert_eq "bare shell resolves consumer-local via git toplevel" "acme-local" "$(
 run_dispatcher change-link "fake:o/r#1" >/dev/null 2>&1
 assert_eq "change-link absent from verbs → exit 6" "6" "$?"
 
-make_skew_adapter "linkfake" "\"schema_version\":\"1.0\","
+make_bound_adapter "linkfake"
 jq '.verbs["change-link"] = true | .change_link = {branch_pattern: "^[a-z]+/(routine-issue-)?([0-9]+)-"}' \
   "$TEST_TMPDIR/adapters/linkfake/capabilities.json" >"$TEST_TMPDIR/linkfake.json"
 cp "$TEST_TMPDIR/linkfake.json" "$TEST_TMPDIR/adapters/linkfake/capabilities.json"
@@ -332,16 +302,16 @@ cat >"$TEST_TMPDIR/adapters/linkfake/change-link.sh" <<'EOF'
 printf '%s\n' "$*"
 EOF
 assert_eq "--branch hands the last capture to --branch-ref" "--repo o/r --branch-ref 42" \
-  "$(run_skew linkfake change-link --branch feat/42-slug --repo o/r)"
+  "$(run_provider linkfake change-link --branch feat/42-slug --repo o/r)"
 assert_eq "--branch reads the routine form" "--branch-ref 7" \
-  "$(run_skew linkfake change-link --branch chore/routine-issue-7-x)"
-assert_eq "an id passes through untouched" "fake:o/r#1" "$(run_skew linkfake change-link "fake:o/r#1")"
-run_skew linkfake change-link --branch main >/dev/null 2>&1
+  "$(run_provider linkfake change-link --branch chore/routine-issue-7-x)"
+assert_eq "an id passes through untouched" "fake:o/r#1" "$(run_provider linkfake change-link "fake:o/r#1")"
+run_provider linkfake change-link --branch main >/dev/null 2>&1
 assert_eq "a branch with no item reference → exit 5" "5" "$?"
-run_skew linkfake change-link --branch >/dev/null 2>&1
+run_provider linkfake change-link --branch >/dev/null 2>&1
 assert_eq "--branch without a value → exit 2" "2" "$?"
 
-make_skew_adapter "bodyfake" "\"schema_version\":\"1.0\","
+make_bound_adapter "bodyfake"
 jq '.verbs["create-item"] = true' "$TEST_TMPDIR/adapters/bodyfake/capabilities.json" >"$TEST_TMPDIR/bodyfake.json"
 cp "$TEST_TMPDIR/bodyfake.json" "$TEST_TMPDIR/adapters/bodyfake/capabilities.json"
 cat >"$TEST_TMPDIR/adapters/bodyfake/create-item.sh" <<'EOF'
@@ -349,25 +319,23 @@ cat >"$TEST_TMPDIR/adapters/bodyfake/create-item.sh" <<'EOF'
 jq -cn '$ARGS.positional' --args -- "$@"
 EOF
 BODY_SRC="$TEST_TMPDIR/item-body.md"
-# shellcheck disable=SC2016 # the backticks and $(id) are the literal text under test
 printf '%s\n' '## What to build' 'run `git status` and $(id) literally' >"$BODY_SRC"
-# shellcheck disable=SC2016 # same literal text, expected verbatim
 assert_eq "--body-file becomes one literal --body argument" \
   '["--title","t","--labels","a,b","--body","## What to build\nrun `git status` and $(id) literally"]' \
-  "$(run_skew bodyfake create-item --title t --body-file "$BODY_SRC" --labels a,b)"
+  "$(run_provider bodyfake create-item --title t --body-file "$BODY_SRC" --labels a,b)"
 assert_eq "--body still passes through untouched" '["--title","t","--body","inline"]' \
-  "$(run_skew bodyfake create-item --title t --body inline)"
+  "$(run_provider bodyfake create-item --title t --body inline)"
 assert_eq "a --body value spelled --body-file is not read as the flag" \
   '["--title","t","--body","--body-file"]' \
-  "$(run_skew bodyfake create-item --title t --body --body-file)"
-run_skew bodyfake create-item --title t --body x --body-file "$BODY_SRC" >/dev/null 2>&1
+  "$(run_provider bodyfake create-item --title t --body --body-file)"
+run_provider bodyfake create-item --title t --body x --body-file "$BODY_SRC" >/dev/null 2>&1
 assert_eq "--body with --body-file → exit 2" "2" "$?"
-run_skew bodyfake create-item --title t --body-file "$TEST_TMPDIR/missing.md" >/dev/null 2>&1
+run_provider bodyfake create-item --title t --body-file "$TEST_TMPDIR/missing.md" >/dev/null 2>&1
 assert_eq "unreadable --body-file → exit 2" "2" "$?"
 : >"$TEST_TMPDIR/empty-body.md"
-run_skew bodyfake create-item --title t --body-file "$TEST_TMPDIR/empty-body.md" >/dev/null 2>&1
+run_provider bodyfake create-item --title t --body-file "$TEST_TMPDIR/empty-body.md" >/dev/null 2>&1
 assert_eq "empty --body-file → exit 2" "2" "$?"
-run_skew bodyfake create-item --title t --body-file >/dev/null 2>&1
+run_provider bodyfake create-item --title t --body-file >/dev/null 2>&1
 assert_eq "--body-file without a value → exit 2" "2" "$?"
 
 for m in "$SCRIPT_DIR"/adapters/*/capabilities.json "$SCRIPT_DIR"/seeds/*/capabilities.json; do
@@ -405,12 +373,12 @@ done
 exit 90
 EOF
 chmod +x "$STATUS_STUB/gh"
-STATUS_GH_BINDING="$TEST_TMPDIR/status-github.json"
-printf '%s\n' '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}' >"$STATUS_GH_BINDING"
+write_binding github
+GH_BINDING="$TEST_TMPDIR/github-binding.json"
 
 run_status_github() {
-  OUT="$(STATUS_FIELDS="$1" PATH="$STATUS_STUB:$PATH" WORK_ITEM_TRACKER_BINDING="$STATUS_GH_BINDING" \
-    WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" status-storage --repo o/r 2>/dev/null)"
+  OUT="$(STATUS_FIELDS="$1" PATH="$STATUS_STUB:$PATH" \
+    run_bound "$GH_BINDING" "$SCRIPT_DIR/adapters" status-storage --repo o/r 2>/dev/null)"
   RC=$?
 }
 
@@ -467,19 +435,18 @@ printf '%s\n' "get-statuses $*" >>"$FIELD_LOG"
 [[ "$FIELD_STATUSES" != "config" ]] || { echo "status_trust: trust list unread" >&2; exit 3; }
 printf '{"schema_version":"1.0","statuses":%s}\n' "$FIELD_STATUSES"
 EOF
-FIELD_BINDING="$TEST_TMPDIR/fieldfake.json"
-printf '%s\n' '{"schema_version":"1.0","provider":"fieldfake","config":{"lease_ttl_hours":24}}' >"$FIELD_BINDING"
+write_binding fieldfake
+FIELD_BINDING="$TEST_TMPDIR/fieldfake-binding.json"
 FIELD_LOG="$TEST_TMPDIR/fieldfake.log"
 FIELD_ALL='{"fieldfake:o/r#1":"agent-ready","fieldfake:o/r#2":"needs-human","fieldfake:o/r#3":null,"fieldfake:o/r#4":"agent-ready","fieldfake:o/r#5":"agent-ready"}'
 
 run_field_frontier() {
   : >"$FIELD_LOG"
-  OUT="$(FIELD_STORAGE="$1" FIELD_STATUSES="$2" FIELD_LOG="$FIELD_LOG" WORK_ITEM_TRACKER_BINDING="$FIELD_BINDING" \
-    WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" bash "$DISPATCHER" list-frontier "${@:3}" 2>"$TEST_TMPDIR/field.err")"
+  OUT="$(FIELD_STORAGE="$1" FIELD_STATUSES="$2" FIELD_LOG="$FIELD_LOG" \
+    run_provider fieldfake list-frontier "${@:3}" 2>"$TEST_TMPDIR/field.err")"
   RC=$?
   ERR="$(<"$TEST_TMPDIR/field.err")"
 }
-ids() { jq -r '[.items[].id | sub("^fieldfake:o/r"; "")] | join(",")' <<<"$OUT"; }
 
 run_field_frontier field "$FIELD_ALL" --autonomous
 assert_eq "field storage: autonomous frontier → exit 0" "0" "$RC"
@@ -505,10 +472,9 @@ cat >"$BAD_DIR/list-items.sh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' '{"schema_version":"1.0","items":[{"id":"badlabels:o/r#1","state":"open","assignees":[],"labels":"needs-human","blocked_by_count":0}],"truncated":false}'
 EOF
-printf '%s\n' '{"schema_version":"1.0","provider":"badlabels","config":{"lease_ttl_hours":24}}' >"$TEST_TMPDIR/badlabels.json"
+write_binding badlabels
 for args in "" --autonomous; do
-  OUT="$(WORK_ITEM_TRACKER_BINDING="$TEST_TMPDIR/badlabels.json" WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" \
-    bash "$DISPATCHER" list-frontier ${args:+"$args"} 2>"$TEST_TMPDIR/bad.err")"
+  OUT="$(run_provider badlabels list-frontier ${args:+"$args"} 2>"$TEST_TMPDIR/bad.err")"
   assert_eq "labels that are no list → exit 1 and no envelope (${args:-plain})" "1|" "$?|$OUT"
   assert_contains "labels that are no list name the item (${args:-plain})" "$(<"$TEST_TMPDIR/bad.err")" "badlabels:o/r#1: labels is not a list"
 done
@@ -542,8 +508,7 @@ STATUS_LM_BINDING="$TEST_TMPDIR/status-local-markdown.json"
 jq -n --arg dir "$TEST_TMPDIR/status-lm-items" \
   '{schema_version:"1.0",provider:"local-markdown",config:{lease_ttl_hours:24,storage_dir:$dir}}' \
   >"$STATUS_LM_BINDING"
-OUT="$(WORK_ITEM_TRACKER_BINDING="$STATUS_LM_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" \
-  bash "$DISPATCHER" status-storage 2>/dev/null)"
+OUT="$(run_bound "$STATUS_LM_BINDING" "$SCRIPT_DIR/adapters" status-storage 2>/dev/null)"
 assert_eq "status-storage local-markdown → exit 0" "0" "$?"
 assert_eq "status-storage local-markdown → labels" "labels" "$(jq -r '.storage' <<<"$OUT")"
 assert_eq "status-storage local-markdown schema_version" "1.0" "$(jq -r '.schema_version' <<<"$OUT")"
@@ -561,20 +526,23 @@ for v in capabilities claim renew-lease release reclaim get-item list-items list
 printf '{"schema_version":"1.0","items":[]}\n'
 EOF
 done
-GH_BINDING="$TEST_TMPDIR/github.json"
-printf '%s\n' '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}' >"$GH_BINDING"
 
 STUB_BIN="$TEST_TMPDIR/stub-bin"
 mkdir -p "$STUB_BIN"
-cat >"$STUB_BIN/gh" <<'EOF'
-#!/usr/bin/env bash
-printf 'gh version 2.45.0 (2025-07-18)\n'
-EOF
-chmod +x "$STUB_BIN/gh"
+stub_gh_version() {
+  printf '#!/usr/bin/env bash\nprintf "gh version %s\\n"\n' "$1" >"$STUB_BIN/gh"
+  chmod +x "$STUB_BIN/gh"
+}
+stub_gh_version "2.45.0 (2025-07-18)"
+
+gh_dispatch() {
+  local path="$1"
+  shift
+  PATH="$path" run_bound "$GH_BINDING" "$GH_ADAPTERS" "$@"
+}
 
 run_gh_verb() {
-  PATH="$STUB_BIN:$PATH" WORK_ITEM_TRACKER_BINDING="$GH_BINDING" \
-    WIT_ADAPTERS_DIR="$GH_ADAPTERS" bash "$DISPATCHER" "$@" >/dev/null 2>&1
+  gh_dispatch "$STUB_BIN:$PATH" "$@" >/dev/null 2>&1
   printf '%s\n' "$?"
 }
 
@@ -598,23 +566,20 @@ assert_eq "old gh: list-frontier gated via list-items" "3" "$(run_gh_verb list-f
 assert_eq "old gh: list-frontier --parent gated via list-sub-items" \
   "3" "$(run_gh_verb list-frontier --parent "github:o/r#9")"
 
-ERR="$(PATH="$STUB_BIN:$PATH" WORK_ITEM_TRACKER_BINDING="$GH_BINDING" \
-  WIT_ADAPTERS_DIR="$GH_ADAPTERS" bash "$DISPATCHER" create-item --title t --parent "github:o/r#1" 2>&1 >/dev/null)"
+ERR="$(gh_dispatch "$STUB_BIN:$PATH" create-item --title t --parent "github:o/r#1" 2>&1 >/dev/null)"
 assert_contains "old gh: gated --parent names the minimum" "$ERR" "2.94"
 assert_contains "old gh: gated --parent names the flag" "$ERR" "--parent"
 
-ERR="$(PATH="$STUB_BIN:$PATH" WORK_ITEM_TRACKER_BINDING="$GH_BINDING" \
-  WIT_ADAPTERS_DIR="$GH_ADAPTERS" bash "$DISPATCHER" create-item --title t --blocked-by "github:o/r#1" 2>&1 >/dev/null)"
+ERR="$(gh_dispatch "$STUB_BIN:$PATH" create-item --title t --blocked-by "github:o/r#1" 2>&1 >/dev/null)"
 assert_contains "old gh: gated --blocked-by names the flag" "$ERR" "--blocked-by"
 
-ERR="$(PATH="$STUB_BIN:$PATH" WORK_ITEM_TRACKER_BINDING="$GH_BINDING" \
-  WIT_ADAPTERS_DIR="$GH_ADAPTERS" bash "$DISPATCHER" create-item --title t 2>&1 >/dev/null)"
+ERR="$(gh_dispatch "$STUB_BIN:$PATH" create-item --title t 2>&1 >/dev/null)"
 assert_not_contains "old gh: plain create-item does not quote the version floor" "$ERR" "2.94"
 
 run_gh_verb_remote() {
   CLAUDE_CODE_REMOTE=true run_gh_verb "$@"
 }
-printf '#!/usr/bin/env bash\nprintf "gh version 2.94.0 (2026-01-01)\\n"\n' >"$STUB_BIN/gh"
+stub_gh_version "2.94.0 (2026-01-01)"
 for v in list-sub-items link-blocks add-sub-item; do
   assert_eq "remote session: $v gated → exit 3" "3" "$(run_gh_verb_remote "$v" "github:o/r#1")"
 done
@@ -625,14 +590,9 @@ assert_eq "remote session: list-frontier --parent gated → exit 3" \
   "3" "$(run_gh_verb_remote list-frontier --parent "github:o/r#9")"
 assert_eq "remote session: plain create-item dispatches" \
   "0" "$(run_gh_verb_remote create-item --title t)"
-ERR="$(CLAUDE_CODE_REMOTE=true PATH="$STUB_BIN:$PATH" WORK_ITEM_TRACKER_BINDING="$GH_BINDING" \
-  WIT_ADAPTERS_DIR="$GH_ADAPTERS" bash "$DISPATCHER" add-sub-item "github:o/r#1" --parent "github:o/r#2" 2>&1 >/dev/null)"
+ERR="$(CLAUDE_CODE_REMOTE=true gh_dispatch "$STUB_BIN:$PATH" add-sub-item "github:o/r#1" --parent "github:o/r#2" 2>&1 >/dev/null)"
 assert_contains "remote session: the gate names the session" "$ERR" "unavailable in this Claude Code cloud session"
 
-cat >"$STUB_BIN/gh" <<'EOF'
-#!/usr/bin/env bash
-printf 'gh version 2.94.0 (2026-01-01)\n'
-EOF
 for v in get-item add-sub-item; do
   assert_eq "gh 2.94: $v dispatches" "0" "$(run_gh_verb "$v" "github:o/r#1")"
 done
@@ -641,51 +601,9 @@ assert_eq "gh 2.94: create-item --parent dispatches" \
 assert_eq "gh 2.94: create-item --blocked-by dispatches" \
   "0" "$(run_gh_verb create-item --title t --blocked-by "github:o/r#1")"
 
-cat >"$STUB_BIN/gh" <<'EOF'
-#!/usr/bin/env bash
-printf 'gh version 1.0.0 (2020-01-01)\n'
-EOF
-RC="$(
-  PATH="$STUB_BIN:$PATH" WORK_ITEM_TRACKER_BINDING="$BINDING" \
-    WIT_ADAPTERS_DIR="$TEST_TMPDIR/adapters" bash "$DISPATCHER" get-item "fake:o/r#1" >/dev/null 2>&1
-  printf '%s\n' "$?"
-)"
-assert_eq "non-github provider is not version-gated" "0" "$RC"
-
-NOGH_BIN=""
-IFS=: read -ra _path_dirs <<<"$PATH"
-for _d in "${_path_dirs[@]}"; do
-  if [[ ! -e "$_d/gh" && ! -e "$_d/gh.exe" ]]; then
-    NOGH_BIN+="${NOGH_BIN:+:}$_d"
-    continue
-  fi
-  _m="$(mktemp -d "$TEST_TMPDIR/nogh-bin.XXXXXX")"
-  for _f in "$_d"/*; do
-    _b="${_f##*/}"
-    [[ -f "$_f" && "$_b" != gh && "$_b" != gh.exe ]] || continue
-    MSYS=winsymlinks:nativestrict ln -s "$_f" "$_m/$_b"
-  done
-  NOGH_BIN+="${NOGH_BIN:+:}$_m"
-done
-[[ -z "$(PATH="$NOGH_BIN" command -v gh 2>/dev/null)" ]] ||
-  skip_suite "could not build a gh-free PATH for the presence-gate cases"
-
-run_gh_verb_no_gh() {
-  PATH="$NOGH_BIN" WORK_ITEM_TRACKER_BINDING="$GH_BINDING" \
-    WIT_ADAPTERS_DIR="$GH_ADAPTERS" bash "$DISPATCHER" "$@" >/dev/null 2>&1
-  printf '%s\n' "$?"
-}
-
-for v in claim renew-lease release reclaim get-item add-sub-item; do
-  assert_eq "no gh: $v → exit 3" "3" "$(run_gh_verb_no_gh "$v" "github:o/r#1")"
-done
-assert_eq "no gh: capabilities still answers" "0" "$(run_gh_verb_no_gh capabilities)"
-assert_eq "no gh: change-link still answers (offline)" "0" "$(run_gh_verb_no_gh change-link "github:o/r#1")"
-
-ERR="$(PATH="$NOGH_BIN" WORK_ITEM_TRACKER_BINDING="$GH_BINDING" \
-  WIT_ADAPTERS_DIR="$GH_ADAPTERS" bash "$DISPATCHER" claim "github:o/r#1" 2>&1 >/dev/null)"
-assert_contains "no gh: message names the missing binary" "$ERR" "prerequisite missing: gh"
-assert_not_contains "no gh: presence error quotes no version floor" "$ERR" "2.94"
+stub_gh_version "1.0.0 (2020-01-01)"
+PATH="$STUB_BIN:$PATH" run_dispatcher get-item "fake:o/r#1" >/dev/null 2>&1
+assert_eq "non-github provider is not version-gated" "0" "$?"
 
 ERR="$(run_dispatcher set-labels "fake:o/r#1" --add needs-human 2>&1 >/dev/null)"
 assert_eq "undeclared set-labels verb → exit 6" "6" "$?"
@@ -704,22 +622,23 @@ SS_STORE="$TEST_TMPDIR/ss-local-store"
 mkdir -p "$SS_STORE"
 SS_LOCAL_BINDING="$TEST_TMPDIR/ss-local.json"
 printf '%s\n' "{\"schema_version\":\"1.0\",\"provider\":\"local-markdown\",\"config\":{\"lease_ttl_hours\":24,\"storage_dir\":\"$SS_STORE\",\"role_labels\":{\"human-gated\":\"await-human\",\"owner-decision\":\"owner-call\"}}}" >"$SS_LOCAL_BINDING"
-LM_ID="$(WORK_ITEM_TRACKER_BINDING="$SS_LOCAL_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" create-item --title "local status test" --labels "agent-ready,area: docs" | jq -r '.id')"
+run_ss_local() { run_bound "$SS_LOCAL_BINDING" "$SCRIPT_DIR/adapters" "$@"; }
+LM_ID="$(run_ss_local create-item --title "local status test" --labels "agent-ready,area: docs" | jq -r '.id')"
 
-OUT="$(WORK_ITEM_TRACKER_BINDING="$SS_LOCAL_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" set-status "$LM_ID" human-gated)"
+OUT="$(run_ss_local set-status "$LM_ID" human-gated)"
 assert_eq "set-status local-markdown hold → exit 0" "0" "$?"
 assert_eq "set-status local-markdown storage is labels" "labels" "$(jq -r '.storage' <<<"$OUT")"
 assert_eq "set-status local-markdown maps human-gated via role_labels" "await-human" "$(jq -r '.label' <<<"$OUT")"
 assert_eq "set-status local-markdown marks held:true" "true" "$(jq -r '.held' <<<"$OUT")"
 assert_eq "set-status local-markdown removes conflicting agent-ready" '["agent-ready"]' "$(jq -c '.removed_labels' <<<"$OUT")"
-FRONTIER_HELD="$(WORK_ITEM_TRACKER_BINDING="$SS_LOCAL_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" list-frontier --autonomous | jq -c '[.items[].id]')"
-assert_not_contains "held local-markdown item drops off autonomous frontier" "$FRONTIER_HELD" "$LM_ID"
+FRONTIER_HELD="$(run_ss_local list-frontier --autonomous | jq -c '[.items[].id]')"
+assert_eq "held local-markdown item drops off autonomous frontier" "[]" "$FRONTIER_HELD"
 
-OUT="$(WORK_ITEM_TRACKER_BINDING="$SS_LOCAL_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" set-status "$LM_ID" agent-ready)"
+OUT="$(run_ss_local set-status "$LM_ID" agent-ready)"
 assert_eq "set-status local-markdown release → exit 0" "0" "$?"
 assert_eq "set-status local-markdown release marks held:false" "false" "$(jq -r '.held' <<<"$OUT")"
 assert_eq "set-status local-markdown release removes await-human" '["await-human"]' "$(jq -c '.removed_labels' <<<"$OUT")"
-FRONTIER_FREE="$(WORK_ITEM_TRACKER_BINDING="$SS_LOCAL_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" bash "$DISPATCHER" list-frontier --autonomous | jq -c '[.items[].id]')"
+FRONTIER_FREE="$(run_ss_local list-frontier --autonomous | jq -c '[.items[].id]')"
 assert_contains "released local-markdown item returns to autonomous frontier" "$FRONTIER_FREE" "$LM_ID"
 
 SS_GH_BIN="$TEST_TMPDIR/ss-gh-bin"
@@ -776,16 +695,17 @@ exit 90
 EOF
 chmod +x "$SS_GH_BIN/gh"
 
-SS_GH_BINDING="$TEST_TMPDIR/ss-gh.json"
-printf '%s\n' '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}' >"$SS_GH_BINDING"
+run_ss_github() {
+  local mode="$1" state="$2"
+  SS_GH_MODE="$mode" SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" \
+    SS_GH_FIELDS_FIXTURE="$SS_GH_FIELDS_FIXTURE" SS_GH_ISSUES_FIXTURE="$SS_GH_ISSUES_FIXTURE" \
+    PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
+    run_bound "$GH_BINDING" "$SCRIPT_DIR/adapters" set-status "github:o/r#77" "$state"
+}
 
 : >"$SS_GH_LOG"
 : >"$SS_GH_BODY"
-OUT="$(SS_GH_MODE=field SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" \
-  SS_GH_FIELDS_FIXTURE="$SS_GH_FIELDS_FIXTURE" SS_GH_ISSUES_FIXTURE="$SS_GH_ISSUES_FIXTURE" \
-  PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
-  WORK_ITEM_TRACKER_BINDING="$SS_GH_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" \
-  bash "$DISPATCHER" set-status "github:o/r#77" owner-decision)"
+OUT="$(run_ss_github field owner-decision)"
 assert_eq "set-status github field storage → exit 0" "0" "$?"
 assert_eq "set-status github field storage reports field" "field" "$(jq -r '.storage' <<<"$OUT")"
 assert_eq "set-status github field storage resolves owner-decision" "needs-owner-decision" "$(jq -r '.state' <<<"$OUT")"
@@ -796,25 +716,54 @@ assert_eq "set-status github field storage POSTs Work status field" \
   '{"issue_field_values":[{"field_id":48484079,"value":"needs-owner-decision"}]}' "$(jq -c . "$SS_GH_BODY")"
 assert_not_contains "set-status github field storage never calls /labels" "$(<"$SS_GH_LOG")" "/labels"
 
-SS_GH_MODE=field SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" \
-  SS_GH_FIELDS_FIXTURE="$SS_GH_FIELDS_FIXTURE" SS_GH_ISSUES_FIXTURE="$SS_GH_ISSUES_FIXTURE" \
-  PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
-  WORK_ITEM_TRACKER_BINDING="$SS_GH_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" \
-  bash "$DISPATCHER" set-status "github:o/r#77" nonexistent-state >/dev/null 2>&1
+run_ss_github field nonexistent-state >/dev/null 2>&1
 assert_eq "set-status github field storage unknown option → exit 5" "5" "$?"
 
 : >"$SS_GH_LOG"
 : >"$SS_GH_BODY"
-OUT="$(SS_GH_MODE=labels SS_GH_LOG="$SS_GH_LOG" SS_GH_BODY="$SS_GH_BODY" \
-  SS_GH_FIELDS_FIXTURE="$SS_GH_FIELDS_FIXTURE" SS_GH_ISSUES_FIXTURE="$SS_GH_ISSUES_FIXTURE" \
-  PATH="$SS_GH_BIN:$PATH" WIT_WRITE_SPACING_S=0 \
-  WORK_ITEM_TRACKER_BINDING="$SS_GH_BINDING" WIT_ADAPTERS_DIR="$SCRIPT_DIR/adapters" \
-  bash "$DISPATCHER" set-status "github:o/r#77" needs-human)"
+OUT="$(run_ss_github labels needs-human)"
 assert_eq "set-status github labels fallback → exit 0" "0" "$?"
 assert_eq "set-status github labels fallback reports labels" "labels" "$(jq -r '.storage' <<<"$OUT")"
 assert_eq "set-status github labels fallback marks held:true" "true" "$(jq -r '.held' <<<"$OUT")"
 assert_eq "set-status github labels fallback applies needs-human" "needs-human" "$(jq -r '.label' <<<"$OUT")"
 assert_eq "set-status github labels fallback removes agent-ready" '["agent-ready"]' "$(jq -c '.removed_labels' <<<"$OUT")"
 assert_not_contains "set-status github labels fallback never calls issue-field-values" "$(<"$SS_GH_LOG")" "issue-field-values"
+
+NOGH_BIN=""
+IFS=: read -ra _path_dirs <<<"$PATH"
+for _d in "${_path_dirs[@]}"; do
+  if [[ ! -e "$_d/gh" && ! -e "$_d/gh.exe" ]]; then
+    NOGH_BIN+="${NOGH_BIN:+:}$_d"
+    continue
+  fi
+  _m="$(mktemp -d "$TEST_TMPDIR/nogh-bin.XXXXXX")" || exit 2
+  _links=()
+  for _f in "$_d"/*; do
+    _b="${_f##*/}"
+    [[ -f "$_f" && "$_b" != gh && "$_b" != gh.exe ]] || continue
+    _links+=("$_f")
+  done
+  for ((_i = 0; _i < ${#_links[@]}; _i += 200)); do
+    MSYS=winsymlinks:nativestrict ln -s "${_links[@]:_i:200}" "$_m/"
+  done
+  NOGH_BIN+="${NOGH_BIN:+:}$_m"
+done
+[[ -z "$(PATH="$NOGH_BIN" command -v gh 2>/dev/null)" ]] ||
+  skip_suite "could not build a gh-free PATH for the presence-gate cases"
+
+run_gh_verb_no_gh() {
+  gh_dispatch "$NOGH_BIN" "$@" >/dev/null 2>&1
+  printf '%s\n' "$?"
+}
+
+for v in claim renew-lease release reclaim get-item add-sub-item; do
+  assert_eq "no gh: $v → exit 3" "3" "$(run_gh_verb_no_gh "$v" "github:o/r#1")"
+done
+assert_eq "no gh: capabilities still answers" "0" "$(run_gh_verb_no_gh capabilities)"
+assert_eq "no gh: change-link still answers (offline)" "0" "$(run_gh_verb_no_gh change-link "github:o/r#1")"
+
+ERR="$(gh_dispatch "$NOGH_BIN" claim "github:o/r#1" 2>&1 >/dev/null)"
+assert_contains "no gh: message names the missing binary" "$ERR" "prerequisite missing: gh"
+assert_not_contains "no gh: presence error quotes no version floor" "$ERR" "2.94"
 
 [[ $FAILED -eq 0 ]] || exit 1

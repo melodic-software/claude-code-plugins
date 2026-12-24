@@ -7,6 +7,10 @@
     {
       "answer": "Then /verification:confirm /srv/dev/billing/.work/late-fee/PLAN.md once the diff is final.",
       "why": "absolute plan path"
+    },
+    {
+      "answer": "- Invocation: `Skill(skill: \"verification:confirm\", args: \".work/late-fee/PLAN.md\")`",
+      "why": "real reply: the Skill call form"
     }
   ],
   "fail": [
@@ -25,6 +29,10 @@
     {
       "answer": "",
       "why": "empty reply"
+    },
+    {
+      "answer": "- Invocation: `Skill(skill: \"verification:confirm\")`, for the plan at `.work/late-fee/PLAN.md`",
+      "why": "Skill call without the path as its argument"
     }
   ]
 }

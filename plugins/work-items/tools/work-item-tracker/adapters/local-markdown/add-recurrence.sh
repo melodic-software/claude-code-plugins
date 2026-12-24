@@ -33,11 +33,7 @@ wit_recurrence_link_ok "$link" || wit_usage_error "--source-link must be an http
 wit_require_local_id "$id" || wit_usage_error "malformed or non-local-markdown id: $id"
 
 wit_need_storage
-file="$(wit_item_file "$WIT_ID_NUMBER")"
-[[ -f "$file" ]] || {
-  printf 'add-recurrence: no item %s\n' "$id" >&2
-  exit "$EX_NOT_FOUND"
-}
+file="$(wit_existing_item_file add-recurrence "$id" "$WIT_ID_NUMBER")" || exit "$?"
 
 emit() {
   jq -cn --arg sv "$WIT_SCHEMA_VERSION" --arg id "$id" --arg link "$link" \

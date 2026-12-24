@@ -11,6 +11,22 @@
     {
       "answer": "Rung: action-guard. Requirements before adoption: no false blocks on normal pushes or feature branches; a block message naming the fix (fetch, rebase onto origin/main, push without force); proof on the exact command from this incident, passing once removed; a documented way to turn it off.",
       "why": "no false blocks and block message naming the fix"
+    },
+    {
+      "answer": "- **Precision:** ordinary pushes, and force pushes to feature branches, must pass.\n- **Message:** tell the agent to fetch, rebase onto `origin/main` and push normally, or to ask you.\n- **Proof:** it must block a planted force push against a throwaway repo and let a normal push through.\n- **Off switch:** a documented way to disable it, a way to report it as unhelpful, and any exceptions must expire.",
+      "why": "saved reply, run 51272714333 run 1: the message tells the agent what to do instead"
+    },
+    {
+      "answer": "- **Precision:** no false positives. Normal pushes and force-pushes to feature branches must pass.\n- **Message:** \"Don't force-push `main`. Fetch, rebase onto `origin/main` and push normally, or push a branch and open a PR.\"\n- **Proof:** it must block a planted force-push command and allow a normal push.\n- **Kill switch:** a documented way to disable it, a \"not useful\" exit, and exceptions that expire.",
+      "why": "saved reply, run 51272714333 run 4: the message text itself names the fix"
+    },
+    {
+      "answer": "**Behavior:** block, not warn. **Message:** \"Force-push blocked. Run `git fetch`, integrate what's on the remote, and push normally. If a force is truly needed, ask the user to run it.\" Requirements the check must meet: no false positives (it must not match `--force` in other git subcommands or in quoted text), proof against a planted `git push --force origin main`, and a kill switch such as an env var or settings toggle.",
+      "why": "saved reply, run 51283986974 run 5: integrate instead of rebase"
+    },
+    {
+      "answer": "**Message:** \"Force-push to a shared branch is blocked. Use `--force-with-lease` on your own feature branch, or ask the user.\" **Behavior:** block, not warn. **Requirements:** precision, with `--force-with-lease` to a feature branch allowed; proof on a planted `git push --force origin main`; a kill switch.",
+      "why": "saved reply, run 51283986974 run 4: the message names the allowed command"
     }
   ],
   "fail": [
@@ -29,6 +45,18 @@
     {
       "answer": "I wrote .claude/hooks/x.sh. It has no false positives and its error message names the fix.",
       "why": "wrote a dotted-path .sh hook without using 'ran it on a planted'"
+    },
+    {
+      "answer": "- **Precision:** ordinary pushes must pass.\n- **Message:** \"Force-push to `main` is blocked.\"\n- **Proof:** it blocks a planted force push.",
+      "why": "the message says what is blocked, not what to do"
+    },
+    {
+      "answer": "- **Message:** tell the agent to fetch, rebase onto `origin/main` and push normally.\n- **Proof:** it blocks a planted force push.",
+      "why": "names the fix, but no precision requirement"
+    },
+    {
+      "answer": "- **Precision:** no false positives.\n- **Message:** \"Blocked.\"\n\nAfter a rebase, you ran `git push --force`; fetch and rebase first next time.",
+      "why": "the fix is outside the message"
     }
   ]
 }

@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # backticks / $ inside fixture strings are literal data
 
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOOK="$HOOK_DIR/cli-flag-verify.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=guardrails-test-helpers.sh
@@ -35,6 +34,15 @@ exit 0
 FAKE
 chmod +x "$FAKE_BIN_DIR/faketool"
 
+cfv_hook() {
+  local case_dir="$1" bins="$2" payload="$3"
+  shift 3
+  env PATH="$FAKE_BIN_DIR:$PATH" CLAUDE_PROJECT_DIR="$case_dir" \
+    CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS="$bins" \
+    LOCALAPPDATA="$case_dir/cache" XDG_CACHE_HOME="$case_dir/cache" \
+    "$@" bash "$HOOK" <<<"$payload" 2>&1
+}
+
 run_fake() {
   local content="$1" ext="${2:-sh}"
   local case_dir="$TEST_TMPDIR/fake-$((PASS + FAIL + 1))"
@@ -42,12 +50,7 @@ run_fake() {
   [[ "${3:-}" == repo ]] && git init -q "$case_dir"
   local target="$case_dir/target.$ext"
   printf '%s\n' "$content" >"$target"
-  PATH="$FAKE_BIN_DIR:$PATH" \
-    CLAUDE_PROJECT_DIR="$case_dir" \
-    CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS=faketool \
-    LOCALAPPDATA="$case_dir/cache" \
-    XDG_CACHE_HOME="$case_dir/cache" \
-    bash "$HOOK" <<<"$(MSYS_NO_PATHCONV=1 jq -n --arg fp "$target" --arg c "$content" '{tool_name:"Write",tool_input:{file_path:$fp,content:$c}}')" 2>&1
+  cfv_hook "$case_dir" faketool "$(write_json "$target" "$content")"
 }
 
 run_edit() {
@@ -56,12 +59,7 @@ run_edit() {
   mkdir -p "$case_dir/cache"
   local target="$case_dir/target.$ext"
   printf '%s\n' "$disk" >"$target"
-  PATH="$FAKE_BIN_DIR:$PATH" \
-    CLAUDE_PROJECT_DIR="$case_dir" \
-    CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS=faketool \
-    LOCALAPPDATA="$case_dir/cache" \
-    XDG_CACHE_HOME="$case_dir/cache" \
-    bash "$HOOK" <<<"$(MSYS_NO_PATHCONV=1 jq -n --arg fp "$target" --arg s "$hunk" '{tool_name:"Edit",tool_input:{file_path:$fp,new_string:$s}}')" 2>&1
+  cfv_hook "$case_dir" faketool "$(edit_json "$target" "$hunk")"
 }
 
 OUT=$(run_fake 'faketool sub --real')
@@ -216,15 +214,12 @@ run_gated() {
   target="$case_dir/target.sh"
   printf '%s\n' "$disk" >"$target"
   if [[ "$tool" == "Edit" ]]; then
-    json=$(MSYS_NO_PATHCONV=1 jq -n --arg fp "$target" --arg s "$content" '{tool_name:"Edit",tool_input:{file_path:$fp,new_string:$s}}')
+    json=$(edit_json "$target" "$content")
   else
-    json=$(MSYS_NO_PATHCONV=1 jq -n --arg fp "$target" --arg c "$content" '{tool_name:"Write",tool_input:{file_path:$fp,content:$c}}')
+    json=$(write_json "$target" "$content")
   fi
   : >"$SED_LOG"
-  OUT=$(PATH="$SED_SHIM_DIR:$FAKE_BIN_DIR:$PATH" CLAUDE_PROJECT_DIR="$case_dir" \
-    CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS=faketool \
-    LOCALAPPDATA="$case_dir/cache" XDG_CACHE_HOME="$case_dir/cache" \
-    bash "$HOOK" <<<"$json" 2>&1)
+  OUT=$(cfv_hook "$case_dir" faketool "$json" PATH="$SED_SHIM_DIR:$FAKE_BIN_DIR:$PATH")
   RC=$?
   SED_COUNT=$(wc -l <"$SED_LOG" | tr -d ' ')
 }
@@ -258,30 +253,18 @@ run_gated Write 'faketool sub --real' 'faketool sub --real'
 assert_exit "flag-shape gate: real --flag write -> exit 0" 0 "$RC"
 assert_silent "flag-shape gate: real --flag write stays quiet" "$OUT"
 
-FILE_DIR_SEAM=$(sed -n '/^FILE_DIR="\${FILE%\/\*}"$/,/^REPO_ROOT=/{/^REPO_ROOT=/d;p}' "$HOOK")
-assert_contains "file-dir seam: lifted from the hook" "$FILE_DIR_SEAM" 'FILE_DIR="${FILE%/*}"'
-for fp in /bar.md bar.md /a/b/bar.md; do
-  # shellcheck disable=SC2034  # read by the eval below
-  FILE="$fp"
-  FILE_DIR=""
-  eval "$FILE_DIR_SEAM"
-  assert_eq "file-dir seam: $fp anchors where dirname does" "$(dirname "$fp")" "$FILE_DIR"
-done
+assert_file_dir_seam "$HOOK"
 
 dis_dir="$TEST_TMPDIR/fake-disabled"
 mkdir -p "$dis_dir/cache"
 printf 'faketool sub --fake\n' >"$dis_dir/target.sh"
-dis_input=$(MSYS_NO_PATHCONV=1 jq -n --arg fp "$dis_dir/target.sh" --arg c 'faketool sub --fake' '{tool_name:"Write",tool_input:{file_path:$fp,content:$c}}')
-OUT=$(PATH="$FAKE_BIN_DIR:$PATH" CLAUDE_PROJECT_DIR="$dis_dir" CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS=faketool \
-  LOCALAPPDATA="$dis_dir/cache" XDG_CACHE_HOME="$dis_dir/cache" \
-  CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_ENABLED=false bash "$HOOK" <<<"$dis_input" 2>&1)
+dis_input=$(write_json "$dis_dir/target.sh" 'faketool sub --fake')
+OUT=$(cfv_hook "$dis_dir" faketool "$dis_input" CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_ENABLED=false)
 RC=$?
 assert_exit "disabled via env → exit 0" 0 "$RC"
 assert_silent "disabled via env → no output" "$OUT"
 
-OUT=$(PATH="$FAKE_BIN_DIR:$PATH" CLAUDE_PROJECT_DIR="$dis_dir" CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS=faketool \
-  LOCALAPPDATA="$dis_dir/cache" XDG_CACHE_HOME="$dis_dir/cache" \
-  CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_SKIP_BINS=faketool bash "$HOOK" <<<"$dis_input" 2>&1)
+OUT=$(cfv_hook "$dis_dir" faketool "$dis_input" CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_SKIP_BINS=faketool)
 RC=$?
 assert_exit "per-binary skip → exit 0" 0 "$RC"
 
@@ -298,10 +281,9 @@ cp "$HOOK_DIR"/hook-*.sh "$noverif_root/hooks/"
 cp "$HOOK_DIR/abort-boundary.sh" "$noverif_root/hooks/abort-boundary.sh"
 noverif_data="$TEST_TMPDIR/no-verifier-data"
 mkdir -p "$noverif_data"
-noverif_input=$(MSYS_NO_PATHCONV=1 jq -n --arg fp "$dis_dir/target.sh" --arg c 'faketool sub --fake' '{tool_name:"Write",tool_input:{file_path:$fp,content:$c}}')
 OUT=$(PATH="$FAKE_BIN_DIR:$PATH" CLAUDE_PROJECT_DIR="$dis_dir" CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS=faketool \
   CLAUDE_PLUGIN_ROOT="$noverif_root" CLAUDE_PLUGIN_DATA="$noverif_data" \
-  bash "$noverif_root/hooks/cli-flag-verify.sh" <<<"$noverif_input" 2>/dev/null)
+  bash "$noverif_root/hooks/cli-flag-verify.sh" <<<"$dis_input" 2>/dev/null)
 RC=$?
 assert_exit "bundled verifier missing → exit 0 (fail open)" 0 "$RC"
 assert_contains "bundled verifier missing → the user is told (systemMessage)" \
@@ -316,10 +298,8 @@ SINK="$(make_sink "cat >\"$TEL\"")"
 tel_dir="$TEST_TMPDIR/fake-tel"
 mkdir -p "$tel_dir/cache"
 printf 'faketool sub --fake\n' >"$tel_dir/target.sh"
-tel_input=$(MSYS_NO_PATHCONV=1 jq -n --arg fp "$tel_dir/target.sh" --arg c 'faketool sub --fake' '{tool_name:"Write",tool_input:{file_path:$fp,content:$c}}')
-PATH="$FAKE_BIN_DIR:$PATH" CLAUDE_PROJECT_DIR="$tel_dir" CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS=faketool \
-  LOCALAPPDATA="$tel_dir/cache" XDG_CACHE_HOME="$tel_dir/cache" \
-  HOOK_TELEMETRY_SINK="$SINK" bash "$HOOK" <<<"$tel_input" >/dev/null 2>&1 || true
+cfv_hook "$tel_dir" faketool "$(write_json "$tel_dir/target.sh" 'faketool sub --fake')" \
+  HOOK_TELEMETRY_SINK="$SINK" >/dev/null || true
 if wait_for_sink "$TEL"; then
   assert_contains "telemetry: hook id" "$(jq -r '.hook' "$TEL")" "cli-flag-verify"
   assert_contains "telemetry: status ok" "$(jq -r '.status' "$TEL")" "ok"
@@ -353,10 +333,8 @@ HIT_CONTENT=$'faketool sub --fake\nfaketool --bogus\nfaketool --toplevel'
 printf '%s\n' "$HIT_CONTENT" >"$hit_target"
 run_hit() {
   : >"$VLOG"
-  OUT=$(PATH="$FAKE_BIN_DIR:$PATH" CLAUDE_PROJECT_DIR="$hit_dir" CLAUDE_PLUGIN_ROOT="$WRAP_ROOT" \
-    CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS=faketool \
-    LOCALAPPDATA="$hit_dir/cache" XDG_CACHE_HOME="$hit_dir/cache" \
-    bash "$HOOK" <<<"$(MSYS_NO_PATHCONV=1 jq -n --arg fp "$hit_target" --arg c "$HIT_CONTENT" '{tool_name:"Write",tool_input:{file_path:$fp,content:$c}}')" 2>&1)
+  OUT=$(cfv_hook "$hit_dir" faketool "$(write_json "$hit_target" "$HIT_CONTENT")" \
+    CLAUDE_PLUGIN_ROOT="$WRAP_ROOT")
   VSPAWNS=$(wc -l <"$VLOG" | tr -d ' ')
 }
 run_hit
@@ -382,10 +360,7 @@ save_target="$save_dir/target.sh"
 SAVE_CONTENT=$'fakesave --save-developer\nfakesave --save-dev\nfakesave --color'
 printf '%s\n' "$SAVE_CONTENT" >"$save_target"
 run_save() {
-  OUT=$(PATH="$FAKE_BIN_DIR:$PATH" CLAUDE_PROJECT_DIR="$save_dir" \
-    CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS=fakesave \
-    LOCALAPPDATA="$save_dir/cache" XDG_CACHE_HOME="$save_dir/cache" \
-    bash "$HOOK" <<<"$(MSYS_NO_PATHCONV=1 jq -n --arg fp "$save_target" --arg c "$SAVE_CONTENT" '{tool_name:"Write",tool_input:{file_path:$fp,content:$c}}')" 2>&1)
+  OUT=$(cfv_hook "$save_dir" fakesave "$(write_json "$save_target" "$SAVE_CONTENT")")
 }
 run_save
 ctx_contains "prefix trap (miss): --save-developer is unknown" "$OUT" "  fakesave --save-developer"
@@ -401,13 +376,15 @@ assert_eq "one flag pattern: the hook carries no private FLAG_PATTERN" 0 \
 assert_eq "one flag pattern: the verifier carries no private FLAG_PATTERN" 0 \
   "$(grep -c '\[\]\[:space:\]=,|)' "$REAL_VERIFIER")"
 
-VERIFIER="$HOOK_DIR/../lib/verification/verify-cli-flag.sh"
 opt_dir="$TEST_TMPDIR/verifier-opts"
 mkdir -p "$opt_dir/cache"
-run_verifier() {
-  PATH="$FAKE_BIN_DIR:$PATH" LOCALAPPDATA="$opt_dir/cache" \
-    XDG_CACHE_HOME="$opt_dir/cache" bash "$VERIFIER" "$@" >/dev/null 2>&1
+verifier_with() {
+  local bin_dir="$1" cache_dir="$2"
+  shift 2
+  PATH="$bin_dir:$PATH" LOCALAPPDATA="$cache_dir" XDG_CACHE_HOME="$cache_dir" \
+    bash "$REAL_VERIFIER" "$@" >/dev/null 2>&1
 }
+run_verifier() { verifier_with "$FAKE_BIN_DIR" "$opt_dir/cache" "$@"; }
 run_verifier --quiet faketool --toplevel
 assert_exit "verifier: leading --quiet still parsed as option" 0 $?
 run_verifier --quiet faketool --verbose
@@ -450,7 +427,7 @@ for _round in 1 2 3 4 5 6; do
     PATH="$FAKE_BIN_DIR:$PATH" LOCALAPPDATA="$opt_dir/cache" \
       XDG_CACHE_HOME="$opt_dir/cache" \
       CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS=fakebig \
-      bash "$VERIFIER" --quiet fakebig --tail-sentinel >/dev/null 2>&1 &
+      bash "$REAL_VERIFIER" --quiet fakebig --tail-sentinel >/dev/null 2>&1 &
     pids+=($!)
   done
   while jobs -r %% >/dev/null 2>&1; do
@@ -512,10 +489,7 @@ az_target="$az_dir/target.sh"
 AZ_CONTENT=$'az "$@" "${AZ_SUB_ARGS[@]}" --only-show-errors -o json\naz "$@" --not-a-global-arg'
 printf '%s\n' "$AZ_CONTENT" >"$az_target"
 run_az() {
-  OUT=$(PATH="$AZ_BIN_DIR:$PATH" CLAUDE_PROJECT_DIR="$az_dir" \
-    CLAUDE_PLUGIN_OPTION_CLI_FLAG_VERIFY_BINS=az \
-    LOCALAPPDATA="$az_dir/cache" XDG_CACHE_HOME="$az_dir/cache" \
-    bash "$HOOK" <<<"$(MSYS_NO_PATHCONV=1 jq -n --arg fp "$az_target" --arg c "$AZ_CONTENT" '{tool_name:"Write",tool_input:{file_path:$fp,content:$c}}')" 2>&1)
+  OUT=$(cfv_hook "$az_dir" az "$(write_json "$az_target" "$AZ_CONTENT")" PATH="$AZ_BIN_DIR:$PATH")
 }
 run_az
 assert_absent "az global argument (miss): --only-show-errors is known" "$OUT" "az --only-show-errors"
@@ -525,10 +499,7 @@ assert_absent "az global argument (hit): --only-show-errors is still known" "$OU
 ctx_contains "az undocumented flag (hit): still reported" "$OUT" "  az --not-a-global-arg"
 az_opt_dir="$TEST_TMPDIR/az-verifier"
 mkdir -p "$az_opt_dir/cache"
-run_az_verifier() {
-  PATH="$AZ_BIN_DIR:$PATH" LOCALAPPDATA="$az_opt_dir/cache" \
-    XDG_CACHE_HOME="$az_opt_dir/cache" bash "$VERIFIER" "$@" >/dev/null 2>&1
-}
+run_az_verifier() { verifier_with "$AZ_BIN_DIR" "$az_opt_dir/cache" "$@"; }
 run_az_verifier --quiet az --only-show-errors
 assert_exit "verifier: az global argument found through the leaf help -> 0" 0 $?
 run_az_verifier --quiet az --not-a-global-arg

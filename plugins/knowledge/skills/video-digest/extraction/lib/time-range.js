@@ -1,31 +1,14 @@
-/**
- * Time range for a ranged `watch` (`--from <h:mm:ss>` / `--to <h:mm:ss>`).
- *
- * Acquisition downloads only the range (yt-dlp `--download-sections "*<from>-<to>"`),
- * so the media file starts at the range's start. Watching runs in that media time;
- * everything the slice stores is full-video time, the range's start added back here.
- *
- * We do not force the cut to `--from` (no `--force-keyframes-at-cuts`), so the media
- * can begin before it; the extra length is the error bound recorded on the offset
- * ({@link keyframeOffsetErrorSec}). Where the cut lands is read live: yt-dlp's
- * download options (https://github.com/yt-dlp/yt-dlp#download-options) and ffmpeg's
- * `-ss` (https://ffmpeg.org/ffmpeg.html#Main-options).
- */
-
 import { formatClock } from "../watch/duration-mismatch.js";
 
 /**
  * @typedef {Object} TimeRange
- * @property {number} fromSec - range start in full-video seconds; 0 when `--from` is omitted
- * @property {number|null} toSec - range end in full-video seconds; null when `--to` is omitted
+ * @property {number} fromSec
+ * @property {number|null} toSec
  */
 
 /**
- * Parse `h:mm:ss`, `m:ss` or plain seconds into whole seconds. Every field after
- * the first is at most 59.
- *
  * @param {string|undefined} value
- * @returns {number|null} null when the value is not a clock time
+ * @returns {number|null}
  */
 export function parseClock(value) {
   const fields = (value ?? "").split(":");
@@ -51,9 +34,6 @@ function parseClockFlag(argv, flag) {
 }
 
 /**
- * Parse `--from` / `--to` out of argv. Either bound is optional; with neither the
- * run digests the whole video (`range: null`).
- *
  * @param {string[]} argv
  * @returns {{ ok: true, range: TimeRange|null } | { ok: false, error: string }}
  */
@@ -70,10 +50,8 @@ export function parseTimeRangeArgs(argv) {
   return { ok: true, range: { fromSec, toSec: to.sec } };
 }
 
+// yt-dlp's range option: https://github.com/yt-dlp/yt-dlp#download-options
 /**
- * The yt-dlp `--download-sections` value for a range: `*<from>-<to>`, with `inf`
- * for an open end.
- *
  * @param {TimeRange} range
  * @returns {string}
  */
@@ -83,12 +61,7 @@ export function downloadSectionSpec(range) {
 }
 
 /**
- * The slice key of a ranged slice: the source's key plus `-r<fromSec>-<toSec>`, in
- * whole seconds, with `end` for an open end. Two ranges of one video get two slices,
- * and the suffix keeps the `[A-Za-z0-9_-]+` charset `derive-video-slug.js` requires.
- * With no range the key is returned as it is, so an unranged slice keeps its key.
- *
- * @param {string} sliceKey - the source adapter's slice key
+ * @param {string} sliceKey
  * @param {TimeRange|null|undefined} range
  * @returns {string}
  */
@@ -100,8 +73,6 @@ export function rangedSliceKey(sliceKey, range) {
 }
 
 /**
- * `1:00:00 to 1:20:00`, or `1:00:00 to the end` for an open end.
- *
  * @param {TimeRange} range
  * @returns {string}
  */
@@ -110,13 +81,8 @@ export function describeTimeRange(range) {
   return `${formatClock(range.fromSec)} to ${end}`;
 }
 
+// ffmpeg's keyframe seek (-ss): https://ffmpeg.org/ffmpeg.html#Main-options
 /**
- * Error bound on the range's start offset: how much longer the media is than the
- * range asked for, which is the segment a keyframe-aligned cut kept before `--from`.
- * Zero when the range starts at 0 (nothing to seek). Null when either duration is
- * unknown. A `--to` past the video's end is capped at the video duration, since the
- * media then stops at the end of the video, not at `--to`.
- *
  * @param {TimeRange} range
  * @param {{ probedDurationSec: number|null|undefined, videoDurationSec: number|null|undefined }} durations
  * @returns {number|null}
@@ -141,10 +107,8 @@ function isFiniteNumber(value) {
 }
 
 /**
- * The cues that overlap the range, still in full-video time.
- *
  * @template {{ startSec: number, endSec: number }} Cue
- * @param {readonly Cue[]} cues - full-video time
+ * @param {readonly Cue[]} cues
  * @param {TimeRange} range
  * @returns {Cue[]}
  */
@@ -154,11 +118,8 @@ export function cuesInRange(cues, range) {
 }
 
 /**
- * The cues that overlap the range, moved into media time (the range's start at 0),
- * for watching to run on the ranged media file.
- *
  * @template {{ startSec: number, endSec: number }} Cue
- * @param {readonly Cue[]} cues - full-video time
+ * @param {readonly Cue[]} cues
  * @param {TimeRange} range
  * @returns {Cue[]}
  */
@@ -172,8 +133,6 @@ export function cuesInMediaTime(cues, range) {
 }
 
 /**
- * Move media-time cues (ASR run on the ranged media) into full-video time.
- *
  * @template {{ startSec: number, endSec: number }} Cue
  * @param {readonly Cue[]} cues
  * @param {number} offsetSec
@@ -195,7 +154,7 @@ export function cuesInVideoTime(cues, offsetSec) {
  * @returns {Frame}
  */
 function frameInVideoTime(frame, offsetSec, offsetErrorSec) {
-  if (frame.timestampSec == null || !Number.isFinite(frame.timestampSec)) return frame;
+  if (!isFiniteNumber(frame.timestampSec)) return frame;
   return {
     ...frame,
     timestampSec: frame.timestampSec + offsetSec,
@@ -206,34 +165,30 @@ function frameInVideoTime(frame, offsetSec, offsetErrorSec) {
 }
 
 /**
- * Move a watching result from media time into full-video time: every frame time,
- * densification window and timeline entry gets the range's start added, and a timed
- * frame's `timestampErrorSec` grows by the offset's error bound. Durations, counts
- * and the coverage plan describe the range itself and stay as they are.
- *
  * @param {import('../watching/models.js').WatchingSelectionState} watching
  * @param {{ offsetSec: number, offsetErrorSec: number|null }} offset
  * @returns {import('../watching/models.js').WatchingSelectionState}
  */
 export function watchingInVideoTime(watching, { offsetSec, offsetErrorSec }) {
-  const errorSec = offsetErrorSec ?? 0;
+  /**
+   * @template {{ timestampSec?: number|null, timestampErrorSec?: number|null }} Frame
+   * @param {Frame} frame
+   * @returns {Frame}
+   */
+  const shift = (frame) => frameInVideoTime(frame, offsetSec, offsetErrorSec ?? 0);
   return {
     ...watching,
-    sceneFrames: watching.sceneFrames.map((f) => frameInVideoTime(f, offsetSec, errorSec)),
-    uniqueFrames: watching.uniqueFrames.map((f) => frameInVideoTime(f, offsetSec, errorSec)),
-    selectedFrames: watching.selectedFrames.map((f) => frameInVideoTime(f, offsetSec, errorSec)),
-    densificationWindows: watching.densificationWindows.map((window) => ({
-      ...window,
-      startSec: window.startSec + offsetSec,
-      endSec: window.endSec + offsetSec,
-    })),
+    sceneFrames: watching.sceneFrames.map(shift),
+    uniqueFrames: watching.uniqueFrames.map(shift),
+    selectedFrames: watching.selectedFrames.map(shift),
+    densificationWindows: cuesInVideoTime(watching.densificationWindows, offsetSec),
     interleavedTimeline: watching.interleavedTimeline.map((entry) => ({
       ...entry,
       timestampSec:
-        entry.timestampSec == null || !Number.isFinite(entry.timestampSec)
-          ? entry.timestampSec
-          : entry.timestampSec + offsetSec,
-      ...(entry.frame ? { frame: frameInVideoTime(entry.frame, offsetSec, errorSec) } : {}),
+        isFiniteNumber(entry.timestampSec)
+          ? entry.timestampSec + offsetSec
+          : entry.timestampSec,
+      ...(entry.frame ? { frame: shift(entry.frame) } : {}),
     })),
   };
 }

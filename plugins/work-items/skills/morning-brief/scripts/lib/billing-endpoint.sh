@@ -22,29 +22,26 @@ billing_resolved_scope() {
 }
 
 billing_api_path() {
-  local resource="${1:-}" query="${2:-}" scope="${3:-}" target="${4:-}" prefix="" endpoint=""
-  case "$resource" in
-    usage | usage-summary | usage-detail | budgets) ;;
-    *) return 1 ;;
-  esac
+  local resource="${1:-}" query="${2:-}" scope="${3:-}" target="${4:-}" prefix="" endpoint="" default=""
   if [[ -z "$scope" ]]; then
     scope="$(billing_resolved_scope)" || return 1
   fi
   case "$scope" in
     enterprise)
       prefix="enterprises"
-      (($# < 4)) && target="${COST_ENTERPRISE:-}"
+      default="${COST_ENTERPRISE:-}"
       ;;
     org)
       prefix="orgs"
-      (($# < 4)) && target="${COST_ORG:-}"
+      default="${COST_ORG:-}"
       ;;
     user)
       prefix="users"
-      (($# < 4)) && target="${COST_USER:-}"
+      default="${COST_USER:-}"
       ;;
     *) return 1 ;;
   esac
+  (($# >= 4)) || target="$default"
   is_billing_slug "$target" || return 1
   case "$resource" in
     usage)

@@ -1,6 +1,4 @@
-# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/surface/schema/event.schema.json plugins/planning/surface/schema/responses.schema.json plugins/planning/surface/schema/visual.schema.json
-"""Isolated lifecycle tests verifying server_lifecycle runs without importing the op layer."""
-
+# test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/surface/schema/event.schema.json plugins/planning/surface/schema/responses.schema.json plugins/planning/surface/schema/visual.schema.json plugins/planning/surface/schema/questions.schema.json
 from __future__ import annotations
 
 import argparse
@@ -14,17 +12,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-import round_store  # noqa: E402
-import server_lifecycle  # noqa: E402
+import round_store
+import server_lifecycle
 
 
 class TestServerLifecycleIsolation(unittest.TestCase):
-    """Lifecycle helpers live outside round.py and never pull in the op layer."""
-
     def test_importing_server_lifecycle_does_not_import_round(self) -> None:
         code = (
             "import sys\n"
@@ -33,7 +28,7 @@ class TestServerLifecycleIsolation(unittest.TestCase):
             "assert 'round' not in sys.modules, list(sys.modules)\n"
             "print('isolated')\n"
         )
-        proc = subprocess.run(  # noqa: S603
+        proc = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
             text=True,

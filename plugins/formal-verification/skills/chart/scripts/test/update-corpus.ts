@@ -3,11 +3,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { toolArgs } from "./tlc.ts";
+import { corpus } from "./cli-helpers.ts";
+import { recordArgs } from "./tlc.ts";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const corpus = path.join(here, "corpus");
 const names = process.argv.slice(2);
 if (!process.env.TLA2TOOLS) {
   console.error("Set TLA2TOOLS to the path of tla2tools.jar: this script records TLC's real output.");
@@ -21,17 +19,9 @@ for (const name of names.length ? names : fs.readdirSync(corpus)) {
     const tlc = path.join(tmp, "tlc");
     const out = path.join(tmp, "out");
     fs.mkdirSync(tlc);
-    const view = path.join(dir, "view.mjs");
     const r = spawnSync(
       process.execPath,
-      [
-        path.join(here, "../statechart.ts"),
-        path.join(dir, `${name}.tla`),
-        ...(fs.existsSync(view) ? ["--view", view] : []),
-        "--out",
-        out,
-        ...toolArgs(path.join(here, "java.ts")),
-      ],
+      recordArgs(name, out),
       {
         encoding: "utf8",
         env: { ...process.env, STATECHART_JAVA: process.env.JAVA ?? "java", STATECHART_RECORD: tlc },

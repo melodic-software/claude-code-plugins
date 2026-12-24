@@ -12,7 +12,7 @@ settings() {
   awk '/^ *written_against: /{next} /^ *provenance:\r?$/{inblock=1;next} inblock&&/^ +[^ ]+: /{next} {inblock=0;print}' "$1"
 }
 APPLY="$SCRIPT_DIR/setup-apply.mjs"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'chmod -R u+w "$TEST_TMPDIR" 2>/dev/null; rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -57,6 +57,16 @@ leftover_temps() {
   printf '%d' "$n"
 }
 
+one_line() {
+  assert_eq "$1: the refusal is one line" "1" "$(printf '%s\n' "$2" | grep -c .)"
+  assert_eq "$1: the refusal carries no stack trace" "0" "$(printf '%s\n' "$2" | grep -c '^    at ')"
+}
+exists() { [[ -e "$1" ]] && echo 1 || echo 0; }
+g() { git -C "$1" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "${@:2}"; }
+git_root() { new_root "$1" && g "$TEST_TMPDIR/$1" init -q; }
+commit_yaml() { g "$1" add docs/conventions/review.yaml && g "$1" commit -q -m "$2"; }
+publish_main() { g "$1" update-ref refs/remotes/origin/main HEAD; }
+
 R1="$(new_root c1)"
 out="$(run --root "$R1" downstream_probe=report)"
 assert_eq "case 1: writing to an absent file exits 0" "0" "$?"
@@ -86,11 +96,13 @@ assert_eq "case 3: no temp file is left behind" "0" "$(leftover_temps "$R1")"
 
 R4="$(new_root c4)"
 for bad in maybe on yes Run '' '""'; do
-  run --root "$R4" "downstream_probe=$bad" >/dev/null
+  out="$(run --root "$R4" "downstream_probe=$bad")"
   assert_eq "case 4: downstream_probe=$bad exits 1" "1" "$?"
+  one_line "case 15: downstream_probe=$bad" "$out"
 done
-run --root "$R4" digest_policy=off >/dev/null
+out="$(run --root "$R4" digest_policy=off)"
 assert_eq "case 4: a key outside the schema exits 1" "1" "$?"
+one_line "case 15: an unknown command-line key" "$out"
 assert_eq "case 4: no refused value created the file" "0" "$([[ -e "$(yaml_of "$R4")" ]] && echo 1 || echo 0)"
 
 R5="$(new_root c5)"
@@ -151,28 +163,32 @@ R8="$(new_root c8)"
 OUTSIDE="$TEST_TMPDIR/outside.yaml"
 printf 'kept\n' >"$OUTSIDE"
 ln -s "$OUTSIDE" "$(yaml_of "$R8")"
-run --root "$R8" --yes downstream_probe=report >/dev/null
+out="$(run --root "$R8" --yes downstream_probe=report)"
 assert_eq "case 8: a symlinked target exits 1" "1" "$?"
+one_line "case 15: a symlinked target" "$out"
 assert_eq "case 8: the symlink's target is untouched" "kept" "$(cat "$OUTSIDE")"
 
 R8B="$(new_root c8b)"
 printf 'downstream_probe: run\n' >"$(yaml_of "$R8B")"
 ln "$(yaml_of "$R8B")" "$TEST_TMPDIR/hardlink.yaml"
-run --root "$R8B" --yes downstream_probe=report >/dev/null
+out="$(run --root "$R8B" --yes downstream_probe=report)"
 assert_eq "case 8: a hard-linked target exits 1" "1" "$?"
+one_line "case 15: a hard-linked target" "$out"
 assert_eq "case 8: the hard link's other name is untouched" "downstream_probe: run" "$(cat "$TEST_TMPDIR/hardlink.yaml")"
 
 R8C="$TEST_TMPDIR/c8c"
 mkdir -p "$R8C/docs" "$TEST_TMPDIR/elsewhere"
 ln -s "$TEST_TMPDIR/elsewhere" "$R8C/docs/conventions"
-run --root "$R8C" downstream_probe=report >/dev/null
+out="$(run --root "$R8C" downstream_probe=report)"
 assert_eq "case 8: a symlinked docs/conventions exits 1" "1" "$?"
+one_line "case 15: a symlinked docs/conventions" "$out"
 assert_eq "case 8: nothing was written through the symlinked directory" "0" \
   "$([[ -e "$TEST_TMPDIR/elsewhere/review.yaml" ]] && echo 1 || echo 0)"
 
 R8D="$(new_root c8d)"
-HOME="$R8D" node "$APPLY" --root "$R8D" downstream_probe=report >/dev/null 2>&1
+out="$(HOME="$R8D" node "$APPLY" --root "$R8D" downstream_probe=report 2>&1)"
 assert_eq "case 8: a root equal to \$HOME exits 1" "1" "$?"
+one_line "case 15: a root equal to \$HOME" "$out"
 HOME="$R8D/sub" node "$APPLY" --root "$R8D" downstream_probe=report >/dev/null 2>&1
 assert_eq "case 8: a root that is an ancestor of \$HOME exits 1" "1" "$?"
 assert_eq "case 8: neither \$HOME refusal wrote the file" "0" "$([[ -e "$(yaml_of "$R8D")" ]] && echo 1 || echo 0)"
@@ -203,12 +219,6 @@ run --root "$R5" --check downstream_probe=run >/dev/null
 assert_eq "case 11: --check with a key=value exits 2" "2" "$?"
 run --root "$TEST_TMPDIR/no-such-root" downstream_probe=run >/dev/null
 assert_eq "case 11: a missing root exits 2" "2" "$?"
-
-one_line() {
-  assert_eq "$1: the refusal is one line" "1" "$(printf '%s\n' "$2" | grep -c .)"
-  assert_eq "$1: the refusal carries no stack trace" "0" "$(printf '%s\n' "$2" | grep -c '^    at ')"
-}
-exists() { [[ -e "$1" ]] && echo 1 || echo 0; }
 
 apply_refuses() {
   local r f before out
@@ -290,21 +300,6 @@ pair_twice "the same pair twice" downstream_probe=report downstream_probe=report
 pair_twice "two values for one key" downstream_probe=report downstream_probe=run
 pair_twice "a key repeated after trimming" downstream_probe=report ' downstream_probe =report'
 
-R15="$(new_root c15)"
-for bad in maybe '' '""'; do
-  out="$(run --root "$R15" "downstream_probe=$bad")"
-  one_line "case 15: downstream_probe=$bad" "$out"
-done
-out="$(run --root "$R15" digest_policy=off)"
-one_line "case 15: an unknown command-line key" "$out"
-out="$(run --root "$R8" --yes downstream_probe=report)"
-one_line "case 15: a symlinked target" "$out"
-out="$(run --root "$R8B" --yes downstream_probe=report)"
-one_line "case 15: a hard-linked target" "$out"
-out="$(run --root "$R8C" downstream_probe=report)"
-one_line "case 15: a symlinked docs/conventions" "$out"
-out="$(HOME="$R8D" node "$APPLY" --root "$R8D" downstream_probe=report 2>&1)"
-one_line "case 15: a root equal to \$HOME" "$out"
 R15D="$(new_root c15d)"
 mkdir "$(yaml_of "$R15D")"
 out="$(run --root "$R15D" --yes downstream_probe=report)"
@@ -413,15 +408,11 @@ out="$(run --root "$R20W" --check)"
 assert_eq "case 20: --check on downstream_probe: maybe exits 1" "1" "$?"
 assert_contains "case 20: the WARN names the key and the value" "$out" "downstream_probe=maybe"
 
-g() { git -C "$1" -c user.name=fixture -c user.email=fixture@example.invalid -c commit.gpgsign=false "${@:2}"; }
-R21="$TEST_TMPDIR/c21"
-mkdir -p "$R21/docs/conventions"
-g "$R21" init -q
+R21="$(git_root c21)"
 printf 'downstream_probe: report\n' >"$(yaml_of "$R21")"
-g "$R21" add docs/conventions/review.yaml
-g "$R21" commit -q -m base
+commit_yaml "$R21" base
 SHA21="$(g "$R21" rev-parse HEAD)"
-g "$R21" update-ref refs/remotes/origin/main "$SHA21"
+publish_main "$R21"
 printf 'downstream_probe: run\n' >"$(yaml_of "$R21")"
 out="$(run --root "$R21" --check --ref origin/main)"
 assert_eq "case 21: --check --ref on a valid committed file exits 0" "0" "$?"
@@ -433,16 +424,15 @@ assert_contains "case 21: a commit id reads the committed value" "$out" "PASS do
 
 g "$R21" rm -q -f docs/conventions/review.yaml
 g "$R21" commit -q -m absent
-g "$R21" update-ref refs/remotes/origin/main HEAD
+publish_main "$R21"
 out="$(run --root "$R21" --check --ref origin/main)"
 assert_eq "case 21: a file absent at the ref exits 0" "0" "$?"
 assert_contains "case 21: a file absent at the ref is INFO absent" "$out" "absent"
 
 mkdir -p "$R21/docs/conventions"
 printf 'downstream_probe: maybe\n' >"$(yaml_of "$R21")"
-g "$R21" add docs/conventions/review.yaml
-g "$R21" commit -q -m invalid
-g "$R21" update-ref refs/remotes/origin/main HEAD
+commit_yaml "$R21" invalid
+publish_main "$R21"
 out="$(run --root "$R21" --check --ref origin/main)"
 assert_eq "case 21: an invalid committed value exits 1" "1" "$?"
 assert_contains "case 21: the WARN names the committed key and value" "$out" "downstream_probe=maybe"
@@ -450,9 +440,8 @@ assert_contains "case 21: the WARN names the committed key and value" "$out" "do
 g "$R21" rm -q -f docs/conventions/review.yaml
 mkdir -p "$R21/docs/conventions"
 ln -s ../../outside.yaml "$(yaml_of "$R21")"
-g "$R21" add docs/conventions/review.yaml
-g "$R21" commit -q -m symlink
-g "$R21" update-ref refs/remotes/origin/main HEAD
+commit_yaml "$R21" symlink
+publish_main "$R21"
 out="$(run --root "$R21" --check --ref origin/main)"
 assert_eq "case 21: a committed symlink exits 1" "1" "$?"
 assert_contains "case 21: a committed symlink is a WARN" "$out" "WARN"
@@ -471,14 +460,11 @@ assert_eq "case 22: --ref without --check exits 2" "2" "$?"
 run --root "$R21" --check --ref >/dev/null
 assert_eq "case 22: --ref with no value exits 2" "2" "$?"
 
-R23="$TEST_TMPDIR/c23"
-mkdir -p "$R23/docs/conventions"
-g "$R23" init -q
+R23="$(git_root c23)"
 printf 'downstream_probe: report\n' >"$(yaml_of "$R23")"
-g "$R23" add docs/conventions/review.yaml
-g "$R23" commit -q -m base
+commit_yaml "$R23" base
 SHA23="$(g "$R23" rev-parse HEAD)"
-g "$R23" update-ref refs/remotes/origin/main "$SHA23"
+publish_main "$R23"
 printf 'downstream_probe: run\n' >"$(yaml_of "$R23")"
 g "$R23" commit -q -a -m head
 has_ref() { g "$1" show-ref --verify --quiet "$2" && echo 1 || echo 0; }
@@ -491,12 +477,9 @@ for shadow in refs/heads/origin/main refs/tags/origin/main refs/origin/main; do
   assert_contains "case 23: with $shadow named origin/main, the commit read is the remote-tracking one" "$out" "$SHA23"
 done
 
-R25="$TEST_TMPDIR/c25"
-mkdir -p "$R25/docs/conventions"
-g "$R25" init -q
+R25="$(git_root c25)"
 printf 'downstream_probe: run\n' >"$(yaml_of "$R25")"
-g "$R25" add docs/conventions/review.yaml
-g "$R25" commit -q -m head
+commit_yaml "$R25" head
 for shadow in refs/heads/refs/remotes/origin/main refs/tags/refs/remotes/origin/main \
   refs/refs/remotes/origin/main refs/remotes/refs/remotes/origin/main \
   refs/remotes/refs/remotes/origin/main/HEAD; do
@@ -552,13 +535,10 @@ assert_eq "case 24: an unknown key is one WARN" "1" "$(printf '%s\n' "$out" | gr
 assert_contains "case 24: an unknown key leaves the floor key's PASS line" "$out" "PASS downstream_probe: report"
 file_level "an unknown key holding a map" $'stray: {a: 1}\ndownstream_probe: report\n'
 file_level "a parse error" $'other: "open\ndownstream_probe: report\n'
-R24="$TEST_TMPDIR/c24"
-mkdir -p "$R24/docs/conventions"
-g "$R24" init -q
+R24="$(git_root c24)"
 printf 'fanout_diversity: maybe\ndownstream_probe: report\n' >"$(yaml_of "$R24")"
-g "$R24" add docs/conventions/review.yaml
-g "$R24" commit -q -m base
-g "$R24" update-ref refs/remotes/origin/main HEAD
+commit_yaml "$R24" base
+publish_main "$R24"
 out="$(run --root "$R24" --check --ref origin/main)"
 assert_eq "case 24: a committed bad value exits 1" "1" "$?"
 assert_contains "case 24: a committed bad value keeps the valid key" "$out" "PASS downstream_probe: report"

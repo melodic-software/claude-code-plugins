@@ -13,6 +13,7 @@ import {
   firstParentRange,
   LOG_MARKER,
   MARKER_PATTERN,
+  ownAutoReverts,
   plannedRevert,
   renderReport,
   renderUnreportedNote,
@@ -185,8 +186,7 @@ async function decideCulpritRevert({ call, repo, attribution, rows, commits, age
     labels: (pull?.labels ?? []).map((l) => l.name),
     mergedAt: pull?.merged_at ?? commit.committedAt,
   };
-  const reverts = (await call("GET", `/repos/${repo}/issues?state=all&labels=auto-revert&sort=created&direction=desc&per_page=100`)) ?? [];
-  const ownReverts = reverts.filter((i) => i.pull_request && (i.user?.login ?? "").toLowerCase() === agentIdentity.toLowerCase());
+  const ownReverts = await ownAutoReverts(call, repo, agentIdentity);
   const since = Date.parse(now) - DAY_MS;
   const decided = markers.filter((m) => m.match[4] === "auto-revert");
   const culpritTag = revertMarker(culprit.sha);
@@ -209,7 +209,7 @@ async function ensureLogIssueNumber(call, repo, log, config) {
   const created = await call("POST", `/repos/${repo}/issues`, {
     title: config["dry-run"] ? "Red-main revert decisions (dry-run log)" : "Red-main revert decisions",
     type: "Task",
-    body: `${LOG_MARKER}\n\nOne comment per confirmed red full run on main: the culprit file-demotion-issues.yml's report job pinned, the evidence runs, and the revert it opens (or would open in dry-run). A run that reports nothing notes any unreported reds here. docs/conventions/pr-pipeline/README.md, "Red main", states the rule.`,
+    body: `${LOG_MARKER}\n\nOne comment per confirmed red full run on main: the culprit file-demotion-issues.yml's report job pinned, the evidence runs, and the revert it opens (or would open in dry-run). A run that reports nothing notes any unreported reds here. lib/references/pr-pipeline.md, "Red main", states the rule.`,
   });
   return created.number;
 }
@@ -228,18 +228,16 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
   const verdict = confirm(evidence.first, evidence.latest);
   const now = clock();
   const runInfo = { id: run.id, attempt: run.run_attempt, sha: env.RUN_SHA, url: runUrl };
+  const runs = await fullRuns(call, repo, env);
+  const green = lastGreen(runs, env.RUN_SHA);
   if (!verdict.confirmed) {
     const summary = `Red main not confirmed for ${runUrl}: ${verdict.reason}. Nothing to attribute.`;
-    const candidates = await fullRuns(call, repo, env);
-    const greenBefore = lastGreen(candidates, env.RUN_SHA);
-    if (unreportedReds(candidates, greenBefore, run.id, []).length === 0) return { posted: false, summary };
+    if (unreportedReds(runs, green, run.id, []).length === 0) return { posted: false, summary };
     const log = logIssue(await botIssues(call, repo));
-    const unreported = unreportedReds(candidates, greenBefore, run.id, await logMarkers(call, repo, log));
+    const unreported = unreportedReds(runs, green, run.id, await logMarkers(call, repo, log));
     return noteUnreported(call, repo, { log, run: runInfo, unreported, summary });
   }
 
-  const runs = await fullRuns(call, repo, env);
-  const green = lastGreen(runs, env.RUN_SHA);
   const base = green ? { sha: green.head_sha, url: green.html_url } : null;
   const { range, commits, statuses, rows } = await buildRangeRows({ call, repo, env, run, runUrl, runs, base, verdict });
 
@@ -276,7 +274,7 @@ export async function report(env, { call, sleep, clock, loadConfig, revertApplie
   const target = await ensureLogIssueNumber(call, repo, log, config);
 
   let revertPlan = null;
-  if (!config["dry-run"] && decision?.decision === "auto-revert" && revert && culprit) {
+  if (!config["dry-run"] && revert) {
     revertPlan = {
       shouldRevert: true,
       culpritSha: culprit.sha,

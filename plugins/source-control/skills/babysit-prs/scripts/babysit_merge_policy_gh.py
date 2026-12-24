@@ -1,13 +1,12 @@
-"""GitHub API transport, time formatting, permission, and PR/branch read helpers."""
-
 from __future__ import annotations
 
 import json
 import os
 import re
 import time
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +24,13 @@ from babysit_gh_transport import (
     gh_capture,
 )
 from babysit_merge_policy_models import PipelineConfig
-from babysit_util import is_json_array, is_json_object, json_object, run_command
+from babysit_util import (
+    dig,
+    is_json_array,
+    is_json_object,
+    json_object,
+    run_command,
+)
 
 
 def _split_repo(repo: str) -> tuple[str, str]:
@@ -36,22 +41,12 @@ def _split_repo(repo: str) -> tuple[str, str]:
 
 
 def _get(endpoint: str, env: Mapping[str, str] | None = None) -> tuple[int | None, Any]:
-    """(status, payload): 200 and the JSON on success; on failure the status gh
-    reported, or None when it named none. `env` overrides gh's environment."""
     return _gh_api(["api", endpoint], env)
 
 
 def _get_pages(
     endpoint: str, env: Mapping[str, str] | None = None
 ) -> tuple[int | None, Any]:
-    """`_get` of the activity `endpoint` page by page, one payload entry per
-    page (merge-holds.mjs `branchActivity`): the API ignores `page`, so each
-    next page is `endpoint` plus the `after` cursor of the answer's Link
-    rel="next", as the link spells it; a short page, or one that is no list,
-    ends the read. A failed read on any page gives its status and None. A full
-    page with no next link, a next link with no new cursor, or a full
-    ACTIVITY_PAGES-th page raises with no further read. The pages share the
-    one timeout a single call gets."""
     deadline = time.monotonic() + gh_timeout_seconds()
     pages: list[Any] = []
     cursors: set[str] = set()
@@ -128,11 +123,22 @@ def _paginated(
         raise _types.PolicyReadError(f"{label}: {exc}") from exc
 
 
+def _pull_files(owner: str, name: str, number: Any) -> list[dict[str, Any]]:
+    return _paginated(
+        f"repos/{owner}/{name}/pulls/{number}/files?per_page=100", f"#{number} files"
+    )
+
+
+def _both_sides(entries: Iterable[Mapping[str, Any]]) -> set[str]:
+    return {
+        path
+        for entry in entries
+        for path in (entry.get("filename"), entry.get("previous_filename"))
+        if isinstance(path, str) and path
+    }
+
+
 def names_nothing(text: Any, field: str) -> bool:
-    """Whether a GraphQL answer says only that `repository.<field>` names
-    nothing: null there, and every error a NOT_FOUND at that path, as GitHub
-    answers `issueOrPullRequest` for a number that is no issue or pull
-    request (a `Refs: #<n>` typo). gh exits nonzero on it."""
     try:
         payload = json.loads(text or "")
     except ValueError:
@@ -159,9 +165,6 @@ def names_nothing(text: Any, field: str) -> bool:
 def _graphql(
     query: str, label: str, missing: str | None = None, **variables: str | int | None
 ) -> dict[str, Any]:
-    """The query's data. A NOT_FOUND for `repository.<missing>` alone
-    (`names_nothing`) reads as `missing` an empty object, so a null there
-    without that error stays apart; any other error raises."""
     args = ["api", "graphql", "-f", f"query={query}"]
     for name, value in variables.items():
         if value is not None:
@@ -190,13 +193,10 @@ def _graphql(
 
 
 def _login_key(login: Any) -> str:
-    """A login compared across REST (`app[bot]`) and GraphQL (`app`) spellings."""
     return str(login or "").strip().casefold().removesuffix("[bot]")
 
 
 def _time(value: Any) -> datetime:
-    """A timestamp with an offset; anything else, a naive one included, raises
-    `PolicyReadError` rather than a comparison `TypeError` later."""
     try:
         parsed = datetime.fromisoformat(str(value))
     except ValueError as exc:
@@ -207,12 +207,10 @@ def _time(value: Any) -> datetime:
 
 
 def _stamp(moment: datetime) -> str:
-    """`moment` to the second in UTC, as a `created=` qualifier names it."""
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _has_next_page(info: dict[str, Any], label: str) -> bool:
-    """`pageInfo.hasNextPage`, which must be a boolean: only False ends a read."""
     more = info.get("hasNextPage")
     if not isinstance(more, bool):
         raise _types.PolicyReadError(f"{label}: a page without a boolean hasNextPage")
@@ -230,10 +228,6 @@ Permission = Callable[[str], str | None]
 
 
 def permission_reader(repo: str) -> Permission:
-    """A cached reader of a login's repository permission (`admin`, `write`, ...).
-    A permission read in the last `run_cache.MAX_AGE` by another gate process
-    of the run is reused; a failed read is never shared. Each answer notes
-    when it was read (`run_cache.note`)."""
     owner, name = _split_repo(repo)
     cache: dict[str, tuple[str | None, datetime]] = {}
 
@@ -271,13 +265,6 @@ def is_human(
     self_logins: Collection[str] = frozenset(),
     permission: Permission | None = None,
 ) -> bool:
-    """An actor whose GraphQL `__typename` is `User`, whose login is not the
-    agent identity (in either spelling), not a self-login, not `github-actions`
-    and not a `[bot]` login, and who has write or admin permission. A null actor,
-    or a permission that cannot be read, is non-human.
-
-    `self_logins` must name only lane or bot self identities, never the
-    operator's personal login: each one listed is treated as non-human."""
     if not is_json_object(actor) or actor.get("__typename") != "User":
         return False
     login = actor.get("login")
@@ -296,6 +283,21 @@ def is_human(
         return False
 
 
+def human_reader(
+    repo: str,
+    agent_identity: str | None,
+    self_logins: Collection[str] = frozenset(),
+    permission: Permission | None = None,
+) -> Callable[[Any], bool]:
+    return partial(
+        is_human,
+        repo=repo,
+        agent_identity=agent_identity,
+        self_logins=self_logins,
+        permission=permission or permission_reader(repo),
+    )
+
+
 DEFAULT_BRANCH_SECTION = "default-branch"
 
 
@@ -306,10 +308,6 @@ DEFAULT_BRANCH_ENV = "BABYSIT_DEFAULT_BRANCH"
 
 
 def _default_branch(repo: str, *, shared: bool = False) -> str:
-    """The default branch's name. `shared` takes one another gate process of
-    the run read within `run_cache.MAX_AGE`; every read is saved for them, a
-    failed one never. `DEFAULT_BRANCH_ENV` answers for the run's own
-    repository without a read and is not saved."""
     cached = (
         run_cache.get(DEFAULT_BRANCH_SECTION, repo, run_cache.MAX_AGE)
         if shared
@@ -340,8 +338,6 @@ def _default_branch(repo: str, *, shared: bool = False) -> str:
 
 
 def _default_branch_head(repo: str, branch: str | None = None) -> tuple[str, str]:
-    """The default branch's name (`branch` when already read) and its head
-    SHA, read by its full ref (`base_tip`)."""
     owner, name = _split_repo(repo)
     branch = branch or _default_branch(repo)
     try:
@@ -363,12 +359,6 @@ def _run_max_in_flight(
     *,
     shared: bool = True,
 ) -> tuple[int, str]:
-    """`merge.max-in-flight` and where it was read. It caps the one merge
-    queue, so every candidate reads it at the head of `branch` (the default
-    branch; `head` when already read), not at its own base. `shared` reads
-    and saves it once per cache window (`run_cache.MAX_AGE`) for the run's
-    gate processes, never saving a failed read; a failed read falls back to
-    `base`'s value."""
     cached = (
         run_cache.get(MAX_IN_FLIGHT_SECTION, repo, run_cache.MAX_AGE)
         if shared
@@ -403,8 +393,6 @@ def _run_max_in_flight(
 
 
 def pull_request(repo: str, number: int) -> dict[str, Any]:
-    """The pull request's REST record, with a base and head SHA that are full
-    commit ids."""
     owner, name = _split_repo(repo)
     status, payload = _get(f"repos/{owner}/{name}/pulls/{number}")
     pr = json_object(payload) if status == 200 else {}
@@ -415,7 +403,6 @@ def pull_request(repo: str, number: int) -> dict[str, Any]:
 
 
 def _pull_request_shaped(pr: dict[str, Any]) -> bool:
-    """Whether `pr` has a base and head SHA that are full commit ids and refs."""
     base, head = json_object(pr.get("base")), json_object(pr.get("head"))
     return bool(
         _types.SHA_RE.fullmatch(str(base.get("sha")))
@@ -428,9 +415,6 @@ def _pull_request_shaped(pr: dict[str, Any]) -> bool:
 def cached_pull_request(
     path: str | None, repo: str, number: int, head: str
 ) -> dict[str, Any] | None:
-    """`pull_request`'s record from the file at `path`, which the caller read
-    in this run, when it is `repo`'s #`number` at `head`; None for anything
-    else (no path, an unreadable or other record), so the caller reads live."""
     if not path:
         return None
     try:
@@ -439,7 +423,7 @@ def cached_pull_request(
         return None
     if not is_json_object(pr) or not _pull_request_shaped(pr):
         return None
-    full = json_object(json_object(pr["base"]).get("repo")).get("full_name")
+    full = dig(pr, "base", "repo", "full_name")
     if (
         type(pr.get("number")) is not int
         or pr["number"] != number
@@ -458,6 +442,7 @@ __all__ = (
     "MAX_IN_FLIGHT_SECTION",
     "SHARED_DEFAULT_BRANCHES",
     "Permission",
+    "_both_sides",
     "_default_branch",
     "_default_branch_head",
     "_get",
@@ -467,6 +452,7 @@ __all__ = (
     "_has_next_page",
     "_login_key",
     "_paginated",
+    "_pull_files",
     "_pull_request_shaped",
     "_rest_actor",
     "_run_max_in_flight",
@@ -479,6 +465,7 @@ __all__ = (
     "gh_capture",
     "gh_http_status",
     "gh_timeout_seconds",
+    "human_reader",
     "is_human",
     "is_owner_repo_pair",
     "names_nothing",

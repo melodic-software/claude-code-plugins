@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A Medium-scale change: seven call sites across two packages need one retry policy, with a settled
-# Brief; no planning.yaml, so native suggestions default on.
+# Brief; the team planning.yaml sets native_suggestions on, since /planning:plan withholds by default.
 set -euo pipefail
 git init -q -b main
 git config user.name eval
@@ -42,3 +42,5 @@ One retry policy with exponential backoff that all seven call sites use.
 ### Out-of-scope
 - Circuit breaking.
 MD
+mkdir -p docs/conventions
+printf 'native_suggestions: on\n' >docs/conventions/planning.yaml

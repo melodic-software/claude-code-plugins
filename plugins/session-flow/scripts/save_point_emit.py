@@ -5,11 +5,13 @@ import json
 import re
 import sys
 import textwrap
+from dataclasses import dataclass
+from pathlib import Path
 
-from handoff_chain import HOP_FILE_SHAPES, journey, read_chain
+from handoff_chain import HOP_FILE_SHAPES, journey, read_chain, trim_blank
 from handoff_fit import REOPEN_PREFIX
-from save_point_chain import _open_handoff, _readable_link
-from save_point_doc import Doc, _die, _posix, _same_file, _trim_blank
+from save_point_chain import _readable_link, load_handoff
+from save_point_doc import Doc, RefusedError, _posix, _same_file
 from save_point_launch import RelayRequest, _emit_launch, _emit_relay
 from save_point_retire import _cap_state, _size_finding
 from save_point_schema import (
@@ -27,29 +29,33 @@ from save_point_schema import (
 from save_point_standing import _directive_paths
 
 
+@dataclass(frozen=True)
+class EmitOptions:
+    mode: str = "rails"
+    notice: bool = False
+    shell: str | None = None
+    relay: RelayRequest | None = None
+
+
 def cmd_read(args: argparse.Namespace) -> int:
-    link, code = _readable_link(args.file)
-    if link is None:
-        return code
+    link = _readable_link(args.file)
     body = link.section(args.section)
     if body is None:
         held = any(title == args.section for title, _ in link.sections)
-        return _die(
+        raise RefusedError(
             1,
             f"'## {args.section}' points at an archive file or heading that is not on disk: {_posix(link.path)}"
             if held
             else f"no '## {args.section}' section: {_posix(link.path)}",
         )
-    sys.stdout.write("\n".join(_trim_blank(body)) + "\n")
+    sys.stdout.write("\n".join(trim_blank(body)) + "\n")
     return 0
 
 
 def cmd_chain(args: argparse.Namespace) -> int:
-    link, code = _readable_link(args.file)
-    if link is None:
-        return code
+    link = _readable_link(args.file)
     chain = read_chain(link.path)
-    walk = journey(link.path)
+    walk = journey(link.path, chain=chain)
     report = {
         "file": _posix(link.path),
         "stop": chain.stop,
@@ -120,7 +126,7 @@ def _rewrite_emit_lines(doc: Doc, body: list[str], notices: list[str]) -> list[s
     real = _posix(path)
     held = doc.frontmatter.get("standing_rules")
     out: list[str] = []
-    for line in _trim_blank(body):
+    for line in trim_blank(body):
         if line.startswith("Read @"):
             standing, stored = _directive_paths(line)
             if standing is not None and held:
@@ -139,23 +145,13 @@ def _rewrite_emit_lines(doc: Doc, body: list[str], notices: list[str]) -> list[s
     return out
 
 
-def _apply_emit_launch(
-    out: list[str], doc: Doc, args: argparse.Namespace, markdown: bool
-) -> str | None:
+def _apply_emit_launch(out: list[str], doc: Doc, options: EmitOptions) -> str | None:
+    markdown = options.mode in ("markdown", "mobile")
     try:
-        if getattr(args, "relay", False):
-            _emit_relay(
-                out,
-                doc,
-                RelayRequest(
-                    shell=getattr(args, "shell", None),
-                    markdown=markdown,
-                    checkout_arg=getattr(args, "checkout", None),
-                    start_command_arg=getattr(args, "start_command", None),
-                ),
-            )
+        if options.relay is not None:
+            _emit_relay(out, doc, options.shell, markdown, options.relay)
         else:
-            _emit_launch(out, doc, getattr(args, "shell", None), markdown)
+            _emit_launch(out, doc, options.shell, markdown)
     except ValueError as exc:
         out[:0] = [
             f"No launch command: {exc}. Start the new session by hand with the copy region below."
@@ -173,35 +169,46 @@ def _format_emit_output(out: list[str], mode: str) -> list[str]:
 
 
 def cmd_emit(args: argparse.Namespace) -> int:
-    doc, code = _open_handoff(args.file)
-    if doc is None:
-        return code
+    relay = RelayRequest(args.checkout, args.start_command) if args.relay else None
+    emit_handoff(args.file, EmitOptions(args.format, True, args.shell, relay))
+    return 0
+
+
+def emit_handoff(file: str | Path, options: EmitOptions) -> None:
+    doc, _ = load_handoff(str(file))
     path = doc.path
     if any(FILL_MARK in line for line in doc.lines):
-        return _die(
+        raise RefusedError(
             1,
             f"unfinished skeleton (a {FILL_MARK} slot remains); never emitted: {_posix(path)}",
         )
     body = doc.section("Resume prompt")
     if body is None:
         if doc.shape in (None, 1):
-            return _die(
+            raise RefusedError(
                 1,
                 f"shape 1 handoff has no '## Resume prompt' section (legacy file, never rewritten): {_posix(path)}",
             )
-        return _die(1, f"'## Resume prompt' section absent: {_posix(path)}")
+        raise RefusedError(1, f"'## Resume prompt' section absent: {_posix(path)}")
     notices: list[str] = []
-    if doc.shape in HOP_FILE_SHAPES and getattr(args, "notice", True):
+    if doc.shape in HOP_FILE_SHAPES and options.notice:
         size_notice = _emit_size_notice(doc)
         if size_notice:
             notices.append(size_notice)
     out = _rewrite_emit_lines(doc, body, notices)
-    mode = getattr(args, "format", "rails")
-    launch_error = _apply_emit_launch(out, doc, args, mode in ("markdown", "mobile"))
+    launch_error = _apply_emit_launch(out, doc, options)
     for notice in notices:
         print(notice, file=sys.stderr)
-    sys.stdout.write("\n".join(_format_emit_output(out, mode)) + "\n")
-    return _die(1, launch_error) if launch_error else 0
+    sys.stdout.write("\n".join(_format_emit_output(out, options.mode)) + "\n")
+    if launch_error:
+        raise RefusedError(1, launch_error)
+
+
+def emit_written(path: Path, options: EmitOptions) -> None:
+    try:
+        emit_handoff(path, options)
+    except RefusedError as refused:
+        refused.report()
 
 
 def _markdown_prompt(lines: list[str]) -> list[str]:

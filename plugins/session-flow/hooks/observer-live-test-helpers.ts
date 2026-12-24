@@ -1,6 +1,8 @@
 import type { ModelForkResult, On, ToolCallResult } from 'claude-code'
 import { type Engine, type MockClock, mock, type TestBody, type TestOptions, test as kitTest } from 'claude-code/testing'
 
+import { addItems, peerInitial, peerKey } from './observer-peers.js'
+
 const ON = { options: { observer_enabled: true } }
 export const test = (name: string, ...rest: [TestBody] | [TestOptions, TestBody]) =>
   rest.length === 1 ? kitTest(name, ON, rest[0]) : kitTest(name, { ...rest[0], options: { ...ON.options, ...rest[0].options } }, rest[1])
@@ -8,8 +10,11 @@ export const test = (name: string, ...rest: [TestBody] | [TestOptions, TestBody]
 export const SID = 'sess-1'
 export const DATA = '/data'
 export const PROJECT = '/proj'
+export const PEER = 'sess-2'
+export const SHARED = `${PROJECT}/src/x.ts`
 const TEAM_SCRIPT = '/plugin/lib/observer-team.mjs'
-export const LIVE = `${DATA}/session-flow-observer/live-${SID}.jsonl`
+const liveFile = (sid: string) => `${DATA}/session-flow-observer/live-${sid}.jsonl`
+export const LIVE = liveFile(SID)
 const LEDGERS = `${PROJECT}/.work/running-retros`
 const fileKey = (path: string) => path.replace(/^[A-Za-z]:/, '').replaceAll('\\', '/')
 export const FINDING = 'finding: Merged without reading the pr-verify verdict.\ncategory: verification\nrule: R6 merge only after the verdict (handoff Current rules)\nevidence: gh pr merge ran before monitor-poll --verdict'
@@ -21,7 +26,7 @@ export const BAND = {
   viewport: { columns: 120, rows: 40 },
   props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 120, scroll: { offset: 0, bodyRows: 9 }, view: {} },
 } as const
-export const TYPED = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
+const TYPED = { origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 120 } } as const
 
 export type World = {
   sid: string
@@ -152,13 +157,18 @@ export const step = async ($: Engine, turnId: string, index: number, agentId?: s
 export const steps = async ($: Engine, turnId: string, upTo: number) => {
   for (let i = 0; i <= upTo; i++) await step($, turnId, i)
 }
+export const startAndStep = async ($: Engine, upTo: number) => {
+  await start($)
+  await turn($, 't1')
+  await steps($, 't1', upTo)
+}
 export const complete = async ($: Engine, turnId: string, extra: object = {}) => {
   await $.turn.complete({ turnId, answer: 'done', durationMs: 1, isAborted: false, reason: 'answer', ...extra })
   await settle()
 }
 export const bash = ($: Engine) => $.tool.call({ tool: 'Bash', command: 'true' })
 export const person = ($: Engine) => $.prompt.submit({ text: 'next', wait: false, origin: { kind: 'composer' } })
-export const live = (w: World, sid = SID) => (w.files[`${DATA}/session-flow-observer/live-${sid}.jsonl`] ?? '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
+export const live = (w: World, sid = SID) => (w.files[liveFile(sid)] ?? '').trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
 export const ledgerFiles = (w: World) =>
   Object.keys(w.files).filter(f => f.startsWith(`${LEDGERS}/`) || f.startsWith(`${DATA}/artifacts/running-retros/`))
 export const ledgerOf = (w: World) => {
@@ -166,6 +176,21 @@ export const ledgerOf = (w: World) => {
   if (ledger === undefined) throw new Error('no running-retro ledger was written')
   return ledger
 }
+export const pressBand = async ($: Engine, key: string) => {
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  await ui.press({ key })
+  await ui.unmount()
+}
+export const observerCommand = ($: Engine, args: string) => $.command.run({ command: 'observer', args, ...TYPED })
+export const endSession = ($: Engine, reason: 'clear' | 'resume' | 'prompt_input_exit') => $.session.end({ reason, sessionId: SID, resume: { id: SID } })
+export const peerRecord = (w: World, path = SHARED) => {
+  w.store[peerKey(PEER)] = addItems(peerInitial(PEER, PROJECT, '/wt-2', w.clock.now()), [{ kind: 'file', value: path }], w.clock.now())
+}
 type Found = { text: string; props: Record<string, unknown> }
 export const leaf = async (ui: { findAll: (q: { type: string; text: string }) => Promise<Found[]> }, text: string) => (await ui.findAll({ type: 'Text', text })).find(t => t.text === text)
 export const answer = (text: string) =>async (): Promise<ModelForkResult> => ({ isAnswered: true, text, usage: USAGE })
+export const heldReply = (w: World) => {
+  let release = (_: ModelForkResult) => {}
+  w.replies.push(() => new Promise(r => (release = r)))
+  return (text: string) => release({ isAnswered: true, text, usage: USAGE })
+}

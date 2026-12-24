@@ -43,8 +43,6 @@ class Worktree:
 
 @dataclass
 class UnrecognizedWorktree:
-    """A directory under the root whose PR identity cannot be derived."""
-
     path: Path
     reason: str
 
@@ -66,12 +64,6 @@ def run(
 
 
 def resolve_root(value: str | None) -> Path:
-    """Resolve the required --root worktree root; flag-only by design.
-
-    There is deliberately no default and no environment fallback. Empty and
-    filesystem-root paths are hard errors -- both indicate a broken caller, and
-    a root path would let worktree removal escape into arbitrary directories.
-    """
     if value is None or not str(value).strip():
         raise ValueError("--root is required and must not be empty")
     path = Path(str(value)).expanduser()
@@ -82,15 +74,6 @@ def resolve_root(value: str | None) -> Path:
 
 
 def repo_path(worktree_path: Path) -> Path:
-    """Resolve the main checkout a linked worktree belongs to, from git alone.
-
-    A linked worktree records its repository through its gitdir/commondir
-    pointer, so `git rev-parse --git-common-dir` yields the shared git directory
-    with no external repo-layout tool. For a standard clone that directory is the
-    main working tree's `.git`, so its parent is the checkout git worktree
-    commands run from; a bare-clone hub has no working tree, so the git directory
-    itself is where those commands run.
-    """
     proc = run(["git", "-C", str(worktree_path), "rev-parse", "--git-common-dir"])
     common = Path(proc.stdout.strip())
     if not common.is_absolute():
@@ -100,15 +83,6 @@ def repo_path(worktree_path: Path) -> Path:
 
 
 def iter_worktrees(root: Path) -> list[Worktree | UnrecognizedWorktree]:
-    """Every directory under the root, identified or explicitly unidentified.
-
-    A directory whose name does not carry a PR identity is reported rather than
-    dropped: a caller that reads this report to answer "is anything left to
-    clean up?" would otherwise get a false all-clear for a worktree it can
-    neither see nor act on (#555). Unrecognized entries are never removed --
-    identity is a precondition for the PR-state and lease checks that authorize
-    removal.
-    """
     if not root.exists():
         return []
     found: list[Worktree | UnrecognizedWorktree] = []
@@ -140,16 +114,6 @@ def is_dirty(status: list[str]) -> bool:
 
 
 def worktree_toplevel(path: Path) -> Path | None:
-    """The working-tree root git resolves when started in `path`, or `None`
-    when no repository is reachable from there at all.
-
-    `git -C <path>` runs *as if git were started in* that directory
-    (<https://git-scm.com/docs/git#Documentation/git.txt--Cltpathgt>), so
-    ordinary upward discovery still succeeds against an *ancestor* checkout
-    when the babysit worktree root itself sits inside one. Callers compare
-    this against the candidate path to tell "this worktree" from "some
-    ancestor of it".
-    """
     try:
         proc = run(
             ["git", "-C", str(path), "rev-parse", "--show-toplevel"],
@@ -164,50 +128,16 @@ def worktree_toplevel(path: Path) -> Path | None:
 
 
 def is_orphaned_entry(path: Path) -> bool:
-    """Whether `path` no longer is its own git worktree (#816).
-
-    Two ways an entry orphans, and a status probe alone only catches the
-    first: git reports `fatal: not a git repository`, or git silently answers
-    for an ancestor checkout (see `worktree_toplevel`) whose status says
-    nothing about this directory -- under which a closed PR's entry would
-    reach `git worktree remove` and error, and an open PR's would be retained
-    as `keep_open`, in both cases leaving the residual directory forever.
-    """
     toplevel = worktree_toplevel(path)
-    if toplevel is None:
-        return True
-    return Path(toplevel) != path.resolve()
+    return toplevel is None or toplevel != path.resolve()
 
 
 def is_missing_repo_error(exc: Exception) -> bool:
-    """Whether a git failure means "this path is no longer a git repository".
-
-    Distinguishes an orphaned worktree entry from every other git failure
-    (permission errors, network issues for `gh`, etc.), which must still
-    surface as a real error rather than being silently swallowed.
-
-    Only sound for a failure produced under `C_LOCALE_ENV`. Git translates its
-    diagnostics, so on a localized machine the untranslated markers would never
-    match and every orphan would surface as an unrelated error instead of
-    reaching the self-healing path -- the caller pins the locale rather than
-    hoping the operator's is English.
-    """
     text = str(exc).lower()
     return any(marker in text for marker in NOT_A_WORKTREE_MARKERS)
 
 
 def attempt_directory_removal(path: Path) -> bool:
-    """Best-effort delete `path`; returns True once nothing remains there.
-
-    Only called right after a successful `git worktree remove` (see
-    `remove_worktree`), which has already established the directory's
-    contents were safe to discard -- so an unconditional `rmtree` is safe
-    here. One attempt is enough to clear a removal blocked only by a
-    transient handle (e.g. an antivirus scan or a just-closed process); a
-    lock that outlives the attempt is left for the caller to report rather
-    than retried indefinitely. Never raises -- a still-locked directory is a
-    normal, reportable outcome, not a crash.
-    """
     if not path.exists():
         return True
     with contextlib.suppress(OSError):
@@ -216,23 +146,6 @@ def attempt_directory_removal(path: Path) -> bool:
 
 
 def remove_empty_orphan_directory(path: Path, root: Path) -> bool:
-    """Remove `path` only if it is empty and safely contained under `root`.
-
-    Used for orphan self-healing (`drop_orphaned_worktree`), where git never
-    confirmed this path was safe to discard -- unlike `attempt_directory_removal`
-    (used only after a successful `git worktree remove`), this must never
-    touch directory contents: an orphan's `.git` pointer could have been
-    corrupted or deleted while real, uncommitted work still sits there. A
-    non-empty orphan is left in place and reported, not force-deleted.
-
-    A lone dangling `.git` **gitfile** does not count as contents. It is git's
-    own bookkeeping -- the very pointer the entry orphaned around, and the one
-    `registered_repo_from_gitdir_pointer` has already read by this point -- so
-    counting it as user work would make every *recoverable* orphan look
-    non-empty and strand the self-heal precisely where ownership is knowable.
-    A `.git` **directory** is never touched: that is a standalone repository,
-    not a linked worktree's pointer.
-    """
     if not path.exists():
         return True
     resolved = path.resolve()
@@ -265,14 +178,6 @@ def remove_empty_orphan_directory(path: Path, root: Path) -> bool:
 
 
 def registered_repo_from_gitdir_pointer(path: Path) -> Path | None:
-    """The repository a linked worktree's own `.git` pointer names, if readable.
-
-    A linked worktree's `.git` is a file holding
-    `gitdir: <repo>/.git/worktrees/<name>`. That record path is the only thing
-    at an orphaned entry that still names its owning repository, so it is what
-    a stale-record cleanup has to read. Returns None when the pointer is gone
-    or unreadable -- the case nothing local can resolve.
-    """
     pointer = path / ".git"
     try:
         if not pointer.is_file():
@@ -294,44 +199,6 @@ def registered_repo_from_gitdir_pointer(path: Path) -> Path | None:
 
 
 def prune_repo_worktree_records(repo: Path, worktree_path: Path) -> str:
-    """Clear `worktree_path`'s stale record in `repo`; `pruned`/`failed`/`skipped`.
-
-    Removing an orphan's directory is only half the cleanup. When the entry
-    orphaned because its `.git` pointer was corrupted, the repository still
-    holds the registration, and `git worktree add` at the same deterministic
-    path then fails with "missing but already registered worktree" -- so a bare
-    directory removal is not the self-heal it looks like. The record is dropped
-    after the directory is gone, which is why the caller removes first and
-    clears the registration second.
-
-    **Targeted, not repo-wide.** `git worktree remove <path>` names the one
-    record to drop; `git worktree prune` takes no path and drops *every*
-    prunable record in the repository. Under a scoped `--pr` cleanup that
-    difference is real damage: an unrelated worktree whose directory is only
-    temporarily unavailable (an unmounted share, a removable drive, a checkout
-    mid-restore) would lose its administrative record even though it was never
-    in scope. Reproduced on git 2.55.0.windows.3 -- register two worktrees,
-    delete both directories, prune on behalf of one, and both records vanish;
-    `git worktree remove` on the same fixture drops only the named entry, from a
-    standard clone and from a bare hub alike. The deliberate consequence is that
-    unrelated stale records are no longer swept up as a side effect: clearing
-    them is `git worktree prune`'s job, run by the operator or by `git gc`, not
-    something a single-PR cleanup should decide.
-
-    Only ever reached with the directory already gone (`orphan_registration_state`
-    gates on `directory_removed`), and that precondition is enforced here rather
-    than assumed: unlike `prune`, `remove` deletes a worktree's *contents*, so a
-    surviving directory returns `skipped` instead of handing git something to
-    delete. `--force` is never passed either, so a locked or dirty worktree is
-    refused rather than discarded.
-
-    The verdict comes from re-reading `worktree list`, never from the removal's
-    exit status -- the status is wrong in both directions. A **locked** record
-    (`git worktree lock`) is deliberately kept: `prune` kept it while exiting 0,
-    and `remove` refuses it with a nonzero exit. A record that is *already* gone
-    also makes `remove` exit nonzero ("is not a working tree") even though that
-    is precisely the desired end state. Both read correctly only from the list.
-    """
     if worktree_path.exists():
         return "skipped"
     try:
@@ -387,16 +254,6 @@ def pr_state(worktree: Worktree) -> dict[str, str]:
 
 
 def remove_worktree(worktree: Worktree, root: Path) -> dict[str, object]:
-    """Remove a worktree via `git worktree remove`, then verify the directory
-    actually left disk.
-
-    `git worktree remove` can report success (its administrative record is
-    dropped from the main repo's `.git/worktrees/`) while a Windows file lock
-    blocks the underlying directory deletion, leaving an empty directory
-    behind (#816). One cleanup retry is attempted here; a directory that
-    still survives is reported via `residual_directory` rather than left as
-    a silent orphan for a future run to stumble over.
-    """
     main_repo = repo_path(worktree.path)
     if not main_repo.exists():
         raise RuntimeError(f"main repo missing for {worktree.key}: {main_repo}")
@@ -413,23 +270,6 @@ def remove_worktree(worktree: Worktree, root: Path) -> dict[str, object]:
 def drop_orphaned_worktree(
     worktree: Worktree, lease_path: Path, root: Path, *, preserve_lease: bool
 ) -> dict[str, object]:
-    """Self-heal a worktree entry whose directory survives on disk but is no
-    longer a valid git worktree (typically the residual empty directory
-    `remove_worktree` reports, from a prior lock-blocked removal, #816).
-
-    Drops a leftover worker-lease record for this key -- the same condition
-    `manage_babysit_lease.py reap` reaps independently for lease records with
-    no matching directory at all -- and removes the residual directory only
-    when it is empty (see `remove_empty_orphan_directory`), so the next prune
-    run does not keep re-erroring on the same orphan instead of self-healing.
-
-    `preserve_lease` keeps the record when the caller's own unexpired lease
-    authorized this cleanup (`--lease-token` matched a live hold). The
-    documented cleanup order prunes while the worker lease is still held and
-    releases it afterwards (`reference/orchestration.md` "Cleanup"), so
-    unlinking it here would make that release fail on a lease that no longer
-    exists and drop ownership early.
-    """
     info: dict[str, object] = {"lease_dropped": False}
     if not preserve_lease and lease_path.exists():
         lease_path.unlink(missing_ok=True)
@@ -446,25 +286,6 @@ def drop_orphaned_worktree(
 def orphan_registration_state(
     registered_repo: Path | None, worktree_path: Path, *, directory_removed: bool
 ) -> str:
-    """How the owning repository's worktree record ended up, for the report.
-
-    Three outcomes, because "the directory is gone" and "the path is reusable"
-    are different claims and only the second needs a repository:
-
-    - `skipped` -- the directory survives, so the record is left alone; the
-      registration is only cleared for a directory already gone from disk.
-    - `pruned` / `failed` -- the entry's own `gitdir:` pointer named its
-      repository and clearing the record there succeeded or did not.
-    - `unresolved` -- the pointer is gone, so whether a stale record survives
-      is not knowable from here, and it is reported rather than assumed.
-
-    Recovering ownership is the *only* thing that clears the uncertainty. In
-    particular an ancestor checkout answering for the path proves nothing: a
-    real linked worktree nested under another checkout resolves to that
-    ancestor once its pointer is lost, while its owning repository still holds
-    a prunable record. "Never registered" and "registered, pointer gone" are
-    indistinguishable from the path alone, so both stay `unresolved`.
-    """
     if not directory_removed:
         return "skipped"
     if registered_repo is None:
@@ -614,14 +435,14 @@ def main() -> int:
     try:
         root = resolve_root(args.root)
         state_dir = resolve_state_dir(args.state_dir)
+        target_key = ""
+        if args.pr:
+            repo, number = parse_repo_number(args.pr)
+            target_key = f"{repo}#{number}"
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
-    target_key = ""
-    if args.pr:
-        repo, number = parse_repo_number(args.pr)
-        target_key = f"{repo}#{number}"
     rows: list[dict[str, object]] = []
     exit_code = 0
     for entry in iter_worktrees(root):

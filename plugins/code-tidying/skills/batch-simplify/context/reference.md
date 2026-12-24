@@ -62,6 +62,10 @@ Final cross-ecosystem verification: PASS/FAIL
 - ...
 ```
 
+In the time-window and branch modes, the `Verification` cell gives the result of the group's own checks
+(build, tests, lint) at every verification level. `verification: skipped (<level>)` stands in that cell
+only in repo mode.
+
 No work items are filed by default; the remaining-deferrals section is where they land. Offer to file them only if the user asks.
 
 If zero items were deferred across all groups and no residue was reported, state explicitly: *"No items deferred. All identified simplifications were applied or determined to be no-ops."*

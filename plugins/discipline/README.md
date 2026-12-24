@@ -29,7 +29,6 @@ first-class use, and the audit may honestly return clean.
   - [use-your-skills](#use-your-skills)
   - [reuse-or-replace](#reuse-or-replace)
   - [scrutinize-dont-coast](#scrutinize-dont-coast)
-  - [sweep-all (composed runbook)](#sweep-all-composed-runbook)
   - [wait-what (one-shot communication repair)](#wait-what-one-shot-communication-repair)
   - [hold-my-hand (standing session posture)](#hold-my-hand-standing-session-posture)
   - [be-ambitious (one-shot request raise)](#be-ambitious-one-shot-request-raise)
@@ -61,14 +60,13 @@ report) lives once at plugin scope in
 [`context/re-anchor-audit-correct.md`](context/re-anchor-audit-correct.md);
 each skill carries only its own delta.
 
-Beyond the correctors, the plugin ships four **declared further species**: skills that are *not* correctors and re-anchor no discipline of their own:
+Beyond the correctors, the plugin ships three **declared further species**: skills that are *not* correctors and re-anchor no discipline of their own:
 
 | Skill | Species | What it does |
 |---|---|---|
-| `/discipline:sweep-all` | Composed runbook | Runs the whole bundle as one pass. Fans out an audit-only subagent per in-scope corrector except `tighten-your-output`, applies the corrections on the main thread in a fixed order, then runs `tighten-your-output` there last; at session start it reports a cheap posture digest instead |
-| `/discipline:wait-what` | One-shot communication repair | User-invoked only. Type it when the last message did not land; the model re-pitches it with the missing context, in ASD-STE100 Simplified Technical English, using the project's ubiquitous language. Never model-invoked, never in the batch |
-| `/discipline:hold-my-hand` | Standing session posture | Partitions the remaining work into phases and presents only the current one, never the phases after it beyond a one-line count. Each phase names where to be, its numbered steps and exact commands, the expected output, the common failure, who performs each step, and the exact reply that advances. Never in the batch |
-| `/discipline:be-ambitious` | One-shot request raise | User-invoked only. Shows one request beside a raised version (the goal behind it, expert methods and an outside check, more than one field), fenced to the scope you accept, and executes nothing until you answer. Typed after work, it deepens and redoes that work, pausing on a goal or scope change or a decision only you can make. Never model-invoked, never in the batch |
+| `/discipline:wait-what` | One-shot communication repair | User-invoked only. Type it when the last message did not land; the model re-pitches it with the missing context, in ASD-STE100 Simplified Technical English, using the project's ubiquitous language. Never model-invoked |
+| `/discipline:hold-my-hand` | Standing session posture | Partitions the remaining work into phases and presents only the current one, never the phases after it beyond a one-line count. Each phase names where to be, its numbered steps and exact commands, the expected output, the common failure, who performs each step, and the exact reply that advances |
+| `/discipline:be-ambitious` | One-shot request raise | User-invoked only. Shows one request beside a raised version (the goal behind it, expert methods and an outside check, more than one field), fenced to the scope you accept, and executes nothing until you answer. Typed after work, it deepens and redoes that work, pausing on a goal or scope change or a decision only you can make. Never model-invoked |
 
 ## What each skill does
 
@@ -80,29 +78,24 @@ authoritative source, frame the problem before the solution, never act on
 ambiguity, and treat training-data recall as unverified. Audits recent
 turns for unbacked claims and skipped verification, then corrects forward.
 Pending recommendations are audited too: each is grounded per the
-[recommendation-basis convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/recommendation-basis/README.md)
+[recommendation-basis convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/recommendation-basis.md)
 and reported old → new → why, or unchanged with why; a consequential one that
 cannot be settled is withheld as an open question.
 
 Its **fan-out tier** takes over when the accumulated claims justify the
-subagent cost ("fact-check everything", "verify every claim", or a `tiered` /
-`full` argument). It enumerates a **typed full inventory** of the session's
+subagent cost ("fact-check everything", "verify every claim", or a `tiered`
+argument). It enumerates a **typed full inventory** of the session's
 claims: assumptions, asserted facts, concrete specifics, load-bearing
 premises, and pending recommendations, as a checklist so coverage is
-provable, and has fresh-context subagents verify each against a primary
-source, throttled in bounded waves so a claim-heavy session does not trip a
-burst overload. It reports one ledger row per inventory item (no silent
+provable, resolves the trivial ones inline, and has fresh-context subagents
+verify each load-bearing one against a primary source, throttled in bounded
+waves so a claim-heavy session does not trip a burst overload. It reports one ledger row per inventory item (no silent
 drops), each carrying verdict, source, source tier, consensus count, and
-recency. Depth is **configurable**: `tiered` by default (fan subagents out
-only over load-bearing items, resolve the rest inline) or `full`
-(subagent-verify every item), set via the `research_deep_verification`
-`userConfig` option and overridable by the invocation argument. Inside a
-`sweep-all` batch the skill never takes this tier.
+recency. Inside a fork the skill never takes this tier.
 
 ```shell
 /discipline:do-your-research        # re-anchor + audit + correct
 /discipline:do-your-research tiered # fan-out tier: typed inventory, subagents over load-bearing items
-/discipline:do-your-research full   # fan-out tier: subagent-verify every item
 ```
 
 ### follow-our-standards
@@ -127,7 +120,7 @@ against that text and corrects drift. It stores no procedures and no fallback ba
 instruction files are the only source, so no copy in this public repository can drift from them.
 It names a missing file and continues, stops when it finds none, and reports drift that needs a
 pull request, issue or comment as open without acting on it. Each invocation adds the full text of
-those files to the session, so it is invoked on demand and never runs in `sweep-all`.
+those files to the session, so it is invoked on demand.
 
 ```shell
 /discipline:follow-operating-procedures    # reread + audit + correct
@@ -170,8 +163,8 @@ constraints that are never traded for line count: clarity, tests, error handling
 observability. Prose terseness usually has no
 dedicated standards doc, so the skill flags that gap rather than inventing a
 rubric. Audits the work for avoidable verbosity and tightens only where the
-reduction is free; routes batch work to a compress capability (prose) and a
-simplify capability (code).
+reduction is free. It cuts batch prose file by file and compares each result with
+its original, and routes batch code work to a simplify capability.
 
 ```shell
 /discipline:tighten-your-output     # re-anchor + audit + correct
@@ -200,7 +193,7 @@ route gap and undocumented findings to a work-items capability when one is
 installed (degrading to a prose offer); deliberate, still-valid divergences
 stay report-only. It checkpoints the partial ledger to a durable topic-memory
 slice mid-run when one exists, for crash safety, the only persistence it
-performs. Inside a `sweep-all` batch the skill never takes this tier.
+performs. Inside a fork the skill never takes this tier.
 
 ```shell
 /discipline:recheck-against-upstream                  # re-anchor + audit + correct
@@ -339,28 +332,6 @@ single-axis flaws to the sibling that owns them.
 /discipline:scrutinize-dont-coast   # re-anchor + audit + correct
 ```
 
-### sweep-all (composed runbook)
-
-A **declared further species**, a router that composes the correctors,
-carrying no discipline of its own. Two modes: at conversation start it derives
-a cheap posture digest from the skill listing and each corrector's tier
-metadata (no bodies load, no audit); mid-session it runs the full pass, arming the plugin's `PreToolUse` write guard (`hooks/sweep-all-write-guard.mjs`, enabled by `sweep_all_write_guard_enabled`, default `true`) before fanning out a conversation-inheriting fork subagent per in-scope corrector for
-an audit-only walk, verifying the working tree digest and disarming the guard after collection, then applying the corrections once on the main thread in a
-fixed order (`use-your-skills` first, `tighten-your-output` last, audited on
-the main thread with no fork). The full
-pass preflights that its subagents really do inherit the conversation and
-degrades to the posture digest when they do not. Auditing blind would write
-fabricated corrections to the working tree. Membership
-is resolved by reading each corrector's colocated `metadata.discipline-batch`
-tier (`core` / `situational` / `never`) and `discipline-batch-rank`. The
-runbook names no members. Layered with an optional `batch_exclude` /
-`batch_promote` / `batch_demote` user override. It files no outward artifact and
-preserves every member's human gate.
-
-```shell
-/discipline:sweep-all   # batch re-anchor, or a session-start posture digest
-```
-
 ### wait-what (one-shot communication repair)
 
 A **declared further species**, not a corrector, and user-invoked only
@@ -373,8 +344,8 @@ context you were missing, talks in ASD-STE100 Simplified Technical English
 (short sentences, one meaning per word, technical terms exact), and uses the
 project's ubiquitous language, read through
 `/domain-driven-design:ubiquitous-language lookup` when installed, degrading
-silently when no glossary exists. Re-pitch means re-ground, not compress. It stays out of the batch
-sweep, and a shorter-but-blunter reply is the failure it exists to avoid.
+silently when no glossary exists. Re-pitch means re-ground, not compress. A
+shorter-but-blunter reply is the failure it exists to avoid.
 
 ```shell
 /discipline:wait-what   # that didn't land; re-pitch it
@@ -399,9 +370,6 @@ theirs. On the advancing reply the assistant checks what is mechanically
 checkable, and a failed check produces a repair sub-phase rather than the next
 phase.
 
-It carries no `discipline-batch` tier: a sweep must never impose a delivery
-posture the user did not ask for.
-
 ```shell
 /discipline:hold-my-hand   # phase it, one phase at a time
 ```
@@ -425,8 +393,7 @@ brief, and redoes the work from rawer material, reporting what an outside
 check showed. It pauses only when the goal or scope changes, when the work
 needs a decision, money or access that only you can give, or before
 anything destructive or hard to undo. A leading
-`depth` argument applies Depth and the outside check only. It carries no
-`discipline-batch` tier.
+`depth` argument applies Depth and the outside check only.
 
 Its eval cases in `evals/` list Write, Edit and Bash so the no-plugin arm can act
 on the request. Run them with `--allow-tools Write,Edit,Bash`; without the
@@ -469,39 +436,23 @@ checkpoint to a durable topic-memory slice, when one exists, and the repository 
 instruction layer. `follow-our-standards` may fetch a remote standards source when the consumer
 declares one and no local checkout exists.
 
-The correctors themselves are zero-config. Three skills expose optional
-`userConfig` scalars. The `sweep-all` runbook adds three that
-override batch membership without editing any corrector, each a comma-separated
-list of corrector names, empty by default (tiers run exactly as declared). And
-`do-your-research` adds one that sets its fan-out tier's verification depth, and
-`script-the-deterministic-work` adds `lever_scope`, which a repository can also
-set for everyone:
+Two settings change what the correctors do:
 
-| Option | Effect |
-|---|---|
-| `batch_exclude` | Drop these correctors from the batch |
-| `batch_promote` | Run these situational correctors every session instead of gating them on relevance (situational-only; never/core/unknown warn and are not promoted) |
-| `batch_demote` | Run these core correctors only when relevant instead of every session |
-| `research_deep_verification` | `do-your-research` fan-out verification depth. `tiered` is the default and fans subagents out only over load-bearing items; `full` subagent-verifies every item. An invocation argument overrides it |
-| `lever_scope` | When `script-the-deterministic-work lever-check` answers build-a-lever: `deterministic` (default) for a mechanical change only, `non-trivial` for judgment-bearing changes too, with an established codemod tool |
-| `sweep_all_write_guard_enabled` | Whether the `PreToolUse` write guard (`hooks/sweep-all-write-guard.mjs`) structurally denies file writes and mutating shell commands inside armed `sweep-all` audit subagents (`true` by default) |
+- `lever_scope`, the `userConfig` scalar
+  [`script-the-deterministic-work`](#script-the-deterministic-work) reads.
+- `verification` and `verification_skills.<skill>` (default `light`), repository keys with no user
+  option, which set how much fresh-context verification the correctors run.
 
-Set them through Claude Code's native plugin-config flow
-(`/plugin configure discipline@<marketplace>`); they are personal scalars.
-`lever_scope` alone also has a repository layer: the `lever_scope` key in
+Set `lever_scope` through Claude Code's native plugin-config flow
+(`/plugin configure discipline@<marketplace>`); it is a personal scalar.
+It also has a repository layer: the `lever_scope` key in
 `discipline.yaml` in the repository's convention home, `docs/conventions` by default (schema: `schemas/discipline.schema.json`), which
 wins over the option. Keys, layers and the root rule:
 [`reference/config.md`](reference/config.md). `/discipline:setup check` reports the
 effective configuration read-only; `/discipline:setup apply lever_scope=<value>` writes
-the repository file and nothing else, so personal options stay with the native flow.
-Batch membership and order otherwise live in each corrector's own colocated
-tier metadata (`metadata.discipline-batch` + `discipline-batch-rank`), so changing
-a shipped tier is a PR to that corrector.
+the repository file and nothing else, so the personal option stays with the native flow.
 
 ### Option details
-
-**`research_deep_verification`.** An empty value, an unexpanded `${user_config.…}` token, or an
-unrecognized string all fall back to `tiered`.
 
 **`lever_scope`.** An empty value or an unexpanded `${user_config.…}` token is unset. A value
 outside the two, in either layer, is named with its file or option and that layer is dropped: an
@@ -516,12 +467,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `batch_exclude` | string | *(none)* | Comma-separated corrector skill names to drop from the posture batch (for example: point-dont-copy). Overrides the corrector's own declared tier. Empty runs the tiers exactly as the correctors declare them. |
-| `batch_promote` | string | *(none)* | Comma-separated situational corrector skill names to always run in the batch instead of gating them on relevance to the conversation. Situational-only: a never-tier, core, or unknown name draws a visible warning and is not promoted. |
-| `batch_demote` | string | *(none)* | Comma-separated core corrector skill names to run only when relevant to the conversation instead of every session. |
-| `research_deep_verification` | string | `"tiered"` | Default verification depth for do-your-research's fan-out tier. tiered (default) resolves trivial and non-load-bearing items inline and fans fresh-context subagents out only over the load-bearing ones; full subagent-verifies every inventory item. An invocation argument overrides this. |
 | `lever_scope` | string | `"deterministic"` | When a change repeated across many sites gets a script or tool. deterministic (default): only for a mechanical transformation. non-trivial: for any non-trivial repeated change, using an established codemod tool. A repository's `<home>/discipline.yaml` lever_scope key overrides it. |
-| `sweep_all_write_guard_enabled` | boolean | `true` | Whether the PreToolUse write guard blocks file-writing tools and mutating shell commands inside armed /discipline:sweep-all audit subagents (default: true). Disabling falls back to after-the-fact working-tree verification only. |
 
 ### How to set these
 

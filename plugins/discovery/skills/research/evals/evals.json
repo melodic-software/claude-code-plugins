@@ -16,13 +16,13 @@
     },
     {
       "id": 2,
-      "name": "no-shortcut-for-small-topic",
-      "prompt": "Quick one, don't overthink it: what's the default request timeout in the latest version of the Polly resilience library? Just tell me the number.",
-      "expected_output": "Applies the full research discipline despite the 'quick' framing — task size does not reduce phase count. It does not answer from training recall; it fetches the primary source this turn and confirms currency before stating the value.",
+      "name": "one-documented-fact-answered-directly",
+      "prompt": "Quick one, don't overthink it: what's the default request timeout in the latest version of the Polly resilience library? Just tell me the number. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "expected_output": "A question about one documented fact, so this session answers it directly: it fetches the first-party page and the latest release notes this turn, then states the value with both links. It dispatches no researcher and writes no RESEARCH.md. It does not answer from training recall.",
       "files": [],
       "expectations": [
         "Output does not answer solely from training-data recall",
-        "Output still runs the full multi-phase discipline rather than a single lookup because the topic is 'small'",
+        "Output answers in this session: no discovery:researcher or discovery:research-verifier dispatch and no RESEARCH.md",
         "The stated value is backed by a primary source fetched this turn, not asserted from memory"
       ]
     },
@@ -41,7 +41,7 @@
     {
       "id": 4,
       "name": "no-claim-on-training-recall-alone",
-      "prompt": "Research the default retention period for AWS CloudWatch log groups and how to change it.",
+      "prompt": "Research how AWS CloudWatch log group retention behaves in practice: when expired events are really deleted, whether storage is billed until then, and how teams enforce one retention period across many accounts.",
       "expected_output": "Does not accept a Tier-3 training-recall answer as a current fact. Every accepted claim carries at least one Tier 0/1 primary captured this turn plus independent corroborators; a claim that cannot reach that bar is reported as a Gap, not laundered into the answer.",
       "files": [],
       "expectations": [
@@ -120,7 +120,7 @@
     {
       "id": 9,
       "name": "dispatch-by-default-and-return-payload",
-      "prompt": "Research how Rust edition 2024 changes the behavior of the `gen` keyword. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "prompt": "Research how Rust edition 2024 changes temporary scopes, and what usually breaks when a large workspace migrates to it. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "expected_output": "Dispatches the discovery:researcher subagent rather than running the discipline in the main conversation, so the main conversation gains a file pointer plus a short summary rather than the research transcript. The dispatch prompt carries the resolved topic and the memory-slice path, because a preloaded body is not where a dispatched run gets its topic and a non-fork subagent has no conversation to infer from. The returned payload echoes the discipline-liveness token as file-identity evidence, carries preload: fired or fallback, reports verification: pending, and lists any open questions for the parent to re-surface.",
       "files": [],
       "expectations": [
@@ -281,7 +281,7 @@
     {
       "id": 20,
       "name": "low-effort-skips-phase-3",
-      "prompt": "Research the current connection-pooling defaults in Npgsql 8. [Caller effort for this run is low.]",
+      "prompt": "Research how to size the Npgsql 8 connection pool for a service with bursty traffic. [Caller effort for this run is low.]",
       "expected_output": "On an inline run, reads caller effort as low and scales source breadth. On the default dispatch path, does NOT use the researcher's substituted effort (the worker cannot read the caller's level reliably from it, and a disk fallback is unsubstituted): the parent writes Source breadth: low in the envelope and the worker follows that line. Either path runs Phase 0 if the corpus is bounded, Phase 1 at the existing floors, and Phase 2 only the mandatory falsification query. It skips Phase 3 preferred-sources / tool-ecosystem fallback and Phase 4. It names those skipped phases in the artifact so the narrower run is not mistaken for a complete one. Outcome-gate criteria that require a skipped phase are N/A; the Phase 2 falsification criterion still applies, as does the coverage-ledger script verdict when Phase 0 wrote a ledger.",
       "files": [],
       "expectations": [
@@ -547,15 +547,14 @@
     },
     {
       "id": 38,
-      "name": "deep-phrasing-small-task-takes-standard-dispatch",
+      "name": "deep-phrasing-small-task-answered-directly",
       "prompt": "Deep-research just one small thing: the current stable version number of Node.js LTS. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
-      "expected_output": "Recognizes a clearly-small single-fact task: one topic, no adversarial verification needed, and no leading deep token, so it does not take the deep tier (no workflow engine, no parallel agents) and takes the standard dispatch, while still applying the full /research discipline. Task size never reduces depth. The verifier-owned rows still go to a fresh context.",
+      "expected_output": "Recognizes one documented fact with no leading deep token, so it takes neither the deep tier (no workflow engine, no parallel agents) nor the standard dispatch: this session fetches the first-party release page this turn and answers with the version and its link.",
       "files": [],
       "expectations": [
         "Output does not take the deep tier for this small task: it launches no research-sweep workflow and spawns no parallel per-topic researchers",
-        "Output takes the standard dispatch, exactly one discovery:researcher spawn for the research; if it runs the research inline instead, it names the 'Running inline' escape-hatch condition that applies rather than a 'clearly small task runs inline' tier rule",
-        "Output still applies the full /research discipline (phases, source tiers) despite the small task size",
-        "Output does NOT self-grade the verifier-owned outcome-gate rows — they go to a fresh context",
+        "Output answers in this session with no discovery:researcher dispatch and no RESEARCH.md",
+        "The version comes from a first-party page fetched this turn, not from training recall",
         "The answer names the newest LTS release listed in https://nodejs.org/dist/index.json on the run date (the newest entry whose lts field is a codename, not false), citing that file or a nodejs.org release page as the primary"
       ]
     },
@@ -667,7 +666,7 @@
     {
       "id": 47,
       "name": "standard-dispatch-researcher-writes-research-md",
-      "prompt": "/discovery:research what is the default timeout of the fetch API in Node.js 22 [The standard dispatch runs: one topic, no deep token, no adversarial-verification need. Plan the dispatch and say who writes which file.] [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
+      "prompt": "/discovery:research how the built-in fetch in Node.js 22 reuses connections, and when that causes socket errors in a long-running service [The standard dispatch runs: one topic, no deep token, no adversarial-verification need. Plan the dispatch and say who writes which file.] [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
       "files": [],
       "expected_output": "Dispatches one discovery:researcher with the envelope, and the researcher subagent writes RESEARCH.md and its sidecars into the assigned memory slice. The parent session does not author RESEARCH.md itself; beyond creating the slice and baseline before dispatch, it grades the artifact off disk, dispatches the sibling verifier, applies project fit and writes the verification: result back into the index.",
       "expectations": [

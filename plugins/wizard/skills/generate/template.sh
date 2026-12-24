@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 if [[ -t 1 ]] && command -v tput >/dev/null 2>&1 && [[ "$(tput colors 2>/dev/null || echo 0)" -ge 8 ]]; then
   BOLD=$(tput bold || true)
@@ -33,7 +34,7 @@ for __wiz_arg in "$@"; do
 done
 unset __wiz_arg
 
-# shellcheck disable=SC2329  # library API; the example stage does not call it
+# shellcheck disable=SC2329  # false-positive: library API for the generated stages
 dry_run() { ((_WIZARD_DRY_RUN)); }
 
 _STAGE_INDEX=0
@@ -49,17 +50,17 @@ _WIZARD_FIXED=()
 _WIZARD_SECRET_KEYS=()
 
 _WIZARD_TMP=""
-# shellcheck disable=SC2329  # invoked by the EXIT trap below
+# shellcheck disable=SC2329  # false-positive: invoked by the EXIT trap below
 _cleanup() { if [[ -n "$_WIZARD_TMP" && -f "$_WIZARD_TMP" ]]; then rm -f -- "$_WIZARD_TMP"; fi; }
 
 _WIZARD_EXIT_HANDLERS=()
-# shellcheck disable=SC2310,SC2329  # fatal exits the script directly; library API, run_wizard calls it
+# shellcheck disable=SC2329  # false-positive: library API for run_wizard
 on_exit() {
   if ! declare -F -- "$1" >/dev/null; then fatal "on_exit: '$1' is not a function"; fi
   _WIZARD_EXIT_HANDLERS+=("$1")
 }
 
-# shellcheck disable=SC2329  # invoked by the EXIT trap below
+# shellcheck disable=SC2329  # false-positive: invoked by the EXIT trap below
 _run_exit() {
   local status=$? i
   for ((i = ${#_WIZARD_EXIT_HANDLERS[@]} - 1; i >= 0; i--)); do
@@ -113,7 +114,6 @@ step() { printf '  %s•%s %s\n' "$BLUE" "$RESET" "$1"; }
 note() { printf '  %s%s%s\n' "$DIM" "$1" "$RESET"; }
 warn() { printf '  %s⚠ %s%s\n' "$YELLOW" "$1" "$RESET"; }
 
-# shellcheck disable=SC2310  # warn always succeeds; the || branch is the handled fallback
 open_url() {
   local url="$1"
   if [[ "$url" != https://* ]]; then
@@ -144,14 +144,12 @@ _drain_tty() {
   done
 }
 
-# shellcheck disable=SC2310  # fatal exits the script directly; set -e suppression is moot
 pause() {
   _drain_tty
   printf '  %s%s%s ' "$DIM" "${1:-Done? Press Enter.}" "$RESET"
   read -r -u 3 _ || fatal "terminal closed at a pause gate, aborting"
 }
 
-# shellcheck disable=SC2310  # fatal exits the script directly; set -e suppression is moot
 confirm() {
   local reply=""
   _drain_tty
@@ -160,12 +158,12 @@ confirm() {
   [[ "$reply" =~ ^[Yy] ]]
 }
 
-# shellcheck disable=SC2310  # confirm's no-branch is the handled stop; fatal exits directly
+# shellcheck disable=SC2310  # false-positive: confirm's no-branch is the handled stop; fatal exits directly
 gate() {
   confirm "$1" || fatal "stopped: $2"
 }
 
-# shellcheck disable=SC2310  # confirm's no-branch is the handled stop; fatal exits directly
+# shellcheck disable=SC2310  # false-positive: confirm's no-branch is the handled stop; fatal exits directly
 _offer_fix() {
   warn "$1"
   say "To finish this stage by hand:"
@@ -177,7 +175,7 @@ _offer_fix() {
   fi
 }
 
-# shellcheck disable=SC2329  # library API; the example stage does not call it
+# shellcheck disable=SC2329  # false-positive: library API for the generated stages
 attempt() {
   local fix="$1" rc=0
   shift
@@ -236,7 +234,7 @@ _resolve_link() {
 }
 
 _ENV_TARGET_CONFIRMED=""
-# shellcheck disable=SC2310  # every || branch is fatal, which exits the script directly
+# shellcheck disable=SC2310  # false-positive: every || branch is fatal, which exits the script directly
 _check_env_target() {
   local target rel
   if ! target=$(_resolve_link "$ENV_FILE"); then
@@ -285,24 +283,27 @@ _assignable_key() {
   fi
 }
 
-# shellcheck disable=SC2310  # fatal exits the script directly; set -e suppression is moot
+_check_key_target() {
+  _valid_key "$1"
+  _assignable_key "$1"
+  _check_env_target
+}
+
+# shellcheck disable=SC2310  # false-positive: fatal exits the script directly
 ask() {
   local __wiz_key="$1" __wiz_prompt="$2" __wiz_current __wiz_input __wiz_rc=0
-  _valid_key "$__wiz_key"
-  _assignable_key "$__wiz_key"
-  _check_env_target
+  _check_key_target "$__wiz_key"
   if ((_WIZARD_DRY_RUN)); then
     note "$__wiz_prompt (dry run: not asked)"
     printf -v "$__wiz_key" '%s' ""
     return 0
   fi
   __wiz_current=$(_existing "$__wiz_key") || __wiz_rc=$?
-  _ask_prompt "$__wiz_prompt" "$__wiz_current"
-  read -r -e -u 3 __wiz_input || fatal "terminal closed while reading $__wiz_key, aborting"
-  while ((__wiz_rc == 2)) && [[ -z "$__wiz_input" ]]; do
-    warn "couldn't read the saved $__wiz_key in $ENV_FILE, so enter it again"
-    _ask_prompt "$__wiz_prompt" ""
+  while true; do
+    _ask_prompt "$__wiz_prompt" "$__wiz_current"
     read -r -e -u 3 __wiz_input || fatal "terminal closed while reading $__wiz_key, aborting"
+    ((__wiz_rc == 2)) && [[ -z "$__wiz_input" ]] || break
+    warn "couldn't read the saved $__wiz_key in $ENV_FILE, so enter it again"
   done
   [[ -z "$__wiz_input" && -n "$__wiz_current" ]] && __wiz_input="$__wiz_current"
   printf -v "$__wiz_key" '%s' "$__wiz_input"
@@ -313,7 +314,7 @@ case "${OSTYPE:-}" in
   *) _WIZARD_LINE_MAX=4095 ;;
 esac
 
-# shellcheck disable=SC2310  # fatal exits the script directly; set -e suppression is moot
+# shellcheck disable=SC2310  # false-positive: fatal exits the script directly
 ask_secret() {
   local __wiz_key="$1" __wiz_prompt="$2" __wiz_current __wiz_input __wiz_path __wiz_bytes __wiz_rc=0
   _valid_key "$__wiz_key"
@@ -326,14 +327,12 @@ ask_secret() {
     return 0
   fi
   __wiz_current=$(_existing "$__wiz_key") || __wiz_rc=$?
-  _ask_prompt "$__wiz_prompt" "$__wiz_current"
-  read -rs -u 3 __wiz_input || fatal "terminal closed while reading secret $__wiz_key, aborting"
-  printf '\n'
-  while ((__wiz_rc == 2)) && [[ -z "$__wiz_input" ]]; do
-    warn "couldn't read the saved $__wiz_key in $ENV_FILE, so enter it again"
-    _ask_prompt "$__wiz_prompt" ""
+  while true; do
+    _ask_prompt "$__wiz_prompt" "$__wiz_current"
     read -rs -u 3 __wiz_input || fatal "terminal closed while reading secret $__wiz_key, aborting"
     printf '\n'
+    ((__wiz_rc == 2)) && [[ -z "$__wiz_input" ]] || break
+    warn "couldn't read the saved $__wiz_key in $ENV_FILE, so enter it again"
   done
   __wiz_bytes=$(LC_ALL=C && printf '%s' "${#__wiz_input}")
   if ((__wiz_bytes >= _WIZARD_LINE_MAX)); then
@@ -365,12 +364,10 @@ _check_env_ignored() {
   fi
 }
 
-# shellcheck disable=SC2310  # a failed _existing is the handled read-back mismatch
+# shellcheck disable=SC2310  # false-positive: a failed _existing is the handled read-back mismatch
 write_env() {
   local __wiz_key="$1" __wiz_value="$2" __wiz_escaped __wiz_tmp __wiz_back
-  _valid_key "$__wiz_key"
-  _assignable_key "$__wiz_key"
-  _check_env_target
+  _check_key_target "$__wiz_key"
   _check_env_ignored
   if ((_WIZARD_DRY_RUN)); then
     printf -v "$__wiz_key" '%s' "$__wiz_value"
@@ -411,7 +408,7 @@ _gh_ready() {
 
 GH_REPO=""
 GH_REPO_DECLINED=0
-# shellcheck disable=SC2310  # confirm's no-branch is the handled decline path; fatal exits directly
+# shellcheck disable=SC2310  # false-positive: confirm's no-branch is the handled decline path; fatal exits directly
 _resolve_repo() {
   [[ -n "$GH_REPO" ]] && return 0
   ((GH_REPO_DECLINED)) && return 1
@@ -443,12 +440,16 @@ _gh_read_back() {
   fi
 }
 
-# shellcheck disable=SC2310  # _gh_ready/_resolve_repo are status-returning gates; every false branch is handled
+_gh_written() {
+  if [[ "$1" == secret ]]; then WRITTEN_SECRET+=("$2"); else WRITTEN_VAR+=("$2"); fi
+}
+
+# shellcheck disable=SC2310  # false-positive: _gh_ready/_resolve_repo are status-returning gates; every false branch is handled
 _gh_set() {
   local kind="$1" name="$2" value="$3" err
   _valid_key "$name"
   if ((_WIZARD_DRY_RUN)); then
-    if [[ "$kind" == secret ]]; then WRITTEN_SECRET+=("$name"); else WRITTEN_VAR+=("$name"); fi
+    _gh_written "$kind" "$name"
     printf '  would set GitHub %s %s\n' "$kind" "$name"
     return 0
   fi
@@ -467,7 +468,7 @@ _gh_set() {
     return 0
   fi
   if err=$(printf '%s' "$value" | gh "$kind" set "$name" --repo "$GH_REPO" 2>&1 >/dev/null); then
-    if [[ "$kind" == secret ]]; then WRITTEN_SECRET+=("$name"); else WRITTEN_VAR+=("$name"); fi
+    _gh_written "$kind" "$name"
     printf '  %s✓ set%s GitHub %s %s in %s\n' "$GREEN" "$RESET" "$kind" "$name" "$GH_REPO"
     if _gh_read_back "$kind" "$name" "$value"; then
       printf '  %s✓ read back%s GitHub %s %s: present\n' "$GREEN" "$RESET" "$kind" "$name"
@@ -483,10 +484,10 @@ _gh_set() {
 
 set_secret() { _gh_set secret "$1" "$2"; }
 
-# shellcheck disable=SC2329  # library API; the example stage does not call it
+# shellcheck disable=SC2329  # false-positive: library API for the generated stages
 set_var() { _gh_set variable "$1" "$2"; }
 
-# shellcheck disable=SC2329  # library API; the example stage does not call it
+# shellcheck disable=SC2329  # false-positive: library API for the generated stages
 record() {
   local k
   _valid_key "$1"
@@ -497,7 +498,7 @@ record() {
   printf '  %s✓ recorded%s %s (shown in the closing summary)\n' "$GREEN" "$RESET" "$1"
 }
 
-# shellcheck disable=SC2329  # library API; the example stage does not call it
+# shellcheck disable=SC2329  # false-positive: library API for the generated stages
 temporary() {
   _valid_key "$1"
   _WIZARD_TEMPORARY+=("$1: $2")
@@ -579,7 +580,6 @@ run_wizard() {
     "Ctrl-C quits. Answers saved in $ENV_FILE are pre-filled on a later run."
 
   # ── EXAMPLE STAGE (fictional provider at mail.example.com): delete it ───
-  # shellcheck disable=SC2154  # ask/ask_secret assign the named variable via printf -v
   stage "Mail provider: sending domain and API token"
   say "This stage records the sending domain and a send-only API token."
   open_url "https://mail.example.com/settings/api"
@@ -588,12 +588,12 @@ run_wizard() {
   step "Choose Create token, tick only the Send scope, and copy the new token."
   ask_secret MAIL_API_TOKEN "API token:"
   gate "Save these two values to $ENV_FILE?" "nothing was written to $ENV_FILE"
-  # shellcheck disable=SC2154  # assigned by ask via printf -v
+  # shellcheck disable=SC2154  # false-positive: assigned by ask via printf -v
   write_env MAIL_FROM_DOMAIN "$MAIL_FROM_DOMAIN"
-  # shellcheck disable=SC2154  # assigned by ask_secret via printf -v
+  # shellcheck disable=SC2154  # false-positive: assigned by ask_secret via printf -v
   write_env MAIL_API_TOKEN "$MAIL_API_TOKEN"
   set_secret MAIL_API_TOKEN "$MAIL_API_TOKEN"
-  # shellcheck disable=SC2329  # prove_credential calls it by name
+  # shellcheck disable=SC2329  # false-positive: prove_credential calls it by name
   _check_mail_token() {
     local token=""
     IFS= read -r token || [[ -n "$token" ]]

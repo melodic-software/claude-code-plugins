@@ -39,9 +39,10 @@ a generated-file header already owns. Changes still ship as one pull request per
 Two steps keep the skill honest:
 
 - **Apply step.** Mechanical, contained, behavior-preserving reductions, applied under a
-  scope budget and verified against the project's own build and tests.
-- **Route step.** Cross-file and architectural findings are surfaced and routed to humans
-  and design tooling, never auto-applied.
+  scope budget and verified against the project's own build and tests. This includes giving one
+  repeated literal one name in every file that holds it, up to the budget's hard cap.
+- **Route step.** Other cross-file findings and architectural ones are surfaced and routed to
+  humans and design tooling, never auto-applied.
 
 The remediation catalog carries an explicit counterweight per mechanism: decoupling's own
 failure mode is speculative abstraction. An interface with one implementation, or an event bus

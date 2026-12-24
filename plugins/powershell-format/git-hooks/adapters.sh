@@ -1,9 +1,8 @@
 #!/bin/sh
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # read by resolve-tool.sh
+# shellcheck disable=SC2034 # false-positive: read by resolve-tool.sh
 RT_PLUGIN=powershell-format
-# shellcheck disable=SC2034 # read by resolve-tool.sh
 RT_IDS=powershell
 PSF_SETTINGS=PSScriptAnalyzerSettings.psd1
 PSF_INSTALL='see https://learn.microsoft.com/powershell/scripting/install/installing-powershell'
@@ -41,7 +40,6 @@ psf__detail() {
   RT_DETAIL="config ${rel:+$rel/}$PSF_SETTINGS; binary pwsh on PATH"
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh and the entries
 rt_adapter() {
   local f="$2"
   [[ "$f" == /* || "$f" == [A-Za-z]:[\\/]* ]] || f="$3/$f"
@@ -50,11 +48,9 @@ rt_adapter() {
   RT_ADAPTER=psscriptanalyzer RT_TOOL=pwsh RT_BIN=pwsh RT_DIR="$PSF_DIR" RT_INSTALL="$PSF_INSTALL"
   RT_CONFIGS="$PSF_SETTINGS"
   psf__detail "$PSF_DIR" "$3"
-  # shellcheck disable=SC2016 # the command text sh -c expands, with RT_BIN, PSF_PS1 and the files
   RT_SCRIPT='"$RT_BIN" -NoProfile -NonInteractive -File "$PSF_PS1" '"$1"' "$@"'
 }
 
-# shellcheck disable=SC2034 # RT_* are read by resolve-tool.sh
 rt_adapter_in_repo() {
   local f dir="$2"
   if [[ ! -f "$2/$PSF_SETTINGS" ]]; then
@@ -96,6 +92,7 @@ psf__anchor() {
 psf__to_pwsh() {
   local i a
   PSF__P="$1"
+  [[ -n "$1" ]] || return 0
   psf__has_cygpath || return 0
   for i in "${!PSF_ANCHORS[@]}"; do
     a="${PSF_ANCHORS[i]}"
@@ -122,11 +119,8 @@ psf_init() {
   fi
   [[ "$PSF_HERE" == /* || "$PSF_HERE" == [A-Za-z]:[\\/]* ]] || PSF_HERE="$PWD/$PSF_HERE"
   psf__anchor "$PSF_STATE" "$1" "$PSF_HERE" "${CHECKS_TMP:-}"
-  PSF_STATE_ARG=""
-  if [[ -n "$PSF_STATE" ]]; then
-    psf__to_pwsh "$PSF_STATE"
-    PSF_STATE_ARG="$PSF__P"
-  fi
+  psf__to_pwsh "$PSF_STATE"
+  PSF_STATE_ARG="$PSF__P"
   psf__to_pwsh "$1"
   PSF_ROOT_ARG="$PSF__P"
   psf__to_pwsh "$PSF_HERE/psscriptanalyzer.ps1"
@@ -163,17 +157,13 @@ psf_settings_rel() {
 }
 
 psf_run() {
-  local dir="$RT_DIR" rc ranges="" go="" settings
+  local dir="$RT_DIR" rc ranges go settings
   RT_DIR="$1"
   shift
-  if [[ -n "${PSF_RANGES:-}" ]]; then
-    psf__to_pwsh "$PSF_RANGES"
-    ranges="$PSF__P"
-  fi
-  if [[ -n "${PSF_GO:-}" ]]; then
-    psf__to_pwsh "$PSF_GO"
-    go="$PSF__P"
-  fi
+  psf__to_pwsh "${PSF_RANGES:-}"
+  ranges="$PSF__P"
+  psf__to_pwsh "${PSF_GO:-}"
+  go="$PSF__P"
   psf__to_pwsh "$dir/$PSF_SETTINGS"
   settings="$PSF__P"
   PATH="$PSF_PATH" RT_BIN="$PSF_BIN" PSF_PS1="$PSF_PS1_ARG" PSSA_RANGES="$ranges" PSSA_GO="$go" \
@@ -184,17 +174,7 @@ psf_run() {
 }
 
 psf_module_missing() {
-  if checks_skip_listed PSScriptAnalyzer; then
-    printf 'SKIPPED: PSScriptAnalyzer (missing)\n' >&2
-    return 1
-  fi
-  if checks_is_agent; then
-    printf 'FAIL: PSScriptAnalyzer missing. Install: %s\n' "$PSF_INSTALL_MOD" >&2
-    printf 'To skip only while PSScriptAnalyzer is missing: git -c checks.skipmissing=PSScriptAnalyzer %s ...\n' "$(checks_git_verb)" >&2
-    return 2
-  fi
-  printf 'NOTICE: PSScriptAnalyzer missing, so this check did not run. Install: %s\n' "$PSF_INSTALL_MOD" >&2
-  return 1
+  RT_BIN="" RT_TOOL=PSScriptAnalyzer RT_INSTALL="$PSF_INSTALL_MOD" rt_require
 }
 
 psf_trust_notice() {
@@ -207,9 +187,7 @@ psf_trust_notice() {
         verdict=GATE
         marker="${line#PSSA_TRUST GATE }"
         ;;
-      "PSSA_TRUST NOSTORE") verdict=NOSTORE ;;
-      "PSSA_TRUST UNVERIFIABLE") verdict=UNVERIFIABLE ;;
-      "PSSA_TRUST UNPINNABLE") verdict=UNPINNABLE ;;
+      "PSSA_TRUST "*) verdict="${line#PSSA_TRUST }" ;;
       *) ;;
     esac
   done <"$1"
@@ -235,4 +213,5 @@ psf_stuck_rules() {
 psf_broken() {
   printf 'powershell-format: %s failed under %s:\n' "$2" "$(psf_settings_rel)" >&2
   sed -e 's/^PSSA_ERROR //' -e 's/\r$//' "$1" >&2
+  printf '%s\n' "This change was not fully checked. Fix: repair the rule or setting that raises the error, or update PSScriptAnalyzer if one of its own rules does. Not a fix: excluding the rule or the file." >&2
 }

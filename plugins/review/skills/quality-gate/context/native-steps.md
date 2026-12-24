@@ -103,7 +103,7 @@ If the layer you stop at holds a value other than `on` or `off`, name it and res
 **Routing.** In `pr` mode: If /ultrareview is available in your session (gate basis: account and
 provider requirements in [../reference/native-surfaces.md](../reference/native-surfaces.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../../README.md#configuration)), run `/code-review ultra` for a deeper bug review of this branch; it draws on the
 plan's limited ultra runs ([ultrareview: pricing and free runs](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs)).
-Under `--unattended`, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
+Under `--unattended`, with native suggestions on, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
 
 **Mutation gate.** This skill never starts `/code-review ultra`, `/ultrareview` or a Claude
 Security job; only the person's own run does.

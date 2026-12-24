@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# The caller supplies `PY` (from python-resolve.sh).
-# shellcheck disable=SC2154
+# shellcheck disable=SC2154 # outside-limit: the script that sources this file sets PY through python-resolve.sh
 
 CM_REPLICA_LIB_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
 
@@ -31,7 +30,11 @@ cm_registry_paths() {
 
 cm_collapse_replicas() {
   local config="$1" input="$2" output="$3" paths args=() registry collapsed rc=0
-  paths="$(cm_registry_paths "$config")" || return 2
+  if [[ $# -ge 4 ]]; then
+    paths="$4"
+  else
+    paths="$(cm_registry_paths "$config")" || return 2
+  fi
   if [[ -z "$paths" ]]; then
     cp "$input" "$output"
     return 0

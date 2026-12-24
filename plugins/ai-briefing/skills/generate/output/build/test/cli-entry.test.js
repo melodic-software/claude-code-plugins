@@ -4,9 +4,9 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const buildDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const buildDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const script = path.join(buildDir, "emit-slides-data.js");
 
 const scratchDirs = [];

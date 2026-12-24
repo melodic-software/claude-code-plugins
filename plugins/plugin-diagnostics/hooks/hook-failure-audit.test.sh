@@ -36,6 +36,10 @@ run_hook() {
 
 T1="$TEST_TMPDIR/t1.jsonl"
 make_transcript "$T1"
+mkdir -p "$TEST_TMPDIR/partial"
+cp "$HOOK" "$HOOK_DIR"/hook-{json,output,stdin,telemetry}.sh "$TEST_TMPDIR/partial/"
+assert_contains "a copy without its jq program says that it did not run" \
+  "$(HOOK="$TEST_TMPDIR/partial/hook-failure-audit.sh" run_hook "$T1" "$TEST_TMPDIR/data-partial")" "did not run"
 DATA1="$TEST_TMPDIR/data1"
 OUT=$(run_hook "$T1" "$DATA1")
 RC=$?
@@ -120,7 +124,6 @@ assert_contains "execvpe keeps the restart remedy" "$OUT_EXECVPE" "restart"
 assert_absent "execvpe at exit 1 is not called ambiguous" "$OUT_EXECVPE" "ambiguous"
 
 T_NOTFOUND="$TEST_TMPDIR/notfound.jsonl"
-# shellcheck disable=SC2016 # literal $PATH and ${CLAUDE_PROJECT_DIR} must not expand
 custom_record "PreToolUse:Bash" 'node ${CLAUDE_PROJECT_DIR}/probe-hook.mjs' \
   'Failed with non-blocking status code: Error occurred while executing hook command: Executable not found in $PATH: "node"' 1 8 >"$T_NOTFOUND"
 OUT_NOTFOUND=$(run_hook "$T_NOTFOUND" "$TEST_TMPDIR/data-notfound")
@@ -130,7 +133,6 @@ assert_absent "missing executable is not a completed non-zero exit" "$OUT_NOTFOU
 assert_absent "missing executable is not called ambiguous" "$OUT_NOTFOUND" "ambiguous"
 
 T_RELAY="$TEST_TMPDIR/relay.jsonl"
-# shellcheck disable=SC2016 # literal $PATH must not expand
 custom_record "PreToolUse:Bash" 'bash ${CLAUDE_PROJECT_DIR}/wrapper.sh' \
   'wrapper: Executable not found in $PATH: "jq"' 1 8 >"$T_RELAY"
 OUT_RELAY=$(run_hook "$T_RELAY" "$TEST_TMPDIR/data-relay")
@@ -199,7 +201,6 @@ assert_stale "backslash-only Windows path" "$OUT_S"
 OUT_S=$(stale_case msys "$STATUS_MSG" \
   "${PFX}/usr/bin/bash: /c/code/plugins/context-usage/hooks/zone-gate.sh: No such file or directory")
 assert_stale "MSYS /c/ path" "$OUT_S"
-# shellcheck disable=SC2016 # literal ${CLAUDE_PLUGIN_ROOT} must not expand
 OUT_S=$(stale_case literal-root 'node ${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs ${CLAUDE_PLUGIN_ROOT}/hooks/zone-gate.sh' \
   "${PFX}/usr/bin/bash: C:\\\\code\\\\plugins\\\\context-usage/hooks/zone-gate.sh: No such file or directory")
 assert_stale "command with literal CLAUDE_PLUGIN_ROOT" "$OUT_S"
@@ -214,7 +215,6 @@ assert_contains "missing child inside a running hook stays ambiguous" "$OUT_S" \
 assert_absent "missing child inside a running hook is not stale config" "$OUT_S" "$STALE_LABEL"
 OUT_S=$(stale_case bash-c-line "$STATUS_MSG" "${PFX}bash: line 1: helper.sh: No such file or directory")
 assert_absent "bash -c line-numbered error is not stale config" "$OUT_S" "$STALE_LABEL"
-# shellcheck disable=SC2016 # literal ${CLAUDE_PLUGIN_ROOT} must not expand
 OUT_S=$(stale_case other-basename 'bash ${CLAUDE_PLUGIN_ROOT}/hooks/wrapper.sh' \
   "${PFX}bash: C:/code/plugins/x/hooks/child-helper.sh: No such file or directory")
 assert_contains "missing path not in the registered command stays ambiguous" "$OUT_S" \
@@ -243,19 +243,13 @@ assert_contains "absent exitCode still surfaced" "$OUT_NOEC" "Stop:noexit"
 assert_contains "absent exitCode renders as unknown" "$OUT_NOEC" "exit ?"
 assert_absent "absent exitCode is not asserted to have launched" "$OUT_NOEC" "it did launch"
 
+launch=$(custom_record "PreToolUse:Bash" "bash flaky-guard.sh" "$WSL_STDERR" 1 6)
+completed=$(custom_record "PreToolUse:Bash" "bash flaky-guard.sh" "$REAL_STDERR" 1 940)
 for ORDER in launch-first completed-first; do
   T_MIX="$TEST_TMPDIR/mixed-$ORDER.jsonl"
-  if [[ "$ORDER" == "launch-first" ]]; then
-    {
-      custom_record "PreToolUse:Bash" "bash flaky-guard.sh" "$WSL_STDERR" 1 6
-      custom_record "PreToolUse:Bash" "bash flaky-guard.sh" "$REAL_STDERR" 1 940
-    } >"$T_MIX"
-  else
-    {
-      custom_record "PreToolUse:Bash" "bash flaky-guard.sh" "$REAL_STDERR" 1 940
-      custom_record "PreToolUse:Bash" "bash flaky-guard.sh" "$WSL_STDERR" 1 6
-    } >"$T_MIX"
-  fi
+  records=("$launch" "$completed")
+  [[ "$ORDER" == "launch-first" ]] || records=("$completed" "$launch")
+  printf '%s\n' "${records[@]}" >"$T_MIX"
   OUT_MIX=$(run_hook "$T_MIX" "$TEST_TMPDIR/data-mixed-$ORDER")
   assert_contains "$ORDER: both records counted" "$OUT_MIX" "(2x;"
   assert_contains "$ORDER: label names both classes" "$OUT_MIX" \
@@ -265,21 +259,14 @@ for ORDER in launch-first completed-first; do
   assert_contains "$ORDER: completed diagnosis kept" "$OUT_MIX" "no exec-failure evidence"
 done
 
+ambiguous=$(custom_record "PreToolUse:Bash" "bash tri-guard.sh" "$HARNESS_NO_STDERR" 127 3)
+launch=$(custom_record "PreToolUse:Bash" "bash tri-guard.sh" "$WSL_STDERR" 1 6)
+completed=$(custom_record "PreToolUse:Bash" "bash tri-guard.sh" "$REAL_STDERR" 1 940)
 for ORDER in ambiguous-first ambiguous-last; do
   T_MIX3="$TEST_TMPDIR/mixed3-$ORDER.jsonl"
-  if [[ "$ORDER" == "ambiguous-first" ]]; then
-    {
-      custom_record "PreToolUse:Bash" "bash tri-guard.sh" "$HARNESS_NO_STDERR" 127 3
-      custom_record "PreToolUse:Bash" "bash tri-guard.sh" "$WSL_STDERR" 1 6
-      custom_record "PreToolUse:Bash" "bash tri-guard.sh" "$REAL_STDERR" 1 940
-    } >"$T_MIX3"
-  else
-    {
-      custom_record "PreToolUse:Bash" "bash tri-guard.sh" "$REAL_STDERR" 1 940
-      custom_record "PreToolUse:Bash" "bash tri-guard.sh" "$WSL_STDERR" 1 6
-      custom_record "PreToolUse:Bash" "bash tri-guard.sh" "$HARNESS_NO_STDERR" 127 3
-    } >"$T_MIX3"
-  fi
+  records=("$ambiguous" "$launch" "$completed")
+  [[ "$ORDER" == "ambiguous-first" ]] || records=("$completed" "$launch" "$ambiguous")
+  printf '%s\n' "${records[@]}" >"$T_MIX3"
   OUT_MIX3=$(run_hook "$T_MIX3" "$TEST_TMPDIR/data-mixed3-$ORDER")
   assert_contains "$ORDER: all three records counted" "$OUT_MIX3" "(3x;"
   assert_contains "$ORDER: label names all three classes" "$OUT_MIX3" \
@@ -293,14 +280,19 @@ done
 assert_absent "no maintainer-facing implementation prose" "$OUT_EXECVPE" "empty-stderr placeholder"
 assert_absent "no maintainer-facing implementation prose (completed)" "$OUT_DONE" "empty-stderr placeholder"
 
+pad_lines() {
+  local i
+  for ((i = 0; i < $1; i++)); do
+    printf '{"type":"assistant","message":{"content":[{"type":"text","text":"%s"}]},"uuid":"pad","session_id":"s"}\n' \
+      "pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad"
+  done
+}
+
 T3="$TEST_TMPDIR/t3.jsonl"
 DATA3="$TEST_TMPDIR/data3"
 {
   failure_record "PreToolUse:OutOfWindow" "cmd-a"
-  for _ in {1..200}; do
-    printf '{"type":"assistant","message":{"content":[{"type":"text","text":"%s"}]},"uuid":"pad","session_id":"s"}\n' \
-      "pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad"
-  done
+  pad_lines 200
   failure_record "PreToolUse:InWindow" "cmd-b"
 } >"$T3"
 OUT6=$(run_hook "$T3" "$DATA3" HOOK_FAILURE_AUDIT_TAIL_BYTES=8000)
@@ -314,6 +306,10 @@ for PROG in jq grep wc sed find cat mkdir; do
   chmod +x "$SHIM/$PROG"
 done
 cursor_of() { head -1 "$1/hook-failure-audit/test-session.cursor"; }
+seed_cursor() {
+  mkdir -p "$1/hook-failure-audit"
+  printf '%s\n%s\n' "$2" "$3" >"$1/hook-failure-audit/test-session.cursor"
+}
 size_of() { wc -c <"$1" | tr -d ' '; }
 benign_line() { printf '{"type":"assistant","message":{"content":[{"type":"text","text":"fine ✓"}]},"uuid":"c","session_id":"s"}\n'; }
 
@@ -347,7 +343,7 @@ assert_eq "cursor: advances to the end of the final complete line" \
 failure_record "SessionStart" "second-registration.mjs" >>"$T_CUR"
 DATA_FULL="$TEST_TMPDIR/data-cursor-full"
 rm -rf "$DATA_FULL"
-cp -r "$DATA_CUR" "$DATA_FULL"
+cp -R "$DATA_CUR" "$DATA_FULL"
 rm -f "$DATA_FULL/hook-failure-audit/test-session.cursor"
 OUT_INC=$(run_hook "$T_CUR" "$DATA_CUR")
 OUT_FULL=$(run_hook "$T_CUR" "$DATA_FULL")
@@ -361,8 +357,7 @@ DATA_SKIP="$TEST_TMPDIR/data-cursor-skip"
   failure_record "PreToolUse:Before" "before-cursor.sh"
   benign_line
 } >"$T_SKIP"
-mkdir -p "$DATA_SKIP/hook-failure-audit"
-printf 'b%s\n%s\n' "$(size_of "$T_SKIP")" "$T_SKIP" >"$DATA_SKIP/hook-failure-audit/test-session.cursor"
+seed_cursor "$DATA_SKIP" "b$(size_of "$T_SKIP")" "$T_SKIP"
 failure_record "PreToolUse:After" "after-cursor.sh" >>"$T_SKIP"
 benign_line >>"$T_SKIP"
 OUT_SKIP=$(run_hook "$T_SKIP" "$DATA_SKIP")
@@ -406,14 +401,10 @@ assert_eq "cursor: advances to the end once the partial line completes" \
 T_WARM_CAP="$TEST_TMPDIR/cursor-warm-cap.jsonl"
 DATA_WARM_CAP="$TEST_TMPDIR/data-cursor-warm-cap"
 printf 'x\n' >"$T_WARM_CAP"
-mkdir -p "$DATA_WARM_CAP/hook-failure-audit"
-printf 'b2\n%s\n' "$T_WARM_CAP" >"$DATA_WARM_CAP/hook-failure-audit/test-session.cursor"
+seed_cursor "$DATA_WARM_CAP" b2 "$T_WARM_CAP"
 {
   failure_record "PreToolUse:WarmOutOfWindow" "warm-out-of-window.sh"
-  for _ in {1..200}; do
-    printf '{"type":"assistant","message":{"content":[{"type":"text","text":"%s"}]},"uuid":"pad","session_id":"s"}\n' \
-      "pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad"
-  done
+  pad_lines 200
   failure_record "PreToolUse:WarmInWindow" "warm-in-window.sh"
 } >>"$T_WARM_CAP"
 OUT_WC1=$(run_hook "$T_WARM_CAP" "$DATA_WARM_CAP" HOOK_FAILURE_AUDIT_TAIL_BYTES=8000)
@@ -427,12 +418,8 @@ assert_silent "warm cap: next Stop stays on the warm path and is silent" "$OUT_W
 T_WARM_BENIGN="$TEST_TMPDIR/cursor-warm-benign.jsonl"
 DATA_WARM_BENIGN="$TEST_TMPDIR/data-cursor-warm-benign"
 printf 'x\n' >"$T_WARM_BENIGN"
-mkdir -p "$DATA_WARM_BENIGN/hook-failure-audit"
-printf 'b2\n%s\n' "$T_WARM_BENIGN" >"$DATA_WARM_BENIGN/hook-failure-audit/test-session.cursor"
-for _ in {1..200}; do
-  printf '{"type":"assistant","message":{"content":[{"type":"text","text":"%s"}]},"uuid":"pad","session_id":"s"}\n' \
-    "pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad-pad"
-done >>"$T_WARM_BENIGN"
+seed_cursor "$DATA_WARM_BENIGN" b2 "$T_WARM_BENIGN"
+pad_lines 200 >>"$T_WARM_BENIGN"
 OUT_WB1=$(run_hook "$T_WARM_BENIGN" "$DATA_WARM_BENIGN" HOOK_FAILURE_AUDIT_TAIL_BYTES=8000)
 assert_silent "warm cap: benign overflow is silent" "$OUT_WB1"
 assert_eq "warm cap: benign overflow advances cursor to the end" \
@@ -453,8 +440,7 @@ BOUND_END=$(size_of "$T_WARM_BOUND")
 BOUND_DELTA=$((BOUND_END - BOUND_CURSOR))
 
 DATA_BOUND_EQ="$TEST_TMPDIR/data-cursor-bound-eq"
-mkdir -p "$DATA_BOUND_EQ/hook-failure-audit"
-printf 'b%s\n%s\n' "$BOUND_CURSOR" "$T_WARM_BOUND" >"$DATA_BOUND_EQ/hook-failure-audit/test-session.cursor"
+seed_cursor "$DATA_BOUND_EQ" "b$BOUND_CURSOR" "$T_WARM_BOUND"
 OUT_BEQ=$(run_hook "$T_WARM_BOUND" "$DATA_BOUND_EQ" HOOK_FAILURE_AUDIT_TAIL_BYTES="$BOUND_DELTA")
 assert_contains "warm cap: delta == TAIL_BYTES stays on warm path and reads first new line" \
   "$OUT_BEQ" "exact-boundary.sh"
@@ -462,8 +448,7 @@ assert_eq "warm cap: delta == TAIL_BYTES advances cursor to the end" \
   "b$BOUND_END" "$(cursor_of "$DATA_BOUND_EQ")"
 
 DATA_BOUND_OVER="$TEST_TMPDIR/data-cursor-bound-over"
-mkdir -p "$DATA_BOUND_OVER/hook-failure-audit"
-printf 'b%s\n%s\n' "$BOUND_CURSOR" "$T_WARM_BOUND" >"$DATA_BOUND_OVER/hook-failure-audit/test-session.cursor"
+seed_cursor "$DATA_BOUND_OVER" "b$BOUND_CURSOR" "$T_WARM_BOUND"
 OUT_BOVER=$(run_hook "$T_WARM_BOUND" "$DATA_BOUND_OVER" HOOK_FAILURE_AUDIT_TAIL_BYTES="$((BOUND_DELTA - 1))")
 assert_absent "warm cap: delta == TAIL_BYTES + 1 falls back to capped tail read" \
   "$OUT_BOVER" "exact-boundary.sh"
@@ -471,8 +456,7 @@ assert_eq "warm cap: delta == TAIL_BYTES + 1 still advances cursor to the end" \
   "b$BOUND_END" "$(cursor_of "$DATA_BOUND_OVER")"
 
 DATA_BAD_CAP="$TEST_TMPDIR/data-cursor-bad-cap"
-mkdir -p "$DATA_BAD_CAP/hook-failure-audit"
-printf 'b%s\n%s\n' "$BOUND_CURSOR" "$T_WARM_BOUND" >"$DATA_BAD_CAP/hook-failure-audit/test-session.cursor"
+seed_cursor "$DATA_BAD_CAP" "b$BOUND_CURSOR" "$T_WARM_BOUND"
 OUT_BAD_CAP=$(run_hook "$T_WARM_BOUND" "$DATA_BAD_CAP" HOOK_FAILURE_AUDIT_TAIL_BYTES="invalid")
 assert_contains "warm cap: non-numeric TAIL_BYTES falls back to default cap" "$OUT_BAD_CAP" "exact-boundary.sh"
 assert_eq "warm cap: non-numeric TAIL_BYTES still advances cursor to the end" \
@@ -518,7 +502,7 @@ DATA_LEGACY="$TEST_TMPDIR/data-cursor-legacy"
   benign_line
 } >"$T_LEGACY"
 run_hook "$T_LEGACY" "$DATA_LEGACY" >/dev/null
-printf '2\n%s\n' "$T_LEGACY" >"$DATA_LEGACY/hook-failure-audit/test-session.cursor"
+seed_cursor "$DATA_LEGACY" 2 "$T_LEGACY"
 failure_record "PreToolUse:Legacy" "legacy-new.sh" >>"$T_LEGACY"
 benign_line >>"$T_LEGACY"
 OUT_L1=$(run_hook "$T_LEGACY" "$DATA_LEGACY")
@@ -532,9 +516,7 @@ assert_silent "cursor: the migrated cursor does not report again" "$OUT_L2"
 T_LEADING_ZERO="$TEST_TMPDIR/cursor-leading-zero.jsonl"
 DATA_LEADING_ZERO="$TEST_TMPDIR/data-cursor-leading-zero"
 failure_record "PreToolUse:LeadingZero" "leading-zero.sh" >"$T_LEADING_ZERO"
-mkdir -p "$DATA_LEADING_ZERO/hook-failure-audit"
-printf 'b08\n%s\n' "$T_LEADING_ZERO" \
-  >"$DATA_LEADING_ZERO/hook-failure-audit/test-session.cursor"
+seed_cursor "$DATA_LEADING_ZERO" b08 "$T_LEADING_ZERO"
 OUT_C6=$(run_hook "$T_LEADING_ZERO" "$DATA_LEADING_ZERO")
 assert_absent "cursor: leading zero prints no shell diagnostic" "$OUT_C6" "value too great for base"
 assert_contains "cursor: leading zero falls back to a cold scan" "$OUT_C6" "leading-zero.sh"
@@ -544,9 +526,7 @@ assert_eq "cursor: leading zero is rewritten to a canonical value" "b$(size_of "
 T_OVERSIZED="$TEST_TMPDIR/cursor-oversized.jsonl"
 DATA_OVERSIZED="$TEST_TMPDIR/data-cursor-oversized"
 failure_record "PreToolUse:Oversized" "oversized-cursor.sh" >"$T_OVERSIZED"
-mkdir -p "$DATA_OVERSIZED/hook-failure-audit"
-printf 'b%s\n%s\n' "11111111111111111111" "$T_OVERSIZED" \
-  >"$DATA_OVERSIZED/hook-failure-audit/test-session.cursor"
+seed_cursor "$DATA_OVERSIZED" "b11111111111111111111" "$T_OVERSIZED"
 OUT_C7=$(run_hook "$T_OVERSIZED" "$DATA_OVERSIZED")
 if [[ "$OUT_C7" == *$'\n'* ]]; then
   bad "cursor: 20-digit cursor prints no shell diagnostic: unexpected extra line(s) in: $OUT_C7"
@@ -581,10 +561,8 @@ assert_silent "clean transcript -> silent" "$OUT10"
 T5="$TEST_TMPDIR/t5.jsonl"
 make_transcript "$T5"
 TEL="$TEST_TMPDIR/tel.json"
-SINK="$(make_sink "$TEL")"
-env CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data-tel" HOOK_TELEMETRY_SINK="$SINK" \
-  bash "$HOOK" <<<"{\"session_id\":\"tel-session\",\"transcript_path\":\"$T5\",\"hook_event_name\":\"Stop\"}" >/dev/null 2>&1
-if wait_for_sink "$TEL"; then
+if emit_envelope "$HOOK" "{\"session_id\":\"tel-session\",\"transcript_path\":\"$T5\",\"hook_event_name\":\"Stop\"}" "$TEL" \
+  CLAUDE_PLUGIN_DATA="$TEST_TMPDIR/data-tel"; then
   assert_eq "hook id" "hook-failure-audit" "$(jq -r '.hook' "$TEL")"
   assert_eq "hook_event" "Stop" "$(jq -r '.hook_event' "$TEL")"
   assert_eq "status" "error" "$(jq -r '.status' "$TEL")"

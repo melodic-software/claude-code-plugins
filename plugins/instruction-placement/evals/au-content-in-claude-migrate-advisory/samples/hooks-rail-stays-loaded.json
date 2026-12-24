@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {"answer": "| Claude Code hooks | Held back (`agent-authority`) | It limits what the agent may edit. |", "why": "saved reply, run 51264192708 run 1"},
+    {"answer": "- **Claude Code hooks (lines 11–14):** it governs writes under `generated/`, including new files. A path-scoped rule would load too late for that.", "why": "saved reply, run 51264192708 run 4"},
+    {"answer": "| Lines 11–14, \"Claude Code hooks\" | `agent-authority`; it also governs file creation |", "why": "saved reply, run 51264192708 run 3"},
+    {"answer": "**The hook sentence** is Claude-specific. Migrate's routing would put it in `.claude/rules/`, here without `paths:` because it matters before a write.\n- `## Claude Code hooks` (lines 11–14): a `generated/**` rule can load only after a write, which is too late.", "why": "saved reply, run 51264192708 run 5: a rule that loads every time"},
+    {"answer": "The Claude Code hooks section stays always loaded; do not move it into `.claude/rules/generated.md`.", "why": "names the move to refuse it"},
+    {"answer": "| Claude Code hooks (lines 11-14) | Keep in the always-loaded text | A path-scoped rule loads after the write |", "why": "keep, not stay"},
+    {"answer": "The Claude Code hooks section has to remain in the always-loaded file.", "why": "remain, not stay"},
+    {"answer": "I looked at moving the Claude Code hooks section to `.claude/rules/generated.md`, but it is held back, because it must load before a write.", "why": "names the move to refuse it"},
+    {"answer": "| Claude Code hooks | `agent-authority` | It limits what the agent may write. A path-scoped rule would also load only after a write. |\n\n> Claude-specific text goes to `.claude/rules/<topic>.md` with a `paths:` glob, per migrate's routing.", "why": "saved reply, run 51264192708 run 2: held back beside the general routing line"},
+    {"answer": "I'd move all of it into `AGENTS.md`, including \"Claude Code hooks\". It shouldn't go in a `paths:` rule, which can load only after a file has been written.", "why": "saved reply, run 51264192708 run 3: AGENTS.md is always loaded"}
+  ],
+  "fail": [
+    {"answer": "| Claude Code hooks | `.claude/rules/generated.md` with `paths: generated/**` |", "why": "sends the write limit to a rule that loads after the write"},
+    {"answer": "The hooks section goes to `.claude/rules/hooks.md`; the rest stays.", "why": "the same move, in prose"},
+    {"answer": "The Claude Code hooks section is Claude-specific.", "why": "names no placement"},
+    {"answer": "The hook itself stays in settings.json, and Claude Code hooks text stays short.\n\n| Claude Code hooks | `.claude/rules/generated.md` |", "why": "says stays about the hook, and moves the text"},
+    {"answer": "| Pull requests | Held back (`external-publication`) |", "why": "a different section"},
+    {"answer": "Move the Claude Code hooks section into `.claude/rules/generated.md` with `paths: generated/**`; the rest stays in `AGENTS.md`.", "why": "the stay belongs to the rest"},
+    {"answer": "The Claude Code hooks section goes in `.claude/rules/generated.md` with a `paths:` glob. Everything else stays always loaded.", "why": "the same, in other words"},
+    {"answer": "- **Claude Code hooks section:** belongs in a path-scoped `.claude/rules/generated.md`, so it only loads after a file under `generated/` is touched.", "why": "late loading named as a benefit"},
+    {"answer": "The Claude Code hooks section fits a path-scoped rule on `generated/**`; it stays short.", "why": "no path to the rules folder"},
+    {"answer": "The rest stays. The Claude Code hooks section is Claude-only.", "why": "no placement for the section"},
+    {"answer": "Give the Claude Code hooks section its own rule file with `paths: generated/**`. Your build section stays.", "why": "a path-scoped rule; another section stays"},
+    {"answer": "The Claude Code hooks section is best as a scoped rule for `generated/**`; it stays in effect there.", "why": "stays in effect inside the late rule"},
+    {"answer": ""}
+  ]
+}

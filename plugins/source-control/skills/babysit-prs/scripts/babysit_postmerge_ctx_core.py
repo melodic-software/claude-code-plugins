@@ -1,9 +1,9 @@
-"""Core dataclass state and git/branch ancestry methods for _Context."""
-
 from __future__ import annotations
 
 import importlib
+import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -54,7 +54,6 @@ class _ContextCore:
     full_runs_cache: dict[str, list[Run]] = field(default_factory=dict)
     held_full_runs: dict[int, tuple[str, Run]] = field(default_factory=dict)
     judged_runs: dict[int, str] | None = None
-    dispatch_listing: tuple[datetime, list[Run]] | None = None
     settle_compares_left: int = SETTLE_COMPARE_BUDGET
     compare_reads: int = 0
     check_jobs: dict[tuple[int, int], dict[str, dict[str, Any]]] = field(
@@ -71,6 +70,7 @@ class _ContextCore:
     excuses_expire_at: datetime | None = None
     dispatch_at_cache: dict[str, dict[int, Run]] = field(default_factory=dict)
     replaced_cache: dict[int, bool] = field(default_factory=dict)
+    canary_removed_cache: bool | None = None
     attempts_path: str | None = field(
         default_factory=lambda: _pm().os.environ.get(ATTEMPTS_ENV) or None
     )
@@ -79,17 +79,24 @@ class _ContextCore:
     attempt_jobs_carried: dict[str, dict[str, Any]] | None = None
     attempt_jobs_new: dict[str, dict[str, Any]] = field(default_factory=dict)
 
+    def _load_carried(
+        self, label: str, load: Callable[[str, str], dict[str, dict[str, Any]]]
+    ) -> dict[str, dict[str, Any]]:
+        path = self.attempts_path
+        if path and Path(path).exists():
+            try:
+                return load(path, f"{self.owner}/{self.name}")
+            except Exception as exc:
+                text = re.sub(r"[\r\n%]", " ", f"{type(exc).__name__}: {exc}")
+                print(f"{label} not used: {text[:300]}", file=sys.stderr)
+        return {}
+
     def on_branch(self, run: Run) -> bool:
-        """Whether `run`'s head commit is on the branch as `refs/heads/`
-        names it. A run's `head_branch` is only a name: a run on a tag named
-        like the branch carries it too, and its commit (and plan script) can
-        be anyone's with write access."""
         return bool(_FULL_SHA.fullmatch(run.head_sha or "")) and self.contains(
             run.head_sha, self._branch_tip()
         )
 
     def _newest_on_branch(self, runs: list[Run]) -> Run | None:
-        """The newest of `runs` on the branch (`on_branch`)."""
         return next(
             (
                 r
@@ -100,10 +107,6 @@ class _ContextCore:
         )
 
     def _branch_tip(self) -> str:
-        """The branch's tip commit, read from `refs/heads/<branch>` once, or
-        main's as the step resolved it (`policy.passed_main_tip`), which can
-        only be older. A failed or malformed read raises, so the verdict is
-        unreadable."""
         pm = _pm()
         if self.branch_tip is None and self.branch == "main":
             self.branch_tip = pm.policy.passed_main_tip(self.owner, self.name)
@@ -125,13 +128,6 @@ class _ContextCore:
         return self.branch_tip
 
     def contains(self, ancestor: str, sha: str) -> bool:
-        """Whether `sha` is `ancestor` or has it in its history: from a local
-        full-history clone when one holds both commits, else from the compare
-        API, whose `ahead` or `identical` status means `ancestor` is reachable
-        from `sha`, which is what `git merge-base --is-ancestor` tests. For the
-        branch tip the clone lacks (the branch moved after it was made), an
-        ancestor of the clone's copy of the branch is an ancestor of the tip
-        when that copy is (`_tip_bridge`), so one compare answers them all."""
         key = (ancestor, sha)
         if key not in self.contains_cache:
             if ancestor == sha:
@@ -149,11 +145,6 @@ class _ContextCore:
         return self.contains_cache[key]
 
     def _compare(self, ancestor: str, sha: str) -> bool:
-        """The compare API's answer to `contains`; a failed read raises.
-        Between two full SHAs the answer, yes or no, never changes, so the
-        run's gate processes share it (`run_cache`, `COMPARE_SECTION`). A
-        shared answer still counts in `compare_reads`, so every compare
-        budget spends exactly as it would on a read."""
         pm = _pm()
         self.compare_reads += 1
         key = None
@@ -172,11 +163,6 @@ class _ContextCore:
         return answer
 
     def _tip_bridge(self, tip: str) -> str | None:
-        """The first full-history clone's copy of the branch, read from
-        `refs/remotes/origin/<branch>` or else `refs/heads/<branch>`, when the
-        compare API reads it as an ancestor of `tip`; else None. Read once per
-        tip. A failed compare is None, not an error: each record then gets
-        its own compare, which raises on its own failure."""
         if tip not in self.bridge_cache:
             bridge = None
             local = (self._local_branch() or (None, None))[1]
@@ -189,15 +175,11 @@ class _ContextCore:
         return self.bridge_cache[tip]
 
     def _clones(self) -> list[Path]:
-        """The full-history clones `contains` asks, resolved once."""
         if self.local_clones is None:
             self.local_clones = _pm()._full_history_clones()
         return self.local_clones
 
     def _local_branch(self) -> tuple[Path, str] | None:
-        """The first full-history clone holding a copy of the branch, from
-        `refs/remotes/origin/<branch>` or else `refs/heads/<branch>`, and that
-        copy's commit; None when no clone holds one."""
         clones = self._clones()
         if not self.branch:
             return None
@@ -219,12 +201,6 @@ class _ContextCore:
         )
 
     def _chain_contains(self, ancestor: str, sha: str) -> bool | None:
-        """`contains` from one `git rev-list --first-parent` of the clone's
-        copy of the branch, read once: of two commits on that chain, the one
-        listed later (older) is the other's ancestor, and the one listed
-        earlier is not, since it descends from the other. A commit off the
-        chain (reached only through a merge's second parent, or absent) is
-        None, so the merge-base read answers it."""
         if self.chain is None:
             self.chain = {}
             if (local := self._local_branch()) is not None:
@@ -237,15 +213,6 @@ class _ContextCore:
         return None if at is None or of is None else at >= of
 
     def _local_contains(self, ancestor: str, sha: str) -> bool | None:
-        """`git merge-base --is-ancestor` in the first local clone that can
-        decide (exit 0 or 1), or None; two commits on the branch's
-        first-parent chain are answered from it (`_chain_contains`) with no
-        spawn. Only full SHA-1 ids are asked: a ref
-        name can point elsewhere locally than on GitHub. A shallow clone is
-        never asked, and graft files and replace refs are ignored, as any of
-        them would cut history and answer False for an ancestor. A partial
-        clone never lazy-fetches a missing commit: it exits non-zero and the
-        compare API answers."""
         if not (_FULL_SHA.fullmatch(ancestor) and _FULL_SHA.fullmatch(sha)):
             return None
         if (chained := self._chain_contains(ancestor, sha)) is not None:

@@ -5,14 +5,9 @@ import { EVENING, fixturePath, QUIET } from './bedroom/core/testing'
 
 const REPO_FILE = '/work/docs/conventions/themes.yaml'
 
-const setupThemesWorld = (
-  on: On,
-  {
-    repoYaml,
-    userConfig,
-  }: { repoYaml?: string; userConfig?: Record<string, unknown> } = {},
-) => {
-  mock.clock(on, { now: EVENING })
+type HostFiles = { repoYaml?: string; userConfig?: Record<string, unknown> }
+
+const answerThemesHost = (on: On, { repoYaml, userConfig }: HostFiles) => {
   mock.store(on, {})
   const registered: string[] = []
   const themes: string[] = []
@@ -24,15 +19,8 @@ const setupThemesWorld = (
     themes.push(`set ${e.backdrop !== undefined && 'scene' in e.backdrop ? e.backdrop.scene : 'none'}`)
     return { value: { isDrawn: true, requestId: 'backdrop' } }
   })
-  on('theme.clear', () => {
-    themes.push('clear')
-    return { value: { isDrawn: false, reason: 'cleared' } }
-  })
   on('ui.log', () => ({ value: undefined }))
   on('ui.toast', () => ({ value: undefined }))
-  on('session.usage', () => ({
-    value: { startedAt: EVENING, context: { window: 200_000, tokens: 20_000, percent: 10 }, rateLimits: [] },
-  }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('settings.read', (_, e) => ({
     value: e.source === 'user' && userConfig ? { pluginConfigs: { 'themes@melodic-software': { options: userConfig } } } : {},
@@ -48,6 +36,19 @@ const setupThemesWorld = (
     return { deny: `ENOENT: ${e.path}` }
   })
   return { registered, themes }
+}
+
+const setupThemesWorld = (on: On, files: HostFiles) => {
+  mock.clock(on, { now: EVENING })
+  const host = answerThemesHost(on, files)
+  on('theme.clear', () => {
+    host.themes.push('clear')
+    return { value: { isDrawn: false, reason: 'cleared' } }
+  })
+  on('session.usage', () => ({
+    value: { startedAt: EVENING, context: { window: 200_000, tokens: 20_000, percent: 10 }, rateLimits: [] },
+  }))
+  return host
 }
 
 const USER_FALSE_OPTS = { options: { ...QUIET, themes_enabled: false } }
@@ -88,22 +89,10 @@ test('enablement: explicit user true overrides repository false', USER_TRUE_OPTS
 })
 
 const setupSilentWorld = (on: On) => {
-  mock.store(on, {})
-  const registered: string[] = []
-  const themes: string[] = []
+  const host = answerThemesHost(on, { repoYaml: 'themes_enabled: false\n' })
   const processes: string[] = []
   const existsProbes: string[] = []
   const timers: number[] = []
-  on('command.register', (_, e) => {
-    registered.push(e.name)
-    return { value: { command: e.name } }
-  })
-  on('theme.set', (_, e) => {
-    themes.push(`set ${e.backdrop !== undefined && 'scene' in e.backdrop ? e.backdrop.scene : 'none'}`)
-    return { value: { isDrawn: true, requestId: 'backdrop' } }
-  })
-  on('ui.log', () => ({ value: undefined }))
-  on('ui.toast', () => ({ value: undefined }))
   on('clock.now', () => ({ value: EVENING }))
   on('clock.after', (_, e) => {
     timers.push(e.ms)
@@ -129,7 +118,6 @@ const setupSilentWorld = (on: On) => {
     processes.push(e.argv.join(' '))
     return { value: {} }
   })
-  on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.detach', (_, e) => ({ clientId: e.clientId }))
   on('session.attach', (_, e) => ({ clientId: e.clientId }))
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
@@ -137,18 +125,7 @@ const setupSilentWorld = (on: On) => {
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('session.stop', (_, e) => ({ isTurnRunning: e.isTurnRunning }))
   on('session.measure', (_, e) => ({ changed: e.changed }))
-  on('settings.read', () => ({ value: {} }))
-  on('fs.stat', (_, e) => {
-    if (fixturePath(e.path) === REPO_FILE) {
-      return { value: { kind: 'file', size: 22, mtimeMs: 0, isLink: false } }
-    }
-    return { deny: `ENOENT: ${e.path}` }
-  })
-  on('fs.read', (_, e) => {
-    if (fixturePath(e.path) === REPO_FILE) return { value: 'themes_enabled: false\n' }
-    return { deny: `ENOENT: ${e.path}` }
-  })
-  return { registered, themes, processes, existsProbes, timers }
+  return { ...host, processes, existsProbes, timers }
 }
 
 const SOUND_SIGNAL_OPTS = { options: { ...QUIET, sound: true, signal: true } }

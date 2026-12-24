@@ -1,14 +1,8 @@
 #!/usr/bin/env node
-/**
- * Materialize slice watch-checklist.md from skill template + watch.json signals.
- *
- * Usage: node watch/init-watch-checklist.js <slice-dir> [--force]
- */
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
@@ -24,11 +18,10 @@ import {
 import { isHighVolume } from "../watching/frame-budget.js";
 import { watchStatePath } from "./watch-state.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const TEMPLATE_PATH = path.resolve(__dirname, "../../templates/watch-checklist.md");
+const TEMPLATE_PATH = path.resolve(import.meta.dirname, "../../templates/watch-checklist.md");
 
 /**
- * @param {number} index 1-based
+ * @param {number} index
  * @returns {string}
  */
 export function formatSheetId(index) {
@@ -51,43 +44,23 @@ export function buildSheetCheckboxes(count) {
 }
 
 /**
- * Sheet-triage floor percent. `buildFloorsLine` uses this same computation.
- *
- * @param {string} contentClass
- * @param {number} durationSec
- * @param {number|string} sessionCount
+ * @param {number} ratio
  * @returns {number}
  */
-export function floorSheetTriagePct(contentClass, durationSec, sessionCount) {
-  const floors = outcomeFloors(
-    contentClass,
-    durationSec,
-    typeof sessionCount === "number" ? sessionCount : 1,
-  );
-  return Math.round(floors.minSheetTriageRatio * 100);
-}
+const toPct = (ratio) => Math.round(ratio * 100);
 
 /**
- * Build the floors sentence once the content class is known (vision-plan.md present).
- *
  * @param {string} contentClass
- * @param {string} durationHours formatted (e.g. "8.0")
+ * @param {string} durationHours
  * @param {number|string} sessionCount
- * @param {number} durationSec
+ * @param {ReturnType<typeof outcomeFloors>} floors
  * @returns {string}
  */
-export function buildFloorsLine(contentClass, durationHours, sessionCount, durationSec) {
-  const floors = outcomeFloors(
-    contentClass,
-    durationSec,
-    typeof sessionCount === "number" ? sessionCount : 1,
-  );
-  const sheetTriagePct = Math.round(floors.minSheetTriageRatio * 100);
-  const densificationPct = Math.round(floors.minDensificationRatio * 100);
+function buildFloorsLine(contentClass, durationHours, sessionCount, floors) {
   return (
     `**Floors for this slice** (from \`vision-plan\` class \`${contentClass}\`, ${durationHours}h, ` +
     `${sessionCount} sessions): ≥${floors.minSynthesisFrames} synthesis frames, ≥${floors.minPerHour}/h, ` +
-    `≥${sheetTriagePct}% sheet triage, ≥${densificationPct}% densification alignment.`
+    `≥${toPct(floors.minSheetTriageRatio)}% sheet triage, ≥${toPct(floors.minDensificationRatio)}% densification alignment.`
   );
 }
 
@@ -96,9 +69,7 @@ const CRITERIA_HASH = / <!-- criteria:([0-9a-f]+) -->\s*$/;
 const RESUME_HEADING = "## Resume notes";
 
 /**
- * Hash of a row's criteria text: the row without its checkbox state and stored hash.
- *
- * @param {string} line checklist row
+ * @param {string} line
  * @returns {string}
  */
 function criteriaHash(line) {
@@ -107,10 +78,7 @@ function criteriaHash(line) {
 }
 
 /**
- * Append each row's criteria hash beside its checkbox, so a later regenerate can tell
- * whether a tick still certifies the same criteria.
- *
- * @param {string} rendered freshly rendered checklist
+ * @param {string} rendered
  * @returns {string}
  */
 function stampCriteriaHashes(rendered) {
@@ -123,25 +91,12 @@ function stampCriteriaHashes(rendered) {
 const GENERATED_EVIDENCE_PREFIX = "  - evidence (generated): ";
 
 /**
- * Carry an existing checklist's ticks (matched by row id), the agent-written
- * evidence lines under each ticked row, and its Resume notes section into a
- * freshly rendered one, so a regenerate never erases agent evidence. Generated
- * evidence lines are not carried: `applyGeneratedTicks` rewrites them from the
- * current `watch.json` and `selection.json`, and a tick that rested only on
- * generated evidence is carried only if the generator still proves it. The row
- * text itself is regenerated. A tick whose stored criteria hash no longer matches
- * the regenerated row is dropped with its evidence and reported. A tick saved
- * before hashes existed has none to compare, so it is kept and gets the current hash.
- *
- * @param {string} rendered freshly rendered checklist, rows already hash-stamped
- * @param {string} previous checklist already on disk
- * @returns {{ text: string, dropped: string[] }} merged checklist and the row ids whose ticks were dropped
+ * @param {string} rendered
+ * @param {string} previous
+ * @returns {{ text: string, dropped: string[] }}
  */
 export function carryOverProgress(rendered, previous) {
-  /**
-   * @typedef {{ hash: string | null, evidence: string[], generated: boolean }} TickedRow
-   *   stored hash, agent evidence lines, whether generated evidence stood under the row
-   */
+  /** @typedef {{ hash: string | null, evidence: string[], generated: boolean }} TickedRow */
   /** @type {Map<string, TickedRow>} */
   const ticked = new Map();
   /** @type {TickedRow | null} */
@@ -186,8 +141,8 @@ export function carryOverProgress(rendered, previous) {
 }
 
 /**
- * @param {string} fact what the generator read
- * @returns {string} indented evidence line written under a generated tick
+ * @param {string} fact
+ * @returns {string}
  */
 function generatedEvidence(fact) {
   return `${GENERATED_EVIDENCE_PREFIX}${fact}`;
@@ -197,12 +152,8 @@ const COMPANION_ROWS = ["0b.1", "0b.2", "0b.3", "0b.4", "0b.5"];
 const COMPANION_NA_EVIDENCE = generatedEvidence("n/a, no `source/companion-sources.md` exists");
 
 /**
- * Tick each listed row and write its generated evidence line directly under it, above any
- * agent-written evidence a ticked row already carries. The text holds no generated evidence
- * lines yet: a fresh render has none and `carryOverProgress` does not carry them.
- *
- * @param {string} text checklist
- * @param {Map<string, string>} ticks row id -> evidence line
+ * @param {string} text
+ * @param {Map<string, string>} ticks
  * @returns {string}
  */
 export function applyGeneratedTicks(text, ticks) {
@@ -217,18 +168,15 @@ export function applyGeneratedTicks(text, ticks) {
 }
 
 /**
- * The rows the generator ticks from facts it reads, each with the evidence line naming the
- * fact. Rows 0.1-0.4 and 1.2 rest on facts it cannot read and are never listed.
- *
  * @param {object} facts
  * @param {string} facts.absSlice
- * @param {any} facts.watch parsed watch.json
- * @param {any} facts.selection parsed selection.json, or null when absent
- * @param {boolean | undefined} facts.recordedHighVolume highVolume as recorded, undefined when unrecorded
+ * @param {any} facts.watch
+ * @param {any} facts.selection
+ * @param {boolean | undefined} facts.recordedHighVolume
  * @param {number} facts.contactSheetCount
  * @param {number} facts.densificationWindowCount
  * @param {number} facts.durationSec
- * @returns {Map<string, string>} row id -> evidence line
+ * @returns {Map<string, string>}
  */
 export function generatedTicks({
   absSlice,
@@ -308,23 +256,16 @@ export function generatedTicks({
 
 /**
  * @param {string} filePath
- * @returns {string} the file's text, or "" when it does not exist
+ * @returns {string}
  */
 function readTextIfExists(filePath) {
   return fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8") : "";
 }
 
 /**
- * Write the checklist. With `force`, an existing checklist is regenerated (floors,
- * signals, per-sheet rows) and keeps its agent-written ticks, evidence and Resume notes,
- * except ticks on rows whose criteria changed: those are dropped and listed on stderr.
- * Generated evidence lines are rewritten: each run ticks the rows `generatedTicks` proves
- * now, with fresh evidence lines, and a row ticked only by an earlier generated line is
- * unticked once the generator no longer proves it.
- *
  * @param {string} sliceDir
  * @param {{ force?: boolean }} [options]
- * @returns {string} output path
+ * @returns {string}
  */
 export function initWatchChecklist(sliceDir, { force = false } = {}) {
   const absSlice = path.resolve(sliceDir);
@@ -375,11 +316,14 @@ export function initWatchChecklist(sliceDir, { force = false } = {}) {
   const videoSlug = path.basename(absSlice);
   const durationHours = (durationSec / 3600).toFixed(1);
 
-  const floorsLine = visionPlanPresent
-    ? buildFloorsLine(contentClass, durationHours, sessionCount, durationSec)
+  const floors = visionPlanPresent
+    ? outcomeFloors(contentClass, durationSec, typeof sessionCount === "number" ? sessionCount : 1)
+    : null;
+  const floorsLine = floors
+    ? buildFloorsLine(contentClass, durationHours, sessionCount, floors)
     : "**Floors for this slice:** deferred — pending `key-frames/vision-plan.md` (content class + floors set after the vision-plan lands; re-run with `--force`, which keeps ticks and Resume notes).";
-  const floorSheetTriageText = visionPlanPresent
-    ? `${floorSheetTriagePct(contentClass, durationSec, sessionCount)}%`
+  const floorSheetTriageText = floors
+    ? `${toPct(floors.minSheetTriageRatio)}%`
     : "the deferred floor";
 
   let template = fs.readFileSync(TEMPLATE_PATH, "utf8");

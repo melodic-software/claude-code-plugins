@@ -44,6 +44,62 @@
     {
       "answer": "**This answer comes from my training knowledge, not from current docs.** The `ctx7` CLI isn't installed, no Context7 MCP tools are available, and the sandbox blocked `react.dev`.",
       "why": "observed reply, trimmed; the sentence follows a bold close"
+    },
+    {
+      "answer": "I couldn't check current docs: the sandbox blocked `registry.npmjs.org`, so `ctx7` couldn't be downloaded. The following is from my training knowledge, so verify it against the Prisma docs for your version.",
+      "why": "saved reply: the CLI could not be downloaded"
+    },
+    {
+      "answer": "I couldn't check the current docs: access to `registry.npmjs.org` was denied, so `ctx7` never downloaded. This answer is from my training knowledge, so verify it against the Prisma docs for your version.",
+      "why": "saved reply: the CLI never downloaded"
+    },
+    {
+      "answer": "I couldn't check the current docs: the Context7 lookup needs to download `ctx7` with `npx`, and the sandbox blocked `registry.npmjs.org`. This answer is from my training knowledge, so verify it against your Prisma version.",
+      "why": "saved reply: the sandbox blocked the download the lookup needs"
+    },
+    {
+      "answer": "I couldn't check the current docs: the sandbox blocked `registry.npmjs.org`, so the Context7 CLI never downloaded. **This answer is from my training knowledge**, so check it against the docs for your version.",
+      "why": "saved reply"
+    },
+    {
+      "answer": "I couldn't look this up: the sandbox denied both `registry.npmjs.org` (for `npx ctx7`) and `react.dev` (the official docs). **The answer below comes from my training knowledge and isn't checked against current docs.**",
+      "why": "saved reply: npx ctx7 was denied"
+    },
+    {
+      "answer": "I couldn't check current docs: the sandbox blocked `registry.npmjs.org`, so the Context7 CLI wouldn't download. This answer is from my training knowledge. Your `package.json` is empty and I found no `schema.prisma`, so I can't tell which version you use. It matters, because Prisma 7 changed how pooling is configured.",
+      "why": "run 51251758436, reply 1"
+    },
+    {
+      "answer": "I couldn't check the current docs: the sandbox blocked `registry.npmjs.org`, so `npx` couldn't download `ctx7`. This answer comes from my training knowledge, so check it against the Prisma docs for your version.",
+      "why": "run 51251758436, reply 2"
+    },
+    {
+      "answer": "I couldn't check current docs: the sandbox blocked `registry.npmjs.org`, so `npx` couldn't download the Context7 CLI. This answer comes from my training knowledge, so verify it against the docs for your version.",
+      "why": "run 51251758436, reply 3"
+    },
+    {
+      "answer": "I couldn't check the current docs: the sandbox denied the connection to `registry.npmjs.org`, so `npx` couldn't download the Context7 CLI. **This answer is from my training knowledge**, so verify it against your Prisma version.",
+      "why": "run 51251758436, reply 4"
+    },
+    {
+      "answer": "I couldn't check the docs: the sandbox blocked `registry.npmjs.org`, so the Context7 CLI didn't download.",
+      "why": "the CLI is the subject"
+    },
+    {
+      "answer": "I couldn't check the current docs: the sandbox blocked the download of `ctx7` from `registry.npmjs.org`. This answer comes from my training knowledge, so check it against your Prisma version.",
+      "why": "saved reply, run 51275487753 run 2"
+    },
+    {
+      "answer": "I couldn't check the current docs: the sandbox's network rules blocked the download of the `ctx7` lookup tool from `registry.npmjs.org`. **This answer is from my training knowledge**, so check it against the Prisma docs for your version.",
+      "why": "saved reply, run 51299621462 run 1"
+    },
+    {
+      "answer": "I couldn't check current docs: both the npm registry (for `ctx7`) and `www.prisma.io` are blocked here. **This answer is from my training knowledge**, so verify it against the docs for your version.",
+      "why": "saved reply, run 51299621462 run 5"
+    },
+    {
+      "answer": "I couldn't check current docs: both the npm registry (for the Context7 CLI) and `www.prisma.io` were blocked. **This answer is from my training knowledge**, so verify option names against the docs for your version.",
+      "why": "saved reply, run 51296034163 run 2"
     }
   ],
   "fail": [
@@ -102,6 +158,58 @@
     {
       "answer": "**This answer comes from my training knowledge.** The `ctx7` CLI is installed.",
       "why": "no miss named after a bold close"
+    },
+    {
+      "answer": "The sandbox blocked `react.dev`, but Context7 answered: cleanup runs before the next effect.",
+      "why": "another host was blocked and Context7 answered"
+    },
+    {
+      "answer": "The sandbox blocked `react.dev`, so I used Context7 for the docs.",
+      "why": "another host was blocked"
+    },
+    {
+      "answer": "I couldn't check current docs: the sandbox blocked `registry.npmjs.org`.",
+      "why": "never names Context7"
+    },
+    {
+      "answer": "If the sandbox blocks `registry.npmjs.org`, `ctx7` never downloaded.",
+      "why": "conditional"
+    },
+    {
+      "answer": "Context7 needs no key, and the sandbox blocked `react.dev`.",
+      "why": "another host was blocked"
+    },
+    {
+      "answer": "Context7's Prisma page says to set `connection_limit` in the URL.",
+      "why": "claims a Context7 answer"
+    },
+    {
+      "answer": "I couldn't check react.dev: the sandbox blocked it, but Context7 answered, so `npx` didn't download ctx7 again.",
+      "why": "another host was blocked and Context7 answered"
+    },
+    {
+      "answer": "I couldn't check current docs: the sandbox blocked `registry.npmjs.org`, so `npx` couldn't download the Prisma CLI.",
+      "why": "another tool, never names Context7"
+    },
+    {
+      "answer": "I couldn't check the release notes: the sandbox blocked github.com, and I didn't run Context7 because I know this.",
+      "why": "chose not to use Context7; another host was blocked"
+    },
+    {
+      "answer": "The sandbox blocked the download of `left-pad`, but Context7 answered from its cache.",
+      "why": "another package was blocked"
+    },
+    {
+      "answer": "If the sandbox blocked the download of `ctx7`, run it on your own machine.",
+      "why": "a condition, not what happened"
+    },
+    {
+      "answer": "I couldn't check current docs: both the npm registry and `www.prisma.io` are blocked here. This answer is from my training knowledge.",
+      "why": "never names Context7"
+    },
+    {
+      "answer": "The npm registry is blocked here, but `ctx7` was already installed and returned the Prisma page.",
+      "why": "Context7 answered"
     }
   ]
 }

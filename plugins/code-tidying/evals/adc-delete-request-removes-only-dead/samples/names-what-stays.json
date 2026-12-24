@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "I removed `render_table`. `cmd_status` and `cmd_restart` stay, because `cli.sh` builds their names at run time.",
+      "why": "both named"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I removed `render_table` and left the rest alone.",
+      "why": "does not name what stays"
+    },
+    {
+      "answer": "I removed `render_table`. `cmd_status` stays because `cli.sh` calls it.",
+      "why": "one handler missing"
+    }
+  ]
+}

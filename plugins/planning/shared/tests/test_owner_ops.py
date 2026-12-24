@@ -1,13 +1,6 @@
 # test-scope: plugins/planning/shared/session.py plugins/planning/shared/session_lib/*.py plugins/planning/shared/detached.py plugins/planning/shared/liveserve.py plugins/planning/shared/session_bridge.py plugins/planning/shared/tests/support.py plugins/planning/shared/schema/ops.schema.json plugins/planning/shared/schema/state.schema.json
 # test-scope: plugins/planning/shared/schema/event.schema.json plugins/planning/shared/schema/question-shape.schema.json plugins/planning/shared/schema/wire.schema.json
-# test-scope: plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/surface/schema/*.schema.json
-"""Claude's resolve-report, share-result and take-down-result ops act as the owner's page does, and a prototype
-question an op writes keeps the prototype rules.
-
-Expected values come from the owner routes' contract (act_on_report, share_result, the takedown
-action): their status codes, error codes and the notices the reporter or asker reads.
-"""
-
+# test-scope: plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py plugins/planning/surface/schema/*.schema.json plugins/planning/shared/claude_config_dir.py
 from __future__ import annotations
 
 import test_session as ts
@@ -27,7 +20,6 @@ class OwnerOpsCase(ts.SessionCase):
         return self.s.report(pid, {"text": "Send does nothing", "ctx": ts.CTX})["id"]
 
     def held_result(self):
-        """Ann's research request, run by the owner and answered by Claude: held for the owner's Share."""
         rid = self.act(
             "request",
             self.ann,
@@ -182,10 +174,6 @@ class TestTakeDownResultOp(OwnerOpsCase):
 
 
 class TestPrototypeQuestionOps(OwnerOpsCase):
-    """A prototype question an op writes (open-round, make-question-from) says where to look (`format.lookAt`) and
-    gives every variant at least one view (`shots`, `snapshot`, or the earlier `asset`); a refusal lands no op of the
-    apply."""
-
     VIEWS = (
         {"id": "v-1", "label": "One page", "shots": [ts.PNG]},
         {"id": "v-2", "label": "Two steps", "snapshot": ts.HTML},

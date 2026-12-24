@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: everything that starts at logon. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#21-startup-items for the rubric.
-#>
 [CmdletBinding()]
 param(
     [switch]$Human,
@@ -39,25 +33,24 @@ $locations = @(
     @{ Scope = 'common-folder'; Approved = $true }
 )
 
-$FailureSummary = 'Startup items check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
+    param([string[]]$MutedKeys)
+
     $items = [System.Collections.Generic.List[pscustomobject]]::new()
-    $readStates = [System.Collections.Generic.List[string]]::new()
     $unreadable = [System.Collections.Generic.List[string]]::new()
 
     foreach ($location in $locations) {
         $source = [ordered]@{ Scope = $location.Scope }
         if ($location.ContainsKey('Key')) { $source['Key'] = $location.Key }
         $read = Get-RunKeyEntry @source
-        $readStates.Add($read.ReadState)
-        if (-not (Test-ReadStateUsable $read.ReadState)) { $unreadable.Add("$($source.Values -join ' '): $($read.ReadState)") }
+        if (-not (Test-ReadStateUsable $read.ReadState)) {
+            $unreadable.Add("$($source.Values -join ' '): $($read.ReadState)")
+        }
         if (@($read.Entries).Count -eq 0) { continue }
 
         $approved = @{}
         if ($location.Approved) {
             $approvedRead = Read-StartupApproved -Scope $location.Scope
-            $readStates.Add($approvedRead.ReadState)
             if (-not (Test-ReadStateUsable $approvedRead.ReadState)) {
                 $unreadable.Add("$($location.Scope) StartupApproved: $($approvedRead.ReadState)")
             }
@@ -67,7 +60,8 @@ $CheckBody = {
         foreach ($entry in $read.Entries) {
             $state = $approved[$entry.Name]
             $approvedState = $state ? $state.State : 'none'
-            $items.Add((New-FindingItem -Kind 'startup' -Identity @($entry.Scope, $entry.Kind, $entry.Name) -MutedKeys $MutedKeys `
+            $items.Add((New-FindingItem -Kind 'startup' -Identity @($entry.Scope, $entry.Kind, $entry.Name) `
+                        -MutedKeys $MutedKeys `
                         -Severity ($approvedState -eq 'unknown' ? 'UNKNOWN' : 'INFO') -Title $entry.Name -Fields @{
                         kind              = $entry.Kind
                         scope             = $entry.Scope
@@ -82,7 +76,6 @@ $CheckBody = {
     }
 
     $tasks = Get-LogonTaskInventory
-    $readStates.Add($tasks.ReadState)
     if (-not (Test-ReadStateUsable $tasks.ReadState)) { $unreadable.Add("logon tasks: $($tasks.ReadState)") }
     foreach ($task in $tasks.Tasks) {
         $items.Add((New-FindingItem -Kind 'task' -Identity @($task.TaskPath, $task.TaskName) -MutedKeys $MutedKeys `
@@ -104,14 +97,14 @@ $CheckBody = {
     $taskCount = @($tasks.Tasks).Count
     $mutedCount = @($items | Where-Object { $_.muted }).Count
 
-    $severity = Get-UnmutedSeverity -Items $items.ToArray() -ReadState $readStates.ToArray()
+    $severity = Get-UnmutedSeverity -Items $items.ToArray()
     if ($unreadable.Count -gt 0) { $severity = 'UNKNOWN' }
     $summary = ("$($items.Count) startup item(s): $enabledCount start at logon, $disabledCount disabled, " +
         "$unknownCount in an unrecognized state; $taskCount logon task(s).")
     if (-not $tasks.Complete) { $summary += ' Logon tasks are partial without elevation.' }
     if ($unreadable.Count -gt 0) { $summary += " Unreadable: $($unreadable -join ', ')." }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Commands $commands -Detail @{
         items               = $items.ToArray()
         items_count         = $items.Count
@@ -126,4 +119,6 @@ $CheckBody = {
         -AdminFields ($tasks.Complete ? @() : @('tasks_complete')) `
         -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'Startup items check failed.' -Human:$Human `
+    -CheckBody $checkBody -BodyArgument @{ MutedKeys = $MutedKeys }

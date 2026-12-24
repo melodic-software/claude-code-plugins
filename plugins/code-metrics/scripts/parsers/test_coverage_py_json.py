@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Output-based tests for coverage_py_json.py, driven at its command line.
-
-The committed fixture is `../fixtures/coverage/coverage-py.json`, written in
-the shape `coverage json` emits at 7.6.0 and later (the release that added the
-per-function regions). The pre-7.6.0 shape, and a report that is JSON but not
-a coverage.py report, are written into a temporary directory.
-"""
-
 from __future__ import annotations
 
 import json

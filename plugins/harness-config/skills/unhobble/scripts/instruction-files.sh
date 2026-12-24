@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Exit: 0 done, 2 usage, a bad root, or an instruction file git rm would refuse.
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 NAMES=(CLAUDE.md CLAUDE.local.md .claude/CLAUDE.md AGENTS.md .claude/AGENTS.md)
 
@@ -50,7 +51,7 @@ occupied() {
 
 index_flag_hidden() {
   local v
-  v="$(git -C "$root" ls-files -v -- "$1" 2>/dev/null | head -n 1)"
+  v="$(git -C "$root" ls-files -v -- "$1" 2>/dev/null | head -n 1)" || true
   case "${v:0:1}" in
     [a-z] | S) printf 'index-flag' ;;
     *) ;;

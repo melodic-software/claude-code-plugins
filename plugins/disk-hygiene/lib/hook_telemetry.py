@@ -1,11 +1,3 @@
-"""Stdlib-only HOOK_TELEMETRY_SINK emitter for disk-hygiene Python hooks.
-
-disk-hygiene's wired hooks invoke Python directly (not bash wrappers), so this
-module is the fleet's native Python telemetry path — a deliberate parallel to
-``lib/hook-utils.sh`` ``hook::emit_telemetry``, not a subprocess wrapper around
-it. Contract: ``docs/contracts/hook-telemetry/README.md``.
-"""
-
 from __future__ import annotations
 
 import json
@@ -23,11 +15,12 @@ _PROJECT_DIR_ENV = "CLAUDE_PROJECT_DIR"
 
 
 def _is_absolute_sink_path(sink: str) -> bool:
-    """A POSIX absolute path, or a Windows drive-qualified one."""
     return sink.startswith("/") or (len(sink) >= 2 and sink[1] == ":")
 
 
 def _resolve_sink(sink: str, repo_root: str | None) -> str | None:
+    if sink.startswith("@"):
+        return None
     if _is_absolute_sink_path(sink):
         return sink
     root = repo_root or os.environ.get(_PROJECT_DIR_ENV, "")
@@ -64,15 +57,8 @@ def _build_envelope(
 
 
 def _dispatch_sink(sink_path: str, envelope: str) -> None:
-    """Launch the sink in an independent process; never wait for it to finish.
-
-    A daemon thread is insufficient: these hooks are short-lived Python commands
-    that call ``os._exit`` or return immediately, which terminates daemon threads
-    before ``subprocess.run`` completes. Mirror ``hook::emit_telemetry``'s
-    background subshell instead.
-    """
     try:
-        proc = subprocess.Popen(  # noqa: S603
+        proc = subprocess.Popen(  # noqa: S603  # false-positive: no shell, and it runs the sink the user's or the project's settings name
             [sink_path],
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
@@ -88,8 +74,6 @@ def _dispatch_sink(sink_path: str, envelope: str) -> None:
 
 
 class TelemetryEvent(NamedTuple):
-    """Fields for one hook telemetry emission."""
-
     hook_id: str
     hook_event: str
     status: str
@@ -98,20 +82,8 @@ class TelemetryEvent(NamedTuple):
     repo_root: str | None = None
 
 
-def emit(
-    event_or_hook_id: TelemetryEvent | str | None = None,
-    *args: Any,
-    **kwargs: Any,
-) -> None:
-    """Fire-and-forget one telemetry envelope. No-op when the sink is unset."""
-    if isinstance(event_or_hook_id, TelemetryEvent):
-        if args or kwargs:
-            raise TypeError("emit() accepts either a TelemetryEvent or field arguments")
-        event = event_or_hook_id
-    elif event_or_hook_id is None:
-        event = TelemetryEvent(**kwargs)
-    else:
-        event = TelemetryEvent(event_or_hook_id, *args, **kwargs)
+def emit(*args: Any, **kwargs: Any) -> None:
+    event = TelemetryEvent(*args, **kwargs)
     sink = os.environ.get(_HOOK_TELEMETRY_SINK_ENV, "")
     resolved = _resolve_sink(sink, event.repo_root) if sink else None
     if resolved:

@@ -322,7 +322,6 @@ RULES: tuple[tuple[str, str, str], ...] = (
     *(("contract", "segment", s) for s in ("specs", "rfcs", "proposals")),
     ("contract", "name", "*.schema.json"),
     ("contract", "name", "openapi*"),
-    *(("unknown", "extension-allow", p) for p in sorted(TEXT_ALLOW)),
 )
 CLASSES = (
     "setup",
@@ -401,13 +400,14 @@ def resolve(
     return kept
 
 
-def compile_spellings(
-    spellings: list[tuple[str, str]],
-) -> tuple[
+Compiled = tuple[
     bool,
     tuple[str, ...],
     list[tuple[str, re.Pattern[str], re.Pattern[str]]],
-]:
+]
+
+
+def compile_spellings(spellings: list[tuple[str, str]]) -> Compiled:
     lowered = tuple({text.lower() for _, text in spellings})
     ascii_only = all(text.isascii() for text in lowered)
     compiled = [
@@ -421,19 +421,8 @@ def compile_spellings(
     return ascii_only, lowered, compiled
 
 
-def matches(
-    line: str,
-    spellings: list[tuple[str, str]],
-    compiled: tuple[
-        bool,
-        tuple[str, ...],
-        list[tuple[str, re.Pattern[str], re.Pattern[str]]],
-    ]
-    | None = None,
-) -> list[tuple[int, int, str]]:
-    ascii_only, lowered, patterns = (
-        compiled if compiled is not None else compile_spellings(spellings)
-    )
+def matches(line: str, compiled: Compiled) -> list[tuple[int, int, str]]:
+    ascii_only, lowered, patterns = compiled
     if ascii_only and line.isascii():
         line_lower = line.lower()
         if not any(needle in line_lower for needle in lowered):
@@ -472,11 +461,11 @@ def fires(kind: str, pat: str, dirs: list[str], name: str, head: str) -> bool:
 
 
 def classify(rel: str, head: str) -> tuple[str, str]:
-    first5 = "\n".join(head.split("\n")[:5]).lower()
+    first5 = "\n".join(head.split("\n", 5)[:5]).lower()
     parts = rel.lower().split("/")
     dirs, name = parts[:-1], parts[-1]
     for cls, kind, pat in RULES:
-        if kind != "extension-allow" and fires(kind, pat, dirs, name, first5):
+        if fires(kind, pat, dirs, name, first5):
             return cls, f"{kind}:{pat}"
     if not any(fnmatch.fnmatchcase(name, p) for p in TEXT_ALLOW):
         return "unknown", "default:unknown-kind"
@@ -493,7 +482,7 @@ def matches_prefixes(rel: str, wanted: list[str]) -> bool:
 
 
 def tracked(root: Path, prefixes: list[str]) -> list[str]:
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [_GIT, "-C", str(root), "ls-files", "-z"], capture_output=True
     )
     if proc.returncode != 0:
@@ -539,13 +528,13 @@ def prefilter_candidates(
         + "|".join(pcre_escape(text) for _, text in spellings)
         + r")|\x00|\xff\xfe|\xfe\xff"
     )
-    p_ls = subprocess.Popen(  # noqa: S603
+    p_ls = subprocess.Popen(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [_GIT, "-C", str(root), "ls-files", "-v", "-s", "-z"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         env=env,
     )
-    p_grep = subprocess.Popen(  # noqa: S603
+    p_grep = subprocess.Popen(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [
             _GIT,
             "-c",
@@ -585,9 +574,7 @@ def prefilter_candidates(
         rel = name.decode("utf-8", "surrogateescape")
         if matches_prefixes(rel, wanted):
             all_files.append(rel)
-            parts = meta.split(b" ", 2)
-            tag = parts[0] if parts else b""
-            mode = parts[1] if len(parts) > 1 else b""
+            tag, mode, _ = meta.split(b" ", 2)
             if mode == b"120000" or tag == b"S" or tag.islower():
                 always_scan.add(rel)
     matched = {
@@ -598,7 +585,6 @@ def prefilter_candidates(
 
 
 def unreadable(data: bytes) -> str | None:
-    """Why the bytes are not UTF-8-compatible text, or None when they are."""
     for bom, reason in WIDE_BOMS:
         if data.startswith(bom):
             return reason
@@ -608,7 +594,6 @@ def unreadable(data: bytes) -> str | None:
 
 
 def decode(data: bytes) -> tuple[str, str]:
-    """(bom, text) with every byte recoverable by encode()."""
     text = data.decode("utf-8", "surrogateescape")
     if text.startswith(BOM):
         return BOM, text[1:]
@@ -620,7 +605,6 @@ def encode(bom: str, text: str) -> bytes:
 
 
 def anchor(lines: list[str], i: int) -> str:
-    """Hash of line i and its neighbors ("" past either end), each without a CR."""
     near = (
         lines[i - 1] if i else "",
         lines[i],
@@ -630,8 +614,11 @@ def anchor(lines: list[str], i: int) -> str:
     return hashlib.sha256(raw.encode("utf-8", "surrogateescape")).hexdigest()[:12]
 
 
+CONTROL_BYTES = bytes(b for b in range(0x20) if b not in (9, 10, 13))
+
+
 def control_count(data: bytes) -> int:
-    return sum(1 for b in data if b < 0x20 and b not in (9, 10, 13))
+    return len(data) - len(data.translate(None, CONTROL_BYTES))
 
 
 def read(root: Path, rel: str) -> bytes:
@@ -646,16 +633,17 @@ UNICODE_BREAKS = re.compile("[\u0085\u2028\u2029\u202a-\u202e\u2066-\u2069]")
 
 
 def shown(line: str) -> str:
-    """The line without its CR terminator, tab as \\t, other C0 and DEL as \\xNN,
-    and Unicode line breaks and bidi controls as \\uXXXX."""
     text = CONTROL.sub(lambda m: f"\\x{ord(m[0]):02x}", line.removesuffix("\r"))
     text = UNICODE_BREAKS.sub(lambda m: f"\\u{ord(m[0]):04x}", text)
     return text.replace("\t", "\\t")
 
 
+SiteRow = tuple[str, str, int, int, str, str, str, str]
+
+
 def _emit_find_output(
     fmt: str,
-    rows: list[tuple[str, str, int, int, str, str, str, str]],
+    rows: list[SiteRow],
     skips: list[tuple[str, str]],
 ) -> None:
     if fmt == "summary":
@@ -698,11 +686,11 @@ def cmd_find(args: argparse.Namespace) -> int:
     spellings = forms(args.old)
     compiled = compile_spellings(spellings)
     candidates: list[str] | None = None
-    if not getattr(args, "no_prefilter", False):
+    if not args.no_prefilter:
         candidates = prefilter_candidates(root, args.paths, spellings)
     if candidates is None:
         candidates = tracked(root, args.paths)
-    rows: list[tuple[str, str, int, int, str, str, str, str]] = []
+    rows: list[SiteRow] = []
     skips: list[tuple[str, str]] = []
     for rel in candidates:
         try:
@@ -719,16 +707,21 @@ def cmd_find(args: argparse.Namespace) -> int:
             skips.append((rel, why))
             continue
         _, text = decode(data)
-        cls, reason = classify(where.relative_to(base).as_posix(), text)
         lines = text.split("\n")
-        for num, line in enumerate(lines, 1):
-            found = matches(line, spellings, compiled)
-            if found:
-                mark = anchor(lines, num - 1)
-                rows += [
-                    (cls, rel, num, start + 1, tag, reason, mark, shown(line))
-                    for start, _, tag in found
-                ]
+        hits = [
+            (num, line, found)
+            for num, line in enumerate(lines, 1)
+            if (found := matches(line, compiled))
+        ]
+        if not hits:
+            continue
+        cls, reason = classify(where.relative_to(base).as_posix(), text)
+        for num, line, found in hits:
+            mark = anchor(lines, num - 1)
+            rows += [
+                (cls, rel, num, start + 1, tag, reason, mark, shown(line))
+                for start, _, tag in found
+            ]
     _emit_find_output(args.format, rows, skips)
     return 0 if rows else 1
 
@@ -765,7 +758,7 @@ def plan_file(
             data,
             [],
         )
-    spellings = forms(args.old)
+    compiled = compile_spellings(forms(args.old))
     lines = text.split("\n")
     refusals = []
     edits: dict[int, list[tuple[int, int, str, str]]] = {}
@@ -778,7 +771,7 @@ def plan_file(
         if anchor(lines, num - 1) != mark:
             refusals.append(f"{tag}: line text changed since find (anchor {mark})")
             continue
-        hit = [m for m in matches(line, spellings) if m[0] == col - 1]
+        hit = [m for m in matches(line, compiled) if m[0] == col - 1]
         if not hit:
             refusals.append(f"{tag}: no match of the value at col {col}")
             continue
@@ -920,7 +913,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
     if args.cmd == "rules":
-        for row in RULES:
+        allowed = (("unknown", "extension-allow", p) for p in sorted(TEXT_ALLOW))
+        for row in (*RULES, *allowed):
             print("\t".join(row))
         return 0
     if not args.old:

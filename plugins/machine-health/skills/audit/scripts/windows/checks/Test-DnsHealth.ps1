@@ -1,8 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: DNS resolution + default-gateway reachability. Emits a CheckResult JSON on stdout.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 
@@ -14,12 +10,11 @@ $id = 'dns-health'
 $category = 'network'
 $commands = @(
     'Resolve-DnsName microsoft.com -Type A -DnsOnly -QuickTimeout'
-    'Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1 | Where-Object NextHop -NE 0.0.0.0 | ForEach-Object { Test-Connection -TargetName $_.NextHop -Count 1 -TimeoutSeconds 1 }'
+    ('Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1 | Where-Object ' +
+    'NextHop -NE 0.0.0.0 | ForEach-Object { Test-Connection -TargetName $_.NextHop -Count 1 -TimeoutSeconds 1 }')
 )
 
-$FailureSummary = 'DNS health check failed.'
-$PassThru = $false
-$CheckBody = {
+$checkBody = {
     $targets = @('microsoft.com', 'github.com')
     $failures = [System.Collections.Generic.List[string]]::new()
 
@@ -58,10 +53,10 @@ $CheckBody = {
         $summary = "DNS resolution failed for: $($failures -join ', ').$gatewayNote"
     } elseif ($null -eq $gatewayReachable) {
         $severity = 'INFO'
-        $summary = "DNS $($targets.Count - $failures.Count)/$($targets.Count) resolved; gateway unknown."
+        $summary = "DNS $($targets.Count)/$($targets.Count) resolved; gateway unknown."
     }
 
-    $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+    New-HealthResult -Id $id -Category $category -Os 'windows' `
         -Severity $severity -Summary $summary -Commands $commands `
         -Detail @{
         targets_total     = $targets.Count
@@ -72,4 +67,6 @@ $CheckBody = {
     } `
         -NeedsAdmin $false -RanSuccessfully $true
 }
-. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
+. (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+    -Commands $commands -FailureSummary 'DNS health check failed.' -Human:$Human `
+    -CheckBody $checkBody

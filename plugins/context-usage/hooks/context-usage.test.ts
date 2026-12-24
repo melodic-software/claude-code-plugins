@@ -45,6 +45,7 @@ const VERDICT = {
 } as const
 type Verdict = keyof typeof VERDICT
 const crossing = (to: Verdict) => `context-usage: ${VERDICT[to]}.`
+const passedThreshold = (zone: Verdict) => `context-usage: ${VERDICT[zone]}, past an operator threshold. context-usage (operator setting for a threshold): handoff.`
 
 type World = {
   percent: number | undefined
@@ -71,6 +72,7 @@ type World = {
   suggested: string[]
   suggestCalls: number
   logs: string[]
+  debug: string[]
   toasts: string[]
   below: string[]
   ran: string[]
@@ -103,6 +105,7 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
     suggested: [],
     suggestCalls: 0,
     logs: [],
+    debug: [],
     toasts: [],
     below: [],
     ran: [],
@@ -216,7 +219,7 @@ const world = (stub: any, init: Partial<World> = {}, env: Record<string, string>
   })
   on('ui.invalidate', () => ({ value: undefined }))
   on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
-    if (e.to !== 'debug') w.logs.push(e.text)
+    ;(e.to === 'debug' ? w.debug : w.logs).push(e.text)
     return { value: undefined }
   })
   on('prompt.read', () => ({ value: { text: w.box, cursor: w.box.length } }))
@@ -253,8 +256,29 @@ const bash = ($: any, agentId?: string) => $.tool.call({ tool: 'Bash', command: 
 const write = ($: any, file_path = '/work/a.ts', agentId?: string) =>
   $.tool.call({ tool: 'Write', file_path, content: 'x', ...(agentId ? { agentId } : {}) })
 const prompt = ($: any, kind = 'sdk', extra: object = {}) => $.prompt.submit({ text: 'go', wait: false, origin: { kind }, ...extra })
+const bashThroughRetries = async ($: any, clock: { advance(ms: number): Promise<unknown> }) => {
+  const pending = bash($)
+  for (let i = 0; i < 2; i += 1) {
+    await Promise.resolve()
+    await clock.advance(100)
+  }
+  return pending
+}
+const load = ($: any) => $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+const end = ($: any, reason: string, sessionId = 'sess-1') => $.session.end({ reason, sessionId, resume: { id: sessionId } } as any)
+const measure = ($: any, percent: number) =>
+  $.session.measure({ context: { window: 200_000, percent, tokens: percent * 2_000 }, rateLimits: [], changed: ['context'] } as any)
+const statusOf = async ($: any) => JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result))
+const finishTurn = ($: any) => $.turn.complete({ text: 'done', reason: 'answer' } as any)
+const heldTurn = async ($: any, w: World, percent = 60) => {
+  await prompt($, 'composer')
+  w.percent = percent
+  await bash($)
+  await finishTurn($)
+}
 const OPTIONS =
   'context-usage: options: record decisions and pending items in a durable file, then continue, /compact, or hand off with /session-flow:handoff, as you and the user choose; /context shows what fills the window. A zone never calls for terser output, fewer agents, or lower quality.'
+const OPTIONS_BODY = OPTIONS.replace('context-usage: ', '')
 const REASSURANCE = 'context-usage: auto-compaction is on, so context use alone is no reason to stop or to trim the task itself; compacting or handing off stays a choice for you and the user.'
 const own = (context: readonly string[] | undefined) => (context ?? []).filter(c => c.startsWith('context-usage') && c !== OPTIONS)
 const options = (context: readonly string[] | undefined) => (context ?? []).filter(c => c === OPTIONS)
@@ -360,7 +384,7 @@ test('lines: a reading session.measure carries reaches Claude at the next carrie
   const { w } = world(on)
   await bash($)
   w.percent = 60
-  await $.session.measure({ context: { window: 200_000, percent: 60, tokens: 120_000 }, rateLimits: [], changed: ['context'] } as any)
+  await measure($, 60)
   w.percent = undefined
   expect(own((await prompt($)).context)).toEqual([crossing('moderate')])
 })
@@ -401,7 +425,7 @@ test('lines: an operator threshold passed in the light zone gets its line and no
   await bash($)
   w.percent = 31
   expect((await bash($)).context).toEqual([
-    `context-usage: light zone (1 of 3), past an operator threshold. context-usage (operator setting for a threshold): handoff.`,
+    passedThreshold('light'),
   ])
 })
 
@@ -556,7 +580,7 @@ test('zones.json: action none at the heavy zone keeps the bare crossing line', a
 test('zones.json: an extra threshold gets its approach line and its line once per cycle', async ($, on) => {
   const { w } = world(on)
   zonesFile(w, { thresholds: [{ at_percent: 60, action: 'handoff' }] })
-  const passed = `context-usage: moderate zone (2 of 3), past an operator threshold. context-usage (operator setting for a threshold): handoff.`
+  const passed = passedThreshold('moderate')
   expect(await walk($, w, [30, 52, 56, 60, 58, 61, 30, 61])).toEqual([
     [],
     [crossing('moderate')],
@@ -588,7 +612,7 @@ test('compaction window: the upstream percent, whatever its basis, never moves t
 
 test('compaction window: the status tool reports input tokens over the auto-compact window and names that window', async ($, on) => {
   world(on, { window: 1_000_000, compactWindow: 400_000, tokens: 81_287, percent: 8, upstreamPercent: 8 })
-  const answer = JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result))
+  const answer = await statusOf($)
   expect([answer.zone, answer.used_percentage, answer.context_window_size, answer.auto_compact_window]).toEqual(['light', 20, 1_000_000, 400_000])
 })
 
@@ -602,14 +626,14 @@ test('compaction window: one equal to the model window, or above it, leaves the 
 test('compaction window: a zones.json threshold reads against the percentage of the lowered window', async ($, on) => {
   const { w } = world(on, { compactWindow: 100_000 })
   zonesFile(w, { thresholds: [{ at_percent: 60, action: 'handoff' }] })
-  const passed = `context-usage: moderate zone (2 of 3), past an operator threshold. context-usage (operator setting for a threshold): handoff.`
+  const passed = passedThreshold('moderate')
   expect(await walk($, w, [10, 54, 61])).toEqual([[], [crossing('moderate')], [passed]])
 })
 
 test('compaction window: a threshold that fired stays fired when the window changes mid-cycle', async ($, on) => {
   const { w } = world(on, { compactWindow: 100_000 })
   zonesFile(w, { thresholds: [{ at_percent: 60, action: 'handoff' }] })
-  const passed = `context-usage: moderate zone (2 of 3), past an operator threshold. context-usage (operator setting for a threshold): handoff.`
+  const passed = passedThreshold('moderate')
   expect(await walk($, w, [10, 61])).toEqual([[], [crossing('moderate'), passed]])
   w.compactWindow = 200_000
   expect(await walk($, w, [61])).toEqual([[]])
@@ -617,11 +641,10 @@ test('compaction window: a threshold that fired stays fired when the window chan
 
 test('compaction window: with auto-compact off the percentage is of the model window, whatever window the engine reports', async ($, on) => {
   world(on, { window: 1_000_000, compactWindow: 400_000, autoCompactOff: true, tokens: 500_000, percent: 50 })
-  const answer = JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result))
+  const answer = await statusOf($)
   expect([answer.used_percentage, answer.auto_compact_window]).toEqual([50, 1_000_000])
 })
 
-const statusOf = async ($: any) => JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result))
 const lowered = LARGE_ROW.window * 0.4
 
 test('compaction window: the status tool publishes the shipped percents and margin, and token edges held to the lowered window', async ($, on) => {
@@ -630,11 +653,7 @@ test('compaction window: the status tool publishes the shipped percents and marg
   expect([answer.zone, answer.used_percentage, answer.bands, answer.approach_margin, answer.basis_source]).toEqual([
     'light',
     9,
-    {
-      ...SHIPPED_PERCENTS,
-      light_max_tokens: edgeOf(ZONE_DEFAULTS.light_max_used_percentage, lowered, LARGE_ROW.light_max_tokens),
-      moderate_max_tokens: edgeOf(ZONE_DEFAULTS.moderate_max_used_percentage, lowered, LARGE_ROW.moderate_max_tokens),
-    },
+    shippedBands(LARGE_ROW.window, lowered),
     ZONE_DEFAULTS.approach_margin,
     'auto_compact',
   ])
@@ -644,7 +663,7 @@ test('edges: a full window publishes its class row; switching the auto-compact w
   const { w } = world(on, { window: LARGE_ROW.window, percent: 9 })
   expect((await statusOf($)).bands).toEqual(shippedBands(LARGE_ROW.window))
   w.compactWindow = lowered
-  expect((await statusOf($)).bands.moderate_max_tokens).toBe(edgeOf(ZONE_DEFAULTS.moderate_max_used_percentage, lowered, LARGE_ROW.moderate_max_tokens))
+  expect((await statusOf($)).bands.moderate_max_tokens).toBe(shippedBands(LARGE_ROW.window, lowered).moderate_max_tokens)
   w.compactWindow = undefined
   expect((await statusOf($)).bands).toEqual(shippedBands(LARGE_ROW.window))
 })
@@ -878,11 +897,8 @@ test('line data: with no breakdown the auto-compaction state is unknown, so a li
 
 test('line data: the operator offer the person sends leaves the reassurance line out', OPERATOR_PERCENT, async ($, on) => {
   const { w } = world(on)
-  await prompt($, 'composer')
-  w.percent = 60
-  await bash($)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
-  expect(w.suggested).toEqual([`FYI, context-usage: moderate zone (2 of 3), 60% of the window used. ${OPTIONS.replace('context-usage: ', '')}`])
+  await heldTurn($, w)
+  expect(w.suggested).toEqual([`FYI, context-usage: moderate zone (2 of 3), 60% of the window used. ${OPTIONS_BODY}`])
 })
 
 test('line data: a window size alone is no count, so it gets no reassurance line', LINE_DATA_WINDOW, async ($, on) => {
@@ -926,7 +942,6 @@ test('switch: context_usage_hooks_enabled false sends no line', HOOKS_OFF, async
 })
 
 
-const restated = (zone: Verdict, tail = '') => `context-usage: ${VERDICT[zone]}.${tail}`
 const compact = ($: any, trigger: string, extra: object = {}) => $.session.compact({ trigger, messages: MESSAGES, ...extra } as any)
 
 const UNAVAILABLE = 'context-usage: the context reading is unavailable after the compaction, until the next API response.'
@@ -953,7 +968,7 @@ test('compaction: once figures arrive the zone the figures give is sent, with co
   expect(own((await prompt($)).context)).toEqual([UNAVAILABLE])
   w.percent = 20
   const after = (await bash($)).context
-  expect(own(after)).toEqual([restated('lightCompacted')])
+  expect(own(after)).toEqual([crossing('lightCompacted')])
   expect(options(after)).toEqual([])
   expect(own((await bash($)).context)).toEqual([])
 })
@@ -964,7 +979,7 @@ test('compaction: figures at the first reading restate the zone they give, with 
   await compact($, 'manual')
   w.percent = 65
   const after = (await prompt($)).context
-  expect(own(after)).toEqual([restated('moderateCompacted')])
+  expect(own(after)).toEqual([crossing('moderateCompacted')])
   expect(options(after)).toEqual([OPTIONS])
 })
 
@@ -974,7 +989,7 @@ test('compaction: the cycle restarts at the zone the figures give, so a later cl
   await compact($, 'manual')
   w.percent = 20
   await prompt($)
-  expect((await walk($, w, [60])).flat()).toEqual([`context-usage: ${VERDICT.moderateCompacted}.`])
+  expect((await walk($, w, [60])).flat()).toEqual([crossing('moderateCompacted')])
 })
 
 test('compaction: a precompute dispatch restates nothing and degrades nothing', async ($, on) => {
@@ -1004,13 +1019,13 @@ test('compaction: the settings hook marker alone is reported once, beside the zo
   const { w } = world(on)
   await walk($, w, [30])
   w.files[`${CTX}/sess-1.compacted`] = { text: '{}', mtimeMs: 1 }
-  expect((await walk($, w, [10, 12])).flat()).toEqual([restated('lightCompacted')])
+  expect((await walk($, w, [10, 12])).flat()).toEqual([crossing('lightCompacted')])
 })
 
 test('resume: a light verdict is not restated after an in-process resume', async ($, on) => {
   const { w } = world(on)
   await walk($, w, [30])
-  await $.session.end({ reason: 'resume', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+  await end($, 'resume')
   w.sid = 'sess-2'
   expect(own((await prompt($)).context)).toEqual([])
   expect(own((await bash($)).context)).toEqual([])
@@ -1019,23 +1034,23 @@ test('resume: a light verdict is not restated after an in-process resume', async
 test('resume: a verdict past light is restated once after an in-process resume', async ($, on) => {
   const { w } = world(on)
   await walk($, w, [30, 60])
-  await $.session.end({ reason: 'resume', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+  await end($, 'resume')
   w.sid = 'sess-2'
-  expect(own((await prompt($)).context)).toEqual([restated('moderate')])
+  expect(own((await prompt($)).context)).toEqual([crossing('moderate')])
   expect(own((await prompt($)).context)).toEqual([])
 })
 
 test('reload: a load with earlier turns in the light zone sends nothing', async ($, on) => {
   world(on, { turns: 3 })
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await load($)
   expect(own((await prompt($)).context)).toEqual([])
   expect(own((await bash($)).context)).toEqual([])
 })
 
 test('reload: a load with earlier turns past light restates the verdict once, with no crossing line', async ($, on) => {
   const { w } = world(on, { turns: 3, percent: 60 })
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
-  expect(own((await prompt($)).context)).toEqual([restated('moderate')])
+  await load($)
+  expect(own((await prompt($)).context)).toEqual([crossing('moderate')])
   expect((await walk($, w, [62])).flat()).toEqual([])
   expect((await walk($, w, [80])).flat()).toEqual([crossing('heavy')])
 })
@@ -1043,21 +1058,21 @@ test('reload: a load with earlier turns past light restates the verdict once, wi
 test('reload: a load into a session with the compaction marker restates the verdict once at any zone', async ($, on) => {
   const { w } = world(on, { turns: 3, percent: 20 })
   w.files[`${CTX}/sess-1.compacted`] = { text: '{}', mtimeMs: 1 }
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
-  expect(own((await prompt($)).context)).toEqual([restated('lightCompacted')])
+  await load($)
+  expect(own((await prompt($)).context)).toEqual([crossing('lightCompacted')])
   expect((await walk($, w, [22])).flat()).toEqual([])
 })
 
 test('reload: the first load of a session sends nothing', async ($, on) => {
   world(on, { turns: 0, percent: 60 })
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await load($)
   expect(own((await prompt($)).context)).toEqual([crossing('moderate')])
 })
 
 test('/clear: nothing on the first prompt, and the new session starts a fresh cycle', async ($, on) => {
   const { w } = world(on)
   await walk($, w, [30, 80])
-  await $.session.end({ reason: 'clear', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+  await end($, 'clear')
   w.sid = 'sess-2'
   w.percent = 2
   expect(own((await prompt($, 'composer')).context)).toEqual([])
@@ -1095,7 +1110,6 @@ test('no gate: a block threshold reads as none and keeps its boundary line, with
 })
 
 
-const load = ($: any) => $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
 const optionLines = (w: World) => w.logs.filter(l => l.startsWith('context-usage: option '))
 const dataLine = (items: string) =>
   `context-usage: option zone_line_data has an item that is not zone, percent, tokens or window (${items}); it reads as the default, zone`
@@ -1149,18 +1163,8 @@ test('options: a bad option gives one log line, and later events add none', LINE
   expect(optionLines(w)).toEqual([dataLine('"pct"')])
 })
 
-const debugWorld = (on: any, init: object = {}) => {
-  const debug: string[] = []
-  const { w } = world(on, init, { HOME }, ['ui.log'])
-  on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
-    ;(e.to === 'debug' ? debug : w.logs).push(e.text)
-    return { value: undefined }
-  })
-  return { w, debug }
-}
-
 test('debug mirror: each line sent to Claude at a tool call or a prompt is written to the debug log as sent', async ($, on) => {
-  const { w, debug } = debugWorld(on)
+  const { w } = world(on)
   await bash($)
   w.percent = 60
   const atTool = own((await bash($)).context)
@@ -1168,7 +1172,7 @@ test('debug mirror: each line sent to Claude at a tool call or a prompt is writt
   const atPrompt = own((await prompt($)).context)
   expect(atTool).toEqual([crossing('moderate')])
   expect(atPrompt).toEqual([crossing('heavy')])
-  expect(debug.filter(l => l.startsWith('context-usage: ') && l.includes('zone ('))).toEqual([...atTool, ...atPrompt])
+  expect(w.debug.filter(l => l.startsWith('context-usage: ') && l.includes('zone ('))).toEqual([...atTool, ...atPrompt])
 })
 
 
@@ -1177,7 +1181,7 @@ const MENU = (from: string, to: string) =>
   `context-usage: ${from} → ${to} · options: continue, /compact, /clear, or /session-flow:handoff then /clear · more: /context-usage`
 const TOAST = (from: string, to: string) => `${from} → ${to} · continue, /compact, /clear or handoff`
 type Surface = 'terminal' | 'desktop' | 'vscode'
-const offer = (line: string) => `FYI, ${line} ${OPTIONS.replace('context-usage: ', '')}`
+const offer = (line: string) => `FYI, ${line} ${OPTIONS_BODY}`
 const BAND_ROW = /^context-usage: (-|([a-z]+(, compacted)? )?[\d.]+%)$/
 const notice = async ($: any, surface: Surface = 'terminal') => {
   const ui = await $.ui.mount({ ...BAND, surface })
@@ -1193,7 +1197,7 @@ test('operator mode: a typed turn holds the line and offers it at turn end with 
   await prompt($, 'composer')
   w.percent = 60
   expect(own((await bash($)).context)).toEqual([])
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   const offered =
     'FYI, context-usage: moderate zone (2 of 3). options: record decisions and pending items in a durable file, then continue, /compact, or hand off with /session-flow:handoff, as you and the user choose; /context shows what fills the window. A zone never calls for terser output, fewer agents, or lower quality.'
   expect(offer(crossing('moderate'))).toBe(offered)
@@ -1205,10 +1209,7 @@ test('operator mode: a typed turn holds the line and offers it at turn end with 
 
 test('operator mode: the held line shows as one row with one prefix on every surface, and is never toasted', OPERATOR, async ($, on) => {
   const { w } = world(on)
-  await prompt($, 'composer')
-  w.percent = 60
-  await bash($)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await heldTurn($, w)
   for (const surface of ['terminal', 'desktop', 'vscode'] as const) {
     const row = await notice($, surface)
     expect(row).toBe(offer(crossing('moderate')))
@@ -1220,23 +1221,17 @@ test('operator mode: the held line shows as one row with one prefix on every sur
 test('operator mode: two held lines show as one row with one prefix, and reach Claude unchanged when handed off', OPERATOR, async ($, on) => {
   const { w } = world(on)
   zonesFile(w, { thresholds: [{ at_percent: 60, action: 'handoff' }] })
-  await prompt($, 'composer')
-  w.percent = 61
-  await bash($)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
-  const passed = `context-usage: moderate zone (2 of 3), past an operator threshold. context-usage (operator setting for a threshold): handoff.`
+  await heldTurn($, w, 61)
+  const passed = passedThreshold('moderate')
   const row = await notice($)
-  expect(row).toBe(`FYI, ${crossing('moderate')} moderate zone (2 of 3), past an operator threshold. context-usage (operator setting for a threshold): handoff. ${OPTIONS.replace('context-usage: ', '')}`)
+  expect(row).toBe(`FYI, ${crossing('moderate')} moderate zone (2 of 3), past an operator threshold. context-usage (operator setting for a threshold): handoff. ${OPTIONS_BODY}`)
   expect(prefixes(row)).toBe(1)
   expect(own((await prompt($, 'scheduled-trigger')).context)).toEqual([crossing('moderate'), passed])
 })
 
 test('operator mode: with text in the box no suggestion is offered and only the notice shows; the offer comes once the box empties', OPERATOR, async ($, on) => {
   const { w, clock } = world(on, { box: 'half typed' })
-  await prompt($, 'composer')
-  w.percent = 60
-  await bash($)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await heldTurn($, w)
   expect(w.suggestCalls).toBe(0)
   expect(await notice($)).toBe(offer(crossing('moderate')))
   w.box = ''
@@ -1251,7 +1246,7 @@ test('operator mode: a Remote Control bridge turn counts as a person', OPERATOR,
   await prompt($, 'bridge')
   w.percent = 60
   expect(own((await bash($)).context)).toEqual([])
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   expect(w.suggested).toHaveLength(1)
 })
 
@@ -1279,11 +1274,8 @@ test('operator mode: a typed turn with no drawing surface gets the automatic lin
   expect(own((await bash($)).context)).toEqual([crossing('moderate')])
 })
 
-const shownThenUntaken = async ($: any, w: World, p = 60) => {
-  await prompt($, 'composer')
-  w.percent = p
-  await bash($)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+const shownThenUntaken = async ($: any, w: World) => {
+  await heldTurn($, w)
   expect(w.suggested).toHaveLength(1)
 }
 
@@ -1318,27 +1310,21 @@ test('hand-off: a restatement due at the same prompt merges with the held line i
   const { w } = world(on)
   await shownThenUntaken($, w)
   await compact($, 'auto')
-  expect(own((await prompt($, 'scheduled-trigger')).context)).toEqual([restated('moderateCompacted')])
+  expect(own((await prompt($, 'scheduled-trigger')).context)).toEqual([crossing('moderateCompacted')])
 })
 
 test('operator mode: a suggestion that cannot show goes to Claude at the next prompt', OPERATOR, async ($, on) => {
   const { w } = world(on, { shown: false })
-  await prompt($, 'composer')
-  w.percent = 60
-  await bash($)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await heldTurn($, w)
   expect(own((await prompt($, 'composer')).context)).toEqual([crossing('moderate')])
 })
-
-const measure = ($: any, percent: number) =>
-  $.session.measure({ context: { window: 200_000, percent, tokens: percent * 2_000 }, rateLimits: [], changed: ['context'] } as any)
 
 test('menu: a crossing read with the turn\'s final answer reaches the person before the next prompt, and Claude at the next carrier with no second toast', async ($, on) => {
   const { w } = world(on)
   await bash($)
   w.percent = 60
   await measure($, 60)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   expect(w.toasts).toEqual([TOAST('light', 'moderate')])
   expect(w.logs).toEqual([MENU('light', 'moderate')])
   expect(await notice($, 'vscode')).toBe(MENU('light', 'moderate'))
@@ -1386,7 +1372,7 @@ test('menu: a failing toast step still runs the snapshot write', OPERATOR, async
 
 test('menu: a crossing read after a pending restatement reaches the person at once and gives Claude the current verdict', async ($, on) => {
   const { w } = world(on, { turns: 3, percent: 60 })
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await load($)
   await measure($, 60)
   w.percent = 80
   await measure($, 80)
@@ -1402,9 +1388,9 @@ test('operator mode: a crossing shown at the end of an unattended turn is not of
   await bash($)
   w.percent = 60
   await measure($, 60)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   expect(own((await prompt($, 'composer')).context)).toEqual([crossing('moderate')])
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   expect(w.suggested).toEqual([])
   expect(await notice($)).toBeUndefined()
   expect(w.toasts).toEqual([TOAST('light', 'moderate')])
@@ -1417,11 +1403,11 @@ test('operator mode: a shown crossing recorded before a pending restatement merg
   await bash($)
   w.percent = 60
   await measure($, 60)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   await compact($, 'manual')
   expect(own((await prompt($, 'composer')).context)).toEqual([])
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
-  expect(w.suggested).toEqual([offer(restated('moderateCompacted'))])
+  await finishTurn($)
+  expect(w.suggested).toEqual([offer(crossing('moderateCompacted'))])
 })
 
 test('compaction: an approach line recorded before a pending restatement merges into it', async ($, on) => {
@@ -1429,7 +1415,7 @@ test('compaction: an approach line recorded before a pending restatement merges 
   await bash($)
   w.percent = 47
   await measure($, 47)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   await compact($, 'manual')
   w.percent = undefined
   expect(own((await prompt($)).context)).toEqual([UNAVAILABLE])
@@ -1441,7 +1427,7 @@ test('compaction: a threshold before a pending restatement merges into it and ke
   await bash($)
   w.percent = 47
   await measure($, 47)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   await compact($, 'manual')
   w.percent = undefined
   expect(own((await prompt($)).context)).toEqual(['context-usage (operator setting for a threshold): handoff.', UNAVAILABLE])
@@ -1456,7 +1442,7 @@ test('operator mode: a crossing held at the end of a turn is not offered beside 
   await compact($, 'auto')
   w.percent = undefined
   await measure($, 0)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   expect(w.suggested).toEqual([`FYI, ${UNAVAILABLE}`])
 })
 
@@ -1482,7 +1468,7 @@ test('menu: a crossing read with the final answer of a turn operator mode holds 
   await bash($)
   w.percent = 60
   await measure($, 60)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   expect(w.toasts).toEqual([])
   expect(w.logs).toEqual([])
   expect(w.suggested).toEqual([offer(crossing('moderate'))])
@@ -1505,13 +1491,17 @@ test('menu: a crossing in automatic mode gives the person one transcript line an
   expect(lines.join(' ')).not.toContain('/compact')
 })
 
-test('menu: after a crossing a terminal mount returns only what the hooks beneath drew', async ($, on) => {
-  const { w } = world(on)
-  await walk($, w, [30, 60])
+const terminalTexts = async ($: any) => {
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   const texts = (await ui.findAll({ type: 'Text' })).map((t: { text: string }) => t.text)
   await ui.unmount()
-  expect(texts).toEqual(['drawn beneath'])
+  return texts
+}
+
+test('menu: after a crossing a terminal mount returns only what the hooks beneath drew', async ($, on) => {
+  const { w } = world(on)
+  await walk($, w, [30, 60])
+  expect(await terminalTexts($)).toEqual(['drawn beneath'])
 })
 
 test('menu: on vscode a crossing draws one notice row with one prefix, cleared at the next typed prompt', async ($, on) => {
@@ -1619,10 +1609,7 @@ test('band: the plugin name, a dash before a reading, the zone then the figure a
 test('band: off by default, so a terminal mount returns only what is drawn beneath', async ($, on) => {
   world(on)
   await bash($)
-  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  const texts = (await ui.findAll({ type: 'Text' })).map((t: { text: string }) => t.text)
-  await ui.unmount()
-  expect(texts).toEqual(['drawn beneath'])
+  expect(await terminalTexts($)).toEqual(['drawn beneath'])
 })
 
 const cmd = ($: any, args = '') => $.command.run({ command: 'context-usage', args } as any)
@@ -1687,24 +1674,17 @@ for (const other of ['band', 'rate-limits']) {
   })
 }
 
-const BAND_ENABLED = { options: { context_usage_band: true } }
-
-test('status tool: a refused registration is logged once, and lines, band and writes carry on', BAND_ENABLED, async ($, on) => {
-  const debug: string[] = []
-  const { w } = world(on, {}, { HOME }, ['tool.register', 'ui.log', 'tool.list'])
+test('status tool: a refused registration is logged once, and lines, band and writes carry on', BAND_ON, async ($, on) => {
+  const { w } = world(on, {}, { HOME }, ['tool.register', 'tool.list'])
   on('tool.register', () => {
     throw new Error('refused: policy allows only listed MCP servers')
   })
   on('tool.list', () => ({ value: [] }))
-  on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
-    ;(e.to === 'debug' ? debug : w.logs).push(e.text)
-    return { value: undefined }
-  })
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
-  await $.session.end({ reason: 'clear', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+  await load($)
+  await end($, 'clear')
   await prompt($, 'composer')
-  expect(debug.filter(l => l.includes('status tool'))).toHaveLength(1)
-  expect(debug.filter(l => l.includes('status tool'))[0]).toMatch(/^context-usage: the status tool could not register: /)
+  expect(w.debug.filter(l => l.includes('status tool'))).toHaveLength(1)
+  expect(w.debug.filter(l => l.includes('status tool'))[0]).toMatch(/^context-usage: the status tool could not register: /)
   expect((await walk($, w, [30, 80])).flat()).toEqual([crossing('heavy')])
   expect(w.writes.length).toBeGreaterThan(0)
   expect(w.runs).toEqual([])
@@ -1717,7 +1697,7 @@ test('session.start registers the status tool and one command named after the pl
   world(on, {}, { HOME }, ['tool.register', 'command.register'])
   on('tool.register', ($: unknown, e: { name: string }) => (registered.push(e.name), { value: { tool: e.name } }))
   on('command.register', ($: unknown, e: { name: string; argumentHint?: string }) => (registered.push(`/${e.name}`), hints.push(e.argumentHint), { value: { command: e.name } }))
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await load($)
   expect(registered.sort()).toEqual(['/context-usage', 'status'])
   expect(hints).toEqual(['[band [on|off]]'])
 })
@@ -1730,10 +1710,10 @@ test('/clear: the first prompt after it registers the status tool again when it 
   on('tool.register', ($: unknown, e: { name: string }) => (registered.push(e.name), { value: { tool: e.name } }))
   on('command.register', ($: unknown, e: { name: string }) => (registered.push(`/${e.name}`), { value: { command: e.name } }))
   await prompt($, 'composer')
-  await $.session.end({ reason: 'clear', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+  await end($, 'clear')
   await prompt($, 'composer')
   expect(registered).toEqual([])
-  await $.session.end({ reason: 'clear', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+  await end($, 'clear')
   listed = []
   await prompt($, 'composer')
   expect(registered.sort()).toEqual(['/context-usage', 'status'])
@@ -1763,12 +1743,11 @@ test('pull tool: the latest figures and zone, with no line attached, whatever th
 })
 
 test('pull tool: unknown before the first response, and still unknown, now degraded, after a compaction', async ($, on) => {
-  const { w } = world(on, { percent: undefined })
-  expect(JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result)).zone).toBe('unknown')
+  world(on, { percent: undefined })
+  expect((await statusOf($)).zone).toBe('unknown')
   await compact($, 'manual')
-  const after = JSON.parse(String((await $.tool.call({ tool: 'mcp__context-usage__status' } as any)).result))
+  const after = await statusOf($)
   expect([after.zone, after.evidence_degraded]).toEqual(['unknown', true])
-  void w
 })
 
 
@@ -1846,7 +1825,7 @@ test('telemetry: an operator-mode suggestion offered is recorded once', OPERATOR
   w.percent = 60
   await bash($)
   expect(envelopes(w)).toEqual([])
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   const sent = envelopes(w)
   for (const e of sent) checkEnvelope(e)
   expect(sent.map(e => [e.hook_event, e.data])).toEqual([['turn.complete', { zone: 'moderate', previous: 'light', armed: 'light', injected: false, suggested: true }]])
@@ -1862,6 +1841,8 @@ test('telemetry: no sink set, nothing dispatched', async ($, on) => {
 
 const TARGET = `${CTX}/sess-1.json`
 const bodies = (w: World) => w.writes.map(r => JSON.parse(r.text))
+const writtenPercents = (w: World) => bodies(w).map(b => b.context_window.used_percentage)
+const freshSeconds = (body: any) => (Date.parse(body.valid_until) - Date.parse(body.captured_at)) / 1000
 
 test('snapshot: writes the snapshot body atomically via temp file + rename with zero child processes', async ($, on) => {
   const { w } = world(on)
@@ -1968,7 +1949,7 @@ test('budget: one active 60-second session (10 responses, 20 tool calls, plus id
     await clock.advance(3_000)
   }
   await clock.advance(60_000)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   expect(w.writes).toHaveLength(11)
   expect(w.runs).toEqual([])
 })
@@ -1978,50 +1959,35 @@ test('snapshot: a subagent tool call and session.measure write too', async ($, o
   await bash($, 'agent-1')
   expect(w.writes).toHaveLength(1)
   w.percent = 40
-  await $.session.measure({ context: { window: 200_000, percent: 40, tokens: 80_000 }, rateLimits: [], changed: ['context'] } as any)
-  expect(bodies(w).map(b => b.context_window.used_percentage)).toEqual([30, 40])
+  await measure($, 40)
+  expect(writtenPercents(w)).toEqual([30, 40])
 })
 
 test('snapshot: session.end writes what the floor held back', async ($, on) => {
   const { w, clock } = world(on)
   await bash($)
   await clock.advance(61_000)
-  await $.session.end({ reason: 'other', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+  await end($, 'other')
   expect(w.writes).toHaveLength(2)
 })
 
 test('snapshot: a failed rename retries up to 3 times and succeeds once the lock clears', async ($, on) => {
   const { w, clock } = world(on, { renameOutcomes: ['fail', 'fail', 'ok'] })
-  const pending = bash($)
-  await Promise.resolve()
-  await clock.advance(100)
-  await Promise.resolve()
-  await clock.advance(100)
-  await pending
+  await bashThroughRetries($, clock)
   expect(w.writes).toHaveLength(1)
   expect(Object.keys(w.files).filter(f => f.includes('.tmp.'))).toEqual([])
   expect(w.files[`${CTX}/.sess-1.json.lock`]).toBeUndefined()
 })
 
 test('snapshot: a write that failed rename after 3 tries cleans up temp, logs once, and retries at the next carrier', async ($, on) => {
-  const debug: string[] = []
-  const { w, clock } = world(on, { renameOutcomes: ['fail', 'fail', 'fail', 'ok'] }, { HOME }, ['ui.log'])
-  on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
-    if (e.to === 'debug') debug.push(e.text)
-    return { value: undefined }
-  })
-  const first = bash($)
-  await Promise.resolve()
-  await clock.advance(100)
-  await Promise.resolve()
-  await clock.advance(100)
-  await first
+  const { w, clock } = world(on, { renameOutcomes: ['fail', 'fail', 'fail', 'ok'] })
+  await bashThroughRetries($, clock)
   expect(w.writes).toHaveLength(0)
   expect(Object.keys(w.files).filter(f => f.includes('.tmp.'))).toEqual([])
   expect(w.files[`${CTX}/.sess-1.json.lock`]).toBeUndefined()
-  expect(debug.filter(l => l.includes('snapshot'))).toEqual([expect.stringMatching(/^context-usage: snapshot write failed: rename failed after 3 tries: /)])
+  expect(w.debug.filter(l => l.includes('snapshot'))).toEqual([expect.stringMatching(/^context-usage: snapshot write failed: rename failed after 3 tries: /)])
   await clock.advance(1_000)
-  await $.session.end({ reason: 'other', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+  await end($, 'other')
   expect(w.writes).toHaveLength(1)
 })
 
@@ -2031,21 +1997,16 @@ test('snapshot: a write that threw is retried at the next carrier with the same 
   expect(w.writes).toHaveLength(0)
   w.writeFail = false
   await clock.advance(1_000)
-  await $.session.end({ reason: 'other', sessionId: 'sess-1', resume: { id: 'sess-1' } } as any)
+  await end($, 'other')
   expect(w.writes).toHaveLength(1)
 })
 
 test('snapshot: a write skipped by regression guard dedupes like a written one and logs no error', async ($, on) => {
-  const debug: string[] = []
-  const { w, clock } = world(on, {}, { HOME }, ['ui.log'])
-  on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
-    if (e.to === 'debug') debug.push(e.text)
-    return { value: undefined }
-  })
+  const { w, clock } = world(on)
   w.files[TARGET] = { text: JSON.stringify({ captured_at: isoAt(T0 + 120_000), session_id: 'sess-1' }), mtimeMs: T0 }
   await bash($)
   expect(w.writes).toHaveLength(0)
-  expect(debug.filter(l => l.includes('snapshot'))).toEqual([])
+  expect(w.debug.filter(l => l.includes('snapshot'))).toEqual([])
   await clock.advance(1_000)
   await bash($)
   expect(w.writes).toHaveLength(0)
@@ -2061,12 +2022,7 @@ test('snapshot: steals a stale lock (>60 s) and leaves a contended live lock own
 
   w.files[lockPath] = { text: 'other', mtimeMs: T0 }
   w.percent = 45
-  const pending = bash($)
-  await Promise.resolve()
-  await clock.advance(100)
-  await Promise.resolve()
-  await clock.advance(100)
-  await pending
+  await bashThroughRetries($, clock)
   expect(w.writes).toHaveLength(2)
   expect(w.files[lockPath]?.text).toBe('other')
 })
@@ -2105,8 +2061,6 @@ test('snapshot: hourly prune removes stale temps (>60 s) and aged siblings (>14 
   expect(w.files[`${CTX}/aged-later.json`]).toBeUndefined()
 })
 
-const end = ($: any, reason: string, sessionId = 'sess-1') => $.session.end({ reason, sessionId, resume: { id: sessionId } } as any)
-
 test('snapshot: session.end with no usage left writes the last populated body, not a blank one', async ($, on) => {
   const { w, clock } = world(on)
   await bash($)
@@ -2114,7 +2068,7 @@ test('snapshot: session.end with no usage left writes the last populated body, n
   w.percent = undefined
   await end($, 'other')
   expect(w.writes).toHaveLength(2)
-  expect(bodies(w).map(b => b.context_window.used_percentage)).toEqual([30, 30])
+  expect(writtenPercents(w)).toEqual([30, 30])
 })
 
 test('snapshot: a reading that comes back empty never replaces a populated body', async ($, on) => {
@@ -2124,7 +2078,7 @@ test('snapshot: a reading that comes back empty never replaces a populated body'
   await bash($)
   await clock.advance(61_000)
   await bash($)
-  expect(bodies(w).map(b => b.context_window.used_percentage)).toEqual([30, 30])
+  expect(writtenPercents(w)).toEqual([30, 30])
 })
 
 test('snapshot: a session that never read its usage writes nothing at session.end', async ($, on) => {
@@ -2140,14 +2094,14 @@ for (const reason of ['clear', 'resume', 'logout', 'prompt_input_exit', 'bypass_
     await end($, reason)
     w.percent = undefined
     await bash($)
-    expect(bodies(w).map(b => b.context_window.used_percentage)).toEqual([30])
+    expect(writtenPercents(w)).toEqual([30])
   })
 }
 
 test('snapshot: a fresh module whose first reading is empty writes nothing over a populated file', async ($, on) => {
   const { w } = world(on, { percent: undefined, turns: 3 })
   w.files[TARGET] = { text: JSON.stringify({ session_id: 'sess-1', zone: 'light', valid_until: isoAt(T0 + 1000), context_window: { used_percentage: 42 } }), mtimeMs: T0 }
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await load($)
   await bash($)
   expect(w.writes).toEqual([])
 })
@@ -2155,9 +2109,9 @@ test('snapshot: a fresh module whose first reading is empty writes nothing over 
 test('snapshot: an expired populated file is overwritten by an empty reading', async ($, on) => {
   const { w } = world(on, { percent: undefined, turns: 3 })
   w.files[TARGET] = { text: JSON.stringify({ session_id: 'sess-1', zone: 'light', valid_until: isoAt(T0), context_window: { used_percentage: 42 } }), mtimeMs: T0 }
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' })
+  await load($)
   await bash($)
-  expect(bodies(w).map(b => b.context_window.used_percentage)).toEqual([null])
+  expect(writtenPercents(w)).toEqual([null])
 })
 
 test('snapshot: schema_version 2, and valid_until is captured_at plus the staleness seconds', async ($, on) => {
@@ -2166,7 +2120,7 @@ test('snapshot: schema_version 2, and valid_until is captured_at plus the stalen
   await bash($)
   const body = bodies(w)[0]
   expect(body.schema_version).toBe(2)
-  expect((Date.parse(body.valid_until) - Date.parse(body.captured_at)) / 1000).toBe(ZONE_DEFAULTS.staleness_seconds)
+  expect(freshSeconds(body)).toBe(ZONE_DEFAULTS.staleness_seconds)
 })
 
 test('snapshot: zones.json staleness_seconds sets valid_until without a malformed-settings toast', async ($, on) => {
@@ -2175,7 +2129,7 @@ test('snapshot: zones.json staleness_seconds sets valid_until without a malforme
   zonesFile(w, { staleness_seconds: staleness })
   await bash($)
   const body = bodies(w)[0]
-  expect((Date.parse(body.valid_until) - Date.parse(body.captured_at)) / 1000).toBe(staleness)
+  expect(freshSeconds(body)).toBe(staleness)
   expect(w.toasts).toEqual([])
 })
 
@@ -2185,7 +2139,7 @@ for (const staleness of [59, ZONE_DEFAULTS.staleness_max_seconds + 1, 1e13]) {
     zonesFile(w, { staleness_seconds: staleness })
     await bash($)
     const body = bodies(w)[0]
-    expect((Date.parse(body.valid_until) - Date.parse(body.captured_at)) / 1000).toBe(ZONE_DEFAULTS.staleness_seconds)
+    expect(freshSeconds(body)).toBe(ZONE_DEFAULTS.staleness_seconds)
   })
 }
 
@@ -2219,7 +2173,7 @@ test('timer: rewrites every 60 s inside a turn, never outside one', async ($, on
   expect(w.writes).toHaveLength(2)
   await clock.advance(60_000)
   expect(w.writes).toHaveLength(3)
-  await $.turn.complete({ text: 'done', reason: 'answer' } as any)
+  await finishTurn($)
   await clock.advance(600_000)
   expect(w.writes).toHaveLength(3)
 })
@@ -2262,7 +2216,7 @@ for (const sid of ['a.b', '../x', 'a b', '']) {
   })
 }
 
-test('snapshot: falls back to USERPROFILE when HOME is unset, and writes nothing with neither', async ($, on) => {
+test('snapshot: falls back to USERPROFILE when HOME is unset', async ($, on) => {
   const { w } = world(on, {}, { USERPROFILE: '/profiles/u' })
   await bash($)
   expect(w.writes[0]?.target).toBe('/profiles/u/.claude/context-usage/context/sess-1.json')
@@ -2275,42 +2229,27 @@ test('snapshot: no home directory, no write, and the lines still arrive', async 
 })
 
 test('fallback: where $.fs.write fails, nothing is written, it is logged once, and the line and result stand', async ($, on) => {
-  const debug: string[] = []
-  const { w } = world(on, { writeFail: true }, { HOME }, ['ui.log'])
-  on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
-    ;(e.to === 'debug' ? debug : w.logs).push(e.text)
-    return { value: undefined }
-  })
+  const { w } = world(on, { writeFail: true })
   await bash($)
   w.percent = 60
   const called = await bash($)
   expect(called.text).toBe('ok')
   expect(own(called.context)).toEqual([crossing('moderate')])
-  expect(debug.filter(l => l.includes('snapshot'))).toHaveLength(1)
-  expect(debug.find(l => l.includes('snapshot'))).toMatch(/^context-usage: snapshot write did not run: /)
+  expect(w.debug.filter(l => l.includes('snapshot'))).toHaveLength(1)
+  expect(w.debug.find(l => l.includes('snapshot'))).toMatch(/^context-usage: snapshot write did not run: /)
 })
 
 test('snapshot: a failed write is logged once across repeated failures; a skip by rule is not', async ($, on) => {
-  const debug: string[] = []
-  const { w, clock } = world(on, { renameOutcomes: ['fail', 'fail', 'fail', 'fail', 'fail', 'fail'] }, { HOME }, ['ui.log'])
-  on('ui.log', ($: unknown, e: { text: string; to?: string }) => {
-    if (e.to === 'debug') debug.push(e.text)
-    return { value: undefined }
-  })
+  const { w, clock } = world(on, { renameOutcomes: ['fail', 'fail', 'fail', 'fail', 'fail', 'fail'] })
   w.files[TARGET] = { text: JSON.stringify({ captured_at: isoAt(T0 + 120_000), session_id: 'sess-1' }), mtimeMs: T0 }
   await bash($)
-  expect(debug.filter(l => l.includes('snapshot'))).toEqual([])
+  expect(w.debug.filter(l => l.includes('snapshot'))).toEqual([])
   delete w.files[TARGET]
   for (const p of [31, 32]) {
     w.percent = p
-    const pending = bash($)
-    await Promise.resolve()
-    await clock.advance(100)
-    await Promise.resolve()
-    await clock.advance(100)
-    await pending
+    await bashThroughRetries($, clock)
   }
-  expect(debug.filter(l => l.includes('snapshot'))).toEqual([expect.stringMatching(/^context-usage: snapshot write failed: rename failed after 3 tries: /)])
+  expect(w.debug.filter(l => l.includes('snapshot'))).toEqual([expect.stringMatching(/^context-usage: snapshot write failed: rename failed after 3 tries: /)])
 })
 
 test('fail open: a throw after the tool ran leaves its result and the context beneath, and the tool runs once', async ($, on) => {

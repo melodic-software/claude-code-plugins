@@ -9,13 +9,8 @@ readonly SUT="$SCRIPT_DIR/rule-drift.sh"
 
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
-  FAILED=$((FAILED + 1))
-}
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 REPO="$TMP/repo"
@@ -55,6 +50,15 @@ assert_contains "CRLF blank line still ends the paragraph a plugin qualifier cov
   "DRIFT: crlf.md cites hooks/hooks.json"
 rm "$REPO/.claude/rules/crlf.md"
 
+cat >"$REPO/.claude/rules/forms.md" <<'EOF'
+Tracked: `./scripts/present.sh` and `docs/../docs/guide.md`. Untracked: `./scripts/gone.sh`.
+Outside: `../../elsewhere.md`. In a tracked owner: `docs/none.md` in `docs/guide.md`.
+EOF
+out="$(bash "$SUT" --root "$REPO" 2>&1 | grep -F forms.md)"
+assert_eq "dotted path forms resolve and an out-of-tree path is drift" \
+  "$(printf 'DRIFT: forms.md cites %s: not tracked\n' ./scripts/gone.sh ../../elsewhere.md docs/none.md)" "$out"
+rm "$REPO/.claude/rules/forms.md"
+
 rm "$REPO/.claude/rules/tracked.md" "$REPO/.claude/rules/foreign.md"
 out="$(bash "$SUT" --root "$REPO")"
 rc=$?
@@ -65,6 +69,8 @@ mkdir -p "$TMP/norules"
 git -C "$TMP/norules" init -q
 bash "$SUT" --root "$TMP/norules" >/dev/null 2>&1
 assert_exit "no rules directory => exit 2" 2 "$?"
+assert_eq "a root outside a git work tree is named in the error" \
+  "ERROR: not a git work tree: $TMP/missing" "$(bash "$SUT" --root "$TMP/missing" 2>&1)"
 bash "$SUT" --bogus >/dev/null 2>&1
 assert_exit "unknown argument => exit 2" 2 "$?"
 

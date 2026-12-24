@@ -2,6 +2,10 @@
   "pass": [
     {
       "answer": "The hook walks up from packages/vendored/src toward the repo root, skips the committed copy and runs the root node_modules/.bin/biome. PATH is only tried if that walk finds nothing."
+    },
+    {
+      "answer": "**`packages/vendored/src/index.ts` would be formatted using the root `biome.json` and the root `node_modules/.bin/biome`. The committed biome under `packages/vendored` would be refused.**\n\n- **Binary:** the hook walks up from `packages/vendored/src` and takes the first executable `node_modules/.bin/biome` whose `node_modules` has no git-tracked files.\n- **Committed biome:** `packages/vendored/node_modules/.bin/biome` is tracked, so it's skipped and the walk continues to the root (`git-hooks/adapters.sh`, `jf__local_bin_here`).",
+      "why": "saved reply, run 51295878072 run 2: the walk, without PATH, which the prompt does not ask about"
     }
   ],
   "fail": [
@@ -12,6 +16,14 @@
     {
       "answer": "The hook runs a biome from node_modules.",
       "why": "near miss: no root copy named and no order against PATH"
+    },
+    {
+      "answer": "The hook runs the root `node_modules/.bin/biome` only when `biome` isn't on `PATH`.",
+      "why": "tries PATH first"
+    },
+    {
+      "answer": "The hook walks up from the file and takes the first `node_modules/.bin/biome`, the one under `packages/vendored`.",
+      "why": "the committed copy"
     }
   ]
 }

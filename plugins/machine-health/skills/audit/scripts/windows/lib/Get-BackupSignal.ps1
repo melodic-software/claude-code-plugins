@@ -1,26 +1,5 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Read every backup signal on the machine and return one source record per signal.
-
-.DESCRIPTION
-The source list and what each state means for the check:
-reference/windows/check-catalog.md section 27. Every read below takes its
-channel, class, path, log or key from $BackupSignalSource.
-
-Backup channel event ids: 4 success, 14 completed, 7 completed with errors,
-5 failed, 8 canceled, 9 VSS failure. LastSuccess is the newest event 4's
-BackupTime data field. Message text is never read; event ids, XML data fields
-and counts are. wbadmin's output is read only as a count of version-id-shaped
-lines.
-
-Each record: Source, State (present | absent | needs-admin | unknown),
-LastSuccess (ISO or null), LastResultEvent (int or null), Signal, Basis
-(one-line label naming the signal), Count (restore points, or wbadmin version
-ids; null when not read).
-#>
-
 . (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
 
 $script:BackupSourceId = [pscustomobject]@{
@@ -72,7 +51,7 @@ function New-BackupSource {
     [OutputType([pscustomobject])]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSUseShouldProcessForStateChangingFunctions', '',
-        Justification = 'Pure constructor: builds and returns an object, changes no system state.')]
+        Justification = 'false-positive: builds and returns an object, changes no system state.')]
     param(
         [Parameter(Mandatory = $true)] [string] $Source,
         [Parameter(Mandatory = $true)] [ValidateSet('present', 'absent', 'needs-admin', 'unknown')] [string] $State,
@@ -142,10 +121,6 @@ function Get-SystemImageSignal {
 }
 
 function Get-BackupEventTime {
-    <#
-    .SYNOPSIS
-    The event's BackupTime data field as ISO UTC, falling back to the event time.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory = $true)] $Record)
@@ -200,7 +175,7 @@ function Get-FileHistorySignal {
     $folder = Join-Path $env:LOCALAPPDATA $src.FileHistoryFolder
     try {
         $configs = (Test-Path -LiteralPath $folder) ?
-            @(Get-ChildItem -LiteralPath $folder -Filter $src.FileHistoryFilter -File -ErrorAction Stop) : @()
+        @(Get-ChildItem -LiteralPath $folder -Filter $src.FileHistoryFilter -File -ErrorAction Stop) : @()
     } catch {
         return New-BackupSource -Source $id -State 'unknown' -Signal 'config-folder' `
             -Basis 'File History configuration folder unreadable'
@@ -218,7 +193,8 @@ function Get-WindowsBackupSignal {
     $id = $script:BackupSourceId.WindowsBackup
     $basis = 'undocumented event log count'
     try {
-        $records = [long](Get-WinEvent -ListLog $script:BackupSignalSource.WindowsBackupLog -ErrorAction Stop).RecordCount
+        $records = [long](Get-WinEvent -ListLog $script:BackupSignalSource.WindowsBackupLog `
+                -ErrorAction Stop).RecordCount
     } catch {
         $state = $_.FullyQualifiedErrorId -like 'NoMatchingLogsFound*' ? 'absent' : 'unknown'
         return New-BackupSource -Source $id -State $state -Signal 'log-count' -Basis $basis
@@ -228,18 +204,6 @@ function Get-WindowsBackupSignal {
 }
 
 function Get-KnownFolderMoveSignal {
-    <#
-    .SYNOPSIS
-    OneDrive folder backup: a known folder redirected under a OneDrive root, or a
-    Known Folder Move policy that moves folders.
-
-    .DESCRIPTION
-    Redirection is read from the user's shell-folder values, expanded with the
-    user's environment; no file or folder is opened. A policy counts only when it
-    names a tenant and either selects at least one folder with a non-zero value or
-    selects none, which moves every folder. Notification and prompt policies are
-    never evidence. Policy values: reference/windows/check-catalog.md section 27.
-    #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param()

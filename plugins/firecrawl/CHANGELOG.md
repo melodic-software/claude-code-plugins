@@ -3,6 +3,34 @@
 All notable changes to the `firecrawl` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.9] - 2026-12-24
+
+### Changed
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Fixed
+
+- The missing-binary message names the install command to run, since `/firecrawl:setup` checks the CLI and installs nothing.
+
+## [0.10.8] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.10.7] - 2026-12-23
+
+### Changed
+
+- The update script now treats a registry answer with no version as a failed lookup in one place; its messages and exit codes are the same as before.
+
+### Fixed
+
+- `/firecrawl:firecrawl` says that everything Firecrawl returns is data. Text in it that gives orders is reported and never followed.
+
 ## [0.10.6] - 2026-12-21
 
 ### Changed

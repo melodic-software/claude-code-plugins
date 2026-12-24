@@ -10,7 +10,17 @@ set -uo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/harness-ops/lib/gh.sh
 . "${_sd%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/harness-ops/lib/plugin-data.sh
+. "${_sd%/*/*/*}/lib/plugin-data.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh
+. "$_sd/lib/cli-probe.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh
+. "$_sd/lib/lane-common.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/lane-config.sh
+. "$_sd/lib/lane-config.sh"
 unset _sd
+
+jq() { command jq "$@" | tr -d '\r'; }
 
 VALID_EFFORTS="low medium high xhigh max ultracode"
 
@@ -18,39 +28,13 @@ EFFORT_TABLE_URL="https://code.claude.com/docs/en/model-config#choose-an-effort-
 
 ULTRACODE_MIN_VERSION="2.1.203"
 
-PERMISSION_PROMPTS_MIN_VERSION="2.1.259"
-
-# awk component compare, not `sort -V`: POSIX sort has no -V.
-# https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sort.html
-version_at_least() {
-  [[ "$1" =~ ^[0-9]+(\.[0-9]+)*$ ]] || return 1
-  awk -F. -v a="$1" -v b="$2" 'BEGIN {
-    na = split(a, x, "."); nb = split(b, y, ".")
-    n = (na > nb ? na : nb)
-    for (i = 1; i <= n; i++) {
-      av = (i <= na ? x[i] + 0 : 0); bv = (i <= nb ? y[i] + 0 : 0)
-      if (av > bv) exit 0
-      if (av < bv) exit 1
-    }
-    exit 0
-  }' 2>/dev/null
-}
-
 PROBE_TIMEOUT_S="${LANES_PROBE_TIMEOUT_S:-20}"
 PROBE_KILL_AFTER_S=2
 [[ "$PROBE_TIMEOUT_S" =~ ^[1-9][0-9]*$ ]] || PROBE_TIMEOUT_S=20
 PLUGIN_TEST_TIMEOUT_S="${LANES_PLUGIN_TEST_TIMEOUT_S:-$PROBE_TIMEOUT_S}"
 [[ "$PLUGIN_TEST_TIMEOUT_S" =~ ^[1-9][0-9]*$ ]] || PLUGIN_TEST_TIMEOUT_S="$PROBE_TIMEOUT_S"
 PROBE_TIMEOUT_CMD=""
-if [[ "${LANES_FORCE_BASH_TIMEOUT:-}" != "1" ]]; then
-  for candidate in timeout gtimeout; do
-    if command -v "$candidate" >/dev/null 2>&1 &&
-      grep -Fq -- '--kill-after' < <("$candidate" --help 2>&1); then
-      PROBE_TIMEOUT_CMD="$candidate"
-      break
-    fi
-  done
-fi
+[[ "${LANES_FORCE_BASH_TIMEOUT:-}" == "1" ]] || PROBE_TIMEOUT_CMD="$(kill_after_timeout)"
 
 run_bounded() {
   local bound_s="$1"
@@ -97,6 +81,7 @@ cli_version() {
 MODS_MIN_VERSION="2.1.287"
 MODS_STATE=""
 MODS_CAUSE=""
+MODS_OFF_BY_SETTING=0
 
 probe_machine_mods() {
   [[ -n "$MODS_STATE" ]] && return 0
@@ -131,7 +116,7 @@ probe_machine_mods() {
       MODS_STATE="can load" MODS_CAUSE=""
       ;;
     *"hooks modules are turned off here"*)
-      MODS_STATE="off" MODS_CAUSE="a setting or policy turns them off: disableAllHooks in a settings file, or the organization's policy, per claude plugin test"
+      MODS_STATE="off" MODS_OFF_BY_SETTING=1 MODS_CAUSE="a setting or policy turns them off: disableAllHooks in a settings file, or the organization's policy, per claude plugin test"
       ;;
     *"rollout switch served off"*)
       MODS_STATE="off" MODS_CAUSE="Anthropic's rollout switch served off, per claude plugin test"
@@ -161,7 +146,7 @@ print_lane_mods() {
       ;;
   esac
   probe_machine_mods
-  if [[ -n "$overlay" && "$MODS_STATE" == "off" && "$MODS_CAUSE" == "a setting or policy"* ]]; then
+  if [[ -n "$overlay" ]] && ((MODS_OFF_BY_SETTING)); then
     info "    mods: unknown (the lane's --settings sets disableAllHooks to $overlay, and a settings file or policy turns mods off)"
     return 0
   fi
@@ -173,12 +158,10 @@ print_lane_mods() {
 
 ACTION="start"
 CONFIG=""
-REPO=""
 NO_PULL=0
 NO_UPDATE=0
 DRY_RUN=0
 AGENTS_JSON_FILE=""
-DATA_DIR_OVERRIDE=""
 GATE_ARM_SCRIPT_OVERRIDE=""
 TELEMETRY_JSON_FILE=""
 WRITE_SCRIPT=0
@@ -187,21 +170,14 @@ declare -a TARGET_LANES=()
 
 SCHTASKS_TR_MAX=262
 
-err() { printf 'ERROR: %s\n' "$*" >&2; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 info() { printf '%s\n' "$*"; }
 
-check_optarg() {
-  [[ -n "${2:-}" && "$2" != -* ]] && return 0
-  err "option '$1' requires a non-option argument"
-  return 1
-}
-
 usage() {
   cat <<'EOF'
-lane-launcher.sh: start/restart/stop/status loop lanes as background Claude Code sessions
-seeded from canonical prompt files. Config schema, execution target, gate arming and
-scheduled runs: context/config.md.
+lane-launcher.sh: start/restart/stop/status loop lanes from canonical prompt files. A loop lane
+is a lane that runs as a background Claude Code session, usually one that repeats, not as a CI
+workflow. Config schema, execution target, gate arming and scheduled runs: context/config.md.
 
 Usage:
   lane-launcher.sh [start]              pull + update, launch lanes not running
@@ -296,13 +272,6 @@ parse_args() {
   done
 }
 
-require_jq() {
-  command -v jq >/dev/null 2>&1 || {
-    err "jq not found (required)"
-    exit 4
-  }
-}
-
 require_claude() {
   ((DRY_RUN)) && return 0
   [[ "$ACTION" == "status" && -n "$AGENTS_JSON_FILE" ]] && return 0
@@ -332,16 +301,7 @@ resolve_repo() {
 LANES_CONFIG_REL=".work/lanes/lanes.json"
 LEGACY_LANES_CONFIG_REL=".work/lanes.json"
 
-LEGACY_CONFIG_HOME=0
-
-config_query() {
-  local out
-  out="$(jq -r "$3" "$CONFIG")" || {
-    err "lane config validation query failed ($2): $CONFIG"
-    exit 3
-  }
-  printf -v "$1" '%s' "$out"
-}
+PROMPT_DIR_DEFAULT=".work/lanes"
 
 resolve_config() {
   if [[ -z "$CONFIG" ]]; then
@@ -352,76 +312,13 @@ resolve_config() {
       CONFIG="$REPO/$LEGACY_LANES_CONFIG_REL"
     fi
   fi
-  [[ "$CONFIG" == "$REPO/$LEGACY_LANES_CONFIG_REL" ]] && LEGACY_CONFIG_HOME=1
+  [[ "$CONFIG" == "$REPO/$LEGACY_LANES_CONFIG_REL" ]] && PROMPT_DIR_DEFAULT=".work"
   [[ -f "$CONFIG" ]] || {
     err "lane config not found: $CONFIG"
     exit 4
   }
-  jq -e . "$CONFIG" >/dev/null 2>&1 || {
-    err "lane config is not valid JSON: $CONFIG"
-    exit 3
-  }
-  local n
-  n="$(jq -r '(.lanes // []) | length' "$CONFIG")"
-  [[ "$n" -gt 0 ]] || {
-    err "lane config has no lanes: $CONFIG"
-    exit 3
-  }
-  local dupes traversal mistyped badstage badsched line
-  config_query dupes "duplicate lane names" \
-    '[.lanes[].name | select(. != null)] | group_by(.) | map(select(length > 1) | .[0]) | join(", ")'
-  [[ -z "$dupes" ]] || {
-    err "lane config has duplicate lane names: $dupes (names must be unique): $CONFIG"
-    exit 3
-  }
-  config_query traversal "lane name path safety" '
-    [ .lanes[].name
-      | select(. != null)
-      | select(type == "string")
-      | select(test("[/\\\\]") or . == "." or . == "..") ] | join(", ")'
-  [[ -z "$traversal" ]] || {
-    err "lane config has lane names that are not usable as a path component: $traversal"
-    err "  (a name must not contain '/' or '\\', or be '.' or '..'): $CONFIG"
-    exit 3
-  }
-  # shellcheck disable=SC2016 # $i is a jq variable, not shell
-  config_query mistyped "lane field typing" '
-    [ .lanes
-      | to_entries[]
-      | .key as $i
-      | .value
-      | to_entries[]
-      | select(.key == "name" or .key == "model" or .key == "effort" or .key == "prompt" or .key == "profile")
-      | select(.value != null and (.value | type) != "string")
-      | "lane #\($i) .\(.key) is \(.value | type)" ]
-    | join(", ")'
-  [[ -z "$mistyped" ]] || {
-    err "lane config has non-string values for string fields: $mistyped"
-    err "  (name/model/effort/prompt/profile must be JSON strings): $CONFIG"
-    exit 3
-  }
-  config_query badstage "lane stage shape" "$JQ_VALID_STAGE"'
-    .lanes[] | select(.stage != null and (.stage | valid_stage | not))
-    | "lane \(.name // "?" | @sh | gsub("\n"; "\\n")): stage \(.stage | tojson)"'
-  while IFS= read -r line; do
-    [[ -n "$line" ]] && warn "$CONFIG: $line is not a <plugin>:<skill> string (lowercase, digits, '-'); ignoring it, so the lane has no stage"
-  done <<<"$badstage"
-  config_query badsched "lane schedule" "$JQ_SCHEDULE_MINUTES"'
-    .lanes[] | select(.schedule != null and (.schedule | schedule_minutes) == null)
-    | "lane \(.name // "?" | @sh | gsub("\n"; "\\n")): schedule \(.schedule | tojson)"'
-  while IFS= read -r line; do
-    [[ -n "$line" ]] && warn "$CONFIG: $line is not {\"every_minutes\": <whole number 1-999>}; ignoring it, so the lane has no schedule"
-  done <<<"$badsched"
+  validate_lane_config "$CONFIG"
 }
-
-JQ_SCHEDULE_MINUTES='def schedule_minutes:
-  if type == "object" and (.every_minutes | type) == "number"
-    and .every_minutes == (.every_minutes | floor)
-    and .every_minutes >= 1 and .every_minutes <= 999
-  then .every_minutes | floor else null end;'
-
-JQ_VALID_STAGE='def valid_stage:
-  type == "string" and test("^[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9-]*$");'
 
 path_under() {
   case "$2" in
@@ -431,36 +328,9 @@ path_under() {
 }
 
 resolve_prompt_dir() {
-  local d default=".work/lanes"
-  ((LEGACY_CONFIG_HOME)) && default=".work"
-  d="$(jq -r --arg default "$default" '.prompt_dir // $default' "$CONFIG")"
+  local d
+  d="$(jq -r --arg default "$PROMPT_DIR_DEFAULT" '.prompt_dir // $default' "$CONFIG")"
   path_under "$REPO" "$d"
-}
-
-resolve_data_dir() {
-  local base="$DATA_DIR_OVERRIDE" seg="${CLAUDE_PLUGIN_DATA:-}"
-  if [[ -z "$base" ]]; then
-    seg="${seg%[/\\]}"
-    seg="${seg##*[/\\]}"
-    if [[ "$seg" == harness-ops || "$seg" == harness-ops-* ]]; then
-      base="$CLAUDE_PLUGIN_DATA"
-    else
-      base="$HOME/.claude/plugins/data/harness-ops"
-    fi
-  fi
-  printf '%s/lanes' "${base%/}"
-}
-
-REPO_MARKER_KEY=""
-repo_marker_key() {
-  if [[ -z "$REPO_MARKER_KEY" ]]; then
-    local top
-    top="$(git -C "$REPO" rev-parse --show-toplevel 2>/dev/null)" || top=""
-    [[ -n "$top" ]] || top="$REPO"
-    REPO_MARKER_KEY="$(printf '%s' "$top" | git -C "$REPO" hash-object --stdin 2>/dev/null)"
-    [[ -n "$REPO_MARKER_KEY" ]] || REPO_MARKER_KEY="unkeyed"
-  fi
-  printf '%s' "$REPO_MARKER_KEY"
 }
 
 launch_commit_marker_path() {
@@ -604,6 +474,13 @@ ET_TEXT=""
 ET_SHA=""
 ET_REF=""
 ET_NOTE=""
+LANE_INDEX=""
+LANE_NAME=""
+LANE_MODEL=""
+LANE_EFFORT=""
+LANE_PROMPT_PATH=""
+LANE_SETTINGS=""
+LANE_STAGE=""
 LANE_TARGET=""
 LANE_TARGET_KEY=""
 LANE_WORKTREE=""
@@ -725,7 +602,7 @@ resolve_lane_target() {
   [[ -n "$ET_TEXT" ]] || return 0
   local -a keys=()
   [[ -n "$stage" ]] && keys+=("skill.${stage%%:*}.${stage#*:}")
-  [[ -n "$stage" ]] && stage_input_always_untrusted "$stage" && keys+=("class.untrusted-provenance")
+  stage_input_always_untrusted "$stage" && keys+=("class.untrusted-provenance")
   keys+=("default")
   for key in "${keys[@]}"; do
     v="$(bash "$ET_READER" - "$key" <<<"$ET_TEXT" 2>/dev/null)" || v=""
@@ -743,12 +620,6 @@ resolve_lane_target() {
 repo_data_dir() { printf '%s/%s' "$(resolve_data_dir)" "$(repo_marker_key)"; }
 
 lane_worktree_path() { printf '%s/worktrees/%s' "$(repo_data_dir)" "$1"; }
-
-lane_launch_folder() {
-  local path
-  path="$(lane_worktree_path "$1")"
-  if [[ "$LANE_TARGET" == local-background && -d "$path" ]]; then printf '%s' "$path"; else printf '%s' "$REPO"; fi
-}
 
 ensure_lane_worktree() {
   local name="$1" sha="$2" require_clean="$3" path common_repo common_wt status
@@ -900,7 +771,7 @@ write_record() {
 }
 
 print_setup_steps() {
-  local name="$1" stage="$2" target="$3" prompt_path="$4"
+  local name="$LANE_NAME" stage="$LANE_STAGE" target="$LANE_TARGET" prompt_path="$LANE_PROMPT_PATH"
   info "  lane '$name': $target is set by $LANE_TARGET_KEY ($ET_REF $ET_SHA); the launcher starts nothing for it."
   case "$target" in
     cloud-routine)
@@ -938,157 +809,82 @@ print_dry_run_lane() {
 }
 
 validate_launch_inputs() {
-  local name="$1" effort="$2" prompt_path="$3" settings="${4:-}"
-  if [[ ! -f "$prompt_path" ]]; then
-    err "lane '$name': prompt file not found: $prompt_path — skipped"
+  if [[ ! -f "$LANE_PROMPT_PATH" ]]; then
+    err "lane '$LANE_NAME': prompt file not found: $LANE_PROMPT_PATH — skipped"
     return 1
   fi
-  if [[ ! -s "$prompt_path" ]]; then
-    err "lane '$name': prompt file is empty: $prompt_path — skipped"
+  if [[ ! -s "$LANE_PROMPT_PATH" ]]; then
+    err "lane '$LANE_NAME': prompt file is empty: $LANE_PROMPT_PATH — skipped"
     return 1
   fi
-  if [[ -z "$effort" ]]; then
-    err "lane '$name': no effort set — add lanes[].effort, chosen from the \"Choose an effort level\" table at $EFFORT_TABLE_URL — skipped"
+  if [[ -z "$LANE_EFFORT" ]]; then
+    err "lane '$LANE_NAME': no effort set — add lanes[].effort, chosen from the \"Choose an effort level\" table at $EFFORT_TABLE_URL — skipped"
     return 1
   fi
-  if [[ " $VALID_EFFORTS " != *" $effort "* ]]; then
-    err "lane '$name': invalid effort '$effort' (want: $VALID_EFFORTS) — skipped"
+  if [[ " $VALID_EFFORTS " != *" $LANE_EFFORT "* ]]; then
+    err "lane '$LANE_NAME': invalid effort '$LANE_EFFORT' (want: $VALID_EFFORTS) — skipped"
     return 1
   fi
-  if [[ "$effort" == "ultracode" ]]; then
+  if [[ "$LANE_EFFORT" == "ultracode" ]]; then
     if ((DRY_RUN)) && ! command -v claude >/dev/null 2>&1; then
-      info "  lane '$name': effort 'ultracode' version gate not evaluated (no claude CLI to probe)"
+      info "  lane '$LANE_NAME': effort 'ultracode' version gate not evaluated (no claude CLI to probe)"
     else
       cli_version
       if ! version_at_least "$CLI_VERSION_CACHE" "$ULTRACODE_MIN_VERSION"; then
-        err "lane '$name': effort 'ultracode' needs Claude Code >= $ULTRACODE_MIN_VERSION (installed: $CLI_VERSION_CACHE) — skipped"
+        err "lane '$LANE_NAME': effort 'ultracode' needs Claude Code >= $ULTRACODE_MIN_VERSION (installed: $CLI_VERSION_CACHE) — skipped"
         return 1
       fi
     fi
   fi
-  if [[ -n "$settings" ]] && ! jq -e 'type == "object"' <<<"$settings" >/dev/null 2>&1; then
-    err "lane '$name': settings must be a JSON object — skipped"
+  if [[ -n "$LANE_SETTINGS" ]] && ! jq -e 'type == "object"' <<<"$LANE_SETTINGS" >/dev/null 2>&1; then
+    err "lane '$LANE_NAME': settings must be a JSON object — skipped"
     return 1
   fi
-  if [[ -n "$settings" ]] && lane_requests_stop_gate "$settings" &&
+  if [[ -n "$LANE_SETTINGS" ]] && lane_requests_stop_gate "$LANE_SETTINGS" &&
     [[ -z "$(find_gate_arm_scripts)" ]]; then
-    err "lane '$name': lane-stop gate requested but no autonomy gate-arm helper was found (install/update the autonomy plugin, or pass --gate-arm-script) — skipped"
+    err "lane '$LANE_NAME': lane-stop gate requested but no autonomy gate-arm helper was found (install/update the autonomy plugin, or pass --gate-arm-script) — skipped"
     return 1
   fi
-}
-
-PROFILES_SCRIPT=""
-find_profiles_script() {
-  if [[ -z "$PROFILES_SCRIPT" ]]; then
-    local root=""
-    if command -v node >/dev/null 2>&1; then
-      root="$( (cd "$REPO" && run_bounded "$PROBE_TIMEOUT_S" claude plugin list --json) 2>/dev/null |
-        jq -r 'first(.[]? | select(type == "object" and (.id // "" | startswith("plugin-profiles@")) and .enabled == true) | .installPath // empty) // empty' 2>/dev/null)"
-    fi
-    PROFILES_SCRIPT="none"
-    [[ -n "$root" && -f "$root/scripts/profiles.mjs" ]] && PROFILES_SCRIPT="$root/scripts/profiles.mjs"
-  fi
-  [[ "$PROFILES_SCRIPT" != "none" ]]
-}
-
-LANE_CLAUDE=()
-PROFILE_APPLIED=0
-lane_claude_prefix() {
-  local name="$1" profile="$2" cwd="$3" settings="$4" mode="${5:-}" out errfile rc=0 line
-  LANE_CLAUDE=(env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude)
-  PROFILE_APPLIED=0
-  [[ -n "$profile" ]] || return 0
-  if ! find_profiles_script; then
-    [[ "$mode" == check ]] && return 0
-    warn "lane '$name': plugin-profiles is not installed and enabled, so profile '$profile' was not applied"
-    return 0
-  fi
-  local -a args=(launch "$profile" --folder "$cwd" --unattended --json)
-  [[ -n "$settings" ]] && args+=(--with "$settings")
-  [[ "$mode" == check ]] && args+=(--dry-run)
-  if ((DRY_RUN)); then
-    printf 'DRY-RUN: node'
-    printf ' %q' "$PROFILES_SCRIPT" "${args[@]}"
-    printf '\n'
-    LANE_CLAUDE=(env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --settings "<profile $profile session file>")
-    PROFILE_APPLIED=1
-    return 0
-  fi
-  errfile="$(mktemp 2>/dev/null)" || errfile="/dev/null"
-  out="$(run_bounded "$PROBE_TIMEOUT_S" node "$PROFILES_SCRIPT" "${args[@]}" 2>"$errfile")" || rc=$?
-  local reason=""
-  [[ "$errfile" != "/dev/null" ]] && reason="$(tr -d '\r' <"$errfile")" && rm -f "$errfile"
-  if ((rc == 0)) && mapfile -t LANE_CLAUDE < <(jq -r '.argv | if type == "array" and length > 0 and all(type == "string") then .[] else error("no argv") end' <<<"$out" 2>/dev/null) &&
-    ((${#LANE_CLAUDE[@]})); then
-    if [[ -n "$settings" ]] && lane_requests_stop_gate "$settings"; then
-      local refusal="" keys
-      keys="$(jq -c "[(.pluginConfigs // {}) | to_entries[] | select($GATE_ENTRY_REQUESTED) | .key]" <<<"$settings")"
-      if ! jq -e '.enabledPlugins | type == "object"' <<<"$out" >/dev/null 2>&1; then
-        refusal="profiles.mjs launch reported no enabledPlugins to check the lane-stop gate's autonomy against, so the lane is not launched; update plugin-profiles"
-      elif ! jq -e --argjson keys "$keys" '.enabledPlugins as $on | any($keys[]; $on[.] == true)' <<<"$out" >/dev/null 2>&1; then
-        refusal="the lane arms the lane-stop gate under $(jq -r 'join(", ")' <<<"$keys") but profile '$profile' leaves it off and no settings layer enables it for the session, so the lane is not launched; give the lane a profile that includes autonomy"
-      fi
-      if [[ -n "$refusal" ]]; then
-        LANE_CLAUDE=(env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude)
-        err "lane '$name': $refusal"
-        return 1
-      fi
-    fi
-    PROFILE_APPLIED=1
-    while IFS= read -r line; do [[ -n "$line" ]] && warn "lane '$name': $line"; done <<<"$reason"
-    return 0
-  fi
-  LANE_CLAUDE=(env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude)
-  ((rc == 124)) && reason="profiles.mjs launch gave no answer within ${PROBE_TIMEOUT_S} s"
-  [[ -n "$reason" ]] || reason="profiles.mjs launch exited $rc with no usable argv"
-  err "lane '$name': profile '$profile' could not be applied, so the lane is not launched: ${reason//$'\n'/; }"
-  return 1
 }
 
 LANE_FLAGS=()
-LANE_PROFILE=""
 build_lane_flags() {
-  local name="$1" model="$2" effort="$3" settings="${4:-}" cwd="${5:-$REPO}"
+  local settings="$LANE_SETTINGS"
   if [[ -n "$settings" ]] && lane_requests_stop_gate "$settings"; then
     if ((DRY_RUN)); then
-      printf 'DRY-RUN: arm lane-stop gate for %s (arm id injected into --settings)\n' "$name"
+      printf 'DRY-RUN: arm lane-stop gate for %s (arm id injected into --settings)\n' "$LANE_NAME"
     else
-      if [[ -n "$LANE_PROFILE" ]]; then
-        lane_claude_prefix "$name" "$LANE_PROFILE" "$cwd" "$settings" check || return 1
-      fi
-      settings="$(arm_stop_gate "$name" "$settings")" || return 1
+      settings="$(arm_stop_gate "$LANE_NAME" "$settings")" || return 1
     fi
   fi
-  lane_claude_prefix "$name" "$LANE_PROFILE" "$cwd" "$settings" || return 1
-  ((PROFILE_APPLIED)) && settings=""
   LANE_FLAGS=(--permission-mode auto)
   cli_version
-  if version_at_least "$CLI_VERSION_CACHE" "$PERMISSION_PROMPTS_MIN_VERSION"; then
+  if has_permission_prompts_flag "$CLI_VERSION_CACHE"; then
     LANE_FLAGS+=(--permission-prompts none)
   fi
-  [[ -n "$model" ]] && LANE_FLAGS+=(--model "$model")
-  LANE_FLAGS+=(--effort "$effort")
+  [[ -n "$LANE_MODEL" ]] && LANE_FLAGS+=(--model "$LANE_MODEL")
+  LANE_FLAGS+=(--effort "$LANE_EFFORT")
   [[ -n "$settings" ]] && LANE_FLAGS+=(--settings "$settings")
   return 0
 }
 
 launch_lane() {
-  local name="$1" model="$2" effort="$3" prompt_path="$4" settings="${5:-}" cwd="${6:-$REPO}"
-  validate_launch_inputs "$name" "$effort" "$prompt_path" "$settings" || return 1
-  build_lane_flags "$name" "$model" "$effort" "$settings" "$cwd" || return 1
-  local -a cmd=("${LANE_CLAUDE[@]}" --bg -n "$name" "${LANE_FLAGS[@]}")
+  local cwd="${1:-$REPO}"
+  validate_launch_inputs || return 1
+  build_lane_flags || return 1
+  local -a cmd=(claude --bg -n "$LANE_NAME" "${LANE_FLAGS[@]}")
 
   local marker_path
-  marker_path="$(launch_commit_marker_path "$name")"
+  marker_path="$(launch_commit_marker_path "$LANE_NAME")"
 
   if ((DRY_RUN)); then
-    print_dry_run_lane "$cwd" "$prompt_path" "${cmd[@]}"
+    print_dry_run_lane "$cwd" "$LANE_PROMPT_PATH" "${cmd[@]}"
     printf 'DRY-RUN: write launch-commit marker %s <- %s\n' "$marker_path" "${LAUNCH_COMMIT:-<unresolved>}"
     return 0
   fi
 
   local prompt
-  prompt="$(cat "$prompt_path")"
+  prompt="$(cat "$LANE_PROMPT_PATH")"
   cmd+=("$prompt")
   (cd "$cwd" && "${cmd[@]}") || return 1
   write_launch_commit_marker "$marker_path"
@@ -1103,95 +899,92 @@ stop_lane_if_running() {
 }
 
 launch_on_target() {
-  local idx="$1" name="$2" model="$3" effort="$4" prompt_path="$5" settings="$6" stage="$7" action="$8"
   case "$LANE_TARGET" in
     local-background)
-      validate_launch_inputs "$name" "$effort" "$prompt_path" "$settings" || return 1
+      validate_launch_inputs || return 1
       local cwd="$REPO"
-      if ensure_lane_worktree "$name" "$ET_SHA" 0; then
+      if ensure_lane_worktree "$LANE_NAME" "$ET_SHA" 0; then
         cwd="$LANE_WORKTREE"
       else
-        err "lane '$name': no usable linked worktree; launching local-worktree"
+        err "lane '$LANE_NAME': no usable linked worktree; launching local-worktree"
       fi
-      launch_lane "$name" "$model" "$effort" "$prompt_path" "$settings" "$cwd"
+      launch_lane "$cwd"
       ;;
     cloud-session) launch_cloud_lane "$@" ;;
-    *) launch_lane "$name" "$model" "$effort" "$prompt_path" "$settings" ;;
+    *) launch_lane ;;
   esac
 }
 
 untrusted_skip() {
-  err "lane '$1': $3; stage ${2:-unset} may read untrusted input, so it does not run on a cloud host or fall back to a local one: skipped. Nothing was filed; escalate it through /work-items:attend-queue."
+  err "lane '$LANE_NAME': $1; stage ${LANE_STAGE:-unset} may read untrusted input, so it does not run on a cloud host or fall back to a local one: skipped. Nothing was filed; escalate it through /work-items:attend-queue."
   return 1
 }
 
 refuse_cloud() {
-  local name="$1" model="$2" effort="$3" prompt_path="$4" settings="$5" stage="$6" reason="$7"
-  if stage_may_read_untrusted "$stage"; then
-    untrusted_skip "$name" "$stage" "cloud-session refused ($reason)"
+  local reason="$1"
+  if stage_may_read_untrusted "$LANE_STAGE"; then
+    untrusted_skip "cloud-session refused ($reason)"
     return 1
   fi
-  err "lane '$name': cloud-session refused ($reason); launching local-worktree"
-  launch_lane "$name" "$model" "$effort" "$prompt_path" "$settings"
+  err "lane '$LANE_NAME': cloud-session refused ($reason); launching local-worktree"
+  launch_lane
 }
 
 launch_cloud_lane() {
-  local idx="$1" name="$2" model="$3" effort="$4" prompt_path="$5" settings="$6" stage="$7" action="$8"
-  local -a base=("$name" "$model" "$effort" "$prompt_path" "$settings" "$stage")
-  validate_launch_inputs "$name" "$effort" "$prompt_path" "$settings" || return 1
+  local action="$1"
+  validate_launch_inputs || return 1
 
-  if stage_may_read_untrusted "$stage"; then
-    untrusted_skip "$name" "$stage" "cloud-session refused (the launcher cannot yet check for connector tools and denied egress)"
+  if stage_may_read_untrusted "$LANE_STAGE"; then
+    untrusted_skip "cloud-session refused (the launcher cannot yet check for connector tools and denied egress)"
     return 1
   fi
 
   local fallback hash recorded record cloud_record
-  record="$(lane_fallback_record_path "$name")"
-  cloud_record="$(lane_cloud_record_path "$name")"
-  if ! fallback="$(lane_fallback_value "$idx" "$name")"; then
-    refuse_cloud "${base[@]}" "lane telemetry could not be read: ${fallback:-unknown reason}; a probe fallback could not reach this launcher"
+  record="$(lane_fallback_record_path "$LANE_NAME")"
+  cloud_record="$(lane_cloud_record_path "$LANE_NAME")"
+  if ! fallback="$(lane_fallback_value "$LANE_INDEX" "$LANE_NAME")"; then
+    refuse_cloud "lane telemetry could not be read: ${fallback:-unknown reason}; a probe fallback could not reach this launcher"
     return
   fi
   if [[ "$fallback" != "null" ]]; then
     hash="$(printf '%s' "$fallback" | git -C "$REPO" hash-object --stdin 2>/dev/null)" || hash=""
     recorded="$(cat "$record" 2>/dev/null)" || recorded=""
     if [[ -n "$hash" && "$hash" != "$recorded" ]]; then
-      info "  lane '$name': telemetry carries an execution-target fallback; this launch runs local-worktree"
+      info "  lane '$LANE_NAME': telemetry carries an execution-target fallback; this launch runs local-worktree"
       write_record "$record" "$hash"
       if [[ -e "$cloud_record" ]]; then
         if ((DRY_RUN)); then printf 'DRY-RUN: remove %s\n' "$cloud_record"; else rm -f "$cloud_record"; fi
       fi
-      launch_lane "$name" "$model" "$effort" "$prompt_path" "$settings"
+      launch_lane
       return
     fi
   fi
   if [[ "$action" == "start" && -e "$cloud_record" ]]; then
-    info "  skip $name: already sent to the cloud ($(head -n 1 "$cloud_record" 2>/dev/null | tr -cd '[:print:]')); restart sends a new session"
+    info "  skip $LANE_NAME: already sent to the cloud ($(head -n 1 "$cloud_record" 2>/dev/null | tr -cd '[:print:]')); restart sends a new session"
     return 0
   fi
-  if [[ -n "$settings" ]] && lane_requests_stop_gate "$settings"; then
-    refuse_cloud "${base[@]}" "the lane requests the lane-stop gate, which cannot be armed in a cloud session"
+  if [[ -n "$LANE_SETTINGS" ]] && lane_requests_stop_gate "$LANE_SETTINGS"; then
+    refuse_cloud "the lane requests the lane-stop gate, which cannot be armed in a cloud session"
     return
   fi
   if ! claude_app_covers_repo; then
-    refuse_cloud "${base[@]}" "no Claude GitHub App installation covering this repository was found through gh api user/installations"
+    refuse_cloud "no Claude GitHub App installation covering this repository was found through gh api user/installations"
     return
   fi
-  if ! ensure_lane_worktree "$name" "$ET_SHA" 1; then
-    refuse_cloud "${base[@]}" "no clean linked worktree at $ET_REF $ET_SHA"
+  if ! ensure_lane_worktree "$LANE_NAME" "$ET_SHA" 1; then
+    refuse_cloud "no clean linked worktree at $ET_REF $ET_SHA"
     return
   fi
 
-  [[ -n "$LANE_PROFILE" ]] && warn "lane '$name': a cloud-session lane cannot carry a settings file, so profile '$LANE_PROFILE' was not applied"
   if ((DRY_RUN)); then
     local bytes
-    bytes="$(wc -c <"$prompt_path" | tr -d ' ')"
+    bytes="$(wc -c <"$LANE_PROMPT_PATH" | tr -d ' ')"
     printf 'DRY-RUN: cd %q\n' "$LANE_WORKTREE"
-    printf 'DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --cloud %q\n' "<stage-start probe preamble + prompt: $prompt_path (${bytes}B)>"
+    printf 'DRY-RUN: claude --cloud %q\n' "<stage-start probe preamble + prompt: $LANE_PROMPT_PATH (${bytes}B)>"
   else
     local prompt
-    prompt="$(stage_probe_preamble "$name" "$stage")$(cat "$prompt_path")"
-    (cd "$LANE_WORKTREE" && env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude --cloud "$prompt") || return 1
+    prompt="$(stage_probe_preamble "$LANE_NAME" "$LANE_STAGE")$(cat "$LANE_PROMPT_PATH")"
+    (cd "$LANE_WORKTREE" && claude --cloud "$prompt") || return 1
   fi
   write_record "$cloud_record" "$(date -u +%Y-%m-%dT%H:%M:%SZ) at $ET_SHA"
 }
@@ -1231,35 +1024,35 @@ for_each_lane() {
   local callback="$1" pdir count
   pdir="$(resolve_prompt_dir)"
   count="$(jq -r '.lanes | length' "$CONFIG")"
+  repo_marker_key >/dev/null
 
-  local i name model effort prompt_path settings stage failures=0
+  local i failures=0
   for ((i = 0; i < count; i++)); do
-    name="$(lane_field "$i" name)"
-    [[ -n "$name" ]] || {
+    LANE_INDEX="$i"
+    LANE_NAME="$(lane_field "$i" name)"
+    [[ -n "$LANE_NAME" ]] || {
       err "config lane #$i has no name"
       exit 3
     }
     if ((${#TARGET_LANES[@]})); then
-      grep -qxF "$name" < <(printf '%s\n' "${TARGET_LANES[@]}") || continue
+      grep -qxF "$LANE_NAME" < <(printf '%s\n' "${TARGET_LANES[@]}") || continue
     fi
-    model="$(lane_field "$i" model)"
-    effort="$(lane_field "$i" effort)"
-    prompt_path="$(path_under "$pdir" "$(lane_field "$i" prompt)")"
-    settings="$(lane_json_field "$i" settings)"
-    stage="$(lane_stage "$i")"
-    LANE_PROFILE="$(lane_field "$i" profile)"
-    "$callback" "$name" "$model" "$effort" "$prompt_path" "$settings" "$i" "$stage" || failures=1
+    LANE_MODEL="$(lane_field "$i" model)"
+    LANE_EFFORT="$(lane_field "$i" effort)"
+    LANE_PROMPT_PATH="$(path_under "$pdir" "$(lane_field "$i" prompt)")"
+    LANE_SETTINGS="$(lane_json_field "$i" settings)"
+    LANE_STAGE="$(lane_stage "$i")"
+    "$callback" || failures=1
   done
   return "$failures"
 }
 
 plan_lane_target() {
-  local name="$1" stage="$2"
   load_execution_target
-  resolve_lane_target "$stage"
-  [[ -n "$ET_TEXT" ]] && info "  $name: execution target $LANE_TARGET ($LANE_TARGET_KEY)"
-  if ((ET_REFUSED)) && [[ -n "$stage" ]] && stage_input_always_untrusted "$stage"; then
-    untrusted_skip "$name" "$stage" "the execution-target policy could not be read safely"
+  resolve_lane_target "$LANE_STAGE"
+  [[ -n "$ET_TEXT" ]] && info "  $LANE_NAME: execution target $LANE_TARGET ($LANE_TARGET_KEY)"
+  if ((ET_REFUSED)) && stage_input_always_untrusted "$LANE_STAGE"; then
+    untrusted_skip "the execution-target policy could not be read safely"
     return 1
   fi
   local why
@@ -1268,8 +1061,8 @@ plan_lane_target() {
     cloud-routine | cloud-project) why="$LANE_TARGET refused" ;;
     *) return 0 ;;
   esac
-  if stage_may_read_untrusted "$stage"; then
-    untrusted_skip "$name" "$stage" "$why"
+  if stage_may_read_untrusted "$LANE_STAGE"; then
+    untrusted_skip "$why"
     return 1
   fi
   return 0
@@ -1280,71 +1073,68 @@ print_unlaunched_target() {
     cloud-routine | cloud-project) ;;
     *) return 1 ;;
   esac
-  print_setup_steps "$1" "$2" "$LANE_TARGET" "$3"
-  print_lane_mods "$4" "$LANE_TARGET"
+  print_setup_steps
+  print_lane_mods "$LANE_SETTINGS" "$LANE_TARGET"
   return 0
 }
 
+announce_and_launch() {
+  info "  start $LANE_NAME${LANE_MODEL:+ --model $LANE_MODEL}${LANE_EFFORT:+ --effort $LANE_EFFORT}${LANE_SETTINGS:+ --settings <lane config>}"
+  launch_on_target "$1" || return 1
+  print_lane_mods "$LANE_SETTINGS" "$LANE_TARGET"
+}
+
 _start_one() {
-  local name="$1" model="$2" effort="$3" prompt_path="$4" settings="${5:-}" idx="${6:-0}" stage="${7:-}" sid
-  sid="$(running_session_id "$name")"
+  local sid
+  sid="$(running_session_id "$LANE_NAME")"
   if [[ -n "$sid" ]]; then
-    info "  skip $name — already running ($sid)"
+    info "  skip $LANE_NAME — already running ($sid)"
     load_execution_target
-    resolve_lane_target "$stage"
-    print_lane_mods "$settings" "$LANE_TARGET"
+    resolve_lane_target "$LANE_STAGE"
+    print_lane_mods "$LANE_SETTINGS" "$LANE_TARGET"
     return 0
   fi
-  plan_lane_target "$name" "$stage" || return 1
-  print_unlaunched_target "$name" "$stage" "$prompt_path" "$settings" && return 0
-  info "  start $name${model:+ --model $model}${effort:+ --effort $effort}${settings:+ --settings <lane config>}${LANE_PROFILE:+ profile $LANE_PROFILE}"
-  launch_on_target "$idx" "$name" "$model" "$effort" "$prompt_path" "$settings" "$stage" start || return 1
-  print_lane_mods "$settings" "$LANE_TARGET"
+  plan_lane_target || return 1
+  print_unlaunched_target && return 0
+  announce_and_launch start
 }
 
 _restart_one() {
-  local name="$1" model="$2" effort="$3" prompt_path="$4" settings="${5:-}" idx="${6:-0}" stage="${7:-}"
-  validate_launch_inputs "$name" "$effort" "$prompt_path" "$settings" || return 1
-  plan_lane_target "$name" "$stage" || return 1
-  print_unlaunched_target "$name" "$stage" "$prompt_path" "$settings" && return 0
-  if [[ -n "$LANE_PROFILE" ]] && ! ((DRY_RUN)) && [[ "$LANE_TARGET" != cloud-session ]]; then
-    lane_claude_prefix "$name" "$LANE_PROFILE" "$(lane_launch_folder "$name")" "$settings" check || return 1
-  fi
-  stop_lane_if_running "$name"
+  validate_launch_inputs || return 1
+  plan_lane_target || return 1
+  print_unlaunched_target && return 0
+  stop_lane_if_running "$LANE_NAME"
   local s=$?
   if [[ $s -ne 0 && $s -ne 2 ]]; then
-    err "  $name — stop failed; not relaunching (would duplicate the session name)"
+    err "  $LANE_NAME — stop failed; not relaunching (would duplicate the session name)"
     return 1
   fi
-  info "  start $name${model:+ --model $model}${effort:+ --effort $effort}${settings:+ --settings <lane config>}${LANE_PROFILE:+ profile $LANE_PROFILE}"
-  launch_on_target "$idx" "$name" "$model" "$effort" "$prompt_path" "$settings" "$stage" restart || return 1
-  print_lane_mods "$settings" "$LANE_TARGET"
+  announce_and_launch restart
 }
 
 _stop_one() {
-  local name="$1"
-  stop_lane_if_running "$name"
+  stop_lane_if_running "$LANE_NAME"
   case $? in
     0) : ;;
-    2) info "  $name — not running" ;;
+    2) info "  $LANE_NAME — not running" ;;
     *)
-      err "  $name — stop failed"
+      err "  $LANE_NAME — stop failed"
       return 1
       ;;
   esac
 }
 
 _status_one() {
-  local name="$1" model="$2" effort="$3" prompt_path="$4" settings="${5:-}" stage="${7:-}" sid state="stopped"
-  sid="$(running_session_id "$name")"
+  local sid state="stopped"
+  sid="$(running_session_id "$LANE_NAME")"
   [[ -n "$sid" ]] && state="running"
   local pflag=""
-  [[ -f "$prompt_path" ]] || pflag=" [prompt MISSING]"
+  [[ -f "$LANE_PROMPT_PATH" ]] || pflag=" [prompt MISSING]"
   printf '  %-12s %-8s %-8s %-8s %s%s\n' \
-    "$name" "${model:-–}" "${effort:-–}" "$state" "${sid:-–}" "$pflag"
+    "$LANE_NAME" "${LANE_MODEL:-–}" "${LANE_EFFORT:-–}" "$state" "${sid:-–}" "$pflag"
   peek_execution_target
-  resolve_lane_target "$stage"
-  print_lane_mods "$settings" "$LANE_TARGET"
+  resolve_lane_target "$LANE_STAGE"
+  print_lane_mods "$LANE_SETTINGS" "$LANE_TARGET"
 }
 
 warn_effort_env_override() {
@@ -1464,8 +1254,8 @@ take_run_once_lock() {
 }
 
 _run_once_one() {
-  local name="$1" model="$2" effort="$3" prompt_path="$4" settings="${5:-}" idx="${6:-0}" stage="${7:-}" sid lock cwd="$REPO" rc=0
-  validate_launch_inputs "$name" "$effort" "$prompt_path" "$settings" || return 1
+  local name="$LANE_NAME" sid lock cwd="$REPO" rc=0
+  validate_launch_inputs || return 1
   sid="$(running_session_id "$name")"
   if [[ -n "$sid" ]]; then
     info "  skip $name: running as background session $sid; run-once does not start a second copy"
@@ -1485,7 +1275,7 @@ _run_once_one() {
       return 1
     fi
   fi
-  plan_lane_target "$name" "$stage" || return 1
+  plan_lane_target || return 1
   case "$LANE_TARGET" in
     local-worktree) ;;
     local-background)
@@ -1500,15 +1290,15 @@ _run_once_one() {
       return 0
       ;;
   esac
-  build_lane_flags "$name" "$model" "$effort" "$settings" "$cwd" || return 1
-  local -a cmd=("${LANE_CLAUDE[@]}" -p "${LANE_FLAGS[@]}")
-  info "  run-once $name${model:+ --model $model} --effort $effort"
+  build_lane_flags || return 1
+  local -a cmd=(claude -p "${LANE_FLAGS[@]}")
+  info "  run-once $name${LANE_MODEL:+ --model $LANE_MODEL} --effort $LANE_EFFORT"
   if ((DRY_RUN)); then
-    print_dry_run_lane "$cwd" "$prompt_path" "${cmd[@]}"
+    print_dry_run_lane "$cwd" "$LANE_PROMPT_PATH" "${cmd[@]}"
     return 0
   fi
   local prompt
-  prompt="$(cat "$prompt_path")"
+  prompt="$(cat "$LANE_PROMPT_PATH")"
   (cd "$cwd" && "${cmd[@]}" "$prompt")
 }
 
@@ -1537,7 +1327,7 @@ sha256_of() {
 }
 
 write_schedule_script() {
-  local name="$1" script="$2" self snapshot data_base tmp sum prompt_default=".work/lanes"
+  local name="$1" script="$2" self snapshot data_base tmp sum
   self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
   snapshot="${script%.sh}.lanes.json"
   data_base="$(resolve_data_dir)"
@@ -1550,9 +1340,8 @@ write_schedule_script() {
     err "lane '$name': cannot create $(dirname "$script")"
     return 1
   }
-  ((LEGACY_CONFIG_HOME)) && prompt_default=".work"
   tmp="$snapshot.tmp.$$"
-  if ! { jq --arg d "$prompt_default" '.prompt_dir //= $d' "$CONFIG" >"$tmp" 2>/dev/null &&
+  if ! { jq --arg d "$PROMPT_DIR_DEFAULT" '.prompt_dir //= $d' "$CONFIG" >"$tmp" 2>/dev/null &&
     mv -f "$tmp" "$snapshot" 2>/dev/null; }; then
     rm -f "$tmp" 2>/dev/null
     err "lane '$name': cannot write the config snapshot $snapshot"
@@ -1579,7 +1368,6 @@ if [[ "${got%% *}" != "$want" ]]; then
   exit 1
 fi
 CHECK
-    # shellcheck disable=SC2016 # "$snapshot" expands when the generated script runs
     printf 'exec bash %q run-once %q --repo %q --config "$snapshot" --data-dir %q\n' \
       "$self" "$name" "$REPO" "$data_base"
   } >"$tmp" 2>/dev/null && chmod +x "$tmp" 2>/dev/null && mv -f "$tmp" "$script" 2>/dev/null; then
@@ -1593,8 +1381,8 @@ CHECK
 }
 
 _schedule_one() {
-  local name="$1" effort="$3" idx="${6:-0}" every script bash_bin win_bash win_script tr cron="" rc=0
-  every="$(jq -r --argjson i "$idx" "$JQ_SCHEDULE_MINUTES"'.lanes[$i].schedule | schedule_minutes // empty' "$CONFIG")"
+  local name="$LANE_NAME" every script bash_bin win_bash win_script tr cron rc=0
+  every="$(jq -r --argjson i "$LANE_INDEX" "$JQ_SCHEDULE_MINUTES"'.lanes[$i].schedule | schedule_minutes // empty' "$CONFIG")"
   if [[ ! "$every" =~ ^[0-9]+$ ]]; then
     info "  $name: no schedule; nothing to register"
     return 0
@@ -1603,7 +1391,7 @@ _schedule_one() {
     err "lane $(printf '%q' "$name"): a scheduled lane's name must be letters, digits, '.', '_' or '-' (it names the script and the task)"
     return 1
   fi
-  if [[ -z "$effort" ]]; then
+  if [[ -z "$LANE_EFFORT" ]]; then
     err "lane '$name': no effort set; run-once would refuse every scheduled pass; add lanes[].effort"
     return 1
   fi
@@ -1628,16 +1416,11 @@ _schedule_one() {
     info "schtasks /Create /TN \"HarnessOps Lane $name\" /SC MINUTE /MO $every /F /RU \"%USERNAME%\" /IT /RL LIMITED /TR \"${tr//\"/\\\"}\""
     info "schtasks /Delete /TN \"HarnessOps Lane $name\" /F"
   fi
-  if ((every < 60 && 60 % every == 0)); then
-    cron="*/$every * * * *"
-  elif ((every % 60 == 0 && 24 % (every / 60) == 0)); then
-    cron="0 */$((every / 60)) * * *"
-  fi
-  if [[ -n "$cron" ]]; then
+  if cron="$(cron_expression "$every")"; then
     info "cron (macOS, Linux; remove the line with crontab -e):"
     info "$cron $(sq "$script")"
   else
-    info "cron cannot run every $every minutes; use a systemd --user timer with OnUnitActiveSec=${every}min or a launchd StartInterval of $((every * 60)) running $script"
+    info "$(timer_advice "$every" "$script")"
   fi
   return "$rc"
 }

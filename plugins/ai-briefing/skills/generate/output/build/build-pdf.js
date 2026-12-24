@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import fs from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { openDeck } from "./lib/open-deck.js";
 import { deckPath, loadSlidesData } from "./lib/paths.js";
 
 const { meta } = await loadSlidesData();
@@ -12,18 +13,7 @@ const url = pathToFileURL(HTML_PATH).href + "?print=1";
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const externalRequests = [];
-await page.route(/^https?:\/\//, (route) => {
-  externalRequests.push(route.request().url());
-  return route.abort("blockedbyclient");
-});
-await page.goto(url, { waitUntil: "load" });
-await page.waitForSelector("main#deck");
-await page.evaluate(async () => {
-  await document.fonts.ready;
-  await new Promise((resolve) =>
-    requestAnimationFrame(() => requestAnimationFrame(resolve)),
-  );
-});
+await openDeck(page, url, { onExternalRequest: (u) => externalRequests.push(u) });
 if (externalRequests.length > 0) {
   throw new Error(`Local PDF render attempted external requests: ${externalRequests.join(", ")}`);
 }

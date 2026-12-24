@@ -23,48 +23,34 @@ export const DENSIFICATION_SIGNALS = [
   { pattern: /\btypescript\b/i, reason: "code" },
   { pattern: /\bjavascript\b/i, reason: "code" },
   { pattern: /\bpython\b/i, reason: "code" },
-  { pattern: /\bC#\b/i, reason: "code" },
-  { pattern: /\b\.NET\b/i, reason: "code" },
+  { pattern: /\bC#/i, reason: "code" },
+  { pattern: /\.NET\b/i, reason: "code" },
 ];
 
 /**
- * Find densification windows from transcript cues matching high-signal keywords.
- *
  * @param {TranscriptCue[]} cues
- * @param {object} [options]
- * @param {number} [options.paddingSec=5]
- * @param {number} [options.defaultMultiplier=3]
- * @param {typeof DENSIFICATION_SIGNALS} [options.signals]
  * @returns {DensificationWindow[]}
  */
-export function findDensificationWindows(
-  cues,
-  {
-    paddingSec = DEFAULT_WINDOW_PADDING_SEC,
-    defaultMultiplier = DEFAULT_DENSITY_MULTIPLIER,
-    signals = DENSIFICATION_SIGNALS,
-  } = {},
-) {
+export function findDensificationWindows(cues) {
   /** @type {DensificationWindow[]} */
   const windows = [];
 
   for (const cue of cues) {
-    const signal = signals.find(({ pattern }) => pattern.test(cue.text));
-    if (!signal) continue;
-    windows.push({
-      startSec: Math.max(0, cue.startSec - paddingSec),
-      endSec: cue.endSec + paddingSec,
-      densityMultiplier: signal.multiplier ?? defaultMultiplier,
-      reason: signal.reason,
-    });
+    for (const { pattern, reason, multiplier } of DENSIFICATION_SIGNALS) {
+      if (!pattern.test(cue.text)) continue;
+      windows.push({
+        startSec: Math.max(0, cue.startSec - DEFAULT_WINDOW_PADDING_SEC),
+        endSec: cue.endSec + DEFAULT_WINDOW_PADDING_SEC,
+        densityMultiplier: multiplier ?? DEFAULT_DENSITY_MULTIPLIER,
+        reason,
+      });
+    }
   }
 
   return mergeOverlappingWindows(windows);
 }
 
 /**
- * Merge overlapping densification windows, keeping the highest multiplier.
- *
  * @param {DensificationWindow[]} windows
  * @returns {DensificationWindow[]}
  */
@@ -79,7 +65,7 @@ export function mergeOverlappingWindows(windows) {
     if (last && current.startSec <= last.endSec) {
       last.endSec = Math.max(last.endSec, current.endSec);
       last.densityMultiplier = Math.max(last.densityMultiplier, current.densityMultiplier);
-      if (last.reason !== current.reason) {
+      if (!last.reason.split("+").includes(current.reason)) {
         last.reason = `${last.reason}+${current.reason}`;
       }
     } else {
@@ -91,8 +77,6 @@ export function mergeOverlappingWindows(windows) {
 }
 
 /**
- * Density multiplier at a given timestamp (1 outside windows).
- *
  * @param {number} timestampSec
  * @param {DensificationWindow[]} windows
  * @returns {number}
@@ -108,10 +92,7 @@ export function densityAtTimestamp(timestampSec, windows) {
 }
 
 /**
- * Score a frame by densification windows and base scene priority. An untimed
- * frame is scored as outside every window.
- *
- * @param {import('@melodic/video-digestion/frames/models').FrameCandidate} frame
+ * @param {import('./models.js').FrameCandidate} frame
  * @param {DensificationWindow[]} windows
  * @returns {number}
  */

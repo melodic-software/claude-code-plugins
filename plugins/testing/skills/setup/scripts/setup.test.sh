@@ -2,21 +2,20 @@
 # test-scope: plugins/testing/skills/audit/adapters/*.yaml
 # test-scope: plugins/testing/.claude-plugin/plugin.json
 # test-scope: plugins/testing/scripts/* plugins/testing/lib/*
-# shellcheck disable=SC2016 # fence lines in fixtures are literal text
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PROJECT_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
-SETUP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/setup.sh"
-_sd="$(dirname "$SETUP")"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SETUP="$SCRIPT_DIR/setup.sh"
+PLUGIN_DIR="${SCRIPT_DIR%/*/*/*}"
 # shellcheck source=plugins/testing/lib/test-pass-fail.sh
-source "${_sd%/*/*/*}/lib/test-pass-fail.sh"
-unset _sd
+source "$PLUGIN_DIR/lib/test-pass-fail.sh"
 assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "expected to contain: $3"; fi; }
 assert_not_contains() { if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "expected not to contain: $3"; fi; }
 assert_line() { if grep -Eq "$3" <<<"$2"; then pass "$1"; else fail "$1" "no line matches: $3"; fi; }
 
-T="$(mktemp -d)"
+T="$(mktemp -d)" || exit 2
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home"
 R="$T/repo"
@@ -38,6 +37,12 @@ before="$(sums)"
 run() {
   rc=0
   out="$(bash "$SETUP" "$@" --root "$R" 2>&1)" || rc=$?
+}
+run_at() {
+  local root="$1" mode="$2"
+  shift 2
+  rc=0
+  out="$(bash "$SETUP" "$mode" --root "$root" "$@" 2>&1)" || rc=$?
 }
 
 run check
@@ -61,6 +66,13 @@ assert_line "the plugin's recommended config turns valid-expect on" "$out" '^js 
 assert_line "extend-select PT covers PT011" "$out" '^python +ruff PT011 +PRESENT'
 assert_line "defaults keep F631 when select is unset" "$out" '^python +ruff F631 +PRESENT'
 assert_eq "check exits 0 with no finding" 0 "$rc"
+
+cp "$R/pyproject.toml" "$T/pyproject.keep"
+printf '[tool.ruff.lint]\nselect = ["ALL"]\nignore = ["PLR"]\n' >"$R/pyproject.toml"
+run check
+assert_line "ignore PLR turns PLR0124 off under select ALL" "$out" '^python +ruff PLR0124 +FINDING'
+assert_line "select ALL covers PT011, which ignore leaves alone" "$out" '^python +ruff PT011 +PRESENT'
+cp "$T/pyproject.keep" "$R/pyproject.toml"
 
 run apply --exclude 'legacy/**' --rule weak-oracle=warn --rule testing/audit/rule-zero-assertion=error \
   --extend js-vitest.files='*.it.ts' --disable py-unittest
@@ -114,19 +126,16 @@ printf '{ "devDependencies": { "vitest": "^3.0.0" } }\n' >"$L/package.json"
 printf "import { it } from 'vitest';\n" >"$L/a.it.ts"
 printf "extend:\n  js-vitest:\n    files: ['*.it.ts']\n" >"$L/docs/conventions/testing.yaml"
 git -C "$L" add -A
-rc=0
-out="$(bash "$SETUP" check --root "$L" 2>&1)" || rc=$?
+run_at "$L" check
 assert_line "an extend.*.files test file gets the Vitest lint check" "$out" '^js +vitest/valid-expect +FINDING'
 assert_eq "and check exits 1" 1 "$rc"
 printf "id: js-spec\nextends: js-vitest\nfiles: ['*.it.ts']\n" >"$L/adapters/js-spec.yaml"
 printf 'adapter_dirs: [adapters]\n' >"$L/docs/conventions/testing.yaml"
-rc=0
-out="$(bash "$SETUP" check --root "$L" 2>&1)" || rc=$?
+run_at "$L" check
 assert_line "an adapter_dirs adapter's files glob gets it too" "$out" '^js +vitest/valid-expect +FINDING'
 assert_not_contains "a shipped language draws no no-lint-check line" "$out" "has no lint check for"
 
 P="$T/plugin"
-PLUGIN_DIR="$(cd "$(dirname "$SETUP")/../../.." && pwd)"
 mkdir -p "$P/skills/setup/scripts" "$P/skills/audit/scripts"
 cp -R "$PLUGIN_DIR/scripts" "$P/scripts"
 cp -R "$PLUGIN_DIR/lib" "$P/lib"
@@ -177,49 +186,44 @@ mkdir -p "$S/docs/conventions" "$S/elsewhere"
 git -C "$S" init -q
 printf '# Team instructions\n' >"$S/CLAUDE.md"
 ln -s ../../CLAUDE.md "$S/docs/conventions/testing.yaml"
-rc=0
-out="$(bash "$SETUP" apply --root "$S" --exclude 'legacy/**' 2>&1)" || rc=$?
+run_at "$S" apply --exclude 'legacy/**'
 assert_eq "apply refuses a docs/conventions/testing.yaml symlink" 2 "$rc"
 assert_eq "and CLAUDE.md is unchanged" "# Team instructions" "$(cat "$S/CLAUDE.md")"
 rm -rf "$S/docs"
 mkdir -p "$S/docs"
 ln -s ../elsewhere "$S/docs/conventions"
-rc=0
-out="$(bash "$SETUP" apply --root "$S" --exclude 'legacy/**' 2>&1)" || rc=$?
+run_at "$S" apply --exclude 'legacy/**'
 assert_eq "apply refuses a symlinked docs/conventions directory" 2 "$rc"
 assert_eq "and writes nothing through it" "" "$(ls -A "$S/elsewhere")"
 rm -rf "$S/docs"
 ln -s elsewhere "$S/docs"
-rc=0
-out="$(bash "$SETUP" apply --root "$S" --exclude 'legacy/**' 2>&1)" || rc=$?
+run_at "$S" apply --exclude 'legacy/**'
 assert_eq "apply refuses a symlinked docs directory" 2 "$rc"
 assert_eq "and writes nothing through it" "" "$(ls -A "$S/elsewhere")"
 rm -f "$S/docs"
 mkdir -p "$S/docs/conventions"
 printf '```yaml config\nbad line\n```\n' >"$S/elsewhere/target.md"
 ln -s ../../elsewhere/target.md "$S/docs/conventions/testing.md"
-rc=0
-out="$(bash "$SETUP" apply --root "$S" --exclude 'legacy/**' 2>&1)" || rc=$?
+run_at "$S" apply --exclude 'legacy/**'
 assert_eq "apply refuses a symlinked docs file" 2 "$rc"
 assert_eq "and never reads what it points at" 0 "$(grep -c "bad line" <<<"$out")"
 rm -rf "$S/docs" "$S/elsewhere/target.md"
 
 G="$T/target"
+GY="$G/docs/conventions/testing.yaml"
+GM="$G/docs/conventions/testing.md"
 mkdir -p "$G/.claude" "$G/docs/conventions"
 git -C "$G" init -q
 printf "paths:\n  exclude: [old]\n" >"$G/.claude/testing.yaml"
-run_g() {
-  rc=0
-  out="$(bash "$SETUP" apply --root "$G" "$@" 2>&1)" || rc=$?
-}
+run_g() { run_at "$G" apply "$@"; }
 run_g --exclude 'new/**'
 assert_eq "with only a retired .claude/testing.yaml present, apply creates docs/conventions/testing.yaml" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
-  exclude: ['new/**']" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
+  exclude: ['new/**']" "$rc:$(cat "$GY")"
 assert_eq "and leaves the retired .claude/testing.yaml untouched" "paths:
   exclude: [old]" "$(cat "$G/.claude/testing.yaml")"
-rm -f "$G/docs/conventions/testing.yaml"
-printf '# Testing\n\nBefore.\n\n```yaml config\npaths:\n  exclude: [old]\n```\n\nAfter.\n' >"$G/docs/conventions/testing.md"
+rm -f "$GY"
+printf '# Testing\n\nBefore.\n\n```yaml config\npaths:\n  exclude: [old]\n```\n\nAfter.\n' >"$GM"
 run_g --exclude 'replaced/**' --include 'keep/**'
 assert_eq "an existing block's body is replaced, the text around it kept" "0:# Testing
 
@@ -231,23 +235,23 @@ paths:
   exclude: ['replaced/**']
 \`\`\`
 
-After." "$rc:$(cat "$G/docs/conventions/testing.md")"
-printf '# Testing\n\n```yaml config\npaths:\n  excludes: [x]\n```\n' >"$G/docs/conventions/testing.md"
+After." "$rc:$(cat "$GM")"
+printf '# Testing\n\n```yaml config\npaths:\n  excludes: [x]\n```\n' >"$GM"
 run_g --exclude 'y/**'
 assert_eq "a docs block that does not parse is refused, not overwritten" 2 "$rc"
 assert_contains "naming the .md line" "$out" "testing.md:5: unknown key: paths.excludes"
 rm -f "$G/.claude/testing.yaml"
-printf '# Testing\n\nProse only.\n' >"$G/docs/conventions/testing.md"
+printf '# Testing\n\nProse only.\n' >"$GM"
 run_g --exclude 'fresh/**'
 assert_eq "a docs file with no block and no other team file: apply creates testing.yaml" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
-  exclude: ['fresh/**']" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
+  exclude: ['fresh/**']" "$rc:$(cat "$GY")"
 assert_eq "and leaves the prose file as it was" "# Testing
 
-Prose only." "$(cat "$G/docs/conventions/testing.md")"
+Prose only." "$(cat "$GM")"
 block_md='# Testing\n\n```yaml config\npaths:\n  exclude: [old]\n```\n'
-printf '%b' "$block_md" >"$G/docs/conventions/testing.md"
-printf 'e2e_driver: run\npixel_tolerance:\n  pixels: 2\n  reason: "fonts: hinting differs"\npaths:\n  exclude: [old]\nreuse_running_instance: false\nfeature_map_dir: docs/map\n' >"$G/docs/conventions/testing.yaml"
+printf '%b' "$block_md" >"$GM"
+printf 'e2e_driver: run\npixel_tolerance:\n  pixels: 2\n  reason: "fonts: hinting differs"\npaths:\n  exclude: [old]\nreuse_running_instance: false\nfeature_map_dir: docs/map\n' >"$GY"
 run_g --exclude 'yaml/**'
 assert_eq "testing.yaml in use: apply rewrites it, keeps the run-e2e keys and the pixel_tolerance map, and drops the retired feature_map_dir" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
@@ -256,29 +260,29 @@ e2e_driver: run
 pixel_tolerance:
   pixels: 2
   reason: \"fonts: hinting differs\"
-reuse_running_instance: false" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
-assert_eq "and the docs block it shadows is untouched" "$(printf '%b' "$block_md")" "$(cat "$G/docs/conventions/testing.md")"
+reuse_running_instance: false" "$rc:$(cat "$GY")"
+assert_eq "and the docs block it shadows is untouched" "$(printf '%b' "$block_md")" "$(cat "$GM")"
 assert_contains "and names the dropped feature_map_dir value and the conversion command" "$out" \
   "setup: dropped the retired feature_map_dir line (docs/map); convert a legacy map there with /app-control:map refresh <path>"
-printf 'browser_driver: pw-alt\npaths:\n  exclude: [old]\n' >"$G/docs/conventions/testing.yaml"
+printf 'browser_driver: pw-alt\npaths:\n  exclude: [old]\n' >"$GY"
 run_g --exclude 'yaml/**'
 assert_not_contains "a testing.yaml with no feature_map_dir line draws no such note" "$out" "feature_map_dir"
 assert_eq "testing.yaml in use: apply keeps the browser_driver line" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
   exclude: ['yaml/**']
-browser_driver: pw-alt" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
-printf 'feature_map_dir: docs/\033[31mred\npaths:\n  exclude: [old]\n' >"$G/docs/conventions/testing.yaml"
+browser_driver: pw-alt" "$rc:$(cat "$GY")"
+printf 'feature_map_dir: docs/\033[31mred\npaths:\n  exclude: [old]\n' >"$GY"
 run_g --exclude 'yaml/**'
 assert_contains "the note for a value holding control bytes still names the value" "$out" "feature_map_dir line (docs/[31mred)"
 assert_not_contains "with its ESC byte stripped" "$out" $'\033'
-printf 'tdd_refactor_step: off\npaths:\n  exclude: [old]\nfirst_test: unit\n' >"$G/docs/conventions/testing.yaml"
+printf 'tdd_refactor_step: off\npaths:\n  exclude: [old]\nfirst_test: unit\n' >"$GY"
 run_g --exclude 'yaml/**'
 assert_eq "testing.yaml in use: apply keeps the write keys" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
   exclude: ['yaml/**']
 tdd_refactor_step: off
-first_test: unit" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
-printf 'map_unit: part\npaths:\n  exclude: [old]\nmap_entry_points: first\nmap_report_order: gone,new,pre-existing\nfile_findings: new\nfile_findings_floor: medium\n' >"$G/docs/conventions/testing.yaml"
+first_test: unit" "$rc:$(cat "$GY")"
+printf 'map_unit: part\npaths:\n  exclude: [old]\nmap_entry_points: first\nmap_report_order: gone,new,pre-existing\nfile_findings: new\nfile_findings_floor: medium\n' >"$GY"
 run_g --exclude 'yaml/**'
 assert_eq "testing.yaml in use: apply keeps the map keys" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
 paths:
@@ -287,7 +291,22 @@ map_unit: part
 map_entry_points: first
 map_report_order: gone,new,pre-existing
 file_findings: new
-file_findings_floor: medium" "$rc:$(cat "$G/docs/conventions/testing.yaml")"
+file_findings_floor: medium" "$rc:$(cat "$GY")"
+printf "verification: advisory\nadapter_dirs:\n- old\nverification_skills:\n  cleanup: strict\nproject_kinds:\n- 'src/**=unit'\n" >"$GY"
+run_g --exclude 'yaml/**'
+assert_eq "testing.yaml in use: apply keeps every key no flag sets" "0:# Test-file scope and rule levels for the testing plugin (/testing:setup).
+paths:
+  exclude: ['yaml/**']
+verification: advisory
+verification_skills:
+  cleanup: strict
+project_kinds:
+- 'src/**=unit'" "$rc:$(cat "$GY")"
+mkdir -p "$G/conf"
+printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `conf`.\n<!-- END GENERATED: convention-home -->\n' >"$G/AGENTS.md"
+printf '# Testing\n' >"$G/conf/testing.md"
+out="$(bash "$SETUP" check --root "$G" 2>&1)"
+assert_contains "with a bound convention home, check names its testing.md" "$out" "If testing, read conf/testing.md (the testing conventions)."
 
 assert_eq "neither check nor apply changed CLAUDE.md or AGENTS.md" "$before" "$(sums)"
 assert_eq "apply wrote no file but docs/conventions/testing.yaml" "docs/conventions/testing.yaml" \

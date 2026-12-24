@@ -19,7 +19,6 @@ def _setting(path: Path, *keys: str) -> object:
 
 
 def managed_base() -> Path:
-    """The managed-settings.json this platform reads, as lib/managed-scope.sh locates it."""
     if sys.platform == "darwin":
         return Path("/Library/Application Support/ClaudeCode/managed-settings.json")
     if sys.platform == "win32":
@@ -32,7 +31,6 @@ def managed_base() -> Path:
 
 
 def managed_files(base: Path) -> list[Path]:
-    """The base file, then its managed-settings.d drop-ins in name order, hidden and non-JSON skipped."""
     try:
         dropins = sorted(
             p
@@ -44,14 +42,12 @@ def managed_files(base: Path) -> list[Path]:
     return [base, *dropins]
 
 
-def _managed_setting(files: list[Path], *keys: str) -> tuple[Path | None, object]:
-    """The last managed file that sets the key, and its value: a later drop-in replaces a single value."""
-    found: tuple[Path | None, object] = (None, None)
+def _first_set(files: list[Path], *keys: str) -> tuple[Path | None, object]:
     for path in files:
         value = _setting(path, *keys)
         if value is not None:
-            found = (path, value)
-    return found
+            return path, value
+    return None, None
 
 
 def launch_warnings(
@@ -62,33 +58,19 @@ def launch_warnings(
         project / ".claude" / "settings.local.json",
         project / ".claude" / "settings.json",
     )
-    managed_set = managed_files(managed or managed_base())
+    managed_set = managed_files(managed or managed_base())[::-1]
     warnings = []
-    # A project or local file that sets the key turns the feature off when managed and user leave it
-    # unset: https://code.claude.com/docs/en/settings-reference#autocontinueatusagelimit
-    path, value = _managed_setting(managed_set, "autoContinueAtUsageLimit")
-    if value is None:
-        path, value = user, _setting(user, "autoContinueAtUsageLimit")
+    # https://code.claude.com/docs/en/settings-reference#autocontinueatusagelimit
+    path, value = _first_set([*managed_set, user], "autoContinueAtUsageLimit")
     if value is not None:
         off = path if value is False else None
     else:
-        off = next(
-            (
-                p
-                for p in (local, shared)
-                if _setting(p, "autoContinueAtUsageLimit") is not None
-            ),
-            None,
-        )
+        off, _ = _first_set([local, shared], "autoContinueAtUsageLimit")
     if off is not None:
         warnings.append(
             f"autoContinueAtUsageLimit is off ({off}): a usage limit ends the run instead of waiting for the reset."
         )
-    path, value = _managed_setting(managed_set, "sandbox", "enabled")
-    for candidate in (local, shared, user):
-        if value is not None:
-            break
-        path, value = candidate, _setting(candidate, "sandbox", "enabled")
+    path, value = _first_set([*managed_set, local, shared, user], "sandbox", "enabled")
     if value is True:
         warnings.append(
             f"sandboxing is on ({path}): a sandboxed command's network prompt cannot be refused by a "

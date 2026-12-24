@@ -6,7 +6,7 @@ log() { printf '%s\n' "$*"; }
 err() { printf 'ERROR: %s\n' "$*" >&2; }
 section() { printf '\n== %s ==\n' "$*"; }
 
-# shellcheck disable=SC2154  # FRONTMATTER_FILE and TMPDIR_RUN are the caller's
+# shellcheck disable=SC2154 # false-positive: FRONTMATTER_FILE and TMPDIR_RUN are the caller's
 replace_metadata_field() {
   local field="$1" value="$2" tmp="${TMPDIR_RUN}/skill.md.tmp"
   local value_safe
@@ -16,7 +16,6 @@ replace_metadata_field() {
   mv "$tmp" "$FRONTMATTER_FILE"
 }
 
-# shellcheck disable=SC2154  # FRONTMATTER_FILE is the caller's
 main() {
   local mode="${1:---check}"
 

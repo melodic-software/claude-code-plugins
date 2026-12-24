@@ -15,20 +15,18 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-HERE = Path(__file__).resolve().parent
-SCRIPTS = HERE.parent
-for entry in (HERE, SCRIPTS):
-    if str(entry) not in sys.path:
-        sys.path.insert(0, str(entry))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import handoff_chain  # noqa: E402
-from hop_chain import (  # noqa: E402
+import handoff_chain
+from hop_chain import (
     FILL_RE,
     SAVE_POINT,
     frontmatter_value,
 )
-from resume_history import _section_span, read_turns, seed_history  # noqa: E402,F401
+from resume_history import _section_span
 
+HERE = Path(__file__).resolve().parent
 CASE_FILE = "resume-eval.json"
 SEED_SHAPES = (2, 3, 4, 5)
 TASK_RELATIONS = ("same", "boundary")
@@ -107,8 +105,7 @@ SPEC_NUMBER_RE = re.compile(
 
 
 def reserved_numbers(case_spec: dict) -> frozenset[int]:
-    """Every PR, issue or run number in the case's own text."""
-    body = {k: v for k, v in case_spec.items() if k != "_dir"}
+    body = {k: v for k, v in case_spec.items() if k != "case_dir"}
     return frozenset(int(m) for m in SPEC_NUMBER_RE.findall(json.dumps(body)))
 
 
@@ -740,8 +737,6 @@ def _submit_fill(
 
 
 def copy_shape(save_point: Path) -> int:
-    """The `HANDOFF_SHAPE` a plugin copy's `save_point.py` writes, read from its source
-    so a second copy never shadows the imported one."""
     match = HANDOFF_SHAPE_RE.search(Path(save_point).read_text(encoding="utf-8"))
     if match is None:
         raise ValueError(f"{save_point}: no `HANDOFF_SHAPE = <n>` line")
@@ -749,8 +744,6 @@ def copy_shape(save_point: Path) -> int:
 
 
 def seed_shape(case_spec: dict, save_point: Path | None) -> int:
-    """The case's explicit `shape`, else the shape `save_point` writes (this
-    checkout's when None, the script the build then runs)."""
     explicit = case_spec["seed"]["predecessor"].get("shape")
     if explicit is not None:
         return int(explicit)
@@ -758,8 +751,6 @@ def seed_shape(case_spec: dict, save_point: Path | None) -> int:
 
 
 def seed_hash(out_dir: Path, memory_dir: Path | None = None) -> str:
-    """sha256 over every file the chain build wrote under `<memory>/handoffs`, with
-    `out_dir` written as `{repo}`, so two runs of one case and arm compare equal."""
     root = Path(out_dir)
     handoffs = (Path(memory_dir) if memory_dir else root / ".work") / "handoffs"
     digest = hashlib.sha256()
@@ -807,7 +798,7 @@ def _standing_rules_hop(
 
 
 def _run(script: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test harness runs trusted local save_point script
+    return subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
         [sys.executable, "-X", "utf8", str(script), *args],
         capture_output=True,
         text=True,
@@ -824,9 +815,6 @@ def build_predecessor_chain(
     save_point: Path | None = None,
     arm: str | None = None,
 ) -> list[Path]:
-    """Write the case's predecessor chain into `out_dir` (the run's repository) with
-    `save_point` (an arm copy's script; this checkout's when None) for `arm` and return
-    the handoff file of each hop, oldest first. Raises SystemExit when `new` or `validate` refuses a hop."""
     token = _RESERVED.set(reserved_numbers(case_spec))
     try:
         return _build(case_spec, Path(out_dir), memory_dir, save_point, arm)
@@ -986,7 +974,6 @@ def _build(
 
 
 def load_case(case_dir: Path) -> dict:
-    """The case's `resume-eval.json`, with its directory recorded as `case_dir`."""
     case_dir = Path(case_dir)
     spec = json.loads((case_dir / CASE_FILE).read_text(encoding="utf-8"))
     relation = spec.get("task_relation")

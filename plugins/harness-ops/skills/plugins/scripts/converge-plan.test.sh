@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .gitattributes plugins/harness-ops/skills/plugins/scripts/question-groups.jq
-# test-scope: plugins/harness-ops/skills/plugins/scripts/version.jq
+# test-scope: .gitattributes plugins/harness-ops/skills/plugins/scripts/*.jq
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -10,10 +9,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/converge-plan.sh"
 TMP_BASE="${TMPDIR:-${TEMP:-/var/tmp}}"
 TMP_BASE="${TMP_BASE//\\//}"
-TEST_TMPDIR="$(mktemp -d "$TMP_BASE/converge-plan.XXXXXX")"
+TEST_TMPDIR="$(mktemp -d "$TMP_BASE/converge-plan.XXXXXX")" || exit 2
 TEST_TMPDIR="${TEST_TMPDIR//\\//}"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export GIT_CEILING_DIRECTORIES="$TEST_TMPDIR"
+mkdir "$TEST_TMPDIR/planted" && cd "$TEST_TMPDIR/planted" || exit 2
+for module in "$SCRIPT_DIR"/*.jq; do echo planted >"${module##*/}"; done
 
 FAILED=0
 
@@ -27,6 +28,12 @@ fail() {
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "expected: $2, actual: $3"; fi
 }
+
+for f in script-contracts.md converge-rules.md; do
+  named=no
+  [[ "$(bash "$SCRIPT" --help)" == *"context/$f"* && -f "$SCRIPT_DIR/../context/$f" ]] && named=yes
+  assert_eq "--help names context/$f, which exists" yes "$named"
+done
 
 if ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: jq not installed — every case here parses the script's JSON output" >&2
@@ -90,8 +97,12 @@ PLAN="$TEST_TMPDIR/plan.json"
 "$SCRIPT" --from "$REPORT" >"$PLAN" 2>"$TEST_TMPDIR/err"
 assert_eq "plan exits 0" "0" "$?"
 
-field() {
-  jq -r --arg id "$1" ".groups[].rows[] | select(.id == \$id) | $2" "$PLAN"
+row_field() {
+  jq -r --arg id "$2" ".groups[].rows[] | select(.id == \$id) | $3" <<<"$1"
+}
+field() { row_field "$(<"$PLAN")" "$@"; }
+restore_uninstall() {
+  printf '%s' "(cd '$1' && dirty=\$(git status --porcelain -- .claude/settings.json) && claude plugin uninstall $2 -s project --keep-data && { [ -n \"\$dirty\" ] || git restore --source=HEAD -- .claude/settings.json 2>/dev/null || true; })"
 }
 
 assert_eq "actionable: class" "actionable" "$(field alpha@mk .class)"
@@ -108,7 +119,7 @@ assert_eq "blocked-home: no command" "null" "$(field delta@mk .command)"
 assert_eq "worktree: class" "worktree" "$(field epsilon@mk .class)"
 assert_eq "worktree: only uninstall is offered" "uninstall" "$(field epsilon@mk .strategy)"
 assert_eq "worktree: command" \
-  "(cd '$P_WT' && dirty=\$(git status --porcelain -- .claude/settings.json) && claude plugin uninstall epsilon@mk -s project --keep-data && { [ -n \"\$dirty\" ] || git restore --source=HEAD -- .claude/settings.json 2>/dev/null || true; })" "$(field epsilon@mk .command)"
+  "$(restore_uninstall "$P_WT" epsilon@mk)" "$(field epsilon@mk .command)"
 run_uninstall_in() {
   local repo="$1" cmd="${2:-$(field epsilon@mk .command)}" from="${3:-$P_WT}" bin="$TEST_TMPDIR/uninstall-bin"
   mkdir -p "$bin"
@@ -118,11 +129,7 @@ run_uninstall_in() {
 }
 for state in clean dirty; do
   repo="$TEST_TMPDIR/settings-$state"
-  mkdir -p "$repo/.claude"
-  git -C "$repo" init -q
-  printf '{"enabledPlugins":{"epsilon@mk":true}}\n' >"$repo/.claude/settings.json"
-  git -C "$repo" add -A
-  git -C "$repo" -c user.name=t -c user.email=t@t.invalid commit -q -m seed
+  tracked_repo "$repo" '{"epsilon@mk":true}'
   [[ "$state" == dirty ]] && printf '{"mine":1}\n' >"$repo/.claude/settings.json"
   run_uninstall_in "$repo"
 done
@@ -137,7 +144,7 @@ assert_eq "worktree behind a project pin: no command" "null" "$(field theta@mk .
 assert_eq "unreadable settings check counts as committed -> update" "update" "$(field iota@mk .strategy)"
 RESTORED_WARNING="removes a committed enabledPlugins entry only when .claude/settings.json has uncommitted edits"
 assert_eq "committed-enable update row offers uninstall, with the settings restore, as the alternative" \
-  "uninstall|(cd '$P_COMMIT' && dirty=\$(git status --porcelain -- .claude/settings.json) && claude plugin uninstall beta@mk -s project --keep-data && { [ -n \"\$dirty\" ] || git restore --source=HEAD -- .claude/settings.json 2>/dev/null || true; })|$RESTORED_WARNING" \
+  "uninstall|$(restore_uninstall "$P_COMMIT" beta@mk)|$RESTORED_WARNING" \
   "$(field beta@mk '.alternative | "\(.strategy)|\(.command)|\(.warning)"')"
 assert_eq "an unreadable settings check adds no settings restore to the uninstall alternative" \
   "(cd '$P_NOGIT' && claude plugin uninstall iota@mk -s project --keep-data)" "$(field iota@mk .alternative.command)"
@@ -221,11 +228,11 @@ jq -n --arg main "$SIB_MAIN" --arg wt "$SIB_WT" '
      {id: "omicron@mk", versionsMatch: false, highest: "1.2.0", userHolds: false, scopes: [
        rec($wt; "1.2.0"; true; "worktree"), rec($main; "1.0.0"; false; "actionable")]}]}' >"$TEST_TMPDIR/sibling-report.json"
 SIB_PLAN="$("$SCRIPT" --from "$TEST_TMPDIR/sibling-report.json")"
-sib_row() { jq -r --arg id "$1" ".groups[].rows[] | select(.id == \$id) | $2" <<<"$SIB_PLAN"; }
+sib_row() { row_field "$SIB_PLAN" "$@"; }
 assert_eq "sibling worktree record + committed enable: uninstall with the settings restore is the default" \
   "uninstall true actionable" "$(sib_row xi@mk '"\(.strategy) \(.default) \(.class)"')"
 assert_eq "sibling worktree record + committed enable: the command restores a clean tracked settings file" \
-  "(cd '$SIB_MAIN' && dirty=\$(git status --porcelain -- .claude/settings.json) && claude plugin uninstall xi@mk -s project --keep-data && { [ -n \"\$dirty\" ] || git restore --source=HEAD -- .claude/settings.json 2>/dev/null || true; })" \
+  "$(restore_uninstall "$SIB_MAIN" xi@mk)" \
   "$(sib_row xi@mk .command)"
 assert_eq "sibling worktree record + committed enable: the warning names the dirty-file case" \
   "$RESTORED_WARNING" "$(sib_row xi@mk .warning)"
@@ -276,7 +283,7 @@ FLEET_PLAN="$("$SCRIPT" --from "$FLEET/report.json")"
 counts() { jq -r '.counts | "\(.actionable) \(.worktree) \(.["blocked-absent"]) \(.["blocked-home"]) \(.["blocked-catalog"]) \(.rows)"' <<<"$1"; }
 assert_eq "fleet seam: actionable, worktree, blocked-absent, blocked-home, blocked-catalog, rows" \
   "2 1 1 1 1 6" "$(counts "$FLEET_PLAN")"
-fleet_row() { jq -r --arg id "$1" ".groups[].rows[] | select(.id == \$id) | $2" <<<"$FLEET_PLAN"; }
+fleet_row() { row_field "$FLEET_PLAN" "$@"; }
 assert_eq "fleet seam: each pin's class comes from the real report" \
   "actionable actionable blocked-absent blocked-home worktree blocked-catalog" \
   "$(fleet_row alpha@mk .class) $(fleet_row beta@mk .class) $(fleet_row gamma@mk .class) $(fleet_row delta@mk .class) $(fleet_row epsilon@mk .class) $(fleet_row zeta@mk .class)"

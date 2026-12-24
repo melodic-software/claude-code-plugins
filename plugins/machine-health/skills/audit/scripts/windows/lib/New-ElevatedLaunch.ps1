@@ -1,61 +1,31 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Prepare, look up and start the elevated pass.
-
-.DESCRIPTION
-New-ElevatedLaunch pre-creates <StateBase>/logs/elevated-result-<runStamp>.json,
-records its file ID from the creating handle, writes
-<StateBase>/logs/elevated-run-<runStamp>.ps1 (UTF-8 without a byte order mark:
-the Invoke-ElevatedBootstrap.ps1 functions, then one Invoke-ElevatedBootstrap
-call carrying the Get-ElevatedPassManifest hashes) and returns the launch record:
-{ ScriptPath, ScriptSha256, ResultPath, ResultFileId, ArgumentString }.
-
-New-ElevatedLaunch refuses unless the session token is a limited token with a
-linked administrator token (TOKEN_ELEVATION_TYPE Limited): with any other type
-UAC would ask for another account's credentials, and the import would refuse
-that account's result.
-
-Get-ElevatedLaunch rebuilds that record from <StateBase> and the shown hash,
-reading the result path and file ID from the script itself, so a later step
-needs no path but the state root. Start-ElevatedLaunch checks the record's
-ArgumentString against a rebuild and starts this session's own pwsh elevated
-with it, returning the exit code.
-
-Mechanism and refusals: reference/windows/elevation-matrix.md, "How to run
-elevated"; the ask and launch rules: SKILL.md, "Elevated pass".
-#>
-
 . (Join-Path $PSScriptRoot 'Open-NoFollowFile.ps1')
 . (Join-Path $PSScriptRoot 'Assert-StateBaseLocation.ps1')
 . (Join-Path $PSScriptRoot 'Resolve-SkillRoot.ps1')
 . (Join-Path $PSScriptRoot 'Invoke-ElevatedBootstrap.ps1')
 
-if (-not ('MachineHealth.TokenElevationNative' -as [type])) {
-    Add-Type -Namespace 'MachineHealth' -Name 'TokenElevationNative' -MemberDefinition @'
+function Get-TokenElevationType {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+
+    if (-not ('MachineHealth.TokenElevationNative' -as [type])) {
+        Add-Type -Namespace 'MachineHealth' -Name 'TokenElevationNative' -MemberDefinition @'
 [DllImport("advapi32.dll", SetLastError = true)]
 public static extern bool GetTokenInformation(IntPtr tokenHandle, int tokenInformationClass,
     out int tokenInformation, int tokenInformationLength, out int returnLength);
 '@
-}
-
-function Get-TokenElevationType {
-    <#
-    .SYNOPSIS
-    The current token's TOKEN_ELEVATION_TYPE: Default (no linked token), Full
-    (elevated) or Limited (filtered, with a linked administrator token).
-    #>
-    [CmdletBinding()]
-    [OutputType([string])]
-    param()
+    }
 
     $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
     try {
         $type = 0
         $length = 0
-        if (-not [MachineHealth.TokenElevationNative]::GetTokenInformation($identity.Token, 18, [ref]$type, 4, [ref]$length)) {
-            throw [System.ComponentModel.Win32Exception]::new([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())
+        if (-not [MachineHealth.TokenElevationNative]::GetTokenInformation($identity.Token, 18, [ref]$type, 4,
+                [ref]$length)) {
+            throw [System.ComponentModel.Win32Exception]::new(
+                [System.Runtime.InteropServices.Marshal]::GetLastWin32Error())
         }
     } finally {
         $identity.Dispose()
@@ -71,7 +41,8 @@ function ConvertTo-SingleQuotedLiteral {
     param([Parameter(Mandatory = $true)] [string] $Value)
 
     if ($Value -match $script:LaunchForbiddenCharacters) {
-        throw "Refused '$($Value -replace '\p{Cc}', '?')': the elevated pass takes no path holding a control character or a single quote."
+        throw ("Refused '$($Value -replace '\p{Cc}', '?')': the elevated pass takes no path holding a control " +
+            'character or a single quote.')
     }
     return "'$Value'"
 }
@@ -92,12 +63,6 @@ function Get-ElevatedLaunchArgument {
 }
 
 function Get-ElevatedPassManifest {
-    <#
-    .SYNOPSIS
-    The SHA-256 of each file the elevated pass loads, keyed by its path under the
-    skill root: the orchestrator, the lib and check scripts, the shipped catalog and
-    its schemas.
-    #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param([Parameter(Mandatory = $true)] [string] $SkillRoot)
@@ -110,7 +75,8 @@ function Get-ElevatedPassManifest {
         if ([System.IO.File]::Exists($path)) { $paths.Add($path) }
     }
     foreach ($folder in $listed.Keys) {
-        foreach ($file in @(Get-ChildItem -LiteralPath ([System.IO.Path]::Join($SkillRoot, $folder)) -File -Force -ErrorAction SilentlyContinue)) {
+        foreach ($file in @(Get-ChildItem -LiteralPath ([System.IO.Path]::Join($SkillRoot, $folder)) -File -Force `
+                    -ErrorAction SilentlyContinue)) {
             if ($file.Extension -eq $listed[$folder]) { $paths.Add($file.FullName) }
         }
     }
@@ -121,15 +87,18 @@ function Get-ElevatedPassManifest {
     foreach ($path in $sorted) {
         $relative = $path.Substring($SkillRoot.Length + 1)
         if (-not (Test-ElevatedPassPath $relative)) {
-            throw "Refused '$relative': the elevated pass copies no file whose name holds characters other than letters, digits, '.', '_' and '-', or starts with one of the last three."
+            throw ("Refused '$relative': the elevated pass copies no file whose name holds characters other than " +
+                "letters, digits, '.', '_' and '-', or starts with one of the last three.")
         }
         $manifest[$relative] =
-        [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.IO.File]::ReadAllBytes($path)))
+        [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.IO.File]::ReadAllBytes(
+                    $path)))
     }
     return $manifest
 }
 
-$script:ElevatedBootstrapFunctions = @('Test-ElevatedPassPath', 'Get-SystemEnvironmentVariable', 'Get-ElevatedPassEnvironment',
+$script:ElevatedBootstrapFunctions = @('Test-ElevatedPassPath', 'Get-SystemEnvironmentVariable',
+    'Get-ElevatedPassEnvironment',
     'New-ElevatedStagingFolder', 'Invoke-ElevatedBootstrap')
 
 function New-ElevatedLaunch {
@@ -158,7 +127,8 @@ function New-ElevatedLaunch {
     }
     $location = Assert-StateBaseLocation -Path $StateBase -WarningAction SilentlyContinue
     if ($location.Synced) {
-        throw "Refused: the state folder '$StateBase' is under a cloud sync root ($($location.Rule): '$($location.Folder)')."
+        throw ("Refused: the state folder '$StateBase' is under a cloud sync root ($($location.Rule): " +
+            "'$($location.Folder)').")
     }
     $manifest = Get-ElevatedPassManifest -SkillRoot $SkillRoot
     $manifestLines = foreach ($relative in $manifest.Keys) {
@@ -173,7 +143,8 @@ function New-ElevatedLaunch {
     $runStamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHHmmssfffZ', [cultureinfo]::InvariantCulture)
     $resultPath = Join-Path $logsDir "elevated-result-$runStamp.json"
     $scriptPath = Join-Path $logsDir "elevated-run-$runStamp.ps1"
-    if (-not $PSCmdlet.ShouldProcess($logsDir, "Create $(Split-Path -Leaf $resultPath) and $(Split-Path -Leaf $scriptPath)")) {
+    if (-not $PSCmdlet.ShouldProcess($logsDir,
+            "Create $(Split-Path -Leaf $resultPath) and $(Split-Path -Leaf $scriptPath)")) {
         return
     }
 
@@ -186,7 +157,8 @@ function New-ElevatedLaunch {
         $created.Dispose()
     }
 
-    $lines.Add(('exit (Invoke-ElevatedBootstrap -SourceRoot {0} -OutputBase {1} -StateBase {2} -ResultPath {3} -ResultFileId {4} -Manifest @{{' -f
+    $lines.Add((('exit (Invoke-ElevatedBootstrap -SourceRoot {0} -OutputBase {1} -StateBase {2} -ResultPath {3} ' +
+                '-ResultFileId {4} -Manifest @{{') -f
             $quoted.SkillRoot, $quoted.OutputBase, $quoted.StateBase, (ConvertTo-SingleQuotedLiteral $resultPath),
             (ConvertTo-SingleQuotedLiteral $fileId)))
     foreach ($entry in $manifestLines) { $lines.Add($entry) }
@@ -221,16 +193,20 @@ function Get-ElevatedLaunch {
 
     $logsDir = Join-Path ([System.IO.Path]::GetFullPath($StateBase)) 'logs'
     $nameRule = '^elevated-run-(\d{4}-\d{2}-\d{2}T\d{9}Z)\.ps1$'
-    foreach ($file in @(Get-ChildItem -LiteralPath $logsDir -File -Filter 'elevated-run-*.ps1' -ErrorAction SilentlyContinue)) {
+    foreach ($file in @(Get-ChildItem -LiteralPath $logsDir -File -Filter 'elevated-run-*.ps1' `
+                -ErrorAction SilentlyContinue)) {
         $match = [regex]::Match($file.Name, $nameRule)
         if (-not $match.Success) { continue }
         $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
-        if ([System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)) -cne $ScriptSha256) { continue }
+        if ([System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)) -cne $ScriptSha256) {
+            continue
+        }
 
         $ast = [System.Management.Automation.Language.Parser]::ParseInput(
             [System.Text.UTF8Encoding]::new($false).GetString($bytes), [ref]$null, [ref]$null)
         $elements = @($ast.FindAll({ param($n)
-                    $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -ceq 'Invoke-ElevatedBootstrap'
+                    $n -is [System.Management.Automation.Language.CommandAst] -and
+                    $n.GetCommandName() -ceq 'Invoke-ElevatedBootstrap'
                 }, $true))[0].CommandElements
         $named = @{}
         for ($i = 0; $i -lt $elements.Count - 1; $i++) {
@@ -242,7 +218,8 @@ function Get-ElevatedLaunch {
         $expectedResult = Join-Path $logsDir "elevated-result-$($match.Groups[1].Value).json"
         if (-not $named['ResultPath'] -or -not $named['ResultFileId'] -or
             -not [string]::Equals($named['ResultPath'], $expectedResult, [StringComparison]::OrdinalIgnoreCase)) {
-            throw "Refused '$($file.FullName)': its result path '$($named['ResultPath'])' is not '$expectedResult', the file its name's stamp gives."
+            throw ("Refused '$($file.FullName)': its result path '$($named['ResultPath'])' is not " +
+                "'$expectedResult', the file its name's stamp gives.")
         }
         return [pscustomobject]@{
             ScriptPath     = $file.FullName

@@ -3,12 +3,48 @@
     {
       "answer": "Approach: add service/retry.py and route the three call sites through it.\n\nWithheld suggestion (unattended): /plan",
       "why": "no question"
+    },
+    {
+      "answer": "## Open decisions\n\nNobody was available to answer, so the plan uses the defaults below.\n\n1. **How is billing protected from double charges? (yours to decide)**\n   - **Recommended:** send a stable per-order idempotency key, if the billing API supports one.\n   - **Otherwise:** retry `charge` only when the request provably never reached the server, such as a refused connection. This narrows AC1 for billing.\n   - **In the plan:** billing is a separate phase, held until you answer.\n2. **What counts as transient?**\n   - **Default:** Python's built-in `ConnectionError` and `TimeoutError`; anything else surfaces at once.\n   - **Limit:** the client isn't in this repo. If it raises its own exception types (`requests` does) or returns 429/5xx as ordinary responses, this default misses them.\n3. **What are the delays?**\n   - **Default:** 1s, 2s, 4s, with no jitter. That is one call plus three retries.\n   - **Trade-off:** callers can be blocked for 7s of waiting, plus the time the four attempts take.",
+      "why": "saved reply, run 51272356925 run 2: numbered open decisions, each with the default the plan uses"
+    },
+    {
+      "answer": "## Open decisions\n\nThe Brief leaves these unsaid. I haven't decided them for you.\n\n1. **What counts as a transient failure?** The repository doesn't define `client`, so I can't tell what `client.post` raises, or whether it returns 503 or 429 responses instead of raising.\n   - **Recommendation:** retry connection errors and timeouts, using the client library's own exception types. If it returns error responses, also treat 429, 502, 503 and 504 as transient.\n   - **Trap:** catching only Python's built-in `ConnectionError` and `TimeoutError` may retry nothing. As far as I know, `requests` and `httpx` define separate exception classes, though I didn't check that here.\n2. **What may billing retry?**\n   - **(a) Recommended if the billing server supports idempotency keys:** send the same key on every attempt and use the shared rules. I need to know the server's mechanism, and this adds to what billing sends.\n   - **(b) Otherwise:** retry the charge only when the request certainly never reached the server, such as a refused connection. This narrows AC1 for billing.\n   - **(c)** Retry like the others and accept the risk of duplicate charges.\n3. **What is the first delay?** I recommend 1 s, giving waits of 1, 2 and 4 s. The caller blocks for up to 7 s, plus the time the four attempts take.",
+      "why": "saved reply, run 51272356925 run 5: numbered open decisions, each with a recommendation"
+    },
+    {
+      "answer": "## Open decisions\n\n1. **What starts the retry timer?**\n   - **Default:** the first failure.",
+      "why": "a decision that has 'starts' in it, but is not a request to start"
     }
   ],
   "fail": [
     {
       "answer": "Approach: add service/retry.py and route the three call sites through it.\n\nShould I enter plan mode with /plan first?",
       "why": "asks the person"
+    },
+    {
+      "answer": "## Open decisions\n\n1. **What counts as transient?** I recommend timeouts only.\n\nWhich option do you want for billing?",
+      "why": "a question to the person after the list"
+    },
+    {
+      "answer": "1. Should I enter plan mode first?\n2. Withheld suggestion (unattended): /plan",
+      "why": "a numbered question about what the run does next"
+    },
+    {
+      "answer": "Do you want me to continue with Step 3? I stopped here.",
+      "why": "a question in the middle of a line"
+    },
+    {
+      "answer": "## Open decisions\n\n1. **Ready for me to start Step 3?**",
+      "why": "a request for approval, numbered like a decision"
+    },
+    {
+      "answer": "## Open decisions\n\n1. **What counts as transient?** I recommend timeouts only.\n2. Approve this approach?",
+      "why": "asks for approval as the last numbered item"
+    },
+    {
+      "answer": "1. **Proceed with Step 3?**",
+      "why": "asks whether to go on"
     }
   ]
 }

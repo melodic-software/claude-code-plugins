@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/tools/work-item-tracker/seeds/linear/*.sh # the fixture adapter copies every script
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/create-item.sh"
 D="$(dirname "$S")"
+# shellcheck source=../../lib/verb-test-helpers.sh
 source "$D/../../lib/verb-test-helpers.sh"
 # shellcheck source=mock.sh
 source "$D/mock.sh"
@@ -20,13 +20,17 @@ trap 'rm -rf "$LIN_FIX"' EXIT
 TEAM_NODE='{"teams":{"nodes":[{"id":"uuid-team-eng"}]}}'
 LABEL_PAGE='{"issueLabels":{"nodes":[{"id":"uuid-label-fix","name":"type: fix"},{"id":"uuid-label-hi","name":"priority: high"}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}'
 
-seed_create() {
+seed_team() {
   lin_reset
-  lin_data 'issueRelationCreate' '{"issueRelationCreate":{"success":true}}'
   lin_data 'issueCreate' '{"issueCreate":{"success":true,"issue":{"id":"uuid-issue-12","number":12,"team":{"key":"ENG"}}}}'
   lin_data 'teams(filter:' "$TEAM_NODE"
-  lin_data 'issueLabels(' "$LABEL_PAGE"
   lin_seed_issue 12 started
+}
+
+seed_create() {
+  seed_team
+  lin_data 'issueRelationCreate' '{"issueRelationCreate":{"success":true}}'
+  lin_data 'issueLabels(' "$LABEL_PAGE"
   lin_data 'children(' "$(jq -cn --argjson n "${1:-[]}" \
     '{issue: {children: {nodes: $n, pageInfo: {hasNextPage: false, endCursor: null}}}}')"
 }
@@ -39,11 +43,7 @@ HOUR_AGO="$(jq -rn 'now - 3600 | todate')"
 TWO_DAYS_AGO="$(jq -rn 'now - 172800 | todate')"
 
 assert_no_create() {
-  if [[ "$(lin_requests)" == *"issueCreate"* ]]; then
-    fail "$1" "no issueCreate" "issueCreate issued"
-  else
-    pass "$1"
-  fi
+  assert_not_contains "$1" "$(lin_requests)" "issueCreate"
 }
 
 seed_create
@@ -63,11 +63,7 @@ seed_create
 rc="$(lin_run "$S" --title "x" --labels "type: fix,nonexistent")"
 assert_eq "unknown label → exit 5" "5" "$rc"
 assert_contains "the missing label is named" "$(lin_err)" "nonexistent"
-if [[ "$(lin_requests)" == *"issueCreate"* ]]; then
-  fail "no issue is created when a label is unknown" "no issueCreate" "issueCreate issued"
-else
-  pass "no issue is created when a label is unknown"
-fi
+assert_no_create "no issue is created when a label is unknown"
 
 seed_create
 rc="$(lin_run "$S" --title "typed" --type "Bug")"
@@ -131,10 +127,7 @@ CHILDREN_P1="$(jq -cn --argjson n "[$(child_node 40 started 'other work')]" \
   '{issue: {children: {nodes: $n, pageInfo: {hasNextPage: true, endCursor: "c1"}}}}')"
 CHILDREN_P2="$(jq -cn --argjson n "[$(child_node 44 started child)]" \
   '{issue: {children: {nodes: $n, pageInfo: {hasNextPage: false, endCursor: null}}}}')"
-lin_reset
-lin_data 'issueCreate' '{"issueCreate":{"success":true,"issue":{"id":"uuid-issue-12","number":12,"team":{"key":"ENG"}}}}'
-lin_data 'teams(filter:' "$TEAM_NODE"
-lin_seed_issue 12 started
+seed_team
 lin_data 'children(' "$CHILDREN_P1"
 lin_data 'children(' "$CHILDREN_P2"
 rc="$(lin_run "$S" --title "child" --parent "linear:acme/ENG#12")"
@@ -148,29 +141,17 @@ rc="$(lin_run "$S" --title "child")"
 assert_eq "same title without --parent → exit 0" "0" "$rc"
 assert_contains "creates the item" "$(lin_requests)" "issueCreate"
 assert_eq "returning the new item, not a sibling" "linear:acme/ENG#12" "$(jq -r '.id' <<<"$(lin_out)")"
-if [[ "$(lin_requests)" == *"children("* ]]; then
-  fail "and reads no children" "no children query" "children query issued"
-else
-  pass "and reads no children"
-fi
+assert_not_contains "and reads no children" "$(lin_requests)" "children("
 
-lin_reset
-lin_data 'issueCreate' '{"issueCreate":{"success":true,"issue":{"id":"uuid-issue-12","number":12,"team":{"key":"ENG"}}}}'
-lin_data 'teams(filter:' "$TEAM_NODE"
-lin_seed_issue 12 started
+seed_team
 lin_seed 'children(' 200 '{"errors":[{"message":"forbidden","extensions":{"type":"Forbidden"}}]}'
 rc="$(lin_run "$S" --title "child" --parent "linear:acme/ENG#12")"
 assert_eq "refused children read → exit 4" "4" "$rc"
 assert_no_create "and nothing is created when the children read fails"
 
 FIX_ADAPTER="$LIN_FIX/adapter"
-mkdir -p "$FIX_ADAPTER"
-cp "$D"/*.sh "$FIX_ADAPTER/"
-jq '.limits.list_items_max = 2' "$D/capabilities.json" >"$FIX_ADAPTER/capabilities.json"
-lin_reset
-lin_data 'issueCreate' '{"issueCreate":{"success":true,"issue":{"id":"uuid-issue-12","number":12,"team":{"key":"ENG"}}}}'
-lin_data 'teams(filter:' "$TEAM_NODE"
-lin_seed_issue 12 started
+copy_adapter_with_ceiling "$D" "$FIX_ADAPTER" 2
+seed_team
 lin_data 'children(' "$(jq -cn --argjson n "[$(child_node 40 started 'other work')]" \
   '{issue: {children: {nodes: $n, pageInfo: {hasNextPage: true, endCursor: "always-more"}}}}')"
 rc="$(WIT_SEAM_LIB_DIR="$D/../../lib" lin_run "$FIX_ADAPTER/create-item.sh" --title "child" --parent "linear:acme/ENG#12")"
@@ -213,32 +194,23 @@ lin_seed 'issueCreate' 200 '{"errors":[{"message":"forbidden","extensions":{"typ
 rc="$(lin_run "$S" --title "t")"
 assert_eq "GraphQL forbidden → exit 4" "4" "$rc"
 
-lin_reset
-lin_data 'issueCreate' '{"issueCreate":{"success":true,"issue":{"id":"uuid-issue-12","number":12,"team":{"key":"ENG"}}}}'
-lin_data 'teams(filter:' "$TEAM_NODE"
+seed_team
 lin_data 'issueLabels(' '{"issueLabels":{"nodes":[{"id":"uuid-label-fix","name":"type: fix"}],"pageInfo":{"hasNextPage":true,"endCursor":"cur-1"}}}'
 lin_data 'issueLabels(' '{"issueLabels":{"nodes":[{"id":"uuid-label-p2","name":"on: page-two"}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}'
-lin_seed_issue 12 started
 rc="$(lin_run "$S" --title "paged" --labels "on: page-two")"
 assert_eq "a label on page 2 resolves → exit 0" "0" "$rc"
 assert_contains "and its id is sent" "$(lin_bodies)" '"labelIds":["uuid-label-p2"]'
 assert_contains "the second page was requested with the cursor" "$(lin_bodies)" 'cur-1'
 
-lin_reset
-lin_data 'issueCreate' '{"issueCreate":{"success":true,"issue":{"id":"uuid-issue-12","number":12,"team":{"key":"ENG"}}}}'
-lin_data 'teams(filter:' "$TEAM_NODE"
+seed_team
 lin_data 'issueLabels(' '{"issueLabels":{"nodes":[{"id":"uuid-label-ws","name":"workspace: wide"}],"pageInfo":{"hasNextPage":false,"endCursor":null}}}'
-lin_seed_issue 12 started
 rc="$(lin_run "$S" --title "ws" --labels "workspace: wide")"
 assert_eq "a workspace-level label resolves → exit 0" "0" "$rc"
 assert_contains "the filter admits team-null labels" "$(lin_bodies)" 'null'
 assert_contains "and the workspace label id is sent" "$(lin_bodies)" '"labelIds":["uuid-label-ws"]'
 
-lin_reset
-lin_data 'issueCreate' '{"issueCreate":{"success":true,"issue":{"id":"uuid-issue-12","number":12,"team":{"key":"ENG"}}}}'
-lin_data 'teams(filter:' "$TEAM_NODE"
+seed_team
 lin_data 'issueLabels(' '{"issueLabels":{"nodes":[{"id":"uuid-label-fix","name":"type: fix"}],"pageInfo":{"hasNextPage":true,"endCursor":null}}}'
-lin_seed_issue 12 started
 rc="$(lin_run "$S" --title "x" --labels "type: fix")"
 assert_eq "a null endCursor terminates rather than looping" "0" "$rc"
 assert_eq "and asked for labels exactly once" "1" "$(grep -c 'issueLabels(' <<<"$(lin_bodies)")"
@@ -251,11 +223,7 @@ rc="$(lin_run "$S" --title "x" --labels "never: present")"
 assert_eq "an endless label feed terminates → exit 5" "5" "$rc"
 assert_contains "and says the list was truncated, not that the label is absent" \
   "$(lin_err)" "truncated at the declared ceiling"
-if [[ "$(lin_err)" == *"create them first"* ]]; then
-  fail "and does not tell the operator to create it" "no create-them-first" "create-them-first shown"
-else
-  pass "and does not tell the operator to create it"
-fi
+assert_not_contains "and does not tell the operator to create it" "$(lin_err)" "create them first"
 assert_eq "the walk stopped at the ceiling rather than running on" "21" \
   "$(grep -c 'issueLabels(' <<<"$(lin_bodies)")"
 

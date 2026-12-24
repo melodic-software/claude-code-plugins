@@ -22,6 +22,11 @@ guard::refuse_unparsable() {
   guard::say_once unparsable "BLOCKED: the hook payload could not be parsed."
 }
 
+guard::too_long_to() {
+  local limit="$2"
+  printf -v "$1" 'BLOCKED: command over %s chars is too long to check. Write file content with the Write tool, or split the command into shorter ones.' "$limit"
+}
+
 _GUARD_PS_TEXT=""
 _GUARD_PS_CB=""
 _GUARD_PS_IN_CB=0
@@ -36,14 +41,13 @@ guard::ps_parse_segments() {
   _GUARD_PS_TEXT=$2
   _GUARD_PS_CB=$3
   _GUARD_PS_IN_CB=0
-  # shellcheck disable=SC2329  # runs from hook-utils.sh
+  # shellcheck disable=SC2329 # false-positive: hook::bash_parse_segments calls it by name
   hook::_bps_refuse() { guard::_ps_refuse; }
   hook::bash_parse_segments "$1" guard::_ps_segment || rc=$?
   eval "$_GUARD_BPS_REFUSE_DEF"
   return "$rc"
 }
 
-# shellcheck disable=SC2329  # the parse callback guard::ps_parse_segments passes
 guard::_ps_segment() {
   local rc=0
   _GUARD_PS_IN_CB=1
@@ -52,7 +56,6 @@ guard::_ps_segment() {
   return "$rc"
 }
 
-# shellcheck disable=SC2016,SC2154,SC2329  # literal backticks; __hu_bcmd and __hu_bspan are hook::bash_parse_segments_shfmt's
 guard::_ps_refuse() {
   ((_GUARD_PS_IN_CB || ${HOOK_BPS_FAIL_OPEN:-0})) && guard::_bps_refuse_base
   local why="${HOOK_BPS_FAIL-}" what="" advice="" arr=0 text="" rest pre q
@@ -93,7 +96,7 @@ guard::_ps_refuse() {
   exit 2
 }
 
-# shellcheck disable=SC2154  # HOOK_JQ_FIELDS_NUL is hook::jq_fields', loaded by every caller
+# shellcheck disable=SC2154 # false-positive: HOOK_JQ_FIELDS_NUL is hook::jq_fields', loaded by every caller
 guard::payload_verdict() {
   if (($1 == 2)); then
     guard::refuse_unparsable
@@ -106,10 +109,25 @@ guard::payload_verdict() {
   fi
   return 0
 }
-# The git guards that walk alias chains (hook::git_alias_admit).
-# shellcheck disable=SC2154  # HOOK_ALIAS_WORK_MAX is hook-git-parse.sh's, loaded by every caller
 guard::refuse_alias_chain() {
-  guard::say_once alias-chain "BLOCKED: checking this git alias chain needs over $HOOK_ALIAS_WORK_MAX re-expansions. Run the subcommand directly."
+  guard::say_once alias-chain "BLOCKED: checking this git alias chain needs over $1 re-expansions. Run the subcommand directly."
+}
+guard::emit_subject_tel() {
+  [[ -n "${start-}" ]] || return 0
+  hook::telemetry_enabled || return 0
+  local subject data tool="${TOOL_NAME-}"
+  hook::extract_bash_subject_to subject "$tool" "${COMMAND-}"
+  hook::json_str_object_to data tool "$tool" subject "$subject" form "$3"
+  hook::emit_telemetry "$1" "PreToolUse" "$2" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
+}
+# shellcheck disable=SC2154 # false-positive: HOOK_ALIAS_WORK_MAX is hook-git-parse.sh's, loaded by every caller
+guard::alias_reexpand_admit() {
+  hook::git_alias_admit "$@"
+  local rc=$?
+  ((rc == 2)) || return "$rc"
+  guard::refuse_alias_chain "$HOOK_ALIAS_WORK_MAX"
+  emit_tel "blocked" "alias-traversal-cap"
+  exit 2
 }
 guard::alias_depth_max() {
   local file line cap
@@ -135,7 +153,7 @@ guard::refuse_config_env_alias() {
   guard::say_once "config-env-$1" "BLOCKED: git alias '$1' is defined via --config-env, so its expansion cannot be checked. Define it in git config or run the subcommand directly."
 }
 
-# shellcheck disable=SC2154  # HOOK_NOTICE_TO_USER is set by hook::notice_once
+# shellcheck disable=SC2154 # false-positive: HOOK_NOTICE_TO_USER is set by hook::notice_once
 guard::bad_switch_notice() {
   hook::notice_once "guardrails-bad-switch-$1" "$3" || return 0
   [[ "$HOOK_NOTICE_TO_USER" == 1 ]] || return 0
@@ -184,15 +202,48 @@ guard::_abort_on_exit() {
   exit "$_GAB_RC"
 }
 
-readonly _GAB_GUARDS=" block-body-format-violation block-cd-prefix block-convention-violation block-credential-read block-cross-domain block-dangerous-git block-exported-msys-pathconv block-fix-request-post block-foreground-wait block-github-post-content block-lane-pr-disable-auto block-lefthook-content-skip block-main-checkout-edit block-no-verify block-noncanonical-commit block-pr-poller block-root-delete-target block-windows-drive-tmp flag-commit-pr-skill-bypass hardcoded-path-check merge-guard run-guards secret-pattern-detection warn-plugin-cache-walk workflow-resilience-check "
+readonly _GAB_GUARDS=" block-body-format-violation block-cd-prefix block-convention-violation block-credential-read block-cross-domain block-dangerous-git block-exported-msys-pathconv block-fix-request-post block-foreground-wait block-github-post-content block-lane-pr-disable-auto block-lefthook-content-skip block-main-checkout-edit block-no-verify block-noncanonical-commit block-pr-poller block-remote-exec block-root-delete-target block-semicolon-chain block-windows-drive-tmp hardcoded-path-check merge-guard run-guards secret-pattern-detection settings-write-ask warn-plugin-cache-walk "
 _GAB_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_GAB_DIR" == "${BASH_SOURCE[0]}" ]] && _GAB_DIR=.
+_GAB_TEAM_CANDIDATES=("config/guardrails.yaml" "docs/conventions/guardrails.yaml")
 _GAB_TEAM_REL="docs/conventions/guardrails.yaml"
 _GAB_DENY_RESOLVED=0
 _GAB_DENY_OPT=" "
 _GAB_DENY_TEAM=" "
 _GAB_DENY_UNKNOWN=" "
 _GAB_DENY_NOTE=""
+
+guard::team_choice_to() {
+  local __gtc_root __gtc_text __gtc_recs __gtc_val __gtc_cand __gtc_key=$'\n'"$2"$'\t' __gtc_have=0
+  printf -v "$1" '%s' "$4"
+  hook::repo_root_to __gtc_root "$3" || return 0
+  for __gtc_cand in "${_GAB_TEAM_CANDIDATES[@]}"; do
+    __gtc_text=$(hook::git_untrusted -C "$__gtc_root" show "refs/remotes/origin/HEAD:$__gtc_cand" 2>/dev/null) || continue
+    if ! __gtc_recs=$(LC_ALL=C awk -v STRICT=1 -f "$_GAB_DIR/yaml-subset.awk" <<<"$__gtc_text" 2>/dev/null); then
+      printf 'guardrails: %s does not parse; %s stays %s.\n' "$__gtc_cand" "$2" "$4" >&2
+      continue
+    fi
+    __gtc_recs=$'\n'"$__gtc_recs"
+    [[ "$__gtc_recs" == *"$__gtc_key"* ]] || continue
+    __gtc_val="${__gtc_recs#*"$__gtc_key"}"
+    __gtc_val="${__gtc_val%%$'\n'*}"
+    case "$__gtc_val" in
+      block)
+        _GAB_TEAM_REL="$__gtc_cand"
+        printf -v "$1" '%s' "block"
+        return 0
+        ;;
+      allow)
+        if ((! __gtc_have)); then
+          _GAB_TEAM_REL="$__gtc_cand"
+          printf -v "$1" '%s' "allow"
+          __gtc_have=1
+        fi
+        ;;
+      *) printf "guardrails: %s sets %s: '%s', not allow or block; it stays %s.\n" "$__gtc_cand" "$2" "$__gtc_val" "$4" >&2 ;;
+    esac
+  done
+}
 
 guard::_abort_deny_add() {
   local list="$1," item
@@ -217,17 +268,23 @@ guard::_abort_deny_resolve() {
   ((_GAB_DENY_RESOLVED)) && return 0
   _GAB_DENY_RESOLVED=1
   guard::_abort_deny_add "${CLAUDE_PLUGIN_OPTION_DENY_ON_CRASH-}" _GAB_DENY_OPT
-  local text recs k v
-  if text=$(command git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "${CLAUDE_PROJECT_DIR:-.}" show "refs/remotes/origin/HEAD:$_GAB_TEAM_REL" 2>/dev/null); then
+  local text="" recs k v cand before_len matched_rels=""
+  for cand in "${_GAB_TEAM_CANDIDATES[@]}"; do
+    text=$(command git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "${CLAUDE_PROJECT_DIR:-.}" show "refs/remotes/origin/HEAD:$cand" 2>/dev/null) || continue
     if recs=$(LC_ALL=C command awk -f "$_GAB_DIR/yaml-subset.awk" <<<"$text" 2>/dev/null); then
+      before_len="${#_GAB_DENY_TEAM}"
       while IFS=$'\t' read -r k v; do
         [[ "$k" == deny_on_crash || "$k" =~ ^deny_on_crash\.[0-9]+$ ]] &&
           guard::_abort_deny_add "$v" _GAB_DENY_TEAM
       done <<<"$recs"
+      if ((${#_GAB_DENY_TEAM} > before_len)); then
+        matched_rels="${matched_rels:+${matched_rels} and }$cand"
+      fi
     else
-      _GAB_DENY_NOTE=" $_GAB_TEAM_REL does not parse, so its deny_on_crash was not read."
+      _GAB_DENY_NOTE+=" $cand does not parse, so its deny_on_crash was not read."
     fi
-  fi
+  done
+  [[ -n "$matched_rels" ]] && _GAB_TEAM_REL="$matched_rels"
   [[ "$_GAB_DENY_UNKNOWN" == " " ]] ||
     _GAB_DENY_NOTE+=" deny_on_crash names no guard that gates a tool call:${_GAB_DENY_UNKNOWN% }; ignored."
 }
@@ -260,8 +317,6 @@ guard::_abort_settle() {
     fi
     if [[ -n "$why" ]]; then
       msg="guardrails ${_GAB_NAME}: guard did not run (internal error, rc=${rc}); deny-on-crash: this tool call is denied because ${why}. To let such a call through with a notice instead, remove ${_GAB_NAME} ${how}. The failing line is on the hook's stderr.${note}"
-    fi
-    if [[ -n "$msg" ]]; then
       printf '%s\n' "$msg" >&2
       _GAB_RC=2
       return 1

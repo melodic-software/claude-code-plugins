@@ -4,12 +4,20 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { tempDir } from "../lib/test-tmp.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const RESOLVER_DIR = join(REPO, "plugins/source-control/skills/babysit-loop/scripts");
+function resolvePluginDir(relFile) {
+  const res = spawnSync("bash", [join(REPO, "scripts/ensure-assembled-plugins.sh"), "--resolve", relFile], {
+    cwd: REPO,
+    encoding: "utf8",
+  });
+  if (res.status === 0 && res.stdout.trim()) return dirname(res.stdout.trim());
+  return dirname(join(REPO, relFile));
+}
+const RESOLVER_DIR = resolvePluginDir("plugins/source-control/skills/babysit-loop/scripts/resolve-promotion-evidence.mjs");
 const CHECKER = join(REPO, "plugins/autonomy/skills/setup/scripts/check-security-binding.mjs");
 const FIXTURES = join(REPO, "plugins/autonomy/skills/setup/evals/fixtures/security-binding");
 const PROMOTED_BINDING = join(FIXTURES, "promoted-c2c3.json");
@@ -19,7 +27,6 @@ const CELLS = ["C2-auto-merge", "C3-auto-merge", "C3-ai-review-blocking"];
 const IN_EPOCH = "2026-07-10T12:00:00Z";
 
 const base = realpathSync.native(tempDir("promotion-evidence-e2e-"));
-after(() => rmSync(base, { recursive: true, force: true }));
 const checkout = join(base, "checkout");
 const ops = join(base, "ops");
 mkdirSync(checkout);
@@ -100,8 +107,16 @@ function resolveWith(overrides = {}, run = {}) {
   return runResolver(run);
 }
 
+const resolveWindow = (source, windowStart) =>
+  resolveWith({ ...BOUND, promotion_evidence_source: source }, { args: ["--window-start", windowStart] });
+
 const effective = (result) => Object.fromEntries(CELLS.map((cell) => [cell, result.cells[cell].effective]));
 const ALL = (state) => Object.fromEntries(CELLS.map((cell) => [cell, state]));
+
+function assertEffective(result, expected) {
+  assert.equal(result.failClosedReason, null);
+  assert.deepEqual(effective(result), expected);
+}
 
 function assertFailClosed(result, reason) {
   assert.match(result.failClosedReason ?? "", reason);
@@ -119,8 +134,7 @@ function checkerStderr(binding, probeRoot, credentialRoots = CREDENTIAL_ROOTS) {
 describe("promoted", () => {
   test("the operator's real checker over the promoted fixture yields every cell effective promoted", cli, () => {
     const result = resolveWith();
-    assert.equal(result.failClosedReason, null);
-    assert.deepEqual(effective(result), ALL("promoted"));
+    assertEffective(result, ALL("promoted"));
     assert.equal(result.cells["C3-auto-merge"].bound, "promoted");
     assert.deepEqual(result.options.promotion_evidence_checker, { value: CHECKER, scope: "user", file: userSettings });
   });
@@ -142,8 +156,7 @@ describe("demoted", () => {
     for (const cell of CELLS) {
       test(`${event} on ${cell} demotes it and its dependents`, cli, () => {
         const result = resolveWith({ promotion_evidence_source: events({ cell, event, at: IN_EPOCH }) });
-        assert.equal(result.failClosedReason, null);
-        assert.deepEqual(effective(result), expected[cell]);
+        assertEffective(result, expected[cell]);
       });
     }
     test(`${event} on both prerequisites leaves all three cells unpromoted`, cli, () => {
@@ -160,21 +173,18 @@ describe("demoted", () => {
 
   test("a contrary event before ratified_at is ignored", cli, () => {
     const result = resolveWith({ promotion_evidence_source: join(FIXTURES, "evidence-stale.json") });
-    assert.equal(result.failClosedReason, null);
-    assert.deepEqual(effective(result), ALL("promoted"));
+    assertEffective(result, ALL("promoted"));
     assert.match(result.cells["C2-auto-merge"].line, /pre-epoch contrary event/);
   });
 
   test("--window-start after ratification restarts the window and demotes every cell", cli, () => {
-    const result = resolveWith({ ...BOUND, promotion_evidence_source: published().path }, { args: ["--window-start", "2026-10-11T07:00:00Z"] });
-    assert.equal(result.failClosedReason, null);
-    assert.deepEqual(effective(result), ALL("unpromoted"));
+    const result = resolveWindow(published().path, "2026-10-11T07:00:00Z");
+    assertEffective(result, ALL("unpromoted"));
   });
 
   test("--window-start before every ratification leaves the cells re-earned from fresh evidence promoted", cli, () => {
-    const result = resolveWith({ ...BOUND, promotion_evidence_source: published().path }, { args: ["--window-start", "2026-06-01T00:00:00Z"] });
-    assert.equal(result.failClosedReason, null);
-    assert.deepEqual(effective(result), ALL("promoted"));
+    const result = resolveWindow(published().path, "2026-06-01T00:00:00Z");
+    assertEffective(result, ALL("promoted"));
   });
 
   const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -183,7 +193,7 @@ describe("demoted", () => {
 
   test("a re-earn read from evidence older than the bound keeps every cell demoted", cli, () => {
     const { path, generatedAt } = published(25);
-    const result = resolveWith({ ...BOUND, promotion_evidence_source: path }, { args: ["--window-start", "2026-06-01T00:00:00Z"] });
+    const result = resolveWindow(path, "2026-06-01T00:00:00Z");
     assertFailClosed(result, staleReason({ path, generatedAt }));
   });
 
@@ -192,7 +202,7 @@ describe("demoted", () => {
 
   test("a re-earn per cell read from evidence older than the bound keeps every cell demoted", cli, () => {
     const stale = published(25, reearnEvents("2026-10-11T07:00:00Z"));
-    const result = resolveWith({ ...BOUND, promotion_evidence_source: stale.path }, { args: ["--window-start", "2026-10-11T07:00:00Z"] });
+    const result = resolveWindow(stale.path, "2026-10-11T07:00:00Z");
     assertFailClosed(result, staleReason(stale));
   });
 
@@ -202,15 +212,13 @@ describe("demoted", () => {
     assertFailClosed(resolveWith({ ...BOUND, promotion_evidence_source: stale.path }), staleReason(stale));
   });
   test("a re-earn per cell whose since is the --window-start re-promotes every cell", cli, () => {
-    const result = resolveWith({ ...BOUND, promotion_evidence_source: reearned("2026-10-11T07:00:00Z") }, { args: ["--window-start", "2026-10-11T07:00:00Z"] });
-    assert.equal(result.failClosedReason, null);
-    assert.deepEqual(effective(result), ALL("promoted"));
+    const result = resolveWindow(reearned("2026-10-11T07:00:00Z"), "2026-10-11T07:00:00Z");
+    assertEffective(result, ALL("promoted"));
   });
 
   test("a re-earn whose since precedes the --window-start leaves every cell unpromoted", cli, () => {
-    const result = resolveWith({ ...BOUND, promotion_evidence_source: reearned("2026-10-11T06:59:59Z") }, { args: ["--window-start", "2026-10-11T07:00:00Z"] });
-    assert.equal(result.failClosedReason, null);
-    assert.deepEqual(effective(result), ALL("unpromoted"));
+    const result = resolveWindow(reearned("2026-10-11T06:59:59Z"), "2026-10-11T07:00:00Z");
+    assertEffective(result, ALL("unpromoted"));
   });
 });
 

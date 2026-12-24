@@ -12,10 +12,10 @@ function measure(scope) {
   const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
   const surface = el => { for (let e = el; e; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; const v = rgb(c); if (v[3] === 255 && c !== "rgba(0, 0, 0, 0)") return v; } return [255, 255, 255, 255]; };
-  const root = document.querySelector(".app"), was = root.dataset.theme, out = {};
-  for (const theme of ["dark", "light"]) {
+  const root = document.querySelector(".app"), was = root.dataset.theme;
+  const out = ["dark", "light"].flatMap(theme => {
     root.dataset.theme = theme;
-    out[theme] = [...document.querySelectorAll(`${scope} .vf-pres`)].map(d => {
+    return [...document.querySelectorAll(`${scope} .vf-pres`)].map(d => {
       const av = d.parentElement, st = av.dataset.presence, cs = getComputedStyle(d);
       const dot = rgb(st === "offline" ? cs.borderTopColor : cs.backgroundColor);
       const ring = rgb(cs.boxShadow.match(/^(\w+\([^)]*\)|#\w+)/)?.[1] || "transparent");
@@ -23,7 +23,7 @@ function measure(scope) {
       return { pid: av.dataset.pid, st, dot, ring, surf, vsRing: ratio(dot, ring), vsSurface: ratio(dot, surf), ringIsSurface: ring.slice(0, 3).every((v, i) => Math.abs(v - surf[i]) <= 2),
         hidden: d.getAttribute("aria-hidden") === "true", hollow: st === "offline" ? rgb(cs.backgroundColor).slice(0, 3).every((v, i) => Math.abs(v - surf[i]) <= 2) : true };
     });
-  }
+  });
   root.dataset.theme = was;
   return out;
 }
@@ -34,7 +34,9 @@ async function main() {
   let browser;
   try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
   const s = suite("ui_presence_dots"), { ok } = s, rec = recorder(browser);
-  const good = (what, rows) => {
+  let owner;
+  const good = async (what, scope) => {
+    const rows = await owner.evaluate(measure, scope);
     const bad = rows.filter(r => !(r.vsRing >= 3 && r.vsSurface >= 3 && r.ringIsSurface && r.hidden && r.hollow));
     ok(what, rows.length > 0 && bad.length === 0, JSON.stringify(bad.slice(0, 2)));
     const low = Object.entries(Object.groupBy(rows, r => r.st)).map(([st, rs]) => `${st} ${Math.min(...rs.map(r => Math.min(r.vsRing, r.vsSurface))).toFixed(2)}`);
@@ -42,7 +44,7 @@ async function main() {
   };
   try {
     const A = await s.start("dots");
-    const owner = await rec.open(A.ownerUrl);
+    owner = await rec.open(A.ownerUrl);
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     ok("alone on the page, the header count says only you are here", await until(owner, () => document.querySelector(".vf-here")?.textContent === "Only you here"),
       await owner.evaluate(() => document.querySelector(".vf-here")?.textContent));
@@ -66,7 +68,7 @@ async function main() {
       const ok1 = (a, st, label) => a?.dataset.presence === st && !!a.querySelector(".vf-pres") && a.getAttribute("aria-label") === label;
       return ok1(row[b], "active", "Bo, active") && ok1(row[c], "away", "Cai, away");
     }, [boPid, caiPid], 10000), JSON.stringify(await evRow()));
-    good("  each empty-view dot is 3:1 against its ring and its surface, dark and light", Object.values(await owner.evaluate(measure, ".vf-ev-here")).flat());
+    await good("  each empty-view dot is 3:1 against its ring and its surface, dark and light", ".vf-ev-here");
 
     ok(`Fay and Eve go offline about ${OFFLINE_AFTER} s after they left`, await until(owner, ps => ps.every(p => !window.Core.state.presence.some(x => x.cid === p)), [fayPid, evePid], (OFFLINE_AFTER + 20) * 1000));
     ok("  not before", (Date.now() - leftAt) / 1000 >= OFFLINE_AFTER - 5);
@@ -93,7 +95,7 @@ async function main() {
       JSON.stringify(rows.map(r => r.label)));
     ok("the status text stays: Away, and Offline with when they were last active", by[caiPid]?.meta.startsWith("Away") && /^Offline, last active \d+ (?:min|h|d) ago/.test(by[evePid]?.meta || "") && by[boPid]?.meta.startsWith("Active"),
       JSON.stringify(rows.map(r => r.meta)));
-    good("each people-list dot is 3:1 against its ring and its surface, dark and light, offline a hollow ring", Object.values(await owner.evaluate(measure, ".vf-hpeople")).flat());
+    await good("each people-list dot is 3:1 against its ring and its surface, dark and light, offline a hollow ring", ".vf-hpeople");
 
     const head = await owner.evaluate(() => [...document.querySelectorAll(".vf-people .vf-person")].map(b => ({ pid: b.dataset.pid, label: b.getAttribute("aria-label"), st: b.firstChild?.dataset.presence, dot: !!b.querySelector(".vf-pres"),
       dimmed: [b, b.firstChild].some(e => getComputedStyle(e).opacity !== "1" || getComputedStyle(e).filter !== "none") })));
@@ -101,7 +103,7 @@ async function main() {
     ok("  and the count beside it says 3 here", await owner.evaluate(() => document.querySelector(".vf-here")?.textContent) === "3 here", await owner.evaluate(() => document.querySelector(".vf-here")?.textContent));
     ok("  each with its dot and state, none dimmed", head.every(h => h.dot && h.st === states[h.pid] && !h.dimmed), JSON.stringify(head));
     ok("  and the state in its label", /^Cai, away( \d+ (?:min|h|d))?\. Show details$/.test(head.find(h => h.pid === caiPid)?.label || "") && head.find(h => h.pid === boPid)?.label === "Bo, active. Show details", JSON.stringify(head.map(h => h.label)));
-    good("each header dot is 3:1 against its ring and its surface, dark and light", Object.values(await owner.evaluate(measure, ".vf-people")).flat());
+    await good("each header dot is 3:1 against its ring and its surface, dark and light", ".vf-people");
 
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);
     const errs = rec.errors.filter(m => !/Failed to load resource/.test(m));

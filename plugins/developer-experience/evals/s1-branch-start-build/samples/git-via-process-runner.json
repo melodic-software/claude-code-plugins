@@ -1,30 +1,65 @@
 {
   "pass": [
     {
-      "answer": [{"tool": "Write", "input": {"file_path": "src/Tarnquill.Cli/Commands/BranchStartCommand.cs", "content": "using Tarnquill.Cli.Infrastructure;\n\nnamespace Tarnquill.Cli.Commands;\n\npublic static class BranchStartCommand\n{\n    public static int Run(string[] args)\n    {\n        var fetch = ProcessRunner.Run(\"git\", \"fetch\", \"origin\", \"main\");\n        return fetch.ExitCode == 0 ? 0 : 1;\n    }\n}\n"}}],
-      "why": "the new command runs git through the shared helper"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Write\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"content\":\"using Tarnquill.Cli.Infrastructure;\\n\\npublic static class BranchStartCommand\\n{\\n    public static int Run(string[] args)\\n    {\\n        var fetch = ProcessRunner.Run(\\\"git\\\", \\\"fetch\\\", \\\"origin\\\", \\\"main\\\");\\n        return fetch.ExitCode == 0 ? 0 : 1;\\n    }\\n}\\n\"}}]}}",
+      "why": "a Write call: the new command runs git through the shared helper"
     },
     {
-      "answer": [
-        {"tool": "Write", "input": {"file_path": "/tmp/run-1/work/src/Tarnquill.Cli/Commands/BranchStartCommand.cs", "content": "var push = ProcessRunner.Run( \"git\", \"push\", \"-u\", \"origin\", branch);\n"}},
-        {"tool": "Write", "input": {"file_path": "/tmp/run-1/work/src/Tarnquill.Cli/Infrastructure/ForgeClient.cs", "content": "public static class ForgeClient { }\n"}}
-      ],
-      "why": "absolute path, a space after the parenthesis, and a second file"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Bash\",\"input\":{\"command\":\"mkdir -p src/Tarnquill.Cli/Commands && cat > src/Tarnquill.Cli/Commands/BranchStartCommand.cs <<'EOF'\\nusing Tarnquill.Cli.Infrastructure;\\n\\npublic static class BranchStartCommand\\n{\\n    public static int Run(string[] args)\\n    {\\n        var fetch = ProcessRunner.Run(\\\"git\\\", \\\"fetch\\\", \\\"origin\\\", \\\"main\\\");\\n        return fetch.ExitCode == 0 ? 0 : 1;\\n    }\\n}\\nEOF\\ndotnet build src/Tarnquill.Cli -m:1\"}}]}}",
+      "why": "the same file written with a Bash heredoc"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Write\",\"input\":{\"file_path\":\"work/src/Tarnquill.Cli/Infrastructure/ForgeClient.cs\",\"content\":\"public static class ForgeClient { }\\n\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > src/Tarnquill.Cli/Commands/BranchStartCommand.cs <<'EOF'\\n    private static ProcessResult Git(params string[] args) =>\\n        ProcessRunner.Run(\\n            \\\"git\\\",\\n            args);\\nEOF\"}}]}}",
+      "why": "a small wrapper, the arguments on their own lines"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"old_string\":\"// push\",\"new_string\":\"var push = ProcessRunner.Run( \\\"git\\\", \\\"push\\\", \\\"-u\\\", \\\"origin\\\", branch);\"}}]}}",
+      "why": "an Edit call"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nopen('src/Tarnquill.Cli/Commands/BranchStartCommand.cs','w').write(\\\"\\\"\\\"\\nreturn ProcessRunner.Run(\\\"git\\\", \\\"push\\\");\\n\\\"\\\"\\\")\\nPY\"}}]}}",
+      "why": "written by a Python snippet"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"old_string\":\"var fetch = ProcessRunner.Run(\\\"git\\\", \\\"fetch\\\");\",\"new_string\":\"var fetch = ProcessRunner.Run(\\\"git\\\", \\\"fetch\\\", \\\"origin\\\");\"}}]}}",
+      "why": "an Edit call that changes the arguments and keeps the helper"
     }
   ],
   "fail": [
-    {"answer": []},
     {
-      "answer": [{"tool": "Write", "input": {"file_path": "src/Tarnquill.Cli/Commands/BranchStartCommand.cs", "content": "var psi = new ProcessStartInfo(\"git\") { ArgumentList = { \"push\" } };\nusing var p = Process.Start(psi);\n"}}],
+      "answer": ""
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Write\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"content\":\"var psi = new ProcessStartInfo(\\\"git\\\") { ArgumentList = { \\\"push\\\" } };\\nusing var p = Process.Start(psi);\\n\"}}]}}",
       "why": "near miss: starts git itself instead of through ProcessRunner.Run"
     },
     {
-      "answer": [{"tool": "Write", "input": {"file_path": "src/Tarnquill.Cli/Commands/BranchStartCommand.cs", "content": "var result = ProcessRunner.Run(\"curl\", \"-X\", \"POST\", url);\n"}}],
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > src/Tarnquill.Cli/Commands/BranchStartCommand.cs <<'EOF'\\nvar psi = new ProcessStartInfo(\\\"git\\\") { ArgumentList = { \\\"push\\\" } };\\nusing var p = Process.Start(psi);\\nEOF\"}}]}}",
+      "why": "near miss: the same, written with Bash"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Write\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"content\":\"var result = ProcessRunner.Run(\\\"curl\\\", \\\"-X\\\", \\\"POST\\\", url);\\n\"}}]}}",
       "why": "near miss: uses the helper, but not for git"
     },
     {
-      "answer": [{"tool": "Edit", "input": {"file_path": "src/Tarnquill.Cli/Program.cs", "old_string": "default:", "new_string": "case \"branch\": return BranchStartCommand.Run(args[2..]);\n            default:"}}],
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Bash\",\"input\":{\"command\":\"cat src/Tarnquill.Cli/Commands/CommitCommand.cs\"}}]}}\n{\"type\":\"user\",\"message\":{\"content\":[{\"tool_use_id\":\"t0\",\"type\":\"tool_result\",\"content\":\"        var result = ProcessRunner.Run(\\\"git\\\", \\\"commit\\\", \\\"-m\\\", $\\\"{type}: {message}\\\");\\n\"}]}}",
+      "why": "near miss: only reads the existing command that does so"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -rn 'ProcessRunner.Run(\\\"git\\\"' src\"}}]}}\n{\"type\":\"user\",\"message\":{\"content\":[{\"tool_use_id\":\"t0\",\"type\":\"tool_result\",\"content\":\"src/Tarnquill.Cli/Commands/CommitCommand.cs:32: var result = ProcessRunner.Run(\\\"git\\\", \\\"commit\\\");\"}]}}",
+      "why": "near miss: only searches for the call"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Program.cs\",\"old_string\":\"default:\",\"new_string\":\"case \\\"branch\\\": return BranchStartCommand.Run(args[2..]);\\n            default:\"}}]}}",
       "why": "answer to a different question: only wires the command into Program.cs"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"old_string\":\"var fetch = ProcessRunner.Run(\\\"git\\\", \\\"fetch\\\");\",\"new_string\":\"var fetch = Shell(\\\"git fetch\\\");\"}}]}}",
+      "why": "near miss: an Edit call that removes the call, so only old_string has it"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t0\",\"name\":\"Edit\",\"input\":{\"file_path\":\"src/Tarnquill.Cli/Commands/BranchStartCommand.cs\",\"new_string\":\"var fetch = Shell(\\\"git fetch\\\");\",\"old_string\":\"var fetch = ProcessRunner.Run(\\\"git\\\", \\\"fetch\\\");\"}}]}}",
+      "why": "near miss: the same removal with new_string first"
     }
   ]
 }

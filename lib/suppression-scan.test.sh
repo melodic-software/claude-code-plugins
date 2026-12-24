@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: lib/suppression_lex.py
-# shellcheck disable=SC2016 # `$(...)` and backticks here are fixture text, never expanded
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -9,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCANNER="$SCRIPT_DIR/suppression-scan.py"
 PY="${PYTHON:-python3}"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -220,7 +219,7 @@ putv sec.sh \
   'run "$cmd" # nosemgrep' \
   'echo "# nosemgrep: example.rule-id"'
 out="$(cd "$EVD" && "$PY" "$SCANNER" . | summarize)"
-assert_eq "each coverage, mutation and security directive is found with its rules and justification, and none in a string or prose" \
+assert_eq "each coverage, mutation and security directive is found with its rules and justification, and none in prose or, except the marker Gitleaks reads anywhere on a line, in a string" \
   "cov.js:1 istanbul - no
 cov.js:2 istanbul - yes
 cov.js:3 c8 - no
@@ -232,13 +231,14 @@ cov.py:5 coverage.py - no
 cov.py:6 coverage.py - no
 cov.py:7 coverage.py - no
 mut.js:1 stryker EqualityOperator yes
-mut.js:2 stryker all no
+mut.js:2 stryker - no
 sec.js:1 semgrep example.rule-id no
 sec.py:1 bandit B605,B607 yes
 sec.py:2 bandit - no
 sec.py:4 semgrep example.rule-id yes
 sec.py:5 gitleaks - no
 sec.py:6 gitleaks - yes
+sec.py:7 gitleaks - no
 sec.py:8 bandit B105 no
 sec.py:8 gitleaks - no
 sec.py:9 gitleaks - no
@@ -306,6 +306,280 @@ main.tf:3 checkov CKV_AWS_21 no
 main.tf:4 trivy AVD-AWS-0086,AVD-AWS-0087 no
 main.tf:6 tfsec aws-s3-enable-bucket-encryption yes
 main.tf:7 tfsec aws-s3-enable-versioning no" "$out"
+
+FORMS="$TEST_TMPDIR/forms"
+mkdir -p "$FORMS"
+putf() { printf '%s\n' "${@:2}" >"$FORMS/$1"; }
+putf combined.sh \
+  '# shellcheck shell=bash disable=SC2086' \
+  '# shellcheck source=/dev/null disable=SC2034 # read by the caller' \
+  '# shellcheck source="a b.sh" disable="SC2046"' \
+  '# shellcheck disable=SC2154 source=/dev/null disable=SC2059,SC2016' \
+  '# shellcheck shell=bash source=disable' \
+  'x=1 # spellchecker:disable-line' \
+  'y=1 # editorconfig-checker-disable-line the table is aligned'
+putf forms.py \
+  'import os  # NOQA: F401' \
+  '# flake8: noqa' \
+  '# flake8: noqa: F401 re-exports' \
+  '# ruff: NoQA: E402' \
+  '# ruff: file-ignore[F401]' \
+  '# ruff: disable[E501, F841]' \
+  '# ruff: enable[E501, F841]' \
+  'import sys  # ruff: ignore[F401]  # imported for its side effects' \
+  'x = y  # ty: ignore[unresolved-reference]' \
+  '# mypy: ignore-errors' \
+  '# mypy: disable-error-code="misc"' \
+  '# pylint: skip-file' \
+  'eval(x)  # ast-grep-ignore: no-eval'
+putf forms.ts \
+  '/// @ts-ignore' \
+  '// biome-ignore lint/suspicious/noConsole: the CLI prints' \
+  '// biome-ignore-all lint/style/noVar: generated' \
+  '// biome-ignore-start lint/style/noVar: generated' \
+  '// biome-ignore-end lint/style/noVar: generated' \
+  '// ast-grep-ignore: no-x, no-y'
+putf forms.css '/* biome-ignore lint/style/noX: the vendor needs it */'
+putf forms.jsonc '// biome-ignore lint/style/noX: the vendor needs it'
+putf forms.lua \
+  '-- selene: allow(unused_variable, shadowing)' \
+  '--# selene: allow(unused_variable)' \
+  '-- selene: deny(unused_variable)' \
+  '-- stylua: ignore' \
+  '--[=[ stylua: ignore start ]=]' \
+  '-- stylua: ignore end' \
+  '-- stylua: ignore this table' \
+  '--[=[ a ]]' \
+  '-- stylua: ignore' \
+  ']=]' \
+  'local s = "-- stylua: ignore"'
+putf forms.yml \
+  'a: b # yamllint disable-line rule:line-length rule:colons' \
+  '# yamllint disable' \
+  '# yamllint enable'
+putf forms.toml 'key = "x" # spellchecker:disable-line'
+putf Dockerfile \
+  '# hadolint ignore=DL3008,DL3009 # the versions come from the base image' \
+  '# hadolint global ignore=DL3015'
+putf forms.go \
+  'f() // #nosec G204 G304 -- the argument is a constant' \
+  'g() //#nosec' \
+  'h() /* #nosec G401 */'
+putf forms.md \
+  'The pin <!-- spellchecker:off -->`92d436ba`<!-- spellchecker:on --> moved.' \
+  '<!-- MARKDOWNLINT-DISABLE MD034 -->' \
+  '<!-- markdownlint-configure-file' \
+  '{ "MD013": { "tables": false }, "MD034": false, "MD033": { "enabled": false } }' \
+  '-->' \
+  '<!-- markdownlint-configure-file {' \
+  '-->'
+out="$(cd "$FORMS" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "each tool's further directive spellings are found, and none that the tool itself ignores" \
+  "Dockerfile:1 hadolint DL3008,DL3009 yes
+Dockerfile:2 hadolint DL3015 no
+combined.sh:1 shellcheck SC2086 no
+combined.sh:2 shellcheck SC2034 yes
+combined.sh:3 shellcheck SC2046 no
+combined.sh:4 shellcheck SC2154,SC2059,SC2016 no
+combined.sh:6 typos - no
+combined.sh:7 editorconfig-checker - yes
+forms.css:1 biome lint/style/noX yes
+forms.go:1 gosec G204,G304 yes
+forms.go:2 gosec - no
+forms.go:3 gosec G401 no
+forms.jsonc:1 biome lint/style/noX yes
+forms.lua:1 selene unused_variable,shadowing no
+forms.lua:2 selene unused_variable no
+forms.lua:4 stylua - no
+forms.lua:5 stylua - no
+forms.md:1 typos - no
+forms.md:2 markdownlint MD034 no
+forms.md:3 markdownlint MD034,MD033 no
+forms.py:1 noqa F401 no
+forms.py:2 flake8 - no
+forms.py:3 flake8 F401 yes
+forms.py:4 ruff E402 no
+forms.py:5 ruff F401 no
+forms.py:6 ruff E501,F841 no
+forms.py:8 ruff F401 yes
+forms.py:9 ty unresolved-reference no
+forms.py:10 mypy - no
+forms.py:11 mypy misc no
+forms.py:12 pylint - no
+forms.py:13 ast-grep no-eval no
+forms.toml:1 typos - no
+forms.ts:1 typescript - no
+forms.ts:2 biome lint/suspicious/noConsole yes
+forms.ts:3 biome lint/style/noVar yes
+forms.ts:4 biome lint/style/noVar yes
+forms.ts:6 ast-grep no-x,no-y no
+forms.yml:1 yamllint line-length,colons no
+forms.yml:2 yamllint - no" "$out"
+
+WILD="$TEST_TMPDIR/wildcards"
+mkdir -p "$WILD"
+putw() { printf '%s\n' "${@:2}" >"$WILD/$1"; }
+putw a.sh \
+  '# shellcheck disable=all # the words are split' \
+  '# shellcheck disable=SC1000-SC9999 # the words are split' \
+  '# shellcheck disable=SC2086,all # the words are split'
+putw a.ts \
+  '// biome-ignore lint: the vendor needs it' \
+  '// biome-ignore lint/style: the vendor needs it'
+putw a.py 'x = 1  # pylint: disable=all  # the names mirror a C API'
+putw a.go 'f() //nolint:all // nothing to flush'
+putw A.java '@SuppressWarnings("all") // generated by the schema compiler'
+out="$(cd "$WILD" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "a wildcard names no rule, so a reason does not justify it" \
+  "A.java:1 java - no
+a.go:1 golangci-lint - no
+a.py:1 pylint - no
+a.sh:1 shellcheck - no
+a.sh:2 shellcheck - no
+a.sh:3 shellcheck SC2086 no
+a.ts:1 biome - no
+a.ts:2 biome - no" "$out"
+
+ABOVE="$TEST_TMPDIR/reason-above"
+mkdir -p "$ABOVE"
+puta() { printf '%s\n' "${@:2}" >"$ABOVE/$1"; }
+puta a.py \
+  'x = 1  # spellchecker:disable-line the vendor spells it so' \
+  '' \
+  '# The vendor spells it so.' \
+  'y = 1  # spellchecker:disable-line'
+puta a.js 'x(); /* eslint-disable-line no-eval */ /* eslint-enable no-eval */'
+puta a.lua '-- The host reads these columns.' '-- stylua: ignore'
+puta a.md '<!-- markdownlint-configure-file { "MD013": false } --> <!-- the tables are generated -->'
+puta c.md '<!-- the tables are generated -->' '<!-- markdownlint-configure-file { "default": false } -->'
+puta b.md '<!-- the tables are generated -->' '<!-- markdownlint-configure-file { "MD013": false } -->'
+puta a.cs '#pragma warning disable CS1 // nosemgrep' '#pragma warning disable CS2 // nosemgrep // the value is unused'
+puta A.java '@SuppressWarnings("unchecked") // ast-grep-ignore: no-x'
+puta a.yml '# The URL cannot wrap.' 'a: b # yamllint disable-line rule:line-length'
+out="$(cd "$ABOVE" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "a tool that reads its whole comment takes a reason from the line above only, and an end marker or another directive is no reason" \
+  "A.java:1 ast-grep no-x no
+A.java:1 java unchecked no
+a.cs:1 csharp CS1 no
+a.cs:1 semgrep - no
+a.cs:2 csharp CS2 yes
+a.cs:2 semgrep - no
+a.js:1 eslint no-eval no
+a.lua:2 stylua - yes
+a.md:1 markdownlint MD013 no
+a.py:1 typos - no
+a.py:4 typos - yes
+a.yml:2 yamllint line-length yes
+b.md:2 markdownlint MD013 yes
+c.md:2 markdownlint - no" "$out"
+
+LONG="$TEST_TMPDIR/long-strings"
+mkdir -p "$LONG"
+putg() { printf '%s\n' "${@:2}" >"$LONG/$1"; }
+putg a.lua \
+  'local example = [[' \
+  '-- stylua: ignore' \
+  '-- selene: allow(unused_variable)' \
+  ']]' \
+  'local nested = [=[ ]] -- stylua: ignore' \
+  '-- stylua: ignore' \
+  ']=] -- selene: allow(shadowing)' \
+  'local path = [[C:\]] -- selene: allow(unused_variable)' \
+  'local item = list[index[1]] -- selene: allow(undefined_variable)' \
+  '-- stylua: ignore'
+out="$(cd "$LONG" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "a comment inside a Lua long-bracket string is text, and one after it is a directive" \
+  "a.lua:7 selene shadowing no
+a.lua:8 selene unused_variable no
+a.lua:9 selene undefined_variable no
+a.lua:10 stylua - no" "$out"
+
+CONFIGURE="$TEST_TMPDIR/configure-file"
+mkdir -p "$CONFIGURE"
+putc() { printf '%s\n' "${@:2}" >"$CONFIGURE/$1"; }
+putc a.md '<!-- note --> <!-- markdownlint-configure-file {"MD013":false} -->'
+putc b.md \
+  '<!-- note {} --> <!-- markdownlint-configure-file {' \
+  '"MD034": false' \
+  '} --> <!-- {"MD001": false} -->'
+putc c.md '<!-- markdownlint-configure-file {"MD013":false} --> <!-- markdownlint-configure-file {"MD033":false} -->'
+putc d.md '<!--' 'markdownlint-configure-file {' '"MD013": false }' '-->'
+out="$(cd "$CONFIGURE" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "markdownlint-configure-file is read from its own comment, whatever else is on the line" \
+  "a.md:1 markdownlint MD013 no
+b.md:1 markdownlint MD034 no
+c.md:1 markdownlint MD013 no
+c.md:1 markdownlint MD033 no
+d.md:2 markdownlint MD013 no" "$out"
+
+LEXED="$TEST_TMPDIR/lexed"
+mkdir -p "$LEXED"
+putl() { printf '%s\n' "${@:2}" >"$LEXED/$1"; }
+putl text.sh \
+  "cat <<'EOF'" '# shellcheck disable=SC2086' 'EOF' \
+  'cat <<-EOF' $'\t# shellcheck disable=SC2086' $'\tEOF' \
+  'echo "' '# shellcheck disable=SC2086' '"' \
+  "echo '" '# shellcheck disable=SC2086' "'"
+putl text.ps1 '$s = @"' '# spellchecker:off' '"@' "\$s = @'" '# spellchecker:off' "'@"
+putl text.toml 'k = """' '# spellchecker:off' '"""'
+putl path.toml "k = '''C:\\dir\\'''" '# spellchecker:off'
+putl arrow.js 'a.filter((x) => /`/.test(x));' '// @ts-ignore'
+putl path.ps1 "\$p = 'C:\\' # spellchecker:off" "\$p = \"C:\\\"" '# spellchecker:off' '$q = "a`"b"' '# spellchecker:off'
+putl regex.js 'const r = /`/u;' '// @ts-ignore' 'const c = /[/`]/u;' '// @ts-ignore'
+putl nested.js 'const a = `' "<ul>\${l.map((x) => \`it's \${{ x }.x}\`).join('')}</ul>" '`;' '// @ts-ignore'
+putl shift.sh '(( x = 1 << bits ))' '# shellcheck disable=SC2086'
+putl command.sh 'x="$(' '# shellcheck disable=SC2086' 'ls "$a" (b) )"' '# shellcheck disable=SC2034'
+putl opener.sh "x=\"\${x%%'\$('*}\"" '# shellcheck disable=SC2086'
+putl delimiter.sh \
+  "cat <<'END-X'" "it's fine" 'END-X' '# shellcheck disable=SC2086' \
+  'cat <<\END.Y' "it's fine" 'END.Y' '# shellcheck disable=SC2034'
+putl backtick.md 'The ` key <!-- markdownlint-disable -->'
+putl fence.md '<!-- note' '```js' '-->' '<!-- markdownlint-disable MD013 -->'
+putl bom.sh $'\xef\xbb\xbf# shellcheck disable=SC2086'
+putl bom.cs $'\xef\xbb\xbf#pragma warning disable CS1591'
+putl escaped.sh "x=\$'it\\'s'" '# shellcheck disable=SC2086'
+out="$(cd "$LEXED" && "$PY" "$SCANNER" . | summarize)"
+assert_eq "text in a string or here-document holds no directive, and tricky code does not hide the directive after it" \
+  "arrow.js:2 typescript - no
+backtick.md:1 markdownlint - no
+bom.cs:1 csharp CS1591 no
+bom.sh:1 shellcheck SC2086 no
+command.sh:2 shellcheck SC2086 no
+command.sh:4 shellcheck SC2034 no
+delimiter.sh:4 shellcheck SC2086 no
+delimiter.sh:8 shellcheck SC2034 no
+escaped.sh:2 shellcheck SC2086 no
+fence.md:4 markdownlint MD013 yes
+nested.js:4 typescript - no
+opener.sh:2 shellcheck SC2086 no
+path.ps1:1 typos - no
+path.ps1:3 typos - no
+path.ps1:5 typos - no
+path.toml:2 typos - no
+regex.js:2 typescript - no
+regex.js:4 typescript - no
+shift.sh:2 shellcheck SC2086 no" "$out"
+
+LONG="$TEST_TMPDIR/long"
+mkdir -p "$LONG"
+"$PY" -I - "$LONG" <<'PYEOF'
+import pathlib
+import sys
+
+lines = {
+    "spaces.js": "// " + " " * 100_000 + "eslint-disable-x",
+    "slashes.js": "a/b;" * 50_000 + " // eslint-disable-x",
+    "regexes.js": "x = " + "=/[" * 50_000 + " // eslint-disable-x",
+    "settings.sh": "# shellcheck " + 'a="b" ' * 20_000 + "disable-x",
+    "hashes.sh": "a#" * 50_000 + " # shellcheck disable-x",
+    "quotes.yml": "a' " * 50_000 + " # zizmor: ignored",
+}
+for name, line in lines.items():
+    pathlib.Path(sys.argv[1], name).write_text(line + "\n", encoding="utf-8")
+PYEOF
+out="$(cd "$LONG" && timeout 60 "$PY" "$SCANNER" --count .)"
+assert_eq "very long lines are read in linear time" "0:suppressions=0
+unjustified=0" "$?:$out"
 
 PRE="$TEST_TMPDIR/preceding"
 mkdir -p "$PRE"
@@ -430,6 +704,7 @@ above.sh:16 shellcheck SC2034 no
 above.sh:17 shellcheck SC2155 no
 above.sh:19 shellcheck SC2046 yes
 checker.py:2 pylint invalid-name no
+checker.py:4 mypy - no
 checker.py:5 pylint too-many-lines no
 checker.py:8 pylint line-too-long no
 coding.py:2 pylint invalid-name no
@@ -619,6 +894,13 @@ printf '%s\n' 'fn f() {}' >"$UR/new.rs"
 printf '%s\n' 'y = 2  # noqa: E741' >"$UR/b.py"
 ug add -A
 ug commit -q -m topic
+printf 'a = 1\rb = 2\n' >"$UR/lone-cr.py"
+ug add -A
+ug commit -q -m cr
+printf 'import os  # noqa: F401\n' >>"$UR/lone-cr.py"
+ug commit -q -am topic
+out="$(cd "$UR" && "$PY" "$SCANNER" --diff HEAD~1 | summarize)"
+assert_eq "--diff reports an added line after a lone CR" "lone-cr.py:3 noqa F401 no" "$out"
 (cd "$UR" && "$PY" "$SCANNER" --diff main --unread-to "$TEST_TMPDIR/unread-diff.txt" >/dev/null)
 assert_eq "--diff names only the changed files with no kind" "new.rs" "$(cat "$TEST_TMPDIR/unread-diff.txt")"
 
@@ -628,6 +910,15 @@ printf '#!/usr/bin/env python3\rx = "sh"  # noqa: E501\r' >"$CR/tool"
 out="$(cd "$CR" && "$PY" "$SCANNER" --unread-to "$TEST_TMPDIR/unread-cr.txt" tool | summarize)"
 assert_eq "an extensionless CR-only file reads its python shebang" "tool:2 noqa E501 no" "$out"
 assert_eq "and is not named as unread" "" "$(cat "$TEST_TMPDIR/unread-cr.txt")"
+
+printf 'a = 1\n\f\n# x\342\200\250y\nimport os  # noqa: F401\n' >"$CR/form-feed.py"
+out="$(cd "$CR" && "$PY" "$SCANNER" form-feed.py | summarize)"
+assert_eq "a form feed or Unicode line separator does not shift line numbers" "form-feed.py:4 noqa F401 yes" "$out"
+
+printf '// header\342\200\250/* eslint-disable no-alert */\n\n// eslint-disable-next-line no-console\n' >"$CR/separator.js"
+out="$(cd "$CR" && "$PY" "$SCANNER" separator.js | summarize)"
+assert_eq "a line separator ends a JavaScript line comment without shifting line numbers" "separator.js:1 eslint no-alert yes
+separator.js:3 eslint no-console no" "$out"
 
 out="$(cd "$UNR" && "$PY" "$SCANNER" --unread-to "$TEST_TMPDIR/no-such-dir/x.txt" . 2>/dev/null)"
 assert_eq "an --unread-to file that cannot be written exits 2 with nothing on stdout" "2:" "$?:$out"
@@ -661,6 +952,39 @@ chmod 644 "$TREE/a.js"
 assert_eq "--help exits 0" 0 "$?"
 grep -q -- '--correctness-rules' "$TEST_TMPDIR/help"
 assert_eq "--help names --correctness-rules" 0 "$?"
+
+lookup_setting() {
+  { env -u NODEFAULTCURRENTDIRECTORYINEXEPATH "$PY" -c '
+import os, runpy, shutil, sys
+find, seen = shutil.which, set()
+def which(name):
+    seen.add(os.environ.get("NODEFAULTCURRENTDIRECTORYINEXEPATH"))
+    return find(name)
+shutil.which = which
+sys.argv = sys.argv[1:]
+sys.path.insert(0, os.path.dirname(sys.argv[0]))
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+finally:
+    print(seen, file=sys.stderr)
+' "$@" >/dev/null; } 2>&1
+}
+assert_eq "the Windows git lookup skips the working directory" "{'1'}" "$(cd "$REPO" && lookup_setting "$SCANNER" --count)"
+
+on_windows_python() {
+  { "$PY" -c '
+import concurrent.futures.process, runpy, shutil, subprocess, sys
+sys.platform, sys.version_info = "win32", (3, int(sys.argv[1]))
+sys.argv = sys.argv[2:]
+sys.path.insert(0, sys.argv[0].rpartition("/")[0])
+runpy.run_path(sys.argv[0], run_name="__main__")
+' "$@" >/dev/null; } 2>&1
+  printf '%s' "$?"
+}
+assert_eq "Python 3.11 on Windows is refused with what to install" \
+  "suppression-scan.py needs Python 3.12 or later, not 3.11: install it from https://www.python.org/downloads/ and run the script with it
+2" "$(on_windows_python 11 "$SCANNER" --help)"
+assert_eq "Python 3.12 on Windows is accepted" "0" "$(on_windows_python 12 "$SCANNER" --help)"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

@@ -7,7 +7,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DETECT="$SCRIPT_DIR/detect.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -43,9 +43,14 @@ assert_not_contains() {
   esac
 }
 
+new_repo() {
+  mkdir -p "$1"
+  git -C "$1" init -q
+}
+commit_staged() { git -C "$1" -c user.email=t@example.com -c user.name=t commit -qm "$2"; }
+
 NAME_PROBE_REPO="$TEST_TMPDIR/nameprobe"
-mkdir -p "$NAME_PROBE_REPO"
-git -C "$NAME_PROBE_REPO" init -q
+new_repo "$NAME_PROBE_REPO"
 host_can_name() {
   local name="$1" rc=1
   if : >"$NAME_PROBE_REPO/$name" 2>/dev/null && [[ -f "$NAME_PROBE_REPO/$name" ]]; then
@@ -104,7 +109,7 @@ bash "$DETECT" --bogus >/dev/null 2>&1 || unknown_exit=$?
 assert_exit "unknown flag exits 2" 2 "$unknown_exit"
 
 out="$(bash "$DETECT" "$ALL_SHAPES")"
-assert_contains "history-narration finding" "$out" "Finding shape: history-narration"
+assert_contains "history-narration finding" "$out" $'Finding shape: history-narration\n'
 assert_contains "conversational-antecedent finding" "$out" "Finding shape: conversational-antecedent"
 assert_contains "plan-reference finding" "$out" "Finding shape: plan-reference"
 assert_contains "ticket-pr-residue finding" "$out" "Finding shape: ticket-pr-residue"
@@ -127,7 +132,7 @@ assert_contains "bare JIRA-123 key detected" "$ticket_out" "Finding shape: ticke
 
 opt_out="$(bash "$DETECT" "$OPTOUT")"
 assert_contains "control residue still detected" "$opt_out" "Finding shape: plan-reference"
-assert_not_contains "opt-out history suppressed" "$opt_out" "used to do x"
+assert_not_contains "opt-out history suppressed" "$opt_out" "used to do X"
 assert_not_contains "opt-out inline-line suppressed" "$opt_out" "Finding shape: conversational-antecedent"
 
 MD_FIXTURE="$TEST_TMPDIR/notes.md"
@@ -142,47 +147,41 @@ mkdir -p "$DIR_FIXTURE"
 cp "$ALL_SHAPES" "$DIR_FIXTURE/inner.py"
 dir_out="$(bash "$DETECT" "$TEST_TMPDIR/dir-target")"
 assert_contains "directory target audits nested code file" "$dir_out" "Summary file: $DIR_FIXTURE/inner.py"
-assert_contains "directory target finds shapes" "$dir_out" "Finding shape: history-narration"
+assert_contains "directory target finds shapes" "$dir_out" $'Finding shape: history-narration\n'
 
 PATHS="$TEST_TMPDIR/paths.txt"
 printf '%s\n' "$CLEAN" >"$PATHS"
 pf_out="$(bash "$DETECT" --paths-file "$PATHS")"
 assert_contains "paths-file target audited" "$pf_out" "Summary file: $CLEAN"
 
-missing_val_exit=0
-timeout 10 bash "$DETECT" --paths-file >/dev/null 2>&1 || missing_val_exit=$?
-assert_exit "--paths-file with missing value exits 2" 2 "$missing_val_exit"
-
 REPO8="$TEST_TMPDIR/repo8"
 SUBDIR="$REPO8/sub/nested"
+new_repo "$REPO8"
 mkdir -p "$SUBDIR"
-git -C "$REPO8" init -q
 cp "$ALL_SHAPES" "$SUBDIR/rel.py"
 rel_out="$(cd "$SUBDIR" && bash "$DETECT" rel.py)"
-assert_contains "relative target audited from subdir cwd" "$rel_out" "Finding shape: history-narration"
+assert_contains "relative target audited from subdir cwd" "$rel_out" $'Finding shape: history-narration\n'
 assert_not_contains "relative target is not reported as files=0" "$rel_out" "files=0"
 
 printf '%s\n' "rel.py" >"$SUBDIR/rel-paths.txt"
 relpf_out="$(cd "$SUBDIR" && bash "$DETECT" --paths-file rel-paths.txt)"
-assert_contains "relative --paths-file target audited from subdir cwd" "$relpf_out" "Finding shape: history-narration"
+assert_contains "relative --paths-file target audited from subdir cwd" "$relpf_out" $'Finding shape: history-narration\n'
 
 REPO9="$TEST_TMPDIR/repo9"
-mkdir -p "$REPO9"
-git -C "$REPO9" init -q
+new_repo "$REPO9"
 cp "$ALL_SHAPES" "$REPO9/my helper.py"
 
 spaced_out="$(cd "$REPO9" && bash "$DETECT")"
 assert_not_contains "spaced default target is not reported as files=0" "$spaced_out" "files=0"
 assert_not_contains "spaced default target does not claim a clean tree" "$spaced_out" "no code targets"
 assert_contains "spaced default target audited" "$spaced_out" "Summary file: my helper.py"
-assert_contains "spaced default target finds shapes" "$spaced_out" "Finding shape: history-narration"
+assert_contains "spaced default target finds shapes" "$spaced_out" $'Finding shape: history-narration\n'
 
 REPO10="$TEST_TMPDIR/repo10"
-mkdir -p "$REPO10"
-git -C "$REPO10" init -q
+new_repo "$REPO10"
 cp "$ALL_SHAPES" "$REPO10/original.py"
 git -C "$REPO10" add original.py
-git -C "$REPO10" -c user.email=t@example.com -c user.name=t commit -qm init
+commit_staged "$REPO10" init
 git -C "$REPO10" mv original.py renamed.py
 
 rename_out="$(cd "$REPO10" && bash "$DETECT")"
@@ -190,11 +189,10 @@ assert_contains "renamed default target resolves to the new path" "$rename_out" 
 assert_not_contains "renamed default target does not audit the old path" "$rename_out" "Summary file: original.py"
 
 REPO11="$TEST_TMPDIR/repo11"
-mkdir -p "$REPO11"
-git -C "$REPO11" init -q
+new_repo "$REPO11"
 cp "$ALL_SHAPES" "$REPO11/old name.py"
 git -C "$REPO11" add "old name.py"
-git -C "$REPO11" -c user.email=t@example.com -c user.name=t commit -qm init
+commit_staged "$REPO11" init
 git -C "$REPO11" mv "old name.py" "new name.py"
 
 spaced_rename_out="$(cd "$REPO11" && bash "$DETECT")"
@@ -202,11 +200,10 @@ assert_not_contains "spaced rename is not reported as files=0" "$spaced_rename_o
 assert_contains "spaced rename resolves to the new path" "$spaced_rename_out" "Summary file: new name.py"
 
 REPO12="$TEST_TMPDIR/repo12"
-mkdir -p "$REPO12"
-git -C "$REPO12" init -q
+new_repo "$REPO12"
 cp "$ALL_SHAPES" "$REPO12/old.py"
 git -C "$REPO12" add old.py
-git -C "$REPO12" -c user.email=t@example.com -c user.name=t commit -qm init
+commit_staged "$REPO12" init
 mv "$REPO12/old.py" "$REPO12/new.py"
 git -C "$REPO12" add -N new.py
 
@@ -225,15 +222,14 @@ else
     pass "audit action lists files with the shared script"
 
     REPO13="$TEST_TMPDIR/repo13"
-    mkdir -p "$REPO13"
-    git -C "$REPO13" init -q
+    new_repo "$REPO13"
     if host_can_name 'quote".py'; then : >"$REPO13/quote\".py"; fi
     if host_can_name 'back\-slash.py'; then : >"$REPO13/back\\-slash.py"; fi
     : >"$REPO13/plain space.py"
     : >"$REPO13/café.py"
     cp "$ALL_SHAPES" "$REPO13/renamed-src.py"
     git -C "$REPO13" add renamed-src.py
-    git -C "$REPO13" -c user.email=t@example.com -c user.name=t commit -qm init
+    commit_staged "$REPO13" init
     mv "$REPO13/renamed-src.py" "$REPO13/renamed-dst.py"
     git -C "$REPO13" add -N renamed-dst.py
 
@@ -241,13 +237,13 @@ else
 
     assert_contains "preview script reads a non-ASCII path undecoded" "$skill_out" 'café.py'
     assert_not_contains "preview script leaks no octal escape" "$skill_out" '\303'
-    if host_can_name 'quote".py'; then
+    if [[ -f "$REPO13/quote\".py" ]]; then
       assert_contains "preview script unescapes an embedded quote" "$skill_out" 'quote".py'
     else
       skip "preview script unescapes an embedded quote" \
         'a double quote does not survive into a filename git can see here'
     fi
-    if host_can_name 'back\-slash.py'; then
+    if [[ -f "$REPO13/back\\-slash.py" ]]; then
       assert_contains "preview script unescapes an embedded backslash" "$skill_out" 'back\-slash.py'
     else
       skip "preview script unescapes an embedded backslash" \
@@ -301,8 +297,7 @@ else
 fi
 
 REPO14="$TEST_TMPDIR/repo14"
-mkdir -p "$REPO14"
-git -C "$REPO14" init -q
+new_repo "$REPO14"
 TAB_NAME="$(printf 'tab\there.py')"
 if host_can_name 'left -> right.py'; then cp "$ALL_SHAPES" "$REPO14/left -> right.py"; fi
 cp "$ALL_SHAPES" "$REPO14/café.py"
@@ -310,14 +305,14 @@ if host_can_name "$TAB_NAME"; then
   cp "$ALL_SHAPES" "$REPO14/$TAB_NAME"
 fi
 escaped_out="$(cd "$REPO14" && bash "$DETECT")"
-if host_can_name 'left -> right.py'; then
+if [[ -f "$REPO14/left -> right.py" ]]; then
   assert_contains "arrow-in-filename audited, not split as a rename" "$escaped_out" "left -> right.py"
 else
   skip "arrow-in-filename audited, not split as a rename" \
     'a > does not survive into a filename git can see here'
 fi
 assert_contains "non-ASCII path audited without escape mangling" "$escaped_out" "café.py"
-if host_can_name "$TAB_NAME"; then
+if [[ -f "$REPO14/$TAB_NAME" ]]; then
   assert_contains "tab-bearing path audited" "$escaped_out" "$TAB_NAME"
 else
   skip "tab-bearing path audited" 'a tab does not survive into a filename git can see here'
@@ -487,22 +482,37 @@ EOF
 feature_branch_out="$(bash "$DETECT" "$FEATURE_BRANCH")"
 assert_contains "from the feature branch is ticket-pr-residue" "$feature_branch_out" "Finding shape: ticket-pr-residue"
 
-CUE_N=0
-cue_file() {
-  CUE_N=$((CUE_N + 1))
-  local f="$TEST_TMPDIR/cue-$CUE_N.py"
-  printf '# %s\n' "$1" >"$f"
-  printf '%s' "$f"
+CUE_DIR="$TEST_TMPDIR/cues"
+mkdir -p "$CUE_DIR"
+CUE_ASSERTS=()
+CUE_LABELS=()
+CUE_TEXTS=()
+queue_cue() {
+  printf '# %s\n' "$3" >"$CUE_DIR/${#CUE_LABELS[@]}.py"
+  CUE_ASSERTS+=("$1")
+  CUE_LABELS+=("$2")
+  CUE_TEXTS+=("$4")
 }
-expect_shape() {
-  local out
-  out="$(bash "$DETECT" "$(cue_file "$2")")"
-  assert_contains "$1" "$out" "Finding shape: $3"
-}
-expect_clean() {
-  local out
-  out="$(bash "$DETECT" "$(cue_file "$2")")"
-  assert_contains "$1" "$out" "T1=0 T2=0 T3=0"
+expect_shape() { queue_cue assert_contains "$1" "$2" "Finding shape: $3"$'\n'; }
+expect_no_shape() { queue_cue assert_not_contains "$1" "$2" "Finding shape: $3"; }
+expect_clean() { queue_cue assert_contains "$1" "$2" "T1=0 T2=0 T3=0"; }
+run_queued_cues() {
+  local i line cue files=() reports=() report=""
+  for i in "${!CUE_LABELS[@]}"; do files+=("$CUE_DIR/$i.py"); done
+  while IFS= read -r line; do
+    report+="$line"$'\n'
+    [[ "$line" == "Summary file: $CUE_DIR/"* ]] || continue
+    cue="${line#"Summary file: $CUE_DIR/"}"
+    reports[${cue%%.py *}]="$report"
+    report=""
+  done < <(bash "$DETECT" "${files[@]}")
+  for i in "${!CUE_LABELS[@]}"; do
+    if [[ -n "${reports[i]:-}" ]]; then
+      "${CUE_ASSERTS[i]}" "${CUE_LABELS[i]}" "${reports[i]}" "${CUE_TEXTS[i]}"
+    else
+      fail "${CUE_LABELS[i]}" "a report for ${files[i]}" "none"
+    fi
+  done
 }
 
 expect_shape "example: used to" "used to buffer writes" history-narration
@@ -570,15 +580,12 @@ expect_shape "marker mentioned mid-sentence exempts nothing" "see PR #45 and the
 expect_shape "bare TODO without ( or : exempts nothing" "TODO fix, see PR #45" ticket-pr-residue
 expect_shape "marker inside a longer word exempts nothing" "TODOS: see PR #45" ticket-pr-residue
 
-expect_no_shape() {
-  local out
-  out="$(bash "$DETECT" "$(cue_file "$2")")"
-  assert_not_contains "$1" "$out" "Finding shape: $3"
-}
-weak_out="$(bash "$DETECT" "$(cue_file "exactly as before")")"
+WEAK="$TEST_TMPDIR/weak.py"
+printf '# exactly as before\n' >"$WEAK"
+weak_out="$(bash "$DETECT" "$WEAK")"
 assert_contains "weak cue reports tier 2" "$weak_out" "Finding tier: 2"
 assert_contains "weak cue T2 summary" "$weak_out" "T1=0 T2=1 T3=0"
-expect_shape "weak: exactly as before" "exactly as before" history-narration-weak
+assert_contains "weak: exactly as before" "$weak_out" "Finding shape: history-narration-weak"
 expect_shape "weak: as before" "keeps the order as before" history-narration-weak
 expect_shape "weak: has always used" "this has always used a lock" history-narration-weak
 expect_shape "weak: always used" "always used a lock here" history-narration-weak
@@ -606,78 +613,65 @@ expect_no_shape "replaces the old is plan-reference, not weak" "Task 2 replaces 
 expect_shape "replaces the old stays plan-reference" "Task 2 replaces the old tokenizer" plan-reference
 expect_shape "the old after replaces the old still counts" "replaces the old tokenizer; the old shared group" history-narration-weak
 expect_no_shape "identifier is not a comment" 'the_old_shared = 1' history-narration-weak
+run_queued_cues
 
-wrap_fixture() {
-  local ext="${2:-py}"
-  local f="$TEST_TMPDIR/wrap-$1.$ext"
+detect_wrapped() {
+  local f="$TEST_TMPDIR/wrap-$1"
   cat >"$f"
-  printf '%s' "$f"
+  wrap_out="$(bash "$DETECT" "$f")"
 }
 wrap_count() { grep -c '^Finding shape:' <<<"$1" || true; }
 assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 
-wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture basic <<'EOF'
+detect_wrapped basic.py <<'EOF'
 x = 1
 # grouped for speed (ci-perf Phase
 # 6b) and nothing else
 y = 2
 EOF
-)")"
 assert_contains "wrapped Phase 6b is found" "$wrap_out" "Finding shape: history-narration-weak"
 assert_contains "wrapped finding sits on the first line" "$wrap_out" "Finding line: 2"
 assert_not_contains "wrapped finding is not repeated on the second line" "$wrap_out" "Finding line: 3"
 assert_contains "wrapped excerpt shows both halves" "$wrap_out" "Finding excerpt: grouped for speed (ci-perf Phase 6b) and nothing else"
 assert_contains "wrapped finding is counted once" "$wrap_out" "T1=0 T2=1 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture tier1 <<'EOF'
+detect_wrapped tier1.py <<'EOF'
 # tuned as you
 # asked last week
 EOF
-)")"
 assert_contains "wrapped tier-1 cue is found" "$wrap_out" "Finding shape: conversational-antecedent"
 assert_contains "wrapped tier-1 cue sits on the first line" "$wrap_out" "Finding line: 1"
 
-wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture slashes js <<'EOF'
+detect_wrapped slashes.js <<'EOF'
 // used
 // to be a list
 EOF
-)")"
-assert_contains "wrapped cue over // comments" "$wrap_out" "Finding shape: history-narration"
+assert_contains "wrapped cue over // comments" "$wrap_out" $'Finding shape: history-narration\n'
 
-wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture block js <<'EOF'
+detect_wrapped block.js <<'EOF'
 /*
  * the old
  * shared group is gone
  */
 EOF
-)")"
 assert_contains "wrapped cue over block-comment lines" "$wrap_out" "Finding shape: history-narration-weak"
 assert_contains "block-comment finding sits on the first line" "$wrap_out" "Finding line: 2"
 
-wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture once <<'EOF'
+detect_wrapped once.py <<'EOF'
 # keeps the order as before
 # for every caller
 EOF
-)")"
 assert_eq "a single-line finding is not reported again when joined" "1" "$(wrap_count "$wrap_out")"
 
-wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture both <<'EOF'
+detect_wrapped both.py <<'EOF'
 # as before, see PR #45
 # and the old shared group
 EOF
-)")"
 assert_eq "two lines with own findings give three findings" "3" "$(wrap_count "$wrap_out")"
 first_line="$(grep -m1 '^Finding line:' <<<"$wrap_out")"
 assert_eq "own findings keep line order" "Finding line: 1" "$first_line"
 
-wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture nojoin <<'EOF'
+detect_wrapped nojoin.py <<'EOF'
 # grouped (ci-perf Phase
 value = 6
 # 6b) ends here
@@ -686,19 +680,15 @@ value = 6
 #
 # 6b) ends here
 EOF
-)")"
 assert_contains "no join across code or a blank comment line" "$wrap_out" "T1=0 T2=0 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture trailing <<'EOF'
+detect_wrapped trailing.py <<'EOF'
 # grouped (ci-perf Phase
 value = 6  # 6b) ends here
 EOF
-)")"
 assert_contains "code line with a trailing comment starts no join" "$wrap_out" "T1=0 T2=0 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture ignore <<'EOF'
+detect_wrapped ignore.py <<'EOF'
 # grouped (ci-perf Phase
 # 6b) ends here comment-residue-ignore
 # ok (ci-perf Phase comment-residue-ignore
@@ -707,28 +697,23 @@ wrap_out="$(bash "$DETECT" "$(
 # (ci-perf Phase
 # 6b) ends here
 EOF
-)")"
 assert_contains "opt-out marker suppresses a joined finding" "$wrap_out" "T1=0 T2=0 T3=0"
 
-wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture license <<'EOF'
+detect_wrapped license.py <<'EOF'
 # SPDX-License-Identifier: MIT
 # vendored: ported
 # from upstream
 EOF
-)")"
 assert_contains "wrapped origin cue inside a license block is exempt" "$wrap_out" "T1=0 T2=0 T3=0"
-wrap_out="$(bash "$DETECT" "$(
-  wrap_fixture originwrap <<'EOF'
+detect_wrapped originwrap.py <<'EOF'
 # vendored: ported
 # from upstream
 EOF
-)")"
 assert_contains "wrapped origin cue outside a license block is found" "$wrap_out" "Finding shape: origin-note"
 
 REPOUP="$TEST_TMPDIR/repoup"
+new_repo "$REPOUP"
 mkdir -p "$REPOUP/gen"
-git -C "$REPOUP" init -q
 printf '%s\n' '# SYNC-MANAGED FILE - DO NOT EDIT' '# used to buffer; now flushes' >"$REPOUP/synced.py"
 printf '%s\n' '// @generated by codegen' '// used to buffer; now flushes' >"$REPOUP/gen/out.js"
 printf '%s\n' '# used to buffer; now flushes' >"$REPOUP/plain.py"
@@ -752,19 +737,21 @@ assert_not_contains "a hand-written 'do not edit the order below' gets no upstre
 assert_contains "the hand-written file's finding still counts" "$marker_out" "Summary file: $REPOUP/order.py | T1=1"
 
 printf '%s\n' '# comment' '' 'synced.py' 'gen/*' >"$REPOUP/excludes.txt"
-ex_out="$(cd "$REPOUP" && bash "$DETECT" --exclude-from excludes.txt synced.py plain.py gen/out.js)"
-assert_contains "--exclude-from reports the excluded count" "$ex_out" "Note: excluded 2 file(s) by --exclude-from"
+ex_out="$(cd "$REPOUP" && bash "$DETECT" --exclude-from excludes.txt synced.py synced.py plain.py gen/out.js)"
+assert_contains "--exclude-from counts each excluded file once" "$ex_out" "Note: excluded 2 file(s) by --exclude-from"
 assert_not_contains "--exclude-from skips a matching file" "$ex_out" "Summary file: $REPOUP/synced.py"
 assert_not_contains "--exclude-from skips a matching glob" "$ex_out" "Summary file: $REPOUP/gen/out.js"
 assert_contains "--exclude-from keeps a non-matching file" "$ex_out" "Summary file: $REPOUP/plain.py"
 assert_contains "--exclude-from leaves the summary counting the rest" "$ex_out" "Summary total: files=1 T1=1 T2=0 T3=0"
 
-ex_missing_exit=0
-(cd "$REPOUP" && bash "$DETECT" --exclude-from nope.txt plain.py >/dev/null 2>&1) || ex_missing_exit=$?
-assert_exit "--exclude-from with a missing file exits 2" 2 "$ex_missing_exit"
-ex_noval_exit=0
-timeout 10 bash "$DETECT" --exclude-from >/dev/null 2>&1 || ex_noval_exit=$?
-assert_exit "--exclude-from with no value exits 2" 2 "$ex_noval_exit"
+for file_flag in --exclude-from --paths-file; do
+  missing_exit=0
+  (cd "$REPOUP" && bash "$DETECT" "$file_flag" nope.txt plain.py >/dev/null 2>&1) || missing_exit=$?
+  assert_exit "$file_flag with a missing file exits 2" 2 "$missing_exit"
+  noval_exit=0
+  timeout 10 bash "$DETECT" "$file_flag" >/dev/null 2>&1 || noval_exit=$?
+  assert_exit "$file_flag with no value exits 2" 2 "$noval_exit"
+done
 
 WORK="$TEST_TMPDIR/workaround.sh"
 cat >"$WORK" <<'EOF'
@@ -824,12 +811,11 @@ printf '%s\n' '// Workaround: the IDE locks analyzer DLLs; output to bin/cli/ wh
 assert_contains "tidy's new #14 example is not flagged" "$(bash "$DETECT" "$TIDY_NEW")" "T1=0 T2=0 T3=0"
 
 REPOADD="$TEST_TMPDIR/repoadd"
-mkdir -p "$REPOADD"
-git -C "$REPOADD" init -q
+new_repo "$REPOADD"
 printf '%s\n' '# used to buffer writes' 'x = 1' >"$REPOADD/old.py"
 printf '%s\n' '# used to buffer writes' >"$REPOADD/untouched.py"
 git -C "$REPOADD" add -A
-git -C "$REPOADD" -c user.email=t@example.com -c user.name=t commit -qm base
+commit_staged "$REPOADD" base
 printf '%s\n' '# Workaround: write twice' 'y = 2' >>"$REPOADD/old.py"
 
 add_out="$(cd "$REPOADD" && bash "$DETECT" --added-since HEAD)"
@@ -844,7 +830,6 @@ assert_contains "--added-since with targets still filters to added lines" "$add_
 ln -s "$REPOADD" "$TEST_TMPDIR/repoadd-alias"
 ALTGIT="$TEST_TMPDIR/altgit"
 mkdir -p "$ALTGIT"
-# shellcheck disable=SC2016 # the wrapper's source; $1, $2 and $@ expand when it runs
 printf '#!/usr/bin/env bash\nif [[ "$1 $2" == "rev-parse --show-toplevel" ]]; then printf "%%s\\n" %q; exit 0; fi\nexec %q "$@"\n' \
   "$TEST_TMPDIR/repoadd-alias" "$(command -v git)" >"$ALTGIT/git"
 chmod +x "$ALTGIT/git"
@@ -859,13 +844,12 @@ timeout 10 bash "$DETECT" --added-since >/dev/null 2>&1 || add_rc=$?
 assert_exit "--added-since with no value exits 2" 2 "$add_rc"
 
 REPOWRAP="$TEST_TMPDIR/repowrap"
-mkdir -p "$REPOWRAP"
-git -C "$REPOWRAP" init -q
+new_repo "$REPOWRAP"
 printf '%s\n' 'x = 1' '# grouped for speed (ci-perf Phase' 'y = 2' >"$REPOWRAP/second.py"
 printf '%s\n' 'x = 1' '# 6b) and nothing else' 'y = 2' >"$REPOWRAP/first.py"
 printf '%s\n' 'x = 1' '# comment-residue-ignore' 'y = 2' 'z = 3' >"$REPOWRAP/ignore.py"
 git -C "$REPOWRAP" add -A
-git -C "$REPOWRAP" -c user.email=t@example.com -c user.name=t commit -qm base
+commit_staged "$REPOWRAP" base
 printf '%s\n' 'x = 1' '# grouped for speed (ci-perf Phase' '# 6b) and nothing else' 'y = 2' >"$REPOWRAP/second.py"
 printf '%s\n' 'x = 1' '# grouped for speed (ci-perf Phase' '# 6b) and nothing else' 'y = 2' >"$REPOWRAP/first.py"
 printf '%s\n' 'x = 1' '# comment-residue-ignore' '# used to buffer writes' 'y = 2' 'z = 3' '# used to buffer writes' >"$REPOWRAP/ignore.py"
@@ -881,11 +865,10 @@ assert_contains "--added-since: the marker's control line is still found" \
   "$wrap_add_out" $'File: ignore.py\nFinding tier: 1\nFinding shape: history-narration\nFinding line: 6\n'
 
 REPOCOST="$TEST_TMPDIR/repocost"
-mkdir -p "$REPOCOST"
-git -C "$REPOCOST" init -q
+new_repo "$REPOCOST"
 for ((i = 1; i <= 300; i++)); do printf '# counter %s\nx%s = %s\n' "$i" "$i" "$i"; done >"$REPOCOST/big.py"
 git -C "$REPOCOST" add -A
-git -C "$REPOCOST" -c user.email=t@example.com -c user.name=t commit -qm base
+commit_staged "$REPOCOST" base
 printf '%s\n' '# used to buffer writes' >>"$REPOCOST/big.py"
 detect_calls() { sed -n 's/^detect-comments: shape_calls=\([0-9]*\)$/\1/p' "$1" | head -n 1; }
 

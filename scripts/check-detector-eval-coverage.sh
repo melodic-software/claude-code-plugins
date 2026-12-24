@@ -32,175 +32,12 @@ if [[ -z "${shfmt_maj:-}" || -z "${shfmt_min:-}" ]] || ((shfmt_maj < 3 || (shfmt
   exit 2
 fi
 
-EMIT_SCAN_JQ=""
-read -r -d '' EMIT_SCAN_JQ <<'JQ'
-def static:
-  if type != "object" or ((.Parts // null) | type) != "array" or (.Parts | length) != 1 then null
-  else
-    .Parts[0] as $p
-    | if $p.Type == "Lit" then $p.Value
-      elif $p.Type == "SglQuoted" then $p.Value
-      elif $p.Type == "DblQuoted"
-        and (($p.Parts // []) | length) == 1
-        and ($p.Parts[0].Type == "Lit")
-      then $p.Parts[0].Value
-      else null
-      end
-  end;
-
-# One word that names an emitter: `emit` or `emit<suffix>` with no whitespace, so
-# a quoted `eval "emit error P9"` body is text, not a name.
-def is_emit_name: test("^emit[^[:space:]]*$");
-
-def pure_param_at_star:
-  type == "object"
-  and .Type == "ParamExp"
-  and (.Param.Value == "@" or .Param.Value == "*")
-  and (.Exp == null)
-  and (.Repl == null)
-  and (.Length == null)
-  and (.Index == null)
-  and (.Slice == null)
-  and (.Excl != true);
-
-def is_forward:
-  ((.Parts // null) | type) == "array" and (.Parts | length) == 1 and (
-    (.Parts[0] | pure_param_at_star)
-    or (
-      .Parts[0].Type == "DblQuoted"
-      and ((.Parts[0].Parts // []) | length) == 1
-      and (.Parts[0].Parts[0] | pure_param_at_star)
-    )
-  );
-
-# The words of a call (after the command word) end in a forwarder that stands in
-# the severity or the id: `emit "$@"`, `emit error "$@"`. A word after the
-# forwarder (`emit error "$@" P1`) leaves the id computed, not forwarded.
-def forwards:
-  (length == 1 and (.[0] | is_forward)) or (length == 2 and (.[1] | is_forward));
-
-def emit_words:
-  . as $c
-  | ($c.Args[0] | static) as $w0
-  | ($c.Args[1] | static) as $w1
-  | if (($w0 == "command") or ($w0 == "builtin") or ($w0 == "exec") or ($w0 == "nohup") or ($w0 == "eval"))
-      and ($w1 != null)
-      and ($w1 | is_emit_name)
-    then $c.Args[1:]
-    else $c.Args
-    end;
-
-# A wrapper the walk does not follow whose LATER word names an emitter
-# (`command -p emit ...`, `env FOO=1 emit ...`, `xargs emit ...`). emit_words
-# handles the words it shifts; this finds the rest, so they count as candidates
-# and surface as UNRESOLVED instead of vanishing. Not a call: a lookup (`command
-# -v emit`, `-pv`, an option before the name), a call with no arguments, and a
-# forwarder, the same exclusions the main walk applies.
-def hidden_wrapped_emit:
-  (.Args[0] | static) as $w0
-  | if ($w0 == "command" or $w0 == "builtin" or $w0 == "exec" or $w0 == "nohup"
-        or $w0 == "eval" or $w0 == "env" or $w0 == "xargs")
-    then
-      [.Args[1:][] | static] as $ws
-      | ($ws | map(. != null and is_emit_name) | index(true)) as $i
-      | if $i == null then null
-        else
-          (.Args[1:][$i + 1:]) as $after
-          | if ($w0 == "command" and ($ws[:$i] | any(. != null and test("^-[pvV]*[vV][pvV]*$"))))
-              or ($after | length) == 0
-              or ($after | forwards)
-            then null
-            else $w0 + " ... " + $ws[$i]
-            end
-        end
-    else null
-    end;
-
-[
-  .. | objects | select(.Type == "CallExpr" and ((.Args // []) | length) > 0)
-] as $calls
-| reduce $calls[] as $c (
-    {candidates: 0, lines: []};
-    ($c | emit_words) as $args
-    | ($args[0] | static) as $cmd
-    | if ($cmd == null) or (($cmd | is_emit_name) | not) then
-        ($c | hidden_wrapped_emit) as $hidden
-        | if $hidden == null then .
-          else
-            .candidates += 1
-            | .lines += ["UNRESOLVED line " + ($c.Pos.Line | tostring) + ": " + $hidden]
-          end
-      else
-        ($args[1:] | map(select(. != null))) as $rest
-        | if ($rest | length) == 0 then .
-          elif ($rest | forwards) then .
-          else
-            .candidates += 1
-            | ($rest[0] | static) as $sev
-            | ($rest[1] // null | static) as $id
-            | if ($sev != null and $id != null
-                  and ($sev | test("^[A-Za-z][A-Za-z0-9_]*$"))
-                  and ($id | test("\\A(" + $idre + ")\\z")))
-              then .lines += ["ID " + $id]
-              else .lines += ["UNRESOLVED line " + ($c.Pos.Line | tostring) + ": " + $cmd]
-              end
-          end
-      end
-  )
-| .lines[], "CANDIDATES \(.candidates)"
-JQ
-
 scan_emits() {
   local file="$1" idre="$2" outfile="$3"
-  # pipefail makes the pipeline fail when either shfmt or jq does.
-  # shellcheck disable=SC2094  # "$file" is only read; "$outfile" is a separate temp file
+  # shellcheck disable=SC2094  # false-positive: "$file" is only read; "$outfile" is a separate temp file
   shfmt --language-dialect bash --filename "$(basename -- "$file")" --to-json <"$file" 2>/dev/null |
-    jq -r --arg idre "$idre" "$EMIT_SCAN_JQ" >"$outfile"
+    jq -r --arg idre "$idre" -f "$SCRIPT_DIR/lib/emit-calls.jq" >"$outfile"
 }
-
-COVERAGE_AWK=""
-read -r -d '' COVERAGE_AWK <<'AWK'
-BEGIN {
-  apos = sprintf("%c", 39)
-  cue = "(^|[^a-z0-9])(not|never|without|excludes?|omits?|ignores?|neither|nor|no)([^a-z0-9]|$)"
-  ncue = "[a-z]n" apos "t([^a-z0-9]|$)"
-}
-{
-  rest = $0
-  done = ""
-  while (match(rest, idre)) {
-    s = RSTART
-    l = RLENGTH
-    before = (s > 1) ? substr(rest, s - 1, 1) : substr(done, length(done), 1)
-    after = substr(rest, s + l, 1)
-    id = substr(rest, s, l)
-    if ((before == "" || before !~ /[A-Za-z0-9_]/) && (after == "" || after !~ /[A-Za-z0-9_]/)) {
-      print "NAMED " id
-      clause = done substr(rest, 1, s - 1)
-      # The id's OWN predicate: back to the previous clause break (`,` included,
-      # which `must be flagged as P4` needs), then the two words immediately
-      # before the id. A cue anywhere else in the sentence -- "A rule without a
-      # scope suffix must be flagged as P4" -- disclaims nothing.
-      if (match(clause, /^.*[.;:,]/)) clause = substr(clause, RSTART + RLENGTH)
-      w = clause
-      sub(/[[:space:]]+$/, "", w)
-      win = ""
-      cnt = 0
-      while (cnt < 2 && match(w, /[^[:space:]]+$/)) {
-        win = substr(w, RSTART) " " win
-        w = substr(w, 1, RSTART - 1)
-        sub(/[[:space:]]+$/, "", w)
-        cnt++
-      }
-      win = tolower(win)
-      if (win ~ cue || win ~ ncue) print "DISCLAIMED " id
-      else print "COVERING " id
-    }
-    done = done substr(rest, 1, s + l - 1)
-    rest = substr(rest, s + l)
-  }
-}
-AWK
 
 pairs=()
 if [[ -n "${DETECTOR_EVAL_COVERAGE_PAIRS:-}" ]]; then
@@ -241,6 +78,7 @@ qualifying_detectors() {
     skill="${evals_path%/evals/evals.json}"
     for script in "$skill"/scripts/*.sh; do
       [[ -f "$script" && "$script" != *.test.sh ]] || continue
+      grep -q emit -- "$script" || continue
       if scan_emits "$script" "$QUALIFYING_ID_ERE" "$scan_tmp"; then
         count="$(sed -n 's/^ID //p' "$scan_tmp" | sort -u | grep -c .)" || count=0
       else
@@ -297,7 +135,10 @@ for row in "${pairs[@]}"; do
   fi
 
   jq -r '.evals[] | (.expected_output, .expectations) | .. | strings | @json' "$evals" >"$strings_tmp"
-  awk -v idre="$id_re" "$COVERAGE_AWK" "$strings_tmp" >"$scan_tmp"
+  awk -v idre="$id_re" -f "$SCRIPT_DIR/lib/eval-rule-id-mentions.awk" "$strings_tmp" >"$scan_tmp" || {
+    echo "check-detector-eval-coverage: scripts/lib/eval-rule-id-mentions.awk failed on $evals, so no verdict is available. Fix the error that awk printed above." >&2
+    exit 2
+  }
   sed -n 's/^NAMED //p' "$scan_tmp" | sort -u >"$named_tmp"
   sed -n 's/^COVERING //p' "$scan_tmp" | sort -u >"$covering_tmp"
   sed -n 's/^DISCLAIMED //p' "$scan_tmp" | sort -u >"$disclaimed_tmp"

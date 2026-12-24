@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const tests = dirname(dirname(fileURLToPath(import.meta.url)));
+export const repoRootFrom = (dir) => {
+  const raw = join(dir, "..", "..", "..");
+  return raw.endsWith("/.dist/test-root") || raw.endsWith("\\.dist\\test-root") ? join(raw, "..", "..") : raw;
+};
 export const fixtures = join(tests, "fixtures");
 export const fixture = (name) => readFileSync(join(fixtures, name), "utf8");
 export const scratch = mkdtempSync(join(tmpdir(), "external-agents-runner-"));
@@ -28,6 +32,7 @@ export const clean = events(...opened, said, completed);
 export const noOperatorSettings = { install: { pluginId: null, name: null, userSettings: null }, managed: () => [] };
 export const isolation = join(tests, "support", "no-operator-settings.mjs");
 export const cli = (args, options) => spawnSync(process.execPath, ["--import", pathToFileURL(isolation).href, join(tests, "..", "bin", "external-agents"), ...args], { encoding: "utf8", ...options });
+export const cliEnv = (dataDir = join(scratch, "external-agents-cli-data")) => ({ ...process.env, CLAUDE_PLUGIN_DATA: dataDir });
 
 let count = 0;
 export function world(scenario = {}, { local, team } = {}) {
@@ -50,6 +55,17 @@ export function world(scenario = {}, { local, team } = {}) {
     calls: () => (existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []),
   };
 }
+export const agyOpts = (w, extra) => ({ ...w.opts, product: "antigravity", providersRoot: fixtures, binary: fakeAgy, model: "m1", ...extra });
+export function fakeLauncher(w, name, product = "codex", fake = fakeCodex) {
+  const windows = process.platform === "win32";
+  const dir = join(dirname(w.cwd), "tools");
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, windows ? `${name}.cmd` : name);
+  const [script] = fake.args;
+  writeFileSync(path, windows ? `@"${process.execPath}" "${script}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
+  chmodSync(path, 0o755);
+  return { path, yaml: `schema: 1\n${product}:\n  binary_path: "${path.replace(/\\/g, "/")}"\n` };
+}
 export const launched = (w, verb = "exec") => w.calls().filter((c) => c.argv[0] === verb);
 export const cliArgs = (job) => job.argv.slice(2);
 export const withoutLimit = (prompt) => prompt.replace(/\n\nTime limit: [^\n]+$/, "");
@@ -57,7 +73,7 @@ export const withoutLimit = (prompt) => prompt.replace(/\n\nTime limit: [^\n]+$/
 const WIDENING_FLAGS_IN_CODEX_EXEC_HELP = /dangerously|danger-full-access|approve-for-me|ignore-rules/;
 export const assertNoBypass = (argv) => assert.ok(!argv.some((a) => WIDENING_FLAGS_IN_CODEX_EXEC_HELP.test(a)), argv.join(" "));
 
-export function gitRepo(cwd, files) {
+export function gitRepo(cwd, files = { "a.txt": "two\n" }) {
   const g = (...args) => execFileSync("git", ["-C", cwd, "-c", "user.email=t@example.com", "-c", "user.name=t", ...args], { stdio: "ignore" });
   g("init", "-q", "-b", "main");
   writeFileSync(join(cwd, "a.txt"), "one\n");

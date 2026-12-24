@@ -215,12 +215,11 @@ drop_git_ignored0() {
 
 count0() { tr -cd '\000' | wc -c | tr -d ' '; }
 
-SETTINGS_EVENTS_JQ='[(.hooks // {}) | to_entries[] | select((.value | type) == "array" and (.value | length) > 0) | .key] | length'
-SETTINGS_HANDLERS_JQ='[(.hooks // {}) | to_entries[] | .value[]? | (.hooks // []) | length] | add // 0'
+SETTINGS_HK_JQ='def hk: (.hooks // {});'
 PLUGIN_HK_JQ='def hk: if has("hooks") then .hooks else del(.description, .modules) end;'
-PLUGIN_EVENTS_JQ="$PLUGIN_HK_JQ"' [hk | to_entries[] | select((.value | type) == "array" and (.value | length) > 0) | .key] | length'
-PLUGIN_HANDLERS_JQ="$PLUGIN_HK_JQ"' [hk | to_entries[] | .value[]? | (.hooks // []) | length] | add // 0'
-PLUGIN_MODULES_JQ='if (.modules | type) == "array" and (.modules | length) > 0 then 1 else 0 end'
+HK_EVENTS_JQ='([hk | to_entries[] | select((.value | type) == "array" and (.value | length) > 0) | .key] | length)'
+HK_HANDLERS_JQ='([hk | to_entries[] | .value[]? | (.hooks // []) | length] | add // 0)'
+PLUGIN_MODULES_JQ='(if (.modules | type) == "array" and (.modules | length) > 0 then 1 else 0 end)'
 
 jq_num() {
   local program="$1" file="$2" out
@@ -231,14 +230,22 @@ jq_num() {
   esac
 }
 
+jq_nums() {
+  local defs="$1" programs="$2" file="$3" out
+  out="$("$jq_bin" -r "$defs [$programs] | map(tostring) | join(\" \")" "$file" 2>/dev/null)" || return 1
+  case "$out" in
+    '' | *[!0-9\ ]*) return 1 ;;
+    *) printf '%s' "$out" ;;
+  esac
+}
+
 jq_type() { "$jq_bin" -r "$1 | type" "$2" 2>/dev/null; }
 
 plugin_roots=()
 while IFS= read -r -d '' manifest; do
   [[ -n "$manifest" ]] || continue
   plugin_roots+=("${manifest%/.claude-plugin/plugin.json}")
-done < <(find -H . -maxdepth 4 \( -name .git -o -name node_modules \) -prune -o \
-  -type f -path '*/.claude-plugin/plugin.json' -print0 2>/dev/null | drop_git_ignored0)
+done < <(find0 . -- -maxdepth 4 -type f -path '*/.claude-plugin/plugin.json')
 
 find0_plugin_roots() {
   [[ "${#plugin_roots[@]}" -gt 0 ]] || return 0
@@ -283,10 +290,10 @@ count_frontmatter_hooks() {
     return
   }
   awk '
-    FNR == 1 { in_fm = 0; opened = 0; seen = 0 }
-    FNR == 1 && $0 ~ /^---[[:space:]]*$/ { in_fm = 1; opened = 1; next }
-    opened && in_fm && $0 ~ /^---[[:space:]]*$/ { in_fm = 0; next }
-    opened && in_fm && seen == 0 && $0 ~ /^hooks:[[:space:]]*$/ { n += 1; seen = 1 }
+    FNR == 1 { in_fm = 0; seen = 0 }
+    FNR == 1 && $0 ~ /^---[[:space:]]*$/ { in_fm = 1; next }
+    in_fm && $0 ~ /^---[[:space:]]*$/ { in_fm = 0; next }
+    in_fm && seen == 0 && $0 ~ /^hooks:[[:space:]]*$/ { n += 1; seen = 1 }
     END { printf "%d", n + 0 }
   ' "${files[@]}" 2>/dev/null
 }
@@ -295,11 +302,13 @@ row() {
   printf '  %-20s %-12s %-11s %7s %9s %8s  %s\n' "$1" "$2" "$3" "$4" "$5" "$6" "$7"
 }
 
+enablement_line() { printf '  %-10s %-12s %s\n' "$1" "$2" "$3"; }
+
 shc_status=""
 shc_events=0
 shc_handlers=0
 settings_hook_counts() {
-  local file="$1" hooks_type
+  local file="$1" hooks_type counts
   shc_events=0
   shc_handlers=0
   shc_status="$(json_status "$file")"
@@ -310,14 +319,12 @@ settings_hook_counts() {
     shc_status=invalid-json
     return 0
   fi
-  if ! shc_events="$(jq_num "$SETTINGS_EVENTS_JQ" "$file")" ||
-    ! shc_handlers="$(jq_num "$SETTINGS_HANDLERS_JQ" "$file")"; then
+  if ! counts="$(jq_nums "$SETTINGS_HK_JQ" "$HK_EVENTS_JQ, $HK_HANDLERS_JQ" "$file")"; then
     note "$file parses as JSON, but the hook query over it failed, so its hook entries are counted nowhere in this table."
     shc_status=unreadable
-    shc_events=0
-    shc_handlers=0
+    return 0
   fi
-  return 0
+  read -r shc_events shc_handlers <<<"$counts"
 }
 
 settings_row() {
@@ -335,7 +342,7 @@ managed_policy_row() {
   local base="$1" dropin_dir="$2" dropin_status="$3"
   local drops=() f base_status floor="" probed_floor=""
   local probed=1 declaring=0 handlers=0 read_any=0
-  local probed_out declaring_out handlers_out source_label
+  local source_label
 
   settings_hook_counts "$base"
   base_status="$shc_status"
@@ -382,21 +389,18 @@ managed_policy_row() {
   fi
 
   if [[ "$read_any" -eq 0 ]]; then
-    row managed-policy "$base_status" standing "$probed" - - "$base"
+    row managed-policy "${floor:-$base_status}" standing "$probed" - - "$base"
     return
   fi
 
-  probed_out="$probed"
-  [[ -n "$probed_floor" ]] && probed_out="$(add_counts "$probed" "$probed_floor")"
-  declaring_out="$declaring"
-  handlers_out="$handlers"
+  [[ -n "$probed_floor" ]] && probed="$(add_counts "$probed" "$probed_floor")"
   if [[ -n "$floor" ]]; then
-    declaring_out="$(add_counts "$declaring" "$floor")"
-    handlers_out="$(add_counts "$handlers" "$floor")"
+    declaring="$(add_counts "$declaring" "$floor")"
+    handlers="$(add_counts "$handlers" "$floor")"
   fi
   source_label="$base"
   [[ "${#drops[@]}" -gt 0 ]] && source_label="$base + ${#drops[@]} drop-in(s)"
-  row managed-policy present standing "$probed_out" "$declaring_out" "$handlers_out" "$source_label"
+  row managed-policy present standing "$probed" "$declaring" "$handlers" "$source_label"
 }
 
 plugin_hook_row() {
@@ -414,21 +418,22 @@ plugin_hook_row() {
     row plugin-hooks-json skipped standing "$scanned" - - "$scanned hooks.json, jq unavailable"
     return
   fi
-  for m in "${manifests[@]}"; do
+  for m in ${manifests[@]+"${manifests[@]}"}; do
     status="$(json_status "$m")"
     if [[ "$status" != "present" ]]; then
       note "plugin hooks manifest $m is $status; its handlers are missing from the plugin-hooks-json row, which is therefore a floor rather than a total."
       continue
     fi
-    local e h
-    if ! e="$(jq_num "$PLUGIN_EVENTS_JQ" "$m")" || ! h="$(jq_num "$PLUGIN_HANDLERS_JQ" "$m")"; then
+    local counts e h modules
+    if ! counts="$(jq_nums "$PLUGIN_HK_JQ" "$HK_EVENTS_JQ, $HK_HANDLERS_JQ, $PLUGIN_MODULES_JQ" "$m")"; then
       note "plugin hooks manifest $m parses as JSON, but its hooks block is the wrong shape to read; its handlers are missing from the plugin-hooks-json row, which is therefore a floor rather than a total."
       continue
     fi
+    read -r e h modules <<<"$counts"
     total_events=$((total_events + e))
     total_handlers=$((total_handlers + h))
     [[ "$e" -gt 0 ]] && declaring=$((declaring + 1))
-    [[ "$(jq_num "$PLUGIN_MODULES_JQ" "$m")" == 1 ]] && module_loaders=$((module_loaders + 1))
+    module_loaders=$((module_loaders + modules))
   done
   [[ "$module_loaders" -eq 0 ]] ||
     note "$module_loaders plugin hooks.json manifest(s) load modules (the v2 modules key). A module registers its handlers in code this script does not read, so the plugin-hooks-json HANDLERS figure counts only the hooks key."
@@ -546,27 +551,27 @@ printf '  mcp servers          %s across %s .mcp.json file(s)\n' "$mcp_servers" 
 printf '  hook scripts on disk %s in plugin hooks/ dirs, %s in .claude/hooks (+%s test scripts)\n' \
   "$hook_scripts" "$project_hook_scripts" "$hook_tests"
 
-ENABLED_ON_JQ='[(.enabledPlugins // {}) | to_entries[] | select(.value == true)] | length'
-ENABLED_OFF_JQ='[(.enabledPlugins // {}) | to_entries[] | select(.value == false)] | length'
+ENABLED_ON_JQ='([(.enabledPlugins // {}) | to_entries[] | select(.value == true)] | length)'
+ENABLED_OFF_JQ='([(.enabledPlugins // {}) | to_entries[] | select(.value == false)] | length)'
 
 enablement_row() {
-  local label="$1" file="$2" status on off ep_type
+  local label="$1" file="$2" status counts ep_type
   status="$(json_status "$file")"
   if [[ "$status" != "present" ]]; then
-    printf '  %-10s %-12s %s\n' "$label" "$status" "$file"
+    enablement_line "$label" "$status" "$file"
     return
   fi
   ep_type="$(jq_type '(.enabledPlugins // {})' "$file")"
   if [[ "$ep_type" != "object" ]]; then
-    printf '  %-10s %-12s %s\n' "$label" invalid-json \
+    enablement_line "$label" invalid-json \
       "$file (enabledPlugins holds ${ep_type:-a value jq could not type}, not an object)"
     return
   fi
-  if ! on="$(jq_num "$ENABLED_ON_JQ" "$file")" || ! off="$(jq_num "$ENABLED_OFF_JQ" "$file")"; then
-    printf '  %-10s %-12s %s\n' "$label" unreadable "$file"
+  if ! counts="$(jq_nums "" "$ENABLED_ON_JQ, $ENABLED_OFF_JQ" "$file")"; then
+    enablement_line "$label" unreadable "$file"
     return
   fi
-  printf '  %-10s %-12s %s true, %s false\n' "$label" "$status" "$on" "$off"
+  enablement_line "$label" "$status" "${counts% *} true, ${counts#* } false"
 }
 
 printf '\nPlugin enablement inputs (enabledPlugins follows PRECEDENCE, not merge)\n'
@@ -576,17 +581,17 @@ enablement_row local "$local_settings"
 if [[ "$have_managed_lib" -eq 1 ]]; then
   enablement_row managed "$managed_file"
 else
-  printf '  %-10s %-12s %s\n' managed not-probed "managed-scope library unavailable"
+  enablement_line managed not-probed "managed-scope library unavailable"
 fi
 if [[ -f .claude-plugin/marketplace.json && "$have_jq" -eq 1 ]]; then
   if [[ "$(jq_type '(.plugins // [])' .claude-plugin/marketplace.json)" != "array" ]]; then
-    printf '  %-10s %-12s %s\n' catalog invalid-json \
+    enablement_line catalog invalid-json \
       ".claude-plugin/marketplace.json (plugins is not an array)"
   elif cat_total="$(jq_num '(.plugins // []) | length' .claude-plugin/marketplace.json)" &&
     cat_off="$(jq_num '[(.plugins // [])[] | select(.defaultEnabled == false)] | length' .claude-plugin/marketplace.json)"; then
-    printf '  %-10s %-12s %s entries, %s with defaultEnabled false\n' catalog present "$cat_total" "$cat_off"
+    enablement_line catalog present "$cat_total entries, $cat_off with defaultEnabled false"
   else
-    printf '  %-10s %-12s %s\n' catalog invalid-json .claude-plugin/marketplace.json
+    enablement_line catalog invalid-json .claude-plugin/marketplace.json
   fi
 fi
 printf '  No effective enablement is computed here. Run /harness-ops:plugins-audit for the verdict.\n'

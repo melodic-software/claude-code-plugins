@@ -11,10 +11,7 @@ iso_env() {
   env -u CLAUDE_CONFIG_DIR -u CLAUDE_CODE_DISABLE_AUTO_MEMORY -u GIT_DIR HOME="$ISO_HOME" "$@"
 }
 
-rc=0
-OUT=$(bash "$SCRIPT" --help) || rc=$?
-assert_exit "--help exits 0" 0 "$rc"
-assert_contains "--help prints usage" "$OUT" "Usage:"
+assert_help "$SCRIPT"
 
 REPO="$TEST_TMPDIR/repo"
 make_repo "$REPO"

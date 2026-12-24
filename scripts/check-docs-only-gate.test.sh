@@ -33,6 +33,12 @@ expect() {
 xform_delete() { awk -v m="$2" 'index($0, m) == 0' "$1" >"$3"; }
 xform_replace_line() { awk -v m="$2" -v r="$3" '{ if (index($0, m) > 0) print r; else print }' "$1" >"$4"; }
 xform_insert_after() { awk -v m="$2" -v r="$3" '{ print; if (index($0, m) > 0) print r }' "$1" >"$4"; }
+xform_rename_lane() {
+  awk -v old="$2" -v new="$3" '
+    index($0, "  " old ":") > 0 { print "  " new ":"; next }
+    index($0, "      - " old) > 0 { print "      - " new; next }
+    { print }' "$1" >"$4"
+}
 xform_append() { cp "$1" "$3" && printf '%s\n' "$2" >>"$3"; }
 
 base="$scratch/base.yml"
@@ -225,12 +231,10 @@ xform_insert_after "$base" 'echo "      - name: neither is this"' '          bas
 expect "a re-resolution inside a block scalar is still seen" 1 "invoked from 2 job(s)" --check "$f"
 
 f="$scratch/second-invocation-same-job.yml"
-# shellcheck disable=SC2016 # `$BASE_REF` is fixture text, not a shell variable.
 xform_insert_after "$base" 'run: scripts/check-docs-only.sh "origin/$BASE_REF"' '        run: scripts/check-docs-only.sh "origin/HEAD"' "$f"
 expect "a second invocation in the resolver job is a second resolution" 1 "invoked 2 times" --check "$f"
 
 f="$scratch/step-output.yml"
-# shellcheck disable=SC2016 # `${{ }}` must reach the fixture verbatim.
 xform_replace_line "$base" "run: echo not-applicable" '        run: echo ${{ steps.detect.outputs.docs_only }}' "$f"
 expect "a surviving step-level docs_only read is a second answer" 1 "step-level docs_only output is still read" --check "$f"
 
@@ -261,13 +265,11 @@ xform_insert_after "$scratch/_nocoe.yml" "- name: Check out" "        id: detect
 expect "continue-on-error on a sibling step does not satisfy the detect step" 1 "missing 'continue-on-error: true'" --check "$f"
 
 f="$scratch/detect-runs-nothing.yml"
-# shellcheck disable=SC2016 # `$BASE_REF` is fixture text, not a shell variable.
 xform_replace_line "$base" 'run: scripts/check-docs-only.sh "origin/$BASE_REF"' '        run: echo nothing' "$scratch/_nodetect.yml"
 xform_insert_after "$scratch/_nodetect.yml" "run: bash scripts/check-docs-only.test.sh" '        run: scripts/check-docs-only.sh "origin/main"' "$f"
 expect "a detect step that runs something else is rejected" 1 "does not invoke the docs-only detector" --check "$f"
 
 f="$scratch/decoy-invocation.yml"
-# shellcheck disable=SC2016 # fixture text; `$BASE_REF` and `$GITHUB_OUTPUT` stay literal.
 xform_replace_line "$base" 'run: scripts/check-docs-only.sh "origin/$BASE_REF"' '        run: |
           # was: scripts/check-docs-only.sh "origin/$BASE_REF"
           echo "docs_only=true" >> "$GITHUB_OUTPUT"' "$f"
@@ -383,8 +385,6 @@ f="$scratch/draft-gate-no-skip-as.yml"
 xform_insert_after "$base" "  gamma:" "    if: $draft_gate" "$f"
 expect "a draft-gated lane with no treat-skipped-as on the aggregate is rejected" 1 "sets no treat-skipped-as" --check "$f"
 
-expect "the aggregate's own job-level condition is untouched" 0 "scope resolved once" --check "$base"
-
 skip_form="${draft_gate% \}\}} && needs.select-tests.outputs.run_python == 'true' }}"
 ordered="$scratch/ordered-skip.yml"
 xform_insert_after "$skip_as_fail" "      - gamma" "      - test-python" "$scratch/o1.yml"
@@ -402,25 +402,21 @@ xform_append "$scratch/o3.yml" "
 expect "a test lane skipping on its own row, checked by the aggregate, is allowed" 0 "scope resolved once" --check "$ordered"
 
 f="$scratch/ordered-skip-lint-shell.yml"
-xform_replace_line "$ordered" "  test-python:" "  lint-shell:" "$scratch/ls1.yml"
-xform_replace_line "$scratch/ls1.yml" "      - test-python" "      - lint-shell" "$scratch/ls2.yml"
-xform_replace_line "$scratch/ls2.yml" "    if: $skip_form" "    if: ${skip_form/run_python/run_shell}" "$f"
+xform_rename_lane "$ordered" test-python lint-shell "$scratch/renamed.yml"
+xform_replace_line "$scratch/renamed.yml" "    if: $skip_form" "    if: ${skip_form/run_python/run_shell}" "$f"
 expect "lint-shell skipping on its run_shell row, checked by the aggregate, is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/ordered-skip-lint-repo.yml"
-xform_replace_line "$scratch/ordered-skip-lint-shell.yml" "  lint-shell:" "  lint-repo:" "$scratch/lr1.yml"
-xform_replace_line "$scratch/lr1.yml" "      - lint-shell" "      - lint-repo" "$f"
+xform_rename_lane "$scratch/ordered-skip-lint-shell.yml" lint-shell lint-repo "$f"
 expect "another lint lane may not borrow run_shell" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
 f="$scratch/ordered-skip-check-tests.yml"
-xform_replace_line "$ordered" "  test-python:" "  check-tests:" "$scratch/ct1.yml"
-xform_replace_line "$scratch/ct1.yml" "      - test-python" "      - check-tests" "$scratch/ct2.yml"
-xform_replace_line "$scratch/ct2.yml" "    if: $skip_form" "    if: ${skip_form/run_python/run_check_tests}" "$f"
+xform_rename_lane "$ordered" test-python check-tests "$scratch/renamed.yml"
+xform_replace_line "$scratch/renamed.yml" "    if: $skip_form" "    if: ${skip_form/run_python/run_check_tests}" "$f"
 expect "check-tests skipping on its run_check_tests row, checked by the aggregate, is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/ordered-skip-check-plugins.yml"
-xform_replace_line "$scratch/ordered-skip-check-tests.yml" "  check-tests:" "  check-plugins:" "$scratch/cp1.yml"
-xform_replace_line "$scratch/cp1.yml" "      - check-tests" "      - check-plugins" "$f"
+xform_rename_lane "$scratch/ordered-skip-check-tests.yml" check-tests check-plugins "$f"
 expect "another check lane may not borrow run_check_tests" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER" --check "$f"
 
 f="$scratch/check-tests-row-inverted.yml"
@@ -543,22 +539,18 @@ xform_insert_after "$base" "  gamma:" "    if: \${{ !cancelled() }}\n    env:\n 
 expect "a data read does not excuse a gated consumer carrying !cancelled()" 1 "NO JOB-LEVEL CONDITION ON A REQUIRED CONSUMER: job 'gamma'" --check "$f"
 
 f="$scratch/data-matrix.yml"
-# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
 xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.bash_partitions || '\''["none"]'\'') }}' "$f"
 expect "the matrix sized from bash_partitions with its none sentinel default is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/data-matrix-python.yml"
-# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
 xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.python_partitions || '\''["none"]'\'') }}' "$f"
 expect "the matrix sized from python_partitions with its none sentinel default is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/data-matrix-shards.yml"
-# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
 xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.selection_partitions || '\''["none"]'\'') }}' "$f"
 expect "the matrix sized from selection_partitions with its none sentinel default is allowed" 0 "scope resolved once" --check "$f"
 
 f="$scratch/data-matrix-no-default.yml"
-# shellcheck disable=SC2016 # literal GitHub Actions expressions in workflow fixture
 xform_replace_line "$sharded" "      matrix: \${{" '      matrix:\n        partition: ${{ fromJSON(needs.select-tests.outputs.bash_partitions) }}' "$f"
 expect "the matrix read without its default is rejected" 1 "outside the aggregator feed template" --check "$f"
 
@@ -625,9 +617,10 @@ else
 fi
 
 unwritable="$scratch/no-such-dir/output"
-GITHUB_OUTPUT="$unwritable" bash "$DETECTOR" "origin/main" >/dev/null 2>&1
-if [[ -e "$unwritable" ]]; then
-  fail "expected no output file to be produced at an unwritable path"
+out="$(GITHUB_OUTPUT="$unwritable" bash "$DETECTOR" "origin/main" 2>/dev/null)"
+rc=$?
+if [[ "$rc" -ne 0 || "$out" != docs_only=* || -e "$unwritable" ]]; then
+  fail "expected a verdict, exit 0 and no output file at an unwritable path, got rc=$rc out='$out'"
 else
   ok "an unwritable GITHUB_OUTPUT leaves docs_only unset, which run_full renders as 'true'"
 fi

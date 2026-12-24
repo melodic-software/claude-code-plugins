@@ -55,7 +55,7 @@ export const OPTIONS_FILE_NAME = "eval-leg-options.json";
 export const VERDICT_FILE_NAME = "eval-leg-verdict.json";
 
 export function writeGithubOutputs(
-  entries: Readonly<Record<string, string>>,
+  entries: Readonly<Record<string, string | boolean>>,
   githubOutputPath: string | undefined = process.env.GITHUB_OUTPUT,
 ): string {
   const payload = setOutputs(entries, githubOutputPath);
@@ -78,12 +78,36 @@ export function readJsonFile<T>(filePath: string): T | null {
   }
 }
 
+export function readLegOptions(runnerTemp: string | undefined): EvalLegOptions | null {
+  return runnerTemp
+    ? readJsonFile<EvalLegOptions>(path.join(runnerTemp, OPTIONS_FILE_NAME))
+    : null;
+}
+
+export interface TrustedActorsDoc {
+  readonly version?: unknown;
+  readonly actors?: unknown;
+}
+
+export function isListedHuman(doc: TrustedActorsDoc | null, numericId: number): boolean {
+  if (doc?.version !== 1 || !Array.isArray(doc.actors)) {
+    return false;
+  }
+  return doc.actors.some(
+    (entry: unknown) =>
+      Boolean(entry) &&
+      typeof entry === "object" &&
+      (entry as { id?: unknown; kind?: unknown }).id === numericId &&
+      (entry as { id?: unknown; kind?: unknown }).kind === "human",
+  );
+}
+
 export function writeJsonFile(filePath: string, value: unknown): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
-function splitWhitespaceTokens(raw: string | undefined): readonly string[] {
+export function splitWhitespaceTokens(raw: string | undefined): readonly string[] {
   const trimmed = (raw ?? "").trim();
   if (!trimmed) return [];
   return trimmed.split(/\s+/u);

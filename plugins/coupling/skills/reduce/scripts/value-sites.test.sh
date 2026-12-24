@@ -3,13 +3,11 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-host_path() { cygpath -m "$1" 2>/dev/null || printf '%s' "$1"; }
 slashes() { printf '%s' "${1//\\//}"; }
-SCRIPT="$(host_path "$SCRIPT_DIR/value-sites.py")"
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 FAILED=0
@@ -17,17 +15,21 @@ CASE_NUM=0
 SKIPPED=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+SCRIPT="$(host_path "$SCRIPT_DIR/value-sites.py")"
 skip() {
   SKIPPED=$((SKIPPED + 1))
   printf 'SKIP: %s\n  reason: %s\n' "$1" "$2"
 }
 
-if ! python3 -c '' >/dev/null 2>&1; then
-  echo "SKIP: python3 not installed" >&2
-  exit 0
-fi
+require_python3
 
 vs() { MSYS_NO_PATHCONV=1 python3 "$SCRIPT" "$@"; }
+
+apply() {
+  local old="$1" new="$2"
+  shift 2
+  vs apply --old "$old" --new "$new" --root "$ROOT" "$@"
+}
 
 new_fixture() {
   local fx="$TEST_TMPDIR/$1"
@@ -36,17 +38,15 @@ new_fixture() {
   git -C "$fx" config core.autocrlf false
   printf '%s' "$fx"
 }
-put() {
-  local fx="$1" rel="$2"
-  shift 2
-  mkdir -p "$(dirname "$fx/$rel")"
-  printf '%s\n' "$@" >"$fx/$rel"
-}
 stage() { git -C "$1" add -A; }
-row_count() { if [[ -z "$1" ]]; then echo 0; else printf '%s\n' "$1" | wc -l | tr -d ' '; fi; }
+seal() {
+  stage "$1"
+  ROOT=$(host_path "$1")
+}
 site_rows() { printf '%s\n' "$1" | grep -v $'^skip\t' || true; }
 site_count() { row_count "$(site_rows "$1")"; }
 anchor() { printf '%s\n%s\n%s' "${2:-}" "$1" "${3:-}" | python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest()[:12])'; }
+VOL_ANCHOR=$(anchor 'v Q:\vol\one')
 sites() {
   local out="$1" pl
   shift
@@ -66,8 +66,7 @@ put "$FX" run.sh 'cd /d/data/cfg'
 put "$FX" wsl.sh 'cd /mnt/d/data/cfg'
 put "$FX" other.md 'Unrelated D:\data\cfgx and XD:\data\cfg stay out.'
 put "$FX" url.md 'See https://example.com/x/d/data/cfg and https://example.com/d/data/cfg'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 
 rc=0
 OUT=$(vs find --old 'D:\data\cfg' --root "$ROOT") || rc=$?
@@ -98,8 +97,7 @@ FX=$(new_fixture bare)
 put "$FX" notes.md 'Drive D: holds the data.' 'ID: 42' 'See https://example.com/d/page'
 put "$FX" conf.yaml 'd: true'
 put "$FX" run.sh 'cd /d/'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:' --root "$ROOT")
 assert_contains "bare D: found as a word" "$OUT" $'setup\tnotes.md\t1\t7\texact'
 assert_not_contains "bare D: not inside ID:" "$OUT" $'notes.md\t2'
@@ -119,8 +117,7 @@ put "$FX" gen/out.txt '# DO NOT EDIT: built by a tool' 'v Q:\vol\one'
 put "$FX" latest/notes.md 'v Q:\vol\one'
 put "$FX" docs/changelog.md 'v Q:\vol\one'
 printf 'v Q:\\vol\\one\000\001binary\n' >"$FX/blob.bin"
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(slashes "$(vs find --old 'Q:\vol\one' --root "$ROOT")")
 assert_contains "README is setup by default" "$OUT" $'setup\tREADME.md\t1\t3\texact\tdefault'
 assert_contains "CHANGELOG is a record" "$OUT" $'record\tCHANGELOG.md\t1\t3\texact\tname:CHANGELOG*'
@@ -147,8 +144,7 @@ assert_contains "summary total" "$SUM" "sites: 9"
 FX=$(new_fixture casenames)
 put "$FX" plan.md 'v Q:\vol\one'
 put "$FX" Tests/x.sh 'v Q:\vol\one'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(slashes "$(vs find --old 'Q:\vol\one' --root "$ROOT")")
 assert_contains "plan.md is a contract" "$OUT" $'contract\tplan.md\t1\t3\texact\tname:PLAN.md'
 assert_contains "Tests/ is a fixture" "$OUT" $'fixture\tTests/x.sh\t1\t3\texact\tsegment:tests'
@@ -156,8 +152,7 @@ assert_contains "Tests/ is a fixture" "$OUT" $'fixture\tTests/x.sh\t1\t3\texact\
 FX=$(new_fixture overlap)
 put "$FX" app.json '{"dir": "D:\\data"}'
 put "$FX" cfg.json '{"dir": "cfg\\"}'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:\data' --root "$ROOT")
 assert_eq "doubled spelling yields one row" \
   $'setup\tapp.json\t1\t10\tdoubled\tdefault\t'"$(anchor '{"dir": "D:\\data"}')"$'\t{"dir": "D:\\\\data"}' "$OUT"
@@ -185,13 +180,11 @@ FX=$(new_fixture apply)
 put "$FX" README.md 'Data lives in D:\data\cfg for now.' 'Second copy D:\data\cfg stays.'
 put "$FX" app.json '{"dir": "D:\\data\\cfg"}'
 put "$FX" setup.sh 'DATA=D:/data/cfg'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:\data\cfg' --root "$ROOT")
 mapfile -t S < <(sites "$OUT" README.md:1 app.json:1 setup.sh:1)
-rc=0
-OUT=$(vs apply --old 'D:\data\cfg' --new 'E:\data\cfg\current' --root "$ROOT" "${S[@]}") || rc=$?
-assert_exit "apply exits 0" 0 "$rc"
+OUT=$(apply 'D:\data\cfg' 'E:\data\cfg\current' "${S[@]}")
+assert_exit "apply exits 0" 0 $?
 assert_eq "one printed row per site" "3" "$(row_count "$OUT")"
 assert_eq "backslash value written literally" 'Data lives in E:\data\cfg\current for now.' "$(sed -n 1p "$FX/README.md")"
 assert_eq "apply writes no control bytes" "0" "$(control_bytes "$FX/README.md")"
@@ -209,16 +202,14 @@ FX=$(new_fixture crlf)
   printf '\xef\xbb\xbf'
   printf '%s\r\n' 'root E:\data\cfg\current' 'plain line'
 } >"$TEST_TMPDIR/win.expected"
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:\data\cfg' --root "$ROOT")
 assert_contains "BOM does not shift the column" "$OUT" $'win.txt\t1\t6\texact'
 assert_not_contains "row text carries no CR" "$OUT" $'\r'
 assert_contains "F1: the anchor hashes the line without BOM or CR" "$OUT" $'\t'"$(anchor 'root D:\data\cfg' '' 'plain line')"$'\t'
 mapfile -t S < <(sites "$OUT" win.txt:1)
-rc=0
-vs apply --old 'D:\data\cfg' --new 'E:\data\cfg\current' --root "$ROOT" "${S[@]}" >/dev/null || rc=$?
-assert_exit "apply on CRLF+BOM exits 0" 0 "$rc"
+apply 'D:\data\cfg' 'E:\data\cfg\current' "${S[@]}" >/dev/null
+assert_exit "apply on CRLF+BOM exits 0" 0 $?
 if cmp -s "$FX/win.txt" "$TEST_TMPDIR/win.expected"; then
   pass "apply keeps CRLF and the UTF-8 BOM"
 else
@@ -231,52 +222,39 @@ put "$FX" CHANGELOG.md 'v Q:\vol\one'
 put "$FX" PLAN.md 'v Q:\vol\one'
 put "$FX" gen/out.txt '// @generated' 'v Q:\vol\one'
 put "$FX" tests/x.sh 'v Q:\vol\one'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 BEFORE=$(git -C "$FX" diff --no-ext-diff)
 OUT=$(vs find --old 'Q:\vol\one' --root "$ROOT")
-A1=$(anchor 'v Q:\vol\one')
 
-rc=0
-ERR=$(vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "README.md:2:3:$A1" 2>&1 >/dev/null) || rc=$?
-assert_exit "stale line anchor exits 3" 3 "$rc"
+ERR=$(apply 'Q:\vol\one' 'Q:\vol\two' "README.md:2:3:$VOL_ANCHOR" 2>&1 >/dev/null)
+assert_exit "stale line anchor exits 3" 3 $?
 assert_contains "stale anchor names the site" "$ERR" "README.md:2"
-rc=0
-ERR=$(vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "$(sites "$OUT" CHANGELOG.md:1)" 2>&1 >/dev/null) || rc=$?
-assert_exit "record site refused" 3 "$rc"
+ERR=$(apply 'Q:\vol\one' 'Q:\vol\two' "$(sites "$OUT" CHANGELOG.md:1)" 2>&1 >/dev/null)
+assert_exit "record site refused" 3 $?
 assert_contains "record refusal names the site" "$ERR" "CHANGELOG.md:1"
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "$(sites "$OUT" PLAN.md:1)" >/dev/null 2>&1 || rc=$?
-assert_exit "contract site refused" 3 "$rc"
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "$(sites "$OUT" gen/out.txt:2)" >/dev/null 2>&1 || rc=$?
-assert_exit "generated site refused" 3 "$rc"
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "$(sites "$OUT" tests/x.sh:1)" >/dev/null 2>&1 || rc=$?
-assert_exit "fixture site refused without --allow-fixture" 3 "$rc"
+apply 'Q:\vol\one' 'Q:\vol\two' "$(sites "$OUT" PLAN.md:1)" >/dev/null 2>&1
+assert_exit "contract site refused" 3 $?
+apply 'Q:\vol\one' 'Q:\vol\two' "$(sites "$OUT" gen/out.txt:2)" >/dev/null 2>&1
+assert_exit "generated site refused" 3 $?
+apply 'Q:\vol\one' 'Q:\vol\two' "$(sites "$OUT" tests/x.sh:1)" >/dev/null 2>&1
+assert_exit "fixture site refused without --allow-fixture" 3 $?
 mapfile -t S < <(sites "$OUT" README.md:1 PLAN.md:1)
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "${S[@]}" >/dev/null 2>&1 || rc=$?
-assert_exit "one refused site refuses the whole run" 3 "$rc"
+apply 'Q:\vol\one' 'Q:\vol\two' "${S[@]}" >/dev/null 2>&1
+assert_exit "one refused site refuses the whole run" 3 $?
 assert_eq "refusals write nothing" "$BEFORE" "$(git -C "$FX" diff --no-ext-diff)"
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" README.md >/dev/null 2>&1 || rc=$?
-assert_exit "a site without :line exits 2" 2 "$rc"
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" README.md:1 >/dev/null 2>&1 || rc=$?
-assert_exit "F1: a bare path:line site exits 2" 2 "$rc"
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" README.md:1:3:xyz >/dev/null 2>&1 || rc=$?
-assert_exit "F1: a malformed anchor exits 2" 2 "$rc"
+apply 'Q:\vol\one' 'Q:\vol\two' README.md >/dev/null 2>&1
+assert_exit "a site without :line exits 2" 2 $?
+apply 'Q:\vol\one' 'Q:\vol\two' README.md:1 >/dev/null 2>&1
+assert_exit "F1: a bare path:line site exits 2" 2 $?
+apply 'Q:\vol\one' 'Q:\vol\two' README.md:1:3:xyz >/dev/null 2>&1
+assert_exit "F1: a malformed anchor exits 2" 2 $?
 assert_eq "F1: usage errors write nothing" "$BEFORE" "$(git -C "$FX" diff --no-ext-diff)"
-rc=0
-vs apply --old 'Q:\vol\one' --new $'Q:\\vol\x01' --root "$ROOT" "$(sites "$OUT" README.md:1)" >/dev/null 2>&1 || rc=$?
-assert_exit "a write that changes the control-byte count is refused" 3 "$rc"
+apply 'Q:\vol\one' $'Q:\\vol\x01' "$(sites "$OUT" README.md:1)" >/dev/null 2>&1
+assert_exit "a write that changes the control-byte count is refused" 3 $?
 assert_eq "control-byte refusal writes nothing" "$BEFORE" "$(git -C "$FX" diff --no-ext-diff)"
 
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" --allow-fixture "$(sites "$OUT" tests/x.sh:1)" >/dev/null || rc=$?
-assert_exit "fixture site applied with --allow-fixture" 0 "$rc"
+apply 'Q:\vol\one' 'Q:\vol\two' --allow-fixture "$(sites "$OUT" tests/x.sh:1)" >/dev/null
+assert_exit "fixture site applied with --allow-fixture" 0 $?
 assert_eq "fixture file changed" 'v Q:\vol\two' "$(cat "$FX/tests/x.sh")"
 
 FX=$(new_fixture forms-apply)
@@ -285,19 +263,16 @@ put "$FX" run.sh 'cd /d/data/cfg'
 put "$FX" wsl.sh 'cd /mnt/d/data/cfg'
 put "$FX" case.json '{"dir": "d:\\data\\cfg"}'
 put "$FX" case.sh 'cd /D/data/cfg'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:\data\cfg' --root "$ROOT")
 assert_contains "case-folded doubled match is tagged case:doubled" "$OUT" $'case.json\t1\t10\tcase:doubled'
 assert_contains "case-folded MSYS match is tagged case:msys" "$OUT" $'case.sh\t1\t4\tcase:msys'
-rc=0
-ERR=$(vs apply --old 'D:\data\cfg' --new 'E:\data\new' --root "$ROOT" "README.md:99:15:$(anchor 'Data lives in D:\data\cfg for now.')" 2>&1 >/dev/null) || rc=$?
-assert_exit "a line past the end of the file is refused" 3 "$rc"
+ERR=$(apply 'D:\data\cfg' 'E:\data\new' "README.md:99:15:$(anchor 'Data lives in D:\data\cfg for now.')" 2>&1 >/dev/null)
+assert_exit "a line past the end of the file is refused" 3 $?
 assert_contains "past-EOF refusal names the site" "$ERR" "README.md:99"
 mapfile -t S < <(sites "$OUT" run.sh:1 wsl.sh:1 case.json:1 case.sh:1)
-rc=0
-vs apply --old 'D:\data\cfg' --new 'E:\data\new' --root "$ROOT" "${S[@]}" >/dev/null || rc=$?
-assert_exit "apply on msys, wsl and case sites exits 0" 0 "$rc"
+apply 'D:\data\cfg' 'E:\data\new' "${S[@]}" >/dev/null
+assert_exit "apply on msys, wsl and case sites exits 0" 0 $?
 assert_eq "MSYS site gets the MSYS spelling" 'cd /e/data/new' "$(cat "$FX/run.sh")"
 assert_eq "WSL site gets the WSL spelling" 'cd /mnt/e/data/new' "$(cat "$FX/wsl.sh")"
 assert_eq "case:doubled site gets doubled backslashes" '{"dir": "E:\\data\\new"}' "$(cat "$FX/case.json")"
@@ -309,16 +284,13 @@ stage "$FX"
 put "$FX" notes.md 'v Q:\vol\one'
 printf '%s\n' 'v Q:\vol\one' >"$TEST_TMPDIR/outside.txt"
 ROOT=$(host_path "$FX")
-A1=$(anchor 'v Q:\vol\one')
-rc=0
-ERR=$(vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "README.md:1:3:$A1" "../outside.txt:1:3:$A1" 2>&1 >/dev/null) || rc=$?
-assert_exit "a site outside the root is refused" 3 "$rc"
+ERR=$(apply 'Q:\vol\one' 'Q:\vol\two' "README.md:1:3:$VOL_ANCHOR" "../outside.txt:1:3:$VOL_ANCHOR" 2>&1 >/dev/null)
+assert_exit "a site outside the root is refused" 3 $?
 assert_contains "outside refusal names the site" "$ERR" "outside.txt"
 assert_eq "the outside file is unchanged" 'v Q:\vol\one' "$(cat "$TEST_TMPDIR/outside.txt")"
 assert_eq "confinement refusal writes nothing in the root" 'v Q:\vol\one' "$(cat "$FX/README.md")"
-rc=0
-ERR=$(vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "README.md:1:3:$A1" "notes.md:1:3:$A1" 2>&1 >/dev/null) || rc=$?
-assert_exit "an untracked file inside the root is refused" 3 "$rc"
+ERR=$(apply 'Q:\vol\one' 'Q:\vol\two' "README.md:1:3:$VOL_ANCHOR" "notes.md:1:3:$VOL_ANCHOR" 2>&1 >/dev/null)
+assert_exit "an untracked file inside the root is refused" 3 $?
 assert_contains "untracked refusal names the site" "$ERR" "notes.md:1"
 assert_eq "the untracked file is unchanged" 'v Q:\vol\one' "$(cat "$FX/notes.md")"
 assert_eq "untracked refusal writes nothing else" 'v Q:\vol\one' "$(cat "$FX/README.md")"
@@ -327,18 +299,15 @@ FX=$(new_fixture dedup)
 put "$FX" dup.md 'one Q:\vol\one' 'two Q:\vol\one'
 put "$FX" docs/keep.md 'kept'
 put "$FX" A.md 'one Q:\vol\one' 'two Q:\vol\one'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 L1="1:5:$(anchor 'one Q:\vol\one' '' 'two Q:\vol\one')"
 L2="2:5:$(anchor 'two Q:\vol\one' 'one Q:\vol\one')"
-rc=0
-OUT=$(vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "dup.md:$L1" "docs/../dup.md:$L2") || rc=$?
-assert_exit "apply with two spellings of one file exits 0" 0 "$rc"
+OUT=$(apply 'Q:\vol\one' 'Q:\vol\two' "dup.md:$L1" "docs/../dup.md:$L2")
+assert_exit "apply with two spellings of one file exits 0" 0 $?
 assert_eq "both edits land in one write" $'one Q:\\vol\\two\ntwo Q:\\vol\\two' "$(cat "$FX/dup.md")"
 if [[ -e "$FX/a.md" ]]; then
-  rc=0
-  vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "A.md:$L1" "a.md:$L2" >/dev/null || rc=$?
-  assert_exit "apply with two casings of one file exits 0" 0 "$rc"
+  apply 'Q:\vol\one' 'Q:\vol\two' "A.md:$L1" "a.md:$L2" >/dev/null
+  assert_exit "apply with two casings of one file exits 0" 0 $?
   assert_eq "both casings' edits land in one write" $'one Q:\\vol\\two\ntwo Q:\\vol\\two' "$(cat "$FX/A.md")"
 else
   skip "apply with two casings of one file" "case-sensitive filesystem"
@@ -347,8 +316,7 @@ fi
 FX=$(new_fixture dotscope)
 put "$FX" README.md 'v Q:\vol\one'
 put "$FX" docs/guide.md 'v Q:\vol\one'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 assert_eq "scope . finds every site" "2" "$(site_count "$(vs find --old 'Q:\vol\one' --root "$ROOT" .)")"
 assert_eq "scope ./ finds every site" "2" "$(site_count "$(vs find --old 'Q:\vol\one' --root "$ROOT" ./)")"
 
@@ -365,8 +333,7 @@ put "$FX" ruff.toml 'v = "Q:\vol\one"'
 put "$FX" .pre-commit-config.yaml 'v: Q:\vol\one'
 put "$FX" db/migrations/001.sql '-- Q:\vol\one'
 put "$FX" README.md 'v Q:\vol\one'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'Q:\vol\one' --root "$ROOT")
 assert_contains "workflow is protected" "$OUT" $'protected\t.github/workflows/ci.yml\t1\t6\texact\tsegment:.github'
 assert_contains "agent settings are protected" "$OUT" $'protected\t.claude/settings.json'
@@ -382,9 +349,8 @@ assert_contains "migration is protected" "$OUT" $'protected\tdb/migrations/001.s
 assert_contains "README stays setup" "$OUT" $'setup\tREADME.md'
 assert_contains "summary counts protected" "$(vs find --old 'Q:\vol\one' --root "$ROOT" --format summary)" $'class\tprotected\t10'
 mapfile -t S < <(sites "$OUT" README.md:1 .github/workflows/ci.yml:1)
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "${S[@]}" >/dev/null 2>&1 || rc=$?
-assert_exit "apply refuses a protected site" 3 "$rc"
+apply 'Q:\vol\one' 'Q:\vol\two' "${S[@]}" >/dev/null 2>&1
+assert_exit "apply refuses a protected site" 3 $?
 assert_eq "protected refusal writes nothing" 'v Q:\vol\one' "$(cat "$FX/README.md")"
 
 if [[ "$(id -u 2>/dev/null)" != "0" ]]; then
@@ -394,9 +360,8 @@ if [[ "$(id -u 2>/dev/null)" != "0" ]]; then
   stage "$FX"
   chmod a-w "$FX/b.md"
   ROOT=$(host_path "$FX")
-  A1=$(anchor 'v Q:\vol\one')
-  rc=0
-  vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "a.md:1:3:$A1" "b.md:1:3:$A1" >/dev/null 2>&1 || rc=$?
+  apply 'Q:\vol\one' 'Q:\vol\two' "a.md:1:3:$VOL_ANCHOR" "b.md:1:3:$VOL_ANCHOR" >/dev/null 2>&1
+  rc=$?
   chmod u+w "$FX/b.md"
   assert_exit "an unwritable target is refused" 3 "$rc"
   assert_eq "no earlier target is written" 'v Q:\vol\one' "$(cat "$FX/a.md")"
@@ -407,38 +372,32 @@ fi
 FX=$(new_fixture swap)
 put "$FX" README.md 'Install to D:/data' 'We once used D:/data (keep)'
 put "$FX" same.md 'new: D:/data' 'old: D:/data (keep)'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:/data' --root "$ROOT")
 mapfile -t S < <(sites "$OUT" README.md:1)
 assert_eq "F1: line 1 carries one site" "1" "${#S[@]}"
 put "$FX" README.md 'We once used D:/data (keep)' 'Install to D:/data'
-rc=0
-ERR=$(vs apply --old 'D:/data' --new 'E:/work' --root "$ROOT" "${S[@]}" 2>&1 >/dev/null) || rc=$?
-assert_exit "F1: a confirmed site whose lines swapped is refused" 3 "$rc"
+apply 'D:/data' 'E:/work' "${S[@]}" >/dev/null 2>&1
+assert_exit "F1: a confirmed site whose lines swapped is refused" 3 $?
 assert_eq "F1: neither swapped line changes" $'We once used D:/data (keep)\nInstall to D:/data' "$(cat "$FX/README.md")"
 mapfile -t S < <(sites "$OUT" same.md:1)
 put "$FX" same.md 'old: D:/data (keep)' 'new: D:/data'
-rc=0
-ERR=$(vs apply --old 'D:/data' --new 'E:/work' --root "$ROOT" "${S[@]}" 2>&1 >/dev/null) || rc=$?
-assert_exit "F1: same column, different line text: the anchor refuses" 3 "$rc"
+ERR=$(apply 'D:/data' 'E:/work' "${S[@]}" 2>&1 >/dev/null)
+assert_exit "F1: same column, different line text: the anchor refuses" 3 $?
 assert_contains "F1: the refusal names the anchor" "$ERR" "anchor"
 assert_eq "F1: the same-column swap writes nothing" $'old: D:/data (keep)\nnew: D:/data' "$(cat "$FX/same.md")"
-rc=0
-ERR=$(vs apply --old 'D:/data' --new 'E:/work' --root "$ROOT" "same.md:2:3:$(anchor 'new: D:/data' 'old: D:/data (keep)')" 2>&1 >/dev/null) || rc=$?
-assert_exit "F1: the right anchor at a column with no match is refused" 3 "$rc"
+ERR=$(apply 'D:/data' 'E:/work' "same.md:2:3:$(anchor 'new: D:/data' 'old: D:/data (keep)')" 2>&1 >/dev/null)
+assert_exit "F1: the right anchor at a column with no match is refused" 3 $?
 assert_contains "F1: the column refusal names the column" "$ERR" "col 3"
 
 FX=$(new_fixture mixed)
 put "$FX" README.md 'D:/data to D:/data-archive and D:/data.old'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:/data' --root "$ROOT")
 mapfile -t S < <(sites "$OUT" README.md:1)
 assert_eq "F1: three matches on one line are three sites" "3" "${#S[@]}"
-rc=0
-OUT=$(vs apply --old 'D:/data' --new 'E:/work' --root "$ROOT" "${S[0]}") || rc=$?
-assert_exit "F1: applying the first column exits 0" 0 "$rc"
+OUT=$(apply 'D:/data' 'E:/work' "${S[0]}")
+assert_exit "F1: applying the first column exits 0" 0 $?
 assert_eq "F1: only the confirmed column changes" 'E:/work to D:/data-archive and D:/data.old' "$(cat "$FX/README.md")"
 assert_eq "F1: one applied row for one site" "1" "$(row_count "$OUT")"
 
@@ -452,8 +411,7 @@ for p in "${PROT[@]}"; do put "$FX" "$p" 'v Q:\vol\one'; done
 for p in CHANGES.md NEWS.md changelog.d/123.feature.md LICENSE notes.xyz tests/data.xyz Makefile Dockerfile .env docs/setup.md; do
   put "$FX" "$p" 'v Q:\vol\one'
 done
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(slashes "$(vs find --old 'Q:\vol\one' --root "$ROOT")")
 for p in "${PROT[@]}"; do
   assert_contains "F2: $p is protected" "$OUT" $'protected\t'"$p"$'\t'
@@ -475,54 +433,46 @@ assert_contains "F2: .env is setup" "$OUT" $'setup\t.env\t'
 assert_contains "F2: a markdown doc is setup" "$OUT" $'setup\tdocs/setup.md\t'
 assert_contains "F2: summary counts unknown" "$(vs find --old 'Q:\vol\one' --root "$ROOT" --format summary)" $'class\tunknown\t2'
 mapfile -t S < <(sites "$OUT" docs/setup.md:1 notes.xyz:1)
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "${S[@]}" >/dev/null 2>&1 || rc=$?
-assert_exit "F2: apply refuses an unknown-kind site" 3 "$rc"
+apply 'Q:\vol\one' 'Q:\vol\two' "${S[@]}" >/dev/null 2>&1
+assert_exit "F2: apply refuses an unknown-kind site" 3 $?
 assert_eq "F2: the unknown refusal writes nothing" 'v Q:\vol\one' "$(cat "$FX/docs/setup.md")"
 mapfile -t S < <(sites "$OUT" .gitlab/ci/build.yml:1 db/migrate/2020_create.rb:1 .prettierrc:1)
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "${S[@]}" >/dev/null 2>&1 || rc=$?
-assert_exit "F2: apply refuses the added protected kinds" 3 "$rc"
+apply 'Q:\vol\one' 'Q:\vol\two' "${S[@]}" >/dev/null 2>&1
+assert_exit "F2: apply refuses the added protected kinds" 3 $?
 
 FX=$(new_fixture unreadable)
 put "$FX" README.md 'v Q:\vol\one'
 printf '\xff\xfe%s\n' 'v Q:\vol\one' >"$FX/u16.md"
 printf '\xff\xfe\x00\x00%s\n' 'v Q:\vol\one' >"$FX/u32.md"
 printf 'v Q:\\vol\\one\n\000\001' >"$FX/blob.md"
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'Q:\vol\one' --root "$ROOT")
 assert_contains "F3: a UTF-16 BOM file is a skip row" "$OUT" $'skip\tu16.md\tutf-16'
 assert_contains "F3: a UTF-32 BOM file is a skip row" "$OUT" $'skip\tu32.md\tutf-32'
 assert_contains "F3: a NUL-bearing file is a binary skip row" "$OUT" $'skip\tblob.md\tbinary'
 assert_eq "F3: skip rows are not sites" "1" "$(site_count "$OUT")"
 assert_contains "F3: summary counts every skip" "$(vs find --old 'Q:\vol\one' --root "$ROOT" --format summary)" "skipped: 3"
-A1=$(anchor 'v Q:\vol\one')
 for f in u16.md blob.md; do
   BEFORE_BYTES=$(od -An -tx1 "$FX/$f")
-  rc=0
-  ERR=$(vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "$f:1:3:$A1" 2>&1 >/dev/null) || rc=$?
-  assert_exit "F3: apply refuses $f" 3 "$rc"
+  apply 'Q:\vol\one' 'Q:\vol\two' "$f:1:3:$VOL_ANCHOR" >/dev/null 2>&1
+  assert_exit "F3: apply refuses $f" 3 $?
   assert_eq "F3: $f is unchanged" "$BEFORE_BYTES" "$(od -An -tx1 "$FX/$f")"
 done
 
 FX=$(new_fixture tilde)
 put "$FX" README.md 'short D:/data~1 name' 'plain D:/data here'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:/data' --root "$ROOT")
 assert_not_contains "F4: D:/data~1 is a different directory" "$OUT" $'README.md\t1\t'
 assert_eq "F4: only the plain line is a site" "1" "$(site_count "$OUT")"
 
 FX=$(new_fixture hardlink)
 put "$FX" linked.md 'v Q:\vol\one'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 if ln "$FX/linked.md" "$TEST_TMPDIR/hardlink-outside.md" 2>/dev/null &&
   [[ "$(python3 -c 'import os, sys; print(os.stat(sys.argv[1]).st_nlink)' "$(host_path "$FX/linked.md")")" == "2" ]]; then
-  rc=0
-  ERR=$(vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "linked.md:1:3:$(anchor 'v Q:\vol\one')" 2>&1 >/dev/null) || rc=$?
-  assert_exit "F5: a hardlinked target is refused" 3 "$rc"
+  ERR=$(apply 'Q:\vol\one' 'Q:\vol\two' "linked.md:1:3:$VOL_ANCHOR" 2>&1 >/dev/null)
+  assert_exit "F5: a hardlinked target is refused" 3 $?
   assert_contains "F5: the refusal names the hardlink" "$ERR" "hardlink"
   assert_eq "F5: the linked file outside the root is unchanged" 'v Q:\vol\one' "$(cat "$TEST_TMPDIR/hardlink-outside.md")"
 else
@@ -548,8 +498,7 @@ fi
 FX=$(new_fixture atomic)
 put "$FX" a.md 'v Q:\vol\one'
 put "$FX" locked/b.md 'v Q:\vol\one'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'Q:\vol\one' --root "$ROOT")
 mapfile -t S < <(sites "$OUT" a.md:1 locked/b.md:1)
 chmod a-w "$FX/locked"
@@ -558,8 +507,8 @@ if touch "$FX/locked/probe" 2>/dev/null; then
   chmod u+w "$FX/locked"
   skip "F5: a write that fails midway restores every file" "a read-only directory still accepts new files here"
 else
-  rc=0
-  ERR=$(vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "${S[@]}" 2>&1 >/dev/null) || rc=$?
+  apply 'Q:\vol\one' 'Q:\vol\two' "${S[@]}" >/dev/null 2>&1
+  rc=$?
   chmod u+w "$FX/locked"
   assert_exit "F5: a write that fails midway exits 2" 2 "$rc"
   assert_eq "F5: the file written first is restored" 'v Q:\vol\one' "$(cat "$FX/a.md")"
@@ -570,12 +519,10 @@ fi
 FX=$(new_fixture mode)
 put "$FX" run.sh 'cd D:/data'
 chmod +x "$FX/run.sh"
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:/data' --root "$ROOT")
-rc=0
-vs apply --old 'D:/data' --new 'E:/work' --root "$ROOT" "$(sites "$OUT" run.sh:1)" >/dev/null || rc=$?
-assert_exit "F5: apply on an executable script exits 0" 0 "$rc"
+apply 'D:/data' 'E:/work' "$(sites "$OUT" run.sh:1)" >/dev/null
+assert_exit "F5: apply on an executable script exits 0" 0 $?
 assert_not_contains "F5: the atomic write keeps the file mode" "$(git -C "$FX" diff --summary)" "mode change"
 
 FX=$(new_fixture classes3)
@@ -596,8 +543,7 @@ REC3=(.changeset/brave-cats.md docs/adrs/0001-x.md ADR-0002-y.md release-notes/v
   RELEASE_NOTES.md)
 SETUP3=(sub/action.yml changelog/notes.md db/notes.md)
 for p in "${PROT3[@]}" "${REC3[@]}" "${SETUP3[@]}"; do put "$FX" "$p" 'v Q:\vol\one'; done
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(slashes "$(vs find --old 'Q:\vol\one' --root "$ROOT")")
 for p in "${PROT3[@]}"; do
   assert_contains "G1: $p is protected" "$OUT" $'protected\t'"$p"$'\t'
@@ -613,9 +559,8 @@ assert_contains "G1: a root action is a root-name rule" "$OUT" $'\taction.yml\t1
 assert_contains "G1: Liquibase changelog is a two-segment rule" "$OUT" $'\tsegments:db/changelog\t'
 assert_contains "G1: a lock file reason names its pattern" "$OUT" $'\tyarn.lock\t1\t3\texact\tname:*.lock\t'
 mapfile -t S < <(sites "$OUT" .appveyor.yml:1 package-lock.json:1 docs/adrs/0001-x.md:1 db/notes.md:1)
-rc=0
-vs apply --old 'Q:\vol\one' --new 'Q:\vol\two' --root "$ROOT" "${S[@]}" >/dev/null 2>&1 || rc=$?
-assert_exit "G1: apply refuses the added protected and record kinds" 3 "$rc"
+apply 'Q:\vol\one' 'Q:\vol\two' "${S[@]}" >/dev/null 2>&1
+assert_exit "G1: apply refuses the added protected and record kinds" 3 $?
 assert_eq "G1: that refusal writes nothing" 'v Q:\vol\one' "$(cat "$FX/db/notes.md")"
 
 rc=0
@@ -632,36 +577,31 @@ fi
 FX=$(new_fixture moved)
 put "$FX" README.md 'p D:/data' '> historical, keep:' 'p D:/data'
 put "$FX" other.md 'o D:/data'
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:/data' --root "$ROOT")
 mapfile -t S < <(sites "$OUT" README.md:1 other.md:1)
 put "$FX" README.md 'p D:/data'
-rc=0
-ERR=$(vs apply --old 'D:/data' --new 'E:/work' --root "$ROOT" "${S[@]}" 2>&1 >/dev/null) || rc=$?
-assert_exit "G2: an identical line moved into the confirmed number refuses the run" 3 "$rc"
+ERR=$(apply 'D:/data' 'E:/work' "${S[@]}" 2>&1 >/dev/null)
+assert_exit "G2: an identical line moved into the confirmed number refuses the run" 3 $?
 assert_contains "G2: the refusal names the anchor" "$ERR" "anchor"
 assert_eq "G2: the moved line is unchanged" 'p D:/data' "$(cat "$FX/README.md")"
 assert_eq "G2: the other file in the run is unchanged" 'o D:/data' "$(cat "$FX/other.md")"
 
 FX=$(new_fixture eol)
 printf '%s\r\n' 'first' 'v D:/data' 'last' >"$FX/eol.md"
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:/data' --root "$ROOT")
 assert_contains "G2: the row anchor hashes prev, line, next without CR" "$OUT" \
   $'\teol.md\t2\t3\texact\tdefault\t'"$(anchor 'v D:/data' 'first' 'last')"$'\t'
 mapfile -t S < <(sites "$OUT" eol.md:2)
 printf '%s\n' 'first' 'v D:/data' 'last' >"$FX/eol.md"
-rc=0
-vs apply --old 'D:/data' --new 'E:/work' --root "$ROOT" "${S[@]}" >/dev/null || rc=$?
-assert_exit "G2: a CRLF-to-LF conversion after find still applies" 0 "$rc"
+apply 'D:/data' 'E:/work' "${S[@]}" >/dev/null
+assert_exit "G2: a CRLF-to-LF conversion after find still applies" 0 $?
 assert_eq "G2: the converted file gets the edit" $'first\nv E:/work\nlast' "$(cat "$FX/eol.md")"
 
 FX=$(new_fixture shown)
 printf 'a\rv D:/data \x1b[0m\x7f end\\x\tt\r\n' >"$FX/ctl.md"
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:/data' --root "$ROOT")
 assert_eq "G3: CR, ESC and DEL show as \\xNN, tab as \\t, a backslash as is" \
   'a\x0dv D:/data \x1b[0m\x7f end\x\tt' "$(printf '%s\n' "$OUT" | awk -F'\t' '$2 == "ctl.md" { print $8 }')"
@@ -670,8 +610,7 @@ assert_not_contains "G3: no raw ESC in find output" "$OUT" $'\x1b'
 
 FX=$(new_fixture shownu)
 printf 'a\xc2\x85b\xe2\x80\xa8c\xe2\x80\xa9d\xe2\x80\xaee\xe2\x81\xa6f v D:/data\n' >"$FX/u.md"
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 OUT=$(vs find --old 'D:/data' --root "$ROOT")
 assert_eq "G4: NEL, LS, PS and bidi controls show as \\uXXXX" \
   'a\u0085b\u2028c\u2029d\u202ee\u2066f v D:/data' "$(printf '%s\n' "$OUT" | awk -F'\t' '$2 == "u.md" { print $8 }')"
@@ -692,8 +631,7 @@ if MSYS=winsymlinks:nativestrict ln -s target.md "$FX/inside-link.md" 2>/dev/nul
 else
   HAS_INLINK=0
 fi
-stage "$FX"
-ROOT=$(host_path "$FX")
+seal "$FX"
 PRE_OUT=$(vs find --old 'D:\data\cfg' --root "$ROOT")
 FULL_OUT=$(vs find --no-prefilter --old 'D:\data\cfg' --root "$ROOT")
 assert_eq "P1: pre-filtered find matches unprefiltered scan identically" "$FULL_OUT" "$PRE_OUT"
@@ -798,10 +736,4 @@ JEMPTY=$(vs find --old 'Z:\absent\value' --root "$ROOT" --format json README.md)
 assert_exit "J3: --format json exits 1 when no sites found" 1 "$rc"
 assert_eq "J4: --format json emits valid empty JSON array on no matches" "[]" "$(python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)))' <<<"$JEMPTY")"
 
-echo
-echo "value-sites.test.sh: $((CASE_NUM - FAILED)) passed, $FAILED failed, $SKIPPED skipped"
-if [[ "$FAILED" -gt 0 ]]; then
-  echo "value-sites.test.sh: $FAILED of $CASE_NUM FAILED" >&2
-  exit 1
-fi
-echo "value-sites.test.sh: all $CASE_NUM passed"
+finish_suite value-sites.test.sh

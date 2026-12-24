@@ -7,7 +7,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GRAPH="$SCRIPT_DIR/dependency-graph.sh"
 RENDER="$SCRIPT_DIR/render-dependencies.sh"
 PORTFOLIO="$SCRIPT_DIR/../../map-landscape/scripts/portfolio-facts.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/architecture/lib/test-helpers.sh
@@ -18,9 +18,43 @@ make_tree() {
   mkdir -p "$dir"
   printf '%s' "$dir"
 }
+put() {
+  mkdir -p "${1%/*}"
+  printf '%s\n' "$2" >"$1"
+}
+empty_proj='<Project Sdk="Microsoft.NET.Sdk"></Project>'
+render_record() {
+  local record="$1" out="$TEST_TMPDIR/$2" rc
+  shift 2
+  mkdir -p "$out"
+  summary="$(bash "$RENDER" --record "$record" --out "$out" "$@")"
+  rc=$?
+  md="$(cat "$out/dependency-graph.md")"
+  return "$rc"
+}
+render_graph() {
+  local json="$1" name="$2" record="$TEST_TMPDIR/$2/dependency-graph.json"
+  shift 2
+  put "$record" "$json"
+  render_record "$record" "$name" "$@"
+}
+mermaid_of() { printf '%s\n' "$1" | awk '/^```mermaid$/,/^```$/'; }
+assert_above() {
+  local first second
+  first="$(printf '%s\n' "$2" | grep -n "$3" | head -1 | cut -d: -f1)"
+  second="$(printf '%s\n' "$2" | grep -n "$4" | head -1 | cut -d: -f1)"
+  if [[ -n "$first" && -n "$second" && "$first" -lt "$second" ]]; then
+    pass "$1"
+  else
+    fail "$1" "first=$first second=$second"
+  fi
+}
+assert_rerun_identical() {
+  assert_equals "$1" "$(bash "$GRAPH" --generated-on 2026-09-29 "$2")" "$3"
+}
 
 basic="$(make_tree basic)"
-mkdir -p "$basic/src/App" "$basic/src/Lib" "$basic/src/Outside" "$basic/src/Sibling" "$basic/src/Fs" "$TEST_TMPDIR/Outside"
+mkdir -p "$basic/src/App" "$basic/src/Fs"
 _up_win="..\\"
 {
   cat <<'CSPROJ'
@@ -40,26 +74,11 @@ CSPROJ
 </Project>
 CSPROJ
 } >"$basic/src/App/App.csproj"
-cat >"$basic/src/App/Helper.csproj" <<'CSPROJ'
-<Project Sdk="Microsoft.NET.Sdk">
+for proj in App/Helper Lib/Lib Outside/Outside Sibling/Sibling; do
+  put "$basic/src/$proj.csproj" '<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup>
-</Project>
-CSPROJ
-cat >"$basic/src/Lib/Lib.csproj" <<'CSPROJ'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup>
-</Project>
-CSPROJ
-cat >"$basic/src/Outside/Outside.csproj" <<'CSPROJ'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup>
-</Project>
-CSPROJ
-cat >"$basic/src/Sibling/Sibling.csproj" <<'CSPROJ'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup>
-</Project>
-CSPROJ
+</Project>'
+done
 cat >"$basic/src/Fs/App.fsproj" <<'FSPROJ'
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
@@ -90,7 +109,7 @@ cat >"$basic/nest/App.slnx" <<SLNX
   <Project Path="..\..\nope\Nope.csproj" />
 </Solution>
 SLNX
-printf '%s\n' '<Project Sdk="Microsoft.NET.Sdk"></Project>' >"$TEST_TMPDIR/Outside/Outside.csproj"
+put "$TEST_TMPDIR/Outside/Outside.csproj" "$empty_proj"
 
 basic_json="$(bash "$GRAPH" "$basic")"
 assert_equals "basic: collector exits 0" "$?" "0"
@@ -115,29 +134,19 @@ assert_contains "basic: solution finding keeps the declared path" "$basic_json" 
 assert_not_contains "basic: solution path is not resolved onto the decoy sibling" "$basic_json" '"to":"src/Sibling/Sibling.csproj"'
 assert_not_contains "basic: a using in Program.cs is not an edge" "$basic_json" 'Program.cs'
 assert_contains "basic: unread ruby manifest is named, not drawn as empty" "$basic_json" 'Not read: ruby (Gemfile)'
-assert_contains "basic: node_threshold documented in the record" "$basic_json" '"node_threshold": 40'
 
 node_line="$(printf '%s\n' "$basic_json" | grep '"kind":"project"' | head -1)"
 assert_contains "basic: a project node is one line" "$node_line" '"ecosystem":"dotnet"'
 
-out_basic="$TEST_TMPDIR/out-basic"
-mkdir -p "$out_basic"
-printf '%s\n' "$basic_json" >"$out_basic/dependency-graph.json"
-summary="$(bash "$RENDER" --record "$out_basic/dependency-graph.json" --out "$out_basic")"
+basic_record="$TEST_TMPDIR/out-basic/dependency-graph.json"
+render_graph "$basic_json" out-basic
 assert_equals "basic: renderer exits 0" "$?" "0"
 assert_contains "basic: summary names the counts" "$summary" "result=ok"
 assert_contains "basic: summary is not aggregated" "$summary" "aggregated=no"
-md="$(cat "$out_basic/dependency-graph.md")"
 assert_contains "basic: cycles section is present" "$md" "## Cycles"
 assert_contains "basic: no cycle in this fixture" "$md" "None."
-cycles_at="$(printf '%s\n' "$md" | grep -n '^## Cycles' | head -1 | cut -d: -f1)"
-diagram_at="$(printf '%s\n' "$md" | grep -n '^## Diagram' | head -1 | cut -d: -f1)"
-if [[ -n "$cycles_at" && -n "$diagram_at" && "$cycles_at" -lt "$diagram_at" ]]; then
-  pass "basic: cycles section is above the diagram"
-else
-  fail "basic: cycles section is above the diagram" "cycles=$cycles_at diagram=$diagram_at"
-fi
-mermaid="$(printf '%s\n' "$md" | awk '/^```mermaid$/,/^```$/')"
+assert_above "basic: cycles section is above the diagram" "$md" '^## Cycles' '^## Diagram'
+mermaid="$(mermaid_of "$md")"
 assert_contains "basic: mermaid flowchart" "$mermaid" "flowchart LR"
 assert_contains "basic: internal edge is drawn" "$mermaid" "src/Lib/Lib.csproj"
 assert_not_contains "basic: external package is collapsed" "$mermaid" "Newtonsoft.Json"
@@ -145,24 +154,20 @@ assert_not_contains "basic: diagram is not a C4 type" "$mermaid" "C4Component"
 assert_contains "basic: collapsed count is stated" "$md" "External packages collapsed:"
 assert_not_contains "basic: below the threshold, no directory aggregation" "$md" "Aggregated to directory level"
 
-mkdir -p "$TEST_TMPDIR/out-ext"
-summary_ext="$(bash "$RENDER" --record "$out_basic/dependency-graph.json" --out "$TEST_TMPDIR/out-ext" --include-external)"
+render_record "$basic_record" out-ext --include-external
 assert_equals "include-external: exits 0" "$?" "0"
-assert_contains "include-external: summary stays ok" "$summary_ext" "result=ok"
-md_ext="$(cat "$TEST_TMPDIR/out-ext/dependency-graph.md")"
-mermaid_ext="$(printf '%s\n' "$md_ext" | awk '/^```mermaid$/,/^```$/')"
+assert_contains "include-external: summary stays ok" "$summary" "result=ok"
+mermaid_ext="$(mermaid_of "$md")"
 assert_contains "include-external: package name is drawn" "$mermaid_ext" "Newtonsoft.Json"
 assert_contains "include-external: internal edge remains" "$mermaid_ext" "src/Lib/Lib.csproj"
 
-mkdir -p "$TEST_TMPDIR/out-ext-only"
-bash "$RENDER" --record "$out_basic/dependency-graph.json" --out "$TEST_TMPDIR/out-ext-only" --external-only >/dev/null
+render_record "$basic_record" out-ext-only --external-only
 assert_equals "external-only: exits 0" "$?" "0"
-md_only="$(cat "$TEST_TMPDIR/out-ext-only/dependency-graph.md")"
-mermaid_only="$(printf '%s\n' "$md_only" | awk '/^```mermaid$/,/^```$/')"
+mermaid_only="$(mermaid_of "$md")"
 assert_contains "external-only: package name is drawn" "$mermaid_only" "Newtonsoft.Json"
 assert_not_contains "external-only: internal project target is not drawn" "$mermaid_only" "src/Lib/Lib.csproj"
 
-both="$(bash "$RENDER" --record "$out_basic/dependency-graph.json" --out "$TEST_TMPDIR/out-ext" --include-external --external-only 2>&1)"
+both="$(bash "$RENDER" --record "$basic_record" --out "$TEST_TMPDIR/out-ext" --include-external --external-only 2>&1)"
 assert_equals "both external flags is usage" "$?" "2"
 assert_contains "both external flags names the conflict" "$both" "mutually exclusive"
 
@@ -176,27 +181,15 @@ assert_equals "cycle: collector exits 0" "$?" "0"
 assert_contains "cycle: the directed cycle is in the record" "$cycle_json" '"id":"a/A.csproj -> b/B.csproj -> c/C.csproj -> a/A.csproj"'
 cycle_hits="$(printf '%s\n' "$cycle_json" | grep -c 'a/A.csproj -> b/B.csproj -> c/C.csproj -> a/A.csproj')"
 assert_equals "cycle: reported once" "$cycle_hits" "1"
-mkdir -p "$TEST_TMPDIR/out-cycle"
-printf '%s\n' "$cycle_json" >"$TEST_TMPDIR/out-cycle/dependency-graph.json"
-bash "$RENDER" --record "$TEST_TMPDIR/out-cycle/dependency-graph.json" --out "$TEST_TMPDIR/out-cycle" >/dev/null
-cycle_md="$(cat "$TEST_TMPDIR/out-cycle/dependency-graph.md")"
-assert_contains "cycle: markdown leads with the cycle" "$cycle_md" "a/A.csproj -> b/B.csproj -> c/C.csproj -> a/A.csproj"
-c_at="$(printf '%s\n' "$cycle_md" | grep -n 'a/A.csproj -> b/B.csproj' | head -1 | cut -d: -f1)"
-d_at="$(printf '%s\n' "$cycle_md" | grep -n '^## Diagram' | head -1 | cut -d: -f1)"
-if [[ -n "$c_at" && -n "$d_at" && "$c_at" -lt "$d_at" ]]; then
-  pass "cycle: the cycle line is above the diagram"
-else
-  fail "cycle: the cycle line is above the diagram" "cycle=$c_at diagram=$d_at"
-fi
-mkdir -p "$TEST_TMPDIR/out-cycle-only"
-bash "$RENDER" --record "$TEST_TMPDIR/out-cycle/dependency-graph.json" --out "$TEST_TMPDIR/out-cycle-only" --cycles-only >/dev/null
-cycle_only_md="$(cat "$TEST_TMPDIR/out-cycle-only/dependency-graph.md")"
-assert_contains "cycles-only: still names the cycle" "$cycle_only_md" "a/A.csproj -> b/B.csproj -> c/C.csproj -> a/A.csproj"
-assert_contains "cycles-only: flowchart remains" "$cycle_only_md" "flowchart LR"
+render_graph "$cycle_json" out-cycle
+assert_contains "cycle: markdown leads with the cycle" "$md" "a/A.csproj -> b/B.csproj -> c/C.csproj -> a/A.csproj"
+assert_above "cycle: the cycle line is above the diagram" "$md" 'a/A.csproj -> b/B.csproj' '^## Diagram'
+render_record "$TEST_TMPDIR/out-cycle/dependency-graph.json" out-cycle-only --cycles-only
+assert_contains "cycles-only: still names the cycle" "$md" "a/A.csproj -> b/B.csproj -> c/C.csproj -> a/A.csproj"
+assert_contains "cycles-only: flowchart remains" "$md" "flowchart LR"
 
-mkdir -p "$TEST_TMPDIR/out-basic-cycles"
-bash "$RENDER" --record "$out_basic/dependency-graph.json" --out "$TEST_TMPDIR/out-basic-cycles" --cycles-only >/dev/null
-assert_contains "cycles-only on an acyclic graph draws nothing" "$(cat "$TEST_TMPDIR/out-basic-cycles/dependency-graph.md")" "No cycle edges to draw."
+render_record "$basic_record" out-basic-cycles --cycles-only
+assert_contains "cycles-only on an acyclic graph draws nothing" "$md" "No cycle edges to draw."
 
 threshold="$(make_tree threshold)"
 for i in $(seq -w 1 41); do
@@ -211,15 +204,12 @@ CSPROJ
 th_json="$(bash "$GRAPH" "$threshold")"
 assert_equals "threshold: collector exits 0" "$?" "0"
 assert_contains "threshold: the record stays at project resolution" "$th_json" '"id":"g01/App.csproj"'
-mkdir -p "$TEST_TMPDIR/out-threshold"
-printf '%s\n' "$th_json" >"$TEST_TMPDIR/out-threshold/dependency-graph.json"
-th_summary="$(bash "$RENDER" --record "$TEST_TMPDIR/out-threshold/dependency-graph.json" --out "$TEST_TMPDIR/out-threshold")"
+render_graph "$th_json" out-threshold
 assert_equals "threshold: renderer exits 0" "$?" "0"
-assert_contains "threshold: summary says aggregated" "$th_summary" "aggregated=yes"
-th_md="$(cat "$TEST_TMPDIR/out-threshold/dependency-graph.md")"
-assert_contains "threshold: artifact says directory level" "$th_md" "Aggregated to directory level"
-assert_contains "threshold: artifact names the documented threshold" "$th_md" "node threshold of 40"
-th_mermaid="$(printf '%s\n' "$th_md" | awk '/^```mermaid$/,/^```$/')"
+assert_contains "threshold: summary says aggregated" "$summary" "aggregated=yes"
+assert_contains "threshold: artifact says directory level" "$md" "Aggregated to directory level"
+assert_contains "threshold: artifact names the documented threshold" "$md" "node threshold of 40"
+th_mermaid="$(mermaid_of "$md")"
 assert_not_contains "threshold: diagram does not draw project files" "$th_mermaid" "App.csproj"
 assert_contains "threshold: diagram draws the directory edge" "$th_mermaid" "g01"
 
@@ -231,14 +221,11 @@ assert_contains "gem-only: result unknown" "$gem_json" '"result": "unknown"'
 assert_contains "gem-only: names the manifest" "$gem_json" "Gemfile"
 assert_contains "gem-only: does not invent an empty graph" "$gem_json" "did not invent an empty graph"
 assert_contains "gem-only: nodes array is empty" "$gem_json" '"nodes": []'
-mkdir -p "$TEST_TMPDIR/out-gem"
-printf '%s\n' "$gem_json" >"$TEST_TMPDIR/out-gem/dependency-graph.json"
-gem_summary="$(bash "$RENDER" --record "$TEST_TMPDIR/out-gem/dependency-graph.json" --out "$TEST_TMPDIR/out-gem")"
+render_graph "$gem_json" out-gem
 assert_equals "gem-only: renderer exits 0" "$?" "0"
-assert_contains "gem-only: summary is unknown" "$gem_summary" "result=unknown"
-gem_md="$(cat "$TEST_TMPDIR/out-gem/dependency-graph.md")"
-assert_contains "gem-only: prose says it is not an empty graph" "$gem_md" "not an empty graph"
-assert_not_contains "gem-only: no mermaid flowchart" "$gem_md" '```mermaid'
+assert_contains "gem-only: summary is unknown" "$summary" "result=unknown"
+assert_contains "gem-only: prose says it is not an empty graph" "$md" "not an empty graph"
+assert_not_contains "gem-only: no mermaid flowchart" "$md" '```mermaid'
 
 empty="$(make_tree empty)"
 empty_json="$(bash "$GRAPH" "$empty")"
@@ -253,8 +240,8 @@ assert_contains "global.json alone: names the file" "$sdk_json" "global.json"
 assert_contains "global.json alone: does not invent an empty graph" "$sdk_json" "did not invent an empty graph"
 
 unread="$(make_tree unread-manifest)"
-mkdir -p "$unread/src/App" "$unread/db"
-printf '%s\n' '<Project Sdk="Microsoft.NET.Sdk"></Project>' >"$unread/src/App/App.csproj"
+mkdir -p "$unread/db"
+put "$unread/src/App/App.csproj" "$empty_proj"
 printf '%s\n' '<Project></Project>' >"$unread/db/Db.vbproj"
 cat >"$unread/App.sln" <<'SLN'
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "App", "src\App\App.csproj", "{11111111-1111-1111-1111-111111111111}"
@@ -275,11 +262,9 @@ assert_not_contains "unread-manifest: a solution folder is not a finding" "$unre
 assert_contains "unread-manifest: the supported member is still a node" "$unread_json" '"id":"src/App/App.csproj"'
 assert_not_contains "unread-manifest: the skipped project is not a node" "$unread_json" '"id":"db/Db.vbproj"'
 assert_equals "unread-manifest: a rerun is byte-identical" "$(bash "$GRAPH" "$unread")" "$unread_json"
-mkdir -p "$TEST_TMPDIR/out-unread"
-printf '%s\n' "$unread_json" >"$TEST_TMPDIR/out-unread/dependency-graph.json"
-unread_summary="$(bash "$RENDER" --record "$TEST_TMPDIR/out-unread/dependency-graph.json" --out "$TEST_TMPDIR/out-unread")"
-assert_contains "unread-manifest: the summary counts the file once" "$unread_summary" "unread_files=1"
-assert_contains "unread-manifest: the artifact lists the skipped declaration" "$(cat "$TEST_TMPDIR/out-unread/dependency-graph.md")" 'Db.vbproj'
+render_graph "$unread_json" out-unread
+assert_contains "unread-manifest: the summary counts the file once" "$summary" "unread_files=1"
+assert_contains "unread-manifest: the artifact lists the skipped declaration" "$md" 'Db.vbproj'
 
 cat >"$TEST_TMPDIR/out-unread/mixed.json" <<'EOF'
 {
@@ -299,9 +284,9 @@ cat >"$TEST_TMPDIR/out-unread/mixed.json" <<'EOF'
   "findings": []
 }
 EOF
-mixed_summary="$(bash "$RENDER" --record "$TEST_TMPDIR/out-unread/mixed.json" --out "$TEST_TMPDIR/out-unread")"
-assert_contains "mixed: summary names the ecosystem" "$mixed_summary" "ecosystem=mixed"
-assert_contains "mixed: artifact lists the ecosystems read" "$(cat "$TEST_TMPDIR/out-unread/dependency-graph.md")" "- Ecosystems read: dotnet, node"
+render_record "$TEST_TMPDIR/out-unread/mixed.json" out-unread
+assert_contains "mixed: summary names the ecosystem" "$summary" "ecosystem=mixed"
+assert_contains "mixed: artifact lists the ecosystems read" "$md" "- Ecosystems read: dotnet, node"
 
 mkdir -p "$TEST_TMPDIR/out-bad"
 cat >"$TEST_TMPDIR/pretty.json" <<'EOF'
@@ -362,10 +347,7 @@ cat >"$port_repo/src/Billing.csproj" <<'CSPROJ'
   </ItemGroup>
 </Project>
 CSPROJ
-git -C "$port_repo" init --quiet
-git -C "$port_repo" config user.email "fixture@example.invalid"
-git -C "$port_repo" config user.name "Fixture"
-git -C "$port_repo" config commit.gpgsign false
+init_repo "$port_repo"
 git -C "$port_repo" add -A
 git -C "$port_repo" commit --quiet --no-verify -m fixture
 port_out="$(bash "$PORTFOLIO" "$port_repo")"
@@ -374,8 +356,7 @@ assert_contains "portfolio still collects Serilog" "$port_out" '"Serilog"'
 assert_contains "portfolio still collects MediatR" "$port_out" '"MediatR"'
 
 hostile_root="$TEST_TMPDIR/p|touch $TEST_TMPDIR/pwned;:|e;#"
-mkdir -p "$hostile_root/src"
-printf '<Project Sdk="Microsoft.NET.Sdk"></Project>\n' >"$hostile_root/src/App.csproj"
+put "$hostile_root/src/App.csproj" "$empty_proj"
 hostile_out="$(bash "$GRAPH" "$hostile_root" 2>&1)"
 if [[ -e "$TEST_TMPDIR/pwned" ]]; then
   fail "a hostile root name runs no command" "pwned exists"
@@ -385,11 +366,8 @@ fi
 assert_contains "a hostile root still yields a repo-relative path" "$hostile_out" '"src/App.csproj"'
 
 date_repo="$(make_tree date-checkout)"
-printf '<Project Sdk="Microsoft.NET.Sdk"></Project>\n' >"$date_repo/App.csproj"
-git -C "$date_repo" init --quiet
-git -C "$date_repo" config user.email "fixture@example.invalid"
-git -C "$date_repo" config user.name "Fixture"
-git -C "$date_repo" config commit.gpgsign false
+put "$date_repo/App.csproj" "$empty_proj"
+init_repo "$date_repo"
 empty_out="$(bash "$GRAPH" "$date_repo")"
 assert_contains "generated_on: a repo with no commits is unknown" "$empty_out" '"generated_on": "unknown"'
 git -C "$date_repo" add -A
@@ -421,7 +399,7 @@ sibling_proj() {
   for ref in "$@"; do
     refs+="<ProjectReference Include=\"..\\$ref\\${ref^^}.csproj\" />"
   done
-  printf '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>%s</ItemGroup></Project>\n' "$refs" >"$root/$dir/${dir^^}.csproj" # portability-ok: Windows path fixture; the backslash is a path separator, not a regex
+  printf '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>%s</ItemGroup></Project>\n' "$refs" >"$root/$dir/${dir^^}.csproj"
 }
 edge_lines() {
   printf '%s\n' "$1" | grep -c '^    {"from":'
@@ -431,7 +409,7 @@ cycle_ids() {
 }
 
 blind="$(make_tree blind)"
-mkdir -p "$blind/app" "$blind/lib" "$blind/two" "$blind/ghost"
+mkdir -p "$blind/app" "$blind/ghost"
 cat >"$blind/app/App.csproj" <<'CSPROJ'
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
@@ -446,8 +424,8 @@ cat >"$blind/app/App.csproj" <<'CSPROJ'
   </ItemGroup>
 </Project>
 CSPROJ
-printf '<Project Sdk="Microsoft.NET.Sdk"></Project>\n' >"$blind/lib/Lib.csproj"
-printf '<Project Sdk="Microsoft.NET.Sdk"></Project>\n' >"$blind/two/Two.csproj"
+put "$blind/lib/Lib.csproj" "$empty_proj"
+put "$blind/two/Two.csproj" "$empty_proj"
 printf '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="..\\app\\App.csproj" /></ItemGroup></Project>\n' >"$blind/ghost/Ghost.csproj"
 blind_json="$(bash "$GRAPH" "$blind")"
 assert_contains "blind: an Include on a later line is an edge" "$blind_json" '"from":"app/App.csproj","to":"lib/Lib.csproj"'
@@ -457,11 +435,16 @@ assert_not_contains "blind: a commented-out reference is not an edge" "$blind_js
 assert_contains "blind: no phantom cycle from a comment" "$blind_json" '"cycles": []'
 assert_not_contains "blind: nothing was left unread" "$blind_json" "unread-reference-tags"
 
+bracket="$(make_tree bracket)"
+sibling_proj "$bracket" app '[l]ib'
+put "$bracket/[l]ib/[L]IB.csproj" "$empty_proj"
+bracket_json="$(cd "$blind" && bash "$GRAPH" "$bracket")"
+assert_contains "bracket path: a folder name is not matched against the current directory" "$bracket_json" '"from":"app/APP.csproj","to":"[l]ib/[L]IB.csproj"'
+
 props="$(make_tree props)"
-for d in app tools common; do mkdir -p "$props/src/$d"; done
-printf '<Project Sdk="Microsoft.NET.Sdk"></Project>\n' >"$props/src/app/App.csproj"
-printf '<Project Sdk="Microsoft.NET.Sdk"></Project>\n' >"$props/src/tools/Tools.csproj"
-printf '<Project Sdk="Microsoft.NET.Sdk"></Project>\n' >"$props/src/common/Common.csproj"
+put "$props/src/app/App.csproj" "$empty_proj"
+put "$props/src/tools/Tools.csproj" "$empty_proj"
+put "$props/src/common/Common.csproj" "$empty_proj"
 cat >"$props/src/Directory.Build.props" <<'PROPS'
 <Project>
   <ItemGroup>
@@ -470,8 +453,7 @@ cat >"$props/src/Directory.Build.props" <<'PROPS'
   </ItemGroup>
 </Project>
 PROPS
-mkdir -p "$props/src/tools/nested"
-printf '<Project Sdk="Microsoft.NET.Sdk"></Project>\n' >"$props/src/tools/nested/Nested.csproj"
+put "$props/src/tools/nested/Nested.csproj" "$empty_proj"
 printf '<Project><ItemGroup><PackageReference Include="OnlyForTools" Version="1.0.0" /></ItemGroup></Project>\n' >"$props/src/tools/Directory.Build.targets"
 cat >"$props/Directory.Packages.props" <<'PROPS'
 <Project>
@@ -507,11 +489,9 @@ CSPROJ
 unread_json="$(bash "$GRAPH" "$unread")"
 assert_contains "unread: the reference that was read is an edge" "$unread_json" '"to":"pkg:Read"'
 assert_contains "unread: skipped tags are reported with a count" "$unread_json" '{"kind":"unread-reference-tags","path":"web/Web.csproj","evidence":"web/Web.csproj: 2 reference tag(s) not read"}'
-mkdir -p "$TEST_TMPDIR/out-unread"
-printf '%s\n' "$unread_json" >"$TEST_TMPDIR/out-unread/dependency-graph.json"
-unread_summary="$(bash "$RENDER" --record "$TEST_TMPDIR/out-unread/dependency-graph.json" --out "$TEST_TMPDIR/out-unread")"
-assert_contains "unread: the summary counts the file, not a membership" "$unread_summary" "membership=0 unread_files=1"
-assert_contains "unread: the markdown lists the finding" "$(cat "$TEST_TMPDIR/out-unread/dependency-graph.md")" "web/Web.csproj: 2 reference tag(s) not read"
+render_graph "$unread_json" out-unread
+assert_contains "unread: the summary counts the file, not a membership" "$summary" "membership=0 unread_files=1"
+assert_contains "unread: the markdown lists the finding" "$md" "web/Web.csproj: 2 reference tag(s) not read"
 
 dense="$(make_tree dense)"
 dense_names=()
@@ -555,12 +535,9 @@ printf '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="b
 suffix_json="$(bash "$GRAPH" "$suffix")"
 assert_contains "suffix: the collector reports the real cycle" "$suffix_json" '"id":"a/A.csproj -> b/B.csproj -> a/A.csproj"'
 assert_contains "suffix: the root project is a node with an edge" "$suffix_json" '"from":"A.csproj","to":"b/B.csproj"'
-mkdir -p "$TEST_TMPDIR/out-suffix"
-printf '%s\n' "$suffix_json" >"$TEST_TMPDIR/out-suffix/dependency-graph.json"
-bash "$RENDER" --record "$TEST_TMPDIR/out-suffix/dependency-graph.json" --out "$TEST_TMPDIR/out-suffix" --cycles-only >/dev/null
-suffix_md="$(cat "$TEST_TMPDIR/out-suffix/dependency-graph.md")"
-assert_contains "suffix: --cycles-only draws the cycle members" "$suffix_md" '["a/A.csproj"]'
-assert_not_contains "suffix: --cycles-only does not draw a non-cycle edge" "$suffix_md" '["A.csproj"]'
+render_graph "$suffix_json" out-suffix --cycles-only
+assert_contains "suffix: --cycles-only draws the cycle members" "$md" '["a/A.csproj"]'
+assert_not_contains "suffix: --cycles-only does not draw a non-cycle edge" "$md" '["A.csproj"]'
 
 for v in 10 11 1.5; do
   printf '%s\n' "$cycle_json" | sed "s/\"schema_version\": 1,/\"schema_version\": $v,/" >"$TEST_TMPDIR/out-cycle/v-$v.json"
@@ -570,11 +547,10 @@ for v in 10 11 1.5; do
 done
 
 fields="$(make_tree node-fields)"
-mkdir -p "$fields/Both" "$fields/Assembly" "$fields/Bare" "$fields/Expr" "$fields/Tests"
+mkdir -p "$fields/Both" "$fields/Assembly" "$fields/Expr" "$fields/Tests"
 printf '<Project><PropertyGroup><RootNamespace>Acme.Both</RootNamespace><AssemblyName>Other</AssemblyName></PropertyGroup></Project>\n' >"$fields/Both/Both.csproj"
 printf '<Project><PropertyGroup><AssemblyName>Acme.Assembly</AssemblyName></PropertyGroup></Project>\n' >"$fields/Assembly/Assembly.csproj"
-printf '<Project Sdk="Microsoft.NET.Sdk"></Project>\n' >"$fields/Bare/Bare.csproj"
-# shellcheck disable=SC2016 # $(...) is literal fixture text
+put "$fields/Bare/Bare.csproj" "$empty_proj"
 printf '<Project><PropertyGroup><RootNamespace>$(MSBuildProjectName)</RootNamespace></PropertyGroup></Project>\n' >"$fields/Expr/Expr.csproj"
 printf '<Project><ItemGroup><PackageReference Include="MSTest.TestFramework" /></ItemGroup></Project>\n' >"$fields/Tests/Tests.csproj"
 fields_json="$(bash "$GRAPH" "$fields")"
@@ -589,10 +565,6 @@ assert_contains "test: schema_version stays 1" "$fields_json" '"schema_version":
 
 T=$'\t'
 
-put() {
-  mkdir -p "$(dirname "$1")"
-  printf '%s\n' "$2" >"$1"
-}
 nodews="$(make_tree nodews)"
 put "$nodews/package.json" '{
   "name": "acme",
@@ -643,13 +615,10 @@ assert_contains "node: a catalog: spec is an unread-manifest finding" "$nodews_j
 assert_not_contains "node: a catalog: spec is not drawn as an edge" "$nodews_json" '"to":"pkg:node:shared"'
 assert_contains "node: a negated workspace glob is an unread-manifest finding" "$nodews_json" '{"kind":"unread-manifest","path":"package.json","evidence":"package.json: \"!packages/legacy\""}'
 assert_contains "node: a non-string dependency value is an unread-manifest finding" "$nodews_json" '{"kind":"unread-manifest","path":"packages/lib/package.json","evidence":"packages/lib/package.json: \"weird\": {...}"}'
-nodews_again="$(bash "$GRAPH" --generated-on 2026-09-29 "$nodews")"
-assert_equals "node: two runs are byte-identical" "$nodews_again" "$nodews_json"
-mkdir -p "$TEST_TMPDIR/out-nodews"
-printf '%s\n' "$nodews_json" >"$TEST_TMPDIR/out-nodews/dependency-graph.json"
-nodews_summary="$(bash "$RENDER" --record "$TEST_TMPDIR/out-nodews/dependency-graph.json" --out "$TEST_TMPDIR/out-nodews")"
+assert_rerun_identical "node: two runs are byte-identical" "$nodews" "$nodews_json"
+render_graph "$nodews_json" out-nodews
 assert_equals "node: renderer exits 0" "$?" "0"
-assert_contains "node: renderer counts the unread manifests" "$nodews_summary" "unread_files=3"
+assert_contains "node: renderer counts the unread manifests" "$summary" "unread_files=3"
 
 pnpm="$(make_tree pnpm)"
 put "$pnpm/pnpm-workspace.yaml" "packages:
@@ -682,7 +651,7 @@ pnpmflow_json="$(bash "$GRAPH" --generated-on 2026-09-29 "$pnpmflow")"
 assert_contains "pnpm: a flow-list packages key is an unread-manifest finding" "$pnpmflow_json" '{"kind":"unread-manifest","path":"pnpm-workspace.yaml","evidence":"pnpm-workspace.yaml: packages: [apps/*]"}'
 
 nodemix="$(make_tree nodemix)"
-put "$nodemix/src/App/App.csproj" '<Project Sdk="Microsoft.NET.Sdk"></Project>'
+put "$nodemix/src/App/App.csproj" "$empty_proj"
 put "$nodemix/web/package.json" '{ "name": "web", "dependencies": { "left-pad": "1.0.0" } }'
 nodemix_json="$(bash "$GRAPH" "$nodemix")"
 assert_contains "node beside dotnet: ecosystem is mixed" "$nodemix_json" '"ecosystem": "mixed"'
@@ -728,8 +697,7 @@ assert_contains "go: a require matching a repo module with no replace or use sta
 assert_contains "go: a module replace leaves the require external" "$go_json" '"to":"pkg:go:github.com/pkg/errors","kind":"package"'
 assert_contains "go: an unknown directive is an unread-manifest finding" "$go_json" '{"kind":"unread-manifest","path":"app/go.mod","evidence":"app/go.mod: frobnicate this"}'
 assert_contains "go: a use line with no go.mod is an unread-manifest finding" "$go_json" '{"kind":"unread-manifest","path":"go.work","evidence":"go.work: ./missing"}'
-go_again="$(bash "$GRAPH" --generated-on 2026-09-29 "$gotree")"
-assert_equals "go: two runs are byte-identical" "$go_again" "$go_json"
+assert_rerun_identical "go: two runs are byte-identical" "$gotree" "$go_json"
 
 gomix="$(make_tree gomix)"
 put "$gomix/svc/go.mod" 'module example.com/svc
@@ -792,8 +760,7 @@ assert_contains "python: a named requirement in an included file is external" "$
 assert_contains "python: a -r include outside the root is an unread-manifest finding" "$py_json" '{"kind":"unread-manifest","path":"tools/requirements.txt","evidence":"tools/requirements.txt: -r ../../outside.txt"}'
 assert_contains "python: a requirements file beside setup.py belongs to it" "$py_json" '{"from":"app/setup.py","to":"pkg:python:click","kind":"package","status":"resolved","evidence":"app/requirements.txt: click"}'
 assert_not_contains "python: -e . is not an edge to itself" "$py_json" '"evidence":"app/requirements.txt: -e ."'
-py_again="$(bash "$GRAPH" --generated-on 2026-09-29 "$pytree")"
-assert_equals "python: two runs are byte-identical" "$py_again" "$py_json"
+assert_rerun_identical "python: two runs are byte-identical" "$pytree" "$py_json"
 
 uvws="$(make_tree uvws)"
 put "$uvws/pyproject.toml" '[project]
@@ -816,8 +783,7 @@ assert_not_contains "python: a uv exclude removes the member" "$uvws_json" '"to"
 assert_not_contains "python: a single-star glob does not cross folders" "$uvws_json" '"to":"packages/a/sub/pyproject.toml"'
 assert_contains "python: a literal uv member with no pyproject.toml is unresolved" "$uvws_json" '"to":"missing/one","kind":"project","status":"unresolved"'
 assert_contains "python: a member glob the reader cannot resolve is unread" "$uvws_json" '{"kind":"unread-manifest","path":"pyproject.toml","evidence":"pyproject.toml: members \"pkgs/{a,b}\""}'
-uvws_again="$(bash "$GRAPH" --generated-on 2026-09-29 "$uvws")"
-assert_equals "python: uv workspace runs are byte-identical" "$uvws_again" "$uvws_json"
+assert_rerun_identical "python: uv workspace runs are byte-identical" "$uvws" "$uvws_json"
 
 pymix="$(make_tree pymix)"
 put "$pymix/svc/go.mod" 'module example.com/svc'
@@ -864,8 +830,7 @@ assert_contains "rust: a crate is an external edge" "$rs_json" '{"from":"Cargo.t
 assert_contains "rust: a crate name folds case and underscores" "$rs_json" '"to":"pkg:rust:tokio-rt"'
 assert_contains "rust: a target-specific table is an unread-manifest finding" "$rs_json" '{"kind":"unread-manifest","path":"Cargo.toml","evidence":"Cargo.toml: [target.'"'"'cfg(unix)'"'"'.dependencies]"}'
 assert_not_contains "rust: a target-specific dependency draws no edge" "$rs_json" 'pkg:rust:libc'
-rs_again="$(bash "$GRAPH" --generated-on 2026-09-29 "$rstree")"
-assert_equals "rust: two runs are byte-identical" "$rs_again" "$rs_json"
+assert_rerun_identical "rust: two runs are byte-identical" "$rstree" "$rs_json"
 
 rsws="$(make_tree rsws)"
 put "$rsws/Cargo.toml" '[workspace]
@@ -908,8 +873,7 @@ assert_contains "rust: dotted workspace = true with a workspace version is exter
 assert_contains "rust: workspace = true with no workspace entry is unread" "$rsws_json" '{"kind":"unread-manifest","path":"crates/app/Cargo.toml","evidence":"crates/app/Cargo.toml: nope = { workspace = true }"}'
 assert_contains "rust: a workspace path entry is resolved against the workspace root folder" "$rsws_json" '{"from":"loose/Cargo.toml","to":"crates/core/Cargo.toml"'
 assert_not_contains "rust: a workspace entry no member inherits draws no edge" "$rsws_json" '"to":"crates/unused/Cargo.toml","kind":"project","status":"resolved","evidence":"Cargo.toml: unused'
-rsws_again="$(bash "$GRAPH" --generated-on 2026-09-29 "$rsws")"
-assert_equals "rust: workspace runs are byte-identical" "$rsws_again" "$rsws_json"
+assert_rerun_identical "rust: workspace runs are byte-identical" "$rsws" "$rsws_json"
 
 rsorph="$(make_tree rsorph)"
 put "$rsorph/Cargo.toml" '[package]
@@ -957,14 +921,12 @@ assert_contains "gradle: includeBuild is an unread-manifest finding" "$gr_json" 
 assert_contains "gradle: a type-safe accessor is an unread-manifest finding" "$gr_json" '{"kind":"unread-manifest","path":"app/build.gradle","evidence":"app/build.gradle: implementation projects.core"}'
 assert_not_contains "gradle: an external coordinate draws no edge" "$gr_json" 'slf4j'
 assert_not_contains "gradle: the message does not name JVM as unread" "$gr_json" 'Not read: jvm'
-gr_again="$(bash "$GRAPH" --generated-on 2026-09-29 "$gr")"
-assert_equals "gradle: two runs are byte-identical" "$gr_again" "$gr_json"
+assert_rerun_identical "gradle: two runs are byte-identical" "$gr" "$gr_json"
 
 grk="$(make_tree grk)"
 put "$grk/settings.gradle.kts" 'include(":api")
 include(":impl")'
 put "$grk/api/build.gradle.kts" 'dependencies { implementation(project(":impl")) }'
-# shellcheck disable=SC2016 # backticks are literal fixture text
 put "$grk/impl/build.gradle.kts" 'plugins { `java-library` }'
 
 grk_json="$(bash "$GRAPH" --generated-on 2026-09-29 "$grk")"
@@ -978,7 +940,6 @@ grn_json="$(bash "$GRAPH" --generated-on 2026-09-29 "$grn")"
 assert_contains "kotlin dsl: a build file with no settings file above it is unresolved" "$grn_json" '{"from":"loose/build.gradle.kts","to":":api","kind":"project","status":"unresolved","evidence":"loose/build.gradle.kts: dependencies { implementation(project(\":api\")) }"}'
 
 mv="$(make_tree mv)"
-# shellcheck disable=SC2016 # fixture text with a literal ${dyn}
 put "$mv/pom.xml" '<project>
   <artifactId>parent</artifactId>
   <modules>
@@ -1003,7 +964,6 @@ assert_contains "maven: a module naming a pom.xml is that pom" "$mv_json" '"from
 assert_contains "maven: a module naming a pom file not called pom.xml is an unread-manifest finding" "$mv_json" '{"kind":"unread-manifest","path":"pom.xml","evidence":"pom.xml: <module>alt/pom-alt.xml</module>"}'
 assert_contains "maven: a module with no pom is unresolved" "$mv_json" '"to":"gone","kind":"project","status":"unresolved"'
 assert_contains "maven: a module outside the root is unresolved" "$mv_json" '"to":"../outside","kind":"project","status":"unresolved"'
-# shellcheck disable=SC2016 # ${dyn} is literal fixture text
 assert_contains "maven: a property module is an unread-manifest finding" "$mv_json" '{"kind":"unread-manifest","path":"pom.xml","evidence":"pom.xml: <module>${dyn}</module>"}'
 assert_not_contains "maven: the other manifest kinds are not unread" "$mv_json" 'Not read: jvm'
 

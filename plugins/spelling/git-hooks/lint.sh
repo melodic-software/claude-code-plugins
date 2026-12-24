@@ -1,12 +1,11 @@
 #!/bin/sh
-# POSIX sh until check-lib.sh, sourced first, has it running under bash.
 # shellcheck shell=bash
 case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
 lib="$here/check-lib.sh"
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"
 # shellcheck source=lib/git-hooks/check-lib.sh
 . "$lib" || exit 1
@@ -29,6 +28,7 @@ if [[ "${1:-}" == --resolve ]]; then
 fi
 checks_init pre-commit "$@" || exit 0
 if [[ " $CHECKS_ARGS " == *" --resolve "* ]]; then
+  SP_WANT_DETAIL=1
   rt_print lint "$PWD" ${resolve[@]+"${resolve[@]}"}
   exit 0
 fi
@@ -57,16 +57,15 @@ for ((i = 0; i < RT_GN; i++)); do
   whole=()
   for f in "${RT_FILES[@]}"; do
     if [[ -f "$f" && ! -L "$f" ]]; then
-      if [[ "$CHECKS_MODE" == pre-commit ]] && checks_partly_staged "$f"; then
-        rt_lint_index "$f" >"$CHECKS_TMP/index" 2>&1
-        rt_normalize "$CHECKS_TMP/index" "$?" >>"$contract" || failed=1
-      else
+      if ! checks_partly_staged "$f"; then
         whole+=("$f")
+        continue
       fi
-    elif checks_staged_gone "$f"; then
-      rt_lint_index "$f" >"$CHECKS_TMP/index" 2>&1
-      rt_normalize "$CHECKS_TMP/index" "$?" >>"$contract" || failed=1
+    elif ! checks_staged_gone "$f"; then
+      continue
     fi
+    rt_lint_index "$f" >"$CHECKS_TMP/index" 2>&1
+    rt_normalize "$CHECKS_TMP/index" "$?" >>"$contract" || failed=1
   done
   if ((${#whole[@]})); then
     rt_lint "${whole[@]}" >>"$contract" || failed=1

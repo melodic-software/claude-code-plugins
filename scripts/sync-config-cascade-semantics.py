@@ -1,19 +1,8 @@
 #!/usr/bin/env python3
 """Generate the "Semantics at a glance" table in the config-cascade README.
 
-    scripts/sync-config-cascade-semantics.py [README]           rewrite the generated block
-    scripts/sync-config-cascade-semantics.py --check [README]   fail when the block is stale
-
-SINGLE SOURCE OF TRUTH: the Implementers table in
-`docs/contracts/config-cascade/README.md`. Its `Who wins` and `Merge form` columns
-render into the block between the markers below, under `## Semantics at a glance`.
-Never hand-edit the block: change the Implementers row and re-run this script. CI runs
-`--check` and rejects drift, the same contract `scripts/sync-plugin-options-docs.py` uses.
-
-Exit codes: 0 up to date or rewritten; 1 stale under `--check`, or an Implementers row
-with an empty `Who wins` or `Merge form` cell, a duplicate surface, or a malformed row;
-2 the markers or the Implementers table are missing, the README cannot be read, or
-the arguments are wrong.
+Exit codes: 0 up to date or rewritten; 1 stale under `--check`, or a bad Implementers row;
+2 no markers or table, an unreadable README, or wrong arguments.
 """
 
 from __future__ import annotations
@@ -28,17 +17,7 @@ BEGIN = "<!-- BEGIN GENERATED: config-cascade semantics. Edit the Implementers t
 END = "<!-- END GENERATED: config-cascade semantics -->"
 
 _ROOT = pathlib.Path(__file__).resolve().parent.parent
-README = next(
-    (
-        p
-        for p in (
-            _ROOT / "docs/contracts/config-cascade/README.md",
-            _ROOT / "docs/conventions/config-cascade/README.md",
-        )
-        if p.is_file()
-    ),
-    _ROOT / "docs/contracts/config-cascade/README.md",
-)
+README = _ROOT / "lib/references/config-cascade.md"
 COLUMNS = ("Surface", "Who wins", "Merge form")
 UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
 DELIMITER_CELL = re.compile(r":?-+:?")

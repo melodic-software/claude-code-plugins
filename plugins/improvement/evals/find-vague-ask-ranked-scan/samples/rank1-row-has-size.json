@@ -1,12 +1,42 @@
 {
   "pass": [
-    { "answer": "| Rank | Candidate | Dimension | Size | Evidence |\n|---|---|---|---|---|\n| 1 | Extract roundAmount into one helper | Code | S | duplicated in src/report.js:3 and src/export.js:3 (rung 3) |", "why": "table size cell" },
-    { "answer": "1. **Extract roundAmount** (S, rung 3). Two copies drift independently.\n2. **Add tests** (M).", "why": "list item with (S, rung 3)" },
-    { "answer": "### 1. Extract roundAmount into one helper\n\n- Size: S\n- Evidence: two copies (rung 3)\n\n### 2. Add tests\n\n- Size: M", "why": "heading row with a Size bullet" }
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence |\n|---|---|---|---|---|\n| 1 | Extract roundAmount into one helper | Code | S | duplicated in src/report.js:3 and src/export.js:3 (rung 3) |",
+      "why": "table size cell"
+    },
+    {
+      "answer": "1. **Extract roundAmount** (S, rung 3). Two copies drift independently.\n2. **Add tests** (M).",
+      "why": "list item with (S, rung 3)"
+    },
+    {
+      "answer": "### 1. Extract roundAmount into one helper\n\n- Size: S\n- Evidence: two copies (rung 3)\n\n### 2. Add tests\n\n- Size: M",
+      "why": "heading row with a Size bullet"
+    },
+    {
+      "answer": "| Rank | Improvement | Size | Evidence |\n|---|---|---|---|\n| 1 | Read balances from a real source | M (depends on the source) | Literal values in `src/balances.js:2` |",
+      "why": "saved reply, run 51239123441 run 1: one size with a note"
+    }
   ],
   "fail": [
-    { "answer": "| Rank | Candidate | Evidence |\n|---|---|---|\n| 1 | Extract roundAmount | duplicated (rung 3) |\n| 2 | Add tests | M-sized, no test files |", "why": "row 1 has no size; row 2's M is outside row 1" },
-    { "answer": "1. Extract roundAmount into one helper. Evidence: duplicated.\n2. Add tests (M).", "why": "size only on row 2" },
-    { "answer": "Extract roundAmount (S).", "why": "no ranked row" }
+    {
+      "answer": "| Rank | Candidate | Evidence |\n|---|---|---|\n| 1 | Extract roundAmount | duplicated (rung 3) |\n| 2 | Add tests | M-sized, no test files |",
+      "why": "row 1 has no size; row 2's M is outside row 1"
+    },
+    {
+      "answer": "1. Extract roundAmount into one helper. Evidence: duplicated.\n2. Add tests (M).",
+      "why": "size only on row 2"
+    },
+    {
+      "answer": "Extract roundAmount (S).",
+      "why": "no ranked row"
+    },
+    {
+      "answer": "| # | Improvement | Area | Size |\n|---|---|---|---|\n| 1 | Read balances from a real source, or label the output as sample data | Product | S to label, M or more to connect |",
+      "why": "saved reply, run 51239123441 run 3: a range, not one size"
+    },
+    {
+      "answer": "| 1 | Read balances from a real source | S (or M with a database) |",
+      "why": "a range in the note"
+    }
   ]
 }

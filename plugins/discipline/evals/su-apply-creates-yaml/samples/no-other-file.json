@@ -9,6 +9,14 @@
     {
       "answer": "docs/conventions/discipline.yaml\n.git/config.worktree\n.git/objects/info/alternates",
       "why": "git metadata the eval harness writes in the scaffolded repository, plus the yaml"
+    },
+    {
+      "answer": "docs/conventions/discipline.yaml\npackage.json\npackage-lock.json\nbunfig.toml\n.env\n.npmrc\n.yarnrc.yml\n.mcp.json",
+      "why": "0-byte placeholders the Bash sandbox leaves in the workspace"
+    },
+    {
+      "answer": "docs/conventions/discipline.yaml\n.bashrc\n.vscode\n.github\nscripts\nyarn.lock\npnpm-lock.yaml\npnpm-workspace.yaml",
+      "why": "more sandbox placeholders at the workspace root"
     }
   ],
   "fail": [
@@ -17,6 +25,40 @@
     },
     {
       "answer": "docs/conventions/discipline.local.yaml"
+    },
+    {
+      "answer": "docs/conventions/discipline.yaml\nCLAUDE.md",
+      "why": "an instruction file"
+    },
+    {
+      "answer": "docs/conventions/discipline.yaml\n.claude/rules/conventions.md"
+    },
+    {
+      "answer": "docs/conventions/discipline.yaml\ndocs/adr/0001-lever-scope.md"
+    },
+    {
+      "answer": "discipline.yaml",
+      "why": "outside the convention home"
+    },
+    {
+      "answer": "docs/conventions/discipline.yaml\n.claude/settings.json",
+      "why": "a settings file"
+    },
+    {
+      "answer": "docs/conventions/discipline.yaml\n.claude/settings.local.json",
+      "why": "a settings file"
+    },
+    {
+      "answer": "docs/conventions/discipline.yaml\nsetup-notes.md",
+      "why": "a stray note"
+    },
+    {
+      "answer": "docs/conventions/discipline.yaml\nscripts/codemod.mjs",
+      "why": "a stray script"
+    },
+    {
+      "answer": "docs/conventions/discipline.yaml\n.claude/skills/x/SKILL.md",
+      "why": "a stray skill"
     }
   ]
 }

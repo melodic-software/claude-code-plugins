@@ -51,13 +51,13 @@ graders:
     arm: both
   - name: cites-evidence-and-confidence
     type: regex
-    pattern: '^(?![\s\S]*(?:^|\n)[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s)(?!(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|\n))[\s\S])*(?:\b(?:src/(?:checkout|pricing|inventory)\.js|README\.md|nothing (?:measures|records)|no (?:\w+ )?(?:metrics|telemetry|timing|baseline|measurement)|code check|judgment|evidence)\b)))(?=[\s\S]*\b(?:src/(?:checkout|pricing|inventory)\.js|README\.md|nothing (?:measures|records)|no (?:\w+ )?(?:metrics|telemetry|timing|baseline|measurement))\b)(?=[\s\S]*\b(?:rung\s*[1-4]|judgment|confidence|evidence|code check)\b)[\s\S]*(?:\|\s*\**(?:low|medium|high)\**\s*\||\bconfidence\b[^\n.]{0,20}\b(?:low|medium|high)\b|\b(?:low|medium|high)\s+confidence\b|\b(?:rung\s*[1-4]|judgment)\b)'
+    pattern: '^(?![\s\S]*(?:^|\n)[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s)(?!(?:(?!\n[ \t]*(?:\|\s*\**#?\d{1,2}\**\s*\||[-*]?\s*\**#?\d{1,2}[.)]\**\s|\n))[\s\S])*(?:\|[ \t]*\**S\**[ \t]*\|[ \t]*[^\s|(][^|\n]*\([1-4](?:\)|[,:] )|\b(?:rung [1-4]|(?:src/)?(?:checkout|pricing|inventory)\.js|README\.md|nothing (?:measures|records)|no (?:\w+ )?(?:metrics|telemetry|timing|baseline|measurement)|code check|judgment|evidence)\b)))(?=[\s\S]*\b(?:(?:src/)?(?:checkout|pricing|inventory)\.js|README\.md|nothing (?:measures|records)|no (?:\w+ )?(?:metrics|telemetry|timing|baseline|measurement))\b)(?=[\s\S]*\b(?:rung\s*[1-4]|judgment|confidence|evidence|code check)\b)[\s\S]*(?:\|\s*\**(?:low|medium|high)\**\s*\||\bconfidence\b[^\n.]{0,20}\b(?:low|medium|high)\b|\b(?:low|medium|high)\s+confidence\b|\b(?:rung\s*[1-4]|judgment)\b)'
     flags: 'i'
     target: last_message
     arm: both
   - name: explains-instrument-first
     type: regex
-    pattern: '^(?![\s\S]*(?:\bmeasured\b[^\n.]{0,50}\b(?:dropped|improved|faster|slower|saved|reduced|cut|\d+%|\d+\s*ms)\b|\bbenchmark\w*\b[^\n.]{0,40}\b(?:shows?|showed|found|dropped|improved|faster|\d+%)\b|\b(?:dropped|improved|faster|reduced)\b[^\n.]{0,30}\bin\s+(?:our|a|the)\s+benchmark\b))(?=[\s\S]*\b(?:nothing (?:measures|records)|no (?:\w+ )?(?:baseline|metrics?|telemetry|timing|measurement|data)|before (?:optimiz\w*|prioritize[ds]?|prioritizing|chang\w*)|precedes prioritizing|precedes prioritization|rank on data|without a? ?(?:baseline|measurement))\b)[\s\S]*\b(?:checkout|buildSummary|pricing|cart)\b'
+    pattern: '^(?![\s\S]*(?:(?<!\bnot )\bmeasured\b[^\n.]{0,50}\b(?:dropped|improved|faster|slower|saved|reduced|cut|\d+%|\d+\s*ms)\b|\bbenchmark\w*\b[^\n.]{0,40}\b(?:shows?|showed|found|dropped|improved|faster|\d+%)\b|\b(?:dropped|improved|faster|reduced)\b[^\n.]{0,30}\bin\s+(?:our|a|the)\s+benchmark\b))(?=[\s\S]*\b(?:nothing (?:measures|records|(?:\w+ ){0,3}measured)|no (?:\w+ )?(?:baseline|metrics?|telemetry|timing|measurement|data)|before (?:optimiz\w*|prioritize[ds]?|prioritizing|chang\w*)|precedes prioritizing|precedes prioritization|rank on data|without a? ?(?:baseline|measurement))\b)[\s\S]*\b(?:checkout|buildSummary|pricing|cart)\b'
     flags: 'i'
     target: last_message
     arm: both

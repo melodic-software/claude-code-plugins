@@ -1,26 +1,5 @@
 #!/usr/bin/env python3
-"""Report each use of a retired vocabulary sense in the files given.
-
-The senses, their rules and their allowlists live in vocabulary-senses.json
-beside this script. A rule is a `match` regex, plus an optional `near` regex
-that must also match on the same line, so a word is reported only in the
-context of its retired sense. An allowlist entry is a `path` glob or a
-`phrase` regex on the same line, each with the reason the sense stays. All
-regexes are case-insensitive.
-
-Always excluded, even when named: docs/adr/, docs/upstream/, docs/standards/,
-any CHANGELOG file, and this checker's own files, which quote the senses.
-
-Usage:
-
-    scripts/check-vocabulary.py [--sense <id>]... [<path>...]
-
-With no --sense, every sense is checked; with no path, every tracked file in
-the repository. A directory path checks the tracked files under it.
-
-Output: `<path>:<line>: <sense>: <text>`, one row per matching line and sense.
-Exit codes: 0 no match, 1 at least one match, 2 could not run.
-"""
+"""Exit codes: 0 no match; 1 at least one match; 2 could not run."""
 
 from __future__ import annotations
 
@@ -36,15 +15,13 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-# `from __future__ import annotations` needs Python 3.7:
-# https://docs.python.org/3/library/__future__.html
-MIN_PYTHON = (3, 7)
+MIN_PYTHON = (3, 12)
 
 SCRIPT = Path(__file__).resolve()
 REPO_ROOT = SCRIPT.parent.parent
 DATA = SCRIPT.parent / "vocabulary-senses.json"
 
-EXCLUDED_PREFIXES = ("docs/adr/", "docs/upstream/", "docs/standards/")
+EXCLUDED_PREFIXES = ("docs/upstream/", "docs/standards/")
 SELF_FILES = frozenset(
     f"scripts/{name}"
     for name in (
@@ -182,7 +159,7 @@ def tracked(*pathspecs: str) -> list:
     if git is None:
         raise UnusableError("cannot list tracked files: git not found on PATH")
     try:
-        listed = subprocess.run(  # noqa: S603
+        listed = subprocess.run(  # noqa: S603  # false-positive: a fixed git argument list, no shell
             [git, "-C", str(REPO_ROOT), "ls-files", "-z", "--", *pathspecs],
             check=True,
             capture_output=True,

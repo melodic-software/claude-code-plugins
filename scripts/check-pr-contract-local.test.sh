@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-pr-contract-local.sh scripts/ci-squash-header-lines.sh scripts/ci-follow-ups-marker.sh scripts/lib/standards-cache.sh plugins/source-control/skills/pull-request/scripts/check-body-sections.sh plugins/source-control/hooks/pr-linkage-validator.sh docs/conventions/source-control.yaml
+# test-scope: scripts/check-pr-contract-local.sh scripts/ci-squash-header-lines.sh scripts/ci-follow-ups-marker.sh scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk plugins/source-control/skills/pull-request/scripts/check-body-sections.sh plugins/source-control/hooks/pr-linkage-validator.sh docs/conventions/source-control.yaml
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -93,17 +93,20 @@ Implement `scripts/check-pr-contract-local.sh` combining all deterministic PR ga
 - `scripts/added-file.sh`
 MD
 
-rc=0
-out="$(cd "$REPO_ROOT" && bash "$SCRIPT" --standards-dir "$STD" --title "fix(ci): add local PR contract pre-flight" --body-file "$valid_body" 2>"$TMP/valid.err")" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PR CONTRACT LOCAL:"*"passed"* && -z "$(cat "$TMP/valid.err")" ]]; then
+run_contract() {
+  rc=0
+  out="$(cd "$REPO_ROOT" && bash "$SCRIPT" --standards-dir "$STD" "$@" 2>"$TMP/contract.err")" || rc=$?
+  err="$(cat "$TMP/contract.err")"
+}
+
+run_contract --title "fix(ci): add local PR contract pre-flight" --body-file "$valid_body"
+if ((rc == 0)) && [[ "$out" == *"PR CONTRACT LOCAL:"*"passed"* && -z "$err" ]]; then
   ok "valid title and body exit 0 on stdout with empty stderr"
 else
-  fail "valid PR contract failed (rc=$rc) out=[$out] err=[$(cat "$TMP/valid.err")]"
+  fail "valid PR contract failed (rc=$rc) out=[$out] err=[$err]"
 fi
 
-rc=0
-out="$(cd "$REPO_ROOT" && bash "$SCRIPT" --standards-dir "$STD" --title "bad title" --body-file "$valid_body" 2>"$TMP/bad-title.err")" || rc=$?
-err="$(cat "$TMP/bad-title.err")"
+run_contract --title "bad title" --body-file "$valid_body"
 if ((rc == 1)) && [[ -z "$out" && "$err" == *"[pr-convention-policy]"*"conventional-commit"* ]]; then
   ok "invalid title exits 1 with finding on stderr only"
 else
@@ -113,9 +116,7 @@ fi
 committer_body="$TMP/committer.md"
 cp "$valid_body" "$committer_body"
 printf '\ncommitter breaks git signature verification\n' >>"$committer_body"
-rc=0
-out="$(cd "$REPO_ROOT" && bash "$SCRIPT" --standards-dir "$STD" --title "fix(ci): test squash guard" --body-file "$committer_body" 2>"$TMP/committer.err")" || rc=$?
-err="$(cat "$TMP/committer.err")"
+run_contract --title "fix(ci): test squash guard" --body-file "$committer_body"
 if ((rc == 1)) && [[ -z "$out" && "$err" == *"[ci-squash-header-lines]"*"committer "* ]]; then
   ok "body line starting with 'committer ' fails via ci-squash-header-lines"
 else
@@ -124,21 +125,45 @@ fi
 
 followup_body="$TMP/followup.md"
 sed 's/Pre-existing (advisory): //' "$valid_body" >"$followup_body"
-rc=0
-out="$(cd "$REPO_ROOT" && bash "$SCRIPT" --standards-dir "$STD" --title "fix(ci): test follow-up marker" --body-file "$followup_body" 2>"$TMP/followup.err")" || rc=$?
-err="$(cat "$TMP/followup.err")"
+run_contract --title "fix(ci): test follow-up marker" --body-file "$followup_body"
 if ((rc == 1)) && [[ -z "$out" && "$err" == *"[ci-follow-ups-marker]"* ]]; then
   ok "unmarked Follow-ups bullet fails by default"
 else
   fail "unmarked Follow-ups bullet should fail (rc=$rc) out=[$out] err=[$err]"
 fi
 
-rc=0
-out="$(cd "$REPO_ROOT" && bash "$SCRIPT" --standards-dir "$STD" --allow-unmarked-follow-ups --title "fix(ci): test follow-up marker" --body-file "$followup_body" 2>"$TMP/followup-allow.err")" || rc=$?
+run_contract --allow-unmarked-follow-ups --title "fix(ci): test follow-up marker" --body-file "$followup_body"
 if ((rc == 0)) && [[ "$out" == *"PR CONTRACT LOCAL:"*"passed"* ]]; then
   ok "--allow-unmarked-follow-ups permits unmarked Follow-ups bullets"
 else
-  fail "--allow-unmarked-follow-ups unexpected (rc=$rc) out=[$out] err=[$(cat "$TMP/followup-allow.err")]"
+  fail "--allow-unmarked-follow-ups unexpected (rc=$rc) out=[$out] err=[$err]"
 fi
+
+rc=0
+out="$(bash "$SCRIPT" --standards-dir="$STD" --title="fix(scripts): a=b" --body-file="$valid_body" 2>"$TMP/equals.err")" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PR CONTRACT LOCAL:"*"passed"* ]]; then
+  ok "the --option=value forms are accepted, and a value may hold ="
+else
+  fail "--option=value forms unexpected (rc=$rc) out=[$out] err=[$(cat "$TMP/equals.err")]"
+fi
+
+rc=0
+out="$(bash "$SCRIPT" --standards-dir="$STD" --title= --body= 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *'invalid title ""'* ]]; then
+  ok "--title= and --body= set empty values"
+else
+  fail "empty --title= and --body= unexpected (rc=$rc): $out"
+fi
+
+for spec in "--body-file=|--body-file requires a path" "--standards-dir=|--standards-dir requires a directory" \
+  "--bogus=x|unknown option: --bogus=x"; do
+  rc=0
+  out="$(bash "$SCRIPT" "${spec%%|*}" 2>&1)" || rc=$?
+  if ((rc == 2)) && [[ "$out" == *"${spec#*|}"* ]]; then
+    ok "${spec%%|*} exits 2"
+  else
+    fail "${spec%%|*} should exit 2 (rc=$rc): $out"
+  fi
+done
 
 test_harness::report

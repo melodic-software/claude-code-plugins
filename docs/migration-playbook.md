@@ -37,8 +37,7 @@ All schema and behavior claims below were verified against the official docs on 
 project's `settings.json`, on 2026-06-29, against the discover-plugins "Configure team marketplaces"
 guide; the "Extensibility contract v2.1" sections and their smoke tests on 2026-07-12 against Claude
 Code 2.1.207; the Organization section's skill-listing claims on 2026-07-15, and the decomposition/trigger-continuity procedure on 2026-07-16, against the skills doc).
-Re-verify fresh before acting, per
-[a date is never authority](contracts/upstream-drift/README.md#a-date-is-never-authority). Recheck a
+Re-verify fresh before acting: a date is not authority. Recheck a
 section when a Claude Code release note changes the plugin schema, skill-listing, or
 marketplace-settings behavior it states.
 
@@ -51,7 +50,7 @@ hooks plugin bundles many hooks of one concern. One-unit-per-plugin is not the n
 plugin per hook.
 
 - **Skills group by capability.** Distinct capabilities are distinct plugins; a single capability's
-  always-together facets bundle (e.g. a prototyping capability's `logic` and `ui` skills ship together).
+  always-together facets bundle (e.g. `prototype`'s `pressure-test` and `explore-directions` skills ship together).
 - **A skill splits only on distinct discovery intent, never per subcommand.** Two skills are
   warranted when their trigger vocabularies differ, because a user reaching for each says different
   things; a capability's subcommands stay action arguments of one skill. The restraint has a
@@ -83,8 +82,8 @@ procedure before choosing plugin and skill directories:
 3. **Name the focused skills by kind.** Action skills take focused action verbs; knowledge skills
    take focused noun phrases. When the split is facets-of-one-capability, keep the parent concept as
    the plugin name and move only the focused leaves below it. `prototype` is the worked precedent:
-   one throwaway-prototyping capability, distinct `logic` and `ui` discovery intents, shared
-   discipline at plugin scope.
+   one throwaway-prototyping capability, distinct `pressure-test` and `explore-directions` discovery
+   intents, shared discipline at plugin scope.
 4. **Preserve common policy once.** Put genuinely shared instructions/assets at plugin scope and
    have each sibling skill cite them. Do not duplicate a former mega-skill preamble into every leaf.
 5. **Prove trigger continuity.** Build a migration table mapping every old trigger phrase to one
@@ -187,8 +186,8 @@ one increment past the precedent). Behavioral gaps the docs leave open are resol
      repo's tracked files to one plugin's name, and plugin boundaries are the volatile axis across
      restructures. A further one-increment PRECEDENT-EXTENSION; each instance records its schema and
      resolution rules as a versioned contract under `docs/contracts/<concern>/` (template:
-     `docs/contracts/hook-telemetry/`; first instance:
-     [`docs/contracts/ecosystem-commands/`](contracts/ecosystem-commands/README.md)).
+     `lib/references/hook-telemetry.md`; first instance:
+     [`lib/references/ecosystem-commands.md`](../lib/references/ecosystem-commands.md)).
    - **Profiled folder for audience/deployment variants.** When one plugin's tracked config varies by
      *audience* or *deployment*, meaning a different framing, ranking lens, or branding per team /
      client / context, add a profile axis to the folder form. Files at `.claude/<plugin>/` are the **default
@@ -206,7 +205,7 @@ one increment past the precedent). Behavioral gaps the docs leave open are resol
      (profile axis), and the two compose (`.claude/<concern>/<profile-name>/`). Reference adopter:
      [`ai-briefing`](../plugins/ai-briefing/README.md).
    - **Resolution + override semantics, personal override naming, and the recommended consumer `.gitignore`
-     line** are owned by [`docs/contracts/config-cascade/`](contracts/config-cascade/README.md).
+     line** are owned by [`lib/references/config-cascade.md`](../lib/references/config-cascade.md).
      The layering axis is cross-cutting, so it is contracted once there rather than restated per
      seam. A surface declares its own keys and schema here or in its own owner doc, and points there
      for how its layers merge.
@@ -259,7 +258,7 @@ generated into each carrying plugin by `scripts/sync-shared-copies.sh`)
 evaluates every record against the consumer repo. Detection is one fixed step in setup `check`;
 cleanup is per-record and operator-gated in `apply`; judgment-bearing `migrate` content stays with
 the model per the record's `successor` prose. No new setup verb. The owner doc
-`docs/contracts/retired-conventions/README.md` carries the schema, the helper contract, and the
+`lib/references/retired-conventions.md` carries the schema, the helper contract, and the
 two fixed setup lines; this playbook only names the mechanism. Schema is repository-scope only:
 machine-scope files under `~/.claude/` stay outside it.
 
@@ -361,7 +360,7 @@ different layout**: a plugin's `evals/` tree of `<case>/prompt.md` plus `graders
 **What is adopted.** This marketplace uses `claude plugin eval` (version floor: [plugin evals § Requirements](https://code.claude.com/docs/en/plugin-evals#requirements)).
 The adopted surface is the `evals` plugin, whose `/evals:plugin-eval` guides a run of the command
 and whose `/evals:validate` checks case files with no model call, over the pilot suite at
-`plugins/evals/evals/`. `melodic-software/medley#1418` stays open on its own terms; this record does not close it.
+`plugins/evals/evals/`.
 
 **The suite format is the default for new cases.** The per-skill `evals/evals.json` corpus is
 legacy: `scripts/check-changed-skills.sh` still accepts it in place of a tagging suite case,
@@ -398,7 +397,7 @@ against the plugin you actually invoked. Then:
    default action, run with `skills_root` pointed at `<root>` via `/skill-quality:setup`) flags a
    *missing* eval file only for action-router-shaped skills, because its check fires on a `## Actions`
    heading, so a warranted non-router skill (e.g. `debug`) passes `check` without flagging the gap. Rely on the
-   direct file check or the coverage snapshot, not a green `check`, to confirm presence.
+   direct file check, not a green `check`, to confirm presence.
 2. **Schema + quality lint.** `/evals:validate plugins/<plugin>/evals` checks suite cases. For a
    legacy file, `/skill-quality:check validate-evals <skill>` (same `skills_root`)
    validates `evals/evals.json` against the bundled schema, then runs the deterministic
@@ -446,14 +445,14 @@ Separate **plugin-owned** logic from **consumer-owned** extension points:
   <bump>` and leaves `plugin.json` and `CHANGELOG.md` alone; the release pull request turns pending
   fragments into one version bump and one `CHANGELOG.md` entry per plugin
   ([ADR 0048](adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md)).
-  One edit that reaches several plugins, such as a shared library under `lib/`, takes one command:
-  `scripts/new-changelog-fragment.sh --stdin --carriers-of lib/<file> patch` writes the same body
-  into a fragment for every carrier in fragment mode. A plugin not yet on the list still bumps its
-  `version` and adds its `CHANGELOG.md` entry in the pull request.
+  For a shared `lib/` file, `scripts/new-changelog-fragment.sh --stdin --carriers-of lib/<file> patch`
+  writes one body for every carrier in fragment mode. `bump: none` does not pass for a carrier: CI's
+  `scripts/sync-shared-copies.sh --check-bump origin/main` refuses it, and no Git hook runs that. A
+  new plugin's author adds its name to `scripts/fragment-plugins.txt`.
 - **Fragment format.** Front matter holds one key, `bump: major`, `minor`, `patch` or `none`. The body
   uses `###` sections named Added, Changed, Deprecated, Removed, Fixed or Security, each with text and
-  with no `#` or `##` heading. A `bump: none` fragment needs only a line saying why no release is
-  needed. Until a release consumes a fragment, a later pull request may edit or delete it.
+  no `#` or `##` heading. A `bump: none` fragment needs only a line saying why. A plugin whose shared
+  copy changed needs a releasing bump. A later pull request may edit or delete an unreleased fragment.
 - **Consumers update deliberately** with `/plugin marketplace update <marketplace>`, which refetches
   the marketplace. Auto-update is off by default for a third-party marketplace such as this one, so
   a consumer gets no change they did not ask for unless they turned `autoUpdate` on
@@ -461,9 +460,8 @@ Separate **plugin-owned** logic from **consumer-owned** extension points:
   as of 2026-10-30; recheck when that list changes the default for other marketplaces or the
   `autoUpdate` key).
 - **Breaking-change / changelog note per plugin.** A change to behavior a consumer depends on, such
-  as a renamed option, a moved config path, or a removed action, is described in the fragment (or,
-  for a plugin not yet in fragment mode, the `CHANGELOG.md` entry), and the release writes it into
-  the plugin's own `CHANGELOG.md`, so a consumer updating deliberately sees what shifted. A change
+  as a renamed option, a moved config path, or a removed action, is described in the fragment, and
+  the release writes it into the plugin's own `CHANGELOG.md`, so a consumer updating deliberately sees what shifted. A change
   that adds a new trust surface additionally re-triggers the plugin-acceptance security review below.
 - **A breaking change bumps major at 1.0 or above, and minor at 0.x** with a `**Breaking:**` note
   leading its entry, as item 4 of the
@@ -491,12 +489,9 @@ Claude Code loads the plugin in place or from a copy
 fetched 2026-10-04; recheck when that section changes which sources load in place):
 
 - **A marketplace added from a local path** (`claude plugin marketplace add <clone>`, or a
-  `directory` source in checked-in settings): every plugin here has a relative-path source
-  (`./plugins/<name>`), and such a plugin loads in place from the clone. Edits take effect at the
-  next session start or `/reload-plugins` with no version change. Claude Code still writes a
-  `cache/<marketplace>/<plugin>/<version>/` entry and a `gitCommitSha` in `installed_plugins.json`,
-  but `claude plugin list --json` reports the clone as `readFromFolder` (measured on Claude Code
-  2.1.289 with a throwaway local marketplace). No drift.
+  `directory` source in checked-in settings): only a relative-path source loads in place, and
+  every plugin here has a `git-subdir` source pinned to a commit on `dist`. The install is a copy of
+  that published commit, so edits in the clone do not reach it. Use "Local iteration" below.
 - **A Git-hosted marketplace** (`melodic-software/claude-code-plugins` from GitHub, the normal
   consumer install): Claude Code copies the plugin into `cache/<marketplace>/<plugin>/<version>/`
   and loads the copy. The manifest `version` comes first when it computes the version, so a later
@@ -509,8 +504,7 @@ fetched 2026-10-04; recheck when that section changes which sources load in plac
 For a copied install:
 
 - **Ship a release** when the merged result must reach consumers: a fragment, then the release pull
-  request (or a version bump, for a plugin not yet in fragment mode). It is the only delivery
-  vehicle (see bullets above).
+  request. It is the only delivery vehicle (see bullets above).
 - **Force a fresh copy:** `claude plugin uninstall <name>@<marketplace> --keep-data` then
   `install` again, then `enable`. `uninstall` drops enabled state, so skipping `enable` leaves
   the plugin silently absent rather than silently stale. `--keep-data` keeps
@@ -539,12 +533,12 @@ can read afterward. A final version bump is pointless: there is no artifact left
 
 Consumer guidance to state in that PR body:
 
-- Installed copies keep working. The install is a version-keyed local snapshot, the same property
-  "Same-version commit drift" documents above, so a consumer who already installed the plugin
-  keeps it until they uninstall; retirement removes future installs and updates, not the copy on
-  disk.
-- Consumers should drop the plugin's `enabledPlugins` entry, which now names a plugin the
-  marketplace no longer publishes.
+- Installed copies stop loading once the consumer's copy of the catalog refreshes. The files stay
+  in the plugin cache, but `claude plugin list` shows `failed to load` with
+  `Plugin <name> not found in marketplace <marketplace>` (measured on Claude Code 2.1.358 with a
+  Git-hosted marketplace and a `git-subdir` entry).
+- Consumers should run `claude plugin uninstall <name>@<marketplace>`, which also drops the
+  plugin's `enabledPlugins` entry.
 - No tombstone and no `renames` entry (see "Version pinning and update delivery" above). If the
   capability moved into another plugin, say which one in the PR body and in the surviving plugin's
   changelog.
@@ -580,14 +574,10 @@ approval) and appear as standard tools. The connect cost differs by transport: a
 costs a **local process spawn on every session that enables the plugin**, used or not; an **HTTP/SSE/WS**
 server spawns no local process but still auto-connects (its trust prompt + tool-schema context cost).
 Tool-search deferral hides the tool *schema* from context until first use but does **not** defer the
-stdio spawn or the connect. That auto-start cost is why the default is **not** to ship MCP: two
-marketplace plugins ship one, each a dedicated server plugin under rule 2 below (`miro`, the
-Miro board capability; and `suno`, Suno's vendor-hosted server, shipped as its own plugin so users
-have an install path a plugin manages instead of adding the server by hand; see
-[its review record](plugin-acceptance-security-reviews.md#review-record-suno-third-party-remote-mcp-server)),
-and the discriminator below keeps it rare, reserved for a plugin genuinely useless without its server. A
-credentialed SHIP additionally ships `defaultEnabled: false`, so its server does not auto-start for
-consumers who never opt in.
+stdio spawn or the connect. That auto-start cost is why **no** marketplace plugin ships MCP:
+first-party custom servers (`miro`, `sql-server`) live in
+[`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers), and third-party
+remote HTTP servers (like Suno) are registered directly by users.
 
 **Uniform discriminator, applied to every server with no exemptions:**
 
@@ -602,22 +592,14 @@ consumers who never opt in.
 2. **No CLI + plugin is *useless* without the server → SHIP.** Bundle it and map each secret to
    `userConfig` `sensitive` (below). "Useless" is a high bar met by a **dedicated** server-wrapper
    plugin (its entire capability *is* the server); a plugin that runs in a reduced mode without the
-   server is *degraded-but-functional* (rule 3), not a SHIP. A stdio SHIP owns its spawn: an `npx`
-   command needs a `cmd /c` wrapper on Windows (#58510 below), so prefer invoking a bundled
-   `node <server>`, which sidesteps #58510 entirely. Two bundling mechanisms, ratified by the `miro`
-   SHIP (the first instance):
-   - **Single self-contained bundle (preferred).** An [esbuild](https://esbuild.github.io/) bundle
-     of the TypeScript source and every runtime dependency into one `dist/index.min.js`, with no shipped
-     `node_modules`, so no `NODE_PATH`. The source is the source of truth; the `.min.js` is committed
-     generated output (plugin install runs no build step), and a CI lane rebuilds it from source with
-     the pinned toolchain, fails on drift, and runs the artifact over stdio so a bundle that compiles
-     but cannot serve MCP is caught in CI. `.min.` keeps the generated bundle out of the
-     text-quality lanes (typos, editorconfig).
-   - **Committed `node_modules` under `${CLAUDE_PLUGIN_DATA}` (fallback).** For a server that cannot
-     be single-file bundled, ship its `node_modules` and set
-     `env.NODE_PATH: "${CLAUDE_PLUGIN_DATA}/node_modules"` (the persist-deps example in
-     [Install dependencies into the data directory](https://code.claude.com/docs/en/plugins/components#install-dependencies-into-the-data-directory)) or it fails at startup
-     with `MODULE_NOT_FOUND`.
+   server is *degraded-but-functional* (rule 3), not a SHIP. A stdio SHIP owns its spawn: prefer
+   invoking a bundled `node <server>` over `npx` (see the Windows bullet below). The plugin ships the server's own source with
+   its `package.json` and `package-lock.json`, and the server installs its third-party packages on
+   first launch, as [on-demand dependencies](../lib/references/on-demand-dependencies.md) requires.
+   Commit no `node_modules` and no bundle of third-party code: start it via a bundled `node` launcher
+   that runs `npm ci --omit=dev --ignore-scripts` into a lockfile-keyed directory under
+   `${CLAUDE_PLUGIN_DATA}` and then starts the server, exiting with cause and repair command on
+   failure, and verify two stdio starts in CI.
 
    A SHIP that connects to a **credentialed external service** ships `defaultEnabled: false`. It
    installs disabled and the consumer opts in, so enabling the marketplace does not auto-start a
@@ -627,16 +609,16 @@ consumers who never opt in.
    gracefully or loads the tool via `ToolSearch` when present. This is the extensibility model's
    "swap the MCP server, not a pluggable abstraction": declare the dependency, don't fork.
 
-   Do not work around this rule. `songwriting` runs without Suno, so Suno's server has its own plugin
-   (rule 2). These were rejected because by default each still connects the server in sessions that
-   never use it: shipping the server in the `songwriting` plugin's own `.mcp.json` (an update would
-   also add it to existing installs), listing `suno` in `songwriting`'s `dependencies`
-   (`songwriting` does not load unless `suno` is enabled), and exempting vendor-hosted OAuth servers
-   or one named plugin. Look at the rule again if Claude Code by default connects a plugin's server
-   only when it is used. Today the
+   Do not work around this rule. `songwriting` runs without Suno, so users register Suno's remote
+   HTTP server directly (`https://api.suno.com/mcp`) rather than receiving it through a plugin.
+   These were rejected because by default each still connects the server in sessions that never use
+   it: shipping the server in the `songwriting` plugin's own `.mcp.json` (an update would also add
+   it to existing installs), and exempting vendor-hosted OAuth servers or one named plugin. Look at
+   the rule again if Claude Code by default connects a plugin's server only when it is used. Today
+   the
    [discovery cache](https://code.claude.com/docs/en/mcp#server-status-detail) does this for some
    remote servers, and it is off by default.
-4. **Medley-/infra-bound server (no general-purpose plugin, or repo-coupled identity) → STAY
+4. **Repo-/infra-bound server (no general-purpose plugin, or repo-coupled identity) → STAY
    repo-level.** Not a plugin concern.
 
 **Secrets go through `userConfig` `sensitive`.** A SHIP declares each secret as a `userConfig` entry with
@@ -645,16 +627,16 @@ consumers who never opt in.
 and substitutes it as `${user_config.KEY}`.
 But **where** it goes depends on transport: a **stdio** server takes it in `.mcp.json` `env`, while
 a **remote HTTP/SSE/WS** server takes it in `headers` / `headersHelper` (`env` only reaches a spawned
-stdio process, so an HTTP key placed in `env` never authenticates). medley's own config shows the
-split: `context7`/`ref` are HTTP and pass their key via `headers` (`x-api-key` / `x-ref-api-key`),
+stdio process, so an HTTP key placed in `env` never authenticates). For
+example, `context7`/`ref` are HTTP and pass their key via `headers` (`x-api-key` / `x-ref-api-key`),
 whereas a stdio server like `perplexity` uses `env`. Keychain storage is shared with OAuth tokens
 and its total size is limited ([user configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration)), so keep values small.
 
-**The medley launcher stack: only its Node-pinning layer is medley-local.** medley's
-`fnm exec + tools/mcp-launcher/launcher.js` stack solves two problems that generalize differently:
+**A repo-level launcher stack: only its Node-pinning layer is repo-local.** A launcher that runs
+`npx` servers through `fnm exec` solves two problems that generalize differently:
 
-- **GUI-host Node PATH via `.nvmrc` pinning, medley-local.** A plugin does not need it; bundle
-  assets via `${CLAUDE_PLUGIN_ROOT}` (+ `${CLAUDE_PLUGIN_DATA}` for a built server's `node_modules`).
+- **GUI-host Node PATH via `.nvmrc` pinning, repo-local.** A plugin does not need it; bundle
+  assets via `${CLAUDE_PLUGIN_ROOT}` (+ `${CLAUDE_PLUGIN_DATA}` for a server's installed `node_modules`).
 - **Windows bare-`npx` `spawn ENOENT`, a general plugin problem.** Plugin-shipped stdio
   MCPs that spawn `npx` fail on native Windows until wrapped with `cmd /c`
   ([anthropics/claude-code#58510](https://github.com/anthropics/claude-code/issues/58510); read its
@@ -663,29 +645,24 @@ and its total size is limited ([user configuration](https://code.claude.com/docs
   `npx` for you: a SHIP that runs `npx` must ship its own `cmd /c` wrapper, while a SHIP that runs a
   bundled `node <server>` sidesteps the bug entirely.
 
-So the `.nvmrc`/fnm layer stays medley-bound, but the Windows-`npx` concern travels with any
+So the `.nvmrc`/fnm layer stays repo-bound, but the Windows-`npx` concern travels with any
 `npx`-spawning SHIP.
 
-**Consuming a sibling plugin's MCP tools (first instance: `event-storming` → `miro`).** When plugin A's
-skill drives plugin B's bundled MCP server, three rules hold:
+**Consuming a sibling plugin's MCP tools.** When plugin A's skill drives plugin B's bundled server
+(standalone servers in [`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers)
+register directly under their own server key, e.g. `mcp__miro__…`), three rules hold:
 
 - **Namespaced tool names.** A plugin-bundled server's tools are callable as
-  `mcp__plugin_<plugin>_<server>__<tool>`, so for `miro` that is `mcp__plugin_miro_miro__miro_create_board`
-  ([mcp reference](https://code.claude.com/docs/en/mcp)). A bare `miro_*` name, or a bare-server-key
-  `mcp__miro__…`, does **not** resolve for a plugin-bundled server. Any *declarative* reference
-  (a skill's `allowed-tools`, a permission rule, a subagent `tools` field, a hook matcher) must use the
-  full prefixed form; a matcher against the bare server key never fires. In model-facing prose the
-  runtime resolves the tool the model actually calls, so a skill may name tools by their bare
-  conceptual `<tool>` **provided it states once** that those names denote the provider's tools under
-  the `mcp__plugin_<plugin>_<server>__` prefix (`simulation` does this in its availability gate).
-- **Availability gate probes the prefixed form.** The consumer detects the capability by checking a
-  prefixed tool (`mcp__plugin_miro_miro__miro_list_boards`), not a bare name. Otherwise the gate can
-  never fire and the consumer silently stays in its degraded default forever.
-- **Soft dependency, never bundle-or-fork.** The consumer does not bundle the provider's server nor
-  hard-depend on it: it keeps its no-server default (here structured-markdown), documents that the
-  enhanced path requires the separately-enabled provider plugin, and degrades gracefully when the
-  provider's tools are absent. This is the cross-plugin form of the "swap the MCP server, not a
-  pluggable abstraction; declare the dependency, don't fork" rule above.
+  `mcp__plugin_<plugin>_<server>__<tool>`
+  ([mcp reference](https://code.claude.com/docs/en/mcp)); bare `<tool>` or `mcp__<server>__…` names
+  do **not** resolve. Declarative references (`allowed-tools`, permission rules, subagent `tools`,
+  hook matchers) must use the full prefixed form; prose may name conceptual `<tool>` after stating
+  the live prefix once.
+- **Availability gate probes the prefixed form.** Detect the capability via a prefixed tool (or
+  `__<tool>` suffix across any prefix), never a bare name.
+- **Soft dependency, never bundle-or-fork.** Keep a no-server default (e.g. `event-storming`'s
+  markdown default), document the separately configured MCP server, and degrade gracefully when
+  absent.
 
 ## Plugin-form caveats (works in-repo, breaks as a plugin)
 
@@ -719,7 +696,7 @@ Catalog these per migration; they are the usual failures when an in-repo skill b
 For each skill/hook/agent being migrated:
 
 1. **Research fresh.** Read the official docs for every component involved, by the
-   [fetch route](contracts/upstream-drift/README.md#reading-the-basis-the-fetch-route).
+   [fetch route](official-docs.md#reading-a-page).
 2. **Scope one capability.** One cohesive plugin; no grab-bags. If the source is oversized, run
    "Decompose an oversized skill before packaging it" and retain its trigger-migration evidence.
 3. **De-couple from the source repo.** Remove hardcoded paths/names; route project-specifics to the
@@ -742,10 +719,9 @@ For each skill/hook/agent being migrated:
    delivery" above.
 11. **Publish.** Set `keywords` and `metadata.category` (from [catalog-taxonomy.md](catalog-taxonomy.md))
     in `plugin.json`, add an entry with `name` and `source` to `.claude-plugin/marketplace.json`, and run
-    `node scripts/generate-marketplace.mjs`, which writes the entry's `category` and `tags`. The plugin `source` is the
-    `./`-prefixed relative path (e.g. `./plugins/<name>`). Bare names fail `claude plugin validate --strict`
-    even with `metadata.pluginRoot` set, despite the marketplaces-doc example to the contrary (verified
-    2026-06-23). Then run `claude plugin validate --strict <repo-root>` to validate the **catalog manifest
+    `node scripts/generate-marketplace.mjs`, which projects the entry's other fields from `plugin.json`. The published `source` is a
+    `git-subdir` object: the repository's HTTPS `.git` `url`, `path` `plugins/<name>`, `ref` `dist`, and
+    the `sha` of a `dist` commit, which each release of the plugin updates. Then run `claude plugin validate --strict <repo-root>` to validate the **catalog manifest
     itself**: a bad entry surfaces only there, not in per-plugin validation. The catalog page
     (`docs/catalog.md`) regenerates from the manifests, so run `node scripts/generate-catalog.mjs`.
 
@@ -753,9 +729,8 @@ For each skill/hook/agent being migrated:
 
 **Foundations first** (Fowler's Branch by Abstraction). Establish the shared foundations, meaning the
 conventions in this playbook, the shared `lib/` source of truth
-(`scripts/shared-copies.txt`,
-[ADR 0154](adr/0154-share-code-between-plugins-as-generated-copies-of-one-source.md)), and
-the persistence/config pattern above, in one small sequential PR *before* fanning out. Everything
+(`scripts/shared-copies.txt`), and the persistence/config pattern above, in one small sequential PR
+*before* fanning out. Everything
 downstream builds on those conventions.
 
 **Per-unit atomic PRs, authored in parallel.** One PR per cohesive migratable unit: small changesets
@@ -793,8 +768,8 @@ A plugin runs code on the consumer's machine and can wire Claude to external sys
 here, whether new or a version bump that adds a trust surface, passes this review** in addition to the migration
 gate above (whose step 6 gates PII/secrets). **Deny by default** any surface below that can't be justified.
 Facts verified against the plugins/MCP reference 2026-07-09 and re-verified against the plugins,
-plugins-reference, and hooks pages 2026-07-17; re-verify per
-[a date is never authority](contracts/upstream-drift/README.md#a-date-is-never-authority).
+plugins-reference, and hooks pages 2026-07-17; re-verify
+before relying on one: a date is not authority.
 Recheck when a Claude Code release note changes hook command substitution, `userConfig`
 interpolation, or what a plugin may bundle.
 
@@ -819,13 +794,10 @@ interpolation, or what a plugin may bundle.
      outright: it is arbitrary code execution in a workspace the consumer never trusted.
      `harness-config:audit-permission-grants` check P1 detects exactly these shapes and is the
      mechanical half of this criterion.
-2. **MCP servers: `.mcp.json` / inline in `plugin.json`.** `miro` is the only plugin that ships a
-   **local** `stdio`, bundled server (its record in
-   [the review log](plugin-acceptance-security-reviews.md#review-record-miro-first-party-mcp-server-accept-2026-07-12));
-   `suno` is the only plugin that ships a **remote** server, Suno's vendor-hosted `https://api.suno.com/mcp`
-   (its record in
-   [the review log](plugin-acceptance-security-reviews.md#review-record-suno-third-party-remote-mcp-server)).
-   A remote server remains the higher-scrutiny case. A plugin's MCP server **starts automatically when the plugin is enabled**
+2. **MCP servers: `.mcp.json` / inline in `plugin.json`.** No marketplace plugin currently ships a
+   local or remote MCP server (first-party custom MCP servers live in
+   [`melodic-software/mcp-servers`](https://github.com/melodic-software/mcp-servers)); a remote
+   server remains the higher-scrutiny case. A plugin's MCP server **starts automatically when the plugin is enabled**
    (subject to per-server approval), unless it ships `defaultEnabled: false`. Check: the server host/URL and who runs it (first-party vs a third party you're delegating trust
    to); transport (local `stdio` vs remote `http`/`sse`/`ws`); **what data leaves the machine**, since a remote
    server receives whatever Claude sends and, if it returns external content, is a prompt-injection vector
@@ -875,15 +847,15 @@ interpolation, or what a plugin may bundle.
      and [Distribute through organization settings](https://code.claude.com/docs/en/plugins/host-marketplace#distribute-through-organization-settings).
      As of 2026-10-07. Recheck when the archive section makes `sha256` required or changes the URL
      rules, or when organization sync starts accepting `archive`. Enforced by `scripts/validate-plugin-contracts.mjs`
-     over `.claude-plugin/marketplace.json`. This marketplace publishes every plugin as a relative path
-     (`"source": "./plugins/<name>"`), so no entry uses `archive` today; the rule governs the first that
+     over `.claude-plugin/marketplace.json`. This marketplace publishes every plugin as a `git-subdir`
+     source pinned to a `dist` commit, so no entry uses `archive` today; the rule governs the first that
      does.
 7. **Main-thread and PATH surfaces.** A plugin `settings.json` `agent` entry takes over the
    consumer's main thread, and is prohibited by default per the component stance table in
    [plugin-philosophy.md](plugin-philosophy.md); an exception requires the documented justification
-   the stance demands, reviewed here. A top-level `bin/` is not accepted (the component stance table and
-   `scripts/check-plugin-manifest-presence.sh` carry the reason); executables live under
-   `scripts/`, and each one's provenance is reviewed like any hook script.
+   the stance demands, reviewed here. No plugin but `external-agents` may have a top-level `bin/`
+   (the component stance table and `scripts/check-plugin-manifest-presence.sh` carry the reason);
+   executables live under `scripts/`, and each one's provenance is reviewed like any hook script.
 
 Record accept/deny + rationale for any plugin touching surfaces 2, 5, 6, or 7; a later version bump
 that introduces a new surface re-triggers this review. Each record is a dated section in the
@@ -899,14 +871,14 @@ authority.
 | Feature | Position | Rationale |
 |---|---|---|
 | `strict` per entry | adopt default (`true`; omit the field) | No entry in `.claude-plugin/marketplace.json` sets `strict`. Every plugin here ships `plugin.json`. Default `strict: true` keeps that file the component authority. `strict: false` with entry component fields is rejected: that is marketplace-entry-as-definition, which this catalog does not use. Source: [strict mode](https://code.claude.com/docs/en/plugins/marketplace-reference#strict-mode). |
-| `renames` | reject | `.claude-plugin/marketplace.json` carries no `renames` map. A rename is a clean break: an old-name install gets `Plugin "<name>" not found in marketplace` and the consumer re-enables the new name. Source: [migrate users with a renames map](https://code.claude.com/docs/en/plugins/host-marketplace#migrate-users-with-a-renames-map). |
+| `renames` | reject | `.claude-plugin/marketplace.json` carries no `renames` map. See "Version pinning and update delivery" above. Source: [migrate users with a renames map](https://code.claude.com/docs/en/plugins/host-marketplace#migrate-users-with-a-renames-map). |
 | `userConfig` | adopt | Sanctioned mechanism for tokens, paths, and toggles. Declare `sensitive: true` for credentials. Already in use. Source: [user configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration). |
 | `channels` | defer | Component-stances Wait: no fleet gap. Re-verify before a plugin binds a message channel. Source: the Channels row of [Component stances](plugin-philosophy.md#component-stances). |
-| Relative-path sources vs a URL marketplace add | design-around | Relative `./plugins/<name>` sources resolve only when Claude Code has the marketplace files (`github`, `git`, `file`, `directory`). A marketplace `url` fetch of `marketplace.json` alone cannot resolve them. This catalog stays a GitHub git marketplace; do not publish it as a JSON URL. Source: [relative path plugin source](https://code.claude.com/docs/en/plugins/marketplace-reference#relative-path-plugin-source) for the source types and [avoid relative-path entries in a URL-hosted marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#avoid-relative-path-entries-in-a-url-hosted-marketplace), as of 2026-10-30; recheck when either section changes which marketplace sources resolve relative paths. |
+| Relative-path sources vs a URL marketplace add | design-around | No entry uses a relative path today; the constraint applies if one returns. Relative `./plugins/<name>` sources resolve only when Claude Code has the marketplace files (`github`, `git`, `file`, `directory`). A marketplace `url` fetch of `marketplace.json` alone cannot resolve them. This catalog stays a GitHub git marketplace; do not publish it as a JSON URL. Source: [relative path plugin source](https://code.claude.com/docs/en/plugins/marketplace-reference#relative-path-plugin-source) for the source types and [avoid relative-path entries in a URL-hosted marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#avoid-relative-path-entries-in-a-url-hosted-marketplace), as of 2026-10-30; recheck when either section changes which marketplace sources resolve relative paths. |
 | `command` plugin source | reject | None in this catalog. Claude Code shows the user the command and runs it only once they accept it, then runs it at every install and update and once per session; an administrator blocks the source with `disableCommandPluginSources`. Source: [command plugin source](https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source) and, for accepting the command, [install from your shell](https://code.claude.com/docs/en/plugins/install#install-from-your-shell), as of 2026-10-30; recheck when either section changes how the command is accepted or when it runs. |
-| `headersHelper` | reject | Requires `strict: false` on the entry and takes effect only on an `archive` source. Background auto-update skips it. This catalog is relative-path, not archive. Sources, as of 2026-10-30: [add a headersHelper to a plugin entry](https://code.claude.com/docs/en/plugins/host-marketplace#add-a-headershelper-to-a-plugin-entry) for `strict: false`, [validation messages](https://code.claude.com/docs/en/plugins/marketplace-reference#validation-messages) for the `archive`-only effect, and [which marketplaces and plugins auto-update](https://code.claude.com/docs/en/plugins/loading#which-marketplaces-and-plugins-auto-update) for the skip. Recheck when one of those sections changes the fact cited from it. |
+| `headersHelper` | reject | Requires `strict: false` on the entry and takes effect only on an `archive` source. Background auto-update skips it. This catalog is `git-subdir`, not archive. Sources, as of 2026-10-30: [add a headersHelper to a plugin entry](https://code.claude.com/docs/en/plugins/host-marketplace#add-a-headershelper-to-a-plugin-entry) for `strict: false`, [validation messages](https://code.claude.com/docs/en/plugins/marketplace-reference#validation-messages) for the `archive`-only effect, and [which marketplaces and plugins auto-update](https://code.claude.com/docs/en/plugins/loading#which-marketplaces-and-plugins-auto-update) for the skip. Recheck when one of those sections changes the fact cited from it. |
 | Version computation | adopt as constraint | Rung order: `plugin.json` `version`, then the entry `version`, then source-type (git SHA, archive digest, or unknown). This catalog pins `version` in every `plugin.json` so updates are explicit. Do not omit it to track SHA. Source: [how Claude Code computes the version](https://code.claude.com/docs/en/plugins/loading#how-claude-code-computes-the-version). |
-| `bin/` under org-managed distribution | adopt as constraint: no plugin ships a top-level `bin/` | Documented constraint ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#distribute-through-organization-settings), fetched 2026-09-29; repeated on [sync your organization's plugins](https://claude.com/docs/plugins/org-sync#keep-executables-out-of-the-top-level-bin-directory)): "**Top-level `bin/` directory**: claude.ai rejects a plugin that has one and syncs the rest of the marketplace. The error message starts with `Plugin contains a top-level bin/ directory`. Keep executables in another directory, such as `scripts/`, and reference them as `${CLAUDE_PLUGIN_ROOT}/scripts/<name>` from your hooks or MCP server configs". The `source-control` wrappers live under `plugins/source-control/scripts/` and `babysit-prs` invokes them by their `${CLAUDE_PLUGIN_ROOT}/scripts/` paths, so no divergence remains, and `scripts/check-plugin-manifest-presence.sh` fails any plugin that adds a `bin/`. |
+| `bin/` under org-managed distribution | adopt as constraint: no plugin but `external-agents` ships a top-level `bin/` | Documented constraint ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#distribute-through-organization-settings), fetched 2026-09-29; repeated on [sync your organization's plugins](https://claude.com/docs/plugins/org-sync#keep-executables-out-of-the-top-level-bin-directory)): "**Top-level `bin/` directory**: claude.ai rejects a plugin that has one and syncs the rest of the marketplace. The error message starts with `Plugin contains a top-level bin/ directory`. Keep executables in another directory, such as `scripts/`, and reference them as `${CLAUDE_PLUGIN_ROOT}/scripts/<name>` from your hooks or MCP server configs". The `source-control` wrappers live under `plugins/source-control/scripts/` and `babysit-prs` invokes them by their `${CLAUDE_PLUGIN_ROOT}/scripts/` paths, and `scripts/check-plugin-manifest-presence.sh` fails any other plugin that adds a `bin/`. `external-agents` ships its public command there, so organization sync skips it: see the `bin/` row of [Component stances](plugin-philosophy.md#component-stances). |
 | Submit plugins to `claude-community` | reject | This repository is the distribution channel. `claude-community` is Anthropic's third-party catalog with a separate submission bar. Forks may list there; this fleet does not. This is a decision, not a permanent ban: revisit it if a specific plugin gets outside demand. Source: [Anthropic's marketplaces](https://code.claude.com/docs/en/plugins/anthropic-marketplaces#anthropic%E2%80%99s-marketplaces). |
 
 - **Claim:** the table records the marketplace's stance on each named schema feature and gotcha.
@@ -984,18 +956,13 @@ Reintegration (below) covers a repo that already ran an in-repo copy and now swi
    install <plugin>@<marketplace> --scope project --config KEY=VALUE …` (repeatable, schema-validated).
    Where the values are stored, whatever the enable scope, is in
    [Configuration ownership and scope](plugin-philosophy.md#configuration-ownership-and-scope).
-   Re-running that command later against an already-installed plugin prints `already installed`
-   **and still writes the value** (smoke-test C), so a headless reconfiguration is another `--config`
-   install rather than an uninstall/reinstall. The verified-version record, which covers a
-   same-scope `--scope project` rerun of a `string` option, lives in the
-   [plugin-reconfiguration convention](contracts/plugin-reconfiguration/README.md#verified-version-record).
-   A rejected value still exits 0, so read the stored value back rather than assuming the write
-   landed. For a non-sensitive option, read it
-   from where that storage rule puts it, not from the project
-   settings this command names; a `sensitive` value is absent from settings entirely (smoke-test A)
-   and cannot be verified this way. Interactively, `/plugin configure` owns personal
-   `userConfig`; an explicit setup skill owns any separate tracked project configuration declared by
-   the plugin.
+   To change a value later, follow the
+   [plugin-reconfiguration convention](contracts/plugin-reconfiguration/README.md#the-routes).
+   On an install rerun, a rejected value still exits 0, so read the stored value back rather than
+   assuming the write landed. For a non-sensitive option, read it from where that storage rule puts
+   it, not from the project settings this command names; a `sensitive` value is absent from settings
+   entirely (smoke-test A) and cannot be verified this way.
+   An explicit setup skill owns any separate tracked project configuration declared by the plugin.
 4. **Headless prompting caveat.** Install never prompts non-interactively, and a required `userConfig`
    option left unset does **not** block the install; it stays advisory until set (smoke-test C). Seed
    every required option on the install command so the plugin does not run unconfigured.
@@ -1041,17 +1008,9 @@ options to a published plugin for a single consumer's low-value nicety.
    marketplace does not install its plugins, so do both explicitly at project scope: `claude plugin
    marketplace add <repo> --scope project` then `claude plugin install <plugin>@<marketplace> --scope
    project --config KEY=VALUE …`, seeding every
-   non-default `userConfig` toggle on that install command. Re-running it later against an
-   already-installed plugin prints `already installed` **and still writes the value** (smoke-test C),
-   so a headless reconfiguration is another `--config` install, not an uninstall/reinstall. The
-   verified-version record, which covers a same-scope `project` rerun of a `string` option (the
-   scope this step uses), lives in the
-   [plugin-reconfiguration convention](contracts/plugin-reconfiguration/README.md#verified-version-record).
-   A rejected value still exits 0, so read the stored value back before reporting a
-   project-scope reconfiguration as applied. For a non-sensitive option, read it from where
-   [Configuration ownership and scope](plugin-philosophy.md#configuration-ownership-and-scope) puts it whatever the enable
-   scope, not from the project settings this command names; a
-   `sensitive` value is absent from settings entirely (smoke-test A) and cannot be verified this way.
+   non-default `userConfig` toggle on that install command. To change a value
+   later, and to read it back before reporting it as applied, follow step 3 of
+   [Fresh-consumer onboarding](#fresh-consumer-onboarding).
    **Exception:** a `directory`/`file` relative-path entry in checked-in project settings resolves
    against the repo checkout (cloud sessions included). See
    [`docs/cloud-sessions.md`](cloud-sessions.md). Otherwise the marketplace is known but the plugin is absent, and step 3's
@@ -1104,9 +1063,9 @@ in-repo server**, picking one:
 
 - Don't pre-build cross-plugin `dependencies` graphs until two plugins genuinely share a need.
 - Don't abstract a shared library before a second consumer exists (Rule of Three); at the threshold,
-  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers
-  ([ADR 0154](adr/0154-share-code-between-plugins-as-generated-copies-of-one-source.md)) or `@melodic-software/automation-core` for
-  automation code ([ci-workflows ADR 0003](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0003-run-shared-automation-from-this-repository-as-capability-workflows.md)) rather
+  reuse registered entries in `scripts/shared-copies.txt` for plugin helpers or
+  `@melodic-software/automation-core` for automation code
+  ([ci-workflows ADR 0003](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0003-run-shared-automation-from-this-repository-as-capability-workflows.md)) rather
   than adding unmaintained copies.
 - Don't rely on any mechanism not confirmed from current docs this session. If a customization need has
   no proven native path yet, record it here as a gap and keep the workaround in the consumer's repo until

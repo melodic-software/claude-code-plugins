@@ -249,7 +249,7 @@ Write the query with the `resolution` feature, not the device-pixel-ratio form; 
 why.
 
 - **Pointer**: MDN, `-webkit-device-pixel-ratio`,
-  <https://developer.mozilla.org/en-US/docs/Web/CSS/@media/-webkit-device-pixel-ratio>
+  <https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/-webkit-device-pixel-ratio>
 
 **Audit: Suggestion.** Separation borders drawn at the full `css.border_px.standard` on
 high-density screens where the project has, or could take, a hairline token.

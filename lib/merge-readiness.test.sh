@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json plugins/guardrails/hooks/fixtures/pull-open.json
 
-# shellcheck disable=SC2016
 set -uo pipefail
 
 TEST_TMPDIR="$(mktemp -d)"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_MG_FIXTURES="$LIB_DIR/../plugins/guardrails/hooks/merge-guard-fixtures.sh"
+if [[ -f "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  _MG_FIXTURES="$(bash "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" --resolve plugins/guardrails/hooks/merge-guard-fixtures.sh)" || exit 2
+fi
 # shellcheck source=../plugins/guardrails/hooks/merge-guard-fixtures.sh source-path=SCRIPTDIR
-source "$LIB_DIR/../plugins/guardrails/hooks/merge-guard-fixtures.sh"
+source "$_MG_FIXTURES"
 CLI="$LIB_DIR/merge-readiness.sh"
 
 check() {
@@ -16,27 +20,38 @@ check() {
   RC=$?
 }
 ENVS=()
+
+assert_verdict() { assert_eq "$1" "$2" "$(head -n 1 <<<"$OUT")"; }
+run_order() { grep -E '^def (at|order): ' "$LIB_DIR/$1" || echo "$1 defines no run order"; }
+assert_eq "the policy orders check runs as the rollup rule does" "$(run_order check-rollup.jq)" "$(run_order merge-readiness-checks.jq)"
+
 pr_json() {
   jq -n --argjson labels "${1:-[]}" '{state: "open", head: {sha: "abc123"}, base: {repo: {full_name: "acme/widgets"}},
     labels: ($labels | map({name: .}))}' >"$FIX/pr.json"
 }
 
+jq_in_place() {
+  local file="$1"
+  shift
+  jq "$@" "$file" >"$file.next" && mv "$file.next" "$file"
+}
+
 scenario none none green green
 check acme/widgets 42
 assert_exit "clean PR -> READY" 0 "$RC"
-assert_eq "clean PR -> first line READY" READY "$(head -n 1 <<<"$OUT")"
+assert_verdict "clean PR -> first line READY" READY
 
 scenario none none green green
 pr_json '["PR-Verify-Failed"]'
 check acme/widgets 42
 assert_exit "a hold label in another case -> held" 1 "$RC"
-assert_eq "hold label -> BLOCKED hold-label" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
+assert_verdict "hold label -> BLOCKED hold-label" "BLOCKED hold-label"
 assert_contains "hold label -> named as GitHub shows it" "$OUT" "Hold labels: PR-Verify-Failed"
 
 scenario none none green green
 pr_json '["Security: Outside-Actor"]'
 check acme/widgets 42
-assert_eq "outside-actor label in another case -> BLOCKED hold-label" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
+assert_verdict "outside-actor label in another case -> BLOCKED hold-label" "BLOCKED hold-label"
 
 scenario none none green green
 pr_json '["On Hold"]'
@@ -44,12 +59,12 @@ check acme/widgets 42
 assert_exit "a label no binding lists -> READY" 0 "$RC"
 printf 'tracker:\n  config:\n    merge_hold_labels:\n      - do-not-merge\n      - " on hold "\n' >"$FIX/contents_work-items.yaml"
 check acme/widgets 42
-assert_eq "a label the tracker binding lists -> BLOCKED hold-label" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a label the tracker binding lists -> BLOCKED hold-label" "BLOCKED hold-label"
 assert_contains "binding hold label -> named as GitHub shows it" "$OUT" "Hold labels: On Hold"
 run "a label the tracker binding lists -> the guardrails hook refuses the merge" 'gh pr merge 42' 2
 pr_json '["DO-NOT-MERGE"]'
 check acme/widgets 42
-assert_eq "a binding still holds the built-in labels" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a binding still holds the built-in labels" "BLOCKED hold-label"
 pr_json '[]'
 list_key='tracker:\n  config:\n    merge_hold_labels:'
 for shape in \
@@ -78,8 +93,10 @@ assert_contains "a merge_hold_labels that is no list -> the hook names the setti
 mkdir -p "$TEST_TMPDIR/crlf"
 printf '#!/usr/bin/env bash\n%q "$@" | sed "s/\$/\\r/"\n' "$(command -v jq)" >"$TEST_TMPDIR/crlf/jq"
 chmod +x "$TEST_TMPDIR/crlf/jq"
-OUT=$(env PATH="$TEST_TMPDIR/crlf:$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$CLI" acme/widgets 42 2>&1)
-assert_eq "a merge_hold_labels that is no list, read by a jq that writes CRLF -> BLOCKED hold-label" "BLOCKED hold-label" "$(head -n 1 <<<"$OUT")"
+ENVS=(PATH="$TEST_TMPDIR/crlf:$BIN:$PATH")
+check acme/widgets 42
+ENVS=()
+assert_verdict "a merge_hold_labels that is no list, read by a jq that writes CRLF -> BLOCKED hold-label" "BLOCKED hold-label"
 for value in '' ' null' ' []' ' [7, true]' '\n      - other # why'; do
   printf '%b' "$list_key$value\n" >"$FIX/contents_work-items.yaml"
   check acme/widgets 42
@@ -103,8 +120,10 @@ pr_json '[]'
 mkdir -p "$TEST_TMPDIR/no-awk"
 printf '#!/usr/bin/env bash\nexit 2\n' >"$TEST_TMPDIR/no-awk/awk"
 chmod +x "$TEST_TMPDIR/no-awk/awk"
-OUT=$(env PATH="$TEST_TMPDIR/no-awk:$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$CLI" acme/widgets 42 2>&1)
-assert_exit "a parser that does not run -> UNCHECKED" 3 "$?"
+ENVS=(PATH="$TEST_TMPDIR/no-awk:$BIN:$PATH")
+check acme/widgets 42
+ENVS=()
+assert_exit "a parser that does not run -> UNCHECKED" 3 "$RC"
 rm -f "$FIX/contents_work-items.yaml"
 
 scenario none requested green green
@@ -142,14 +161,19 @@ CFG="$TEST_TMPDIR/config"
 SKILL_COPY="$CFG/plugins/cache/m/source-control/1.0.0/skills/pull-request/scripts"
 mkdir -p "$SKILL_COPY"
 SC_SCRIPTS="$LIB_DIR/../plugins/source-control/skills/pull-request/scripts"
-cp "$SC_SCRIPTS/merge-readiness.sh" "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" \
-  "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" \
-  "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$SC_SCRIPTS/merge-readiness-target.sh" "$SC_SCRIPTS/merge-readiness-threads.sh" "$SC_SCRIPTS/merge-readiness-binding.sh" "$SKILL_COPY/"
+if [[ -f "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" ]] &&
+  bash "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
+  _SC_MR="$(bash "$LIB_DIR/../scripts/ensure-assembled-plugins.sh" --resolve plugins/source-control/skills/pull-request/scripts/merge-readiness.sh)" || exit 2
+  SC_SCRIPTS="${_SC_MR%/merge-readiness.sh}"
+fi
+READINESS_PARTS=(merge-guard-option.mjs plugin-options.mjs merge-hold-labels.json yaml-subset.awk check-rollup.jq
+  merge-readiness-checks.jq gh.sh gh-reads.sh merge-readiness-target.sh merge-readiness-threads.sh merge-readiness-binding.sh)
+cp "$SC_SCRIPTS/merge-readiness.sh" "${READINESS_PARTS[@]/#/$SC_SCRIPTS/}" "$SKILL_COPY/"
 guardrails_setting() {
   jq -n --arg v "$1" '{pluginConfigs: {"guardrails@m": {options: {merge_guard_ignored_checks: $v}}}}' >"$CFG/settings.json"
 }
 skill_check() {
-  OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$SKILL_COPY/merge-readiness.sh" acme/widgets 42 2>&1)
+  OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" "$@" bash "$SKILL_COPY/merge-readiness.sh" acme/widgets 42 2>&1)
   RC=$?
 }
 guard_check() {
@@ -174,8 +198,7 @@ assert_exit "an unreadable guardrails setting -> UNCHECKED" 3 "$RC"
 assert_contains "unreadable setting -> says which" "$OUT" "merge_guard_ignored_checks setting could not be read"
 assert_contains "unreadable setting -> prints option reader stderr" "$OUT" "settings.json"
 guardrails_setting "github-actions:Merge, ci:flaky-lint"
-OUT=$(env TMPDIR="$TEST_TMPDIR/no-such-tmp" PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$SKILL_COPY/merge-readiness.sh" acme/widgets 42 2>&1)
-RC=$?
+skill_check TMPDIR="$TEST_TMPDIR/no-such-tmp"
 assert_exit "unusable TMPDIR still reads custom guardrails setting -> READY" 0 "$RC"
 scoped_pr() {
   scenario none none green green
@@ -236,7 +259,7 @@ assert_exit "a pending check, --auto -> READY" 0 "$RC"
 
 scenario unresolved none green green
 check acme/widgets 42
-assert_eq "an unresolved thread -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_verdict "an unresolved thread -> BLOCKED not-ready" "BLOCKED not-ready"
 assert_contains "the thread is listed" "$OUT" "src/app.py:12"
 
 scenario unresolved none green green
@@ -258,12 +281,12 @@ assert_contains "unreadable -> says so" "$OUT" "UNCHECKED:"
 
 scenario none none green green
 check acme/widgets 42 --head 0123456789abcdef0123456789abcdef01234567
-assert_eq "a moved head -> BLOCKED head-moved" "BLOCKED head-moved" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a moved head -> BLOCKED head-moved" "BLOCKED head-moved"
 
 scenario none none green green
 echo '{"state":"closed","head":{"sha":"abc123"},"base":{"repo":{"full_name":"acme/widgets"}}}' >"$FIX/pr.json"
 check acme/widgets 42
-assert_eq "a closed PR -> BLOCKED closed" "BLOCKED closed" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a closed PR -> BLOCKED closed" "BLOCKED closed"
 
 check 'acme/widgets;x' 42
 assert_exit "a repository that is not owner/repo -> usage" 2 "$RC"
@@ -278,7 +301,7 @@ pv_judged() {
 }
 pv_judged 2099-01-01T00:00:00Z
 check acme/widgets 42
-assert_eq "no pr-verify verdict inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+assert_verdict "no pr-verify verdict inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass"
 pv_judged 2026-01-01T00:00:00Z
 check acme/widgets 42
 assert_exit "no pr-verify verdict past the wait -> READY" 0 "$RC"
@@ -288,8 +311,7 @@ jq '.check_runs += [.check_runs[0] | .id += 1 | .name = "integration" | .status 
   | .total_count = 2 | .check_runs[0].completed_at = "2026-01-01T00:00:00Z"' \
   "$HOOK_DIR/fixtures/check-runs-ci-status.json" >"$FIX/checks.json"
 check acme/widgets 42 --auto
-assert_eq "no verdict, a check still running, --auto -> the wait has not started, BLOCKED no-verify-pass" \
-  "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+assert_verdict "no verdict, a check still running, --auto -> the wait has not started, BLOCKED no-verify-pass" "BLOCKED no-verify-pass"
 merge_holds() {
   node --input-type=module -e 'const value = (await import(process.argv[2]))[process.argv[3]];
     console.log(typeof value === "function" ? value(...process.argv.slice(4)) : [value].flat().join(" "));' merge-holds "$LIB_DIR/../.github/scripts/pr-merge/merge-holds.mjs" "$@"
@@ -298,7 +320,7 @@ HELD_CAP="$HOOK_DIR/fixtures/annotations-ci-status-held.json"
 CI_ID="$(jq -r '.check_runs[0].id' "$HOOK_DIR/fixtures/check-runs-ci-status.json")"
 MISSING="$(merge_holds verifyMissingLine 42 abc123)"
 DNM="$(jq -r '.annotations[] | select(.message | startswith("check-contract: ")) | .message' "$HELD_CAP")"
-ci_failed() { jq '.check_runs[0].conclusion = "failure"' "$FIX/checks.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks.json"; }
+ci_failed() { jq_in_place "$FIX/checks.json" '.check_runs[0].conclusion = "failure"'; }
 held_notes() {
   jq -n --slurpfile cap "$HELD_CAP" '$cap[0].annotations
     | (map(select(.message | startswith("Process completed with exit code "))) | first) as $exit
@@ -312,7 +334,7 @@ pv_held() {
 }
 pv_held 2099-01-01T00:00:00Z
 check acme/widgets 42
-assert_eq "CI Status failing only on its pr-verify hold for this head, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+assert_verdict "CI Status failing only on its pr-verify hold for this head, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass"
 pv_status() {
   jq --arg s "$1" '.combined_status | .state = $s | .statuses += [.statuses[0] + {context: "pr-verify", state: $s}] | .total_count += 1' \
     "$LIB_DIR/../.github/scripts/pr-merge/fixtures/status-api.json" >"$FIX/status.json"
@@ -322,11 +344,11 @@ for state in $(merge_holds VERIFY_STATES); do
   pv_status "$state"
   check acme/widgets 42
   if [[ "$state" == pending ]]; then
-    assert_eq "CI Status held on a pending pr-verify status, immediate merge -> BLOCKED not-ready, a pending check" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+    assert_verdict "CI Status held on a pending pr-verify status, immediate merge -> BLOCKED not-ready, a pending check" "BLOCKED not-ready"
     assert_contains "a pending pr-verify status -> named as pending" "$OUT" "Pending checks (use --auto to merge once they pass): pr-verify"
     check acme/widgets 42 --auto
   fi
-  assert_eq "CI Status held on a pr-verify $state status, no verdict artifact, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+  assert_verdict "CI Status held on a pr-verify $state status, no verdict artifact, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass"
 done
 for blocker in "unresolved none|src/app.py:12" "none requested|Changes requested by: bob"; do
   read -r threads reviews <<<"${blocker%|*}"
@@ -334,54 +356,52 @@ for blocker in "unresolved none|src/app.py:12" "none requested|Changes requested
   ci_failed
   held_notes "$MISSING"
   check acme/widgets 42
-  assert_eq "CI Status held on pr-verify beside threads '$threads' and reviews '$reviews' -> BLOCKED not-ready, never the verdict wait" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+  assert_verdict "CI Status held on pr-verify beside threads '$threads' and reviews '$reviews' -> BLOCKED not-ready, never the verdict wait" "BLOCKED not-ready"
   assert_contains "the pr-verify hold hides no other blocker: '${blocker#*|}'" "$OUT" "${blocker#*|}"
 done
 pv_held 2099-01-01T00:00:00Z
-jq '.check_runs += [.check_runs[0] | .id += 1 | .name = "integration" | .status = "in_progress" | .conclusion = null | .completed_at = null] | .total_count = 2' \
-  "$FIX/checks.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks.json"
+jq_in_place "$FIX/checks.json" '.check_runs += [.check_runs[0] | .id += 1 | .name = "integration" | .status = "in_progress" | .conclusion = null | .completed_at = null] | .total_count = 2'
 check acme/widgets 42
-assert_eq "CI Status held on pr-verify beside a running check, immediate merge -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_verdict "CI Status held on pr-verify beside a running check, immediate merge -> BLOCKED not-ready" "BLOCKED not-ready"
 assert_contains "the running check is named as pending" "$OUT" "Pending checks (use --auto to merge once they pass): integration"
 EXIT_LINE="$(jq -r '[.annotations[].message | select(startswith("Process completed with exit code "))] | first' "$HELD_CAP")"
 pv_held 2099-01-01T00:00:00Z
 held_notes "$MISSING" "$EXIT_LINE"
 check acme/widgets 42
-assert_eq "the pr-verify hold beside a second step's bare exit -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_verdict "the pr-verify hold beside a second step's bare exit -> BLOCKED not-ready" "BLOCKED not-ready"
 assert_contains "a second failed step -> CI Status is named as failing" "$OUT" "Failing checks: CI Status"
 pv_held 2026-01-01T00:00:00Z
 check acme/widgets 42
-assert_eq "CI Status held on pr-verify past the wait -> BLOCKED not-ready, a failing check" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_verdict "CI Status held on pr-verify past the wait -> BLOCKED not-ready, a failing check" "BLOCKED not-ready"
 assert_contains "past the wait -> CI Status is named as failing" "$OUT" "Failing checks: CI Status"
 pv_judged 2099-01-01T00:00:00Z
 ci_failed
 jq .annotations "$HELD_CAP" >"$FIX/annotations_$CI_ID.json"
 check acme/widgets 42
-assert_eq "CI Status failing on the captured do-not-merge and contract lines -> BLOCKED not-ready, never the verdict wait" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_verdict "CI Status failing on the captured do-not-merge and contract lines -> BLOCKED not-ready, never the verdict wait" "BLOCKED not-ready"
 assert_contains "a real CI Status failure -> named as failing" "$OUT" "Failing checks: CI Status"
 for line in "$(merge_holds verifyMissingLine 42 0123456789abcdef0123456789abcdef01234567)" "$(merge_holds verifyMissingLine 7 abc123)"; do
   pv_held 2099-01-01T00:00:00Z "$line"
   check acme/widgets 42
-  assert_eq "a pr-verify hold line for another head or pull request -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+  assert_verdict "a pr-verify hold line for another head or pull request -> BLOCKED not-ready" "BLOCKED not-ready"
 done
 pv_judged 2099-01-01T00:00:00Z
 ci_failed
 held_notes "$MISSING" "$DNM"
 check acme/widgets 42
-assert_eq "the pr-verify hold beside a second failure -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_verdict "the pr-verify hold beside a second failure -> BLOCKED not-ready" "BLOCKED not-ready"
 pv_judged 2099-01-01T00:00:00Z
 ci_failed
 check acme/widgets 42
-assert_eq "CI Status failing with unreadable annotations -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_verdict "CI Status failing with unreadable annotations -> BLOCKED not-ready" "BLOCKED not-ready"
 pv_held 2099-01-01T00:00:00Z
-jq '.check_runs += [.check_runs[0] | .id += 1 | .name = "build"] | .total_count = 2' \
-  "$FIX/checks.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks.json"
+jq_in_place "$FIX/checks.json" '.check_runs += [.check_runs[0] | .id += 1 | .name = "build"] | .total_count = 2'
 check acme/widgets 42
-assert_eq "CI Status held on pr-verify and another failing check -> BLOCKED not-ready, not the verdict wait" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_verdict "CI Status held on pr-verify and another failing check -> BLOCKED not-ready, not the verdict wait" "BLOCKED not-ready"
 pv_held 2099-01-01T00:00:00Z
-jq '.data.repository |= map_values(null)' "$FIX/graphql_scope.json" >"$FIX/graphql_scope.next" && mv "$FIX/graphql_scope.next" "$FIX/graphql_scope.json"
+jq_in_place "$FIX/graphql_scope.json" '.data.repository |= map_values(null)'
 check acme/widgets 42
-assert_eq "CI Status held on pr-verify in a repository pr-verify does not run in -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_verdict "CI Status held on pr-verify in a repository pr-verify does not run in -> BLOCKED not-ready" "BLOCKED not-ready"
 
 CAP="$HOOK_DIR/fixtures"
 REAL_REPO=melodic-software/claude-code-plugins
@@ -392,6 +412,8 @@ FAIL_RUN="$(jq -r .id "$CAP/pr-verify-fail-run.json")"
 FAIL_AT="$(jq -r .created_at "$CAP/pr-verify-fail-run.json")"
 OTHER_SHA="$(jq -r .artifacts[0].workflow_run.head_sha "$CAP/pr-verify-index-sha-artifacts.json")"
 REAL_PASS="${REAL_FAIL%-fail-*}-pass"
+REAL_NOT_PASSED="$(merge_holds verifyNotPassedLine "$REAL_PR" "$REAL_SHA" failure)"
+REAL_MISSING="$(merge_holds verifyMissingLine "$REAL_PR" "$REAL_SHA")"
 OTHER_PR_FAIL="${REAL_FAIL/pr-verify-$REAL_PR-/pr-verify-7-}"
 OTHER_HEAD_FAIL="${REAL_FAIL/$REAL_SHA/$OTHER_SHA}"
 assert_eq "the captured head is a full SHA" 40 "${#REAL_SHA}"
@@ -403,8 +425,7 @@ assert_eq "every verdict name the scenarios use matches the verdict grammar" ok 
 shifted() { jq -rn --arg t "$FAIL_AT" --argjson s "$1" '$t | fromdateiso8601 + $s | todate'; }
 pv_real() {
   pv_judged "$1"
-  jq --arg sha "$REAL_SHA" --arg repo "$REAL_REPO" '.head.sha = $sha | .head.repo.full_name = $repo | .base.repo.full_name = $repo' \
-    "$FIX/pr.json" >"$FIX/pr.next" && mv "$FIX/pr.next" "$FIX/pr.json"
+  jq_in_place "$FIX/pr.json" --arg sha "$REAL_SHA" --arg repo "$REAL_REPO" '.head.sha = $sha | .head.repo.full_name = $repo | .base.repo.full_name = $repo'
 }
 pv_fail() {
   cp "$CAP/pr-verify-index-sha-artifacts.json" "$FIX/artifacts.json"
@@ -415,20 +436,19 @@ pv_fail() {
 }
 pv_pass() {
   jq --argjson id "$1" --arg at "$(shifted "$2")" '.id = $id | .created_at = $at' "$CAP/pr-verify-fail-run.json" >"$FIX/run_$1.json"
-  jq --arg n "$REAL_PASS" --argjson id "$1" '.artifacts += [.artifacts[0] | .name = $n | .workflow_run.id = $id] | .total_count += 1' \
-    "$FIX/artifacts.json" >"$FIX/artifacts.next" && mv "$FIX/artifacts.next" "$FIX/artifacts.json"
+  jq_in_place "$FIX/artifacts.json" --arg n "$REAL_PASS" --argjson id "$1" '.artifacts += [.artifacts[0] | .name = $n | .workflow_run.id = $id] | .total_count += 1'
 }
 VERIFY_FAIL_FIX="push a new head, then re-queue."
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "a FAIL at the head and no pass, past the wait -> BLOCKED verify-fail at once" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a FAIL at the head and no pass, past the wait -> BLOCKED verify-fail at once" "BLOCKED verify-fail"
 assert_contains "FAIL at the head -> names the FAIL and its head" "$OUT" "pr-verify FAIL at its head $REAL_SHA"
 assert_contains "FAIL at the head -> says how to clear it" "$OUT" "$VERIFY_FAIL_FIX"
 pv_real 2099-01-01T00:00:00Z
 pv_fail "$OTHER_PR_FAIL"
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "a FAIL at the head under another number, inside the wait -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a FAIL at the head under another number, inside the wait -> BLOCKED verify-fail" "BLOCKED verify-fail"
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_pass $((FAIL_RUN + 1)) 600
@@ -439,7 +459,7 @@ pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_pass $((FAIL_RUN - 1)) -600
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "a PASS, then a FAIL judged after it at the head -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a PASS, then a FAIL judged after it at the head -> BLOCKED verify-fail" "BLOCKED verify-fail"
 pv_real 2026-01-01T00:00:00Z
 pv_fail ""
 check "$REAL_REPO" "$REAL_PR"
@@ -451,15 +471,15 @@ check "$REAL_REPO" "$REAL_PR"
 assert_exit "a FAIL at another head in an index run -> not this head's, READY past the wait" 0 "$RC"
 pv_real 2026-01-01T00:00:00Z
 pv_fail
-jq '.path = ".github/workflows/other.yml"' "$FIX/run_$FAIL_RUN.json" >"$FIX/run.next" && mv "$FIX/run.next" "$FIX/run_$FAIL_RUN.json"
+jq_in_place "$FIX/run_$FAIL_RUN.json" '.path = ".github/workflows/other.yml"'
 check "$REAL_REPO" "$REAL_PR"
 assert_exit "a FAIL from a run that is not pr-verify -> ignored, READY past the wait" 0 "$RC"
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 ci_failed
-held_notes "$(merge_holds verifyNotPassedLine "$REAL_PR" "$REAL_SHA" failure)"
+held_notes "$REAL_NOT_PASSED"
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "CI Status held on a pr-verify failure with a FAIL at the head -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+assert_verdict "CI Status held on a pr-verify failure with a FAIL at the head -> BLOCKED verify-fail" "BLOCKED verify-fail"
 pv_trusted_review() {
   printf '{"data":{"repository":{"w":{"oid":"f00"},"c":{"text":"merge:\\n  verify-authors: any\\n%s"},"t":{"text":"{\\"actors\\":[{\\"id\\":5,\\"kind\\":\\"human\\"},{\\"id\\":6,\\"kind\\":\\"bot\\"}]}"}}}}\n' "${PV_LIFT-  verify-approval-lift: true\\n}" >"$FIX/graphql_scope.json"
   jq -n --arg s "$1" --argjson id "${2:-5}" --arg c "${3:-$REAL_SHA}" \
@@ -476,19 +496,19 @@ for lift in "" "  verify-approval-lift: false\\n"; do
   pv_fail
   PV_LIFT="$lift" pv_trusted_review APPROVED
   check "$REAL_REPO" "$REAL_PR"
-  assert_eq "a FAIL at the head, approved by a trusted person, merge.verify-approval-lift '${lift}' -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+  assert_verdict "a FAIL at the head, approved by a trusted person, merge.verify-approval-lift '${lift}' -> BLOCKED verify-fail" "BLOCKED verify-fail"
   assert_contains "the approval lifts nothing while the switch is off -> says so" "$OUT" "amy approved this head from the trusted-actor list, which lifts nothing while merge.verify-approval-lift is off."
 done
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_trusted_review APPROVED 9
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "a FAIL at the head, approved by someone off the trusted list -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a FAIL at the head, approved by someone off the trusted list -> BLOCKED verify-fail" "BLOCKED verify-fail"
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_trusted_review APPROVED 5 "$OTHER_SHA"
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "a FAIL at the head, a trusted approval of an older head -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a FAIL at the head, a trusted approval of an older head -> BLOCKED verify-fail" "BLOCKED verify-fail"
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 touch "$FIX/artifacts_error"
@@ -497,10 +517,10 @@ assert_exit "a failed FAIL-index read -> UNCHECKED" 3 "$RC"
 pv_real 2099-01-01T00:00:00Z
 pv_fail
 ci_failed
-held_notes "$(merge_holds verifyNotPassedLine "$REAL_PR" "$REAL_SHA" failure)"
+held_notes "$REAL_NOT_PASSED"
 touch "$FIX/artifacts_error"
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "CI Status held on pr-verify and a failed artifact read -> BLOCKED not-ready, never UNCHECKED" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+assert_verdict "CI Status held on pr-verify and a failed artifact read -> BLOCKED not-ready, never UNCHECKED" "BLOCKED not-ready"
 assert_contains "a failed artifact read on the held path -> CI Status is named as failing" "$OUT" "Failing checks: CI Status"
 RERUN_WAIT="CI Status still fails on its hold for a pr-verify pass at its head $REAL_SHA"
 for at in 2099-01-01T00:00:00Z 2026-01-01T00:00:00Z; do
@@ -508,14 +528,14 @@ for at in 2099-01-01T00:00:00Z 2026-01-01T00:00:00Z; do
   pv_fail
   pv_pass $((FAIL_RUN + 1)) 600
   ci_failed
-  held_notes "$(merge_holds verifyMissingLine "$REAL_PR" "$REAL_SHA")"
+  held_notes "$REAL_MISSING"
   check "$REAL_REPO" "$REAL_PR"
   if [[ "$at" == 2099-* ]]; then
-    assert_eq "CI Status held on pr-verify after a PASS at the head, inside the wait -> BLOCKED no-verify-pass, CI Status's re-run" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+    assert_verdict "CI Status held on pr-verify after a PASS at the head, inside the wait -> BLOCKED no-verify-pass, CI Status's re-run" "BLOCKED no-verify-pass"
     assert_contains "a PASS awaiting CI Status's re-run -> says so" "$OUT" "$RERUN_WAIT"
     assert_contains "a PASS awaiting CI Status's re-run -> names the pass" "$OUT" "pr-verify passed $REAL_SHA; that re-runs CI Status"
   else
-    assert_eq "CI Status held on pr-verify after a PASS, past the wait -> BLOCKED not-ready" "BLOCKED not-ready" "$(head -n 1 <<<"$OUT")"
+    assert_verdict "CI Status held on pr-verify after a PASS, past the wait -> BLOCKED not-ready" "BLOCKED not-ready"
     assert_contains "a PASS past the wait -> CI Status is named as failing" "$OUT" "Failing checks: CI Status"
   fi
 done
@@ -523,9 +543,9 @@ pv_real 2099-01-01T00:00:00Z
 pv_fail
 pv_trusted_review APPROVED
 ci_failed
-held_notes "$(merge_holds verifyNotPassedLine "$REAL_PR" "$REAL_SHA" failure)"
+held_notes "$REAL_NOT_PASSED"
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "CI Status held on a pr-verify FAIL a trusted approval lifted, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+assert_verdict "CI Status held on a pr-verify FAIL a trusted approval lifted, inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass"
 assert_contains "a lifted FAIL awaiting CI Status's re-run -> names who approved" "$OUT" "amy approved this head from the trusted-actor list, which lifts the FAIL; that re-runs CI Status"
 
 DRAFT_STEP="Note a draft"
@@ -542,7 +562,7 @@ pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_checks "$EARLY_RUN" skipped
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "the captured FAIL judged a ready PR's checks run -> BLOCKED verify-fail" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+assert_verdict "the captured FAIL judged a ready PR's checks run -> BLOCKED verify-fail" "BLOCKED verify-fail"
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_checks "$EARLY_RUN" success
@@ -554,19 +574,19 @@ pv_real 2099-01-01T00:00:00Z
 pv_fail
 pv_checks "$EARLY_RUN" success
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "a draft-judged FAIL inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a draft-judged FAIL inside the wait -> BLOCKED no-verify-pass" "BLOCKED no-verify-pass"
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_checks "$EARLY_RUN" success
-jq '.total_count += 1' "$FIX/checks_runs.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks_runs.json"
+jq_in_place "$FIX/checks_runs.json" '.total_count += 1'
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "a checks-run list cut short -> the FAIL counts" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a checks-run list cut short -> the FAIL counts" "BLOCKED verify-fail"
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_checks "$EARLY_RUN" success
-jq --arg at "$(shifted 3600)" '.workflow_runs[].created_at = $at' "$FIX/checks_runs.json" >"$FIX/checks.next" && mv "$FIX/checks.next" "$FIX/checks_runs.json"
+jq_in_place "$FIX/checks_runs.json" --arg at "$(shifted 3600)" '.workflow_runs[].created_at = $at'
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "no checks run created before the verifier run -> the FAIL counts" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+assert_verdict "no checks run created before the verifier run -> the FAIL counts" "BLOCKED verify-fail"
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_checks "$EARLY_RUN" success
@@ -574,26 +594,24 @@ pv_checks "$LATE_RUN" skipped
 jq --arg id "$LATE_RUN" --arg at "$(shifted -60)" '(.workflow_runs[] | select(.id == ($id | tonumber)) | .created_at) = $at' \
   "$CAP/pr-require-checks-runs.json" >"$FIX/checks_runs.json"
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "one draft and one ready checks run before the verifier run -> the FAIL counts" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+assert_verdict "one draft and one ready checks run before the verifier run -> the FAIL counts" "BLOCKED verify-fail"
 pv_real 2026-01-01T00:00:00Z
 pv_fail
 pv_checks "$EARLY_RUN" success
 rm "$FIX/run_jobs_$EARLY_RUN.json"
 check "$REAL_REPO" "$REAL_PR"
-assert_eq "a checks run's jobs that do not read -> the FAIL counts" "BLOCKED verify-fail" "$(head -n 1 <<<"$OUT")"
+assert_verdict "a checks run's jobs that do not read -> the FAIL counts" "BLOCKED verify-fail"
 
 PAGED="$TEST_TMPDIR/per-page-4"
 mkdir -p "$PAGED"
-cp "$SC_SCRIPTS/merge-guard-option.mjs" "$SC_SCRIPTS/plugin-options.mjs" "$SC_SCRIPTS/merge-hold-labels.json" "$SC_SCRIPTS/yaml-subset.awk" \
-  "$SC_SCRIPTS/check-rollup.jq" "$SC_SCRIPTS/merge-readiness-checks.jq" "$SC_SCRIPTS/gh.sh" "$SC_SCRIPTS/gh-reads.sh" "$SC_SCRIPTS/merge-readiness-target.sh" "$SC_SCRIPTS/merge-readiness-threads.sh" "$SC_SCRIPTS/merge-readiness-binding.sh" "$PAGED/"
+cp "${READINESS_PARTS[@]/#/$SC_SCRIPTS/}" "$PAGED/"
 sed 's/^MG_PER_PAGE=100$/MG_PER_PAGE=4/' "$CLI" >"$PAGED/merge-readiness.sh"
 assert_eq "the 4-per-page copy rewrote the page size" 1 "$(grep -c '^MG_PER_PAGE=4$' "$PAGED/merge-readiness.sh")"
 CLI_REAL="$CLI"
 CLI="$PAGED/merge-readiness.sh"
-CAPTURED="$HOOK_DIR/fixtures"
 scenario none none green green
-cp "$CAPTURED/reviews-page1.json" "$FIX/reviews.json"
-jq '.[-1].state = "CHANGES_REQUESTED"' "$CAPTURED/reviews-page2.json" >"$FIX/reviews_page2.json"
+cp "$CAP/reviews-page1.json" "$FIX/reviews.json"
+jq '.[-1].state = "CHANGES_REQUESTED"' "$CAP/reviews-page2.json" >"$FIX/reviews_page2.json"
 check acme/widgets 42
 assert_exit "a change request on the second page of reviews -> held" 1 "$RC"
 assert_contains "second page -> names the reviewer" "$OUT" "Changes requested by: kyle-sexton"
@@ -648,6 +666,6 @@ assert_eq "a live cool-down -> gh is not called" "" "$(cat "$REC/args")"
 ENVS=()
 
 echo
-# shellcheck disable=SC2154  # PASS and FAIL are the guardrails test helpers' counters
+# shellcheck disable=SC2154 # false-positive: PASS and FAIL are the guardrails test helpers' counters
 echo "merge-readiness: $PASS passed, $FAIL failed"
 ((FAIL == 0))

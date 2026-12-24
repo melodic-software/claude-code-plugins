@@ -3,6 +3,63 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.26.5] - 2026-12-24
+
+### Changed
+
+- `suppression-lint.sh` exits 2 on a `suppressions:` value it cannot grade, such as an inline mapping, accepts a trailing comment on that line, and reads stdin once, so a repeated `-` is graded again instead of refused and no temporary copy is left behind.
+
+- The detector-findings page names the skill review rules as the home of the stamped-record rule.
+
+- The shared ecosystem-resolution text reads an org layer. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+- `suppression-lint.sh` exits 2 when it cannot parse a record.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The detector-findings reference describes how `/code-metrics:audit-suppressions` now reads a suppression: the Gitleaks marker counts inside a string, a wildcard names no rule id, and a reason can stand after `:` or on the line above.
+
+## [0.26.4] - 2026-12-23
+
+### Changed
+
+- Pointers in the audit skill's context files to the exercised-scope steps and script commands now name `exercised-scope.md`, where they live.
+
+## [0.26.3] - 2026-12-23
+
+### Changed
+
+- The detector-findings reference states correctly which part of a findings file the ai-slop script writes, no longer repeats remedy counts that had gone stale, and its adopters list displays as one table.
+
+## [0.26.2] - 2026-12-23
+
+### Changed
+
+- Simplify `path-inside.sh` and `suppression-lint.sh`; their output and exit codes are unchanged.
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
+- The shared detector-findings reference says ADR files are exempt from the trigger-less stamp rule because their changes go through `/architecture:adr`, and no longer lists an ADR as a history file for the migration-phrasing rule.
+
+### Fixed
+
+- `/mutation-testing:audit`, asked to fix the survivors of an earlier run, also says why the audit is run again on the file: the author of a test must not grade it.
+
+- **`/mutation-testing:audit`:** a reply that tells you to run the audit again after a fix now also says why: a test's author must not grade it.
+
+## [0.26.1] - 2026-12-23
+
+### Fixed
+
+- `--persist-findings` writes nothing when the destination script fails without a verdict, for example on a usage error or when the script is missing.
+
+- The config schema says that `light` marks the survivor labels of `/mutation-testing:audit` as unverified.
+
 ## [0.26.0] - 2026-12-23
 
 ### Changed

@@ -1,7 +1,4 @@
 # test-scope: plugins/animation/.claude-plugin/plugin.json
-"""render.py and capture.mjs over a real headless render. Needs node and playwright-core with Chromium (the
-capture.mjs --probe lookup) and skips without them, or fails with ANIMATION_REQUIRE_DEPS=1."""
-
 import json
 import os
 import shutil
@@ -19,7 +16,7 @@ def have_chromium():
     if not node_bin:
         return False
     return (
-        subprocess.run(  # noqa: S603  # invokes resolved node on local capture.mjs
+        subprocess.run(
             [node_bin, str(HERE / "capture.mjs"), "--probe"], capture_output=True
         ).returncode
         == 0
@@ -29,15 +26,12 @@ def have_chromium():
 HAVE = have_chromium()
 REQUIRED = os.environ.get("ANIMATION_REQUIRE_DEPS") == "1"
 
-LATE = """const c = document.getElementById('c'); c.width = 8; c.height = 8;
-window.DURATION = 1;
-window.renderFrame = async () => { c.getContext('2d').fillRect(0, 0, 8, 8); };
-await new Promise(r => setTimeout(r, 300));
-window.DURATION = 2;
-"""
 SHORT = """const c = document.getElementById('c'); c.width = 8; c.height = 8;
 window.DURATION = 1;
 window.renderFrame = async () => { c.getContext('2d').fillRect(0, 0, 8, 8); };
+"""
+LATE = f"""{SHORT}await new Promise(r => setTimeout(r, 300));
+window.DURATION = 2;
 """
 
 
@@ -61,7 +55,7 @@ class Render(unittest.TestCase):
         scene = self.dir / "scene.js"
         scene.write_text(source, encoding="utf-8")
         out = self.dir / "frames"
-        r = subprocess.run(  # noqa: S603  # test invokes local render.py via sys.executable
+        r = subprocess.run(
             [
                 sys.executable,
                 str(HERE / "render.py"),

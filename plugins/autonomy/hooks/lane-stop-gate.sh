@@ -53,8 +53,7 @@ source "$HOOK_DIR/hook-output.sh"
 source "$HOOK_DIR/lane-notify.sh"
 # shellcheck source=lane-stop-gate-lib.sh
 source "$HOOK_DIR/lane-stop-gate-lib.sh"
-gate_resolve_anchor "$_gate_root" || true
-[[ -n "$GATE_CONFIG_ROOT" ]] || gate_resolve_plugin_name "$_gate_root" || true
+gate_resolve_install "$_gate_root" || true
 
 emit_tel() {
   local data='{"outcome":"'"$2"'","signal":"'"$3"'"}'
@@ -64,7 +63,7 @@ emit_tel() {
 hook::buffer_stdin_to INPUT || exit 0
 
 if ! command -v jq >/dev/null 2>&1; then
-  # shellcheck disable=SC2034 # the model text is filled and dropped: user only on Stop
+  # shellcheck disable=SC2034 # outside-limit: the notice helper fills both, and a Stop hook shows only the user text
   JQ_MODEL="" JQ_USER=""
   if hook::prereq_notice_to JQ_MODEL JQ_USER jq "$INPUT" --label autonomy --no-path; then
     hook::emit_skip_notice "Stop" "" "$JQ_USER"
@@ -110,7 +109,7 @@ chomp_nl LAST
 [[ "$EVENT" == "Stop" ]] || exit 0
 
 GATE_ARM_TTL_SECONDS=$((GATE_ARM_TTL_DAYS * 86400))
-GATE_ARM_JSON=""
+GATE_ARM_LOADED=0
 
 gate_arm_owned() {
   local claim="$1" me="${SESSION_ID//[$'\r\n']/}" owner=""
@@ -149,10 +148,9 @@ gate_load_arm_record() {
       [ (.armed_at // "" | tostring),
         (.session_id // "" | tostring),
         (.sentinel | if type == "string" then "v:" + . else "-" end),
-        (.marker | if type == "string" then "v:" + . else "-" end),
-        tojson ] | .[] | (., ([0] | implode))')
+        (.marker | if type == "string" then "v:" + . else "-" end) ] | .[] | (., ([0] | implode))')
   } 2>/dev/null <"$rec"
-  ((${#fields[@]} == 5)) || return 1
+  ((${#fields[@]} == 4)) || return 1
   armed_at="${fields[0]}"
   [[ "$armed_at" =~ ^[0-9]+$ ]] || return 1
   gate_epoch_seconds_to now
@@ -171,7 +169,7 @@ gate_load_arm_record() {
     GATE_ARM_OPT_HAVE[i]=1
     GATE_ARM_OPT_VALUE[i]="${fields[i + 1]#v:}"
   done
-  GATE_ARM_JSON="${fields[4]}"
+  GATE_ARM_LOADED=1
 }
 gate_load_arm_record || true
 
@@ -194,7 +192,7 @@ gate_option_to() {
     printf -v "$__dest" '%s' "${GATE_MANAGED_OPT_VALUE[idx]}"
     return 0
   fi
-  if [[ -n "$GATE_ARM_JSON" ]]; then
+  if ((GATE_ARM_LOADED)); then
     if [[ "$key" == "lane_stop_gate_enabled" ]]; then
       printf -v "$__dest" 'true'
       return 0
@@ -218,7 +216,7 @@ gate_option_to() {
 gate_option_to ENABLED lane_stop_gate_enabled || ENABLED=""
 if [[ "$ENABLED" != "true" ]]; then
   if [[ -z "$ENABLED" ]]; then
-    if [[ -n "${CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID:-}" && -z "$GATE_ARM_JSON" ]]; then
+    if [[ -n "${CLAUDE_PLUGIN_OPTION_LANE_STOP_GATE_ARM_ID:-}" ]] && ((! GATE_ARM_LOADED)); then
       if hook::notice_once "autonomy-lane-stop-gate-stale-arm" "$INPUT"; then
         hook::emit_skip_notice "Stop" "" \
           "autonomy: lane-stop gate off: no matching arm record (expired, claimed by another session, or cleaned up). Relaunch the lane through the harness-ops lane launcher."
@@ -233,7 +231,6 @@ if [[ "$ENABLED" != "true" ]]; then
   exit 0
 fi
 
-SIGNALED=0
 SIGNAL="none"
 
 gate_option_to SENTINEL lane_stop_gate_sentinel || SENTINEL=""
@@ -248,13 +245,12 @@ for ((i = 0; i < ${#SENTINEL}; i++)); do
 done
 SENTINEL_LINE_RE="(^|"$'\n'")[[:space:]]*${SENTINEL_RE}[[:space:]]*("$'\n'"|\$)"
 if [[ "$LAST" =~ $SENTINEL_LINE_RE ]]; then
-  SIGNALED=1
   SIGNAL="sentinel"
 fi
 
 marker_identity_to() {
   local __id=""
-  # portability-ok: GNU-first of a dual-dialect ladder — the BSD `-f` spelling is
+  # portability-ok: GNU-first of a dual-dialect ladder; the BSD `-f` spelling is the next rung
   { __id=$(stat -c '%Y %s' -- "$2"); } 2>/dev/null ||
     # portability-ok: BSD ladder rung paired with GNU `stat -c` above (#1784)
     { __id=$(stat -f '%m %z' -- "$2"); } 2>/dev/null ||
@@ -295,7 +291,7 @@ marker_record_consumed() {
 }
 
 gate_option_to MARKER lane_stop_gate_marker || MARKER=""
-if [[ "$SIGNALED" -eq 0 && -n "$MARKER" ]]; then
+if [[ "$SIGNAL" == none && -n "$MARKER" ]]; then
   case "$MARKER" in
     /* | [A-Za-z]:[/\\]*) ;;
     *)
@@ -303,14 +299,13 @@ if [[ "$SIGNALED" -eq 0 && -n "$MARKER" ]]; then
       ;;
   esac
   if [[ -f "$MARKER" ]] && ! marker_already_consumed "$MARKER"; then
-    SIGNALED=1
     SIGNAL="marker"
     rm -f -- "$MARKER" 2>/dev/null || true
     [[ -e "$MARKER" ]] && marker_record_consumed "$MARKER"
   fi
 fi
 
-if [[ "$SIGNALED" -eq 1 ]]; then
+if [[ "$SIGNAL" != none ]]; then
   emit_tel "ok" "completion-signaled" "$SIGNAL"
   exit 0
 fi

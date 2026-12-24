@@ -30,10 +30,10 @@ async function main() {
     ok("a 400 bad-field shows the server's message", ownerText === "The owner's own role, trust and presence cannot change.", ownerText);
 
     const errors = () => s.share(A.dir, "logs", "--errors").lines;
-    let lines = [];
-    for (let i = 0; i < 40 && !lines.some(l => l.includes(THROWN)); i++) { lines = errors(); if (!lines.some(l => l.includes(THROWN))) await new Promise(r => setTimeout(r, 200)); }
-    await new Promise(r => setTimeout(r, 1000));
-    lines = errors();
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    for (let i = 0; i < 40 && !errors().some(l => l.includes(THROWN)); i++) await wait(200);
+    await wait(1000);
+    const lines = errors();
     const thrown = lines.filter(l => l.includes(` client pid=${pid} kind=error `) && l.includes(THROWN));
     ok("the script error reaches the log as one client entry with the guest's pid, naming the browser", thrown.length === 1 && / ua="chrome computer" fp=[0-9a-f]{8}$/.test(thrown[0]), lines.join(" | "));
     const answered = lines.filter(l => l.includes(" route=/api/answer "));

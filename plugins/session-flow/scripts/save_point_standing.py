@@ -9,29 +9,29 @@ from handoff_chain import (
     STANDING_INLINE_OK,
     STANDING_PREFIX,
     STANDING_SECTIONS,
-    hop_file_path,
     section_of,
+    section_span,
     section_spans,
     standing_pointer,
     standing_rel,
     standing_rels,
+    trim_blank,
 )
 from save_point_chain import _sibling, _successor
 from save_point_doc import (
     CheckKind,
     Doc,
     Findings,
+    RefusedError,
     _content_doc,
-    _die,
     _doc_from_lines,
     _ends_opening_ask,
-    _fm_int,
     _line_parts,
     _same_file,
     _section_end,
     _section_lines,
     _stem,
-    _trim_blank,
+    own_hop_path,
     parse_doc,
 )
 from save_point_schema import (
@@ -94,7 +94,7 @@ def _verbatim_ask(root: Doc) -> list[str] | None:
         if _ends_opening_ask(line):
             break
         block.append(line)
-    block = _trim_blank(block)
+    block = trim_blank(block)
     return block if inline or len(block) > 1 else None
 
 
@@ -104,7 +104,7 @@ def _dereferenced_goal(pred: Doc, root: str) -> list[str]:
         for line in _section_lines(pred, "Original goal")
         if not line.startswith("**Next action serves it by:**")
     ]
-    lines = _trim_blank(lines)
+    lines = trim_blank(lines)
     at = next((i for i, line in enumerate(lines) if line.startswith(ASK_POINTER)), None)
     if at is not None:
         root_doc = _sibling(
@@ -143,7 +143,7 @@ def _standing_doc(doc: Doc, text: str) -> Doc | None:
         held = section_of(text, title)
         if held is None:
             return None
-        lines[start + 1 : end] = ["", *_trim_blank(held), ""]
+        lines[start + 1 : end] = ["", *trim_blank(held), ""]
     return replace(_doc_from_lines(doc.path, lines), size=doc.size)
 
 
@@ -157,12 +157,7 @@ def _standing_text(doc: Doc) -> tuple[str | None, str]:
         except (OSError, UnicodeDecodeError):
             nxt = None
     if nxt is not None and nxt.shape in HOP_FILE_SHAPES:
-        source = hop_file_path(
-            handoffs,
-            nxt.frontmatter.get("chain_root", ""),
-            _fm_int(nxt, "hop") or 0,
-            nxt.frontmatter.get("session_id", ""),
-        )
+        source = own_hop_path(nxt)
     else:
         source = handoffs / doc.frontmatter.get("standing_rules", "")
     rel = source.relative_to(handoffs).as_posix()
@@ -184,16 +179,20 @@ def _standing_header(doc: Doc) -> list[str]:
     ]
 
 
+def _contents(raw: list[str]) -> list[str]:
+    return [_line_parts(line)[0] for line in raw]
+
+
 def _split_standing(
     hot: list[str], rel: str, term: str, header: list[str]
 ) -> tuple[list[str], str]:
-    content = [_line_parts(line)[0] for line in hot]
+    content = _contents(hot)
     out = list(hot)
     held: dict[str, list[str]] = {}
     for title, at, end in sorted(section_spans(content, 0), key=lambda s: -s[1]):
         if title not in STANDING_SECTIONS:
             continue
-        held[title] = _trim_blank(content[at + 1 : end])
+        held[title] = trim_blank(content[at + 1 : end])
         out[at + 1 : end] = [term, f"{STANDING_PREFIX}{rel}#{title}{term}", term]
     text = list(header)
     for title in STANDING_SECTIONS:
@@ -202,7 +201,7 @@ def _split_standing(
 
 
 def _join_standing(hot: list[str], text: str, term: str) -> list[str] | None:
-    content = [_line_parts(line)[0] for line in hot]
+    content = _contents(hot)
     out = list(hot)
     for title, at, end in sorted(section_spans(content, 0), key=lambda s: -s[1]):
         if title not in STANDING_SECTIONS:
@@ -214,22 +213,15 @@ def _join_standing(hot: list[str], text: str, term: str) -> list[str] | None:
             return None
         out[at + 1 : end] = [
             term,
-            *(line + term for line in _trim_blank(held)),
+            *(line + term for line in trim_blank(held)),
             term,
         ]
     return out
 
 
 def _page_standing(hot: list[str], held: int) -> list[str]:
-    content = [_line_parts(line)[0] for line in hot]
-    span = next(
-        (
-            (at, end)
-            for name, at, end in section_spans(content, 0)
-            if name == "Resume prompt"
-        ),
-        None,
-    )
+    content = _contents(hot)
+    span = section_span(content, "Resume prompt")
     if span is None:
         return hot
     out = list(hot)
@@ -289,17 +281,14 @@ def index_rel(chain_root: str) -> str:
 
 
 def _is_pointer(line: str) -> bool:
-    """A line naming an archive file and a retire heading."""
     return bool(HOP_NAME_RE.search(line)) and any(h in line for h in RETIRE_HEADINGS)
 
 
 def _index_lines(text: str) -> list[str]:
-    """The retire pointers an index's text holds, in file order."""
     return [line for line in text.splitlines() if line.startswith(POINTER_PREFIX)]
 
 
 def _index_pointer(doc: Doc) -> str | None:
-    """The index file Review before you continue names, or None."""
     return next(
         (
             line[len(INDEX_PREFIX) :].strip()
@@ -311,7 +300,6 @@ def _index_pointer(doc: Doc) -> str | None:
 
 
 def _read_index(doc: Doc) -> tuple[str | None, str | None]:
-    """The index `doc` names and its text (None when unreadable or foreign)."""
     rel = _index_pointer(doc)
     if rel is None:
         return None, None
@@ -324,7 +312,6 @@ def _read_index(doc: Doc) -> tuple[str | None, str | None]:
 
 
 def _index_doc(doc: Doc, text: str) -> Doc:
-    """`doc` with its index line replaced by the index's pointers."""
     lines = list(doc.lines)
     for i, line in enumerate(lines):
         if line.startswith(INDEX_PREFIX):
@@ -340,16 +327,8 @@ def _index_header(root: str) -> list[str]:
 def _split_index(
     hot: list[str], rel: str, term: str, prior: str | None, header: list[str]
 ) -> tuple[list[str], str | None]:
-    """Move each retire pointer line out of Review before you continue into the index."""
-    content = [_line_parts(line)[0] for line in hot]
-    span = next(
-        (
-            (at, end)
-            for name, at, end in section_spans(content, 0)
-            if name == "Review before you continue"
-        ),
-        None,
-    )
+    content = _contents(hot)
+    span = section_span(content, "Review before you continue")
     if span is None:
         return hot, prior
     found = [
@@ -385,8 +364,7 @@ def _split_index(
 
 def _index_split(
     hot: list[str], handoffs: Path, doc: Doc, term: str
-) -> tuple[list[str], Path, str | None, bytes | None] | int:
-    """`_split_index` against the chain's index on disk."""
+) -> tuple[list[str], Path, str | None, bytes | None]:
     root = doc.frontmatter.get("chain_root", "")
     rel = index_rel(root)
     target = handoffs / rel
@@ -396,8 +374,8 @@ def _index_split(
     except FileNotFoundError:
         prior, prior_text = None, None
     except (OSError, UnicodeDecodeError) as exc:
-        return _die(
+        raise RefusedError(
             1, f"cannot read the retired-entries index {rel} ({exc}); nothing written"
-        )
+        ) from exc
     out, text = _split_index(hot, rel, term, prior_text, _index_header(root))
     return out, target, text, prior

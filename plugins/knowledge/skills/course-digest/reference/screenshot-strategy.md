@@ -109,7 +109,11 @@ Test on the first code-heavy lesson of any new course to calibrate before proces
 
 ## Classification (Step 2)
 
-`generate-manifests.js` sets each frame's `type` and `keep` from the capture type and the dedup report (`classify-frames.js --phase dedup`), with no vision pass; its header comment lists the rules.
+`generate-manifests.js` sets each frame's `type` and `keep` from the capture type and the dedup report (`classify-frames.js --phase dedup`), with no vision pass:
+
+- A scene-detected frame is `code` and kept.
+- An interval frame is `talking-head` and dropped when its lesson has only interval frames and most of them are duplicates (`classifyLesson` holds the thresholds).
+- Any other interval frame is `slide`. In a run of frames flagged as duplicates only the last is kept, because a slide that builds up shows most at the end.
 
 Phase 3 visual review reads what a kept frame shows (code, terminal output, diagrams, slides). Code stays legible at 1280px width, so 1920x1080 frames are not needed.
 

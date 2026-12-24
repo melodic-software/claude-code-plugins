@@ -12,12 +12,22 @@ SUT="$SCRIPT_DIR/check-drive-root-litter.sh"
 TMP=""
 fixture_tree::build TMP --label drive-root-litter
 
+SINKS='' WORK_DIR=.
 run() {
   local ostype="$1" root="$2"
   shift 2
   [[ "$root" == "-" ]] && root=''
-  OUT="$(OSTYPE="$ostype" DRIVE_ROOT_LITTER_MOUNT_ROOT="$root" DRIVE_ROOT_LITTER_IGNORE_SINKS='' bash "$SUT" "$@" 2>&1)"
+  OUT="$(cd "$WORK_DIR" && OSTYPE="$ostype" DRIVE_ROOT_LITTER_MOUNT_ROOT="$root" \
+    DRIVE_ROOT_LITTER_IGNORE_SINKS="$SINKS" bash "$SUT" "$@" 2>&1)"
   RC=$?
+}
+
+expect_clean() {
+  if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
+    ok "$1"
+  else
+    fail "$1: expected exit 0 and no litter: rc=$RC out=$OUT"
+  fi
 }
 
 export DRIVE_ROOT_LITTER_IGNORE_SINKS=tmp
@@ -58,11 +68,7 @@ else
 fi
 
 run msys "$TMP/clean"
-if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
-  ok "clean drive roots pass (exit 0)"
-else
-  fail "clean roots should pass: rc=$RC out=$OUT"
-fi
+expect_clean "clean drive roots pass (exit 0)"
 if ! grep -q 'worktrees' <<<"$OUT"; then
   ok "multi-character directories at a drive root are ignored"
 else
@@ -107,11 +113,7 @@ else
 fi
 
 run msys "$TMP/nearmiss"
-if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
-  ok "single-letter directories naming no mounted drive are not litter"
-else
-  fail "near-miss names should not fire: rc=$RC out=$OUT"
-fi
+expect_clean "single-letter directories naming no mounted drive are not litter"
 
 run msys "$TMP/nodrives"
 if ((RC == 0)) && grep -q 'no drives found' <<<"$OUT"; then
@@ -120,13 +122,8 @@ else
   fail "no-drives root should report and pass: rc=$RC out=$OUT"
 fi
 
-OUT="$(cd "$TMP/checkout/d/c/work/repo" && OSTYPE=msys DRIVE_ROOT_LITTER_MOUNT_ROOT="$TMP/checkout" DRIVE_ROOT_LITTER_IGNORE_SINKS='' bash "$SUT" 2>&1)"
-RC=$?
-if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
-  ok "a drive-root directory containing the cwd is not reported as litter"
-else
-  fail "cwd-ancestor exclusion failed: rc=$RC out=$OUT"
-fi
+WORK_DIR="$TMP/checkout/d/c/work/repo" run msys "$TMP/checkout"
+expect_clean "a drive-root directory containing the cwd is not reported as litter"
 run msys "$TMP/checkout"
 if ((RC == 1)) && grep -q "$TMP/checkout/d/c" <<<"$OUT"; then
   ok "the same directory is litter when it does not contain the cwd"
@@ -152,42 +149,21 @@ else
   fail "uppercase TMP should be detected: rc=$RC out=$OUT"
 fi
 
-OUT="$(OSTYPE=msys DRIVE_ROOT_LITTER_MOUNT_ROOT="$TMP/sink" DRIVE_ROOT_LITTER_IGNORE_SINKS=tmp bash "$SUT" 2>&1)"
-RC=$?
-if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
-  ok "DRIVE_ROOT_LITTER_IGNORE_SINKS=tmp exempts a deliberate drive-root tmp"
-else
-  fail "sink opt-out should pass: rc=$RC out=$OUT"
-fi
-OUT="$(OSTYPE=msys DRIVE_ROOT_LITTER_MOUNT_ROOT="$TMP/sink" DRIVE_ROOT_LITTER_IGNORE_SINKS=TMP bash "$SUT" 2>&1)"
-RC=$?
-if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
-  ok "an uppercase opt-out value (TMP) exempts a lowercase tmp"
-else
-  fail "uppercase opt-out should exempt: rc=$RC out=$OUT"
-fi
-OUT="$(OSTYPE=msys DRIVE_ROOT_LITTER_MOUNT_ROOT="$TMP/sinkupper" DRIVE_ROOT_LITTER_IGNORE_SINKS=tmp bash "$SUT" 2>&1)"
-RC=$?
-if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
-  ok "a lowercase opt-out value exempts an uppercase TMP directory"
-else
-  fail "opt-out should exempt an uppercase directory: rc=$RC out=$OUT"
-fi
-OUT="$(OSTYPE=msys DRIVE_ROOT_LITTER_MOUNT_ROOT="$TMP/litter" DRIVE_ROOT_LITTER_IGNORE_SINKS=tmp bash "$SUT" 2>&1)"
-RC=$?
+SINKS=tmp run msys "$TMP/sink"
+expect_clean "DRIVE_ROOT_LITTER_IGNORE_SINKS=tmp exempts a deliberate drive-root tmp"
+SINKS=TMP run msys "$TMP/sink"
+expect_clean "an uppercase opt-out value (TMP) exempts a lowercase tmp"
+SINKS=tmp run msys "$TMP/sinkupper"
+expect_clean "a lowercase opt-out value exempts an uppercase TMP directory"
+SINKS=tmp run msys "$TMP/litter"
 if ((RC == 1)); then
   ok "the sink opt-out leaves the single-letter class armed"
 else
   fail "sink opt-out suppressed the single-letter class: rc=$RC out=$OUT"
 fi
 
-OUT="$(cd "$TMP/sinkcheckout/c/tmp/work/repo" && OSTYPE=msys DRIVE_ROOT_LITTER_MOUNT_ROOT="$TMP/sinkcheckout" DRIVE_ROOT_LITTER_IGNORE_SINKS='' bash "$SUT" 2>&1)"
-RC=$?
-if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
-  ok "a drive-root tmp containing the cwd is not reported as litter"
-else
-  fail "sink cwd-ancestor exclusion failed: rc=$RC out=$OUT"
-fi
+WORK_DIR="$TMP/sinkcheckout/c/tmp/work/repo" run msys "$TMP/sinkcheckout"
+expect_clean "a drive-root tmp containing the cwd is not reported as litter"
 run msys "$TMP/sinkcheckout"
 if ((RC == 1)) && grep -q "$TMP/sinkcheckout/c/tmp" <<<"$OUT"; then
   ok "the same tmp directory is litter when it does not contain the cwd"
@@ -219,13 +195,8 @@ if grep -qi 'working directory was a drive root' <<<"$OUT"; then
 else
   fail "failure output should explain the drive-root working directory: $OUT"
 fi
-OUT="$(OSTYPE=msys DRIVE_ROOT_LITTER_MOUNT_ROOT="$TMP/scratch" DRIVE_ROOT_LITTER_IGNORE_SINKS=.work bash "$SUT" 2>&1)"
-RC=$?
-if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
-  ok "DRIVE_ROOT_LITTER_IGNORE_SINKS=.work exempts a deliberate drive-root .work"
-else
-  fail ".work opt-out should pass: rc=$RC out=$OUT"
-fi
+SINKS=.work run msys "$TMP/scratch"
+expect_clean "DRIVE_ROOT_LITTER_IGNORE_SINKS=.work exempts a deliberate drive-root .work"
 
 for sink in ev builds .pnpm-store; do
   dir_case="$TMP/sink-${sink#.}"
@@ -241,13 +212,8 @@ for sink in ev builds .pnpm-store; do
   else
     fail "unrelated directory reported beside $sink: $OUT"
   fi
-  OUT="$(OSTYPE=msys DRIVE_ROOT_LITTER_MOUNT_ROOT="$dir_case" DRIVE_ROOT_LITTER_IGNORE_SINKS="$sink" bash "$SUT" 2>&1)"
-  RC=$?
-  if ((RC == 0)) && grep -q 'no drive-root litter found' <<<"$OUT"; then
-    ok "DRIVE_ROOT_LITTER_IGNORE_SINKS=$sink exempts a deliberate drive-root $sink"
-  else
-    fail "$sink opt-out should pass: rc=$RC out=$OUT"
-  fi
+  SINKS="$sink" run msys "$dir_case"
+  expect_clean "DRIVE_ROOT_LITTER_IGNORE_SINKS=$sink exempts a deliberate drive-root $sink"
 done
 
 mkdir -p "$TMP/sink-extra-upper/c/EV" "$TMP/sink-extra-upper/c/BUILDS" "$TMP/sink-extra-upper/d/.PNPM-STORE"

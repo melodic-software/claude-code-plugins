@@ -3,14 +3,16 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 SCRIPT = Path(__file__).parents[1] / "parse_transcript.py"
 SESSION_ID = "test-session"
 
 
 def _run_multi(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,
@@ -22,17 +24,47 @@ def _run_script(session_id: str, base_path: str) -> subprocess.CompletedProcess[
     return _run_multi([session_id, base_path])
 
 
-def _run_events(tmp_path: Path, events: list[dict]) -> subprocess.CompletedProcess[str]:
+def _run_events(
+    tmp_path: Path, events: list[dict[str, Any]]
+) -> subprocess.CompletedProcess[str]:
     (tmp_path / f"{SESSION_ID}.jsonl").write_text(
         "\n".join(json.dumps(event) for event in events) + "\n"
     )
     return _run_script(SESSION_ID, str(tmp_path))
 
 
-def _run_with_event(tmp_path: Path, event: dict) -> dict:
-    result = _run_events(tmp_path, [event])
+def _events_data(tmp_path: Path, events: list[dict[str, Any]]) -> dict[str, Any]:
+    result = _run_events(tmp_path, events)
     result.check_returncode()
     return json.loads(result.stdout)["data"]
+
+
+def _run_with_event(tmp_path: Path, event: dict[str, Any]) -> dict[str, Any]:
+    return _events_data(tmp_path, [event])
+
+
+def _sessions_output(base: Path, *session_args: str) -> dict[str, Any]:
+    result = _run_multi(["--sessions", *session_args, "--base", str(base)])
+    result.check_returncode()
+    return json.loads(result.stdout)
+
+
+def _tool_event(
+    *calls: tuple[str, Mapping[str, object]], cwd: str | None = None
+) -> dict[str, object]:
+    content = [
+        {"type": "tool_use", "name": name, "id": f"t{n}", "input": tool_input}
+        for n, (name, tool_input) in enumerate(calls)
+    ]
+    event: dict[str, object] = {
+        "type": "assistant",
+        "timestamp": "2026-03-23T18:00:00Z",
+        "message": {
+            "content": content,
+            "usage": {"input_tokens": 0, "output_tokens": 0},
+        },
+    }
+    return event if cwd is None else {**event, "cwd": cwd}
 
 
 def test_missing_args():
@@ -121,139 +153,43 @@ def test_assistant_turn_with_null_usage(tmp_path):
 
 
 def test_write_edit_file_paths_extracted(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {
-                            "file_path": "/workspace/test.py",
-                            "content": "hello",
-                        },
-                    }
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
-    )
+    write = ("Write", {"file_path": "/workspace/test.py", "content": "hello"})
+    data = _run_with_event(tmp_path, _tool_event(write))
     assert "/workspace/test.py" in data["files_modified"]
 
 
 def test_files_modified_dedups_relative_and_absolute_posix(tmp_path):
     cwd = str(tmp_path)
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "cwd": cwd,
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {"file_path": "CLAUDE.md", "content": "x"},
-                    },
-                    {
-                        "type": "tool_use",
-                        "name": "Edit",
-                        "id": "e1",
-                        "input": {
-                            "file_path": f"{cwd}/CLAUDE.md",
-                            "old_string": "a",
-                            "new_string": "b",
-                        },
-                    },
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
+    write = ("Write", {"file_path": "CLAUDE.md", "content": "x"})
+    edit = (
+        "Edit",
+        {"file_path": f"{cwd}/CLAUDE.md", "old_string": "a", "new_string": "b"},
     )
+    data = _run_with_event(tmp_path, _tool_event(write, edit, cwd=cwd))
     assert data["files_modified"] == ["CLAUDE.md"]
 
 
 def test_files_modified_dedups_windows_backslash_absolute(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "cwd": "C:\\Projects\\<example>",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {"file_path": "CLAUDE.md", "content": "x"},
-                    },
-                    {
-                        "type": "tool_use",
-                        "name": "Edit",
-                        "id": "e1",
-                        "input": {
-                            "file_path": "C:\\Projects\\<example>\\CLAUDE.md",
-                            "old_string": "a",
-                            "new_string": "b",
-                        },
-                    },
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
+    cwd = "C:\\Projects\\<example>"
+    write = ("Write", {"file_path": "CLAUDE.md", "content": "x"})
+    edit = (
+        "Edit",
+        {"file_path": f"{cwd}\\CLAUDE.md", "old_string": "a", "new_string": "b"},
     )
+    data = _run_with_event(tmp_path, _tool_event(write, edit, cwd=cwd))
     assert data["files_modified"] == ["CLAUDE.md"]
 
 
 def test_files_modified_keeps_path_outside_cwd(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "cwd": str(tmp_path),
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {"file_path": "/etc/hosts", "content": "x"},
-                    },
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
-    )
+    write = ("Write", {"file_path": "/etc/hosts", "content": "x"})
+    data = _run_with_event(tmp_path, _tool_event(write, cwd=str(tmp_path)))
     assert "/etc/hosts" in data["files_modified"]
 
 
 def test_files_modified_snapshot_dedups_with_write_event(tmp_path):
     cwd = str(tmp_path)
     events = [
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "cwd": cwd,
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {"file_path": "README.md", "content": "x"},
-                    }
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
+        _tool_event(("Write", {"file_path": "README.md", "content": "x"}), cwd=cwd),
         {
             "type": "file-history-snapshot",
             "timestamp": "2026-03-23T18:00:01Z",
@@ -264,29 +200,13 @@ def test_files_modified_snapshot_dedups_with_write_event(tmp_path):
             },
         },
     ]
-    data = json.loads(_run_events(tmp_path, events).stdout)["data"]
+    data = _events_data(tmp_path, events)
     assert data["files_modified"] == ["README.md"]
 
 
 def test_files_modified_no_cwd_keeps_paths_unchanged(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "Write",
-                        "id": "w1",
-                        "input": {"file_path": "/workspace/test.py", "content": "x"},
-                    },
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
-    )
+    write = ("Write", {"file_path": "/workspace/test.py", "content": "x"})
+    data = _run_with_event(tmp_path, _tool_event(write))
     assert "/workspace/test.py" in data["files_modified"]
 
 
@@ -304,7 +224,7 @@ def test_queue_operation_counted(tmp_path):
             "timestamp": "2026-03-23T18:00:01Z",
         },
     ]
-    data = json.loads(_run_events(tmp_path, events).stdout)["data"]
+    data = _events_data(tmp_path, events)
     assert data["queued_user_messages"] == 1
 
 
@@ -321,12 +241,7 @@ def test_except_syntax_handles_non_string_timestamp(tmp_path: Path) -> None:
     assert data["turn_durations"]["count"] == 0
 
 
-def test_turn_durations_derived_from_assistant_timestamps(tmp_path):
-    """N assistant events yield N-1 turn durations derived from timestamp deltas.
-
-    Replaces reliance on CC's sparse system.turn_duration events
-    (empirically 0-5 per session vs hundreds of assistant turns).
-    """
+def test_turn_durations_derived_from_assistant_timestamps(tmp_path: Path):
     events = [
         {
             "type": "assistant",
@@ -335,7 +250,7 @@ def test_turn_durations_derived_from_assistant_timestamps(tmp_path):
         }
         for secs in (10, 15, 30, 45)
     ]
-    data = json.loads(_run_events(tmp_path, events).stdout)["data"]
+    data = _events_data(tmp_path, events)
     assert data["turns"]["assistant"] == 4
     assert data["turn_durations"]["count"] == 3
     assert data["turn_durations"]["min_ms"] == 5000
@@ -416,9 +331,7 @@ def _write_assistant_event(
 def test_multi_session_all_present(tmp_path):
     _write_assistant_event(tmp_path, "sid-curr")
     _write_assistant_event(tmp_path, "sid-prev")
-    result = _run_multi(["--sessions", "sid-curr", "sid-prev", "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-curr", "sid-prev")
     assert output["status"] == "pass"
     assert len(output["sessions"]) == 2
     assert output["sessions"][0]["role"] == "current"
@@ -436,11 +349,7 @@ def test_multi_session_all_present(tmp_path):
 
 def test_multi_session_one_missing(tmp_path):
     _write_assistant_event(tmp_path, "sid-curr")
-    result = _run_multi(
-        ["--sessions", "sid-curr", "sid-prev-missing", "--base", str(tmp_path)]
-    )
-    assert result.returncode == 0
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-curr", "sid-prev-missing")
     assert output["status"] == "warning"
     assert output["sessions"][0]["transcript_present"] is True
     assert output["sessions"][1]["transcript_present"] is False
@@ -462,9 +371,7 @@ def test_a_complete_chain_beside_unrelated_transcripts_scores_one(tmp_path):
     chain = [f"sid-hop-{i}" for i in range(6)]
     for sid in chain + [f"sid-unrelated-{i}" for i in range(20)]:
         _write_assistant_event(tmp_path, sid)
-    result = _run_multi(["--sessions", *chain, "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, *chain)
     assert output["chain_coverage"] == {
         "requested": 6,
         "found": 6,
@@ -477,8 +384,7 @@ def test_a_complete_chain_beside_unrelated_transcripts_scores_one(tmp_path):
 
 def test_a_chain_missing_a_transcript_says_so_in_the_ratio(tmp_path):
     _write_assistant_event(tmp_path, "sid-a")
-    result = _run_multi(["--sessions", "sid-a", "sid-b", "--base", str(tmp_path)])
-    cov = json.loads(result.stdout)["chain_coverage"]
+    cov = _sessions_output(tmp_path, "sid-a", "sid-b")["chain_coverage"]
     assert cov == {
         "requested": 2,
         "found": 1,
@@ -498,13 +404,10 @@ def _write_records(
 
 
 def test_fork_sharing_chain_records_is_offered_not_added(tmp_path):
-    """A fork copies its parent's records, so uuid overlap is the only link back."""
     _write_records(tmp_path, "sid-chain", ["u1", "u2", "u3"])
     _write_records(tmp_path, "sid-fork", ["u1", "u2", "u9"])
     _write_records(tmp_path, "sid-other", ["u7"])
-    result = _run_multi(["--sessions", "sid-chain", "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-chain")
     assert output["fork_candidates"] == [
         {"id": "sid-fork", "shared_records": 2, "shares_with": ["sid-chain"]}
     ]
@@ -533,7 +436,6 @@ def test_unreadable_unrelated_transcript_is_skipped(tmp_path, monkeypatch):
 
 
 def test_chain_from_scopes_available_to_the_handoff_topic(tmp_path):
-    """A $HOME-launched chain shares its project dir with unrelated work."""
     handoffs = tmp_path / "handoffs"
     handoffs.mkdir()
     handoff = handoffs / "20260923T045501Z-handoff-ci-perf.md"
@@ -558,17 +460,9 @@ def test_chain_from_scopes_available_to_the_handoff_topic(tmp_path):
 
 
 def test_multi_session_comma_joined(tmp_path):
-    """--sessions a,b resolves the same list a space-separated invocation does.
-
-    argparse took the whole comma-joined string as ONE token, which matched no
-    transcript file — so a chain whose transcripts all exist reported zero found
-    instead of erroring on the caller's shape.
-    """
     _write_assistant_event(tmp_path, "sid-curr")
     _write_assistant_event(tmp_path, "sid-prev")
-    result = _run_multi(["--sessions", "sid-curr,sid-prev", "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-curr,sid-prev")
     assert output["status"] == "pass"
     assert [s["id"] for s in output["sessions"]] == ["sid-curr", "sid-prev"]
     assert all(s["transcript_present"] for s in output["sessions"])
@@ -579,19 +473,13 @@ def test_multi_session_mixed_separators_and_empty_fragments(tmp_path):
     _write_assistant_event(tmp_path, "sid-a")
     _write_assistant_event(tmp_path, "sid-b")
     _write_assistant_event(tmp_path, "sid-c")
-    result = _run_multi(
-        ["--sessions", "sid-a, sid-b,", ",sid-c", "--base", str(tmp_path)]
-    )
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-a, sid-b,", ",sid-c")
     assert [s["id"] for s in output["sessions"]] == ["sid-a", "sid-b", "sid-c"]
 
 
 def test_multi_session_repeated_id_counts_once(tmp_path):
     _write_assistant_event(tmp_path, "sid-a")
-    result = _run_multi(["--sessions", "sid-a,sid-a", "sid-a", "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-a,sid-a", "sid-a")
     assert [s["id"] for s in output["sessions"]] == ["sid-a"]
     assert output["chain_coverage"] == {
         "requested": 1,
@@ -607,11 +495,7 @@ def test_multi_session_repeated_id_counts_once(tmp_path):
 def test_multi_session_dedupe_preserves_first_seen_order(tmp_path):
     for sid in ("sid-curr", "sid-prev"):
         _write_assistant_event(tmp_path, sid)
-    result = _run_multi(
-        ["--sessions", "sid-curr", "sid-prev", "sid-curr", "--base", str(tmp_path)]
-    )
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-curr", "sid-prev", "sid-curr")
     assert [s["id"] for s in output["sessions"]] == ["sid-curr", "sid-prev"]
     assert output["sessions"][0]["role"] == "current"
     assert output["sessions"][1]["role"] == "previous"
@@ -624,47 +508,46 @@ def test_multi_session_only_separators_is_usage_error(tmp_path):
 
 
 def test_notebook_edit_counts_as_file_modification(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "NotebookEdit",
-                        "id": "n1",
-                        "input": {"file_path": "analysis.ipynb", "new_source": "x"},
-                    }
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
-    )
+    edit = ("NotebookEdit", {"file_path": "analysis.ipynb", "new_source": "x"})
+    data = _run_with_event(tmp_path, _tool_event(edit))
     assert "analysis.ipynb" in data["files_modified"]
 
 
-def test_chain_from_strips_inline_yaml_comments(tmp_path):
-    handoffs_dir = tmp_path / ".claude" / "handoffs"
-    handoffs_dir.mkdir(parents=True)
+ALPHA = "20260520T100000Z-handoff-alpha.md"
+BETA = "20260521T110000Z-handoff-beta.md"
 
-    (handoffs_dir / "20260520T100000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-oldest  # REQUIRED\n---\nbody\n"
-    )
-    (handoffs_dir / "20260521T110000Z-handoff-beta.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-middle  # REQUIRED\n"
-        "previous_handoff: 20260520T100000Z-handoff-alpha.md  # CONDITIONAL\n"
-        "---\nbody\n"
-    )
 
+def _write_handoff(
+    directory: Path, name: str, session_id: str | None, previous: str | None = None
+) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    lines = ["---", "type: handoff"]
+    if session_id is not None:
+        lines.append(f"session_id: {session_id}")
+    if previous is not None:
+        lines.append(f"previous_handoff: {previous}")
+    path = directory / name
+    path.write_text("\n".join([*lines, "---", "body", ""]))
+    return path
+
+
+def _run_chain(
+    tmp_path: Path, handoff: Path, session_ids: tuple[str, ...], *extra: str
+) -> subprocess.CompletedProcess[str]:
     base = tmp_path / "session-data"
     base.mkdir()
-    _write_assistant_event(base, "sid-middle")
-    _write_assistant_event(base, "sid-oldest")
+    for sid in session_ids:
+        _write_assistant_event(base, sid)
+    return _run_multi(["--chain-from", str(handoff), *extra, "--base", str(base)])
 
-    handoff_file = handoffs_dir / "20260521T110000Z-handoff-beta.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
+
+def test_chain_from_strips_inline_yaml_comments(tmp_path):
+    handoffs = tmp_path / ".claude" / "handoffs"
+    _write_handoff(handoffs, ALPHA, "sid-oldest  # REQUIRED")
+    beta = _write_handoff(
+        handoffs, BETA, "sid-middle  # REQUIRED", f"{ALPHA}  # CONDITIONAL"
+    )
+    result = _run_chain(tmp_path, beta, ("sid-middle", "sid-oldest"))
     assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout)
     sids = [s["id"] for s in output["sessions"]]
@@ -674,27 +557,10 @@ def test_chain_from_strips_inline_yaml_comments(tmp_path):
 
 
 def test_chain_from_breaks_on_pointer_cycle(tmp_path):
-    handoffs_dir = tmp_path / ".claude" / "handoffs"
-    handoffs_dir.mkdir(parents=True)
-
-    (handoffs_dir / "20260520T100000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-a\n"
-        "previous_handoff: 20260521T110000Z-handoff-beta.md\n"
-        "---\nbody\n"
-    )
-    (handoffs_dir / "20260521T110000Z-handoff-beta.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-b\n"
-        "previous_handoff: 20260520T100000Z-handoff-alpha.md\n"
-        "---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-    _write_assistant_event(base, "sid-a")
-    _write_assistant_event(base, "sid-b")
-
-    handoff_file = handoffs_dir / "20260521T110000Z-handoff-beta.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
+    handoffs = tmp_path / ".claude" / "handoffs"
+    _write_handoff(handoffs, ALPHA, "sid-a", BETA)
+    beta = _write_handoff(handoffs, BETA, "sid-b", ALPHA)
+    result = _run_chain(tmp_path, beta, ("sid-a", "sid-b"))
     assert result.returncode == 0, result.stderr
     assert "cycle" in result.stderr
     output = json.loads(result.stdout)
@@ -704,24 +570,8 @@ def test_chain_from_breaks_on_pointer_cycle(tmp_path):
 
 
 def test_multi_edit_counts_as_file_modification(tmp_path):
-    data = _run_with_event(
-        tmp_path,
-        {
-            "type": "assistant",
-            "timestamp": "2026-03-23T18:00:00Z",
-            "message": {
-                "content": [
-                    {
-                        "type": "tool_use",
-                        "name": "MultiEdit",
-                        "id": "m1",
-                        "input": {"file_path": "src/app.py", "edits": []},
-                    }
-                ],
-                "usage": {"input_tokens": 0, "output_tokens": 0},
-            },
-        },
-    )
+    edit = ("MultiEdit", {"file_path": "src/app.py", "edits": []})
+    data = _run_with_event(tmp_path, _tool_event(edit))
     assert "src/app.py" in data["files_modified"]
 
 
@@ -741,120 +591,48 @@ def test_multi_session_subagent_per_session_tagging(tmp_path):
             )
         )
 
-    result = _run_multi(["--sessions", "sid-a", "sid-b", "--base", str(tmp_path)])
-    result.check_returncode()
-    output = json.loads(result.stdout)
+    output = _sessions_output(tmp_path, "sid-a", "sid-b")
     all_subs = output["aggregate"]["all_subagents"]
     sids_seen = {sub["session_id"] for sub in all_subs}
     assert "sid-a" in sids_seen
     assert "sid-b" in sids_seen
 
 
-def test_chain_from_walks_handoff_pointers(tmp_path):
-    slug = "test-slug"
-    journal_dir = tmp_path / "work-notes" / slug / "journal"
-    journal_dir.mkdir(parents=True)
-
-    (journal_dir / "20260520T100000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-oldest\n---\nbody\n"
-    )
-    (journal_dir / "20260521T110000Z-handoff-beta.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-middle\n"
-        "previous_handoff: journal/20260520T100000Z-handoff-alpha.md\n"
-        "---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-    _write_assistant_event(base, "sid-middle")
-    _write_assistant_event(base, "sid-oldest")
-
-    handoff_file = journal_dir / "20260521T110000Z-handoff-beta.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
+def _assert_chain_walks_pointer(tmp_path: Path, directory: str, previous: str) -> None:
+    handoffs = tmp_path / directory
+    _write_handoff(handoffs, ALPHA, "sid-oldest")
+    beta = _write_handoff(handoffs, BETA, "sid-middle", previous)
+    result = _run_chain(tmp_path, beta, ("sid-middle", "sid-oldest"))
     assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout)
     sids = [s["id"] for s in output["sessions"]]
     assert "sid-middle" in sids
     assert "sid-oldest" in sids
+
+
+def test_chain_from_walks_handoff_pointers(tmp_path):
+    _assert_chain_walks_pointer(
+        tmp_path, "work-notes/test-slug/journal", f"journal/{ALPHA}"
+    )
 
 
 def test_chain_from_walks_flat_layout_pointers(tmp_path):
-    handoffs_dir = tmp_path / ".claude" / "handoffs"
-    handoffs_dir.mkdir(parents=True)
-
-    (handoffs_dir / "20260520T100000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-oldest\n---\nbody\n"
-    )
-    (handoffs_dir / "20260521T110000Z-handoff-beta.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-middle\n"
-        "previous_handoff: 20260520T100000Z-handoff-alpha.md\n"
-        "---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-    _write_assistant_event(base, "sid-middle")
-    _write_assistant_event(base, "sid-oldest")
-
-    handoff_file = handoffs_dir / "20260521T110000Z-handoff-beta.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
-    assert result.returncode == 0, result.stderr
-    output = json.loads(result.stdout)
-    sids = [s["id"] for s in output["sessions"]]
-    assert "sid-middle" in sids
-    assert "sid-oldest" in sids
+    _assert_chain_walks_pointer(tmp_path, ".claude/handoffs", ALPHA)
 
 
 def test_chain_from_resolves_prefixed_pointer_by_basename(tmp_path):
-    handoffs_dir = tmp_path / ".work" / "handoffs"
-    handoffs_dir.mkdir(parents=True)
-
-    (handoffs_dir / "20260520T100000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-oldest\n---\nbody\n"
-    )
-    (handoffs_dir / "20260521T110000Z-handoff-beta.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-middle\n"
-        "previous_handoff: .work/handoffs/20260520T100000Z-handoff-alpha.md\n"
-        "---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-    _write_assistant_event(base, "sid-middle")
-    _write_assistant_event(base, "sid-oldest")
-
-    handoff_file = handoffs_dir / "20260521T110000Z-handoff-beta.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
-    assert result.returncode == 0, result.stderr
-    output = json.loads(result.stdout)
-    sids = [s["id"] for s in output["sessions"]]
-    assert "sid-middle" in sids
-    assert "sid-oldest" in sids
+    _assert_chain_walks_pointer(tmp_path, ".work/handoffs", f".work/handoffs/{ALPHA}")
 
 
 def test_chain_from_with_current_session_prepend(tmp_path):
-    slug = "test-slug"
-    journal_dir = tmp_path / "work-notes" / slug / "journal"
-    journal_dir.mkdir(parents=True)
-    (journal_dir / "20260521T110000Z-handoff-alpha.md").write_text(
-        "---\ntype: handoff\nsession_id: sid-prior\n---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-    _write_assistant_event(base, "sid-current")
-    _write_assistant_event(base, "sid-prior")
-
-    handoff_file = journal_dir / "20260521T110000Z-handoff-alpha.md"
-    result = _run_multi(
-        [
-            "--chain-from",
-            str(handoff_file),
-            "--current-session",
-            "sid-current",
-            "--base",
-            str(base),
-        ]
+    journal = tmp_path / "work-notes" / "test-slug" / "journal"
+    handoff = _write_handoff(journal, "20260521T110000Z-handoff-alpha.md", "sid-prior")
+    result = _run_chain(
+        tmp_path,
+        handoff,
+        ("sid-current", "sid-prior"),
+        "--current-session",
+        "sid-current",
     )
     assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout)
@@ -864,19 +642,9 @@ def test_chain_from_with_current_session_prepend(tmp_path):
 
 
 def test_chain_from_handoff_without_session_id(tmp_path):
-    slug = "test-slug"
-    journal_dir = tmp_path / "work-notes" / slug / "journal"
-    journal_dir.mkdir(parents=True)
-    (journal_dir / "20260521T110000Z-handoff-preshape.md").write_text(
-        "---\ntype: handoff\n---\nbody\n"
-    )
-
-    base = tmp_path / "session-data"
-    base.mkdir()
-
-    handoff_file = journal_dir / "20260521T110000Z-handoff-preshape.md"
-    result = _run_multi(["--chain-from", str(handoff_file), "--base", str(base)])
-    output = json.loads(result.stdout)
+    journal = tmp_path / "work-notes" / "test-slug" / "journal"
+    handoff = _write_handoff(journal, "20260521T110000Z-handoff-preshape.md", None)
+    output = json.loads(_run_chain(tmp_path, handoff, ()).stdout)
     assert output["status"] == "error"
 
 
@@ -904,7 +672,7 @@ def test_legacy_positional_still_works(tmp_path):
 
 def test_plugin_usage_counts_plugin_skills_only(tmp_path):
 
-    def skill(name):
+    def skill(name: str) -> dict[str, Any]:
         block = {"type": "tool_use", "name": "Skill", "input": {"skill": name}}
         return {"type": "assistant", "message": {"content": [block]}}
 
@@ -913,21 +681,17 @@ def test_plugin_usage_counts_plugin_skills_only(tmp_path):
         skill("plugin-quality:audit"),
         skill("simplify"),
     ]
-    result = _run_events(tmp_path, events)
-    result.check_returncode()
-    usage = json.loads(result.stdout)["data"]["plugin_usage"]
+    usage = _events_data(tmp_path, events)["plugin_usage"]
     assert usage == {"skills": {"plugin-quality:audit": 2}}
 
 
 def test_plugin_usage_counts_user_typed_commands(tmp_path):
-    """A typed `/<plugin>:<skill>` never reaches the Skill tool but still counts."""
-
     def typed(name):
         return (
             f"<command-message>x</command-message>\n<command-name>{name}</command-name>"
         )
 
-    def user(content):
+    def user(content: str | list[dict[str, str]]) -> dict[str, Any]:
         return {"type": "user", "message": {"content": content}}
 
     events = [
@@ -936,9 +700,7 @@ def test_plugin_usage_counts_user_typed_commands(tmp_path):
         user(typed("/clear")),
         user(typed("discovery:research")),
     ]
-    result = _run_events(tmp_path, events)
-    result.check_returncode()
-    usage = json.loads(result.stdout)["data"]["plugin_usage"]
+    usage = _events_data(tmp_path, events)["plugin_usage"]
     assert usage == {"skills": {"session-flow:keep-going": 2}}
 
 
@@ -947,6 +709,5 @@ def test_multi_session_aggregates_plugin_skills(tmp_path):
     event = {"type": "assistant", "message": {"content": [block]}}
     for sid in ("sid-curr", "sid-prev"):
         (tmp_path / f"{sid}.jsonl").write_text(json.dumps(event) + "\n")
-    result = _run_multi(["--sessions", "sid-curr", "sid-prev", "--base", str(tmp_path)])
-    result.check_returncode()
-    assert json.loads(result.stdout)["aggregate"]["all_plugin_skills"] == {"a:b": 2}
+    output = _sessions_output(tmp_path, "sid-curr", "sid-prev")
+    assert output["aggregate"]["all_plugin_skills"] == {"a:b": 2}

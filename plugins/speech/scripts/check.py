@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only prerequisite report for the speech plugin: one PASS or FAIL row per prerequisite, then a summary.
-Standard library only, and it installs nothing.
-
-usage: check.py [--data-dir DIR] [--model-dir DIR] [--openai-model M] [--key-wrapper WRAPPER]
-
-Rows: each cli and runtime entry in ../prerequisites.json (found on PATH, at its version floor), each env entry (set
-or not; an unset optional one is an INFO row, and the value is never printed), the openai backend's model as OpenAI's
-/v1/models/<id> reports it when OPENAI_API_KEY is set (FAIL when no longer served or past its shutdown_date, WARN
-with the date when one is set or when the check could not reach OpenAI), the hash-locked
-Python packages the SessionStart hook installs, and the Kokoro model files /speech:setup apply downloads. A FAIL row
-carries the entry's degrade line and its install hints, or the repair command. Exit 1 when any row fails.
-"""
+"""Read-only prerequisite report for the speech plugin: one row per prerequisite, then a summary."""
 
 import argparse
 import datetime
@@ -65,7 +54,6 @@ def _key_probe_row(entry: dict[str, Any], wrapper: str) -> tuple[str, str, str]:
 
 
 def declared_rows(path=PREREQUISITES, which=shutil.which, wrapper=""):
-    """(status, id, detail) for each declared entry in prerequisites.json."""
     rows = []
     for entry in json.loads(Path(path).read_text(encoding="utf-8"))["requires"]:
         detect = entry["detect"]
@@ -92,7 +80,7 @@ def declared_rows(path=PREREQUISITES, which=shutil.which, wrapper=""):
             status, detail = "FAIL", f"none of {', '.join(detect['any'])} is on PATH"
         elif "version" in detect:
             v = detect["version"]
-            r = subprocess.run(  # noqa: S603  # probes resolved prerequisite binary version
+            r = subprocess.run(  # noqa: S603  # false-positive: a tool that prerequisites.json names, with its version arguments
                 [found, *v["args"]], capture_output=True, text=True
             )
             m = re.search(v["pattern"], r.stdout + r.stderr)
@@ -146,10 +134,9 @@ DEPRECATIONS = "https://developers.openai.com/api/docs/deprecations"
 def openai_model_row(
     model,
     key,
-    fetch=urllib.request.urlopen,  # noqa: S310  # HTTPS Request built below
+    fetch=urllib.request.urlopen,  # noqa: S310  # false-positive: it opens only the https Request built below
     today=None,
 ):
-    """The configured openai model as OpenAI's retrieve-model endpoint reports it: served, retired, or due to shut down."""
     if not key:
         return (
             "INFO",
@@ -190,7 +177,7 @@ def openai_model_row(
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--data-dir")
     ap.add_argument("--model-dir")
     ap.add_argument("--openai-model", default="")

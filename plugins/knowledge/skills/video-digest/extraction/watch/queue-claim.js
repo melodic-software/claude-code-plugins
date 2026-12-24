@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * Exclusive row claims for `.work/<watch-epic>/claims/<n>.json` (canonical epic dir: derive-video-slug.js).
- *
- * Usage:
- *   node watch/queue-claim.js claim <row> [--video-id <id>] [--claimed-by <id>] [--epic-dir <path>]
- *   node watch/queue-claim.js release <row> [--epic-dir <path>]
- *   node watch/queue-claim.js list [--epic-dir <path>]
- *   node watch/queue-claim.js stale-check [--epic-dir <path>] [--max-age-days 7]
- *   node watch/queue-claim.js next [--epic-dir <path>]
- *   node watch/queue-claim.js hold <row> --next-check <iso> --deadline <iso> [--epic-dir <path>]
- *   node watch/queue-claim.js resume <row> [--notes <text>] [--epic-dir <path>]
- */
 
 import fs from "node:fs";
 import os from "node:os";
@@ -20,14 +8,14 @@ import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 import { writeStderr, writeStdout } from "@melodic/video-digestion/shared/terminal";
 
 import { toIsoTime } from "../acquisition/caption-wait.js";
+import { readJsonFile } from "../lib/watch-frame-index.js";
 import { resolveWorkRoot } from "../lib/work-root.js";
-import { YOUTUBE_WATCH_EPIC_DIR } from "../transcript/derive-video-slug.js";
+import { watchEpicDir } from "../transcript/derive-video-slug.js";
 
 /** @typedef {{ row: number, videoId: string | null, claimedAt: string, claimedBy: string }} QueueClaim */
 
 export const DEFAULT_STALE_DAYS = 7;
 
-/** Row status of a live-derived video held until its captions are published. */
 export const AWAITING_CAPTIONS = "awaiting_captions";
 
 const ISO_TIME = String.raw`(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)`;
@@ -39,7 +27,7 @@ const DEADLINE_PATTERN = new RegExp(String.raw`\bdeadline ${ISO_TIME}`);
  * @returns {string}
  */
 export function resolveEpicDir(workRoot = resolveWorkRoot()) {
-  return path.join(workRoot, ".work", YOUTUBE_WATCH_EPIC_DIR);
+  return watchEpicDir(workRoot);
 }
 
 /**
@@ -126,7 +114,7 @@ export function claimRow(epicDir, row, { videoId = null, claimedBy = defaultClai
  * @returns {QueueClaim}
  */
 export function readClaimFile(filePath) {
-  return /** @type {QueueClaim} */ (JSON.parse(fs.readFileSync(filePath, "utf8")));
+  return /** @type {QueueClaim} */ (readJsonFile(filePath));
 }
 
 /**
@@ -178,7 +166,6 @@ export function queueFilePath(epicDir) {
 }
 
 /**
- * Split a markdown table line into trimmed cells, honoring `\|` escapes.
  * @param {string} line
  * @returns {string[]}
  */
@@ -202,7 +189,6 @@ function splitTableRow(line) {
 }
 
 /**
- * Parse `QUEUE.md` into `{ row, status, notes }` entries; `null` when the file is absent.
  * @param {string} epicDir
  * @returns {{ lines: string[], statusIndex: number, notesIndex: number, entries: { row: number, status: string, notes: string, lineIndex: number }[] } | null}
  */
@@ -250,24 +236,22 @@ export function readQueueRows(epicDir) {
 }
 
 /**
- * Set a `QUEUE.md` row's status when it currently equals `from`.
  * @param {string} epicDir
  * @param {number} row
  * @param {string} from
  * @param {string} to
- * @returns {boolean} true when the row was rewritten
+ * @returns {boolean}
  */
 export function setRowStatus(epicDir, row, from, to) {
   return rewriteRow(epicDir, row, [from], { status: to });
 }
 
 /**
- * Rewrite a `QUEUE.md` row's status, and its notes when given, when its status is one of `from`.
  * @param {string} epicDir
  * @param {number} row
  * @param {string[]} from
  * @param {{ status: string, notes?: string }} next
- * @returns {boolean} true when the row was rewritten
+ * @returns {boolean}
  */
 function rewriteRow(epicDir, row, from, { status, notes }) {
   const table = readQueueTable(epicDir);
@@ -286,7 +270,6 @@ function rewriteRow(epicDir, row, from, { status, notes }) {
 }
 
 /**
- * The `notes` cell of a row held for captions.
  * @param {{ nextCheckAt: string, deadline: string }} wait
  * @returns {string}
  */
@@ -295,7 +278,6 @@ export function captionWaitNotes({ nextCheckAt, deadline }) {
 }
 
 /**
- * The caption-wait times a row's `notes` records; null for each one it lacks.
  * @param {string} notes
  * @returns {{ nextCheckAt: string | null, deadline: string | null }}
  */
@@ -307,8 +289,6 @@ export function parseCaptionWaitNotes(notes) {
 }
 
 /**
- * Whether a held row's next check time has come. A row whose notes lost the time is due,
- * so it is never held for good.
  * @param {string} notes
  * @param {number} nowMs
  * @returns {boolean}
@@ -319,13 +299,10 @@ function isRecheckDue(notes, nowMs) {
 }
 
 /**
- * Hold row `#n` for captions: `in_progress` (first hold) or `awaiting_captions` (a re-check
- * that found none) → `awaiting_captions`, with the next check time and deadline in `notes`.
- * A `QUEUE.md` with no `notes` column cannot record those times, so the hold is refused.
  * @param {string} epicDir
  * @param {number} row
  * @param {{ nextCheckAt: string, deadline: string }} wait
- * @returns {boolean} true when the row was rewritten
+ * @returns {boolean}
  */
 export function holdRowForCaptions(epicDir, row, wait) {
   if (readQueueTable(epicDir)?.notesIndex === -1) {
@@ -338,23 +315,16 @@ export function holdRowForCaptions(epicDir, row, wait) {
 }
 
 /**
- * Return a held row to `pending`: its captions appeared, or its wait ended. `notes` replaces
- * the hold's notes; an ended wait keeps its deadline there so the watch run reads it.
  * @param {string} epicDir
  * @param {number} row
  * @param {string} [notes]
- * @returns {boolean} true when the row was rewritten
+ * @returns {boolean}
  */
 export function resumeRowFromCaptionWait(epicDir, row, notes = "") {
   return rewriteRow(epicDir, row, [AWAITING_CAPTIONS], { status: "pending", notes });
 }
 
 /**
- * Rows FIFO `watch` may claim, in `#` order: each unclaimed `pending` row, and each unclaimed
- * `awaiting_captions` row whose next check time has come (`recheck: true`, a caption re-check
- * before any watch). A held row before its check time is skipped. A held row whose notes
- * record no deadline cannot be re-checked (`caption-recheck.js` requires one), so it is listed
- * with `recheck: false`: its watch starts a new caption wait, as a `pending` row's would.
  * @param {string} epicDir
  * @param {number} [nowMs]
  * @returns {{ row: number, status: string, recheck: boolean, captionWaitDeadline: string | null }[]}
@@ -380,11 +350,6 @@ export function claimableRows(epicDir, nowMs = Date.now()) {
 }
 
 /**
- * Release stale claim stubs and reset their `in_progress` rows to `pending`.
- * `orphaned` lists `in_progress` rows with no claim stub (a run that crashed
- * before writing one); they are reported, not changed, since no age is known.
- * An `awaiting_captions` row is never reset or orphaned: `captionRecheckDue`
- * lists the unclaimed ones whose next check time has come.
  * @param {string} epicDir
  * @param {number} [maxAgeDays]
  * @param {number} [nowMs]
@@ -417,7 +382,6 @@ export function reclaimStaleClaims(epicDir, maxAgeDays = DEFAULT_STALE_DAYS, now
 /**
  * @param {string[]} argv
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: CLI dispatches claim/release/list/stale-check/next/hold/resume subcommands
 function main(argv) {
   const args = argv.slice(2);
   const command = args[0];
@@ -426,7 +390,8 @@ function main(argv) {
     process.exit(1);
   }
 
-  let epicDir = resolveEpicDir();
+  /** @type {string | undefined} */
+  let epicDir;
   let maxAgeDays = DEFAULT_STALE_DAYS;
   /** @type {string | null} */
   let videoId = null;
@@ -435,39 +400,26 @@ function main(argv) {
   let deadline = "";
   let notes = "";
   const rows = [];
+  /** @type {Record<string, (value: string) => void>} */
+  const setters = {
+    "--epic-dir": (value) => { epicDir = path.resolve(value); },
+    "--max-age-days": (value) => { maxAgeDays = Number(value); },
+    "--video-id": (value) => { videoId ??= value; },
+    "--claimed-by": (value) => { claimedBy = value; },
+    "--next-check": (value) => { nextCheckAt = value; },
+    "--deadline": (value) => { deadline = value; },
+    "--notes": (value) => { notes = value; },
+  };
 
   for (let i = 1; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--epic-dir" && args[i + 1]) {
-      epicDir = path.resolve(args[++i]);
-      continue;
-    }
-    if (arg === "--max-age-days" && args[i + 1]) {
-      maxAgeDays = Number(args[++i]);
-      continue;
-    }
-    if (arg === "--video-id" && args[i + 1]) {
-      const value = args[++i];
-      if (videoId === null) videoId = value;
-      continue;
-    }
-    if (arg === "--claimed-by" && args[i + 1]) {
-      claimedBy = args[++i];
-      continue;
-    }
-    if (arg === "--next-check" && args[i + 1]) {
-      nextCheckAt = args[++i];
-      continue;
-    }
-    if (arg === "--deadline" && args[i + 1]) {
-      deadline = args[++i];
-      continue;
-    }
-    if (arg === "--notes" && args[i + 1]) {
-      notes = args[++i];
-      continue;
-    }
-    rows.push(arg);
+    if (Object.hasOwn(setters, arg) && args[i + 1]) setters[arg](args[++i]);
+    else rows.push(arg);
+  }
+  epicDir ??= resolveEpicDir();
+  if (Number.isNaN(maxAgeDays)) {
+    writeStderr("--max-age-days must be a number");
+    process.exit(1);
   }
 
   if (command === "list") {
@@ -527,14 +479,15 @@ function main(argv) {
   }
 
   if (command === "hold") {
-    const wait = { nextCheckAt: toIsoTime(nextCheckAt), deadline: toIsoTime(deadline) };
-    if (!(wait.nextCheckAt && wait.deadline)) {
+    const nextCheckIso = toIsoTime(nextCheckAt);
+    const deadlineIso = toIsoTime(deadline);
+    if (!(nextCheckIso && deadlineIso)) {
       writeStderr("hold requires --next-check <iso> and --deadline <iso>");
       process.exit(1);
     }
     const held = holdRowForCaptions(epicDir, row, {
-      nextCheckAt: wait.nextCheckAt,
-      deadline: wait.deadline,
+      nextCheckAt: nextCheckIso,
+      deadline: deadlineIso,
     });
     writeStdout(JSON.stringify({ ok: held, row, status: AWAITING_CAPTIONS }, null, 2));
     if (!held) {

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/standards-ref-heads-main.json plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/standards-trusted-actors.json
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -48,7 +47,8 @@ chmod +x "$STUB/gh"
 PLAIN_BINDING="$TMP_ROOT/plain.json"
 printf '%s\n' '{"schema_version":"1.0","provider":"github","config":{"lease_ttl_hours":24}}' >"$PLAIN_BINDING"
 trust_binding() {
-  local path="$TMP_ROOT/trust-$RANDOM.json"
+  local path
+  path="$(mktemp "$TMP_ROOT/trust.XXXXXX")" || exit 2
   jq -n --argjson t "$1" '{schema_version:"1.0",provider:"github",config:{lease_ttl_hours:24,github:{status_trust:$t}}}' >"$path"
   printf '%s\n' "$path"
 }
@@ -279,6 +279,13 @@ for bad in "standards:$STD_PATH" "standards:not a repo:$STD_PATH" "standards:acm
   BINDING="$(trust_binding "{\"trusted_actors\":\"$bad\",\"model\":\"trust/model.yaml\",\"lanes_app\":\"a[bot]\"}")" \
     trust_fails 3 "a standards source with no valid <owner>/<repo>:<path> ($bad)"
 done
+
+PARTIAL="$TMP_ROOT/tracker/adapters/github"
+mkdir -p "$PARTIAL"
+ln -s "${S%/*/*/*}/lib" "$TMP_ROOT/tracker/"
+ln -s "$S" "${S%/*}/common.sh" "${S%/*}/item.jq" "$PARTIAL/"
+S="$PARTIAL/get-statuses.sh" trust_fails 1 "a copy without its jq programs"
+assert_contains "the refusal names the missing program" "$ERR" "cannot read $PARTIAL/status-context.jq; reinstall the work-items plugin"
 
 PRIORITY="$TMP_ROOT/priority.json"
 answer "$PRIORITY" \

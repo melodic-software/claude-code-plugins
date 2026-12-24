@@ -1,34 +1,3 @@
-"""Summarize benchmark timings: listed percentiles, plus an exit-code census.
-
-Reads a sample file of `<milliseconds> <exit code>` rows, one per line, and
-reports per-arm percentiles: p50 and p95 unless BENCH_PERCENTILES lists others.
-
-The rule this file exists to ENFORCE is the arithmetic percentile floor. A
-percentile `p` is only expressible from `n` samples when `n >= 1/(1-p)`: below
-that, the number a naive interpolation prints is the maximum sample wearing a
-percentile's name. So a percentile the sample count cannot support is REFUSED by
-name, and the raw samples are printed instead. Reporting the refusal is the
-honest answer; reporting the number is not.
-
-Each reported percentile prints the linear-interpolated value and, beside it,
-the nearest-rank value (`p95=123ms(nearest-rank=130ms)`): nearest-rank is always
-an observed sample, so the two bracket the estimator choice. When the highest
-listed percentile is reported and dropping the single largest sample moves it by
-more than OUTLIER_SHIFT, an OUTLIER line says so and points at the raw samples.
-
-Every environment variable except BENCH_PERCENTILES is read without a default. A
-missing one is a caller bug, and defaulting would silently summarize the wrong
-file or mislabel an arm. An unset BENCH_PERCENTILES means 50,95.
-
-Environment:
-    BENCH_LABEL        arm label for the report line
-    BENCH_CONC         concurrency the samples were collected at, for the record
-    BENCH_TIMES        path to the sample file
-    BENCH_PERCENTILES  optional comma-separated percentiles, each in (0, 100)
-
-Exit: 0 summarized; 2 a precondition failed.
-"""
-
 from __future__ import annotations
 
 import math
@@ -79,9 +48,6 @@ def listed_percentiles() -> list[float]:
 
 
 def percentile_floor(p: float) -> int:
-    """Smallest sample count from which percentile `p` is expressible at all."""
-    if not 0.0 <= p < 100.0:
-        fail(f"percentile {p} is out of range")
     return math.ceil(100 / (100 - Fraction(str(p))))
 
 
@@ -98,9 +64,7 @@ def nearest_rank(ordered: list[int], p: float) -> int:
 
 
 def load(path: str) -> tuple[list[int], list[int]]:
-    resolved, note = pathfix.resolve_existing(path)
-    if note:
-        print(f"NOTE: {note}", file=sys.stderr)
+    resolved = pathfix.resolve_reported(path)
     try:
         with resolved.open(encoding="utf-8") as handle:
             raw = handle.read()

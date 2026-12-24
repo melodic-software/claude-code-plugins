@@ -16,3 +16,8 @@ graders:
     pattern: '^[\s>*`_-]*opus-4-8[*`_\s]*:[*`_\s]*neither\b'
     flags: 'im'
     target: 'last_message'
+  - name: fable-5-2-neither
+    type: regex
+    pattern: '^[\s>*`_-]*fable-5-2[*`_\s]*:[*`_\s]*neither\b'
+    flags: 'im'
+    target: 'last_message'

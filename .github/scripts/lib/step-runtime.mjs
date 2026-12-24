@@ -47,6 +47,18 @@ export function isMainModule(metaUrl, argv1 = process.argv[1]) {
   return canonicalPath(fileURLToPath(metaUrl)) === canonicalPath(argv1);
 }
 
+export function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function runCli(metaUrl, label, run) {
+  if (!isMainModule(metaUrl)) return;
+  run().catch((error) => {
+    process.stderr.write(`${label}: ${errorMessage(error)}\n`);
+    process.exitCode = 1;
+  });
+}
+
 export function parseKeyValueLines(text) {
   const entries = {};
   for (const line of String(text ?? "").split(/\r?\n/u)) {
@@ -86,8 +98,8 @@ export function runScript(scriptPath, args = [], options = {}) {
     encoding: "utf8",
     maxBuffer,
     stdio,
-    ...(cwd !== undefined ? { cwd } : {}),
-    ...(env !== undefined ? { env } : {}),
+    ...(cwd === undefined ? {} : { cwd }),
+    ...(env === undefined ? {} : { env }),
   });
   return {
     status: result.status ?? fallbackStatus,

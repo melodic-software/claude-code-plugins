@@ -205,8 +205,7 @@ it from the with-arm `tool_used: Skill` indicator.
 - **Pointer**: when a case's design turns on how the arms run or which graders are scored, fetch
   [The no-plugin baseline](https://code.claude.com/docs/en/plugin-evals#the-no-plugin-baseline)
   and [How a case is scored](https://code.claude.com/docs/en/plugin-evals#how-a-case-is-scored)
-  live, and read `claude plugin eval --help` (recorded in `docs/native-surfaces.md`, the
-  `plugin eval` entry).
+  live, and read `claude plugin eval --help`.
 - **Pointer**: for choosing between `claude plugin eval` and skill-creator for a skill's eval, fetch
   [Evaluate and iterate on a skill](https://code.claude.com/docs/en/skills#evaluate-and-iterate-on-a-skill);
   for grading an agent's outcome rather than its transcript, see

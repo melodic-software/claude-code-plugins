@@ -2,37 +2,33 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import sys
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import deep_inventory as di  # noqa: E402  (path set above)
-from test_deep_inventory import NOW, TempTree  # noqa: E402  (shared fixture)
+import deep_inventory as di
+from test_deep_inventory import TempTree
 
 
 class BoundedStoreTest(TempTree):
-    """Known-large stores are one bounded row, never a per-entry walk."""
-
-    def walk(self, target: Path, stores: list, **budgets: int) -> dict[str, dict]:
-        rows = di.inventory_rows(
-            target,
-            di.InventoryOptions(
-                deep=True,
-                home=self.root / "home",
-                tmp_dir=self.root / "no-tmp",
-                now=NOW,
-                running=set(),
-                claude_dir=None,
-                bounded_stores=stores,
-                **budgets,
-            ),
-        )
-        return {r["name"]: r for r in rows}
+    def walk(
+        self, target: Path, stores: list[Any], **overrides: Any
+    ) -> dict[str, dict[str, Any]]:
+        options: dict[str, Any] = {
+            "home": self.root / "home",
+            "running": set(),
+            "claude_dir": None,
+            "bounded_stores": stores,
+            **overrides,
+        }
+        return {r["name"]: r for r in self.inventory(target, **options)}
 
     def test_store_over_its_budget_reads_only_the_budget_and_is_a_lower_bound(
         self,
@@ -126,22 +122,12 @@ class BoundedStoreTest(TempTree):
         for index in range(8):
             self.write(f"home/.claude/projects/slug/{index}.jsonl", "ab")
         slug = self.root / "home" / ".claude" / "projects" / "slug"
-        rows = {
-            r["name"]: r
-            for r in di.inventory_rows(
-                self.root / "home" / ".claude",
-                di.InventoryOptions(
-                    deep=False,
-                    home=self.root / "home",
-                    tmp_dir=self.root / "no-tmp",
-                    now=NOW,
-                    running=set(),
-                    claude_dir=None,
-                    bounded_stores=[".claude/projects/*"],
-                    store_entry_budget=1,
-                ),
-            )
-        }
+        rows = self.walk(
+            self.root / "home" / ".claude",
+            [".claude/projects/*"],
+            deep=False,
+            store_entry_budget=1,
+        )
         coverage = rows[str(slug)]["coverage"]
         self.assertEqual(
             (1, True), (coverage["entries_counted"], coverage["size_is_lower_bound"])
@@ -152,22 +138,7 @@ class BoundedStoreTest(TempTree):
         for index in range(30):
             self.write(f"home/.npm/{index:02d}", "abcd")
         self.write("home/notes", "1")
-        rows = {
-            r["name"]: r
-            for r in di.inventory_rows(
-                self.root,
-                di.InventoryOptions(
-                    deep=False,
-                    home=self.root / "home",
-                    tmp_dir=self.root / "no-tmp",
-                    now=NOW,
-                    running=set(),
-                    claude_dir=None,
-                    bounded_stores=[".npm"],
-                    store_entry_budget=5,
-                ),
-            )
-        }
+        rows = self.walk(self.root, [".npm"], deep=False, store_entry_budget=5)
         npm = rows[str(self.root / "home" / ".npm")]
         self.assertEqual(5, npm["coverage"]["entries_counted"])
         self.assertEqual(21, rows[str(self.root / "home")]["size"])
@@ -178,22 +149,12 @@ class BoundedStoreTest(TempTree):
         store = self.root / "home" / ".claude" / "plugins" / "data" / "x"
         for target, deep in ((self.root / "home", True), (store.parents[2], False)):
             with self.subTest(deep=deep):
-                rows = {
-                    r["name"]: r
-                    for r in di.inventory_rows(
-                        target,
-                        di.InventoryOptions(
-                            deep=deep,
-                            home=self.root / "home",
-                            tmp_dir=self.root / "no-tmp",
-                            now=NOW,
-                            running=set(),
-                            claude_dir=None,
-                            skip=frozenset({str(partial)}),
-                            bounded_stores=[".claude/plugins/data/*"],
-                        ),
-                    )
-                }
+                rows = self.walk(
+                    target,
+                    [".claude/plugins/data/*"],
+                    deep=deep,
+                    skip=frozenset({str(partial)}),
+                )
                 row = rows[str(store)]
                 self.assertEqual(
                     (2, 1), (row["size"], row["coverage"]["entries_counted"])
@@ -207,20 +168,7 @@ class BoundedStoreTest(TempTree):
         self.write("scan/child/locked/hidden", "123")
         locked.chmod(0)
         self.addCleanup(locked.chmod, 0o700)
-        rows = {
-            r["name"]: r
-            for r in di.inventory_rows(
-                self.root / "scan",
-                di.InventoryOptions(
-                    deep=False,
-                    home=self.root / "home",
-                    tmp_dir=self.root / "no-tmp",
-                    now=NOW,
-                    running=set(),
-                    claude_dir=None,
-                ),
-            )
-        }
+        rows = self.walk(self.root / "scan", [], deep=False)
         self.assertEqual("not-walked", rows[str(locked)]["category"])
         self.assertEqual(2, rows[str(self.root / "scan" / "child")]["size"])
 
@@ -228,19 +176,8 @@ class BoundedStoreTest(TempTree):
         claude = self.mkdir("home/.claude")
         slug = self.mkdir("home/.claude/projects/-definitely-missing-repo-xyz")
         self.write("home/.claude/projects/-definitely-missing-repo-xyz/s.jsonl", "{}")
-        rows = di.inventory_rows(
-            self.root / "home",
-            di.InventoryOptions(
-                deep=True,
-                home=self.root / "home",
-                tmp_dir=self.root / "no-tmp",
-                now=NOW,
-                running=set(),
-                claude_dir=claude,
-                bounded_stores=[".claude/projects/*"],
-            ),
-        )
-        row = {r["name"]: r for r in rows}[str(slug)]
+        rows = self.walk(self.root / "home", [".claude/projects/*"], claude_dir=claude)
+        row = rows[str(slug)]
         self.assertEqual(
             ("transcript-dir", "CANDIDATE"), (row["category"], row["disposition"])
         )
@@ -272,6 +209,31 @@ class BoundedStoreTest(TempTree):
             self.walk(self.root / "home", [".npm"], store_entry_budget=10)
         under = [p for p in opened if p.startswith(str(self.root / "home" / ".npm"))]
         self.assertLessEqual(len(under), 10)
+
+
+class ReportRowsTest(TempTree):
+    def report(self, *options: str) -> tuple[int, str, str]:
+        rows = [{"name": "/b", "size": 1}, {"size": 2, "name": "/a"}]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(di, "inventory_rows", return_value=iter(rows)),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = di.main([str(self.root), "--shallow", "--no-claude", *options])
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_file_and_stdout_rows_and_failures_match(self) -> None:
+        out = self.root / "rows.jsonl"
+        code, printed, failures = self.report()
+        self.assertEqual((3, 2), (code, len(failures.splitlines())))
+        self.assertEqual(
+            '{"name": "/b", "size": 1}\n{"name": "/a", "size": 2}\n', printed
+        )
+        self.assertEqual((3, "", failures), self.report("--out", str(out)))
+        self.assertEqual(printed, out.read_text(encoding="utf-8"))
+        self.assertEqual((0, "", ""), self.report("--out", str(out), "--no-validate"))
+        self.assertEqual(printed, out.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

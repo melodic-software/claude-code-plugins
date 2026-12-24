@@ -24,6 +24,11 @@ and why.** The briefing draws on both the live conversation and the
 durable, off-thread state a conversation does not hold. Ledger files,
 handoff save-points, workflow checklists, running-retro ledgers, open pull
 requests and work-items, and git state. It orients; it changes nothing.
+When the ask also wants a job picked back up, report its last recorded state,
+leave it alone, and end with one question naming the skill: "Shall I pick this
+up now with `/session-flow:keep-going`?" On the user's yes, and only then,
+invoke it. "Just resume it" in the request is not that yes: they had not seen
+what you found. Unattended, write the offer in the output instead.
 
 **Not the built-in `/recap`.** `/recap` summarizes only the *conversation*,
 never the durable state on disk or the work running off this thread, and this
@@ -38,7 +43,10 @@ now" matters, not just "what did we just say." The verification records
 
 1. **The conversation**, the goal, the load-bearing decisions, and the
    direction established in this session. Synthesize these inline.
-2. **Durable memory-tier state**. Read what exists, most-recent-first:
+2. **Durable memory-tier state** under `<memory_dir>`, which resolves as
+   [`save-point.md`](${CLAUDE_PLUGIN_ROOT}/reference/save-point.md) "Where save-points live"
+   says (`.work/` in a git work tree by default), never Claude Code's auto-memory directory,
+   which holds none of these files. Read what exists, most-recent-first:
    - handoff save-points (`<memory_dir>/handoffs/`), the last session's
      in-flight snapshot; its own brief names where the work stood. Read each
      section the briefing uses by name, with
@@ -48,10 +56,7 @@ now" matters, not just "what did we just say." The verification records
      the ask needs), never by position; open reminders in the latest closed handoff are
      reported in full, since an unattended close leaves user and `at close` entries for the
      next attended session to raise: a section moved to the archive file is
-     read from there; `<memory_dir>` resolves as
-     [`save-point.md`](${CLAUDE_PLUGIN_ROOT}/reference/save-point.md) "Where save-points live"
-     says (`.work/` in a git work tree by default), never Claude Code's auto-memory directory;
-     a handoff opened with Read instead has each `- Moved:` pointer's archive file read too, before a section or result is reported absent;
+     read from there; a handoff opened with Read instead has each `- Moved:` pointer's archive file read too, before a section or result is reported absent;
    - the workflow checklist (`<memory_dir>/<slug>/`), the stage ledger;
    - running-retro ledgers (`<memory_dir>/running-retros/`), accumulated
      in-flight findings.
@@ -229,7 +234,7 @@ rows as a mermaid block in the reply. Unattended, record the offer in the output
   freshness/drift verification. When freshness is in doubt, it points here.
 - **`/session-flow:keep-going`**. Recovers and continues off-thread work.
   Orientation reports off-thread work at a glance; it recovers nothing.
-- **`/session-flow:retro`**. "What did we learn" (end-of-session scoring +
+- **`/session-flow:retro`**. "What did we learn" (end-of-session review, CI lane scoring +
   codify). Orientation extracts no learnings and scores nothing.
 - **`/session-flow:handoff`**. Writes a save-point and ends the session.
   Orientation writes nothing and ends nothing.
@@ -284,7 +289,7 @@ when the person can run it, never that it is present. The four-part records live
   inspecting (beyond the `catch-up` status read) and resuming it is
   `/session-flow:keep-going`.
 - **Does not prescribe the next stage**; that is `/session-flow:workflow`.
-- **Does not score or codify**; that is `/session-flow:retro`.
+- **Does not score or codify**; that is `/session-flow:retro`. Its scores are for CI lane runs.
 - **Does not invoke the built-in `/recap`**. The model cannot invoke it
   ([reference/native-recap.md](reference/native-recap.md)); it synthesizes the conversation summary inline instead.
 
@@ -309,6 +314,5 @@ when the person can run it, never that it is present. The four-part records live
 - Optional tools (`gh`, a tracker CLI) may be absent or unauthenticated.
   Degrade to the state you can read and say what you could not reach; never
   block the briefing on a missing optional source.
-- Off-thread work is reported at a glance only. The moment the ask becomes
-  "resume it" or "is it stuck," that is `/session-flow:keep-going`, not this
-  skill.
+- "Resume it" gets the offer under Purpose; "is it stuck" is
+  `/session-flow:keep-going`.

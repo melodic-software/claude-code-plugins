@@ -27,7 +27,6 @@ function fail(where, msg) {
 function die(msg) { fail(FILENAME ":" FNR, msg) }
 function die_file(fi, msg) { fail(F_NAME[fi], msg) }
 function die_ext(msg) { fail(EXTEND, msg) }
-function md_die(ln, msg) { fail(F_NAME[nf] ":" ln, msg) }
 
 function portable_ere(v,    i, n, c, d) {
   n = length(v)
@@ -141,7 +140,7 @@ function md_scan(line,    t) {
     return 0
   }
   if (line ~ /^```yaml config[ \t]*$/) {
-    if (nf in B_FROM) md_die(FNR, "second config block (the first opens at line " (B_FROM[nf] - 1) ")")
+    if (nf in B_FROM) die("second config block (the first opens at line " (B_FROM[nf] - 1) ")")
     IN = 1; B_FROM[nf] = FNR + 1
     return 0
   }

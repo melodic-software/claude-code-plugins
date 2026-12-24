@@ -1,8 +1,4 @@
-# Screens one .claude/rules/*.md file's YAML front matter for what makes Claude Code load the
-# rule unscoped, in every session (https://code.claude.com/docs/en/memory#rules-frontmatter-reference):
-#
-#   <line> TAB unparsable TAB <reason>   first line that does not parse (https://yaml.org/spec/1.2.2/)
-#   <line> TAB ignored-key TAB <key>     globs, applyTo, alwaysApply or path with no paths key
+# https://code.claude.com/docs/en/memory#rules-frontmatter-reference
 BEGIN {
   block = -1; open = ""; depth = 0
   split("globs applyTo alwaysApply path", names, " ")

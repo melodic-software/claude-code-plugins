@@ -28,14 +28,6 @@ const IGNORED_DIRS = new Set([
   ".nuxt",
 ]);
 
-/**
- * Parse a GitHub URL into owner and repo.
- * Handles: https://github.com/owner/repo, https://github.com/owner/repo.git,
- * git@github.com:owner/repo.git
- *
- * @param {string} url
- * @returns {{ owner: string, repo: string } | null}
- */
 export function parseGitHubUrl(url) {
   if (typeof url !== "string" || url.length === 0) return null;
 
@@ -77,21 +69,6 @@ export function parseGitHubUrl(url) {
   return { owner, repo };
 }
 
-/**
- * Detect repo structure: per-section numbered folders or single-state.
- *
- * Per-section repos have top-level dirs matching common patterns:
- *   - /^\d{2}-/          (e.g., 01-intro/)
- *   - /^section-\d+/     (e.g., section-03/)  — Dometrain primary pattern
- *   - /^chapter-?\d+/    (e.g., chapter-01/, chapter1/)
- *   - /^module-?\d+/     (e.g., module-01/)
- *   - /^part-?\d+/       (e.g., part-1/)
- *   - /^\d+\.\s/         (e.g., "2. Async Await")  — Dometrain alternate
- * Some also have /start and /end subdirs within each section.
- *
- * @param {string} codeDir — root of the cloned repo
- * @returns {{ type: 'per-section' | 'single-state', sections?: Array<{ name: string, hasStart: boolean, hasEnd: boolean }> }}
- */
 export function detectRepoStructure(codeDir) {
   const entries = readdirSync(codeDir, { withFileTypes: true }).filter(
     (e) => e.isDirectory() && !e.name.startsWith("."),
@@ -117,12 +94,6 @@ export function detectRepoStructure(codeDir) {
   return { type: "per-section", sections };
 }
 
-/**
- * Detect frameworks/languages from manifest files.
- *
- * @param {string} dir — directory to scan (recursive up to 6 levels)
- * @returns {Array<{ framework: string, file: string, details: object }>}
- */
 export function detectFrameworks(dir) {
   const manifests = {
     "package.json": "node",
@@ -190,12 +161,6 @@ export function detectFrameworks(dir) {
   return results;
 }
 
-/**
- * Count files by extension, excluding ignored directories.
- *
- * @param {string} dir
- * @returns {{ total: number, byExtension: Record<string, number> }}
- */
 export function countFiles(dir) {
   const byExtension = {};
   let total = 0;
@@ -266,14 +231,6 @@ function parseDirDiff(fromDir, toDir, codeDir) {
   return { added, modified, removed, details };
 }
 
-/**
- * Diff adjacent sections in a per-section repo.
- * Uses `diff -rq` to find added/modified/removed files between consecutive sections.
- *
- * @param {string} codeDir
- * @param {Array<{ name: string }>} sections — sorted section list
- * @returns {Array<{ from: string, to: string, added: number, modified: number, removed: number, details: string[] }>}
- */
 export function diffSections(codeDir, sections) {
   if (sections.length < 2) return [];
 
@@ -301,14 +258,6 @@ export function diffSections(codeDir, sections) {
   return diffs;
 }
 
-/**
- * Diff start/ vs end/ within each section that has both.
- * This shows what code changed during the module — the most valuable comparison.
- *
- * @param {string} codeDir
- * @param {Array<{ name: string, hasStart: boolean, hasEnd: boolean }>} sections
- * @returns {Array<{ section: string, added: number, modified: number, removed: number, details: string[] }>}
- */
 export function diffStartEnd(codeDir, sections) {
   const diffs = [];
 

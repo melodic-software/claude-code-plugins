@@ -161,21 +161,10 @@ audit_noise_detect_shapes_into() {
   if audit_noise_line_has_ticket_pr_residue "$stripped"; then
     _audit_noise_shapes_out+=('ticket-pr-residue')
   fi
-  if [[ "${3:-}" != "skip-negation" ]]; then
-    if audit_noise_line_has_negation_without_positive "$unwrapped"; then
-      _audit_noise_shapes_out+=('negation')
-    fi
-  fi
   ((${#_audit_noise_shapes_out[@]} > 0))
 }
 
 audit_noise_shape_tier() {
-  local tier
-  audit_noise_shape_tier_into "$1" tier
-  printf '%s' "$tier"
-}
-
-audit_noise_shape_tier_into() {
   local shape="$1"
   local -n _audit_noise_tier_out="$2"
   case "$shape" in
@@ -253,11 +242,6 @@ audit_noise_split_sentences_into() {
 AUDIT_NOISE_APOS="['’]"
 
 AUDIT_NOISE_PROHIBITION_ALT="never|do[[:space:]]+not|don${AUDIT_NOISE_APOS}t|avoid|must[[:space:]]+not|should[[:space:]]+not|shouldn${AUDIT_NOISE_APOS}t"
-
-audit_noise_sentence_has_prohibition() {
-  local s="${1,,}"
-  [[ "$s" =~ (^|[^[:alnum:]])(${AUDIT_NOISE_PROHIBITION_ALT})([^[:alnum:]]|$) ]]
-}
 
 audit_noise_sentence_has_positive_pairing() {
   local s="${1,,}"
@@ -354,37 +338,26 @@ audit_noise_sentence_opens_with_prohibition() {
   [[ "$s" =~ ^(${AUDIT_NOISE_PROHIBITION_ALT})([^[:alnum:]]|$) ]]
 }
 
-audit_noise_line_ends_sentence() {
-  local s="$1"
-  s="${s%"${s##*[![:space:]]}"}"
-  [[ "$s" =~ [.!?](\*\*\*|\*\*|\*|___|__|_|\)|\"|\'|’)*$ ]]
-}
-
 AUDIT_NOISE_FIRED_MARKER=""
 
 audit_noise_line_has_negation_without_positive() {
-  local sentences=() s lower m
-  local mode="${2:-line}"
+  local sentences=() s
+  local -a fired
   AUDIT_NOISE_FIRED_MARKER=""
-  if [[ "$mode" == "line" ]]; then
-    audit_noise_line_ends_sentence "$1" || return 1
-  fi
   audit_noise_split_sentences_into sentences "$1"
   for s in "${sentences[@]}"; do
     audit_noise_sentence_opens_with_prohibition "$s" || continue
-    audit_noise_sentence_has_prohibition "$s" || continue
+    read -r -a fired <<<"${BASH_REMATCH[1]}"
     audit_noise_sentence_has_positive_pairing "$s" && continue
     audit_noise_clause_names_alternative "$s" && continue
     audit_noise_sentence_has_hard_guardrail "$s" && continue
     audit_noise_sentence_is_worked_example "$s" && continue
-    lower="${s,,}"
-    for m in never "do not" "must not" "should not" avoid; do
-      if [[ "$lower" == *"$m"* ]]; then
-        AUDIT_NOISE_FIRED_MARKER="$m"
-        break
-      fi
-    done
-    [[ -n "$AUDIT_NOISE_FIRED_MARKER" ]] || AUDIT_NOISE_FIRED_MARKER="dont"
+    AUDIT_NOISE_FIRED_MARKER="${fired[*]}"
+    case "$AUDIT_NOISE_FIRED_MARKER" in
+      don*t) AUDIT_NOISE_FIRED_MARKER="dont" ;;
+      shouldn*t) AUDIT_NOISE_FIRED_MARKER="should not" ;;
+      *) ;;
+    esac
     return 0
   done
   return 1

@@ -27,6 +27,9 @@ A phase is a contiguous run of steps that ends at a point the user can confirm.
 Cut on the confirmable boundary, not on an even step count: a phase ends where
 something is observably true (a file exists, a service answers, a page loads).
 
+Phase 1 starts the work the user asked for. Never open with a phase that only
+checks whether the machine is ready: put each check in the phase that needs it.
+
 State the count once, on a single line, so the user knows the shape of the job
 without reading ahead:
 
@@ -105,7 +108,7 @@ many steps there are, never to the grammar inside a step.
 ## One thing per phase
 
 Ask at most one question in a phase, and never present a menu. When a choice
-arises, make it, and record it in one line:
+arises, make it, and record it with its reason in one line, never the pick alone:
 
 ```text
 Decision: using PowerShell rather than WSL, because the runner service is registered on Windows.
@@ -129,10 +132,10 @@ number with no title and no steps. The fallback shows progress, never the plan.
 
 The posture holds until the session ends, or until the user ends it. Treat
 "stop phasing", "normal output", "just do it all", or any equivalent plain
-cancellation as the end of it: say in one line that phasing has stopped, finish
-or hand back the phase in progress rather than abandoning it mid-step, and
-return to ordinary responses for the rest of the session. Never keep phasing
-after a cancellation because the remaining work still looks long.
+cancellation as the end of it: finish or hand back the phase in progress rather
+than abandoning it mid-step, and return to ordinary responses for the rest of the
+session. Never keep phasing after a cancellation because the remaining work still
+looks long.
 
 ## What this skill does not do
 

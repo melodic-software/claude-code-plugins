@@ -33,7 +33,7 @@ class World:
         for folder in (self.repo, self.home, self.bin):
             folder.mkdir()
         git = shutil.which("git") or "git"
-        subprocess.run([git, "init", "-q", str(self.repo)], check=True)  # noqa: S603 -- fixed arguments
+        subprocess.run([git, "init", "-q", str(self.repo)], check=True)
         self.project = (
             self.config / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(self.repo))
         )
@@ -76,7 +76,7 @@ class World:
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
         }
         env.pop("CLAUDE_CODE_PROJECT_DIR_NAME", None)
-        run = subprocess.run(  # noqa: S603 -- this interpreter and script
+        run = subprocess.run(
             [sys.executable, str(SCAN), *args],
             cwd=self.repo,
             env=env,
@@ -265,6 +265,9 @@ def test_background_delivery_follows_the_documented_states(tmp_path: Path) -> No
     for entries, expected in outcomes:
         world.agents(entries)
         assert expected in world.scan()
+    (world.bin / "claude").write_text("#!/bin/sh\nexit 1\n")
+    expected = "is unconfirmed because `claude agents` could not be read, which is not"
+    assert expected in world.scan()
 
 
 def test_an_agent_with_the_same_name_is_not_the_launch(tmp_path: Path) -> None:

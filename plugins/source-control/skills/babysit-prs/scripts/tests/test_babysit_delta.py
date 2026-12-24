@@ -3,7 +3,7 @@ from __future__ import annotations
 import pathlib
 import sys
 import unittest
-from typing import Any, ClassVar
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -230,9 +230,6 @@ class MutationPolicyTests(unittest.TestCase):
         self.assertFalse(policy["base_repo_allowed"])
 
     def test_owner_repo_login_comparisons_are_case_insensitive(self) -> None:
-        """GitHub owner/repo/login identity is case-insensitive end to end:
-        a differently-cased base repo, headRepository nameWithOwner, and
-        allowlist entry must all still resolve as matching."""
         pr = make_pr(
             repo="Owner/Repo",
             headRepository={"nameWithOwner": "OWNER/REPO"},
@@ -274,6 +271,19 @@ class ClassificationStatusTests(unittest.TestCase):
         self.assertEqual(classify(make_pr(), make_prev())["classification"], "quiet")
 
 
+LEDGER_PREV: dict[str, object] = {
+    "review_trigger": {"request_history": {HEAD: {"comment_id": "100"}}}
+}
+
+
+def trigger_comment_pr(author: str) -> dict[str, object]:
+    return make_pr(
+        comments=[
+            {"author": {"login": author}, "body": "please review", "databaseId": 100}
+        ]
+    )
+
+
 class ForeignActivityTests(unittest.TestCase):
     def _config(self) -> delta.ClassifyConfig:
         return delta.ClassifyConfig(
@@ -287,38 +297,23 @@ class ForeignActivityTests(unittest.TestCase):
         )
 
     def test_dormant_without_phrase_or_self_logins(self) -> None:
-        pr = make_pr(
-            comments=[
-                {"author": {"login": "me"}, "body": "please review", "databaseId": 100}
-            ]
-        )
+        pr = trigger_comment_pr("me")
         result = delta.detect_foreign_activity(pr, None, CONFIG)
         self.assertFalse(result["detected"])
 
     def test_detects_self_login_trigger_absent_from_ledger(self) -> None:
-        pr = make_pr(
-            comments=[
-                {"author": {"login": "me"}, "body": "please review", "databaseId": 100}
-            ]
-        )
+        pr = trigger_comment_pr("me")
         result = delta.detect_foreign_activity(pr, None, self._config())
         self.assertTrue(result["detected"])
         self.assertEqual(result["evidence"][0]["comment_id"], "100")
 
     def test_ignores_trigger_recorded_in_our_own_ledger(self) -> None:
-        pr = make_pr(
-            comments=[
-                {"author": {"login": "me"}, "body": "please review", "databaseId": 100}
-            ]
-        )
-        prev = {"review_trigger": {"request_history": {HEAD: {"comment_id": "100"}}}}
-        result = delta.detect_foreign_activity(pr, prev, self._config())
+        pr = trigger_comment_pr("me")
+        result = delta.detect_foreign_activity(pr, LEDGER_PREV, self._config())
         self.assertFalse(result["detected"])
 
 
 class AttributionDriftTests(unittest.TestCase):
-    """A recorded write landing under a self-login other than the intended one."""
-
     def _config(self, intended: str = "bot") -> delta.ClassifyConfig:
         return delta.ClassifyConfig(
             allowed_owners=frozenset({"owner"}),
@@ -326,49 +321,33 @@ class AttributionDriftTests(unittest.TestCase):
             intended_write_identity=intended,
         )
 
-    def _ledger_prev(self) -> dict[str, object]:
-        return {"review_trigger": {"request_history": {HEAD: {"comment_id": "100"}}}}
-
-    def _recorded_write(self, author: str) -> dict[str, object]:
-        return make_pr(
-            comments=[
-                {
-                    "author": {"login": author},
-                    "body": "please review",
-                    "databaseId": 100,
-                }
-            ]
-        )
-
     def test_dormant_without_intended_identity(self) -> None:
-        pr = self._recorded_write("personal")
+        pr = trigger_comment_pr("personal")
         result = delta.detect_attribution_drift(
-            pr, self._ledger_prev(), self._config(intended="")
+            pr, LEDGER_PREV, self._config(intended="")
         )
         self.assertFalse(result["detected"])
 
     def test_detects_recorded_write_landed_under_other_self_login(self) -> None:
-        pr = self._recorded_write("personal")
-        result = delta.detect_attribution_drift(pr, self._ledger_prev(), self._config())
+        pr = trigger_comment_pr("personal")
+        result = delta.detect_attribution_drift(pr, LEDGER_PREV, self._config())
         self.assertTrue(result["detected"])
         self.assertEqual(result["evidence"][0]["landed_author"], "personal")
         self.assertEqual(result["evidence"][0]["intended_author"], "bot")
 
     def test_no_drift_when_landed_under_intended_identity(self) -> None:
-        pr = self._recorded_write("bot")
-        result = delta.detect_attribution_drift(pr, self._ledger_prev(), self._config())
+        pr = trigger_comment_pr("bot")
+        result = delta.detect_attribution_drift(pr, LEDGER_PREV, self._config())
         self.assertFalse(result["detected"])
 
     def test_unledgered_write_is_not_drift(self) -> None:
-        pr = self._recorded_write("personal")
+        pr = trigger_comment_pr("personal")
         result = delta.detect_attribution_drift(pr, None, self._config())
         self.assertFalse(result["detected"])
 
     def test_drift_surfaces_as_material_finding_via_classify(self) -> None:
-        pr = self._recorded_write("personal")
-        prev = make_prev(
-            review_trigger={"request_history": {HEAD: {"comment_id": "100"}}}
-        )
+        pr = trigger_comment_pr("personal")
+        prev = make_prev(**LEDGER_PREV)
         result = delta.classify_pr(pr, prev, OBS, config=self._config())
         self.assertTrue(result["attribution_drift"]["detected"])
         self.assertTrue(
@@ -389,8 +368,6 @@ STUCK_ORPHAN = {
 
 
 class StuckCheckSignalTests(unittest.TestCase):
-    """A stuck check reports as a material finding, never a new blocker."""
-
     def test_stuck_check_is_material_never_a_blocker(self) -> None:
         pr = make_pr(mergeStateStatus="UNSTABLE", statusCheckRollup=[STUCK_ORPHAN])
         result = classify(pr, None)
@@ -450,8 +427,6 @@ FAILED_RUN = {
 
 
 class ApprovalHeldCheckTests(unittest.TestCase):
-    """A run held for approval escalates; it is not a failure a worker can fix."""
-
     def test_held_run_is_material_and_not_a_failing_blocker(self) -> None:
         pr = make_pr(mergeStateStatus="BLOCKED", statusCheckRollup=[HELD_RUN])
         result = classify(pr, None)
@@ -487,30 +462,18 @@ class ApprovalHeldCheckTests(unittest.TestCase):
 
 
 class SuppressibleDeltaArmTests(unittest.TestCase):
-    """Each suppressible arm: reason present only when NOT direct-gate-ready."""
-
     def _assert_arm(
-        self,
-        arm: str,
-        pr_over: dict[str, object],
-        prev_over: dict[str, object],
-        *,
-        comments=None,
+        self, arm: str, pr_over: dict[str, object], prev_over: dict[str, object]
     ) -> None:
-        clean_pr = make_pr(**pr_over)
-        if comments is not None:
-            clean_pr["comments"] = comments
-        clean = classify(clean_pr, make_prev(**prev_over))
+        clean = classify(make_pr(**pr_over), make_prev(**prev_over))
         self.assertTrue(clean["pr_clean_ready_for_direct_gate"])
         self.assertNotIn(arm, clean["needs_worker_reasons"])
         self.assertFalse(clean["needs_worker"])
 
-        not_ready_over = {**pr_over, "mergeStateStatus": "UNKNOWN"}
-        not_ready_prev = {**prev_over, "merge_state": "UNKNOWN"}
-        not_ready_pr = make_pr(**not_ready_over)
-        if comments is not None:
-            not_ready_pr["comments"] = comments
-        fired = classify(not_ready_pr, make_prev(**not_ready_prev))
+        fired = classify(
+            make_pr(**{**pr_over, "mergeStateStatus": "UNKNOWN"}),
+            make_prev(**{**prev_over, "merge_state": "UNKNOWN"}),
+        )
         self.assertFalse(fired["pr_clean_ready_for_direct_gate"])
         self.assertIn(arm, fired["needs_worker_reasons"])
         self.assertTrue(fired["needs_worker"])
@@ -570,13 +533,6 @@ class SuppressibleDeltaArmTests(unittest.TestCase):
 
 
 class LegacyCheckIdentityMigrationTests(unittest.TestCase):
-    """The one-cycle fallback for state written before identities were persisted.
-
-    A snapshot from that generation carries only display names. The check deltas
-    must still be computed from them, or the first cycle after an upgrade reports
-    no check movement at all and silently withholds the worker it owes.
-    """
-
     @staticmethod
     def _legacy_prev(**over: object) -> dict[str, object]:
         prev = make_prev(merge_state="UNKNOWN", **over)
@@ -604,8 +560,6 @@ class LegacyCheckIdentityMigrationTests(unittest.TestCase):
 
 
 class UnsuppressibleDeltaArmTests(unittest.TestCase):
-    """Each unsuppressible arm fires even on an otherwise direct-gate-ready PR."""
-
     def test_new_blocking_feedback(self) -> None:
         result = classify(make_pr(comments=[BOT_P1]), make_prev())
         self.assertIn("new_blocking_feedback", result["needs_worker_reasons"])
@@ -629,64 +583,31 @@ class UnsuppressibleDeltaArmTests(unittest.TestCase):
 
 
 class SelfLoginHumanFeedbackExclusionTests(unittest.TestCase):
-    """The engine must not dispatch a worker onto its own prior-round replies.
-
-    A solo maintainer whose login is the configured self-login posts every
-    worker classification reply and `Fixed in <sha>` follow-up under that login.
-    Counting those as new human feedback manufactures a self-inflicted,
-    unsuppressible `new_human_blocking_feedback` dispatch that re-fires forever
-    (issue #473). The bot arms are self-filtered structurally; the human arm
-    needs an explicit self-login filter -- but only over the *new-feedback
-    deltas*, never the classification itself.
-    """
-
     SELF = frozenset({"solo"})
     CONFIG = delta.ClassifyConfig(allowed_owners=frozenset({"owner"}), self_logins=SELF)
-    SELF_BLOCKING: ClassVar[dict[str, Any]] = {
-        "author": {"login": "solo", "__typename": "User"},
-        "body": "must fix this blocking issue",
-    }
-    SELF_BLOCKING_MIXED_CASE: ClassVar[dict[str, Any]] = {
-        "author": {"login": "SoLo", "__typename": "User"},
-        "body": "must fix this blocking issue",
-    }
-    OTHER_BLOCKING: ClassVar[dict[str, Any]] = {
-        "author": {"login": "reviewer", "__typename": "User"},
-        "body": "must fix this blocking issue",
-    }
-    SELF_NONBLOCKING: ClassVar[dict[str, Any]] = {
-        "author": {"login": "solo", "__typename": "User"},
-        "body": "small stylistic note, take it or leave it",
-    }
-    OTHER_NONBLOCKING: ClassVar[dict[str, Any]] = {
-        "author": {"login": "reviewer", "__typename": "User"},
-        "body": "small stylistic note, take it or leave it",
-    }
+    BLOCKING = "must fix this blocking issue"
+    NONBLOCKING = "small stylistic note, take it or leave it"
 
-    def test_self_login_reply_does_not_manufacture_dispatch(self) -> None:
-        result = classify(
-            make_pr(comments=[self.SELF_BLOCKING]),
+    def _classify(self, login: str, body: str) -> dict[str, Any]:
+        comment = {"author": {"login": login, "__typename": "User"}, "body": body}
+        return classify(
+            make_pr(comments=[comment]),
             make_prev(last_worker_checkin_at=OBS),
             self.CONFIG,
         )
+
+    def test_self_login_reply_does_not_manufacture_dispatch(self) -> None:
+        result = self._classify("solo", self.BLOCKING)
         self.assertNotIn("new_human_blocking_feedback", result["needs_worker_reasons"])
         self.assertFalse(result["needs_worker"])
 
     def test_self_login_match_is_case_insensitive(self) -> None:
-        result = classify(
-            make_pr(comments=[self.SELF_BLOCKING_MIXED_CASE]),
-            make_prev(last_worker_checkin_at=OBS),
-            self.CONFIG,
-        )
+        result = self._classify("SoLo", self.BLOCKING)
         self.assertNotIn("new_human_blocking_feedback", result["needs_worker_reasons"])
         self.assertFalse(result["needs_worker"])
 
     def test_self_login_item_is_still_classified_human_blocking(self) -> None:
-        result = classify(
-            make_pr(comments=[self.SELF_BLOCKING]),
-            make_prev(last_worker_checkin_at=OBS),
-            self.CONFIG,
-        )
+        result = self._classify("solo", self.BLOCKING)
         authors = [item["author"] for item in result["feedback"]["human_blocking"]]
         self.assertEqual(authors, ["solo"])
         self.assertTrue(result["human_stop"]["required"])
@@ -694,31 +615,19 @@ class SelfLoginHumanFeedbackExclusionTests(unittest.TestCase):
         self.assertFalse(result["pr_clean_ready_for_direct_gate"])
 
     def test_other_login_still_fires_under_same_config(self) -> None:
-        result = classify(
-            make_pr(comments=[self.OTHER_BLOCKING]),
-            make_prev(last_worker_checkin_at=OBS),
-            self.CONFIG,
-        )
+        result = self._classify("reviewer", self.BLOCKING)
         self.assertIn("new_human_blocking_feedback", result["needs_worker_reasons"])
         self.assertTrue(result["needs_worker"])
 
     def test_self_login_nonblocking_excluded_from_new_feedback_human(self) -> None:
-        result = classify(
-            make_pr(comments=[self.SELF_NONBLOCKING]),
-            make_prev(last_worker_checkin_at=OBS),
-            self.CONFIG,
-        )
+        result = self._classify("solo", self.NONBLOCKING)
         self.assertEqual(
             [item["author"] for item in result["feedback"]["human"]], ["solo"]
         )
         self.assertEqual(result["new_feedback"]["human"], [])
 
     def test_other_login_nonblocking_still_surfaces_as_new_feedback(self) -> None:
-        result = classify(
-            make_pr(comments=[self.OTHER_NONBLOCKING]),
-            make_prev(last_worker_checkin_at=OBS),
-            self.CONFIG,
-        )
+        result = self._classify("reviewer", self.NONBLOCKING)
         self.assertEqual(
             [item["author"] for item in result["new_feedback"]["human"]], ["reviewer"]
         )
@@ -826,6 +735,17 @@ def advisory_rounds(*rounds: tuple[str, str, object]) -> dict[str, object]:
     }
 
 
+def two_rounds(first: object, second: object) -> dict[str, object]:
+    return advisory_rounds(
+        ("a" * 40, "2026-07-10T01:00:00Z", first),
+        ("b" * 40, "2026-07-10T02:00:00Z", second),
+    )
+
+
+def ordered_heads(rounds: object) -> list[str]:
+    return [head for head, _ in delta.ordered_advisory_rounds(rounds)]
+
+
 ALL_C = {"a": 0, "b": 0, "c": 2}
 MIXED = {"a": 0, "b": 1, "c": 2}
 
@@ -862,20 +782,14 @@ class AdvisoryRoundOrderingTests(unittest.TestCase):
             ("b" * 40, "2026-07-10T02:00:00Z", ALL_C),
             ("a" * 40, "2026-07-10T01:00:00Z", MIXED),
         )
-        self.assertEqual(
-            [head for head, _ in delta.ordered_advisory_rounds(rounds)],
-            ["a" * 40, "b" * 40],
-        )
+        self.assertEqual(ordered_heads(rounds), ["a" * 40, "b" * 40])
 
     def test_tied_timestamps_fall_back_to_write_order(self) -> None:
         rounds = advisory_rounds(
             ("b" * 40, "2026-07-10T01:00:00Z", MIXED),
             ("a" * 40, "2026-07-10T01:00:00Z", ALL_C),
         )
-        self.assertEqual(
-            [head for head, _ in delta.ordered_advisory_rounds(rounds)],
-            ["b" * 40, "a" * 40],
-        )
+        self.assertEqual(ordered_heads(rounds), ["b" * 40, "a" * 40])
 
     def test_an_explicit_sequence_outranks_timestamps_and_key_order(self) -> None:
         rounds = {
@@ -890,10 +804,7 @@ class AdvisoryRoundOrderingTests(unittest.TestCase):
                 "finding_classes": MIXED,
             },
         }
-        self.assertEqual(
-            [head for head, _ in delta.ordered_advisory_rounds(rounds)],
-            ["b" * 40, "a" * 40],
-        )
+        self.assertEqual(ordered_heads(rounds), ["b" * 40, "a" * 40])
 
     def test_pre_sequence_rounds_sort_before_sequenced_ones(self) -> None:
         rounds = {
@@ -904,20 +815,14 @@ class AdvisoryRoundOrderingTests(unittest.TestCase):
                 "finding_classes": ALL_C,
             },
         }
-        self.assertEqual(
-            [head for head, _ in delta.ordered_advisory_rounds(rounds)],
-            ["a" * 40, "b" * 40],
-        )
+        self.assertEqual(ordered_heads(rounds), ["a" * 40, "b" * 40])
 
     def test_a_timestampless_round_sorts_before_a_timestamped_one(self) -> None:
         rounds = {
             "a" * 40: {"finding_classes": ALL_C},
             "b" * 40: {"recorded_at": "2026-07-10T01:00:00Z", "finding_classes": ALL_C},
         }
-        self.assertEqual(
-            [head for head, _ in delta.ordered_advisory_rounds(rounds)],
-            ["a" * 40, "b" * 40],
-        )
+        self.assertEqual(ordered_heads(rounds), ["a" * 40, "b" * 40])
 
 
 class NonConvergenceTripwireTests(unittest.TestCase):
@@ -929,57 +834,30 @@ class NonConvergenceTripwireTests(unittest.TestCase):
         self.assertEqual(tripwire["previous"], {})
 
     def test_two_consecutive_all_c_rounds_arm_it(self) -> None:
-        tripwire = delta.advisory_non_convergence_tripwire(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", ALL_C),
-                ("b" * 40, "2026-07-10T02:00:00Z", ALL_C),
-            )
-        )
+        tripwire = delta.advisory_non_convergence_tripwire(two_rounds(ALL_C, ALL_C))
         self.assertTrue(tripwire["armed"])
         self.assertEqual(tripwire["latest"]["head_sha"], "b" * 40)
 
     def test_an_unclassified_predecessor_fails_closed(self) -> None:
-        tripwire = delta.advisory_non_convergence_tripwire(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", None),
-                ("b" * 40, "2026-07-10T02:00:00Z", ALL_C),
-            )
-        )
+        tripwire = delta.advisory_non_convergence_tripwire(two_rounds(None, ALL_C))
         self.assertTrue(tripwire["armed"])
         self.assertEqual(tripwire["previous"]["composition"], "unknown")
 
     def test_a_mixed_predecessor_does_not_arm_it(self) -> None:
-        tripwire = delta.advisory_non_convergence_tripwire(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", MIXED),
-                ("b" * 40, "2026-07-10T02:00:00Z", ALL_C),
-            )
-        )
+        tripwire = delta.advisory_non_convergence_tripwire(two_rounds(MIXED, ALL_C))
         self.assertFalse(tripwire["armed"])
 
     def test_a_mixed_latest_round_does_not_arm_it(self) -> None:
-        tripwire = delta.advisory_non_convergence_tripwire(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", ALL_C),
-                ("b" * 40, "2026-07-10T02:00:00Z", MIXED),
-            )
-        )
+        tripwire = delta.advisory_non_convergence_tripwire(two_rounds(ALL_C, MIXED))
         self.assertFalse(tripwire["armed"])
 
 
 class AdvisoryTripwireSnapshotTests(unittest.TestCase):
-    """The tripwire reaches a fresh worker through the snapshot, not context."""
-
     def _classify(self, rounds: dict[str, object]) -> dict[str, object]:
         return classify(make_pr(), make_prev(advisory_fix_rounds={"rounds": rounds}))
 
     def test_armed_tripwire_is_surfaced_and_reported_material(self) -> None:
-        result = self._classify(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", ALL_C),
-                ("b" * 40, "2026-07-10T02:00:00Z", ALL_C),
-            )
-        )
+        result = self._classify(two_rounds(ALL_C, ALL_C))
         self.assertTrue(
             result["advisory_fix_rounds"]["non_convergence_tripwire"]["armed"]
         )
@@ -991,12 +869,7 @@ class AdvisoryTripwireSnapshotTests(unittest.TestCase):
         )
 
     def test_a_converging_pr_reports_nothing(self) -> None:
-        result = self._classify(
-            advisory_rounds(
-                ("a" * 40, "2026-07-10T01:00:00Z", MIXED),
-                ("b" * 40, "2026-07-10T02:00:00Z", MIXED),
-            )
-        )
+        result = self._classify(two_rounds(MIXED, MIXED))
         self.assertFalse(
             result["advisory_fix_rounds"]["non_convergence_tripwire"]["armed"]
         )
@@ -1011,9 +884,6 @@ class AdvisoryTripwireSnapshotTests(unittest.TestCase):
 
 
 class GraphQLProvenanceTests(unittest.TestCase):
-    """A REST-hydrated PR is marked as such in its snapshot record: thread
-    resolution is unproven for it, and the merge gate will hold it."""
-
     def test_a_graphql_hydrated_pr_records_availability(self) -> None:
         self.assertTrue(
             classify(make_pr(_graphql_available=True), None)["graphql_available"]

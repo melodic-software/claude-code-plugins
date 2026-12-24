@@ -22,7 +22,6 @@ dependabot_entry::item() {
   printf -- '- **%s**%s.\n' "$title" "$ref"
   while IFS=$'\t' read -r pkg from to; do
     [[ -n "${pkg:-}" ]] || continue
-    # shellcheck disable=SC2016  # the backticks are Markdown
     printf '  - `%s` %s→%s\n' "$pkg" "$from" "$to"
   done
   if [[ "$bundle" == 1 ]]; then

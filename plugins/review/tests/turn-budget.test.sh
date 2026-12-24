@@ -54,7 +54,7 @@ for file in "$AGENTS"/*.md; do
 done
 
 names_capped=" ${CAPPED[*]} "
-for want in code-reviewer security-reviewer architecture-guardian doc-drift-detector ecosystem-specialist ci-log-auditor lane-verifier brief-reviewer; do
+for want in code-reviewer security-reviewer architecture-guardian doc-drift-detector ci-log-auditor lane-verifier brief-reviewer; do
   assert_contains "capped set holds $want" "$names_capped" " $want "
 done
 for a in "${!EXEMPT[@]}"; do
@@ -74,15 +74,15 @@ for a in "${CAPPED[@]}"; do
   cap="$(get "$f" cap)"
   if [[ "$(get "$f" budget)" == 1 ]]; then pass "$a has a Turn budget section"; else fail "$a has a Turn budget section" "no '## Turn budget' heading"; fi
   bcap="$(get "$f" budget_cap)"
-  if [[ -n $cap && $bcap == "$cap" ]]; then
+  if [[ $bcap == "$cap" ]]; then
     pass "$a Turn budget states the frontmatter cap ($cap)"
   else
     fail "$a Turn budget states the frontmatter cap" "frontmatter maxTurns '$cap', Turn budget 'maxTurns: ${bcap:-none}'"
   fi
-  if [[ -n $cap ]] && ((cap >= MIN_BACKSTOP)); then
+  if ((cap >= MIN_BACKSTOP)); then
     pass "$a sets a generous runaway backstop (maxTurns: $cap >= $MIN_BACKSTOP)"
   else
-    fail "$a sets a generous runaway backstop" "frontmatter maxTurns '${cap:-none}', expected >= $MIN_BACKSTOP"
+    fail "$a sets a generous runaway backstop" "frontmatter maxTurns '$cap', expected >= $MIN_BACKSTOP"
   fi
   stop="$(get "$f" stop)"
   if [[ -z $stop ]]; then

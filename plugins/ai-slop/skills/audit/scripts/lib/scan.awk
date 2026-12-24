@@ -23,9 +23,9 @@ BEGIN {
   has_anchored_wording = 0
 }
 
-function find_glob_class_end(g, start, n,   j, cj, sep, k) {
+function find_class_end(g, start, n, negators,   j, cj, sep, k) {
   j = start + 1
-  if (j <= n && (substr(g, j, 1) == "!" || substr(g, j, 1) == "^")) j++
+  if (j <= n && index(negators, substr(g, j, 1)) > 0) j++
   if (j <= n && substr(g, j, 1) == "]") j++
   while (j <= n) {
     cj = substr(g, j, 1)
@@ -63,7 +63,7 @@ function glob_to_ere(g,   out, i, n, c, close_pos) {
     } else if (c == "?") {
       out = out "."
     } else if (c == "[") {
-      close_pos = find_glob_class_end(g, i, n)
+      close_pos = find_class_end(g, i, n, "!^")
       if (close_pos > 0) {
         if (substr(g, i + 1, 1) == "!") {
           out = out "[^" substr(g, i + 2, close_pos - i - 1)
@@ -81,28 +81,6 @@ function glob_to_ere(g,   out, i, n, c, close_pos) {
     }
   }
   return out "$"
-}
-
-function find_ere_class_end(ere, start, n,   j, cj, sep, k) {
-  j = start + 1
-  if (j <= n && substr(ere, j, 1) == "^") j++
-  if (j <= n && substr(ere, j, 1) == "]") j++
-  while (j <= n) {
-    cj = substr(ere, j, 1)
-    if (cj == "]") return j
-    if (cj == "[" && j < n) {
-      sep = substr(ere, j + 1, 1)
-      if (sep == ":" || sep == "." || sep == "=") {
-        k = index(substr(ere, j + 2), sep "]")
-        if (k > 0) {
-          j = j + 2 + k + 1
-          continue
-        }
-      }
-    }
-    j++
-  }
-  return 0
 }
 
 function fold_ci_class(body,   p, blen, neg, has_rb, has_dash, has_caret, out, c1, c2, o1, o2, lo, hi, sep, k, cname) {
@@ -190,7 +168,7 @@ function fold_ci_ere(ere,   out, i, n, c, next_c, close_pos) {
       else out = out "\\" next_c
       i++
     } else if (c == "[") {
-      close_pos = find_ere_class_end(ere, i, n)
+      close_pos = find_class_end(ere, i, n, "^")
       if (close_pos > 0) {
         out = out fold_ci_class(substr(ere, i + 1, close_pos - i - 1))
         i = close_pos
@@ -308,16 +286,8 @@ function line_step(raw, lno,   has_cmt, ind, rest, fc, fi, ml, sp) {
     if (raw ~ /^[[:space:]]*<!-- ai-slop-ignore-start(:[^>]*)? -->[[:space:]]*$/) { ignored = 1; return 0 }
     if (raw ~ /^[[:space:]]*<!-- ai-slop-ignore-end(:[^>]*)? -->[[:space:]]*$/) { ignored = 0; return 0 }
   }
-  if (ignored) {
-    n_doc++
-    D_LN[n_doc] = lno
-    D_TXT[n_doc] = stripped(raw)
-    return 0
-  }
-  if (has_cmt && raw ~ /<!-- ai-slop-ignore(:[^>]*)? -->/ && raw !~ /`<!-- ai-slop-ignore(:[^>]*)? -->/) {
-    n_doc++
-    D_LN[n_doc] = lno
-    D_TXT[n_doc] = stripped(raw)
+  if (ignored || (has_cmt && raw ~ /<!-- ai-slop-ignore(:[^>]*)? -->/ && raw !~ /`<!-- ai-slop-ignore(:[^>]*)? -->/)) {
+    D_TXT[++n_doc] = stripped(raw)
     return 0
   }
   np++
@@ -404,29 +374,7 @@ function title_cased(text,   a, m, i, w, first, hits) {
   return hits > 0
 }
 
-function match_w(s, ere,   pos, rest, c_before, c_after, mstart, mlen) {
-  pos = 1
-  rest = s
-  while (match(rest, ere)) {
-    mstart = pos + RSTART - 1
-    mlen = RLENGTH
-    if (mlen == 0) {
-      pos = mstart + 1
-      if (pos > length(s)) return 0
-      rest = substr(s, pos)
-      continue
-    }
-    c_before = (mstart > 1) ? substr(s, mstart - 1, 1) : ""
-    c_after = (mstart + mlen <= length(s)) ? substr(s, mstart + mlen, 1) : ""
-    if (c_before !~ /[A-Za-z0-9_]/ && c_after !~ /[A-Za-z0-9_]/) return 1
-    pos = mstart + 1
-    if (pos > length(s)) return 0
-    rest = substr(s, pos)
-  }
-  return 0
-}
-
-function count_w(s, ere,   pos, rest, c_before, c_after, mstart, mlen, cnt) {
+function count_w(s, ere, once,   pos, rest, c_before, c_after, mstart, mlen, cnt) {
   cnt = 0
   pos = 1
   rest = s
@@ -442,6 +390,7 @@ function count_w(s, ere,   pos, rest, c_before, c_after, mstart, mlen, cnt) {
     c_before = (mstart > 1) ? substr(s, mstart - 1, 1) : ""
     c_after = (mstart + mlen <= length(s)) ? substr(s, mstart + mlen, 1) : ""
     if (c_before !~ /[A-Za-z0-9_]/ && c_after !~ /[A-Za-z0-9_]/) {
+      if (once) return 1
       cnt++
       pos = mstart + mlen
     } else {
@@ -453,6 +402,17 @@ function count_w(s, ere,   pos, rest, c_before, c_after, mstart, mlen, cnt) {
   return cnt
 }
 
+function match_w(s, ere) {
+  return count_w(s, ere, 1)
+}
+
+function prule_gate(slug, lc) {
+  if (slug == "rule-negative-parallelism") {
+    return (index(lc, "not just") > 0 || index(lc, "not only") > 0 || index(lc, "not simply") > 0 || index(lc, "not merely") > 0 || (index(lc, "isn") > 0 && index(lc, "it\047s") > 0))
+  }
+  return (index(lc, "challenge") > 0 || index(lc, "hurdle") > 0)
+}
+
 function match_prule(idx, txt, lc_txt,   slug, target) {
   slug = P_SLUG[idx]
   if (slug == "rule-em-dash") return (index(txt, EM_DASH) > 0)
@@ -460,13 +420,8 @@ function match_prule(idx, txt, lc_txt,   slug, target) {
     if (!index(txt, "utm_")) return 0
     return (txt ~ P_ERE[idx])
   }
-  if (slug == "rule-negative-parallelism") {
-    if (!index(lc_txt, "not just") && !index(lc_txt, "not only") && !index(lc_txt, "not simply") && !index(lc_txt, "not merely") && !(index(lc_txt, "isn") && index(lc_txt, "it\047s"))) return 0
-    return (lc_txt ~ P_ERE[idx])
-  }
-  if (slug == "rule-challenges-conclusion") {
-    if (!index(lc_txt, "challenge") && !index(lc_txt, "hurdle")) return 0
-    return (lc_txt ~ P_ERE[idx])
+  if (slug == "rule-negative-parallelism" || slug == "rule-challenges-conclusion") {
+    return (prule_gate(slug, lc_txt) && (lc_txt ~ P_ERE[idx]))
   }
   target = P_CI[idx] ? lc_txt : txt
   if (P_WORD[idx]) return match_w(target, P_ERE[idx])
@@ -479,11 +434,8 @@ function blob_might_match(idx, blob, lc_blob,   slug) {
   if (slug == "rule-emoji-formatting") return (index(blob, EMOJI_F0) > 0 || index(blob, UTF8_E2) > 0)
   if (slug == "rule-curly-artifacts") return (index(blob, UTF8_E280) > 0 || index(blob, UTF8_NBSP) > 0)
   if (slug == "rule-utm-params") return (index(blob, "utm_") > 0)
-  if (slug == "rule-negative-parallelism") {
-    return ((index(lc_blob, "not just") > 0 || index(lc_blob, "not only") > 0 || index(lc_blob, "not simply") > 0 || index(lc_blob, "not merely") > 0 || (index(lc_blob, "isn") > 0 && index(lc_blob, "it\047s") > 0)) && (lc_blob ~ P_ERE[idx]))
-  }
-  if (slug == "rule-challenges-conclusion") {
-    return ((index(lc_blob, "challenge") > 0 || index(lc_blob, "hurdle") > 0) && (lc_blob ~ P_ERE[idx]))
+  if (slug == "rule-negative-parallelism" || slug == "rule-challenges-conclusion") {
+    return (prule_gate(slug, lc_blob) && (lc_blob ~ P_ERE[idx]))
   }
   if (!P_NO_ANCHOR[idx]) return 1
   return ((P_CI[idx] ? lc_blob : blob) ~ P_ERE[idx])
@@ -586,13 +538,26 @@ function emit_finding(slug, rel, lno, fired, ex,   jrel, jfired, jex, loc, sep) 
   }
 }
 
-function decline_all(cause,   i, slug) {
-  for (i = 1; i <= n_all; i++) {
-    slug = ALL_RULES[i]
-    DECLINED[slug]++
-    if (cause == "config") DECL_CONFIG[slug]++
-    else if (cause == "marker") DECL_MARKER[slug]++
-  }
+function decline(slug, by_cause, n) {
+  DECLINED[slug] += n
+  by_cause[slug] += n
+}
+
+function decline_all(by_cause,   i) {
+  for (i = 1; i <= n_all; i++) decline(ALL_RULES[i], by_cause, 1)
+}
+
+function ensure_lc(which, src, dst, n,   i) {
+  if (LC_READY[which]) return
+  for (i = 1; i <= n; i++) dst[i] = tolower(src[i])
+  LC_READY[which] = 1
+}
+
+function count_hits(idx, blob, arr, n,   i, total) {
+  if (D_BLOB_OK[idx]) return count_w(blob, D_ERE[idx])
+  total = 0
+  for (i = 1; i <= n; i++) total += count_w(arr[i], D_ERE[idx])
+  return total
 }
 
 function count_words(arr, n,   i, t, w, tmp) {
@@ -605,12 +570,12 @@ function count_words(arr, n,   i, t, w, tmp) {
   return w
 }
 
-function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh, ndh, nch, ncdh, idx, slug, cls, label, kept, full, dm, lno, ex_txt, words, words_computed, need_title, hits, first_ln, dstr, fired, thresh, p_blob, q_blob, w_blob, q_lc_blob, w_lc_blob, d_blob, dw_blob, dw_lc_blob, has_quote_chars, any_combo_w, any_combo_q, may_w, may_q, w_lc_ready, q_lc_ready) {
+function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh, ndh, nch, ncdh, idx, slug, cls, label, kept, full, dm, lno, ex_txt, words, words_computed, need_title, hits, first_ln, dstr, fired, thresh, p_blob, q_blob, w_blob, q_lc_blob, w_lc_blob, d_blob, dw_blob, dw_lc_blob, any_combo_w, any_combo_q, may_w, may_q) {
   build_wording_combo()
   rel = rel_of(file)
   if (is_target_excluded(file, rel)) {
     declined_files++
-    decline_all("config")
+    decline_all(DECL_CONFIG)
     if (!json_mode) printf "Declined: file=%s cause=excluded-glob\n", rel
     return
   }
@@ -619,7 +584,7 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
   fence = ""; fence_ind = 0; fence_line = 0; gen_line = 0; ignored = 0; stopped = 0
   ln = 0; np = 0; n_doc = 0; had_nul = 0; quote_stripped_any = 0
   in_fm = 0; fm_n = 0
-  split("", P_LN); split("", P_TXT); split("", D_LN); split("", D_TXT)
+  split("", P_LN); split("", P_TXT); split("", D_TXT)
   split("", FM_BUF); split("", FM_LN)
 
   while ((r = (getline raw < file)) > 0) {
@@ -661,7 +626,7 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
   }
   if (stopped) {
     declined_files++
-    decline_all("marker")
+    decline_all(DECL_MARKER)
     if (!json_mode) printf "Declined: file=%s cause=file-marker\n", rel
     return
   }
@@ -673,42 +638,26 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
 
   p_blob = join_lines(P_TXT, np)
   nx = (index(p_blob, CURLY_APOS) > 0) ? 1 : 0
-  if (nx) {
-    q_blob = p_blob
-    gsub(CURLY_APOS, "\047", q_blob)
-    for (i = 1; i <= np; i++) {
-      Q_TXT[i] = P_TXT[i]
-      if (index(Q_TXT[i], CURLY_APOS) > 0) gsub(CURLY_APOS, "\047", Q_TXT[i])
-    }
-  } else {
-    q_blob = p_blob
-  }
+  q_blob = p_blob
+  if (nx) gsub(CURLY_APOS, "\047", q_blob)
 
-  has_quote_chars = (index(q_blob, "\"") > 0 || index(q_blob, ">") > 0)
-  if (has_quote_chars) {
-    nw = 0
-    OPEN["p"] = 0
-    for (i = 1; i <= np; i++) {
-      raw = nx ? Q_TXT[i] : P_TXT[i]
-      if (!OPEN["p"] && index(raw, "\"") == 0 && index(raw, ">") == 0) {
-        nw++
-        W_LN[nw] = P_LN[i]
-        W_TXT[nw] = raw
-      } else if (strip_quote_text("p", raw, 1)) {
-        nw++
-        W_LN[nw] = P_LN[i]
-        W_TXT[nw] = SQ_TXT
-      }
+  nw = 0
+  OPEN["p"] = 0
+  for (i = 1; i <= np; i++) {
+    raw = P_TXT[i]
+    if (nx && index(raw, CURLY_APOS) > 0) gsub(CURLY_APOS, "\047", raw)
+    Q_TXT[i] = raw
+    if (!OPEN["p"] && index(raw, "\"") == 0 && index(raw, ">") == 0) {
+      nw++
+      W_LN[nw] = P_LN[i]
+      W_TXT[nw] = raw
+    } else if (strip_quote_text("p", raw, 1)) {
+      nw++
+      W_LN[nw] = P_LN[i]
+      W_TXT[nw] = SQ_TXT
     }
-    w_blob = quote_stripped_any ? join_lines(W_TXT, nw) : q_blob
-  } else {
-    nw = np
-    for (i = 1; i <= np; i++) {
-      W_LN[i] = P_LN[i]
-      W_TXT[i] = nx ? Q_TXT[i] : P_TXT[i]
-    }
-    w_blob = q_blob
   }
+  w_blob = quote_stripped_any ? join_lines(W_TXT, nw) : q_blob
 
   if (nx) {
     OPEN["x"] = 0
@@ -768,24 +717,19 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
 
   any_combo_w = (has_anchored_wording || (wording_combo != "" && (w_lc_blob ~ wording_combo)))
   any_combo_q = (quote_stripped_any && (has_anchored_wording || (wording_combo != "" && (q_lc_blob ~ wording_combo))))
-  w_lc_ready = 0
-  q_lc_ready = 0
+  split("", LC_READY)
 
   for (idx = 1; idx <= n_prules; idx++) {
     slug = P_SLUG[idx]
     if (DISABLED[slug]) continue
     if (is_rule_allowed(slug, file, rel)) {
-      DECLINED[slug]++
-      DECL_CONFIG[slug]++
+      decline(slug, DECL_CONFIG, 1)
       continue
     }
     cls = P_CLASS[idx]
     label = P_LABEL[idx]
     if (cls == "heading") {
-      if (ndh > 0) {
-        DECLINED[slug] += ndh
-        DECL_MARKER[slug] += ndh
-      }
+      decline(slug, DECL_MARKER, ndh)
       for (i = 1; i <= nh; i++) {
         lno = W_LN[H_IDX[i]]
         ex_txt = (nx && (lno in X_BY_LN)) ? X_BY_LN[lno] : W_TXT[H_IDX[i]]
@@ -795,15 +739,12 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
     }
     if (P_ERE[idx] == "") continue
     if (cls == "typography") {
-      if (n_doc > 0 && blob_might_match(idx, d_blob, tolower(d_blob))) {
+      if (n_doc > 0 && blob_might_match(idx, d_blob, P_CI[idx] ? tolower(d_blob) : "")) {
         dm = 0
         for (i = 1; i <= n_doc; i++) {
-          if (match_prule(idx, D_TXT[i], tolower(D_TXT[i]))) dm++
+          if (match_prule(idx, D_TXT[i], P_CI[idx] ? tolower(D_TXT[i]) : "")) dm++
         }
-        if (dm > 0) {
-          DECLINED[slug] += dm
-          DECL_MARKER[slug] += dm
-        }
+        decline(slug, DECL_MARKER, dm)
       }
       if (np > 0 && blob_might_match(idx, p_blob, q_lc_blob)) {
         for (i = 1; i <= np; i++) {
@@ -818,10 +759,7 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
         for (i = 1; i <= ndw; i++) {
           if (match_prule(idx, DW_TXT[i], DW_LC[i])) dm++
         }
-        if (dm > 0) {
-          DECLINED[slug] += dm
-          DECL_MARKER[slug] += dm
-        }
+        decline(slug, DECL_MARKER, dm)
       }
       if (slug == "rule-negative-parallelism" || slug == "rule-challenges-conclusion") {
         may_w = (nw > 0 && blob_might_match(idx, w_blob, w_lc_blob))
@@ -832,10 +770,7 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
       }
       kept = 0
       if (may_w) {
-        if (!w_lc_ready) {
-          for (i = 1; i <= nw; i++) W_LC[i] = tolower(W_TXT[i])
-          w_lc_ready = 1
-        }
+        ensure_lc("w", W_TXT, W_LC, nw)
         for (i = 1; i <= nw; i++) {
           if (match_prule(idx, W_TXT[i], W_LC[i])) {
             kept++
@@ -846,18 +781,12 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
         }
       }
       if (may_q) {
-        if (!q_lc_ready) {
-          for (i = 1; i <= np; i++) Q_LC[i] = tolower(nx ? Q_TXT[i] : P_TXT[i])
-          q_lc_ready = 1
-        }
+        ensure_lc("q", Q_TXT, Q_LC, np)
         full = 0
         for (i = 1; i <= np; i++) {
-          if (match_prule(idx, (nx ? Q_TXT[i] : P_TXT[i]), Q_LC[i])) full++
+          if (match_prule(idx, Q_TXT[i], Q_LC[i])) full++
         }
-        if (full > kept) {
-          DECLINED[slug] += (full - kept)
-          DECL_QUOTE[slug] += (full - kept)
-        }
+        if (full > kept) decline(slug, DECL_QUOTE, full - kept)
       }
     }
   }
@@ -868,23 +797,11 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
     slug = D_SLUG[idx]
     if (DISABLED[slug]) continue
     if (is_rule_allowed(slug, file, rel)) {
-      if (w_blob ~ /[^[:space:]]/) {
-        DECLINED[slug]++
-        DECL_CONFIG[slug]++
-      }
+      if (w_blob ~ /[^[:space:]]/) decline(slug, DECL_CONFIG, 1)
       continue
     }
     if (ndw > 0 && (!D_NO_ANCHOR[idx] || (dw_lc_blob ~ D_ERE[idx]))) {
-      if (D_NO_ANCHOR[idx] && index(D_ERE[idx], "[[:space:]]") == 0) {
-        dm = count_w(dw_lc_blob, D_ERE[idx])
-      } else {
-        dm = 0
-        for (i = 1; i <= ndw; i++) dm += count_w(DW_LC[i], D_ERE[idx])
-      }
-      if (dm > 0) {
-        DECLINED[slug] += dm
-        DECL_MARKER[slug] += dm
-      }
+      decline(slug, DECL_MARKER, count_hits(idx, dw_lc_blob, DW_LC, ndw))
     }
     may_w = (nw > 0 && (!D_NO_ANCHOR[idx] || (w_lc_blob ~ D_ERE[idx])))
     may_q = (quote_stripped_any && np > 0 && (!D_NO_ANCHOR[idx] || (q_lc_blob ~ D_ERE[idx])))
@@ -894,13 +811,10 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
     kept = 0
     first_ln = 0
     if (may_w) {
-      if (D_NO_ANCHOR[idx] && index(D_ERE[idx], "[[:space:]]") == 0) {
+      if (D_BLOB_OK[idx]) {
         kept = count_w(w_lc_blob, D_ERE[idx])
       } else {
-        if (!w_lc_ready) {
-          for (i = 1; i <= nw; i++) W_LC[i] = tolower(W_TXT[i])
-          w_lc_ready = 1
-        }
+        ensure_lc("w", W_TXT, W_LC, nw)
         for (i = 1; i <= nw; i++) {
           hits = count_w(W_LC[i], D_ERE[idx])
           if (hits > 0) {
@@ -911,20 +825,9 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
       }
     }
     if (may_q) {
-      if (D_NO_ANCHOR[idx] && index(D_ERE[idx], "[[:space:]]") == 0) {
-        full = count_w(q_lc_blob, D_ERE[idx])
-      } else {
-        if (!q_lc_ready) {
-          for (i = 1; i <= np; i++) Q_LC[i] = tolower(nx ? Q_TXT[i] : P_TXT[i])
-          q_lc_ready = 1
-        }
-        full = 0
-        for (i = 1; i <= np; i++) full += count_w(Q_LC[i], D_ERE[idx])
-      }
-      if (full > kept) {
-        DECLINED[slug] += (full - kept)
-        DECL_QUOTE[slug] += (full - kept)
-      }
+      if (!D_BLOB_OK[idx]) ensure_lc("q", Q_TXT, Q_LC, np)
+      full = count_hits(idx, q_lc_blob, Q_LC, np)
+      if (full > kept) decline(slug, DECL_QUOTE, full - kept)
     }
     if (kept < density_min_hits) continue
     if (!words_computed) {
@@ -936,10 +839,7 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
     dstr = sprintf("%.1f", (kept * 1000) / words)
     if ((dstr + 0) >= (thresh + 0)) {
       if (first_ln == 0) {
-        if (!w_lc_ready) {
-          for (i = 1; i <= nw; i++) W_LC[i] = tolower(W_TXT[i])
-          w_lc_ready = 1
-        }
+        ensure_lc("w", W_TXT, W_LC, nw)
         for (i = 1; i <= nw; i++) {
           if (match_w(W_LC[i], D_ERE[idx])) {
             first_ln = W_LN[i]
@@ -951,6 +851,13 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
       emit_finding(slug, rel, (first_ln > 0 ? first_ln : 1), fired, "density rule")
     }
   }
+}
+
+function next_field(   t, v) {
+  t = index(rest, "\t")
+  v = substr(rest, 1, t - 1)
+  rest = substr(rest, t + 1)
+  return v
 }
 
 {
@@ -981,20 +888,21 @@ function process_target(file,   rel, r, raw, ln, in_fm, fm_n, i, nx, nw, ndw, nh
     ALLOW_E2[s, an] = (substr(g, 1, 3) == "**/") ? glob_to_ere(substr(g, 4)) : ""
   } else if (kind == "PRULE") {
     n_prules++
-    t2 = index(rest, "\t"); P_SLUG[n_prules] = substr(rest, 1, t2 - 1); rest = substr(rest, t2 + 1)
-    t2 = index(rest, "\t"); P_LABEL[n_prules] = substr(rest, 1, t2 - 1); rest = substr(rest, t2 + 1)
-    t2 = index(rest, "\t"); P_CI[n_prules] = substr(rest, 1, t2 - 1) + 0; rest = substr(rest, t2 + 1)
-    t2 = index(rest, "\t"); P_WORD[n_prules] = substr(rest, 1, t2 - 1) + 0; rest = substr(rest, t2 + 1)
-    t2 = index(rest, "\t"); P_CLASS[n_prules] = substr(rest, 1, t2 - 1); rest = substr(rest, t2 + 1)
+    P_SLUG[n_prules] = next_field()
+    P_LABEL[n_prules] = next_field()
+    P_CI[n_prules] = next_field() + 0
+    P_WORD[n_prules] = next_field() + 0
+    P_CLASS[n_prules] = next_field()
     P_ERE[n_prules] = P_CI[n_prules] ? fold_ci_ere(rest) : rest
     P_NO_ANCHOR[n_prules] = (index(P_ERE[n_prules], "^") == 0 && index(P_ERE[n_prules], "$") == 0) ? 1 : 0
     ALL_RULES[++n_all] = P_SLUG[n_prules]
   } else if (kind == "DRULE") {
     n_drules++
-    t2 = index(rest, "\t"); D_SLUG[n_drules] = substr(rest, 1, t2 - 1); rest = substr(rest, t2 + 1)
-    t2 = index(rest, "\t"); D_THRESH[n_drules] = substr(rest, 1, t2 - 1); rest = substr(rest, t2 + 1)
+    D_SLUG[n_drules] = next_field()
+    D_THRESH[n_drules] = next_field()
     D_ERE[n_drules] = fold_ci_ere(rest)
     D_NO_ANCHOR[n_drules] = (index(D_ERE[n_drules], "^") == 0 && index(D_ERE[n_drules], "$") == 0) ? 1 : 0
+    D_BLOB_OK[n_drules] = (D_NO_ANCHOR[n_drules] && index(D_ERE[n_drules], "[[:space:]]") == 0) ? 1 : 0
     ALL_RULES[++n_all] = D_SLUG[n_drules]
   }
 }

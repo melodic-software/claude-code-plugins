@@ -170,7 +170,6 @@ describe("installPackageDeps", () => {
     ];
     const lockKeys = (lockPath) => Object.keys(JSON.parse(fs.readFileSync(lockPath, "utf8")).packages);
 
-    /** Run the real npm, offline and quiet, against a throwaway cache; `npm.output` keeps its last stderr. */
     function realNpm(cache) {
       const env = {
         ...process.env,
@@ -187,7 +186,6 @@ describe("installPackageDeps", () => {
       return npm;
     }
 
-    /** npm installs the vendored package for real; its source then gains a file the stamp does not see. */
     function vendoredFixture() {
       const root = sandbox();
       const lib = path.join(root, "vendor", "lib");

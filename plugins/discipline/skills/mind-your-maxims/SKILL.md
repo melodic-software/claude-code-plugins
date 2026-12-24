@@ -39,6 +39,8 @@ project declares a communication or writing-quality convention in its own
 
 ## The rubric this skill audits
 
+Each finding in the report names its axis: Quantity, Relation, Manner or Transparency.
+
 The four axes this corrector owns, mapped onto the pointed-to maxims:
 
 - **Quantity, both directions.** Under-informing is a finding: an asked-for
@@ -82,7 +84,7 @@ mid-session corrector can score.
   nothing to audit yet), and as an audit once output exists.
 - **Verification level.** Resolve it once with
   `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill mind-your-maxims`
-  and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
+  and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)):
   The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries.
 
 ## Related

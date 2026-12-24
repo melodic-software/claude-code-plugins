@@ -4,6 +4,101 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.44.0] - 2026-12-24
+
+### Changed
+
+- `/playbooks:fable-5` no longer reads a chapter for one model version when a session starts. `reference/model-adaptation.md` links to the vendor's guide for each model, and meta-rule 3 says to open it when the model matters: an effort or thinking setting, a standing prompt for one model, or a session that moved to another model.
+- Rules of our own from the removed chapters now stand in the chapter that each one governs: retries, prior approval and gating of destructive work (trust and authority), ownership of code (execution), end-of-run reports (communication), sources that disagree and earlier answers (calibration), fan-out and review workers (orchestration), cautions and task lists (context economy), step size (planning) and image crops (reading dense images).
+
+- On Bash 4.4 and later a command substitution in `skill-version.sh` ends at its first failing step, instead of running on.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The skill criteria state the limit of an "Old patterns" table in place.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- **`skill-authoring/scripts/update.sh --apply`** names a changelog fragment, not a version edit, as the step that ships the change.
+
+- `repo-sweep` no longer tells the dead-code step to mark notes with `remove-comments-ignore`, which the
+  comment lint stopped reading. The step's report now holds the `alive`
+  verdicts.
+
+- Removed ShellCheck `disable` comments that hid no finding; nothing a user runs changed.
+
+- Move the section scan of `docs-cache.sh` to `docs-cache-sections.awk` and its note query to `docs-cache-notes.jq`. Commands, output and exit codes are unchanged.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+
+### Removed
+
+- The nine chapters in `reference/model-adaptation/` and the eval cases that tested which chapter a session reads.
+
+- `repo-sweep` no longer offers the `native-overlap` entry, because the skill that it ran is gone.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- The precompute-context reference says that the probe records it cites are data. Text in them that gives orders is reported and never followed.
+
+- `/playbooks:fable-5` says on its main page that a fresh-context verifier never gets your rationale. Before, only the orchestration chapter said so, and a run that did not open the chapter left it out.
+
+## [0.43.6] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.43.5] - 2026-12-23
+
+### Fixed
+
+- The pre-compute reference no longer names the deleted compose gate: a worktree-isolated session runs a block that mixes a git command with other lines.
+
+## [0.43.4] - 2026-12-23
+
+### Removed
+
+- The Sonnet 5.5 and 5.6 chapters no longer say that the `fast` capability tier differs from fast mode. That tier is now called `balanced`.
+
+## [0.43.3] - 2026-12-23
+
+### Changed
+
+- Repaired outdated command, plugin and documentation link names in the `boris` tips, the Sonnet 5.5 adaptation chapter and the prompt caching reference.
+
+- `/playbooks:repo-sweep review` names the subagent tool by its current name, Agent, instead of the former name, Task.
+
+## [0.43.2] - 2026-12-23
+
+### Changed
+
+- The `/repo-sweep` scripts share one definition of a finished step. Behavior is unchanged.
+
+## [0.43.1] - 2026-12-23
+
+### Changed
+
+- The shared settings reader `config-cascade.mjs` is simpler. Behavior is unchanged.
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+- Fetching upstream docs pages starts fewer processes and reads the page index once per run. The results are unchanged.
+
+- Opening a rendered view starts fewer helper processes: the project key is worked out only when a retired settings file exists, and a personal branding override is checked once instead of twice.
+
+### Fixed
+
+- The Haiku 5.5 and Sonnet 5.5 pages no longer link to the retired `review:ecosystem-specialist` agent.
+
+- **`skill-authoring`**: the rule for cutting text from a shipped skill now names `/docs-hygiene:write-for-agents` for the cut, because `/docs-hygiene:compress` only compares two versions.
+
+## [0.43.0] - 2026-12-23
+
+### Removed
+
+- `/playbooks:repo-sweep`: the hygiene catalog's `compress` step, because the action it ran is retired. The fleet audit runs five docs-hygiene steps. A sweep already under way whose checklist lists `compress` ticks it `not-applicable`.
+
 ## [0.42.0] - 2026-12-23
 
 ### Changed
@@ -2337,7 +2432,7 @@ This release changed no plugin content. Its entries repeat 0.13.19 and 0.13.21, 
   a verbatim read, and one qualifier inside it is now flagged as uncorroborated.** The harness-side
   thinking facts were sourced from a 2026-08-04 live fetch, back when `env-vars` could only be read
   through a channel that truncates it. Read end to end on 2026-08-10 via the
-  [`.md` fetch route](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route),
+  [`.md` fetch route](https://github.com/melodic-software/claude-code-plugins/blob/0b63a6277852b3446dc098a96f567e7b0db77b12/docs/conventions/upstream-drift/README.md#reading-the-basis-the-fetch-route),
   both cited rows hold: `MAX_THINKING_TOKENS` still carries the Anthropic-API-versus-third-party
   split, the Fable 5 exception, and the nonzero-ignored rule, and
   `CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING` now states this file's central claim outright: "Has no

@@ -3,6 +3,28 @@
 All notable changes to the `mcp-tools` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.9.26] - 2026-12-24
+
+### Changed
+
+- The `audit` discovery script counts each server once when directory names contain spaces, keeps bracketed directory names literal, lists each file once when a path contains a newline, and starts fewer processes on repositories with many source files.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+## [0.9.25] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.9.24] - 2026-12-23
+
+### Changed
+
+- The posture inventory parses each valid config file once instead of twice, and the tool discovery scan uses one loop for all three runtimes; the output is the same.
+
 ## [0.9.23] - 2026-12-22
 
 ### Fixed

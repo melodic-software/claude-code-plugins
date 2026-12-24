@@ -7,16 +7,16 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-lane-pr-disable-auto PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
-source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
 
@@ -46,12 +46,19 @@ LPD_CD=0
 LPD_FOUND=0
 LPD_SHELL=0
 
-# lpd::literal <word>: true when the word holds no `$` or backtick.
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 lpd::literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }
 
-# lpd::cli [-R <repo> from before `merge`] <args after `merge`>
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
+lpd::values_to() {
+  local -n __lpd_out="$1"
+  __lpd_out=("$2")
+  if ! lpd::literal "$2" && hook::bash_binding "$2" "$LPD_COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; then
+    __lpd_out=("${HOOK_BIND_VALUES[@]}")
+  fi
+}
+
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 lpd::cli() {
   local a sel="" repo="" disable=0 flags=1
   while (($#)); do
@@ -80,14 +87,10 @@ lpd::cli() {
   done
   ((disable)) || return 0
   LPD_FOUND=1
-  local -a sels=("$sel") repos=("$repo")
+  local -a sels=() repos=()
   local w
-  if ! lpd::literal "$sel" && hook::bash_binding "$sel" "$LPD_COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; then
-    sels=("${HOOK_BIND_VALUES[@]}")
-  fi
-  if ! lpd::literal "$repo" && hook::bash_binding "$repo" "$LPD_COMMAND" && [[ "$HOOK_BIND_KIND" == for ]]; then
-    repos=("${HOOK_BIND_VALUES[@]}")
-  fi
+  lpd::values_to sels "$sel"
+  lpd::values_to repos "$repo"
   for w in "${sels[@]}" "${repos[@]}"; do
     lpd::literal "$w" || {
       LPD_UNRESOLVED="the pull request or repository is not literal"
@@ -105,8 +108,7 @@ lpd::cli() {
   done
 }
 
-# lpd::graphql_args <args after `gh api`>
-# shellcheck disable=SC2329  # reached from the parse callback
+# shellcheck disable=SC2329 # false-positive: reached from the parse callback
 lpd::graphql_args() {
   local a hit=0 ids=" " id
   for a in "$@"; do
@@ -116,7 +118,6 @@ lpd::graphql_args() {
   LPD_FOUND=1
   for a in "$@"; do
     if [[ "$a" == query=* ]]; then
-      # shellcheck disable=SC2016  # literal shell syntax, matched as text
       [[ "$a" != *'$('* && "$a" != *'${'* && "$a" != *'`'* ]]
     else
       lpd::literal "$a"
@@ -138,8 +139,7 @@ lpd::graphql_args() {
   fi
 }
 
-# hook::bash_parse_segments callback: one segment's argv words.
-# shellcheck disable=SC2329  # invoked through hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
 lpd::segment() {
   local w optarg bare
   while (($#)); do
@@ -260,7 +260,6 @@ lpd::block() {
   exit 2
 }
 
-# shellcheck disable=SC2016  # $(...) is literal text in the message
 LPD_LITERAL_FIX='Fix: write the target literally, gh pr merge <number> -R owner/repo --disable-auto, with no shell variable, $(...) or backticks. To hold a lanes App pull request, add the do-not-merge label instead.'
 ((LPD_BT)) &&
   lpd::block "BLOCKED: guardrails could not tell which pull request this auto-merge disable targets (the command holds a backtick)." "$LPD_LITERAL_FIX"
@@ -283,7 +282,6 @@ lpd::gh() {
   LPD_OUT=$(
     [[ -n "$LPD_CWD" ]] && cd "$LPD_CWD" 2>/dev/null
     export GH_PROMPT_DISABLED=1
-    # shellcheck disable=SC2016  # expanded by the inner bash
     ${cap[@]+"${cap[@]}"} "$BASH" -c '. "$1" && shift && gh "$@"' block-lane-pr-disable-auto "$_HOOK_SELF/gh.sh" "$@" 2>"$errf"
   ) || rc=$?
   LPD_ERR=""
@@ -305,7 +303,6 @@ lpd::check() {
   read -r kind sel repo <<<"$1"
   if [[ "$kind" == node ]]; then
     what="node $sel"
-    # shellcheck disable=SC2016  # GraphQL variables, not shell expansions
     lpd::gh api graphql -f query='query($id:ID!){node(id:$id){... on PullRequest{number repository{nameWithOwner} author{login __typename}}}}' \
       -f id="$sel" --jq '.data.node | "\(.repository.nameWithOwner)#\(.number) \(.author.login) \(.author.__typename)"' ||
       lpd::block "BLOCKED: guardrails could not read the author of pull request $what ($LPD_ERR), so it cannot tell whether the lanes App opened it." "$LPD_LITERAL_FIX"

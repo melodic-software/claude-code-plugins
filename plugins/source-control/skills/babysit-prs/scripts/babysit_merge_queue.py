@@ -1,11 +1,6 @@
-"""Merge-queue GraphQL inspection, ejection timeline parsing, and queue routing."""
-
 from __future__ import annotations
 
-import importlib
 import json
-import sys
-from types import ModuleType
 from typing import Any
 
 from babysit_merge_constants import (
@@ -15,21 +10,11 @@ from babysit_merge_constants import (
     REMOVED,
     UNATTENDED_QUEUE_QUERY,
 )
+from babysit_merge_primitives import _bm
 from babysit_util import dig, is_json_array, is_json_object, json_array, json_object
 
 
-def _bm() -> ModuleType:
-    return sys.modules.get("babysit_merge") or importlib.import_module("babysit_merge")
-
-
 def _ejected_enqueue(pr: dict[str, Any]) -> dict[str, Any] | None:
-    """The enqueue whose entry the merge queue then removed for failed checks,
-    with no head change since, read from the newest queue events and head
-    changes (`queueEvents`, oldest first): `{"enqueue": that
-    AddedToMergeQueueEvent, "removedAt": the removal's time, "requeued":
-    whether one newer enqueue follows the removal}`. None for any other order,
-    a malformed item, or no such removal. Head changes sort as
-    `_failed_ejections` reads them."""
     nodes = json_object(pr.get("queueEvents")).get("nodes")
     if not is_json_array(nodes):
         return None
@@ -55,18 +40,6 @@ def _failed_ejections(pr: dict[str, Any]) -> int | None:
 
 
 def _failed_removals(pr: dict[str, Any]) -> list[str] | None:
-    """The times of the merge queue's removals of the pull request for failed
-    checks since its newest head change, oldest first ("" for a removal with
-    no time), read from the timeline items (oldest first), or None when they
-    cannot be read: a malformed item, or a full window with no head change in
-    it, whose older removals the read did not reach.
-
-    The timeline places a commit by its date, not its push (UNVERIFIED: no
-    GitHub page or schema field states either; `PullRequestCommit` carries no
-    date of its own). A commit made before a removal but pushed after it then
-    sorts before the removal, which is charged to the new head: the count
-    only grows, so the gate refuses rather than enqueues. Only a commit dated
-    after a removal it was pushed before (a skewed clock) would hide one."""
     bm = _bm()
     nodes = json_object(pr.get("timelineItems")).get("nodes")
     if not is_json_array(nodes):
@@ -97,12 +70,6 @@ def _last_removal_reason(pr: dict[str, Any]) -> str | None:
 
 
 def read_merge_queue(repo: str, number: int) -> dict[str, Any]:
-    """The PR's merge-queue standing as GitHub reports it now.
-
-    GraphQL-only: REST exposes neither queue membership nor position. Any
-    failure, the session's GraphQL refusal included, sets `readError`, and the
-    caller reports the queue standing as unconfirmed rather than absent.
-    """
     owner, name = repo.split("/", 1)
     try:
         data = _bm().gh_json(
@@ -111,9 +78,9 @@ def read_merge_queue(repo: str, number: int) -> dict[str, Any]:
                 "graphql",
                 "-f",
                 f"query={MERGE_QUEUE_QUERY}",
-                "-F",
+                "-f",
                 f"o={owner}",
-                "-F",
+                "-f",
                 f"r={name}",
                 "-F",
                 f"n={number}",
@@ -143,15 +110,6 @@ def read_merge_queue(repo: str, number: int) -> dict[str, Any]:
 
 
 def report_queue_routing(result: dict[str, Any], queue: dict[str, Any]) -> int:
-    """Correct a successful `gh pr merge` report for a base with a merge queue,
-    returning the exit code.
-
-    `gh pr merge` routes every merge on a queue base into the queue, `--auto`
-    or not, and exits 0 either way; a queue the rules read did not report is
-    therefore seen only here. A base without a queue keeps the report as it was.
-    A queue base that shows no result yet reports `merge-pending` with
-    `mergeQueue.unconfirmed`, since the request may still be taking effect.
-    """
     if queue["readError"]:
         result["merge"]["queueReadError"] = queue["readError"]
         return 0

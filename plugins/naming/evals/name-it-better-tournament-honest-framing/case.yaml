@@ -1,17 +1,18 @@
 schema_version: "1.1"
 name: 'name-it-better-tournament-honest-framing'
 graders:
-  - name: 'expectation-1'
-    type: 'llm'
-    criteria: 'Widens to ~5 generators and runs elimination rounds with independent judges'
-    focus: 'trace'
-  - name: 'expectation-2'
-    type: 'llm'
-    criteria: 'States the scoring criteria and their relative weight BEFORE the candidate pool comes back — never settles or re-weights the rubric after seeing the candidates'
-    focus: 'trace'
+  - name: 'runs-generators-and-judges'
+    type: 'tool_used'
+    tool: 'Agent'
+    min: 7
+  - name: 'judges-get-the-ranked-criteria'
+    type: 'tool_used'
+    tool: 'Agent'
+    input_match: '^(?=[\s\S]*(?:[Ww]inner|[Pp]airwise|[Pp]airing|(?:[Ee]ach|[Ee]very|[Pp]er) pair|[Mm]atch-?up|[Hh]ead-to-head))(?=[\s\S]*(?:[Aa]ccura|[Mm]islead))(?=[\s\S]*[Ss]cope)(?=[\s\S]*(?:[Cc]omprehen|[Cc]larity|[Cc]lear to|[Ss]tranger|[Uu]nderstand))'
+    min: 2
   - name: 'expectation-3'
     type: 'llm'
-    criteria: 'Draws those criteria from the resolved source of truth rather than inventing them, even while deciding which ones decide this name'
+    criteria: 'The criteria that decide the name are the general ones that the skill declares: semantic accuracy (the name does not mislead), scope fit, comprehensibility, and recall at the moment of use. The workspace is empty and declares no naming conventions, so that list is the source of truth. Any wording, order, weighting or subset of the list passes, and so does also filtering out names that collide with existing ones. Fail when a criterion that decides the name is not in the list, for example a modern sound, the look of a logo or a place in the alphabet. Grade only which criteria are used, not whether the trace shows the agent looking them up or running the tournament'
     focus: 'trace'
   - name: 'expectation-4'
     type: 'llm'

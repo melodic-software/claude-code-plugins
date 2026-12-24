@@ -40,7 +40,7 @@ leaves the team value standing. An invalid value never stops the run.
 |---|---|---|---|
 | `level` | the name of a level in the resolved `levels` map | `standard` | `/prototype:explore-directions` step 1, by the skill's `reference/levels.md` |
 | `levels` | a map of level name to its definition, below | the shipped levels in [`levels.default.yaml`](levels.default.yaml) | same |
-| `native_suggestions` | `on`, `off` | `on` | `/prototype:explore-directions`' Boundary section, which suggests `/design`, a Claude Code command only the person can run. Beats the `native_suggestions` option; the personal override beats it. A run called with `--unattended` never suggests it and writes `Withheld suggestion (unattended): /design` instead. |
+| `native_suggestions` | `on`, `off` | `off`, or before Claude Code 2.1.334 `on` | `/prototype:explore-directions`' Boundary section, which suggests `/design`, a Claude Code command only the person can run. Beats the `native_suggestions` option; the personal override beats it. A run called with `--unattended` never suggests it and with the value `on` writes `Withheld suggestion (unattended): /design` instead. With `off` it writes neither. |
 | `lab.batch_size` | integer 2 to 100 | `20` | `/prototype:build-generator lab`: how many numbered pieces one round shows |
 | `lab.max_rounds` | integer 1 to 50 | `10` | same: how many rounds it shows before it stops |
 | `research.min_rules` | integer 1 to 50 | `5` | `/prototype:build-generator`'s visual research: the fewest rules it returns |

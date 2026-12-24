@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { apiBudgetLibrary } from "../../scripts/lib/api-budget-library.mjs";
 import { SIGNALS } from "./rate-guard.mjs";
 
 const VECTORS = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
@@ -44,7 +45,8 @@ function quietGreps(text) {
   return [...text.matchAll(GREP)].map(quietGrepSite).filter(Boolean);
 }
 
-const SITES = [...sources(GITHUB_DIR)].flatMap((path) => quietGreps(readFileSync(path, "utf8")).map((site) => ({ file: relative(GITHUB_DIR, path), ...site })));
+const LIBRARY = await apiBudgetLibrary();
+const SITES = [...sources(GITHUB_DIR), LIBRARY].flatMap((path) => quietGreps(readFileSync(path, "utf8")).map((site) => ({ file: relative(GITHUB_DIR, path), ...site })));
 
 test("quietGreps finds a quiet ERE grep whatever its flag order or quoting, and refuses one whose pattern an expansion hides", () => {
   const found = (line) => quietGreps(line).map(({ ignoreCase, pattern }) => [ignoreCase, pattern]);
@@ -72,7 +74,7 @@ const grepMatches = ({ pattern, ignore_case }, text) => {
 };
 
 test("every stderr grep under .github for a rate limit, a guard line or a 5xx is one of rate-guard.vectors.json's stderr_patterns, flags included", () => {
-  for (const file of ["actions/log-api-budget/api-budget.bash", "scripts/pr-require-checks/rate-stop.bash", "scripts/pr-require-checks/ci-gh-read.sh"]) {
+  for (const file of [relative(GITHUB_DIR, LIBRARY), "scripts/pr-require-checks/rate-stop.bash", "scripts/pr-require-checks/ci-gh-read.sh"]) {
     assert.ok(
       SITES.some((site) => site.file === file),
       `no stderr pattern found in ${file}`,

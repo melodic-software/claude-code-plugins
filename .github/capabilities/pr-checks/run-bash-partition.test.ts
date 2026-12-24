@@ -79,3 +79,44 @@ test("runBashPartition fails closed when partition has no suites", () => {
     assert.match(logs[0] ?? "", /^::error::the plan gives partition missing no suites/);
   });
 });
+
+test("runBashPartition assembles plugin suites and sets USE_ASSEMBLED_PLUGINS=1 when opted in", () => {
+  withTempDir((dir) => {
+    const assembler = join(dir, "assemble.sh");
+    const runner = join(dir, "run.sh");
+    const assembleLog = join(dir, "assemble.log");
+    const envLog = join(dir, "env.log");
+    writeFileSync(assembler, `#!/usr/bin/env bash\nprintf '%s' "$*" >"${assembleLog}"\n`);
+    writeFileSync(runner, `#!/usr/bin/env bash\nprintf '%s' "\${USE_ASSEMBLED_PLUGINS:-}" >"${envLog}"\n`);
+    chmodSync(assembler, 0o755);
+    chmodSync(runner, 0o755);
+
+    const rc = runBashPartition({
+      partition: "guardrails",
+      planJson: '{"guardrails":["plugins/guardrails/hooks/block.test.sh"]}',
+      runnerTemp: dir,
+      cwd: dir,
+      assemblerScript: assembler,
+      runnerScript: runner,
+      useAssembledPlugins: "1",
+    });
+    assert.equal(rc, 0);
+    assert.equal(
+      readFileSync(assembleLog, "utf8"),
+      `--from-suites ${join(dir, "partition-suites.txt")}`,
+    );
+    assert.equal(readFileSync(envLog, "utf8"), "1");
+
+    const invalidLogs: string[] = [];
+    const badRc = runBashPartition({
+      partition: "guardrails",
+      planJson: '{"guardrails":["plugins/guardrails/hooks/block.test.sh"]}',
+      runnerTemp: dir,
+      cwd: dir,
+      useAssembledPlugins: "bogus",
+      log: (line) => invalidLogs.push(line),
+    });
+    assert.equal(badRc, 2);
+    assert.match(invalidLogs[0] ?? "", /invalid USE_ASSEMBLED_PLUGINS/u);
+  });
+});

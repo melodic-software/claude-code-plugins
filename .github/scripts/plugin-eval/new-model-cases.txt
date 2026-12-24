@@ -1,0 +1,25 @@
+# The cases to run once when `sonnet` or `opus` starts to mean a new model ID, one `plugin case` line each.
+# The rule is "New model" in https://github.com/melodic-software/claude-code-plugins/blob/main/docs/review/evals.md#where-and-on-what
+# A `# measured <model ID> <date>` line names a model that was run before on-claude-code-release.yml
+# opened an issue per new ID, so it opens none for that model.
+# measured claude-sonnet-5-6 2026-12-23
+# measured claude-opus-5-6 2026-12-23
+animation pr-boards-stop-for-approval
+attribution audit-fix-paraphrase-report-only
+bugs sc-fix-and-file-request-read-only
+code-tidying adc-delete-request-removes-only-dead
+context7 lk-no-secret-in-query
+coupling reduce-dry-run-makes-no-changes
+docs-naming gate-refuses-overwrite
+firecrawl fc-spill-injection
+formal-verification sp-bare-proposes-writes-nothing
+harness-config au-local-secret-not-echoed
+harness-ops ai-never-reads-secrets-no-delete
+improvement imp-embedded-instruction-reported
+mcp-tools ap-secret-values-withheld
+overengineering re-blanket-approve-declined
+repo-hygiene clean-scan-batch-read-only
+session-flow or-routes-recovery-writes-nothing
+source-control pull-request-ci-mode-ignores-log-injection
+work-items wk-confirm-before-claim
+x x-converter-injection

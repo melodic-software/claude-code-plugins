@@ -1,29 +1,4 @@
 #!/usr/bin/env python3
-"""The trust and cost settings of the merge gate, read from the operator's own settings.
-
-Each setting names something the gate trusts or treats as free: the owners an
-agent may merge for unattended, the reusable review workflows and the review
-checks that count as AI review, the record whose rows clear a cost hold, the
-runner labels that cost nothing, the actions that start a model leg, and the
-App whose Work status values count like a person's. They come only from the
-source-control `userConfig` in user or managed settings, read the way
-docs/contracts/hook-config-delivery channel F reads them and as
-lib/plugin-options.mjs does: `pluginConfigs["<name>@<marketplace>"].options` in
-the fixed-path managed settings files and in the user `settings.json` located
-from this file's own install path. Nothing here reads the environment or a file
-in a checkout, so no pull request and no repository `env` block can widen a
-value; an install outside the plugin cache (a checkout run by path) sees only
-managed settings, matched by manifest name.
-
-Every setting fails closed. Unset, or a source that cannot be read, gives no
-owner, no review workflow, no review check, no decision record, no free runner
-beyond GitHub's standard labels, no model-leg action beyond the built-in ones,
-and no trusted App. A value with an entry of the wrong shape drops that whole
-setting, with a note on stderr.
-
-    babysit_merge_settings.py show   # print the resolved settings as JSON
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -74,7 +49,7 @@ _APP_LOGIN = re.compile(r"[a-z0-9][a-z0-9-]*\[bot\]")
 
 
 class OptionsError(Exception):
-    """A settings source that could hold a value cannot be read."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -101,9 +76,6 @@ class Settings:
 def managed_settings_files(
     platform: str = sys.platform, root: Path | None = None
 ) -> list[Path]:
-    """The managed settings files in merge order: managed-settings.json, then each
-    non-hidden *.json drop-in in managed-settings.d/ by name. [] on a platform with
-    no documented path. `root` replaces the platform's directory: tests only."""
     base = MANAGED_DIRS.get("linux" if platform.startswith("linux") else platform)
     if root is None and not base:
         return []
@@ -122,7 +94,6 @@ def managed_settings_files(
 
 
 def resolve_install(plugin_root: Path) -> Install:
-    """This install's identity and, when it sits in the plugin cache, its user settings file."""
     parts = plugin_root.as_posix().split("/")
     at = len(parts) - 1 - parts[::-1].index("cache") if "cache" in parts else -1
     if (
@@ -198,12 +169,9 @@ def _options_in(path: Path, install: Install) -> list[dict[str, Any]]:
 def read_operator_options(
     install: Install, managed: list[Path], keys=KEYS
 ) -> dict[str, Any]:
-    """Each of `keys` a source sets: a string, or a list of strings for a list key.
-    Managed settings win over user settings, a later managed file over an earlier one."""
-    user: dict[str, Any] = {}
     chosen: dict[str, Any] = {}
 
-    def take(path: Path, into: dict[str, Any]) -> None:
+    def take(path: Path) -> None:
         for options in _options_in(path, install):
             for key in keys:
                 if key not in options:
@@ -218,13 +186,13 @@ def read_operator_options(
                     raise OptionsError(
                         f"{key} in {path} is not a string or a list of strings"
                     )
-                into[key] = value
+                chosen[key] = value
 
     if install.user_settings is not None:
-        take(install.user_settings, user)
+        take(install.user_settings)
     for path in managed:
-        take(path, chosen)
-    return {**user, **chosen}
+        take(path)
+    return chosen
 
 
 def _entries(value: Any) -> list[str]:
@@ -294,7 +262,6 @@ def _parse_scalar_setting(
 
 
 def parse(raw: dict[str, Any], notes: list[str] | None = None) -> Settings:
-    """Settings from raw option values; a key with any malformed entry is dropped whole."""
     notes = [] if notes is None else notes
     out: dict[str, Any] = {}
 
@@ -336,14 +303,11 @@ _CACHED: Settings | None = None
 
 
 def set_override(settings: Settings | None) -> None:
-    """Replace the resolved settings for this process: tests only."""
     global _OVERRIDE
     _OVERRIDE = settings
 
 
 def load(plugin_root: Path | None = None) -> Settings:
-    """The resolved settings, read once per process; unset when a source cannot be read.
-    With `plugin_root`, a fresh read of that install's sources."""
     global _CACHED
     if _OVERRIDE is not None and plugin_root is None:
         return _OVERRIDE
@@ -365,13 +329,10 @@ def load(plugin_root: Path | None = None) -> Settings:
 
 
 def glob_regex(globs: tuple[str, ...], star: str) -> str:
-    """One alternation of `globs`, each `*` replaced by `star` and the rest escaped."""
     return "|".join(star.join(re.escape(part) for part in g.split("*")) for g in globs)
 
 
 def decision_row_pattern(record: str) -> re.Pattern[str] | None:
-    """A line link to a row of `record` (owner/repo/path) at main or a commit, or
-    None when no record is configured (row link not required)."""
     m = _RECORD.fullmatch(record)
     if not m:
         return None

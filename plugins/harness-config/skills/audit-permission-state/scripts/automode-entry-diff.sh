@@ -54,16 +54,10 @@ fi
 # shellcheck source=plugins/harness-config/lib/permission-patterns.sh
 source "$PATTERNS_LIB"
 
-if [[ -t 0 ]]; then
-  MERGE_SCRIPT="${BASH_SOURCE[0]%/*}/permission-merge.sh"
-  if [[ ! -r "$MERGE_SCRIPT" ]]; then
-    echo "ERROR: cannot read $MERGE_SCRIPT — nothing to diff" >&2
-    exit 2
-  fi
-  records="$(bash "$MERGE_SCRIPT")" || exit $?
-else
-  records="$(cat)"
-fi
+here="${BASH_SOURCE[0]%"${BASH_SOURCE[0]##*/}"}"
+# shellcheck source=permission-records.sh
+source "${here:-./}permission-records.sh" || exit 2
+read_records "${BASH_SOURCE[0]%/*}/permission-merge.sh" "diff"
 
 if [[ -z "$records" ]]; then
   echo "ERROR: no records on input — automode-entry-diff.sh will not report a drop set it never read" >&2
@@ -78,7 +72,7 @@ fi
 
 unread_scopes=""
 while IFS= read -r rec; do
-  # shellcheck disable=SC2086 # deliberate field split on a positional record
+  # shellcheck disable=SC2086  # false-positive: deliberate field split on a positional record
   set -- $rec
   [[ $# -ge 3 ]] || continue
   case "$1" in
@@ -146,18 +140,22 @@ while read -r rec kind scopes_field _basis rule; do
   elif [[ "$rule" == "Monitor" || "$rule" == "Monitor("* ]]; then
     monitor_seen=1
     verdict="dropped class=monitor"
-  elif [[ "$rule" == "Bash" || "$rule" == "PowerShell" ]] || rule_matches "$rule" "$CCPERM_P1_BLANKET_ERE"; then
+  elif [[ "$rule" == "Bash" || "$rule" == "PowerShell" ]]; then
     verdict="dropped class=blanket"
-  elif rule_matches "$rule" "$CCPERM_P1_INTERP_ERE|$CCPERM_P1_SCRIPTGLOB_ERE"; then
-    verdict="dropped class=interpreter-wildcard"
-  elif rule_matches "$rule" "$CCPERM_P1_RUNNER_ERE"; then
-    verdict="dropped class=package-manager-run"
-  elif rule_matches "$rule" "$CCPERM_P1_WRAPPER_ERE"; then
-    verdict="dropped class=wrapper-wildcard"
-  elif rule_matches "$rule" "$CCPERM_P1_LEADING_ERE"; then
-    verdict="dropped class=leading-wildcard"
-  elif rule_matches "$rule" "$CCPERM_P1_PATH_ERE"; then
-    verdict="dropped class=path-wildcard"
+  elif rule_matches "$rule" "$CCPERM_P1_ERE"; then
+    if rule_matches "$rule" "$CCPERM_P1_BLANKET_ERE"; then
+      verdict="dropped class=blanket"
+    elif rule_matches "$rule" "$CCPERM_P1_INTERP_ERE|$CCPERM_P1_SCRIPTGLOB_ERE"; then
+      verdict="dropped class=interpreter-wildcard"
+    elif rule_matches "$rule" "$CCPERM_P1_RUNNER_ERE"; then
+      verdict="dropped class=package-manager-run"
+    elif rule_matches "$rule" "$CCPERM_P1_WRAPPER_ERE"; then
+      verdict="dropped class=wrapper-wildcard"
+    elif rule_matches "$rule" "$CCPERM_P1_LEADING_ERE"; then
+      verdict="dropped class=leading-wildcard"
+    else
+      verdict="dropped class=path-wildcard"
+    fi
   elif [[ "$cas_active" == 1 && ("$tool" == "Bash" || "$tool" == "PowerShell") ]]; then
     verdict="suspended reason=classifyAllShell"
   fi
@@ -233,37 +231,7 @@ fi
 
 oracle_raw="$(sed -n 's/^.*Ignoring dangerous permission \(.*\) (bypasses classifier).*$/\1/p' "$capture")"
 
-split_lines="$(printf '%s\n' "$oracle_raw" | awk '
-  function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
-  # A rule is a tool token, optionally followed by one balanced parenthesized
-  # payload that runs to the end of the text.
-  function is_rule(s,   open, i, c, depth) {
-    if (s !~ /^[A-Za-z_][A-Za-z0-9_]*(\(|$)/) return 0
-    open = index(s, "(")
-    if (open == 0) return s ~ /^[A-Za-z_][A-Za-z0-9_]*$/
-    depth = 0
-    for (i = open; i <= length(s); i++) {
-      c = substr(s, i, 1)
-      if (c == "(") depth++
-      else if (c == ")") { depth--; if (depth == 0) return i == length(s) }
-    }
-    return 0
-  }
-  {
-    line = $0
-    if (line !~ /[^ \t]/) next
-    n_ok = 0; rule = ""
-    start = 1
-    while ((p = index(substr(line, start), " from ")) > 0) {
-      at = start + p - 1
-      cand = trim(substr(line, 1, at - 1))
-      tail = substr(line, at + 6)
-      if (is_rule(cand) && tail ~ /[^ \t]/) { n_ok++; rule = cand }
-      start = at + 1
-    }
-    if (n_ok == 1) print "OK\t" rule
-    else print "AMBIGUOUS\t" line
-  }')"
+split_lines="$(printf '%s\n' "$oracle_raw" | awk -f "${here:-./}split-dropped-rules.awk")"
 
 oracle_dropped="$(printf '%s\n' "$split_lines" | sed -n 's/^OK\t//p' | LC_ALL=C sort -u)"
 

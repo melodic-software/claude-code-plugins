@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # test-scope: scripts/*.sh
-# shellcheck disable=SC2016  # child programs stay single-quoted so this shell does not expand $1 before bash -c
 set -uo pipefail
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,77 +24,37 @@ child() {
   bash -c "$script" bash "$LIB" "$@"
 }
 
-rc=0
-child 'source "$1"; gate_entry::finish 0' || rc=$?
-if [[ "$rc" -eq 0 ]]; then
-  ok "finish maps 0 to 0"
-else
-  fail "finish 0 exited $rc"
-fi
-rc=0
-child 'source "$1"; gate_entry::finish 1' || rc=$?
-if [[ "$rc" -eq 1 ]]; then
-  ok "finish maps 1 to 1"
-else
-  fail "finish 1 exited $rc"
-fi
-rc=0
-child 'source "$1"; gate_entry::finish 9' || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  ok "finish maps any other status to 2"
-else
-  fail "finish 9 exited $rc"
-fi
-rc=0
-child 'source "$1"; gate_entry::finish' || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  ok "finish with no status is fail-closed 2"
-else
-  fail "finish with no status exited $rc"
-fi
+expect_child() {
+  local label="$1" want_rc="$2" want_out="$3" script="$4" rc=0 out
+  out="$(child "$script" 2>&1)" || rc=$?
+  if [[ "$rc" -eq "$want_rc" && ("$want_out" == - || "$out" == "$want_out") ]]; then
+    ok "$label"
+  else
+    fail "$label: rc=$rc out=$out"
+  fi
+}
 
-rc=0
-out="$(child 'source "$1"; gate_entry::classify --all; printf "%s" "$GE_MODE"')" || rc=$?
-if [[ "$rc" -eq 0 && "$out" == "all" ]]; then
-  ok "classify --all sets the all mode"
-else
-  fail "classify --all rc=$rc out=$out"
-fi
-rc=0
-out="$(child 'source "$1"; gate_entry::classify --paths a.sh b.sh; printf "%s %s" "$GE_MODE" "${GE_PATHS[*]}"')" || rc=$?
-if [[ "$rc" -eq 0 && "$out" == "paths a.sh b.sh" ]]; then
-  ok "classify --paths keeps the file list and does not exit"
-else
-  fail "classify --paths rc=$rc out=$out"
-fi
-rc=0
-child 'source "$1"; gate_entry::classify' || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  ok "classify with no arguments returns 2"
-else
-  fail "classify with no arguments exited $rc"
-fi
-rc=0
-child 'source "$1"; gate_entry::classify --paths' || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  ok "classify --paths with no files returns 2"
-else
-  fail "classify --paths with no files exited $rc"
-fi
-rc=0
-child 'source "$1"; gate_entry::classify --all extra' || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  ok "classify --all rejects extra arguments"
-else
-  fail "classify --all extra exited $rc"
-fi
-rc=0
-child 'source "$1"; gate_entry::classify --nope' || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  ok "classify rejects an unknown flag"
-else
-  fail "classify --nope exited $rc"
-fi
+expect_child "finish maps 0 to 0" 0 - \
+  'source "$1"; gate_entry::finish 0'
+expect_child "finish maps 1 to 1" 1 - \
+  'source "$1"; gate_entry::finish 1'
+expect_child "finish maps any other status to 2" 2 - \
+  'source "$1"; gate_entry::finish 9'
+expect_child "finish with no status is fail-closed 2" 2 - \
+  'source "$1"; gate_entry::finish'
+
+expect_child "classify --all sets the all mode" 0 'all' \
+  'source "$1"; gate_entry::classify --all; printf "%s" "$GE_MODE"'
+expect_child "classify --paths keeps the file list and does not exit" 0 'paths a.sh b.sh' \
+  'source "$1"; gate_entry::classify --paths a.sh b.sh; printf "%s %s" "$GE_MODE" "${GE_PATHS[*]}"'
+expect_child "classify with no arguments returns 2" 2 - \
+  'source "$1"; gate_entry::classify'
+expect_child "classify --paths with no files returns 2" 2 - \
+  'source "$1"; gate_entry::classify --paths'
+expect_child "classify --all rejects extra arguments" 2 - \
+  'source "$1"; gate_entry::classify --all extra'
+expect_child "classify rejects an unknown flag" 2 - \
+  'source "$1"; gate_entry::classify --nope'
 
 log="$(mktemp "$TMP_ROOT/f.XXXXXX")"
 rc=0
@@ -115,76 +74,26 @@ else
 fi
 rm -f "$log"
 
-rc=0
-out="$(child 'source "$1"; GE_FLAGS=(--check --check-bump:ref); gate_entry::classify --check-bump HEAD; printf "%s %s" "$GE_MODE" "$GE_REF"')" || rc=$?
-if [[ "$rc" -eq 0 && "$out" == "--check-bump HEAD" ]]; then
-  ok "a declared ref mode sets the flag and the ref"
-else
-  fail "declared ref mode rc=$rc out=$out"
-fi
-rc=0
-out="$(child 'source "$1"; GE_FLAGS=(--check-bump:ref); GE_BAD_REF_MSG="gate: bad ref"; gate_entry::classify --check-bump definitely-not-a-ref' 2>&1)" || rc=$?
-if [[ "$rc" -eq 2 && "$out" == "gate: bad ref" ]]; then
-  ok "a declared ref mode exits 2 with the gate's own diagnostic on a bad ref"
-else
-  fail "declared ref mode bad ref rc=$rc out=$out"
-fi
-rc=0
-out="$(child 'source "$1"; GE_FLAGS=(--check --check-bump:ref); gate_entry::classify --check; printf "%s|%s" "$GE_MODE" "$GE_REF"')" || rc=$?
-if [[ "$rc" -eq 0 && "$out" == "--check|" ]]; then
-  ok "a declared no-ref mode sets the flag and no ref"
-else
-  fail "declared no-ref mode rc=$rc out=$out"
-fi
-rc=0
-child 'source "$1"; GE_FLAGS=(--check); gate_entry::classify --check extra' || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  ok "a declared no-ref mode rejects extra arguments"
-else
-  fail "declared no-ref mode with extra exited $rc"
-fi
-rc=0
-out="$(child 'source "$1"; GE_FLAGS=(--check); gate_entry::classify --check-bump HEAD' 2>&1)" || rc=$?
-if [[ "$rc" -eq 2 && -z "$out" ]]; then
-  ok "an undeclared flag returns 2 without printing"
-else
-  fail "undeclared flag rc=$rc out=$out"
-fi
-rc=0
-out="$(child 'source "$1"; GE_FLAGS=(--check); gate_entry::classify --all || gate_entry::classify HEAD' 2>&1)" || rc=$?
-if [[ "$rc" -eq 2 && -z "$out" ]]; then
-  ok "declared flags replace the legacy modes"
-else
-  fail "legacy mode under declared flags rc=$rc out=$out"
-fi
-rc=0
-out="$(child 'source "$1"; GE_FLAGS=(--check-bump:ref); gate_entry::classify --check-bump' 2>&1)" || rc=$?
-if [[ "$rc" -eq 2 && -z "$out" ]]; then
-  ok "a declared ref mode with no ref returns 2 without printing"
-else
-  fail "missing ref rc=$rc out=$out"
-fi
-rc=0
-child 'source "$1"; GE_FLAGS=(--check-bump:ref); gate_entry::classify --check-bump HEAD extra' || rc=$?
-if [[ "$rc" -eq 2 ]]; then
-  ok "a declared ref mode rejects extra arguments"
-else
-  fail "declared ref mode with extra exited $rc"
-fi
-rc=0
-out="$(child 'source "$1"; gate_entry::classify --check' 2>&1)" || rc=$?
-if [[ "$rc" -eq 2 && -z "$out" ]]; then
-  ok "a gate that declares nothing still rejects a flag"
-else
-  fail "legacy flag rejection rc=$rc out=$out"
-fi
-rc=0
-out="$(child 'source "$1"; gate_entry::classify HEAD; printf "%s %s" "$GE_MODE" "$GE_REF"')" || rc=$?
-if [[ "$rc" -eq 0 && "$out" == "base HEAD" ]]; then
-  ok "classify of a resolvable base ref still sets the base mode"
-else
-  fail "legacy base mode rc=$rc out=$out"
-fi
+expect_child "a declared ref mode sets the flag and the ref" 0 '--check-bump HEAD' \
+  'source "$1"; GE_FLAGS=(--check --check-bump:ref); gate_entry::classify --check-bump HEAD; printf "%s %s" "$GE_MODE" "$GE_REF"'
+expect_child "a declared ref mode exits 2 with the gate's own diagnostic on a bad ref" 2 'gate: bad ref' \
+  'source "$1"; GE_FLAGS=(--check-bump:ref); GE_BAD_REF_MSG="gate: bad ref"; gate_entry::classify --check-bump definitely-not-a-ref'
+expect_child "a declared no-ref mode sets the flag and no ref" 0 '--check|' \
+  'source "$1"; GE_FLAGS=(--check --check-bump:ref); gate_entry::classify --check; printf "%s|%s" "$GE_MODE" "$GE_REF"'
+expect_child "a declared no-ref mode rejects extra arguments" 2 - \
+  'source "$1"; GE_FLAGS=(--check); gate_entry::classify --check extra'
+expect_child "an undeclared flag returns 2 without printing" 2 '' \
+  'source "$1"; GE_FLAGS=(--check); gate_entry::classify --check-bump HEAD'
+expect_child "declared flags replace the legacy modes" 2 '' \
+  'source "$1"; GE_FLAGS=(--check); gate_entry::classify --all || gate_entry::classify HEAD'
+expect_child "a declared ref mode with no ref returns 2 without printing" 2 '' \
+  'source "$1"; GE_FLAGS=(--check-bump:ref); gate_entry::classify --check-bump'
+expect_child "a declared ref mode rejects extra arguments" 2 - \
+  'source "$1"; GE_FLAGS=(--check-bump:ref); gate_entry::classify --check-bump HEAD extra'
+expect_child "a gate that declares nothing still rejects a flag" 2 '' \
+  'source "$1"; gate_entry::classify --check'
+expect_child "classify of a resolvable base ref still sets the base mode" 0 'base HEAD' \
+  'source "$1"; gate_entry::classify HEAD; printf "%s %s" "$GE_MODE" "$GE_REF"'
 
 rc=0
 out="$(child 'source "$1"; gate_entry::require_base definitely-not-a-ref' 2>&1)" || rc=$?
@@ -218,7 +127,7 @@ else
   fail "classify bad ref rc=$rc out=$out"
 fi
 
-repo="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+repo="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 git_init_test_repo "$repo" >/dev/null
 printf 'seed\n' >"$repo/f.txt"
 git_test_config "$repo" add -A >/dev/null
@@ -272,29 +181,29 @@ BASE_REF_ALLOW=(
 )
 
 base_ref_predicate_hits() {
-  local dir="$1" f name line entry allowed
+  local dir="$1" hit name line entry sub allowed
   local pattern="rev-parse.*(\\^\\{commit\\}|--ver""ify)"
-  for f in "$dir"/*.sh "$dir"/lib/*.sh; do
-    [[ -f "$f" ]] || continue
-    name="${f##*/}"
+  while IFS= read -r hit; do
+    line="${hit#*:}"
+    name="${hit%%:*}"
+    name="${name##*/}"
     [[ "$name" == changed-files.sh || "$name" == gate-entry.test.sh ]] && continue
-    while IFS= read -r line; do
-      [[ "${line#*:}" =~ ^[[:space:]]*# ]] && continue
-      allowed=0
-      for entry in "${BASE_REF_ALLOW[@]}"; do
-        [[ "${entry%%|*}" == "$name" && "$line" == *"$(cut -d'|' -f2 <<<"$entry")"* ]] && allowed=1
-      done
-      ((allowed)) || printf '%s:%s\n' "$name" "$line"
-    done < <(grep -nE "$pattern" "$f" || true)
-  done
+    [[ "${line#*:}" =~ ^[[:space:]]*# ]] && continue
+    allowed=0
+    for entry in "${BASE_REF_ALLOW[@]}"; do
+      sub="${entry#*|}"
+      [[ "${entry%%|*}" == "$name" && "$line" == *"${sub%%|*}"* ]] && allowed=1
+    done
+    ((allowed)) || printf '%s:%s\n' "$name" "$line"
+  done < <(cd "$dir" && grep -HnE "$pattern" ./*.sh ./lib/*.sh 2>/dev/null || true)
 }
 
 stale_base_ref_allow() {
   local dir="$1" entry file sub
   for entry in "${BASE_REF_ALLOW[@]}"; do
     file="${entry%%|*}"
-    sub="$(cut -d'|' -f2 <<<"$entry")"
-    grep -qF -- "$sub" "$dir/$file" "$dir/lib/$file" 2>/dev/null || printf '%s\n' "$entry"
+    sub="${entry#*|}"
+    grep -qF -- "${sub%%|*}" "$dir/$file" "$dir/lib/$file" 2>/dev/null || printf '%s\n' "$entry"
   done
 }
 
@@ -312,7 +221,7 @@ else
   fail "stale base-ref allowlist entries: $stale"
 fi
 
-scratch="$(mktemp -d "$TMP_ROOT/d.XXXXXX")"
+scratch="$(mktemp -d "$TMP_ROOT/d.XXXXXX")" || exit 2
 printf '%s\n' 'git rev-parse -q --verify "$b^{commit}" >/dev/null || exit 2' >"$scratch/scratch.sh"
 if [[ -n "$(base_ref_predicate_hits "$scratch")" ]]; then
   ok "a scratch script hand-rolling the predicate is caught"

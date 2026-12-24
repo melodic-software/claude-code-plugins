@@ -1,6 +1,5 @@
-# Sourced by restart-consumer.sh: OS scheduler registration and tick-script generation.
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # variables are declared in restart-consumer.sh before sourcing
+# shellcheck disable=SC2154 # outside-limit: ShellCheck reads this file alone; restart-consumer.sh sets these before it sources it
 
 tick_script_path() { printf '%s/%s/restart-consumer-tick.sh' "$(resolve_data_dir)" "$(repo_marker_key)"; }
 
@@ -16,19 +15,14 @@ write_tick_script() {
     err "cannot create $(dirname "$script")"
     return 1
   fi
-  local frozen_path="" entry candidate
+  local frozen_path="" entry timeout_cmd
   local -a path_entries bound=()
   IFS=: read -r -a path_entries <<<"$PATH"
   for entry in "${path_entries[@]}"; do
     [[ "$entry" == /* ]] && frozen_path+="${frozen_path:+:}$entry"
   done
-  for candidate in timeout gtimeout; do
-    if command -v "$candidate" >/dev/null 2>&1 &&
-      grep -Fq -- '--kill-after' < <("$candidate" --help 2>&1); then
-      bound=("$candidate" --signal=TERM --kill-after=2s "${TICK_PROBE_TIMEOUT_S}s")
-      break
-    fi
-  done
+  timeout_cmd="$(kill_after_timeout)"
+  [[ -n "$timeout_cmd" ]] && bound=("$timeout_cmd" --signal=TERM --kill-after=2s "${TICK_PROBE_TIMEOUT_S}s")
   tmp="$script.tmp.$$"
   if {
     printf '#!/usr/bin/env bash\n'
@@ -56,7 +50,6 @@ if [[ -z "$root" || ! -f "$script" ]]; then
 fi
 cd "$repo" || exit 4
 RESOLVE
-    # shellcheck disable=SC2016 # "$script" expands when the tick script runs
     printf 'exec bash "$script"'
     printf ' %q' "${args[@]}"
     printf '\n'
@@ -69,8 +62,10 @@ RESOLVE
   return 1
 }
 
+win_path() { cygpath -w "$1" 2>/dev/null || printf '%s' "$1"; }
+
 action_print_schedule() {
-  local claude_bin bash_bin tick run_cmd win_repo win_claude win_bash win_tick opts perm_flags claude_flags scheduled_effort
+  local claude_bin bash_bin tick run_cmd win_repo win_claude win_bash win_tick win_run_tr win_tick_tr opts perm_flags claude_flags scheduled_effort cron tick_cmd cron_cmd tick_entry cron_entry
   opts=""
   claude_flags=""
   scheduled_effort="${EFFORT:-$DEFAULT_EFFORT}"
@@ -94,19 +89,28 @@ action_print_schedule() {
   [[ -f "$tick" ]] || warn "no tick script at $tick yet; write it with --write-script"
   claude_bin="$(command -v claude 2>/dev/null)" || claude_bin="claude"
   bash_bin="$(command -v bash 2>/dev/null)" || bash_bin="bash"
-  win_repo="$(cygpath -w "$REPO" 2>/dev/null)" || win_repo="$REPO"
-  win_claude="$(cygpath -w "$claude_bin" 2>/dev/null)" || win_claude="$claude_bin"
-  win_bash="$(cygpath -w "$bash_bin" 2>/dev/null)" || win_bash="$bash_bin"
-  win_tick="$(cygpath -w "$tick" 2>/dev/null)" || win_tick="$tick"
+  win_repo="$(win_path "$REPO")"
+  win_claude="$(win_path "$claude_bin")"
+  win_bash="$(win_path "$bash_bin")"
+  win_tick="$(win_path "$tick")"
   perm_flags="--permission-mode auto"
   detect_cli_version
-  if [[ "$CLI_VERSION_CACHE" != "unknown" ]] && awk -v a="$CLI_VERSION_CACHE" -v b="$PERMISSION_PROMPTS_MIN_VERSION" 'BEGIN {
-    split(a, x, "."); split(b, y, ".")
-    for (i = 1; i <= 3; i++) { if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 > y[i] + 0) }
-  }'; then
+  if has_permission_prompts_flag "$CLI_VERSION_CACHE"; then
     perm_flags+=" --permission-prompts none"
   fi
+  win_run_tr="cmd /c cd /d \\\"$win_repo\\\" && \\\"$win_claude\\\" -p \\\"/harness-ops:lanes consume-restarts run${opts}\\\" ${perm_flags}${claude_flags} --output-format text"
+  win_tick_tr="\\\"$win_bash\\\" \\\"$win_tick\\\""
   run_cmd="claude -p \"/harness-ops:lanes consume-restarts run${opts}\" ${perm_flags}${claude_flags} --output-format text"
+
+  tick_cmd="'$bash_bin' '$tick'"
+  cron_cmd="cd '$REPO' && '$claude_bin' -p '/harness-ops:lanes consume-restarts run${opts}' ${perm_flags}${claude_flags} --output-format text"
+  if cron="$(cron_expression "$INTERVAL_MINUTES")"; then
+    tick_entry="$cron $tick_cmd"
+    cron_entry="$cron $cron_cmd"
+  else
+    tick_entry="$(timer_advice "$INTERVAL_MINUTES" "$tick_cmd")"
+    cron_entry="$(timer_advice "$INTERVAL_MINUTES" "$cron_cmd")"
+  fi
 
   cat <<EOF
 Registering the schedule is an OPERATOR action — this script never performs it.
@@ -132,12 +136,12 @@ Tick:   $tick
 
   Windows, from cmd.exe (remove with the schtasks /Delete lines below):
 
-schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%USERNAME%" /IT /RL LIMITED /TR "\"$win_bash\" \"$win_tick\""
-schtasks /Create /TN "$TASK_NAME (logon)" /SC ONLOGON /F /RU "%USERNAME%" /IT /RL LIMITED /TR "\"$win_bash\" \"$win_tick\""
+schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%USERNAME%" /IT /RL LIMITED /TR "$win_tick_tr"
+schtasks /Create /TN "$TASK_NAME (logon)" /SC ONLOGON /F /RU "%USERNAME%" /IT /RL LIMITED /TR "$win_tick_tr"
 
   cron:
 
-*/${INTERVAL_MINUTES} * * * * '$bash_bin' '$tick'
+$tick_entry
 
 == Headless skill form (a paid model turn every tick) ==
 
@@ -150,12 +154,11 @@ Reader: $run_cmd
 
 == Windows — Task Scheduler (current user, no elevation, no stored password) ==
 
-  Run each schtasks line below from cmd.exe, on one line as printed (the
-  ClaudeCodeOtelPrune precedent's form; %USERNAME% and the \\" escaping are
-  cmd.exe syntax). NOT from Git Bash: MSYS path conversion rewrites /-style
+  Run each schtasks line below from cmd.exe, on one line as printed
+  (%USERNAME% and the \\" escaping are cmd.exe syntax). NOT from Git Bash: MSYS path conversion rewrites /-style
   options — 'schtasks /Query' becomes an invalid 'C:/Program Files/Git/Query'.
 
-schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%USERNAME%" /IT /RL LIMITED /TR "cmd /c cd /d \"$win_repo\" && \"$win_claude\" -p \"/harness-ops:lanes consume-restarts run${opts}\" ${perm_flags}${claude_flags} --output-format text"
+schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%USERNAME%" /IT /RL LIMITED /TR "$win_run_tr"
 
   /IT runs the task only while that user is logged on, so the CLI reads the
   credentials already in the user profile: no stored password, no elevation.
@@ -163,7 +166,7 @@ schtasks /Create /TN "$TASK_NAME" /SC MINUTE /MO ${INTERVAL_MINUTES} /F /RU "%US
 
   Cold start after a reboot — add a logon trigger alongside the poll:
 
-schtasks /Create /TN "$TASK_NAME (logon)" /SC ONLOGON /F /RU "%USERNAME%" /IT /RL LIMITED /TR "cmd /c cd /d \"$win_repo\" && \"$win_claude\" -p \"/harness-ops:lanes consume-restarts run${opts}\" ${perm_flags}${claude_flags} --output-format text"
+schtasks /Create /TN "$TASK_NAME (logon)" /SC ONLOGON /F /RU "%USERNAME%" /IT /RL LIMITED /TR "$win_run_tr"
 
   Remove both (also from cmd.exe):
 
@@ -174,6 +177,6 @@ schtasks /Delete /TN "$TASK_NAME (logon)" /F
 
   Same command on the same interval. cron form:
 
-*/${INTERVAL_MINUTES} * * * * cd '$REPO' && '$claude_bin' -p '/harness-ops:lanes consume-restarts run${opts}' ${perm_flags}${claude_flags} --output-format text
+$cron_entry
 EOF
 }

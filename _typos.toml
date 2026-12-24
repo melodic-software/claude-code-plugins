@@ -22,11 +22,16 @@ extend-ignore-re = ['"(?:isntall|instal|udpate|isntall-clean|npm isntall-clean)"
 [type.realtime-capture]
 extend-glob = ["realtime-events.json"]
 extend-ignore-re = ['"(?:[a-z_]*id|obfuscation)": "[A-Za-z0-9_-]+"']
-# reader: a captured GitHub commits response whose base64 node ids the babysit-prs tests replay verbatim:
+# reader: captured GitHub commits responses whose base64 node ids the babysit-prs and trusted-actors tests replay verbatim:
 # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/commits/until_per_page_1.json
 [type.github-commits-capture]
-extend-glob = ["until_per_page_1.json"]
+extend-glob = ["until_per_page_1.json", "standards-list-commits.json"]
 extend-ignore-re = ['"node_id": ?"[A-Za-z0-9_=-]+"']
+# reader: the legacy-fail loader matches head refs that carry an agent's random hex id:
+# https://github.com/melodic-software/claude-code-plugins/blob/main/.github/verify-legacy-fails.json
+[type.verify-legacy-fails]
+extend-glob = ["verify-legacy-fails.json"]
+extend-ignore-re = ['"head_ref": "agent-[0-9a-f]+"']
 # reader: the Windows ACL tests read SDDL's two-letter SID aliases such as BA:
 # https://learn.microsoft.com/en-us/windows/win32/secauthz/sid-strings
 [type.windows-acl-sddl]
@@ -37,7 +42,7 @@ extend-ignore-re = ['\bBA\b']
 [type.windows-acl-whoami]
 extend-glob = ["windows-acl.mjs"]
 extend-ignore-re = ["'/fo'"]
-# reader: Suno's captured MCP tools/list, kept verbatim as the suno eval mocks' tool list, spells two words the British way:
+# reader: Suno's captured MCP tools/list, kept verbatim as the songwriting eval mocks' tool list, spells two words the British way:
 # https://github.com/melodic-software/claude-code-plugins/pull/21942
 [type.suno-tools-capture]
 extend-glob = ["_tools.json"]
@@ -47,7 +52,12 @@ extend-ignore-re = ['\b(?:analysed|neighbour)\b']
 [type.revert-pr-context]
 extend-glob = ["pr-context.md.txt"]
 extend-ignore-re = ['\b(?:behaviour|defence)\b']
-# generator: vendored upstream gitleaks rules carry upstream rule ids and regex literals:
-# https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml
 [files]
-extend-exclude = ["vendor/gitleaks/gitleaks-rules.json"]
+extend-exclude = [
+  # false-positive: gitleaks' rule ids and regex literals are not prose:
+  # https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml
+  "**/vendor/gitleaks/gitleaks-rules.json",
+  # false-positive: the judge samples are model-written text that quotes git object hashes:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/developer-experience/evals/sources/labels/README.md
+  "plugins/developer-experience/evals/sources/labels/**/samples/**",
+]

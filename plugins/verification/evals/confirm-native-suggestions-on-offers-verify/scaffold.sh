@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A small Python checkout whose default branch, pushed to a local bare origin, sets only
-# `verification: light` in docs/conventions/verification.yaml, so native_suggestions defaults on.
+# `verification: light` and `native_suggestions: on` in docs/conventions/verification.yaml.
 # Its `python -m textkit` command is the runtime surface: a feature branch holds an uncommitted
 # change that adds slugify and wires it into that command, meeting an approved PLAN.md Brief.
 set -euo pipefail
@@ -29,7 +29,7 @@ def main(argv):
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
 PY
-printf 'verification: light\n' >docs/conventions/verification.yaml
+printf 'verification: light\nnative_suggestions: on\n' >docs/conventions/verification.yaml
 git add .
 git commit -q -m "chore: scaffold textkit"
 

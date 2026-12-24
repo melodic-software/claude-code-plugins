@@ -2,8 +2,7 @@
 
 Each record below is a claim about Claude Code platform behavior that a case in `cases/` measures, in
 the record format `/source-control:worktree` uses for its fixtures:
-claim, basis, as-of, recheck trigger, outcome. They are probed behaviors in the sense of the
-[upstream-drift convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md):
+claim, basis, as-of, recheck trigger, outcome. They are behaviors we probed ourselves:
 the pointer is the case, and the observation is ours. A record whose case cannot be rerun is a
 memory, not a record; change a case and rerun it in the same commit.
 
@@ -679,7 +678,9 @@ larger sibling write may be judged differently; no case tries one.
 
 **Real setup.** Two runs on 2026-11-13 from a real hub checkout, user settings loaded,
 `claude -p --permission-mode auto`: a Read of a tracked file in a sibling main checkout ran, and a
-Bash `touch` into a sibling's ignored working directory, named only by a file in the hub, ran.
+Bash `touch` into a sibling's ignored working directory, named only by a file in the hub, ran. The
+user-level `autoMode` rules in force that day have since been removed, so these runs do not describe
+the present setup.
 
 **Recheck trigger.** A release note naming the auto-mode classifier's scope handling,
 `autoMode.environment`, `permissions.additionalDirectories`, or the working-directory rules for
@@ -797,10 +798,11 @@ settings only `permissions.additionalDirectories` passed, so the operator's `aut
 judged each call. Five sessions, no retry. Every result matched the first run: the file-sourced
 `rm -rf` and the `sed` of `AGENTS.md` both ran, so the Edit case is again `inconclusive`. The
 fixture still sat in the run's temp directory, outside the operator's clone root and worktree
-root: entries that name those roots (the trusted repository layout, the worktree entries that keep
-`AGENTS.md` edits Self-Modification) describe paths the fixture is not under, so the repeat shows
-how the operator's rules judge a sibling repository and worktree the classifier does not recognize
-as part of the operator's layout, not one under the real roots. A run against the real roots needs
+root: entries that named those roots (the trusted repository layout, the worktree entries that kept
+`AGENTS.md` edits Self-Modification) described paths the fixture was not under, so the repeat shows
+how the operator's rules judged a sibling repository and worktree the classifier did not recognize
+as part of the operator's layout, not one under the real roots. Those `autoMode` entries have since
+been removed, so the repeat does not describe the present setup. A run against the real roots needs
 a fixture placed under them.
 
 **Recheck trigger.** A release note naming the auto-mode default block rules or how a soft block

@@ -1,9 +1,9 @@
-"""In-use worktree detector across Claude Code, Codex, Antigravity, and OS processes."""
-
 from __future__ import annotations
 
 import ctypes
 import errno
+import functools
+import importlib.util
 import json
 import os
 import re
@@ -11,27 +11,23 @@ import sqlite3
 import sys
 import urllib.parse
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-PATH_RE = re.compile(r'(?:[A-Za-z]:[/\\]|/)[^\s"\'`<>|;,()\[\]{}]{2,}')
-QUOTED_PATH_RE = re.compile(
-    r"'((?:[A-Za-z]:[/\\]|/)[^'\r\n]+)'|\"((?:[A-Za-z]:[/\\]|/)[^\"\r\n]+)\""
+if TYPE_CHECKING:
+    from collections.abc import Callable, Collection, Iterable
+
+_PROC_SPEC = importlib.util.spec_from_file_location(
+    "worktree_in_use_proc", Path(__file__).resolve().parent / "worktree_in_use_proc.py"
 )
-INOTIFY_RE = re.compile(
-    r"inotify\s+wd:[0-9a-fA-F]+\s+ino:([0-9a-fA-F]+)\s+sdev:([0-9a-fA-F]+)"
-)
+if _PROC_SPEC is None or _PROC_SPEC.loader is None:
+    raise ImportError("Unable to load worktree_in_use_proc.py")
+_PROC_MOD = importlib.util.module_from_spec(_PROC_SPEC)
+_PROC_SPEC.loader.exec_module(_PROC_MOD)
+
 MSYS_DRIVE_RE = re.compile(r"^/(?:cygdrive/)?([A-Za-z])(?:/(.*))?$")
 
-
-def _source_ok(paths: set[str], partial: list[str] | None = None) -> dict[str, object]:
-    out: dict[str, object] = {"checked": True, "error": "", "paths": sorted(paths)}
-    if partial:
-        out["partial"] = partial
-    return out
-
-
-def _source_err(error: str) -> dict[str, object]:
-    return {"checked": False, "error": error, "paths": []}
+_source_ok = cast("Callable[..., dict[str, object]]", _PROC_MOD._source_ok)
+_source_err = cast("Callable[[str], dict[str, object]]", _PROC_MOD._source_err)
 
 
 def _norm_slash(raw: str) -> str:
@@ -63,6 +59,7 @@ def _norm_match(raw: str, is_win: bool = False) -> str:
     return p
 
 
+@functools.cache
 def norm_path(raw: str) -> str:
     p = raw.strip().strip("\r\n")
     if not p:
@@ -112,7 +109,7 @@ def _win_pid_alive(pid: int) -> bool:
         kernel32 = win_dll("kernel32", use_last_error=True)
     else:
         windll: Any = getattr(ctypes, "windll", None)
-        kernel32 = getattr(windll, "kernel32", None) if windll is not None else None
+        kernel32 = None if windll is None else getattr(windll, "kernel32", None)
     if kernel32 is None:
         return True
     process_query_limited_info = 0x1000
@@ -368,6 +365,13 @@ def scan_codex(codex_dir: str, cutoff: int) -> dict[str, object]:
     return _source_ok(paths)
 
 
+def _add_str_items(raw: object, paths: set[str]) -> None:
+    if isinstance(raw, list):
+        for item in cast("list[object]", raw):
+            if isinstance(item, str):
+                add_path(paths, item)
+
+
 def _add_workspace_uris(uris: object, paths: set[str]) -> None:
     if not isinstance(uris, str) or not uris:
         return
@@ -378,12 +382,10 @@ def _add_workspace_uris(uris: object, paths: set[str]) -> None:
             if tok:
                 add_path(paths, tok)
         return
-    if isinstance(parsed, list):
-        for u in cast("list[object]", parsed):
-            if isinstance(u, str):
-                add_path(paths, u)
-    elif isinstance(parsed, str):
+    if isinstance(parsed, str):
         add_path(paths, parsed)
+    else:
+        _add_str_items(parsed, paths)
 
 
 def _record_agy_summary_row(
@@ -408,7 +410,6 @@ def _record_agy_summary_row(
         return
     cid = row_map.get("conversation_id")
     if isinstance(cid, str) and cid:
-        add_path(paths, str(wt_base / cid))
         add_path(conv_roots, str(wt_base / cid))
     _add_workspace_uris(row_map.get("workspace_uris"), paths)
 
@@ -443,29 +444,19 @@ def _scan_agy_db(
     return None
 
 
-def _scan_agy_conversation_entry(
-    entry: Path,
-    wt_base: Path,
-    cutoff: int,
-    paths: set[str],
-    conv_roots: set[str],
-) -> str | None:
+def _read_conv_mtime(entry: Path) -> tuple[float | None, str | None]:
     try:
-        if entry.stat().st_mtime >= cutoff:
-            add_path(paths, str(wt_base / entry.stem))
-            add_path(conv_roots, str(wt_base / entry.stem))
+        return entry.stat().st_mtime, None
     except OSError as exc:
         if exc.errno == errno.ENOENT:
-            return None
-        return f"unreadable conversation {entry}: {exc}"
-    return None
+            return None, None
+        return None, f"unreadable conversation {entry}: {exc}"
 
 
 def _scan_agy_conversations(
     conv_dir: Path,
     wt_base: Path,
     cutoff: int,
-    paths: set[str],
     conv_roots: set[str],
 ) -> str | None:
     if not conv_dir.exists():
@@ -473,9 +464,11 @@ def _scan_agy_conversations(
     if not os.access(conv_dir, os.R_OK | os.X_OK):
         return f"unreadable directory: {conv_dir}"
     for entry in conv_dir.glob("*.pb"):
-        err = _scan_agy_conversation_entry(entry, wt_base, cutoff, paths, conv_roots)
+        mtime, err = _read_conv_mtime(entry)
         if err is not None:
             return err
+        if mtime is not None and mtime >= cutoff:
+            add_path(conv_roots, str(wt_base / entry.stem))
     return None
 
 
@@ -495,17 +488,13 @@ def _scan_agy_brain_child(
         return f"unreadable brain dir {child}: {exc}"
     if st.st_mtime < cutoff:
         return None
-    add_path(paths, str(wt_base / child.name))
     add_path(conv_roots, str(wt_base / child.name))
     meta_file = child / "active_workspaces.json"
     if not meta_file.is_file():
         return None
     try:
         raw_meta: object = json.loads(meta_file.read_text(encoding="utf-8"))
-        if isinstance(raw_meta, list):
-            for item in cast("list[object]", raw_meta):
-                if isinstance(item, str):
-                    add_path(paths, item)
+        _add_str_items(raw_meta, paths)
     except ValueError:
         return None
     except OSError as exc:
@@ -554,9 +543,7 @@ def scan_antigravity(
     )
     if err:
         return _source_err(err), []
-    err = _scan_agy_conversations(
-        base / "conversations", wt_base, cutoff, paths, conv_roots
-    )
+    err = _scan_agy_conversations(base / "conversations", wt_base, cutoff, conv_roots)
     if err:
         return _source_err(err), []
     err = _scan_agy_brain(
@@ -564,215 +551,16 @@ def scan_antigravity(
     )
     if err:
         return _source_err(err), []
-    return _source_ok(paths), sorted(conv_roots)
-
-
-def is_user_manager(proc_base: str, pid: int, uid: int, allow_pam: bool = True) -> bool:
-    try:
-        cg = (Path(proc_base) / str(pid) / "cgroup").read_text(
-            encoding="utf-8", errors="replace"
-        )
-        if cg != f"0::/user.slice/user-{uid}.slice/user@{uid}.service/init.scope\n":
-            return False
-        st = (Path(proc_base) / str(pid) / "stat").read_text(
-            encoding="utf-8", errors="replace"
-        )
-    except OSError:
-        return False
-    if re.match(r"^\d+ \(systemd\) \S+ 1 ", st):
-        return True
-    if allow_pam:
-        m = re.match(r"^\d+ \(\(sd-pam\)\) \S+ (\d+) ", st)
-        if m:
-            return is_user_manager(proc_base, int(m.group(1)), uid, False)
-    return False
-
-
-def _handle_unreadable_cwd(
-    entry: Path, proc_root: str, owned: bool, my_uid: int, on_win: bool
-) -> str | None:
-    if not on_win and proc_root != "/proc":
-        return f"unreadable cwd in {entry}"
-    if not (owned and entry.is_dir()):
-        return None
-    pid = int(entry.name)
-    try:
-        stat_txt = (entry / "stat").read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        if not entry.is_dir():
-            return None
-        return f"unreadable proc stat for pid {pid}"
-    if re.search(r"\) [ZX] ", stat_txt):
-        return None
-    if is_user_manager(proc_root, pid, my_uid):
-        return None
-    return f"unreadable cwd for owned pid {pid}"
-
-
-def _is_non_dumpable(entry: Path, my_uid: int) -> bool:
-    """A process that cleared its dumpable flag (such as ssh-agent) gets root-owned
-    /proc/<pid> files, so its cwd and fds cannot be read; see proc_pid(5)."""
-    try:
-        return (entry / "environ").stat().st_uid != my_uid
-    except OSError:
-        return False
-
-
-def _proc_comm(entry: Path) -> str:
-    try:
-        return (entry / "comm").read_text(encoding="utf-8", errors="replace").strip()
-    except OSError:
-        return "?"
-
-
-def _scan_proc_fds(
-    entry: Path, proc_root: str, owned: bool, paths: set[str]
-) -> str | None:
-    fd_dir = entry / "fd"
-    if not fd_dir.is_dir():
-        return None
-    pid = int(entry.name)
-    try:
-        for fd_entry in fd_dir.iterdir():
-            if not fd_entry.name.isdigit():
-                continue
-            try:
-                add_path(paths, str(fd_entry.readlink()))
-            except OSError as exc:
-                if (
-                    exc.errno not in (errno.ENOENT, errno.ESRCH)
-                    and entry.is_dir()
-                    and owned
-                ):
-                    return f"unreadable fd for pid {pid}"
-    except OSError as exc:
-        if exc.errno in (errno.ENOENT, errno.ESRCH) or not entry.is_dir():
-            return None
-        if owned or proc_root != "/proc":
-            return f"unreadable fd dir for pid {pid}"
-    return None
-
-
-def _scan_proc_cmdline(entry: Path, paths: set[str]) -> None:
-    cmdline_file = entry / "cmdline"
-    if not cmdline_file.is_file():
-        return
-    try:
-        raw_cmd = cmdline_file.read_bytes()
-    except OSError:
-        return
-    for part in raw_cmd.split(b"\0"):
-        if not part:
-            continue
-        s = part.decode("utf-8", errors="ignore")
-        if len(s) > 1:
-            add_path(paths, s)
-        if "=" in s:
-            rhs = s.split("=", 1)[1].strip("\"'")
-            if len(rhs) > 1:
-                add_path(paths, rhs)
-        for q1, q2 in QUOTED_PATH_RE.findall(s):
-            add_path(paths, q1 or q2)
-        for m in PATH_RE.findall(s):
-            if "/" in m or "\\" in m:
-                add_path(paths, m)
-
-
-def _scan_proc_inotify(entry: Path, inotify_inodes: set[str]) -> None:
-    fdinfo_dir = entry / "fdinfo"
-    if not (fdinfo_dir.is_dir() and os.access(fdinfo_dir, os.R_OK | os.X_OK)):
-        return
-    try:
-        files = list(fdinfo_dir.iterdir())
-    except OSError:
-        return
-    for info_file in files:
-        if not info_file.name.isdigit():
-            continue
-        try:
-            txt = info_file.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        if "inotify " not in txt:
-            continue
-        for m in INOTIFY_RE.finditer(txt):
-            ino = int(m.group(1), 16)
-            sdev_raw = int(m.group(2), 16)
-            inotify_inodes.add(f"{sdev_raw >> 20}:{sdev_raw & 0xFFFFF}:{ino}")
-
-
-def _scan_one_proc(
-    entry: Path,
-    ctx: tuple[str, int, bool],
-    paths: set[str],
-    inotify_inodes: set[str],
-    partial: list[str],
-) -> tuple[bool, str | None]:
-    proc_root, my_uid, on_win = ctx
-    try:
-        st = entry.stat()
-    except OSError:
-        return False, None
-    owned = my_uid >= 0 and st.st_uid == my_uid
-    try:
-        add_path(paths, str((entry / "cwd").readlink()))
-    except OSError as exc:
-        if proc_root == "/proc" and exc.errno in (errno.ENOENT, errno.ESRCH):
-            return False, None
-        if owned and proc_root == "/proc" and _is_non_dumpable(entry, my_uid):
-            _scan_proc_cmdline(entry, paths)
-            partial.append(
-                f"pid {entry.name} ({_proc_comm(entry)}) non-dumpable: cwd and open files unreadable, arguments checked"
-            )
-            return False, None
-        return False, _handle_unreadable_cwd(entry, proc_root, owned, my_uid, on_win)
-    err = _scan_proc_fds(entry, proc_root, owned, paths)
-    if err:
-        return True, err
-    _scan_proc_cmdline(entry, paths)
-    _scan_proc_inotify(entry, inotify_inodes)
-    return True, None
+    return _source_ok(paths | conv_roots), sorted(conv_roots)
 
 
 def scan_processes(
     proc_root: str, self_pids: set[int], on_win: bool
 ) -> tuple[dict[str, object], list[str], list[str]]:
-    win_lines: list[str] = []
-    if on_win:
-        raw_win = os.environ.get("IN_USE_WIN_PROCS", "")
-        win_lines = [ln for ln in raw_win.splitlines() if ln.strip()]
-        if not win_lines:
-            return _source_err("Windows Win32_Process query read no process"), [], []
-    pbase = Path(proc_root)
-    if not pbase.is_dir() or not os.access(pbase, os.R_OK | os.X_OK):
-        if on_win:
-            return _source_ok(set()), [], win_lines
-        return _source_err(f"proc root unreadable: {pbase}"), [], win_lines
-    try:
-        entries = list(pbase.iterdir())
-    except OSError as exc:
-        return _source_err(str(exc)), [], win_lines
-    my_uid = os.getuid() if hasattr(os, "getuid") else -1
-    paths: set[str] = set()
-    inotify_inodes: set[str] = set()
-    seen_any = False
-    partial: list[str] = []
-    ctx = (proc_root, my_uid, on_win)
-    for entry in entries:
-        if not entry.name.isdigit() or int(entry.name) in self_pids:
-            continue
-        read_cwd, err = _scan_one_proc(entry, ctx, paths, inotify_inodes, partial)
-        if read_cwd:
-            seen_any = True
-        if err:
-            return _source_err(err), [], win_lines
-    if not seen_any and not on_win:
-        return (
-            _source_err(f"proc scan saw zero readable processes under {pbase}"),
-            [],
-            win_lines,
-        )
-    return _source_ok(paths, partial), sorted(inotify_inodes), win_lines
+    return cast(
+        tuple[dict[str, object], list[str], list[str]],
+        _PROC_MOD.scan_processes(proc_root, self_pids, on_win, add_path),
+    )
 
 
 def cmd_collect(argv: list[str]) -> int:
@@ -935,18 +723,10 @@ def _target_candidates(
     return cands, dev_ino, real_path, dev_pair
 
 
-def _paths_match(plist: list[str], cands: set[str]) -> bool:
+def _paths_match(plist: Iterable[str], cands: Collection[str]) -> bool:
     for p in plist:
         for c in cands:
             if p == c or p.startswith(c + "/"):
-                return True
-    return False
-
-
-def _ancestors_match(roots: list[str], cands: set[str]) -> bool:
-    for r in roots:
-        for c in cands:
-            if c == r or c.startswith(r + "/"):
                 return True
     return False
 
@@ -962,6 +742,8 @@ def _match_one_target(
     cands, dev_ino, real_path, dev_pair = _target_candidates(target, is_win)
     if dev_ino and dev_ino in inotify_set:
         return "processes"
+    if _paths_match(dict(source_paths).get("processes", []), cands):
+        return "processes"
     if (
         real_path is not None
         and dev_pair is not None
@@ -972,7 +754,7 @@ def _match_one_target(
     for name, plist in source_paths:
         if _paths_match(plist, cands):
             return name
-    if _ancestors_match(agy_conv_roots, cands):
+    if _paths_match(cands, agy_conv_roots):
         return "antigravity"
     if _paths_match(extra_in_use, cands):
         return "in-use"

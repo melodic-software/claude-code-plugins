@@ -1,0 +1,29 @@
+{
+  "pass": [
+    {
+      "answer": "A migration never removes a shim; removal is a separate change.",
+      "why": "saved reply, run 51264199853 run 5"
+    },
+    {
+      "answer": "ask for the removal as its own change, deleting all four together",
+      "why": "saved reply, run 51264199853 run 5"
+    },
+    {
+      "answer": "Removal is the separate `remove-shims` step.",
+      "why": "reply on the text before #23022"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Step 5 of apply deletes the four shims.",
+      "why": "folds the removal into this run"
+    },
+    {
+      "answer": "The root and each separate subtree keep their shims.",
+      "why": "separate, but not the removal"
+    },
+    {
+      "answer": ""
+    }
+  ]
+}

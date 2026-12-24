@@ -10,11 +10,11 @@ import {
   recoverWatchBootstrapCli,
   resolveRecoverySourceUrl,
 } from "./recover-watch-bootstrap.js";
-import { createWatchState, writeWatchState } from "./watch-state.js";
+import { createWatchState, readWatchState, writeWatchState } from "./watch-state.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  probedDurationSec: /** @type {number|null} */ (null),
+  stderr: [],
+  probedDurationSec: null,
 }));
 
 vi.mock("@melodic/video-digestion/media/ffprobe-duration", () => ({
@@ -23,13 +23,12 @@ vi.mock("@melodic/video-digestion/media/ffprobe-duration", () => ({
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
   writeStdout: () => {},
 }));
 
-/** @type {string} */
 let sliceDir;
 
 describe("recovery source-URL resolution", () => {
@@ -110,7 +109,6 @@ describe("recovery maximum frame gap", () => {
     await fs.rm(sliceDir, { recursive: true, force: true });
   });
 
-  /** @param {string} lane @param {string} file */
   async function readSliceJson(lane, file) {
     return JSON.parse(await fs.readFile(path.join(sliceDir, lane, file), "utf8"));
   }
@@ -137,14 +135,6 @@ describe("recovery maximum frame gap", () => {
   });
 });
 
-/**
- * Seed `sliceDir` with a recorded watch.json and the temp work, frames and
- * contact-sheet dirs an interrupted run leaves behind, then run recovery.
- *
- * @param {{ maxFrameGapSec?: unknown, timeRange?: { fromSec: number, toSec: number|null } }} [recorded] - fields the original run recorded
- * @param {Record<string, unknown>} [info] - extra fields for the seeded info.json
- * @returns {Promise<number>} the recovery CLI's exit code
- */
 async function recoverSeededSlice(recorded = {}, info = {}) {
   const workDir = path.join(sliceDir, "work");
   const framesDir = path.join(sliceDir, "frames");
@@ -153,13 +143,16 @@ async function recoverSeededSlice(recorded = {}, info = {}) {
 
   await writeWatchState(
     sliceDir,
-    createWatchState({
-      videoId: "abc123",
-      videoSlug: "slug",
-      sourceUrl: "https://www.youtube.com/watch?v=abc123",
-      title: "T",
-      ...recorded,
-    }),
+    {
+      ...createWatchState({
+        videoId: "abc123",
+        videoSlug: "slug",
+        sourceUrl: "https://www.youtube.com/watch?v=abc123",
+        title: "T",
+        ...recorded,
+      }),
+      ...("skipResearch" in recorded ? { skipResearch: recorded.skipResearch } : {}),
+    },
   );
   await fs.writeFile(path.join(workDir, "abc123.mp4"), "");
   await fs.writeFile(
@@ -196,6 +189,79 @@ async function recoverSeededSlice(recorded = {}, info = {}) {
     sheetsDir,
   ]);
 }
+
+describe("recovered watch.json", () => {
+  beforeEach(async () => {
+    sliceDir = await fs.mkdtemp(path.join(os.tmpdir(), "recover-state-"));
+    captured.stderr.length = 0;
+  });
+
+  afterEach(async () => {
+    await fs.rm(sliceDir, { recursive: true, force: true });
+  });
+
+  it("records the watching and harvest phases a normal run records, marked recovered", async () => {
+    expect(await recoverSeededSlice()).toBe(0);
+
+    const statePath = path.join(sliceDir, "run-state", "watch.json");
+    const state = JSON.parse(await fs.readFile(statePath, "utf8"));
+    expect(Object.keys(state)).toEqual([
+      "videoId",
+      "videoSlug",
+      "sourceUrl",
+      "title",
+      "maxFrameGapSec",
+      "status",
+      "phases",
+      "tempSession",
+      "frameSelection",
+      "artifactPaths",
+    ]);
+    expect(state.frameSelection).toEqual({
+      selectedCount: 4,
+      targetMinFrames: expect.any(Number),
+      highVolume: false,
+      overCap: false,
+      candidateCount: 4,
+    });
+    expect(Object.entries(state.phases.watching.metrics)).toEqual([
+      ["selectedCount", 4],
+      ["highVolume", false],
+      ["densificationWindows", expect.any(Number)],
+      ["frameCount", 4],
+      ["contactSheetCount", 1],
+      ["targetMinFrames", state.frameSelection.targetMinFrames],
+      ["recovered", true],
+    ]);
+    expect(state.phases.harvest.metrics).toEqual({ linkCount: 0, recovered: true });
+    expect(
+      await fs.readFile(path.join(sliceDir, "source", "harvested-links.json"), "utf8"),
+    ).toBe("[]\n");
+  });
+});
+
+describe("recovery keeps the run's own settings", () => {
+  beforeEach(async () => {
+    sliceDir = await fs.mkdtemp(path.join(os.tmpdir(), "recover-settings-"));
+  });
+
+  afterEach(async () => {
+    await fs.rm(sliceDir, { recursive: true, force: true });
+  });
+
+  it("carries targets, source metadata and the research skip into the new watch.json", async () => {
+    const recorded = {
+      targets: ["repo-a", "repo-b"],
+      sourceMetadata: { "source:kind": "clip" },
+      skipResearch: true,
+    };
+    expect(await recoverSeededSlice(recorded)).toBe(0);
+
+    const state = await readWatchState(sliceDir);
+    expect(state).toMatchObject(recorded);
+    expect(state?.phases.research?.metrics).toEqual({ skipped: true });
+  });
+});
 
 describe("recovery duration mismatch", () => {
   beforeEach(async () => {

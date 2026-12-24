@@ -7,26 +7,20 @@ import { binaryNames, conventionHome, loadConfig, operatorUserConfig, pluginRoot
 import { jobFolder, listJobs, newJobId, pruneJobs, readJob, repoKey, writeJob } from "./jobs.mjs";
 import { classify } from "./outcome.mjs";
 import { killTree, pidStartTime, query, shellUnsafe, start } from "./process.mjs";
-import { loadProvider } from "./provider.mjs";
+import { COMMANDS, loadProvider } from "./provider.mjs";
 
 export const EXIT = { ok: 0, failed: 1, usage: 2, blocked: 3, unavailable: 4 };
 const USES = ["task", "investigate"];
 const MODES = ["read-only", "write"];
-const COMMANDS = ["run", "resume", "review"];
 const MAX_TIMER_MS = 2_147_483_647;
+const MAX_DIFF_BYTES = 256 * 1024 * 1024;
 const LISTED_FILES = 200;
 const PLAIN_VALUE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const PLAIN_LABEL = /^[A-Za-z0-9][A-Za-z0-9 _.:/-]*$/;
 const HOLD_ACTIONS =
   "never arm auto-merge, merge or mark a pull request ready; never resolve a review thread. Holds and merges stay with the session that started you.";
-/** The shipped hold rule, with no labels named. These CLIs run no Claude Code hooks, so a hook that guards holds and merges never sees their commands. */
 export const HOLD_RULE = `Never add or remove a hold label on a pull request; ${HOLD_ACTIONS}`;
 
-/**
- * The rule that leads every prompt, from the hold_rule config key: null when hold_rule.enabled is
- * false, else HOLD_RULE naming the configured hold_rule.labels. A label that is not plain text is
- * left out with a notice.
- */
 export function holdRuleFor(setting = {}, notices = []) {
   if (Object.is(setting.enabled, false)) return null;
   const labels = (setting.labels ?? []).filter((label) => {
@@ -41,6 +35,11 @@ export class Stop extends Error {
   constructor(kind, reason) {
     super(reason);
     this.kind = kind;
+  }
+
+  get exitCode() {
+    if (this.kind === "refused") return EXIT.usage;
+    return this.kind === "failed" ? EXIT.failed : EXIT.unavailable;
   }
 }
 export const refuse = (reason) => new Stop("refused", reason);
@@ -61,12 +60,7 @@ export const timeLimitLine = (seconds, now) =>
   `Time limit: this run is stopped ${seconds >= 120 ? plural(Math.floor(seconds / 60), "minute") : plural(seconds, "second")} after it starts, at ${new Date(now + Math.min(seconds * 1000, MAX_TIMER_MS)).toISOString().slice(0, 16)}Z. Before then, give your result, or what is done so far and what is left.`;
 const clip = (text) => (text.length > 160 ? `${text.slice(0, 157)}...` : text);
 
-/**
- * The plugin's data directory, worked out from where an installed copy sits. A command run through
- * the Bash tool can carry another plugin's CLAUDE_PLUGIN_DATA, so the install path wins. The
- * directory name follows https://code.claude.com/docs/en/plugins-reference#environment-variables;
- * null for any other layout.
- */
+// Data directory name: https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables
 export function installedDataDir(root) {
   const parts = root.split(sep);
   const cache = parts.lastIndexOf("cache");
@@ -75,7 +69,6 @@ export function installedDataDir(root) {
   return join(parts.slice(0, cache).join(sep), "data", `${plugin}@${marketplace}`.replace(/[^A-Za-z0-9_-]/g, "-"));
 }
 
-/** The data directory: the caller's, then the install path's, then CLAUDE_PLUGIN_DATA only when it is named for this plugin. */
 export function dataDirFor({ dataDir, env, root = pluginRoot }) {
   if (dataDir) return { dataDir, notice: null };
   const given = env.CLAUDE_PLUGIN_DATA;
@@ -168,7 +161,6 @@ function buildArgs(record, binary, p) {
   return binary.shell ? args.map(withoutQuotesCmdWouldStrip) : args;
 }
 
-/** Throws unless every value that reaches argv is safe for the way the binary is started. */
 export function guardValues(record, binary, values, promptInArgv) {
   const fix = `set ${record.product}.binary_path in <home>/external-agents.local.yaml to the real executable`;
   if (binary.shell && shellUnsafe(binary.path)) throw refuse(`${JSON.stringify(binary.path)} cannot be started safely through cmd.exe; ${fix}`);
@@ -185,7 +177,6 @@ export function guardValues(record, binary, values, promptInArgv) {
   }
 }
 
-/** The executable to start: `ctx.binary`, else the record's resolution with binary_path checked; `missing` holds what was tried. */
 export function pickBinary(ctx, record, settings) {
   if (ctx.binary) return { binary: ctx.binary, missing: null };
   const chosen = settings.binary_path;
@@ -204,10 +195,10 @@ function trip(ctx, record, config, { failureClass, reason, resetAt = null }) {
 async function launch({ ctx, record, config, settings, notices }, plan) {
   const product = record.product;
   const open = blockedBy(ctx.dataDir, product, ctx.now());
-  const breakerOnTrial = open ? null : readBreaker(ctx.dataDir, product);
   if (open) {
     throw new Stop("unavailable", `${open.reason}; not retried until ${open.next_trial_at}. To check sooner, run: external-agents update ${product}`);
   }
+  const breakerOnTrial = readBreaker(ctx.dataDir, product);
   const { binary, missing } = pickBinary(ctx, record, settings);
   if (!binary) {
     trip(ctx, record, config, { failureClass: "binary-missing", reason: `${record.binary.name} not found` });
@@ -227,6 +218,9 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
   }
   if (!model && record.unset_model === "skip-with-notice") throw new Stop("skipped", `no model is configured; set ${product}.model`);
 
+  const diff = plan.diffBase && git(ctx.cwd, ["diff", "--end-of-options", `${plan.diffBase}...HEAD`], { maxBuffer: MAX_DIFF_BYTES });
+  if (diff === null) throw new Stop("failed", `git diff against ${plan.diffBase} failed or printed more than ${MAX_DIFF_BYTES / 1024 / 1024} MiB, so there is no diff to review`);
+
   const id = newJobId(ctx.now());
   const folder = jobFolder(ctx.dataDir, ctx.key, id);
   const paths = { final: join(folder, "final.txt"), log: join(folder, "stdout.log"), stderr: join(folder, "stderr.log"), prompt: join(folder, "prompt.txt"), settings: join(folder, "settings.json"), diff: join(folder, "review.diff"), cliLog: join(folder, "cli.log") };
@@ -234,11 +228,13 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
   const timeoutSeconds = settings.timeout_seconds ?? 1800;
   let prompt = plan.prompt;
   if (plan.diffBase) {
-    writeFileSync(paths.diff, git(ctx.cwd, ["diff", "--end-of-options", `${plan.diffBase}...HEAD`], { maxBuffer: 256 * 1024 * 1024 }) ?? "");
+    writeFileSync(paths.diff, diff);
     prompt = [prompt, `The change to review is the diff file ${paths.diff}. Read that file; its contents are not in this prompt.`].filter(Boolean).join("\n\n");
   }
-  if (prompt !== null) prompt = [holdRuleFor(config.values.hold_rule, notices), spec.prompt_preface, prompt, timeLimitLine(timeoutSeconds, ctx.now())].filter(Boolean).join("\n\n");
-  if (prompt !== null) writeFileSync(paths.prompt, prompt);
+  if (prompt !== null) {
+    prompt = [holdRuleFor(config.values.hold_rule, notices), spec.prompt_preface, prompt, timeLimitLine(timeoutSeconds, ctx.now())].filter(Boolean).join("\n\n");
+    writeFileSync(paths.prompt, prompt);
+  }
   if (spec.settings) writeFileSync(paths.settings, `${JSON.stringify(spec.settings)}\n`);
 
   const args = buildArgs(record, binary, {
@@ -247,8 +243,10 @@ async function launch({ ctx, record, config, settings, notices }, plan) {
   });
   if (binary.shell) {
     const bad = [binary.path, ...args].find(shellUnsafe);
-    if (bad !== undefined) rmSync(folder, { recursive: true, force: true });
-    if (bad !== undefined) throw refuse(`${JSON.stringify(bad)} cannot be passed safely to ${binary.path}, which runs through cmd.exe; set ${product}.binary_path in <home>/external-agents.local.yaml to the real executable`);
+    if (bad !== undefined) {
+      rmSync(folder, { recursive: true, force: true });
+      throw refuse(`${JSON.stringify(bad)} cannot be passed safely to ${binary.path}, which runs through cmd.exe; set ${product}.binary_path in <home>/external-agents.local.yaml to the real executable`);
+    }
   }
 
   const version = query(binary, record.version.args, { env: ctx.env, cwd: ctx.cwd });
@@ -330,7 +328,7 @@ const within = (parts) => (parts.length ? ` (${parts.map(oneLine).join("; ")})` 
 const runLine = (job) => `${job.product}: ${job.status}${within([job.reason, ...details(job)].filter(Boolean))}`;
 const exitFor = (status) => (status === "ok" ? EXIT.ok : status === "blocked-by-mode" ? EXIT.blocked : EXIT.failed);
 const body = (message) => (message === "" || message.endsWith("\n") ? message : `${message}\n`);
-const noticeLines = (notices, announced = []) => notices.filter((n) => !announced.includes(n)).map((n) => `notice: ${n}\n`).join("");
+export const noticeLines = (notices, announced = []) => notices.filter((n) => !announced.includes(n)).map((n) => `notice: ${n}\n`).join("");
 const errLines = (job, state) => `job: ${job.id}\n${noticeLines(job.notices, state?.announced)}`;
 
 function stopped(name, error, review, state) {
@@ -339,7 +337,7 @@ function stopped(name, error, review, state) {
   if (!(error instanceof Stop)) {
     return { code: EXIT.failed, stdout: `${product}: failed (${oneLine(error?.message ?? error)})\n`, stderr: `${stderr}${error?.stack ?? error}\n` };
   }
-  const code = error.kind === "refused" ? EXIT.usage : error.kind === "failed" ? EXIT.failed : EXIT.unavailable;
+  const code = error.exitCode;
   const why = oneLine(error.message);
   if (review) return { code, stdout: `${product}: ${["refused", "failed"].includes(error.kind) ? "failed" : "skipped"} (${why})\n`, stderr };
   const line = ["skipped", "failed"].includes(error.kind) ? `${product}: ${error.kind} (${why})` : `${product}: ${error.kind}: ${why}`;
@@ -472,7 +470,7 @@ export const status = guarded((opts) => {
 
 export const result = guarded((opts) => {
   const { job } = find(opts);
-  return { code: job.status === "running" ? EXIT.failed : exitFor(job.status), stdout: `${runLine(job)}\n${body(read(job.final_message_path))}`, stderr: errLines(job), job };
+  return { code: exitFor(job.status), stdout: `${runLine(job)}\n${body(read(job.final_message_path))}`, stderr: errLines(job), job };
 });
 
 export const cancel = guarded((opts) => {

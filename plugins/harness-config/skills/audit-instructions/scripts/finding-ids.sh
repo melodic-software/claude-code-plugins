@@ -173,32 +173,7 @@ surface_of() {
 }
 
 line_context() {
-  LC_ALL=C awk -v want="$2" '
-    { sub(/\r$/, "") }
-    NR == want {
-      path = ""
-      for (i = 1; i <= 6; i++) if (i in stack) path = path (path == "" ? "" : "\037") stack[i]
-      print $0
-      print (infence ? 1 : 0)
-      print path
-      found = 1
-      exit
-    }
-    NR == 1 && /^---[[:space:]]*$/ { infm = 1; next }
-    infm { if (/^---[[:space:]]*$/) infm = 0; next }
-    # Block HTML comments outside a fence do not affect anchors, so a
-    # heading-shaped line inside one never enters the path.
-    incomment { if (/-->/) incomment = 0; next }
-    !infence && /^[ \t]*<!--/ && !/-->/ { incomment = 1; next }
-    /^[ \t]*(```|~~~)/ { infence = !infence; next }
-    !infence && /^#{1,6}[ \t]/ {
-      level = match($0, /[^#]/) - 1
-      for (i = level; i <= 6; i++) delete stack[i]
-      h = $0
-      sub(/[ \t]+$/, "", h)
-      stack[level] = h
-    }
-  ' "$1"
+  LC_ALL=C awk -v want="$2" -f "$SCRIPT_DIR/line-context.awk" -- "$1"
 }
 
 json_str() {
@@ -235,6 +210,10 @@ site_of() {
     printf '!surface-contains-equals-sign'
     return
   fi
+  if [[ "$surface" == *[[:cntrl:]]* ]]; then
+    printf '!surface-contains-control-character'
+    return
+  fi
   ctx="$(line_context "$path" "$lno")"
   if [[ -z "$ctx" ]]; then
     printf '!line-past-eof'
@@ -260,7 +239,7 @@ site_of() {
 }
 
 process_row() {
-  local row="$1" id pa la pb lb claim s1 s2 fid gid pairwise=0
+  local row="$1" id pa la pb lb claim s1 s2 fid gid gid_var pairwise=0
   if [[ "$row" =~ ^(.+):([0-9]+)\|(.+):([0-9]+)\|(I[0-9]+(-[a-h])?)$ ]]; then
     pa="${BASH_REMATCH[1]}"
     la="${BASH_REMATCH[2]}"
@@ -313,10 +292,15 @@ process_row() {
     refuse "$row" "finding-id-derivation-failed"
     return
   }
-  gid="$(bash "$FI" group-id --check "$CHECK_PREFIX$id" --claim "$claim")" || {
-    refuse "$row" "group-derivation-failed"
-    return
-  }
+  gid_var="CACHED_GROUP_${id//-/_}"
+  if [[ -z "${!gid_var:-}" ]]; then
+    gid="$(bash "$FI" group-id --check "$CHECK_PREFIX$id" --claim "$claim")" || {
+      refuse "$row" "group-derivation-failed"
+      return
+    }
+    printf -v "$gid_var" '%s' "$gid"
+  fi
+  gid="${!gid_var}"
 
   if [[ "$RECORDS" -eq 0 ]]; then
     if [[ -n "$s2" ]]; then

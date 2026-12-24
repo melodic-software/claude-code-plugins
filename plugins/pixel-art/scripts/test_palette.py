@@ -145,25 +145,17 @@ class PaletteTest(unittest.TestCase):
             self.assertEqual((width, height), (1, 1))
             self.assertEqual(rows[0][0], (10, 20, 30, 255))
 
-            path.write_bytes(raw_png((1, 1), (8, 3, 0), [b"\x00\x01"]))
-            with self.assertRaisesRegex(ValueError, "color type 3"):
-                palette.read_png(path)
-            path.write_bytes(raw_png((1, 1), (8, 6, 1), [b"\x00\x00\x00\x00\x00"]))
-            with self.assertRaisesRegex(ValueError, "interlaced"):
-                palette.read_png(path)
-            path.write_bytes(raw_png((1, 1), (4, 2, 0), [b"\x00\x00"]))
-            with self.assertRaisesRegex(ValueError, "bit depth 4"):
-                palette.read_png(path)
-            path.write_bytes(
-                raw_png(
-                    (1, 1),
-                    (8, 2, 0),
-                    [bytes([0, 1, 2, 3])],
-                    extra=png_chunk(b"tRNS", b"\x00\x00\x00"),
-                )
-            )
-            with self.assertRaisesRegex(ValueError, "tRNS"):
-                palette.read_png(path)
+            trns = png_chunk(b"tRNS", b"\x00\x00\x00")
+            for message, rejected in (
+                ("color type 3", raw_png((1, 1), (8, 3, 0), [b"\x00\x01"])),
+                ("interlaced", raw_png((1, 1), (8, 6, 1), [b"\x00\x00\x00\x00\x00"])),
+                ("bit depth 4", raw_png((1, 1), (4, 2, 0), [b"\x00\x00"])),
+                ("tRNS", raw_png((1, 1), (8, 2, 0), [bytes([0, 1, 2, 3])], extra=trns)),
+            ):
+                with self.subTest(message):
+                    path.write_bytes(rejected)
+                    with self.assertRaisesRegex(ValueError, message):
+                        palette.read_png(path)
 
     def test_cli_unknown_preset_and_emit_frames(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -171,38 +163,29 @@ class PaletteTest(unittest.TestCase):
             source = out / "src.png"
             render.write_png(source, 1, 1, [[(255, 0, 77, 255)]])
             script = pathlib.Path(__file__).parent / "render.py"
-            bad = subprocess.run(  # noqa: S603
-                [
-                    sys.executable,
-                    str(script),
-                    "--snap",
-                    str(source),
-                    "--palette",
-                    "nope",
-                    "--out",
-                    str(out / "x.png"),
-                ],
-                capture_output=True,
-                text=True,
-            )
+
+            def snap_cli(preset, out_name, *flags):
+                return subprocess.run(
+                    [
+                        sys.executable,
+                        str(script),
+                        "--snap",
+                        str(source),
+                        "--palette",
+                        preset,
+                        "--out",
+                        str(out / out_name),
+                        *flags,
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+
+            bad = snap_cli("nope", "x.png")
             self.assertEqual(bad.returncode, 2)
             self.assertIn("pico-8", bad.stderr)
             self.assertIn("available:", bad.stderr)
-            good = subprocess.run(  # noqa: S603
-                [
-                    sys.executable,
-                    str(script),
-                    "--snap",
-                    str(source),
-                    "--palette",
-                    "pico-8",
-                    "--out",
-                    str(out / "frames.json"),
-                    "--emit-frames",
-                ],
-                capture_output=True,
-                text=True,
-            )
+            good = snap_cli("pico-8", "frames.json", "--emit-frames")
             self.assertEqual(good.returncode, 0, good.stderr)
             spec = json.loads((out / "frames.json").read_text())
             self.assertEqual(spec["frames"]["snap"], ["8"])
@@ -217,6 +200,7 @@ class PaletteTest(unittest.TestCase):
         nes = palette.resolve_palette("nes", pathlib.Path())
         self.assertEqual(len(nes), 64)
         self.assertEqual(nes["0"], "#525252")
+        self.assertEqual(nes["1"], "#0000b4")
         game_boy = palette.resolve_palette("game-boy", pathlib.Path())
         self.assertEqual(list(game_boy), ["0", "1", "2", "3"])
         self.assertEqual(game_boy["0"], "#8ca54a")

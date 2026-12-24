@@ -1,6 +1,6 @@
 # The bundled `claude-api` skill, as this skill relates to it
 
-Records behind the `## Boundary` section in `SKILL.md`. Each row is our decision, a pointer to the
+Records behind the `` ## Bundled `claude-api` and `doctor` boundaries `` section in `SKILL.md`. Each row is our decision, a pointer to the
 upstream section that holds the specific, the date the decision was last derived, and the
 observable event that obliges re-deriving it; the specific itself is read live at the pointer. The
 section carries the conclusion; this file carries what it rests on. Nothing here asserts that the
@@ -33,6 +33,7 @@ Both surfaces judge prompt text against current-model doctrine, and neither repl
   target-model scope, deterministic pre-scans, and citations. It covers cross-surface conflicts and
   harness-behavior claims the vendor sweep does not look for, and it never edits.
 
-The composite posture follows: run the vendor procedure on every model change and for application
-prompts; run this skill continuously on Claude Code surfaces; feed recurring gap shapes the vendor
-sweep surfaces into the catalog as rows rather than re-running the sweep to find them again.
+The composite posture follows: run the vendor procedure on every model change, through the door the
+records above name for each surface, and run this skill for the cross-surface conflicts and
+harness-behavior claims it alone covers. A vendor finding is fixed where it was found, not turned into
+a row here.

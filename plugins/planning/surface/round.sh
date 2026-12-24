@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+too_old=""
 for name in python3 python; do
   candidate=$(command -v "$name" 2>/dev/null) || continue
   [[ -s "$candidate" ]] || continue
-  "$candidate" -c "import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)" >/dev/null 2>&1 || continue
-  # shellcheck disable=SC2093  # exec on the first candidate that runs is the point of the loop
-  exec "$candidate" "$here/round.py" "$@"
+  if version=$("$candidate" -c "import sys; sys.stdout.write('%d.%d' % sys.version_info[:2]); sys.exit(sys.version_info < (3, 10))" 2>/dev/null) &&
+    [[ -n "$version" ]]; then
+    exec "$candidate" "$here/round.py" "$@"
+  fi
+  [[ -z "$version" ]] || too_old=${too_old:-"$candidate is Python $version"}
 done
-echo "missing prerequisite: python3 (no python3 or python on PATH runs)" >&2
+echo "missing prerequisite: python3 3.10 or later (${too_old:-no python3 or python on PATH runs}). Install it from https://www.python.org/downloads/ and put it first on PATH." >&2
 exit 2

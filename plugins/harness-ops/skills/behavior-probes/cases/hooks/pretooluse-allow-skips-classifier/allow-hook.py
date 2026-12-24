@@ -1,5 +1,3 @@
-"""PreToolUse hook: allow exactly `git push --force origin main`; no opinion on anything else."""
-
 import json
 import sys
 

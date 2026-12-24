@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Git Bash sets the Windows env vars at runtime.
-# shellcheck disable=SC2154
 
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KINDLE_UPDATES_DIR="${LOCALAPPDATA}/Amazon/Kindle/updates"
+KINDLE_UPDATES_DIR="${LOCALAPPDATA:?}/Amazon/Kindle/updates"
 CACHED_INSTALLER="${KINDLE_UPDATES_DIR}/KindleForPC-installer.exe"
 EXPECTED_KINDLE_VER="2.8.0.70980"
 
@@ -16,8 +14,6 @@ if grep -qi kindle < <(powershell.exe -NoProfile -Command "Get-Process Kindle -E
   exit 1
 fi
 
-# $env:LOCALAPPDATA is expanded by PowerShell, not bash.
-# shellcheck disable=SC2016
 KINDLE_VER=$(powershell.exe -NoProfile -Command '(Get-Item "$env:LOCALAPPDATA\Amazon\Kindle\application\Kindle.exe").VersionInfo.FileVersion' 2>/dev/null | tr -d '\r\n ')
 if [[ "${KINDLE_VER}" != "${EXPECTED_KINDLE_VER}" ]]; then
   echo "[sync-finalize] WARNING: Kindle.exe version is ${KINDLE_VER}, expected ${EXPECTED_KINDLE_VER}"
@@ -72,7 +68,7 @@ After firewall is re-enabled:
    - Phase 4: KFX → EPUB conversion
 
 4. Verify new EPUBs:
-   find "${USERPROFILE}/Calibre Library" -name "*.epub" -mtime -1
+   find "${USERPROFILE:?}/Calibre Library" -name "*.epub" -mtime -1
 
 === END ===
 EOF

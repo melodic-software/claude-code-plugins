@@ -1,20 +1,15 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import { rateLimitLatch } from "../../actions/log-api-budget/rate-guard.mjs";
-import { createGitHubApi } from "../lib/github-git-api.mjs";
 import { appendSummary, setOutputs } from "../lib/step-runtime.mjs";
-import { HOLD_PATH_CLASSES, LANES_APP_LOGIN, matchesHoldPath } from "../pr-merge/merge-holds.mjs";
+import { LANES_APP_LOGIN } from "../pr-merge/merge-holds.mjs";
 
 export const RELEASE = /^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,5})$/;
-const PLUGIN = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const SHA = /^[0-9a-f]{40}$/;
 export const KEY = /^changelog:\d+(?:\.\d+)*\.\.\d+(?:\.\d+)*:[a-z-]+:[A-Za-z0-9_./-]{1,200}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const branchFor = (plugin, release) => `changelog/${plugin}/v${release}`;
 export const STARTED_ARTIFACT = "upstream-apply-changelog-started";
 export const doneArtifact = (release) => `upstream-apply-changelog-done-${release}`;
 export const failedArtifact = (release) => `upstream-apply-changelog-failed-${release}`;
@@ -22,7 +17,7 @@ export const maxTurnsArtifact = (release) => `upstream-apply-changelog-failed-${
 export const FAILURE_STRIKE_LIMIT = 2;
 export const alreadyProcessed = (artifacts) => (artifacts?.total_count ?? 0) > 0;
 
-function validMainArtifacts(listing) {
+export function validMainArtifacts(listing) {
   return (listing?.artifacts ?? []).filter(
     (a) =>
       !a?.expired &&
@@ -42,61 +37,27 @@ export const releaseMarker = (release) => `<!-- upstream-apply-changelog release
 export const batchMarker = (release) => `<!-- upstream-apply-changelog batch=${release} -->`;
 const KIND = /^[a-z][a-z-]{0,39}$/;
 const REASON_MAX = 500;
-const STOP_REASONS = new Set(["cap-exceeded", "range-not-computed", "hold-path"]);
+const STOP_REASONS = new Set(["cap-exceeded", "range-not-computed"]);
 export const marksDone = (stop) => stop !== "range-not-computed";
 
-const STOP_WHY = {
-  "hold-path": "a planned branch changed a hold path, so no branch was opened",
-};
 const stopLine = (release, stop) =>
-  `The plan for Claude Code v${release} stopped (stop_reason \`${stop}\`): ${STOP_WHY[stop] ?? "no changelog row was derived and no branch was opened"}. ` +
+  `The plan for Claude Code v${release} stopped (stop_reason \`${stop}\`): no changelog row was derived. ` +
   "Any handoff rows it has are filed in one batched release issue. This notice holds no row and no `source:` label, so intake leaves it for a person. " +
   "The release is marked done once this notice and any release batch issue are filed, so later runs do not take it again.";
 const ISSUE_TYPE = "Task";
 export const WORK_STATUS_FIELD_NAME = "Work status";
 export const DEFAULT_WORK_STATUS = "needs-triage";
 export const OWNER_DECISION_WORK_STATUS = "needs-owner-decision";
-const stopWorkStatus = (stop) => (stop === "hold-path" ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS);
 const batchWorkStatus = (rows) => (rows.some((h) => routeOf(h) === "nomination") ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS);
 const FIELD_API_VERSION = "2026-03-10";
 const keysIn = (body) => [...body.matchAll(/<!-- upstream-apply-changelog key=(\S+) -->/g)].map((m) => m[1]);
-const DRIFT_LINE = "Drift key: ";
-const DRIFT_KEY = /^[A-Za-z0-9_.:@/-]{1,200}$/;
-const driftLines = (body) => body.split("\n").map((l) => l.trim()).filter((l) => l.startsWith(DRIFT_LINE)).map((l) => l.slice(DRIFT_LINE.length));
-export const driftKeyOf = (body) => driftLines(body).find((k) => DRIFT_KEY.test(k)) ?? null;
-
-async function openDriftIssue(api, repo, driftKey) {
-  const app = LANES_APP_LOGIN.replace(/\[bot\]$/, "");
-  const q = encodeURIComponent(`repo:${repo} is:issue is:open author:app/${app} in:body "${DRIFT_LINE}${driftKey}"`);
-  const found = await api(`/search/issues?q=${q}&per_page=100`);
-  return (found?.items ?? []).find(
-    (i) => i?.user?.login === LANES_APP_LOGIN && i.state === "open" && typeof i.body === "string" && driftLines(i.body).includes(driftKey),
-  );
-}
-
-async function withoutOpenDrift(api, repo, handoffs) {
-  const open = new Map();
-  const kept = [];
-  let skipped = 0;
-  for (const h of handoffs) {
-    const driftKey = driftKeyOf(h.body);
-    if (driftKey && !open.has(driftKey)) open.set(driftKey, await openDriftIssue(api, repo, driftKey));
-    const issue = driftKey && open.get(driftKey);
-    if (issue) {
-      skipped++;
-      console.log(`${h.key}: drift key ${driftKey} is already open in #${issue.number}; not filed again`);
-    } else kept.push(h);
-  }
-  return { kept, skipped };
-}
-
 export const NOMINATION_HOLD =
-  "Hold: a replace nomination from the upstream-apply-changelog lane. A native-overlap verdict is written by a person, " +
-  "or a session acting on the owner's recorded direction (/harness-ops:audit-native-overlap, \"Never auto-verdict\"), " +
-  "so this issue has no agent-ready path. Run /harness-ops:audit-native-overlap on the owner surface to record a keep or replace verdict; removing this line lifts the hold.";
+  "Hold: a replace nomination from the upstream-apply-changelog lane. Keeping or replacing a component is decided by a person, " +
+  "or a session acting on the owner's recorded direction, so this issue has no agent-ready path. " +
+  "lib/references/seam-phrasing.md, \"Keep or retire an overlapping component\", lists the tests; removing this line lifts the hold.";
 const ROUTE = {
   issue: "Route: an ordinary issue; intake and review decide any hold.",
-  nomination: "Route: a nomination for /harness-ops:audit-native-overlap, never lane work.",
+  nomination: "Route: an owner decision to keep or replace the component, never lane work.",
 };
 const lensOf = (key) => key.split(":")[2];
 const kindOf = (h) => (KIND.test(h.kind ?? "") ? h.kind : "handoff");
@@ -132,7 +93,6 @@ const nextPlaceholderToken = (text, i) => {
   }
   return [text[i], i + 1];
 };
-/** GitHub hides a placeholder like `<name>` as a tag unless it is in backticks. */
 const quotePlaceholders = (text) => {
   let out = "";
   for (let i = 0; i < text.length; ) {
@@ -142,7 +102,6 @@ const quotePlaceholders = (text) => {
   }
   return out;
 };
-/** A comment can't start with `<\!`, in code or outside it. GitHub shows the backslash only in code. */
 const quoteLine = (line) => quotePlaceholders(line).replace(/<(?=[!?])/g, "<\\");
 const reasonOf = (h) =>
   typeof h.reason === "string" && oneLine(h.reason) ? quoteLine(oneLine(h.reason).slice(0, REASON_MAX)) : "none given";
@@ -206,7 +165,7 @@ export function rowIssue(h) {
     "## Acceptance criteria",
     "",
     route === "nomination"
-      ? `- [ ] Record a keep or replace verdict via \`/harness-ops:audit-native-overlap\` for \`${surface}\`.`
+      ? `- [ ] Record the decision to keep or replace \`${surface}\`.`
       : `- [ ] Resolve the \`${lensOf(h.key)}\` handoff for \`${surface}\` and close this issue.`,
     "",
     "## References",
@@ -248,7 +207,7 @@ export function batchIssue(release, rows, broken = []) {
     "## Acceptance criteria",
     "",
     hasNomination
-      ? `- [ ] Record keep or replace verdicts for nomination items and resolve every handoff item from Claude Code \`v${release}\`.`
+      ? `- [ ] Record the keep or replace decision for each nomination and resolve every handoff item from Claude Code \`v${release}\`.`
       : `- [ ] Resolve every handoff item listed under Proposed work for Claude Code \`v${release}\`.`,
     "",
     "## References",
@@ -291,9 +250,8 @@ export const stopIssue = (release, stop) => ({
 });
 
 export function publishText(plan, release) {
-  const parts = plan.branches.flatMap((b) => [b.pr.title, b.pr.body]);
   const broken = plan.broken ?? [];
-  parts.push(...broken.map(brokenLine));
+  const parts = broken.map(brokenLine);
   if (marksDone(plan.stop_reason)) {
     if (plan.stop_reason) {
       const notice = stopIssue(release, plan.stop_reason);
@@ -410,21 +368,25 @@ async function ensureWorkStatus(api, repo, number, value, fieldId) {
   return setWorkStatus(api, repo, number, value, fieldId);
 }
 
+async function fileIssue({ api, repo, issue, status, getFieldId }) {
+  const filed = await api(`/repos/${repo}/issues`, { method: "POST", body: issue });
+  checkFiled(filed);
+  return Number.isInteger(filed?.number) ? setWorkStatus(api, repo, filed.number, status, await getFieldId()) : false;
+}
+
 async function fileStopNotice(api, repo, release, stop, getFieldId) {
   const marker = releaseMarker(release);
   const q = encodeURIComponent(`repo:${repo} is:issue ${APP_AUTHOR} in:body "upstream-apply-changelog release=${release}"`);
   const found = await api(`/search/issues?q=${q}&per_page=20`);
   const issue = (found?.items ?? []).find((i) => i?.user?.login === LANES_APP_LOGIN && typeof i.body === "string" && i.body.includes(marker));
-  const status = stopWorkStatus(stop);
+  const status = DEFAULT_WORK_STATUS;
   if (issue) {
     if (issue.state === "open" && Number.isInteger(issue.number)) {
       await ensureWorkStatus(api, repo, issue.number, status, await getFieldId());
     }
     return `the stop notice #${issue.number} is already filed`;
   }
-  const filed = await api(`/repos/${repo}/issues`, { method: "POST", body: stopIssue(release, stop) });
-  checkFiled(filed);
-  const set = Number.isInteger(filed?.number) ? await setWorkStatus(api, repo, filed.number, status, await getFieldId()) : false;
+  const set = await fileIssue({ api, repo, issue: stopIssue(release, stop), status, getFieldId });
   return set ? `filed the stop notice (${stop})` : `filed the stop notice (${stop}; work status not set)`;
 }
 
@@ -440,9 +402,8 @@ function partitionOpenHandoffs(kept, open) {
     }
     const existingNumber = open.get(h.key);
     if (Number.isInteger(existingNumber)) {
-      const nextStatus = routeOf(h) === "nomination" ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS;
       if (openIssueStatuses.get(existingNumber) !== OWNER_DECISION_WORK_STATUS) {
-        openIssueStatuses.set(existingNumber, nextStatus);
+        openIssueStatuses.set(existingNumber, batchWorkStatus([h]));
       }
     }
     console.log(`${h.key}: already open in #${existingNumber}; not filed again`);
@@ -452,11 +413,7 @@ function partitionOpenHandoffs(kept, open) {
 
 async function fileBatchIssueIfNeeded({ api, repo, release, toFile, broken, getFieldId }) {
   if (!toFile.length) return "filed 0 handoff issues";
-  const created = await api(`/repos/${repo}/issues`, { method: "POST", body: batchIssue(release, toFile, broken) });
-  checkFiled(created);
-  const statusSet = Number.isInteger(created?.number)
-    ? await setWorkStatus(api, repo, created.number, batchWorkStatus(toFile), await getFieldId())
-    : false;
+  const statusSet = await fileIssue({ api, repo, issue: batchIssue(release, toFile, broken), status: batchWorkStatus(toFile), getFieldId });
   return `filed 1 batched handoff issue (${count(toFile.length, "row")}${statusSet ? "" : "; work status not set"})`;
 }
 
@@ -470,7 +427,7 @@ export async function fileHandoffs({ repo, release, handoffs: planned, stop = nu
     console.log(docsLagLine(h));
     summary(docsLagLine(h));
   }
-  const { kept, skipped } = await withoutOpenDrift(api, repo, planned.filter((h) => routeOf(h) !== "log"));
+  const kept = planned.filter((h) => routeOf(h) !== "log");
   const open = kept.length ? await openKeys(api, repo, release) : new Map();
   const { toFile, openIssueStatuses } = partitionOpenHandoffs(kept, open);
   for (const [existingNumber, status] of openIssueStatuses) {
@@ -478,7 +435,6 @@ export async function fileHandoffs({ repo, release, handoffs: planned, stop = nu
   }
   said.push(await fileBatchIssueIfNeeded({ api, repo, release, toFile, broken, getFieldId }));
   if (kept.length > toFile.length) said.push(`${kept.length - toFile.length} already open`);
-  if (skipped) said.push(`${count(skipped, "drift key")} already open`);
   if (logged.length) said.push(`${count(logged.length, "docs-lag row")} logged`);
   return said.join("; ");
 }
@@ -504,8 +460,6 @@ export async function api(path, { method = "GET", body, allow404 = false, apiVer
   if (!res.ok) throw new Error(`${method} ${path.split("?")[0]} answered ${res.status}`);
   return res.status === 204 ? null : res.json();
 }
-
-const pullsFor = (repo, branch) => api(`/repos/${repo}/pulls?state=all&head=${repo.split("/")[0]}:${encodeURIComponent(branch)}`);
 
 export function releasesFromStatus(text) {
   const value = (key) => text.match(new RegExp(`^${key}: (.*)$`, "m"))?.[1]?.trim() ?? "";
@@ -564,46 +518,16 @@ export function keyProblem(key, release) {
   return KEY.test(key) ? null : `does not match the key grammar ${size}`;
 }
 
-export function pluginProblem(plugin) {
-  if (typeof plugin !== "string") return "is not a string";
-  const size = `(${plugin.length} characters)`;
-  if (!plugin) return "is empty";
-  if (plugin.length > 64) return `is over 64 characters ${size}`;
-  if (!/^[a-z0-9]/.test(plugin)) return `does not start with [a-z0-9] ${size}`;
-  if (!PLUGIN.test(plugin)) return `has characters outside [a-z0-9-] ${size}`;
-  return null;
-}
-
 const ITEM_IDS = /^(?:Items: )?\d+\.\d+\.\d+-\d{3}(?:, \d+\.\d+\.\d+-\d{3})*$/;
-const FILED_BY = /^Filed by \/harness-ops:changelog apply \(native drift, \d+(?:\.\d+)*\.\.\d+(?:\.\d+)*\)$/;
 const SENTENCE_MAX = 500;
 
 export function boundBody(h) {
   const sentence = typeof h.required_sentence === "string" ? h.required_sentence.trim() : "";
-  const drift = lensOf(h.key) === "native-drift";
   const keep = (line) => {
     const t = line.trim();
-    if (!t || ITEM_IDS.test(t) || (sentence && t === sentence)) return true;
-    if (!drift) return false;
-    return t.startsWith("> ") || FILED_BY.test(t) || (t.startsWith(DRIFT_LINE) && DRIFT_KEY.test(t.slice(DRIFT_LINE.length)));
+    return !t || ITEM_IDS.test(t) || (sentence !== "" && t === sentence);
   };
   return h.body.split(/\r?\n/).filter(keep).join("\n").trim();
-}
-
-function validatePlannedBranch(b, i, { release, baseSha, seen, fail }) {
-  const at = `branches[${i}]`;
-  const badPlugin = pluginProblem(b?.plugin);
-  if (badPlugin) fail(`${at}.plugin ${badPlugin}`);
-  if (seen.has(b.plugin)) fail(`${at}.plugin repeats an earlier branch's plugin`);
-  seen.add(b.plugin);
-  if (b.branch !== branchFor(b.plugin, release)) fail(`${at}.branch is not changelog/<plugin>/v<release>`);
-  if (b.base_sha !== baseSha) fail(`${at}.base_sha is not the run's base`);
-  if (!SHA.test(b.head_sha ?? "") || b.head_sha === baseSha) fail(`${at}.head_sha is not a commit after the base`);
-  const title = b.pr?.title;
-  if (typeof title !== "string" || !title.startsWith(`chore(${b.plugin}): `) || title.length > 200 || /[\r\n]/.test(title)) {
-    fail(`${at}.pr.title is not chore(<plugin>): ... on one line of at most 200 characters`);
-  }
-  if (typeof b.pr?.body !== "string" || b.pr.body.length > 60000) fail(`${at}.pr.body is missing or too long`);
 }
 
 export function validatePlan(plan, { release, baseSha }) {
@@ -616,11 +540,9 @@ export function validatePlan(plan, { release, baseSha }) {
   if (plan.range !== `${release}..${release}`) fail("range is not this run's release");
   if (plan.base_sha !== baseSha) fail("base_sha is not the commit the run checked out");
   const stopped = status === "stopped";
-  const stop_reason = !stopped ? null : STOP_REASONS.has(plan.stop_reason) ? plan.stop_reason : fail("stop_reason is not cap-exceeded, range-not-computed or hold-path");
-  const branches = stopped ? [] : Array.isArray(plan.branches) ? plan.branches : fail("branches is not a list");
+  const stop_reason = stopped ? (STOP_REASONS.has(plan.stop_reason) ? plan.stop_reason : fail("stop_reason is not cap-exceeded or range-not-computed")) : null;
+  if (plan.branches !== undefined && !(Array.isArray(plan.branches) && plan.branches.length === 0)) fail("branches is not empty; this lane opens no pull request");
   const handoffs = Array.isArray(plan.handoffs) ? plan.handoffs : fail("handoffs is not a list");
-  const seen = new Set();
-  branches.forEach((b, i) => validatePlannedBranch(b, i, { release, baseSha, seen, fail }));
   const keys = new Set();
   handoffs.forEach((h, i) => {
     const at = `handoffs[${i}]`;
@@ -635,132 +557,7 @@ export function validatePlan(plan, { release, baseSha }) {
       fail(`${at}.required_sentence is not one line of at most ${SENTENCE_MAX} characters`);
     }
   });
-  return { status, stop_reason, branches, handoffs: handoffs.map((h) => ({ ...h, body: boundBody(h) })), broken: brokenReports(plan.warnings) };
-}
-
-const rawLines = (raw) => raw.split("\n").filter((l) => l.startsWith(":"));
-
-export function checkRawLog(raw, plugin, index = 0) {
-  const allowed = [`plugins/${plugin}/`, `.changes/${plugin}/`];
-  rawLines(raw).forEach((line, n) => {
-    const at = `branches[${index}] raw line ${n + 1}`;
-    const [meta, ...paths] = line.split("\t");
-    const [srcMode, dstMode] = meta.slice(1).split(" ");
-    for (const mode of [srcMode, dstMode]) {
-      if (mode !== "000000" && mode !== "100644" && mode !== "100755") {
-        throw new Error(`${at} writes a mode other than a regular file; only regular files may change`);
-      }
-    }
-    for (const p of paths) {
-      if (!allowed.some((prefix) => p.startsWith(prefix)) || p.split("/").includes("..")) {
-        throw new Error(`${at} changes a path outside plugins/${plugin}/ and .changes/${plugin}/`);
-      }
-    }
-  });
-}
-
-const SCRUTINY_HOLD_PATHS = Object.freeze([
-  "plugins/review/skills/security-review/**",
-  "plugins/review/evals/security-review-*/**",
-]);
-let holdPaths;
-export const loadHoldPaths = () => (holdPaths ??= [...HOLD_PATH_CLASSES.map(([glob]) => glob), ...SCRUTINY_HOLD_PATHS]);
-
-export const changesHoldPath = (raw, globs = loadHoldPaths()) =>
-  rawLines(raw).some((line) => line.split("\t").slice(1).some((p) => globs.some((g) => matchesHoldPath(p, g))));
-
-export function holdPathBranch(repoDir, baseSha, branches, globs = loadHoldPaths()) {
-  return branches.findIndex((b, i) => {
-    const raw = netRawDiff(repoDir, baseSha, b.head_sha);
-    checkRawLog(raw, b.plugin, i);
-    return changesHoldPath(raw, globs);
-  });
-}
-
-export const stoppedPlanText = (text) => JSON.stringify({ ...JSON.parse(text), status: "stopped", stop_reason: "hold-path", branches: [] });
-
-const git = (repo, args, extra = {}) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", ...extra }).trim();
-const MAX_BLOB = 64 * 1024 * 1024;
-
-export const netRawDiff = (repoDir, baseSha, headSha) =>
-  git(repoDir, ["diff-tree", "-r", "--no-renames", "--raw", "--no-abbrev", baseSha, headSha]);
-
-export function readNetChanges(repoDir, baseSha, headSha) {
-  return rawLines(netRawDiff(repoDir, baseSha, headSha)).map((line) => {
-    const [meta, path] = line.split("\t");
-    const [srcMode, dstMode, , dstSha] = meta.slice(1).split(" ");
-    if (dstMode === "000000") return { path, mode: srcMode, content: null };
-    return { path, mode: dstMode, content: execFileSync("git", ["-C", repoDir, "cat-file", "blob", dstSha], { maxBuffer: MAX_BLOB }) };
-  });
-}
-
-export function refuseBinary(numstat, index = 0) {
-  if (numstat.split("\n").some((line) => line.startsWith("-\t-\t"))) {
-    throw new Error(`branches[${index}] changes a binary file; only text is published`);
-  }
-}
-
-export async function commitNetTree(changes, { message, baseSha, baseTree, headTree, api }) {
-  if (!changes.length) throw new Error("a planned branch changes nothing against the base");
-  const entries = [];
-  for (const { path, mode, content } of changes) {
-    entries.push({ path, mode, type: "blob", sha: content === null ? null : await api.createBlob(Buffer.from(content).toString("base64")) });
-  }
-  const tree = await api.createTree(baseTree, entries);
-  if (tree !== headTree) throw new Error(`the built tree ${tree} is not the planned head's ${headTree}`);
-  return api.createCommit(message, tree, [baseSha]);
-}
-
-const SYNTHETIC_ENV = {
-  GIT_AUTHOR_NAME: "upstream-apply-changelog",
-  GIT_AUTHOR_EMAIL: "upstream-apply-changelog@users.noreply.github.com",
-  GIT_AUTHOR_DATE: "1970-01-01T00:00:00Z",
-  GIT_COMMITTER_NAME: "upstream-apply-changelog",
-  GIT_COMMITTER_EMAIL: "upstream-apply-changelog@users.noreply.github.com",
-  GIT_COMMITTER_DATE: "1970-01-01T00:00:00Z",
-};
-export const SYNTHETIC_MESSAGE = "upstream-apply-changelog scanned tree";
-
-export function syntheticBundle(repoDir, baseSha, heads, bundlePath) {
-  const env = { ...process.env, ...SYNTHETIC_ENV };
-  const quiet = { stdio: ["ignore", "pipe", "pipe"] };
-  const made = heads.map((head, i) => {
-    const tree = git(repoDir, ["rev-parse", "--verify", `${head}^{tree}`], quiet);
-    const commit = git(repoDir, ["commit-tree", "--no-gpg-sign", tree, "-p", baseSha, "-m", SYNTHETIC_MESSAGE], { env, ...quiet });
-    if (git(repoDir, ["rev-parse", `${commit}^{tree}`], quiet) !== tree) throw new Error(`branches[${i}]'s synthetic commit does not hold its head's tree`);
-    git(repoDir, ["update-ref", `refs/synthetic/${i}`, commit], quiet);
-    return { commit, tree };
-  });
-  git(repoDir, ["bundle", "create", "--quiet", bundlePath, `^${baseSha}`, ...heads.map((_, i) => `refs/synthetic/${i}`)], quiet);
-  return made;
-}
-
-export function readSynthetic(text, count) {
-  let list;
-  try {
-    list = JSON.parse(text || "[]");
-  } catch {
-    throw new Error("the scan job's synthetic commits are not JSON");
-  }
-  if (!Array.isArray(list) || list.length !== count || !list.every((s) => SHA.test(s?.commit ?? "") && SHA.test(s?.tree ?? ""))) {
-    throw new Error("the scan job's synthetic commits do not match the plan's branches");
-  }
-  return list;
-}
-
-export function fetchSynthetic(repoDir, bundleFile, baseSha, { commit, tree }, ...rest) {
-  let local;
-  let i;
-  if (rest.length === 1 && rest[0] && typeof rest[0] === "object") {
-    ({ local, index: i } = rest[0]);
-  } else {
-    [local, i] = rest;
-  }
-  git(repoDir, ["fetch", "--quiet", "--no-tags", bundleFile, `${commit}:${local}`]);
-  if (git(repoDir, ["rev-parse", local]) !== commit) throw new Error(`branches[${i}] is not at its synthetic commit`);
-  if (git(repoDir, ["rev-list", "--parents", "-n", "1", commit]) !== `${commit} ${baseSha}`) throw new Error(`branches[${i}] is not one commit on the base`);
-  if (git(repoDir, ["rev-parse", `${commit}^{tree}`]) !== tree) throw new Error(`branches[${i}] does not hold the scanned tree`);
-  return commit;
+  return { status, stop_reason, handoffs: handoffs.map((h) => ({ ...h, body: boundBody(h) })), broken: brokenReports(plan.warnings) };
 }
 
 async function isTrippedByCircuitBreaker(repo, candidate, stepSummary) {
@@ -814,104 +611,16 @@ async function gate(env) {
   output("proceed", "true");
 }
 
-async function reuseExistingBranch(repo, b, i, headTree, existing) {
-  const tip = existing.object?.sha;
-  const tipCommit = SHA.test(tip ?? "") ? await api(`/repos/${repo}/git/commits/${tip}`) : null;
-  if (tipCommit?.tree?.sha === headTree) {
-    console.log(`${b.branch} already exists at the planned tree; not pushed`);
-    return tip;
-  }
-  const prs = await pullsFor(repo, b.branch);
-  if (!prs?.length) throw new Error(`branches[${i}] already exists with another tree and no pull request; open one for it or delete it, then dispatch again`);
-  console.log(`${b.branch} already has pull request #${prs[0].number} with another tree; not pushed`);
-  return null;
-}
-
-async function push(env) {
-  const { RELEASE: release, BASE_SHA: baseSha, PLAN_FILE, BUNDLE_FILE, REPO_DIR: repoDir, GITHUB_REPOSITORY: repo } = env;
-  const plan = readPlan(readFileSync(PLAN_FILE, "utf8"), { release, baseSha });
-  const writer = createGitHubApi({ token: env.GH_TOKEN, repository: repo, apiUrl: env.GITHUB_API_URL || "https://api.github.com", fetch: guardedFetch });
-  const heads = {};
-  if (plan.branches.length && !existsSync(BUNDLE_FILE)) throw new Error("the plan names branches and the run left no bundle");
-  const synthetic = readSynthetic(env.SYNTHETIC, plan.branches.length);
-  for (const [i, b] of plan.branches.entries()) {
-    const local = `refs/upstream-apply-changelog/${b.plugin}`;
-    const commit = fetchSynthetic(repoDir, BUNDLE_FILE, baseSha, synthetic[i], { local, index: i });
-    const raw = netRawDiff(repoDir, baseSha, commit);
-    checkRawLog(raw, b.plugin, i);
-    if (changesHoldPath(raw)) throw new Error(`branches[${i}] changes a hold path; the scan job should have stopped the release`);
-    refuseBinary(git(repoDir, ["diff", "--numstat", "--no-renames", baseSha, commit]), i);
-    const headTree = synthetic[i].tree;
-    const existing = await api(`/repos/${repo}/git/ref/heads/${b.branch}`, { allow404: true });
-    if (existing) {
-      const tip = await reuseExistingBranch(repo, b, i, headTree, existing);
-      if (tip !== null) heads[b.branch] = tip;
-      continue;
-    }
-    const head = await commitNetTree(readNetChanges(repoDir, baseSha, commit), {
-      message: b.pr.title,
-      baseSha,
-      baseTree: git(repoDir, ["rev-parse", `${baseSha}^{tree}`]),
-      headTree,
-      api: writer,
-    });
-    await writer.createRef(`refs/heads/${b.branch}`, head);
-    heads[b.branch] = head;
-  }
-  output("heads", JSON.stringify(heads));
-  console.log(`${Object.keys(heads).length} of ${plan.branches.length} branches are at their planned tree`);
-}
-
-async function scan(env) {
-  const { IN, RELEASE: release, BASE_SHA: baseSha, REPO_DIR: repoDir } = env;
-  const text = readFileSync(`${IN}/plan.json`, "utf8");
-  const plan = readPlan(text, { release, baseSha });
-  if (plan.stop_reason === "hold-path") throw new Error("ci-plan.json: stop_reason hold-path is set by the scan job, not the plan");
-  const held = holdPathBranch(repoDir, baseSha, plan.branches);
-  if (held < 0) {
-    console.log(`${plan.branches.length} branches stay in their plugins and change no hold path`);
-    return;
-  }
-  const stopped = stoppedPlanText(text);
-  writeFileSync(`${IN}/plan.json`, stopped);
-  writeFileSync(`${IN}/heads.txt`, "");
-  writeFileSync(`${IN}/publish.txt`, publishText(readPlan(stopped, { release, baseSha }), release));
-  console.log(`::warning::branches[${held}] changes a hold path; Claude Code v${release} stops with stop_reason hold-path and no branch is opened`);
-}
-
 async function planFiles(env) {
   const { IN, RELEASE: release, BASE_SHA: baseSha } = env;
   const plan = readPlan(readFileSync(`${IN}/plan.json`, "utf8"), { release, baseSha });
-  writeFileSync(`${IN}/heads.txt`, plan.branches.map((b) => `${b.head_sha}\n`).join(""));
   writeFileSync(`${IN}/publish.txt`, publishText(plan, release));
-  console.log(`${plan.branches.length} branches, ${plan.handoffs.length} handoffs`);
-}
-
-async function synthetic(env) {
-  const heads = readFileSync(`${env.IN}/heads.txt`, "utf8").split("\n").filter(Boolean);
-  console.log(JSON.stringify(syntheticBundle(env.REPO_DIR, env.BASE_SHA, heads, `${env.OUT}/branches.bundle`)));
+  console.log(`${plan.handoffs.length} handoffs`);
 }
 
 async function publish(env) {
   const { RELEASE: release, BASE_SHA: baseSha, PLAN_FILE, GITHUB_REPOSITORY: repo } = env;
   const plan = readPlan(readFileSync(PLAN_FILE, "utf8"), { release, baseSha });
-  const heads = JSON.parse(env.HEADS || "{}");
-  let opened = 0;
-  for (const b of plan.branches) {
-    const ref = await api(`/repos/${repo}/git/ref/heads/${b.branch}`, { allow404: true });
-    if (!SHA.test(heads[b.branch] ?? "") || ref?.object?.sha !== heads[b.branch]) {
-      console.log(`${b.branch} is missing or not at the head push left; no pull request`);
-      continue;
-    }
-    const prs = await pullsFor(repo, b.branch);
-    if (prs.length) {
-      console.log(`${b.branch} already has pull request #${prs[0].number}`);
-      continue;
-    }
-    await api(`/repos/${repo}/pulls`, { method: "POST", body: { title: b.pr.title, body: b.pr.body, head: b.branch, base: "main" } });
-    opened++;
-  }
-  console.log(`opened ${opened} pull requests`);
   const summary = (line) => appendSummary(`- ${line}`, env.GITHUB_STEP_SUMMARY);
   for (const text of plan.broken) {
     console.log(`::warning::${brokenLine(text)}`);
@@ -927,10 +636,10 @@ async function publish(env) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const commands = { gate, "plan-files": planFiles, scan, synthetic, push, publish };
+  const commands = { gate, "plan-files": planFiles, publish };
   const run = commands[process.argv[2]];
   if (!run) {
-    console.error("usage: upstream-apply-changelog.mjs gate|plan-files|scan|synthetic|push|publish");
+    console.error("usage: upstream-apply-changelog.mjs gate|plan-files|publish");
     process.exit(2);
   }
   run(process.env).catch((error) => {

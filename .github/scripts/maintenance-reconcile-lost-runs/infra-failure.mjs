@@ -17,8 +17,10 @@ const inLookback = (run, now) => Date.parse(run.created_at) >= now - LOOKBACK_HO
 export const reconcilerRetries = (run, now) =>
   run?.status === "completed" && run.conclusion === "failure" && run.run_attempt === 1 && inLookback(run, now);
 
+const failedLane = (job) => FAILED.has(job?.conclusion) && !AGGREGATE_JOBS.has(job.name);
+
 export const firstFailure = (run, jobs, now) =>
-  reconcilerRetries(run, now) && Array.isArray(jobs) && jobs.some((job) => FAILED.has(job?.conclusion) && !AGGREGATE_JOBS.has(job.name));
+  reconcilerRetries(run, now) && Array.isArray(jobs) && jobs.some(failedLane);
 
 const IN_FLIGHT = new Set(["queued", "in_progress", "waiting", "requested", "pending"]);
 const RECONCILER_TICK_MINUTES = 60;
@@ -132,6 +134,6 @@ export function infraOnly(jobs) {
   if (!Array.isArray(jobs)) {
     return false;
   }
-  const lanes = jobs.filter((job) => FAILED.has(job?.conclusion) && !AGGREGATE_JOBS.has(job.name));
+  const lanes = jobs.filter(failedLane);
   return lanes.length > 0 && lanes.every((job) => infraCause(job) !== "");
 }

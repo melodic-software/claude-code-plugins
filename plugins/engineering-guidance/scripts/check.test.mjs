@@ -83,6 +83,11 @@ function run(args, cwd = scratch) {
   return { code: r.status, out: r.stdout.split("\n").filter(Boolean), err: r.stderr };
 }
 
+function assertClean(dir) {
+  const r = run([dir]);
+  assert.equal(r.code, 0, r.out.join("\n"));
+}
+
 test("a clean guidance dir exits 0 with no findings", () => {
   const r = run([guidanceDir()]);
   assert.equal(r.code, 0, r.err);
@@ -126,8 +131,7 @@ test("a 201-line topic file is reported at line 201 and a 200-line one passes", 
   const r = run([long]);
   assert.equal(r.code, 1);
   assert.deepEqual(r.out, [`${join(long, "design/abstraction.md")}:201: too-long: 201 lines, over the 200-line budget`]);
-  const atLimit = run([guidanceDir((f) => ({ ...f, "design/abstraction.md": lines(200) }))]);
-  assert.equal(atLimit.code, 0, atLimit.out.join("\n"));
+  assertClean(guidanceDir((f) => ({ ...f, "design/abstraction.md": lines(200) })));
 });
 
 test("a position held by two files is reported in the later file, whatever its case or final period", () => {
@@ -168,8 +172,7 @@ test("an index without standards-contract frontmatter is a reader finding at lin
 
 test("a File cell written as a code span resolves like a bare path", () => {
   const dir = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("| design/abstraction.md |", "| `design/abstraction.md` |") }));
-  const r = run([dir]);
-  assert.equal(r.code, 0, r.out.join("\n"));
+  assertClean(dir);
 });
 
 test("a row the reader drops is a reader finding at its line, not thrown", () => {
@@ -201,7 +204,7 @@ test("a File the reader refuses is a reader finding at its row", () => {
 test("index frontmatter follows the reader: CRLF fails, a missing closing fence passes", () => {
   assertNoUsableIndex(guidanceDir((f) => ({ ...f, "README.md": INDEX.replace(/\n/g, "\r\n") })), /has no guidance index/);
   const unclosed = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0\n---\n", "standards-contract: 1.2.0\n") }));
-  assert.equal(run([unclosed]).code, 0, run([unclosed]).out.join("\n"));
+  assertClean(unclosed);
 });
 
 test("a pipe line that is not a row is reported, and the rows after it still load", () => {
@@ -259,17 +262,17 @@ test("a unit-separator byte or non-breaking-space padding is what the reader dro
 
 test("a line separator inside a cell is ordinary text, as it is to the reader", () => {
   const dir = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("deep versus shallow", "deep shallow") }));
-  assert.equal(run([dir]).code, 0, run([dir]).out.join("\n"));
+  assertClean(dir);
 });
 
 test("a File written with a leading ./ is the same topic file", () => {
   const dir = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("| design/abstraction.md |", "| ./design/abstraction.md |") }));
-  assert.equal(run([dir]).code, 0, run([dir]).out.join("\n"));
+  assertClean(dir);
 });
 
 test("the version value is read as the reader reads it: nested quotes strip in turn, only ASCII blanks trim", () => {
   const nested = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0", `standards-contract: "'1.2.0'"`) }));
-  assert.equal(run([nested]).code, 0, run([nested]).out.join("\n"));
+  assertClean(nested);
   const nbsp = guidanceDir((f) => ({ ...f, "README.md": INDEX.replace("standards-contract: 1.2.0", "standards-contract: 1.2.0 ") }));
   assert.equal(run([nbsp]).code, 1);
 });

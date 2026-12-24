@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exit: 0 normally, 2 on argument error, 3 on an out-of-bounds --path.
-set -u
+set -uf
 
 MAX_SCAN_DEPTH=12
 
@@ -27,7 +27,7 @@ EOF
 derive_server() {
   local rel="$1" seg prev="" out=""
   local IFS='/'
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # false-positive: IFS splits the path here, and set -f stops globbing
   set -- $rel
   for seg in "$@"; do
     case "$seg" in
@@ -52,6 +52,11 @@ report_not_a_directory() {
   echo "Server count: 0"
   echo "Error: scan path is not a directory: $1"
   exit 0
+}
+
+find_project_root() {
+  project_root="${CLAUDE_PROJECT_DIR:-}"
+  [[ -n "$project_root" ]] || project_root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -80,20 +85,17 @@ if [[ -n "$SCAN_PATH" ]]; then
     report_not_a_directory "$SCAN_PATH"
   fi
   scan_canon="$(cd "$SCAN_PATH" 2>/dev/null && pwd -P)"
-  boundary="${CLAUDE_PROJECT_DIR:-}"
-  [[ -z "$boundary" ]] && boundary="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+  find_project_root
   boundary_canon=""
-  [[ -n "$boundary" ]] && boundary_canon="$(cd "$boundary" 2>/dev/null && pwd -P)"
+  [[ -n "$project_root" ]] && boundary_canon="$(cd "$project_root" 2>/dev/null && pwd -P)"
   if [[ -n "$boundary_canon" && "$scan_canon" != "$boundary_canon" && "$scan_canon" != "$boundary_canon"/* ]]; then
     echo "discover.sh: --path '$SCAN_PATH' resolves outside the project directory ($boundary_canon); refusing to scan" >&2
     exit 3
   fi
   root="$scan_canon"
-  project_root="$boundary_canon"
-  [[ -z "$project_root" ]] && project_root="$root"
+  project_root="${boundary_canon:-$root}"
 else
-  project_root="${CLAUDE_PROJECT_DIR:-}"
-  [[ -z "$project_root" ]] && project_root="$(git rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+  find_project_root
   [[ -z "$project_root" ]] && project_root="."
   root="$project_root"
 fi
@@ -116,84 +118,80 @@ to_project_rel() {
 }
 
 records=""
-servers_seen=""
+servers_seen="/"
+server_count=0
 
 add_record() {
   local record
   printf -v record 'Server: %s\nRuntime: %s\nTool file: %s\nTool: %s\nTool line: %s\n---\n' "$@"
   records+="$record"
-  case " $servers_seen " in
-    *" $1 "*) ;;
-    *) servers_seen+="$1 " ;;
-  esac
+  if [[ "$servers_seen" != *"/$1/"* ]]; then
+    servers_seen+="$1/"
+    server_count=$((server_count + 1))
+  fi
 }
 
-while IFS= read -r file; do
-  [[ -z "$file" ]] && continue
-  rel="$(to_project_rel "$file")"
-  server="$(derive_server "$rel")"
-  while IFS= read -r line_num; do
-    [[ -z "$line_num" ]] && continue
-    tool_name="$(sed -n "${line_num},$((line_num + 6))p" "$file" 2>/dev/null |
-      grep -oE $'[\'"][^\'"]+[\'"]' | head -1 |
-      sed $'s/^[\'"]//; s/[\'"]$//')"
-    [[ -z "$tool_name" ]] && continue
-    add_record "$server" typescript "$rel" "$tool_name" "$line_num"
-  done < <(grep -nE '^[[:space:]]*[A-Za-z_$][A-Za-z0-9_$]*\.(register)?[tT]ool\(' "$file" 2>/dev/null | cut -d: -f1 | tr -d '\r' || true)
-done < <(find . -maxdepth "$MAX_SCAN_DEPTH" -type f -name '*.ts' \
-  ! -path '*/node_modules/*' ! -path '*/build/*' ! -path '*/dist/*' \
-  ! -name '*.test.ts' ! -name '*.spec.ts' 2>/dev/null | LC_ALL=C sort)
+ts_name() {
+  tool_name="$(sed -n "$2,$(($2 + 6))p" "$1" 2>/dev/null |
+    grep -oE $'[\'"][^\'"]+[\'"]' | head -1 |
+    sed $'s/^[\'"]//; s/[\'"]$//')"
+}
 
-while IFS= read -r file; do
-  [[ -z "$file" ]] && continue
-  rel="$(to_project_rel "$file")"
-  server="$(derive_server "$rel")"
-  while IFS= read -r hit; do
-    [[ -z "$hit" ]] && continue
-    line_num="${hit%%:*}"
-    tool_name=""
-    while IFS= read -r candidate || [[ -n "$candidate" ]]; do
-      [[ -z "$candidate" ]] && break
-      tool_name="$(printf '%s' "$candidate" |
-        sed -n -e 's/^[[:space:]]*def[[:space:]]\+\([a-zA-Z0-9_]*\).*/\1/p' \
-          -e 's/^[[:space:]]*async[[:space:]]\+def[[:space:]]\+\([a-zA-Z0-9_]*\).*/\1/p')"
-      [[ -n "$tool_name" ]] && break
-    done < <(lines_after "$file" "$line_num")
-    [[ -z "$tool_name" ]] && continue
-    add_record "$server" python "$rel" "$tool_name" "$line_num"
-  done < <(grep -nE '^[[:space:]]*@mcp\.tool' "$file" 2>/dev/null | tr -d '\r' || true)
-done < <(find . -maxdepth "$MAX_SCAN_DEPTH" -type f -name '*.py' \
-  ! -path '*/.venv/*' ! -path '*/__pycache__/*' \
-  ! -name '*_test.py' ! -name 'test_*.py' 2>/dev/null | LC_ALL=C sort)
+py_name() {
+  local candidate
+  while IFS= read -r candidate || [[ -n "$candidate" ]]; do
+    [[ -z "$candidate" ]] && break
+    tool_name="$(printf '%s' "$candidate" |
+      sed -n -e 's/^[[:space:]]*def[[:space:]]\+\([a-zA-Z0-9_]*\).*/\1/p' \
+        -e 's/^[[:space:]]*async[[:space:]]\+def[[:space:]]\+\([a-zA-Z0-9_]*\).*/\1/p')"
+    [[ -n "$tool_name" ]] && break
+  done < <(lines_after "$1" "$2")
+}
 
-while IFS= read -r file; do
-  [[ -z "$file" ]] && continue
-  rel="$(to_project_rel "$file")"
-  server="$(derive_server "$rel")"
-  while IFS= read -r hit; do
-    [[ -z "$hit" ]] && continue
-    line_num="${hit%%:*}"
-    method_line=""
-    while IFS= read -r candidate || [[ -n "$candidate" ]]; do
-      [[ -z "$candidate" ]] && break
-      if grep -qE '^[[:space:]]*(public|private|internal|protected).*[[:alnum:]_][[:alnum:]_]*[[:space:]]*\(' <<<"$candidate"; then
-        method_line="$candidate"
-        break
-      fi
-    done < <(lines_after "$file" "$line_num")
-    [[ -z "$method_line" ]] && continue
-    tool_name="$(printf '%s' "${hit#*:}" | sed -n 's/.*\[McpServerTool[^]]*Name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p')"
-    [[ -z "$tool_name" ]] && tool_name="$(printf '%s' "$method_line" | sed -n 's/^[[:space:]]*\(public\|private\|internal\|protected\).*[[:space:]]\+\([A-Za-z0-9_]*\)[[:space:]]*(.*/\2/p')"
-    [[ -z "$tool_name" ]] && continue
-    add_record "$server" dotnet "$rel" "$tool_name" "$line_num"
-  done < <(grep -nE '^[[:space:]]*\[McpServerTool[^A-Za-z0-9_]' "$file" 2>/dev/null | tr -d '\r' || true)
-done < <(find . -maxdepth "$MAX_SCAN_DEPTH" -type f -name '*.cs' \
-  ! -path '*/bin/*' ! -path '*/obj/*' ! -path '*Tests/*' 2>/dev/null | LC_ALL=C sort)
+dotnet_name() {
+  local candidate method_line=""
+  while IFS= read -r candidate || [[ -n "$candidate" ]]; do
+    [[ -z "$candidate" ]] && break
+    if grep -qE '^[[:space:]]*(public|private|internal|protected).*[[:alnum:]_][[:alnum:]_]*[[:space:]]*\(' <<<"$candidate"; then
+      method_line="$candidate"
+      break
+    fi
+  done < <(lines_after "$1" "$2")
+  [[ -z "$method_line" ]] && return
+  tool_name="$(printf '%s' "$3" | sed -n 's/.*\[McpServerTool[^]]*Name[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p')"
+  [[ -z "$tool_name" ]] && tool_name="$(printf '%s' "$method_line" | sed -n 's/^[[:space:]]*\(public\|private\|internal\|protected\).*[[:space:]]\+\([A-Za-z0-9_]*\)[[:space:]]*(.*/\2/p')"
+}
 
-server_count=0
-for _ in $servers_seen; do
-  server_count=$((server_count + 1))
-done
+scan_files() {
+  local runtime="$1" marker="$2" file rel server hit line_num tool_name
+  shift 2
+  while IFS= read -r -d '' file; do
+    rel="$(to_project_rel "$file")"
+    server="$(derive_server "$rel")"
+    while IFS= read -r hit; do
+      [[ -z "$hit" ]] && continue
+      line_num="${hit%%:*}"
+      tool_name=""
+      case "$runtime" in
+        typescript) ts_name "$file" "$line_num" ;;
+        python) py_name "$file" "$line_num" ;;
+        *) dotnet_name "$file" "$line_num" "${hit#*:}" ;;
+      esac
+      [[ -z "$tool_name" ]] && continue
+      add_record "$server" "$runtime" "$rel" "$tool_name" "$line_num"
+    done < <(grep -nE "$marker" "$file" 2>/dev/null | tr -d '\r' || true)
+  done < <(find . -maxdepth "$MAX_SCAN_DEPTH" -type f "$@" \
+    -exec grep -lE --null "$marker" {} + 2>/dev/null | LC_ALL=C sort -z)
+}
+
+scan_files typescript '^[[:space:]]*[A-Za-z_$][A-Za-z0-9_$]*\.(register)?[tT]ool\(' \
+  -name '*.ts' ! -path '*/node_modules/*' ! -path '*/build/*' ! -path '*/dist/*' \
+  ! -name '*.test.ts' ! -name '*.spec.ts'
+scan_files python '^[[:space:]]*@mcp\.tool' \
+  -name '*.py' ! -path '*/.venv/*' ! -path '*/__pycache__/*' \
+  ! -name '*_test.py' ! -name 'test_*.py'
+scan_files dotnet '^[[:space:]]*\[McpServerTool[^A-Za-z0-9_]' \
+  -name '*.cs' ! -path '*/bin/*' ! -path '*/obj/*' ! -path '*Tests/*'
 
 printf 'Scan root: %s\n' "${scan_prefix:-.}"
 printf 'Server count: %s\n' "$server_count"

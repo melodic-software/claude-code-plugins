@@ -5,7 +5,7 @@ The skills of `plugins/event-storming`. Each one is driven with `<plugin-dir>` s
 ## Parts
 
 - `methodology`: EventStorming facilitation reference across all three formats.
-- `simulation`: Multi-persona agentic EventStorming workshop on Miro.
+- `simulation`: Multi-persona agentic EventStorming workshop on a markdown or Miro board.
 
 ## Sub-features
 
@@ -29,4 +29,4 @@ Drive the skill as the driving tool's `skills/invoke` feature, with `<plugin>` s
 
 ## Gotchas
 
-- A skill marked `No slash command.` runs only from its plain-words entry point; one marked `No plain-words entry.` runs only from its slash command.
+none

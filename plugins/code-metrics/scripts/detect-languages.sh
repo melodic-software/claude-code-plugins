@@ -14,10 +14,9 @@ EOF
 )"
 
 SCRIPT_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
-PATHGLOB="$SCRIPT_DIR/pathglob.py"
 
 usage() {
-  cm_usage_banner --usage "$USAGE"
+  cm_usage_banner "$USAGE"
 }
 
 # shellcheck source=python-resolve.sh
@@ -25,16 +24,9 @@ source "$SCRIPT_DIR/python-resolve.sh"
 # shellcheck source=entry-common.sh
 source "$SCRIPT_DIR/entry-common.sh"
 
-language_for_extension() {
-  case "$1" in
-    ts | tsx | mts | cts | js | jsx | mjs | cjs) LANGUAGE=typescript ;;
-    py | pyi) LANGUAGE=python ;;
-    sh | bash) LANGUAGE=bash ;;
-    go) LANGUAGE=go ;;
-    cs) LANGUAGE=dotnet ;;
-    *) LANGUAGE=other ;;
-  esac
-}
+EXT_MAP="ts=typescript tsx=typescript mts=typescript cts=typescript \
+js=typescript jsx=typescript mjs=typescript cjs=typescript \
+py=python pyi=python sh=bash bash=bash go=go cs=dotnet"
 
 declare -A LANGUAGE_GLOBS=()
 declare -A DISABLED=()
@@ -107,18 +99,12 @@ for lang in "${!DISABLED[@]}"; do
 done
 
 if [[ ${#LANGUAGE_GLOBS[@]} -eq 0 ]]; then
-  awk -v disabled="$DISABLED_CSV" '
+  awk -v disabled="$DISABLED_CSV" -v ext_map="$EXT_MAP" '
     BEGIN {
       n = split(disabled, darr, ",")
       for (i = 1; i <= n; i++) if (darr[i] != "") off[darr[i]] = 1
-      ext_lang["ts"] = "typescript"; ext_lang["tsx"] = "typescript"
-      ext_lang["mts"] = "typescript"; ext_lang["cts"] = "typescript"
-      ext_lang["js"] = "typescript"; ext_lang["jsx"] = "typescript"
-      ext_lang["mjs"] = "typescript"; ext_lang["cjs"] = "typescript"
-      ext_lang["py"] = "python"; ext_lang["pyi"] = "python"
-      ext_lang["sh"] = "bash"; ext_lang["bash"] = "bash"
-      ext_lang["go"] = "go"
-      ext_lang["cs"] = "dotnet"
+      n = split(ext_map, pairs, " ")
+      for (i = 1; i <= n; i++) { split(pairs[i], pair, "="); ext_lang[pair[1]] = pair[2] }
     }
     NF == 0 { next }
     {
@@ -145,7 +131,7 @@ cm_resolve_python
 resolved_rc=$?
 set -e
 if [[ $resolved_rc -ne 0 ]]; then
-  echo "detect-languages.sh: Python ${CM_PYTHON_FLOOR}+ not found (tried python3, python, py -3); needed for --globs matching" >&2
+  echo "detect-languages.sh: --globs: $CM_PYTHON_MISSING" >&2
   exit 2
 fi
 
@@ -153,58 +139,4 @@ GLOB_SPECS=()
 for language in "${!LANGUAGE_GLOBS[@]}"; do
   GLOB_SPECS+=("${language}=${LANGUAGE_GLOBS[$language]}")
 done
-"${PY[@]}" -I -c '
-import importlib.util, re, sys
-
-pathglob_path, list_path, disabled_csv = sys.argv[1:4]
-glob_specs = sys.argv[4:]
-spec = importlib.util.spec_from_file_location("pathglob", pathglob_path)
-pg = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(pg)
-
-ext_map = {
-    "ts": "typescript", "tsx": "typescript", "mts": "typescript", "cts": "typescript",
-    "js": "typescript", "jsx": "typescript", "mjs": "typescript", "cjs": "typescript",
-    "py": "python", "pyi": "python",
-    "sh": "bash", "bash": "bash",
-    "go": "go",
-    "cs": "dotnet",
-}
-disabled = {x for x in disabled_csv.split(",") if x}
-compiled = []
-overridden = set()
-for item in glob_specs:
-    lang, pats = item.split("=", 1)
-    overridden.add(lang)
-    for pat in pats.split(","):
-        if not pat:
-            continue
-        try:
-            compiled.append((lang, re.compile(pg.translate(pat))))
-        except re.error as exc:
-            sys.stderr.write(f"detect-languages.sh: language {lang}: the glob {pat} could not be used: {exc}\n")
-            sys.exit(2)
-
-with open(list_path, encoding="utf-8", errors="surrogateescape") as fh:
-    files = [line.rstrip("\r\n") for line in fh if line.strip()]
-
-out = sys.stdout
-for raw in files:
-    norm = raw.replace("\\", "/")
-    pg_norm = pg._normalize(raw)
-    matched = None
-    for lang, regex in compiled:
-        if regex.match(pg_norm):
-            matched = lang
-    if matched is not None:
-        lang = matched
-    else:
-        base = norm.rsplit("/", 1)[-1]
-        ext = base.rsplit(".", 1)[-1].lower() if "." in base else ""
-        lang = ext_map.get(ext, "other")
-        if lang in overridden:
-            lang = ""
-    if not lang or lang in disabled:
-        continue
-    out.write(f"{lang}\t{norm}\n")
-' "$PATHGLOB" "$FILE_LIST" "$DISABLED_CSV" "${GLOB_SPECS[@]}"
+"${PY[@]}" -I "$SCRIPT_DIR/classify_languages.py" "$FILE_LIST" "$DISABLED_CSV" "$EXT_MAP" "${GLOB_SPECS[@]}"

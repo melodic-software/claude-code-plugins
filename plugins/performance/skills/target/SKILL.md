@@ -20,7 +20,7 @@ Never pick a target because its mechanism sounds expensive. A diagnosis blaming 
 code-integrity enforcement for slow process spawns is wrong when the data says otherwise, even with
 the policy enabled: a spread of min 180.5 ms / median 1107.7 ms / max 2841.3 ms across *identical*
 no-op spawns is a contention signature, because a fixed policy check cannot produce a 15x spread.
-**The bimodality is the diagnosis; the plausible mechanism is a distraction.**
+**The spread is the diagnosis; the plausible mechanism is a distraction.**
 
 Rank by evidence, and say so when there is none.
 
@@ -31,7 +31,7 @@ Rank by evidence, and say so when there is none.
 | The current session's own pain | Name the operation that felt slow and what was observed. A screenshot or recording counts. Anecdote is a valid *candidate source* and an invalid *ranking basis*. |
 | A named path or component | Enumerate the layers it spans before choosing one (see "Measure the layers first"). |
 | A telemetry store | `/harness-ops:observability` (if enabled) for Claude Code's own; otherwise the project's. Prefer it over every other source, after checking its accuracy and coverage. |
-| Slow checks: git hooks, a local check script or CI jobs | Rank per check and lane (see "Slow checks, hooks and CI"). Claude Code's own hooks are the go-faster `hooks` area, not this row. |
+| Slow checks: git hooks, a local check script or CI jobs | Rank per check and stage or CI job (see "Slow checks, hooks and CI"). Claude Code's own hooks are the go-faster `hooks` area, not this row. |
 | Open-ended "what is slow here" | The open-ended sweep belongs to `/performance:go-faster`; this skill ranks what that sweep, or the user, brings. With nothing brought, expect "instrument this first". |
 
 ## Evidence tiers
@@ -73,23 +73,25 @@ exception: it comes from reading the path's callers, so it ranks E3 until a meas
 
 ## Slow checks, hooks and CI
 
-A repository's checks run in lanes: a commit hook, a push hook, the pre-PR check (run once per
-head before a pull request opens) and CI. Treat each lane as a layer and attribute before choosing.
+A repository's checks run in stages: a commit hook, a push hook and the pre-PR check (run once per
+head before a pull request opens), then in CI jobs. Treat each stage or CI job as a layer and
+attribute before choosing.
 
-1. **Inventory each check and its lane** from the repository's hook-manager config, its check
+1. **Inventory each check and its stage or CI job** from the repository's hook-manager config, its check
    scripts and its CI workflows. For hook timings, the git-hooks installer's read-only `inspect`
    inventory, run through a format plugin's `setup check inspect` (if enabled), lists every hook
    per stage and times the plugin's own entries. Read the repository's own placement record and budgets first (rules,
    conventions, agent instructions); they override this skill. This repository's worked case is the
-   [check-placement contract, Duration budgets](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md#duration-budgets);
+   [check-placement contract, Duration budgets](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement.md#duration-budgets);
    borrow no number from it. With no recorded budget, setting one is `/performance:goal`'s job.
-2. **One candidate per check and lane**, the lane named in the Candidate cell
-   (`shell lint, pre-commit`). A lane total is E2; one check timed alone in its lane is E1.
-3. **The baseline is p50 and p90 per lane**, on a named sample of changed files (one file, a
+2. **One candidate per check and stage or CI job**, which the Candidate cell names
+   (`shell lint, pre-commit`). The total of a stage or CI job is E2; one check timed alone in it is
+   E1.
+3. **The baseline is p50 and p90 per stage or CI job**, on a named sample of changed files (one file, a
    typical change, a large change), never a single run. `/performance:goal` records that list.
 4. **Rank these moves per candidate**, each at the tier its evidence earns:
    - **Scope to the change**: the check reads only the staged or pushed files it applies to.
-   - **Move to a later lane**: a slow check goes from a hook to the pre-PR check or CI. Never drop
+   - **Move to a later stage or to CI**: a slow check goes from a hook to the pre-PR check or CI. Never drop
      it: CI stays the hard stop, whatever a local hook runs.
    - **Run in parallel**: the runner must report every job's failure and exit non-zero on any; a
      runner that returns only its last job's status passes a failed check. Confirm the shell's or
@@ -108,7 +110,7 @@ head before a pull request opens) and CI. Treat each lane as a layer and attribu
 change, confirm each check reports the files it inspected; a zero-input pass is a finding.
 
 **Checks slow as the repository grows.** Fill the Growing state column with the counter that grows
-(files a check scans, test suites a change selects, checks per lane) and route it to
+(files a check scans, test suites a change selects, checks per stage or CI job) and route it to
 `/toolchain:ratchet` (if enabled), which holds a counter, never a duration.
 
 ## Name the counter, not just the duration
@@ -133,9 +135,14 @@ A ranked table, highest evidence tier first:
 | Rank | Candidate | Tier | What is known | Counter that would settle it | Cheapest next instrument |
 |---|---|---|---|---|---|
 
+Keep every column, also when all candidates share one tier.
+
 Add a **Growing state** column when the candidate reads state whose size grows with use (transcripts,
 logs, histories, accumulating caches): `yes — /performance:goal will require scaling arms` or `no`.
 When `yes`, name what grows and the smallest realistic span of sizes to measure (not a single point).
+Add it also for a check whose input grows with the repository: write the counter that grows, and the
+hand-off to `/toolchain:ratchet` (if enabled). Without the `toolchain` plugin,
+still name that command once, as what would hold the counter in CI.
 
 Then one line naming the recommended target and the tier it rests on. If that tier is E3 or E4, the
 recommendation is to instrument, not to optimize.
@@ -164,7 +171,7 @@ On a re-scan after a MET result, look first for the next slow spot in the same j
   on an E3 or E4 candidate, or one this ranking says to instrument, until the named instrument has
   run.
 - No candidates yet and a whole-process sweep wanted: /performance:go-faster.
-- A check count growing with the repository: /toolchain:ratchet `<the counter>`.
+- A check or file count growing with the repository: /toolchain:ratchet `<the counter>`.
 
 ## Related
 

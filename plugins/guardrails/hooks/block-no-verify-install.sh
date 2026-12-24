@@ -1,11 +1,11 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154  # COMMAND, *_FIX, HOOK_GITINV_*, HOOK_SEG_REDIR_* and PS_BLANKED come from block-no-verify.sh and its libraries
+# shellcheck disable=SC2154 # false-positive: COMMAND, *_FIX, HOOK_GITINV_*, HOOK_SEG_REDIR_* and PS_BLANKED come from block-no-verify.sh and its libraries
 
 [[ -n "${_BNV_INSTALL_LOADED:-}" ]] && return 0
 _BNV_INSTALL_LOADED=1
 
-# Run no commit or push hook, and no alias can hide them: https://git-scm.com/docs/git-config#Documentation/git-config.txt-alias
-DEVNULL_OK_SUBS=" rev-parse check-ignore check-attr worktree checkout switch status show log diff ls-files ls-tree cat-file fetch clone for-each-ref merge-base rev-list show-ref describe grep blame config branch remote "
+# https://git-scm.com/docs/git-config#Documentation/git-config.txt-alias
+SUBS_RUNNING_NO_COMMIT_OR_PUSH_HOOK=" rev-parse check-ignore check-attr worktree checkout switch status show log diff ls-files ls-tree cat-file fetch clone for-each-ref merge-base rev-list show-ref describe grep blame config branch remote "
 CD_PREFIX="$PWD"
 CD_UNKNOWN=$'\x01unknown'
 REPO_HOOKS_REL=""
@@ -20,7 +20,7 @@ hook_config_key() {
   [[ "$k" == includeif.* && "$k" == *.path ]]
 }
 
-# Keys whose value git runs as a command: https://git-scm.com/docs/git-config
+# https://git-scm.com/docs/git-config
 command_config_key() {
   case "$1" in
     core.sshcommand | core.pager | core.editor | core.askpass | core.gitproxy | core.alternaterefscommand | \
@@ -66,16 +66,17 @@ hook_config_pair() {
   esac
 }
 
-# shellcheck disable=SC2034  # read by block-no-verify.sh
+# shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
 CONFIG_SECTIONS_ERE='^(core|hook|include|init|sequence|diff|merge|filter|credential|gpg|pager|alias|remote|uploadpack|protocol|trailer|mergetool|difftool|browser|man|guitool|gc|interactive|imap|instaweb|help|web|sendemail|submodule|url)(\.|$)'
-GIT_PATH_ERE='\.git[\\/]+(hooks|config)|\.gitconfig|\.config[\\/]+git[\\/]+config|\.githooks|\.husky|git-common-dir|git-path[[:space:]]+(hooks|config)'
+JUDGING_EMPTY=0
+SEG_WORDS=()
 HOME_REPOINT=0
 SEG_HOME_REPOINT=0
-# shellcheck disable=SC2034  # filled by shell_c_words_to for block-no-verify.sh
+# shellcheck disable=SC2034 # false-positive: filled by shell_c_words_to for block-no-verify.sh
 SHELL_C_WORDS=()
 declare -A ENV_CFG_KEYS=()
 declare -A ENV_CFG_VALUES=()
-# shellcheck disable=SC2034  # set and read by block-no-verify.sh
+# shellcheck disable=SC2034 # false-positive: set and read by block-no-verify.sh
 SAW_GIT=0
 REPO_HOOKS_DIR=""
 REPO_HOOKS_READ=0
@@ -113,7 +114,7 @@ config_override_check() {
     kind="${kinds[i]:-inline}"
     if [[ "${key,,}" == core.hookspath ]]; then
       [[ ("$sub" == commit || "$sub" == push) && "$kind" != attached ]] && continue
-      [[ "$kind" == inline && "$val" == /dev/null && "$DEVNULL_OK_SUBS" == *" $sub "* ]] && continue
+      [[ "$kind" == inline && "$val" == /dev/null && "$SUBS_RUNNING_NO_COMMIT_OR_PUSH_HOOK" == *" $sub "* ]] && continue
       block "hooksPath" \
         "BLOCKED: a core.hooksPath override on git $HOOK_GITINV_SUB runs the hooks in another directory or skips the verification hooks. Only -c core.hooksPath=/dev/null on a read or checkout subcommand (rev-parse, worktree, checkout, status, ...) is allowed. $BYPASS_FIX"
     fi
@@ -200,10 +201,9 @@ env_assign_check() {
       [[ "$uname" == GIT_CONFIG_* ]] &&
         [[ "$val" == /dev/null || "$val" == "\${$uname:-/dev/null}" || "$val" == "\${$uname-/dev/null}" ]] && return 0
       if [[ "${2:-}" == segment ]]; then
-        # shellcheck disable=SC2034  # read by block-no-verify.sh
         SEG_HOME_REPOINT=1
       else
-        # shellcheck disable=SC2034  # read by block-no-verify.sh
+        # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
         HOME_REPOINT=1
       fi
       return 0
@@ -217,7 +217,7 @@ env_assign_check() {
 env_config_check() {
   local -a w=("$@")
   local i=0 j n=$# scope=segment
-  # shellcheck disable=SC2034  # read by block-no-verify.sh
+  # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
   SEG_HOME_REPOINT=0
   while ((i < n)) && [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
     ((i++))
@@ -370,7 +370,7 @@ repo_hooks_dir_read() {
   return 0
 }
 
-# shellcheck disable=SC2053  # the unquoted right side is the glob under test, matched as a pattern
+# shellcheck disable=SC2053 # false-positive: the unquoted right side is the glob under test, matched as a pattern
 glob_git_path() {
   local g="$1" i parent pre="" c
   local -a comps=()
@@ -391,6 +391,17 @@ glob_git_path() {
   return 1
 }
 
+cd_resolve_to() {
+  local __cr_p="${2//\\//}"
+  [[ "$__cr_p" == \~ ]] && __cr_p="$HOME"
+  [[ "$__cr_p" == \~/* ]] && __cr_p="$HOME/${__cr_p#\~/}"
+  if [[ "$__cr_p" != /* && "$__cr_p" != [\$\`]* ]]; then
+    [[ "$CD_PREFIX" == "$CD_UNKNOWN" ]] && return 1
+    [[ -n "$CD_PREFIX" ]] && __cr_p="$CD_PREFIX/${__cr_p#./}"
+  fi
+  printf -v "$1" '%s' "$__cr_p"
+}
+
 path_kind_to() {
   local -n _pk="$1"
   local p="${2//\\//}" lc gd dyn=0
@@ -403,9 +414,7 @@ path_kind_to() {
     _pk=glob
     return 0
   fi
-  [[ "$p" == \~ ]] && p="$HOME"
-  [[ "$p" == \~/* ]] && p="$HOME/${p#\~/}"
-  if [[ "$p" != /* && "$p" != [\$\`]* && "$CD_PREFIX" == "$CD_UNKNOWN" ]]; then
+  if ! cd_resolve_to p "$p"; then
     if [[ "$lc" =~ (^|/)hooks(/|$) || "$HOOK_EVENTS" == *" ${lc##*/} "* ]]; then
       _pk=hooks
     elif [[ "$lc" =~ (^|/)config(\.worktree)?$ ]]; then
@@ -413,7 +422,6 @@ path_kind_to() {
     fi
     return 0
   fi
-  [[ "$p" != /* && "$p" != [\$\`]* && -n "$CD_PREFIX" ]] && p="$CD_PREFIX/${p#./}"
   while [[ "$p" == *//* ]]; do p="${p//\/\//\/}"; done
   while [[ "$p" == ?*/ ]]; do p="${p%/}"; done
   lc="${p,,}"
@@ -447,53 +455,43 @@ path_kind_to() {
 }
 
 cd_track() {
-  local p="${1//\\//}"
-  [[ "$p" == \~ ]] && p="$HOME"
-  [[ "$p" == \~/* ]] && p="$HOME/${p#\~/}"
-  if [[ "$p" != /* && "$p" != [\$\`]* && "$CD_PREFIX" == "$CD_UNKNOWN" ]]; then
-    return 0
-  fi
-  [[ "$p" != /* && "$p" != [\$\`]* && -n "$CD_PREFIX" ]] && p="$CD_PREFIX/${p#./}"
-  CD_PREFIX="$p"
+  cd_resolve_to CD_PREFIX "$1" || return 0
 }
 
 write_target() {
-  local kind
+  local kind shown="${2:-$1}"
+  ((JUDGING_EMPTY)) && empty_write_check "$1"
   path_kind_to kind "$1"
   case "$kind" in
     hooks)
       block "hooks-dir-write" \
-        "BLOCKED: this command writes into a git hooks directory ($1). Git runs what lands there on a later commit, merge or checkout, with no permission check. $HOOK_INSTALL_FIX"
+        "BLOCKED: this command writes into a git hooks directory ($shown). Git runs what lands there on a later commit, merge or checkout, with no permission check. $HOOK_INSTALL_FIX"
       ;;
     config)
       block "git-config-write" \
-        "BLOCKED: this command writes a git config file ($1) from the shell, which can set core.hooksPath, hook.<name>.command or another command key unseen. Use git config, which this hook checks, or ask the user."
+        "BLOCKED: this command writes a git config file ($shown) from the shell, which can set core.hooksPath, hook.<name>.command or another command key unseen. Use git config, which this hook checks, or ask the user."
       ;;
     glob)
       block "hooks-dir-write" \
-        "BLOCKED: this command writes to a glob or brace pattern ($1) that may expand into a git hooks directory or config file. Spell the path out."
+        "BLOCKED: this command writes to a glob or brace pattern ($shown) that may expand into a git hooks directory or config file. Spell the path out."
       ;;
     *) ;;
   esac
 }
 
-repo_hooks_path_named() {
-  local lc="$1" p esc
-  local pre=$'(^|[[:space:]\'"=(,])(\\./)?' post=$'(/|$|[[:space:]\'"),;])'
-  repo_hooks_dir_read
-  [[ -n "$REPO_HOOKS_DIR" ]] || return 1
-  for p in "${REPO_HOOKS_DIR,,}" "${REPO_HOOKS_REL,,}"; do
-    [[ -n "$p" ]] || continue
-    esc="${p//\\/\\\\}"
-    esc="${esc//./\\.}"
-    esc="${esc//+/\\+}"
-    [[ "$lc" =~ ${pre}${esc}${post} ]] && return 0
-  done
-  return 1
+empty_write_check() {
+  [[ -z "$1" ]] || empty_write_is_safe "$1" ||
+    block "hooks-dir-write" \
+      "BLOCKED: if mktemp fails, its variable is empty and this command writes to $1, which this hook cannot tell from a git hooks directory. Write the variable as \"\${NAME:?}\", which stops the command when it is empty. $HOOK_INSTALL_FIX"
+}
+
+source_scope() {
+  # shellcheck source=block-no-verify-scope.sh
+  source "$_HOOK_SELF/block-no-verify-scope.sh" 2>/dev/null
 }
 
 opaque_writer_check() {
-  local cmd="$1" a lc
+  local cmd="$1" a
   shift
   case "$cmd" in
     python* | node | nodejs | deno | bun | ruby | perl | awk | gawk | mawk | nawk | php | pwsh | powershell | xargs) ;;
@@ -512,10 +510,9 @@ opaque_writer_check() {
       ;;
     *) return 0 ;;
   esac
-  lc="${COMMAND,,}"
-  [[ "$lc" =~ $GIT_PATH_ERE ]] || repo_hooks_path_named "$lc" || return 0
+  source_scope && interpreter_clear && return 0
   block "hooks-dir-write" \
-    "BLOCKED: $cmd runs code this hook cannot follow, in a command that names a git hooks directory or config file. Write hooks with the repository's hook manager (lefthook install) and config with git config, or ask the user."
+    "BLOCKED: $cmd runs code this hook cannot follow, and text that can reach it names a git hooks directory or config file. Write hooks with the repository's hook manager (lefthook install) and config with git config, or ask the user."
 }
 
 # https://www.gnu.org/software/coreutils/manual/html_node/Target-directory.html and https://download.samba.org/pub/rsync/rsync.1
@@ -656,24 +653,44 @@ tar_extracts() {
 }
 
 write_dir_target() {
-  local d s blanket=0
+  local d s t kind blanket=0 bound fix
+  local -a targets=()
   [[ "${1:-}" == --blanket ]] && blanket=1 && shift
   d="$1"
   shift
-  write_target "$d"
-  if ((blanket)); then
-    write_target "$d/hooks/x"
-    write_target "$d/config"
+  if ((JUDGING_EMPTY)); then
+    [[ -n "$d" ]] || return 0
+    empty_write_check "$d"
   fi
+  targets=("$d")
+  ((blanket)) && targets+=("$d/hooks/x" "$d/config")
   for s; do
     s="${s%/}"
-    write_target "$d/${s##*/}"
+    targets+=("$d/${s##*/}")
+  done
+  for t in "${targets[@]}"; do
+    path_kind_to kind "$t"
+    [[ -n "$kind" ]] || continue
+    if [[ "$d" == '$'* && "$TOOL_NAME" != PowerShell ]] && source_scope && bound_dir_to bound "$d"; then
+      set -- "$bound" "$@"
+      ((blanket)) && set -- --blanket "$@"
+      write_dir_target "$@"
+      return
+    fi
+    if [[ "$d" =~ ^\$([A-Za-z_][A-Za-z0-9_]*|\{[^/}]*\})/*$ ]]; then
+      fix="Set the variable once in the same command, to a literal path or to \$(mktemp -d), outside any git directory, and run nothing but mkdir on that folder before the write."
+      [[ "$TOOL_NAME" == PowerShell ]] && fix="Spell the destination out as a literal path outside any git directory."
+      block "hooks-dir-write" \
+        "BLOCKED: this command writes files into $d, a folder this hook cannot tell from a git directory, whose hooks git runs with no permission check. $fix $HOOK_INSTALL_FIX"
+    fi
+    write_target "$t" "$d"
   done
 }
 
 file_write_check() {
   local -a w=("$@") args=()
   local i n=$# cmd a inplace=0 kind vf
+  SEG_WORDS=("$@")
   for i in "${!HOOK_SEG_REDIR_OP[@]}"; do
     case "${HOOK_SEG_REDIR_OP[i]}" in
       '>' | '>>' | '>|' | '<>') write_target "${HOOK_SEG_REDIR_TARGET[i]}" ;;
@@ -863,16 +880,11 @@ ps_statement() {
       [[ "$t" =~ $redir_re ]] && ((i++))
       continue
     }
-    if [[ -n "$want" ]]; then
-      case "$want" in
-        path) paths+=("$t") ;;
-        dest) dest="$t" ;;
-        name) names+=("$t") ;;
-        value) values+=("$t") ;;
-        *) ;;
-      esac
-      want=""
-    elif [[ "$t" =~ ^-([A-Za-z]+)(:(.*))?$ ]]; then
+    if [[ -z "$want" ]]; then
+      if ! [[ "$t" =~ ^-([A-Za-z]+)(:(.*))?$ ]]; then
+        pos+=("$t")
+        continue
+      fi
       n="${BASH_REMATCH[1],,}"
       case "$n" in
         pa* | li* | lp | ps* | fi | fil | filep*) want=path ;;
@@ -880,26 +892,20 @@ ps_statement() {
         na*) want=name ;;
         ta* | va*) want=value ;;
         en* | it* | ty* | del* | wi* | st* | filt* | inc* | exc* | cr*) want=skip ;;
-        rec*)
-          blanket=--blanket
-          want=""
-          ;;
-        *) want="" ;;
+        rec*) blanket=--blanket ;;
+        *) ;;
       esac
-      if [[ -n "$want" && -n "${BASH_REMATCH[2]}" ]]; then
-        p="${BASH_REMATCH[3]}"
-        case "$want" in
-          path) paths+=("$p") ;;
-          dest) dest="$p" ;;
-          name) names+=("$p") ;;
-          value) values+=("$p") ;;
-          *) ;;
-        esac
-        want=""
-      fi
-    else
-      pos+=("$t")
+      [[ -n "$want" && -n "${BASH_REMATCH[2]}" ]] || continue
+      t="${BASH_REMATCH[3]}"
     fi
+    case "$want" in
+      path) paths+=("$t") ;;
+      dest) dest="$t" ;;
+      name) names+=("$t") ;;
+      value) values+=("$t") ;;
+      *) ;;
+    esac
+    want=""
   done
   case "$cmd" in
     set-location | sl | cd | chdir | push-location | pushd)
@@ -926,7 +932,6 @@ ps_statement() {
   return 0
 }
 
-# shellcheck disable=SC2016  # regex text matching a literal PowerShell $env: name, not an expansion
 ps_env_sets_hook_config() {
   local lc="${1,,}" scan head q=$'[\'"]?' sev
   [[ "$lc" == *git_config_* || "$lc" == *git_template_dir* || "$lc" == *env:*home* ]] || return 1

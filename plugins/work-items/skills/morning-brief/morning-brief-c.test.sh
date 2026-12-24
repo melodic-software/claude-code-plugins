@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# test-scope: plugins/work-items/skills/morning-brief/scripts/morning-brief.sh plugins/work-items/skills/morning-brief/scripts/lib/* plugins/work-items/skills/morning-brief/morning-brief-test-lib.sh plugins/work-items/skills/morning-brief/fixtures/az-rest-la-usage-query.json plugins/work-items/skills/morning-brief/fixtures/gh-issue-view-comments.json plugins/work-items/skills/morning-brief/fixtures/rest-issue-comments.json plugins/work-items/skills/morning-brief/fixtures/rest-open-issues.json plugins/work-items/skills/morning-brief/fixtures/gh-enterprise-billing-usage-summary.json plugins/work-items/skills/morning-brief/fixtures/gh-enterprise-billing-budgets.json plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/gh-planning-statuses.json plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/gh-issue-native-status-rest.json
-# shellcheck disable=SC2154  # shared fixtures and counters come from morning-brief-test-lib.sh
+# test-scope: plugins/work-items/skills/morning-brief/scripts/morning-brief.sh plugins/work-items/skills/morning-brief/scripts/lib/* plugins/work-items/lib/yaml-subset.awk plugins/work-items/skills/morning-brief/morning-brief-test-lib.sh plugins/work-items/skills/morning-brief/fixtures/az-rest-la-usage-query.json plugins/work-items/skills/morning-brief/fixtures/gh-issue-view-comments.json plugins/work-items/skills/morning-brief/fixtures/rest-issue-comments.json plugins/work-items/skills/morning-brief/fixtures/rest-open-issues.json plugins/work-items/skills/morning-brief/fixtures/gh-enterprise-billing-usage-summary.json plugins/work-items/skills/morning-brief/fixtures/gh-enterprise-billing-budgets.json plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/gh-planning-statuses.json plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/gh-issue-native-status-rest.json
 # shellcheck source=morning-brief-test-lib.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/morning-brief-test-lib.sh"
 mb_init_stubs
 mb_init_rest_fixtures
 mb_init_cost_alert_fixtures
+
+run_stub_cost() {
+  local mode="$1"
+  shift
+  local COST_ARGS=("$@")
+  run_stub "$mode"
+}
+cost_section() { section "$(cost_brief "$@")" "== Cost"; }
+CLEAR_BILLING=(--billing-usage-json "$TMP/billing-usage-clear.json" --billing-budgets-json "$TMP/billing-budgets-clear.json")
 
 OUT_COST_ALERT="$(cost_brief --billing-usage-json "$TMP/billing-usage-alert.json" --billing-budgets-json "$TMP/billing-budgets-alert.json" \
   --org-scan-json "$TMP/org-scan-alert.json" --azure-json "$TMP/azure-alert.json" "${ALERT_CONFIG[@]}")"
@@ -29,9 +37,7 @@ while IFS= read -r scan_repo; do
       "$TMP/org-scan-alert.json" >"$COST_LIVE/$(rest_key "repos/example/$scan_repo/contents/.github/workflows/$scan_file?ref=main").json"
   done < <(jq -r --arg r "$scan_repo" '.repos[] | select(.name == $r) | .workflows[].path | sub(".*/"; "")' "$TMP/org-scan-alert.json")
 done < <(jq -r '.repos[].name' "$TMP/org-scan-alert.json")
-COST_ARGS=("${ALERT_CONFIG[@]}")
-OUT_COST_LIVE="$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" MB_AZ_LOG="$TMP/az-log" run_stub rest)"
-COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+OUT_COST_LIVE="$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" MB_AZ_LOG="$TMP/az-log" run_stub_cost rest "${ALERT_CONFIG[@]}")"
 if [[ "$(section "$OUT_COST_LIVE" "== Cost")" == "$COST_ALERT" ]]; then
   pass "cost live: gh and az reads render the cost section as the fixtures do"
 else
@@ -58,39 +64,31 @@ assert_not_contains "cost live: no az extension command runs" "$AZ_LOG" "log-ana
 
 jq '.pricings.value[0].pricingTier = "Standard" | .defenderCost.properties.rows = [[7, "Storage", "Storage", "USD"]]' \
   "$TMP/azure-clear.json" >"$TMP/azure-plan-no-charge.json"
-OUT_PLAN="$(cost_brief --billing-usage-json "$TMP/billing-usage-clear.json" --billing-budgets-json "$TMP/billing-budgets-clear.json" \
-  --azure-json "$TMP/azure-plan-no-charge.json")"
+OUT_PLAN="$(cost_brief "${CLEAR_BILLING[@]}" --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-plan-no-charge.json")"
+assert_exit "defender: a plan off Free with no charge fails nothing" 0 "$?"
 COST_PLAN="$(section "$OUT_PLAN" "== Cost")"
-assert_exit "defender: a plan off Free with no charge fails nothing" 0 "$(
-  cost_brief --billing-usage-json "$TMP/billing-usage-clear.json" --billing-budgets-json "$TMP/billing-budgets-clear.json" \
-    --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-plan-no-charge.json" >/dev/null
-  echo $?
-)"
 assert_contains "defender: the plan off Free is listed as INFO" "$COST_PLAN" "INFO       Azure Defender plans: not Free: VirtualMachines (Standard)"
 assert_contains "defender: no Defender cost rows is OK" "$COST_PLAN" "OK         Azure Defender charges, month to date: no Defender cost rows"
 assert_not_contains "defender: a plan off Free with no charge raises no ALERT" "$COST_PLAN" "ALERT"
 assert_contains "data date: rows with no usage date never read as no usage rows" "$COST_PLAN" \
   "of 100 USD; usage data date unread; read 2026-07-20T08:00Z UTC"
 jq '.defenderCost.properties.rows = []' "$TMP/azure-clear.json" >"$TMP/azure-no-rows.json"
-assert_contains "data date: a query with no rows says so" "$(section "$(cost_brief --azure-json "$TMP/azure-no-rows.json")" "== Cost")" \
+assert_contains "data date: a query with no rows says so" "$(cost_section --azure-json "$TMP/azure-no-rows.json")" \
   "of 100 USD; no usage rows this month; read 2026-07-20T08:00Z UTC"
 
 jq '.defenderCost = {"__error": "Too Many Requests(Too many requests. Please retry.)"}' "$TMP/azure-clear.json" >"$TMP/azure-429.json"
-COST_ARGS=(--billing-usage-json "$TMP/billing-usage-clear.json" --billing-budgets-json "$TMP/billing-budgets-clear.json")
-OUT_429="$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-429.json" run_stub rest)"
-COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+OUT_429="$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-429.json" run_stub_cost rest "${CLEAR_BILLING[@]}")"
 assert_contains "defender: a throttled cost query is UNREADABLE with the error" "$(section "$OUT_429" "== Cost")" \
   "UNREADABLE Azure Defender charges, month to date: Too Many Requests(Too many requests. Please retry.)"
 assert_contains "defender: a throttled query counts the cost section as lost" "$OUT_429" "6 of 11 sections unreadable: stuck stranded landed agent-decided touches cost"
 jq '.defenderCost = {"properties": {"columns": [{"name": "ServiceName"}], "rows": []}}' "$TMP/azure-clear.json" >"$TMP/azure-cost-bad.json"
-assert_contains "defender: a cost response without its columns is UNREADABLE" "$(section "$(cost_brief --billing-usage-json "$TMP/billing-usage-clear.json" \
-  --billing-budgets-json "$TMP/billing-budgets-clear.json" --azure-json "$TMP/azure-cost-bad.json")" "== Cost")" \
+assert_contains "defender: a cost response without its columns is UNREADABLE" "$(cost_section "${CLEAR_BILLING[@]}" --azure-json "$TMP/azure-cost-bad.json")" \
   "UNREADABLE Azure Defender charges, month to date: could not parse the defenderCost response"
 
 jq '.usageItems[1] |= del(.netAmount)' "$TMP/billing-usage-clear.json" >"$TMP/billing-usage-no-net.json"
 jq '.budgets.value[0].properties |= del(.currentSpend)' "$TMP/azure-clear.json" >"$TMP/azure-no-spend.json"
-COST_MISSING="$(section "$(cost_brief --billing-usage-json "$TMP/billing-usage-no-net.json" --billing-budgets-json "$TMP/billing-budgets-clear.json" \
-  --azure-json "$TMP/azure-no-spend.json")" "== Cost")"
+COST_MISSING="$(cost_section --billing-usage-json "$TMP/billing-usage-no-net.json" --billing-budgets-json "$TMP/billing-budgets-clear.json" \
+  --azure-json "$TMP/azure-no-spend.json")"
 assert_contains "fail closed: a usage item with no netAmount is UNREADABLE" "$COST_MISSING" \
   "UNREADABLE GitHub usage 2026-07: could not parse the billing usage"
 assert_contains "fail closed: an Azure budget with no currentSpend is UNREADABLE" "$COST_MISSING" \
@@ -98,24 +96,21 @@ assert_contains "fail closed: an Azure budget with no currentSpend is UNREADABLE
 
 printf '{"message": "Resource protected by organization SAML enforcement. You must grant your Personal Access token access to this organization.", "documentation_url": "https://example.invalid/docs", "status": "403"}\n' >"$TMP/billing-403-sso.json"
 printf '{"message": "API rate limit exceeded for user ID 1.", "documentation_url": "https://example.invalid/docs", "status": "403"}\n' >"$TMP/billing-403-rate.json"
-COST_403_OTHER="$(section "$(cost_brief --billing-usage-json "$TMP/billing-403-sso.json" --billing-budgets-json "$TMP/billing-403-rate.json" \
-  --azure-json "$TMP/azure-clear.json")" "== Cost")"
+COST_403_OTHER="$(cost_section --billing-usage-json "$TMP/billing-403-sso.json" --billing-budgets-json "$TMP/billing-403-rate.json" \
+  --azure-json "$TMP/azure-clear.json")"
 assert_contains "403: SAML enforcement is UNREADABLE" "$COST_403_OTHER" \
   "UNREADABLE GitHub usage 2026-07: Resource protected by organization SAML enforcement."
 assert_contains "403: a rate limit is UNREADABLE" "$COST_403_OTHER" "UNREADABLE GitHub budgets: API rate limit exceeded for user ID 1."
 assert_not_contains "403: neither reads as a missing org admin" "$COST_403_OTHER" "org admin needed"
 
-COST_SUB_FAIL="$(section "$(PATH="$GH_STUB_DIR:$PATH" cost_brief --subscription 00000000-0000-0000-0000-000000000009 \
-  --billing-usage-json "$TMP/billing-usage-clear.json" --billing-budgets-json "$TMP/billing-budgets-clear.json")" "== Cost")"
+COST_SUB_FAIL="$(PATH="$GH_STUB_DIR:$PATH" cost_section --subscription 00000000-0000-0000-0000-000000000009 "${CLEAR_BILLING[@]}")"
 assert_contains "subscription: a named subscription az cannot read is UNREADABLE" "$COST_SUB_FAIL" \
   "UNREADABLE Azure subscription 00000000-0000-0000-0000-000000000009: Please run 'az login' to setup account."
 assert_not_contains "subscription: a named subscription is never skipped" "$COST_SUB_FAIL" "SKIPPED    Azure"
 
 jq 'del(.account)' "$TMP/azure-clear.json" >"$TMP/azure-skip.json"
-COST_ARGS=(--billing-usage-json "$TMP/billing-403.json" --billing-budgets-json "$TMP/billing-403.json" --azure-json "$TMP/azure-skip.json")
-OUT_ALL_SKIP="$(run_stub blocked)"
+OUT_ALL_SKIP="$(run_stub_cost blocked --billing-usage-json "$TMP/billing-403.json" --billing-budgets-json "$TMP/billing-403.json" --azure-json "$TMP/azure-skip.json")"
 RC_ALL_SKIP=$?
-COST_ARGS=("${CLEAR_COST_ARGS[@]}")
 assert_exit "no data: seven lost sections beside a cost section of UNREADABLE lines exit 5" 5 "$RC_ALL_SKIP"
 assert_contains "no data: the refused billing lines carry no data" "$(section "$OUT_ALL_SKIP" "== Cost")" \
   "UNREADABLE GitHub usage 2026-07: org admin needed"
@@ -123,8 +118,8 @@ assert_contains "no data: the refused billing lines carry no data" "$(section "$
 jq '.budgets[1] |= del(.prevent_further_usage)' "$TMP/billing-budgets-clear.json" >"$TMP/billing-budgets-no-stop.json"
 jq '.activity += [{"caller": "x@example.invalid", "eventTimestamp": "2000-01-01T00:00:00Z"}]
   | .defenderCost.properties.rows += [[9, null, null, "USD"]]' "$TMP/azure-clear.json" >"$TMP/azure-unclassified.json"
-COST_UNCLASSIFIED="$(section "$(cost_brief --billing-usage-json "$TMP/billing-usage-clear.json" \
-  --billing-budgets-json "$TMP/billing-budgets-no-stop.json" --azure-json "$TMP/azure-unclassified.json")" "== Cost")"
+COST_UNCLASSIFIED="$(cost_section --billing-usage-json "$TMP/billing-usage-clear.json" \
+  --billing-budgets-json "$TMP/billing-budgets-no-stop.json" --azure-json "$TMP/azure-unclassified.json")"
 assert_contains "fail closed: a budget with no prevent_further_usage is UNREADABLE" "$COST_UNCLASSIFIED" \
   "UNREADABLE GitHub budgets: could not parse the billing budgets"
 assert_not_contains "fail closed: a missing stop flag never reads as off" "$COST_UNCLASSIFIED" "stop at limit off"
@@ -140,8 +135,7 @@ jq --slurpfile la "$LA_CAPTURE" '.activity += [{"operationName": {"value": ""}, 
   | .laUsage["11111111-1111-1111-1111-111111111111"] = ($la[0] | .tables = [])
   | .laUsage["44444444-4444-4444-4444-444444444444"] = ($la[0] | .error = {"code": "PartialError", "details": []})' \
   "$TMP/azure-clear.json" >"$TMP/azure-wrong-types.json"
-COST_WRONG_TYPES="$(section "$(cost_brief --billing-usage-json "$TMP/billing-usage-clear.json" \
-  --billing-budgets-json "$TMP/billing-budgets-clear.json" --azure-json "$TMP/azure-wrong-types.json")" "== Cost")"
+COST_WRONG_TYPES="$(cost_section "${CLEAR_BILLING[@]}" --azure-json "$TMP/azure-wrong-types.json")"
 assert_contains "fail closed: a cost row whose names are not strings is UNREADABLE" "$COST_WRONG_TYPES" \
   "UNREADABLE Azure Defender charges, month to date: could not parse the defenderCost response"
 assert_not_contains "fail closed: such a row never reads as no Defender cost rows" "$COST_WRONG_TYPES" "no Defender cost rows"
@@ -157,21 +151,25 @@ assert_contains "fail closed: a partial Log Analytics result is UNREADABLE, neve
 NO_AZ_PATH="$TMP/no-az-bin"
 mkdir -p "$NO_AZ_PATH"
 IFS=: read -ra _path_dirs <<<"$PATH"
+declare -A _seen=()
+_links=()
 for _d in "${_path_dirs[@]}"; do
   for _f in "$_d"/*; do
-    [[ "${_f##*/}" != az && -x "$_f" && ! -e "$NO_AZ_PATH/${_f##*/}" ]] && ln -s "$_f" "$NO_AZ_PATH/${_f##*/}"
+    _name="${_f##*/}"
+    [[ "$_name" != az && -x "$_f" && -z "${_seen[$_name]+x}" ]] || continue
+    _seen[$_name]=1
+    _links+=("$_f")
   done
 done
+for ((_i = 0; _i < ${#_links[@]}; _i += 500)); do ln -s "${_links[@]:_i:500}" "$NO_AZ_PATH/"; done
 if PATH="$NO_AZ_PATH" command -v az >/dev/null 2>&1; then
   fail "no az: a PATH without az could be built" "az absent" "$(PATH="$NO_AZ_PATH" command -v az)"
 else
-  COST_NO_AZ_BIN="$(section "$(PATH="$NO_AZ_PATH" cost_brief --org example --org-scan-json "$TMP/org-scan-clear.json" \
-    --billing-usage-json "$TMP/billing-usage-clear.json" --billing-budgets-json "$TMP/billing-budgets-clear.json")" "== Cost")"
+  COST_NO_AZ_BIN="$(PATH="$NO_AZ_PATH" cost_section --org example --org-scan-json "$TMP/org-scan-clear.json" "${CLEAR_BILLING[@]}")"
   assert_eq "no az: without --subscription every Azure line is UNREADABLE" "10" \
     "$(grep -c "^  UNREADABLE Azure .*: az not installed; install az$" <<<"$COST_NO_AZ_BIN")"
   assert_eq "no az: no Azure line is SKIPPED" "0" "$(grep -c SKIPPED <<<"$COST_NO_AZ_BIN")"
-  COST_NO_AZ_SUB="$(section "$(PATH="$NO_AZ_PATH" cost_brief --subscription 00000000-0000-0000-0000-000000000009 \
-    --billing-usage-json "$TMP/billing-usage-clear.json" --billing-budgets-json "$TMP/billing-budgets-clear.json")" "== Cost")"
+  COST_NO_AZ_SUB="$(PATH="$NO_AZ_PATH" cost_section --subscription 00000000-0000-0000-0000-000000000009 "${CLEAR_BILLING[@]}")"
   assert_contains "no az: with --subscription Azure is UNREADABLE" "$COST_NO_AZ_SUB" \
     "UNREADABLE Azure subscription 00000000-0000-0000-0000-000000000009: az not installed; install az"
   assert_eq "no az: with --subscription every Azure line is UNREADABLE" "10" "$(grep -c "^  UNREADABLE Azure " <<<"$COST_NO_AZ_SUB")"
@@ -179,9 +177,7 @@ fi
 
 jq '.account.name = "sub\u001b]0;title\u0007-example\u001b[31m" | .pricings = {"__error": "boom\u001b[2Jcleared"}' \
   "$TMP/azure-clear.json" >"$TMP/azure-escapes.json"
-COST_ARGS=(--billing-usage-json "$TMP/billing-usage-clear.json" --billing-budgets-json "$TMP/billing-budgets-clear.json")
-COST_ESC="$(section "$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-escapes.json" run_stub rest)" "== Cost")"
-COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+COST_ESC="$(section "$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-escapes.json" run_stub_cost rest "${CLEAR_BILLING[@]}")" "== Cost")"
 assert_contains "escapes: the subscription name prints without its control characters" "$COST_ESC" \
   "INFO       Azure subscription: sub ]0;title -example [31m (Enabled)"
 assert_contains "escapes: an error message prints without its control characters" "$COST_ESC" \
@@ -191,9 +187,9 @@ assert_eq "escapes: no ESC or BEL reaches the cost section" "0" "$(grep -c $'[\x
 jq '.usageItems[1] |= del(.unitType)' "$TMP/billing-usage-clear.json" >"$TMP/billing-usage-no-unit.json"
 jq '.budgets.value[0].properties |= del(.forecastSpend) | del(.scheduledActions)
   | .laUsage = {}' "$TMP/azure-clear.json" >"$TMP/azure-new-reads-fail.json"
-COST_NEW_FAIL="$(section "$(cost_brief --billing-usage-json "$TMP/billing-usage-no-unit.json" \
+COST_NEW_FAIL="$(cost_section --billing-usage-json "$TMP/billing-usage-no-unit.json" \
   --billing-budgets-json "$TMP/billing-budgets-clear.json" --org-scan-json "$TMP/org-scan-clear.json" \
-  --azure-json "$TMP/azure-new-reads-fail.json" --actions-included-minutes 3000)" "== Cost")"
+  --azure-json "$TMP/azure-new-reads-fail.json" --actions-included-minutes 3000)"
 assert_contains "unreadable: an Actions item with no unit makes the minutes line UNREADABLE" "$COST_NEW_FAIL" \
   "UNREADABLE GitHub Actions minutes 2026-07, private repos: could not parse the billing usage"
 assert_contains "unreadable: and the storage line" "$COST_NEW_FAIL" \
@@ -205,10 +201,10 @@ assert_contains "unreadable: no scheduled actions read is UNREADABLE" "$COST_NEW
 assert_contains "unreadable: a workspace whose query failed is UNREADABLE by name" "$COST_NEW_FAIL" \
   "UNREADABLE Azure Log Analytics log-example: no laUsage/11111111-1111-1111-1111-111111111111 in --azure-json"
 jq 'del(.workspaces)' "$TMP/azure-clear.json" >"$TMP/azure-no-workspaces.json"
-assert_contains "unreadable: no workspace list is UNREADABLE" "$(section "$(cost_brief --azure-json "$TMP/azure-no-workspaces.json")" "== Cost")" \
+assert_contains "unreadable: no workspace list is UNREADABLE" "$(cost_section --azure-json "$TMP/azure-no-workspaces.json")" \
   "UNREADABLE Azure Log Analytics: no workspaces in --azure-json"
 printf '{"admins": "owner-example", "repos": []}\n' >"$TMP/org-scan-bad.json"
-COST_SCAN_BAD="$(section "$(cost_brief --org-scan-json "$TMP/org-scan-bad.json")" "== Cost")"
+COST_SCAN_BAD="$(cost_section --org-scan-json "$TMP/org-scan-bad.json")"
 assert_contains "unreadable: an org scan of the wrong shape makes both scan lines UNREADABLE" "$COST_SCAN_BAD" \
   "UNREADABLE GitHub collaborators: could not parse the org scan"
 assert_contains "unreadable: the workflow line too" "$COST_SCAN_BAD" \
@@ -217,9 +213,7 @@ SCAN_FAIL="$TMP/rest-scan-fail"
 mkdir -p "$SCAN_FAIL"
 cp "$COST_LIVE/"*.json "$SCAN_FAIL/"
 rm "$SCAN_FAIL/$(rest_key "repos/example/app-private/collaborators?affiliation=direct&per_page=100").json"
-COST_ARGS=(--azure-json "$TMP/azure-clear.json")
-COST_SCAN_FAIL="$(section "$(MB_GH_FIXTURES="$SCAN_FAIL" run_stub rest)" "== Cost")"
-COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+COST_SCAN_FAIL="$(section "$(MB_GH_FIXTURES="$SCAN_FAIL" run_stub_cost rest --azure-json "$TMP/azure-clear.json")" "== Cost")"
 assert_contains "unreadable: a failed collaborator read names the repo" "$COST_SCAN_FAIL" \
   "UNREADABLE GitHub collaborators: app-private collaborators: Not Found (HTTP 404)"
 assert_contains "unreadable: the live usage lines still print beside it" "$COST_SCAN_FAIL" \
@@ -239,7 +233,7 @@ jq -n '{admins: ["owner-example"], partial: 0, repos: [{name: "app-forms", visib
     {path: ".github/workflows/comment-list.yml", text: "on:\n  - pull_request_target   # forks\njobs:\n  t:\n    steps:\n      - run: echo ${{ secrets.LIST_CLAUDE_KEY }} # note\n"},
     {path: ".github/workflows/inherit-pr.yml", text: "on: pull_request\njobs:\n  call:\n    uses: example/shared/.github/workflows/review.yml@main\n    secrets: inherit\n"},
     {path: ".github/workflows/plain-index.yml", text: "on: pull_request_target\njobs:\n  t:\n    steps:\n      - run: echo ${{ secrets[\u0027PLAIN_TOKEN\u0027] }}\n"}]}]}' >"$TMP/org-scan-forms.json"
-COST_FORMS="$(section "$(cost_brief --org-scan-json "$TMP/org-scan-forms.json" --azure-json "$TMP/azure-clear.json")" "== Cost")"
+COST_FORMS="$(cost_section --org-scan-json "$TMP/org-scan-forms.json" --azure-json "$TMP/azure-clear.json")"
 assert_contains "fork forms: a quoted event in a flow sequence is a fork trigger" "$COST_FORMS" \
   "ALERT      GitHub fork-triggered workflows: app-forms .github/workflows/flow-seq.yml: pull_request_target reads SEQ_CLAUDE_KEY"
 assert_contains "fork forms: an event key in a flow mapping is a fork trigger" "$COST_FORMS" \
@@ -265,14 +259,14 @@ assert_not_contains "fork forms: a literal index without _CLAUDE_ keeps the name
 assert_not_contains "fork forms: no OK line beside the alerts" "$COST_FORMS" "OK         GitHub fork-triggered workflows"
 
 printf '{"admins": ["owner-example"], "partial": 0, "repos": []}\n' >"$TMP/org-scan-empty.json"
-COST_SCAN_EMPTY="$(section "$(cost_brief --org-scan-json "$TMP/org-scan-empty.json" --azure-json "$TMP/azure-clear.json")" "== Cost")"
+COST_SCAN_EMPTY="$(cost_section --org-scan-json "$TMP/org-scan-empty.json" --azure-json "$TMP/azure-clear.json")"
 assert_contains "scan counts: no repo listed makes the collaborators line UNREADABLE" "$COST_SCAN_EMPTY" \
   "UNREADABLE GitHub collaborators: the org scan listed 0 repos; check that gh auth status can read the org's repos"
 assert_contains "scan counts: and the workflows line" "$COST_SCAN_EMPTY" \
   "UNREADABLE GitHub fork-triggered workflows: the org scan listed 0 repos; check that gh auth status can read the org's repos"
 assert_not_contains "scan counts: no repo listed is never OK" "$COST_SCAN_EMPTY" "OK         GitHub collaborators"
 jq '.partial = 4' "$TMP/org-scan-clear.json" >"$TMP/org-scan-capped.json"
-COST_SCAN_CAPPED="$(section "$(cost_brief --org-scan-json "$TMP/org-scan-capped.json" --azure-json "$TMP/azure-clear.json")" "== Cost")"
+COST_SCAN_CAPPED="$(cost_section --org-scan-json "$TMP/org-scan-capped.json" --azure-json "$TMP/azure-clear.json")"
 assert_contains "scan counts: a capped workflow read is UNREADABLE with its counts" "$COST_SCAN_CAPPED" \
   "UNREADABLE GitHub fork-triggered workflows: read 2 workflow files on 2 repos; 4 more not read (raise --workflow-read-limit)"
 assert_not_contains "scan counts: a capped workflow read is never OK" "$COST_SCAN_CAPPED" "OK         GitHub fork-triggered workflows"
@@ -281,14 +275,12 @@ jq '.defenderCost.properties.nextLink = "https://management.azure.com/subscripti
   | .defenderCost_2 = {properties: {nextLink: null, columns: .defenderCost.properties.columns,
       rows: [[3, "Microsoft Defender for Cloud", "Microsoft Defender for Servers", "USD", 20260720]]}}' \
   "$TMP/azure-clear.json" >"$TMP/azure-paged.json"
-COST_PAGED="$(section "$(cost_brief --azure-json "$TMP/azure-paged.json")" "== Cost")"
+COST_PAGED="$(cost_section --azure-json "$TMP/azure-paged.json")"
 assert_contains "pages: a charge on the cost query's second page is read" "$COST_PAGED" \
   "ALERT      Azure Defender charges, month to date: 3 USD"
 assert_contains "pages: the data date comes from every page" "$COST_PAGED" "; usage data through 2026-07-20; read 2026-07-20T08:00Z UTC"
-COST_ARGS=(--billing-usage-json "$TMP/billing-usage-clear.json" --billing-budgets-json "$TMP/billing-budgets-clear.json" --org-scan-json "$TMP/org-scan-clear.json")
 : >"$TMP/az-log-paged"
-COST_PAGED_LIVE="$(section "$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-paged.json" MB_AZ_LOG="$TMP/az-log-paged" run_stub rest)" "== Cost")"
-COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+COST_PAGED_LIVE="$(section "$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-paged.json" MB_AZ_LOG="$TMP/az-log-paged" run_stub_cost rest "${CLEAR_BILLING[@]}" --org-scan-json "$TMP/org-scan-clear.json")" "== Cost")"
 assert_contains "pages live: the next page is read with az" "$COST_PAGED_LIVE" "ALERT      Azure Defender charges, month to date: 3 USD"
 assert_eq "pages live: one POST per page" "2" "$(grep -c -- "rest --method post --url https://management" "$TMP/az-log-paged")"
 Q_URL="https://management.azure.com/subscriptions/00000000-0000-0000-0000-000000000001/providers/Microsoft.CostManagement/query?api-version=2023-11-01"
@@ -303,7 +295,7 @@ BAD_NEXT=(
 )
 for _bad in "${BAD_NEXT[@]}"; do
   jq --arg n "${_bad#*=}" '.defenderCost.properties.nextLink = $n' "$TMP/azure-paged.json" >"$TMP/azure-paged-bad.json"
-  COST_BAD_NEXT="$(section "$(cost_brief --azure-json "$TMP/azure-paged-bad.json")" "== Cost")"
+  COST_BAD_NEXT="$(cost_section --azure-json "$TMP/azure-paged-bad.json")"
   assert_contains "pages: a next page that is not the query endpoint is never read (${_bad%%=*})" "$COST_BAD_NEXT" \
     "UNREADABLE Azure Defender charges, month to date: the cost query's next page is not the query endpoint; it was not read"
 done
@@ -312,10 +304,8 @@ assert_contains "pages: the budget line still prints, its data date unread" "$CO
 jq --arg n "$Q_URL&\$skiptoken=AB%2FC%2BD%3D" \
   '.defenderCost.properties.nextLink = $n | .["defenderCost_AB%2FC%2BD%3D"] = .defenderCost_2' \
   "$TMP/azure-paged.json" >"$TMP/azure-paged-token.json"
-COST_ARGS=(--billing-usage-json "$TMP/billing-usage-clear.json" --billing-budgets-json "$TMP/billing-budgets-clear.json" --org-scan-json "$TMP/org-scan-clear.json")
 : >"$TMP/az-log-token"
-COST_TOKEN_LIVE="$(section "$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-paged-token.json" MB_AZ_LOG="$TMP/az-log-token" run_stub rest)" "== Cost")"
-COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+COST_TOKEN_LIVE="$(section "$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-paged-token.json" MB_AZ_LOG="$TMP/az-log-token" run_stub_cost rest "${CLEAR_BILLING[@]}" --org-scan-json "$TMP/org-scan-clear.json")" "== Cost")"
 assert_contains "pages live: a skiptoken with encoded / + = is followed" "$COST_TOKEN_LIVE" "ALERT      Azure Defender charges, month to date: 3 USD"
 assert_eq "pages live: a skiptoken with encoded / + = gets one POST per page" "2" "$(grep -c -- "rest --method post --url https://management" "$TMP/az-log-token")"
 jq --arg n "${Q_URL/subscriptions/subscr$'\xc4\xb0'ptions}&\$skiptoken=2" '.defenderCost.properties.nextLink = $n' \
@@ -358,11 +348,8 @@ morning_brief:
   anomaly_alert: anomaly-example
   expiry_days: 30
 EOF
-  CFG_BRIEF=(--now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json"
-    --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged-clean.json"
-    --lane-runs-json "$TMP/lanes-empty.json" --billing-usage-json "$TMP/billing-usage-clear.json"
-    --billing-budgets-json "$TMP/billing-budgets-clear.json" --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")
-  COST_TEAM="$(section "$(cd "$CFG" && bash "$BRIEF" "${CFG_BRIEF[@]}" 2>&1)" "== Cost")"
+  CFG_COST=("${CLEAR_BILLING[@]}" --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")
+  COST_TEAM="$(cd "$CFG" && cost_section "${CFG_COST[@]}")"
   assert_contains "settings: the team file's values apply" "$COST_TEAM" \
     "ALERT      GitHub Actions minutes 2026-07, private repos: 400 of 3000 minutes included (13%)"
   assert_contains "settings: a team list applies" "$COST_TEAM" \
@@ -374,7 +361,7 @@ morning_brief:
   usage_alert_percent: 90
   actions_included_minutes: lots
 EOF
-  OUT_LOCAL="$(cd "$CFG" && bash "$BRIEF" "${CFG_BRIEF[@]}" 2>&1)"
+  OUT_LOCAL="$(cd "$CFG" && cost_brief "${CFG_COST[@]}")"
   COST_LOCAL="$(section "$OUT_LOCAL" "== Cost")"
   assert_contains "settings: the personal file beats the team file" "$COST_LOCAL" \
     "OK         GitHub Actions storage 2026-07, private repos: 100 of 1488 GB-hours included (7%)"
@@ -382,12 +369,12 @@ EOF
     "morning-brief: work-items.local.yaml: morning_brief.actions_included_minutes has an invalid value (lots); the default is used"
   assert_contains "settings: an invalid value takes the default, never the team file's" "$COST_LOCAL" \
     "INFO       GitHub Actions minutes 2026-07, private repos: 400 minutes used; included amount not configured"
-  COST_FLAG="$(section "$(cd "$CFG" && bash "$BRIEF" "${CFG_BRIEF[@]}" --usage-alert-percent 5 --actions-included-minutes 4000 2>&1)" "== Cost")"
+  COST_FLAG="$(cd "$CFG" && cost_section "${CFG_COST[@]}" --usage-alert-percent 5 --actions-included-minutes 4000)"
   assert_contains "settings: a flag beats both files" "$COST_FLAG" \
     "ALERT      GitHub Actions minutes 2026-07, private repos: 400 of 4000 minutes included (10%)"
   assert_contains "settings: a flag is reported with its value as the flag" "$COST_FLAG" "usage_alert_percent=5 (flag)"
   printf 'morning_brief:\n  org: [unclosed\n' >"$CFG/docs/conventions/work-items.local.yaml"
-  OUT_BROKEN="$(cd "$CFG" && bash "$BRIEF" "${CFG_BRIEF[@]}" 2>&1)"
+  OUT_BROKEN="$(cd "$CFG" && cost_brief "${CFG_COST[@]}")"
   assert_contains "settings: a file that cannot be parsed is named and skipped" "$OUT_BROKEN" \
     "work-items.local.yaml could not be parsed"
   assert_contains "settings: the team file still applies beside it" "$(section "$OUT_BROKEN" "== Cost")" \
@@ -395,23 +382,22 @@ EOF
   rm "$CFG/docs/conventions/work-items.local.yaml"
   printf 'morning_brief:\n  actions_included_minutes: 9999\n' >"$TMP/cfg-outside.yaml"
   ln -s "$TMP/cfg-outside.yaml" "$CFG/docs/conventions/work-items.local.yaml"
-  OUT_LINK="$(cd "$CFG" && bash "$BRIEF" "${CFG_BRIEF[@]}" 2>&1)"
+  OUT_LINK="$(cd "$CFG" && cost_brief "${CFG_COST[@]}")"
   assert_contains "settings: a symlinked layer is named and skipped" "$OUT_LINK" "work-items.local.yaml is a symlink; that layer is skipped"
   assert_not_contains "settings: a symlinked layer's target is never read" "$(section "$OUT_LINK" "== Cost")" "of 9999 minutes included"
   rm "$CFG/docs/conventions/work-items.local.yaml"
-  printf 'morning_brief:\n  required_budgets: budget-example\n' >"$TMP/cfg-scalar.yaml"
   mkdir -p "$TMP/cfg-home"
-  cp "$TMP/cfg-scalar.yaml" "$TMP/cfg-home/work-items.yaml"
-  OUT_SCALAR="$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-home" 2>&1)"
+  printf 'morning_brief:\n  required_budgets: budget-example\n' >"$TMP/cfg-home/work-items.yaml"
+  OUT_SCALAR="$(cost_brief "${CFG_COST[@]}" --config-home "$TMP/cfg-home")"
   assert_contains "settings: a list key given a scalar is invalid" "$OUT_SCALAR" \
     "morning_brief.required_budgets has an invalid value"
-  assert_contains "settings: --config-home names the home" "$(section "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$CFG/docs/conventions" 2>&1)" "== Cost")" \
+  assert_contains "settings: --config-home names the home" "$(cost_section "${CFG_COST[@]}" --config-home "$CFG/docs/conventions")" \
     "settings: org=team-org (work-items.yaml)"
-  OUT_BARE="$(cd "${BRIEF%/*}" && bash "${BRIEF##*/}" "${CFG_BRIEF[@]}" --config-home "$CFG/docs/conventions" 2>&1)"
+  OUT_BARE="$(cd "${BRIEF%/*}" && BRIEF="${BRIEF##*/}" cost_brief "${CFG_COST[@]}" --config-home "$CFG/docs/conventions")"
   assert_contains "settings: a bare-filename run reads the team file" "$(section "$OUT_BARE" "== Cost")" \
     "settings: org=team-org (work-items.yaml)"
   assert_not_contains "settings: a bare-filename run parses the team file" "$OUT_BARE" "could not be parsed"
-  assert_contains "settings: outside a checkout no file is read" "$(section "$(bash "$BRIEF" "${CFG_BRIEF[@]}" 2>&1)" "== Cost")" \
+  assert_contains "settings: outside a checkout no file is read" "$(cost_section "${CFG_COST[@]}")" \
     "settings: defaults (no morning_brief cost key in work-items.yaml or work-items.local.yaml)"
   NET_BIN="$TMP/net-bin"
   mkdir -p "$NET_BIN"
@@ -419,51 +405,38 @@ EOF
     printf '#!/usr/bin/env bash\nprintf "%%s %%s\\n" "%s" "$*" >>"%s"\nexit 1\n' "$_tool" "$TMP/net-log" >"$NET_BIN/$_tool"
     chmod +x "$NET_BIN/$_tool"
   done
-  printf 'morning_brief:\n  org: team-org\n  subscription: 00000000-0000-0000-0000-000000000009\n' >"$TMP/cfg-net.yaml"
   mkdir -p "$TMP/cfg-net"
-  cp "$TMP/cfg-net.yaml" "$TMP/cfg-net/work-items.yaml"
+  printf 'morning_brief:\n  org: team-org\n  subscription: 00000000-0000-0000-0000-000000000009\n' >"$TMP/cfg-net/work-items.yaml"
   : >"$TMP/net-log"
-  OUT_NET="$(PATH="$NET_BIN:$PATH" bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/pr.json" --behind-json "$TMP/behind.json" \
-    --decisions-json "$TMP/decisions.json" --telemetry-json "$TMP/telemetry.json" --merged-json "$TMP/merged-clean.json" \
-    --lane-runs-json "$TMP/lanes-empty.json" --config-home "$TMP/cfg-net" 2>&1)"
+  OUT_NET="$(PATH="$NET_BIN:$PATH" cost_brief --config-home "$TMP/cfg-net")"
   assert_eq "settings: a team-file org and subscription make no gh or az call in a fixture run" "" "$(cat "$TMP/net-log")"
   assert_contains "settings: the GitHub lines say the run was not live" "$(section "$OUT_NET" "== Cost")" \
     "UNREADABLE GitHub usage 2026-07: not read live in a fixture run; pass --org or the billing and org-scan fixtures"
   printf 'morning_brief:\n  org: "bad org;x"\n  log_cap_alert_percent: 101\n' >"$TMP/cfg-net/work-items.yaml"
-  OUT_BAD_VALUES="$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-net" 2>&1)"
+  OUT_BAD_VALUES="$(cost_brief "${CFG_COST[@]}" --config-home "$TMP/cfg-net")"
   assert_contains "settings: an org that is not a GitHub owner name is invalid" "$OUT_BAD_VALUES" \
     "morning_brief.org has an invalid value"
   assert_contains "settings: a percent above 100 is invalid" "$OUT_BAD_VALUES" \
     "morning_brief.log_cap_alert_percent has an invalid value"
   printf 'morning_brief:\n  "org\033[2J":1\n' >"$TMP/cfg-net/work-items.yaml"
-  OUT_ESC_KEY="$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-net" 2>&1)"
+  OUT_ESC_KEY="$(cost_brief "${CFG_COST[@]}" --config-home "$TMP/cfg-net")"
   assert_contains "settings: a parse error quoting a key is reported" "$OUT_ESC_KEY" "work-items.yaml could not be parsed"
   assert_eq "settings: no ESC from a key reaches the terminal" "0" "$(grep -c $'\x1b' <<<"$OUT_ESC_KEY")"
   mkdir -p "$TMP/cfg-decision"
-  printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: awaiting-owner\n' >"$TMP/cfg-decision/work-items.yaml"
-  assert_contains "decision label: the binding's owner-decision role label names it" \
-    "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
-    "== Parked decisions (awaiting-owner) with RECOMMENDED lines =="
-  printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: " awaiting-owner "\n' >"$TMP/cfg-decision/work-items.yaml"
-  assert_contains "decision label: a padded role label is trimmed" \
-    "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
-    "== Parked decisions (awaiting-owner) with RECOMMENDED lines =="
+  decision_label_case() {
+    printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: %s\n' "$2" >"$TMP/cfg-decision/work-items.yaml"
+    assert_contains "decision label: $1" "$(cost_brief "${CFG_COST[@]}" --config-home "$TMP/cfg-decision" "${@:4}")" \
+      "== Parked decisions ($3) with RECOMMENDED lines =="
+  }
+  decision_label_case "the binding's owner-decision role label names it" awaiting-owner awaiting-owner
+  decision_label_case "a padded role label is trimmed" '" awaiting-owner "' awaiting-owner
   for unset in null '~' 'NULL # unset' $'null\r'; do
-    printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: %s\n' "$unset" >"$TMP/cfg-decision/work-items.yaml"
-    assert_contains "decision label: a null role label takes the default ($(printf '%q' "$unset"))" \
-      "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
-      "== Parked decisions (needs-owner-decision) with RECOMMENDED lines =="
+    decision_label_case "a null role label takes the default ($(printf '%q' "$unset"))" "$unset" needs-owner-decision
   done
   for quoted in "'null'" '"~"'; do
-    printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: %s\n' "$quoted" >"$TMP/cfg-decision/work-items.yaml"
-    assert_contains "decision label: a quoted null is a label ($quoted)" \
-      "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" 2>&1)" \
-      "== Parked decisions (${quoted:1:-1}) with RECOMMENDED lines =="
+    decision_label_case "a quoted null is a label ($quoted)" "$quoted" "${quoted:1:-1}"
   done
-  printf 'tracker:\n  config:\n    role_labels:\n      owner-decision: awaiting-owner\n' >"$TMP/cfg-decision/work-items.yaml"
-  assert_contains "decision label: the flag beats the binding" \
-    "$(bash "$BRIEF" "${CFG_BRIEF[@]}" --config-home "$TMP/cfg-decision" --decision-label decide 2>&1)" \
-    "== Parked decisions (decide) with RECOMMENDED lines =="
+  decision_label_case "the flag beats the binding" awaiting-owner decide --decision-label decide
 fi
 
 MODEL_JSON='{"field-id": "48484079",
@@ -512,12 +485,13 @@ cat >"$TMP/decisions-407.json" <<'EOF'
 [{"number": 407, "title": "parked on the label", "url": "http://x/i/407", "body": "RECOMMENDED: the labeled option.", "comments": []}]
 EOF
 
-run_status() {
+run_no_status() {
   bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/empty.json" \
     --decisions-json "$TMP/decisions-407.json" --telemetry-json "$TMP/empty.json" --merged-json "$TMP/merged-clean.json" \
     --lane-runs-json "$TMP/lanes-empty.json" "${CLEAR_COST_ARGS[@]}" --stuck-json "$TMP/stuck.json" \
-    --touch-json "$TMP/touch-empty.json" --status-json "$TMP/status.json" "$@" 2>&1
+    --touch-json "$TMP/touch-empty.json" "$@" 2>&1
 }
+run_status() { run_no_status --status-json "$TMP/status.json" "$@"; }
 OUT_STATUS="$(run_status)"
 assert_exit "status: a fully fixtured brief with a model exits 0" 0 "$?"
 STATUS_Q="$(section "$OUT_STATUS" "== Queues")"
@@ -559,10 +533,7 @@ assert_contains "status parents: a parent whose sub-issues are all completed cou
 printf '{"model": null, "pages": []}\n' >"$TMP/status-none.json"
 assert_eq "status: no model renders exactly as no --status-json" \
   "$(run_status --status-json "$TMP/status-none.json")" \
-  "$(bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" --pr-json "$TMP/empty.json" \
-    --decisions-json "$TMP/decisions-407.json" --telemetry-json "$TMP/empty.json" --merged-json "$TMP/merged-clean.json" \
-    --lane-runs-json "$TMP/lanes-empty.json" "${CLEAR_COST_ARGS[@]}" --stuck-json "$TMP/stuck.json" \
-    --touch-json "$TMP/touch-empty.json" 2>&1)"
+  "$(run_no_status)"
 
 jq '.model.options |= with_entries(if .key == "3" then .key = "30" else . end)' "$TMP/status.json" >"$TMP/status-unmapped.json"
 OUT_UNMAPPED="$(run_status --status-json "$TMP/status-unmapped.json")"
@@ -585,9 +556,10 @@ assert_contains "status: an error document for the fixture is UNREADABLE" \
   "$(section "$(run_status --status-json "$TMP/status-doc-error.json")" "== Queues")" "UNREADABLE: boom model"
 assert_not_contains "status: a failed field read never falls back to label counts" "$(section "$OUT_STATUS_ERR" "== Queues")" "needs-human"
 jq '.pages[0].data.repository.issues.pageInfo = {hasNextPage: true, endCursor: "c"}' "$TMP/status.json" >"$TMP/status-capped.json"
-assert_contains "status: a read that stops at its cap is PARTIAL" "$(section "$(run_status --status-json "$TMP/status-capped.json")" "== Queues")" \
+OUT_CAPPED="$(run_status --status-json "$TMP/status-capped.json")"
+assert_contains "status: a read that stops at its cap is PARTIAL" "$(section "$OUT_CAPPED" "== Queues")" \
   "PARTIAL: the open-issue read reached its 1000-issue cap; counts may be low"
-assert_contains "status: a capped read makes Stuck PARTIAL too" "$(section "$(run_status --status-json "$TMP/status-capped.json")" "== Stuck")" \
+assert_contains "status: a capped read makes Stuck PARTIAL too" "$(section "$OUT_CAPPED" "== Stuck")" \
   "PARTIAL: the open-issue read reached its 1000-issue cap; a stuck issue past it is not shown"
 
 cat >"$TMP/touch-field.json" <<'EOF'
@@ -761,6 +733,12 @@ LIVE_ST_Q="$(section "$(MB_GH_FIXTURES="$LIVE_ST" run_stub gql "${FIX_ARGS[@]:2}
 assert_not_contains "status live: a pr-pipeline.yaml model with an order: list reads an unset field" "$LIVE_ST_Q" "UNREADABLE"
 assert_contains "status live: an unset field reads as the order's last state" "$LIVE_ST_Q" "  needs-triage             1"
 assert_contains "status live: a set field counts under its state" "$LIVE_ST_Q" "  needs-human              1"
+mkdir -p "$TMP/gql-status-nocursor"
+cp "$LIVE_ST/"*.json "$TMP/gql-status-nocursor/"
+jq '.data.repository.issues.pageInfo.hasNextPage = true' "$LIVE_ST/api-graphql-first.json" >"$TMP/gql-status-nocursor/api-graphql-first.json"
+assert_contains "status live: a next page without a cursor is UNREADABLE" \
+  "$(section "$(MB_GH_FIXTURES="$TMP/gql-status-nocursor" run_stub gql "${FIX_ARGS[@]:2}" --merged-json "$TMP/merged-clean.json")" "== Queues")" \
+  "UNREADABLE: Work status: a Work status page reported more issues but no cursor to them"
 
 NATIVE_FIXTURES="$SCRIPT_DIR/../../tools/work-item-tracker/adapters/github/fixtures"
 jq -n --slurpfile defs "$NATIVE_FIXTURES/gh-planning-statuses.json" '{
@@ -870,9 +848,7 @@ cp "$ENT_BUDGETS_CAPTURE" \
 
 ENT_POOL_CONFIG=(--actions-included-minutes 50000 --actions-included-storage-gb 50 --forecast-alert 50
   --required-budgets "under-cap, missing-budget,ending-soon" --anomaly-alert anomaly-example)
-COST_ARGS=(--enterprise acme-ent "${ENT_POOL_CONFIG[@]}")
-OUT_ENT_FLAG="$(MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
-COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+OUT_ENT_FLAG="$(MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub_cost rest --enterprise acme-ent "${ENT_POOL_CONFIG[@]}")"
 COST_ENT_FLAG="$(section "$OUT_ENT_FLAG" "== Cost")"
 assert_contains "enterprise flag: reads captured usage/summary (net 0 across Actions SKUs)" "$COST_ENT_FLAG" \
   "OK         GitHub usage 2026-07 actions: net 0"
@@ -887,31 +863,27 @@ assert_contains "enterprise flag: surfaces stop-off budget from captured enterpr
 assert_contains "enterprise flag: reports enterprise setting layer" "$COST_ENT_FLAG" \
   "enterprise=acme-ent (flag)"
 
-COST_ARGS=("${ENT_POOL_CONFIG[@]}")
-OUT_ENT_ENV="$(COST_ENTERPRISE=acme-ent MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
-COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+OUT_ENT_ENV="$(COST_ENTERPRISE=acme-ent MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub_cost rest "${ENT_POOL_CONFIG[@]}")"
 COST_ENT_ENV="$(section "$OUT_ENT_ENV" "== Cost")"
 assert_contains "enterprise env: COST_ENTERPRISE routes billing to enterprises/<slug>/settings/billing/usage/summary" "$COST_ENT_ENV" \
   "OK         GitHub Actions minutes 2026-07, private repos: 1422 of 50000 minutes included (3%); enterprise summary (includes cost centers; public repos not excluded)"
 assert_contains "enterprise env: reports enterprise env layer" "$COST_ENT_ENV" \
   "enterprise=acme-ent (env)"
 
-COST_ARGS=(--enterprise acme-ent "${ENT_POOL_CONFIG[@]}")
-OUT_ENT_PREF="$(COST_ENTERPRISE=wrong-ent MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
-COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+OUT_ENT_PREF="$(COST_ENTERPRISE=wrong-ent MB_GH_FIXTURES="$COST_ENT_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub_cost rest --enterprise acme-ent "${ENT_POOL_CONFIG[@]}")"
 assert_contains "enterprise precedence: --enterprise flag beats COST_ENTERPRISE env" "$(section "$OUT_ENT_PREF" "== Cost")" \
   "OK         GitHub Actions minutes 2026-07, private repos: 1422 of 50000 minutes included (3%)"
 
 jq '.timePeriod = {year: 2026, month: 7} | .usageItems[0].netAmount = 4.25' "$ENT_USAGE_CAPTURE" >"$TMP/ent-summary-charge.json"
-COST_ENT_CHARGE="$(section "$(cost_brief --enterprise acme-ent --billing-usage-json "$TMP/ent-summary-charge.json" \
+COST_ENT_CHARGE="$(cost_section --enterprise acme-ent --billing-usage-json "$TMP/ent-summary-charge.json" \
   --billing-budgets-json "$ENT_BUDGETS_CAPTURE" --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json" \
-  --actions-included-minutes 50000 --actions-included-storage-gb 50)" "== Cost")"
+  --actions-included-minutes 50000 --actions-included-storage-gb 50)"
 assert_contains "enterprise summary charge: nonzero netAmount alerts" "$COST_ENT_CHARGE" \
   "ALERT      GitHub usage 2026-07 actions: net 4.25"
 
 jq '.timePeriod = null' "$ENT_USAGE_CAPTURE" >"$TMP/ent-summary-bad-tp.json"
-COST_ENT_BAD_TP="$(section "$(cost_brief --enterprise acme-ent --billing-usage-json "$TMP/ent-summary-bad-tp.json" \
-  --billing-budgets-json "$ENT_BUDGETS_CAPTURE" --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")" "== Cost")"
+COST_ENT_BAD_TP="$(cost_section --enterprise acme-ent --billing-usage-json "$TMP/ent-summary-bad-tp.json" \
+  --billing-budgets-json "$ENT_BUDGETS_CAPTURE" --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")"
 assert_contains "enterprise summary fail closed: malformed timePeriod is UNREADABLE" "$COST_ENT_BAD_TP" \
   "UNREADABLE GitHub usage 2026-07: could not parse the billing usage"
 
@@ -919,9 +891,9 @@ jq -n '{usageItems: [
   {date: "2026-07-01T00:00:00Z", product: "Actions", sku: "actions_linux", unitType: "minutes", quantity: 1422, repositoryName: "app-private", grossAmount: 7, discountAmount: 7, netAmount: 0},
   {date: "2026-07-01T00:00:00Z", product: "Actions", sku: "actions_storage", unitType: "gigabyte-hours", quantity: 12.5, repositoryName: "app-private", grossAmount: 0.1, discountAmount: 0.1, netAmount: 0}
 ]}' >"$TMP/billing-usage-ent-casing.json"
-COST_ENT_CASING="$(section "$(cost_brief --billing-usage-json "$TMP/billing-usage-ent-casing.json" \
+COST_ENT_CASING="$(cost_section --billing-usage-json "$TMP/billing-usage-ent-casing.json" \
   --billing-budgets-json "$ENT_BUDGETS_CAPTURE" --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json" \
-  --actions-included-minutes 50000 --actions-included-storage-gb 50)" "== Cost")"
+  --actions-included-minutes 50000 --actions-included-storage-gb 50)"
 assert_contains "case-insensitive units: capitalized Actions + lowercase minutes count toward included pool" "$COST_ENT_CASING" \
   "OK         GitHub Actions minutes 2026-07, private repos: 1422 of 50000 minutes included (3%)"
 assert_contains "case-insensitive units: hyphenated gigabyte-hours count toward included storage" "$COST_ENT_CASING" \
@@ -929,16 +901,16 @@ assert_contains "case-insensitive units: hyphenated gigabyte-hours count toward 
 
 printf '{"message": "Not Found", "documentation_url": "https://example.invalid/docs", "status": "404"}\n' >"$TMP/billing-404.json"
 printf '{"message": "Billing for this organization is managed by an enterprise.", "documentation_url": "https://example.invalid/docs", "status": "403"}\n' >"$TMP/billing-403-ent.json"
-COST_404_ORG="$(section "$(cost_brief --billing-usage-json "$TMP/billing-404.json" --billing-budgets-json "$TMP/billing-403-ent.json" \
-  --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")" "== Cost")"
+COST_404_ORG="$(cost_section --billing-usage-json "$TMP/billing-404.json" --billing-budgets-json "$TMP/billing-403-ent.json" \
+  --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")"
 assert_contains "org billing 404: degrades with actionable org/enterprise diagnostic" "$COST_404_ORG" \
   "UNREADABLE GitHub usage 2026-07: Not Found (org billing endpoint not found: org may not exist, may be a personal account, or billing may be enterprise-managed; pass --enterprise <slug> or set COST_ENTERPRISE)"
 assert_contains "org billing 403 enterprise: degrades with actionable enterprise diagnostic" "$COST_404_ORG" \
   "UNREADABLE GitHub budgets: Billing for this organization is managed by an enterprise. (org billing may be managed by an enterprise; pass --enterprise <slug> or set COST_ENTERPRISE)"
 
 printf '{"message": "Must be an enterprise owner or billing manager.", "documentation_url": "https://example.invalid/docs", "status": "403"}\n' >"$TMP/billing-ent-403.json"
-COST_ENT_403="$(section "$(cost_brief --enterprise acme-ent --billing-usage-json "$TMP/billing-ent-403.json" --billing-budgets-json "$TMP/billing-ent-403.json" \
-  --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")" "== Cost")"
+COST_ENT_403="$(cost_section --enterprise acme-ent --billing-usage-json "$TMP/billing-ent-403.json" --billing-budgets-json "$TMP/billing-ent-403.json" \
+  --org-scan-json "$TMP/org-scan-clear.json" --azure-json "$TMP/azure-clear.json")"
 assert_contains "enterprise billing 403: names enterprise admin or billing manager fix" "$COST_ENT_403" \
   "UNREADABLE GitHub usage 2026-07: enterprise admin or billing manager needed: run gh auth login with an enterprise admin or billing manager account"
 
@@ -947,9 +919,7 @@ mkdir -p "$COST_ORG_404_LIVE"
 cp "$COST_LIVE/"*.json "$COST_ORG_404_LIVE/"
 rm -f "$COST_ORG_404_LIVE/$(rest_key "orgs/example/settings/billing/usage?year=2026&month=7").json" \
   "$COST_ORG_404_LIVE/$(rest_key "orgs/example/settings/billing/budgets?per_page=100").json"
-COST_ARGS=("${ALERT_CONFIG[@]}")
-OUT_ORG_404_LIVE="$(MB_GH_FIXTURES="$COST_ORG_404_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub rest)"
-COST_ARGS=("${CLEAR_COST_ARGS[@]}")
+OUT_ORG_404_LIVE="$(MB_GH_FIXTURES="$COST_ORG_404_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-alert.json" run_stub_cost rest "${ALERT_CONFIG[@]}")"
 COST_ORG_404_LIVE_SEC="$(section "$OUT_ORG_404_LIVE" "== Cost")"
 assert_contains "org billing 404 live: usage degrades with actionable diagnostic" "$COST_ORG_404_LIVE_SEC" \
   "UNREADABLE GitHub usage 2026-07: Not Found (HTTP 404)"

@@ -19,8 +19,8 @@ never a contract deferral.
 | `agent-internal` | A session emits follow-up work while executing |
 | `channel-feed` | Chat mention and continuous channel/data-feed monitoring |
 
-Carried research gaps, stated in surface-class vocabulary (vendor specifics live in the
-setup skill, never here): whether a channel-monitor may ambiently initiate work versus only
+Carried research gaps, stated in surface-class vocabulary (vendor specifics never appear
+here): whether a channel-monitor may ambiently initiate work versus only
 notify is UNVERIFIED; the channel-agent surfaces this class relies on are alpha/beta moving
 targets; one major chat platform has no first-party trigger (UNVERIFIED-absence, re-verify
 at wire time).
@@ -111,9 +111,9 @@ security governance surface; the adapter stamps, never defines, and no repo-loca
   classification rather than trusting the stamped value: the effective class is the higher
   of the inherited class and the class the security-surface rules derive for the target.
 - `channel-feed`, and any signal the rules cannot resolve, carries no stamped class. `signal.routine`
-  identifies a routine-fired temporal run only, and the envelope check rejects the stamp on a
-  detector-fired temporal signal and on every non-temporal class, so a `channel-feed` signal
-  never carries a routine run. A `channel-feed` signal is held `human-gated` by the
+  identifies a routine-fired temporal run only, and the adopter's admission seam must reject the
+  stamp on a detector-fired temporal signal and on every non-temporal class, so a `channel-feed`
+  signal never carries a routine run. A `channel-feed` signal is held `human-gated` by the
   [admission policy](guardrails/admission-policy.md)'s shipped surface-class row.
 
 An item with no stamped class is evaluated with the work-class axis `"*"` once the
@@ -148,7 +148,8 @@ Serialization is a JSON-fenced marker record on the queued item (the return-acco
 convention's marker-record precedent): the marker `<!-- autonomy:signal:v1 -->` plus one
 fenced JSON block holding the record, written by the adapter at enqueue. `schema_version`
 starts at `"1.0"` with additive evolution under the same reviewed-migration governance as
-every contract schema. Keys:
+every contract schema. No envelope checker ships: the adopter's admission seam must enforce every
+form rule and rejection this contract states. Keys:
 
 | Key | Value |
 |---|---|
@@ -163,6 +164,27 @@ every contract schema. Keys:
 | `signal.source_surface` | required when `signal.class` is `temporal`: the originating scheduling surface's id as recorded in the org's trigger/routine binding, the discriminator raw-link form validation branches on |
 | `signal.routine` | required for a routine-fired `temporal` signal, one whose identity a `routines.enabled` entry records against the emitting surface (the surface record itself may live under `triggers` and be reused); forbidden on every non-temporal class, and absent on a detector-fired `temporal` signal. The routine identity the emitting schedule claims ([routine contract](routines.md)); a claim validated against the enablement record and the security binding's protected identity-to-surface association (one identity per surface) before any `signal.work_class` stamp. An unvalidated or mismatched claim fails the routine identity trust hold and enqueues human-gated |
 | `signal.producer_identity` | required for a routine-fired `temporal` signal; `temporal`-only. The platform-attested workflow-file or scheduler-unit reference resolved from the authenticated run context; checked for equality with the ratified `producer_identity` and unique across classification entries, the discriminator that pins which schedule fired within a possibly-shared run-link namespace |
+
+## Binding records
+
+The rules above read the surfaces and routines an adopter records in its repo-local
+[binding](binding-seam.md), in two additive sections, `triggers` and `routines`. Nothing here writes
+or checks them:
+
+| Key | Value |
+|---|---|
+| `triggers.surfaces`, `routines.surfaces` | object keyed by surface id. Each entry: `{"class": "<surface-class token>", "transport": "push"\|"push-lifecycle"\|"poll", "scheduler_class": "ci-cron"\|"local-scheduler", "execution_surface": "<execution-surface id>"}` |
+| `triggers.drain` | `{"cadence": "<schedule expression or token>", "execution_surface": "<execution-surface id>"}` |
+| `routines.enabled` | object keyed by routine identity (`<class-token>` or `<class-token>/<posture-token>`). Each entry: `{"source_surface": "<surface id>", "cadence": "<schedule expression or token>", "enabled": <bool>}`. Its `source_surface` must equal the one the security binding's protected entry gives that identity |
+
+- `scheduler_class` is required on a `temporal` surface and allowed on no other. It selects the
+  `signal.raw_link` form: `ci-cron` for a surface that issues an https run permalink,
+  `local-scheduler` for one that does not, where an absolute `file:` or artifact-store URI stands in.
+- A `local-scheduler` surface that uses an org artifact store also lists its URI schemes in
+  `artifact_schemes`. An unlisted scheme other than `file:` and `https:` conforms on no branch.
+- A surface is recorded in one section; the other references its id. The seam resolves
+  `signal.source_surface` against both `surfaces` maps, and must reject an id recorded in both as
+  ambiguous.
 
 ## Dispatch
 
@@ -218,7 +240,7 @@ stance: this contract fixes only the isolation floor (the
 credential scoping, and the queue contract.
 
 Which host runs each local-lane stage (this machine, a local background session, or a cloud
-host) is the execution-target convention (`docs/contracts/execution-target/`), a setting
+host) is the execution-target convention (`lib/references/execution-target.md`), a setting
 separate from `executor_class` that changes no merge policy.
 
 ## Constraints
@@ -229,4 +251,4 @@ separate from `executor_class` that changes no merge policy.
   org's own systems own event definition and raising.
 - No new cost by default: paid surfaces are advisory with cost surfaced, explicit opt-in.
 - Vendor and fleet names never appear in this contract's normative text; mechanisms are
-  named as classes with vendor specifics in binding docs and the setup skill.
+  named as classes with vendor specifics in binding docs.

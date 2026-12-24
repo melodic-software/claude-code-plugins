@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# The fixture pages hold CSS and JavaScript source as literal data on purpose.
-# shellcheck disable=SC2016
+# test-scope: scripts/plugin-bundles/package.json scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/bundle-manifest.ts
 set -uo pipefail
 unset CHECK_DATA_ROOT
 
@@ -19,19 +18,15 @@ OUT=""
 ERR=""
 PAGE=plugins/demo/templates/view.html
 
-run_script() {
-  local script="$1" outf errf
-  shift
-  outf="$(mktemp)" || exit 2
-  errf="$(mktemp)" || exit 2
-  RC=0
-  bash "${script}" "$@" >"${outf}" 2>"${errf}" || RC=$?
-  OUT="$(cat "${outf}")"
-  ERR="$(cat "${errf}")"
-  rm -f "${outf}" "${errf}"
-}
+SCRATCH="$(mktemp -d)" || exit 2
+trap 'rm -rf "${SCRATCH}"' EXIT
 
-run_check() { run_script "${f}/scripts/check-token-literals.sh" "$@"; }
+run_check() {
+  RC=0
+  bash "${f}/scripts/check-token-literals.sh" "$@" >"${SCRATCH}/out" 2>"${SCRATCH}/err" || RC=$?
+  OUT="$(<"${SCRATCH}/out")"
+  ERR="$(<"${SCRATCH}/err")"
+}
 
 new_tree() {
   fixture_tree::build f --sut "${SCRIPT}" --git --plugins --label token-literals || exit 2
@@ -63,9 +58,31 @@ expect_clean() {
   fi
 }
 
+stream_is() {
+  case "$2" in
+    any) ;;
+    empty) [[ -z "$1" ]] ;;
+    nonempty) [[ -n "$1" ]] ;;
+    *) [[ "$1" == *"$2"* ]] ;;
+  esac
+}
+
+expect_result() {
+  local label="$1" rc="$2" stdout="$3" stderr="$4"
+  if ((RC == rc)) && stream_is "${OUT}" "${stdout}" && stream_is "${ERR}" "${stderr}"; then
+    ok "${label}"
+  else
+    fail "${label}: wanted exit ${rc}, stdout '${stdout}' and stderr '${stderr}' (rc=${RC}, stdout='${OUT}', stderr='${ERR}')"
+  fi
+}
+
 expect_finding() {
-  local label="$1" needle="$2"
   run_check
+  expect_finding_in_last_run "$@"
+}
+
+expect_finding_in_last_run() {
+  local label="$1" needle="$2"
   if ((RC == 1)) && [[ "${ERR}" == *"${needle}"* && "${OUT}" != *"${needle}"* ]]; then
     ok "${label}"
   else
@@ -155,7 +172,7 @@ allow "${PAGE} 2  # wave 9"
 expect_clean "an allowlisted page at its recorded count passes"
 write_page "${PAGE}" ':root { --bg: #000000; --fg: #FFFFFF; --accent: #123456; }'
 expect_finding "a new literal in an allowlisted page fails, naming it" "TOKEN LITERAL: ${PAGE}:1: --accent: #123456"
-expect_finding "the over-count names the recorded count" "${PAGE} has 3 literal token definition(s); the allowlist records 2"
+expect_finding_in_last_run "the over-count names the recorded count" "${PAGE} has 3 literal token definition(s); the allowlist records 2"
 write_page "${PAGE}" ':root { --bg: #000000; }'
 expect_finding "an allowlisted page that dropped below its count fails until the entry is tightened" \
   "STALE ALLOWLIST: ${PAGE} has 1 literal token definition(s), the allowlist records 2"
@@ -175,81 +192,51 @@ git -C "${f}" commit -qm base >/dev/null 2>&1
 allow "${PAGE} 3"
 expect_finding "without --base a raised count is only stale, not growth" "STALE ALLOWLIST: ${PAGE} has 2"
 run_check --base HEAD
-if ((RC == 1)) && [[ "${ERR}" == *"ALLOWLIST GROWTH: ${PAGE} 3"* ]]; then
-  ok "with --base a raised count fails as growth"
-else
-  fail "a raised count against the base: wanted ALLOWLIST GROWTH (rc=${RC}, stdout='${OUT}', stderr='${ERR}')"
-fi
+expect_result "with --base a raised count fails as growth" 1 any "ALLOWLIST GROWTH: ${PAGE} 3"
 write_page plugins/demo/templates/new.html ':root { --bg: #000000; }'
 allow "${PAGE} 2" "plugins/demo/templates/new.html 1"
 run_check --base HEAD
-if ((RC == 1)) && [[ "${ERR}" == *"ALLOWLIST GROWTH: plugins/demo/templates/new.html 1"* ]]; then
-  ok "with --base a page added to the allowlist fails as growth"
-else
-  fail "an added entry against the base: wanted ALLOWLIST GROWTH (rc=${RC}, stdout='${OUT}', stderr='${ERR}')"
-fi
+expect_result "with --base a page added to the allowlist fails as growth" 1 any "ALLOWLIST GROWTH: plugins/demo/templates/new.html 1"
 git -C "${f}" rm -qf plugins/demo/templates/new.html
 allow "${PAGE} 2"
 run_check --base HEAD
-if ((RC == 0)) && [[ -n "${OUT}" ]]; then
-  ok "with --base an unchanged allowlist passes"
-else
-  fail "an unchanged allowlist against the base: wanted exit 0 (rc=${RC}, stdout='${OUT}', stderr='${ERR}')"
-fi
+expect_result "with --base an unchanged allowlist passes" 0 nonempty any
 run_check --base no-such-ref
-if ((RC == 2)) && [[ -n "${ERR}" && -z "${OUT}" ]]; then
-  ok "a --base that names no commit exits 2"
-else
-  fail "a bad --base: wanted exit 2 (rc=${RC}, stdout='${OUT}', stderr='${ERR}')"
-fi
+expect_result "a --base that names no commit exits 2" 2 empty nonempty
 git -C "${f}" tag token-literals-fixture-only-base
 run_check --base token-literals-fixture-only-base
-if ((RC == 0)) && [[ -n "${OUT}" ]]; then
-  ok "--base resolves in the scanned tree, not the caller's working directory"
-else
-  fail "a --base only the scanned tree holds: wanted exit 0 (rc=${RC}, stdout='${OUT}', stderr='${ERR}')"
-fi
+expect_result "--base resolves in the scanned tree, not the caller's working directory" 0 nonempty any
 git -C "${f}" rm -qf --cached scripts/token-literals-allowlist.txt
 git -C "${f}" commit -qm "no allowlist" >/dev/null 2>&1
 run_check --base HEAD
-if ((RC == 0)) && [[ "${OUT}" == *"No allowlist at the base"* ]]; then
-  ok "a base without an allowlist compares nothing and says so"
-else
-  fail "a base without an allowlist: wanted exit 0 and a note (rc=${RC}, stdout='${OUT}', stderr='${ERR}')"
-fi
+expect_result "a base without an allowlist compares nothing and says so" 0 "No allowlist at the base" any
 rm -f "${f}/scripts/token-literals-allowlist.txt"
 
 new_tree
 write_page "${PAGE}" ':root { }'
 rm -f "${f}/lib/html-tokens.css"
 run_check
-if ((RC == 2)) && [[ -n "${ERR}" && -z "${OUT}" ]]; then
-  ok "a missing token layer exits 2"
-else
-  fail "a missing token layer: wanted exit 2 on stderr (rc=${RC}, stdout='${OUT}', stderr='${ERR}')"
-fi
+expect_result "a missing token layer exits 2" 2 empty nonempty
 
 new_tree
 printf ':root { --bg: #FFFFFF; }\n' >"${f}/lib/html-tokens.css"
 run_check
-if ((RC == 2)) && [[ "${ERR}" == *"palette role"* && -z "${OUT}" ]]; then
-  ok "a token layer with no dark-scheme roles exits 2 rather than checking nothing"
-else
-  fail "a token layer with no roles: wanted exit 2 (rc=${RC}, stdout='${OUT}', stderr='${ERR}')"
-fi
+expect_result "a token layer with no dark-scheme roles exits 2 rather than checking nothing" 2 empty "palette role"
+
+new_tree
+mkdir -p "${f}/scripts/plugin-bundles.d"
+BUNDLED_DEST="plugins/demo/templates/bundled.css"
+write_page "lib/bundled.css" ':root { --bg: #000000; }'
+printf 'lib/bundled.css %s\n' "${BUNDLED_DEST}" >"${f}/scripts/plugin-bundles.d/lib-css.txt"
+expect_finding "a migrated bundled page absent on disk scans its canonical and reports the destination path" \
+  "TOKEN LITERAL: ${BUNDLED_DEST}:1: --bg: #000000"
+allow "${BUNDLED_DEST} 1"
+expect_clean "an allowlist entry for a migrated bundled destination passes without a committed copy"
 
 new_tree
 run_check --bogus
-if ((RC == 2)) && [[ -n "${ERR}" && -z "${OUT}" ]]; then
-  ok "an unknown argument exits 2"
-else
-  fail "an unknown argument: wanted exit 2 (rc=${RC}, stdout='${OUT}', stderr='${ERR}')"
-fi
+expect_result "an unknown argument exits 2" 2 empty nonempty
 run_check --help
-if ((RC == 0)) && [[ "${OUT}" == *"Usage:"* ]]; then
-  ok "--help prints usage on stdout"
-else
-  fail "--help: wanted exit 0 and usage (rc=${RC}, stdout='${OUT}', stderr='${ERR}')"
-fi
+expect_result "--help prints usage on stdout" 0 "Usage:" any
 
 test_harness::report

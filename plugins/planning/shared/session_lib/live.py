@@ -1,5 +1,3 @@
-"""Live prototype supervision and prototype element annotations."""
-
 from __future__ import annotations
 
 import copy
@@ -18,8 +16,6 @@ from session_lib.text import _bad, _body, _ident, _text
 
 
 class LivePrototypesMixin:
-    """Live prototype lifecycle, supervision hooks, and prototype element annotations."""
-
     def _live_on(self):
         return "live" in prototype_tiers(self.state["session"]["settings"])
 
@@ -46,7 +42,6 @@ class LivePrototypesMixin:
                 self._end_live(e, reason)
 
     def approve_live(self, pid, body):
-        """POST /api/live/approve: owner approves a pending live prototype to start."""
         _body(body)
         with self._tx():
             self._owner(pid)
@@ -82,7 +77,6 @@ class LivePrototypesMixin:
             return {"live": e["id"], "entry": copy.deepcopy(e)}
 
     def live_started(self, lid, url):
-        """Transition a starting live prototype to running at url, or return False if ended."""
         with self._lock:
             if self._live(lid)["status"]["kind"] != "starting":
                 return False
@@ -106,7 +100,6 @@ class LivePrototypesMixin:
 
     @staticmethod
     def _is_live_url(url):
-        """Return True if url is a valid quick-tunnel https origin."""
         return (
             isinstance(url, str)
             and len(url) <= MAX_LIVE_URL
@@ -114,7 +107,6 @@ class LivePrototypesMixin:
         )
 
     def live_start_failed(self, lid):
-        """Reset a starting live prototype back to pending so owner may retry."""
         with self._lock:
             if self._live(lid)["status"]["kind"] != "starting":
                 return
@@ -122,7 +114,6 @@ class LivePrototypesMixin:
                 self._live(lid)["status"] = {"kind": "pending"}
 
     def live_status(self, lid):
-        """Return status kind of live entry lid, or None if missing."""
         with self._lock:
             return next(
                 (
@@ -134,12 +125,10 @@ class LivePrototypesMixin:
             )
 
     def live_entries(self):
-        """Return a deep copy of every live entry for server supervision."""
         with self._lock:
             return copy.deepcopy(self.state.get("lives", []))
 
     def live_moved(self, lid, url):
-        """Update running live entry url after a tunnel restart, or return False if not running."""
         if not self._is_live_url(url):
             raise DomainError(
                 502,
@@ -155,7 +144,6 @@ class LivePrototypesMixin:
             return True
 
     def live_ended(self, lid, reason="failed"):
-        """Mark a starting or running live entry ended outside an owner route."""
         with self._lock:
             if self.live_status(lid) not in ("starting", "running"):
                 return False
@@ -164,7 +152,6 @@ class LivePrototypesMixin:
             return True
 
     def stop_all_lives(self):
-        """End every non-ended live entry and return the ids ended."""
         with self._lock:
             ids = [
                 e["id"]
@@ -177,7 +164,6 @@ class LivePrototypesMixin:
             return ids
 
     def stop_live(self, pid, body):
-        """POST /api/live/stop: owner ends one live prototype."""
         _body(body)
         with self._tx():
             self._owner(pid)
@@ -193,7 +179,6 @@ class LivePrototypesMixin:
             return {"live": e["id"], "status": "ended"}
 
     def _lives_view(self, owner, questions):
-        """Render lives snapshot for owner (full entries) or guest (linked entries only)."""
         lives = self.state.get("lives")
         if not lives:
             return None
@@ -233,7 +218,6 @@ class LivePrototypesMixin:
         ]
 
     def is_prototype(self, qid):
-        """Return True if qid is a prototype question."""
         with self._lock:
             return any(
                 q["id"] == qid and q["format"]["kind"] == "prototype"
@@ -241,7 +225,6 @@ class LivePrototypesMixin:
             )
 
     def annotate(self, pid, body):
-        """POST /api/annotate: pin a note to an element selector and percent rect on a prototype variant."""
         text = _text(body, "text")
         variant = _ident(body, "variant")
         anchor = _body(body).get("anchor")
@@ -260,19 +243,14 @@ class LivePrototypesMixin:
             )
         rect = _rect(anchor["rect"], "anchor.rect")
         now = self.now()
-        with self._tx() as st:
-            self._writer(pid)
-            self._throttle(pid, "annotate", now)
+        with self._write_as(pid, "annotate") as st:
             text = self._tokenize(pid, text)
             q = self._question(body.get("qid"))
             if q["format"]["kind"] != "prototype":
                 raise _bad("qid", "Notes pin to prototype questions only.")
             if variant not in self._options(q):
                 raise _bad("variant", "No such variant on this question.")
-            if self._round(q["round"]) is None:
-                raise DomainError(
-                    409, "round-not-open", f"Round {q['round']} has not opened yet."
-                )
+            self._opened_round(q)
             max_my_notes = facade.MAX_MY_NOTES
             if (
                 sum(
@@ -312,5 +290,4 @@ class LivePrototypesMixin:
             self._notify_mentions(
                 text, pid, f"in a note on question {q['id']}", qid=q["id"]
             )
-        self._wrote(pid, "annotate", now)
-        return {"id": aid}
+            return {"id": aid}

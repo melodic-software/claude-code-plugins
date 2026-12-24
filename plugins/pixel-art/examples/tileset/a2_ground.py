@@ -1,12 +1,3 @@
-"""RPG Maker MZ A2 ground sheet: 8 columns of 96x144 blocks, 4 rows, 768x576.
-
-The block size and sheet size are the A2 row in reference/engine-layouts.md. Each block is the
-2x3-tile quarter source the engine composes floor shapes from: top-left tile is the preview,
-top-right tile carries the inner corners (lip where its four quarters meet), and the lower 96x96
-carries the outer edges and corners (a lip band around a grass interior). The lip is the same
-thickness everywhere so any quarter meets any partner quarter.
-"""
-
 import json
 import pathlib
 

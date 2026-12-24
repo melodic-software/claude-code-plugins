@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/cache-content-check.sh"
 TMP_BASE="${TMPDIR:-${TEMP:-/var/tmp}}"
 TMP_BASE="${TMP_BASE//\\//}"
-TEST_TMPDIR="$(mktemp -d "$TMP_BASE/cache-content-check.XXXXXX")"
+TEST_TMPDIR="$(mktemp -d "$TMP_BASE/cache-content-check.XXXXXX")" || exit 2
 TEST_TMPDIR="${TEST_TMPDIR//\\//}"
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export FLEET_STATE_USER_SETTINGS="$TEST_TMPDIR/no-user-settings.json" CLAUDE_PROJECT_DIR="$TEST_TMPDIR"
@@ -47,10 +47,10 @@ if ! command -v git >/dev/null 2>&1; then
   exit 0
 fi
 
-new_case_dir() {
-  local case_dir="$TEST_TMPDIR/case-$CASE_NUM"
+new_case() {
+  CASE_NUM=$((CASE_NUM + 1))
+  case_dir="$TEST_TMPDIR/case-$CASE_NUM"
   mkdir -p "$case_dir"
-  echo "$case_dir"
 }
 
 write() {
@@ -68,25 +68,31 @@ init_fixture_repo() {
   git -C "$repo" config commit.gpgsign false
 }
 
+init_market_repo() {
+  init_fixture_repo "$1"
+  write "$1/.claude-plugin/marketplace.json" \
+    "{\"plugins\":[{\"name\":\"alpha\",\"source\":\"${2:-./plugins/alpha}\"}]}"
+}
+
+commit_all() {
+  git -C "$1" add -A && git -C "$1" commit -q -m "$2"
+}
+
 seed_market_repo() {
-  local case_dir="$1" repo="$1/market"
-  init_fixture_repo "$repo"
-  write "$repo/.claude-plugin/marketplace.json" \
-    '{"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}'
+  local repo="$1/market"
+  init_market_repo "$repo"
   write "$repo/.gitignore" 'plugins/alpha/generated/'
   write "$repo/plugins/alpha/hooks/run.sh" 'echo v1'
   write "$repo/plugins/alpha/lib/util.sh" 'echo util'
   write "$repo/plugins/alpha/gone.txt" 'removed at commit 2'
-  git -C "$repo" add -A
-  git -C "$repo" commit -q -m one
+  commit_all "$repo" one
   local sha1
   sha1=$(git -C "$repo" rev-parse HEAD)
 
   write "$repo/plugins/alpha/hooks/run.sh" 'echo v2'
   rm -f "$repo/plugins/alpha/gone.txt"
   write "$repo/plugins/alpha/lib/new.sh" 'echo new'
-  git -C "$repo" add -A
-  git -C "$repo" commit -q -m two
+  commit_all "$repo" two
   local sha2
   sha2=$(git -C "$repo" rev-parse HEAD)
   echo "$sha1 $sha2"
@@ -105,6 +111,12 @@ seed_cache_from() {
   echo "$cache"
 }
 
+write_market() {
+  local case_dir="$1" location="$2" updated="${3:-2026-01-01T00:00:00Z}"
+  write "$case_dir/known_marketplaces.json" \
+    "{\"market1\": {\"installLocation\": \"$location\", \"lastUpdated\": \"$updated\"}}"
+}
+
 seed_state() {
   local case_dir="$1" sha="$2" scope="${3:-user}" project_path="${4:-}"
   local extra=""
@@ -117,18 +129,14 @@ seed_state() {
       ]
     }
   }"
-  write "$case_dir/known_marketplaces.json" \
-    "{\"market1\": {\"installLocation\": \"$case_dir/market\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+  write_market "$case_dir" "$case_dir/market"
 }
 
-run_check() {
-  local case_dir="$1"
-  shift
-  env \
-    CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-    CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-    CACHE_CONTENT_STAT_CACHE_DIR="${CACHE_CONTENT_STAT_CACHE_DIR-$case_dir/stat-cache}" \
-    bash "$SCRIPT" "$@" 2>&1
+seed_matching_case() {
+  new_case
+  read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
+  cache=$(seed_cache_from "$case_dir" "$SHA2")
+  seed_state "$case_dir" "$SHA2"
 }
 
 run_check_stdout() {
@@ -141,42 +149,51 @@ run_check_stdout() {
     bash "$SCRIPT" "$@"
 }
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-seed_cache_from "$case_dir" "$SHA2" >/dev/null
-seed_state "$case_dir" "$SHA2"
+run_check() {
+  run_check_stdout "$@" 2>&1
+}
+
+field() {
+  jq -r "$1" <<<"$out" 2>/dev/null
+}
+
+verdict() {
+  field '.installs[0].verdict'
+}
+
+sha_field() {
+  field "first(.installs[] | select(.gitCommitSha == \"$1\") | $2)"
+}
+
+seed_matching_case
 out=$(run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "match: exit 0" 0 "$rc"
-assert_eq "match: one install checked" "1" "$(jq -r '.checked' <<<"$out" 2>/dev/null)"
-assert_eq "match: verdict is match" "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
-assert_eq "match: the match tally counts it" "1" "$(jq -r '.match' <<<"$out" 2>/dev/null)"
-assert_eq "match: nothing is reported stale" "0" "$(jq -r '.stale_content' <<<"$out" 2>/dev/null)"
-assert_eq "match: the record carries its recorded sha back" "$SHA2" "$(jq -r '.installs[0].gitCommitSha' <<<"$out" 2>/dev/null)"
+assert_eq "match: one install checked" "1" "$(field '.checked')"
+assert_eq "match: verdict is match" "match" "$(verdict)"
+assert_eq "match: the match tally counts it" "1" "$(field '.match')"
+assert_eq "match: nothing is reported stale" "0" "$(field '.stale_content')"
+assert_eq "match: the record carries its recorded sha back" "$SHA2" "$(field '.installs[0].gitCommitSha')"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
+seed_matching_case
 seed_cache_from "$case_dir" "$SHA1" >/dev/null
-seed_state "$case_dir" "$SHA2"
 out=$(run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "stale: exit 0 — a finding is not an error" 0 "$rc"
-assert_eq "stale: verdict is stale-content" "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
-assert_eq "stale: the stale tally counts it" "1" "$(jq -r '.stale_content' <<<"$out" 2>/dev/null)"
-assert_eq "stale: the changed file is counted as differing" "1" "$(jq -r '.installs[0].differing' <<<"$out" 2>/dev/null)"
-assert_contains "stale: the changed file is named" "$(jq -r '.installs[0].paths | join(",")' <<<"$out" 2>/dev/null)" "differs: hooks/run.sh"
-assert_eq "stale: the file added at the newer sha is missing from the cache" "1" "$(jq -r '.installs[0].missing_from_cache' <<<"$out" 2>/dev/null)"
-assert_contains "stale: that missing file is named" "$(jq -r '.installs[0].paths | join(",")' <<<"$out" 2>/dev/null)" "missing-from-cache: lib/new.sh"
-assert_eq "stale: a file deleted at the recorded sha but still in the cache is counted" "1" "$(jq -r '.installs[0].extra_in_cache' <<<"$out" 2>/dev/null)"
-assert_contains "stale: that leftover file is named" "$(jq -r '.installs[0].paths | join(",")' <<<"$out" 2>/dev/null)" "extra-in-cache: gone.txt"
-assert_eq "stale: an unchanged file is not reported" "" "$(jq -r '[.installs[].paths[] | select(test("util.sh"))] | join(",")' <<<"$out" 2>/dev/null)"
-assert_eq "stale: no .changes/alpha/ in the clone, so no unreleased changes" "false" "$(jq -r '.installs[0].unreleased_changes' <<<"$out" 2>/dev/null)"
+assert_eq "stale: verdict is stale-content" "stale-content" "$(verdict)"
+assert_eq "stale: the stale tally counts it" "1" "$(field '.stale_content')"
+assert_eq "stale: the changed file is counted as differing" "1" "$(field '.installs[0].differing')"
+assert_contains "stale: the changed file is named" "$(field '.installs[0].paths | join(",")')" "differs: hooks/run.sh"
+assert_eq "stale: the file added at the newer sha is missing from the cache" "1" "$(field '.installs[0].missing_from_cache')"
+assert_contains "stale: that missing file is named" "$(field '.installs[0].paths | join(",")')" "missing-from-cache: lib/new.sh"
+assert_eq "stale: a file deleted at the recorded sha but still in the cache is counted" "1" "$(field '.installs[0].extra_in_cache')"
+assert_contains "stale: that leftover file is named" "$(field '.installs[0].paths | join(",")')" "extra-in-cache: gone.txt"
+assert_eq "stale: an unchanged file is not reported" "" "$(field '[.installs[].paths[] | select(test("util.sh"))] | join(",")')"
+assert_eq "stale: no .changes/alpha/ in the clone, so no unreleased changes" "false" "$(field '.installs[0].unreleased_changes')"
 write "$case_dir/market/.changes/alpha/feat-x-0123abcd.md" $'---\nbump: patch\n---\n\n### Fixed\n\n- x\n'
 out=$(run_check "$case_dir" --marketplace market1)
-assert_eq "stale with fragments: still stale-content" "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
-assert_eq "stale with fragments: marked unreleased_changes" "true" "$(jq -r '.installs[0].unreleased_changes' <<<"$out" 2>/dev/null)"
+assert_eq "stale with fragments: still stale-content" "stale-content" "$(verdict)"
+assert_eq "stale with fragments: marked unreleased_changes" "true" "$(field '.installs[0].unreleased_changes')"
 
 CASE_NUM=$((CASE_NUM + 1))
 ids=$(run_check_stdout "$case_dir" --marketplace market1 --ids 2>/dev/null)
@@ -186,33 +203,23 @@ assert_eq "--ids: emits the stale id, fully qualified" "alpha@market1" "$ids"
 cr_free=$(printf '%s' "$ids" | tr -d '\r')
 assert_eq "--ids: the id carries no carriage return" "$ids" "$cr_free"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-seed_cache_from "$case_dir" "$SHA2" >/dev/null
-seed_state "$case_dir" "$SHA2"
+seed_matching_case
 ids=$(run_check_stdout "$case_dir" --marketplace market1 --ids 2>/dev/null)
 rc=$?
 assert_exit "--ids: a clean fleet is exit 0" 0 "$rc"
 assert_eq "--ids: a clean fleet emits nothing" "" "$ids"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-seed_cache_from "$case_dir" "$SHA2" >/dev/null
+seed_matching_case
 seed_state "$case_dir" "0123456789abcdef0123456789abcdef01234567"
 out=$(run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "sha absent from the clone: exit 0" 0 "$rc"
-assert_eq "sha absent from the clone: verdict is not-at-head" "not-at-head" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
-assert_eq "sha absent from the clone: counted not_checked" "1" "$(jq -r '.not_checked' <<<"$out" 2>/dev/null)"
-assert_eq "sha absent from the clone: not counted unverifiable" "0" "$(jq -r '.unverifiable' <<<"$out" 2>/dev/null)"
-assert_eq "sha absent from the clone: and not as a match" "0" "$(jq -r '.match' <<<"$out" 2>/dev/null)"
+assert_eq "sha absent from the clone: verdict is not-at-head" "not-at-head" "$(verdict)"
+assert_eq "sha absent from the clone: counted not_checked" "1" "$(field '.not_checked')"
+assert_eq "sha absent from the clone: not counted unverifiable" "0" "$(field '.unverifiable')"
+assert_eq "sha absent from the clone: and not as a match" "0" "$(field '.match')"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-seed_cache_from "$case_dir" "$SHA2" >/dev/null
+seed_matching_case
 shallow_url="file://$case_dir/market"
 [[ "$case_dir" == /* ]] || shallow_url="file:///$case_dir/market"
 git clone -q --depth 1 "$shallow_url" "$case_dir/shallow" 2>/dev/null
@@ -234,88 +241,72 @@ write "$case_dir/installed_plugins.json" "{
     ]
   }
 }"
-write "$case_dir/known_marketplaces.json" \
-  "{\"market1\": {\"installLocation\": \"$case_dir/shallow\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+write_market "$case_dir" "$case_dir/shallow"
 out=$(run_check "$case_dir" --marketplace market1 --scope all)
 rc=$?
 assert_exit "one-commit clone: exit 0" 0 "$rc"
-assert_eq "one-commit clone: both records checked" "2" "$(jq -r '.checked' <<<"$out" 2>/dev/null)"
+assert_eq "one-commit clone: both records checked" "2" "$(field '.checked')"
 assert_eq "one-commit clone: the record at HEAD is compared and matches" "match" \
-  "$(jq -r --arg s "$SHA2" 'first(.installs[] | select(.gitCommitSha == $s) | .verdict)' <<<"$out" 2>/dev/null)"
+  "$(sha_field "$SHA2" '.verdict')"
 assert_eq "one-commit clone: the record at the older sha is not-at-head" "not-at-head" \
-  "$(jq -r --arg s "$SHA1" 'first(.installs[] | select(.gitCommitSha == $s) | .verdict)' <<<"$out" 2>/dev/null)"
+  "$(sha_field "$SHA1" '.verdict')"
 assert_eq "one-commit clone: no file of the older record is compared" "0 0 0 0" \
-  "$(jq -r --arg s "$SHA1" 'first(.installs[] | select(.gitCommitSha == $s) | "\(.differing) \(.missing_from_cache) \(.extra_in_cache) \(.paths | length)")' <<<"$out" 2>/dev/null)"
+  "$(sha_field "$SHA1" '"\(.differing) \(.missing_from_cache) \(.extra_in_cache) \(.paths | length)"')"
 assert_eq "one-commit clone: tallies are 1 match, 1 not checked, 0 unverifiable, 0 stale" "1 1 0 0" \
-  "$(jq -r '"\(.match) \(.not_checked) \(.unverifiable) \(.stale_content)"' <<<"$out" 2>/dev/null)"
+  "$(field '"\(.match) \(.not_checked) \(.unverifiable) \(.stale_content)"')"
 write "$case_dir/cache/alpha/1.0.0/hooks/run.sh" 'echo edited'
 out=$(run_check "$case_dir" --marketplace market1 --scope all)
 assert_eq "one-commit clone: an edited cache at HEAD is still stale-content" "stale-content" \
-  "$(jq -r --arg s "$SHA2" 'first(.installs[] | select(.gitCommitSha == $s) | .verdict)' <<<"$out" 2>/dev/null)"
+  "$(sha_field "$SHA2" '.verdict')"
 assert_eq "one-commit clone: the older record stays not-at-head" "not-at-head" \
-  "$(jq -r --arg s "$SHA1" 'first(.installs[] | select(.gitCommitSha == $s) | .verdict)' <<<"$out" 2>/dev/null)"
+  "$(sha_field "$SHA1" '.verdict')"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-cache=$(seed_cache_from "$case_dir" "$SHA2")
-seed_state "$case_dir" "$SHA2"
+seed_matching_case
 write "$cache/generated/artifact.bin" 'generated at run time'
 out=$(run_check "$case_dir" --marketplace market1)
-assert_eq "gitignored extra: still a match" "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
-assert_eq "gitignored extra: not counted as extra" "0" "$(jq -r '.installs[0].extra_in_cache' <<<"$out" 2>/dev/null)"
+assert_eq "gitignored extra: still a match" "match" "$(verdict)"
+assert_eq "gitignored extra: not counted as extra" "0" "$(field '.installs[0].extra_in_cache')"
 write "$cache/leftover.txt" 'not ignored anywhere'
 out=$(run_check "$case_dir" --marketplace market1)
-assert_eq "unignored extra: is stale-content" "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
-assert_contains "unignored extra: is named" "$(jq -r '.installs[0].paths | join(",")' <<<"$out" 2>/dev/null)" "extra-in-cache: leftover.txt"
+assert_eq "unignored extra: is stale-content" "stale-content" "$(verdict)"
+assert_contains "unignored extra: is named" "$(field '.installs[0].paths | join(",")')" "extra-in-cache: leftover.txt"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-cache=$(seed_cache_from "$case_dir" "$SHA2")
-seed_state "$case_dir" "$SHA2"
+seed_matching_case
 write "$cache/.in_use/12345" ''
 out=$(run_check "$case_dir" --marketplace market1)
-assert_eq ".in_use: does not make the install stale" "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+assert_eq ".in_use: does not make the install stale" "match" "$(verdict)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-seed_cache_from "$case_dir" "$SHA2" >/dev/null
+seed_matching_case
 seed_state "$case_dir" "$SHA2" project "$case_dir/no-such-repo"
 out=$(run_check "$case_dir" --marketplace market1 --scope project)
 rc=$?
 assert_exit "absent projectPath: exit 0" 0 "$rc"
-assert_eq "absent projectPath: counted as skipped" "1" "$(jq -r '.skipped_absent_project_paths' <<<"$out" 2>/dev/null)"
-assert_eq "absent projectPath: not counted as checked" "0" "$(jq -r '.checked' <<<"$out" 2>/dev/null)"
-assert_eq "absent projectPath: emits no install record" "0" "$(jq -r '.installs | length' <<<"$out" 2>/dev/null)"
+assert_eq "absent projectPath: counted as skipped" "1" "$(field '.skipped_absent_project_paths')"
+assert_eq "absent projectPath: not counted as checked" "0" "$(field '.checked')"
+assert_eq "absent projectPath: emits no install record" "0" "$(field '.installs | length')"
 mkdir -p "$case_dir/present-repo"
 seed_state "$case_dir" "$SHA2" project "$case_dir/present-repo"
 out=$(run_check "$case_dir" --marketplace market1 --scope project)
-assert_eq "present projectPath: checked" "1" "$(jq -r '.checked' <<<"$out" 2>/dev/null)"
-assert_eq "present projectPath: nothing skipped" "0" "$(jq -r '.skipped_absent_project_paths' <<<"$out" 2>/dev/null)"
+assert_eq "present projectPath: checked" "1" "$(field '.checked')"
+assert_eq "present projectPath: nothing skipped" "0" "$(field '.skipped_absent_project_paths')"
 out=$(run_check "$case_dir" --marketplace market1)
-assert_eq "default scope is user: a project record is out of scope" "0" "$(jq -r '.checked' <<<"$out" 2>/dev/null)"
-assert_eq "default scope is reported back" "user" "$(jq -r '.scope' <<<"$out" 2>/dev/null)"
+assert_eq "default scope is user: a project record is out of scope" "0" "$(field '.checked')"
+assert_eq "default scope is reported back" "user" "$(field '.scope')"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-seed_cache_from "$case_dir" "$SHA2" >/dev/null
-seed_state "$case_dir" "$SHA2"
+seed_matching_case
 write "$case_dir/plain/.claude-plugin/marketplace.json" '{"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}'
 write "$case_dir/known_marketplaces.json" \
   "{\"market1\": {\"installLocation\": \"$case_dir/plain\"}}"
 out=$(run_check "$case_dir" --marketplace market1)
-assert_eq "not-a-git-worktree: verdict names the condition" "not-a-git-worktree" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
-assert_eq "not-a-git-worktree: counted as unverifiable" "1" "$(jq -r '.unverifiable' <<<"$out" 2>/dev/null)"
+assert_eq "not-a-git-worktree: verdict names the condition" "not-a-git-worktree" "$(verdict)"
+assert_eq "not-a-git-worktree: counted as unverifiable" "1" "$(field '.unverifiable')"
 
 CASE_NUM=$((CASE_NUM + 1))
 write "$case_dir/known_marketplaces.json" \
   "{\"market1\": {\"installLocation\": \"$case_dir/does-not-exist\"}}"
 write "$case_dir/catalog/market1.json" '{"plugins":[{"name":"alpha"}]}'
 out=$(FLEET_STATE_CATALOG_DIR="$case_dir/catalog" run_check "$case_dir" --marketplace market1)
-assert_eq "no-install-location: verdict names the condition" "no-install-location" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+assert_eq "no-install-location: verdict names the condition" "no-install-location" "$(verdict)"
 out=$(run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "no-install-location without a catalog elsewhere: fleet-state cannot read the marketplace, exit 2" 2 "$rc"
@@ -323,24 +314,21 @@ assert_contains "no-install-location without a catalog elsewhere: the error name
   "$out" "could not read marketplace: market1 (marketplace.json not found at installLocation)"
 
 CASE_NUM=$((CASE_NUM + 1))
-init_fixture_repo "$case_dir/unborn"
-write "$case_dir/unborn/.claude-plugin/marketplace.json" '{"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}'
+init_market_repo "$case_dir/unborn"
 write "$case_dir/known_marketplaces.json" \
   "{\"market1\": {\"installLocation\": \"$case_dir/unborn\"}}"
 out=$(run_check "$case_dir" --marketplace market1)
-assert_eq "no-clone-head: verdict names the condition" "no-clone-head" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+assert_eq "no-clone-head: verdict names the condition" "no-clone-head" "$(verdict)"
 assert_eq "no-clone-head: counted unverifiable, not not_checked" "1 0" \
-  "$(jq -r '"\(.unverifiable) \(.not_checked)"' <<<"$out" 2>/dev/null)"
+  "$(field '"\(.unverifiable) \(.not_checked)"')"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
 seed_state "$case_dir" "$SHA2"
 out=$(run_check "$case_dir" --marketplace market1)
-assert_eq "install-path-missing: verdict names the condition" "install-path-missing" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+assert_eq "install-path-missing: verdict names the condition" "install-path-missing" "$(verdict)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
 seed_state "$case_dir" "$SHA2"
 write "$case_dir/installed_plugins.json" '{"version":1,"plugins":'
@@ -353,11 +341,7 @@ out=$(run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "wrong-shape installed_plugins.json: exit 2" 2 "$rc"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-seed_cache_from "$case_dir" "$SHA2" >/dev/null
-seed_state "$case_dir" "$SHA2"
+seed_matching_case
 out=$(run_check "$case_dir" --marketplace nosuchmarket)
 rc=$?
 assert_exit "unknown marketplace: exit 2" 2 "$rc"
@@ -407,28 +391,21 @@ else
   printf 'SKIP: no-jq cases — ln -s cannot make a runnable link on this host (Windows without the symlink privilege)\n' >&2
 fi
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-seed_cache_from "$case_dir" "$SHA2" >/dev/null
-seed_state "$case_dir" "$SHA2"
+seed_matching_case
 write "$case_dir/known_marketplaces.json" \
   "{\"market1\": {\"installLocation\": \"$case_dir/market\"}, \"market2\": {\"installLocation\": \"$case_dir/empty\"}, \"market3\": {\"installLocation\": \"$case_dir/absent\"}}"
 write "$case_dir/empty/.claude-plugin/marketplace.json" '{"plugins":[]}'
 out=$(run_check "$case_dir" --all)
 rc=$?
 assert_exit "--all: exit 0" 0 "$rc"
-assert_eq "--all: every marketplace appears in the envelope" "3" "$(jq -r '.marketplaces | length' <<<"$out" 2>/dev/null)"
-assert_eq "--all: the healthy marketplace still reports its match" "match" "$(jq -r '.marketplaces.market1.installs[0].verdict' <<<"$out" 2>/dev/null)"
-assert_eq "--all: a marketplace with no installs is still reported" "0" "$(jq -r '.marketplaces.market2.checked' <<<"$out" 2>/dev/null)"
+assert_eq "--all: every marketplace appears in the envelope" "3" "$(field '.marketplaces | length')"
+assert_eq "--all: the healthy marketplace still reports its match" "match" "$(field '.marketplaces.market1.installs[0].verdict')"
+assert_eq "--all: a marketplace with no installs is still reported" "0" "$(field '.marketplaces.market2.checked')"
 assert_eq "--all: a marketplace fleet-state cannot read is reported with its reason" \
-  "marketplace.json not found at installLocation" "$(jq -r '.marketplaces.market3.error' <<<"$out" 2>/dev/null)"
+  "marketplace.json not found at installLocation" "$(field '.marketplaces.market3.error')"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
+seed_matching_case
 seed_cache_from "$case_dir" "$SHA1" >/dev/null
-seed_state "$case_dir" "$SHA2"
 snapshot() {
   find "$case_dir/cache" "$case_dir/market" -type f 2>/dev/null | sort |
     while IFS= read -r f; do printf '%s %s\n' "$f" "$(git hash-object "$f" 2>/dev/null)"; done
@@ -441,11 +418,7 @@ git_status=$(git -C "$case_dir/market" status --porcelain 2>&1)
 assert_eq "read-only: the marketplace clone's work tree is still clean" "" "$git_status"
 assert_eq "read-only: the clone's HEAD did not move" "$SHA2" "$(git -C "$case_dir/market" rev-parse HEAD)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-seed_cache_from "$case_dir" "$SHA2" >/dev/null
-seed_state "$case_dir" "$SHA2"
+seed_matching_case
 write "$case_dir/installed_plugins.json" "{
   \"version\": 1,
   \"plugins\": {
@@ -458,29 +431,24 @@ out=$(run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "absent gitCommitSha: exit 0" 0 "$rc"
 assert_eq "absent gitCommitSha: verdict names the missing field" \
-  "no-git-commit-sha" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+  "no-git-commit-sha" "$(verdict)"
 assert_eq "absent gitCommitSha: the sha comes back empty, never fabricated" \
-  "" "$(jq -r '.installs[0].gitCommitSha' <<<"$out" 2>/dev/null)"
+  "" "$(field '.installs[0].gitCommitSha')"
 assert_eq "absent gitCommitSha: the installPath did not slide into another column" \
-  "$case_dir/cache/alpha/1.0.0" "$(jq -r '.installs[0].installPath' <<<"$out" 2>/dev/null)"
-assert_eq "absent gitCommitSha: counted as unverifiable" "1" "$(jq -r '.unverifiable' <<<"$out" 2>/dev/null)"
+  "$case_dir/cache/alpha/1.0.0" "$(field '.installs[0].installPath')"
+assert_eq "absent gitCommitSha: counted as unverifiable" "1" "$(field '.unverifiable')"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 repo="$case_dir/market"
-init_fixture_repo "$repo"
-write "$repo/.claude-plugin/marketplace.json" \
-  '{"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}'
+init_market_repo "$repo"
 write "$repo/plugins/alpha/hooks/run.sh" 'echo v1'
 write "$repo/plugins/alpha/lib/util.sh" 'echo util'
-git -C "$repo" add -A
-git -C "$repo" commit -q -m one
+commit_all "$repo" one
 RENAME_SHA1=$(git -C "$repo" rev-parse HEAD)
 git -C "$repo" mv plugins/alpha plugins/alpha-renamed
 write "$repo/.claude-plugin/marketplace.json" \
   '{"plugins":[{"name":"alpha","source":"./plugins/alpha-renamed"}]}'
-git -C "$repo" add -A
-git -C "$repo" commit -q -m rename
+commit_all "$repo" rename
 cache="$case_dir/cache/alpha/1.0.0"
 mkdir -p "$cache/hooks" "$cache/lib"
 git -C "$repo" show "$RENAME_SHA1:plugins/alpha/hooks/run.sh" >"$cache/hooks/run.sh"
@@ -490,27 +458,23 @@ out=$(run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "renamed source: exit 0" 0 "$rc"
 assert_eq "renamed source: a record older than the clone's HEAD is not-at-head, never stale-content" \
-  "not-at-head" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+  "not-at-head" "$(verdict)"
 git -C "$repo" checkout -q --detach "$RENAME_SHA1"
 write "$repo/.claude-plugin/marketplace.json" \
   '{"plugins":[{"name":"alpha","source":"./plugins/alpha-renamed"}]}'
 out=$(run_check "$case_dir" --marketplace market1)
 assert_eq "renamed source: at HEAD, the source path is read at the recorded sha, so it is a match" \
-  "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+  "match" "$(verdict)"
 assert_eq "renamed source: nothing is called extra-in-cache" \
-  "0" "$(jq -r '.installs[0].extra_in_cache' <<<"$out" 2>/dev/null)"
+  "0" "$(field '.installs[0].extra_in_cache')"
 assert_eq "renamed source: nothing is called missing-from-cache" \
-  "0" "$(jq -r '.installs[0].missing_from_cache' <<<"$out" 2>/dev/null)"
+  "0" "$(field '.installs[0].missing_from_cache')"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 repo="$case_dir/market"
-init_fixture_repo "$repo"
-write "$repo/.claude-plugin/marketplace.json" \
-  '{"plugins":[{"name":"alpha","source":"./plugins/ghost"}]}'
+init_market_repo "$repo" ./plugins/ghost
 write "$repo/plugins/other/keep.txt" 'unrelated'
-git -C "$repo" add -A
-git -C "$repo" commit -q -m ghost
+commit_all "$repo" ghost
 GHOST_SHA=$(git -C "$repo" rev-parse HEAD)
 cache="$case_dir/cache/alpha/1.0.0"
 mkdir -p "$cache"
@@ -520,21 +484,17 @@ out=$(run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "no-source-at-sha: exit 0" 0 "$rc"
 assert_eq "no-source-at-sha: verdict names the condition" \
-  "no-source-at-sha" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
-assert_eq "no-source-at-sha: counted as unverifiable" "1" "$(jq -r '.unverifiable' <<<"$out" 2>/dev/null)"
-assert_eq "no-source-at-sha: not counted as stale" "0" "$(jq -r '.stale_content' <<<"$out" 2>/dev/null)"
-assert_eq "no-source-at-sha: no cache file is called extra" "0" "$(jq -r '.installs[0].extra_in_cache' <<<"$out" 2>/dev/null)"
+  "no-source-at-sha" "$(verdict)"
+assert_eq "no-source-at-sha: counted as unverifiable" "1" "$(field '.unverifiable')"
+assert_eq "no-source-at-sha: not counted as stale" "0" "$(field '.stale_content')"
+assert_eq "no-source-at-sha: no cache file is called extra" "0" "$(field '.installs[0].extra_in_cache')"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 repo="$case_dir/market"
-init_fixture_repo "$repo"
-write "$repo/.claude-plugin/marketplace.json" \
-  '{"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}'
+init_market_repo "$repo"
 write "$repo/plugins/alpha/plain.sh" 'echo plain'
 write "$repo/plugins/alpha/café.txt" 'accented'
-git -C "$repo" add -A
-git -C "$repo" commit -q -m one
+commit_all "$repo" one
 NONASCII_SHA=$(git -C "$repo" rev-parse HEAD)
 seed_cache_from "$case_dir" "$NONASCII_SHA" >/dev/null
 seed_state "$case_dir" "$NONASCII_SHA"
@@ -542,30 +502,27 @@ out=$(run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "non-ASCII path: exit 0" 0 "$rc"
 assert_eq "non-ASCII path: an unchanged accented filename is a match, not a finding" \
-  "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+  "match" "$(verdict)"
 assert_eq "non-ASCII path: it is not reported missing from the cache" \
-  "0" "$(jq -r '.installs[0].missing_from_cache' <<<"$out" 2>/dev/null)"
+  "0" "$(field '.installs[0].missing_from_cache')"
 assert_eq "non-ASCII path: nor extra in the cache" \
-  "0" "$(jq -r '.installs[0].extra_in_cache' <<<"$out" 2>/dev/null)"
+  "0" "$(field '.installs[0].extra_in_cache')"
 printf '%s' 'edited' >"$case_dir/cache/alpha/1.0.0/café.txt"
 out=$(run_check "$case_dir" --marketplace market1)
 assert_eq "non-ASCII path: an edited accented file is still stale-content" \
-  "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+  "stale-content" "$(verdict)"
 assert_eq "non-ASCII path: and is counted as differing, not as missing+extra" \
-  "1" "$(jq -r '.installs[0].differing' <<<"$out" 2>/dev/null)"
+  "1" "$(field '.installs[0].differing')"
 
 seed_odd_names_case() {
   local case_dir="$1" repo="$1/market" name rel odd_sha
   shift
-  init_fixture_repo "$repo"
-  write "$repo/.claude-plugin/marketplace.json" \
-    '{"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}'
+  init_market_repo "$repo"
   write "$repo/plugins/alpha/plain.sh" 'echo plain'
   for name in "$@"; do
     printf '%s' "content of $name" 2>/dev/null >"$repo/plugins/alpha/$name" || return 1
   done
-  git -C "$repo" add -A 2>/dev/null || return 1
-  git -C "$repo" commit -q -m odd-names 2>/dev/null || return 1
+  commit_all "$repo" odd-names 2>/dev/null || return 1
   local -A tracked_names=()
   while IFS= read -r -d '' rel; do
     tracked_names["$rel"]=1
@@ -578,8 +535,7 @@ seed_odd_names_case() {
   seed_state "$case_dir" "$odd_sha"
 }
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 if ! seed_odd_names_case "$case_dir" 'sp ace.sh' $'tab\there.sh' 'star*.sh'; then
   printf 'SKIP: space/tab/glob path case — this host cannot track those filenames as spelled\n' >&2
 else
@@ -588,28 +544,27 @@ else
   rc=$?
   assert_exit "space/tab/glob path: exit 0" 0 "$rc"
   assert_eq "space/tab/glob path: unchanged files are a match" \
-    "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+    "match" "$(verdict)"
   assert_eq "space/tab/glob path: nothing missing, extra or differing" "0 0 0" \
-    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+    "$(field '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"')"
   write "$cache/stark.sh" 'not tracked'
   out=$(run_check "$case_dir" --marketplace market1)
   assert_eq "space/tab/glob path: a cache-only file beside star*.sh is stale-content" \
-    "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+    "stale-content" "$(verdict)"
   assert_eq "space/tab/glob path: that file is counted once, with nothing else reported" "0 1 0" \
-    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+    "$(field '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"')"
   rm -f "$cache/stark.sh"
   rm -f "$cache/sp ace.sh"
   out=$(run_check "$case_dir" --marketplace market1)
   assert_eq "space/tab/glob path: a file with a space deleted from the cache is stale-content" \
-    "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+    "stale-content" "$(verdict)"
   assert_eq "space/tab/glob path: it is one missing file, not split into extras" "1 0 0" \
-    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+    "$(field '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"')"
   assert_contains "space/tab/glob path: the missing file is named whole" \
-    "$(jq -r '.installs[0].paths | join(",")' <<<"$out" 2>/dev/null)" "missing-from-cache: sp ace.sh"
+    "$(field '.installs[0].paths | join(",")')" "missing-from-cache: sp ace.sh"
 fi
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 if ! seed_odd_names_case "$case_dir" $'nl\nname.sh' $'soh\x01name.sh' 'sp ace.sh' 'star*.sh'; then
   printf 'SKIP: newline/SOH path case — this host cannot track those filenames as spelled\n' >&2
 else
@@ -619,26 +574,25 @@ else
   rc=$?
   assert_exit "newline/SOH path: exit 0" 0 "$rc"
   assert_eq "newline/SOH path: unchanged files are a match" \
-    "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+    "match" "$(verdict)"
   assert_eq "newline/SOH path: nothing missing, extra or differing" "0 0 0" \
-    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+    "$(field '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"')"
   rm -f "$cache/"$'nl\nname.sh'
   out=$(run_check "$case_dir" --marketplace market1)
   assert_eq "newline/SOH path: a newline file deleted from the cache is stale-content" \
-    "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+    "stale-content" "$(verdict)"
   assert_eq "newline/SOH path: it is one missing file, nothing else" "1 0 0" \
-    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+    "$(field '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"')"
   assert_eq "newline/SOH path: the missing file is named with its newline" \
-    $'missing-from-cache: nl\nname.sh' "$(jq -r '.installs[0].paths[0]' <<<"$out" 2>/dev/null)"
+    $'missing-from-cache: nl\nname.sh' "$(field '.installs[0].paths[0]')"
   seed_cache_from "$case_dir" "$ODD_SHA" >/dev/null
   printf '%s' 'edited' >"$cache/"$'soh\x01name.sh'
   out=$(run_check "$case_dir" --marketplace market1)
   assert_eq "newline/SOH path: an edited SOH file is one differing file, not missing+extra" "0 0 1" \
-    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+    "$(field '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"')"
 fi
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 if ! seed_odd_names_case "$case_dir" $'us\x1fsep.txt' $'rs\x1esep.txt' 'plain.sh'; then
   printf 'SKIP: US/RS path case — this host cannot track those filenames as spelled\n' >&2
 else
@@ -648,28 +602,24 @@ else
   rc=$?
   assert_exit "US/RS path: exit 0" 0 "$rc"
   assert_eq "US/RS path: unchanged files are a match" \
-    "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+    "match" "$(verdict)"
   assert_eq "US/RS path: nothing missing, extra or differing" "0 0 0" \
-    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+    "$(field '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"')"
   printf '%s' 'edited' >"$cache/"$'us\x1fsep.txt'
   out=$(run_check "$case_dir" --marketplace market1)
   assert_eq "US/RS path: an edited US file is one differing file, not missing+extra" "0 0 1" \
-    "$(jq -r '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"' <<<"$out" 2>/dev/null)"
+    "$(field '.installs[0] | "\(.missing_from_cache) \(.extra_in_cache) \(.differing)"')"
   assert_eq "US/RS path: the differing file is named whole" \
-    $'differs: us\x1fsep.txt' "$(jq -r '.installs[0].paths[0]' <<<"$out" 2>/dev/null)"
+    $'differs: us\x1fsep.txt' "$(field '.installs[0].paths[0]')"
 fi
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 repo="$case_dir/market"
-init_fixture_repo "$repo"
-write "$repo/.claude-plugin/marketplace.json" \
-  '{"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}'
+init_market_repo "$repo"
 write "$repo/plugins/alpha/real.sh" 'echo real'
 symlink_ok=""
 if ln -s real.sh "$repo/plugins/alpha/link.sh" 2>/dev/null && [[ -L "$repo/plugins/alpha/link.sh" ]]; then
-  git -C "$repo" add -A
-  git -C "$repo" commit -q -m one
+  commit_all "$repo" one
   case "$(git -C "$repo" ls-tree -r HEAD -- plugins/alpha/link.sh)" in
     120000*) symlink_ok="yes" ;;
     *) symlink_ok="" ;;
@@ -686,21 +636,17 @@ else
   seed_state "$case_dir" "$SYM_SHA"
   out=$(run_check "$case_dir" --marketplace market1)
   assert_eq "symlink: an unchanged tracked link is a match" \
-    "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+    "match" "$(verdict)"
   assert_eq "symlink: it is not reported missing from the cache" \
-    "0" "$(jq -r '.installs[0].missing_from_cache' <<<"$out" 2>/dev/null)"
+    "0" "$(field '.installs[0].missing_from_cache')"
   rm -f "$cache/link.sh"
   ln -s elsewhere.sh "$cache/link.sh"
   out=$(run_check "$case_dir" --marketplace market1)
   assert_eq "symlink: a link retargeted in the cache is stale-content" \
-    "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+    "stale-content" "$(verdict)"
 fi
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-seed_cache_from "$case_dir" "$SHA2" >/dev/null
-seed_state "$case_dir" "$SHA2"
+seed_matching_case
 REAL_GIT="$(command -v git)"
 mkdir -p "$case_dir/stub"
 write "$case_dir/stub/git" "#!/usr/bin/env bash
@@ -717,33 +663,27 @@ STUB_PATH_ENTRY="$case_dir/stub"
 if command -v cygpath >/dev/null 2>&1; then
   STUB_PATH_ENTRY="$(cygpath -u "$case_dir/stub")"
 fi
-out=$(env PATH="$STUB_PATH_ENTRY:$PATH" \
-  CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-  CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-  CACHE_CONTENT_STAT_CACHE_DIR="$case_dir/stat-cache" \
-  bash "$SCRIPT" --marketplace market1 2>&1)
+out=$(PATH="$STUB_PATH_ENTRY:$PATH" run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "hash-batch-misaligned: exit 0" 0 "$rc"
 assert_eq "hash-batch-misaligned: verdict names the broken contract" \
-  "hash-batch-misaligned" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
-assert_eq "hash-batch-misaligned: counted as unverifiable" "1" "$(jq -r '.unverifiable' <<<"$out" 2>/dev/null)"
-assert_eq "hash-batch-misaligned: not counted as stale" "0" "$(jq -r '.stale_content' <<<"$out" 2>/dev/null)"
+  "hash-batch-misaligned" "$(verdict)"
+assert_eq "hash-batch-misaligned: counted as unverifiable" "1" "$(field '.unverifiable')"
+assert_eq "hash-batch-misaligned: not counted as stale" "0" "$(field '.stale_content')"
 assert_eq "hash-batch-misaligned: nothing is reported differing" \
-  "0" "$(jq -r '.installs[0].differing' <<<"$out" 2>/dev/null)"
+  "0" "$(field '.installs[0].differing')"
 assert_eq "hash-batch-misaligned: nothing is reported missing from the cache" \
-  "0" "$(jq -r '.installs[0].missing_from_cache' <<<"$out" 2>/dev/null)"
+  "0" "$(field '.installs[0].missing_from_cache')"
 assert_eq "hash-batch-misaligned: nothing is reported extra in the cache" \
-  "0" "$(jq -r '.installs[0].extra_in_cache' <<<"$out" 2>/dev/null)"
+  "0" "$(field '.installs[0].extra_in_cache')"
 out=$(run_check "$case_dir" --marketplace market1)
 assert_eq "hash-batch-misaligned: the same fixture with the real git is a match" \
-  "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+  "match" "$(verdict)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
 write "$case_dir/market/plugins/alpha/lib/extra.sh" 'echo extra'
-git -C "$case_dir/market" add -A
-git -C "$case_dir/market" commit -q -m three
+commit_all "$case_dir/market" three
 SHA3=$(git -C "$case_dir/market" rev-parse HEAD)
 seed_cache_from "$case_dir" "$SHA3" >/dev/null
 mkdir -p "$case_dir/present-repo"
@@ -756,31 +696,28 @@ write "$case_dir/installed_plugins.json" "{
     ]
   }
 }"
-write "$case_dir/known_marketplaces.json" \
-  "{\"market1\": {\"installLocation\": \"$case_dir/market\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+write_market "$case_dir" "$case_dir/market"
 out=$(run_check "$case_dir" --marketplace market1 --scope all)
 rc=$?
 assert_exit "shared source dir, two shas: exit 0" 0 "$rc"
-assert_eq "shared source dir: both records checked" "2" "$(jq -r '.checked' <<<"$out" 2>/dev/null)"
+assert_eq "shared source dir: both records checked" "2" "$(field '.checked')"
 assert_eq "shared source dir: the record at the newer sha matches" "match" \
-  "$(jq -r --arg s "$SHA3" 'first(.installs[] | select(.gitCommitSha == $s) | .verdict)' <<<"$out" 2>/dev/null)"
+  "$(sha_field "$SHA3" '.verdict')"
 assert_eq "shared source dir: the record at the older sha is not-at-head, though the clone holds it" "not-at-head" \
-  "$(jq -r --arg s "$SHA2" 'first(.installs[] | select(.gitCommitSha == $s) | .verdict)' <<<"$out" 2>/dev/null)"
+  "$(sha_field "$SHA2" '.verdict')"
 assert_eq "shared source dir: no file is reported against the older record" "0 0 0" \
-  "$(jq -r --arg s "$SHA2" 'first(.installs[] | select(.gitCommitSha == $s) | "\(.differing) \(.missing_from_cache) \(.extra_in_cache)")' <<<"$out" 2>/dev/null)"
+  "$(sha_field "$SHA2" '"\(.differing) \(.missing_from_cache) \(.extra_in_cache)"')"
 assert_eq "shared source dir: 1 match, 1 not checked, nothing stale" "1 1 0" \
-  "$(jq -r '"\(.match) \(.not_checked) \(.stale_content)"' <<<"$out" 2>/dev/null)"
+  "$(field '"\(.match) \(.not_checked) \(.stale_content)"')"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 repo="$case_dir/market"
 init_fixture_repo "$repo"
 write "$repo/.claude-plugin/marketplace.json" \
   '{"plugins":[{"name":"alpha","source":"./plugins/alpha"},{"name":"nested","source":"./plugins/alpha/nested"}]}'
 write "$repo/plugins/alpha/root.sh" 'echo root'
 write "$repo/plugins/alpha/nested/inner.sh" 'echo inner'
-git -C "$repo" add -A
-git -C "$repo" commit -q -m nested-sources
+commit_all "$repo" nested-sources
 NESTED_SHA=$(git -C "$repo" rev-parse HEAD)
 mkdir -p "$case_dir/cache/alpha/1.0.0/nested" "$case_dir/cache/nested/1.0.0"
 write "$case_dir/cache/alpha/1.0.0/root.sh" 'echo root'
@@ -797,25 +734,24 @@ write "$case_dir/installed_plugins.json" "{
     ]
   }
 }"
-write "$case_dir/known_marketplaces.json" \
-  "{\"market1\": {\"installLocation\": \"$case_dir/market\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+write_market "$case_dir" "$case_dir/market"
 out=$(run_check "$case_dir" --marketplace market1)
 rc=$?
 assert_exit "nested sources: exit 0" 0 "$rc"
-assert_eq "nested sources: both records checked" "2" "$(jq -r '.checked' <<<"$out" 2>/dev/null)"
+assert_eq "nested sources: both records checked" "2" "$(field '.checked')"
 assert_eq "nested sources: the ancestor cache that holds the nested subtree is a match" \
-  "match" "$(jq -r 'first(.installs[] | select(.id == "alpha@market1") | .verdict)' <<<"$out" 2>/dev/null)"
+  "match" "$(field 'first(.installs[] | select(.id == "alpha@market1") | .verdict)')"
 assert_eq "nested sources: the nested plugin is a match" \
-  "match" "$(jq -r 'first(.installs[] | select(.id == "nested@market1") | .verdict)' <<<"$out" 2>/dev/null)"
-assert_eq "nested sources: neither is stale" "0" "$(jq -r '.stale_content' <<<"$out" 2>/dev/null)"
+  "match" "$(field 'first(.installs[] | select(.id == "nested@market1") | .verdict)')"
+assert_eq "nested sources: neither is stale" "0" "$(field '.stale_content')"
 rm -f "$case_dir/cache/alpha/1.0.0/nested/inner.sh"
 out=$(run_check "$case_dir" --marketplace market1)
 assert_eq "nested sources: an ancestor cache missing the nested file is stale-content" \
-  "stale-content" "$(jq -r 'first(.installs[] | select(.id == "alpha@market1") | .verdict)' <<<"$out" 2>/dev/null)"
+  "stale-content" "$(field 'first(.installs[] | select(.id == "alpha@market1") | .verdict)')"
 assert_eq "nested sources: that hole is missing-from-cache, not a cache-only extra" \
-  "1 0" "$(jq -r 'first(.installs[] | select(.id == "alpha@market1") | "\(.missing_from_cache) \(.extra_in_cache)")' <<<"$out" 2>/dev/null)"
+  "1 0" "$(field 'first(.installs[] | select(.id == "alpha@market1") | "\(.missing_from_cache) \(.extra_in_cache)")')"
 assert_eq "nested sources: the nested plugin is unaffected" \
-  "match" "$(jq -r 'first(.installs[] | select(.id == "nested@market1") | .verdict)' <<<"$out" 2>/dev/null)"
+  "match" "$(field 'first(.installs[] | select(.id == "nested@market1") | .verdict)')"
 
 count_creations() {
   local trace="$1" forks execs
@@ -826,21 +762,17 @@ count_creations() {
 
 seed_budget_case() {
   local case_dir="$1" n="$2" repo="$1/market" i
-  init_fixture_repo "$repo"
-  write "$repo/.claude-plugin/marketplace.json" \
-    '{"plugins":[{"name":"alpha","source":"./plugins/alpha"}]}'
+  init_market_repo "$repo"
   for ((i = 1; i <= n; i++)); do
     write "$repo/plugins/alpha/file$i.sh" "echo $i"
   done
-  git -C "$repo" add -A
-  git -C "$repo" commit -q -m one
+  commit_all "$repo" one
   seed_cache_from "$case_dir" "$(git -C "$repo" rev-parse HEAD)" >/dev/null
   seed_state "$case_dir" "$(git -C "$repo" rev-parse HEAD)"
 }
 
 run_traced() {
   local case_dir="$1" trace="$2"
-  # shellcheck disable=SC2016  # PS4 must reach bash unexpanded: bash expands it per traced line
   write "$case_dir/ps4.env" 'PS4='\''+${BASHPID}+ '\'''
   env \
     CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
@@ -850,21 +782,19 @@ run_traced() {
     bash -x "$SCRIPT" --marketplace market1 2>"$trace"
 }
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_budget_case "$case_dir" 2
 out=$(run_traced "$case_dir" "$case_dir/trace-small.log")
 small=$(count_creations "$case_dir/trace-small.log")
 assert_eq "process budget: the two-file run still reports a match" \
-  "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+  "match" "$(verdict)"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
+new_case
 seed_budget_case "$case_dir" 30
 out=$(run_traced "$case_dir" "$case_dir/trace-large.log")
 large=$(count_creations "$case_dir/trace-large.log")
 assert_eq "process budget: the thirty-file run still reports a match" \
-  "match" "$(jq -r '.installs[0].verdict' <<<"$out" 2>/dev/null)"
+  "match" "$(verdict)"
 assert_eq "process budget: the count does not grow with the file count (2 files vs 30)" \
   "$small" "$large"
 if [[ "$large" -ge 1 ]]; then
@@ -880,10 +810,7 @@ else
     "measured $large (trace: $case_dir/trace-large.log)"
 fi
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-seed_cache_from "$case_dir" "$SHA2" >/dev/null
+seed_matching_case
 mkdir -p "$case_dir/present-repo"
 write "$case_dir/installed_plugins.json" "$(jq -n --arg c "$case_dir" --arg s "$SHA2" '
   def r($scope): {scope: $scope, version: "1.0.0", gitCommitSha: $s, installPath: ($c + "/cache/alpha/1.0.0")};
@@ -892,8 +819,7 @@ write "$case_dir/installed_plugins.json" "$(jq -n --arg c "$case_dir" --arg s "$
     r("project") + {projectPath: ($c + "/present-repo")},
     r("local") + {projectPath: ($c + "/gone-a")},
     r("project") + {projectPath: ($c + "/gone-b")}]}}')"
-write "$case_dir/known_marketplaces.json" \
-  "{\"market1\": {\"installLocation\": \"$case_dir/market\", \"lastUpdated\": \"2026-01-01T00:00:00Z\"}}"
+write_market "$case_dir" "$case_dir/market"
 out=$(run_check_stdout "$case_dir" --marketplace market1 --scope all)
 fleet=$(env FLEET_STATE_INSTALLED_JSON="$case_dir/installed_plugins.json" \
   FLEET_STATE_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
@@ -907,11 +833,7 @@ assert_eq "fleet-state records: and skips the ones fleet-state reports absent" \
 assert_eq "fleet-state records: the fixture holds two present and two absent records" "2 2" \
   "$(jq -r '"\(.checked) \(.skipped_absent_project_paths)"' <<<"$out")"
 
-CASE_NUM=$((CASE_NUM + 1))
-case_dir=$(new_case_dir)
-read -r SHA1 SHA2 <<<"$(seed_market_repo "$case_dir")"
-cache=$(seed_cache_from "$case_dir" "$SHA2")
-seed_state "$case_dir" "$SHA2"
+seed_matching_case
 REAL_GIT="$(command -v git)"
 mkdir -p "$case_dir/spy"
 write "$case_dir/spy/git" "#!/usr/bin/env bash
@@ -932,38 +854,35 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 run_spy_check() {
   : >"$case_dir/hashed.log"
-  env PATH="$SPY_PATH:$PATH" \
-    CACHE_CONTENT_INSTALLED_JSON="$case_dir/installed_plugins.json" \
-    CACHE_CONTENT_MARKETPLACES_JSON="$case_dir/known_marketplaces.json" \
-    CACHE_CONTENT_STAT_CACHE_DIR="${1:-$case_dir/stat-cache}" \
-    bash "$SCRIPT" --marketplace market1 2>&1
+  PATH="$SPY_PATH:$PATH" CACHE_CONTENT_STAT_CACHE_DIR="${1:-$case_dir/stat-cache}" \
+    run_check "$case_dir" --marketplace market1
 }
 if [[ "${OSTYPE:-}" == darwin* ]]; then
   printf 'SKIP: stat cache cases — BSD find on macOS lacks -printf; script falls back to full hashing\n' >&2
 else
   sleep 1
-  out1=$(run_spy_check)
+  out=$(run_spy_check)
   hashed1=$(grep -c . "$case_dir/hashed.log" || true)
-  assert_eq "stat cache: first run is a match" "match" "$(jq -r '.installs[0].verdict' <<<"$out1" 2>/dev/null)"
+  assert_eq "stat cache: first run is a match" "match" "$(verdict)"
   assert_eq "stat cache: first run hashes all 3 regular files" "3" "$hashed1"
   assert_eq "stat cache: plugin cache directory remains untouched (no extra files)" \
     "3" "$(find "$cache" -type f | wc -l | tr -d ' ')"
 
-  out2=$(run_spy_check)
+  out=$(run_spy_check)
   hashed2=$(grep -c . "$case_dir/hashed.log" || true)
-  assert_eq "stat cache: repeat run matches without re-hashing" "match" "$(jq -r '.installs[0].verdict' <<<"$out2" 2>/dev/null)"
+  assert_eq "stat cache: repeat run matches without re-hashing" "match" "$(verdict)"
   assert_eq "stat cache: repeat run hashes 0 files" "0" "$hashed2"
 
   write "$cache/hooks/run.sh" 'echo XX'
-  out3=$(run_spy_check)
+  out=$(run_spy_check)
   hashed3=$(grep -c . "$case_dir/hashed.log" || true)
-  assert_eq "stat cache: edited file is detected as stale-content" "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out3" 2>/dev/null)"
+  assert_eq "stat cache: edited file is detected as stale-content" "stale-content" "$(verdict)"
   assert_eq "stat cache: only the edited file is re-hashed" "1" "$hashed3"
   assert_contains "stat cache: the hashed path is the edited file" "$(cat "$case_dir/hashed.log")" "hooks/run.sh"
 
   git -C "$case_dir/market" show "$SHA2:plugins/alpha/hooks/run.sh" >"$cache/hooks/run.sh"
-  out4=$(run_spy_check)
-  assert_eq "stat cache: restored file returns to match" "match" "$(jq -r '.installs[0].verdict' <<<"$out4" 2>/dev/null)"
+  out=$(run_spy_check)
+  assert_eq "stat cache: restored file returns to match" "match" "$(verdict)"
   write "$cache/hooks/run.sh" 'echo v9'
   racy_sig=$(find "$cache/hooks/run.sh" -printf '%y|%s|%T@|%C@|%i|%m')
   IFS='|' read -r _ _ racy_mt racy_ct _ _ <<<"$racy_sig"
@@ -980,23 +899,22 @@ else
     END { if (!seen) print "F\0370\037hooks/run.sh\037" sig "\037" blob }
   ' "$cache_file" >"$cache_file.racy"
   mv -f "$cache_file.racy" "$cache_file"
-  out5=$(run_spy_check)
+  out=$(run_spy_check)
   hashed5=$(grep -c . "$case_dir/hashed.log" || true)
-  assert_eq "stat cache: racy-git guard re-hashes matching sig when mtime/ctime >= wsec" "stale-content" "$(jq -r '.installs[0].verdict' <<<"$out5" 2>/dev/null)"
+  assert_eq "stat cache: racy-git guard re-hashes matching sig when mtime/ctime >= wsec" "stale-content" "$(verdict)"
   assert_eq "stat cache: racy-git guard hashed the racy file" "1" "$hashed5"
   assert_contains "stat cache: racy-git guard hashed hooks/run.sh" "$(cat "$case_dir/hashed.log")" "hooks/run.sh"
 
   git -C "$case_dir/market" show "$SHA2:plugins/alpha/hooks/run.sh" >"$cache/hooks/run.sh"
   sleep 1
   run_spy_check >/dev/null
-  out6=$(run_spy_check)
-  assert_eq "stat cache: post-restore repeat run matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out6" 2>/dev/null)"
+  out=$(run_spy_check)
+  assert_eq "stat cache: post-restore repeat run matches" "match" "$(verdict)"
   assert_eq "stat cache: post-restore repeat run hashes 0 files" "0" "$(grep -c . "$case_dir/hashed.log" || true)"
-  write "$case_dir/known_marketplaces.json" \
-    "{\"market1\": {\"installLocation\": \"$case_dir/market\", \"lastUpdated\": \"2026-01-02T00:00:00Z\"}}"
-  out7=$(run_spy_check)
+  write_market "$case_dir" "$case_dir/market" 2026-01-02T00:00:00Z
+  out=$(run_spy_check)
   hashed7=$(grep -c . "$case_dir/hashed.log" || true)
-  assert_eq "stat cache: catalog refresh still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out7" 2>/dev/null)"
+  assert_eq "stat cache: catalog refresh still matches" "match" "$(verdict)"
   assert_eq "stat cache: catalog refresh forces full re-hash of all 3 files" "3" "$hashed7"
 
   write "$case_dir/installed_plugins.json" "{
@@ -1007,21 +925,21 @@ else
       ]
     }
   }"
-  out8=$(run_spy_check)
+  out=$(run_spy_check)
   hashed8=$(grep -c . "$case_dir/hashed.log" || true)
   assert_eq "stat cache: version change forces full re-hash of all 3 files" "3" "$hashed8"
-  assert_eq "stat cache: version change still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out8" 2>/dev/null)"
+  assert_eq "stat cache: version change still matches" "match" "$(verdict)"
 
   printf 'CORRUPT-HEADER\nbad line\n' >"$case_dir/stat-cache/market1.stat-v1.tsv"
-  out9=$(run_spy_check)
+  out=$(run_spy_check)
   hashed9=$(grep -c . "$case_dir/hashed.log" || true)
   assert_eq "stat cache: corrupt cache file falls back to full re-hash" "3" "$hashed9"
-  assert_eq "stat cache: corrupt cache fallback still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out9" 2>/dev/null)"
+  assert_eq "stat cache: corrupt cache fallback still matches" "match" "$(verdict)"
 
-  out10=$(run_spy_check off)
+  out=$(run_spy_check off)
   hashed10=$(grep -c . "$case_dir/hashed.log" || true)
   assert_eq "stat cache: off mode hashes all 3 files" "3" "$hashed10"
-  assert_eq "stat cache: off mode still matches" "match" "$(jq -r '.installs[0].verdict' <<<"$out10" 2>/dev/null)"
+  assert_eq "stat cache: off mode still matches" "match" "$(verdict)"
 fi
 
 printf '\n%d cases, %d failed\n' "$CASE_NUM" "$FAILED"

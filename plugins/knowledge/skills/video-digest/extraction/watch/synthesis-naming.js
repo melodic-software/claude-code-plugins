@@ -23,7 +23,7 @@ function sourceStem(sourceFile) {
 
 /**
  * @param {string} sourceFile
- * @param {number|null} timestampSec - `null` for an untimed frame
+ * @param {number|null} timestampSec
  * @param {Record<string, string>} [knownDestBySource]
  * @returns {string}
  */
@@ -39,8 +39,6 @@ export function synthesisDestName(sourceFile, timestampSec, knownDestBySource = 
 }
 
 /**
- * Prefer semantic names when two files share identical pixels.
- *
  * @param {string} fileName
  * @returns {number}
  */

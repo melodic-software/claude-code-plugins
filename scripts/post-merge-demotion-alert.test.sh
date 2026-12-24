@@ -14,7 +14,7 @@ FILE_SCRIPT=.github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 export TMPDIR="$TMP_ROOT"
 
@@ -41,16 +41,17 @@ if [[ "$triggers" == *"workflows: [$full_name, $canary_name]"* && "$triggers" ==
 else
   fail "workflow_run does not name both workflows: '$triggers'"
 fi
+job_permissions() { grep -oE '^ +[a-z-]+: (read|write)( |$)' <<<"$1" | sed 's/^ *//; s/ *$//' | sort | paste -sd ' '; }
 alert_job="$(awk '/^  file-demotion-issue:$/ { on = 1 } on && /^  [a-z-]+:$/ && !/^  file-demotion-issue:$/ { exit } on' "$WORKFLOW")"
 if [[ -n "$alert_job" ]] && grep -q '^permissions: {}$' "$WORKFLOW" &&
-  [[ "$(grep -oE '^ +[a-z-]+: (read|write)( |$)' <<<"$alert_job" | sed 's/^ *//; s/ *$//' | sort | paste -sd ' ')" == 'actions: write checks: read contents: read issues: write pull-requests: read' ]]; then
+  [[ "$(job_permissions "$alert_job")" == 'actions: write checks: read contents: read issues: write pull-requests: read' ]]; then
   ok "the file-demotion-issue token holds issues: write, actions: write and checks, contents and pull-requests read, nothing else"
 else
   fail "the file-demotion-issue job's permissions are not exactly issues: write, actions: write, checks: read, contents: read, pull-requests: read"
 fi
 filer_job="$(awk '/^  file-revert:$/ { on = 1; next } on && /^  [a-z-]+:$/ { exit } on' "$WORKFLOW")"
 filer_if="$(awk '/^    if: >-$/ { on = 1; next } on && /^    [a-z-]+:/ { exit } on' <<<"$filer_job" | tr -s ' \n' ' ')"
-if [[ -n "$filer_job" && "$(grep -oE '^ +[a-z-]+: (read|write)( |$)' <<<"$filer_job" | sed 's/^ *//; s/ *$//' | sort | paste -sd ' ')" == 'contents: read issues: write' ]] &&
+if [[ -n "$filer_job" && "$(job_permissions "$filer_job")" == 'contents: read issues: write' ]] &&
   grep -qx '    needs: \[file-demotion-issue\]' <<<"$filer_job" &&
   grep -qF 'run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts validate' <<<"$filer_job" &&
   grep -qF 'run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts check' <<<"$filer_job" &&
@@ -71,14 +72,13 @@ first_step="$(awk '/^    steps:$/ { on = 1; next } on && /^      - / { n++ } n =
 dropin="$(awk '/- name: Write the source-control trust settings/ { on = 1; next } on && /^      - |^$/ { exit } on' <<<"$alert_job")"
 want_dropin='        uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
         with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }'
-# shellcheck disable=SC2016 # literal workflow expressions, not shell
-if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/setup-pinned-node\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\nmelodic-software/ci-workflows/.github/actions/report-failure-issue\nmelodic-software/ci-workflows/.github/actions/setup-api-budget' &&
+if [[ "$uses" == $'melodic-software/ci-workflows/.github/actions/resolve-branch-tip\nactions/checkout\nmelodic-software/ci-workflows/.github/actions/setup-pinned-node\nmelodic-software/ci-workflows/.github/actions/download-standards\nmelodic-software/ci-workflows/.github/actions/apply-claude-managed-settings\nmelodic-software/ci-workflows/.github/actions/setup-api-budget\nmelodic-software/ci-workflows/.github/actions/report-failure-issue\nmelodic-software/ci-workflows/.github/actions/setup-api-budget' &&
   "$dropin" == "$want_dropin" &&
   "$first_step" == *"- name: Resolve main's tip"* && "$first_step" == *"id: tip"* && "$first_step" == *"branch: main"* &&
   "$checkout" == *'ref: "${{ steps.tip.outputs.sha }}"'* && "$checkout" == *"persist-credentials: false"* ]]; then
-  ok "the file-demotion-issue job checks out main's tip without credentials and runs no other action but the pinned tip resolver, the standards download, the pinned settings drop-in, the refused-trigger issue's close and that checkout's log-api-budget"
+  ok "the file-demotion-issue job checks out main's tip without credentials and runs no other action but the pinned tip resolver, the standards download, the pinned settings drop-in, the refused-trigger issue's close and the API budget setup and report"
 else
-  fail "the file-demotion-issue job runs an action other than one credential-less checkout of main's tip SHA, the standards download, the pinned settings drop-in, the refused-trigger issue's close and its log-api-budget: '$uses'"
+  fail "the file-demotion-issue job runs an action other than one credential-less checkout of main's tip SHA, the standards download, the pinned settings drop-in, the refused-trigger issue's close and the API budget setup and report: '$uses'"
 fi
 if grep -qF "\${{" "$ROOT/$FILE_SCRIPT"; then
   fail "the step body interpolates an expression; pass it through env"
@@ -117,24 +117,19 @@ fi
 if [[ "$method" == PATCH && "${STUB_PATCH_FAIL:-}" == 1 ]]; then
   exit 1
 fi
-# STUB_MARK_FAIL, a glob of endpoints, fails the write of a hand-off marker there.
 if [[ "$method" == POST && -n "${STUB_MARK_FAIL:-}" && "$endpoint" == $STUB_MARK_FAIL ]] && printf '%s\n' "${fields[@]}" | grep -q '^body=<!-- post-merge-undelivered '; then
   exit 1
 fi
-# STUB_FIX_POST_FAIL fails the write of a fix issue.
 if [[ "$method" == POST && "${STUB_FIX_POST_FAIL:-}" == 1 ]] && printf '%s\n' "${fields[@]}" | grep -q '^body=<!-- post-merge-fix '; then
   exit 1
 fi
-# STUB_REVERT_POST_FAIL fails the write of a revert record.
 if [[ "$method" == POST && "${STUB_REVERT_POST_FAIL:-}" == 1 ]] && printf '%s\n' "${fields[@]}" | grep -q 'signal=revert -->'; then
   exit 1
 fi
-# STUB_FIELD_REFUSE, an option name, fails a field write that sends it.
 if [[ "$method" == POST && -n "${STUB_FIELD_REFUSE:-}" && "$endpoint" == */issue-field-values ]] && printf '%s\n' "${fields[@]}" | grep -q "\"value\":\"$STUB_FIELD_REFUSE\""; then
   printf '%s\n' "${fields[@]}" >"$STUB_DIR/post.$n"
   exit 1
 fi
-# A write answers with issue number 900 + its log line, through --jq as gh does.
 if [[ "$method" != GET ]]; then
   printf '%s\n' "${fields[@]}" >"$STUB_DIR/post.$n"
   type_name="$(printf '%s\n' "${fields[@]}" | sed -n 's/^type=//p' | head -1)"
@@ -146,7 +141,6 @@ fi
 [[ "${STUB_FAIL_LANE_READ:-}" != 1 || "$endpoint" != *creator=melodic-automation-lanes* ]] || exit 1
 case "$endpoint" in
   */comments*)
-    # comments.<n>.json serves issue <n> alone (ISSUE_COMMENTS).
     fixture="$STUB_DIR/comments.json"
     if [[ "$endpoint" =~ /issues/([0-9]+)/comments && -f "$STUB_DIR/comments.${BASH_REMATCH[1]}.json" ]]; then
       fixture="$STUB_DIR/comments.${BASH_REMATCH[1]}.json"
@@ -162,8 +156,6 @@ case "$endpoint" in
     [[ -f "$fixture" ]] || fixture="$STUB_DIR/annotations.none.json"
     ;;
   */actions/workflows/*status=success\&per_page=10)
-    # The newer-green lookup: STUB_FAIL_NEWER_READ fails it; before poll
-    # STUB_NEWER_FROM it lists no run.
     [[ "${STUB_FAIL_NEWER_READ:-}" != 1 ]] || exit 1
     fixture="$STUB_DIR/green.json"
     if (($(cat "$STUB_DIR/polls" 2>/dev/null || echo 0) < ${STUB_NEWER_FROM:-0})); then
@@ -172,10 +164,8 @@ case "$endpoint" in
     fi
     ;;
   */actions/workflows/*status=success*)
-    # The range's base lookup: STUB_FAIL_BASE_READ fails it.
     [[ "${STUB_FAIL_BASE_READ:-}" != 1 ]] || exit 1
     fixture="$STUB_DIR/green.json"
-    # A created=<from>..<to> window lists only the runs created in it, both ends included.
     if [[ "$endpoint" =~ [?\&]created=([^.\&]+)\.\.([^\&]+) ]]; then
       fixture="$STUB_DIR/green.window.json"
       jq --arg a "${BASH_REMATCH[1]}" --arg b "${BASH_REMATCH[2]}" \
@@ -183,35 +173,26 @@ case "$endpoint" in
     fi
     ;;
   */actions/workflows/*event=push*)
-    # The previous canary push run: STUB_FAIL_PREV_READ fails the read.
     [[ "${STUB_FAIL_PREV_READ:-}" != 1 ]] || exit 1
     fixture="$STUB_DIR/runs.json"
     ;;
   */actions/workflows/*) fixture="$STUB_DIR/runs.json" ;;
   */git/ref/heads/main)
-    # main's tip, unambiguous where a tag shares the name.
     [[ "${STUB_ON_MAIN:-ahead}" != fail-ref ]] || exit 1
     fixture="$STUB_DIR/main-ref.json"
     echo '{"object": {"sha": "abcdefabcdefabcdefabcdefabcdefabcdefabcd"}}' >"$fixture"
     ;;
   */compare/*...abcdefabcdefabcdefabcdefabcdefabcdefabcd)
-    # Whether the newer green run's head is on main: STUB_ON_MAIN is the
-    # compare status (default ahead), or fail.
     [[ "${STUB_ON_MAIN:-ahead}" != fail ]] || exit 1
     fixture="$STUB_DIR/on-main.json"
     jq -n --arg s "${STUB_ON_MAIN:-ahead}" '{status: $s}' >"$fixture"
     ;;
   */compare/"$STUB_RUN_SHA"...*)
-    # The newer green run's ancestry: STUB_ANCESTRY is the compare status
-    # (default ahead), or fail.
     [[ "${STUB_ANCESTRY:-ahead}" != fail ]] || exit 1
     fixture="$STUB_DIR/ancestry.json"
     jq -n --arg s "${STUB_ANCESTRY:-ahead}" '{status: $s}' >"$fixture"
     ;;
   */compare/*)
-    # compare.json's commits as GitHub serves them: a page of per_page, or the
-    # newest 250 with no paging parameter. STUB_FAIL_COMPARE_PAGE is the page
-    # that answers 403.
     page=1 per_page=0
     if [[ "$endpoint" =~ [?\&]page=([0-9]+) ]]; then page="${BASH_REMATCH[1]}"; fi
     if [[ "$endpoint" =~ [?\&]per_page=([0-9]+) ]]; then per_page="${BASH_REMATCH[1]}"; fi
@@ -236,8 +217,6 @@ case "$endpoint" in
     fixture="$STUB_DIR/graphql.json"
     ;;
   */actions/runs/[0-9]*)
-    # The re-run's attempt 2: in progress until poll STUB_POLLS, then
-    # STUB_RERUN (never: it does not finish).
     polls=$(($(cat "$STUB_DIR/polls" 2>/dev/null || echo 0) + 1))
     echo "$polls" >"$STUB_DIR/polls"
     fixture="$STUB_DIR/rerun.json"
@@ -247,7 +226,6 @@ case "$endpoint" in
       jq -n '{run_attempt: 2, status: "in_progress", conclusion: null}' >"$fixture"
     fi
     ;;
-  # close-cleared's tests list the lanes App's records apart.
   *creator=melodic-automation-lanes%5Bbot%5D*)
     fixture="$STUB_DIR/lane-issues.json"
     [[ -f "$fixture" ]] || fixture="$STUB_DIR/issues.json"
@@ -307,6 +285,10 @@ green_run() {
       actor: {login: "github-actions[bot]"}, triggering_actor: {login: "github-actions[bot]"}}'
 }
 
+DEFAULT_JOB="$(job 1 'Test Bash' 'Run the bash tests')"
+DEFAULT_GREEN="$(green_run "$OTHER")"
+DEFAULT_COMMIT="$(commit "$SHA" "$OTHER" octocat 'fix: a change (#1234)')"
+
 declare -A ISSUE_COMMENTS=()
 lift_tool() {
   local tool="$1/.base/plugins/source-control/skills/babysit-prs/scripts/babysit_lift.py"
@@ -358,12 +340,12 @@ PY
   for on in "${!ISSUE_COMMENTS[@]}"; do
     printf '%s\n' "${ISSUE_COMMENTS[$on]}" >"$TMP_ROOT/stub/comments.$on.json"
   done
-  printf '{"jobs": [%s]}\n' "$(job 1 'Test Bash' 'Run the bash tests')" >"$TMP_ROOT/stub/jobs.default.json"
-  printf '{"jobs": [%s]}\n' "${JOBS-$(job 1 'Test Bash' 'Run the bash tests')}" >"$TMP_ROOT/stub/jobs.4242.${ATTEMPT:-2}.json"
+  printf '{"jobs": [%s]}\n' "$DEFAULT_JOB" >"$TMP_ROOT/stub/jobs.default.json"
+  printf '{"jobs": [%s]}\n' "${JOBS-$DEFAULT_JOB}" >"$TMP_ROOT/stub/jobs.4242.${ATTEMPT:-2}.json"
   printf '{"jobs": [%s]}\n' "${BASE_JOBS:-}" >"$TMP_ROOT/stub/jobs.4141.1.json"
   printf '{"workflow_runs": [%s]}\n' "${RUNS:-}" >"$TMP_ROOT/stub/runs.json"
-  printf '{"workflow_runs": [%s]}\n' "${GREEN-$(green_run "$OTHER")}" >"$TMP_ROOT/stub/green.json"
-  printf '{"commits": [%s]}\n' "${COMPARE-$(commit "$SHA" "$OTHER" octocat 'fix: a change (#1234)')}" >"$TMP_ROOT/stub/compare.json"
+  printf '{"workflow_runs": [%s]}\n' "${GREEN-$DEFAULT_GREEN}" >"$TMP_ROOT/stub/green.json"
+  printf '{"commits": [%s]}\n' "${COMPARE-$DEFAULT_COMMIT}" >"$TMP_ROOT/stub/compare.json"
   printf '[]\n' >"$TMP_ROOT/stub/annotations.none.json"
   printf '%s\n' "${COMMIT_API:-null}" >"$TMP_ROOT/stub/commit.json"
   printf '%s\n' "${ANNOTATIONS_7:-[]}" >"$TMP_ROOT/stub/annotations.7.json"
@@ -449,6 +431,13 @@ has_needs_human() {
     fi
   done < <(grep -n '^POST repos/o/r/issues/[0-9]*/issue-field-values$' <<<"$LOG" | cut -d: -f1)
   return 1
+}
+line_of() { grep -nx "$1" <<<"$LOG" | head -1 | cut -d: -f1; }
+last_line_of() { grep -nx "$1" <<<"$LOG" | tail -1 | cut -d: -f1; }
+looked_up() { grep -q "p$1: pullRequest(number: $1)" "$TMP_ROOT/stub/graphql.$(grep -nx 'GET graphql' <<<"$LOG" | cut -d: -f1)"; }
+sent_numbers() {
+  grep -n '^POST repos/o/r/actions/workflows/on-issue-triage.yml/dispatches$' <<<"$LOG" | cut -d: -f1 |
+    while read -r n; do sed -n 's/^inputs\[issue-number\]=//p' "$TMP_ROOT/stub/post.$n"; done | paste -sd ' '
 }
 post_fields() { cat "$TMP_ROOT/stub/post.$(grep -n '^POST ' <<<"$LOG" | head -1 | cut -d: -f1)"; }
 field_input() {
@@ -690,7 +679,7 @@ fi
 run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
 body="$(post_fields)"
 if [[ "$RC" -eq 0 && "$body" == *"- Pull request: https://github.com/o/r/pull/1234"* &&
-  "$body" != *"git revert"* && "$body" == *"title=Post-merge dispatch failure after #1234: unattended"* &&
+  "$body" != *"git revert"* && "$body" == *"title=Post-merge dispatch failure after #1234"$'\n'* &&
   "$body" != *"attributed to the range"* ]] &&
   grep -q "^GET repos/o/r/compare/$OTHER\.\.\.$SHA?per_page=100&page=1$" <<<"$LOG"; then
   ok "one merge since the last green full run keeps the single pull request and its revert"
@@ -702,7 +691,7 @@ MID=fedcba9876543210fedcba9876543210fedcba98
 COMPARE="$(commit "$MID" "$OTHER" alice 'feat(planning): a join prompt (#8259)'), $(commit "$SHA" "$MID" bob 'ci: record suite times (#8260)')" \
   run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
 body="$(post_fields)"
-if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge dispatch failure after #8259..#8260: unattended"* &&
+if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge dispatch failure after #8259..#8260"$'\n'* &&
 "$body" == *"attributed to the range"* && "$body" == *"\`$OTHER\`"* &&
 "$body" == *"https://github.com/o/r/pull/8259, merge commit \`$MID\`, by alice"* &&
 "$body" == *"https://github.com/o/r/pull/8260, merge commit \`$SHA\`, by bob"* &&
@@ -719,7 +708,7 @@ COMPARE="$(commit "$SIDE" "$OTHER" carol 'wip on a side branch'), $(commit "$MID
     '{sha: $sha, parents: [{sha: $p1}, {sha: $p2}], author: {login: "bob"}, commit: {message: "Merge (#8260)"}}'
 )" run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
 body="$(post_fields)"
-if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge dispatch failure after #8259..#8260: unattended"* &&
+if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge dispatch failure after #8259..#8260"$'\n'* &&
 "$body" != *"$SIDE"* && "$body" != *"carol"* ]]; then
   ok "the range follows first parents and leaves a merged side branch's commits out"
 else
@@ -775,11 +764,11 @@ PIPELINE="$PIPE" GRAPHQL="$(gq "$(enq 1234 octocat User)")" run_step "$FULL" wor
 fields="$(post_fields)"
 body="${fields#*body=}"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == "<!-- post-merge-failure sha=$SHA signal=dispatch -->"$'\n'* &&
-"$fields" != *babysit-merge-demotion* && "$fields" == *"title=Post-merge dispatch failure after #1234: lane not demoted"* &&
-"$body" == *"the lane is NOT demoted"* && "$body" != *"rung off while this record holds"* &&
+"$fields" != *babysit-merge-demotion* && "$fields" == *"title=Post-merge dispatch failure after #1234"$'\n'* &&
+"$body" == *"No merge in it was put in the merge queue by the lanes App; the fix issues fix main."* &&
 "$body" == *"- Pull request: https://github.com/o/r/pull/1234, by octocat"* && "$OUT" == *"cost 1 remaining 4999"* ]] &&
   ! grep -q '^labels' <<<"$fields" && [[ "$(grep -cx 'GET graphql' <<<"$LOG")" -eq 1 ]] &&
-  grep -q 'p1234: pullRequest(number: 1234)' "$TMP_ROOT/stub/graphql.$(grep -nx 'GET graphql' <<<"$LOG" | cut -d: -f1)"; then
+  looked_up 1234; then
   ok "a window of human-enqueued merges files an unlabeled dispatch record that does not demote"
 else
   fail "human-only window: rc=$RC log='$LOG' out='$OUT' fields='$fields'"
@@ -790,7 +779,7 @@ COMPARE="$TWO" PIPELINE="$PIPE" GRAPHQL="$(gq "$(enq 8259 alice User)" "$(enq 82
   run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 fields="$(post_fields)"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "${fields#*body=}" == "<!-- post-merge-failure sha=$SHA signal=schedule -->"$'\n'* &&
-"$fields" == *"title=Post-merge schedule failure after #8259..#8260: lane not demoted"* &&
+"$fields" == *"title=Post-merge schedule failure after #8259..#8260"$'\n'* &&
 "$fields" == *"pull/8259, merge commit \`$MID\`, by alice"* && "$fields" == *"pull/8260, merge commit \`$SHA\`, by bob"* ]]; then
   ok "a scheduled run over two human merges lists both with their authors and does not demote"
 else
@@ -801,7 +790,7 @@ demotes() {
   local fields
   fields="$(post_fields 2>/dev/null)"
   if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "${fields#*body=}" == "<!-- babysit-merge-demotion sha=$SHA signal="* &&
-  "$fields" == *": unattended merging demoted"* && "$fields" == *"rung off while this record holds"* ]]; then
+  "$fields" == *"This record does not stop merging: the merge queue still tests and merges pull requests."* ]]; then
     ok "$1"
   else
     fail "$1: rc=$RC log='$LOG' out='$OUT' fields='$fields'"
@@ -866,7 +855,7 @@ fi
 COMPARE="$(chain 260)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 body="$(post_fields)"
 if [[ "$RC" -eq 0 && "$body" == *"range of 260 commits"* && "$(compare_calls)" -eq 3 &&
-"$(grep -c '^  - https://github.com/o/r/pull/' <<<"$body")" -eq 100 && "$body" == *"title=Post-merge schedule failure after #1..#260: unattended"* &&
+"$(grep -c '^  - https://github.com/o/r/pull/' <<<"$body")" -eq 100 && "$body" == *"title=Post-merge schedule failure after #1..#260"$'\n'* &&
 "$body" == *"  - and 160 more: https://github.com/o/r/compare/$OTHER...$SHA"$'\n'* ]]; then
   ok "a compare past GitHub's 250-commit page limit is paged, and the record lists 100 and links the rest"
 else
@@ -961,6 +950,10 @@ run_push() {
   BASE_GIT="$PUSH_REPO" RUNS="${RUNS-$(baseline_run 4100 success "$PREV")}" PIPELINE="$PIPE" ATTEMPT=1 \
     run_step "$CANARY" push success main o/r "$HEAD_SHA" "${1:-[]}"
 }
+canary_fail() {
+  BASE_GIT="$PUSH_REPO" RUNS="$(baseline_run 4100 success "$PREV")" PIPELINE="$PIPE" GRAPHQL="$LANE" ATTEMPT=1 \
+    run_step "$CANARY" push failure main o/r "$HEAD_SHA" "${1:-[]}" "${2:-[]}"
+}
 reverts() {
   local label="$1" commit="${2:-$HEAD_SHA}" n="${3:-1234}" fields body
   fields="$(post_fields 2>/dev/null)"
@@ -969,16 +962,16 @@ reverts() {
     grep -qx 'POST repos/o/r/issues' <<<"$LOG" &&
     [[ "$body" == "<!-- babysit-merge-demotion sha=$HEAD_SHA signal=revert -->"$'\n'* &&
       "$fields" == *"labels[]=recurring"* &&
-      "$fields" == *"title=Restore unattended merging after revert of #$n at ${HEAD_SHA:0:12}"* &&
+      "$fields" == *"title=Re-land or confirm the revert of #$n at ${HEAD_SHA:0:12}"* &&
       "$body" == *"- Reverted pull request: https://github.com/o/r/pull/$n"$'\n'* &&
       "$body" == *"- Revert commit: \`$commit\`"$'\n'* && "$body" == *"- Main at the push: \`$HEAD_SHA\`"* &&
       "$body" == *"- Canary run: $RUN_URL/attempts/1"* &&
-      "$body" == *"It lifts once the reverted lines are back on main, or once a pull request that references this record merges into main"* &&
+      "$body" == *"The record clears once the reverted lines are back on main, or once a pull request that references this record merges into main"* &&
       "$body" != *"git revert"* && "$body" != *"Failing run"* ]] &&
     held_needs_triage &&
     ! has_needs_human &&
     ! grep -qE 'rerun-failed-jobs|/compare/|status=success' <<<"$LOG" &&
-    grep -q "p$n: pullRequest(number: $n)" "$TMP_ROOT/stub/graphql.$(grep -nx 'GET graphql' <<<"$LOG" | cut -d: -f1)" &&
+    looked_up "$n" &&
     [[ "$FILER_OUT" == *"filed the revert demotion issue for ${HEAD_SHA:0:12}"* ]]; then
     ok "$label"
   else
@@ -1004,7 +997,7 @@ fi
 GRAPHQL="$(gq "$(enq 1234 octocat User)")" run_push
 no_revert "a revert of a pull request a person enqueued files nothing"
 if ! grep -qx 'GET graphql' <<<"$LOG" || [[ "$OUT" != *"was put in the merge queue by the lanes App: no revert record"* ]] ||
-  ! grep -q 'p1234: pullRequest(number: 1234)' "$TMP_ROOT/stub/graphql.$(grep -nx 'GET graphql' <<<"$LOG" | cut -d: -f1)"; then
+  ! looked_up 1234; then
   fail "the person-merged revert was not looked up for #1234 and judged: log='$LOG' out='$OUT'"
 fi
 
@@ -1017,7 +1010,7 @@ fi
 ALERT_ONLY=1 GRAPHQL="$LANE" run_push
 expected_body="<!-- babysit-merge-demotion sha=$HEAD_SHA signal=revert -->
 
-A push to main reverted a pull request the lanes App put in the merge queue, or one whose enqueuer or pull request could not be read. The unattended merge path stays at rung off while this record, or any other demotion record, holds. It lifts once the reverted lines are back on main, or once a pull request that references this record merges into main, re-landing the reverted change or confirming the revert (babysit_merge_policy.py \`_lift\`); a lane then closes it. A person's direct close also clears it.
+A push to main reverted a pull request the lanes App put in the merge queue, or one whose enqueuer or pull request could not be read. This record does not stop merging: the merge queue still tests and merges pull requests. The record clears once the reverted lines are back on main, or once a pull request that references this record merges into main, re-landing the reverted change or confirming the revert (babysit_merge_policy.py \`_lift\`); a lane then closes it. A person's direct close also clears it.
 
 - Reverted pull request: https://github.com/o/r/pull/1234
 - Revert commit: \`$HEAD_SHA\`
@@ -1025,7 +1018,7 @@ A push to main reverted a pull request the lanes App put in the merge queue, or 
 - Canary run: $RUN_URL/attempts/1
 
 Find out why the pull request was reverted, then reference this record from the pull request that re-lands it or confirms the revert."
-if [[ "$RC" -eq 0 && "$(out_value revert-title)" == "Restore unattended merging after revert of #1234 at ${HEAD_SHA:0:12}" &&
+if [[ "$RC" -eq 0 && "$(out_value revert-title)" == "Re-land or confirm the revert of #1234 at ${HEAD_SHA:0:12}" &&
 "$(out_value revert-body)" == "$expected_body" && "$(out_value revert-commits)" == "$HEAD_SHA" &&
 "$(out_value revert-filer)" == 'melodic-automation-lanes[bot]' && "$(out_value reverted-prs)" == 1234 ]]; then
   ok "a lane revert's record is unchanged, and its number still reaches the merge-path labels"
@@ -1033,7 +1026,6 @@ else
   fail "lane revert record changed: rc=$RC output='$(cat "$TMP_ROOT/stub/output")'"
 fi
 
-ALERT_ONLY=1 GRAPHQL="$LANE" run_push
 if [[ "$RC" -eq 0 ]] && ! grep -qE '^(POST|PATCH|PUT) ' <<<"$LOG" &&
   [[ "$(out_value revert-commits)" == "$HEAD_SHA" && "$(out_value revert-filer)" == 'melodic-automation-lanes[bot]' &&
   "$(out_value revert-body)" == "<!-- babysit-merge-demotion sha=$HEAD_SHA signal=revert -->"$'\n'* &&
@@ -1064,7 +1056,7 @@ if [[ "$FILER_RC" -eq 0 && "$FILER_OUT" == *"could not read"* && "$FILER_OUT" ==
 else
   fail "filer failed re-read: rc=$FILER_RC log='$LOG' out='$FILER_OUT'"
 fi
-for bad in "title:Restore unattended merging after revert of #1234 at ${HEAD_SHA:0:12}: anything" "commits:${HEAD_SHA:0:12}" \
+for bad in "title:Re-land or confirm the revert of #1234 at ${HEAD_SHA:0:12}: anything" "commits:${HEAD_SHA:0:12}" \
   "body:<!-- babysit-merge-demotion sha=$OTHER signal=revert -->" "sha:${HEAD_SHA:0:12}"; do
   t="$title" b="$rbody" c="$HEAD_SHA" s="$HEAD_SHA"
   case "${bad%%:*}" in
@@ -1177,7 +1169,7 @@ fields="$(post_fields 2>/dev/null)"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$fields" == *"signal=revert -->"* &&
 "$fields" == *"- Reverted pull request: https://github.com/o/r/pull/1234"* &&
 "$fields" == *"- Reverted pull request: https://github.com/o/r/pull/1235"* ]] &&
-  grep -q 'p1235: pullRequest(number: 1235)' "$TMP_ROOT/stub/graphql.$(grep -nx 'GET graphql' <<<"$LOG" | cut -d: -f1)"; then
+  looked_up 1235; then
   ok "Reverts #A, #B files when the lanes App enqueued B though a person enqueued A"
 else
   fail "two reverted pull requests: rc=$RC log='$LOG' out='$OUT' fields='$fields'"
@@ -1201,7 +1193,7 @@ fi
 FAIL_COMMIT_READ=1 GRAPHQL="$LANE" run_push
 fields="$(post_fields 2>/dev/null)"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$fields" == *"<!-- babysit-merge-demotion sha=$HEAD_SHA signal=revert -->"* &&
-"$fields" == *"title=Restore unattended merging after revert at ${HEAD_SHA:0:12}"* &&
+"$fields" == *"title=Re-land or confirm the revert at ${HEAD_SHA:0:12}"* &&
 "$fields" == *"- Reverted pull request could not be read: commit \`$OUTSIDE\`"* &&
 "$fields" == *"- Revert commit: \`$HEAD_SHA\`"* ]] && ! grep -qx 'GET graphql' <<<"$LOG"; then
   ok "a reverted commit whose pull request cannot be read files a revert record"
@@ -1213,8 +1205,7 @@ push_repo "$REVERTS"
 GRAPHQL="$LANE" run_push "[$(issue 41 "<!-- babysit-merge-demotion sha=$HEAD_SHA signal=canary -->"$'\n'"- Revert commit: \`$HEAD_SHA\`"), $(issue 42 "<!-- post-merge-fix check=lint -->"$'\n'"- Revert commit: \`$HEAD_SHA\`")]"
 reverts "a revert commit quoted only on another kind of record still files"
 
-BASE_GIT="$PUSH_REPO" RUNS="$(baseline_run 4100 success "$PREV")" PIPELINE="$PIPE" GRAPHQL="$LANE" ATTEMPT=1 REVERT_POST_FAIL=1 \
-  run_step "$CANARY" push failure main o/r "$HEAD_SHA" '[]'
+REVERT_POST_FAIL=1 canary_fail
 issues_posted="$(grep -nx 'POST repos/o/r/issues' <<<"$LOG" | cut -d: -f1)"
 if [[ "$RC" -eq 1 && "$FILER_RC" -eq 1 && "$(wc -l <<<"$issues_posted")" -eq 2 && "$OUT" == *"the revert demotion issue was not filed"* ]] &&
   grep -q '^body=<!-- babysit-merge-demotion sha='"$HEAD_SHA"' signal=canary -->' "$TMP_ROOT/stub/post.$(head -1 <<<"$issues_posted")"; then
@@ -1223,9 +1214,7 @@ else
   fail "failed revert write: rc=$RC log='$LOG' out='$OUT'"
 fi
 
-push_repo "$REVERTS"
-BASE_GIT="$PUSH_REPO" RUNS="$(baseline_run 4100 success "$PREV")" PIPELINE="$PIPE" GRAPHQL="$LANE" ATTEMPT=1 \
-  run_step "$CANARY" push failure main o/r "$HEAD_SHA" '[]'
+canary_fail
 issues_posted="$(grep -nx 'POST repos/o/r/issues' <<<"$LOG" | cut -d: -f1)"
 bodies="$(for n in $issues_posted; do grep '^body=<!--' "$TMP_ROOT/stub/post.$n"; done)"
 if [[ "$RC" -eq 0 && "$(wc -l <<<"$issues_posted")" -eq 2 &&
@@ -1291,7 +1280,7 @@ else
 fi
 
 RERUN=failure ATTEMPT=1 RUNS="$(baseline_run 4141 success)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-issue_fields="$(cat "$TMP_ROOT/stub/post.$(grep -n '^POST repos/o/r/issues$' <<<"$LOG" | head -1 | cut -d: -f1)" 2>/dev/null)"
+issue_fields="$(fix_post 0 2>/dev/null)"
 if [[ "$RC" -eq 0 ]] && grep -q '^GET repos/o/r/actions/runs/4242/attempts/2/jobs' <<<"$LOG" &&
   [[ "$issue_fields" == *"- Failing run: $RUN_URL/attempts/2"$'\n'"- Newly failing: Test Bash"* ]]; then
   ok "a failing re-run is judged on its own attempt against the baseline and files"
@@ -1337,7 +1326,7 @@ else
 fi
 
 RERUN=never ATTEMPT=1 run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-issue_fields="$(cat "$TMP_ROOT/stub/post.$(grep -n '^POST repos/o/r/issues$' <<<"$LOG" | head -1 | cut -d: -f1)" 2>/dev/null)"
+issue_fields="$(fix_post 0 2>/dev/null)"
 if [[ "$RC" -eq 0 && "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq 20 &&
 "$issue_fields" == *"- Failing run: $RUN_URL/attempts/1"$'\n'* && "$OUT" == *"did not finish"* ]]; then
   ok "a re-run that does not finish in 20 polls leaves attempt 1 to demote"
@@ -1488,8 +1477,7 @@ else
 fi
 
 JUDGE=0 JUDGE_QUARANTINE='[77, 78]' RUNS="$(baseline_run 4141 success)" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-sent="$(grep -n '^POST repos/o/r/actions/workflows/on-issue-triage.yml/dispatches$' <<<"$LOG" | cut -d: -f1 |
-  while read -r n; do sed -n 's/^inputs\[issue-number\]=//p' "$TMP_ROOT/stub/post.$n"; done | paste -sd ' ')"
+sent="$(sent_numbers)"
 lock77="$(grep -n '^PUT repos/o/r/issues/77/lock$' <<<"$LOG" | cut -d: -f1)"
 first_sent="$(grep -n '/dispatches$' <<<"$LOG" | head -1 | cut -d: -f1)"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 0 && "$sent" == "77 78" && -n "$lock77" && "$lock77" -lt "$first_sent" ]] &&
@@ -1711,7 +1699,7 @@ fi
 JOBS="$(job 1 'Test Bash' 'Run the bash tests'), $(job 2 'Lint Shell' ShellCheck)" PATCH_FAIL=1 run_step "$FULL" schedule failure main o/r "$SHA" \
   "[$(issue 60 "<!-- post-merge-fix check=Test Bash -->" '' closed completed)]"
 if [[ "$RC" -ne 0 && "$(fixes)" -eq 1 && "$(dispatches)" -eq 1 && "$OUT" == *"::error::could not reopen fix issue #60 for Test Bash"* ]] &&
-  grep -qF -- "- #60 (\`Test Bash\`) could not be reopened" "$TMP_ROOT/stub/post.$(grep -n '^POST repos/o/r/issues/9[0-9]*/comments$' <<<"$LOG" | tail -1 | cut -d: -f1)" &&
+  grep -qF -- "- #60 (\`Test Bash\`) could not be reopened" "$TMP_ROOT/stub/post.$(last_line_of 'POST repos/o/r/issues/9[0-9]*/comments')" &&
   marked "$(record_number)" 'check=Test Bash' && ! grep -q '/labels$' <<<"$LOG"; then
   ok "a failed reopen fails the job, marks the check on the record with no label, and the other checks still file"
 else
@@ -1762,8 +1750,8 @@ fi
 
 JOBS="$(job 1 'Test Bash' 'Run the bash tests'), $(job 2 'Lint Shell' ShellCheck)" DISPATCH_FAIL=1 \
   run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-record_n=$((900 + $(grep -n '^POST repos/o/r/issues$' <<<"$LOG" | head -1 | cut -d: -f1)))
-note_line="$(grep -n "^POST repos/o/r/issues/$record_n/comments$" <<<"$LOG" | tail -1 | cut -d: -f1)"
+record_n="$(record_number)"
+note_line="$(last_line_of "POST repos/o/r/issues/$record_n/comments")"
 if [[ "$RC" -ne 0 && "$(fixes)" -eq 2 && "$(dispatches)" -eq 2 && "$OUT" == *"::error::could not dispatch intake triage for #$(fix_number 2)"* &&
 -n "$note_line" ]] && grep -q "The hand-off failed; the next alert run retries it" "$TMP_ROOT/stub/post.$note_line" &&
   grep -qx -- "- #$(fix_number 2) was not sent to intake triage" "$TMP_ROOT/stub/post.$note_line" &&
@@ -1774,7 +1762,7 @@ else
   fail "dispatch failure: rc=$RC log='$LOG' out='$OUT'"
 fi
 
-JOBS="$(job 1 'Test Bash' 'Run the bash tests')" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
+run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 lock_at="$(grep -n "^PUT repos/o/r/issues/$(fix_number 1)/lock$" <<<"$LOG" | cut -d: -f1)"
 dispatch_at="$(grep -n '^POST repos/o/r/actions/workflows/on-issue-triage.yml/dispatches$' <<<"$LOG" | cut -d: -f1)"
 if [[ "$RC" -eq 0 && -n "$lock_at" && -n "$dispatch_at" && "$lock_at" -lt "$dispatch_at" ]]; then
@@ -1782,9 +1770,9 @@ if [[ "$RC" -eq 0 && -n "$lock_at" && -n "$dispatch_at" && "$lock_at" -lt "$disp
 else
   fail "lock before dispatch: rc=$RC log='$LOG'"
 fi
-JOBS="$(job 1 'Test Bash' 'Run the bash tests')" LOCK_FAIL=1 run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-record_n=$((900 + $(grep -n '^POST repos/o/r/issues$' <<<"$LOG" | head -1 | cut -d: -f1)))
-note_line="$(grep -n "^POST repos/o/r/issues/$record_n/comments$" <<<"$LOG" | tail -1 | cut -d: -f1)"
+LOCK_FAIL=1 run_step "$FULL" schedule failure main o/r "$SHA" '[]'
+record_n="$(record_number)"
+note_line="$(last_line_of "POST repos/o/r/issues/$record_n/comments")"
 if [[ "$RC" -ne 0 && "$(dispatches)" -eq 0 && -n "$note_line" ]] &&
   grep -q -- "could not be locked, so it was not sent to intake triage" "$TMP_ROOT/stub/post.$note_line" &&
   marked "$(fix_number 1)" "issue=$(fix_number 1)" && marked "$record_n" "issue=$(fix_number 1)" &&
@@ -1793,9 +1781,9 @@ if [[ "$RC" -ne 0 && "$(dispatches)" -eq 0 && -n "$note_line" ]] &&
 else
   fail "lock failure: rc=$RC log='$LOG' out='$OUT'"
 fi
-JOBS="$(job 1 'Test Bash' 'Run the bash tests')" FIX_POST_FAIL=1 run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-record_n=$((900 + $(grep -n '^POST repos/o/r/issues$' <<<"$LOG" | head -1 | cut -d: -f1)))
-note_line="$(grep -n "^POST repos/o/r/issues/$record_n/comments$" <<<"$LOG" | tail -1 | cut -d: -f1)"
+FIX_POST_FAIL=1 run_step "$FULL" schedule failure main o/r "$SHA" '[]'
+record_n="$(record_number)"
+note_line="$(last_line_of "POST repos/o/r/issues/$record_n/comments")"
 if [[ "$RC" -ne 0 && "$(dispatches)" -eq 0 && -n "$note_line" ]] &&
   grep -qF -- "- no fix issue could be filed for \`Test Bash\`" "$TMP_ROOT/stub/post.$note_line" &&
   marked "$record_n" 'check=Test Bash' && ! grep -q '/labels$' <<<"$LOG"; then
@@ -1845,7 +1833,6 @@ retry_step="$(awk -v name="      - name: Retry undelivered hand-offs to intake t
 cp "$ROOT/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh" "$TMP_ROOT/retry.sh"
 file_step_env="$(awk -v name="      - name: $NAME" '$0 == name { on = 1 } on && /^        run: / { exit } on' "$WORKFLOW")"
 steps_in_order="$(sed -n 's/^      - name: //p' <<<"$alert_job" | paste -sd '|')"
-# shellcheck disable=SC2016 # literal workflow expressions, not shell
 if [[ -s "$TMP_ROOT/retry.sh" && "$retry_step" == *"run: bash .base/.github/scripts/post-merge-demotion-alert/retry-undelivered.sh"* && "$steps_in_order" == *"Read the failed run|Close this account's refused-trigger issue|Retry undelivered hand-offs to intake triage|$NAME"* &&
   "$retry_step" == *"continue-on-error: true"* && "$file_step_env" == *'RETRY_OUTCOME: ${{ steps.retry.outcome }}'* ]]; then
   ok "the retry step runs after the run is read and before filing, never stops filing, and its outcome reaches the filing step"
@@ -1866,11 +1853,6 @@ posted_mark() {
   done < <(grep -nx "POST repos/o/r/issues/$1/comments" <<<"$LOG" | cut -d: -f1)
 }
 next_run() { STEP_BODY="$TMP_ROOT/retry.sh" run_step "$CANARY" push success main o/r "$SHA" "$1"; }
-sent_numbers() {
-  grep -n '^POST repos/o/r/actions/workflows/on-issue-triage.yml/dispatches$' <<<"$LOG" | cut -d: -f1 |
-    while read -r n; do sed -n 's/^inputs\[issue-number\]=//p' "$TMP_ROOT/stub/post.$n"; done | paste -sd ' '
-}
-line_of() { grep -nx "$1" <<<"$LOG" | head -1 | cut -d: -f1; }
 untouched() {
   if [[ "$RC" -eq 0 && "$(dispatches)" -eq 0 ]] && ! grep -qE '/lock$|^DELETE |^POST repos/o/r/issues$' <<<"$LOG"; then
     ok "$1"
@@ -1955,7 +1937,7 @@ untouched "a bot issue of no alert kind is not read"
 next_run "[$(jq -c '.state = "closed"' <<<"$QUARANTINE_ISSUE")]"
 untouched "a closed issue is not re-sent"
 
-JOBS="$(job 1 'Test Bash' 'Run the bash tests')" DISPATCH_FAIL=1 run_step "$FULL" schedule failure main o/r "$SHA" '[]'
+DISPATCH_FAIL=1 run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 record_n="$(record_number)"
 fix_n="$(fix_number 1)"
 fields="$(post_fields)"
@@ -2003,7 +1985,7 @@ else
   fail "issue back open: rc=$RC log='$LOG' out='$OUT'"
 fi
 
-JOBS="$(job 1 'Test Bash' 'Run the bash tests')" FIX_POST_FAIL=1 run_step "$FULL" schedule failure main o/r "$SHA" '[]'
+FIX_POST_FAIL=1 run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 record_n="$(record_number)"
 check_mark="$(posted_mark "$record_n")"
 fields="$(post_fields)"
@@ -2102,7 +2084,7 @@ else
 fi
 JOBS="$(job 1 'Test Bash' 'Run the bash tests'), $(job 2 'Lint Shell' ShellCheck)" LOCK_FAIL=1 MARK_FAIL='*' \
   run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-note_line="$(grep -n "^POST repos/o/r/issues/$(record_number)/comments$" <<<"$LOG" | tail -1 | cut -d: -f1)"
+note_line="$(last_line_of "POST repos/o/r/issues/$(record_number)/comments")"
 if [[ "$RC" -eq 1 && "$(fixes)" -eq 2 && -n "$note_line" ]] &&
   grep -qx -- "- #$(fix_number 1) could not be locked, so it was not sent to intake triage: no marker could be written, so no run retries it" "$TMP_ROOT/stub/post.$note_line" &&
   grep -qx -- "- #$(fix_number 2) could not be locked, so it was not sent to intake triage: no marker could be written, so no run retries it" "$TMP_ROOT/stub/post.$note_line"; then
@@ -2110,16 +2092,16 @@ if [[ "$RC" -eq 1 && "$(fixes)" -eq 2 && -n "$note_line" ]] &&
 else
   fail "filing with failed markers: rc=$RC log='$LOG' out='$OUT'"
 fi
-JOBS="$(job 1 'Test Bash' 'Run the bash tests')" FIX_POST_FAIL=1 MARK_FAIL='*' run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-note_line="$(grep -n "^POST repos/o/r/issues/$(record_number)/comments$" <<<"$LOG" | tail -1 | cut -d: -f1)"
+FIX_POST_FAIL=1 MARK_FAIL='*' run_step "$FULL" schedule failure main o/r "$SHA" '[]'
+note_line="$(last_line_of "POST repos/o/r/issues/$(record_number)/comments")"
 if [[ "$RC" -eq 1 && -n "$note_line" ]] &&
   grep -qxF -- "- no fix issue could be filed for \`Test Bash\`: no marker could be written, so no run retries it" "$TMP_ROOT/stub/post.$note_line"; then
   ok "a check marker that cannot be written is named on the note too"
 else
   fail "filing with a failed check marker: rc=$RC log='$LOG' out='$OUT'"
 fi
-JOBS="$(job 1 'Test Bash' 'Run the bash tests')" LOCK_FAIL=1 MARK_FAIL="repos/o/r/issues/$(record_number)/comments" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
-note_line="$(grep -n "^POST repos/o/r/issues/$(record_number)/comments$" <<<"$LOG" | tail -1 | cut -d: -f1)"
+LOCK_FAIL=1 MARK_FAIL="repos/o/r/issues/$(record_number)/comments" run_step "$FULL" schedule failure main o/r "$SHA" '[]'
+note_line="$(last_line_of "POST repos/o/r/issues/$(record_number)/comments")"
 if [[ "$RC" -eq 1 && -n "$note_line" ]] && marked "$(fix_number 1)" "issue=$(fix_number 1)" && ! marked "$(record_number)" "issue=$(fix_number 1)" &&
   grep -qx -- "- #$(fix_number 1) could not be locked, so it was not sent to intake triage" "$TMP_ROOT/stub/post.$note_line"; then
   ok "a marker written on the fix issue alone leaves the note's line unqualified"
@@ -2178,10 +2160,13 @@ untouched "a check marker on an issue that is no record files nothing"
 ISSUE_COMMENTS=()
 
 confirm_wait="$(jq -r '.redMain["confirm-wait-minutes"] // ""' "$ROOT/.github/automation-lanes.json")"
+dispatched_red() {
+  VIA=workflow_dispatch STARTER='github-actions[bot]' ATTEMPT=1 RERUN="${RERUN:-never}" \
+    run_step "$FULL" workflow_dispatch "${1:-failure}" main o/r "$SHA" '[]'
+}
 
-VIA=workflow_dispatch STARTER='github-actions[bot]' ATTEMPT=1 RERUN=failure \
-  run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
-issue_fields="$(cat "$TMP_ROOT/stub/post.$(grep -n '^POST repos/o/r/issues$' <<<"$LOG" | head -1 | cut -d: -f1)" 2>/dev/null)"
+RERUN=failure dispatched_red
+issue_fields="$(fix_post 0 2>/dev/null)"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(fixes)$(dispatches)" == 11 ]] &&
   ! grep -q 'rerun-failed-jobs' <<<"$LOG" && grep -qx 'GET repos/o/r/actions/runs/4242' <<<"$LOG" &&
   [[ "$issue_fields" == *"<!-- babysit-merge-demotion sha=$SHA signal=dispatch -->"* &&
@@ -2192,8 +2177,7 @@ else
 fi
 
 for conclusion in timed_out cancelled action_required; do
-  VIA=workflow_dispatch STARTER='github-actions[bot]' ATTEMPT=1 RERUN=failure \
-    run_step "$FULL" workflow_dispatch "$conclusion" main o/r "$SHA" '[]'
+  RERUN=failure dispatched_red "$conclusion"
   if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(fixes)$(dispatches)" == 11 ]]; then
     ok "a dispatched $conclusion per-merge run files the record and a fix issue"
   else
@@ -2207,16 +2191,14 @@ else
   fail "workflow_run action_required: rc=$RC log='$LOG' out='$OUT'"
 fi
 
-VIA=workflow_dispatch STARTER='github-actions[bot]' ATTEMPT=1 RERUN=success \
-  run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+RERUN=success dispatched_red
 if [[ "$RC" -eq 0 && "$(posts)" -eq 0 && "$OUT" == *"passed: nothing to file"* ]] && ! grep -q 'rerun-failed-jobs' <<<"$LOG"; then
   ok "a dispatched red per-merge run whose re-run passes files nothing"
 else
   fail "dispatched run, re-run passed: rc=$RC log='$LOG' out='$OUT'"
 fi
 
-VIA=workflow_dispatch STARTER='github-actions[bot]' ATTEMPT=1 RERUN=never \
-  run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+dispatched_red
 if [[ "$RC" -eq 0 && "$confirm_wait" =~ ^[0-9]+$ &&
   "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq "$confirm_wait" && "$OUT" == *"within $confirm_wait minutes"* ]] &&
   ! grep -q 'rerun-failed-jobs' <<<"$LOG"; then
@@ -2230,8 +2212,8 @@ newer_run() {
       actor: {login: "github-actions[bot]"}, triggering_actor: {login: "github-actions[bot]"},
       head_repository: {full_name: $r}, head_sha: "fedcba9876543210fedcba9876543210fedcba98", created_at: $t}'
 }
-GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z)" VIA=workflow_dispatch STARTER='github-actions[bot]' \
-ATTEMPT=1 RERUN=never run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+NEWER_GREEN="$DEFAULT_GREEN, $(newer_run 4300 2026-10-17T16:50:00Z)"
+GREEN="$NEWER_GREEN" dispatched_red
 if [[ "$RC" -eq 0 && "$OUT" == *"main already recovered: run 4300"*"nothing filed"* ]] &&
   [[ "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq 1 ]] &&
   ! grep -qv '^GET ' <<<"$LOG" && grep -qx 'GET repos/o/r/actions/workflows/77/runs?branch=main&status=success&per_page=10' <<<"$LOG" &&
@@ -2241,8 +2223,7 @@ else
   fail "dispatched run, main recovered: rc=$RC log='$LOG' out='$OUT' output='$(cat "$TMP_ROOT/stub/output")'"
 fi
 
-GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z)" NEWER_FROM=3 VIA=workflow_dispatch STARTER='github-actions[bot]' \
-ATTEMPT=1 RERUN=never run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+GREEN="$NEWER_GREEN" NEWER_FROM=3 dispatched_red
 if [[ "$RC" -eq 0 && "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq 3 ]] &&
   ! grep -qv '^GET ' <<<"$LOG" && grep -qx 'recovered=true' "$TMP_ROOT/stub/output"; then
   ok "a dispatched run keeps waiting until a newer run on main passes, then files nothing"
@@ -2250,8 +2231,7 @@ else
   fail "dispatched run, main recovers at poll 3: rc=$RC log='$LOG' out='$OUT'"
 fi
 
-GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z)" FAIL_NEWER_READ=1 VIA=workflow_dispatch \
-STARTER='github-actions[bot]' ATTEMPT=1 RERUN=never run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+GREEN="$NEWER_GREEN" FAIL_NEWER_READ=1 dispatched_red
 if [[ "$RC" -eq 0 && "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq "$confirm_wait" && "$(posts)" -eq 1 ]] &&
   [[ "$(grep -c '^GET repos/o/r/actions/workflows/77/runs?branch=main&status=success&per_page=10$' <<<"$LOG")" -eq $((confirm_wait + 1)) ]] &&
   ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
@@ -2260,9 +2240,7 @@ else
   fail "dispatched run, newer-run lookup fails: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
 fi
 
-GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z feat/x), $(newer_run 4301 2026-10-17T16:51:00Z main x/fork)" \
-VIA=workflow_dispatch STARTER='github-actions[bot]' ATTEMPT=1 RERUN=never \
-  run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+GREEN="$DEFAULT_GREEN, $(newer_run 4300 2026-10-17T16:50:00Z feat/x), $(newer_run 4301 2026-10-17T16:51:00Z main x/fork)" dispatched_red
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(fixes)$(dispatches)" == 11 && "$OUT" != *"already recovered"* ]] &&
   grep -qx 'GET repos/o/r/actions/workflows/77/runs?branch=main&status=success&per_page=10' <<<"$LOG" &&
   ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
@@ -2271,9 +2249,7 @@ else
   fail "dispatched run, main still red: rc=$RC log='$LOG' out='$OUT'"
 fi
 
-GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z main o/r pull_request)" \
-VIA=workflow_dispatch STARTER='github-actions[bot]' ATTEMPT=1 RERUN=never \
-  run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+GREEN="$DEFAULT_GREEN, $(newer_run 4300 2026-10-17T16:50:00Z main o/r pull_request)" dispatched_red
 if [[ "$RC" -eq 0 && "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq "$confirm_wait" && "$(posts)" -eq 1 ]] &&
   [[ "$OUT" != *"already recovered"* ]] && ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
   ok "a newer pull_request run with head branch main is not a recovery of main"
@@ -2281,7 +2257,7 @@ else
   fail "dispatched run, newer pull_request run on main: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
 fi
 
-GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z)" ATTEMPT=1 RERUN=never \
+GREEN="$NEWER_GREEN" ATTEMPT=1 RERUN=never \
   run_step "$FULL" schedule failure main o/r "$SHA" '[]'
 if [[ "$RC" -eq 0 && "$(grep -c '^GET repos/o/r/actions/runs/4242$' <<<"$LOG")" -eq 20 ]] &&
   grep -qx 'POST repos/o/r/issues' <<<"$LOG" && ! grep -q 'status=success&per_page=10$' <<<"$LOG" &&
@@ -2291,8 +2267,7 @@ else
   fail "workflow_run event, newer run on main: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
 fi
 
-GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z)" NEWER_FROM=2 VIA=workflow_dispatch STARTER='github-actions[bot]' \
-ATTEMPT=1 RERUN=failure run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+GREEN="$NEWER_GREEN" NEWER_FROM=2 RERUN=failure dispatched_red
 if [[ "$RC" -eq 0 && "$(posts)" -eq 0 && "$(fixes)" -eq 0 && "$OUT" == *"at attempt 2, but main already recovered: run 4300"* ]] &&
   grep -qx 'recovered=true' "$TMP_ROOT/stub/output"; then
   ok "a dispatched run whose re-run also failed files nothing when a newer run on main passed"
@@ -2300,24 +2275,21 @@ else
   fail "dispatched run, re-run failed, main recovered: rc=$RC posts=$(posts) fixes=$(fixes) log='$LOG' out='$OUT'"
 fi
 
-GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z | jq -c '.run_attempt = 2')" VIA=workflow_dispatch \
-STARTER='github-actions[bot]' ATTEMPT=1 RERUN=never run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+GREEN="$DEFAULT_GREEN, $(newer_run 4300 2026-10-17T16:50:00Z | jq -c '.run_attempt = 2')" dispatched_red
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$OUT" != *"already recovered"* ]] && ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
   ok "a newer run green only at attempt 2 is not a recovery of main"
 else
   fail "newer run green at attempt 2: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
 fi
 for who in actor triggering_actor; do
-  GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z | jq -c --arg k "$who" '.[$k].login = "octocat"')" VIA=workflow_dispatch \
-  STARTER='github-actions[bot]' ATTEMPT=1 RERUN=never run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+  GREEN="$DEFAULT_GREEN, $(newer_run 4300 2026-10-17T16:50:00Z | jq -c --arg k "$who" '.[$k].login = "octocat"')" dispatched_red
   if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$OUT" != *"already recovered"* ]] && ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
     ok "a person's green dispatch ($who octocat) is not a recovery of main"
   else
     fail "person's green dispatch ($who): rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
   fi
 done
-GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z main o/r schedule | jq -c '.actor.login = "octocat" | .triggering_actor.login = "octocat"')" \
-VIA=workflow_dispatch STARTER='github-actions[bot]' ATTEMPT=1 RERUN=never run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+GREEN="$DEFAULT_GREEN, $(newer_run 4300 2026-10-17T16:50:00Z main o/r schedule | jq -c '.actor.login = "octocat" | .triggering_actor.login = "octocat"')" dispatched_red
 if [[ "$RC" -eq 0 && "$OUT" == *"main already recovered: run 4300"* ]]; then
   ok "a newer green schedule run is a recovery of main whoever its actor"
 else
@@ -2326,8 +2298,7 @@ fi
 
 NEWER=fedcba9876543210fedcba9876543210fedcba98
 for status in ahead identical; do
-  GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z)" ANCESTRY=$status VIA=workflow_dispatch \
-  STARTER='github-actions[bot]' ATTEMPT=1 RERUN=never run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+  GREEN="$NEWER_GREEN" ANCESTRY=$status dispatched_red
   if [[ "$RC" -eq 0 && "$(posts)" -eq 0 && "$OUT" == *"main already recovered: run 4300"* ]] &&
     grep -qx "GET repos/o/r/compare/$SHA...$NEWER" <<<"$LOG" && grep -qx 'recovered=true' "$TMP_ROOT/stub/output"; then
     ok "a newer green run whose head is $status of the red SHA suppresses the alert"
@@ -2336,8 +2307,7 @@ for status in ahead identical; do
   fi
 done
 for status in diverged behind fail; do
-  GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z)" ANCESTRY=$status VIA=workflow_dispatch \
-  STARTER='github-actions[bot]' ATTEMPT=1 RERUN=never run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+  GREEN="$NEWER_GREEN" ANCESTRY=$status dispatched_red
   if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$(fixes)$(dispatches)" == 11 && "$OUT" != *"already recovered"* ]] &&
     grep -qx "GET repos/o/r/compare/$SHA...$NEWER" <<<"$LOG" && ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
     ok "a newer green run whose head does not descend from the red SHA (compare $status) files"
@@ -2348,8 +2318,7 @@ done
 
 MAIN_TIP=abcdefabcdefabcdefabcdefabcdefabcdefabcd
 for status in diverged behind fail fail-ref; do
-  GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z)" ON_MAIN=$status VIA=workflow_dispatch \
-  STARTER='github-actions[bot]' ATTEMPT=1 RERUN=never run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+  GREEN="$NEWER_GREEN" ON_MAIN=$status dispatched_red
   if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$OUT" != *"already recovered"* ]] &&
     grep -qx 'GET repos/o/r/git/ref/heads/main' <<<"$LOG" && ! grep -q 'recovered' "$TMP_ROOT/stub/output"; then
     ok "a newer green run off main's history (main tip compare $status) files"
@@ -2357,8 +2326,7 @@ for status in diverged behind fail fail-ref; do
     fail "newer green run off main, $status: rc=$RC posts=$(posts) log='$LOG' out='$OUT'"
   fi
 done
-GREEN="$(green_run "$OTHER"), $(newer_run 4300 2026-10-17T16:50:00Z)" ON_MAIN=identical VIA=workflow_dispatch \
-STARTER='github-actions[bot]' ATTEMPT=1 RERUN=never run_step "$FULL" workflow_dispatch failure main o/r "$SHA" '[]'
+GREEN="$NEWER_GREEN" ON_MAIN=identical dispatched_red
 if [[ "$RC" -eq 0 && "$(posts)" -eq 0 && "$OUT" == *"main already recovered: run 4300"* ]] &&
   grep -qx "GET repos/o/r/compare/$NEWER...$MAIN_TIP" <<<"$LOG"; then
   ok "a newer green run at main's tip suppresses the alert"
@@ -2469,6 +2437,11 @@ wr_compare() {
   jq --arg status "${1:-identical}" '.status = $status' "$CAPTURED_COMPARE_FIXTURE"
 }
 
+WR_TIP_JSON="$(jq -n --arg sha "$SHA" '{ref: "refs/heads/main", object: {sha: $sha}}')"
+WR_COMPARE_OK="$(wr_compare identical)"
+TRUSTED_JSON="$(jq -n '{version: 1, actors: [{id: 100, login: "a-human", kind: "human"},
+  {id: 337, login: "lanes[bot]", kind: "bot"}, {id: 200, login: "a-bot", kind: "bot"}]}')"
+
 run_read() {
   rm -rf "$TMP_ROOT/read"
   mkdir -p "$TMP_ROOT/read"
@@ -2488,15 +2461,14 @@ run_read() {
   if [[ -n "${WR_TIP:-}" ]]; then
     printf '%s\n' "$WR_TIP" >"$TMP_ROOT/read/tip.json"
   elif [[ "$1" == workflow_dispatch ]]; then
-    jq -n --arg sha "$SHA" '{ref: "refs/heads/main", object: {sha: $sha}}' >"$TMP_ROOT/read/tip.json"
+    printf '%s\n' "$WR_TIP_JSON" >"$TMP_ROOT/read/tip.json"
   fi
   if [[ -n "${WR_COMPARE:-}" ]]; then
     printf '%s\n' "$WR_COMPARE" >"$TMP_ROOT/read/compare.json"
   elif [[ "$1" == workflow_dispatch ]]; then
-    wr_compare identical >"$TMP_ROOT/read/compare.json"
+    printf '%s\n' "$WR_COMPARE_OK" >"$TMP_ROOT/read/compare.json"
   fi
-  jq -n '{version: 1, actors: [{id: 100, login: "a-human", kind: "human"},
-    {id: 337, login: "lanes[bot]", kind: "bot"}, {id: 200, login: "a-bot", kind: "bot"}]}' >"$TMP_ROOT/read/trusted.json"
+  printf '%s\n' "$TRUSTED_JSON" >"$TMP_ROOT/read/trusted.json"
   OUT="$(PATH="$TMP_ROOT/bin-read:$PATH" STUB_DIR="$TMP_ROOT/read" GITHUB_OUTPUT="$TMP_ROOT/read/output" \
     WR_UPSTREAM_ID="${WR_ID:-4242}" WR_OWN_ID="$cur_id" WR_TAG_MODE="${WR_TAG_MODE:-404}" \
     GH_TOKEN=x GITHUB_REPOSITORY=o/r EVENT_NAME="$1" INPUT_RUN_ID="$2" ACTOR_ID="$3" TRIGGERING_ACTOR="$4" \
@@ -2618,105 +2590,78 @@ wr_upstream() {
     event: "push", head_branch: "main", head_sha: $sha, repository: {full_name: "o/r"},
     head_repository: {full_name: "o/r"}, conclusion: "success"}' | jq "${1:-.}"
 }
-WR_TIP_JSON="$(jq -n --arg sha "$SHA" '{ref: "refs/heads/main", object: {sha: $sha}}')"
-WR_COMPARE_OK="$(wr_compare identical)"
+trusted_upstream() {
+  TRUST_LANES_DISABLED=true WR_NAME="${WR_NAME:-Post Merge Detect Silent Revert}" \
+    WR_PATH="${WR_PATH:-.github/workflows/post-merge-detect-silent-revert.yml}" \
+    WR_EVENT="${WR_EVENT:-push}" WR_CONCLUSION="${WR_CONCLUSION:-success}" WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
+    WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT="${CUR_ATTEMPT:-1}" \
+    WR_UPSTREAM="${WR_UPSTREAM:-$(wr_upstream)}" WR_TIP="$WR_TIP_JSON" WR_COMPARE="${WR_COMPARE:-$WR_COMPARE_OK}" \
+    READ_HEAD_SHA='' "$@"
+}
+trusted_red_upstream() {
+  WR_NAME="PR Require Checks" WR_PATH=".github/workflows/pr-require-checks.yml" WR_EVENT=schedule WR_CONCLUSION=failure \
+    WR_UPSTREAM="$(wr_upstream '.path = ".github/workflows/pr-require-checks.yml" | .event = "schedule" | .conclusion = "failure"')" \
+    trusted_upstream "$@"
+}
 
-TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
-  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
-  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 200)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' run_read workflow_run '' 200 a-bot
+WR_OWN="$(wr_own 1 200)" \
+  trusted_upstream run_read workflow_run '' 200 a-bot
 if [[ "$RC" -eq 0 && "$(output id)|$(output conclusion)" == "4242|success" ]]; then
   ok "workflow_run with TRUST_LANES_DISABLED=true passes for a trusted silent-revert attempt 1"
 else
   fail "trusted silent-revert attempt 1: rc=$RC out='$OUT'"
 fi
 
-TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
-  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=2 \
-  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 2 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' run_read workflow_run '' 100 a-human
+CUR_ATTEMPT=2 WR_OWN="$(wr_own 2 100)" \
+  trusted_upstream run_read workflow_run '' 100 a-human
 if [[ "$RC" -eq 0 && "$(output id)" == "4242" ]]; then
   ok "workflow_run with TRUST_LANES_DISABLED=true passes for a human rerun attempt 2"
 else
   fail "trusted human rerun attempt 2: rc=$RC out='$OUT'"
 fi
 
-TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
-  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=2 \
-  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 2 555)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses an untrusted attempt-2 rerunner" workflow_run '' 555 someone
+CUR_ATTEMPT=2 WR_OWN="$(wr_own 2 555)" \
+  trusted_upstream refused "workflow_run with TRUST_LANES_DISABLED=true refuses an untrusted attempt-2 rerunner" workflow_run '' 555 someone
 [[ "$OUT" == *'untrusted-rerunner: actor 555'* ]] || fail "expected untrusted-rerunner for actor 555, got out='$OUT'"
 
-TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
-  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=2 \
-  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 2 200)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses a bot rerunner on attempt 2" workflow_run '' 200 a-bot
+CUR_ATTEMPT=2 WR_OWN="$(wr_own 2 200)" \
+  trusted_upstream refused "workflow_run with TRUST_LANES_DISABLED=true refuses a bot rerunner on attempt 2" workflow_run '' 200 a-bot
 [[ "$OUT" == *'untrusted-rerunner: actor 200'* ]] || fail "expected untrusted-rerunner for actor 200, got out='$OUT'"
 
-TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
-  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
-  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE='{"status": "diverged"}' \
-  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses an off-main upstream SHA" workflow_run '' 100 a-human
+WR_OWN="$(wr_own 1 100)" WR_COMPARE='{"status": "diverged"}' \
+  trusted_upstream refused "workflow_run with TRUST_LANES_DISABLED=true refuses an off-main upstream SHA" workflow_run '' 100 a-human
 [[ "$OUT" == *'is not on main'* ]] || fail "expected off-main error, got out='$OUT'"
 
-TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/pr-require-checks.yml" \
-  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
-  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses push event on pr-require-checks.yml" workflow_run '' 100 a-human
+WR_PATH=".github/workflows/pr-require-checks.yml" WR_OWN="$(wr_own 1 100)" \
+  trusted_upstream refused "workflow_run with TRUST_LANES_DISABLED=true refuses push event on pr-require-checks.yml" workflow_run '' 100 a-human
 [[ "$OUT" == *'workflow_run metadata does not match'* ]] || fail "expected metadata error, got out='$OUT'"
 
-TRUST_LANES_DISABLED=true WR_NAME="PR Require Checks" WR_PATH=".github/workflows/pr-require-checks.yml" \
-  WR_EVENT=schedule WR_CONCLUSION=failure WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
-  WR_UPSTREAM="$(wr_upstream '.path = ".github/workflows/pr-require-checks.yml" | .event = "schedule" | .conclusion = "failure"')" \
-  WR_OWN="$(wr_own 1 41898282)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' run_read workflow_run '' 41898282 'github-actions[bot]'
+WR_OWN="$(wr_own 1 41898282)" \
+  trusted_red_upstream run_read workflow_run '' 41898282 'github-actions[bot]'
 if [[ "$RC" -eq 0 && "$(output id)|$(output conclusion)" == "4242|failure" ]]; then
   ok "workflow_run with TRUST_LANES_DISABLED=true passes for a red PR Require Checks schedule attempt 1"
 else
   fail "trusted red PR Require Checks attempt 1: rc=$RC out='$OUT'"
 fi
 
-TRUST_LANES_DISABLED=true WR_NAME="PR Require Checks" WR_PATH=".github/workflows/pr-require-checks.yml" \
-  WR_EVENT=schedule WR_CONCLUSION=failure WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=2 \
-  WR_UPSTREAM="$(wr_upstream '.path = ".github/workflows/pr-require-checks.yml" | .event = "schedule" | .conclusion = "failure"')" \
-  WR_OWN="$(wr_own 2 555)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses untrusted attempt-2 rerunner on PR Require Checks" workflow_run '' 555 someone
+CUR_ATTEMPT=2 WR_OWN="$(wr_own 2 555)" \
+  trusted_red_upstream refused "workflow_run with TRUST_LANES_DISABLED=true refuses untrusted attempt-2 rerunner on PR Require Checks" workflow_run '' 555 someone
 [[ "$OUT" == *'untrusted-rerunner: actor 555'* ]] || fail "expected untrusted-rerunner for actor 555 on PR Require Checks, got out='$OUT'"
 
-TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
-  WR_EVENT=workflow_dispatch WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
-  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses workflow_dispatch event on canary path" workflow_run '' 100 a-human
+WR_EVENT=workflow_dispatch WR_OWN="$(wr_own 1 100)" \
+  trusted_upstream refused "workflow_run with TRUST_LANES_DISABLED=true refuses workflow_dispatch event on canary path" workflow_run '' 100 a-human
 [[ "$OUT" == *'workflow_run metadata does not match'* ]] || fail "expected canary event error, got out='$OUT'"
 
-TRUST_LANES_DISABLED=true WR_TAG_MODE=exists WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
-  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
-  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses when tags/main shadows main" workflow_run '' 100 a-human
+WR_TAG_MODE=exists WR_OWN="$(wr_own 1 100)" \
+  trusted_upstream refused "workflow_run with TRUST_LANES_DISABLED=true refuses when tags/main shadows main" workflow_run '' 100 a-human
 [[ "$OUT" == *'tags/main shadows'* ]] || fail "expected tags/main shadow error, got out='$OUT'"
 
-TRUST_LANES_DISABLED=true WR_TAG_MODE=error WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/post-merge-detect-silent-revert.yml" \
-  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
-  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true fails closed on non-404 tags/main API error" workflow_run '' 100 a-human
+WR_TAG_MODE=error WR_OWN="$(wr_own 1 100)" \
+  trusted_upstream refused "workflow_run with TRUST_LANES_DISABLED=true fails closed on non-404 tags/main API error" workflow_run '' 100 a-human
 [[ "$OUT" == *'could not verify tags/main'* ]] || fail "expected tags/main verify error, got out='$OUT'"
 
-TRUST_LANES_DISABLED=true WR_NAME="Post Merge Detect Silent Revert" WR_PATH=".github/workflows/unknown.yml" \
-  WR_EVENT=push WR_CONCLUSION=success WR_BRANCH=main WR_REPO=o/r WR_SHA="$SHA" WR_URL="$RUN_URL" \
-  WR_ID=4242 WR_WORKFLOW_ID=77 WR_CREATED="$CREATED" WR_ATTEMPT=1 CUR_ID=9001 CUR_ATTEMPT=1 \
-  WR_UPSTREAM="$(wr_upstream)" WR_OWN="$(wr_own 1 100)" WR_TIP="$WR_TIP_JSON" WR_COMPARE="$WR_COMPARE_OK" \
-  READ_HEAD_SHA='' refused "workflow_run with TRUST_LANES_DISABLED=true refuses an unknown workflow path" workflow_run '' 100 a-human
+WR_PATH=".github/workflows/unknown.yml" WR_OWN="$(wr_own 1 100)" \
+  trusted_upstream refused "workflow_run with TRUST_LANES_DISABLED=true refuses an unknown workflow path" workflow_run '' 100 a-human
 [[ "$OUT" == *'not a trusted demotion upstream'* ]] || fail "expected unknown path error, got out='$OUT'"
 
 BLOCK='<!-- lift-content v1 {"paths":{"f.py":{"e3b0c44298fc":1}}} -->'
@@ -2738,15 +2683,11 @@ else
 fi
 
 push_repo 'feat: a change (#1260)' 'fix: another change (#1261)'
-canary_fail() {
-  BASE_GIT="$PUSH_REPO" RUNS="$(baseline_run 4100 success "$PREV")" PIPELINE="$PIPE" GRAPHQL="$LANE" ATTEMPT=1 \
-    run_step "$CANARY" push failure main o/r "$HEAD_SHA" "${1:-[]}" "${2:-[]}"
-}
 LIFT_TOOL=1 LIFT_OUT="$BLOCK" canary_fail
 body="$(post_fields 2>/dev/null)"
 pushed="$(git -C "$PUSH_REPO" rev-list --first-parent "$PREV..$HEAD_SHA" | paste -sd ' ')"
 if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"signal=canary -->"* && "$body"$'\n' == *$'\n'"$BLOCK"$'\n'* &&
-"$(tr -s ' \n' ' ' <<<"$body")" == *"It lifts once the content whose deletion filed it is on main again"* ]] &&
+"$(tr -s ' \n' ' ' <<<"$body")" == *"The record clears once the content whose deletion filed it is on main again"* ]] &&
   held_needs_triage &&
   ! has_needs_human &&
   [[ "$(cat "$TMP_ROOT/stub/lift")" == "canary-block --repo-dir .base $pushed" ]]; then
@@ -2765,7 +2706,7 @@ fi
 earlier="$(git -C "$PUSH_REPO" rev-parse HEAD~1)"
 LIFT_TOOL=1 LIFT_OUT="$BLOCK" LIFT_REMOVED="$earlier" canary_fail
 body="$(post_fields 2>/dev/null)"
-if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge canary failure after #1260: unattended"* &&
+if [[ "$RC" -eq 0 && "$(posts)" -eq 1 && "$body" == *"title=Post-merge canary failure after #1260"$'\n'* &&
 "$body" == *"- Pull request: https://github.com/o/r/pull/1260 (commit \`$earlier\`)"* &&
 "$body" != *"/pull/1261"* && "$body" != *"/pull/1234"* ]]; then
   ok "a canary record names the pull request whose commit the scan fired on, not the push head's"
@@ -2774,7 +2715,7 @@ else
 fi
 LIFT_TOOL=1 LIFT_OUT="$BLOCK" canary_fail
 body="$(post_fields 2>/dev/null)"
-if [[ "$RC" -eq 0 && "$body" == *"title=Post-merge canary failure at ${HEAD_SHA:0:12}: unattended"* &&
+if [[ "$RC" -eq 0 && "$body" == *"title=Post-merge canary failure at ${HEAD_SHA:0:12}"$'\n'* &&
   "$body" == *"- Pull request: unknown: no scan named which of the 2 pushed commits removed the lines"* ]]; then
   ok "a canary record of a multi-commit push no scan attributed names no pull request as the remover"
 else
@@ -2801,7 +2742,7 @@ fi
 
 CANARY_MARKER="<!-- babysit-merge-demotion sha=$HEAD_SHA signal=canary -->"
 LIFT_TOOL=1 LIFT_OUT="$BLOCK" canary_fail "[$(issue 41 "$CANARY_MARKER"$'\n\nbody')]"
-first="$(grep -n '^POST repos/o/r/issues/41/comments$' <<<"$LOG" | head -1 | cut -d: -f1)"
+first="$(line_of 'POST repos/o/r/issues/41/comments')"
 if [[ "$RC" -eq 0 && -n "$first" ]] && grep -qxF "body=$BLOCK" "$TMP_ROOT/stub/post.$first" &&
   [[ "$(grep -c '^POST repos/o/r/issues/41/comments$' <<<"$LOG")" -eq 2 ]]; then
   ok "a canary record filed without a block gets it as a comment beside the sighting"
@@ -2866,6 +2807,7 @@ run_close() {
 }
 closed() { grep -x 'PATCH repos/o/r/issues/[0-9]*' <<<"$LOG" | sed 's#.*/##' | paste -sd ' '; }
 BEFORE=2026-10-17T10:00:00Z
+SCHEDULE_REC="[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
 if [[ ! -s "$TMP_ROOT/close.sh" ]]; then
   fail "no '$CLOSE_NAME' step with a run: | body"
 fi
@@ -2909,7 +2851,7 @@ for case in 'no green run|' \
   'a short head SHA|.head_sha = "0123456"'; do
   label="${case%%|*}" edit="${case#*|}"
   if [[ "$label" == 'no green run' ]]; then green=''; else green="$(clear_run "$CLEAR_AT" workflow_dispatch "$edit")"; fi
-  GREEN="$green" PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
+  GREEN="$green" PIPELINE="$PIPE" run_close "$SCHEDULE_REC"
   if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"#7: no green full run on main clears it yet"* ]] && ! grep -q '/compare/' <<<"$LOG"; then
     ok "close-cleared leaves a record open when the only run is $label"
   else
@@ -2917,7 +2859,7 @@ for case in 'no green run|' \
   fi
 done
 for status in diverged ahead identical; do
-  ANCESTRY=$status PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
+  ANCESTRY=$status PIPELINE="$PIPE" run_close "$SCHEDULE_REC"
   if [[ "$RC" -eq 0 && -z "$(closed)" ]]; then
     ok "close-cleared closes no record when its SHA's compare to the run reads $status"
   else
@@ -2925,14 +2867,14 @@ for status in diverged ahead identical; do
   fi
 done
 for status in behind diverged; do
-  ON_MAIN=$status PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
+  ON_MAIN=$status PIPELINE="$PIPE" run_close "$SCHEDULE_REC"
   if [[ "$RC" -eq 0 && -z "$(closed)" ]]; then
     ok "close-cleared closes no record when the run's head reads $status against main's tip"
   else
     fail "close off main ($status): rc=$RC log='$LOG'"
   fi
 done
-ON_MAIN=identical PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
+ON_MAIN=identical PIPELINE="$PIPE" run_close "$SCHEDULE_REC"
 if [[ "$RC" -eq 0 && "$(closed)" == 7 ]]; then
   ok "a run at main's tip clears a record"
 else
@@ -2947,57 +2889,58 @@ if [[ "$RC" -eq 0 && "$(closed)" == 7 && "$(grep -c "/compare/$SHA\.\.\.$OTHER" 
 else
   fail "oldest run: rc=$RC log='$LOG'"
 fi
-run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
+run_close "$SCHEDULE_REC"
 if [[ "$RC" -eq 0 && "$OUT" == *"::warning::merge.agent-identity '' could not be read or is no App login"* ]]; then
   ok "close-cleared warns when merge.agent-identity does not read"
 else
   fail "identity warning: out='$OUT'"
 fi
-PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]" 2026-10-17T11:00:00Z
+PIPELINE="$PIPE" run_close "$SCHEDULE_REC" 2026-10-17T11:00:00Z
 if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"#7 was edited or could not be read: left open"* ]]; then
   ok "close-cleared leaves an edited record open"
 else
   fail "close edited: rc=$RC log='$LOG' out='$OUT'"
 fi
 for kind in post-merge-failure babysit-merge-demotion; do
-  FAIL_READ=1 PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- $kind sha=$OTHER signal=schedule -->")]"
+  kind_rec="[$(rec 7 $BEFORE "<!-- $kind sha=$OTHER signal=schedule -->")]"
+  FAIL_READ=1 PIPELINE="$PIPE" run_close "$kind_rec"
   if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"main's tip could not be read: no record closed"* ]]; then
     ok "close-cleared closes no $kind record when nothing reads"
   else
     fail "$kind close on failed reads: rc=$RC log='$LOG' out='$OUT'"
   fi
-  ON_MAIN=fail-ref PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- $kind sha=$OTHER signal=schedule -->")]"
+  ON_MAIN=fail-ref PIPELINE="$PIPE" run_close "$kind_rec"
   if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"main's tip could not be read: no record closed"* ]]; then
     ok "close-cleared closes no $kind record when main's tip does not read"
   else
     fail "$kind close on failed tip: rc=$RC log='$LOG' out='$OUT'"
   fi
   FAIL_LANE_READ=1 LANE_ISSUES="[$(rec 11 $BEFORE "<!-- $kind sha=$OTHER signal=dispatch -->")]" PIPELINE="$PIPE" \
-    run_close "[$(rec 7 $BEFORE "<!-- $kind sha=$OTHER signal=schedule -->")]"
+    run_close "$kind_rec"
   if [[ "$RC" -eq 0 && "$(closed)" == 7 && "$OUT" == *"could not read melodic-automation-lanes%5Bbot%5D's open records: none of them closed"* ]]; then
     ok "close-cleared closes none of a filer's $kind records when that filer's listing fails, and still closes the other's"
   else
     fail "$kind close on one failed listing: rc=$RC closed='$(closed)' out='$OUT'"
   fi
-  FAIL_GREEN_READ=1 PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- $kind sha=$OTHER signal=schedule -->")]"
+  FAIL_GREEN_READ=1 PIPELINE="$PIPE" run_close "$kind_rec"
   if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"could not list the green runs after #7: left open"* ]]; then
     ok "close-cleared closes no $kind record when the green-run listing fails"
   else
     fail "$kind close on failed green listing: rc=$RC log='$LOG' out='$OUT'"
   fi
-  ANCESTRY=fail PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- $kind sha=$OTHER signal=schedule -->")]"
+  ANCESTRY=fail PIPELINE="$PIPE" run_close "$kind_rec"
   if [[ "$RC" -eq 0 && -z "$(closed)" ]] && ! grep -q '/comments$' <<<"$LOG"; then
     ok "close-cleared closes no $kind record when the compare read fails"
   else
     fail "$kind close on failed compare: rc=$RC log='$LOG'"
   fi
-  ON_MAIN=fail PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- $kind sha=$OTHER signal=schedule -->")]"
+  ON_MAIN=fail PIPELINE="$PIPE" run_close "$kind_rec"
   if [[ "$RC" -eq 0 && -z "$(closed)" ]] && ! grep -q '/comments$' <<<"$LOG"; then
     ok "close-cleared closes no $kind record when the on-main compare fails"
   else
     fail "$kind close on failed on-main compare: rc=$RC log='$LOG'"
   fi
-  FAIL_GRAPHQL=1 PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- $kind sha=$OTHER signal=schedule -->")]"
+  FAIL_GRAPHQL=1 PIPELINE="$PIPE" run_close "$kind_rec"
   if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"#7 was edited or could not be read: left open"* ]]; then
     ok "close-cleared closes no $kind record when its edit history cannot be read"
   else
@@ -3005,7 +2948,7 @@ for kind in post-merge-failure babysit-merge-demotion; do
   fi
 done
 full_page="$(for i in $(seq 100); do clear_run "$CLEAR_AT" workflow_dispatch ".id = $((5000 + i)) | .head_sha = \"0123456\""; done | paste -sd,)"
-GREEN="$full_page" PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
+GREEN="$full_page" PIPELINE="$PIPE" run_close "$SCHEDULE_REC"
 if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"more than 5 pages of green"* && "$OUT" == *"could not list the green runs after #7: left open"* ]] &&
   grep -q 'page=5$' <<<"$LOG"; then
   ok "close-cleared leaves a record open when the green-run listing passes its page bound"
@@ -3016,7 +2959,7 @@ later="$(for i in $(seq 99); do clear_run 2026-10-25T12:00:00Z workflow_dispatch
 WINDOW1="created=$BEFORE..2026-10-24T10:00:00Z&"
 WINDOW2="created=2026-10-24T10:00:00Z..2026-10-31T10:00:00Z&"
 GREEN="$(clear_run "$CLEAR_AT"), $later" PIPELINE="$PIPE" \
-  run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
+  run_close "$SCHEDULE_REC"
 if [[ "$RC" -eq 0 && "$(closed)" == 7 && "$OUT" != *"more than 5 pages"* ]] &&
   grep -qF "event=schedule&status=success&$WINDOW1" <<<"$LOG" &&
   grep -qF "event=workflow_dispatch&status=success&$WINDOW1" <<<"$LOG" && ! grep -qF "$WINDOW2" <<<"$LOG"; then
@@ -3025,14 +2968,14 @@ else
   fail "full page after the clear: rc=$RC closed='$(closed)' out='${OUT:0:400}'"
 fi
 GREEN="$(clear_run 2026-10-26T12:00:00Z)" PIPELINE="$PIPE" \
-  run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
+  run_close "$SCHEDULE_REC"
 if [[ "$RC" -eq 0 && "$(closed)" == 7 ]] && grep -qF "$WINDOW1" <<<"$LOG" && grep -qF "$WINDOW2" <<<"$LOG" &&
   ! grep -qF 'created=2026-10-31T10:00:00Z..' <<<"$LOG"; then
   ok "close-cleared walks past an empty window to the one that clears the record"
 else
   fail "second window: rc=$RC closed='$(closed)' log='$LOG' out='${OUT:0:400}'"
 fi
-GREEN='' PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
+GREEN='' PIPELINE="$PIPE" run_close "$SCHEDULE_REC"
 if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"#7: no green full run on main clears it yet"* ]] &&
   grep -qF 'created=2026-10-31T10:00:00Z..2026-11-07T10:00:00Z&' <<<"$LOG" &&
   ! grep -qF 'created=2026-11-07T10:00:00Z..' <<<"$LOG"; then
@@ -3042,7 +2985,7 @@ else
 fi
 for policy in '' 'GREEN_SPAN = timedelta(hours=7)'; do
   printf '%s\n' "$policy" >"$TMP_ROOT/policy.py"
-  POLICY_FILE="$TMP_ROOT/policy.py" PIPELINE="$PIPE" run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
+  POLICY_FILE="$TMP_ROOT/policy.py" PIPELINE="$PIPE" run_close "$SCHEDULE_REC"
   if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"could not be read from babysit_merge_policy.py: no record closed"* ]] &&
     ! grep -q 'status=success' <<<"$LOG"; then
     ok "close-cleared closes nothing when main's GREEN_SPAN and GREEN_SPANS do not read (policy '${policy:-empty}')"
@@ -3052,7 +2995,7 @@ for policy in '' 'GREEN_SPAN = timedelta(hours=7)'; do
 done
 sed 's/^GREEN_SPANS = .*/GREEN_SPANS = 2/' "$POLICY_PY" >"$TMP_ROOT/policy.py"
 POLICY_FILE="$TMP_ROOT/policy.py" GREEN='' PIPELINE="$PIPE" \
-  run_close "[$(rec 7 $BEFORE "<!-- babysit-merge-demotion sha=$OTHER signal=schedule -->")]"
+  run_close "$SCHEDULE_REC"
 if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"more than 2 spans of green runs after #7: left open"* ]] &&
   ! grep -qF 'created=2026-10-31T10:00:00Z..' <<<"$LOG"; then
   ok "close-cleared leaves a record open past GREEN_SPANS windows"

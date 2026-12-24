@@ -34,32 +34,20 @@ import tempfile
 import zipfile
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 _VENDOR_ZIP = Path(__file__).resolve().parent / "vendor" / "tzdata-zoneinfo.zip"
 
 
 def _cache_owner_suffix() -> str:
-    """A per-user component for the cache directory name.
-
-    Without it the cache path is fully predictable — the digest comes from a
-    publicly committed file — so on a shared world-writable /tmp any local user
-    could pre-create the directory and have it imported (CWE-377, CWE-426).
-    """
+    # https://cwe.mitre.org/data/definitions/377.html
     try:
-        return f"-{os.getuid()}"  # type: ignore[attr-defined]
+        return f"-{os.getuid()}"
     except AttributeError:
         return f"-{getpass.getuser()}"
 
 
 def _ensure_bundled_tzdata() -> None:
-    """Extract the vendored tzdata zip once into a tempfile cache on sys.path.
-
-    Every failure here is non-fatal by design: the caller degrades to exit 3
-    ("timezone-unavailable"), which is the documented "cannot determine" code.
-    An exception escaping this function would abort the script with exit 1,
-    and in this script's contract exit 1 means "the limit still holds" — a
-    corrupt bundle would tell the caller to keep waiting.
-    """
     if not _VENDOR_ZIP.is_file():
         return
     try:
@@ -95,19 +83,6 @@ def _ensure_bundled_tzdata() -> None:
 
 
 def _cache_is_trusted(cache_root: Path) -> bool:
-    """True when the cache directory is safe to put on ``sys.path``.
-
-    Two independent checks, because neither covers every host:
-
-    * **Not a symlink.** A symlinked cache root could redirect the import
-      somewhere else entirely, on any platform.
-    * **Owned by this user**, where the platform can say so. ``os.getuid``
-      exists on POSIX; on Windows it does not, so this check is a no-op there
-      and the per-user directory name carries the isolation instead —
-      ``%TEMP%`` is already per-user on Windows, which is why the predictable
-      shared-directory problem is a POSIX-shared-``/tmp`` problem in the first
-      place.
-    """
     try:
         if cache_root.is_symlink():
             return False
@@ -121,9 +96,7 @@ def _cache_is_trusted(cache_root: Path) -> bool:
 _ensure_bundled_tzdata()
 
 with contextlib.suppress(ImportError):
-    import tzdata  # noqa: F401 — IANA DB fallback for zoneinfo
-
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError  # noqa: E402 -- grouped with the bootstrap
+    import tzdata  # noqa: F401  # false-positive: zoneinfo reads the installed package, https://docs.python.org/3/library/zoneinfo.html#data-sources
 
 
 class TimezoneUnavailableError(RuntimeError):
@@ -153,13 +126,6 @@ def resolve_zone(name: str) -> ZoneInfo:
 
 
 def _first_at_or_after(received: datetime, zone, hour: int, minute: int) -> datetime:
-    """The first wall-clock ``hour:minute`` in ``zone`` at or after ``received``.
-
-    Each candidate is rebuilt on a calendar date (not shifted by 24h) and
-    normalized through UTC, so a time inside a DST gap lands on a real instant
-    and instants, not wall times, are compared. A time inside a DST fall-back
-    hour has two instants; both are candidates.
-    """
     floor = received.astimezone(timezone.utc)
     day = received.astimezone(zone).date()
     target = time(hour, minute)
@@ -244,11 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     text = sys.stdin.read() if args.text is None else args.text
     try:
-        now = (
-            datetime.fromisoformat(args.now.replace("Z", "+00:00"))
-            if args.now
-            else None
-        )
+        now = _parse_instant(args.now, "--now") if args.now else None
         received = (
             _parse_instant(args.received, "--received") if args.received else None
         )

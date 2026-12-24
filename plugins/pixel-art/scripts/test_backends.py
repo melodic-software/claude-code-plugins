@@ -1,4 +1,3 @@
-import base64
 import contextlib
 import io
 import json
@@ -8,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import aseprite_backend
@@ -22,20 +22,6 @@ SPEC = {
     "animations": {"blink": {"frames": ["a"], "fps": 4}},
 }
 SCRIPTS = str(pathlib.Path(__file__).parent)
-
-
-def solid_png(width, height):
-    rows = []
-    for y in range(height):
-        color = (0, 0, 0, 255) if y < height // 2 else (255, 0, 0, 255)
-        rows.append([color] * width)
-    with tempfile.TemporaryDirectory() as tmp:
-        path = pathlib.Path(tmp) / "f.png"
-        render.write_png(path, width, height, rows)
-        return base64.b64encode(path.read_bytes()).decode()
-
-
-PNG_B64 = solid_png(32, 32)
 
 
 def write_fake_aseprite(directory):
@@ -122,6 +108,27 @@ def quiet_env(**extra):
     return env
 
 
+def aseprite_env(
+    root: pathlib.Path, **extra: str
+) -> tuple[dict[str, str], pathlib.Path]:
+    fake, log = write_fake_aseprite(root)
+    return quiet_env(ASEPRITE=str(fake), PATH=str(root), **extra), log
+
+
+def run_quiet(
+    spec: dict[str, Any],
+    out: pathlib.Path,
+    backend: str,
+    scale: int,
+    env: dict[str, str],
+) -> tuple[list[str], str]:
+    buf = io.StringIO()
+    options = backends.RunOptions(backend=backend, scale=scale, env=env)
+    with contextlib.redirect_stdout(buf):
+        files = backends.run(spec, out, options)
+    return files, buf.getvalue()
+
+
 class BackendTest(unittest.TestCase):
     def test_downscale_samples_cell_center(self):
         red, black = (255, 0, 0, 255), (0, 0, 0, 255)
@@ -133,6 +140,15 @@ class BackendTest(unittest.TestCase):
         ]
         scaled = image_pipeline.cell_downscale(rows, 2, 2)
         self.assertEqual(scaled, [[red, black], [black, red]])
+
+    def test_downscale_integer_steps_sample_the_same_offset_in_every_cell(self):
+        for target, step in ((1, 1), (3, 5), (7, 3), (5, 8), (48, 21)):
+            rows = [[(y, x) for x in range(target * step)] for y in range(2 * step)]
+            centers = [i * step + step // 2 for i in range(max(target, 2))]
+            self.assertEqual(
+                image_pipeline.cell_downscale(rows, target, 2),
+                [[(y, x) for x in centers[:target]] for y in centers[:2]],
+            )
 
     def test_partial_alpha_becomes_transparent(self):
         rows = [[(255, 0, 0, 10), (255, 0, 0, 255)]]
@@ -150,6 +166,7 @@ class BackendTest(unittest.TestCase):
             "sprite:newTag",
             "sprite:saveAs",
             "app.params",
+            r'row:gmatch("[^\128-\191][\128-\191]*")',
         ):
             self.assertIn(needle, lua)
         argv = aseprite_backend.export_argv(
@@ -162,14 +179,8 @@ class BackendTest(unittest.TestCase):
     def test_unknown_backend_falls_back_to_native(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = pathlib.Path(tmp) / "out"
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                files = backends.run(
-                    SPEC,
-                    out,
-                    backends.RunOptions(backend="pixellab", scale=1, env=quiet_env()),
-                )
-            self.assertIn("Unknown backend pixellab", buf.getvalue())
+            files, printed = run_quiet(SPEC, out, "pixellab", 1, quiet_env())
+            self.assertIn("Unknown backend pixellab", printed)
             self.assertIn("sheet.png", files)
 
     def test_stale_backend_flag_falls_back_through_main(self):
@@ -206,43 +217,19 @@ class BackendTest(unittest.TestCase):
     def test_native_and_missing_aseprite(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = pathlib.Path(tmp) / "out"
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                files = backends.run(
-                    SPEC,
-                    out,
-                    backends.RunOptions(backend="native", scale=2, env=quiet_env()),
-                )
+            files, _printed = run_quiet(SPEC, out, "native", 2, quiet_env())
             self.assertIn("sheet.png", files)
             self.assertTrue((out / "blink.gif").is_file())
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                backends.run(
-                    SPEC,
-                    out,
-                    backends.RunOptions(
-                        backend="aseprite", scale=2, env=quiet_env(PATH=tmp)
-                    ),
-                )
-            self.assertIn("Aseprite not found on PATH", buf.getvalue())
+            _files, printed = run_quiet(SPEC, out, "aseprite", 2, quiet_env(PATH=tmp))
+            self.assertIn("Aseprite not found on PATH", printed)
             self.assertFalse((out / "source.aseprite").exists())
 
     def test_aseprite_stand_in_exports_real_json_shape(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            fake, log = write_fake_aseprite(root)
+            env, log = aseprite_env(root)
             out = root / "out"
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                files = backends.run(
-                    SPEC,
-                    out,
-                    backends.RunOptions(
-                        backend="aseprite",
-                        scale=2,
-                        env=quiet_env(ASEPRITE=str(fake), PATH=tmp),
-                    ),
-                )
+            files, printed = run_quiet(SPEC, out, "aseprite", 2, env)
             self.assertIn("source.aseprite", files)
             sheet = json.loads((out / "sheet.json").read_text())
             self.assertEqual(sheet["meta"]["frameTags"][0]["from"], 0)
@@ -260,7 +247,7 @@ class BackendTest(unittest.TestCase):
             self.assertIn("--script", logged)
             self.assertIn("--batch", logged)
             self.assertIn("json-hash", logged)
-            self.assertIn("Aseprite", buf.getvalue())
+            self.assertIn("Aseprite", printed)
 
     def test_aseprite_falls_back_when_a_tag_is_split(self):
         spec = {
@@ -270,19 +257,9 @@ class BackendTest(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            fake, _log = write_fake_aseprite(root)
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                backends.run(
-                    spec,
-                    root / "out",
-                    backends.RunOptions(
-                        backend="aseprite",
-                        scale=1,
-                        env=quiet_env(ASEPRITE=str(fake), PATH=tmp),
-                    ),
-                )
-            self.assertIn("contiguous", buf.getvalue())
+            env, _log = aseprite_env(root)
+            _files, printed = run_quiet(spec, root / "out", "aseprite", 1, env)
+            self.assertIn("contiguous", printed)
             self.assertFalse((root / "out" / "source.aseprite").exists())
 
     def test_aseprite_frames_map_to_spec_names_across_null_cells(self):
@@ -297,18 +274,9 @@ class BackendTest(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            fake, _log = write_fake_aseprite(root)
+            env, _log = aseprite_env(root)
             out = root / "out"
-            with contextlib.redirect_stdout(io.StringIO()):
-                backends.run(
-                    spec,
-                    out,
-                    backends.RunOptions(
-                        backend="aseprite",
-                        scale=1,
-                        env=quiet_env(ASEPRITE=str(fake), PATH=tmp),
-                    ),
-                )
+            run_quiet(spec, out, "aseprite", 1, env)
             sheet = json.loads((out / "sheet.json").read_text())
             self.assertEqual(list(sheet["frames"]), ["a", "b"])
             self.assertEqual(sheet["meta"]["image"], "sheet.png")
@@ -322,22 +290,10 @@ class BackendTest(unittest.TestCase):
         spec = dict(SPEC, frames={"a": ["kr", "rk"], "b": ["rr", "kk"]})
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            fake, _log = write_fake_aseprite(root)
+            env, _log = aseprite_env(root, FAKE_ASEPRITE_DROP_FRAME="1")
             out = root / "out"
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                backends.run(
-                    spec,
-                    out,
-                    backends.RunOptions(
-                        backend="aseprite",
-                        scale=1,
-                        env=quiet_env(
-                            ASEPRITE=str(fake), PATH=tmp, FAKE_ASEPRITE_DROP_FRAME="1"
-                        ),
-                    ),
-                )
-            self.assertIn("1 frames for 2 sheet cells", buf.getvalue())
+            _files, printed = run_quiet(spec, out, "aseprite", 1, env)
+            self.assertIn("1 frames for 2 sheet cells", printed)
             self.assertFalse((out / "source.aseprite").exists())
             sheet = json.loads((out / "sheet.json").read_text())
             self.assertEqual(sheet["meta"]["app"], "pixel-art render.py")
@@ -346,30 +302,33 @@ class BackendTest(unittest.TestCase):
     def test_aseprite_rerender_drops_gifs_of_removed_animations(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
-            fake, _log = write_fake_aseprite(root)
+            env, _log = aseprite_env(root)
             out = root / "out"
-            env = quiet_env(ASEPRITE=str(fake), PATH=tmp)
-            with contextlib.redirect_stdout(io.StringIO()):
-                backends.run(
-                    SPEC,
-                    out,
-                    backends.RunOptions(backend="aseprite", scale=1, env=env),
-                )
-                renamed = dict(SPEC, animations={"wink": {"frames": ["a"], "fps": 4}})
-                backends.run(
-                    renamed,
-                    out,
-                    backends.RunOptions(backend="aseprite", scale=1, env=env),
-                )
+            run_quiet(SPEC, out, "aseprite", 1, env)
+            renamed = dict(SPEC, animations={"wink": {"frames": ["a"], "fps": 4}})
+            run_quiet(renamed, out, "aseprite", 1, env)
             self.assertFalse((out / "blink.gif").exists())
             self.assertTrue((out / "wink.gif").is_file())
+
+    def test_aseprite_tolerates_a_corrupt_previous_sheet_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            env, _log = aseprite_env(root)
+            out = root / "out"
+            out.mkdir()
+            for previous in ("{", '{"meta": {"frameTags": ["blink", null]}}'):
+                (out / "sheet.json").write_text(previous)
+                run_quiet(SPEC, out, "aseprite", 2, env)
+                sheet = json.loads((out / "sheet.json").read_text())
+                self.assertEqual(list(sheet["frames"]), list(SPEC["frames"]))
 
     def test_cli_ingest(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             png = root / "in.png"
-            blob = base64.b64decode(PNG_B64)
-            png.write_bytes(blob)
+            black, red = (0, 0, 0, 255), (255, 0, 0, 255)
+            rows = [[black] * 32] * 16 + [[red] * 32] * 16
+            render.write_png(png, 32, 32, rows)
             code = backends.main(
                 [
                     "--ingest",

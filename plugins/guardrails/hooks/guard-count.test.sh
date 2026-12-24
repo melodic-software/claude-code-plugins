@@ -10,7 +10,7 @@ README="$HOOK_DIR/../README.md"
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
 
-SWITCHES_THAT_ARE_NOT_GUARDS='["git_hooks_notice_enabled"]'
+SWITCHES_THAT_ARE_NOT_GUARDS='["git_hooks_notice_enabled","subagent_start_enabled"]'
 
 count=$(jq --argjson not "$SWITCHES_THAT_ARE_NOT_GUARDS" '.userConfig | keys | map(select(endswith("_enabled"))) - $not | length' "$MANIFEST")
 description=$(jq -r '.description' "$MANIFEST")

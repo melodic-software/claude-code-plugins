@@ -14,10 +14,10 @@ metadata:
 
 ## Repository context. Gather first
 
-<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->
 Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
 Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
-Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation)).
 <!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
@@ -29,7 +29,7 @@ Noise findings (sample): !`${CLAUDE_SKILL_DIR}/scripts/detect.sh 2>/dev/null | g
 
 ## Purpose
 
-Tracked markdown (rules, skill bodies, `CLAUDE.md`, `AGENTS.md`, `docs/`, READMEs) accumulates nine NOISE shapes, distinct from FLAVOR, which the sibling `/docs-hygiene:compress` owns. Every reader pays to read past noise in every file that carries it. This skill is a read-only classifier: it surfaces candidates with treatment guidance; the author hand-applies every edit.
+Tracked markdown (rules, skill bodies, `CLAUDE.md`, `AGENTS.md`, `docs/`, READMEs) accumulates nine NOISE shapes, distinct from FLAVOR (filler, hedging, wordiness), which no audit here classifies. Every reader pays to read past noise in every file that carries it. This skill is a read-only classifier: it surfaces candidates with treatment guidance; the author hand-applies every edit.
 
 Three shapes, `plan-reference`, `conversational-antecedent`, and `ticket-pr-residue`, share names with the code-side sibling `/code-tidying:remove-comments audit` (if enabled) because they are the same authoring failure in a different file type. Ownership splits by file type, not shape: markdown is this skill's, everything else is the sibling's, and neither scans the other's files. The patterns are **not** shared code: the sibling classifies only a line's extracted comment portion, while this skill classifies whole prose, where the same words carry meaning far more often, so its patterns are tighter and several of the sibling's cues are deliberately not carried over.
 
@@ -124,7 +124,7 @@ sibling divergences it owns.
    of concurrent subagents with one fresh-context verification pass over the merged verdicts.
    The verification level changes that pass: resolve it once with
    `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin docs-hygiene --skill audit-noise --file docs/conventions/docs-hygiene.yaml`
-   and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)). This skill's `allowed-tools` does not grant the reader, so the call may prompt; a refused or denied call resolves `standard`, with the denial as its reason.
+   and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)). This skill's `allowed-tools` does not grant the reader, so the call may prompt; a refused or denied call resolves `standard`, with the denial as its reason.
    `strict` runs the pass at every corpus size, over the inline verdicts too. Under `light`, and
    `off`, which acts as `light` here, dispatch no verification pass and never re-grade the
    verdicts inline in its place: the report carries `verification: skipped (<level>)`.
@@ -229,7 +229,7 @@ Total: <N> file(s) audited, <T1> Tier 1, <T2> Tier 2, <T3> Tier 3 findings.
 
 ## What this skill is not
 
-- **Not `/docs-hygiene:compress`.** The sibling `/docs-hygiene:compress` owns FLAVOR (filler, hedging, redundant restatement, and articles when `compress_articles` is `cut`); `/docs-hygiene:audit-noise` owns NOISE (the nine shapes above). Both may apply to the same target iteratively.
+- **Not a prose trimmer.** FLAVOR goes to `/writing:be-concise` (if enabled) for text people read and `/docs-hygiene:write-for-agents` for text agents load.
 - **Not `/code-tidying:remove-comments audit` (if enabled).** The boundary is the file type, not the shape vocabulary (see Purpose): each file type keeps exactly one owner, so no dedup or precedence rule is needed. The code skill is not simply widened to `.md` because on markdown its `history-narration` and `origin-note` would fire on the same lines as this skill's `citation` with the opposite treatment (delete vs. relocate to a `## Sources` footer), and a conflict between two treatments is resolved by ownership, not by scope.
 - **Not a markdown linter.** Structural GFM conventions belong to the repo's markdown linter (e.g. markdownlint-cli2); `/docs-hygiene:audit-noise` is semantic noise classification.
 - **Not an Edit operation.** Read-only: it surfaces findings; the author applies treatments.
@@ -240,7 +240,8 @@ Total: <N> file(s) audited, <T1> Tier 1, <T2> Tier 2, <T3> Tier 3 findings.
 - Findings are persisted with `--persist-findings`: `/review:fanout fix`.
 - A page failed the existence pre-check and needs the four-factor ruling:
   `/docs-hygiene:audit-derivability`.
-- What is left is flavor rather than noise: `/docs-hygiene:compress`.
+- What is left is flavor in text people read: `/writing:be-concise`.
+- What is left is flavor in text agents load: `/docs-hygiene:write-for-agents`.
 
 ## Related
 

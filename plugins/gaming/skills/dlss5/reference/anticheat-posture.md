@@ -8,7 +8,7 @@ deletes or tampers with any anti-cheat, and never suggests doing so. It installs
 anti-cheat, unchanged.
 
 This file is the single source for the on-disk token list: `$AntiCheatTokens` in
-`scripts/Invoke-Dlss5Mod.ps1` mirrors it, and the two change together.
+`scripts/Dlss5.AntiCheat.ps1` mirrors it, and the two change together.
 
 ## Why the risk is real
 

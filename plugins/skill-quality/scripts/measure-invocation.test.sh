@@ -17,7 +17,7 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 export MEASURE_INVOCATION_REPO_ROOT="$TMP"
 
@@ -72,6 +72,11 @@ write_probes() {
 EOF
 }
 
+derive_probes() {
+  mkdir -p "$TMP/$1/probes"
+  jq "$2" "$TMP/probes/target.json" >"$TMP/$1/probes/target.json"
+}
+
 make_skill "$TMP/skills/target" \
   "Skill-authoring QA. Use when: 'check this skill', 'lint my skill', 'is this SKILL.md valid', 'validate skill quality', 'check skill before publishing'."
 make_skill "$TMP/skills/rival" \
@@ -94,16 +99,15 @@ else
   fail "no args should exit 2 (rc=$rc): $out"
 fi
 
-out="$(run validate "$TMP/probes" 2>&1)"
+same_plugin_out="$(run validate "$TMP/probes" 2>&1)"
 rc=$?
-if [[ $rc -eq 0 ]] && grep -q 'validate: PASS' <<<"$out"; then
+if [[ $rc -eq 0 ]] && grep -q 'validate: PASS' <<<"$same_plugin_out"; then
   pass "validate accepts a 20-query both-split set"
 else
-  fail "validate should pass the fixture (rc=$rc): $out"
+  fail "validate should pass the fixture (rc=$rc): $same_plugin_out"
 fi
 
-mkdir -p "$TMP/thin/probes"
-jq '.queries = .queries[0:3]' "$TMP/probes/target.json" >"$TMP/thin/probes/target.json"
+derive_probes thin '.queries = .queries[0:3]'
 out="$(run validate "$TMP/thin/probes" 2>&1)"
 rc=$?
 if [[ $rc -eq 1 ]] && grep -q 'FAIL:' <<<"$out"; then
@@ -112,8 +116,7 @@ else
   fail "thin set should FAIL (rc=$rc): $out"
 fi
 
-mkdir -p "$TMP/nosplit/probes"
-jq '.queries[].split = "holdout"' "$TMP/probes/target.json" >"$TMP/nosplit/probes/target.json"
+derive_probes nosplit '.queries[].split = "holdout"'
 out="$(run validate "$TMP/nosplit/probes" 2>&1)"
 rc=$?
 if [[ $rc -eq 1 ]] && grep -q 'split must be train or validation' <<<"$out"; then
@@ -122,8 +125,7 @@ else
   fail "unknown split should FAIL (rc=$rc): $out"
 fi
 
-mkdir -p "$TMP/strexpect/probes"
-jq '.queries[0].expect_trigger = "true"' "$TMP/probes/target.json" >"$TMP/strexpect/probes/target.json"
+derive_probes strexpect '.queries[0].expect_trigger = "true"'
 out="$(run validate "$TMP/strexpect/probes" 2>&1)"
 rc=$?
 if [[ $rc -eq 1 ]] && grep -q 'expect_trigger must be a boolean' <<<"$out"; then
@@ -132,15 +134,13 @@ else
   fail "string expect_trigger should FAIL (rc=$rc): $out"
 fi
 
-out="$(run validate "$TMP/probes" 2>&1)"
-if ! grep -q 'is not from plugin' <<<"$out"; then
+if ! grep -q 'is not from plugin' <<<"$same_plugin_out"; then
   pass "validate prints no cross-plugin WARN for same-plugin competitors"
 else
-  fail "same-plugin competitors should get no cross-plugin WARN: $out"
+  fail "same-plugin competitors should get no cross-plugin WARN: $same_plugin_out"
 fi
 
-mkdir -p "$TMP/crossplugin/probes"
-jq '.competitors += ["other:rival", "third:rival"]' "$TMP/probes/target.json" >"$TMP/crossplugin/probes/target.json"
+derive_probes crossplugin '.competitors += ["other:rival", "third:rival"]'
 out="$(run validate "$TMP/crossplugin/probes" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] &&
@@ -154,7 +154,7 @@ else
   fail "cross-plugin competitors should give one WARN per file, the per-competitor count, and exit 0 (rc=$rc): $out"
 fi
 for args in "--verbose" "--verbose --copy-span 4" "--copy-span 4 --verbose"; do
-  # shellcheck disable=SC2086 # word-split the option list on purpose
+  # shellcheck disable=SC2086  # false-positive: word-split the option list on purpose
   out="$(run validate $args "$TMP/crossplugin/probes" 2>&1)"
   rc=$?
   if [[ $rc -eq 0 ]] &&
@@ -228,10 +228,17 @@ else
 fi
 
 printf 'not json\n' >"$TMP/malformed.json"
-if run compare "$TMP/score.json" "$TMP/malformed.json" >/dev/null 2>&1; then
-  fail "compare on a malformed report should exit non-zero"
-else
+out="$(run compare "$TMP/score.json" "$TMP/malformed.json" 2>&1)"
+rc=$?
+if [[ $rc -ne 0 ]]; then
   pass "compare on a malformed report exits non-zero"
+else
+  fail "compare on a malformed report should exit non-zero"
+fi
+if [[ $rc -eq 2 ]]; then
+  pass "compare on a malformed report exits 2"
+else
+  fail "compare on a malformed report should exit 2 (rc=$rc): $out"
 fi
 
 emit_dir="$TMP/eval-out"
@@ -301,7 +308,7 @@ else
   fail "emit-plugin-eval should exit 2 for a missing competitor plugin and write nothing (rc=$rc): $out"
 fi
 
-outside="$(mktemp -d)"
+outside="$(mktemp -d)" || exit 2
 out="$(run emit-plugin-eval "$TMP/probes-cross" "$outside/evals" 2>&1)"
 rc=$?
 if [[ $rc -eq 2 ]] && grep -qF 'must sit inside' <<<"$out" && [[ ! -e "$outside/evals" ]]; then
@@ -319,14 +326,20 @@ fi
 rm -rf "${outside:?}"
 
 jq '.skills = []' "$TMP/score.json" >"$TMP/empty.json"
-if run compare "$TMP/score.json" "$TMP/empty.json" >/dev/null 2>&1; then
-  fail "compare over mismatched skill sets should exit non-zero"
-else
+run compare "$TMP/score.json" "$TMP/empty.json" >/dev/null 2>&1
+rc=$?
+if [[ $rc -ne 0 ]]; then
   pass "compare refuses mismatched skill sets"
+else
+  fail "compare over mismatched skill sets should exit non-zero"
+fi
+if [[ $rc -eq 2 ]]; then
+  pass "compare over mismatched skill sets exits 2"
+else
+  fail "compare over mismatched skill sets should exit 2 (rc=$rc)"
 fi
 
-mkdir -p "$TMP/badrival/probes"
-jq '.competitor_dirs = {}' "$TMP/probes/target.json" >"$TMP/badrival/probes/target.json"
+derive_probes badrival '.competitor_dirs = {}'
 out="$(run score "$TMP/badrival/probes" 2>&1)"
 rc=$?
 if [[ $rc -ne 0 ]] && grep -q "competitor 'fixture:rival' has no competitor_dirs entry and 'plugins/fixture/skills/rival' does not resolve" <<<"$out"; then
@@ -337,8 +350,7 @@ fi
 
 make_skill "$TMP/plugins/fixture/skills/rival" \
   "Anthropic skill-authoring playbook. Use when: 'create a skill', 'how to write SKILL.md', 'skill best practices', 'authoring playbook', 'progressive disclosure'."
-mkdir -p "$TMP/derived/probes"
-jq 'del(.competitor_dirs)' "$TMP/probes/target.json" >"$TMP/derived/probes/target.json"
+derive_probes derived 'del(.competitor_dirs)'
 derived_json="$(run score "$TMP/derived/probes" 2>"$TMP/derived.err")"
 rc=$?
 if [[ $rc -eq 0 ]] &&
@@ -349,8 +361,7 @@ else
 fi
 rm -rf "$TMP/plugins"
 
-mkdir -p "$TMP/bareid/probes"
-jq 'del(.competitor_dirs) | .competitors = ["rival"]' "$TMP/probes/target.json" >"$TMP/bareid/probes/target.json"
+derive_probes bareid 'del(.competitor_dirs) | .competitors = ["rival"]'
 out="$(run score "$TMP/bareid/probes" 2>&1)"
 rc=$?
 if [[ $rc -eq 1 ]] && grep -q "competitor 'rival' is not a plugin:skill id and has no competitor_dirs entry" <<<"$out"; then
@@ -359,8 +370,7 @@ else
   fail "a bare competitor id with no entry should exit 1 (rc=$rc): $out"
 fi
 
-mkdir -p "$TMP/gone/probes"
-jq '.skill_dir = "skills/absent" | .competitor_dirs = {} | .competitors = []' "$TMP/probes/target.json" >"$TMP/gone/probes/target.json"
+derive_probes gone '.skill_dir = "skills/absent" | .competitor_dirs = {} | .competitors = []'
 out="$(run score "$TMP/gone/probes" 2>&1)"
 rc=$?
 if [[ $rc -eq 2 ]] && grep -q 'none of the 1 probe file(s)' <<<"$out" && grep -q 'MEASURE_INVOCATION_REPO_ROOT' <<<"$out"; then
@@ -387,21 +397,6 @@ if [[ $rc -eq 1 ]] && grep -q "cannot resolve skill_dir 'skills/absent'" <<<"$ou
   pass "score keeps the per-skill error and exit 1 when only some skill_dirs resolve"
 else
   fail "partial-unresolved score should exit 1 (rc=$rc): $out"
-fi
-
-out="$(run compare "$TMP/score.json" "$TMP/malformed.json" 2>&1)"
-rc=$?
-if [[ $rc -eq 2 ]]; then
-  pass "compare on a malformed report exits 2"
-else
-  fail "compare on a malformed report should exit 2 (rc=$rc): $out"
-fi
-run compare "$TMP/score.json" "$TMP/empty.json" >/dev/null 2>&1
-rc=$?
-if [[ $rc -eq 2 ]]; then
-  pass "compare over mismatched skill sets exits 2"
-else
-  fail "compare over mismatched skill sets should exit 2 (rc=$rc)"
 fi
 
 run emit-plugin-eval "$TMP/probes" /dev/null/x >/dev/null 2>&1
@@ -539,12 +534,9 @@ else
   fail "interval should clamp at 1 and be null for one probe: $cmp_tiny $cmp_one"
 fi
 
-mkdir -p "$TMP/leak/probes"
-jq '.queries[0].request = "before I ship, check skill before publishing for me"
-    | .queries[10].request = "Skill-authoring QA. Use when you want it"' \
-  "$TMP/probes/target.json" >"$TMP/leak/probes/target.json"
-jq '.queries |= map(if .expect_trigger and .id != "pos-train-01" then .request = "does my new helper look ready" else . end)' \
-  "$TMP/leak/probes/target.json" >"$TMP/leak/probes/t.json" && mv "$TMP/leak/probes/t.json" "$TMP/leak/probes/target.json"
+derive_probes leak '.queries[0].request = "before I ship, check skill before publishing for me"
+    | .queries[10].request = "Skill-authoring QA. Use when you want it"
+    | .queries |= map(if .expect_trigger and .id != "pos-train-01" then .request = "does my new helper look ready" else . end)'
 out="$(run validate "$TMP/leak/probes" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] && grep -q "WARN:.*pos-train-01.*copies \"check skill before publishing\"" <<<"$out" &&
@@ -568,7 +560,7 @@ else
   fail "validate --copy-span x should exit 2 (rc=$rc): $out"
 fi
 
-mkdir -p "$TMP/dmi/skills/dmi-rival" "$TMP/dmi/probes"
+mkdir -p "$TMP/dmi/skills/dmi-rival"
 printf '%s\n' '---
 description: "Skill-authoring QA. Use when: '\''check this skill'\'', '\''lint my skill'\'', '\''is this SKILL.md valid'\'', '\''validate skill quality'\'', '\''check skill before publishing'\''."
 disable-model-invocation: true
@@ -576,8 +568,7 @@ disable-model-invocation: true
 
 # User-only setup fixture
 ' >"$TMP/dmi/skills/dmi-rival/SKILL.md"
-jq '.competitors += ["fixture:dmi-rival"] | .competitor_dirs["fixture:dmi-rival"] = "dmi/skills/dmi-rival"' \
-  "$TMP/probes/target.json" >"$TMP/dmi/probes/target.json"
+derive_probes dmi '.competitors += ["fixture:dmi-rival"] | .competitor_dirs["fixture:dmi-rival"] = "dmi/skills/dmi-rival"'
 out="$(run validate "$TMP/dmi/probes" 2>&1)"
 rc=$?
 if [[ $rc -eq 0 ]] &&
@@ -607,7 +598,16 @@ else
   fail "score should skip dmi:true competitor (rc=$rc train_tr=$dmi_tr) err=$(cat "$TMP/dmi-score.err")"
 fi
 
-mkdir -p "$TMP/plugins/derived-dmi/skills/setup" "$TMP/dmi-only/probes" "$TMP/dmi-emit-out"
+sed -i.bak 's/^disable-model-invocation: true$/disable-model-invocation: "true"/' "$TMP/dmi/skills/dmi-rival/SKILL.md"
+run score "$TMP/dmi/probes" >/dev/null 2>"$TMP/dmi-quoted.err"
+rc=$?
+if [[ $rc -eq 0 ]] && grep -q "skipping competitor 'fixture:dmi-rival'" "$TMP/dmi-quoted.err"; then
+  pass "score skips a competitor whose disable-model-invocation is a quoted true"
+else
+  fail "score should skip a quoted-true competitor (rc=$rc): $(cat "$TMP/dmi-quoted.err")"
+fi
+
+mkdir -p "$TMP/plugins/derived-dmi/skills/setup" "$TMP/dmi-emit-out"
 printf '%s\n' '---
 description: "Skill-authoring QA setup. Use when: '\''check this skill'\''."
 disable-model-invocation: true
@@ -615,8 +615,7 @@ disable-model-invocation: true
 
 # Derived dmi:true rival
 ' >"$TMP/plugins/derived-dmi/skills/setup/SKILL.md"
-jq '.competitors = ["derived-dmi:setup"] | del(.competitor_dirs)' \
-  "$TMP/probes/target.json" >"$TMP/dmi-only/probes/target.json"
+derive_probes dmi-only '.competitors = ["derived-dmi:setup"] | del(.competitor_dirs)'
 dmi_only_score="$(run score "$TMP/dmi-only/probes" 2>"$TMP/dmi-only.err")"
 rc=$?
 if [[ $rc -eq 0 ]] &&
@@ -634,9 +633,7 @@ else
   fail "emit-plugin-eval should skip dmi:true cross-plugin rival (rc=$rc)"
 fi
 
-mkdir -p "$TMP/trav/probes"
-jq '.competitors = ["a:../../skills/rival"] | del(.competitor_dirs)' \
-  "$TMP/probes/target.json" >"$TMP/trav/probes/target.json"
+derive_probes trav '.competitors = ["a:../../skills/rival"] | del(.competitor_dirs)'
 out="$(run score "$TMP/trav/probes" 2>&1)"
 rc=$?
 if [[ $rc -eq 1 ]] && grep -q "is not a plugin:skill id and has no competitor_dirs entry" <<<"$out"; then

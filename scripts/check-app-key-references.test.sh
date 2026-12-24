@@ -53,7 +53,6 @@ MSG="references the lanes App key or client id"
 run_case "no lanes key or client id passes; another App's private-key: mint and docs are out of scope" 0 ":" \
   "no workflow or action references the lanes App key or client id"
 
-# shellcheck disable=SC2016  # literal workflow expressions, never expanded
 run_case "the lanes key secret name in a workflow fails" 1 \
   "printf '    secrets:\n      key: \${{ secrets.AUTOMATION_LANES_APP_PRIVATE_KEY }}\n' >>$WORKFLOW" \
   "$WORKFLOW:8: $MSG"
@@ -70,7 +69,6 @@ run_case "an app-private-key input in an action fails" 1 \
   "printf 'inputs:\n  app-private-key:\n    required: true\n' >>$ACTION" \
   "$ACTION:7: $MSG"
 
-# shellcheck disable=SC2016  # literal workflow expressions, never expanded
 run_case "a lanes App client id in a workflow mint fails" 1 \
   "printf '  mint:\n    runs-on: ubuntu-24.04\n    steps:\n      - uses: actions/create-github-app-token@v3\n        with:\n          client-id: \${{ vars.AUTOMATION_LANES_APP_CLIENT_ID }}\n          private-key: \${{ secrets.OTHER_KEY }}\n' >>$WORKFLOW" \
   "$WORKFLOW:12: $MSG"

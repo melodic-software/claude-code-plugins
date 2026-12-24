@@ -6,7 +6,8 @@ import {
   answerLine,
   assetUrl,
   markRect,
-  resetList,
+  newTab,
+  resetFor,
   sync,
 } from "./dom-utils.js";
 
@@ -139,7 +140,6 @@ export function initFormats(ctx) {
     protoOpen.setAttribute("aria-label", `Open prototype for ${q.id} in a new tab`);
     renderProtoVersions(q, vs);
   }
-  const newTab = (a, href) => { a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
   function renderProtoVersions(q, vs) {
     const lines = vs.map(v => Core.versionsOf(q.id, v.id)).filter(l => l.length > 1), key = JSON.stringify(lines);
     if (protoVers._key === key) return;
@@ -164,13 +164,17 @@ export function initFormats(ctx) {
     }));
   }
 
+  const cardsById = qid => Object.fromEntries(Core.answersFor(qid).filter(a => a.option).map(a => [a.cid, a]));
+  const elseCount = qid => peopleAnswers(qid).filter(a => !a.claude && !a.pick && answerLine(a)).length;
+  const rectOf = q => q.rect || { x: 0, y: 0, w: 100, h: 100 };
+
   function renderFormat(S, q) {
     const show = isChoice(q);
     fmtBox.hidden = !show;
     if (!show) return;
     const fmt = q.format, rec = myRec(q.id), lk = Core.lockOf(q.id), ro = readOnly(q) || !!lk;
     const hideResults = resultsWait(q), lead = hideResults ? "" : leadOf(q.id);
-    const byId = hideResults ? {} : Object.fromEntries(Core.answersFor(q.id).filter(a => a.option).map(a => [a.cid, a]));
+    const byId = hideResults ? {} : cardsById(q.id);
     const owns = hideResults ? [] : peopleAnswers(q.id).filter(a => a.other);
     fmtBox.dataset.fmt = fmt;
     optGrid.hidden = fmt !== "choice"; confirmFig.hidden = cfRow.hidden = fmt !== "confirm";
@@ -182,7 +186,7 @@ export function initFormats(ctx) {
     if (isFormat(q)) return ctx.fn.renderPicks(q, rec, ro, hideResults);
     const voterKey = a => (st().showNames ? (a?.votes || []).filter(Boolean) : []).join(",");
     if (fmt === "choice") {
-      if (optGrid._q !== q.id) { resetList(optGrid); optGrid._q = q.id; }
+      resetFor(optGrid, q.id);
       sync(optGrid, optionsOf(q), o => o.id, () => {
         const li = E("li", "vf-opt");
         const view = btn("vf-imgbtn vf-optview"), media = E("span", "vf-optmedia");
@@ -244,11 +248,11 @@ export function initFormats(ctx) {
       fmtHint.textContent = `${tapW()} the picture to see it bigger.`;
       fmtHint.hidden = false;
       if (confirmImg._src !== q.image) { confirmImg._src = q.image; confirmImg.src = assetUrl(q.image); }
-      const r = markRect(confirmMark, q.rect || { x: 0, y: 0, w: 100, h: 100 });
+      const r = markRect(confirmMark, rectOf(q));
       confirmImgBox.style.setProperty("--my", String((r.y + r.h / 2) / 100));
       confirmImg.alt = `Screenshot with the area in question marked: ${q.text}`;
       confirmView.setAttribute("aria-label", "View the screenshot larger");
-      const n = id => byId[id]?.votes?.length || 0, els = peopleAnswers(q.id).filter(a => !a.claude && !a.pick && answerLine(a)).length;
+      const n = id => byId[id]?.votes?.length || 0, els = elseCount(q.id);
       const somethingElse = !!rec && !rec.pick && !!answerLine(rec);
       for (const [b, id, cnt] of [[yesBtn, "opt-yes", n("opt-yes")], [noBtn, "opt-no", n("opt-no")], [elseBtn, "", els]]) {
         const mine = id ? rec?.pick === id : somethingElse;
@@ -274,7 +278,7 @@ export function initFormats(ctx) {
     let rows, total, sum;
     if (q.format === "multi") {
       total = people.filter(a => a.picks?.length).length;
-      rows = realOptions(q).map(o => ({ id: o.id, label: o.label, n: count(o.id), text: `${count(o.id)} picked` }));
+      rows = realOptions(q).map(o => { const n = count(o.id); return { id: o.id, label: o.label, n, text: `${n} picked` }; });
       fmtResHead.textContent = "Picks so far";
       sum = `${total} ${total === 1 ? "person" : "people"} picked.`;
     } else if (q.format === "scale") {
@@ -282,21 +286,24 @@ export function initFormats(ctx) {
       const mean = m ? vals.reduce((s, x) => s + x, 0) / m : null, median = m ? (m % 2 ? vals[(m - 1) / 2] : (vals[m / 2 - 1] + vals[m / 2]) / 2) : null;
       total = m;
       const end = n => (n === q.min ? q.labels?.min : n === q.max ? q.labels?.max : "");
-      rows = optionsOf(q).map(o => ({ id: o.id, label: end(+o.id) ? `${o.id}, ${end(+o.id)}` : o.id, n: count(o.id), text: `${count(o.id)} ${count(o.id) === 1 ? "person" : "people"}` }));
+      rows = optionsOf(q).map(o => {
+        const n = count(o.id), e = end(+o.id);
+        return { id: o.id, label: e ? `${o.id}, ${e}` : o.id, n, text: `${n} ${n === 1 ? "person" : "people"}` };
+      });
       fmtResHead.textContent = "Ratings so far";
       const num = x => String(Math.round(x * 100) / 100);
       sum = m ? `Mean ${num(mean)}, median ${num(median)}, from ${m} ${m === 1 ? "person" : "people"}.` : "No one has rated it yet.";
     } else {
       const opts = realOptions(q);
       total = people.filter(a => a.order?.length).length;
-      rows = opts.map((o, i) => ({ id: o.id, i, label: o.label, n: optCard(q.id, o.id)?.points || 0 }))
-        .sort((a, b) => b.n - a.n || a.i - b.i).map(r => ({ ...r, text: `${r.n} point${r.n === 1 ? "" : "s"}` }));
+      rows = opts.map(o => { const n = optCard(q.id, o.id)?.points || 0; return { id: o.id, label: o.label, n, text: `${n} point${n === 1 ? "" : "s"}` }; })
+        .sort((a, b) => b.n - a.n);
       fmtResHead.textContent = "Ranking so far";
       sum = `Borda points from ${total} ranking${total === 1 ? "" : "s"}: first place gets ${opts.length - 1}, last gets 0.`;
     }
     fmtResSum.textContent = sum;
     const top = Math.max(1, ...rows.map(r => r.n));
-    if (fmtResList._q !== q.id) { resetList(fmtResList); fmtResList._q = q.id; }
+    resetFor(fmtResList, q.id);
     sync(fmtResList, rows, r => r.id, () => {
       const li = E("li", "vf-fmtres-row"), bar = E("span", "vf-fmtres-bar"); bar.setAttribute("aria-hidden", "true"); bar.append(E("span"));
       li.append(E("span", "vf-fmtres-l"), E("span", "vf-fmtres-n"), bar);
@@ -313,9 +320,9 @@ export function initFormats(ctx) {
     holder.hidden = !isChoice(q);
     if (!isChoice(q)) return;
     const wait = resultsWait(q);
-    const byId = wait ? {} : Object.fromEntries(Core.answersFor(q.id).filter(a => a.option).map(a => [a.cid, a])), lk = Core.lockOf(q.id);
+    const byId = wait ? {} : cardsById(q.id), lk = Core.lockOf(q.id);
     const rows = q.format === "confirm"
-      ? [{ id: "opt-yes", label: "Yes" }, { id: "opt-no", label: "No" }, { id: "", label: CONFIRM_OTHER, n: peopleAnswers(q.id).filter(a => !a.claude && !a.pick && answerLine(a)).length }]
+      ? [{ id: "opt-yes", label: "Yes" }, { id: "opt-no", label: "No" }, { id: "", label: CONFIRM_OTHER, n: elseCount(q.id) }]
       : optionsOf(q).map(o => (o.other ? { ...o, id: "", n: peopleAnswers(q.id).filter(a => a.other).length }
         : q.format === "rank" ? { ...o, n: byId[o.id]?.points || 0 } : o));
     const sig = JSON.stringify([q.format, q.image, wait, rows.map(o => [o.id, o.label, o.image, o.n ?? byId[o.id]?.votes?.length, lk?.answerCid === o.id])]);
@@ -325,7 +332,7 @@ export function initFormats(ctx) {
     if (q.format === "confirm") {
       const box = E("div", "vf-confirm-box vf-confirm-box-sm"), img = E("img", "vf-confirm-img"), mark = E("span", "vf-confirm-mark");
       img.src = assetUrl(q.image); img.alt = "Screenshot with the area in question marked"; mark.setAttribute("aria-hidden", "true");
-      markRect(mark, q.rect || { x: 0, y: 0, w: 100, h: 100 });
+      markRect(mark, rectOf(q));
       box.append(img, mark, zoomTag());
       const b = btn("vf-imgbtn vf-colconfirm-view"); b.append(box); b.setAttribute("aria-label", "View the screenshot larger");
       b.onclick = () => ctx.openLb("confirm", q.id, 0, b);
@@ -349,10 +356,10 @@ export function initFormats(ctx) {
   }
 
   Object.assign(ctx.dom, {
-    fmtBox, fmtHint, optGrid, confirmFig, cfRow, fmtNote, multiList,
-    scaleBox, scaleRow, scaleMin, scaleMid, scaleMax, rankList,
+    fmtBox, fmtHint, fmtNote, multiList,
+    scaleRow, scaleMin, scaleMid, scaleMax, rankList,
     otherBox, otherLbl, otherTa, otherCancel, otherSave,
-    fmtActs, fmtSave, fmtClear, fmtOwn, fmtRes, protoBox,
+    fmtActs, fmtSave, fmtClear, fmtOwn,
   });
-  Object.assign(ctx.fn, { pickOpt, clearPick, renderFormat, renderResults, fillColFormat });
+  Object.assign(ctx.fn, { pickOpt, clearPick, renderFormat, fillColFormat });
 }

@@ -1,25 +1,4 @@
 #!/usr/bin/env python3
-"""Policy for the unattended merge path of the babysit merge gate.
-
-The readers here answer whether `babysit_merge.py --unattended` may merge in one
-repository: the pipeline config at the base SHA, the effective rung, the kill
-switch, the human-set rung cap, the demotion record, the agent identity, a pull
-request's eligibility, and whether an earlier unattended merge is still in
-flight. Every reader fails closed: an unreadable or unexpected answer is off,
-refuse or not clear, never permissive.
-
-`assess()` composes the readers for one pull request in the wiring order and
-is what `babysit_merge.py --unattended` builds its decision on; it takes the
-post-merge check as a callable, because that module depends on this one.
-`resolve()` reads only the config, for the plain `--merge` refusal of the
-agent identity.
-
-`self_logins`, wherever a reader takes it, names only lane or bot self
-identities. Every login in it is non-human, as the Design's "Human" definition
-says, so a caller that passed the operator's own login would make the operator
-non-human for opt-in, trust-hold removals and demotion clears.
-"""
-
 from __future__ import annotations
 
 from datetime import timedelta
@@ -175,12 +154,10 @@ from babysit_merge_policy_dependabot_files import gate_entries as gate_entries
 from babysit_merge_policy_dependabot_files import (
     is_dependabot_pull_request as is_dependabot_pull_request,
 )
-from babysit_merge_policy_diff import COMPARE_FILES as COMPARE_FILES
 from babysit_merge_policy_diff import base_merge_carry as base_merge_carry
 from babysit_merge_policy_diff import base_merges_only as base_merges_only
 from babysit_merge_policy_diff import diff_covers as diff_covers
 from babysit_merge_policy_diff import diff_files as diff_files
-from babysit_merge_policy_diff import exact_base_carry as exact_base_carry
 from babysit_merge_policy_diff import merged_parents as merged_parents
 from babysit_merge_policy_diff import needs_diff as needs_diff
 from babysit_merge_policy_diff import same_net_change as same_net_change
@@ -578,6 +555,7 @@ from babysit_merge_policy_yaml import _shared_bash as _shared_bash
 from babysit_merge_policy_yaml import floor_paths_in as floor_paths_in
 from babysit_merge_policy_yaml import resolve_bash as resolve_bash
 from babysit_merge_policy_yaml import yaml_records as yaml_records
+from babysit_merge_policy_yaml import yaml_refusal as yaml_refusal
 from diff_risk import ChangedFile as ChangedFile
 from diff_risk import floor_for as floor_for
 
@@ -611,9 +589,6 @@ LIFT_PULL = (
 
 
 def _lift_query(with_pull: bool) -> str:
-    """The pull requests that reference a record (its first 100
-    cross-references) and its first 100 comments, and with `with_pull` the
-    pull request `$p` too."""
     references = (
         "issue(number:$n){timelineItems(itemTypes:[CROSS_REFERENCED_EVENT],first:100){"
         "pageInfo{hasNextPage} nodes{... on CrossReferencedEvent{referencedAt "
@@ -647,6 +622,7 @@ CARRY_REFUSES: tuple[str, ...] = (
     "lib/**",
     "plugins/source-control/skills/babysit-prs/scripts/**",
     "plugins/source-control/lib/merge-holds.mjs",
+    "plugins/source-control/lib/hold-path-classes.json",
     "plugins/performance/scripts/**",
     "plugins/harness-ops/skills/inventory/scripts/**",
     "plugins/ai-briefing/skills/generate/scripts/**",
@@ -659,6 +635,7 @@ CARRY_REFUSES: tuple[str, ...] = (
     "plugins/testing/skills/run-e2e/scripts/**",
     "plugins/testing/scripts/**",
     ".github/recurring-schedule.json",
+    ".github/standards-sync-review-exempt.json",
     "docs/upstream/**",
     "plugins/evals/skills/validate/scripts/**",
     "plugins/evals/skills/plugin-eval/scripts/**",

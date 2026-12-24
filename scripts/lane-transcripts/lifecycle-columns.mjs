@@ -3,24 +3,18 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { gunzipSync } from "node:zlib";
 
 import { readRecord } from "../../.github/scripts/lib/lane-outcome.mjs";
-import { LANE_WORKFLOWS, REPO, UsageError } from "./pull.mjs";
-import { query, readRows } from "./store.mjs";
+import { LANE_WORKFLOWS, pagedItems, parseFlagPairs, REPO, UsageError } from "./pull.mjs";
+import { DATE, decodeTranscript, query, readRows } from "./store.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const PER_PAGE = 100;
-const MAX_PLAIN = 256 * 1024 * 1024;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
 const LEG_SUFFIX = /(?:-(?:subscription|fallback|key|rung-up|chunks|spec|[acd]?\d+))+$/;
-/** The 7 days a lane-transcript artifact is kept, so both columns cover one window by default. */
 export const DEFAULT_DAYS = 7;
 export const RUNS_READ = 5;
-/** Most runs of a gated lane stop before the model runs, so up to this many runs are tried per run read. */
 export const TRIES_PER_RUN = 5;
-/** The run count the runs API reports at most for a filtered listing. */
 export const COUNT_CAP = 2500;
 export const CALL_BUDGET = 600;
 export const UNNAMED = "(unnamed)";
@@ -32,20 +26,10 @@ class BudgetSpent extends Error {}
 class FetchFailed extends Error {}
 class RateLimited extends Error {}
 
-function parseFlagPairs(command, rest) {
-  const flags = {};
-  for (let i = 0; i < rest.length; i += 2) {
-    const name = /^--([a-z]+)$/.exec(rest[i])?.[1];
-    if (!FLAGS[command].includes(name) || rest[i + 1] === undefined || name in flags) throw new UsageError(USAGE);
-    flags[name] = rest[i + 1];
-  }
-  return flags;
-}
-
 export function parseArgs(argv, now = Date.now()) {
   const [command, ...rest] = argv;
-  if (!(command in FLAGS)) throw new UsageError(USAGE);
-  const flags = parseFlagPairs(command, rest);
+  if (!Object.hasOwn(FLAGS, command)) throw new UsageError(USAGE);
+  const flags = parseFlagPairs(rest, FLAGS[command], USAGE);
   const day = (ms) => new Date(ms).toISOString().slice(0, 10);
   flags.until ??= day(now);
   flags.since ??= day(Date.parse(flags.until) - (DEFAULT_DAYS - 1) * DAY);
@@ -68,7 +52,6 @@ const median = (values) => {
 const round = (value, places = 0) => (value === null ? null : Math.round(value * 10 ** places) / 10 ** places);
 const sum = (values) => (values.some((v) => typeof v === "number") ? values.reduce((total, v) => total + (typeof v === "number" ? v : 0), 0) : null);
 const callsOf = (record) => sum(Object.values(record.githubCalls ?? {}).flatMap((c) => [c.requests, c.graphql]));
-/** githubCalls is the job's count so far, so records that share a spanId (one job's chunks) count it once. */
 const callsOnce = (records) => {
   const spans = new Set();
   return sum(records.map((r) => (r.spanId && spans.has(r.spanId) ? null : (spans.add(r.spanId), callsOf(r)))));
@@ -87,7 +70,7 @@ export function workCell(task) {
 }
 
 function createGhClient(deps, budget) {
-  const meter = { calls: 0, budget, exhausted: false, failed: 0, failures: [] };
+  const meter = { calls: 0, budget, failures: [] };
   const api = (url) => {
     if (meter.calls >= meter.budget) throw new BudgetSpent();
     meter.calls++;
@@ -95,7 +78,6 @@ function createGhClient(deps, budget) {
       return JSON.parse(deps.gh(["api", url]).toString("utf8"));
     } catch (error) {
       if (/rate limit|HTTP 429/i.test(String(error?.stderr ?? error?.message))) throw new RateLimited();
-      meter.failed++;
       meter.failures.push(`${url.replace(/\?.*$/, "")}: ${error?.status === undefined ? (error?.name ?? "error") : `gh exited ${error.status}`}`);
       throw new FetchFailed();
     }
@@ -108,16 +90,7 @@ function createGhClient(deps, budget) {
       throw error;
     }
   };
-  const pages = (url, key) => {
-    const items = [];
-    for (let page = 1; ; page++) {
-      const body = api(`${url}${url.includes("?") ? "&" : "?"}per_page=${PER_PAGE}&page=${page}`);
-      const got = (key ? body?.[key] : body) ?? [];
-      items.push(...got);
-      if (got.length < PER_PAGE) break;
-    }
-    return items;
-  };
+  const pages = (url, key) => pagedItems(api, url, key);
   return { meter, api, orNull, pages };
 }
 
@@ -153,7 +126,8 @@ function collectLaneActivityRecords({ repo, runs, listPage, runsRead, client }) 
   const maxTries = runsRead * TRIES_PER_RUN;
   let withRecords = 0;
   let tried = 0;
-  for (let page = 1, batch = runs; batch.length > 0 && withRecords < runsRead && tried < maxTries; batch = listPage(++page)?.workflow_runs ?? []) {
+  let batch = runs;
+  for (let page = 2; ; page++) {
     for (const run of batch.filter((r) => r.head_repository?.id === r.repository?.id)) {
       if (withRecords >= runsRead || tried >= maxTries) break;
       tried++;
@@ -161,7 +135,8 @@ function collectLaneActivityRecords({ repo, runs, listPage, runsRead, client }) 
       if (ofRun.size > 0) withRecords++;
       mergeRunRecords(perKey, ofRun);
     }
-    if (batch.length < PER_PAGE) break;
+    if (batch.length < PER_PAGE || withRecords >= runsRead || tried >= maxTries) break;
+    batch = listPage(page)?.workflow_runs ?? [];
   }
   return perKey;
 }
@@ -209,16 +184,11 @@ function summarizeWorkflow({ repo, workflow, since, until, runsRead, client }) {
     .map(([activity, runRecords]) => buildActivityTask(base, workflow, activity, runRecords));
 }
 
-/**
- * Work per run for every workflow with runs in the window: the run count and
- * wall time from the Actions runs API, and for a workflow in LANE_WORKFLOWS the
- * lane-outcome records of its newest runs, read from check-run annotations and
- * summed per run and activity. A fork's run is skipped, as pull-outcomes skips it.
- */
 export function work({ repo, since, until, runs: runsRead = RUNS_READ, budget = CALL_BUDGET, deps }) {
   const client = createGhClient(deps, budget);
   const { meter } = client;
   const tasks = [];
+  let exhausted = false;
   try {
     const workflows = client.pages(`repos/${repo}/actions/workflows`, "workflows")
       .map((w) => String(w.path ?? ""))
@@ -230,9 +200,9 @@ export function work({ repo, since, until, runs: runsRead = RUNS_READ, budget = 
     }
   } catch (error) {
     if (!(error instanceof BudgetSpent)) throw error;
-    meter.exhausted = true;
+    exhausted = true;
   }
-  return { window: { since, until }, gh_calls: meter.calls, budget_exhausted: meter.exhausted, fetch_failed: meter.failed, failures: meter.failures, tasks: tasks.map((t) => ({ ...t, cell: workCell(t) })) };
+  return { window: { since, until }, gh_calls: meter.calls, budget_exhausted: exhausted, fetch_failed: meter.failures.length, failures: meter.failures, tasks: tasks.map((t) => ({ ...t, cell: workCell(t) })) };
 }
 
 export const activityOf = (jobId) => String(jobId ?? "").replace(LEG_SUFFIX, "") || null;
@@ -249,7 +219,7 @@ export function skillCell(task) {
 
 function readTranscriptMessages(file) {
   try {
-    const parsed = JSON.parse(gunzipSync(readFileSync(file), { maxOutputLength: MAX_PLAIN }).toString("utf8"));
+    const parsed = decodeTranscript(readFileSync(file));
     return Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;
@@ -271,12 +241,6 @@ function tallyTranscriptToolUses(messages, task) {
   }
 }
 
-/**
- * Skill and subagent calls per lane and activity, counted from the transcripts
- * the puller already opened into the sink: each Skill tool call's skill and
- * each Agent or Task tool call's subagent type. Only names that pass NAME are
- * printed, so no transcript text reaches the output.
- */
 export function skills({ sink, since, until }) {
   const byKey = new Map();
   for (const row of query(readRows(sink), { since, until })) {

@@ -12,7 +12,7 @@ SUT="$ROOT/scripts/ci-prepare-base-config.sh"
 # shellcheck source=test-git-helpers.sh
 . "$ROOT/scripts/test-git-helpers.sh"
 
-TMP_ROOT="$(mktemp -d)"
+TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 
 SEED="$TMP_ROOT/seed"
@@ -28,6 +28,7 @@ git_init_test_repo "$SEED" || {
 }
 printf 'tracker: {}\n' >"$SEED/docs/conventions/work-items.yaml"
 printf 'export const ok = true;\n' >"$SEED/.github/scripts/pr-merge/merge-holds.mjs"
+printf '[["**/CODEOWNERS", "trust"]]\n' >"$SEED/.github/scripts/pr-merge/hold-path-classes.json"
 printf 'merge:\n  lane-prs: native\n' >"$SEED/docs/conventions/pr-pipeline.yaml"
 printf 'ignored\n' >"$SEED/unrelated.txt"
 git_test_config "$SEED" add -A
@@ -50,7 +51,7 @@ else
   fail "expected rc=0, got rc=$rc out='$out'"
 fi
 
-if [[ -f "$TARGET/docs/conventions/work-items.yaml" && -f "$TARGET/.github/scripts/pr-merge/merge-holds.mjs" && -f "$TARGET/docs/conventions/pr-pipeline.yaml" && ! -e "$TARGET/docs/conventions/source-control.yaml" && ! -e "$TARGET/unrelated.txt" ]]; then
+if [[ -f "$TARGET/docs/conventions/work-items.yaml" && -f "$TARGET/.github/scripts/pr-merge/merge-holds.mjs" && -f "$TARGET/.github/scripts/pr-merge/hold-path-classes.json" && -f "$TARGET/docs/conventions/pr-pipeline.yaml" && ! -e "$TARGET/docs/conventions/source-control.yaml" && ! -e "$TARGET/unrelated.txt" ]]; then
   ok "extracts present hold-config files at BASE_SHA and skips absent or unrelated paths"
 else
   fail "unexpected file set in $TARGET"
@@ -58,7 +59,7 @@ fi
 
 TARGET_FALLBACK="$TMP_ROOT/base-config-fallback"
 out="$(BASE_DIR="$TMP_ROOT/no-base" REPO_URL="file://$ORIGIN" GH_TOKEN="stub-token" BASE_SHA="$BASE_SHA" TARGET_DIR="$TARGET_FALLBACK" bash "$SUT" 2>&1)" && rc=0 || rc=$?
-if [[ "$rc" -eq 0 && -f "$TARGET_FALLBACK/.github/scripts/pr-merge/merge-holds.mjs" ]]; then
+if [[ "$rc" -eq 0 && -f "$TARGET_FALLBACK/.github/scripts/pr-merge/merge-holds.mjs" && -f "$TARGET_FALLBACK/.github/scripts/pr-merge/hold-path-classes.json" ]]; then
   ok "falls back to bare fetch via REPO_URL when .base is absent and accepts GH_TOKEN"
 else
   fail "fallback failed: rc=$rc out='$out'"

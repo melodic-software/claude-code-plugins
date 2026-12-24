@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exit 0 clean, 1 findings, 2 environment (node missing).
-# test-scope: plugins/education/skills/illustrate/SKILL.md plugins/education/.claude-plugin/plugin.json
+# test-scope: plugins/education/skills/illustrate/SKILL.md plugins/education/.claude-plugin/plugin.json plugins/education/lib/page-test-helpers.mjs
 set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
@@ -19,7 +19,6 @@ node --input-type=module - "$SCRIPT_DIR" "$work" <<'NODE'
 import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
 
 const dir = process.argv[2];
 const work = process.argv[3];
@@ -27,16 +26,10 @@ const builderPath = `${dir}/build-explainer.mjs`;
 const { buildExplainerPage, buildExplainerRecord } = await import(pathToFileURL(builderPath).href);
 const pluginDir = dirname(dirname(dirname(dir)));
 const { validateView } = await import(pathToFileURL(resolve(pluginDir, "lib/view-builder.mjs")).href);
-
-let failed = 0;
-const check = (name, cond, detail) => {
-  if (cond) {
-    console.log(`ok: ${name}`);
-  } else {
-    console.error(`FAIL: ${name}${detail ? ` - ${detail}` : ""}`);
-    failed += 1;
-  }
-};
+const { brandFixture, builderRunner, check } = await import(
+  pathToFileURL(resolve(pluginDir, "lib/page-test-helpers.mjs")).href
+);
+const run = builderRunner(builderPath);
 
 const hostile = [
   "</script><img src=x onerror=alert(1)>",
@@ -164,10 +157,8 @@ check("a compare column's items are a list inside the column", at("data-rv-each=
 check("a compare column binds its heading", at("data-rv-text=heading").split(",").includes("diagrams>columns"), at("data-rv-text=heading"));
 
 const seven = ["one", "two", "three", "four", "five", "six", "seven"];
-const longFlow = JSON.parse(
-  /<script type="application\/json" id="rv-data">([\s\S]*?)<\/script>/.exec( // portability-ok: embedded node JavaScript regex, not a shell tool pattern
-    buildExplainerPage({ diagrams: [{ kind: "flow", steps: seven }, { kind: "flow", steps: seven.slice(0, 4) }] }),
-  )[1],
+const longFlow = dataOf(
+  buildExplainerPage({ diagrams: [{ kind: "flow", steps: seven }, { kind: "flow", steps: seven.slice(0, 4) }] }),
 );
 check("a flow of 7 steps lands in the vertical list", longFlow.diagrams[0].flowcol?.length === 7 && longFlow.diagrams[0].flow.length === 0);
 check("a flow of 4 steps stays on the horizontal list", longFlow.diagrams[1].flow.length === 4 && longFlow.diagrams[1].flowcol?.length === 0);
@@ -256,7 +247,7 @@ check("the still-unclear toggle is named for screen readers", /<span class="sr">
 
 const wordy = "Gamma Ray (1996): first band name, dropped after a cease-and-desist";
 const capModel = { diagrams: [{ heading: "Albums", steps: ["short", wordy] }, { kind: "stack", steps: [wordy, "x".repeat(60)] }] };
-const capData = JSON.parse(/<script type="application\/json" id="rv-data">([\s\S]*?)<\/script>/.exec(buildExplainerPage(capModel))[1]); // portability-ok: embedded node JavaScript regex, not a shell tool pattern
+const capData = dataOf(buildExplainerPage(capModel));
 const cut = capData.diagrams[0].flow[1];
 check("a long step label is cut to the cap", [...cut].length <= 40 && cut.endsWith("…"), cut);
 check("a long step label is cut at a word boundary", wordy.startsWith(cut.slice(0, -1)) && wordy[[...cut].length - 1] === " ", cut);
@@ -432,7 +423,6 @@ check(
 );
 check("the page carries no mermaid source", !page.includes("flowchart") && !page.includes("mermaid"));
 
-const run = (args, input) => spawnSync(process.execPath, [builderPath, ...args], { input, encoding: "utf8" });
 const json = JSON.stringify(model);
 const both = run(["--record", `${work}/out/r.md`, "--page", `${work}/views/p.html`], json);
 check("the CLI writes the record and the page", both.status === 0, both.stderr);
@@ -559,30 +549,17 @@ check("default explainer carries shipped tokens, toggle, comment box and focus f
   page.includes('data-rv-note="question"') &&
   page.includes("outline: 3px solid var(--focus)"));
 
-const brandRepo = `${work}/brand-repo`;
-const emptyHome = `${work}/empty-home`;
-mkdirSync(`${brandRepo}/docs/conventions`, { recursive: true });
-mkdirSync(emptyHome, { recursive: true });
-spawnSync("git", ["init", "-q", brandRepo], { encoding: "utf8" });
-writeFileSync(`${brandRepo}/docs/conventions/rendered-views.yaml`, [
-  "branding:",
-  "  palette:",
-  "    light:",
-  '      bg: "#F8F4EC"',
-  '      muted: "#595954"',
-  '      link: "#1A4D8F"',
-  '      fg: "#CCCCCC"',
-  "  type:",
-  '    sans: "IBM Plex Sans, sans-serif"',
-  "  logo:",
-  '    svg: \'<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="6" fill="#1A4D8F"/></svg>\'',
-  '    label: "Acme Explain"',
-].join("\n") + "\n");
-const brandEnv = { ...process.env, CLAUDE_PROJECT_DIR: brandRepo, HOME: emptyHome, USERPROFILE: emptyHome, CLAUDE_PLUGIN_OPTION_BRANDING: "" };
+const { brandEnv, optEnv } = brandFixture(work, {
+  palette: ['link: "#1A4D8F"'],
+  logo: [
+    'svg: \'<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="6" fill="#1A4D8F"/></svg>\'',
+    'label: "Acme Explain"',
+  ],
+});
 mkdirSync(`${work}/brand-rec`, { recursive: true });
 mkdirSync(`${work}/brand-page`, { recursive: true });
 const brandedPagePath = `${work}/brand-page/explainer.html`;
-const brandedOut = spawnSync(process.execPath, [builderPath, "--record", `${work}/brand-rec/explainer.md`, "--page", brandedPagePath], { input: JSON.stringify(model), encoding: "utf8", env: brandEnv });
+const brandedOut = run(["--record", `${work}/brand-rec/explainer.md`, "--page", brandedPagePath], json, brandEnv);
 const brandedPage = brandedOut.status === 0 ? readFileSync(brandedPagePath, "utf8") : "";
 check("branded explainer builds and passes interactive profile", brandedOut.status === 0 && validateView(brandedPage).ok, brandedOut.stderr || validateView(brandedPage).failures.join(","));
 check("branded explainer emits contrast-floor notice on stderr", brandedOut.stderr.includes("notice:") && brandedOut.stderr.includes("fg"));
@@ -598,9 +575,8 @@ check("branded explainer applies overrides, logo slot and preserves toggle, comm
   brandedPage.includes('data-rv-theme="dark"') &&
   brandedPage.includes('data-rv-note="question"') &&
   brandedPage.includes("outline: 3px solid var(--focus)"));
-const optEnv = { ...process.env, CLAUDE_PROJECT_DIR: emptyHome, HOME: emptyHome, USERPROFILE: emptyHome, CLAUDE_PLUGIN_OPTION_BRANDING: "" };
 const optPagePath = `${work}/brand-page/opt-explainer.html`;
-const optOut = spawnSync(process.execPath, [builderPath, "--record", `${work}/brand-rec/opt-explainer.md`, "--page", optPagePath, "--branding-option", '{"logo":{"label":"CLI Explain"}}'], { input: JSON.stringify(model), encoding: "utf8", env: optEnv });
+const optOut = run(["--record", `${work}/brand-rec/opt-explainer.md`, "--page", optPagePath, "--branding-option", '{"logo":{"label":"CLI Explain"}}'], json, optEnv);
 const optPage = optOut.status === 0 ? readFileSync(optPagePath, "utf8") : "";
 check("--branding-option passes userConfig branding into explainer", optOut.status === 0 && validateView(optPage).ok && optPage.includes('<span class="rv-brand-label">CLI Explain</span>'), optOut.stderr);
 
@@ -633,8 +609,6 @@ check(
   managedRun.status === 0 && managedViews.length === 10 && managedViews.includes("fresh-view.html") && !managedViews.includes("old-01.html") && !managedViews.includes("old-03.html") && managedViews.includes("old-04.html"),
   managedViews.join(","),
 );
-
-if (failed > 0) process.exit(1);
 NODE
 
 echo "build-explainer: all cases passed"

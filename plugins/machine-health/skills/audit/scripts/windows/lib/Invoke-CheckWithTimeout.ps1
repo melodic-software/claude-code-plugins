@@ -1,20 +1,11 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Run one check script in a Start-Job under a timeout and parse its JSON output.
-
-.DESCRIPTION
-Returns a hashtable: ok = $true with the parsed result, or ok = $false with a
-reason of timeout, no_output or invalid_json. elapsed_ms is set either way.
-#>
-
 function Invoke-CheckWithTimeout {
     [CmdletBinding()]
     [OutputType([hashtable])]
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
         'PSUseUsingScopeModifierInNewRunspaces', '',
-        Justification = 'Parameter passed via -ArgumentList is bound via param block.')]
+        Justification = 'false-positive: the param block binds each variable from -ArgumentList.')]
     param(
         [Parameter(Mandatory = $true)] [string] $ScriptPath,
         [int] $TimeoutSec = 90,

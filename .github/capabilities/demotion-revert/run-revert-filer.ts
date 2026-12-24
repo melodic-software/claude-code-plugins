@@ -60,7 +60,7 @@ export function validateRevertHandoff(env: NodeJS.ProcessEnv): number {
   }
   const shortSha = runSha.slice(0, 12);
   const titleRe = new RegExp(
-    `^Restore unattended merging after revert( of #[1-9][0-9]*(, #[1-9][0-9]*)*)? at ${shortSha}$`,
+    `^Re-land or confirm the revert( of #[1-9][0-9]*(, #[1-9][0-9]*)*)? at ${shortSha}$`,
     "u",
   );
   const firstBodyLine = revertBody.split("\n")[0] ?? "";

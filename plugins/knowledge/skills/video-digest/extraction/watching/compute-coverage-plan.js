@@ -9,22 +9,12 @@ export const LONG_STRATIFIED_INTERVAL_SEC = 60;
 export const MEDIUM_STRATIFIED_INTERVAL_SEC = 45;
 export const MEDIUM_DURATION_THRESHOLD_SEC = 300;
 export const SCENE_SPARSE_RATIO = 120;
-/**
- * Longest stretch, in seconds, allowed between two timed frames before a gap-fill
- * frame is extracted, per duration tier (`maxFrameGapForDuration`). Short and
- * medium videos get a tight cap because a demo screen shown for 10-30 s between
- * scene cuts is otherwise never sampled; past the medium tier the cap grows with
- * length so gap fill stays near `LONG_GAP_FILL_FRAME_BUDGET` frames, between the
- * medium cap and the long stratified interval. Values and their basis:
- * `vendor/video-digestion/TUNING.md` "Dynamic coverage". Override per run with
- * `run-watch.js --max-frame-gap-sec <sec>`.
- */
 export const SHORT_MAX_FRAME_GAP_SEC = SHORT_STRATIFIED_INTERVAL_SEC;
 export const MEDIUM_MAX_FRAME_GAP_SEC = 6;
 export const LONG_MAX_FRAME_GAP_SEC = LONG_STRATIFIED_INTERVAL_SEC;
 export const LONG_GAP_FILL_FRAME_BUDGET = 80;
 
-const DEFAULT_CUE_ANCHOR_PATTERNS = [
+const CUE_ANCHOR_PATTERNS = [
   /\blook at\b/i,
   /\bon screen\b/i,
   /\bshow you\b/i,
@@ -35,8 +25,6 @@ const DEFAULT_CUE_ANCHOR_PATTERNS = [
 ];
 
 /**
- * Round a second value to the timestamp precision the pipeline emits.
- *
  * @param {number} sec
  * @returns {number}
  */
@@ -75,8 +63,6 @@ export function stratifiedIntervalForDuration(durationSec) {
 }
 
 /**
- * Default maximum gap between timed frames for a video of this length.
- *
  * @param {number} durationSec
  * @returns {number}
  */
@@ -98,13 +84,11 @@ export function estimateStratifiedFrameCount(durationSec, intervalSec) {
 }
 
 /**
- * Compute dynamic coverage targets from duration, transcript, and scene yield.
- *
  * @param {object} input
  * @param {number} input.durationSec
  * @param {DensificationWindow[]} input.densificationWindows
  * @param {number} [input.sceneCandidateCount=0]
- * @param {number} [input.maxFrameGapSec] - explicit cap; omitted, `maxFrameGapForDuration` sets it
+ * @param {number} [input.maxFrameGapSec]
  * @returns {CoveragePlan}
  */
 export function computeCoveragePlan({
@@ -152,8 +136,6 @@ export function computeCoveragePlan({
 }
 
 /**
- * Parse the `--max-frame-gap-sec` override out of argv.
- *
  * @param {string[]} argv
  * @returns {{ ok: true, override: number|null } | { ok: false, error: string }}
  */
@@ -170,9 +152,6 @@ export function parseMaxFrameGapSecOverride(argv) {
 }
 
 /**
- * Densification windows plus the coverage plan they feed, for callers that
- * need both from the same cue list.
- *
  * @param {TranscriptCue[]} cues
  * @param {object} input
  * @param {number} input.durationSec
@@ -194,11 +173,7 @@ export function planFrameCoverage(cues, { durationSec, sceneCandidateCount = 0, 
 }
 
 /**
- * Timestamps that split every stretch longer than `maxGapSec` without a timed
- * frame, counting 0 to the first frame and the last frame to the end, into
- * equal parts no longer than `maxGapSec`.
- *
- * @param {number[]} timestampsSec - times of frames already held; untimed frames are left out
+ * @param {number[]} timestampsSec
  * @param {number} durationSec
  * @param {number} maxGapSec
  * @returns {number[]}
@@ -221,8 +196,6 @@ export function gapFillTimestamps(timestampsSec, durationSec, maxGapSec) {
 }
 
 /**
- * Timestamps for stratified interval sampling.
- *
  * @param {number} durationSec
  * @param {number} intervalSec
  * @returns {number[]}
@@ -238,8 +211,6 @@ export function stratifiedSampleTimestamps(durationSec, intervalSec) {
 }
 
 /**
- * Midpoint timestamps for densification windows.
- *
  * @param {DensificationWindow[]} windows
  * @returns {number[]}
  */
@@ -248,12 +219,11 @@ export function densificationAnchorTimestamps(windows) {
 }
 
 /**
- * Cue timestamps for high-signal transcript lines (screen/code/demo).
- *
  * @param {TranscriptCue[]} cues
- * @param {readonly RegExp[]} [patterns]
  * @returns {number[]}
  */
-export function cueAnchorTimestamps(cues, patterns = DEFAULT_CUE_ANCHOR_PATTERNS) {
-  return cues.filter((cue) => patterns.some((pattern) => pattern.test(cue.text))).map(midpointSec);
+export function cueAnchorTimestamps(cues) {
+  return cues
+    .filter((cue) => CUE_ANCHOR_PATTERNS.some((pattern) => pattern.test(cue.text)))
+    .map(midpointSec);
 }

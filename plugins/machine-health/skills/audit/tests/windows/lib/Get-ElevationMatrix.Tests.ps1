@@ -34,6 +34,7 @@ Describe 'Get-ElevationMatrix' -Tag 'lib' {
     }
 
     It 'names the fields <CheckId> fills only when elevated' -ForEach @(
+        @{ CheckId = 'disk-space'; Fields = @('temperature_c', 'wear_pct', 'read_errors_total', 'write_errors_total') }
         @{ CheckId = 'startup-items'; Fields = @('tasks_complete') }
         @{ CheckId = 'app-last-use'; Fields = @('prefetch_state', 'bam_state') }
         @{ CheckId = 'backup-status'; Fields = @('restore_points', 'system_image') }

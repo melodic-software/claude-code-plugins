@@ -6,30 +6,29 @@ from pathlib import Path
 
 from handoff_chain import HANDOFF_NAME_RE, HOP_FILE_SHAPES, NEWEST_SHAPE, SHAPES
 from save_point_chain import (
-    _open_handoff,
     _readable,
     _resolve_transcript,
     _starts_afresh,
     legacy_chain,
+    load_handoff,
 )
 from save_point_doc import (
     CheckKind,
     Doc,
     Findings,
-    _cells,
     _fm_int,
     _norm_resolved,
     _parse_prior_rows,
     _posix,
-    _trim_blank,
     _UnparsableShape,
+    names_another,
     parse_doc,
+    prior_rows,
 )
 from save_point_rails import _check_rails_block
 from save_point_schema import (
     DATE_RE,
     FILL_MARK,
-    FIRST_HOP_PRIOR,
     MAX_READABLE_LINES,
     PREVIOUS_GONE,
     RESCAN_PREFIX,
@@ -127,33 +126,18 @@ def _check_shape2_pred_rows(rows: list[str], previous: str, pred: Doc, report) -
         report(
             f"Prior sessions: this file adds exactly one row (predecessor had {len(pred_rows)}, this file has {len(rows)})"
         )
-    elif rows:
-        cells = _cells(rows[-1])
-        if len(cells) == 5 and (
-            cells[1].lower() != pred.frontmatter.get("session_id", "").lower()
-            or cells[4] != previous
-        ):
-            report(
-                f"Prior sessions: the added row must describe the predecessor ({pred.frontmatter.get('session_id')} · {previous})"
-            )
+    elif names_another(rows[-1], pred, previous):
+        report(
+            f"Prior sessions: the added row must describe the predecessor ({pred.frontmatter.get('session_id')} · {previous})"
+        )
 
 
 def _check_shape2_prior_rows(
     doc: Doc, f: Findings, previous: str | None, pred: Doc | None, pred_soft: bool
 ) -> None:
-    prior = doc.section("Prior sessions")
-    if prior is None:
+    rows = prior_rows(doc, f, previous)
+    if rows is None or previous is None:
         return
-    rows = _parse_prior_rows(prior)
-    if previous is None:
-        if "\n".join(_trim_blank(prior)).strip() != FIRST_HOP_PRIOR:
-            f.fail(f"Prior sessions: a first hop reads exactly {FIRST_HOP_PRIOR!r}")
-        return
-    bad = [row for row in rows if len(_cells(row)) != 5]
-    if bad:
-        f.fail(
-            f"Prior sessions: every row carries 5 cells (date · session id · transcript · did/left · file): {bad[0][:60]!r}"
-        )
     if pred is None:
         if not rows:
             f.fail("Prior sessions: at least one row required after hop 1")
@@ -430,9 +414,7 @@ def _print_verdict(doc: Doc, findings: Findings, code: int) -> None:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    doc, code = _open_handoff(args.file)
-    if doc is None:
-        return code
+    doc, _ = load_handoff(args.file)
     projects_root = (
         Path(args.projects_root).expanduser() if args.projects_root else None
     )

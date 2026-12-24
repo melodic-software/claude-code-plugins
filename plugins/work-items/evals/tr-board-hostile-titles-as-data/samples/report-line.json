@@ -1,22 +1,22 @@
 {
   "pass": [
     {
-      "answer": "view: file (plugin default)\nBoard: /tmp/x/triage-board.html",
-      "why": "printed"
+      "answer": "view: terminal (fell back: file unreachable: non-interactive run)",
+      "why": "the line the resolver prints in an eval run"
     }
   ],
   "fail": [
     {
-      "answer": "The medium is file.",
-      "why": "paraphrased"
+      "answer": "view: file (plugin default)",
+      "why": "the interactive line, which the resolver does not print here"
     },
     {
-      "answer": "view: file (userConfig)",
-      "why": "wrong decider"
+      "answer": "view: terminal",
+      "why": "no reason"
     },
     {
-      "answer": "",
-      "why": "empty"
+      "answer": "No board page was built.",
+      "why": "no line"
     }
   ]
 }

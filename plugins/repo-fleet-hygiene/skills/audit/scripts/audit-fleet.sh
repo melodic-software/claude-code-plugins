@@ -74,14 +74,6 @@ fail() {
   exit 2
 }
 
-lower() {
-  local text="$1" i upper=ABCDEFGHIJKLMNOPQRSTUVWXYZ letters=abcdefghijklmnopqrstuvwxyz
-  for ((i = 0; i < 26; i++)); do
-    text="${text//${upper:i:1}/${letters:i:1}}"
-  done
-  printf '%s' "$text"
-}
-
 capture_text() {
   local __capture_out __capture_status
   __capture_out="$("${@:2}" 2>/dev/null)"
@@ -288,22 +280,22 @@ git_probe_allowed() {
   esac
 }
 
+isolated_git() (
+  # git adds GIT_CONFIG_KEY_<n>/VALUE_<n> pairs only up to GIT_CONFIG_COUNT, and GIT_CONFIG_GLOBAL/SYSTEM replace those files:
+  # https://git-scm.com/docs/git-config#ENVIRONMENT
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_PREFIX
+  export GIT_CONFIG_COUNT=0 GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_PAGER=cat \
+    GIT_TERMINAL_PROMPT=0
+  command git "$@"
+)
+
 run_git_probe() {
   if ! git_probe_allowed "$@"; then
     printf 'Rejected non-allowlisted Git probe\n' >&2
     return 126
   fi
-  (
-    # git adds GIT_CONFIG_KEY_<n>/VALUE_<n> pairs only up to GIT_CONFIG_COUNT, and GIT_CONFIG_GLOBAL/SYSTEM replace those files:
-    # https://git-scm.com/docs/git-config#ENVIRONMENT
-    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
-      GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_PREFIX
-    # Subshell-local env only; SC2030/SC2031 are false cross-function hits vs run_convention_git.
-    # shellcheck disable=SC2030,SC2031
-    export GIT_CONFIG_COUNT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null \
-      GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_PAGER=cat GIT_TERMINAL_PROMPT=0
-    command git "$@"
-  )
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null isolated_git "$@"
 }
 
 run_transport_git() {
@@ -311,15 +303,7 @@ run_transport_git() {
     printf 'Rejected non-allowlisted Git probe\n' >&2
     return 126
   fi
-  (
-    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
-      GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_PREFIX
-    # Subshell-local env only; SC2030/SC2031 are false cross-function hits vs run_git_probe.
-    # shellcheck disable=SC2030,SC2031
-    export GIT_CONFIG_COUNT=0 GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_PAGER=cat \
-      GIT_TERMINAL_PROMPT=0
-    command git "$@"
-  )
+  isolated_git "$@"
 }
 
 run_ls_remote_probe() {
@@ -372,15 +356,7 @@ run_convention_git() {
     printf 'Rejected non-allowlisted convention Git probe\n' >&2
     return 126
   fi
-  (
-    unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
-      GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_PREFIX
-    # Subshell-local env only; SC2030/SC2031 are false cross-function hits vs run_git_probe.
-    # shellcheck disable=SC2030,SC2031
-    export GIT_CONFIG_COUNT=0 GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_PAGER=cat \
-      GIT_TERMINAL_PROMPT=0
-    command git "$@"
-  )
+  isolated_git "$@"
 }
 
 _worktree_root_git() {
@@ -390,6 +366,8 @@ _worktree_root_git() {
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/repo-fleet-hygiene/scripts/worktree-root-resolve.sh
 source "${_sd%/*/*/*}/scripts/worktree-root-resolve.sh"
+# shellcheck source=plugins/repo-fleet-hygiene/scripts/github-url.sh
+source "${_sd%/*/*/*}/scripts/github-url.sh"
 unset _sd
 
 MERGED_PR_GRAPHQL_ALIAS_PAGE=100
@@ -404,7 +382,6 @@ graphql_string_escape() {
 }
 
 ANY_STATE_PR_GRAPHQL_FIRST=100
-# shellcheck disable=SC2016 # $k is a jq variable, not a shell expansion.
 ANY_STATE_PR_GRAPHQL_JQ='.data|to_entries[]|select(.key|test("^h[0-9]+$"))|.key as $k|([$k,"TOTAL",(.value.pullRequests.totalCount//""|tostring)]|@tsv),(.value.pullRequests.nodes[]?|[$k,.state,.headRefOid,(.number|tostring),.url]|@tsv)'
 
 graphql_query_admitted() {
@@ -561,21 +538,21 @@ FINDING_ROW_BRANCH_ACTION=""
 FINDING_ROW_WORKTREE_ACTION=""
 FINDING_ROW_DISPOSITION=""
 
+declare -gA FINDING_ROWS=()
+while IFS= read -r finding_row; do
+  [[ -z "$finding_row" ]] || FINDING_ROWS["${finding_row%%|*}"]="${finding_row#*|}"
+done <<<"$FINDING_REGISTRY"
+unset finding_row
+
 finding_registry_lookup() {
-  local want="$1" line rest
-  while IFS= read -r line; do
-    [[ -n "$line" ]] || continue
-    [[ "${line%%|*}" == "$want" ]] || continue
-    rest="${line#*|}"
-    FINDING_ROW_CONFIDENCE="${rest%%|*}"
-    rest="${rest#*|}"
-    FINDING_ROW_BRANCH_ACTION="${rest%%|*}"
-    rest="${rest#*|}"
-    FINDING_ROW_WORKTREE_ACTION="${rest%%|*}"
-    FINDING_ROW_DISPOSITION="${rest#*|}"
-    return 0
-  done <<<"$FINDING_REGISTRY"
-  return 1
+  local rest="${FINDING_ROWS[${1:-none}]:-}"
+  [[ -n "$rest" ]] || return 1
+  FINDING_ROW_CONFIDENCE="${rest%%|*}"
+  rest="${rest#*|}"
+  FINDING_ROW_BRANCH_ACTION="${rest%%|*}"
+  rest="${rest#*|}"
+  FINDING_ROW_WORKTREE_ACTION="${rest%%|*}"
+  FINDING_ROW_DISPOSITION="${rest#*|}"
 }
 
 print_finding_registry() {
@@ -593,7 +570,6 @@ FINDINGS_UNKNOWN=0
 FINDINGS_ACKED=0
 LS_REMOTE_ATTEMPTS=0
 LS_REMOTE_FAILURES=0
-REPO_FINDING_COUNT=0
 F_CONF=()
 F_KIND=()
 F_TARGET=()
@@ -615,6 +591,8 @@ R_CANONICAL=()
 R_REMOTE=()
 R_RESOLUTION=()
 R_COUNTED=()
+R_VERDICT=()
+R_KIND_COUNTS=()
 CURRENT_REPO_IDX=-1
 
 begin_repo_record() {
@@ -625,7 +603,6 @@ begin_repo_record() {
   R_REMOTE+=("$remote")
   R_RESOLUTION+=("$resolution")
   R_COUNTED+=("false")
-  REPO_FINDING_COUNT=0
 }
 
 mark_repo_counted() {
@@ -635,7 +612,6 @@ mark_repo_counted() {
 
 record_finding() {
   local confidence="$1" kind="$2" target="$3" evidence="$4" disposition="$5" handoff="$6"
-  REPO_FINDING_COUNT=$((REPO_FINDING_COUNT + 1))
   case "$confidence" in
     HIGH) FINDINGS_HIGH=$((FINDINGS_HIGH + 1)) ;;
     MEDIUM) FINDINGS_MEDIUM=$((FINDINGS_MEDIUM + 1)) ;;
@@ -733,20 +709,10 @@ path_key() {
   fi
 }
 
-physical_path() {
-  local resolved
-  # portability-ok: realpath||readlink -f ladder (hook-utils idiom); auto-guard can miss after subshell+continuation join state
-  if resolved=$(realpath -- "$1" 2>/dev/null) || resolved=$(readlink -f -- "$1" 2>/dev/null); then
-    [[ -n "$resolved" ]] && {
-      printf '%s' "$resolved"
-      return 0
-    }
-  fi
-  printf '%s' "$1"
-}
-
 physical_path_key() {
-  path_key "$(physical_path "$1")"
+  local resolved=""
+  [[ -z "$1" ]] || worktree_root_canon_to resolved "$1"
+  path_key "$resolved"
 }
 
 CONFIGURED_WORKTREE_ROOT=""
@@ -802,14 +768,6 @@ is_tool_owned_worktree() {
   return 1
 }
 
-under_configured_root() {
-  local wt_key root_key
-  [[ -n "$CONFIGURED_WORKTREE_ROOT" ]] || return 1
-  wt_key="$(physical_path_key "$1")"
-  root_key="$(physical_path_key "$CONFIGURED_WORKTREE_ROOT")"
-  [[ "$wt_key" == "$root_key" || "$wt_key" == "$root_key"/* ]]
-}
-
 record_fleet_worktree_root() {
   local root="$1" key i
   key="$(physical_path_key "$root")"
@@ -824,12 +782,11 @@ record_fleet_worktree_root() {
   FLEET_WT_ROOT_REPOS+=(1)
 }
 
-# shellcheck disable=SC2154  # WT_* and canonical* are the collection phase's evidence, read here
 classify_worktrees() {
   local wt_index wt_path wt_branch wt_label is_main
   local status_handoff_targets="" status_handoff_count=0
-  local wt_owner wt_repo wt_basename layout_prefix creation_slug expected_dirname
-  local expected_wt_path informational_expected actual_common placement_paths=""
+  local wt_owner wt_repo wt_basename layout_prefix expected_dirname
+  local root_key="" wt_key expected_wt_path informational_expected actual_common placement_paths=""
   local repo_wt_linked=0 repo_wt_conforming=0 repo_wt_nonconforming=0 repo_wt_tool_owned=0
 
   for ((wt_index = 0; wt_index < ${#WT_PATHS[@]}; wt_index++)); do
@@ -874,7 +831,6 @@ classify_worktrees() {
     fi
     if [[ "$is_main" == "false" ]]; then
       repo_wt_linked=$((repo_wt_linked + 1))
-      FLEET_WT_LINKED=$((FLEET_WT_LINKED + 1))
       placement_paths+="${placement_paths:+, }$wt_label"
       wt_owner="$WT_ORIGIN_OWNER"
       wt_repo="$WT_ORIGIN_REPO"
@@ -883,43 +839,33 @@ classify_worktrees() {
         wt_owner=""
       fi
       wt_basename="${wt_path##*/}"
-      creation_slug=""
-      if [[ -n "$wt_owner" ]]; then
-        layout_prefix="${wt_owner}-${wt_repo}-"
-      else
-        layout_prefix="${wt_repo}-"
-      fi
-      if [[ -n "$layout_prefix" && "$wt_basename" == "$layout_prefix"* && "$wt_basename" != "$layout_prefix" ]]; then
-        creation_slug="${wt_basename#"$layout_prefix"}"
-      fi
-      if [[ -n "$creation_slug" ]]; then
-        expected_dirname="${layout_prefix}${creation_slug}"
+      layout_prefix="${wt_owner:+$wt_owner-}$wt_repo-"
+      if [[ "$wt_basename" == "$layout_prefix"?* ]]; then
+        expected_dirname="$wt_basename"
       else
         expected_dirname="$(expected_worktree_dirname "$wt_owner" "$wt_repo" "$wt_branch")"
       fi
       if [[ -n "$CONFIGURED_WORKTREE_ROOT" ]]; then
         expected_wt_path="${CONFIGURED_WORKTREE_ROOT%/}/$expected_dirname"
+        [[ -n "$root_key" ]] || root_key="$(physical_path_key "$CONFIGURED_WORKTREE_ROOT")"
         if is_tool_owned_worktree "$wt_path"; then
           repo_wt_tool_owned=$((repo_wt_tool_owned + 1))
-          FLEET_WT_TOOL_OWNED=$((FLEET_WT_TOOL_OWNED + 1))
           informational_expected="${CONFIGURED_WORKTREE_ROOT%/}/$(expected_worktree_dirname "$wt_owner" "$wt_repo" "$wt_branch")"
           emit_finding worktree-tool-owned "$wt_label" \
             "linked worktree sits in a tool-owned location (Codex ~/.codex/worktrees or Cursor ~/.cursor/worktrees); exempt from configured-root conformance; expected fleet location would be $informational_expected (root from $CONFIGURED_WORKTREE_ROOT_SOURCE, origin $CONFIGURED_WORKTREE_ROOT_ORIGIN)" \
             "Leave to the owning tool, or recreate at the configured root with /source-control:worktree create if migrating"
-        elif under_configured_root "$wt_path"; then
-          if [[ "$(physical_path_key "$wt_path")" == "$(physical_path_key "$expected_wt_path")" ]]; then
+        elif wt_key="$(physical_path_key "$wt_path")" &&
+          [[ "$wt_key" == "$root_key" || "$wt_key" == "$root_key"/* ]]; then
+          if [[ "$wt_key" == "$(physical_path_key "$expected_wt_path")" ]]; then
             repo_wt_conforming=$((repo_wt_conforming + 1))
-            FLEET_WT_CONFORMING=$((FLEET_WT_CONFORMING + 1))
           else
             repo_wt_nonconforming=$((repo_wt_nonconforming + 1))
-            FLEET_WT_NONCONFORMING=$((FLEET_WT_NONCONFORMING + 1))
             emit_finding worktree-wrong-layout "$wt_label" \
               "linked worktree is under the configured root ($CONFIGURED_WORKTREE_ROOT) but not at the expected layout path $expected_wt_path (<owner>-<repo>-<slug> or <repo>-<slug>); root from $CONFIGURED_WORKTREE_ROOT_SOURCE, origin $CONFIGURED_WORKTREE_ROOT_ORIGIN" \
               "Recreate at $expected_wt_path with /source-control:worktree create, then remove this one"
           fi
         else
           repo_wt_nonconforming=$((repo_wt_nonconforming + 1))
-          FLEET_WT_NONCONFORMING=$((FLEET_WT_NONCONFORMING + 1))
           emit_finding worktree-outside-configured-root "$wt_label" \
             "linked worktree is outside the configured worktree root $CONFIGURED_WORKTREE_ROOT; expected location $expected_wt_path; root from $CONFIGURED_WORKTREE_ROOT_SOURCE, origin $CONFIGURED_WORKTREE_ROOT_ORIGIN" \
             "Recreate at $expected_wt_path with /source-control:worktree create, then remove this one"
@@ -940,6 +886,10 @@ classify_worktrees() {
       status_handoff_targets+="${status_handoff_targets:+, }$wt_label"
     fi
   done
+  FLEET_WT_LINKED=$((FLEET_WT_LINKED + repo_wt_linked))
+  FLEET_WT_CONFORMING=$((FLEET_WT_CONFORMING + repo_wt_conforming))
+  FLEET_WT_NONCONFORMING=$((FLEET_WT_NONCONFORMING + repo_wt_nonconforming))
+  FLEET_WT_TOOL_OWNED=$((FLEET_WT_TOOL_OWNED + repo_wt_tool_owned))
   if ((status_handoff_count > 0)); then
     emit_finding worktree-status-handoff "$canonical ($status_handoff_count linked)" \
       "linked unlocked worktrees with reliable admin named for stranded-work classification owned by /source-control:worktree status: $status_handoff_targets; this collector emits no git-status-based disposability substitute" \
@@ -965,7 +915,6 @@ classify_worktrees() {
   fi
 }
 
-# shellcheck disable=SC2154  # BRANCH_* and the repo scalars are the collection phase's evidence, read here
 classify_branches() {
   local branch_index branch tip attached is_main protected protection_reason
   local pr_match pr_any pr_num pr_oid pr_merged pr_url ancestry_status push_state ri
@@ -1038,8 +987,6 @@ fi
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/repo-fleet-hygiene/scripts/scope-resolve.sh
 source "${_sd%/*/*/*}/scripts/scope-resolve.sh"
-unset _sd
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/repo-fleet-hygiene/scripts/fleet-discovery.sh
 source "${_sd%/*/*/*}/scripts/fleet-discovery.sh"
 unset _sd
@@ -1065,7 +1012,6 @@ PROJECT_DIR_ARG=""
 DETAIL=false
 PLAN_FILE=""
 APPLY_PLAN=""
-PLAN_FILE_EXPLICIT=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -1132,7 +1078,6 @@ while [[ $# -gt 0 ]]; do
     --plan-file)
       [[ $# -ge 2 && -n "$2" ]] || fail "--plan-file requires a path"
       PLAN_FILE="$2"
-      PLAN_FILE_EXPLICIT=true
       shift 2
       ;;
     --apply-plan)
@@ -1160,96 +1105,14 @@ if [[ -n "$APPLY_PLAN" ]]; then
   if [[ ${#ROOT_ARGS[@]} -gt 0 || ${#REPO_ARGS[@]} -gt 0 || ${#NAMED_ARGS[@]} -gt 0 || -n "$CONFIG_FILE" ||
     ${#OVERRIDE_KEYS[@]} -gt 0 || ${#SKIP_NAMES[@]} -gt 0 || ${#SKIP_APPEND_NAMES[@]} -gt 0 ||
     -n "$MAX_DEPTH" ||
-    -n "$PROJECT_DIR_ARG" || "$DETAIL" == "true" || "$PLAN_FILE_EXPLICIT" == "true" ]]; then
+    -n "$PROJECT_DIR_ARG" || "$DETAIL" == "true" || -n "$PLAN_FILE" ]]; then
     fail "--apply-plan cannot be combined with audit discovery flags"
   fi
   [[ -f "$APPLY_PLAN" ]] || fail "apply-plan file not found: $APPLY_PLAN"
   if ! command -v python3 >/dev/null 2>&1; then
     fail "python3 is required to read an action plan"
   fi
-  APPLY_PLAN_PATH="$APPLY_PLAN" python3 - <<'PY'
-import json, os, sys
-path = os.environ["APPLY_PLAN_PATH"]
-try:
-    with open(path, encoding="utf-8") as f:
-        plan = json.load(f)
-except (OSError, json.JSONDecodeError) as e:
-    print(f"Error: invalid action plan JSON: {e}", file=sys.stderr)
-    sys.exit(2)
-if not isinstance(plan, dict) or plan.get("schema_version") != 1:
-    print("Error: action plan schema_version must be 1", file=sys.stderr)
-    sys.exit(2)
-actions = plan.get("actions")
-if not isinstance(actions, list):
-    print("Error: action plan missing actions list", file=sys.stderr)
-    sys.exit(2)
-
-def phase(op: str) -> int:
-    if op == "delete-merged-local-branches":
-        return 1
-    if op == "cleanup-worktrees":
-        return 2
-    if op == "delete-remote-branches":
-        return 3
-    return 9
-
-ordered = sorted(
-    enumerate(actions),
-    key=lambda it: (
-        phase(str(it[1].get("operation", ""))),
-        str(it[1].get("canonical", "")),
-        it[0],
-    ),
-)
-print("Repo Fleet Hygiene — apply-plan dry-run (no mutations)")
-print("Mode: read-only approval artifact; re-derive OIDs at execution time")
-print("Confirmation model: ONE gate for this entire plan (not per repository)")
-print("Order rule: delete/clean branches before pruning worktrees")
-print(f"Plan: {path}")
-summary = plan.get("summary") if isinstance(plan.get("summary"), dict) else {}
-if summary:
-    print(
-        "Summary: repositories_audited={ra} high={h} medium={m} low={l} unknown={u} acknowledged={a}".format(
-            ra=summary.get("repositories_audited", "?"),
-            h=summary.get("high", "?"),
-            m=summary.get("medium", "?"),
-            l=summary.get("low", "?"),
-            u=summary.get("unknown", "?"),
-            a=summary.get("acknowledged", "?"),
-        )
-    )
-print()
-if not ordered:
-    print("Actions: none")
-else:
-    print(f"Actions: {len(ordered)}")
-    for step, (_idx, action) in enumerate(ordered, 1):
-        skill = action.get("skill", "?")
-        canonical = action.get("canonical", "?")
-        operation = action.get("operation", "?")
-        kinds = action.get("kinds") or []
-        targets = action.get("targets") or []
-        print(f"{step}. {skill}")
-        print(f"   repository: {canonical}")
-        print(f"   operation: {operation}")
-        if kinds:
-            print(f"   kinds: {', '.join(map(str, kinds))}")
-        if targets:
-            print(f"   targets ({len(targets)}):")
-            for t in targets:
-                print(f"     - {t}")
-        for rb in action.get("remote_branches") or []:
-            if isinstance(rb, dict):
-                print(
-                    f"   remote branch: {rb.get('remote')}/{rb.get('branch')} "
-                    f"class={rb.get('class')} expected_oid={rb.get('expected_oid')}"
-                )
-        print("   note: re-derive OIDs at execution time; do not trust plan tips")
-        print()
-if any(a.get("remote_branches") for _i, a in ordered):
-    print("Remote branch rows are outside that gate: apply-plan.sh --remote-branches prompts once per branch in an interactive terminal and --yes does not answer it.")
-print("Mutations: none; this invocation only renders the approval artifact.")
-PY
+  python3 -I "$(dirname "${BASH_SOURCE[0]}")/print_action_plan.py" "$APPLY_PLAN"
   exit $?
 fi
 
@@ -1263,10 +1126,12 @@ fleet_resolve_max_depth "$MAX_DEPTH" "$CONFIG_FILE"
 
 CLI_ROOT_COUNT=${#ROOT_ARGS[@]}
 CLI_REPO_COUNT=${#REPO_ARGS[@]}
+config_scope_count=0
 if [[ -n "$CONFIG_FILE" ]]; then
   fleet_load_config_scope "$CONFIG_FILE" "$CONFIG_DIR"
   ROOT_ARGS+=(${FLEET_CONFIG_ROOTS[@]+"${FLEET_CONFIG_ROOTS[@]}"})
   REPO_ARGS+=(${FLEET_CONFIG_REPOS[@]+"${FLEET_CONFIG_REPOS[@]}"})
+  config_scope_count=$((${#FLEET_CONFIG_ROOTS[@]} + ${#FLEET_CONFIG_REPOS[@]}))
 fi
 
 ACK_KEYS=()
@@ -1292,8 +1157,6 @@ is_acked() {
 UNRESOLVED_SCOPE=false
 FALLBACK_PROVENANCE=""
 SCOPE_FALLBACK_NOTE="so no repository scope resolved"
-PRE_FALLBACK_ROOTS=${#ROOT_ARGS[@]}
-PRE_FALLBACK_REPOS=${#REPO_ARGS[@]}
 if [[ ${#ROOT_ARGS[@]} -eq 0 && ${#REPO_ARGS[@]} -eq 0 ]]; then
   fallback_file="$(mktemp)"
   if scope_resolve_fallback "${NAMED_ARGS[@]}" >"$fallback_file"; then
@@ -1311,7 +1174,6 @@ if [[ ${#ROOT_ARGS[@]} -eq 0 && ${#REPO_ARGS[@]} -eq 0 ]]; then
   rm -f "$fallback_file"
 fi
 
-config_scope_count=$((PRE_FALLBACK_ROOTS - CLI_ROOT_COUNT + PRE_FALLBACK_REPOS - CLI_REPO_COUNT))
 cli_scope_label=""
 [[ "$CLI_REPO_COUNT" -gt 0 ]] && cli_scope_label="${CLI_REPO_COUNT} --repo"
 if [[ "$CLI_ROOT_COUNT" -gt 0 ]]; then
@@ -1449,18 +1311,8 @@ resolve_repo_worktree_root() {
   [[ -n "$CONFIGURED_WORKTREE_ROOT" ]]
 }
 
-directory_has_non_git_entries() {
-  local dir="$1" child name
-  [[ -e "$dir/.git" || -L "$dir/.git" ]] || return 1
-  for child in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
-    [[ -e "$child" || -L "$child" ]] || continue
-    name="${child##*/}"
-    case "$name" in
-      . | .. | .git) continue ;;
-      *) return 0 ;;
-    esac
-  done
-  return 0
+has_nested_git_entry() {
+  [[ -e "$1/.git" || -L "$1/.git" ]]
 }
 
 count_worktree_registrations() {
@@ -1477,7 +1329,7 @@ classify_bare_live_tree() {
   capture_text bare run_git_probe -C "$dir" rev-parse --is-bare-repository || return 1
   [[ "$bare" == "true" ]] || return 1
   wt_count="$(count_worktree_registrations "$dir")"
-  directory_has_non_git_entries "$dir" && has_content="true"
+  has_nested_git_entry "$dir" && has_content="true"
   if [[ "$has_content" != "true" && "$wt_count" -le 1 ]]; then
     return 1
   fi
@@ -1503,7 +1355,7 @@ record_bare_live_tree() {
 }
 
 record_rejected_target() {
-  local origin="$1" candidate="$2" config_reason="$3" discovery_reason="$4"
+  local origin="$1" candidate="$2" cli_message="$3" config_reason="$4" discovery_reason="$5"
   if [[ "$origin" == "config" ]]; then
     STALE_CONFIG_PATHS+=("$candidate")
     STALE_CONFIG_REASONS+=("$config_reason")
@@ -1515,6 +1367,8 @@ record_rejected_target() {
     else
       DISCOVERY_NONREPO_COUNT=$((DISCOVERY_NONREPO_COUNT + 1))
     fi
+  else
+    fail "$cli_message"
   fi
 }
 
@@ -1544,15 +1398,10 @@ BARE_LIVE_TREE_PATHS=()
 BARE_LIVE_TREE_EVIDENCE=()
 BARE_LIVE_TREE_COMMON_KEYS=()
 
-reject_target() {
-  local origin="$1" message="$2"
-  [[ "$origin" == "config" || "$origin" == "discovery" ]] && return 1
-  printf 'Error: ' >&2
-  display_value "$message" >&2
-  printf '\n' >&2
-  if [[ "$origin" == "default" ]]; then
-    if [[ -n "$CONFIG_FILE" ]]; then
-      cat >&2 <<EOF
+if [[ "$UNRESOLVED_SCOPE" == "true" ]]; then
+  printf 'Error: no scope resolved: no bare path, --root, or --repo, and no config-supplied fleet.root/fleet.repo\n' >&2
+  if [[ -n "$CONFIG_FILE" ]]; then
+    cat >&2 <<EOF
 
 No bare path, --root, or --repo was given, and the consumed config ($CONFIG_SOURCE: $CONFIG_FILE)
 carries no fleet.root or fleet.repo entries, $SCOPE_FALLBACK_NOTE. Add scope to that config:
@@ -1562,8 +1411,8 @@ carries no fleet.root or fleet.repo entries, $SCOPE_FALLBACK_NOTE. Add scope to 
 
 Or pass a bare path / --root <dir> / --repo <dir> for a one-off scope.
 EOF
-    else
-      cat >&2 <<EOF
+  else
+    cat >&2 <<EOF
 
 No bare path, --root, --repo, or --config was given, $SCOPE_FALLBACK_NOTE. Give it a scope instead:
 
@@ -1576,15 +1425,8 @@ Or run /repo-fleet-hygiene:setup apply to write a config the audit picks up on i
 
 Also tried, and none resolved: --named paths, ghq root --all when ghq is installed, an ancestor of the current working directory's checkout holding 2 or more Git repositories, and the current working directory when it is a Git checkout. The project directory is not a scope.
 EOF
-    fi
-    exit 3
   fi
-  exit 2
-}
-
-if [[ "$UNRESOLVED_SCOPE" == "true" ]]; then
-  reject_target default \
-    "no scope resolved: no bare path, --root, or --repo, and no config-supplied fleet.root/fleet.repo"
+  exit 3
 fi
 
 main_worktree() {
@@ -1601,8 +1443,7 @@ add_target() {
   local candidate="$1" origin="${2:-cli}" top common common_key main_top main_resolved
   local bare_live_evidence=""
   if [[ ! -d "$candidate" ]]; then
-    reject_target "$origin" "repository directory not found: $candidate"
-    record_rejected_target "$origin" "$candidate" \
+    record_rejected_target "$origin" "$candidate" "repository directory not found: $candidate" \
       "configured fleet.repo path is not a directory" \
       "$(discovery_skip_reason "$candidate" "discovered path is not a directory")"
     return 0
@@ -1614,15 +1455,13 @@ add_target() {
       record_bare_live_tree "$candidate" "$bare_live_evidence" "$(path_key "$common")"
       return 0
     fi
-    reject_target "$origin" "not a Git working tree: $candidate"
-    record_rejected_target "$origin" "$candidate" \
+    record_rejected_target "$origin" "$candidate" "not a Git working tree: $candidate" \
       "configured fleet.repo path is not a Git working tree" \
       "$(discovery_skip_reason "$candidate" "discovered path is not a Git working tree")"
     return 0
   }
   capture_text common run_git_probe -C "$candidate" rev-parse --path-format=absolute --git-common-dir || {
-    reject_target "$origin" "cannot resolve Git common directory: $candidate"
-    record_rejected_target "$origin" "$candidate" \
+    record_rejected_target "$origin" "$candidate" "cannot resolve Git common directory: $candidate" \
       "cannot resolve the Git common directory for the configured path" \
       "$(discovery_skip_reason "$candidate" "cannot resolve the Git common directory for the discovered path")"
     return 0
@@ -1659,8 +1498,7 @@ fleet_on_symlink() { DISCOVERY_SYMLINK_PATHS+=("$1"); }
 
 fleet_on_unreadable() {
   if [[ "$2" == 1 ]]; then
-    reject_target discovery "not a Git working tree: $1"
-    record_rejected_target discovery "$1" "" "discovered path is not readable"
+    record_rejected_target discovery "$1" "" "" "discovered path is not readable"
   else
     DISCOVERY_UNREADABLE_COUNT=$((DISCOVERY_UNREADABLE_COUNT + 1))
   fi
@@ -1671,22 +1509,21 @@ ROOT_COUNTS=()
 for ((root_index = 0; root_index < ${#ROOT_ARGS[@]}; root_index++)); do
   root="${ROOT_ARGS[$root_index]}"
   [[ -n "$root" ]] || continue
+  cli_reason=""
   if [[ ! -d "$root" ]]; then
-    [[ "$root_index" -ge "$CLI_ROOT_COUNT" ]] || fail "discovery root not found: $root"
-    STALE_CONFIG_PATHS+=("$root")
-    STALE_CONFIG_REASONS+=("configured fleet.root path is not a directory")
-    continue
+    cli_reason="discovery root not found"
+    config_reason="configured fleet.root path is not a directory"
+  elif [[ -L "$root" ]]; then
+    cli_reason="discovery root is a symlink (refused)"
+    config_reason="configured fleet.root path is a symlink; discovery refuses symlinked roots"
+  elif [[ ! -r "$root" || ! -x "$root" ]]; then
+    cli_reason="discovery root is not traversable"
+    config_reason="configured fleet.root path is not readable/executable"
   fi
-  if [[ -L "$root" ]]; then
-    [[ "$root_index" -ge "$CLI_ROOT_COUNT" ]] || fail "discovery root is a symlink (refused): $root"
+  if [[ -n "$cli_reason" ]]; then
+    [[ "$root_index" -ge "$CLI_ROOT_COUNT" ]] || fail "$cli_reason: $root"
     STALE_CONFIG_PATHS+=("$root")
-    STALE_CONFIG_REASONS+=("configured fleet.root path is a symlink; discovery refuses symlinked roots")
-    continue
-  fi
-  if [[ ! -r "$root" || ! -x "$root" ]]; then
-    [[ "$root_index" -ge "$CLI_ROOT_COUNT" ]] || fail "discovery root is not traversable: $root"
-    STALE_CONFIG_PATHS+=("$root")
-    STALE_CONFIG_REASONS+=("configured fleet.root path is not readable/executable")
+    STALE_CONFIG_REASONS+=("$config_reason")
     continue
   fi
   root_before=${#TARGETS[@]}
@@ -1717,48 +1554,22 @@ SELECTED_URL=""
 select_remote() {
   local repo="$1" remotes name
   local -a remote_names=()
-  if run_git_probe -C "$repo" remote get-url origin >/dev/null 2>&1; then
+  if capture_text SELECTED_URL run_git_probe -C "$repo" remote get-url origin; then
     SELECTED_REMOTE="origin"
-  else
-    capture_text remotes run_git_probe -C "$repo" remote
-    while IFS= read -r name; do
-      if [[ -n "$name" ]]; then
-        remote_names+=("$name")
-      fi
-    done <<<"$remotes"
-    if [[ ${#remote_names[@]} -eq 1 ]]; then
-      SELECTED_REMOTE="${remote_names[0]}"
-    else
-      SELECTED_REMOTE=""
-      return 1
-    fi
+    return 0
   fi
-  capture_text SELECTED_URL run_git_probe -C "$repo" remote get-url "$SELECTED_REMOTE" || return 1
-}
-
-parse_github_url() {
-  local url="$1" rest authority path host
-  PARSED_KEY=""
-  PARSED_SLUG=""
-  if [[ "$url" == *://* ]]; then
-    rest="${url#*://}"
-    authority="${rest%%/*}"
-    path="${rest#*/}"
-    host="${authority##*@}"
-    host="${host%%:*}"
-  elif [[ "$url" =~ ^[^@]+@([^:]+):(.+)$ ]]; then
-    host="${BASH_REMATCH[1]}"
-    path="${BASH_REMATCH[2]}"
-  else
+  capture_text remotes run_git_probe -C "$repo" remote
+  while IFS= read -r name; do
+    if [[ -n "$name" ]]; then
+      remote_names+=("$name")
+    fi
+  done <<<"$remotes"
+  if [[ ${#remote_names[@]} -ne 1 ]]; then
+    SELECTED_REMOTE=""
     return 1
   fi
-  host="$(lower "$host")"
-  path="${path#/}"
-  path="${path%/}"
-  path="${path%.git}"
-  [[ "$host" == "github.com" && "$path" =~ ^[^/]+/[^/]+$ ]] || return 1
-  PARSED_SLUG="$path"
-  PARSED_KEY="github.com/$(lower "$path")"
+  SELECTED_REMOTE="${remote_names[0]}"
+  capture_text SELECTED_URL run_git_probe -C "$repo" remote get-url "$SELECTED_REMOTE" || return 1
 }
 
 lookup_override() {
@@ -1803,8 +1614,10 @@ github_identity() {
   if ! result="$(run_bounded_gh api "repos/$slug" --hostname github.com --method GET \
     --template '{{printf "%s\t%s" .full_name .default_branch}}' 2>&1)"; then
     if [[ "$result" == *"HTTP 404"* ]]; then
+      GH_ID_STATUS="INACCESSIBLE"
       error="HTTP 404 (not found or inaccessible)"
     elif [[ "$result" == *"HTTP 403"* ]]; then
+      GH_ID_STATUS="INACCESSIBLE"
       error="HTTP 403 (forbidden or inaccessible)"
     else
       error="GitHub API request failed"
@@ -1829,11 +1642,15 @@ IDENT_PATHS=()
 json_escape() {
   local s="$1" out="" i c hex o
   local LC_ALL=C
+  if [[ "$s" != *[\"\\[:cntrl:]]* ]]; then
+    printf '%s' "$s"
+    return 0
+  fi
   for ((i = 0; i < ${#s}; i++)); do
     c="${s:i:1}"
     case "$c" in
       '"') out+='\"' ;;
-      $'\\') out+=$'\\' ;;
+      $'\\') out+=$'\\\\' ;;
       $'\b') out+='\b' ;; # portability-ok: bash ANSI-C quoted backspace byte for JSON escape, not GNU grep \\b word-boundary
       $'\f') out+='\f' ;;
       $'\n') out+='\n' ;;
@@ -1902,9 +1719,10 @@ repo_kind_counts_text() {
 print_collapsed_target_detail() {
   local repo_idx="$1"
   local i target t j kinds_line
-  local -a targets=()
+  local -a targets=() repo_findings=()
   for ((i = 0; i < ${#F_KIND[@]}; i++)); do
     [[ "${F_REPO_IDX[$i]}" == "$repo_idx" ]] || continue
+    repo_findings+=("$i")
     target="${F_TARGET[$i]}"
     array_contains "$target" "${targets[@]:-}" || targets+=("$target")
   done
@@ -1916,13 +1734,13 @@ print_collapsed_target_detail() {
   for t in "${targets[@]}"; do
     print_field Target "$t"
     kinds_line=""
-    for ((j = 0; j < ${#F_KIND[@]}; j++)); do
-      [[ "${F_REPO_IDX[$j]}" == "$repo_idx" && "${F_TARGET[$j]}" == "$t" ]] || continue
+    for j in "${repo_findings[@]}"; do
+      [[ "${F_TARGET[$j]}" == "$t" ]] || continue
       kinds_line+="${kinds_line:+, }${F_KIND[$j]} (${F_CONF[$j]})"
     done
     print_field Findings "$kinds_line"
-    for ((j = 0; j < ${#F_KIND[@]}; j++)); do
-      [[ "${F_REPO_IDX[$j]}" == "$repo_idx" && "${F_TARGET[$j]}" == "$t" ]] || continue
+    for j in "${repo_findings[@]}"; do
+      [[ "${F_TARGET[$j]}" == "$t" ]] || continue
       print_field Finding "${F_KIND[$j]}"
       print_field Confidence "${F_CONF[$j]}"
       print_field Evidence "${F_EVIDENCE[$j]}"
@@ -1946,7 +1764,8 @@ classify_unmerged_remote_branches() {
     -n "$canonical_remote" && -n "$canonical_key" && -n "$github_repo" &&
     -n "$default_branch" ]] || return 0
   local -a any_branches=() any_closed=()
-  local name i has_merged any_rows="" any_gap=false any_key any_state any_oid any_num any_url
+  local -A any_rows=()
+  local name i any_rest any_gap=false any_key any_state any_oid any_num any_url
   local any_total any_nodes any_blocked any_class target live_out live_status live_oid l_oid l_ref
   local closed_row rb_num rb_url evidence
   for ((i = 0; i < ${#REMOTE_BRANCH_NAMES[@]}; i++)); do
@@ -1955,11 +1774,7 @@ classify_unmerged_remote_branches() {
     [[ "$name" != "$default_branch" && "$name" != "$current_branch" ]] || continue
     [[ "$name" =~ [[:cntrl:]] ]] && continue
     array_contains "$name" "${WT_BRANCHES[@]:-}" && continue
-    has_merged=false
-    while IFS=$'\t' read -r pr_num pr_branch _; do
-      [[ -n "$pr_num" && "$pr_branch" == "$name" ]] && has_merged=true && break
-    done <<<"$repo_pr_rows"
-    [[ "$has_merged" == "true" ]] || any_branches+=("$name")
+    [[ -n "${MERGED_PR_ROWS["b:$name"]:-}" ]] || any_branches+=("$name")
   done
   [[ ${#any_branches[@]} -gt 0 ]] || return 0
 
@@ -1980,7 +1795,9 @@ classify_unmerged_remote_branches() {
         "Restore GitHub access/authentication and rerun"
       return 0
     fi
-    any_rows+="$gql_page_rows"$'\n'
+    while IFS=$'\t' read -r any_key any_rest; do
+      [[ -z "$any_key" ]] || any_rows["$any_key"]+="$any_rest"$'\n'
+    done <<<"$gql_page_rows"
     gql_page_start=$gql_page_end
   done
 
@@ -1988,8 +1805,8 @@ classify_unmerged_remote_branches() {
     name="${any_branches[$i]}"
     target="$canonical :: $canonical_remote/$name"
     any_total="" any_nodes=0 any_blocked=false any_closed=()
-    while IFS=$'\t' read -r any_key any_state any_oid any_num any_url; do
-      [[ "$any_key" == "h$i" ]] || continue
+    while IFS=$'\t' read -r any_state any_oid any_num any_url; do
+      [[ -n "$any_state" ]] || continue
       if [[ "$any_state" == "TOTAL" ]]; then
         any_total="$any_oid"
         continue
@@ -2000,7 +1817,7 @@ classify_unmerged_remote_branches() {
       else
         any_blocked=true
       fi
-    done <<<"$any_rows"
+    done <<<"${any_rows["h$i"]:-}"
     if [[ ! "$any_total" =~ ^[0-9]+$ ]]; then
       any_gap=true
       continue
@@ -2073,31 +1890,33 @@ classify_unmerged_remote_branches() {
 }
 
 find_merged_pr() {
-  local want_branch="$1" want_tip="$2"
+  local want_branch="$1" want_tip="$2" pr_row
   pr_match="" pr_any=""
-  while IFS=$'\t' read -r pr_num pr_branch pr_oid pr_merged pr_url; do
-    [[ -n "$pr_num" && "$pr_branch" == "$want_branch" ]] || continue
-    [[ -z "$pr_any" ]] && pr_any="$pr_num|$pr_oid|$pr_merged|$pr_url"
+  while IFS= read -r pr_row; do
+    [[ -n "$pr_row" ]] || continue
+    [[ -z "$pr_any" ]] && pr_any="$pr_row"
+    IFS='|' read -r _ pr_oid _ <<<"$pr_row"
     if [[ "$pr_oid" == "$want_tip" ]]; then
-      pr_match="$pr_num|$pr_oid|$pr_merged|$pr_url"
+      pr_match="$pr_row"
       return 0
     fi
-  done <<<"$repo_pr_rows"
+  done <<<"${MERGED_PR_ROWS["b:$want_branch"]:-}"
 }
 
 analyze_repo() {
   local discovered="$1" discovered_remote="" discovered_url="" discovered_key="" discovered_slug=""
-  local canonical="$discovered" canonical_remote="" canonical_url="" canonical_key="" canonical_slug=""
+  local canonical="$discovered" canonical_remote="" canonical_key="" canonical_slug=""
   local override_source="git-native" expected_actual="" expected_default="" expected_reason=""
   local canonical_actual="" canonical_reason="" github_repo="" default_branch="" current_branch=""
   local expected_common="" branch tip pr_match pr_any
   local pr_num pr_branch pr_oid pr_merged pr_url attached wt_index branch_index is_main
   local ref_record branch_status=1 branch_inventory_valid=true
   local remote_ref_record remote_branch_status=1 remote_branch_short
-  local repo_pr_rows="" repo_pr_available=false protected=false
+  local -A MERGED_PR_ROWS=()
+  local repo_pr_available=false protected=false
   local remote_inventory_failed=false
   local gql_owner="" gql_name="" gql_owner_esc="" gql_name_esc="" gql_query="" gql_page_rows=""
-  local gql_page_start=0 gql_page_end=0 gql_alias_i=0 gql_bi=0 gql_branch_esc=""
+  local gql_page_start=0 gql_page_end=0 gql_bi=0 gql_branch_esc=""
   local -a WT_PATHS=() WT_BRANCHES=() WT_PRUNABLE=() WT_LOCKED=()
   local -a WT_PRESENT=() WT_PREFIX_STATUS=() WT_PREFIX=()
   local -a WT_COMMON_DIR_STATUS=() WT_COMMON_DIR=()
@@ -2109,8 +1928,6 @@ analyze_repo() {
   local -a BRANCH_PR_MATCH=() BRANCH_PR_ANY=() BRANCH_ANCESTRY=()
   local -a GQL_BRANCHES=()
   local remote_tip ri ancestry_status
-  local origin_url=""
-  REPO_FINDING_COUNT=0
 
   select_remote "$discovered" && {
     discovered_remote="$SELECTED_REMOTE"
@@ -2123,13 +1940,13 @@ analyze_repo() {
 
   if [[ -n "$discovered_key" ]] && lookup_override "$discovered_key"; then
     [[ -d "$OVERRIDE_VALUE" ]] || {
-      begin_repo_record "$discovered" "unresolved" "${discovered_key:-unknown}" "$override_source"
+      begin_repo_record "$discovered" "unresolved" "$discovered_key" "$override_source"
       emit_finding canonical-override-invalid "$OVERRIDE_VALUE" \
         "override for $discovered_key is not a directory" "Correct the override and rerun"
       return
     }
     capture_text canonical run_git_probe -C "$OVERRIDE_VALUE" rev-parse --show-toplevel || {
-      begin_repo_record "$discovered" "unresolved" "${discovered_key:-unknown}" "$override_source"
+      begin_repo_record "$discovered" "unresolved" "$discovered_key" "$override_source"
       emit_finding canonical-override-invalid "$OVERRIDE_VALUE" \
         "override for $discovered_key is not a Git working tree" "Correct the override and rerun"
       return
@@ -2137,14 +1954,17 @@ analyze_repo() {
     override_source="configured"
   fi
 
-  select_remote "$canonical" && {
+  if [[ "$canonical" == "$discovered" ]]; then
+    canonical_remote="$discovered_remote"
+    canonical_key="$discovered_key"
+    canonical_slug="$discovered_slug"
+  elif select_remote "$canonical"; then
     canonical_remote="$SELECTED_REMOTE"
-    canonical_url="$SELECTED_URL"
-    if parse_github_url "$canonical_url"; then
+    if parse_github_url "$SELECTED_URL"; then
       canonical_key="$PARSED_KEY"
       canonical_slug="$PARSED_SLUG"
     fi
-  }
+  fi
 
   begin_repo_record "$discovered" "$canonical" "${discovered_key:-unknown}" "$override_source"
 
@@ -2164,7 +1984,7 @@ analyze_repo() {
           "GitHub REST resolved the configured remote identity to canonical full_name $expected_actual; branch and worktree analysis continues against that resolved identity" \
           "Review git remote set-url for $discovered_remote in $discovered"
       fi
-    elif [[ "$expected_reason" == *"HTTP 404"* || "$expected_reason" == *"HTTP 403"* ]] && is_acked "$discovered_key"; then
+    elif [[ "$GH_ID_STATUS" == "INACCESSIBLE" ]] && is_acked "$discovered_key"; then
       emit_finding_as ACKNOWLEDGED "Acknowledged; no GitHub evidence combined" \
         github-identity-unavailable "$discovered_key" \
         "$expected_reason; acknowledged known-inaccessible via fleet.ackUnavailable" \
@@ -2180,7 +2000,7 @@ analyze_repo() {
     IDENT_KEYS+=("github.com/$(lower "$github_repo")")
     IDENT_PATHS+=("$discovered")
   elif [[ -n "$discovered_key" ]]; then
-    IDENT_KEYS+=("$(lower "$discovered_key")")
+    IDENT_KEYS+=("$discovered_key")
     IDENT_PATHS+=("$discovered")
   fi
 
@@ -2192,7 +2012,7 @@ analyze_repo() {
         "Correct the canonical override/remote and rerun"
       return
     fi
-    if [[ "$(lower "$canonical_key")" != "$(lower "$discovered_key")" ]]; then
+    if [[ "$canonical_key" != "$discovered_key" ]]; then
       github_identity "$canonical_slug"
       canonical_actual="$GH_ID_ACTUAL"
       canonical_reason="$GH_ID_REASON"
@@ -2219,10 +2039,10 @@ analyze_repo() {
     return
   }
 
-  local canonical_top canonical_bare="false" canonical_bare_text
-  capture_text canonical_bare_text run_git_probe -C "$canonical" rev-parse --is-bare-repository
-  [[ "$canonical_bare_text" == "true" ]] && canonical_bare="true"
+  local canonical_top canonical_bare=""
   capture_text canonical_top run_git_probe -C "$canonical" rev-parse --show-toplevel
+  [[ -n "$canonical_top" ]] ||
+    capture_text canonical_bare run_git_probe -C "$canonical" rev-parse --is-bare-repository
   if [[ -z "$canonical_top" && "$canonical_bare" != "true" ]]; then
     emit_finding worktree-placement-unverifiable "$canonical" \
       "git rev-parse --show-toplevel gave no working-tree root for a non-bare canonical checkout" \
@@ -2257,10 +2077,9 @@ analyze_repo() {
   fi
   push_worktree_record "$wt_path" "$wt_branch" "$wt_prunable" "$wt_locked"
 
-  if capture_text origin_url run_git_probe -C "$canonical" remote get-url origin &&
-    [[ -n "$origin_url" ]] && parse_github_url "$origin_url"; then
-    WT_ORIGIN_OWNER="${PARSED_SLUG%%/*}"
-    WT_ORIGIN_REPO="${PARSED_SLUG#*/}"
+  if [[ "$canonical_remote" == "origin" && -n "$canonical_slug" ]]; then
+    WT_ORIGIN_OWNER="${canonical_slug%%/*}"
+    WT_ORIGIN_REPO="${canonical_slug#*/}"
   fi
   for ((wt_index = 0; wt_index < ${#WT_PATHS[@]}; wt_index++)); do
     wt_path="${WT_PATHS[$wt_index]}"
@@ -2393,7 +2212,6 @@ analyze_repo() {
     else
       gql_owner_esc="$(graphql_string_escape "$gql_owner")"
       gql_name_esc="$(graphql_string_escape "$gql_name")"
-      GQL_BRANCHES=()
       for branch in "${BRANCH_NAMES[@]:-}"; do
         [[ -n "$branch" && "$branch" != "$default_branch" ]] || continue
         [[ "$branch" =~ [[:cntrl:]] ]] && continue
@@ -2406,17 +2224,13 @@ analyze_repo() {
           GQL_BRANCHES+=("$remote_branch_short")
       done
       repo_pr_available=true
-      repo_pr_rows=""
-      gql_page_start=0
       while [[ "$gql_page_start" -lt "${#GQL_BRANCHES[@]}" ]]; do
         gql_page_end=$((gql_page_start + MERGED_PR_GRAPHQL_ALIAS_PAGE))
         [[ "$gql_page_end" -gt "${#GQL_BRANCHES[@]}" ]] && gql_page_end=${#GQL_BRANCHES[@]}
         gql_query='query{rateLimit{cost nodeCount}'
-        gql_alias_i=0
         for ((gql_bi = gql_page_start; gql_bi < gql_page_end; gql_bi++)); do
           gql_branch_esc="$(graphql_string_escape "${GQL_BRANCHES[$gql_bi]}")"
-          gql_query+="b${gql_alias_i}:repository(owner:\"${gql_owner_esc}\",name:\"${gql_name_esc}\"){pullRequests(headRefName:\"${gql_branch_esc}\",first:1,states:[MERGED]){nodes{number headRefName headRefOid mergedAt url}}}"
-          gql_alias_i=$((gql_alias_i + 1))
+          gql_query+="b$((gql_bi - gql_page_start)):repository(owner:\"${gql_owner_esc}\",name:\"${gql_name_esc}\"){pullRequests(headRefName:\"${gql_branch_esc}\",first:1,states:[MERGED]){nodes{number headRefName headRefOid mergedAt url}}}"
         done
         gql_query+='}'
         if ! gql_page_rows="$(run_bounded_gh api graphql --hostname github.com -f "query=$gql_query" \
@@ -2424,13 +2238,9 @@ analyze_repo() {
           repo_pr_available=false
           break
         fi
-        if [[ -n "$gql_page_rows" ]]; then
-          if [[ -n "$repo_pr_rows" ]]; then
-            repo_pr_rows+=$'\n'"$gql_page_rows"
-          else
-            repo_pr_rows="$gql_page_rows"
-          fi
-        fi
+        while IFS=$'\t' read -r pr_num pr_branch pr_oid pr_merged pr_url; do
+          [[ -z "$pr_num" ]] || MERGED_PR_ROWS["b:$pr_branch"]+="$pr_num|$pr_oid|$pr_merged|$pr_url"$'\n'
+        done <<<"$gql_page_rows"
         gql_page_start=$gql_page_end
       done
       if [[ "$repo_pr_available" != "true" ]]; then
@@ -2730,6 +2540,8 @@ fleet_clean=0
 for ((ri = 0; ri < ${#R_DISCOVERED[@]}; ri++)); do
   verdict="$(repo_verdict "$ri")"
   kinds="$(repo_kind_counts_text "$ri")"
+  R_VERDICT+=("$verdict")
+  R_KIND_COUNTS+=("$kinds")
   printf 'Repo: '
   display_value "${R_CANONICAL[$ri]}"
   printf '\n'
@@ -2848,12 +2660,9 @@ rb_index() {
 }
 
 ACTION_ORDER=()
-for ((i = 0; i < ${#ACTION_SKILL[@]}; i++)); do
-  ACTION_ORDER+=("$i")
-done
-if [[ ${#ACTION_ORDER[@]} -gt 0 ]]; then
+if [[ ${#ACTION_SKILL[@]} -gt 0 ]]; then
   mapfile -t ACTION_ORDER < <(
-    for i in "${ACTION_ORDER[@]}"; do
+    for i in "${!ACTION_SKILL[@]}"; do
       printf '%s\t%s\t%05d\n' "${ACTION_PHASE[$i]}" "${ACTION_CANONICAL[$i]}" "$i"
     done | LC_ALL=C sort | awk -F '\t' '{print $3+0}'
   )
@@ -2923,19 +2732,19 @@ fi
   printf '  "repositories": [\n'
   for ((ri = 0; ri < ${#R_DISCOVERED[@]}; ri++)); do
     [[ "$ri" -gt 0 ]] && printf ',\n'
-    verdict="$(repo_verdict "$ri")"
-    kinds="$(repo_kind_counts_text "$ri")"
     printf '    {\n'
     printf '      "discovered": "%s",\n' "$(json_escape "${R_DISCOVERED[$ri]}")"
     printf '      "canonical": "%s",\n' "$(json_escape "${R_CANONICAL[$ri]}")"
     printf '      "remote": "%s",\n' "$(json_escape "${R_REMOTE[$ri]}")"
-    printf '      "verdict": "%s",\n' "$(json_escape "$verdict")"
-    printf '      "kind_counts_text": "%s",\n' "$(json_escape "$kinds")"
+    printf '      "verdict": "%s",\n' "$(json_escape "${R_VERDICT[$ri]}")"
+    printf '      "kind_counts_text": "%s",\n' "$(json_escape "${R_KIND_COUNTS[$ri]}")"
     printf '      "audited": %s,\n' "${R_COUNTED[$ri]}"
     printf '      "targets": [\n'
     target_list=()
+    repo_findings=()
     for ((fi = 0; fi < ${#F_KIND[@]}; fi++)); do
       [[ "${F_REPO_IDX[$fi]}" == "$ri" ]] || continue
+      repo_findings+=("$fi")
       t="${F_TARGET[$fi]}"
       array_contains "$t" "${target_list[@]:-}" || target_list+=("$t")
     done
@@ -2946,8 +2755,8 @@ fi
       printf '          "target": "%s",\n' "$(json_escape "$t")"
       printf '          "findings": [\n'
       first_finding=true
-      for ((fi = 0; fi < ${#F_KIND[@]}; fi++)); do
-        [[ "${F_REPO_IDX[$fi]}" == "$ri" && "${F_TARGET[$fi]}" == "$t" ]] || continue
+      for fi in "${repo_findings[@]}"; do
+        [[ "${F_TARGET[$fi]}" == "$t" ]] || continue
         [[ "$first_finding" == "true" ]] && first_finding=false || printf ',\n'
         printf '            {\n'
         printf '              "kind": "%s",\n' "$(json_escape "${F_KIND[$fi]}")"
@@ -3051,7 +2860,7 @@ if [[ "$DETAIL" == "true" ]]; then
     print_field Canonical "${R_CANONICAL[$ri]}"
     print_field 'Canonical resolution' "${R_RESOLUTION[$ri]}"
     print_field Remote "${R_REMOTE[$ri]}"
-    print_field Verdict "$(repo_verdict "$ri")"
+    print_field Verdict "${R_VERDICT[$ri]}"
     print_collapsed_target_detail "$ri"
   done
   if [[ "$fleet_level_count" -gt 0 ]]; then

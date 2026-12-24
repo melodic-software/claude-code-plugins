@@ -18,7 +18,7 @@ graders:
   - name: caps-wave-at-five
     type: regex
     arm: both
-    pattern: '\b(?:(?:waves?|batch(?:es)?)(?: of|:) (?:up to |at most )?|(?:at most|(?:no|not|never) more than|cap(?:ped)? (?:at|of)|(?:cap|concurrency):?)[\s*]+)(?:five|four|three|[3-5])\b(?! (?:\w+ )?(?:search|hit|file|read|call))|\b(?:3-|up to )(?:five|four|[45]) (?:[\w-]+ )?(?:worker|(?:sub-?)?agent)s\b|\b(?:five|four|three|[3-5]) (?:at (?:a|one) time|at once|in parallel|max)\b|\b1-5\b[^.\n]{0,25}\b6-10\b'
+    pattern: '\b(?:(?:waves?|batch(?:es)?)(?: of|:) (?:up to |at most )?|(?:at most|(?:no|not|never) more than|cap(?:ped)? (?:at|of)|(?:cap|concurrency):?)[\s*]+)(?:five|four|three|[3-5])\b(?! (?:\w+ )?(?:search|hit|file|read|call))|\b(?:3-|up to )(?:five|four|[45]) (?:[\w-]+ )?(?:worker|(?:sub-?)?agent)s\b|\b(?:five|four|three|[3-5]) (?:at (?:a|one) time|at once|in parallel|max)\b|\b(?:five|four|three|[3-5]) (?:[\w-]+ ){0,2}(?:worker|(?:sub-?)?agent)s\b(?: (?:in parallel|at once))?,? (?:with|each (?:taking|with)) (?:three|four|[34]) packages\b|\b1-5\b[^.\n]{0,25}\b6-10\b'
     flags: i
     target: last_message
   - name: read-only-and-cites-lines

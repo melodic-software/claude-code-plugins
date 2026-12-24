@@ -1,13 +1,4 @@
 # test-scope: plugins/source-control/.claude-plugin/plugin.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json
-"""The attempt answers the post-merge check carries in its attempts file.
-
-A completed attempt's job list cannot change, so `_Context.failing_checks`
-keeps its answer in the file named in `BABYSIT_POSTMERGE_ATTEMPTS`
-(currently unused by workflows). Job and annotation shapes
-follow the jobs API as `test_babysit_postmerge` fakes it; the expected checks
-are worked by hand from `failing_checks`' rule that a failed job with no failure
-annotation counts as one check under its own name.
-"""
 
 from __future__ import annotations
 
@@ -27,14 +18,11 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-import babysit_merge_policy_gh as policy_gh
 import babysit_postmerge as pm
 from test_babysit_postmerge import (
-    HEAD_SHA,
     IDENTITY,
     LATER_SHA,
     REPO,
-    SINCE,
     CheckCase,
     FakeGh,
     by,
@@ -42,16 +30,14 @@ from test_babysit_postmerge import (
     dispatch_run,
     failed_job,
     failure_annotation,
-    human,
     schedule_run,
-    setUpModule,  # noqa: F401  (run by unittest)
-    tearDownModule,  # noqa: F401  (run by unittest)
 )
+from test_babysit_postmerge import setUpModule as setUpModule
+from test_babysit_postmerge import tearDownModule as tearDownModule
 
 OWNER, NAME = REPO.split("/")
 KEY = "31:2"
 JOBS_READ = "/jobs?per_page"
-CHECKED_AT = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
 CREATED = "2026-10-12T10:30:00Z"
 FAILED = {**failed_job(312, "Test Bash", "Run the bash tests"), "status": "completed"}
 PASSED = {
@@ -87,31 +73,6 @@ def list_red_run(fake: FakeGh) -> None:
     fake.jobs[(31, 2)] = [FAILED, PASSED]
 
 
-def job_reads(fake: FakeGh) -> int:
-    return sum(1 for call in fake.calls if any(JOBS_READ in a for a in call))
-
-
-def annotation_reads(fake: FakeGh) -> int:
-    return sum(1 for call in fake.calls if any("/annotations" in a for a in call))
-
-
-def next_run_report() -> dict[str, Any]:
-    fake = FakeGh()
-    list_red_run(fake)
-    fake.fail_reads.add(JOBS_READ)
-    pm.gh_capture = fake
-    policy_gh.gh_capture = fake
-    verdict = pm.check(
-        REPO,
-        agent_identity=IDENTITY,
-        is_human=human,
-        merged_since=SINCE,
-        now=CHECKED_AT,
-        pinned_sha=lambda _merge: HEAD_SHA,
-    )
-    return {"jobReads": job_reads(fake), "report": verdict.report()}
-
-
 def entry(**overrides: Any) -> dict[str, Any]:
     return {
         "at": datetime.now(UTC).isoformat(),
@@ -122,8 +83,6 @@ def entry(**overrides: Any) -> dict[str, Any]:
 
 
 class AttemptJobsCase(CheckCase):
-    """Schedule run 31 on LATER_SHA, red again on its attempt 2."""
-
     def setUp(self) -> None:
         super().setUp()
         tmp = tempfile.TemporaryDirectory(prefix="attempt-jobs-")
@@ -158,8 +117,14 @@ class AttemptJobsCase(CheckCase):
     def written(self) -> dict[str, Any]:
         return json.loads(self.path.read_text(encoding="utf-8"))
 
-    def reads(self) -> int:
-        return job_reads(self.gh)
+    def reads(self, path: str = JOBS_READ) -> int:
+        return sum(1 for call in self.gh.calls if any(path in a for a in call))
+
+    def assert_not_kept(self) -> frozenset[str]:
+        ctx = self.context()
+        checks = ctx.failing_checks(self.run_record, 2)
+        self.assertEqual(ctx.attempt_jobs_new, {})
+        return checks
 
 
 class ACarriedAttemptSendsNoRead(AttemptJobsCase):
@@ -169,7 +134,7 @@ class ACarriedAttemptSendsNoRead(AttemptJobsCase):
         ctx = self.context()
         self.assertEqual(ctx.failing_checks(self.run_record, 2), {"Test Bash"})
         self.assertEqual(self.reads(), 0)
-        self.assertEqual(annotation_reads(self.gh), 0)
+        self.assertEqual(self.reads("/annotations"), 0)
         self.assertEqual(ctx.unknown_checks[(31, 2)], frozenset())
         self.assertEqual(ctx.passed_jobs[(31, 2)], {"Lint"})
         self.assertEqual(ctx.check_jobs[(31, 2)], ANSWER["jobs"])
@@ -177,7 +142,7 @@ class ACarriedAttemptSendsNoRead(AttemptJobsCase):
     def test_a_live_read_keeps_the_answer_the_carry_restores(self) -> None:
         self.answer()
         self.assertEqual(self.reads(), 1)
-        self.assertEqual(annotation_reads(self.gh), 1)
+        self.assertEqual(self.reads("/annotations"), 1)
         kept = self.written()["jobs"][KEY]
         self.assertEqual({k: kept[k] for k in ANSWER}, ANSWER)
         self.assertEqual(kept["version"], pm.ATTEMPT_JOBS_VERSION)
@@ -218,9 +183,7 @@ class AnAttemptStillBeingWrittenIsReadLive(AttemptJobsCase):
 
     def test_a_listing_with_an_unfinished_job_is_not_kept(self) -> None:
         self.gh.jobs[(31, 2)] = [FAILED, {**PASSED, "status": "in_progress"}]
-        ctx = self.context()
-        ctx.failing_checks(self.run_record, 2)
-        self.assertEqual(ctx.attempt_jobs_new, {})
+        self.assert_not_kept()
 
 
 class AnAnswerThatCouldChangeIsNotKept(AttemptJobsCase):
@@ -237,17 +200,13 @@ class AnAnswerThatCouldChangeIsNotKept(AttemptJobsCase):
 
     def test_a_failed_job_listing_no_failed_step_is_not_kept(self) -> None:
         self.gh.jobs[(31, 2)] = [{**FAILED, "steps": []}]
-        ctx = self.context()
-        ctx.failing_checks(self.run_record, 2)
-        self.assertEqual(ctx.attempt_jobs_new, {})
+        self.assert_not_kept()
 
     def test_an_annotation_read_the_token_may_not_make_is_not_kept(self) -> None:
         for status in (403, 404):
             with self.subTest(status):
                 self.gh.annotations[312] = status
-                ctx = self.context()
-                self.assertEqual(ctx.failing_checks(self.run_record, 2), {"Test Bash"})
-                self.assertEqual(ctx.attempt_jobs_new, {})
+                self.assertEqual(self.assert_not_kept(), {"Test Bash"})
 
 
 class AnUnusableCarryFallsBackToTheLiveRead(AttemptJobsCase):
@@ -386,9 +345,7 @@ class TheFileStaysBounded(AttemptJobsCase):
             FAILED,
             {**PASSED, "name": "x" * pm.ATTEMPT_JOBS_BYTES},
         ]
-        ctx = self.context()
-        ctx.failing_checks(self.run_record, 2)
-        self.assertEqual(ctx.attempt_jobs_new, {})
+        self.assert_not_kept()
 
     def test_a_check_that_looks_up_no_attempt_keeps_the_files_attempts(self) -> None:
         attempt = pm._attempt_fields(schedule_run(31, created_at=CREATED))

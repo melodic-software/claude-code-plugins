@@ -1,11 +1,3 @@
-/**
- * Stand-in for the `playwright` package in CLI tests. Without a fixture,
- * chromium.launch rejects so no browser can start. With
- * PLAYWRIGHT_STUB_FIXTURE=<json path>, it returns a scripted browser whose
- * page.evaluate answers from `{ "evaluate": [{ "when": "<substring of the
- * callback source>", "value": <result> }] }`, first match wins; an evaluate
- * no rule matches rejects so a new code path fails loudly.
- */
 import { readFileSync } from "node:fs";
 
 function loadRules() {

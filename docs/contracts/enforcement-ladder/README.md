@@ -56,7 +56,7 @@ The code is changed so the mistake cannot be expressed.
 A machine asserts the rule and can block. The "runs at" column says where each check runs. Unless
 a row says otherwise, the same command runs locally, at the stage the check-placement contract
 assigns, and in CI, which is the default to aim for. The contract:
-<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md>.
+<https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement.md>.
 
 | Rung | What it is | Runs at |
 |---|---|---|
@@ -79,14 +79,14 @@ prints a notice naming the rename. The alias is removed in 4.0.0.
 The `formatter` rung holds a style rule a formatter can enforce, and sits above the linter rungs
 because a formatter rewrites a violation as well as reporting it. The format command is the
 `fix-cmd` of the repository's ecosystem record (the ecosystem-commands contract,
-`docs/contracts/ecosystem-commands/`); the rule lands in that command or in the format setting it
+`lib/references/ecosystem-commands.md`); the rule lands in that command or in the format setting it
 reads. A style rule no recorded format command can enforce takes a linter rung.
 
 The four linter rungs (`editorconfig-severity`, `analyzer-pack-rule`, `custom-analyzer`,
 `syntax-pattern-rule`) sit between `formatter` and `architecture-test`, cheapest first.
 Which CI lane runs a check and how its result reaches the required status check belongs to the PR
 pipeline convention
-(<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md>);
+(<https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/pr-pipeline.md>);
 this ladder only says where a check runs. A git hook or a CI job is a place a check runs, not a
 rung. A hook on code content is the same check as a linter rule or a test, so it takes that rung's
 place in the table; a hook on an action, or on the agent's output when its turn ends, is an

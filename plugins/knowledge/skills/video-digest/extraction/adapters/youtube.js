@@ -13,13 +13,7 @@ import { createAcquisitionEnvelope, createSourceAdapter } from "./adapter-contra
  */
 /** @import { HarvestedLink } from '../harvesting/models.js' */
 
-/**
- * stderr signatures that mean the video is permanently gone / wrong — reject,
- * do not enqueue, do not retry. Everything else (bot-check, age-gate, network,
- * unknown) is transient.
- *
- * @type {readonly RegExp[]}
- */
+/** @type {readonly RegExp[]} */
 export const YOUTUBE_UNAVAILABLE_PATTERNS = Object.freeze([
   /Video unavailable/i,
   /Private video/i,
@@ -80,8 +74,8 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
   captionClass: "manual-and-auto",
   errorPatterns: {
     retryable: [],
-    fatal: [...YOUTUBE_UNAVAILABLE_PATTERNS],
-    loginRequired: [...YOUTUBE_BOT_CHALLENGE_PATTERNS],
+    fatal: YOUTUBE_UNAVAILABLE_PATTERNS,
+    loginRequired: YOUTUBE_BOT_CHALLENGE_PATTERNS,
   },
   transcriptStrategy: /** @type {'captions'} */ ("captions"),
   capabilities: {
@@ -91,9 +85,6 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
   },
 
   /**
-   * YouTube canonicalization is identity: the acquisition engine accepts every
-   * claimed URL variant (watch, youtu.be, live, embed, shorts) verbatim.
-   *
    * @param {string} url
    * @returns {UrlClaim|null}
    */
@@ -104,10 +95,6 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
   },
 
   /**
-   * URL-authoritative slice identity: the video id captured from the URL wins;
-   * metadata id is a fallback only when the URL yields none (e.g. a recovered
-   * slice with a rewritten URL).
-   *
    * @param {string} url
    * @param {SourceMetadata|null} metadata
    * @returns {string|null}
@@ -158,8 +145,6 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
   },
 
   /**
-   * Harvest reference links from description, chapters, and pinned comment.
-   *
    * @param {SourceMetadata} metadata
    * @returns {HarvestedLink[]}
    */

@@ -7,11 +7,6 @@ SID=00000000-0000-4000-8000-000000000001
 
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
-  FAILED=$((FAILED + 1))
-}
 
 if ! command -v duckdb >/dev/null 2>&1 || ! command -v jq >/dev/null 2>&1; then
   echo "SKIP: duckdb or jq not found"
@@ -20,6 +15,10 @@ fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+if command -v cygpath >/dev/null 2>&1; then
+  TMP="$(cygpath -m "$TMP")"
+  SCRIPT_DIR="$(cygpath -m "$SCRIPT_DIR")"
+fi
 
 cp "$CAPTURE" "$TMP/cc-logs.json"
 jq -c '.resourceLogs[0].scopeLogs[0].logRecords |= map(select(.attributes | any(.key == "decision" and .value.stringValue == "reject")))

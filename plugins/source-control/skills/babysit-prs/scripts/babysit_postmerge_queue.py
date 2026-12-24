@@ -1,5 +1,3 @@
-"""Full-run dispatch, attribution reruns, merge-queue dequeue, and native auto-merge disarm."""
-
 from __future__ import annotations
 
 import importlib
@@ -33,11 +31,6 @@ def _pm() -> ModuleType:
 
 
 def dispatch_full_run(repo: str, *, ref: str) -> None:
-    """Dispatch the full `pr-require-checks` run on `ref`; called by
-    `--remediate` when the verdict needs a dispatch, and by the unattended
-    merge gate (`babysit_merge.py`) once a landed merge reads back at its pin.
-    When neither dispatches under the identity, each auto-merge fails at the
-    deadline."""
     owner, name = _split_repo(repo)
     _pm()._write(
         [
@@ -53,8 +46,6 @@ def dispatch_full_run(repo: str, *, ref: str) -> None:
 
 
 def attribute(repo: str, verdict: PostMergeVerdict) -> list[int]:
-    """Trigger the one `rerun-failed-jobs` on each red full run awaiting it,
-    unless another re-run (file-demotion-issues.yml's) started since."""
     pm = _pm()
     owner, name = _split_repo(repo)
     triggered: list[int] = []
@@ -84,9 +75,6 @@ def attribute(repo: str, verdict: PostMergeVerdict) -> list[int]:
 def _identity_entries(
     owner: str, name: str, branch: str, identity: str
 ) -> tuple[list[tuple[str, int]], int]:
-    """The identity's entries (node id, PR number), and how many entries have
-    an unknown enqueuer: those cannot be judged the identity's, so the caller
-    dequeues the known ones and still reports the unknown ones as an error."""
     data = _pm()._graphql(QUEUE_QUERY, "merge queue", o=owner, r=name, b=branch)
     queue = json_object(json_object(data.get("repository")).get("mergeQueue"))
     entries = json_object(queue.get("entries"))
@@ -109,11 +97,25 @@ def _identity_entries(
 
 
 def identity_queue(repo: str, branch: str, identity: str) -> tuple[list[int], int]:
-    """The pull request numbers of the agent identity's merge-queue entries on
-    `branch`, and how many entries have an unknown enqueuer."""
     owner, name = _split_repo(repo)
     entries, unknown = _pm()._identity_entries(owner, name, branch, identity)
     return [number for _, number in entries], unknown
+
+
+def _mutate_each(
+    entries: list[tuple[str, int]], mutation: str, verb: str, done: list[int] | None
+) -> list[str]:
+    pm = _pm()
+    failed: list[str] = []
+    for pr_id, number in entries:
+        try:
+            pm._graphql(mutation, f"{verb} #{number}", PostMergeWriteError, id=pr_id)
+        except PostMergeWriteError as exc:
+            failed.append(str(exc))
+            continue
+        if done is not None:
+            done.append(number)
+    return failed
 
 
 def dequeue_identity_entries(
@@ -124,29 +126,11 @@ def dequeue_identity_entries(
     numbers: Collection[int] | None = None,
     dequeued: list[int] | None = None,
 ) -> int:
-    """Dequeue the agent identity's merge-queue entries on `branch`, only those
-    for `numbers` when given, appending each pull request number to
-    `dequeued` as it goes. Returns how many entries have an unknown enqueuer:
-    those cannot be judged the identity's and are left for the caller to
-    report. Never touches another actor's entry. Every entry is tried; a
-    failed one does not stop the rest. Raises `PostMergeReadError`, or
-    `PostMergeWriteError` naming every failed entry."""
     pm = _pm()
     owner, name = _split_repo(repo)
     entries, unknown = pm._identity_entries(owner, name, branch, identity)
-    failed: list[str] = []
-    for pr_id, number in entries:
-        if numbers is not None and number not in numbers:
-            continue
-        try:
-            pm._graphql(
-                DEQUEUE_MUTATION, f"dequeue #{number}", PostMergeWriteError, id=pr_id
-            )
-        except PostMergeWriteError as exc:
-            failed.append(str(exc))
-            continue
-        if dequeued is not None:
-            dequeued.append(number)
+    wanted = [e for e in entries if numbers is None or e[1] in numbers]
+    failed = _mutate_each(wanted, DEQUEUE_MUTATION, "dequeue", dequeued)
     if failed:
         raise PostMergeWriteError("; ".join(failed))
     return unknown
@@ -184,27 +168,9 @@ def _list_armed_pulls(
 def disarm_identity_pulls(
     repo: str, branch: str, identity: str, *, disarmed: list[int] | None = None
 ) -> None:
-    """Turn off native auto-merge on every open pull request into `branch`
-    that the agent identity both opened and armed, appending each number to
-    `disarmed` as it goes. A pull request a person armed, or one the identity
-    did not open, is left armed. Every one is tried; a failed one does not
-    stop the rest. A read past the page limit still disarms what it found,
-    then raises `PostMergeReadError`; otherwise `PostMergeWriteError` names
-    every failed one."""
-    pm = _pm()
     owner, name = _split_repo(repo)
     armed, overflow = _list_armed_pulls(owner, name, branch, _login_key(identity))
-    failed: list[str] = []
-    for pr_id, number in armed:
-        try:
-            pm._graphql(
-                DISARM_MUTATION, f"disarm #{number}", PostMergeWriteError, id=pr_id
-            )
-        except PostMergeWriteError as exc:
-            failed.append(str(exc))
-            continue
-        if disarmed is not None:
-            disarmed.append(number)
+    failed = _mutate_each(armed, DISARM_MUTATION, "disarm", disarmed)
     if overflow:
         failed.insert(
             0,

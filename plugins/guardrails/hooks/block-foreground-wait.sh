@@ -6,16 +6,16 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-foreground-wait PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
-source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 
 hook::buffer_stdin_to INPUT || exit 0
 
@@ -35,7 +35,7 @@ FWG_NULL_RE="tail[[:space:]]+(-f|--follow)[[:space:]]+['\"]?/dev/null"
 if [[ "$FWG_COMMAND" =~ $FWG_NULL_RE ]]; then
   FWG_NULL_HIT=0
   FWG_SCRIPTS=()
-  # shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
+  # shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
   fwg::follower() {
     while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do shift; done
     (($# >= 3)) || return 0
@@ -69,13 +69,12 @@ FWG_WATCH=0
 [[ "$FWG_COMMAND" == *--watch* ]] && FWG_WATCH=1
 ((FWG_UNTIL || FWG_WATCH)) || exit 0
 
-hook::jq_fields "$INPUT" '.tool_input.run_in_background' || exit 0
+hook::jq_fields "$INPUT" '.tool_input.run_in_background // false | tostring' || exit 0
 [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] && exit 0
 
 FWG_HIT=""
 IFS=',' read -ra FWG_RUNNERS <<<"${CLAUDE_PLUGIN_OPTION_BLOCK_FOREGROUND_WAIT_SCRIPT_RUNNERS-npm,pnpm,yarn,bun,npx}"
-# The parse callback: a `--watch` argument in a segment that runs a program.
-# shellcheck disable=SC2329  # invoked by hook::bash_parse_segments
+# shellcheck disable=SC2329 # false-positive: the parse callback, which hook::bash_parse_segments calls by name
 fwg::segment() {
   ((FWG_WATCH)) && [[ -z "$FWG_HIT" ]] || return 0
   local -a words=("$@")
@@ -106,7 +105,7 @@ fwg::segment() {
 
 hook::bash_parse_segments "$FWG_COMMAND" fwg::segment
 
-# shellcheck disable=SC2329  # invoked through hook::_c_locale
+# shellcheck disable=SC2329 # false-positive: hook::_c_locale calls it by name
 fwg::bare_text() {
   local e s t at=0 text="" rest out="" c
   for e in ${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}; do
@@ -168,11 +167,9 @@ if [[ -z "$FWG_HIT" ]] && ((FWG_UNTIL)); then
 fi
 [[ -n "$FWG_HIT" ]] || exit 0
 
-# shellcheck disable=SC2016  # the backticks are literal text in the reason
 FWG_WHAT='`until` loop'
 FWG_TAIL=" To wait on a background task's output file, put the same loop in a Monitor command and do not start the task again. To wait on a build that has not started, run it in the foreground with a longer Bash timeout. A loop moved into a script file still waits in the foreground."
 if [[ "$FWG_HIT" == watch ]]; then
-  # shellcheck disable=SC2016
   FWG_WHAT='`--watch` command'
   FWG_TAIL=""
 fi

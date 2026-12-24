@@ -12,16 +12,21 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
+sys.path.insert(
+    0,
+    str(
+        (ROOT := Path(__file__).resolve().parents[1])
+        / "plugins/source-control/skills/babysit-prs/scripts"
+    ),
+)
+import babysit_merge_policy as policy
+
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
 SPEC = importlib.util.spec_from_file_location(
     "compute_max_in_flight", HERE / "compute-max-in-flight.py"
 )
 compute = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(compute)
-
-sys.path.insert(0, str(ROOT / "plugins/source-control/skills/babysit-prs/scripts"))
-import babysit_merge_policy as policy  # noqa: E402
 
 INPUTS = {
     "peak-merges-per-hour": 11,
@@ -70,8 +75,9 @@ class CheckTest(unittest.TestCase):
     def test_a_different_value_fails_naming_both(self) -> None:
         code, text = self.run_check(pipeline(10))
         self.assertEqual(code, 1)
-        self.assertIn("10", text)
-        self.assertIn("11", text)
+        self.assertIn("merge.max-in-flight is 10", text)
+        self.assertIn("pipeline.yaml", text)
+        self.assertIn("Set merge.max-in-flight to 11.", text)
 
     def test_a_missing_input_fails(self) -> None:
         text = pipeline(11).replace("    reader-runs-per-hour: 4\n", "")

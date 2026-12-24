@@ -12,24 +12,31 @@ inputs:
 runs:
   using: composite
   steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Fetch base
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Set up Python
-    uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+    uses: actions/setup-python@v7
     with:
       python-version-file: .python-version
+  - name: Set up Node
+    uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+    with:
+      node-version-file: .node-version
   - name: Restore the pip cache
     id: pip_cache
-    uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/restore@v6
     with:
       path: ~/.cache/pip
       key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+      restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
   - name: Install the pinned YAML reader
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
   - name: Save the pip cache
     if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    uses: actions/cache/save@v6
     with:
       path: ~/.cache/pip
       key: ${{ steps.pip_cache.outputs.cache-primary-key }}
@@ -63,7 +70,7 @@ runs:
     continue-on-error: true
     uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
     with:
-      options-json: ${{ format('{{"files-from":{0},"rcfile":".shellcheckrc","standards-ref":{1}}}', toJSON(steps.changed_shell.outputs.files-from), toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main')) }}
+      options-json: ${{ format('{{"files-from":{0},"standards-ref":{1}}}', toJSON(steps.changed_shell.outputs.files-from), toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main')) }}
   - name: Lint changed shell scripts over 2,000 lines with dataflow analysis
     id: lint_full
     continue-on-error: true

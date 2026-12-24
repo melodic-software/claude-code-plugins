@@ -3,7 +3,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$SCRIPT_DIR/rust-references.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=test-helpers.sh
@@ -12,9 +12,7 @@ source "$SCRIPT_DIR/test-helpers.sh"
 # shellcheck source=rust-references.sh
 source "$LIB"
 
-ran="$(bash "$LIB" 2>&1)"
-assert_equals "the shared reader is not a command" "$?" "2"
-assert_contains "the shared reader says it is sourced" "$ran" "sourced"
+assert_sourced_only "$LIB"
 
 T=$'\t'
 toml="$TEST_TMPDIR/Cargo.toml"
@@ -123,7 +121,24 @@ assert_contains "a members value that is not an array is unread" "$(rust_manifes
 printf '[workspace]\nmembers = [\n  "a",\n' >"$TEST_TMPDIR/open.toml"
 assert_contains "an unterminated array is unread" "$(rust_manifest_records "$TEST_TMPDIR/open.toml")" "unread${T}<unterminated array>"
 
+cat >"$TEST_TMPDIR/quoted.toml" <<'EOF'
+[ "dependencies" ]
+"hashed" = { path = "../a#b", version = "]\"}" } # cut "here"
+single = { path = '..\' } # cut
+[workspace]
+members = [
+  "a]#b", 'c\', # "gone"
+  "d\"e",
+]
+EOF
+qrecords="$(rust_manifest_records "$TEST_TMPDIR/quoted.toml")"
+assert_contains "a hash or bracket in a quoted value is text" "$qrecords" "path${T}../a#b${T}\"hashed\" = { path = \"../a#b\", version = \"]\\\"}\" }${T}hashed"
+assert_contains "a backslash in single quotes escapes nothing" "$qrecords" "path${T}..\\${T}single = { path = '..\\' }${T}single"
+assert_contains "a quoted bracket does not close an array" "$qrecords" "member${T}a]#b${T}"
+assert_contains "a single-quoted element may end in a backslash" "$qrecords" "member${T}c\\${T}members 'c\\'"
+assert_contains "an escaped quote stays inside its element" "$qrecords" "member${T}d\\\"e${T}"
+assert_not_contains "a comment inside an array is cut" "$qrecords" "gone"
+
 assert_equals "a missing file gives nothing" "$(rust_manifest_records "$TEST_TMPDIR/absent")" ""
 
-printf '\n%d passed, %d failed\n' "$CASE_NUM" "$FAILED"
-[[ "$FAILED" -eq 0 ]]
+finish_cases

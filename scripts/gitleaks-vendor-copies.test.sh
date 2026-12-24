@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: vendor/gitleaks/* plugins/session-flow/vendor/gitleaks/* plugins/corrections/tools/findings-buffer/vendor/gitleaks/* plugins/explainer-video/vendor/gitleaks/* plugins/source-control/tools/reviewer-media/vendor/gitleaks/* plugins/speech/vendor/gitleaks/* plugins/evals/vendor/gitleaks/* plugins/performance/vendor/gitleaks/* plugins/discovery/vendor/gitleaks/*
+# test-scope: vendor/gitleaks/LICENSE-gitleaks plugins/session-flow/vendor/gitleaks/LICENSE-gitleaks plugins/corrections/tools/findings-buffer/vendor/gitleaks/LICENSE-gitleaks plugins/explainer-video/vendor/gitleaks/LICENSE-gitleaks plugins/source-control/tools/reviewer-media/vendor/gitleaks/LICENSE-gitleaks plugins/speech/vendor/gitleaks/LICENSE-gitleaks plugins/evals/vendor/gitleaks/LICENSE-gitleaks plugins/performance/vendor/gitleaks/LICENSE-gitleaks plugins/discovery/vendor/gitleaks/LICENSE-gitleaks
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,13 +18,11 @@ for copy in \
   evals \
   performance \
   discovery; do
-  for f in gitleaks-rules.json LICENSE-gitleaks; do
-    if cmp -s "$CANON/$f" "$REPO/plugins/$copy/vendor/gitleaks/$f"; then
-      ok "$copy $f matches vendor/gitleaks/$f"
-    else
-      fail "$copy $f differs from vendor/gitleaks/$f"
-    fi
-  done
+  if cmp -s "$CANON/LICENSE-gitleaks" "$REPO/plugins/$copy/vendor/gitleaks/LICENSE-gitleaks"; then
+    ok "$copy LICENSE-gitleaks matches vendor/gitleaks/LICENSE-gitleaks"
+  else
+    fail "$copy LICENSE-gitleaks differs from vendor/gitleaks/LICENSE-gitleaks"
+  fi
 done
 
 test_harness::report

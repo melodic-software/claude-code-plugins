@@ -1,16 +1,6 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_verify_evidence.py
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json
-# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_unattended.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py
-"""The verdict reader's index mode (`babysit_verify_evidence.Reader._targeted`).
-
-Expected values come from the module docstring's FAIL rules and
-write-verdict.mjs `failIndexNames`: a FAIL uploads one index artifact per tie
-(`pr-verify-index-pr-<n>`, `-sha-<head>`, `-ref-<digest>`, `-issue-<i>`)
-before the FAIL itself, the API's name filter returns every artifact of that
-exact name across runs, and the legacy FAILs file holds every FAIL uploaded
-before the index. A judgment then reads those names, never the whole listing,
-and any read that fails or does not hold its count refuses.
-"""
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_unattended.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
 
 from __future__ import annotations
 
@@ -25,12 +15,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Generator
 from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import babysit_merge_policy_carry as policy_carry
 import babysit_merge_policy_config as policy_config
 import babysit_merge_policy_config_read as policy_config_read
 import babysit_merge_policy_gh as policy_gh
@@ -63,8 +55,6 @@ def index(tie: str, run_id: int, n: int) -> dict[str, Any]:
 
 
 def fail(number: int, sha: str, run_id: int, suffix: str = "") -> list[dict[str, Any]]:
-    """A FAIL of pull request `number` at `sha` and the index its run
-    uploads first (write-verdict.mjs failIndexNames)."""
     issues = (
         [f"issue-{i}" for i in suffix.removeprefix("-i").split(".")] if suffix else []
     )
@@ -81,9 +71,6 @@ def fail(number: int, sha: str, run_id: int, suffix: str = "") -> list[dict[str,
 
 
 class IndexGitHub(base.FakeGitHub):
-    """The fake GitHub, answering exact-name reads page by page and each
-    run's artifacts, and counting both."""
-
     def __init__(self, *args: Any, **kwargs: Any):
         super().__init__(*args, **kwargs)
         self.name_total: dict[str, int] = {}
@@ -91,7 +78,7 @@ class IndexGitHub(base.FakeGitHub):
         self.run_reads: dict[int, list[list[dict[str, Any]]]] = {}
         self.running: list[dict[str, Any]] = []
 
-    def rest(self, args, ok, missing, kwargs):  # type: ignore[no-untyped-def]
+    def rest(self, args: Any, ok: Any, missing: Any, kwargs: Any) -> Any:
         path = next(a for a in args if a.startswith("repos/"))
         if not any(k in path for k in self.fail):
             by_name = re.fullmatch(
@@ -133,12 +120,30 @@ class IndexGitHub(base.FakeGitHub):
         return super().rest(args, ok, missing, kwargs)
 
     def whole(self) -> int:
-        """Reads of the whole listing or its count, which index mode never makes."""
         return (
             self.full_listings()
             + self.probes()
             + sum("actions/artifacts?per_page=" in " ".join(c) for c in self.calls)
         )
+
+
+@contextlib.contextmanager
+def gh_answers(fake: Any) -> Generator[None]:
+    with (
+        mock.patch.object(postmerge, "gh_capture", side_effect=fake),
+        mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
+    ):
+        yield
+
+
+def legacy_fail(**overrides: Any) -> dict[str, Any]:
+    return {
+        **artifact(named(EARLIER, "fail"), 5),
+        "workflow_run": {"id": 5},
+        "origin": True,
+        "head_ref": "feat/x",
+        **overrides,
+    }
 
 
 class IndexFixture(unittest.TestCase):
@@ -167,10 +172,7 @@ class IndexFixture(unittest.TestCase):
         )
 
     def judge(self, fake: IndexGitHub, **kwargs: Any) -> ve.Evidence:
-        with (
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
-        ):
+        with gh_answers(fake):
             return self.reader(**kwargs).evidence(PR, HEAD, pull())
 
     def passing(
@@ -236,10 +238,7 @@ class IndexMode(IndexFixture):
         self.assertEqual(self.judge(fake, max_fails=2).refusal, ve.REPEATED_FAIL)
 
     def test_a_legacy_fail_counts_on_its_recorded_origin(self) -> None:
-        old = artifact(named(EARLIER, "fail"), 5)
-        self.legacy(
-            [old | {"workflow_run": {"id": 5}, "origin": True, "head_ref": "feat/x"}]
-        )
+        self.legacy([legacy_fail()])
         idle = IndexGitHub([], {})
         with mock.patch.object(postmerge, "gh_capture", side_effect=idle):
             reader = self.reader()
@@ -250,18 +249,10 @@ class IndexMode(IndexFixture):
         self.assertEqual(self.judge(fake).refusal, ve.EARLIER_FAIL)
 
     def test_an_expired_legacy_fail_no_longer_counts(self) -> None:
-        old = artifact(named(EARLIER, "fail"), 5) | {
-            "expires_at": "2026-10-15T00:00:00Z"
-        }
-        self.legacy(
-            [old | {"workflow_run": {"id": 5}, "origin": True, "head_ref": "feat/x"}]
-        )
+        self.legacy([legacy_fail(expires_at="2026-10-15T00:00:00Z")])
         self.assertIsNone(self.judge(self.passing()).refusal)
         fake = self.passing()
-        with (
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
-        ):
+        with gh_answers(fake):
             self.assertEqual(self.reader().fail_findings(PR), [])
 
     def test_an_index_whose_run_still_uploads_refuses(self) -> None:
@@ -301,22 +292,13 @@ class IndexMode(IndexFixture):
         fake = self.passing(
             *fail(PR, EARLIER, 3), *fail(90, UNRELATED, 4), runs={3: run(3), 4: run(4)}
         )
-        with (
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
-        ):
+        with gh_answers(fake):
             names = {a["name"] for a in self.reader().own_verdicts(PR, HEAD)}
         self.assertEqual(names, {named(HEAD, "pass"), named(EARLIER, "fail")})
         self.assertEqual(fake.whole(), 0)
 
 
 class PassOut(IndexFixture):
-    """`evidence --pass-out`: ci-status's merge-queue step hands merge-holds.mjs
-    the passes, record and closing issues this judgment read, in the shapes
-    the step read them itself (merge-holds.mjs verdictHold reads each pass's
-    run; linkHold the record and closingIssuesReferences' totalCount, number
-    and nameWithOwner), and makes no read of its own."""
-
     def setUp(self) -> None:
         super().setUp()
         config = ve.merge_policy.PipelineConfig(
@@ -356,13 +338,19 @@ class PassOut(IndexFixture):
         printed = io.StringIO()
         with (
             mock.patch.object(ve.merge_policy, "pull_request", return_value=pull()),
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
+            gh_answers(fake),
             contextlib.redirect_stdout(printed),
         ):
             argv = ["evidence", "--base-sha", EARLIER, "--repo", REPO, *extra]
             self.assertEqual(ve.main([*argv, str(PR), HEAD], now=NOW), 0)
         return json.loads(printed.getvalue())
+
+    def with_notes(self, **overrides: Any) -> IndexGitHub:
+        later = "2026-10-20T00:00:00Z"
+        notes = artifact(named(HEAD, "pass-notes"), 2)
+        fake = self.passing(notes, runs={2: run(2, run_started_at=later)})
+        fake.records[named(HEAD, "pass-notes")] = record(**overrides)
+        return fake
 
     def test_an_allow_hands_over_what_it_read_with_no_read_of_its_own(self) -> None:
         report = self.cli(self.passing())
@@ -408,10 +396,7 @@ class PassOut(IndexFixture):
         self.assert_sample("refusal.json")
 
     def test_the_record_is_the_first_pass_by_name_as_the_step_took_it(self) -> None:
-        later = "2026-10-20T00:00:00Z"
-        notes = artifact(named(HEAD, "pass-notes"), 2)
-        fake = self.passing(notes, runs={2: run(2, run_started_at=later)})
-        fake.records[named(HEAD, "pass-notes")] = record(summary="notes")
+        fake = self.with_notes(summary="notes")
         self.assertIsNone(self.cli(fake, "--pass-out", str(self.out))["refusal"])
         sent = json.loads(self.out.read_text())
         self.assertEqual(
@@ -426,10 +411,7 @@ class PassOut(IndexFixture):
     UNAVAILABLE = "gh: Service Unavailable (HTTP 503)\n"
 
     def pass_out_failing(self, stderr: str | None) -> tuple[IndexGitHub, Any]:
-        later = "2026-10-20T00:00:00Z"
-        notes = artifact(named(HEAD, "pass-notes"), 2)
-        fake = self.passing(notes, runs={2: run(2, run_started_at=later)})
-        fake.records[named(HEAD, "pass-notes")] = record()
+        fake = self.with_notes()
 
         def failing(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
             if stderr is not None and args[-1].endswith("/10/zip"):
@@ -466,8 +448,8 @@ class PassOut(IndexFixture):
 
     def test_a_record_that_is_not_an_object_is_read_once(self) -> None:
         fake, gh = self.pass_out_failing(None)
-        fake.records[named(HEAD, "pass")] = []  # type: ignore[assignment]
-        slept, errors = self.pass_out(gh)
+        with mock.patch.dict(fake.records, {named(HEAD, "pass"): []}):
+            slept, errors = self.pass_out(gh)
         self.assertEqual(slept, [])
         self.assertIn("not an object", errors)
 
@@ -479,18 +461,13 @@ class PassOut(IndexFixture):
         self.assertEqual(errors.count("pass-out: "), 1)
 
     def test_a_record_download_that_fails_once_is_read_again(self) -> None:
-        later = "2026-10-20T00:00:00Z"
-        notes = artifact(named(HEAD, "pass-notes"), 2)
-        fake = self.passing(notes, runs={2: run(2, run_started_at=later)})
-        fake.records[named(HEAD, "pass-notes")] = record(summary="notes")
+        fake = self.with_notes(summary="notes")
         failed: list[str] = []
 
         def flaky(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
             if args[-1].endswith("/10/zip") and not failed:
                 failed.append(args[-1])
-                return subprocess.CompletedProcess(
-                    args, 1, b"", "gh: Service Unavailable (HTTP 503)\n"
-                )
+                return subprocess.CompletedProcess(args, 1, b"", self.UNAVAILABLE)
             return fake(args, **kwargs)
 
         with (
@@ -510,12 +487,6 @@ SEED_CALL = f"name={ve.EMPTY_ETAG_SEED_NAME}&"
 
 
 class Conditional:
-    """`gh_api_with_headers` answering as GitHub did a live probe on
-    2026-11-10: an empty exact-name page answers 200 with `etag` SEED_ETAG; the
-    same read sent `If-None-Match: SEED_ETAG` for another still-empty name
-    answers gh's failure for a 304 (exit 1, stderr `gh: HTTP 304`, no body);
-    a name holding artifacts answers its 200 and another ETag."""
-
     def __init__(self, *, unasked: bool = False):
         self.unasked = unasked
         self.not_modified = 0
@@ -535,13 +506,10 @@ class Conditional:
 
 
 class AnEmptyNameReadIsANotModified(IndexFixture):
-    """Exact-name reads that send the job's empty-name ETag
-    (`Reader._seed_empty_etag`): a 304 is the empty page, so each verdict is
-    the one the unconditional reads give."""
-
     def setUp(self) -> None:
         super().setUp()
         self.listing = str(pathlib.Path(self.tmp.name, "verify-listing.json"))
+        self.seed_file = pathlib.Path(f"{self.listing}{ve.EMPTY_ETAG_SUFFIX}")
 
     def conditional(
         self, fake: IndexGitHub, answers: Conditional, **kwargs: Any
@@ -552,6 +520,10 @@ class AnEmptyNameReadIsANotModified(IndexFixture):
     @staticmethod
     def headed(fake: IndexGitHub) -> list[list[str]]:
         return [c for c in fake.calls if "-H" in c and "?name=" in " ".join(c)]
+
+    @staticmethod
+    def seeds(fake: IndexGitHub) -> list[list[str]]:
+        return [c for c in fake.calls if SEED_CALL in " ".join(c)]
 
     def test_a_304_judges_as_the_empty_200(self) -> None:
         for expected, scenario in (
@@ -566,15 +538,13 @@ class AnEmptyNameReadIsANotModified(IndexFixture):
             ),
         ):
             with self.subTest(expected=expected):
-                pathlib.Path(f"{self.listing}{ve.EMPTY_ETAG_SUFFIX}").unlink(
-                    missing_ok=True
-                )
+                self.seed_file.unlink(missing_ok=True)
                 self.assertEqual(self.judge(scenario()).refusal, expected)
                 answers, fake = Conditional(), scenario()
                 got = self.conditional(fake, answers, listing_path=self.listing)
                 self.assertEqual(got.refusal, expected)
                 self.assertGreater(answers.not_modified, 0, "no read answered 304")
-                seeds = [c for c in fake.calls if SEED_CALL in " ".join(c)]
+                seeds = self.seeds(fake)
                 self.assertEqual(len(seeds), 1, seeds)
                 self.assertNotIn("-H", seeds[0])
 
@@ -583,7 +553,7 @@ class AnEmptyNameReadIsANotModified(IndexFixture):
         for _ in range(3):
             got = self.conditional(fake, Conditional(), listing_path=self.listing)
             self.assertIsNone(got.refusal)
-        seeds = [c for c in fake.calls if SEED_CALL in " ".join(c)]
+        seeds = self.seeds(fake)
         self.assertEqual(len(seeds), 1, seeds)
         self.assertNotIn("-H", seeds[0])
 
@@ -593,7 +563,7 @@ class AnEmptyNameReadIsANotModified(IndexFixture):
         self.assertIsNone(self.conditional(fake, answers).refusal)
         self.assertEqual(self.headed(fake), [])
         self.assertEqual(answers.not_modified, 0)
-        self.assertFalse([c for c in fake.calls if SEED_CALL in " ".join(c)])
+        self.assertFalse(self.seeds(fake))
 
     def test_a_seed_whose_body_is_not_empty_is_discarded(self) -> None:
         fake = self.passing()
@@ -602,12 +572,7 @@ class AnEmptyNameReadIsANotModified(IndexFixture):
         got = self.conditional(fake, answers, listing_path=self.listing)
         self.assertIsNone(got.refusal)
         self.assertEqual(self.headed(fake), [])
-        self.assertEqual(
-            pathlib.Path(f"{self.listing}{ve.EMPTY_ETAG_SUFFIX}").read_text(
-                encoding="utf-8"
-            ),
-            "",
-        )
+        self.assertEqual(self.seed_file.read_text(encoding="utf-8"), "")
 
     def test_a_failed_seed_reads_without_it_once(self) -> None:
         fake = self.passing()
@@ -616,13 +581,11 @@ class AnEmptyNameReadIsANotModified(IndexFixture):
             got = self.conditional(fake, Conditional(), listing_path=self.listing)
             self.assertIsNone(got.refusal)
         self.assertEqual(self.headed(fake), [])
-        seeds = [c for c in fake.calls if SEED_CALL in " ".join(c)]
+        seeds = self.seeds(fake)
         self.assertEqual(len(seeds), len(ve.LISTING_WAITS) + 1)
 
     def test_a_malformed_seed_file_is_no_seed(self) -> None:
-        pathlib.Path(f"{self.listing}{ve.EMPTY_ETAG_SUFFIX}").write_text(
-            'W/"x"\r\nX-Injected: 1', encoding="utf-8"
-        )
+        self.seed_file.write_text('W/"x"\r\nX-Injected: 1', encoding="utf-8")
         fake = self.passing()
         got = self.conditional(fake, Conditional(), listing_path=self.listing)
         self.assertIsNone(got.refusal)
@@ -639,16 +602,11 @@ MERGED_AT = "2026-10-15T20:00:00Z"
 SINCE = "2026-10-14T00:00:00Z"
 
 
-def uploaded(items: list[dict[str, Any]], at: str) -> list[dict[str, Any]]:
+def uploaded(items: list[dict[str, Any]], at: str | None) -> list[dict[str, Any]]:
     return [{**item, "created_at": at} for item in items]
 
 
 class RunsGitHub:
-    """GitHub as the per-run build reads it: the merge commit and its
-    pr-verify.yml, the verifier's runs by `created` window and by id, each
-    run's artifacts, one whole artifact listing, the rate limit, a compare of
-    a commit against main, and a verdict archive by artifact id."""
-
     def __init__(self) -> None:
         self.runs = [
             run(5, created_at="2026-10-14T03:00:00Z"),
@@ -790,6 +748,15 @@ class PerRunLegacyFails(unittest.TestCase):
             )
         return code, stderr.getvalue()
 
+    def assert_refused(
+        self, fake: RunsGitHub, text: str, *extra: str, wrote_nothing: bool = False
+    ) -> None:
+        code, err = self.run_build(fake, *extra)
+        self.assertEqual(code, 1, err)
+        self.assertIn(text, err)
+        if wrote_nothing:
+            self.assertFalse(self.out.exists())
+
     def test_it_holds_each_unindexed_fail_of_a_verifier_run(self) -> None:
         fake = RunsGitHub()
         code, err = self.run_build(fake)
@@ -840,24 +807,20 @@ class PerRunLegacyFails(unittest.TestCase):
             fake.artifacts[run_id] = uploaded(
                 [artifact(named(IN_PR, "fail", 40 + run_id), run_id)], at
             )
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn(
+        self.assert_refused(
+            fake,
             "2 listed FAIL(s) uploaded before --since 2026-10-14T00:00:00Z, the "
             "earliest artifact 90 of run 9 at 2026-10-13T20:00:00Z: lower --since "
             "to at most 2026-10-13T20:00:00Z, remove the checkpoint file and run "
             "again",
-            err,
+            wrote_nothing=True,
         )
-        self.assertFalse(self.out.exists())
         self.assertNotIn(f"repos/{REPO}/actions/runs/9", fake.calls)
 
     def test_a_listed_fail_with_no_creation_time_refuses(self) -> None:
         fake = RunsGitHub()
-        fake.artifacts[5] = uploaded(fake.artifacts[5], None)  # type: ignore[arg-type]
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn("listed FAIL 50 of run 5 has no creation time", err)
+        fake.artifacts[5] = uploaded(fake.artifacts[5], None)
+        self.assert_refused(fake, "listed FAIL 50 of run 5 has no creation time")
 
     def test_a_checkpoint_listing_without_upload_times_is_listed_again(self) -> None:
         fake = RunsGitHub()
@@ -870,9 +833,7 @@ class PerRunLegacyFails(unittest.TestCase):
         self.checkpoint.write_text(json.dumps(saved))
         resumed = RunsGitHub()
         resumed.artifacts[5] = uploaded(resumed.artifacts[5], "2026-10-13T12:00:00Z")
-        code, err = self.run_build(resumed)
-        self.assertEqual(code, 1, err)
-        self.assertIn("the earliest artifact 50 of run 5", err)
+        self.assert_refused(resumed, "the earliest artifact 50 of run 5")
         self.assertIn(
             f"repos/{REPO}/actions/artifacts?per_page=100&page=1", resumed.calls
         )
@@ -903,9 +864,7 @@ class PerRunLegacyFails(unittest.TestCase):
     def test_a_lookback_window_that_misses_its_count_refuses(self) -> None:
         fake = RunsGitHub()
         fake.window_total["2026-10-01T00:00:00Z"] = 1
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn("list 0 of [1]", err)
+        self.assert_refused(fake, "list 0 of [1]")
 
     def test_a_verifier_run_from_before_the_cutover_still_running_refuses(self) -> None:
         fake = RunsGitHub()
@@ -917,10 +876,11 @@ class PerRunLegacyFails(unittest.TestCase):
                 created_at="2026-10-15T23:00:00Z",
             )
         ]
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn("verifier run 9 from before the cutover is in_progress", err)
-        self.assertFalse(self.out.exists())
+        self.assert_refused(
+            fake,
+            "verifier run 9 from before the cutover is in_progress",
+            wrote_nothing=True,
+        )
         fake = RunsGitHub()
         fake.running = [
             run(9, status="queued", conclusion=None, created_at="2026-10-16T00:00:01Z")
@@ -932,45 +892,39 @@ class PerRunLegacyFails(unittest.TestCase):
         (ghost,) = uploaded([artifact(named(IN_PR, "fail"), 5)], "2026-10-14T04:00:00Z")
         ghost["id"] = 51
         fake.listed_only.append(ghost)
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn("the listing holds FAILs no run read holds, in runs [5]", err)
-        self.assertFalse(self.out.exists())
+        self.assert_refused(
+            fake,
+            "the listing holds FAILs no run read holds, in runs [5]",
+            wrote_nothing=True,
+        )
 
     def test_a_cutover_before_the_merge_commit_refuses(self) -> None:
-        code, err = self.run_build(RunsGitHub(), "--cutover", "2026-10-15T20:30:00Z")
-        self.assertEqual(code, 1, err)
-        self.assertIn("when FAIL_INDEX reached main", err)
-        self.assertFalse(self.out.exists())
+        self.assert_refused(
+            RunsGitHub(),
+            "when FAIL_INDEX reached main",
+            "--cutover",
+            "2026-10-15T20:30:00Z",
+            wrote_nothing=True,
+        )
 
     def test_a_merge_commit_without_fail_index_refuses(self) -> None:
         fake = RunsGitHub()
         fake.workflow = "env: {}\n"
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn("sets no FAIL_INDEX", err)
+        self.assert_refused(fake, "sets no FAIL_INDEX")
 
     def test_a_window_that_misses_its_count_refuses_and_writes_nothing(self) -> None:
         fake = RunsGitHub()
         fake.window_total["2026-10-14T00:00:00Z"] = 9
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn("list 1 of [9]", err)
-        self.assertFalse(self.out.exists())
+        self.assert_refused(fake, "list 1 of [9]", wrote_nothing=True)
 
     def window_below_its_runs(self, size: int, total: int) -> None:
-        """A window of `size` runs whose pages claim `total`: pages are read
-        while full, never stopped at the claimed count, so the build refuses."""
         fake = RunsGitHub()
         fake.runs += [
             run(1000 + n, created_at=f"2026-10-14T04:{n // 60:02d}:{n % 60:02d}Z")
             for n in range(size - 1)
         ]
         fake.window_total["2026-10-14T00:00:00Z"] = total
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn(f"list {size} of [{total}]", err)
-        self.assertFalse(self.out.exists())
+        self.assert_refused(fake, f"list {size} of [{total}]", wrote_nothing=True)
 
     def test_a_window_count_on_a_page_boundary_below_its_runs_refuses(self) -> None:
         self.window_below_its_runs(200, 100)
@@ -983,25 +937,23 @@ class PerRunLegacyFails(unittest.TestCase):
     ) -> None:
         fake = RunsGitHub()
         fake.window_total["2026-10-14T00:00:00Z"] = 1000
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn("1000 verifier runs created 2026-10-14T00:00:00Z..", err)
-        self.assertFalse(self.out.exists())
+        self.assert_refused(
+            fake,
+            "1000 verifier runs created 2026-10-14T00:00:00Z..",
+            wrote_nothing=True,
+        )
 
     def test_a_run_whose_artifacts_miss_their_count_refuses(self) -> None:
         fake = RunsGitHub()
         fake.run_total[5] = 2
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn("artifacts of run 5 do not hold their count", err)
-        self.assertFalse(self.out.exists())
+        self.assert_refused(
+            fake, "artifacts of run 5 do not hold their count", wrote_nothing=True
+        )
 
     def test_a_run_not_completed_refuses(self) -> None:
         fake = RunsGitHub()
         fake.runs[2] = run(1, created_at="2026-10-15T02:00:00Z", status="in_progress")
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn("verifier run 1 is in_progress", err)
+        self.assert_refused(fake, "verifier run 1 is in_progress")
 
     def test_a_rate_limit_stops_and_the_checkpoint_resumes(self) -> None:
         fake = RunsGitHub()
@@ -1051,9 +1003,7 @@ class PerRunLegacyFails(unittest.TestCase):
         fake = RunsGitHub()
         fake.limit_from = 42
         fake.limit_text = "gh: Resource not accessible by integration (HTTP 403)"
-        code, err = self.run_build(fake)
-        self.assertEqual(code, 1, err)
-        self.assertIn("refused, nothing written", err)
+        self.assert_refused(fake, "refused, nothing written")
 
     def test_calls_are_paced(self) -> None:
         clock = [float(int(ve.time.monotonic()))]
@@ -1092,16 +1042,19 @@ class PerRunLegacyFails(unittest.TestCase):
         self.checkpoint.write_text(
             json.dumps({"version": 2, "repo": REPO, "since": "x"})
         )
-        code, err = self.run_build(RunsGitHub())
-        self.assertEqual(code, 1, err)
-        self.assertIn("another repository, range or cutover", err)
+        self.assert_refused(RunsGitHub(), "another repository, range or cutover")
+
+
+_no_listed_tip = mock.patch.object(policy_carry, "listed_tip", return_value=None)
 
 
 def setUpModule() -> None:
     base.setUpModule()
+    _no_listed_tip.start()
 
 
 def tearDownModule() -> None:
+    _no_listed_tip.stop()
     base.tearDownModule()
 
 

@@ -71,6 +71,26 @@ require_positive_number() {
   fi
 }
 
+require_segment() {
+  [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "$1 must be a plain path segment: $2"
+}
+
+last_nonblank_line() { awk 'NF {l = $0} END {print l}' "$1"; }
+
+ONE_DIR=""
+parse_one_dir_opt() {
+  local subcommand="$1" option="$2"
+  shift 2
+  ONE_DIR=""
+  while [[ $# -gt 0 ]]; do
+    [[ "$1" == "$option" ]] || die "unknown argument to $subcommand: $1"
+    [[ $# -ge 2 ]] || die "$option needs a path"
+    ONE_DIR="$2"
+    shift 2
+  done
+  [[ -n "$ONE_DIR" ]] || die "$subcommand needs $option"
+}
+
 lane_id_for() {
   local first="$1" members="$2" slug
   slug=$(printf '%s' "$first" | tr '/' '.' | tr -c 'A-Za-z0-9_.-' '-')
@@ -112,8 +132,7 @@ cmd_partition() {
     [[ -z "${group:-}" ]] && continue
     [[ -n "${unit:-}" && -n "${path:-}" ]] || die "input row needs <group>\\t<unit>\\t<path>: $group"
     [[ -f "$path" ]] || die "no such file: $path"
-    bytes=$(wc -c <"$path" | tr -d ' ')
-    lines=$(wc -l <"$path" | tr -d ' ')
+    read -r lines bytes < <(wc -lc <"$path")
     total_bytes=$((total_bytes + bytes))
     total_lines=$((total_lines + lines))
     rows+="$group"$'\t'"$unit"$'\t'"$path"$'\t'"$bytes"$'\n'
@@ -130,43 +149,7 @@ cmd_partition() {
   rows=$(printf '%s' "$rows" | LC_ALL=C sort -t $'\t' -k1,1 -k2,2 -k3,3)
 
   local plan
-  plan=$(printf '%s\n' "$rows" | awk -F '\t' -v budget="$budget_bytes" '
-    {
-      g = $1; u = $2
-      if (!(g in gbytes)) { gorder[++ng] = g }
-      gbytes[g] += $4
-      key = g SUBSEP u
-      if (!(key in ubytes)) { uorder[g, ++nu[g]] = u }
-      ubytes[key] += $4
-    }
-    function close_lane() {
-      if (cur_members != "") { print "L\t" cur_bytes "\t" cur_members; nl++ }
-      cur_members = ""; cur_bytes = 0
-    }
-    END {
-      cur_members = ""; cur_bytes = 0
-      for (i = 1; i <= ng; i++) {
-        g = gorder[i]
-        if (gbytes[g] <= budget) {
-          if (cur_members != "" && cur_bytes + gbytes[g] > budget) close_lane()
-          cur_members = (cur_members == "" ? g : cur_members "," g)
-          cur_bytes += gbytes[g]
-          continue
-        }
-        close_lane()
-        before = nl
-        for (j = 1; j <= nu[g]; j++) {
-          u = uorder[g, j]; b = ubytes[g SUBSEP u]
-          if (b > budget) print "O\t" g "/" u
-          if (cur_members != "" && cur_bytes + b > budget) close_lane()
-          cur_members = (cur_members == "" ? g "/" u : cur_members "," g "/" u)
-          cur_bytes += b
-        }
-        close_lane()
-        print "S\t" g "\t" (nl - before)
-      }
-      close_lane()
-    }')
+  plan=$(printf '%s\n' "$rows" | awk -F '\t' -v budget="$budget_bytes" -f "$SCRIPT_DIR/pack-lanes.awk")
 
   local lane_rows="" split_rows="" over_rows="" file_rows="" kind a b members id first n=0
   while IFS=$'\t' read -r kind a b; do
@@ -236,7 +219,7 @@ cmd_digest() {
   [[ ${#files[@]} -gt 0 ]] || die "digest needs at least one file after --"
 
   local key p keys=" " missing=""
-  for p in "${params[@]}"; do
+  for p in ${params[@]+"${params[@]}"}; do
     keys+="${p%%=*} "
   done
   for key in $REQUIRED_PARAMS; do
@@ -257,6 +240,8 @@ cmd_digest() {
 is_memory_surface() {
   case "$1" in
     CLAUDE.md | CLAUDE.local.md | AGENTS.md | */CLAUDE.md | */CLAUDE.local.md | */AGENTS.md | .claude/rules/* | */.claude/rules/*) return 0 ;;
+    skills/* | */skills/* | agents/* | */agents/*) return 1 ;;
+    rules/*.md | */rules/*.md) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -291,7 +276,7 @@ cmd_inputs() {
   local f catalog_bytes=0
   for f in "${catalogs[@]}"; do
     [[ -f "$f" ]] || die "no such catalog file: $f"
-    catalog_bytes=$((catalog_bytes + $(wc -c <"$f" | tr -d ' ')))
+    catalog_bytes=$((catalog_bytes + $(wc -c <"$f")))
   done
 
   local kind id path bytes class rows=""
@@ -299,7 +284,7 @@ cmd_inputs() {
     [[ "${kind:-}" == "file" ]] || continue
     [[ -n "${id:-}" && -n "${path:-}" ]] || die "file row needs file\\t<lane-id>\\t<path>: $id"
     [[ -f "$path" ]] || die "no such file: $path"
-    bytes=$(wc -c <"$path" | tr -d ' ')
+    read -r bytes < <(wc -c <"$path")
     class=other
     is_memory_surface "$path" && class=memory
     rows+="$id"$'\t'"$class"$'\t'"$bytes"$'\n'
@@ -393,7 +378,7 @@ check_verify_target() {
   local digest expected last r
   digest="$(verify_reports_digest "${reports[@]}")"
   expected="$(verify_marker_line "$target" "$digest")"
-  last="$(awk 'NF {l = $0} END {print l}' "$verify")"
+  last="$(last_nonblank_line "$verify")"
   if [[ "$last" != "$expected" ]]; then
     if [[ "$last" == "$VERIFY_MARKER_PREFIX lane=$target report_digest="*" -->" ]]; then
       printf '%s\treverify\tdigest-mismatch\n' "$target"
@@ -424,7 +409,7 @@ cmd_verify_check() {
         ;;
       --lane)
         [[ $# -ge 2 ]] || die "--lane needs a lane id"
-        [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "lane id must be a plain path segment: $2"
+        require_segment "lane id" "$2"
         required_lanes+=("$2")
         explicit=1
         shift 2
@@ -453,7 +438,7 @@ cmd_verify_check() {
     while IFS= read -r line || [[ -n "$line" ]]; do
       line="${line%$'\r'}"
       [[ -z "$line" || "$line" == \#* ]] && continue
-      [[ "$line" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "lane id must be a plain path segment: $line"
+      require_segment "lane id" "$line"
       required_lanes+=("$line")
     done <"$lanes_from"
   fi
@@ -467,10 +452,8 @@ cmd_verify_check() {
         *) ;;
       esac
       lane="${report##*/}"
-      lane="${lane%.md}"
-      check_verify_target "$run_dir" "$lane" "$report" || stale=1
+      required_lanes+=("${lane%.md}")
     done
-    return "$stale"
   fi
 
   for lane in ${required_lanes[@]+"${required_lanes[@]}"}; do
@@ -484,12 +467,12 @@ cmd_verify_check() {
     [[ "$spec" == *:* ]] || die "--class-batch must be <name>:<lane1>[,<lane2>...]: $spec"
     batch_name="${spec%%:*}"
     batch_lanes_str="${spec#*:}"
-    [[ "$batch_name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "batch name must be a plain path segment: $batch_name"
+    require_segment "batch name" "$batch_name"
     [[ -n "$batch_lanes_str" ]] || die "--class-batch needs at least one lane id: $spec"
     local -a batch_lanes=() batch_reports=()
     IFS=',' read -r -a batch_lanes <<<"$batch_lanes_str"
     for member in "${batch_lanes[@]}"; do
-      [[ "$member" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "lane id must be a plain path segment: $member"
+      require_segment "lane id" "$member"
       report="$run_dir/lanes/$member.md"
       [[ -f "$report" ]] || die "no such lane report: $report"
       batch_reports+=("$report")
@@ -522,30 +505,20 @@ cmd_marker() {
 }
 
 cmd_plan() {
-  local run_dir=""
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --run-dir)
-        [[ $# -ge 2 ]] || die "--run-dir needs a path"
-        run_dir="$2"
-        shift 2
-        ;;
-      *) die "unknown argument to plan: $1" ;;
-    esac
-  done
-  [[ -n "$run_dir" ]] || die "plan needs --run-dir"
+  parse_one_dir_opt plan --run-dir "$@"
+  local run_dir="$ONE_DIR"
 
   local lane digest report last
   while IFS=$'\t' read -r lane digest || [[ -n "${lane:-}" ]]; do
     [[ -z "${lane:-}" ]] && continue
-    [[ "$lane" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "lane id must be a plain path segment: $lane"
+    require_segment "lane id" "$lane"
     [[ -n "${digest:-}" ]] || die "plan row needs <lane-id>\\t<digest>: $lane"
     report="$run_dir/lanes/$lane.md"
     if [[ ! -f "$report" ]]; then
       printf '%s\trerun\tmissing\n' "$lane"
       continue
     fi
-    last=$(awk 'NF {l = $0} END {print l}' "$report")
+    last=$(last_nonblank_line "$report")
     if [[ "$last" == "$(marker_line "$lane" "$digest")" ]]; then
       printf '%s\treuse\tcomplete\n' "$lane"
     elif [[ "$last" == "$MARKER_PREFIX lane=$lane digest="*" -->" ]]; then
@@ -557,18 +530,8 @@ cmd_plan() {
 }
 
 cmd_latest() {
-  local runs_dir=""
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --runs-dir)
-        [[ $# -ge 2 ]] || die "--runs-dir needs a path"
-        runs_dir="$2"
-        shift 2
-        ;;
-      *) die "unknown argument to latest: $1" ;;
-    esac
-  done
-  [[ -n "$runs_dir" ]] || die "latest needs --runs-dir"
+  parse_one_dir_opt latest --runs-dir "$@"
+  local runs_dir="$ONE_DIR"
   local d name newest=""
   if [[ -d "$runs_dir" ]]; then
     for d in "$runs_dir"/*/; do
@@ -591,18 +554,8 @@ lease_field() {
 }
 
 cmd_attach() {
-  local run_dir=""
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --run-dir)
-        [[ $# -ge 2 ]] || die "--run-dir needs a path"
-        run_dir="$2"
-        shift 2
-        ;;
-      *) die "unknown argument to attach: $1" ;;
-    esac
-  done
-  [[ -n "$run_dir" ]] || die "attach needs --run-dir"
+  parse_one_dir_opt attach --run-dir "$@"
+  local run_dir="$ONE_DIR"
   [[ -f "$RUN_STATE" ]] || die "cannot find audit-pass run-state.sh at: $RUN_STATE"
 
   local verdict epoch

@@ -31,7 +31,8 @@ OBJECTS="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir
 now_ms() { python3 -c 'import time; print(time.monotonic_ns() // 1000000)'; }
 
 reference_files() {
-  REFERENCE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-reference.XXXXXX")" && host_reference::files "$REFERENCE_DIR"
+  REFERENCE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pre-push-reference.XXXXXX")" || exit 2
+  host_reference::files "$REFERENCE_DIR"
 }
 
 reference() { host_reference::run "$REFERENCE_DIR"; }
@@ -87,10 +88,7 @@ reference_files || {
   test_harness::report || exit 1
 }
 trap 'rm -rf "${REFERENCE_DIR:?}"' EXIT
-fixture_tree::build f --git --label prepush-timing || {
-  fail "the snapshot fixture of HEAD could not be built"
-  test_harness::report || exit 1
-}
+fixture_tree::build f --git --label prepush-timing
 printf '%s\n' "$OBJECTS" >"$f/.git/objects/info/alternates"
 if ! { git_test_config "$f" update-ref refs/heads/main "$REAL_HEAD" &&
   git_test_config "$f" symbolic-ref HEAD refs/heads/main &&

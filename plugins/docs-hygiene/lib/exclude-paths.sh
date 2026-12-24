@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Shared exclude_paths loader and glob matcher for docs-hygiene scanners.
 # shellcheck shell=bash
 
 EXCLUDE_PATHS_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -79,17 +78,12 @@ exclude_paths_glob_to_ere() {
 
 exclude_paths_resolve_config_file() {
   local root="$1" home="" rc=0
-  if [[ -x "$EXCLUDE_PATHS_LIB_DIR/resolve-convention-home.sh" || -f "$EXCLUDE_PATHS_LIB_DIR/resolve-convention-home.sh" ]]; then
-    home="$(bash "$EXCLUDE_PATHS_LIB_DIR/resolve-convention-home.sh" --root "$root" 2>/dev/null)" || rc=$?
-    case "$rc" in
-      0) ;;
-      1 | 4) home="docs/conventions" ;;
-      5) return 1 ;;
-      *) home="docs/conventions" ;;
-    esac
-  else
-    home="docs/conventions"
-  fi
+  home="$(bash "$EXCLUDE_PATHS_LIB_DIR/resolve-convention-home.sh" --root "$root" 2>/dev/null)" || rc=$?
+  case "$rc" in
+    0) ;;
+    5) return 1 ;;
+    *) home="docs/conventions" ;;
+  esac
   printf '%s/%s/docs-hygiene.yaml' "${root%/}" "$home"
 }
 
@@ -145,7 +139,7 @@ exclude_paths_load() {
 }
 
 _exclude_paths_lexical_norm() {
-  local raw="$1" seg="" last=0 joined=""
+  local raw="$1" seg="" joined=""
   local -a parts=() out=()
   local IFS='/'
   read -r -a parts <<<"$raw"
@@ -153,11 +147,7 @@ _exclude_paths_lexical_norm() {
     case "$seg" in
       '' | '.') continue ;;
       '..')
-        if ((${#out[@]} > 0)); then
-          last=$((${#out[@]} - 1))
-          unset "out[$last]"
-          out=(${out[@]+"${out[@]}"})
-        fi
+        ((${#out[@]})) && out=("${out[@]:0:${#out[@]}-1}")
         ;;
       *) out+=("$seg") ;;
     esac
@@ -170,8 +160,8 @@ _exclude_paths_lexical_norm() {
   fi
 }
 
-exclude_paths_relpath() {
-  local p="$1" abs="" base_dir="" base_name="" real_dir=""
+exclude_paths_relpath_to() {
+  local p="$2" abs="" base_dir="" base_name="" real_dir=""
   [[ -n "$EXCLUDE_PATHS_ROOT" ]] || return 1
   if [[ "$p" == /* ]]; then
     abs="$p"
@@ -197,11 +187,11 @@ exclude_paths_relpath() {
   fi
 
   if [[ "$abs" == "$EXCLUDE_PATHS_ROOT"/* ]]; then
-    printf '%s' "${abs#"$EXCLUDE_PATHS_ROOT"/}"
+    printf -v "$1" '%s' "${abs#"$EXCLUDE_PATHS_ROOT"/}"
     return 0
   fi
   if [[ "$abs" == "$EXCLUDE_PATHS_REALROOT"/* ]]; then
-    printf '%s' "${abs#"$EXCLUDE_PATHS_REALROOT"/}"
+    printf -v "$1" '%s' "${abs#"$EXCLUDE_PATHS_REALROOT"/}"
     return 0
   fi
   base_dir="$(dirname -- "$abs")"
@@ -209,7 +199,7 @@ exclude_paths_relpath() {
     real_dir="$(cd "$base_dir" 2>/dev/null && pwd -P)" || return 1
     abs="${real_dir%/}/${abs##*/}"
     if [[ "$abs" == "$EXCLUDE_PATHS_REALROOT"/* ]]; then
-      printf '%s' "${abs#"$EXCLUDE_PATHS_REALROOT"/}"
+      printf -v "$1" '%s' "${abs#"$EXCLUDE_PATHS_REALROOT"/}"
       return 0
     fi
   fi
@@ -219,7 +209,7 @@ exclude_paths_relpath() {
 exclude_paths_is_excluded() {
   local target="$1" rel="" re=""
   ((${#EXCLUDE_PATHS_REGEXES[@]})) || return 1
-  rel="$(exclude_paths_relpath "$target")" || return 1
+  exclude_paths_relpath_to rel "$target" || return 1
   while [[ "$rel" == ./* ]]; do rel="${rel#./}"; done
   for re in "${EXCLUDE_PATHS_REGEXES[@]}"; do
     if [[ "$rel" =~ $re ]]; then

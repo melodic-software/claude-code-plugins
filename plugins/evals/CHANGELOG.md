@@ -1,5 +1,113 @@
 # Changelog: evals
 
+## [1.0.0] - 2026-12-24
+
+### Changed
+
+- Calibrating a judge: agents write the sample labels, and you check a random part without seeing the label.
+
+- The eval scripts now agree on what they read. `calibrate-judge` finds the same cases as `validate-cases` and reads a `case.yaml` that opens with `---`. `convert-evals-json` recognizes the same commands that a skill runs at load as `validate-cases`, including a fenced one, when it decides to grant Bash. A case file that is not UTF-8 no longer ends in a traceback: `validate-cases` and `check-matchers` report it, `select-cases` stops and names it, and `audit-suite` reads it as empty. In the same way, the long-task `compare.py` reports a row without `prompt_id` or `rep`, and `noise-report` skips a `graders` value that is not a list. `select-cases` counts a changed line that starts with dashes, and `audit-suite --counter legacy_sets` is much faster.
+
+- The case-writing guide of `/evals:plugin-eval` now says that a check must not depend on a note Claude writes between two tool calls, because current models return that note in a block that is empty by default.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- **Breaking:** The scripts need Python 3.10 or later, not 3.8. Python 3.8 and 3.9 are out of support. Migration: put a newer `python3` on `PATH`.
+
+- `validate-cases` accepts the documented `disallowed_tools` key in `prompt.md` and reports a grader whose `type` is a list instead of ending in a traceback; `check-matchers` reports it too. `check-matchers` and `select-cases` read a `case.yaml` the same way as `validate-cases`, so one that opens with `---` passes `check-matchers`. `run-validity` reads quotes, multi-line blocks and trailing comments in `input_match` and `description`.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Removed
+
+- **Breaking:** `/evals:plugin-eval select` no longer reads a "Rejected terms" table from the repository glossary, so an edit that only swaps a term for the one such a table decided now runs its cases like any other wording change.
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `convert-evals-json.py` no longer turns a case's `expected_output` into a passing sample. That text describes a reply, so the grader looked labeled when it wasn't. The converter now prints a note that asks for one reply that must pass and one that must fail.
+
+- `run-validity.py --count-unread-denials` counts a run whose denied call no `tool_used` grader's `input_match` matches, as "Counted denials" says, instead of failing it because a grader names the same tool. A match on the call's plain text, such as a `git push` on a second line, a pattern or input that Python and JavaScript may read differently, and a denied call whose tool the trace does not name, keep the run INVALID.
+
+- Reference text about built-in Claude Code surfaces no longer points to a record file outside the plugin.
+
+## [0.40.3] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [0.40.2] - 2026-12-23
+
+### Changed
+
+- `/evals:plugin-eval` says that `--model` never sets the judge: without `--judge-model`, the Claude Code default judge grades.
+
+## [0.40.1] - 2026-12-23
+
+### Added
+
+- The guide to calibrating a judge says which suites to calibrate again after the judge gets a new version: only those whose judged score decides something.
+
+## [0.40.0] - 2026-12-23
+
+### Added
+
+- `noise-report.py --baseline` and `win-test.py` refuse to compare two results that ran on different models or judges, or that do not name them. They add a note when only the Claude Code version differs.
+
+- `model_id.py <family or full ID>` prints the full model ID that the installed Claude Code uses for a family name such as `sonnet`. It makes no model call. The CI guide shows how to fill `--model` and `--judge-model` with it.
+
+### Changed
+
+- Case selection runs fewer git commands and reads less when it looks for the skills that cite a changed file; results are the same.
+
+- `run-validity.py` reports INVALID when a second model answered in the lead session, or when another model answered than the one the run asked for. Subagents may still use another model.
+
+- The long-task arms name a model family: `opus-medium`, `opus-high` and `fable-medium` with its two variants. The runner looks up the full ID when it starts and refuses to mix two models in one result folder. The two Opus 5.5 arms are gone.
+
+- `/evals:plugin-eval` reference pages name the script that defines the meaning-flip words, and link to the official list of causes for an aborted run.
+
+- `/evals:plugin-eval` asks for the Claude Code version and OS beside the plugin path when it cannot check the machine itself, and its do-not-promote line for an open spot-read says to fix a grader whose verdict disagrees with the output, then rerun.
+- `/evals:plugin-eval` says to rerun a renamed copy when a plugin directory named `evals` causes a denied read, instead of always moving the fact into `SKILL.md`.
+
+### Fixed
+
+- `run-validity.py` reads the plugin's name from its manifest, so a run of a plugin copied under another directory name, as `reading-results.md` advises for one named `evals`, gets the same skill-fired and no-trigger readings as a run from its own directory.
+
+## [0.39.1] - 2026-12-23
+
+### Changed
+
+- Simplified the `plugin-eval` helper scripts. `select-cases` and `prune-run-roots` skip work whose result they do not need; flags, output and exit codes are unchanged.
+
+### Fixed
+
+- `plugin-eval`: the page itself again says, for CI, to read the JSON beside the exit code. The pointer to the iteration guide now also names the confirm rule: 3 runs per case, then the noise report. The page also says that only an interval that excludes 0 establishes a gain, that an answer about a result ends with the promote or do not promote line, and that the answer for a rules target says so when `/harness-config:unhobble` is not available. When the user does the spot-read, the answer now also says that a verdict that does not fit the output makes the grader the finding to fix before the number is quoted.
+
+## [0.39.0] - 2026-12-23
+
+### Removed
+
+- `plugin-eval`: `recalibrate-judge.py` and `judge-promotion-hook.sh`, which nothing ran. To check a new judge model, calibrate it with `calibrate-judge.py` on the suite's labeled samples.
+
+## [0.38.0] - 2026-12-23
+
+### Added
+
+- `select-cases.py` prints an `added-text` line for each plugin whose change adds instruction text, since added text selects no case: link the observed failure behind the rule, or add a case that fails without it.
+
+### Changed
+
+- `select-cases.py` no longer selects cases for a change that only alters letter case or `*` emphasis in plain text. Code, quoted text, flags and names still count as a change.
+
+### Fixed
+
+- `select-cases.py` no longer lists a renamed reference file as `added-text` when it gains no words. A rule added to a renamed skill, agent or reference file is now listed.
+- `select-cases.py` now treats text in curly double quotes as quoted text, so a letter-case edit inside it selects cases, as with straight quotes.
+
+- `select-cases.py` lists a file moved into a skill from a place no skill loads, such as `docs/`, as `added-text`. All of its text is new to the skill.
+
 ## [0.37.13] - 2026-12-22
 
 ### Changed

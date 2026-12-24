@@ -146,7 +146,6 @@ Pass `--hub scripts/skills/control-claude-code-plugins/SKILL.md` to `scripts/cou
 - machine-health | features/machine-health/README.md | entry points: 4 | sources: plugins/machine-health/skills/*/SKILL.md
 - markdown-format | features/markdown-format/README.md | entry points: 4 | sources: plugins/markdown-format/skills/*/SKILL.md
 - mcp-tools | features/mcp-tools/README.md | entry points: 4 | sources: plugins/mcp-tools/skills/*/SKILL.md
-- miro | features/miro/README.md | entry points: 4 | sources: plugins/miro/skills/*/SKILL.md
 - mods | features/mods/README.md | entry points: 3 | sources: plugins/*/hooks/*.ts, plugins/*/hooks/*.tsx
 - multi-agent | features/multi-agent/README.md | entry points: 4 | sources: plugins/multi-agent/skills/*/SKILL.md
 - mutation-testing | features/mutation-testing/README.md | entry points: 4 | sources: plugins/mutation-testing/skills/*/SKILL.md
@@ -158,7 +157,6 @@ Pass `--hub scripts/skills/control-claude-code-plugins/SKILL.md` to `scripts/cou
 - playbooks | features/playbooks/README.md | entry points: 4 | sources: plugins/playbooks/skills/*/SKILL.md
 - playgrounds | features/playgrounds/README.md | entry points: 4 | sources: plugins/playgrounds/skills/*/SKILL.md
 - playwright | features/playwright/README.md | entry points: 4 | sources: plugins/playwright/skills/*/SKILL.md
-- plugin-profiles | features/plugin-profiles/README.md | entry points: 4 | sources: plugins/plugin-profiles/skills/*/SKILL.md
 - plugin-quality | features/plugin-quality/README.md | entry points: 4 | sources: plugins/plugin-quality/skills/*/SKILL.md
 - powershell-format | features/powershell-format/README.md | entry points: 4 | sources: plugins/powershell-format/skills/*/SKILL.md
 - prototype | features/prototype/README.md | entry points: 4 | sources: plugins/prototype/skills/*/SKILL.md
@@ -174,7 +172,6 @@ Pass `--hub scripts/skills/control-claude-code-plugins/SKILL.md` to `scripts/cou
 - source-control | features/source-control/README.md | entry points: 4 | sources: plugins/source-control/skills/*/SKILL.md
 - speech | features/speech/README.md | entry points: 4 | sources: plugins/speech/skills/*/SKILL.md
 - spelling | features/spelling/README.md | entry points: 4 | sources: plugins/spelling/skills/*/SKILL.md
-- sql-server | features/sql-server/README.md | entry points: 4 | sources: plugins/sql-server/skills/*/SKILL.md
 - tdd | features/tdd/README.md | entry points: 4 | sources: plugins/tdd/skills/*/SKILL.md
 - testing | features/testing/README.md | entry points: 4 | sources: plugins/testing/skills/*/SKILL.md
 - toolchain | features/toolchain/README.md | entry points: 4 | sources: plugins/toolchain/skills/*/SKILL.md

@@ -6,14 +6,14 @@ set -uo pipefail
 _HOOK_SELF="${BASH_SOURCE[0]%/*}"
 [[ "$_HOOK_SELF" == "${BASH_SOURCE[0]}" ]] && _HOOK_SELF=.
 # shellcheck source=abort-boundary.sh
-source "$_HOOK_SELF/abort-boundary.sh"
+[[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] || source "$_HOOK_SELF/abort-boundary.sh"
 guard::abort_boundary block-credential-read PreToolUse open 0 2
 # shellcheck source=hook-json.sh
-source "$_HOOK_SELF/hook-json.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-stdin.sh
-source "$_HOOK_SELF/hook-stdin.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-stdin.sh" || exit 70
 # shellcheck source=hook-output.sh
-source "$_HOOK_SELF/hook-output.sh" || exit 70
+[[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 
 _bcr_enabled="${CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED:-false}"
 
@@ -39,7 +39,7 @@ MAX_COMMAND_LEN=16384
 
 SUBJECT="${COMMAND,,}"
 
-[[ "$SUBJECT" =~ credential|token|secret|password|passwd|api_?key|access_key|private_key|printenv|_netrc|\.netrc|docker|env|\.ssh ]] || exit 0
+[[ "$SUBJECT" =~ credential|token|secret|password|passwd|api_?key|access_key|private_key|printenv|_netrc|\.netrc|docker|env|\.ssh|reg(\.exe)?[[:space:]]+query ]] || exit 0
 
 allowed() {
   local list=",${CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ALLOW:-},"
@@ -68,7 +68,7 @@ match_shapes() {
   local credfile="${dir}(\\.git-credentials|\\.netrc|_netrc|\\.env(\\.[a-z0-9_.-]+)?|${jsonfile}|${keyfile})"
   local launch="((sudo|doas|env|exec|command|nohup|nice|time|xargs|timeout)(${sp}+-[^[:space:]]*|${sp}+[0-9][^[:space:]]*)*${sp}+)*"
 
-  local re_shell="(^|[;&|(\`{${nl}])${sp}*${assign}${launch}${pre}(bash|sh|dash|zsh|ksh|pwsh|powershell|eval)(\\.exe)?[${sq}${dq}]?${sp}"
+  local re_shell="(^|[;&|(\`{${nl}])${sp}*${assign}${launch}${pre}(bash|sh|dash|zsh|ksh|pwsh|powershell|eval|cmd)(\\.exe)?[${sq}${dq}]?${sp}"
   if [[ "$s" =~ $re_shell ]]; then
     lead='(^|[^[:alnum:]_.-])'
     stmt='(^|[^[:alnum:]_.(-])'
@@ -127,6 +127,50 @@ match_shapes() {
     block credential-file-read "a credential file: .git-credentials, .netrc, .env, .credentials.json, .docker/config.json, ~/.ssh/id_*, ~/.aws/credentials" \
       "test -f <path> && echo present (PowerShell: Test-Path <path>)"
   fi
+
+  if ! allowed registry-secret-dump && registry_secret_dump "$s" "$lead" "$pre"; then
+    block registry-secret-dump "a recursive Windows registry dump (reg query /s) of a broad or auth/token hive" \
+      "query a single non-secret value without /s (reg query <key> /v <value>)"
+  fi
+}
+
+registry_secret_dump() {
+  local s="$1" lead="$2" pre="$3" sp='[[:space:]]' nl=$'\n' sq="'" dq='"'
+  local re_reg="${lead}${pre}reg(\\.exe)?${sp}+query${sp}+"
+  local re_rec="(^|${sp})(//?|-)[s](${sp}|[\"'\\)]|\$)"
+  local re_broad='^(hkcu|hkey_current_user|hklm|hkey_local_machine|hku|hkey_users|hkcr|hkey_classes_root|hkcc|hkey_current_config)(\\(software|sam|security|system))?\\?$'
+  local re_env='\\environment\\?$'
+  local re_auth_stem='(token|oauth|credential|secret|password|passwd|apikey|api_key|privatekey|private_key|identitycrl|kerberos|dpapi|github|anthropic|openai|claude|gcloud)'
+  local re_auth_word='(^|[\\_.-])(cred|creds|auth|vault|identity|login|session|sessions|cookie|cookies|cert|certs|ssh|gpg|pgp|azure|aws|account|accounts|sso|lsa|protect|crypt)($|[\\_.-])'
+  local re_vflag="(^|${sp})(//?|-)v${sp}+(${sq}[^${sq}]*${sq}|${dq}[^${dq}]*${dq}|[^[:space:]]+)"
+  local re_fflag="(^|${sp})(//?|-)f${sp}+(${sq}[^${sq}]*${sq}|${dq}[^${dq}]*${dq}|[^[:space:]]+)"
+  local rest seg key vname fname
+  while [[ "$s" =~ $re_reg ]]; do
+    rest="${s#*"${BASH_REMATCH[0]}"}"
+    seg="${rest%%[;&|\`"${nl}"]*}"
+    s="$rest"
+    [[ "$seg" =~ $re_rec ]] || continue
+    if [[ "$seg" =~ ^${sq}([^${sq}]+)${sq} || "$seg" =~ ^${dq}([^${dq}]+)${dq} || "$seg" =~ ^([^[:space:]]+) ]]; then
+      key="${BASH_REMATCH[1]}"
+    else
+      continue
+    fi
+    key="${key//\//\\}"
+    local dbs="\\\\"
+    while [[ "$key" == *"$dbs"* ]]; do key="${key//"$dbs"/\\}"; done
+    if [[ "$key" =~ $re_broad || "$key" =~ $re_env || "$key" =~ $re_auth_stem || "$key" =~ $re_auth_word ]]; then
+      return 0
+    fi
+    if [[ "$seg" =~ $re_fflag ]]; then
+      fname="${BASH_REMATCH[3]//[\"\']/}"
+      [[ "$fname" =~ $re_auth_stem || "$fname" =~ $re_auth_word ]] && return 0
+    fi
+    if [[ "$seg" =~ $re_vflag ]]; then
+      vname="${BASH_REMATCH[3]//[\"\']/}"
+      [[ "$vname" =~ $re_auth_stem || "$vname" =~ $re_auth_word ]] && return 0
+    fi
+  done
+  return 1
 }
 
 interpreter_reads() {
@@ -153,4 +197,15 @@ interpreter_reads() {
 }
 
 match_shapes
+
+if [[ -n "${HOOK_BPS_ZSH_FOR:-}" && "$COMMAND" == "$HOOK_BPS_ZSH_FOR" ]]; then
+  _bcr_zsh_mark='\$\{#?[^A-Za-z0-9_#!?@*$}-]|\$\{#?\$[{(]|\$[=^~+]'
+  [[ -n "$HOOK_BPS_ZSH_AS" || ! "${COMMAND//$'\\\n'/}" =~ $_bcr_zsh_mark ]] ||
+    hook::bash_parse_segments_shfmt "$COMMAND" : 1 || :
+  if [[ -n "$HOOK_BPS_ZSH_AS" ]]; then
+    COMMAND=$HOOK_BPS_ZSH_AS
+    SUBJECT="${COMMAND,,}"
+    match_shapes
+  fi
+fi
 exit 0

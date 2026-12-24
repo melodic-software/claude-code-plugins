@@ -16,10 +16,10 @@ metadata:
 
 ## Repository context. Gather first
 
-<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->
 Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
 Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
-Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation)).
 <!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
@@ -155,10 +155,11 @@ above stays the record; never call it under `--unattended` or in CI.
 - **Fixes needed**. List specific actions; after fixes, suggest a quick re-run of `self` mode. In a review-fix round, change exactly the lines each finding names (a finding that names a class names every instance of it in the diff); any other edit needs its own finding first. Unscoped edits made while fixing are where later rounds' defects come from, so the round stays bounded by its findings
 - **Design fundamentally flawed**. Suggest revisiting the plan/design before more code lands
 - **`pr` mode**. End with the `/ultrareview` line in [context/native-steps.md](context/native-steps.md) ("Boundary, `/ultrareview`, `ReportFindings` and `claude-security`"), resolving `native_suggestions` per "Boundary, native review surfaces" below
+  - With it `off`, `--unattended` included, end with no `/ultrareview` offer, withheld line or reason for leaving it out
 
 ## What this skill does NOT do
 
-- **Does not run builds or tests**. Use the project's build/test tooling (or this plugin's `ecosystem-specialist` agent) separately. One exception: `downstream` mode, under `downstream_probe: run`, runs the single probe it writes for its safety fact ([context/downstream.md](context/downstream.md) Step 2). That probe runs none of the reviewed code; the shared rule for running reviewed code, and why the probe sits outside it, is [`run-reviewed-code.md`](../../reference/run-reviewed-code.md) "The downstream probe is outside this rule"
+- **Does not run builds or tests**. Use `/toolchain:check` (if enabled) separately, passing it this run's changed files so a stacked branch is checked against its own base, or else the project's own build and test commands. One exception: `downstream` mode, under `downstream_probe: run`, runs the single probe it writes for its safety fact ([context/downstream.md](context/downstream.md) Step 2). That probe runs none of the reviewed code; the shared rule for running reviewed code, and why the probe sits outside it, is [`run-reviewed-code.md`](../../reference/run-reviewed-code.md) "The downstream probe is outside this rule"
 - **Does not write or fix code**. It identifies issues; the implementer fixes them
 - **Does not fan out across many surfaces**. That is this plugin's `fanout` skill
 
@@ -176,7 +177,7 @@ in them would reach the Bash tool unsubstituted, and the Bash tool's environment
 
 Native surfaces (`code-review`, `security-review`, `/ultrareview`, `ReportFindings`) and `/claude-security:claude-security` (if enabled) overlap `self`, `code`, `security`, and `pr` modes; availability is never assumed. This skill stays report-only and never starts `/code-review ultra`, `/ultrareview`, or a Claude Security job. The user option for `native_suggestions` is `${user_config.native_suggestions}` (a literal unexpanded token means unset; default `on`). Read [context/native-steps.md](context/native-steps.md) ("Boundary, the bundled `code-review` skill and the plugin-backed `security-review` command" and "Boundary, `/ultrareview`, `ReportFindings` and `claude-security`") and [reference/native-surfaces.md](reference/native-surfaces.md) for full routing, `native_suggestions` layer resolution, and mutation gates.
 
-**Routing (`pr` mode, when `native_suggestions` resolves `on`).** If /ultrareview is available in your session (gate basis: account and provider requirements in [reference/native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run `/code-review ultra` for a deeper bug review of this branch; it draws on the plan's limited ultra runs ([ultrareview: pricing and free runs](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs)). Under `--unattended`, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
+**Routing (`pr` mode, when `native_suggestions` resolves `on`).** If /ultrareview is available in your session (gate basis: account and provider requirements in [reference/native-surfaces.md](reference/native-surfaces.md)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run `/code-review ultra` for a deeper bug review of this branch; it draws on the plan's limited ultra runs ([ultrareview: pricing and free runs](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs)). Under `--unattended`, with native suggestions on, write `Withheld suggestion (unattended): /ultrareview` instead and do not ask.
 
 ## Next
 

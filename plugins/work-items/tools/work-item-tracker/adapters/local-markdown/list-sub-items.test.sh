@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/local-markdown/*
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -38,15 +37,16 @@ GC="$(new --title grandchild --parent "$C1")"
 source "$SCRIPT_DIR/common.sh"
 wit_fm_set "$C2_FILE" state '"closed"'
 
-ALL="$(bash "$TRACKER" list-sub-items "$MAP" | jq -c '[.items[].id]')"
+LISTED="$(bash "$TRACKER" list-sub-items "$MAP")"
+ALL="$(jq -c '[.items[].id]' <<<"$LISTED")"
 assert_contains "list-sub-items holds open child C1" "$ALL" "$C1"
 assert_contains "list-sub-items holds closed child C2" "$ALL" "$C2"
 assert_not_contains "list-sub-items excludes the container itself" "$ALL" "$MAP"
 assert_not_contains "list-sub-items excludes an unrelated leaf" "$ALL" "$LEAF"
 assert_not_contains "list-sub-items excludes a grandchild (direct children only)" "$ALL" "$GC"
-assert_eq "list-sub-items (default all) child count" "2" "$(bash "$TRACKER" list-sub-items "$MAP" | jq '.items | length')"
+assert_eq "list-sub-items (default all) child count" "2" "$(jq '.items | length' <<<"$LISTED")"
 assert_eq "children carry parent_id" "$MAP $MAP" \
-  "$(bash "$TRACKER" list-sub-items "$MAP" | jq -r '[.items[].parent_id] | join(" ")')"
+  "$(jq -r '[.items[].parent_id] | join(" ")' <<<"$LISTED")"
 
 assert_eq "list-sub-items --state open keeps only C1" "$C1" \
   "$(bash "$TRACKER" list-sub-items "$MAP" --state open | jq -r '[.items[].id] | join(",")')"

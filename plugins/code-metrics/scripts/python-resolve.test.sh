@@ -1,32 +1,32 @@
 #!/usr/bin/env bash
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset NODEFAULTCURRENTDIRECTORYINEXEPATH
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/python-resolve.sh"
 
 FAILED=0
 CASE_NUM=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
 # shellcheck source=python-resolve.sh
 source "$SCRIPT"
 cm_resolve_python
 assert_eq "resolves an interpreter" 0 "$?"
-assert_eq "floor read from report.py" "3.9" "$CM_PYTHON_FLOOR"
-"${PY[@]}" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)'
+assert_eq "floor read from python_floor.py" "3.10+ (3.12+ on Windows)" "$CM_PYTHON_FLOOR"
+"${PY[@]}" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)'
 assert_eq "PY runs and satisfies the floor" 0 "$?"
+
+out="$("${PY[@]}" -c 'import os; print(os.environ.get("NODEFAULTCURRENTDIRECTORYINEXEPATH"))')"
+assert_eq "the interpreter gets the setting that keeps the working directory out of the Windows tool lookup" "1" "$out"
+
+planted="$(mktemp -d)" || exit 2
+printf '@exit /b 1\r\n' >"$planted/git.bat"
+out="$(cd "$planted" && "${PY[@]}" -c 'import os, shutil; print(os.path.dirname(shutil.which("git")) == ".")')"
+assert_eq "a git.bat in the working directory is not the git that the interpreter finds" "False" "$out"
+rm -rf "$planted"
 
 stubs="$(mktemp -d)"
 trap 'rm -rf "$stubs"' EXIT
@@ -51,6 +51,15 @@ assert_eq "py -3 resolves as two array elements" "py|-3|" "$out"
 cp "$stubs/python3" "$stubs/py"
 out="$(PATH="$stubs:$PATH" bash -c 'source "$1"; cm_resolve_python; printf "%s:%s" "$?" "${#PY[@]}"' _ "$SCRIPT")"
 assert_eq "no interpreter returns 1 with an empty PY" "1:0" "$out"
+
+for minor in 11 12; do
+  cat >"$stubs/python3" <<EOF
+#!/usr/bin/env bash
+exec "$real_python" -I -c "import sys; sys.platform = 'win32'; sys.version_info = (3, $minor); \$3"
+EOF
+  out="$(PATH="$stubs:$PATH" bash -c 'source "$1"; cm_resolve_python; printf "%s" "$?"' _ "$SCRIPT")"
+  assert_eq "Python 3.$minor on Windows" "$((minor < 12))" "$out"
+done
 
 out="$("${PY[@]}" -c 'print("a"); print("b")' | od -An -c | tr -s ' \n' ' ')"
 assert_eq "PY output carries no CR on this machine" " a \n b \n " "$out"

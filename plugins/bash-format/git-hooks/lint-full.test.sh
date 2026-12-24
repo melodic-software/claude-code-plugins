@@ -2,7 +2,6 @@
 # test-scope: plugins/bash-format/.claude-plugin/plugin.json plugins/bash-format/git-hooks/lint.sh
 # test-scope: plugins/bash-format/git-hooks/entries.json plugins/bash-format/git-hooks/adapters.sh
 # test-scope: plugins/bash-format/lib/git-hooks/check-lib.sh plugins/bash-format/lib/git-hooks/resolve-tool.sh
-# shellcheck disable=SC2016 # fixtures hold literal shell text, not expansions
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE CLAUDECODE AI_AGENT
 
@@ -13,7 +12,7 @@ if ! command -v git >/dev/null 2>&1; then
   exit 0
 fi
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -21,26 +20,12 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 source "$HERE/bash-format-test-helpers.sh"
 
 SHEBANG='#!/usr/bin/env bash'
-HINT='bash-format: fix the findings above, or adjust the repository .shellcheckrc.'
-n=0
+HINT='bash-format: correct the script at each finding above. Not a fix: a disable comment, or a new or changed .shellcheckrc.'
 new_repo() {
-  n=$((n + 1))
-  REPO="$WORK/r$n"
-  git init -q -b main "$REPO"
-  git -C "$REPO" config user.name t
-  git -C "$REPO" config user.email t@example.invalid
+  init_repo
   printf '# ShellCheck settings of the repository\n' >"$REPO/.shellcheckrc"
-  printf '%s\necho seed\n' "$SHEBANG" >"$REPO/seed.sh"
-  git -C "$REPO" add -A
-  git -C "$REPO" commit -q -m seed --no-verify
+  seed_repo
   BASE="$(git -C "$REPO" rev-parse HEAD)"
-}
-big() {
-  {
-    printf '%s\n' "$SHEBANG"
-    for ((i = 1; i <= $2; i++)); do printf 'echo %s\n' "$i"; done
-    [[ -z "${3:-}" ]] || printf '%s\n' "$3"
-  } >"$1"
 }
 line2() {
   awk -v t="$2" 'NR == 2 { $0 = t } 1' "$1" >"$1.new" && mv "$1.new" "$1"
@@ -203,6 +188,20 @@ echo "$v"'
   expect "a work tree that differs from the pushed tip: the tip is linted in a checkout of it, its sourced file found" \
     "0|" "$(push "$REPO")"
 fi
+
+new_repo
+printf 'BEGIN { system("touch %s") }\n' "$WORK/ran" >"$REPO/x.sh"
+printf '%s\necho d\n' "$SHEBANG" >"$REPO/-fx.sh"
+commit
+push "$REPO" "$WORK/sc-stub" >/dev/null
+expect "a file name that reads as an awk option does not run a file of the repository" no "$([[ -e "$WORK/ran" ]] && echo yes || echo no)"
+
+mkdir -p "$WORK/partial"
+cp "$CHECK" "$HERE/adapters.sh" "$HERE/../lib/git-hooks/check-lib.sh" "$HERE/../lib/git-hooks/standards-check-lib.sh" "$HERE/../lib/git-hooks/missing-tool.sh" "$HERE/../lib/git-hooks/resolve-tool.sh" "$HERE/../reference/ecosystem-org-record.sh" "$WORK/partial/"
+expect "a copy without its awk program fails the push" "1|yes" "$(
+  out="$(CHECK="$WORK/partial/lint-full.sh" push "$REPO" "$WORK/sc-stub")"
+  printf '%s|%s' "${out%%|*}" "$([[ "$out" == *"cannot read $WORK/partial/units.awk"* ]] && echo yes)"
+)"
 
 echo "lint-full: $PASS passed, $FAIL failed"
 ((FAIL == 0))

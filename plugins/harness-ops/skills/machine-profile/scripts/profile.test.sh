@@ -13,6 +13,7 @@ fail() {
 expect_eq() { if [[ "$3" == "$2" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 expect_has() { if [[ "$3" == *"$2"* ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi; }
 expect_lacks() { if [[ "$3" != *"$2"* ]]; then pass "$1"; else fail "$1" "no $2" "$3"; fi; }
+fact() { jq -r --arg k "$2" ".machine.facts[] | select(.key == \$k) | $3" <<<"$1"; }
 
 command -v jq >/dev/null 2>&1 || {
   echo "SKIP: jq is not installed"
@@ -33,8 +34,8 @@ NODE="$(command -v node)" || {
 }
 PRODUCER="$SCRIPT_DIR/../../prerequisites/scripts/check-prerequisites.mjs"
 
-FIX="$(mktemp -d)"
-OUT="$(mktemp -d)"
+FIX="$(mktemp -d)" || exit 2
+OUT="$(mktemp -d)" || exit 2
 trap 'chmod -R u+w "$FIX" 2>/dev/null; rm -rf "$FIX" "$OUT"' EXIT
 export HOME="$FIX/home"
 export GIT_CONFIG_GLOBAL="$HOME/.gitconfig"
@@ -58,9 +59,7 @@ cat >"$HOME/.gitconfig" <<'EOF'
 EOF
 printf '[user]\n\temail = work@example.invalid\n' >"$HOME/.gitconfig-work"
 printf '[user]\n\temail = oss@example.invalid\n' >"$HOME/.gitconfig-oss"
-# shellcheck disable=SC2016  # the fixture .envrc holds the literal text
 printf 'export GH_CONFIG_DIR="$HOME/.config/gh-work"\n' >"$HOME/work/.envrc"
-# shellcheck disable=SC2016  # the fixture .envrc holds the literal text
 printf 'export GH_CONFIG_DIR="$(pwd)/.gh"\n' >"$HOME/lab/.envrc"
 STUBS="$OUT/stubs"
 mkdir -p "$STUBS"
@@ -93,7 +92,6 @@ unset PROFILE_TEST_UNSET_VAR
 stub fixture-present present
 stub fixture-shared "fixture-shared 1.0"
 stub fixture-unread "no version here"
-# shellcheck disable=SC2016  # the manifest holds the literal token
 pkg_detect='{"module":"fixture-pkg","paths":["${CLAUDE_PLUGIN_DATA}/node_modules"]}'
 plugin plug-a "$(req fixture-present cli required '{"any":["fixture-present"]}' /plug-a:check)" \
   "$(req fixture-shared cli required '{"any":["fixture-shared"]}')" \
@@ -134,7 +132,7 @@ with_decoy="$(GIT_CONFIG="$FIX/decoy" run discover --prerequisites "$FIX/prereq.
 expect_eq "discovery gives the same document from another directory" "$first" "$from_home"
 expect_eq "discovery gives the same document under an exported GIT_CONFIG" "$first" "$with_decoy"
 expect_lacks "a repository-local includeIf is not a machine domain" "scratch" "$first"
-expect_eq "worktree_root is read from the global worktreeroot.path" "$HOME/wt set" "$(jq -r '.machine.facts[] | select(.key == "worktree_root") | "\(.value) \(.verdict)"' <<<"$first")"
+expect_eq "worktree_root is read from the global worktreeroot.path" "$HOME/wt set" "$(fact "$first" worktree_root '"\(.value) \(.verdict)"')"
 
 CRLF="$OUT/crlf"
 mkdir -p "$CRLF"
@@ -154,20 +152,20 @@ expect_eq "a tree with no .envrc is default-unexamined" "default-unexamined" "$(
 expect_eq "an unexamined gh_config_dir carries skipped_because and no observed_by" "true false" "$(jq -r --arg d "$HOME/oss" '.domains[$d].identity.gh_config_dir | "\(.skipped_because != null) \(has("observed_by"))"' <<<"$first")"
 expect_has "a computed GH_CONFIG_DIR is not read statically" "computes GH_CONFIG_DIR" "$(jq -r --arg d "$HOME/lab" '.domains[$d].identity.gh_config_dir.skipped_because' <<<"$first")"
 expect_eq "the machine's gh directory is not copied to a tree" "false" "$(GH_CONFIG_DIR="$FIX/machine-gh" run discover | jq -r --arg d "$HOME/oss" '.domains[$d].identity.gh_config_dir | has("value")')"
-expect_eq "a binary on the table is present" "present" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-present") | .value' <<<"$first")"
-expect_eq "a missing binary is default-verified with an observation" "default-verified" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-missing") | .verdict' <<<"$first")"
-expect_eq "a :setup check row is labeled reproduced" "reproduced" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-missing") | .mode' <<<"$first")"
-expect_eq "a :check row is labeled observed" "observed" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-present") | .mode' <<<"$first")"
-expect_eq "a binary declared by two plugins keeps its worst status and both plugins" "outdated set plug-a,plug-b" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-shared") | "\(.value) \(.verdict) \(.observed_by | capture("by (?<p>[^)]*)").p)"' <<<"$first")"
-expect_eq "a tool found on PATH with an unreadable version is set unverified from host PATH" "unverified set host PATH" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-unread") | "\(.value) \(.verdict) \(.supplied_by)"' <<<"$first")"
-expect_eq "a package the check could not look for is default-unexamined with no observation" "default-unexamined false" "$(jq -r '.machine.facts[] | select(.key == "binary.fixture-pkg") | "\(.verdict) \(has("observed_by"))"' <<<"$first")"
+expect_eq "a binary on the table is present" "present" "$(fact "$first" binary.fixture-present .value)"
+expect_eq "a missing binary is default-verified with an observation" "default-verified" "$(fact "$first" binary.fixture-missing .verdict)"
+expect_eq "a :setup check row is labeled reproduced" "reproduced" "$(fact "$first" binary.fixture-missing .mode)"
+expect_eq "a :check row is labeled observed" "observed" "$(fact "$first" binary.fixture-present .mode)"
+expect_eq "a binary declared by two plugins keeps its worst status and both plugins" "outdated set plug-a,plug-b" "$(fact "$first" binary.fixture-shared '"\(.value) \(.verdict) \(.observed_by | capture("by (?<p>[^)]*)").p)"')"
+expect_eq "a tool found on PATH with an unreadable version is set unverified from host PATH" "unverified set host PATH" "$(fact "$first" binary.fixture-unread '"\(.value) \(.verdict) \(.supplied_by)"')"
+expect_eq "a package the check could not look for is default-unexamined with no observation" "default-unexamined false" "$(fact "$first" binary.fixture-pkg '"\(.verdict) \(has("observed_by"))"')"
 expect_eq "env and mcp rows are not binaries" "0" "$(jq '[.machine.facts[].key | select(test("fixture-(env|mcp)"))] | length' <<<"$first")"
 printf 'tool\tplugin\tstatus\nx\tplug-a\tpresent\n' >"$OUT/old-header.tsv"
 msg="$(run discover --prerequisites "$OUT/old-header.tsv" 2>&1 </dev/null)"
 expect_eq "a table without the expected header is refused: exit 1" 1 "$?"
 expect_has "the refusal names the header" "header lacks" "$msg"
 no_table="$(run discover)"
-expect_eq "without a table, binaries is default-unexamined" "default-unexamined" "$(jq -r '.machine.facts[] | select(.key == "binaries") | .verdict' <<<"$no_table")"
+expect_eq "without a table, binaries is default-unexamined" "default-unexamined" "$(fact "$no_table" binaries .verdict)"
 if [[ "$(id -u)" -ne 0 ]]; then
   expect_eq "a read-only include file is blocked with the operator command" "blocked" "$(jq -r --arg d "$HOME/work" '.domains[$d].facts[] | select(.key | startswith("git_include_file:")) | .verdict' <<<"$first")"
   expect_has "the blocked guard names the operator command" "chmod u+w" "$(jq -r --arg d "$HOME/work" '.domains[$d].facts[] | select(.verdict == "blocked") | .guard' <<<"$first")"
@@ -181,7 +179,7 @@ cred="$(HOME="$CRED/home" GIT_CONFIG_GLOBAL="$CRED/gitconfig" run discover </dev
 rc=$?
 expect_eq "an include path naming secret or token still discovers" 0 "$rc"
 expect_eq "both include trees are recorded" 2 "$(jq '.domains | length' <<<"$cred")"
-expect_eq "an unset worktreeroot.path leaves worktree_root default-unexamined" "default-unexamined" "$(jq -r '.machine.facts[] | select(.key == "worktree_root") | .verdict' <<<"$cred")"
+expect_eq "an unset worktreeroot.path leaves worktree_root default-unexamined" "default-unexamined" "$(fact "$cred" worktree_root .verdict)"
 expect_eq "an include path with a credential word keeps its fact" "writable" "$(jq -r '.domains[] | .facts[] | select(.key | startswith("git_include_file:")) | .value' <<<"$cred" | head -n 1)"
 expect_eq "no include-path fact key matches the credential pattern" "0" "$(jq '[.domains[].facts[].key | select(test("token|secret|password|credential"; "i"))] | length' <<<"$cred")"
 expect_has "the include path stays readable in its key" "[T]oken_dir/gitconfig" "$(jq -r '.domains[].facts[].key' <<<"$cred")"
@@ -235,7 +233,6 @@ rc=$?
 expect_eq "diff of an unchanged fixture exits 0" 0 "$rc"
 expect_eq "diff of an unchanged fixture prints nothing" "" "$out"
 
-# shellcheck disable=SC2016  # the fixture .envrc holds the literal text
 printf 'export GH_CONFIG_DIR="$HOME/.config/gh-work-two"\n' >"$HOME/work/.envrc"
 out="$(run diff --data-dir "$DATA" --prerequisites "$FIX/prereq.tsv")"
 rc=$?
@@ -247,7 +244,6 @@ expect_has "diff shows both observed_by entries" "observed_by: grep 'export GH_C
 rm -rf "$HOME/lab"
 out="$(run diff --data-dir "$DATA" --prerequisites "$FIX/prereq.tsv")"
 expect_has "diff reports a vanished tree as a changed fact" "changed domains.$HOME/lab.facts.tree_present" "$out"
-# shellcheck disable=SC2016  # the fixture .envrc holds the literal text
 printf 'export GH_CONFIG_DIR="$HOME/.config/gh-work"\n' >"$HOME/work/.envrc"
 mkdir -p "$HOME/lab"
 
@@ -333,7 +329,6 @@ rc=$?
 expect_eq "a missing document exits 3" 3 "$rc"
 expect_has "a missing document reads as no profile" "no profile for this machine" "$out"
 expect_eq "a missing document is not created by reading" "" "$(find "$empty" -mindepth 1)"
-# shellcheck disable=SC2016  # the unresolved token, literally
 run diff --data-dir '${CLAUDE_PLUGIN_DATA}' >/dev/null 2>&1
 expect_eq "an unresolved data directory is a usage error" 2 "$?"
 

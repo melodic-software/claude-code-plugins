@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The cases hold shell source as literal data on purpose.
-# shellcheck disable=SC2016
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -29,18 +27,12 @@ action_dir="$tmp/raw/$pin_a/.github/actions/check-comment-markers"
 mkdir -p "$action_dir"
 export CHECK_COMMENT_HYGIENE_RAW_BASE="file://$tmp/raw"
 
-workflow() {
+settings() {
   printf '%s\n' \
     'jobs:' \
-    '  lint-repo:' \
-    '    steps:' \
-    '      - name: Scan comment hygiene' \
-    "        uses: melodic-software/ci-workflows/.github/actions/check-comment-markers@$1 # v0.0.1" \
-    '        with:' \
-    '          exclude: >-' \
-    "            $2" \
-    '      - name: Next step' \
-    '        run: true' >"$repo/.github/workflows/pr-require-checks.yml"
+    '  pr-run-checks:' \
+    "    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@$1" >"$repo/.github/workflows/_pr-run-checks.yml"
+  printf '{"checks": {"runChecks": {"commentHygiene": %s, "commentHygieneExclude": "%s"}}}\n' "${3:-true}" "$2" >"$repo/automation.json"
 }
 
 printf '%s\n' \
@@ -71,7 +63,11 @@ chp::scan_text() {
 }
 LIB
 
-workflow "$pin_a" ':(exclude)vendor/**'
+settings "$pin_a" ':(exclude)vendor/** :(exclude)src/bad.sh :(exclude)src/**'
+git_test_config "$repo" add -A
+git_test_config "$repo" commit -q -m wide
+git_test_config "$repo" branch -q wide
+settings "$pin_a" ':(exclude)vendor/**'
 printf 'echo ok\n' >"$repo/src/clean.sh"
 printf 'echo one\n# BANNED here\n' >"$repo/src/bad.sh"
 printf 'x = 1\n# BANNED too\n' >"$repo/src/bad.py"
@@ -89,7 +85,7 @@ run() {
   done
   shift
   RC=0
-  OUT="$(cd "$repo" && env ${envs[@]+"${envs[@]}"} bash "$SCRIPT" "$@" 2>"$tmp/err")" || RC=$?
+  OUT="$(cd "${RUN_DIR:-$repo}" && env ${envs[@]+"${envs[@]}"} bash "$SCRIPT" "$@" 2>"$tmp/err")" || RC=$?
   ERR="$(cat "$tmp/err")"
 }
 
@@ -111,7 +107,7 @@ check "a file outside the action's extensions is not scanned" \
   '[[ $RC == 0 && $OUT == *"none of the 1 files is a code file"* ]]'
 
 run -- base vendor/lib.sh
-check "a file the step's exclude input removes is not scanned" \
+check "a file commentHygieneExclude names is not scanned" \
   '[[ $RC == 0 && $OUT == *"none of the 1 files is a code file"* ]]'
 
 run -- base src/missing.sh
@@ -128,55 +124,53 @@ else
 fi
 rm -f "$repo/src/link.sh"
 
-RC=0
-OUT="$(cd "$tmp" && CHECK_DATA_ROOT="$repo" bash "$SCRIPT" base src/bad.sh 2>"$tmp/err")" || RC=$?
-ERR="$(cat "$tmp/err")"
+RUN_DIR="$tmp" run CHECK_DATA_ROOT="$repo" -- base src/bad.sh
 check "CHECK_DATA_ROOT names the tree whose files are read" \
   '[[ $RC == 1 && $ERR == *"src/bad.sh:2:marker:BANNED"* ]]'
 
-workflow "$pin_b" ':(exclude)src/bad.sh'
-git_test_config "$repo" commit -q -am "move the pin"
-run -- base src/bad.sh src/bad.py
-check "the pin comes from <pin-rev>, not from a branch that changed it" \
-  '[[ $RC == 1 && $ERR == *"src/bad.py:2:marker:BANNED"* ]]'
-check "the exclusions come from HEAD's workflow" '[[ $ERR != *"src/bad.sh:"* ]]'
+settings "$pin_b" ':(exclude)vendor/** :(exclude)src/bad.sh'
+git_test_config "$repo" commit -q -am "move the pin and exclude more"
+run -- base src/bad.sh
+check "the pin comes from <pin-rev>, and an exclusion that only the branch adds does not count, as in CI" \
+  '[[ $RC == 1 && $ERR == *"src/bad.sh:2:marker:BANNED"* ]]'
+run -- wide src/bad.sh src/bad.py
+check "an exclusion that the base and the branch both hold counts, and one that the branch removed does not" \
+  '[[ $RC == 1 && $ERR == *"src/bad.py:2:marker:BANNED"* && $ERR != *"src/bad.sh:"* ]]'
 run -- HEAD src/bad.py
 check "a failed fetch exits 2 with the reason as its last line" \
   '[[ $RC == 2 && $(tail -n 1 <<<"$ERR") == *"fetch of .github/actions/check-comment-markers/action.yml at ci-workflows bbbbbbbbbbbb failed"* ]]'
 
-workflow "$pin_a" ':(exclude)src'
+settings "$pin_a" ':(exclude)src'
 git_test_config "$repo" commit -q -am "exclude a directory"
-run -- base src/bad.py
+run -- HEAD src/bad.py
 check "an exclusion naming a directory removes what lies under it" \
   '[[ $RC == 0 && $OUT == *"none of the 1 files"* ]]'
 
-printf '%s\n' \
-  'jobs:' \
-  '  lint-repo:' \
-  '    steps:' \
-  '      - name: Other step' \
-  '        run: echo melodic-software/ci-workflows/.github/actions/check-comment-markers@x' \
-  '      - name: Scan comment hygiene' \
-  "        with:" \
-  "          exclude: ':(exclude)src/bad.py'" \
-  "        uses: melodic-software/ci-workflows/.github/actions/check-comment-markers@$pin_a" \
-  '      - name: Next step' \
-  '        run: true' >"$repo/.github/workflows/pr-require-checks.yml"
-git_test_config "$repo" commit -q -am "exclude before uses"
-run -- base src/bad.py src/bad.sh
-check "an inline exclude input before the uses line is read" \
+settings "$pin_a" '' false
+git_test_config "$repo" commit -q -am "check off"
+off="$(git_test_config "$repo" rev-parse HEAD)"
+settings "$pin_a" ':(exclude)src/bad.py'
+git_test_config "$repo" commit -q -am "switch the check on"
+run -- "$off" src/bad.py src/bad.sh
+check "a branch that switches the check on brings its own exclusions, as in CI" \
   '[[ $RC == 1 && $ERR == *"src/bad.sh:2:marker:BANNED"* && $ERR != *"src/bad.py:"* ]]'
 
-workflow "$pin_a" ':!src/**'
+settings "$pin_a" ':!src/**'
 git_test_config "$repo" commit -q -am "other pathspec magic"
-run -- base src/bad.py
+run -- HEAD src/bad.py
 check "a pathspec form it does not read exits 2 rather than scanning too much" \
-  '[[ $RC == 2 && $ERR == *"unsupported pathspec"* ]]'
+  '[[ $RC == 2 && $ERR == *"unsupported pathspec"*"Fix: write it as"*"Not a fix:"* ]]'
 
-printf 'jobs: {}\n' >"$repo/.github/workflows/pr-require-checks.yml"
+git_test_config "$repo" rm -q automation.json
+git_test_config "$repo" commit -q -m "no settings"
+run -- base src/bad.py
+check "a HEAD without automation.json exits 2 and names the fix" \
+  '[[ $RC == 2 && $ERR == *"HEAD has no such file"* && $ERR == *"Fix: restore the file. Not a fix:"* ]]'
+
+printf 'jobs: {}\n' >"$repo/.github/workflows/_pr-run-checks.yml"
 git_test_config "$repo" commit -q -am "no pin"
 run -- HEAD src/bad.py
-check "no pinned uses line exits 2" '[[ $RC == 2 && $ERR == *"no check-comment-markers uses line"* ]]'
+check "no pinned uses line exits 2" '[[ $RC == 2 && $ERR == *"no run-checks.yml uses line"*"Fix: restore that line"*"Not a fix:"* ]]'
 git_test_config "$repo" reset -q --hard base
 
 printf 'name: fixture\n' >"$tmp/action.yml"
@@ -202,6 +196,6 @@ check "no files is a pass" '[[ $RC == 0 && $OUT == *"none of the 0 files"* ]]'
 run --
 check "no pin-rev is a usage error" '[[ $RC == 2 && $ERR == *"usage:"* ]]'
 run -- no-such-rev src/bad.py
-check "an unreadable pin-rev exits 2" '[[ $RC == 2 && $ERR == *"cannot read .github/workflows/pr-require-checks.yml at no-such-rev"* ]]'
+check "an unreadable pin-rev exits 2" '[[ $RC == 2 && $ERR == *"cannot read .github/workflows/_pr-run-checks.yml at no-such-rev"* ]]'
 
 test_harness::report

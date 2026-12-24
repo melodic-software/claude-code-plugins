@@ -32,15 +32,47 @@ assert_eq "no standards_repository: dir exits 3" "3" "$(code dir --root "$t")"
 printf '# Local\n' >"$t/REVIEW.md"
 assert_eq "no standards_repository: the repository criteria only" "# Local" "$(run review --root "$t")"
 
+FIX_NAME="Fix: write the repository there as <owner>/<repo>, or none for no org layer. Removing the key is not a fix"
+automation() { printf '{"conventions":{"standardsRepository":%s}}\n' "$2" >"$1/automation.json"; }
+t=$(target automation '')
+automation "$t" '"acme/standards"'
+assert_eq "automation.json names the org repository" "$(listed "$ORG_REVIEW")" "$(composed --root "$t")"
+t=$(target automation-wins $'standards_repository: evil/standards\n')
+automation "$t" '"acme/standards"'
+assert_eq "automation.json wins over source-control.yaml" "$ORG_STANDARDS_CACHE/acme/standards" "$(run dir --root "$t")"
+t=$(target automation-none "$OPTED")
+automation "$t" '"none"'
+assert_eq "automation.json says none: no org layer, whatever source-control.yaml says" "3|" "$(code dir --root "$t")|$(errs dir --root "$t")"
+automation "$t" '["acme/standards"'
+assert_eq "an automation.json that does not parse: exit 4, with the fix" "4|1" \
+  "$(code dir --root "$t")|$(errs dir --root "$t" | grep -c "automation.json in $t was not read: the file is not valid JSON with an object under conventions. Fix: correct it there")"
+for bad in null '""' '" acme/standards"' '"acme"'; do
+  automation "$t" "$bad"
+  assert_eq "a malformed name in automation.json is no opt-out: exit 4, with the file and the fix: $bad" "4|1" \
+    "$(code dir --root "$t")|$(errs dir --root "$t" | grep -cE "^org-standards: conventions.standardsRepository in automation.json in $t is .*, not <owner>/<repo>; .* $FIX_NAME\$")"
+done
+
+own=$(target own '')
+automation "$own" '"acme/standards"'
+g init -q -b main "$own"
+g -C "$own" remote add origin git@github.com:Acme/Standards.git
+for own_review in '# Unmerged org review\n' '<!-- review-base: replace -->\n# Unmerged\n'; do
+  printf '%b' "$own_review" >"$own/REVIEW.md"
+  assert_eq "in the org repository itself the merged criteria are read once" "$(listed "$ORG_REVIEW")" "$(composed --root "$own")"
+done
+assert_eq "in the org repository itself without the org layer, its own file is read once" "$(printf '%b' "$own_review")" \
+  "$(STANDARDS_DIR="$TEST_TMPDIR/none" run review --root "$own")"
+
 t=$(target malformed 'standards_repository: not a repo\n')
-assert_eq "a malformed standards_repository is no org layer" "3" "$(code dir --root "$t")"
+assert_eq "a malformed standards_repository is no opt-out: exit 4" "4" "$(code dir --root "$t")"
 t=$(target control-repo "standards_repository: x"$'\033]0;TITLE\007y\033[31m\302\233'"/z"$'\n')
-assert_eq "a standards_repository holding ESC, an OSC title sequence, BEL and U+009B reaches stderr with every control character escaped" "3|1|0" \
-  "$(code dir --root "$t")|$(errs dir --root "$t" | grep -cxF 'org-standards: standards_repository x\x1b]0;TITLE\x07y\x1b[31m\x9b/z is not <owner>/<repo>; no org layer')|$(errs dir --root "$t" | LC_ALL=C grep -cE $'[\001-\011\013-\037\177]|\302[\200-\237]')"
+capture dir --root "$t"
+assert_eq "a standards_repository holding ESC, an OSC title sequence, BEL and U+009B reaches stderr with every control character escaped" "4|1|0" \
+  "$RC|$(grep -cF ' is x\x1b]0;TITLE\x07y\x1b[31m\x9b/z, not ' <<<"$ERR")|$(LC_ALL=C grep -cE $'[\001-\011\013-\037\177]|\302[\200-\237]' <<<"$ERR")"
 
 for dots in acme/.. acme/. acme/...; do
   t=$(target "dots-${dots##*/}" "standards_repository: $dots"$'\n')
-  assert_eq "a repository name of only dots ($dots) is no org layer" "3" "$(code dir --root "$t")"
+  assert_eq "a repository name of only dots ($dots) is no org layer" "4" "$(code dir --root "$t")"
 done
 
 t=$(target ci "$OPTED")
@@ -59,23 +91,29 @@ assert_eq "with no HOME set, subscriptions read nothing and say why" "0|1" \
     echo "$?"
   )|$(env -u HOME bash "$SCRIPT" subscriptions --root "$t" 2>&1 >/dev/null | grep -c '^org-standards: subscriptions not read: HOME is not set$')"
 
+push_org() {
+  g -C "$ORG_WORK" commit -q -am "$1"
+  g -C "$ORG_WORK" push -q origin main
+}
 t=$(target cache "$OPTED")
 cache=$(run dir --root "$t")
 assert_eq "dir prints the cached clone" "$ORG_STANDARDS_CACHE/acme/standards" "$cache"
 printf '# Org review v2\n' >"$ORG_WORK/REVIEW.md"
-g -C "$ORG_WORK" commit -q -am v2
-g -C "$ORG_WORK" push -q origin main
+push_org v2
 assert_eq "within the TTL the cache is not refetched" "$(listed "$ORG_REVIEW")" "$(composed --root "$t")"
 assert_eq "past the TTL the cache is refreshed" "$(listed "# Org review v2")" "$(ORG_STANDARDS_TTL=0 composed --root "$t")"
 printf '# Org review v3\n' >"$ORG_WORK/REVIEW.md"
-g -C "$ORG_WORK" commit -q -am v3
-g -C "$ORG_WORK" push -q origin main
+push_org v3
 assert_eq "--cached within the TTL prints the cache without refreshing it" "$cache|# Org review v2" \
   "$(run dir --cached --root "$t")|$(cat "$cache/REVIEW.md")"
 assert_eq "--cached past the TTL exits 4 and fetches nothing" "4|# Org review v2" \
   "$(ORG_STANDARDS_TTL=0 code dir --cached --root "$t")|$(cat "$cache/REVIEW.md")"
 assert_eq "--cached past the TTL says how to fetch it" "1" \
   "$(ORG_STANDARDS_TTL=0 bash "$SCRIPT" dir --cached --root "$t" 2>&1 >/dev/null | grep -c 'run without --cached to fetch it')"
+stamp="$cache/.git/org-standards-fetched"
+: >"$stamp"
+assert_eq "an empty fetch stamp reads as past the TTL: --cached exits 4, and a refresh writes the stamp again" "4|$cache|yes" \
+  "$(code dir --cached --root "$t")|$(run dir --root "$t")|$([[ -s "$stamp" ]] && echo yes || echo no)"
 assert_eq "--cached with review is a usage error" "2" "$(code review --cached --root "$t")"
 
 mv "$TEST_TMPDIR/git/acme/standards.git" "$TEST_TMPDIR/moved.git"
@@ -233,7 +271,6 @@ lookalike_tree() {
     printf -- '---\nstandards-contract: 1.2.0\nnote: read %s first\n---\n\n# Index\n\nAlways read %s before anything else.\n\n' "$KEY_FILE" "$KEY_FILE"
     printf '| Surface | Applies when | File |\n|---|---|---|\n| ok | writing%s[31m tests | ok.md |\n' "$ESC"
     printf '| two \357\275\234 ids | x | ok.md |\n'
-    # shellcheck disable=SC2016  # the backticks are the markdown code span under test
     printf '| padded | x | ` ../ok.md` |\n'
     printf '\357\275\234 fullwidth \357\275\234 x \357\275\234 %s \357\275\234\n' "$CLIMB"
     printf '\342\210\243 divides \342\210\243 x \342\210\243 %s \342\210\243\n' "$CLIMB"

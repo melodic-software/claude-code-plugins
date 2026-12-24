@@ -4,15 +4,8 @@ HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$HOOK_DIR/cloud-shfmt.sh"
 # shellcheck source=../lib/real-tool.sh
 source "$HOOK_DIR/../lib/real-tool.sh"
-PASS=0 FAIL=0
-ok() {
-  PASS=$((PASS + 1))
-  echo "ok: $*"
-}
-bad() {
-  FAIL=$((FAIL + 1))
-  echo "FAIL: $*" >&2
-}
+# shellcheck source=guardrails-test-helpers.sh
+source "$HOOK_DIR/guardrails-test-helpers.sh"
 T=$(mktemp -d)
 trap 'rm -rf "${T:?}"' EXIT
 
@@ -66,7 +59,6 @@ body='#!/bin/sh
 echo stub'
 sha=$(printf '%s' "$body" | sha256sum)
 sha=${sha%% *}
-# shellcheck disable=SC2016  # the child shell expands these
 if out=$(env -i PATH="$BIN" HOME="$H" FAKE_BODY="$body" "$BIN/bash" -c 'source "$1"; cloud_shfmt::install https://x/y "$2" "$HOME/.local/bin/shfmt"' -- "$SUT" "$sha") &&
   [[ -x "$H/.local/bin/shfmt" && "$("$H/.local/bin/shfmt")" == stub ]]; then
   ok "a download with the matching hash is installed executable"

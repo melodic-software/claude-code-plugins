@@ -11,9 +11,9 @@ import { summarize } from "../../scripts/plugin-eval/summarize.mjs";
 import {
   type EvalLegOptions,
   type EvalLegVerdict,
-  OPTIONS_FILE_NAME,
   VERDICT_FILE_NAME,
   readJsonFile,
+  readLegOptions,
   writeJsonFile,
 } from "./shared.ts";
 
@@ -48,17 +48,12 @@ export function buildResultsList(
   outDir: string | undefined,
   suites: string | undefined,
 ): string {
-  const out = outDir ?? "";
   if (mode === "pass") {
-    return path.join(out, "results.json");
+    return path.join(outDir ?? "", "results.json");
   }
-  const lines: string[] = [];
-  for (const rawLine of (suites ?? "").split(/\r?\n/u)) {
-    const dir = rawLine.split("\t")[0] ?? "";
-    if (!dir) continue;
-    lines.push(path.join(out, path.basename(dir), "results.json"));
-  }
-  return lines.length > 0 ? `${lines.join("\n")}\n` : "";
+  return suiteResultPaths(outDir, suites)
+    .map(({ resultPath }) => `${resultPath}\n`)
+    .join("");
 }
 
 function suiteResultPaths(
@@ -92,6 +87,7 @@ function hasFailingSuiteVerdict(
     const { result } = summarize(doc, {
       plugin,
       base: path.dirname(path.resolve(resultPath)),
+      effort: undefined,
     });
     if (result !== "PASS") return true;
   }
@@ -99,7 +95,7 @@ function hasFailingSuiteVerdict(
 }
 
 function parseVerdictText(text: string, suites: string): EvalLegVerdict {
-  const fields = parseKeyValueLines(text);
+  const fields: Readonly<Record<string, string | undefined>> = parseKeyValueLines(text);
   return {
     handoff: fields.handoff === "true",
     handoffReason: fields["handoff-reason"] ?? "",
@@ -117,9 +113,7 @@ function applySuiteVerdictOverride(
   if (verdict.handoff || verdict.outcome !== "success") {
     return { verdictText, verdict };
   }
-  const options = env.RUNNER_TEMP
-    ? readJsonFile<EvalLegOptions>(path.join(env.RUNNER_TEMP, OPTIONS_FILE_NAME))
-    : null;
+  const options = readLegOptions(env.RUNNER_TEMP);
   if (!hasFailingSuiteVerdict(env, options)) {
     return { verdictText, verdict };
   }

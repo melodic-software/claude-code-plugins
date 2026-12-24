@@ -19,7 +19,7 @@
   "issue": {
     "number": 21616,
     "state": "closed",
-    "title": "Re-cite live ci-workflows factory runner invariants in docs/contracts/loop-lane/scheduled-reader.md",
+    "title": "Re-cite live ci-workflows factory runner invariants in lib/references/loop-lane/scheduled-reader.md",
     "body": "Captured sample from GitHub REST issues API.",
     "html_url": "https://github.com/melodic-software/claude-code-plugins/issues/21616",
     "node_id": "I_kwDOTCGFQM8AAAABnT98cg",

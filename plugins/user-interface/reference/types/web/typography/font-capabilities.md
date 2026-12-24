@@ -29,6 +29,7 @@ on it. Whether weight may change on interaction at all is the `layout-stability`
 Each axis of variation carries a four-letter tag. Five tags are registered standards; everything
 else is up to the type designer, and a given font exposes only the axes it was built with.
 
+<!-- false-positive: registered axis tag, https://learn.microsoft.com/en-us/typography/opentype/spec/dvaraxistag_wdth -->
 <!-- spellchecker:off -->
 
 | Tag | Axis | What it varies |

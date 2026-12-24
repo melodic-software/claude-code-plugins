@@ -5,7 +5,8 @@ every operation to how that backend does it:
 
 - [Markdown](board-backends/markdown.md), the default: one markdown file per board, written by
   the checked-in `scripts/board-md.mjs`.
-- [Miro](board-backends/miro.md): a live Miro board through the first-party `miro` plugin.
+- [Miro](board-backends/miro.md): a live Miro board through the first-party Miro MCP server
+  (`servers/miro` in `melodic-software/mcp-servers`).
 
 Read the chosen backend's file before the first board operation of a run.
 

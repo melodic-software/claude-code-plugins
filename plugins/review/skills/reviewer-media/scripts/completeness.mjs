@@ -5,7 +5,6 @@ import { fileURLToPath } from "node:url";
 
 const norm = (p) => String(p).replace(/\\/g, "/").replace(/^(\.\/)+/, "");
 
-/** The changed paths no moment covers, in the pull request's order. */
 export function uncovered(storyboard, files) {
   const covered = new Set((storyboard?.moments ?? []).flatMap((m) => (Array.isArray(m?.covers) ? m.covers : [])).map(norm));
   return (files ?? []).map((f) => norm(f?.path ?? "")).filter((p) => p && !covered.has(p));

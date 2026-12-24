@@ -17,7 +17,7 @@ _spec.loader.exec_module(crap_module)
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
         text=True,

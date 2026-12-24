@@ -5,10 +5,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 INVOCATION_CWD="$PWD"
 
+cr_reply() {
+  REPLY="$1"
+  while [[ "$REPLY" == *$'\n' ]]; do REPLY="${REPLY%$'\n'}"; done
+}
+
 cr_anchor_path() {
   case "$1" in
-    /* | ?:[\\/]*) printf '%s' "$1" ;;
-    *) printf '%s/%s' "$INVOCATION_CWD" "$1" ;;
+    /* | ?:[\\/]*) cr_reply "$1" ;;
+    *) cr_reply "$INVOCATION_CWD/$1" ;;
   esac
 }
 
@@ -51,8 +56,8 @@ files that gained lines; with paths, only those of them that gained lines.
 A file whose first 10 lines hold a comment or docstring line matching a line of the plugin's
 scripts/generated-marker.ere (sync-managed, @generated, or a whole-file "do not edit"
 notice) gets a "Note: upstream" line before its summary. Exit: 0 on audit, 2 on
-unknown arguments, a missing --exclude-from file, a non-directory --repo, or a
-base added-lines.sh refuses.
+unknown arguments, a missing --paths-file or --exclude-from file, a non-directory
+--repo, or a base added-lines.sh refuses.
 EOF
 }
 
@@ -96,7 +101,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -n "$REPO_DIR" ]]; then
-  REPO_DIR="$(cr_anchor_path "$REPO_DIR")"
+  cr_anchor_path "$REPO_DIR"
+  REPO_DIR="$REPLY"
   if [[ ! -d "$REPO_DIR" ]]; then
     echo "detect.sh: --repo is not a directory: $REPO_DIR" >&2
     exit 2
@@ -104,21 +110,29 @@ if [[ -n "$REPO_DIR" ]]; then
 fi
 
 cr_resolve_arg_path() {
-  local raw="$1" anchored
-  anchored="$(cr_anchor_path "$raw")"
-  if [[ -n "$REPO_DIR" && ! -e "$anchored" && -e "$REPO_DIR/$raw" ]]; then
-    printf '%s/%s' "$REPO_DIR" "$raw"
-  else
-    printf '%s' "$anchored"
+  cr_anchor_path "$1"
+  if [[ -n "$REPO_DIR" && ! -e "$REPLY" && -e "$REPO_DIR/$1" ]]; then
+    cr_reply "$REPO_DIR/$1"
   fi
 }
 
 if [[ ${#TARGETS[@]} -gt 0 ]]; then
-  for i in "${!TARGETS[@]}"; do TARGETS[i]="$(cr_resolve_arg_path "${TARGETS[i]}")"; done
+  for i in "${!TARGETS[@]}"; do
+    cr_resolve_arg_path "${TARGETS[i]}"
+    TARGETS[i]="$REPLY"
+  done
 fi
-[[ -n "$PATHS_FILE" ]] && PATHS_FILE="$(cr_resolve_arg_path "$PATHS_FILE")"
+if [[ -n "$PATHS_FILE" ]]; then
+  cr_resolve_arg_path "$PATHS_FILE"
+  PATHS_FILE="$REPLY"
+  if [[ ! -r "$PATHS_FILE" || -d "$PATHS_FILE" ]]; then
+    echo "detect.sh: --paths-file file not found: $PATHS_FILE" >&2
+    exit 2
+  fi
+fi
 if [[ -n "$EXCLUDE_FILE" ]]; then
-  EXCLUDE_FILE="$(cr_resolve_arg_path "$EXCLUDE_FILE")"
+  cr_resolve_arg_path "$EXCLUDE_FILE"
+  EXCLUDE_FILE="$REPLY"
   if [[ ! -f "$EXCLUDE_FILE" ]]; then
     echo "detect.sh: --exclude-from file not found: $EXCLUDE_FILE" >&2
     exit 2
@@ -160,7 +174,8 @@ if [[ ${#TARGETS[@]} -eq 0 ]]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
       line="${line//$'\r'/}"
       [[ -z "$line" ]] && continue
-      TARGETS+=("$(cr_resolve_arg_path "$line")")
+      cr_resolve_arg_path "$line"
+      TARGETS+=("$REPLY")
     done <"$PATHS_FILE"
   elif [[ -n "$repo_root" && -z "$ADDED_SINCE" ]]; then
     while IFS= read -r -d '' record; do
@@ -227,7 +242,11 @@ fi
     printf '%s\0' "$added_rows"
   fi
   for target in ${TARGETS[@]+"${TARGETS[@]}"}; do
-    printf '%s\0%s\0' "$target" "$(cr_to_fs_path "$target")"
+    if ((HAVE_CYGPATH)); then
+      printf '%s\0%s\0' "$target" "$(cr_to_fs_path "$target")"
+    else
+      cr_reply "$target"
+      printf '%s\0%s\0' "$target" "$REPLY"
+    fi
   done
 } | PYTHONUTF8=1 "$PY" "${py_args[@]}"
-exit $?

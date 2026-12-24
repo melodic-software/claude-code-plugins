@@ -5,92 +5,107 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'ConvertFrom-Jsonc.ps1'
 }
 
-Describe 'Remove-JsoncComment' -Tag 'lib' {
+Describe 'ConvertTo-PlainJson' -Tag 'lib' {
     Context 'line comments' {
         It 'strips a trailing // comment' {
             $in = '{ "x": 1 } // trailing'
-            $out = Remove-JsoncComment -Text $in
+            $out = ConvertTo-PlainJson -Text $in
             $out.Trim() | Should -Be '{ "x": 1 }'
         }
 
         It 'strips a full-line // comment' {
             $in = @('// header', '{', '  "x": 1', '}') -join "`n"
-            $out = Remove-JsoncComment -Text $in
+            $out = ConvertTo-PlainJson -Text $in
             ($out | ConvertFrom-Json).x | Should -Be 1
         }
 
-        It 'preserves // inside a string literal (URL scheme)' {
-            $in = '{ "url": "https://example.com/path" }'
-            $out = Remove-JsoncComment -Text $in
-            ($out | ConvertFrom-Json).url | Should -Be 'https://example.com/path'
-        }
-
-        It 'preserves // inside a string and strips a trailing comment on the same line' {
-            $in = '{ "url": "https://example.com" } // docs link'
-            $out = Remove-JsoncComment -Text $in
-            ($out | ConvertFrom-Json).url | Should -Be 'https://example.com'
-        }
-
-        It 'preserves a // inside a string that ends near the line end' {
-            $in = '{ "pattern": "a//b" } // trailing'
-            $out = Remove-JsoncComment -Text $in
-            ($out | ConvertFrom-Json).pattern | Should -Be 'a//b'
+        It '<Case>' -ForEach @(
+            @{
+                Case     = 'preserves // inside a string literal (URL scheme)'
+                In       = '{ "url": "https://example.com/path" }'
+                Property = 'url'
+                Expected = 'https://example.com/path'
+            }
+            @{
+                Case     = 'preserves // inside a string and strips a trailing comment on the same line'
+                In       = '{ "url": "https://example.com" } // docs link'
+                Property = 'url'
+                Expected = 'https://example.com'
+            }
+            @{
+                Case     = 'preserves a // inside a string that ends near the line end'
+                In       = '{ "pattern": "a//b" } // trailing'
+                Property = 'pattern'
+                Expected = 'a//b'
+            }
+        ) {
+            (ConvertTo-PlainJson -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
         }
     }
 
     Context 'block comments' {
-        It 'strips a single-line /* */ comment' {
-            $in = '{ /* hello */ "x": 1 }'
-            $out = Remove-JsoncComment -Text $in
-            ($out | ConvertFrom-Json).x | Should -Be 1
-        }
-
         It 'strips a multi-line block comment and preserves newlines for line numbers' {
             $in = @('{', '  /*', '    hello', '  */', '  "x": 1', '}') -join "`n"
-            $out = Remove-JsoncComment -Text $in
+            $out = ConvertTo-PlainJson -Text $in
             ($out | ConvertFrom-Json).x | Should -Be 1
             ($out -split "`n").Count | Should -BeGreaterOrEqual 5
         }
 
-        It 'preserves /* inside a string literal' {
-            $in = '{ "pattern": "/* not a comment */" }'
-            $out = Remove-JsoncComment -Text $in
-            ($out | ConvertFrom-Json).pattern | Should -Be '/* not a comment */'
+        It '<Case>' -ForEach @(
+            @{
+                Case     = 'strips a single-line /* */ comment'
+                In       = '{ /* hello */ "x": 1 }'
+                Property = 'x'
+                Expected = 1
+            }
+            @{
+                Case     = 'preserves /* inside a string literal'
+                In       = '{ "pattern": "/* not a comment */" }'
+                Property = 'pattern'
+                Expected = '/* not a comment */'
+            }
+        ) {
+            (ConvertTo-PlainJson -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
         }
     }
 
     Context 'escape sequences inside strings' {
-        It 'handles escaped quotes without ending the string early' {
-            $in = '{ "q": "he said \"hi\" // still in string" }'
-            $out = Remove-JsoncComment -Text $in
-            ($out | ConvertFrom-Json).q | Should -Be 'he said "hi" // still in string'
-        }
-
-        It 'handles backslash-backslash correctly (Windows paths)' {
-            $in = '{ "path": "C:\\Users\\<user>" }'
-            $out = Remove-JsoncComment -Text $in
-            ($out | ConvertFrom-Json).path | Should -Be 'C:\Users\<user>'
+        It '<Case>' -ForEach @(
+            @{
+                Case     = 'handles escaped quotes without ending the string early'
+                In       = '{ "q": "he said \"hi\" // still in string" }'
+                Property = 'q'
+                Expected = 'he said "hi" // still in string'
+            }
+            @{
+                Case     = 'handles backslash-backslash correctly (Windows paths)'
+                In       = '{ "path": "C:\\Users\\<user>" }'
+                Property = 'path'
+                Expected = 'C:\Users\<user>'
+            }
+        ) {
+            (ConvertTo-PlainJson -Text $In | ConvertFrom-Json).$Property | Should -Be $Expected
         }
     }
 
     Context 'boundary cases' {
         It 'returns empty string for empty input' {
-            Remove-JsoncComment -Text '' | Should -Be ''
+            ConvertTo-PlainJson -Text '' | Should -Be ''
         }
 
         It 'preserves input that has no comments' {
             $in = '{ "x": 1, "y": [1, 2, 3] }'
-            (Remove-JsoncComment -Text $in).Trim() | Should -Be $in
+            (ConvertTo-PlainJson -Text $in).Trim() | Should -Be $in
         }
 
         It 'tolerates an unterminated block comment gracefully (strips to EOF)' {
             $in = "{ `"x`": 1 /* forgotten close"
-            $out = Remove-JsoncComment -Text $in
+            $out = ConvertTo-PlainJson -Text $in
             $out | Should -Not -BeNull
         }
 
         It 'accepts pipeline input' {
-            $out = '{ "x": 1 } // tail' | Remove-JsoncComment
+            $out = '{ "x": 1 } // tail' | ConvertTo-PlainJson
             ($out | ConvertFrom-Json).x | Should -Be 1
         }
     }

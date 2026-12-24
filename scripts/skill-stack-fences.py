@@ -1,39 +1,5 @@
 #!/usr/bin/env python3
-"""Count the stack-specific code fences in shipped skill and agent bodies.
-
-    skill-stack-fences.py
-
-Run from the repository root. Prints one `<path> fences=<n>` line per file
-with a count above 0, sorted by path, which the per-file `skill-stack-fences`
-row of .performance/ratchets.json reads. Shipped skills carry no
-ecosystem-specific examples (docs/plugin-philosophy.md, "Hardcoded consumer
-specifics"); the ratchet stops the count of fences that show one stack from
-growing while the existing ones are cut.
-
-The scope: tracked `.md` files under `plugins/<plugin>/skills/` and
-`plugins/<plugin>/agents/`, except those under a directory named evals, tests,
-test, __tests__, fixtures, testdata or vendor (eval inputs, test data, and
-upstream copies a sync replaces).
-
-A fence counts when its info string's first word, lowercased with `{`, `.` and
-`}` stripped, is not in EXCLUDED_TAGS: shells the agent runs commands through,
-data and prose formats a skill reads or emits, diagrams, the skill pre-compute
-block (`!`), and the queries and patterns skills run against their own data
-(sql, regex). Every other tag counts, so a new language is counted without an
-edit here. An untagged fence does not count. Fences follow CommonMark: an
-opening run of three or more backticks or tildes at any indent, closed by a
-run of the same character at least as long with nothing after it; a fence
-inside another fence is content and does not count. An opener may follow any
-mix of blockquote markers (`>`), list markers (`-`, `*`, `+`, `1.`, `1)`) and
-their indentation. A closer may carry only indentation and exactly the
-opener's number of `>` markers. A line with fewer `>` markers than the opener
-ends its blockquote and so the fence, and is then read as a normal line that
-may open a fence. Any other line, a list marker included, is content of the
-open fence.
-
-Exit 0 with the lines printed; 2 when git cannot list files or no file is in
-scope, because a count of nothing would pass any ceiling.
-"""
+"""Exit codes: 0 with the lines printed; 2 when git cannot list files or none is in scope."""
 
 from __future__ import annotations
 
@@ -43,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 12)
 AGENT_SHELLS = "bash sh shell zsh console powershell pwsh ps1 batch bat cmd"
 DATA_AND_PROSE = (
     "text txt plaintext markdown md json jsonc jsonl yaml yml toml ini csv diff"
@@ -126,7 +92,7 @@ def count_fences(text: str) -> int:
 
 def main() -> int:
     git_bin = shutil.which("git") or "git"
-    listed = subprocess.run(  # noqa: S603  # fixed git ls-files over plugins/
+    listed = subprocess.run(  # noqa: S603  # false-positive: fixed git ls-files over plugins/
         [git_bin, "ls-files", "-z", "--", "plugins/"],
         capture_output=True,
         text=True,

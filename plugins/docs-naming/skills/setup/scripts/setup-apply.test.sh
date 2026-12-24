@@ -6,7 +6,7 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/setup-apply.sh"
 TEMPLATE="$SCRIPT_DIR/../templates/docs-naming.json"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=plugins/docs-naming/lib/layer-yaml.sh
 . "${SCRIPT_DIR%/*/*/*}/lib/layer-yaml.sh"
@@ -85,30 +85,15 @@ assert_eq "and it is the one team file" "$TARGET_REL" "$(git -C "$root" status -
 
 assert_eq "no temp file is left behind" "" "$(find "$root/docs" -name 'docs-naming.yaml.tmp.*' 2>/dev/null)"
 
-assert_eq "no arguments exits 2" "2" "$(
-  bash "$SUT" --root "$TEST_TMPDIR" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "an unknown flag exits 2" "2" "$(
-  bash "$SUT" --frobnicate --root "$TEST_TMPDIR" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "a bare word that is not a pair exits 2" "2" "$(
-  bash "$SUT" nonsense --root "$TEST_TMPDIR" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "--help exits 0" "0" "$(
-  bash "$SUT" --help >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "no arguments exits 2" 2 bash "$SUT" --root "$TEST_TMPDIR"
+assert_exits "an unknown flag exits 2" 2 bash "$SUT" --frobnicate --root "$TEST_TMPDIR"
+assert_exits "a bare word that is not a pair exits 2" 2 bash "$SUT" nonsense --root "$TEST_TMPDIR"
+assert_exits "--help exits 0" 0 bash "$SUT" --help
 
 root="$(new_repo)"
 mkdir -p "$root/docs/conventions"
 printf '{broken' >"$(target "$root")"
-assert_eq "a malformed existing layer exits 2" "2" "$(
-  bash "$SUT" --defaults --root "$root" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "a malformed existing layer exits 2" 2 bash "$SUT" --defaults --root "$root"
 assert_eq "a malformed existing layer is left as it was" "{broken" "$(cat "$(target "$root")")"
 
 root="$(new_repo)"

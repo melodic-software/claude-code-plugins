@@ -124,7 +124,6 @@ identity_block() {
   awk -v n="$1" '/^## Resolve PR identity/ { on = 1; next } on && /^## / { exit }
     on && /^```bash/ { if (++i == n) f = 1; next } f && /^```/ { exit } f' "$REF" |
     sed -e "s#<skill-dir>#$SCRIPT_DIR/..#" -e "s#<checkout>#$TRI#" -e 's#<base-owner>/<repo>#acme/app#'
-  # shellcheck disable=SC2016 # expands in the generated script
   echo 'echo "PR_NUMBER=$PR_NUMBER OWNER=$OWNER REPO=$REPO"'
 }
 identity_block 2 >"$TEST_TMPDIR/identity-triangular.sh"
@@ -154,19 +153,10 @@ exec 4<>"$EV1/feed"
 echo in_progress >"$EV1/b_status"
 echo 99 >"$EV1/merge_at"
 echo 0 >"$EV1/threads"
-(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
-  GH_STUB_COUNT="$EV1/count" \
-  STUB_EV_MODE=feed \
-  STUB_EV_FEED="$EV1/feed" \
-  STUB_EV_ARGS="$EV1/args" \
-  STUB_EV_PID="$EV1/pid" \
-  STUB_EV_LOG="$EV1/log" \
-  STUB_B_FILE="$EV1/b_status" \
-  STUB_MERGE_FILE="$EV1/merge_at" \
-  STUB_THREADS_FILE="$EV1/threads" \
-  STUB_THREADS_COUNT="$EV1/threads_count" \
-  timeout 30 bash "$POLL" --pr 5 --interval 60 --safety-interval 60 --checkout "$CHECKOUT" >"$EV1/out" 2>&1) &
-mp_pid=$!
+POLL_TIMEOUT=30 STUB_EV_MODE=feed STUB_EV_FEED="$EV1/feed" STUB_EV_ARGS="$EV1/args" \
+  STUB_EV_PID="$EV1/pid" STUB_EV_LOG="$EV1/log" STUB_B_FILE="$EV1/b_status" STUB_MERGE_FILE="$EV1/merge_at" \
+  STUB_THREADS_FILE="$EV1/threads" STUB_THREADS_COUNT="$EV1/threads_count" \
+  start_poll "$EV1" --pr 5 --interval 60 --safety-interval 60
 
 wait_count "$EV1/threads_count" 1
 sleep 0.4
@@ -201,34 +191,25 @@ assert_eq "event stream: review.submitted triggers immediate thread read" "2" "$
 
 echo 4 >"$EV1/merge_at"
 ev_json "com.github.pull_request.state.changed.v1" >&4
-wait "$mp_pid"
-assert_exit "event stream: watch exits 0 on merge" 0 "$?"
-ev1_out=$(cat "$EV1/out")
-assert_contains "event stream: emits finished check b" "$ev1_out" "b: pass"
-assert_contains "event stream: emits immediate review-thread change" "$ev1_out" "REVIEW-THREADS unresolved=2"
-assert_contains "event stream: emits merge completion" "$ev1_out" "PR #5 MERGED — watch complete"
-ev1_bg_pid=$(cat "$EV1/pid" 2>/dev/null || true)
+finish_poll "$EV1"
+assert_exit "event stream: watch exits 0 on merge" 0 "$rc"
+assert_contains "event stream: emits finished check b" "$out" "b: pass"
+assert_contains "event stream: emits immediate review-thread change" "$out" "REVIEW-THREADS unresolved=2"
+assert_contains "event stream: emits merge completion" "$out" "PR #5 MERGED — watch complete"
 sleep 0.2
-assert_eq "event stream: cleans up background gh event listen on exit" "gone" \
-  "$(kill -0 "$ev1_bg_pid" 2>/dev/null && echo running || echo gone)"
+assert_eq "event stream: cleans up background gh event listen on exit" "gone" "$(all_gone "$EV1/pid")"
 exec 4>&-
 
 EV2="$TEST_TMPDIR/ev2"
 mkdir -p "$EV2"
-out=$(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
-  GH_STUB_COUNT="$EV2/count" \
-  STUB_EV_MODE=silent \
-  STUB_EV_PID="$EV2/pid" \
-  STUB_STATUS_AT=2 \
-  STUB_MERGE_AT=3 \
-  timeout 15 bash "$POLL" --pr 5 --interval 60 --safety-interval 1 --checkout "$CHECKOUT" 2>&1)
-assert_exit "safety timeout: exits 0 when silent stream hits safety poll and merges" 0 "$?"
+STUB_EV_MODE=silent STUB_EV_PID="$EV2/pid" STUB_STATUS_AT=2 STUB_MERGE_AT=3 \
+  start_poll "$EV2" --pr 5 --interval 60 --safety-interval 1
+finish_poll "$EV2"
+assert_exit "safety timeout: exits 0 when silent stream hits safety poll and merges" 0 "$rc"
 assert_contains "safety timeout: catches legacy commit status on safety poll" "$out" "ci/legacy: pass"
 assert_contains "safety timeout: completes on merge" "$out" "PR #5 MERGED — watch complete"
-ev2_bg_pid=$(cat "$EV2/pid" 2>/dev/null || true)
 sleep 0.2
-assert_eq "safety timeout: cleans up background gh event listen on exit" "gone" \
-  "$(kill -0 "$ev2_bg_pid" 2>/dev/null && echo running || echo gone)"
+assert_eq "safety timeout: cleans up background gh event listen on exit" "gone" "$(all_gone "$EV2/pid")"
 
 out=$(STUB_EV_MODE=missing run_poll --safety-interval 60)
 assert_exit "missing gh event subcommand: falls back and exits 0" 0 "$?"
@@ -290,10 +271,8 @@ mkdir -p "$EV_HANG"
 out=$(MONITOR_POLL_ATTACH_TIMEOUT=1 STUB_EV_MODE=hang STUB_EV_PID="$EV_HANG/pid" run_poll --safety-interval 60)
 assert_exit "hung gh event listen attach: falls back after timeout and exits 0" 0 "$?"
 assert_contains "hung gh event listen attach: watch completes" "$out" "PR #5 MERGED — watch complete"
-hang_pid=$(cat "$EV_HANG/pid" 2>/dev/null || true)
 sleep 0.2
-assert_eq "hung gh event listen attach: timed-out child is killed" "gone" \
-  "$(kill -0 "$hang_pid" 2>/dev/null && echo running || echo gone)"
+assert_eq "hung gh event listen attach: timed-out child is killed" "gone" "$(all_gone "$EV_HANG/pid")"
 
 EV_OFF="$TEST_TMPDIR/ev-off"
 mkdir -p "$EV_OFF"
@@ -314,35 +293,24 @@ mkdir -p "$EV4"
 mkfifo "$EV4/feed"
 exec 5<>"$EV4/feed"
 t_start=$SECONDS
-(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
-  GH_STUB_COUNT="$EV4/count" \
-  STUB_EV_MODE=feed \
-  STUB_EV_FEED="$EV4/feed" \
-  STUB_MERGE_AT=3 \
-  timeout 15 bash "$POLL" --pr 5 --interval 1 --safety-interval 60 --checkout "$CHECKOUT" >"$EV4/out" 2>&1) &
-mp_pid=$!
+STUB_EV_MODE=feed STUB_EV_FEED="$EV4/feed" STUB_MERGE_AT=3 \
+  start_poll "$EV4" --pr 5 --interval 1 --safety-interval 60
 wait_count "$EV4/count" 1
 printf '__EOF__\n' >&5
-wait "$mp_pid"
-rc=$?
+finish_poll "$EV4"
 elapsed=$((SECONDS - t_start))
 exec 5>&-
 assert_exit "mid-watch EOF: degrades to sleep and exits 0 on merge" 0 "$rc"
-assert_contains "mid-watch EOF: watch completes" "$(cat "$EV4/out")" "PR #5 MERGED — watch complete"
+assert_contains "mid-watch EOF: watch completes" "$out" "PR #5 MERGED — watch complete"
 assert_eq "mid-watch EOF: slept --interval instead of busy-spinning (>= 2s for 2 waits)" "yes" \
   "$( ((elapsed >= 2)) && echo yes || echo "no (${elapsed}s)")"
 
 EV_B32_SAFE="$TEST_TMPDIR/ev-b32-safe"
 mkdir -p "$EV_B32_SAFE"
-out=$(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
-  MONITOR_POLL_BASH_MAJOR=3 \
-  GH_STUB_COUNT="$EV_B32_SAFE/count" \
-  STUB_EV_MODE=silent \
-  STUB_EV_PID="$EV_B32_SAFE/pid" \
-  STUB_STATUS_AT=2 \
-  STUB_MERGE_AT=3 \
-  timeout 15 bash "$POLL" --pr 5 --interval 60 --safety-interval 1 --checkout "$CHECKOUT" 2>&1)
-assert_exit "bash 3.2 safety timeout: stream stays open across timeout and exits 0 on merge" 0 "$?"
+MONITOR_POLL_BASH_MAJOR=3 STUB_EV_MODE=silent STUB_EV_PID="$EV_B32_SAFE/pid" STUB_STATUS_AT=2 \
+  STUB_MERGE_AT=3 start_poll "$EV_B32_SAFE" --pr 5 --interval 60 --safety-interval 1
+finish_poll "$EV_B32_SAFE"
+assert_exit "bash 3.2 safety timeout: stream stays open across timeout and exits 0 on merge" 0 "$rc"
 assert_contains "bash 3.2 safety timeout: catches legacy commit status on safety poll" "$out" "ci/legacy: pass"
 assert_contains "bash 3.2 safety timeout: completes on merge" "$out" "PR #5 MERGED — watch complete"
 
@@ -351,24 +319,18 @@ mkdir -p "$EV_B32_WAKE"
 mkfifo "$EV_B32_WAKE/feed"
 exec 6<>"$EV_B32_WAKE/feed"
 echo 99 >"$EV_B32_WAKE/merge_at"
-(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
-  MONITOR_POLL_BASH_MAJOR=3 \
-  GH_STUB_COUNT="$EV_B32_WAKE/count" \
-  STUB_EV_MODE=feed \
-  STUB_EV_FEED="$EV_B32_WAKE/feed" \
+MONITOR_POLL_BASH_MAJOR=3 STUB_EV_MODE=feed STUB_EV_FEED="$EV_B32_WAKE/feed" \
   STUB_MERGE_FILE="$EV_B32_WAKE/merge_at" \
-  timeout 15 bash "$POLL" --pr 5 --interval 60 --safety-interval 60 --checkout "$CHECKOUT" >"$EV_B32_WAKE/out" 2>&1) &
-mp_pid=$!
+  start_poll "$EV_B32_WAKE" --pr 5 --interval 60 --safety-interval 60
 wait_count "$EV_B32_WAKE/count" 1
 cat "$EV_CHECK_SUITE_FIXTURE" >&6
 wait_count "$EV_B32_WAKE/count" 2
 echo 3 >"$EV_B32_WAKE/merge_at"
 ev_json "com.github.pull_request.state.changed.v1" >&6
-wait "$mp_pid"
-rc=$?
+finish_poll "$EV_B32_WAKE"
 exec 6>&-
 assert_exit "bash 3.2 drain timeout: stream stays open for subsequent event and exits 0" 0 "$rc"
-assert_contains "bash 3.2 drain timeout: second event wakes immediately to merge" "$(cat "$EV_B32_WAKE/out")" "PR #5 MERGED — watch complete"
+assert_contains "bash 3.2 drain timeout: second event wakes immediately to merge" "$out" "PR #5 MERGED — watch complete"
 
 EV_STARVE="$TEST_TMPDIR/ev-starve"
 mkdir -p "$EV_STARVE"
@@ -376,15 +338,9 @@ mkfifo "$EV_STARVE/feed"
 exec 8<>"$EV_STARVE/feed"
 echo 99 >"$EV_STARVE/merge_at"
 echo 0 >"$EV_STARVE/threads"
-(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
-  GH_STUB_COUNT="$EV_STARVE/count" \
-  STUB_EV_MODE=feed \
-  STUB_EV_FEED="$EV_STARVE/feed" \
-  STUB_MERGE_FILE="$EV_STARVE/merge_at" \
-  STUB_THREADS_FILE="$EV_STARVE/threads" \
-  STUB_THREADS_COUNT="$EV_STARVE/threads_count" \
-  timeout 15 bash "$POLL" --pr 5 --interval 60 --safety-interval 2 --checkout "$CHECKOUT" >"$EV_STARVE/out" 2>&1) &
-mp_pid=$!
+STUB_EV_MODE=feed STUB_EV_FEED="$EV_STARVE/feed" STUB_MERGE_FILE="$EV_STARVE/merge_at" \
+  STUB_THREADS_FILE="$EV_STARVE/threads" STUB_THREADS_COUNT="$EV_STARVE/threads_count" \
+  start_poll "$EV_STARVE" --pr 5 --interval 60 --safety-interval 2
 wait_count "$EV_STARVE/threads_count" 1
 echo 3 >"$EV_STARVE/threads"
 sleep 0.8
@@ -401,9 +357,9 @@ assert_eq "persistent safety deadline: thread read fired before poll % 4 (<= 4 p
   "$( ((starve_polls <= 4)) && echo yes || echo "no ($starve_polls)")"
 echo 1 >"$EV_STARVE/merge_at"
 ev_json "com.github.pull_request.state.changed.v1" >&8
-wait "$mp_pid"
-assert_exit "persistent safety deadline: exits 0 on merge" 0 "$?"
-assert_contains "persistent safety deadline: emits review-thread change" "$(cat "$EV_STARVE/out")" "REVIEW-THREADS unresolved=3"
+finish_poll "$EV_STARVE"
+assert_exit "persistent safety deadline: exits 0 on merge" 0 "$rc"
+assert_contains "persistent safety deadline: emits review-thread change" "$out" "REVIEW-THREADS unresolved=3"
 exec 8>&-
 
 EV_B32_EOF="$TEST_TMPDIR/ev-b32-eof"
@@ -411,18 +367,11 @@ mkdir -p "$EV_B32_EOF"
 mkfifo "$EV_B32_EOF/feed"
 exec 7<>"$EV_B32_EOF/feed"
 t_start=$SECONDS
-(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
-  MONITOR_POLL_BASH_MAJOR=3 \
-  GH_STUB_COUNT="$EV_B32_EOF/count" \
-  STUB_EV_MODE=feed \
-  STUB_EV_FEED="$EV_B32_EOF/feed" \
-  STUB_MERGE_AT=3 \
-  timeout 15 bash "$POLL" --pr 5 --interval 1 --safety-interval 60 --checkout "$CHECKOUT" >"$EV_B32_EOF/out" 2>&1) &
-mp_pid=$!
+MONITOR_POLL_BASH_MAJOR=3 STUB_EV_MODE=feed STUB_EV_FEED="$EV_B32_EOF/feed" STUB_MERGE_AT=3 \
+  start_poll "$EV_B32_EOF" --pr 5 --interval 1 --safety-interval 60
 wait_count "$EV_B32_EOF/count" 1
 printf '__EOF__\n' >&7
-wait "$mp_pid"
-rc=$?
+finish_poll "$EV_B32_EOF"
 elapsed=$((SECONDS - t_start))
 exec 7>&-
 assert_exit "bash 3.2 mid-watch EOF: degrades to sleep and exits 0 on merge" 0 "$rc"
@@ -435,15 +384,9 @@ mkfifo "$EVM/feed/5" "$EVM/feed/6"
 exec 4<>"$EVM/feed/5" 5<>"$EVM/feed/6"
 echo 99 >"$EVM/merge_at"
 echo 99 >"$EVM/merge_at.6"
-(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
-  GH_STUB_COUNT="$EVM/count" \
-  STUB_EV_MODE=feed \
-  STUB_EV_FEED_DIR="$EVM/feed" \
-  STUB_EV_ARGS="$EVM/args" \
-  STUB_EV_PID="$EVM/pid" \
-  STUB_MERGE_FILE="$EVM/merge_at" \
-  timeout 30 bash "$POLL" --pr 5,6 --interval 1 --safety-interval 60 --checkout "$CHECKOUT" >"$EVM/out" 2>&1) &
-mp_pid=$!
+POLL_TIMEOUT=30 STUB_EV_MODE=feed STUB_EV_FEED_DIR="$EVM/feed" STUB_EV_ARGS="$EVM/args" \
+  STUB_EV_PID="$EVM/pid" STUB_MERGE_FILE="$EVM/merge_at" \
+  start_poll "$EVM" --pr 5,6 --interval 1 --safety-interval 60
 wait_count "$EVM/count.6" 1
 sleep 2.5
 assert_eq "two PRs, event streams: one gh event listen per PR" "2" "$(grep -c . "$EVM/args" 2>/dev/null || echo 0)"
@@ -461,23 +404,20 @@ echo 3 >"$EVM/merge_at.6"
 ev_json "com.github.pull_request.state.changed.v1" >&4
 wait_count "$EVM/count" 2
 ev_json "com.github.pull_request.state.changed.v1" >&5
-wait "$mp_pid"
-assert_exit "two PRs, event streams: the watch exits 0 once both merge" 0 "$?"
-assert_contains "two PRs, event streams: PR 5 completes" "$(cat "$EVM/out")" "PR #5 MERGED — watch complete"
-assert_contains "two PRs, event streams: PR 6 completes" "$(cat "$EVM/out")" "PR #6 MERGED — watch complete"
+finish_poll "$EVM"
+assert_exit "two PRs, event streams: the watch exits 0 once both merge" 0 "$rc"
+assert_contains "two PRs, event streams: PR 5 completes" "$out" "PR #5 MERGED — watch complete"
+assert_contains "two PRs, event streams: PR 6 completes" "$out" "PR #6 MERGED — watch complete"
 sleep 0.2
 assert_eq "two PRs, event streams: every gh event listen is cleaned up on exit" "gone" "$(all_gone "$EVM/pid")"
 exec 4>&- 5>&-
 
 EVMS="$TEST_TMPDIR/ev-multi-safety"
 mkdir -p "$EVMS"
-out=$(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
-  GH_STUB_COUNT="$EVMS/count" \
-  STUB_EV_MODE=silent \
-  STUB_EV_PID="$EVMS/pid" \
-  STUB_MERGE_AT=3 \
-  timeout 15 bash "$POLL" --pr 5,6 --interval 60 --safety-interval 1 --checkout "$CHECKOUT" 2>&1)
-assert_exit "two PRs, silent streams: the safety poll reaches both PRs and the watch exits 0" 0 "$?"
+STUB_EV_MODE=silent STUB_EV_PID="$EVMS/pid" STUB_MERGE_AT=3 \
+  start_poll "$EVMS" --pr 5,6 --interval 60 --safety-interval 1
+finish_poll "$EVMS"
+assert_exit "two PRs, silent streams: the safety poll reaches both PRs and the watch exits 0" 0 "$rc"
 assert_contains "two PRs, silent streams: PR 6 completes on a safety poll" "$out" "PR #6 MERGED — watch complete"
 sleep 0.2
 assert_eq "two PRs, silent streams: every gh event listen is cleaned up on exit" "gone" "$(all_gone "$EVMS/pid")"
@@ -486,21 +426,14 @@ EVMD="$TEST_TMPDIR/ev-multi-drop"
 mkdir -p "$EVMD/feed"
 mkfifo "$EVMD/feed/5" "$EVMD/feed/6"
 exec 4<>"$EVMD/feed/5" 5<>"$EVMD/feed/6"
-(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
-  GH_STUB_COUNT="$EVMD/count" \
-  STUB_EV_MODE=feed \
-  STUB_EV_FEED_DIR="$EVMD/feed" \
-  STUB_EV_PID="$EVMD/pid" \
-  STUB_MERGE_AT=3 \
-  timeout 15 bash "$POLL" --pr 5,6 --interval 1 --safety-interval 60 --checkout "$CHECKOUT" >"$EVMD/out" 2>&1) &
-mp_pid=$!
+STUB_EV_MODE=feed STUB_EV_FEED_DIR="$EVMD/feed" STUB_EV_PID="$EVMD/pid" STUB_MERGE_AT=3 \
+  start_poll "$EVMD" --pr 5,6 --interval 1 --safety-interval 60
 wait_count "$EVMD/count.6" 1
 printf '__EOF__\n' >&4
-wait "$mp_pid"
-rc=$?
+finish_poll "$EVMD"
 exec 4>&- 5>&-
 assert_exit "two PRs, one stream drops: the watch falls back to --interval polling and exits 0" 0 "$rc"
-assert_contains "two PRs, one stream drops: PR 6, whose stream stayed up, still completes" "$(cat "$EVMD/out")" \
+assert_contains "two PRs, one stream drops: PR 6, whose stream stayed up, still completes" "$out" \
   "PR #6 MERGED — watch complete"
 sleep 0.2
 assert_eq "two PRs, one stream drops: the other stream is stopped" "gone" "$(all_gone "$EVMD/pid")"
@@ -510,13 +443,8 @@ mkdir -p "$EVME/feed"
 mkfifo "$EVME/feed/5" "$EVME/feed/6"
 exec 4<>"$EVME/feed/5" 5<>"$EVME/feed/6"
 echo 99 | tee "$EVME/merge_at" >"$EVME/merge_at.6"
-(cd "$OUTSIDE" && PATH="$STUB_DIR:$PATH" \
-  GH_STUB_COUNT="$EVME/count" \
-  STUB_EV_MODE=feed \
-  STUB_EV_FEED_DIR="$EVME/feed" \
-  STUB_MERGE_FILE="$EVME/merge_at" \
-  timeout 15 bash "$POLL" --pr 5,6 --interval 60 --safety-interval 60 --checkout "$CHECKOUT" >"$EVME/out" 2>&1) &
-mp_pid=$!
+STUB_EV_MODE=feed STUB_EV_FEED_DIR="$EVME/feed" STUB_MERGE_FILE="$EVME/merge_at" \
+  start_poll "$EVME" --pr 5,6 --interval 60 --safety-interval 60
 wait_count "$EVME/count.6" 1
 echo 2 >"$EVME/merge_at"
 ev_json "com.github.pull_request.state.changed.v1" >&4
@@ -526,11 +454,10 @@ printf '__EOF__\n' >&4
 sleep 0.5
 echo 2 >"$EVME/merge_at.6"
 ev_json "com.github.pull_request.state.changed.v1" >&5
-wait "$mp_pid"
-rc=$?
+finish_poll "$EVME"
 exec 4>&- 5>&-
 assert_exit "two PRs, a merged PR's stream ends: the other PR's next event still wakes the watch" 0 "$rc"
-assert_contains "two PRs, a merged PR's stream ends: PR 6 completes on its event" "$(cat "$EVME/out")" \
+assert_contains "two PRs, a merged PR's stream ends: PR 6 completes on its event" "$out" \
   "PR #6 MERGED — watch complete"
 
 EVMF="$TEST_TMPDIR/ev-multi-fail"
@@ -548,7 +475,7 @@ assert_contains "two PRs, one stream rejected for the limit: the line opens with
 EVMR="$TEST_TMPDIR/ev-multi-race"
 mkdir -p "$EVMR"
 awk '/^EV_ATTACH_TIMEOUT=/{on=1} /^for \(\(i = 0; i < npr; i\+\+\)\)/{exit} on' "$POLL" >"$EVMR/ev-funcs.sh"
-# shellcheck disable=SC2034,SC2154,SC2317,SC2329 # globals and ev_listen are used by, and ev_active set by, the sourced functions
+# shellcheck disable=SC2034,SC2154,SC2329 # false-positive: the sourced ev-funcs.sh reads the globals, calls ev_listen and sets ev_active
 (
   PATH="$STUB_DIR:$PATH" STUB_EV_MODE=silent STUB_EV_PID="$EVMR/pid"
   export PATH STUB_EV_MODE STUB_EV_PID

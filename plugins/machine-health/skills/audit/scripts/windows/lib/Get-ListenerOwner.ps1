@@ -1,45 +1,11 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Lists the listening TCP and UDP endpoints with the program that owns each, and
-returns plain listener records plus a ReadState.
-
-.DESCRIPTION
-Every endpoint carries its owning process id unelevated. The id resolves to a
-binary in this order, and PathSource names the step that answered:
-  1. process: the image path the kernel reports for the process
-     (QueryFullProcessImageNameW with PROCESS_QUERY_LIMITED_INFORMATION);
-  2. process-reported: Get-Process's Path, which the process itself can
-     influence, used only when step 1 fails;
-  3. service: the PathName of the Win32_Service hosted in that process;
-  4. unresolved.
-
-Process ids 0 and 4 are the kernel. A kernel TCP port served by http.sys is
-traced to the process that owns its request queue, read from
-`netsh http show servicestate view=requestq` (absolute path; its output is
-untrusted text, parsed for queue owner ids and registered URL ports only);
-that process then resolves as above and the record says HttpSys. A kernel
-port with no request queue (SMB, NetBIOS) stays 'kernel'. A port whose queue
-owner cannot be resolved, or any kernel TCP port when that output cannot be
-read, is unresolved.
-
-A service PathName is reduced to the executable path (quotes and arguments
-removed, environment variables expanded), so a listener keeps one identity
-whether it was resolved elevated or not. Each unique path gets one
-Get-AuthenticodeSignature call. Read-only, unelevated.
-#>
-
 . (Join-Path $PSScriptRoot 'Invoke-NativeCommand.ps1')
 
 $script:KernelPids = @(0, 4)
 $script:ProcessQueryLimitedInformation = 0x1000
 
 function Get-ProcessImagePath {
-    <#
-    .SYNOPSIS
-    The kernel-reported image path of one process, or $null when it cannot be opened.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory = $true)] [int] $ProcessId)
@@ -53,7 +19,8 @@ public static extern IntPtr OpenProcess(uint access, bool inherit, int processId
 public static extern bool CloseHandle(IntPtr handle);
 [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
 [return: MarshalAs(UnmanagedType.Bool)]
-public static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, System.Text.StringBuilder name, ref uint size);
+public static extern bool QueryFullProcessImageNameW(
+    IntPtr process, uint flags, System.Text.StringBuilder name, ref uint size);
 public static string GetImagePath(int processId, uint access) {
     IntPtr handle = OpenProcess(access, false, processId);
     if (handle == IntPtr.Zero) { return null; }
@@ -71,10 +38,6 @@ public static string GetImagePath(int processId, uint access) {
 }
 
 function ConvertTo-ExecutablePath {
-    <#
-    .SYNOPSIS
-    Reduces a command line (a service PathName) to the executable path alone.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([AllowNull()] [AllowEmptyString()] [string] $CommandLine)
@@ -91,12 +54,6 @@ function ConvertTo-ExecutablePath {
 }
 
 function ConvertFrom-HttpRequestQueue {
-    <#
-    .SYNOPSIS
-    Maps each registered URL port to the owner process ids of its request
-    queue, from netsh's request-queue view. A port whose queue lists no owner
-    maps to an empty list.
-    #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param([AllowEmptyString()] [string] $Text = '')
@@ -161,28 +118,41 @@ function Get-ListenerOwner {
         Listeners        = @()
     }
 
+    $noteFailure = {
+        param($ErrorRecord)
+        $state = Get-ListenerReadState -ErrorRecord $ErrorRecord
+        if ($state -ne 'absent' -and $result.ReadState -eq 'ok') { $result.ReadState = $state }
+    }
+
     $endpoints = [System.Collections.Generic.List[pscustomobject]]::new()
     try {
         foreach ($c in @(Get-NetTCPConnection -State Listen -ErrorAction Stop)) {
-            $endpoints.Add([pscustomobject]@{ Protocol = 'tcp'; Address = [string]$c.LocalAddress; Port = [int]$c.LocalPort; Pid = [int]$c.OwningProcess })
+            $endpoints.Add([pscustomobject]@{
+                    Protocol = 'tcp'
+                    Address  = [string]$c.LocalAddress
+                    Port     = [int]$c.LocalPort
+                    Pid      = [int]$c.OwningProcess
+                })
         }
     } catch {
-        $state = Get-ListenerReadState -ErrorRecord $_
-        if ($state -ne 'absent') { $result.ReadState = $state }
+        & $noteFailure $_
     }
     try {
         foreach ($u in @(Get-NetUDPEndpoint -ErrorAction Stop)) {
-            $endpoints.Add([pscustomobject]@{ Protocol = 'udp'; Address = [string]$u.LocalAddress; Port = [int]$u.LocalPort; Pid = [int]$u.OwningProcess })
+            $endpoints.Add([pscustomobject]@{
+                    Protocol = 'udp'
+                    Address  = [string]$u.LocalAddress
+                    Port     = [int]$u.LocalPort
+                    Pid      = [int]$u.OwningProcess
+                })
         }
     } catch {
-        $state = Get-ListenerReadState -ErrorRecord $_
-        if ($state -ne 'absent' -and $result.ReadState -eq 'ok') { $result.ReadState = $state }
+        & $noteFailure $_
     }
     try {
         $result.EstablishedCount = @(Get-NetTCPConnection -State Established -ErrorAction Stop).Count
     } catch {
-        $state = Get-ListenerReadState -ErrorRecord $_
-        if ($state -ne 'absent' -and $result.ReadState -eq 'ok') { $result.ReadState = $state }
+        & $noteFailure $_
     }
 
     $processes = @{}
@@ -192,7 +162,8 @@ function Get-ListenerOwner {
 
     $services = @{}
     try {
-        foreach ($s in @(Get-CimInstance -ClassName Win32_Service -Property ProcessId, PathName, Name -ErrorAction Stop)) {
+        foreach ($s in @(Get-CimInstance -ClassName Win32_Service -Property ProcessId, PathName, Name `
+                    -ErrorAction Stop)) {
             $servicePid = [int]$s.ProcessId
             if ($servicePid -gt 0 -and -not $services.ContainsKey($servicePid)) {
                 $services[$servicePid] = ConvertTo-ExecutablePath -CommandLine ([string]$s.PathName)
@@ -218,9 +189,15 @@ function Get-ListenerOwner {
             $images[$ProcessId] = try { Get-ProcessImagePath -ProcessId $ProcessId } catch { $null }
         }
         $name = if ($proc) { $proc.Name } else { $null }
-        if ($images[$ProcessId]) { return [pscustomobject]@{ Name = $name; Path = $images[$ProcessId]; Source = 'process' } }
-        if ($proc -and $proc.Path) { return [pscustomobject]@{ Name = $name; Path = $proc.Path; Source = 'process-reported' } }
-        if ($services[$ProcessId]) { return [pscustomobject]@{ Name = $name; Path = $services[$ProcessId]; Source = 'service' } }
+        if ($images[$ProcessId]) {
+            return [pscustomobject]@{ Name = $name; Path = $images[$ProcessId]; Source = 'process' }
+        }
+        if ($proc -and $proc.Path) {
+            return [pscustomobject]@{ Name = $name; Path = $proc.Path; Source = 'process-reported' }
+        }
+        if ($services[$ProcessId]) {
+            return [pscustomobject]@{ Name = $name; Path = $services[$ProcessId]; Source = 'service' }
+        }
         return [pscustomobject]@{ Name = $name; Path = $null; Source = 'unresolved' }
     }
 

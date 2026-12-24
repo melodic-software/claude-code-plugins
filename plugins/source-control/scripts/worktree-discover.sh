@@ -40,12 +40,11 @@ read_root_file() {
   )
   value=${value%x}
   [[ "$value" != *$'\n'* ]] || fail "root file holds a newline: $1"
-  # shellcheck disable=SC2016
   [[ "$value" == *'${'* ]] && value=""
   printf '%s' "$value"
 }
 
-# shellcheck disable=SC2329  # invoked by the EXIT trap
+# shellcheck disable=SC2329  # false-positive: the EXIT trap calls it
 remove_input_files_on_exit() {
   local file
   for file in "${fallback_root_file:-}" "${data_root_file:-}"; do
@@ -100,7 +99,6 @@ SKIP_NAMES=()
 SKIP_APPEND_NAMES=()
 FLEET_CONFIG_ROOTS=()
 FLEET_CONFIG_REPOS=()
-# shellcheck disable=SC2016  # the literal token, not an expansion
 [[ "$project_dir" == '${'* ]] && project_dir=""
 conf=""
 for f in ${project_dir:+"$project_dir/.claude/repo-fleet-hygiene.conf"} \
@@ -118,7 +116,7 @@ fleet_resolve_max_depth "" "$conf"
 candidates=(${named[@]+"${named[@]}"} ${FLEET_CONFIG_REPOS[@]+"${FLEET_CONFIG_REPOS[@]}"})
 search_roots=(${FLEET_CONFIG_ROOTS[@]+"${FLEET_CONFIG_ROOTS[@]}"})
 if [[ ${#candidates[@]} -eq 0 && ${#search_roots[@]} -eq 0 ]]; then
-  # shellcheck disable=SC2119  # no named paths reach this branch
+  # shellcheck disable=SC2119  # false-positive: this script's arguments are options, not the paths the function takes
   while IFS=$'\t' read -r kind value; do
     case "$kind" in
       repo) candidates+=("$value") ;;
@@ -199,7 +197,6 @@ resolved=0
 scanned=0
 while [[ $resolved -lt ${#repos[@]} || $scanned -lt ${#roots[@]} ]]; do
   while [[ $resolved -lt ${#repos[@]} ]]; do
-    # shellcheck disable=SC2310  # unset is an answer, handled by the else arm
     if worktree_root_resolve "${repos[$resolved]}"; then
       add_root "$WORKTREE_ROOT_VALUE" git-config
     else

@@ -18,626 +18,538 @@ mk_repo() {
   fixture_tree::build "$1" --sut "$SCRIPT"
 }
 
+run_gate() {
+  out="$(cd "$repo" && bash scripts/check-changelog-parity.sh "$@" 2>&1)"
+  rc=$?
+  return "$rc"
+}
+
+mk_git_repo() {
+  mk_repo repo
+  git_init_test_repo "$repo"
+}
+
+commit_all() { git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm "$1"; }
+
+commit_base() {
+  commit_all base
+  base="$(git -C "$repo" rev-parse HEAD)"
+}
+
+set_version() {
+  printf '{ "name": "%s", "version": "%s" }\n' "$1" "$2" >"$repo/plugins/$1/.claude-plugin/plugin.json"
+}
+
 mk_plugin() {
   local repo="$1" name="$2" version="$3" changelog="$4"
   mkdir -p "$repo/plugins/$name/.claude-plugin"
-  printf '{ "name": "%s", "version": "%s" }\n' "$name" "$version" \
-    >"$repo/plugins/$name/.claude-plugin/plugin.json"
+  set_version "$name" "$version"
   [[ "$changelog" == "yes" ]] && printf '# Changelog\n' >"$repo/plugins/$name/CHANGELOG.md"
+}
+
+padded_changelog() {
+  local i
+  printf '%s' "$1"
+  for ((i = 0; i < 4000; i++)); do
+    printf '%s\n' '- a release note line padding the file well past any pipe or stdio buffer'
+  done
+  printf '\n## [%s]\n' "$2"
+}
+
+use_gawk_as_awk() {
+  mkdir -p "$repo/bin"
+  printf '#!/bin/sh\nexec gawk "$@"\n' >"$repo/bin/awk"
+  chmod +x "$repo/bin/awk"
 }
 
 ship_change() { printf 'change %s\n' "$RANDOM" >>"$1/plugins/${2:-alpha}/README.md"; }
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 yes
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check >/dev/null 2>&1); then ok "versioned plugin with CHANGELOG passes --check"; else fail "versioned+changelog wrongly failed"; fi
+if run_gate --check; then ok "versioned plugin with CHANGELOG passes --check"; else fail "versioned+changelog wrongly failed"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 no
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check 2>&1)"
-rc=$?
+run_gate --check
 if [[ $rc -ne 0 && "$out" == *"MISSING CHANGELOG"*"alpha"* ]]; then ok "versioned plugin without CHANGELOG fails --check (synthetic gap caught)"; else fail "missing-changelog not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check >/dev/null 2>&1); then ok "newest heading equal to the manifest version passes --check"; else fail "equal newest heading wrongly failed"; fi
+if run_gate --check; then ok "newest heading equal to the manifest version passes --check"; else fail "equal newest heading wrongly failed"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.1.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check >/dev/null 2>&1); then ok "manifest above the newest heading passes --check (a bump need not write a note)"; else fail "manifest-ahead wrongly failed"; fi
+if run_gate --check; then ok "manifest above the newest heading passes --check (a bump need not write a note)"; else fail "manifest-ahead wrongly failed"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 0.9.6 yes
 printf '# Changelog\n\n## [0.9.7]\n\n## [0.9.6]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check 2>&1)"
-rc=$?
+run_gate --check
 if [[ $rc -ne 0 && "$out" == *"CHANGELOG AHEAD OF MANIFEST"*"alpha"* && "$out" == *"0.9.7"* && "$out" == *"0.9.6"* ]]; then ok "a heading above the manifest version fails --check (synthetic #2131 shape caught)"; else fail "ahead-of-manifest not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 0.10.0 yes
 printf '# Changelog\n\n## [0.9.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check >/dev/null 2>&1); then ok "reverse parity compares numerically, not lexically (0.10.0 manifest, 0.9.0 heading)"; else fail "lexical comparison leaked into --check"; fi
+if run_gate --check; then ok "reverse parity compares numerically, not lexically (0.10.0 manifest, 0.9.0 heading)"; else fail "lexical comparison leaked into --check"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## 1.1.0 — 2026-08-10\n' >"$repo/plugins/alpha/CHANGELOG.md"
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check 2>&1)"
-rc=$?
+run_gate --check
 if [[ $rc -ne 0 && "$out" == *"CHANGELOG AHEAD OF MANIFEST"*"alpha"* ]]; then ok "an unbracketed heading above the manifest is still caught"; else fail "unbracketed ahead-heading missed: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\nNo releases yet.\n' >"$repo/plugins/alpha/CHANGELOG.md"
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check >/dev/null 2>&1); then ok "a changelog with no version heading passes --check"; else fail "heading-less changelog wrongly failed"; fi
+if run_gate --check; then ok "a changelog with no version heading passes --check"; else fail "heading-less changelog wrongly failed"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.two.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check 2>&1)"
-rc=$?
+run_gate --check
 if [[ $rc -eq 2 && "$out" == *"non-SemVer"*"1.two.0"* ]]; then ok "--check refuses a non-SemVer manifest version loudly (exit 2)"; else fail "--check did not refuse malformed version: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.two.0 yes
 printf '# Changelog\n\nNo releases yet.\n' >"$repo/plugins/alpha/CHANGELOG.md"
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check 2>&1)"
-rc=$?
+run_gate --check
 if [[ $rc -eq 2 && "$out" == *"non-SemVer"*"1.two.0"* ]]; then ok "--check refuses a non-SemVer manifest version with a heading-less changelog too"; else fail "malformed version rode through behind a missing heading: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.1+build.1]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check 2>&1)"
-rc=$?
+run_gate --check
 if [[ $rc -ne 0 && "$out" == *"CHANGELOG AHEAD OF MANIFEST"*"1.0.1+build.1"* ]]; then ok "a build-metadata heading above the manifest is caught"; else fail "build-metadata heading slipped past the reverse check: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.1+build.1 yes
 printf '# Changelog\n\n## [1.0.1+build.1]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check >/dev/null 2>&1); then ok "a build-metadata heading equal to the manifest passes --check"; else fail "equal build-metadata pair wrongly failed"; fi
+if run_gate --check; then ok "a build-metadata heading equal to the manifest passes --check"; else fail "equal build-metadata pair wrongly failed"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 yes
-# shellcheck disable=SC2016  # single quotes are deliberate: the backtick fence and \n are literal changelog bytes
 printf '# Changelog\n\nHeadings look like this:\n\n```\n## [9.9.9]\n```\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check 2>&1)"
-rc=$?
+run_gate --check
 if [[ $rc -eq 0 ]]; then ok "a fenced example heading is not read as the newest release"; else fail "fenced example wrongly red-lined --check: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n<!--\n## [9.9.9]\n-->\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check 2>&1)"
-rc=$?
+run_gate --check
 if [[ $rc -eq 0 ]]; then ok "a heading inside an HTML comment is not read as the newest release"; else fail "commented heading wrongly red-lined --check: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 yes
-# shellcheck disable=SC2016  # single quotes are deliberate: the backtick fence and \n are literal changelog bytes
 printf '# Changelog\n\n## [2.0.0]\n\n```\n## [0.1.0]\n```\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check-order >/dev/null 2>&1); then ok "a fenced example heading is invisible to --check-order too"; else fail "fenced example wrongly red-lined --check-order"; fi
+if run_gate --check-order; then ok "a fenced example heading is invisible to --check-order too"; else fail "fenced example wrongly red-lined --check-order"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 ship_change "$repo"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" >/dev/null 2>&1); then ok "bump + '## [x.y.z]' entry passes --check-bump"; else fail "bump+entry wrongly failed"; fi
+commit_all bump
+if run_gate --check-bump "$base"; then ok "bump + '## [x.y.z]' entry passes --check-bump"; else fail "bump+entry wrongly failed"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 0.51.8 yes
 printf '# Changelog\n\n## [0.51.8]\n\n### Fixed\n\n- predecessor note\n\n## [0.51.7]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "0.51.9" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 0.51.9
 printf '# Changelog\n\n## [0.51.9]\n\n### Fixed\n\n- new note\n- predecessor note\n\n## [0.51.7]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all bump
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"ABSORBED CHANGELOG HEADING"*"alpha"* && "$out" == *"0.51.8"* ]]; then ok "absorbed predecessor release heading fails --check-bump"; else fail "absorbed heading not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 0.51.9 yes
 printf '# Changelog\n\n## [0.51.9]\n\n- nine\n\n## [0.51.8]\n\n- eight\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 printf '# Changelog\n\n## [0.51.9]\n\n- nine\n- eight\n\n## [0.51.7]\n\n- seven\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'absorb without bump'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all 'absorb without bump'
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"ABSORBED CHANGELOG HEADING"* && "$out" == *"0.51.8"* ]]; then ok "absorbed heading with no manifest bump fails --check-bump"; else fail "absorbed-no-bump not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-{
-  printf '# Changelog\n\n## [1.1.0]\n\n'
-  for ((i = 0; i < 4000; i++)); do
-    printf '%s\n' '- a release note line padding the file well past any pipe or stdio buffer'
-  done
-  printf '\n## [1.0.0]\n'
-} >"$repo/plugins/alpha/CHANGELOG.md"
+commit_base
+set_version alpha 1.1.0
+padded_changelog $'# Changelog\n\n## [1.1.0]\n\n' 1.0.0 >"$repo/plugins/alpha/CHANGELOG.md"
 ship_change "$repo"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
+commit_all bump
 if command -v gawk >/dev/null 2>&1; then
-  mkdir -p "$repo/bin"
-  printf '#!/bin/sh\nexec gawk "$@"\n' >"$repo/bin/awk"
-  chmod +x "$repo/bin/awk"
-  out="$(cd "$repo" && PATH="$repo/bin:$PATH" bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-  rc=$?
+  use_gawk_as_awk
+  PATH="$repo/bin:$PATH" run_gate --check-bump "$base"
   if [[ $rc -eq 0 ]]; then ok "large changelog with the new entry near the top passes under gawk (no SIGPIPE misread under pipefail)"; else fail "large-changelog bump wrongly failed under gawk: rc=$rc out='$out'"; fi
 else
   echo "SKIP: SIGPIPE regression fixture requires gawk; under mawk an early-exiting reader survives the closed pipe, so without gawk this case cannot distinguish fixed from unfixed." >&2
 fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## 1.1.0 — 2026-07-20\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all bump
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"CHANGELOG FORMAT"*"alpha"* && "$out" == *"## 1.1.0"* && "$out" != *"UNDOCUMENTED BUMP"* ]]; then ok "bump + unbracketed heading -> FORMAT error (not UNDOCUMENTED)"; else fail "format-split not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 ship_change "$repo"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" >/dev/null 2>&1); then ok "bump adding a NEW '## [x.y.z]' entry (absent at base) passes --check-bump"; else fail "newly-added entry wrongly failed"; fi
+commit_all bump
+if run_gate --check-bump "$base"; then ok "bump adding a NEW '## [x.y.z]' entry (absent at base) passes --check-bump"; else fail "newly-added entry wrongly failed"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.1.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_base
+set_version alpha 1.1.0
+commit_all bump
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"PRE-EXISTING CHANGELOG ENTRY"*"alpha"* && "$out" != *"UNDOCUMENTED BUMP"* ]]; then ok "bump reusing a base-pre-existing '## [x.y.z]' entry fails --check-bump"; else fail "preexisting-entry not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.0.1+build.1" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.0.1+build.1
 printf '# Changelog\n\n## [1.0.1+build.1]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 ship_change "$repo"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" >/dev/null 2>&1); then ok "SemVer build-metadata version with a proper entry passes (no regex leak)"; else fail "build-metadata version wrongly failed"; fi
+commit_all bump
+if run_gate --check-bump "$base"; then ok "SemVer build-metadata version with a proper entry passes (no regex leak)"; else fail "build-metadata version wrongly failed"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.0.0]\n\nNext release will be titled "## [1.1.0]" per convention.\n  ## [1.1.0] (example, indented, not a heading)\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all bump
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"UNDOCUMENTED BUMP"*"alpha"* && "$out" != *"PRE-EXISTING"* ]]; then ok "version string in prose/indented example does not satisfy the anchored heading match"; else fail "unanchored-mention not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-# shellcheck disable=SC2016  # single quotes are deliberate: the backtick fence and \n are literal changelog bytes, not shell expansions
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\nExample of a heading:\n\n```\n## [1.1.0]\n```\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all bump
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"UNDOCUMENTED BUMP"*"alpha"* && "$out" != *"PRE-EXISTING"* ]]; then ok "fenced-code example heading (column zero inside a fence) does not satisfy --check-bump"; else fail "fenced-block heading wrongly satisfied gate: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-# shellcheck disable=SC2016  # single quotes are deliberate: the backtick/tilde fences and \n are literal changelog bytes
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n```\n~~~\n## [1.1.0]\n```\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all bump
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"UNDOCUMENTED BUMP"*"alpha"* && "$out" != *"PRE-EXISTING"* ]]; then ok "mismatched inner fence delimiter (tilde line inside a backtick fence) does not prematurely close"; else fail "fence delimiter mismatch wrongly toggled: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-# shellcheck disable=SC2016  # single quotes are deliberate: fence lines are literal changelog bytes
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n```\n```not-a-close\n    ```\n## [1.1.0]\n```\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all bump
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"UNDOCUMENTED BUMP"*"alpha"* && "$out" != *"PRE-EXISTING"* ]]; then ok "non-closing fence lines (text suffix, four-space indent) do not close a fence"; else fail "non-closing fence line wrongly closed the fence: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n<!--\n## [1.1.0]\n-->\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all bump
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"UNDOCUMENTED BUMP"*"alpha"* && "$out" != *"PRE-EXISTING"* ]]; then ok "heading inside an HTML comment does not satisfy --check-bump"; else fail "HTML-comment heading wrongly satisfied gate: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog (typo fix)\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all bump
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"UNDOCUMENTED BUMP"*"alpha"* ]]; then ok "bump + unrelated changelog edit (no new-version entry) fails --check-bump"; else fail "unrelated-edit bump not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_base
+set_version alpha 1.1.0
+commit_all bump
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"UNDOCUMENTED BUMP"*"alpha"* ]]; then ok "bump without changelog fails --check-bump (synthetic undocumented bump caught)"; else fail "undocumented bump not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf 'shipped\n' >"$repo/plugins/alpha/shipped.txt"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm noop
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
-if [[ $rc -ne 0 && "$out" == *"PUBLISHED VERSION REUSE"*"alpha"* ]]; then ok "unchanged version with plugin file edits fails --check-bump"; else fail "published version reuse not caught: rc=$rc out='$out'"; fi
+commit_base
+mk_plugin "$repo/plugins/alpha" nested 9.0.0 yes
+commit_all noop
+run_gate --check-bump "$base"
+if [[ $rc -ne 0 && "$out" == *"PUBLISHED VERSION REUSE"*"alpha"* ]]; then ok "unchanged version with only a nested manifest and changelog added fails --check-bump"; else fail "published version reuse not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 printf '{ "name": "alpha", "version": "1.0.0", "description": "touched" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
 printf 'shipped\n' >"$repo/plugins/alpha/shipped.txt"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm noop
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all noop
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"PUBLISHED VERSION REUSE"*"alpha"* ]]; then ok "cosmetic manifest touch with shipped file edits fails --check-bump"; else fail "cosmetic manifest reuse not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 printf 'unrelated\n' >"$repo/README.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm noop
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all noop
+run_gate --check-bump "$base"
 if [[ $rc -eq 0 && "$out" != *"unbound variable"* ]]; then ok "unchanged version with no plugin edits passes --check-bump"; else fail "repo-only edit wrongly failed --check-bump: rc=$rc out='$out'"; fi
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+run_gate --check-preserved "$base"
 if [[ $rc -eq 0 && "$out" != *"unbound variable"* ]]; then ok "repo-only edit expands empty touched_changelogs without aborting --check-preserved"; else fail "empty touched_changelogs aborted --check-preserved: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 mk_plugin "$repo" beta 1.0.0 no
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm add-beta
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" >/dev/null 2>&1); then ok "new plugin skipped by --check-bump"; else fail "new plugin wrongly failed --check-bump"; fi
+commit_all add-beta
+if run_gate --check-bump "$base"; then ok "new plugin skipped by --check-bump"; else fail "new plugin wrongly failed --check-bump"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 mk_plugin "$repo" beta 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/beta/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-fork="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'main bumps alpha'
+commit_all 'main bumps alpha'
 main="$(git -C "$repo" rev-parse HEAD)"
-git -C "$repo" checkout -q -b pr "$fork"
+git -C "$repo" checkout -q -b pr "$base"
 printf '# Changelog\n\ntypo fix\n\n## [1.0.0]\n' >"$repo/plugins/beta/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr edits beta only'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$main" 2>&1)"
-rc=$?
+commit_all 'pr edits beta only'
+run_gate --check-bump "$main"
 if [[ $rc -eq 0 ]]; then ok "untouched plugin advanced only on the base ref is not flagged (branch staleness scoped out)"; else fail "branch-staleness wrongly flagged: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-fork="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'main bumps alpha'
+commit_all 'main bumps alpha'
 main="$(git -C "$repo" rev-parse HEAD)"
-git -C "$repo" checkout -q -b pr "$fork"
+git -C "$repo" checkout -q -b pr "$base"
 printf 'docs\n' >"$repo/plugins/alpha/README.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr edits alpha README only'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$main" 2>&1)"
-rc=$?
+commit_all 'pr edits alpha README only'
+run_gate --check-bump "$main"
 if [[ $rc -eq 0 ]]; then ok "cosmetic touch under a plugin dir does not pull a main-only advance into scope (manifest-scoped)"; else fail "manifest-scoping regressed to plugin-root: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 mk_plugin "$repo" beta 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/beta/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-fork="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'main bumps alpha'
+commit_all 'main bumps alpha'
 main="$(git -C "$repo" rev-parse HEAD)"
-git -C "$repo" checkout -q -b pr "$fork"
-printf '{ "name": "beta", "version": "2.0.0" }\n' >"$repo/plugins/beta/.claude-plugin/plugin.json"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr bumps beta, no entry'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$main" 2>&1)"
-rc=$?
+git -C "$repo" checkout -q -b pr "$base"
+set_version beta 2.0.0
+commit_all 'pr bumps beta, no entry'
+run_gate --check-bump "$main"
 if [[ $rc -ne 0 && "$out" == *"UNDOCUMENTED BUMP"*"beta"* && "$out" != *"alpha"* ]]; then ok "a plugin the branch bumped is still checked while the main-only advance is scoped out"; else fail "diff-scoping incorrectly scoped: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 0.21.9 yes
 printf '# Changelog\n\n## [0.21.9]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-fork="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "0.25.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 0.25.0
 printf '# Changelog\n\n## [0.25.0]\n\n## [0.21.9]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'main advances alpha to 0.25.0'
+commit_all 'main advances alpha to 0.25.0'
 main="$(git -C "$repo" rev-parse HEAD)"
-git -C "$repo" checkout -q -b pr "$fork"
-printf '{ "name": "alpha", "version": "0.21.10" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+git -C "$repo" checkout -q -b pr "$base"
+set_version alpha 0.21.10
 printf '# Changelog\n\n## [0.21.10]\n\n## [0.21.9]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr bumps alpha to 0.21.10 off a stale base'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$main" 2>&1)"
-rc=$?
+commit_all 'pr bumps alpha to 0.21.10 off a stale base'
+run_gate --check-bump "$main"
 if [[ $rc -ne 0 && "$out" == *"VERSION REGRESSION"*"alpha"* && "$out" != *"UNDOCUMENTED"* && "$out" != *"PRE-EXISTING"* ]]; then ok "bump below the base ref's current version fails as VERSION REGRESSION despite valid parity"; else fail "version regression not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-fork="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'main merges its own 1.1.0'
+commit_all 'main merges its own 1.1.0'
 main="$(git -C "$repo" rev-parse HEAD)"
-git -C "$repo" checkout -q -b pr "$fork"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+git -C "$repo" checkout -q -b pr "$base"
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr also bumps to 1.1.0'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$main" 2>&1)"
-rc=$?
+commit_all 'pr also bumps to 1.1.0'
+run_gate --check-bump "$main"
 if [[ $rc -ne 0 && "$out" == *"VERSION COLLISION"*"alpha"* && "$out" != *"UNDOCUMENTED"* ]]; then ok "bump equal to the base ref's current version fails as VERSION COLLISION (not skipped as not-bumped)"; else fail "version collision not caught: rc=$rc out='$out'"; fi
-rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
-mk_plugin "$repo" alpha 1.0.0 yes
-printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-fork="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'main merges its own 1.1.0'
-main="$(git -C "$repo" rev-parse HEAD)"
-git -C "$repo" checkout -q -b pr "$fork"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr also bumps to 1.1.0'
 git -C "$repo" checkout -q "$main"
 git -C "$repo" checkout -q -b synthetic
 git -C "$repo" merge -q --no-ff -m 'synthetic PR merge' pr >/dev/null 2>&1
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$main" 2>&1)"
-rc=$?
+run_gate --check-bump "$main"
 if [[ $rc -ne 0 && "$out" == *"VERSION COLLISION"*"alpha"* ]]; then ok "collision detected from a synthetic PR merge-commit checkout (fork from HEAD^2)"; else fail "synthetic-merge collision not caught: rc=$rc out='$out'"; fi
-out="$(cd "$repo" && CHANGELOG_PARITY_COLLISIONS=advisory bash scripts/check-changelog-parity.sh --check-bump "$main" 2>&1)"
-rc=$?
+CHANGELOG_PARITY_COLLISIONS=advisory run_gate --check-bump "$main"
 if [[ $rc -eq 0 && "$out" == *"ADVISORY"*"VERSION COLLISION"*"alpha"* ]]; then ok "advisory mode reports the merge-commit collision without failing"; else fail "advisory collision: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_all base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 ship_change "$repo"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'main merges its own 1.1.0'
+commit_all 'main merges its own 1.1.0'
 ship_change "$repo"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'queued squash: pr change, its 1.1.0 bump already on main'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump 'HEAD^1' 2>&1)"
-rc=$?
+commit_all 'queued squash: pr change, its 1.1.0 bump already on main'
+run_gate --check-bump 'HEAD^1'
 if [[ $rc -eq 1 && "$out" == *"PUBLISHED VERSION REUSE"*"alpha"* ]]; then ok "the merge-queue check still fails a pull request that collided on main's version"; else fail "merge-queue collision not caught: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
+commit_all base
 main="$(git -C "$repo" rev-parse HEAD)"
 git -C "$repo" checkout -q -b pr
-printf '{ "name": "alpha", "version": "1.two.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+set_version alpha 1.two.0
 printf '# Changelog\n\n## [1.two.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr ships a malformed version'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$main" 2>&1)"
-rc=$?
+commit_all 'pr ships a malformed version'
+run_gate --check-bump "$main"
 if [[ $rc -ne 0 && "$out" == *"non-SemVer"*"1.two.0"* ]]; then ok "malformed manifest version refuses loudly before the sort key"; else fail "malformed version not refused: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-fork="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'main bumps alpha to 1.1.0'
+commit_all 'main bumps alpha to 1.1.0'
 main="$(git -C "$repo" rev-parse HEAD)"
-git -C "$repo" checkout -q -b pr "$fork"
-printf '{ "name": "alpha", "version": "1.2.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+git -C "$repo" checkout -q -b pr "$base"
+set_version alpha 1.2.0
 printf '# Changelog\n\n## [1.2.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 ship_change "$repo"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr bumps past the advance to 1.2.0'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$main" 2>&1)"
-rc=$?
+commit_all 'pr bumps past the advance to 1.2.0'
+run_gate --check-bump "$main"
 if [[ $rc -eq 0 ]]; then ok "bump strictly above the base ref's advanced version passes --check-bump"; else fail "forward bump past an advanced base wrongly failed: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 0.9.0 yes
 printf '# Changelog\n\n## [0.9.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "0.10.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 0.10.0
 printf '# Changelog\n\n## [0.10.0]\n\n## [0.9.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
 ship_change "$repo"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all bump
+run_gate --check-bump "$base"
 if [[ $rc -eq 0 ]]; then ok "0.9.0 -> 0.10.0 passes (monotonicity is numeric, not lexical)"; else fail "cross-segment bump wrongly failed: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-fork="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n\n## [1.0.0]\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'main bumps alpha'
+commit_all 'main bumps alpha'
 main="$(git -C "$repo" rev-parse HEAD)"
-git -C "$repo" checkout -q -b pr "$fork"
+git -C "$repo" checkout -q -b pr "$base"
 printf '{ "name": "alpha", "version": "1.0.0", "description": "d" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr edits alpha manifest, no version change'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$main" 2>&1)"
-rc=$?
+commit_all 'pr edits alpha manifest, no version change'
+run_gate --check-bump "$main"
 if [[ $rc -eq 0 ]]; then ok "manifest edit without a version change on a stale branch is not flagged (fork-scoped, no regression false positive)"; else fail "cosmetic manifest edit wrongly flagged: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 git -C "$repo" checkout -q --orphan orphan
 git -C "$repo" rm -rq --cached . >/dev/null 2>&1 || true
 mk_plugin "$repo" alpha 1.1.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'orphan root'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+commit_all 'orphan root'
+run_gate --check-bump "$base"
 if [[ $rc -eq 2 && "$out" == *"failed"* ]]; then ok "no common ancestor -> git diff fails -> gate fails loud (exit 2), never silent pass"; else fail "no-common-ancestor did not fail loud: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump does-not-exist >/dev/null 2>&1)
-if [[ $? -eq 2 ]]; then ok "unresolvable base ref -> exit 2"; else fail "bad base ref did not exit 2"; fi
+commit_all base
+run_gate --check-bump does-not-exist
+if [[ $rc -eq 2 ]]; then ok "unresolvable base ref -> exit 2"; else fail "bad base ref did not exit 2"; fi
 rm -rf "$repo"
 
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 yes
-(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump >/dev/null 2>&1)
-if [[ $? -eq 2 ]]; then ok "--check-bump without base ref -> exit 2"; else fail "missing base ref did not exit 2"; fi
+run_gate --check-bump
+if [[ $rc -eq 2 ]]; then ok "--check-bump without base ref -> exit 2"; else fail "missing base ref did not exit 2"; fi
 rm -rf "$repo"
 
 mk_repo repo
-(cd "$repo" && bash scripts/check-changelog-parity.sh --nonsense >/dev/null 2>&1)
-if [[ $? -eq 2 ]]; then ok "bad mode -> exit 2"; else fail "bad mode did not exit 2"; fi
+run_gate --nonsense
+if [[ $rc -eq 2 ]]; then ok "bad mode -> exit 2"; else fail "bad mode did not exit 2"; fi
 rm -rf "$repo"
 
 write_changelog() {
@@ -652,305 +564,238 @@ write_changelog() {
 mk_repo repo
 mk_plugin "$repo" alpha 1.0.0 no
 write_changelog "$repo/plugins/alpha/CHANGELOG.md" '## [3.0.0]' '## [2.0.0]' '## [1.0.0]'
-if out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-order 2>&1)"; then ok "descending plugin changelog passes"; else fail "descending changelog rejected: $out"; fi
+if run_gate --check-order; then ok "descending plugin changelog passes"; else fail "descending changelog rejected: $out"; fi
 
 write_changelog "$repo/plugins/alpha/CHANGELOG.md" '## [3.0.0]' '## [1.5.0]' '## [2.0.0]'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-order 2>&1)"
-rc=$?
+run_gate --check-order
 if [[ $rc -eq 1 && "$out" == *"MISORDERED CHANGELOG"* ]]; then ok "a version below a later one is caught"; else fail "misordering not caught: rc=$rc $out"; fi
 if [[ "$out" == *"2.0.0 (below 1.5.0)"* ]]; then ok "the offending pair is named"; else fail "offender not named: $out"; fi
 
 write_changelog "$repo/plugins/alpha/CHANGELOG.md" '## [2.0.0]' '## [2.0.0]' '## [1.0.0]'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-order 2>&1)"
-rc=$?
+run_gate --check-order
 if [[ $rc -eq 1 && "$out" == *"DUPLICATE CHANGELOG VERSION"* ]]; then ok "two branches staging one version is caught"; else fail "duplicate not caught: rc=$rc $out"; fi
 if [[ "$out" == *"lists 2.0.0 more than once"* ]]; then ok "the duplicated version is named with correct spacing"; else fail "duplicate message malformed: $out"; fi
 
 write_changelog "$repo/plugins/alpha/CHANGELOG.md" '## [1.0.0]'
 write_changelog "$repo/docs/conventions/demo/CHANGELOG.md" \
   '## 6.0.0 — 2026-07-29' '## 3.1.1 — 2026-07-29' '## 5.0.0 — 2026-07-29' '## 4.0.0 — 2026-07-27'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-order 2>&1)"
-rc=$?
+run_gate --check-order
 if [[ $rc -eq 1 && "$out" == *"docs/conventions/demo/CHANGELOG.md"* ]]; then ok "unbracketed CONVENTION changelogs are in scope"; else fail "convention changelog not checked: rc=$rc $out"; fi
 
 write_changelog "$repo/docs/conventions/demo/CHANGELOG.md" '## 1.0.0 — 2026-01-01'
-if out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-order 2>&1)"; then ok "a single-entry changelog passes"; else fail "single entry rejected: $out"; fi
+if run_gate --check-order; then ok "a single-entry changelog passes"; else fail "single entry rejected: $out"; fi
 
 write_changelog "$repo/docs/conventions/demo/CHANGELOG.md" '## 10.0.0 — 2026-02-01' '## 9.0.0 — 2026-01-01'
-if out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-order 2>&1)"; then ok "version order is numeric, not lexical (10.0.0 > 9.0.0)"; else fail "lexical comparison leaked in: $out"; fi
+if run_gate --check-order; then ok "version order is numeric, not lexical (10.0.0 > 9.0.0)"; else fail "lexical comparison leaked in: $out"; fi
 
 write_changelog "$repo/docs/conventions/demo/CHANGELOG.md" '## 1.2 — 2026-02-01' '## 1.1 — 2026-01-15' '## 1.0 — 2026-01-01'
-if out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-order 2>&1)"; then ok "descending two-component versions pass"; else fail "two-component descending rejected: $out"; fi
+if run_gate --check-order; then ok "descending two-component versions pass"; else fail "two-component descending rejected: $out"; fi
 
 write_changelog "$repo/docs/conventions/demo/CHANGELOG.md" '## 1.2 — 2026-02-01' '## 1.0 — 2026-01-01' '## 1.1 — 2026-01-15'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-order 2>&1)"
-rc=$?
+run_gate --check-order
 if [[ $rc -eq 1 && "$out" == *"MISORDERED CHANGELOG"* ]]; then ok "misordered two-component versions are caught"; else fail "two-component misordering missed: rc=$rc $out"; fi
 
 write_changelog "$repo/docs/conventions/demo/CHANGELOG.md" '## 1.10 — 2026-02-01' '## 1.9.1 — 2026-01-15' '## 1.9 — 2026-01-01'
-if out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-order 2>&1)"; then ok "two- and three-component versions compare correctly together"; else fail "mixed-width comparison wrong: $out"; fi
+if run_gate --check-order; then ok "two- and three-component versions compare correctly together"; else fail "mixed-width comparison wrong: $out"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 0.51.8 yes
 printf '# Changelog\n\n## [0.51.8]\n\n- eight\n\n## [0.51.7]\n\n- seven\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "0.51.9" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 0.51.9
 printf '# Changelog\n\n## [0.51.9]\n\n- nine\n- eight\n\n## [0.51.7]\n\n- seven\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'absorb 0.51.8 into 0.51.9'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all 'absorb 0.51.8 into 0.51.9'
+run_gate --check-preserved "$base"
 if [[ $rc -eq 1 && "$out" == *"DELETED CHANGELOG ENTRY"*"plugins/alpha/CHANGELOG.md"* && "$out" == *"0.51.8"* ]]; then ok "an absorbed predecessor section fails --check-preserved, naming the vanished version"; else fail "absorbed section not caught: rc=$rc out='$out'"; fi
 for other in "--check-order" "--check"; do
-  # shellcheck disable=SC2086  # deliberate split: the mode and its optional base ref
-  if (cd "$repo" && bash scripts/check-changelog-parity.sh $other >/dev/null 2>&1); then ok "the absorbed-section tree still passes '$other'"; else fail "'$other' unexpectedly fired on the absorbed-section tree"; fi
+  if run_gate $other; then ok "the absorbed-section tree still passes '$other'"; else fail "'$other' unexpectedly fired on the absorbed-section tree"; fi
 done
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-rc=$?
+run_gate --check-bump "$base"
 if [[ $rc -ne 0 && "$out" == *"ABSORBED CHANGELOG HEADING"* && "$out" == *"0.51.8"* ]]; then ok "--check-bump now catches absorbed headings too (#2324)"; else fail "--check-bump should catch absorbed headings: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 0.51.8 yes
 printf '# Changelog\n\n## [0.51.8]\n\n- eight\n\n## [0.51.7]\n\n- seven\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "0.51.9" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 0.51.9
 printf '# Changelog\n\n## [0.51.9]\n\n- eight\n\n## [0.51.7]\n\n- seven\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'relabel 0.51.8 as 0.51.9'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all 'relabel 0.51.8 as 0.51.9'
+run_gate --check-preserved "$base"
 if [[ $rc -eq 1 && "$out" == *"0.51.8"* && "$out" == *"RELABELING"* && "$out" == *"above the entry that replaced it"* ]]; then ok "a relabeled heading fails --check-preserved and the message names relabeling as a cause"; else fail "relabeled heading not caught or not explained: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 0.51.8 yes
 printf '# Changelog\n\n## [0.51.8]\n\n- eight\n\n## [0.51.7]\n\n- seven\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "0.51.9" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 0.51.9
 printf '# Changelog\n\n## [0.51.9]\n\n- nine\n\n## [0.51.8]\n\n- eight\n\n## [0.51.7]\n\n- seven\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all bump
+run_gate --check-preserved "$base"
 if [[ $rc -eq 0 ]]; then ok "a bump that adds a heading and preserves its predecessors passes --check-preserved"; else fail "legitimate bump wrongly failed: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n\n- one\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-fork="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n\n- main note\n\n## [1.0.0]\n\n- one\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'main bumps alpha'
+commit_all 'main bumps alpha'
 main="$(git -C "$repo" rev-parse HEAD)"
-git -C "$repo" checkout -q -b pr "$fork"
+git -C "$repo" checkout -q -b pr "$base"
 printf '# Changelog\n\n## [1.0.0]\n\n- one\n- a wording fix\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'pr edits its changelog, never integrates main'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$main" 2>&1)"
-rc=$?
+commit_all 'pr edits its changelog, never integrates main'
+run_gate --check-preserved "$main"
 if [[ $rc -eq 0 ]]; then ok "a stale branch that never integrated main is not flagged (fork-point comparison, no false positive)"; else fail "stale branch wrongly flagged: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 no
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 printf '# Changelog\n\n## [1.0.0]\n\n- one\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'add a changelog'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all 'add a changelog'
+run_gate --check-preserved "$base"
 if [[ $rc -eq 0 ]]; then ok "a changelog added by this change set passes --check-preserved (nothing to preserve)"; else fail "newly added changelog wrongly failed: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 mk_plugin "$repo" beta 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n\n- one\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 rm -rf "$repo/plugins/alpha"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'remove the alpha plugin'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all 'remove the alpha plugin'
+run_gate --check-preserved "$base"
 if [[ $rc -eq 0 ]]; then ok "removing a plugin outright passes --check-preserved (its whole directory went with it)"; else fail "plugin removal wrongly flagged: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n\n- one\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 rm -f "$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'delete the changelog, keep the plugin'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all 'delete the changelog, keep the plugin'
+run_gate --check-preserved "$base"
 if [[ $rc -eq 1 && "$out" == *"DELETED CHANGELOG ENTRY"*"1.0.0"* ]]; then ok "deleting a changelog while its plugin survives fails --check-preserved"; else fail "whole-file deletion not caught: rc=$rc out='$out'"; fi
 if [[ "$out" == *"changelog itself was deleted"* && "$out" != *"above the entry that replaced it"* ]]; then ok "whole-file deletion gets the restore-the-file remediation, not the absorbed-heading one"; else fail "whole-file deletion printed the wrong remediation: out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n\n- one\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.0.1" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.0.1
 printf '# Changelog\n\n## [1.0.1]\n\n- revert\n\n## [1.0.0] - 2026-01-01 [YANKED]\n\n- one\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'yank 1.0.0'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all 'yank 1.0.0'
+run_gate --check-preserved "$base"
 if [[ $rc -eq 0 ]]; then ok "marking a release '[YANKED]' preserves its heading and passes --check-preserved"; else fail "yanked-release marking wrongly failed: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n\n- one\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 printf '# Changelog\n\n## 1.0.0 — 2026-01-01\n\n- one\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'reformat the heading'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all 'reformat the heading'
+run_gate --check-preserved "$base"
 if [[ $rc -eq 0 ]]; then ok "reformatting a heading to another accepted form is not a deletion"; else fail "heading reformat wrongly flagged: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 printf '# Changelog\n\nNothing released yet.\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'edit a headingless changelog'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all 'edit a headingless changelog'
+run_gate --check-preserved "$base"
 if [[ $rc -eq 0 ]]; then ok "a changelog with no version headings passes --check-preserved (grep's no-match status is not an error)"; else fail "headingless changelog wrongly failed: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n\n~~~\n## [9.9.9]\n~~~\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 printf '# Changelog\n\n## [1.0.0]\n\n- one\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'drop the fenced example'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all 'drop the fenced example'
+run_gate --check-preserved "$base"
 if [[ $rc -eq 0 ]]; then ok "removing a fenced example heading is not a deletion"; else fail "fenced example wrongly counted as a released heading: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 mkdir -p "$repo/docs/conventions/demo"
 printf '# Changelog\n\n## 2.0.0 — 2026-01-02\n\n- two\n\n## 1.0.0 — 2026-01-01\n\n- one\n' >"$repo/docs/conventions/demo/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 printf '# Changelog\n\n## 3.0.0 — 2026-01-03\n\n- three\n- two\n\n## 1.0.0 — 2026-01-01\n\n- one\n' >"$repo/docs/conventions/demo/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'absorb 2.0.0 into 3.0.0'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all 'absorb 2.0.0 into 3.0.0'
+run_gate --check-preserved "$base"
 if [[ $rc -eq 1 && "$out" == *"docs/conventions/demo/CHANGELOG.md"* && "$out" == *"2.0.0"* ]]; then ok "convention changelogs are in --check-preserved scope"; else fail "convention changelog absorption missed: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-{
-  printf '# Changelog\n\n## [1.0.0]\n\n'
-  for ((i = 0; i < 4000; i++)); do
-    printf '%s\n' '- a release note line padding the file well past any pipe or stdio buffer'
-  done
-  printf '\n## [0.9.0]\n'
-} >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
-{
-  printf '# Changelog\n\n## [1.1.0]\n\n- one one\n\n## [1.0.0]\n\n'
-  for ((i = 0; i < 4000; i++)); do
-    printf '%s\n' '- a release note line padding the file well past any pipe or stdio buffer'
-  done
-  printf '\n## [0.9.0]\n'
-} >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
+padded_changelog $'# Changelog\n\n## [1.0.0]\n\n' 0.9.0 >"$repo/plugins/alpha/CHANGELOG.md"
+commit_base
+set_version alpha 1.1.0
+padded_changelog $'# Changelog\n\n## [1.1.0]\n\n- one one\n\n## [1.0.0]\n\n' 0.9.0 >"$repo/plugins/alpha/CHANGELOG.md"
+commit_all bump
 if command -v gawk >/dev/null 2>&1; then
-  mkdir -p "$repo/bin"
-  printf '#!/bin/sh\nexec gawk "$@"\n' >"$repo/bin/awk"
-  chmod +x "$repo/bin/awk"
-  out="$(cd "$repo" && PATH="$repo/bin:$PATH" bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-  rc=$?
+  use_gawk_as_awk
+  PATH="$repo/bin:$PATH" run_gate --check-preserved "$base"
   if [[ $rc -eq 0 ]]; then ok "a large changelog passes --check-preserved under gawk (no early-exiting reader, no SIGPIPE misread)"; else fail "large-changelog preservation wrongly failed under gawk: rc=$rc out='$out'"; fi
 else
   echo "SKIP: the SIGPIPE fixture requires gawk; under mawk a closed pipe is survivable, so this case cannot distinguish fixed from unfixed." >&2
 fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 git -C "$repo" checkout -q --orphan orphan
 git -C "$repo" rm -rq --cached . >/dev/null 2>&1 || true
 mk_plugin "$repo" alpha 1.1.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm 'orphan root'
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all 'orphan root'
+run_gate --check-preserved "$base"
 if [[ $rc -eq 2 && "$out" == *"failed"* ]]; then ok "--check-preserved fails loud (exit 2) when the diff cannot be computed"; else fail "--check-preserved did not fail loud on a missing common ancestor: rc=$rc out='$out'"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved >/dev/null 2>&1)
-if [[ $? -eq 2 ]]; then ok "--check-preserved without a base ref -> exit 2"; else fail "--check-preserved missing base ref did not exit 2"; fi
-(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved does-not-exist >/dev/null 2>&1)
-if [[ $? -eq 2 ]]; then ok "--check-preserved with an unresolvable base ref -> exit 2"; else fail "--check-preserved bad base ref did not exit 2"; fi
+commit_all base
+run_gate --check-preserved
+if [[ $rc -eq 2 ]]; then ok "--check-preserved without a base ref -> exit 2"; else fail "--check-preserved missing base ref did not exit 2"; fi
+run_gate --check-preserved does-not-exist
+if [[ $rc -eq 2 ]]; then ok "--check-preserved with an unresolvable base ref -> exit 2"; else fail "--check-preserved bad base ref did not exit 2"; fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0](https://github.com/o/r/releases/tag/v1.0.0) - 2026-01-01\n\n- one\n' \
   >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check >/dev/null 2>&1); then
+commit_all base
+if run_gate --check; then
   ok "inline-linked heading passes --check when it matches the manifest"
 else
   fail "inline-linked heading wrongly failed --check"
 fi
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check-order >/dev/null 2>&1); then
+if run_gate --check-order; then
   ok "single inline-linked heading passes --check-order"
 else
   fail "inline-linked heading wrongly failed --check-order"
 fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0](https://github.com/o/r/releases/tag/v1.0.0)\n\n- one\n\n## [0.9.0]\n\n- nine\n' \
   >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
-printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+commit_base
+set_version alpha 1.1.0
 printf '# Changelog\n\n## [1.1.0]\n\n- eleven\n\n## [0.9.0]\n\n- nine\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm absorb
-out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" 2>&1)"
-rc=$?
+commit_all absorb
+run_gate --check-preserved "$base"
 if [[ $rc -eq 1 && "$out" == *"DELETED CHANGELOG ENTRY"* && "$out" == *"1.0.0"* ]]; then
   ok "absorbed inline-linked heading fails --check-preserved"
 else
@@ -958,16 +803,14 @@ else
 fi
 rm -rf "$repo"
 
-mk_repo repo
-git_init_test_repo "$repo"
+mk_git_repo
 mk_plugin "$repo" alpha 1.0.0 yes
 printf '# Changelog\n\n## [1.0.0]\n\n- one\n' >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-base="$(git -C "$repo" rev-parse HEAD)"
+commit_base
 printf '# Changelog\n\n## [1.0.0](https://github.com/o/r/releases/tag/v1.0.0) - 2026-01-01\n\n- one\n' \
   >"$repo/plugins/alpha/CHANGELOG.md"
-git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm link
-if (cd "$repo" && bash scripts/check-changelog-parity.sh --check-preserved "$base" >/dev/null 2>&1); then
+commit_all link
+if run_gate --check-preserved "$base"; then
   ok "plain-to-linked heading reformat passes --check-preserved"
 else
   fail "plain-to-linked reformat wrongly failed --check-preserved"
@@ -979,19 +822,16 @@ short_body='- Shared launcher sync; no change to this plugin behavior.'
 
 repeated_body_case() {
   local base_entries="$1" new_body="$2"
-  mk_repo repo
-  git_init_test_repo "$repo"
+  mk_git_repo
   mk_plugin "$repo" alpha 1.0.0 yes
   printf '# Changelog\n\n%s' "$base_entries" >"$repo/plugins/alpha/CHANGELOG.md"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
   local base
-  base="$(git -C "$repo" rev-parse HEAD)"
-  printf '{ "name": "alpha", "version": "1.1.0" }\n' >"$repo/plugins/alpha/.claude-plugin/plugin.json"
+  commit_base
+  set_version alpha 1.1.0
   printf '# Changelog\n\n## [1.1.0]\n\n%s\n\n%s' "$new_body" "$base_entries" >"$repo/plugins/alpha/CHANGELOG.md"
   ship_change "$repo"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm bump
-  out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-  rc=$?
+  commit_all bump
+  run_gate --check-bump "$base"
   rm -rf "$repo"
 }
 
@@ -1017,26 +857,38 @@ if [[ $rc -eq 0 ]]; then ok "same prose with different fenced content passes --c
 repeated_body_case $'## [1.0.0]\n\n'"$long_body"$'\n\n```sh\nrun one\n```\n' "$long_body"$'\n\n```sh\nrun one\n```'
 if [[ $rc -eq 1 ]]; then ok "same prose with identical fenced content fails --check-bump"; else fail "identical fence not caught: rc=$rc out='$out'"; fi
 
-bump_case() {
-  mk_repo repo
-  git_init_test_repo "$repo"
+seed_two_plugins() {
+  mk_git_repo
   local p
   for p in alpha beta; do
     mk_plugin "$repo" "$p" 1.0.0 yes
     printf '# Changelog\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/$p/CHANGELOG.md"
   done
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
+}
+seed_fragment_mode() {
+  seed_two_plugins
+  printf 'alpha\n' >"$repo/scripts/fragment-plugins.txt"
+  mkdir -p "$repo/.changes/alpha"
+  printf -- '---\nbump: minor\n---\n\n### Added\n\n- A feature.\n' >"$repo/.changes/alpha/feat-x-0123abcd.md"
+}
+run_change() {
   local base
-  base="$(git -C "$repo" rev-parse HEAD)"
+  commit_base
   "$1"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm change
-  out="$(cd "$repo" && bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-  rc=$?
+  commit_all change
+  CHANGELOG_HEAD_REF="${2:-}" run_gate --check-bump "$base"
   rm -rf "$repo"
 }
-bump() {
-  printf '{ "name": "%s", "version": "%s" }\n' "$1" "$2" >"$repo/plugins/$1/.claude-plugin/plugin.json"
+bump_case() {
+  seed_two_plugins
+  run_change "$1"
+}
+write_release_notes() {
   printf '# Changelog\n\n## [%s]\n\n%s\n\n%s## [1.0.0]\n\n%s\n' "$2" "$3" "${4:-}" "$long_body" >"$repo/plugins/$1/CHANGELOG.md"
+}
+bump() {
+  set_version "$1" "$2"
+  write_release_notes "$@"
 }
 no_op_list() { printf '%s\n' "$1" >"$repo/scripts/changelog-no-op-bumps.txt"; }
 
@@ -1096,24 +948,8 @@ bump_case manifest_edit
 if [[ $rc -eq 0 ]]; then ok "a bump with a non-version plugin.json edit passes"; else fail "manifest edit wrongly failed: rc=$rc out='$out'"; fi
 
 fragment_case() {
-  mk_repo repo
-  git_init_test_repo "$repo"
-  local p
-  for p in alpha beta; do
-    mk_plugin "$repo" "$p" 1.0.0 yes
-    printf '# Changelog\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/$p/CHANGELOG.md"
-  done
-  printf 'alpha\n' >"$repo/scripts/fragment-plugins.txt"
-  mkdir -p "$repo/.changes/alpha"
-  printf -- '---\nbump: minor\n---\n\n### Added\n\n- A feature.\n' >"$repo/.changes/alpha/feat-x-0123abcd.md"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-  local base
-  base="$(git -C "$repo" rev-parse HEAD)"
-  "$1"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm change
-  out="$(cd "$repo" && CHANGELOG_HEAD_REF="${2:-}" bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-  rc=$?
-  rm -rf "$repo"
+  seed_fragment_mode
+  run_change "$@"
 }
 consume() { rm "$repo/.changes/alpha/feat-x-0123abcd.md"; }
 
@@ -1132,7 +968,7 @@ else
   fail "hand bump of a fragment-mode plugin not caught: rc=$rc out='$out'"
 fi
 
-heading_only() { printf '# Changelog\n\n## [1.1.0]\n\n- Early note.\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/alpha/CHANGELOG.md"; }
+heading_only() { write_release_notes alpha 1.1.0 '- Early note.'; }
 fragment_case heading_only
 if [[ $rc -eq 1 && "$out" == *"FRAGMENT-MODE RELEASE: alpha"*"adds the version heading(s) 1.1.0"* ]]; then
   ok "a non-release change set that adds a fragment-mode CHANGELOG heading fails"
@@ -1159,7 +995,7 @@ if [[ $rc -eq 0 ]]; then ok "a renamed fragment-mode plugin keeps its released h
 
 rename_and_head() {
   rename_alpha
-  printf '# Changelog\n\n## [1.1.0]\n\n- Early note.\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/gamma/CHANGELOG.md"
+  write_release_notes gamma 1.1.0 '- Early note.'
 }
 fragment_case rename_and_head
 if [[ $rc -eq 1 && "$out" == *"FRAGMENT-MODE RELEASE: gamma"*"adds the version heading(s) 1.1.0 to"* && "$out" != *"1.1.0 1.0.0"* ]]; then
@@ -1169,31 +1005,29 @@ else
 fi
 
 convention_case() {
-  mk_repo repo
-  git_init_test_repo "$repo"
+  local home="$1" listed="$2"
+  mk_git_repo
   mk_plugin "$repo" alpha 1.0.0 yes
-  printf 'alpha\n%s\n' "$1" >"$repo/scripts/fragment-plugins.txt"
+  printf 'alpha\n%s\n' "$listed" >"$repo/scripts/fragment-plugins.txt"
   mkdir -p "$repo/docs/$home/demo"
   printf '# Changelog\n\n## 2.0.0 - 2026-01-01\n\n- one\n' >"$repo/docs/$home/demo/CHANGELOG.md"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
   local base
-  base="$(git -C "$repo" rev-parse HEAD)"
+  commit_base
   printf '# Changelog\n\n## 2.1.0 - 2026-01-02\n\n- two\n\n## 2.0.0 - 2026-01-01\n\n- one\n' >"$repo/docs/$home/demo/CHANGELOG.md"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm change
-  out="$(cd "$repo" && CHANGELOG_HEAD_REF="${2:-}" bash scripts/check-changelog-parity.sh --check-bump "$base" 2>&1)"
-  rc=$?
+  commit_all change
+  CHANGELOG_HEAD_REF="${3:-}" run_gate --check-bump "$base"
   rm -rf "$repo"
 }
 for home in conventions contracts; do
-  convention_case demo
+  convention_case "$home" demo
   if [[ $rc -eq 1 && "$out" == *"FRAGMENT-MODE RELEASE: demo"*"adds the version heading(s) 2.1.0"* ]]; then
     ok "[$home] a non-release change set that adds a listed convention's CHANGELOG heading fails"
   else
     fail "[$home] added heading on a listed convention not caught: rc=$rc out='$out'"
   fi
-  convention_case demo release/plugins
+  convention_case "$home" demo release/plugins
   if [[ $rc -eq 0 ]]; then ok "[$home] the release pull request may add a listed convention's heading"; else fail "[$home] release heading on a convention wrongly failed: rc=$rc out='$out'"; fi
-  convention_case ''
+  convention_case "$home" ''
   if [[ $rc -eq 0 ]]; then ok "[$home] an unlisted convention's heading stays the change set's own"; else fail "[$home] unlisted convention heading wrongly failed: rc=$rc out='$out'"; fi
 done
 
@@ -1212,40 +1046,32 @@ wide_manifest() {
   printf '{\n  "name": "%s",\n  "version": "%s",\n  "author": "a",\n  "license": "MIT",\n  "description": "%s"\n}\n' "$1" "$2" "$3" >"$repo/plugins/$1/.claude-plugin/plugin.json"
 }
 merge_case() {
-  mk_repo repo
-  git_init_test_repo "$repo"
-  local p fork main
+  local p base main
+  seed_fragment_mode
   for p in alpha beta; do
-    mk_plugin "$repo" "$p" 1.0.0 yes
     wide_manifest "$p" 1.0.0 d
-    printf '# Changelog\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/$p/CHANGELOG.md"
     printf 'readme\n' >"$repo/plugins/$p/README.md"
   done
-  printf 'alpha\n' >"$repo/scripts/fragment-plugins.txt"
-  mkdir -p "$repo/.changes/alpha"
-  printf -- '---\nbump: minor\n---\n\n### Added\n\n- A feature.\n' >"$repo/.changes/alpha/feat-x-0123abcd.md"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm base
-  fork="$(git -C "$repo" rev-parse HEAD)"
+  commit_base
   "$2"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm main
+  commit_all main
   main="$(git -C "$repo" rev-parse HEAD)"
-  git -C "$repo" checkout -q -b pr "$fork"
+  git -C "$repo" checkout -q -b pr "$base"
   "$3"
-  git -C "$repo" add -A >/dev/null && git -C "$repo" commit -qm pr
+  commit_all pr
   git -C "$repo" checkout -q -b synthetic "$main"
   if ! git -C "$repo" merge -q --no-ff -m 'synthetic PR merge' pr >/dev/null 2>&1; then
     out="synthetic merge conflicted"
     rc=99
   else
-    out="$(cd "$repo" && bash scripts/check-changelog-parity.sh "$1" "$main" 2>&1)"
-    rc=$?
+    run_gate "$1" "$main"
   fi
   rm -rf "$repo"
 }
 release_alpha() {
   wide_manifest alpha 1.1.0 d
-  printf '# Changelog\n\n## [1.1.0]\n\n### Added\n\n- A feature.\n\n## [1.0.0]\n\n%s\n' "$long_body" >"$repo/plugins/alpha/CHANGELOG.md"
-  rm "$repo/.changes/alpha/feat-x-0123abcd.md"
+  write_release_notes alpha 1.1.0 $'### Added\n\n- A feature.'
+  consume
 }
 describe_alpha() { wide_manifest alpha 1.0.0 changed; }
 merge_case --check-bump release_alpha describe_alpha
@@ -1262,14 +1088,12 @@ if [[ $rc -eq 0 ]]; then ok "removing a plugin passes --check-preserved after ma
 
 vsk_def="$(sed -n '/^version_sort_key() {/,/^}/p' "$SCRIPT")"
 vsk() {
-  # shellcheck disable=SC2016  # the program is expanded by the child bash
   out="$(cd "$repo" && bash -c "$vsk_def"$'\n''version_sort_key key "$1" && printf "%s\n" "$key"' vsk "$1" 2>&1)"
   rc=$?
 }
 if [[ "$vsk_def" == "version_sort_key() {"*"}" ]]; then ok "version_sort_key's definition lifts out of the script"; else fail "version_sort_key's definition did not lift out: '$vsk_def'"; fi
 
 mk_repo repo
-# shellcheck disable=SC2016  # the $(...) is the payload, never expanded here
 vsk '1 * a[$(touch MARKER)]'
 if [[ $rc -eq 2 && "$out" == *"not a number"* && ! -e "$repo/MARKER" ]]; then ok "a field holding \$(...) is refused with exit 2 and runs nothing"; else fail "command-substitution field: rc=$rc marker=$([[ -e "$repo/MARKER" ]] && echo created || echo absent) out='$out'"; fi
 for bad_version in 1x.0.0 1.2x.3 '1.*.3' '1. 2.3'; do

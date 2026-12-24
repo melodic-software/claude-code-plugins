@@ -6,6 +6,7 @@ import os
 from handoff_chain import WRITABLE_SHAPES
 from io_streams import utf8_streams
 from save_point_amend import cmd_amend
+from save_point_doc import RefusedError
 from save_point_emit import cmd_chain, cmd_emit, cmd_read
 from save_point_fill import cmd_fill
 from save_point_launch import cmd_launch
@@ -36,7 +37,8 @@ def _add_new_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--session-id", help="session UUID (default: $CLAUDE_CODE_SESSION_ID)"
     )
     p_new.add_argument(
-        "--projects-root", help="transcript root (default ~/.claude/projects)"
+        "--projects-root",
+        help="transcript root (default $CLAUDE_CONFIG_DIR/projects, else ~/.claude/projects)",
     )
     p_new.add_argument(
         "--repo-root", help="repository root (default: git top level of the memory dir)"
@@ -47,13 +49,13 @@ def _add_new_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     p_new.add_argument(
         "--settings-file",
-        help='the session\'s plugin profile settings file (the `file` of `/plugin-profiles:profile launch --json`); the resume line then carries --settings "<file>"',
+        help='the settings file the session was started with; the resume line then carries --settings "<file>"',
     )
     p_new.add_argument(
         "--start-command",
         nargs="?",
         const="claude",
-        help="emit a new-session launch using the plugin-profiles command, or plain claude when given without a value",
+        help="emit a new-session launch using this command, or plain claude when given without a value",
     )
     p_new.add_argument(
         "--launch-dir",
@@ -174,7 +176,7 @@ def _add_inspect_parsers(
     p_launch.add_argument(
         "--start-command",
         default="claude",
-        help="the command returned by plugin-profiles",
+        help="the command that starts the new session (default claude)",
     )
     p_launch.add_argument("--shell", choices=("posix", "powershell"))
     p_launch.add_argument(
@@ -221,4 +223,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     utf8_streams()
     args = build_parser().parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except RefusedError as refused:
+        return refused.report()

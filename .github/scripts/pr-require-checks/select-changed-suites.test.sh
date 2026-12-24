@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-require-checks/select-changed-suites.sh
+# test-scope: .github/scripts/pr-require-checks/select-changed-suites.sh scripts/lib/merge-group-diff.sh
 set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -12,10 +12,11 @@ SCRIPT="$SELF_DIR/select-changed-suites.sh"
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
-mkdir -p "$TMP/repo/scripts" "$TMP/rt"
+mkdir -p "$TMP/repo/scripts/lib" "$TMP/rt"
+cp "$ROOT/scripts/lib/merge-group-diff.sh" "$TMP/repo/scripts/lib/"
 cat >"$TMP/repo/scripts/selection-audit.sh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >"${ARGS_LOG:-/dev/null}"
@@ -75,8 +76,9 @@ else
 fi
 
 mg_repo="$TMP/mg-repo"
-mkdir -p "$mg_repo/scripts" "$mg_repo/plugins/demo" "$mg_repo/.github/workflows"
+mkdir -p "$mg_repo/scripts/lib" "$mg_repo/plugins/demo" "$mg_repo/.github/workflows"
 cp "$TMP/repo/scripts/selection-audit.sh" "$mg_repo/scripts/selection-audit.sh"
+cp "$ROOT/scripts/lib/merge-group-diff.sh" "$mg_repo/scripts/lib/"
 printf 'v1\n' >"$mg_repo/plugins/demo/code.sh"
 printf 'sel\n' >"$mg_repo/scripts/affected-tests.sh"
 printf 'plan\n' >"$mg_repo/scripts/plan-test-lanes.sh"
@@ -159,7 +161,6 @@ else
 fi
 
 mg_base2="$(git -C "$mg_repo" rev-parse HEAD)"
-mkdir -p "$mg_repo/scripts/lib"
 printf 'lib v1\n' >"$mg_repo/scripts/lib/changed-files.sh"
 git -C "$mg_repo" add scripts/lib/changed-files.sh
 git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "changed-files lib change"
@@ -172,6 +173,22 @@ if [[ "$rc" -eq 0 ]] &&
   ok "merge_group runs Verify Test Scope when sourced scripts/lib/changed-files.sh changes"
 else
   bad "merge_group runs Verify Test Scope when sourced scripts/lib/changed-files.sh changes" "rc=$rc args=$(cat "$TMP/args") out=$(cat "$TMP/out") stdout=$out"
+fi
+
+printf 'awk -f lib/importers.awk\n' >"$mg_repo/scripts/affected-tests.sh"
+printf 'v1\n' >"$mg_repo/scripts/lib/importers.awk"
+git -C "$mg_repo" add scripts
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "selector program"
+mg_base4="$(git -C "$mg_repo" rev-parse HEAD)"
+printf 'v2\n' >"$mg_repo/scripts/lib/importers.awk"
+git -C "$mg_repo" add scripts
+git -C "$mg_repo" -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m "selector program only"
+GITHUB_EVENT_NAME=merge_group STUB_SUITES=$'a.test.sh\n' DIFF_BASE="$mg_base4" DOCS_ONLY="false" run_mg_case >/dev/null 2>&1
+rc=$?
+if [[ "$rc" -eq 0 ]] && grep -qxF 'any=true' "$TMP/out"; then
+  ok "merge_group runs Verify Test Scope when only a program that affected-tests.sh reads changes"
+else
+  bad "merge_group runs Verify Test Scope when only a program that affected-tests.sh reads changes" "rc=$rc out=$(cat "$TMP/out")"
 fi
 
 test_harness::report

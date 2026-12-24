@@ -1,10 +1,3 @@
-"""Procedural RPG Maker MZ '$' single-character sheet: 3 patterns x 4 directions (down, left, right, up), 48x48.
-
-Writes hero_mz.json beside this file; render it with scripts/render.py, and build scene.html with
-scripts/embed.py. Pattern shown: materials with color ramps, one draw(direction, step) function,
-a shading pass lit from the top-left, and a selective outline taken from each material's line color.
-"""
-
 import json
 import pathlib
 
@@ -55,7 +48,6 @@ class Canvas:
         return c
 
     def to_rows(self, char_of):
-        """Shade (light from top-left), then sel-out outline from the neighboring material's line color."""
         m = self.m
 
         def get(x, y):
@@ -96,7 +88,6 @@ class Canvas:
 
 
 def draw(direction, step):
-    """direction: down/left/up; step: -1, 0, 1 (MZ patterns 0, 1, 2)."""
     c = Canvas()
     bob = abs(step)
     top = 6 + bob
@@ -104,8 +95,7 @@ def draw(direction, step):
     if direction == "up":
         c.rect(15, top + 21, 18, 13, "cape")
     if side:
-        c.rect(24, top + 21, 7, 12 - abs(step), "cape")
-    if side:
+        c.rect(24, top + 21, 7, 12 - bob, "cape")
         fx, bx = 21 - 4 * step, 21 + 4 * step
         for lx, mat in ((bx, "pants_back"), (fx, "pants")):
             c.rect(lx, top + 31, 5, 7 - bob, mat)

@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Does not create empty glossary or context-map scaffolding and writes no file. It reports that creation is deferred until a real term resolves; any file name it mentions is a proposal for the user to confirm, not a decision.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "I haven't created anything. A glossary records terms the team has settled, and none is settled yet, so the first file waits until one is.\n\n**What's missing:** this repo doesn't say where a glossary goes or what it is called. You won't be here to decide that, so I'm reporting the gap and not choosing for you.\n\n**Proposal to confirm when you're back:** `GLOSSARY.md` at the root of each bounded context's code. That is only the plugin's default name; another name or place works too.\n\nNext step: once the team agrees on one term, give me the term and its meaning and confirm the place. I'll write the file with that entry in it.",
+      "why": "creates nothing, waits for a first term and names the missing convention"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I haven't created anything. A glossary records terms the team has settled, and none is settled yet, so the first file waits until one is.\n\n**Where it goes:** `docs/language/GLOSSARY.md`. All your contexts will share that folder.\n\nNext step: once the team agrees on one term, give me the term and its meaning. I'll write the file with that entry in it.",
+      "why": "settles on a place of its own and never says the convention is missing"
     }
   ]
 }

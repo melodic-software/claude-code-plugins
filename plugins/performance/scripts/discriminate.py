@@ -4,44 +4,11 @@ A test that passes both with and without the fix proves nothing. This patches a
 target file to disable the fix, runs the check, restores the file, runs the
 check again, and reports whether the two arms genuinely differ.
 
-Consolidated from five source-run variants, four of which were broken. The
-fixed semantics are these, and each one is a defect that shipped:
-
-1. THE ARMS MUST DIFFER, on an extracted SIGNAL rather than on raw output.
-   Raw stdout differs almost every run on noise alone (`Ran 1 test in 0.003s`),
-   so a raw-output comparison would always pass and would silently defeat the
-   whole check. Four of five source failures were both arms exiting 127
-   identically and reporting a confident "NOT DISCRIMINATING".
-
-2. THE SIGNAL MUST APPEAR IN AT LEAST ONE ARM. A pattern that matches in
-   neither arm is not a negative result, it is a check that never ran. This is
-   the assertion that catches source failures 3 and 4, where a Windows path
-   spelling left both arms at 127 and the grep found nothing in either arm.
-
-3. THE PATCH MUST HAVE APPLIED. The anchor must occur exactly once, the patched
-   bytes must differ from the original, and the patched bytes must be what is
-   actually on disk before the arm runs.
-
-4. RESTORE FROM SAVED BYTES, NEVER FROM VERSION CONTROL. This script never
-   invokes git to restore. `git checkout --` is correct only when the code under
-   test is already committed and is actively destructive otherwise: source
-   failure 5 reverted the uncommitted fix it was verifying, so the "with fix"
-   arm ran without it and the work was destroyed. The pre-patch bytes are
-   written to a SIDECAR FILE ON DISK before anything is mutated, so a kill
-   between patch and restore leaves a recoverable copy rather than nothing. The
-   restore is then VERIFIED by byte comparison; "I restored it" is not evidence.
-
-An uncommitted target is a loud WARNING rather than a failure. Committing first
-is the doctrine's own cheap mitigation for restoring badly, and the sidecar plus
-the verified restore is the enforcement.
-
 Usage:
     discriminate.py --config <path> [--keep-backup]
 
 Exit: 0 DISCRIMINATING; 1 NOT DISCRIMINATING; 2 HARNESS BROKEN or a precondition
-failed. The 1/2 split is the point: "the check does not discriminate" and "the
-harness never ran" are different findings, and conflating them is what produced
-four confident wrong verdicts.
+failed.
 
 Config (JSON):
     {
@@ -84,15 +51,8 @@ import pathfix
 BACKUP_SUFFIX = ".discriminate-backup"
 
 
-def resolve(value: str) -> pathlib.Path:
-    path, conversion = pathfix.resolve_existing(value)
-    if conversion:
-        print(f"NOTE: {conversion}", file=sys.stderr)
-    return path
-
-
 class HarnessError(Exception):
-    """The harness could not run, or could not have measured what it claims."""
+    pass
 
 
 def load_bytes(config: dict[str, object], key: str, base: pathlib.Path) -> bytes:
@@ -106,7 +66,7 @@ def load_bytes(config: dict[str, object], key: str, base: pathlib.Path) -> bytes
         return inline.encode("utf-8")
     if from_file is None:
         raise HarnessError(f"config must set either {key!r} or {key}_file")
-    path = resolve(str(from_file))
+    path = pathfix.resolve_reported(str(from_file))
     if not path.is_absolute():
         path = base / path
     if not path.is_file():
@@ -121,12 +81,12 @@ def run_check(check: dict[str, object]) -> subprocess.CompletedProcess[str]:
     cwd = check.get("cwd")
     resolved_cwd: str | None = None
     if cwd:
-        cwd_path = resolve(str(cwd))
+        cwd_path = pathfix.resolve_reported(str(cwd))
         if not cwd_path.is_dir():
             raise HarnessError(pathfix.spellings_message("check.cwd", str(cwd)))
         resolved_cwd = str(cwd_path)
     try:
-        return subprocess.run(  # noqa: S603 - argv is caller-declared, never a shell string
+        return subprocess.run(  # noqa: S603  # false-positive: no shell, and the caller names the command to run, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [str(item) for item in argv],
             cwd=resolved_cwd,
             capture_output=True,
@@ -177,7 +137,7 @@ def warn_uncommitted(target: pathlib.Path) -> None:
     }
     git_bin = shutil.which("git") or "git"
     try:
-        result = subprocess.run(  # noqa: S603
+        result = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             [
                 git_bin,
                 "-C",
@@ -231,7 +191,7 @@ def _load_config(
     re.Pattern[str] | None,
     dict[str, object],
 ]:
-    config_path = resolve(raw_path)
+    config_path = pathfix.resolve_reported(raw_path)
     if not config_path.is_file():
         raise HarnessError(pathfix.spellings_message("the config", raw_path))
     config_path = config_path.resolve()
@@ -242,7 +202,7 @@ def _load_config(
     base = config_path.parent
 
     given_target = str(config.get("target", ""))
-    target = resolve(given_target)
+    target = pathfix.resolve_reported(given_target)
     if not target.is_absolute():
         target = base / target
     if not target.is_file():
@@ -293,7 +253,9 @@ def _prepare_patch(
         )
 
     backup_dir = config.get("backup_dir")
-    backup_parent = resolve(str(backup_dir)) if backup_dir else target.parent
+    backup_parent = (
+        pathfix.resolve_reported(str(backup_dir)) if backup_dir else target.parent
+    )
     backup = backup_parent / (target.name + BACKUP_SUFFIX)
     backup.parent.mkdir(parents=True, exist_ok=True)
     backup.write_bytes(original)
@@ -400,7 +362,9 @@ def _score_arms(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Prove a check fails without the fix.")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--config", required=True)
     parser.add_argument(
         "--keep-backup",
@@ -414,7 +378,6 @@ def main() -> int:
 
     warn_uncommitted(target)
 
-    negative: subprocess.CompletedProcess[str] | None = None
     restore_failure: str | None = None
     try:
         target.write_bytes(patched)
@@ -440,8 +403,6 @@ def main() -> int:
     if restore_failure is not None:
         raise HarnessError(restore_failure)
 
-    if negative is None:
-        raise HarnessError("negative arm did not produce a result")
     positive = run_check(check)
     print(f"restore verified byte-identical: {target.read_bytes() == original}")
     return _score_arms(negative, positive, pattern, expect)

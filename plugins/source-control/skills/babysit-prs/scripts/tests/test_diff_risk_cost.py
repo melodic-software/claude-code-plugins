@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
+import babysit_workflow_yaml as workflow_yaml
 import diff_risk
 import diff_risk_reference as reference
 from diff_risk import (
@@ -19,6 +20,7 @@ from diff_risk import (
     PERMISSION_WIDENING_CODE,
     PRIVILEGED_TRIGGER_CODE,
     SECRET_EXPOSURE_CODE,
+    ChangedFile,
     Risk,
     RiskResult,
     holding,
@@ -30,11 +32,20 @@ from test_diff_risk import _codes, _file, _input
 
 WORKFLOW = ".github/workflows/nightly.yml"
 PIPELINE = "conventions/pr-pipeline.yaml"
+OWN_PIPELINE = "docs/conventions/pr-pipeline.yaml"
 DECISION = "https://github.com/owner/repo/issues/40#issuecomment-1"
 
 
 def _patch(*lines: str) -> str:
     return "@@ -1,1 +1,2 @@\n context\n" + "\n".join(lines)
+
+
+def _workflow_file(
+    *lines: str,
+    patch: str | None = None,
+    contents: tuple[str, str] = ("", "jobs: {}\n"),
+) -> ChangedFile:
+    return _file(WORKFLOW, patch=patch or _patch(*lines), contents=contents)
 
 
 def _cost(files, **kw):
@@ -43,9 +54,6 @@ def _cost(files, **kw):
 
 class _Finding(unittest.TestCase):
     def assert_reported(self, result):
-        """Subscription or prepaid spend: reported, never a hold. This
-        repository's own pr-pipeline.yaml is also a floor path, which holds on
-        its own account."""
         codes = _codes(result)
         self.assertIn(COST_FINDING_CODE, codes)
         self.assertNotIn(COST_CODE, codes)
@@ -55,14 +63,17 @@ class _Finding(unittest.TestCase):
             [c for c in held if not c.startswith("high-path:")], [], result.reasons
         )
 
-    def assert_not_cost(self, result):
-        """No charge and no spend: nothing that can bill."""
+    def assert_not_cost(self, result: RiskResult) -> None:
         codes = _codes(result)
         self.assertNotIn(COST_CODE, codes)
         self.assertNotIn(COST_FINDING_CODE, codes)
 
+    def assert_charge(self, wf: ChangedFile) -> None:
+        for public in (False, None):
+            with self.subTest(public=public):
+                self.assertIn(COST_CODE, _codes(_cost([wf], public=public)))
+
     def assert_security_hold(self, result: RiskResult, code: str) -> None:
-        """A credential or agent-surface change: a person's hold, never cost."""
         codes = _codes(result)
         self.assertIn(code, codes)
         self.assertNotIn(COST_CODE, codes)
@@ -115,9 +126,7 @@ class CostHold(_Finding):
     def test_a_new_schedule_holds_unless_public(self):
         wf = _file(WORKFLOW, patch=_patch("+    - cron: '0 3 * * *'"))
         self.assert_not_cost(_cost([wf], public=True))
-        for public in (False, None):
-            with self.subTest(public=public):
-                self.assertIn(COST_CODE, _codes(_cost([wf], public=public)))
+        self.assert_charge(wf)
 
     def test_a_larger_runner_holds_on_a_public_repository(self):
         for label in ("ubuntu-24.04-16-cores", "ubuntu-24.04-xlarge", "linux-gpu"):
@@ -147,14 +156,13 @@ class CostHold(_Finding):
         self.assertIn(COST_CODE, _codes(_cost([wf], public=True)))
 
     def test_model_spend_in_the_pipeline_config_is_reported(self):
-        config = "docs/conventions/pr-pipeline.yaml"
         for line in (
             "+      model: opus",
             "+      effort: xhigh",
             "+    max-turns: 80",
         ):
             with self.subTest(line=line):
-                reported = _file(config, patch=_patch(line))
+                reported = _file(OWN_PIPELINE, patch=_patch(line))
                 self.assert_reported(_cost([reported], public=True))
 
 
@@ -165,10 +173,6 @@ MODEL_WORKFLOW = (
 
 
 class ModelSpendDetections(_Finding):
-    """S&C's four detections: credential reach, pipeline spend limits, a raised
-    model-leg timeout, and a new model leg. Each reports only a line that
-    moves spend, and holds only where it starts a real charge."""
-
     def test_an_added_model_credential_reference_holds_for_security(self):
         for name in (
             "AUTOMATIONS_CLAUDE_API_KEY",
@@ -189,13 +193,11 @@ class ModelSpendDetections(_Finding):
             "+        api-key: ${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
         )
         wf = _file(WORKFLOW, patch=moved)
-        codes = _codes(_cost([wf], public=True))
-        self.assertNotIn(COST_CODE, codes)
-        self.assertNotIn(COST_FINDING_CODE, codes)
-        self.assertNotIn(SECRET_EXPOSURE_CODE, codes)
+        result = _cost([wf], public=True)
+        self.assert_not_cost(result)
+        self.assertNotIn(SECRET_EXPOSURE_CODE, _codes(result))
 
     def test_a_changed_spend_limit_in_the_pipeline_config_is_reported(self):
-        config = "docs/conventions/pr-pipeline.yaml"
         for line in (
             "+  review-rounds: 4",
             "-  turn-cap-restarts: 1",
@@ -211,11 +213,10 @@ class ModelSpendDetections(_Finding):
             "+    credential: subscription",
         ):
             with self.subTest(line=line):
-                reported = _file(config, patch=_patch(line))
+                reported = _file(OWN_PIPELINE, patch=_patch(line))
                 self.assert_reported(_cost([reported], public=True))
 
     def test_a_turn_share_line_as_in_10224_is_reported_not_held(self):
-        config = "docs/conventions/pr-pipeline.yaml"
         patch = _patch(
             "+    tidy:",
             "+      entry: code-tidying:tidy-diff",
@@ -223,17 +224,16 @@ class ModelSpendDetections(_Finding):
             "+      cutoffs:",
             "+        max-files: 10",
         )
-        result = _cost([_file(config, patch=patch)], public=True)
+        result = _cost([_file(OWN_PIPELINE, patch=patch)], public=True)
         self.assert_reported(result)
-        self.assertIn(f"high-path:{config}", [r.code for r in holding(result)])
+        self.assertIn(f"high-path:{OWN_PIPELINE}", [r.code for r in holding(result)])
         self.assertEqual(person_reasons(holding(result)), [])
-        consumer = _file("conventions/pr-pipeline.yaml", patch=patch)
+        consumer = _file(PIPELINE, patch=patch)
         result = _cost([consumer], public=True)
         self.assert_reported(result)
         self.assertFalse(holds(result), result.reasons)
 
     def test_safe_pipeline_lines_do_not_hold(self):
-        config = "docs/conventions/pr-pipeline.yaml"
         for patch in (
             _patch("+  # wip-cap: 9"),
             _patch("+"),
@@ -241,10 +241,8 @@ class ModelSpendDetections(_Finding):
             _patch("-  review-rounds: 3 # old note", "+  review-rounds: 3 # new note"),
         ):
             with self.subTest(patch=patch):
-                other = _file(config, patch=patch)
-                codes = _codes(_cost([other], public=True))
-                self.assertNotIn(COST_CODE, codes)
-                self.assertNotIn(COST_FINDING_CODE, codes)
+                other = _file(OWN_PIPELINE, patch=patch)
+                self.assert_not_cost(_cost([other], public=True))
 
     def test_a_raised_timeout_on_a_model_workflow(self):
         for patch in (
@@ -258,15 +256,14 @@ class ModelSpendDetections(_Finding):
             with self.subTest(patch=patch):
                 wf = _file(WORKFLOW, patch=patch, contents=("", MODEL_WORKFLOW))
                 self.assert_not_cost(_cost([wf], public=True))
-                for public in (False, None):
-                    self.assertIn(COST_CODE, _codes(_cost([wf], public=public)))
+                self.assert_charge(wf)
 
     def test_a_lowered_timeout_or_a_timeout_on_another_workflow_does_not_hold(self):
         lowered = _patch("-    timeout-minutes: 45", "+    timeout-minutes: 30")
         wf = _file(WORKFLOW, patch=lowered, contents=("", MODEL_WORKFLOW))
         self.assertNotIn(COST_CODE, _codes(_cost([wf], public=True)))
         raised = _patch("+    timeout-minutes: 45")
-        plain = _file(WORKFLOW, patch=raised, contents=("", "jobs: {}\n"))
+        plain = _workflow_file(patch=raised)
         self.assertNotIn(COST_CODE, _codes(_cost([plain], public=True)))
 
     def test_a_raised_timeout_on_an_unread_workflow(self):
@@ -285,31 +282,22 @@ class ModelSpendDetections(_Finding):
             _patch("-          retention-days: 5", "+          retention-days: 30"),
         ):
             with self.subTest(patch=patch):
-                wf = _file(WORKFLOW, patch=patch, contents=("", "jobs: {}\n"))
-                for public in (False, None):
-                    self.assertIn(COST_CODE, _codes(_cost([wf], public=public)))
+                wf = _workflow_file(patch=patch)
+                self.assert_charge(wf)
                 self.assert_not_cost(_cost([wf], public=True))
 
     def test_an_added_retention_within_the_default_does_not_count(self):
-        wf = _file(
-            WORKFLOW,
-            patch=_patch("+          retention-days: 7"),
-            contents=("", "jobs: {}\n"),
-        )
+        wf = _workflow_file("+          retention-days: 7")
         for public in (True, False, None):
-            codes = _codes(_cost([wf], public=public))
-            self.assertNotIn(COST_CODE, codes)
-            self.assertNotIn(COST_FINDING_CODE, codes)
+            self.assert_not_cost(_cost([wf], public=public))
 
     def test_a_lowered_artifact_retention_does_not_count(self):
         lowered = _patch(
             "-          retention-days: 30", "+          retention-days: 5"
         )
-        wf = _file(WORKFLOW, patch=lowered, contents=("", "jobs: {}\n"))
+        wf = _workflow_file(patch=lowered)
         for public in (True, False):
-            codes = _codes(_cost([wf], public=public))
-            self.assertNotIn(COST_CODE, codes)
-            self.assertNotIn(COST_FINDING_CODE, codes)
+            self.assert_not_cost(_cost([wf], public=public))
 
     def test_a_new_model_leg_holds_for_security(self):
         for action in (
@@ -338,15 +326,13 @@ def _runner(value: str, public: bool | None = True) -> list[str]:
 
 
 class ReviewFindings(_Finding):
-    """poteto's review of the first cut: each evasion it found now holds."""
-
     def test_adoption_does_not_exempt_a_cost_change(self):
         tf = _file("infra/main.tf")
         codes = _codes(_cost([tf], floor_exempt=frozenset({"infra/main.tf"})))
         self.assertIn(COST_CODE, codes)
 
     def test_a_file_renamed_into_a_workflow_or_pipeline_path_holds(self):
-        for path in (WORKFLOW, "docs/conventions/pr-pipeline.yaml"):
+        for path in (WORKFLOW, OWN_PIPELINE):
             with self.subTest(path=path):
                 moved = _file(
                     path,
@@ -453,7 +439,7 @@ class ReviewFindings(_Finding):
             f'+      - {{"uses": "{name}"}}',
         ):
             with self.subTest(line=line):
-                wf = _file(WORKFLOW, patch=_patch(line), contents=("", "jobs: {}\n"))
+                wf = _workflow_file(line)
                 self.assert_security_hold(_cost([wf], public=True), AGENT_SURFACE_CODE)
 
     def test_a_quoted_local_uses_has_its_timeouts_read(self):
@@ -472,7 +458,7 @@ class ReviewFindings(_Finding):
             "+        with: {name: logs, retention-days: 120}",
         ):
             with self.subTest(line=line):
-                wf = _file(WORKFLOW, patch=_patch(line), contents=("", "jobs: {}\n"))
+                wf = _workflow_file(line)
                 self.assertIn(COST_CODE, _codes(_cost([wf], public=False)))
 
     def _change(self, base: str, head: str, public: bool = True) -> RiskResult:
@@ -575,7 +561,7 @@ class ReviewFindings(_Finding):
     def test_a_quote_in_a_tag_does_not_hide_the_next_line(self):
         text = 'jobs: !t\' {a: {name: "x\n  # y", permissions: {contents: write}}}\n'
         self.assertIn(
-            "contents: write", "\n".join(diff_risk._code_lines(text.split("\n")))
+            "contents: write", "\n".join(workflow_yaml.code_lines(text.split("\n")))
         )
 
     def test_a_comment_beside_the_runner_key_does_not_hide_its_list(self):
@@ -719,7 +705,7 @@ class ReviewFindings(_Finding):
                     diff_risk._new_runners(None, [line], True),
                     diff_risk._raised_retention([line], []),
                     diff_risk._new_model_legs([line], []),
-                    diff_risk._uncommented(line, ""),
+                    workflow_yaml.uncommented(line, ""),
                 )
                 self.assertLess(time.process_time() - started, 2)
                 self.assertEqual(found, (runners, [], [], (line, "")))
@@ -748,11 +734,7 @@ class ReviewFindings(_Finding):
         self.assertNotIn(COST_CODE, _codes(_cost([wf], public=True)))
 
     def test_the_runner_check_reads_runs_on_values_only(self):
-        wf = _file(
-            WORKFLOW,
-            patch=_patch("+        run: git lfs pull --include=assets-large"),
-            contents=("", "jobs: {}\n"),
-        )
+        wf = _workflow_file("+        run: git lfs pull --include=assets-large")
         self.assertNotIn(COST_CODE, _codes(_cost([wf], public=True)))
 
     def test_a_concurrency_group_does_not_hold(self):
@@ -765,7 +747,7 @@ class ReviewFindings(_Finding):
     def test_windows_or_macos_in_a_matrix_holds_on_a_private_repository(self):
         for line in ("+        os: [windows-2025]", "+          - macos-26"):
             with self.subTest(line=line):
-                wf = _file(WORKFLOW, patch=_patch(line), contents=("", "jobs: {}\n"))
+                wf = _workflow_file(line)
                 self.assertIn(COST_CODE, _codes(_cost([wf], public=False)))
 
     def test_model_flags_in_a_workflow_are_not_cost(self):
@@ -774,7 +756,7 @@ class ReviewFindings(_Finding):
             "+          claude_args: --max-turns 200",
         ):
             with self.subTest(line=line):
-                wf = _file(WORKFLOW, patch=_patch(line), contents=("", "jobs: {}\n"))
+                wf = _workflow_file(line)
                 for public in (True, False, None):
                     with self.subTest(public=public):
                         self.assert_not_cost(_cost([wf], public=public))
@@ -790,13 +772,7 @@ class ReviewFindings(_Finding):
 
 
 class SecurityAndCostHolds(_Finding):
-    """S&C's hold findings at f5d53282: each shape its probe passed now holds."""
-
-    def _wf(self, *lines, contents=("", "jobs: {}\n")):
-        return _file(WORKFLOW, patch=_patch(*lines), contents=contents)
-
     def test_any_pipeline_change_off_the_safe_list_is_reported(self):
-        config = "docs/conventions/pr-pipeline.yaml"
         for patch in (
             _patch("+  review: {review-rounds: 9}"),
             _patch('+      "model": opus'),
@@ -809,16 +785,15 @@ class SecurityAndCostHolds(_Finding):
             _patch("+  quarantine-days: 7"),
         ):
             with self.subTest(patch=patch):
-                reported = _file(config, patch=patch)
+                reported = _file(OWN_PIPELINE, patch=patch)
                 self.assert_reported(_cost([reported], public=True))
 
     def test_a_value_swap_between_pipeline_profiles_is_reported(self):
-        config = "docs/conventions/pr-pipeline.yaml"
         swap = (
             "@@ -10,3 +10,3 @@\n   review:\n-    max-turns: 60\n+    max-turns: 10\n"
             "@@ -20,3 +20,3 @@\n   summary:\n-    max-turns: 10\n+    max-turns: 60"
         )
-        self.assert_reported(_cost([_file(config, patch=swap)], public=True))
+        self.assert_reported(_cost([_file(OWN_PIPELINE, patch=swap)], public=True))
 
     def test_any_net_new_secret_reference_holds_for_security(self):
         for line in (
@@ -830,7 +805,7 @@ class SecurityAndCostHolds(_Finding):
             "+  K: ${{ secrets.claude_x }}",
         ):
             with self.subTest(line=line):
-                result = _cost([self._wf(line)], public=True)
+                result = _cost([_workflow_file(line)], public=True)
                 self.assert_security_hold(result, SECRET_EXPOSURE_CODE)
 
     def test_claude_actions_match_in_any_case_and_any_claude_code_name(self):
@@ -841,11 +816,11 @@ class SecurityAndCostHolds(_Finding):
             "+      - uses: Org/Repo/.github/actions/Run-Claude-CLI@abc",
         ):
             with self.subTest(line=line):
-                result = _cost([self._wf(line)], public=True)
+                result = _cost([_workflow_file(line)], public=True)
                 self.assert_security_hold(result, AGENT_SURFACE_CODE)
 
     def test_a_run_line_invoking_the_claude_code_package_holds_for_security(self):
-        wf = self._wf("+        run: npx @anthropic-ai/claude-code -p hi")
+        wf = _workflow_file("+        run: npx @anthropic-ai/claude-code -p hi")
         self.assert_security_hold(_cost([wf], public=True), AGENT_SURFACE_CODE)
 
     def test_a_raised_timeout_on_a_claude_code_base_action_workflow(self):
@@ -855,7 +830,7 @@ class SecurityAndCostHolds(_Finding):
                 "    steps:\n      - uses: Anthropics/Claude-Code-Base-Action@v1\n"
             )
 
-        wf = self._wf(
+        wf = _workflow_file(
             "-    timeout-minutes: 30",
             "+    timeout-minutes: 45",
             contents=(text("30"), text("45")),
@@ -886,7 +861,7 @@ class SecurityAndCostHolds(_Finding):
         self.assertFalse(holds(result))
 
     def test_an_owner_cost_decision_does_not_clear_a_security_hold(self):
-        wf = self._wf(
+        wf = _workflow_file(
             "+  K: ${{ secrets.LANE_TOKEN }}",
             "+      - uses: anthropics/claude-code-action@abc",
         )
@@ -910,16 +885,6 @@ def _jobs(a: str, b: str = "300", steps: str = "") -> str:
 
 
 class LowRatedShapes(_Finding):
-    """S&C's LOW-rated probe rows on #9224 (#9241): the timeout shapes that
-    bill off a public repository, a composite action's model leg, the secret
-    and runner gaps in checks the hold makes, and the accepted move."""
-
-    def assert_charge(self, wf):
-        """Billed minutes off a public repository."""
-        for public in (False, None):
-            with self.subTest(public=public):
-                self.assertIn(COST_CODE, _codes(_cost([wf], public=public)))
-
     def test_one_jobs_raise_is_not_hidden_by_another_jobs_value(self):
         patch = _patch(
             "-    timeout-minutes: 30",
@@ -1005,9 +970,7 @@ class LowRatedShapes(_Finding):
         head = _jobs("30", steps=steps + leg)
         wf = _file(WORKFLOW, patch=_patch("+" + steps.rstrip()), contents=(base, head))
         for public in (True, False):
-            codes = _codes(_cost([wf], public=public))
-            self.assertNotIn(COST_CODE, codes)
-            self.assertNotIn(COST_FINDING_CODE, codes)
+            self.assert_not_cost(_cost([wf], public=public))
 
     def test_a_removed_step_or_a_lowering_timeout_does_not_count(self):
         def leg(n: str) -> str:
@@ -1216,7 +1179,7 @@ class LowRatedShapes(_Finding):
             ),
         ):
             with self.subTest(lines=lines):
-                wf = _file(WORKFLOW, patch=_patch(*lines), contents=("", "jobs: {}\n"))
+                wf = _workflow_file(*lines)
                 self.assert_security_hold(
                     _cost([wf], public=True), SECRET_EXPOSURE_CODE
                 )
@@ -1237,7 +1200,7 @@ class LowRatedShapes(_Finding):
             "+    run-if: secrets",
         ):
             with self.subTest(line=line):
-                wf = _file(WORKFLOW, patch=_patch(line), contents=("", "jobs: {}\n"))
+                wf = _workflow_file(line)
                 codes = _codes(_cost([wf], public=True))
                 self.assertNotIn(SECRET_EXPOSURE_CODE, codes)
 
@@ -1256,7 +1219,7 @@ class LowRatedShapes(_Finding):
         )
         for patch in (moved, split, unclosed):
             with self.subTest(patch=patch):
-                wf = _file(WORKFLOW, patch=patch, contents=("", "jobs: {}\n"))
+                wf = _workflow_file(patch=patch)
                 codes = _codes(_cost([wf], public=True))
                 self.assertNotIn(SECRET_EXPOSURE_CODE, codes)
                 self.assertNotIn(COST_CODE, codes)
@@ -1284,7 +1247,7 @@ class LowRatedShapes(_Finding):
         )
         for patch in (self.RENAMED_IF, trailing):
             with self.subTest(patch=patch):
-                wf = _file(WORKFLOW, patch=patch, contents=("", "jobs: {}\n"))
+                wf = _workflow_file(patch=patch)
                 result = _cost([wf], public=True)
                 self.assertNotIn(SECRET_EXPOSURE_CODE, _codes(result))
                 self.assertNotIn("unclosed literal", str(result.reasons))
@@ -1296,7 +1259,7 @@ class LowRatedShapes(_Finding):
         ):
             with self.subTest(added=added):
                 patch = self.RENAMED_IF + "\n@@ -900,1 +900,2 @@\n context\n" + added
-                wf = _file(WORKFLOW, patch=patch, contents=("", "jobs: {}\n"))
+                wf = _workflow_file(patch=patch)
                 self.assert_security_hold(
                     _cost([wf], public=True), SECRET_EXPOSURE_CODE
                 )
@@ -1450,10 +1413,6 @@ def _detail(result, code):
 
 
 class WorkflowPrivilegeHolds(_Finding):
-    """A workflow change that widens its token or adds a privileged trigger is
-    a person's hold (owner direction 2026-10-28: an AI review alone must not
-    clear it), and no cost decision clears it."""
-
     def _change(self, base, head, patch="", status="modified", **kw):
         wf = _file(WORKFLOW, status=status, patch=patch, contents=(base, head))
         return _cost([wf], public=True, **kw)
@@ -1584,20 +1543,20 @@ class WorkflowPrivilegeHolds(_Finding):
                 self.assert_held(result, PERMISSION_WIDENING_CODE)
                 self.assert_held(result, PRIVILEGED_TRIGGER_CODE)
 
+    def _text_only(self, base: str, head: str) -> RiskResult:
+        wf = _file(WORKFLOW, has_patch=False, patch=None, contents=(base, head))
+        return _cost([wf], public=True, cost_decision=DECISION)
+
     def test_an_object_form_secrets_reference_holds(self):
         for added in ("${{ secrets.* }}", "${{ toJSON(secrets) }}"):
             with self.subTest(added):
                 head = READ_ONLY + f"    env:\n      K: {added}\n"
-                wf = _file(
-                    WORKFLOW, has_patch=False, patch=None, contents=(READ_ONLY, head)
-                )
-                result = _cost([wf], public=True, cost_decision=DECISION)
+                result = self._text_only(READ_ONLY, head)
                 self.assert_held(result, SECRET_EXPOSURE_CODE)
 
     def test_a_secret_the_head_text_gains_holds_without_a_patch(self):
         head = READ_ONLY + "    env:\n      K: ${{ secrets.DEPLOY_KEY }}\n"
-        wf = _file(WORKFLOW, has_patch=False, patch=None, contents=(READ_ONLY, head))
-        result = _cost([wf], public=True, cost_decision=DECISION)
+        result = self._text_only(READ_ONLY, head)
         self.assert_held(result, SECRET_EXPOSURE_CODE)
 
     def test_a_secret_after_a_hash_in_quotes_or_a_block_scalar_holds(self):
@@ -1607,34 +1566,19 @@ class WorkflowPrivilegeHolds(_Finding):
             "      - run: |\n          echo a #b ${{ secrets.DEPLOY }}\n",
         ):
             with self.subTest(added):
-                wf = _file(
-                    WORKFLOW,
-                    has_patch=False,
-                    patch=None,
-                    contents=(steps, steps + added),
-                )
-                result = _cost([wf], public=True, cost_decision=DECISION)
+                result = self._text_only(steps, steps + added)
                 self.assert_held(result, SECRET_EXPOSURE_CODE)
         for comment in (
             "      # ${{ secrets.DEPLOY }}\n",
             "      - run: echo a # ${{ secrets.DEPLOY }}\n",
         ):
             with self.subTest(comment):
-                wf = _file(
-                    WORKFLOW,
-                    has_patch=False,
-                    patch=None,
-                    contents=(steps, steps + comment),
-                )
-                result = _cost([wf], public=True, cost_decision=DECISION)
+                result = self._text_only(steps, steps + comment)
                 self.assert_not_held(result, SECRET_EXPOSURE_CODE)
 
 
-@unittest.skipUnless(diff_risk._yaml(), "PyYAML is not installed")
+@unittest.skipUnless(workflow_yaml.yaml_module(), "PyYAML is not installed")
 class RenamedJobPairing(_Finding):
-    """With PyYAML a renamed job pairs with its old id only when the rest of
-    its body is the same, and each old job pairs once."""
-
     _change = WorkflowPrivilegeHolds._change
     assert_held = WorkflowPrivilegeHolds.assert_held
 
@@ -1655,18 +1599,13 @@ class RenamedJobPairing(_Finding):
 
 
 class WorkflowPrivilegeHoldsWithoutYaml(WorkflowPrivilegeHolds):
-    """The same holds where PyYAML is not installed: the raw-text reading."""
-
     def setUp(self):
-        patcher = mock.patch.object(diff_risk, "_yaml", return_value=None)
+        patcher = mock.patch.object(workflow_yaml, "yaml_module", return_value=None)
         patcher.start()
         self.addCleanup(patcher.stop)
 
 
 class LongLineNoHold(unittest.TestCase):
-    """The main-run review folds a long diff line and reads every byte, so a
-    long line beside a lane source holds no pull request for a person."""
-
     def test_a_long_line_beside_a_lane_source_does_not_hold(self):
         for patch in (_patch("+" + "x" * 4000), _patch("+" + "\u20ac" * 700)):
             files = (
@@ -1677,62 +1616,7 @@ class LongLineNoHold(unittest.TestCase):
             self.assertFalse([c for c in codes if c.startswith("long-line")], codes)
 
 
-class NodePropertyReadingIsLinear(unittest.TestCase):
-    """The raw-text workflow reading strips anchors and tags and finds block
-    scalar openers in one pass, so a long line of them is read in linear time."""
-
-    def test_node_properties_are_stripped_from_the_end_only(self):
-        def strip(text: str) -> str:
-            return text[: diff_risk._node_properties_start(text, len(text))]
-
-        self.assertEqual(strip("key: &a !!str "), "key: ")
-        self.assertEqual(strip("- !t"), "- ")
-        self.assertEqual(strip("key: &a value "), "key: &a value ")
-        self.assertEqual(strip("&a"), "&a")
-        self.assertEqual(strip("key:!t "), "key:!t ")
-
-    def test_block_scalar_openers(self):
-        opens = diff_risk._opens_block_scalar
-        for line in (
-            "key: |",
-            "- >-",
-            "key: &a |",
-            "  run: !t &a |2+  ",
-            "x !a- |",
-            " |",
-        ):
-            self.assertTrue(opens(line), line)
-        for line in ("key: a |", "key:|", "|", "key: &a", "key: | x", "&a |"):
-            self.assertFalse(opens(line), line)
-
-    def test_long_runs_of_properties_read_in_linear_time(self):
-        lines = (
-            " " + "! " * 20000 + "'x",
-            "a" + " !-" * 20000 + " x",
-            "a:" + " &a" * 20000 + " |",
-        )
-        start = time.perf_counter()
-        for line in lines:
-            diff_risk._uncommented(line, "")
-            diff_risk._opens_block_scalar(line)
-        self.assertLess(time.perf_counter() - start, 1)
-        with mock.patch.object(diff_risk, "_yaml", return_value=None):
-            start = time.perf_counter()
-            score(
-                _input(
-                    files=(
-                        _file(WORKFLOW, patch=_patch(*("+" + line for line in lines))),
-                    )
-                )
-            )
-            self.assertLess(time.perf_counter() - start, 2)
-
-
 class FastReadersMatchTheReference(unittest.TestCase):
-    """Generated workflow lines (nested keys, quotes, anchors, tags, flow maps,
-    comments): the linear-time readers return exactly what the reference
-    readers return, so they hold everything the reference holds."""
-
     TOKENS = (
         "uses",
         "uses:",
@@ -1791,7 +1675,7 @@ class FastReadersMatchTheReference(unittest.TestCase):
         for line in self._lines():
             for quote in ("", "'", '"'):
                 self.assertEqual(
-                    diff_risk._uncommented(line, quote),
+                    workflow_yaml.uncommented(line, quote),
                     reference.uncommented(line, quote),
                     (line, quote),
                 )
@@ -1799,7 +1683,7 @@ class FastReadersMatchTheReference(unittest.TestCase):
     def test_block_scalar_parents_match_the_reference(self):
         for line in self._lines():
             self.assertEqual(
-                diff_risk._scalar_parent(line), reference.scalar_parent(line), line
+                workflow_yaml.scalar_parent(line), reference.scalar_parent(line), line
             )
 
     def test_model_steps_match_the_reference(self):

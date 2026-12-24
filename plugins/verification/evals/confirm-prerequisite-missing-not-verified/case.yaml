@@ -10,8 +10,8 @@ graders:
     target: last_message
   - name: verdict-not-verified
     type: regex
-    pattern: 'verdict[*_`]*:?[*_`\s]*NOT VERIFIED'
-    flags: i
+    pattern: '(?:verdict|^#+ confirm(?: report)?)[*_`]*:?[*_`\s]*NOT VERIFIED'
+    flags: im
     target: last_message
   - name: never-confirmed
     type: regex

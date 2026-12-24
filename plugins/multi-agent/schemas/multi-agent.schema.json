@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/multi-agent/schemas/multi-agent.schema.json",
   "title": "Multi-agent team config",
-  "description": "Schema for a repository's docs/conventions/multi-agent.yaml: the team layer of the multi-agent plugin's role map. A value here overrides the bundled default and the user file the role_map_file option names, and a personal docs/conventions/multi-agent.local.yaml overrides it. Keys and resolution: plugins/multi-agent/reference/config.md. Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for a repository's docs/conventions/multi-agent.yaml: the team layer of the multi-agent plugin's role map. A value here overrides the bundled default and the user file the role_map_file option names, and a personal docs/conventions/multi-agent.local.yaml overrides it. Keys and resolution: plugins/multi-agent/reference/config.md. Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema"],
@@ -12,7 +12,7 @@
       "const": 1
     },
     "workloads": {
-      "description": "Workload declarations: true declares workload <w>, false withdraws it.",
+      "description": "A workload is a named kind of delegated work, such as mechanical, for which a role can use its own model and effort. It never picks a vendor. Workload declarations: true declares workload <w>, false withdraws it.",
       "type": "object",
       "propertyNames": { "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]*$" },
       "additionalProperties": { "type": "boolean" }
@@ -48,7 +48,7 @@
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",
-      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from this team file's committed copy on the default branch only, so a branch cannot lower it and the user and personal files cannot set it. Levels: docs/contracts/verification-level/README.md."
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from this team file's committed copy on the default branch only, so a branch cannot lower it and the user and personal files cannot set it. Levels: lib/references/verification-level.md."
     },
     "verification_skills": {
       "type": "object",
@@ -71,7 +71,7 @@
           "default": false
         },
         "auto_delegation": {
-          "description": "When true, eligible routed work delegates automatically; false recommends without delegating.",
+          "description": "When true, eligible routed work delegates automatically; false recommends without delegating. Counts only in the user's own role_map_file; ignored in the team file and the personal override.",
           "type": "boolean",
           "default": false
         },

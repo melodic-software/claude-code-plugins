@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/render-landscape.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/architecture/lib/test-helpers.sh
@@ -17,6 +17,26 @@ render() {
   rm -rf "$dir"
   mkdir -p "$dir"
   bash "$SCRIPT" --out "$dir" "$@" >"$out"
+}
+
+plain_repo() {
+  printf '    {"name":"%s","path":"/srv/%s","remote":"","owner":"%s","runtime":"%s","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"unknown","evidence":{}}' \
+    "$1" "$1" "$2" "$3"
+}
+
+write_record() {
+  local file="$TEST_TMPDIR/$1.json" subject_owner="$2" repositories="$3" edges="${4:-}"
+  {
+    printf '{\n  "schema_version": 1,\n  "generated_on": "2026-01-02",\n'
+    printf '  "discovery_source": "explicit list",\n  "remote": "not used",\n'
+    [[ -z "$subject_owner" ]] || printf '  "subject_owner": "%s",\n' "$subject_owner"
+    printf '  "repositories": [\n%s\n  ],\n' "$repositories"
+    if [[ -n "$edges" ]]; then
+      printf '  "edges": [\n%s\n  ]\n}\n' "$edges"
+    else
+      printf '  "edges": []\n}\n'
+    fi
+  } >"$file"
 }
 
 cat >"$TEST_TMPDIR/record.json" <<'JSON'
@@ -60,13 +80,10 @@ assert_contains "mermaid: the generated-on date comes from the record, never the
 assert_contains "mermaid: a repository with no outgoing edge is still drawn" "$md" 'System(acme_billing_api'
 
 render mermaid2 --record "$TEST_TMPDIR/record.json"
-if diff -q "$TEST_TMPDIR/mermaid/landscape.md" "$TEST_TMPDIR/mermaid2/landscape.md" >/dev/null &&
-  diff -q "$TEST_TMPDIR/mermaid/portfolio.md" "$TEST_TMPDIR/mermaid2/portfolio.md" >/dev/null; then
-  pass "determinism: the same record renders byte-identical artifacts"
-else
-  fail "determinism: the same record renders byte-identical artifacts" \
-    "$(diff "$TEST_TMPDIR/mermaid/landscape.md" "$TEST_TMPDIR/mermaid2/landscape.md")"
-fi
+artifact_diff="$(for artifact in landscape.md portfolio.md; do
+  diff "$TEST_TMPDIR/mermaid/$artifact" "$TEST_TMPDIR/mermaid2/$artifact" 2>&1
+done)"
+assert_equals "determinism: the same record renders byte-identical artifacts" "$artifact_diff" ""
 
 render dsl --record "$TEST_TMPDIR/record.json" --dialect structurizr
 assert_equals "structurizr: rendering exits 0" "$?" "0"
@@ -98,7 +115,6 @@ assert_contains "portfolio: the header carries all seven columns" "$pf" \
 assert_contains "portfolio: a multi-runtime repository lists every runtime" "$pf" '| dotnet, shell |'
 assert_contains "portfolio: dependencies past ten are truncated with a count" "$pf" 'a, b, c, d, e, f, g, h, i, j (+2)'
 assert_contains "portfolio: an underived fact stays unknown" "$pf" '| unknown |'
-# shellcheck disable=SC2016 # backticks are markdown code spans in the rendered output.
 assert_contains "portfolio: development-scope dependencies sit below the table" "$pf" '- web-ui: `vitest`'
 assert_not_contains "portfolio: a repository with none gets no empty line" "$pf" '- billing.api:'
 assert_contains "portfolio: every fact names the file it came from" "$pf" '| web-ui | runtime | node: package.json |'
@@ -148,7 +164,6 @@ assert_equals "empty: an edgeless record still renders" "$?" "0"
 solo="$(cat "$TEST_TMPDIR/solo/landscape.md")"
 assert_contains "empty: the one system is drawn" "$solo" 'System(solo, "solo"'
 assert_not_contains "empty: an unknown owner does not become a boundary caption" "$solo" 'Enterprise_Boundary'
-assert_contains "empty: the ownerless system is drawn at the top level instead" "$solo" 'System(solo, "solo"'
 render dsl_solo --record "$TEST_TMPDIR/empty.json" --dialect structurizr
 solo_dsl="$(cat "$TEST_TMPDIR/dsl_solo/landscape.dsl")"
 assert_not_contains "empty: nor a group caption in the other dialect" "$solo_dsl" 'group "unknown"'
@@ -159,19 +174,8 @@ assert_contains "empty: an empty dependency list reads as none, not blank" \
 assert_not_contains "empty: and no relationship is invented" "$solo" 'Rel('
 assert_not_contains "empty: nor is a leftover-externals line" "$solo" 'not drawn'
 
-cat >"$TEST_TMPDIR/two-owners.json" <<'JSON'
-{
-  "schema_version": 1,
-  "generated_on": "2026-01-02",
-  "discovery_source": "explicit list",
-  "remote": "not used",
-  "repositories": [
-    {"name":"web-ui","path":"/srv/web-ui","remote":"","owner":"acme","runtime":"node","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"unknown","evidence":{}},
-    {"name":"tooling","path":"/srv/tooling","remote":"","owner":"zeta","runtime":"shell","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"unknown","evidence":{}}
-  ],
-  "edges": []
-}
-JSON
+write_record two-owners "" "$(plain_repo web-ui acme node),
+$(plain_repo tooling zeta shell)"
 render owners --record "$TEST_TMPDIR/two-owners.json"
 owners="$(cat "$TEST_TMPDIR/owners/landscape.md")"
 assert_contains "owners: the first owner gets a boundary" "$owners" 'Enterprise_Boundary(b0, "acme")'
@@ -209,22 +213,9 @@ ev_row="$(printf '%s\n' "$hostile_portfolio" | grep -F '| payments | runtime |')
 assert_equals "injection: so the evidence row stays three cells wide" \
   "$ev_row" '| payments | runtime | a \| b |'
 
-cat >"$TEST_TMPDIR/collide.json" <<'JSON'
-{
-  "schema_version": 1,
-  "generated_on": "2026-01-02",
-  "discovery_source": "explicit list",
-  "remote": "not used",
-  "subject_owner": "acme",
-  "repositories": [
-    {"name":"a-b","path":"/srv/a-b","remote":"","owner":"acme","runtime":"shell","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"unknown","evidence":{}},
-    {"name":"a_b","path":"/srv/a_b","remote":"","owner":"acme","runtime":"shell","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"unknown","evidence":{}}
-  ],
-  "edges": [
-    {"from":"a-b","to":"acme/a_b","type":"depends-on","relation":"internal","count":1,"files":["go.mod"]}
-  ]
-}
-JSON
+write_record collide acme "$(plain_repo a-b acme shell),
+$(plain_repo a_b acme shell)" \
+  '    {"from":"a-b","to":"acme/a_b","type":"depends-on","relation":"internal","count":1,"files":["go.mod"]}'
 render collide --record "$TEST_TMPDIR/collide.json"
 collide="$(cat "$TEST_TMPDIR/collide/landscape.md")"
 decls="$(printf '%s\n' "$collide" | grep -c '^    System(')"
@@ -235,27 +226,11 @@ assert_contains "alias: the collision is broken with a counted suffix" "$collide
 assert_contains "alias: the relationship points at one of them, not at both" \
   "$collide" 'Rel(acme_a_b, acme_a_b_2'
 render collide2 --record "$TEST_TMPDIR/collide.json"
-if diff -q "$TEST_TMPDIR/collide/landscape.md" "$TEST_TMPDIR/collide2/landscape.md" >/dev/null; then
-  pass "alias: the same record breaks the collision the same way twice"
-else
-  fail "alias: the same record breaks the collision the same way twice" \
-    "$(diff "$TEST_TMPDIR/collide/landscape.md" "$TEST_TMPDIR/collide2/landscape.md")"
-fi
+assert_equals "alias: the same record breaks the collision the same way twice" \
+  "$(diff "$TEST_TMPDIR/collide/landscape.md" "$TEST_TMPDIR/collide2/landscape.md" 2>&1)" ""
 
-cat >"$TEST_TMPDIR/foreign.json" <<'JSON'
-{
-  "schema_version": 1,
-  "generated_on": "2026-01-02",
-  "discovery_source": "explicit list",
-  "remote": "not used",
-  "subject_owner": "acme",
-  "repositories": [
-    {"name":"web-ui","path":"/srv/web-ui","remote":"","owner":"acme","runtime":"node","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"unknown","evidence":{}},
-    {"name":"vendor-sdk","path":"/srv/vendor-sdk","remote":"","owner":"thirdparty","runtime":"go","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"unknown","evidence":{}}
-  ],
-  "edges": []
-}
-JSON
+write_record foreign acme "$(plain_repo web-ui acme node),
+$(plain_repo vendor-sdk thirdparty go)"
 render foreign --record "$TEST_TMPDIR/foreign.json"
 foreign="$(cat "$TEST_TMPDIR/foreign/landscape.md")"
 assert_contains "foreign: the cross-owner checkout is drawn as external" \
@@ -267,18 +242,7 @@ assert_contains "foreign: the facts the probe read are kept" "$foreign" '"go"'
 render foreign_capped --record "$TEST_TMPDIR/foreign.json" --top-external 0
 assert_contains "foreign: a probed external survives the external cap" \
   "$(cat "$TEST_TMPDIR/foreign_capped/landscape.md")" 'System_Ext(thirdparty_vendor_sdk'
-cat >"$TEST_TMPDIR/nosubject.json" <<'JSON'
-{
-  "schema_version": 1,
-  "generated_on": "2026-01-02",
-  "discovery_source": "explicit list",
-  "remote": "not used",
-  "repositories": [
-    {"name":"vendor-sdk","path":"/srv/vendor-sdk","remote":"","owner":"thirdparty","runtime":"go","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"unknown","evidence":{}}
-  ],
-  "edges": []
-}
-JSON
+write_record nosubject "" "$(plain_repo vendor-sdk thirdparty go)"
 render nosubject --record "$TEST_TMPDIR/nosubject.json"
 assert_contains "foreign: with no subject owner recorded, the drawing is unchanged" \
   "$(cat "$TEST_TMPDIR/nosubject/landscape.md")" 'System(thirdparty_vendor_sdk, "vendor-sdk"'
@@ -319,7 +283,7 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
 }
 md_config="$(bash "$_repo_root/lib/org-standards.sh" dir --root "$_repo_root" 2>/dev/null)/.markdownlint-cli2.jsonc"
 if [[ ! -f "$md_config" && -n "${CI:-}${STANDARDS_DIR:-}" ]]; then
-  fail "lint: the standards org layer's .markdownlint-cli2.jsonc could not be read, and CI or STANDARDS_DIR says it must be"
+  fail "lint: the standards org layer's .markdownlint-cli2.jsonc could not be read" "CI or STANDARDS_DIR says it must be"
 elif [[ ! -f "$md_config" ]]; then
   pass "lint: markdownlint skipped, the standards org layer's config could not be read"
 elif markdownlint_usable; then
@@ -342,41 +306,15 @@ assert_equals "summary: a zero cap keeps every external counted and drops their 
 assert_equals "summary: one box and no arrows is thin" "$(cat "$TEST_TMPDIR/solo.out")" \
   'landscape: internal=1 external=0 drawn_systems=1 edges=0 drawn_edges=0 unresolved_edges=0 thin=yes'
 
-cat >"$TEST_TMPDIR/pair.json" <<'JSON'
-{
-  "schema_version": 1,
-  "generated_on": "2026-01-02",
-  "discovery_source": "current repository plus reference graph",
-  "remote": "not used",
-  "subject_owner": "acme",
-  "repositories": [
-    {"name":"app","path":"/srv/app","remote":"","owner":"acme","runtime":"node","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"unknown","evidence":{}}
-  ],
-  "edges": [
-    {"from":"app","to":"acme/lib","type":"cites","relation":"internal","count":1,"files":["README.md"]}
-  ]
-}
-JSON
+write_record pair acme "$(plain_repo app acme node)" \
+  '    {"from":"app","to":"acme/lib","type":"cites","relation":"internal","count":1,"files":["README.md"]}'
 render pair --record "$TEST_TMPDIR/pair.json"
 assert_equals "summary: two boxes and one arrow is thin" "$(cat "$TEST_TMPDIR/pair.out")" \
   'landscape: internal=2 external=0 drawn_systems=2 edges=1 drawn_edges=1 unresolved_edges=0 thin=yes'
 
-cat >"$TEST_TMPDIR/orphan.json" <<'JSON'
-{
-  "schema_version": 1,
-  "generated_on": "2026-01-02",
-  "discovery_source": "explicit list",
-  "remote": "not used",
-  "subject_owner": "acme",
-  "repositories": [
-    {"name":"app","path":"/srv/app","remote":"","owner":"acme","runtime":"node","tooling":"unknown","target_framework":"unknown","dependencies":[],"dev_dependencies":[],"last_touched":"unknown","evidence":{}}
-  ],
-  "edges": [
-    {"from":"elsewhere","to":"acme/lib","type":"cites","relation":"internal","count":1,"files":["README.md"]},
-    {"from":"elsewhere","to":"vendor/kit","type":"cites","relation":"external","count":1,"files":["README.md"]}
-  ]
-}
-JSON
+write_record orphan acme "$(plain_repo app acme node)" \
+  '    {"from":"elsewhere","to":"acme/lib","type":"cites","relation":"internal","count":1,"files":["README.md"]},
+    {"from":"elsewhere","to":"vendor/kit","type":"cites","relation":"external","count":1,"files":["README.md"]}'
 render orphan --record "$TEST_TMPDIR/orphan.json"
 assert_equals "summary: edges from an uncharted repository are unresolved, not drawn" \
   "$(cat "$TEST_TMPDIR/orphan.out")" \

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016 # Backticks in this file are literal Markdown, not expansions.
 set -u
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 
 output_dir() {
   printf '%s\n' "${HYGIENE_OUTPUT_DIR:-${RUNNER_TEMP:+$RUNNER_TEMP/hygiene}}"
@@ -22,59 +23,22 @@ escape_property() {
   printf '%s' "$s"
 }
 
-tail_lines() {
-  local n=${HYGIENE_TAIL_LINES:-35}
-  [[ "$n" =~ ^[1-9][0-9]*$ ]] || n=35
+positive_or() {
+  local n=${1:-$2}
+  [[ "$n" =~ ^[1-9][0-9]*$ ]] || n=$2
   printf '%s\n' "$n"
 }
 
-max_chars() {
-  local n=${HYGIENE_MAX_CHARS:-3500}
-  [[ "$n" =~ ^[1-9][0-9]*$ ]] || n=3500
-  printf '%s\n' "$n"
-}
+tail_lines() { positive_or "${HYGIENE_TAIL_LINES:-}" 35; }
+
+max_chars() { positive_or "${HYGIENE_MAX_CHARS:-}" 3500; }
 
 tail_of() {
   local limit_lines limit_chars
   limit_lines=$(tail_lines)
   limit_chars=$(max_chars)
   sed -e $'s/\x1b\\[[0-9;]*[A-Za-z]//g' -e 's/\r$//' "$1" |
-    awk -v max_lines="$limit_lines" -v max_chars="$limit_chars" '
-      function push(line) {
-        if (line ~ /^[[:space:]]*$/) return
-        lines[++n] = line
-      }
-      {
-        raw = $0
-        if (raw ~ /^::error [^:]*::/ && (index(raw, "%0A") > 0 || index(raw, "%0D") > 0 || index(raw, "%25") > 0)) {
-          gsub(/%0D/, "", raw)
-          gsub(/%0A/, "\n", raw)
-          gsub(/%25/, "%", raw)
-          parts = split(raw, segs, "\n")
-          for (i = 1; i <= parts; i++) push(segs[i])
-        } else {
-          push(raw)
-        }
-      }
-      END {
-        if (n == 0) exit
-        start = n - max_lines + 1
-        if (start < 1) start = 1
-        used = 0
-        keep_from = n + 1
-        for (i = n; i >= start; i--) {
-          add = length(lines[i]) + (keep_from <= n ? 1 : 0)
-          if (used + add > max_chars) break
-          used += add
-          keep_from = i
-        }
-        if (keep_from > n) {
-          printf "%s\n", substr(lines[n], 1, max_chars)
-          exit
-        }
-        for (i = keep_from; i <= n; i++) print lines[i]
-      }
-    '
+    awk -v max_lines="$limit_lines" -v max_chars="$limit_chars" -f "$SCRIPT_DIR/lib/hygiene-output-tail.awk"
 }
 
 is_step_log_check() {
@@ -151,73 +115,70 @@ write_summary() {
 }
 
 aggregate_results() {
-  local input=$1 annotate=${2:-true} failed=0 check result description
+  local input=$1 annotate=${2:-true} check result description record
   local summary=${GITHUB_STEP_SUMMARY:-} summary_started=false composites=''
-  local job_status=${JOB_STATUS:-}
-  local real_failures=0 skipped_count=0 skipped_checks='' report_skipped=false
+  local job_status=${JOB_STATUS:-} skipped_checks='' report_skipped=false
+  local -a failures=() skips=() reported=()
   local GATE_ANNOTATIONS
   unset GATE_ANNOTATIONS
 
   while IFS='=' read -r check result; do
     [[ -n "$check" || -n "$result" ]] || continue
     if [[ "$result" == skipped ]]; then
-      skipped_count=$((skipped_count + 1))
+      skips+=("$check=$result")
       skipped_checks+="${skipped_checks:+, }$check"
     elif [[ "$result" != success ]]; then
-      real_failures=$((real_failures + 1))
+      failures+=("$check=$result")
     fi
   done <<<"$input"
 
-  if ((real_failures == 0 && skipped_count > 0)) && [[ "$job_status" != failure && "$job_status" != cancelled ]]; then
+  reported=(${failures[@]+"${failures[@]}"})
+  if ((${#failures[@]} == 0 && ${#skips[@]} > 0)) && [[ "$job_status" != failure && "$job_status" != cancelled ]]; then
     report_skipped=true
+    reported=("${skips[@]}")
   fi
 
-  while IFS='=' read -r check result; do
-    [[ -n "$check" && "$result" != success ]] || continue
-    [[ "$result" != skipped || "$report_skipped" == true ]] || continue
-    is_step_log_check "$check" && composites+="${composites:+ }$check"
-  done <<<"$input"
+  if [[ "$annotate" == true ]]; then
+    for record in ${reported[@]+"${reported[@]}"}; do
+      check=${record%%=*}
+      is_step_log_check "$check" && composites+="${composites:+ }$check"
+    done
 
-  while IFS='=' read -r check result; do
-    [[ -n "$check" || -n "$result" ]] || continue
-    [[ "$result" != skipped || "$report_skipped" == true ]] || continue
-
-    if [[ "$result" != success ]]; then
-      if [[ "$annotate" == true ]]; then
-        if [[ -z "${GATE_ANNOTATIONS+set}" ]] && is_step_log_check "$check"; then
-          GATE_ANNOTATIONS=$(gate_annotations) || GATE_ANNOTATIONS=''
-        fi
-        description=$(describe_failure "$check" "$result" "$composites")
-        printf '::error title=%s::%s\n' \
-          "$(escape_property "$check failed")" "$(escape_data "$description")"
-        if [[ -n "$summary" ]]; then
-          if [[ "$summary_started" == false ]]; then
-            printf '## Failed hygiene gates\n\n' >>"$summary"
-            summary_started=true
-          fi
-          write_summary "$summary" "$check" "$result" "$description"
-        fi
+    for record in ${reported[@]+"${reported[@]}"}; do
+      check=${record%%=*} result=${record#*=}
+      if [[ -z "${GATE_ANNOTATIONS+set}" ]] && is_step_log_check "$check"; then
+        GATE_ANNOTATIONS=$(gate_annotations) || GATE_ANNOTATIONS=''
       fi
-      failed=1
-    fi
-  done <<<"$input"
+      description=$(describe_failure "$check" "$result" "$composites")
+      printf '::error title=%s::%s\n' \
+        "$(escape_property "$check failed")" "$(escape_data "$description")"
+      [[ -n "$summary" ]] || continue
+      if [[ "$summary_started" == false ]]; then
+        printf '## Failed hygiene gates\n\n' >>"$summary"
+        summary_started=true
+      fi
+      write_summary "$summary" "$check" "$result" "$description"
+    done
+  fi
 
-  if ((skipped_count > 0)) && [[ "$report_skipped" != true && "$annotate" == true ]]; then
-    if ((real_failures > 0)); then
+  if ((${#skips[@]} > 0)) && [[ "$report_skipped" != true && "$annotate" == true ]]; then
+    if ((${#failures[@]} > 0)); then
       printf 'Skipped downstream hygiene check(s) after failure: %s\n' "$skipped_checks" >&2
     else
       printf 'Skipped hygiene check(s) after earlier job %s: %s\n' "$job_status" "$skipped_checks" >&2
     fi
   fi
 
-  return "$failed"
+  ((${#reported[@]} == 0))
 }
 
 self_test() {
   local failed=0 self=${BASH_SOURCE[0]}
   local tmp out summary
+  # shellcheck source=lib/api-budget-library.sh
+  . "${BASH_SOURCE[0]%/*}/lib/api-budget-library.sh"
   tmp=$(mktemp -d) || return 1
-  # shellcheck disable=SC2064 # expand $tmp now: it is local to this function.
+  # shellcheck disable=SC2064 # false-positive: expand $tmp now: it is local to this function.
   trap "rm -rf '$tmp'" RETURN
 
   fail() {
@@ -268,7 +229,7 @@ self_test() {
     fail 'the job summary must list a failed gate with its output tail'
   fi
 
-  cat >"$tmp/out/size-check.log" <<'LOG'
+  cat >"$tmp/out/wide-table.log" <<'LOG'
 ## Summary
 Files: 66. Over reference: file_lines 14.
 Full document: <report-dir>/audit-size.json
@@ -284,13 +245,13 @@ FAIL: 1 file(s) failed the size check against `size.file_lines` 1000. Split each
 LOG
   : >"$summary"
   out=$(HYGIENE_TAIL_LINES='' HYGIENE_MAX_CHARS='' HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' \
-    aggregate_results $'size-check=failure\n')
+    aggregate_results $'wide-table=failure\n')
   [[ "$out" == *'## Summary%0A'* && "$out" == *'| plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_lane_reviews.py | 929 | 1030 | fails: crossed the reference |%0A'* && "$out" == *'FAIL: 1 file(s) failed the size check'* ]] ||
-    fail "a multi-line size-check table must not be truncated under default limits, got: $out"
+    fail "a multi-line table must not be truncated under default limits, got: $out"
 
   {
-    printf '::group::context-budget\n'
-    printf 'context-budget (enforcing): 38 budgeted file(s) checked, 0 findings.\n'
+    printf '::group::artifact-retention\n'
+    printf 'artifact-retention: 0 findings.\n'
     printf '::endgroup::\n'
     printf '%s\n' "$out"
   } >"$tmp/out/repo-hygiene.log"
@@ -374,6 +335,7 @@ JSON
     fail "the job summary must list a composite gate's annotations, got: $(cat "$summary")"
 
   mkdir -p "$tmp/runner"
+  api_budget_library::export "$tmp" || fail "the API budget library must download at the ci-workflows commit that .github/workflows/actions.lock names"
   env "${api[@]}" "RUNNER_TEMP=$tmp/runner" "HYGIENE_OUTPUT_DIR=$tmp/out" GITHUB_STEP_SUMMARY='' STEP_LOG_CHECKS=markdown \
     GITHUB_REPOSITORY=o/r CHECK_RUN_ID=1 GH_TOKEN=t CHECK_RESULTS=$'markdown=failure\n' bash "$self" >/dev/null
   [[ "$(cat "$tmp/runner/api-budget/github-token" 2>/dev/null)" == "request {x}" ]] ||

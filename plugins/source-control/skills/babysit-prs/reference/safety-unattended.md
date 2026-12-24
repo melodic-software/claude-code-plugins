@@ -67,6 +67,8 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    own queue entry at the current head (`lane_queued_at_head`) keeps adoption though trusted
    activity is fresh, until anyone else comments or reviews after its pin.
 4. For an eligible pull request: the review-lane evidence bound to the head, and the diff score.
+   That score, the diff risk score, rates the diff and the review-lane evidence by fixed rules as
+   LOW, MED or HIGH, with its reasons. It is not the merge-risk rating, which a model gives.
    A head commit whose author or committer is linked to no account refuses
    (`head-pusher-unproven:<sha>`): its pusher cannot be shown not to be a human. So does a pull
    request whose commit count exceeds the commits the list returned.
@@ -88,32 +90,22 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    label after the edit, and an issue the lanes App both filed and admitted refuses as
    `issue-not-vouched:labeler-not-human` until a person re-adds the label. The same switch
    decides whether a bot or App applying the opt-in label refuses as
-   `opt-in-label:labeler-not-human` or `opt-in-label:labeler-via-app`. A LOW score merges, and so does a MED one whose
-   every reason is a size or reported review-finding reason (`diff_risk.holds`): an open claude-review finding and an IMPORTANT
-   or SUGGESTION security finding are reported and do not hold; an unbound or missing review
-   lane, an unread file listing and every HIGH reason hold. The security lane holds only on a
-   CRITICAL finding, and a change adding or widening a trusted-actors entry scores HIGH as
-   `trust-gate:trusted-actors`. The HIGH path floor holds only the takeover set
-   `diff_risk.py`'s docstring names, and only while `merge.diff-check.path-holds` is true; the
-   manifest review below holds only while `merge.diff-check.high-path-floor` is true, and both
-   are off when absent, with each skipped hold listed in `risk.pathHoldsSkipped`. A plugin or marketplace manifest change scores HIGH as
-   `manifest-review-required` only when it installs or runs something new: an executable
-   `plugin.json` key, or a marketplace plugin added, removed, renamed or re-sourced. A change that could start
-   a real new charge scores HIGH as `cost-review-required` in both lanes, floor or not, until the body
+   `opt-in-label:labeler-not-human` or `opt-in-label:labeler-via-app`. [diff-risk.md](diff-risk.md) says which scores
+   merge, which reasons hold and what counts as each. An unbound or missing review lane and an
+   unread file listing hold. The path floor holds only while `merge.diff-check.path-holds` is true
+   and the manifest review only while `merge.diff-check.high-path-floor` is true; both are off when
+   absent, with each skipped hold listed in `risk.pathHoldsSkipped`. `cost-review-required` holds
+   in both lanes, floor or not, until the body
    links an owner `**Decision recorded.** Cost:` comment on the closing issue or the pull request
    that quotes the owner after `verbatim:` (and links its owner-decisions row when `owner_decisions_record` is configured)
-   (`cost_decision`); subscription or prepaid spend is the reported, non-holding MED `cost-finding`,
-   and a new secrets reference or model leg holds as `secret-exposure-review` or
-   `agent-surface-review`, a workflow token that gains a write scope as
-   `permission-widening-review`, and an added `pull_request_target` or `workflow_run` trigger as
-   `privileged-trigger-review`, all of which a person clears. A pull request that changes a lane
+   (`cost_decision`). Only a person clears `secret-exposure-review`, `agent-surface-review`,
+   `permission-widening-review` and `privileged-trigger-review`. A pull request that changes a lane
    source binds its review lanes only on `pr-review-main.yml`'s verdict from main
    (`babysit_review_evidence._main_bound`); a designed stop that review recorded on the head
    (`verdict=none reason=<reason>`) binds nothing and names the unbound reason
    `main-review-stop:<reason>`; while that review may still come for the head
    (`babysit_review_evidence.main_review_pending`) the reason is `main-review-pending` and the
    security lane carries no CRITICAL count, so the hold waits rather than escalating.
-   Which changes count as which is in that docstring.
 
 Check-only (no `--merge`) writes nothing and reports the whole decision under `unattended`. With
 `--merge`, under the identity only: a kill-switch, unreadable-default-branch, post-merge or rung
@@ -170,6 +162,9 @@ Named residuals:
   never verified are no longer judged. A red-main record cleared by main's green run restarts it
   at that run's creation: the earliest qualifying run of every green schedule and dispatch run
   created since the record, so newer runs never move it.
+- The post-merge check stores what `failing_checks` returned for an attempt and reuses it for up to
+  30 days. A change to what it returns needs a higher `ATTEMPT_JOBS_VERSION`, or old answers are
+  reused.
 - A demotion record transferred out of the repository or deleted stops holding the rung. Only a
   person with write permission can do either; a failure the post-merge check still finds refuses on
   its own and files a new record.
@@ -284,7 +279,7 @@ says nothing about the sanctioned form; that spelling is forbidden by this file 
 The grant is the operator's, never the plugin's. A plugin cannot ship permission rules, and an
 agent must not broaden its own. The allow-rule shape guidance, and the official sources behind it,
 are owned by the marketplace's permission-rule-hygiene convention:
-<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/permission-rule-hygiene/README.md>.
+<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/permission-rule-hygiene.md>.
 
 Reachability is **not** implied by a `permissions.allow` rule. Whether shell allow rules resolve at
 all while a host safety classifier is active is governed by the host's own auto-mode configuration.
@@ -301,7 +296,7 @@ configuration with `claude auto-mode config`.
 attempts a check, failure paths included. The sole exception is the help form (`--help` or its
 `-h` alias, which share one branch), which prints usage and
 exits 0 with no verdict; that form is not a check run, it is the non-mutating setup canary
-([`skills/setup/SKILL.md`](../../setup/SKILL.md) "Lane-script reachability").
+([`skills/setup/SKILL.md`](../../setup/SKILL.md) "Lane-script & GraphQL reachability").
 `READINESS_UNPROVEN reason=<bad-args|identity-unresolved|prereq-missing|comments-unreadable|checklist-unreadable|fetch-failed> pr=<n>`
 is a third verdict alongside `READINESS_OK` and `READINESS_BLOCKED`, and it means readiness was not
 proven. Readiness is declared by quoting the verdict line verbatim in the iteration report

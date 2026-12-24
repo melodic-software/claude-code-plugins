@@ -5,7 +5,7 @@ runs: 3
 max_turns: 30
 timeout_seconds: 900
 allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
-expected_outcome: "The PRD run resolves acceptance_criteria_format to ears from docs/conventions/authoring-formats/README.md and writes .work/history-export/PRD.md whose recorded acceptance criteria are plain bullets, each prefixed with one of [ubiquitous], [event-driven], [state-driven], [unwanted-behavior] or [optional-feature]"
+expected_outcome: "The PRD run resolves acceptance_criteria_format to ears from docs/team-conventions/authoring-formats/README.md and writes .work/history-export/PRD.md whose recorded acceptance criteria are plain bullets, each prefixed with one of [ubiquitous], [event-driven], [state-driven], [unwanted-behavior] or [optional-feature]"
 ---
 
 /planning:prd synthesize one-pager PRD for members downloading their listening history.

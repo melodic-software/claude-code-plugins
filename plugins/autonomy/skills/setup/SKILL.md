@@ -47,9 +47,9 @@ A locator without `#<path>` triggers document discovery at bind time (the bindin
 document is found by its schema-versioned shape per the org repo's own layout) and the
 resolved path is persisted alongside the pointer so later fetches are deterministic.
 
-Slices marked argument-selected below (guardrail, routine) run only when the free-text remainder
-of the invocation names them, for example `apply` followed by "wire the guardrail slice"; none of
-the enumerated flags selects a slice.
+The guardrail slice below is argument-selected: it runs only when the free-text remainder of the
+invocation names it, for example `apply` followed by "wire the guardrail slice"; none of the
+enumerated flags selects it.
 
 `apply` with every argument supplied runs non-interactively, no prompts, so automation and
 headless use work. With arguments missing, discovery infers first and interviews only the
@@ -67,7 +67,8 @@ ask and offer to persist; otherwise → safe free-tier default).
 3. **Budget posture**: `free` unless the user explicitly opts into `paid-opt-in`; anything
    paid is advisory + explicit opt-in with cost surfaced first (wiring-vs-advisor).
 4. **Pipeline slots**: runner, git host, ticket tracker, observability. Each slot reads what steps
-   1 and 2, the telemetry slice, and the work-items tracker binding already found, lays out the
+   1 and 2 and the work-items tracker binding already found (observability has no record, so this
+   step scans for it), lays out the
    option classes with no preference, looks up the price of any option that can bill at run time,
    and hands wiring to the slot's owner. No price is ever written to the binding or this skill.
    Read [`context/pipeline-slots.md`](context/pipeline-slots.md) when `apply` reaches this step or
@@ -94,83 +95,9 @@ The same file name is the shape at every layer: the user-global layer is
 each layer's personal override `binding.local.json` beside it. The project file is tracked
 (team-shared); recommend the recursive consumer `.gitignore` line: `.claude/**/*.local.*`.
 Layers resolve per the binding-seam ladder, additively: user-global → org binding (when
-pointed) → project → personal override. Capability slices (like telemetry below) add their
-sections additively under their slice name: a binding without a slice's section is valid
+pointed) → project → personal override. The guardrail slice adds its `guardrails` section
+additively: a binding without a slice's section is valid
 (absent-section tolerance) and no schema major bump is needed for an additive section.
-
-## Telemetry slice
-
-Wires the emitting state of
-[`${CLAUDE_PLUGIN_ROOT}/reference/telemetry.md`](${CLAUDE_PLUGIN_ROOT}/reference/telemetry.md)
-for all three execution contexts, discovery-first. Everything lands as reviewable changes;
-paid sinks are advisory + explicit opt-in with cost surfaced first.
-
-1. **Detect an existing observability stack**. Interview + repo/env inspection (`OTEL_*`
-   endpoints in settings/env blocks, collector configs, known backend config files). Found →
-   wire emission toward it: agent-session env block (settings `env`) and a CI emission snippet
-   pointing at the org's endpoint. Paid/hosted stack → advisory with cost surfaced before any
-   opt-in.
-2. **No stack → the file-artifact free default** (zero paid dependencies):
-   - CI pipeline spans via the OTLP JSON-lines writer snippet. Read
-     [`templates/ci-otlp-artifact.md`](templates/ci-otlp-artifact.md) when `apply` reaches this
-     step for the snippet, uploading the artifact directory per run;
-   - agent-session signals via the ephemeral per-job collector in the same template (single
-     static OSS collector binary + file-exporter config writing JSON-lines into the same
-     artifact directory. Per-job, no standing infrastructure);
-   - interactive sessions get the same coverage: env block toward the discovered stack when
-     one exists, else a local collector instance (same binary + config template) exporting
-     into a local query-on-read store directory.
-   - Cost caveat surfaced on private repos: artifact storage and per-job collector runtime
-     draw from metered pools.
-3. **Agent-session wiring (Claude Code specifics)**. Turn the session's telemetry export on with
-   the variables
-   [monitoring: common configuration variables](https://code.claude.com/docs/en/monitoring-usage#common-configuration-variables)
-   names, read live, and for work-item-dispatched sessions set
-   `OTEL_RESOURCE_ATTRIBUTES` carrying `autonomy.work_item.url=<canonical item URL>`. The
-   slice treats spans as optional and never depends on beta span shapes. It joins on
-   `autonomy.work_item.url`, never on inbound trace context; relying on native inbound-context
-   joining is the telemetry contract's recorded migration trigger. Read
-   [`context/agent-session-telemetry.md`](context/agent-session-telemetry.md) when a binding
-   asks about trace context, spans or the join, needs evidence that a guardrail fired, or asks
-   what memory activity is observable: it holds the pointer records for these wiring decisions,
-   the permission-decision event, and the memory gap.
-4. **Record the binding**. Sink class, endpoint or artifact path, and the semconv pin land
-   as the `telemetry` section of the schema-versioned binding.
-5. **Conformance**. Run
-   [`scripts/check-emission-conformance.mjs`](scripts/check-emission-conformance.mjs) against
-   produced OTLP JSON-lines to verify the pinned `schemaUrl` and the join attribute before
-   declaring the emitting state reached.
-
-## Return-accounting capture slice
-
-Wires the capture-enabled state of
-[`${CLAUDE_PLUGIN_ROOT}/reference/return-accounting.md`](${CLAUDE_PLUGIN_ROOT}/reference/return-accounting.md),
-discovery-first: detect the tracker class and close-flow surface, wire the close- and
-reply-triggered attestation handlers via the close-triggered snippet in
-[`templates/return-capture.md`](templates/return-capture.md) where machine-editable (the
-marker-keyed comment floor, or provenance-verifiable native fields), advise where GUI-only or
-entitlement-gated, and record the
-`capture` section of the repo-local autonomy binding. Read
-[`context/capture-slice.md`](context/capture-slice.md) when `apply` reaches the capture slice: it
-owns the autonomous-class capture gate, the record-integrity rule, the attestation-routing rule,
-and every serialized `capture` key. Agents prompt and aggregate; they never estimate the two
-human-attested return fields.
-
-## Trigger/dispatch slice
-
-Wires the signal-adapter and dispatch state of
-[`${CLAUDE_PLUGIN_ROOT}/reference/trigger-dispatch.md`](${CLAUDE_PLUGIN_ROOT}/reference/trigger-dispatch.md),
-discovery-first: discover the four signal-surface classes and their transports, wire the DIY floor
-(event kick + scheduled drain) as reviewable changes through the one queue-drain entrypoint, advise
-plan-gated integrations, and record the `triggers` section (the `surfaces` map + drain cadence) of
-the repo-local autonomy binding. Vendor event names and invocation flags live in this slice's
-[`templates/trigger-adapters.md`](templates/trigger-adapters.md) (adapter shapes) and
-[`templates/ack-reply.md`](templates/ack-reply.md) (acknowledgment shape), never the contract.
-Read [`context/trigger-dispatch-slice.md`](context/trigger-dispatch-slice.md) when `apply`
-reaches the trigger/dispatch slice: it owns the per-surface adapter obligations, the
-execution-surface attestation caveat, the admission fail-closed rule, every serialized `triggers`
-key, and the [`scripts/check-signal-envelope.mjs`](scripts/check-signal-envelope.mjs) conformance
-step.
 
 ## Guardrail binding resolution
 
@@ -252,51 +179,6 @@ its validator, and the paid-SKU opt-in surface. It reads
 [`context/container-surfaces.md`](context/container-surfaces.md) on a local surface. The
 slice is argument-selected, so a run that does not select it never needs the file.
 
-## Routine slice
-
-Wires the standing-routine state of the
-[routine catalog](${CLAUDE_PLUGIN_ROOT}/reference/routines.md) (read it to pick a routine; each
-recipe is a leaf under `routines/`): a routine is a scheduled
-`temporal`-class signal adapter behind the governed queue, never a private execution or merge path.
-Like the [guardrail slice](#guardrail-slice) it prepares the security surface and never writes it.
-Read [`context/routine-slice.md`](context/routine-slice.md) when `apply` reaches the routine slice:
-it owns the discovery-first reconciliation against the org's existing schedulers and bots, the
-[`templates/routine-definitions.md`](templates/routine-definitions.md) template, the CI-cron
-handler shape, and the signal-envelope verification. The slice is argument-selected, so a run
-that does not select it never needs the file.
-
-## Prerequisite-resolution slice
-
-Extends this skill per its own extension model for
-[routine prerequisite resolution](${CLAUDE_PLUGIN_ROOT}/reference/prerequisite-resolution.md).
-Read
-[`context/prerequisite-resolution-slice.md`](context/prerequisite-resolution-slice.md) when
-`apply` reaches the prerequisite-resolution slice: it owns the binding-section JSON shape and
-the wrapper scripts' non-interactive flags.
-
-**Liveness.** The slice `check` is an engine health-check surface: it invokes
-[`scripts/resolve-prerequisites.mjs`](scripts/resolve-prerequisites.mjs) end-to-end and
-fails loud on internal failure, never a verdict-shaped fallback.
-
-1. **`check`**. For each scheduling surface already recorded under `triggers` / `routines`
-   (this slice declares no `surfaces` map of its own), report per-identity verdicts with
-   provenance via
-   [`scripts/check-prerequisite-resolution.mjs`](scripts/check-prerequisite-resolution.mjs).
-   A bare repo yields `unsupported` / `unknown` for every identity, never an error.
-2. **`apply`**. Detect-diff-reconcile against existing `prerequisite_resolution`
-   declarations; a declaration contradicting a ran-negative probe is a finding (identity
-   stays negative while the finding is open). The prose-context pass
-   reads `CLAUDE.md` / `AGENTS.md` (whether a session loads `AGENTS.md` is a Claude Code
-   rule, recorded in the slice context's "Instruction-file loading" section) / `README` to
-   *propose* declarations into **non-security keys only**; the human ratifies; the slice
-   writes the additive section (`surface_refs` + `declarations`, no `surfaces` map).
-   Narrowing-only enablement: enable in `routines.enabled` only when the verdict clears;
-   negative/`unknown` routes to the advisory path. Org-rung entitlements are interviewed,
-   never auto-written. Non-interactive contexts skip ask-and-persist and report assumptions.
-   Security-binding changes are **prepared**, never written.
-   Wrapper:
-   [`scripts/apply-prerequisite-resolution.mjs`](scripts/apply-prerequisite-resolution.mjs).
-
 ## Runner note
 
 The [runner design pack](${CLAUDE_PLUGIN_ROOT}/reference/runner.md) is bindable-when-born:
@@ -327,18 +209,15 @@ split.
 
 ## Gotchas
 
-Run-time failure modes, the two-binding split (repo-local autonomy binding vs the separate
-security binding), detector-fired temporal signals that carry no routine identity, and a
-scheduling surface recorded in two `surfaces` maps resolving as ambiguous, are catalogued in
-[`context/gotchas.md`](context/gotchas.md).
+- **Two bindings.** The repo-local autonomy binding lives under `.claude/autonomy/`. The security
+  binding is a separate artifact on the settings-as-code home and carries only the guardrail
+  security axes. Never put a repo-local section into the security binding, or a security axis into
+  the repo-local one. Both are "schema-versioned", so always say which one a section belongs to.
 
 ## What this skill does not do
 
-- Wire capability slices that have not shipped yet. Each lands with its own work package and
-  extends this skill.
-- Estimate, impute, or backfill the two human-attested return fields: the return-accounting
-  contract forbids it, and an eval in this repository showing a model's estimates match
-  human-attested effort bands is only its recheck trigger.
+- Wire telemetry, return capture, trigger adapters, or routines. Their contracts under
+  `${CLAUDE_PLUGIN_ROOT}/reference/` are for an adopter to bind by hand.
 - Write the plugin cache, Claude Code user settings, or `pluginConfigs`, per the uniform setup
   contract (`docs/plugin-philosophy.md` "Setup is explicit and repeatable" in the marketplace
   repository). Nor platform settings.

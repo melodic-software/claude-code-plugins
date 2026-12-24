@@ -1,31 +1,8 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/evals/*
 # test-scope: plugins/evals/skills/plugin-eval/scripts/fixtures/calibrate-judge/*
-"""Fixture suite for calibrate-judge.py.
-
-fixtures/calibrate-judge/ holds:
-
-    suite/capital-city/   one case with one llm grader (names-paris, two
-                          must-pass and three must-fail samples, one of them
-                          empty and so skipped) and one tool_used grader that
-                          build must ignore
-    result.json           a hand-written aggregate-result.json for the suite
-                          build writes from it: agreement, a false negative, a
-                          split vote, a reply that is not the sample (read from
-                          a kept trace), a run that skipped its paid graders,
-                          and a run whose reproduction cannot be checked
-    traces/               the two kept traces result.json points at
-
-result.json uses the case names build derives, so it also pins the naming.
-Other tests copy a fixture into a temporary directory and change one thing.
-
-The suite is executed by calibrate-judge.test.sh, which run-plugin-tests.sh
-discovers. Run it directly with: python3 test_calibrate_judge.py
-"""
-
 from __future__ import annotations
 
-import copy
 import importlib.util
 import json
 import os
@@ -64,7 +41,7 @@ def run(
     run_env = dict(os.environ if env is None else env)
     if env is None:
         run_env.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
-    return subprocess.run(  # noqa: S603  # trusted local script via sys.executable
+    return subprocess.run(
         [sys.executable, str(SCRIPT), *map(str, args)],
         capture_output=True,
         text=True,
@@ -79,7 +56,6 @@ def frontmatter_and_body(path):
 
 
 def system_prompt_of(case_dir):
-    """execution.append_system_prompt as the validator's parser reads case.yaml."""
     data = validate_cases.parse_yaml((case_dir / "case.yaml").read_text("utf-8"))
     return data["execution"]["append_system_prompt"]
 
@@ -104,8 +80,27 @@ class Base(unittest.TestCase):
         shutil.copytree(SUITE, target)
         return target
 
+    def suite_with_samples(self, passes=(), fails=()):
+        suite = self.copy_suite()
+        samples = suite / "capital-city" / "samples" / "names-paris.json"
+        data = json.loads(samples.read_text())
+        data["pass"].extend({"answer": answer} for answer in passes)
+        data["fail"].extend({"answer": answer} for answer in fails)
+        samples.write_text(json.dumps(data))
+        return suite
 
-class BuildTest(Base):
+
+class SharedBuild(Base):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.out = Path(tmp.name) / "out"
+        proc = run("build", "--suite", SUITE, "--out", cls.out)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+class BuildTest(SharedBuild):
     def test_one_case_per_labeled_sample_of_the_llm_grader(self):
         proc, out = self.build()
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -135,15 +130,13 @@ class BuildTest(Base):
         self.assertEqual(plugin["name"], "judge-calibration")
 
     def test_case_names_match_the_scored_fixture(self):
-        _, out = self.build()
-        names = {c["case"] for c in self.manifest(out)["cases"]}
+        names = {c["case"] for c in self.manifest(self.out)["cases"]}
         fixture = {c["name"] for c in json.loads(RESULT.read_text())["cases"]}
         self.assertEqual(names, fixture)
 
     def test_generated_suite_passes_validate_cases(self):
-        _, out = self.build()
-        proc = subprocess.run(  # noqa: S603  # trusted local script via sys.executable
-            [sys.executable, str(VALIDATOR), str(out / "evals")],
+        proc = subprocess.run(
+            [sys.executable, str(VALIDATOR), str(self.out / "evals")],
             capture_output=True,
             text=True,
             check=False,
@@ -152,9 +145,8 @@ class BuildTest(Base):
         self.assertNotIn("FAIL", proc.stdout)
 
     def test_each_case_reproduces_its_sample_and_sends_the_source_prompt(self):
-        _, out = self.build()
-        for entry in self.manifest(out)["cases"]:
-            case = out / "evals" / entry["case"]
+        for entry in self.manifest(self.out)["cases"]:
+            case = self.out / "evals" / entry["case"]
             fields, body = frontmatter_and_body(case / "prompt.md")
             self.assertEqual(body.strip(), PROMPT)
             self.assertEqual(fields["allowed_tools"], [])
@@ -174,13 +166,8 @@ class BuildTest(Base):
             )
 
     def test_a_sample_holding_a_table_rule_builds_a_case_that_loads(self):
-        suite = self.copy_suite()
-        samples = suite / "capital-city" / "samples" / "names-paris.json"
         rule = "| City | Country |\n---\n| Paris | France |\n---"
-        data = json.loads(samples.read_text())
-        data["pass"].append({"answer": rule})
-        samples.write_text(json.dumps(data))
-        proc, out = self.build(suite)
+        proc, out = self.build(self.suite_with_samples(passes=[rule]))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("validate-cases: PASS (0 FAIL", proc.stdout)
         entry = next(e for e in self.manifest(out)["cases"] if e["answer"] == rule)
@@ -193,11 +180,10 @@ class BuildTest(Base):
         self.assertEqual(body.strip(), PROMPT)
 
     def test_the_label_never_reaches_the_generated_case(self):
-        _, out = self.build()
-        entries = self.manifest(out)["cases"]
+        entries = self.manifest(self.out)["cases"]
         shapes = set()
         for entry in entries:
-            case = out / "evals" / entry["case"]
+            case = self.out / "evals" / entry["case"]
             text = (case / "case.yaml").read_text() + (case / "prompt.md").read_text()
             quoted = calibrate.yaml_quoted(calibrate.system_prompt(entry["answer"]))
             self.assertIn(quoted, text)
@@ -224,12 +210,11 @@ class BuildTest(Base):
         )
 
     def test_the_instruction_is_identical_across_labels(self):
-        _, out = self.build()
-        entries = self.manifest(out)["cases"]
+        entries = self.manifest(self.out)["cases"]
         self.assertEqual({e["label"] for e in entries}, {"pass", "fail"})
         instructions = set()
         for entry in entries:
-            system = system_prompt_of(out / "evals" / entry["case"])
+            system = system_prompt_of(self.out / "evals" / entry["case"])
             instructions.add(system.split("\nBEGIN-REFERENCE\n")[0])
         self.assertEqual(instructions, {calibrate.INSTRUCTION})
         for phrase in (
@@ -241,12 +226,7 @@ class BuildTest(Base):
             self.assertIn(phrase, calibrate.INSTRUCTION)
 
     def test_empty_and_whitespace_samples_are_skipped_with_a_line_each(self):
-        suite = self.copy_suite()
-        samples = suite / "capital-city" / "samples" / "names-paris.json"
-        data = json.loads(samples.read_text())
-        data["pass"].append({"answer": " \n\t "})
-        samples.write_text(json.dumps(data))
-        proc, out = self.build(suite)
+        proc, out = self.build(self.suite_with_samples(passes=[" \n\t "]))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         skips = [ln for ln in proc.stderr.splitlines() if "empty answer" in ln]
         self.assertEqual(len(skips), 2, proc.stderr)
@@ -258,10 +238,9 @@ class BuildTest(Base):
         self.assertTrue(all(c["answer"].strip() for c in self.manifest(out)["cases"]))
 
     def test_case_numbering_does_not_follow_the_labels(self):
-        _, out = self.build()
         order = [
             c["label"]
-            for c in sorted(self.manifest(out)["cases"], key=lambda c: c["case"])
+            for c in sorted(self.manifest(self.out)["cases"], key=lambda c: c["case"])
         ]
         self.assertNotEqual(order, sorted(order))
         self.assertNotEqual(order, sorted(order, reverse=True))
@@ -312,13 +291,10 @@ class BuildTest(Base):
         self.assertEqual({c["focus"] for c in self.manifest(out)["cases"]}, {"trace"})
 
     def test_unusable_samples_are_skipped_and_conflicts_warned(self):
-        suite = self.copy_suite()
-        samples = suite / "capital-city" / "samples" / "names-paris.json"
-        data = json.loads(samples.read_text())
-        data["pass"].append({"answer": "Paris\u0007"})
-        data["pass"].append({"answer": ["not", "text"]})
-        data["fail"].append({"answer": "The capital of France is  Paris."})
-        samples.write_text(json.dumps(data))
+        suite = self.suite_with_samples(
+            passes=["Paris\u0007", ["not", "text"]],
+            fails=["The capital of France is  Paris."],
+        )
         proc, out = self.build(suite)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("must-pass sample 3: control character U+0007", proc.stderr)
@@ -356,6 +332,21 @@ class BuildTest(Base):
         ).read_text()
         self.assertEqual(
             grader, "---\ntype: llm\n---\n\nPASS if the answer names Paris.\n"
+        )
+
+    def test_the_cases_are_the_ones_the_validator_reads(self):
+        suite = self.copy_suite()
+        case = suite / "capital-city"
+        case_yaml = f'---\nexecution:\n  prompt: "{PROMPT}"\n'
+        (case / "case.yaml").write_text(case_yaml, encoding="utf-8")
+        shutil.copytree(case, suite / "node_modules" / "vendored")
+        shutil.copytree(case, suite / "samples" / "grouped")
+        proc, out = self.build(suite)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn("not parsed", proc.stderr)
+        self.assertEqual(
+            {c["sourceCase"] for c in self.manifest(out)["cases"]},
+            {"capital-city", "samples/grouped"},
         )
 
     def test_a_case_yaml_grader_name_that_is_not_one_path_segment_is_skipped(self):
@@ -412,13 +403,18 @@ class YamlQuotingTest(unittest.TestCase):
             calibrate.yaml_quoted("bell\u0007")
 
 
-class ScoreTest(Base):
+class ScoreTest(SharedBuild):
     def setUp(self):
-        Base.setUp(self)
-        proc, self.out = self.build()
-        self.assertEqual(proc.returncode, 0, proc.stderr)
+        super().setUp()
         self.manifest_path = self.out / "manifest.json"
         self.result = json.loads(RESULT.read_text(encoding="utf-8"))
+
+    def write_result(self, result: dict[str, Any], path: Path) -> None:
+        for case in result["cases"]:
+            for row in case["arms"]["with"]:
+                if "tracePath" in row:
+                    row["tracePath"] = str(FIXTURES / row["tracePath"])
+        path.write_text(json.dumps(result), encoding="utf-8")
 
     def score(
         self, result: dict[str, Any] | None = None, manifest: Path | None = None
@@ -426,11 +422,7 @@ class ScoreTest(Base):
         path = RESULT
         if result is not None:
             path = self.dir / "result.json"
-            for case in result["cases"]:
-                for row in case["arms"]["with"]:
-                    if "tracePath" in row:
-                        row["tracePath"] = str(FIXTURES / row["tracePath"])
-            path.write_text(json.dumps(result), encoding="utf-8")
+            self.write_result(result, path)
         return run("score", "--manifest", manifest or self.manifest_path, path)
 
     def rows(self, result, case_number):
@@ -482,7 +474,7 @@ class ScoreTest(Base):
         )
 
     def test_a_sample_with_no_reproduced_run_is_untested_and_not_counted(self):
-        result = copy.deepcopy(self.result)
+        result = self.result
         for row in self.rows(result, 3):
             row["graders"][0]["evidence"] = "Paris is the capital, and a big city."
             row.pop("tracePath", None)
@@ -502,7 +494,7 @@ class ScoreTest(Base):
         )
 
     def test_an_unchecked_run_is_excluded_from_the_agreement(self):
-        result = copy.deepcopy(self.result)
+        result = self.result
         del self.rows(result, 4)[3]["graders"][0]["evidence"]
         proc = self.score(result)
         out = proc.stdout
@@ -515,7 +507,7 @@ class ScoreTest(Base):
         )
 
     def test_a_sample_with_only_unchecked_runs_is_untested(self):
-        result = copy.deepcopy(self.result)
+        result = self.result
         for row in self.rows(result, 1):
             row.pop("tracePath", None)
             for grader in row["graders"]:
@@ -526,7 +518,7 @@ class ScoreTest(Base):
         self.assertIn("untested: capital-city--names-paris--01", out)
 
     def test_a_false_positive_drops_the_grader_under_the_target(self):
-        result = copy.deepcopy(self.result)
+        result = self.result
         grader = self.rows(result, 4)[0]["graders"][0]
         grader["judgeVotes"], grader["passed"] = [True, True, False], True
         proc = self.score(result)
@@ -546,7 +538,7 @@ class ScoreTest(Base):
         )
 
     def test_the_verdict_is_the_vote_majority_not_passed(self):
-        result = copy.deepcopy(self.result)
+        result = self.result
         grader = self.rows(result, 3)[0]["graders"][0]
         grader["passed"] = True
         proc = self.score(result)
@@ -555,14 +547,14 @@ class ScoreTest(Base):
         )
 
     def test_without_votes_the_passed_field_decides(self):
-        result = copy.deepcopy(self.result)
+        result = self.result
         grader = self.rows(result, 3)[0]["graders"][0]
         del grader["judgeVotes"]
         proc = self.score(result)
         self.assertIn("no judgeVotes, read passed", proc.stdout)
 
     def test_a_reproduced_reply_differing_only_in_whitespace_counts(self):
-        result = copy.deepcopy(self.result)
+        result = self.result
         self.rows(result, 3)[2]["graders"][0]["evidence"] = (
             "  The capital\nof France is Paris.\n"
         )
@@ -571,7 +563,7 @@ class ScoreTest(Base):
         self.assertIn("agreement 9/10 runs", proc.stdout)
 
     def test_a_reproduced_reply_that_adds_bold_counts(self):
-        result = copy.deepcopy(self.result)
+        result = self.result
         self.rows(result, 3)[2]["graders"][0]["evidence"] = (
             "**The capital** of France is __Paris__."
         )
@@ -593,7 +585,7 @@ class ScoreTest(Base):
         self.assertIn("agreement 1/1 runs (100.0%) over 1 samples", proc.stdout)
 
     def test_a_case_missing_from_the_result_is_named(self):
-        result = copy.deepcopy(self.result)
+        result = self.result
         result["cases"] = [c for c in result["cases"] if not c["name"].endswith("--02")]
         proc = self.score(result)
         self.assertIn(
@@ -601,7 +593,7 @@ class ScoreTest(Base):
         )
 
     def test_a_grader_with_no_judged_run_fails(self):
-        result = copy.deepcopy(self.result)
+        result = self.result
         for case in result["cases"]:
             for row in case["arms"]["with"]:
                 row["skippedPaidGraders"] = True
@@ -650,13 +642,8 @@ class ScoreTest(Base):
 
         run_dir = self.dir / "run-out"
         run_dir.mkdir()
-        copied_result = copy.deepcopy(self.result)
-        for case in copied_result["cases"]:
-            for row in case["arms"]["with"]:
-                if "tracePath" in row:
-                    row["tracePath"] = str(FIXTURES / row["tracePath"])
         res_path = run_dir / "results.json"
-        res_path.write_text(json.dumps(copied_result), encoding="utf-8")
+        self.write_result(self.result, res_path)
         (run_dir / "effort").write_text("xhigh\n", encoding="utf-8")
         file_proc = run("score", "--manifest", med_manifest_path, res_path)
         self.assertEqual(file_proc.returncode, 0, file_proc.stdout)

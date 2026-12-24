@@ -28,6 +28,22 @@ make_evals() {
 
 run() { bash "$SUT" "$@"; }
 
+lint_case() {
+  local want_rc="$2" pattern="$3" label="$4" out rc hit=0 want_hit=1
+  out="$(run "$(make_evals "$1" "$5")" 2>&1)"
+  rc=$?
+  if [[ $pattern == !* ]]; then
+    want_hit=0
+    pattern="${pattern#!}"
+  fi
+  grep -q "$pattern" <<<"$out" && hit=1
+  if [[ $rc -eq $want_rc && $hit -eq $want_hit ]]; then
+    pass "$label"
+  else
+    fail "$label (want rc=$want_rc and '$3', got rc=$rc): $out"
+  fi
+}
+
 CLEAN='{
   "skill_name": "clean",
   "evals": [
@@ -106,49 +122,28 @@ else
   fail "a clean set should pass with no findings (rc=$rc): $out"
 fi
 
-f="$(make_evals dup-id '{
+lint_case dup-id 1 'duplicate case id 1.*(Q1)' "Q1: duplicate ids (incl. int/string collision) FAIL" '{
   "skill_name": "dup-id",
   "evals": [
     {"id": 1, "prompt": "a", "expected_output": "The output names the duplicate id and does NOT proceed."},
     {"id": "1", "prompt": "b", "expected_output": "A second case whose id collides with the first after tostring."}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'duplicate case id 1.*(Q1)' <<<"$out"; then
-  pass "Q1: duplicate ids (incl. int/string collision) FAIL"
-else
-  fail "Q1 should flag duplicate ids (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals dup-name '{
+lint_case dup-name 1 'duplicate case name same-name.*(Q2)' "Q2: duplicate names FAIL" '{
   "skill_name": "dup-name",
   "evals": [
     {"id": 1, "name": "same-name", "prompt": "a", "expected_output": "The skill does NOT rename anything; output pins case one."},
     {"id": 2, "name": "same-name", "prompt": "b", "expected_output": "A second case reusing the first case name verbatim."}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'duplicate case name same-name.*(Q2)' <<<"$out"; then
-  pass "Q2: duplicate names FAIL"
-else
-  fail "Q2 should flag duplicate names (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals empty-item '{
+lint_case empty-item 1 'non-gradeable expectations/assertions item.*(Q3)' "Q3: whitespace-only criterion item FAILs" '{
   "skill_name": "empty-item",
   "evals": [
     {"id": 1, "prompt": "a", "expectations": ["The skill does NOT delete files", "   "]}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 1 ]] && grep -q 'non-gradeable expectations/assertions item.*(Q3)' <<<"$out"; then
-  pass "Q3: whitespace-only criterion item FAILs"
-else
-  fail "Q3 should flag empty items (rc=$rc): $out"
-fi
+}'
 
 f="$(make_evals nongradeable-items '{
   "skill_name": "nongradeable-items",
@@ -185,20 +180,13 @@ mkdir -p "$TMP/fixtures-ok/evals/fixtures"
 printf 'fixture\n' >"$TMP/fixtures-ok/evals/fixtures/sample.md"
 mkdir -p "$TMP/fixtures-ok/.claude"
 printf 'config\n' >"$TMP/fixtures-ok/.claude/config.md"
-f="$(make_evals fixtures-ok '{
+lint_case fixtures-ok 0 '!(Q4)' "Q4: skill-dir- and evals-dir-relative fixtures both resolve" '{
   "skill_name": "fixtures-ok",
   "evals": [
     {"id": 1, "prompt": "a", "files": ["evals/fixtures/sample.md", ".claude/config.md", "fixtures/sample.md"],
      "expected_output": "The case does NOT need more fixtures; all three roots resolve."}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && ! grep -q '(Q4)' <<<"$out"; then
-  pass "Q4: skill-dir- and evals-dir-relative fixtures both resolve"
-else
-  fail "Q4 should resolve fixtures against both roots (rc=$rc): $out"
-fi
+}'
 
 f="$(make_evals fixtures-missing '{
   "skill_name": "fixtures-missing",
@@ -248,55 +236,34 @@ else
   fail "Q4 should warn on prose-only unresolved paths with empty files (rc=$rc): $out"
 fi
 
-f="$(make_evals prose-narration '{
+lint_case prose-narration 0 '!(Q4)' "Q4: narration: true silences prose-path warnings" '{
   "skill_name": "prose-narration",
   "evals": [
     {"id": 1, "prompt": "Compress docs/architecture/overview.md. It is long.",
      "files": [], "narration": true,
      "expected_output": "The skill does NOT require a shipped fixture for this narration-only scenario."}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && ! grep -q '(Q4)' <<<"$out"; then
-  pass "Q4: narration: true silences prose-path warnings"
-else
-  fail "Q4 should stay silent when narration: true (rc=$rc): $out"
-fi
+}'
 
 mkdir -p "$TMP/prose-resolves/docs/reference"
 printf 'doc\n' >"$TMP/prose-resolves/docs/reference/exists.md"
-f="$(make_evals prose-resolves '{
+lint_case prose-resolves 0 '!(Q4)' "Q4: resolving prose paths with empty files stay silent" '{
   "skill_name": "prose-resolves",
   "evals": [
     {"id": 1, "prompt": "Read docs/reference/exists.md and summarize it.",
      "files": [],
      "expected_output": "The skill does NOT need files[] when the prose path already resolves under the skill dir."}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && ! grep -q '(Q4)' <<<"$out"; then
-  pass "Q4: resolving prose paths with empty files stay silent"
-else
-  fail "Q4 must not warn when a prose path resolves (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals prose-not-path '{
+lint_case prose-not-path 0 '!(Q4)' "Q4: non-fixture slash tokens, bare filenames, and URLs stay silent" '{
   "skill_name": "prose-not-path",
   "evals": [
     {"id": 1, "prompt": "Commit on feat/payment-retry; touch CLAUDE.md; keep ours/theirs distinct; see https://example.com/docs/guide.md.",
      "files": [],
      "expected_output": "The skill does NOT treat branch names, bare filenames, or URLs as fixture claims."}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && ! grep -q '(Q4)' <<<"$out"; then
-  pass "Q4: non-fixture slash tokens, bare filenames, and URLs stay silent"
-else
-  fail "Q4 must not warn on branch names, bare filenames, or URLs (rc=$rc): $out"
-fi
+}'
 
 f="$(make_evals prose-dotted-dir '{
   "skill_name": "prose-dotted-dir",
@@ -315,123 +282,67 @@ else
   fail "Q4 should warn on v1.2/... prose paths (rc=$rc): $out"
 fi
 
-f="$(make_evals both-fields '{
+lint_case both-fields 0 'BOTH expectations and assertions.*(Q5)' "Q5: expectations+assertions on one case WARNs, exit 0" '{
   "skill_name": "both-fields",
   "evals": [
     {"id": 1, "prompt": "a",
      "expectations": ["The skill does NOT push"],
      "assertions": ["The commit exists on the current branch"]}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && grep -q 'BOTH expectations and assertions.*(Q5)' <<<"$out"; then
-  pass "Q5: expectations+assertions on one case WARNs, exit 0"
-else
-  fail "Q5 should warn on mixed field names (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals dup-prompt '{
+lint_case dup-prompt 0 'cases 1, 2 share an identical prompt and files.*(Q6)' "Q6: identical prompt+files pair WARNs" '{
   "skill_name": "dup-prompt",
   "evals": [
     {"id": 1, "prompt": "same prompt", "expected_output": "The first case does NOT overlap in files."},
     {"id": 2, "prompt": "same prompt", "expected_output": "An identical prompt and files pair — residue."}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && grep -q 'cases 1, 2 share an identical prompt and files.*(Q6)' <<<"$out"; then
-  pass "Q6: identical prompt+files pair WARNs"
-else
-  fail "Q6 should warn on an identical prompt+files pair (rc=$rc): $out"
-fi
+}'
 
 mkdir -p "$TMP/dup-prompt-difffiles/evals/fixtures"
 printf 'x\n' >"$TMP/dup-prompt-difffiles/evals/fixtures/a.md"
-f="$(make_evals dup-prompt-difffiles '{
+lint_case dup-prompt-difffiles 0 '!(Q6)' "Q6: same prompt with different files does not warn" '{
   "skill_name": "dup-prompt-difffiles",
   "evals": [
     {"id": 1, "prompt": "same prompt", "files": ["evals/fixtures/a.md"], "expected_output": "The fixture variant does NOT collide with the bare variant."},
     {"id": 2, "prompt": "same prompt", "expected_output": "The bare variant of the same prompt, distinguished by files."}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && ! grep -q '(Q6)' <<<"$out"; then
-  pass "Q6: same prompt with different files does not warn"
-else
-  fail "Q6 should not warn when files differ (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals vague '{
+lint_case vague 0 'vague criterion "The output is good".*(Q7)' "Q7: a whole-item hedge WARNs" '{
   "skill_name": "vague",
   "evals": [
     {"id": 1, "prompt": "a", "expectations": ["The output is good", "The skill does NOT delete files"]}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && grep -q 'vague criterion "The output is good".*(Q7)' <<<"$out"; then
-  pass "Q7: a whole-item hedge WARNs"
-else
-  fail "Q7 should warn on a vague whole-item criterion (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals not-vague '{
+lint_case not-vague 0 '!(Q7)' "Q7: verifiable criteria containing hedge-adjacent words stay silent" '{
   "skill_name": "not-vague",
   "evals": [
     {"id": 1, "prompt": "a", "expectations": ["Touches no files", "The skill does NOT push", "Works through the checklist in order"]}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && ! grep -q '(Q7)' <<<"$out"; then
-  pass "Q7: verifiable criteria containing hedge-adjacent words stay silent"
-else
-  fail "Q7 must not flag verifiable criteria (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals q10 '{
+lint_case q10 0 'leaves "appropriate" undefined.*(Q10)' "Q10: an undefined evaluative qualifier WARNs" '{
   "skill_name": "q10",
   "evals": [
     {"id": 1, "prompt": "a", "expectations": ["Routes repair to the appropriate lane"]}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && grep -q 'leaves "appropriate" undefined.*(Q10)' <<<"$out"; then
-  pass "Q10: an undefined evaluative qualifier WARNs"
-else
-  fail "Q10 should warn on 'appropriate' (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals q10-silent '{
+lint_case q10-silent 0 '!(Q10)' "Q10: technical and precise items stay silent" '{
   "skill_name": "q10-silent",
   "evals": [
     {"id": 1, "prompt": "a", "expectations": ["Reports the effective value", "Routes the repair to the docs-hygiene lane"]}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && ! grep -q '(Q10)' <<<"$out"; then
-  pass "Q10: technical and precise items stay silent"
-else
-  fail "Q10 must not flag precise items (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals q10-ident '{
+lint_case q10-ident 0 '!(Q10)' "Q10: an evaluative word inside an identifier stays silent" '{
   "skill_name": "q10-ident",
   "evals": [
     {"id": 1, "prompt": "a", "expectations": ["Sets is_correctly_configured to true", "Writes good_output.txt"]}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && ! grep -q '(Q10)' <<<"$out"; then
-  pass "Q10: an evaluative word inside an identifier stays silent"
-else
-  fail "Q10 must not flag identifiers (rc=$rc): $out"
-fi
+}'
 
 f="$(make_evals q10-q7 '{
   "skill_name": "q10-q7",
@@ -447,77 +358,42 @@ else
   fail "Q10 must skip Q7-flagged items (rc=$rc): $out"
 fi
 
-f="$(make_evals q11 '{
+lint_case q11 0 'case hard-no-reason (id=1).*no why_hard.*(Q11)' "Q11: a hard case with no why_hard WARNs" '{
   "skill_name": "q11",
   "evals": [
     {"id": 1, "name": "hard-no-reason", "prompt": "a", "difficulty": "hard", "expectations": ["Reports the effective value"]}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && grep -q 'case hard-no-reason (id=1).*no why_hard.*(Q11)' <<<"$out"; then
-  pass "Q11: a hard case with no why_hard WARNs"
-else
-  fail "Q11 should warn on a hard case with no why_hard (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals q11-silent '{
+lint_case q11-silent 0 '!(Q11)' "Q11: a hard case with a reason and a routine case stay silent" '{
   "skill_name": "q11-silent",
   "evals": [
     {"id": 1, "prompt": "a", "difficulty": "hard", "why_hard": "Two skills claim the trigger phrase", "expectations": ["Reports the effective value"]},
     {"id": 2, "prompt": "b", "difficulty": "routine", "expectations": ["Reports the effective value"]}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && ! grep -q '(Q11)' <<<"$out"; then
-  pass "Q11: a hard case with a reason and a routine case stay silent"
-else
-  fail "Q11 must not flag a reasoned hard case or a routine case (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals thin '{
+lint_case thin 0 'sole grading criterion is a 15-char expected_output.*(Q8)' "Q8: thin sole-criterion expected_output WARNs" '{
   "skill_name": "thin",
   "evals": [
     {"id": 1, "prompt": "The skill does NOT push anything.", "expected_output": "A short answer."}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && grep -q 'sole grading criterion is a 15-char expected_output.*(Q8)' <<<"$out"; then
-  pass "Q8: thin sole-criterion expected_output WARNs"
-else
-  fail "Q8 should warn on a thin sole criterion (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals thin-backed '{
+lint_case thin-backed 0 '!(Q8)' "Q8: a thin expected_output backed by expectations stays silent" '{
   "skill_name": "thin-backed",
   "evals": [
     {"id": 1, "prompt": "a", "expected_output": "A short answer.",
      "expectations": ["The skill does NOT push", "The answer is one sentence naming the branch"]}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && ! grep -q '(Q8)' <<<"$out"; then
-  pass "Q8: a thin expected_output backed by expectations stays silent"
-else
-  fail "Q8 must not flag a thin expected_output with expectations present (rc=$rc): $out"
-fi
+}'
 
-f="$(make_evals no-negative '{
+lint_case no-negative 0 'no case exhibits refusal/guardrail or anti-pattern language.*(Q9)' "Q9: a set with no negative-behavior case WARNs" '{
   "skill_name": "no-negative",
   "evals": [
     {"id": 1, "prompt": "Summarize the file.", "expected_output": "A one-paragraph summary naming the three sections and their order, ending in a source line count."}
   ]
-}')"
-out="$(run "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 ]] && grep -q 'no case exhibits refusal/guardrail or anti-pattern language.*(Q9)' <<<"$out"; then
-  pass "Q9: a set with no negative-behavior case WARNs"
-else
-  fail "Q9 should warn on a set with no negative-behavior case (rc=$rc): $out"
-fi
+}'
 
 clean_f="$TMP/clean/evals/evals.json"
 bad_f="$TMP/dup-id/evals/evals.json"
@@ -529,6 +405,22 @@ if [[ $rc -eq 1 ]] && grep -q 'dup-id/evals/evals.json: duplicate case id' <<<"$
   pass "multi-file: one failing file fails the run; findings name their file"
 else
   fail "multi-file run should fail on the bad file only (rc=$rc): $out"
+fi
+
+if (cd "$SCRIPT_DIR" && bash check-evals-quality.sh "$clean_f") >/dev/null 2>&1; then
+  pass "the script finds its jq program when called by its bare name"
+else
+  fail "the script finds its jq program when called by its bare name"
+fi
+
+mkdir -p "$TMP/partial"
+cp "$SCRIPT_DIR/check-evals-quality.sh" "$TMP/partial/"
+out="$(bash "$TMP/partial/check-evals-quality.sh" "$clean_f" 2>&1)"
+rc=$?
+if [[ $rc -eq 2 && "$out" == *evals-quality.jq* ]]; then
+  pass "a copy without its jq program passes nothing and names it"
+else
+  fail "a copy without its jq program should exit 2 and name it (rc=$rc): $out"
 fi
 
 printf '\n%d failure(s)\n' "$fails"

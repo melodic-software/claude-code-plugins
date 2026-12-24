@@ -23,7 +23,7 @@
       "detect": {
         "any": ["python3"]
       },
-      "degrade": "Without python3, drive cannot run verify_pin.py, so every feature that includes an integrated app stops at its pin check; features with no include drive normally.",
+      "degrade": "Without python3, drive cannot run its bundled scripts: a feature that includes an integrated app stops at its pin check, /app-control:drive affected is blocked, and a capture bound to a process cannot build its script; other features drive normally.",
       "install": {
         "docs": "https://www.python.org/downloads/",
         "brew": "python",

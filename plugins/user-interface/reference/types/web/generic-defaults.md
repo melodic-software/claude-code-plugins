@@ -286,6 +286,7 @@ human list.
 
 **Hunt for** (case-insensitive, across `src` and content directories):
 
+<!-- false-positive: domain name of a placeholder image service -->
 <!-- spellchecker:off -->
 ```text
 lorem|ipsum|dolor sit          placeholder text|your text here

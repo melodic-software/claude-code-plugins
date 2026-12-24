@@ -1,39 +1,21 @@
 #!/usr/bin/env python3
-"""Link-map gate: classification coverage, provenance, and bounds for one slice.
-
-Diffs the agent-authored link map against every script-produced discovery
-output plus the seed list. See link-map-format.md for the contract.
-
-Fail-loud discipline: anything unparsable or unrecognized is a non-zero exit
-naming the input — never a silent skip. A clean run prints what it exercised.
-
-Exit codes:
-  0  all checks passed
-  1  one or more named check failures (incl. a bounds breach)
-  2  unusable input
-  3  internal gate bug
-
-Stdlib only. Python 3.9+.
-"""
 
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent / "lib"))
-from gate_common import Failures, is_int, reject_duplicate_keys  # noqa: E402  (shared gate primitives)
-from parse_discovery import normalize_url  # noqa: E402  (URL identity has ONE owner)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+from gate_common import Failures, is_int, load_json, run_gate
+from parse_discovery import RUNGS as DISCOVERY_RUNGS
+from parse_discovery import SCHEMA as DISCOVERY_SCHEMA
+from parse_discovery import normalize_url
 
 LINKMAP_SCHEMA = "link-map/v1"
-DISCOVERY_SCHEMA = "discovery-output/v1"
 CLASSIFICATIONS = ("in-corpus", "companion", "referenced-external", "ignore")
-DISCOVERY_RUNGS = ("llms-txt", "sitemap-xml", "sitemap-md", "repo-tree")
 ROW_RUNGS = ("seed", *DISCOVERY_RUNGS)
 
 LINKMAP_KEYS = {"schema", "topic", "seeds", "bounds", "rows"}
@@ -56,20 +38,7 @@ def is_nonempty_string_list(value) -> bool:
     )
 
 
-def load_json(path: str, what: str):
-    try:
-        with Path(path).open("rb") as fh:
-            raw = fh.read()
-    except OSError as exc:
-        fail(2, f"cannot read {what} {path!r}: {exc}")
-    try:
-        return json.loads(raw, object_pairs_hook=reject_duplicate_keys)
-    except ValueError as exc:
-        fail(2, f"{what} {path!r} is not parseable JSON: {exc}.")
-
-
 def check_repository(path: str, repository, seeds: list) -> None:
-    """A repo-tree output's repository record; its seed must be a declared seed."""
     if not isinstance(repository, dict) or set(repository) != REPOSITORY_KEYS:
         fail(
             2,
@@ -91,7 +60,6 @@ def check_repository(path: str, repository, seeds: list) -> None:
 
 
 def check_discovery_output(path: str, doc, seeds: list) -> tuple:
-    """Returns (rung, set-of-urls); anything unrecognized is exit 2."""
     if not isinstance(doc, dict):
         fail(2, f"discovery output {path!r} root is not a JSON object.")
     expected = DISCOVERY_KEYS | (
@@ -301,14 +269,14 @@ def main(argv=None) -> int:
             "docpage-digest runs instead.",
         )
 
-    linkmap = load_json(args.linkmap, "link map")
+    linkmap = load_json(args.linkmap, "link map", fail)
     seeds, max_resources, rows = _validate_linkmap_header(linkmap)
 
     rungs_by_url: dict[str, set[str]] = {seed: {"seed"} for seed in seeds}
     discovery_counts: dict[str, tuple[str, int]] = {}
     for path in args.discovery:
         rung, urls = check_discovery_output(
-            path, load_json(path, "discovery output"), seeds
+            path, load_json(path, "discovery output", fail), seeds
         )
         discovery_counts[path] = (rung, len(urls))
         for url in urls:
@@ -364,11 +332,4 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    try:
-        sys.exit(main())
-    except Exception as exc:
-        sys.stderr.write(
-            f"check_linkmap: ERROR: internal failure {type(exc).__name__}: "
-            f"{exc}. This is a gate bug; the run is NOT clean.\n"
-        )
-        sys.exit(3)
+    run_gate("check_linkmap", main)

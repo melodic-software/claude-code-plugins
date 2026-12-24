@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/retirements.yaml plugins/guardrails/lib/check-retirements.sh plugins/guardrails/lib/git-hooks/install.mjs
+# test-scope: plugins/guardrails/retirements.yaml plugins/guardrails/lib/check-retirements.sh plugins/guardrails/lib/git-hooks/install.mjs lib/automation-conventions-query.jq lib/automation-conventions-query.mjs
 # test-scope: plugins/guardrails/git-hooks/reference-verify.sh plugins/guardrails/hooks/*.sh plugins/guardrails/lib/verification/*.sh
 # test-scope: plugins/guardrails/git-hooks/pre-push-content.sh plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/gitleaks-scan.sh plugins/guardrails/git-hooks/gitleaks-content.toml plugins/guardrails/git-hooks/entries.json
 # test-scope: plugins/guardrails/.claude-plugin/plugin.json
@@ -15,7 +15,7 @@ MANIFEST="$PLUGIN/retirements.yaml"
 HELPER="$PLUGIN/lib/check-retirements.sh"
 INSTALL="$PLUGIN/lib/git-hooks/install.mjs"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -27,6 +27,12 @@ new_repo() {
   n=$((n + 1))
   REPO="$WORK/r$n"
   git init -q -b main "$REPO"
+}
+seeded_repo() {
+  n=$((n + 1))
+  REPO="$WORK/r$n"
+  git_fixture_init "$REPO"
+  git -C "$REPO" commit -q --allow-empty -m seed
 }
 
 detect() {
@@ -71,10 +77,7 @@ printf '#!/bin/sh\n# my own commit-msg check\nexit 0\n' >"$REPO/.git/hooks/commi
 printf '#!/bin/sh\nexec my-linter\n' >"$REPO/.git/hooks/pre-commit"
 expect "a user's own hooks at the same paths are not leftovers" "0|" "$(detect)"
 
-new_repo
-git -C "$REPO" config user.name t
-git -C "$REPO" config user.email t@example.invalid
-git -C "$REPO" commit -q --allow-empty -m seed
+seeded_repo
 node "$INSTALL" copy --scope local --repo "$REPO" >/dev/null 2>&1
 expect "install-git-hooks wrote its plain dispatchers" yes \
   "$(test -f "$REPO/.git/hooks/commit-msg" && test -f "$REPO/.git/hooks/pre-commit" && echo yes)"
@@ -83,8 +86,8 @@ expect "the hooks install-git-hooks writes are not leftovers" "0|" "$(detect)"
 RV_ASSETS="hooks/run-guards.sh hooks/abort-boundary.sh hooks/cli-flag-verify.sh
 hooks/skill-reference-verify.sh hooks/stale-path-verify.sh lib/verification/verify-cli-flag.sh
 lib/verification/cli-flag-cache.sh"
-RV_LOCAL="guardrails-r005 guardrails-r006 guardrails-r007 guardrails-r008 guardrails-r009 guardrails-r010 guardrails-r011 guardrails-r012 guardrails-r013 guardrails-r014"
-RV_SHARED="guardrails-r015 guardrails-r016 guardrails-r017 guardrails-r018 guardrails-r019 guardrails-r020 guardrails-r021 guardrails-r022 guardrails-r023 guardrails-r024"
+RV_LOCAL=(guardrails-r00{5..9} guardrails-r01{0..4})
+RV_SHARED=(guardrails-r01{5..9} guardrails-r02{0..4})
 reference_verify_install() {
   local d="$1" a
   mkdir -p "$d/pre-push.d" "$d/guardrails"
@@ -115,12 +118,11 @@ clean_all() {
 
 new_repo
 reference_verify_install "$REPO/.git/hooks"
-expect "every file of a local reference-verify install is detected" "1|$RV_LOCAL" "$(detect)"
+expect "every file of a local reference-verify install is detected" "1|${RV_LOCAL[*]}" "$(detect)"
 expect "the marker cleans on its own" 0 "$(clean guardrails-r005)"
 expect "cleaning the marker removes only the marker" \
-  "1|${RV_LOCAL#guardrails-r005 }" "$(detect)"
-# shellcheck disable=SC2086 # one id per word
-expect "the script and every asset clean" 0 "$(clean_all ${RV_LOCAL#guardrails-r005 })"
+  "1|${RV_LOCAL[*]:1}" "$(detect)"
+expect "the script and every asset clean" 0 "$(clean_all "${RV_LOCAL[@]:1}")"
 expect "nothing is left after the reference-verify cleanups" "0|" "$(detect)"
 
 new_repo
@@ -134,21 +136,13 @@ expect "the user's own file is still there" yes "$(test -f "$REPO/.git/hooks/gua
 
 SL='/'
 FAKE_LINUX="${SL}home${SL}alice${SL}projects${SL}demo${SL}src${SL}main.sh"
-new_repo
-git init -q --bare -b main "$WORK/r$n.git"
-git -C "$REPO" config user.name t
-git -C "$REPO" config user.email t@example.invalid
-git -C "$REPO" commit -q --allow-empty -m seed
-git -C "$REPO" remote add origin "$WORK/r$n.git"
-git -C "$REPO" push -q --no-verify origin main 2>/dev/null
-git -C "$REPO" remote set-head origin main >/dev/null
+seeded_repo
+git_fixture_origin "$REPO" "$WORK/r$n.git"
 reference_verify_install "$REPO/.git/hooks"
 node "$INSTALL" copy --scope local --repo "$REPO" >/dev/null 2>&1
-RV_BESIDE="$RV_LOCAL"
 expect "a reference-verify install beside the current entries is detected in full (no hook-utils.sh is shipped now)" \
-  "1|$RV_BESIDE" "$(detect)"
-# shellcheck disable=SC2086 # one id per word
-expect "the reference-verify files clean beside the current entries" 0 "$(clean_all $RV_BESIDE)"
+  "1|${RV_LOCAL[*]}" "$(detect)"
+expect "the reference-verify files clean beside the current entries" 0 "$(clean_all "${RV_LOCAL[@]}")"
 h="$REPO/.git/hooks"
 expect "the current entries' files are untouched" yes \
   "$(test -f "$h/pre-push" && test -f "$h/pre-push.d/guardrails.pre-push-content" &&
@@ -167,15 +161,12 @@ expect "the next push still runs pre-push-content, which blocks the path" 1 "$pu
 expect "the push names the path finding" yes "$(grep -q 'machine-specific path' <<<"$push_err" && echo yes)"
 expect "the push names no missing registered script" no "$(grep -q 'registered but missing' <<<"$push_err" && echo yes || echo no)"
 
-new_repo
-git -C "$REPO" config user.name t
-git -C "$REPO" config user.email t@example.invalid
-git -C "$REPO" commit -q --allow-empty -m seed
+seeded_repo
 reference_verify_install "$REPO/.git/hooks"
 git -C "$REPO" worktree add -q -b side "$WORK/wt$n" 2>/dev/null
 main_repo="$REPO"
 REPO="$WORK/wt$n"
-expect "a linked worktree finds the local install in the common git dir" "1|$RV_LOCAL" "$(detect)"
+expect "a linked worktree finds the local install in the common git dir" "1|${RV_LOCAL[*]}" "$(detect)"
 expect "a linked worktree cleans the common git dir's marker" 0 "$(clean guardrails-r005)"
 expect "the marker is gone from the main checkout's hooks" no \
   "$(test -f "$main_repo/.git/hooks/pre-push.d/guardrails.reference-verify" && echo yes || echo no)"
@@ -183,9 +174,8 @@ expect "the marker is gone from the main checkout's hooks" no \
 new_repo
 reference_verify_install "$REPO/.githooks"
 git -C "$REPO" config core.hooksPath .githooks
-expect "every file of a shared reference-verify install is detected" "1|$RV_SHARED" "$(detect)"
-# shellcheck disable=SC2086 # one id per word
-expect "every shared reference-verify file cleans" 0 "$(clean_all $RV_SHARED)"
+expect "every file of a shared reference-verify install is detected" "1|${RV_SHARED[*]}" "$(detect)"
+expect "every shared reference-verify file cleans" 0 "$(clean_all "${RV_SHARED[@]}")"
 expect "nothing is left after the shared cleanups" "0|" "$(detect)"
 
 echo "retired-installs: $PASS passed, $FAIL failed"

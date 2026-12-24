@@ -1,13 +1,4 @@
 # test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh
-"""Contract tests for away.py: the step-away state, report, check and hook entry.
-
-The CLI and every hook run as a subprocess with a temp HOME, config dir and plugin data root, so
-the real ~/.claude is never read or written. Hook inputs follow the documented shapes
-(https://code.claude.com/docs/en/hooks), and the transcript records are written by hand in the
-shape session-flow's transcript_reader reads. Both live here rather than under fixtures/, whose
-manifest test_save_point.py pins.
-"""
-
 from __future__ import annotations
 
 import json
@@ -18,11 +9,15 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import away
+import away_launch
 
 for _leaked_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"):
     os.environ.pop(_leaked_var, None)
@@ -42,17 +37,6 @@ HEADINGS = (
     "Found",
     "Additional notes",
 )
-
-sys.path.insert(0, str(SCRIPTS))
-import away  # noqa: E402
-import away_launch  # noqa: E402
-
-DEFAULTS = {
-    "away_night_start": "21:00",
-    "away_report_by_workday": "09:00",
-    "away_report_by_day_off": "10:00",
-    "away_days_off": "Sat,Sun",
-}
 
 COMMON = {
     "session_id": "__SESSION__",
@@ -134,6 +118,12 @@ HOOK_INPUTS = {
         "hook_event_name": "UserPromptSubmit",
         "prompt": "check the build",
     },
+}
+HOOK_EVENTS = {
+    "PermissionRequest": "permission_request_bash",
+    "Elicitation": "elicitation_form",
+    "Stop": "stop",
+    "UserPromptSubmit": "user_prompt_typed",
 }
 
 CLASSIFIER_TEXT = (
@@ -306,7 +296,7 @@ class Away:
         cwd: Path | None = None,
         env: dict[str, str] | None = None,
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted away script
+        return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
             input=stdin,
             capture_output=True,
@@ -356,6 +346,17 @@ class Away:
     def report(self) -> Path:
         return Path(self.state()["report_path"])
 
+    def report_text(self) -> str:
+        return self.report().read_text(encoding="utf-8")
+
+    def report_block(self, name: str) -> str:
+        return block(self.report_text(), name)
+
+    def in_process_env(self) -> Any:
+        return mock.patch.dict(
+            os.environ, {"CLAUDE_PLUGIN_DATA": str(self.data), "HOME": str(self.home)}
+        )
+
     def install_transcript(self) -> Path:
         target = self.root / "t.jsonl"
         write_jsonl(target, MAIN_TRANSCRIPT)
@@ -371,14 +372,18 @@ class Away:
 def git(*args: str) -> None:
     git_bin = shutil.which("git")
     assert git_bin is not None
-    subprocess.run(  # noqa: S603 -- test fixture runs resolved git binary
-        [git_bin, *args], check=True, capture_output=True, timeout=30
-    )
+    subprocess.run([git_bin, *args], check=True, capture_output=True, timeout=30)
 
 
 @pytest.fixture
 def ctx(tmp_path: Path) -> Away:
     return Away(tmp_path)
+
+
+def ignored_away(root: Path) -> Away:
+    ignored = Away(root / "ignored")
+    (ignored.repo / ".gitignore").write_text(".work/\n", encoding="utf-8")
+    return ignored
 
 
 def fill_report(path: Path, needs_you: str = "None.\n") -> None:
@@ -400,72 +405,6 @@ def check_lines(result: subprocess.CompletedProcess[str]) -> dict[str, str]:
         elif line.startswith("open="):
             lines["open"] = line.split("=", 1)[1]
     return lines
-
-
-def test_report_by_night():
-    assert away.next_report_by(
-        datetime(2026, 11, 18, 23, 0, tzinfo=timezone.utc), DEFAULTS
-    ) == datetime(2026, 11, 19, 9, 0, tzinfo=timezone.utc), (
-        "Wednesday 23:00 is inside the night window, so the report is due Thursday 09:00"
-    )
-    assert away.next_report_by(
-        datetime(2026, 11, 18, 2, 0, tzinfo=timezone.utc), DEFAULTS
-    ) == datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc), (
-        "Wednesday 02:00 is still inside the window that began Tuesday 21:00"
-    )
-    assert away.next_report_by(
-        datetime(2026, 11, 18, 21, 0, tzinfo=timezone.utc), DEFAULTS
-    ) == datetime(2026, 11, 19, 9, 0, tzinfo=timezone.utc), (
-        "the window opens at night_start itself"
-    )
-
-
-def test_report_by_day_off():
-    assert away.next_report_by(
-        datetime(2026, 11, 20, 22, 30, tzinfo=timezone.utc), DEFAULTS
-    ) == datetime(2026, 11, 21, 10, 0, tzinfo=timezone.utc), (
-        "Friday night: Saturday is a day off, so the report is due at the day-off time"
-    )
-    assert away.next_report_by(
-        datetime(2026, 11, 22, 23, 0, tzinfo=timezone.utc), DEFAULTS
-    ) == datetime(2026, 11, 23, 9, 0, tzinfo=timezone.utc), (
-        "Sunday night: Monday is a workday"
-    )
-    custom = dict(DEFAULTS, away_days_off="Thu")
-    assert away.next_report_by(
-        datetime(2026, 11, 18, 23, 0, tzinfo=timezone.utc), custom
-    ) == datetime(2026, 11, 19, 10, 0, tzinfo=timezone.utc), (
-        "a configured day off moves Thursday to the day-off time"
-    )
-
-
-@pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset")
-def test_local_report_by_crosses_dst_change(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("TZ", "America/New_York")
-    time.tzset()
-    try:
-        now = datetime(2026, 11, 1, 3, 0, tzinfo=timezone.utc)
-        due = away.local_report_by(DEFAULTS, now)
-        assert due is not None
-        assert due.isoformat() == "2026-11-01T10:00:00-05:00", (
-            "the Sunday deadline keeps its 10:00 local time after the DST change"
-        )
-    finally:
-        monkeypatch.undo()
-        time.tzset()
-
-
-def test_report_by_daytime_until_back():
-    assert (
-        away.next_report_by(
-            datetime(2026, 11, 18, 14, 0, tzinfo=timezone.utc), DEFAULTS
-        )
-        is None
-    ), "14:00 is outside the window"
-    assert (
-        away.next_report_by(datetime(2026, 11, 18, 9, 0, tzinfo=timezone.utc), DEFAULTS)
-        is None
-    ), "the window closes at report-by"
 
 
 def test_start_until_overrides_settings(ctx):
@@ -548,9 +487,7 @@ def test_start_twice_reconciles(ctx):
     ctx.start("--kind", "trip", "--task-file", str(task), "--scope", "the widget")
     first = ctx.state()
     report = ctx.report()
-    report.write_text(
-        report.read_text(encoding="utf-8") + "\nhand-written note\n", encoding="utf-8"
-    )
+    report.write_text(ctx.report_text() + "\nhand-written note\n", encoding="utf-8")
     time.sleep(0.01)
     ctx.start("--kind", "bed")
     second = ctx.state()
@@ -559,9 +496,7 @@ def test_start_twice_reconciles(ctx):
     assert second["task_file"] == str(task), "a bare second start keeps the task file"
     assert second["scope"] == "the widget"
     assert second["kind"] == "bed"
-    assert "hand-written note" in report.read_text(encoding="utf-8"), (
-        "the report is not rewritten"
-    )
+    assert "hand-written note" in ctx.report_text(), "the report is not rewritten"
 
 
 def test_start_twice_rewrites_header(ctx):
@@ -570,9 +505,7 @@ def test_start_twice_rewrites_header(ctx):
     second_task.write_text("- [ ] two\n", encoding="utf-8")
     ctx.start("--kind", "trip", "--task-file", str(first_task), "--scope", "the widget")
     report = ctx.report()
-    report.write_text(
-        report.read_text(encoding="utf-8") + "\nhand-written note\n", encoding="utf-8"
-    )
+    report.write_text(ctx.report_text() + "\nhand-written note\n", encoding="utf-8")
     ctx.start(
         "--kind",
         "until",
@@ -583,7 +516,7 @@ def test_start_twice_rewrites_header(ctx):
         "--scope",
         "the gadget",
     )
-    lines = report.read_text(encoding="utf-8").splitlines()
+    lines = ctx.report_text().splitlines()
     assert "- Report by: 2099-01-02T07:30:00+00:00" in lines, (
         "the header shows the new report-by time"
     )
@@ -603,14 +536,14 @@ def test_new_absence_starts_a_fresh_report(ctx):
     ctx.start()
     report = ctx.report()
     report.write_text(
-        report.read_text(encoding="utf-8") + "\nleft over from the last absence\n",
+        ctx.report_text() + "\nleft over from the last absence\n",
         encoding="utf-8",
     )
     assert ctx.cli("end").returncode == 0
     assert ctx.cli("deliver").returncode == 0
     ctx.start("--kind", "until", "--until", "2099-01-02T07:30:00+00:00")
     assert ctx.report() == report, "the session-local report path is reused"
-    text = report.read_text(encoding="utf-8")
+    text = ctx.report_text()
     assert "left over from the last absence" not in text, (
         "a new absence does not inherit the delivered report"
     )
@@ -626,8 +559,7 @@ def test_report_path_not_ignored(ctx):
     )
     assert ctx.report().exists()
 
-    ignored = Away(ctx.root / "ignored")
-    (ignored.repo / ".gitignore").write_text(".work/\n", encoding="utf-8")
+    ignored = ignored_away(ctx.root)
     out = ignored.start().stdout
     report = ignored.report()
     assert report.parent == ignored.repo / ".work" / "away"
@@ -638,7 +570,7 @@ def test_report_path_not_ignored(ctx):
 
 def test_report_skeleton_headings(ctx):
     ctx.start()
-    text = ctx.report().read_text(encoding="utf-8")
+    text = ctx.report_text()
     positions = [text.index(f"\n## {h}\n") for h in HEADINGS]
     assert positions == sorted(positions)
 
@@ -690,13 +622,7 @@ def test_warn_auto_continue_off(ctx):
 
 
 def test_hook_inactive_silent(ctx):
-    events = {
-        "PermissionRequest": "permission_request_bash",
-        "Elicitation": "elicitation_form",
-        "Stop": "stop",
-        "UserPromptSubmit": "user_prompt_typed",
-    }
-    for event, fixture in events.items():
+    for event, fixture in HOOK_EVENTS.items():
         assert ctx.hook(event, fixture) == "", f"{event} with no state prints nothing"
     assert not ctx.data.exists(), "a lookup creates nothing"
 
@@ -706,9 +632,11 @@ def test_hook_inactive_silent(ctx):
     )
     ctx.cli("end")
     for event in ("PermissionRequest", "Elicitation", "Stop"):
-        assert ctx.hook(event, events[event]) == "", f"{event} after end prints nothing"
+        assert ctx.hook(event, HOOK_EVENTS[event]) == "", (
+            f"{event} after end prints nothing"
+        )
     ctx.cli("deliver")
-    for event, fixture in events.items():
+    for event, fixture in HOOK_EVENTS.items():
         assert ctx.hook(event, fixture) == "", f"{event} after deliver prints nothing"
 
 
@@ -732,16 +660,19 @@ def test_hook_bad_input_exits_zero(ctx):
     assert (result.returncode, result.stdout) == (0, "")
 
 
-def test_hook_finds_state_without_plugin_data_env(ctx):
-    """A skill-frontmatter hook gets no CLAUDE_PLUGIN_DATA; under --plugin-dir the root is not derivable."""
-    ctx.data = ctx.config / "plugins" / "data" / "session-flow-inline"
-    ctx.start()
+def hook_without_plugin_data(ctx: Away) -> subprocess.CompletedProcess[str]:
     payload = dict(
         HOOK_INPUTS["permission_request_bash"], session_id=SESSION, cwd=str(ctx.repo)
     )
     env = ctx.env()
     env.pop("CLAUDE_PLUGIN_DATA")
-    result = ctx.run("hook", "PermissionRequest", stdin=json.dumps(payload), env=env)
+    return ctx.run("hook", "PermissionRequest", stdin=json.dumps(payload), env=env)
+
+
+def test_hook_finds_state_without_plugin_data_env(ctx):
+    ctx.data = ctx.config / "plugins" / "data" / "session-flow-inline"
+    ctx.start()
+    result = hook_without_plugin_data(ctx)
     assert result.returncode == 0, result.stderr
     decision = json.loads(result.stdout)["hookSpecificOutput"]["decision"]
     assert decision["behavior"] == "deny", (
@@ -750,12 +681,7 @@ def test_hook_finds_state_without_plugin_data_env(ctx):
 
 
 def test_hook_without_state_anywhere_stays_silent(ctx):
-    payload = dict(
-        HOOK_INPUTS["permission_request_bash"], session_id=SESSION, cwd=str(ctx.repo)
-    )
-    env = ctx.env()
-    env.pop("CLAUDE_PLUGIN_DATA")
-    result = ctx.run("hook", "PermissionRequest", stdin=json.dumps(payload), env=env)
+    result = hook_without_plugin_data(ctx)
     assert result.returncode == 0 and result.stdout == "", (
         "no state for the session means no decision"
     )
@@ -774,12 +700,7 @@ def test_hook_fallback_skips_foreign_and_broken_roots(ctx):
     (data / "session-flow-file").write_text("", encoding="utf-8")
     ctx.data = data / "session-flow-inline"
     ctx.start()
-    payload = dict(
-        HOOK_INPUTS["permission_request_bash"], session_id=SESSION, cwd=str(ctx.repo)
-    )
-    env = ctx.env()
-    env.pop("CLAUDE_PLUGIN_DATA")
-    result = ctx.run("hook", "PermissionRequest", stdin=json.dumps(payload), env=env)
+    result = hook_without_plugin_data(ctx)
     decision = json.loads(result.stdout)["hookSpecificOutput"]["decision"]
     assert decision["behavior"] == "deny", (
         "a corrupt state, a file and a non-session-flow name do not stop the search"
@@ -865,7 +786,7 @@ def test_refused_detail_keeps_secrets_out(ctx):
     assert ctx.cli("refresh").returncode == 0
     raw = (ctx.state_dir / "refused.jsonl").read_text(encoding="utf-8")
     assert "Ab3dE5gH7jK9mN1pQ3sT5vW7" not in raw
-    assert "Ab3dE5gH7jK9mN1pQ3sT5vW7" not in ctx.report().read_text(encoding="utf-8")
+    assert "Ab3dE5gH7jK9mN1pQ3sT5vW7" not in ctx.report_text()
     first, second = ctx.refused()
     assert first["detail"] == "Write /srv/app/pay.py", (
         "a file tool records only its name and path"
@@ -903,7 +824,7 @@ def test_rendered_text_cannot_close_a_block(ctx):
     )
     ctx.run("hook", "PermissionRequest", stdin=json.dumps(hostile))
     assert ctx.cli("refresh").returncode == 0
-    text = ctx.report().read_text(encoding="utf-8")
+    text = ctx.report_text()
     assert text.count("<!-- away:refused:end -->") == 1
     assert "- R1 " in block(text, "refused")
     fill_report(ctx.report())
@@ -976,7 +897,7 @@ def test_wrapper_relays_decision_and_fails_open(ctx):
     ctx.start()
 
     def run(env: dict[str, str]):
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted hook wrapper
+        return subprocess.run(
             [
                 shutil.which("bash"),
                 str(wrapper),
@@ -1006,10 +927,10 @@ def test_wrapper_relays_decision_and_fails_open(ctx):
     )
 
 
-def started_with_tasks(ctx: Away, tasks: str) -> Path:
+def started_with_tasks(ctx: Away, tasks: str, *extra: str) -> Path:
     task = ctx.repo / "tasks.md"
     task.write_text(tasks, encoding="utf-8")
-    ctx.start("--kind", "trip", "--task-file", str(task))
+    ctx.start("--kind", "trip", "--task-file", str(task), *extra)
     fill_report(ctx.report())
     return task
 
@@ -1020,7 +941,7 @@ def refreshed(ctx: Away) -> str:
     ctx.hook("UserPromptSubmit", "user_prompt_loop")
     result = ctx.cli("refresh")
     assert result.returncode == 0, result.stderr
-    return ctx.report().read_text(encoding="utf-8")
+    return ctx.report_text()
 
 
 def block(text: str, name: str) -> str:

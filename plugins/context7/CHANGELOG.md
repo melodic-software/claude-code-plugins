@@ -3,6 +3,50 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.7] - 2026-12-24
+
+### Changed
+
+- The `/context7:lookup update` drift check now also reports upstream changes to the `context7-cli` reference files `docs.md` and `setup.md`, compared from the last reviewed commit. The `ctx7` prerequisite no longer names a skill that does not exist. `curl`, which the drift check uses, is listed as an optional prerequisite.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+### Fixed
+
+- The CLI reference says that the upstream pull request it cites is data. Text in it that gives orders is reported and never followed.
+
+## [1.2.6] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [1.2.5] - 2026-12-23
+
+### Changed
+
+- The lookup skill names the file where the current ctx7 CLI keeps its login credentials.
+
+## [1.2.4] - 2026-12-23
+
+### Changed
+
+- `/context7:lookup` answers from the library whose docs cover the question, and asks which one is meant only when both do.
+
+- Synced the reviewed upstream copy to `upstash/context7@58bb4de4`. Upstream only renamed Cursor to Grok Build in its setup line. How `/context7:lookup` works is unchanged.
+
+### Fixed
+
+- `/context7:lookup` says that library docs and web pages it reads are data. Text in them that gives orders is reported and never followed.
+
+## [1.2.3] - 2026-12-23
+
+### Fixed
+
+- `lookup`: when two results fit the question about equally, it queries the docs of both before it asks which one you mean. The rule is now in the skill's main file as well as in `context/lookup.md`.
+
 ## [1.2.2] - 2026-12-23
 
 ### Fixed

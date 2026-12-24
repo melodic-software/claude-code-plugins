@@ -65,7 +65,10 @@ the audit runs against.
 
 - **Each finding cites the doc it breaks**. Path plus the principle at
   issue. A finding without a citation is an opinion, not a standards
-  violation: locate it in the conventions or drop it.
+  violation: locate it in the conventions or drop it. Dropped means you neither
+  make that change nor recommend it. A linter's default rule that the
+  conventions do not name is no citation: at most say that the linter may
+  flag the line, and leave the line as it is.
 - **Respect a managed / locally-owned seam when the standards source
   declares one.** When a manifest marks which downstream files are
   upstream-owned (change via a reviewed sync) versus locally customizable,
@@ -86,7 +89,7 @@ the audit runs against.
   standards disagreement to.)
 - **Verification level.** Resolve it once with
   `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin discipline --skill follow-our-standards`
-  and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)):
+  and report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)):
   The method doc's steps 2-4 say what `light` and `off` skip and the line the reply then carries.
 
 ## Several repositories

@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/test-helpers.sh"
 
 REMOVE="$SCRIPT_DIR/remove-path.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
 
@@ -27,9 +27,7 @@ run_remove_quiet() {
 
 make_repo() {
   local path="$1"
-  git_quiet init "$path"
-  git -C "$path" config user.email test@example.com
-  git -C "$path" config user.name Test
+  git_test_init "$path"
   printf 'x\n' >"$path/file.txt"
   git_quiet -C "$path" add file.txt
   git_quiet -C "$path" commit -m init

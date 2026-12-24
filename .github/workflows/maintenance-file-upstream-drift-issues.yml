@@ -14,29 +14,27 @@ concurrency:
 jobs:
   report:
     name: Report Upstream Drift
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with:
           node-version-file: .node-version
-      - name: Report pinned upstream drift
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node .github/capabilities/upstream-drift/run-drift-report.ts pinned
       - name: Report vendored skill drift
         run: node .github/capabilities/upstream-drift/run-drift-report.ts vendored
       - name: Upload the reports
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: upstream-drift-report
           path: ${{ runner.temp }}/drift
@@ -53,7 +51,7 @@ jobs:
   file:
     name: File Upstream Drift Issues
     needs: report
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -61,8 +59,10 @@ jobs:
     env:
       API_BUDGET_TOKEN: github-token
     steps:
+      - name: Load the API budget library
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Node
@@ -70,7 +70,7 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Download the reports
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8
         with:
           name: upstream-drift-report
           path: ${{ runner.temp }}/drift
@@ -79,9 +79,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: node .github/capabilities/upstream-drift/run-drift-file.ts file
-      - name: Fail on an unreachable upstream
-        if: ${{ !cancelled() }}
-        run: node .github/capabilities/upstream-drift/run-drift-file.ts check-unreachable
       - name: Fail on a broken check-script contract
         if: ${{ !cancelled() }}
         run: node .github/capabilities/upstream-drift/run-drift-file.ts check-contracts

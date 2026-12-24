@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# The single-quoted `$HOME` and backtick spans are literal fixture text, not expansions.
-# shellcheck disable=SC2016
+# test-scope: plugins/planning/scripts/lib/fence.awk
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -52,20 +51,9 @@ EOF
 }
 
 run() {
-  local label="$1" want="$2" file="$3" pattern="${4-}" out got
-  out="$(bash "$SUT" "$file" 2>&1)"
-  got=$?
-  if [[ "$got" -ne "$want" ]]; then
-    fail "$label (want exit $want, got $got)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-    return
-  fi
-  if [[ -n "$pattern" ]] && ! grep -qE -- "$pattern" <<<"$out"; then
-    fail "$label (exit $got as wanted, but no /$pattern/ in output)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-    return
-  fi
-  pass "$label"
+  local label="$1" want="$2" file="$3" pattern="$4"
+  shift 4
+  expect_run "$label" "$want" "$pattern" bash "$SUT" "$@" "$file"
 }
 
 run "--help exits 0" 0 --help 'Mechanical outcome gate'
@@ -93,7 +81,7 @@ run "a note inside a valid tag's brackets passes" 0 "$TMP/notedtag.md" 'criterio
 good_plan | sed 's/^### Phase 3: Docs \[DONE\]$/### Phase 3: Docs [DONEE]/' >"$TMP/typotag.md"
 run "a tag that only starts with a valid state fails" 1 "$TMP/typotag.md" 'untagged=Phase-3'
 
-good_plan | sed '/^## Decisions made/,/^$/{/^## Decisions made/d}' | sed '/^## Decisions made/d' >"$TMP/tableonly.md"
+good_plan | sed '/^## Decisions made/d' >"$TMP/tableonly.md"
 run "the Decision table counts without a Decisions made heading" 0 "$TMP/tableonly.md" 'criterion=decisions status=pass tagged=1 rows=1'
 
 good_plan | grep -v 'grep -c source' >"$TMP/nosanity.md"
@@ -252,20 +240,7 @@ run "a tilde line does not close a backtick fence" 0 "$TMP/mixedfence.md" '^phas
 run "a fence with an info string does not close an open fence" 0 "$TMP/infostring.md" '^phases=3 status=ok$'
 
 with_approval() { good_plan | sed "s|^Sequential\.\$|Approval: $1\nSequential.|"; }
-approval_run() {
-  local label="$1" want="$2" file="$3" pattern="${4-}" out got
-  out="$(bash "$SUT" --approval-only "$file" 2>&1)"
-  got=$?
-  if [[ "$got" -ne "$want" ]]; then
-    fail "$label (want exit $want, got $got)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-  elif [[ -n "$pattern" ]] && ! grep -qE -- "$pattern" <<<"$out"; then
-    fail "$label (no /$pattern/ in output)"
-    printf '%s\n' "$out" | sed 's/^/       /' >&2
-  else
-    pass "$label"
-  fi
-}
+approval_run() { run "$@" --approval-only; }
 
 with_approval 'attended: approved by Kyle on 2026-09-29' >"$TMP/ap-attended.md"
 approval_run "an attended Approval line passes" 0 "$TMP/ap-attended.md" '^criterion=approval status=pass$'
@@ -444,6 +419,16 @@ run "the default run ignores an unapproved placeholder line" 0 "$TMP/ap-template
 out="$(bash "$SUT" --approval-only 2>&1)"
 if [[ $? -eq 2 ]]; then pass "--approval-only with no file exits 2"; else fail "--approval-only with no file exits 2"; fi
 run "--help documents --approval-only" 0 --help '--approval-only'
+
+mkdir -p "$TMP/partial"
+ln -s "$SUT" "$SCRIPT_DIR/lib" "$TMP/partial/"
+partial_out="$(bash "$TMP/partial/check-plan-outcome.sh" --help 2>&1)"
+partial_exit=$?
+if [[ "$partial_exit" -eq 2 && "$partial_out" == "error: cannot read $TMP/partial/unfenced-lines.awk; reinstall the planning plugin" ]]; then
+  pass "a copy without its awk program refuses to run and names it"
+else
+  fail "a copy without its awk program refuses to run and names it (exit $partial_exit, output: $partial_out)"
+fi
 
 printf '\n'
 if [[ "$fails" -eq 0 ]]; then

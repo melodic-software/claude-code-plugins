@@ -137,25 +137,24 @@ test('AC10: the install command carries user scope', async () => {
 test('one lookup per plugin per 24 hours: a second run within the day makes no request', async () => {
   const dir = dataDir()
   const gh = github()
-  await findOffers({ entries: [HTML_PLAN], installed: new Set(), dataDir: dir, now: NOW, fetchJson: gh.fetchJson })
+  await run(gh, { dataDir: dir })
   const first = gh.calls.length
   assert.ok(first > 0)
   const later = new Date(NOW.getTime() + 23 * 3600e3)
-  const again = await findOffers({ entries: [HTML_PLAN], installed: new Set(), dataDir: dir, now: later, fetchJson: gh.fetchJson })
+  const again = await run(gh, { dataDir: dir, now: later })
   assert.equal(gh.calls.length, first)
   assert.equal(again.offers[0]?.freshness, 'plain')
   const nextDay = new Date(NOW.getTime() + 25 * 3600e3)
-  await findOffers({ entries: [HTML_PLAN], installed: new Set(), dataDir: dir, now: nextDay, fetchJson: gh.fetchJson })
+  await run(gh, { dataDir: dir, now: nextDay })
   assert.equal(gh.calls.length, first * 2)
 })
 
 test('a failed lookup is cached too, so a failing network is not asked again within the day', async () => {
   const dir = dataDir()
   const gh = github({ fail: new Error('GitHub 403 rate limit') })
-  const args = { entries: [HTML_PLAN], installed: new Set(), dataDir: dir, fetchJson: gh.fetchJson }
-  await findOffers({ ...args, now: NOW })
+  await run(gh, { dataDir: dir })
   const first = gh.calls.length
-  const r = await findOffers({ ...args, now: new Date(NOW.getTime() + 3600e3) })
+  const r = await run(gh, { dataDir: dir, now: new Date(NOW.getTime() + 3600e3) })
   assert.deepEqual([r.offers, gh.calls.length], [[], first])
 })
 
@@ -174,6 +173,46 @@ test('the shipped offer list offers the glossary plugin, which this marketplace 
   const catalog = JSON.parse(readFileSync(join(here, '..', '..', '..', '.claude-plugin', 'marketplace.json'), 'utf8'))
   assert.equal(catalog.name, g.marketplace)
   const listed = catalog.plugins.find(p => p.name === g.name)
-  assert.equal(listed?.source, './plugins/domain-driven-design')
+  const path = typeof listed?.source === 'string' ? listed.source.replace(/^\.\//, '') : listed?.source?.path
+  assert.equal(path, 'plugins/domain-driven-design')
   assert.match(installCommand(g), /^claude plugin install domain-driven-design --marketplace melodic-software\/claude-code-plugins --scope user$/)
+})
+
+test('git-subdir marketplace entries resolve owner/repo, path, and ref for freshness lookups', async () => {
+  const dir = dataDir()
+  const entry = {
+    name: 'domain-driven-design',
+    marketplace: 'melodic-software',
+    repo: 'melodic-software/claude-code-plugins',
+    kind: 'glossary',
+    helps: 'maintains a domain glossary',
+  }
+  const calls = []
+  const fetchJson = async path => {
+    calls.push(path)
+    if (path === 'repos/melodic-software/claude-code-plugins/contents/.claude-plugin/marketplace.json') {
+      return {
+        name: 'melodic-software',
+        plugins: [
+          {
+            name: 'domain-driven-design',
+            source: {
+              source: 'git-subdir',
+              url: 'https://github.com/melodic-software/claude-code-plugins.git',
+              path: 'plugins/domain-driven-design',
+              ref: 'dist',
+              sha: '0123456789abcdef0123456789abcdef01234567',
+            },
+          },
+        ],
+      }
+    }
+    if (path === 'repos/melodic-software/claude-code-plugins/commits?path=plugins%2Fdomain-driven-design&sha=dist&per_page=1') {
+      return commitsOn('2026-10-01T00:00:00Z')
+    }
+    throw new Error(`GitHub 404 for ${path}`)
+  }
+  const r = await findOffers({ entries: [entry], installed: new Set(), dataDir: dir, now: NOW, fetchJson })
+  assert.equal(r.offers.length, 1)
+  assert.ok(calls.includes('repos/melodic-software/claude-code-plugins/commits?path=plugins%2Fdomain-driven-design&sha=dist&per_page=1'))
 })

@@ -48,7 +48,7 @@ fi
 if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
   echo "SKIP: the probe cases run git alone on PATH, which Git for Windows cannot"
 elif command -v git >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
-  PROBE_DIR="$(mktemp -d)"
+  PROBE_DIR="$(mktemp -d)" || exit 2
   ln -s "$(command -v git)" "$PROBE_DIR/git"
   PROBE_NODE="$(node -p process.execPath)"
   probe_says() {
@@ -76,7 +76,6 @@ else
 fi
 
 if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
-  # shellcheck disable=SC2016 # the CLAUDE_PLUGIN_ROOT placeholders are literal manifest text
   EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","JAVASCRIPT_FORMAT_ENABLED","${CLAUDE_PLUGIN_ROOT}/hooks/javascript-format.sh"]'
   expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
   expect "hooks.json: one PostToolUse group on exactly Write and Edit" "1 Write|Edit" "$(jq -r '.hooks.PostToolUse | "\(length) \(.[0].matcher)"' "$HOOKS_JSON")"
@@ -104,14 +103,15 @@ else
   exit
 fi
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK" "$UNRELATED"' EXIT
 
 mapfile -t ROW_ARGS < <(jq -r '.hooks.PostToolUse[0].hooks[0].args[]' "$HOOKS_JSON" | sed "s#\${CLAUDE_PLUGIN_ROOT}#$PLUGIN_ROOT#g")
 
 new_biome_repo() {
-  local r="$1" cfg="${2:-}"
+  local r="$1" cfg='{}'
+  [[ -z "${2:-}" ]] || cfg="$2"
   mkdir -p "$r/node_modules/.bin"
   git -C "$r" init -q
   git -C "$r" config user.email t@t.t
@@ -122,11 +122,7 @@ new_biome_repo() {
   } >"$r/node_modules/.bin/biome"
   chmod +x "$r/node_modules/.bin/biome"
   if [[ "$cfg" != "NO_CONFIG" ]]; then
-    if [[ -n "$cfg" ]]; then
-      printf '%s\n' "$cfg" >"$r/biome.json"
-    else
-      printf '{}\n' >"$r/biome.json"
-    fi
+    printf '%s\n' "$cfg" >"$r/biome.json"
   fi
 }
 
@@ -170,8 +166,9 @@ new_biome_repo "$REPO"
 mkdir -p "$REPO/src" "$REPO/lib"
 printf 'export const a=1;export const b=2\n' >"$REPO/src/fmt.ts"
 OUT=$(run_edit "$REPO/src/fmt.ts")
+RC=$?
 expect "Edit of a subdirectory file: formatted" "$(printf 'export const a = 1;\nexport const b = 2;')" "$(cat "$REPO/src/fmt.ts")"
-expect "a rewrite prints nothing to the model or the user, exit 0" "0|" "$?|$OUT"
+expect "a rewrite prints nothing to the model or the user, exit 0" "0|" "$RC|$OUT"
 
 printf 'export const x = 1;\n' >"$REPO/clean.ts"
 OUT=$(run_edit "$REPO/clean.ts")
@@ -248,16 +245,12 @@ expect "a MultiEdit'd file is rewritten" "export const m = 1;" "$(cat "$REPO/mul
 
 for ext in tsx js jsx cjs mts jsonc; do
   case "$ext" in
-    jsonc) printf '{"e":1}\n' >"$REPO/ext.$ext" ;;
-    cjs) printf 'const e=1\n' >"$REPO/ext.$ext" ;;
-    *) printf 'export const e=1\n' >"$REPO/ext.$ext" ;;
+    jsonc) src='{"e":1}' want='{ "e": 1 }' ;;
+    cjs) src='const e=1' want='const e = 1;' ;;
+    *) src='export const e=1' want='export const e = 1;' ;;
   esac
+  printf '%s\n' "$src" >"$REPO/ext.$ext"
   run_edit "$REPO/ext.$ext" >/dev/null
-  case "$ext" in
-    jsonc) want='{ "e": 1 }' ;;
-    cjs) want='const e = 1;' ;;
-    *) want='export const e = 1;' ;;
-  esac
   expect "extension .$ext is rewritten" "$want" "$(cat "$REPO/ext.$ext")"
 done
 
@@ -290,7 +283,7 @@ mkdir -p "$REPO_NB"
 git -C "$REPO_NB" init -q
 printf '{}\n' >"$REPO_NB/biome.json"
 printf 'export const a=1\n' >"$REPO_NB/app.ts"
-FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")"
+FAKEBIN="$(mktemp -d "$WORK/fakebin.XXXXXX")" || exit 2
 for t in bash jq git dirname basename cat env printf mktemp mkdir find tr awk grep sed uname sleep cygpath realpath readlink node; do
   real_t="$(command -v "$t" 2>/dev/null)" || continue
   printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_t" >"$FAKEBIN/$t"
@@ -323,7 +316,6 @@ fi
 
 STUB="$WORK/stub"
 mkdir -p "$STUB"
-# shellcheck disable=SC2016 # the stub's own shell text
 printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a" >>"%s/stub.log"; printf "formatted\\n" >"$a"; done\n' "$WORK" >"$STUB/stubfmt"
 chmod +x "$STUB/stubfmt"
 REPO_REC="$WORK/record"
@@ -333,7 +325,6 @@ printf 'globs: ["*.ts"]\nfix-cmd: "stubfmt <files>"\n' >"$REPO_REC/.claude/ecosy
 git -C "$REPO_REC" add .claude/ecosystems/typescript.yaml
 git -C "$REPO_REC" commit -q -m record --no-verify
 printf 'export const r=1\n' >"$REPO_REC/r.ts"
-# shellcheck disable=SC2016 # a literal file name
 CRAFTED='$(touch pwned);c.ts'
 printf 'export const c=1\n' >"$REPO_REC/$CRAFTED"
 : >"$WORK/stub.log"

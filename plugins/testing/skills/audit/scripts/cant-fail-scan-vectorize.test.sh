@@ -6,58 +6,31 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCAN="$SCRIPT_DIR/cant-fail-scan.sh"
-TEST_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/cant-fail-vec.XXXXXX")"
+TEST_TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/cant-fail-vec.XXXXXX")" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-PASS=0
-FAIL=0
-
-assert_eq() {
-  local label="$1" want="$2" got="$3"
-  if [[ "$want" == "$got" ]]; then
-    PASS=$((PASS + 1))
-    printf 'PASS: %s\n' "$label"
-  else
-    FAIL=$((FAIL + 1))
-    printf 'FAIL: %s\n  want: %s\n  got:  %s\n' "$label" "$want" "$got" >&2
-  fi
+# shellcheck source=plugins/testing/lib/test-pass-fail.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/test-pass-fail.sh"
+assert_contains() { if [[ "$2" == *"$3"* ]]; then pass "$1"; else fail "$1" "missing [$3] in [$2]"; fi; }
+assert_not_contains() { if [[ "$2" != *"$3"* ]]; then pass "$1"; else fail "$1" "unexpected [$3]"; fi; }
+assert_json() {
+  local json_err json_rc=0
+  json_err="$(python3 -c "import json, sys
+d = json.loads(sys.stdin.read())
+$3" <<<"$2" 2>&1)" || json_rc=$?
+  if ((json_rc == 0)); then pass "$1"; else fail "$1" "$json_err"; fi
 }
 
-assert_contains() {
-  local label="$1" hay="$2" needle="$3"
-  if [[ "$hay" == *"$needle"* ]]; then
-    PASS=$((PASS + 1))
-    printf 'PASS: %s\n' "$label"
-  else
-    FAIL=$((FAIL + 1))
-    printf 'FAIL: %s\n  missing: %s\n  in:      %s\n' "$label" "$needle" "$hay" >&2
-  fi
-}
-
-assert_not_contains() {
-  local label="$1" hay="$2" needle="$3"
-  if [[ "$hay" != *"$needle"* ]]; then
-    PASS=$((PASS + 1))
-    printf 'PASS: %s\n' "$label"
-  else
-    FAIL=$((FAIL + 1))
-    printf 'FAIL: %s\n  unexpected: %s\n' "$label" "$needle" >&2
-  fi
-}
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
 
 init_repo() {
-  local d="$1"
-  mkdir -p "$d"
-  git -C "$d" init -q
-  git -C "$d" config user.email test@example.com
-  git -C "$d" config user.name test
-  git -C "$d" config commit.gpgsign false
+  mkdir -p "$1"
+  git -C "$1" init -q
 }
 
 commit_all() {
-  local d="$1"
-  git -C "$d" add -A
-  git -C "$d" commit -q -m init
+  git -C "$1" add -A
+  git -C "$1" -c commit.gpgsign=false commit -q -m init
 }
 
 RD_REPO="$TEST_TMPDIR/rd-repo"
@@ -164,10 +137,7 @@ commit_all "$MIX_REPO"
 json_rc=0
 json_out="$(cd "$OUTSIDE" && bash "$SCAN" --repo "$MIX_REPO" --json 2>/dev/null)" || json_rc=$?
 assert_eq "--json report mode exits 0" "0" "$json_rc"
-json_valid_rc=0
-json_valid_err="$(python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "--json report schema and counts match findings" "$json_out" '
 assert set(d.keys()) == {"root", "counts", "rules", "findings", "coverage"}, d.keys()
 assert d["counts"] == {"gating": 1, "advisory": 1, "report-only": 0, "total": 2}, d["counts"]
 assert d["coverage"]["examined"] == 1 and d["coverage"]["enumerated"] == 1 and d["coverage"]["blocks"] == 3, d["coverage"]
@@ -181,30 +151,20 @@ rules_by_slug = {r["slug"]: r for r in d["rules"]}
 assert set(rules_by_slug.keys()) == {"zero-assertion", "mock-only-oracle"}, rules_by_slug
 assert rules_by_slug["zero-assertion"] == {"rule": "testing/audit/rule-zero-assertion", "slug": "zero-assertion", "severity": "gating", "tier": "IMPORTANT", "count": 1}, rules_by_slug
 assert rules_by_slug["mock-only-oracle"] == {"rule": "testing/audit/rule-mock-only-oracle", "slug": "mock-only-oracle", "severity": "advisory", "tier": "IMPORTANT", "count": 1}, rules_by_slug
-' <<<"$json_out" 2>&1)" || json_valid_rc=$?
-assert_eq "--json report schema and counts match findings" "0" "$json_valid_rc"
-[[ "$json_valid_rc" -ne 0 ]] && printf '  json err: %s\n' "$json_valid_err" >&2
+'
 
 chk_rc=0
 chk_json="$(cd "$OUTSIDE" && bash "$SCAN" --repo "$MIX_REPO" --check --json 2>/dev/null)" || chk_rc=$?
 assert_eq "--check --json exits 1 on gating finding" "1" "$chk_rc"
-chk_ok=0
-python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "--check --json emits gating=1 advisory=1" "$chk_json" '
 assert d["counts"]["gating"] == 1 and d["counts"]["advisory"] == 1, d["counts"]
-' <<<"$chk_json" 2>/dev/null || chk_ok=$?
-assert_eq "--check --json emits gating=1 advisory=1" "0" "$chk_ok"
+'
 chk_strict_rc=0
 chk_strict_json="$(cd "$OUTSIDE" && bash "$SCAN" --repo "$MIX_REPO" --check --strict --json 2>/dev/null)" || chk_strict_rc=$?
 assert_eq "--check --strict --json exits 1" "1" "$chk_strict_rc"
-strict_ok=0
-python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "--strict --json promotes mock-only-oracle to gating" "$chk_strict_json" '
 assert d["counts"]["gating"] == 2 and d["counts"]["advisory"] == 0, d["counts"]
-' <<<"$chk_strict_json" 2>/dev/null || strict_ok=$?
-assert_eq "--strict --json promotes mock-only-oracle to gating" "0" "$strict_ok"
+'
 
 CLEAN_REPO="$TEST_TMPDIR/clean-repo"
 init_repo "$CLEAN_REPO"
@@ -218,13 +178,9 @@ commit_all "$CLEAN_REPO"
 clean_rc=0
 clean_json="$(cd "$OUTSIDE" && bash "$SCAN" --repo "$CLEAN_REPO" --check --json 2>/dev/null)" || clean_rc=$?
 assert_eq "--check --json exits 0 on clean repo" "0" "$clean_rc"
-clean_ok=0
-python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "--check --json on clean repo emits empty arrays" "$clean_json" '
 assert d["counts"]["total"] == 0 and d["findings"] == [] and d["rules"] == [] and d["coverage"]["examined"] == 1, d
-' <<<"$clean_json" 2>/dev/null || clean_ok=$?
-assert_eq "--check --json on clean repo emits empty arrays" "0" "$clean_ok"
+'
 
 BATCH_REPO="$TEST_TMPDIR/batch-repo"
 init_repo "$BATCH_REPO"
@@ -255,16 +211,12 @@ EOF
 commit_all "$BATCH_REPO"
 
 batch_out="$(LINES=2 bash "$SCAN" --repo "$BATCH_REPO" --json 2>/dev/null)"
-batch_ok=0
-python3 -c '
-import json, sys
-d = json.loads(sys.stdin.read())
+assert_json "batched multi-file scan has zero cross-file state leaks and ignores ambient LINES" "$batch_out" '
 assert d["coverage"]["examined"] == 13, d["coverage"]
 assert d["coverage"]["walk_errors"] == 0, d["coverage"]
 assert d["counts"]["gating"] == 1, d["counts"]
 assert d["findings"][0]["path"] == "js_fail.test.js", d["findings"]
-' <<<"$batch_out" 2>/dev/null || batch_ok=$?
-assert_eq "batched multi-file scan has zero cross-file state leaks and ignores ambient LINES" "0" "$batch_ok"
+'
 
 UNCL_REPO="$TEST_TMPDIR/unclaimed-repo"
 init_repo "$UNCL_REPO"
@@ -288,9 +240,52 @@ assert_eq "paths.include unclaimed file does not error on empty adapter sentinel
 assert_contains "paths.include unclaimed file is counted in coverage" "$uncl_out" "included but claimed by no adapter: 1"
 assert_not_contains "paths.include unclaimed file causes no bad array subscript" "$uncl_out" "bad array subscript"
 
-if [[ "$FAIL" -eq 0 ]]; then
-  printf '\nAll %d checks passed.\n' "$PASS"
+GATE_REPO="$TEST_TMPDIR/gate-repo"
+init_repo "$GATE_REPO"
+mkdir -p "$GATE_REPO/docs/conventions"
+cat >"$GATE_REPO/all.test.js" <<'EOF'
+import { test, expect, vi } from "vitest";
+test("no assertion", () => { run(); });
+test("weak", () => { expect(run()).toBeDefined(); });
+test("mock only", () => { const f = vi.fn(); run(f); expect(f).toHaveBeenCalled(); });
+EOF
+cat >"$GATE_REPO/playwright.config.ts" <<'EOF'
+export default defineConfig({
+  retries: process.env.CI ? [2, 3][0] : pick({ a: 1 }, 2),
+});
+EOF
+cat >"$GATE_REPO/vitest.config.ts" <<'EOF'
+export default defineConfig({
+  test: { retry: pick(1, 2) },
+});
+EOF
+GATE_CFG="$GATE_REPO/docs/conventions/testing.yaml"
+GATE_RULES=(zero-assertion weak-oracle mock-only-oracle flaky-passes-suite only-not-forbidden)
+for case in "default::1" "warn::0" "error::6" "off::0" "default:--strict:5" "warn:--strict:0"; do
+  level="${case%%:*}" rest="${case#*:}"
+  flag="${rest%%:*}" want="${rest#*:}"
+  rm -f "$GATE_CFG"
+  [[ "$level" == default ]] || {
+    printf 'rules:\n'
+    for rule in "${GATE_RULES[@]}"; do printf '  rule-%s: %s\n' "$rule" "$level"; done
+  } >"$GATE_CFG"
+  json_rc=0
+  json="$(bash "$SCAN" --repo "$GATE_REPO" --json --check ${flag:+"$flag"} 2>&1)" || json_rc=$?
+  assert_contains "rules at $level ${flag:-without --strict}: --json counts the gating findings" "$json" "\"gating\":$want,"
+  assert_eq "rules at $level ${flag:-without --strict}: the exit code agrees with the gating count" "$((want > 0))" "$json_rc"
+done
+rm -f "$GATE_CFG"
+gate_out="$(bash "$SCAN" --repo "$GATE_REPO" --brief 2>&1)"
+assert_contains "a Playwright value keeps the commas inside its brackets and calls" "$gate_out" "retries: process.env.CI ? [2, 3][0] : pick({ a: 1 }, 2) at line 2"
+mkdir -p "$GATE_REPO/conf"
+printf "<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in \`conf\`.\n<!-- END GENERATED: convention-home -->\n" >"$GATE_REPO/AGENTS.md"
+printf 'rules:\n  rule-zero-assertion: off\n' >"$GATE_REPO/conf/testing.yaml"
+assert_contains "a testing config in a bound convention home applies" "$(bash "$SCAN" --repo "$GATE_REPO")" "testing config: 1 layer(s)"
+assert_contains "a Vitest value keeps the commas inside its call" "$gate_out" "retry: pick(1, 2) at line 2"
+
+if [[ "$FAILED" -eq 0 ]]; then
+  printf '\nAll %d checks passed.\n' "$CASE_NUM"
   exit 0
 fi
-printf '\n%d/%d checks failed.\n' "$FAIL" "$((PASS + FAIL))" >&2
+printf '\n%d/%d checks failed.\n' "$FAILED" "$CASE_NUM" >&2
 exit 1

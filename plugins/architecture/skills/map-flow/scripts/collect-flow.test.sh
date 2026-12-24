@@ -6,19 +6,15 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COLLECT="$SCRIPT_DIR/collect-flow.sh"
 RENDER="$SCRIPT_DIR/render-flow.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/architecture/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-init_repo() {
-  local dir="$1"
-  mkdir -p "$dir"
-  git -C "$dir" init --quiet
-  git -C "$dir" config user.email "fixture@example.invalid"
-  git -C "$dir" config user.name "Fixture"
-  git -C "$dir" config commit.gpgsign false
+line_of() { grep -n -m1 -- "$1" "$2" | cut -d: -f1; }
+assert_absent() {
+  if [[ ! -f "$2" ]]; then pass "$1"; else fail "$1" "present"; fi
 }
 
 help_out="$(bash "$COLLECT" --help)"
@@ -64,8 +60,7 @@ public class OrdersImpl {
     }
 }
 CS
-git -C "$repo" add src
-git -C "$repo" commit --quiet -m "fixture"
+commit_all "$repo"
 
 out="$TEST_TMPDIR/out"
 mkdir -p "$out"
@@ -75,21 +70,21 @@ assert_equals "collect exits 0" "$?" "0"
 blob="$(cat "$record")"
 assert_contains "subject is the github repo name" "$blob" '"subject": "billing"'
 assert_not_contains "record names no dialect key" "$blob" "dialect_key"
-place_line="$(grep -n '_orders.Place' "$repo/src/Transport/OrdersEndpoint.cs" | awk -F: 'NR==1{print $1}')"
+place_line="$(line_of '_orders.Place' "$repo/src/Transport/OrdersEndpoint.cs")"
 assert_contains "interface hop cites the call site" "$blob" "\"file\":\"src/Transport/OrdersEndpoint.cs\",\"line\":\"$place_line\""
 assert_contains "interface hop is unresolved with mechanism interface" "$blob" '"resolution":"unresolved","mechanism":"interface"'
 assert_not_contains "interface hop does not guess OrdersImpl" "$blob" "OrdersImpl"
-handle_line="$(grep -n '_service.Handle' "$repo/src/Transport/OrdersEndpoint.cs" | awk -F: 'NR==1{print $1}')"
+handle_line="$(line_of '_service.Handle' "$repo/src/Transport/OrdersEndpoint.cs")"
 assert_contains "concrete hop cites the call site" "$blob" "\"file\":\"src/Transport/OrdersEndpoint.cs\",\"line\":\"$handle_line\""
 handle_hop="$(grep -F '"call":"Handle"' "$record")"
 assert_contains "field-typed hop cites the call site and the callee" "$handle_hop" "\"file\":\"src/Transport/OrdersEndpoint.cs\",\"line\":\"$handle_line\",\"callee_file\":\"src/Application/OrdersService.cs\",\"callee_line\":\"3\""
 assert_contains "a receiver typed by a field resolves statically, across files" "$handle_hop" '"resolution":"statically-resolved","mechanism":"","handoff":"no"'
-pub_line="$(grep -n 'Publish<OrderPlaced>' "$repo/src/Application/OrdersService.cs" | awk -F: 'NR==1{print $1}')"
+pub_line="$(line_of 'Publish<OrderPlaced>' "$repo/src/Application/OrdersService.cs")"
 assert_contains "publish cites its call site" "$blob" "\"file\":\"src/Application/OrdersService.cs\",\"line\":\"$pub_line\""
 assert_contains "publish is a handoff" "$blob" '"handoff":"yes"'
 assert_contains "publish is asynchronous" "$blob" '"sync":"asynchronous"'
 assert_contains "publish is an unresolved broker hand-off" "$blob" '"sync":"asynchronous","resolution":"unresolved","mechanism":"broker","handoff":"yes"'
-save_line="$(grep -n 'Repository.Save' "$repo/src/Application/OrdersService.cs" | awk -F: 'NR==1{print $1}')"
+save_line="$(line_of 'Repository.Save' "$repo/src/Application/OrdersService.cs")"
 assert_contains "save cites its call site" "$blob" "\"line\":\"$save_line\""
 assert_contains "save is synchronous" "$blob" '"sync":"synchronous"'
 assert_contains "trace is complete" "$blob" '"truncated": "no"'
@@ -101,7 +96,7 @@ assert_contains "summary names the entry" "$render_out" "entry=/orders/{id}"
 assert_contains "summary splits the unresolved hops" "$render_out" "unresolved=2 external=0 di=1 handoffs=1"
 assert_contains "async arrow" "$md" "-->>"
 assert_contains "sync arrow" "$md" "->>"
-assert_contains "handoff names map-events" "$md" "handoff /architecture:map-events"
+assert_contains "the arrow marks the handoff" "$md" "unresolved broker handoff"
 assert_contains "unresolved label is on the diagram" "$md" "unresolved"
 assert_contains "statically-resolved label is on the diagram" "$md" "statically-resolved"
 assert_not_contains "render writes no dsl file" "$(ls "$out")" "flow.dsl"
@@ -148,8 +143,7 @@ public class Flow {
     }
 }
 CS
-git -C "$order" add src
-git -C "$order" commit --quiet -m "order"
+commit_all "$order"
 order_record="$TEST_TMPDIR/order.json"
 bash "$COLLECT" --repo "$order" --entry "Entry" --out "$order_record" >/dev/null
 assert_equals "order collect exits 0" "$?" "0"
@@ -274,8 +268,7 @@ public class Twin {
     }
 }
 CS
-git -C "$bind" add src
-git -C "$bind" commit --quiet -m "bind"
+commit_all "$bind"
 bind_json="$TEST_TMPDIR/bind.json"
 bash "$COLLECT" --repo "$bind" --entry "Run" --out "$bind_json" >/dev/null
 assert_equals "bind: collect exits 0" "$?" "0"
@@ -362,8 +355,7 @@ public class Pricing {
     }
 }
 CS
-git -C "$infer" add src
-git -C "$infer" commit --quiet -m "infer"
+commit_all "$infer"
 infer_json="$TEST_TMPDIR/infer.json"
 bash "$COLLECT" --repo "$infer" --entry "OrderHandler.Handle" --out "$infer_json" >/dev/null
 assert_contains "a field declared in a base class is inferred" "$(hops_of "$infer_json" Quote)" '"callee_file":"src/Domain/Pricing.cs","callee_line":"3","sync":"synchronous","resolution":"inferred"'
@@ -449,8 +441,7 @@ public static class Nested {
     }
 }
 CS
-git -C "$entry_repo" add src
-git -C "$entry_repo" commit --quiet -m "entry"
+commit_all "$entry_repo"
 entry_json="$TEST_TMPDIR/entry.json"
 run_entry() {
   bash "$COLLECT" --repo "$entry_repo" --entry "$1" --out "$entry_json" 2>&1
@@ -528,15 +519,10 @@ assert_not_contains "no refusal advises a file the grammar cannot name" "$two$ba
 bad="$(bash "$COLLECT" --repo "$repo" --entry "/missing" --out "$TEST_TMPDIR/missing.json" 2>&1)"
 assert_equals "missing entry exits 3" "$?" "3"
 assert_contains "missing entry states the reason" "$bad" "refused: entry point not found"
-if [[ ! -f "$TEST_TMPDIR/missing.json" ]]; then
-  pass "missing entry writes nothing"
-else
-  fail "missing entry wrote a record" "present"
-fi
+assert_absent "missing entry writes nothing" "$TEST_TMPDIR/missing.json"
 
 printf 'public class Short\n{\n    public Task Entry() => service.DoWork();\n    public void Other()\n    {\n        Helper.Run();\n    }\n}\n' >"$repo/src/Transport/Short.cs"
-git -C "$repo" add src
-git -C "$repo" commit --quiet -m "expression-bodied"
+commit_all "$repo"
 expr="$(bash "$COLLECT" --repo "$repo" --entry "Entry" --out "$TEST_TMPDIR/expr.json" 2>&1)"
 assert_equals "expression-bodied entry exits 3" "$?" "3"
 assert_contains "expression-bodied entry states the reason" "$expr" "no block body"
@@ -547,8 +533,7 @@ git -C "$repo" commit --quiet -m "drop expression-bodied"
 printf 'outside.cs\n' >"$repo/.gitignore"
 printf 'public class Outside\n{\n    public void LinkedEntry()\n    {\n        Helper.Run();\n    }\n}\n' >"$repo/outside.cs"
 ln -s ../../outside.cs "$repo/src/Transport/Linked.cs"
-git -C "$repo" add .gitignore src
-git -C "$repo" commit --quiet -m "symlink"
+commit_all "$repo"
 linked="$(bash "$COLLECT" --repo "$repo" --entry "LinkedEntry" --out "$TEST_TMPDIR/linked.json" 2>&1)"
 assert_equals "a tracked symlink is not a source" "$?" "3"
 assert_contains "the symlinked entry is not found" "$linked" "refused: entry point not found"
@@ -556,8 +541,7 @@ git -C "$repo" rm --quiet src/Transport/Linked.cs
 git -C "$repo" commit --quiet -m "drop symlink"
 
 cp "$repo/src/Transport/OrdersEndpoint.cs" "$repo/src/Transport/OrdersEndpoint2.cs"
-git -C "$repo" add src
-git -C "$repo" commit --quiet -m "duplicate"
+commit_all "$repo"
 dup="$(bash "$COLLECT" --repo "$repo" --entry "/orders/{id}" --out "$TEST_TMPDIR/dup.json" 2>&1)"
 assert_equals "duplicate entry exits 3" "$?" "3"
 assert_contains "duplicate entry names both sites" "$dup" "OrdersEndpoint.cs"
@@ -568,16 +552,11 @@ git -C "$repo" commit --quiet -m "drop duplicate"
 py="$TEST_TMPDIR/pyonly"
 init_repo "$py"
 printf 'print("hi")\n' >"$py/main.py"
-git -C "$py" add main.py
-git -C "$py" commit --quiet -m "py"
+commit_all "$py"
 py_out="$(bash "$COLLECT" --repo "$py" --entry "main" --out "$TEST_TMPDIR/py.json" 2>&1)"
 assert_equals "non-csharp exits 3" "$?" "3"
 assert_contains "non-csharp states the adapter" "$py_out" "C#"
-if [[ ! -f "$TEST_TMPDIR/py.json" ]]; then
-  pass "non-csharp writes nothing"
-else
-  fail "non-csharp wrote a record" "present"
-fi
+assert_absent "non-csharp writes nothing" "$TEST_TMPDIR/py.json"
 
 flat="$TEST_TMPDIR/flat.json"
 tr '\n' ' ' <"$record" >"$flat"
@@ -586,11 +565,7 @@ mkdir -p "$flat_dir"
 flat_err="$(bash "$RENDER" --record "$flat" --out "$flat_dir" 2>&1)"
 assert_equals "reformatted record exits 1" "$?" "1"
 assert_contains "reformatted record names the layout" "$flat_err" "one-object-per-line"
-if [[ ! -f "$flat_dir/flow.md" ]]; then
-  pass "reformatted record writes nothing"
-else
-  fail "reformatted record wrote flow.md" "present"
-fi
+assert_absent "reformatted record writes nothing" "$flat_dir/flow.md"
 
 collapse_json="$TEST_TMPDIR/collapse.json"
 cat >"$collapse_json" <<'JSON'

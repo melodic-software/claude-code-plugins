@@ -305,12 +305,11 @@ committed_file() {
 AGENTS_STATE="none"
 AGENTS_TOKEN=""
 CLAUDE_STATE="none"
-# gitleaks' generic-api-key rule reads these parser TOKEN names as secrets; they hold none.
-CLAUDE_TOKEN="" # gitleaks:allow
-CLAUDE_SHIM=0   # gitleaks:allow
-CLAUDE_SAME=0   # gitleaks:allow
+CLAUDE_TOKEN="" # gitleaks:allow (false-positive: an empty parser state, no secret)
+CLAUDE_SHIM=0
+CLAUDE_SAME=0
 AGENTS_FILE=""
-CLAUDE_FILE="" # gitleaks:allow
+CLAUDE_FILE=""
 
 if [[ $STDIN_MODE -eq 1 ]]; then
   SCRATCH="$(mktemp -d)" || exit 2
@@ -367,17 +366,17 @@ else
   explain "CLAUDE.md: $CLAUDE_STATE"
 fi
 
-if [[ "$AGENTS_STATE" != "none" ]]; then
+if [[ "$AGENTS_STATE" == "none" ]]; then
+  CHOSEN="CLAUDE.md"
+  STATE="$CLAUDE_STATE"
+  TOKEN="$CLAUDE_TOKEN"
+else
   CHOSEN="AGENTS.md"
   STATE="$AGENTS_STATE"
   TOKEN="$AGENTS_TOKEN"
   if [[ "$CLAUDE_STATE" != "none" ]]; then
     echo "duplicate: CLAUDE.md also carries a convention-home region; AGENTS.md is canonical, remove the CLAUDE.md copy" >&2
   fi
-else
-  CHOSEN="CLAUDE.md"
-  STATE="$CLAUDE_STATE"
-  TOKEN="$CLAUDE_TOKEN"
 fi
 [[ $STDIN_MODE -eq 1 ]] && CHOSEN="stdin"
 explain "chosen:    $CHOSEN ($STATE)"

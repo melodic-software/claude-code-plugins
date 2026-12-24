@@ -73,12 +73,6 @@ describe("computeCoveragePlan", () => {
   });
 });
 
-/**
- * Largest interval between consecutive points, counting 0 and the end.
- *
- * @param {number[]} points
- * @param {number} durationSec
- */
 function largestGap(points, durationSec) {
   const sorted = [0, ...[...points].sort((a, b) => a - b), durationSec];
   return Math.max(...sorted.slice(1).map((t, i) => t - sorted[i]));

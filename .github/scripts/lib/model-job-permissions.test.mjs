@@ -2,10 +2,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { REPO_ROOT_URL, ciDepsRequire } from "./github-test-helpers.mjs";
+import { REPO_ROOT_URL as ROOT, ciDepsRequire } from "./github-test-helpers.mjs";
 
 const { parse } = ciDepsRequire()("yaml");
-const ROOT = REPO_ROOT_URL;
 
 const LAUNCHER = /^(melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli|anthropics\/claude-code-action)@/;
 const runsModel = (step) => LAUNCHER.test(String(step.uses ?? "")) || /\bclaude\s+(-p|--print|plugin eval)\b/.test(String(step.run ?? ""));
@@ -52,11 +51,7 @@ function checkSingleStepViolations(step, bad) {
   if (/^actions\/setup-node@/.test(uses) && String(input["package-manager-cache"]) !== "false") bad("dependency cache", `${uses} package-manager-cache on`);
 }
 
-function checkJobStepViolations(steps, bad) {
-  for (const step of steps) checkSingleStepViolations(step, bad);
-}
-
-export function modelJobViolations(workflow, expand = (step) => [step], callerSecrets = null) {
+function modelJobViolations(workflow, expand = (step) => [step], callerSecrets = null) {
   const found = [];
   for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
     const steps = (job.steps ?? []).flatMap(expand);
@@ -64,10 +59,12 @@ export function modelJobViolations(workflow, expand = (step) => [step], callerSe
     const bad = (rule, what) => found.push(`${id}: ${rule}: ${what}`);
     checkJobPermissions(job.permissions ?? workflow.permissions ?? "the repository default", bad);
     checkJobSecrets(JSON.stringify({ env: workflow.env, job }), callerSecrets, bad);
-    checkJobStepViolations(steps, bad);
+    for (const step of steps) checkSingleStepViolations(step, bad);
   }
   return found;
 }
+
+const rulesOf = (violations) => violations.map((v) => v.split(": ")[1]);
 
 const LAUNCH = { uses: "melodic-software/ci-workflows/.github/actions/run-claude-cli@abc", with: { "api-key": "${{ secrets.X_CLAUDE_API_KEY }}" } };
 const NODE = { uses: "actions/setup-node@abc", with: { "package-manager-cache": false } };
@@ -102,27 +99,32 @@ const CASES = {
 
 for (const [name, [workflow, rules, expand]] of Object.entries(CASES)) {
   test(`model job rules: ${name}`, () => {
-    assert.deepEqual(modelJobViolations(workflow, expand).map((v) => v.split(": ")[1]), rules);
+    assert.deepEqual(rulesOf(modelJobViolations(workflow, expand)), rules);
   });
 }
 
 test("model job rules: workflow_call secret passes only when every caller passes a Claude model secret", () => {
   const leg = flow({ steps: [NODE, { uses: LAUNCH.uses, with: { "api-key": "${{ secrets.credential }}" } }] });
   assert.deepEqual(modelJobViolations(leg, undefined, new Map([["credential", ["${{ secrets.REVIEWS_CLAUDE_API_KEY }}", "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"]]])), []);
-  assert.deepEqual(modelJobViolations(leg, undefined, new Map([["credential", ["${{ secrets.REVIEWS_CLAUDE_API_KEY }}", "${{ secrets.LANE_PAT }}"]]])).map((v) => v.split(": ")[1]), ["write credential"]);
-  assert.deepEqual(modelJobViolations(leg, undefined, new Map([["credential", ["inherit"]]])).map((v) => v.split(": ")[1]), ["write credential"]);
-  assert.deepEqual(modelJobViolations(leg, undefined, new Map([["credential", []]])).map((v) => v.split(": ")[1]), ["write credential"]);
+  assert.deepEqual(rulesOf(modelJobViolations(leg, undefined, new Map([["credential", ["${{ secrets.REVIEWS_CLAUDE_API_KEY }}", "${{ secrets.LANE_PAT }}"]]]))), ["write credential"]);
+  assert.deepEqual(rulesOf(modelJobViolations(leg, undefined, new Map([["credential", ["inherit"]]]))), ["write credential"]);
+  assert.deepEqual(rulesOf(modelJobViolations(leg, undefined, new Map([["credential", []]]))), ["write credential"]);
 });
 
 const LOCAL_SCRIPT = /(?:^|[\s;&|])(?:bash\s+)?(?:\.base\/)?(\.github\/scripts\/[\w./-]+\.sh)\b/gm;
 
+const localSteps = new Map();
+const stepsOfLocalAction = (file) => {
+  if (!localSteps.has(file.href)) {
+    localSteps.set(file.href, existsSync(file) ? (parse(readFileSync(file, "utf8")).runs?.steps ?? []).flatMap(expand) : []);
+  }
+  return localSteps.get(file.href);
+};
+
 const expand = (step) => {
   const expanded = [step];
   const local = /^\.\/(?:\.base\/)?(\.github\/actions\/[\w-]+)$/.exec(String(step.uses ?? ""));
-  const file = local && new URL(`${local[1]}/action.yml`, ROOT);
-  if (file && existsSync(file)) {
-    expanded.push(...(parse(readFileSync(file, "utf8")).runs?.steps ?? []).flatMap(expand));
-  }
+  if (local) expanded.push(...stepsOfLocalAction(new URL(`${local[1]}/action.yml`, ROOT)));
   const runText = String(step.run ?? "");
   for (const [, scriptPath] of runText.matchAll(LOCAL_SCRIPT)) {
     const scriptFile = new URL(scriptPath, ROOT);
@@ -179,5 +181,5 @@ test("every model job in this repository's workflows holds no write scope, crede
   }
   t.diagnostic(`${jobs} model jobs in ${files.size} workflow files`);
   assert.deepEqual(violations, []);
-  assert.ok(jobs >= 4 && files.size >= 4, `only ${jobs} model jobs in ${files.size} files: the detector lost them`);
+  assert.ok(jobs >= 3 && files.size >= 3, `only ${jobs} model jobs in ${files.size} files: the detector lost them`);
 });

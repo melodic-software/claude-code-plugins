@@ -1,10 +1,4 @@
 #Requires -Version 7.4
-<#
-.SYNOPSIS
-Check: Driver inventory + signature health. Emits a CheckResult JSON on stdout.
-
-See reference/windows/check-catalog.md#8-driver-inventory for rubric.
-#>
 [CmdletBinding()]
 param([switch]$Human)
 
@@ -18,11 +12,6 @@ $ErrorActionPreference = 'Continue'
 . (Join-Path $PSScriptRoot '..\lib\Get-VendorUpdateCli.ps1')
 
 function Get-ActiveDefenderPlatformVersion {
-    <#
-    .SYNOPSIS
-    The platform folder name (e.g. 4.18.25010.11-0) the running Defender engine
-    loaded from, read from the WinDefend service ImagePath; $null when unreadable.
-    #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
@@ -37,17 +26,6 @@ function Get-ActiveDefenderPlatformVersion {
 }
 
 function Test-DefenderPlatformEvent {
-    <#
-    .SYNOPSIS
-    True when every image path a CodeIntegrity event names sits under the active
-    Defender platform folder: the benign shape a platform rollover produces.
-
-    .DESCRIPTION
-    Event paths arrive as \Device\HarddiskVolumeN\... or <drive>:\..., so the
-    match is on the folder tail rather than %ProgramData%. An event that also
-    names a path outside that folder (a platform process loading a foreign
-    image) is kept, so the exclusion can never hide a third-party load.
-    #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(
@@ -82,8 +60,7 @@ function Invoke-DriversCheck {
         "Get-WinEvent -FilterHashtable @{ LogName='Microsoft-Windows-CodeIntegrity/Operational'; Id=3001,3004 }"
     )
 
-    $FailureSummary = 'Driver inventory check failed.'
-    $CheckBody = {
+    $checkBody = {
         # spellchecker:ignore-next-line
         $drivers = @(Get-CimInstance -ClassName Win32_PnPSignedDriver -ErrorAction Stop |
                 Select-Object DeviceName, DriverVersion, DriverDate, Manufacturer)
@@ -208,7 +185,7 @@ function Invoke-DriversCheck {
             unsigned_in_store          = @($unsignedInStore | Select-Object -First 20)
             code_integrity_event_count = $ciEvents.Count
             code_integrity_newest_event_unix = $ciNewest ?
-                ([datetimeoffset]$ciNewest.TimeCreated).ToUnixTimeSeconds() : $null
+            ([datetimeoffset]$ciNewest.TimeCreated).ToUnixTimeSeconds() : $null
             code_integrity_platform_excluded_count = $platformEventCount
             defender_platform_version  = $platformVersion
             code_integrity_events      = @($ciEvents | ForEach-Object {
@@ -229,13 +206,14 @@ function Invoke-DriversCheck {
             vendor_update_clis         = $vendorClis
         }
 
-        $result = New-HealthResult -Id $id -Category $category -Os 'windows' `
+        New-HealthResult -Id $id -Category $category -Os 'windows' `
             -Severity $severity -Summary $summary -Detail $detail -Commands $commands `
             -NeedsAdmin $false -RanSuccessfully $true `
             -AdminFields $adminFields
     }
-    . (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1')
-    if ($PassThru) { return $result }
+    . (Join-Path $PSScriptRoot '..\lib\Invoke-HealthCheckEnvelope.ps1') -Id $id -Category $category `
+        -Commands $commands -FailureSummary 'Driver inventory check failed.' -Human:$Human -PassThru:$PassThru `
+        -CheckBody $checkBody
 }
 
 if ($MyInvocation.InvocationName -eq '.') { return }

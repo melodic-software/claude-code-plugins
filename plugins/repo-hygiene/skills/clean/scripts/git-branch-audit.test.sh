@@ -8,9 +8,17 @@ source "$SCRIPT_DIR/lib/test-helpers.sh"
 source "$SCRIPT_DIR/lib/real-tool.sh"
 
 AUDIT="$SCRIPT_DIR/git-branch-audit.sh"
-TEST_TMPDIR="$(cd "$(mktemp -d)" && pwd -P)"
+TEST_TMPDIR="$(mktemp -d)" && TEST_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 FAILED=0
+
+audit_in() { (cd "$1" && bash "$AUDIT" "${@:2}"); }
+base_audit() { GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" audit_in "$TEST_TMPDIR/repo"; }
+capture_path() { sed -n 's/^TipCapture: //p' <<<"$1"; }
+capture_of() { cat "$(capture_path "$1")"; }
+record_field() {
+  awk -v b="$2" -v k="${2%%: *}: " -v f="$3: " '$0 == b { p = 1; next } index($0, k) == 1 { p = 0 } p && index($0, f) == 1 { print substr($0, length(f) + 1); exit }' <<<"$1"
+}
 
 rc=0
 bash "$AUDIT" --help >/dev/null 2>&1 || rc=$?
@@ -19,7 +27,7 @@ assert_exit "--help exits 0" 0 "$rc"
 check_facts() {
   local label="$1" repo="$2" out="$3" cap b tip up ahead behind nod at
   local w_tip w_up w_ahead w_behind w_nod n want bad="" rows=0 has_default=0
-  cap="$(printf '%s\n' "$out" | sed -n 's/^TipCapture: //p')"
+  cap="$(capture_path "$out")"
   if [[ ! -f "$cap" ]]; then
     fail "$label: per-branch facts need a capture" "a capture file" "none"
     return
@@ -53,14 +61,10 @@ check_facts() {
   fi
 }
 
-git init -b main "$TEST_TMPDIR/repo" >/dev/null 2>&1
-git -C "$TEST_TMPDIR/repo" config user.email "t@example.com"
-git -C "$TEST_TMPDIR/repo" config user.name "Test"
-echo x >"$TEST_TMPDIR/repo/x"
-git -C "$TEST_TMPDIR/repo" add x
-git -C "$TEST_TMPDIR/repo" commit -m "init" >/dev/null
+git_test_init "$TEST_TMPDIR/repo" -b main
+git_test_commit "$TEST_TMPDIR/repo" x init
 
-out="$(GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
+out="$(base_audit)"
 check_facts "base repo" "$TEST_TMPDIR/repo" "$out"
 assert_contains "lists branch" "$out" "Branch:"
 assert_contains "protects current" "$out" "Tier: PROTECTED"
@@ -69,29 +73,28 @@ assert_not_contains "no deletion" "$out" "Deleted:"
 
 assert_not_contains "no placeholder owner/repo" "$out" "{owner}"
 
+pr_list() {
+  local rows=""
+  while (($#)); do
+    rows+="${rows:+,}{\"headRefName\":\"$1\",\"state\":\"$2\",\"number\":$3,\"headRefOid\":\"$4\"}"
+    shift 4
+  done
+  printf '[%s]\n' "$rows"
+}
+
 if command -v jq >/dev/null 2>&1; then
   fake_bin="$TEST_TMPDIR/fake-bin"
-  mkdir -p "$fake_bin"
-  cat >"$fake_bin/gh" <<'FAKEGH'
-#!/usr/bin/env bash
-case "$*" in
-  *pr\ list*)
-    printf '%s\n' '[{"headRefName":"feat/closed","state":"CLOSED","number":99,"headRefOid":"abc"}]'
-    ;;
-  *) exit 1 ;;
-esac
-FAKEGH
-  chmod +x "$fake_bin/gh"
+  write_pr_list_gh "$fake_bin" "$(pr_list feat/closed CLOSED 99 abc)"
   git -C "$TEST_TMPDIR/repo" checkout -b feat/closed >/dev/null 2>&1 || true
   git -C "$TEST_TMPDIR/repo" checkout main >/dev/null 2>&1 || git -C "$TEST_TMPDIR/repo" checkout -b main >/dev/null 2>&1
-  closed_out="$(PATH="$fake_bin:$PATH" GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
+  closed_out="$(PATH="$fake_bin:$PATH" base_audit)"
   assert_contains "closed pr review tier" "$closed_out" "Tier: REVIEW"
   assert_contains "closed pr reason" "$closed_out" "PR closed without merge"
   assert_contains "complete map reports its size" "$closed_out" "PRCount: 1"
   assert_not_contains "complete map is not flagged truncated" "$closed_out" "PRDataTruncated:"
   assert_not_contains "complete map is not flagged unavailable" "$closed_out" "PRDataUnavailable:"
 
-  trunc_out="$(PATH="$fake_bin:$PATH" CLEAN_PR_LIST_LIMIT=1 GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
+  trunc_out="$(PATH="$fake_bin:$PATH" CLEAN_PR_LIST_LIMIT=1 base_audit)"
   assert_contains "truncated map is announced" "$trunc_out" "PRDataTruncated:"
   assert_contains "truncated map still reports its count" "$trunc_out" "PRCount: 1"
 
@@ -100,30 +103,14 @@ FAKEGH
   assert_file_absent "a live GitHub cool-down: the default-branch and PR-map reads go through lib/gh.sh and gh is not called" "$TEST_TMPDIR/cool/gh-called"
 
   empty_bin="$TEST_TMPDIR/empty-pr-bin"
-  mkdir -p "$empty_bin"
-  cat >"$empty_bin/gh" <<'EMPTYGH'
-#!/usr/bin/env bash
-case "$*" in
-  *pr\ list*) printf '%s\n' '[]' ;;
-  *) exit 1 ;;
-esac
-EMPTYGH
-  chmod +x "$empty_bin/gh"
-  empty_pr_out="$(PATH="$empty_bin:$PATH" GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
+  write_pr_list_gh "$empty_bin" '[]'
+  empty_pr_out="$(PATH="$empty_bin:$PATH" base_audit)"
   assert_contains "a repo with no PRs reports a real count" "$empty_pr_out" "PRCount: 0"
   assert_not_contains "a repo with no PRs is not called unavailable" "$empty_pr_out" "PRDataUnavailable:"
 
   junk_bin="$TEST_TMPDIR/junk-pr-bin"
-  mkdir -p "$junk_bin"
-  cat >"$junk_bin/gh" <<'JUNKGH'
-#!/usr/bin/env bash
-case "$*" in
-  *pr\ list*) printf '%s\n' 'not json at all' ;;
-  *) exit 1 ;;
-esac
-JUNKGH
-  chmod +x "$junk_bin/gh"
-  junk_out="$(PATH="$junk_bin:$PATH" GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
+  write_pr_list_gh "$junk_bin" 'not json at all'
+  junk_out="$(PATH="$junk_bin:$PATH" base_audit)"
   assert_contains "unparsable gh output is unavailable" "$junk_out" "PRDataUnavailable:"
   assert_not_contains "unparsable gh output fabricates no count" "$junk_out" "PRCount:"
 
@@ -136,38 +123,28 @@ JUNKGH
   assert_contains "helper: missing map file is unavailable" "$helper_out" "PRDataUnavailable:"
   assert_not_contains "helper: missing map file reports no count" "$helper_out" "PRCount:"
 
-  mapfail_out="$(
-    PATH="$fake_bin:$PATH" TMPDIR="$TEST_TMPDIR/no-such-tmpdir" \
-      GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" \
-      bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'" 2>&1
-  )"
+  mapfail_out="$(PATH="$fake_bin:$PATH" TMPDIR="$TEST_TMPDIR/no-such-tmpdir" base_audit 2>&1)"
   assert_contains "unwritable TMPDIR is unavailable" "$mapfail_out" "PRDataUnavailable:"
   assert_not_contains "unwritable TMPDIR reports no count" "$mapfail_out" "PRCount:"
+else
+  skip_case "PR-map cases need jq"
 fi
-
-FAILGH_BIN="$TEST_TMPDIR/failgh-bin"
-mkdir -p "$FAILGH_BIN"
-printf '#!/usr/bin/env bash\nexit 1\n' >"$FAILGH_BIN/gh"
-chmod +x "$FAILGH_BIN/gh"
-failed_out="$(PATH="$FAILGH_BIN:$PATH" GIT_DIR="$TEST_TMPDIR/repo/.git" GIT_WORK_TREE="$TEST_TMPDIR/repo" bash -c "cd '$TEST_TMPDIR/repo' && bash '$AUDIT'")"
-assert_contains "failed lookup says so" "$failed_out" "PRDataUnavailable:"
-assert_not_contains "failed lookup reports no count" "$failed_out" "PRCount:"
 
 STUB_BIN="$TEST_TMPDIR/stub-bin"
 mkdir -p "$STUB_BIN"
 printf '#!/usr/bin/env bash\nexit 1\n' >"$STUB_BIN/gh"
 chmod +x "$STUB_BIN/gh"
+export PATH="$STUB_BIN:$PATH"
+failed_out="$(base_audit)"
+assert_contains "failed lookup says so" "$failed_out" "PRDataUnavailable:"
+assert_not_contains "failed lookup reports no count" "$failed_out" "PRCount:"
 
 WT_REPO="$TEST_TMPDIR/wt-repo"
-git init -q -b main "$WT_REPO"
-git -C "$WT_REPO" config user.email "t@example.com"
-git -C "$WT_REPO" config user.name "Test"
-echo x >"$WT_REPO/x"
-git -C "$WT_REPO" add x
-git -C "$WT_REPO" commit -qm init
+git_test_init "$WT_REPO" -b main
+git_test_commit "$WT_REPO" x init
 git -C "$WT_REPO" branch feat/parked
 git -C "$WT_REPO" worktree add -q "$TEST_TMPDIR/wt-linked" feat/parked
-wt_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$WT_REPO' && bash '$AUDIT'")"
+wt_out="$(audit_in "$WT_REPO")"
 check_facts "worktree repo" "$WT_REPO" "$wt_out"
 assert_contains "worktree branch own tier" "$wt_out" "Tier: WORKTREE"
 assert_contains "worktree branch reason" "$wt_out" "clean up the worktree first"
@@ -177,42 +154,29 @@ assert_contains "worktree branch reports its linked worktree path" "$wt_out" "Wo
 assert_not_contains "only WORKTREE branches carry a Worktree line" "$(printf '%s\n' "$wt_out" | awk '/^Tier: /{t=$2} /^Worktree: /&&t!="WORKTREE"{print}')" "Worktree:"
 
 NU_REPO="$TEST_TMPDIR/nu-repo"
-git init -q --bare "$TEST_TMPDIR/nu-origin.git"
-git init -q -b main "$NU_REPO"
-git -C "$NU_REPO" config user.email "t@example.com"
-git -C "$NU_REPO" config user.name "Test"
-echo a >"$NU_REPO/a"
-git -C "$NU_REPO" add a
-git -C "$NU_REPO" commit -qm init
-git -C "$NU_REPO" remote add origin "$TEST_TMPDIR/nu-origin.git"
-git -C "$NU_REPO" push -q origin HEAD:main
-git -C "$NU_REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+git_test_init "$NU_REPO" -b main
+git_test_commit "$NU_REPO" a init
+git_test_publish "$NU_REPO" "$TEST_TMPDIR/nu-origin.git"
 git -C "$NU_REPO" checkout -q -b feat/never-pushed
-echo b >"$NU_REPO/b"
-git -C "$NU_REPO" add b
-git -C "$NU_REPO" commit -qm b
+git_test_commit "$NU_REPO" b "explain [origin/x: gone] in the output"
 git -C "$NU_REPO" checkout -q main
-nu_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT'")"
+nu_out="$(audit_in "$NU_REPO")"
 check_facts "no-upstream repo" "$NU_REPO" "$nu_out"
 assert_contains "no-upstream unpushed line" "$nu_out" "no upstream, 1 commits not on origin/main"
 assert_contains "no-upstream own review class" "$nu_out" "Reason: no upstream, 1 commits not on origin/main"
 
 git -C "$NU_REPO" checkout -q -b feat/tracked-unfetched
-echo c >"$NU_REPO/c"
-git -C "$NU_REPO" add c
-git -C "$NU_REPO" commit -qm c
+git_test_commit "$NU_REPO" c c
 git -C "$NU_REPO" config branch.feat/tracked-unfetched.remote origin
 git -C "$NU_REPO" config branch.feat/tracked-unfetched.merge refs/heads/feat/tracked-unfetched
 git -C "$NU_REPO" checkout -q main
-uf_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT'")"
+uf_out="$(audit_in "$NU_REPO")"
 check_facts "unfetched-upstream repo" "$NU_REPO" "$uf_out"
 assert_not_contains "unfetched upstream not echoed literally" "$uf_out" "@{upstream}"
 assert_contains "unfetched upstream falls to no-upstream count" "$uf_out" "no upstream, 1 commits not on origin/main"
 
 git -C "$NU_REPO" checkout -q -b feat/gone
-echo g >"$NU_REPO/g"
-git -C "$NU_REPO" add g
-git -C "$NU_REPO" commit -qm g
+git_test_commit "$NU_REPO" g g
 git -C "$NU_REPO" push -q -u origin feat/gone
 echo g2 >>"$NU_REPO/g"
 git -C "$NU_REPO" add g
@@ -220,7 +184,7 @@ git -C "$NU_REPO" commit -qm g2
 git -C "$NU_REPO" push -q origin --delete feat/gone
 git -C "$NU_REPO" fetch -q --prune origin
 git -C "$NU_REPO" checkout -q main
-gone_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT'")"
+gone_out="$(audit_in "$NU_REPO")"
 check_facts "gone-upstream repo" "$NU_REPO" "$gone_out"
 assert_contains "gone+unpushed is review not likely-safe" "$gone_out" "Reason: upstream gone, 2 commits not on origin/main"
 assert_contains "gone+unpushed is LOSSY (deletable, loses work), never LIKELY-SAFE" "$gone_out" "Tier: LOSSY
@@ -235,7 +199,7 @@ assert_not_contains "no operation, no OperationInProgress line" "$gone_out" "Ope
 
 op_file="$(git -C "$NU_REPO" rev-parse --path-format=absolute --git-path MERGE_HEAD)"
 git -C "$NU_REPO" rev-parse HEAD >"$op_file"
-op_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT'")"
+op_out="$(audit_in "$NU_REPO")"
 rm -f "$op_file"
 assert_contains "operation in progress is announced" "$op_out" "OperationInProgress: $op_file"
 assert_contains "operation is named in the MainCheckout block" "$op_out" "MainCheckoutOperation: MERGE_HEAD $op_file"
@@ -245,18 +209,14 @@ assert_not_contains "no SAFE tier while an operation is in progress" "$op_out" "
 assert_not_contains "no LIKELY-SAFE tier while an operation is in progress" "$op_out" "Tier: LIKELY-SAFE"
 
 git -C "$NU_REPO" checkout -q --detach
-det_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT'")"
+det_out="$(audit_in "$NU_REPO")"
 git -C "$NU_REPO" checkout -q main
 assert_contains "detached HEAD is reported" "$det_out" "MainCheckout: detached at "
 assert_not_contains "detached HEAD is not an operation" "$det_out" "OperationInProgress:"
 
 CM="$TEST_TMPDIR/cm-repo"
-git init -q -b main "$CM"
-git -C "$CM" config user.email "t@example.com"
-git -C "$CM" config user.name "Test"
-echo base >"$CM/f"
-git -C "$CM" add f
-git -C "$CM" commit -qm base
+git_test_init "$CM" -b main
+git_test_commit "$CM" f base
 git -C "$CM" branch feat/conflict
 echo main-side >"$CM/f"
 git -C "$CM" commit -qam main-side
@@ -269,7 +229,7 @@ echo scratch >"$CM/untracked"
 mkdir "$CM/newdir"
 echo a >"$CM/newdir/a"
 echo b >"$CM/newdir/b"
-cm_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$CM' && bash '$AUDIT'")"
+cm_out="$(audit_in "$CM")"
 check_facts "conflicted-merge repo" "$CM" "$cm_out"
 assert_contains "conflicted merge is named in the MainCheckout block" "$cm_out" "MainCheckoutOperation: MERGE_HEAD "
 assert_contains "dirty count covers the conflicted file, an untracked file and each file in an untracked directory" "$cm_out" "MainCheckoutDirty: 4"
@@ -279,22 +239,16 @@ assert_not_contains "no LOSSY tier mid-merge" "$cm_out" "Tier: LOSSY"
 
 GC_REPO="$TEST_TMPDIR/gc-repo"
 git init -q --bare "$TEST_TMPDIR/gc-origin.git"
-git init -q -b main "$GC_REPO"
-git -C "$GC_REPO" config user.email "t@example.com"
-git -C "$GC_REPO" config user.name "Test"
-echo a >"$GC_REPO/a"
-git -C "$GC_REPO" add a
-git -C "$GC_REPO" commit -qm init
+git_test_init "$GC_REPO" -b main
+git_test_commit "$GC_REPO" a init
 git -C "$GC_REPO" remote add origin "$TEST_TMPDIR/gc-origin.git"
 git -C "$GC_REPO" checkout -q -b feat/gone-nocmp
-echo g >"$GC_REPO/g"
-git -C "$GC_REPO" add g
-git -C "$GC_REPO" commit -qm g
+git_test_commit "$GC_REPO" g g
 git -C "$GC_REPO" push -q -u origin feat/gone-nocmp
 git -C "$GC_REPO" push -q origin --delete feat/gone-nocmp
 git -C "$GC_REPO" fetch -q --prune origin
 git -C "$GC_REPO" checkout -q main
-gc_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$GC_REPO' && bash '$AUDIT'")"
+gc_out="$(audit_in "$GC_REPO")"
 check_facts "gone + no default repo" "$GC_REPO" "$gc_out"
 assert_contains "gone + no default to compare fails closed to review" "$gc_out" "Reason: upstream gone, cannot compare against origin/main"
 assert_not_contains "gone + no default is never likely-safe" "$gc_out" "Tier: LIKELY-SAFE"
@@ -313,30 +267,24 @@ bash "$AUDIT" --bogus >/dev/null 2>&1 || rc=$?
 assert_exit "unknown arg exits 2" 2 "$rc"
 
 git -C "$NU_REPO" checkout -q -b feat/tracked
-echo t1 >"$NU_REPO/t1"
-git -C "$NU_REPO" add t1
-git -C "$NU_REPO" commit -qm t1
-echo t2 >"$NU_REPO/t2"
-git -C "$NU_REPO" add t2
-git -C "$NU_REPO" commit -qm t2
+git_test_commit "$NU_REPO" t1 t1
+git_test_commit "$NU_REPO" t2 t2
 git -C "$NU_REPO" push -q -u origin feat/tracked
 git -C "$NU_REPO" reset -q --hard HEAD~1
-echo t3 >"$NU_REPO/t3"
-git -C "$NU_REPO" add t3
-git -C "$NU_REPO" commit -qm t3
+git_test_commit "$NU_REPO" t3 t3
 git -C "$NU_REPO" checkout -q main
 git -C "$NU_REPO" branch '#7-lead'
 tracked_tip="$(git -C "$NU_REPO" rev-parse refs/heads/feat/tracked)"
 never_tip="$(git -C "$NU_REPO" rev-parse refs/heads/feat/never-pushed)"
 lead_tip="$(git -C "$NU_REPO" rev-parse 'refs/heads/#7-lead')"
-tip_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT'")"
+tip_out="$(audit_in "$NU_REPO")"
 check_facts "tip-capture repo" "$NU_REPO" "$tip_out"
 assert_contains "Tip line follows Branch line" "$tip_out" "Branch: feat/never-pushed
 Tip: $never_tip
 Tier: LOSSY"
 assert_contains "Tip line for the tracked branch" "$tip_out" "Tip: $tracked_tip"
 assert_not_contains "no branch is left without a resolved tip" "$tip_out" "Tip: unresolved"
-cap="$(printf '%s\n' "$tip_out" | sed -n 's/^TipCapture: //p')"
+cap="$(capture_path "$tip_out")"
 assert_file_exists "TipCapture path exists" "$cap"
 assert_contains "capture is under <common-dir>/repo-hygiene/branch-tips/" "$cap" "$NU_REPO/.git/repo-hygiene/branch-tips/"
 assert_file_absent "no .part left behind" "$cap.part"
@@ -349,11 +297,7 @@ assert_not_contains "a #-leading branch name does not fail the seal" "$tip_out" 
 assert_contains "capture row: #-leading branch is a row, not a comment" "$cap_body" "#7-lead	$lead_tip	"
 rows="$(awk -F'\t' 'NF == 10 && $2 ~ /^[0-9a-f]+$/ && length($2) >= 40 { n++ } END { print n + 0 }' "$cap")"
 heads="$(git -C "$NU_REPO" for-each-ref refs/heads/ | wc -l | tr -d ' ')"
-if [[ "$rows" == "$heads" ]]; then
-  pass "capture has one row per local branch ($rows)"
-else
-  fail "capture has one row per local branch" "$heads" "$rows"
-fi
+assert_eq "capture has one row per local branch ($rows)" "$heads" "$rows"
 
 TIPS_DIR="$NU_REPO/.git/repo-hygiene/branch-tips"
 printf '# old unused capture\n' >"$TIPS_DIR/20200101T000000Z-1.tsv"
@@ -361,42 +305,38 @@ printf '# old capture a deletion ran from\n' >"$TIPS_DIR/20200101T000000Z-2.tsv"
 printf '# its ledger\n' >"$TIPS_DIR/20200101T000000Z-2.deleted.tsv"
 printf '# stray file\n' >"$TIPS_DIR/notes.txt"
 touch -t 202001010000 "$TIPS_DIR/20200101T000000Z-1.tsv" "$TIPS_DIR/20200101T000000Z-2.tsv" "$TIPS_DIR/20200101T000000Z-2.deleted.tsv" "$TIPS_DIR/notes.txt"
-prune_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT'")"
+prune_out="$(audit_in "$NU_REPO")"
 assert_file_absent "a capture older than 30 days with no deletion ledger is pruned" "$TIPS_DIR/20200101T000000Z-1.tsv"
 assert_file_exists "an old capture a deletion ran from is kept as the restore record" "$TIPS_DIR/20200101T000000Z-2.tsv"
 assert_file_exists "an old deletion ledger is kept" "$TIPS_DIR/20200101T000000Z-2.deleted.tsv"
 assert_file_exists "a file that is not a capture is never pruned" "$TIPS_DIR/notes.txt"
 assert_file_exists "the previous run's recent capture is kept" "$cap"
 assert_contains "the prune is reported" "$prune_out" "TipCapturePruned: 1 unused captures older than 30 days"
-assert_file_exists "the new capture is sealed" "$(printf '%s\n' "$prune_out" | sed -n 's/^TipCapture: //p')"
+assert_file_exists "the new capture is sealed" "$(capture_path "$prune_out")"
 printf '# old unused capture\n' >"$TIPS_DIR/20200101T000000Z-3.tsv"
 touch -t 202001010000 "$TIPS_DIR/20200101T000000Z-3.tsv"
-PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT' --read-only" >/dev/null
+audit_in "$NU_REPO" --read-only >/dev/null
 assert_file_exists "--read-only prunes nothing" "$TIPS_DIR/20200101T000000Z-3.tsv"
 rm -f "$TIPS_DIR/20200101T000000Z-3.tsv"
 
-explicit_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT' --capture-file '$TEST_TMPDIR/explicit.tsv'")"
+explicit_out="$(audit_in "$NU_REPO" --capture-file "$TEST_TMPDIR/explicit.tsv")"
 assert_contains "--capture-file path reported" "$explicit_out" "TipCapture: $TEST_TMPDIR/explicit.tsv"
 assert_file_exists "--capture-file written" "$TEST_TMPDIR/explicit.tsv"
 
 printf 'x\n' >"$TEST_TMPDIR/blocker"
 err_rc=0
-err_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT' --capture-file '$TEST_TMPDIR/blocker/cap.tsv'")" || err_rc=$?
+err_out="$(audit_in "$NU_REPO" --capture-file "$TEST_TMPDIR/blocker/cap.tsv")" || err_rc=$?
 assert_exit "capture failure keeps exit 0 (audit is read-only)" 0 "$err_rc"
 assert_contains "capture failure reported" "$err_out" "TipCaptureError: cannot create $TEST_TMPDIR/blocker"
 assert_not_contains "capture failure prints no TipCapture path" "$err_out" "TipCapture: "
 assert_contains "capture failure still reports every tip" "$err_out" "Tip: $tracked_tip"
 
 printf 'x\n' >"$TEST_TMPDIR/busy.tsv.part"
-busy_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NU_REPO' && bash '$AUDIT' --capture-file '$TEST_TMPDIR/busy.tsv'")"
+busy_out="$(audit_in "$NU_REPO" --capture-file "$TEST_TMPDIR/busy.tsv")"
 assert_contains "pre-existing .part is refused" "$busy_out" "TipCaptureError: refusing to reuse existing $TEST_TMPDIR/busy.tsv.part"
 assert_not_contains "pre-existing .part yields no capture path" "$busy_out" "TipCapture: "
 assert_file_absent "pre-existing .part: nothing sealed" "$TEST_TMPDIR/busy.tsv"
-if [[ "$(cat "$TEST_TMPDIR/busy.tsv.part")" == "x" ]]; then
-  pass "pre-existing .part left untouched"
-else
-  fail "pre-existing .part left untouched" "x" "$(cat "$TEST_TMPDIR/busy.tsv.part")"
-fi
+assert_eq "pre-existing .part left untouched" "x" "$(cat "$TEST_TMPDIR/busy.tsv.part")"
 
 check_loss_invariants() {
   local label="$1" out="$2" bad
@@ -440,21 +380,10 @@ check_loss_invariants "gone + no default repo" "$gc_out"
 check_loss_invariants "tip-capture repo" "$tip_out"
 
 LR="$TEST_TMPDIR/loss-repo"
-git init -q --bare "$TEST_TMPDIR/loss-origin.git"
-git init -q -b main "$LR"
-git -C "$LR" config user.email "t@example.com"
-git -C "$LR" config user.name "Test"
-echo a >"$LR/a"
-git -C "$LR" add a
-git -C "$LR" commit -qm init
-git -C "$LR" remote add origin "$TEST_TMPDIR/loss-origin.git"
-git -C "$LR" push -q origin HEAD:main
-git -C "$LR" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
-lr_commit() {
-  echo "$1" >"$LR/$1"
-  git -C "$LR" add "$1"
-  git -C "$LR" commit -qm "$2"
-}
+git_test_init "$LR" -b main
+git_test_commit "$LR" a init
+git_test_publish "$LR" "$TEST_TMPDIR/loss-origin.git"
+lr_commit() { git_test_commit "$LR" "$1" "$2"; }
 git -C "$LR" checkout -q -b feat/never
 lr_commit n1 "never one"
 lr_commit n2 "never two"
@@ -502,7 +431,7 @@ git -C "$LR" fetch -q --prune origin
 
 lr_tip() { git -C "$LR" rev-parse "refs/heads/$1"; }
 lr_short() { git -C "$LR" rev-parse --short "refs/heads/$1${2:-}"; }
-lr_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$LR' && bash '$AUDIT'")"
+lr_out="$(audit_in "$LR")"
 check_facts "loss repo" "$LR" "$lr_out"
 check_loss_invariants "loss repo" "$lr_out"
 assert_no_line() {
@@ -621,27 +550,18 @@ if [[ -n "$block_pos" && -n "$last_record" && -n "$capture_pos" && "$block_pos" 
 else
   fail "loss block is printed after the records and before the capture line" "records < block < capture" "record=$last_record block=$block_pos capture=$capture_pos"
 fi
-assert_contains "capture row carries LOSSY" "$(cat "$(printf '%s\n' "$lr_out" | sed -n 's/^TipCapture: //p')")" "feat/never	$(lr_tip feat/never)	LOSSY	none	none	-	-	2	"
+assert_contains "capture row carries LOSSY" "$(capture_of "$lr_out")" "feat/never	$(lr_tip feat/never)	LOSSY	none	none	-	-	2	"
 
-cap3_out="$(PATH="$STUB_BIN:$PATH" CLEAN_LOSS_COMMITS_SHOWN=3 bash -c "cd '$LR' && bash '$AUDIT'")"
+cap3_out="$(CLEAN_LOSS_COMMITS_SHOWN=3 audit_in "$LR")"
 assert_contains "CLEAN_LOSS_COMMITS_SHOWN caps the listing" "$cap3_out" "LossCommit: feat/many $(lr_short feat/many ~2) many 10
 LossCommit: feat/many and 9 more"
 assert_no_line "CLEAN_LOSS_COMMITS_SHOWN: the fourth commit is not listed" "$cap3_out" '^LossCommit: feat/many [0-9a-f]+ many 9$'
 
 LP="$TEST_TMPDIR/landed-repo"
-git init -q --bare "$TEST_TMPDIR/landed-origin.git"
-git init -q -b main "$LP"
-git -C "$LP" config user.email "t@example.com"
-git -C "$LP" config user.name "Test"
-lp_commit() {
-  echo "$1" >"$LP/$1"
-  git -C "$LP" add "$1"
-  git -C "$LP" commit -qm "$2"
-}
+git_test_init "$LP" -b main
+lp_commit() { git_test_commit "$LP" "$1" "$2"; }
 lp_commit a init
-git -C "$LP" remote add origin "$TEST_TMPDIR/landed-origin.git"
-git -C "$LP" push -q origin HEAD:main
-git -C "$LP" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+git_test_publish "$LP" "$TEST_TMPDIR/landed-origin.git"
 for b in rebased squashed partial empty open; do
   git -C "$LP" checkout -q -b "feat/$b" main
   case "$b" in
@@ -675,16 +595,16 @@ LPRO="$TEST_TMPDIR/landed-ro"
 cp -a "$LP" "$LPRO"
 ro_mark="$TEST_TMPDIR/ro-mark"
 : >"$ro_mark"
-lpro_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$LPRO' && bash '$AUDIT' --read-only")"
+lpro_out="$(audit_in "$LPRO" --read-only)"
 assert_contains "--read-only: a squash-merged branch is still LIKELY-SAFE with its proof" "$lpro_out" "Landed: landed as a squash (tree patch-id)"
 ro_touched="$(find "$LPRO/.git" -newer "$ro_mark")"
 if [[ -z "$ro_touched" ]]; then pass "--read-only writes nothing under the git dir (no object, no file, no index refresh)"; else fail "--read-only writes nothing under the git dir" none "$ro_touched"; fi
-PATH="$STUB_BIN:$PATH" bash -c "cd '$LPRO' && bash '$AUDIT'" >/dev/null
+audit_in "$LPRO" >/dev/null
 if [[ -n "$(find "$LPRO/.git/objects" -type f -newer "$ro_mark")" ]]; then pass "a normal audit writes objects there (the read-only probe can see a write)"; else fail "a normal audit writes objects there" "a new object" none; fi
-lpro_nt="$(TMPDIR="$TEST_TMPDIR/no-such-dir" PATH="$STUB_BIN:$PATH" bash -c "cd '$LPRO' && bash '$AUDIT' --read-only")"
+lpro_nt="$(TMPDIR="$TEST_TMPDIR/no-such-dir" audit_in "$LPRO" --read-only)"
 assert_not_contains "--read-only without a throwaway directory gives no landed proof" "$lpro_nt" "Landed:"
 assert_contains "--read-only without a throwaway directory still audits the branches" "$lpro_nt" "Branch: feat/squashed"
-lp_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$LP' && bash '$AUDIT'")"
+lp_out="$(audit_in "$LP")"
 check_facts "landed repo" "$LP" "$lp_out"
 check_loss_invariants "landed repo" "$lp_out"
 assert_contains "cherry-picked branch: LIKELY-SAFE by patch-id, loss not assessed" "$lp_out" "Branch: feat/rebased
@@ -729,17 +649,8 @@ else
 fi
 if command -v jq >/dev/null 2>&1; then
   lp_bin="$TEST_TMPDIR/landed-pr-bin"
-  mkdir -p "$lp_bin"
-  printf '[{"headRefName":"feat/open","state":"OPEN","number":9,"headRefOid":"%s"}]\n' "$(lp_tip feat/open)" >"$lp_bin/prs.json"
-  cat >"$lp_bin/gh" <<FAKEGH
-#!/usr/bin/env bash
-case "\$*" in
-  *pr\ list*) cat "$lp_bin/prs.json" ;;
-  *) exit 1 ;;
-esac
-FAKEGH
-  chmod +x "$lp_bin/gh"
-  lp_pr_out="$(PATH="$lp_bin:$PATH" bash -c "cd '$LP' && bash '$AUDIT'")"
+  write_pr_list_gh "$lp_bin" "$(pr_list feat/open OPEN 9 "$(lp_tip feat/open)")"
+  lp_pr_out="$(PATH="$lp_bin:$PATH" audit_in "$LP")"
   assert_contains "landed branch with an OPEN PR keeps its verdict" "$lp_pr_out" "Branch: feat/open
 Tip: $(lp_tip feat/open)
 Tier: REVIEW"
@@ -749,23 +660,19 @@ else
 fi
 
 tsv() { local IFS=$'\t' && printf '%s\t' "$*"; }
-capture_of() { cat "$(printf '%s\n' "$1" | sed -n 's/^TipCapture: //p')"; }
 lp_cap="$(capture_of "$lp_out")"
 assert_contains "capture row: a cherry-picked branch records its proof" "$lp_cap" "$(tsv feat/rebased "$(lp_tip feat/rebased)" LIKELY-SAFE none none - - 1 'landed by patch-id (git cherry)')"
 assert_contains "capture row: a squashed branch records its proof" "$lp_cap" "$(tsv feat/squashed "$(lp_tip feat/squashed)" LIKELY-SAFE none none - - 2 'landed as a squash (tree patch-id)')"
 assert_contains "capture row: an unlanded branch records none" "$lp_cap" "$(tsv feat/partial "$(lp_tip feat/partial)" LOSSY none none - - 2 -)"
 lp_op="$(git -C "$LP" rev-parse --path-format=absolute --git-path MERGE_HEAD)"
 git -C "$LP" rev-parse HEAD >"$lp_op"
-lp_op_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$LP' && bash '$AUDIT'")"
+lp_op_out="$(audit_in "$LP")"
 rm -f "$lp_op"
 assert_not_contains "an operation in progress drops the Landed line with the tier" "$lp_op_out" "Landed:"
 assert_contains "an operation in progress records no proof" "$(capture_of "$lp_op_out")" "$(tsv feat/rebased "$(lp_tip feat/rebased)" REVIEW none none - - 1 -)"
 
 TE="$TEST_TMPDIR/tree-repo"
-git init -q --bare "$TEST_TMPDIR/tree-origin.git"
-git init -q -b main "$TE"
-git -C "$TE" config user.email "t@example.com"
-git -C "$TE" config user.name "Test"
+git_test_init "$TE" -b main
 te_commit() {
   local msg="$1" f
   shift
@@ -774,9 +681,7 @@ te_commit() {
   git -C "$TE" commit -qm "$msg"
 }
 te_commit init a
-git -C "$TE" remote add origin "$TEST_TMPDIR/tree-origin.git"
-git -C "$TE" push -q origin HEAD:main
-git -C "$TE" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+git_test_publish "$TE" "$TEST_TMPDIR/tree-origin.git"
 git -C "$TE" checkout -q -b feat/split main
 te_commit "branch one" p q
 te_commit "branch two" r
@@ -786,7 +691,7 @@ te_commit "main two" q r
 git -C "$TE" push -q origin main
 git -C "$TE" fetch -q --prune origin
 assert_no_line "tree fixture premise: git cherry finds no landed commit" "$(git -C "$TE" cherry origin/main feat/split)" '^-'
-te_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$TE' && bash '$AUDIT'")"
+te_out="$(audit_in "$TE")"
 check_facts "tree-equality repo" "$TE" "$te_out"
 check_loss_invariants "tree-equality repo" "$te_out"
 assert_contains "differently split commits, same final tree: LIKELY-SAFE by tree equality" "$te_out" "Branch: feat/split
@@ -801,33 +706,22 @@ Landed: landed as identical content (tree equals origin/main)"
 git -C "$TE" checkout -q feat/split
 te_more="$(te_commit "branch three" s && git -C "$TE" rev-parse HEAD)"
 git -C "$TE" checkout -q main
-te_more_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$TE' && bash '$AUDIT'")"
+te_more_out="$(audit_in "$TE")"
 assert_contains "one more commit on the branch breaks the equality: LOSSY" "$te_more_out" "Branch: feat/split
 Tip: $te_more
 Tier: LOSSY"
 
 MG="$TEST_TMPDIR/merge-repo"
-git init -q --bare "$TEST_TMPDIR/merge-origin.git"
-git init -q -b main "$MG"
-git -C "$MG" config user.email "t@example.com"
-git -C "$MG" config user.name "Test"
-mg_commit() {
-  echo "$1" >"$MG/$1"
-  git -C "$MG" add "$1"
-  git -C "$MG" commit -qm "$2"
-}
+git_test_init "$MG" -b main
+mg_commit() { git_test_commit "$MG" "$1" "$2"; }
 mg_commit a init
-git -C "$MG" remote add origin "$TEST_TMPDIR/merge-origin.git"
-git -C "$MG" push -q origin HEAD:main
-git -C "$MG" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+git_test_publish "$MG" "$TEST_TMPDIR/merge-origin.git"
 git -C "$MG" checkout -q -b side main
 mg_commit s "side one"
 git -C "$MG" checkout -q -b feat/evil main
 mg_commit x "branch one"
 git -C "$MG" merge -q --no-ff --no-commit side >/dev/null 2>&1
-echo evil >"$MG/extra"
-git -C "$MG" add extra
-git -C "$MG" commit -qm "merge side with extra content"
+git_test_commit "$MG" extra "merge side with extra content"
 git -C "$MG" checkout -q main
 git -C "$MG" cherry-pick side feat/evil^1 >/dev/null
 git -C "$MG" branch -q -D side
@@ -836,7 +730,7 @@ git -C "$MG" fetch -q --prune origin
 mg_cherry="$(git -C "$MG" cherry origin/main feat/evil)"
 assert_no_line "merge fixture premise: git cherry calls every listed commit landed" "$mg_cherry" '^\+'
 assert_contains "merge fixture premise: git cherry lists the branch's own commits" "$mg_cherry" "- "
-mg_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$MG' && bash '$AUDIT'")"
+mg_out="$(audit_in "$MG")"
 check_facts "merge-commit repo" "$MG" "$mg_out"
 check_loss_invariants "merge-commit repo" "$mg_out"
 assert_contains "a merge with unlanded content is not a landed proof: LOSSY" "$mg_out" "Branch: feat/evil
@@ -852,18 +746,9 @@ if command -v jq >/dev/null 2>&1; then
     git -C "$LR" checkout -q main
   done
   pr_bin="$TEST_TMPDIR/pr-state-bin"
-  mkdir -p "$pr_bin"
-  printf '[{"headRefName":"feat/pr-open","state":"OPEN","number":1,"headRefOid":"%s"},{"headRefName":"feat/pr-closed","state":"CLOSED","number":2,"headRefOid":"%s"},{"headRefName":"feat/pr-drift","state":"MERGED","number":3,"headRefOid":"%s"},{"headRefName":"feat/pr-squashed","state":"MERGED","number":4,"headRefOid":"%s"}]\n' \
-    "$(lr_tip feat/pr-open)" "$(lr_tip feat/pr-closed)" "$(git -C "$LR" rev-parse refs/heads/feat/pr-drift~1)" "$(lr_tip feat/pr-squashed)" >"$pr_bin/prs.json"
-  cat >"$pr_bin/gh" <<FAKEGH
-#!/usr/bin/env bash
-case "\$*" in
-  *pr\ list*) cat "$pr_bin/prs.json" ;;
-  *) exit 1 ;;
-esac
-FAKEGH
-  chmod +x "$pr_bin/gh"
-  pr_out="$(PATH="$pr_bin:$PATH" bash -c "cd '$LR' && bash '$AUDIT'")"
+  write_pr_list_gh "$pr_bin" "$(pr_list feat/pr-open OPEN 1 "$(lr_tip feat/pr-open)" feat/pr-closed CLOSED 2 "$(lr_tip feat/pr-closed)" \
+    feat/pr-drift MERGED 3 "$(lr_tip feat/pr-drift~1)" feat/pr-squashed MERGED 4 "$(lr_tip feat/pr-squashed)")"
+  pr_out="$(PATH="$pr_bin:$PATH" audit_in "$LR")"
   check_facts "PR-state repo" "$LR" "$pr_out"
   check_loss_invariants "PR-state repo" "$pr_out"
   assert_contains "OPEN PR: stays REVIEW, count shown and annotated" "$pr_out" "Branch: feat/pr-open
@@ -908,18 +793,12 @@ else
 fi
 
 NR="$TEST_TMPDIR/no-remote"
-git init -q -b main "$NR"
-git -C "$NR" config user.email "t@example.com"
-git -C "$NR" config user.name "Test"
-echo a >"$NR/a"
-git -C "$NR" add a
-git -C "$NR" commit -qm init
+git_test_init "$NR" -b main
+git_test_commit "$NR" a init
 git -C "$NR" checkout -q -b feat/local-only
-echo b >"$NR/b"
-git -C "$NR" add b
-git -C "$NR" commit -qm b
+git_test_commit "$NR" b b
 git -C "$NR" checkout -q main
-nr_out="$(PATH="$STUB_BIN:$PATH" bash -c "cd '$NR' && bash '$AUDIT'")"
+nr_out="$(audit_in "$NR")"
 check_facts "no-remote repo" "$NR" "$nr_out"
 check_loss_invariants "no-remote repo" "$nr_out"
 assert_contains "no remote: loss undetermined, stays REVIEW" "$nr_out" "Branch: feat/local-only
@@ -944,9 +823,7 @@ for a in "\$@"; do [[ "\$a" == "--remotes" ]] && exit 128; done
 exec "$REAL_GIT" "\$@"
 BROKENGIT
 chmod +x "$BROKEN_BIN/git"
-printf '#!/usr/bin/env bash\nexit 1\n' >"$BROKEN_BIN/gh"
-chmod +x "$BROKEN_BIN/gh"
-broken_out="$(PATH="$BROKEN_BIN:$PATH" bash -c "cd '$LR' && bash '$AUDIT'")"
+broken_out="$(PATH="$BROKEN_BIN:$PATH" audit_in "$LR")"
 check_facts "count-failure repo" "$LR" "$broken_out"
 check_loss_invariants "count-failure repo" "$broken_out"
 assert_contains "count failure: never-pushed branch stays REVIEW with the failure named" "$broken_out" "Branch: feat/never
@@ -991,9 +868,9 @@ fx_track() {
 fx_pr() {
   FX_PRS+=("$1 $2 $3 $4")
 }
-fx_now() {
+fx_commit_now() {
   FX_TS=$((FX_TS + 1))
-  NOWTS=$((FX_NOW - 3600 + FX_TS))
+  fx_commit "$1" $((FX_NOW - 3600 + FX_TS)) "${@:2}"
 }
 fx_rnd() {
   FX_SEED=$(((FX_SEED * 1103515245 + 12345) & 0x7fffffff))
@@ -1005,9 +882,7 @@ build_audit_fixture() {
   r="$d/repo"
   FX_MARK=() FX_STREAM="" FX_N=0 FX_CFG="" FX_PRS=() FX_TS=0 FX_SEED=20260929
   FX_NOW="$(date +%s)"
-  git init -q -b main "$r"
-  git -C "$r" config user.email "t@example.com"
-  git -C "$r" config user.name "Test"
+  git_test_init "$r" -b main
   git -C "$r" remote add origin "$d/nowhere.git"
   git -C "$r" remote add fork "$d/nowhere.git"
 
@@ -1026,20 +901,16 @@ build_audit_fixture() {
   done
   n=$((20 * pct / 100))
   for ((i = 1; i <= n; i++)); do
-    fx_now
-    fx_commit "prm$i.a" "$NOWTS" main6
-    fx_now
-    fx_commit "prm$i.b" "$NOWTS" "prm$i.a"
+    fx_commit_now "prm$i.a" main6
+    fx_commit_now "prm$i.b" "prm$i.a"
     fx_ref "refs/heads/feat/pr-merged-$i" "prm$i.b"
     fx_pr "feat/pr-merged-$i" MERGED $((1000 + i)) "prm$i.b"
   done
   n=$((5 * pct / 100))
   ((n > 0)) || n=1
   for ((i = 1; i <= n; i++)); do
-    fx_now
-    fx_commit "drift$i.a" "$NOWTS" main6
-    fx_now
-    fx_commit "drift$i.b" "$NOWTS" "drift$i.a"
+    fx_commit_now "drift$i.a" main6
+    fx_commit_now "drift$i.b" "drift$i.a"
     fx_ref "refs/heads/feat/drift-$i" "drift$i.b"
     fx_pr "feat/drift-$i" MERGED $((1100 + i)) "drift$i.a"
     fx_ref "refs/heads/feat/drift-ancestor-$i" "drift$i.a"
@@ -1047,15 +918,13 @@ build_audit_fixture() {
   done
   n=$((10 * pct / 100))
   for ((i = 1; i <= n; i++)); do
-    fx_now
-    fx_commit "closed$i" "$NOWTS" main6
+    fx_commit_now "closed$i" main6
     fx_ref "refs/heads/feat/closed-$i" "closed$i"
     fx_pr "feat/closed-$i" CLOSED $((1200 + i)) "closed$i"
   done
   n=$((3 * pct / 100))
   for ((i = 1; i <= n; i++)); do
-    fx_now
-    fx_commit "closedp$i" "$NOWTS" main6
+    fx_commit_now "closedp$i" main6
     fx_ref "refs/heads/feat/closed-pushed-$i" "closedp$i"
     fx_ref "refs/remotes/origin/feat/closed-pushed-$i" "closedp$i"
     fx_track "feat/closed-pushed-$i"
@@ -1063,24 +932,20 @@ build_audit_fixture() {
   done
   n=$((5 * pct / 100))
   for ((i = 1; i <= n; i++)); do
-    fx_now
-    fx_commit "open$i" "$NOWTS" main6
+    fx_commit_now "open$i" main6
     fx_ref "refs/heads/feat/open-$i" "open$i"
     fx_pr "feat/open-$i" OPEN $((1400 + i)) "open$i"
   done
   n=$((10 * pct / 100))
   for ((i = 1; i <= n; i++)); do
-    fx_now
-    fx_commit "gone$i.a" "$NOWTS" main6
-    fx_now
-    fx_commit "gone$i.b" "$NOWTS" "gone$i.a"
+    fx_commit_now "gone$i.a" main6
+    fx_commit_now "gone$i.b" "gone$i.a"
     fx_ref "refs/heads/feat/gone-$i" "gone$i.b"
     fx_track "feat/gone-$i"
   done
   n=$((20 * pct / 100))
   for ((i = 1; i <= n; i++)); do
-    fx_now
-    fx_commit "local$i" "$NOWTS" main6
+    fx_commit_now "local$i" main6
     fx_ref "refs/heads/wip/local-$i" "local$i"
     ((i % 5 == 0)) && fx_ref "refs/tags/keep-local-$i" "local$i"
     ((i % 7 == 0)) && fx_ref "refs/remotes/origin/elsewhere-$i" "local$i"
@@ -1094,108 +959,81 @@ build_audit_fixture() {
   done
   n=$((30 * pct / 100))
   for ((i = 1; i <= n; i++)); do
-    fx_now
-    fx_commit "pushed$i" "$NOWTS" main6
+    fx_commit_now "pushed$i" main6
     fx_ref "refs/heads/feat/pushed-$i" "pushed$i"
     fx_ref "refs/remotes/origin/feat/pushed-$i" "pushed$i"
     fx_track "feat/pushed-$i"
   done
   n=$((10 * pct / 100))
   for ((i = 1; i <= n; i++)); do
-    fx_now
-    fx_commit "div$i.base" "$NOWTS" main6
-    fx_now
-    fx_commit "div$i.a1" "$NOWTS" "div$i.base"
-    fx_now
-    fx_commit "div$i.a2" "$NOWTS" "div$i.a1"
-    fx_now
-    fx_commit "div$i.theirs" "$NOWTS" "div$i.base"
+    fx_commit_now "div$i.base" main6
+    fx_commit_now "div$i.a1" "div$i.base"
+    fx_commit_now "div$i.a2" "div$i.a1"
+    fx_commit_now "div$i.theirs" "div$i.base"
     fx_ref "refs/heads/feat/diverged-$i" "div$i.a2"
     fx_ref "refs/remotes/origin/feat/diverged-$i" "div$i.theirs"
     fx_track "feat/diverged-$i"
   done
-  fx_now
-  fx_commit behind.base "$NOWTS" main6
-  fx_now
-  fx_commit behind.theirs "$NOWTS" behind.base
+  fx_commit_now behind.base main6
+  fx_commit_now behind.theirs behind.base
   fx_ref refs/heads/feat/behind-only behind.base
   fx_ref refs/remotes/origin/feat/behind-only behind.theirs
   fx_track feat/behind-only
-  fx_now
-  fx_commit ahead.base "$NOWTS" main6
-  fx_now
-  fx_commit ahead.mine "$NOWTS" ahead.base
+  fx_commit_now ahead.base main6
+  fx_commit_now ahead.mine ahead.base
   fx_ref refs/heads/feat/ahead-only ahead.mine
   fx_ref refs/remotes/origin/feat/ahead-only ahead.base
   fx_track feat/ahead-only
   for ((i = 1; i <= 8; i++)); do
-    fx_now
-    fx_commit "wt$i" "$NOWTS" main6
+    fx_commit_now "wt$i" main6
     fx_ref "refs/heads/feat/wt-$i" "wt$i"
   done
   for s in release/1.0 release/2.0 hotfix/urgent develop; do
-    fx_now
-    fx_commit "prot-$s" "$NOWTS" main6
+    fx_commit_now "prot-$s" main6
     fx_ref "refs/heads/$s" "prot-$s"
   done
   for s in '#7-lead' 'feat/dot.name' 'a/b/c/deep' 'feat/UPPER' 'feat/at@sign'; do
-    fx_now
-    fx_commit "odd-$s" "$NOWTS" main6
+    fx_commit_now "odd-$s" main6
     fx_ref "refs/heads/$s" "odd-$s"
   done
   for s in v1 v2 v3; do
-    fx_now
-    fx_commit "amb-$s" "$NOWTS" main6
+    fx_commit_now "amb-$s" main6
     fx_ref "refs/heads/$s" "amb-$s"
     fx_ref "refs/tags/$s" "amb-$s"
   done
   fx_ref refs/remotes/origin/v2 amb-v2
   fx_track v2
-  fx_now
-  fx_commit localup "$NOWTS" main6
+  fx_commit_now localup main6
   fx_ref refs/heads/feat/local-upstream localup
   fx_track feat/local-upstream . refs/heads/main
-  fx_now
-  fx_commit localup2 "$NOWTS" main4
+  fx_commit_now localup2 main4
   fx_ref refs/heads/feat/local-upstream-2 localup2
   fx_track feat/local-upstream-2 . refs/heads/feat/local-upstream
   for ((i = 1; i <= 2; i++)); do
-    fx_now
-    fx_commit "stack$i.base" "$NOWTS" main6
-    fx_now
-    fx_commit "stack$i.top" "$NOWTS" "stack$i.base"
+    fx_commit_now "stack$i.base" main6
+    fx_commit_now "stack$i.top" "stack$i.base"
     fx_ref "refs/heads/stack/base-$i" "stack$i.base"
     fx_ref "refs/heads/stack/top-$i" "stack$i.top"
   done
   for ((i = 1; i <= 2; i++)); do
-    fx_now
-    fx_commit "mx$i" "$NOWTS" main6
-    fx_now
-    fx_commit "my$i" "$NOWTS" main6
-    fx_now
-    fx_commit "mz$i" "$NOWTS" main5
-    fx_now
-    fx_commit "merge$i" "$NOWTS" "mx$i" "my$i"
-    fx_now
-    fx_commit "octopus$i" "$NOWTS" "merge$i" "mz$i" main4
+    fx_commit_now "mx$i" main6
+    fx_commit_now "my$i" main6
+    fx_commit_now "mz$i" main5
+    fx_commit_now "merge$i" "mx$i" "my$i"
+    fx_commit_now "octopus$i" "merge$i" "mz$i" main4
     fx_ref "refs/heads/topo/x-$i" "mx$i"
     fx_ref "refs/heads/topo/merge-$i" "merge$i"
     fx_ref "refs/heads/topo/octopus-$i" "octopus$i"
     fx_ref "refs/remotes/origin/topo/y-$i" "my$i"
   done
-  fx_now
-  fx_commit cx.a "$NOWTS" main6
-  fx_now
-  fx_commit cy.a "$NOWTS" main6
-  fx_now
-  fx_commit cx.m "$NOWTS" cx.a cy.a
-  fx_now
-  fx_commit cy.m "$NOWTS" cy.a cx.a
+  fx_commit_now cx.a main6
+  fx_commit_now cy.a main6
+  fx_commit_now cx.m cx.a cy.a
+  fx_commit_now cy.m cy.a cx.a
   fx_ref refs/heads/topo/crossx cx.m
   fx_ref refs/heads/topo/crossy cy.m
   for ((i = 1; i <= 3; i++)); do
-    fx_now
-    fx_commit "fork$i" "$NOWTS" main6
+    fx_commit_now "fork$i" main6
     fx_ref "refs/heads/feat/fork-$i" "fork$i"
     fx_ref "refs/remotes/fork/feat-$i" "fork$i"
     fx_track "feat/fork-$i" fork "refs/heads/feat-$i"
@@ -1206,8 +1044,7 @@ build_audit_fixture() {
   fx_commit skew.child $((FX_NOW - 5000)) skew.parent
   fx_ref refs/heads/skew/child skew.child
   fx_ref refs/heads/skew/parent-only skew.parent
-  fx_now
-  fx_commit rd0 "$NOWTS" main3
+  fx_commit_now rd0 main3
   for ((i = 1; i < 48; i++)); do
     fx_rnd
     v=$((1 + RND % 3))
@@ -1218,9 +1055,8 @@ build_audit_fixture() {
       j="rd$((i - 1 - RND % (i > 8 ? 8 : i)))"
       [[ " $s " == *" $j "* ]] || s+=" $j"
     done
-    fx_now
-    # shellcheck disable=SC2086
-    fx_commit "rd$i" "$NOWTS" $s
+    # shellcheck disable=SC2086  # false-positive: the options are separate words
+    fx_commit_now "rd$i" $s
   done
   for ((k = 1; k <= 24; k++)); do
     fx_rnd
@@ -1258,13 +1094,13 @@ build_audit_fixture() {
   git -C "$r" symbolic-ref HEAD refs/heads/feat/pushed-1
 
   local -A oid_of_mark=()
-  local m o pr_json="" b st num cn
+  local m o b st num cn prs=()
   while read -r m o; do oid_of_mark[${m#:}]=$o; done <"$d/marks"
   for v in "${FX_PRS[@]}"; do
     read -r b st num cn <<<"$v"
-    pr_json+="${pr_json:+,}{\"headRefName\":\"$b\",\"state\":\"$st\",\"number\":$num,\"headRefOid\":\"${oid_of_mark[${FX_MARK[$cn]}]}\"}"
+    prs+=("$b" "$st" "$num" "${oid_of_mark[${FX_MARK[$cn]}]}")
   done
-  printf '[%s]\n' "$pr_json" >"$d/prs.json"
+  pr_list "${prs[@]}" >"$d/prs.json"
 }
 
 FIXTURES="$TEST_TMPDIR/audit-fixtures"
@@ -1327,25 +1163,21 @@ else
   skip_case "big fixture tallies need jq"
 fi
 
-assert_contains "ambiguous short name: no tip, loss undetermined" "$big_out" "Branch: heads/v1
-Tip: unresolved
-Tier: REVIEW
-Age days: 0
-PR: none
-Unpushed: no upstream (no origin/main to compare)
-Loss: undetermined (tip unresolved)"
+assert_contains "a branch that shares a tag's name is reported by its own name and tip" "$big_out" "Branch: v1
+Tip: $(git -C "$FIXTURES/big/repo" rev-parse refs/heads/v1)
+Tier: REVIEW"
 unresolved="$(grep -c '^Tip: unresolved$' <<<"$big_out")"
 capture_rows="$(awk -F'\t' 'NF == 10 && $2 ~ /^[0-9a-f]+$/ && length($2) >= 40 { n++ } END { print n + 0 }' "$FIXTURES/big.tsv")"
-if [[ "$unresolved" == 3 && "$capture_rows" == $((big_heads - 3)) ]]; then
-  pass "ambiguous short names: 3 unresolved tips, and they alone have no capture row"
+if [[ "$unresolved" == 0 && "$capture_rows" == "$big_heads" ]]; then
+  pass "big fixture: every branch has a tip and a capture row"
 else
-  fail "ambiguous short names: 3 unresolved tips, and they alone have no capture row" "3 and $((big_heads - 3))" "$unresolved and $capture_rows"
+  fail "big fixture: every branch has a tip and a capture row" "0 and $big_heads" "$unresolved and $capture_rows"
 fi
 assert_contains "an upstream that exists but is no commit is still an upstream" "$(awk '/^Branch: feat\/nc$/ { p = 1 } p { print } /^Reason: / { if (p) exit }' <<<"$big_out")" "ahead of origin/feat/nc"
 
 for ((i = 1; i <= 8; i++)); do
   want="$(bash -c 'source "$1" && clean_worktree_path "$2" "$3"' bash "$SCRIPT_DIR/lib/clean-common.sh" "$FIXTURES/big/repo" "feat/wt-$i")"
-  have="$(awk -v b="Branch: feat/wt-$i" '$0 == b { p = 1 } p && /^Worktree: / { print substr($0, 11); exit }' <<<"$big_out")"
+  have="$(record_field "$big_out" "Branch: feat/wt-$i" Worktree)"
   if [[ -n "$want" && "$have" == "$want" ]]; then
     pass "worktree branch feat/wt-$i reports the path clean_worktree_path gives"
   else
@@ -1392,14 +1224,9 @@ done
 
 if command -v jq >/dev/null 2>&1; then
   AN="$TEST_TMPDIR/ancestor-repo"
-  git init -q --bare "$TEST_TMPDIR/ancestor-origin.git"
-  git init -q -b main "$AN"
-  git -C "$AN" config user.email "t@example.com"
-  git -C "$AN" config user.name "Test"
+  git_test_init "$AN" -b main
   git -C "$AN" commit -q --allow-empty -m init
-  git -C "$AN" remote add origin "$TEST_TMPDIR/ancestor-origin.git"
-  git -C "$AN" push -q origin HEAD:main
-  git -C "$AN" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+  git_test_publish "$AN" "$TEST_TMPDIR/ancestor-origin.git"
   an_branch() {
     git -C "$AN" checkout -q -b "$1" main
     for ((k = 1; k <= $2; k++)); do git -C "$AN" commit -q --allow-empty -m "$1 $k"; done
@@ -1417,17 +1244,13 @@ if command -v jq >/dev/null 2>&1; then
   an_branch feat/missing 1
   missing_head=dddddddddddddddddddddddddddddddddddddddd
   for b in agent-a1b2c3 agent-xyz claude/web1 plan/p stranded/s pre-wipe/w feat/plain; do an_branch "$b" 1; done
-  an_bin="$TEST_TMPDIR/ancestor-bin"
-  mkdir -p "$an_bin"
-  printf '[{"headRefName":"feat/ancestor","state":"MERGED","number":1,"headRefOid":"%s"},{"headRefName":"feat/ahead","state":"MERGED","number":2,"headRefOid":"%s"},{"headRefName":"feat/diverged","state":"MERGED","number":3,"headRefOid":"%s"},{"headRefName":"feat/missing","state":"MERGED","number":4,"headRefOid":"%s"}]\n' \
-    "$ancestor_head" "$ahead_head" "$diverged_head" "$missing_head" >"$an_bin/prs.json"
-  printf '#!/usr/bin/env bash\ncase "$*" in *pr\\ list*) cat "%s" ;; *) exit 1 ;; esac\n' "$an_bin/prs.json" >"$an_bin/gh"
-  chmod +x "$an_bin/gh"
-  field() { awk -v b="Branch: $2" -v f="$3: " '$0 == b { p = 1; next } /^Branch: / { p = 0 } p && index($0, f) == 1 { print substr($0, length(f) + 1); exit }' <<<"$1"; }
+  pr_list feat/ancestor MERGED 1 "$ancestor_head" feat/ahead MERGED 2 "$ahead_head" \
+    feat/diverged MERGED 3 "$diverged_head" feat/missing MERGED 4 "$missing_head" >"$TEST_TMPDIR/ancestor-prs.json"
+  field() { record_field "$1" "Branch: $2" "$3"; }
 
   an_views=()
   for fail_on in "" " --parents " " cat-file "; do
-    an_out="$(cd "$AN" && SHIM_FAIL_ON="$fail_on" PATH="$SHIM_BIN:$PATH" SHIM_PRS="$an_bin/prs.json" bash "$AUDIT" --capture-file "$TEST_TMPDIR/an${fail_on// /}.tsv")"
+    an_out="$(cd "$AN" && SHIM_FAIL_ON="$fail_on" PATH="$SHIM_BIN:$PATH" SHIM_PRS="$TEST_TMPDIR/ancestor-prs.json" bash "$AUDIT" --capture-file "$TEST_TMPDIR/an${fail_on// /}.tsv")"
     an_views+=("$(printf '%s\n' "$an_out" | sed 's|^TipCapture: .*|TipCapture: <path>|')")
     lbl="${fail_on:+ (failing$fail_on)}"
     assert_contains "tip is an ancestor of the merged head: SAFE$lbl" "$an_out" "Branch: feat/ancestor
@@ -1453,7 +1276,7 @@ Tier: REVIEW"
   fi
   an_op="$(git -C "$AN" rev-parse --path-format=absolute --git-path MERGE_HEAD)"
   git -C "$AN" rev-parse HEAD >"$an_op"
-  an_op_out="$(cd "$AN" && PATH="$SHIM_BIN:$PATH" SHIM_PRS="$an_bin/prs.json" bash "$AUDIT" --capture-file "$TEST_TMPDIR/an-op.tsv")"
+  an_op_out="$(cd "$AN" && PATH="$SHIM_BIN:$PATH" SHIM_PRS="$TEST_TMPDIR/ancestor-prs.json" bash "$AUDIT" --capture-file "$TEST_TMPDIR/an-op.tsv")"
   rm -f "$an_op"
   assert_contains "an operation in progress demotes the ancestor SAFE to REVIEW" "$(field "$an_op_out" feat/ancestor Tier) $(field "$an_op_out" feat/ancestor Reason)" "REVIEW operation in progress: $an_op"
   an_out="${an_views[0]}"
@@ -1492,19 +1315,13 @@ if [[ "$rc" -ne 0 ]]; then pass "clean_unreached_counts: a rev git cannot resolv
 FL="$TEST_TMPDIR/fleet"
 mkdir -p "$FL"
 for r in one two; do
-  git init -q -b main "$FL/$r"
-  git -C "$FL/$r" config user.email "t@example.com"
-  git -C "$FL/$r" config user.name "Test"
+  git_test_init "$FL/$r" -b main
   git -C "$FL/$r" commit -q --allow-empty -m init
 done
 git -C "$FL/one" worktree add -q -b feat/linked "$FL/one-linked"
-FL_BIN="$TEST_TMPDIR/fleet-bin"
-mkdir -p "$FL_BIN"
-printf '#!/usr/bin/env bash\nexit 1\n' >"$FL_BIN/gh"
-chmod +x "$FL_BIN/gh"
-fleet_audit() { PATH="$FL_BIN:$PATH" bash "$AUDIT" "$@" 2>/dev/null; }
+fleet_audit() { bash "$AUDIT" "$@" 2>/dev/null; }
 
-plain_out="$(PATH="$FL_BIN:$PATH" bash -c "cd '$FL/one' && bash '$AUDIT'")"
+plain_out="$(audit_in "$FL/one")"
 check_facts "fleet repo" "$FL/one" "$plain_out"
 assert_not_contains "no selection flag: no Repo block" "$plain_out" "Repo: "
 assert_not_contains "no selection flag: no fleet summary" "$plain_out" "FleetSummary:"
@@ -1520,13 +1337,13 @@ Reason: shares a git common dir with an audited repo"
 assert_contains "fleet: summary counts" "$fleet_out" "FleetSummary: repos=3 audited=2 skipped=0 duplicate=1 blocked=0 failed=0"
 assert_exit "fleet: exit 0" 0 "$(fleet_audit --repo "$FL/one" "$FL/two" >/dev/null && echo 0 || echo $?)"
 tip_lines="$(grep -c '^TipCapture: ' <<<"$fleet_out")"
-if [[ "$tip_lines" == 2 ]]; then pass "fleet: each audited repo prints its own TipCapture"; else fail "fleet: each audited repo prints its own TipCapture" 2 "$tip_lines"; fi
+assert_eq "fleet: each audited repo prints its own TipCapture" 2 "$tip_lines"
 assert_contains "fleet: first capture lives in the first repo" "$fleet_out" "TipCapture: $FL/one/.git/repo-hygiene/branch-tips/"
 assert_contains "fleet: second capture lives in the second repo" "$fleet_out" "TipCapture: $FL/two/.git/repo-hygiene/branch-tips/"
 
 block_one="$(awk -v r="Repo: $FL/one" '$0 == r { on = 1; next } on && $0 == "---" { exit } on' <<<"$fleet_out" | grep -v '^TipCapture: ')"
 plain_nc="$(grep -v '^TipCapture: ' <<<"$plain_out")"
-if [[ "$block_one" == "$plain_nc" ]]; then pass "fleet: a repo's block equals its single-repo output"; else fail "fleet: a repo's block equals its single-repo output" "$plain_nc" "$block_one"; fi
+assert_eq "fleet: a repo's block equals its single-repo output" "$plain_nc" "$block_one"
 
 printf '%s\r\n%s\n\n' "$FL/one" "$FL/two" >"$FL/list.txt"
 from_file_out="$(fleet_audit --repos-from "$FL/list.txt")"
@@ -1562,7 +1379,7 @@ assert_contains "the fleet continues past blocked repos" "$bad_out" "Repo: $FL/t
 assert_contains "blocked summary" "$bad_out" "audited=1 skipped=0 duplicate=0 blocked=2 failed=0"
 
 rc=0
-cap_err="$(PATH="$FL_BIN:$PATH" bash "$AUDIT" --repo "$FL/one" "$FL/two" --capture-file "$FL/shared.tsv" 2>&1 >/dev/null)" || rc=$?
+cap_err="$(bash "$AUDIT" --repo "$FL/one" "$FL/two" --capture-file "$FL/shared.tsv" 2>&1 >/dev/null)" || rc=$?
 assert_exit "--capture-file with two repos exits 2" 2 "$rc"
 assert_contains "--capture-file rejection says why" "$cap_err" "cannot serve 2 repos"
 if [[ ! -e "$FL/shared.tsv" && ! -e "$FL/shared.tsv.part" ]]; then pass "--capture-file rejection writes nothing"; else fail "--capture-file rejection writes nothing" absent present; fi
@@ -1571,13 +1388,13 @@ assert_contains "--capture-file with one repo is honored" "$one_cap_out" "TipCap
 
 for bad in "--repo" "--repos-from" "--skip two" "--repos-from $FL/no-such-list.txt"; do
   rc=0
-  # shellcheck disable=SC2086
-  PATH="$FL_BIN:$PATH" bash "$AUDIT" $bad >/dev/null 2>&1 || rc=$?
+  # shellcheck disable=SC2086  # false-positive: the options are separate words
+  bash "$AUDIT" $bad >/dev/null 2>&1 || rc=$?
   assert_exit "usage error exits 2: $bad" 2 "$rc"
 done
 : >"$FL/empty.txt"
 rc=0
-PATH="$FL_BIN:$PATH" bash "$AUDIT" --repos-from "$FL/empty.txt" >/dev/null 2>&1 || rc=$?
+bash "$AUDIT" --repos-from "$FL/empty.txt" >/dev/null 2>&1 || rc=$?
 assert_exit "an empty repo list exits 2" 2 "$rc"
 help_out="$(bash "$AUDIT" --help)"
 assert_contains "--help documents --repo" "$help_out" "--repo DIR..."
@@ -1587,7 +1404,7 @@ capture_state() { find "$1/.git" -path '*repo-hygiene*' 2>/dev/null | sort; }
 normal_out="$(fleet_audit --repo "$FL/two")"
 assert_contains "read-only setup: a normal audit writes a capture" "$normal_out" "TipCapture: $FL/two/.git/repo-hygiene/branch-tips/"
 before_state="$(capture_state "$FL/two")"
-ro_out="$(PATH="$FL_BIN:$PATH" bash -c "cd '$FL/two' && bash '$AUDIT' --read-only")"
+ro_out="$(audit_in "$FL/two" --read-only)"
 assert_contains "--read-only says no capture was written" "$ro_out" "TipCaptureSkipped: --read-only, no capture was written"
 assert_not_contains "--read-only prints no capture path" "$ro_out" "TipCapture: "
 assert_not_contains "--read-only reports no capture error" "$ro_out" "TipCaptureError:"
@@ -1596,29 +1413,27 @@ assert_contains "--read-only still prints the summary" "$ro_out" "Summary:"
 after_state="$(capture_state "$FL/two")"
 if [[ -n "$before_state" && "$before_state" == "$after_state" ]]; then pass "--read-only leaves the capture dir unchanged"; else fail "--read-only leaves the capture dir unchanged" "$before_state" "$after_state"; fi
 if ! grep -q . < <(find "$FL/two/.git" -name '*.part'); then pass "--read-only leaves no .part file"; else fail "--read-only leaves no .part file" none present; fi
-git init -q -b main "$FL/fresh"
-git -C "$FL/fresh" config user.email "t@example.com"
-git -C "$FL/fresh" config user.name "Test"
+git_test_init "$FL/fresh" -b main
 git -C "$FL/fresh" commit -q --allow-empty -m init
-PATH="$FL_BIN:$PATH" bash -c "cd '$FL/fresh' && bash '$AUDIT' --read-only" >/dev/null
+audit_in "$FL/fresh" --read-only >/dev/null
 if [[ -z "$(capture_state "$FL/fresh")" ]]; then pass "--read-only creates no capture dir in a never-audited repo"; else fail "--read-only creates no capture dir in a never-audited repo" none "$(capture_state "$FL/fresh")"; fi
 git -C "$FL/fresh" branch feat/orphan
 rc=0
-del_out="$(PATH="$FL_BIN:$PATH" bash -c "cd '$FL/fresh' && bash '$SCRIPT_DIR/git-branch-delete.sh' --dry-run feat/orphan" 2>&1)" || rc=$?
+del_out="$(cd "$FL/fresh" && bash "$SCRIPT_DIR/git-branch-delete.sh" --dry-run feat/orphan 2>&1)" || rc=$?
 assert_exit "delete after a --read-only audit exits 3" 3 "$rc"
 assert_contains "delete after a --read-only audit names the missing capture" "$del_out" "Refused: no --capture given"
 ro_fleet="$(fleet_audit --repo "$FL/one" "$FL/two" --read-only)"
 skipped_lines="$(grep -c '^TipCaptureSkipped: ' <<<"$ro_fleet")"
-if [[ "$skipped_lines" == 2 ]]; then pass "fleet --read-only: every audited repo skips its capture"; else fail "fleet --read-only: every audited repo skips its capture" 2 "$skipped_lines"; fi
+assert_eq "fleet --read-only: every audited repo skips its capture" 2 "$skipped_lines"
 assert_not_contains "fleet --read-only: no capture path anywhere" "$ro_fleet" "TipCapture: "
 rc=0
-PATH="$FL_BIN:$PATH" bash -c "cd '$FL/two' && bash '$AUDIT' --read-only --capture-file '$FL/x.tsv'" >/dev/null 2>&1 || rc=$?
+audit_in "$FL/two" --read-only --capture-file "$FL/x.tsv" >/dev/null 2>&1 || rc=$?
 assert_exit "--read-only with --capture-file exits 2" 2 "$rc"
 rc=0
-PATH="$FL_BIN:$PATH" bash -c "cd '$FL/two' && bash '$AUDIT' --remote --capture-file '$FL/x.tsv'" >/dev/null 2>&1 || rc=$?
+audit_in "$FL/two" --remote --capture-file "$FL/x.tsv" >/dev/null 2>&1 || rc=$?
 assert_exit "--remote with --capture-file exits 2" 2 "$rc"
 rc=0
-PATH="$FL_BIN:$PATH" bash -c "cd '$FL/two' && bash '$AUDIT' --remote --remote-families" >/dev/null 2>&1 || rc=$?
+audit_in "$FL/two" --remote --remote-families >/dev/null 2>&1 || rc=$?
 assert_exit "--remote with --remote-families exits 2" 2 "$rc"
 
 if command -v jq >/dev/null 2>&1; then
@@ -1683,8 +1498,8 @@ case "\$head" in
 esac
 GH
   chmod +x "$RM_BIN/gh"
-  remote_run() { PATH="$RM_BIN:$PATH" bash -c "cd '$RM/work' && bash '$AUDIT' --remote" 2>/dev/null; }
-  rec() { awk -v b="$2" -v k="$3" '$0 == "RemoteBranch: " b { on = 1; next } /^RemoteBranch: / { on = 0 } on && index($0, k ": ") == 1 { print substr($0, length(k) + 3) }' <<<"$1"; }
+  remote_run() { PATH="$RM_BIN:$PATH" audit_in "$RM/work" --remote 2>/dev/null; }
+  rec() { record_field "$1" "RemoteBranch: $2" "$3"; }
 
   before_remote="$(capture_state "$RM/work")"
   rout="$(remote_run)"
@@ -1694,19 +1509,19 @@ GH
   assert_contains "remote: summary counts each tier" "$rout" "RemoteSummary: protected=2 merged=1 merged-drift=3 no-merged-pr=1 unknown=0"
   assert_contains "remote: a rewritten branch reports divergence, not a commit count" "$(rec "$rout" feat/rewritten RemoteAhead)" "diverged"
   assert_not_contains "remote: a rewritten branch gives no commits-past claim" "$(rec "$rout" feat/rewritten RemoteAhead)" "commits past"
-  if [[ "$(rec "$rout" feat/current RemoteTier)" == MERGED ]]; then pass "remote: tip equal to the merged PR head is MERGED"; else fail "remote: tip equal to the merged PR head is MERGED" MERGED "$(rec "$rout" feat/current RemoteTier)"; fi
-  if [[ "$(rec "$rout" feat/current RemotePR)" == "#11 MERGED" ]]; then pass "remote: MERGED names its PR"; else fail "remote: MERGED names its PR" "#11 MERGED" "$(rec "$rout" feat/current RemotePR)"; fi
-  if [[ "$(rec "$rout" feat/drift RemoteTier)" == MERGED-DRIFT ]]; then pass "remote: a tip that differs from the merged PR head is flagged MERGED-DRIFT"; else fail "remote: a tip that differs from the merged PR head is flagged MERGED-DRIFT" MERGED-DRIFT "$(rec "$rout" feat/drift RemoteTier)"; fi
-  if [[ "$(rec "$rout" feat/drift RemoteTip)" == "$drift_tip" ]]; then pass "remote: the tip is the live one, not the stale tracking ref"; else fail "remote: the tip is the live one, not the stale tracking ref" "$drift_tip" "$(rec "$rout" feat/drift RemoteTip)"; fi
-  if [[ "$(rec "$rout" feat/drift RemoteAhead)" == "2 commits past the PR head" ]]; then pass "remote: drift reports the commits past the PR head"; else fail "remote: drift reports the commits past the PR head" "2 commits past the PR head" "$(rec "$rout" feat/drift RemoteAhead)"; fi
-  if [[ "$(rec "$rout" feat/drift RemotePR)" == "#7 MERGED (head $drift_old)" ]]; then pass "remote: drift compares with the merged PR whose head the branch had"; else fail "remote: drift compares with the merged PR whose head the branch had" "#7 MERGED (head $drift_old)" "$(rec "$rout" feat/drift RemotePR)"; fi
+  assert_eq "remote: tip equal to the merged PR head is MERGED" MERGED "$(rec "$rout" feat/current RemoteTier)"
+  assert_eq "remote: MERGED names its PR" "#11 MERGED" "$(rec "$rout" feat/current RemotePR)"
+  assert_eq "remote: a tip that differs from the merged PR head is flagged MERGED-DRIFT" MERGED-DRIFT "$(rec "$rout" feat/drift RemoteTier)"
+  assert_eq "remote: the tip is the live one, not the stale tracking ref" "$drift_tip" "$(rec "$rout" feat/drift RemoteTip)"
+  assert_eq "remote: drift reports the commits past the PR head" "2 commits past the PR head" "$(rec "$rout" feat/drift RemoteAhead)"
+  assert_eq "remote: drift compares with the merged PR whose head the branch had" "#7 MERGED (head $drift_old)" "$(rec "$rout" feat/drift RemotePR)"
   if [[ "$(rec "$rout" feat/unfetched RemoteTier)" == MERGED-DRIFT && "$(rec "$rout" feat/unfetched RemoteTip)" == "$unfetched_tip" ]]; then pass "remote: a never-fetched branch is judged against its live tip"; else fail "remote: a never-fetched branch is judged against its live tip" "MERGED-DRIFT $unfetched_tip" "$(rec "$rout" feat/unfetched RemoteTier) $(rec "$rout" feat/unfetched RemoteTip)"; fi
   assert_contains "remote: an unfetched tip has no computable ahead count" "$(rec "$rout" feat/unfetched RemoteAhead)" "not computable"
-  if [[ "$(rec "$rout" feat/nopr RemoteTier)" == NO-MERGED-PR ]]; then pass "remote: no merged PR is NO-MERGED-PR"; else fail "remote: no merged PR is NO-MERGED-PR" NO-MERGED-PR "$(rec "$rout" feat/nopr RemoteTier)"; fi
+  assert_eq "remote: no merged PR is NO-MERGED-PR" NO-MERGED-PR "$(rec "$rout" feat/nopr RemoteTier)"
   if [[ "$(rec "$rout" main RemoteTier)" == PROTECTED && "$(rec "$rout" release/1 RemoteTier)" == PROTECTED && "$(rec "$rout" release/1 RemoteTip)" == "$release_tip" ]]; then pass "remote: default and protected-pattern branches are PROTECTED"; else fail "remote: default and protected-pattern branches are PROTECTED" PROTECTED "$(rec "$rout" main RemoteTier) $(rec "$rout" release/1 RemoteTier)"; fi
   if ! grep -qx 'main\|release/1' "$RM/gh-heads.log"; then pass "remote: protected branches trigger no PR lookup"; else fail "remote: protected branches trigger no PR lookup" none "$(cat "$RM/gh-heads.log")"; fi
   if [[ "$(sort -u "$RM/gh-repos.log")" == "$RM/origin.git" && "$(wc -l <"$RM/gh-repos.log")" -eq "$(wc -l <"$RM/gh-heads.log")" ]]; then pass "remote: every PR lookup targets origin's repository"; else fail "remote: every PR lookup targets origin's repository" "$RM/origin.git on each lookup" "$(sort -u "$RM/gh-repos.log")"; fi
-  if [[ "$(capture_state "$RM/work")" == "$before_remote" ]]; then pass "remote: writes no capture"; else fail "remote: writes no capture" "$before_remote" "$(capture_state "$RM/work")"; fi
+  assert_eq "remote: writes no capture" "$before_remote" "$(capture_state "$RM/work")"
 
   NOGH_BIN="$TEST_TMPDIR/nogh-bin"
   mkdir -p "$NOGH_BIN"
@@ -1718,17 +1533,13 @@ GH
   assert_contains "remote without gh: still lists the live tip" "$nogh_out" "RemoteTip: $unfetched_tip"
   assert_contains "remote without gh: summary" "$nogh_out" "RemoteSummary: protected=2 merged=0 merged-drift=0 no-merged-pr=0 unknown=5"
 
-  printf '#!/usr/bin/env bash\nexit 1\n' >"$RM/failgh"
-  mkdir -p "$RM/fail-bin"
-  cp "$RM/failgh" "$RM/fail-bin/gh"
-  chmod +x "$RM/fail-bin/gh"
-  fail_out="$(PATH="$RM/fail-bin:$PATH" bash -c "cd '$RM/work' && bash '$AUDIT' --remote" 2>/dev/null)"
+  fail_out="$(audit_in "$RM/work" --remote 2>/dev/null)"
   assert_contains "remote with a failing gh: UNKNOWN, not NO-MERGED-PR" "$fail_out" "RemoteTier: UNKNOWN"
   assert_not_contains "remote with a failing gh: never claims no merged PR" "$fail_out" "RemoteTier: NO-MERGED-PR"
   cool_out="$(cd "$RM/work" && run_under_gh_cool_down "$RM/cool" bash "$AUDIT" --remote 2>/dev/null)"
   assert_contains "remote under a live GitHub cool-down: UNKNOWN, not NO-MERGED-PR" "$cool_out" "RemoteSummary: protected=2 merged=0 merged-drift=0 no-merged-pr=0 unknown=5"
   assert_file_absent "remote under a live GitHub cool-down: gh goes through lib/gh.sh and is not called" "$RM/cool/gh-called"
-  noorigin_out="$(PATH="$FL_BIN:$PATH" bash -c "cd '$FL/fresh' && bash '$AUDIT' --remote" 2>/dev/null)"
+  noorigin_out="$(audit_in "$FL/fresh" --remote 2>/dev/null)"
   assert_contains "remote without an origin: RemoteError" "$noorigin_out" "RemoteError: git ls-remote --heads origin failed"
 
   printf '%s\n%s\n' "$RM/work" "$FL/fresh" >"$RM/repos.txt"
@@ -1757,16 +1568,9 @@ fi
 
 if command -v jq >/dev/null 2>&1; then
   RF="$TEST_TMPDIR/rf-repo"
-  git init -q --bare "$TEST_TMPDIR/rf-origin.git"
-  git init -q -b main "$RF"
-  git -C "$RF" config user.email "t@example.com"
-  git -C "$RF" config user.name "Test"
-  git -C "$RF" remote add origin "$TEST_TMPDIR/rf-origin.git"
-  echo a >"$RF/a"
-  git -C "$RF" add a
-  git -C "$RF" commit -qm init
-  git -C "$RF" push -q origin HEAD:main
-  git -C "$RF" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+  git_test_init "$RF" -b main
+  git_test_commit "$RF" a init
+  git_test_publish "$RF" "$TEST_TMPDIR/rf-origin.git"
   old_date="$(($(date +%s) - 200 * 86400)) +0000"
   rf_branch() {
     git -C "$RF" checkout -q -b "$1" main
@@ -1790,35 +1594,26 @@ if command -v jq >/dev/null 2>&1; then
   git -C "$RF" push -q origin "refs/remotes/origin/pre-wipe/old-held:refs/heads/keep/holder"
   rf_branch feat/base
   git -C "$RF" checkout -q -b base-head "refs/remotes/origin/feat/base"
-  echo more >"$RF/base-more"
-  git -C "$RF" add base-more
-  git -C "$RF" commit -qm "base head"
+  git_test_commit "$RF" base-more "base head"
   base_head="$(git -C "$RF" rev-parse HEAD)"
   git -C "$RF" checkout -q main
   git -C "$RF" checkout -q -b past-head main
-  echo p >"$RF/past-1"
-  git -C "$RF" add past-1
-  git -C "$RF" commit -qm "past head"
+  git_test_commit "$RF" past-1 "past head"
   past_head="$(git -C "$RF" rev-parse HEAD)"
-  echo q >"$RF/past-2"
-  git -C "$RF" add past-2
-  git -C "$RF" commit -qm "past tip"
+  git_test_commit "$RF" past-2 "past tip"
   git -C "$RF" push -q origin HEAD:refs/heads/feat/past
   git -C "$RF" checkout -q main
   git -C "$RF" fetch -q origin
   git -C "$RF" worktree add -q -b agent-def456 "$TEST_TMPDIR/rf-wt" main
   rf_bin="$TEST_TMPDIR/rf-bin"
-  mkdir -p "$rf_bin"
-  printf '[{"headRefName":"feat/eq","state":"MERGED","number":11,"headRefOid":"%s"},{"headRefName":"feat/base","state":"MERGED","number":12,"headRefOid":"%s"},{"headRefName":"feat/past","state":"MERGED","number":13,"headRefOid":"%s"},{"headRefName":"agent-abc123","state":"MERGED","number":14,"headRefOid":"%s"},{"headRefName":"feat/eq","state":"OPEN","number":15,"headRefOid":"%s"}]\n' \
-    "$(rf_tip feat/eq)" "$base_head" "$past_head" "$(rf_tip agent-abc123)" "$(rf_tip feat/eq)" >"$rf_bin/prs.json"
-  printf '#!/usr/bin/env bash\ncase "$*" in *pr\\ list*) cat "%s" ;; *) exit 1 ;; esac\n' "$rf_bin/prs.json" >"$rf_bin/gh"
-  chmod +x "$rf_bin/gh"
+  write_pr_list_gh "$rf_bin" "$(pr_list feat/eq MERGED 11 "$(rf_tip feat/eq)" feat/base MERGED 12 "$base_head" feat/past MERGED 13 "$past_head" \
+    agent-abc123 MERGED 14 "$(rf_tip agent-abc123)" feat/eq OPEN 15 "$(rf_tip feat/eq)")"
 
   refs_before="$(git -C "$RF" for-each-ref --format='%(refname) %(objectname)')"
   rf_rc=0
-  rf_out="$(cd "$RF" && PATH="$rf_bin:$PATH" bash "$AUDIT" --remote-families)" || rf_rc=$?
+  rf_out="$(PATH="$rf_bin:$PATH" audit_in "$RF" --remote-families)" || rf_rc=$?
   assert_exit "--remote-families exits 0" 0 "$rf_rc"
-  rf_field() { awk -v b="RemoteBranch: $1" -v f="$2: " '$0 == b { p = 1; next } /^RemoteBranch: / { p = 0 } p && index($0, f) == 1 { print substr($0, length(f) + 1); exit }' <<<"$rf_out"; }
+  rf_field() { record_field "$rf_out" "RemoteBranch: $1" "$2"; }
 
   assert_contains "remote mode announces itself as report only" "$rf_out" "Mode: remote-families (report only"
   assert_not_contains "remote mode does not print local branch records" "$(grep -E "^(Branch|Tier): " <<<"$rf_out")" "Branch: "
@@ -1840,10 +1635,9 @@ if command -v jq >/dev/null 2>&1; then
   assert_contains "agent branch with no worktree and a landed PR: candidate" "$(rf_field agent-abc123 Retention) $(rf_field agent-abc123 Landed)" "CANDIDATE PR #14 merged, its head is the tip"
   assert_contains "agent branch checked out in a worktree: kept" "$(rf_field agent-def456 Retention) $(rf_field agent-def456 Reason)" "KEEP checked out in worktree"
   assert_contains "summary counts each family" "$rf_out" "Families: agent=2 claude=1 plan=1 stranded=1 pre-wipe=3 none=4"
-  printf '#!/usr/bin/env bash\nexit 1\n' >"$rf_bin/gh"
-  rf_nopr_out="$(cd "$RF" && PATH="$rf_bin:$PATH" bash "$AUDIT" --remote-families)"
+  rf_nopr_out="$(audit_in "$RF" --remote-families)"
   assert_contains "failed PR lookup is announced" "$rf_nopr_out" "PRDataUnavailable:"
-  assert_contains "expired branch is undetermined when the PR map is missing" "$(awk '$0 == "RemoteBranch: pre-wipe/old-held" { p = 1; next } /^RemoteBranch: / { p = 0 } p && /^Retention: / { print; exit }' <<<"$rf_nopr_out")" "KEEP-UNDETERMINED"
+  assert_contains "expired branch is undetermined when the PR map is missing" "$(record_field "$rf_nopr_out" "RemoteBranch: pre-wipe/old-held" Retention)" "KEEP-UNDETERMINED"
   assert_not_contains "no branch is a candidate without the PR map" "$rf_nopr_out" "Retention: CANDIDATE"
   assert_not_contains "remote mode writes no TipCapture line" "$rf_out" "TipCapture:"
   assert_not_contains "remote mode reports no deletion" "$rf_out" "Deleted:"
@@ -1854,7 +1648,7 @@ if command -v jq >/dev/null 2>&1; then
   fi
   if [[ -z "$(find "$RF/.git" -name '*.tsv*' 2>/dev/null)" ]]; then pass "remote mode writes no capture file"; else fail "remote mode writes no capture file" none present; fi
   rc=0
-  (cd "$RF" && PATH="$rf_bin:$PATH" bash "$AUDIT" --remote-families --capture-file "$TEST_TMPDIR/rf.tsv" >/dev/null 2>&1) || rc=$?
+  audit_in "$RF" --remote-families --capture-file "$TEST_TMPDIR/rf.tsv" >/dev/null 2>&1 || rc=$?
   assert_exit "--remote-families with --capture-file exits 2" 2 "$rc"
   assert_file_absent "rejected capture flag writes nothing" "$TEST_TMPDIR/rf.tsv"
 else

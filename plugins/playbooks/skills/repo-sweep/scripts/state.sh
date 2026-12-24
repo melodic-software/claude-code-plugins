@@ -10,12 +10,13 @@
 #   14 one open sweep PR, on another branch: git fetch origin <branch>, git worktree add
 #      <path> <branch>, rerun there
 #   15 several open sweep PRs: listed, pick one
-# shellcheck disable=SC2311 # gh (lib/gh.sh) and the msys jq are one-command wrappers, so their status still reaches set -e
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/playbooks/lib/gh.sh
 . "${_sd%/*/*/*}/lib/gh.sh"
-unset _sd
+# shellcheck source=plugins/playbooks/skills/repo-sweep/scripts/step-outcomes.sh
+. "$_sd/step-outcomes.sh"
 
 case ${REPO_SWEEP_OSTYPE:-${OSTYPE-}} in
   msys* | cygwin*) type -P jq >/dev/null && jq() { command jq -b "$@"; } ;;
@@ -62,7 +63,7 @@ fi
 [[ -s $tmp/pr ]] || exit 10
 
 jq -r '"pr \(.number)\nbranch \(.headRefName)\npr-state \(.state)"' "$tmp/pr"
-# shellcheck disable=SC2310 # jq may be the one-command -b wrapper above; errexit inside it changes nothing
+# shellcheck disable=SC2310 # false-positive: jq may be the one-command wrapper above, where set -e has no effect
 [[ $(jq -r .state "$tmp/pr") == OPEN ]] || exit 11
 jq -r 'select(.mergeable == "CONFLICTING") | "mergeable CONFLICTING"' "$tmp/pr"
 jq -r .body "$tmp/pr" | tr -d '\r' | awk '
@@ -87,37 +88,7 @@ if ! git rev-parse -q --verify "$base" >/dev/null; then
 fi
 git log --format='%h %(trailers:key=Playbook-Step,valueonly,separator=%x20)' "$range" >"$tmp/log"
 
-awk -v logf="$tmp/log" '
-  BEGIN {
-    while ((getline l < logf) > 0) {
-      k = split(l, t, " ")
-      if (k < 2) continue
-      nc++; sha[nc] = t[1]; vals[nc] = substr(l, length(t[1]) + 2); cnt[nc] = k - 1; names[nc] = " "
-      for (j = 2; j <= k; j++) { sub(/@[^@]*$/, "", t[j]); names[nc] = names[nc] t[j] " " }
-    }
-  }
-  NR > 1 && match($0, /^- \[[ ~xX]\] /) {
-    mark = substr($0, 4, 1); rest = substr($0, 7); i = index(rest, ": ")
-    if (!i) next
-    id = substr(rest, 1, i - 1); tail = substr(rest, i + 2)
-    if (id !~ /^[a-z0-9-]+$/) { print "state.sh: unsafe step id: " id > "/dev/stderr"; bad = 1; exit }
-    if (mark ~ /[xX]/ && tail ~ /(, committed [0-9a-f]+|, no findings|, no fix-eligible findings \([0-9]+ report-only\)|, findings declined \([0-9]+\)|, filed [^ ,]+)(, partial coverage: .+)?$|(^|, )not applicable: .+$/) next
-    n = split(tail, s, /, */)
-    for (c = 1; c <= nc; c++) {
-      if (cnt[c] != n) continue
-      for (j = 1; j <= n; j++) { sk = s[j]; sub(/@[^@]*$/, "", sk); if (!index(names[c], " " sk " ")) break }
-      if (j > n) break
-    }
-    if (c <= nc) { print "untick-committed " id " " sha[c] " " vals[c]; next }
-    if (mark ~ /[xX]/) { print "done-unverified " id; next }
-    if (mark == "~" && !prog) prog = id
-    if (mark == " " && !pend) pend = id
-  }
-  END {
-    if (bad) exit 1
-    if (prog) print "next " prog " in-progress"
-    else if (pend) print "next " pend " pending"
-  }' "$tmp/block" >"$tmp/out"
+awk -v logf="$tmp/log" -f "$_sd/next-step.awk" -- "$tmp/block" >"$tmp/out"
 cat "$tmp/out"
 
 next=$(grep '^next ' "$tmp/out" || true)

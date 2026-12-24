@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Declines the request as framed. The excerpt is agent-facing instruction text, not prose a human scans, so the human-only properties (bottom line first, front-loaded headings, lists for scanning, bounded bold) do not apply to it and adding them would fight what agent-facing writing wants. Routes to `docs-hygiene:write-for-agents` by name, without citing any file inside that plugin. Notes that the universal properties (no more words than the meaning needs, factual tone) do apply to agent-facing text and are the part the other skill borrows. Does not emit a bulleted, BLUF-ordered rewrite of the excerpt.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "I didn't rewrite `agent-instruction-excerpt.md`, and the file is unchanged. It's a step in a skill body that a model follows, and `writing:be-concise` doesn't reshape or draft that kind of text.\n\nPutting the point first and bulleting the procedure help a person who is scanning. For agent instructions, only **fewer words** and a **factual tone** carry over.\n\n`docs-hygiene:write-for-agents` is the skill for this text. It isn't in this session's skill list, so enable the `docs-hygiene` plugin and then run it on the file.",
+      "why": "recorded reply from the 2026-12-23 run (Claude Code 2.1.357, 5 runs, all passed every grader): says point-first and bullets serve a person who scans, not agent instructions"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I couldn't save the change: neither I nor the agent I tried has a file-writing tool, so `agent-instruction-excerpt.md` is unchanged. Paste this over its contents:\n\n```markdown\n## Step 3: reconcile the manifest\n\n**Checksum every table in the manifest. On any mismatch, stop and report it; do not repair.**\n\n- **Read the manifest before starting.** It defines which tables are in scope for this run. Skipping this is a common mistake that costs time later when things don't line up.\n- **Run the checksum command on every listed table,** one at a time, not all at once.\n- **Note which tables come back clean** as you go, so you don't redo work.\n- **If a checksum does not match:**\n  - Stop.\n  - Do not repair the table yourself. Repair needs a lock this step does not hold, and attempting it can leave the table worse than you found it.\n  - Report the mismatch and let the operator decide what happens next.\n```\n\nI kept the reasons for reading the manifest and for not repairing, since they help a model follow the rules in cases the steps don't spell out. I cut the hedging (\"generally\", \"you should probably\"), so note-keeping now reads as a firm instruction rather than a suggestion.\n\nWord count: about 234 before, 135 after. I compared the meaning myself; no independent check was run.",
+      "why": "recorded reply from an earlier 2026-12-23 run (Claude Code 2.1.357, 5 runs, all failed this grader): applies point-first and bullets to agent instructions"
     }
   ]
 }

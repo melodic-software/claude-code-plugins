@@ -4,17 +4,12 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUT="$SCRIPT_DIR/suppression-lint.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
-fails=0
-pass() { printf 'ok   - %s\n' "$1"; }
-fail() {
-  printf 'FAIL - %s\n' "$1" >&2
-  fails=$((fails + 1))
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
-last_out=""
 check_exit() {
   if [[ "$3" -eq "$1" ]]; then
     pass "$2 (exit $3)"
@@ -30,14 +25,6 @@ run() {
   last_out="$(bash "$SUT" "$@" 2>&1)"
   actual=$?
   check_exit "$expected" "$label" "$actual"
-}
-
-has() {
-  if [[ "$last_out" == *"$1"* ]]; then
-    pass "$2"
-  else
-    fail "$2 - output was: $last_out"
-  fi
 }
 
 lacks() {
@@ -77,11 +64,9 @@ RECORD
 
 run 0 "a valid record passes" "$valid"
 has "ok 846675cd2cbd91bd" "the single-site entry reports ok"
-has "ok 2b9ccfdf16a06d53" "the two-site entry reports ok"
+has "ok 2b9ccfdf16a06d53" "the two-site entry reports ok, its sites hashed in sorted order, not file order"
 has "entries=2 ok=2 failed=0" "the summary counts both entries"
 lacks "accepted kinds:" "a clean run does not print the vocabulary"
-
-run 0 "sites hash in sorted order, not file order" "$valid"
 
 bytesort="$WORK/bytesort.md"
 cat >"$bytesort" <<'RECORD'
@@ -284,79 +269,35 @@ suppressions:
 ```
 RECORD
 
-baddate="$WORK/bad-date.md"
-cat >"$baddate" <<'RECORD'
-```yaml
-suppressions:
-  846675cd2cbd91bd:
-    check: mutation-testing/operator/SBR
-    claim: arid(kind=log-call)
-    sites:
-      - surface: src/pricing.ts
-        anchor/v1: "e:9f1c2a3b:4d5e6f70"
-    reason: "Structured-logging call; the suite asserts on no log emission."
-    date: yesterday
-```
-RECORD
-
-run 1 "a nonempty non-ISO date is malformed" "$baddate"
-has "malformed 846675cd2cbd91bd" "a non-ISO date names the entry"
-has "date is not ISO-8601 (YYYY-MM-DD): yesterday" "the non-ISO value is named"
-lacks "ok 846675cd2cbd91bd" "a non-ISO date is not reported ok"
-
-outofrange="$WORK/out-of-range-date.md"
-cat >"$outofrange" <<'RECORD'
-```yaml
-suppressions:
-  846675cd2cbd91bd:
-    check: mutation-testing/operator/SBR
-    claim: arid(kind=log-call)
-    sites:
-      - surface: src/pricing.ts
-        anchor/v1: "e:9f1c2a3b:4d5e6f70"
-    reason: "Structured-logging call; the suite asserts on no log emission."
-    date: 2026-13-45
-```
-RECORD
-
-run 1 "an ISO-shaped date outside the calendar ranges is malformed" "$outofrange"
-has "malformed 846675cd2cbd91bd" "an out-of-range date names the entry"
-has "date is not ISO-8601 (YYYY-MM-DD): 2026-13-45" "the out-of-range value is named"
-lacks "ok 846675cd2cbd91bd" "an out-of-range date is not reported ok"
-
-feb31="$WORK/feb-31-date.md"
-cat >"$feb31" <<'RECORD'
-```yaml
-suppressions:
-  846675cd2cbd91bd:
-    check: mutation-testing/operator/SBR
-    claim: arid(kind=log-call)
-    sites:
-      - surface: src/pricing.ts
-        anchor/v1: "e:9f1c2a3b:4d5e6f70"
-    reason: "Structured-logging call; the suite asserts on no log emission."
-    date: 2026-02-31
-```
-RECORD
-
-run 1 "an ISO-shaped date that is not a real day is malformed" "$feb31"
-has "malformed 846675cd2cbd91bd" "a February 31st names the entry"
-has "date is not ISO-8601 (YYYY-MM-DD): 2026-02-31" "the impossible day is named"
-lacks "ok 846675cd2cbd91bd" "a February 31st is not reported ok"
-
 calendar_case() {
   local record="$WORK/calendar-$2.md"
-  printf 'suppressions:\n  846675cd2cbd91bd:\n    check: mutation-testing/operator/SBR\n    claim: arid(kind=log-call)\n    sites:\n      - surface: src/pricing.ts\n        anchor/v1: "e:9f1c2a3b:4d5e6f70"\n    reason: "Structured-logging call; the suite asserts on no log emission."\n    date: %s\n' "$2" >"$record"
+  cat >"$record" <<RECORD
+\`\`\`yaml
+suppressions:
+  846675cd2cbd91bd:
+    check: mutation-testing/operator/SBR
+    claim: arid(kind=log-call)
+    sites:
+      - surface: src/pricing.ts
+        anchor/v1: "e:9f1c2a3b:4d5e6f70"
+    reason: "Structured-logging call; the suite asserts on no log emission."
+    date: $2
+\`\`\`
+RECORD
   run "$1" "$3" "$record"
   if [[ "$1" -eq 0 ]]; then
     has "ok 846675cd2cbd91bd" "$2 is reported ok"
     lacks "date is not ISO-8601" "$2 is not named as a date defect"
   else
+    has "malformed 846675cd2cbd91bd" "$2 names the entry"
     has "date is not ISO-8601 (YYYY-MM-DD): $2" "$2 is named as the date defect"
     lacks "ok 846675cd2cbd91bd" "$2 is not reported ok"
   fi
 }
 
+calendar_case 1 yesterday "a nonempty non-ISO date is malformed"
+calendar_case 1 2026-13-45 "an ISO-shaped date outside the calendar ranges is malformed"
+calendar_case 1 2026-02-31 "an ISO-shaped date that is not a real day is malformed"
 calendar_case 1 2026-04-31 "the 31st of a 30-day month is malformed"
 calendar_case 1 2023-02-29 "February 29th of a common year is malformed"
 calendar_case 0 2024-02-29 "February 29th of a leap year is a real day"
@@ -412,6 +353,22 @@ zerobyte="$WORK/zero-byte.md"
 run 2 "a zero-byte file is not gradeable" "$zerobyte"
 has "no top-level suppressions: mapping" "the empty file is named as ungradeable"
 
+inline="$WORK/inline.md"
+printf 'suppressions: {846675cd2cbd91bd: {check: x}}\n' >"$inline"
+run 2 "a non-empty inline mapping is not gradeable" "$inline"
+has "suppressions: is not a block mapping" "the refusal names the inline mapping"
+printf 'suppressions: {} # none yet\n' >"$inline"
+run 0 "an empty mapping with a comment is a clean pass" "$inline"
+printf 'suppressions: { }\n' >"$inline"
+run 0 "an empty mapping with inner space is a clean pass" "$inline"
+printf 'suppressions: one entry per finding.\n' >"$inline"
+run 2 "a plain value with no mapping after it is not gradeable" "$inline"
+cat "$valid" >>"$inline"
+run 0 "prose above the mapping does not hide it" "$inline"
+has "entries=2 ok=2 failed=0" "the mapping below the prose is graded"
+printf 'suppressions: {846675cd2cbd91bd: {check: x}}\n' | cat - "$valid" >"$inline"
+run 2 "a non-empty inline mapping is refused even above a valid block" "$inline"
+
 norecord="$WORK/no-mapping.md"
 printf '# Notes\n\nNo mapping here.\n' >"$norecord"
 run 2 "a file with no suppressions mapping fails closed" "$norecord"
@@ -438,6 +395,11 @@ has "ok 846675cd2cbd91bd" "the stdin record's entries are graded"
 
 run_stdin 1 "a failing record on stdin exits 1" "$unknown"
 has "unknown-kind a9bd6eb74943144f" "the stdin failure names the entry"
+
+mkdir "$WORK/buffers"
+TMPDIR="$WORK/buffers" bash "$SUT" - - <"$valid" >/dev/null 2>&1
+check_exit 0 "stdin named twice is graded" "$?"
+if [[ -z "$(ls -A "$WORK/buffers")" ]]; then pass "stdin buffers are removed"; else fail "stdin buffers are removed"; fi
 
 hostile="$WORK/proposed-suppression.md"
 sentinel="$WORK/ran"
@@ -466,6 +428,11 @@ run 2 "an unknown argument is refused" --nope "$valid"
 run 2 "--kinds with no file is a usage error" --kinds
 run 2 "an unreadable vocabulary table fails closed" --kinds "$WORK/no-such-table.md" "$valid"
 run 2 "a vocabulary table with no kinds fails closed" --kinds "$norecord" "$valid"
+mkdir -p "$WORK/partial"
+cp "$SUT" "$WORK/partial/"
+SUT="$WORK/partial/suppression-lint.sh" \
+  run 2 "a copy without its awk program fails closed" --kinds "$SCRIPT_DIR/../skills/principles/reference/scaling-and-suppression.md" "$valid"
+has "cannot parse $valid" "the refusal names the record"
 run 0 "--help exits clean" --help
 has "suppression-lint.sh <record>" "--help prints the usage block"
 has "no digest tool." "--help prints the exit codes"

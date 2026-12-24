@@ -7,8 +7,7 @@
     "testing:test-value",
     "testing:cleanup",
     "testing:fix-failing",
-    "mutation-testing:audit",
-    "review:code-review"
+    "mutation-testing:audit"
   ],
   "queries": [
     {"id": "pos-train-01", "split": "train", "expect_trigger": true, "request": "Can you sweep the tests under src/ and find any that would still pass if I gutted the implementation? Just report them, don't touch anything."},

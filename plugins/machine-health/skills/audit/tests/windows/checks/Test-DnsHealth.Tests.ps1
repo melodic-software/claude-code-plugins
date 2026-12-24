@@ -2,7 +2,8 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
 
 BeforeAll {
-    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-DnsHealth' -AsObject 'Invoke-DnsHealthAsObject'
+    . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -Check 'Test-DnsHealth' `
+        -AsObject 'Invoke-DnsHealthAsObject'
 }
 
 Describe 'Test-DnsHealth -- baseline' -Tag 'check' {

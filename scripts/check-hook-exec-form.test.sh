@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2016  # fixture bodies are literal JSON/YAML carrying ${CLAUDE_PLUGIN_ROOT}; expansion is never wanted
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -464,8 +463,7 @@ else
 fi
 rm -rf "$f"
 
-# BS keeps the literal backslash of the escape spellings unambiguous in source.
-# shellcheck disable=SC1003  # a lone backslash IS the intended value here
+# shellcheck disable=SC1003  # false-positive: a lone backslash IS the intended value here
 BS='\'
 for spelling in '"hooks":' "'hooks':" 'hooks :' "\"${BS}u0068ooks\":" "\"${BS}U00000068ooks\":" "\"${BS}x68ooks\":" '"hooks" :'; do
   new_fixture f

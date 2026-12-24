@@ -3,6 +3,46 @@
 All notable changes to the `developer-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.0] - 2026-12-24
+
+### Changed
+
+- The setup check of the pointer line exits 6, as documented, when `AGENTS.md` cannot be read.
+
+- `/developer-experience:build-cli` settles small open choices in the plan instead of asking about each one. Every pick gets its own line with the alternative, and you can change it when you say yes. It still asks when a choice is hard to undo, touches security, adds a dependency for the whole team, or changes the resulting data or behavior, and when it is unsure.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+## [0.7.5] - 2026-12-23
+
+### Changed
+
+- `build-cli`: the machine-readable output and help rules now link the current sections of the Claude Code best practices page.
+
+### Fixed
+
+- `build-cli`: options that your request names, such as "in SQLite or in a flat file", count as a choice you left open. The plan asks which one you want instead of picking one.
+
+## [0.7.4] - 2026-12-23
+
+### Fixed
+
+- `build-cli` review: every gap carries its own `file:line`. A missing flag cites the line where it belongs, and missing tests cite the test folder.
+
+## [0.7.3] - 2026-12-23
+
+### Fixed
+
+- **`build-cli`**: a review cites the file and line behind every gap, also for correctness notes outside the rule table.
+
+## [0.7.2] - 2026-12-23
+
+### Changed
+
+- The repository root check starts fewer processes for paths that are already lower case. Its result is unchanged.
+
 ## [0.7.1] - 2026-12-21
 
 ### Changed

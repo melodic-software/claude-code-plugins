@@ -20,11 +20,10 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from unittest import mock
 
-SCRIPTS = Path(__file__).resolve().parent
-if str(SCRIPTS) not in sys.path:
+if str(SCRIPTS := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-import inventory_classifiers  # noqa: E402  # script dir added above for unittest discovery
+import inventory_classifiers
 
 ENGINE_PATH = SCRIPTS / "hygiene.py"
 _spec = importlib.util.spec_from_file_location("hygiene", ENGINE_PATH)
@@ -94,7 +93,6 @@ def _validate_dict(
 
 
 def validate(value: Any, schema: dict[str, Any], where: str = "$") -> list[str]:
-    """Check the JSON Schema keywords the registry schema uses; return errors."""
     errors: list[str] = []
     if "const" in schema and value != schema["const"]:
         errors.append(f"{where}: expected {schema['const']!r}")
@@ -179,7 +177,6 @@ NATIVE_EVIDENCE = {"command": "fixture-manager prune --dry-run", "result": "elig
 
 
 def registry_matches() -> list[tuple[str, str]]:
-    """Every registry path pattern with the id of the entry that owns it."""
     return sorted(
         {
             (pattern, entry["id"])
@@ -207,8 +204,6 @@ def plan_for(path: str, owner: str = "unmanaged", tier: str = "high") -> dict[st
 
 
 class RegistryGrantsNoApprovalTest(unittest.TestCase):
-    """A registry match changes nothing about what the engine may delete."""
-
     def setUp(self) -> None:
         stack = ExitStack()
         self.addCleanup(stack.close)
@@ -217,6 +212,7 @@ class RegistryGrantsNoApprovalTest(unittest.TestCase):
             ("execution_blockers", []),
             ("handle_state", ("clear", None)),
             ("tracked_blocker", None),
+            ("system_roots", []),
         ):
             stack.enter_context(mock.patch.object(hygiene, name, return_value=value))
         temporary = tempfile.TemporaryDirectory()
@@ -480,7 +476,6 @@ def without(tree: ast.Module, names: set[str]) -> ast.Module:
 
 
 def uses(tree: ast.AST) -> set[str]:
-    """Dotted names a module imports or calls."""
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -493,22 +488,15 @@ def uses(tree: ast.AST) -> set[str]:
 
 
 def violations(path: Path, source: str) -> list[str]:
-    """What a shipped file does that only the engine's lanes may do.
-
-    Deleting, running a registry command, naming the registry or its tools, and
-    reaching a lane or a remover without the CLI's gates are all found by name.
-    In the engine, `DELETERS` may delete and `REGISTRY_NAMERS` may name the
-    registry. Outside the engine and the telemetry emitter a process runner is
-    also a violation. A non-Python file is checked for deletion verbs beyond
-    the launchers' pinned count.
-    """
     hits: set[str] = set()
     text, found, removals = source, set(), set()
     if path.suffix == ".py":
         tree = ast.parse(source)
-        scanned = without(tree, FILE_REGISTRY_NAMERS.get(path, set()))
-        deleting = without(tree, FILE_DELETERS.get(path, set()))
-        text, found, removals = ast.unparse(scanned), uses(scanned), uses(deleting)
+        namers = FILE_REGISTRY_NAMERS.get(path, set())
+        deleters = FILE_DELETERS.get(path, set())
+        scanned = without(tree, namers)
+        text, found = ast.unparse(scanned), uses(scanned)
+        removals = found if deleters == namers else uses(without(tree, deleters))
         hits |= {
             node.value
             for node in ast.walk(scanned)
@@ -532,27 +520,6 @@ def violations(path: Path, source: str) -> list[str]:
 
 
 class OnlyTheEngineLanesDestroyTest(unittest.TestCase):
-    """Only the engine deletes, through two lanes that each keep their own gates.
-
-    `apply` needs `--execute`, `--confirm-tier` and a fresh token, then runs
-    `apply_plan`. `handoff-apply` needs `--execute`, `--tier` and exact paths,
-    and runs `handoff_apply`, which takes no plan and so no owner claim and
-    verifies each path in process. Both reach `anchored_remove`, the handoff
-    lane through `unlink_handoff_path`; on Windows it recycles through
-    `recycle_handoff_path` instead. A registry command may appear only in
-    `apply_plan`, so a destructive route built on the registry would sit behind
-    the tier and token gates. Read-only commands are fenced the same way: the
-    report's probes are run by a session tool or the operator, never by shipped
-    code.
-
-    The scan is static. It reads every shipped file, test files excepted. A
-    non-Python file is checked for registry names, commands and deletion verbs,
-    not for every process it starts. It cannot see `getattr`, `eval`,
-    `importlib` or a command assembled at run time, and a move or overwrite is
-    not counted as a deletion. Widening what a file may do is an edit to the
-    constants above, in review.
-    """
-
     def test_no_shipped_file_deletes_names_the_registry_or_reaches_a_lane(
         self,
     ) -> None:
@@ -667,7 +634,6 @@ class EngineSourceTest(unittest.TestCase):
         )
 
     def calls(self, name: str, within: ast.AST | None = None) -> list[tuple[str, Any]]:
-        """Each call to ``name`` as (enclosing function, call node), sorted by function."""
         roots = (within,) if within is not None else self.trees
         return sorted(
             (
@@ -692,6 +658,16 @@ class EngineSourceTest(unittest.TestCase):
             if isinstance(node, ast.FunctionDef) and node.name == name
         )
         return found
+
+    @staticmethod
+    def removals(function: ast.AST) -> list[str]:
+        targets = (
+            ast.unparse(node.func)
+            for node in ast.walk(function)
+            if isinstance(node, ast.Call)
+        )
+        verbs = DELETIONS | {"remove"}
+        return [name for name in targets if name.rpartition(".")[2] in verbs]
 
     def test_each_lane_has_exactly_one_caller_and_it_is_the_cli(self) -> None:
         for lane in ("apply_plan", "handoff_apply"):
@@ -740,22 +716,12 @@ class EngineSourceTest(unittest.TestCase):
             ("write_text_atomic", "temporary.unlink"),
             ("run_inventory", "partial.unlink"),
         ):
-            removals = [
-                ast.unparse(node.func)
-                for node in ast.walk(self.function(writer))
-                if isinstance(node, ast.Call)
-                and ast.unparse(node.func).rpartition(".")[2] in DELETIONS | {"remove"}
-            ]
+            removals = self.removals(self.function(writer))
             self.assertEqual([temporary], removals, writer)
 
     def test_the_run_closer_removes_only_clean_run_markers(self) -> None:
         closer = self.function("close_clean_runs")
-        removals = [
-            ast.unparse(node.func)
-            for node in ast.walk(closer)
-            if isinstance(node, ast.Call)
-            and ast.unparse(node.func).rpartition(".")[2] in DELETIONS | {"remove"}
-        ]
+        removals = self.removals(closer)
         self.assertEqual(["marker.unlink"], removals)
         source = ast.unparse(closer)
         self.assertIn("engine_grammar.RUN_MARKER_DIRNAME", source)
@@ -776,12 +742,7 @@ class EngineSourceTest(unittest.TestCase):
             ),
         ):
             node = self.function(function)
-            removals = [
-                ast.unparse(call.func)
-                for call in ast.walk(node)
-                if isinstance(call, ast.Call)
-                and ast.unparse(call.func).rpartition(".")[2] in DELETIONS | {"remove"}
-            ]
+            removals = self.removals(node)
             self.assertEqual([removal], removals, function)
             source = ast.unparse(node)
             for guard in guards:

@@ -18,7 +18,7 @@ fi
 
 errors=0
 
-entries="$(jq -r '.plugins[] | [.name, .source] | @tsv' "$MARKETPLACE" | tr -d '\r')"
+entries="$(jq -r '.plugins[] | [.name, (if (.source | type) == "string" then .source elif (.source | type) == "object" and .source.source == "git-subdir" and (.source.path | type) == "string" then .source.path else "__UNSUPPORTED_SOURCE__:" + (.source.source // (.source | type) | tostring) end)] | @tsv' "$MARKETPLACE" | tr -d '\r')"
 
 normalize_rel_path() {
   local raw="$1" out="" seg prefix=""
@@ -29,14 +29,21 @@ normalize_rel_path() {
     [[ -n "$seg" && "$seg" != "." ]] || continue
     out="${out:+$out/}$seg"
   done
-  printf '%s' "${prefix}${out:-.}"
+  REPLY="${prefix}${out:-.}"
 }
 
 declare -A catalog_sources=()
 
 while IFS=$'\t' read -r name source; do
   [[ -n "$name" ]] || continue
-  rel="$(normalize_rel_path "$source")"
+  if [[ "$source" == __UNSUPPORTED_SOURCE__:* ]]; then
+    printf 'UNSUPPORTED CATALOG SOURCE: %s entry %s uses unsupported source type "%s" (expected relative string or git-subdir object).\n' \
+      "$MARKETPLACE" "$name" "${source#__UNSUPPORTED_SOURCE__:}" >&2
+    errors=$((errors + 1))
+    continue
+  fi
+  normalize_rel_path "$source"
+  rel="$REPLY"
 
   if [[ "$rel" == /* || "$rel" =~ ^[A-Za-z]: || "/$rel/" == *"/../"* ]]; then
     printf 'UNSAFE CATALOG SOURCE: %s entry %s has source %s, which resolves outside the repository -- refusing to probe it.\n' \
@@ -81,7 +88,8 @@ done <<<"$entries"
 if [[ -d "$PLUGINS_ROOT" ]]; then
   for plugin_dir in "$PLUGINS_ROOT"/*/; do
     [[ -d "$plugin_dir" ]] || continue
-    rel="$(normalize_rel_path "$plugin_dir")"
+    normalize_rel_path "$plugin_dir"
+    rel="$REPLY"
     if [[ -z "${catalog_sources[$rel]:-}" ]]; then
       printf "UNREGISTERED PLUGIN DIRECTORY: '%s' exists but no %s entry names it as its source.\n" "$rel" "$MARKETPLACE" >&2
       errors=$((errors + 1))
@@ -90,10 +98,11 @@ if [[ -d "$PLUGINS_ROOT" ]]; then
 
   for plugin_dir in "$PLUGINS_ROOT"/*/; do
     [[ -d "$plugin_dir" ]] || continue
-    bin_path="${plugin_dir%/}/bin"
+    plugin_dir="${plugin_dir%/}"
+    bin_path="$plugin_dir/bin"
     # its command must be on PATH; org sync skips it: https://claude.com/docs/plugins/org-sync
-    if [[ "$(basename "$plugin_dir")" == external-agents && -d "$bin_path" && ! -L "$bin_path" &&
-    "$(find "$bin_path" -mindepth 1 -print)" == "$bin_path/external-agents" ]]; then
+    if [[ "${plugin_dir##*/}" == external-agents && -d "$bin_path" && ! -L "$bin_path" &&
+      "$(find "$bin_path" -mindepth 1 -print)" == "$bin_path/external-agents" ]]; then
       continue
     fi
     if [[ -d "$bin_path" && ! -L "$bin_path" ]]; then

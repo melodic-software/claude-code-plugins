@@ -41,3 +41,15 @@ csproj
 props
 targets
 tmpl
+globalconfig
+jq
+service
+timer
+winget
+fragments
+hujson
+user-data
+zsh
+zshrc
+zshenv
+zprofile

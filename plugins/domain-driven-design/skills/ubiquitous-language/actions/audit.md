@@ -21,6 +21,10 @@ changes through `curate` and `/docs-hygiene:rename-references`.
      setting that lives in code, rather than a domain concept.
    - **Too general:** a generic programming, framework or tooling word (button, component, loader),
      or an everyday word in its ordinary sense, that removes no ambiguity in this context.
+   - **Defined elsewhere:** a schema, contract, shipped skill or another repository's glossary that the
+     word's users read already says what the word is; name that text and any rejected words that would
+     go with the entry. An entry that only links to the owning glossary stays. A code comment is not
+     such a text unless it is published as API documentation or command help.
    - **Unused:** a canonical term with no use in the context's code or docs.
    - **Merge:** a phrase one existing term already covers; name that term.
 4. Search the scope's code, docs, copy and error messages for each `Avoid:` word and each rejected

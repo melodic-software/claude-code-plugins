@@ -7,7 +7,7 @@
 #            resolved target is in Test Python.
 # NEVER list plugins/session-flow/scripts/harness/hop_chain.test.sh (12 unique CLI tests).
 
-# --- Category (A): 55 pure wrappers ---
+# --- Category (A): 53 pure wrappers ---
 # disk-hygiene (8)
 pure plugins/disk-hygiene/skills/clean/scripts/deep_inventory.test.sh plugins/disk-hygiene/skills/clean/scripts/test_deep_inventory.py plugins/disk-hygiene/skills/clean/scripts/test_deep_inventory_bounded_stores.py
 pure plugins/disk-hygiene/skills/clean/scripts/engine_context.test.sh plugins/disk-hygiene/skills/clean/scripts/test_engine_context.py
@@ -29,18 +29,16 @@ pure plugins/evals/skills/plugin-eval/scripts/docker-links.test.sh plugins/evals
 pure plugins/evals/skills/plugin-eval/scripts/noise-report.test.sh plugins/evals/skills/plugin-eval/scripts/test_noise_report.py
 pure plugins/evals/skills/plugin-eval/scripts/prune-run-roots.test.sh plugins/evals/skills/plugin-eval/scripts/test_prune_run_roots.py
 pure plugins/evals/skills/plugin-eval/scripts/run-validity.test.sh plugins/evals/skills/plugin-eval/scripts/test_run_validity.py plugins/evals/skills/plugin-eval/scripts/test_shell_words.py plugins/evals/skills/plugin-eval/scripts/test_validity_denials.py
-pure plugins/evals/skills/plugin-eval/scripts/select-cases.test.sh plugins/evals/skills/plugin-eval/scripts/test_select_cases.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_compare.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_covers.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_mapping.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_no_run.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_siblings.py
+pure plugins/evals/skills/plugin-eval/scripts/select-cases.test.sh plugins/evals/skills/plugin-eval/scripts/test_select_cases.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_compare.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_conditioned.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_covers.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_hidden.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_mapping.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_no_run.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_siblings.py plugins/evals/skills/plugin-eval/scripts/test_select_cases_wording.py
 pure plugins/evals/skills/plugin-eval/scripts/win-test.test.sh plugins/evals/skills/plugin-eval/scripts/test_win_test.py
 pure plugins/evals/skills/validate/scripts/check-matchers.test.sh plugins/evals/skills/validate/scripts/test_check_matchers.py
 pure plugins/evals/skills/validate/scripts/validate-cases.test.sh plugins/evals/skills/validate/scripts/test_validate_cases.py
 
-# harness-ops (6)
+# harness-ops (5)
 pure plugins/harness-ops/lib/spawn_noise.test.sh plugins/harness-ops/lib/test_spawn_noise.py
 pure plugins/harness-ops/skills/audit-install-state/scripts/install_state.test.sh plugins/harness-ops/skills/audit-install-state/scripts/test_install_state.py
-pure plugins/harness-ops/skills/audit-native-overlap/scripts/overlap.test.sh plugins/harness-ops/skills/audit-native-overlap/scripts/test_overlap.py
 pure plugins/harness-ops/skills/audit-plugin-landscape/scripts/landscape_ages.test.sh plugins/harness-ops/skills/audit-plugin-landscape/scripts/test_landscape_ages.py
 pure plugins/harness-ops/skills/behavior-probes/scripts/probe.test.sh plugins/harness-ops/skills/behavior-probes/scripts/test_probe.py
-pure plugins/harness-ops/skills/changelog/scripts/native_drift.test.sh plugins/harness-ops/skills/changelog/scripts/test_native_drift.py
 
 # knowledge (8)
 pure plugins/knowledge/skills/docpage-digest/scripts/check-fences-exact.test.sh plugins/knowledge/skills/docpage-digest/scripts/test_check_fences_exact.py
@@ -58,8 +56,8 @@ pure plugins/retro-audio/scripts/audio.test.sh plugins/retro-audio/scripts/test_
 
 # session-flow (5)
 pure plugins/session-flow/scripts/parse-transcript.test.sh plugins/session-flow/scripts/tests/test_parse_transcript.py
-pure plugins/session-flow/scripts/tidy_work.test.sh plugins/session-flow/scripts/tests/test_tidy_work.py plugins/session-flow/scripts/tests/test_tidy_work_concerns.py
-pure plugins/session-flow/skills/audit-friction/scripts/audit-friction.test.sh plugins/session-flow/skills/audit-friction/scripts/tests/test_*.py
+pure plugins/session-flow/scripts/tidy_work.test.sh plugins/session-flow/scripts/tests/test_tidy_work*.py
+pure plugins/session-flow/skills/audit-friction/scripts/audit-friction.test.sh plugins/session-flow/skills/audit-friction/scripts/tests/test_*.py plugins/session-flow/skills/audit-friction/scripts/test_friction_duplicates.py
 pure plugins/session-flow/skills/audit-sessions/scripts/audit-sessions.test.sh plugins/session-flow/skills/audit-sessions/scripts/tests/test_*.py
 pure plugins/session-flow/skills/running-retro/scripts/observer.test.sh plugins/session-flow/skills/running-retro/scripts/test_observer.py
 
@@ -85,10 +83,9 @@ pure plugins/speech/scripts/speech.test.sh plugins/speech/scripts/test_assets.py
 pure plugins/playwright/skills/demo-video/scripts/demo-video.test.sh plugins/playwright/skills/demo-video/scripts/test_demo_video.py plugins/playwright/skills/demo-video/scripts/test_edit_math.py plugins/playwright/skills/demo-video/scripts/test_recorder.py
 pure plugins/playwright/skills/demo-video/scripts/demo-video-steps.test.sh plugins/playwright/skills/demo-video/scripts/test_edit_plan.py plugins/playwright/skills/demo-video/scripts/test_narration.py plugins/playwright/skills/demo-video/scripts/test_recorded_motion.py
 
-# --- Category (B): 7 hybrid wrappers (keep shell/CLI assertions, skip duplicate unittest only) ---
-hybrid plugins/evals/skills/plugin-eval/scripts/recalibrate-judge.test.sh plugins/evals/skills/plugin-eval/scripts/test_recalibrate_judge.py
-hybrid plugins/harness-ops/skills/audit-performance/scripts/audit_performance.test.sh plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance.py
-hybrid plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility.py
+# --- Category (B): 6 hybrid wrappers (keep shell/CLI assertions, skip duplicate unittest only) ---
+hybrid plugins/harness-ops/skills/audit-performance/scripts/audit_performance.test.sh plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance.py plugins/harness-ops/skills/audit-performance/scripts/test_audit_performance_handoff.py
+hybrid plugins/harness-ops/skills/audit-skill-visibility/scripts/audit_skill_visibility.test.sh plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility.py plugins/harness-ops/skills/audit-skill-visibility/scripts/test_audit_skill_visibility_results.py plugins/harness-ops/skills/audit-skill-visibility/scripts/test_claude_state_file.py
 hybrid plugins/source-control/skills/babysit-prs/scripts/engine.test.sh plugins/source-control/skills/babysit-prs/scripts/tests/test_*.py
 hybrid plugins/source-control/skills/babysit-prs/scripts/engine-b.test.sh plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_policy*.py
 hybrid plugins/source-control/skills/babysit-prs/scripts/engine-c.test.sh plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_postmerge*.py

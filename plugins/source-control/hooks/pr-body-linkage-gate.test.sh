@@ -28,8 +28,8 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 0
 fi
 
-WORK="$(mktemp -d)"
-UNRELATED="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
+UNRELATED="$(mktemp -d)" || exit 2
 cleanup() { rm -rf "$WORK" "$UNRELATED"; }
 trap cleanup EXIT
 
@@ -105,9 +105,13 @@ NO_RELATED=$'Closes #5\n\n## Summary\n\nx\n\n## Fix\n\nx\n\n## Verification\n\nx
 NO_KEYWORD=$'## Summary\n\nx\n\n## Fix\n\nx\n\n## Verification\n\nx\n\n## Related\n\n- refs #9'
 ISSUE_3205=$'No linked issue\n\n## Summary\n\nwhat\n\n## Verification\n\nevidence\n\n## Related\n\n- N/A'
 BAD=$'Refs: #5\n\nThis does not close #5.'"$SECTIONS"
+PR_GOOD="gh pr create -t T --body '$GOOD'"
+PR_BAD="gh pr create -t T --body '$BAD'"
 
 assert_allow "ungated repo: bad body allowed" "$UNGATED" "$(gh_body "$BAD")"
 assert_allow "workflows present but none wires check-contract: bad body allowed" "$NOSTEP" "$(gh_body "$BAD")"
+assert_allow "a good body in a zsh command is allowed" "$GATED" "echo \${(f)x}; $(gh_body "$GOOD")"
+assert_block "a bad body in a zsh command is blocked" "$GATED" "echo \${(f)x}; $(gh_body "$BAD")"
 assert_allow "non-gh command allowed" "$GATED" "git commit -m 'x'"
 assert_allow "gh command that is not pr create/edit allowed" "$GATED" "gh pr view 5"
 
@@ -286,7 +290,6 @@ if [[ "$ERR" == *'got no parse'*'unclosed here-document'* || "$ERR" == *'got no 
 else
   fail "the refusal for an unterminated heredoc: [$ERR]"
 fi
-# shellcheck disable=SC2016  # the literal, unexpanded $BODY is the fixture under test
 assert_allow "a variable body is undeterminable" "$GATED" 'gh pr create -t T --body "$BODY"'
 assert_allow "--fill carries no body flag" "$GATED" "gh pr create -t T --fill"
 assert_allow "interactive create carries no body flag" "$GATED" "gh pr create"
@@ -306,48 +309,30 @@ assert_allow "gh pr edit changing no body allowed" "$GATED" "gh pr edit 5 --add-
 assert_allow "gh pr new alias with a compliant body allowed" "$GATED" \
   "$(printf "gh pr new -t T --body '%s'" "$GOOD")"
 
-assert_block "env-assignment wrapper is unwrapped" "$GATED" \
-  "$(printf "GH_TOKEN=x gh pr create -t T --body '%s'" "$BAD")"
-assert_block "env(1) wrapper is unwrapped" "$GATED" \
-  "$(printf "env GH_TOKEN=x gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sh -c operand is re-parsed" "$GATED" \
-  "$(printf "bash -c \"gh pr create -t T --body '%s'\"" "$BAD")"
+assert_block "env-assignment wrapper is unwrapped" "$GATED" "GH_TOKEN=x $PR_BAD"
+assert_block "env(1) wrapper is unwrapped" "$GATED" "env GH_TOKEN=x $PR_BAD"
+assert_block "sh -c operand is re-parsed" "$GATED" "bash -c \"$PR_BAD\""
 assert_allow "--repo targets a repo whose gate is unknown" "$GATED" \
   "$(printf "gh pr create -R other/repo -t T --body '%s'" "$BAD")"
 assert_allow "-R attached form is out of scope too" "$GATED" \
   "$(printf "gh pr create -Rother/repo -t T --body '%s'" "$BAD")"
-assert_block "sudo wrapper is unwrapped" "$GATED" \
-  "$(printf "sudo gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -u root consumes its value" "$GATED" \
-  "$(printf "sudo -u root gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -uroot attaches its value" "$GATED" \
-  "$(printf "sudo -uroot gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo --user=root attaches its value" "$GATED" \
-  "$(printf "sudo --user=root gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -- ends its own options" "$GATED" \
-  "$(printf "sudo -- gh pr create -t T --body '%s'" "$BAD")"
-assert_block "env -u VAR consumes its value" "$GATED" \
-  "$(printf "env -u GH_TOKEN gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -r role consumes its SELinux value" "$GATED" \
-  "$(printf "sudo -r staff_r gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -t type consumes its SELinux value" "$GATED" \
-  "$(printf "sudo -t sysadm_t gh pr create -t T --body '%s'" "$BAD")"
+assert_block "sudo wrapper is unwrapped" "$GATED" "sudo $PR_BAD"
+assert_block "sudo -u root consumes its value" "$GATED" "sudo -u root $PR_BAD"
+assert_block "sudo -uroot attaches its value" "$GATED" "sudo -uroot $PR_BAD"
+assert_block "sudo --user=root attaches its value" "$GATED" "sudo --user=root $PR_BAD"
+assert_block "sudo -- ends its own options" "$GATED" "sudo -- $PR_BAD"
+assert_block "env -u VAR consumes its value" "$GATED" "env -u GH_TOKEN $PR_BAD"
+assert_block "sudo -r role consumes its SELinux value" "$GATED" "sudo -r staff_r $PR_BAD"
+assert_block "sudo -t type consumes its SELinux value" "$GATED" "sudo -t sysadm_t $PR_BAD"
 
-assert_allow "env -C moves the directory" "$GATED" \
-  "$(printf "env -C %s gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "env --chdir= moves the directory" "$GATED" \
-  "$(printf "env --chdir=%s gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "sudo -D moves the directory" "$GATED" \
-  "$(printf "sudo -D %s gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "sudo -R moves the filesystem root" "$GATED" \
-  "$(printf "sudo -R %s gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
+assert_allow "env -C moves the directory" "$GATED" "env -C $UNGATED $PR_BAD"
+assert_allow "env --chdir= moves the directory" "$GATED" "env --chdir=$UNGATED $PR_BAD"
+assert_allow "sudo -D moves the directory" "$GATED" "sudo -D $UNGATED $PR_BAD"
+assert_allow "sudo -R moves the filesystem root" "$GATED" "sudo -R $UNGATED $PR_BAD"
 
-assert_block "env -S operand is re-parsed" "$GATED" \
-  "$(printf "env -S \"gh pr create -t T --body '%s'\"" "$BAD")"
-assert_block "env --split-string= operand is re-parsed" "$GATED" \
-  "$(printf "env --split-string=\"gh pr create -t T --body '%s'\"" "$BAD")"
-assert_allow "env -S carrying a compliant body allowed" "$GATED" \
-  "$(printf "env -S \"gh pr create -t T --body '%s'\"" "$GOOD")"
+assert_block "env -S operand is re-parsed" "$GATED" "env -S \"$PR_BAD\""
+assert_block "env --split-string= operand is re-parsed" "$GATED" "env --split-string=\"$PR_BAD\""
+assert_allow "env -S carrying a compliant body allowed" "$GATED" "env -S \"$PR_GOOD\""
 assert_block "env -S prefix splices the trailing argv" "$GATED" \
   "$(printf "env -S 'gh pr create' -t T --body '%s'" "$BAD")"
 assert_block "env --split-string= prefix splices the trailing argv" "$GATED" \
@@ -355,63 +340,37 @@ assert_block "env --split-string= prefix splices the trailing argv" "$GATED" \
 assert_allow "a spliced compliant body is allowed" "$GATED" \
   "$(printf "env -S 'gh pr create' -t T --body '%s'" "$GOOD")"
 
-assert_block "command -p is an execution wrapper" "$GATED" \
-  "$(printf "command -p gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "command -v runs nothing" "$GATED" \
-  "$(printf "command -v gh pr create -t T --body '%s'" "$BAD")"
+assert_block "command -p is an execution wrapper" "$GATED" "command -p $PR_BAD"
+assert_allow "command -v runs nothing" "$GATED" "command -v $PR_BAD"
 
-assert_block "a sudo-wrapped cd does not poison later segments" "$GATED" \
-  "$(printf "sudo cd /tmp || gh pr create -t T --body '%s'" "$BAD")"
-assert_block "an env-wrapped cd does not poison later segments" "$GATED" \
-  "$(printf "env cd /tmp && gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "command cd relocates the current shell" "$GATED" \
-  "$(printf "command cd %s && gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "builtin cd relocates the current shell" "$GATED" \
-  "$(printf "builtin cd %s && gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "eval cd relocates the current shell" "$GATED" \
-  "$(printf "eval cd %s && gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "command -p cd executes the builtin" "$GATED" \
-  "$(printf "command -p cd %s && gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_block "command -v cd only prints, so nothing moves" "$GATED" \
-  "$(printf "command -v cd && gh pr create -t T --body '%s'" "$BAD")"
+assert_block "a sudo-wrapped cd does not poison later segments" "$GATED" "sudo cd /tmp || $PR_BAD"
+assert_block "an env-wrapped cd does not poison later segments" "$GATED" "env cd /tmp && $PR_BAD"
+assert_allow "command cd relocates the current shell" "$GATED" "command cd $UNGATED && $PR_BAD"
+assert_allow "builtin cd relocates the current shell" "$GATED" "builtin cd $UNGATED && $PR_BAD"
+assert_allow "eval cd relocates the current shell" "$GATED" "eval cd $UNGATED && $PR_BAD"
+assert_allow "command -p cd executes the builtin" "$GATED" "command -p cd $UNGATED && $PR_BAD"
+assert_block "command -v cd only prints, so nothing moves" "$GATED" "command -v cd && $PR_BAD"
 
-assert_allow "env --help runs nothing" "$GATED" \
-  "$(printf "env --help gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "env --version runs nothing" "$GATED" \
-  "$(printf "env --version gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "sudo -V runs nothing" "$GATED" \
-  "$(printf "sudo -V gh pr create -t T --body '%s'" "$BAD")"
+assert_allow "env --help runs nothing" "$GATED" "env --help $PR_BAD"
+assert_allow "env --version runs nothing" "$GATED" "env --version $PR_BAD"
+assert_allow "sudo -V runs nothing" "$GATED" "sudo -V $PR_BAD"
 
-assert_allow "an unrecognized sudo option bails" "$GATED" \
-  "$(printf "sudo --future-option x gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "an unrecognized sudo shorthand bails" "$GATED" \
-  "$(printf "sudo -Z gh pr create -t T --body '%s'" "$BAD")"
-assert_block "recognized sudo booleans are stepped over" "$GATED" \
-  "$(printf "sudo -EH gh pr create -t T --body '%s'" "$BAD")"
-assert_block "recognized env booleans are stepped over" "$GATED" \
-  "$(printf "env -i gh pr create -t T --body '%s'" "$BAD")"
-assert_block "env --block-signal takes no separate word" "$GATED" \
-  "$(printf "env --block-signal gh pr create -t T --body '%s'" "$BAD")"
-assert_block "env --ignore-signal=SIG is attached" "$GATED" \
-  "$(printf "env --ignore-signal=TERM gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -B is a boolean" "$GATED" \
-  "$(printf "sudo -B gh pr create -t T --body '%s'" "$BAD")"
+assert_allow "an unrecognized sudo option bails" "$GATED" "sudo --future-option x $PR_BAD"
+assert_allow "an unrecognized sudo shorthand bails" "$GATED" "sudo -Z $PR_BAD"
+assert_block "recognized sudo booleans are stepped over" "$GATED" "sudo -EH $PR_BAD"
+assert_block "recognized env booleans are stepped over" "$GATED" "env -i $PR_BAD"
+assert_block "env --block-signal takes no separate word" "$GATED" "env --block-signal $PR_BAD"
+assert_block "env --ignore-signal=SIG is attached" "$GATED" "env --ignore-signal=TERM $PR_BAD"
+assert_block "sudo -B is a boolean" "$GATED" "sudo -B $PR_BAD"
 
-assert_block "sudo -Eu root is a cluster ending in a value" "$GATED" \
-  "$(printf "sudo -Eu root gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -Euroot attaches the clustered value" "$GATED" \
-  "$(printf "sudo -Euroot gh pr create -t T --body '%s'" "$BAD")"
-assert_block "env -iu VAR is a cluster ending in a value" "$GATED" \
-  "$(printf "env -iu GH_TOKEN gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "a chdir letter inside a cluster still moves the directory" "$GATED" \
-  "$(printf "env -iC %s gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
+assert_block "sudo -Eu root is a cluster ending in a value" "$GATED" "sudo -Eu root $PR_BAD"
+assert_block "sudo -Euroot attaches the clustered value" "$GATED" "sudo -Euroot $PR_BAD"
+assert_block "env -iu VAR is a cluster ending in a value" "$GATED" "env -iu GH_TOKEN $PR_BAD"
+assert_allow "a chdir letter inside a cluster still moves the directory" "$GATED" "env -iC $UNGATED $PR_BAD"
 
-assert_allow "sudo -i is login mode" "$GATED" \
-  "$(printf "sudo -i gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "sudo --login is login mode" "$GATED" \
-  "$(printf "sudo --login gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -s keeps the current directory" "$GATED" \
-  "$(printf "sudo -s gh pr create -t T --body '%s'" "$BAD")"
+assert_allow "sudo -i is login mode" "$GATED" "sudo -i $PR_BAD"
+assert_allow "sudo --login is login mode" "$GATED" "sudo --login $PR_BAD"
+assert_block "sudo -s keeps the current directory" "$GATED" "sudo -s $PR_BAD"
 
 for spelling in "gh.exe" "/usr/bin/gh" "./gh" "/c/Program Files/GitHub CLI/gh.exe"; do
   assert_block "'$spelling' is the same call" "$GATED" \
@@ -480,6 +439,25 @@ printf 'Refs: #5\r\n\r\nThis does not close #5.\r\n' >"$GATED/crlf-bad.md"
 assert_allow "a CRLF body validates" "$GATED" "gh pr create -t T --body-file crlf-good.md"
 assert_block "a CRLF body still fails when it should" "$GATED" "gh pr create -t T --body-file crlf-bad.md"
 
+timed_run() {
+  local label="$1" file="$2" want="$3" t0 t1 ms
+  t0=${EPOCHREALTIME:-}
+  run "$GATED" "gh pr create -t T --body-file $file"
+  t1=${EPOCHREALTIME:-}
+  if ((RC != want)); then
+    fail "$label: expected rc=$want, got rc=$RC"
+  elif [[ -z "$t0" || -z "$t1" ]]; then
+    echo "SKIP: EPOCHREALTIME unavailable -- $label timing not measured"
+  else
+    ms=$(awk -v s="${t0/,/.}" -v e="${t1/,/.}" 'BEGIN{printf "%d", (e-s)*1000}')
+    if ((ms < 8000)); then
+      ok "$label judged in ${ms}ms (hooks.json timeout is 15s)"
+    else
+      fail "$label took ${ms}ms -- exceeds the 8s bound"
+    fi
+  fi
+}
+
 {
   printf 'Closes #5\n\n'
   dense_i=0
@@ -489,39 +467,11 @@ assert_block "a CRLF body still fails when it should" "$GATED" "gh pr create -t 
   done
   printf '\nThis does not close #6.\n'
 } >"$GATED/dense.md"
-dense_start=${EPOCHREALTIME:-}
-run "$GATED" "gh pr create -t T --body-file dense.md"
-dense_end=${EPOCHREALTIME:-}
-if ((RC != 2)); then
-  fail "16000 two-char-line body ending in a negated closer should block, got rc=$RC"
-elif [[ -z "$dense_start" || -z "$dense_end" ]]; then
-  echo "SKIP: EPOCHREALTIME unavailable -- dense-body timing not measured"
-else
-  dense_ms=$(awk -v s="${dense_start/,/.}" -v e="${dense_end/,/.}" 'BEGIN{printf "%d", (e-s)*1000}')
-  if ((dense_ms < 8000)); then
-    ok "16000 two-char-line body judged in ${dense_ms}ms (hooks.json timeout is 15s)"
-  else
-    fail "16000 two-char-line body took ${dense_ms}ms -- exceeds the 15s hook timeout"
-  fi
-fi
+timed_run "16000 two-char-line body" dense.md 2
 
 blank_run="$(printf '%20000s' '')"
 printf 'Closes #5\n\n## Summary\n\nx%s\n\n## Fix\n\nx\n\n## Verification\n\nx\n\n## Related\n\n- x\n' "$blank_run" >"$GATED/blanks.md"
-blanks_start=${EPOCHREALTIME:-}
-run "$GATED" "gh pr create -t T --body-file blanks.md"
-blanks_end=${EPOCHREALTIME:-}
-if ((RC != 0)); then
-  fail "compliant body with 20000 trailing blanks should allow, got rc=$RC"
-elif [[ -z "$blanks_start" || -z "$blanks_end" ]]; then
-  echo "SKIP: EPOCHREALTIME unavailable -- trailing-blank timing not measured"
-else
-  blanks_ms=$(awk -v s="${blanks_start/,/.}" -v e="${blanks_end/,/.}" 'BEGIN{printf "%d", (e-s)*1000}')
-  if ((blanks_ms < 8000)); then
-    ok "20000 trailing blanks judged in ${blanks_ms}ms (hooks.json timeout is 15s)"
-  else
-    fail "20000 trailing blanks took ${blanks_ms}ms -- exceeds the 15s hook timeout"
-  fi
-fi
+timed_run "20000 trailing blanks" blanks.md 0
 
 for tmp_case in "compliant:$GOOD:0" "blocked:$BAD:2" "dense:@dense.md:2"; do
   tmp_name="${tmp_case%%:*}"
@@ -533,7 +483,7 @@ for tmp_case in "compliant:$GOOD:0" "blocked:$BAD:2" "dense:@dense.md:2"; do
   else
     tmp_cmd="$(gh_body "$tmp_body")"
   fi
-  tmp_dir="$(mktemp -d "$WORK/tmp.XXXX")"
+  tmp_dir="$(mktemp -d "$WORK/tmp.XXXX")" || exit 2
   tmp_payload=$(mk_payload "$GATED" "$tmp_cmd")
   tmp_rc=0
   (cd "$UNRELATED" && printf '%s' "$tmp_payload" | TMPDIR="$tmp_dir" bash "$HOOK" >/dev/null 2>&1) || tmp_rc=$?
@@ -622,40 +572,7 @@ done
   done
   printf '\n## Summary\n\nx\n\n## Fix\n\nx\n\n## Verification\n\nx\n\n## Related\n\n- x\n'
 } >"$GATED/big.md"
-perf_start=${EPOCHREALTIME:-}
-run "$GATED" "gh pr create -t T --body-file big.md"
-perf_end=${EPOCHREALTIME:-}
-if [[ -z "$perf_start" || -z "$perf_end" ]]; then
-  echo "SKIP: EPOCHREALTIME unavailable -- large-body timing not measured"
-elif ((RC != 0)); then
-  fail "1000-line compliant body should allow, got rc=$RC"
-else
-  perf_ms=$(awk -v s="${perf_start/,/.}" -v e="${perf_end/,/.}" 'BEGIN{printf "%d", (e-s)*1000}')
-  if ((perf_ms < 8000)); then
-    ok "1000-line body judged in ${perf_ms}ms (hooks.json timeout is 15s)"
-  else
-    fail "1000-line body took ${perf_ms}ms -- too close to the 15s hook timeout"
-  fi
-fi
-
-timed_run() {
-  local label="$1" file="$2" want="$3" t0 t1 ms
-  t0=${EPOCHREALTIME:-}
-  run "$GATED" "gh pr create -t T --body-file $file"
-  t1=${EPOCHREALTIME:-}
-  if ((RC != want)); then
-    fail "$label: expected rc=$want, got rc=$RC"
-  elif [[ -z "$t0" || -z "$t1" ]]; then
-    echo "SKIP: EPOCHREALTIME unavailable -- $label timing not measured"
-  else
-    ms=$(awk -v s="${t0/,/.}" -v e="${t1/,/.}" 'BEGIN{printf "%d", (e-s)*1000}')
-    if ((ms < 8000)); then
-      ok "$label judged in ${ms}ms (hooks.json timeout is 15s)"
-    else
-      fail "$label took ${ms}ms -- exceeds the 8s bound"
-    fi
-  fi
-}
+timed_run "1000-line body" big.md 0
 
 {
   yes w | head -n 30000 | tr '\n' ' '
@@ -804,9 +721,7 @@ HOOKS_JSON="$HOOK_DIR/hooks.json"
 BPS_MAX=$(sed -n 's/^HOOK_BPS_TIMEOUT_MAX=\([0-9]*\)$/\1/p' "$HOOK_DIR/hook-bash-parse.sh")
 [[ "$BPS_MAX" =~ ^[1-9][0-9]*$ ]] || fail "hook-bash-parse.sh declares no HOOK_BPS_TIMEOUT_MAX"
 BPS_FN=$(sed -n '/^hook::_bps_shfmt_to() {$/,/^}$/p' "$HOOK_DIR/hook-bash-parse.sh")
-# shellcheck disable=SC2016  # the pattern is matched as literal text
 BPS_READS=$(grep -cE '(shfmt|"\$__hu_bs_sh") -ln (bash|zsh)' <<<"$BPS_FN")
-# shellcheck disable=SC2016  # the pattern is matched as literal text
 BPS_SHARED=$(grep -cF '(timeout "$__hu_bs_left")' <<<"$BPS_FN")
 BPS_BOUNDS=$((BPS_READS - BPS_SHARED))
 if ((BPS_READS > 0 && BPS_BOUNDS > 0)); then
@@ -817,7 +732,6 @@ fi
 rows_checked=0
 while IFS=$'\t' read -r row_script row_timeout; do
   row_script=${row_script##*/}
-  # shellcheck disable=SC2016  # the source line is matched as literal text
   grep -q 'source "$HOOK_DIR/hook-bash-parse.sh"' "$HOOK_DIR/$row_script" || continue
   rows_checked=$((rows_checked + 1))
   row_cap=$(sed -n 's/^hook::bps_cap_timeout \([0-9]*\)$/\1/p' "$HOOK_DIR/$row_script")

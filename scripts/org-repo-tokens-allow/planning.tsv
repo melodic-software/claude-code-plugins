@@ -2,7 +2,7 @@
 # Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
 # Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
 plugins/planning/offers/offerable.json	melodic-software/claude-code-plugins	1	the offered plugin's install source: the offer installs domain-driven-design from this marketplace on yes
-plugins/planning/reference/config.md	melodic-software/claude-code-plugins	3	raw link to this marketplace's own published doc
+plugins/planning/reference/config.md	melodic-software/claude-code-plugins	2	raw link to this marketplace's own published doc
 plugins/planning/schemas/planning.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/planning/shared/schema/event.schema.json	melodic-software.github.io/claude-code-plugins	2	schema $id or $ref naming this marketplace's published schema
 plugins/planning/shared/schema/ops.schema.json	melodic-software.github.io/claude-code-plugins	32	schema $id or $ref naming this marketplace's published schema

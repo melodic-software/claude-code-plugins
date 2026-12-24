@@ -12,14 +12,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from conftest import FAKE_CC_VERSION, LOCK, PLUGIN_SCRIPTS, envelope
+from conftest import FAKE_CC_VERSION, PLUGIN_SCRIPTS, envelope, run_cli, write_sources
 from test_collect import (
     append_record,
     collect,
     diag_path,
     records,
+    reply,
     state_key,
     store_root,
+    turn,
     write_records,
 )
 
@@ -31,23 +33,18 @@ del _leaked_git_var
 
 
 def collect_sources(
-    data_dir: Path, sources: Path, env: dict, *extra: str
+    data_dir: Path, sources: Path, env: dict[str, str], *extra: str
 ) -> subprocess.CompletedProcess[str]:
-    args = [
-        sys.executable,
-        str(PLUGIN_SCRIPTS / "collect.py"),
+    return run_cli(
+        "collect.py",
         "collect",
-        *LOCK,
         "--data-dir",
         str(data_dir),
-    ]
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-        [*args, "--sources-file", str(sources), *extra],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=120,
+        "--sources-file",
+        str(sources),
+        *extra,
         env=env,
+        timeout=120,
     )
 
 
@@ -122,7 +119,7 @@ def test_gap_retry_recollects_exactly_the_gap(data_dir, fleet, tmp_path):
     assert retry[:2] == ["python3", str(PLUGIN_SCRIPTS / "collect.py")] and retry[
         -2:
     ] == ["--source", "host-b-wsl"]
-    again = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    again = subprocess.run(
         [sys.executable, *retry[1:]],
         capture_output=True,
         text=True,
@@ -176,43 +173,34 @@ def iso_days_ago(days: int) -> str:
 def write_aged_session(root: Path, sid: str, days_ago: int) -> None:
     stamp = iso_days_ago(days_ago)
     lines = [
-        {
-            "type": "user",
-            "uuid": "u0",
-            "timestamp": stamp,
-            "promptSource": "typed",
-            "message": {"role": "user", "content": "hi"},
-        },
-        {
-            "type": "assistant",
-            "uuid": "a0",
-            "timestamp": stamp,
-            "message": {
-                "id": "m0",
-                "model": "claude-opus-5-5",
-                "content": [{"type": "text", "text": "ok"}],
-            },
-        },
+        turn(0, "hi", timestamp=stamp, promptSource="typed"),
+        reply(0, timestamp=stamp),
     ]
     write_records(root / "proj-old", sid, lines)
 
 
-def test_retention_below_a_source_cleanup_period_warns(data_dir, multi):
-    root, _ = multi
-    (root.parent / "settings.json").write_text(
-        json.dumps({"cleanupPeriodDays": 400}), encoding="utf-8"
+def set_cleanup_period(config_dir: Path, days: int) -> None:
+    (config_dir / "settings.json").write_text(
+        json.dumps({"cleanupPeriodDays": days}), encoding="utf-8"
     )
+
+
+def test_retention_below_a_source_cleanup_period_warns(
+    data_dir: Path, multi: tuple[Path, Path]
+):
+    root, _ = multi
+    set_cleanup_period(root.parent, 400)
     result = collect(data_dir, root, "--retention-days", "180")
     assert result.returncode == 1
     (warning,) = envelope(result)["data"]["warnings"]
     assert "180" in warning and "400" in warning
 
 
-def test_unset_retention_rises_to_the_longest_cleanup_period(data_dir, multi):
+def test_unset_retention_rises_to_the_longest_cleanup_period(
+    data_dir: Path, multi: tuple[Path, Path]
+):
     root, _ = multi
-    (root.parent / "settings.json").write_text(
-        json.dumps({"cleanupPeriodDays": 400}), encoding="utf-8"
-    )
+    set_cleanup_period(root.parent, 400)
     write_aged_session(root, "aged-0001", 300)
     result = collect(data_dir, root)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -242,11 +230,11 @@ def test_unset_retention_below_the_default_is_the_default_unraised(data_dir, mul
     }, "a 30-day cleanup period raises nothing above the 180-day default"
 
 
-def test_user_set_retention_below_the_floor_is_kept_and_warns(data_dir, multi):
+def test_user_set_retention_below_the_floor_is_kept_and_warns(
+    data_dir: Path, multi: tuple[Path, Path]
+):
     root, _ = multi
-    (root.parent / "settings.json").write_text(
-        json.dumps({"cleanupPeriodDays": 400}), encoding="utf-8"
-    )
+    set_cleanup_period(root.parent, 400)
     write_aged_session(root, "aged-0001", 300)
     result = collect(data_dir, root, "--retention-days", "90")
     assert result.returncode == 1
@@ -396,7 +384,7 @@ def test_windows_cwd_maps_to_automount(tmp_path):
 
     mapped = tmp_path / "mnt" / "c" / "work" / "repo"
     mapped.mkdir(parents=True)
-    subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    subprocess.run(
         [shutil.which("git") or "git", "init", "-q", str(mapped)], check=True
     )
     identity = session_record.RepoIdentity(
@@ -457,24 +445,13 @@ def test_force_keeps_a_gone_transcript_gone(data_dir, multi):
 
 
 def local_sources(tmp_path: Path, root: Path, **defaults) -> Path:
-    path = tmp_path / "local-sources.json"
     source = {
         "name": "local",
         "host": "local",
         "platform": "linux",
         "config_dir": str(root.parent),
     }
-    path.write_text(
-        json.dumps(
-            {
-                "schema": "transcript-sources/v1",
-                "defaults": defaults,
-                "sources": [source],
-            }
-        ),
-        encoding="utf-8",
-    )
-    return path
+    return write_sources(tmp_path / "local-sources.json", [source], defaults=defaults)
 
 
 def test_a_partial_read_presumes_nothing_it_listed(data_dir, multi, tmp_path):
@@ -566,14 +543,18 @@ def test_retention_prunes_only_the_sources_read(data_dir, multi, tmp_path):
     )
 
 
+def diagnosed_source(data_dir: Path, name: str) -> dict[str, object]:
+    diagnostics = json.loads(Path(diag_path(data_dir)).read_text(encoding="utf-8"))
+    (source,) = [s for s in diagnostics["sources"] if s["name"] == name]
+    return source
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="the via scripts are POSIX shell")
 def test_a_source_without_hello_is_judged_by_its_last_reported_cleanup_period(
     data_dir, fleet, tmp_path
 ):
     sources, env, _root, other = fleet
-    (other / "settings.json").write_text(
-        json.dumps({"cleanupPeriodDays": 400}), encoding="utf-8"
-    )
+    set_cleanup_period(other, 400)
     spec = json.loads(sources.read_text(encoding="utf-8"))
     broken = {
         **spec,
@@ -587,13 +568,7 @@ def test_a_source_without_hello_is_judged_by_its_last_reported_cleanup_period(
     assert collect_sources(fresh, sources, env).returncode == 0
     sources.write_text(json.dumps(broken), encoding="utf-8")
     assert collect_sources(fresh, sources, env).returncode == 1
-    (diag,) = [
-        s
-        for s in json.loads(Path(diag_path(fresh)).read_text(encoding="utf-8"))[
-            "sources"
-        ]
-        if s["name"] == "host-b-wsl"
-    ]
+    diag = diagnosed_source(fresh, "host-b-wsl")
     assert (diag["cleanup_period_days"], diag["cleanup_period_days_basis"]) == (
         400,
         "prior-diagnostics",
@@ -604,13 +579,7 @@ def test_a_source_without_hello_is_judged_by_its_last_reported_cleanup_period(
         "sessions that ended about 66 days ago are inside the 400 days the source last reported"
     )
     assert collect_sources(data_dir, sources, env).returncode == 1
-    (diag,) = [
-        s
-        for s in json.loads(Path(diag_path(data_dir)).read_text(encoding="utf-8"))[
-            "sources"
-        ]
-        if s["name"] == "host-b-wsl"
-    ]
+    diag = diagnosed_source(data_dir, "host-b-wsl")
     assert (diag["cleanup_period_days"], diag["cleanup_period_days_basis"]) == (
         30,
         "default",

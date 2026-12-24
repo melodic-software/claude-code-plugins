@@ -72,19 +72,7 @@ WHOLE_TOKEN = re.compile(r"^\{\{([A-Za-z0-9_:]+)\}\}$")
 
 
 class HarnessError(Exception):
-    """A precondition failed, or the harness could not have measured anything."""
-
-
-def resolve(value: str) -> pathlib.Path:
-    """Resolve a path spelling, reporting any conversion on stderr.
-
-    Reported rather than performed silently, so a conversion appears in the
-    harness output instead of happening behind the operator's back.
-    """
-    path, conversion = pathfix.resolve_existing(value)
-    if conversion:
-        print(f"NOTE: {conversion}", file=sys.stderr)
-    return path
+    pass
 
 
 def resolve_token(name: str, bindings: dict[str, object]) -> object:
@@ -107,7 +95,6 @@ def resolve_token(name: str, bindings: dict[str, object]) -> object:
 
 
 def substitute(value: object, bindings: dict[str, object]) -> object:
-    """Replace tokens. A string that is EXACTLY one token keeps the raw type."""
     if isinstance(value, str):
         whole = WHOLE_TOKEN.match(value)
         if whole:
@@ -154,14 +141,6 @@ def build_argv(template: list[object], bindings: dict[str, object]) -> list[str]
 def harvest_from_suite(
     path: pathlib.Path, helpers: set[str], arg_index: int
 ) -> list[str]:
-    """Every string literal the suite hands positionally to a named helper.
-
-    Harvesting from the suite means every shape the authors thought worth testing
-    is covered. f-strings and concatenations are skipped deliberately: their
-    runtime value depends on per-test fixtures this harness does not reproduce,
-    and a wrong reconstruction would compare two arms on an input neither test
-    ever ran.
-    """
     tree = ast.parse(path.read_text(encoding="utf-8"))
     found: list[str] = []
     for node in ast.walk(tree):
@@ -183,13 +162,6 @@ def harvest_from_suite(
 
 
 def path_spellings(path: pathlib.Path) -> set[str]:
-    """Every spelling of `path` a subject could plausibly print.
-
-    Both the MSYS and the native forms are included: an arm invoked through a
-    native Windows interpreter discloses `D:\\...` even when this harness was
-    handed `/d/...`, and a leak the harness cannot recognize is a leak it will
-    report as a legitimate mismatch.
-    """
     resolved = path.resolve()
     literal = {str(path), path.as_posix(), str(resolved), resolved.as_posix()}
     folded = {pathfix.native_to_msys(item) for item in literal}
@@ -198,14 +170,19 @@ def path_spellings(path: pathlib.Path) -> set[str]:
 
 
 def run_one(argv: list[str], stdin: str | None, timeout: int) -> tuple[int, str, str]:
-    completed = subprocess.run(  # noqa: S603 - argv is caller-declared, never a shell string
-        argv,
-        input=stdin or "",
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    try:
+        completed = subprocess.run(  # noqa: S603  # false-positive: no shell, and the caller names the command to run, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
+            argv,
+            input=stdin or "",
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except OSError as error:
+        raise HarnessError(f"{argv[0]!r} could not be launched: {error}") from None
+    except subprocess.TimeoutExpired as error:
+        raise HarnessError(f"{argv!r} timed out after {error.timeout}s") from None
     return completed.returncode, completed.stdout, completed.stderr
 
 
@@ -219,7 +196,7 @@ def _load_differential_config(
     Any,
     int,
 ]:
-    config_path = resolve(raw_config)
+    config_path = pathfix.resolve_reported(raw_config)
     if not config_path.is_file():
         raise HarnessError(pathfix.spellings_message("the config", raw_config))
     try:
@@ -257,7 +234,7 @@ def _build_corpus(
                 "--harvest-from was given but config `harvest.helpers` is empty, so the "
                 "harvest would silently contribute nothing."
             )
-        suite_path = resolve(harvest_from)
+        suite_path = pathfix.resolve_reported(harvest_from)
         if not suite_path.is_file():
             raise HarnessError(
                 pathfix.spellings_message("the harvest suite", harvest_from)
@@ -287,7 +264,8 @@ def _report_differential_results(
     disclosures: list[str],
     mismatches: list[str],
 ) -> int:
-    n_corpus, n_combos, checked, stderr_differences = counts
+    n_corpus, n_combos, stderr_differences = counts
+    checked = n_corpus * n_combos
     distinct = {label: len(set(rows)) for label, rows in results.items()}
     codes = {
         label: dict(Counter(code for code, _ in rows))
@@ -350,8 +328,8 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args()
 
-    baseline = resolve(args.baseline)
-    candidate = resolve(args.candidate)
+    baseline = pathfix.resolve_reported(args.baseline)
+    candidate = pathfix.resolve_reported(args.candidate)
     for label, path, given in (
         ("baseline", baseline, args.baseline),
         ("candidate", candidate, args.candidate),
@@ -387,7 +365,6 @@ def main() -> int:
     mismatches: list[str] = []
     disclosures: list[str] = []
     results: dict[str, list[tuple[int, str]]] = {"baseline": [], "candidate": []}
-    checked = 0
     stderr_differences = 0
 
     for combo in combinations:
@@ -425,7 +402,6 @@ def main() -> int:
                 outcome[label] = (code, out, err)
                 results[label].append((code, out))
 
-            checked += 1
             base_code, base_out, base_err = outcome["baseline"]
             cand_code, cand_out, cand_err = outcome["candidate"]
             if base_err != cand_err:
@@ -438,7 +414,7 @@ def main() -> int:
                 )
 
     return _report_differential_results(
-        (len(corpus), len(combinations), checked, stderr_differences),
+        (len(corpus), len(combinations), stderr_differences),
         results,
         disclosures,
         mismatches,

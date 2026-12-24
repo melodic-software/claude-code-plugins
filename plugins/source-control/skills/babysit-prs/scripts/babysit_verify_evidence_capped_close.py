@@ -1,14 +1,11 @@
-"""Capped-close orchestration and CLI handler for verifier and feedback caps."""
-
 from __future__ import annotations
 
 import argparse
 import importlib
 import json
-import sys
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
-from types import ModuleType
 from typing import Any
 
 from babysit_verify_evidence_capped_plan import (
@@ -24,18 +21,14 @@ from babysit_verify_evidence_capped_plan import (
 from babysit_verify_evidence_capped_text import (
     AGENT_READY,
     _capped_record,
+    _CappedCloseBodiesRequest,
     _gh_write,
+    _post_comment,
     capped_close_bodies,
     not_converging_stop,
 )
-from babysit_verify_evidence_constants import NOT_CONVERGING
+from babysit_verify_evidence_constants import NOT_CONVERGING, _ve
 from babysit_verify_evidence_models import _UnreadableError
-
-
-def _ve() -> ModuleType:
-    return sys.modules.get("babysit_verify_evidence") or importlib.import_module(
-        "babysit_verify_evidence"
-    )
 
 
 def _apply_park_holds(
@@ -52,7 +45,7 @@ def _apply_park_holds(
             and (state := status_fn(entry.issue)) in hold_states
         ):
             held[entry.issue] = str(state)
-            plan[i] = _IssuePlanEntry(entry.issue, entry.comments, None, False, "none")
+            plan[i] = replace(entry, attempt=None, parked=False, labels="none")
     return held
 
 
@@ -60,50 +53,33 @@ def _write_close_and_records(
     req: _CappedCloseRequest,
     plan: list[_IssuePlanEntry],
     held: dict[int, str],
-    context: tuple[str, str, str | None, list[dict[str, Any]], Any],
+    context: tuple[str, str | None, list[dict[str, Any]], Any],
 ) -> None:
-    identity, refusal, detail, findings, pr_record = context
+    refusal, detail, findings, pr_record = context
     repo = req.reader.repo
-    first = plan[0] if plan else _IssuePlanEntry(0, [], None, False, "none")
-    first_issue = plan[0].issue if plan else None
-    pr_body, _ = capped_close_bodies(
-        req.number,
-        req.head,
-        refusal,
-        detail,
-        findings,
-        first_issue,
-        first.attempt,
-        first.parked,
-        None if first_issue is None else held.get(first_issue),
-        req.admission,
-    )
+
+    def bodies(entry: _IssuePlanEntry | None) -> tuple[str, str | None]:
+        return capped_close_bodies(
+            _CappedCloseBodiesRequest(
+                number=req.number,
+                head=req.head,
+                refusal=refusal,
+                detail=detail,
+                findings=findings,
+                issue=entry.issue if entry else None,
+                attempt=entry.attempt if entry else None,
+                parked=entry.parked if entry else False,
+                held=held.get(entry.issue) if entry else None,
+                admission=req.admission,
+            )
+        )
+
+    pr_body, _ = bodies(plan[0] if plan else None)
     if pr_record is None:
-        _gh_write(
-            [
-                "api",
-                "-X",
-                "POST",
-                f"repos/{repo}/issues/{req.number}/comments",
-                "-f",
-                f"body={pr_body}",
-            ],
-            "pull request record",
-        )
+        _post_comment(repo, req.number, pr_body, "pull request record")
     for entry in plan:
-        _, issue_body = capped_close_bodies(
-            req.number,
-            req.head,
-            refusal,
-            detail,
-            findings,
-            entry.issue,
-            entry.attempt,
-            entry.parked,
-            held.get(entry.issue),
-            req.admission,
-        )
-        _apply_issue_plan_entry(req, entry, issue_body, (identity, held))
+        _, issue_body = bodies(entry)
+        _apply_issue_plan_entry(req, entry, issue_body, held)
     _gh_write(
         [
             "api",
@@ -117,19 +93,7 @@ def _write_close_and_records(
     )
 
 
-def _read_close_inputs(
-    req: _CappedCloseRequest,
-) -> tuple[dict[Any, Any], list[dict[str, Any]], list[dict[str, Any]]]:
-    try:
-        live = req.reader._closing_issues(req.number)
-    except _UnreadableError as exc:
-        raise RuntimeError(f"issue link: {exc}") from exc
-    return live, [], []
-
-
 def capped_close(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    """Close a lanes App pull request the verifier refuses for good
-    (`VERIFY_FINAL`) or stopped as not converging at `head`."""
     req = _CappedCloseRequest(*args, **kwargs)
     ve = _ve()
     mp = ve.merge_policy
@@ -140,7 +104,10 @@ def capped_close(*args: Any, **kwargs: Any) -> dict[str, Any]:
         return early
     if (blocked := _validate_close_pr(req, identity)) is not None:
         return blocked
-    live, _, _ = _read_close_inputs(req)
+    try:
+        live = req.reader._closing_issues(req.number)
+    except _UnreadableError as exc:
+        raise RuntimeError(f"issue link: {exc}") from exc
     read_status = req.issue_status and mp.issue_status_reader(
         req.reader.repo, req.issue_status, req.reader.branch
     )
@@ -180,7 +147,7 @@ def capped_close(*args: Any, **kwargs: Any) -> dict[str, Any]:
     plan = _build_issue_plan(req, live, identity, states, read_status)
     held = _apply_park_holds(plan, read_status, status, hold_states)
     _write_close_and_records(
-        req, plan, held, (identity, str(refusal), detail, findings, pr_record)
+        req, plan, held, (str(refusal), detail, findings, pr_record)
     )
     return {
         "closed": True,
@@ -192,9 +159,36 @@ def capped_close(*args: Any, **kwargs: Any) -> dict[str, Any]:
     }
 
 
+def capped_close_options(
+    repo: str,
+    config: Any,
+    roles: tuple[str, ...],
+    read_hold_states: Callable[[str], tuple[str, ...]],
+) -> dict[str, Any]:
+    ve = _ve()
+    mp = ve.merge_policy
+    pm = ve.postmerge
+    owner, _, name = repo.partition("/")
+    seam_holds = pm._hold_labels(owner, name)
+    options: dict[str, Any] = {
+        "issue_holds": mp.issue_hold_labels(config, roles, seam_holds)
+    }
+    admission = pm._role_label(
+        owner, name, strict=True, role=mp.ADMISSION_ROLE, default=AGENT_READY
+    )
+    if admission != AGENT_READY:
+        options["admission"] = admission
+    if isinstance(status := config.issue_status, mp.IssueStatusConfig):
+        options["issue_status"] = mp.with_hold_roles(
+            status,
+            roles,
+            read_hold_states(repo),
+            mp.seam_unset_holds(config, roles, seam_holds),
+        )
+    return options
+
+
 def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
-    """`capped-close`: `capped_close` under the config at `--base-sha` and
-    the default branch, as one JSON line; exit 1 with `error` on failure."""
     ve = _ve()
     mp = ve.merge_policy
     pm = ve.postmerge
@@ -205,16 +199,11 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
         config = mp.with_default_branch(args.repo, base)
         reader = ve._capped_close_reader(args, config, now)
         holds = tuple(h for h in args.hold_label if h)
-        owner, _, name = args.repo.partition("/")
-        roles = ve.hold_roles(args.repo)
-        seam_holds = pm._hold_labels(owner, name)
-        issue_holds = mp.issue_hold_labels(config, roles, seam_holds)
-        admission = pm._role_label(
-            owner,
-            name,
-            strict=True,
-            role=mp.ADMISSION_ROLE,
-            default=AGENT_READY,
+        options = capped_close_options(
+            args.repo,
+            config,
+            ve.hold_roles(args.repo),
+            lambda repo: importlib.import_module("babysit_merge").hold_states(repo),
         )
         result = ve.capped_close(
             reader,
@@ -222,21 +211,8 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
             args.head,
             attempts=config.verify_cap_attempts,
             holds=holds,
-            issue_holds=issue_holds,
             reason=args.reason,
-            **(
-                {
-                    "issue_status": mp.with_hold_roles(
-                        status,
-                        roles,
-                        importlib.import_module("babysit_merge").hold_states(args.repo),
-                        mp.seam_unset_holds(config, roles, seam_holds),
-                    )
-                }
-                if isinstance(status := config.issue_status, mp.IssueStatusConfig)
-                else {}
-            ),
-            **({"admission": admission} if admission != AGENT_READY else {}),
+            **options,
         )
     except (RuntimeError, mp.PolicyReadError, pm.PostMergeReadError) as exc:
         print(json.dumps({"closed": False, "error": str(exc)}))
@@ -245,4 +221,4 @@ def _capped_close_main(args: argparse.Namespace, now: datetime | None) -> int:
     return 0
 
 
-__all__ = ["_capped_close_main", "capped_close"]
+__all__ = ["_capped_close_main", "capped_close", "capped_close_options"]

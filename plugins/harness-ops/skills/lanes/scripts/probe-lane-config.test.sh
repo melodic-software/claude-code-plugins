@@ -97,26 +97,25 @@ run_both() {
   [[ "$expected" == "SKIP" ]] || assert_eq "$label" "$expected" "$got"
   assert_eq "$label (matches the original inline line, modulo the CR-strip)" "$orig" "$got"
 }
+run_both_counted() {
+  if ((HAVE_JQ)); then
+    run_both "$1" "$2"
+  else
+    run_both "$1 (jq absent; equivalence only)" "SKIP"
+  fi
+}
 
 export STUB_GIT_TOPLEVEL="$ROOT"
 export HARNESS_OPS_LANES_CONFIG="$ROOT/.work/lanes/lanes.json"
-if ((HAVE_JQ)); then
-  run_both "override → present config with a lane count" "$ROOT/.work/lanes/lanes.json (3 lanes)"
-else
-  run_both "override → present config (jq absent; equivalence only)" "SKIP"
-fi
+run_both_counted "override → present config with a lane count" "$ROOT/.work/lanes/lanes.json (3 lanes)"
 
 export HARNESS_OPS_LANES_CONFIG="$TMP/nowhere.json"
 run_both "override is used verbatim when the file is absent" \
   "absent ($TMP/nowhere.json) — author one (see context/config.md)"
 
 export HARNESS_OPS_LANES_CONFIG=""
-if ((HAVE_JQ)); then
-  run_both "empty override falls through to <toplevel>/.work/lanes/lanes.json" \
-    "$ROOT/.work/lanes/lanes.json (3 lanes)"
-else
-  run_both "empty override falls through (jq absent; equivalence only)" "SKIP"
-fi
+run_both_counted "empty override falls through to <toplevel>/.work/lanes/lanes.json" \
+  "$ROOT/.work/lanes/lanes.json (3 lanes)"
 unset HARNESS_OPS_LANES_CONFIG
 
 export STUB_GIT_TOPLEVEL="$ELSEWHERE"
@@ -136,20 +135,12 @@ run_both "not in a repo → default resolves under the working directory" \
 cd "$START_DIR" || exit 1
 
 export STUB_GIT_TOPLEVEL="$LEGACY_ROOT"
-if ((HAVE_JQ)); then
-  run_both "pre-move <root>/.work/lanes.json is reported when the lanes/ home is empty" \
-    "$LEGACY_ROOT/.work/lanes.json (2 lanes)"
-else
-  run_both "pre-move config is reported (jq absent; equivalence only)" "SKIP"
-fi
+run_both_counted "pre-move <root>/.work/lanes.json is reported when the lanes/ home is empty" \
+  "$LEGACY_ROOT/.work/lanes.json (2 lanes)"
 
 export STUB_GIT_TOPLEVEL="$BOTH_ROOT"
-if ((HAVE_JQ)); then
-  run_both "the lanes/ home wins over a leftover pre-move config" \
-    "$BOTH_ROOT/.work/lanes/lanes.json (4 lanes)"
-else
-  run_both "the lanes/ home wins over a leftover pre-move config (jq absent)" "SKIP"
-fi
+run_both_counted "the lanes/ home wins over a leftover pre-move config" \
+  "$BOTH_ROOT/.work/lanes/lanes.json (4 lanes)"
 
 export STUB_GIT_TOPLEVEL="$ROOT"
 if ((HAVE_JQ)); then
@@ -171,10 +162,7 @@ export PATH="$BASE_PATH"
 out="$(bash "$SCRIPT" --bogus 2>&1)"
 rc=$?
 assert_eq "unknown argument exits 3" "3" "$rc"
-case "$out" in
-  *"unknown argument: --bogus"*) pass "unknown argument is named on stderr" ;;
-  *) fail "unknown argument is named on stderr" "unknown argument: --bogus" "$out" ;;
-esac
+assert_contains "unknown argument is named on stderr" "$out" "unknown argument: --bogus"
 
 bash "$SCRIPT" --help >/dev/null 2>&1
 assert_eq "--help exits 0" "0" "$?"

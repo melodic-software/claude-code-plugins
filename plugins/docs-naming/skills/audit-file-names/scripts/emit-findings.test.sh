@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/docs-naming/skills/audit-file-names/scripts/fixtures/tree/*
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_OPTION_FILE_NAMES
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,24 +9,28 @@ SUT="$SCRIPT_DIR/emit-findings.sh"
 INVENTORY="$SCRIPT_DIR/inventory.sh"
 SWEEP="$SCRIPT_DIR/sweep.sh"
 BUILD="$SCRIPT_DIR/fixtures/build-fixture.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/docs-naming/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
-new_fixture() {
-  d="$TEST_TMPDIR/fx-$CASES-$RANDOM"
-  bash "$BUILD" "$d" ${1:+--variant "$1"} >/dev/null
-  printf '%s' "$d"
-}
-
-audit() {
+scan() {
   mkdir -p "$2"
   bash "$INVENTORY" --root "$1" >"$2/inv.tsv"
   awk -F'\t' '$1=="OFFENDER" {print $2 "\t" $3}' "$2/inv.tsv" >"$2/pairs.tsv"
   bash "$SWEEP" --root "$1" --pairs "$2/pairs.tsv" >"$2/sweep.tsv"
-  bash "$SUT" --root "$1" --inventory "$2/inv.tsv" --sweep "$2/sweep.tsv" --out "$2/plan.md"
+}
+
+emit() {
+  local root="$1" scanned="$2"
+  shift 2
+  bash "$SUT" --root "$root" --inventory "$scanned/inv.tsv" --sweep "$scanned/sweep.tsv" "$@"
+}
+
+audit() {
+  scan "$1" "$2"
+  emit "$1" "$2" --out "$2/plan.md"
 }
 
 root="$(new_fixture)"
@@ -83,62 +87,46 @@ audit "$root" "$work" >/dev/null
 assert_eq "a declined decision survives a re-audit" "1" "$(grep -c '^- \*\*Status:\*\* declined' "$work/plan.md")"
 assert_eq "the other records are still pending" "2" "$(grep -c '^- \*\*Status:\*\* pending' "$work/plan.md")"
 
-bash "$SUT" --root "$root" --inventory "$work/inv.tsv" --sweep "$work/sweep.tsv" \
-  --out "$work/plan.md" --replace >/dev/null
+emit "$root" "$work" --out "$work/plan.md" --replace >/dev/null
 assert_eq "--replace drops the carried decisions" "0" "$(grep -c '^- \*\*Status:\*\* declined' "$work/plan.md" || true)"
 
 sed -i.bak 's/^branch: .*/branch: some-other-branch/' "$work/plan.md"
 rm -f "$work/plan.md.bak"
-assert_eq "an artifact from another branch is refused" "2" "$(
-  bash "$SUT" --root "$root" --inventory "$work/inv.tsv" --sweep "$work/sweep.tsv" --out "$work/plan.md" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "an artifact from another branch is refused" 2 emit "$root" "$work" --out "$work/plan.md"
 
 root="$(new_fixture)"
 work="$TEST_TMPDIR/w-empty"
 audit "$root" "$work" >/dev/null
-printf 'SCANNED\t0\tdocs\n' >"$work/empty-inv.tsv"
-: >"$work/empty-sweep.tsv"
+mkdir "$work/empty"
+printf 'SCANNED\t0\tdocs\n' >"$work/empty/inv.tsv"
+: >"$work/empty/sweep.tsv"
 before="$(cksum <"$work/plan.md")"
-err="$(bash "$SUT" --root "$root" --inventory "$work/empty-inv.tsv" --sweep "$work/empty-sweep.tsv" --out "$work/plan.md" 2>&1 >/dev/null)"
-assert_eq "scanned 0 over a plan with findings exits 3" "3" "$(
-  bash "$SUT" --root "$root" --inventory "$work/empty-inv.tsv" --sweep "$work/empty-sweep.tsv" --out "$work/plan.md" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+err="$(emit "$root" "$work/empty" --out "$work/plan.md" 2>&1 >/dev/null)"
+rc=$?
+assert_eq "scanned 0 over a plan with findings exits 3" "3" "$rc"
 assert_contains "the refusal names the findings it would drop" "$err" "holds 3 finding(s)"
 assert_contains "and the way out" "$err" "--replace"
 assert_eq "the existing plan is untouched" "$before" "$(cksum <"$work/plan.md")"
-bash "$SUT" --root "$root" --inventory "$work/empty-inv.tsv" --sweep "$work/empty-sweep.tsv" \
-  --out "$work/plan.md" --replace >/dev/null
+emit "$root" "$work/empty" --out "$work/plan.md" --replace >/dev/null
 assert_contains "--replace writes the empty plan" "$(cat "$work/plan.md")" "findings: 0"
-bash "$SUT" --root "$root" --inventory "$work/empty-inv.tsv" --sweep "$work/empty-sweep.tsv" \
-  --out "$work/plan.md" >/dev/null
+emit "$root" "$work/empty" --out "$work/plan.md" >/dev/null
 assert_eq "scanned 0 over a plan with findings: 0 still writes (exit 0)" "0" "$?"
-bash "$SUT" --root "$root" --inventory "$work/empty-inv.tsv" --sweep "$work/empty-sweep.tsv" \
-  --out "$work/fresh.md" >/dev/null
+emit "$root" "$work/empty" --out "$work/fresh.md" >/dev/null
 assert_contains "scanned 0 with no existing plan writes findings: 0" "$(cat "$work/fresh.md")" "findings: 0"
 assert_contains "and records files_scanned: 0" "$(cat "$work/fresh.md")" "files_scanned: 0"
 
 root="$(new_fixture collision)"
 work="$TEST_TMPDIR/w3"
-mkdir -p "$work"
-bash "$INVENTORY" --root "$root" >"$work/inv.tsv"
-awk -F'\t' '$1=="OFFENDER" {print $2 "\t" $3}' "$work/inv.tsv" >"$work/pairs.tsv"
-bash "$SWEEP" --root "$root" --pairs "$work/pairs.tsv" >"$work/sweep.tsv"
-err="$(bash "$SUT" --root "$root" --inventory "$work/inv.tsv" --sweep "$work/sweep.tsv" --out "$work/plan.md" 2>&1 >/dev/null)"
-assert_eq "a collision exits 1" "1" "$(
-  bash "$SUT" --root "$root" --inventory "$work/inv.tsv" --sweep "$work/sweep.tsv" --out "$work/plan.md" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+scan "$root" "$work"
+err="$(emit "$root" "$work" --out "$work/plan.md" 2>&1 >/dev/null)"
+rc=$?
+assert_eq "a collision exits 1" "1" "$rc"
 assert_contains "the colliding pair is named on stderr" "$err" "docs/beta.md"
 assert_contains "the reason is stated, not just the refusal" "$err" "case-insensitive checkout"
 assert_eq "nothing is written when a collision stands" "0" "$([[ -e "$work/plan.md" ]] && printf 1 || printf 0)"
 
 printf 'this is not inventory output\n' >"$TEST_TMPDIR/garbage.tsv"
-assert_eq "an input with no records exits 3" "3" "$(
-  bash "$SUT" --root "$root" --inventory "$TEST_TMPDIR/garbage.tsv" --sweep "$TEST_TMPDIR/garbage.tsv" --out "$TEST_TMPDIR/never.md" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "an input with no records exits 3" 3 bash "$SUT" --root "$root" --inventory "$TEST_TMPDIR/garbage.tsv" --sweep "$TEST_TMPDIR/garbage.tsv" --out "$TEST_TMPDIR/never.md"
 assert_eq "and writes nothing" "0" "$([[ -e "$TEST_TMPDIR/never.md" ]] && printf 1 || printf 0)"
 
 root="$(new_fixture)"
@@ -147,37 +135,24 @@ audit "$root" "$work" >/dev/null
 assert_eq "the audited tree is byte-identical afterwards" "" "$(git -C "$root" status --porcelain)"
 
 git -C "$root" checkout -q --detach >/dev/null 2>&1
-bash "$SUT" --root "$root" --inventory "$work/inv.tsv" --sweep "$work/sweep.tsv" \
-  --out "$work/detached-plan.md" >/dev/null
+emit "$root" "$work" --out "$work/detached-plan.md" >/dev/null
 assert_contains "a detached head slugs by its short sha" "$(cat "$work/detached-plan.md")" "branch: detached-"
-assert_eq "and a branch change is refused rather than silently rewritten" "2" "$(
-  bash "$SUT" --root "$root" --inventory "$work/inv.tsv" --sweep "$work/sweep.tsv" --out "$work/plan.md" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "and a branch change is refused rather than silently rewritten" 2 emit "$root" "$work" --out "$work/plan.md"
 
-assert_eq "--help exits 0" "0" "$(
-  bash "$SUT" --help >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "--help exits 0" 0 bash "$SUT" --help
 home_root="$(new_fixture)"
 branch="$(git -C "$home_root" branch --show-current)"
-home_out="$(bash "$SUT" --root "$home_root" --inventory "$work/inv.tsv" --sweep "$work/sweep.tsv")"
+home_out="$(emit "$home_root" "$work")"
 assert_contains "without --out the emitter names the home it composed" "$home_out" \
   "home: $home_root/.work/docs-hygiene/$branch/file-names.md (memory root .work, branch $branch)"
 assert_eq "and writes the plan there" "1" "$([[ -f "$home_root/.work/docs-hygiene/$branch/file-names.md" ]] && printf 1 || printf 0)"
-bash "$SUT" --root "$home_root" --memory-root "$TEST_TMPDIR/mem" --inventory "$work/inv.tsv" --sweep "$work/sweep.tsv" >/dev/null
+emit "$home_root" "$work" --memory-root "$TEST_TMPDIR/mem" >/dev/null
 assert_eq "an absolute --memory-root is used as given" "1" "$([[ -f "$TEST_TMPDIR/mem/docs-hygiene/$branch/file-names.md" ]] && printf 1 || printf 0)"
 git -C "$home_root" switch -q -c feat/a+b
-slash_out="$(bash "$SUT" --root "$home_root" --inventory "$work/inv.tsv" --sweep "$work/sweep.tsv")"
+slash_out="$(emit "$home_root" "$work")"
 assert_contains "a branch slugs every character outside [A-Za-z0-9._-] to -" "$slash_out" "/docs-hygiene/feat-a-b/file-names.md"
-assert_eq "an empty --memory-root exits 2" "2" "$(
-  bash "$SUT" --root "$home_root" --memory-root "" --inventory "$work/inv.tsv" --sweep "$work/sweep.tsv" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
-assert_eq "an unreadable inventory exits 2" "2" "$(
-  bash "$SUT" --inventory "$TEST_TMPDIR/absent.tsv" --sweep "$work/sweep.tsv" --out "$TEST_TMPDIR/x.md" >/dev/null 2>&1
-  printf '%s' "$?"
-)"
+assert_exits "an empty --memory-root exits 2" 2 emit "$home_root" "$work" --memory-root ""
+assert_exits "an unreadable inventory exits 2" 2 bash "$SUT" --inventory "$TEST_TMPDIR/absent.tsv" --sweep "$work/sweep.tsv" --out "$TEST_TMPDIR/x.md"
 
 printf '\nPASS=%d FAIL=%d\n' "$((CASES - FAILED))" "$FAILED"
 [[ "$FAILED" -eq 0 ]] || exit 1

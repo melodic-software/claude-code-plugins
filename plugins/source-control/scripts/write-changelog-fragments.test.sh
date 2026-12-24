@@ -18,17 +18,15 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-mkrepo() {
+build_repo() {
   local r
-  r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")"
+  r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" || exit 2
+  git init -q -b main "$r"
+  set_fixture_identity "$r"
   {
-    git init -q -b main "$r"
-    git -C "$r" config user.email t@t.t
-    git -C "$r" config user.name t
-    git -C "$r" config commit.gpgsign false
     git -C "$r" config core.autocrlf false
     for p in alpha beta; do
       mkdir -p "$r/plugins/$p/.claude-plugin"
@@ -60,6 +58,15 @@ STUB
   printf '%s' "$r"
 }
 
+TEMPLATE="$(build_repo)" || exit 2
+mkrepo() {
+  local r
+  r="$(mktemp -d "$TEST_TMPDIR/repoXXXXXX")" && cp -R "$TEMPLATE/." "$r" || exit 2
+  printf '%s' "$r"
+}
+commit_all() { git -C "$1" add -A >/dev/null && git -C "$1" commit -qm "$2" >/dev/null; }
+edit_alpha() { echo "$2" >>"$1/plugins/alpha/file.md" && git -C "$1" add -A; }
+
 write() {
   local r="$1" msg="$2"
   shift 2
@@ -78,13 +85,13 @@ valid() {
 
 MSG=$'feat(alpha): add the widget\n\nThe widget does one thing.\nIt does it well.\n\nCo-Authored-By: Someone <s@x.y>\nRefs: #12'
 
-r=$(mkrepo --no-list)
+r=$(build_repo --no-list) || exit 2
 out=$(write "$r" "$MSG")
 assert_exit "no list: exit 0" 0 "$?"
 assert_eq "no list: no output" "" "$out"
 assert_eq "no list: no fragment" 0 "$(nfrag "$r")"
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" "$MSG")
 assert_exit "feat: exit 0" 0 "$?"
 assert_eq "feat: one fragment, for alpha" ".changes/alpha/feat-x-00000001.md" "$out"
@@ -97,54 +104,60 @@ for row in 'fix(a): x|patch|### Fixed' 'perf: x|patch|### Changed' 'feat!: x|maj
   'refactor(a)!: x|major|### Changed' 'docs: x|none|No release needed (docs): x' \
   'chore: x|none|' 'test: x|none|' 'ci: x|none|' 'refactor: x|none|' 'style: x|none|' 'build: x|none|'; do
   IFS='|' read -r subject bump text <<<"$row"
-  r=$(mkrepo)
+  r=$(mkrepo) || exit 2
   out=$(write "$r" "$subject")
   assert_contains "$subject: bump" "$(frag "$r" "$out")" "bump: $bump"
   [[ -z "$text" ]] || assert_contains "$subject: body" "$(frag "$r" "$out")" "$text"
   valid "$subject: validates" "$r" "$out"
 done
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" $'fix: x\n\nBREAKING CHANGE: the flag is gone')
 assert_contains "BREAKING CHANGE footer: major" "$(frag "$r" "$out")" "bump: major"
 assert_eq "BREAKING CHANGE footer kept as a Breaking line" \
   $'---\nbump: major\n---\n\n### Fixed\n\n- x\n\n  **Breaking:** the flag is gone' "$(frag "$r" "$out")"
 valid "BREAKING CHANGE fragment validates" "$r" "$out"
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" $'feat: y\r\n\r\nWhy.\r\n\r\nBREAKING-CHANGE: old flag removed\r\nCo-Authored-By: A <a@b.c>\r\n')
 assert_eq "CRLF, BREAKING-CHANGE among trailers: other trailers dropped" \
   $'---\nbump: major\n---\n\n### Added\n\n- y\n\n  Why.\n\n  **Breaking:** old flag removed' "$(frag "$r" "$out")"
 
 at() { printf '{"name": "%s", "version": "%s"}\n' "$2" "$3" >"$1/plugins/$2/.claude-plugin/plugin.json"; }
-r=$(mkrepo) && at "$r" alpha 0.4.2
+mkrepo_0x() {
+  local r
+  r=$(mkrepo) && at "$r" alpha 0.4.2 || exit 2
+  printf '%s' "$r"
+}
+r=$(mkrepo_0x) || exit 2
 out=$(write "$r" "feat!: drop the old flag")
 assert_eq "0.x, ! subject: minor, Breaking leads" \
   $'---\nbump: minor\n---\n\n### Added\n\n- **Breaking:** drop the old flag' "$(frag "$r" "$out")"
 valid "0.x breaking fragment validates" "$r" "$out"
-r=$(mkrepo) && at "$r" alpha 0.4.2
+r=$(mkrepo_0x) || exit 2
 out=$(write "$r" $'fix: x\n\nBREAKING CHANGE: the flag is gone')
 assert_eq "0.x, BREAKING CHANGE footer: minor, Breaking leads, footer kept" \
   $'---\nbump: minor\n---\n\n### Fixed\n\n- **Breaking:** x\n\n  **Breaking:** the flag is gone' "$(frag "$r" "$out")"
-r=$(mkrepo) && at "$r" alpha 0.4.2
+r=$(mkrepo_0x) || exit 2
 out=$(write "$r" "feat!: reach 1.0" --level major)
 assert_eq "0.x, --level major: major, entry as written" \
   $'---\nbump: major\n---\n\n### Added\n\n- reach 1.0' "$(frag "$r" "$out")"
 for row in 'feat: x|minor|- x' 'fix: x|patch|- x'; do
   IFS='|' read -r subject bump text <<<"$row"
-  r=$(mkrepo) && at "$r" alpha 0.4.2
+  r=$(mkrepo_0x) || exit 2
   out=$(write "$r" "$subject")
   assert_contains "0.x, $subject: bump" "$(frag "$r" "$out")" "bump: $bump"
+  assert_contains "0.x, $subject: entry" "$(frag "$r" "$out")" "$text"
   assert_not_contains "0.x, $subject: no Breaking" "$(frag "$r" "$out")" "Breaking"
 done
-r=$(mkrepo) && at "$r" alpha 0.4.2
+r=$(mkrepo_0x) || exit 2
 printf 'alpha\nbeta\n' >"$r/scripts/fragment-plugins.txt" && git -C "$r" add -A
 out=$(write "$r" "refactor!: rename the option")
 assert_contains "one commit, 0.x alpha: minor" "$(cat "$r/.changes/alpha/"*.md)" $'bump: minor\n---\n\n### Changed\n\n- **Breaking:** rename the option'
 assert_contains "one commit, 1.x beta: major" "$(cat "$r/.changes/beta/"*.md)" $'bump: major\n---\n\n### Changed\n\n- rename the option'
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" "fix: first")
-git -C "$r" add -A >/dev/null && git -C "$r" commit -qm "fix: first" >/dev/null
-echo three >>"$r/plugins/alpha/file.md" && git -C "$r" add -A
+commit_all "$r" "fix: first"
+edit_alpha "$r" three
 out2=$(write "$r" "feat: second")
 assert_eq "same branch: same fragment" "$out" "$out2"
 assert_eq "same branch: still one fragment" 1 "$(nfrag "$r")"
@@ -159,22 +172,22 @@ assert_eq "none on a released fragment: nothing written" "" "$out4"
 assert_not_contains "none on a released fragment: unchanged" "$(frag "$r" "$out")" "fourth"
 [[ -n "$out3" ]] || fail "third commit reported its fragment" path ""
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" "docs: first")
 write "$r" "feat: second" >/dev/null
 assert_eq "none then feat" $'---\nbump: minor\n---\n\n### Added\n\n- second' "$(frag "$r" "$out")"
 valid "none then feat validates" "$r" "$out"
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 git -C "$r" commit -qm "feat: committed without a fragment" >/dev/null
 out=$(write "$r" "feat(alpha): the pull request" --base main)
 assert_eq "--base: fragment for the uncovered plugin" ".changes/alpha/feat-x-00000001.md" "$out"
-git -C "$r" add -A >/dev/null && git -C "$r" commit -qm frag >/dev/null
+commit_all "$r" frag
 out=$(write "$r" "feat(alpha): the pull request" --base main)
 assert_eq "--base: a covered plugin is left alone" "" "$out"
 assert_eq "--base: still one fragment" 1 "$(nfrag "$r")"
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" "Add the widget")
 assert_exit "non-Conventional subject: exit 2" 2 "$?"
 assert_contains "names --level" "$out" "--level"
@@ -183,41 +196,41 @@ assert_exit "revert: exit 2" 2 "$?"
 out=$(write "$r" "Add the widget" --level patch)
 assert_contains "--level patch: bump" "$(frag "$r" "$out")" "bump: patch"
 assert_contains "--level patch: Changed section, whole subject" "$(frag "$r" "$out")" $'### Changed\n\n- Add the widget'
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" "feat: x" --level none)
 assert_contains "--level overrides the type" "$(frag "$r" "$out")" "bump: none"
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 git -C "$r" reset -q -- plugins/alpha >/dev/null
 out=$(write "$r" "Update beta docs")
 assert_exit "unmappable subject, no listed plugin: exit 0" 0 "$?"
 assert_eq "unmappable subject, no listed plugin: nothing written" 0 "$(nfrag "$r")"
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" "fix: once")
 write "$r" "fix: once" >/dev/null
 assert_eq "rerun: the entry appears once" 1 "$(grep -c -- '- once' "$r/$out")"
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" "fix: update docs")
-git -C "$r" add -A >/dev/null && git -C "$r" commit -qm "fix: update docs" >/dev/null
-echo three >>"$r/plugins/alpha/file.md" && git -C "$r" add -A
+commit_all "$r" "fix: update docs"
+edit_alpha "$r" three
 write "$r" "feat: update docs" >/dev/null
 assert_eq "same text, new type: Fixed then Added" $'---\nbump: minor\n---\n\n### Fixed\n\n- update docs\n\n### Added\n\n- update docs' "$(frag "$r" "$out")"
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" $'fix: first\n\nsee - second')
-git -C "$r" add -A >/dev/null && git -C "$r" commit -qm "fix: first" >/dev/null
-echo three >>"$r/plugins/alpha/file.md" && git -C "$r" add -A
+commit_all "$r" "fix: first"
+edit_alpha "$r" three
 write "$r" "fix: second" >/dev/null
 assert_eq "entry text inside a body line: still written" 1 "$(grep -c '^- second$' "$r/$out")"
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" "fix: earlier change")
 {
   git -C "$r" add -A && git -C "$r" commit -qm earlier
   git -C "$r" checkout -q main && git -C "$r" merge -q --no-ff feat/x -m merged
   git -C "$r" branch -q -D feat/x && git -C "$r" checkout -qb feat/x
-  echo four >>"$r/plugins/alpha/file.md" && git -C "$r" add -A
+  edit_alpha "$r" four
 } >/dev/null 2>&1
 old=$(cat "$r/$out")
 out2=$(write "$r" "feat: later change")
@@ -228,7 +241,7 @@ out3=$(write "$r" "feat: later change" --base main)
 assert_eq "same slug on main, --base: the staged fragment counts as the branch's" "" "$out3"
 
 for home in conventions contracts; do
-  r=$(mkrepo)
+  r=$(mkrepo) || exit 2
   {
     git -C "$r" reset -q
     git -C "$r" checkout -q -- .
@@ -249,24 +262,24 @@ for home in conventions contracts; do
   assert_contains "convention ($home) at 0.x, breaking: minor" "$(frag "$r" "$out")" $'bump: minor\n---\n\n### Fixed\n\n- **Breaking:** y'
 done
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" "fix: one")
-git -C "$r" add -A >/dev/null && git -C "$r" commit -qm "fix: one" >/dev/null
-echo five >>"$r/plugins/alpha/file.md" && git -C "$r" add -A
+commit_all "$r" "fix: one"
+edit_alpha "$r" five
 write "$r" "fix: two" >/dev/null
 assert_eq "two fixes: one Fixed heading" 1 "$(grep -c '^### Fixed$' "$r/$out")"
 assert_eq "two fixes: both entries under it" $'---\nbump: patch\n---\n\n### Fixed\n\n- one\n\n- two' "$(frag "$r" "$out")"
-git -C "$r" add -A >/dev/null && git -C "$r" commit -qm "fix: two" >/dev/null
-echo six >>"$r/plugins/alpha/file.md" && git -C "$r" add -A
+commit_all "$r" "fix: two"
+edit_alpha "$r" six
 write "$r" "feat: three" >/dev/null
-echo seven >>"$r/plugins/alpha/file.md" && git -C "$r" add -A
+edit_alpha "$r" seven
 write "$r" "fix: four" >/dev/null
 assert_eq "fix, feat, fix: one heading each" "1 1" "$(grep -c '^### Fixed$' "$r/$out") $(grep -c '^### Added$' "$r/$out")"
 assert_eq "fix, feat, fix: the late fix sits under Fixed" $'### Fixed\n\n- one\n\n- two\n\n- four\n\n### Added\n\n- three' \
   "$(sed -n '/^### Fixed/,$p' "$r/$out")"
 valid "merged headings validate" "$r" "$out"
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 {
   git -C "$r" commit -qm "feat: alpha work"
   git -C "$r" checkout -q main
@@ -274,7 +287,7 @@ r=$(mkrepo)
   git -C "$r" add -A && git -C "$r" commit -qm "fix: other" -q
   git -C "$r" checkout -q feat/x
   git -C "$r" merge --no-commit --no-ff main
-  echo eight >>"$r/plugins/alpha/file.md" && git -C "$r" add -A
+  edit_alpha "$r" eight
 } >/dev/null 2>&1
 before=$(cat "$r/.changes/alpha/fix-other-00000009.md")
 out=$(write "$r" "fix: during merge")
@@ -283,12 +296,12 @@ assert_eq "merge in progress: nothing written" "" "$out"
 assert_eq "merge in progress: the merged-in fragment is unchanged" "$before" "$(cat "$r/.changes/alpha/fix-other-00000009.md")"
 assert_eq "merge in progress: no new fragment" 1 "$(nfrag "$r")"
 git -C "$r" commit -qm "Merge main" >/dev/null 2>&1
-echo nine >>"$r/plugins/alpha/file.md" && git -C "$r" add -A
+edit_alpha "$r" nine
 out=$(write "$r" "fix: after merge")
 assert_eq "after the merge: a new branch fragment, not main's" 2 "$(nfrag "$r")"
 assert_eq "after the merge: main's fragment is unchanged" "$before" "$(cat "$r/.changes/alpha/fix-other-00000009.md")"
 
-r=$(mkrepo)
+r=$(mkrepo) || exit 2
 out=$(write "$r" "feat: x" --level huge)
 assert_exit "bad --level: exit 2" 2 "$?"
 

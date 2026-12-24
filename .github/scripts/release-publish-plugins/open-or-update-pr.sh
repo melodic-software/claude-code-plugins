@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-}"
 MAIN_SHA="${MAIN_SHA:-}"
@@ -17,7 +18,6 @@ code_list() {
   printf '%s' "$out"
 }
 body="$RUNNER_TEMP/body.md"
-# shellcheck disable=SC2016 # backticks in single quotes are Markdown, not command substitution
 {
   printf 'No related issue: automated plugin release from .changes/ fragments.\n\n## Summary\n\nReleases %s plugins from the changelog fragments on `main` at %s.\n\n| Plugin | Old | New | Bump | Fragments consumed |\n|---|---|---|---|---|\n' "$RELEASED" "$MAIN_SHA"
   while IFS= read -r line; do

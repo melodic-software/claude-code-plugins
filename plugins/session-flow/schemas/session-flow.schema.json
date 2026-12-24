@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/session-flow/schemas/session-flow.schema.json",
   "title": "session-flow team config",
-  "description": "Schema for a repository's docs/conventions/session-flow.yaml: the team layer of the session-flow plugin's settings. Each key here wins over the plugin's userConfig option of the same name. Resolution and the root rule: plugins/session-flow/reference/config.md. Contract: docs/contracts/config-cascade/README.md.",
+  "description": "Schema for a repository's docs/conventions/session-flow.yaml: the team layer of the session-flow plugin's settings. Each key here wins over the plugin's userConfig option of the same name. Resolution and the root rule: plugins/session-flow/reference/config.md. Contract: lib/references/config-cascade.md.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -61,7 +61,7 @@
     "retro_lenses": {
       "enum": ["1", "3"],
       "default": "1",
-      "description": "How many review passes /session-flow:retro session mode runs to produce its Phase 2 findings. 1 runs one pass. 3 runs three subagents in parallel, one on the calls the session made and why, one on the tools and steps it used, one on the approaches it did not try, and merges their findings before scoring. No session-length threshold applies. The setup check compares the value's text, so an unquoted 3 is valid and 2 is not."
+      "description": "How many review passes /session-flow:retro session mode runs to produce its Phase 2 findings. 1 runs one pass. 3 runs three subagents in parallel, one on the calls the session made and why, one on the tools and steps it used, one on the approaches it did not try, and merges their findings into one list. No session-length threshold applies. The setup check compares the value's text, so an unquoted 3 is valid and 2 is not."
     },
     "implementation_route": {
       "enum": ["local", "automation"],
@@ -70,13 +70,13 @@
     },
     "native_suggestions": {
       "enum": ["on", "off"],
-      "default": "on",
-      "description": "Whether skills suggest Claude Code commands only the person can run (on, the default) or hide them (off). Beats the native_suggestions userConfig option. Unattended runs never suggest them."
+      "default": "off",
+      "description": "Whether skills suggest Claude Code commands only the person can run (on) or hide them (off, the default). Beats the native_suggestions userConfig option. Unattended runs never suggest them."
     },
     "verification": {
       "enum": ["off", "light", "standard", "strict"],
       "default": "light",
-      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: docs/contracts/verification-level/README.md."
+      "description": "How much independent checking this plugin's skills run: off, light (the default: skip the verifier dispatch), standard (run it) or strict (also run the optional passes). Read from the default branch's committed copy only, so a branch cannot lower it. Levels: lib/references/verification-level.md."
     },
     "observer": {
       "type": "object",

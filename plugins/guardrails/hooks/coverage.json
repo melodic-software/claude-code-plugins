@@ -46,7 +46,7 @@
         {
           "kind": "userConfig",
           "name": "block_credential_read_allow",
-          "effect": "a comma list of family tokens the guard permits (credential-fill, gh-auth-token, env-echo, credential-file-read)"
+          "effect": "a comma list of family tokens the guard permits (credential-fill, gh-auth-token, env-echo, credential-file-read, registry-secret-dump)"
         }
       ]
     },
@@ -87,6 +87,11 @@
           "kind": "userConfig",
           "name": "hardcoded_path_check_enabled",
           "effect": "false switches off the machine-path half"
+        },
+        {
+          "kind": "userConfig",
+          "name": "block_github_post_content_blocked_terms",
+          "effect": "comma-separated terms refused in GitHub post bodies"
         }
       ]
     }

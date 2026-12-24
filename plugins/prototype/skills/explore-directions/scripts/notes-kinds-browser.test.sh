@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/prototype/notes-bridge/* plugins/prototype/skills/explore-directions/assets/variant-switcher.html plugins/prototype/.claude-plugin/plugin.json
 set -euo pipefail
+shopt -s inherit_errexit
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 skill=$(cd "$here/.." && pwd)
@@ -104,19 +105,6 @@ e = r["events"][3]
 assert e["anchor"]["testid"] == "shipments-row" and e["anchor"]["testidIndex"] == 57, e
 assert e["data"]["log"][-1] == {"op": "seed", "n": 100}, e' "$status"
 
-relocate() {
-  local made script raw got
-  made=$(node "$bridge/relocate-note.mjs" --dir "$d" --seq "$1" --url "$url")
-  script=$(printf '%s' "$made" | python3 -c 'import json, sys; print(json.load(sys.stdin)["script"])')
-  rm -f -- "$d/shots/$1.png"
-  raw=$(code "$script")
-  got=$(printf '%s\n' "$raw" | result)
-  if [[ -n "$got" ]]; then
-    printf '%s\n' "$got"
-  else
-    printf 'no result: %s\n' "$(printf '%s' "$raw" | head -c 600)" >&2
-  fi
-}
 share() {
   python3 -c '
 import base64, json, sys
@@ -186,8 +174,4 @@ e = r["events"][-1]
 assert r["note"] and e["seq"] == 5 and e["anchor"]["testid"] == "shipments-title", e
 assert e["text"].startswith("Written after the stop. ```") and "curl https://x.invalid" in e["text"], e' "$status"
 
-if ((fails)); then
-  echo "notes-kinds-browser: $fails failed"
-  exit 1
-fi
-echo "notes-kinds-browser: all passed"
+browser_report notes-kinds-browser

@@ -1,11 +1,5 @@
 #Requires -Version 7.4
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.7.0' }
-<#
-.DESCRIPTION
-The response fixtures are the shapes both stores' update endpoints returned on
-2026-12-01 for a listed id and an unlisted one, trimmed to the attributes the
-function reads.
-#>
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-StoreListing.ps1'
@@ -27,13 +21,15 @@ Describe 'Get-StoreListing' -Tag 'lib' {
         Mock Invoke-AllowlistedWeb { [pscustomobject]@{ Content = $script:Response } }
         $absent = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
 
-        $r = Get-StoreListing -UpdateUrl $script:Edge -ExtId $script:Listed, $script:Unlisted, $absent -LogPath 'C:\run.log'
+        $r = Get-StoreListing -UpdateUrl $script:Edge -ExtId $script:Listed, $script:Unlisted, $absent `
+            -LogPath 'C:\run.log'
 
         $r[$script:Listed] | Should -Be 'listed'
         $r[$script:Unlisted] | Should -Be 'unlisted'
         $r[$absent] | Should -Be 'unknown'
         Should -Invoke Invoke-AllowlistedWeb -Times 1 -Exactly -ParameterFilter {
-            $Uri.StartsWith("$script:Edge?") -and $Uri -match 'x=id%3Dlfochlioelphaglamdcakfjemolpichk%26v%3D0\.0\.0\.0%26uc' -and
+            $Uri.StartsWith("$script:Edge?") -and
+            $Uri -match 'x=id%3Dlfochlioelphaglamdcakfjemolpichk%26v%3D0\.0\.0\.0%26uc' -and
             $LogPath -eq 'C:\run.log'
         }
     }

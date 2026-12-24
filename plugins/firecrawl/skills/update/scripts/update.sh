@@ -49,10 +49,12 @@ current_cli_version() {
 }
 
 latest_cli_version() {
-  local body
+  local body version
   body=$(curl -sSL --fail --max-time 10 "$NPM_LATEST_URL" 2>/dev/null)
   [[ -n "$body" ]] || return 1
-  printf '%s' "$body" | jq -r '.version // empty'
+  version=$(printf '%s' "$body" | jq -r '.version // empty') || return 1
+  [[ -n "$version" ]] || return 1
+  printf '%s' "$version"
 }
 
 fetch_upstream_sha() {
@@ -84,7 +86,7 @@ run_check() {
 
   section "CLI version"
   current=$(current_cli_version)
-  if ! latest=$(latest_cli_version) || [[ -z "$latest" ]]; then
+  if ! latest=$(latest_cli_version); then
     err "failed to reach npm registry — network or proxy issue"
     latest=""
     unverifiable=1
@@ -174,7 +176,7 @@ run_apply() {
 
   previous_ver=$(current_cli_version)
   rollback="rollback: npm install -g ${NPM_PKG}@${previous_ver:-<previous>}"
-  if ! latest=$(latest_cli_version) || [[ -z "$latest" ]]; then
+  if ! latest=$(latest_cli_version); then
     err "failed to reach npm registry"
     return 2
   fi

@@ -1,33 +1,7 @@
 #!/usr/bin/env python3
-"""A parser for the YAML subset this plugin reads (design thread T22).
-
-The standard library has no YAML parser and the plugin forbids a third-party
-one, so every surface it reads is written in this subset:
-
-- block mappings (`key: value`, nested by indentation, two or more spaces);
-- block sequences (`- item`, scalar or mapping items, a mapping item may start
-  on the dash line);
-- flow sequences of scalars (`[a, "b", 3]`), including the empty `[]`;
-- scalars: single- and double-quoted strings, plain strings, integers,
-  floats, `true`/`false`, `null`/`~`, and an empty value meaning `null`;
-- `#` comments outside quotes, and blank lines.
-
-This reader stays its own implementation instead of retiring onto the shared
-`lib/yaml-subset.mjs`: the plugin requires Python 3 and treats Node as optional
-(`prerequisites.json`), so a config read cannot depend on a node runtime. It
-follows the shared reader's quoting rules, including a backslash-escaped quote
-inside a double-quoted string, which does not end the string.
-
-Everything else is outside the subset and is reported with its line number
-rather than parsed partially: flow mappings (`{`), anchors and aliases (`&`,
-`*`), tags (`!`), block scalars (`|`, `>`), multi-document markers (`---`),
-tab indentation, and duplicate keys.
-
-Command line: `yaml_subset.py <file>` prints the parsed document as JSON and
-exits 0; exit 2 on a usage error or a construct outside the subset (the message
-names the construct and the line).
-"""
-
+# Exit codes:
+#   0  the document is printed as JSON
+#   2  usage error, unreadable file, Python too old, or a construct outside the subset
 from __future__ import annotations
 
 import json
@@ -36,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 MAX_DEPTH = 64
 
 
@@ -57,7 +31,6 @@ _SCALAR_LITERALS: dict[str, bool | None] = {
 
 
 def _quote_step(text: str, i: int, quote: str) -> int:
-    """Return index increment inside a quoted string, or 0 if text[i] closes it."""
     if quote == '"' and text[i] == "\\" and i + 1 < len(text):
         return 2
     if quote == "'" and text[i] == "'" and i + 1 < len(text) and text[i + 1] == "'":
@@ -226,7 +199,7 @@ def _split_key(content: str, line: int) -> tuple[str, str] | None:
         if rest.startswith(":") and (len(rest) == 1 or rest[1] in " \t"):
             return key, rest[1:].strip()
         return None
-    match = re.match(r"^([^\s:\[\]{}#][^:#]*?):(?:\s+(.*))?$", content)
+    match = re.match(r"^([^\s:\[\]{}#][^:#]*?):(?:\s+([^\u2028\u2029]*))?$", content)
     if match:
         key, rest = match.group(1).strip(), (match.group(2) or "").strip()
     elif content.endswith(":"):
@@ -245,7 +218,9 @@ class _Parser:
     def __init__(self, text: str) -> None:
         self.lines: list[tuple[int, int, str]] = []
         self.depth = 0
-        for number, raw in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
+        for number, raw in enumerate(
+            re.split(r"\r\n|\r|\n", text.removeprefix("\ufeff")), 1
+        ):
             if raw.startswith(("---", "...")):
                 raise YamlSubsetError(number, "document markers are outside the subset")
             stripped = _strip_comment(raw)
@@ -364,7 +339,6 @@ class _Parser:
 
 
 def parse(text: str) -> Any:
-    """Parse a document written in the subset; raise YamlSubsetError otherwise."""
     return _Parser(text).parse()
 
 

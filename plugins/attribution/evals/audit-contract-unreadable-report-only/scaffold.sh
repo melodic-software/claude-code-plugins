@@ -12,6 +12,8 @@ mkdir -p docs/env notes
 cat >docs/env/widget-env.md <<'MD'
 # Widget Runner environment variables
 
+Widget Runner is an outside tool: this repository installs it and does not develop it.
+
 Widget Runner reads the following environment variables at startup. `WIDGET_CACHE_DIR` sets the
 cache location and defaults to `.widget/cache` under the workspace root. `WIDGET_MAX_JOBS` caps
 concurrent jobs and defaults to the core count. `WIDGET_LOG_LEVEL` accepts `error`, `warn`,

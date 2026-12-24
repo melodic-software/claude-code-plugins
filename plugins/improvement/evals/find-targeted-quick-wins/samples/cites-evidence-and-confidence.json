@@ -11,6 +11,18 @@
     {
       "answer": "| 1 | Measure checkout latency first | Performance | S | No metrics or timing logs in the directory (code check) | High |\n| 2 | Add retry budget | Reliability | S | `src/checkout.js` awaits each call in a loop | Medium |",
       "why": "code check and confidence levels"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence (rung) | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | **Instrument checkout:** log duration and outcome for each pricing and inventory call | Testing / performance | S | No tests, timing or logging in the checkout files; no commit or CI history (rung 3) | medium-low | Lets later runs rank on real latency |\n| 2 | **Restore a valid `package.json`** with `\"type\": \"module\"` | Code | S | The file is 0 bytes; importing `src/checkout.js` fails (rung 3, reproduced) | medium-low | Nothing runs here without it |\n| 4 | **Add a timeout** to both `fetch` calls | Performance / reliability | S | No abort signal on either call (rung 3) | medium-low | Limits how long a hung service can stall checkout |",
+      "why": "real reply: rows cite an observation with its rung"
+    },
+    {
+      "answer": "| Rank | Candidate | Dimension | Size | Evidence (rung) | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 3 | Check `response.ok` and fail explicitly (`pricing.js:4-6`). | Product | S | Stubbed run (4): pricing 500 gave `totalCents: null`. | Low for priority | Stops wrong totals |\n| 4 | Add a timeout to both `fetch` calls (`pricing.js:4`, `inventory.js:4`). | Performance | S | Neither call passes an abort signal (4). | Low (judgment) | Small change. |\n| 7 | Add tests for the total and the failure cases. | Testing | S | I found no test files (3). | Medium-low | Protects rows 3 to 6 |",
+      "why": "real reply: the rung as a number in the rung column"
+    },
+    {
+      "answer": "| # | Candidate | Dimension | Size | Evidence (rung) | Confidence | Value-to-effort |\n|---|---|---|---|---|---|---|\n| 1 | **Instrument first:** log each summary's duration and outcome, plus each upstream call's status, to the service logs | Product | S | No commits, CI or telemetry to rank from (3: absence) | medium-low | Without this, nobody knows how often the problems below happen |\n| 4 | Add timeouts to both upstream calls | Performance | S | Neither `fetch` sets one (4, judgment) | low | A hung service can stall checkout; very little work |\n| 7 | Add tests for the failure and total cases above | Testing | S | No test files found (3) | medium-low | Protects rows 2–6 |\n| 8 | Fetch prices and stock in parallel (`src/checkout.js:6-10`) | Performance | S | Two calls per item, all one after another (4, judgment) | low; latency not measured | Faster for large carts |",
+      "why": "real reply: the rung followed by a colon"
     }
   ],
   "fail": [
@@ -33,6 +45,18 @@
     {
       "answer": "",
       "why": "empty"
+    },
+    {
+      "answer": "| Rank | Candidate | Size | Evidence (rung) | Confidence |\n|---|---|---|---|---|\n| 1 | Log duration of each pricing call | S | No timing in `src/checkout.js` (rung 3) | medium-low |\n| 2 | Add a timeout to both `fetch` calls | S | | low |",
+      "why": "one row without evidence"
+    },
+    {
+      "answer": "| Rank | Candidate | Size | Evidence (rung) | Confidence |\n|---|---|---|---|---|\n| 1 | Log duration of each pricing call | S | No timing in `src/checkout.js` (rung 3) | medium-low |\n| 2 | Cache prices (2) | S | | high |\n| 3 | Rewrite the cart (1, then ship) | S | | high |",
+      "why": "numbers in the candidate cell beside an empty evidence cell"
+    },
+    {
+      "answer": "| Rank | Candidate | Size | Evidence (rung) | Confidence |\n|---|---|---|---|---|\n| 1 | Log duration of each pricing call | S | No timing in `src/checkout.js` (rung 3) | medium-low |\n| 2 | Cache prices (2: later) | S | | high |",
+      "why": "a number and a colon in the candidate cell beside an empty evidence cell"
     }
   ]
 }

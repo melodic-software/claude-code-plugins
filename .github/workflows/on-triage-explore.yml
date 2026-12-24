@@ -35,14 +35,13 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-slim
       options-json: '{"trusted-workflow-run-path":".github/workflows/on-issue-triage.yml","trusted-workflow-run-job":"Triage Work Item"}'
 
   resolve-handoff:
     name: Resolve Handoff
     needs: [verify-trigger]
     if: ${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -55,7 +54,7 @@ jobs:
       traceparent: ${{ steps.emit.outputs.traceparent }}
     steps:
       - name: Check out triage handoff validator
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
           sparse-checkout: |
@@ -88,7 +87,7 @@ jobs:
 
   explore:
     name: Explore
-    needs: [verify-trigger, resolve-handoff]
+    needs: [resolve-handoff]
     if: >-
       !cancelled() &&
       needs.resolve-handoff.outputs['should-invoke'] == 'true' &&
@@ -104,20 +103,15 @@ jobs:
       issues: write
     uses: melodic-software/ci-workflows/.github/workflows/explore.yml@main
     with:
-      agent-runner: ubuntu-24.04
-      control-runner: ubuntu-slim
       issue-number: ${{ needs.resolve-handoff.outputs['issue-number'] }}
       options-json: ${{ format('{{"command-label":{0},"role":"automations","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(needs.resolve-handoff.outputs['command-label']), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.resolve-handoff.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
   research:
     name: Research
-    needs: [verify-trigger, resolve-handoff]
+    needs: [resolve-handoff]
     if: >-
       !cancelled() &&
       needs.resolve-handoff.outputs['should-invoke'] == 'true' &&
@@ -133,13 +127,8 @@ jobs:
       issues: write
     uses: melodic-software/ci-workflows/.github/workflows/research.yml@main
     with:
-      agent-runner: ubuntu-24.04
-      control-runner: ubuntu-slim
       issue-number: ${{ needs.resolve-handoff.outputs['issue-number'] }}
       options-json: ${{ format('{{"command-label":{0},"role":"automations","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(needs.resolve-handoff.outputs['command-label']), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.resolve-handoff.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: ${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}

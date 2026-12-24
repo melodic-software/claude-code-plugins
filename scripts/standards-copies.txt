@@ -1,0 +1,15 @@
+commit b92d1c9d5d543bc8aaebe41bf4ac9a39ecfaf291
+100755 f70a88ff6f0d86ac19776acddf76e3b437d82a47 components/lefthook/lib/check-lib.sh lib/git-hooks/standards-check-lib.sh
+100644 9140dc5b40d47b30160910438d3001fc8fc997e9 components/lefthook/lib/missing-tool.sh lib/git-hooks/missing-tool.sh
+100644 217ef076370472d49d9b887bd5a36b51a82ad595 components/lefthook/lib/standards-checkout.sh lib/standards-checkout.sh
+100644 74f7482d1e1ce5030555e27ceeed34c5752b5fb0 components/lefthook/lib/automation-conventions.sh lib/automation-conventions.sh
+100644 9f296ad05555a31eb51b1b8267b2dfef34279046 components/lefthook/lib/automation-conventions-query.jq lib/automation-conventions-query.jq
+100755 185396a9981bf61e735793fb4b023bc1b160a129 components/lefthook/lib/automation-conventions-query.mjs lib/automation-conventions-query.mjs
+100644 119b04f0bb12e4e8e24cbb1ef4c5a726f7ae1de8 components/lefthook/guardrails/hook-git.sh lib/hook-git.sh
+100644 f53324a99c85f31d900d2cbfac38c92dab1b0d78 components/lefthook/guardrails/hook-json.sh lib/hook-json.sh
+100644 ccd3990c817ca0ae166ddbc784017822420ba90e components/lefthook/guardrails/hook-path.sh lib/hook-path.sh
+100644 1e32170e2fd75d7b6071f9a5c331888b6f328a91 components/lefthook/guardrails/hook-stdin.sh lib/hook-stdin.sh
+100755 d05bc1e3d2d22ff06a600e3e27c3d5b9d8719b40 components/lefthook/guardrails/resolve-convention-pattern.sh lib/resolve-convention-pattern.sh
+100755 8b0507015a0e247245dc457b17346686d67c11f9 components/lefthook/comment-lint/resolve-convention-home.sh lib/resolve-convention-home.sh
+100644 75406218cb70609f5650da066a4a0e2dba241c3a components/worktree-reap/worktree-root-legacy.sh lib/worktree-root-legacy.sh
+100755 8724e928665c25c2a8beead586ac57035d3ddcb1 components/worktree-reap/worktree-root-resolve.sh lib/worktree-root-resolve.sh

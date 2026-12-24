@@ -12,7 +12,15 @@ owner="${GITHUB_REPOSITORY%%/*}"
 repo="${GITHUB_REPOSITORY#*/}"
 want="$(LC_ALL=C sort "$RUNNER_TEMP/fragments.txt")"
 
-# shellcheck disable=SC2016 # GraphQL variable names, not shell expansions
+skip_queued() {
+  local msg="Skipping Dependabot changelog fragment update for $GITHUB_REPOSITORY: $1. The next push or scheduled run will reconcile any remaining fragments after it merges."
+  echo "$msg"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf '%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
+  fi
+  exit 0
+}
+
 merge_queue_query='query($owner: String!, $repo: String!, $headRefName: String!) {
   repository(owner: $owner, name: $repo) {
     pullRequests(headRefName: $headRefName, states: [OPEN], first: 10) {
@@ -36,12 +44,7 @@ if mq_json="$(gh api graphql -f query="$merge_queue_query" -f owner="$owner" -f 
     ) | "#\(.number) (\(.url))"] | join(", ")
   ' <<<"$mq_json")"
   if [[ -n "$queued_prs" ]]; then
-    msg="Skipping Dependabot changelog fragment update for $GITHUB_REPOSITORY: $queued_prs on $branch is currently in the merge queue. The next push or scheduled run will reconcile any remaining fragments after it merges."
-    echo "$msg"
-    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-      printf '%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
-    fi
-    exit 0
+    skip_queued "$queued_prs on $branch is currently in the merge queue"
   fi
 else
   echo "::warning::Could not read the merge-queue state of $GITHUB_REPOSITORY:$branch; continuing."
@@ -81,12 +84,7 @@ if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --silent 2>/dev/null;
   patch_err="$RUNNER_TEMP/patch-ref.err"
   if ! gh api -X PATCH "$refs/heads/$branch" -f sha="$commit_sha" -F force=true --silent 2>"$patch_err"; then
     if grep -qiE 'added to a merge queue|queued for merging cannot be updated' "$patch_err"; then
-      msg="Skipping Dependabot changelog fragment update for $GITHUB_REPOSITORY: $branch entered the merge queue before ref update. The next push or scheduled run will reconcile any remaining fragments after it merges."
-      echo "$msg"
-      if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-        printf '%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
-      fi
-      exit 0
+      skip_queued "$branch entered the merge queue before ref update"
     fi
     cat "$patch_err" >&2
     exit 1

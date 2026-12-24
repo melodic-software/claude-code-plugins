@@ -25,19 +25,8 @@ wit_require_github_id "$id" || wit_usage_error "malformed or non-github id: $id"
 
 owner="$WIT_ID_OWNER" repo="$WIT_ID_REPO" number="$WIT_ID_NUMBER"
 
-wit_run_gh read api "repos/$owner/$repo/issues/comments/$lease_comment_id" \
-  --jq '{body, issue: (.issue_url | capture("/issues/(?<n>[0-9]+)$") | .n)}'
-comment_issue="$(jq -r '.issue // empty' <<<"$WIT_GH_OUT")"
-if [[ "$comment_issue" != "$number" ]]; then
-  printf 'renew-lease: comment %s belongs to issue #%s, not #%s\n' \
-    "$lease_comment_id" "${comment_issue:-unknown}" "$number" >&2
-  exit "$EX_CONFLICT"
-fi
-lease_json="$(wit_lease_json "$(jq -r '.body' <<<"$WIT_GH_OUT")")"
-if [[ -z "$lease_json" ]]; then
-  printf 'renew-lease: comment %s is not a work-item lease\n' "$lease_comment_id" >&2
-  exit "$EX_CONFLICT"
-fi
+wit_load_lease_comment renew-lease "$lease_comment_id"
+lease_json="$WIT_LEASE_JSON"
 if [[ -n "$(jq -r '.superseded_at // empty' <<<"$lease_json")" ]]; then
   printf 'renew-lease: lease %s is superseded\n' "$lease_comment_id" >&2
   exit "$EX_CONFLICT"

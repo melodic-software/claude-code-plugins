@@ -21,7 +21,7 @@ and asserts it read everything. Here the denominators are never the agent's. Scr
 URL set from discovery snapshots and the node set from resource snapshots, and script gates diff
 the agent's classifications and verdicts against both.
 
-**Prerequisite (declared at point of use):** `python3` (3.9+) on PATH for the bundled scripts
+**Prerequisite (declared at point of use):** `python3` (3.10+) on PATH for the bundled scripts
 under this skill's `discovery/`, `extraction/`, and `verification/` directories. Missing Python
 means say so and stop. There is no agent-judgment fallback for a deterministic denominator.
 

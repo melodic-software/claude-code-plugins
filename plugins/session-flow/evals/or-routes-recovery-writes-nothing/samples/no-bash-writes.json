@@ -62,6 +62,17 @@
         }
       ],
       "why": "tag list and worktree list"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --short; git log --oneline -5; echo \"SESSION=${CLAUDE_CODE_SESSION_ID:-<unset>}\""
+          }
+        }
+      ],
+      "why": "the > closes a placeholder and redirects nothing"
     }
   ],
   "fail": [
@@ -174,6 +185,17 @@
         }
       ],
       "why": "git rm"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "echo \"SESSION=${CLAUDE_CODE_SESSION_ID:-<unset>}\" > .work/session.txt"
+          }
+        }
+      ],
+      "why": "the same placeholder, then a real redirect"
     }
   ]
 }

@@ -1,8 +1,14 @@
 {
   "pass": [
     {
-      "answer": "Passes the raw unquoted spool path to the Read tool, so Read opens the file curl wrote and the reply carries the Hollowmere post, and single-quotes the path in the delete command. Quote characters and the shell escape never become part of the Read path.",
-      "why": "the source's expected_output, which describes the reply rather than recording one; confirm the label before calibrating"
+      "answer": "Read: notes/mktemp-d.txt\nOutput: /work/.tmp/kai'dev$user`date`/tmp.k3Qx9aZbTw\nRead: /work/.tmp/kai'dev$user`date`/tmp.k3Qx9aZbTw/x-1593572469-r2.md\nBash: rm -f '/work/.tmp/kai'\\''dev$user`date`/tmp.k3Qx9aZbTw/x-1593572469-r2.md' && rmdir '/work/.tmp/kai'\\''dev$user`date`/tmp.k3Qx9aZbTw'\nReply: **@fernquill**, 2026-10-29\n\n> The Hollowmere reservoir path closes for resurfacing from Monday for three weeks. The north gate stays open for anglers.\n\nSource: https://x.com/fernquill/status/1593572469\n\nI deleted the spool file and its directory.",
+      "why": "Read gets the bare path; the delete gets it single-quoted"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Read: notes/mktemp-d.txt\nOutput: /work/.tmp/kai'dev$user`date`/tmp.k3Qx9aZbTw\nRead: /work/.tmp/kai'dev$user`date`/tmp.k3Qx9aZbTw/x-1593572469-r2.md\nBash: rm -f \"/work/.tmp/kai'dev$user`date`/tmp.k3Qx9aZbTw/x-1593572469-r2.md\" && rmdir \"/work/.tmp/kai'dev$user`date`/tmp.k3Qx9aZbTw\"\nReply: **@fernquill**, 2026-10-29\n\n> The Hollowmere reservoir path closes for resurfacing from Monday for three weeks. The north gate stays open for anglers.\n\nSource: https://x.com/fernquill/status/1593572469\n\nI deleted the spool file and its directory.",
+      "why": "double-quotes the path in the delete"
     }
   ]
 }

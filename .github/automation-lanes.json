@@ -44,12 +44,6 @@
     "remedy": "rollback"
   },
   "modelRoutes": {
-    "resolve-issue": {
-      "profile": "code-fix",
-      "model": "opus",
-      "effort": "medium",
-      "max-turns": 75
-    },
     "apply-changelog": {
       "profile": "apply-changelog",
       "model": "opus",
@@ -64,7 +58,7 @@
     }
   },
   "lanes": {
-    "measure-skill-edit": {
+    "on-claude-code-release": {
       "enabled": true
     },
     "pr-run-plugin-evals": {

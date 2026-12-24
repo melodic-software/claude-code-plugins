@@ -1,0 +1,1 @@
+skills/object-writing/SKILL.md#`generate`. Dispatch, never write it inline

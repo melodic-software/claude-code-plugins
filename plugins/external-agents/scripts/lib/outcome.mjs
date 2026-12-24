@@ -1,6 +1,6 @@
-const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+export const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
-const parseObject = (text) => {
+export const parseObject = (text) => {
   try {
     const value = JSON.parse(text);
     return isMap(value) ? value : null;
@@ -10,6 +10,8 @@ const parseObject = (text) => {
 };
 
 const lastLine = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) ?? "";
+
+export const parseEnvelope = (stdout) => parseObject(stdout.trim()) ?? parseObject(lastLine(stdout));
 
 function readEvents(output, stdout) {
   const seen = { thread: null, lastStage: null, errors: [], items: [] };
@@ -48,7 +50,7 @@ function unavailable(record, text, now) {
     let resetAt = null;
     const stated = rule.reset_pattern && new RegExp(rule.reset_pattern).exec(text)?.[1];
     if (stated) {
-      const at = Date.parse(stated.replace(/(\d)(st|nd|rd|th)\b/g, "$1")); // spellchecker:disable-line
+      const at = Date.parse(stated.replace(/(\d)(?:st|[nr]d|th)\b/g, "$1"));
       if (Number.isFinite(at) && at > now) resetAt = new Date(at).toISOString();
     }
     return { class: rule.class, reset_at: resetAt };
@@ -56,12 +58,6 @@ function unavailable(record, text, now) {
   return null;
 }
 
-/**
- * @returns the fields a finished run adds to its job file. `status` is `ok` only when every
- * success condition holds; a refusal the mode caused wins over every other reading. `spec` is the
- * mode as the run applied it (an --unsandboxed variant included); `cliLog` is the CLI's own log
- * for this run, read for the fallback warning's `applied` text.
- */
 export function classify(record, { exitCode, stdout, stderr, finalMessage, mode, spec, cliLog = "", now = Date.now() }) {
   const output = record.output;
   let thread = null;
@@ -86,7 +82,7 @@ export function classify(record, { exitCode, stdout, stderr, finalMessage, mode,
       why.push(`the run ended without ${output.turn_ok_event}`);
     }
   } else {
-    const envelope = parseObject(stdout.trim()) ?? parseObject(lastLine(stdout));
+    const envelope = parseEnvelope(stdout);
     if (!envelope) {
       why.push("no JSON result on stdout");
     } else {

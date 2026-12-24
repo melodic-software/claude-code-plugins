@@ -20,7 +20,7 @@ and do not judge it against the placement rubric instead.
 | Should this whole document exist at all? | `docs-hygiene:audit-derivability` | Note that the file, not the section, is the unit in question |
 | Is this file structured well for disclosure generally? | `docs-hygiene:audit-progressive-disclosure` | Note the structural smell |
 | Is this content repeated across several files? | `docs-hygiene:extract-ssot` | Name the copies; do not pick a winner |
-| Is this prose too long or too noisy? | `docs-hygiene:compress` | Note it; never rewrite while relocating |
+| Is this prose too long or too noisy? | too noisy: `docs-hygiene:audit-noise`; too long: `docs-hygiene:write-for-agents`; to check a finished skill-directory cut, `docs-hygiene:compress` | Note it; never rewrite while relocating |
 
 ## Two rules that keep routing honest
 

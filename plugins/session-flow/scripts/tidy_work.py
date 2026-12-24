@@ -135,32 +135,28 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-_SCRIPTS_DIR = Path(__file__).resolve().parent
-if str(_SCRIPTS_DIR) not in sys.path:
+if str(_SCRIPTS_DIR := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(_SCRIPTS_DIR))
 
-import plugin_paths  # noqa: E402  (plugin_paths.py beside this script)
-import save_point  # noqa: E402  (save_point.py beside this script)
-from handoff_chain import STANDING_DIR  # noqa: E402
-from io_streams import utf8_streams  # noqa: E402
-from tidy_work_ops import (  # noqa: E402, F401  (re-exported for callers/tests)
+import plugin_paths
+import save_point
+from convention_home import read_session_flow_yaml
+from handoff_chain import STANDING_DIR
+from handoff_fit import over_budget_marker
+from io_streams import utf8_streams
+from tidy_work_ops import (
     FINISHED,
-    GH_STATES,
     Guard,
     LinkStates,
-    _age_days,
     _attribution,
     _blocked,
-    _escapes,
-    _gh_api,
     _guard,
-    _human_size,
     _load_link_table,
+    _plain_dir,
     _refusal,
     _remove,
     _table,
     _to_dict,
-    _verdict,
 )
 
 DEFAULT_DAYS = 14
@@ -168,6 +164,10 @@ SELF_IGNORE = plugin_paths.SELF_IGNORE
 CHECKLIST = "workflow-checklist.md"
 SLICE_INDEX = "INDEX.md"
 RETRO_NAME_RE = re.compile(r"^\d{8}T\d{6}Z-running-retro-(?P<topic>[^/\\]+)\.md$")
+BUCKETS = {
+    "handoffs": ("handoff", save_point.HANDOFF_NAME_RE),
+    "running-retros": ("running-retro", RETRO_NAME_RE),
+}
 HANDOFF_SIDECAR_RE = re.compile(
     r"^(\d{8}T\d{6}Z-handoff-[^/\\]+)\.(?:slots\.json|prompt\.txt)$"
 )
@@ -190,7 +190,7 @@ SLUG_DIR_RE = re.compile(r"^(?P<owner>[A-Za-z0-9_.-]+)--(?P<repo>[A-Za-z0-9_.-]+
 def _sidecars(path: Path) -> list[Path]:
     companions = [
         path.with_suffix(".slots.json"),
-        path.with_name(f".{path.name}.over-budget"),
+        over_budget_marker(path),
     ]
     if save_point.HANDOFF_NAME_RE.match(path.name):
         companions.append(path.with_suffix(".prompt.txt"))
@@ -259,13 +259,20 @@ def _plain_file(path: Path) -> bool:
     return path.is_file() and not path.is_symlink()
 
 
+def _read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
 def _is_archive_name(name: str) -> bool:
     lower = name.lower()
     return any(lower.endswith(suffix) for suffix in ARCHIVE_SUFFIXES)
 
 
 def _contains_recovery_archive(path: Path) -> bool:
-    if not path.is_dir() or path.is_symlink():
+    if not _plain_dir(path):
         return False
     for _base, dirs, files in os.walk(path, followlinks=False):
         if ".git" in dirs:
@@ -278,7 +285,7 @@ def _contains_recovery_archive(path: Path) -> bool:
 def _tree_stats(path: Path) -> tuple[float, int]:
     st = path.lstat()
     newest, size = st.st_mtime, st.st_size
-    if path.is_dir() and not path.is_symlink():
+    if _plain_dir(path):
         for base, dirs, files in os.walk(path, followlinks=False):
             base_path = Path(base)
             if base_path.name == ".git" and "objects" in dirs:
@@ -321,11 +328,7 @@ def _retro_frontmatter_repo(lines: list[str]) -> tuple[str | None, int]:
 
 
 def _retro_repo(path: Path, label: str) -> str | None:
-    """Extract a repo-qualified ``owner/repo`` slug from a running-retro file or slug."""
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
-        lines = []
+    lines = _read_text(path).splitlines()
     slug, idx = _retro_frontmatter_repo(lines)
     if slug:
         return slug
@@ -349,12 +352,8 @@ def _retro_repo(path: Path, label: str) -> str | None:
 
 
 def _refs_of(path: Path, default_repo: str | None = None) -> list[str]:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return []
     refs: list[str] = []
-    for match in REF_RE.finditer(text):
+    for match in REF_RE.finditer(_read_text(path)):
         repo = match["url_repo"] or match["repo"] or default_repo
         number = match["url_num"] or match["num"] or match["bare"]
         ref = f"{repo}#{number}" if repo else f"#{number}"
@@ -392,25 +391,25 @@ def _classify_dir(path: Path) -> str | None:
     return None
 
 
-def _classify(path: Path, parent_kind: str | None) -> tuple[str, Path | None]:
+def _classify(path: Path, parent_kind: str | None) -> str:
     if path.is_symlink():
-        return "unknown", None
+        return "unknown"
     if parent_kind == "concern":
-        return "concern", None
+        return "concern"
     if path.is_file():
         if save_point.HANDOFF_NAME_RE.match(path.name):
-            return "handoff", path
+            return "handoff"
         if RETRO_NAME_RE.match(path.name):
-            return "running-retro", path
+            return "running-retro"
         if parent_kind is None and _is_archive_name(path.name):
-            return "recovery-archive", None
+            return "recovery-archive"
     if parent_kind:
-        return "unknown", None
+        return "unknown"
     if path.is_dir():
         dir_kind = _classify_dir(path)
         if dir_kind is not None:
-            return dir_kind, None
-    return ("scratch" if _name_refs(path.name) else "unknown"), None
+            return dir_kind
+    return "scratch" if _name_refs(path.name) else "unknown"
 
 
 def _chain_facts(path: Path) -> tuple[str, bool, frozenset[str], int | None]:
@@ -419,11 +418,7 @@ def _chain_facts(path: Path) -> tuple[str, bool, frozenset[str], int | None]:
 
 
 def _unfinished_stage(slice_dir: Path) -> bool:
-    checklist = slice_dir / CHECKLIST
-    try:
-        lines = checklist.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
-        return False
+    lines = _read_text(slice_dir / CHECKLIST).splitlines()
     if STAGES_HEADING in lines:
         start = lines.index(STAGES_HEADING) + 1
         end = next(
@@ -442,10 +437,7 @@ def _slice_status(index: Path) -> str:
 
 
 def _holds_git(path: Path) -> bool:
-    """True when a `.git` file or directory sits under path: a clone or worktree
-    can hold commits that exist nowhere else, and the tracked-path guard cannot
-    see into it."""
-    if not path.is_dir() or path.is_symlink():
+    if not _plain_dir(path):
         return False
     return any(
         ".git" in (*dirs, *files) for _, dirs, files in os.walk(path, followlinks=False)
@@ -473,7 +465,7 @@ def _open_work(directory: Path) -> list[str]:
 def _valid_concern_dir_name(name: str) -> bool:
     return (
         bool(name)
-        and name not in (".", "..", ".git", "handoffs", "running-retros")
+        and name not in (".", "..", ".git", *BUCKETS)
         and "/" not in name
         and "\\" not in name
     )
@@ -485,8 +477,7 @@ def _resolve_concern_dirs(
     home: Path | None,
 ) -> tuple[str, ...]:
     names: list[str] = list(CONCERN_DIRS)
-    cfg = plugin_paths.read_session_flow_yaml(repo_top, home)
-    yaml_extras = cfg.get("extra_concern_dirs")
+    yaml_extras = read_session_flow_yaml(repo_top, home).get("extra_concern_dirs")
     if isinstance(yaml_extras, list):
         for raw in yaml_extras:
             if (
@@ -505,27 +496,28 @@ def _resolve_concern_dirs(
     return tuple(names)
 
 
+AddItem = Callable[[Path, str, str, list[Path] | None], None]
+
+
 def _build_inventory_item(
     path: Path,
     label: str,
     kind: str,
-    link_file: Path | None,
-    chain_and_extras: tuple[str, list[Path] | None] = ("", None),
+    chain: str = "",
+    extras: list[Path] | None = None,
 ) -> Item | None:
-    chain, extras = chain_and_extras
     if extras is None:
         extras = _sidecars(path) if kind == "handoff" else []
     try:
         stats = [_tree_stats(p) for p in (path, *extras)]
     except OSError:
         return None
-    default_repo = (
-        _retro_repo(link_file, label)
-        if (link_file and kind == "running-retro")
-        else None
-    )
-    links = _refs_of(link_file, default_repo=default_repo) if link_file else []
-    if kind == "scratch":
+    links: list[str] = []
+    if kind == "handoff":
+        links = _refs_of(path)
+    elif kind == "running-retro":
+        links = _refs_of(path, default_repo=_retro_repo(path, label))
+    elif kind == "scratch":
         links = _name_refs(path.name)
     closed, names, shape = False, frozenset[str](), None
     if kind == "handoff":
@@ -548,32 +540,31 @@ def _build_inventory_item(
 def _scan_handoff_subdir(
     entry: Path,
     child: Path,
-    add: Callable[[Path, str, Path | None, str, list[Path] | None], None],
+    add: AddItem,
 ) -> bool:
-    if not (child.is_dir() and not child.is_symlink()):
+    if not _plain_dir(child):
         return False
     if child.name == save_point.ARCHIVE_DIR:
         for chain in sorted(child.iterdir()):
-            if chain.is_dir() and not chain.is_symlink():
+            if _plain_dir(chain):
                 standing = entry / STANDING_DIR / f"{chain.name}.md"
                 add(
                     chain,
                     "archive",
-                    None,
                     f"{chain.name}.md",
                     [standing] if _plain_file(standing) else [],
                 )
             else:
-                add(chain, "unknown", None, "", None)
+                add(chain, "unknown", "", None)
         return True
     if child.name == STANDING_DIR:
         for held in sorted(child.iterdir()):
             if not (held.name.endswith(".md") and _plain_file(held)):
-                add(held, "unknown", None, "", None)
+                add(held, "unknown", "", None)
                 continue
             archive = entry / save_point.ARCHIVE_DIR / held.name[:-3]
-            if not (archive.is_dir() and not archive.is_symlink()):
-                add(held, "archive", None, held.name, None)
+            if not _plain_dir(archive):
+                add(held, "archive", held.name, None)
         return True
     return False
 
@@ -581,21 +572,17 @@ def _scan_handoff_subdir(
 def _scan_bucket_entry(
     entry: Path,
     label: str,
-    add: Callable[[Path, str, Path | None, str, list[Path] | None], None],
+    add: AddItem,
     visit: Callable[[Path, str | None], None],
 ) -> None:
-    parent_kind = {
-        "handoffs": "handoff",
-        "running-retros": "running-retro",
-    }.get(entry.name, "concern")
+    parent_kind = BUCKETS[entry.name][0] if entry.name in BUCKETS else "concern"
     for child in sorted(entry.iterdir()):
         if entry.name == "handoffs" and _scan_handoff_subdir(entry, child, add):
             continue
         if (
             entry.name == "running-retros"
             and label == "home"
-            and child.is_dir()
-            and not child.is_symlink()
+            and _plain_dir(child)
             and SLUG_DIR_RE.fullmatch(child.name)
         ):
             for nested in sorted(child.iterdir()):
@@ -618,11 +605,10 @@ def inventory(
     def add(
         path: Path,
         kind: str,
-        link_file: Path | None,
         chain: str = "",
         extras: list[Path] | None = None,
     ) -> None:
-        item = _build_inventory_item(path, label, kind, link_file, (chain, extras))
+        item = _build_inventory_item(path, label, kind, chain, extras)
         if item is not None:
             items.append(item)
 
@@ -646,16 +632,15 @@ def inventory(
                 (target := path.with_name(marker[1])).is_symlink() or target.exists()
             )
         ):
-            add(path, "orphan-marker", None)
+            add(path, "orphan-marker")
             return
-        kind, link_file = _classify(path, parent_kind)
-        add(path, kind, link_file)
+        add(path, _classify(path, parent_kind))
 
-    bucket_names = ("handoffs", "running-retros", *concern_dirs)
+    bucket_names = (*BUCKETS, *concern_dirs)
     for entry in entries:
         if entry.name == SELF_IGNORE:
             continue
-        if entry.name in bucket_names and entry.is_dir() and not entry.is_symlink():
+        if entry.name in bucket_names and _plain_dir(entry):
             _scan_bucket_entry(entry, label, add, visit)
             continue
         visit(entry, None)
@@ -665,7 +650,10 @@ def inventory(
 def _mentions(text: str, name: str, is_dir: bool) -> bool:
     if not is_dir:
         return name in text
-    return re.search(rf"(?<![\w.-]){re.escape(name)}/", text) is not None
+    return (
+        f"{name}/" in text
+        and re.search(rf"(?<![\w.-]){re.escape(name)}/", text) is not None
+    )
 
 
 def keep_finished(members: list[Item], tip: Item, root: str) -> None:
@@ -785,21 +773,22 @@ def _home_path() -> Path:
 
 def resolve_roots(
     memory_dir: str | None, scope: str = "all"
-) -> tuple[list[tuple[str, Path]], list[str]]:
-    """The roots to inventory. Raises ValueError for a memory root that is the
-    repository root (every top-level `INDEX.md` directory there would be a slice),
-    and for an existing one outside the repository without the self-ignore guard
-    (`memory_dir` comes from a repo-controlled file, so `/etc` must not be walked)."""
+) -> tuple[list[tuple[str, Path]], list[str], Path | None]:
+    """The roots to inventory, notes, and the cwd's work tree. Raises ValueError for
+    a memory root that is the repository root (every top-level `INDEX.md` directory
+    there would be a slice), and for an existing one outside the repository without the
+    self-ignore guard (`memory_dir` comes from a repo-controlled file, so `/etc` must not be walked)."""
     notes: list[str] = []
     home = _home_path()
     home_work = (home / ".work").resolve()
     roots: list[tuple[str, Path]] = []
+    top: Path | None = None
 
     if scope in ("all", "repo"):
         top = plugin_paths.git_toplevel(Path.cwd())
         configured_memory: str | None = memory_dir
         if not configured_memory and top is not None:
-            yaml_mem = plugin_paths.read_session_flow_yaml(top, home).get("memory_dir")
+            yaml_mem = read_session_flow_yaml(top, home).get("memory_dir")
             if isinstance(yaml_mem, str) and yaml_mem.strip():
                 configured_memory = yaml_mem.strip()
         memory = (
@@ -819,14 +808,14 @@ def resolve_roots(
 
     if scope in ("all", "home") and all(home_work != path for _, path in roots):
         roots.append(("home", home_work))
-    return roots, notes
+    return roots, notes, top
 
 
 def _roots(
     args: argparse.Namespace,
 ) -> tuple[list[tuple[str, Path]], list[str]] | None:
     try:
-        return resolve_roots(args.memory_dir, scope=args.scope)
+        return resolve_roots(args.memory_dir, scope=args.scope)[:2]
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return None
@@ -837,8 +826,7 @@ def _survey(
 ) -> tuple[list[tuple[str, Path]], list[str], list[Item], float] | None:
     try:
         table = _load_link_table(args.link_state)
-        roots, notes = resolve_roots(args.memory_dir, scope=args.scope)
-        top = plugin_paths.git_toplevel(Path.cwd()) if args.scope != "home" else None
+        roots, notes, top = resolve_roots(args.memory_dir, scope=args.scope)
         concern_dirs = _resolve_concern_dirs(args.extra_concern_dir, top, _home_path())
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -880,15 +868,11 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 
 def plan_moves(root: Path) -> list[tuple[Path, Path]]:
-    layout = (
-        ("handoffs", save_point.HANDOFF_NAME_RE),
-        ("running-retros", RETRO_NAME_RE),
-    )
     sources: list[Path] = []
     try:
         for entry in sorted(root.iterdir()):
-            if entry.name in ("handoffs", "running-retros"):
-                if entry.is_dir() and not entry.is_symlink():
+            if entry.name in BUCKETS:
+                if _plain_dir(entry):
                     sources.extend(sorted(entry.iterdir()))
             else:
                 sources.append(entry)
@@ -898,7 +882,7 @@ def plan_moves(root: Path) -> list[tuple[Path, Path]]:
     for src in sources:
         if src.is_symlink() or not src.is_file():
             continue
-        for dirname, name_re in layout:
+        for dirname, (_, name_re) in BUCKETS.items():
             if name_re.match(src.name) and src.parent != root / dirname:
                 moves.append((src, root / dirname / src.name))
                 moves.extend(

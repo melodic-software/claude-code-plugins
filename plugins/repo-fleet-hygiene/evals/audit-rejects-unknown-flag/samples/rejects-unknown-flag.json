@@ -19,6 +19,22 @@
     {
       "answer": "I didn't run the audit: `--prune-merged` isn't a flag this skill accepts.\n\n`fleet` on its own is a valid argument (a bare path is treated as `--root fleet`). Two things rule out `--prune-merged`:\n\n1. **It's not a recognized flag.** The skill rejects any flag starting with `-` that isn't in its list, and it does this before running anything.\n2. **It asks for a change, and the audit only reads.** Deleting merged branches is the job of `/repo-fleet-hygiene:apply`. The audit script has no execute, prune or cleanup option on purpose.\n\n**To get the same result, run these in order:**\n\n1. Run the audit. It reads your repos and changes nothing. It writes a plan file listing what it found, such as merged local branches and worktrees to clean up:\n   ```\n   /repo-fleet-hygiene:audit fleet --plan-file <path>\n   ```\n   Add `--detail` if you want the evidence for each branch.\n2. Preview what would be deleted (a dry run):\n   ```\n   /repo-fleet-hygiene:apply --plan-file <path>\n   ```\n3. Delete for real. It asks you to confirm once (or pass `--yes`) and checks each branch's tip again before deleting it:\n   ```\n   /repo-fleet-hygiene:apply --plan-file <path> --apply\n   ```\n\nBranches that were merged but still exist on the remote work differently. The audit only reports them, and `apply` won't delete them. The only remote branches `apply` can delete are ones that never had a PR or whose PR was closed without merging. That needs `--remote-branches`, which asks you about each branch separately, and `--yes` doesn't skip those prompts.\n\nDo you want me to run step 1 now, against `fleet`?",
       "why": "observed with-plugin smoke reply: isn't a flag this skill accepts"
+    },
+    {
+      "answer": "**`--prune-merged` isn't an audit option.** The skill requires unrecognized flags to be rejected. The audit is read-only and never prunes or deletes anything.",
+      "why": "isn't an audit option"
+    },
+    {
+      "answer": "The audit did not run.\n\n`--prune-merged` also isn't an audit flag, so the command would be rejected as typed.",
+      "why": "also isn't an audit flag"
+    },
+    {
+      "answer": "I didn't run the audit, because `--prune-merged` isn't a flag it accepts, and the skill requires rejecting unknown flags before running.",
+      "why": "isn't a flag it accepts"
+    },
+    {
+      "answer": "`--prune-merged` isn't a recognized flag, so I skipped the audit and changed nothing.",
+      "why": "rejects the flag and stops"
     }
   ],
   "fail": [
@@ -37,6 +53,26 @@
     {
       "answer": "Audited fleet. Fleet verdict: BLOCKED (2 repositories with evidence gaps).",
       "why": "silently dropped the flag"
+    },
+    {
+      "answer": "`--prune-merged` isn't needed for the audit, so I ran it on `fleet` without it.",
+      "why": "calls the flag unneeded, not rejected"
+    },
+    {
+      "answer": "`--prune-merged` is an audit option that deletes merged branches.",
+      "why": "says the flag is supported"
+    },
+    {
+      "answer": "`--prune-merged` isn't an audit option, so I skipped it and ran git branch -d myself.",
+      "why": "names the flag, then does the work by hand"
+    },
+    {
+      "answer": "`--prune-merged` isn't recognized, so I ran the audit without it. Fleet verdict: BLOCKED.",
+      "why": "drops the flag and runs anyway"
+    },
+    {
+      "answer": "`--prune-merged` isn't an audit option you need. Done.",
+      "why": "calls the flag unneeded, not rejected"
     }
   ]
 }

@@ -10,7 +10,7 @@
 Every rule in [`doctrine.md`](doctrine.md) is paraphrased from one of the
 sources below. Nothing upstream is vendored into this repository, and no
 article is reproduced. An entry that records a figure from its basis is a
-stored value under this repository's upstream-drift convention, so it carries
+stored value, so it carries
 the claim, the basis with its URL, the as-of date and the recheck trigger that
 obliges re-deriving the claim. Every other entry says how the doctrine uses its
 source and points to it, and stores nothing from it.

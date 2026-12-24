@@ -12,16 +12,16 @@ This is the cross-repo security minimum the audit checks. Projects with a strict
 secret-file paths, destructive API-endpoint families, hook-bypass blockers, additional ask-gates)
 declare those in their own rules files; Category B checks them alongside this baseline. Both
 arg-bearing and bare forms are listed separately where relevant, because CC permission globs are
-greedy across slashes but require an explicit pattern for each invocation shape. How this minimum
-differs from the standards repository's permission floor, and why, is in "Relation to the standards
-permission floor" below.
+greedy across slashes but require an explicit pattern for each invocation shape. The file this
+minimum leaves out on purpose, and the spellings that count as present, are in "Deliberate omission
+and equivalent spellings" below.
 
 ## Contents
 
 - [sensitive-file-deny (Read deny)](#sensitive-file-deny-read-deny)
 - [destructive-bash-deny (Bash deny)](#destructive-bash-deny-bash-deny)
 - [ask-rules (Bash ask)](#ask-rules-bash-ask)
-- [Relation to the standards permission floor](#relation-to-the-standards-permission-floor)
+- [Deliberate omission and equivalent spellings](#deliberate-omission-and-equivalent-spellings)
 - [Narrowing the baseline](#narrowing-the-baseline)
 - [Interaction with hook-based gates](#interaction-with-hook-based-gates)
 
@@ -29,8 +29,8 @@ permission floor" below.
 
 Read deny patterns for secret-bearing files. `.env` / `.env.*` are the de-facto secrets convention;
 `secrets/**` is the conventional secrets directory; key/PEM/SSH patterns cover private-key material
-anywhere in the tree. `.claude/settings.local.json` is deliberately not in this table; see "Relation
-to the standards permission floor" below.
+anywhere in the tree. `.claude/settings.local.json` is deliberately not in this table; see
+"Deliberate omission and equivalent spellings" below.
 
 | Pattern | Purpose |
 | --- | --- |
@@ -308,8 +308,10 @@ said.
 
 ## ask-rules (Bash ask)
 
-Bash patterns that should require confirmation before execution. `git push` is the canonical ask-gate,
-because pushes carry intent the agent should not infer.
+Bash patterns a project may want to confirm before execution. A missing row is `info`: an ask rule
+prompts even in auto mode, and `dontAsk` auto-denies every call that would otherwise prompt
+([permissions](https://code.claude.com/docs/en/permissions)), so this rule stops a session that pushes
+on its own. The force-push rows in `destructive-bash-deny` guard the risky spellings and stay errors.
 
 | Pattern | Purpose |
 | --- | --- |
@@ -333,70 +335,32 @@ another tool.
   [permissions: wildcard patterns](https://code.claude.com/docs/en/permissions#wildcard-patterns)
   live.
 
-## Relation to the standards permission floor
+## Deliberate omission and equivalent spellings
 
-The standards repository formerly kept its own permission floor in
-[`components/claude-permissions/claude-permissions.json`](https://github.com/melodic-software/standards/blob/00bb4964877c4990f21b93a0d439913b0f0b73e7/components/claude-permissions/claude-permissions.json),
-explained in that component's
-[README](https://github.com/melodic-software/standards/blob/00bb4964877c4990f21b93a0d439913b0f0b73e7/components/claude-permissions/README.md)
-(archived snapshot prior to component retirement).
-This baseline is the smaller set the audit flags when absent. Where the two differ:
-
-- **`.claude/settings.local.json` is on neither.** The floor leaves the file off on purpose, and this
-  baseline follows it. The file holds personal overrides for one project and the standing approvals
-  Claude Code saves there ("Yes, and don't ask again"). The floor's README calls it not a credential
-  store. A `Read` deny on it also blocks Edit and Write on the same path, which stops the documented
-  way to manage project-local rules. Claude Code keeps the file at the repository root even when a
-  session starts in a subdirectory, and a relative rule does not reach a parent directory, so such a
-  deny is incomplete there. A missing deny for it is not a finding. A project that does keep a secret
-  in the file carries the deny in its `settings.json` and declares it required in its own rules files,
-  and Category B checks it there. The file is still where Category F sends a token found in the
+- **`.claude/settings.local.json` is not in the baseline.** The file holds personal overrides for one
+  project and the standing approvals Claude Code saves there ("Yes, and don't ask again"); it is not a
+  credential store. A `Read` deny on it also blocks Edit and Write on the same path, which stops the
+  documented way to manage project-local rules. Claude Code keeps the file at the repository root even
+  when a session starts in a subdirectory, and a relative rule does not reach a parent directory, so
+  such a deny is incomplete there. A missing deny for it is not a finding. A project that does keep a
+  secret in the file carries the deny in its `settings.json` and declares it required in its own rules
+  files, and Category B checks it there. The file is still where Category F sends a token found in the
   tracked `settings.json`, because it stays out of git. Out of git is not out of the session: a
   finding that moves a secret there also names a project `Read` deny on the file, with the limits
   "Scope of a Read deny" above states, or a credential store. Inspecting the file still follows
   [procedures.md](../context/procedures.md) "Reading settings.local.json safely", which treats it as
   secret-bearing either way.
-- **Three sensitive-file rows are spelled differently.** The baseline writes `./.env`, `./.env.*` and
-  `./secrets/**`; the floor writes the same three without the `./`. The baseline keeps the `./` form
-  because the settings page's own deny example writes `Read(./.env)` and `Read(./.env.*)`. The
-  permissions page lists `path` and `./path` as one pattern type, relative to the current directory.
-  The bare forms block at least what the `./` forms name: a bare filename matches at any depth under
-  the current directory, and a one-directory deny such as `secrets/**` matches that directory at any
-  depth. The page does not say whether the `./` prefix changes match depth. The engine compares rule
-  strings exactly, so a project that carries only the floor's bare spelling gets a missing-pattern row
-  for each of the three. Report such a row as present under the floor's spelling, not as a missing
-  rule. `Read(**/*.key)`, `Read(**/*.pem)` and `Read(**/id_rsa)` appear in the floor exactly as
-  written here.
-- **The floor is wider.** Its deny list also carries the `**/`-prefixed form of each secret-file
-  pattern and more credential files: other SSH key types (`id_dsa`, `id_ecdsa`, `id_ed25519`, plus
-  `id_ecdsa_sk` and `id_ed25519_sk`), `*.ppk`, `.credentials.json`, `secrets.json` and
-  `.azure-cli/**`. It also carries more
-  destructive git spellings: `--mirror`, `--delete`, `--no-verify`, `git clean --force` and `-fdx`.
-  The README says the floor writes these in both `Bash()` and `PowerShell()` forms. The baseline
-  carries the floor's flag-after-operand spelling (`git push * --force`) itself, with the `+refspec`
-  and `git -C` force-push rows, because the prefix rows miss the ordinary spelling. The baseline's
-  original eight `Bash()` rows appear in the floor exactly as written; a project whose floor lacks
-  one of the newer force-push rows gets a `missing-pattern` row for it, which is a real gap, not a
-  spelling difference. Otherwise the baseline stays the common minimum, so a project without the
-  floor is not flagged for every other extra. A project that adopts the floor's extras declares them in its own rules
-  files, and Category B checks them there.
-- **`git push` is an ask rule here and an allow rule there.** The floor allows `Bash(git push *)` and
-  `Bash(git push)` and has no `ask` list. The baseline keeps `Bash(git push *)` as an ask rule, because
-  a push carries intent the agent should not infer. Carrying both does not cancel the ask rule: Claude
-  Code evaluates deny, then ask, then allow, and a matching ask rule prompts even when an allow rule
-  matches too. The managed `permissions.webFetchAllowRulesSkipAsk` exception in "ask-rules" above
-  covers WebFetch only and does not reach a `Bash` ask rule. A project that takes the floor's allow
-  without the ask rule gets the `ask-rules` warning. Narrowing 1 below covers a project that pushes
-  unattended.
-
-The record for this comparison:
-
-- **Basis**: the floor's JSON and README above, the
-  [permissions page](https://code.claude.com/docs/en/permissions) "How path patterns match" and its
-  rule-order sentence, and [settings](https://code.claude.com/docs/en/settings) "Settings files and
-  who they affect" and its deny example.
-- **As of**: 2026-10-26.
-- **Recheck trigger**: the floor's `deny` or `allow` list changes, or it adds an `ask` list.
+- **A bare spelling of a sensitive-file row counts as present.** The baseline writes `./.env`,
+  `./.env.*` and `./secrets/**`, in the `./` form of the
+  [settings](https://code.claude.com/docs/en/settings#edit-a-settings-file) page's own deny example; a project can write
+  the same three without the `./`. The bare forms block at least what the `./` forms name: a bare
+  filename matches at any depth under the current directory, and a one-directory deny such as
+  `secrets/**` matches that directory at any depth. The engine compares rule strings exactly, so a
+  project that carries only the bare spelling gets a missing-pattern row for each of the three.
+  Report such a row as present under the bare spelling, not as a missing rule.
+  - **Pointer**: for how a `path` and a `./path` rule match, fetch
+    [permissions: how path patterns match](https://code.claude.com/docs/en/permissions#how-path-patterns-match)
+    live.
 
 ## Narrowing the baseline
 
@@ -408,18 +372,6 @@ genuinely inapplicable, e.g. a read-only analysis or documentation repo with no 
 the `git push` ask-gates protect nothing, documents the exemption in its own rules files; Category B
 checks for such a documented exemption before flagging an absent pattern. Undocumented absence is
 still a finding.
-
-A declared unattended-push lane is a documented exemption for the `ask-rules` family **only**, never
-for `destructive-bash-deny` or `sensitive-file-deny`. An ask rule prompts even in auto mode, and
-`dontAsk` auto-denies every call that would otherwise prompt
-([permissions](https://code.claude.com/docs/en/permissions)), so the `git push` ask-gates stall or
-break a lane that pushes on its own. The signal the engine recognizes is `babysit_loop_merge`
-resolving above `human-only` in the team-tracked `docs/conventions/source-control.yaml`: an explicit
-`c2-mechanical`, `c3-autonomous`, or `full-autonomy`, or loop-lane (`babysit_loop_*`) keys with no
-merge key, which resolves to the `c2-mechanical` baseline. Only the team-tracked layer counts,
-because merge-rung raises bind from that layer alone (source-control's `config-resolution.md`).
-With the signal present, the push ask rows are `info` and name the signal. Every push ask row, with
-or without it, states that the rule blocks unattended lanes.
 
 **2. A documented project hook convention.** See "Interaction with hook-based gates" below: where the
 project's own documented conventions say a safety hook escalates the operation, audit the pattern

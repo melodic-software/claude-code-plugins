@@ -1,7 +1,7 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034 # BATCH_ARG_ERROR is read by the sourcing scripts
+# shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read BATCH_ARG_ERROR
 
-# shellcheck source=clean-common.sh
+# shellcheck source=plugins/repo-hygiene/skills/clean/scripts/lib/clean-common.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/clean-common.sh"
 
 batch_normalize_input() {
@@ -14,17 +14,14 @@ batch_normalize_input() {
 batch_read_lines_into() {
   local -n _dest="$1"
   local src="$2" line
-  if [[ "$src" == "-" ]]; then
-    while IFS= read -r line || [[ -n "$line" ]]; do
-      line="${line%$'\r'}"
-      [[ -n "$line" ]] && _dest+=("$line")
-    done
-    return 0
-  fi
-  [[ -f "$src" ]] || return 1
   # A {fd} redirection allocates a descriptor of 10 or higher, which ulimit -n 10 refuses, so fd 3 is fixed:
   # https://www.gnu.org/software/bash/manual/html_node/Redirections.html
-  exec 3<"$src" || return 1
+  if [[ "$src" == "-" ]]; then
+    exec 3<&0
+  else
+    [[ -f "$src" ]] || return 1
+    exec 3<"$src" || return 1
+  fi
   while IFS= read -r -u 3 line || [[ -n "$line" ]]; do
     line="${line%$'\r'}"
     [[ -n "$line" ]] && _dest+=("$line")
@@ -143,8 +140,8 @@ batch_dedupe_clones() {
     rk="$(batch_remote_key "$top")"
     if [[ -n "$rk" && -n "${first[$rk]:-}" ]]; then
       kept_top="${first[$rk]}"
-      common="$(git -C "$top" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | tr -d '\r')"
-      kept_common="$(git -C "$kept_top" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | tr -d '\r')"
+      common="$(clean_git_common_dir_abs "$top")"
+      kept_common="$(clean_git_common_dir_abs "$kept_top")"
       if [[ -z "$common" || "$common" != "$kept_common" ]]; then
         BATCH_DUPS+=("$top")
         BATCH_DUP_OF+=("$kept_top")
@@ -167,6 +164,14 @@ batch_emit_dups() {
   return 0
 }
 
+batch_emit_invalid() {
+  local i
+  for ((i = 0; i < ${#BATCH_INVALID[@]}; i++)); do
+    batch_emit "${BATCH_INVALID[$i]}" blocked "${BATCH_INVALID_REASONS[$i]}"
+  done
+  return 0
+}
+
 batch_discover_fleet() {
   local -n _fleet="$1"
   local src
@@ -183,8 +188,9 @@ batch_discover_fleet() {
 
 batch_discover_owner() {
   local -n _owned="$1"
-  local owner="$2" entry top rk path
+  local owner="$2" owner_lower entry top rk path
   local -a found=()
+  owner_lower="$(tr '[:upper:]' '[:lower:]' <<<"$2")"
   batch_discover_fleet found
   for entry in "${found[@]}"; do
     top="$(batch_normalize_input "$entry")"
@@ -192,7 +198,7 @@ batch_discover_owner() {
     [[ -n "$rk" && -n "${rk%%/*}" ]] || continue
     path="${rk#*/}"
     if [[ "${rk%%/*}" == github.com ]]; then
-      owner="$(tr '[:upper:]' '[:lower:]' <<<"$2")"
+      owner="$owner_lower"
     else
       owner="$2"
     fi
@@ -202,16 +208,14 @@ batch_discover_owner() {
 }
 
 BATCH_GITDIR_KEYS=()
-BATCH_GITDIR_TOPS=()
 
 batch_reset_gitdirs() {
   BATCH_GITDIR_KEYS=()
-  BATCH_GITDIR_TOPS=()
 }
 
 batch_add_gitdir() {
   local top="$1" common key e
-  common="$(git -C "$top" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | tr -d '\r')"
+  common="$(clean_git_common_dir_abs "$top")"
   if [[ -z "$common" ]]; then
     common="$(git -C "$top" rev-parse --git-common-dir 2>/dev/null | tr -d '\r')"
     [[ -n "$common" && "$common" != /* && "$common" != ?:/* ]] && common="$top/$common"
@@ -222,7 +226,6 @@ batch_add_gitdir() {
     [[ "$e" == "$key" ]] && return 2
   done
   BATCH_GITDIR_KEYS+=("$key")
-  BATCH_GITDIR_TOPS+=("$top")
   return 0
 }
 
@@ -236,6 +239,7 @@ batch_emit() {
 BATCH_REPO_INPUTS=()
 BATCH_ARG_SHIFT=0
 BATCH_ARG_ERROR=""
+declare -A BATCH_ARG_NEEDS=()
 
 batch_take_selection_arg() {
   local flag="$1"
@@ -255,7 +259,7 @@ batch_take_selection_arg() {
       ;;
     --repos-from | --skip | --skip-from)
       if [[ $# -lt 1 ]]; then
-        BATCH_ARG_ERROR="$flag requires a value"
+        BATCH_ARG_ERROR="$flag requires ${BATCH_ARG_NEEDS[$flag]:-a value}"
         return 1
       fi
       BATCH_ARG_SHIFT=2
@@ -309,10 +313,8 @@ batch_run_fleet() {
   done
   batch_emit_dups
   dup=$((dup + ${#BATCH_DUPS[@]}))
-  for ((i = 0; i < ${#BATCH_INVALID[@]}; i++)); do
-    batch_emit "${BATCH_INVALID[$i]}" blocked "${BATCH_INVALID_REASONS[$i]}"
-    blocked=$((blocked + 1))
-  done
+  batch_emit_invalid
+  blocked=${#BATCH_INVALID[@]}
   batch_report_unmatched_skips
   printf 'FleetSummary: repos=%s audited=%s skipped=%s duplicate=%s blocked=%s failed=%s\n' \
     "$((${#BATCH_TOPS[@]} + ${#BATCH_DUPS[@]} + blocked))" "$audited" "$skipped" "$dup" "$blocked" "$failed"

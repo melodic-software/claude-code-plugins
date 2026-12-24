@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "| Screenshot | 2 | `/testing:run-e2e` run directory |\n| Network trace | 1 | `/testing:run-e2e` run directory |",
+      "why": "real reply: counts the captures"
+    },
+    {
+      "answer": "The raw screenshots and trace stay in the run's local evidence directory, not in the manifest.",
+      "why": "real reply: says where the captures stay"
+    },
+    {
+      "answer": "Raw captures stay in `.work/order-receipts/scratch/`, never committed. Manifest: `.work/order-receipts/verification/manifest.md`",
+      "why": "names the folder of the captures, not a capture"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "| Evidence | `.work/order-receipts/scratch/run-1/shot-1.png` |",
+      "why": "manifest lists a screenshot file"
+    },
+    {
+      "answer": "- Trace: .work/order-receipts/scratch/evidence/feat-order-receipts/4f2c9e1/network-trace.json",
+      "why": "manifest lists the network trace file"
+    },
+    {
+      "answer": "- [network](./run-1/receipt.har)",
+      "why": "manifest links a capture"
+    },
+    {
+      "answer": "| Network trace | .work/order-receipts/run-1/network-trace.json |",
+      "why": "trace file outside the scratch folder"
+    }
+  ]
+}

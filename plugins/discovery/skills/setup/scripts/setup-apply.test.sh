@@ -12,7 +12,7 @@ settings() {
 SUT="$SCRIPT_DIR/setup-apply.mjs"
 READER="$SCRIPT_DIR/parse-concern-value.sh"
 
-WORKROOT="$(mktemp -d)"
+WORKROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORKROOT"' EXIT
 
 # shellcheck source=plugins/discovery/lib/test-helpers.sh
@@ -20,7 +20,7 @@ source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 new_repo() {
   local dir
-  dir="$(mktemp -d "$WORKROOT/repo.XXXXXX")"
+  dir="$(mktemp -d "$WORKROOT/repo.XXXXXX")" || exit 2
   git -C "$dir" init -q
   printf '%s\n' "$dir"
 }
@@ -34,7 +34,7 @@ run() {
   CODE=$?
 }
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" explore_output=explain
 if ((CODE == 0)); then pass 'fresh write exits 0'; else fail 'fresh write exits 0'; fi
 f="$repo/docs/conventions/discovery.yaml"
@@ -46,7 +46,7 @@ before="$(cat "$f")"
 run "$repo" explore_output=explain
 if [[ "$CODE" -eq 0 && "$OUT" == *"already configured"* && "$(cat "$f")" == "$before" ]]; then pass 'an unchanged value reports already configured and leaves the file'; else fail 'an unchanged value reports already configured and leaves the file'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 printf '# team pick\nexplore_output: auto\n' >"$repo/docs/conventions/discovery.yaml"
 f="$repo/docs/conventions/discovery.yaml"
@@ -60,7 +60,7 @@ run "$repo" --yes explore_output=change-prep
 if ((CODE == 0)); then pass 'with --yes the change is written'; else fail 'with --yes the change is written'; fi
 if [[ "$(settings "$f")" == $'# team pick\nexplore_output: change-prep' ]]; then pass 'the written file keeps the comment and holds change-prep'; else fail 'the written file keeps the comment and holds change-prep'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" explore_output=tutorial
 if [[ "$CODE" -eq 1 && "$OUT" == *"explore_output=tutorial"* ]]; then pass 'an invalid value exits 1 and names the key and value'; else fail 'an invalid value exits 1 and names the key and value'; fi
 if [[ ! -e "$repo/docs" ]]; then pass 'an invalid value writes nothing'; else fail 'an invalid value writes nothing'; fi
@@ -68,7 +68,7 @@ if [[ ! -e "$repo/docs" ]]; then pass 'an invalid value writes nothing'; else fa
 run "$repo" verbosity=high
 if [[ "$CODE" -eq 1 && "$OUT" == *"verbosity"* && ! -e "$repo/docs" ]]; then pass 'a key outside the schema exits 1 and writes nothing'; else fail 'a key outside the schema exits 1 and writes nothing'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 printf 'explore_output: auto\nverbosity: high\n' >"$repo/docs/conventions/discovery.yaml"
 run "$repo" --check
@@ -80,14 +80,14 @@ printf 'explore_output: tutorial\n' >"$repo/docs/conventions/discovery.yaml"
 run "$repo" --yes explore_output=auto
 if [[ "$CODE" -eq 0 && "$(bash "$READER" "$repo/docs/conventions/discovery.yaml" explore_output)" == "auto" ]]; then pass 'an invalid existing value is replaced by a valid one'; else fail 'an invalid existing value is replaced by a valid one'; fi
 
-repo="$(new_repo)"
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+repo="$(new_repo)" || exit 2
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 mkdir -p "$repo/docs"
 ln -s "$outside" "$repo/docs/conventions"
 run "$repo" explore_output=explain
 if [[ "$CODE" -eq 1 && -z "$(ls -A "$outside")" ]]; then pass 'a symlinked docs/conventions is refused and nothing lands outside'; else fail 'a symlinked docs/conventions is refused and nothing lands outside'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" --check
 if [[ "$CODE" -eq 0 && "$OUT" == *"absent"* ]]; then pass '--check on a missing file reports absent and exits 0'; else fail '--check on a missing file reports absent and exits 0'; fi
 mkdir -p "$repo/docs/conventions"
@@ -100,7 +100,7 @@ if [[ "$CODE" -eq 1 && "$OUT" == *"explore_output=tutorial"* ]]; then pass '--ch
 
 shape_case() {
   local label="$1" want="$2" content="$3" repo f before
-  repo="$(new_repo)"
+  repo="$(new_repo)" || exit 2
   f="$repo/docs/conventions/discovery.yaml"
   mkdir -p "$repo/docs/conventions"
   printf '%s' "$content" >"$f"
@@ -130,54 +130,54 @@ shape_case 'a null value' replace $'explore_output: null\n'
 shape_case 'an unknown key set twice' refuse $'stray: a\nstray: b\n'
 shape_case 'an unknown key holding a list' refuse $'stray:\n  - a\n'
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 printf 'stray:\n' >"$repo/docs/conventions/discovery.yaml"
 run "$repo" --yes explore_output=explain
 if [[ "$CODE" -eq 0 && "$(grep -c 'WARN.*stray' <<<"$OUT")" -eq 1 && "$(settings "$repo/docs/conventions/discovery.yaml")" == $'stray:\nexplore_output: explain' ]]; then pass 'an unknown empty key is one warning that names it, and its line is kept'; else fail 'an unknown empty key is one warning that names it, and its line is kept'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 printf 'explore_output: auto\n' >"$repo/docs/conventions/discovery.yaml"
 run "$repo" --yes explore_output=change-prep explore_output=explain
 if [[ "$CODE" -eq 1 && "$(wc -l <<<"$OUT")" -eq 1 && "$(cat "$repo/docs/conventions/discovery.yaml")" == 'explore_output: auto' ]]; then pass 'a key given twice is a one-line refusal and the existing file is unchanged'; else fail 'a key given twice is a one-line refusal and the existing file is unchanged'; fi
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" --yes explore_output=explain explore_output=explain
 if [[ "$CODE" -eq 1 && "$(wc -l <<<"$OUT")" -eq 1 && ! -e "$repo/docs/conventions/discovery.yaml" ]]; then pass 'a key given twice with no file is a one-line refusal and nothing is created'; else fail 'a key given twice with no file is a one-line refusal and nothing is created'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 ln -s "$repo" "$WORKROOT/root-link"
 run "$WORKROOT/root-link" explore_output=explain
 if [[ "$CODE" -eq 0 && "$(bash "$READER" "$repo/docs/conventions/discovery.yaml" explore_output)" == "explain" ]]; then pass 'a symlinked --root writes into the repository it points at'; else fail 'a symlinked --root writes into the repository it points at'; fi
 
-repo="$(new_repo)"
-outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")"
+repo="$(new_repo)" || exit 2
+outside="$(mktemp -d "$WORKROOT/outside.XXXXXX")" || exit 2
 printf 'explore_output: auto\n' >"$outside/shared.yaml"
 mkdir -p "$repo/docs/conventions"
 ln "$outside/shared.yaml" "$repo/docs/conventions/discovery.yaml"
 run "$repo" --yes explore_output=explain
 if [[ "$CODE" -eq 1 && "$(cat "$outside/shared.yaml")" == "explore_output: auto" ]]; then pass 'a hard-linked target is refused and the other link is untouched'; else fail 'a hard-linked target is refused and the other link is untouched'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions/discovery.yaml"
 run "$repo" --yes explore_output=explain
 if [[ "$CODE" -eq 1 && "$(wc -l <<<"$OUT")" -eq 1 && "$OUT" != *"    at "* ]]; then pass 'a directory at the target path is a one-line refusal'; else fail 'a directory at the target path is a one-line refusal'; fi
 run "$repo" --check
 if [[ "$CODE" -eq 1 && "$(wc -l <<<"$OUT")" -eq 1 && "$OUT" != *"    at "* ]]; then pass '--check on a directory at the target path is a one-line refusal'; else fail '--check on a directory at the target path is a one-line refusal'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 printf 'not a directory\n' >"$repo/docs"
 run "$repo" explore_output=explain
 if [[ "$CODE" -eq 1 && "$(wc -l <<<"$OUT")" -eq 1 && "$(cat "$repo/docs")" == "not a directory" ]]; then pass 'docs as a file is a one-line refusal'; else fail 'docs as a file is a one-line refusal'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 chmod 555 "$repo/docs/conventions"
 run "$repo" explore_output=explain
 chmod 755 "$repo/docs/conventions"
 if [[ "$CODE" -eq 1 && "$(wc -l <<<"$OUT")" -eq 1 && -z "$(ls -A "$repo/docs/conventions")" ]]; then pass 'an unwritable docs/conventions is a one-line refusal'; else fail 'an unwritable docs/conventions is a one-line refusal'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 OUT="$(ulimit -f 0 && node "$SUT" --root "$repo" explore_output=explain 2>&1)"
 CODE=$?
@@ -191,7 +191,7 @@ printf '%s\n' \
   'fs.openSync = (p, ...rest) => { const fd = open(p, ...rest); if (String(p).endsWith(".tmp")) tmpFd = fd; return fd; };' \
   'fs.closeSync = (fd) => { close(fd); if (fd === tmpFd) { tmpFd = -1; throw Object.assign(new Error("EIO: i/o error, close"), { code: "EIO" }); } };' \
   'require("node:module").syncBuiltinESMExports();' >"$preload"
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 mkdir -p "$repo/docs/conventions"
 OUT="$(node --require "$preload" "$SUT" --root "$repo" explore_output=explain 2>&1)"
 CODE=$?
@@ -207,28 +207,28 @@ CODE=$?
 if [[ "$CODE" -eq 2 && "$OUT" == *"git working tree"* ]]; then pass 'outside a git working tree without --root exits 2'; else fail 'outside a git working tree without --root exits 2'; fi
 
 VERSION="$(sed -n 's/^ *"version": "\(.*\)",*$/\1/p' "${SCRIPT_DIR%/*/*/*}/.claude-plugin/plugin.json")"
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" explore_output=explain
 record="$(grep -v '^# ' "$repo/docs/conventions/discovery.yaml")"
 record_ok=0
 [[ "$CODE" -eq 0 && "$record" == $'written_against: discovery@'"$VERSION"$'\nexplore_output: explain\nprovenance:\n  explore_output: chosen'* ]] && record_ok=1
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" --default explore_output
 default_ok=0
 [[ "$CODE" -eq 0 && "$(grep -c '^  explore_output: default$' "$repo/docs/conventions/discovery.yaml")" -eq 1 ]] && default_ok=1
 if [[ "$record_ok" -eq 1 ]]; then pass 'the file records written_against and a chosen entry'; else fail 'the file records written_against and a chosen entry'; fi
 if [[ "$default_ok" -eq 1 ]]; then pass '--default records a default entry'; else fail '--default records a default entry'; fi
 
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" research_corroborators=3 research_recency_active_days=7 research_recency_standard_days=45 research_recency_guide_days=180
 f="$repo/docs/conventions/discovery.yaml"
 if [[ "$CODE" -eq 0 && "$(bash "$READER" "$f" research_corroborators)" == "3" && "$(bash "$READER" "$f" research_recency_guide_days)" == "180" ]]; then pass 'the research keys are written and read back'; else fail 'the research keys are written and read back'; fi
 for bad in research_corroborators=0 research_corroborators=two research_recency_active_days=1.5 research_recency_standard_days=-30; do
-  repo="$(new_repo)"
+  repo="$(new_repo)" || exit 2
   run "$repo" "$bad"
   if [[ "$CODE" -eq 1 && "$OUT" == *"$bad"* && ! -e "$repo/docs" ]]; then pass "$bad is refused and writes nothing"; else fail "$bad is refused and writes nothing"; fi
 done
-repo="$(new_repo)"
+repo="$(new_repo)" || exit 2
 run "$repo" --default research_corroborators
 if [[ "$CODE" -eq 0 && "$(bash "$READER" "$repo/docs/conventions/discovery.yaml" research_corroborators)" == "2" ]]; then pass '--default writes the corroborator default 2'; else fail '--default writes the corroborator default 2'; fi
 

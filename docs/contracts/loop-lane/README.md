@@ -16,97 +16,96 @@ the loop-layer contract that operates within that policy.
 
 ## Shared automation glossary
 
-Look up cross-repo automation terms (`Activity`, `Capability`, `Lane`, `Leg`, `Partition`,
-`Reconciler`, `Stage`, `Token broker`, `Trust root`, `Unblock`, `Verifier`) on demand before
-naming workflows, labels, or sections:
+Look up cross-repo automation terms (`Capability`, `Lane`, `Leg`, `Stage`) on demand before naming
+workflows, labels, or sections:
 [Shared automation glossary](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md).
 
 ## Contents
 
 ### 1. Three-session topology
 
-[topology.md](topology.md)
+[topology.md](../../../lib/references/loop-lane/topology.md)
 
 ### Autonomy ladder (merge authority)
 
-[policy](topology-autonomy-ladder-policy.md), [exceptions](topology-autonomy-ladder-exceptions.md)
+[policy](../../../lib/references/loop-lane/topology-autonomy-ladder-policy.md), [exceptions](../../../lib/references/loop-lane/topology-autonomy-ladder-exceptions.md)
 
 ### Lane write identity
 
-[launch](topology-write-identity-launch.md), [checks](topology-write-identity-checks.md), [residuals](topology-write-identity-residuals.md)
+[launch](../../../lib/references/loop-lane/topology-write-identity-launch.md), [checks](../../../lib/references/loop-lane/topology-write-identity-checks.md), [residuals](../../../lib/references/loop-lane/topology-write-identity-residuals.md)
 
 ### 2. Escalation contract
 
-[escalation.md](escalation.md)
+[escalation.md](../../../lib/references/loop-lane/escalation.md)
 
 ### When work stops for the owner
 
-[owner stops](escalation-owner-stops.md), [cost & phase](escalation-owner-cost-and-phase.md), [hold labels](escalation-owner-holds.md), [admission stops](escalation-owner-admission.md)
+[owner stops](../../../lib/references/loop-lane/escalation-owner-stops.md), [cost & phase](../../../lib/references/loop-lane/escalation-owner-cost-and-phase.md), [hold labels](../../../lib/references/loop-lane/escalation-owner-holds.md), [admission stops](../../../lib/references/loop-lane/escalation-owner-admission.md)
 
 ### The owner's standing direction
 
-[standing direction](escalation-owner-direction.md#the-owners-standing-direction)
+[standing direction](../../../lib/references/loop-lane/escalation-owner-direction.md#the-owners-standing-direction)
 
 ### Cross-lane PR hold
 
-[pr hold rules](escalation-pr-hold-rules.md), [notes](escalation-pr-hold-notes.md)
+[pr hold rules](../../../lib/references/loop-lane/escalation-pr-hold-rules.md), [notes](../../../lib/references/loop-lane/escalation-pr-hold-notes.md)
 
 ### Escalation record write
 
-[record write](escalation-record-write-contract.md), [launch mode](escalation-record-write-launch-mode.md), [harness problems & pacing](harness-problems.md)
+[record write](../../../lib/references/loop-lane/escalation-record-write-contract.md), [launch mode](../../../lib/references/loop-lane/escalation-record-write-launch-mode.md), [harness problems & pacing](../../../lib/references/loop-lane/harness-problems.md)
 
 ### Out-of-band notification seam
 
-[hook](escalation-notifications-hook.md), [routing](escalation-notifications-routing.md)
+[hook](../../../lib/references/loop-lane/escalation-notifications-hook.md), [routing](../../../lib/references/loop-lane/escalation-notifications-routing.md)
 
 ### 3. Capability tiers
 
-[tiers](capability-tiers.md)
+[tiers](../../../lib/references/loop-lane/capability-tiers.md)
 
 ### Alias binding
 
-[tiers](capability-aliases-tiers.md), [exclusions & gaps](capability-aliases-gaps.md), [independence & runtime](capability-aliases-windows.md)
+[tiers](../../../lib/references/loop-lane/capability-aliases-tiers.md), [exclusions & gaps](../../../lib/references/loop-lane/capability-aliases-gaps.md), [independence & runtime](../../../lib/references/loop-lane/capability-aliases-windows.md)
 
 ### Rate-limit windows
 
-[rate-limit windows](capability-rate-windows.md)
+[rate-limit windows](../../../lib/references/loop-lane/capability-rate-windows.md)
 
 ### 4. Loop-layer invariants
 
-[pacing](invariants-pacing.md), [cycle budget](invariants-cycle-budget.md), [telemetry](invariants-telemetry-comment.md), [collision](invariants-telemetry-collision.md), [stalls](invariants-stalls-no-progress.md), [usage](invariants-stalls-usage-sample.md), [sandbox](invariants-sandbox.md), [preamble](invariants-preamble.md)
+[pacing](../../../lib/references/loop-lane/invariants-pacing.md), [cycle budget](../../../lib/references/loop-lane/invariants-cycle-budget.md), [telemetry](../../../lib/references/loop-lane/invariants-telemetry-comment.md), [collision](../../../lib/references/loop-lane/invariants-telemetry-collision.md), [stalls](../../../lib/references/loop-lane/invariants-stalls-no-progress.md), [usage](../../../lib/references/loop-lane/invariants-stalls-usage-sample.md), [sandbox](../../../lib/references/loop-lane/invariants-sandbox.md), [preamble](../../../lib/references/loop-lane/invariants-preamble.md)
 
 ### 5. Consumers and launch surfaces
 
-[consumers](consumers-table.md), [notes](consumers-notes.md)
+[consumers](../../../lib/references/loop-lane/consumers-table.md), [notes](../../../lib/references/loop-lane/consumers-notes.md)
 
 ### Permission modes
 
-[permission modes](consumers-permissions.md)
+[permission modes](../../../lib/references/loop-lane/consumers-permissions.md)
 
 ### 6. Rate-limits binding
 
-[contract](rate-limits-binding-contract.md), [identity](rate-limits-binding-identity.md), [gaps](rate-limits-binding-gaps.md)
+[contract](../../../lib/references/loop-lane/rate-limits-binding-contract.md), [identity](../../../lib/references/loop-lane/rate-limits-binding-identity.md), [gaps](../../../lib/references/loop-lane/rate-limits-binding-gaps.md)
 
 ### 7. Operator steering through GitHub state
 
-[actions](operator-steering-actions.md), [holds & controls](operator-steering-confirm.md)
+[actions](../../../lib/references/loop-lane/operator-steering-actions.md), [holds & controls](../../../lib/references/loop-lane/operator-steering-confirm.md)
 
 ### Confirm then record
 
-[confirm-then-record](operator-steering-confirm.md#confirm-then-record)
+[confirm-then-record](../../../lib/references/loop-lane/operator-steering-confirm.md#confirm-then-record)
 
 ### 8. Scheduled reader
 
-[scheduled reader](scheduled-reader.md)
+[scheduled reader](../../../lib/references/loop-lane/scheduled-reader.md)
 
 ### 9. Designing a new pipeline
 
-[new pipeline](designing-a-pipeline.md)
+[new pipeline](../../../lib/references/loop-lane/designing-a-pipeline.md)
 
 ### Versioning
 
-[versioning](designing-a-pipeline.md#versioning)
+[versioning](../../../lib/references/loop-lane/designing-a-pipeline.md#versioning)
 
 ### Output and posting contracts
 
-[lane-output-format.md](lane-output-format.md), [posting-lanes.md](posting-lanes.md), [CHANGELOG.md](CHANGELOG.md)
+[lane-output-format.md](lane-output-format.md), [posting-lanes.md](../../../lib/references/loop-lane/posting-lanes.md)

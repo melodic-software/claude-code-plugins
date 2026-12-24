@@ -54,11 +54,12 @@ Then verify prerequisites with `/firecrawl:setup check`.
 
 ## Configuration
 
-This plugin has no `userConfig`. The CLI reads `FIRECRAWL_API_KEY`,
+The one plugin option, `cli_update_hint`, is in the Options reference below. The CLI reads `FIRECRAWL_API_KEY`,
 `FIRECRAWL_API_URL` (self-hosted override), and `FIRECRAWL_NO_TELEMETRY` from
 the environment; everything else is per-call flags. Normal skill invocations
-call the Firecrawl API through the CLI; the maintainer-facing update script
-additionally reaches `registry.npmjs.org` and `www.firecrawl.dev`.
+call the Firecrawl API through the CLI and check `registry.npmjs.org` for a newer
+CLI at most once a day; the maintainer-facing update script reaches
+`registry.npmjs.org` and `www.firecrawl.dev`.
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 

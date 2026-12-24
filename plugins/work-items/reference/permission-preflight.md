@@ -18,7 +18,7 @@ same grant and worktree-root needs.
 ## Why a preflight, not a fixer
 
 The assistant **cannot self-apply** the remediation, for two independent reasons the repo's
-[permission-rule-hygiene convention](../../../docs/contracts/permission-rule-hygiene/README.md)
+[permission-rule-hygiene convention](../../../lib/references/permission-rule-hygiene.md)
 documents in full:
 
 - Writes to `.claude/` settings fall under Claude Code's protected-path handling, so an agent
@@ -51,12 +51,11 @@ into broader grants (the never-self-retry posture: a denial is a stop, not a sig
 does not, and should not, probe the tracker script's `claim`/`reclaim` verbs (see "The allow floor"
 below for why a hand-maintained tracker-path rule doesn't fit that model). This preflight cannot
 surface one denial: the auto-mode classifier can refuse the tracker script's `reclaim` verb while
-allowing the sibling `claim` verb on the same script moments later. As of
-2026-07-25, **neither** verb carries an explicit
-`permissions.allow`/`deny` rule in the fleet's floor (`standards`
-`components/claude-permissions/claude-permissions.json`; recheck when that file gains a tracker-script rule). The asymmetry is therefore not an
-allow-list coverage gap of the kind this doc otherwise describes; it reads as the classifier's own
-heuristic judgment on the two commands.
+allowing the sibling `claim` verb on the same script moments later. When we saw this on 2026-07-25,
+**neither** verb carried an explicit `permissions.allow`/`deny` rule, and no fleet-wide permission
+floor exists now to supply one. The asymmetry is therefore not an allow-list coverage gap of the
+kind this doc otherwise describes; it reads as the classifier's own heuristic judgment on the two
+commands.
 
 Whether adding an explicit allow rule for the `reclaim` invocation would bypass that judgment is
 **not settled by this doc**: it turns on which allow-rule shapes auto mode suspends and whether the
@@ -105,7 +104,7 @@ The preflight probes a small representative subset of the allow floor: `git add`
 too). It does not probe a push: the lane never runs `git push`, it pushes only with `bash
 <plugin-root>/scripts/lane-push.sh …` (loop-lane convention, "Lane write identity"). That call
 is interpreter-led, so no allow rule pre-approves it
-([permission-rule-hygiene](../../../docs/contracts/permission-rule-hygiene/README.md)); the
+([permission-rule-hygiene](../../../lib/references/permission-rule-hygiene.md)); the
 permission mode decides it, the auto-mode classifier in an unattended lane. It reads the effective `permissions.allow` from the operator's user-global settings
 and the project settings. It never runs a live permission probe. A verb counts as covered only by an
 **open-glob** grant: `Bash(git commit *)` or `Bash(git commit:*)`. A **bare-exact** rule

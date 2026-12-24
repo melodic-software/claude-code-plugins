@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # callers read LANE_KEY, LANE_V_* and REGEN_ARGS
 LANE_RELEASE_DAYS=30
 
 resolve_option() {
-  local key="$1" env="CLAUDE_PLUGIN_OPTION_${1^^}" val
-  val="${!env:-}"
-  # shellcheck disable=SC2016
-  if [[ -n "$val" && "$val" != *'${'* && "$val" =~ ^[1-9][0-9]*$ ]]; then
-    printf '%s' "$val"
-    return 0
-  fi
+  local key="$1" name val
+  for name in "${1^^}" "CLAUDE_PLUGIN_OPTION_${1^^}"; do
+    val="${!name:-}"
+    if [[ "$val" =~ ^[1-9][0-9]*$ ]]; then
+      printf '%s' "$val"
+      return 0
+    fi
+  done
   local settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
   if [[ -f "$settings" && -r "$settings" ]]; then
     val=""
@@ -47,16 +47,17 @@ resolve_stale_days() {
 }
 
 resolve_held_release_days() {
-  local stale
-  stale="$(resolve_stale_days)"
-  resolve_option worktree_held_release_days "$stale"
+  resolve_option worktree_held_release_days "${1:-$(resolve_stale_days)}"
 }
 
 resolve_owner_list() {
-  local key="$1" env="CLAUDE_PLUGIN_OPTION_${1^^}" raw="" settings tok out=""
-  raw="${!env:-}"
-  # shellcheck disable=SC2016
+  local key="$1" neutral_env="${1^^}" legacy_env="CLAUDE_PLUGIN_OPTION_${1^^}" raw="" settings tok out=""
+  raw="${!neutral_env:-}"
   [[ "$raw" == *'${'* ]] && raw=""
+  if [[ -z "$raw" ]]; then
+    raw="${!legacy_env:-}"
+    [[ "$raw" == *'${'* ]] && raw=""
+  fi
   settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
   if [[ -z "$raw" && -r "$settings" ]] && command -v jq >/dev/null 2>&1; then
     raw="$(jq -r --arg k "$key" '
@@ -113,22 +114,103 @@ lane_repo_base() {
   return 1
 }
 
-lane_regen_args() {
+_lane_load_automation_helper() {
+  declare -F automation_conventions_get >/dev/null 2>&1 && return 0
+  local here="${BASH_SOURCE[0]%/*}" cand
+  for cand in \
+    "$here/automation-conventions.sh" \
+    "$here/../../lefthook/lib/automation-conventions.sh" \
+    "$here/../lib/automation-conventions.sh"; do
+    if [[ -f "$cand" ]]; then
+      AUTOMATION_CONVENTIONS_DIR="${cand%/*}"
+      # shellcheck source=../../lefthook/lib/automation-conventions.sh
+      . "$cand" && return 0
+    fi
+  done
+  return 1
+}
+
+_lane_read_automation() {
+  _lane_load_automation_helper || return 1
+  REPLY="$(git -C "$1" show "$2:automation.json" 2>/dev/null | "automation_conventions_$3" - "$4")"
+}
+
+_lane_add_regen_args() {
   local name
-  REGEN_ARGS=()
-  [[ -n "$2" ]] || return 0
   while IFS= read -r name; do
     [[ "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != . && "$name" != .. ]] && REGEN_ARGS+=(--regenerable "$name")
-  done < <(git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
+  done
+}
+
+lane_regen_args() {
+  REGEN_ARGS=()
+  [[ -n "$2" ]] || return 0
+  if _lane_read_automation "$1" "$2" list conventions.sourceControl.worktreeRegenerableFolders; then
+    _lane_add_regen_args <<<"$REPLY"
+    return 0
+  fi
+  _lane_add_regen_args < <(git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
     LC_ALL=C awk -v STRICT=1 -f "$3" 2>/dev/null |
     LC_ALL=C awk -F '\t' '$1 ~ /^worktree_regenerable_folders\.[0-9]+$/ { print substr($0, length($1) + 2) }')
 }
 
 lane_conventions_scalar() {
+  local auto_path=""
   [[ -n "$2" ]] || return 0
+  case "$4" in
+    standards_repository) auto_path="conventions.standardsRepository" ;;
+    subject_pattern) auto_path="conventions.sourceControl.subjectPattern" ;;
+    pr_title_pattern) auto_path="conventions.sourceControl.prTitlePattern" ;;
+    workspace_environment_down) auto_path="conventions.sourceControl.workspaceEnvironmentDown" ;;
+    *) ;;
+  esac
+  if [[ -n "$auto_path" ]] && _lane_read_automation "$1" "$2" get "$auto_path"; then
+    printf '%s\n' "$REPLY"
+    return 0
+  fi
   git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
     LC_ALL=C awk -v STRICT=1 -f "$3" 2>/dev/null |
     LC_ALL=C awk -F '\t' -v k="$4" '$1 == k { print substr($0, length($1) + 2); exit }'
+}
+
+_lane_read_automation_down() {
+  local key=conventions.sourceControl.workspaceEnvironmentDown not_a_fix="Not a fix: deleting automation.json or its settings" entry text rc=0
+  REPLY="" LANE_DOWN_WHY=""
+  if ! entry="$(git -C "$1" ls-tree --name-only "$2" -- automation.json 2>/dev/null)" ||
+    ! text="$([[ -z "$entry" ]] || git -C "$1" show "$2:$entry" 2>/dev/null)"; then
+    LANE_DOWN_WHY="was not read, because this clone lacks git objects. $not_a_fix. Fix: git -C $1 fetch --refetch origin"
+    return 2
+  fi
+  [[ -n "$entry" ]] || return 1
+  if _lane_load_automation_helper; then
+    REPLY="$(printf '%s' "$text" | automation_conventions_get_line - "$key")" || rc=$?
+    case "$rc:$REPLY" in
+      0:true | 0:false | 1:*) return "$rc" ;;
+      0:*) LANE_DOWN_WHY="gives $key a value other than true or false. $not_a_fix. Fix: set it to true if a worktree needs a down step before it is removed, else to false" ;;
+      *) LANE_DOWN_WHY="$(automation_conventions_unread_reason "$rc" "$key")" ;;
+    esac
+  else
+    rc=3
+    LANE_DOWN_WHY="was not read, because automation-conventions.sh is not beside worktree-verdicts.sh. $not_a_fix. Fix: copy automation-conventions.sh and the automation-conventions-query.* files there from components/lefthook/lib of melodic-software/standards"
+  fi
+  [[ "$rc" != 3 || "$text" == *"${key##*.}"* || "$text" == *\\u* ]] || return 1
+  return 2
+}
+
+lane_workspace_environment_down() {
+  local rc=0
+  [[ -n "$2" ]] || return 1
+  _lane_read_automation_down "$1" "$2" || rc=$?
+  if ((rc == 2)); then
+    LANE_DOWN_WHY="automation.json on the default branch may declare a Workspace environment down command, but it $LANE_DOWN_WHY"
+    return 0
+  fi
+  LANE_DOWN_WHY="declares a Workspace environment down command"
+  if ((rc == 0)); then
+    [[ "$REPLY" == true ]]
+    return
+  fi
+  grep -qw down < <(git -C "$1" show "$2:docs/conventions/workspace-environment.md" 2>/dev/null)
 }
 
 lane_verdict_file() { printf '%s/verdicts/%s.json' "$1" "$(printf '%s' "$2" | lane_sha256)"; }
@@ -161,12 +243,25 @@ lane_verdict_key() {
   [[ "$LANE_KEY" =~ ^[0-9a-f]{64}$ ]]
 }
 
+lane_current_key() {
+  local scripts="$1" repo="$2" path="$3" reason="$4"
+  base="$(lane_repo_base "$repo")" || base=""
+  lane_regen_args "$repo" "$base" "$5"
+  held_rc=0
+  held="$(bash "$scripts/worktree-held-files.sh" "$path" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} 2>&1)" || held_rc=$?
+  ((held_rc == 0)) && held=""
+  ((held_rc <= 1)) || return 2
+  inc="$(bash "$scripts/worktree-include.sh" diff "$path" --main-root "$repo" --worktree-only 2>/dev/null)"
+  lane_verdict_key "$path" "$reason" "$held" "$inc" || return 1
+}
+
 lane_verdict_get() {
   local line days
   LANE_V_HASH="" LANE_V_VERDICT="" LANE_V_EPOCH=""
   [[ -f "$1" ]] || return 1
   IFS= read -r line <"$1" || [[ -n "$line" ]] || return 1
   [[ "$line" =~ ^\{\"key\":\"([0-9a-f]{64})\",\"verdict\":\"(release|keep|publish)\",\"epoch\":([0-9]+), ]] || return 1
+  # shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read LANE_V_HASH
   LANE_V_HASH="${BASH_REMATCH[1]}" LANE_V_VERDICT="${BASH_REMATCH[2]}" LANE_V_EPOCH="${BASH_REMATCH[3]}"
   days="$3"
   [[ "$LANE_V_VERDICT" == release ]] && days="$LANE_RELEASE_DAYS"
@@ -174,7 +269,7 @@ lane_verdict_get() {
 }
 
 lane_verdict_put() {
-  local file="$1" tmp line
+  local file="$1" tmp line key i=12
   tmp="$file.$$.tmp"
   line="{\"key\":\"$2\",\"verdict\":\"$3\",\"epoch\":$4"
   TZ=UTC0 printf -v REPLY '%(%Y-%m-%dT%H:%M:%SZ)T' "$4"
@@ -191,22 +286,13 @@ lane_verdict_put() {
   line+=",\"why\":$REPLY,\"evidence\":${10}"
   json_str "${11}"
   line+=",\"run\":$REPLY"
-  if [[ -n "${12:-}" ]]; then
-    json_str "${12}"
-    line+=",\"pr\":$REPLY"
-  fi
-  if [[ -n "${13:-}" ]]; then
-    json_str "${13}"
-    line+=",\"model\":$REPLY"
-  fi
-  if [[ -n "${14:-}" ]]; then
-    json_str "${14}"
-    line+=",\"effort\":$REPLY"
-  fi
-  if [[ -n "${15:-}" ]]; then
-    json_str "${15}"
-    line+=",\"cli_version\":$REPLY"
-  fi
+  for key in pr model effort cli_version; do
+    if [[ -n "${!i:-}" ]]; then
+      json_str "${!i}"
+      line+=",\"$key\":$REPLY"
+    fi
+    i=$((i + 1))
+  done
   line+="}"
   mkdir -p -- "${file%/*}" || return 1
   if ! printf '%s\n' "$line" >"$tmp" || ! mv -f -- "$tmp" "$file"; then

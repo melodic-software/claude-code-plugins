@@ -7,6 +7,8 @@ RESOLVER="${SCRIPT_DIR%/*/*/*}/scripts/resolve-config.sh"
 ROOT_SCOPES="${SCRIPT_DIR%/*/*/*}/scripts/root-scopes.jq"
 # shellcheck source=plugins/docs-naming/lib/load-config.sh
 . "${SCRIPT_DIR%/*/*/*}/lib/load-config.sh"
+# shellcheck source=plugins/docs-naming/lib/root-scopes.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/root-scopes.sh"
 
 die() {
   printf 'emit-gate: %s\n' "$1" >&2
@@ -80,11 +82,7 @@ done
 command -v jq >/dev/null 2>&1 || die "jq is required and is not on PATH"
 [[ -d "$TEMPLATES" ]] || die "templates missing at $TEMPLATES"
 
-if [[ -z "$ROOT" ]]; then
-  ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || ROOT=""
-  [[ -n "$ROOT" ]] || die "not inside a git repository and no --root given"
-fi
-[[ -d "$ROOT" ]] || die "--root '$ROOT' is not a directory"
+resolve_root
 
 load_config
 
@@ -116,22 +114,24 @@ quoted() {
   '
 }
 
-human() {
+and_list() {
   awk 'NF {a[++n] = $0} END {
     if (n == 0) { print "(none)"; exit }
-    for (i = 1; i <= n; i++) {
-      s = s (i == 1 ? "" : (i == n ? (n == 2 ? " and " : ", and ") : ", ")) "`" a[i] "`"
-    }
+    for (i = 1; i <= n; i++) s = s (i == 1 ? "" : (i == n ? (n == 2 ? " and " : ", and ") : ", ")) a[i]
     print s
   }'
 }
 
-SCOPES="$(printf '%s' "$CONFIG" | jq -c -f "$ROOT_SCOPES" 2>/dev/null | tr -d '\r')" ||
+human() {
+  awk 'NF {print "`" $0 "`"}' | and_list
+}
+
+SCOPES="$(root_scopes)" ||
   die "file_names.roots must hold strings or {path, extensions, exempt_paths} objects"
-[[ "$(printf '%s' "$SCOPES" | jq 'length')" -gt 0 ]] || die "the configuration declares no file_names.roots"
+[[ "$(printf '%s' "$SCOPES" | jq 'length' | tr -d '\r')" -gt 0 ]] || die "the configuration declares no file_names.roots"
 printf '%s' "$SCOPES" | jq -e 'all(.[]; all(.extensions[]; test("^[A-Za-z0-9]+$")))' >/dev/null ||
   die "a root's extensions may use letters and digits only"
-UNSAFE="$(printf '%s' "$SCOPES" | jq -r '[.[].unsafe | values][0] // empty' | tr -d '\r')"
+UNSAFE="$(unsafe_scope)"
 [[ -z "$UNSAFE" ]] || die "a root's path or exempt_paths entry $UNSAFE"
 
 PRIMARY_JSON="$(printf '%s' "$SCOPES" | jq -c '(map(select(.extensions == [])) + .)[0]')"
@@ -146,10 +146,7 @@ ROOTS_HUMAN="$(printf '%s' "$SCOPES" | jq -r '.[] |
   + (if .extensions == [] and .exempt == [] then ""
      else " (" + (if .extensions == [] then "every file" else (.extensions | map("`*.\(ascii_downcase)`") | join(", ")) + " files" end)
        + (if .exempt == [] then "" else ", except under " + (.exempt | map("`\(.)`") | join(", ")) end) + ")"
-     end)' | tr -d '\r' | awk 'NF {a[++n] = $0} END {
-    for (i = 1; i <= n; i++) s = s (i == 1 ? "" : (i == n ? (n == 2 ? " and " : ", and ") : ", ")) a[i]
-    print s
-  }')"
+     end)' | tr -d '\r' | and_list)"
 ROOTS_PLAIN="$(sq "$(printf '%s' "$SCOPES" | jq -r 'map(.label) | join(", ")' | tr -d '\r')")"
 REGEX_SQ="$(sq "$REGEX")"
 RULE_SQ="$(sq "$RULE")"
@@ -265,34 +262,7 @@ render() {
     GFG_PROBE_OK="$PROBE_OK" \
     GFG_PROBE_BAD_ARRAY="$PROBE_BAD_ARRAY" \
     GFG_SHEBANG="$SHEBANG" \
-    awk '
-    BEGIN {
-      split("REGEX REGEX_SQ RULE RULE_SQ SCOPE_SPECS_ARRAY SCOPE_EXEMPTS_ARRAY ROOTS_HUMAN ROOTS_PLAIN " \
-            "EXEMPT_BASENAMES_ARRAY EXEMPT_BASENAMES_HUMAN EXEMPT_PATHS_ARRAY EXEMPT_PATHS_HUMAN " \
-            "EXEMPT_EXTENSIONS_ARRAY EXEMPT_EXTENSIONS_HUMAN EXEMPT_PATH_SEEDS_ARRAY EXEMPT_EXT_SEEDS_ARRAY " \
-            "RULE_PATHS SCRIPT_NAME TEST_NAME SCRIPT_PATH SCRIPT_STEM ROOT_HOP " \
-            "PRIMARY_ROOT PROBE_OK PROBE_BAD_ARRAY SHEBANG", names, " ")
-      # Each name is the placeholder `@@<name>@@` and the variable `GFG_<name>`.
-      for (n = 1; n in names; n++) {
-        k[n] = "@@" names[n] "@@"
-        v[n] = ENVIRON["GFG_" names[n]]
-      }
-      n--
-    }
-    {
-      line = $0
-      for (i = 1; i <= n; i++) {
-        out = ""
-        rest = line
-        while ((p = index(rest, k[i])) > 0) {
-          out = out substr(rest, 1, p - 1) v[i]
-          rest = substr(rest, p + length(k[i]))
-        }
-        line = out rest
-      }
-      print line
-    }
-  ' "$1"
+    awk -f "$SCRIPT_DIR/fill-gate-template.awk" -- "$1"
 }
 
 targets=("$ROOT/$SCRIPT_PATH" "$ROOT/$TEST_PATH")

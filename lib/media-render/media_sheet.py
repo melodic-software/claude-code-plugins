@@ -1,10 +1,3 @@
-"""Contact sheets: the source frames tiled at native resolution, never downscaled. Standard library and
-media_encode only.
-
-sheets(pngs, out_dir, columns=2, max_bytes=10 * 10**6) -> [{'path', 'bytes', 'frames'}]: as few sheets as keep
-each under max_bytes (GitHub's image limit); a single frame over it raises SheetError.
-"""
-
 import math
 from pathlib import Path
 

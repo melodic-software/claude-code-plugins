@@ -15,15 +15,12 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 const { run } = await import(_pluginUrl("lib/setup-apply.mjs").href);
 
-const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 run({
   plugin: "verification",
   provenance: true,
-  schema: join(PLUGIN, "schemas", "verification.schema.json"),
-  reader: join(PLUGIN, "lib", "parse-concern-value.sh"),
+  schema: _pluginPath("schemas/verification.schema.json"),
+  reader: _pluginPath("lib/parse-concern-value.sh"),
   ref: true,
 });

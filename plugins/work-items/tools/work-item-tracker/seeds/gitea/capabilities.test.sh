@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced lib
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,7 +17,7 @@ if [[ -z "$TESTS_LIB" ]]; then
   echo "SKIP: seam test helper not found — set WIT_SEAM_TESTS_DIR to the work-item-tracker tests/ directory" >&2
   exit 0
 fi
-# shellcheck source=/dev/null
+# shellcheck source=plugins/work-items/tools/work-item-tracker/tests/lib.sh
 source "$TESTS_LIB"
 
 S="$SCRIPT_DIR/capabilities.sh"

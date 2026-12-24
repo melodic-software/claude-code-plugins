@@ -25,7 +25,7 @@ verification steps, is
   none.** If it fails again on the same commit, treat the failure as real: fix it or report it.
 - **`/autofix-pr` sessions do not merge.** They fix and push only: never merge, arm auto-merge, or
   add the PR to a merge queue. Merging is decided outside that session, under the merge rules in
-  [`docs/conventions/pr-pipeline/README.md`](pr-pipeline/README.md).
+  [`lib/references/pr-pipeline.md`](../../lib/references/pr-pipeline.md).
 
 ## Review-bot triage rubric
 
@@ -49,7 +49,7 @@ and similar bot reviews), aligned with [`pr-pipeline.yaml`](pr-pipeline.yaml) (`
   converge cleanly rather than pushing standalone cosmetic-only commits: fold valid `[info]` items into
   a push only when a `[warning]`/`[error]`/CI failure already requires one; otherwise classify as
   `INTENTIONAL` citing this rubric (or record substantive pre-existing advisories under `## Follow-ups`
-  per [`pr-ready-and-follow-ups.md`](pr-ready-and-follow-ups.md)).
+  per [`pr-ready-and-follow-ups.md`](../../lib/references/pr-ready-and-follow-ups.md)).
 
 ## Corpus-trigger bundling
 
@@ -57,8 +57,6 @@ Keep whole-corpus CI triggers (`.github/workflows/pr-require-checks.yml`,
 `.github/actions/pr-require-checks/*/action.yml`, `.github/capabilities/pr-checks/*`, and
 Python/Node dependency pins in `scripts/plan-test-lanes.sh`) in minimal standalone PRs rather than
 bundling them with multi-file refactors, so review rounds do not repeatedly pay full-corpus CI.
-Check before opening a PR with `bash scripts/plan-test-lanes.sh --base origin/main` or
-`prep-warnings.sh --base origin/main`.
 
 ## Low-token PR watching
 
@@ -75,9 +73,8 @@ Before pushing or opening a PR:
    unit test suites).
 2. Run `bash scripts/plan-test-lanes.sh --base origin/main` (or `prep-warnings.sh --base origin/main`)
    before bundling whole-corpus triggers with unrelated changes.
-3. Verify the PR body contract (`scripts/check-pr-contract-local.sh` when present, or
-   `plugins/source-control/skills/pull-request/scripts/check-body-sections.sh --contract`): linkage
-   line, required sections (`Summary`, `Fix`, `Verification`, `Related`) and `Basis:`.
+3. Verify the PR title and body contract with `scripts/check-pr-contract-local.sh`: linkage line,
+   required sections (`Summary`, `Fix`, `Verification`, `Related`) and `Basis:`.
 4. Add `.changes/<plugin>/<name>.md` fragments for every touched fragment-mode plugin and verify
    `bash scripts/check-changelog-fragments.sh --check-required origin/main`.
 5. Never place linter configs (`biome.json`, `biome.jsonc`, etc.) inside `.work/`.

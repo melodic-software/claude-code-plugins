@@ -6,7 +6,7 @@ import { applyBranding } from "../lib/html-branding.mjs";
 import { escapeHtml } from "../lib/html-escape.mjs";
 import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "../lib/plugin-options.mjs";
 import { buildView, resolveViewDir, ViewBuildError, writeViewArtifact } from "../lib/view-builder.mjs";
-import { brandingReportLines, findRoot, resolveBranding } from "../lib/view-settings.mjs";
+import { findRoot, resolveBranding } from "../lib/view-settings.mjs";
 import { DeepeningRecordError, parseDeepening, renderDeepening, validateDeepeningPage } from "./deepening-report.mjs";
 
 const PLUGIN_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -36,7 +36,8 @@ const applyTemplateBranding = (template, { tokensCss, branding }) => {
   return branded;
 };
 
-const readBrandingOption = (flagValue, env = process.env) => {
+const readBrandingOption = (flagValue) => {
+  const { env } = process;
   if (typeof flagValue === "string" && flagValue !== "" && !/^\$\{user_config\./.test(flagValue)) {
     return flagValue;
   }
@@ -62,7 +63,6 @@ const TITLES = {
   components: "Components",
   dependencies: "Dependencies",
   data: "Data model",
-  events: "Events",
   flow: "Flow",
   context: "Context",
   deployment: "Deployment",
@@ -140,10 +140,9 @@ const deepeningPage = (record, branding) => {
 const ALLOWED_FLAGS = ["--record", "--from", "--branding-option", "--team-ref"];
 const [kind, ...rest] = process.argv.slice(2);
 const flags = {};
-let flagError = rest.length % 2 !== 0;
+const flagError = rest.length % 2 !== 0;
 for (let i = 0; i < rest.length; i += 2) {
   flags[rest[i]] = rest[i + 1];
-  if (typeof rest[i + 1] !== "string") flagError = true;
 }
 if (flagError || !Object.hasOwn(TITLES, kind) || !flags["--record"] || Object.keys(flags).some((flag) => !ALLOWED_FLAGS.includes(flag))) {
   console.error(`usage: build-view.mjs ${Object.keys(TITLES).join("|")} --record <record.json> [--from <node-id>] [--branding-option <json>] [--team-ref <ref>]`);
@@ -173,11 +172,7 @@ try {
     ),
     data: viewData(kind, record, flags["--from"]),
   });
-  if (branding.notices.length) {
-    for (const line of brandingReportLines(branding)) {
-      if (line.startsWith("notice:")) console.error(line);
-    }
-  }
+  for (const { text } of branding.notices) console.error(`notice: ${text}`);
   const dir = resolveViewDir("architecture-views");
   const stem = basename(flags["--record"]).replace(/\.json$/i, "");
   const filename =

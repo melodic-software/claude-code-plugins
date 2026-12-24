@@ -1,11 +1,10 @@
 # test-scope: plugins/session-flow/scripts/save_point.py plugins/session-flow/scripts/save_point_*.py plugins/session-flow/skills/handoff/SKILL.md plugins/session-flow/reference/sibling-session-delivery.md
 # test-scope: plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py
-"""Unit tests for opt-in --relay sibling handoff auto-launch in save_point.py."""
-
 from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -15,7 +14,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "save_point.py"
 
 
 def run_sp(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+    return subprocess.run(
         [sys.executable, "-X", "utf8", str(SCRIPT), *args],
         cwd=cwd,
         capture_output=True,
@@ -31,19 +30,18 @@ def write_handoff(
     prompt_body: str = "Next: finish verification.",
     *,
     launch: list[str] | None = None,
-    launch_lines: bool = False,
 ) -> Path:
     handoff = root / "20261203T120000Z-handoff-relay-check.md"
     launch_fm = f"launch: {json.dumps(launch)}\n" if launch is not None else ""
     header = ""
-    if launch_lines and launch and len(launch) == 2:
+    if launch:
         header = (
             f"New session checkout: {launch[0]}\nNew session command: {launch[1]}\n\n"
         )
     handoff.write_text(
         f"""---
 type: handoff
-shape: 5
+handoff_shape: 5
 session_id: 11111111-2222-3333-4444-555555555555
 created: 2026-12-03T12:00:00Z
 {launch_fm}---
@@ -97,7 +95,7 @@ def test_emit_with_relay_writes_prompt_file_and_pointer_launch_command(
     assert "Sibling relay (--relay):" in posix.stdout
     posix_line = posix.stdout.splitlines()[1]
     assert f"claude '{pointer}'" in posix_line or f'claude "{pointer}"' in posix_line
-    assert f": < {prompt_file.as_posix()}" in posix_line or ": < '" in posix_line
+    assert f": < {shlex.quote(prompt_file.as_posix())} && " in posix_line
     assert "$(cat" not in posix_line
     assert " -p" not in posix_line
 
@@ -125,10 +123,8 @@ def test_emit_relay_preserves_saved_launch_frontmatter_and_strips_headers(
 ) -> None:
     checkout = tmp_path / "target-repo"
     checkout.mkdir()
-    profile = "Remove-Item Env:PLUGIN_PROFILES_SESSION -ErrorAction Ignore; claude --settings 'review.json'"
-    handoff = write_handoff(
-        tmp_path, launch=[str(checkout), profile], launch_lines=True
-    )
+    profile = "Remove-Item Env:EXAMPLE_SESSION -ErrorAction Ignore; claude --settings 'review.json'"
+    handoff = write_handoff(tmp_path, launch=[str(checkout), profile])
     prompt_file = handoff.with_suffix(".prompt.txt")
     pointer = f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
 
@@ -154,9 +150,8 @@ def test_emit_relay_wraps_env_command_for_powershell(tmp_path: Path) -> None:
         tmp_path,
         launch=[
             str(checkout),
-            "env -u PLUGIN_PROFILES_SESSION claude --settings 's.json'",
+            "env -u EXAMPLE_SESSION claude --settings 's.json'",
         ],
-        launch_lines=True,
     )
     prompt_file = handoff.with_suffix(".prompt.txt")
     pointer = f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
@@ -166,7 +161,7 @@ def test_emit_relay_wraps_env_command_for_powershell(tmp_path: Path) -> None:
     )
     assert pwsh.returncode == 0, pwsh.stderr
     assert (
-        f"sh -c 'env -u PLUGIN_PROFILES_SESSION claude --settings ''s.json'' \"$1\"' sh '{pointer}'"
+        f"sh -c 'env -u EXAMPLE_SESSION claude --settings ''s.json'' \"$1\"' sh '{pointer}'"
         in pwsh.stdout
     )
 
@@ -231,7 +226,7 @@ def test_emit_relay_handles_multi_kb_prompt_with_tiny_pointer_argv_and_tty_stdin
         stub.write_text('#!/bin/sh\nprintf "%s\\0" "$@"\ncat\n', encoding="utf-8")
         stub.chmod(0o755)
         env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]}
-        ran = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        ran = subprocess.run(
             [bash, "-c", posix.stdout.splitlines()[1]],
             cwd=tmp_path,
             env=env,
@@ -248,6 +243,18 @@ def test_emit_relay_handles_multi_kb_prompt_with_tiny_pointer_argv_and_tty_stdin
         assert ran.stdout == f"{pointer}\0interactive-tty-input\n"
 
 
+def usable_pwsh() -> str | None:
+    pwsh_bin = shutil.which("pwsh")
+    if pwsh_bin is None:
+        return None
+    probe = subprocess.run(
+        [pwsh_bin, "-NoProfile", "-Command", "exit 0"],
+        capture_output=True,
+        check=False,
+    )
+    return pwsh_bin if probe.returncode == 0 else None
+
+
 def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checkout(
     tmp_path: Path,
 ) -> None:
@@ -255,12 +262,13 @@ def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checko
     prompt_file.write_text("Continue work.\n", encoding="utf-8")
     pointer = f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
 
+    pwsh_bin = usable_pwsh()
     for cmd in (
         r"C:\Tools\bin\claude.exe --model sonnet",
         r'"C:\Tools\claude.cmd" --permission-mode auto',
         "npx -y @anthropic-ai/claude-code",
         "claude --append-system-prompt 'a; b'",
-        "Remove-Item Env:PLUGIN_PROFILES_SESSION -ErrorAction Ignore; claude --append-system-prompt 'a; b'",
+        "Remove-Item Env:EXAMPLE_SESSION -ErrorAction Ignore; claude --append-system-prompt 'a; b'",
     ):
         res = run_sp(
             "launch",
@@ -279,37 +287,30 @@ def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checko
         expected_cmd = f"& {cmd}" if cmd.startswith(('"', "'")) else cmd
         assert f"{expected_cmd} '{pointer}'" in line
         assert "PSVersionTable.PSVersion" not in line
-        pwsh_bin = shutil.which("pwsh")
         if pwsh_bin:
-            probe = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-                [pwsh_bin, "-NoProfile", "-Command", "exit 0"],
+            parsed = subprocess.run(
+                [
+                    pwsh_bin,
+                    "-NoProfile",
+                    "-Command",
+                    (
+                        "$errs = $null; "
+                        "[System.Management.Automation.Language.Parser]::ParseInput("
+                        "@'\n" + line + "\n'@, [ref]$null, [ref]$errs) | Out-Null; "
+                        "if ($errs.Count -gt 0) { $errs | ForEach-Object { $_.Message }; exit 1 }"
+                    ),
+                ],
                 capture_output=True,
+                text=True,
                 check=False,
             )
-            if probe.returncode == 0:
-                parsed = subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
-                    [
-                        pwsh_bin,
-                        "-NoProfile",
-                        "-Command",
-                        (
-                            "$errs = $null; "
-                            "[System.Management.Automation.Language.Parser]::ParseInput("
-                            "@'\n" + line + "\n'@, [ref]$null, [ref]$errs) | Out-Null; "
-                            "if ($errs.Count -gt 0) { $errs | ForEach-Object { $_.Message }; exit 1 }"
-                        ),
-                    ],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                assert parsed.returncode == 0, parsed.stderr + parsed.stdout
+            assert parsed.returncode == 0, parsed.stderr + parsed.stdout
 
     goal_handoff = tmp_path / "20261203T120000Z-handoff-goal-relay.md"
     goal_handoff.write_text(
         f"""---
 type: handoff
-shape: 5
+handoff_shape: 5
 session_id: 11111111-2222-3333-4444-555555555555
 created: 2026-12-03T12:00:00Z
 ---
@@ -368,7 +369,7 @@ Next: merge after green.
     multi_handoff.write_text(
         f"""---
 type: handoff
-shape: 5
+handoff_shape: 5
 session_id: 11111111-2222-3333-4444-555555555555
 created: 2026-12-03T12:00:00Z
 ---
@@ -439,7 +440,7 @@ Next: merge after green.
     posix_pct_handoff.write_text(
         f"""---
 type: handoff
-shape: 5
+handoff_shape: 5
 session_id: 11111111-2222-3333-4444-555555555555
 created: 2026-12-03T12:00:00Z
 ---
@@ -515,7 +516,7 @@ Next: merge after green.
     legacy.write_text(
         f"""---
 type: handoff
-shape: 5
+handoff_shape: 5
 session_id: 11111111-2222-3333-4444-555555555555
 created: 2026-12-03T12:00:00Z
 ---

@@ -1,33 +1,20 @@
 #!/usr/bin/env python3
-"""Adapter for `scc` (boyter/scc), used for comment-aware line counting only.
-
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-scc's `Complexity` figure is a per-file substring count and is never surfaced
-by this plugin (Brief: "scc is not a cyclomatic collector"). Only the line
-counts are read: Lines, Code, Comment, Blank, per file, from
-`scc --by-file --format json`, whose top level is a list of per-language
-objects each carrying `Files[]` with a `Location` (the capture in
-fixtures/tool-output/scc.json is the reference shape; reference/collectors.md
-holds the versions probed).
-"""
-
 from __future__ import annotations
 
 import json
 import os
 import shutil
-import subprocess
 import sys
-from pathlib import Path
 
 from adapter_paths import (
     AdapterVerbs,
+    argv_path,
+    count_lines,
     dispatch,
     normalize,
     path_probe,
     require_python,
+    run_captured,
 )
 
 NAME = "scc"
@@ -37,8 +24,7 @@ def probe() -> int:
     return path_probe(NAME)
 
 
-# CreateProcess caps a command line at 32,767 characters.
-# https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa
+# Command-line limit: https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa
 ARGV_BUDGET = 24000
 
 
@@ -51,7 +37,7 @@ def _chunks(files: list[str]) -> list[list[str]]:
     current: list[str] = []
     used = 0
     for path in files:
-        cost = len(path) + 1
+        cost = len(argv_path(path)) + 1
         if current and used + cost > budget:
             chunks.append(current)
             current, used = [], 0
@@ -63,19 +49,7 @@ def _chunks(files: list[str]) -> list[list[str]]:
 
 
 def _count_lines(path: str) -> dict[str, int | None]:
-    """The bundled counter's figures for a file scc produced no row for.
-
-    scc lists only the files whose language it recognizes, so a lockfile or
-    an extensionless text file in the catch-all language comes back with no
-    `Files[]` entry; dropping it would report the language as measured with the
-    file missing. Its total and blank lines are counted here, comment-agnostic
-    like the bundled counter, and the row says so through its label."""
-    total = blank = 0
-    with Path(path).open("rb") as handle:
-        for raw in handle:
-            total += 1
-            if not raw.strip():
-                blank += 1
+    total, blank = count_lines(path)
     return {
         "lines_total": total,
         "lines_blank": blank,
@@ -99,7 +73,6 @@ def _row(
 
 
 def translate(raw: str, language: str, wanted: list[str]) -> list[dict]:
-    """Rows for `wanted`, in scc's output order, from one scc document."""
     wanted_norm = {normalize(p): p for p in wanted}
     rows: list[dict] = []
     for group in json.loads(raw):
@@ -127,8 +100,6 @@ def translate(raw: str, language: str, wanted: list[str]) -> list[dict]:
 
 
 def fill_missing(rows: list[dict], language: str, wanted: list[str]) -> list[dict]:
-    """Append a comment-agnostic row for every requested file scc omitted, so
-    the language never reads as measured while a file in it was not."""
     seen = {normalize(row["file"]) for row in rows}
     filled = list(rows)
     for path in wanted:
@@ -150,12 +121,7 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         return 3
     rows: list[dict] = []
     for chunk in _chunks(files):
-        result = subprocess.run(  # noqa: S603 - resolved scc binary argv
-            [exe, "--by-file", "--format", "json", *chunk],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        result = run_captured([exe, "--by-file", "--format", "json"], chunk)
         try:
             rows.extend(translate(result.stdout, language, chunk))
         except (ValueError, TypeError) as exc:

@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Fixture suite for win-test.py.
-
-Each fixture is a small synthetic aggregate-result.json, the shape
-test_noise_report.py builds: per-run scores in `with` and `without` arms. The
-suite is executed by win-test.test.sh, which run-plugin-tests.sh discovers.
-Run it directly with: python3 test_win_test.py
-"""
-
 import json
 import subprocess
 import sys
@@ -21,7 +13,7 @@ A = (0.5, 0.6, 0.4, 0.7, 0.5)
 
 
 def shifted(deltas, base=A):
-    return [round(b + d, 4) for b, d in zip(base, deltas)]  # noqa: B905
+    return [round(b + d, 4) for b, d in zip(base, deltas, strict=True)]
 
 
 def result(scores, names=NAMES, cost=1.0, partial=False):
@@ -32,14 +24,20 @@ def result(scores, names=NAMES, cost=1.0, partial=False):
         "partial": partial,
         "partialReason": "ceiling" if partial else None,
         "costUsd": cost,
-        "suite": {"ablation": "with-without", "threshold": 1.0},
+        "claudeVersion": "2.1.357",
+        "suite": {
+            "ablation": "with-without",
+            "threshold": 1.0,
+            "modelOverride": "claude-sonnet-5-6",
+            "judgeModel": "claude-sonnet-5-6",
+        },
         "cases": [
             {
                 "name": name,
                 "arms": {"with": [run(s)] * 3, "without": [run(0.2)] * 3},
                 "aggregates": {},
             }
-            for name, s in zip(names, scores)  # noqa: B905
+            for name, s in zip(names, scores, strict=True)
         ],
     }
 
@@ -50,7 +48,9 @@ WIN = shifted((0.30, 0.25, 0.35, 0.28, 0.32))
 
 class WinTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
 
     def write(self, name, value):
         path = self.tmp / name
@@ -58,6 +58,14 @@ class WinTest(unittest.TestCase):
             value if isinstance(value, str) else json.dumps(value), encoding="utf-8"
         )
         return str(path)
+
+    def run_script(self, *args: str):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
     def run_test(self, a2, b=None, **opts: Any):
         a = opts.pop("a", A)
@@ -70,12 +78,7 @@ class WinTest(unittest.TestCase):
         args += ["--a2", self.write("a2.json", result(a2, names))]
         if b is not None:
             args += ["--edit", self.write("b.json", result(b, names))]
-        return subprocess.run(  # noqa: S603 - invoking local script under test
-            [sys.executable, str(SCRIPT), *args, *extra],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        return self.run_script(*args, *extra)
 
     def assert_gate(self, proc, gate):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
@@ -179,27 +182,15 @@ class WinTest(unittest.TestCase):
             "--a2",
             self.write("p.json", result(QUIET, partial=True)),
         ]
-        proc = subprocess.run(  # noqa: S603 - invoking local script under test
-            [sys.executable, str(SCRIPT), *args],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        proc = self.run_script(*args)
         self.assert_gate(proc, "partial")
 
     def test_an_unreadable_file_is_a_usage_error(self):
-        proc = subprocess.run(  # noqa: S603 - invoking local script under test
-            [
-                sys.executable,
-                str(SCRIPT),
-                "--a",
-                str(self.tmp / "none.json"),
-                "--a2",
-                str(self.tmp / "none.json"),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
+        proc = self.run_script(
+            "--a",
+            str(self.tmp / "none.json"),
+            "--a2",
+            str(self.tmp / "none.json"),
         )
         self.assertEqual(proc.returncode, 2)
 

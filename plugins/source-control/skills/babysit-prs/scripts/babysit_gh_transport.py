@@ -1,5 +1,3 @@
-"""Isolated gh subprocess invocation, retries, header capture, and pagination."""
-
 from __future__ import annotations
 
 import json
@@ -33,13 +31,6 @@ def _run_gh(
     env_overrides: Mapping[str, str] | None = None,
     binary: bool = False,
 ) -> subprocess.CompletedProcess[Any]:
-    """The one gh invocation seam; `None` means the process-wide default timeout.
-    `env_overrides` layers onto the environment for this call only, such as a
-    `GH_TOKEN` other than the process's; `binary` keeps stdout as bytes. Every
-    call is counted before it runs, so a failed or timed-out call is counted
-    too, and the process prints the counts to stderr on exit
-    (`gh_call_summary`). A REST `api <endpoint> --paginate --slurp` read goes
-    one guarded page at a time (`_run_pages`)."""
     if not binary and _is_paged_read(args):
         proc = _run_pages(
             args, timeout_seconds=timeout_seconds, env_overrides=env_overrides
@@ -62,8 +53,6 @@ _API_ORIGIN = re.compile(r"^https://[^/]+/(api/v3/)?")
 
 
 def _is_paged_read(args: list[str]) -> bool:
-    """Whether a call is the REST `api <endpoint> --paginate --slurp` read the
-    babysit scripts make; gh would send its later pages unseen by the guard."""
     return (
         len(args) == 4
         and args[0] == "api"
@@ -79,11 +68,6 @@ def _run_pages(
     timeout_seconds: float | None,
     env_overrides: Mapping[str, str] | None,
 ) -> subprocess.CompletedProcess[Any]:
-    """`gh api --paginate --slurp` rebuilt from guarded single-page calls
-    following `Link: rel="next"`, so each page's headers can stop the next
-    page and every later call. Returns the `--slurp` shape, a JSON array of
-    the page bodies, or the first failed page's answer. The pages share the
-    one timeout a single call would get."""
     total = _seam.gh_timeout_seconds() if timeout_seconds is None else timeout_seconds
     deadline = time.monotonic() + total
     endpoint = args[1]
@@ -121,15 +105,6 @@ def _send(
     env_overrides: Mapping[str, str] | None,
     binary: bool,
 ) -> tuple[subprocess.CompletedProcess[Any], dict[str, str]]:
-    """`_send_once`, sent again while a read answers a transient 5xx, under the
-    outage posture's element 1 (docs/conventions/pr-pipeline/README.md): at most
-    `_seam.READ_ATTEMPTS`, each wait a full-jitter share of a capped doubling. The
-    attempts share the one timeout a call gets, and a retry that would not fit
-    in it or in the read phase (`read_deadline`) is not sent: the last answer
-    stands, as a single failed read does. An answer with no header block is
-    never sent again, since a Retry-After on it cannot be seen, and neither is
-    one whose headers hold a Retry-After: `_guard_response` stops the process on
-    a value in seconds, and any other form returns as the failed read."""
     left = _seam.gh_timeout_seconds() if timeout_seconds is None else timeout_seconds
     deadline = _seam._retry_clock() + left
     for attempt in range(1, _seam.READ_ATTEMPTS):
@@ -140,15 +115,14 @@ def _send(
         status = _seam._transient_status(args, proc, status, headers, binary=binary)
         if status is None:
             return proc, headers
-        wait = random.uniform(  # noqa: S311 - retry jitter, not cryptographic
+        wait = random.uniform(  # noqa: S311  # false-positive: the wait before a retry is no secret, https://docs.astral.sh/ruff/rules/suspicious-non-cryptographic-random-usage/
             0,
             min(_seam.RETRY_CAP_SECONDS, _seam.RETRY_BASE_SECONDS * 2 ** (attempt - 1)),
         )
         now = _seam._retry_clock()
         if min(deadline - now, read_seconds_left()) - wait < now - began:
             return proc, headers
-        has_override = bool(env_overrides and "GH_TOKEN" in env_overrides)
-        kind = _budget._gh_call_kind(args, has_override=has_override)
+        kind = _budget.gh_call_kind(args, env_overrides)
         print(
             f"babysit-gh retry: {kind} answered HTTP "
             f"{status} on attempt {attempt} of {_seam.READ_ATTEMPTS}; "
@@ -170,7 +144,7 @@ def _send(
 def _send_once(
     args: list[str],
     *,
-    timeout_seconds: float | None,
+    timeout_seconds: float,
     env_overrides: Mapping[str, str] | None,
     binary: bool,
 ) -> tuple[subprocess.CompletedProcess[Any], dict[str, str], int | None]:
@@ -181,7 +155,7 @@ def _send_once(
         _rate_guard._refuse_if_exhausted(pool, limits_pool)
     write = guarded and _seam._is_write(args)
     if write and _rate_guard.writes_paused(limits_pool):
-        raise _stops.WritesPaused(
+        raise _stops.WritesPausedError(
             f"{' '.join(['gh', *args[:2]])} not sent: the {limits_pool} pool "
             "is below its writer-pause share"
         )
@@ -192,15 +166,14 @@ def _send_once(
         and _rate_guard.low_headroom(limits_pool)
     ):
         _rate_guard._floored[limits_pool] = _rate_guard._headroom_reset.get(limits_pool)
-        raise _stops.ReadsFloored(
+        raise _stops.ReadsFlooredError(
             f"{' '.join(['gh', *args[:2]])} not sent: the {limits_pool} pool "
             f"{_stops.READ_FLOOR_REFUSAL}"
         )
-    has_override = bool(env_overrides and "GH_TOKEN" in env_overrides)
-    kind = _budget._gh_call_kind(args, has_override=has_override)
+    kind = _budget.gh_call_kind(args, env_overrides)
     _budget._gh_call_counts[kind] = _budget._gh_call_counts.get(kind, 0) + 1
     include = not binary and _budget._includes_headers(args)
-    budget_bucket = _budget._api_budget_bucket(has_override)
+    budget_bucket = _budget._api_budget_token(env_overrides)
     traced = guarded and not include and budget_bucket is not None
     seam = _seam._seam_argv() if guarded else None
     env = dict(env_overrides or {})
@@ -218,11 +191,7 @@ def _send_once(
         argv,
         CommandOptions(
             allowed_executables=(argv[0],),
-            timeout_seconds=(
-                timeout_seconds
-                if timeout_seconds is not None
-                else _seam.gh_timeout_seconds()
-            ),
+            timeout_seconds=timeout_seconds,
             check=False,
             env_overrides=env or env_overrides,
             binary=binary,
@@ -254,7 +223,6 @@ def _send_once(
 
 
 def run_gh(args: list[str], *, timeout_seconds: float | None = None) -> str:
-    """Run a gh command, raising on timeout or nonzero exit; returns stdout."""
     return _run_gh(args, timeout_seconds=timeout_seconds, check=True).stdout
 
 
@@ -285,9 +253,6 @@ def gh_capture(
     env_overrides: Mapping[str, str] | None = None,
     binary: bool = False,
 ) -> subprocess.CompletedProcess[Any]:
-    """Run a gh command capturing stdout/stderr/returncode without raising on
-    nonzero exit -- for callers that inspect the returncode themselves.
-    `binary` keeps stdout as bytes."""
     return _run_gh(
         args,
         timeout_seconds=timeout_seconds,
@@ -303,9 +268,6 @@ def gh_api_with_headers(
     timeout_seconds: float | None = None,
     env_overrides: Mapping[str, str] | None = None,
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
-    """One `gh api` request, as `gh_capture` sends it, and its response
-    headers by lowercase name (none for a call `_includes_headers` sends
-    without -i)."""
     return _send(
         args,
         timeout_seconds=timeout_seconds,
@@ -322,13 +284,6 @@ def gh_json(args: list[str], env_overrides: Mapping[str, str] | None = None) -> 
 
 
 def gh_json_graphql(args: list[str], *, label: str) -> Any:
-    """Run a GraphQL-backed `gh` command, separating the refusal from a failure.
-
-    Raises `GraphQLUnavailableError` when the session is not served GraphQL at
-    all, and re-raises everything else unchanged, so a caller can substitute
-    REST for the first without swallowing the second. Routed through `gh_json`
-    so this stays the module's one gh-JSON seam.
-    """
     try:
         return gh_json(args)
     except RuntimeError as exc:
@@ -342,20 +297,6 @@ def gh_json_graphql(args: list[str], *, label: str) -> Any:
 def flatten_paginated_items(
     value: Any, label: str, *, items_key: str | None = None
 ) -> list[dict[str, Any]]:
-    """Flatten `gh api --paginate --slurp` output and reject unknown shapes.
-
-    `--slurp` collects one entry per page and each entry keeps the endpoint's
-    own shape: an ARRAY endpoint (`/pulls`, `/issues/{n}/comments`) yields an
-    array per page, and an OBJECT endpoint yields an object per page. Most of
-    this module's endpoints are the first kind, which the default handles.
-
-    `items_key` names the member carrying the items on the second kind. It is
-    required there, because an object page is indistinguishable from a single
-    item by shape alone: without it, the check-runs payload
-    `{total_count, check_runs: [...]}` is returned AS a check run, one per
-    page, each with no name, no status and no conclusion, and every real check
-    run on the commit disappears behind it.
-    """
     items: list[Any]
     if items_key is not None:
         pages = value if is_json_array(value) else [value]

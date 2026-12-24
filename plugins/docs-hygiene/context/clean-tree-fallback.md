@@ -62,14 +62,11 @@ What every docs-hygiene skill adds:
 | `audit-derivability` | empty arg + clean tree | `sweep <dir\|repo>` | Read-only; confirmed escalation runs as `sweep` |
 | `audit-progressive-disclosure` | empty arg + clean tree | user-stated whole-repo / confirmed offer | Read-only; report-first; corpus = tracked agent-facing instruction `.md` |
 | `audit-encapsulation` | bare detect with no inherited scope | `sweep` | Domain is already repo-wide; confirm is about intent, not discovery |
-| `compress` (default + `audit`) | empty arg + clean tree, interactive | user-stated whole-repo / confirmed offer | Mutating default takes its prescribed defaults after a free audit pass and stays confirmation-gated before the run; bare `compress audit` on a clean tree offers the same free audit corpus (report-only) instead of no-opping |
 | `extract-ssot` | bare invocation with no scope | path/glob-scoped survey after confirm | Already documented as "Bare invocation: confirm scope first"; cites this shape |
 | `rename-references` | *(out of scope)* | n/a | Always needs an old/new token pair; no clean-tree corpus offer. Accepts the target forms all the same, to sweep a rename in each repository |
 
 ## Deliberate divergences (do not "fix" these away)
 
-- **compress is mutating.** Its clean-tree path is audit-first then a second
-  confirmation before any Edit. Read-only siblings stop after the report.
 - **encapsulation's trigger is "no inherited scope", not only "clean tree".**
   A dirty tree with unrelated edits still needs the confirm when nothing
   names the detect surface.
@@ -77,8 +74,7 @@ What every docs-hygiene skill adds:
   spot-test caps, report-vs-fix). Those knobs stay in each skill's
   `SKILL.md`; this file owns only the offer/confirm/no-op skeleton.
 - **Non-interactive contexts** (subagent, headless/CI): no-op / blocked
-  offer. Never auto-escalate. Compress states this explicitly; the others
-  inherit it from step 4 above.
+  offer. Never auto-escalate (step 4 above).
 
 ## Citation
 

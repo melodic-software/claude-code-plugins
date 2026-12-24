@@ -1,5 +1,5 @@
 ---
-description: "Reshape prose for scanning readers (bottom line first, concise, factual): bare sets posture; target gives word counts, keeps decisions/numbers/asks/errors/warnings, never edits posted records unasked. Use when 'shorten this ticket', 'make this scannable', 'bottom line first'. Not for chat: /discipline:tighten-your-output; .md: /docs-hygiene:compress; restructure: /adhd:clarify; genre: /docs-hygiene:write-for-humans."
+description: "Reshape prose for scanning readers (bottom line first, concise, factual): bare sets posture; target gives word counts, keeps every fact. Use when 'shorten this ticket', 'make this scannable', 'bottom line first', 'this draft rambles', even for a short comment. Not for chat: /discipline:tighten-your-output; restructure: /adhd:clarify; genre: /docs-hygiene:write-for-humans."
 argument-hint: "[--unattended] [target]"
 user-invocable: true
 disable-model-invocation: false
@@ -25,6 +25,19 @@ posture is on, then stop narrating it. Then make the `/output-style` offer in
 resolve: pasted text, a file, a URL, a pull request, a tracker item. Look
 instead of asking which kind it is.
 
+**If a model follows the target, do not rewrite it.** Decide this once you have read it. A skill
+body, a rules file or any other agent instructions get no rewrite and no draft of one, also when
+the user asks for bullets or for the point first. Reply that those two serve a person who scans,
+that only fewer words and a factual tone carry over, and that `docs-hygiene:write-for-agents` owns
+this text; add that the `docs-hygiene` plugin has to be enabled when it is not. A document written
+for people, such as a README, a runbook or `CONTRIBUTING.md`, is still reshaped, even if agents read
+it too.
+
+**Reply to a target in this shape:** the rewrite, the original quoted in full, then the word counts
+before and after, as plain counts and never a percentage or usability claim. Leave the original out
+when the person wants only the rewrite, or when a subagent compared the two versions of a text over
+three paragraphs or 250 words.
+
 ## The four properties
 
 Read [`reference/doctrine.md`](reference/doctrine.md) for the rules and their
@@ -36,7 +49,8 @@ thresholds. In brief:
    Cut expletives, intensifiers, redundancy, and clauses that add nothing.
 3. **Structure that survives scanning.** Informative headings, one idea per
    paragraph, lists where a reader scans for facts.
-4. **Factual tone.** No hype, no selling, no filler.
+4. **Factual tone.** No hype, no selling, no filler. Keep one hedge per
+   claim where the doubt is real, and cut the rest.
 
 Properties 2 and 4 apply to any prose, including text only an agent reads.
 Properties 1 and 3 are for human readers only.
@@ -97,23 +111,17 @@ subagent that did not write the rewrite, give it the before and after text, and 
 - **FALSE POSITIVE.** A flagged item that is actually fine.
 
 Every finding cites the exact text. Restore anything confirmed lost, then hand
-over. For an original within both limits, such as a four-line comment, show
-the before and after inline instead; a subagent round-trip costs more than the reader's
-whole message.
+over. An original within both limits gets no subagent: the before and after in
+the reply are its check.
 
 Before deciding, run
 `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin writing --skill be-concise`
 and copy its line into the result
-([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 `standard` is the rule above; `strict` runs the semantic diff on every rewrite, whatever its size.
 Under `light`, and `off`, which acts as `light` here, dispatch no subagent and never run the diff
 yourself in its place: show the before and after, write `verification: skipped (<level>)`, and
 say the meaning was not independently checked.
-
-## Report the result
-
-End every reshape with the before and after word counts as plain counts, never
-a percentage claim.
 
 ## Boundary
 
@@ -121,16 +129,15 @@ a percentage claim.
   rewrite that loses a decision has failed even if it halves the word count.
 - **In-flight chat and code terseness:** `discipline:tighten-your-output` when
   the `discipline` plugin is enabled.
-- **Word-by-word trimming of repo markdown:** `docs-hygiene:compress` when the
-  `docs-hygiene` plugin is enabled.
-- **Does not restructure a dense message without shortening it** (chunking a
-  decision-heavy artifact one decision at a time), even when asked to and even
-  when no route is available. That is `adhd:clarify` when the `adhd` plugin is
-  enabled.
+- **Asked to break a dense text up without shortening it, do it** instead of the
+  reply shape above: list every decision, then take them one at a time. Drop
+  nothing and give no word counts. Say in one line that `adhd:clarify` is the
+  skill made for this; add that the `adhd` plugin has to be enabled when it is not.
 - **Does not reshape agent-facing instruction prose** (a skill body, a rules
   file, any text a model follows), even when asked to and even when no route is
   available. That is `docs-hygiene:write-for-agents` when the `docs-hygiene`
   plugin is enabled. Take properties 2 and 4 there and leave 1 and 3 behind.
+  A document written for people that agents also read stays in scope ("Two modes" above).
 - **Documentation genre and language standards** (Diataxis type, terminology,
   controlled language at authoring time): `docs-hygiene:write-for-humans` when
   the `docs-hygiene` plugin is enabled.
@@ -179,8 +186,6 @@ skill never runs it on the person's behalf and writes no settings.
   most, and never bold a restatement of the line it sits on.
 - **Bottom line first means first, not instead.** A reader who needs the
   detail is not served by a summary that hides it.
-- **Do not report a percentage improvement.** The word-count delta is
-  measurable; a usability claim about this rewrite is not.
 
 ## Attribution
 

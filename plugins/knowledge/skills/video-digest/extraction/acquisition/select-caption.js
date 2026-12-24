@@ -1,17 +1,3 @@
-/**
- * Shared caption preference ladder, parameterized by the adapter's declared
- * caption provenance class (the ladder is shared and editable; the
- * declaration keeps source knowledge out of it):
- *
- * - `manual-and-auto` (e.g. YouTube): manual EN → auto EN → auto-translate EN
- *   → STOP. yt-dlp filenames distinguish manual vs auto via `.en-orig` and
- *   related suffixes.
- * - `platform-asr` (e.g. X): every track is platform-generated ASR — filename
- *   shape carries NO manual/auto signal, so a bare `.en.vtt` must never
- *   classify `manual-en`. Ladder: EN → `und` (the raw unnormalized track
- *   LANGUAGE fallback) → STOP; every rung is auto-class.
- */
-
 import path from "node:path";
 
 /** @typedef {'manual-and-auto' | 'platform-asr'} CaptionClass */
@@ -20,18 +6,14 @@ import path from "node:path";
  * @typedef {'manual-en' | 'auto-en' | 'auto-translate-en' | 'platform-asr-en' | 'platform-asr-und'} CaptionRung
  */
 
-/** @typedef {Object} CaptionSelection
+/**
+ * @typedef {Object} CaptionSelection
  * @property {string} path
  * @property {CaptionRung} rung
  * @property {boolean} isAutoCaption
- * @property {string} [provenanceNote] - set when info.json overrode the
- *   filename classification
+ * @property {string} [provenanceNote]
  */
 
-/**
- * Caption provenance classes the ladder understands. Adapters declare one
- * (`captionClass`); the contract validates the declaration against this list.
- */
 export const CAPTION_CLASSES = Object.freeze(
   /** @type {readonly CaptionClass[]} */ (["manual-and-auto", "platform-asr"]),
 );
@@ -68,7 +50,7 @@ function ladderForClass(captionClass) {
 }
 
 /**
- * @param {string} name - lowercased basename
+ * @param {string} name
  * @returns {CaptionRung | null}
  */
 function classifyManualAndAuto(name) {
@@ -92,7 +74,7 @@ function classifyManualAndAuto(name) {
 }
 
 /**
- * @param {string} name - lowercased basename
+ * @param {string} name
  * @returns {CaptionRung | null}
  */
 function classifyPlatformAsr(name) {
@@ -106,8 +88,6 @@ function classifyPlatformAsr(name) {
 }
 
 /**
- * Classify a caption filename into a ladder rung for the declared class.
- *
  * @param {string} filePath
  * @param {CaptionClass} [captionClass]
  * @returns {CaptionRung | null}
@@ -123,8 +103,6 @@ export function classifyCaptionRung(filePath, captionClass = "manual-and-auto") 
 }
 
 /**
- * The yt-dlp language key a caption filename carries: `<id>.<key>.vtt`.
- *
  * @param {string} filePath
  * @returns {string}
  */
@@ -133,11 +111,6 @@ function captionLanguageKey(filePath) {
 }
 
 /**
- * With info.json's manual languages known, a filename the pattern classes
- * `manual-en` is manual only when its key is a manual track. Otherwise it is
- * auto: a bare `en` is an automatic track, and `en-<lang>` is yt-dlp's
- * translation of manual track `<lang>`.
- *
  * @param {string} filePath
  * @param {CaptionRung | null} rung
  * @param {ReadonlySet<string> | null} manualKeys
@@ -151,18 +124,6 @@ function refineWithManualKeys(filePath, rung, manualKeys) {
 }
 
 /**
- * Select the best caption file from downloaded paths, walking the declared
- * class's ladder. Every platform-ASR rung is auto-class (`isAutoCaption`).
- *
- * yt-dlp writes an auto track as a bare `<id>.en.vtt` too, so the filename
- * alone cannot prove a manual track. When `manualLanguages` (the keys of
- * info.json `subtitles`) is given, a `manual-en` filename whose key is not a
- * manual track is reclassified auto: a bare `.en.vtt` becomes `auto-en` with
- * a `provenanceNote`, ranked below the original `.en-orig.vtt` (the bare
- * file may be YouTube's machine translation, `tlang=en`), and an
- * `en-<lang>` translation becomes `auto-translate-en`. Omitted, the filename
- * classification stands.
- *
  * @param {string[]} captionPaths
  * @param {CaptionClass} [captionClass]
  * @param {{ manualLanguages?: readonly string[] }} [options]

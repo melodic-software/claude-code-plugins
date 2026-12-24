@@ -143,14 +143,13 @@ covered something real
 EOF
 )
 rc=0
-ERR_UNKNOWN=$(printf '%s\n' "$UNKNOWN" | bash "$SCRIPT" 2>&1 >/dev/null) || rc=$?
+ERR_UNKNOWN=$(printf '%s\n' "$UNKNOWN" | bash "$SCRIPT" 2>&1 >"$TEST_TMPDIR/unknown.out") || rc=$?
 assert_exit "an unknown section exits 2" 2 "$rc"
 assert_contains "the section is named" "$ERR_UNKNOWN" "bogus_section_name"
 assert_contains "and the four legal names are given" "$ERR_UNKNOWN" "environment, allow, soft_deny and hard_deny"
 assert_contains "and the caller is told nothing was drafted" "$ERR_UNKNOWN" "Nothing was drafted"
 
-OUT_UNKNOWN=$(printf '%s\n' "$UNKNOWN" | bash "$SCRIPT" 2>/dev/null)
-assert_eq "no partial JSON is emitted" "" "$OUT_UNKNOWN"
+assert_eq "no partial JSON is emitted" "" "$(cat "$TEST_TMPDIR/unknown.out")"
 
 MERGED=$(printf '%s\n' "$UNKNOWN" | bash "$SCRIPT" 2>&1 || true)
 assert_not_contains "the merged stream carries no half-written JSON" "$MERGED" "{"
@@ -198,7 +197,6 @@ FAKE_HOME="$TEST_TMPDIR/fake-home"
 mkdir -p "$FAKE_HOME/.claude"
 printf '{"permissions":{"allow":[]}}\n' >"$FAKE_HOME/.claude/settings.json"
 home_before="$(cat "$FAKE_HOME/.claude/settings.json")"
-# shellcheck disable=SC2016 # $1/$2 are the inner shell's positional parameters, passed after the _ placeholder; expanding them here would defeat the point
 env -u CLAUDE_CONFIG_DIR HOME="$FAKE_HOME" bash -c 'printf "%s\n" "$1" | bash "$2" >/dev/null' _ "$ANSWERS" "$SCRIPT"
 assert_eq "the user settings file is byte-identical afterwards" "$home_before" "$(cat "$FAKE_HOME/.claude/settings.json")"
 

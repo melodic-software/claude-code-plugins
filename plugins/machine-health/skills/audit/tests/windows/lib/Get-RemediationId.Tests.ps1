@@ -13,7 +13,8 @@ Describe 'Get-RemediationId' -Tag 'lib' {
     It 'matches the id each shipped remediation reports in its attempt records' {
         $dir = Join-Path $script:SkillRoot 'scripts\windows\remediations'
         foreach ($file in Get-ChildItem -LiteralPath $dir -Filter '*.ps1') {
-            $declared = [regex]::Match((Get-Content -LiteralPath $file.FullName -Raw), "\bid\s*=\s*'([a-z-]+)'").Groups[1].Value
+            $declared = [regex]::Match((Get-Content -LiteralPath $file.FullName -Raw),
+                "\bid\s*=\s*'([a-z-]+)'").Groups[1].Value
             Get-RemediationId | Should -Contain $declared -Because $file.Name
         }
     }

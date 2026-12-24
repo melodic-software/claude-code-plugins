@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/lib/sharded_baseline.py."""
-
 from __future__ import annotations
 
 import sys
@@ -8,13 +6,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-if str(REPO_ROOT) not in sys.path:
+if str(REPO_ROOT := Path(__file__).resolve().parent.parent.parent) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.lib.sharded_baseline import (  # noqa: E402
+from scripts.lib.sharded_baseline import (
     ShardedBaselineError,
     ShardFormat,
+    display_path,
+    format_write_summary,
     guard_legacy_flat_baseline,
     is_single_file_mode,
     load_sharded_baseline,
@@ -150,6 +149,21 @@ class TestShardedBaseline(unittest.TestCase):
                 guard_legacy_flat_baseline(
                     tmp_path, legacy_rel, default_rel, env_override=None
                 )
+
+    def test_display_path_and_write_summary(self) -> None:
+        root = Path("/repo")
+        self.assertEqual(display_path(root / "scripts/a.txt", root), "scripts/a.txt")
+        self.assertEqual(
+            display_path(Path("/other/a.txt"), root), str(Path("/other/a.txt"))
+        )
+        self.assertEqual(
+            format_write_summary("gate", "wrote", 2, None, Path("a.txt")),
+            "gate: wrote 2 row(s) in a.txt",
+        )
+        self.assertEqual(
+            format_write_summary("gate", "wrote", 2, 1, Path("shards")),
+            "gate: wrote 2 row(s) across 1 plugin file(s) in shards",
+        )
 
 
 if __name__ == "__main__":

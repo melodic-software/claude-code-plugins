@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC1091,SC2310 # main's checkout holds api-budget.bash; wrapped gh intentionally runs in || guard
 set -euo pipefail
 
 EVENT_NAME="${EVENT_NAME:-}"

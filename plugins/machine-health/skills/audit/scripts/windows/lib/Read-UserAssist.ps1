@@ -1,31 +1,6 @@
 #Requires -Version 7.4
 
-<#
-.SYNOPSIS
-Reads the current user's Explorer UserAssist launch records.
-
-.DESCRIPTION
-Returns { ReadState, Entries }, each entry { Name, Path, LastRun }:
-
-  Name    : the decoded value name: an executable or shortcut path, often led
-            by a known-folder GUID, or a packaged app's AppUserModelID
-            (PackageFamilyName!AppId)
-  Path    : Name with a leading known-folder GUID expanded to the folder's
-            path; Name itself when it is already a rooted path; else $null
-  LastRun : the last-launch time in UTC, or $null when the record holds none
-
-Value names are ROT13-encoded. A launch record is a value of
-$script:UserAssistRecordLength bytes holding a FILETIME at
-$script:UserAssistLastRunOffset; values of any other length are bookkeeping and
-are skipped. The run count is never returned: it is not evidence of when an app
-was last opened.
-
-ReadState is absent when no Count key holds a value, and error when values
-exist but none has the record length, which means the layout this adapter
-decodes no longer holds. Microsoft does not document the layout.
-#>
-
-. (Join-Path $PSScriptRoot 'ConvertFrom-FileTimeBytes.ps1')
+. (Join-Path $PSScriptRoot 'ConvertFrom-FileTimeBinary.ps1')
 
 $script:UserAssistRoot = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist'
 $script:UserAssistRecordLength = 72
@@ -71,7 +46,8 @@ function Read-UserAssist {
                 $entries.Add([pscustomobject]@{
                         Name    = $name
                         Path    = Resolve-UserAssistPath -Name $name
-                        LastRun = ConvertFrom-FileTimeBytes -Bytes $property.Value -Offset $script:UserAssistLastRunOffset
+                        LastRun = ConvertFrom-FileTimeBinary -Bytes $property.Value `
+                            -Offset $script:UserAssistLastRunOffset
                     })
             }
         }

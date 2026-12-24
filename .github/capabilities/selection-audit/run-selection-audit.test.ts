@@ -6,8 +6,9 @@ import { test } from "node:test";
 
 import { runRedReplay } from "./run-selection-audit.ts";
 
-test("runRedReplay copies report.md to the run-scoped artifact path and preserves exit code", () => {
+test("runRedReplay copies report.md to the run-scoped artifact path and preserves exit code", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "selection-replay-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const rc = runRedReplay("12345", temp, (_script, args) => {
     const outIdx = args.indexOf("--out");
     const outDir = args[outIdx + 1] ?? "";
@@ -25,8 +26,9 @@ test("runRedReplay copies report.md to the run-scoped artifact path and preserve
   );
 });
 
-test("runRedReplay succeeds cleanly when no report.md was produced", () => {
+test("runRedReplay succeeds cleanly when no report.md was produced", (t) => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "selection-replay-empty-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const rc = runRedReplay("999", temp, () => 0);
   assert.equal(rc, 0);
   assert.equal(

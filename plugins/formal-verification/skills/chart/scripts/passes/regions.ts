@@ -116,7 +116,6 @@ export function drawRegions(
         );
       const rules = new Map<string, Rule>();
       for (const i of s.members) for (const rule of tla[i].breaks) rules.set(ruleKey(rule), rule);
-      s.breaks = [];
       for (const rule of [...rules.values()].sort(
         (a, b) => byText(a.name, b.name) || byText(a.kind, b.kind),
       )) {
@@ -166,25 +165,21 @@ export function drawRegions(
       if (R > 1) move.group.push(j);
     }
     const tuplesAt = new Map<number, number[]>();
-    const seenAt = new Map<number, string[][]>();
+    const seenAt = new Map<number, { t: string[]; k: string }[]>();
     if (R > 1) for (const i of order) append(tuplesAt, kind[i], i);
     const arrows: Arrow[] = [];
+    const steps: ChartStep[] = [];
+    const add = ({ f, t, text }: RegionMove, condition: Condition, when?: string) => {
+      arrows.push({ from: keyOf[f], to: keyOf[t], label: text, condition, when });
+      steps.push({ from: objectOf[f].path, to: objectOf[t].path, label: text, when });
+    };
     for (const move of moves) {
-      const fromKey = keyOf[move.f];
-      const toKey = keyOf[move.t];
       if (R === 1) {
-        arrows.push({
-          from: fromKey,
-          to: toKey,
-          label: move.text,
-          condition: anyRest,
-          when: undefined,
-        });
+        add(move, anyRest);
         continue;
       }
       const ok = new Set<string>();
       for (const j of move.group) ok.add(tupleKey(tuple(from[j])));
-      const takes = (t: string[]) => ok.has(tupleKey(t));
       let seen = seenAt.get(move.f);
       if (!seen) {
         seen = [];
@@ -194,7 +189,7 @@ export function drawRegions(
           const k = tupleKey(t);
           if (seenKeys.has(k)) continue;
           seenKeys.add(k);
-          seen.push(t);
+          seen.push({ t, k });
         }
         seenAt.set(move.f, seen);
       }
@@ -205,9 +200,9 @@ export function drawRegions(
         const values = new Set<string>();
         const taken = new Set<string>();
         const untaken = new Set<string>();
-        for (const t of seen) {
+        for (const { t, k } of seen) {
           values.add(t[j]);
-          if (takes(t)) taken.add(t[j]);
+          if (ok.has(k)) taken.add(t[j]);
           else untaken.add(t[j]);
         }
         const only = new Set<string>();
@@ -217,12 +212,11 @@ export function drawRegions(
         or.push(only);
       }
       const fits = (condition: Condition) => {
-        for (const t of seen) if (holds(condition, t) !== takes(t)) return false;
+        for (const { t, k } of seen) if (holds(condition, t) !== ok.has(k)) return false;
         return true;
       };
       const andHolds: Condition = { kind: "and", otherKeys: and };
       const orHolds: Condition = { kind: "or", otherKeys: or };
-      const text = move.text;
       if (fits(andHolds)) {
         const parts: string[] = [];
         for (let j = 0; j < others.length; j++) {
@@ -231,39 +225,14 @@ export function drawRegions(
           if (no.length)
             parts.push(and[j].size <= no.length ? is(others[j], and[j]) : isNot(others[j], no));
         }
-        arrows.push({
-          from: fromKey,
-          to: toKey,
-          label: text,
-          condition: andHolds,
-          when: parts.length ? (two ? parts[0] : `when ${parts.join(" and ")}`) : undefined,
-        });
+        const when = two ? parts[0] : `when ${parts.join(" and ")}`;
+        add(move, andHolds, parts.length ? when : undefined);
       } else if (fits(orHolds)) {
         const parts: string[] = [];
         for (let j = 0; j < others.length; j++) if (or[j].size) parts.push(is(others[j], or[j]));
-        arrows.push({
-          from: fromKey,
-          to: toKey,
-          label: text,
-          condition: orHolds,
-          when: `when ${parts.join(" or ")}`,
-        });
-      } else
-        arrows.push({
-          from: fromKey,
-          to: toKey,
-          label: text,
-          condition: { kind: "tuples", otherTuples: ok },
-        });
+        add(move, orHolds, `when ${parts.join(" or ")}`);
+      } else add(move, { kind: "tuples", otherTuples: ok });
     }
-    const steps: ChartStep[] = [];
-    for (const [k, a] of arrows.entries())
-      steps.push({
-        from: objectOf[moves[k].f].path,
-        to: objectOf[moves[k].t].path,
-        label: a.label,
-        when: a.when,
-      });
     regions.push({ name, states: [...states.values()], steps, arrows });
     objects.push(objectOf);
   }

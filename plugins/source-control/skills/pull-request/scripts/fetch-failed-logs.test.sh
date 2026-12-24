@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/fetch-failed-logs.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/source-control/scripts/test-helpers.sh
@@ -202,6 +202,17 @@ else
   fail "--timing computes 3250 ms duration for Restore packages group" "3250 ms Restore packages" "$out"
 fi
 
+PARTIAL="$TEST_TMPDIR/partial/skills/pull-request/scripts"
+mkdir -p "$PARTIAL"
+ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"
+cp "$SCRIPT" "$PARTIAL/"
+out=$(SCRIPT="$PARTIAL/fetch-failed-logs.sh" run_script 12345 --timing)
+assert_exit "--timing without its awk program exits 5" 5 "$?"
+assert_eq "--timing without its awk program names the file and the fix" \
+  "fetch-failed-logs: cannot read $PARTIAL/group-timing.awk; reinstall the source-control plugin" "$out"
+out=$(SCRIPT="$PARTIAL/fetch-failed-logs.sh" run_script 12345)
+assert_contains "without the timing program the error markers still print" "$out" "##[error]CS0246"
+
 out=$(run_script 12345 --suspicious)
 if [[ "$out" == *"0 tests"* && "$out" == *"Retrying"* ]]; then
   pass "--suspicious greps retry + 0-tests patterns"
@@ -221,7 +232,7 @@ help_ec=$?
 if [[ $help_ec -eq 0 && "$help_out" == *"0  log fetch + extraction succeeded"* &&
   "$help_out" == *"3  log payload exceeded the size cap"* &&
   "$help_out" == *"4  ZIP extraction failed"* &&
-  "$help_out" == *"5  prerequisite missing (gh, unzip)"* ]]; then
+  "$help_out" == *"5  prerequisite missing (gh, unzip, or a file of this plugin)"* ]]; then
   pass "--help emits the full banner through the last documented exit code"
 else
   fail "--help emits the full banner through the last documented exit code" \
@@ -255,8 +266,8 @@ run_mktemp_scratch() {
 }
 for c in "ok:12345" "gh-fail:FAIL" "not-a-zip:TINY" "job:--job 777" "job-fail:--job FAIL"; do
   root="$TEST_TMPDIR/mktemp-${c%%:*}"
-  # shellcheck disable=SC2086  # the case's arguments are split on purpose
-  run_mktemp_scratch "$root" ${c#*:}
+  read -ra scratch_args <<<"${c#*:}"
+  run_mktemp_scratch "$root" "${scratch_args[@]}"
   assert_eq "mktemp scratch leaves nothing behind (${c%%:*})" "" "$(find "$root" -mindepth 1)"
 done
 run_mktemp_scratch "$TEST_TMPDIR/mktemp-cap" 33333 --max-bytes 10
@@ -264,16 +275,7 @@ assert_exit "mktemp scratch: size cap returns exit 3" 3 "$?"
 assert_eq "mktemp scratch: an exit 3 keeps the file its message names" "1" \
   "$(find "$TEST_TMPDIR/mktemp-cap" -name 'run-33333-logs.zip' | wc -l | tr -d ' ')"
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GH_REPO
-export GIT_CEILING_DIRECTORIES="$TEST_TMPDIR"
-CHECKOUT="$TEST_TMPDIR/checkout" FORK="$TEST_TMPDIR/fork" NOREMOTE="$TEST_TMPDIR/noremote"
-OUTSIDE="$TEST_TMPDIR/outside"
-git init -q "$CHECKOUT"
-git -C "$CHECKOUT" remote add origin https://github.com/acme/app.git
-git init -q "$FORK"
-git -C "$FORK" remote add origin https://github.com/me/app.git
-git init -q "$NOREMOTE"
-mkdir -p "$OUTSIDE"
+make_dir_checkouts
 
 DIR_STUB_DIR="$TEST_TMPDIR/dir-stubs"
 mkdir -p "$DIR_STUB_DIR"

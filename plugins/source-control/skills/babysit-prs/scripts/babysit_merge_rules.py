@@ -1,36 +1,16 @@
-"""Branch rules, unresolved threads, default branch, and required signature checks."""
-
 from __future__ import annotations
 
-import importlib
 import json
-import sys
-from types import ModuleType
 from typing import Any, cast
 from urllib.parse import quote
 
 from babysit_gh import GraphQLUnavailableError
 from babysit_merge_constants import RULES_SECTION, SIGNATURE_REMEDIES
+from babysit_merge_primitives import _bm
 from babysit_util import dig, is_json_array, is_json_object, json_array, json_object
 
 
-def _bm() -> ModuleType:
-    return sys.modules.get("babysit_merge") or importlib.import_module("babysit_merge")
-
-
 def unresolved_threads(repo: str, number: int) -> list[dict[str, object]] | None:
-    """Unresolved review threads via the single shared paginator.
-
-    One comment per thread is enough to attribute the finding; the paginator
-    drops resolved threads and fails closed on a malformed connection, so a
-    hidden page can never falsely report zero unresolved threads.
-
-    Returns None -- never `[]` -- when the session is not served GraphQL. Thread
-    resolution is GraphQL-only, an empty list is indistinguishable from "zero
-    unresolved threads", and that reading is the false-clean this gate exists to
-    prevent. `evaluate` turns the None into a blocker naming the restriction.
-    """
-
     def project(thread: dict[str, Any]) -> dict[str, object]:
         comments = json_array(thread.get("comments"))
         first = json_object(comments[0] if comments else None)
@@ -51,14 +31,6 @@ def unresolved_threads(repo: str, number: int) -> list[dict[str, object]] | None
 
 
 def repository_default_branch(repo: str) -> str | None:
-    """Return the repository's default branch, or None when it cannot be read.
-
-    Called only when an unprotected base has already cleared every other blocker,
-    so neither a protected-base run nor an already-held PR makes a request it did
-    not make before. A read failure returns None, which leaves the pre-existing
-    self-login exemption in place rather than inventing a hold from missing
-    evidence.
-    """
     bm = _bm()
     cached = (
         bm.run_cache.get(
@@ -132,26 +104,6 @@ def _fetch_branch_rules(repo: str, branch: str, *, shared: bool) -> tuple[Any, b
 
 
 def branch_rules(repo: str, branch: str, *, shared: bool = True) -> dict[str, object]:
-    """Summarize the effective merge-governing rules for the base branch.
-
-    Rulesets COMPOSE: `/rules/branches/{branch}` returns one rule of a given
-    type PER RULESET governing the branch, so the single-rule assumption that
-    held under classic branch protection does not hold here. Every repeatable
-    rule is therefore folded across all rules rather than assigned from one:
-
-    * `requiredContexts` is the union, deduped and sorted -- keeping a single
-      rule's list drops every other ruleset's contexts from both
-      `effectiveRules` and the unmet-required blocker. Two rulesets may
-      legitimately require the same context, hence the dedupe; the sort makes
-      the reported set stable regardless of the order rulesets are returned in.
-    * `requireUpToDate` (strict required status checks) is the OR: one active
-      strict rule that lists a required check is enough for GitHub to report
-      a behind head BEHIND.
-    * `requiredApprovingReviews` takes the max and `requireThreadResolution`
-      the OR. That is the fail-closed direction whatever GitHub's own
-      composition rule turns out to be: max/OR can only ever over-report, which
-      holds a PR for a human, where last-wins can under-report and release one.
-    """
     bm = _bm()
     summary: dict[str, object] = {
         "requiredContexts": [],
@@ -198,17 +150,6 @@ def branch_rules(repo: str, branch: str, *, shared: bool = True) -> dict[str, ob
 def evaluate_required_signatures(
     repo: str, number: int, head: str | None = None
 ) -> tuple[list[str], dict[str, Any]]:
-    """Enforce a `required_signatures` rule against the PR's actual commits.
-
-    `branch_rules` has always computed `requireSignatures` and, before #2265,
-    nothing consumed it: a head held only by an unsigned or misattributed commit
-    reported the generic `mergeStateStatus` line, whose enumeration named four
-    other causes and omitted the real one. Called only when the rule is
-    present, so an ungoverned base pays no extra request; a fetch failure holds
-    rather than passes (the one direction this gate is allowed to be wrong in),
-    stated as its own blocker so an operator sees "could not be read", never a
-    fabricated "unsigned".
-    """
     record: dict[str, Any] = {"required": True, "checked": False, "unverified": []}
     try:
         commits = _bm().fetch_pull_request_commits(repo, number, head)

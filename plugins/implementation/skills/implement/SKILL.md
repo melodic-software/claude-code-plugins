@@ -14,10 +14,10 @@ metadata:
 
 ## Repository context. Gather first
 
-<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->
+<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->
 Run each command below as its own Bash call, all sent together in one message ([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).
 Keep any bound in the command's own pipe ([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).
-Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation)).
+Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines ([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation)).
 <!-- END GENERATED: gather-block -->
 
 - Current branch, `git branch --show-current`
@@ -37,11 +37,11 @@ Use `$ARGUMENTS` mode (`feature`, `fix`, `refactor`, `replace`, `config`) if pas
 
 | Signal | Mode | Context file (read before editing) |
 |---|---|---|
-| Approved plan exists | **Feature** | [context/feature.md](context/feature.md) |
-| Bug report, error diagnosis, "fix" | **Bugfix** | [context/bugfix.md](context/bugfix.md) |
-| "refactor", "rename", "reorganize" | **Refactor** | [context/refactor.md](context/refactor.md) |
-| "rewrite", "migrate", "port", "replace X with Y" | **Replace** | [context/replace.md](context/replace.md) |
-| Docs, config, YAML, markdown | **Config** | None (still verify via `/verification:confirm` (if enabled), else project build/test/lint) |
+| Approved plan exists | Feature | [context/feature.md](context/feature.md) |
+| Bug report, error diagnosis, "fix" | Bugfix | [context/bugfix.md](context/bugfix.md) |
+| "refactor", "rename", "reorganize" | Refactor | [context/refactor.md](context/refactor.md) |
+| "rewrite", "migrate", "port", "replace X with Y" | Replace | [context/replace.md](context/replace.md) |
+| Docs, config, YAML, markdown | Config | None (still verify via `/verification:confirm` (if enabled), else project build/test/lint) |
 
 **Settings.** Resolve per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](${CLAUDE_PLUGIN_ROOT}/reference/config.md) (default < `${user_config.<key>}`, unexpanded = unset < `docs/conventions/implementation.yaml` under git-root rule; an invalid value is named and its layer dropped, never falling to a lower layer). Report one line per key with supplying layer:
 
@@ -81,6 +81,7 @@ Validate after each logical block, building dependencies before dependents:
 - **Unexpected test failure:** check for a flawed approach.
 - **Scope creep:** stop and invoke `/planning:plan review` (if enabled).
 - **Technical question mid-implementation:** invoke `/discovery:research` (if enabled) via Skill tool (else disciplined multi-source research).
+  Before any web page, read [this](context/web-pages.md).
 - **Too-big-and-foggy:** stop and tell the user to run `/planning:interview` (if enabled) (escalates to `/planning:wayfind` (if enabled) when direction is undecided; else list open questions, noting `planning` would interview them); never auto-switch.
 
 ### Commit discipline
@@ -122,11 +123,11 @@ At every phase boundary (including a 1-phase plan) and mid-phase pause, read and
 3. **Completion verification:** resolve `verification` once (if Step 4 did not) via `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin implementation --skill implement --file docs/conventions/implementation.yaml` (and `verify_mechanical_phases` per Step 4) and report both lines. Under `light`/`off` (unless `verify_mechanical_phases: true`), dispatch no verifier, never verify inline, and write `verification: skipped (<level>)` in the plan mark and completion reply. Otherwise, once before pre-PR handoff, have a fresh-context verifier (or `/verification:confirm` (if enabled)'s cross-vendor option) judge binary acceptance criteria of every phase lacking a per-phase fresh-context verdict (self-review does not count) plus Brief outcome criteria against `<from>..HEAD` (`<from>` per `/implementation:implement-dispatch`), rationale withheld; record its verdict against head SHA (later source commits void it). Skip if per-phase fresh-context verdicts cover every phase with no later source commit, or `/implementation:implement-dispatch` already ran it on this head.
 4. **Deviation fold-back:** if `DEVIATIONS.md` exists, write dated pivot bullets into `PLAN.md` for every unresolved deviation/`human-decision` entry and repeat them in the handoff summary.
 5. **Pre-PR handoff (preserve order):** invoke `/session-flow:workflow pre-pr` (if enabled) (else project checklist). Order: remaining Test-stage checks -> review (`/review:quality-gate` (if enabled)) -> outcome verification once diff is final (`/verification:confirm <PLAN.md path>` (if enabled); if skipped, state why in summary/`DEVIATIONS.md`) -> PR (`/source-control:pull-request` (if enabled); never commit/push/PR unilaterally). Item 3's completion verifier covers post-phase orchestrator source commits before push.
-6. **Completion reply:** summarize what now exists, repeat every `language idioms:` line and `verification` line (including `verification: skipped (<level>)` when skipped), then labeled sections **Choices made** (each call built on, with reason) and **Open decisions** last (each decision still the user's with recommendation, or `No open decisions.`).
+6. **Completion reply:** summarize what now exists, repeat every `language idioms:` line (with what was read) and `verification` line (including `verification: skipped (<level>)` when skipped), then labeled sections **Choices made** (each call built on, with reason) and **Open decisions** last (each decision still the user's with recommendation, or `No open decisions.`).
 
 ## Next
 
-- Coverage not yet planned: `/testing:plan`.
+- Coverage unplanned: `/testing:plan`.
 - New tests unchecked: `/testing:audit`.
 - Mutation survivors persisted: `/testing:write`.
 - Runtime-affecting change: `/testing:run-e2e`.
@@ -134,8 +135,8 @@ At every phase boundary (including a 1-phase plan) and mid-phase pause, read and
 
 ## Related
 
-- Orchestrated worker execution: `/implementation:implement-dispatch`.
-- Major divergence / replan: `/planning:plan`.
+- Orchestrated execution: `/implementation:implement-dispatch`.
+- Replan: `/planning:plan`.
 - Build/test checks: `/toolchain:check`.
 - TDD guidance: `/tdd:principles`.
 - Outcome verification: `/verification:confirm`.

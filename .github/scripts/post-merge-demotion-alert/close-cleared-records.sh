@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2310 # green intentionally returns non-zero inside if guard
+# shellcheck disable=SC2310 # false-positive: green intentionally returns non-zero inside if guard
 set -euo pipefail
+shopt -s inherit_errexit
 
 GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-}"
 
@@ -58,9 +59,8 @@ green() {
 }
 declare -A seen=()
 for filer in "${filers[@]}"; do
-  # portability-ok: jq regex on ubuntu-24.04 runner
   if ! open="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=$filer&per_page=100" \
-    --jq '.[] | select(.pull_request == null) | [.number, .created_at, ((.body // "") | sub("^\\s+"; "") | split("\n")[0] | sub("\\s+$"; ""))] | @tsv')"; then
+    --jq '.[] | select(.pull_request == null) | [.number, .created_at, ((.body // "") | sub("^[[:space:]]+"; "") | split("\n")[0] | sub("[[:space:]]+$"; ""))] | @tsv')"; then
     echo "::warning::could not read $filer's open records: none of them closed"
     continue
   fi
@@ -73,7 +73,6 @@ for filer in "${filers[@]}"; do
     fi
     seen[$n]=1
     sha="${BASH_REMATCH[2]}"
-    # shellcheck disable=SC2016 # GraphQL variables, not shell ones
     edited="$(gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){lastEditedAt}}}' \
       -f o="${GITHUB_REPOSITORY%%/*}" -f r="${GITHUB_REPOSITORY#*/}" -F n="$n" \
       --jq '.data.repository.issue | if . == null then "unread" else (.lastEditedAt // "never") end')" || edited=unread

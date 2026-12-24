@@ -31,7 +31,7 @@ function sessionId(input) {
   } catch {
     return null;
   }
-  const id = payload !== null && typeof payload === "object" && !Array.isArray(payload) ? payload.session_id : null;
+  const id = payload?.session_id;
   return typeof id === "string" && SESSION_RE.test(id) ? id : null;
 }
 

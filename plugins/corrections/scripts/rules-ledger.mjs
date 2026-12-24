@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+import { plural } from "./lib/text.mjs";
 
 const CHECKING_RUNGS = [
   "shared-helper",
@@ -29,7 +30,6 @@ const usage = (why) => {
   say("usage: rules-ledger.mjs <ledger.json> | --list-rungs");
   process.exit(2);
 };
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const collapse = (text) => text.replace(/\s+/g, " ").trim();
 const filled = (value) => typeof value === "string" && value.trim() !== "";
 

@@ -13,25 +13,22 @@ github_path="${GITHUB_PATH:?GITHUB_PATH is required}"
 goimports_version="${GOIMPORTS_VERSION:?GOIMPORTS_VERSION is required}"
 shellcheck_cache_dir="${SHELLCHECK_CACHE_DIR:-}"
 
-SHELLCHECK_VERSION=0.11.0
+SHELLCHECK_VERSION=0.12.0
 SHELLCHECK_ASSET="shellcheck-v${SHELLCHECK_VERSION}.zip"
 SHELLCHECK_URL="https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/${SHELLCHECK_ASSET}"
-SHELLCHECK_SHA256="8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e"
+SHELLCHECK_SHA256="42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507"
 
 install_shellcheck() {
   local bin="$runner_temp/shellcheck-bin"
-  local archive=""
+  local archive_dir="$runner_temp"
   mkdir -p "$bin"
   if [[ -n "$shellcheck_cache_dir" ]]; then
-    local cache="${shellcheck_cache_dir/#'~/'/$HOME/}"
-    mkdir -p "$cache"
-    archive="$cache/$SHELLCHECK_ASSET"
-    [[ -f "$archive" ]] ||
-      curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$archive" "$SHELLCHECK_URL"
-  else
-    archive="$runner_temp/$SHELLCHECK_ASSET"
-    curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$archive" "$SHELLCHECK_URL"
+    archive_dir="${shellcheck_cache_dir/#'~/'/$HOME/}"
+    mkdir -p "$archive_dir"
   fi
+  local archive="$archive_dir/$SHELLCHECK_ASSET"
+  [[ -n "$shellcheck_cache_dir" && -f "$archive" ]] ||
+    curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$archive" "$SHELLCHECK_URL"
   echo "$SHELLCHECK_SHA256  $archive" | sha256sum -c -
   if command -v unzip >/dev/null 2>&1; then
     unzip -o -j "$archive" shellcheck.exe -d "$bin" >/dev/null

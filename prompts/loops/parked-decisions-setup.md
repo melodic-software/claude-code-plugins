@@ -1,12 +1,11 @@
 # 3b. Parked-decision burn-down: setup
 
-The attended queue's attention view is deliberately narrow: a human-gated
-label **without** a machine escalation-marker comment is a parked item, not
-an escalation, and never lists. That protects real worker questions from
-being buried, and it means parked decisions, decision-pending items, and
-decisions deferred with a named recheck trigger belong to no standing lane.
-Left alone they rot; a fired trigger looks exactly like a dormant one. This
-template is the deliberate act that owns them.
+The attended queue lists a parked item (held for a person **without** a
+machine escalation-marker comment) as `[human-gated]`: always last, oldest
+first. It ranks none of them by impact, and no standing lane sweeps decisions
+deferred with a named recheck trigger. Left alone they rot; a fired trigger
+looks exactly like a dormant one. This template is the deliberate act that
+owns them.
 
 **When to run it:** after the attended queue drains (same session is fine,
 since the queue's rows always take precedence), or as its own session. **One

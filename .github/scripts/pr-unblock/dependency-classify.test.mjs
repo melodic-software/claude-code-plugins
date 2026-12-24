@@ -7,7 +7,6 @@ import { test } from "node:test";
 import { tempDir } from "../lib/github-test-helpers.mjs";
 
 import {
-  classifierGaps,
   classify,
   contentReason,
   contentStep,
@@ -20,11 +19,8 @@ import {
   parseConfig,
   pinSwapRefusal,
   policyPath,
-  provenanceReasons,
-  pushRefusal,
   reviewOnly,
   usesOnly,
-  withProvenance,
 } from "./dependency-classify.mjs";
 
 test("policyPath takes the standards checkout STANDARDS_DIR names, else the fallback", () => {
@@ -52,11 +48,12 @@ const commit = (message, { sha = "d".repeat(40), name = "dependabot[bot]", email
   sha,
   commit: { message, author: { name, email }, ...signed },
 });
+const ACTIONS_BOT = { name: "github-actions[bot]", email: "41898282+github-actions[bot]@users.noreply.github.com" };
 
 const NO_POLICY = { autoMerge: { reviewOnly: [] } };
 
-const tier = (title, { body = "", ref = NPM, ci = "success", commits = [] } = {}) =>
-  classify({ author: "dependabot[bot]", headRef: ref, title, body, labels: [], ciStatus: ci, commits, policy: NO_POLICY });
+const tier = (title, { body = "", ref = NPM, ci = "success", commits = [], policy = NO_POLICY } = {}) =>
+  classify({ author: "dependabot[bot]", headRef: ref, title, body, labels: [], ciStatus: ci, commits, policy });
 
 test("a pull request another author opened is not classified", () => {
   assert.equal(classify({ author: "octocat", title: "bump x from 1.0.0 to 1.0.1" }), null);
@@ -116,8 +113,7 @@ test("an actions update from an unlisted publisher is review", () => {
 const OWN_POLICY = { ...NO_POLICY, fastTrack: { own: ["melodic-software/*"] } };
 const RUN_CLI = "melodic-software/ci-workflows/.github/actions/run-claude-cli";
 const OWN_REF = "dependabot/github_actions/first-party-actions-0a1b2c3d4e";
-const own = (title, { body = "", commits = [], policy = OWN_POLICY } = {}) =>
-  classify({ author: "dependabot[bot]", headRef: OWN_REF, title, body, labels: [], ciStatus: "success", commits, policy });
+const own = (title, options = {}) => tier(title, { ref: OWN_REF, policy: OWN_POLICY, ...options });
 const ownGroup = (...lines) => [`build: Bump the first-party-actions group across 1 directory with ${lines.length} updates`, lines.map(([name, from, to]) => `Updates \`${name}\` from ${from} to ${to}\n`).join("")];
 
 test("an own release's 0.x minor update is auto", () => {
@@ -386,8 +382,7 @@ test("paths another checked commit touched pass", () => {
 
 const ACTIONS_COMMIT = commit("chore(plugins): release bump [dependabot skip]", {
   sha: "e".repeat(40),
-  name: "github-actions[bot]",
-  email: "41898282+github-actions[bot]@users.noreply.github.com",
+  ...ACTIONS_BOT,
 });
 const FIX = commit("fix: adapt [dependabot skip]", { sha: "f".repeat(40), name: "lanes", email: "lanes@example.test" });
 
@@ -466,7 +461,7 @@ test("a Dependabot author GitHub did not verify or commit is review", () => {
 });
 
 test("any github-actions[bot] commit is review, even one touching only covered files", () => {
-  const actions = (message) => commit(message, { sha: H, name: "github-actions[bot]", email: "41898282+github-actions[bot]@users.noreply.github.com" });
+  const actions = (message) => commit(message, { sha: H, ...ACTIONS_BOT });
   const lock = (sha) => (sha === H ? [LOCK.filename] : null);
   for (const message of ["release [dependabot skip]", "release"]) {
     const result = full([commit(""), actions(message)], [LOCK], lock);
@@ -589,201 +584,6 @@ test("classify sends a review-only update to review and leaves the rest auto", (
   assert.deepEqual([omitted.tier, omitted.reasons], ["review", ["dependabot-policy-unreadable"]]);
 });
 
-const REG = "https://registry.npmjs.org";
-const BIOME_OIDC = "88a86367-18c3-4668-9f8d-aa7619d345aa";
-const slsa = (repository, path, ref = "refs/heads/main") => ({
-  attestations: [
-    { predicateType: "https://github.com/npm/attestation/tree/main/specs/publish/v0.1", bundle: {} },
-    {
-      predicateType: "https://slsa.dev/provenance/v1",
-      bundle: {
-        dsseEnvelope: {
-          payload: Buffer.from(
-            JSON.stringify({ predicate: { buildDefinition: { externalParameters: { workflow: { ref, repository: `https://github.com/${repository}`, path } } } } }),
-          ).toString("base64"),
-        },
-      },
-    },
-  ],
-});
-const packument = (name, rows) => ({
-  name,
-  versions: Object.fromEntries(
-    rows.map(([v, , { attested = false, oidc = null } = {}]) => [
-      v,
-      {
-        version: v,
-        dist: attested ? { attestations: { url: `${REG}/-/npm/v1/attestations/${name}@${v}`, provenance: { predicateType: "https://slsa.dev/provenance/v1" } } } : {},
-        _npmUser: oidc ? { name: "GitHub Actions", trustedPublisher: { id: "github", oidcConfigId: oidc } } : { name: "someone" },
-      },
-    ]),
-  ),
-  time: { created: "2020-01-01T00:00:00.000Z", ...Object.fromEntries(rows.map(([v, at]) => [v, at])) },
-});
-function registry(pages) {
-  const calls = [];
-  const get = async (url, accept) => {
-    calls.push(url);
-    if (!Object.hasOwn(pages, url) || pages[url] instanceof Error) {
-      throw pages[url] ?? new Error(`HTTP 404 ${url}`);
-    }
-    assert.ok(accept, "every read names its media type");
-    return structuredClone(pages[url]);
-  };
-  return { get, calls };
-}
-const BIOME = "@biomejs/biome";
-const biomePages = (newAttestation = slsa("biomejs/biome", ".github/workflows/release.yml"), newRow = { attested: true, oidc: `oidc:${BIOME_OIDC}` }) => ({
-  [`${REG}/@biomejs%2Fbiome`]: packument(BIOME, [
-    ["2.5.12", "2026-09-01T00:00:00Z", { attested: true, oidc: `oidc:${BIOME_OIDC}` }],
-    ["2.5.13", "2026-09-20T00:00:00Z", { attested: true, oidc: `oidc:${BIOME_OIDC}` }],
-    ["2.6.0-beta.1", "2026-10-01T00:00:00Z", {}],
-    ["2.5.14", "2026-10-10T00:00:00Z", newRow],
-  ]),
-  [`${REG}/-/npm/v1/attestations/@biomejs%2Fbiome@2.5.13`]: slsa("biomejs/biome", ".github/workflows/release.yml"),
-  ...(newAttestation ? { [`${REG}/-/npm/v1/attestations/@biomejs%2Fbiome@2.5.14`]: newAttestation } : {}),
-});
-const npmUpdate = (name, version) => [{ name, major: false, version }];
-
-test("an npm release from the same repository and workflow as the previous one passes", async () => {
-  const { get, calls } = registry(biomePages());
-  assert.deepEqual(await provenanceReasons(npmUpdate(BIOME, "2.5.14"), "npm_and_yarn", get), []);
-  assert.equal(calls.length, 3);
-});
-
-test("a release workflow on a new tag ref is the same identity", async () => {
-  const { get } = registry(biomePages(slsa("biomejs/biome", ".github/workflows/release.yml", "refs/tags/v2.5.14")));
-  assert.deepEqual(await provenanceReasons(npmUpdate(BIOME, "2.5.14"), "npm_and_yarn", get), []);
-});
-
-test("a release that drops its attestation, or comes from another repository or workflow, is review", async () => {
-  const dropped = registry(biomePages(null, {}));
-  assert.deepEqual(await provenanceReasons(npmUpdate(BIOME, "2.5.14"), "npm_and_yarn", dropped.get), [`provenance-missing:${BIOME}`]);
-  const publisherOnly = registry(biomePages(null, { oidc: BIOME_OIDC }));
-  assert.deepEqual(await provenanceReasons(npmUpdate(BIOME, "2.5.14"), "npm_and_yarn", publisherOnly.get), [`provenance-changed:${BIOME}`]);
-  for (const [repository, path] of [
-    ["someone/biome", ".github/workflows/release.yml"],
-    ["biomejs/biome", ".github/workflows/other.yml"],
-  ]) {
-    const moved = registry(biomePages(slsa(repository, path)));
-    assert.deepEqual(await provenanceReasons(npmUpdate(BIOME, "2.5.14"), "npm_and_yarn", moved.get), [`provenance-changed:${BIOME}`], repository + path);
-  }
-});
-
-test("a trusted publisher's oidcConfigId compares with any oidc: prefix stripped", async () => {
-  const name = "@anthropic-ai/claude-code";
-  const pages = (oidc) => ({
-    [`${REG}/@anthropic-ai%2Fclaude-code`]: packument(name, [
-      ["2.1.301", "2026-10-01T00:00:00Z", { oidc: `oidc:${BIOME_OIDC}` }],
-      ["2.1.302", "2026-10-02T00:00:00Z", { oidc }],
-    ]),
-  });
-  assert.deepEqual(await provenanceReasons(npmUpdate(name, "2.1.302"), "npm_and_yarn", registry(pages(BIOME_OIDC)).get), []);
-  assert.deepEqual(await provenanceReasons(npmUpdate(name, "2.1.302"), "npm_and_yarn", registry(pages("ed8551cb-3303-4af8-bcf8-5818707a0f2d")).get), [
-    `provenance-changed:${name}`,
-  ]);
-  assert.deepEqual(await provenanceReasons(npmUpdate(name, "2.1.302"), "npm_and_yarn", registry(pages(null)).get), [`provenance-missing:${name}`]);
-});
-
-test("a package that never had provenance passes, and costs one read", async () => {
-  const { get, calls } = registry({
-    [`${REG}/markdownlint-cli2`]: packument("markdownlint-cli2", [
-      ["0.18.0", "2026-08-01T00:00:00Z"],
-      ["0.18.1", "2026-09-01T00:00:00Z"],
-    ]),
-  });
-  assert.deepEqual(await provenanceReasons(npmUpdate("markdownlint-cli2", "0.18.1"), "npm_and_yarn", get), []);
-  assert.equal(calls.length, 1);
-});
-
-test("a registry read that fails, a version the registry lacks, or no version is unreadable", async () => {
-  assert.deepEqual(await provenanceReasons(npmUpdate(BIOME, "2.5.14"), "npm_and_yarn", registry({}).get), [`provenance-unreadable:${BIOME}`]);
-  const pages = biomePages();
-  pages[`${REG}/-/npm/v1/attestations/@biomejs%2Fbiome@2.5.13`] = new Error("timeout");
-  assert.deepEqual(await provenanceReasons(npmUpdate(BIOME, "2.5.14"), "npm_and_yarn", registry(pages).get), [`provenance-unreadable:${BIOME}`]);
-  const garbled = biomePages({ attestations: [{ predicateType: "https://slsa.dev/provenance/v1", bundle: { dsseEnvelope: { payload: "not json" } } }] });
-  assert.deepEqual(await provenanceReasons(npmUpdate(BIOME, "2.5.14"), "npm_and_yarn", registry(garbled).get), [`provenance-unreadable:${BIOME}`]);
-  assert.deepEqual(await provenanceReasons(npmUpdate(BIOME, "9.9.9"), "npm_and_yarn", registry(biomePages()).get), [`provenance-unreadable:${BIOME}`]);
-  assert.deepEqual(await provenanceReasons([{ name: BIOME, major: false, version: null }], "npm_and_yarn", registry(biomePages()).get), [
-    `provenance-unreadable:${BIOME}`,
-  ]);
-});
-
-test("past the per-PR read cap every remaining update is unreadable", async () => {
-  const { get } = registry(biomePages());
-  const two = [...npmUpdate(BIOME, "2.5.14"), ...npmUpdate(BIOME, "2.5.14")];
-  assert.deepEqual(await provenanceReasons(two, "npm_and_yarn", get, 4), [`provenance-unreadable:${BIOME}`]);
-  assert.deepEqual(await provenanceReasons(two, "npm_and_yarn", registry(biomePages()).get, 6), []);
-});
-
-const PYPI_SIMPLE = "https://pypi.org/simple/numpy/";
-const integrity = (file) => `https://pypi.org/integrity/numpy/${file.split("-")[1]}/${file}/provenance`;
-const pypiPages = ({ newPublisher = { kind: "GitHub", repository: "numpy/numpy-release", workflow: "wheels.yml" } } = {}) => {
-  const files = [
-    ["numpy-2.3.4-cp312-cp312-manylinux_2_28_x86_64.whl", "2025-10-15T16:15:56Z", true],
-    ["numpy-2.3.4.tar.gz", "2025-10-15T16:10:00Z", true],
-    ["numpy-2.4.0rc1-cp312-cp312-manylinux_2_28_x86_64.whl", "2025-11-01T00:00:00Z", false],
-    ["numpy-2.3.5-cp312-cp312-manylinux_2_28_x86_64.whl", "2025-11-16T22:50:02Z", newPublisher !== null],
-    ["numpy-2.3.5.tar.gz", "2025-11-16T22:40:00Z", newPublisher !== null],
-  ];
-  const publisher = { environment: "pypi", kind: "GitHub", repository: "numpy/numpy-release", workflow: "wheels.yml" };
-  return {
-    [PYPI_SIMPLE]: {
-      meta: { "api-version": "1.4" },
-      name: "numpy",
-      versions: ["2.3.4", "2.3.5", "2.4.0rc1"],
-      files: files.map(([filename, at, attested]) => ({ filename, "upload-time": at, yanked: false, ...(attested ? { provenance: integrity(filename) } : {}) })),
-    },
-    [integrity(files[0][0])]: { version: 1, attestation_bundles: [{ publisher }] },
-    [integrity(files[1][0])]: { version: 1, attestation_bundles: [{ publisher }] },
-    ...(newPublisher ? { [integrity(files[3][0])]: { version: 1, attestation_bundles: [{ publisher: newPublisher }] } } : {}),
-    ...(newPublisher ? { [integrity(files[4][0])]: { version: 1, attestation_bundles: [{ publisher: newPublisher }] } } : {}),
-  };
-};
-const pipUpdate = (version = "2.3.5") => [{ name: "numpy", major: false, version }];
-
-test("a PyPI release keeps its PEP 740 publisher, or is review", async () => {
-  assert.deepEqual(await provenanceReasons(pipUpdate(), "pip", registry(pypiPages()).get), []);
-  assert.deepEqual(await provenanceReasons(pipUpdate(), "pip", registry(pypiPages({ newPublisher: null })).get), ["provenance-missing:numpy"]);
-  const moved = { kind: "GitHub", repository: "someone/numpy", workflow: "wheels.yml" };
-  assert.deepEqual(await provenanceReasons(pipUpdate(), "pip", registry(pypiPages({ newPublisher: moved })).get), ["provenance-changed:numpy"]);
-  assert.deepEqual(await provenanceReasons(pipUpdate("9.9.9"), "pip", registry(pypiPages()).get), ["provenance-unreadable:numpy"]);
-  assert.deepEqual(await provenanceReasons(pipUpdate(), "pip", registry({}).get), ["provenance-unreadable:numpy"]);
-});
-
-test("github_actions and other ecosystems are not read: the publisher allowlist covers actions", async () => {
-  const { get, calls } = registry({});
-  assert.deepEqual(await provenanceReasons(npmUpdate("actions/checkout", "4.2.0"), "github_actions", get), []);
-  assert.equal(calls.length, 0);
-});
-
-test("only an auto classification spends registry reads, and a provenance reason makes it review", async () => {
-  const auto = tier("bump x from 1.2.0 to 1.3.0");
-  let reads = 0;
-  const found = async () => {
-    reads += 1;
-    return ["provenance-changed:x"];
-  };
-  const reviewed = await withProvenance(auto, found);
-  assert.deepEqual([reviewed.tier, reviewed.reasons, reads], ["review", ["provenance-changed:x"], 1]);
-  assert.equal(auto.updates[0].version, "1.3.0");
-  const major = tier("bump x from 1.2.0 to 2.0.0");
-  assert.equal(await withProvenance(major, found), major);
-  assert.equal(reads, 1);
-  assert.equal(await withProvenance(auto, async () => []), auto);
-});
-
-test("a review that only a parse gap caused is a classifier gap; any other reason is not", () => {
-  assert.deepEqual(classifierGaps(["unparsed-updates"]), ["unparsed-updates"]);
-  assert.deepEqual(classifierGaps(["sources-disagree", "provenance-unreadable:x"]), ["sources-disagree", "provenance-unreadable:x"]);
-  for (const reason of ["dependabot-config-unreadable", "dependabot-policy-unreadable"]) {
-    assert.deepEqual(classifierGaps([reason]), [reason]);
-  }
-  assert.deepEqual(classifierGaps(["provenance-unreadable:x", "major:y"]), []);
-  assert.deepEqual(classifierGaps(["provenance-changed:x"]), []);
-  assert.deepEqual(classifierGaps([]), []);
-});
-
 const FIX_PKG = (deps, extra = {}) => JSON.stringify({ name: "p", scripts: { test: "node t.js" }, dependencies: deps, ...extra });
 const FIX_LOCK = (entries) => JSON.stringify({ lockfileVersion: 3, packages: { "": {}, ...entries } });
 const INTEGRITY = `sha512-${"A".repeat(86)}==`;
@@ -896,15 +696,7 @@ const FIX_VECTORS = [
   ["requirements.txt", "numpy==2.5.3\n", "numpy>=2.5.4\n", "requirements-line"],
   ["requirements.txt", "-r base.txt\nnumpy==2.5.3\n", "-r base.txt\nnumpy==2.5.4\n", null],
   ["setup.py", "", "", "content-unchecked"],
-  ["package.json", FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.316": true, "e@1.0.0": true } }), FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.317": true, "e@1.0.0": true } }), null],
-  ["package.json", FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.316": true } }), FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.318": true } }), "package-json-key:allowScripts"],
-  ["package.json", FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.316": true } }), FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code": true } }), "package-json-key:allowScripts"],
-  ["package.json", FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.316": true } }), FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@*": true } }), "package-json-key:allowScripts"],
-  ["package.json", FIX_PKG({ "@anthropic-ai/claude-code": "^2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.316": true } }), FIX_PKG({ "@anthropic-ai/claude-code": "^2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.317": true } }), "package-json-key:allowScripts"],
   ["package.json", FIX_PKG({ x: "1.0.1" }, { allowScripts: { "x@1.0.0": true } }), FIX_PKG({ x: "1.0.1" }, { allowScripts: { "x@1.0.1": true } }), "package-json-key:allowScripts"],
-  ["package.json", FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.316": true } }), FIX_PKG({ "@anthropic-ai/claude-code": "2.1.300" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.300": true } }), "package-json-key:allowScripts"],
-  ["package.json", FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.316": true } }), FIX_PKG({ "@anthropic-ai/claude-code": "2.1.318" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.318": true } }), "package-json-key:allowScripts"],
-  ["package.json", FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.316": true, "e@1.0.0": true } }), FIX_PKG({ "@anthropic-ai/claude-code": "2.1.317" }, { allowScripts: { "@anthropic-ai/claude-code@2.1.317": true, "e@1.0.0": true, "f@1.0.0": true } }), "package-json-key:allowScripts"],
 ];
 
 test("the fix rule admits a version change and refuses anything else", () => {
@@ -936,93 +728,6 @@ test("Dependabot's commit is matched on its account ids, not its author text alo
   assert.ok(!isDependabotSigned({ ...own, committer: { id: 5 } }));
   assert.ok(!isDependabotSigned({ ...own, commit: { ...own.commit, verification: { verified: false, reason: "unsigned" } } }));
   assert.ok(!isDependabotSigned({ ...own, commit: { ...own.commit, author: { name: "x", email: "x@example.com" } } }));
-});
-
-const [D, D2, B, A, X, ZERO] = ["d", "c", "e", "f", "9", "0"].map((c) => c.repeat(40));
-const PUSH_VECTORS = [
-  { why: "Dependabot's own branch", commits: [[D, "dependabot", []]], pushes: [["branch_creation", "dependabot", ZERO, D]], want: null },
-  {
-    why: "a lanes App fix on top, pushed by the App",
-    commits: [[D, "dependabot", []], [A, "lane", [D]]],
-    pushes: [["push", "lane", D, A], ["branch_creation", "dependabot", ZERO, D]],
-    want: null,
-  },
-  {
-    why: "a lanes App push carrying a Dependabot-authored commit under its tip",
-    commits: [[D, "dependabot", []], [D2, "dependabot", [D]], [A, "lane", [D2]]],
-    pushes: [["push", "lane", D, A], ["branch_creation", "dependabot", ZERO, D]],
-    want: "pushed-by:agent-lanes[bot]",
-  },
-  {
-    why: "a lanes App push carrying a github-actions[bot] commit under its tip",
-    commits: [[D, "dependabot", []], [B, "actions", [D]], [A, "lane", [B]]],
-    pushes: [["push", "lane", D, A], ["branch_creation", "dependabot", ZERO, D]],
-    want: "pushed-by:agent-lanes[bot]",
-  },
-  {
-    why: "a github-actions[bot] commit, pushed by github-actions[bot]",
-    commits: [[D, "dependabot", []], [B, "actions", [D]]],
-    pushes: [["push", "actions", D, B], ["branch_creation", "dependabot", ZERO, D]],
-    want: "pushed-by:github-actions[bot]",
-  },
-  {
-    why: "a github-actions[bot] push carrying a Dependabot-authored commit",
-    commits: [[D, "dependabot", []], [D2, "dependabot", [D]], [B, "actions", [D2]]],
-    pushes: [["push", "actions", D, B], ["branch_creation", "dependabot", ZERO, D]],
-    want: "pushed-by:github-actions[bot]",
-  },
-  {
-    why: "a Dependabot push carrying a lanes App commit",
-    commits: [[D, "dependabot", []], [A, "lane", [D]]],
-    pushes: [["push", "dependabot", D, A], ["branch_creation", "dependabot", ZERO, D]],
-    want: "pushed-by:dependabot[bot]",
-  },
-  {
-    why: "a lanes App force push that rewrote Dependabot's commit",
-    commits: [[D2, "dependabot", []], [A, "lane", [D2]]],
-    pushes: [["force_push", "lane", D, A], ["branch_creation", "dependabot", ZERO, D]],
-    want: "pushed-by:agent-lanes[bot]",
-  },
-  {
-    why: "a push by a person",
-    commits: [[D, "dependabot", []], [X, "other", [D]]],
-    pushes: [["push", "person", D, X], ["branch_creation", "dependabot", ZERO, D]],
-    want: "pushed-by:maintainer",
-  },
-  {
-    why: "a history that misses the push bringing a commit",
-    commits: [[D, "dependabot", []], [D2, "dependabot", [D]], [A, "lane", [D2]]],
-    pushes: [["push", "lane", D2, A], ["branch_creation", "dependabot", ZERO, D]],
-    want: "push-history-incomplete",
-  },
-  {
-    why: "a history whose newest push is not the head",
-    commits: [[D, "dependabot", []], [A, "lane", [D]]],
-    pushes: [["branch_creation", "dependabot", ZERO, D]],
-    head: A,
-    want: "push-history-incomplete",
-  },
-];
-const APP_ID = 337595936;
-const PUSHERS = {
-  dependabot: { login: "dependabot[bot]", id: 49699333, type: "Bot" },
-  actions: { login: "github-actions[bot]", id: 41898282, type: "Bot" },
-  lane: { login: "agent-lanes[bot]", id: APP_ID, type: "Bot" },
-  person: { login: "maintainer", id: 5, type: "User" },
-};
-const vectorCommit = ([sha, author, parents]) => {
-  const authored = {
-    dependabot: commit("x", { sha }),
-    actions: commit("bump [dependabot skip]", { sha, name: "github-actions[bot]", email: "41898282+github-actions[bot]@users.noreply.github.com" }),
-  }[author] ?? { ...commit("fix", { sha, name: "x", email: "x@x" }), author: { id: author === "lane" ? APP_ID : 5 } };
-  return { ...authored, parents: parents.map((parent) => ({ sha: parent })) };
-};
-
-test("every commit arrives in its own author's push", () => {
-  for (const vector of PUSH_VECTORS) {
-    const history = vector.pushes.map(([activity_type, who, before, after]) => ({ activity_type, before, after, actor: PUSHERS[who] }));
-    assert.equal(pushRefusal(history, vector.head ?? history[0].after, vector.commits.map(vectorCommit), APP_ID), vector.want, vector.why);
-  }
 });
 
 const SHA_A = "a".repeat(40);

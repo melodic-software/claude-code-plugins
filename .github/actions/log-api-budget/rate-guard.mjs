@@ -13,43 +13,8 @@ export const SIGNALS = Object.freeze({
 
 const MAX_RESET = 999_999_999_999;
 
-/**
- * The one copy of how long a job may wait out a rate limit before it stops and
- * leaves the run to the lost-run reconciler, in seconds (outage posture
- * element 1, docs/conventions/pr-pipeline/README.md). A workflow cannot import
- * this module, so each literal below is pinned to it by rate-guard.test.mjs:
- * - `step`: one process's waits, summed. The latch's budget for rate-limit
- *   waits and, counted apart, a client's 5xx retries (retryServerErrors), and
- *   the `rate-limit-wait-seconds` default of check-contract and
- *   aggregate-results, which ci-status's report-ci-status composite keeps.
- * - `ciStatusReads`: ci-status's reads, from the job's start: its
- *   GH_READ_JOB_SECONDS less GH_READ_MARGIN_SECONDS.
- * - `rerunCiStatus`: pr-dispatch-feedback.yml's rerun-ci-status find step,
- *   its POLL_LIMIT_SECONDS.
- * - `rerunCiStatusRate`: that step's rate-limit waits, counted with the
- *   poll's, its RATE_WAIT_SECONDS. The job's timeout-minutes holds it, and
- *   the reconciler's PENDING_BACKOFF_MINUTES holds the timeout, so no
- *   recovery waits longer.
- * - `workResolveIssue`: waitBudgetMs's cap, the most a caller may set as
- *   check-kill-switch's `wait-seconds` input or as API_BUDGET_WAIT_SECONDS,
- *   which createRateLimitLatch and handoff-evidence.sh read.
- * - `mergeGroup`: one merge-group run's waits for a pool's reset, together.
- *   check-plugins' read of the queued pull request waits first, up to all of
- *   it (QUEUED_PR_WAIT_SECONDS), before the bump, fragment, release and
- *   vendor gates refuse and eject the group; ci-status's verdict reader,
- *   whose job needs check-plugins, waits only what that left
- *   (MERGE_GROUP_WAIT_SECONDS less the job's queued-pr-waited output, as
- *   BABYSIT_READ_FLOOR_WAIT_SECONDS) for a reset after a read it did not send
- *   below the read floor, then judges again (owner decision D417), and with
- *   nothing left its refusal stands. Each job's timeout-minutes holds the
- *   whole wait, on top of check-plugins' 9 and ci-status's
- *   GH_READ_JOB_SECONDS. The merge queue's check_response_timeout_minutes,
- *   30 (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch),
- *   must hold the wait and the run's work. ci-status starts after the slowest
- *   lane, so a reader's wait adds to the whole run: the longest of 100 recent
- *   merge-group runs took 1,002 s (ci-status from 303 s, for 696 s), so 10
- *   minutes of waiting leaves about 3 to spare.
- */
+// mergeGroup plus the run's work must fit the merge queue's check_response_timeout_minutes, 30:
+// https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch
 export const WAIT_BUDGET_SECONDS = Object.freeze({ step: 60, ciStatusReads: 765, rerunCiStatus: 600, rerunCiStatusRate: 720, workResolveIssue: 1200, mergeGroup: 600 });
 
 export const SERVER_RETRY_BUDGET_MS = WAIT_BUDGET_SECONDS.step * 1000;
@@ -96,7 +61,7 @@ function readDefaults(path) {
   return defaults;
 }
 
-export function apiLimitsOrBuiltIn({ resolvedPath = process.env.RESOLVED_CONFIG, defaultsPath = DEFAULTS, log = (line) => console.log(line) } = {}) {
+export function apiLimitsOrBuiltIn({ resolvedPath = process.env.RESOLVED_CONFIG, defaultsPath = DEFAULTS, log = (line) => process.stdout.write(`${line}\n`) } = {}) {
   try {
     return apiLimits({ resolvedPath, defaultsPath });
   } catch (error) {
@@ -120,8 +85,10 @@ export function apiLimits({ resolvedPath = process.env.RESOLVED_CONFIG, defaults
   );
 }
 
+const pathOf = (url) => String(url).replace(/^[a-z]+:\/\/[^/]+/i, "");
+
 export function poolOf(url) {
-  const path = String(url).replace(/^[a-z]+:\/\/[^/]+/i, "");
+  const path = pathOf(url);
   if (/\/graphql(\?|$)/.test(path)) {
     return "graphql";
   }
@@ -146,7 +113,7 @@ export function isContentWrite(url, method = "GET", body) {
     }
     return /^\s*mutation\b/.test(query);
   }
-  return CONTENT_PATH.test(String(url).replace(/^[a-z]+:\/\/[^/]+/i, ""));
+  return CONTENT_PATH.test(pathOf(url));
 }
 
 export const entryOf = (pool, token = process.env.API_BUDGET_TOKEN) =>
@@ -231,14 +198,18 @@ export function routeOf(url) {
   return route.length > 80 ? "other" : route;
 }
 
+function appendState(dir, sub, file, line) {
+  mkdirSync(join(dir, sub), { recursive: true });
+  appendFileSync(join(dir, sub, file), line);
+}
+
 export function recordReading({ token = process.env.API_BUDGET_TOKEN, dir = process.env.RUNNER_TEMP, status, headers, route }) {
   if (!dir || !/^[a-z][a-z0-9-]{0,39}$/.test(token ?? "")) {
     return;
   }
   const line = readingLine(status, headers, route);
   try {
-    mkdirSync(join(dir, "api-budget"), { recursive: true });
-    appendFileSync(join(dir, "api-budget", token), line);
+    appendState(dir, "api-budget", token, line);
     scriptCalls.count(token, line);
   } catch {
   }
@@ -254,8 +225,7 @@ export function recordFailure({ method, url, status, dir = process.env.RUNNER_TE
     if (verb === "GET" && status === 404 && /^(\/api\/v3)?\/repos\/[^/]+\/[^/]+\/git\/ref\/tags\/./.test(path)) {
       return;
     }
-    mkdirSync(join(dir, "lane-run-report"), { recursive: true });
-    appendFileSync(join(dir, "lane-run-report", "api-failures.jsonl"), `${JSON.stringify({ method: String(method ?? "GET").toUpperCase(), path, status })}\n`);
+    appendState(dir, "lane-run-report", "api-failures.jsonl", `${JSON.stringify({ method: verb, path, status })}\n`);
   } catch {
   }
 }
@@ -325,13 +295,14 @@ export function recordContentWrite({ dir = process.env.RUNNER_TEMP, at }) {
     return;
   }
   try {
-    mkdirSync(join(dir, "api-budget"), { recursive: true });
-    appendFileSync(join(dir, "api-budget", "content-creation"), `${at}\n`);
+    appendState(dir, "api-budget", "content-creation", `${at}\n`);
   } catch {
   }
 }
 
 const headerReader = (headers) => (typeof headers?.get === "function" ? (name) => headers.get(name) : (name) => headers?.[name]);
+
+const rateCounts = ({ headers }) => ["limit", "remaining"].map((name) => Number(headerReader(headers)(`x-ratelimit-${name}`)));
 
 const intHeader = (get, name) => {
   const value = String(get(name) ?? "");
@@ -349,13 +320,15 @@ const parseBody = (body) => {
   }
 };
 
+const errorsOf = (parsed) => (Array.isArray(parsed?.errors) ? parsed.errors : []);
+
 export function serverErrorHold({ status, headers, body }) {
   const get = headerReader(headers);
   if (!(status >= 500 && status <= 599) || intHeader(get, "retry-after") === null || intHeader(get, "x-ratelimit-remaining") === 0) {
     return false;
   }
   const parsed = parseBody(body);
-  const errors = Array.isArray(parsed?.errors) ? parsed.errors : [];
+  const errors = errorsOf(parsed);
   const texts = [parsed?.message, ...errors.map((error) => error?.message)].map((text) => String(text ?? ""));
   return !texts.some((text) => SIGNALS.message.test(text)) && !errors.some((error) => error?.type === SIGNALS.graphqlErrorType);
 }
@@ -390,7 +363,7 @@ export function classify({ url, status, headers, body }, { now = Date.now(), rea
   const limit = intHeader(get, "x-ratelimit-limit");
   const reset = intHeader(get, "x-ratelimit-reset");
   const retryAfter = intHeader(get, "retry-after");
-  const errors = Array.isArray(parsed?.errors) ? parsed.errors : [];
+  const errors = errorsOf(parsed);
   const messages = [parsed?.message, ...(graphqlPool ? errors.map((error) => error?.message) : [])].map((text) => String(text ?? ""));
   const flagged = SIGNALS.statuses.includes(status) || graphqlPool;
   const message = flagged && messages.some((text) => SIGNALS.message.test(text));
@@ -408,12 +381,6 @@ export function classify({ url, status, headers, body }, { now = Date.now(), rea
   return { latched, low, reset_source: source, reset: Math.min(at, MAX_RESET), pool };
 }
 
-/**
- * How long to hold a read before sending it again, in ms, or null when the
- * answer is no rate limit. Retry-After counts from the answer, so it is waited
- * exactly. `secondaryOn429` reads a 429 whose window is not spent as a
- * secondary limit, held SIGNALS.fallbackSeconds rather than the latch's hour.
- */
 export function limitWaitMs(answer, { now = Date.now(), secondaryOn429 = false } = {}) {
   const verdict = classify(answer, { now, secondaryOn429 });
   if (!verdict.latched) {
@@ -479,6 +446,8 @@ function failProcess() {
 const STOP_LINE = /^([a-z_]+|\*) (\d{1,12})$/;
 const STOP_FILE = process.env.RUNNER_TEMP ? join(process.env.RUNNER_TEMP, "api-budget", "stop") : null;
 
+const raiseStop = (stops, pool, reset) => stops.set(pool, Math.max(stops.get(pool) ?? 0, reset));
+
 function readStops(path, log) {
   const stops = new Map();
   let text = "";
@@ -493,7 +462,7 @@ function readStops(path, log) {
   for (const line of text.split("\n").slice(0, -1)) {
     const [, pool, reset] = STOP_LINE.exec(line) ?? [];
     if (pool) {
-      stops.set(pool, Math.max(stops.get(pool) ?? 0, Number(reset)));
+      raiseStop(stops, pool, Number(reset));
     }
   }
   return stops;
@@ -501,30 +470,22 @@ function readStops(path, log) {
 
 const CAUSE_LINE = /^([a-z_]+|\*) (\d{1,12}) (limit|server-5\d\d)$/;
 
-function readCauses(path) {
-  let text = "";
+function readLines(path) {
   try {
-    text = path ? readFileSync(path, "utf8") : "";
+    return path ? readFileSync(path, "utf8").split("\n").slice(0, -1) : [];
   } catch {
-    text = "";
+    return [];
   }
-  return text
-    .split("\n")
-    .slice(0, -1)
+}
+
+function readCauses(path) {
+  return readLines(path)
     .map((line) => CAUSE_LINE.exec(line))
     .filter(Boolean)
     .map(([, pool, reset, cause]) => ({ pool, reset: Number(reset), cause }));
 }
 
-function readFallbacks(path) {
-  let text = "";
-  try {
-    text = path ? readFileSync(path, "utf8") : "";
-  } catch {
-    text = "";
-  }
-  return new Set(text.split("\n").slice(0, -1).filter((line) => STOP_LINE.test(line)));
-}
+const readFallbacks = (path) => new Set(readLines(path).filter((line) => STOP_LINE.test(line)));
 
 function serverHeld(causes, stops, pools, at) {
   const ending = at === null ? [] : [...new Set(pools)].filter((pool) => stops.get(pool) === at);
@@ -542,7 +503,7 @@ function serverHeld(causes, stops, pools, at) {
 export function createRateLimitLatch(options = {}) {
   const {
     now = () => Date.now(),
-    log = (line) => console.log(line),
+    log = (line) => process.stdout.write(`${line}\n`),
     fail = failProcess,
     limits = () => apiLimitsOrBuiltIn({ log }),
     stopFile = STOP_FILE,
@@ -622,15 +583,6 @@ export function createRateLimitLatch(options = {}) {
     throw stop;
   }
 
-  function parseObserveOptions(optionsOrToken, rest) {
-    if (rest.length === 0 && optionsOrToken && typeof optionsOrToken === "object") {
-      const { token, resend = false, floorGraceMs = 0 } = optionsOrToken;
-      return { token, resend, floorGraceMs };
-    }
-    const [resend = false, floorGraceMs = 0] = rest;
-    return { token: optionsOrToken, resend, floorGraceMs };
-  }
-
   function appendStopFiles(key, fallback) {
     if (!stopFile) return "";
     try {
@@ -653,7 +605,7 @@ export function createRateLimitLatch(options = {}) {
     return ({ pool: held, reset, reset_source }) => {
       const key = `${held} ${reset}`;
       if (!recorded.has(key)) {
-        stops.set(held, Math.max(stops.get(held) ?? 0, reset));
+        raiseStop(stops, held, reset);
         const fallback = reset_source === "fallback";
         if (fallback) fallbacks.add(key);
         recorded.set(key, appendStopFiles(key, fallback));
@@ -693,8 +645,7 @@ export function createRateLimitLatch(options = {}) {
   async function handleLatchedVerdict({ url, method, response, body, verdict, stopFloor, resend, record }) {
     const unrecorded = record(verdict);
     const refused = await refusedForLimit(response);
-    const get = headerReader(response.headers);
-    const [limit, remaining] = ["limit", "remaining"].map((name) => Number(get(`x-ratelimit-${name}`)));
+    const [limit, remaining] = rateCounts(response);
     const floored = !refused && stopFloor !== null && remaining > 0 && remaining <= stopFloor * limit;
     const server = !floored && serverErrorHold({ status: response.status, headers: response.headers, body });
     persistCause(verdict, server ? `server-${response.status}` : "limit", unrecorded);
@@ -718,8 +669,7 @@ export function createRateLimitLatch(options = {}) {
     if (!holds) fail();
   }
 
-  async function observe(url, response, method = "GET", optionsOrToken = undefined, ...rest) {
-    const { token, resend, floorGraceMs } = parseObserveOptions(optionsOrToken, rest);
+  async function observe(url, response, method = "GET", { token, resend = false, floorGraceMs = 0 } = {}) {
     const pool = poolOf(url);
     const classifiesBody = SIGNALS.statuses.includes(response.status) || pool === "graphql";
     const needsBody = classifiesBody || response.status >= 500;
@@ -735,8 +685,7 @@ export function createRateLimitLatch(options = {}) {
       await handleLatchedVerdict({ url, method, response, body, verdict, stopFloor, resend, record });
     } else if (verdict.low && !warned.has(pool)) {
       warned.add(pool);
-      const get = headerReader(response.headers);
-      const [limit, remaining] = ["limit", "remaining"].map((name) => Number(get(`x-ratelimit-${name}`)));
+      const [limit, remaining] = rateCounts(response);
       log(`::warning::GitHub's ${pool} API has under its read floor left (${remaining} of ${limit}); reads continue`);
     }
     return verdict;
@@ -753,7 +702,7 @@ export function createRateLimitLatch(options = {}) {
     observe,
     reload() {
       for (const [pool, reset] of readStops(stopFile, log)) {
-        stops.set(pool, Math.max(stops.get(pool) ?? 0, reset));
+        raiseStop(stops, pool, reset);
       }
       causes.push(...readCauses(causeFile));
       for (const key of readFallbacks(fallbackFile)) {

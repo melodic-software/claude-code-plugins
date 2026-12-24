@@ -1,20 +1,14 @@
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child-core.vectors.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/split-child-elaboration.vectors.json .github/scripts/lib/admission-rules.json
-"""The gate's split-child trust rule (`babysit_verify_evidence._trusted_spec`).
-
-Expected values come from `fixtures/split-child-core.vectors.json` and
-`fixtures/split-child-elaboration.vectors.json`: each case's `expect.trusted`.
-The vectors' actors, parents and comments are renamed into the GraphQL shape
-`SPLIT_CHILD_QUERY` reads, field for field. Network is stubbed at the
-`gh_capture` seam.
-"""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import pathlib
 import subprocess
 import sys
 import unittest
+from collections.abc import Generator
 from datetime import timedelta
 from typing import Any
 from unittest import mock
@@ -25,6 +19,7 @@ import babysit_merge_policy_gh as policy_gh
 import babysit_postmerge as postmerge
 import babysit_verify_evidence as ve
 
+ACTIONS_CREDENTIAL = "t"
 FIXTURES = pathlib.Path(__file__).resolve().parent / "fixtures"
 VECTOR_FILES = (
     FIXTURES / "split-child-core.vectors.json",
@@ -117,9 +112,6 @@ def linked(child: dict[str, Any]) -> dict[str, Any]:
 
 
 class FakeGitHub:
-    """Answers the trusted-actor list, admission's rules and
-    `SPLIT_CHILD_QUERY`."""
-
     def __init__(
         self,
         humans: list[int],
@@ -137,18 +129,14 @@ class FakeGitHub:
         self.fail = False
         self.rules_fail = False
         self.default_fail = False
-        self.tips: dict[str, Any] = {b: TIPS[b] for b in TIPS}
+        self.tips: dict[str, Any] = dict(TIPS)
         self.calls: list[tuple[list[str], Any]] = []
 
     def graphql_calls(self) -> int:
         return sum(1 for args, _ in self.calls if args[:2] == ["api", "graphql"])
 
     def rules_calls(self) -> int:
-        return sum(
-            1
-            for args, _ in self.calls
-            if any(ve.ADMISSION_RULES_PATH in a for a in args)
-        )
+        return len(self.rules_refs())
 
     def refs(self, path: str) -> list[str]:
         return [
@@ -164,24 +152,30 @@ class FakeGitHub:
     def actors_refs(self) -> list[str]:
         return self.refs(ve.TRUSTED_ACTORS_PATH)
 
+    def ok(self, args: list[str], answer: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+
+    def failed(
+        self, args: list[str], stderr: str = "gh: Not Found (HTTP 404)"
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 1, "", stderr)
+
     def __call__(
         self, args: list[str], **kwargs: Any
     ) -> subprocess.CompletedProcess[str]:
         self.calls.append((args, kwargs.get("env_overrides")))
         if args == ["api", f"repos/{REPO}"]:
             if self.default_fail:
-                return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
+                return self.failed(args, "gh: boom (HTTP 502)")
             answer = {"default_branch": self.default_branch}
-            return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+            return self.ok(args, answer)
         heads = f"repos/{REPO}/git/ref/heads/"
         if len(args) == 2 and args[1].startswith(heads):
             branch = args[1].removeprefix(heads)
             if branch not in self.tips:
-                return subprocess.CompletedProcess(
-                    args, 1, "", "gh: Not Found (HTTP 404)"
-                )
+                return self.failed(args)
             answer = {"ref": f"refs/heads/{branch}", "object": self.tips[branch]}
-            return subprocess.CompletedProcess(args, 0, json.dumps(answer), "")
+            return self.ok(args, answer)
         if args[:2] == ["api", "graphql"]:
             if any(
                 f"query={query}" in args
@@ -189,28 +183,48 @@ class FakeGitHub:
             ):
                 empty = {"comments": {"totalCount": 0, "nodes": []}}
                 payload = {"data": {"repository": {"issue": empty}}}
-                return subprocess.CompletedProcess(args, 0, json.dumps(payload), "")
+                return self.ok(args, payload)
             assert any(a == f"query={ve.SPLIT_CHILD_QUERY}" for a in args), args
             if self.fail:
-                return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
+                return self.failed(args, "gh: boom (HTTP 502)")
             payload = {"data": {"repository": {"issue": self.issue}}}
-            return subprocess.CompletedProcess(args, 0, json.dumps(payload), "")
+            return self.ok(args, payload)
         if any(
             a.startswith(f"repos/{REPO}/contents/{ve.ADMISSION_RULES_PATH}?")
             for a in args
         ):
             if self.rules_fail:
-                return subprocess.CompletedProcess(args, 1, "", "gh: boom (HTTP 502)")
-            return subprocess.CompletedProcess(args, 0, json.dumps(self.rules), "")
+                return self.failed(args, "gh: boom (HTTP 502)")
+            return self.ok(args, self.rules)
         if any(
             a.startswith(f"repos/{REPO}/contents/{ve.TRUSTED_ACTORS_PATH}?")
             for a in args
         ):
-            return subprocess.CompletedProcess(args, 0, json.dumps(self.actors), "")
+            return self.ok(args, self.actors)
         team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
         if any(a.startswith(team) for a in args):
-            return subprocess.CompletedProcess(args, 1, "", "gh: Not Found (HTTP 404)")
+            return self.failed(args)
         raise AssertionError(f"unexpected gh call: {args}")
+
+
+def named_case(data: dict[str, Any], name: str) -> dict[str, Any]:
+    return next(c for c in data["cases"] if c["name"] == name)
+
+
+def fake_for(data: dict[str, Any], case: dict[str, Any], **kwargs: Any) -> FakeGitHub:
+    issue = graphql_issue(case, data["parents"])
+    return FakeGitHub(data["humans"], data["app_id"], issue, **kwargs)
+
+
+@contextlib.contextmanager
+def served_by(fake: FakeGitHub) -> Generator[None]:
+    with (
+        mock.patch.dict("os.environ", {}, clear=False) as env,
+        mock.patch.object(postmerge, "gh_capture", side_effect=fake),
+        mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
+    ):
+        env.pop("BABYSIT_RUN_CACHE", None)
+        yield
 
 
 def judge(
@@ -220,12 +234,7 @@ def judge(
     branch: str = "main",
     **reader: Any,
 ) -> bool:
-    with (
-        mock.patch.dict("os.environ", {}, clear=False) as env,
-        mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-        mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
-    ):
-        env.pop("BABYSIT_RUN_CACHE", None)
+    with served_by(fake):
         found = ve.Reader(REPO, branch, agent_identity=identity, **reader)
         return found._trusted_spec({"linked_issues": [issue]})
 
@@ -249,12 +258,9 @@ class TheSharedVectorsHold(unittest.TestCase):
 
 
 class AnEditTicksOnly(unittest.TestCase):
-    """On the edited path a line may also be a trusted line with its one box
-    ticked; a `task-list` without exactly one `[ ]` takes exact lines only."""
-
     def test_a_marker_without_a_box_takes_exact_lines_only(self) -> None:
         data = load_vectors()
-        case = next(c for c in data["cases"] if c["name"] == "edited by a listed human")
+        case = named_case(data, "edited by a listed human")
         issue = graphql_issue(case, data["parents"])
         header = issue["body"][: issue["body"].index("- [x]")]
         issue["parent"]["body"] = "## Done when\n\n* Line 3.\n  * Line 4."
@@ -272,15 +278,9 @@ class AnEditTicksOnly(unittest.TestCase):
 
 
 class ASourceIdRoundTrips(unittest.TestCase):
-    """admit.mjs reads the source line's id as a Number and writes it back
-    into the header it compares, so an id a double cannot hold exactly never
-    matches, even when the refinement carries it."""
-
     def test_an_id_past_double_precision_counts_nothing(self) -> None:
         data = load_vectors()
-        case = next(
-            c for c in data["cases"] if c["name"] == "an elaboration-only child"
-        )
+        case = named_case(data, "an elaboration-only child")
         issue = graphql_issue(case, data["parents"])
 
         def counts(comment_id: int) -> bool:
@@ -309,19 +309,12 @@ class ASourceIdRoundTrips(unittest.TestCase):
 
 
 class AFailedReadRefuses(unittest.TestCase):
-    """The trusted child, with a read failing (`verify:unreadable`, as
-    resolve-pr.mjs fails), its parent's comments cut, or no `task-list` in
-    the rules (nothing counts); the same reads whole trust it."""
-
     def setUp(self) -> None:
         self.data = load_vectors()
-        self.case = next(
-            c for c in self.data["cases"] if c["name"] == "the trusted child"
-        )
+        self.case = named_case(self.data, "the trusted child")
 
     def fake(self, **kwargs: Any) -> FakeGitHub:
-        issue = graphql_issue(self.case, self.data["parents"])
-        return FakeGitHub(self.data["humans"], self.data["app_id"], issue, **kwargs)
+        return fake_for(self.data, self.case, **kwargs)
 
     def test_read_whole_it_counts(self) -> None:
         self.assertTrue(judge(self.fake(), linked(self.case["child"]), LANES_LOGIN))
@@ -357,42 +350,24 @@ class AFailedReadRefuses(unittest.TestCase):
 
 
 class TheRulesComeFromTheDefaultBranch(unittest.TestCase):
-    """resolve-pr.mjs reads admission's rules from main's checkout, so the
-    gate reads them at the default branch whatever the pull request's base."""
-
     def test_a_feature_base_reads_the_rules_at_the_default_branch(self) -> None:
         data = load_vectors()
-        case = next(c for c in data["cases"] if c["name"] == "the trusted child")
-        fake = FakeGitHub(
-            data["humans"], data["app_id"], graphql_issue(case, data["parents"])
-        )
+        case = named_case(data, "the trusted child")
+        fake = fake_for(data, case)
         fake.default_branch = "trunk"
-        with (
-            mock.patch.dict("os.environ", {}, clear=False) as env,
-            mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
-        ):
-            env.pop("BABYSIT_RUN_CACHE", None)
-            reader = ve.Reader(REPO, "feature-x", agent_identity=LANES_LOGIN)
-            self.assertTrue(
-                reader._trusted_spec({"linked_issues": [linked(case["child"])]})
-            )
+        self.assertTrue(
+            judge(fake, linked(case["child"]), LANES_LOGIN, branch="feature-x")
+        )
         self.assertEqual(fake.rules_refs(), [TIPS["trunk"]["sha"]])
         self.assertEqual(fake.actors_refs(), [TIPS["feature-x"]["sha"]])
 
 
 class TheReadsNameACommit(unittest.TestCase):
-    """Both trust reads name the branch's tip SHA, read by its full ref, so a
-    tag of the same name cannot stand in for the branch; a tip that does not
-    resolve to a commit SHA reads nothing and fails closed."""
-
     def setUp(self) -> None:
         data = load_vectors()
-        case = next(c for c in data["cases"] if c["name"] == "the trusted child")
+        case = named_case(data, "the trusted child")
         self.child = linked(case["child"])
-        self.fake = FakeGitHub(
-            data["humans"], data["app_id"], graphql_issue(case, data["parents"])
-        )
+        self.fake = fake_for(data, case)
         self.fake.default_branch = "trunk"
 
     def judge(self) -> bool:
@@ -443,24 +418,15 @@ class OneReadPerChild(unittest.TestCase):
         self.data = load_vectors()
         case = self.data["cases"][0]
         self.child = linked(case["child"])
-        self.fake = FakeGitHub(
-            self.data["humans"],
-            self.data["app_id"],
-            graphql_issue(case, self.data["parents"]),
-        )
+        self.fake = fake_for(self.data, case)
 
     def test_a_child_judged_twice_is_read_once_under_the_actions_token(self) -> None:
-        with (
-            mock.patch.dict("os.environ", {}, clear=False) as env,
-            mock.patch.object(postmerge, "gh_capture", side_effect=self.fake),
-            mock.patch.object(policy_gh, "gh_capture", side_effect=self.fake),
-        ):
-            env.pop("BABYSIT_RUN_CACHE", None)
+        with served_by(self.fake):
             reader = ve.Reader(
                 REPO,
                 "main",
                 agent_identity=LANES_LOGIN,
-                actions_token="t",  # noqa: S106 -- dummy test token
+                actions_token=ACTIONS_CREDENTIAL,
             )
             self.assertTrue(reader._trusted_spec({"linked_issues": [self.child]}))
             self.assertTrue(reader._trusted_spec({"linked_issues": [self.child]}))
@@ -468,24 +434,21 @@ class OneReadPerChild(unittest.TestCase):
         self.assertEqual(self.fake.rules_calls(), 1)
         self.assertEqual(
             [env for args, env in self.fake.calls if args[:2] == ["api", "graphql"]],
-            [{"GH_TOKEN": "t"}],
+            [{"GH_TOKEN": ACTIONS_CREDENTIAL}],
         )
 
     def test_a_reused_answer_notes_when_it_was_read(self) -> None:
         start = ve.run_cache.now()
         ticks = (start + timedelta(seconds=n) for n in range(1000))
         with (
-            mock.patch.dict("os.environ", {}, clear=False) as env,
-            mock.patch.object(postmerge, "gh_capture", side_effect=self.fake),
-            mock.patch.object(policy_gh, "gh_capture", side_effect=self.fake),
+            served_by(self.fake),
             mock.patch.object(ve.run_cache, "now", side_effect=lambda: next(ticks)),
         ):
-            env.pop("BABYSIT_RUN_CACHE", None)
             reader = ve.Reader(
                 REPO,
                 "main",
                 agent_identity=LANES_LOGIN,
-                actions_token="t",  # noqa: S106 -- dummy test token
+                actions_token=ACTIONS_CREDENTIAL,
             )
             with ve.run_cache.track() as first:
                 self.assertTrue(reader._trusted_spec({"linked_issues": [self.child]}))

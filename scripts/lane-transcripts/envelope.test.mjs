@@ -18,45 +18,27 @@ test("envelope round-trips sealed payload and rejects tampered, truncated, wrong
 
   const payload = Buffer.from("transcript line 1\n");
   const sealed = sealRecord(pub, "transcript.jsonl", payload, "12345", "run_job");
-  const opened = openRecord({ recipient: priv, expected: [priv.keyId], name: "transcript.jsonl", record: sealed, runId: "12345", jobId: "run_job" });
-  assert.deepEqual(opened, payload);
+  const open = (overrides = {}) => openRecord({ recipient: priv, expected: [priv.keyId], name: "transcript.jsonl", record: sealed, runId: "12345", jobId: "run_job", ...overrides });
+  assert.deepEqual(open(), payload);
 
-  assert.throws(
-    () => openRecord({ recipient: priv, expected: [priv.keyId], name: "transcript.jsonl", record: sealed.subarray(0, 10), runId: "12345", jobId: "run_job" }),
-    /truncated/,
-  );
+  assert.throws(() => open({ record: sealed.subarray(0, 10) }), /truncated/);
 
   const badVer = Buffer.from(sealed);
   badVer[0] = VERSION + 1;
-  assert.throws(
-    () => openRecord({ recipient: priv, expected: [priv.keyId], name: "transcript.jsonl", record: badVer, runId: "12345", jobId: "run_job" }),
-    /unknown version/,
-  );
+  assert.throws(() => open({ record: badVer }), /unknown version/);
 
-  assert.throws(
-    () => openRecord({ recipient: priv, expected: ["0000000000000000"], name: "transcript.jsonl", record: sealed, runId: "12345", jobId: "run_job" }),
-    /unknown key id/,
-  );
+  assert.throws(() => open({ expected: ["0000000000000000"] }), /unknown key id/);
 
   const other = generate();
   const otherPriv = parsePrivateKey(other.privateText);
-  assert.throws(
-    () => openRecord({ recipient: otherPriv, expected: [priv.keyId, otherPriv.keyId], name: "transcript.jsonl", record: sealed, runId: "12345", jobId: "run_job" }),
-    /sealed to a key other than/,
-  );
+  assert.throws(() => open({ recipient: otherPriv, expected: [priv.keyId, otherPriv.keyId] }), /sealed to a key other than/);
 
-  assert.throws(
-    () => openRecord({ recipient: priv, expected: [priv.keyId], name: "other.jsonl", record: sealed, runId: "12345", jobId: "run_job" }),
-    /does not open/,
-  );
+  assert.throws(() => open({ name: "other.jsonl" }), /does not open/);
 
   for (const offset of [41, 53, sealed.length - 1]) {
     const tampered = Buffer.from(sealed);
     tampered[offset] ^= 1;
-    assert.throws(
-      () => openRecord({ recipient: priv, expected: [priv.keyId], name: "transcript.jsonl", record: tampered, runId: "12345", jobId: "run_job" }),
-      /does not open/,
-    );
+    assert.throws(() => open({ record: tampered }), /does not open/);
   }
 });
 

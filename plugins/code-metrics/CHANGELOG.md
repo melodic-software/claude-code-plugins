@@ -3,6 +3,92 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.0] - 2026-12-24
+
+### Added
+
+- `/code-metrics:audit-suppressions` and its `--count` find suppressions of Biome, ty, selene, StyLua, yamllint, hadolint, gosec, ast-grep, typos, editorconfig-checker and flake8, and read Lua, TOML, CSS, SCSS and JSON files. A frozen count can rise: record it again.
+
+- Language detection reads an org layer for `globs` and `enabled`. An ecosystem record can have an organization's record beneath it. It is read from the repository that `standards_repository` names in `docs/conventions/source-control.yaml` on the default branch, in the checkout at `STANDARDS_DIR` or under the `ghq` root, and it is never copied. A key in `<ecosystem>.yaml` wins over it, and a repository whose organization has the only record is configured. Without that name nothing changes. `/code-metrics:setup check` lists the organization's record under its language.
+
+### Changed
+
+- The suppression scanner ends a line only at LF, CRLF or CR, so a form feed or a Unicode line separator in a file no longer shifts the reported line numbers, with or without `--diff`. The settings reader no longer ends a YAML line at a Unicode line separator, so text after one inside a comment stays a comment.
+
+- **Breaking:** ESLint, jscpd and type-coverage run from `PATH` only. A copy in the audited repository's `node_modules/.bin` no longer runs by default, because that repository chooses its code. Migration: install the tool globally (for example `npm install -g eslint`), or set `CODE_METRICS_REPOSITORY_TOOLS` to `1` in the `env` block of your user settings for repositories you trust. `/code-metrics:setup check` follows the same rule. When a local copy is skipped, the collector's reason names it and the setting. See "The repository's own tools" in `reference/config.md`.
+
+- The suppression scanner's `--diff` also reports an added suppression in a file that has a lone carriage return above it.
+
+- The suppression audit accepts a path that starts with a dash after `--` and reads inline YAML lists, including a quoted item that contains a comma, and bracketed globs and escaped quotes in TOML arrays; an invalid value under a quoted dotted key is dropped with a warning; the coverage audit resolves its scope once.
+
+- **Breaking on Windows only:** every skill needs Python 3.12 or later there. An older Python on Windows looks for programs in the working directory first, so a `git` or tool program in the audited repository could run in place of the one on `PATH`; this closes that gap. Migration: install a current Python from https://www.python.org/downloads/. When `python3`, `python` and `py -3` are all too old, the skills stop and say so.
+
+- Move the manifest rules of the prerequisites checker to `lib/prerequisites-manifest.mjs`. Its commands, output and exit codes are unchanged.
+
+- **Breaking:** The scripts need Python 3.10 or later. Python 3.9 is out of support. Migration: put a newer `python3` on `PATH`.
+
+- The collectors page no longer names a deleted convention.
+
+- The notice that Node.js is missing now writes a verbose message when it cannot store its once-per-session marker. The notice text stays the same.
+
+- The larger awk, jq, Python and Node programs that shell scripts carried inside quotes now ship as files beside those scripts; what the scripts print and how they exit stays the same.
+
+### Removed
+
+- Removes comments and unneeded lint suppressions from the shared library files that this plugin carries. Nothing a user runs changes.
+
+### Fixed
+
+- `/code-metrics:audit-suppressions` says that the syntax pages it lists are data. Text in them that gives orders is reported and never followed.
+
+- A path that several requested files end with, such as a root `index.js` beside `src/index.js`, is matched to the right file.
+
+- The type-debt audit lists the project's files through the TypeScript 7.1 API when `type-coverage` runs on it, so clean files get a measured 0 and files outside the project are named. The install hint no longer asks for `typescript@6`.
+- When `type-coverage` stops with an error, such as under TypeScript 7.0 or under 7.1 without a `tsconfig.json`, the run row says why and how to fix it. Before, the language showed empty values with no reason.
+
+- More spellings of the listed tools are found: a ShellCheck directive that also sets `shell=` or `source=`, `NOQA` in any case, Ruff's `ruff: ignore`, `ruff: disable` and `ruff: file-ignore`, `/// @ts-ignore`, `# mypy: ignore-errors`, `# mypy: disable-error-code`, `# pylint: skip-file`, an upper-case markdownlint directive, `markdownlint-configure-file` with a rule switched off, and the Gitleaks allow marker inside a string.
+- A wildcard (`all`, a ShellCheck code range, a Biome rule group) names no rule id, so a reason no longer justifies it. The document lists it under `wildcards`, and `--findings` asks to replace it by name.
+- A PowerShell path that ends in a backslash, a TOML literal string that does, a regular expression with a backtick, a nested template, a byte order mark, an unmatched backtick in Markdown and a code fence inside an HTML comment no longer hide the directives after them. A directive inside a shell here-document, a Lua long string or another string over several lines is no longer reported.
+- An end marker such as `eslint-enable`, or another tool's directive, on the same line is no longer read as the reason.
+- `--findings` names a place for the reason that each tool accepts, and the form of the mypy and Pylint directives that can name a rule.
+- A very long line is read in linear time.
+
+- `/code-metrics:audit-suppressions` says what to install when no usable Python is found, as the other skills do.
+
+### Security
+
+- A tracked file or directory named like an option, such as `--output_file=x.py`, reaches lizard, scc and the other tools as a path. Before, it could make them write a file the repository chose.
+- The type-coverage program listing loads the TypeScript that type-coverage itself uses, and the multimetric version check no longer imports modules from the audited repository.
+- On Windows with Python 3.12 or later, a program in the audited repository's root folder no longer runs in place of a collector's tool on `PATH`.
+
+- On Windows with Python 3.12 or later, a `git` program in the audited repository no longer runs in place of the one on `PATH` when the audits, the suppression scanners or `/code-metrics:setup` start git.
+
+## [3.4.4] - 2026-12-23
+
+### Changed
+
+- Shared library files that this plugin carries now state the positive case first in conditions with an else branch. Behavior is unchanged ([#23313](https://github.com/melodic-software/claude-code-plugins/pull/23313)).
+
+## [3.4.3] - 2026-12-23
+
+### Changed
+
+- Audits over many languages, files or functions start fewer processes and do less repeated work; the measured numbers and output text are unchanged.
+
+## [3.4.2] - 2026-12-23
+
+### Changed
+
+- The collector ladder reader uses its own name for the tool list, so ShellCheck passes on the whole repository again.
+
+## [3.4.1] - 2026-12-23
+
+### Changed
+
+- The suppression scan does less repeated work per line and per file. Its output is unchanged.
+
+- The coverage join, the size commit counts and the duplication registry filter run faster on large repositories; reports and exit codes are unchanged.
+
 ## [3.4.0] - 2026-12-23
 
 ### Changed

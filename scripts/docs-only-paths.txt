@@ -1,5 +1,5 @@
 # Docs-only allowlist — path prefixes that feed NO code lane, so a PR whose diff
-# is confined to them lets the heavy lanes (plugin-gate, miro-plugin) and the
+# is confined to them lets the heavy lanes (plugin-gate, node sub-projects) and the
 # hygiene job's path-scoped linters report an honest
 # evaluated-and-not-applicable success instead of running their full suites.
 # Consumed by scripts/check-docs-only.sh.
@@ -15,12 +15,8 @@
 #      - plugin-gate: hermetic plugins/**/*.test.sh, then manifest + catalog +
 #        cheat-sheet validation (reads docs/catalog.md, docs/plugin-artifact-protocol.md,
 #        docs/catalog-taxonomy.md, docs/skill-cheat-sheet.md,
-#        docs/contracts/config-cascade/README.md — an edit to any of them
-#        is never docs-only, so the drift gates always run), plus the
-#        native-overlap registry checks, which read docs/native-surfaces/**
-#        and docs/native-surfaces.md, so the store and its generated view are
-#        code inputs to this lane and an edit to either always runs it;
-#      - miro-plugin: reads only plugins/miro/**;
+#        lib/references/config-cascade.md — an edit to any of them
+#        is never docs-only, so the drift gates always run);
 #      - video-extraction: reads only plugins/knowledge/skills/video-digest/**
 #        and plugins/knowledge/vendor/**;
 #      - ai-briefing-build: reads only

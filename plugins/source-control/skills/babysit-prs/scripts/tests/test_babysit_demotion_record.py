@@ -1,13 +1,4 @@
 # test-scope: .github/scripts/post-merge-demotion-alert/demotion-record.vectors.json
-"""The post-merge record grammar (`babysit_merge_policy.parse_record_marker`)
-and the alert's failing checks (`babysit_postmerge._Context.failing_checks`)
-agree with .github/scripts/post-merge-demotion-alert's demotion-record.mjs and
-red-main.mjs failingChecks.
-
-Expected values come from that directory's demotion-record.vectors.json, the
-cases demotion-record.test.mjs and red-main.test.mjs also run. Network is
-stubbed at the `_paginated` and `gh_capture` seams.
-"""
 
 from __future__ import annotations
 
@@ -97,8 +88,6 @@ class RecordMarker(unittest.TestCase):
 
 
 def judge(case: dict[str, Any]) -> tuple[frozenset[str], frozenset[str]]:
-    """The vector's checks, live and as a baseline (`_baseline`'s subtraction)."""
-
     def gh(args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
         job = args[1].split("/check-runs/")[1].split("/")[0]
         return subprocess.CompletedProcess(

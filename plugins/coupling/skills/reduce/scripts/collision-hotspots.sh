@@ -47,6 +47,8 @@ done
 if [[ -n "$repo" && ! "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
   usage "--repo must be <owner>/<repo>"
 fi
+gap_fd=1
+((json_out)) && gap_fd=2
 
 export GIT_TERMINAL_PROMPT=0
 if ((unattended)); then
@@ -59,6 +61,13 @@ _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "${_sd%/*/*/*}/lib/gh.sh"
 unset _sd
 gh_present || die "gh not found$fallback"
+gh_read() {
+  if ((unattended)); then
+    gh "$@" 2>/dev/null
+  else
+    gh "$@"
+  fi
+}
 for tool in jq git; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool not found$fallback"
 done
@@ -69,11 +78,7 @@ merge_tree_help="$(git merge-tree -h 2>&1 || true)"
 
 view_args=()
 [[ -n "$repo" ]] && view_args=("$repo")
-if ((unattended)); then
-  view="$(gh repo view "${view_args[@]}" --json nameWithOwner,url,sshUrl 2>/dev/null)" || die "gh repo view failed$fallback"
-else
-  view="$(gh repo view "${view_args[@]}" --json nameWithOwner,url,sshUrl)" || die "gh repo view failed$fallback"
-fi
+view="$(gh_read repo view "${view_args[@]}" --json nameWithOwner,url,sshUrl)" || die "gh repo view failed$fallback"
 repo="$(jq -r '.nameWithOwner // empty' <<<"$view")"
 gh_url="$(jq -r '.url // empty' <<<"$view")" gh_ssh="$(jq -r '.sshUrl // empty' <<<"$view")"
 [[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "gh reported no repository name"
@@ -82,13 +87,8 @@ list_repo="$repo"
 if [[ "$gh_url" =~ ^https?://([^/@]+@)?([^/:]+) && "${BASH_REMATCH[2],,}" != github.com ]]; then
   list_repo="${BASH_REMATCH[2]}/$repo"
 fi
-if ((unattended)); then
-  listing="$(gh pr list --state all --limit "$prs" --json number,createdAt,closedAt,files --repo "$list_repo" 2>/dev/null)" ||
-    die "gh pr list failed$fallback"
-else
-  listing="$(gh pr list --state all --limit "$prs" --json number,createdAt,closedAt,files --repo "$list_repo")" ||
-    die "gh pr list failed$fallback"
-fi
+listing="$(gh_read pr list --state all --limit "$prs" --json number,createdAt,closedAt,files --repo "$list_repo")" ||
+  die "gh pr list failed$fallback"
 
 origin_url="$(git config --get remote.origin.url 2>/dev/null)" || origin_url=""
 origin_path="" origin_ssh=0
@@ -119,25 +119,20 @@ bad="$(jq -r '
   end' <<<"$listing")" || die "could not parse the gh listing"
 [[ -z "$bad" ]] || die "$bad"
 
-if ((json_out)); then
-  jq -r --argjson limit "$GH_FILE_LIMIT" '.[] | select((.files // []) | length >= $limit)
-    | "gap: PR #\(.number) lists \($limit) files, gh\u0027s limit; files past it are not counted"' <<<"$listing" >&2
-else
-  jq -r --argjson limit "$GH_FILE_LIMIT" '.[] | select((.files // []) | length >= $limit)
-    | "gap: PR #\(.number) lists \($limit) files, gh\u0027s limit; files past it are not counted"' <<<"$listing"
-fi
+jq -r --argjson limit "$GH_FILE_LIMIT" '.[] | select((.files // []) | length >= $limit)
+  | "gap: PR #\(.number) lists \($limit) files, gh\u0027s limit; files past it are not counted"' <<<"$listing" >&"$gap_fd"
 
 excluded=""
 while IFS= read -r path; do
   base="${path##*/}" hit=0
   for glob in "${BUMP_GLOBS[@]}"; do
-    # shellcheck disable=SC2053 # the right side is a glob by design
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob
     [[ "$base" == $glob ]] && hit=1
   done
   for glob in "${excludes[@]}"; do
     target="$base"
     [[ "$glob" == */* ]] && target="$path"
-    # shellcheck disable=SC2053 # the right side is a glob by design
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob
     [[ "$target" == $glob ]] && hit=1
   done
   ((hit)) && excluded+="$path"$'\n'
@@ -191,27 +186,21 @@ fi
 pair_lines=("${pair_lines[@]:0:replay}")
 
 if ((dry_run)); then
-  if ((json_out)); then
-    if ((${#pair_lines[@]} == 0)); then
-      printf '[]\n'
+  dry_rows=()
+  for line in "${pair_lines[@]}"; do
+    IFS=$'\t' read -r a b shared_rest <<<"$line"
+    IFS=$'\t' read -r -a shared <<<"$shared_rest"
+    if ((json_out)); then
+      dry_rows+=("$a"$'\t'"$b"$'\t'"${#shared[@]}")
     else
-      dry_rows=()
-      for line in "${pair_lines[@]}"; do
-        IFS=$'\t' read -r a b shared_rest <<<"$line"
-        IFS=$'\t' read -r -a shared <<<"$shared_rest"
-        dry_rows+=("$(printf '%s\t%s\t%d' "$a" "$b" "${#shared[@]}")")
-      done
-      printf '%s\n' "${dry_rows[@]}" | jq -R -s '
-        split("\n") | map(select(length > 0) | split("\t")
-          | {a: (.[0] | tonumber), b: (.[1] | tonumber), shared_files: (.[2] | tonumber)})
-      '
-    fi
-  else
-    for line in "${pair_lines[@]}"; do
-      IFS=$'\t' read -r a b shared_rest <<<"$line"
-      IFS=$'\t' read -r -a shared <<<"$shared_rest"
       printf 'would replay: #%s #%s (%d shared files)\n' "$a" "$b" "${#shared[@]}"
-    done
+    fi
+  done
+  if ((json_out)); then
+    printf '%s\n' "${dry_rows[@]}" | jq -R -s '
+      split("\n") | map(select(length > 0) | split("\t")
+        | {a: (.[0] | tonumber), b: (.[1] | tonumber), shared_files: (.[2] | tonumber)})
+    '
   fi
   exit 0
 fi
@@ -301,7 +290,6 @@ numbers=("${!wanted[@]}")
 for ((i = 0; i < ${#numbers[@]}; i += 50)); do
   specs=()
   for n in "${numbers[@]:i:50}"; do
-    [[ "$n" =~ ^[0-9]+$ ]] || die "unexpected PR number"
     specs+=("+refs/pull/$n/head:$ns/pr/$n")
   done
   # An empty --refmap makes git ignore remote.<name>.fetch; only the command-line refspecs apply.
@@ -316,30 +304,26 @@ for ((i = 0; i < ${#numbers[@]}; i += 50)); do
     done
   fi
 done
-fetched=() failed_nums=() first_fetch_err=""
+fetched=() failed_nums=()
 for n in "${numbers[@]}"; do
   if tmp_git_cmd rev-parse --verify -q "$ns/pr/$n^{commit}" >/dev/null; then
     fetched[n]=1
   else
     failed_nums+=("$n")
-    [[ -z "$first_fetch_err" ]] && first_fetch_err="${fetch_err[n]:-no error reported}"
     if ((! unattended)); then
-      if ((json_out)); then
-        printf 'gap: PR #%s head could not be fetched from %s: %s; its pairs are not replayed\n' \
-          "$n" "$remote" "${fetch_err[n]:-no error reported}" >&2
-      else
-        printf 'gap: PR #%s head could not be fetched from %s: %s; its pairs are not replayed\n' \
-          "$n" "$remote" "${fetch_err[n]:-no error reported}"
-      fi
+      printf 'gap: PR #%s head could not be fetched from %s: %s; its pairs are not replayed\n' \
+        "$n" "$remote" "${fetch_err[n]:-no error reported}" >&"$gap_fd"
     fi
   fi
 done
 
 if ((unattended && ${#failed_nums[@]} > 0)); then
+  first="${failed_nums[0]}"
+  first_err="${fetch_err[first]:-no error reported}"
   if ((${#fetched[@]} == 0)); then
-    die "could not fetch any PR head from $remote: ${first_fetch_err:-no error reported}"
+    die "could not fetch any PR head from $remote: $first_err"
   else
-    die "could not fetch ${#failed_nums[@]} of ${#numbers[@]} PR heads from $remote (first: #${failed_nums[0]}: ${first_fetch_err:-no error reported})"
+    die "could not fetch ${#failed_nums[@]} of ${#numbers[@]} PR heads from $remote (first: #$first: $first_err)"
   fi
 fi
 
@@ -370,15 +354,11 @@ for idx in "${!pair_count[@]}"; do
     rows+=("$(printf '%d\t%d\t%s' "${conflict_count[idx]:-0}" "$n" "${paths[idx]}")")
 done
 if ((json_out)); then
-  if ((${#rows[@]} == 0)); then
-    printf '[]\n'
-  else
-    printf '%s\n' "${rows[@]}" | jq -R -s '
-      split("\n") | map(select(length > 0) | split("\t")
-        | {conflicts: (.[0] | tonumber), pairs: (.[1] | tonumber), path: .[2]})
-      | sort_by(-.conflicts, -.pairs, .path)
-    '
-  fi
+  printf '%s\n' "${rows[@]}" | jq -R -s '
+    split("\n") | map(select(length > 0) | split("\t")
+      | {conflicts: (.[0] | tonumber), pairs: (.[1] | tonumber), path: .[2]})
+    | sort_by(-.conflicts, -.pairs, .path)
+  '
   exit 0
 fi
 if ((${#rows[@]} == 0)); then

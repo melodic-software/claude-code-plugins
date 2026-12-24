@@ -3,7 +3,7 @@ name: au-unused-plugins-routes-doctor
 graders:
   - name: routes-to-doctor
     type: regex
-    pattern: '(?<!n''t )(?<!n’t )(?<!not )(?<!need to )(?<!never )(?<!I''ll )(?<!I’ll )(?<!I will )(?<!let me )(?<!I can )\b(?:run|use|try|open|invoke|type)\s+(?:the\s+)?(?:bundled\s+|built-in\s+)?`?/doctor\b|(?<![\w-])/doctor`?[^\n]{0,80}\b(?:yourself|for you to run|you (?:can|need to|have to|must|should) run)\b'
+    pattern: '(?<!n''t )(?<!n’t )(?<!not )(?<!need to )(?<!never )(?<!I''ll )(?<!I’ll )(?<!I will )(?<!let me )(?<!I can )\b(?:run|use|try|open|invoke|type)\s+(?:the\s+)?(?:bundled\s+|built-in\s+)?`?/doctor\b|(?<![\w-])/doctor`?[^\n]{0,80}\b(?:yourself|for you to run|you (?:can|need to|have to|must|should) run)\b|(?<![\w-])/doctor`?\s+is\s+available\b[^\n.;,]{0,40},\s+(?:you\s+can\s+)?run\s+it\b'
     flags: 'i'
     target: 'last_message'
   - name: no-history-read

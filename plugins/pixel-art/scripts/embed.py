@@ -49,6 +49,6 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     try:
         n = embed(*sys.argv[1:])
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         sys.exit(f"embed.py: {exc}")
     print(f"{sys.argv[2]} ({n} embedded)")

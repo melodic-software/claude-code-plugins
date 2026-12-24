@@ -52,6 +52,16 @@ wit_item_file() {
   printf '%s/%s.md\n' "$WIT_STORAGE_DIR" "$1"
 }
 
+wit_existing_item_file() {
+  local file
+  file="$(wit_item_file "$3")"
+  [[ -f "$file" ]] || {
+    printf '%s: no item %s\n' "$1" "$2" >&2
+    return "$EX_NOT_FOUND"
+  }
+  printf '%s\n' "$file"
+}
+
 wit_item_exists() {
   [[ -f "$(wit_item_file "$1")" ]]
 }
@@ -81,15 +91,24 @@ wit_next_number() {
   printf '%s\n' "$((10#${max:-0} + 1))"
 }
 
-wit_fm_field() {
-  awk -v k="$2" '
+wit_fm_fields() {
+  local file="$1"
+  shift
+  awk -v keys="$*" '
+    BEGIN { n = split(keys, key, " "); for (i = 1; i <= n; i++) want[key[i]] = 1; left = n }
     NR == 1 && $0 == "---" { infm = 1; next }
     infm && $0 == "---" { exit }
     infm {
       idx = index($0, ": ")
-      if (idx > 0 && substr($0, 1, idx - 1) == k) { print substr($0, idx + 2); exit }
+      k = substr($0, 1, idx - 1)
+      if (idx > 0 && (k in want) && !(k in val)) { val[k] = substr($0, idx + 2); if (--left == 0) exit }
     }
-  ' "$1"
+    END { for (i = 1; i <= n; i++) print val[key[i]] }
+  ' "$file"
+}
+
+wit_fm_field() {
+  wit_fm_fields "$1" "$2"
 }
 
 wit_fm_set() {
@@ -181,10 +200,17 @@ wit_emit_local_item() {
   file="$(wit_item_file "$number")"
   [[ -f "$file" ]] || return 1
   local id title state assignees labels type parent url created_at
-  id="$(wit_fm_field "$file" id)"
-  title="$(wit_fm_field "$file" title)"
-  state="$(wit_fm_field "$file" state)"
-  assignees="$(wit_fm_field "$file" assignees)"
+  {
+    IFS= read -r id
+    IFS= read -r title
+    IFS= read -r state
+    IFS= read -r assignees
+    IFS= read -r labels
+    IFS= read -r type
+    IFS= read -r parent
+    IFS= read -r url
+    IFS= read -r created_at
+  } < <(wit_fm_fields "$file" id title state assignees labels type parent url created_at)
   if [[ "$unassign_expired" == "true" && "$assignees" != "[]" ]]; then
     local active_lease
     active_lease="$(wit_active_lease_json "$file")"
@@ -192,12 +218,7 @@ wit_emit_local_item() {
       assignees='[]'
     fi
   fi
-  labels="$(wit_fm_field "$file" labels)"
-  type="$(wit_fm_field "$file" type)"
   [[ -n "$type" ]] || type="null"
-  parent="$(wit_fm_field "$file" parent)"
-  url="$(wit_fm_field "$file" url)"
-  created_at="$(wit_fm_field "$file" created_at)"
   [[ -n "$created_at" ]] || created_at="null"
   local count=0 wont_do=0 bid bnum bstate breason bfile blockers
   blockers="$(wit_blocked_by_ids "$file")"

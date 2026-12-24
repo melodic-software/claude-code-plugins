@@ -1,6 +1,8 @@
 # test-scope: plugins/session-flow/scripts/*.py plugins/session-flow/lib/claude_projects.py
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -9,16 +11,21 @@ import sys
 import tempfile
 import unittest
 import uuid
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
-HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+sys.path.insert(0, str(HERE := Path(__file__).resolve().parent))
+
+import recall_scan
+import transcript_run
+import transcript_sources
+
 SCAN = HERE / "recall_scan.py"
 PLUGIN_ROOT = HERE.parents[2]
-sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
-
-import transcript_run  # noqa: E402  (scripts/transcript_run.py)
-import transcript_sources  # noqa: E402  (scripts/transcript_sources.py)
 
 LOCK_NAME = f"claude-transcript-run.t-{uuid.uuid4().hex[:16]}"
 
@@ -66,7 +73,7 @@ class RecallScanTest(unittest.TestCase):
     def run_scan(
         self, *args: str, script: Path = SCAN
     ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(  # noqa: S603 -- test fixture runs trusted subprocess argv
+        return subprocess.run(
             [sys.executable, str(script), *args, "--lock-name", LOCK_NAME],
             capture_output=True,
             text=True,
@@ -74,6 +81,12 @@ class RecallScanTest(unittest.TestCase):
             cwd=self.tmp,
             timeout=60,
         )
+
+    def scan_store(
+        self, directory: Path, *args: str
+    ) -> subprocess.CompletedProcess[str]:
+        store_args = ("--term", "retry budget", "--data-dir", str(self.tmp / "data"))
+        return self.run_scan("--dir", str(directory), *store_args, *args)
 
     def lines(self, result: subprocess.CompletedProcess[str]) -> list[dict]:
         return [json.loads(line) for line in result.stdout.splitlines()]
@@ -245,6 +258,43 @@ class RecallScanTest(unittest.TestCase):
             "stopped at 200 matches; older transcripts were not read", result.stderr
         )
 
+    def test_matches_printed_before_a_read_error_are_counted(self) -> None:
+        write_transcript(
+            self.alpha, "s-cut", [user("s-cut", "2026-09-02T08:00:00Z", "cache miss")]
+        )
+        reader: Any = recall_scan.transcript_reader
+        read_records = reader.iter_records
+
+        def cut(path: Path) -> Iterator[dict[str, Any]]:
+            yield from read_records(path)
+            raise OSError("read failed")
+
+        err = io.StringIO()
+        with (
+            mock.patch.object(reader, "iter_records", cut),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(err),
+        ):
+            argv = ["--dir", str(self.alpha), "--term", "cache miss"]
+            code = recall_scan.main([*argv, "--lock-name", LOCK_NAME])
+
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn(" 1 matches, 1 unreadable", err.getvalue())
+
+    def test_a_cap_reached_in_the_history_prompts_names_them(self) -> None:
+        store = self.make_store()
+        for n in range(201):
+            self.write_history(store, f"{n:016x}", f"s-{n}", "/work/orders/api")
+        self.alpha.mkdir(parents=True)
+
+        result = self.scan_store(self.alpha)
+
+        self.assertEqual(result.stdout.count("\n"), 200, result.stderr)
+        self.assertIn(
+            "stopped at 200 matches; older history prompts were not listed",
+            result.stderr,
+        )
+
     def test_skip_session_leaves_that_session_out(self) -> None:
         write_transcript(
             self.alpha,
@@ -388,13 +438,8 @@ class RecallScanTest(unittest.TestCase):
             [user("s-alpha", "2026-09-01T10:00:00Z", "retry budget")],
         )
 
-        result = self.run_scan(
-            "--dir",
-            str(self.alpha),
-            "--term",
-            "retry budget",
-            "--data-dir",
-            str(self.tmp / "data"),
+        result = self.scan_store(
+            self.alpha,
             "--sources-file",
             str(self.sources_file()),
         )
@@ -447,14 +492,7 @@ class RecallScanTest(unittest.TestCase):
         )
         self.alpha.mkdir(parents=True)
 
-        result = self.run_scan(
-            "--dir",
-            str(self.alpha),
-            "--term",
-            "retry budget",
-            "--data-dir",
-            str(self.tmp / "data"),
-        )
+        result = self.scan_store(self.alpha)
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -482,17 +520,9 @@ class RecallScanTest(unittest.TestCase):
             "/elsewhere/other-repo",
         )
         self.alpha.mkdir(parents=True)
-        args = (
-            "--dir",
-            str(self.alpha),
-            "--term",
-            "retry budget",
-            "--data-dir",
-            str(self.tmp / "data"),
-        )
 
-        worktree = self.run_scan(*args)
-        everything = self.run_scan(*args, "--scope", "all")
+        worktree = self.scan_store(self.alpha)
+        everything = self.scan_store(self.alpha, "--scope", "all")
 
         self.assertEqual(
             (worktree.returncode, everything.returncode),
@@ -527,14 +557,7 @@ class RecallScanTest(unittest.TestCase):
         mine = self.tmp / "projects" / "-home-user-a-repos-orders"
         mine.mkdir(parents=True)
 
-        result = self.run_scan(
-            "--dir",
-            str(mine),
-            "--term",
-            "retry budget",
-            "--data-dir",
-            str(self.tmp / "data"),
-        )
+        result = self.scan_store(mine)
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
@@ -555,13 +578,8 @@ class RecallScanTest(unittest.TestCase):
         if holder.mechanism == "missing":
             self.skipTest("no per-host lock on this platform")
 
-        result = self.run_scan(
-            "--dir",
-            str(self.alpha),
-            "--term",
-            "retry budget",
-            "--data-dir",
-            str(self.tmp / "data"),
+        result = self.scan_store(
+            self.alpha,
             "--sources-file",
             str(self.sources_file(lock_timeout_s=0)),
         )
@@ -611,30 +629,6 @@ class RecallScanTest(unittest.TestCase):
 
     def test_snippet_and_file_carry_no_host_home_path_or_email(self) -> None:
         home_b = "/" + "home/user-b"
-        sources = self.tmp / "sources.json"
-        sources.write_text(
-            json.dumps(
-                {
-                    "schema": "transcript-sources/v1",
-                    "sources": [
-                        {
-                            "name": "host-a-wsl",
-                            "host": "host-a",
-                            "platform": "wsl",
-                            "config_dir": str(self.tmp),
-                        },
-                        {
-                            "name": "host-b-wsl",
-                            "host": "host-b",
-                            "platform": "wsl",
-                            "config_dir": "/srv/user-b/.claude",
-                            "via": ["ssh", "host-b"],
-                        },
-                    ],
-                }
-            ),
-            encoding="utf-8",
-        )
         text = (
             f"retry budget on host-b in {home_b}/notes, ask ops-b" + "@" + "example.org"
         )
@@ -648,7 +642,7 @@ class RecallScanTest(unittest.TestCase):
             "--term",
             "retry budget",
             "--sources-file",
-            str(sources),
+            str(self.sources_file()),
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
